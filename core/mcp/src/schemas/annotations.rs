@@ -128,7 +128,7 @@ fn decal() -> Value {
 }
 
 fn color() -> Value {
-    text("#rrggbb, or auto (the automatic colour)")
+    text("#rrggbb, or auto (the automatic color)")
 }
 
 /// A point or a direction in the design's (or the pick's) coordinates.
@@ -244,7 +244,7 @@ fn annotation(command: &str) -> Option<Value> {
             "examples": [{"cmd": "rename_measurement", "name": "Distance1", "new_name": "Gap"}]
         }),
         "set_measurement_color" => json!({
-            "description": "Sets a measurement's colour.",
+            "description": "Sets a measurement's color.",
             "properties": {"name": name(), "color": color()},
             "required": ["name", "color"],
             "examples": [{"cmd": "set_measurement_color", "name": "Distance1", "color": "#ff8000"}]
@@ -614,7 +614,7 @@ fn point_cloud_tool(command: &str) -> Option<Value> {
             "description": "Makes the contour lines of a point cloud's ground (design Z up) as sketches, one on a horizontal plane at each elevation of the interval between the ground's lowest and highest heights, from every point the cloud keeps collected into a height grid of the given cell.",
             "properties": {
                 "name": cloud(),
-                "interval": {"type": "number", "exclusiveMinimum": 0, "description": "Between neighbouring elevations, mm"},
+                "interval": {"type": "number", "exclusiveMinimum": 0, "description": "Between neighboring elevations, mm"},
                 "cell": {"type": "number", "exclusiveMinimum": 0, "description": "The height grid's cell, mm: the analysis' resolution"},
                 "base": number("An elevation the contours pass through, mm; 0 when left out"),
                 "tolerance": {"type": "number", "minimum": 0, "description": "How far a thinned line may stray from the contour, mm; a quarter of the cell when left out"},

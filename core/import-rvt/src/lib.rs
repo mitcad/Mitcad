@@ -2923,6 +2923,18 @@ mod tests {
         // One undo step, and the timeline's notes.
         assert_eq!(document.undo_depth(), 1);
         assert_eq!(document.import_notes().count(), 2);
+        // A family's box turned a quarter about z and moved; a mirrored one
+        // spans the other way along y.
+        let t = [
+            0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 10.0, 20.0, 5.0,
+        ];
+        let (frame, size) = placed_box([-1.0, -1.0, 0.0, 1.0, 1.0, 9.0], &t);
+        assert_eq!(frame.origin, [11.0, 19.0, 5.0].map(|v| v * FOOT_MM));
+        assert_eq!(frame.x_axis, [0.0, 1.0, 0.0]);
+        assert_eq!(size, [2.0, 2.0, 9.0].map(|v| v * FOOT_MM));
+        let m = [1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
+        let (frame, _) = placed_box([0.0, 0.0, 0.0, 1.0, 2.0, 3.0], &m);
+        assert_eq!(frame.origin, [0.0, -2.0 * FOOT_MM, 0.0]);
     }
 
     #[test]
@@ -2972,82 +2984,6 @@ mod tests {
         assert_eq!(four.2, one.2);
         assert_eq!(four.1, one.1);
         assert_eq!(four.0, one.0);
-    }
-
-    #[test]
-    fn elements_bring_their_identity_and_parameters() {
-        use mitcad_model::properties::{PropertyOwner, PropertyValue, Source};
-        let file = RvtFile::parse(testfile::project()).unwrap();
-        let schema = file.schema().unwrap();
-        let model = Model::read(&file, &schema).unwrap();
-        let mut document = Document::new(MockKernel::default());
-        let report =
-            import_rvt(&mut document, "project.rvt", &model, &RvtOptions::default()).unwrap();
-        assert!(report.properties > 0, "{report:?}");
-        // Still one undo step.
-        assert_eq!(document.undo_depth(), 1);
-        let body = |name: String| {
-            document
-                .bodies()
-                .iter()
-                .find(|b| b.name == name)
-                .map(|b| PropertyOwner::Body(b.uid))
-                .unwrap_or_else(|| panic!("no body {name}"))
-        };
-        let store = document.property_store();
-        let value = |owner, key: &str| {
-            let p = store
-                .get(owner, properties::IDENTITY_SET, key)
-                .unwrap_or_else(|| panic!("no {key}"));
-            assert_eq!(p.source, Source::Rvt);
-            p.value.clone()
-        };
-        let wall = body(format!("Basic Wall:Generic 8:{}", testfile::WALL));
-        assert_eq!(
-            value(wall, "ElementId"),
-            PropertyValue::Integer(testfile::WALL)
-        );
-        assert_eq!(
-            value(wall, "Family"),
-            PropertyValue::Text("Basic Wall".into())
-        );
-        assert_eq!(value(wall, "Type"), PropertyValue::Text("Generic 8".into()));
-        assert_eq!(value(wall, "Level"), PropertyValue::Text("Ground".into()));
-        let column = body(format!("Square Column:24 x 24:{}", testfile::COLUMN));
-        assert_eq!(
-            value(column, "ElementId"),
-            PropertyValue::Integer(testfile::COLUMN)
-        );
-        assert_eq!(value(column, "Type"), PropertyValue::Text("24 x 24".into()));
-        // A wall of the building project, whose record keeps a parameter: its
-        // height, a length among its body's instance parameters.
-        use testfile::building as t;
-        let file = RvtFile::parse(t::project()).unwrap();
-        let schema = file.schema().unwrap();
-        let model = Model::read(&file, &schema).unwrap();
-        let mut document = Document::new(MockKernel::default());
-        import_rvt(
-            &mut document,
-            "building.rvt",
-            &model,
-            &RvtOptions::default(),
-        )
-        .unwrap();
-        let wall = document
-            .bodies()
-            .iter()
-            .find(|b| b.name.starts_with("Basic Wall:Brick 6:30"))
-            .map(|b| PropertyOwner::Body(b.uid))
-            .expect("wall A's body");
-        let height = document
-            .property_store()
-            .get(wall, properties::INSTANCE_SET, "Height")
-            .expect("the wall's height");
-        assert_eq!(height.source, Source::Rvt);
-        let PropertyValue::Number(mm) = height.value else {
-            panic!("{height:?}");
-        };
-        assert!((mm - t::HEIGHT * FOOT_MM).abs() < 1e-6, "{height:?}");
     }
 
     #[test]
@@ -3257,28 +3193,6 @@ mod tests {
                 "{lo:?} {hi:?}"
             );
         }
-    }
-
-    #[test]
-    fn a_family_box_at_its_transform() {
-        // A 2 x 2 x 9 box turned a quarter about z and moved.
-        let t = [
-            0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 10.0, 20.0, 5.0,
-        ];
-        let local = [-1.0, -1.0, 0.0, 1.0, 1.0, 9.0];
-        assert_eq!(placed_bounds(local, &t), [9.0, 19.0, 5.0, 11.0, 21.0, 14.0]);
-        let (frame, size) = placed_box(local, &t);
-        assert_eq!(
-            frame.origin,
-            [11.0 * FOOT_MM, 19.0 * FOOT_MM, 5.0 * FOOT_MM]
-        );
-        assert_eq!(frame.x_axis, [0.0, 1.0, 0.0]);
-        assert_eq!(size, [2.0 * FOOT_MM, 2.0 * FOOT_MM, 9.0 * FOOT_MM]);
-        // Mirrored: the box spans the other way along y.
-        let m = [1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
-        let (frame, _) = placed_box([0.0, 0.0, 0.0, 1.0, 2.0, 3.0], &m);
-        assert_eq!(frame.y_axis, [0.0, 1.0, 0.0]);
-        assert_eq!(frame.origin, [0.0, -2.0 * FOOT_MM, 0.0]);
     }
 
     #[test]

@@ -894,15 +894,6 @@ fn sub_chunk_light_bulb_after(seg: &Segment, s: &Object, flag: u8) -> Option<Lig
     })
 }
 
-/// The light bulb of each component's Sketches folder (mitcad#2966), by
-/// the component's object id: the [`SKETCH_NAME_ANCHOR`] object a sketch
-/// refers to before its name is its component's Sketches folder
-/// ([`super::folders`], where the Bodies and Construction folders are read
-/// too).
-pub fn sketch_folder_light_bulbs(seg: &Segment) -> HashMap<u64, LightBulb> {
-    super::folders::folder_light_bulbs(seg, super::folders::FolderKind::Sketches)
-}
-
 /// The name a user gave a sketch: the `str16` after the reference to the
 /// [`SKETCH_NAME_ANCHOR`] object (`ref | str16 name | u8 0 | u32 n | ref[n]`,
 /// see [`light_bulb`]). It is empty while the sketch has its default name
@@ -2612,18 +2603,6 @@ mod relations_tests;
 mod tests {
     use super::*;
 
-    /// The type bits the reference models settle (mitcad#186): a smooth
-    /// join, a control point spline's polygon and a text's box.
-    #[test]
-    fn constraint_type_bits() {
-        assert_eq!(constraint_type(0x200), Some("SmoothConstraint"));
-        assert_eq!(constraint_type(1 << 31), Some("ControlPolygonConstraint"));
-        assert_eq!(constraint_type(1 << 40), Some("TextBoxConstraint"));
-        assert_eq!(constraint_type(0x40), Some("HorizontalConstraint"));
-        // Two bits at once are no type.
-        assert_eq!(constraint_type(0x200 | 0x40), None);
-    }
-
     /// A circular pattern's suppressed instances (mitcad#3768): `u32 n |
     /// n × u32` after the undecoded `u32`; none where they do not read as
     /// such a list.
@@ -2657,55 +2636,28 @@ mod tests {
         }
     }
 
-    fn counted(out: &mut Vec<u8>, values: &[f64], count: usize) {
-        out.extend((count as u32).to_le_bytes());
-        out.extend((count as u32).to_le_bytes());
-        out.extend(8u32.to_le_bytes());
-        for v in values {
-            out.extend(v.to_le_bytes());
-        }
-    }
-
-    /// A NURBS payload behind other bytes: degree, tolerance and the three
-    /// counted arrays are found, the knots counted against the poles.
+    /// The spline kind: fit lists make a fitted spline, an offset or a
+    /// fixed flag a control-point spline, else it stays a fixed spline.
     #[test]
-    fn finds_the_nurbs_payload() {
-        let mut d = vec![1u8, 0, 7, 0, 0, 0, 1];
-        d.extend(3u32.to_le_bytes());
-        d.extend(1e-9f64.to_le_bytes());
-        counted(&mut d, &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 8);
-        counted(&mut d, &[], 0);
-        let poles = [0.0, 0.0, 0.0, 1.0, 2.0, 0.0, 3.0, 2.0, 0.0, 4.0, 0.0, 0.0];
-        counted(&mut d, &poles, 4);
-        d.extend([0x11, 0xea]);
-        let (at, degree, knots, weights, control) = nurbs_at(&d, 0).expect("found");
-        assert_eq!((at, degree), (7, 3));
-        assert_eq!(knots.len(), 8);
-        assert!(weights.is_empty());
-        assert_eq!(
-            control,
-            vec![
-                [0.0, 0.0, 0.0],
-                [1.0, 2.0, 0.0],
-                [3.0, 2.0, 0.0],
-                [4.0, 0.0, 0.0]
-            ]
-        );
-        let s = SplineGeom {
-            degree,
-            knots,
-            weights,
-            control,
+    fn spline_kinds() {
+        let mut s = SplineGeom {
+            degree: 3,
+            knots: Vec::new(),
+            weights: Vec::new(),
+            control: Vec::new(),
             start_point: None,
             end_point: None,
             fit_points: Vec::new(),
             handles: Vec::new(),
         };
-        assert!(s.is_clamped());
-        // Knots that do not count up to the poles: not a payload.
-        let mut bad = d.clone();
-        bad[7 + 12] = 7;
-        assert!(nurbs_at(&bad, 0).is_none());
+        assert_eq!(spline_kind(&s, false, false), "SketchFixedSpline");
+        assert_eq!(spline_kind(&s, true, false), "SketchControlPointSpline");
+        assert_eq!(spline_kind(&s, false, true), "SketchControlPointSpline");
+        s.handles = vec![4];
+        assert_eq!(spline_kind(&s, true, true), "SketchFittedSpline");
+        s.handles.clear();
+        s.fit_points = vec![5];
+        assert_eq!(spline_kind(&s, false, false), "SketchFittedSpline");
     }
 
     /// The end of a curve's sketch-curve part for a class version: `fixed
@@ -2771,30 +2723,6 @@ mod tests {
         let d = curve_end(9, 0, 0, 0, &[]);
         assert_eq!(curve_flags_of(&d, 5, &ref_at), None);
         assert_eq!(curve_flags_of(&[0; 60], 9, &ref_at), None);
-    }
-
-    /// The spline kind: fit lists make a fitted spline, an offset or a
-    /// fixed flag a control-point spline, else it stays a fixed spline.
-    #[test]
-    fn spline_kinds() {
-        let mut s = SplineGeom {
-            degree: 3,
-            knots: Vec::new(),
-            weights: Vec::new(),
-            control: Vec::new(),
-            start_point: None,
-            end_point: None,
-            fit_points: Vec::new(),
-            handles: Vec::new(),
-        };
-        assert_eq!(spline_kind(&s, false, false), "SketchFixedSpline");
-        assert_eq!(spline_kind(&s, true, false), "SketchControlPointSpline");
-        assert_eq!(spline_kind(&s, false, true), "SketchControlPointSpline");
-        s.handles = vec![4];
-        assert_eq!(spline_kind(&s, true, true), "SketchFittedSpline");
-        s.handles.clear();
-        s.fit_points = vec![5];
-        assert_eq!(spline_kind(&s, false, false), "SketchFittedSpline");
     }
 
     /// A reference `01 id 00 00`.
@@ -2917,127 +2845,5 @@ mod tests {
         // A sketch with a feature's layout is not a loose one's.
         let seg = old_sketch(16, 0, false);
         assert_eq!(loose_light_bulb(&seg, seg.object(10).unwrap()), None);
-    }
-
-    /// An ellipse's normal is its major direction across its minor one.
-    #[test]
-    fn ellipse_normal() {
-        let e = EllipseGeom {
-            center: [0.0; 3],
-            major: [1.0, 0.0, 0.0],
-            minor: [0.0, -1.0, 0.0],
-            major_radius: 2.0,
-            minor_radius: 1.0,
-            start_angle: 0.0,
-            end_angle: std::f64::consts::TAU,
-            center_point: None,
-            end_point: None,
-            start_point: None,
-        };
-        assert_eq!(e.normal(), [0.0, 0.0, -1.0]);
-        assert!(e.is_closed());
-    }
-
-    /// A segment of one component (id 30) with two sketches (ids 20, 21)
-    /// in its Sketches folder (id 10) of class `version` whose light bulb
-    /// byte is `bulb`; the folder's last reference goes to `last` (the
-    /// component, or another object to break the layout). Id 40 is the
-    /// object version 4 refers to after the light bulb.
-    fn sketch_folder_segment(version: u32, bulb: u8, last: u64) -> crate::stream::Segment {
-        use crate::stream::{ClassRecord, MetaStream, Segment};
-        let sketches = |out: &mut Vec<u8>| {
-            out.extend(2u32.to_le_bytes());
-            reference(out, 20);
-            reference(out, 21);
-        };
-        let mut bulk = Vec::new();
-        object_header(&mut bulk, 10);
-        // The root part: no references, one attribute.
-        bulk.extend([0, 1]);
-        bulk.extend(1u32.to_le_bytes());
-        for text in [&b"crv_tag_id_idx"[..], &b"IntrinsicMetaTypeuint64"[..]] {
-            bulk.extend((text.len() as u32).to_le_bytes());
-            bulk.extend(text);
-        }
-        bulk.extend(100u64.to_le_bytes());
-        if version == 4 {
-            sketches(&mut bulk);
-        }
-        bulk.extend(2u32.to_le_bytes());
-        bulk.push(bulb);
-        if version == 4 {
-            // (Round 4 left this byte out and read no file's folder of
-            // version 4.)
-            bulk.push(1);
-            reference(&mut bulk, 40);
-        }
-        bulk.push(0);
-        sketches(&mut bulk);
-        bulk.extend(2u32.to_le_bytes());
-        for sketch in [20, 21] {
-            reference(&mut bulk, sketch);
-            bulk.extend(1u32.to_le_bytes());
-        }
-        reference(&mut bulk, last);
-        let mut index = vec![(10, 0)];
-        for id in [20, 21, 30, 40] {
-            index.push((id, bulk.len() as u64));
-            object_header(&mut bulk, id);
-        }
-        let class = |guid: &str, version: u32, ids: Vec<u64>| ClassRecord {
-            guid: guid.to_owned(),
-            parent: String::new(),
-            version,
-            module: String::new(),
-            ids,
-        };
-        let meta = MetaStream {
-            segment: "Design".to_owned(),
-            h0: 0,
-            guid: String::new(),
-            magic: 0x0800_1d0e,
-            version: vec![0],
-            segment2: String::new(),
-            module: String::new(),
-            h1: [0, 0],
-            classes: vec![
-                class(SKETCH_NAME_ANCHOR, version, vec![10]),
-                class(SKETCH, 16, vec![20, 21]),
-                class(COMPONENT, 15, vec![30]),
-                class(SKETCH_LINE, 1, vec![40]),
-            ],
-            named_roots: Vec::new(),
-            index,
-            subchunks: Vec::new(),
-            next_id: None,
-            external: Vec::new(),
-            feature_versions: Vec::new(),
-            tail_ok: false,
-        };
-        Segment::new(meta, bulk)
-    }
-
-    /// The Sketches folder's light bulb of class versions 3 and 4, by its
-    /// component (mitcad#2966); anything but 0 or 1, or a folder that
-    /// does not end with its component, gives none.
-    #[test]
-    fn reads_the_light_bulb_of_a_components_sketches_folder() {
-        for version in [3, 4] {
-            for bulb in [0u8, 1] {
-                let seg = sketch_folder_segment(version, bulb, 30);
-                let bulbs = sketch_folder_light_bulbs(&seg);
-                assert_eq!(bulbs.len(), 1, "version {version}");
-                let read = &bulbs[&30];
-                assert_eq!(read.on, bulb == 1, "version {version}");
-                assert_eq!(read.raw, [bulb]);
-            }
-            let seg = sketch_folder_segment(version, 2, 30);
-            assert!(sketch_folder_light_bulbs(&seg).is_empty());
-            let seg = sketch_folder_segment(version, 0, 40);
-            assert!(sketch_folder_light_bulbs(&seg).is_empty());
-        }
-        // Another class version is laid out otherwise.
-        let seg = sketch_folder_segment(5, 0, 30);
-        assert!(sketch_folder_light_bulbs(&seg).is_empty());
     }
 }

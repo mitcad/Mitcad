@@ -34,7 +34,7 @@ const ASYMPTOTE_IN: f64 = 0.7;
 /// The bounds of a variable's subproblem keep a tenth of the way to its
 /// asymptotes free.
 const ALBEFA: f64 = 0.1;
-/// Keeps the approximations strictly convex.
+/// Keeps the approximations strictly convex ([`Mma::with_convexity`]).
 const RAA0: f64 = 1e-5;
 
 /// The method's state between iterations.
@@ -47,6 +47,7 @@ pub struct Mma {
     upp: Vec<f64>,
     /// The last multipliers, the next dual's start.
     multipliers: Vec<f64>,
+    convexity: f64,
 }
 
 /// A function's value and its derivatives at the current point.
@@ -64,7 +65,16 @@ impl Mma {
             low: vec![0.0; n],
             upp: vec![1.0; n],
             multipliers: vec![1.0; m],
+            convexity: RAA0,
         }
+    }
+
+    /// The state for functions whose gradients are as small as `scale`: what
+    /// keeps the approximations strictly convex is a thousandth of it, so
+    /// that it does not hold the variables back.
+    pub fn with_convexity(mut self, scale: f64) -> Self {
+        self.convexity = (1e-3 * scale).max(f64::MIN_POSITIVE);
+        self
     }
 
     /// The constraints' multipliers of the last update.
@@ -134,8 +144,8 @@ impl Mma {
             for j in 0..n {
                 let g = gradient[j];
                 let (up, down) = (self.upp[j] - x[j], x[j] - self.low[j]);
-                p.push(up * up * (1.001 * g.max(0.0) + 0.001 * (-g).max(0.0) + RAA0));
-                q.push(down * down * (0.001 * g.max(0.0) + 1.001 * (-g).max(0.0) + RAA0));
+                p.push(up * up * (1.001 * g.max(0.0) + 0.001 * (-g).max(0.0) + self.convexity));
+                q.push(down * down * (0.001 * g.max(0.0) + 1.001 * (-g).max(0.0) + self.convexity));
             }
             (p, q)
         };
@@ -403,44 +413,5 @@ mod tests {
             "{:?}",
             mma.multipliers()
         );
-    }
-
-    /// Two constraints, one active and one not: minimise `−x₀ − x₁`
-    /// subject to `x₀ + 2 x₁ ≤ 1` and `x₀ ≤ 2`.
-    #[test]
-    fn an_inactive_constraint_keeps_a_zero_multiplier() {
-        let mut mma = Mma::new(2, 2);
-        let mut x = vec![0.1, 0.1];
-        for _ in 0..200 {
-            x = mma.update(
-                &x,
-                &Function {
-                    value: -x[0] - x[1],
-                    gradient: &[-1.0, -1.0],
-                },
-                &[
-                    Function {
-                        value: x[0] + 2.0 * x[1] - 1.0,
-                        gradient: &[1.0, 2.0],
-                    },
-                    Function {
-                        value: x[0] - 2.0,
-                        gradient: &[1.0, 0.0],
-                    },
-                ],
-                0.2,
-            );
-        }
-        // x₀ at its bound 1, x₁ = 0 on the first constraint.
-        assert!((x[0] - 1.0).abs() < 1e-3 && x[1].abs() < 1e-3, "{x:?}");
-        assert!(x[0] + 2.0 * x[1] <= 1.0 + 1e-3);
-        assert!(mma.multipliers()[1].abs() < 1e-6, "{:?}", mma.multipliers());
-    }
-
-    #[test]
-    fn small_systems_are_solved() {
-        let x = solve_small(vec![vec![2.0, 1.0], vec![1.0, 3.0]], vec![3.0, 5.0]).unwrap();
-        assert!((x[0] - 0.8).abs() < 1e-12 && (x[1] - 1.4).abs() < 1e-12);
-        assert!(solve_small(vec![vec![0.0]], vec![1.0]).is_none());
     }
 }

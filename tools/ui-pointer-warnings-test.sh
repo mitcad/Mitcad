@@ -72,6 +72,7 @@ check_places() {
 
 ui_start_display
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   echo "=== $chrome"
   ui_start_app --ui=qt --no-mcp --chrome="$chrome" --open "$work/pointer-warnings.mitcad"
   for _ in $(seq 1 900); do

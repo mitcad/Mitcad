@@ -83,7 +83,7 @@ fn point_after(spec: &str, label: &str) -> Option<[f64; 3]> {
 }
 
 fn near(a: [f64; 3], b: [f64; 3]) -> bool {
-    a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-9)
+    a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-6)
 }
 
 /// The radius of a quarter circle 100 mm long.

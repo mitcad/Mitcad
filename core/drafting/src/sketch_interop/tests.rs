@@ -421,40 +421,52 @@ fn sketch_curves_go_into_a_drawing_and_back_unchanged() {
             assert_eq!(spline.degree as usize, n.degree);
             continue;
         }
-        // Each point of the curve on what came back.
+        let back = match &entity.geometry {
+            Geometry::Line { start, end } => Curve2::Line {
+                a: [start.x, start.y],
+                b: [end.x, end.y],
+            },
+            Geometry::Circle { center, radius } => Curve2::Circle {
+                center: [center.x, center.y],
+                radius: *radius,
+                start: 0.0,
+            },
+            Geometry::Arc {
+                center,
+                radius,
+                start_angle,
+                end_angle,
+            } => Curve2::Arc {
+                center: [center.x, center.y],
+                radius: *radius,
+                start: *start_angle,
+                end: *end_angle,
+            },
+            Geometry::Ellipse {
+                center,
+                major_axis,
+                ratio,
+                start_param,
+                end_param,
+            } => Curve2::EllipticalArc {
+                center: [center.x, center.y],
+                major: major_axis.length(),
+                minor: major_axis.length() * ratio,
+                rotation: major_axis.angle(),
+                start: *start_param,
+                end: *end_param,
+            },
+            other => panic!("{other:?}"),
+        };
+        // Each point of the curve on what came back, from its start to its
+        // end: the other part of an arc's circle is not it.
         let (lo, hi) = curve.domain();
         for p in curve.sample(lo, hi) {
-            let found = match &entity.geometry {
-                Geometry::Line { start, end } => {
-                    let line = Curve2::Line {
-                        a: [start.x, start.y],
-                        b: [end.x, end.y],
-                    };
-                    on(&line, p)
-                }
-                Geometry::Circle { center, radius } => {
-                    ((p[0] - center.x).hypot(p[1] - center.y) - radius).abs() < 1e-9
-                }
-                Geometry::Arc { center, radius, .. } => {
-                    ((p[0] - center.x).hypot(p[1] - center.y) - radius).abs() < 1e-9
-                }
-                Geometry::Ellipse {
-                    center,
-                    major_axis,
-                    ratio,
-                    ..
-                } => {
-                    // In the ellipse's frame: (x / a)² + (y / b)² = 1.
-                    let a = major_axis.length();
-                    let (u, v) = (p[0] - center.x, p[1] - center.y);
-                    let angle = major_axis.angle();
-                    let (s, c) = angle.sin_cos();
-                    let (x, y) = (c * u + s * v, -s * u + c * v);
-                    ((x / a).powi(2) + (y / (a * ratio)).powi(2) - 1.0).abs() < 1e-9
-                }
-                other => panic!("{other:?}"),
-            };
-            assert!(found, "{p:?} of {curve:?} is not on {:?}", entity.geometry);
+            assert!(on(&back, p), "{p:?} of {curve:?} is not on {back:?}");
+        }
+        if let Some(a) = curve.ends() {
+            let b = back.ends().expect("an open curve");
+            assert!(near(a.0, b.0) && near(a.1, b.1), "{curve:?}: {a:?} {b:?}");
         }
     }
 }

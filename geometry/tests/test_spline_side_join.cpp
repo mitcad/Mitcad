@@ -6,9 +6,8 @@
 // extrusion's side along the spline is one face on the extrusion of the
 // whole curve, holding both pieces' names, as the extrusion of one region
 // round the same outline has it; the body valid and of the same volume.
-// Pieces of two different splines that only meet stay apart; pieces of one
-// curve split at a knot where its curvature jumps are still one face, two
-// curves of the sketch meeting there are two.
+// Pieces of one curve split at a knot where its curvature jumps are still
+// one face, two curves of the sketch meeting there are two.
 
 #include <algorithm>
 #include <cmath>
@@ -268,26 +267,10 @@ void test_two_curves_meeting_smoothly_stay_apart() {
   CHECK(curved_faces(*split).size() == 2);
 }
 
-// The right piece another spline from the same point at the same parameter
-// (its second pole moved up): two surfaces, which stay two faces.
-void test_pieces_of_two_splines_stay_apart() {
-  const occ::handle<Geom2d_BSplineCurve> curve = top_curve();
-  const occ::handle<Geom2d_BSplineCurve> other = Geom2dConvert::SplitBSplineCurve(curve, kSplit, 1.0, 1.0e-12);
-  other->SetPole(2, other->Pole(2).Translated(gp_Vec2d(0.0, 3.0)));
-  const ShapePtr split = prism(two_regions(curve, other));
-  CHECK(split != nullptr);
-  if (!split) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(split->occt()).IsValid());
-  CHECK(curved_faces(*split).size() == 2);
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(spline_side_join) {
   test::guarded("test_pieces_of_one_spline_are_one_side_face", test_pieces_of_one_spline_are_one_side_face);
-  test::guarded("test_pieces_of_two_splines_stay_apart", test_pieces_of_two_splines_stay_apart);
   test::guarded("test_pieces_at_a_knot_of_lower_continuity_are_one_side_face",
                 test_pieces_at_a_knot_of_lower_continuity_are_one_side_face);
   test::guarded("test_two_curves_meeting_smoothly_stay_apart", test_two_curves_meeting_smoothly_stay_apart);

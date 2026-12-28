@@ -154,6 +154,18 @@ covers the view:
   arrow keys move in the tree and fold or unfold a folder, Enter goes to
   the folder's designs and Enter on a design opens it. MitCad remembers
   your choice for every project.
+- To move a design to another folder of its project, drag its card or row
+  onto the folder: a folder in the tree or the project's top row there, a
+  folder button, or a part of the path at the top (the project's name takes
+  the design back to the top). The folder under the pointer is highlighted
+  when the design can go there. The design keeps its name, the move is a new
+  version of the project, a pinned design stays pinned, and a window with
+  the design open follows it, so Save writes it in its new folder. When the
+  folder has a design of that name already, MitCad says so and moves
+  nothing. Press Esc, or let go anywhere else, to leave the design where it
+  is. This works for the projects whose designs have Rename… in their menu,
+  while the search field is empty; to another project, use **Move to
+  Project…**.
 - In a project on this computer or in a Git repository, right-click a
   folder (a folder button, a folder in the tree, or the project's top row
   in the tree) for **New Folder…**, which makes a folder inside it; a right
@@ -419,8 +431,8 @@ of Windows and Linux has the same title bar row and toolbar panel):
   the Solid, Surface, Mesh, Sheet Parts, Assembly, Build and Manage tabs.
   **Simulate**, right after Design, has a tab for each study type,
   **Static · Modal · Buckling · Thermal · Thermal Stress · Nonlinear ·
-  Fatigue · Topology · Print Strength · Aerodynamics · Propeller · Pump ·
-  Airflow**, each with everything its type needs from a new study to the
+  Fatigue · Drop Test · Vibration · Topology · Print Strength · Aircraft ·
+  Propeller · Pump · External Flow**, each with everything its type needs from a new study to the
   report ([Simulation](simulation.md#simulation)); it opens on Static, or on the study
   type you used last. **Make** has a
   tab for each manufacturing method, **3D Print · Laser · CNC**, each
@@ -1080,14 +1092,18 @@ setting.
 on macOS) sets how smoothly the 3D view draws the edges of bodies and
 lines (multisampling):
 
-- **Auto** (the default): four samples per pixel, none on Windows with
-  Intel graphics, where they made some computers freeze.
+- **Auto** (the default): four samples per pixel.
 - **Off**: no smoothing. Edges look jagged, but the view draws fastest,
   which helps a slow graphics card on a large or high-resolution screen.
 - **2x**, **4x**, **8x**: two, four or eight samples per pixel; more
   look smoother and take more of the graphics card. 8x is offered when
   the graphics driver allows eight samples; a choice above what the
   driver allows draws with the most it allows.
+
+On Windows with Intel graphics the view always draws without smoothing,
+because it made some computers freeze or show a white window. The row then
+shows Off and cannot be changed (see [Diagnosing a window that does not
+draw](installation.md#diagnosing-a-window-that-does-not-draw)).
 
 Every open window's view shows a new choice at once, and Cancel puts the
 old one back; OK keeps it on this computer, also for the next start. An
@@ -1320,9 +1336,8 @@ the arrows of the orientation cube do, but by a step. The step is 15° by
 default. Set it in **Arrow key step** on the Navigation page of Tools ›
 Preferences. The view turns about the same center as a mouse orbit, and
 the zoom does not change. The keys also turn the view in a sketch, except
-Up while a drawing tool of a 3D sketch other than Sketch Fillet is
-active: there it switches
-between On Plane and Normal ([3D sketches](sketches.md#3d-sketches)). While
+Up while a tool of a 3D sketch that places points is active: there it
+switches between On Plane and Normal ([3D sketches](sketches.md#3d-sketches)). While
 the keyboard is in a value or text field, the Browser, a list, a panel or
 a dialog, the arrow keys do what they always do there. To use other keys,
 change **Turn View Left**, **Turn View Right**, **Turn View Up** and
@@ -1553,9 +1568,12 @@ other styles.
 **Translucent** draws every visible
 body faint in its own color, as the bodies outside the active component
 are drawn, so that you see how the bodies fit together and what lies
-inside them, for example alongside Interference Analysis. It only changes
-how the view draws: hidden bodies stay hidden, a click still picks the
-face in front, activating a component draws the others as usual, and a
+inside them, for example alongside Interference Analysis. A click takes
+the edge or corner under the pointer also behind the faces, of the same
+body or of another one, and the face in front where there is none; the
+pointer over it highlights it first. Sketch mode picks as in the other
+styles. Nothing in the design changes: hidden bodies stay hidden,
+activating a component draws the others as usual, and a
 transparent body is drawn at least as faint as the rest. Choose another
 style and the bodies look as before, transparent ones with their own
 level. Wireframe with Visible Edges Only is for clean line pictures of the
@@ -1654,7 +1672,8 @@ lights and Render Image.
 
 To see the parts inside a body or a component, make it transparent:
 **Transparent** in its context menu, in the view or in the Browser. In
-the shaded styles it shows as a faint surface with its edges, and a
+the shaded styles it shows as a faint surface with its edges. A click on
+one of its edges or corners selects that edge or corner; elsewhere the
 click goes through it to the parts behind it. Refer to
 [Browser](browser-timeline-and-parameters.md#browser).
 
@@ -2075,7 +2094,10 @@ A click on a face picks that face, or one of its own edges or corners
 near the pointer, at any zoom: an edge or face of another body that the
 face hides, such as an edge or a side of a stiffener behind a thin plate,
 is not picked through it, also when you zoom far out. In Wireframe, which draws no faces, the edges
-behind are in sight and a click picks them. Once selected, such an edge
+behind are in sight and a click picks them. In Translucent, whose faces
+are see-through, a click picks the edges and corners behind them too; to
+pick a face behind another one, hold the button still for the list
+described below. Once selected, such an edge
 or face, and the faces of a timeline step under the pointer, stay hidden
 behind the plate at every zoom where the style draws edges. Only their
 faint copies show through it, on purpose: the selection's with

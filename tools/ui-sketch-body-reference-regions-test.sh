@@ -34,6 +34,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-body-reference-regions.mitcad-u
 ui_start_display
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== Body references as construction: body edits, Extrude, settings, $layout"
   # A folder for each layout: the exported settings file is new in each.
   export MITCAD_TEST_WORK=$work/$layout

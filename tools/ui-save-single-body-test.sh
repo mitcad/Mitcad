@@ -92,6 +92,10 @@ ui_expect_new "Saved Sub as a single body: $WORK/Sub Single Body.mitcad, 3 solid
 single_design "$WORK/Sub Single Body.mitcad"
 grep -q '"type": "box"' "$FILE" || ui_fail "the design lost its features"
 ui_step "Escape (clear the selection)"     ui_key Escape
+# A modified design has a "*" after its name.
+title=$(ui_window_title)
+[ "$title" = "bench.mitcad - MitCad" ] || ui_fail "the save modified the design: the window's title is '$title'"
+echo "ok   the design is not modified"
 ui_stop_app
 
 echo "--- 2. Floating: the root as a single body"

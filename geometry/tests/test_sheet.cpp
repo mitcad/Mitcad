@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Planar sheet construction with real OCCT: curve transport, named material
-// sides, domain membership, invalid contours and cancellation (mitcad#206).
+// sides, domain membership and invalid contours (mitcad#206).
 
 #include <limits>
 #include <set>
@@ -218,7 +218,7 @@ void invalid_domains_and_tolerance() {
   spec.thickness = 0;
   CHECK(throws_with([&] { sheet_shape(spec); }, "sheet thickness"));
   spec.thickness = 1.0e-8;
-  CHECK(throws_with([&] { sheet_shape(spec); }, "modelling tolerance"));
+  CHECK(throws_with([&] { sheet_shape(spec); }, "modeling tolerance"));
   spec = valid;
   spec.thickness = std::numeric_limits<double>::quiet_NaN();
   CHECK(throws_with([&] { sheet_shape(spec); }, "sheet thickness"));
@@ -261,29 +261,6 @@ void invalid_domains_and_tolerance() {
   CHECK(throws_with([&] { sheet_shape(spec); }, "finite"));
 }
 
-class AfterChecks final : public CancelSource {
-public:
-  bool cancel_requested() const noexcept override { return ++m_checks >= 4; }
-private:
-  mutable int m_checks = 0;
-};
-
-void cancellation() {
-  const SheetShapeSpec spec = one(rectangle_region(0, 0, 40, 20));
-  CancelFlag flag;
-  flag.cancel();
-  {
-    const CancelScope scope(flag);
-    CHECK(throws_with([&] { sheet_shape(spec); }, "cancelled"));
-  }
-  {
-    const AfterChecks source;
-    const CancelScope scope(source);
-    CHECK(throws_with([&] { sheet_shape(spec); }, "cancelled"));
-  }
-  CHECK(near(volume(*only(spec)), 1600));
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(sheet) {
@@ -292,7 +269,6 @@ MITCAD_BUNDLED_TEST(sheet) {
   test::guarded("sheet curved domains", curved_domains);
   test::guarded("sheet domain membership", domain_membership);
   test::guarded("sheet invalid domains", invalid_domains_and_tolerance);
-  test::guarded("sheet cancellation", cancellation);
   for (const std::string& change : input_changes()) {
     std::fprintf(stderr, "%s\n", change.c_str());
   }

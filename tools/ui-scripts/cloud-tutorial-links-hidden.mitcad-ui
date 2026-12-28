@@ -39,5 +39,4 @@ popup 'Update'
 wait-log '^Tutorials: MitCad Cloud course [0-9a-f-]{36}: removed ' 60
 expect-widget-property tutorialsNote text 'No longer in MitCad Cloud, so removed: Sketch basics'
 expect-no-log '^Tutorials: listed (first-sketch|extrude-block) '
-screenshot ${MITCAD_CLOUD_SHOTS}/t5-removed.png
 expect-never 'TestDriver: FAIL'

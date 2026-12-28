@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/CamMachinesDialog.cpp app/cam/CamMachinesDialog.hpp app/cam/MainWindowCam.cpp core/model/src/cam/library.rs tools/cli
+# check-all sources: app/cam/CamLibrariesDialog.cpp app/cam/CamLibraryPanel.cpp app/cam/CamLibraryItems.cpp
 # check-all sources: tools/ui-scripts/cam-default-machine.mitcad-ui tools/ui-scripts/cam-default-machine-missing.mitcad-ui tools/ui-scripts/cam-default-machine.json
 # The default machine for new setups (mitcad#2805, app/COMMANDS.md
 # "Machines and Tools…"), on a design with a router first, a lathe with a

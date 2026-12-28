@@ -60,12 +60,20 @@ EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
-# view_region: the view below the orientation cube, in screen coordinates.
+# view_region: the room no card covers (ui_free_area, mitcad#5991: the
+# cards' pixels would count as the boxes'), in screen coordinates, and the
+# orientation cube's square in it ("Orientation cube place: ... shown at
+# x,y wxh", window coordinates), which colors leaves out: below the cube
+# the room may be too short for the boxes.
 view_region() {
-  local area vx vy vw vh
-  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-  read -r _ _ vx vy vw vh <<< "$area"
-  echo $((X + vx + 10)) $((Y + vy + 200)) $((vw - 20)) $((vh - 220))
+  local free fx fy fw fh cube cx cy cw ch
+  free=$(ui_free_area) || ui_fail "the app did not log its view area"
+  read -r fx fy fw fh <<< "$free"
+  cube=$(grep -o "^Orientation cube place: .* shown at [0-9]*,[0-9]* [0-9]*x[0-9]*" "$UI_LOG" | tail -1 |
+    sed 's/.* shown at \([0-9]*\),\([0-9]*\) \([0-9]*\)x\([0-9]*\)$/\1 \2 \3 \4/')
+  [ -n "$cube" ] || ui_fail "the app did not log the orientation cube's place"
+  read -r cx cy cw ch <<< "$cube"
+  echo $((X + fx + 10)) $((Y + fy + 10)) $((fw - 20)) $((fh - 20)) $((X + cx)) $((Y + cy)) "$cw" "$ch"
 }
 
 # shot name: a screen dump of the test display, and its picture; the
@@ -90,7 +98,12 @@ spec = importlib.util.spec_from_file_location("stats", sys.argv[1] + "/ui-image-
 stats = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(stats)
 region = [int(v) for v in sys.argv[4:8]]
-mask = stats.object_mask(stats.region_rows(sys.argv[2], *region))
+cx, cy, cw, ch = [int(v) for v in sys.argv[8:12]]
+# The orientation cube's square, with a margin, in the region's frame.
+cube_x0, cube_y0 = cx - region[0] - 10, cy - region[1] - 10
+cube_x1, cube_y1 = cube_x0 + cw + 20, cube_y0 + ch + 20
+mask = {(x, y) for x, y in stats.object_mask(stats.region_rows(sys.argv[2], *region))
+        if not (cube_x0 <= x < cube_x1 and cube_y0 <= y < cube_y1)}
 rows = stats.region_rows(sys.argv[3], *region)
 inside = {(x, y) for x, y in mask
           if all((x + dx, y + dy) in mask for dx in (-4, 0, 4) for dy in (-4, 0, 4))}

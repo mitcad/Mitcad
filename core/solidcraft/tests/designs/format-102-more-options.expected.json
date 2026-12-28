@@ -1,0 +1,10 @@
+{
+  "comment": "Worked out by hand (mitcad#7141). Plate 100 x 60 x 10 (60000) with a boss of radius 8 and height 5 (320 pi), a hole of 6 on the centre of the boss's round edge, 15 through (135 pi), a hole of 4 repeated four times over a length of 30 (its spacing 10) and as often as 10 fits into 25 (three rows): 12 x 40 pi, a hole of 6 whose depth of 9 is measured from a point 5 above the plate, 4 into it (36 pi): 60000 - 331 pi. Block 30 x 30 x 10 cut by Key grown 0.5 all round, 11 x 11 through: 7790, Key kept. Diamond: a 10 x 10 x 5 box turned 45 degrees about its corner.",
+  "volume_tolerance": 1e-06,
+  "body_count": 4,
+  "total": {"volume_mm3": 68250.132832},
+  "bodies": [{"name": "Plate", "volume_mm3": 58960.132832, "bbox": {"min": [0, 0, 0], "max": [100, 60, 15]}}, {"name": "Block", "volume_mm3": 7790, "bbox": {"min": [110, 0, 0], "max": [140, 30, 10]}}, {"name": "Key", "volume_mm3": 1000, "bbox": {"min": [120, 10, 0], "max": [130, 20, 10]}}, {"name": "Diamond", "volume_mm3": 500, "bbox": {"min": [152.92893218813452, 0, 0], "max": [167.07106781186548, 14.142135623730951, 5]}}],
+  "valid": true,
+  "parametric": 10,
+  "timeline": [{"name": "Plate"}, {"name": "Boss"}, {"name": "Boss hole"}, {"name": "Vent"}, {"name": "Vents"}, {"name": "Deep"}, {"name": "Block"}, {"name": "Key"}, {"name": "Keyway"}, {"name": "Diamond"}]
+}

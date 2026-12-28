@@ -5,16 +5,21 @@
 //! a frame follows its frame's rectangle, which moves with the entities; a
 //! text on a path follows its curve and is refused. A copy copies the text
 //! (with its frame's rectangle) and the text parameter it follows.
+//!
+//! The angle of a text in a frame (`sketch.edit_text`'s `angle`,
+//! mitcad#6990) turns its frame's rectangle about the frame's corner.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::{PI, TAU};
 
 use super::edit::SketchEdit;
-use super::geometry::P2;
+use super::geometry::{P2, sub};
 use super::modify::Map2;
-use super::{Entity, EntityKind, Ref, SketchText};
+use super::{ConstraintUid, DimensionKind, Entity, EntityKind, Ref, SketchText};
+use crate::expr::with_decimal_points;
 use crate::ids::EntityUid;
-use crate::values::ValueInput;
+use crate::text_numbers::TextNumberKind;
+use crate::values::{ValueInput, split_named};
 
 /// An angle in (-π, π].
 fn wrapped(angle: f64) -> f64 {
@@ -33,6 +38,44 @@ fn line_ends(e: &Entity) -> Option<(EntityUid, EntityUid)> {
     match e.kind {
         EntityKind::Line { start, end, .. } => Some((start, end)),
         _ => None,
+    }
+}
+
+/// A driving angle dimension between a side of a text's frame and a line
+/// that is no side of it (mitcad#6990).
+struct FrameAngle {
+    dimension: ConstraintUid,
+    /// From the ray it measures along the other line to the one along the
+    /// frame's side, counter-clockwise, in (-π, π]; its value is the size.
+    ray: f64,
+}
+
+/// `sign` times the angle `value` (`angle` radians now) plus `offset`
+/// radians as a dimension's value: a number for a number (`follows` false),
+/// else the expression, itself where nothing is added.
+fn angle_from(value: &ValueInput, follows: bool, angle: f64, sign: f64, offset: f64) -> ValueInput {
+    // The other line is mostly an axis or a side square to it: a whole
+    // number of degrees but for the solve's rounding.
+    let mut degrees = offset.to_degrees();
+    if (degrees - degrees.round()).abs() <= 1e-6 {
+        // Never "-0".
+        degrees = degrees.round() + 0.0;
+    }
+    match value {
+        ValueInput::Name(_) if follows && sign > 0.0 && degrees == 0.0 => value.clone(),
+        ValueInput::Name(text) if follows => {
+            let (name, rest) = match split_named(text) {
+                Some((name, rest)) => (format!("{name} = "), rest),
+                None => (String::new(), text.as_str()),
+            };
+            let operator = if sign > 0.0 { '+' } else { '-' };
+            ValueInput::Name(format!(
+                "{name}{degrees} deg {operator} ({})",
+                with_decimal_points(rest)
+            ))
+        }
+        // Within what an angle dimension takes, whatever the rounding.
+        _ => ValueInput::Number((sign * angle + degrees.to_radians()).clamp(0.0, PI)),
     }
 }
 
@@ -189,6 +232,99 @@ impl SketchEdit<'_> {
                 }
                 None => {}
             }
+        }
+        Ok(())
+    }
+
+    /// Whether text `id` is in a frame, whose direction is its angle: it is
+    /// turned by [`SketchEdit::turn_text_frame`].
+    pub fn text_in_frame(&self, id: EntityUid) -> bool {
+        self.text_of(id)
+            .is_ok_and(|t| t.path.is_none() && t.frame.len() == 3)
+    }
+
+    /// The driving angle dimension that holds the direction of a frame
+    /// whose rectangle is `sides` (mitcad#6990).
+    fn frame_angle(&self, sides: &[Ref]) -> Option<FrameAngle> {
+        let direction = |line: EntityUid| -> Option<f64> {
+            let (start, end) = line_ends(self.def.entity(line)?)?;
+            let d = sub(self.at(end).ok()?, self.at(start).ok()?);
+            Some(d[1].atan2(d[0]))
+        };
+        self.def.dimensions.iter().find_map(|d| {
+            let DimensionKind::Angle { a, b, .. } = &d.kind else {
+                return None;
+            };
+            let param = d.value.filter(|_| d.active)?;
+            let side = |line: EntityUid| sides.contains(&Ref::Curve(line));
+            let (framed, other) = match (side(*a), side(*b)) {
+                (true, false) => (*a, *b),
+                (false, true) => (*b, *a),
+                _ => return None,
+            };
+            let between = wrapped(direction(framed)? - direction(other)?);
+            // Reversing both rays keeps the angle; one without a side
+            // measures the angle or its supplement, whichever its value is.
+            let supplement = match d.kind.angle_side() {
+                Some([reverse_a, reverse_b]) => reverse_a != reverse_b,
+                None => {
+                    let value = self.params.value(param)?;
+                    (PI - between.abs() - value).abs() < (between.abs() - value).abs()
+                }
+            };
+            Some(FrameAngle {
+                dimension: d.id,
+                ray: if supplement {
+                    wrapped(between + PI)
+                } else {
+                    between
+                },
+            })
+        })
+    }
+
+    /// Turns the frame of text `id` so that the text runs at `value` (its
+    /// angle from the sketch's x axis; mitcad#6990): the frame's rectangle
+    /// about its corner, as Move/Copy's Rotate about it does, its other
+    /// constraints kept. Where a driving angle dimension holds the frame's
+    /// direction its value changes, to an expression of parameters too;
+    /// without one an expression is read once, as a rotation is. Refused in
+    /// words where the frame's other constraints hold its direction.
+    pub fn turn_text_frame(&mut self, id: EntityUid, value: &ValueInput) -> Result<(), String> {
+        // Off by more than the solve's rounding (radians).
+        const TURNED: f64 = 1e-6;
+        let frame = self.text_of(id)?.frame.clone();
+        let target = self.text_number_value(TextNumberKind::Angle, value)?;
+        let (corner, now) = self.frame_corner(&frame).ok_or("the text has no frame")?;
+        let turn = wrapped(target - now);
+        let turns = turn.abs() > 1e-9;
+        let follows = self.follows_parameters(value);
+        let sides = self.frame_rectangle(&frame);
+        if let Some(held) = self.frame_angle(&sides).filter(|_| turns || follows) {
+            let ray = wrapped(held.ray + turn);
+            let sign = if ray < 0.0 { -1.0 } else { 1.0 };
+            let value = angle_from(value, follows, target, sign, ray.abs() - sign * target);
+            // Not what blocks its own new value (mitcad#1566).
+            self.changing.push(held.dimension);
+            self.set_dimension(held.dimension, &value)?;
+        }
+        if !turns {
+            return Ok(());
+        }
+        self.turn_entities(&sides, &Map2::rotation(corner, turn))?;
+        let placed = self
+            .frame_corner(&frame)
+            .filter(|(_, angle)| wrapped(angle - target).abs() <= TURNED);
+        let Some((at, angle)) = placed else {
+            return Err(crate::said(
+                "the text's frame cannot turn to this angle: other constraints or dimensions of \
+                 the sketch hold it",
+                format!("the frame of t{} is held off {target} rad", id.0),
+            ));
+        };
+        if let Some(t) = self.def.texts.iter_mut().find(|t| t.id == id) {
+            t.at = at;
+            t.angle = angle;
         }
         Ok(())
     }

@@ -1363,16 +1363,10 @@ fn coded_system_page(code: &Code, data: &[u8]) -> (Vec<u8>, Vec<u8>, usize) {
 /// 239) hold, the rest padding; coded, interleaved; padding up to the
 /// check data (`check`) in the last 0x28 bytes of the 0x400. The data's own
 /// CRC (its last field, [`header_crc`]) and the CRC of the data as stored
-/// are written with `crcs`, zero without (files for a strict reader's
-/// probe).
-fn header_page(
-    system: &Code,
-    mut fh: Vec<u8>,
-    check: [u64; 5],
-    random: &mut Random,
-    crcs: bool,
-) -> Vec<u8> {
-    let crc = if crcs { header_crc(&fh) } else { 0 };
+/// must be there: a strict reader refuses a file with either, or a map's,
+/// zero (its run of 24.12.2026, mitcad#6601).
+fn header_page(system: &Code, mut fh: Vec<u8>, check: [u64; 5], random: &mut Random) -> Vec<u8> {
+    let crc = header_crc(&fh);
     fh[0x108..0x110].copy_from_slice(&crc.to_le_bytes());
     let (data, crc) = header_data(&fh);
     let size = if data.len() < fh.len() {
@@ -1381,7 +1375,7 @@ fn header_page(
         -(fh.len() as i32)
     };
     let key = random.next_value();
-    let mut unit = bytes_of(&[sequence_crc(key), key, if crcs { crc } else { 0 }]);
+    let mut unit = bytes_of(&[sequence_crc(key), key, crc]);
     unit.extend_from_slice(&size.to_le_bytes());
     unit.extend_from_slice(&[0; 4]);
     unit.extend(data);
@@ -1585,7 +1579,7 @@ pub(crate) fn assemble(
     }
     let mut random = Random::new(seed);
     let check_data = seed_header(&mut fh, seed, &mut random);
-    let header_page = header_page(&system, fh, check_data, &mut random, true);
+    let header_page = header_page(&system, fh, check_data, &mut random);
     // The meta data: as R2004's, the addresses those of the pages.
     let address = |name: &str| {
         first_page
@@ -1749,42 +1743,6 @@ pub(crate) fn check(file: &[u8]) -> Result<(), DwgError> {
         }
     }
     read(file).map(|_| ())
-}
-
-/// Files for a strict reader's probe (the tests): an R2007 file of
-/// [`assemble`] with some of its CRCs zero, each named: `no-header-crcs`
-/// (the file header's and that of its data as stored), `no-map-crcs` (the
-/// page map's and the section map's, the file header's CRCs made again),
-/// `no-check-data` (the file header page's check data zero, as the writer
-/// left it before mitcad#4877).
-#[cfg(test)]
-pub(crate) fn probe_variants(file: &[u8]) -> Vec<(&'static str, Vec<u8>)> {
-    let system = Code::system();
-    let fh = file_header(file).unwrap();
-    let with = |page: Vec<u8>| {
-        let mut out = file.to_vec();
-        let end = out.len() - 0x400;
-        out[0x80..0x480].copy_from_slice(&page);
-        out[end..].copy_from_slice(&page);
-        out
-    };
-    let page = |mut fh: Vec<u8>, crcs: bool| {
-        let seed = u64_at(&fh, 0x100).unwrap();
-        let mut random = Random::new(seed);
-        let check = seed_header(&mut fh, seed, &mut random);
-        header_page(&system, fh, check, &mut random, crcs)
-    };
-    let mut no_maps = fh.clone();
-    for at in [0x10, 0x80, 0xa8, 0xd0] {
-        no_maps[at..at + 8].fill(0);
-    }
-    let mut no_check = page(fh.clone(), true);
-    no_check[0x3d8..].fill(0);
-    vec![
-        ("no-header-crcs", with(page(fh, false))),
-        ("no-map-crcs", with(page(no_maps, true))),
-        ("no-check-data", with(no_check)),
-    ]
 }
 
 /// What [`walk`] finds in an R2007 file.
@@ -2081,7 +2039,7 @@ mod tests {
         let seed = 0x1234_5678_9abc_def0;
         let mut random = Random::new(seed);
         let check = seed_header(&mut fh, seed, &mut random);
-        let page = header_page(&Code::system(), fh.clone(), check, &mut random, true);
+        let page = header_page(&Code::system(), fh.clone(), check, &mut random);
         assert_eq!(page.len(), 0x400);
         assert_eq!(u64_at(&fh, 0x100).unwrap(), seed);
         for at in [0x20, 0xe0, 0xf8] {
@@ -2102,8 +2060,10 @@ mod tests {
     /// `MITCAD_DWG_SAMPLES`): their file header, system pages and the pages
     /// of compressed sections coded as [`Code`] codes them, every data
     /// page's checksum that of [`data_checksum`], and every CRC as
-    /// [`check`] checks it. Skipped when the variable is unset.
+    /// [`check`] checks it. Skipped when the variable is unset (the ctest
+    /// `core.dwg-samples` runs it).
     #[test]
+    #[ignore = "needs the sample drawings of MITCAD_DWG_SAMPLES"]
     fn the_sample_files_codes_and_checksums() {
         let Some(root) = std::env::var_os("MITCAD_DWG_SAMPLES") else {
             eprintln!("MITCAD_DWG_SAMPLES is not set: the sample drawings are skipped");

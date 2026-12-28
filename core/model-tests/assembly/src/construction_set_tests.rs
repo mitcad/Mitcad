@@ -415,17 +415,29 @@ fn the_design_file_keeps_the_sets_and_a_design_without_one_has_none() {
         .push(json!({"feature": "F99"}));
     let loaded = Document::from_json(&gone.to_string(), MockKernel::default()).unwrap();
     assert_eq!(loaded.construction_sets()[1].members.len(), 2);
-    // A name listed twice, and two active sets, are refused.
+    // A name listed twice (Skins, which is not active), and two active
+    // sets, are refused, each in its own words.
+    let refusal = |file: &Value| {
+        Document::from_json(&file.to_string(), MockKernel::default())
+            .err()
+            .unwrap()
+            .to_string()
+    };
     let mut twice = file.clone();
-    let first = twice["construction_sets"][0].clone();
+    let skins = twice["construction_sets"][1].clone();
     twice["construction_sets"]
         .as_array_mut()
         .unwrap()
-        .push(first);
-    assert!(Document::from_json(&twice.to_string(), MockKernel::default()).is_err());
+        .push(skins);
+    let error = refusal(&twice);
+    assert!(error.contains("Skins is listed more than once"), "{error}");
     let mut two_active = file;
     two_active["construction_sets"][1]["active"] = json!(true);
-    assert!(Document::from_json(&two_active.to_string(), MockKernel::default()).is_err());
+    let error = refusal(&two_active);
+    assert!(
+        error.contains("more than one construction set is active"),
+        "{error}"
+    );
 }
 
 #[test]

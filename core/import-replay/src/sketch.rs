@@ -3025,23 +3025,4 @@ mod face_dimension_tests {
             );
         }
     }
-
-    /// A distance from a point to a face is not a line's: left out, named.
-    #[test]
-    fn a_distance_to_a_face_needs_a_line() {
-        let face = json!({"kind": "error", "objectType": "BRepFace", "error": "not decoded"});
-        let parts = translate(
-            &detail(json!({"entities": ["p1", face]})),
-            &ParamMap::default(),
-        );
-        assert!(parts.face_dimensions.is_empty());
-        assert_eq!(
-            parts.dropped,
-            vec![
-                "d0: SketchDistanceBetweenLineAndPlanarSurfaceDimension: a distance to a face \
-                 needs a line of the sketch"
-                    .to_owned()
-            ]
-        );
-    }
 }

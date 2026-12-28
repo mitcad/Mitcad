@@ -21,6 +21,10 @@
 #      against the stand-in's public 50 MB limit. Send registers this
 #      computer, reads its policy and sends the file as a private
 #      attachment of the design's part.
+#   7. three.iam, an assembly of three parts (mitcad#7096): over the
+#      stand-in's limit once packed, the report goes without the files; the
+#      next one carries one private zip with the four files and their list.
+#      Unpacked, the assembly finds all its parts.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-feedback-imported-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-TestExchange build\dev\core\test_exchange.exe] [-Out dir] [-QtBin dir]
 param(
@@ -156,6 +160,27 @@ try {
     'designed.ipt to MitCad Cloud without an account'
   Ui-ExpectLog 'TestDriver: done' 'designed.ipt: sent to MitCad Cloud without an account with the imported file'
   & $standInHolds 'Bug: Imported part without an account'
+  Ui-StopApp
+  # 7. An assembly with the files its import read (mitcad#7096): over the
+  # limit for the first report, the service's own limit after it.
+  $null = Invoke-RestMethod -Method Post -ContentType 'application/json' -Body '{"max_report_bytes": 2000, "limited_reports": 1}' `
+    -Uri "$($env:MITCAD_CLOUD_SERVICE)/fake/feedback-policy"
+  Remove-Item Env:\MITCAD_TEST_ATTACHMENT_LIMIT
+  Run-Script 'feedback-imported-assembly' 'feedback-imported-assembly.mitcad-ui' (Join-Path $work 'iam\report\assembly\three.iam') `
+    'three.iam to MitCad Cloud'
+  Ui-ExpectLog 'TestDriver: done' 'three.iam: sent to MitCad Cloud with the files its import read'
+  $zipPath = Join-Path $work 'three.zip'
+  Invoke-WebRequest -UseBasicParsing -Method Post -ContentType 'application/json' -OutFile $zipPath `
+    -Body '{"title": "Bug: Assembly to the cloud", "name": "three.zip"}' -Uri "$($env:MITCAD_CLOUD_SERVICE)/fake/feedback-file"
+  $unpacked = Join-Path $work 'unpacked'
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $unpacked)
+  $names = @(Get-ChildItem -Recurse -File $unpacked | ForEach-Object { $_.FullName.Substring($unpacked.Length + 1) -replace '\\', '/' } | Sort-Object)
+  $expected = @('assembly/base-three.ipt', 'assembly/sub/cap-three.ipt', 'assembly/three.iam', 'mitcad-files.json', 'parts/pillar-three.ipt' | Sort-Object)
+  if (($names -join ' ') -ne ($expected -join ' ')) { Ui-Fail "the zip holds $($names -join ', ')" }
+  Write-Host 'ok   one zip: the four files and their list, nothing else'
+  $listed = (& $Cli import-iam (Join-Path $unpacked 'assembly\three.iam') --list-files) -join "`n"
+  if ($listed -notmatch 'Files of assembly three\.iam: 0 missing') { Ui-Fail "the unpacked assembly misses files: $listed" }
+  Write-Host 'ok   the unpacked assembly finds its parts'
   Ui-StopApp
 } finally {
   if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }

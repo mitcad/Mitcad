@@ -12,6 +12,7 @@
 //   shape <a|b> solids <n> faces <n> volume <mm3>
 //   kernel <a-b|b-a> <s> s <done|stopped|failed>[: <why>] pieces <n>
 //   kernel <a-b|b-a> piece <volume mm3> at <x> <y> <z>
+//   kernel <a-b|b-a> valid <n> of <n> pieces volume <mm3>     (a cut that was done)
 // for the kernel's own cut (with MITCAD_BOOLEAN_TRACE set, its phases go to
 // stderr: each operation it ran, exact or with a fuzzy value, with its
 // steps' times), then for each --fuzzy value (0: exact) OCCT's cut alone
@@ -49,6 +50,7 @@
 #include <BOPAlgo_BOP.hxx>
 #include <BOPAlgo_Operation.hxx>
 #include <BOPAlgo_PaveFiller.hxx>
+#include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <GProp_GProps.hxx>
 #include <Message_ProgressIndicator.hxx>
@@ -220,16 +222,20 @@ void kernel_cut(const char* name, const geometry::Shape& object, const geometry:
   const Deadline deadline(after(seconds));
   const geometry::CancelScope scope(deadline);
   const Clock::time_point start = Clock::now();
+  geometry::BooleanResult result;
   std::string ending = "done";
   std::vector<std::pair<double, gp_Pnt>> pieces;
   std::size_t count_pieces = 0;
+  std::size_t valid_pieces = 0;
+  bool done = false;
   try {
-    const geometry::BooleanResult result = geometry::boolean(geometry::BooleanOp::Cut, {&object}, tool);
+    result = geometry::boolean(geometry::BooleanOp::Cut, {&object}, tool);
     for (const geometry::BooleanPiece& piece : result.pieces) {
       const auto solids = solids_of(piece.shape->occt());
       pieces.insert(pieces.end(), solids.begin(), solids.end());
     }
     count_pieces = result.pieces.size();
+    done = true;
     if (result.pieces.empty() && !result.touched.empty() && !result.touched.front()) {
       ending = "done: the target unchanged";
     }
@@ -240,6 +246,16 @@ void kernel_cut(const char* name, const geometry::Shape& object, const geometry:
   }
   std::printf("kernel %s %.3f s %s pieces %zu\n", name, since(start), ending.c_str(), count_pieces);
   print_pieces(std::string("kernel ") + name, pieces);
+  if (done) {
+    double volume = 0.0;
+    for (const auto& piece : pieces) {
+      volume += std::abs(piece.first);
+    }
+    for (const geometry::BooleanPiece& piece : result.pieces) {
+      valid_pieces += BRepCheck_Analyzer(piece.shape->occt()).IsValid() ? 1 : 0;
+    }
+    std::printf("kernel %s valid %zu of %zu pieces volume %.6f\n", name, valid_pieces, count_pieces, volume);
+  }
   std::fflush(stdout);
 }
 

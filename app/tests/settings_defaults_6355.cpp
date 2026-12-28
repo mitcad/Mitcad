@@ -128,6 +128,7 @@ void storeUnchanged() {
   setBrowserShowDesignPolicy(browserShowDesignPolicy());
   setBrowserSketchButtons(browserSketchButtons());
   setBrowserSketchButtonClick(browserSketchButtonClick());
+  setBrowserSketchButtonEyes(browserSketchButtonEyes());
   setBrowserLinkedRowEditInPlace(browserLinkedRowEditInPlace());
   setComponentActivationAction(componentActivationAction());
   setTimelinePresentation(timelinePresentation());

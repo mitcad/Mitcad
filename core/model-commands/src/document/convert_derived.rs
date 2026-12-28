@@ -23,6 +23,9 @@
 //!   rule maps refuses the command with nothing changed. The part's link in
 //!   a feature's `datum_links` goes to each joint origin the feature then
 //!   names (mitcad#6940).
+//! - A flange's length and width read a mount frame as a point and a joint
+//!   origin as its plane: where the copied joint origin takes a frame's
+//!   place, the flange is told to read it as a point (mitcad#6945).
 //! - The component no longer follows its library: its BUILD record,
 //!   library record and link (of a part linked with options, mitcad#2950)
 //!   go, and what its lists showed (designation, supplier, part number,
@@ -49,9 +52,12 @@ use super::{DocState, Document, ModelError, invalid};
 use crate::build::BuildMeta;
 use crate::def_json::{PARAM, Place, edit_def};
 use crate::features::derived_part::{Tilt, bounds_of, end_faces, end_plane};
-use crate::features::geom_ref::parse_mount;
+use crate::features::geom_ref::{GeomRef, parse_mount};
 use crate::features::joint::mount_of;
-use crate::features::{BaseBody, BaseDef, Brep, FeatureDef, FeatureEntry, Operation, ValueInput};
+use crate::features::sheet_folded::SheetFlangeWidth;
+use crate::features::{
+    BaseBody, BaseDef, Brep, FeatureDef, FeatureEntry, Operation, SheetContourExtent, ValueInput,
+};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::notice::{FeatureError, NoticePlace};
@@ -222,7 +228,7 @@ impl Rewrite<'_> {
             RoleKey::Edge(edge) => RoleKey::Edge(Box::new(self.edge(edge)?)),
             RoleKey::Vertex(vertex) => RoleKey::Vertex(Box::new(self.vertex(vertex)?)),
             RoleKey::Face(face) => RoleKey::Face(Box::new(self.face(face)?)),
-            RoleKey::Index(_) => key.clone(),
+            RoleKey::Index(_) | RoleKey::Panel(_) => key.clone(),
         })
     }
 
@@ -491,6 +497,77 @@ impl Rewrite<'_> {
             self.item(item, kind, &format!("{kind} {}", i + 1), lost)?;
         }
         Ok(())
+    }
+}
+
+/// A flange's length and width, and a contour flange's width, read a part's
+/// mount frame as a point, its origin, but a joint origin as its plane
+/// (`sheet/folded/flange_refs.rs`, `sheet/folded/contour_flange.rs`): where
+/// the conversion put a joint origin in a frame's place, the rewritten
+/// definition `new` of `old` says that it is read as a point, so that the
+/// flange keeps its size (mitcad#6945). A joint origin the flange named
+/// before is read as it was.
+fn keep_frame_points(new: &mut FeatureDef, old: &FeatureDef) {
+    let was_frame = |new: &GeomRef, old: &GeomRef| {
+        matches!((new, old), (GeomRef::Datum(_), GeomRef::Mount { .. }))
+    };
+    match (new, old) {
+        (FeatureDef::SheetFlange(new), FeatureDef::SheetFlange(old)) => {
+            if let (Some(to), Some(was)) = (&new.length.to, &old.length.to) {
+                new.length.to_point |= was_frame(to, was);
+            }
+            if let (
+                Some(SheetFlangeWidth::Between {
+                    from,
+                    to,
+                    from_point,
+                    to_point,
+                    ..
+                }),
+                Some(SheetFlangeWidth::Between {
+                    from: old_from,
+                    to: old_to,
+                    ..
+                }),
+            ) = (&mut new.width, &old.width)
+            {
+                *from_point |= was_frame(from, old_from);
+                *to_point |= was_frame(to, old_to);
+            }
+        }
+        (FeatureDef::SheetContourFlange(new), FeatureDef::SheetContourFlange(old)) => {
+            match (&mut new.extent, &old.extent) {
+                (
+                    Some(SheetContourExtent::Width {
+                        from: Some(from),
+                        from_point,
+                        ..
+                    }),
+                    Some(SheetContourExtent::Width {
+                        from: Some(old_from),
+                        ..
+                    }),
+                ) => *from_point |= was_frame(from, old_from),
+                (
+                    Some(SheetContourExtent::Between {
+                        from,
+                        to,
+                        from_point,
+                        to_point,
+                    }),
+                    Some(SheetContourExtent::Between {
+                        from: old_from,
+                        to: old_to,
+                        ..
+                    }),
+                ) => {
+                    *from_point |= was_frame(from, old_from);
+                    *to_point |= was_frame(to, old_to);
+                }
+                _ => {}
+            }
+        }
+        _ => {}
     }
 }
 
@@ -779,7 +856,9 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
         // The source's purchased items as the part's values give them
         // (mitcad#2950): the component keeps them as rows, as a design
         // copied without options does (its source has no components).
-        let purchased = src.inserted_purchased_rows(ComponentUid::ROOT);
+        // Its flow data as those values give them (mitcad#7193), unless the
+        // copied features bring them as written.
+        let given = src.inserted_facts(ComponentUid::ROOT);
         // One part of a library design of several parts (mitcad#2909): its
         // design's features would make the other parts' bodies too.
         if !def.bodies.is_empty() {
@@ -964,6 +1043,7 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
                     }
                     first_face += 1;
                 }
+                let mark = evaluated.wings.get(i).cloned().flatten();
                 base_bodies.push(BaseBody {
                     name: None,
                     color: None,
@@ -976,6 +1056,9 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
                     appearance: None,
                     face_appearances: BTreeMap::new(),
                     source: None,
+                    // As it is in the part (mitcad#7196).
+                    reference: mark.as_ref().is_some_and(|mark| mark.reference),
+                    wing: mark.map(|mark| mark.wing),
                 });
             }
             let base_def = FeatureDef::Base(BaseDef {
@@ -1026,7 +1109,7 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
             c.created_by = created_by.filter(|f| *f != part);
         }
         if let Some(c) = next.assembly.component_mut(component) {
-            c.purchased = purchased;
+            c.take_given_copy(given);
         }
 
         // Mitred ends and joinery: cut features after the copies.
@@ -1047,7 +1130,7 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
                 if b { &def.ends.b } else { &def.ends.a },
             ) else {
                 return Err(refusal(
-                    "the part's mitred end has no length to follow",
+                    "the part's mitered end has no length to follow",
                     Vec::new(),
                     format!("{} has angled ends but no length parameter", entry.name),
                 ));
@@ -1149,6 +1232,7 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
                         .map(|f| f.to_string())
                         .unwrap_or_default()
                 });
+                keep_frame_points(&mut def, &old.def);
                 let mut changed = (*old).clone();
                 changed.def = def;
                 rewritten.push(changed.name.clone());
@@ -1361,8 +1445,14 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
         // What the design kept of the part's bodies follows them.
         for (number, new) in &numbered {
             let old = BodyUid::new(part, *number);
-            if let Some(name) = next.body_names.remove(&old) {
+            // Its name in this design, unless that is a generated one and its
+            // source names it (mitcad#6935).
+            if let Some(name) = next.body_names.remove(&old)
+                && !(super::components::is_default_body_name(&name)
+                    && next.body_names.contains_key(new))
+            {
                 next.body_names.insert(*new, name);
+                next.name_formulas.bodies.remove(new);
             }
             if let Some(attributes) = next.body_attributes.remove(&old) {
                 next.body_attributes.insert(*new, attributes);
@@ -1390,6 +1480,8 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
             }
             next.replace_mass_body(old, *new);
             next.replace_set_body(old, *new);
+            // And the overlaps accepted of it (mitcad#7242).
+            next.replace_overlap_body(old, *new);
         }
         // What the view shows alone and does not pick, and what the steps
         // of explode views move (mitcad#6325).

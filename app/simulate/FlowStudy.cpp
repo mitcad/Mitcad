@@ -65,11 +65,11 @@ const NamedKey kNames[] = {
     {"liquid.temperature", QT_TRANSLATE_NOOP("FlowStudy", "Liquid's temperature")},
     {"liquid.density", QT_TRANSLATE_NOOP("FlowStudy", "Liquid's density")},
     {"liquid.viscosity", QT_TRANSLATE_NOOP("FlowStudy", "Liquid's viscosity")},
-    // Airflow.
+    // External flow.
     {"drag", QT_TRANSLATE_NOOP("FlowStudy", "Drag")},
     {"lift", QT_TRANSLATE_NOOP("FlowStudy", "Lift")},
     {"side", QT_TRANSLATE_NOOP("FlowStudy", "Side force")},
-    {"largest_across", QT_TRANSLATE_NOOP("FlowStudy", "Largest force across the wind")},
+    {"largest_across", QT_TRANSLATE_NOOP("FlowStudy", "Largest force across the flow")},
     {"drag_coefficient", QT_TRANSLATE_NOOP("FlowStudy", "Drag coefficient")},
     {"lift_coefficient", QT_TRANSLATE_NOOP("FlowStudy", "Lift coefficient")},
     {"side_coefficient", QT_TRANSLATE_NOOP("FlowStudy", "Side force coefficient")},
@@ -78,7 +78,7 @@ const NamedKey kNames[] = {
     {"shedding_frequency", QT_TRANSLATE_NOOP("FlowStudy", "Vortex shedding")},
     {"cell_size", QT_TRANSLATE_NOOP("FlowStudy", "Cell size")},
     {"time", QT_TRANSLATE_NOOP("FlowStudy", "Time")},
-    {"direction", QT_TRANSLATE_NOOP("FlowStudy", "Wind direction")},
+    {"direction", QT_TRANSLATE_NOOP("FlowStudy", "Flow direction")},
     {"detail", QT_TRANSLATE_NOOP("FlowStudy", "Detail")},
     {"ground", QT_TRANSLATE_NOOP("FlowStudy", "Gap to the ground")},
     {"fluid", QT_TRANSLATE_NOOP("FlowStudy", "Fluid")},
@@ -201,6 +201,10 @@ const QStringList& flowKinds() {
 }
 
 bool isFlowKind(const QString& kind) { return flowKinds().contains(kind); }
+
+bool takesUnpicked(const QString& kind, bool mesh, bool reference) {
+  return isFlowKind(kind) || (!mesh && !reference);
+}
 
 bool solvesAtOnce(const QString& kind) { return isFlowKind(kind) && kind != QLatin1String("airflow"); }
 
@@ -572,17 +576,45 @@ QString rangeEstimateText(const QJsonObject& estimate) {
   if (steps <= 0) {
     return QString();
   }
-  const QString counted = QCoreApplication::translate("FlowStudy", "%n step(s)", nullptr, steps);
   const QJsonValue seconds = estimate.value(QStringLiteral("seconds"));
-  return seconds.isDouble() ? QCoreApplication::translate("FlowStudy", "%1, about %2").arg(counted, durationText(seconds.toDouble())) : counted;
+  if (!seconds.isDouble()) {
+    return QCoreApplication::translate("FlowStudy", "%n step(s)", nullptr, steps);
+  }
+  // Under a second durationText has words, not a value with its unit: a
+  // sentence of its own.
+  if (seconds.toDouble() < 1.0) {
+    return QCoreApplication::translate("FlowStudy", "%n step(s), less than a second", nullptr, steps);
+  }
+  //: %n the steps of a range, %1 the time they take with its unit ("12 s").
+  return QCoreApplication::translate("FlowStudy", "%n step(s), about %1", nullptr, steps)
+      .arg(durationText(seconds.toDouble()));
 }
 
-QString rangeProgressText(const QJsonObject& progress) {
+QString rangeAddsText(int steps, const QStringList& added) {
+  //: %n the steps of a range, %1 the names of the parameters that are added.
+  return QCoreApplication::translate(
+             "FlowStudy", "%n step(s). Solve Range also adds %1 to the study's design parameters.", nullptr, steps)
+      .arg(added.join(QStringLiteral(", ")));
+}
+
+QString rangeSolvingText(const QString& study, const QJsonObject& progress) {
   const int steps = progress.value(QStringLiteral("steps")).toInt();
-  const int now = std::min(progress.value(QStringLiteral("done")).toInt() + 1, steps);
-  const QString counted = QCoreApplication::translate("FlowStudy", "step %1 of %2").arg(now).arg(steps);
+  const QString now = QString::number(std::min(progress.value(QStringLiteral("done")).toInt() + 1, steps));
+  const QString all = QString::number(steps);
   const QJsonValue left = progress.value(QStringLiteral("seconds_left"));
-  return left.isDouble() ? QCoreApplication::translate("FlowStudy", "%1, about %2 left").arg(counted, durationText(left.toDouble())) : counted;
+  if (!left.isDouble()) {
+    //: %1 the study, %2 the number of the step solved now, %3 how many there are.
+    return QCoreApplication::translate("FlowStudy", "Solving %1's range: step %2 of %3").arg(study, now, all);
+  }
+  if (left.toDouble() < 1.0) {
+    //: %1 the study, %2 the number of the step solved now, %3 how many there are.
+    return QCoreApplication::translate("FlowStudy",
+                                       "Solving %1's range: step %2 of %3, less than a second left")
+        .arg(study, now, all);
+  }
+  //: %1 the study, %2 the number of the step solved now, %3 how many there are, %4 a time with its unit ("12 s").
+  return QCoreApplication::translate("FlowStudy", "Solving %1's range: step %2 of %3, about %4 left")
+      .arg(study, now, all, durationText(left.toDouble()));
 }
 
 } // namespace mitcad::simulate

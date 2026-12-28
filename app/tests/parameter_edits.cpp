@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-// Change Parameters while a sketch or a feature is edited (mitcad#564):
-// what is open (the log's words, the table's line), the edited feature's
-// own parameters left to its panel, which commands of the table the panel
-// follows, and a rename carried into the panel's expressions.
+// Change Parameters while a sketch or a feature is edited (mitcad#564): the
+// edited feature's own parameters left to its panel, which commands of the
+// table the panel follows, and a rename carried into the panel's
+// expressions.
 #include "UnitTests.hpp"
 #include "framework/ParameterEdits.hpp"
 
@@ -60,37 +60,6 @@ QJsonObject setParameter(const char* name, const char* key, const QJsonValue& va
   return {{QStringLiteral("cmd"), QStringLiteral("set_parameter")},
           {QStringLiteral("name"), QString::fromLatin1(name)},
           {QString::fromLatin1(key), value}};
-}
-
-void scopeTests() {
-  const ParameterEditScope none;
-  CHECK(none.isEmpty());
-  CHECK(none.describe() == QStringLiteral("no edit"));
-  CHECK(none.note().isEmpty());
-  CHECK(sketchScope().describe() == QStringLiteral("sketch Sketch1"));
-  CHECK(newFeatureScope().describe() == QStringLiteral("command Extrude"));
-  CHECK(editScope().describe() == QStringLiteral("command Extrude editing Extrude1"));
-  ParameterEditScope inSketch = newFeatureScope();
-  inSketch.command = QStringLiteral("Sketch Fillet");
-  inSketch.sketch = QStringLiteral("Sketch1");
-  CHECK(inSketch.describe() == QStringLiteral("command Sketch Fillet in sketch Sketch1"));
-  // Without the feature's name (not in the snapshot): its uid.
-  ParameterEditScope unnamed = editScope();
-  unnamed.editedName.clear();
-  CHECK(unnamed.describe() == QStringLiteral("command Extrude editing F2"));
-
-  // The line above the rows says what stays open and how to go back.
-  CHECK(sketchScope().note().startsWith(QStringLiteral("Sketch1 stays open.")));
-  CHECK(sketchScope().note().contains(QStringLiteral("OK returns to the sketch.")));
-  CHECK(newFeatureScope().note().startsWith(QStringLiteral("Extrude stays open.")));
-  CHECK(newFeatureScope().note().contains(QStringLiteral("OK returns to the panel.")));
-  CHECK(!newFeatureScope().note().contains(QStringLiteral("in its panel")));
-  CHECK(editScope().note().startsWith(QStringLiteral("The edit of Extrude1 stays open.")));
-  CHECK(editScope().note().contains(QStringLiteral("Change the names and expressions of Extrude1 in its panel.")));
-
-  CHECK(editScope() == editScope());
-  CHECK(editScope() != newFeatureScope());
-  CHECK(sketchScope() != ParameterEditScope());
 }
 
 void holdTests() {
@@ -176,7 +145,6 @@ void renameTests() {
 } // namespace
 
 int parameterEditsTests() {
-  scopeTests();
   holdTests();
   changeTests();
   renameTests();

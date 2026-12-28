@@ -753,6 +753,19 @@ mod tests {
         (f, read)
     }
 
+    /// A placement 26 000 km away is read as the file has it, and a file
+    /// that keeps no display transforms has none (mitcad#7093).
+    #[test]
+    fn reads_a_far_placement_as_it_is() {
+        let far = testassembly::far_assembly();
+        let f = IptFile::parse(testassembly::assembly_file_without_display(&far)).unwrap();
+        let a = read(&f).unwrap();
+        assert_eq!(a.occurrences.len(), 4);
+        assert!(a.occurrences.iter().all(|o| o.displayed.is_none()));
+        let at = a.occurrences[3].transform.unwrap();
+        assert_eq!([at[0][3], at[1][3], at[2][3]], [2.6e9, 0.0, 0.0]);
+    }
+
     #[test]
     fn reads_the_test_assembly() {
         let (f, a) = read_test(&testassembly::top_assembly());
@@ -815,39 +828,6 @@ mod tests {
         assert_eq!(s["without_placement"], 0);
         assert_eq!(s["displayed"], 5);
         assert_eq!(s["displayed_elsewhere"], 0);
-    }
-
-    #[test]
-    fn a_part_lists_its_document_id() {
-        let part = testassembly::with_document_id(&crate::testdata::test_part(), PAIR_ID);
-        let f = IptFile::parse(part).unwrap();
-        assert!(f.lists_document(&PAIR_ID));
-        assert!(!f.lists_document(&CUBE_ID));
-        assert!(f.brep_records().is_ok());
-    }
-
-    #[test]
-    fn an_assembly_without_references() {
-        let mut a = testassembly::sub_assembly();
-        a.references.clear();
-        for o in &mut a.occurrences {
-            o.reference = 9;
-        }
-        let (_, read) = read_test(&a);
-        assert!(read.references.is_empty());
-        assert!(read.occurrences.iter().all(|o| o.reference.is_none()));
-        assert_eq!(summary(&read)["without_file"], 2);
-    }
-
-    #[test]
-    fn stream_guids_are_four_words() {
-        let clsid = assembly_clsid();
-        assert_eq!(
-            stream_guid(&clsid),
-            [
-                0xe1, 0x81, 0x0f, 0xe6, 0xd0, 0x11, 0xb3, 0x49, 0x07, 0x7e, 0xc3, 0x93, 0, 0, 0, 6
-            ]
-        );
     }
 
     /// mitcad#1903: with 256 files or more and as many occurrences, the

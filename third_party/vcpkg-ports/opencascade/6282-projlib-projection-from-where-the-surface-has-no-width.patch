@@ -1,0 +1,379 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ProjLib: a curve projected from a place where the surface has no width
+(mitcad#6282).
+
+ProjLib_CompProjectedCurve walks along the curve with a step it takes from
+the projection's derivatives. They come from a 2 x 2 system whose determinant
+is zero where the surface's own derivative vanishes, as at the end of a
+spline whose first two poles are one, extruded. The functions throw
+Standard_ConstructionError there, and the whole projection was lost, for a
+curve that starts or ends on that side of the surface.
+
+A boolean lost its result so. A cut's tool has a wall along such a spline, the
+projection of an edge of the body onto the sketch's plane; that edge lies in
+the wall, its p-curve on it was not made (BOPAlgo_AlertBuildingPCurveFailed),
+and the builder failed.
+
+The step is only a guide to the walk, so the smallest one is taken there. The
+derivatives of the projected curve, which its approximation asks for at the
+ends, are the limit of those beside the end.
+
+The step away from such a point starts at the surface's nearest point
+(InitialPoint, as at the curve's start), not at the point before. The equations
+are multiplied by the surface's derivative, so the parameter where it vanishes
+solves them for every point of the curve, and a search that starts there never
+leaves it: the projected curve stayed on the surface's edge. Where no nearest
+point is found and there is no derivative, the projection fails, as it did.
+
+The search for the curve's own end stops short of such a place too, 2e-7 beside
+it: its steps get shorter than its tolerance first. The derivative there is
+small but not zero, so nothing was thrown, the next step fell back to the place
+(a point of the projected curve 0.006 mm off) and the derivatives beside it
+were wrong (0 instead of 1). So a point within the confusion of the place where
+the derivative vanishes counts as there: an end of the curve is put into the
+place, where that is as near to the curve's point, and the derivatives within
+a thousandth of the curve from that end are the limit.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6282.
+diff --git a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_CompProjectedCurve.cxx b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_CompProjectedCurve.cxx
+--- a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_CompProjectedCurve.cxx
++++ b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_CompProjectedCurve.cxx
+@@ -32,6 +32,7 @@
+ #include <ProjLib_CompProjectedCurve.hxx>
+ #include <ProjLib_HCompProjectedCurve.hxx>
+ #include <ProjLib_PrjResolve.hxx>
++#include <Standard_ConstructionError.hxx>
+ #include <Standard_DomainError.hxx>
+ #include <Standard_NoSuchObject.hxx>
+ #include <Standard_NotImplemented.hxx>
+@@ -303,6 +304,130 @@
+ 
+ //=================================================================================================
+ 
++//! The step of the walk along the curve from the point (t, u, v) by the curve's
++//! first two derivatives on the surface. Where the surface has no width at the
++//! point (its derivative vanishes there, as at an end of a spline whose first
++//! two poles are one, extruded) the projection has no derivative to take it
++//! from: the smallest step then, and theNoDerivative is set.
++static double WalkStepAt(const double                          t,
++                         const double                          u,
++                         const double                          v,
++                         const occ::handle<Adaptor3d_Curve>&   Curve,
++                         const occ::handle<Adaptor3d_Surface>& Surface,
++                         const double                          MinStep,
++                         const double                          MaxStep,
++                         bool&                                 theNoDerivative)
++{
++  theNoDerivative = false;
++  gp_Vec D1, D2;
++  try
++  {
++    d2CurvOnSurf(t, u, v, D1, D2, Curve, Surface);
++  }
++  catch (const Standard_ConstructionError&)
++  {
++    theNoDerivative = true;
++    return MinStep;
++  }
++  const double MagnD1 = D1.Magnitude();
++  const double MagnD2 = D2.Magnitude();
++  if (MagnD2 < Precision::Confusion())
++  {
++    return MaxStep;
++  }
++  return std::min(MaxStep, std::max(MinStep, 0.1 * MagnD1 / MagnD2));
++}
++
++//! Whether a surface has no width at a point in one of its directions, with
++//! its first two derivatives there and the range of its parameter: the first is
++//! less than the confusion along the whole range, or the place where it vanishes
++//! lies within the confusion (the way there is its square by twice the second).
++//! The point tells the parameter no closer there.
++static bool HasNoWidth(const gp_Vec& theD1, const gp_Vec& theD2, const double theRange)
++{
++  return theD1.Magnitude() * theRange < Precision::Confusion()
++         || theD1.SquareMagnitude() < 2. * Precision::Confusion() * theD2.Magnitude();
++}
++
++//! The same for the surface at (u, v), in either direction.
++static bool HasNoWidth(const double                          u,
++                       const double                          v,
++                       const occ::handle<Adaptor3d_Surface>& Surface)
++{
++  gp_Pnt aP;
++  gp_Vec aDU, aDV, aD2U, aD2V, aD2UV;
++  Surface->D2(u, v, aP, aDU, aDV, aD2U, aD2V, aD2UV);
++  return HasNoWidth(aDU, aD2U, Surface->LastUParameter() - Surface->FirstUParameter())
++         || HasNoWidth(aDV, aD2V, Surface->LastVParameter() - Surface->FirstVParameter());
++}
++
++//! The parameter where the surface's first derivative vanishes, from one beside it.
++static double NoWidthParameter(const double  theParameter,
++                               const gp_Vec& theD1,
++                               const gp_Vec& theD2,
++                               const double  theFirst,
++                               const double  theLast)
++{
++  const double aSquare = theD2.SquareMagnitude();
++  if (aSquare < gp::Resolution())
++  {
++    return theParameter;
++  }
++  return std::min(std::max(theParameter - theD1.Dot(theD2) / aSquare, theFirst), theLast);
++}
++
++//! Puts an end (t, u, v) of the projected curve that lies within the confusion
++//! of a place where the surface has no width into that place, where that is as
++//! near to the curve's point: the search stops short of it, as its steps get
++//! shorter than its tolerance first.
++static void SettleWhereNoWidth(gp_Pnt&                               theTriple,
++                               const occ::handle<Adaptor3d_Curve>&   Curve,
++                               const occ::handle<Adaptor3d_Surface>& Surface)
++{
++  const double aFirstU = Surface->FirstUParameter(), aLastU = Surface->LastUParameter();
++  const double aFirstV = Surface->FirstVParameter(), aLastV = Surface->LastVParameter();
++  double       u = theTriple.Y(), v = theTriple.Z();
++  gp_Pnt       aP;
++  gp_Vec       aDU, aDV, aD2U, aD2V, aD2UV;
++  Surface->D2(u, v, aP, aDU, aDV, aD2U, aD2V, aD2UV);
++  if (HasNoWidth(aDU, aD2U, aLastU - aFirstU))
++  {
++    u = NoWidthParameter(u, aDU, aD2U, aFirstU, aLastU);
++  }
++  if (HasNoWidth(aDV, aD2V, aLastV - aFirstV))
++  {
++    v = NoWidthParameter(v, aDV, aD2V, aFirstV, aLastV);
++  }
++  const gp_Pnt aPoint = Curve->Value(theTriple.X());
++  if (aPoint.SquareDistance(Surface->Value(u, v)) <= aPoint.SquareDistance(aP))
++  {
++    theTriple.SetY(u);
++    theTriple.SetZ(v);
++  }
++}
++
++//! A small step from t into the projected curve's part that holds it, away
++//! from its nearer end; theIsAtEnd tells whether that end is within the step.
++static double StepInside(const ProjLib_CompProjectedCurve& theCurve,
++                         const double                      t,
++                         bool&                             theIsAtEnd)
++{
++  for (int i = 1; i <= theCurve.NbCurves(); i++)
++  {
++    double aFirst = 0.0, aLast = 0.0;
++    theCurve.Bounds(i, aFirst, aLast);
++    if (t >= aFirst && t <= aLast)
++    {
++      const double aStep = 1.e-3 * (aLast - aFirst);
++      theIsAtEnd         = std::min(t - aFirst, aLast - t) <= aStep;
++      return t - aFirst <= aLast - t ? aStep : -aStep;
++    }
++  }
++  throw Standard_DomainError("ProjLib_CompProjectedCurve::StepInside");
++}
++
++//=================================================================================================
++
+ static bool ExactBound(gp_Pnt&                               Sol,
+                        const double                          NotSol,
+                        const double                          Tol,
+@@ -851,7 +976,11 @@
+           }
+         }
+         Triple = gp_Pnt(t, U, V);
+-        if (t != FirstU)
++        if (t == FirstU)
++        {
++          SettleWhereNoWidth(Triple, myCurve, mySurface);
++        }
++        else
+         {
+           // Search for exact boundary point
+           Tol = std::min(myTolU, myTolV);
+@@ -901,19 +1030,15 @@
+     }
+ 
+     // Computation of WalkStep
+-    gp_Vec D1, D2;
+-    double MagnD1, MagnD2;
+-    d2CurvOnSurf(Triple.X(), Triple.Y(), Triple.Z(), D1, D2, myCurve, mySurface);
+-    MagnD1 = D1.Magnitude();
+-    MagnD2 = D2.Magnitude();
+-    if (MagnD2 < Precision::Confusion())
+-    {
+-      WalkStep = MaxStep;
+-    }
+-    else
+-    {
+-      WalkStep = std::min(MaxStep, std::max(MinStep, 0.1 * MagnD1 / MagnD2));
+-    }
++    bool aNoDerivative = false;
++    WalkStep           = WalkStepAt(Triple.X(),
++                          Triple.Y(),
++                          Triple.Z(),
++                          myCurve,
++                          mySurface,
++                          MinStep,
++                          MaxStep,
++                          aNoDerivative);
+ 
+     Step = WalkStep;
+ 
+@@ -936,6 +1061,47 @@
+       // adjust V0 to be in [mySurface->FirstVParameter(),mySurface->LastVParameter()]
+       V0 = std::min(std::max(V0, aLowBorder.Y()), aUppBorder.Y());
+ 
++      // Where the surface has no width the parameter across it solves the
++      // projection's equations for every point of the curve, so a search that
++      // starts there stays there: the step from such a point starts at the
++      // nearest point of the surface, a longer step where the first is still
++      // too near to tell.
++      if (aNoDerivative || HasNoWidth(Triple.Y(), Triple.Z(), mySurface))
++      {
++        double aT = t, aU = U0, aV = V0;
++        bool   isFound = false;
++        for (;;)
++        {
++          isFound = InitialPoint(myCurve->Value(aT),
++                                 aT,
++                                 myCurve,
++                                 mySurface,
++                                 myTolU,
++                                 myTolV,
++                                 aU,
++                                 aV,
++                                 myMaxDist);
++          if (isFound || aT >= LastU || aT - Triple.X() >= MaxStep)
++          {
++            break;
++          }
++          aT = std::min(Triple.X() + 2. * (aT - Triple.X()), LastU);
++        }
++        if (isFound)
++        {
++          t    = aT;
++          Step = t - Triple.X();
++          U0   = aU;
++          V0   = aV;
++        }
++        else if (aNoDerivative)
++        {
++          mySequence->Clear();
++          myNbCurves = 0;
++          return;
++        }
++      }
++
+       aPrjPS.Perform(t, U0, V0, aTol, aLowBorder, aUppBorder, FuncTol, true);
+       if (!aPrjPS.IsDone())
+       {
+@@ -999,6 +1165,10 @@
+         prevTriple = Triple;
+         prevStep   = Step;
+         Triple     = gp_Pnt(t, aPrjPS.Solution().X(), aPrjPS.Solution().Y());
++        if (t == LastU)
++        {
++          SettleWhereNoWidth(Triple, myCurve, mySurface);
++        }
+ 
+         // Check for possible local traps.
+         UpdateTripleByTrapCriteria(Triple);
+@@ -1042,17 +1212,14 @@
+           break;
+         } // return;
+         // Computation of WalkStep
+-        d2CurvOnSurf(Triple.X(), Triple.Y(), Triple.Z(), D1, D2, myCurve, mySurface);
+-        MagnD1 = D1.Magnitude();
+-        MagnD2 = D2.Magnitude();
+-        if (MagnD2 < Precision::Confusion())
+-        {
+-          WalkStep = MaxStep;
+-        }
+-        else
+-        {
+-          WalkStep = std::min(MaxStep, std::max(MinStep, 0.1 * MagnD1 / MagnD2));
+-        }
++        WalkStep = WalkStepAt(Triple.X(),
++                              Triple.Y(),
++                              Triple.Z(),
++                              myCurve,
++                              mySurface,
++                              MinStep,
++                              MaxStep,
++                              aNoDerivative);
+ 
+         Step = WalkStep;
+         t += Step;
+@@ -1717,7 +1884,32 @@
+   D0(t, P);
+   u = P.X();
+   v = P.Y();
+-  d1(t, u, v, V, myCurve, mySurface);
++  bool         isAtEnd = false;
++  const double aStep   = StepInside(*this, t, isAtEnd);
++  // At an end where the surface has no width the derivative is the limit of
++  // those beside it: the equations tell none there, or a wrong one beside it.
++  bool isLimit = isAtEnd && HasNoWidth(u, v, mySurface);
++  if (!isLimit)
++  {
++    try
++    {
++      d1(t, u, v, V, myCurve, mySurface);
++    }
++    catch (const Standard_ConstructionError&)
++    {
++      isLimit = true;
++    }
++  }
++  if (isLimit)
++  {
++    gp_Pnt2d     aP1, aP2;
++    gp_Vec2d     aV1, aV2;
++    D0(t + aStep, aP1);
++    D0(t + 2. * aStep, aP2);
++    d1(t + aStep, aP1.X(), aP1.Y(), aV1, myCurve, mySurface);
++    d1(t + 2. * aStep, aP2.X(), aP2.Y(), aV2, myCurve, mySurface);
++    V = 2. * aV1 - aV2;
++  }
+ }
+ 
+ //=================================================================================================
+@@ -1728,7 +1920,32 @@
+   D0(t, P);
+   u = P.X();
+   v = P.Y();
+-  d2(t, u, v, V1, V2, myCurve, mySurface);
++  // As in D1.
++  bool         isAtEnd = false;
++  const double aStep   = StepInside(*this, t, isAtEnd);
++  bool         isLimit = isAtEnd && HasNoWidth(u, v, mySurface);
++  if (!isLimit)
++  {
++    try
++    {
++      d2(t, u, v, V1, V2, myCurve, mySurface);
++    }
++    catch (const Standard_ConstructionError&)
++    {
++      isLimit = true;
++    }
++  }
++  if (isLimit)
++  {
++    gp_Pnt2d     aP1, aP2;
++    gp_Vec2d     aV11, aV12, aV21, aV22;
++    D0(t + aStep, aP1);
++    D0(t + 2. * aStep, aP2);
++    d2(t + aStep, aP1.X(), aP1.Y(), aV11, aV12, myCurve, mySurface);
++    d2(t + 2. * aStep, aP2.X(), aP2.Y(), aV21, aV22, myCurve, mySurface);
++    V1 = 2. * aV11 - aV21;
++    V2 = 2. * aV12 - aV22;
++  }
+ }
+ 
+ //=================================================================================================

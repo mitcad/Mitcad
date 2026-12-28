@@ -327,9 +327,10 @@ pub fn solver_bolts(
 
 /// A study's results key with its bolts' resolutions (the sections found
 /// and the connectors' moduli and expansions, which the study's own file
-/// form does not hold): `base` when it has no bolts.
+/// form does not hold): `base` when it has no bolts that are solved.
 pub fn bolts_key(base: &str, study: &SimulationStudy) -> String {
-    if study.bolts.is_empty() {
+    let bolts: Vec<&StudyBolt> = study.bolts.iter().filter(|b| !b.suppressed).collect();
+    if bolts.is_empty() {
         return base.to_owned();
     }
     fn value(v: Option<f64>, fingerprint: &mut Fingerprint) {
@@ -338,10 +339,10 @@ pub fn bolts_key(base: &str, study: &SimulationStudy) -> String {
             None => fingerprint.u8(0),
         };
     }
-    let mut fingerprint = Fingerprint::new("simulation bolts");
+    let mut fingerprint = Fingerprint::new("simulation bolts, finer under heads");
     fingerprint.str(base);
-    fingerprint.u64(study.bolts.len() as u64);
-    for bolt in &study.bolts {
+    fingerprint.u64(bolts.len() as u64);
+    for bolt in bolts {
         fingerprint.str(&bolt.name);
         let resolved = bolt.resolved.unwrap_or_default();
         match resolved.section {

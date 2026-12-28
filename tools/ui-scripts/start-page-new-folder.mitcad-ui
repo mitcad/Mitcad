@@ -5,6 +5,9 @@
 #   1. Cards (the default): a folder button's menu offers New Folder…; the
 #      proposed name (New Folder) accepted makes parts/New Folder as a new
 #      version.
+#   1b. In parts, the menu of the free place among its designs; the page
+#      goes to Shop's top while the menu is open: New Folder… is still for
+#      parts, where the menu was opened (mitcad#7207). Cancelled.
 #   2. The place row's New Folder button at Shop's top: a name that cannot
 #      be a file's is refused and asked again, then parts (there already)
 #      is refused by the project and asked again, then drawings is made.
@@ -17,12 +20,10 @@
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
 wait-idle
-sleep 500
 
 # 1. Cards: parts's folder button menu.
 expect-ever '^Start page projects: Shop \(local\)$' 30
 expect-ever '^Start page project Shop at ' 10
-sleep 300
 mark
 click-logged '^Start page project Shop at '
 expect-log '^Start page browse view: cards$'
@@ -30,7 +31,6 @@ expect-log '^Start page place: Shop \(1 folders, 1 designs\)$'
 wait-log '^Start page folder Shop/parts/ at ' 10
 wait-log '^Start page new folder at ' 10
 wait-idle
-sleep 300
 mark
 context-menu-logged '^Start page folder Shop/parts/ at ' 'New Folder…'
 wait-log '^Start page folder menu: Shop/parts/$' 10
@@ -45,8 +45,30 @@ wait-log '^Start page folder made: Shop/parts/New Folder/$' 10
 expect-file '${MITCAD_TEST_WORK}/projects/Shop/parts/New Folder/.gitkeep'
 wait-idle
 
-# 2. The place row's button at Shop's top: refused twice, then made.
+# 1b. The folder shown changes while the free place's menu is open.
 sleep 300
+mark
+click-logged '^Start page folder Shop/parts/ at '
+wait-log '^Start page place: Shop/parts/ \(1 folders, 1 designs\)$' 30
+wait-log '^Start page list free place at ' 10
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page list free place at ' keep-open
+wait-log '^Start page folder menu: Shop/parts/$' 10
+button '^Shop$' startPageCrumb
+wait-log '^Start page place: Shop \(' 10
+popup 'New Folder…'
+wait-log '^Start page chosen: new folder in Shop/parts/$' 10
+focus-dialog '^New Folder$'
+wait-log '^Start page new folder dialog: ' 10
+expect-log '^Start page new folder dialog: Shop/parts/$'
+key Escape
+focus-main
+wait-log '^Start page new folder cancelled: Shop/parts/$' 10
+wait-idle
+
+# 2. The place row's button at Shop's top: refused twice, then made.
 mark
 click-logged '^Start page new folder at '
 wait-log '^Start page chosen: new folder in Shop$' 10
@@ -76,13 +98,12 @@ wait-log '^Start page folder Shop/drawings/ at ' 10
 wait-idle
 
 # 3. Tree: parts's row menu; the new folder selected.
-sleep 300
+wait-log '^Start page browse Tree at ' 10
 mark
 click-logged '^Start page browse Tree at '
 expect-log '^Start page browse view: tree$'
 wait-log '^Start page tree folder Shop/parts/ at ' 10
 wait-idle
-sleep 300
 mark
 context-menu-logged '^Start page tree folder Shop/parts/ at ' 'New Folder…'
 wait-log '^Start page folder menu: Shop/parts/$' 10
@@ -98,7 +119,7 @@ wait-log '^Start page tree: .*\| Shop/parts/New Folder 2/ .*\(current Shop/parts
 wait-idle
 
 # 4. Tree: the place row's button, in the selected folder.
-sleep 300
+wait-log '^Start page new folder at ' 10
 mark
 click-logged '^Start page new folder at '
 wait-log '^Start page chosen: new folder in Shop/parts/New Folder 2/$' 10
@@ -114,7 +135,7 @@ wait-log '^Start page tree: .*\| Shop/parts/New Folder 2/inner/ .*\(current Shop
 wait-idle
 
 # 5. Tree: the project's top row, at the project's top.
-sleep 300
+wait-log '^Start page tree folder Shop at ' 10
 mark
 context-menu-logged '^Start page tree folder Shop at ' 'New Folder…'
 wait-log '^Start page folder menu: Shop$' 10

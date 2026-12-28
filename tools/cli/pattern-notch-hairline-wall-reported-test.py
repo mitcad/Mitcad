@@ -20,7 +20,9 @@ that wall lost it, and with it the body: "the cut leaves nothing of a body
 that the tool does not enclose" (OCCT port patch 6132). The wall at -Y,
 which the original cuts, and those at -X and +X have no such edge.
 
-The checks, by mitcad-cli run on the design:
+The checks, by two mitcad-cli runs on the design: the first measures the block
+and its notch, the second has the rest, each change taken back with `undo`
+before the next (reported_designs.run_cases):
 
 - the design as saved: Extrude3 and Fillet4 as they were, one body;
 - the report's Circular Pattern of both (four over 360 degrees about Z) with
@@ -48,7 +50,7 @@ import os
 import re
 import sys
 
-from reported_designs import check, feature, find_design, load, run
+from reported_designs import check, feature, find_design, load, run_cases
 
 FOLDER = "cloud-2360"
 DESIGN = "df7954b4"  # the design in the report's archive
@@ -59,6 +61,7 @@ BODY = "F2.b0"
 CUT = "F12"
 ROUNDING = "F13"
 BEFORE_THE_NOTCH = 8  # features up to Fillet3
+UNDO = {"cmd": "undo"}
 COPIES = 4
 # From the notch's place on the wall at -Y to its place at +Y: the wall's
 # top runs there from 60 - 50 tan 10 deg to 35 + 37 tan 10 deg.
@@ -119,18 +122,17 @@ def main():
     objects = {"type": "features", "features": [CUT, ROUNDING]}
 
     # The block without the notch, with it, and with its rounding.
-    def measured(case, position):
-        _, answer = run(options.cli, work, case, design,
-                        [{"cmd": "set_marker", "position": position}, {"expect": {"bodies": 1}}],
-                        query=BODIES)
-        return volume(case, answer)
+    def measured(position):
+        return [{"cmd": "set_marker", "position": position}, {"expect": {"bodies": 1}}, {"query": BODIES}, UNDO]
 
-    plain = measured("plain", BEFORE_THE_NOTCH)
-    cut = plain - measured("cut", 10)
-    _, (bodies, faces) = run(options.cli, work, "saved", design,
-                             [{"expect": {"feature": CUT, "status": "ok"}},
-                              {"expect": {"feature": ROUNDING, "status": "ok", "bodies": 1}}],
-                             query=[BODIES, FACES])
+    ((bodies, faces), (without,), (sharp,)) = run_cases(options.cli, work, "as-saved", design, [
+        ("saved", [{"expect": {"feature": CUT, "status": "ok"}},
+                   {"expect": {"feature": ROUNDING, "status": "ok", "bodies": 1}},
+                   {"query": BODIES}, {"query": FACES}]),
+        ("plain", measured(BEFORE_THE_NOTCH)),
+        ("cut", measured(10))])
+    plain = volume("plain", without)
+    cut = plain - volume("cut", sharp)
     notch = plain - volume("saved", bodies)
     area = rounding_area(faces, ROUNDING)
     check(350.0 < cut < notch < 500.0, f"the notch takes {cut:.4f} mm3, with its rounding {notch:.4f}")
@@ -138,7 +140,9 @@ def main():
     print(f"ok   as saved: the block {plain:.3f} mm3, a notch {cut:.4f}, with its rounding {notch:.4f}")
 
     # The report's pattern.
-    for compute in ("adjust", "identical", "optimized"):
+    cases = []
+    computes = ("adjust", "identical", "optimized")
+    for compute in computes:
         # (A preview takes no uid: the feature is not made yet.)
         shown = {"cmd": "add_feature", "def": {
             "type": "circular_pattern", "objects": objects, "axis": {"type": "origin", "axis": "z"},
@@ -146,16 +150,9 @@ def main():
         steps = [{"preview": shown}, dict(shown, uid="F14")] + built("F14", plain - COPIES * notch)
         steps += [{"expect": {"body": BODY, "has_face": f"F14:inst{n}({CUT}:side(c1[c6,c6]#0))"}}
                   for n in range(1, COPIES)]
-        _, faces = run(options.cli, work, compute, design, steps, query=FACES)
-        original, copies = rounding_area(faces, ROUNDING), rounding_area(faces, "F14")
-        check(abs(original - area) <= AREA_TOLERANCE * area,
-              f"{compute}: the original's rounding has {original:.5f} mm2, {area:.5f} before the pattern")
-        check(abs(copies - (COPIES - 1) * area) <= AREA_TOLERANCE * copies,
-              f"{compute}: the copies' roundings have {copies:.5f} mm2, not {COPIES - 1} x {area:.5f}")
-        print(f"ok   {compute}: four notches with their roundings, one body, in preview and on OK")
+        cases.append((compute, steps + [{"query": FACES}, UNDO]))
 
-    # The other repeats, one copy on the wall at +Y, one after another in
-    # one opening.
+    # The other repeats, one copy on the wall at +Y.
     line = {"cmd": "add_feature", "uid": "F14", "def": {"type": "sketch", "plane": "xy", "entities": [
         {"id": "p1", "type": "point", "at": [0, -10], "fixed": True},
         {"id": "p2", "type": "point", "at": [0, 10], "fixed": True},
@@ -175,9 +172,8 @@ def main():
         uid = f"F{15 + k}"
         steps += [{"comment": name}, {"cmd": "add_feature", "uid": uid, "def": definition}]
         steps += built(uid, plain - 2 * notch)
-        steps += [{"cmd": "delete_feature", "uid": uid}]
-    run(options.cli, work, "repeats", design, steps)
-    print(f"ok   {', '.join(name for name, _ in repeats)}: a second notch on the opposite wall")
+        steps += [UNDO]
+    cases.append(("repeats", steps + [UNDO]))
 
     # The report's first try: the profiles through both walls.
     extrude = {k: v for k, v in feature(stored, "Extrude3").items()
@@ -186,17 +182,30 @@ def main():
     steps = [{"cmd": "delete_feature", "uid": ROUNDING},
              {"cmd": "edit_feature", "uid": CUT, "def": extrude}]
     steps += built(CUT, plain - 2 * cut)
-    run(options.cli, work, "through", design, steps)
+    cases.append(("through", steps + [UNDO, UNDO]))
+    halves = [f"half-{half}" for half in range(len(profiles))]
+    for case, profile in zip(halves, profiles):
+        cases.append((case, [{"cmd": "delete_feature", "uid": ROUNDING},
+                             {"cmd": "edit_feature", "uid": CUT, "def": dict(extrude, profiles=[profile])},
+                             {"query": BODIES}, {"query": {"query": "feature", "uid": CUT}}, UNDO, UNDO]))
+
+    found = run_cases(options.cli, work, "repeated", design, cases)
+    answers = {case: given for (case, _), given in zip(cases, found)}
+    for compute in computes:
+        faces = answers[compute][-1]
+        original, copies = rounding_area(faces, ROUNDING), rounding_area(faces, "F14")
+        check(abs(original - area) <= AREA_TOLERANCE * area,
+              f"{compute}: the original's rounding has {original:.5f} mm2, {area:.5f} before the pattern")
+        check(abs(copies - (COPIES - 1) * area) <= AREA_TOLERANCE * copies,
+              f"{compute}: the copies' roundings have {copies:.5f} mm2, not {COPIES - 1} x {area:.5f}")
+        print(f"ok   {compute}: four notches with their roundings, one body, in preview and on OK")
+    print(f"ok   {', '.join(name for name, _ in repeats)}: a second notch on the opposite wall")
     # Which of the two profiles is the upper half is the sketch's: the one
     # that only touches the block's top is refused in the words for that, and
     # not with a failure of the kernel's.
     touching = 0
-    for half, profile in enumerate(profiles):
-        case = f"half-{half}"
-        _, (bodies, state) = run(options.cli, work, case, design,
-                                 [{"cmd": "delete_feature", "uid": ROUNDING},
-                                  {"cmd": "edit_feature", "uid": CUT, "def": dict(extrude, profiles=[profile])}],
-                                 query=[BODIES, {"query": "feature", "uid": CUT}])
+    for case in halves:
+        bodies, state = answers[case]
         taken = plain - volume(case, bodies)
         if state.get("status") == "ok":
             check(abs(taken - 2 * cut) <= TOLERANCE * plain, f"{case} takes {taken:.4f} mm3, not {2 * cut:.4f}")

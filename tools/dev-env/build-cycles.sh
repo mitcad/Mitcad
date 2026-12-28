@@ -7,7 +7,9 @@
 # (Embree, TBB, OpenImageIO, OpenColorIO, OpenEXR, pugixml, zstd, cgltf)
 # comes from vcpkg through the manifest's dependencies. Every Mitcad build
 # has the render worker and needs this prefix: setup-user.sh runs this once,
-# with --cuda unless MITCAD_RENDER_CUDA=0 (the releases need CUDA, mitcad#202).
+# with --cuda --hip --oneapi unless MITCAD_RENDER_CUDA=0, MITCAD_RENDER_HIP=0
+# or MITCAD_RENDER_ONEAPI=0 (the releases need CUDA, mitcad#202;
+# the others: mitcad#7165).
 #
 # Usage: tools/dev-env/build-cycles.sh [options] [prefix]
 #
@@ -22,10 +24,18 @@
 #                     Ubuntu's or Debian's g++-14 unpacked into the prefix
 #                     (apt-get download, no root).
 #   --cuda-arch LIST  the CUDA architectures (default CUDA_ARCHITECTURES)
-#   --hip             AMD HIP: the device and its kernels (ROCm's HIP SDK,
-#                     found through HIP_ROOT_DIR or hipcc on PATH)
-#   --oneapi          Intel oneAPI: the device and its kernels (the DPC++
-#                     compiler, SYCL_ROOT_DIR, and Level Zero)
+#   --hip             AMD HIP: the device and its kernels (one per GPU
+#                     architecture of --hip-arch). The compiler is
+#                     MITCAD_HIP_TOOLKIT (a folder with bin/hipcc and
+#                     lib/llvm/bin/clang++), else the pinned ROCm packages
+#                     (versions.sh) unpacked into the prefix (no root).
+#   --hip-arch LIST   the AMD architectures (default HIP_ARCHITECTURES)
+#   --oneapi          Intel oneAPI: the device, its kernels as SPIR-V, which
+#                     the GPU's driver compiles at the first render, and the
+#                     SYCL runtime they need. The compiler is
+#                     MITCAD_DPCPP_TOOLKIT (a DPC++ folder with bin/clang++),
+#                     else the pinned DPC++ release unpacked into the prefix;
+#                     Level Zero's headers are always the pinned ones.
 #   --oidn-gpu        Open Image Denoise's devices for the chosen GPUs
 #                     (CUDA: Turing and newer; HIP; SYCL), so that Cycles
 #                     denoises on the GPU
@@ -50,13 +60,17 @@
 #   install/cycles/                Cycles' headers, static libraries, GPU
 #                                  kernels (kernels/lib) and
 #                                  mitcad-cycles.cmake for Mitcad's build
+#   install/cycles/oneapi/         with --oneapi: the kernels' library and
+#                                  the SYCL runtime
 #   cuda-<version>/, gcc-<n>/      with --cuda, when fetched
+#   rocm-<version>/                with --hip, when fetched
+#   dpcpp-<version>/, level-zero-<version>/  with --oneapi, when fetched
 # Mitcad's configure finds the default prefix itself; another one is given
 # with -DMITCAD_RENDER_DEPS=<prefix> or the environment variable.
 #
 # Linux on x86-64 and on 64-bit ARM (aarch64, vcpkg's arm64-linux-dynamic,
 # with sse2neon for Cycles' SSE code and ISPC's aarch64 release; the CPU
-# device only: --cuda and --optix are x86-64 only). Pins:
+# device only: --cuda, --hip, --oneapi and --optix are x86-64 only). Pins:
 # tools/dev-env/versions.sh. Re-running it is
 # cheap: finished steps are skipped, and Cycles and Open Image Denoise are
 # built again when the devices change (delete the prefix's build/ and
@@ -77,6 +91,7 @@ REPO=$(cd "$SCRIPT_DIR/../.." && pwd)
 WITH_CUDA=0
 CUDA_ARCH=$CUDA_ARCHITECTURES
 WITH_HIP=0
+HIP_ARCH=$HIP_ARCHITECTURES
 WITH_ONEAPI=0
 OIDN_GPU=0
 OPTIX_SDK=
@@ -86,6 +101,7 @@ while [ $# -gt 0 ]; do
     --cuda) WITH_CUDA=1 ;;
     --cuda-arch) CUDA_ARCH=${2:?--cuda-arch needs a list}; shift ;;
     --hip) WITH_HIP=1 ;;
+    --hip-arch) HIP_ARCH=${2:?--hip-arch needs a list}; shift ;;
     --oneapi) WITH_ONEAPI=1 ;;
     --oidn-gpu) OIDN_GPU=1 ;;
     --optix)
@@ -129,6 +145,10 @@ case "$(uname -s)-$(uname -m)" in
     export VCPKG_FORCE_SYSTEM_BINARIES=${VCPKG_FORCE_SYSTEM_BINARIES:-1}
     if [ "$WITH_CUDA" = 1 ]; then
       echo "build-cycles.sh: no CUDA (or OptiX) device on aarch64 Linux; Cycles has its CPU device there." >&2
+      exit 2
+    fi
+    if [ "$WITH_HIP" = 1 ] || [ "$WITH_ONEAPI" = 1 ]; then
+      echo "build-cycles.sh: no HIP or oneAPI device on aarch64 Linux; Cycles has its CPU device there." >&2
       exit 2
     fi
     ;;
@@ -273,14 +293,119 @@ if [ "$WITH_CUDA" = 1 ]; then
   cuda_toolkit
   cuda_host_compiler
 fi
+
+# AMD's compiler (--hip, mitcad#7165): MITCAD_HIP_TOOLKIT, else the pinned
+# packages of ROCm's repository, unpacked into the prefix (no installation,
+# no root). Only a build tool: the HIP runtime comes with the user's driver.
+HIP_TOOLKIT=
+hip_toolkit() {
+  if [ -n "${MITCAD_HIP_TOOLKIT:-}" ]; then
+    HIP_TOOLKIT=$MITCAD_HIP_TOOLKIT
+  else
+    local root=$PREFIX/rocm-$ROCM_VERSION part deb sha
+    HIP_TOOLKIT=$root/opt/rocm-$ROCM_VERSION
+    if [ ! -f "$root/.done" ]; then
+      if ! command -v dpkg-deb > /dev/null; then
+        echo "--hip unpacks ROCm's .deb packages with dpkg-deb, which is not here: set MITCAD_HIP_TOOLKIT" \
+          "to a ROCm folder (with bin/hipcc)" >&2
+        exit 1
+      fi
+      mkdir -p "$root"
+      for part in LLVM DEVICE_LIBS HIPCC HIP_DEV; do
+        deb=ROCM_${part}_DEB
+        sha=ROCM_${part}_SHA256
+        fetch "https://repo.radeon.com/rocm/apt/$ROCM_VERSION/${!deb}" "$(basename "${!deb}")" "${!sha}"
+        dpkg-deb -x "$DOWNLOADS/$(basename "${!deb}")" "$root"
+      done
+      touch "$root/.done"
+    fi
+  fi
+  local tool
+  for tool in bin/hipcc lib/llvm/bin/clang++; do
+    if [ ! -x "$HIP_TOOLKIT/$tool" ]; then
+      echo "No HIP compiler $HIP_TOOLKIT/$tool" >&2
+      exit 1
+    fi
+  done
+  # What hipcc and its clang read: this toolkit, not another ROCm of the
+  # machine, and AMD's compiler also where there is a CUDA one.
+  export HIP_PATH=$HIP_TOOLKIT ROCM_PATH=$HIP_TOOLKIT HIP_PLATFORM=amd
+  echo "   HIP $(sed -n 's/^#define HIP_VERSION_\(MAJOR\|MINOR\|PATCH\) *//p' \
+    "$HIP_TOOLKIT/include/hip/hip_version.h" | paste -sd.) in $HIP_TOOLKIT"
+}
+if [ "$WITH_HIP" = 1 ]; then
+  echo "== HIP compiler (build tool)"
+  hip_toolkit
+fi
+
+# The DPC++ compiler and its SYCL runtime, and Level Zero (--oneapi,
+# mitcad#7165): the pinned releases unpacked into the prefix.
+DPCPP_TOOLKIT=
+LEVEL_ZERO_DIR=$PREFIX/level-zero-$LEVEL_ZERO_VERSION
+ONEAPI_LICENSES=oneapi-licence-$DPCPP_VERSION-$LEVEL_ZERO_VERSION
+oneapi_toolkit() {
+  if [ -n "${MITCAD_DPCPP_TOOLKIT:-}" ]; then
+    DPCPP_TOOLKIT=$MITCAD_DPCPP_TOOLKIT
+  else
+    DPCPP_TOOLKIT=$PREFIX/dpcpp-$DPCPP_VERSION
+    if [ ! -f "$DPCPP_TOOLKIT/.done" ]; then
+      fetch "https://github.com/intel/llvm/releases/download/v$DPCPP_VERSION/sycl_linux.tar.gz" \
+        "sycl_linux-$DPCPP_VERSION.tar.gz" "$DPCPP_LINUX_SHA256"
+      mkdir -p "$DPCPP_TOOLKIT"
+      tar -xzf "$DOWNLOADS/sycl_linux-$DPCPP_VERSION.tar.gz" -C "$DPCPP_TOOLKIT"
+      touch "$DPCPP_TOOLKIT/.done"
+    fi
+  fi
+  if [ ! -x "$DPCPP_TOOLKIT/bin/clang++" ] || [ ! -e "$DPCPP_TOOLKIT/lib/libsycl.so.8" ]; then
+    echo "No DPC++ compiler with libsycl 8 in $DPCPP_TOOLKIT (bin/clang++, lib/libsycl.so.8)" >&2
+    exit 1
+  fi
+  if [ ! -f "$LEVEL_ZERO_DIR/.done" ]; then
+    if ! command -v dpkg-deb > /dev/null; then
+      echo "--oneapi unpacks Level Zero's .deb packages with dpkg-deb, which is not here" >&2
+      exit 1
+    fi
+    local release=https://github.com/oneapi-src/level-zero/releases/download/v$LEVEL_ZERO_VERSION
+    local dev=libze-dev_$LEVEL_ZERO_VERSION+u22.04_amd64.deb lib=libze1_$LEVEL_ZERO_VERSION+u22.04_amd64.deb
+    fetch "$release/$dev" "$dev" "$LEVEL_ZERO_LINUX_DEV_SHA256"
+    fetch "$release/$lib" "$lib" "$LEVEL_ZERO_LINUX_LIB_SHA256"
+    mkdir -p "$LEVEL_ZERO_DIR"
+    dpkg-deb -x "$DOWNLOADS/$dev" "$LEVEL_ZERO_DIR"
+    dpkg-deb -x "$DOWNLOADS/$lib" "$LEVEL_ZERO_DIR"
+    touch "$LEVEL_ZERO_DIR/.done"
+  fi
+  # The licence texts of what the runtime's libraries contain.
+  local raw=https://raw.githubusercontent.com to=$ONEAPI_LICENSES
+  fetch "$raw/intel/llvm/v$DPCPP_VERSION/sycl/LICENSE.TXT" "$to-sycl.txt" "$SYCL_LICENSE_SHA256"
+  fetch "$raw/intel/llvm/v$DPCPP_VERSION/unified-runtime/LICENSE.TXT" "$to-unified-runtime.txt" \
+    "$UNIFIED_RUNTIME_LICENSE_SHA256"
+  fetch "$raw/oneapi-src/unified-memory-framework/v$UNIFIED_MEMORY_VERSION/LICENSE.TXT" \
+    "$to-unified-memory-framework.txt" "$UNIFIED_MEMORY_LICENSE_SHA256"
+  fetch "$raw/open-mpi/hwloc/hwloc-$HWLOC_ONEAPI_VERSION/COPYING" "$to-unified-memory-framework-hwloc.txt" \
+    "$HWLOC_ONEAPI_LICENSE_SHA256"
+  fetch "$raw/oneapi-src/level-zero/v$LEVEL_ZERO_VERSION/LICENSE" "$to-level-zero.txt" "$LEVEL_ZERO_LICENSE_SHA256"
+  echo "   DPC++ in $DPCPP_TOOLKIT, Level Zero $LEVEL_ZERO_VERSION"
+}
+if [ "$WITH_ONEAPI" = 1 ]; then
+  echo "== DPC++ compiler and SYCL runtime"
+  oneapi_toolkit
+fi
 # What the devices are built with; a change builds Cycles and Open Image
 # Denoise again.
+CYCLES_HIP_PATCH=$REPO/third_party/cycles/hip-runtime-7.patch
 DEVICES=cpu
+TOOLS=
 [ "$WITH_CUDA" = 1 ] && DEVICES="$DEVICES cuda($CUDA_ARCH)"
-[ "$WITH_HIP" = 1 ] && DEVICES="$DEVICES hip"
-[ "$WITH_ONEAPI" = 1 ] && DEVICES="$DEVICES oneapi"
+if [ "$WITH_HIP" = 1 ]; then
+  DEVICES="$DEVICES hip($HIP_ARCH)"
+  TOOLS="$TOOLS rocm=${MITCAD_HIP_TOOLKIT:-$ROCM_VERSION} $(sha256sum < "$CYCLES_HIP_PATCH")"
+fi
+if [ "$WITH_ONEAPI" = 1 ]; then
+  DEVICES="$DEVICES oneapi"
+  TOOLS="$TOOLS dpcpp=${MITCAD_DPCPP_TOOLKIT:-$DPCPP_VERSION} level-zero=$LEVEL_ZERO_VERSION"
+fi
 [ -n "$OPTIX_SDK" ] && DEVICES="$DEVICES optix"
-DEVICES_STAMP=$(printf '%s' "$DEVICES" | sha256sum | cut -c1-12)
+DEVICES_STAMP=$(printf '%s' "$DEVICES$TOOLS" | sha256sum | cut -c1-12)
 echo "== Devices: $DEVICES$([ "$OIDN_GPU" = 1 ] && echo ", Open Image Denoise on the GPUs")"
 
 echo "== ISPC $ISPC_VERSION (build tool)"
@@ -363,6 +488,12 @@ if [ "$(git -C "$CYCLES_SRC" rev-parse HEAD)" != "$CYCLES_COMMIT" ]; then
   echo "Cycles v$CYCLES_VERSION is not at the pinned commit $CYCLES_COMMIT" >&2
   exit 1
 fi
+if [ "$WITH_HIP" = 1 ]; then
+  # The HIP loader for current drivers (a source already patched stays).
+  if ! git -C "$CYCLES_SRC" apply --reverse --check "$CYCLES_HIP_PATCH" 2> /dev/null; then
+    git -C "$CYCLES_SRC" apply "$CYCLES_HIP_PATCH"
+  fi
+fi
 CYCLES_DONE=$INSTALL/cycles/.done-$CYCLES_VERSION
 [ "$DEVICES" = cpu ] || CYCLES_DONE=$CYCLES_DONE-$DEVICES_STAMP
 # Cycles compiles its GPU denoiser only for the Open Image Denoise devices
@@ -373,7 +504,8 @@ CYCLES_DONE=$INSTALL/cycles/.done-$CYCLES_VERSION
 # the user's own worker: its SDK's licence does not let MitCad ship it,
 # README, FAQ). Cycles loads the drivers at run time (cuew, hipew, the
 # driver's OptiX library; Level Zero through SYCL), so a GPU build runs on
-# machines without them, with the CPU only.
+# machines without them, with the CPU only. The SYCL runtime itself is
+# linked: it ships beside the kernels' library.
 CYCLES_GPU_ARGS=(-DWITH_CYCLES_DEVICE_CUDA=OFF -DWITH_CYCLES_DEVICE_OPTIX=OFF -DWITH_CYCLES_DEVICE_HIP=OFF
   -DWITH_CYCLES_DEVICE_HIPRT=OFF -DWITH_CYCLES_DEVICE_METAL=OFF -DWITH_CYCLES_DEVICE_ONEAPI=OFF)
 if [ "$WITH_CUDA" = 1 ]; then
@@ -390,10 +522,19 @@ if [ -n "$OPTIX_SDK" ]; then
   CYCLES_GPU_ARGS+=(-DWITH_CYCLES_DEVICE_OPTIX=ON -DOPTIX_ROOT_DIR="$OPTIX_SDK")
 fi
 if [ "$WITH_HIP" = 1 ]; then
-  CYCLES_GPU_ARGS+=(-DWITH_CYCLES_DEVICE_HIP=ON -DWITH_CYCLES_HIP_BINARIES=ON -DWITH_HIP_DYNLOAD=ON)
+  CYCLES_GPU_ARGS+=(-DWITH_CYCLES_DEVICE_HIP=ON -DWITH_CYCLES_HIP_BINARIES=ON -DWITH_HIP_DYNLOAD=ON
+    -DCYCLES_HIP_BINARIES_ARCH="$HIP_ARCH" -DHIP_ROOT_DIR="$HIP_TOOLKIT"
+    -DHIP_HIPCC_EXECUTABLE="$HIP_TOOLKIT/bin/hipcc")
 fi
 if [ "$WITH_ONEAPI" = 1 ]; then
-  CYCLES_GPU_ARGS+=(-DWITH_CYCLES_DEVICE_ONEAPI=ON -DWITH_CYCLES_ONEAPI_BINARIES=ON)
+  # Without binaries for single GPUs, which need Intel's offline compiler:
+  # the driver compiles the kernels' SPIR-V for its GPU and SYCL keeps the
+  # result in the user's cache.
+  CYCLES_GPU_ARGS+=(-DWITH_CYCLES_DEVICE_ONEAPI=ON -DWITH_CYCLES_ONEAPI_BINARIES=OFF
+    -DSYCL_ROOT_DIR="$DPCPP_TOOLKIT" -DSYCL_COMPILER="$DPCPP_TOOLKIT/bin/clang++"
+    -DSYCL_LIBRARY="$DPCPP_TOOLKIT/lib/libsycl.so" -DSYCL_INCLUDE_DIR="$DPCPP_TOOLKIT/include"
+    -DLEVEL_ZERO_INCLUDE_DIR="$LEVEL_ZERO_DIR/usr/include"
+    -DLEVEL_ZERO_LIBRARY="$LEVEL_ZERO_DIR/usr/lib/x86_64-linux-gnu/libze_loader.so")
 fi
 # On aarch64 Cycles builds its SSE code with sse2neon (vcpkg.json's
 # dependency on ARM), whose header vcpkg puts in include/sse2neon.
@@ -449,8 +590,29 @@ if [ ! -f "$CYCLES_DONE" ]; then
   # The GPU kernels, in the layout Cycles looks for them at run time
   # (<path>/lib/kernel_sm_61.cubin.zst, ...).
   mkdir -p "$INSTALL/cycles/kernels/lib"
-  find "$BUILD/cycles/src/kernel" \( -name '*.cubin.zst' -o -name '*.ptx.zst' -o -name '*.fatbin.zst' \
-    -o -name 'libcycles_kernel_oneapi*.so' \) -exec cp {} "$INSTALL/cycles/kernels/lib/" \;
+  find "$BUILD/cycles/src/kernel" \( -name '*.cubin.zst' -o -name '*.ptx.zst' -o -name '*.fatbin.zst' \) \
+    -exec cp {} "$INSTALL/cycles/kernels/lib/" \;
+  # Cycles' configure only warns when it does not take a GPU's compiler and
+  # builds without the kernels: every one asked for must be there.
+  if [ "$WITH_HIP" = 1 ]; then
+    for arch in ${HIP_ARCH//;/ }; do
+      if [ ! -s "$INSTALL/cycles/kernels/lib/kernel_$arch.fatbin.zst" ]; then
+        echo "Cycles was built without its HIP kernel for $arch (see $PREFIX/cycles-configure.log)" >&2
+        exit 1
+      fi
+    done
+  fi
+  # oneAPI: the kernels' library and the SYCL runtime with its Level Zero
+  # adapters, which the runtime opens by name from its own folder. The files
+  # carry the names they are loaded by.
+  if [ "$WITH_ONEAPI" = 1 ]; then
+    mkdir -p "$INSTALL/cycles/oneapi"
+    cp "$BUILD/cycles/src/kernel/device/oneapi/libcycles_kernel_oneapi_jit.so" "$INSTALL/cycles/oneapi/"
+    for library in libsycl.so.8 libur_loader.so.0 libur_adapter_level_zero.so.0 libur_adapter_level_zero_v2.so.0 \
+      libumf.so.1; do
+      cp -L "$DPCPP_TOOLKIT/lib/$library" "$INSTALL/cycles/oneapi/$library"
+    done
+  fi
   printf '%s\n' "$DEVICES" > "$INSTALL/cycles/devices.txt"
   touch "$CYCLES_DONE"
 fi
@@ -465,6 +627,11 @@ if [ "$WITH_CUDA" = 1 ]; then
 fi
 if [ "$WITH_HIP" = 1 ]; then
   cp "$CYCLES_SRC/third_party/hipew/LICENSE" "$INSTALL/cycles/licenses/hipew-license.txt"
+fi
+if [ "$WITH_ONEAPI" = 1 ]; then
+  for text in sycl unified-runtime unified-memory-framework unified-memory-framework-hwloc level-zero; do
+    cp "$DOWNLOADS/$ONEAPI_LICENSES-$text.txt" "$INSTALL/cycles/licenses/$text-license.txt"
+  done
 fi
 # What Mitcad's build needs to know of the Cycles build (cmake/Render.cmake).
 python3 - "$BUILD/cycles/compile_commands.json" "$INSTALL/cycles" "$INSTALL/oidn" "$DEPS" "$DEVICES" <<'PY'
@@ -491,7 +658,7 @@ with open(os.path.join(out, "mitcad-cycles.cmake"), "w") as f:
         f.write("  %s\n" % json.dumps(o))
     f.write(")\n")
     # The devices built (CPU, CUDA, HIP, ONEAPI) and their kernels,
-    # which go next to mitcad-render.
+    # which go next to mitcad-render (oneAPI's are a library, below).
     names = [re.sub(r"\(.*", "", d).upper() for d in devices.split()]
     f.write("set(MITCAD_CYCLES_DEVICES %s)\n" % " ".join(names))
     kernels = os.path.join(out, "kernels", "lib")
@@ -499,6 +666,17 @@ with open(os.path.join(out, "mitcad-cycles.cmake"), "w") as f:
     for k in sorted(os.listdir(kernels)) if os.path.isdir(kernels) else []:
         f.write("  \"${MITCAD_CYCLES_ROOT}/kernels/lib/%s\"\n" % k)
     f.write(")\n")
+    # oneAPI: the two libraries mitcad-render links and all it needs beside
+    # it at run time (cmake/RenderDevices.cmake).
+    oneapi = os.path.join(out, "oneapi")
+    if os.path.isdir(oneapi):
+        folder = "${MITCAD_CYCLES_ROOT}/oneapi/"
+        f.write("set(MITCAD_CYCLES_ONEAPI_KERNELS \"%slibcycles_kernel_oneapi_jit.so\")\n" % folder)
+        f.write("set(MITCAD_CYCLES_ONEAPI_SYCL \"%slibsycl.so.8\")\n" % folder)
+        f.write("set(MITCAD_CYCLES_ONEAPI_RUNTIME\n")
+        for l in sorted(os.listdir(oneapi)):
+            f.write("  \"%s%s\"\n" % (folder, l))
+        f.write(")\n")
     f.write("set(MITCAD_CYCLES_LIBRARIES\n")
     for l in libs:
         f.write("  \"${MITCAD_CYCLES_ROOT}/lib/%s\"\n" % l)

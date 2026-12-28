@@ -110,6 +110,9 @@ QStringList nearestCommandIds(const CommandRegistry& registry, const QString& wa
   // (fewer shared words first negated, edits, id) per command.
   std::vector<std::tuple<int, int, QString>> ranked;
   for (const auto& def : registry.commands()) {
+    if (def->withheld) {
+      continue; // not offered on this computer now (mitcad#7161)
+    }
     QStringList own = wordsOf(def->id);
     own += wordsOf(def->name);
     int shared = 0;
@@ -152,6 +155,9 @@ QJsonObject commandListing(const CommandRegistry& registry, const QString& searc
   const QStringList words = search.toLower().split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
   QJsonArray commands;
   for (const auto& def : registry.commands()) {
+    if (def->withheld) {
+      continue;
+    }
     const QString found =
         QStringList{def->id, def->name, def->keywords.join(QLatin1Char(' '))}.join(QLatin1Char(' ')).toLower();
     const bool matches =

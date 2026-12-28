@@ -58,15 +58,16 @@
 
 namespace mitcad {
 
-void MainWindow::previewBodies(const QString& row, const QString& body, const QString& occurrence) {
-  if (row == m_browserHoverRow) {
-    return;
-  }
-  m_browserHoverRow = row;
+namespace {
+
+// Runs `show`, which marks the bodies of `row` in the view and returns how
+// many, and logs it.
+template <typename Show>
+void showHoverLogged(const QString& row, const Show& show) {
   QElapsedTimer clock;
   clock.start();
   const std::size_t meshedBefore = io::presentation_faces_meshed();
-  const int bodies = m_viewer->setBrowserHover(body, occurrence, !row.isEmpty());
+  const int bodies = show();
   const double milliseconds = static_cast<double>(clock.nsecsElapsed()) / 1.0e6;
   const std::size_t meshed = io::presentation_faces_meshed() - meshedBefore;
   qDebug().noquote() << QStringLiteral("Browser hover highlight: %1 (%2 bodies), %3 ms, %4 faces meshed")
@@ -74,6 +75,28 @@ void MainWindow::previewBodies(const QString& row, const QString& body, const QS
                             .arg(bodies)
                             .arg(milliseconds, 0, 'f', 2)
                             .arg(static_cast<qulonglong>(meshed));
+}
+
+} // namespace
+
+void MainWindow::previewBodies(const QString& row, const QString& body, const QString& occurrence) {
+  if (row == m_browserHoverRow) {
+    return;
+  }
+  m_browserHoverRow = row;
+  showHoverLogged(row, [&] { return m_viewer->setBrowserHover(body, occurrence, !row.isEmpty()); });
+}
+
+// Several occurrences at once (mitcad#7328): the components a cell of the
+// timeline stands for, logged by their paths:
+//   Browser hover highlight: O2, O4, O6 (3 bodies), 0.31 ms, 0 faces meshed
+void MainWindow::previewOccurrences(const QStringList& occurrences) {
+  const QString row = occurrences.join(QStringLiteral(", "));
+  if (row == m_browserHoverRow) {
+    return;
+  }
+  m_browserHoverRow = row;
+  showHoverLogged(row, [&] { return m_viewer->setBrowserHover(occurrences); });
 }
 
 void MainWindow::previewDatum(const BrowserNode& node) {

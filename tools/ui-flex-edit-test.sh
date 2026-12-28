@@ -107,6 +107,14 @@ ui_expect_new "Flex add end at" "a + after the last node"
 wait_line "Flex insert after n1 at"
 echo "ok   an insert point between n1 and n2 once the preview's route is read"
 if since_mark | grep -qF "Sketch started"; then ui_fail "editing a Flex item opened a sketch"; fi
+# The fit came before the Command card, which now lies right of the "+"
+# at the end, where step 6 clicks (mitcad#5991): fit again into the room
+# the cards leave; the handles' places are logged again once it rests.
+ui_mark
+ui_step "fit beside the panel (F6)"      ui_key F6
+wait_line "Fit: "
+wait_line "Flex add end at "
+ui_wait_idle
 
 echo "--- 3. A node dragged: into the panel, no model command; Undo in the session"
 ui_mark

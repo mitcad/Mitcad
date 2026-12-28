@@ -716,9 +716,9 @@ fn a_spline_edge_s_count_of_no_fit_points_is_read_past() {
     assert_eq!(h.seeds, vec![[5.0, 2.0]]);
 }
 
-/// A hatch the boundary search made reads back from the groups DXF
-/// writes for it (a clockwise arc's angles turned), the same: an island
-/// of a circle cut by a chord runs clockwise around the circle's arcs.
+/// A hatch of a loop the boundary search made, written to DXF and read
+/// back (a clockwise arc's angles turned), is the same: an island of a
+/// circle cut by a chord runs clockwise around the circle's arcs.
 #[test]
 fn a_made_hatch_s_edges_read_back_from_their_dxf_groups() {
     let mut d = Drafting::new();
@@ -736,46 +736,13 @@ fn a_made_hatch_s_edges_read_back_from_their_dxf_groups() {
             .iter()
             .any(|e| matches!(e, HatchEdge::Arc { ccw: false, .. }))
     );
-    let mut groups = format!(
-        "0|SECTION|2|ENTITIES|0|HATCH|8|0|2|SOLID|70|1|71|0|91|1|92|4|93|{}",
-        edges.len()
-    );
-    for e in edges {
-        match e {
-            HatchEdge::Line { start, end } => groups.push_str(&format!(
-                "|72|1|10|{}|20|{}|11|{}|21|{}",
-                start[0], start[1], end[0], end[1]
-            )),
-            HatchEdge::Arc {
-                center,
-                radius,
-                start_angle,
-                end_angle,
-                ccw,
-            } => {
-                let written = |a: f64| {
-                    if *ccw {
-                        a.to_degrees()
-                    } else {
-                        360.0 - a.to_degrees()
-                    }
-                };
-                groups.push_str(&format!(
-                    "|72|2|10|{}|20|{}|40|{}|50|{}|51|{}|73|{}",
-                    center[0],
-                    center[1],
-                    radius,
-                    written(*start_angle),
-                    written(*end_angle),
-                    u8::from(*ccw)
-                ));
-            }
-            other => panic!("{other:?}"),
-        }
-    }
-    groups.push_str("|97|0|75|0|76|1|98|0|0|ENDSEC|0|EOF");
-    let read = crate::dxf::read(&dxf(&groups)).unwrap();
-    let back = &hatches(&read.drafting)[0].loops[0];
+    add_hatch(&mut d, vec![island.clone()]);
+    let written = crate::dxf::write(&d, &crate::dxf::WriteOptions::default());
+    let read = crate::dxf::read(written.as_bytes()).unwrap();
+    let made = hatches(&read.drafting);
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].loops.len(), 1);
+    let back = &made[0].loops[0];
     let Boundary::Edges { edges: again } = &back.boundary else {
         panic!("edges");
     };
@@ -816,26 +783,17 @@ fn a_made_hatch_s_edges_read_back_from_their_dxf_groups() {
 
 /// The 2D DXF corpus's sample bracket has four hatches: all read, each
 /// with its loop and its pattern's lines. Skipped when
-/// `MITCAD_DXF2D_CORPUS` is unset or the file is not there.
+/// `MITCAD_DXF2D_CORPUS` is unset.
 #[test]
+#[ignore = "needs the drawings of MITCAD_DXF2D_CORPUS (the ctest core.drafting-dxf2d)"]
 fn the_corpus_bracket_s_hatches_read() {
     let Some(root) = std::env::var_os("MITCAD_DXF2D_CORPUS") else {
         eprintln!("MITCAD_DXF2D_CORPUS is not set: the bracket's hatches are skipped");
         return;
     };
     let root = PathBuf::from(root);
-    let Some(path) = [
-        root.join("sample-bracket.dxf"),
-        root.join("dxf-2d").join("sample-bracket.dxf"),
-    ]
-    .into_iter()
-    .find(|p| p.exists()) else {
-        eprintln!(
-            "sample-bracket.dxf is not under {}: skipped",
-            root.display()
-        );
-        return;
-    };
+    let path = root.join("sample-bracket.dxf");
+    assert!(path.is_file(), "{} is not there", path.display());
     let read = crate::dxf::read_file(&path).unwrap();
     assert_eq!(read.read.get("HATCH"), Some(&4), "{:?}", read.not_read);
     assert!(!read.not_read.contains_key("HATCH"));

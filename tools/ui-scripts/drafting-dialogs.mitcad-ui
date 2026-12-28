@@ -17,12 +17,13 @@
 #      attached, one more undo step.
 #   6. Quick Select from the panel: the PDF page; pdfadjust typed:
 #      Monochrome, OK: one undo step.
-#   7. Both dialogs in the dark theme (pictures), cancelled.
+#   7. pdfadjust again, cancelled at once: no undo step.
 #   8. -qselect typed: the command line's steps, no dialog.
 # Run by tools/ui-windows-drafting-dialogs-test.ps1 (Windows),
 # tools/ui-drafting-dialogs-test.sh (Linux, hidden Xvfb) and
-# tools/ui-macos-drafting-dialogs-test.sh (macOS).
-color-scheme light
+# tools/ui-macos-drafting-dialogs-test.sh (macOS); in both themes, for the
+# pictures, by tools/ui-windows-drafting-look-test.ps1 (so the script sets
+# no color scheme of its own).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '
@@ -89,7 +90,7 @@ command drafting.qselect
 focus-dialog '^Quick Select$'
 wait-log '^Quick Select dialog opened on the model space$'
 wait-log '^Quick Select dialog choices: Multiple, layer, '
-look-picture dialogs-quick-select-light dialog
+look-picture dialogs-quick-select dialog
 qt-choice quickSelectType 'Circle'
 wait-log '^Quick Select dialog choices: CIRCLE, layer, 4 operators, [0-9]+ values$'
 qt-choice quickSelectValueList 'Holes'
@@ -132,7 +133,7 @@ wait-log '^Drafting context menu: Quick Select…, Image Adjust…, Export as Sy
 focus-dialog '^Image Adjust$'
 wait-log '^Image Adjust dialog for 1 image[(]s[)]$'
 wait-log '^Image Adjust dialog opened: brightness 50, contrast 50, fade 0$'
-look-picture dialogs-image-adjust-light dialog
+look-picture dialogs-image-adjust dialog
 focus-widget imageAdjustFade
 key ctrl+a
 type 80
@@ -214,7 +215,7 @@ key Return
 wait-log '^Drafting dialog from the command line: pdfadjust$'
 focus-dialog '^PDF Adjust$'
 wait-log '^Image Adjust dialog opened: contrast 100, fade 0, monochrome no$'
-look-picture dialogs-pdf-adjust-light dialog
+look-picture dialogs-pdf-adjust dialog
 button '^Monochrome$' imageAdjustMonochrome
 wait-log '^Image Adjust dialog values: contrast 100, fade 0, monochrome yes$'
 button '^OK$' imageAdjustOk
@@ -226,31 +227,18 @@ expect-undo-depth ${before} 3
 expect-no-log '^Drawing command refused'
 wait-idle
 
-# 7. The dialogs in the dark theme, for the pictures; cancelled.
-mark
-color-scheme dark
-wait-idle
-command drafting.qselect
-focus-dialog '^Quick Select$'
-wait-log '^Quick Select dialog choices: '
-look-picture dialogs-quick-select-dark dialog
-button '^Cancel$' quickSelectCancel
-expect-dialog-gone '^Quick Select$'
-focus-main
-wait-log '^Quick Select dialog closed: Cancel$'
-wait-idle
+# 7. PDF Adjust again, cancelled at once: no undo step.
 mark
 focus-widget draft_command_field
 type pdfadjust
 key Return
 focus-dialog '^PDF Adjust$'
-look-picture dialogs-pdf-adjust-dark dialog
+look-picture dialogs-pdf-adjust-monochrome dialog
 button '^Cancel$' imageAdjustCancel
 expect-dialog-gone '^PDF Adjust$'
 focus-main
 wait-log '^Image Adjust closed by Cancel: 0 step[(]s[)] taken back$'
 expect-undo-depth ${before} 3
-color-scheme light
 wait-idle
 
 # 8. A dash before the name: the command line's steps, as before.

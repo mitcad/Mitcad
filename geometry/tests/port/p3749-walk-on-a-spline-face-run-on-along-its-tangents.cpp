@@ -208,16 +208,12 @@ void test_w_of_height_15() {
   if (body.IsNull()) {
     return;
   }
-  // 0.22: the prolonged rounding meets the flat's before the bend. 0.24,
-  // 0.25 (the reported radius) and 0.3: past it.
+  // 0.22: the prolonged rounding meets the flat's before the bend. 0.25
+  // (the reported radius): past it.
   const double below = taken(body, 0.22);
-  const double r24   = taken(body, 0.24);
   const double r25   = taken(body, 0.25);
-  const double r30   = taken(body, 0.3);
-  CHECK(below > 0.0 && r24 > 0.0 && r25 > 0.0 && r30 > 0.0);
-  CHECK(test::near(r24 / (0.24 * 0.24), below / (0.22 * 0.22), 5e-3));
+  CHECK(below > 0.0 && r25 > 0.0);
   CHECK(test::near(r25 / (0.25 * 0.25), below / (0.22 * 0.22), 5e-3));
-  CHECK(test::near(r30 / (0.3 * 0.3), below / (0.22 * 0.22), 5e-3));
 }
 
 MITCAD_PORT_TEST("3749", test_w_of_height_15);

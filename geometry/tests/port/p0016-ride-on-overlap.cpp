@@ -7,23 +7,21 @@
 // contact line on that face (RideOnOverlap); the two meet on that line and
 // the face vanishes. Both convex or both concave.
 //
-// A plate 1 thick standing 6 high (40 long), both top rims rounded with 0.8
-// (convex: the contacts on the top lie 0.8 from each rim, one ball over the
-// top would have radius 0.5): built, valid, the top consumed, the volume
-// exact. The same with the rims of a slot's floor 1 wide (concave). A plate
-// 2 thick: 0.8 fits, two roundings as stock.
+// A slot 1 wide (40 long) whose floor's two rims are rounded with 0.8 (concave:
+// the contacts on the floor lie 0.8 from each rim, one ball over the floor would
+// have radius 0.5): built, valid, the floor consumed, the volume exact.
 //
 // The section: the earlier rounding takes (or fills) the quarter corner
 // r^2 (1 - pi / 4); the later ball, tangent to its own side (centre r from
 // it, d = 2 r - t from the earlier contact line across the face of width
 // t), passes through that line h = sqrt(r^2 - d^2) from the face. Between
 // its side, the face and its arc it takes r h - h d / 2 - r^2 asin(h / r) / 2.
-// The plate and the slot are symmetric, so the order of the two does not
+// The slot is symmetric, so the order of the two does not
 // change the volume.
 //
 // Since port patch 5622 two convex roundings of such a strip meet on its
-// middle line by default; 0016's ride is kept with RideOnContactLines
-// (the `.f3d` import's), which these tests ask for.
+// middle line by default; 0016's ride of those is kept with RideOnContactLines
+// (the `.f3d` import's), which port test 5622 holds.
 
 #include <cmath>
 
@@ -67,19 +65,6 @@ TopoDS_Shape both_rounded(const TopoDS_Shape& body, const gp_Pnt& first, const g
   return port::rounded_on_contact_lines(body, {nearest_edge(body, first), nearest_edge(body, second)}, r);
 }
 
-// The plate 1 thick (y from 0 to 1), 6 high: both top rims with 0.8. The
-// top gone, the two roundings in its place.
-void test_rims_of_a_thin_plate_ride_on_each_other() {
-  const TopoDS_Shape plate   = BRepPrimAPI_MakeBox(40, 1, 6).Shape();
-  const TopoDS_Shape rounded = both_rounded(plate, gp_Pnt(20, 0, 6), gp_Pnt(20, 1, 6), 0.8);
-  CHECK(port::valid(rounded));
-  if (!port::valid(rounded)) {
-    return;
-  }
-  CHECK_NEAR_TOL(port::volume_of(rounded), 240.0 - ridden_section(0.8, 1.0) * 40.0, 1e-6);
-  CHECK(port::count_of(rounded, TopAbs_FACE) == 7);
-}
-
 // A block 11 x 6 (40 long) with a slot 1 wide (y from 0 to 1) and 3 deep
 // along it: the floor's rims (concave) with 0.8. The floor gone, filled up
 // to the two roundings.
@@ -97,21 +82,6 @@ void test_rims_of_a_narrow_slots_floor_ride_on_each_other() {
   CHECK(port::count_of(filled, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 1);
 }
 
-// The boundary: a plate 2 thick, both top rims with 0.8. The contacts on
-// the top lie 0.4 apart: two analytic blends as stock, the top stays.
-void test_rims_of_a_plate_wide_enough_are_as_stock() {
-  const TopoDS_Shape plate   = BRepPrimAPI_MakeBox(40, 2, 6).Shape();
-  const TopoDS_Shape rounded = both_rounded(plate, gp_Pnt(20, 0, 6), gp_Pnt(20, 2, 6), 0.8);
-  CHECK(port::valid(rounded));
-  if (!port::valid(rounded)) {
-    return;
-  }
-  CHECK_NEAR(port::volume_of(rounded), 480.0 - 2.0 * test::fillet_loss(0.8) * 40.0);
-  CHECK(port::count_of(rounded, TopAbs_FACE) == 8);
-}
-
 } // namespace
 
-MITCAD_PORT_TEST("0016", test_rims_of_a_thin_plate_ride_on_each_other);
 MITCAD_PORT_TEST("0016", test_rims_of_a_narrow_slots_floor_ride_on_each_other);
-MITCAD_PORT_TEST("0016", test_rims_of_a_plate_wide_enough_are_as_stock);

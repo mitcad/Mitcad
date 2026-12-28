@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <map>
 #include <memory>
@@ -14,6 +16,8 @@
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepClass_FClassifier.hxx>
+#include <BRepClass_FaceExplorer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepTools.hxx>
 #include <BRepTopAdaptor_FClass2d.hxx>
@@ -34,6 +38,7 @@
 #include <NCollection_Map.hxx>
 #include <OSD_Parallel.hxx>
 #include <Precision.hxx>
+#include <Standard_Failure.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -47,6 +52,7 @@
 #include <gp_Pnt2d.hxx>
 
 #include "mitcad/analysis/common.hpp"
+#include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/trimmed_box.hpp"
 #include "util.hpp"
 
@@ -456,11 +462,15 @@ std::vector<FaceInfo> face_infos(const Shape& shape) {
       }
       auto measured = std::make_shared<Shape::FaceMeasures>(each.size());
       std::vector<std::exception_ptr> errors(each.size());
+      const CancelSource* source = cancel_source();
       OSD_Parallel::For(
           0, static_cast<int>(each.size()),
           [&](int i) {
             const auto k = static_cast<std::size_t>(i);
             try {
+              if (source != nullptr && source->cancel_requested()) {
+                throw Cancelled();
+              }
               (*measured)[k] = {surface_type(each[k]), analysis::surface_properties(each[k]).Mass()};
             } catch (...) {
               errors[k] = std::current_exception();
@@ -779,6 +789,51 @@ std::vector<std::array<double, 6>> face_boxes(const Shape& shape) {
 
 namespace {
 
+// Whether the import's trace is on (MITCAD_IMPORT_TRACE set).
+bool import_traced() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_IMPORT_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    std::free(value);
+    return true;
+#else
+    return std::getenv("MITCAD_IMPORT_TRACE") != nullptr;
+#endif
+  }();
+  return on;
+}
+
+// Those of `points` that lie inside the face by its edges' curves too
+// (OCCT's exact classifier), not by the polygons of them alone, which can be
+// off (mitcad#6282: a point placed 0.25 mm past the end of a bore's cylinder
+// lay 0.0104 mm from the elbow it runs on into, and the import refused a join
+// for it). All of them where none does: the two classifiers then tell
+// nothing of the outline.
+std::vector<gp_Pnt2d> inside_the_curves(const TopoDS_Face& face, const std::vector<gp_Pnt2d>& points) {
+  std::vector<gp_Pnt2d> inside;
+  try {
+    BRepClass_FaceExplorer explorer(face);
+    for (const gp_Pnt2d& uv : points) {
+      BRepClass_FClassifier classifier;
+      classifier.Perform(explorer, uv, Precision::PConfusion());
+      if (classifier.State() != TopAbs_OUT) {
+        inside.push_back(uv);
+      }
+    }
+  } catch (const Standard_Failure&) {
+    return points;
+  }
+  if (import_traced() && inside.size() < points.size()) {
+    std::fprintf(stderr, "geometry: %zu of %zu points of a face lie outside it by its edges' curves: %s\n",
+                 points.size() - inside.size(), points.size(), inside.empty() ? "all kept" : "left out");
+  }
+  return inside.empty() ? points : inside;
+}
+
 // Up to `count` points inside a face, spread over it: the middles of the
 // cells of a coarse grid over its parameters that lie inside it, of a fine
 // one for narrow faces.
@@ -800,11 +855,14 @@ std::vector<gp_Pnt> inside_points(const TopoDS_Face& face, int count) {
       break;
     }
   }
-  std::vector<gp_Pnt> points;
-  const BRepAdaptor_Surface surface(face);
+  std::vector<gp_Pnt2d> chosen;
   const std::size_t wanted = std::min(inside.size(), static_cast<std::size_t>(std::max(count, 0)));
   for (std::size_t k = 0; k < wanted; ++k) {
-    const gp_Pnt2d& uv = inside[k * inside.size() / wanted];
+    chosen.push_back(inside[k * inside.size() / wanted]);
+  }
+  std::vector<gp_Pnt> points;
+  const BRepAdaptor_Surface surface(face);
+  for (const gp_Pnt2d& uv : inside_the_curves(face, chosen)) {
     points.push_back(surface.Value(uv.X(), uv.Y()));
   }
   return points;

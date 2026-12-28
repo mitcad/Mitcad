@@ -123,6 +123,6 @@ message (MitCad said "the geometry kernel's offset raised an error").
   radius 8, the largest tolerance within 1e-3: passes.
 - `geometry/tests/test_y_tube_crotch.cpp` (ctest `geometry.y_tube_crotch`):
   the same through MitCad's sweep, mirror and shell (the mirrored arm a
-  reversed face), without and with the crotch rounded with 6 and 50; and
-  `cli.y_tube_crotch_reported`, the reporter's design: both pass with this
+  reversed face), without and with the crotch rounded with 6 and 50: both
+  pass with this
   patch and 2142, 2143.

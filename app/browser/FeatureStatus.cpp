@@ -229,6 +229,11 @@ QString acknowledgedWarningText(const QString& message) {
   return QObject::tr("Acknowledged warning: %1").arg(message);
 }
 
+QString showWarningAgainText(const QString& feature, const QString& message) {
+  //: A menu entry; %1 is a feature, %2 its warning: Show Warning Again: Fillet1: 2 edges are lost
+  return QObject::tr("Show Warning Again: %1: %2").arg(feature, message);
+}
+
 QString autoFixBadgeHint(int fixable) {
   if (fixable <= 0) {
     return QString();

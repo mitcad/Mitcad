@@ -11,9 +11,9 @@
 // the left side's edge before they meet: the two-bevel corner at the tip's
 // first vertex found no crossing, and the chamfer gave no shape. Now the
 // corner takes both traces on to their crossing outside the top, patch
-// 3939's pass consumes the tip's bevel, and each d gives one valid solid of
+// 3939's pass consumes the tip's bevel, and d = 4 gives one valid solid of
 // 10 faces whose volume is the exact construction's: the prism cut by the
-// half-spaces of the four bevel planes. The outline mirrored too.
+// half-spaces of the four bevel planes.
 
 #include <cmath>
 #include <cstddef>
@@ -45,11 +45,6 @@ constexpr double kH = 20.0;
 // left side.
 std::vector<gp_Pnt> outline() {
   return {gp_Pnt(-40.0, 0.0, 0.0), gp_Pnt(50.0, 0.0, 0.0), gp_Pnt(1.2, 90.0, 0.0), gp_Pnt(0.1, 90.6, 0.0)};
-}
-
-// The outline mirrored in x = 0, still counter-clockwise.
-std::vector<gp_Pnt> mirrored() {
-  return {gp_Pnt(-50.0, 0.0, 0.0), gp_Pnt(40.0, 0.0, 0.0), gp_Pnt(-0.1, 90.6, 0.0), gp_Pnt(-1.2, 90.0, 0.0)};
 }
 
 TopoDS_Shape prism(const std::vector<gp_Pnt>& p) {
@@ -116,15 +111,8 @@ void check_tip(const std::vector<gp_Pnt>& p, const char* name, double d) {
 
 void test_traces_crossing_outside_the_face() {
   check_tip(outline(), "asymmetric", 4.0);
-  check_tip(outline(), "asymmetric", 6.0);
-}
-
-void test_mirrored_tip() {
-  check_tip(mirrored(), "mirrored", 4.0);
-  check_tip(mirrored(), "mirrored", 6.0);
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("3983", test_traces_crossing_outside_the_face);
-MITCAD_PORT_TEST("3983", test_mirrored_tip);

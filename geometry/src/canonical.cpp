@@ -4,8 +4,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -21,7 +23,6 @@
 #include <BRepCheck_Result.hxx>
 #include <BRepCheck_Status.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
-#include <BRepGProp.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_Modification.hxx>
 #include <BRepTools_Modifier.hxx>
@@ -30,7 +31,6 @@
 #include <BRep_Tool.hxx>
 #include <ElCLib.hxx>
 #include <ElSLib.hxx>
-#include <GProp_GProps.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomAdaptor_Curve.hxx>
@@ -75,10 +75,12 @@
 #include <TopAbs_Orientation.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
@@ -99,6 +101,7 @@
 #include <gp_Vec2d.hxx>
 
 #include "face_join.hpp"
+#include "mitcad/analysis/common.hpp"
 #include "mitcad/geometry/cancel.hpp"
 
 namespace mitcad::geometry::detail {
@@ -1572,6 +1575,7 @@ struct BoundaryMove {
   double distance = 0.0;
   double allowed = 0.0;
   gp_Pnt at;
+  TopoDS_Edge edge; // the edge of the face before that the point lies on
   bool past = false;
 };
 
@@ -1659,6 +1663,7 @@ BoundaryMove boundary_moved(const TopoDS_Face& face, const TopoDS_Face& after, c
         out.distance = distance;
         out.allowed = allowed;
         out.at = point;
+        out.edge = edge;
         out.past = past;
       }
     }
@@ -1825,6 +1830,54 @@ std::string check_problems(const TopoDS_Shape& shape) {
   return out.empty() ? "no problem named" : out;
 }
 
+// Whether two faces are one face to a measure: on the same surface, the same
+// way out, each edge of the one on the same curves as that of the other. The
+// modifier makes a face anew where an edge of it lies on a converted face too,
+// though nothing the face is measured by changed.
+bool measured_alike(const TopoDS_Face& a, const TopoDS_Face& b) {
+  TopLoc_Location a_at;
+  TopLoc_Location b_at;
+  if (a.Orientation() != b.Orientation() || BRep_Tool::Surface(a, a_at) != BRep_Tool::Surface(b, b_at) ||
+      !a_at.IsEqual(b_at)) {
+    return false;
+  }
+  const TopoDS_Face a_forward = TopoDS::Face(a.Oriented(TopAbs_FORWARD));
+  const TopoDS_Face b_forward = TopoDS::Face(b.Oriented(TopAbs_FORWARD));
+  TopExp_Explorer a_edges(a_forward, TopAbs_EDGE);
+  TopExp_Explorer b_edges(b_forward, TopAbs_EDGE);
+  for (; a_edges.More() && b_edges.More(); a_edges.Next(), b_edges.Next()) {
+    const TopoDS_Edge& one = TopoDS::Edge(a_edges.Current());
+    const TopoDS_Edge& other = TopoDS::Edge(b_edges.Current());
+    if (one.IsEqual(other)) {
+      continue;
+    }
+    TopLoc_Location one_at;
+    TopLoc_Location other_at;
+    double one_first = 0.0;
+    double one_last = 0.0;
+    double other_first = 0.0;
+    double other_last = 0.0;
+    if (one.Orientation() != other.Orientation() ||
+        BRep_Tool::Curve(one, one_at, one_first, one_last) !=
+            BRep_Tool::Curve(other, other_at, other_first, other_last) ||
+        !one_at.IsEqual(other_at) || one_first != other_first || one_last != other_last) {
+      return false;
+    }
+    // (A plane's pcurves are not stored but worked out from the curve.)
+    bool one_stored = false;
+    bool other_stored = false;
+    const occ::handle<Geom2d_Curve> one_on =
+        BRep_Tool::CurveOnSurface(one, a_forward, one_first, one_last, &one_stored);
+    const occ::handle<Geom2d_Curve> other_on =
+        BRep_Tool::CurveOnSurface(other, b_forward, other_first, other_last, &other_stored);
+    if (one_stored != other_stored || (one_stored && one_on != other_on) || one_first != other_first ||
+        one_last != other_last) {
+      return false;
+    }
+  }
+  return !a_edges.More() && !b_edges.More();
+}
+
 // How much the volume of the closed body `after` differs from that of
 // `before`, integrated over the faces in which they differ alone
 // (mitcad#4916). A closed body's volume is the sum of its faces' flux
@@ -1833,7 +1886,12 @@ std::string check_problems(const TopoDS_Shape& shape) {
 // integrated about one point together, give the difference. A conversion
 // changes a few faces of a body of hundreds or thousands (a text's letters
 // rounded one by one), whose whole volume took far longer to integrate
-// twice than those faces.
+// twice than those faces. Each face is integrated knot span by knot span and
+// closed along its edges' own curves (analysis::closed_volume). The geometry
+// kernel's integral takes one Gauss rule of at most 61 points over a whole
+// edge: on a rim's rounding 35 mm long whose contacts were splines of three
+// spans, each run through at another speed, it was 2.8 mm3 off a body of
+// 51 029, and the right torus was refused for that (mitcad#7186).
 double volume_change(const TopoDS_Shape& before, const TopoDS_Shape& after) {
   // The faces of `before` (by face and placement), with the orientations
   // they occur in.
@@ -1847,7 +1905,7 @@ double volume_change(const TopoDS_Shape& before, const TopoDS_Shape& after) {
     }
   }
   // The faces of `after` alone as they are and those of `before` alone
-  // turned inside out, in ONE compound: BRepGProp integrates each shape
+  // turned inside out, in ONE compound: the integral takes each shape
   // about its own rough centre (the mean of its vertices), and an open set
   // of faces has a volume only about a given point, so the faces made and
   // the faces gone integrated as two shapes (about two centres) did not
@@ -1855,9 +1913,7 @@ double volume_change(const TopoDS_Shape& before, const TopoDS_Shape& after) {
   // design's chamfers and fillets and turned a conversion's check the
   // other way (mitcad#4916). Together they close, and their volume about
   // their one centre is the change.
-  BRep_Builder builder;
-  TopoDS_Compound differing;
-  builder.MakeCompound(differing);
+  std::vector<TopoDS_Face> made;
   for (TopExp_Explorer faces(after, TopAbs_FACE); faces.More(); faces.Next()) {
     const TopoDS_Shape& face = faces.Current();
     const int index = left.FindIndex(face);
@@ -1869,16 +1925,46 @@ double volume_change(const TopoDS_Shape& before, const TopoDS_Shape& after) {
         continue;
       }
     }
-    builder.Add(differing, face);
+    made.push_back(TopoDS::Face(face));
   }
+  // (A face made anew with nothing changed cancels its old one: the
+  // free-form faces beside a rounding, of hundreds of spans, are not
+  // integrated. By their surface, each once.)
+  std::map<const Geom_Surface*, std::vector<std::size_t>> made_on;
+  for (std::size_t k = 0; k < made.size(); ++k) {
+    TopLoc_Location location;
+    made_on[BRep_Tool::Surface(made[k], location).get()].push_back(k);
+  }
+  std::vector<char> cancelled(made.size(), 0);
+  BRep_Builder builder;
+  TopoDS_Compound differing;
+  builder.MakeCompound(differing);
   for (int i = 1; i <= left.Extent(); ++i) {
     for (const TopAbs_Orientation orientation : left.FindFromIndex(i)) {
-      builder.Add(differing, left.FindKey(i).Oriented(TopAbs::Reverse(orientation)));
+      const TopoDS_Face gone = TopoDS::Face(left.FindKey(i).Oriented(orientation));
+      TopLoc_Location location;
+      const auto on = made_on.find(BRep_Tool::Surface(gone, location).get());
+      bool alike = false;
+      if (on != made_on.end()) {
+        for (const std::size_t k : on->second) {
+          if (cancelled[k] == 0 && measured_alike(gone, made[k])) {
+            cancelled[k] = 1;
+            alike = true;
+            break;
+          }
+        }
+      }
+      if (!alike) {
+        builder.Add(differing, gone.Oriented(TopAbs::Reverse(orientation)));
+      }
     }
   }
-  GProp_GProps of_differing;
-  BRepGProp::VolumeProperties(differing, of_differing);
-  return of_differing.Mass();
+  for (std::size_t k = 0; k < made.size(); ++k) {
+    if (cancelled[k] == 0) {
+      builder.Add(differing, made[k]);
+    }
+  }
+  return analysis::closed_volume(differing);
 }
 
 // The new surface of a converted face in global coordinates.
@@ -2205,6 +2291,44 @@ std::vector<gp_Pnt2d> crossings(const Meridian& a, const Meridian& b) {
   return out;
 }
 
+// The point where two meridians touch without crossing, within `within` of
+// each other there: a rounding's tube against the cylinder, cone, plane,
+// sphere or other tube it is tangent to. Midway between the two; none where
+// they pass farther apart, two lines, and two circles so nearly one that the
+// point is not fixed (pieces of one torus).
+std::optional<gp_Pnt2d> touching(const Meridian& a, const Meridian& b, double within) {
+  const auto midway = [](const gp_Pnt2d& p, const gp_Pnt2d& q) {
+    return gp_Pnt2d(0.5 * (p.X() + q.X()), 0.5 * (p.Y() + q.Y()));
+  };
+  if (!a.circle && !b.circle) {
+    return std::nullopt;
+  }
+  if (a.circle != b.circle) {
+    const Meridian& line = a.circle ? b : a;
+    const Meridian& circle = a.circle ? a : b;
+    const gp_Vec2d along(line.along);
+    const gp_Pnt2d foot = line.at.Translated(along * gp_Vec2d(line.at, circle.at).Dot(along));
+    const gp_Vec2d toward(circle.at, foot);
+    const double off = toward.Magnitude();
+    if (!(circle.radius > 10.0 * within) || std::abs(off - circle.radius) > within) {
+      return std::nullopt;
+    }
+    return midway(foot, circle.at.Translated(toward * (circle.radius / off)));
+  }
+  const Meridian& wide = a.radius >= b.radius ? a : b;
+  const Meridian& narrow = a.radius >= b.radius ? b : a;
+  const gp_Vec2d between(wide.at, narrow.at);
+  const double apart = between.Magnitude();
+  // (The narrower one within the wider, or beside it.)
+  const bool inside = apart < wide.radius;
+  const double gap = inside ? apart + narrow.radius - wide.radius : apart - narrow.radius - wide.radius;
+  if (std::abs(gap) > within || !(apart > std::max(10.0 * within, 0.01 * wide.radius))) {
+    return std::nullopt;
+  }
+  return midway(wide.at.Translated(between * (wide.radius / apart)),
+                narrow.at.Translated(between * ((inside ? narrow.radius : -narrow.radius) / apart)));
+}
+
 // The meridian's direction at `point` on it (unit length; zero at a
 // circle's centre).
 gp_Vec2d meridian_tangent(const Meridian& meridian, const gp_Pnt2d& point) {
@@ -2220,7 +2344,7 @@ gp_Vec2d meridian_tangent(const Meridian& meridian, const gp_Pnt2d& point) {
 // `other` (global coordinates; a cylinder, cone, sphere or torus about the
 // axis of one of them, or a plane square to it) lies on exactly where the
 // two cross there (a bevel's edge on the face it was cut from, a bevel
-// meeting a torus; not a rounding's tangent edge, where they only touch):
+// meeting a torus) or touch there (a rounding's contact, below):
 // the crossing of their meridians nearest the edge, as a circle round the
 // axis running the edge's way from its first vertex to its last, round the
 // whole turn on a closed edge. Both surfaces hold it, so the faces close
@@ -2228,7 +2352,14 @@ gp_Vec2d meridian_tangent(const Meridian& meridian, const gp_Pnt2d& point) {
 // within 1e-5, its edges left as the kernel's curves up to that far off
 // the cone, no longer closed the volume, which moved by 9e-5 of the whole).
 // None where the edge does not lie within ten times `within` (and its
-// tolerance) of such a circle, or the two meet at less than 3 degrees.
+// tolerance) of such a circle.
+// Where the two meet at less than 3 degrees or do not cross, the point where
+// their meridians touch (touching), the edge within three times `within` of
+// that circle all along. The circle through three points of a short contact
+// is no such circle (mitcad#6647: a contact 3.4 mm long on a radius of 15.5,
+// within 2e-6 of its circle, got one with its centre 4.6e-4 beside the axis;
+// as a line round the torus it lay 5.9e-5 off at the contact's end, and the
+// rounding's last piece was refused its torus).
 std::optional<Canonical::Edge> coaxial_circle(const TopoDS_Edge& edge, const occ::handle<Geom_Surface>& one,
                                               const occ::handle<Geom_Surface>& other, double within) {
   if (BRep_Tool::Degenerated(edge)) {
@@ -2281,11 +2412,21 @@ std::optional<Canonical::Edge> coaxial_circle(const TopoDS_Edge& edge, const occ
         crossing = point;
       }
     }
-    if (!crossing || crossing->Distance(middle) > reach || crossing->X() <= reach) {
-      return std::nullopt;
+    if (crossing && (crossing->Distance(middle) > reach ||
+                     std::abs(meridian_tangent(*a, *crossing).Crossed(meridian_tangent(*b, *crossing))) <
+                         std::sin(3.0 * kPi / 180.0))) {
+      crossing.reset();
     }
-    if (std::abs(meridian_tangent(*a, *crossing).Crossed(meridian_tangent(*b, *crossing))) <
-        std::sin(3.0 * kPi / 180.0)) {
+    if (!crossing) {
+      // They touch: the edge follows that circle all along.
+      crossing = touching(*a, *b, within);
+      for (int k = 0; k <= kSamples && crossing; ++k) {
+        if (in_meridian(old->Value(first + (last - first) * k / kSamples)).Distance(*crossing) > 3.0 * within) {
+          crossing.reset();
+        }
+      }
+    }
+    if (!crossing || crossing->X() <= reach) {
       return std::nullopt;
     }
     // The circle, turning the edge's way, its x towards the first vertex.
@@ -2340,9 +2481,17 @@ std::optional<Canonical::Edge> coaxial_circle(const TopoDS_Edge& edge, const occ
 // (coaxial_circle). With `culprits`, a null result lists there the changed
 // faces (indices) it was refused for: a changed face that does not check
 // valid or whose area moved, the changed faces beside a face that no
-// longer checks valid or whose area moved, the changed face whose own
-// share of the volume moved most past what its fit explains (none where
-// the modifier failed or the face count changed).
+// longer checks valid or whose area moved, the changed faces at an edge
+// whose corner lies too far off its ends, a changed face whose boundary
+// moved past what the fits explain and those at the edge where an unchanged
+// face's did (mitcad#6647: a ring's rounding within 1e-5 of its torus, its
+// boundary moved 4e-5 where 2e-5 is explained, kept every other walked face
+// of the body from its surface, the pieces of another torus 90 mm away among
+// them), the changed face whose own share of the volume moved most past what
+// its fit explains (none where the modifier failed or the face count
+// changed). Of several changed faces refused alike, each that shares no edge
+// with one listed before it: left as it was, a face leaves its edges as they
+// were, and the face beside it is judged again without it.
 ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modification, const std::vector<int>& changed,
                   double exact, std::string* refused = nullptr, std::vector<int>* culprits = nullptr) {
   // The edges of those faces, where every face at the edge has an
@@ -2353,6 +2502,44 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
     if (culprits != nullptr && index >= 0 && std::find(culprits->begin(), culprits->end(), index) == culprits->end()) {
       culprits->push_back(index);
     }
+  };
+  // Whether `face` shares an edge with a culprit found so far.
+  const auto beside_culprit = [&](const TopoDS_Shape& face) {
+    if (culprits == nullptr || culprits->empty()) {
+      return false;
+    }
+    for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
+      const int index = faces_of.FindIndex(edges.Current());
+      if (index == 0) {
+        continue;
+      }
+      for (const TopoDS_Shape& other : faces_of(index)) {
+        const int at = result.face_index(TopoDS::Face(other));
+        if (at >= 0 && std::find(culprits->begin(), culprits->end(), at) != culprits->end()) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  const auto blame_apart = [&](int index) {
+    if (index >= 0 && !beside_culprit(result.face(index))) {
+      blame(index);
+    }
+  };
+  // The changed faces at an edge; false where there is none.
+  const auto blame_changed_at = [&](const TopoDS_Shape& edge) {
+    bool any = false;
+    const int index = edge.IsNull() ? 0 : faces_of.FindIndex(edge);
+    if (index != 0) {
+      for (const TopoDS_Shape& face : faces_of(index)) {
+        if (modification->faces.IsBound(face)) {
+          blame(result.face_index(TopoDS::Face(face)));
+          any = true;
+        }
+      }
+    }
+    return any;
   };
   // A ring's seam on its new surface's seam line (within a walk's
   // tolerance; canonical_dressup leaves rings as they are).
@@ -2536,12 +2723,15 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
           // the move from the validity check (mitcad#5202).
           const double may = kernel + BRep_Tool::Tolerance(TopoDS::Edge(faces_of.FindKey(i))) +
                              3.0 * within_at(faces_of(i)) + kExact;
-          if (off > may && far_corner.empty()) {
-            const int at_face = result.face_index(TopoDS::Face(faces_of(i).First()));
-            char text[160];
-            std::snprintf(text, sizeof(text), " converted: a corner lies %.3g off its new edges' ends (%.3g allowed)",
-                          off, may);
-            far_corner = (at_face >= 0 ? trace_names(result.face_names(at_face)) : std::string("[]")) + text;
+          if (off > may) {
+            if (far_corner.empty()) {
+              const int at_face = result.face_index(TopoDS::Face(faces_of(i).First()));
+              char text[160];
+              std::snprintf(text, sizeof(text),
+                            " converted: a corner lies %.3g off its new edges' ends (%.3g allowed)", off, may);
+              far_corner = (at_face >= 0 ? trace_names(result.face_names(at_face)) : std::string("[]")) + text;
+            }
+            blame_changed_at(faces_of.FindKey(i));
           }
           if (1.1 * off > BRep_Tool::Tolerance(vertex)) {
             builder.UpdateVertex(vertex, 1.1 * off);
@@ -2617,11 +2807,8 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
     const Canonical::Face* face = modification->faces.Seek(result.face(i));
     return face != nullptr && face->exact > kExact;
   });
-  const auto area_of = [](const TopoDS_Shape& face) {
-    GProp_GProps properties;
-    BRepGProp::SurfaceProperties(face, properties);
-    return properties.Mass();
-  };
+  // (Span by span, as the volume below, mitcad#7186.)
+  const auto area_of = [](const TopoDS_Shape& face) { return analysis::surface_properties(face).Mass(); };
   const auto area_kept = [&](const TopoDS_Shape& face, std::string& problem) {
     if (!walked) {
       return true;
@@ -2637,21 +2824,24 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
     return false;
   };
   std::string problem;
+  bool all_kept = true;
   for (const int i : changed) {
-    if (!BRepCheck_Analyzer(image(result.face(i))).IsValid()) {
-      if (refused != nullptr) {
-        *refused = trace_names(result.face_names(i)) + " converted: " + check_problems(image(result.face(i)));
-      }
-      blame(i);
+    const bool valid = BRepCheck_Analyzer(image(result.face(i))).IsValid();
+    if (valid && area_kept(result.face(i), problem)) {
+      continue;
+    }
+    if (all_kept && refused != nullptr) {
+      *refused = trace_names(result.face_names(i)) +
+                 " converted: " + (valid ? problem : check_problems(image(result.face(i))));
+    }
+    all_kept = false;
+    if (culprits == nullptr) {
       return nullptr;
     }
-    if (!area_kept(result.face(i), problem)) {
-      if (refused != nullptr) {
-        *refused = trace_names(result.face_names(i)) + " converted: " + problem;
-      }
-      blame(i);
-      return nullptr;
-    }
+    blame_apart(i);
+  }
+  if (!all_kept) {
+    return nullptr;
   }
   // The other faces of the new edges too (their pcurves are new), each once.
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> beside;
@@ -2719,6 +2909,7 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
     for (int i = 1; i <= beside.Extent(); ++i) {
       touched.push_back(beside.FindKey(i));
     }
+    bool all_there = true;
     for (const TopoDS_Shape& shape : touched) {
       const TopoDS_Face& face = TopoDS::Face(shape);
       const BoundaryMove moved = boundary_moved(face, TopoDS::Face(image(face)), modifier,
@@ -2733,7 +2924,7 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
                      names.c_str(), moved.distance, moved.allowed, moved.at.X(), moved.at.Y(), moved.at.Z());
       }
       if (moved.past) {
-        if (refused != nullptr) {
+        if (all_there && refused != nullptr) {
           char text[256];
           std::snprintf(text, sizeof(text),
                         "%s its boundary moved %.3g at (%.4f, %.4f, %.4f), more than the %.3g its fit explains there",
@@ -2741,8 +2932,22 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
                         moved.at.Y(), moved.at.Z(), moved.allowed);
           *refused = names + text;
         }
-        return nullptr;
+        all_there = false;
+        if (culprits == nullptr) {
+          return nullptr;
+        }
+        if (converted) {
+          blame_apart(at);
+        } else if (!beside_culprit(face) && !blame_changed_at(moved.edge)) {
+          // (An edge of no changed face: those at the face's other edges.)
+          for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
+            blame_changed_at(edges.Current());
+          }
+        }
       }
+    }
+    if (!all_there) {
+      return nullptr;
     }
   }
   // A walk's conversion keeps the solid's volume too: a surface within e of
@@ -2768,11 +2973,11 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
     // a design's open run on (mitcad#5380).
     throw_if_cancelled();
     const double change = volume_change(result.occt(), out->occt());
-    GProp_GProps before;
+    double before = 0.0;
     if (std::abs(change) > 2.0 * moved + 1e-9) {
-      BRepGProp::VolumeProperties(result.occt(), before);
+      before = analysis::volume_properties(result.occt()).Mass();
     }
-    if (std::abs(change) > 2.0 * moved + 1e-5 * std::abs(before.Mass()) + 1e-9) {
+    if (std::abs(change) > 2.0 * moved + 1e-5 * std::abs(before) + 1e-9) {
       // The converted face whose own share of the volume (the shell's
       // integral over it) moved most past what its fit explains.
       int worst = -1;
@@ -2780,12 +2985,9 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
       for (const int i : changed) {
         const Canonical::Face* face = modification->faces.Seek(result.face(i));
         const double within = face != nullptr ? std::max(face->exact, exact) : exact;
-        GProp_GProps own_before;
-        GProp_GProps own_after;
-        BRepGProp::VolumeProperties(result.face(i), own_before);
-        BRepGProp::VolumeProperties(image(result.face(i)), own_after);
-        const double past =
-            std::abs(own_after.Mass() - own_before.Mass()) - 2.0 * within * std::abs(area_of(result.face(i)));
+        const double own_change =
+            analysis::closed_volume(image(result.face(i))) - analysis::closed_volume(result.face(i));
+        const double past = std::abs(own_change) - 2.0 * within * std::abs(area_of(result.face(i)));
         if (past > most) {
           most = past;
           worst = i;
@@ -2794,8 +2996,8 @@ ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modificatio
       if (refused != nullptr) {
         char text[512];
         std::snprintf(text, sizeof(text),
-                      "the volume went from %.6f to %.6f, more than the fitted surfaces explain; most at %s", before.Mass(),
-                      before.Mass() + change,
+                      "the volume went from %.6f to %.6f, more than the fitted surfaces explain; most at %s", before,
+                      before + change,
                       worst >= 0 ? trace_names(result.face_names(worst)).c_str() : "no one face");
         *refused = text;
       }
@@ -3528,10 +3730,9 @@ ShapePtr canonical_walked(const Shape& input, const Shape& result) {
       // (The volume before and after, for a conversion that turned a face
       // inside out or cut a ring the wrong way round: the whole body once
       // and the faces converted, mitcad#4916.)
-      GProp_GProps before;
-      BRepGProp::VolumeProperties(result.occt(), before);
-      std::fprintf(stderr, "dressup-trace: walked faces converted: volume %.6f before, %.6f after\n", before.Mass(),
-                   before.Mass() + volume_change(result.occt(), out->occt()));
+      const double before = analysis::volume_properties(result.occt()).Mass();
+      std::fprintf(stderr, "dressup-trace: walked faces converted: volume %.6f before, %.6f after\n", before,
+                   before + volume_change(result.occt(), out->occt()));
     }
     return out;
   } catch (const Standard_Failure& failure) {

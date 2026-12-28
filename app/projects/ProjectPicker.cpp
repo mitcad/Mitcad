@@ -39,11 +39,14 @@
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
+#include "../framework/KeyNames.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "PickerNewFolder.hpp"
 #include "PickerRows.hpp"
+#include "ProjectRowText.hpp"
 #include "ProjectsReadCache.hpp"
 #include "ProjectsTree.hpp"
 #include "../framework/UiSizes.hpp"
@@ -367,7 +370,8 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
       for (QTreeWidgetItemIterator it(tree); *it != nullptr; ++it) {
         const QRect rect = tree->visualItemRect(*it);
         if (rect.isValid() && sight.contains(rect.center())) {
-          lines << QStringLiteral("Project picker row %1 at %2").arg(keyOf(*it), at(tree->viewport(), rect.center()));
+          lines << QStringLiteral("Project picker row %1 at %2")
+                       .arg(loggedRowKey(keyOf(*it)), at(tree->viewport(), rect.center()));
         }
       }
       if (name != nullptr) {
@@ -421,8 +425,10 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
           acceptable = true;
         }
         clash->setVisible(state != QLatin1String("free"));
-        const QString line =
-            QStringLiteral("Project picker target %1/%2: %3").arg(keys.value(root), target, state);
+        // As `text`: the name changes with each letter typed, so it is none
+        // to remember for the other lines.
+        const QString line = QStringLiteral("Project picker target %1: %2")
+                                 .arg(logname::text(QStringLiteral("%1/%2").arg(keys.value(root), target)), state);
         if (line != loggedTarget) {
           loggedTarget = line;
           qInfo().noquote() << line;
@@ -488,7 +494,7 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
     }
     QStringList chosenKeys;
     for (const QTreeWidgetItem* item : picker::chosenDesigns(tree, multiple)) {
-      chosenKeys << keyOf(item);
+      chosenKeys << loggedRowKey(keyOf(item));
     }
     const QString line = QStringLiteral("Project picker chosen %1: %2")
                              .arg(chosenKeys.size())
@@ -534,7 +540,8 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
     if (again) {
       if (!error.isEmpty()) {
         // The rows read before stay.
-        qWarning().noquote() << QStringLiteral("Project picker %1: the projects not read again: %2").arg(title, error);
+        qWarning().noquote() << QStringLiteral("Project picker %1: the projects not read again: %2")
+                                    .arg(title, logname::text(error));
         return;
       }
       if (naming != nullptr) {
@@ -593,8 +600,9 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
       const QString key = same > 1 ? row.root : row.name;
       names.insert(row.root, row.name);
       keys.insert(row.root, key);
-      listed << QStringLiteral("%1 (%2)").arg(row.name, kindText(row));
-      qInfo().noquote() << QStringLiteral("Project picker project %1: %2, %3").arg(key, kindText(row), row.root);
+      listed << QStringLiteral("%1 (%2)").arg(logname::project(row.name), kindText(row));
+      qInfo().noquote() << QStringLiteral("Project picker project %1: %2, %3")
+                               .arg(loggedRowKey(key), kindText(row), logname::file(row.root));
       auto* top = new QTreeWidgetItem(tree);
       top->setText(0, row.name);
       top->setData(0, kTypeRole, kProjectRow);
@@ -698,7 +706,9 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
       status->setText(mode == Mode::Project ? Text::tr("No projects are listed.")
                                             : Text::tr("No projects with versions are listed."));
     } else if (multiple) {
-      status->setText(Text::tr("Choose a design, or several with Ctrl+click and Shift+click."));
+      //: %1 and %2 modifiers' names: "Ctrl+click and Shift+click".
+      status->setText(Text::tr("Choose a design, or several with %1+click and %2+click.")
+                          .arg(nativeModifierText(Qt::ControlModifier), nativeModifierText(Qt::ShiftModifier)));
     } else if (mode == Mode::Design) {
       status->setText(Text::tr("Choose a design."));
     }
@@ -713,7 +723,7 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
       const QString key = keyOf(tree->currentItem());
       if (!key.isEmpty() && key != loggedSelection) {
         loggedSelection = key;
-        qInfo().noquote() << QStringLiteral("Project picker selected %1").arg(key);
+        qInfo().noquote() << QStringLiteral("Project picker selected %1").arg(loggedRowKey(key));
       }
     }
     update();
@@ -809,7 +819,7 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
         editor->selectAll();
       }
       qInfo().noquote() << QStringLiteral("Project picker: naming a new folder in %1: %2")
-                               .arg(keyOf(namingHost), naming->text(0));
+                               .arg(loggedRowKey(keyOf(namingHost)), logname::file(naming->text(0)));
       logPlaces();
     });
   };
@@ -865,7 +875,8 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
     const QString typed = naming->text(0).trimmed();
     const QString folderName = folderNameOf(typed);
     if (folderName.isEmpty()) {
-      qInfo().noquote() << QStringLiteral("Project picker: New Folder refused (name): \"%1\"").arg(typed);
+      qInfo().noquote() << QStringLiteral("Project picker: New Folder refused (name): \"%1\"")
+                               .arg(logname::file(typed));
       naming->setText(0, typed);
       refuseName(Text::tr("A folder's name cannot be empty, start or end with a dot, or hold / \\ < > : \" | ? *."));
       return;
@@ -899,7 +910,8 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
       row->setData(0, kKeyRole, joinPath(keys.value(root), path + QLatin1Char('/')));
       row->setToolTip(0, QDir::toNativeSeparators(QDir(root).filePath(path)));
       row->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-      qInfo().noquote() << QStringLiteral("Project picker: New Folder %1").arg(joinPath(keys.value(root), path));
+      qInfo().noquote() << QStringLiteral("Project picker: New Folder %1")
+                               .arg(logname::file(joinPath(keys.value(root), path)));
       tree->setCurrentItem(row);
       tree->scrollToItem(row);
       tree->setFocus(Qt::OtherFocusReason);
@@ -917,8 +929,8 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
       dropNaming();
       return;
     }
-    qInfo().noquote()
-        << QStringLiteral("Project picker: New Folder refused (%1): %2").arg(made.errorClass, made.message);
+    qInfo().noquote() << QStringLiteral("Project picker: New Folder refused (%1): %2")
+                             .arg(made.errorClass, logname::text(made.message));
     refuseName(made.message.isEmpty() ? Text::tr("The folder could not be made there.") : made.message);
   };
   // New Folder's click: a row in the selected project or folder, with a
@@ -970,7 +982,7 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
     const QString key = keyOf(item);
     if (!key.isEmpty() && key != loggedSelection) {
       loggedSelection = key;
-      qInfo().noquote() << QStringLiteral("Project picker selected %1").arg(key);
+      qInfo().noquote() << QStringLiteral("Project picker selected %1").arg(loggedRowKey(key));
     }
     update();
   });

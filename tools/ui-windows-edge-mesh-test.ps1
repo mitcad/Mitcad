@@ -24,7 +24,7 @@ $design = Join-Path $work 'edge-mesh.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/edge-mesh.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
 $env:MITCAD_TEST_WORK = $work
-$env:MITCAD_TEST_STEP_MS = '50'
+$env:MITCAD_TEST_STEP_MS = '20'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/edge-mesh.mitcad-ui'
 Ui-StartApp 'edge-mesh' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle

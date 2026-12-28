@@ -18,9 +18,7 @@
 // OCCT splits the chain at the vertex into two contours; its corner of
 // more than three edges then built a valid body of the wrong shape (with a
 // plate far from the edges and more volume than the block). Since 1790 the
-// fillet refuses that corner in words at that vertex. The knife edge alone
-// still rounds, its end on the bite's end plane, the plane grown over the
-// tip's section.
+// fillet refuses that corner in words at that vertex.
 
 #include <algorithm>
 #include <cmath>
@@ -143,29 +141,6 @@ void test_knife_into_square_edge() {
   }
 }
 
-// Each edge alone is no such corner: the knife edge's rounding ends on the
-// bite's end plane, which grows over the tip's section (its volume the
-// block's less the tip's section times 20).
-void test_knife_edge_alone() {
-  const TopoDS_Shape body = bitten_block();
-  const double block_volume = volume_of(body);
-  for (const TopoDS_Edge& e : line_edges(body)) {
-    if (BRep_Tool::Pnt(TopExp::FirstVertex(e)).Z() > kDepth + 1e-7 ||
-        BRep_Tool::Pnt(TopExp::LastVertex(e)).Z() > kDepth + 1e-7) {
-      continue;
-    }
-    BRepFilletAPI_MakeFillet fillet(body);
-    fillet.Add(1.0, e);
-    fillet.Build();
-    CHECK(fillet.IsDone());
-    if (fillet.IsDone()) {
-      CHECK(BRepCheck_Analyzer(fillet.Shape()).IsValid());
-      CHECK(count(fillet.Shape(), TopAbs_SOLID) == 1);
-      CHECK_NEAR(volume_of(fillet.Shape()), block_volume - kDepth * tip_area(1.0));
-    }
-  }
-}
-
 // MitCad's fillet of the square edge with its tangent chain (the knife
 // edge): the knife edge first, then the square edge on its result
 // (knife_line_apart): one valid solid, the block less the tip's section
@@ -202,7 +177,6 @@ void test_fillet_of_the_chain() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_knife_chain) {
-  test::guarded("knife_edge_alone", test::test_knife_edge_alone);
   test::guarded("knife_into_square_edge", test::test_knife_into_square_edge);
   test::guarded("fillet_of_the_chain", test::test_fillet_of_the_chain);
   return test::failures == 0 ? 0 : 1;

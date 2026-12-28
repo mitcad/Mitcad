@@ -6,7 +6,7 @@
 // A block (20 x 34 x 16) with a pocket open to the top, its floor at
 // z = 1.6. A ledge 1 long and 3 high stands on the floor against the
 // pocket's wall (y 25 to 26, z 1.6 to 4.6), about 4 wide. Its top edge along
-// the wall is rounded with R up to 2.5: the ball fits on the ledge's top, so
+// the wall is rounded with R = 2.5: the ball fits on the ledge's top, so
 // there is no ride. The ledge's end faces (y = 25 and 26) grow up to the
 // rounding's end sections, and their edges with the wall grow with them, from
 // the floor up to the rounding's contact on the wall.
@@ -23,7 +23,9 @@
 // - a drafted conical wall (radius 30 at the floor, 32 at the top 16
 //   higher): the edge a hyperbola, its curve on the cone a B-spline that
 //   ends at the old top vertex, so the whole edge's curve on the cone is
-//   projected.
+//   projected; the wall leans back by a = atan(2/16) from the vertical, so
+//   the section is R^2 (cot(t/2) - (pi - t)/2) with t = pi/2 + a, and the
+//   contact at z = 4.6 + R cot(t/2) cos(a).
 
 #include <algorithm>
 #include <cmath>
@@ -126,7 +128,8 @@ std::vector<std::pair<double, double>> wall_edges_at(const TopoDS_Shape& shape, 
   return out;
 }
 
-void check_ledge(Wall wall, const std::vector<double>& radii) {
+void check_ledge(Wall wall) {
+  const double       r    = 2.5;
   const TopoDS_Shape body = pocket_with_ledge(wall);
   CHECK(port::valid(body));
   if (body.IsNull()) {
@@ -137,54 +140,53 @@ void check_ledge(Wall wall, const std::vector<double>& radii) {
   if (edges.size() != 1) {
     return;
   }
-  const int faces    = port::count_of(body, TopAbs_FACE);
-  const int edges_n  = port::count_of(body, TopAbs_EDGE);
-  const int vertices = port::count_of(body, TopAbs_VERTEX);
-  for (const double r : radii) {
-    const TopoDS_Shape result = port::rounded(body, edges, r);
-    CHECK(!result.IsNull());
-    if (result.IsNull()) {
-      continue;
-    }
-    const double added = port::volume_of(result) - port::volume_of(body);
-    const auto   at0   = wall_edges_at(result, kY0);
-    const auto   at1   = wall_edges_at(result, kY1);
-    std::printf("the ledge's top edge along the %s wall rounded with %.1f: valid %d, faces %+d, edges %+d, "
-                "vertices %+d, added %.7f, edges on the wall at its ends %zu and %zu\n",
-                wall_name(wall), r, port::valid(result) ? 1 : 0, port::count_of(result, TopAbs_FACE) - faces,
-                port::count_of(result, TopAbs_EDGE) - edges_n, port::count_of(result, TopAbs_VERTEX) - vertices, added,
-                at0.size(), at1.size());
-    CHECK(port::valid(result));
-    CHECK(port::count_of(result, TopAbs_SOLID) == 1);
-    CHECK(port::count_of(result, TopAbs_FACE) == faces + 1);
-    CHECK(port::count_of(result, TopAbs_EDGE) == edges_n + 3);
-    CHECK(port::count_of(result, TopAbs_VERTEX) == vertices + 2);
-    if (wall == Wall::Plane) {
-      // The section between the top, the wall and the ball, along the ledge.
-      CHECK(test::near(added, (1.0 - 0.25 * std::acos(-1.0)) * r * r * (kY1 - kY0), 1e-4));
-    } else {
-      CHECK(added > 0.0);
-    }
-    // One edge at each end, from the floor up to the rounding's contact.
-    for (const auto& at : {at0, at1}) {
-      CHECK(at.size() == 1);
-      if (at.size() == 1) {
-        CHECK(test::near(at[0].first, kFloor, 1e-6));
-        if (wall == Wall::Cone) {
-          // (The wall leaning back: the contact lower than R above the top.)
-          CHECK(at[0].second > kTop + 0.5 * r && at[0].second < kTop + r);
-        } else {
-          CHECK(test::near(at[0].second, kTop + r, 1e-4));
-        }
-      }
+  const int          faces    = port::count_of(body, TopAbs_FACE);
+  const int          edges_n  = port::count_of(body, TopAbs_EDGE);
+  const int          vertices = port::count_of(body, TopAbs_VERTEX);
+  const TopoDS_Shape result   = port::rounded(body, edges, r);
+  CHECK(!result.IsNull());
+  if (result.IsNull()) {
+    return;
+  }
+  // The angle between the ledge's top and the wall (the cone leans back by
+  // 2 in 16), the ball's section between them along the ledge (the round
+  // walls' bend across the ledge's 1 mm adds under 1e-4), and the height of
+  // its contact on the wall.
+  const double pi      = std::acos(-1.0);
+  const double lean    = wall == Wall::Cone ? std::atan(2.0 / 16.0) : 0.0;
+  const double angle   = 0.5 * pi + lean;
+  const double reach   = r / std::tan(0.5 * angle);
+  const double section = (r * reach - 0.5 * (pi - angle) * r * r) * (kY1 - kY0);
+  const double contact = kTop + reach * std::cos(lean);
+  const double added   = port::volume_of(result) - port::volume_of(body);
+  const auto   at0     = wall_edges_at(result, kY0);
+  const auto   at1     = wall_edges_at(result, kY1);
+  std::printf("the ledge's top edge along the %s wall rounded with %.1f: valid %d, faces %+d, edges %+d, "
+              "vertices %+d, added %.7f (the section %.7f), edges on the wall at its ends %zu and %zu\n",
+              wall_name(wall), r, port::valid(result) ? 1 : 0, port::count_of(result, TopAbs_FACE) - faces,
+              port::count_of(result, TopAbs_EDGE) - edges_n, port::count_of(result, TopAbs_VERTEX) - vertices, added,
+              section, at0.size(), at1.size());
+  CHECK(port::valid(result));
+  CHECK(port::count_of(result, TopAbs_SOLID) == 1);
+  CHECK(port::count_of(result, TopAbs_FACE) == faces + 1);
+  CHECK(port::count_of(result, TopAbs_EDGE) == edges_n + 3);
+  CHECK(port::count_of(result, TopAbs_VERTEX) == vertices + 2);
+  CHECK(test::near(added, section, 1e-4));
+  // One edge at each end, from the floor up to the rounding's contact.
+  for (const auto& at : {at0, at1}) {
+    CHECK(at.size() == 1);
+    if (at.size() == 1) {
+      std::printf("  from z %.7f to %.7f (the contact %.7f)\n", at[0].first, at[0].second, contact);
+      CHECK(test::near(at[0].first, kFloor, 1e-6));
+      CHECK(test::near(at[0].second, contact, 1e-4));
     }
   }
 }
 
 void test_onsame_end_edges_whole() {
-  check_ledge(Wall::Plane, {2.5, 2.0, 1.0});
-  check_ledge(Wall::Bore, {2.5});
-  check_ledge(Wall::Cone, {2.5});
+  check_ledge(Wall::Plane);
+  check_ledge(Wall::Bore);
+  check_ledge(Wall::Cone);
 }
 
 MITCAD_PORT_TEST("5107", test_onsame_end_edges_whole);

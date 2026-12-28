@@ -64,8 +64,10 @@
 //!   (`mitcad_model::features::spatial_sketch`).
 //! - Profile regions (mitcad#1550): closed loops in the sketch plane bound
 //!   regions as a planar sketch's curves do, with the same keys
-//!   ([`crate::spatial_planar::planar_view`]); loops out of the plane bound
-//!   none. A converted planar sketch's planar records
+//!   ([`crate::spatial_planar::planar_view`]); a closed flat loop out of the
+//!   plane is no region of the sketch but a profile of curves in a plane of
+//!   its own (mitcad#7383, `mitcad_model::features::curve_loop::spatial_loops`).
+//!   A converted planar sketch's planar records
 //!   ([`crate::spatial_planar::PlanarRecords`]) act in the plane.
 //!
 //! Lengths are millimetres; the solve is accepted at an absolute
@@ -570,7 +572,8 @@ pub enum SpatialCurveKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         frame: Option<SpatialFrame>,
     },
-    /// A plane-bound elliptical arc kept from a converted planar sketch,
+    /// A plane-bound elliptical arc kept from a converted planar sketch or
+    /// left of an ellipse by Trim or Break (mitcad#6979),
     /// counter-clockwise about `normal` in the ellipse parameter from
     /// `start` to `end` (both kept on the ellipse).
     EllipticalArc {
@@ -585,6 +588,10 @@ pub enum SpatialCurveKind {
         end: EntityUid,
         #[serde(default = "sketch_normal", skip_serializing_if = "is_sketch_normal")]
         normal: SpatialAxis,
+        /// A piece of an ellipse drawn on a rotated plane (mitcad#6979), in
+        /// place of `normal` as the ellipse's own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        frame: Option<SpatialFrame>,
     },
     /// Constant geometry from outside the sketch (a source edge, another
     /// sketch's curve, an Intersection Curve: mitcad#1543), for points to
@@ -717,7 +724,8 @@ impl SpatialCurve {
                 plane.map(|p| p.axis)
             }
             // On a rotated plane (mitcad#1661): square to no frame axis.
-            SpatialCurveKind::Ellipse { frame: Some(_), .. } => None,
+            SpatialCurveKind::Ellipse { frame: Some(_), .. }
+            | SpatialCurveKind::EllipticalArc { frame: Some(_), .. } => None,
             SpatialCurveKind::Ellipse { normal, .. }
             | SpatialCurveKind::EllipticalArc { normal, .. } => Some(*normal),
             _ => None,
@@ -729,6 +737,9 @@ impl SpatialCurve {
     pub fn ellipse_normal(&self) -> Option<[f64; 3]> {
         match &self.kind {
             SpatialCurveKind::Ellipse {
+                frame: Some(frame), ..
+            }
+            | SpatialCurveKind::EllipticalArc {
                 frame: Some(frame), ..
             } => Some(frame.normal),
             SpatialCurveKind::Ellipse { normal, .. }
@@ -3350,7 +3361,7 @@ impl<P> SpatialSketchDef<P> {
 
     /// Whether a tangency or curvature continuity holds `curve` at its point `at` (or at a point
     /// coincident with it).
-    fn tangent_at(&self, curve: EntityUid, at: EntityUid) -> bool {
+    pub(crate) fn tangent_at(&self, curve: EntityUid, at: EntityUid) -> bool {
         let joined = |p: EntityUid| {
             p == at
                 || self.constraints.iter().any(|c| {
@@ -4780,7 +4791,7 @@ impl SpatialModel {
                 ..
             } => SolverCurve::Curve(
                 self.system
-                    .add_ellipse_along(points[0], points[1], *minor_radius, frame.normal)
+                    .add_ellipse_along(points[0], points[1], *minor_radius, frame.normal, None)
                     .map_err(|e| failed(e.to_string()))?,
             ),
             // Plane-bound, its minor radius solved (mitcad#1550).
@@ -4791,6 +4802,21 @@ impl SpatialModel {
             } => SolverCurve::Curve(
                 self.system
                     .add_ellipse(points[0], points[1], *minor_radius, normal.solver(), None)
+                    .map_err(|e| failed(e.to_string()))?,
+            ),
+            SpatialCurveKind::EllipticalArc {
+                minor_radius,
+                frame: Some(frame),
+                ..
+            } => SolverCurve::Curve(
+                self.system
+                    .add_ellipse_along(
+                        points[0],
+                        points[1],
+                        *minor_radius,
+                        frame.normal,
+                        Some([points[2], points[3]]),
+                    )
                     .map_err(|e| failed(e.to_string()))?,
             ),
             SpatialCurveKind::EllipticalArc {
@@ -6536,11 +6562,12 @@ impl SpatialSketchOutput {
                 start,
                 end,
                 normal,
+                frame,
             } => {
                 let c = local(*center)?;
                 let m = sub(local(*major)?, c);
                 let (a, u) = (norm(m), unit(m)?);
-                let n = normal.place([0.0, 0.0], 1.0);
+                let n = frame.map_or_else(|| normal.place([0.0, 0.0], 1.0), |f| f.normal);
                 let v = cross(n, u);
                 let minor_radius = match solved.curves.get(&id) {
                     Some(SolvedCurve::Ellipse { minor, .. }) => *minor,

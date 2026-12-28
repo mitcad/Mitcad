@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: MIT
+# Drawing views moved to another sheet (mitcad#6961) on
+# drawing-view-to-sheet.json: Drawing1 with Sheet1 (the front view 1 with
+# Dimension 1, Note 2 and Sketch1, its section 2 and its detail 3) and an
+# empty Sheet2. Run in the Docked layout (the Drawings dock) and in the
+# Floating one (the Drawings card).
+#   1. Base View 1's row let go on its own sheet's row: nothing moves.
+#   2. Dragged onto Sheet2's row: the view goes there with its dimension,
+#      note and sketch, the section and the detail stay; Undo puts it back
+#      in one step, Redo moves it again.
+#   3. The same with Move to Sheet2 of the row's menu: one other sheet is
+#      an entry of the menu itself, no submenu (mitcad#7262).
+#   4. The section and the detail chosen with Ctrl+click and dragged onto
+#      Sheet2's row together: the front view's sheet keeps the section
+#      line's letters and the detail's circle; both sheets as a PDF.
+#   5. Move to Sheet1 of the section's menu on the sheet: back on Sheet1.
+#   6. A third sheet added: the submenu Move to Sheet of the detail's menu
+#      on Sheet2 offers Sheet1 and Sheet3, and moves the detail to Sheet3;
+#      Undo puts it back in one step.
+# Run by tools/ui-drawing-view-to-sheet-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 2'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 \[Dimension 1, Note 2\] \{Sketch1\} [|] Section View 2 [(]A-A[)] [|] Detail View 3 [(]B[)]$'
+wait-log '^Drawings card Drawing1/Sheet1 › Base View 1 at '
+wait-log '^Drawings card Drawing1/Sheet2 at '
+wait-idle
+capture-undo-depth start
+
+# 1. On its own sheet's row: nothing.
+mark
+drag-logged '^Drawings card Drawing1/Sheet1 › Base View 1 at ' '^Drawings card Drawing1/Sheet1 at '
+wait-log '^Drawings card dragging Base View 1$'
+wait-log '^Drawings card drop: Base View 1 nowhere$'
+wait-idle
+expect-no-log '^Drawing command: '
+
+# 2. On the other sheet's row: with everything on it, one undo step.
+mark
+drag-logged '^Drawings card Drawing1/Sheet1 › Base View 1 at ' '^Drawings card Drawing1/Sheet2 at '
+wait-log '^Drawings card drag over Drawing1/Sheet2$'
+wait-log '^Drawings card drop: Base View 1 to Drawing1/Sheet2$'
+wait-log '^Drawing command: (?=.*"cmd":"move_drawing_views")(?=.*"drawing":"D1")(?=.*"sheet":1[,}])(?=.*"views":\[1\])'
+wait-log '^Drawing views 1 moved to sheet 2, 0 links removed$'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Section View 2 [(]A-A[)] [|] Detail View 3 [(]B[)]$'
+wait-log '^Drawings card Drawing1/Sheet2 › Base View 1 at '
+wait-idle
+expect-no-log '^Drawing command refused'
+mark
+click-logged '^Drawings card Drawing1/Sheet2 at '
+wait-log '^Drawing sheet 2 shown$'
+wait-log '^Drawings card sheet 2: Frame [|] Title Block [|] Base View 1 \[Dimension 1, Note 2\] \{Sketch1\}$'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views 1$'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Drawings card sheet 2: Frame [|] Title Block$'
+wait-log '^Drawings card Drawing1/Sheet1 › Base View 1 at '
+wait-idle
+expect-undo-depth ${start} 0
+mark
+key ctrl+y
+wait-log '^Drawings card sheet 2: Frame [|] Title Block [|] Base View 1 \[Dimension 1, Note 2\] \{Sketch1\}$'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+key ctrl+z
+wait-log '^Drawings card Drawing1/Sheet1 › Base View 1 at '
+wait-idle
+
+# 3. The row's menu does the same, and one Undo puts it back.
+mark
+context-menu-logged '^Drawings card Drawing1/Sheet1 › Base View 1 at ' 'Move to Sheet2'
+wait-log '^Move to Sheet: Sheet2$'
+wait-log '^Drawings card menu: (?:.* [|] )?Hide [|] Move to Sheet2 [|] Delete$'
+wait-log '^Drawing views 1 moved to sheet 2, 0 links removed$'
+wait-log '^Drawings card sheet 2: Frame [|] Title Block [|] Base View 1 \[Dimension 1, Note 2\] \{Sketch1\}$'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Drawings card Drawing1/Sheet1 › Base View 1 at '
+wait-idle
+
+# 4. The section and the detail together, their marks staying.
+mark
+click-logged '^Drawings card Drawing1/Sheet1 › Section View 2 [(]A-A[)] at '
+wait-log '^Drawing sheet 1 shown$'
+wait-log '^Drawing view 2 selected$'
+wait-idle
+click-logged '^Drawings card Drawing1/Sheet1 › Detail View 3 [(]B[)] at ' left ctrl
+wait-idle
+mark
+drag-logged '^Drawings card Drawing1/Sheet1 › Section View 2 [(]A-A[)] at ' '^Drawings card Drawing1/Sheet2 at '
+wait-log '^Drawings card drop: Section View 2 [(]A-A[)], Detail View 3 [(]B[)] to Drawing1/Sheet2$'
+wait-log '^Drawing views 2, 3 moved to sheet 2, 0 links removed$'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 \[Dimension 1, Note 2\] \{Sketch1\}$'
+wait-log '^Drawing view 2 letter 1 at '
+wait-log '^Drawing detail 3 circle at '
+wait-idle
+expect-no-log '^Drawing command refused'
+model-command '{"cmd":"export_drawing","drawing":"D1","path":"${MITCAD_TEST_WORK}/sheets.pdf"}'
+wait-log '^TestDriver model command: export_drawing'
+wait-idle
+mark
+click-logged '^Drawings card Drawing1/Sheet2 at '
+wait-log '^Drawings card sheet 2: Frame [|] Title Block [|] Section View 2 [(]A-A[)] [|] Detail View 3 [(]B[)]$'
+wait-log '^Drawing view 2 at '
+wait-idle
+expect-no-log '^Drawing view 2 letter '
+expect-no-log '^Drawing detail 3 circle at '
+
+# 5. The sheet's own menu of a view.
+mark
+context-menu-logged '^Drawing view 2 at ' 'Move to Sheet1'
+wait-log '^Move to Sheet: Sheet1$'
+wait-log '^Context menu: .*Hide View [|] Move to Sheet1 [|] Delete View [|] Copy$'
+wait-log '^Drawing views 2 moved to sheet 1, 0 links removed$'
+wait-log '^Drawings card sheet 2: Frame [|] Title Block [|] Detail View 3 [(]B[)]$'
+wait-idle
+expect-no-log '^Drawing command refused'
+
+# 6. With a third sheet, the submenu. The blank sheet's menu where the
+#    section was.
+mark
+drawing-sheet-context-menu 250 120 'Add Sheet'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2 [|] Sheet3; current 3 Sheet3; canvas Sheet3, views none$'
+wait-idle
+mark
+click-logged '^Drawing Sheet tab 2 at '
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2 [|] Sheet3; current 2 Sheet2; canvas Sheet2, views 3$'
+wait-idle
+capture-undo-depth three
+mark
+context-menu-logged '^Drawing view 3 at ' 'Move to Sheet/Sheet3'
+wait-log '^Move to Sheet: Sheet1 [|] Sheet3$'
+wait-log '^Context menu: .*Hide View [|] Move to Sheet [|] Delete View [|] Copy$'
+wait-log '^Drawing views 3 moved to sheet 3, 0 links removed$'
+wait-log '^Drawings card sheet 2: Frame [|] Title Block$'
+wait-idle
+expect-undo-depth ${three} 1
+expect-no-log '^Drawing command refused'
+mark
+key ctrl+z
+wait-log '^Drawings card sheet 2: Frame [|] Title Block [|] Detail View 3 [(]B[)]$'
+wait-idle
+expect-undo-depth ${three} 0
+key Escape
+expect-never 'TestDriver: FAIL'

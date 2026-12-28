@@ -7,7 +7,8 @@
 wait-idle
 expect-ever '^Projects tree: Shop \(cloud' 30
 # The check at the opening fetches first: over before the steps.
-sleep 9000
+expect-ever '^Remote task fetch done$' 60
+wait-idle
 mark
 command view.projects
 wait-log '^Projects panel: hidden$' 10

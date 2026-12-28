@@ -28,3 +28,4 @@ face difference: 0
 parametric: #22,#35,#42,#43,#45,#46
 inferred: #35
 check time: 46
+file size: 4110454

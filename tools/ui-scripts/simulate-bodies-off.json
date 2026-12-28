@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The UI test of a body taken off a study in Edit Study (mitcad#7014, tools/ui-simulate-bodies-off-test.sh): a 60 x 40 x 30 block (Base, F1) of steel with a 60 x 40 x 4 lid (Lid, F2) on it, and the static study Static1 of both, in which the lid is of aluminum and has a mesh size of its own. Nothing is solved."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 60, "width": 40, "height": 30, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"origin": [0, 0, 30], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "corner": [0, 0], "length": 60, "width": 40, "height": 4, "operation": "new_body"}},
+  {"cmd": "rename_body", "uid": "F1.b0", "name": "Base"},
+  {"cmd": "rename_body", "uid": "F2.b0", "name": "Lid"},
+  {"cmd": "set_body_material", "uid": "F1.b0", "material": "steel", "appearance": "keep"},
+  {"cmd": "set_body_material", "uid": "F2.b0", "material": "steel", "appearance": "keep"},
+  {"cmd": "add_simulation_study", "name": "Static1", "bodies": ["F1.b0", "F2.b0"], "auto_contacts": false,
+    "materials": [{"body": "F2.b0", "material": "aluminum"}],
+    "mesh": {"max_size": 8, "local": [{"bodies": ["F2.b0"], "size": 3}]},
+    "supports": [{"name": "Floor", "faces": ["F1:bottom"], "type": "fixed"}],
+    "loads": [{"name": "Push", "faces": ["F1:side1"], "type": "force", "force": [0, 0, -100]}]},
+  {"expect": {"bodies": 2}}
+]

@@ -31,7 +31,7 @@ trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_PRINT_LIBRARY_DIR=$WORK/print-library
 export MITCAD_TEST_WORK=$WORK
 ui_start_display
-MITCAD_TEST_INPUT=$here/ui-scripts/material-names-fi.mitcad-ui MITCAD_TEST_STEP_MS=70 \
+MITCAD_TEST_INPUT=$here/ui-scripts/material-names-fi.mitcad-ui \
   ui_start_app --ui=qt --no-mcp --no-native-dialogs --language=fi --open "$FILE"
 for _ in $(seq 1 1500); do
   kill -0 "$UI_RUNNER" 2>/dev/null || break

@@ -79,6 +79,35 @@ void updateLinkTests() {
   }
   CHECK(mitcad::linkProblem(dropped()));
   CHECK(!mitcad::linkProblem(QStringLiteral("slide is up to date")));
+  // A body of the linked design that could not be built is named in a
+  // warning beside the line of the design taken (mitcad#6946).
+  const QString unbuilt = QStringLiteral(
+      "bracket: the body Body1 of its design could not be read, as SheetContour1 could not be built: its lines are "
+      "not joined end to end");
+  const QList<mitcad::LinkLine> partly =
+      mitcad::linkLines(QJsonArray{QStringLiteral("bracket is updated from bracket.mitcad"), unbuilt});
+  CHECK(partly.size() == 2);
+  if (partly.size() == 2) {
+    CHECK(partly.at(0).level == mitcad::NoticeLevel::Information);
+    CHECK(partly.at(1).text == unbuilt);
+    CHECK(partly.at(1).level == mitcad::NoticeLevel::Warning);
+  }
+}
+
+void finishEditInPlaceTests() {
+  // Finish Edit in Place's lines (mitcad#7205): the edit taken, and the
+  // subassembly's file that takes it later, are no problem; a value lost
+  // with it still is.
+  const QList<mitcad::LinkLine> lines =
+      mitcad::linkLines(QJsonArray{QStringLiteral("part takes the edits made in place"),
+                                   QStringLiteral("sub.mitcad takes the change when it is next opened or updated"),
+                                   dropped()});
+  CHECK(lines.size() == 3);
+  if (lines.size() == 3) {
+    CHECK(lines.at(0).level == mitcad::NoticeLevel::Information);
+    CHECK(lines.at(1).level == mitcad::NoticeLevel::Information);
+    CHECK(lines.at(2).level == mitcad::NoticeLevel::Warning);
+  }
 }
 
 } // namespace
@@ -86,6 +115,7 @@ void updateLinkTests() {
 int linkLinesTests() {
   commandAnswerTests();
   updateLinkTests();
+  finishEditInPlaceTests();
   return failures;
 }
 

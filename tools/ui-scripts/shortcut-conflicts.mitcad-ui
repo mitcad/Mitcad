@@ -23,6 +23,8 @@ expect-ever '^Timeline Sketch1 at '
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
 wait-log '^Keyboard Shortcuts marked conflicts: 1: A is used by both Hide/Show Constraints and Dimensions and Origins in a sketch'
 button '^Only conflicting shortcuts$' shortcutConflictFilter
 wait-log '^Keyboard Shortcuts only conflicting: on \(Hide/Show Constraints and Dimensions, Origins\)$'

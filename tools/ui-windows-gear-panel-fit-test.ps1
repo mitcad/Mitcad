@@ -3,11 +3,11 @@
 # The Gear panel's controls whole and reachable (mitcad#2990, GitHub
 # mitcad/Mitcad#993) in the build VM, as tools/ui-gear-panel-fit-test.sh on
 # Linux: the shared steps tools/ui-scripts/gear-panel-fit.mitcad-ui in a new
-# design, Floating and Docked in English, then Floating in Spanish: Gear
-# placed on the XY plane with two reference distances, each of its fourteen
-# types picked by its icon, then in a 1024 x 520 window Profile Shift
-# scrolled into view and typed and OK clicked under the scrolled inputs. No
-# Gear panel's input is ever logged clipped; Profile Shift lies within the
+# design, Floating and Docked in English, then Floating in Spanish: each of
+# Gear's fourteen types picked by its icon, the last, Spur, placed on the XY
+# plane with two reference distances, then in a 1024 x 520 window Profile
+# Shift scrolled into view and typed and OK clicked under the scrolled
+# inputs. No Gear panel's input is ever logged clipped; Profile Shift lies within the
 # page's view, and in the Floating card the page scrolls.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-gear-panel-fit-test.ps1 -App build\dev\mitcad.exe [-Out dir] [-QtBin dir]

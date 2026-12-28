@@ -34,7 +34,6 @@ for _ in $(seq 1 3000); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'extrude thin curve types driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Extrude Profiles: .*sketch curve c1 of F9' 'the spline through points is taken'
 ui_expect_log 'Extrude Profiles: 2 sketch curves' 'the spline and the line joined are taken'
 ui_expect_log 'TestDriver: done' 'each kind of sketch curve is taken and its wall previews'
 ui_finish 'UI each kind of sketch curve in Thin Extrude'

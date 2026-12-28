@@ -7,7 +7,8 @@
 //! (`--queue`, `MITCAD_QUEUE_CHECK` and `MITCAD_QUEUE_SINCE`), each placing
 //! its tests through the queue and running them itself: both pass with the
 //! same results table as without the queue (no host column), and their
-//! reports name the placement. The check script's UI entries
+//! reports name the placement. A run whose queue lets one question pass
+//! without an answer goes back to it (mitcad#7521). The check script's UI entries
 //! (`--queue-ui`) get their host, and `--queue-done` ends that client. A
 //! run whose queue does not answer places its own tests and passes.
 //!
@@ -17,33 +18,16 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-fn program(variable: &str, default: &str) -> String {
-    std::env::var(variable)
-        .ok()
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| default.to_owned())
-}
-
-/// A path as a CMake bracket argument.
-fn bracket(path: &Path) -> String {
-    format!("[==[{}]==]", path.display())
-}
-
-/// The scratch folder of a test, empty.
-fn scratch(test: &str) -> PathBuf {
-    let root =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{test}-{}", std::process::id()));
-    if root.exists() {
-        fs::remove_dir_all(&root).unwrap();
-    }
-    fs::create_dir_all(root.join("build")).unwrap();
-    root
-}
+use crate::tree::{bracket, program, scratch};
 
 /// Four tests of a second each.
 fn build_tree(root: &Path, cmake: &str) {
@@ -145,7 +129,7 @@ fn rows(out: &Path) -> Vec<String> {
 
 #[test]
 fn two_checks_place_their_tests_through_one_queue() {
-    let root = scratch("two_checks_through_one_queue");
+    let root = scratch("two_checks_through_one_queue", &["build"]);
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     build_tree(&root, &cmake);
     let socket = std::env::temp_dir().join(format!("mitcad-tq-{}.sock", std::process::id()));
@@ -208,10 +192,16 @@ fn two_checks_place_their_tests_through_one_queue() {
     assert_eq!(done.status.code(), Some(0), "{}", said(&done));
     let line = mitcad_testrun::queue::ping(&socket).unwrap();
     assert!(line.contains("0 checks"), "{line}");
-    // The state file for the dashboard.
-    thread::sleep(Duration::from_millis(1500));
-    let written = fs::read_to_string(root.join("queue.json")).unwrap();
-    assert!(written.contains("\"format\":1"), "{written}");
+    // The state file for the dashboard, once the service has written it.
+    let asked = Instant::now();
+    loop {
+        let written = fs::read_to_string(root.join("queue.json")).unwrap_or_default();
+        if written.contains("\"format\":1") {
+            break;
+        }
+        assert!(asked.elapsed() < Duration::from_secs(20), "{written}");
+        thread::sleep(Duration::from_millis(50));
+    }
 
     // No queue at another socket: the run places its own tests.
     let alone = run(&root, "alone", &root.join("none.sock"), "check-d", 300)
@@ -224,4 +214,73 @@ fn two_checks_place_their_tests_through_one_queue() {
         report.contains("the cluster's test queue does not answer"),
         "{report}"
     );
+}
+
+/// Between a run and the service at `queue`, on the socket `front`: passes
+/// each question on and its answer back, but the first one on what may start
+/// gets no answer. The questions on what may start that were answered are
+/// counted.
+fn one_answer_missing(front: &Path, queue: &Path) -> Arc<AtomicUsize> {
+    let listener = UnixListener::bind(front).unwrap();
+    let queue = queue.to_owned();
+    let answered = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&answered);
+    thread::spawn(move || {
+        let mut unanswered = Vec::new();
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut question = String::new();
+            BufReader::new(&stream).read_line(&mut question).unwrap();
+            let asks = question.contains("\"kind\":\"ask\"");
+            if asks && unanswered.is_empty() {
+                // The queue closed without an answer: the run gives it up (one
+                // that stays silent is busy and asked again, mitcad#7560).
+                unanswered.push(stream.shutdown(std::net::Shutdown::Both));
+                continue;
+            }
+            let mut service = UnixStream::connect(&queue).unwrap();
+            service.write_all(question.as_bytes()).unwrap();
+            let mut answer = String::new();
+            BufReader::new(&service).read_line(&mut answer).unwrap();
+            let _ = stream.write_all(answer.as_bytes());
+            count.fetch_add(usize::from(asks), Ordering::SeqCst);
+        }
+    });
+    answered
+}
+
+#[test]
+fn a_run_goes_back_to_the_queue_after_an_answer_that_did_not_come() {
+    // mitcad#7521: the first question gets no answer, the run places its own
+    // tests and asks again 5 s later, while its long test still runs; the last
+    // test, which waits for that one, goes through the queue again.
+    let root = scratch("back_to_the_queue", &["build"]);
+    let cmake = bracket(Path::new(&program("MITCAD_TESTRUN_CMAKE", "cmake")));
+    fs::write(
+        root.join("build/CTestTestfile.cmake"),
+        format!(
+            "add_test(fake.long {cmake} -E sleep 8)\nadd_test(fake.last {cmake} -E sleep 1)\n\
+             set_tests_properties(fake.last PROPERTIES DEPENDS fake.long)\n"
+        ),
+    )
+    .unwrap();
+    let folder = std::env::temp_dir();
+    let queue = folder.join(format!("mitcad-tqs-{}.sock", std::process::id()));
+    let front = folder.join(format!("mitcad-tqf-{}.sock", std::process::id()));
+    let _service = service(&root, &queue);
+    let answered = one_answer_missing(&front, &queue);
+    let output = run(&root, "run", &front, "check-a", 100)
+        .wait_with_output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{}", said(&output));
+    assert!(answered.load(Ordering::SeqCst) > 0, "{}", said(&output));
+    let report = fs::read_to_string(root.join("run/report.txt")).unwrap();
+    let placement = report
+        .lines()
+        .find(|line| line.starts_with("Placement: through the cluster's test queue"))
+        .unwrap_or_default();
+    let own = placement
+        .split_once("by this run's own rules from ")
+        .map(|(_, times)| times);
+    assert!(own.is_some_and(|times| times.contains(" to ")), "{report}");
 }

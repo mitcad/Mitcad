@@ -1,0 +1,50 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. An angle on a free-form edge drawn as a straight line (mitcad#6832, GitHub mitcad/Mitcad#1965) through OCCT, the reporter's kind of part: a Contour Flange (F3) on XZ, t = 4.75, r = 8, K = 0.42, 50 wide along y (0 to 50), its front a flat flange at z = 0 from x 50 to the bend at x 0 and a flange that falls 0.8 along x to (-50, -40). A projected Sheet Cut (F5) from XY rounds the bent flange's two corners with R 10 seen from above, so that on the bent flange the rounds are ellipses in its plane, x -50 to -40."},
+  {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 4.75, "bend_radius": 8, "allowance": {"type": "k_factor", "k": 0.42}, "reference_side": "front", "bend_relief": {"type": "round", "width": 1, "depth": 2}, "corner_relief": {"type": "round", "width": 1, "depth": 2}}},
+  {"cmd": "sketch.create", "plane": "xz"},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [50, 0], "end": [0, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": "p3", "end": [-50, 40]},
+  {"cmd": "add_feature", "def": {"type": "sheet_contour", "rules": "F1", "sketch": "F2", "curves": ["c1", "c4"], "width": 50}},
+  {"expect": {"feature": "F3", "status": "ok", "bodies": 1}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p2", "type": "point", "at": [-40, 10], "fixed": true},
+    {"id": "p3", "type": "point", "at": [-50, 10], "fixed": true},
+    {"id": "p4", "type": "point", "at": [-40, 0], "fixed": true},
+    {"id": "c1", "type": "arc", "center": "p2", "start": "p3", "end": "p4"},
+    {"id": "p6", "type": "point", "at": [-50, 0], "fixed": true},
+    {"id": "c5", "type": "line", "start": "p4", "end": "p6"},
+    {"id": "c7", "type": "line", "start": "p6", "end": "p3"},
+    {"id": "p9", "type": "point", "at": [-40, 40], "fixed": true},
+    {"id": "p10", "type": "point", "at": [-40, 50], "fixed": true},
+    {"id": "p11", "type": "point", "at": [-50, 40], "fixed": true},
+    {"id": "c8", "type": "arc", "center": "p9", "start": "p10", "end": "p11"},
+    {"id": "p13", "type": "point", "at": [-50, 50], "fixed": true},
+    {"id": "c12", "type": "line", "start": "p10", "end": "p13"},
+    {"id": "c14", "type": "line", "start": "p13", "end": "p11"}]}},
+  {"cmd": "add_feature", "def": {"type": "sheet_cut", "body": "F3.b0", "mode": "projected", "surface": "front", "extent": {"type": "through_all"}, "flip": true, "profiles": [
+    {"sketch": "F4", "region": "r{c1[c7,c5],c5[c1,c7],c7[c5,c1]}"},
+    {"sketch": "F4", "region": "r{c8[c12,c14],c12[c8,c14],c14[c12,c8]}"}]}},
+  {"expect": {"feature": "F5", "status": "ok", "bodies": 1}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [150, 150], "scale": "1:1", "subject": {"type": "bodies", "bodies": [{"body": "F3.b0"}]}},
+  {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "place": [150, 150]},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top", "at": [150, 210], "scale": "1:1", "subject": {"type": "bodies", "bodies": [{"body": "F3.b0"}]}},
+  {"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "place": [150, 210]},
+
+  {"comment": "The front view looks along the bend, model (x, z) at (150 + x, 150 + z). Type Angle picks the bent flange's edge where the round cut it, at x -45, as Auto does: a line."},
+  {"expect": {"query": {"query": "drawing_pick", "drawing": "D1", "view": 1, "type": "angle", "at": [175, 150]}, "result": {"seen": "line"}}},
+  {"expect": {"query": {"query": "drawing_pick", "drawing": "D1", "view": 1, "type": "angle", "at": [105, 114]}, "result": {"seen": "line"}}},
+  {"expect": {"query": {"query": "drawing_pick", "drawing": "D1", "view": 1, "at": [105, 114]}, "result": {"seen": "line"}}},
+  {"comment": "The top view, model (x, y) at (150 + x, 210 + y), draws the same edge round: nothing for an angle at its middle."},
+  {"expect": {"query": {"query": "drawing_pick", "drawing": "D1", "view": 2, "type": "angle", "at": [102.9289, 212.9289]}, "result": {"pick": null}}},
+
+  {"comment": "The angle by Type Angle and by Auto, placed below the bend (180 degrees less atan 0.8) and on the bent flange's far side (atan 0.8)."},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "angle", "picks": [[175, 150], [105, 114]], "at": [157, 130]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "dimension", "picks": [[175, 150], [105, 114]], "at": [157, 130]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "dimension", "picks": [[175, 150], [105, 114]], "at": [120, 140]},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "tolerance": 1e-6, "result": {"sheets": [{
+    "annotations": [
+      {"id": 1, "type": "angle", "broken": false, "value": 2.4668517113662407},
+      {"id": 2, "type": "angle", "broken": false, "value": 2.4668517113662407},
+      {"id": 3, "type": "angle", "broken": false, "value": 0.6747409422235527}]}]}}}
+]

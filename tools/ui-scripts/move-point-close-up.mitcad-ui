@@ -19,7 +19,12 @@
 #      close-up and fills nothing; the origin clicked is the Target Point.
 #   4. Along All, OK: the tip's corner at the origin (the body from (-20,
 #      -19.5, -20.5) to (0, 0.5, 0)).
+# On a light view: the Linux wrapper checks the contrast of the close-up's
+# marks there (the dark view: move-point-close-up-look.mitcad-ui).
 wait-idle
+mark
+command view.environment.light
+wait-log '^Background #[0-9a-f]{6} #[0-9a-f]{6}$' 10
 command view.iso
 command view.fit
 wait-idle

@@ -10,7 +10,8 @@
 # Design and the browser root row's Add Comment…, an agent's long reply
 # shown in full in the Comments panel's details pane, the comment's row
 # showing the whole thread, "Open, waiting for your answer" until the
-# user answers, and Reply… showing the reply it answers.
+# user answers, and Reply… showing the reply it answers; Add Comment's
+# hint without a text and its OK and Share with AI (mitcad#7113).
 # Usage: tools/ui-macos-comments-thread-test.sh <app> <mitcad-cli> <output>
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -26,6 +27,8 @@ UI_TIMEOUT=240
 export MITCAD_TEST_WORK=$UI_OUT/files
 rm -rf "$MITCAD_TEST_WORK"
 mkdir -p "$MITCAD_TEST_WORK"
+# OK and Share with AI approves a comment: in a store of the test's own.
+export MITCAD_AGENT_APPROVALS=$MITCAD_TEST_WORK/approvals.json
 design=$MITCAD_TEST_WORK/empty.mitcad
 "$cli" run "$here/ui-scripts/comments-empty.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run comments-empty.json' >&2; exit 1; }
@@ -35,6 +38,7 @@ ui_expect_log '^Comment C1: open, user, Design: Plan a wall bracket' 'Add Commen
 ui_expect_log '^Comments status C1: Open, waiting for your answer$' 'waiting for your answer after the agent'"'"'s question'
 ui_expect_log '^Comments details: C1 reply 1: .*Tell me if any of that should change[.]$' 'the agent'"'"'s long reply in full'
 ui_expect_log '^Comment dialog answers: Reply 1 by claude-code, ' 'Reply... shows the reply it answers'
+ui_expect_log '^Comment C3 shared with AI assistants as added$' 'OK and Share with AI approved its comment'
 ui_expect_log '^TestDriver: done' 'the comment thread'"'"'s steps'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed comment thread assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1

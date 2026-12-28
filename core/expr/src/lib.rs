@@ -223,7 +223,9 @@
 //!     `ceil`, `ceiling` and `round` with one argument round as rule 8,
 //!     without it, so expressions of .f3d designs evaluate as before.
 //! 16. `mod(a; b)` is the remainder with the sign of `b` (`mod(-10; 3)` is
-//!     2), where `%` keeps the sign of `a` (-1); operands as for `%`.
+//!     2), where `%` keeps the sign of `a` (-1); operands as for `%`. It is
+//!     0 where `a / b` is a whole number up to floating point noise
+//!     (`mod(3 in; 1 in)`, mitcad#7188); `%` is the exact remainder.
 //!     `quotient(a; b)` is `a / b` cut towards zero, with the dimensions of
 //!     `a / b`. `even(x)` and `odd(x)` round away from zero to an even or
 //!     odd whole number (`odd(0)` is 1), in the default unit of `x`.

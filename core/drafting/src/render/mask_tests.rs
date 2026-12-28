@@ -116,8 +116,7 @@ fn a_colored_mask_is_a_fill_of_its_color() {
     assert!(groups.iter().all(|g| g.wipeouts.is_empty()));
 }
 
-/// A stacked fraction is two smaller runs and a bar; a diagonal one a
-/// slash; a tolerance no line.
+/// A stacked fraction is two smaller runs and a bar; a tolerance no line.
 #[test]
 fn stacks_are_drawn_with_their_bars() {
     let mut d = Drafting::new();

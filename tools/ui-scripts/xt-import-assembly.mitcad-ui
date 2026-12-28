@@ -13,7 +13,6 @@ command file.import
 focus-dialog '^Import$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/files/Frame.x_b"
-sleep 300
 key Return
 wait-log '^Import report verdict: Frame\.x_b: ' 300
 expect-log '^Import report: Frame\.x_b: 1 valid, 0 not valid, 0 not built$'

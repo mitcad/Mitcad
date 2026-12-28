@@ -12,6 +12,9 @@ pub mod ffi {
         #[namespace = "mitcad::geometry"]
         type Shape = crate::kernel::shape::ffi::Shape;
         type SweepCurve = crate::kernel::sweeps::ffi::SweepCurve;
+        type SweepInput = crate::kernel::sweeps::ffi::SweepInput;
+        type ShapeList = crate::kernel::shape::ffi::ShapeList;
+        type Frame = crate::kernel::profile::ffi::Frame;
 
         /// The shape's faces but the feature's faces in the roles.
         fn open_faces(shape: &Shape, feature: &str, roles: &[String]) -> Result<SharedPtr<Shape>>;
@@ -53,17 +56,17 @@ pub mod ffi {
             angle1: f64,
             angle2: f64,
         ) -> Result<SharedPtr<Shape>>;
-        /// The chains swept along the path from where it crosses the plane
-        /// (origin and normal: x, y, z, nx, ny, nz), `extents` of the path
-        /// after and before that point.
+        /// The chains swept along the input's path from where it crosses
+        /// the frame's plane, with the input's extents, orientation, fixed
+        /// binormal (mitcad#6994), guide rails, guide surfaces (their bodies
+        /// in `bodies`), twist, taper and end scale (mitcad#6975).
         fn sweep_sheet(
             feature: &str,
+            frame: &Frame,
             curves: &[SweepCurve],
             chains: &[usize],
-            path: &[SweepCurve],
-            plane: &[f64],
-            extents: &[f64],
-            parallel: bool,
+            input: &SweepInput,
+            bodies: &ShapeList,
         ) -> Result<SharedPtr<Shape>>;
         /// A surface through the sections (one chain each); `merge_tangent`:
         /// each chain's tangent curves joined first (mitcad#2162).
@@ -95,9 +98,36 @@ pub mod ffi {
     }
 }
 
-use mitcad_model::PathCurve;
+use cxx::SharedPtr;
+use mitcad_model::{GuideSurface, KernelError, PathCurve, SweepSpec};
 
-use super::sweeps;
+use super::abandon::abandonable;
+use super::{Shape, failed, profile, sweeps};
+
+/// The chains swept with the spec's options (mitcad#6975), along guide
+/// surfaces when there are some.
+pub fn sweep_sheet(
+    spec: &SweepSpec<'_>,
+    chain_curves: &[Vec<PathCurve>],
+    surfaces: &[GuideSurface<'_, SharedPtr<Shape>>],
+) -> Result<SharedPtr<Shape>, KernelError> {
+    let (curves, counts) = chains(chain_curves);
+    let (input, bodies) = sweeps::sweep_input(spec, surfaces, None)?;
+    // OCCT's pipe shell does not look at its progress range (mitcad#1922).
+    let feature = spec.feature.to_string();
+    let frame = profile::frame(&spec.frame);
+    abandonable(move || {
+        ffi::sweep_sheet(
+            &feature,
+            &frame,
+            &curves,
+            &counts,
+            &input,
+            &sweeps::shape_list(&bodies),
+        )
+        .map_err(failed)
+    })
+}
 
 /// The chains' curves one after another and how many each has.
 pub(crate) fn chains(chains: &[Vec<PathCurve>]) -> (Vec<sweeps::ffi::SweepCurve>, Vec<usize>) {

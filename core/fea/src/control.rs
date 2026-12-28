@@ -3,7 +3,7 @@
 //! every long loop checks the cancel flag often enough to stop within a
 //! second).
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use crate::error::FeaError;
@@ -61,6 +61,9 @@ pub struct IncrementEnd {
     pub to: f64,
     /// The iterations it took.
     pub iterations: usize,
+    /// The relative residual of each iteration, as the results' history has
+    /// them ([`crate::nonlinear::Increment::residuals`], mitcad#7002).
+    pub residuals: Vec<f64>,
     /// Why it did not converge, in words; none when it did.
     pub failed: Option<String>,
     /// Whether it is halved and tried again.
@@ -69,6 +72,12 @@ pub struct IncrementEnd {
     /// solver (mitcad#7009).
     pub elements: Duration,
     pub solver: Duration,
+    /// The stiffnesses the linear solver made ready, how long of its time
+    /// that took, and the iterations of its own, none with the direct solver
+    /// (mitcad#7338).
+    pub stiffnesses: usize,
+    pub preparing: Duration,
+    pub linear_iterations: usize,
 }
 
 /// Where the contacts' solve is (mitcad#6789).
@@ -119,6 +128,28 @@ pub struct RoundCorner {
     pub gap: f64,
 }
 
+/// An iteration within a [`ContactRound`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoundIteration {
+    /// The relative residual before its correction.
+    pub residual: f64,
+    /// The share of the correction taken; 0 without one.
+    pub share: f64,
+    /// The work the forces out of balance do along the whole correction at its
+    /// start: below 0 the stiffness is not positive along it.
+    pub work: f64,
+    /// The least share of the tangent that is the bodies' own along a direction
+    /// its solve looked at, the rest being the help for bodies held by contacts;
+    /// near 0 they are free to move there, below 0 they give way.
+    pub own: f64,
+    /// In how many directions the bodies give way by themselves (the tangent's
+    /// negative pivots).
+    pub negative: usize,
+    /// The corners that opened, closed, or began or ceased to slide since the
+    /// iteration before.
+    pub switched: Vec<usize>,
+}
+
 /// A round of pairing the contacts of a nonlinear analysis (mitcad#7034): why
 /// contacts do not settle shows only in the rounds one after another.
 #[derive(Clone, Debug, PartialEq)]
@@ -135,8 +166,64 @@ pub struct ContactRound {
     pub imbalance: f64,
     /// The largest displacement from where it was paired to where it ended.
     pub moved: f64,
-    /// The corners that press at its start or its end.
+    /// The corners that press at its start or its end (only at its start when
+    /// it failed).
     pub corners: Vec<RoundCorner>,
+    /// Its iterations.
+    pub iterations: Vec<RoundIteration>,
+    /// Why it did not converge, in words; none when it did.
+    pub failed: Option<String>,
+}
+
+/// How long an analysis' direct solver took (mitcad#7084): its
+/// factorisations, and the solves with them, which an eigen analysis makes
+/// by the dozen for each.
+#[derive(Debug, Default)]
+pub struct DirectTimes {
+    factorisations: Spent,
+    solves: Spent,
+}
+
+/// How many of something there were, and their time together.
+#[derive(Debug, Default)]
+struct Spent {
+    count: AtomicUsize,
+    nanoseconds: AtomicU64,
+}
+
+impl Spent {
+    fn add(&self, count: usize, took: Duration) {
+        self.count.fetch_add(count, Ordering::Relaxed);
+        let took = u64::try_from(took.as_nanos()).unwrap_or(u64::MAX);
+        self.nanoseconds.fetch_add(took, Ordering::Relaxed);
+    }
+
+    fn read(&self) -> (usize, Duration) {
+        (
+            self.count.load(Ordering::Relaxed),
+            Duration::from_nanos(self.nanoseconds.load(Ordering::Relaxed)),
+        )
+    }
+}
+
+impl DirectTimes {
+    /// The factorisations' number and time.
+    pub fn factorisations(&self) -> (usize, Duration) {
+        self.factorisations.read()
+    }
+
+    /// The number of right-hand sides solved, and their time.
+    pub fn solves(&self) -> (usize, Duration) {
+        self.solves.read()
+    }
+
+    pub(crate) fn factorised(&self, took: Duration) {
+        self.factorisations.add(1, took);
+    }
+
+    pub(crate) fn solved(&self, sides: usize, took: Duration) {
+        self.solves.add(sides, took);
+    }
 }
 
 /// What the caller passes to a running analysis: a cancel flag and a
@@ -149,6 +236,7 @@ pub struct Control<'a> {
     loops: Option<&'a dyn Fn(LoopProgress)>,
     steps: Option<&'a dyn StepKeeper>,
     rounds: Option<&'a dyn Fn(ContactRound)>,
+    direct: Option<&'a DirectTimes>,
     cpu_only: bool,
 }
 
@@ -206,6 +294,14 @@ impl<'a> Control<'a> {
         self
     }
 
+    /// Adds up the direct solver's times in `times`, those of the solves
+    /// inside an analysis' own iterations ([`Self::quiet`]) too
+    /// (mitcad#7084).
+    pub fn with_direct_times(mut self, times: &'a DirectTimes) -> Self {
+        self.direct = Some(times);
+        self
+    }
+
     /// The same cancel flag and device without progress: the steps of an
     /// analysis over time, which reports the time reached itself
     /// (mitcad#6152), and the linear solver inside an analysis' own
@@ -252,6 +348,11 @@ impl<'a> Control<'a> {
         self.steps
     }
 
+    /// Where the direct solver's times are added up, if wanted.
+    pub(crate) fn direct_times(&self) -> Option<&'a DirectTimes> {
+        self.direct
+    }
+
     /// Reports progress.
     pub fn report(&self, stage: Stage, fraction: f64) {
         if let Some(progress) = self.progress {
@@ -264,6 +365,11 @@ impl<'a> Control<'a> {
         if let Some(loops) = self.loops {
             loops(progress);
         }
+    }
+
+    /// Whether someone listens to the contact rounds.
+    pub(crate) fn tells_rounds(&self) -> bool {
+        self.rounds.is_some()
     }
 
     /// Reports a contact round, put together only when someone listens.

@@ -3,10 +3,10 @@
 # on the reported design of MitCad Cloud report #1927 (mitcad#4925), in
 # cloud-1927/ under MITCAD_MITCAD_REPORTED
 # (extrude-object-start-offset-reported-test.py): the preview and the
-# extrusion build, Body1 stays one valid solid, the start moves along the
-# sketch normal by Offset, the saved design computes the same opened again,
-# the 3D view's meshing gives every face a triangulation, and the reported
-# case's booleans keep their face merge (mitcad#5052; skipped without the
+# extrusion build, Body1 stays one valid solid and the start moves along the
+# sketch normal by Offset; the reported case saved computes the same opened
+# again, the 3D view's meshing gives every face of it a triangulation, and
+# its booleans keep their face merge (mitcad#5052; skipped without the
 # design).
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)

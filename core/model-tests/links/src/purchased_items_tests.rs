@@ -97,20 +97,22 @@ pub(super) fn case() -> Document<MockKernel> {
 }
 
 /// The parts list's purchased rows of a view (`list`, `structured`,
-/// `parts`) by name: (component, quantity).
+/// `parts`) by name: (component, quantity). Each name is listed in one
+/// row.
 fn purchased(doc: &Document<MockKernel>, view: &str) -> BTreeMap<String, (Value, u64)> {
-    let rows = query(doc, json!({"query": "parts_list", "view": view}))["rows"].clone();
-    rows.as_array()
-        .unwrap()
-        .iter()
-        .filter(|r| r["purchased"] == true)
-        .map(|r| {
-            (
-                r["designation"].as_str().unwrap().to_owned(),
-                (r["component"].clone(), r["quantity"].as_u64().unwrap()),
-            )
-        })
-        .collect()
+    let list = query(doc, json!({"query": "parts_list", "view": view}))["rows"].clone();
+    let mut rows = BTreeMap::new();
+    for r in list.as_array().unwrap() {
+        if r["purchased"] != true {
+            continue;
+        }
+        let before = rows.insert(
+            r["designation"].as_str().unwrap().to_owned(),
+            (r["component"].clone(), r["quantity"].as_u64().unwrap()),
+        );
+        assert!(before.is_none(), "{view}: a second row of {r} in {list}");
+    }
+    rows
 }
 
 #[test]

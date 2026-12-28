@@ -1,21 +1,41 @@
 # SPDX-License-Identifier: MIT
-# Linux debug builds: the links of the programs that take the Rust static
-# library (libmitcad_ffi.a, about 2.1 GB with its split debug information)
-# run in a Ninja job pool of their own, a few at a time (mitcad#1441).
+# Linux builds: the links of the programs that take the Rust static library
+# (libmitcad_ffi.a) run in a Ninja job pool of their own, a few at a time
+# (mitcad#1441, mitcad#7109).
 #
-# Each such link with GNU ld charges about 1.5 GB (the application's about
-# 3 GB) to the build's cgroup, and all of them (14 programs) become ready
-# at once, the moment the library is built. Under a memory limit with
-# MemoryHigh (a systemd scope or slice), more links than fit were not
-# killed but throttled: each ld stayed in the kernel's reclaim for over an
-# hour and the build never finished. The pool bounds the links' memory to
-# MITCAD_RUST_LINK_JOBS of them; the other targets' links and the compiles
-# keep the build's parallelism. Windows, macOS and the release builds are
+# All of them (14 programs) become ready at once, the moment the library is
+# built, and each link with GNU ld holds much memory:
+# - a debug build: about 1.5 GB (the application's about 3 GB). Under a
+#   memory limit with MemoryHigh (a systemd scope or slice), more links than
+#   fit were not killed but throttled: each ld stayed in the kernel's
+#   reclaim for over an hour and the build never finished. Three at once.
+# - a release build (RelWithDebInfo): about 4.5 GB. Eight at once took
+#   33 GB beside the check script's tests, and the kernel killed one at the
+#   jobs' limit of 36 GB. Two at once: 9 GB, a quarter of that limit; the
+#   rest is for the compiles that go on beside them and for the tests.
+# The pool bounds the links' memory to MITCAD_RUST_LINK_JOBS of them; the
+# other targets' links and the compiles keep the build's parallelism (Ninja
+# starts them while a link waits for the pool). Windows and macOS are
 # unchanged.
 include_guard(GLOBAL)
 
 set(MITCAD_RUST_LINK_JOBS "" CACHE STRING
-  "Links of programs with the Rust library at once in Linux debug builds (empty: 3; 0: no pool)")
+  "Links of programs with the Rust library at once in Linux builds (empty: 3 in a debug build, 2 in others; 0: no pool)")
+
+# OUT: how many links with the Rust library run at once in this configure;
+# 0: no pool. REQUESTED is MITCAD_RUST_LINK_JOBS.
+function(mitcad_rust_link_jobs system generator build_type requested out)
+  if(NOT system STREQUAL "Linux" OR NOT generator MATCHES "Ninja")
+    set(jobs 0)
+  elseif(NOT requested STREQUAL "")
+    set(jobs "${requested}")
+  elseif(build_type STREQUAL "Debug")
+    set(jobs 3)
+  else()
+    set(jobs 2)
+  endif()
+  set(${out} "${jobs}" PARENT_SCOPE)
+endfunction()
 
 # Every buildsystem target of DIR and its subdirectories.
 function(_mitcad_directory_targets dir out)
@@ -70,14 +90,11 @@ endfunction()
 # Call after every add_subdirectory: puts the link of each executable and
 # shared library that links the Rust library into the pool.
 function(mitcad_pool_rust_links)
-  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_GENERATOR MATCHES "Ninja"
-     OR NOT CMAKE_BUILD_TYPE STREQUAL "Debug" OR NOT TARGET mitcad_ffi-static)
+  if(NOT TARGET mitcad_ffi-static)
     return()
   endif()
-  set(jobs "${MITCAD_RUST_LINK_JOBS}")
-  if(jobs STREQUAL "")
-    set(jobs 3)
-  endif()
+  mitcad_rust_link_jobs("${CMAKE_SYSTEM_NAME}" "${CMAKE_GENERATOR}" "${CMAKE_BUILD_TYPE}"
+                        "${MITCAD_RUST_LINK_JOBS}" jobs)
   if(NOT jobs MATCHES "^[0-9]+$")
     message(FATAL_ERROR "MITCAD_RUST_LINK_JOBS must be a number, not '${jobs}'")
   endif()

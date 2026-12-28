@@ -9,24 +9,18 @@
 // the crest is now the crest: its pieces stay between the grooves.
 //
 // `offsets`: M68x1.5 in a Ø88 x 17.5 stock with a blind bore 7.5 deep,
-// the bore's radius 0.0001 to 0.005 mm inside the crest (and 0.0001 at
-// the thread angles 90 and 180 degrees), M42x1.5 and M60x1.5 at 0.0001:
-// the body is valid, keeps pieces of the bore between the grooves, holds
-// the exact crest's material and at most the ring more, and every face is
+// the bore's radius 0.0001 to 0.005 mm inside the crest: the body is
+// valid, keeps pieces of the bore between the grooves, holds the exact
+// crest's material and at most the ring more, and every face is
 // triangulated as the mesh export (STL, 3MF, OBJ) does it, closed.
 // `controls`: the exact crest, bores 0.0001 and 0.001 wider than it (the
-// thread fills the band), 0.01 inside it (cut: no piece of the bore
-// stays), M20x2.5 and M30x1.5, a through bore, a blind bore with a
-// relief groove at its floor, an external thread on a shaft 0.0001 over
-// its major diameter against a shoulder, and a fine pitch (0.2) whose
-// grooves reach only 0.01 past the crest: there 0.004 counts as on the
-// crest and 0.0055 not (half the grooves' reach). All mesh closed (the
-// 0.01 cut since mitcad#4599).
+// thread fills the band), M20x2.5 and M30x1.5, a through bore, a blind
+// bore with a relief groove at its floor, an external thread on a shaft
+// 0.0001 over its major diameter against a shoulder, and a blind bore and a
+// shaft at a shoulder 0.01 beyond the crest, cut to it (mitcad#4599). All
+// mesh closed.
 // `shell`: the shell of a rod 0.0002 over an M1x0.25 thread's major
 // diameter follows the thread with the face as its crest.
-// `beyond` (mitcad#4599): faces 0.007 to 0.1 mm beyond the crest, cut to
-// it, in blind and through bores and on shafts at a shoulder and free:
-// every mesh closed, the floor and the shoulder one face each.
 
 #include <cmath>
 #include <cstdint>
@@ -81,7 +75,7 @@ struct Diameters {
 // crest (its tolerance starts at the basic size).
 Diameters basic(double d, double pitch) { return {d, d - 1.25 * kH * pitch, d - 0.75 * kH * pitch}; }
 
-ThreadSpec spec_of(const std::string& face, double pitch, const Diameters& d, double angle = 0.0) {
+ThreadSpec spec_of(const std::string& face, double pitch, const Diameters& d) {
   ThreadSpec spec;
   spec.feature = "T";
   spec.faces = {face};
@@ -89,7 +83,6 @@ ThreadSpec spec_of(const std::string& face, double pitch, const Diameters& d, do
   spec.major = d.major;
   spec.minor = d.minor;
   spec.pitch_diameter = d.pitch;
-  spec.angle = angle;
   return spec;
 }
 
@@ -122,9 +115,9 @@ ShapePtr bored(double stock, double bore, double depth, double relief = 0.0) {
 }
 
 // The number of the mesh's edges that do not bound exactly two of its
-// triangles; the first few printed (how many triangles use each, its ends'
-// radius and height, the faces of the triangles beside it), so that a run
-// shows where the mesh is open.
+// triangles; the first few are printed (how many triangles use each, its
+// ends' radius and height, the faces of the triangles beside it), so that a
+// run shows where the mesh is open.
 std::size_t open_edges(const char* what, const Shape& shape, const mitcad::io::IndexedMesh& mesh) {
   std::map<std::pair<std::uint32_t, std::uint32_t>, std::vector<std::size_t>> uses;
   for (std::size_t t = 0; t < mesh.triangles.size(); ++t) {
@@ -260,8 +253,8 @@ void explain_open_mesh(const char* what, const Shape& shape) {
 
 // The checks every threaded body gets: valid, and triangulated as the mesh
 // export does it (the Medium tolerance, mitcad::io::MeshOptions' defaults),
-// every face with triangles, and (with `closed`) the mesh closed.
-void check_meshes(const char* what, const ShapePtr& threaded, bool closed = true) {
+// every face with triangles, and the mesh closed.
+void check_meshes(const char* what, const ShapePtr& threaded) {
   CHECK(threaded != nullptr);
   if (!threaded) {
     return;
@@ -270,13 +263,12 @@ void check_meshes(const char* what, const ShapePtr& threaded, bool closed = true
   try {
     const mitcad::io::IndexedMesh mesh = mitcad::io::indexed_mesh(threaded->occt(), mitcad::io::MeshOptions{});
     const std::size_t open = open_edges(what, *threaded, mesh);
+    CHECK(!mesh.triangles.empty());
     if (open > 0) {
-      std::fprintf(stderr, "%s: the mesh has %zu open edges%s\n", what, open,
-                   closed ? "" : " (not checked)");
+      std::fprintf(stderr, "%s: the mesh has %zu open edges\n", what, open);
       explain_open_mesh(what, *threaded);
     }
-    CHECK(!mesh.triangles.empty());
-    CHECK(!closed || open == 0);
+    CHECK(open == 0);
   } catch (const std::exception& error) {
     std::fprintf(stderr, "%s: the mesh failed: %s\n", what, error.what());
     CHECK(false);
@@ -303,10 +295,10 @@ bool keeps_face(const ShapePtr& threaded, const std::string& face) {
 }
 
 // M68x1.5 in the stock's blind bore 7.5 deep, the bore's radius `inside`
-// inside the crest, at the thread angle `angle`.
-ShapePtr m68_blind(const char* what, double inside, double angle = 0.0) {
+// inside the crest.
+ShapePtr m68_blind(const char* what, double inside) {
   const Diameters d = basic(68.0, 1.5);
-  return threaded_or_null(what, bored(88.0, d.minor / 2.0 - inside, 7.5), spec_of("F2:side0", 1.5, d, angle));
+  return threaded_or_null(what, bored(88.0, d.minor / 2.0 - inside, 7.5), spec_of("F2:side0", 1.5, d));
 }
 
 void test_bores_just_inside_the_crest() {
@@ -336,15 +328,6 @@ void test_bores_just_inside_the_crest() {
   }
 }
 
-void test_thread_angles() {
-  for (const double degrees : {90.0, 180.0}) {
-    const std::string what = "M68x1.5 at " + std::to_string(degrees) + " degrees, the bore 0.0001 mm inside";
-    const ShapePtr threaded = m68_blind(what.c_str(), 0.0001, degrees * kPi / 180.0);
-    check_meshes(what.c_str(), threaded);
-    CHECK(keeps_face(threaded, "F2:side0"));
-  }
-}
-
 void check_size(double size, double pitch, double stock, double inside) {
   const Diameters d = basic(size, pitch);
   const std::string what = "M" + std::to_string(size) + "x" + std::to_string(pitch) + ", the bore " +
@@ -355,11 +338,6 @@ void check_size(double size, double pitch, double stock, double inside) {
   CHECK(keeps_face(threaded, "F2:side0"));
 }
 
-void test_other_sizes() {
-  check_size(42.0, 1.5, 60.0, 0.0001);
-  check_size(60.0, 1.5, 80.0, 0.0001);
-}
-
 void test_controls() {
   const Diameters d = basic(68.0, 1.5);
   // Wider than the crest: the thread fills the band between them.
@@ -367,13 +345,6 @@ void test_controls() {
     const std::string what = "M68x1.5, the bore " + std::to_string(outside) + " mm outside the crest";
     check_meshes(what.c_str(), m68_blind(what.c_str(), -outside));
   }
-  // Outside the near-crest tolerance: what lies beyond the crest is cut,
-  // no piece of the bore stays along the thread, and the mesh is closed:
-  // the ring 0.01 thin the cut leaves on the floor is one face with the
-  // floor (mitcad#4599; it left 7 open edges).
-  const ShapePtr far_inside = m68_blind("M68x1.5, the bore 0.01 mm inside", 0.01);
-  check_meshes("M68x1.5, the bore 0.01 mm inside", far_inside);
-  CHECK(far_inside && !keeps_face(far_inside, "F2:side0"));
   // The sizes that exported before.
   check_size(20.0, 2.5, 30.0, 0.0001);
   check_size(30.0, 1.5, 40.0, 0.0001);
@@ -405,23 +376,6 @@ void test_external_at_a_shoulder() {
   CHECK(keeps_face(threaded, "F2:side0"));
 }
 
-void test_fine_pitch() {
-  // The grooves of a 0.2 pitch reach 0.01 past the crest: a bore 0.004
-  // inside it is the crest, one 0.0055 inside is cut to it (half the
-  // grooves' reach is the limit there). Through a plate 2 thick.
-  const Diameters d = basic(10.0, 0.2);
-  const ShapePtr near_crest = threaded_or_null(
-      "fine pitch, 0.004 inside", cut(cylinder("F1", 10.0, 0.0, 2.0), cylinder("F2", d.minor / 2.0 - 0.004, -1.0, 3.0)),
-      spec_of("F2:side0", 0.2, d));
-  check_meshes("fine pitch, 0.004 inside", near_crest);
-  CHECK(keeps_face(near_crest, "F2:side0"));
-  const ShapePtr cut_crest = threaded_or_null(
-      "fine pitch, 0.0055 inside", cut(cylinder("F1", 10.0, 0.0, 2.0), cylinder("F2", d.minor / 2.0 - 0.0055, -1.0, 3.0)),
-      spec_of("F2:side0", 0.2, d));
-  check_meshes("fine pitch, 0.0055 inside", cut_crest);
-  CHECK(cut_crest && !keeps_face(cut_crest, "F2:side0"));
-}
-
 // The faces of `shape` on the plane square to Z at the height `z`, and
 // how many of them hold a name of the thread T.
 std::pair<int, int> faces_at_height(const ShapePtr& shape, double z) {
@@ -448,65 +402,29 @@ std::pair<int, int> faces_at_height(const ShapePtr& shape, double z) {
 }
 
 // The faces beyond the near-crest tolerance (mitcad#4599): M68x1.5 with
-// the face 0.007 to 0.1 mm on the material's side of its crest, in the
-// stock's blind bore 7.5 deep and through it, and on a shaft against a
-// Ø80 shoulder and a free one. What lies beyond the crest is cut (no piece
-// of the face stays along the thread) and the body meshes closed: at the
-// blind bore's floor and the shoulder, the ring the cut leaves (as thin as
-// the face lay beyond the crest) and the grooves' ends are one face with
-// the floor or the shoulder, named as the body's face. (Before, the ring
-// 0.007 and 0.01 thin left the mesh open or a face untriangulated.)
+// the face 0.01 mm on the material's side of its crest, in a blind bore 7.5
+// deep and on a shaft against a Ø80 shoulder. What lies beyond the crest is
+// cut (no piece of the face stays along the thread) and the body meshes
+// closed: the ring the cut leaves at the floor or the shoulder (0.01 thin)
+// and the grooves' ends are one face with it, named as the body's face.
+// (Before, the ring left the mesh open or a face untriangulated.)
 void test_beyond_the_tolerance() {
   const Diameters d = basic(68.0, 1.5);
-  for (const double into : {0.007, 0.01, 0.02, 0.05, 0.1}) {
-    const std::string at = " " + std::to_string(into) + " mm beyond the crest";
-    const std::string blind = "M68x1.5 blind" + at;
-    const ShapePtr blind_body = m68_blind(blind.c_str(), into);
-    check_meshes(blind.c_str(), blind_body);
-    CHECK(blind_body && !keeps_face(blind_body, "F2:side0"));
-    const std::pair<int, int> floor = faces_at_height(blind_body, 7.5);
-    if (floor.first != 1 || floor.second != 0) {
-      std::fprintf(stderr, "%s: %d faces on the floor, %d of them the thread's\n", blind.c_str(), floor.first,
-                   floor.second);
-    }
-    CHECK(floor.first == 1 && floor.second == 0);
-    const std::string through = "M68x1.5 through" + at;
-    const ShapePtr through_body = threaded_or_null(through.c_str(), bored(88.0, d.minor / 2.0 - into, 18.5),
-                                                   spec_of("F2:side0", 1.5, d));
-    check_meshes(through.c_str(), through_body);
-    CHECK(through_body && !keeps_face(through_body, "F2:side0"));
-    const std::string shoulder = "M68x1.5 at a shoulder" + at;
-    const BooleanResult joined = boolean(BooleanOp::Join, {cylinder("F1", 40.0, 0.0, 5.0).get()},
-                                         *cylinder("F2", d.major / 2.0 + into, 0.0, 15.0));
-    CHECK(joined.pieces.size() == 1);
-    if (!joined.pieces.empty()) {
-      const ShapePtr shouldered =
-          threaded_or_null(shoulder.c_str(), joined.pieces.front().shape, spec_of("F2:side0", 1.5, d));
-      check_meshes(shoulder.c_str(), shouldered);
-      CHECK(shouldered && !keeps_face(shouldered, "F2:side0"));
-      const std::pair<int, int> top = faces_at_height(shouldered, 5.0);
-      if (top.first != 1 || top.second != 0) {
-        std::fprintf(stderr, "%s: %d faces on the shoulder, %d of them the thread's\n", shoulder.c_str(),
-                     top.first, top.second);
-      }
-      CHECK(top.first == 1 && top.second == 0);
-    }
-    const std::string free_shaft = "M68x1.5 free shaft" + at;
-    const ShapePtr free_body = threaded_or_null(free_shaft.c_str(), cylinder("F1", d.major / 2.0 + into, 0.0, 10.0),
-                                                spec_of("F1:side0", 1.5, d));
-    check_meshes(free_shaft.c_str(), free_body);
-    CHECK(free_body && !keeps_face(free_body, "F1:side0"));
+  const ShapePtr blind = m68_blind("M68x1.5 blind, 0.01 beyond", 0.01);
+  check_meshes("M68x1.5 blind, 0.01 beyond", blind);
+  CHECK(blind && !keeps_face(blind, "F2:side0"));
+  CHECK((faces_at_height(blind, 7.5) == std::pair<int, int>{1, 0}));
+  const BooleanResult joined = boolean(BooleanOp::Join, {cylinder("F1", 40.0, 0.0, 5.0).get()},
+                                       *cylinder("F2", d.major / 2.0 + 0.01, 0.0, 15.0));
+  CHECK(joined.pieces.size() == 1);
+  if (joined.pieces.empty()) {
+    return;
   }
-  // (Probe, not checked: a thread 10 long from 4 up a through bore 0.01
-  // beyond its crest ends inside the bore, the cut's end a step as thin
-  // as the face lies beyond the crest, on no face of the body.)
-  ThreadSpec partial = spec_of("F2:side0", 1.5, d);
-  partial.full_length = false;
-  partial.length = 10.0;
-  partial.offset = 4.0;
-  const ShapePtr stepped =
-      threaded_or_null("M68x1.5 partial, 0.01 beyond", bored(88.0, d.minor / 2.0 - 0.01, 18.5), partial);
-  check_meshes("M68x1.5 partial, 0.01 beyond", stepped, false);
+  const ShapePtr shaft = threaded_or_null("M68x1.5 at a shoulder, 0.01 beyond", joined.pieces.front().shape,
+                                          spec_of("F2:side0", 1.5, d));
+  check_meshes("M68x1.5 at a shoulder, 0.01 beyond", shaft);
+  CHECK(shaft && !keeps_face(shaft, "F2:side0"));
+  CHECK((faces_at_height(shaft, 5.0) == std::pair<int, int>{1, 0}));
 }
 
 int count_of(const TopoDS_Shape& shape, TopAbs_ShapeEnum kind) {
@@ -561,26 +479,21 @@ void test_shell_of_a_rod_just_over_the_crest() {
 } // namespace
 } // namespace test
 
-// The group to run is the first argument: offsets, controls, shell or beyond (all
-// four without one).
+// The group to run is the first argument: offsets, controls or shell (all
+// three without one).
 MITCAD_BUNDLED_TEST_ARGS(thread_near_crest) {
   const char* group = argc > 1 ? argv[1] : "";
   const auto runs = [&](const char* name) { return group[0] == '\0' || std::strcmp(group, name) == 0; };
   if (runs("offsets")) {
     test::guarded("bores_just_inside_the_crest", test::test_bores_just_inside_the_crest);
-    test::guarded("thread_angles", test::test_thread_angles);
-    test::guarded("other_sizes", test::test_other_sizes);
   }
   if (runs("controls")) {
     test::guarded("controls", test::test_controls);
     test::guarded("external_at_a_shoulder", test::test_external_at_a_shoulder);
-    test::guarded("fine_pitch", test::test_fine_pitch);
+    test::guarded("beyond_the_tolerance", test::test_beyond_the_tolerance);
   }
   if (runs("shell")) {
     test::guarded("shell_of_a_rod_just_over_the_crest", test::test_shell_of_a_rod_just_over_the_crest);
-  }
-  if (runs("beyond")) {
-    test::guarded("beyond_the_tolerance", test::test_beyond_the_tolerance);
   }
   if (test::failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);

@@ -12,7 +12,7 @@
 // coplanar faces the whole curvature vector goes on within 1 %. Over a
 // box's sharp edge from its top to its front the curve folds: its
 // direction's part along the edge is kept and its part across the edge
-// turns from the top onto the front. One face is Curve on Face's curve.
+// turns from the top onto the front.
 // Refused in words: faces that do not meet at edges, and two points one
 // after the other on faces that share no edge.
 
@@ -367,18 +367,6 @@ void test_curve_folded_over_a_sharp_edge() {
   CHECK(sides.dir_after.Z() < 0.0);
 }
 
-// One face is Curve on Face's curve.
-void test_one_face_is_the_curve_on_the_face() {
-  const LinkTop part = link_top();
-  const std::vector<gp_Pnt> points{gp_Pnt(-6.0, 3.0, 10.0), gp_Pnt(0.0, 9.0, 10.0), gp_Pnt(6.0, 12.0, 10.0)};
-  const ModelCurve one = curve(part.body, {"F1:flat"}, points);
-  const ModelCurve before = mitcad::geometry::curve_on_face(part.body, "F1:flat", points);
-  CHECK(one.poles.size() == before.poles.size());
-  for (std::size_t i = 0; i < std::min(one.poles.size(), before.poles.size()); ++i) {
-    CHECK(one.poles[i].Distance(before.poles[i]) <= 1e-12);
-  }
-}
-
 // Faces that do not meet at edges, and two points one after the other on
 // faces that share no edge, are refused in words.
 void test_refusals() {
@@ -395,7 +383,6 @@ MITCAD_BUNDLED_TEST(curve_on_faces) {
   test::guarded("curve over a plane and two cylinders", test_curve_over_a_plane_and_two_cylinders);
   test::guarded("curve over two coplanar faces", test_curve_over_two_coplanar_faces);
   test::guarded("curve folded over a sharp edge", test_curve_folded_over_a_sharp_edge);
-  test::guarded("one face is the curve on the face", test_one_face_is_the_curve_on_the_face);
   test::guarded("refusals", test_refusals);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);

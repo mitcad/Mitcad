@@ -4,6 +4,8 @@
 # check-all sources: app/browser/BrowserController.cpp app/browser/BrowserPanel.cpp app/browser/DocumentSnapshot.cpp
 # check-all sources: app/browser/TimelineWidget.cpp app/browser/ReplaceComponentDialog.cpp app/files/LibraryDialogs.cpp
 # check-all sources: app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp app/MainWindow.cpp
+# check-all sources: app/build/MainWindowMountView.cpp app/view/PickFaceView.cpp app/view/PickFaceView.hpp
+# check-all sources: app/view/PickFaceGlide.cpp app/framework/CommandSession.cpp app/framework/TestDriverViewCamera.cpp
 # check-all sources: core/model-build/src/mount.rs core/model-api/src/build.rs core/model-api/src/components.rs tools/cli
 # check-all sources: tools/ui-scripts/build-mount-tools.mitcad-ui tools/ui-scripts/build-mount-tools.json
 # check-all sources: tools/ui-scripts/build-mount-tools-bracket.json tools/ui-scripts/build-side-middle-profile.json
@@ -18,7 +20,8 @@
 # the timeline, and Bring the Holes Along (the Browser row's menu, then
 # the timeline cell's) brings the holes along; Replace Component with a
 # plate of the design without a mount setup opens Mount Setup, whose
-# picks set it up and replace.
+# picks set it up and replace; the view goes to the replacement's largest
+# face for its mount face and back (mitcad#7326).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-build-mount-tools-test.sh
@@ -28,7 +31,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-build-mount-tools.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-build-mount-tools.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_LIBRARIES_DIR=$work/cache
 lib=$work/test-profiles

@@ -26,6 +26,14 @@ inline QString viewName(const QJsonObject& view, int id) {
                     : QCoreApplication::translate("DrawingViewName", "View %1").arg(id);
 }
 
+// Whether a view of the `drawing` query shows the drawing's 2D model space:
+// a model space view, or a detail view of one (mitcad#6960).
+inline bool showsModelSpace(const QJsonObject& view) {
+  return view.value(QStringLiteral("model_space")).toBool() ||
+         view.value(QStringLiteral("subject")).toObject().value(QStringLiteral("type")).toString() ==
+             QLatin1String("model_space");
+}
+
 // Why the view cannot be drawn, or a warning about it: "View 1: …".
 inline QString viewProblemText(const QJsonObject& view, int id, const QString& problem) {
   return QCoreApplication::translate("DrawingViewName", "%1: %2").arg(viewName(view, id), problem);

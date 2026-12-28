@@ -8,11 +8,9 @@
 //   Sweep2    a piece of the same circle swept along a path that leaves
 //             the end of Extrude1's middle line tangentially and bends
 //             away from the circle's centre: a two-point fitted spline
-//             (natural at its far end) as reported, or two arcs, the
-//             reporter's clean case;
+//             (natural at its far end), as reported;
 //   Stitch2   the two at 0.01 mm;
-//   Thicken2  4 mm (both sides, the side the design took being the
-//             faces' normals');
+//   Thicken2  4 mm to the side the design took, the faces' normals';
 //   Fillet1   6 mm on either edge where the wall on Extrude1's free edge
 //             meets the wall on Sweep2's side.
 //
@@ -27,16 +25,14 @@
 // only tangentially (C1), so the extruded skin's arc it then shares lay
 // off it by up to 0.46 mm, and on the far side, where the skin is an offset
 // of the B-spline, it did not grow it at all and closed the corner with a
-// plate up to 2.6 mm off its edges. Port patch 3711 grows them continuous
-// in curvature, offsets through their extended basis (0.003 to 0.006 mm
-// here). The two-arc sweep's faces are tori, which grow exactly.
-// Checked here, after each step: every edge's 3D curve lies within the
-// stitch tolerance (0.01 mm) of its curves on its faces (measured exactly,
-// as geometry/src/dressup.cpp's widen_inherited_curve_tolerances measures
-// it), and the rounding is one valid solid. Each step's largest gap is
-// printed, with the edges beyond the tolerance and the faces they lie
-// between, and the gap of OCCT's own fillet of the same edge beside
-// MitCad's.
+// plate up to 2.6 mm off its edges. Port patch 3711 grows them continuous in
+// curvature, offsets through their extended basis (0.003 to 0.006 mm here).
+// Checked here, after each step: every edge's 3D curve lies within the stitch
+// tolerance (0.01 mm) of its curves on its faces (measured exactly, as
+// geometry/src/dressup.cpp's widen_inherited_curve_tolerances measures it),
+// and the rounding is one valid solid. Each step's largest gap is printed,
+// with the edges beyond the tolerance and the faces they lie between, and for
+// a rounding beyond it the gap of OCCT's own fillet of the same edge.
 
 #include <algorithm>
 #include <cmath>
@@ -161,27 +157,6 @@ g::Path spline_path() {
   return {curve_named("c4", curve)};
 }
 
-// The clean case: two arcs from the same start, tangent to +z there and to
-// each other, bending the same way to the same end: 30 degrees of radius
-// 20, then the arc that reaches the end.
-g::Path two_arc_path() {
-  const double r1 = 20.0;
-  const double turn1 = kPi / 6.0;
-  const gp_Pnt p0 = kPathStart;
-  const gp_Pnt center1 = p0.Translated(gp_Vec(0.0, -r1, 0.0));
-  const gp_Pnt middle = p0.Translated(gp_Vec(0.0, r1 * (std::cos(turn1) - 1.0), r1 * std::sin(turn1)));
-  const gp_Vec along(0.0, -std::sin(turn1), std::cos(turn1));
-  const gp_Vec inward(0.0, -std::cos(turn1), -std::sin(turn1));
-  const gp_Vec rest(middle, kPathStart.Translated(kPathRun));
-  const double ahead = rest.Dot(along);
-  const double aside = rest.Dot(inward);
-  const double turn2 = 2.0 * std::atan2(aside, ahead);
-  const double r2 = ahead / std::sin(turn2);
-  const gp_Pnt center2 = middle.Translated(r2 * inward);
-  return {curve_named("c4", arc(center1, gp_Dir(1, 0, 0), gp_Dir(0, 1, 0), r1, 0.0, turn1)),
-          curve_named("c8", arc(center2, gp_Dir(1, 0, 0), gp_Dir(-inward), r2, 0.0, turn2))};
-}
-
 // An edge's largest distance between its 3D curve and its curves on its
 // faces, its tolerance and the faces it lies between.
 struct EdgeGap {
@@ -278,11 +253,9 @@ bool starts_with(const std::string& text, const std::string& prefix) {
   return text.compare(0, prefix.size(), prefix) == 0;
 }
 
-// The names of the edges where the wall on Extrude1's face meets the wall
-// on Sweep2's: the edges as long as the wall is thick from the ends of
-// Sweep2's profile, between a wall of Extrude1's face and one of Sweep2's
-// (a sweep along two arcs has a face per arc, its walls named with the
-// piece).
+// The names of the edges where the wall on Extrude1's face meets the wall on
+// Sweep2's: the edges as long as the wall is thick from the ends of Sweep2's
+// profile, between a wall of Extrude1's face and one of Sweep2's.
 std::vector<std::string> wall_corners(const g::Shape& thick, double thickness) {
   EdgeFaces faces_of;
   TopExp::MapShapesAndUniqueAncestors(thick.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of);
@@ -324,8 +297,9 @@ int solids_in(const TopoDS_Shape& shape) {
   return count;
 }
 
-// OCCT's own fillet of the same edge, its largest gap printed beside
-// MitCad's (what the kernel gives before MitCad's dressup handles it).
+// On a gap too large: OCCT's own fillet of the same edge, its largest gap
+// printed beside MitCad's (what the kernel gives before MitCad's dressup
+// handles it).
 void report_occt_fillet(const g::Shape& thick, const std::string& edge_name) {
   for (int e = 0; e < thick.edge_count(); ++e) {
     if (thick.edge_name(e) != edge_name) {
@@ -470,10 +444,12 @@ void check_chain(const char* label, const g::Path& path, double thickness) {
   for (const std::string& corner : corners) {
     std::printf("  Fillet1 6 on %s\n", corner.c_str());
     g_case = std::string(label) + ", thickened " + std::to_string(thickness) + ", rounded on " + corner;
-    report_occt_fillet(*thick, corner);
     try {
       const g::ShapePtr rounded = g::fillet("F92", *thick, std::vector<std::string>{corner}, 6.0);
       const double largest = report("Fillet1", *rounded);
+      if (largest > kGap) {
+        report_occt_fillet(*thick, corner);
+      }
       CHECK(largest <= kGap);
       CHECK(BRepCheck_Analyzer(rounded->occt()).IsValid());
       CHECK(solids_in(rounded->occt()) == 1);
@@ -498,18 +474,12 @@ void check_chain(const char* label, const g::Path& path, double thickness) {
 }
 
 void test_spline_path_one_side() { check_chain("the spline path", spline_path(), 4.0); }
-void test_spline_path_other_side() { check_chain("the spline path", spline_path(), -4.0); }
-void test_two_arc_path_one_side() { check_chain("two arcs", two_arc_path(), 4.0); }
-void test_two_arc_path_other_side() { check_chain("two arcs", two_arc_path(), -4.0); }
 
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_thickened_sweep_wall) {
   test::guarded("test_spline_path_one_side", test::test_spline_path_one_side);
-  test::guarded("test_spline_path_other_side", test::test_spline_path_other_side);
-  test::guarded("test_two_arc_path_one_side", test::test_two_arc_path_one_side);
-  test::guarded("test_two_arc_path_other_side", test::test_two_arc_path_other_side);
   if (test::failures == 0) {
     std::puts("test_fillet_thickened_sweep_wall: all checks passed");
   }

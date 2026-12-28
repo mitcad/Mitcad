@@ -69,6 +69,7 @@ CHECKS = [
     ("test-kernels", "test-kernels.py", "geometry kernels of a test's own beside the mock kernel"),
     ("query-commands", "query-commands.py", "queries of the model API that run a command"),
     ("model-layers", "model-layers.py", "CAM's commands above the model, and nothing of the model over them"),
+    ("ui-layout-passes", "ui-layout-passes.py", "UI tests that read what more than one layout's pass left"),
 ]
 
 # Runs a check and writes the CPU seconds of it and what it started as the

@@ -3,13 +3,14 @@
 # check-all sources: app/cam/MainWindowCamPlayer.cpp app/cam/CamPlayerDock.cpp app/cam/MainWindowCam.cpp
 # check-all sources: app/cam/MainWindowCamStock.cpp app/MainWindow.cpp app/MainWindowDocks.cpp app/MainWindowStart.cpp
 # check-all sources: tools/ui-scripts/cam-simulate-replaced.mitcad-ui tools/ui-scripts/cam-bar-only.json
-# check-all sources: tools/ui-scripts/cam-mill-turn.json
+# check-all sources: tools/ui-scripts/cam-mill-turn.json tools/ui-scripts/cam-simulate-replaced.json
 # Simulate belongs to its design (mitcad#4343, GitHub mitcad/Mitcad#1502),
 # the input script tools/ui-scripts/cam-simulate-replaced.mitcad-ui with
 # Open in the current window on: the player of a lathe setup (the bar
 # alone, tools/ui-scripts/cam-bar-only.json) closed and emptied when
 # another design is opened into the window, a mill-turn setup's Simulate
-# window (tools/ui-scripts/cam-mill-turn.json) closed when the first
+# window (tools/ui-scripts/cam-mill-turn.json with the setup and operations
+# of tools/ui-scripts/cam-simulate-replaced.json) closed when the first
 # design is opened again from its file, and the player gone with a design
 # closed to the Start page, the next design opened from the page without
 # it.
@@ -29,7 +30,9 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/cam-simulate-replaced.mitcad-ui
 export MITCAD_CAM_LIBRARY_DIR=$WORK/cam-library
 "$CLI" run "$here/ui-scripts/cam-bar-only.json" --save "$WORK/cam-bar-only.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; exit 1; }
-"$CLI" run "$here/ui-scripts/cam-mill-turn.json" --save "$WORK/cam-mill-turn.mitcad" >> "$WORK/cli.log" 2>&1 ||
+"$CLI" run "$here/ui-scripts/cam-mill-turn.json" --save "$WORK/block.mitcad" >> "$WORK/cli.log" 2>&1 &&
+  "$CLI" run "$here/ui-scripts/cam-simulate-replaced.json" --open "$WORK/block.mitcad" \
+    --save "$WORK/cam-mill-turn.mitcad" >> "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; exit 1; }
 ui_open_in_current_window
 ui_start_display

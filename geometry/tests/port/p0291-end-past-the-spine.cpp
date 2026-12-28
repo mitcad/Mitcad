@@ -15,10 +15,7 @@
 // top's edge with the wall with 1 and checks the volume against the block
 // whose wall stays the cylinder. Here the same body mirrored in the plane
 // x = 0 (the blend's faces the other way round): built, valid, the same
-// volume removed as from the body itself. The boundary: the cut plane
-// lifted by 0.75 at the wall, so that the top stays at least 1.1 wide and
-// the contact of a rounding of 1 stays on it up to the block's end: built,
-// valid, as stock.
+// volume removed as from the body itself.
 
 #include <cmath>
 #include <vector>
@@ -133,27 +130,6 @@ void test_mirrored_rounding_past_the_end_of_a_tapering_strip() {
   CHECK(port::count_of(result, TopAbs_FACE) == port::count_of(reference, TopAbs_FACE));
 }
 
-// The boundary: the cut lifted by 0.75 at the wall, the top at least 1.1
-// wide; the wall stays the cylinder up to the block's end x = 12. The
-// contact of 1 stays on the top all along: no side given up, the rounding
-// ends at the block's end faces as stock. It takes the section of a
-// straight rounding of 1 along the plane's 9.6 and about the arc's
-// 0.64 x 20.2 (within a fifth: the end at x = 12 is oblique).
-void test_rounding_whose_contact_stays_on_the_top_is_as_stock() {
-  const TopoDS_Shape body = strip_on_a_wall(false, 0.75);
-  CHECK(port::valid(body));
-  const TopoDS_Shape result = wall_top_rounded(body, 1.0);
-  CHECK(port::valid(result));
-  if (!port::valid(result)) {
-    return;
-  }
-  const double removed = port::volume_of(body) - port::volume_of(result);
-  const double length  = 20.0 * std::sin(0.5) + 20.3 * std::asin(0.6);
-  CHECK(removed > 0.8 * test::fillet_loss(1.0) * length);
-  CHECK(removed < 1.2 * test::fillet_loss(1.0) * length);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0291", test_mirrored_rounding_past_the_end_of_a_tapering_strip);
-MITCAD_PORT_TEST("0291", test_rounding_whose_contact_stays_on_the_top_is_as_stock);

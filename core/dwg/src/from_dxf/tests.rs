@@ -92,24 +92,13 @@ fn options(v: Version) -> Options {
 
 /// What a file of a version leaves out of the test drawing (mitcad#4877):
 /// what the version has no place for (multileaders and their styles
-/// before R2007, tables and their styles in R2000) and the kinds whose
-/// layout in it is not checked ([`refused`]).
+/// before R2007, tables and their styles in R2000), and nothing else
+/// (mitcad#6601).
 fn left_out(v: Version) -> &'static [&'static str] {
     match v {
         Version::R2000 => &["ACAD_TABLE", "MLEADERSTYLE", "MULTILEADER", "TABLESTYLE"],
-        Version::R2004 => &["ACAD_TABLE", "MLEADERSTYLE", "MULTILEADER"],
-        Version::R2007 => &[],
-        _ => &["ACAD_TABLE", "MULTILEADER"],
-    }
-}
-
-/// What goes with an entity [`left_out`] (mitcad#6524): the fields of a
-/// table's cells, which the drawing has from R2007 on.
-fn gone_with_it(v: Version) -> &'static [&'static str] {
-    if v >= Version::R2007 && refused("ACAD_TABLE", v) {
-        &["FIELD"]
-    } else {
-        &[]
+        Version::R2004 => &["MLEADERSTYLE", "MULTILEADER"],
+        _ => &[],
     }
 }
 
@@ -173,9 +162,7 @@ fn the_2d_drawing_comes_back_in_every_version() {
         let written = write(&first.pairs, &options(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
         assert_eq!(written.version, v);
         let left: Vec<&str> = written.left_out.keys().map(String::as_str).collect();
-        let mut want = [left_out(v), gone_with_it(v)].concat();
-        want.sort_unstable();
-        assert_eq!(left, want, "{v}: {:?}", written.warnings);
+        assert_eq!(left, left_out(v), "{v}: {:?}", written.warnings);
         let again = convert(&written.bytes).unwrap_or_else(|e| panic!("{v}: {e}"));
         assert_eq!(again.version, v);
         assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
@@ -294,9 +281,8 @@ fn a_layout_lists_its_viewports_and_names_the_view_it_plots() {
     }
 }
 
-/// The R2000 file is a whole one: its header names the drawing's own
-/// tables, dictionaries and spaces, and the header read back has its
-/// units and extents.
+/// The R2000 file is a whole one: the header read back has the drawing's
+/// units and extents, and its handle seed is past the drawing's handles.
 #[test]
 fn the_r2000_file_is_whole() {
     let first = convert(&sample2d::drawing(Version::R2000)).unwrap();
@@ -309,6 +295,8 @@ fn the_r2000_file_is_whole() {
     let vars = header(&written.bytes);
     let theirs = header(&sample2d::drawing(Version::R2000));
     assert_eq!(vars.insunits, theirs.insunits);
+    assert_eq!(vars.extmin, theirs.extmin);
+    assert_eq!(vars.extmax, theirs.extmax);
     assert!(vars.handseed.unwrap_or(0) > handles::TABLE_STYLES);
 }
 
@@ -460,7 +448,8 @@ fn the_later_files_are_whole() {
         let theirs = crate::header::read(&theirs.header, v, theirs.maintenance).unwrap();
         assert_eq!(vars.insunits, theirs.insunits, "{v}");
         assert!(vars.handseed.unwrap_or(0) > handles::TABLE_STYLES, "{v}");
-        assert_eq!(vars.extmin.is_some(), theirs.extmin.is_some(), "{v}");
+        assert_eq!(vars.extmin, theirs.extmin, "{v}");
+        assert_eq!(vars.extmax, theirs.extmax, "{v}");
     }
 }
 
@@ -469,11 +458,9 @@ fn the_later_files_are_whole() {
 /// them ([`crate::r2007::walk`]), the maps' and the file header's copies,
 /// every page in the page map one after another, each page's checksum and
 /// every CRC ([`crate::r2007::check`]), the sections a strict reader
-/// expects with their hash codes, and the drawing read back. With
-/// `MITCAD_DXF_PROBE_DIR` set the file is kept there under `4877/` for a
-/// strict reader's check, with files of some of its CRCs or its file
-/// header's check data zero beside it ([`crate::r2007::probe_variants`]),
-/// to tell which a refusal is about.
+/// expects with their hash codes, and the drawing read back with its units
+/// and extents. With `MITCAD_DXF_PROBE_DIR` set the file is kept there
+/// under `4877/` for a strict reader's check.
 #[test]
 fn the_r2007_file_in_its_own_container_is_whole() {
     let v = Version::R2007;
@@ -482,10 +469,6 @@ fn the_r2007_file_in_its_own_container_is_whole() {
     let file = write(&first.pairs, &options(v)).unwrap().bytes;
     if std::env::var_os("MITCAD_DXF_PROBE_DIR").is_some() {
         super::probe_file_tests::keep_as("sample2d-R2007-own", "sample2d-R2007-own", v, &file);
-        for (name, variant) in crate::r2007::probe_variants(&file) {
-            let stem = format!("sample2d-R2007-own-{name}");
-            super::probe_file_tests::keep_as(&stem, &stem, v, &variant);
-        }
     }
     assert_eq!(&file[..6], b"AC1021");
     if let Err(e) = crate::r2007::check(&file) {
@@ -545,6 +528,8 @@ fn the_r2007_file_in_its_own_container_is_whole() {
     let theirs = crate::header::read(&theirs.header, v, theirs.maintenance).unwrap();
     assert_eq!(vars.insunits, theirs.insunits);
     assert!(vars.handseed.unwrap_or(0) > handles::TABLE_STYLES);
+    assert_eq!(vars.extmin, theirs.extmin);
+    assert_eq!(vars.extmax, theirs.extmax);
     // The drawing read back (its entities: the test above).
     let again = convert(&file).unwrap();
     assert_eq!(again.failed, 0, "{:?}", again.warnings);
@@ -578,28 +563,18 @@ fn kept_objects_go_back_as_stored() {
     }
 }
 
-/// The objects and entities kept as stored, as proxies in every version,
-/// and no other unchecked layout.
-const KEPT_TOO: Beyond = Beyond {
-    kept_objects: true,
-    kept_entities: true,
-    tables: false,
-    multileaders: false,
-    raw_alignment: false,
-    no_reference: false,
-};
+/// What is kept as stored as proxies in R2000 too.
+const KEPT_TOO: Beyond = Beyond { kept: true };
 
-/// A drawing's object kept as stored in a file of another version
-/// (mitcad#4877): from R2007 and R2010 into R2013 a proxy object of its
-/// class with its data as it was; into any other version left out,
-/// counted and said. The layout reaches every version (its test writes
-/// them, a proxy entity with its graphics too) but R2000 and R2004 with
-/// data of R2007 or later, whose strings have no known place there:
-/// the class's number, the version of the data, the data's bits, the
-/// class's name before the data's strings and its handles. With
-/// `MITCAD_DXF_PROBE_DIR` set the files are kept under `4877/`, those with
-/// the objects as `proxies-<from>-<version>.dwg` and those with the entity
-/// as `proxy-entities-<from>-<version>.dwg`.
+/// A drawing's object and entity kept as stored in a file of another
+/// version (mitcad#4877): a proxy of its class with its data as it was (an
+/// entity's graphics too): the class's number, the version of the data,
+/// the data's bits, the class's name before the data's strings and its
+/// handles. Left out, counted and said, into R2004 with data of R2007 or
+/// later, whose strings have no known place there, and into R2000, whose
+/// file with R2004's a strict reader refused (mitcad#6601: written here
+/// only for the work on it). With `MITCAD_DXF_PROBE_DIR` set the files are
+/// kept under `4877/` as `proxies-<from>-<version>.dwg`.
 #[test]
 fn a_kept_object_goes_into_another_version_as_a_proxy() {
     use crate::to_dxf::frame::{entity_common, object_common};
@@ -624,42 +599,20 @@ fn a_kept_object_goes_into_another_version_as_a_proxy() {
             let object_key = format!("ACAD_PROXY_OBJECT (stored in {})", from.name());
             let entity_key = format!("ACAD_PROXY_ENTITY (stored in {})", from.name());
             let file = write(&first.pairs, &options).unwrap();
-            let checked = v == Version::R2013 && matches!(from, Version::R2007 | Version::R2010);
-            assert_eq!(!file.left_out.contains_key(&object_key), checked, "{what}");
-            assert!(file.left_out.contains_key(&entity_key), "{what}");
-            let written = write_beyond(&first.pairs, &options, KEPT_TOO).unwrap();
             let laid_out = from < Version::R2007 || v >= Version::R2007;
+            let there = laid_out && v >= Version::R2004;
+            let written = write_beyond(&first.pairs, &options, KEPT_TOO).unwrap();
             for key in [&object_key, &entity_key] {
-                assert_eq!(
-                    !written.left_out.contains_key(key),
-                    laid_out,
-                    "{what}: {key}"
-                );
+                assert_eq!(!file.left_out.contains_key(key), there, "{what}: {key}");
+                let beyond = !written.left_out.contains_key(key);
+                assert_eq!(beyond, laid_out, "{what}: {key}");
             }
             if !laid_out {
                 continue;
             }
-            // For a strict reader the objects and the entity apart, so that
-            // a refusal is about one of them (mitcad#6522).
-            for (name, objects) in [("proxies", true), ("proxy-entities", false)] {
-                let beyond = Beyond {
-                    kept_objects: objects,
-                    kept_entities: !objects,
-                    ..Beyond::default()
-                };
-                let alone = write_beyond(&first.pairs, &options, beyond).unwrap();
-                let name = format!("{name}-{}", from.name());
-                super::probe_file_tests::keep(&name, v, &alone.bytes);
-                assert_eq!(!alone.left_out.contains_key(&entity_key), !objects);
-                assert_eq!(
-                    !alone.left_out.contains_key(&object_key),
-                    objects || checked,
-                    "{what}"
-                );
-                if checked && objects {
-                    assert_eq!(alone.left_out, file.left_out, "{what}");
-                }
-            }
+            assert_eq!(file.bytes == written.bytes, there, "{what}");
+            let name = format!("proxies-{}", from.name());
+            super::probe_file_tests::keep(&name, v, &written.bytes);
             let again = convert(&written.bytes).unwrap();
             assert_eq!(again.failed, 0, "{what}: {:?}", again.warnings);
             for (bytes, handle, code, name) in [
@@ -691,7 +644,7 @@ fn a_kept_object_goes_into_another_version_as_a_proxy() {
                 });
             }
             // A file of its own version keeps the object's type.
-            if checked {
+            if there {
                 let recs = records(&again.pairs);
                 let h = format!("{:X}", handles::UNKNOWN);
                 let (kind, groups) = recs
@@ -1188,8 +1141,8 @@ fn a_stored_entity_of_r2000_is_linked_where_it_is_written() {
 }
 
 /// What a version leaves out of the test drawing is counted, said with
-/// its reason and not in the file: that the version has none, or that its
-/// layout there is not checked ([`refused`], mitcad#4877).
+/// its reason and not in the file: that the version has none
+/// (mitcad#4877).
 #[test]
 fn what_a_version_leaves_out_is_said() {
     for v in VERSIONS {
@@ -1208,11 +1161,9 @@ fn what_a_version_leaves_out_is_said() {
             );
             let why = if mleader::needs_r2007(kind) && !mleader::written_in(v) {
                 mleader::BEFORE_R2007
-            } else if table::needs_r2004(kind) && !table::written_in(v) {
-                table::BEFORE_R2004
             } else {
-                assert!(refused(kind, v), "{v}: {kind}");
-                REFUSED
+                assert!(table::needs_r2004(kind) && !table::written_in(v));
+                table::BEFORE_R2004
             };
             let said = format!("{kind} left out: {why}");
             assert!(

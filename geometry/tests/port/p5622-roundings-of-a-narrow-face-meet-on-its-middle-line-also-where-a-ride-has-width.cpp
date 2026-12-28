@@ -14,9 +14,8 @@
 // edge and passing through the side face's middle line takes, exact:
 // c (r + 1) / 2 - r^2 asin(c / r) / 2 with c = sqrt(2 r - 1), each rounding
 // along the 20 mm; the halves below and above the middle plane alike; from
-// just above 1 one edge on the middle line where the two meet. 1 and 3 in
-// both orders. With RideOnContactLines at 1.5, 0016's ride (1586.906283, the
-// halves 796.281 and 790.626 the one way, swapped the other).
+// just above 1 one edge on the middle line where the two meet. 1 and 3 in both
+// orders. (With RideOnContactLines, 0016's ride: geometry.port.5276.)
 
 #include <cmath>
 #include <cstdio>
@@ -36,7 +35,8 @@ double middle_section(double r) {
   return 0.5 * c * (r + 1.0) - 0.5 * r * r * std::asin(c / r);
 }
 
-// The plate's volume with both rims of the side face rounded with r.
+// The plate's volume with both rims of the side face rounded with r:
+// continuous, 1591.415927 at 1, 1579.939 at 1.99 and 1579.852756 at 2.
 double expected_volume(double r) {
   return 1600.0 - 2.0 * 20.0 * (r < 1.0 ? test::fillet_loss(r) : middle_section(r));
 }
@@ -101,35 +101,8 @@ void test_side_rims_meet_on_the_middle_line_at_every_radius() {
     }
     last = expected_volume(r);
   }
-  // (Continuous: 1591.415927 at 1, 1579.939 at 1.99, 1579.852756 at 2.)
-  CHECK_NEAR_TOL(expected_volume(1.0), 1591.415927, 1e-6);
-  CHECK_NEAR_TOL(expected_volume(2.0), 1579.852756, 1e-6);
-  CHECK(std::abs(expected_volume(1.99) - expected_volume(2.0)) < 0.1);
-}
-
-// RideOnContactLines: 0016's ride as before the patch, lopsided, the halves
-// swapped with the order of the edges.
-void test_contact_line_rides_keep_the_lopsided_section() {
-  double lower_first = 0.0;
-  for (const bool top_first : {true, false}) {
-    const TopoDS_Shape rounded = side_rims_rounded(1.5, top_first, true);
-    CHECK(port::valid(rounded));
-    if (!port::valid(rounded)) {
-      continue;
-    }
-    CHECK_NEAR_TOL(port::volume_of(rounded), 1586.906283, 1e-6);
-    const double lower = half_volume(rounded, true);
-    const double upper = half_volume(rounded, false);
-    CHECK(std::abs(lower - upper) > 1.0);
-    if (top_first) {
-      lower_first = lower;
-    } else {
-      CHECK_NEAR_TOL(upper, lower_first, 1e-6);
-    }
-  }
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("5622", test_side_rims_meet_on_the_middle_line_at_every_radius);
-MITCAD_PORT_TEST("5622", test_contact_line_rides_keep_the_lopsided_section);

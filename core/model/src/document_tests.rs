@@ -646,12 +646,16 @@ fn editing_a_feature_keeps_its_parameters_and_recomputes_after_it() {
     b.doc.edit_feature(b.extrude, &by_name).unwrap();
     assert!(b.doc.parameters().find("d3").is_none());
     assert_eq!(b.history(b.body), "fillet(prism(F2:0..60),2)");
-    // An edit that breaks a later feature is refused.
-    let mut moved = by_name.clone();
-    if let FeatureDef::Extrude(e) = &mut moved {
+    // An edit without profiles is refused.
+    let mut empty = by_name.clone();
+    if let FeatureDef::Extrude(e) = &mut empty {
         e.profiles.clear();
     }
-    assert!(b.doc.edit_feature(b.extrude, &moved).is_err());
+    let error = b.doc.edit_feature(b.extrude, &empty).unwrap_err();
+    assert!(
+        error.to_string().contains("no profiles selected"),
+        "{error}"
+    );
     let wrong_type = def(
         json!({"type": "fillet", "body": "F2.b0", "edges": [corner(b.extrude, 1, 0)], "radius": 1.0}),
     );
@@ -1326,10 +1330,10 @@ fn a_recompute_stops_where_an_evaluation_runs_past_its_time() {
     assert_eq!(b.status(cut), FeatureStatus::Ok);
     let depth = b.doc.undo_depth();
     let history = b.history(b.body);
-    // Every evaluation takes 2 s longer (the delay ends early on a cancel);
-    // the cut may take 50 ms.
+    // Every evaluation takes a minute longer (the delay ends early on a
+    // cancel); the cut may take 50 ms.
     let monitor = Arc::new(RecomputeMonitor::new());
-    monitor.set_test_delay(2000);
+    monitor.set_test_delay(60_000);
     monitor.limit_evaluations([(cut, Duration::from_millis(50))]);
     b.doc.set_monitor(Some(Arc::clone(&monitor)));
     let started = Instant::now();
@@ -1343,10 +1347,10 @@ fn a_recompute_stops_where_an_evaluation_runs_past_its_time() {
     );
     let at = b.doc.features().position(|f| f.uid == cut).unwrap();
     assert_eq!(monitor.progress().position, at);
-    // (The cut's evaluation was cut short, not held for its 2 s; the
-    // fillet's comes from the cache or takes its 2 s.)
-    // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the two evaluations' 2 s each.
-    assert!(took < Duration::from_millis(3500), "{took:?}");
+    // (The cut's evaluation was stopped inside, not held for its minute;
+    // the fillet comes from the cache, without an evaluation.)
+    // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the test delay of 60 s.
+    assert!(took < Duration::from_secs(30), "{took:?}");
     assert_eq!(b.doc.undo_depth(), depth);
     assert_eq!(b.status(fillet), FeatureStatus::Suppressed);
     assert_eq!(b.status(cut), FeatureStatus::Ok);

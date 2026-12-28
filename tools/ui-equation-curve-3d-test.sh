@@ -133,4 +133,4 @@ ui_expect_new "Preview 3D Equation Curve: ok" "previewed as it is"
 ui_step "cancel (Esc)"                     ui_key Escape
 ui_expect_new "Command 3D Equation Curve cancelled" "nothing changed"
 
-echo "PASS: 3D equation curve"
+ui_finish "3D equation curve"

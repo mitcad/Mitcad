@@ -262,12 +262,18 @@ fn a_warm_cube_in_a_wind_is_estimated_solved_and_its_coefficients_used() {
         1e-6,
     );
 
-    // Another design session takes the results from the folder.
-    let other = design();
-    let read = query(
-        &other,
-        json!({"query": "simulation_results", "study": "Cooling1", "cache": cache}),
+    // The solve of the same study in another design takes the results from the
+    // folder, which has no results of its own before (mitcad#7414).
+    let mut other = design();
+    let results = json!({"query": "simulation_results", "study": "Cooling1", "cache": cache});
+    assert_eq!(query(&other, results.clone())["solved"], json!(false));
+    let taken = command(
+        &mut other,
+        json!({"cmd": "solve_simulation_study", "name": "Cooling1", "gpu": false,
+               "cache": cache}),
     );
+    assert_eq!(taken["from_cache"], json!(true));
+    let read = query(&other, results);
     assert_eq!(read["solved"], json!(true));
     assert_eq!(read["cooling"]["highest"], cooling["highest"]);
     let studies = query(&other, json!({"query": "simulation_studies"}));
@@ -371,7 +377,7 @@ fn a_prepared_cooling_runs_beside_the_document_and_stops() {
         Ok(answer) => panic!("not cancelled: {answer}"),
         Err(e) => e.to_string(),
     };
-    assert!(said.contains("cancelled"), "{said}");
+    assert!(said.contains("canceled"), "{said}");
     let answer = query(
         &doc,
         json!({"query": "simulation_results", "study": "Cooling1"}),

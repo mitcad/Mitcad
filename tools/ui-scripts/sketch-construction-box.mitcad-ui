@@ -16,6 +16,8 @@ expect-log '^Editing sketch F1 \(Sketch1\)'
 key F6
 wait-log '^Sketch Palette construction: new geometry off'
 capture-undo-depth baseline
+# Its label has the command's key (mitcad#7257).
+expect-widget-property paletteConstruction text 'Construction (X)'
 
 # A normal line selected: the box unchecked; a click makes it construction
 # as X does, the box checked, the mode for new geometry still off.

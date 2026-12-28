@@ -12,6 +12,7 @@
 //! - Air that turns out faster than the steps are for is stepped again from the
 //!   start with shorter ones.
 
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use crate::backend::Heat;
@@ -30,6 +31,8 @@ use crate::openings::{OpeningKind, fan_pressure, vent_loss};
 use crate::problem::Numbers;
 use crate::results::{Ended, Results};
 use crate::sight::Skin;
+#[cfg(feature = "gpu")]
+use crate::solve::opened;
 use crate::solve::{AIM, Compute, Estimate, MEMORY, free_memory};
 use crate::surface::Surface;
 
@@ -106,7 +109,10 @@ fn gpu_for(_room: &Room) -> Option<String> {
 /// settle.
 ///
 /// Cancelled, it gives what it has once [`KEPT`] lengths are travelled
-/// ([`Ended::Stopped`]), and [`FlowError::Cancelled`] before.
+/// ([`Ended::Stopped`]), and [`FlowError::Cancelled`] before. Every stage looks
+/// at the cancel flag: laying the cells out ([`Room::warm_tank_until`]), opening
+/// the device and filling its first state, and the steps, on the CPU before each
+/// box's and on the GPU between two submissions (mitcad#7126).
 pub fn solve_cooling(
     problem: &CoolingProblem,
     control: &Control<'_>,
@@ -146,7 +152,9 @@ pub fn solve_cooling_with(
             0 => std::thread::available_parallelism().map_or(1, usize::from),
             threads => threads,
         };
-        let (tank, skin) = room.tank(threads)?;
+        let flag = control.flag();
+        let stop = || flag.is_some_and(|flag| flag.load(Ordering::Relaxed));
+        let (tank, skin) = room.tank(threads, &stop)?;
         if control.cancelled() {
             return Err(FlowError::Cancelled);
         }
@@ -171,40 +179,46 @@ pub fn solve_cooling_with(
 #[cfg(feature = "gpu")]
 fn backend_of<'t>(
     tank: &'t WarmTank,
-    control: &Control<'_>,
+    control: &Control<'t>,
     compute: Compute,
 ) -> Result<(Box<dyn Heat + 't>, bool), FlowError> {
     let device = match compute {
         Compute::Cpu => None,
         Compute::Gpu if !control.gpu_allowed() => return Err(FlowError::NoGpu),
-        Compute::Gpu => Some(crate::gpu::warm_any().ok_or(FlowError::NoGpu)?),
+        Compute::Gpu => Some(opened(crate::gpu::warm_any, control)?.ok_or(FlowError::NoGpu)?),
         Compute::Auto if control.gpu_allowed() && tank.tank.cells() >= crate::solve::GPU_CELLS => {
-            crate::gpu::warm_hardware()
+            opened(crate::gpu::warm_hardware, control)?
         }
         Compute::Auto => None,
     };
     if let Some(device) = device {
-        match crate::gpu::Gpu::warm(device, tank) {
+        match crate::gpu::Gpu::warm_until(device, tank, control.flag()) {
             Ok(gpu) => return Ok((Box::new(gpu), true)),
             // Too many cells for the GPU's memory: the computer's own holds
             // more.
-            Err(FlowError::TooLarge) if compute == Compute::Auto => {}
+            Err(FlowError::TooLarge) if compute == Compute::Auto => crate::gpu::forget_stopped(),
             Err(error) => return Err(error),
         }
     }
-    Ok((Box::new(Cpu::warm(tank, control.threads())), false))
+    Ok((
+        Box::new(Cpu::warm_until(tank, control.threads(), control.flag())?),
+        false,
+    ))
 }
 
 #[cfg(not(feature = "gpu"))]
 fn backend_of<'t>(
     tank: &'t WarmTank,
-    control: &Control<'_>,
+    control: &Control<'t>,
     compute: Compute,
 ) -> Result<(Box<dyn Heat + 't>, bool), FlowError> {
     if compute == Compute::Gpu {
         return Err(FlowError::NoGpu);
     }
-    Ok((Box::new(Cpu::warm(tank, control.threads())), false))
+    Ok((
+        Box::new(Cpu::warm_until(tank, control.threads(), control.flag())?),
+        false,
+    ))
 }
 
 enum Outcome {
@@ -415,7 +429,7 @@ impl Run<'_> {
         let mut done = 0;
         let mut batch = every;
         let stepping = Instant::now();
-        let ended = loop {
+        let ended = 'solve: loop {
             if done >= settle && (done - settle).is_multiple_of(window) {
                 backend.restart_mean()?;
             }
@@ -425,7 +439,21 @@ impl Run<'_> {
                 let steps = batch.min(left);
                 let began = Instant::now();
                 samples.clear();
-                backend.run(steps, done >= settle, &mut samples)?;
+                // A device that saw the cancel flag within the batch gives the
+                // samples of its whole steps (mitcad#7126).
+                let cut_short = match backend.run(steps, done >= settle, &mut samples) {
+                    Ok(()) => false,
+                    Err(FlowError::Cancelled) => true,
+                    Err(error) => return Err(error),
+                };
+                if cut_short {
+                    done += samples.len();
+                    if done < reaching(KEPT) || !backend.whole() {
+                        return Err(FlowError::Cancelled);
+                    }
+                    // What the last balance found is told.
+                    break 'solve Ended::Stopped;
+                }
                 if began.elapsed() > 2 * AIM {
                     batch = (steps / 2).max(1);
                 }
@@ -477,20 +505,18 @@ impl Run<'_> {
                 }
                 break Ended::Stopped;
             }
-            if done < settle {
+            if done < settle || !(done - settle).is_multiple_of(window) {
                 continue;
+            }
+            match self.too_fast(backend, control) {
+                Ok(None) => {}
+                Ok(Some(times)) => return Ok(Outcome::TooFast(times)),
+                // A cancel that came while the flow was read.
+                Err(FlowError::Cancelled) if done >= reaching(KEPT) => break Ended::Stopped,
+                Err(error) => return Err(error),
             }
             if done == settle {
-                if let Some(times) = self.too_fast(backend)? {
-                    return Ok(Outcome::TooFast(times));
-                }
                 continue;
-            }
-            if !(done - settle).is_multiple_of(window) {
-                continue;
-            }
-            if let Some(times) = self.too_fast(backend)? {
-                return Ok(Outcome::TooFast(times));
             }
             let signals = now.signals(&held);
             if let Some((_, before)) = &last {
@@ -524,9 +550,18 @@ impl Run<'_> {
     }
 
     /// How many times too fast the air is for the steps; none when it is not.
-    fn too_fast(&self, backend: &mut dyn Heat) -> Result<Option<f64>, FlowError> {
+    /// [`FlowError::Cancelled`] when the cancel flag is set before a box is read
+    /// (mitcad#7126).
+    fn too_fast(
+        &self,
+        backend: &mut dyn Heat,
+        control: &Control<'_>,
+    ) -> Result<Option<f64>, FlowError> {
         let mut most = 0.0f32;
         for (index, level) in self.tank.tank.levels.iter().enumerate() {
+            if control.cancelled() {
+                return Err(FlowError::Cancelled);
+            }
             let now = backend.now(index)?;
             if now.iter().flatten().any(|v| !v.is_finite()) {
                 return Err(FlowError::Unstable);
@@ -751,6 +786,157 @@ impl Run<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cooling::CooledBody;
+    use crate::cpu::Tear;
+    use crate::heat_cpu::Warmth;
+    use crate::problem::Detail;
+    use std::sync::atomic::{AtomicBool, AtomicUsize};
+    use std::time::Duration;
+
+    /// A cube of 40 mm heated in still air, on few cells.
+    fn cube() -> CoolingProblem {
+        let corner = |k: usize| [0, 1, 2].map(|d| if k >> d & 1 == 1 { 40.0 } else { 0.0 });
+        let sides = [
+            [0, 2, 3, 1],
+            [4, 5, 7, 6],
+            [0, 1, 5, 4],
+            [2, 6, 7, 3],
+            [0, 4, 6, 2],
+            [1, 3, 7, 5],
+        ];
+        let surface: Vec<_> = sides
+            .iter()
+            .map(|side| side.map(corner))
+            .flat_map(|[a, b, c, d]| [[a, b, c], [a, c, d]])
+            .collect();
+        CoolingProblem {
+            bodies: vec![CooledBody {
+                faces: (0..surface.len() as u32).map(|t| t / 2).collect(),
+                surface,
+                conductivity: 200.0,
+                emissivity: 0.2,
+                heat: BodyHeat::Power(5.0),
+            }],
+            openings: Vec::new(),
+            ambient: 25.0,
+            height: 0.0,
+            wind: None,
+            down: [0.0, 0.0, -1.0],
+            detail: Detail::Cell(4.9),
+        }
+    }
+
+    /// The solve's own way to its device ends at a cancel, and so does each part
+    /// of the heat's first state (mitcad#7126).
+    #[test]
+    fn a_cooling_cancelled_while_its_first_state_is_filled_ends_there() {
+        let room = Room::new(&cube(), 1.0).expect("a room");
+        let tank = room.warm_tank().expect("a tank");
+        let set = AtomicBool::new(true);
+        let control = Control::none().with_cancel(&set);
+        let filled = backend_of(&tank, &control, Compute::Cpu).map(|_| ());
+        assert_eq!(filled, Err(FlowError::Cancelled));
+
+        let flow = Cpu::new(&tank.tank, 1);
+        // Filled until its look number `after`; how often it looked.
+        let filled = |after: usize| {
+            let looks = AtomicUsize::new(0);
+            let stopped = || looks.fetch_add(1, Ordering::Relaxed) >= after;
+            let made = Warmth::new(&tank, &flow, &stopped).map(|_| ());
+            (made, looks.load(Ordering::Relaxed))
+        };
+        let (made, total) = filled(usize::MAX);
+        assert_eq!(made, Ok(()));
+        let planes: usize = tank.tank.levels.iter().map(|l| l.places.cells[2]).sum();
+        assert_eq!(total, tank.heat.len() + planes);
+        for after in (0..total).step_by((total / 12).max(1)).chain([total - 1]) {
+            assert_eq!(filled(after), (Err(FlowError::Cancelled), after + 1));
+        }
+    }
+
+    /// Reading how fast the air is ends at a cancel, and so does a step of a
+    /// box's heat once it has run for the time a step may (mitcad#7126).
+    #[test]
+    fn reading_the_flow_and_a_long_heat_step_end_at_a_cancel() {
+        let problem = cube();
+        let room = Room::new(&problem, 1.0).expect("a room");
+        let (tank, skin) = room.tank(1, &|| false).expect("a tank");
+        let mut cpu = Cpu::warm(&tank, 1);
+        let run = Run {
+            problem: &problem,
+            room: &room,
+            tank: &tank,
+            skin: &skin,
+            plan: &Warming::default(),
+            started: Instant::now(),
+        };
+        let set = AtomicBool::new(true);
+        let cancelled = Control::none().with_cancel(&set);
+        assert_eq!(run.too_fast(&mut cpu, &Control::none()), Ok(None));
+        assert_eq!(
+            run.too_fast(&mut cpu, &cancelled),
+            Err(FlowError::Cancelled)
+        );
+
+        let warmth = cpu.warmth.as_mut().expect("the heat");
+        let tear = |after: Duration| {
+            Some(Tear {
+                stop: &set,
+                began: Instant::now(),
+                after,
+            })
+        };
+        // On one thread and on two; a step that is short yet ends first.
+        for threads in [1, 2] {
+            assert!(warmth.step(0, threads, false, tear(Duration::from_secs(3600))));
+            assert!(!warmth.step(0, threads, false, tear(Duration::ZERO)));
+        }
+    }
+
+    /// A device that stops within a batch: what the last balance found is kept
+    /// once there is something worth it, nothing before (mitcad#7126).
+    #[test]
+    fn a_batch_cut_short_by_a_cancel_keeps_what_there_is() {
+        let problem = cube();
+        let room = Room::new(&problem, 1.0).expect("a room");
+        let (tank, skin) = room.tank(1, &|| false).expect("a tank");
+        // Nothing but the cancel ends it.
+        let plan = Warming {
+            settle: 1000.0,
+            most: 3000.0,
+            ..Warming::default()
+        };
+        let after = |lengths: f64| {
+            // Only the device sees this flag, so that it is the one to stop.
+            let flag = AtomicBool::new(false);
+            let devices = Control::none().with_cancel(&flag);
+            let (mut backend, gpu) =
+                backend_of(&tank, &devices, Compute::Cpu).expect("the first state");
+            let watch = |p: Progress| {
+                if p.travel > lengths {
+                    flag.store(true, Ordering::Relaxed);
+                }
+            };
+            let run = Run {
+                problem: &problem,
+                room: &room,
+                tank: &tank,
+                skin: &skin,
+                plan: &plan,
+                started: Instant::now(),
+            };
+            let control = Control::none().with_progress(&watch);
+            run.steps(backend.as_mut(), gpu, &control)
+        };
+        assert_eq!(after(1.0).err(), Some(FlowError::Cancelled));
+        let Ok(Outcome::Done(kept)) = after(KEPT + 0.1) else {
+            panic!("nothing was kept");
+        };
+        assert_eq!(kept.flow.ended, Ended::Stopped);
+        assert!(kept.flow.travel > KEPT);
+        assert!(kept.bodies[0].mean > 26.0, "{:?}", kept.bodies[0]);
+        assert!(kept.bodies[0].air > 0.0, "{:?}", kept.bodies[0]);
+    }
 
     #[test]
     fn a_solve_ends_when_little_is_still_to_come() {

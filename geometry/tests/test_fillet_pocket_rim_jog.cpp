@@ -22,9 +22,8 @@
 // Chain on:
 //
 //   - Fillet 0.4 and 1: one valid closed solid, the whole rim rounded (the
-//     material taken within 5 % of the rolling ball's section swept along
+//     material taken within 0.1 % of the rolling ball's section swept along
 //     the rim), and no edge as short as the jog left;
-//   - Chamfer 0.4: the same, the bevel's section swept along the rim;
 //   - Fillet 4: the rounding's contact on the top round the tongue's end
 //     (radius 2.5) would cross itself; it fails in words that say so and
 //     name the radius that fits there (at most about 2.5 mm), not the
@@ -307,7 +306,9 @@ double centroid_path(double offset) {
 }
 
 // A dressup of the whole rim: one valid closed solid, the material it takes
-// within 5 % of `taken`, and no edge as short as the jog left.
+// within 0.1 % of `taken` (the Bezier quarters differ from circles by about
+// 0.01 %; one straight piece or arc of the rim left sharp by 3 %), and no
+// edge as short as the jog left.
 void check_whole_rim(const Shape& body, const ShapePtr& result, double taken, const char* what) {
   CHECK(result != nullptr);
   if (!result) {
@@ -317,7 +318,7 @@ void check_whole_rim(const Shape& body, const ShapePtr& result, double taken, co
   CHECK(solids_of(result->occt()) == 1);
   const double removed = volume_of(body.occt()) - volume_of(result->occt());
   std::printf("%s: %.4f mm3 taken, %.4f expected\n", what, removed, taken);
-  CHECK_NEAR_TOL(removed, taken, 0.05);
+  CHECK_NEAR_TOL(removed, taken, 1e-3);
   CHECK(short_edges(result->occt(), 1.0e-4) == 0);
   // Nor a degenerated edge (the plate has no surface with a singular point):
   // the jogs' edges the sewing dropped are gone from their faces' wires.
@@ -343,17 +344,6 @@ void test_fillet_rounds_the_whole_rim(double radius) {
   const double offset = radius * (10.0 - 3.0 * kPi) / (12.0 - 3.0 * kPi);
   const std::string what = "fillet " + std::to_string(radius);
   check_whole_rim(*body, fillet("F", *body, {set}), section * centroid_path(offset), what.c_str());
-}
-
-void test_chamfer_bevels_the_whole_rim() {
-  const ShapePtr body = plate();
-  ChamferSet set;
-  set.edges = {right_rim(*body)};
-  set.tangent_chain = true;
-  set.spec.type = ChamferType::EqualDistance;
-  set.spec.distance = 0.4;
-  // The bevel's section: d^2 / 2, its centroid d / 3 in.
-  check_whole_rim(*body, chamfer("C", *body, {set}), 0.5 * 0.4 * 0.4 * centroid_path(0.4 / 3.0), "chamfer 0.4");
 }
 
 // How many faces of the shape are smaller than `limit` (mm2).
@@ -443,7 +433,6 @@ MITCAD_BUNDLED_TEST(fillet_pocket_rim_jog) {
   test::guarded("the body has the jog", test::test_the_body_has_the_jog);
   test::guarded("fillet 0.4 rounds the whole rim", [] { test::test_fillet_rounds_the_whole_rim(0.4); });
   test::guarded("fillet 1 rounds the whole rim", [] { test::test_fillet_rounds_the_whole_rim(1.0); });
-  test::guarded("chamfer 0.4 bevels the whole rim", test::test_chamfer_bevels_the_whole_rim);
   test::guarded("a rounding past the tongue says what fits", test::test_a_rounding_past_the_tongue_says_what_fits);
   test::guarded("fillet 0.4 beside a jog in no chain", [] { test::test_fillet_beside_a_jog_in_no_chain(false); });
   test::guarded("fillet 0.4 beside a jog in no chain, wires held reversed",

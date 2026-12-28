@@ -589,6 +589,13 @@ mod tests {
         }
     }
 
+    fn wipeout(t: &Typist) -> Wipeout {
+        match t.last() {
+            EntityKind::Wipeout(w) => w,
+            other => panic!("not a wipeout: {other:?}"),
+        }
+    }
+
     fn corners(p: &Polyline) -> Vec<P2> {
         p.vertices.iter().map(|v| v.at).collect()
     }
@@ -691,7 +698,10 @@ mod tests {
         let r = t.enter();
         assert!(r.ended.is_some());
         assert_eq!(t.kinds().len(), before + 1);
-        assert!(polyline(&t).vertices.len() >= 4);
+        // Four sides of 30, each two arcs of the metric length, 15.
+        let p = polyline(&t);
+        assert_eq!(p.vertices.len(), 8);
+        assert!(p.vertices.iter().all(|v| v.bulge > 0.0));
     }
 
     #[test]
@@ -699,13 +709,13 @@ mod tests {
         let mut t = Typist::new();
         t.typed_all(&["wipeout", "0,0", "10,0"]);
         assert!(t.kinds().is_empty());
-        t.typed_all(&["10,10", "0,10"]);
+        t.typed("10,10");
+        assert_eq!(wipeout(&t).boundary.len(), 3);
+        assert_eq!(t.kinds().len(), 1);
+        t.typed("0,10");
         let r = t.enter();
         assert!(r.ended.is_some() && r.before.is_some());
-        let EntityKind::Wipeout(w) = t.last() else {
-            panic!("not a wipeout");
-        };
-        assert_eq!(w.boundary.len(), 4);
+        assert_eq!(wipeout(&t).boundary.len(), 4);
         assert_eq!(t.kinds().len(), 1);
     }
 }

@@ -50,6 +50,7 @@ use crate::connect::{
     own_hold,
 };
 use crate::geometry::{add, dot, inverse, norm, parts, scale, sub};
+use crate::parallel::negated;
 use crate::place::{
     PartInput, PlaceAt, Placed, SourceUse, Target, add_feature, from_ends_of, offset_of,
     reach_along_x, refuse, slide_of, slide_value_of, value_in,
@@ -77,6 +78,11 @@ pub const PARTS_URL: &str = "https://github.com/mitcad/parts.git";
 
 /// How deep a hole's thread engages at least, in the screw's diameters.
 const ENGAGEMENT: f64 = 1.5;
+
+/// The refusal of a mount with a hole past an end of its profile
+/// (mitcad#7311); [`copy_refusal`] words it for a repeat's copy.
+const PAST_END: &str =
+    "a hole of the component lies past an end of the profile: choose another Offset";
 
 /// The lengths screws are made in (ISO 4762's preferred lengths, which
 /// ISO 4017 and ISO 10642 share), mm: the screw's length is the next one
@@ -255,8 +261,9 @@ pub struct HardwareInput {
 }
 
 /// More copies along the profile (K6): `count` in all (the first
-/// included), each `distance` further along from the one before, towards
-/// end B (a negative distance towards end A); each its own component,
+/// included), each `distance` further from what `from` names than the one
+/// before: towards end B from end A and from the middle, towards end A from
+/// end B (a negative distance the other way); each its own component,
 /// joint, holes and screws.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -319,6 +326,12 @@ pub struct BuildMountInput {
     /// mounted yet is mounted itself.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub copy: bool,
+    /// Joins the mount to the operation of this mounted component
+    /// (mitcad#7328: what one Mount Component panel mounts one after the
+    /// other with Shift+click is one series, `mount_sets.rs`), in the same
+    /// undo step. Each mount keeps its own settings. The preview ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<String>,
 }
 
 /// The mount setup's picks of `build_mount_preview`'s `setup`
@@ -643,6 +656,50 @@ fn mount_copy<K: Kernel>(
     .map(Some)
 }
 
+/// The mounted component a `series` names (`build_mount`'s and
+/// `build_mount_shaft`'s); another component is refused in words.
+pub(crate) fn series_with<K: Kernel>(
+    doc: &Document<K>,
+    with: &str,
+) -> Result<ComponentUid, ModelError> {
+    let with = component_of(doc, with)?;
+    if !doc
+        .part_info(with)
+        .is_some_and(|i| i.record.role == BuildRole::Mounted)
+    {
+        return Err(refuse(format!(
+            "{} is no mounted component: a mount joins the series of a mounted one",
+            doc.assembly().name(with)
+        )));
+    }
+    Ok(with)
+}
+
+/// `build_mount`'s `series` (mitcad#7328): the mount (a Count set whole)
+/// made and joined to the operation of the mounted component `with`, in one
+/// undo step.
+fn mount_in_series<K: Kernel>(
+    doc: &mut Document<K>,
+    input: &BuildMountInput,
+    with: &str,
+) -> Result<Mounted, ModelError> {
+    let with = series_with(doc, with)?;
+    let mut alone = input.clone();
+    alone.series = None;
+    doc.as_one_step(|doc| {
+        let made = doc.build_mount(&alone)?;
+        let label = doc
+            .undo_label()
+            .map_or_else(|| "Mount".to_owned(), str::to_owned);
+        let component = made.component;
+        doc.apply(|state| {
+            crate::mount_sets::join(&mut state.assembly, component, with);
+            Ok((label, ()))
+        })?;
+        Ok(made)
+    })
+}
+
 /// A library screw a mount can put in its holes (mitcad#4533): held by a
 /// `shaft` frame, and in rows of sizes and lengths (`M5x20`), or of the one
 /// size and length its frame gives (a screw of one size: the frame's
@@ -851,6 +908,15 @@ pub trait MountBuild<K: Kernel> {
     /// (before the marker), so that they read where its component is now.
     fn build_mount_refresh(&mut self, component: ComponentUid) -> Result<(), ModelError>;
 
+    /// [`MountBuild::build_mount_refresh`] for every mount of the
+    /// component's operation whose holes are out of date (mitcad#7328), in
+    /// one undo step; the components of those mounts, none when all are up
+    /// to date (nothing is changed then).
+    fn build_mount_refresh_all(
+        &mut self,
+        component: ComponentUid,
+    ) -> Result<Vec<ComponentUid>, ModelError>;
+
     /// The mounted components, each with its record's `mount`.
     fn mounted_components(&self) -> Vec<(ComponentUid, Value)>;
 
@@ -974,6 +1040,9 @@ impl<K: Kernel> MountBuild<K> for Document<K> {
                  (build_mount_setup)",
             ));
         }
+        if let Some(with) = &input.series {
+            return mount_in_series(self, input, with);
+        }
         if input.copy
             && let Some(made) = mount_copy(self, input)?
         {
@@ -1011,14 +1080,11 @@ impl<K: Kernel> MountBuild<K> for Document<K> {
                 fields.component = copy.to_string();
                 fields.repeat = None;
                 fields.at.point = None;
-                let base = plan.offset;
-                let along = match plan.from {
-                    SideFrom::B => base - step * f64::from(k),
-                    _ => base + step * f64::from(k),
-                };
+                let along = copy_offset(plan.offset, step, k);
                 fields.at.from = Some(plan.from);
                 fields.at.offset = Some(ValueInput::Number(along));
-                let copy_plan = plan_mount(doc, &fields, Some(copy_occurrence))?;
+                let copy_plan = plan_mount(doc, &fields, Some(copy_occurrence))
+                    .map_err(|e| copy_refusal(e, k, repeat.count))?;
                 let made = doc.apply(|state| {
                     let made = make_mount(state, &copy_plan, active, Some(first.component))?;
                     Ok((label.clone(), made))
@@ -1047,14 +1113,27 @@ impl<K: Kernel> MountBuild<K> for Document<K> {
         mount_refresh(self, component)
     }
 
+    fn build_mount_refresh_all(
+        &mut self,
+        component: ComponentUid,
+    ) -> Result<Vec<ComponentUid>, ModelError> {
+        mount_refresh_all(self, component)
+    }
+
     fn mounted_components(&self) -> Vec<(ComponentUid, Value)> {
         self.assembly()
             .components
             .iter()
             .filter_map(|c| {
                 let record = c.build.as_ref()?;
-                (record.role == BuildRole::Mounted)
-                    .then(|| (c.uid, record.mount.clone().unwrap_or(Value::Null)))
+                (record.role == BuildRole::Mounted).then(|| {
+                    let mut mount = record.mount.clone().unwrap_or(Value::Null);
+                    // The distance as the set lies (mitcad#7306).
+                    if let Some(repeat) = stored_repeat(self, c.uid) {
+                        mount["repeat"] = json!(repeat);
+                    }
+                    (c.uid, mount)
+                })
             })
             .collect()
     }
@@ -1110,6 +1189,56 @@ impl<K: Kernel> MountBuild<K> for Document<K> {
     }
 }
 
+/// The offset of a repeat's copy `k` (the first mount is 0, at `base`),
+/// `step` from one to the next, from whichever of end A, end B and the
+/// middle `base` is measured from. An offset from end B grows towards end A
+/// ([`slide_of`]), so adding the step leads the copies away from the end
+/// they are measured from, along the profile, at both ends (mitcad#7306:
+/// taken off it from end B, they ran off that end).
+fn copy_offset(base: f64, step: f64, k: u32) -> f64 {
+    base + step * f64::from(k)
+}
+
+/// The `repeat` a set's first mount keeps, its distance the way the copies
+/// lie. A set measured from end B that was made before mitcad#7306 has its
+/// copies towards end B for a positive distance: read here with the
+/// distance's sign turned, so that listing and editing it leaves it where it
+/// is. None for a mount that keeps no repeat.
+fn stored_repeat<K: Kernel>(doc: &Document<K>, lead: ComponentUid) -> Option<RepeatInput> {
+    use crate::connect::SetMembersBuild;
+    let record = |c: ComponentUid| doc.assembly().component(c)?.build.as_ref();
+    let first = record(lead)?;
+    let mut repeat: RepeatInput =
+        serde_json::from_value(first.mount.as_ref()?.get("repeat")?.clone()).ok()?;
+    if first.from != Some(SideFrom::B) {
+        return Some(repeat);
+    }
+    let Ok(step) = value_in(doc, &repeat.distance, Unit::MM) else {
+        return Some(repeat);
+    };
+    // Where the first and its copies were put from end B, in their order.
+    let offsets: Vec<f64> = std::iter::once(lead)
+        .chain(doc.set_members(lead).into_iter().filter(|c| *c != lead))
+        .filter_map(|c| {
+            let record = record(c).filter(|r| r.from == Some(SideFrom::B))?;
+            let offset = record.mount.as_ref()?.get("at")?.get("offset")?;
+            let offset: ValueInput = serde_json::from_value(offset.clone()).ok()?;
+            value_in(doc, &offset, Unit::MM).ok()
+        })
+        .collect();
+    // By most of them: one may have been moved on its own since.
+    let ways = |towards: f64| {
+        offsets
+            .windows(2)
+            .filter(|w| (w[1] - w[0]) * step * towards > 1e-9)
+            .count()
+    };
+    if ways(-1.0) > ways(1.0) {
+        repeat.distance = negated(&repeat.distance);
+    }
+    Some(repeat)
+}
+
 /// [`MountBuild::build_mount_set_edit`].
 fn mount_set_edit<K: Kernel>(
     doc: &mut Document<K>,
@@ -1143,12 +1272,7 @@ fn mount_set_edit<K: Kernel>(
         .filter(|c| *c != lead)
         .collect();
     // The count and distance asked for, over those the set has.
-    let stored: Option<RepeatInput> = lead_info
-        .record
-        .mount
-        .as_ref()
-        .and_then(|m| m.get("repeat"))
-        .and_then(|r| serde_json::from_value(r.clone()).ok());
+    let stored = stored_repeat(doc, lead);
     // A set a Circular Pattern, a Mirror or another pattern made on other
     // sides or profiles (mitcad#4374, `build_mount_pattern`): no count or
     // distance along the profile to change.
@@ -1215,10 +1339,7 @@ fn mount_set_edit<K: Kernel>(
         let base = value_in(doc, &base, Unit::MM)?;
         // Each copy's fields: the first's, at its own place.
         let fields_at = |k: u32| {
-            let along = match from {
-                SideFrom::B => base - step * f64::from(k),
-                _ => base + step * f64::from(k),
-            };
+            let along = copy_offset(base, step, k);
             let mut fields = base_fields.clone();
             if let Some(o) = fields.as_object_mut() {
                 o.remove("repeat");
@@ -1233,7 +1354,8 @@ fn mount_set_edit<K: Kernel>(
         for k in 1..count {
             let fields = fields_at(k);
             let made = match members.get(k as usize - 1) {
-                Some(copy) => mount_again(doc, *copy, &fields, Some(label.clone()))?,
+                Some(copy) => mount_again(doc, *copy, &fields, Some(label.clone()))
+                    .map_err(|e| copy_refusal(e, k, count))?,
                 None => {
                     let occurrence = first
                         .occurrence
@@ -1243,7 +1365,8 @@ fn mount_set_edit<K: Kernel>(
                     fields["component"] = json!(copy.to_string());
                     let input: BuildMountInput = serde_json::from_value(fields)
                         .map_err(|e| refuse(format!("the mount's fields: {e}")))?;
-                    let plan = plan_mount(doc, &input, Some(copy_occurrence))?;
+                    let plan = plan_mount(doc, &input, Some(copy_occurrence))
+                        .map_err(|e| copy_refusal(e, k, count))?;
                     let active = doc.build_host();
                     doc.apply(|state| {
                         let made = make_mount(state, &plan, active, Some(lead))?;
@@ -1500,14 +1623,11 @@ fn mount_pattern<K: Kernel>(
                 && Some(*quarter) == own_turn
         });
         if own_side {
-            let towards = |offset: f64| match plan.from {
-                SideFrom::B => plan.offset - offset,
-                _ => offset - plan.offset,
-            };
-            let step = towards(landed[0].2);
+            // The way `copy_offset` goes.
+            let step = landed[0].2 - plan.offset;
             let even = step.abs() > LANDING
                 && landed.iter().enumerate().all(|(k, (_, _, offset, _))| {
-                    (towards(*offset) - step * (k + 1) as f64).abs() <= LANDING
+                    (offset - plan.offset - step * (k + 1) as f64).abs() <= LANDING
                 });
             if even {
                 return mount_set_edit(
@@ -1797,19 +1917,68 @@ fn mount_refresh<K: Kernel>(
                 doc.assembly().name(component)
             ))
         })?;
-    let features: Vec<FeatureUid> = info
-        .record
+    let label = format!("Bring the holes of {} along", info.name);
+    move_to_marker(doc, &added_features(&info.record), label)
+}
+
+/// The points and holes a mount added, in their order.
+fn added_features(record: &BuildRecord) -> Vec<FeatureUid> {
+    record
         .adds
         .iter()
         .filter_map(|item| match item {
             BuildItem::Feature(f) => Some(*f),
             BuildItem::Component(_) => None,
         })
+        .collect()
+}
+
+/// [`MountBuild::build_mount_refresh_all`].
+fn mount_refresh_all<K: Kernel>(
+    doc: &mut Document<K>,
+    component: ComponentUid,
+) -> Result<Vec<ComponentUid>, ModelError> {
+    let Some(operation) = crate::mount_sets::mount_operation(doc.assembly(), component) else {
+        // A mount alone: refreshed as it is asked.
+        mount_refresh(doc, component)?;
+        return Ok(vec![component]);
+    };
+    let stale: BTreeSet<ComponentUid> = mounts_out_of_date(doc)
+        .into_iter()
+        .map(|o| o.component)
         .collect();
-    let label = format!("Bring the holes of {} along", info.name);
+    let mounts: Vec<ComponentUid> = operation
+        .mounts
+        .iter()
+        .copied()
+        .filter(|c| stale.contains(c))
+        .collect();
+    let Some(first) = mounts.first() else {
+        return Ok(Vec::new());
+    };
+    let features: Vec<FeatureUid> = mounts
+        .iter()
+        .filter_map(|c| doc.part_info(*c))
+        .flat_map(|i| added_features(&i.record))
+        .collect();
+    let name = doc.assembly().name(*first);
+    let label = match mounts.len() {
+        1 => format!("Bring the holes of {name} along"),
+        n => format!("Bring the holes of {n} mounts of {name} along"),
+    };
+    move_to_marker(doc, &features, label)?;
+    Ok(mounts)
+}
+
+/// Moves features to the marker in the order given, as one undo step.
+fn move_to_marker<K: Kernel>(
+    doc: &mut Document<K>,
+    features: &[FeatureUid],
+    label: String,
+) -> Result<(), ModelError> {
     doc.apply(|state| {
         // Points first, then holes, in their order, at the marker.
-        for uid in &features {
+        for uid in features {
             let Some(from) = state.position(*uid) else {
                 continue;
             };
@@ -1869,6 +2038,13 @@ fn follow_replace<K: Kernel>(
             if let Some(c) = state.assembly.component_mut(new) {
                 c.build = Some(record);
             }
+            // The series it gave its name to goes by the replacement's
+            // (mitcad#7457).
+            for c in state.assembly.components.iter_mut() {
+                if let Some(r) = c.build.as_mut() {
+                    crate::mount_sets::rename_series(r, old, new);
+                }
+            }
             Ok((label, ()))
         })?;
         return Ok(Vec::new());
@@ -1914,6 +2090,9 @@ fn follow_replace<K: Kernel>(
                 if r.set == Some(old) {
                     r.set = Some(new);
                 }
+                // And the series its first mount gave its name to
+                // (mitcad#7328).
+                crate::mount_sets::rename_series(r, old, new);
             }
         }
         Ok((label.clone(), ()))
@@ -2186,6 +2365,7 @@ fn plan_mount<K: Kernel>(
         o.remove("component");
         o.remove("setup");
         o.remove("copy");
+        o.remove("series");
         // A repeat's first mount keeps its count and distance, so that
         // the set is edited as one (mitcad#4374).
         if input.repeat.as_ref().is_none_or(|r| r.count <= 1) {
@@ -2326,7 +2506,13 @@ fn plan_hole<K: Kernel>(
     } else {
         ProfileHole::Drill
     });
+    // A hole past an end of the profile meets nothing there: said so
+    // (mitcad#7311), not that a wall or a slot is missing.
+    let past = |radius: f64| past_end(doc, target, side_local, &at_host, radius);
     if kind == ProfileHole::SlotNut && over.is_none() {
+        if past(0.0) {
+            return Err(refuse(PAST_END));
+        }
         return Err(refuse(format!(
             "the hole {label} lies over no slot of the profile: choose Drill or Tapped there"
         )));
@@ -2343,6 +2529,9 @@ fn plan_hole<K: Kernel>(
         let nut = rivet_nut_for(&input.hole, label, diameter)?;
         let wall = first_wall(doc, target, component, side_local, &at_host)
             .map_err(|_| {
+                if past(0.0) {
+                    return refuse(PAST_END);
+                }
                 refuse(format!(
                     "the hole {label} meets no wall of {} there, and a rivet nut needs a wall to \
                      grip",
@@ -2442,12 +2631,18 @@ fn plan_hole<K: Kernel>(
                 .ok_or_else(|| refuse("give the holes' depth: a distance above 0"))?,
         ),
         (_, HoleDepth::FirstWall) => {
-            let wall = first_wall(doc, target, component, side_local, &at_host)?;
+            let wall = first_wall(doc, target, component, side_local, &at_host)
+                .map_err(|e| if past(0.0) { refuse(PAST_END) } else { e })?;
             room = wall.far;
             crossings = wall.crossings;
             Some(wall.depth)
         }
     };
+    // Through the profile or a distance deep: wholly past an end the hole
+    // would cut nothing.
+    if drill.is_some_and(|d| past(d / 2.0)) {
+        return Err(refuse(PAST_END));
+    }
     // The hardware: a Rivet nut hole's rivet nut whether screws are asked
     // for or not, then the screws.
     let mut hardware = Vec::new();
@@ -2639,6 +2834,47 @@ fn first_wall<K: Kernel>(
     })
 }
 
+/// Whether a hole of `radius` mm (0: its axis alone) lies past an end of the
+/// profile (mitcad#7311; `at_host` the hole's frame in the BUILD host): beyond
+/// the profile's length along the side and beyond its bodies, which end cuts
+/// can take further than the length. An axis at the very end is past it.
+fn past_end<K: Kernel>(
+    doc: &Document<K>,
+    target: &Target,
+    side_local: &Transform,
+    at_host: &Transform,
+    radius: f64,
+) -> bool {
+    let [origin, x, _, _] = parts(side_local);
+    let hole = inverse(&target.placement).apply_point(at_host.translation);
+    let at = dot(sub(hole, origin), x);
+    let length = target
+        .info
+        .length
+        .map_or((f64::INFINITY, f64::NEG_INFINITY), |(_, l)| (0.0, l));
+    let (start, end) = doc
+        .part_bounds(target.info.component)
+        .iter()
+        .flat_map(BoundingBox::corners)
+        .map(|c| dot(sub(c, origin), x))
+        .fold(length, |(lo, hi), c| (lo.min(c), hi.max(c)));
+    start <= end && (at + radius <= start + 1e-6 || at - radius >= end - 1e-6)
+}
+
+/// A refusal of a repeat's copy `k` (1 the first after the mount itself) of
+/// `count` mounts in all: a hole past the profile's end names the copy, as
+/// Count counts them, and what helps a set (mitcad#7311); any other as it is.
+fn copy_refusal(error: ModelError, k: u32, count: u32) -> ModelError {
+    match error {
+        ModelError::Invalid(message) if message == PAST_END => refuse(format!(
+            "a hole of copy {} of {count} lies past an end of the profile: choose a lower Count, \
+             a smaller Spacing or another Offset",
+            k + 1
+        )),
+        other => other,
+    }
+}
+
 /// The first of the features a mounted component's mount made (its points
 /// and holes), in the timeline's order; none for a component not mounted.
 fn own_first_feature<K: Kernel>(doc: &Document<K>, component: ComponentUid) -> Option<FeatureUid> {
@@ -2728,8 +2964,9 @@ fn plan_hardware<K: Kernel>(
                 .map(|o| o.component)
         })
         .unwrap_or(component);
+    // (The structure's walls, not the wing it is made in, mitcad#7196.)
     let bodies: Vec<K::Shape> = doc
-        .component_bodies(owner)
+        .physical_component_bodies(owner)
         .into_iter()
         .filter_map(|b| doc.body_shape(b).cloned())
         .collect();
@@ -3273,6 +3510,8 @@ fn make_mount(
         // the timeline's cell holds its features); a mount made again keeps
         // it.
         copied: set.is_some() || old.as_ref().is_some_and(|r| r.copied),
+        // The series it is in (mitcad#7328, `mount_sets.rs`).
+        spacing: old.as_ref().and_then(|r| r.spacing.clone()),
         ..BuildRecord::default()
     };
     if let Some(c) = state.assembly.component_mut(component) {
@@ -3292,7 +3531,7 @@ fn make_mount(
 
 /// The plans of a repeat's copies (mitcad#4606: Mount Component's preview
 /// draws each where it goes): copy k at the first's offset plus k times the
-/// distance (towards end A from end B), with the first's fields, as
+/// distance ([`copy_offset`]: towards end A from end B), with the first's fields, as
 /// `build_mount`'s repeat mounts them; none without a repeat of two or
 /// more. `plan` is the first's.
 pub fn repeat_plans<K: Kernel>(
@@ -3313,13 +3552,10 @@ pub fn repeat_plans<K: Kernel>(
             fields.repeat = None;
             fields.copy = false;
             fields.at.point = None;
-            let along = match plan.from {
-                SideFrom::B => plan.offset - step * f64::from(k),
-                _ => plan.offset + step * f64::from(k),
-            };
+            let along = copy_offset(plan.offset, step, k);
             fields.at.from = Some(plan.from);
             fields.at.offset = Some(ValueInput::Number(along));
-            plan_mount(doc, &fields, plan.occurrence)
+            plan_mount(doc, &fields, plan.occurrence).map_err(|e| copy_refusal(e, k, repeat.count))
         })
         .collect()
 }

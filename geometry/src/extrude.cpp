@@ -210,8 +210,9 @@ std::vector<detail::SweepFace> profile_faces(const ExtrudeFeatureSpec& spec, con
 // wall from the face the sketch lies on (whose normal points out of the
 // material) does. The target's offset has no say in it: one longer than the
 // way back to the object would put the object ahead and send the extrusion
-// away from it (mitcad#6978). A start on a plane not parallel to the sketch
-// or on a curved face keeps its direction.
+// away from it (mitcad#6978); in a design saved before that it still has
+// (`direction_by_offset`, mitcad#7491). A start on a plane not parallel to
+// the sketch or on a curved face keeps its direction.
 bool turns_to_target(const ExtrudeFeatureSpec& spec) {
   if (spec.side2 || !spec.side1.target) {
     return false;
@@ -237,9 +238,11 @@ bool turns_to_target(const ExtrudeFeatureSpec& spec) {
   if (start.IsVoid()) {
     return false;
   }
-  // The object where it lies itself.
+  // The object where it lies itself, or moved by its offset.
   Target object = *spec.side1.target;
-  object.offset = 0.0;
+  if (!spec.direction_by_offset) {
+    object.offset = 0.0;
+  }
   return detail::lies_behind(object, spec.direction, start) &&
          !detail::lies_behind(object, spec.direction.Reversed(), start);
 }

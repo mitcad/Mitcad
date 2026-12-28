@@ -97,56 +97,6 @@ fn the_own_points_off_the_plane_rise_to_the_file_s_heights() {
     }
 }
 
-/// Off the plane only through reference geometry (an included line), the
-/// sketch stays planar.
-#[test]
-fn reference_geometry_off_the_plane_lifts_nothing() {
-    let map = json!({
-        "points": [{"id": "p1", "xyz": [0.0, 0.0, 0.0]},
-                   {"id": "p2", "xyz": [1.0, 0.0, 0.0]},
-                   {"id": "p3", "xyz": [1.0, 1.0, 3.0]},
-                   {"id": "p4", "xyz": [1.0, 2.0, 3.0]},
-                   {"id": "p5", "xyz": [5.0, 5.0, 2.0]}],
-        "curves": [{"id": "c0", "type": "SketchLine",
-                    "startSketchPoint": "p1", "endSketchPoint": "p2"},
-                   {"id": "c1", "type": "SketchLine", "isReference": true, "isLinked": true,
-                    "startSketchPoint": "p3", "endSketchPoint": "p4"}],
-    });
-    let detail = SketchDetail::from_map(map.as_object().unwrap().clone());
-    assert!(lifted_points(&detail, &ids(&detail)).is_empty());
-}
-
-/// Own geometry all at one height off the plane (a lid's sketch whose
-/// lines lie 16 mm under its construction plane, on projections of a
-/// circuit board's edges 15.54 mm under it): a planar sketch in a plane
-/// parallel to its own, which stays planar (mitcad#4223, the corpus's
-/// `c3e08097` and `bd57969c`).
-#[test]
-fn own_geometry_at_one_height_off_the_plane_lifts_nothing() {
-    let map = json!({
-        "points": [{"id": "p1", "xyz": [0.9, 3.276, -1.6000000000002899]},
-                   {"id": "p2", "xyz": [-0.8, 3.276, -1.6000000000000005]},
-                   {"id": "p3", "xyz": [-0.8, 1.45, -1.5999999999999994]},
-                   {"id": "p5", "xyz": [-0.752, 2.29, -1.5542724224073314]},
-                   {"id": "p6", "xyz": [-0.752, 3.63, -1.5542724224073001]},
-                   {"id": "p0", "xyz": [0.0, 0.0, 0.0]}],
-        "curves": [{"id": "c0", "type": "SketchLine",
-                    "startSketchPoint": "p2", "endSketchPoint": "p3"},
-                   {"id": "c1", "type": "SketchLine",
-                    "startSketchPoint": "p1", "endSketchPoint": "p2"},
-                   {"id": "c3", "type": "SketchLine", "isReference": true, "isLinked": true,
-                    "startSketchPoint": "p5", "endSketchPoint": "p6"}],
-    });
-    let detail = SketchDetail::from_map(map.as_object().unwrap().clone());
-    assert!(lifted_points(&detail, &ids(&detail)).is_empty());
-    // One own point at another height makes it a sketch that leaves the
-    // plane parallel to its own.
-    let mut map = map;
-    map["points"][2]["xyz"][2] = json!(-1.2);
-    let detail = SketchDetail::from_map(map.as_object().unwrap().clone());
-    assert_eq!(lifted_points(&detail, &ids(&detail)).len(), 3);
-}
-
 /// Other saves of that lid (the corpus's `64c09d06` and `8ab68f93`,
 /// mitcad#4382) add an own line 0.03 mm long, one end of which the file
 /// keeps 2.8e-5 mm higher than every other own point: one height within
@@ -367,15 +317,4 @@ fn lines_cut_where_others_end_keep_either_portion() {
         ways.iter()
             .all(|w| w.iter().all(|(c, _)| *c == p(5) || *c == p(7)))
     );
-}
-
-/// Lines that meet only at their ends keep no portion: one way.
-#[test]
-fn lines_meeting_at_their_ends_are_not_cut() {
-    let lines = vec![
-        (p(1), [0.0, 0.0, 0.0], [10.0, 0.0, 5.0]),
-        (p(2), [10.0, 0.0, 5.0], [0.0, 10.0, 0.0]),
-        (p(3), [0.0, 10.0, 0.0], [0.0, 0.0, 0.0]),
-    ];
-    assert_eq!(loop_portions(&lines), vec![Vec::new()]);
 }

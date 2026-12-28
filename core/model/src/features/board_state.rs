@@ -556,7 +556,8 @@ pub(crate) fn board_steps<'a, S>(
             let Some(output) = result.output.as_ref().filter(|_| result.status.is_ok()) else {
                 continue;
             };
-            let kind = match (&entry.def, &output.extras.bend_board, output.moved) {
+            let motion = output.moved.filter(Transform::is_rigid);
+            let kind = match (&entry.def, &output.extras.bend_board, motion) {
                 (FeatureDef::FlattenBoard(_), ..) => StepKind::Flatten,
                 (FeatureDef::BendAgain(_), ..) => StepKind::BendAgain,
                 (_, Some(bend), _) if bend.body == body => StepKind::Bend(bend.clone()),
@@ -671,6 +672,7 @@ fn remakes(def: &FeatureDef, body: BodyUid) -> bool {
             | FeatureDef::SheetFold(_)
             | FeatureDef::SheetBend(_)
             | FeatureDef::SheetBumpBend(_)
+            | FeatureDef::SheetJog(_)
     ) || repeats(def, body)
 }
 
@@ -1308,7 +1310,7 @@ mod tests {
         for uid in [first, second] {
             assert!(
                 matches!(&reads(uid)[..],
-                    [Read::Body(body, Some(_)), Read::JoinTolerance(None)] if *body == board),
+                    [Read::Body(body, Some(_)), Read::JoinTolerance(_, None)] if *body == board),
                 "{uid}: {:?}",
                 reads(uid)
             );

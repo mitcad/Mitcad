@@ -364,6 +364,35 @@ pub struct Group {
     /// reference edited in place on the sheet. The writers of files do not
     /// look at it: plots and exports draw it as it is.
     pub faded: bool,
+    /// Where the group is filled in by hand (mitcad#6963: an inspection
+    /// table's blank cells and its final sign-off row), as form fields:
+    /// the PDF writer makes a field of each. No other writer, and not the
+    /// screen, looks at them.
+    pub fields: Vec<FormField>,
+}
+
+/// A place on a sheet filled in by hand, or in the PDF's form
+/// (mitcad#6963).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FormField {
+    /// Its name in the form and its tooltip, in words (`Item 3 Inspected
+    /// Value`).
+    pub name: String,
+    pub kind: FieldKind,
+    /// Its lower left and upper right corner on the sheet, mm.
+    pub min: P2,
+    pub max: P2,
+    /// Its letters' height of capitals, mm.
+    pub height: f64,
+}
+
+/// What a form field takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FieldKind {
+    /// A text typed in it.
+    Text,
+    /// A digital signature.
+    Signature,
 }
 
 impl Group {
@@ -376,6 +405,7 @@ impl Group {
             text_color: None,
             dash_scales: Vec::new(),
             faded: false,
+            fields: Vec::new(),
         }
     }
 

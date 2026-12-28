@@ -44,6 +44,7 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
+#include "../mcp/LogNames.hpp"
 #include "DrawingSheetView.hpp"
 #include "PlotStyleTableDialog.hpp"
 
@@ -414,7 +415,7 @@ void DrawingWorkspace::editPlotStyleTables() {
       return true;
     }
     if (!m_host.lastCancelled()) {
-      qDebug().noquote() << QStringLiteral("Drawing command refused: %1").arg(m_host.lastError());
+      qDebug().noquote() << QStringLiteral("Drawing command refused: %1").arg(logname::text(m_host.lastError()));
       *error = mitcad::modelMessage(userText(m_host.lastError()));
     }
     m_sheetView->clearEdit();

@@ -15,10 +15,11 @@
 #   3. L's place: Line (a one-key shortcut).
 #   4. In the command search's field L's place types the layout's letter:
 #      no shortcut runs.
-# Run by tools/ui-shortcut-sequences-test.sh (Linux: the XKB data's codes,
-# sent by the driver), tools/ui-windows-shortcut-sequences-test.ps1
-# (Windows) and tools/ui-macos-shortcut-sequences-test.sh (macOS), each
-# after the restart of shortcut-sequences-wait.mitcad-ui.
+# Run by tools/ui-windows-shortcut-sequences-test.ps1 (Windows) and
+# tools/ui-macos-shortcut-sequences-test.sh (macOS), each after the restart
+# of shortcut-sequences-wait.mitcad-ui. On Linux
+# tools/ui-shortcut-sequences-test.sh types the same keys through the test
+# display's own Russian and Ukrainian layouts.
 wait-idle 30
 command view.fit
 wait-idle

@@ -2,6 +2,7 @@
   "about": "Poisson's ratios of the bundled material dataset's entries and of the built-in materials MitCad keeps its own entries for (mitcad#5713), by entry id, where the entry's own file gives none. MitCad's own data (MIT licence): each value a public source's, but the woods', which are an assumption their source names. An entry no public source was found to give a value for is listed as missing; none is guessed.",
   "property": "poissons_ratio",
   "sources": {
+    "azom-1040": "AZoM - AISI 1040 Carbon Steel (UNS G10400), the middle of its 0.27 to 0.30, https://www.azom.com/article.aspx?ArticleID=6525",
     "austral-wright-metals-1": "Austral Wright Metals - ETP Copper Alloy C11000 technical data, https://www.australwright.com.au/technical-data/alloys/copper-brass/c11000-etp-copper/",
     "austral-wright-metals-2": "Austral Wright Metals - Copper Alloys 70-30 Brass UNS C26000 technical data, https://www.australwright.com.au/technical-data/alloys/copper-brass/c26000-70-30-brass/",
     "forward-am-1": "Forward AM (BASF) - Ultrafuse PLA Extended TDS, version 1.4 (link via MatterHackers), https://www.matterhackers.com/r/u8sJ8y",
@@ -27,7 +28,8 @@
     "wood/walnut": {"value": 0.33, "source": "mitcad-wood-assumption"},
     "copper": {"value": 0.33, "source": "austral-wright-metals-1"},
     "brass": {"value": 0.33, "source": "austral-wright-metals-2"},
-    "glass": {"value": 0.22, "source": "pilkington-north-america-1"}
+    "glass": {"value": 0.22, "source": "pilkington-north-america-1"},
+    "steel_1040": {"value": 0.285, "source": "azom-1040"}
   },
   "missing": [
     "3dprinting/hips/default",
@@ -42,6 +44,10 @@
     "wood/pine",
     "wood/teak",
     "water",
-    "resin_standard"
+    "resin_standard",
+    "carbon_fiber",
+    "wood_balsa",
+    "wood_spruce",
+    "pom"
   ]
 }

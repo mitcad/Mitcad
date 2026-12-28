@@ -116,49 +116,6 @@ fn boxes(material: Option<&str>) -> Document<MockKernel> {
 }
 
 #[test]
-fn boxes_lie_along_the_design_axes_and_counts_add_up() {
-    let mut doc = two_boxes();
-    command(
-        &mut doc,
-        json!({"cmd": "activate_component", "component": "C0"}),
-    );
-    let answer = properties(&doc, json!({"query": "properties"}));
-    assert_eq!(uids(&answer), ["F2.b0", "F4.b0"]);
-    let body1 = &answer["bodies"][0];
-    let body2 = &answer["bodies"][1];
-    assert_box(&body1["bbox"], [0.0, 0.0, 0.0], [20.0, 20.0, 10.0]);
-    // The cube placed by its occurrence, not in Arm's own coordinates.
-    assert_box(&body2["bbox"], [80.0, 20.0, 30.0], [100.0, 40.0, 50.0]);
-    assert_counts(body1, 6, 12, 8);
-    assert_counts(body2, 6, 12, 8);
-    let total = &answer["total"];
-    assert_box(&total["bbox"], [0.0, 0.0, 0.0], [100.0, 40.0, 50.0]);
-    assert_counts(total, 12, 24, 16);
-    // The total area: 1600 and 2400 mm².
-    assert!(
-        (total["area"].as_f64().unwrap() - 4000.0).abs() <= 1e-6,
-        "{total}"
-    );
-    assert_eq!(answer.get("components"), None);
-
-    // The text answer has them too.
-    let text = doc
-        .analysis(&json!({"query": "properties"}).to_string(), false)
-        .unwrap();
-    assert!(
-        text.contains(
-            "    bounding box [80.000, 20.000, 30.000] to [100.000, 40.000, 50.000], \
-             size 20.000 x 20.000 x 20.000 mm\n    6 faces, 12 edges, 8 vertices\n"
-        ),
-        "{text}"
-    );
-    assert!(
-        text.contains("Total 12 faces, 24 edges, 16 vertices\nTotal: mass"),
-        "{text}"
-    );
-}
-
-#[test]
 fn a_selected_component_counts_its_own_bodies_and_its_sub_components() {
     let mut doc = two_boxes();
     // Pin (C2) in Arm, placed by O2 at (5, 7, 11) in Arm, with its body

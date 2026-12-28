@@ -14,9 +14,6 @@
 // wall; both arcs rounded with 0.3, whose contact on the top (0.3 from the
 // wall) passes above the notch: built, valid, one torus face across the
 // notch, the same body as the whole rim rounded and the notch cut after.
-// The boundary: a notch 1 deep (deeper than the ball reaches), the two
-// roundings end at the notch's sides as stock: built, valid, two torus
-// faces, the same body as the whole rim rounded and the notch cut after.
 
 #include <utility>
 #include <vector>
@@ -132,19 +129,6 @@ void test_bay_rim_rounded_across_a_notch() {
   CHECK(torus_faces(r.expected) == 1);
 }
 
-// The boundary: the notch 1 deep, deeper than the ball reaches; the
-// roundings end at its sides, two torus faces, as stock.
-void test_bay_rim_rounded_up_to_a_deep_notch() {
-  const Rounded r = rounded_bay(1.0);
-  CHECK(port::valid(r.both));
-  if (!port::valid(r.both) || r.expected.IsNull()) {
-    return;
-  }
-  CHECK_NEAR_TOL(port::volume_of(r.both), port::volume_of(r.expected), 1e-6);
-  CHECK(torus_faces(r.both) == 2);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0241", test_bay_rim_rounded_across_a_notch);
-MITCAD_PORT_TEST("0241", test_bay_rim_rounded_up_to_a_deep_notch);

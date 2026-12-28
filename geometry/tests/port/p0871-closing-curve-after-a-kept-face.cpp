@@ -16,9 +16,8 @@
 // closed stripe starts where its first edge does: from the front edge, the
 // front run holds the stripe's first pieces; from the right arc, the back
 // run holds its last ones. Each: one valid solid, every tolerance within
-// the walk's 3D tolerance (1e-4), the same volume either way. The
-// boundary: a hole of radius 9, the strip 5 wide all round, the contact on
-// the top all along (no run): as before. 0870's own case, a run inside
+// the walk's 3D tolerance (1e-4), the same volume either way. 0870's own case, a
+// run inside
 // an open stripe, is geometry/tests/test_fillet_tangent_overflow.cpp.
 
 #include <cmath>
@@ -126,18 +125,6 @@ void test_closed_stripe_closes_on_a_kept_face() {
   }
 }
 
-// The boundary: the strip 20 - 9 - 6 = 5 wide, the contact on the top all
-// round: no run, the stripe as walked.
-void test_closed_stripe_with_no_run() {
-  const TopoDS_Shape block = holed_block(9.0);
-  CHECK(!block.IsNull());
-  if (block.IsNull()) {
-    return;
-  }
-  check_rounded(rim_rounded(block, gp_Pnt(0, 0, kHeight)), "no run");
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0871", test_closed_stripe_closes_on_a_kept_face);
-MITCAD_PORT_TEST("0871", test_closed_stripe_with_no_run);

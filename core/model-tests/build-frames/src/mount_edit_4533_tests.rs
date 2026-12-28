@@ -316,3 +316,197 @@ fn shift_mount_mounts_a_new_copy_on_each_next_side() {
         .len();
     assert_eq!(listed, 2, "the last copy undone in one step");
 }
+
+/// Shift+Mount in the edit of a repeated set (mitcad#7314): the panel's
+/// fields as the set's record loads them mount a copy on another profile
+/// (`copy`), then its own repeat with the screws, as a new mount does. The
+/// source set keeps its record, features and screws through the copy, an
+/// edit of the copy and the undo of both.
+#[test]
+fn a_repeated_set_is_copied_to_another_profile_and_the_source_stays() {
+    let mut doc = design();
+    let source = first(&mut doc, "p40", [0.0, 0.0, 0.0], 1000.0);
+    let target = first(&mut doc, "p40", [300.0, 0.0, 0.0], 1000.0);
+    all_ok(&doc);
+    let made = bracket(&mut doc);
+    command(
+        &mut doc,
+        json!({"cmd": "build_mount", "component": made.to_string(),
+               "at": {"occurrence": source["occurrence"], "point": [20.0, 0.0, 500.0],
+                      "offset": 100, "from": "a"},
+               "rotate": "90 deg",
+               "hole": {"kind": "drill", "depth": "through"}}),
+    )
+    .unwrap();
+    command(
+        &mut doc,
+        json!({"cmd": "build_mount_edit", "component": made.to_string(),
+               "repeat": {"count": 3, "distance": 120},
+               "hardware": {"screw_part": {"library": "test-fasteners", "url": URL,
+                                           "rev": "v1.0.0", "component": "screw6-seat"},
+                            "length": 16}}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    let entries = |doc: &Document<MockKernel>| -> Vec<Value> {
+        query(doc, json!({"query": "build_mounts"}))["mounts"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    // What a mount is made of: its record, joint, points, holes and screws.
+    let kept = |entry: &Value| {
+        ["component", "mount", "joint", "adds", "hardware", "set"].map(|k| entry[k].clone())
+    };
+    let before: Vec<_> = entries(&doc).iter().map(kept).collect();
+    assert_eq!(before.len(), 3, "the source set");
+    let unchanged = |doc: &Document<MockKernel>, when: &str| {
+        let now: Vec<_> = entries(doc).iter().map(kept).collect();
+        for entry in &before {
+            assert!(now.contains(entry), "{when}: {entry:?} changed");
+        }
+    };
+
+    // The copy: the record's fields on the other profile's side.
+    let record = mount_entry(&doc, made)["mount"].clone();
+    let copied = command(
+        &mut doc,
+        json!({"cmd": "build_mount", "component": made.to_string(), "copy": true,
+               "at": {"occurrence": target["occurrence"], "point": [320.0, 0.0, 500.0],
+                      "offset": record["at"]["offset"], "from": "a"},
+               "rotate": record["rotate"], "hole": record["hole"]}),
+    )
+    .unwrap();
+    let lead: ComponentUid = copied["component"].as_str().unwrap().parse().unwrap();
+    assert_ne!(lead, made, "{copied}");
+    // The pasted component brings no set and no screws of the source's.
+    let alone = mount_entry(&doc, lead);
+    assert!(alone["set"].is_null(), "{alone}");
+    assert!(alone["mount"].get("repeat").is_none(), "{alone}");
+    let repeated = command(
+        &mut doc,
+        json!({"cmd": "build_mount_edit", "component": lead.to_string(),
+               "repeat": record["repeat"], "hardware": record["hardware"]}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    let set = texts(&repeated["copies"]);
+    assert_eq!(set.len(), 3, "{repeated}");
+    assert_eq!(set[0], lead.to_string(), "{repeated}");
+    unchanged(&doc, "after the copy");
+    assert_eq!(entries(&doc).len(), 6, "both sets");
+    for (k, member) in set.iter().enumerate() {
+        let entry = mount_entry(&doc, member.parse().unwrap());
+        assert_eq!(
+            entry["mount"]["at"]["offset"].as_f64(),
+            Some(100.0 + 120.0 * k as f64),
+            "{entry}"
+        );
+        assert_eq!(entry["mount"]["rotate"], record["rotate"], "{entry}");
+        assert_eq!(entry["mount"]["hole"], record["hole"], "{entry}");
+        assert!(entry["joint"].is_string(), "its own joint: {entry}");
+        assert_eq!(
+            entry["hardware"].as_array().unwrap().len(),
+            4,
+            "a screw in each hole: {entry}"
+        );
+        if k > 0 {
+            assert_eq!(entry["set"], json!(lead.to_string()), "{entry}");
+        }
+    }
+
+    // The copy edited, then all of it undone.
+    command(
+        &mut doc,
+        json!({"cmd": "build_mount_edit", "component": lead.to_string(),
+               "repeat": {"count": 2, "distance": 200}}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    unchanged(&doc, "after the copy's edit");
+    assert_eq!(entries(&doc).len(), 5, "the copy's set of two");
+    for _ in 0..3 {
+        command(&mut doc, json!({"cmd": "undo"})).unwrap();
+    }
+    all_ok(&doc);
+    unchanged(&doc, "after the undo");
+    assert_eq!(entries(&doc).len(), 3, "the source set alone");
+}
+
+/// The panel names a library screw that the design holds already by its
+/// source, not by its library (mitcad#7314): the preview and the edit of
+/// its mount, and a copy's screws, take it though its library gives the
+/// screw no `build` block. A source the design has not is still refused.
+#[test]
+fn a_mount_takes_the_screw_the_design_holds_by_its_source() {
+    let mut doc = design();
+    let profile = first(&mut doc, "p40", [0.0, 0.0, 0.0], 1000.0);
+    let made = bracket(&mut doc);
+    command(
+        &mut doc,
+        json!({"cmd": "build_mount", "component": made.to_string(),
+               "at": {"occurrence": profile["occurrence"], "point": [20.0, 0.0, 500.0],
+                      "offset": 100, "from": "a"},
+               "hole": {"kind": "drill", "depth": "through"},
+               "hardware": {"screw_part": {"library": "test-fasteners", "url": URL,
+                                           "rev": "v1.0.0", "component": "screw6-seat"},
+                            "length": 16}}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    // The design's sources, as the panel reads them.
+    let screws = |doc: &Document<MockKernel>| -> Vec<Value> {
+        query(doc, json!({"query": "library_parts"}))["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|p| p["source"].is_string() && p["library"]["component"] == "screw6-seat")
+            .cloned()
+            .collect()
+    };
+    let held = screws(&doc);
+    assert_eq!(held.len(), 1, "{held:?}");
+    assert!(held[0]["build"].is_null(), "no build block: {held:?}");
+    let hardware = json!({"screw_part": {"source": held[0]["source"]}, "length": 16});
+
+    // The preview of the edit, then the edit.
+    let record = mount_entry(&doc, made)["mount"].clone();
+    let fields = json!({"component": made.to_string(), "at": record["at"], "side": record["side"],
+                        "hole": record["hole"], "hardware": hardware});
+    let mut preview = fields.clone();
+    preview["query"] = json!("build_mount_preview");
+    let shown = query(&doc, preview);
+    let shown_holes = shown["holes"].as_array().expect("a preview").clone();
+    assert_eq!(shown_holes.len(), 4, "{shown}");
+    for hole in &shown_holes {
+        // The screw comes in one size, 12 long.
+        assert_eq!(hole["screw_length"].as_f64(), Some(12.0), "{shown}");
+    }
+    let mut edit = fields;
+    edit["cmd"] = json!("build_mount_edit");
+    let edited = command(&mut doc, edit).unwrap();
+    all_ok(&doc);
+    assert_eq!(texts(&edited["hardware"]).len(), 4, "{edited}");
+
+    // A copy with the same screws: one source for all of them.
+    let copied = command(
+        &mut doc,
+        json!({"cmd": "build_mount", "component": made.to_string(), "copy": true,
+               "at": {"occurrence": profile["occurrence"], "point": [20.0, 0.0, 500.0],
+                      "offset": 400, "from": "a"},
+               "hole": record["hole"], "hardware": hardware}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    assert_eq!(texts(&copied["hardware"]).len(), 4, "{copied}");
+    assert_eq!(screws(&doc).len(), 1, "the one source used again");
+
+    // A source that is not in the design.
+    let refused = command(
+        &mut doc,
+        json!({"cmd": "build_mount_edit", "component": made.to_string(),
+               "hardware": {"screw_part": {"source": "S99"}}}),
+    )
+    .unwrap_err();
+    assert!(refused.contains("is not in the design"), "{refused}");
+}

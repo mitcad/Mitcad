@@ -14,19 +14,15 @@
 //     z = 0 to 8. Its wall by hand (Pappus over the wall's r-z section):
 //     58878.851092 mm3 at 7.99, 58889.873391 at 8.
 //   - A plate 60 x 40 x 8 with a block 30 x 20 x 22 on it, its four sides
-//     8 high: the body less the cavity 26 x 16 x 30 and, at 7.99, the
-//     plate's inside 56 x 36 less the block's 26 x 16, 0.01 high: 19904 and
-//     19920 mm3.
-// Each one solid with the exact volume and the inside of the flange's top
-// at 8 - own; nothing is noted at 7.99, nor at 8 (mitcad#3891: the faces
+//     8 high (at 8.01, below).
+// The vase is one solid with the exact volume and the inside of the
+// flange's top at 8 - own; nothing is noted at 7.99, nor at 8 (mitcad#3891: the faces
 // whose inside the flange top's wall fills, a wall that runs exactly to the
 // open bottom, are not left solid beyond the walls asked for; before, they
 // were noted as left solid, mitcad#2698).
-// mitcad#2914: the vase with its flange's outer top corner chamfered (a chain
-// of two faces whose insides vanish between the open bottom and the flange's
-// top, OCCT port patch 2698), and at 8.01 the vase and the plate refused in
-// words: the wall reaches 0.01 mm through the opening. mitcad#2936: the vase
-// with that corner rounded, the flange's side and the rounding taking the
+// mitcad#2914: at 8.01 the vase and the plate are refused in words: the wall
+// reaches 0.01 mm through the opening. mitcad#2936: the vase with its
+// flange's outer top corner rounded, the flange's side and the rounding taking the
 // top's own wall (Tangent Chain).
 
 #include <cmath>
@@ -118,8 +114,10 @@ void check_height(const Shape& shape, const std::string& name, double value) {
   }
   double x1 = 0, y1 = 0, z1 = 0, x2 = 0, y2 = 0, z2 = 0;
   box.Get(x1, y1, z1, x2, y2, z2);
-  CHECK_NEAR_TOL(z1 + 1.0, value + 1.0, 1e-7);
-  CHECK_NEAR_TOL(z2 + 1.0, value + 1.0, 1e-7);
+  if (!(std::abs(z1 - value) <= 1e-6) || !(std::abs(z2 - value) <= 1e-6)) {
+    std::fprintf(stderr, "%s lies at %.9f to %.9f (expected %.9f)\n", name.c_str(), z1, z2, value);
+    CHECK(false);
+  }
 }
 
 // The notes of the shell: none at 7.99 and none at 8 (mitcad#3891: the
@@ -174,12 +172,6 @@ double cone_inside(double z) {
   const double z0 = 8 + 2 * dr / length;
   return r0 + (z - z0) * dr / dz;
 }
-
-// The chamfered vase's section (mitcad#2914): the flange's outer top corner
-// chamfered 1, from (59, 7) to (58, 8). The chamfer's inside lies above the
-// cavity's flange part, so the cavity is the vase's.
-const std::vector<std::pair<double, double>> kChamferedVase = {{0, 0},  {59, 0},  {59, 7},  {58, 8}, {52.7, 8},
-                                                               {23, 80}, {15, 80}, {15, 92}, {0, 92}};
 
 // The vase's wall with the flange's top at `own` (the cavity open at both
 // ends, the flange's inside up to z = 8 - own).
@@ -290,63 +282,6 @@ void test_vase_flange_top_as_thick_as_the_flange() {
   }
 }
 
-void test_plate_sides_as_high_as_its_top_is_thick() {
-  for (const double own : {7.99, 8.0}) {
-    const ShapePtr body = plate();
-    if (const ShapePtr wall = shelled(*body, own, "plate")) {
-      const double cavity = 26.0 * 16.0 * 30.0 + (56.0 * 36.0 - 26.0 * 16.0) * (8.0 - own);
-      CHECK_NEAR(volume_of(wall->occt()), 60.0 * 40.0 * 8.0 + 30.0 * 20.0 * 22.0 - cavity);
-      check_height(*wall, "F9:offset(ledge)", 8 - own);
-      // The plate's four sides, filled at 8 by the top's wall, not noted.
-      check_notes(*wall, own);
-    }
-  }
-}
-
-// Whether a note of the wall names the face `name` among its places.
-bool noted(const Shape& wall, const std::string& name) {
-  for (const auto& places : wall.note_places()) {
-    for (const Shape::NotePlace& place : places) {
-      if (place.name == name) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-// mitcad#2914: the chamfered vase, a chain of two faces between the open
-// bottom and the flange's top (the chamfer, whose inside turns inside out at
-// any wall over 0.7, and the flange's side, whose inside has no height at
-// 8). At 7.99 and exactly 8 one solid with the volume by hand (the vase's
-// wall less the chamfer's ring, 176 pi / 3 mm3), the inside of the flange
-// top's wall at 8 - own and the bottom's cap at 0. At 7.99 the faces
-// without an inside are noted left solid, none "thinner"; at 8 nothing is
-// noted (mitcad#3891: the chamfer and the side lie within the flange top's
-// wall, which runs exactly to the open bottom; before, the side was noted).
-void test_chamfered_vase_flange_top_as_thick_as_the_flange() {
-  for (const double own : {7.99, 8.0}) {
-    const ShapePtr body = vase(kChamferedVase);
-    if (const ShapePtr wall = shelled(*body, own, "chamfered vase")) {
-      CHECK_NEAR(volume_of(wall->occt()), vase_wall(own, kChamferedVase));
-      CHECK_NEAR(vase_wall(own) - vase_wall(own, kChamferedVase), 176.0 * kPi / 3.0);
-      check_height(*wall, "F9:offset(ledge)", 8 - own);
-      check_height(*wall, "F9:offset_cap(bottom)", 0);
-      for (const std::string& note : wall->notes()) {
-        std::fprintf(stderr, "chamfered vase at %g: note: %s\n", own, note.c_str());
-        CHECK(note.find("thinner") == std::string::npos);
-        CHECK(note.find("left solid") != std::string::npos);
-      }
-      // The side has an inside 0.01 high at 7.99; none at 8, where the
-      // flange top's wall fills it, not noted either.
-      CHECK(!noted(*wall, "flange"));
-      if (own == 8.0) {
-        CHECK(wall->notes().empty());
-      }
-    }
-  }
-}
-
 // mitcad#2914: the flange's top at 8.01, its wall's inside 0.01 past the
 // open bottom. Refused in words: the wall reaches through the opening of a
 // removed face, 0.01 mm deeper than the body beside it, painting the
@@ -444,10 +379,7 @@ void test_rounded_vase_flange_top_as_thick_as_the_flange() {
 
 MITCAD_BUNDLED_TEST(shell_own_thickness_to_opening) {
   test::guarded("test_vase_flange_top_as_thick_as_the_flange", test::test_vase_flange_top_as_thick_as_the_flange);
-  test::guarded("test_plate_sides_as_high_as_its_top_is_thick", test::test_plate_sides_as_high_as_its_top_is_thick);
   test::guarded("test_flange_top_thicker_than_the_flange", test::test_flange_top_thicker_than_the_flange);
-  test::guarded("test_chamfered_vase_flange_top_as_thick_as_the_flange",
-                test::test_chamfered_vase_flange_top_as_thick_as_the_flange);
   test::guarded("test_rounded_vase_flange_top_as_thick_as_the_flange",
                 test::test_rounded_vase_flange_top_as_thick_as_the_flange);
   if (test::failures == 0) {

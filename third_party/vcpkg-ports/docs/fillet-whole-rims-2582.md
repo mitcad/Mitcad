@@ -138,8 +138,7 @@ with it:
 
 Tests: `geometry.port.2582` (OCCT alone, the cases above),
 `cli.fillet_whole_rims` (the three designs made from commands, each at its
-size without a note) and `cli.fillet_whole_rims_reported` (the reporter's
-designs, skipped without them). The lab's shared set (57 cases): only this
+size without a note). The lab's shared set (57 cases): only this
 case differs. OCCT's groups blend, chamfer and offset against the chain
 without the patch: 1353 same, 167 failing in both, nothing fixed, broken,
 changed or random. With mitcad#2666's extension: the shared set (64

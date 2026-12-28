@@ -65,6 +65,7 @@ expect-near ${startZ} 20 1e-6 1e-6
 mark
 dblclick-logged '^Timeline CurveOnFace1 at '
 wait-log '^Editing F3 with Curve on Face' 30
+wait-log '^Curve on Face: loaded 3 points, start free, end free$' 30
 wait-log '^Preview Curve on Face: ok' 60
 wait-idle 30
 mark

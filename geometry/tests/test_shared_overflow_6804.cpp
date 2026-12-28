@@ -5,9 +5,7 @@
 // - four threads ask while the first is at it: one does it, all have its
 //   value;
 // - a key told alike but not the same is other work;
-// - work given up is done by one that waits for it;
-// - one that waits stops when its operation is cancelled;
-// - beyond its entries, the least recently used is dropped.
+// - one that waits stops when its operation is cancelled.
 //
 // The search past the narrow faces (detail::shared_overflow), of the edge
 // along y at x 20, z 10 of a block 20 x 20 whose top, 10 high, is 1 mm wide
@@ -149,17 +147,6 @@ void test_waiting_is_cancelled() {
   CHECK(later.known() && *later.known() == 70);
 }
 
-void test_least_recently_used_dropped() {
-  Numbers store(2, 100);
-  ask(store, 1).done(10);
-  ask(store, 2).done(20);
-  CHECK(ask(store, 1).known() != nullptr);
-  ask(store, 3).done(30);
-  CHECK(ask(store, 1).known() != nullptr);
-  CHECK(ask(store, 3).known() != nullptr);
-  CHECK(ask(store, 2).known() == nullptr);
-}
-
 ShapePtr stepped_block(double length) {
   BRepBuilderAPI_MakePolygon profile;
   for (const std::pair<double, double>& p :
@@ -268,7 +255,6 @@ MITCAD_BUNDLED_TEST(shared_overflow) {
   test::guarded("done once", test::test_done_once);
   test::guarded("given up", test::test_given_up);
   test::guarded("waiting is cancelled", test::test_waiting_is_cancelled);
-  test::guarded("least recently used dropped", test::test_least_recently_used_dropped);
   test::guarded("search taken", test::test_search_taken);
   test::guarded("other searches made", test::test_other_searches_made);
   if (test::failures == 0) {

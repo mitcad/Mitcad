@@ -7,8 +7,7 @@
 # beyond a ball's reach of those edges, the same material for every pick.
 # The archive and the design in it are found by their content ids
 # (tests/fillet-cross-boss-reported-test.cmake); skipped without
-# `cloud-1663/` under MITCAD_MITCAD_REPORTED. The part rebuilt from the
-# report's drawing is the second test of geometry.port.4147.
+# `cloud-1663/` under MITCAD_MITCAD_REPORTED.
 target_sources(test_core_bridge PRIVATE tests/test_fillet_cross_boss_reported.cpp)
 add_test(NAME core.fillet_cross_boss_reported
   COMMAND "${CMAKE_COMMAND}" "-DTEST=$<TARGET_FILE:test_core_bridge>"

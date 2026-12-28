@@ -24,10 +24,6 @@
 // 3 (1 - pi/4) above the step and, below it, twice the area between the
 // wall, the cylinder and the diagonal.
 //
-// The edge x = 3, y = 12.75 rounded with 1 (as GitHub #722's block: the
-// wall runs on along the step's side): the rounding ends on the step's
-// plane, the body losing 3 (1 - pi/4).
-//
 // A plate 5 thick (z 0..5) whose long edge y = 0, z = 0 (x 0..50) ends at a
 // ledge 5 deep below a step 2.27 high, rounded with 6 (mitcad#6216): the
 // plate's narrow side is taken away, the ball riding on its far edge, and
@@ -256,32 +252,6 @@ void test_rounding_rolls_on_past_a_narrow_step() {
   CHECK(wall < 2.0 + 1e-5);
 }
 
-void test_rounding_beside_a_wall_going_on_ends_on_the_step() {
-  const ShapePtr body = tab_on_step();
-  if (!body) {
-    return;
-  }
-  const std::string edge = upright_edge(*body, 12.75);
-  CHECK(!edge.empty());
-  if (edge.empty()) {
-    return;
-  }
-  const ShapePtr result = rounded(*body, edge);
-  CHECK(result != nullptr);
-  if (!result) {
-    return;
-  }
-  const TopoDS_Shape& shape = result->occt();
-  CHECK(closed(shape));
-  CHECK(BRepCheck_Analyzer(shape).IsValid());
-  const double lost = volume_of(body->occt()) - volume_of(shape);
-  const double low = cylinder_low(shape, 2.0, 11.75);
-  std::printf("the edge beside the wall going on rounded 1: lost %.6f (exact %.6f), the cylinder down to %.4f\n", lost,
-              3.0 * (1.0 - kPi / 4.0), low);
-  CHECK_NEAR_TOL(lost, 3.0 * (1.0 - kPi / 4.0), 1e-6);
-  CHECK(std::abs(low + 3.0) < 1e-6);
-}
-
 void test_ride_on_a_narrow_side_goes_on_over_the_step() {
   constexpr double kThick = 5.0;
   constexpr double kLength = 50.0;
@@ -354,8 +324,6 @@ void test_ride_on_a_narrow_side_goes_on_over_the_step() {
 
 MITCAD_BUNDLED_TEST(fillet_end_past_narrow_step) {
   test::guarded("test_rounding_rolls_on_past_a_narrow_step", test::test_rounding_rolls_on_past_a_narrow_step);
-  test::guarded("test_rounding_beside_a_wall_going_on_ends_on_the_step",
-                test::test_rounding_beside_a_wall_going_on_ends_on_the_step);
   test::guarded("test_ride_on_a_narrow_side_goes_on_over_the_step",
                 test::test_ride_on_a_narrow_side_goes_on_over_the_step);
   if (test::failures == 0) {

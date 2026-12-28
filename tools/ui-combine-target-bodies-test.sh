@@ -73,19 +73,18 @@ not_new() {
   echo "ok   $2"
 }
 
-# The rules (F1) of the root: 1 mm sheet, as cli.combine_target_bodies_cut.
-# Cover (C1, O1): a 60 x 30 face (F3.b0, F2's rectangle) at x in [0, 60],
-# y in [5, 35], z in [0, 1], a flange at 70 degrees on its far edge (F4).
-# Bracket (C2): a block of 30 x 30 x 10 (F5.b0) at x in [80, 110], y in
-# [5, 35], placed at the origin (Bracket:1, O2) and 40 along X (Bracket:2,
-# O3). The root, active: Plate (F6.b0) at x in [160, 190], Spare (F7.b0)
-# at x in [200, 230], both 30 x 30 x 10 like the block, and the tool
-# (F8.b0), a bar of 250 x 10 x 60 at x in [-10, 240], y in [0, 10]: it
-# takes the strip y in [5, 10] off each body. Each body's middle lies
-# outside the bar, so a click there in the top view picks that body.
-# Body names in timeline order: Cover the sheet and Bracket the block
-# (each its component's only body, named after it, mitcad#5791), Body1
-# the Plate, Body2 the Spare, Body3 the tool.
+# The rules (F1) of the root: 1 mm sheet. Cover (C1, O1): a 60 x 30 face
+# (F3.b0, F2's rectangle) at x in [0, 60], y in [5, 35], z in [0, 1], a
+# flange at 70 degrees on its far edge (F4). Bracket (C2): a block of 30 x
+# 30 x 10 (F5.b0) at x in [80, 110], y in [5, 35], placed at the origin
+# (Bracket:1, O2) and 40 along X (Bracket:2, O3). The root, active: Plate
+# (F6.b0) at x in [160, 190], Spare (F7.b0) at x in [200, 230], both 30 x
+# 30 x 10 like the block, and the tool (F8.b0), a bar of 250 x 10 x 60 at x
+# in [-10, 240], y in [0, 10]: it takes the strip y in [5, 10] off each
+# body. Each body's middle lies outside the bar, so a click there in the
+# top view picks that body. Body names in timeline order: Cover the sheet
+# and Bracket the block (each its component's only body, named after it,
+# mitcad#5791), Body1 the Plate, Body2 the Spare, Body3 the tool.
 R='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 cat > "$WORK/model.json" << EOF
 [

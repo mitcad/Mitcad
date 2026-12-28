@@ -31,7 +31,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::ThreadChamferEnds;
+use super::{ThreadChamferEnds, ThreadScale};
 use crate::features::EvalContext;
 use crate::features::thread_table::{ThreadData, ThreadStandard};
 use crate::kernel::Kernel;
@@ -359,6 +359,20 @@ impl ThreadUndercut {
         data: &ThreadData,
         internal: bool,
     ) -> Result<UndercutSize, String> {
+        self.scaled_size_of(ctx, data, internal, ThreadScale::NONE)
+    }
+
+    /// [`ThreadUndercut::size_of`] on a copy scaled by `scale`, whose thread
+    /// is of `data` (mitcad#6741): the diameter given is scaled with the
+    /// copy's diameters and the width given along its axis; the radius given
+    /// with the smaller of the two, so that it keeps its room.
+    pub(crate) fn scaled_size_of<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        data: &ThreadData,
+        internal: bool,
+        scale: ThreadScale,
+    ) -> Result<UndercutSize, String> {
         if !internal && self.form == UndercutForm::Short {
             return Err(
                 "the short undercut is for tapped holes: an external thread's undercut has one \
@@ -367,9 +381,9 @@ impl ThreadUndercut {
             );
         }
         let table = table_size(data, internal, self.form);
-        let mut value = |id: Option<ParamId>, row: Option<f64>| -> Result<f64, String> {
+        let mut value = |id: Option<ParamId>, row: Option<f64>, by: f64| -> Result<f64, String> {
             match (id, row) {
-                (Some(id), _) => ctx.param(id),
+                (Some(id), _) => Ok(ctx.param(id)? * by),
                 (None, Some(row)) => Ok(row),
                 (None, None) => Err(
                     "the undercut table has no row for this thread's pitch: give the undercut's \
@@ -379,10 +393,14 @@ impl ThreadUndercut {
             }
         };
         let size = UndercutSize {
-            width: value(self.width, table.map(|t| t.width))?,
-            diameter: value(self.diameter, table.map(|t| t.diameter))?,
-            radius: value(self.radius, table.map(|t| t.radius))?,
-            angle: value(self.angle, Some(DEFAULT_UNDERCUT_ANGLE))?,
+            width: value(self.width, table.map(|t| t.width), scale.along)?,
+            diameter: value(self.diameter, table.map(|t| t.diameter), scale.diameters)?,
+            radius: value(
+                self.radius,
+                table.map(|t| t.radius),
+                scale.along.min(scale.diameters),
+            )?,
+            angle: value(self.angle, Some(DEFAULT_UNDERCUT_ANGLE), 1.0)?,
         };
         check_undercut_size(&size)?;
         Ok(size)

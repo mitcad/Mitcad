@@ -47,6 +47,16 @@ QStringList MaterialTargets::perBody() const {
   return list;
 }
 
+QString MaterialTargets::sourceComponent() const {
+  const QString only = bodies.isEmpty() ? QString() : bodies.first().component;
+  for (const MaterialTargetBody& body : bodies) {
+    if (body.component != only) {
+      return sourceLink;
+    }
+  }
+  return only.isEmpty() ? sourceLink : only;
+}
+
 MaterialTargets readMaterialTargets(const QJsonObject& answer) {
   MaterialTargets targets;
   if (!answer.value(QStringLiteral("bodies")).isArray()) {

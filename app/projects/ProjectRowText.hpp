@@ -60,4 +60,10 @@ QString elideMiddle(const QString& text, const QFontMetrics& metrics, int width)
 // A design's name as the panel shows it: its file's name without .mitcad.
 QString designDisplayName(const QString& path);
 
+// A row's key ("Shop", "Shop/parts/", "Shop/parts/gear.mitcad", "Shop
+// (new)" while a name is typed below it) for a log line, its names marked
+// for a report's masker (mcp/LogNames.hpp, mitcad#7044): a project's as a
+// project, a path as a file's. The key itself without the log ring.
+QString loggedRowKey(const QString& key);
+
 } // namespace mitcad

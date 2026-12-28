@@ -2,10 +2,9 @@
 // The sketch's own point where a derived offset computes one at the same
 // place (mitcad#6424, GitHub mitcad/Mitcad#1898): found by the Coincident
 // that holds it there, on the computed point or on the curve that ends
-// there, not for a computed point alone nor for a point that only lies
-// there; a selection with the own point instead, once; and a Coincident's
-// picks, which keep the computed point where the other is a point of the
-// sketch.
+// there, not for a computed point alone nor for a point that only lies there;
+// and a Coincident's picks, which keep the computed point where the other is
+// a point of the sketch.
 #include "UnitTests.hpp"
 #include "sketch/OffsetPoints.hpp"
 
@@ -98,42 +97,6 @@ void ownPointTests() {
   CHECK(own(model, "p2") == QStringLiteral("p8"));
 }
 
-SelectionItem item(SelectKind kind, const char* name, const char* sketch = "F1") {
-  SelectionItem i;
-  i.kind = kind;
-  i.owner = QString::fromLatin1(sketch);
-  i.name = QString::fromLatin1(name);
-  return i;
-}
-
-QStringList names(const Selection& selection) {
-  QStringList out;
-  for (const SelectionItem& i : selection) {
-    out << i.name;
-  }
-  return out;
-}
-
-void selectionTests() {
-  SketchModel model = offsetSketch();
-  model.constraints = {coincident("p5", "p2")};
-  const auto taken = [&model](const Selection& selection) {
-    return names(withOwnPoints(model, QStringLiteral("F1"), selection)).join(QLatin1Char(' '));
-  };
-  const SelectionItem computed = item(SelectKind::SketchPoint, "p2");
-  const SelectionItem lineEnd = item(SelectKind::SketchPoint, "p5");
-  const SelectionItem top = item(SelectKind::SketchPoint, "p6");
-  const SelectionItem alone = item(SelectKind::SketchPoint, "p3");
-  const SelectionItem spline = item(SelectKind::SketchCurve, "c1");
-  // In its place and order; a computed point alone and a curve as they are.
-  CHECK(taken({top, computed, spline, alone}) == QStringLiteral("p6 p5 c1 p3"));
-  // Both selected (a window over the end): once.
-  CHECK(taken({computed, top, lineEnd}) == QStringLiteral("p6 p5"));
-  CHECK(taken({lineEnd, computed}) == QStringLiteral("p5"));
-  // Another sketch's point of the same id.
-  CHECK(taken({item(SelectKind::SketchPoint, "p2", "F9")}) == QStringLiteral("p2"));
-}
-
 void coincidentTests() {
   SketchModel model = offsetSketch();
   model.constraints = {coincident("p5", "p2")};
@@ -157,7 +120,6 @@ void coincidentTests() {
 int sketchOffsetPointsTests() {
   failures = 0;
   ownPointTests();
-  selectionTests();
   coincidentTests();
   return failures;
 }

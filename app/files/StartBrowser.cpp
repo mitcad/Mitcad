@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "StartBrowser.hpp"
 
+#include <algorithm>
+
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
@@ -329,6 +331,22 @@ QString renamedDesignPath(const Card& card, const QString& typed) {
   }
   const QString folder = card.projectPath.section(QLatin1Char('/'), 0, -2);
   return folder.isEmpty() ? name + kDesignSuffix : folder + QLatin1Char('/') + name + kDesignSuffix;
+}
+
+QString movedDesignPath(const Card& card, const QString& root, const QString& folder,
+                        const QVector<ProjectRow>& projects) {
+  if (!designEditable(card, projects) || !samePath(card.projectRoot, root) ||
+      !placeExists(projects, {card.projectRoot, folder})) {
+    return {};
+  }
+  const ProjectRow* project = findProject(projects, card.projectRoot);
+  const bool listed = std::any_of(project->designs.cbegin(), project->designs.cend(),
+                                  [&card](const ProjectDesignRow& design) { return design.path == card.projectPath; });
+  if (!listed || card.projectPath.section(QLatin1Char('/'), 0, -2) == folder) {
+    return {};
+  }
+  const QString name = lastPart(card.projectPath);
+  return folder.isEmpty() ? name : folder + QLatin1Char('/') + name;
 }
 
 bool foldersEditable(const QString& root, const QVector<ProjectRow>& projects) {

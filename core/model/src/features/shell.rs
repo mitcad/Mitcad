@@ -583,6 +583,17 @@ pub const GEOMETRY_REFUSALS: [&str; 4] = [
     "shell failed; the wall was built, but the geometry kernel raised an error while checking that the body is hollow inside it",
 ];
 
+/// What the geometry says of a shell's wall built with faces that cross each
+/// other (its refusal) or cannot be drawn (its notes), which the kernel's
+/// checker passes, and of a wall whose offset faces do not close up
+/// (`wall_crossing.hpp`, mitcad#6761), listed as [`GEOMETRY_REFUSALS`] are.
+pub const GEOMETRY_WALL_CHECKS: [&str; 4] = [
+    "shell failed; the inside of the wall would cross itself where the walls of the painted faces meet",
+    "the geometry kernel built the wall of a face broken, so it cannot be drawn there; try another wall thickness",
+    "the geometry kernel built the walls of some faces broken, so they cannot be drawn there; try another wall thickness",
+    "shell failed; the offset faces do not close up, most likely along the painted edges: the angle between the faces there fades out towards an end of the edge, which the geometry kernel's offset often cannot follow",
+];
+
 #[cfg(test)]
 mod tests {
     //! Faces with their own thickness (mitcad#2443) with the mock kernel:
@@ -685,6 +696,21 @@ mod tests {
             assert!(
                 geometry.contains(&format!("\"{refusal}\"")),
                 "the geometry no longer says \"{refusal}\""
+            );
+        }
+    }
+
+    /// So is each message of a wall with faces that cross or cannot be drawn
+    /// (mitcad#6761).
+    #[test]
+    fn the_listed_wall_checks_are_the_geometrys() {
+        let geometry = crate::test_support::joined_literals(include_str!(
+            "../../../../geometry/src/wall_crossing.hpp"
+        ));
+        for said in super::GEOMETRY_WALL_CHECKS {
+            assert!(
+                geometry.contains(&format!("\"{said}\"")),
+                "the geometry no longer says \"{said}\""
             );
         }
     }

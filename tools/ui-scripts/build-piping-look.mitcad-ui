@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: MIT
+# Look pictures of Piping's panel (mitcad#7161) on build-piping.json, the
+# test library already on the computer. Run by tools/ui-build-piping-look.sh,
+# once for each layout, theme and text size.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 1150
+wait-idle
+wait-log '^Piping: shown$|^Ribbon groups of BUILD: .*PIPING|^Piping libraries here: test-piping ' 20
+ribbon-tab BUILD
+command view.fit
+wait-idle
+
+# As it opens: Stainless steel, with joints and shapes it lacks dimmed, the
+# free ends marked in the view.
+mark
+command build.piping
+wait-log '^Piping opened: ' 20
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/piping-1-opened.png'
+
+# Several components, standards and suppliers left.
+mark
+qt-choice input_joint 'Press'
+qt-choice input_shape 'Coupling'
+wait-log '^Inspect Piping: .*, coupling, ' 20
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/piping-2-components.png'
+
+# An elbow on the pipe's end: Other End, its ring, the size by the end.
+mark
+qt-choice input_shape 'Elbow 90'
+click-logged '^Panel Piping input connect_to at '
+wait-idle
+click-view-point 0,0,500
+wait-log '^Inspect Piping: .*, elbow_90, size 22: .* on Press pipe 22:1 end_b, ' 30
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/piping-3-elbow.png'
+mark
+key Return
+wait-log '^Piping placed ' 60
+wait-idle 30
+
+# A pipe from it: Length and To, its arrow.
+mark
+qt-choice input_shape 'Pipe'
+wait-log '^Inspect Piping: .*, pipe, size 22: .*, length ' 30
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/piping-4-pipe.png'
+
+# A refusal in words: the ends of two ways of joining.
+mark
+click-logged '^Panel Piping input connect_to at '
+wait-idle
+click-view-point -400,0,200
+wait-log '^Inspect Piping: failed: ' 30
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/piping-5-refused.png'
+
+# A flange with its check boxes, then placed with all that goes with it.
+mark
+qt-choice input_material 'Steel'
+qt-choice input_shape 'Flange'
+wait-log '^Inspect Piping: Steel, welded, flange, ' 30
+wait-idle
+click-logged '^Panel Piping input flange_set at '
+wait-idle
+click-logged '^Panel Piping input weld_seam at '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/piping-6-flange.png'
+mark
+key Return
+wait-log '^Piping placed Weld neck flange' 60
+wait-idle 60
+key Escape
+wait-idle
+command view.fit
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/piping-7-placed.png'
+
+# The edit of a placed pipe.
+mark
+dblclick-pick 'face [^ ]+ in O3 '
+wait-log '^Piping edits ' 20
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/piping-8-edit.png'
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'

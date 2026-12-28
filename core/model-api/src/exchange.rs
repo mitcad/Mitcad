@@ -3,23 +3,26 @@
 //! (see `reference/import-export.md`).
 
 use mitcad_model_commands::prelude::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
 use super::import_to_origin::{ImportedHere, move_to_origin};
-use mitcad_model::Document;
+use super::step_annotations::{Gathered, add_imported, gathered, left_by_schema, written_json};
+use super::wing_structures::WingStructuresOps;
 use mitcad_model::exchange::{
-    BedChoice, Coordinates, ExportFormat, ExportOptions, ExportPlacement, Imported, LengthUnit,
-    OnBed, PlateFiles, ReadOptions, Refinement, Settle, StepSchema,
+    BedChoice, Coordinates, ExportFormat, ExportOptions, ExportPlacement, Imported,
+    ImportedAnnotations, LengthUnit, OnBed, PlateFiles, ReadOptions, Refinement, Settle,
+    StepSchema,
 };
 use mitcad_model::exchange::{ImportStructure, ImportedComponent, ImportedFile};
 use mitcad_model::features::FeatureDef;
 use mitcad_model::ids::{BodyUid, FeatureUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::transform::Transform;
+use mitcad_model::{Document, REFERENCE_WING};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -50,12 +53,23 @@ pub(super) struct ImportFileCommand {
     /// lowest point to Z = 0, in the import's undo step.
     #[serde(default)]
     to_origin: bool,
+    /// STEP AP242 (mitcad#7236): the annotations the file has as data, on
+    /// the bodies it brings (by default true).
+    #[serde(default)]
+    annotations: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ExportCommand {
     path: String,
+    /// STEP AP242 (mitcad#7236): the design's annotations as data and as
+    /// pictures (by default true), the hidden ones with
+    /// `hidden_annotations`.
+    #[serde(default)]
+    annotations: Option<bool>,
+    #[serde(default)]
+    hidden_annotations: bool,
     /// Bodies at the marker by uid or name; all when left out.
     #[serde(default)]
     bodies: Vec<String>,
@@ -789,7 +803,19 @@ fn import_file<K: Kernel>(
     let wrap = command
         .wrap
         .unwrap_or_else(|| doc.import_wraps_by_default(&command.path));
-    let (imported, wrapper) = if wrap {
+    let mut annotations = ImportedAnnotations::default();
+    let (imported, wrapper) = if command.annotations != Some(false) {
+        // With its annotations (mitcad#7236), which go on what it brings.
+        let (imported, wrapper, found) = doc.import_file_annotated(
+            &command.path,
+            &options,
+            command.name.as_deref(),
+            command.structure,
+            wrap,
+        )?;
+        annotations = found;
+        (imported, wrapper)
+    } else if wrap {
         let (imported, wrapper) = doc.import_file_wrapped(
             &command.path,
             &options,
@@ -860,6 +886,13 @@ fn import_file<K: Kernel>(
         }
         doc.merge_undo(depth, &label);
         out["repeated_parts"] = super::components::repeated_parts_json(&found);
+    }
+    // The file's annotations (mitcad#7236), last: on the bodies where they
+    // ended up, in the import's undo step.
+    let label = doc.undo_label().unwrap_or("Import").to_owned();
+    if let Some(added) = add_imported(doc, &annotations, &label)? {
+        doc.merge_undo(depth, &label);
+        out["annotations"] = added;
     }
     Ok(out)
 }
@@ -936,7 +969,7 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
         for (body, color) in &command.colors {
             if !color.iter().all(|c| (0.0..=1.0).contains(c)) {
                 return Err(ApiError(format!(
-                    "the colour of {body} must have components from 0 to 1"
+                    "the color of {body} must have components from 0 to 1"
                 )));
             }
             colors.insert(self.body_by_uid_or_name(body)?, *color);
@@ -1065,7 +1098,22 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
         }
         let job: Vec<Option<String>> = print_materials.values().cloned().collect();
         mitcad_model::print_files::check_job(&job).map_err(ApiError)?;
+        // The annotations (mitcad#7236): STEP AP242 has a place for them.
+        let ap242 = format == ExportFormat::Step && command.schema == StepSchema::Ap242;
+        if command.annotations == Some(true) && !ap242 {
+            return Err(ApiError(
+                "annotations are written to STEP AP242 files only: no other format or schema \
+                 written here has a place for them"
+                    .to_owned(),
+            ));
+        }
+        let mut annotated = if ap242 && command.annotations != Some(false) {
+            gathered(self, command.hidden_annotations)
+        } else {
+            Gathered::default()
+        };
         let placement = ExportPlacement {
+            annotations: std::mem::take(&mut annotated.list),
             coordinates,
             within,
             on_bed,
@@ -1090,22 +1138,10 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
         };
         let mut exported =
             self.export_bodies(&command.path, &bodies, &options, &colors, &placement)?;
-        // Decals (mitcad#2244): the formats that carry appearances do not
-        // write them yet, and the report says so.
-        if matches!(format, ExportFormat::ThreeMf | ExportFormat::Usdz) {
-            let left_out = super::decals::left_out(self, &exported.bodies);
-            if !left_out.is_empty() {
-                exported.warnings.push(format!(
-                    "decals are not written to {} files: {} left out",
-                    if format == ExportFormat::Usdz {
-                        "USDZ"
-                    } else {
-                        "3MF"
-                    },
-                    left_out.join(", ")
-                ));
-            }
-        }
+        // Decals (mitcad#2244): the formats that carry colours do not write
+        // them yet, and the report says so.
+        let without_decals = super::decals::not_written(self, format, &exported.bodies);
+        exported.warnings.extend(without_decals.clone());
         let mut result =
             json!({"path": command.path, "format": format.as_str(), "bodies": exported.bodies});
         if format == ExportFormat::ThreeMf {
@@ -1200,6 +1236,15 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
                 result["warnings"] = json!(exported.warnings);
             }
         }
+        // The decals left out of a CAD or mesh file (mitcad#7204); the
+        // formats below give all their warnings.
+        if matches!(
+            format,
+            ExportFormat::Step | ExportFormat::Iges | ExportFormat::Obj
+        ) && let Some(warning) = without_decals
+        {
+            result["warnings"] = json!([warning]);
+        }
         // What prints otherwise than its print appearance says
         // (mitcad#6169).
         if format == ExportFormat::Stl && !exported.warnings.is_empty() {
@@ -1225,6 +1270,23 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
                     "moved": animation.moved,
                 });
             }
+        }
+        // The annotations written and why others are not (mitcad#7236).
+        if ap242 {
+            let mut warnings = Vec::new();
+            if let Some(annotations) =
+                written_json(&annotated, &exported.annotations, &mut warnings)
+            {
+                result["annotations"] = annotations;
+                if !warnings.is_empty() {
+                    result["warnings"] = json!(warnings);
+                }
+            }
+        } else if format == ExportFormat::Step
+            && command.annotations.is_none()
+            && let Some(warning) = left_by_schema(self)
+        {
+            result["warnings"] = json!([warning]);
         }
         // The bodies as one part (mitcad#5564): what was joined and what
         // went in as it is.
@@ -1279,6 +1341,33 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
             result["files"] = json!(files);
             result["warnings"] = json!(exported.warnings);
         }
+        // The wings that are only references, when every body was to be
+        // written (mitcad#7196); of the bodies shown or placed in an
+        // occurrence, those that are.
+        if bodies.is_empty() {
+            let placed = if let Some(name) = &placement.display_state {
+                Some(self.display_state_instances(name)?)
+            } else if placement.visible {
+                Some(self.shown_instances())
+            } else {
+                placement.within.as_ref().map(|_| self.instances())
+            };
+            let asked: Option<BTreeSet<BodyUid>> = placed.map(|placed| {
+                let within = placement.within.as_deref().unwrap_or_default();
+                placed
+                    .iter()
+                    .filter(|i| i.path.starts_with(within))
+                    .map(|i| i.body)
+                    .collect()
+            });
+            let left_out: Vec<BodyUid> = self
+                .reference_wing_bodies()
+                .into_iter()
+                .filter(|body| asked.as_ref().is_none_or(|asked| asked.contains(body)))
+                .filter(|body| !exported.bodies.contains(body))
+                .collect();
+            self.tell_left_out(&left_out, &mut result);
+        }
         with_shown_warnings(&mut result, &exported.keyed_warnings);
         Ok(result)
     }
@@ -1328,7 +1417,7 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
         for (body, color) in &command.colors {
             if !color.iter().all(|c| (0.0..=1.0).contains(c)) {
                 return Err(ApiError(format!(
-                    "the colour of {body} must have components from 0 to 1"
+                    "the color of {body} must have components from 0 to 1"
                 )));
             }
             colors.insert(self.body_by_uid_or_name(body)?, *color);
@@ -1357,7 +1446,13 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
                 check(&text(file)).map_err(ApiError)?;
             }
         }
-        let exported = plan.write()?;
+        let mut exported = plan.write()?;
+        // Its bodies' colours are written, their decals not (mitcad#7204).
+        exported.warnings.extend(super::decals::not_written(
+            self,
+            ExportFormat::Urdf,
+            &exported.bodies,
+        ));
         Ok(json!({
             "path": command.path,
             "format": "urdf",
@@ -1371,7 +1466,14 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
             "skipped": exported
                 .skipped
                 .iter()
-                .map(|(uid, why)| json!({"body": uid, "name": self.body_name(*uid), "reason": why}))
+                .map(|(uid, why)| {
+                    // Marked where that is why, not where it is hidden.
+                    if why == REFERENCE_WING {
+                        self.left_out_row(*uid, why)
+                    } else {
+                        json!({"body": uid, "name": self.body_name(*uid), "reason": why})
+                    }
+                })
                 .collect::<Vec<_>>(),
             "left_out": exported
                 .left_out

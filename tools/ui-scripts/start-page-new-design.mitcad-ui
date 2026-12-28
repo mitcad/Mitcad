@@ -36,13 +36,11 @@ expect-document-window-active B
 
 # 2a. Home in Design2's tab, Design1's card: Design1's tab shown (it never
 # showed its page); Design2's tab stays on its page.
-sleep 300
 mark
 click-logged '^Ribbon tab START at '
 wait-log '^Start page shown$' 10
 wait-log '^Start page card Design1\.mitcad at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page card Design1\.mitcad at '
 expect-log '^Start page chosen: open Design1\.mitcad$'
@@ -55,13 +53,11 @@ expect-no-log '^Opened .*Design1\.mitcad$'
 
 # 2b. Home in Design1's tab, Design2's card: Design2's tab shown, its page
 # left.
-sleep 300
 mark
 click-logged '^Ribbon tab START at '
 wait-log '^Start page shown$' 10
 wait-log '^Start page card Design2\.mitcad at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page card Design2\.mitcad at '
 expect-log '^Start page chosen: open Design2\.mitcad$'
@@ -75,13 +71,11 @@ expect-document-windows 2
 expect-no-log '^Opened .*Design2\.mitcad$'
 
 # 2c. Home in Design2's tab, Design1's card: Design1's page left.
-sleep 300
 mark
 click-logged '^Ribbon tab START at '
 wait-log '^Start page shown$' 10
 wait-log '^Start page card Design1\.mitcad at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page card Design1\.mitcad at '
 expect-log '^Start page chosen: open Design1\.mitcad$'
@@ -94,13 +88,11 @@ expect-document-window-active A
 expect-document-windows 2
 
 # 2d. Home in Design1's tab, Design2's card: Design2's page left.
-sleep 300
 mark
 click-logged '^Ribbon tab START at '
 wait-log '^Start page shown$' 10
 wait-log '^Start page card Design2\.mitcad at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page card Design2\.mitcad at '
 expect-log '^Start page chosen: open Design2\.mitcad$'
@@ -114,13 +106,11 @@ expect-document-windows 2
 
 # 3. Home, the page's New Design: the page left, the name asked in sight;
 # Esc makes nothing.
-sleep 300
 mark
 click-logged '^Ribbon tab START at '
 wait-log '^Start page shown$' 10
 wait-log '^Start page action New Design at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page action New Design at '
 expect-log '^Start page chosen: New Design$'
@@ -136,12 +126,10 @@ wait-idle
 expect-no-log '^New Design: made '
 
 # 4. Home, Ctrl+N: the same; a typed name makes that design.
-sleep 300
 mark
 click-logged '^Ribbon tab START at '
 wait-log '^Start page shown$' 10
 wait-idle
-sleep 300
 mark
 key Ctrl+n
 wait-log '^New Design: in .*Shop$' 10

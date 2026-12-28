@@ -22,7 +22,7 @@ on a design view works on the view's edges
   drafted curve (`isDraftedCurve`) goes past that: the model finds it in the
   drafting.
 - They follow the drafting: after an edit in the model space and after a
-  change of the view's window or scale. One deleted there, on a layer no
+  change of the view's window, scale or turn. One deleted there, on a layer no
   longer shown or outside the window stays where it was, and the sketch's
   warnings say so.
 - **Line Type** on such a curve is refused in words: its line type is changed
@@ -34,5 +34,5 @@ arc`, `… a drafted circle`.
 Tests: `tools/ui-drawing-sketch-model-space-test.sh` (hidden Xvfb, the steps
 `tools/ui-scripts/drawing-sketch-model-space.mitcad-ui`: a drafted line and a
 circle projected, a line snapped and held to the drafted one, the drafted
-line moved, Drawing Sketch on the view), and the unit test `context_menu`
-(the item).
+line moved, Drawing Sketch on the view, the view turned and the model
+panned in it, mitcad#6837), and the unit test `context_menu` (the item).

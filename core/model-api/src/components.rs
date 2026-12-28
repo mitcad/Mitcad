@@ -5,6 +5,7 @@
 use mitcad_model_commands::prelude::*;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -12,13 +13,14 @@ use serde_json::{Map, Value, json};
 use super::ApiError;
 use super::dispatch::named_enum;
 use super::prelude::*;
-use mitcad_model::assembly::{from_rows, matrix_rows, matrix4};
+use super::wing_structures::WingStructuresOps;
+use mitcad_model::assembly::{Occurrence, from_rows, matrix_rows, matrix4};
 use mitcad_model::features::OccurrencePath;
 use mitcad_model::features::ValueInput;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, InsertOptions};
+use mitcad_model::{Document, InsertOptions, OptionsOnce, VariantFamily};
 
 /// `replace_component`'s `mount_setup` (mitcad#4374): a mounted
 /// component's replacement without a mount setup set up later, or by these
@@ -76,7 +78,7 @@ fn read_placement<'de, D: serde::Deserializer<'de>>(
 const PLACEMENT_FORMS: &str =
     "3 or 4 rows of 4 numbers, or an object with translation and rotation";
 const ROWS_FORM: &str = "3 or 4 rows of 4 numbers";
-const TRANSLATION_FORM: &str = "3 numbers in millimetres";
+const TRANSLATION_FORM: &str = "3 numbers in millimeters";
 const ROTATION_FORM: &str = "an object with axis and angle";
 const AXIS_FORM: &str = "3 numbers, not all zero";
 const ANGLE_FORM: &str = "a number in radians or an angle with its unit (\"90 deg\")";
@@ -1974,14 +1976,31 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
         let a = self.assembly();
         // Components with variants (mitcad#2691), which the Browser shows
         // as one entry.
-        let families = self.variant_families();
+        // Each component's options are configured once for all that is said
+        // of them here, and what lists all features, occurrences or linked
+        // components is gone through once (mitcad#7018).
+        let options = OptionsOnce::default();
+        let mut variants: BTreeMap<ComponentUid, Rc<VariantFamily>> = BTreeMap::new();
+        for family in self.variant_families_in(&options) {
+            let family = Rc::new(family);
+            for uid in &family.components {
+                variants.entry(*uid).or_insert_with(|| Rc::clone(&family));
+            }
+        }
+        let linked_in = a.linked_in_all();
+        let mut features_of: BTreeMap<ComponentUid, Vec<FeatureUid>> = BTreeMap::new();
+        for f in self.features() {
+            features_of.entry(f.component).or_default().push(f.uid);
+        }
+        let mut placed: BTreeMap<ComponentUid, usize> = BTreeMap::new();
+        for o in &a.occurrences {
+            if self.placement(o.uid).is_some() {
+                *placed.entry(o.component).or_default() += 1;
+            }
+        }
         let component = |uid: ComponentUid| {
             let def = a.component(uid);
-            let features: Vec<_> = self
-                .features()
-                .filter(|f| f.component == uid)
-                .map(|f| f.uid)
-                .collect();
+            let features = features_of.get(&uid).map_or(&[][..], Vec::as_slice);
             let tree = def
                 .and_then(|d| d.link.as_ref())
                 .and_then(|l| l.tree.as_ref());
@@ -1998,7 +2017,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 "library": def.and_then(|d| d.library.as_ref()),
                 "features": features,
                 "bodies": bodies,
-                "occurrences": a.occurrences_of(uid).filter(|o| self.placement(o.uid).is_some()).count(),
+                "occurrences": placed.get(&uid).copied().unwrap_or(0),
                 // Design policy (mitcad#220).
                 "policy": super::policy::policy_json(&a.policy(uid)),
             });
@@ -2022,7 +2041,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             // whether its rows are the only combinations (an open table's
             // rows are presets, mitcad#2691) and what is wrong with them;
             // null without.
-            let options_json = |o: mitcad_model::ComponentOptions| {
+            let options_json = |o: &mitcad_model::ComponentOptions| {
                 let closed = o
                     .configured
                     .as_ref()
@@ -2032,12 +2051,12 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             };
             if tree.is_some() {
                 value["link_tree"] = json!(true);
-                value["link_options"] = self
-                    .component_options(uid)
-                    .map_or(Value::Null, options_json);
+                value["link_options"] = options
+                    .of(self, uid)
+                    .map_or(Value::Null, |o| options_json(&o));
             } else if def
                 .is_some_and(|d| d.link.is_some() && d.library.is_none() && d.build.is_none())
-                && let Some(o) = self.component_options(uid).filter(|o| {
+                && let Some(o) = options.of(self, uid).filter(|o| {
                     o.config.is_some()
                         || o.configured
                             .as_ref()
@@ -2048,14 +2067,14 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 // rows (a derived part of the file, mitcad#4254) says its
                 // row the same way; one with options but no rows says
                 // nothing here.
-                value["link_options"] = options_json(o);
+                value["link_options"] = options_json(&o);
             }
             // A circuit board linked from its file: its options
             // (mitcad#2847, Board Options…).
             if let Some(board) = def.and_then(|d| d.link.as_ref()).and_then(|l| l.board) {
                 value["board"] = crate::boards::options_json(&board);
             }
-            if let Some(linked) = a.linked_in(uid) {
+            if let Some(linked) = linked_in.get(&uid) {
                 value["linked_in"] = json!(linked);
             }
             // Named by a text formula (mitcad#3861): the formula, and why
@@ -2067,10 +2086,10 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             // Inserted with options whose source keeps values per
             // occurrence (mitcad#2691): those values, and the family of
             // its variants with the entry's name.
-            if let Some(values) = self.per_occurrence_values(uid) {
+            if let Some(values) = self.per_occurrence_values_in(uid, &options) {
                 value["per_occurrence"] = json!(values);
             }
-            if let Some(family) = families.iter().find(|f| f.components.contains(&uid)) {
+            if let Some(family) = variants.get(&uid) {
                 value["variants"] = json!({"name": family.name, "components": family.components});
             }
             // The empty component of a referenced file an import did not
@@ -2099,7 +2118,12 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             // (mitcad#3547: the Browser Root's icon); null for a custom one.
             "design_preset": self.design_preset().map(|p| p.id()),
             "components": components,
-            "occurrences": self.occurrence_tree(ComponentUid::ROOT, &[], Transform::IDENTITY),
+            "occurrences": self.occurrence_tree(
+                &a.children_by_parent(),
+                ComponentUid::ROOT,
+                &[],
+                Transform::IDENTITY,
+            ),
         })
     }
 
@@ -2148,6 +2172,8 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             if let Some(source) = self.machined_occurrences().replaced_by(i.body) {
                 value["machined_from"] = json!(source);
             }
+            // A wing that only shows where its structure is (mitcad#7196).
+            self.mark_reference(i.body, &mut value);
             if query.properties {
                 let error =
                     |e: mitcad_model::kernel::KernelError| ApiError(format!("{}: {e}", i.name));
@@ -2201,8 +2227,11 @@ trait ComponentsLocal<K: Kernel> {
     /// the occurrence's part of it, or null when it goes whole).
     fn carried_json(&self, plan: &mitcad_model::internal::document::ReparentPlan) -> Vec<Value>;
 
+    /// The occurrences placed in `parent`, which `path` leads to, with
+    /// those inside them; `children` are every component's.
     fn occurrence_tree(
         &self,
+        children: &BTreeMap<ComponentUid, Vec<&Occurrence>>,
         parent: ComponentUid,
         path: &[OccurrenceUid],
         at: Transform,
@@ -2229,6 +2258,7 @@ impl<K: Kernel> ComponentsLocal<K> for Document<K> {
 
     fn occurrence_tree(
         &self,
+        children: &BTreeMap<ComponentUid, Vec<&Occurrence>>,
         parent: ComponentUid,
         path: &[OccurrenceUid],
         at: Transform,
@@ -2237,7 +2267,10 @@ impl<K: Kernel> ComponentsLocal<K> for Document<K> {
         if path.len() > 64 {
             return Vec::new();
         }
-        a.children(parent)
+        children
+            .get(&parent)
+            .into_iter()
+            .flatten()
             .filter(|o| self.placement(o.uid).is_some())
             .map(|o| {
                 let mut path = path.to_vec();
@@ -2257,7 +2290,7 @@ impl<K: Kernel> ComponentsLocal<K> for Document<K> {
                     "world": matrix4(&world),
                     "grounded": o.grounded,
                     "visible": o.visible,
-                    "children": self.occurrence_tree(o.component, &path, world),
+                    "children": self.occurrence_tree(children, o.component, &path, world),
                 });
                 if let Some(envelope) = a
                     .component(o.component)

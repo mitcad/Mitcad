@@ -5,8 +5,10 @@
 # layout (PARAMETER_FORM_LAYOUT, in the picture's name), on
 # parameter-form-apply.json: a box of 100 x 60 x 25 mm with ten published
 # parameters. ASCII only.
-#   1. Update at once is on at first, without the buttons; turned off, Apply
-#      Changes and Revert Changes show, disabled.
+#   1. Update on each change (mitcad#7396) is on at first, without the
+#      buttons; turned off by Alt+O, Apply Changes and Revert Changes show,
+#      disabled, and all three are whole in a narrow and in a wide window.
+#      It is still off in the window opened again; Space turns it on and off.
 #   2. Width typed is held: marked, the design and its undo steps as they
 #      were. Revert Changes puts the design's 60 mm back.
 #   3. Wall 3 mm and Length 200 mm are refused by the rule Long needs a wall
@@ -26,7 +28,7 @@ expect-ever 'View area' 600
 wait-idle 600
 set-setting parameters/updateAtOnce true
 
-# 1. Update at once off.
+# 1. Update on each change off.
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
@@ -37,9 +39,44 @@ dialog-click-logged '^Parameters tab Form at '
 wait-log '^Parameters tab shown: Form$'
 wait-log '^Parameter form: Length = 100 mm [(]field[)], Width = 60 mm [(]field[)], Height = 20 mm [(]field[)], Wall = 2 mm [(]dropdown[)]'
 wait-idle
+expect-widget-property parametersUpdateAtOnce text 'Update &on each change'
 expect-widget-property parametersUpdateAtOnce checked true
 expect-widget-property parametersApplyChanges visible false
 expect-widget-property parametersRevertChanges visible false
+key alt+o
+wait-log '^Parameter form update at once: off$'
+wait-idle
+expect-mnemonics-unique
+dialog-resize 300 400
+wait-idle
+expect-texts-whole parametersUpdateAtOnce
+expect-widget-whole parametersUpdateAtOnce
+expect-widget-whole parametersRevertChanges
+expect-widget-whole parametersApplyChanges
+dialog-resize 1500 760
+wait-idle
+expect-texts-whole parametersUpdateAtOnce
+expect-widget-whole parametersUpdateAtOnce
+expect-widget-whole parametersRevertChanges
+expect-widget-whole parametersApplyChanges
+dialog-resize 1200 530
+wait-idle
+mark
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters( |$)'
+wait-idle
+command solid.parameters
+wait-log '^Parameters opened on the Form tab$'
+focus-dialog '^Parameters( |$)'
+wait-idle
+expect-widget-property parametersUpdateAtOnce checked false
+focus-widget parametersUpdateAtOnce
+key space
+wait-log '^Parameter form update at once: on$'
+wait-idle
+expect-widget-property parametersApplyChanges visible false
+mark
 focus-widget parametersUpdateAtOnce
 key space
 wait-log '^Parameter form update at once: off$'

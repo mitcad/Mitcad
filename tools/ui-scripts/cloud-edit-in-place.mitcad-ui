@@ -12,7 +12,7 @@
 #      is not open, is written to its file and uploaded the same way.
 #   4. The runner makes the working copy's state read-only (queue-refused):
 #      the next save in place is written and cannot be queued, and the
-#      status bar still says so once Finish has ended the mode.
+#      message band still says so once Finish has ended the mode.
 # Run by tools/ui-cloud-edit-in-place-test.sh. All geometry is synthetic.
 wait-idle
 
@@ -106,8 +106,9 @@ button '^Save Source shaft[.]mitcad$'
 focus-main
 wait-log '^Edit in Place: saved .*/shaft[.]mitcad$' 30
 wait-log '^Finish Edit in Place C[0-9]+: changed, saved; ' 60
-capture told '^Status error: (Saved on this computer; MitCad Cloud cannot take it: .+)$'
-expect-widget-property statusLabel text '${told}'
+wait-log '^Message band full: error Saved on this computer; MitCad Cloud cannot take it: .+$' 10
+# The band's latest message, after Finish's own.
+expect-widget-property messageBandText noticeLevel error
 expect-no-log '^Cloud: saved '
 expect-never 'TestDriver: FAIL'
 quit

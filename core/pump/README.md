@@ -77,7 +77,8 @@ row: its own):
 
 At the best flow the calculation itself gives, which is what a user is shown
 (the casing not given): head −3 to +21 % with a shroud and −11 % without one;
-efficiency −13 (D, 7 blades) to +9 points, +26 for F; shaft power −32 (D, 7
+efficiency −13 (D, 7 blades) to +9 points, +26 for F and +30 for E without a
+shroud; shaft power −32 (D, 7
 blades) to +18 %, +27 % for F. Most of the power's error is the best flow's: at
 the measured flow it is −17 to +10 %. The power still grows past the best flow
 (pump G: 37.3 kW there, 42.4 kW measured at 398 m³/h).
@@ -136,8 +137,10 @@ from that the blade count, the channel's walls, the blades' ends, angles and
 thickness, the suction opening, the ring's diameter and the direction of
 rotation (the blades lean back from it, seen from the suction side). The
 suction side is where the wall beside the channel ends first on the way to the
-axis, also when the blades begin outside the opening. Impellers built from known numbers come
-back to 1 % and 1° (`tests/pump/reading.rs`).
+axis, also when the blades begin outside the opening. An end's angle comes from
+the 40 % of the blade beside it, by a cubic: right also on a blade that goes from
+24° to a radial end. Impellers built from known numbers come back to 1 % and 1°
+(`tests/pump/reading.rs`).
 
 ## Tests
 

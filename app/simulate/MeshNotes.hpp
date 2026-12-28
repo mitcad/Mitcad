@@ -31,6 +31,11 @@ QStringList convergenceDetails(const QJsonObject& history);
 // is read. Empty when there is nothing to say.
 QString convergenceWarning(const QJsonObject& history);
 
+// Of the answer's `solver`: that the CPU solved the study because it did not
+// fit in the GPU's memory (`fallback`, mitcad#7295). Empty when it did, or
+// when no GPU was tried.
+QString fallbackNote(const QJsonObject& solver);
+
 // The answer's `mesh.warnings`, a line each.
 QString meshWarnings(const QJsonObject& results);
 

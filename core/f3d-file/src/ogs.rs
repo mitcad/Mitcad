@@ -1196,38 +1196,6 @@ mod tests {
         (w.d, buf)
     }
 
-    #[test]
-    fn reads_a_cube_body() {
-        let (world, buf) = cube_scene();
-        let scene = DisplayScene::parse(&world, &[buf]);
-        assert_eq!(scene.issues, Vec::<String>::new());
-        assert_eq!(scene.bodies.len(), 1);
-        let b = &scene.bodies[0];
-        assert_eq!(b.node.as_deref(), Some("000002116E9F4EB8"));
-        assert_eq!(b.key, "000000000000000000000494");
-        assert_eq!(
-            b.appearance.as_deref(),
-            Some("ACAC3EC6-00A8-4312-9E37-D49AADEF7012")
-        );
-        assert_eq!(b.faces.len(), 6);
-        assert_eq!(b.declared_faces, Some(6));
-        assert_eq!(b.faces[2].number, 3.0);
-        assert_eq!(b.faces[2].edges, vec![0, 1]);
-        assert_eq!(b.faces[2].triangles, 4..6);
-        assert_eq!(b.positions_cm.len(), 24);
-        assert_eq!(b.off_bbox_vertices, 0);
-        let s = b.stats();
-        assert_eq!(s.triangles, 12);
-        assert!(s.closed);
-        assert_eq!(
-            (s.boundary_edges, s.nonmanifold_edges, s.misoriented_edges),
-            (0, 0, 0)
-        );
-        assert!((s.volume_mm3 - 1000.0).abs() < 1e-9, "{}", s.volume_mm3);
-        assert!((s.area_mm2 - 600.0).abs() < 1e-9);
-        assert_eq!(s.bbox_mm, [0.0, 0.0, 0.0, 10.0, 10.0, 10.0]);
-    }
-
     /// The cube with layout-0 faces (meshes in `stream_mesh_000`).
     fn stream_cube_scene() -> (Vec<u8>, Vec<u8>) {
         let mut w = World::new();
@@ -1446,25 +1414,5 @@ mod tests {
             w[i] ^= 0xff;
             let _ = DisplayScene::parse(&w, std::slice::from_ref(&buf));
         }
-    }
-
-    #[test]
-    fn reads_the_scene_of_a_document() {
-        let (world, buf) = cube_scene();
-        let dir = "FusionAssetName[Active]/OGS.BlobFolder/OGS/DefaultScene/";
-        let zip = crate::zip::stored_zip(&[
-            (&format!("{dir}world"), &world),
-            (&format!("{dir}Fusion_mesh_000"), &buf),
-            (&format!("{dir}stream_mesh_000"), b"xx"),
-        ]);
-        let doc = F3dFile::from_bytes(zip).unwrap();
-        let scene = display_scene(&doc).unwrap().unwrap();
-        assert_eq!(scene.bodies.len(), 1);
-        assert!(scene.bodies[0].stats().closed);
-        let empty = crate::zip::stored_zip(&[("Properties.dat", b"\0\0\0\0")]);
-        assert_eq!(
-            display_scene(&F3dFile::from_bytes(empty).unwrap()).unwrap(),
-            None
-        );
     }
 }

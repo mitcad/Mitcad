@@ -467,7 +467,7 @@ ui_view_drag 1 3 3 50 97
 ui_expect_new "View highlights dropped: " "another window dropped the first one's highlights" 30
 expect_new_match "^Selected: [0-9]+ edges" "and selected the edges it holds" 60
 UI_MARK=$(wc -l < "$UI_LOG")
-sleep 0.5
+sleep 0.5 # not one gesture with the window before
 ui_view_click 50 50
 ui_expect_new "View highlights dropped: " "a click dropped them too" 30
 expect_new_match "^Selected: " "and selected what it hit, or nothing" 30

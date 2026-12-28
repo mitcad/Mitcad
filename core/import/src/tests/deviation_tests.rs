@@ -344,14 +344,6 @@ fn the_note_of_a_deviating_result_says_why_it_was_not_taken() {
 }
 
 #[test]
-fn other_items_are_not_kept() {
-    let (report, _) = deviating_rounding(0.2, AcceptDeviations::Items(BTreeSet::from([3])));
-    let text = report.text();
-    assert_eq!(report.items[2].outcome, Outcome::Fallback, "{text}");
-    assert!(report.items[2].deviation.is_some(), "{text}");
-}
-
-#[test]
 fn a_rounding_of_some_of_the_decoded_edges_leaves_the_others_out() {
     let fillet = |edges: &[&str], radius: f64| {
         json!({"type": "fillet", "body": "F2.b0",

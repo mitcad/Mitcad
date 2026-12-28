@@ -20,6 +20,7 @@
 #include <QEvent>
 #include <QImage>
 #include <QKeyEvent>
+#include <QLineEdit>
 #include <QList>
 #include <QListWidget>
 #include <QListWidgetItem>
@@ -228,6 +229,50 @@ void parentGoneFirst() {
   CHECK(calls == 0);
 }
 
+// Entries listed only while the search finds them (mitcad#7235, the bundled
+// dataset's grades): hidden with their heading until then, found by their
+// other names, hidden again when the search is emptied.
+void foundOnlyBySearch() {
+  QVector<PickerEntry> entries = materials();
+  PickerEntry grade{QStringLiteral("s355j2"), QStringLiteral("S355J2"), QStringLiteral("Dataset"), QImage(), QString()};
+  grade.search = QStringLiteral("1.0577 A572 Grade 50");
+  grade.onlyFound = true;
+  entries.append(grade);
+  // An entry without a heading after them keeps theirs hidden.
+  entries.append({QStringLiteral("edit"), QStringLiteral("Edit Materials"), QString(), QImage(), QString()});
+  QPointer<LibraryPicker> picker =
+      LibraryPicker::open(nullptr, QStringLiteral("Material Picker"), QStringLiteral("Material picker"), entries,
+                          QStringLiteral("pla"), QPoint(40, 40), [](const QString&) {});
+  QCoreApplication::processEvents();
+  QListWidget* list = listOf(picker);
+  QListWidgetItem* found = entryNamed(list, QStringLiteral("S355J2"));
+  QListWidgetItem* heading = entryNamed(list, QStringLiteral("Dataset"));
+  QListWidgetItem* other = entryNamed(list, QStringLiteral("PETG"));
+  auto* search = picker != nullptr ? picker->findChild<QLineEdit*>() : nullptr;
+  CHECK(found != nullptr);
+  CHECK(heading != nullptr);
+  CHECK(other != nullptr);
+  CHECK(search != nullptr);
+  if (found != nullptr && heading != nullptr && other != nullptr && search != nullptr) {
+    CHECK(found->isHidden());
+    CHECK(heading->isHidden());
+    CHECK(!other->isHidden());
+    search->setText(QStringLiteral("1.0577"));
+    CHECK(!found->isHidden());
+    CHECK(!heading->isHidden());
+    CHECK(other->isHidden());
+    CHECK(list->currentItem() == found);
+    search->clear();
+    CHECK(found->isHidden());
+    CHECK(heading->isHidden());
+    CHECK(!other->isHidden());
+  }
+  if (picker != nullptr) {
+    picker->close();
+  }
+  CHECK(waitFor([&] { return picker == nullptr; }));
+}
+
 } // namespace
 
 int libraryPickerChoiceTests() {
@@ -236,6 +281,7 @@ int libraryPickerChoiceTests() {
   chooserAsksInModalBox();
   enterWithoutParent();
   parentGoneFirst();
+  foundOnlyBySearch();
   return failures;
 }
 

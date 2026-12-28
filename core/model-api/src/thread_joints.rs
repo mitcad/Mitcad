@@ -160,6 +160,11 @@ pub(crate) fn joint_of<K: Kernel>(
 }
 
 impl<S> ThreadJoint<S> {
+    /// The volume left without the threads, where something is left.
+    pub(crate) fn remaining(&self) -> Option<f64> {
+        self.residual.then_some(self.remaining)
+    }
+
     /// `thread_mismatch` where threads differ, else `solid` where an
     /// overlap is left, else `thread`: a joint and nothing more.
     fn kind(&self) -> &'static str {
@@ -170,6 +175,12 @@ impl<S> ThreadJoint<S> {
         } else {
             "thread"
         }
+    }
+
+    /// What is left of the overlap without the threads, mm³; none where
+    /// nothing is left to report.
+    pub(crate) fn left_volume(&self) -> f64 {
+        if self.residual { self.remaining } else { 0.0 }
     }
 
     /// Writes the pair's fields: `kind`, `excused_volume` and

@@ -33,7 +33,7 @@ use mitcad_vec3::{self as v3, Vec3};
 use super::mesher::{AnalysisBody, face_indices};
 use super::nonlinear::{PlasticBody, hardening_of};
 use super::problem::{BodyInput, JoinedMeshes, join_bodies, static_problem};
-use super::{Entities, STANDARD_GRAVITY, SimulationStudy, StudyKind, SupportSpec};
+use super::{BodyNames, Entities, STANDARD_GRAVITY, SimulationStudy, StudyKind, SupportSpec};
 use crate::ids::BodyUid;
 use crate::material::MaterialProperties;
 
@@ -358,7 +358,7 @@ impl StudyDrop {
     }
 
     /// Why the settings cannot be kept, if they cannot.
-    pub fn check(&self, study: &SimulationStudy) -> Result<(), String> {
+    pub fn check(&self, study: &SimulationStudy, names: &BodyNames<'_>) -> Result<(), String> {
         let name = &study.name;
         let refuse = |why: &str| Err(format!("{name}: {why}"));
         let positive = |value: Option<f64>| value.is_none_or(|v| v.is_finite() && v > 0.0);
@@ -397,7 +397,7 @@ impl StudyDrop {
             .is_some_and(|n| !(1..=mitcad_fea::impact::MAX_FRAMES).contains(&n))
         {
             return Err(format!(
-                "{name}: a drop study keeps 1 to {} moments",
+                "{name}: a drop test keeps 1 to {} moments",
                 mitcad_fea::impact::MAX_FRAMES
             ));
         }
@@ -421,15 +421,16 @@ impl StudyDrop {
         for (i, body) in self.bodies.iter().enumerate() {
             let id = body.body;
             if self.bodies[..i].iter().any(|b| b.body == id) {
-                return Err(format!("{name}: body {id} has two laws"));
+                return Err(format!("{name}: body {} has two laws", names.body(id)));
             }
             if !study.bodies.iter().any(|b| b.body == id) {
                 return Err(format!(
-                    "{name}: body {id} has a law but is not in the study"
+                    "{name}: body {} has a law but is not in the study",
+                    names.body(id)
                 ));
             }
             body.check()
-                .map_err(|why| format!("{name}: body {id}: {why}"))?;
+                .map_err(|why| format!("{name}: body {}: {why}", names.body(id)))?;
         }
         Ok(())
     }
@@ -539,13 +540,13 @@ pub fn problems(study: &SimulationStudy) -> Vec<String> {
         }
         match &support.kind {
             SupportSpec::Elastic { .. } => problems.push(format!(
-                "support {name}: a drop study takes no support that gives; hold the faces instead"
+                "support {name}: a drop test takes no support that gives; hold the faces instead"
             )),
             SupportSpec::Displacement { x, y, z, .. }
                 if [x, y, z].iter().any(|v| v.is_some_and(|v| v != 0.0)) =>
             {
                 problems.push(format!(
-                    "support {name}: a drop study takes no support that moves the bodies; set its displacements to 0"
+                    "support {name}: a drop test takes no support that moves the bodies; set its displacements to 0"
                 ));
             }
             _ => {}
@@ -562,7 +563,7 @@ pub fn notes(study: &SimulationStudy, names: &[String], laws: &[DropLaw]) -> Vec
     }
     let mut notes = Vec::new();
     if !study.loads.is_empty() {
-        notes.push("a drop study does not use the study's loads".to_owned());
+        notes.push("a drop test does not use the study's loads".to_owned());
     }
     let with = |wanted: &dyn Fn(&DropLaw) -> bool| {
         let list: Vec<&str> = names
@@ -829,7 +830,7 @@ pub fn drop_problem(
     joined: JoinedMeshes,
 ) -> Result<ImpactProblem, String> {
     if study.kind != StudyKind::Drop {
-        return Err(format!("{} is not a drop study", study.name));
+        return Err(format!("{} is not a drop test", study.name));
     }
     let drop = &study.drop;
     let speed = drop

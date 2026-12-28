@@ -37,7 +37,9 @@
 //   composed) compared with the window's own image (QWidget::grab, which
 //   draws the 3D view through its framebuffer), on a coarse grid: "presented"
 //   when they agree, "not presented" when the screen shows another image
-//   while the window is on top, "unknown" when another window covers it.
+//   while the window is on top, "unknown" when another window covers it
+//   (platform/ScreenVerdict.hpp); such a check runs again when the window
+//   comes to the front (mitcad#7299).
 //   Only numbers go to the log; MITCAD_DIAG_SCREEN_IMAGES=<folder> also
 //   saves both images as PNG files there.
 //
@@ -95,6 +97,8 @@
 // multisampling by default on Windows with Intel's OpenGL driver
 // (view/ViewportSamples.hpp, "Viewport MSAA off on Intel GPU" in the log);
 // MITCAD_VIEWPORT_AA=msaa4 brings the samples back there for a diagnosis.
+// Preferences' Anti-aliasing did too from 0.94.0 to 0.97.0, and a window with
+// 4x saved was white again (mitcad#7299); it no longer does.
 //
 // Portable code calls these functions without #ifdefs: the switches are
 // read on every platform, the checks are Windows only (inline stubs

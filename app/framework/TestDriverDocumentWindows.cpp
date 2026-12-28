@@ -169,6 +169,10 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // macOS: the system's own full screen toggled as Control+Command+F and
     // the green button toggle it (mitcad#3150).
     {"system-full-screen", 0, 0, TestDriver::kInputOfMain},
+    // Settings over the full-screen design (mitcad#7289).
+    {"system-menu", 1, 1, TestDriver::kInputOfMain},
+    {"watch-active-space", 0, 0, TestDriver::kIdle},
+    {"expect-settings-placed", 1, 1, TestDriver::kIdle},
     // The close button of this test's Qt document window (mitcad#3341).
     {"window-close", 0, 0, TestDriver::kInputOfMain},
     // A captured design closed as its tab's × closes it, without input to
@@ -405,6 +409,25 @@ void TestDriver::runDocumentWindowStep(const QString& name, const QStringList& a
         fail(line, error.isEmpty() ? QStringLiteral("system-full-screen requires a main window") : error);
       }
     });
+  } else if (name == QLatin1String("system-menu")) {
+    queue([this, title = a.at(0), line] {
+      QString error;
+      if (!mac::chooseSystemMenuItem(title, error)) fail(line, error);
+    });
+  } else if (name == QLatin1String("watch-active-space")) {
+    mac::followActiveSpace(this, [] { qInfo().noquote() << QStringLiteral("TestDriver: the active Space changed"); });
+  } else if (name == QLatin1String("expect-settings-placed")) {
+    const QString where = a.at(0);
+    if (where != QLatin1String("over") && where != QLatin1String("ordinary")) {
+      fail(line, QStringLiteral("expect-settings-placed over|ordinary")); return;
+    }
+    if (m_dialog.isNull()) {
+      fail(line, QStringLiteral("expect-settings-placed checks the window that focus-dialog chose")); return;
+    }
+    const QPointer<QWidget> settings = m_dialog;
+    whenReady([this, settings, over = where == QLatin1String("over")] {
+      return settings && m_main && mac::settingsPlaced(settings.data(), m_main.data(), over, m_waitDetail);
+    }, 5, QStringLiteral("the window is not placed with the design as '%1'").arg(where));
   } else if (name == QLatin1String("window-close")) {
     // What the title bar's close button does to the Qt window: its close
     // event (a document frame's closes the designs it holds). Queued as

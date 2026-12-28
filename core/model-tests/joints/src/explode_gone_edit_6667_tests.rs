@@ -183,7 +183,15 @@ fn a_view_is_edited_after_the_occurrence_of_a_steps_axis_is_deleted() {
     let after = steps(&doc);
     assert_eq!(made["steps"], after.len());
     assert!(after.len() > before.len(), "{after:?}");
-    assert_eq!(after[..before.len()], before[..]);
+    // The steps it had, as they were. Their numbers in the assembly
+    // instructions, whose first step is the view's last, move on by the
+    // added steps (mitcad#7285).
+    let mut had = before;
+    for (i, step) in had.iter_mut().enumerate() {
+        assert_eq!(after[i]["instruction"], after.len() - i, "{after:?}");
+        step["instruction"] = after[i]["instruction"].clone();
+    }
+    assert_eq!(after[..had.len()], had[..]);
 
     // The gone axis is the steps' own: another step does not get it.
     let mut copied = doc.explode_view("Shown").unwrap().steps.clone();

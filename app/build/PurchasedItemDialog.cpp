@@ -19,6 +19,7 @@
 #include "../framework/IdleCall.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/NoticeLevel.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 
 namespace mitcad::build {
@@ -121,7 +122,7 @@ PurchasedItemFields PurchasedItemDialog::fields() const {
 void PurchasedItemDialog::showProblem(const QString& message) {
   m_problem->setText(message);
   m_problem->setVisible(true);
-  qInfo().noquote() << QStringLiteral("Purchased item refused: %1").arg(message);
+  qInfo().noquote() << QStringLiteral("Purchased item refused: %1").arg(logname::text(message));
 }
 
 void PurchasedItemDialog::apply() {
@@ -176,7 +177,8 @@ QJsonArray designPurchasedItems(const CommandContext& model, QJsonValue* root) {
     }
     return answer.value(QStringLiteral("items")).toArray();
   } catch (const std::exception& error) {
-    qWarning().noquote() << QStringLiteral("Purchased items not read: %1").arg(QString::fromUtf8(error.what()));
+    qWarning().noquote() << QStringLiteral("Purchased items not read: %1")
+                                .arg(logname::text(QString::fromUtf8(error.what())));
   }
   return {};
 }
@@ -215,7 +217,7 @@ bool removePurchasedItem(DocumentHost& host, const QString& designation) {
                                           {QStringLiteral("designation"), designation}});
   qInfo().noquote() << (done ? QStringLiteral("Purchased item removed: %1").arg(designation)
                              : QStringLiteral("Purchased item not removed: %1: %2")
-                                   .arg(designation, modelMessage(host.lastError())));
+                                   .arg(designation, logname::text(modelMessage(host.lastError()))));
   return done;
 }
 

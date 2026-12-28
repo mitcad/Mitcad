@@ -8,7 +8,7 @@
 //! 2. **Density filter** (Bruns and Tortorelli 2001; Bourdin 2001): each
 //!    design voxel's density the weighted mean of the variables within the
 //!    filter radius, weights `r − distance`, over the voxels of the design
-//!    space only. Its radius sets the smallest member.
+//!    space only. Its radius guides the smallest member (no limit on it).
 //! 3. **Heaviside projection** (Wang, Lazarov and Sigmund 2011):
 //!    `(tanh(βη) + tanh(β(ρ̃ − η))) / (tanh(βη) + tanh(β(1 − η)))`,
 //!    `η = ½`, β raised during the optimisation, so that the result is
@@ -95,6 +95,10 @@ const SMAX_P: f64 = 40.0;
 const SMAX_XI0: f64 = 0.5;
 const SMIN_EPS: f64 = 1e-4;
 const ETA: f64 = 0.5;
+/// By how much of a voxel the surface cut at a level moves for a filtered
+/// density's change of 1: beside a straight edge the filter's densities change
+/// by about 0.7 from voxel to voxel.
+const FILLED_BY: f64 = 1.0 / 0.7;
 /// The fewest weights the filter adds up that are worth a thread of their
 /// own.
 const WEIGHTS_PER_THREAD: usize = 1 << 19;
@@ -484,6 +488,55 @@ impl Pipeline {
 
     /// The densities of the variables `x` with the projection's `beta`.
     pub fn forward(&self, x: &[f64], beta: f64) -> Densities {
+        let projection = Projection::new(beta);
+        self.through(x, beta, &|value| projection.value(value))
+    }
+
+    /// The physical densities of the variables `x` whose value ½ lies where
+    /// the filtered densities pass `level` (above 0, below 1), and which
+    /// change with them as evenly: a surface cut at ½ is then the filtered
+    /// densities' own level surface, which moves with `level` without the
+    /// voxels' steps. A lower level makes every member evenly thicker, a
+    /// higher one thinner, as the dilated and eroded designs of F. Wang,
+    /// B. S. Lazarov and O. Sigmund, "On projection methods, convergence and
+    /// robust formulations in topology optimization", Struct. Multidisc.
+    /// Optim. 43, 2011, which move the projection's threshold.
+    pub fn at_level(&self, x: &[f64], level: f64) -> Vec<f64> {
+        self.through(x, 0.0, &|value| {
+            if value < level {
+                0.5 * value / level
+            } else {
+                0.5 + 0.5 * (value - level) / (1.0 - level)
+            }
+        })
+        .physical
+    }
+
+    /// How full each voxel of the body is that is cut at `level`
+    /// ([`Pipeline::at_level`]), about: ½ where its filtered density is the
+    /// level, full or empty half a voxel inside or outside the surface
+    /// ([`FILLED_BY`]).
+    pub fn filled(&self, x: &[f64], level: f64) -> Densities {
+        self.through(x, 0.0, &|value| {
+            (0.5 + FILLED_BY * (value - level)).clamp(0.0, 1.0)
+        })
+    }
+
+    /// The derivatives to the variables of a function whose derivatives to
+    /// [`Pipeline::filled`]'s densities are `d_physical`.
+    pub fn backward_filled(&self, filled: &Densities, level: f64, d_physical: &[f64]) -> Vec<f64> {
+        self.backward_by(filled, d_physical, &|value| {
+            if (FILLED_BY * (value - level)).abs() < 0.5 {
+                FILLED_BY
+            } else {
+                0.0
+            }
+        })
+    }
+
+    /// The densities of the variables `x`, their filtered values projected by
+    /// `project`, whose steepness is `beta`.
+    fn through(&self, x: &[f64], beta: f64, project: &dyn Fn(f64) -> f64) -> Densities {
         let values = self.cell_values(x);
         // Void voxels have the value 0: they add nothing.
         let mut filtered = self.weighted_sums(&values);
@@ -493,12 +546,11 @@ impl Pipeline {
                 _ => values[cell],
             };
         }
-        let projection = Projection::new(beta);
         let projected: Vec<f64> = filtered
             .iter()
             .zip(&self.roles)
             .map(|(&value, role)| match role {
-                Role::Design => projection.value(value),
+                Role::Design => project(value),
                 _ => value,
             })
             .collect();
@@ -610,6 +662,17 @@ impl Pipeline {
     /// respect to the variables, from its sensitivities `d_physical` to
     /// the physical densities.
     pub fn backward(&self, densities: &Densities, d_physical: &[f64]) -> Vec<f64> {
+        let projection = Projection::new(densities.beta);
+        self.backward_by(densities, d_physical, &|value| projection.slope(value))
+    }
+
+    /// [`Pipeline::backward`] through a projection with the derivative `slope`.
+    fn backward_by(
+        &self,
+        densities: &Densities,
+        d_physical: &[f64],
+        slope: &dyn Fn(f64) -> f64,
+    ) -> Vec<f64> {
         let count = self.grid.cell_count();
         // Through the overhang filter, layers from the top down.
         let mut d_milled = d_physical.to_vec();
@@ -656,13 +719,11 @@ impl Pipeline {
             }
         }
         // Through the projection.
-        let projection = Projection::new(densities.beta);
         // Over each voxel's sum of weights, by which the filter divides.
         let d_filtered: Vec<f64> = (0..count)
             .map(|cell| match self.roles[cell] {
                 Role::Design => {
-                    d_projected[cell] * projection.slope(densities.filtered[cell])
-                        / self.weight_sums[cell]
+                    d_projected[cell] * slope(densities.filtered[cell]) / self.weight_sums[cell]
                 }
                 _ => 0.0,
             })
@@ -771,6 +832,28 @@ fn support_offsets(frame: &Frame, angle: f64) -> Vec<[isize; 2]> {
     // The one straight below first, as along an axis.
     offsets.sort_by_key(|&[da, db]| ((da - centre[0]).abs() + (db - centre[1]).abs(), db, da));
     offsets
+}
+
+/// The flattest overhang (radians from the build plate) the filter allows
+/// for an asked `angle`: that of its flattest support. The supports are
+/// voxels of one layer below, so only some angles can be held: built along
+/// an axis, a diagonal one at 35.3°, one along an axis at 45° and, for any
+/// angle over that, only the voxel straight below at 90°. A build direction
+/// at a slant always has one support, which may be flatter than asked.
+pub fn held_overhang(build: Direction, angle: f64) -> f64 {
+    let frame = Frame::of(build);
+    let [a, b] = other_axes(frame.axis);
+    support_offsets(&frame, angle)
+        .iter()
+        .map(|&[da, db]| {
+            let mut up = [0.0; 3];
+            up[frame.axis] = if frame.positive { 1.0 } else { -1.0 };
+            up[a] = -(da as f64);
+            up[b] = -(db as f64);
+            let sine = mitcad_vec3::dot(up, frame.vector) / mitcad_vec3::norm(up);
+            sine.clamp(-1.0, 1.0).asin()
+        })
+        .fold(std::f64::consts::FRAC_PI_2, f64::min)
 }
 
 /// The voxels that rest on the build plate: the plate lies across the

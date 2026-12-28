@@ -128,7 +128,7 @@ impl Lantern {
         let apart = 2.0 * self.pitch_radius() * (PI / self.pins.round()).sin();
         if self.pin_diameter >= apart {
             return Err(format!(
-                "the pins touch each other: their diameter must be less than {} mm (the distance between their centres), got {}",
+                "the pins touch each other: their diameter must be less than {} mm (the distance between their centers), got {}",
                 mm(apart),
                 mm(self.pin_diameter)
             ));

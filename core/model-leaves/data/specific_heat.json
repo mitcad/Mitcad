@@ -3,6 +3,8 @@
   "property": "specific_heat",
   "unit": "J/(kg*K)",
   "sources": {
+    "celanese-1": "Celanese - Hostaform POM product manual, specific heat at 20 C (copy hosted by a distributor), https://s3.amazonaws.com/static.entecpolymers.com/v3/uploads/pdfs/POM-Hostaform-Product-Manual.pdf",
+    "engineering-toolbox-metals": "Engineering ToolBox - Metals - Specific Heats, carbon steel (of any grade), https://www.engineeringtoolbox.com/specific-heat-metals-d_152.html",
     "aerospace-metals-1": "Aerospace Metals - Titanium Ti-5Al-2.5Sn Data Sheet (UNS R54520), https://www.aerospacemetals.com/wp-content/uploads/2023/07/Titanium-Ti-5Al-2.5Sn-Data-Sheet-.pdf",
     "allegheny-ludlum-1": "Allegheny Ludlum - Altemp A286 Alloy Technical Data Blue Sheet (copy hosted by PPPL NCSX project), https://ncsx.pppl.gov/NCSX_Engineering/ModCoil_TF-Coil_VVSA_Fab/Jobs1451_1459_1408/003-Modular%20Coils/003-Type%20C%20Coil/C1/Bolts/al286.pdf",
     "asm-aerospace-specificat-1": "ASM Aerospace Specification Metals (ASM/MatWeb data) - Aluminum 2024-T4; 2024-T351 data sheet, https://www.aerospacemetals.com/wp-content/uploads/2023/06/Aluminum-2024-T4-2024-T351.pdf",
@@ -180,7 +182,11 @@
     "brass": {"value": 0.09, "unit": "BTU/(lb*F)", "source": "copper-development-assoc-6"},
     "glass": {"value": 0.88, "unit": "kJ/(kg*K)", "source": "pilkington-north-america-1"},
     "water": {"value": 4.1844, "unit": "kJ/(kg*K)", "source": "engineering-toolbox-2"},
-    "resin_standard": {"value": 1.8, "unit": "kJ/(kg*K)", "source": "formlabs-support-1"}
+    "resin_standard": {"value": 1.8, "unit": "kJ/(kg*K)", "source": "formlabs-support-1"},
+    "wood_balsa": {"value": 1.7, "unit": "kJ/(kg*K)", "source": "usda-forest-products-lab-1"},
+    "wood_spruce": {"value": 1.7, "unit": "kJ/(kg*K)", "source": "usda-forest-products-lab-1"},
+    "steel_1040": {"value": 0.49, "unit": "kJ/(kg*K)", "source": "engineering-toolbox-metals"},
+    "pom": {"value": 1.47, "unit": "kJ/(kg*K)", "source": "celanese-1"}
   },
   "missing": [
     "aluminum/2014/t6",
@@ -211,6 +217,7 @@
     "panel/plywood_birch",
     "panel/plywood_eucalyptus",
     "panel/plywood_pine",
-    "panel/plywood_spruce"
+    "panel/plywood_spruce",
+    "carbon_fiber"
   ]
 }

@@ -11,9 +11,10 @@
 //!
 //! The layout is that of the proxy objects a strict writer stored in a
 //! drawing of R2013, their data of R2010, checked against the same
-//! classes' own objects in another drawing. No drawing read has proxies
-//! of another version than R2013, or proxy entities, so [`write`] gives
-//! none outside the layouts' tests ([`checked`]). The data before R2007
+//! classes' own objects in another drawing. A strict reader opened the
+//! files with the proxies laid out so, of objects and of entities, in
+//! every pair of versions tried but one (mitcad#6601): R2004's data in a
+//! file of R2000 ([`has_proxies`]). The data before R2007
 //! has its texts among its bits and goes as it is into a later file, whose
 //! string stream then has the class's name only (mitcad#6406): the data's
 //! version says how it is read. Data of R2007 and later has its texts in a
@@ -35,13 +36,17 @@ const PROXY_ENTITY: u16 = 0x1F2;
 const PROXY_OBJECT: u16 = 0x1F3;
 
 /// Why an object kept as stored is left out of a file of another version.
-pub(super) const NOT_WRITTEN: &str = "an object kept as stored goes back into a file of the \
-     version it was stored in, and from an R2007 or R2010 drawing into an R2013 one";
+pub(super) const NOT_WRITTEN: &str = "what is kept as stored goes back into a file of the \
+     version it was stored in and into R2004 and later ones, from an R2007 or later drawing \
+     into R2007 and later ones";
 
-/// Whether proxies of data of `from` in a file of `v` are checked against
-/// a drawing of the format's own.
-fn checked(from: Version, v: Version, entity: bool) -> bool {
-    !entity && v == Version::R2013 && matches!(from, Version::R2007 | Version::R2010)
+/// Whether a file of `v` takes proxies of data of `from`: R2004 and later
+/// ones, those before R2007 only of data before it (its texts among its
+/// bits). A strict reader refused R2004's in a file of R2000, so R2000
+/// takes none; nor does any file of data before R2000, whose version has
+/// no number here ([`format_of`]).
+fn has_proxies(from: Version, v: Version) -> bool {
+    from >= Version::R2000 && v >= Version::R2004 && (v >= Version::R2007 || from < Version::R2007)
 }
 
 /// The drawing version of a proxy's data: its number and its maintenance
@@ -180,12 +185,7 @@ fn data(
 fn proxy_data(cx: &Cx, rec: &Rec, handle: u64, entity: bool) -> Option<Data> {
     let st = rec.stored.as_ref()?;
     let from = cx.stored_in(st);
-    let beyond = if entity {
-        cx.beyond.kept_entities
-    } else {
-        cx.beyond.kept_objects
-    };
-    if !beyond && !checked(from, cx.v, entity) {
+    if !cx.beyond.kept && !has_proxies(from, cx.v) {
         return None;
     }
     // Its texts' stream has no place in a proxy before R2007.

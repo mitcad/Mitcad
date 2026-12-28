@@ -229,7 +229,7 @@ fn a_length_with_its_own_decimals_shows_them_wherever_it_is_filled_in() {
                "type": "date", "value": "2026-01-01", "decimals": 1}),
     );
     assert!(
-        error.contains("only numbers, quantities and texts"),
+        error.contains("only numbers, quantities and texts have decimals of their own"),
         "{error}"
     );
     let error = refused(

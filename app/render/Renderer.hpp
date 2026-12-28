@@ -411,10 +411,12 @@ std::vector<std::string> probeDenoisers(const std::string& kernelFolder);
 
 // Why a GPU type of the build has no device on this machine (mitcad#5527):
 // none of its kind was found; its driver's library did not load; this
-// installation lacks its kernels.
+// installation lacks its kernels; the driver has GPUs of the type, but there
+// are no kernels for any of them (mitcad#7165: an older AMD GPU).
 constexpr const char* kGpuMissingDevice = "device";
 constexpr const char* kGpuMissingDriver = "driver";
 constexpr const char* kGpuMissingKernels = "kernels";
+constexpr const char* kGpuMissingSupport = "unsupported";
 
 // A GPU type this build of Cycles renders on (CUDA, OPTIX, HIP, METAL or
 // ONEAPI) and, when cyclesDevices() has no device of it, why (one of
@@ -422,6 +424,7 @@ constexpr const char* kGpuMissingKernels = "kernels";
 struct GpuTypeInfo {
   std::string type;
   std::string missing;
+  std::vector<std::string> unsupported; // with kGpuMissingSupport: those GPUs' names
 };
 
 // The GPU types of this build, in the automatic choice's order (the

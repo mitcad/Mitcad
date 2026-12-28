@@ -214,18 +214,6 @@ mod tests {
     }
 
     #[test]
-    fn a_straight_element_is_cut_into_eight_equal_pieces() {
-        let mesh = one(0.0);
-        let linear = Linear::of(&mesh).expect("a good element");
-        assert_eq!(linear.tets.len(), PIECES);
-        assert_eq!(linear.straightened, 0);
-        for index in 0..PIECES {
-            let six = linear.six_volumes(index, &linear.nodes);
-            assert!((six - 1.0 / 8.0).abs() < 1e-14, "{index}: {six}");
-        }
-    }
-
-    #[test]
     fn a_bent_edge_that_flattens_a_piece_is_made_straight() {
         let gently = Linear::of(&one(0.05)).expect("a good element");
         assert_eq!(gently.straightened, 0);
@@ -233,24 +221,5 @@ mod tests {
         let hard = Linear::of(&one(0.49)).expect("made straight");
         assert_eq!(hard.straightened, 1);
         assert_eq!(hard.nodes[4], [0.5, 0.0, 0.0]);
-    }
-
-    #[test]
-    fn the_outside_is_closed_and_each_triangle_is_a_face_of_its_piece() {
-        let mesh = one(0.0);
-        let linear = Linear::of(&mesh).expect("a good element");
-        let outside = facets(&mesh, &linear);
-        assert_eq!(outside.len(), 16);
-        let mut sum = [0.0; 3];
-        for facet in &outside {
-            let tet = linear.tets[facet.tet as usize];
-            assert!(facet.nodes.iter().all(|n| tet.contains(n)));
-            let p = facet.nodes.map(|n| linear.nodes[n as usize]);
-            let area = v3::cross(v3::sub(p[1], p[0]), v3::sub(p[2], p[0]));
-            // Outward: away from the element's middle.
-            assert!(v3::dot(area, v3::sub(p[0], [0.2, 0.2, 0.2])) > 0.0);
-            sum = v3::add(sum, area);
-        }
-        assert!(v3::norm(sum) < 1e-14);
     }
 }

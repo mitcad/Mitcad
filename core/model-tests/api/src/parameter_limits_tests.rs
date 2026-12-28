@@ -518,12 +518,27 @@ fn features_report_their_own_limits() {
 #[test]
 fn a_wing_limits_its_angles_and_its_twist_axis() {
     let right = std::f64::consts::FRAC_PI_2;
-    for slot in ["sweep_angle", "dihedral_angle", "incidence_angle"] {
+    for slot in [
+        "sweep_angle",
+        "dihedral_angle",
+        "incidence_angle",
+        "sections[p2].sweep_angle",
+    ] {
         let limits = slot_limits("wing", slot).unwrap();
         assert_eq!((limits.min, limits.max), (Some(-right), Some(right)));
     }
-    let axis = slot_limits("wing", "twist_axis_ratio").unwrap();
-    assert_eq!((axis.min, axis.max), (Some(0.0), Some(1.0)));
+    for slot in [
+        "twist_axis_ratio",
+        "sections[p2].sweep_reference_ratio",
+        "sections[p2].chord_distribution.start_ratio",
+        "sections[p1].chord_distribution.end_ratio",
+        "wingtip.alignment.chord_ratio",
+    ] {
+        let axis = slot_limits("wing", slot).unwrap();
+        assert_eq!((axis.min, axis.max), (Some(0.0), Some(1.0)), "{slot}");
+    }
+    // A raked wingtip's end can be longer than the last chord.
+    assert!(slot_limits("wing", "wingtip.chord_ratio").is_none());
     assert!(slot_limits("wing", "span").is_none());
 }
 

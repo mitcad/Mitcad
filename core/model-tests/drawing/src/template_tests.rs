@@ -993,23 +993,40 @@ fn every_name_a_field_fills_in_by_itself_has_its_own_value() {
         &mut doc,
         json!({"cmd": "edit_drawing_title_block", "drawing": "D1", "title_block": layout}),
     );
+    // Title, Description, Material, Mass and Author read a property of
+    // their own name first, by design. The numbers read `Part number`,
+    // which is not here; the design is no release's content.
+    let expected = [
+        ("title", "FROM PROPERTY"),
+        ("name", "Bracket"),
+        ("drawing", "Drawing1"),
+        ("number", ""),
+        ("part_number", ""),
+        ("description", "FROM PROPERTY"),
+        ("material", "FROM PROPERTY"),
+        ("mass", "FROM PROPERTY"),
+        ("scale", "1:2"),
+        ("sheet", "1/1"),
+        ("sheet_number", "1"),
+        ("sheets", "1"),
+        ("size", "A3"),
+        ("units", "mm"),
+        ("projection", "FIRST ANGLE"),
+        ("revision", "-"),
+        ("release", ""),
+        ("author", "FROM PROPERTY"),
+    ];
     for (i, name) in names.iter().enumerate() {
         let shown = field(&doc, 0, &format!("N{i}"));
-        // Title, Description, Material and Mass read a property of their
-        // own name first, by design: not the bare key's.
-        assert!(
-            shown != "FROM PROPERTY"
-                || [
-                    "title",
-                    "description",
-                    "material",
-                    "mass",
-                    "author",
-                    "number",
-                    "part_number"
-                ]
-                .contains(name),
-            "{name}: {shown}"
-        );
+        // The day's date.
+        if *name == "date" {
+            assert!(!shown.is_empty() && shown != "FROM PROPERTY", "{shown}");
+            continue;
+        }
+        let (_, value) = expected
+            .iter()
+            .find(|(n, _)| n == name)
+            .unwrap_or_else(|| panic!("{name} has no expected value here"));
+        assert_eq!(shown, *value, "{name}");
     }
 }

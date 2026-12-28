@@ -53,8 +53,11 @@
   {"expect": {"feature": "MeshAlign1", "status": "ok"}},
   {"expect": {"body": "F18.b0", "min": [0, 0, 0], "max": [20, 20, 20], "tolerance": 1e-4}},
 
-  {"comment": "Smooth cyl (F19): its rims (90 degrees) stay sharp, the side's facets (less than 60 degrees apart) do not, the mesh closed."},
+  {"comment": "Smooth cyl (F19): its rims (90 degrees) stay sharp, the side's facets (less than 60 degrees apart) do not, the mesh closed. Every corner lies on a rim, 58 on each, and goes along it only: of the way to the middle of its neighbours by amount and back by 1 / 1.9 of it, three times, so the polygon grows by (1 - a (1 - c)) (1 + (1 - c) / 1.9) each time (a = 0.5, c = cos(360 / 58 degrees)) and its 3135.4516 mm3 by 2.7330."},
+  {"expect": {"query": {"query": "mesh_stats", "body": "F6.b0"}, "at": "volume", "keep": "cylinder"}},
   {"cmd": "add_feature", "def": {"type": "mesh_smooth", "body": "F6.b0", "amount": 0.5, "passes": 3, "sharp_angle": "60 deg"}},
   {"expect": {"feature": "Smooth1", "status": "ok"}},
-  {"expect": {"query": {"query": "mesh_stats", "body": "F19.b0"}, "result": {"closed": true}}}
+  {"expect": {"query": {"query": "mesh_stats", "body": "F19.b0"}, "result": {"closed": true}}},
+  {"expect": {"query": {"query": "mesh_stats", "body": "F19.b0"}, "at": "volume", "value_kept": "cylinder", "added": 2.7330,
+    "tolerance": 1e-5}}
 ]

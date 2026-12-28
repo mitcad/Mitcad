@@ -35,7 +35,7 @@ wait-log '^Command Trace Image started'
 wait-log '^Trace Image images on the sketch.s plane: Image1, Image2$'
 wait-log '^Preview Trace Image: 4 lines, 0 arcs, 0 circles, 0 splines, 1 closed, '
 wait-log '^Preview Trace Image: ok'
-screenshot '${MITCAD_TEST_WORK}/trace-image-whole.png'
+wait-idle
 mark
 key Return
 wait-log '^Added Trace Image$'
@@ -126,7 +126,6 @@ sketch-click 10 -5
 wait-log '^Trace Image magnetic point 3 at '
 sketch-click -10 -5
 wait-log '^Trace Image magnetic point 4 at '
-screenshot '${MITCAD_TEST_WORK}/trace-image-magnetic.png'
 mark
 sketch-click -10 5
 wait-log '^Trace Image magnetic path closed: 4 points$'
@@ -168,7 +167,7 @@ mark
 sketch-drag -8 -5 8 -5
 wait-log '^Trace Image corridor brushed: '
 wait-log '^Preview Trace Image: 1 lines, 0 arcs, 0 circles, 0 splines, 0 closed, '
-screenshot '${MITCAD_TEST_WORK}/trace-image-corridor.png'
+wait-idle
 mark
 key Return
 wait-log '^Added Trace Image$'

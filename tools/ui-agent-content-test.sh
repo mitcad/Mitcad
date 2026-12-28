@@ -6,7 +6,8 @@
 # check-all sources: app/mcp/DialogWatch.cpp app/mcp/ModalGuard.cpp
 # check-all sources: app/view/CommentPinOverlay.cpp app/view/ViewToolTip.cpp
 # check-all sources: app/framework/TypedTextLog.cpp app/framework/CommandSessionScript.cpp app/framework/CommandPanel.cpp
-# check-all sources: app/framework/NoteRow.cpp app/framework/Dialogs.cpp
+# check-all sources: app/framework/NoteRow.cpp app/framework/Dialogs.cpp app/framework/CommandSession.cpp
+# check-all sources: app/framework/WrappingButtonBox.cpp app/framework/ShortcutBindings.hpp app/MainWindowMcp.cpp
 # check-all sources: tools/ui-agent-content-test.py tools/ui-chat-test.py tools/ui-mcp-live.py
 # AI assistant content (mitcad#5776, mitcad#6100, mitcad#6266) on a hidden Xvfb display:
 # tools/ui-agent-content-test.py runs the application once with an assistant
@@ -19,7 +20,9 @@
 # while a message is queued, and everything an assistant tries meanwhile,
 # with ui_dialog's read of the open Reply, Edit and image windows (mitcad#6272)
 # and what it gets of Add Comment's panel, of Capture and Annotate and of
-# Save Image As while the user writes in them (mitcad#6274).
+# Save Image As while the user writes in them (mitcad#6274), and Add Comment's
+# OK and Share with AI, which only the user's own click presses, and not just after
+# the assistant changed the panel (mitcad#7113).
 #
 # Usage: tools/ui-agent-content-test.sh
 

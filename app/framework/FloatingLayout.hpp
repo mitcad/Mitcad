@@ -228,7 +228,9 @@ public:
   // (mitcad#3799, GitHub mitcad/Mitcad#1310): from the press on the
   // History list's marker until the drag ends, so that the rows the drag
   // adds to or takes from the Browser do not move the list under the
-  // pointer. Layouts asked for meanwhile still place the other cards; the
+  // pointer; and from a click on one of its rows until the time for a
+  // double-click has passed, for the rows its selection adds (mitcad#7652).
+  // Layouts asked for meanwhile still place the other cards; the
   // left column's cards keep their slots (their contents scroll), unless
   // the view itself changes size. A hold while held and a release while
   // not held do nothing; the release lays the column out once for the

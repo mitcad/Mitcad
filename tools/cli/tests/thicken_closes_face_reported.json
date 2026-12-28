@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "Thicken of the U sheet of offset_surface_closes_face_reported.json (mitcad#5488, follow-up of mitcad#5408, GitHub mitcad/Mitcad#1736). Sketch1 (F1) on XY: the open polyline (0, 10) to (0, 0) to (2, 0) to (2, 10), lines c1, c4 and c7: a U with a 2 mm bottom. Extrude1 (F2): a surface 10 up, the walls F2:side(c1) and F2:side(c7) and the bottom F2:side(c4). Thicken1 (F3) thickens it as a new body; a positive thickness goes toward the inside of the U, as Offset Surface's positive distance."},
+  {"comment": "Thicken of a U sheet (mitcad#5488, follow-up of mitcad#5408, GitHub mitcad/Mitcad#1736). Sketch1 (F1) on XY: the open polyline (0, 10) to (0, 0) to (2, 0) to (2, 10), lines c1, c4 and c7: a U with a 2 mm bottom. Extrude1 (F2): a surface 10 up, the walls F2:side(c1) and F2:side(c7) and the bottom F2:side(c4). Thicken1 (F3) thickens it as a new body; a positive thickness goes toward the inside of the U, as Offset Surface's positive distance."},
   {"cmd": "sketch.create", "plane": "xy"},
   {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 10], "end": [0, 0]},
   {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [2, 0]},

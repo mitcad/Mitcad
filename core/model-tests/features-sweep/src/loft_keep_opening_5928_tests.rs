@@ -13,8 +13,7 @@
 //! The geometry (one valid hollow solid through a bend about the edge the
 //! faces share, no face along that edge, the walls tangent at a Tangent
 //! end, the source bodies unchanged, the filled loft without the option)
-//! is checked in `geometry.loft_keep_opening`, and on the reported design
-//! in `cli.loft_keep_opening_reported`.
+//! is checked in `geometry.loft_keep_opening`.
 
 use serde_json::{Value, json};
 

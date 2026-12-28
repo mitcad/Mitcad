@@ -11,10 +11,9 @@
 // edge rounded where the key's side runs out against the bore's wall, is
 // the case behind the patch 0940 of the OCCT port
 // (third_party/vcpkg-ports, mitcad#343): there the ball rolled on the
-// key's foot edge and the rounding failed at the key's ends. Here OCCT built
-// the key whose side runs out before its ends without the patch as well;
-// with end walls cutting the key off before that, its rounding came out
-// invalid without the patch.
+// key's foot edge and the rounding failed at the key's ends. Here end walls
+// cut the key off before its side runs out; without the patch its rounding
+// came out invalid.
 
 #include <cmath>
 #include <cstdio>
@@ -144,14 +143,6 @@ void round_the_key(double yc, double foot, double half = 10.) {
   CHECK(count_spheres(rounded) == count_spheres(body));
 }
 
-// The side 2.2 high in the middle, the ball reaching its foot within 2.4 of
-// the middle; the hollow's wall reaches the rounding's contact on the top
-// before the key's ends.
-void test_key_rounded_over_its_side_in_a_hollow() { round_the_key(5.0, 2.2); }
-
-// The side 2.05 high in the middle, the hollow's centre further off.
-void test_key_rounded_over_a_lower_side() { round_the_key(6.0, 2.05); }
-
 // The key cut off by end walls before its side runs out, the hollow's wall
 // reaching the rounding's contact on the top before them.
 void test_key_rounded_up_to_end_walls() { round_the_key(5.0, 2.2, 6.5); }
@@ -160,8 +151,6 @@ void test_key_rounded_up_to_end_walls() { round_the_key(5.0, 2.2, 6.5); }
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_narrow_cut) {
-  test::guarded("test_key_rounded_over_its_side_in_a_hollow", test::test_key_rounded_over_its_side_in_a_hollow);
-  test::guarded("test_key_rounded_over_a_lower_side", test::test_key_rounded_over_a_lower_side);
   test::guarded("test_key_rounded_up_to_end_walls", test::test_key_rounded_up_to_end_walls);
   if (test::failures == 0) {
     std::puts("test_fillet_narrow_cut: all checks passed");

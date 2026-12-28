@@ -8,9 +8,11 @@ red button.
 1. The page fills the view and the button is where the page puts it, on the
    screen; a real click at the button's place clicks it (the page goes on to
    its next page).
-2. After the window's scale changes (the view's screenChanged, which Qt's
-   DevicePixelRatioChange and the window's screenChanged call; CEF is asked
-   for the screen's information again), the same.
+2. After the screen is announced again at the same scale (the view's
+   screenChanged, called by hand; CEF is asked for the screen's information
+   again), the same. A change of the scale itself, and Qt's events that call
+   screenChanged then, are not tried here: the display has one scale for the
+   whole run.
 3. The window resized in quick steps, larger and smaller with the view's
    shape kept, as a user's drag does (mitcad#1716): every frame is drawn at
    the scale it was painted with, the scale the view gave CEF with the
@@ -34,11 +36,13 @@ CSS size (the button's place and size above check that) and painted into
 every pixel. --scale picks another scale (2: an integer one).
 
 Usage: ui-component-web-scale-test.py [--device-scale] [--scale S] <app> <output folder> <the built web browser component> [<Qt's bin>]
-Runs on its own hidden X display (cmake/SelectionUiTests.cmake: xvfb-run).
+Runs on its own hidden X display (cmake/SelectionUiTests.cmake, its prefix: xvfb-run).
 """
 import importlib.util
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -65,8 +69,6 @@ def load(name, file):
 
 web = load("component_web_test", "ui-component-web-test.py")
 xwd = load("xwd2png", "xwd2png.py")
-# The browsing profile fresh in each run (tools/ui_web_profile.py, mitcad#2876).
-profile = load("ui_web_profile", "ui_web_profile.py")
 
 
 def page(next_page):
@@ -97,7 +99,7 @@ def workflow(port, directory):
         "expect-file '%s' 120" % (directory / "phase1.done"),
         "expect-log '^Component browser navigates to %s/page2\\.html' 30" % host,
         "expect-log '^Component browser page: %s/page2\\.html' 60" % host,
-        # 2. The window's scale changes.
+        # 2. The screen announced again, at the same scale.
         "mark",
         "invoke-widget componentBrowserView screenChanged",
         "expect-log '^Component browser scale: %s$' 10" % scale,
@@ -121,7 +123,7 @@ def wait_log(log_path, pattern, after, timeout):
             if pattern in lines[number]:
                 return number
         time.sleep(0.2)
-    raise RuntimeError("no '%s' in %s" % (pattern, log_path))
+    raise RuntimeError("no '%s' in %s" % (pattern, log_path.name))
 
 
 def color_box(rows, test, x0, y0, x1, y1):
@@ -194,7 +196,7 @@ def window_of(title):
     raise RuntimeError("no window '%s' on the screen" % title)
 
 
-def resize_in_steps(directory, log_path):
+def resize_in_steps(log_path):
     """3. The window resized in quick steps with the view's shape kept (a
     frame of the earlier size then has the view's shape, which the view once
     stretched to fill it), then every frame since checked: drawn at the scale
@@ -243,15 +245,16 @@ def resize_in_steps(directory, log_path):
         drawn.add(pixels)
     if len(drawn) < 3:
         raise RuntimeError("phase 3: %d frame size(s) while the window was resized to %d sizes (%s)"
-                           % (len(drawn), len(sizes), log_path))
+                           % (len(drawn), len(sizes), log_path.name))
     print("ok   phase 3: %d frames of %d sizes while the window was resized in %d steps, each drawn at the "
           "scale %.2f it was painted with" % (len(seen), len(drawn), len(sizes), SCALE))
 
 
-def check_and_click(directory, log_path, phase, device_scale):
+def check_and_click(work, directory, log_path, phase, device_scale):
     """The page fills the view and the button is where the page puts it,
-    on the screen; then a click there."""
-    dump = directory / ("phase%d.xwd" % phase)
+    on the screen; then a click there. The screen's picture goes to
+    `directory` when they are not."""
+    dump = work / ("phase%d.xwd" % phase)
     last = ""
     for _ in range(20):
         with dump.open("wb") as out:
@@ -274,7 +277,6 @@ def check_and_click(directory, log_path, phase, device_scale):
             except RuntimeError as error:
                 last = str(error)
             else:
-                xwd.write_png(str(directory / ("phase%d.png" % phase)), width, height, rows)
                 x = (button_box[0] + button_box[2]) // 2
                 y = (button_box[1] + button_box[3]) // 2
                 subprocess.run(["xdotool", "mousemove", str(x), str(y), "click", "1"], check=True)
@@ -288,68 +290,87 @@ def check_and_click(directory, log_path, phase, device_scale):
     raise RuntimeError("phase %d: %s (the screen: %s)" % (phase, last, directory / ("phase%d.png" % phase)))
 
 
-def run(app, directory, component, qt_bin=None, device_scale=False):
-    directory = Path(directory).resolve()
-    site = directory / "site"
-    site.mkdir(parents=True, exist_ok=True)
+def run_in(work, app, directory, component, qt_bin, device_scale):
+    """The run with its files in `work`; a failure's pictures go to
+    `directory`, where run() leaves the logs."""
+    site = work / "site"
+    site.mkdir()
     for name, following in (("page1.html", "page2.html"), ("page2.html", "page3.html"),
                             ("page3.html", "page3.html")):
         (site / name).write_text(page(following), encoding="utf-8")
-    for name in ("phase1.done", "phase2.done", "phase3.done", "server.log"):
-        (directory / name).unlink(missing_ok=True)
-    # The test folder is in the build tree, shared by the test cluster's
-    # hosts: an earlier run's profile, elsewhere, left Chromium's lock that
-    # named its host, and this run's browser was refused the profile
-    # (mitcad#2876).
-    profile.fresh(directory / "profile")
-    server = web.start_server(directory)
+    server = web.start_server(work)
     port = server.server_address[1]
     failure = []
     try:
-        script = directory / "scale.mitcad-ui"
-        script.write_text(workflow(port, directory), encoding="utf-8")
-        with tempfile.TemporaryDirectory(prefix="settings-", dir=directory) as temporary:
-            environment = web.environment_for(directory, temporary, qt_bin, component)
-            environment.update(MITCAD_TEST_INPUT=str(script), QT_SCALE_FACTOR=str(SCALE))
-            log_path = directory / "scale.log"
-            with log_path.open("wb") as log:
-                app_run = subprocess.Popen([app, "--ui=qt", "--no-native-dialogs", "--no-recovery", "--no-mcp"],
-                                           env=environment, stdout=log, stderr=subprocess.STDOUT)
+        script = work / "scale.mitcad-ui"
+        script.write_text(workflow(port, work), encoding="utf-8")
+        environment = web.environment_for(work, work, qt_bin, component)
+        environment.update(MITCAD_TEST_INPUT=str(script), QT_SCALE_FACTOR=str(SCALE))
+        log_path = work / "scale.log"
+        with log_path.open("wb") as log:
+            app_run = subprocess.Popen([app, "--ui=qt", "--no-native-dialogs", "--no-recovery", "--no-mcp"],
+                                       env=environment, stdout=log, stderr=subprocess.STDOUT)
 
-                def outside():
-                    try:
-                        wait_log(log_path, "Component browser page: http://127.0.0.1:%d/page1.html" % port, 0, 120)
-                        check_and_click(directory, log_path, 1, device_scale)
-                        (directory / "phase1.done").touch()
-                        page2 = wait_log(log_path, "Component browser page: http://127.0.0.1:%d/page2.html" % port,
-                                         0, 120)
-                        wait_log(log_path, "Component browser scale: " + scale_text(), page2, 60)
-                        check_and_click(directory, log_path, 2, device_scale)
-                        (directory / "phase2.done").touch()
-                        wait_log(log_path, "Component browser page: http://127.0.0.1:%d/page3.html" % port, 0, 120)
-                        resize_in_steps(directory, log_path)
-                        (directory / "phase3.done").touch()
-                    except Exception as error:  # reported after the run
-                        failure.append(str(error))
-                        app_run.kill()
-
-                helper = threading.Thread(target=outside, daemon=True)
-                helper.start()
+            def outside():
                 try:
-                    app_run.wait(timeout=360)
-                except subprocess.TimeoutExpired:
+                    wait_log(log_path, "Component browser page: http://127.0.0.1:%d/page1.html" % port, 0, 120)
+                    check_and_click(work, directory, log_path, 1, device_scale)
+                    (work / "phase1.done").touch()
+                    page2 = wait_log(log_path, "Component browser page: http://127.0.0.1:%d/page2.html" % port,
+                                     0, 120)
+                    wait_log(log_path, "Component browser scale: " + scale_text(), page2, 60)
+                    check_and_click(work, directory, log_path, 2, device_scale)
+                    (work / "phase2.done").touch()
+                    wait_log(log_path, "Component browser page: http://127.0.0.1:%d/page3.html" % port, 0, 120)
+                    resize_in_steps(log_path)
+                    (work / "phase3.done").touch()
+                except Exception as error:  # reported after the run
+                    failure.append(str(error))
                     app_run.kill()
-                    failure.append("the app did not end")
-                helper.join(5)
-            text = log_path.read_text(encoding="utf-8", errors="replace")
-            if (failure or app_run.returncode or any(line.startswith("TestDriver: FAIL") for line in text.splitlines())
-                    or "TestDriver: quit" not in text):
-                raise RuntimeError("Component from Web at scale %s failed: %s (%s)"
-                                   % (scale_text(), "; ".join(failure) or "see the log", log_path))
+
+            helper = threading.Thread(target=outside, daemon=True)
+            helper.start()
+            try:
+                app_run.wait(timeout=360)
+            except subprocess.TimeoutExpired:
+                app_run.kill()
+                failure.append("the app did not end")
+            helper.join(5)
+        text = log_path.read_text(encoding="utf-8", errors="replace")
+        if (failure or app_run.returncode or any(line.startswith("TestDriver: FAIL") for line in text.splitlines())
+                or "TestDriver: quit" not in text):
+            raise RuntimeError("Component from Web at scale %s failed: %s (%s)"
+                               % (scale_text(), "; ".join(failure) or "see the log", directory / log_path.name))
     finally:
         server.shutdown()
+
+
+def run(app, directory, component, qt_bin=None, device_scale=False):
+    directory = Path(directory).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    # What the run leaves in the output folder: no earlier run's.
+    kept = ("scale.log", "server.log")
+    for name in kept:
+        (directory / name).unlink(missing_ok=True)
+    # The files the run works with (the browsing profile, the settings, the
+    # log it reads five times a second, the screen dumps) are in the test's
+    # own temporary folder, on the host that runs it
+    # (tools/testrun/README.md "Temporary folders"), not in the build folder,
+    # which the hosts of a check share: with the file server busy the test
+    # waited for it, up to 142 s with 11 s of CPU time (mitcad#7570). New for
+    # each run, so the profile holds no lock of another host's (mitcad#2876).
+    # Without a TMPDIR (a run by hand) the output folder.
+    with tempfile.TemporaryDirectory(prefix="web-scale-", dir=os.environ.get("TMPDIR") or directory,
+                                     ignore_cleanup_errors=True) as temporary:
+        work = Path(temporary)
+        try:
+            run_in(work, app, directory, component, qt_bin, device_scale)
+        finally:
+            for name in kept:
+                if (work / name).exists():
+                    shutil.copyfile(work / name, directory / name)
     print("PASS: Component from Web at scale %s: the page fills the view%s and a click at the button's place on "
-          "the screen clicks it, before and after the window's scale changes; while the window is resized, every "
+          "the screen clicks it, also after the screen is announced again; while the window is resized, every "
           "frame is drawn at the scale it was painted with"
           % (scale_text(), " at the view's physical pixels" if device_scale else ""))
 

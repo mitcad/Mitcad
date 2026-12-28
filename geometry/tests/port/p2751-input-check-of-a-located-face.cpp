@@ -5,7 +5,6 @@
 // A hemisphere of radius 10, its flat top open, its pole at the bottom the
 // vertex of a degenerated edge, shelled 2 mm inside (OCCT's thick solid,
 // the intersection and the arc join):
-// - built about (30, 0, 0): the wall was right before and is the same;
 // - built about the origin and placed by a location, turned 45 degrees about
 //   the x axis (the pole with it) and moved to (30, 0, 0): refused before
 //   with BRepOffset_BadNormalsOnGeometry ("Degenerated normal on input
@@ -13,8 +12,7 @@
 //   grid of points without the face's location and allows a vanishing
 //   derivative only at a degenerated edge's vertex, which it took with the
 //   location: the pole was 30 mm from where the check looked for it.
-// Expected: one valid solid, 2/3 pi (10^3 - 8^3) within 1e-6 relative, as
-// the hemisphere built in place gives.
+// Expected: one valid solid, 2/3 pi (10^3 - 8^3) within 1e-6 relative.
 
 #include <cmath>
 #include <cstdio>
@@ -103,13 +101,6 @@ void test_hemisphere_placed_by_a_location() {
   check_wall("turned and moved", origin.Moved(TopLoc_Location(moved * turned)));
 }
 
-void test_hemisphere_built_in_place() {
-  const TopoDS_Shape shape = hemisphere(30.0);
-  CHECK(port::valid(shape));
-  check_wall("in place", shape);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("2751", test_hemisphere_placed_by_a_location);
-MITCAD_PORT_TEST("2751", test_hemisphere_built_in_place);

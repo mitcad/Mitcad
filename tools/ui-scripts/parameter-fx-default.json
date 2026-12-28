@@ -1,0 +1,8 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"fx on a plain value (mitcad#7365, tools/ui-parameter-fx-default-test.sh): the user parameter Stopkant (8 mm) and an unused sketch (F1) with a 20 x 10 mm rectangle, which a new Extrude starts with."},
+  {"cmd":"add_parameter","name":"Stopkant","unit":"mm","expression":"8 mm"},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F1","corner":[-10,-5],"width":20,"height":10},
+  {"expect":{"feature":"F1","status":"ok"}}
+]

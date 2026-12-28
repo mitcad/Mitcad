@@ -20,11 +20,9 @@ wait-idle
 # The pictures of the two styles, before any rendered view.
 command view.style.visible_edges
 wait-idle
-sleep 300
 capture-view-image '${MITCAD_TEST_WORK}/visible-edges.png'
 command view.style.shaded
 wait-idle
-sleep 300
 capture-view-image '${MITCAD_TEST_WORK}/shaded.png'
 expect-command-checked view.style.shaded true
 expect-command-checked view.rendered false

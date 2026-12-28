@@ -99,7 +99,7 @@ struct Group {
 
 impl<K: Kernel> Document<K> {
     /// Find Repeated Parts on a base feature (see the module): `tolerance`
-    /// in mm, else the design's join tolerance, else
+    /// in mm, else the join tolerance of the feature's component, else
     /// [`REPEATED_PARTS_TOLERANCE`]. Refused for another feature, a base
     /// feature that joins, cuts, intersects or replaces bodies, and one
     /// rolled back. Later combines of the feature's component take their
@@ -112,7 +112,11 @@ impl<K: Kernel> Document<K> {
         tolerance: Option<f64>,
     ) -> Result<RepeatedParts, ModelError> {
         let tolerance = tolerance
-            .or(self.state.join_tolerance)
+            .or_else(|| {
+                self.state
+                    .entry(feature)
+                    .and_then(|f| self.state.join_tolerance_in(f.component))
+            })
             .unwrap_or(REPEATED_PARTS_TOLERANCE);
         if !(tolerance > 0.0 && tolerance.is_finite()) {
             return Err(invalid(format!(

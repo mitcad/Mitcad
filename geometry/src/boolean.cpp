@@ -11,6 +11,7 @@
 #include <exception>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -101,7 +102,9 @@
 #include "moved_seams.hpp"
 #include "mitcad/analysis/common.hpp"
 #include "mitcad/geometry/contact.hpp"
+#include "mitcad/geometry/guard.hpp"
 #include "mitcad/geometry/query.hpp"
+#include "sphere_poles.hpp"
 #include "sweep.hpp"
 #include "union_groups.hpp"
 #include "util.hpp"
@@ -515,6 +518,40 @@ bool timing_phases() {
 #endif
   }();
   return on || tracing();
+}
+
+// A shape as BREP text on standard error, a line each, so that a failure an
+// import's trace shows can be repeated in OCCT alone (mitcad#6282).
+void trace_brep_text(const TopoDS_Shape& shape) {
+  std::ostringstream brep;
+  BRepTools::Write(shape, brep);
+  std::istringstream lines(brep.str());
+  for (std::string line; std::getline(lines, line);) {
+    std::fprintf(stderr, "boolean-trace: brep| %s\n", line.c_str());
+  }
+}
+
+// The operands of a boolean that widened its result's edges, as BREP text,
+// where they are small; the first two such operations of a process.
+void trace_widened_operands(const std::vector<TopoDS_Shape>& inputs) {
+  if (!timing_phases()) {
+    return;
+  }
+  int faces = 0;
+  for (const TopoDS_Shape& input : inputs) {
+    for (TopExp_Explorer face(input, TopAbs_FACE); face.More(); face.Next()) {
+      ++faces;
+    }
+  }
+  static std::atomic<int> written{0};
+  if (faces > 100 || written.fetch_add(1) >= 2) {
+    return;
+  }
+  for (std::size_t i = 0; i < inputs.size(); ++i) {
+    std::fprintf(stderr, "boolean-trace: operand %zu of %zu of a boolean that widened its result's edges\n", i + 1,
+                 inputs.size());
+    trace_brep_text(inputs[i]);
+  }
 }
 
 // Seconds: a stopped operation this long is told in the import's trace, and
@@ -1517,8 +1554,10 @@ bool keeps_inside_of_tool(const TopoDS_Shape& result, const TopoDS_Shape& tool) 
 // volume: a solid whose shells are all holes (the hollow of a plate alone,
 // its outer shell lost where a cut met the plate's side). No operation
 // makes one; beyond the integrals' noise (1e-9 of the larger of 1 and the
-// piece's box) it is wrong. Only the volume is integrated (a measure the
-// shape keeps already is used instead).
+// piece's box) it is wrong. The shape keeps the measure with its area and
+// centre, from the same pass over its faces: a body made is measured next
+// anyway, and with the volume alone taken here every face was integrated
+// twice (mitcad#7336).
 bool encloses_negative_volume(const Shape& piece) {
   if (!has_solid(piece)) {
     return false;
@@ -1530,9 +1569,7 @@ bool encloses_negative_volume(const Shape& piece) {
     box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
     bound = std::max(1.0, (xmax - xmin) * (ymax - ymin) * (zmax - zmin));
   }
-  const auto measured = piece.measured();
-  const double enclosed = measured ? (*measured)[0] : analysis::volume_properties(piece.occt()).Mass();
-  return enclosed < -1.0e-9 * bound;
+  return volume(piece) < -1.0e-9 * bound;
 }
 
 // (mitcad#2969) How far a point of a cut's result must lie from the
@@ -2541,7 +2578,11 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
   if (!simplify && !untouched) {
     // A refusal says why in words (mitcad#3157, invalid_result.hpp).
     const detail::ExplainInvalid explain = [&](const detail::CheckFinding& finding) {
-      return detail::invalid_boolean_cause(finding, namer.result(), inputs, fuzzy);
+      detail::InvalidCause cause = detail::invalid_boolean_cause(finding, namer.result(), inputs, fuzzy);
+      if (cause.widened) {
+        trace_widened_operands(inputs);
+      }
+      return cause;
     };
     // Where neither the seams moved (with_seams_moved) nor the tool on
     // surfaces of its own (with_own_surfaces) helps, the refusal is the
@@ -5126,10 +5167,9 @@ ShapePtr spindle_tori_joined(const ShapePtr& shape) {
   return detail::spindle_revolutions(*joined);
 }
 
-// boolean(), a single target's join first made with `first_fuzzy` where it
-// is above 0 (fuzzy_first_join, mitcad#5777).
-BooleanResult boolean_from(BooleanOp op, const std::vector<const Shape*>& targets, const Shape& tool, double within,
-                           double first_fuzzy) {
+// boolean_from (below) on the bodies as they are given.
+BooleanResult boolean_as_given(BooleanOp op, const std::vector<const Shape*>& targets, const Shape& tool,
+                               double within, double first_fuzzy) {
   std::vector<const Shape*> made_locally;
   const int dumped = dump_operands(operation_name(op), targets, tool);
   BooleanResult result = merged_boolean(op, targets, tool, within, made_locally, first_fuzzy);
@@ -5226,6 +5266,51 @@ BooleanResult boolean_from(BooleanOp op, const std::vector<const Shape*>& target
   });
 }
 
+// boolean(), a single target's join first made with `first_fuzzy` where it
+// is above 0 (fuzzy_first_join, mitcad#5777).
+//
+// (mitcad#7156) A tool whose ball lies on a ball of a body, each closed
+// along another line (a circular pattern's copies of a ball and its rods,
+// joined to their original): the operation is made with the coincident
+// spheres on one parametrization (detail::coincident_spheres_on_one_axis),
+// the same solids; where it fails so, on the bodies as they are given.
+BooleanResult boolean_from(BooleanOp op, const std::vector<const Shape*>& targets, const Shape& tool, double within,
+                           double first_fuzzy) {
+  std::vector<const Shape*> shapes = targets;
+  shapes.push_back(&tool);
+  const std::vector<ShapePtr> turned =
+      detail::run(operation_name(op), [&] { return detail::coincident_spheres_on_one_axis(shapes); });
+  if (turned.empty()) {
+    return boolean_as_given(op, targets, tool, within, first_fuzzy);
+  }
+  std::vector<const Shape*> used = targets;
+  for (std::size_t i = 0; i < targets.size(); ++i) {
+    if (turned[i]) {
+      used[i] = turned[i].get();
+    }
+  }
+  if (tracing()) {
+    std::fprintf(stderr, "boolean-trace: %s: coincident spheres of the bodies are put on one axis\n",
+                 operation_name(op));
+  }
+  const std::size_t allocations = failed_allocations_in_thread();
+  try {
+    return boolean_as_given(op, used, turned.back() ? *turned.back() : tool, within, first_fuzzy);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::exception& failure) {
+    throw_if_cancelled();
+    if (failed_allocations_in_thread() != allocations) {
+      throw;
+    }
+    if (tracing()) {
+      std::fprintf(stderr, "boolean-trace: %s with the spheres on one axis failed: %s\n", operation_name(op),
+                   failure.what());
+    }
+  }
+  return boolean_as_given(op, targets, tool, within, first_fuzzy);
+}
+
 } // namespace
 
 namespace detail {
@@ -5241,6 +5326,7 @@ void trace_failed_boolean(BRepAlgoAPI_BooleanOperation& operation) {
   for (const Message_Gravity gravity : {Message_Fail, Message_Warning}) {
     for (const occ::handle<Message_Alert>& alert : report->GetAlerts(gravity)) {
       std::string shapes;
+      bool few = false;
       const occ::handle<TopoDS_AlertWithShape> with = occ::down_cast<TopoDS_AlertWithShape>(alert);
       if (!with.IsNull() && !with->GetShape().IsNull()) {
         int faces = 0;
@@ -5252,6 +5338,7 @@ void trace_failed_boolean(BRepAlgoAPI_BooleanOperation& operation) {
           ++edges;
         }
         shapes = ": " + std::to_string(faces) + " faces, " + std::to_string(edges) + " edges";
+        few = faces <= 2 && edges <= 12;
         Bnd_Box box;
         BRepBndLib::Add(with->GetShape(), box, false);
         if (!box.IsVoid() && !box.IsOpen()) {
@@ -5265,6 +5352,14 @@ void trace_failed_boolean(BRepAlgoAPI_BooleanOperation& operation) {
       }
       std::fprintf(stderr, "boolean-trace: the kernel's boolean failed: %s %s%s\n",
                    gravity == Message_Fail ? "error" : "warning", alert->DynamicType()->Name(), shapes.c_str());
+      // The shapes themselves as BREP text, a line each, where they are a
+      // face or two (the edge and the face an edge's curve was not found
+      // on): with them the failure can be repeated in OCCT alone. The first
+      // two of a process, as an import tries many definitions.
+      static std::atomic<int> written{0};
+      if (few && written.fetch_add(1) < 2) {
+        trace_brep_text(with->GetShape());
+      }
     }
   }
 }

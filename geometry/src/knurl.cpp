@@ -194,6 +194,14 @@ public:
     }
   }
 
+  void measure(const char* what, double value) {
+    if (tracing_knurl()) {
+      char text[32];
+      std::snprintf(text, sizeof text, "%.6g", value);
+      m_line += ' ' + std::string(what) + '=' + text;
+    }
+  }
+
 private:
   static std::string since(std::chrono::steady_clock::time_point from) {
     char text[32];
@@ -1780,6 +1788,47 @@ Band band_of(const Shape& body, const KnurlSpec& spec, const KnurlFace& asked) {
   return band;
 }
 
+// Whether `cut` took the whole ring of `expected` mm3 out of `body`: the
+// material under the face is whole all round the band, and the cut missed
+// none of it. The volume is that of the faces the cut changed alone
+// (changed_volume), integrated as every volume MitCad reports: the faces
+// the cut left as they were, a modelled thread's elsewhere on the body, take
+// no part. (mitcad#7290: the whole body's volumes before and after, by the
+// kernel's fixed-point rule (detail::volume_of), were compared, and a head
+// with a thread on its stud was refused. That rule can be off on curved
+// faces, by another amount once a boolean has merged or split them.) Loose
+// edges of the changed faces may explain what they can hold, but no more
+// than 2e-6 of the body.
+bool took_whole_ring(const Shape& body, const BooleanResult& cut, double expected, KnurlTrace& trace) {
+  const bool touched = !cut.touched.empty() && cut.touched.front();
+  std::vector<const Shape*> after;
+  for (const BooleanPiece& piece : cut.pieces) {
+    after.push_back(piece.shape.get());
+  }
+  trace.count("touched", touched ? 1 : 0);
+  trace.count("left", after.size());
+  if (!touched) {
+    return false;
+  }
+  const ChangedVolume changed = changed_volume(std::vector<const Shape*>{&body}, after);
+  const double off = -changed.volume - expected;
+  trace.measure("ring_volume", expected);
+  trace.measure("ring_off", off);
+  if (tracing_knurl()) {
+    // What the whole bodies' volumes by the fixed-point rule say.
+    double removed = detail::volume_of(body.occt());
+    for (const Shape* piece : after) {
+      removed -= detail::volume_of(piece->occt());
+    }
+    trace.measure("whole_off", removed - expected);
+  }
+  const double exact = 1.0e-5 * expected;
+  if (std::abs(off) <= exact) {
+    return true;
+  }
+  return changed.slack > 0.0 && std::abs(off) <= exact + std::min(changed.slack, 2.0e-6 * std::abs(volume(body)));
+}
+
 void check_spec(const KnurlSpec& spec) {
   if (spec.faces.empty()) {
     throw std::invalid_argument("no faces to knurl");
@@ -1827,14 +1876,10 @@ Knurled knurl(const Shape& body, const KnurlSpec& spec) {
       trace.mark("ring");
       const BooleanResult cut = boolean(BooleanOp::Cut, {current.get()}, *ring);
       trace.mark("ring_cut");
-      double left = 0.0;
-      for (const BooleanPiece& piece : cut.pieces) {
-        left += detail::volume_of(piece.shape->occt());
-      }
-      const double before = detail::volume_of(current->occt());
+      trace.measure("band_radius", band.radius);
+      trace.measure("band_length", band.length);
       const double expected = kKnurlPi * (band.radius * band.radius - core * core) * band.length;
-      if (cut.touched.empty() || !cut.touched.front() ||
-          std::abs(before - left - expected) > 1.0e-5 * expected + 2.0e-6 * std::abs(before)) {
+      if (!took_whole_ring(*current, cut, expected, trace)) {
         throw std::invalid_argument(face_error(
             asked.face,
             "the material under the face is not whole all round the knurl: a flat, a hole or a wall thinner than "

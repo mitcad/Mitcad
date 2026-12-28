@@ -1,0 +1,224 @@
+# SPDX-License-Identifier: MIT
+# Plastic Feature's Snap Fit (mitcad#6982, GitHub mitcad/Mitcad#1963), the
+# shared input script of tools/ui-snap-fit-test.sh (Linux),
+# tools/ui-windows-snap-fit-test.ps1 (Windows) and
+# tools/ui-macos-snap-fit-test.sh (macOS), in the Floating and the Docked
+# layout, on snap-fit.json (its first comment says what is there). ASCII
+# only: the Windows runner copies it as ASCII.
+#   1. A click on the turned plate near its wall at 30 degrees: the figure
+#      of the sizes, in light and dark; Catch Toward chooses Square to a
+#      Face by itself, square to that wall. The arm 12 long and its catch
+#      add 1.5 12 6 + 1 2 / 2 6 = 114 mm3.
+#   2. It is edited three times, each opening with what was saved: Flip;
+#      Other Side too, the arm down to z = -12; Flip off again.
+#   3. A click on the straight plate: Catch Toward +X. The handle dragged
+#      moves the point over the face; the construction point picked puts it
+#      below that point; Point X and Y typed move it once more.
+#   4. Two clicks more, Catch Toward -X, the wall as Mating Body and its
+#      face as Mating Face, the plastic rule: OK adds three snap fits in one
+#      undo step, 108 + 4 3 / 2 6 = 144 mm3 each, and cuts a window of
+#      3.2 x 6.2 x 4.1 for each. One Undo takes all three away.
+expect-ever 'View area' 600
+wait-idle 600
+window-resize 1280 990
+wait-idle 30
+color-scheme light
+command view.iso
+wait-idle 30
+command view.fit
+wait-idle 30
+expect-model-bodies 3 22400
+capture-undo-depth baseline
+
+# --- 1. Square to the wall beside the click, without a pick.
+mark
+command solid.plastic
+wait-log '^Command Plastic Feature started' 30
+wait-idle 30
+qt-choice input_type 'Snap Fit'
+wait-log '^Panel Plastic Feature figure figure: snap fit: Length, Thickness, Width, Catch Depth, Catch Length$' 30
+wait-idle 30
+expect-widget-theme note_figure light
+screenshot-widget note_figure '${MITCAD_TEST_WORK}/snap-fit-light.png'
+color-scheme dark
+wait-idle 30
+expect-widget-theme note_figure dark
+screenshot-widget note_figure '${MITCAD_TEST_WORK}/snap-fit-dark.png'
+color-scheme light
+wait-idle 30
+mark
+click-logged '^Panel Plastic Feature input snap_faces at '
+wait-idle 30
+click-view-point -0.68,41.18,4
+wait-log '^Snap Fit catch toward face F1:side2 of F1[.]b0$' 20
+wait-log '^Snap Fit point 1 at -?[0-9.]+, 4[0-9.]+, 4, 1 in all$' 20
+wait-log '^Plastic Feature Faces: 1 face' 20
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+expect-widget-property input_hook currentText 'Square to a Face'
+expect-widget-property input_flip checked false
+expect-widget-property input_other_side checked false
+screenshot '${MITCAD_TEST_WORK}/snap-fit-square.png'
+mark
+button '^OK$'
+wait-log '^Added plastic feature [(]Snap Fit[)]' 60
+wait-idle 60
+expect-shown-body F1.b0 - 6514 -20 0 0 34.64101615 54.64101615 16
+wait-log '^Timeline SnapFit1 at ' 30
+
+# --- 2. Flip and Other Side, each edited again in the panel.
+mark
+dblclick-logged '^Timeline SnapFit1 at '
+wait-log '^Editing F6 with Plastic Feature' 30
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+expect-widget-property input_hook currentText 'Square to a Face'
+mark
+click-logged '^Panel Plastic Feature input flip at '
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+expect-widget-property input_flip checked true
+mark
+button '^OK$'
+wait-log '^Edited F6' 60
+wait-idle 60
+expect-shown-body F1.b0 - 6514 -20 0 0 34.64101615 54.64101615 16
+mark
+dblclick-logged '^Timeline SnapFit1 at '
+wait-log '^Editing F6 with Plastic Feature' 30
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+expect-widget-property input_flip checked true
+expect-widget-property input_other_side checked false
+mark
+click-logged '^Panel Plastic Feature input other_side at '
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+expect-widget-property input_other_side checked true
+mark
+button '^OK$'
+wait-log '^Edited F6' 60
+wait-idle 60
+expect-shown-body F1.b0 - 6514 -20 0 -12 34.64101615 54.64101615 4
+mark
+dblclick-logged '^Timeline SnapFit1 at '
+wait-log '^Editing F6 with Plastic Feature' 30
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+expect-widget-property input_hook currentText 'Square to a Face'
+expect-widget-property input_flip checked true
+expect-widget-property input_other_side checked true
+mark
+click-logged '^Panel Plastic Feature input flip at '
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+expect-widget-property input_flip checked false
+mark
+button '^OK$'
+wait-log '^Edited F6' 60
+wait-idle 60
+expect-shown-body F1.b0 - 6514 -20 0 -12 34.64101615 54.64101615 4
+expect-undo-depth ${baseline} 4
+
+# --- 3. The point moved: the handle, a construction point, typed. In the
+# Docked layout the Browser opens folded, so the folder is opened as a
+# person does: its row clicked and Right (no mark: in the Floating layout
+# the rows are logged already).
+expect-ever '^Browser Root/Construction at ' 30
+click-logged '^Browser Root/Construction at '
+wait-idle 30
+focus-widget modelBrowserTree
+key Right
+expect-ever '^Browser Root/Construction/Point1 at ' 30
+wait-idle 30
+focus-main
+key Escape
+wait-idle 30
+mark
+command solid.plastic
+wait-log '^Command Plastic Feature started' 30
+wait-idle 30
+qt-choice input_type 'Snap Fit'
+wait-idle 30
+mark
+click-logged '^Panel Plastic Feature input snap_faces at '
+wait-idle 30
+click-view-point 125,10,4
+wait-log '^Snap Fit catch toward [+]X$' 20
+capture clicked '^Snap Fit point 1 at ([0-9.]+, [0-9.]+, 4), 1 in all$' 20
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+expect-widget-property input_hook currentText '+X'
+mark
+drag-from '^Manipulator Plastic Feature slide_u[+]slide_v at ' 30 0
+wait-log '^Snap Fit point 1 dragged to (?!${clicked:re})1[0-9.]+, [0-9.]+, 4$' 30
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+mark
+click-logged '^Panel Plastic Feature input snap_faces at '
+wait-idle 30
+click-logged '^Browser Root/Construction/Point1 at '
+wait-log '^Snap Fit point 1 on .* at 130, 20, 4, 1 in all$' 30
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+expect-input-text x '^130( mm)?$'
+expect-input-text y '^20( mm)?$'
+type-in '^Panel Plastic Feature input x at ' '110 mm'
+type-in '^Panel Plastic Feature input y at ' '8 mm'
+wait-idle 30
+
+# --- 4. Two more, with their windows in the mating body. At y = 24 at most:
+# farther back the plate goes under the floating panel.
+mark
+click-logged '^Panel Plastic Feature input snap_faces at '
+wait-idle 30
+click-view-point 110,16,4
+wait-log '^Snap Fit point 2 at 1[01][0-9.]+, [0-9.]+, 4, 2 in all$' 20
+wait-idle 30
+click-view-point 110,24,4
+wait-log '^Snap Fit point 3 at 1[01][0-9.]+, [0-9.]+, 4, 3 in all$' 20
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+qt-choice input_hook '-X'
+wait-idle 30
+type-in '^Panel Plastic Feature input catch_depth at ' '4 mm'
+type-in '^Panel Plastic Feature input catch_length at ' '3 mm'
+wait-idle 30
+qt-choice input_rule 'PlasticRule1'
+wait-idle 30
+mark
+click-logged '^Panel Plastic Feature input mating_body at '
+wait-idle 30
+click-pick 'body F3[.]b0/ at '
+wait-log '^Plastic Feature Mating Body: 1 body' 20
+wait-log '^Panel Plastic Feature input mating_face at (?!.*[(]hidden[)])' 20
+# The window's figure: its text is logged once, when the panel opens (its row
+# hidden then); its row shows now.
+wait-log '^Panel Plastic Feature input window_figure at (?!.*[(]hidden[)])' 20
+expect-ever '^Panel Plastic Feature figure window_figure: snap window: Clearance, Clearance; reference Window Length, Window Depth$'
+wait-idle 30
+mark
+click-logged '^Panel Plastic Feature input mating_face at '
+wait-idle 30
+click-pick 'face F3[.]b0/F3:side1 at '
+wait-log '^Plastic Feature Mating Face: 1 face' 20
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+screenshot '${MITCAD_TEST_WORK}/snap-fit-three.png'
+reveal-widget input_window_figure
+screenshot '${MITCAD_TEST_WORK}/snap-fit-window.png'
+mark
+button '^OK$'
+wait-log '^Added plastic feature [(]Snap Fit[)]' 60
+wait-idle 60
+wait-log '^Timeline SnapFit4 at ' 30
+expect-shown-body F2.b0 - 6832 100 0 0 140 40 16
+expect-shown-body F3.b0 - 9355.968 99 0 5 107 40 35
+expect-undo-depth ${baseline} 5
+mark
+command edit.undo
+wait-idle 60
+expect-undo-depth ${baseline} 4
+expect-model-bodies 3 22514
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'
+quit

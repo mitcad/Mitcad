@@ -6,8 +6,8 @@
 # 2D drafting dimensions (mitcad#4745): the shared input script
 # tools/ui-scripts/drafting-dimensions.mitcad-ui of
 # tools/ui-drafting-dimensions-test.sh in the Qt frontend: Linear on a
-# line's ends making a dimension of 100, Dimension Override setting three
-# decimals on it.
+# line's ends making a dimension of 100, and Aligned on the line clicked
+# away from its ends.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"

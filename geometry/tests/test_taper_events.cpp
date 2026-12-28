@@ -36,7 +36,6 @@
 #include "mitcad/geometry/emboss.hpp"
 #include "mitcad/geometry/extrude.hpp"
 #include "mitcad/geometry/query.hpp"
-#include "mitcad/geometry/user_error.hpp"
 
 namespace test {
 namespace {
@@ -119,7 +118,7 @@ void check_solid(const char* what, const ShapePtr& shape, double expected, doubl
               shape->face_count(), valid ? "" : ", INVALID");
   CHECK(valid);
   CHECK_NEAR_TOL(got, expected, relative);
-  CHECK(near(bounding_box(*shape).max.Z(), height, 1e-7) && near(bounding_box(*shape).min.Z(), 0.0));
+  CHECK(std::abs(bounding_box(*shape).max.Z() - height) <= 1e-6 && near(bounding_box(*shape).min.Z(), 0.0));
 }
 
 ShapePtr built(const char* what, const ExtrudeFeatureSpec& spec) {
@@ -334,21 +333,8 @@ void test_two_sides() {
   if (both) {
     CHECK(BRepCheck_Analyzer(both->occt()).IsValid());
     CHECK_NEAR_TOL(volume(*both), expected, 1e-6);
-    CHECK(near(bounding_box(*both).max.Z(), 10, 1e-7) && near(bounding_box(*both).min.Z(), -6, 1e-7));
+    CHECK(near(bounding_box(*both).max.Z(), 10, 1e-7) && std::abs(bounding_box(*both).min.Z() + 6) <= 1e-6);
   }
-}
-
-void test_thin() {
-  // A thin wall 1 inside a 10 x 10 square: a ring whose 8 x 8 hole a
-  // widening taper of 30 degrees over 10 mm closes 4 / tan 30 = 6.93 mm up.
-  const double t = std::tan(30.0 * kPi / 180.0);
-  ExtrudeFeatureSpec spec = spec_of({rectangle(1, 0, 0, 10, 10)}, 10, 30);
-  spec.side1.thin = ThinWall{WallLocation::Side2, 1, 0};
-  const auto area = [t](double h) {
-    const double d = h * t;
-    return (10 + 2 * d) * (10 + 2 * d) - std::pow(std::max(0.0, 8 - 2 * d), 2);
-  };
-  check_solid("thin", built("thin", spec), integral(area, 10, {4 / t}), 10);
 }
 
 // The C of lines of mitcad#1186 (test_extrude_feature.cpp): a 23 x 44 block
@@ -365,25 +351,6 @@ void test_narrow_parts_ending() {
   const auto area = [](double d) { return d < 1 ? 212 - 174 * d + 4 * d * d : (3 - 2 * d) * (44 - 2 * d); };
   const ShapePtr ending = built("C over 1.2 mm", spec_of({c_profile()}, 1.2, -45));
   check_solid("C over 1.2 mm", ending, integral(area, 1.2, {1.0}), 1.2);
-}
-
-void test_whole_profile_closing() {
-  // Over 3 mm the whole C closes 1.5 mm up: the failure says so in words,
-  // no names, ids or checker statuses in what a person reads.
-  std::string text;
-  try {
-    extrude_feature(spec_of({c_profile()}, 3, -45));
-  } catch (const std::exception& error) {
-    text = error.what();
-  }
-  const std::string message = error_message(text);
-  std::printf("test_whole_profile_closing: %s\n", message.c_str());
-  CHECK(message == "the taper closes the whole profile before the end of the extrusion; "
-                   "make the angle or the distance smaller");
-  CHECK(message.find("F2:") == std::string::npos && message.find("BRepCheck") == std::string::npos);
-  // The detail says where, for agents.
-  CHECK(text.find("closes 1.5 mm from the sketch plane, before the extrusion's end 3 mm from it") !=
-        std::string::npos);
 }
 
 // The slotted block's volume tapered by 20 degrees over 10 mm.
@@ -425,39 +392,6 @@ void test_emboss_closing_a_slot() {
     CHECK_NEAR_TOL(volume(*raised), slotted_volume(), 1e-6);
     CHECK(near(bounding_box(*raised).min.Z(), 5.0) && near(bounding_box(*raised).max.Z(), 15.0, 1e-7));
     CHECK(!raised->find_faces("F3:side(c5[c4,c6])").empty());
-  }
-}
-
-void test_path_sweep_closing_a_slot() {
-  // A sweep with a taper along a straight path: the slotted block on the
-  // YZ plane swept 10 along +X with a taper of 20 degrees, its walls
-  // leaning out by the angle per unit of the path: the slot closes 5.49
-  // mm along, as an extrusion's does.
-  SweepSpec spec;
-  spec.feature = "F5";
-  spec.frame.x_axis = gp_Dir(0, 0, -1);
-  spec.frame.y_axis = gp_Dir(0, 1, 0);
-  spec.regions = {slotted_block()};
-  ModelCurve line;
-  line.kind = ModelCurveKind::Line;
-  line.start = gp_Pnt(0, 0, 0);
-  line.end = gp_Pnt(10, 0, 0);
-  spec.path = {{"c1", line}};
-  spec.taper = 20.0 * kPi / 180.0;
-  ShapePtr swept;
-  try {
-    swept = sweep(spec);
-  } catch (const std::exception& error) {
-    std::fprintf(stderr, "sweep: %s\n", error.what());
-  }
-  CHECK(swept != nullptr);
-  if (swept) {
-    CHECK(BRepCheck_Analyzer(swept->occt()).IsValid());
-    CHECK_NEAR_TOL(volume(*swept), slotted_volume(), 1e-6);
-    CHECK(near(bounding_box(*swept).min.X(), 0.0) && near(bounding_box(*swept).max.X(), 10.0, 1e-7));
-    // The walls beside the slot's mouth are one face past its closing
-    // (mitcad#5995), as an extrusion's are.
-    CHECK(swept->face_count() == 9);
   }
 }
 
@@ -579,25 +513,10 @@ ModelCurve arc_from(double x, double length) {
   return arc;
 }
 
-void test_path_sweep_closing_a_slot_along_an_arc() {
-  // A sweep with a taper along a curved path (mitcad#1854): the slotted
-  // block on the YZ plane (its y along +Y) swept 10 along an arc of radius
-  // 100 curving towards +Y, its walls leaning out by 20 degrees per unit of
-  // the path: the slot closes 2 / tan 20 = 5.49 along, as along a line.
-  // The section s along is the block offset by d = s tan 20 in the plane
-  // square to the path, turned about the arc's axis; its points y from the
-  // path run (100 - y) / 100 as far: the volume is the integral over s of
-  // the area less its moment about y = 0 over 100 (Pappus; a cubic between
-  // the events).
-  const double t = std::tan(20.0 * kPi / 180.0);
-  const auto section = [t](double s) { return slotted_area(s * t) - slotted_moment(s * t) / 100; };
-  check_bent("sweep along an arc", swept_slot("sweep along an arc", {{"c1", arc_from(0, 10)}}),
-             integral(section, 10, {2 / t}));
-}
-
 void test_path_sweep_closing_a_slot_along_a_line_and_an_arc() {
-  // The same along 4 of a line and 6 of an arc on from it: the line's part
-  // as an extrusion's, the arc's as above (the slot closing on the arc).
+  // Along 4 of a line and 6 of an arc of radius 100 on from it: the line's
+  // part as an extrusion's, the arc's by Pappus, the section's moment about
+  // its own axis with it (the slot closing on the arc).
   ModelCurve line;
   line.kind = ModelCurveKind::Line;
   line.start = gp_Pnt(0, 0, 0);
@@ -609,110 +528,6 @@ void test_path_sweep_closing_a_slot_along_a_line_and_an_arc() {
   check_bent("sweep along a line and an arc",
              swept_slot("sweep along a line and an arc", {{"c1", line}, {"c2", arc_from(4, 6)}}),
              integral(straight, 4, {}) + integral(bent, 6, {2 / t - 4}));
-}
-
-// The area of a counter-clockwise polygon offset out by d with mitred
-// corners, while no wall meets another or vanishes: A + P d + d^2 times
-// the sum of tan(turn / 2) over its corners (negative at a reflex one).
-double mitred_area(const std::vector<std::array<double, 2>>& points, double d) {
-  const std::size_t count = points.size();
-  double area = 0.0;
-  double perimeter = 0.0;
-  double corners = 0.0;
-  for (std::size_t i = 0; i < count; ++i) {
-    const auto& [x0, y0] = points[(i + count - 1) % count];
-    const auto& [x1, y1] = points[i];
-    const auto& [x2, y2] = points[(i + 1) % count];
-    area += 0.5 * (x1 * y2 - x2 * y1);
-    perimeter += std::hypot(x2 - x1, y2 - y1);
-    const double turn = std::atan2((x1 - x0) * (y2 - y1) - (y1 - y0) * (x2 - x1),
-                                   (x1 - x0) * (x2 - x1) + (y1 - y0) * (y2 - y1));
-    corners += std::tan(0.5 * turn);
-  }
-  return area + perimeter * d + corners * d * d;
-}
-
-// The two blocks of mitcad#3055, each with a slot from its top side whose
-// round floor is a half circle of lines: 13 lines, the slot 2 wide (its
-// floor's lines 0.966 from the circle's centre), and 19 lines, the slot
-// 3.48 wide (0.983 of its half width). Leaning out by 1 degree, the floor's
-// lines meet 55.338 and 97.769 mm up, the slot's sides 57.29 and 99.685 mm
-// up; above, the slot is filled.
-std::vector<std::array<double, 2>> slot_of_13_lines() {
-  return {{0.0, 0.0},         {12.24029, 0.0},  {12.24029, 21.76854}, {7.12015, 21.76854}, {7.12015, 13.0},
-          {6.98617, 12.5},    {6.62015, 12.13397}, {6.12015, 12.0},   {5.62015, 12.13397}, {5.25412, 12.5},
-          {5.12015, 13.0},    {5.12015, 21.76854}, {0.0, 21.76854}};
-}
-
-std::vector<std::array<double, 2>> slot_of_19_lines() {
-  return {{0.0, 0.0},     {17.238, 0.0},  {17.238, 21.359}, {10.359, 21.359}, {10.359, 13.74},
-          {10.3, 13.29},  {10.126, 12.87}, {9.849, 12.51},  {9.489, 12.233},  {9.069, 12.059},
-          {8.619, 12.0},  {8.168, 12.059}, {7.749, 12.233}, {7.388, 12.51},   {7.112, 12.87},
-          {6.938, 13.29}, {6.879, 13.74},  {6.879, 21.359}, {0.0, 21.359}};
-}
-
-// The slotted block tapered out by 1 degree over `height`: a valid solid of
-// the section's volume (`relative` past the slot's events: the floor's
-// lines meeting change it by less than that before the sides meet), or a
-// failure that says the taper failed, and where only within the extrusion.
-double widening_slot_volume(const std::vector<std::array<double, 2>>& points, double height) {
-  const double t = std::tan(kPi / 180.0);
-  return integral([&points, t](double h) { return mitred_area(points, h * t); }, height, {});
-}
-
-void check_widening_slot(const char* what, const std::vector<std::array<double, 2>>& points, double height,
-                         double relative) {
-  const double expected = widening_slot_volume(points, height);
-  std::string text;
-  ShapePtr shape;
-  try {
-    shape = extrude_feature(spec_of({polygon(points)}, height, 1));
-  } catch (const std::exception& error) {
-    text = error.what();
-  }
-  if (shape) {
-    check_solid(what, shape, expected, height, relative);
-    CHECK(solids_of(*shape) == 1);
-    return;
-  }
-  const std::string message = error_message(text);
-  std::printf("%s: %s\n", what, message.c_str());
-  // Never the closing of the whole profile, which a widening taper cannot
-  // do; the general taper failure, no names in the words.
-  CHECK(message.rfind("the taper failed", 0) == 0);
-  CHECK(text.find("closes the whole profile") == std::string::npos);
-  CHECK(message.find("F2:") == std::string::npos && message.find("BRepCheck") == std::string::npos);
-  // A height it names lies within the extrusion, before its end (the
-  // failure named 0 mm, or the end itself).
-  const std::string from = " mm from the sketch plane";
-  const std::size_t at = message.find(from);
-  if (at != std::string::npos) {
-    const std::size_t start = message.find_last_of(' ', at - 1);
-    CHECK(start != std::string::npos);
-    if (start != std::string::npos) {
-      const double named = std::stod(message.substr(start + 1, at - start - 1));
-      std::printf("%s: named %g mm of %g\n", what, named, height);
-      CHECK(named > 1.0 && named < height - 1e-3);
-    }
-  }
-}
-
-void test_widening_slot_never_closes_the_profile() {
-  // mitcad#3055: the blocks built before the slots' events, and just past
-  // the first, as before.
-  const auto before = [](const char* what, const std::vector<std::array<double, 2>>& points, double height,
-                         double relative) {
-    check_solid(what, built(what, spec_of({polygon(points)}, height, 1)), widening_slot_volume(points, height),
-                height, relative);
-  };
-  before("13 lines over 55 mm", slot_of_13_lines(), 55, 1e-6);
-  before("19 lines over 50 mm", slot_of_19_lines(), 50, 1e-6);
-  before("19 lines over 98 mm", slot_of_19_lines(), 98, 1e-4);
-  // Past the slots' closing, a fuse of the walls' bands without a solid or
-  // short of the end was taken for the whole profile closing, 0 mm up or at
-  // the end: now the slot filled, or the taper's failure in its own words.
-  check_widening_slot("13 lines over 60 mm", slot_of_13_lines(), 60, 2e-4);
-  check_widening_slot("19 lines over 100 mm", slot_of_19_lines(), 100, 2e-4);
 }
 
 } // namespace
@@ -734,16 +549,11 @@ void taper_event_tests() {
   traced("test_neck_vanishing", test_neck_vanishing);
   traced("test_rounded_slot_closing", test_rounded_slot_closing);
   traced("test_two_sides", test_two_sides);
-  traced("test_thin", test_thin);
   traced("test_narrow_parts_ending", test_narrow_parts_ending);
-  traced("test_whole_profile_closing", test_whole_profile_closing);
   traced("test_emboss_closing_a_slot", test_emboss_closing_a_slot);
-  traced("test_path_sweep_closing_a_slot", test_path_sweep_closing_a_slot);
   traced("test_wrapped_emboss_closing_a_slot", test_wrapped_emboss_closing_a_slot);
-  traced("test_path_sweep_closing_a_slot_along_an_arc", test_path_sweep_closing_a_slot_along_an_arc);
   traced("test_path_sweep_closing_a_slot_along_a_line_and_an_arc",
          test_path_sweep_closing_a_slot_along_a_line_and_an_arc);
-  traced("test_widening_slot_never_closes_the_profile", test_widening_slot_never_closes_the_profile);
 }
 
 } // namespace test

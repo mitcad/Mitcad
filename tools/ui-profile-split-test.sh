@@ -3,16 +3,16 @@
 # check-all sources: app/commands app/framework/CommandSession.cpp app/framework/Selection.cpp
 # check-all sources: app/OcctViewer.cpp core/sketch/src/regions.rs core/model/src/features/sketch.rs core/sketch/src/def.rs tools/cli
 # Extrude's profile picker with a region a sketch edit split (mitcad#410),
-# through the real UI, in the Docked and the Floating chrome:
+# through the real UI, in the default layout and the Floating chrome:
 #   - A bar's tip between two circles is extruded; the bar is lengthened
 #     across the outer circle, which splits the tip in two (mitcad#407).
 #     Editing the extrusion shows its one reference with both pieces
 #     selected (highlighted as two faces).
 #   - A click on either piece takes just that piece out: the other piece
 #     stays selected under its own key (no piece is added a second time).
-#     Docked clicks the main piece (the one that carries the old key in
-#     the model), which comes back when clicked again; Floating clicks the
-#     other piece.
+#     The first part clicks the main piece (the one that carries the old
+#     key in the model), which comes back when clicked again; Floating
+#     clicks the other piece.
 #   - The extrusion follows: OK extrudes only the pieces left, and the
 #     saved definition lists them by their own keys.
 #
@@ -80,7 +80,7 @@ edit_extrude() {
   ui_expect_new "Pick profile F1/$INNER" "the inner piece can be picked"
 }
 
-echo "=== Docked"
+echo "=== The main piece, in the default layout"
 ui_start_display
 ui_start_app --open "$FILE"
 edit_extrude

@@ -40,7 +40,10 @@ const BLOCK: [&str; 2] = ["F4", "F49"];
 /// the mock kernel and recomputed, and the design as stored; None, and a
 /// note, when the private test files are not here.
 fn reported(id: &str) -> Option<(Document<MockKernel>, Value)> {
-    let root = std::env::var("MITCAD_MITCAD_REPORTED").ok()?;
+    let Ok(root) = std::env::var("MITCAD_MITCAD_REPORTED") else {
+        eprintln!("skipped: MITCAD_MITCAD_REPORTED is not set");
+        return None;
+    };
     let folder = PathBuf::from(root).join("github-1603");
     let archive = std::fs::read_dir(&folder)
         .ok()?

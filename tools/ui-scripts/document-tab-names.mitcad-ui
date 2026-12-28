@@ -33,7 +33,6 @@ wait-log '^Document window created: ' 30
 wait-idle
 expect-document-frame-tabs 3
 wait-log "^Document tabs shown: 'Bracket' 'A design[^']*\x{2026}[^']*top bar' 'Untitled'$" 30
-screenshot '${MITCAD_TEST_WORK}/document-tab-names.png'
 
 # 3. Each short name shown (DemiBold) and not shown: never elided.
 mark

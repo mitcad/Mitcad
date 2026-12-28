@@ -94,13 +94,15 @@ case $held in
 *) ui_fail "not held in y at c2's start: '$held'" ;;
 esac
 ui_expect_new "Sketch tool Paste" "the Paste tool runs"
-ui_step "move the pointer"               xdotool mousemove $(ui_sketch_at 15 15)
+ui_step "move the pointer"               xdotool mousemove $(ui_sketch_at 15 5)
 ui_sync
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 ui_mark
-# At y 15 (as the pointer): Sketch1's leftover lies edge-on along x in this
-# view, so the fit leaves about 19 mm above the origin; y 20 is on the ribbon.
-ui_step "click where it goes"            ui_sketch_click 20 15
+# At y 5 (as the pointer), off the held y 10: Sketch1's leftover lies
+# edge-on along x in this view, so the fit leaves little room above the
+# origin; with the toolbar rows over the view (mitcad#5991) y 15 is under
+# them already.
+ui_step "click where it goes"            ui_sketch_click 20 5
 # The pasted ids are the target's own (points first, as the source lists
 # them): read from the log, not assumed.
 ui_expect_new " into Sketch2 at " "a click pastes c2 and its points"

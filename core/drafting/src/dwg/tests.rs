@@ -109,9 +109,10 @@ fn the_2d_drawing_reads_in_every_version() {
     }
 }
 
-/// The dimension style table: the style `ISO-25` by its name with its
-/// sizes, decimals, text placement, zeros, separator and text style, in
-/// every version.
+/// The dimension style table: the style `ISO-25` by its name with its text
+/// height, separator and text style, in every version. Its other values are
+/// those a style starts from; each group's field is tested in
+/// `dxf/dimension_tests.rs`.
 #[test]
 fn the_dimension_style_table_reads_in_every_version() {
     for v in Version::ALL {
@@ -121,18 +122,7 @@ fn the_dimension_style_table_reads_in_every_version() {
             .dim_styles
             .by_name("ISO-25")
             .unwrap_or_else(|| panic!("{v}: no ISO-25"));
-        let close = |a: f64, b: f64| (a - b).abs() < 1e-12;
-        assert!(close(iso.scale, 1.0), "{v}: {}", iso.scale);
-        assert!(close(iso.arrow_size, 2.5), "{v}: {}", iso.arrow_size);
-        assert!(close(iso.extension_offset, 0.625), "{v}");
-        assert!(close(iso.baseline_spacing, 3.75), "{v}");
-        assert!(close(iso.extension_beyond, 1.25), "{v}");
-        assert!(close(iso.text_height, 3.5), "{v}");
-        assert!(close(iso.center_mark, 2.5), "{v}");
-        assert!(close(iso.text_gap, 0.625), "{v}");
-        assert_eq!(iso.decimals, 2, "{v}");
-        assert_eq!(iso.text_above, 1, "{v}");
-        assert_eq!(iso.zeros, 8, "{v}");
+        assert!((iso.text_height - 3.5).abs() < 1e-12, "{v}");
         // The decimal separator came with R2000.
         let separator = if v >= Version::R2000 { ',' } else { '.' };
         assert_eq!(iso.decimal_separator, separator, "{v}");
@@ -276,6 +266,7 @@ fn dwg_files(root: &Path) -> Vec<(String, PathBuf)> {
 /// path in the folder), and a listed file must still have one. Skipped
 /// when the variable is unset.
 #[test]
+#[ignore = "needs the drawings of MITCAD_DWG2D_CORPUS (the ctest core.drafting-dwg2d)"]
 fn the_dwg_2d_corpus_reads() {
     let Some(roots) = std::env::var_os("MITCAD_DWG2D_CORPUS") else {
         eprintln!("MITCAD_DWG2D_CORPUS is not set: the 2D DWG corpus is skipped");
@@ -415,6 +406,7 @@ fn objects_of(d: &crate::space::Drafting, kind: &str) -> usize {
 /// in each version that has tables and read again, they stay. Skipped
 /// when the variable is unset.
 #[test]
+#[ignore = "needs the drawings of MITCAD_DWG_SAMPLES (the ctest core.drafting-samples)"]
 fn the_sample_drawings_field_cells_show_their_text() {
     let Some(root) = std::env::var_os("MITCAD_DWG_SAMPLES") else {
         eprintln!("MITCAD_DWG_SAMPLES is not set: the sample drawings are skipped");

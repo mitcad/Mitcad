@@ -32,9 +32,16 @@
 //! The layouts of table styles, and of R2007's tables, are those of the
 //! format's own drawings of each version, checked field by field to their
 //! data's end (of a cell's overrides an alignment's only: the others and
-//! the whole table's are the specification's, mitcad#6522); no drawing
-//! read holds a table of R2004 or of R2010 and later
-//! ([`super::refused`]).
+//! the whole table's are the specification's, mitcad#6522). No drawing
+//! read holds a table of R2004 or of R2010 and later; a strict reader
+//! opened the files with the tables laid out here of all of them
+//! (mitcad#6601), a table of R2010 and later with its block reference's
+//! part, a cell's alignment a bit short in R2004 too.
+//!
+//! In R2007 a cell that overrides a border says so twice: in its flags
+//! (91) and in its edges with overrides (172), and the cell across the
+//! border names the edge as well, there as a virtual one (178)
+//! ([`shared_edges`]).
 //!
 //! A row's group the style's row lacks is taken from the groups before its
 //! rows, where the drafting crate's writer puts the groups it keeps
@@ -47,7 +54,7 @@ use crate::Version;
 use crate::fixture::ObjectWriter;
 use crate::to_dxf::table::{
     BACKGROUND, BORDER_COLOR, BORDER_INVISIBLE, BORDER_WEIGHT, BOTTOM_UP, FORMAT_OVERRIDES,
-    VALUE_FLAG,
+    HEADER_LEFT_OUT, VALUE_FLAG,
 };
 
 use super::common::{cmc, color_of, tv};
@@ -76,8 +83,8 @@ enum Kind {
 
 /// The whole table's overrides of its style, in the flags' order: each
 /// flag's bit, how its value is stored and its DXF code (as the reader
-/// reads them). The header's left-out flag (281) follows the title's
-/// whatever the flags.
+/// reads them). The header's left-out flag (281, [`HEADER_LEFT_OUT`])
+/// follows the title's and has no value.
 const TABLE_OVERRIDES: [(i64, Kind, i32); 22] = [
     (0x1, Kind::Bit, 280),
     (0x4, Kind::Short, 70),
@@ -223,18 +230,33 @@ fn table_overrides(head: Gs) -> TableOverrides {
         g: head.0,
         k: start,
     };
-    let flags = c.int(93);
-    if flags != 0 || c.peek(281) {
+    let mut flags = c.int(93);
+    // The header is left out by its flag alone (mitcad#6601): it is set
+    // where the groups say so (281), and no value is written for it.
+    let header = i64::from(HEADER_LEFT_OUT);
+    let mut after_title = Cursor { g: c.g, k: c.k };
+    if flags & 0x1 != 0 {
+        after_title.int(280);
+    }
+    if after_title.peek(281) {
+        flags &= !header;
+        if after_title.int(281) != 0 {
+            flags |= header;
+        }
+    }
+    if flags != 0 {
         let mut items = Vec::new();
         for (k, (bit, kind, code)) in TABLE_OVERRIDES.into_iter().enumerate() {
             if flags & bit != 0 {
                 items.push(c.item(kind, code));
             }
             if k == 0 {
-                items.push(Item::Bit(c.int(281) != 0));
+                c.take(281);
             }
         }
         out.blocks[0] = Some((flags, items));
+    } else {
+        c.take(281);
     }
     for (b, (marker, first)) in [(94, 0), (95, 274), (96, 284)].into_iter().enumerate() {
         if !c.peek(marker) {
@@ -384,14 +406,15 @@ fn cell(groups: &[(i32, String)]) -> Cell {
     if text_style.is_empty() {
         flags &= !0x10;
     }
-    if flags != 0 {
+    let edge = g.id(178, 0);
+    if flags != 0 || edge != 0 {
         let mut borders = [((0, None), 0, 0); 4];
         for (b, (_, _, _, [color, weight, visible])) in borders.iter_mut().zip(CELL_BORDERS) {
             *b = (color_of(g, color, 0), g.id(weight, 0), g.id(visible, 0));
         }
         c.overrides = Overrides {
             flags,
-            edge: g.id(178, 0),
+            edge,
             alignment: g.id(170, 1),
             filled: g.id(283, 0) != 0,
             fill: color_of(g, 63, 7),
@@ -402,6 +425,57 @@ fn cell(groups: &[(i32, String)]) -> Cell {
         };
     }
     c
+}
+
+/// The edges of a cell in [`CELL_BORDERS`]' order: each one's bit in the
+/// cell's edges (172 and 178), and the cell across it by rows and columns.
+const CELL_EDGES: [(i64, isize, isize); 4] = [(1, -1, 0), (2, 0, 1), (4, 1, 0), (8, 0, -1)];
+
+/// Which of a cell's edges its flags override (91), by their bits.
+fn overridden_edges(flags: i64) -> i64 {
+    CELL_BORDERS
+        .iter()
+        .zip(CELL_EDGES)
+        .filter(|((color, weight, visible, _), _)| flags & (color | weight | visible) != 0)
+        .map(|(_, (bit, _, _))| bit)
+        .sum()
+}
+
+/// The edges with overrides as R2007's cells name them (mitcad#6601), per
+/// the specification: a cell's 172 has the edges it overrides, and as the
+/// edge between two cells is both cells', the other cell's 172 has it too,
+/// where it is a virtual edge (178) with its values in the first. An edge
+/// both cells override is each one's own; one the groups give as virtual
+/// stays so.
+fn shared_edges(cells: &mut [Cell], rows: usize, columns: usize) {
+    let own: Vec<i64> = cells
+        .iter()
+        .map(|c| overridden_edges(c.overrides.flags) & !c.overrides.edge)
+        .collect();
+    for (k, edges) in own.iter().enumerate() {
+        cells[k].flags |= edges;
+        for (n, (bit, down, across)) in CELL_EDGES.into_iter().enumerate() {
+            if edges & bit == 0 {
+                continue;
+            }
+            let Some(row) = (k / columns).checked_add_signed(down) else {
+                continue;
+            };
+            let Some(column) = (k % columns).checked_add_signed(across) else {
+                continue;
+            };
+            if row >= rows || column >= columns {
+                continue;
+            }
+            // The same edge from the other side.
+            let theirs = CELL_EDGES[(n + 2) % 4].0;
+            let other = row * columns + column;
+            if own[other] & theirs == 0 {
+                cells[other].flags |= theirs;
+                cells[other].overrides.edge |= theirs;
+            }
+        }
+    }
 }
 
 /// A table from its groups; None without its `AcDbTable` groups, a row or
@@ -511,16 +585,12 @@ fn cell_value(w: &mut ObjectWriter, c: &Cell) {
 }
 
 /// A cell's overrides of its style; its alignment is a BS, as the one
-/// override R2007's sample tables hold, and only for a probe the
-/// specification's RS (`raw_alignment`).
-fn overrides(w: &mut ObjectWriter, o: &Overrides, raw_alignment: bool) {
+/// override R2007's sample tables hold (a strict reader refused a raw
+/// short, the specification's, in R2004, mitcad#6601).
+fn overrides(w: &mut ObjectWriter, o: &Overrides) {
     w.data.bl(o.flags as i32).rc(o.edge as u8);
     if o.flags & 0x01 != 0 {
-        if raw_alignment {
-            w.data.rs(o.alignment as u16);
-        } else {
-            w.data.bs(o.alignment as i16);
-        }
+        w.data.bs(o.alignment as i16);
     }
     if o.flags & 0x02 != 0 {
         w.data.bit(o.filled);
@@ -607,9 +677,7 @@ pub(super) fn table(cx: &mut Cx, w: &mut ObjectWriter, rec: &Rec) {
     }
     let b = all.sub("AcDbBlockReference");
     let b = if b.0.is_empty() { all } else { b };
-    if w.v < Version::R2010 || !cx.beyond.no_reference {
-        reference(w, b);
-    }
+    reference(w, b);
     let block = match cx.name("BLOCK_RECORD", &t.block_name) {
         0 => t.block,
         h => h,
@@ -627,6 +695,9 @@ pub(super) fn table(cx: &mut Cx, w: &mut ObjectWriter, rec: &Rec) {
     }
     let v = w.v;
     let (rows, columns) = (t.heights.len(), t.widths.len());
+    if v == Version::R2007 {
+        shared_edges(&mut t.cells, rows, columns);
+    }
     w.data
         .bs(t.value_flag as i16)
         .bd3(t.direction)
@@ -663,9 +734,11 @@ pub(super) fn table(cx: &mut Cx, w: &mut ObjectWriter, rec: &Rec) {
             }
             _ => {}
         }
-        w.data.bit(c.overrides.flags != 0);
-        if c.overrides.flags != 0 {
-            overrides(w, &c.overrides, cx.beyond.raw_alignment);
+        // A virtual edge alone is an override too: the neighbour's.
+        let own = c.overrides.flags != 0 || c.overrides.edge != 0;
+        w.data.bit(own);
+        if own {
+            overrides(w, &c.overrides);
         }
         if v >= Version::R2007 {
             w.data.bl(0);
@@ -723,9 +796,7 @@ const AFTER_CONTENT: i16 = 38;
 /// last: the specification has at least one).
 fn content(cx: &Cx, w: &mut ObjectWriter, t: &Table, block: u64, at: [f64; 3]) {
     let (rows, columns) = (t.heights.len(), t.widths.len());
-    if !cx.beyond.no_reference {
-        w.h(5, block);
-    }
+    w.h(5, block);
     w.data.rc(0);
     w.h(4, 0);
     w.data.bl(0);

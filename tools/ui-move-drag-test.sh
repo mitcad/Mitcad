@@ -470,4 +470,4 @@ grep -qE "The document was read while a job computes it|OCCT view event failed" 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 [ -z "${UI_KEEP_WORK:-}" ] || cp "$UI_LOG" "$WORK/app.log"
 ui_stop_app
-echo "PASS: Move/Copy drags"
+ui_finish "Move/Copy drags"

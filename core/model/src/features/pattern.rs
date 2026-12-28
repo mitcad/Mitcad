@@ -70,7 +70,7 @@ use serde::{Deserialize, Serialize};
 
 use super::base::{Joined, body_lumps, join_pieces};
 use super::bodies::{BodySet, apply_tool, apply_tool_strays, boolean_op, is_sheet};
-use super::dressup_copies::{copied_features, is_dressup, repeat_dressup};
+use super::dressup_copies::{copied_features, is_dressup, repeat_dressup, warn_left_out};
 use super::extrude_scope::ReplayRefusal;
 use super::face_refs::UNSUPPORTED;
 use super::geom_ref::{GeomRef, PathChain, PathCurve, PathRef, Want, path_curve};
@@ -1263,6 +1263,11 @@ fn not_repeatable(entry: &FeatureEntry) -> String {
              repeat: to copy that body with its patch, choose Bodies as the type and select the \
              body"
         ),
+        // Its arm joins one body and its window cuts another (mitcad#6982).
+        FeatureDef::SnapFit(_) => format!(
+            "{name} cannot be patterned or mirrored as a feature: it also cuts the window in its \
+             mating body; add a snap fit at each place instead"
+        ),
         def if def.info().creates_bodies() => format!(
             "{name} cannot be patterned or mirrored as a feature: a {} has no tool body to \
              repeat; to copy what it made, choose Bodies as the type and select its bodies",
@@ -1538,7 +1543,8 @@ fn to_object_step(
 
 /// Where `reference` lies along the unit direction `along` (mitcad#3316):
 /// a plane's or a planar face's distance from the origin along it (the
-/// plane at right angles to it), a point's projection on it. One picked on
+/// plane at right angles to it), a point's projection on it, a joint
+/// origin's origin as a mount frame's (mitcad#6942). One picked on
 /// an `occurrence` (a pattern of components, mitcad#6559) lies where that
 /// occurrence places it, seen from the pattern's component through
 /// `context`.
@@ -1552,7 +1558,9 @@ fn position_along<K: Kernel>(
     let plane = match reference {
         GeomRef::Face { .. } | GeomRef::FixedPlane { .. } => true,
         GeomRef::Origin(origin) => origin.kind() == crate::datum::DatumKind::Plane,
-        GeomRef::Datum(uid) => matches!(ctx.datum(*uid)?, crate::datum::Datum::Plane(_)),
+        GeomRef::Datum(uid) => {
+            matches!(ctx.datum(*uid)?, crate::datum::Datum::Plane(_)) && !ctx.is_joint_origin(*uid)
+        }
         _ => false,
     };
     if !plane {
@@ -1841,6 +1849,49 @@ pub(crate) fn makes_surfaces(def: &FeatureDef) -> bool {
     }
 }
 
+/// The straight cosmetic Thread features among those at `places` that go on
+/// faces by their places: at one of a thread's places no feature is that
+/// made the thread's face there (a pattern of the thread alone, mitcad#6742,
+/// among other features too, mitcad#6745). Such a thread changes nothing of
+/// a face, or only its ends, so copied faces do not tell of it.
+fn threads_put_by_place<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    places: &[Placed],
+) -> Result<BTreeSet<FeatureUid>, String> {
+    // The name of a face's copy at a place.
+    let named = |place: &Placed, face: &FaceName| {
+        place
+            .steps
+            .iter()
+            .fold(face.clone(), |name, (_, instance)| instance.face(name))
+    };
+    let mut put = BTreeSet::new();
+    for place in places {
+        let entry = ctx.feature_entry(place.feature)?;
+        let FeatureDef::Thread(thread) = &entry.def else {
+            continue;
+        };
+        if thread.modeled || thread.tapers() {
+            continue;
+        }
+        for super::reference::FaceRef { face, .. } in &thread.faces {
+            // The face as its feature made it, where the thread is on a copy.
+            let mut made = face;
+            while let Some(inner) = crate::copied_faces::copied(made) {
+                made = inner;
+            }
+            let there = named(place, face);
+            if !places
+                .iter()
+                .any(|p| p.feature == made.feature && named(p, made) == there)
+            {
+                put.insert(place.feature);
+            }
+        }
+    }
+    Ok(put)
+}
+
 /// The surface bodies a feature of [`makes_surfaces`] made, as it made
 /// them (not as later features changed them), in the order it made them:
 /// what its copies repeat, as another feature's tool.
@@ -2010,7 +2061,7 @@ fn place_features(place: &Placed) -> impl Iterator<Item = FeatureUid> + '_ {
 
 impl Placed {
     /// The place's steps composed: where the original goes.
-    fn at(&self) -> Transform {
+    pub(super) fn at(&self) -> Transform {
         self.steps
             .iter()
             .fold(Transform::IDENTITY, |done, (t, _)| t.after(&done))
@@ -2405,7 +2456,7 @@ fn repeat_body_places<K: Kernel>(
                                     format!(
                                         "it is joined to a copy of it as it was before {}, \
                                          which is not a sheet the copy can carry (ordinary \
-                                         modelling had made it an invalid sheet)",
+                                         modeling had made it an invalid sheet)",
                                         ctx.feature_name(place.feature)
                                     )
                                 };
@@ -2938,6 +2989,22 @@ fn first_center<K: Kernel>(
             let mut places = Vec::new();
             for uid in features {
                 places.extend(originals(ctx, *uid, depth)?);
+            }
+            // A thread is cut again on the scaled copies of its faces, at
+            // their size (mitcad#6741); it has no place of its own to scale
+            // about.
+            let threads = |p: &Placed| {
+                ctx.feature_entry(p.feature)
+                    .is_ok_and(|e| matches!(e.def, FeatureDef::Thread(_)))
+            };
+            let all = places.len();
+            places.retain(|p| !threads(p));
+            if places.is_empty() && all > 0 {
+                return Err(
+                    "a thread is scaled only together with the feature it is on: add that \
+                     feature to the pattern"
+                        .to_owned(),
+                );
             }
             if places.iter().any(|p| {
                 ctx.feature_entry(p.feature)
@@ -4311,12 +4378,17 @@ fn repeat_inner_elements<K: Kernel>(
             // built them: Adjust rebuilds each tool in its place, whatever
             // the Compute Option. So are the holes a Size per Step builds
             // again with their diameters scaled (mitcad#5626).
-            let compute =
-                if places.iter().any(|p| !p.values.is_empty()) || rebuilds_scaled(ctx, &places) {
-                    ComputeOption::Adjust
-                } else {
-                    compute
-                };
+            // And threads on copies of another size, cut again at the size
+            // each takes: Optimized would copy the thread's faces scaled
+            // (mitcad#6741).
+            let compute = if places.iter().any(|p| !p.values.is_empty())
+                || rebuilds_scaled(ctx, &places)
+                || (compute == ComputeOption::Optimized && rethreads_scaled(ctx, &places, elements))
+            {
+                ComputeOption::Adjust
+            } else {
+                compute
+            };
             if let Some(rows) = &rows {
                 places.retain(|p| !place_features(p).any(|f| rows.builds_nowhere(f)));
                 if places.is_empty() {
@@ -4519,7 +4591,21 @@ fn repeat_inner_elements<K: Kernel>(
             // features they round) instead of rounding at each copy. A
             // failure there is the pattern's: the roundings are not worked
             // out copy by copy as the other options do.
-            if compute == ComputeOption::Optimized && !dressups.is_empty() {
+            // (Straight cosmetic threads repeated without the features of
+            // their faces make no faces to copy but for their ends': put on
+            // the faces at their places after it, mitcad#6742, mitcad#6745.)
+            let by_place = if compute == ComputeOption::Optimized {
+                threads_put_by_place(ctx, &places)?
+            } else {
+                BTreeSet::new()
+            };
+            let with_faces: Vec<&Placed> = places
+                .iter()
+                .filter(|p| !by_place.contains(&p.feature))
+                .collect();
+            if compute == ComputeOption::Optimized
+                && with_faces.iter().any(|p| dressups.contains(&p.feature))
+            {
                 // The face copy acts only on the bodies the features
                 // changed: a scoped cut's copy that would reach another
                 // component's body refuses the pattern first, as the other
@@ -4532,7 +4618,18 @@ fn repeat_inner_elements<K: Kernel>(
                         refuse_foreign_copies(ctx, place.feature, &all)?;
                     }
                 }
-                if super::face_copy::copy_faces(ctx, &mut set, &places, elements)? {
+                if super::face_copy::copy_faces(ctx, &mut set, &with_faces, elements)? {
+                    for (i, place) in places.iter().enumerate() {
+                        if !by_place.contains(&place.feature) {
+                            continue;
+                        }
+                        let own = copying.elements_of(i, elements);
+                        if !copying.place(ctx, &mut set, place, own)? && !own.is_empty() {
+                            let name = ctx.feature_name(place.feature);
+                            let left: Vec<u32> = own.iter().map(|e| e.index).collect();
+                            warn_left_out(ctx, &name, false, &left);
+                        }
+                    }
                     return Ok(FeatureOutput {
                         changes: set.changes(),
                         ..FeatureOutput::default()
@@ -5602,15 +5699,8 @@ impl Copying<'_> {
         elements: &[Element],
     ) -> Result<bool, String> {
         if self.dressups.contains(&place.feature) {
-            let done = repeat_dressup(
-                ctx,
-                set,
-                place.feature,
-                &place.steps,
-                elements,
-                self.copied,
-                self.dressups,
-            );
+            let places = (self.places, place);
+            let done = repeat_dressup(ctx, set, places, elements, self.copied, self.dressups);
             if pattern_trace_on() {
                 let indices: Vec<String> = elements.iter().map(|e| e.index.to_string()).collect();
                 let indices = indices.join(",");
@@ -7063,7 +7153,7 @@ fn adjust_copies_among<K: Kernel>(
         };
         let placed = match (placed, row) {
             (Some(Err(e)), Some(row))
-                if !KernelError::is_out_of_memory(&e) && !e.contains("cancelled") =>
+                if !KernelError::is_out_of_memory(&e) && !e.contains("canceled") =>
             {
                 ctx.warn(row.failed(&e));
                 continue;
@@ -7074,7 +7164,7 @@ fn adjust_copies_among<K: Kernel>(
             (Some(Err(e)), None)
                 if factor.is_some()
                     && !KernelError::is_out_of_memory(&e)
-                    && !e.contains("cancelled") =>
+                    && !e.contains("canceled") =>
             {
                 ctx.warn(format!("copy {} is left out: {e}", element.index));
                 continue;
@@ -7199,6 +7289,29 @@ fn scaled_at_contact<K: Kernel>(
         && by(element, ctx.uid)
 }
 
+/// The factor a hole's diameters take where its copy at `place` by `element`
+/// is of another size and built again, its depth its own, as
+/// [`adjust_copies_among`] builds it: scaled about where its tool meets its
+/// face, with no values of its own. None where the finished hole is moved or
+/// scaled whole. For the thread on the copy's wall (mitcad#6741).
+pub(super) fn built_again_factor<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    place: &Placed,
+    element: &Element,
+) -> Option<f64> {
+    let transform = element.transform.after(&place.at());
+    let own_values = !place.values.is_empty()
+        || ctx
+            .table_rows
+            .as_ref()
+            .is_some_and(|rows| rows.get(element.index).is_some());
+    if transform.is_orthogonal() || own_values || !scaled_at_contact(ctx, place, &element.transform)
+    {
+        return None;
+    }
+    rebuilt_factor(&transform)
+}
+
 /// The factor a hole's diameters take where its copy at `transform`, scaled
 /// about where the tool meets its face, is built again: a uniform scale's
 /// ([`similarity_factor`]) or that within a plane ([`in_plane_factor`]).
@@ -7264,6 +7377,22 @@ fn rebuilds_scaled<K: Kernel>(ctx: &EvalContext<'_, K>, places: &[Placed]) -> bo
         ctx.feature_entry(place.feature)
             .is_ok_and(|entry| matches!(&entry.def, FeatureDef::Hole(_)))
             && (scales(ctx.uid) || place.steps.iter().any(|(_, i)| scales(i.feature)))
+    })
+}
+
+/// Whether a thread is among `places` and a copy at `elements` is of another
+/// size than its original (mitcad#6741).
+fn rethreads_scaled<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    places: &[Placed],
+    elements: &[Element],
+) -> bool {
+    places.iter().any(|place| {
+        ctx.feature_entry(place.feature)
+            .is_ok_and(|entry| matches!(&entry.def, FeatureDef::Thread(_)))
+            && elements
+                .iter()
+                .any(|e| !e.transform.after(&place.at()).is_orthogonal())
     })
 }
 

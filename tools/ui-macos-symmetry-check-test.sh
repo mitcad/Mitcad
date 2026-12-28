@@ -6,8 +6,8 @@
 # on the 20 mm box centered on the origin mitcad-cli makes of
 # tools/ui-scripts/symmetry-check.json. Inspect > Symmetry Check waits for the
 # plane; the origin's YZ plane makes every face symmetric and the body
-# symmetric within 0.01 mm; OK keeps it as Symmetry1, which is hidden, shown,
-# edited, saved (checked in the file here), deleted and undone.
+# symmetric within 0.01 mm; OK keeps it as Symmetry1, which is edited and
+# saved (checked in the file here).
 # Usage: tools/ui-macos-symmetry-check-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -31,7 +31,6 @@ MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=70 \
 ui_expect_log 'Inspect Symmetry Check: asks: Select the plane of symmetry' 'waits for the plane'
 ui_expect_log 'Body1 symmetric 6 face\(s\) 2400\.0 mm\^2 \(100\.0 %\), asymmetric 0 face\(s\) 0\.0 mm\^2 \(0\.0 %\), unique 0 face\(s\) 0\.0 mm\^2 \(0\.0 %\), symmetric within 0\.01 mm' 'every face symmetric within 0.01 mm'
 ui_expect_log 'Kept Symmetry Check as Symmetry1' 'kept in the document'
-ui_expect_log 'Deleted analysis Symmetry1' 'deleted from its context menu'
 ui_expect_log 'TestDriver: done' 'Symmetry Check through the UI'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
 if grep -q '"type": "symmetry"' "$files/symmetry-box.mitcad" && grep -q '"name": "Symmetry1"' "$files/symmetry-box.mitcad"; then

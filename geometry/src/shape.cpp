@@ -304,6 +304,14 @@ bool Shape::take_derived(DerivedNames& derived) {
   return true;
 }
 
+void Shape::set_clipped_names(std::vector<std::string> edges, std::vector<std::string> vertices) {
+  if (edges.size() != m_edgeNames.size() || vertices.size() != m_vertexNames.size()) {
+    return;
+  }
+  m_edgeNames = std::move(edges);
+  m_vertexNames = std::move(vertices);
+}
+
 void Shape::set_open_edge_names(const std::vector<NamedOpenEdge>& names) {
   m_openEdgeNames.clear();
   for (const NamedOpenEdge& named : names) {

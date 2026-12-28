@@ -77,6 +77,7 @@
 #include "../platform/MacDialogs.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "AppearancePicker.hpp"
+#include "LibraryPlaceList.hpp"
 #include "MaterialMenuChoices.hpp"
 #include "MaterialProperties.hpp"
 #include "MaterialVariantsPage.hpp"
@@ -421,6 +422,13 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
   // A row's Duplicate, Hide or Delete (mitcad#1270).
   m_list->setContextMenuPolicy(Qt::CustomContextMenu);
   sideBox->addWidget(m_list, 1);
+  // What the search finds in the bundled dataset (mitcad#7235): opens it on
+  // the same search.
+  m_datasetFound = new QPushButton;
+  m_datasetFound->setObjectName(QStringLiteral("materialsDatasetFound"));
+  m_datasetFound->setToolTip(tr("Browse what the search finds in the material dataset, and make materials of it"));
+  m_datasetFound->hide();
+  sideBox->addWidget(m_datasetFound, 0, Qt::AlignLeft);
   // The hidden built-ins listed, grayed, with Unhide (mitcad#1270).
   // At its own width: a check box takes clicks on its box and label only,
   // never on the empty rest of a stretched row.
@@ -647,7 +655,7 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
   m_buttons->addStretch(1);
   layout->addLayout(m_buttons);
   // Enter in a field saves it: no button takes Enter.
-  for (QPushButton* button : {m_headerDuplicate, m_copyTo, m_forNewDesigns, m_new, m_duplicate, m_delete, m_hide,
+  for (QPushButton* button : {m_datasetFound, m_headerDuplicate, m_copyTo, m_forNewDesigns, m_new, m_duplicate, m_delete, m_hide,
                               m_import, m_export, m_addAppearance, m_removeAppearance, m_defaultAppearance}) {
     mac::auxiliaryButton(button);
   }
@@ -660,7 +668,9 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
     }
     qDebug().noquote() << QStringLiteral("%1 search: %2, %3 shown").arg(m_log, wanted).arg(shown);
     logRows();
+    showDatasetFound();
   });
+  connect(m_datasetFound, &QPushButton::clicked, this, [this] { newFromDataset(m_search->text().trimmed()); });
 
   // A class folded or opened by its arrow (mitcad#3179): remembered by its
   // place and class while the window lives, across the list's rebuilds;
@@ -804,6 +814,10 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
                                          : (printKey != nullptr ? printValueText(*printKey, value)
                                                                 : value.toVariant().toString());
     edit({{QStringLiteral("filament"), QJsonObject{{key, value}}}}, QStringLiteral("%1 = %2").arg(key, shown), key);
+  });
+  connect(m_form, &SettingsForm::resetAllRequested, this, [this](const QJsonObject& values) {
+    edit({{QStringLiteral("filament"), values}},
+         QStringLiteral("reset all: %1").arg(values.keys().join(QStringLiteral(", "))));
   });
   connect(m_form, &SettingsForm::layoutChanged, this, &MaterialsPanel::scheduleLogPlaces);
   connect(m_variants, &MaterialVariantsPage::changeRequested, this,
@@ -1048,25 +1062,13 @@ void MaterialsPanel::rebuildList() {
     used << rootDefault;
   }
   m_usedIds = used;
-  const auto heading = [this](const QString& title, const QString& group) {
-    auto* made = new QTreeWidgetItem(m_list, {title});
-    made->setFlags(Qt::ItemIsEnabled);
-    made->setFirstColumnSpanned(true);
-    made->setData(1, kKeyRole, group);
-    QFont bold = made->font(0);
-    bold.setBold(true);
-    made->setFont(0, bold);
-    return made;
-  };
   const QString forNewDesigns = savedNewDesignMaterial();
   int markWidth = m_list->fontMetrics().horizontalAdvance(QStringLiteral("●"));
   const auto addRow = [&](QTreeWidgetItem* under, const LibraryItem& item) {
     // A built-in material's name as the language shows it (mitcad#1689).
     const QString shown = item.shownName();
-    auto* row = new QTreeWidgetItem(under, {shown, QString()});
+    QTreeWidgetItem* row = librarylist::addItem(under, item, QStringLiteral("material.") + item.key());
     row->setIcon(0, swatch(item.displayColor));
-    row->setData(0, kKeyRole, item.key());
-    row->setData(0, NativeControlIdentifierRole, QStringLiteral("material.") + item.key());
     const bool inUse = !item.designId().isEmpty() && used.contains(item.designId());
     markInDesign(row, inUse, tr("Used in this design"));
     // The full name, also when the list is narrowed and elides it.
@@ -1086,12 +1088,8 @@ void MaterialsPanel::rebuildList() {
   // place by class in the query's order (the built-in ones first, then by
   // name, mitcad#655); the search across the places.
   for (const QString& place : std::as_const(m_places)) {
-    int count = 0;
-    for (const LibraryItem& item : std::as_const(m_items)) {
-      count += item.place == place && listed(item) ? 1 : 0;
-    }
-    QTreeWidgetItem* placeRow = heading(placeHeading(place, count), place);
-    placeRow->setData(0, NativeControlIdentifierRole, QStringLiteral("printManager.group.") + place);
+    QTreeWidgetItem* placeRow = librarylist::addPlace(
+        m_list, place, librarylist::listedCount(m_items, place, m_search->text(), m_showHidden));
     for (const QString& group : groupOrder()) {
       QTreeWidgetItem* groupRow = nullptr;
       for (const LibraryItem& item : std::as_const(m_items)) {
@@ -1100,13 +1098,9 @@ void MaterialsPanel::rebuildList() {
           continue;
         }
         if (groupRow == nullptr) {
-          groupRow = new QTreeWidgetItem(placeRow, {materialGroupTitle(group)});
-          groupRow->setFlags(Qt::ItemIsEnabled);
-          groupRow->setFirstColumnSpanned(true);
-          groupRow->setData(1, kKeyRole, group);
-          groupRow->setData(0, NativeControlIdentifierRole, QStringLiteral("printManager.class.") + place +
-                                                             QLatin1Char('.') + group);
-          groupRow->setForeground(0, themeColor(ColorRole::TextSecondary, m_list->palette()));
+          groupRow = librarylist::addGroup(
+              placeRow, materialGroupTitle(group), group,
+              QStringLiteral("printManager.class.") + place + QLatin1Char('.') + group);
         }
         addRow(groupRow, item);
       }
@@ -1135,11 +1129,7 @@ void MaterialsPanel::rebuildList() {
   }
   m_list->setCurrentItem(selected);
   m_list->setAutoScroll(autoScroll);
-  // Show hidden while one is hidden, or while it is on (mitcad#1270).
-  const bool anyHidden = std::any_of(m_items.cbegin(), m_items.cend(), [](const LibraryItem& item) {
-    return item.hidden;
-  });
-  m_showHidden->setVisible(anyHidden || m_showHidden->isChecked());
+  librarylist::offerShowHidden(m_showHidden, m_items);
   m_building = false;
   fitListWidth();
   scheduleLogPlaces();
@@ -1152,7 +1142,7 @@ QString MaterialsPanel::classKey(const QTreeWidgetItem* classRow) {
 }
 
 bool MaterialsPanel::listed(const LibraryItem& item) const {
-  return matchesSearch(item, m_search->text()) && (!item.hidden || m_showHidden->isChecked());
+  return librarylist::listed(item, m_search->text(), m_showHidden);
 }
 
 void MaterialsPanel::toggleHidden() {
@@ -1385,10 +1375,12 @@ void MaterialsPanel::showCurrent() {
   // Print settings only for an FDM plastic (mitcad#655, mitcad#1102):
   // metals, other plastics, resins and others have none to give a slicer;
   // an FDM plastic shows them, empty when unset.
-  m_form->setPrintShown(item->materialClass == QStringLiteral("fdm_plastic"));
+  // So does a copy that cleared all its library material has, to reset them.
+  m_form->setPrintShown(item->materialClass == QStringLiteral("fdm_plastic") || !item->changes.isEmpty());
   m_form->setReadOnly(!editable);
   const QJsonObject filament = fields.value(QStringLiteral("filament")).toObject();
-  m_form->setValues(filament);
+  // What a copy changes from its library item, marked (mitcad#7111).
+  m_form->setValues(filament, item->changes);
   // Its variants per printer and nozzle (mitcad#1054).
   m_variants->setMaterial(fields, m_keys, m_dialect, !editable);
   // Unset purge volumes are those of the colour it prints with (mitcad#705):
@@ -1472,7 +1464,7 @@ bool MaterialsPanel::run(const QJsonObject& command, QJsonObject* result) {
                true); // plain words (mitcad#655)
   }
   qDebug().noquote() << QStringLiteral("%1: %2 refused: %3").arg(m_log)
-                            .arg(command.value(QStringLiteral("cmd")).toString(), mitcad::modelMessage(m_host->lastError()));
+                            .arg(command.value(QStringLiteral("cmd")).toString(), logname::text(mitcad::modelMessage(m_host->lastError())));
   return false;
 }
 
@@ -1794,7 +1786,7 @@ void MaterialsPanel::newMaterial() {
   qDebug().noquote() << QStringLiteral("%1 new menu: %2").arg(m_log).arg(titles.join(QStringLiteral(" | ")));
   QAction* chosen = execMenu(&menu, m_new->mapToGlobal(QPoint(0, m_new->height())));
   if (chosen != nullptr && chosen->data().toString() == QStringLiteral("dataset")) {
-    newFromDataset();
+    newFromDataset(QString());
     return;
   }
   if (chosen == nullptr) {
@@ -1831,12 +1823,40 @@ void MaterialsPanel::newMaterial() {
   refresh();
 }
 
-void MaterialsPanel::newFromDataset() {
+void MaterialsPanel::showDatasetFound() {
+  // How many materials of the bundled dataset the search finds
+  // (mitcad#7235); nothing without a search, or while nothing can be made.
+  const QString wanted = m_search->text().trimmed();
+  int found = 0;
+  if (!wanted.isEmpty()) {
+    try {
+      found = static_cast<int>(m_host->model()
+                                   .queryObject({{QStringLiteral("query"), QStringLiteral("material_dataset")},
+                                                 {QStringLiteral("search"), wanted}})
+                                   .value(QStringLiteral("materials"))
+                                   .toArray()
+                                   .size());
+    } catch (const std::exception&) {
+      found = 0; // no dataset to offer
+    }
+  }
+  m_datasetFound->setText(tr("%n in the Material Dataset…", nullptr, found));
+  m_datasetFound->setVisible(found > 0);
+  if (!wanted.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("%1 search in the dataset: %2, %3 found").arg(m_log, wanted).arg(found);
+  }
+  scheduleLogPlaces();
+}
+
+void MaterialsPanel::newFromDataset(const QString& wanted) {
+  if (!canChange()) {
+    return;
+  }
   // Picked from the bundled dataset (mitcad#1213), one or several
   // (mitcad#1706), then where they go; the model fills their values in,
   // names each as its entry and skips a name that is there already, all
   // as one undo step.
-  MaterialDatasetDialog dialog(m_host->model(), m_units, this);
+  MaterialDatasetDialog dialog(m_host->model(), m_units, wanted, this);
   prepareModal(&dialog);
   if (execDialog(&dialog) != QDialog::Accepted || dialog.chosenIds().isEmpty()) {
     qDebug().noquote() << QStringLiteral("%1 dataset cancelled").arg(m_log);
@@ -1891,7 +1911,7 @@ void MaterialsPanel::newFromDataset() {
                             .arg(added.size())
                             .arg(skipped.size())
                             .arg(skipped.join(QStringLiteral(" | ")), names.join(QStringLiteral(" | ")));
-  qDebug().noquote() << QStringLiteral("%1 message: %2").arg(m_log, message);
+  qDebug().noquote() << QStringLiteral("%1 message: %2").arg(m_log, logname::text(message));
 }
 
 void MaterialsPanel::importMaterials() {
@@ -1999,7 +2019,8 @@ void MaterialsPanel::reportImport(const QJsonObject& result, const QString& file
     const int row = error.value(QStringLiteral("row")).toInt();
     lines << (name.isEmpty() ? tr("Row %1 not imported: %2").arg(row).arg(text(error, "message"))
                              : tr("Row %1 (%2) not imported: %3").arg(row).arg(name, text(error, "message")));
-    qDebug().noquote() << QStringLiteral("%1 import row %2 %3: %4").arg(m_log).arg(row).arg(name, text(error, "message"));
+    qDebug().noquote() << QStringLiteral("%1 import row %2 %3: %4")
+                              .arg(m_log).arg(row).arg(name, logname::text(text(error, "message")));
   }
   setMessage(lines.join(QLatin1Char('\n')), !errors.isEmpty());
 }
@@ -2208,7 +2229,7 @@ void MaterialsPanel::askChanges() {
     return;
   }
   const LibraryItem target = *item;
-  // Use the changes or Keep these, one undo step either way (mitcad#655).
+  // Use the Changes or Keep This Design's Settings, one undo step (mitcad#655).
   const QJsonObject command = askChangedElsewhere(this, target, m_log, project());
   if (run(command)) {
     qDebug().noquote() << QStringLiteral("Material %1: %2").arg(target.name, command.value(QStringLiteral("cmd")).toString());
@@ -2416,6 +2437,10 @@ void MaterialsPanel::logPlaces() {
       lines << QStringLiteral("%1 item %2 at %3").arg(m_log).arg(name, place);
     }
     lines << QStringLiteral("%1 %2 item %3 at %4").arg(m_log, key.section(QLatin1Char('/'), 0, 0), name, place);
+    if (row->text(0) != name) { // a copy with changes (mitcad#7111)
+      lines << QStringLiteral("%1 %2 item %3 shown as %4")
+                   .arg(m_log, key.section(QLatin1Char('/'), 0, 0), name, row->text(0));
+    }
   }
   // Each class's fold arrow (mitcad#3179), centred in the step before its
   // title: "Materials class design/fdm_plastics arrow at x,y".
@@ -2434,6 +2459,7 @@ void MaterialsPanel::logPlaces() {
   }
   QVector<std::pair<QString, QWidget*>> widgets{
       {QStringLiteral("search"), m_search},
+      {QStringLiteral("dataset_found"), m_datasetFound},
       {QStringLiteral("name"), m_name},
       {QStringLiteral("class"), m_class},
       {QStringLiteral("copy_to"), m_copyTo},

@@ -20,7 +20,6 @@ command view.top
 wait-idle
 command view.fit
 wait-idle
-sleep 300
 expect-ever '^Browser Root/Sketches/Near at ' 30
 expect-ever '^Browser Root/Sketches/Far at '
 
@@ -37,7 +36,6 @@ mark
 command sketch.line
 wait-log '^3D sketch tool Line: started; on the XY plane'
 wait-idle
-sleep 300
 mark
 click-view-point 25,-20,0
 wait-log '^3D sketch snap: On Curve: curve [a-z0-9]+ of Near [(]F1[)] at '
@@ -80,7 +78,6 @@ mark
 command sketch.line
 wait-log '^3D sketch tool Line: started; on the XY plane'
 wait-idle
-sleep 300
 mark
 click-view-point 25,20,0
 wait-log '^3D sketch snap: On Curve: curve [a-z0-9]+ of Far [(]F2[)] at '
@@ -136,7 +133,6 @@ mark
 command sketch.line
 wait-log '^3D sketch tool Line: started; on the XY plane'
 wait-idle
-sleep 300
 mark
 click-view-point 25,-20,0
 wait-log '^3D sketch Line: pending point 1 at [(][^)]*[)] [(]On Curve: curve [a-z0-9]+ of Near [(]F1[)][)]$'

@@ -19,6 +19,7 @@
 #include <QtLogging>
 
 #include "../browser/DocumentHost.hpp"
+#include "../mcp/LogNames.hpp"
 #include "ViewController.hpp"
 
 namespace mitcad {
@@ -53,7 +54,7 @@ void ViewController::logTurntableRevision(bool start) {
       document = m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("document")}});
     } catch (const std::exception& error) {
       qWarning().noquote() << QStringLiteral("View turntable: the design was not read: %1")
-                                  .arg(QString::fromUtf8(error.what()));
+                                  .arg(logname::text(QString::fromUtf8(error.what())));
       return;
     }
     qInfo().noquote() << QStringLiteral("View turntable: design revision %1, %2, %3")

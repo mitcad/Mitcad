@@ -13,7 +13,8 @@
 # Sketch and Esc draw the planes again. Edit Sketch hides them too. A 3D
 # sketch keeps them and takes the construction plane in Symmetric's plane
 # step. Preferences > Sketch > Hide planes while sketching turned off with a
-# sketch open draws them at once. No light bulb changes.
+# sketch open draws them at once; a new sketch's plane pick marks the
+# construction plane under the pointer. No light bulb changes.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-sketch-hide-planes-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

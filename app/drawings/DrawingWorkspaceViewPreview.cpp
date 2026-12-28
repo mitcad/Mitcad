@@ -17,6 +17,7 @@
 #include <QJsonObject>
 
 #include "../browser/DocumentHost.hpp"
+#include "../mcp/LogNames.hpp"
 #include "DrawingSheetView.hpp"
 
 namespace mitcad::drawings {
@@ -243,7 +244,7 @@ void DrawingWorkspace::viewPreviewDone(int generation, const QString& key, const
                               .arg(entry.preview->describe(), from)
                               .arg(projected);
   } else {
-    qDebug().noquote() << QStringLiteral("Drawing view preview not shown: %1").arg(entry.error);
+    qDebug().noquote() << QStringLiteral("Drawing view preview not shown: %1").arg(logname::text(entry.error));
   }
   m_sheetView->setViewPlacingPreview(entry.preview);
 }

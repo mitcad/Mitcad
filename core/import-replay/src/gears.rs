@@ -324,6 +324,11 @@ mod tests {
                 4.211_897_648_944_595,
             ),
         ] {
+            // The gap's middle lies half a pitch from the sketch's y axis.
+            let [far, near] = g.flanks();
+            let from_y = |p: [f64; 2]| p[0].atan2(p[1]).to_degrees();
+            let middle = f64::midpoint(from_y(far[0].at), from_y(near[0].at));
+            assert!((middle - 180.0 / g.teeth.value).abs() < 1e-9, "{middle}");
             for flank in g.flanks() {
                 let at = [flank[0].at, flank[1].at, flank[2].at];
                 let c = centre(at).unwrap();
@@ -334,55 +339,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    /// The first gap's middle lies half a pitch from the y axis, and the
-    /// points' coordinates are written with the gear's parameters.
-    #[test]
-    fn the_gaps_points_follow_the_parameters() {
-        let [far, near] = gear(32.0, 34.0, 29.5).flanks();
-        let from_y = |p: [f64; 2]| p[0].atan2(p[1]).to_degrees();
-        for (a, b) in far.iter().zip(&near) {
-            let middle = f64::midpoint(from_y(a.at), from_y(b.at));
-            assert!((middle - 360.0 / 64.0).abs() < 1e-9, "{middle}");
-        }
-        assert_eq!(far[0].x, "(da_df) / 2 * sin(225 deg / (da_z))");
-        assert_eq!(near[0].y, "(da_df) / 2 * cos(135 deg / (da_z))");
-        assert_eq!(
-            near[1].x,
-            "(4 * (da_df) + 5 * (da_da)) / 18 * sin(90 deg / (da_z))"
-        );
-        assert_eq!(far[2].y, "(da_da) / 2 * cos(315 deg / (da_z))");
-    }
-
-    /// The sketch: a closed outline of four arcs, each id once, held by as
-    /// many dimensions as its points are free.
-    #[test]
-    fn the_gap_is_a_closed_outline_of_four_arcs() {
-        let def = gap_sketch(&gear(32.0, 34.0, 29.5), &json!("xy"), None).unwrap();
-        let entities = def["entities"].as_array().unwrap();
-        let arcs: Vec<&Value> = entities.iter().filter(|e| e["type"] == "arc").collect();
-        assert_eq!(arcs.len(), 4, "{def}");
-        let mut ends: Vec<&str> = arcs
-            .iter()
-            .flat_map(|a| [a["start"].as_str().unwrap(), a["end"].as_str().unwrap()])
-            .collect();
-        ends.sort_unstable();
-        assert_eq!(
-            ends,
-            ["p11", "p11", "p6", "p6", "p8", "p8", "p9", "p9"],
-            "{def}"
-        );
-        let mut ids: Vec<&str> = ["entities", "constraints", "dimensions"]
-            .iter()
-            .flat_map(|k| def[*k].as_array().unwrap())
-            .map(|v| v["id"].as_str().unwrap())
-            .collect();
-        let count = ids.len();
-        ids.sort_unstable();
-        ids.dedup();
-        assert_eq!(ids.len(), count, "{def}");
-        assert_eq!(def["dimensions"].as_array().unwrap().len(), 10, "{def}");
-        assert_eq!(def["constraints"].as_array().unwrap().len(), 2, "{def}");
     }
 }

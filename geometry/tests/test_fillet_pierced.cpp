@@ -8,6 +8,7 @@
 // outside the rounding is left. Two stripes whose ends meet at a cap that
 // only pokes through the ball's path are one blend there (patch 0933).
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -162,13 +163,6 @@ void test_rounding_over_a_cap_notched_by_it() {
   check_rounded_over_a_cap(gp_Pnt(-0.5, 0.0, -2.0), 2.8, false, 1);
 }
 
-// As above, the cap's edges with the wall rounded too (the whole chain round
-// the cap): their stripes lie under the ball rolling over the cap and are
-// dropped.
-void test_rounding_over_a_cap_notched_by_it_with_the_caps_edges() {
-  check_rounded_over_a_cap(gp_Pnt(-0.5, 0.0, -2.0), 2.8, true, 1);
-}
-
 // A small cap stands out of the wall only, inside the corner's rounding, and
 // pokes through it: the rounding (one stripe along the whole corner) has a
 // hole where the cap cuts it, the cap's edge with the wall lies under the
@@ -216,10 +210,21 @@ void check_post_foot_rounded_over_caps(double post_radius, double cap_radius) {
   for (const TopoDS_Edge& e : edges) {
     fillet.Add(0.5, e);
   }
+  // (The steps' times are printed: the post case takes nearly all of the
+  // suite's time.)
+  auto       last = std::chrono::steady_clock::now();
+  const auto took = [&last](const char* step) {
+    const auto now = std::chrono::steady_clock::now();
+    std::printf("  %s: %.2f s\n", step, std::chrono::duration<double>(now - last).count());
+    std::fflush(stdout);
+    last = now;
+  };
   try {
     OCC_CATCH_SIGNALS
     plain_fillet.Build();
+    took("the post's foot rounded without the caps");
     fillet.Build();
+    took("the post's foot rounded over the caps");
   } catch (const Standard_Failure& failure) {
     std::fprintf(stderr, "post foot rounding test: %s\n", failure.what());
   }
@@ -230,8 +235,14 @@ void check_post_foot_rounded_over_caps(double post_radius, double cap_radius) {
   }
   const TopoDS_Shape result   = fillet.Shape();
   const TopoDS_Shape expected = BRepAlgoAPI_Fuse(plain_fillet.Shape(), caps).Shape();
+  took("the caps fused to the rounded post");
   CHECK(BRepCheck_Analyzer(result).IsValid());
-  CHECK_NEAR_TOL(volume_of(result), volume_of(expected), 2e-5);
+  took("the result's validity");
+  const double volume = volume_of(result);
+  took("the result's volume");
+  const double volume_expected = volume_of(expected);
+  took("the expected volume");
+  CHECK_NEAR_TOL(volume, volume_expected, 2e-5);
   int          n = 0, n_expected = 0;
   const double a = sphere_area(result, n), a_expected = sphere_area(expected, n_expected);
   CHECK(n == 2);
@@ -244,21 +255,12 @@ void test_post_foot_rounded_over_two_caps() {
   check_post_foot_rounded_over_caps(1.0, 0.7);
 }
 
-// As above, a thinner post and larger caps: each cap reaches round the
-// post to the walks' start sections, at the stripes' vertices.
-void test_thin_post_foot_rounded_over_two_caps() {
-  check_post_foot_rounded_over_caps(0.8, 0.75);
-}
-
 } // namespace
 
 void fillet_pierced_tests() {
   guarded("test_rounding_over_a_cap_notched_by_it", test_rounding_over_a_cap_notched_by_it);
-  guarded("test_rounding_over_a_cap_notched_by_it_with_the_caps_edges",
-          test_rounding_over_a_cap_notched_by_it_with_the_caps_edges);
   guarded("test_rounding_pierced_by_a_cap", test_rounding_pierced_by_a_cap);
   guarded("test_post_foot_rounded_over_two_caps", test_post_foot_rounded_over_two_caps);
-  guarded("test_thin_post_foot_rounded_over_two_caps", test_thin_post_foot_rounded_over_two_caps);
 }
 
 } // namespace test

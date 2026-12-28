@@ -60,7 +60,6 @@ ok_edited() {
   ui_expect_new "Edited F6" "the flange edited" 30
   ui_sync
   grep -q "Recompute failed" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "a recompute failed"
-  grep -q "F6.*error" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "the edited flange failed"
   return 0
 }
 

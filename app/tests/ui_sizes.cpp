@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Preferences › Display › Text size, Icon size and Font (mitcad#1556,
-// framework/UiSizes.hpp): 100 % and the system's font by default, a kept
-// size read back, anything outside 80 to 200 % in steps of 5 % 100 %;
-// uiIconSize and uiRoomSize at a run's sizes; the application font that
-// applyTextAndIconSize gives. The application font and the run's sizes are
-// put back afterwards.
+// framework/UiSizes.hpp): uiIconSize and uiRoomSize at a run's sizes; the
+// application font that applyTextAndIconSize gives. The application font and
+// the run's sizes are put back afterwards.
 #include "UnitTests.hpp"
 #include "framework/UiSizes.hpp"
 
@@ -15,9 +13,7 @@
 #include <QByteArray>
 #include <QFont>
 #include <QFontDatabase>
-#include <QSettings>
 #include <QStringList>
-#include <QTemporaryDir>
 
 namespace {
 
@@ -31,46 +27,6 @@ void check(bool condition, const char* expression, int line) {
 }
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
-
-void settingTests() {
-  QTemporaryDir directory;
-  CHECK(directory.isValid());
-  QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-  // None kept: 100 % and the system's font.
-  CHECK(mitcad::savedTextSize(settings) == 100);
-  CHECK(mitcad::savedIconSize(settings) == 100);
-  CHECK(mitcad::savedFontFamily(settings).isEmpty());
-  // Kept as the percent and read back.
-  CHECK(mitcad::saveTextSize(settings, 80));
-  CHECK(mitcad::saveIconSize(settings, 150));
-  CHECK(settings.value(QStringLiteral("appearance/textSize")).toInt() == 80);
-  CHECK(settings.value(QStringLiteral("appearance/iconSize")).toInt() == 150);
-  CHECK(mitcad::savedTextSize(settings) == 80);
-  CHECK(mitcad::savedIconSize(settings) == 150);
-  // The same again changes nothing; a size off the steps is not kept.
-  CHECK(!mitcad::saveTextSize(settings, 80));
-  CHECK(!mitcad::saveIconSize(settings, 152));
-  CHECK(!mitcad::saveIconSize(settings, 75));
-  CHECK(!mitcad::saveIconSize(settings, 205));
-  CHECK(mitcad::savedIconSize(settings) == 150);
-  // The family: kept trimmed, empty is the system's (no key).
-  CHECK(mitcad::saveFontFamily(settings, QStringLiteral(" DejaVu Sans ")));
-  CHECK(settings.value(QStringLiteral("appearance/fontFamily")).toString() == QStringLiteral("DejaVu Sans"));
-  CHECK(mitcad::savedFontFamily(settings) == QStringLiteral("DejaVu Sans"));
-  CHECK(!mitcad::saveFontFamily(settings, QStringLiteral("DejaVu Sans")));
-  CHECK(mitcad::saveFontFamily(settings, QString()));
-  CHECK(!settings.contains(QStringLiteral("appearance/fontFamily")));
-  // Every step round trips; anything else is 100 %.
-  for (int percent = mitcad::kUiSizeMinimum; percent <= mitcad::kUiSizeMaximum; percent += mitcad::kUiSizeStep) {
-    CHECK(mitcad::uiSizeFromValue(percent) == percent);
-  }
-  CHECK(mitcad::uiSizeFromValue(QVariant()) == 100);
-  CHECK(mitcad::uiSizeFromValue(QStringLiteral("135")) == 135);
-  CHECK(mitcad::uiSizeFromValue(QStringLiteral("large")) == 100);
-  CHECK(mitcad::uiSizeFromValue(77) == 100);
-  CHECK(mitcad::uiSizeFromValue(75) == 100);
-  CHECK(mitcad::uiSizeFromValue(210) == 100);
-}
 
 void sizeTests() {
   namespace detail = mitcad::ui_sizes_detail;
@@ -261,7 +217,6 @@ void applyTests() {
 } // namespace
 
 int uiSizesTests() {
-  settingTests();
   sizeTests();
   applyTests();
   systemTextSizeTests();

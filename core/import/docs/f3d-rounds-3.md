@@ -208,7 +208,7 @@ On the stored body the definition gives a change of volume of -80.1539
 against the file's -80.181 (1.7e-7 of the body), 128 faces as in the
 file; the ends cut at the file's points within 0.001.
 Test: a thread rounded on both crest edges between end planes in
-`geometry/tests/test_fillet_thread_crests.cpp` (OCCT only; valid, the
+`geometry/tests/port/p0750-thread-crest-rounded-on-both-edges.cpp` (OCCT only; valid, the
 crest consumed, one more turn taking away the section's volume swept round
 the axis within 0.5 %); it fails without the patch.
 
@@ -803,7 +803,7 @@ in with 97 of its 110 items parametric, falling back at items 34
   filled by `merge_by_timeline` in `core/ffi-imports/src/f3d_import.rs`). A base
   feature still brings the body to the state there, which the replay's
   differs from by 0.068 mm (below). Test:
-  `an_item_naming_an_earlier_item_s_operation_is_skipped_as_failed`.
+  `a_rounding_naming_an_earlier_operation_is_skipped_unevaluated`.
 - **Items 38 and 60 are not item 61's cause.** Item 38 (Fillet7, radius 1
   round the bottom of a block whose upright corners are rounded with 0.4)
   rolls the ball over each corner's arc, smaller than its radius. On the

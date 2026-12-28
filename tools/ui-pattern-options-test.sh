@@ -5,21 +5,26 @@
 # The patterns' Direction Type and Distance Type (mitcad#545) through the
 # real UI, as tools/ui-windows-pattern-options-test.ps1 does in the Windows
 # VM, on a 10 mm cube with its corner at (20, 20, 0) (Body1, F2.b0; its
-# centre (25, 25, 5)):
-#   - Rectangular Pattern from its defaults (spacing, one direction):
-#     Distance Type Extent (the length rows say Extent), direction 1 along X
-#     Symmetric (Flip hidden), 3 over 40 mm; direction 2 along Y, 3 over
-#     100 mm; the added line carries the options;
+# centre (25, 25, 5)) and a 6 mm hole cut 4 mm deep into its top
+# (Extrude2, F4; its wall F4:side(c1) on F2.b0):
+#   - the Pattern Type from the selection made before the command
+#     (mitcad#1290): the hole's wall selected in the view starts
+#     Rectangular Pattern and Circular Pattern, the hole's Extrude2
+#     selected in the timeline starts Pattern on Path and Mirror, with
+#     Pattern Type Features and the cut in Objects. Each command once: the
+#     four share one hook and one Features input, and the Windows test
+#     starts each of them from both selections;
+#   - Rectangular Pattern from Body1 selected in the browser: Pattern Type
+#     Bodies, the defaults (spacing, one direction); Distance Type Extent
+#     (the length rows say Extent), direction 1 along X Symmetric (Flip
+#     hidden), 3 over 40 mm; direction 2 along Y, 3 over 100 mm; the added
+#     line carries the options;
 #   - Circular Pattern about Z, 3 in 90 degrees, Symmetric;
 #   - saved; mitcad-cli reads the stored definitions and the copies'
-#     centres; opened again, the panels show the stored options;
-#   - the Pattern Type from the selection made before the command
-#     (mitcad#1290), on a 30 x 20 x 6 block with a 5 mm hole cut through it
-#     (Extrude2, F4; its wall F4:side(c1) on F2.b0): the hole's wall
-#     selected in the view, then the hole's Extrude2 in the timeline, start
-#     Rectangular Pattern, Circular Pattern, Pattern on Path and Mirror with
-#     Pattern Type Features and the cut in Objects; Body1 selected in the
-#     browser starts Rectangular Pattern with Bodies.
+#     centres; opened again, the panels show the stored options.
+# One design and two starts of the app, and the commands started by keys of
+# the test's own: a name typed into the command search takes about a second,
+# and the search is not what this test checks (mitcad#7475).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-pattern-options-test.sh [screenshot.png]
@@ -31,35 +36,28 @@ CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 WORK=$(mktemp -d /tmp/mitcad-ui-pattern-options.XXXXXX)
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 
+# Sketch1 (F1), Extrude1 (F2): the cube, Body1; Sketch2 (F3), Extrude2
+# (F4): the hole, from z 6 up through the top. Its wall's pick place is the
+# middle of the face: in the fitted view 3 mm of the wall show there below
+# the rim, so the middle has to lie less deep than that. 4 mm of depth put
+# it at 2 mm; in a hole through the whole cube it lies at 5 mm, out of
+# sight, and the wall gets no pick place.
 cat > "$WORK/cube.json" << 'EOF'
 [
   {"cmd": "sketch.create"},
   {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [20, 20], "width": 10, "height": 10},
   {"cmd": "add_feature", "def": {"type": "extrude",
     "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
-    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}}
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_circle", "sketch": "F3", "center": [25, 25], "diameter": 6},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": "r{c1}"}],
+    "start": {"type": "offset", "offset": 6}, "extent": {"type": "distance", "distance": 10},
+    "operation": "cut", "participants": ["F2.b0"]}}
 ]
 EOF
 "$CLI" run "$WORK/cube.json" --save "$WORK/cube.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
-
-# Sketch1 (F1), Extrude1 (F2): the block, Body1; Sketch2 (F3), Extrude2
-# (F4): the hole, cut through all.
-cat > "$WORK/hole.json" << 'EOF'
-[
-  {"cmd": "sketch.create"},
-  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [-15, -10], "width": 30, "height": 20},
-  {"cmd": "add_feature", "def": {"type": "extrude",
-    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
-    "extent": {"type": "distance", "distance": 6}, "operation": "new_body"}},
-  {"cmd": "sketch.create"},
-  {"cmd": "sketch.add_circle", "sketch": "F3", "center": [-7, 0], "diameter": 5},
-  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": "r{c1}"}],
-    "extent": {"type": "through_all"}, "operation": "cut", "participants": ["F2.b0"]}}
-]
-EOF
-"$CLI" run "$WORK/hole.json" --save "$WORK/hole.mitcad" > "$WORK/cli.log" 2>&1 ||
-  { cat "$WORK/cli.log"; ui_fail "mitcad-cli (the block with a hole)"; }
 BORE='F4:side(c1)'
 
 # expect_hidden "Panel <command> input <id>" description: the input's last
@@ -78,15 +76,16 @@ expect_hidden() {
 # view fitted to the 10 mm cube at (20, 20, 0) shows the origin's axes
 # beyond the window (the X axis' place at y 1066 in an 800 px window, the
 # origin's left of it); the datums log their places again whenever the
-# camera rests, also after a zoom (mitcad#546).
+# camera rests, also after a zoom (mitcad#546). The view's part no card
+# covers (ui_free_area, mitcad#5991): an axis' place under the Browser's
+# card took the click there.
 show_axes() {
   local area vx vy vw vh axis line px py inside count
   # The axis input shows the origin only as its light bulb does (mitcad#1030).
   ui_show_origin
-  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-  [ -n "$area" ] || ui_fail "$1: the app did not log its view area"
-  read -r _ _ vx vy vw vh <<< "$area"
   for _ in $(seq 0 24); do
+    area=$(ui_free_area) || ui_fail "$1: the app did not log its view area"
+    read -r vx vy vw vh <<< "$area"
     inside=1
     for axis in x y z; do
       line=$(grep "^Datum $axis at " "$UI_LOG" | tail -1)
@@ -129,34 +128,68 @@ edit_timeline() {
   ui_double_click_logged "$1"
 }
 
-# starts_with COMMAND TYPE OBJECTS WHAT: COMMAND started from the search
-# with the selection made before (mitcad#1290): its panel's Pattern Type
-# is TYPE and its Objects row holds OBJECTS. Cancelled, and the selection
+# starts_with KEY COMMAND WHAT: COMMAND started by its KEY with the
+# selection made before (mitcad#1290): its panel's Pattern Type is Features
+# and its Objects row holds the hole's cut. Cancelled, and the selection
 # cleared for the next case.
 starts_with() {
   ui_mark
-  ui_step "$1 (search)"                    ui_command "$1"
-  ui_expect_new "Command $1 started" "$1 started"
-  ui_expect_new "Panel $1 choices: object_type=$2," "$4: $1's Pattern Type $2"
-  ui_expect_new "$1 Objects: $3" "$4: $3 in $1's Objects"
+  ui_step "$2 ($1)"                        ui_key "$1"
+  ui_expect_new "Command $2 started" "$2 started"
+  ui_expect_new "Panel $2 choices: object_type=features," "$3: $2's Pattern Type Features"
+  ui_expect_new "$2 Objects: 1 feature [feature F4]" "$3: the cut in $2's Objects"
   ui_mark
   ui_step "cancel (Esc)"                   ui_key Escape
-  ui_expect_new "Command $1 cancelled" "$1 cancelled"
+  ui_expect_new "Command $2 cancelled" "$2 cancelled"
   ui_step "clear the selection (Esc)"      ui_key Escape
-  ui_sync
 }
 
 ui_start_display
+# Keys of the test's own: the four commands have none.
+mkdir -p "$UI_CONFIG/Mitcad"
+printf '[shortcuts]\nsolid.rectangular_pattern=F7\nsolid.circular_pattern=F8\nsolid.path_pattern=F12\nsolid.mirror=F11\n' \
+  >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 ui_start_app --open "$WORK/cube.mitcad"
 ui_step "fit (F6)"                         ui_key F6
+ui_expect_log "Bodies shown: F2.b0" "the cube shown"
+
+echo "--- The Pattern Type from the selection made before (mitcad#1290)"
+# The wall's place, for both clicks below (nothing moves the view between
+# them). Measure for the log's pick place of the wall: it takes faces, edges
+# and vertices, as an idle click does, so its place for the wall is one no
+# edge or vertex takes (the patterns' Features input logs places among faces
+# only, where the rim may take an idle click; Fillet's, among faces and
+# edges, lay on the rim's seam vertex on Windows). Cancelled before the
+# clicks.
+ui_mark
+ui_step "measure (I)"                      ui_key i
+ui_expect_new "Pick face F2.b0/$BORE at" "the hole's wall can be picked"
+wall=$(ui_pick_at "face F2.b0/$BORE") || ui_failed_within "$wall"
+ui_mark
+ui_step "cancel (Esc)"                     ui_key Escape
+ui_expect_new "Command Measure cancelled" "Measure cancelled"
+for command in "F7 Rectangular Pattern" "F8 Circular Pattern"; do
+  ui_mark
+  ui_step "select the hole's wall"         xdotool mousemove $wall click 1
+  ui_expect_new "Selected: 1 face [face $BORE of F2.b0" "the hole's wall selected"
+  starts_with "${command%% *}" "${command#* }" "the hole's wall"
+done
+for command in "F12 Pattern on Path" "F11 Mirror"; do
+  ui_mark
+  ui_step "select Extrude2 in the timeline" ui_click_logged "Timeline Extrude2"
+  ui_expect_new "Selected: 1 feature [feature F4" "the hole's cut selected"
+  starts_with "${command%% *}" "${command#* }" "the cut in the timeline"
+done
 
 echo "--- A rectangular pattern: symmetric along X, by extent"
 ui_mark
-ui_step "rectangular pattern (search)"     ui_command "Rectangular Pattern"
+ui_step "select Body1 in the browser"      ui_click_logged "Browser Root/Bodies/Body1"
+ui_expect_new "Selected: 1 body [body F2.b0]" "Body1 selected"
+ui_mark
+ui_step "rectangular pattern (F7)"         ui_key F7
 ui_expect_new "Panel Rectangular Pattern choices: object_type=bodies, compute=adjust, placement=own, distance_type=spacing, direction_type1=one, layout=grid, direction_type2=one" \
-  "the defaults: spacing, one direction"
-ui_step "pick Body1"                       ui_click_logged "Body F2.b0"
-ui_expect_new "Rectangular Pattern Objects: 1 body [body F2.b0]" "the cube picked"
+  "a selected body: Bodies; the defaults: spacing, one direction"
+ui_expect_new "Rectangular Pattern Objects: 1 body [body F2.b0]" "the selected cube in Objects"
 ui_step "the direction input"              ui_click_logged "Panel Rectangular Pattern input direction1"
 show_axes "the origin axes in the view"
 ui_step "pick the X axis"                  ui_click_logged "Datum x"
@@ -188,11 +221,11 @@ ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added rectangular pattern of 1 bodies: direction 1 symmetric, quantity 3, extent 40 mm; direction 2 one direction, quantity 3, extent 100 mm" \
   "the definition logged" 30
-ui_expect_new "Added Rectangular Pattern as F3" "RectangularPattern1 added" 30
+ui_expect_new "Added Rectangular Pattern as F5" "RectangularPattern1 added" 30
 
 echo "--- A circular pattern: symmetric about Z in 90 degrees"
 ui_mark
-ui_step "circular pattern (search)"        ui_command "Circular Pattern"
+ui_step "circular pattern (F8)"            ui_key F8
 ui_expect_new "Panel Circular Pattern checks: symmetric=off" "not symmetric by default"
 ui_step "pick Body1"                       ui_click_logged "Body F2.b0"
 ui_step "the axis input"                   ui_click_logged "Panel Circular Pattern input axis"
@@ -209,28 +242,30 @@ ui_expect_new "Preview Circular Pattern: ok" "the preview follows" 30
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added circular pattern of 1 bodies: symmetric, quantity 3, angle 90 deg" "the definition logged" 30
-ui_expect_new "Added Circular Pattern as F4" "CircularPattern1 added" 30
+ui_expect_new "Added Circular Pattern as F6" "CircularPattern1 added" 30
 
 echo "--- The stored definitions and the copies' places"
 ui_mark
 ui_step "save (Ctrl+S)"                    ui_key ctrl+s
 ui_expect_new "Saved " "saved" 30
-# Element e of the rectangular pattern is body F3.b(e-1), e = k1 + 3 k2:
+# Element e of the rectangular pattern is body F5.b(e-1), e = k1 + 3 k2:
 # along X at 0, +20, -20 (symmetric), along Y at 0, +50, +100. The circular
-# pattern's elements at +45 and -45 degrees.
+# pattern's elements at +45 and -45 degrees. The centre is the centre of
+# mass: the hole in the top puts it below 5 mm,
+# (1000 * 5 - 36 pi * 8) / (1000 - 36 pi).
 cat > "$WORK/check.json" << 'EOF'
 [
   {"expect": {"bodies": 11}},
-  {"expect": {"query": {"query": "feature", "uid": "F3"}, "result": {
+  {"expect": {"query": {"query": "feature", "uid": "F5"}, "result": {
     "type": "rectangular_pattern", "def": {"direction1": {"symmetric": true}, "distance_type": "extent"}}}},
-  {"expect": {"query": {"query": "feature", "uid": "F4"}, "result": {
+  {"expect": {"query": {"query": "feature", "uid": "F6"}, "result": {
     "type": "circular_pattern", "def": {"symmetric": true}}}},
-  {"expect": {"body": "F3.b0", "center": [45, 25, 5]}},
-  {"expect": {"body": "F3.b1", "center": [5, 25, 5]}},
-  {"expect": {"body": "F3.b2", "center": [25, 75, 5]}},
-  {"expect": {"body": "F3.b7", "center": [5, 125, 5]}},
-  {"expect": {"body": "F4.b0", "center": [0, 35.35533905932738, 5]}},
-  {"expect": {"body": "F4.b1", "center": [35.35533905932738, 0, 5]}}
+  {"expect": {"body": "F5.b0", "center": [45, 25, 4.617441665044314]}},
+  {"expect": {"body": "F5.b1", "center": [5, 25, 4.617441665044314]}},
+  {"expect": {"body": "F5.b2", "center": [25, 75, 4.617441665044314]}},
+  {"expect": {"body": "F5.b7", "center": [5, 125, 4.617441665044314]}},
+  {"expect": {"body": "F6.b0", "center": [0, 35.35533905932738, 4.617441665044314]}},
+  {"expect": {"body": "F6.b1", "center": [35.35533905932738, 0, 4.617441665044314]}}
 ]
 EOF
 "$CLI" run "$WORK/check.json" --open "$WORK/cube.mitcad" > "$WORK/check.log" 2>&1 ||
@@ -238,11 +273,13 @@ EOF
 echo "ok   stored: direction 1 symmetric, extent; the circular pattern symmetric; the copies on both sides"
 
 echo "--- Opened again: the panels show the stored options"
+# The first start's log goes with the next one.
+grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_stop_app
 ui_start_app --open "$WORK/cube.mitcad"
 ui_mark
 ui_step "edit RectangularPattern1"         edit_timeline "Timeline RectangularPattern1"
-ui_expect_new "Editing F3 with Rectangular Pattern" "editing the pattern"
+ui_expect_new "Editing F5 with Rectangular Pattern" "editing the pattern"
 ui_expect_new "Panel Rectangular Pattern choices: object_type=bodies, compute=adjust, placement=own, distance_type=extent, direction_type1=symmetric, layout=grid, direction_type2=one" \
   "Extent and Symmetric shown"
 ui_expect_new "Panel Rectangular Pattern label distance1: Extent" "the length row says Extent"
@@ -251,51 +288,10 @@ ui_step "cancel (Esc)"                     ui_key Escape
 ui_expect_new "Command Rectangular Pattern cancelled" "left as it was"
 ui_mark
 ui_step "edit CircularPattern1"            edit_timeline "Timeline CircularPattern1"
-ui_expect_new "Editing F4 with Circular Pattern" "editing the circular pattern"
+ui_expect_new "Editing F6 with Circular Pattern" "editing the circular pattern"
 ui_expect_new "Panel Circular Pattern checks: symmetric=on" "Symmetric checked"
 ui_mark
 ui_step "cancel (Esc)"                     ui_key Escape
 ui_expect_new "Command Circular Pattern cancelled" "left as it was"
-grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-
-echo "--- The Pattern Type from the selection made before (mitcad#1290)"
-ui_stop_app
-ui_start_app --open "$WORK/hole.mitcad"
-ui_step "fit (F6)"                         ui_key F6
-ui_expect_log "Bodies shown: F2.b0" "the block shown"
-# select_wall: the hole's wall selected in the view. Measure first for the
-# log's pick place of the wall: it takes faces, edges and vertices, as an
-# idle click does, so its place for the wall is one no edge or vertex
-# takes (the patterns' Features input logs places among faces only, where
-# the rim may take an idle click; Fillet's, among faces and edges, lay on
-# the rim's seam vertex on Windows). Cancelled before the click.
-select_wall() {
-  local wall
-  ui_mark
-  ui_step "measure (search)"               ui_command "Measure"
-  ui_expect_new "Pick face F2.b0/$BORE at" "the hole's wall can be picked"
-  wall=$(ui_pick_at "face F2.b0/$BORE")
-  ui_mark
-  ui_step "cancel (Esc)"                   ui_key Escape
-  ui_expect_new "Command Measure cancelled" "Measure cancelled"
-  ui_mark
-  ui_step "select the hole's wall"         xdotool mousemove $wall click 1
-  ui_expect_new "Selected: 1 face [face $BORE of F2.b0" "the hole's wall selected"
-}
-for command in "Rectangular Pattern" "Circular Pattern" "Pattern on Path" "Mirror"; do
-  select_wall
-  starts_with "$command" features "1 feature [feature F4]" "the hole's wall"
-done
-for command in "Rectangular Pattern" "Circular Pattern" "Pattern on Path" "Mirror"; do
-  ui_mark
-  ui_step "select Extrude2 in the timeline" ui_click_logged "Timeline Extrude2"
-  ui_expect_new "Selected: 1 feature [feature F4" "the hole's cut selected"
-  starts_with "$command" features "1 feature [feature F4]" "the cut in the timeline"
-done
-ui_mark
-ui_step "select Body1 in the browser"      ui_click_logged "Browser Root/Bodies/Body1"
-ui_expect_new "Selected: 1 body [body F2.b0]" "Body1 selected"
-starts_with "Rectangular Pattern" bodies "1 body [body F2.b0]" "a body"
-
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_finish "UI pattern options test"

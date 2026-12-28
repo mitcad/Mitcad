@@ -640,7 +640,7 @@ void CloudSpaces::undo(Done done) {
         }
       }
       const QString text = spaces::undoneText(change);
-      qInfo().noquote() << QStringLiteral("Cloud spaces: undone: %1").arg(text);
+      qInfo().noquote() << QStringLiteral("Cloud spaces: undone: %1").arg(logname::text(text));
       emit changed();
       emit notice(text, false, false);
     }

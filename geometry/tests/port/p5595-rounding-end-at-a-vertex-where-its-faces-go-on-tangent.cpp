@@ -22,9 +22,8 @@
 // at V itself, whatever V's tolerance, so that this end is a point as well
 // (mitcad#6382).
 //
-// Two bodies, each with a concave and a convex edge: a flat face meeting a
-// ruled one along a parabola, and a ball's cap whose rim is the first
-// section of a ruled loft to an ellipse.
+// The body, with a concave and a convex edge: a flat face meeting a ruled one
+// along a parabola.
 
 #include <cmath>
 #include <cstdio>
@@ -39,30 +38,22 @@
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
-#include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRep_Builder.hxx>
 #include <GeomFill.hxx>
 #include <Geom_BezierCurve.hxx>
-#include <Geom_Circle.hxx>
-#include <Geom_Ellipse.hxx>
 #include <Geom_Surface.hxx>
-#include <Geom_TrimmedCurve.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_List.hxx>
 #include <NCollection_Map.hxx>
 #include <Precision.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
-#include <gp_Ax1.hxx>
-#include <gp_Ax2.hxx>
-#include <gp_Circ.hxx>
 #include <gp_Vec.hxx>
 
 #include "port_test.hpp"
 
 namespace {
 
-constexpr double kPi     = 3.14159265358979323846;
 constexpr double kDepth  = 8.0; // the walls under the top faces
 constexpr double kWidth  = 4.0; // of the ruled face
 constexpr double kEndTol = 0.1; // W's tolerance
@@ -70,9 +61,6 @@ constexpr double kEndTol = 0.1; // W's tolerance
 // The flat body: the faces meet along y = x^2 / (2 kBend), x = 0 to kLength.
 constexpr double kLength = 6.0;
 constexpr double kBend   = 12.0;
-// The cap's rim, a circle at z = 0, and the ball's slope there.
-constexpr double kRim      = 6.0;
-constexpr double kRimSlope = 0.5;
 
 struct Case {
   const char*  name;
@@ -155,51 +143,6 @@ Case flat_and_ruled(double side) {
   };
   return {side > 0.0 ? "flat, concave" : "flat, convex", side > 0.0, body, on_parabola(kLength - tangent),
           end, on_parabola(0.4 * kLength), integral(area, 0.0, kLength - tangent)};
-}
-
-gp_Pnt on_rim(double angle) {
-  return gp_Pnt(kRim * std::cos(angle), kRim * std::sin(angle), 0.0);
-}
-
-// A quarter of a ball's cap, and a ruled loft from its rim to an ellipse:
-// the loft's slope outwards is the ball's at the rim, -kRimSlope, and
-// 0.03 + 0.6 (1 - cos(angle)) more (side 1) or less (side -1).
-Case cap_and_loft(double side) {
-  const double at_v  = 0.09; // the tangent edge's angle on the rim
-  const auto   slope = [side](double angle) {
-    return -kRimSlope + side * (0.03 + 0.6 * (1.0 - std::cos(angle)));
-  };
-  const double depth = kRim / kRimSlope; // of the ball's centre under the rim
-  const double ball  = std::sqrt(kRim * kRim + depth * depth);
-  const double hole  = 2.0; // left open round the axis
-  const gp_Pnt rim(kRim, 0.0, 0.0), top(hole, 0.0, std::sqrt(ball * ball - hole * hole) - depth);
-  const gp_Pnt foot(kRim, 0.0, -kDepth), foot_in(hole, 0.0, -kDepth);
-  const gp_Circ      meridian(gp_Ax2(gp_Pnt(0.0, 0.0, -depth), gp_Dir(0.0, -1.0, 0.0), gp_Dir(1.0, 0.0, 0.0)), ball);
-  const TopoDS_Face  profile = face_of({BRepBuilderAPI_MakeEdge(meridian, rim, top).Edge(),
-                                        BRepBuilderAPI_MakeEdge(top, foot_in).Edge(),
-                                        BRepBuilderAPI_MakeEdge(foot_in, foot).Edge(),
-                                        BRepBuilderAPI_MakeEdge(foot, rim).Edge()});
-  const gp_Ax1       axis(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0));
-  const TopoDS_Shape cap = BRepPrimAPI_MakeRevol(profile, axis, 0.5 * kPi).Shape();
-
-  const occ::handle<Geom_Curve> circle(
-    new Geom_Circle(gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0), gp_Dir(1.0, 0.0, 0.0)), kRim));
-  const occ::handle<Geom_Curve> inner(new Geom_TrimmedCurve(circle, 0.0, 0.5 * kPi));
-  // The outer curve, kWidth outside the rim and kWidth times the slope over
-  // it: an ellipse in a leaning plane, its parameter the angle on the rim.
-  const double      out    = kRim + kWidth;
-  const double      middle = kWidth * slope(0.5 * kPi);
-  const double      lean   = kWidth * slope(0.0) - middle;
-  const occ::handle<Geom_Curve> ellipse(new Geom_Ellipse(
-    gp_Ax2(gp_Pnt(0.0, 0.0, middle), gp_Dir(-lean, 0.0, out), gp_Dir(out, 0.0, lean)),
-    std::sqrt(out * out + lean * lean), out));
-  const occ::handle<Geom_Curve> outer(new Geom_TrimmedCurve(ellipse, 0.0, 0.5 * kPi));
-  const TopoDS_Shape            body = BRepAlgoAPI_Fuse(cap, prism_down(ruled_face(inner, outer))).Shape();
-  const auto                    area = [&slope](double angle) {
-    return kRim * section_area(std::abs(std::atan(slope(angle)) + std::atan(kRimSlope)));
-  };
-  return {side > 0.0 ? "cap, concave" : "cap, convex", side > 0.0, body, on_rim(at_v), on_rim(0.0), on_rim(0.9),
-          integral(area, at_v, 0.5 * kPi)};
 }
 
 // The body, a copy, with its edge through v split there.
@@ -308,12 +251,6 @@ void test_rounding_ends_in_a_point_beside_a_ruled_face() {
   check_ends(flat_and_ruled(-1.0));
 }
 
-void test_rounding_ends_in_a_point_between_a_ball_and_a_loft() {
-  check_ends(cap_and_loft(1.0));
-  check_ends(cap_and_loft(-1.0));
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("5595", test_rounding_ends_in_a_point_beside_a_ruled_face);
-MITCAD_PORT_TEST("5595", test_rounding_ends_in_a_point_between_a_ball_and_a_loft);

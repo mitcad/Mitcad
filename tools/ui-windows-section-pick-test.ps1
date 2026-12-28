@@ -108,6 +108,7 @@ Ui-ExpectNew 'Pick face F2.b0/F2:end(' "Body1's top face can be picked by its na
 Ui-Step "pick Body1's top face"             { Ui-ClickPick 'face F2.b0/F2:end(' }
 Ui-ExpectNew 'Project Geometry: 1 face' 'the face went to the projection'
 Ui-ExpectNew 'Projected 1 item(s)' 'the face projected at once (mitcad#3836)'
+Ui-Mark
 Ui-Step "pick a bottom edge of the cut Body2" {
   $at = Pick-PlaceOf 'edge F5.b0/E{' '|F5:start('
   Ui-Click $at[0] $at[1]

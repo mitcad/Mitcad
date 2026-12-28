@@ -99,6 +99,13 @@ const STAY_WEIGHT: f64 = 1e6;
 /// How much farther from holding (mm, radians) a placing must leave an
 /// earlier joint or constraint to take it off (mitcad#4245).
 const TAKEN_OFF: f64 = 1e-6;
+/// A body with more than this of its linkage's motions, in the squared
+/// lengths the rank analysis judges rows by, moves; one with less than
+/// `STAYS` does not where the analysis agrees. The analysis takes a row
+/// as depending on others below 1e-10 (`analysis::DEP_TOL`), so holding a
+/// body that moves this much takes a motion away in it too.
+const MOVES: f64 = 1e-7;
+const STAYS: f64 = 1e-11;
 /// How far (mm relative to the system's size, radians) a placing must move
 /// a constraint's side to count as moving it (mitcad#4245).
 const PLACED: f64 = 1e-10;
@@ -1080,8 +1087,20 @@ impl Equations for RigidEquations {
         params: &[f64],
         scale: f64,
         f: &mut [f64],
-        mut jac: Option<&mut Rows>,
+        jac: Option<&mut Rows>,
     ) {
+        self.residuals(params, scale, f, jac);
+    }
+
+    fn bounds(&self, var: usize) -> Option<(f64, f64)> {
+        self.bounds[var]
+    }
+}
+
+impl RigidEquations {
+    /// The rows' residuals and, with `jac`, their derivatives in its
+    /// pattern.
+    fn residuals(&self, params: &[f64], scale: f64, f: &mut [f64], mut jac: Option<&mut Rows>) {
         for block in &self.blocks {
             match &block.kind {
                 BlockKind::Target { value, rotation } => {
@@ -1123,12 +1142,6 @@ impl Equations for RigidEquations {
         }
     }
 
-    fn bounds(&self, var: usize) -> Option<(f64, f64)> {
-        self.bounds[var]
-    }
-}
-
-impl RigidEquations {
     /// The rows' pattern and Gram matrix plans, with the unknowns'
     /// inverse weights.
     fn component(&self, n: usize, dcol: Vec<f64>) -> Component {
@@ -2143,11 +2156,11 @@ impl RigidSystem {
         let layout = self.layout();
         let centres = self.centres();
         let eqs = self.equations(&layout, &centres, mode);
-        let comp = eqs.component(layout.n, self.weights(&layout, scale));
         let params = self.params(&layout);
-        let mut work = Work::new(&comp);
-        eqs.evaluate(&comp, &params, scale, &mut work.f, None);
-        work.f.iter().fold(0.0, |m: f64, v| m.max(v.abs()))
+        // (The residuals alone: no pattern or factor of the rows.)
+        let mut f = vec![0.0; eqs.rows];
+        eqs.residuals(&params, scale, &mut f, None);
+        f.iter().fold(0.0, |m: f64, v| m.max(v.abs()))
     }
 
     /// Whether a constraint or joint is turned the wrong way where the
@@ -2226,6 +2239,53 @@ impl RigidSystem {
     /// of these joints alone, at the size `scale` of the whole system. The
     /// joints hold those their couplings relate.
     fn freedom_of(&self, joints: &[usize], free: &[usize], scale: f64) -> usize {
+        let part = self.part_of(joints, free);
+        let unknowns = part.layout().n;
+        if part.joints.is_empty() || unknowns == 0 {
+            return unknowns;
+        }
+        let (n, rank, _, _) = part.rank(Mode::Joints, scale);
+        n - rank
+    }
+
+    /// What of the motions that the joints `joints` leave the bodies `free`
+    /// each of these takes part in (0: none of them, 1: nothing holds it),
+    /// from one factorization of these joints' rows, with its least pivot;
+    /// None when it does not find the `freedom` that
+    /// [`RigidSystem::freedom_of`] finds.
+    fn shares_of(
+        &self,
+        joints: &[usize],
+        free: &[usize],
+        scale: f64,
+        freedom: usize,
+    ) -> Option<(f64, Vec<f64>)> {
+        let part = self.part_of(joints, free);
+        let layout = part.layout();
+        let eqs = part.equations(&layout, &part.centres(), Mode::Joints);
+        #[cfg(test)]
+        RANKED_ROWS.with(|r| r.set(r.get() + eqs.rows));
+        let comp = eqs.component(layout.n, part.weights(&layout, scale));
+        let params = part.params(&layout);
+        let mut work = Work::new(&comp);
+        let found = analysis::free_shares(&eqs, &comp, &params, scale, &mut work)?;
+        if layout.n - found.rank != freedom {
+            return None;
+        }
+        // The bodies `free` are the part's first ones.
+        let shares: Option<Vec<f64>> = layout.body_col[..free.len()]
+            .iter()
+            .map(|col| {
+                let of_body = found.shares.get((*col)?..(*col)? + 6)?;
+                Some(of_body.iter().copied().fold(0.0, f64::max))
+            })
+            .collect();
+        Some((found.least_pivot, shares?))
+    }
+
+    /// The joints `joints` with the bodies `free` (its first ones, in this
+    /// order), every other body held where it is.
+    fn part_of(&self, joints: &[usize], free: &[usize]) -> RigidSystem {
         let mut part = RigidSystem::new();
         let mut body_at: BTreeMap<usize, u32> = BTreeMap::new();
         for &b in free {
@@ -2253,12 +2313,7 @@ impl RigidSystem {
             }
             part.joints.push(rec);
         }
-        let unknowns = part.layout().n;
-        if part.joints.is_empty() || unknowns == 0 {
-            return unknowns;
-        }
-        let (n, rank, _, _) = part.rank(Mode::Joints, scale);
-        n - rank
+        part
     }
 
     /// Places what needs no iteration (see the module documentation) and
@@ -2269,30 +2324,25 @@ impl RigidSystem {
         let n = self.bodies.len();
         let scale = self.size(&[]);
         let mut constraint_moved = false;
-        let mut cluster: Vec<usize> = (0..n).collect();
-        let fixed: Vec<bool> = self.bodies.iter().map(|b| b.fixed).collect();
-        let find = |cluster: &Vec<usize>, mut b: usize| {
-            while cluster[b] != b {
-                b = cluster[b];
-            }
-            b
-        };
-        let is_fixed = |cluster: &Vec<usize>, root: Option<usize>| match root {
-            None => true,
-            Some(r) => (0..n).any(|b| fixed[b] && find(cluster, b) == r),
-        };
+        // The bodies placed together so far: the one each set is named by,
+        // each set's bodies and whether one of them is fixed.
+        let mut root: Vec<usize> = (0..n).collect();
+        let mut members: Vec<Vec<usize>> = (0..n).map(|b| vec![b]).collect();
+        let mut held: Vec<bool> = self.bodies.iter().map(|b| b.fixed).collect();
         let released = self.released();
         self.unwrap_drivers();
-        // The first joint or constraint (in order) each body is a side of.
-        let mut first = vec![usize::MAX; n];
+        // The joints and constraints (in order) each body is a side of, and
+        // the first of each set's.
+        let mut on_body: Vec<Vec<usize>> = vec![Vec::new(); n];
         for (j, rec) in self.joints.iter().enumerate() {
             for side in [rec.def.a, rec.def.b].into_iter().flatten() {
-                let b = side.0 as usize;
-                if b < n {
-                    first[b] = first[b].min(j);
-                }
+                on_body[side.0 as usize].push(j);
             }
         }
+        let mut first: Vec<usize> = on_body
+            .iter()
+            .map(|on| on.first().copied().unwrap_or(usize::MAX))
+            .collect();
         for j in 0..self.joints.len() {
             self.joints[j].values = self.start_values(j);
             self.follow_couplings(j, &released);
@@ -2300,12 +2350,12 @@ impl RigidSystem {
                 continue;
             }
             let def = &self.joints[j].def;
-            let ra = def.a.map(|b| find(&cluster, b.0 as usize));
-            let rb = def.b.map(|b| find(&cluster, b.0 as usize));
+            let ra = def.a.map(|b| root[b.0 as usize]);
+            let rb = def.b.map(|b| root[b.0 as usize]);
             if ra == rb {
                 continue;
             }
-            let (fixed_a, fixed_b) = (is_fixed(&cluster, ra), is_fixed(&cluster, rb));
+            let (fixed_a, fixed_b) = (ra.is_none_or(|r| held[r]), rb.is_none_or(|r| held[r]));
             if let Some(parts) = &self.joints[j].parts {
                 // A constraint moves the free side as little as it can so
                 // that it holds, and joins nothing: what it leaves free is
@@ -2332,42 +2382,33 @@ impl RigidSystem {
                 let (fa, fb) = self.side_frames(j);
                 let delta =
                     constraint_delta(parts, &fa, &fb, self.joints[j].values.first().copied());
-                let since = |root: Option<usize>| {
-                    (0..n)
-                        .filter(|b| Some(find(&cluster, *b)) == root)
-                        .map(|b| first[b])
-                        .min()
-                        .unwrap_or(usize::MAX)
-                };
-                let members = |root: Option<usize>| -> Vec<bool> {
-                    (0..n).map(|b| Some(find(&cluster, b)) == root).collect()
-                };
-                let move_a = if fixed_a {
-                    false
-                } else if fixed_b {
-                    true
-                } else {
-                    let off_a = self.taken_off(j, &members(ra), &delta);
-                    let off_b = self.taken_off(j, &members(rb), &delta.inverse());
-                    match off_a.cmp(&off_b) {
-                        std::cmp::Ordering::Less => true,
-                        std::cmp::Ordering::Greater => false,
-                        std::cmp::Ordering::Equal => since(ra) >= since(rb),
+                let move_a = match (ra, rb) {
+                    _ if fixed_a => false,
+                    _ if fixed_b => true,
+                    (Some(a), Some(b)) => {
+                        let off_a = self.taken_off(j, (&root, a, &members[a]), &on_body, &delta);
+                        let back = delta.inverse();
+                        let off_b = self.taken_off(j, (&root, b, &members[b]), &on_body, &back);
+                        match off_a.cmp(&off_b) {
+                            std::cmp::Ordering::Less => true,
+                            std::cmp::Ordering::Greater => false,
+                            std::cmp::Ordering::Equal => first[a] >= first[b],
+                        }
                     }
+                    // (A side without a body is fixed.)
+                    _ => false,
                 };
-                let (root, delta) = if move_a {
+                let (moved, delta) = if move_a {
                     (ra, delta)
                 } else {
                     (rb, delta.inverse())
                 };
-                let root = root.expect("a free side is a body");
+                let moved = moved.expect("a free side is a body");
                 if moves(&delta, PLACED * scale, PLACED) {
                     constraint_moved = true;
                 }
-                for b in 0..n {
-                    if find(&cluster, b) == root {
-                        self.bodies[b].move_by(&delta);
-                    }
+                for &b in &members[moved] {
+                    self.bodies[b].move_by(&delta);
                 }
                 continue;
             }
@@ -2377,37 +2418,51 @@ impl RigidSystem {
                 let freedoms: Vec<Freedom> = joint.def.motions.iter().map(|m| m.freedom).collect();
                 let m = motion_pose(&freedoms, &joint.values);
                 let (fa, fb) = self.side_frames(j);
-                let (root, delta) = if !fixed_a {
+                let (moved, delta) = if !fixed_a {
                     let wanted = fb.after(&m).after(&joint.def.alignment);
                     (ra, wanted.after(&fa.inverse()))
                 } else {
                     let wanted = fa.after(&joint.def.alignment.inverse()).after(&m.inverse());
                     (rb, wanted.after(&fb.inverse()))
                 };
-                let root = root.expect("a free side is a body");
-                for b in 0..n {
-                    if find(&cluster, b) == root {
-                        self.bodies[b].move_by(&delta);
-                    }
+                let moved = moved.expect("a free side is a body");
+                for &b in &members[moved] {
+                    self.bodies[b].move_by(&delta);
                 }
             }
             if let (Some(x), Some(y)) = (ra, rb) {
-                cluster[x] = y;
+                let joined = std::mem::take(&mut members[x]);
+                for &b in &joined {
+                    root[b] = y;
+                }
+                members[y].extend(joined);
+                held[y] |= held[x];
+                first[y] = first[y].min(first[x]);
             }
         }
         constraint_moved
     }
 
     /// How many of the joints and constraints before `j` (in order) moving
-    /// the bodies of `moving` by `motion` takes off (mitcad#4245): those
+    /// a set of bodies (the one `root` names it by, and its `members`) by
+    /// `motion` takes off (mitcad#4245): those of the bodies' (`on_body`)
     /// with one side among them that it leaves farther from holding than
     /// they are by more than [`TAKEN_OFF`]. The bodies stay where they are.
-    fn taken_off(&mut self, j: usize, moving: &[bool], motion: &Pose) -> usize {
-        let on = |b: Option<BodyId>| b.is_some_and(|b| moving.get(b.0 as usize) == Some(&true));
-        let rows: Vec<usize> = (0..j)
+    fn taken_off(
+        &mut self,
+        j: usize,
+        (root, set, members): (&[usize], usize, &[usize]),
+        on_body: &[Vec<usize>],
+        motion: &Pose,
+    ) -> usize {
+        let on = |b: Option<BodyId>| b.is_some_and(|b| root[b.0 as usize] == set);
+        // (With one side among them, each is listed at one of them.)
+        let rows: Vec<usize> = members
+            .iter()
+            .flat_map(|&b| on_body[b].iter().copied().take_while(|&k| k < j))
             .filter(|&k| {
-                let rec = &self.joints[k];
-                rec.coupling.is_none() && on(rec.def.a) != on(rec.def.b)
+                let def = &self.joints[k].def;
+                on(def.a) != on(def.b)
             })
             .collect();
         if rows.is_empty() {
@@ -2417,11 +2472,9 @@ impl RigidSystem {
             .iter()
             .map(|&k| self.joint_error(JointId(k as u32)))
             .collect();
-        let poses: Vec<Pose> = self.bodies.iter().map(|b| b.pose).collect();
-        for (body, m) in self.bodies.iter_mut().zip(moving) {
-            if *m {
-                body.move_by(motion);
-            }
+        let poses: Vec<Pose> = members.iter().map(|&b| self.bodies[b].pose).collect();
+        for &b in members {
+            self.bodies[b].move_by(motion);
         }
         let off = rows
             .iter()
@@ -2431,8 +2484,8 @@ impl RigidSystem {
                 l > length + TAKEN_OFF || a > angle + TAKEN_OFF
             })
             .count();
-        for (body, pose) in self.bodies.iter_mut().zip(poses) {
-            body.pose = pose;
+        for (&b, pose) in members.iter().zip(poses) {
+            self.bodies[b].pose = pose;
         }
         off
     }
@@ -2979,9 +3032,42 @@ impl RigidSystem {
             if whole == 0 {
                 continue;
             }
-            for &b in bodies.iter().filter(|&&b| body_dof[b] == 0) {
-                let others: Vec<usize> = bodies.iter().copied().filter(|&o| o != b).collect();
-                body_mobile[b] = self.freedom_of(&joints, &others, scale) < whole;
+            // Whether holding `held` takes a motion away.
+            let takes = |held: &[usize]| {
+                let others: Vec<usize> = bodies
+                    .iter()
+                    .copied()
+                    .filter(|b| !held.contains(b))
+                    .collect();
+                self.freedom_of(&joints, &others, scale) < whole
+            };
+            let mut open: Vec<usize> = bodies
+                .iter()
+                .copied()
+                .filter(|&b| body_dof[b] == 0)
+                .collect();
+            // One factorization shows which bodies clearly move
+            // (mitcad#7018), and where the others clearly do not, one
+            // question about all of them does. Only the bodies between
+            // (near a singular place) are asked about one by one.
+            if open.len() > 1
+                && let Some((least, shares)) = self.shares_of(&joints, bodies, scale, whole)
+            {
+                let share: BTreeMap<usize, f64> =
+                    bodies.iter().copied().zip(shares.iter().copied()).collect();
+                open.retain(|b| {
+                    // What holding the body leaves of a row that is near to
+                    // depending on the others shrinks with both.
+                    let moves = least * share[b] > MOVES;
+                    body_mobile[*b] = moves;
+                    !moves
+                });
+                if open.len() > 1 && open.iter().all(|b| share[b] < STAYS) && !takes(&open) {
+                    open.clear();
+                }
+            }
+            for b in open {
+                body_mobile[b] = takes(&[b]);
             }
         }
         RigidAnalysis {

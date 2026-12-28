@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MIT
+# Pictures of Place Component's card with the end that fits and why
+# (mitcad#7310), on mount-frame-choice.json with the fitting of
+# mount-frame-choice-fitting.json, in the scheme MITCAD_TEST_SCHEME:
+#   by-thread-<scheme>.png    the collar's outer edge clicked: "By its frame
+#                             End B, into a hole: its thread fits G 1"
+#   by-diameter-<scheme>.png  the pipe's edge clicked: "By its frame End A,
+#                             onto a shaft: its diameter fits"
+# the panel alone, and window-<scheme>.png, the main window at the first,
+# with the marker and the highlight on the hole's rim. The window is tall
+# enough for the whole card, so that nothing of it is cut.
+# Run by tools/ui-mount-frame-choice-looks-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+window-resize 1280 1200
+wait-idle
+key F6
+wait-idle
+mark
+wheel-view-point 0,0,10 -3
+wait-log '^View wheel zoom glided: ' 30
+wait-idle
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+type 'Fitting'
+wait-log '^Library browser selected test-fittings/fitting: ' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-fittings/fitting$'
+focus-main
+wait-log '^Placing options form of test-fittings/fitting$'
+wait-log '^Place Component Fitting: sized by the hole: ' 30
+wait-log '^Pick places:'
+wait-idle
+
+mark
+click-pick 'edge F1[.]b0/E[{](F2:side0[|]F2:top|F2:top[|]F2:side0)[}]'
+wait-log '^Inspect Place Component: place part Fitting: frame end_b [(]shaft[)], rigid joint, on Elbow:1, size 1 by thread G 1$' 30
+wait-log '^Place Component size follows the hole: .*[(]row 22 x 1[)]$' 30
+wait-idle
+expect-widget-property commandResult text "<b>Fitting</b><br>By its frame End B, into a hole: its thread fits G 1<br>On Elbow:1<br>Size by the hole's thread: 1<br>Once placed: fixed"
+expect-widget-whole commandResult
+expect-widget-whole parameterFormField_Thread
+screenshot '${MITCAD_TEST_WORK}/window-${MITCAD_TEST_SCHEME}.png'
+screenshot-widget commandPanel '${MITCAD_TEST_WORK}/by-thread-${MITCAD_TEST_SCHEME}.png'
+
+mark
+click-pick 'edge F4[.]b0/E[{](F4:side0[|]F4:top|F4:top[|]F4:side0)[}]'
+wait-log '^Inspect Place Component: place part Fitting: frame end_a [(]hole[)], rigid joint, on Pipe:1, size 22 by diameter$' 30
+wait-idle
+expect-widget-property commandResult text "<b>Fitting</b><br>By its frame End A, onto a shaft: its diameter fits<br>On Pipe:1<br>Size by the round end's diameter: 22<br>Once placed: fixed"
+expect-widget-whole commandResult
+expect-widget-whole parameterFormField_Thread
+screenshot-widget commandPanel '${MITCAD_TEST_WORK}/by-diameter-${MITCAD_TEST_SCHEME}.png'
+key Escape
+wait-idle

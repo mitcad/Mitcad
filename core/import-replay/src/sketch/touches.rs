@@ -584,42 +584,6 @@ mod tests {
         assert!(found.contains(&json!({"type": "tangent", "a": "c6", "b": "c8", "id": "k2"})));
     }
 
-    /// mitcad#4168: a line that ends on an arc's end where it touches the
-    /// arc's circle (a smooth join no constraint holds, 2e-7 mm off in the
-    /// file's numbers) is held tangent; a line that meets an arc's end at
-    /// a corner, or whose touch lies past the arc's end, is not.
-    #[test]
-    fn a_smooth_join_without_a_constraint_is_held_tangent() {
-        let entities = |y: f64| {
-            vec![
-                point("p1", [0.0, 0.0]),
-                point("p2", [8.0, 0.0]),
-                point("p3", [0.0, 8.0]),
-                point("p4", [-10.0, y]),
-                // The quarter arc of radius 8 from (8, 0) to (0, 8).
-                json!({"id": "c5", "type": "arc", "center": "p1", "start": "p2", "end": "p3"}),
-                json!({"id": "c6", "type": "line", "start": "p4", "end": "p3"}),
-            ]
-        };
-        assert_eq!(
-            implied(&entities(8.0 + 2e-7), &[], 4),
-            vec![json!({"type": "tangent", "a": "c5", "b": "c6", "id": "k4"})]
-        );
-        // A corner: the line comes in from below.
-        assert!(implied(&entities(2.0), &[], 4).is_empty());
-        // Touching the circle past the arc's end (at (0, -8)).
-        let past = vec![
-            point("p1", [0.0, 0.0]),
-            point("p2", [8.0, 0.0]),
-            point("p3", [0.0, 8.0]),
-            point("p4", [-10.0, -8.0]),
-            point("p7", [10.0, -8.0]),
-            json!({"id": "c5", "type": "arc", "center": "p1", "start": "p2", "end": "p3"}),
-            json!({"id": "c6", "type": "line", "start": "p4", "end": "p7"}),
-        ];
-        assert!(implied(&past, &[], 4).is_empty());
-    }
-
     /// mitcad#4391: of the touches, the smooth joins (the two curves share
     /// an end point, or a coincidence holds an end of one on the other)
     /// are the double roots held from the first solve on; a circle

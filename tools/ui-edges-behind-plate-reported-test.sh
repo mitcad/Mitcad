@@ -40,9 +40,8 @@ if [ -z "$design" ] && [ -n "$(find "$reported" -maxdepth 1 -type f -name '*.mit
   exit 1
 fi
 if [ -z "$design" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/cloud-2009)"
-  echo "PASS: UI edges behind a thin plate in the reported design (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files is not here (MITCAD_MITCAD_REPORTED/cloud-2009)"
+  exit 77
 fi
 
 # One folder of its own under build/, written again by each run.

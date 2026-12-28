@@ -25,14 +25,16 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-browser-component-colors.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
+# Qt's GTK platform theme gives the palettes: the generic one has no dark
+# scheme and ignores the script's color-scheme step.
+export QT_QPA_PLATFORMTHEME=gtk3
+unset GTK_THEME MITCAD_TEST_COLOR_SCHEME
 export MITCAD_TEST_INPUT=$here/ui-scripts/browser-component-colors.mitcad-ui
 "$cli" run "$here/ui-scripts/browser-component-colors.json" --save "$work/browser-component-colors.mitcad" || exit 1
 ui_start_display
 
 # run_layout <name> <chrome>: the shared script in one layout.
 run_layout() {
-  mkdir -p "$work/$1"
-  export MITCAD_TEST_WORK=$work/$1
   ui_start_app --ui=qt --no-mcp "--chrome=$2" --open "$work/browser-component-colors.mitcad"
   for _ in $(seq 1 600); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
@@ -46,6 +48,8 @@ run_layout() {
   ui_expect_log 'TestDriver: done' "the component color bars ($1)"
 }
 
-run_layout docked docked
+if ui_layout_part docked; then
+  run_layout docked docked
+fi
 run_layout floating floating
 ui_finish 'UI Browser component color bars'

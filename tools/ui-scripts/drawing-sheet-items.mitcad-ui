@@ -2,7 +2,8 @@
 # A sheet's contents in the Drawings card (mitcad#2620, GitHub #679) on
 # drawing-sheet-items.json: Drawing1 with Sheet1 (the front view 1, its
 # section 2 and the dimension 1 on view 1, its line at sheet y 100) and
-# Sheet2 (the top view 3). Run in the Docked layout (the Drawings dock)
+# Sheet2 (the top view 3, and on no view the texts 2 and 3, the line 4 and
+# a rectangle). Run in the Docked layout (the Drawings dock)
 # and in the Floating one (the Drawings card).
 #   1. Opened: under Sheet1 its Frame, Title Block, Base View 1 with its
 #      Dimension 1 and Section View 2 under it.
@@ -12,8 +13,15 @@
 #      dimension's gray, the section stays; Undo shows it again.
 #   5. Hide on the dimension's row: hidden; its row selects it, its panel
 #      says so, and Show on Sheet draws it again.
-#   6. Sheet2's view chosen from Sheet1: Sheet2 shown with it selected;
-#      then the Title Block row of Sheet1 is Edit Title Block on Sheet1.
+#   6. Sheet2's view chosen from Sheet1: Sheet2 shown with it selected.
+#      The hatch drawn in it has its row under it, and is selected by it.
+#   7. Sheet2's own items (mitcad#7451, GitHub #2043): a click on a text's
+#      row selects it, Ctrl+click adds the other one, and the panel's Text
+#      Height sets both in one undo step.
+#   8. Shift+click to the rectangle's row adds the line and the rectangle;
+#      Delete deletes the four rows' items in one undo step.
+#   9. Delete on the line's row's menu deletes it alone.
+#  10. The Title Block row of Sheet1 is Edit Title Block on Sheet1.
 # Run by tools/ui-drawing-sheet-items-test.sh (Linux).
 wait-idle
 mark
@@ -63,7 +71,7 @@ wait-log '^Drawing view 2 selected$'
 wait-idle
 mark
 context-menu-logged '^Drawings card Drawing1/Sheet1 › Dimension 1 at ' 'Hide'
-wait-log '^Drawings card menu: Hide$'
+wait-log '^Drawings card menu: Hide [|] Delete$'
 wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1)(?=.*"hidden":true)'
 wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 \[Dimension 1 [(]hidden[)]\] [|] Section View 2 [(]A-A[)]$'
 wait-idle
@@ -81,15 +89,95 @@ wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 \[Dimens
 expect-no-log '^Drawing command refused'
 wait-idle
 
-# 6. Another sheet's view: its sheet shown, it selected; the title block's
-#    row edits it on its sheet.
+# 6. Another sheet's view: its sheet shown, it selected.
 mark
 click-logged '^Drawings card Drawing1/Sheet2 › Base View 3 at '
 wait-log '^Drawing item chosen: sheet 2, view 3, annotation 0$'
 wait-log '^Drawing sheet 2 shown$'
 wait-log '^Drawing view 3 selected$'
-wait-log '^Drawings card sheet 2: Frame [|] Title Block [|] Base View 3$'
+wait-log '^Drawings card sheet 2: Frame [|] Title Block [|] Base View 3 \[Hatch [0-9]+\] [|] Text 2 [|] Text 3 [|] Line 4 [|] Rectangle [0-9]+$'
 wait-log '^Drawings card selected Base View 3$'
+wait-idle
+
+# The hatch drawn in the view, under the view's row (a hatch is always a
+# view's).
+mark
+click-logged '^Drawings card Drawing1/Sheet2 › Hatch [0-9]+ at '
+wait-log '^Drawing annotation [0-9]+ selected$'
+wait-log '^Drawings card selected Hatch [0-9]+$'
+wait-idle
+
+# 7. The sheet's own texts: one, then both with Ctrl, edited together.
+mark
+click-logged '^Drawings card Drawing1/Sheet2 › Text 2 at '
+wait-log '^Drawing item chosen: sheet 2, view 0, annotation 2$'
+wait-log '^Drawing annotation 2 selected$'
+wait-log '^Drawings card selected Text 2$'
+wait-idle
+mark
+click-logged '^Drawings card Drawing1/Sheet2 › Text 3 at ' left ctrl
+wait-log '^Drawings card chose D1 sheet 2: Text 2, Text 3$'
+wait-log '^Drawing selection: annotation 2, annotation 3$'
+wait-log '^Drawings card selected Text 2, Text 3$'
+wait-log '^Drawing panel drawingSelectionHeight at '
+wait-idle
+capture-undo-depth texts
+mark
+click-logged '^Drawing panel drawingSelectionHeight at '
+type '4'
+key Tab
+wait-log '^Drawing command: \[(?=.*"annotation":2)(?=.*"annotation":3)(?=.*"height":4)'
+wait-log '^Drawing panel selection rows: .*Text Height 4$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${texts} 1
+
+# 8. The rows down to the rectangle's with Shift, after the edit made the
+#    rows anew; Delete; Undo. The last rows are below the Docked layout's
+#    short Drawings dock until the card scrolls down.
+#    The Tab above left the keyboard on the sheet, whose own Delete takes the
+#    same items. A person's click on a row gives the card's list the keyboard;
+#    the driver's click does not, so the list is given it here, and it has to
+#    keep it while the sheet selects the items and builds their panel.
+wheel-logged '^Drawings card Drawing1/Sheet2 › Text 3 at ' -5
+wait-idle
+focus-widget drawingsList
+mark
+click-logged '^Drawings card Drawing1/Sheet2 › Rectangle [0-9]+ at ' left shift
+wait-log '^Drawings card chose D1 sheet 2: Text 2, Text 3, Line 4, Rectangle [0-9]+$'
+wait-log '^Drawing selection: annotation 2, annotation 3, annotation 4(, annotation [0-9]+){4}$'
+wait-idle
+expect-focus-widget drawingsList
+mark
+key Delete
+wait-log '^Drawings card delete Text 2, Text 3, Line 4, Rectangle [0-9]+$'
+wait-log '^Drawing command: \[(?=.*"cmd":"delete_drawing_annotation")'
+wait-log '^Drawings card sheet 2: Frame [|] Title Block [|] Base View 3 \[Hatch [0-9]+\]$'
+wait-log '^Drawings card selected the sheet$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${texts} 2
+mark
+key ctrl+z
+wait-log '^Drawings card sheet 2: Frame [|] Title Block [|] Base View 3 \[Hatch [0-9]+\] [|] Text 2 [|] Text 3 [|] Line 4 [|] Rectangle [0-9]+$'
+wait-idle
+wheel-logged '^Drawings card Drawing1/Sheet2 at ' -5
+wait-log '^Drawings card Drawing1/Sheet2 › Line 4 at '
+wait-idle
+
+# 9. One item from its row's menu, which has no Hide: the sheet cannot hide
+#    its own items.
+mark
+context-menu-logged '^Drawings card Drawing1/Sheet2 › Line 4 at ' 'Delete'
+wait-log '^Drawings card menu: Delete$'
+wait-log '^Drawing command: (?=.*"cmd":"delete_drawing_annotation")(?=.*"annotation":4[,}])'
+wait-log '^Drawings card sheet 2: Frame [|] Title Block [|] Base View 3 \[Hatch [0-9]+\] [|] Text 2 [|] Text 3 [|] Rectangle [0-9]+$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 10. The title block's row edits it on its sheet; the card scrolled up to
+#     it in the Docked layout.
+wheel-logged '^Drawings card Drawing1/Sheet2 at ' 5
 wait-idle
 mark
 click-logged '^Drawings card Drawing1/Sheet1 › Title Block at '

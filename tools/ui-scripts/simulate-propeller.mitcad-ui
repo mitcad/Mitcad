@@ -86,6 +86,9 @@ mark
 qt-choice input_quantity 'Angle of Attack'
 wait-log '^Simulation results overlay: Propeller1 .*angle_of_attack, [0-9]+ vertices, [0-9]+ triangles, '
 wait-log '^Simulation legend: Angle of attack: '
+mark
+qt-choice input_colors 'Green to Red'
+wait-log '^Simulation view options: Propeller1 colors green_to_red$'
 # Pitch among the study's design parameters, the result kept with it.
 mark
 button '.*' add_design_parameters

@@ -50,5 +50,7 @@ layout() {
 }
 
 layout "Floating" floating
-layout "Docked" docked
+if ui_layout_part docked; then
+  layout "Docked" docked
+fi
 ui_finish "UI sketch dimension's name into a sketch command panel's field"

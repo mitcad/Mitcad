@@ -75,20 +75,29 @@ std::vector<TopoDS_Edge> floor_loop(const TopoDS_Shape& body) {
   });
 }
 
-// How far a point lies from the surface of the ball of radius 0.5 rolling
-// between the two tori: its centres (0, y, z), 1.5 from both centre
-// circles: 2.5 - 1.5 sin(a) from the foot's axis, 2 - 1.5 cos(a) high, a
-// from 0 (over the point where the tori touch) to 90 degrees (sampled
-// every 1.5e-5 mm along them).
-double off_the_tip_ball(const gp_Pnt& p) {
-  double best = 1e9;
-  const int n = 160000;
+// The centres (0, y, z) of the ball of radius 0.5 rolling between the two
+// tori, 1.5 from both centre circles: 2.5 - 1.5 sin(a) from the foot's axis,
+// 2 - 1.5 cos(a) high, a from 0 (over the point where the tori touch) to 90
+// degrees. Sampled at most 7e-4 mm apart: a distance of 0.5 from the nearest
+// of them is at most 1.2e-7 mm off, a small part of the 1e-5 checked.
+std::vector<gp_Pnt> tip_ball_centres() {
+  std::vector<gp_Pnt> centres;
+  const int n = 4000;
   for (int k = 0; k <= n; ++k) {
     const double a = 0.5 * std::acos(-1.0) * k / n;
     const double rho = 2.5 - 1.5 * std::sin(a);
     const double z = 2.0 - 1.5 * std::cos(a);
     const double y = foot_y + std::sqrt(std::max(0.0, rho * rho - foot_x * foot_x));
-    best = std::min(best, p.Distance(gp_Pnt(0, y, z)));
+    centres.emplace_back(0.0, y, z);
+  }
+  return centres;
+}
+
+// How far a point lies from the surface of that ball.
+double off_the_tip_ball(const std::vector<gp_Pnt>& centres, const gp_Pnt& p) {
+  double best = 1e9;
+  for (const gp_Pnt& centre : centres) {
+    best = std::min(best, p.Distance(centre));
   }
   return std::abs(best - 0.5);
 }
@@ -98,6 +107,7 @@ double off_the_tip_ball(const gp_Pnt& p) {
 double face_off_the_tip_ball(const TopoDS_Face& face) {
   BRepAdaptor_Surface surface(face);
   BRepTopAdaptor_FClass2d inside(face, 1e-9);
+  const std::vector<gp_Pnt> centres = tip_ball_centres();
   double worst = 0.0;
   const int n = 12;
   for (int i = 0; i <= n; ++i) {
@@ -109,7 +119,7 @@ double face_off_the_tip_ball(const TopoDS_Face& face) {
       if (inside.Perform(gp_Pnt2d(u, v)) != TopAbs_IN) {
         continue;
       }
-      worst = std::max(worst, off_the_tip_ball(surface.Value(u, v)));
+      worst = std::max(worst, off_the_tip_ball(centres, surface.Value(u, v)));
     }
   }
   return worst;

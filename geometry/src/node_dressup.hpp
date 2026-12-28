@@ -24,7 +24,8 @@
 // (mitcad#5777) The construction's booleans run on all cores, and with
 // MITCAD_DRESSUP_TRACE each fill's steps (its rolling ball, its conic
 // re-cut, its cut by its rods, its cut by the third tubes) are timed.
-// Where a fill's cut by its rods took a fuzzy value, the fills join the
+// Where a fill's cut by its rods took a fuzzy value (a weighted valley's
+// always does, rounding_less_rods below), the fills join the
 // body with that value from the start (fuzzy_first_join in boolean.hpp): their
 // faces lie on the tubes only within it, and the exact join and the merged
 // one before the run that held were two runs of the kernel's union for
@@ -32,6 +33,8 @@
 
 #include <string>
 #include <vector>
+
+#include <TopoDS_Shape.hxx>
 
 #include "mitcad/geometry/shape.hpp"
 
@@ -45,6 +48,22 @@ struct NodeEdge {
   double radius = 0.0;
   double weight = 1.0;
 };
+
+// The material a valley's rounding adds to its two rods, and the kernel's
+// fuzzy value its cut took (mm, 0 for the exact cut): its faces on the rods
+// lie on them only within that value.
+struct RoundingLessRods {
+  TopoDS_Shape fill;
+  double fuzzy = 0.0;
+};
+
+// `rolled`, the rods with their valley rounded, less `rods`; `reweighted`
+// where the rounding is a conic re-cut, which is always cut with a fuzzy
+// value of 1e-5 mm: its faces are tangent to the rods within the re-cut's
+// own accuracy only, and the last digits of the operands decided what the
+// exact cut made of it (mitcad#6578). A null fill where the cut fails; a
+// fill that is not one solid where no fuzzy value up to 1e-3 mm makes one.
+RoundingLessRods rounding_less_rods(const TopoDS_Shape& rolled, const TopoDS_Shape& rods, bool reweighted);
 
 // The body with the valleys' roundings joined to it, each named
 // <feature>:fillet(<edge>) (a valley the booleans split into edges between

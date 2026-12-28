@@ -150,7 +150,11 @@ Ui-ExpectNew 'Pick places:' 'where the faces are picked'
 Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
 Ui-ExpectNew 'Command Extrude cancelled' 'cancelled'
 Ui-Mark
-Ui-Step 'select the side x = 20'         { Ui-ClickPick "face F2.b0/$right" }
+# No command takes this face as Extrude opened, so its place is on the one
+# line that names what cannot be picked, logged as the command started: the
+# places logged again, once the command's card lies over the view, leave it
+# out (as tools/ui-extrude-face-test.sh reads it).
+Ui-Step 'select the side x = 20'         { Ui-ClickLogged "Pick refused face F2.b0/$right" }
 Ui-ExpectNew "Selected: 1 face [face $right of F2.b0" 'the side selected'
 Ui-Mark
 Ui-Step 'extrude (E)'                    { Ui-Key 'e' }

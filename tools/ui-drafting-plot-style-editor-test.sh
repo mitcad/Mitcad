@@ -8,10 +8,11 @@
 # run by tools/ui-windows-drafting-plot-style-editor-test.ps1 and
 # tools/ui-macos-drafting-plot-style-editor-test.sh) on the design that
 # mitcad-cli makes (tools/ui-scripts/drafting-page-setup.json): the sheet's
-# table opened from its panel and edited, saved as a file, a named table
-# made with a style of its own, and the red line the sheet holds plotted
-# black before the edit and blue after it in the PDF files Export Drawing
-# writes; their stroke colors are read here.
+# Plot Style Table chosen as monochrome.ctb in its panel (mitcad#5225), that
+# table opened from there and edited, saved as a file, a named table made
+# with a style of its own, and the red line the sheet holds plotted red
+# without a table, black before the edit and blue after it in the PDF files
+# Export Drawing writes; their stroke colors are read here.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-plot-style-editor-test.sh
@@ -39,10 +40,13 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Plot style table shown: monochrome.ctb, color, 255 style(s)' 'the editor opened on the table the sheet plots with'
 ui_expect_log 'Plot style table shown: Office.stb, named, 1 style(s)' 'a named table made in the editor'
 ui_expect_log 'TestDriver: done' 'the plot style editor steps finished'
+[ "$(head -c 5 "$work/red.pdf")" = "%PDF-" ] || ui_fail 'red.pdf is no PDF'
 [ "$(head -c 5 "$work/before.pdf")" = "%PDF-" ] || ui_fail 'before.pdf is no PDF'
 [ "$(head -c 5 "$work/after.pdf")" = "%PDF-" ] || ui_fail 'after.pdf is no PDF'
+pdf_strokes "$work/red.pdf" '1 0 0' || ui_fail 'the line is not red without a plot style table'
 pdf_strokes "$work/before.pdf" '0 0 0' || ui_fail 'the line is not black with monochrome.ctb'
+pdf_strokes "$work/before.pdf" '1 0 0' && ui_fail 'the line is still red with monochrome.ctb'
 pdf_strokes "$work/after.pdf" '0 0 1' || ui_fail 'the line is not blue with the edited table'
 pdf_strokes "$work/after.pdf" '1 0 0' && ui_fail 'the line plots in its own red'
-echo 'ok   the PDF files have the line black before the edit and blue after'
+echo 'ok   the PDF files have the line red without a table, black before the edit and blue after'
 ui_finish 'UI drafting plot style editor'

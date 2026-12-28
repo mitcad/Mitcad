@@ -7,8 +7,8 @@
 # mitcad-cli makes (tools/ui-scripts/drafting-dimensions.json: Drawing1
 # with one A3 sheet, a line in its paper space): Linear typed by its
 # alias, clicks on the line's ends and above them making a dimension of
-# 100, Dimension Override setting three decimals on it, each as one undo
-# step.
+# 100, and Aligned on the line clicked away from its ends, each as one
+# undo step.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-drafting-dimensions-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

@@ -8,6 +8,8 @@
 #include <QString>
 #include <QStringList>
 
+class QSettings;
+
 namespace mitcad {
 
 // The commands the user pinned to Recent Commands (R, mitcad#3803): the
@@ -65,12 +67,21 @@ void setRecentCommandOrder(RecentOrder order);
 // order on: local settings "recentCommandCounts/<id>", never exported, apart
 // from the command search's ranking, which does not read them.
 QHash<QString, int> recentCommandCounts();
-void countRecentStart(const QString& id);
+void countRecentStart(const QString& id, QSettings& settings);
 // The same for the starts in a sketch, which Recent Commands opened in a
 // sketch lists (recordsRecentSketchStart, mitcad#4127): local settings
 // "recentSketchCommandCounts/<id>", never exported.
 QHash<QString, int> recentSketchCommandCounts();
-void countRecentSketchStart(const QString& id);
+void countRecentSketchStart(const QString& id, QSettings& settings);
+
+// All that a command's start puts in the settings: the command search's own
+// list, and the model's list and count or, in sketch editing, the sketch's.
+// Nothing for Command Search and Recent Commands themselves. The settings
+// are written once for all of them (mitcad#7590): each write waits until the
+// file is on the disk, on the thread of the click, and a QSettings of its
+// own for each value made a slow disk hold every command's start up to
+// three times.
+void rememberStart(const QString& id, bool sketchEditing);
 
 // The Recent grid: `used` (recentCommandList(), the newest first, at most
 // 20) without the commands of `pinned`; in `order`. Most used sorts by

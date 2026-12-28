@@ -16,9 +16,6 @@
 //! the head, C21) when both have bodies, else the first two components
 //! placed in the root that do: what it checks is the links between the
 //! design's occurrences, which the mock evaluates as the real kernel does.
-//! The reporter's own split, built by the real kernel, is the ctest
-//! `cli.split_body_other_component_reported`
-//! (`tools/cli/split-body-other-component-reported-test.py`, mitcad#2318).
 
 use std::path::{Path, PathBuf};
 
@@ -33,7 +30,10 @@ use mitcad_model_api::DocumentApi;
 /// with the mock kernel, and the design file as it is stored; None, and a
 /// note, when the private test files are not here.
 fn reported(dir: &Path) -> Option<(Document<MockKernel>, Value)> {
-    let root = std::env::var("MITCAD_MITCAD_REPORTED").ok()?;
+    let Ok(root) = std::env::var("MITCAD_MITCAD_REPORTED") else {
+        eprintln!("skipped: MITCAD_MITCAD_REPORTED is not set");
+        return None;
+    };
     let zip = PathBuf::from(root)
         .join("github-588")
         .join("split_body_bug.zip");

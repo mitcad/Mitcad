@@ -8,7 +8,11 @@
 #      value, takes no pick and drags no part: the animation plays on.
 #   3. Esc stops the animation: the panel resumes with its handles, and a
 #      real drag of the Angle ring now turns the joint.
-#   4. Esc cancels the command.
+#   4. The ring dragged and let go while the preview of its value computes
+#      (held): the panel looks at which of its fields it shows, Gap among
+#      them, without reading the design, and the dragged field takes the
+#      keyboard (mitcad#7558: a debug build ended there).
+#   5. Esc cancels the command.
 # Run by tools/ui-joint-suspended-handles-test.sh (Linux),
 # tools/ui-windows-joint-suspended-handles-test.ps1 (Windows) and
 # tools/ui-macos-joint-suspended-handles-test.sh (macOS).
@@ -70,7 +74,23 @@ wait-log '^Manipulator Joint angle dragged to ' 30
 wait-log '^Preview Joint: ok' 60
 wait-idle 30
 
-# 4. Esc cancels the command.
+# 4. Let go while its preview computes. One move, so that no value waits for
+# the model at the release; the pointer steps go on beside the held preview.
+mark
+background-job preview
+hold-model-preview true
+pointer-logged move '^Manipulator Joint angle at ' none
+pointer-logged press '^Manipulator Joint angle at ' left
+pointer-logged move '^Manipulator Joint angle at ' left 0 -40
+wait-log '^Computing preview started' 30
+expect-model-busy true
+expect-no-log '^Panel Joint: the drag of angle '
+pointer-logged release '^Manipulator Joint angle at ' left 0 -40
+wait-log '^Panel Joint: the drag of angle gives its field the keyboard: ' 10
+hold-model-preview false
+wait-log '^Preview Joint: ok' 60
+
+# 5. Esc cancels the command.
 mark
 key Escape
 wait-log '^Command Joint cancelled'

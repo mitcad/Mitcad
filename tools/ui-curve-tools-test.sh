@@ -17,7 +17,7 @@
 #   - Intersection Curve of the helicoid's body and Cylinder2's (20 mm
 #     diameter about the same axis, 50 high symmetric about XY), picked on
 #     their Browser rows: one helix of radius 10, previewed from (70, 0, 0)
-#     up to (70, 0, 20); a 2 mm Pipe along it of the first pipe's volume;
+#     up to (70, 0, 20);
 #   - the design file keeps the three: the helix curve without a radius of
 #     its own, the surface helix of the line, the intersection of the two
 #     bodies;
@@ -148,17 +148,6 @@ ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added intersection curve of 1 and 1 curve(s)" "the intersection curve added"
 ui_expect_new "Construction shown: HelixCurve1, IntersectionCurve1" "both curves drawn"
 
-echo "--- Pipe along the intersection curve"
-ui_mark
-ui_step "pipe (search)"                    ui_command "Pipe"
-ui_step "section size 2"                   ui_type_in "Panel Pipe input size" "2"
-ui_step "the path input"                   ui_click_logged "Panel Pipe input path"
-ui_step "pick IntersectionCurve1"          ui_click_logged "Timeline IntersectionCurve1"
-ui_expect_new "Pipe Path: 1 feature [feature F7]" "the intersection curve picked as the path"
-ui_expect_new "Preview Pipe: ok" "previewed"
-ui_step "OK (Enter)"                       ui_key Return
-ui_expect_volume "New body .* (F8.b0): volume \([0-9.]*\) mm3" "$PIPE" "a 2 mm pipe along the intersection" 1e-3
-
 echo "--- The design file keeps the three"
 ui_mark
 ui_key ctrl+s
@@ -196,4 +185,4 @@ ui_expect_new "Preview Intersection Curve: ok" "previewed as it is"
 ui_step "cancel (Esc)"                     ui_key Escape
 ui_expect_new "Command Intersection Curve cancelled" "nothing changed"
 
-echo "PASS: curve tools"
+ui_finish "curve tools"

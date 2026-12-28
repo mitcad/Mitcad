@@ -487,7 +487,9 @@ pub(crate) fn check_points(points: &[Vec3]) -> Result<(), String> {
 /// The further faces of a curve on several faces checked (mitcad#4640):
 /// faces of the body of the first face (`body`), none chosen twice. Whether
 /// they meet at edges is the kernel's to tell
-/// ([`Kernel::curve_on_faces`]).
+/// ([`Kernel::curve_on_faces`]). One Replace Component marked may be on
+/// another body of the replacement than those it matched (mitcad#7250): the
+/// curve stays, and its evaluation says that the face is gone.
 pub(crate) fn check_faces(
     body: Option<BodyUid>,
     face: &GeomRef,
@@ -496,10 +498,10 @@ pub(crate) fn check_faces(
     if faces.is_empty() {
         return Ok(());
     }
-    if faces
-        .iter()
-        .any(|f| !matches!(f, GeomRef::Face { body: b, .. } if Some(*b) == body))
-    {
+    let elsewhere = |f: &GeomRef| {
+        !f.is_marked() && !matches!(f, GeomRef::Face { body: b, .. } if Some(*b) == body)
+    };
+    if !face.is_marked() && faces.iter().any(elsewhere) {
         return Err(
             "the faces of a curve on several faces must all be faces of one body: pick faces of \
              the first face's body"
@@ -535,8 +537,8 @@ impl FeatureInfo for CurveOnFaceDef {
         }
         self.start.check(ctx, Which::Start)?;
         self.end.check(ctx, Which::End)?;
-        // Only the face's body is linked, and the body of an edge or a
-        // vertex an end meets (mitcad#4183).
+        // Only the faces' body is linked (a marked one's too, mitcad#7250),
+        // and the body of an edge or a vertex an end meets (mitcad#4183).
         let face_body = match &self.face {
             GeomRef::Face { body, .. } => Some(*body),
             _ => None,
@@ -544,9 +546,18 @@ impl FeatureInfo for CurveOnFaceDef {
         // Several faces (mitcad#4640): of the face's body, each once.
         check_faces(face_body, &self.face, &self.faces)?;
         let ends = [&self.start, &self.end];
-        if self.links.keys().any(|body| {
-            Some(*body) != face_body && ends.iter().all(|end| end.body() != Some(*body))
-        }) {
+        let of_faces = |body: &BodyUid| {
+            Some(*body) == face_body
+                || self
+                    .faces
+                    .iter()
+                    .any(|f| matches!(f, GeomRef::Face { body: b, .. } if b == body))
+        };
+        if self
+            .links
+            .keys()
+            .any(|body| !of_faces(body) && ends.iter().all(|end| end.body() != Some(*body)))
+        {
             return Err(
                 "the curve on a face links a body that is not the one of its face or of an edge \
                  or a vertex its ends meet"

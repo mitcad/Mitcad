@@ -1,0 +1,255 @@
+# SPDX-License-Identifier: MIT
+# Edit Form's boxes, loops, Slide Edge and Tab (mitcad#7440,
+# app/command-notes/form-pick-slide.md) on a cylinder's cage of three rows
+# of eight quads, 40 mm wide and 60 mm high, seen from the front (rings at
+# Z -30, -10, 10 and 30; the ring at -10 is the vertices 9 to 16, of which
+# 13 to 16 and 9 are in front):
+#   1. The Form, and Edit Form on Transform: a click beside the cage is the
+#      view's own pick, which the log says. No box, click or double-click
+#      over the cage is one, so none takes a body under it (mitcad#7574). A
+#      box picks the 4 faces in front of the middle row, and with Select
+#      Vertices the 5 vertices in front of the ring at -10. Then Slide Edge.
+#   2. A box over the ring at -10: to the right its 4 edges in front, to the
+#      left also the 10 uprights it crosses; with Ctrl the 4 go out again; a
+#      box beside the cage picks nothing, which is no error; Esc ends a box
+#      without a pick.
+#   3. A double-click on an edge picks the ring, nothing in the view. With an
+#      edge of the next ring added the slide is refused, and with 1.5 typed
+#      it is out of range: each an error in the panel, gone when put right
+#      (mitcad#7574). The ring slides up a quarter of the way by its field
+#      and down by its arrow, each one undo step that Undo Last Edit takes
+#      back.
+#   4. A face picked and the one beside it double-clicked with Shift: the
+#      strip of 8 round the cylinder.
+#   5. Tab in a field, in the arrow's value box and in an open menu stays
+#      there; twice over the view it shows Box and Smooth again, the camera,
+#      the picks and the typed value kept and no undo step made; a Display
+#      chosen by Tab is there at the next opening.
+# Run by tools/ui-form-pick-slide-test.sh (Linux),
+# tools/ui-windows-form-pick-slide-test.ps1 (Windows) and
+# tools/ui-macos-form-pick-slide-test.sh (macOS), Floating and Docked.
+# A person's press in the view gives it the keyboard, the driver's does not
+# (TestDriver.cpp, giveClickFocus): focus-widget modelView gives it where a
+# key is meant for the view, focus-main the later steps their window again.
+expect-ever 'Browser arrow Root/Origin at' 30
+wait-idle
+
+# 1. The Form; Edit Form, boxes of faces and of vertices; Slide Edge.
+mark
+model-command '{"cmd":"form.create","primitive":{"type":"cylinder","diameter":40,"height":60,"segments":8,"rows":3}}'
+wait-idle
+command view.front
+wait-idle
+dblclick-logged '^Timeline Form1 at '
+wait-log '^Command Edit Form started' 30
+wait-log '^Form edit Form1: cage of 32 vertices, 56 edges, 26 faces, closed$' 30
+wait-idle
+command view.fit
+wait-idle
+mark
+click-view-point 25,0,0
+wait-log '^Edit Form: the view.s click picked [0-9]+ item' 30
+wait-idle
+mark
+drag-view-points -25,0,-16 25,0,16
+wait-log '^Form cage box: window of faces caught 4 -> ' 30
+wait-log '^Panel Edit Form note picks: Picked: 4 face' 30
+wait-idle
+qt-choice input_pick 'Vertices'
+wait-log '^Edit Form: Select = Vertices$' 30
+wait-log '^Form cage vertex 15 at ' 30
+wait-idle
+drag-view-points -25,0,-14 25,0,-6
+wait-log '^Form cage box: window of vertices caught 5 -> ' 30
+wait-log '^Panel Edit Form note picks: Picked: 5 vert' 30
+wait-idle
+expect-no-log '^Edit Form: the view.s (click|window) picked '
+mark
+qt-choice input_action 'Slide Edge'
+wait-log '^Edit Form: Edit = Slide Edge$' 30
+wait-log '^Form cage edge 15,16 at ' 30
+wait-idle
+
+# 2. Boxes.
+mark
+drag-view-points -25,0,-14 25,0,-6
+wait-log '^Form cage box look: window, solid$' 30
+wait-log '^Form cage box: window of edges caught 4 -> ' 30
+wait-log '^Panel Edit Form note picks: Picked: 4 edge' 30
+wait-idle
+mark
+drag-view-points 25,0,-6 -25,0,-14
+wait-log '^Form cage box look: crossing, dashed$' 30
+wait-log '^Form cage box: crossing of edges caught 14 -> ' 30
+wait-log '^Panel Edit Form note picks: Picked: 14 edge' 30
+wait-idle
+mark
+drag-view-points -25,0,-14 25,0,-6 left ctrl
+wait-log '^Form cage box: window of edges caught 4 [(]toggled[)] -> ' 30
+wait-log '^Panel Edit Form note picks: Picked: 10 edge' 30
+wait-idle
+mark
+drag-view-points 23,0,-14 27,0,-6
+wait-log '^Form cage box: window of edges caught 0 -> ' 30
+wait-log '^Form edit picked: [{]"edges":[[][]],"faces":[[][]],"vertices":[[][]][}]$' 30
+wait-idle
+expect-no-log '^Panel Edit Form error: '
+focus-widget modelView
+focus-main
+mark
+pointer-logged press '^Form cage edge 14,15 at ' left 0 -45
+pointer-logged move '^Form cage edge 14,15 at ' left 60 -20
+wait-log '^Form cage box look: window, solid$' 30
+key Escape
+wait-log '^Form cage box: cancelled$' 30
+pointer-logged release '^Form cage edge 14,15 at ' left 60 -20
+wait-idle
+expect-no-log '^Form edit picked: |^Form cage box: (window|crossing) of |^Closed Edit Form|^Command Edit Form cancelled'
+
+# 3. The ring by a double-click, slid up and down.
+capture-undo-depth before
+mark
+dblclick-logged '^Form cage edge 15,16 at '
+wait-log '^Form cage double-click: edges 15,16 -> 8 picked$' 30
+wait-log '^Panel Edit Form note picks: Picked: 8 edge' 30
+wait-idle
+expect-no-log '^Edit Form: the view.s (click|window) picked '
+type-in '^Panel Edit Form input slide at ' '0.25'
+wait-log '^Form edit preview: [0-9]+ lines$' 60
+wait-idle
+mark
+click-logged '^Form cage edge 22,23 at ' left ctrl
+wait-log '^Panel Edit Form error: .*the picked edges do not meet: ' 30
+wait-idle
+click-logged '^Form cage edge 22,23 at ' left ctrl
+wait-log '^Panel Edit Form message: error gone: .*the picked edges do not meet: ' 30
+wait-log '^Form edit preview: [0-9]+ lines$' 60
+wait-idle
+type-in '^Panel Edit Form input slide at ' '1.5'
+wait-log '^Panel Edit Form error: Slide goes from -0[.]99 to 0[.]99: ' 30
+wait-idle
+type-in '^Panel Edit Form input slide at ' '0.25'
+wait-log '^Panel Edit Form message: error gone: Slide goes from ' 30
+wait-idle
+key Return
+wait-log '^Form edit Slide Edge in Form1: done: [{]"by":0[.]25,"cmd":"form[.]slide"' 60
+wait-log '^Form edit Form1: picked vertices about 0[.]000, 0[.]000, -5[.]000, box 40[.]000 x 40[.]000 x 0[.]000 mm$' 60
+wait-log '^Form edit Form1: body F[0-9]+[.]b0 solid, volume ' 60
+wait-idle
+expect-undo-depth ${before} 1
+mark
+click-logged '^Panel Edit Form action edits[.]0 at '
+wait-log '^Form edit undone: 0 edit[(]s[)] left$' 30
+wait-log '^Form edit Form1: picked vertices about 0[.]000, 0[.]000, -10[.]000, box 40[.]000 x 40[.]000 x 0[.]000 mm$' 60
+wait-log '^Manipulator Edit Form slide at ' 30
+wait-idle
+mark
+drag-from '^Manipulator Edit Form slide at ' 0 60
+wait-log '^Manipulator Edit Form slide dragged to -0[.][0-9]+$' 30
+wait-log '^Form edit preview: [0-9]+ lines$' 60
+wait-idle
+key Return
+wait-log '^Form edit Slide Edge in Form1: done: [{]"by":-0[.][0-9]+,"cmd":"form[.]slide"' 60
+wait-log '^Form edit Form1: picked vertices about 0[.]000, 0[.]000, -[12][0-9][.][0-9]+, box 40[.]000 x 40[.]000 x 0[.]000 mm$' 60
+wait-idle
+mark
+click-logged '^Panel Edit Form action edits[.]0 at '
+wait-log '^Form edit Form1: picked vertices about 0[.]000, 0[.]000, -10[.]000, ' 60
+wait-idle
+expect-undo-depth ${before} 0
+
+# 4. The strip of faces (Delete Faces: no handle or value box over them).
+mark
+qt-choice input_action 'Delete Faces'
+wait-log '^Edit Form: Edit = Delete Faces$' 30
+wait-log '^Form cage face 17 [(].*[)] at ' 30
+wait-idle
+click-logged '^Form cage face 17 [(].*[)] at '
+wait-log '^Panel Edit Form note picks: Picked: 1 face' 30
+wait-idle
+mark
+dblclick-logged '^Form cage face 16 [(].*[)] at ' shift
+wait-log '^Form cage double-click: faces 16 [(]added[)] -> 8 picked$' 30
+wait-log '^Panel Edit Form note picks: Picked: 8 face' 30
+wait-idle
+
+# 5. Tab: in a field, then over the view.
+mark
+qt-choice input_action 'Slide Edge'
+wait-log '^Form cage edge 14,15 at ' 30
+wait-idle
+click-logged '^Form cage edge 14,15 at '
+wait-log '^Panel Edit Form note picks: Picked: 1 edge' 30
+wait-idle
+type-in '^Panel Edit Form input slide at ' '0.25'
+wait-log '^Form edit preview: [0-9]+ lines$' 60
+wait-idle
+mark
+key Tab
+wait-idle
+click-logged '^Manipulator Edit Form slide at '
+wait-log '^Value box Edit Form slide opened: 0[.]25 at ' 30
+key Tab
+wait-log '^Value box Edit Form slide closed: 0[.]25$' 30
+wait-idle
+focus-widget modelView
+focus-main
+click-logged '^Form cage edge 15,16 at ' right
+wait-log '^Context menu: Fill Hole [|] Bridge [|] OK [|] Cancel' 30
+key Tab
+expect-popup-entries '^Fill Hole [|] Bridge [|] '
+key Escape
+wait-idle
+expect-no-log '^Edit Form: Tab steps |^Command Edit Form cancelled|^Closed Edit Form'
+focus-widget modelView
+focus-main
+wait-idle
+capture-view-point corner 20,0,-30
+mark
+key Tab
+wait-log '^Edit Form: Tab steps Display$' 30
+wait-log '^Edit Form: Display = Box$' 30
+wait-log '^Form cage look: shaded faces$' 30
+wait-idle
+key Tab
+wait-log '^Edit Form: Display = Smooth$' 30
+wait-log '^Form cage look: lines$' 30
+wait-idle
+expect-view-point 20,0,-30 ${corner} same 0.5
+expect-undo-depth ${before} 0
+expect-no-log '^Form edit picked: '
+mark
+key Return
+wait-log '^Form edit Slide Edge in Form1: done: [{]"by":0[.]25,"cmd":"form[.]slide","edges":[[][[]14,15[]][]]' 60
+wait-idle
+focus-widget modelView
+focus-main
+mark
+key Tab
+wait-log '^Edit Form: Display = Box$' 30
+wait-idle
+key Escape
+wait-log '^Closed Edit Form after ' 30
+wait-idle
+mark
+dblclick-logged '^Timeline Form1 at '
+wait-log '^Command Edit Form started' 30
+wait-log '^Form edit display Box: the bodies of Form1 not drawn$' 30
+wait-idle
+focus-widget modelView
+focus-main
+key Tab
+wait-log '^Edit Form: Display = Smooth$' 30
+wait-idle
+# Shift+Tab is the window's own.
+mark
+key shift+Tab
+wait-idle
+expect-no-log '^Edit Form: Tab steps '
+focus-widget modelView
+focus-main
+key Escape
+wait-log '^Command Edit Form cancelled$' 30
+wait-idle
+# No box, in any of the steps, was the view's own window pick.
+expect-never 'Recompute failed|OCCT view event failed|^Form cage: |^Edit Form: the view.s window picked |TestDriver: FAIL'

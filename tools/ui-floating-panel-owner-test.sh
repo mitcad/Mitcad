@@ -36,6 +36,7 @@
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-test-lib.sh"
+ui_layout_only docked "panels floated from the Docked layout's docks"
 WM_PID=""
 stop_wm() {
   if [ -n "$WM_PID" ]; then
@@ -98,7 +99,16 @@ read_with_xprop() {
       echo "ok   $stage: $dock's X window $window as the driver read it: ${line#*; }"
       continue
     fi
-    state=$(xprop -id "$window" _NET_WM_STATE 2>&1)
+    # The window manager takes the window a moment after MitCad shows it.
+    for _ in $(seq 1 25); do
+      state=$(xprop -id "$window" _NET_WM_STATE 2>&1)
+      wmstate=$(xprop -id "$window" WM_STATE 2>&1)
+      if [[ $state == *_NET_WM_STATE_SKIP_TASKBAR* ]] &&
+        { [ -z "$WM_PID" ] || [[ $wmstate == *"window state: Normal"* ]]; }; then
+        break
+      fi
+      sleep 0.2
+    done
     case "$state" in
     *_NET_WM_STATE_SKIP_TASKBAR*) ;;
     *) ui_fail "$stage: $dock's window $window is in the task bar: $state" ;;
@@ -114,7 +124,6 @@ read_with_xprop() {
       ui_fail "$stage: $dock's window $window is not a normal window: $type"
     fi
     if [ -n "$WM_PID" ]; then
-      wmstate=$(xprop -id "$window" WM_STATE 2>&1)
       case "$wmstate" in
       *"window state: Normal"*) ;;
       *) ui_fail "$stage: the window manager does not show $dock's window $window: $wmstate" ;;

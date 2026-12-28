@@ -52,5 +52,7 @@ corners() {
 }
 
 corners "Floating" --chrome=floating
-corners "Docked" --chrome=docked
+if ui_layout_part docked; then
+  corners "Docked" --chrome=docked
+fi
 ui_finish 'UI chamfer type vertex'

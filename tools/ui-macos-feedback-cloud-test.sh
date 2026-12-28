@@ -9,7 +9,7 @@
 # signed in, Send Feedback goes to MitCad Cloud, a similar report with Me
 # Too, the preview with Who Sees It, Send uploads the screenshot and the
 # design's zip privately, My Reports with the team's reply, answered from
-# there. The Linux test
+# there, and a file added to it (mitcad#7096). The Linux test
 # (tools/ui-feedback-cloud-test.sh) adds an internal error's report with
 # its duplicate key, the path without an account, an organisation's
 # private policy and a report that waits offline.
@@ -30,7 +30,7 @@ rm -rf "$work"
 mkdir -p "$work/shots"
 "$cli" cloud test-server --address-file "$work/address" --scenario feedback > "$work/server.log" 2>&1 &
 server=$!
-trap 'kill "$server" 2> /dev/null' EXIT
+trap 'kill "$server" 2> /dev/null; ui_cleanup' EXIT
 for _ in $(seq 1 100); do
   [ -s "$work/address" ] && break
   sleep 0.1
@@ -51,6 +51,7 @@ ui_expect_log '^Cloud report sent: issue 3, public, 2 attachments, new issue; 1 
 ui_expect_log '^My reports: opened in MitCad Cloud$' 'signed in, Help › My Reports opens the web'
 ui_expect_log '^My reports row: Bug: Fillet preview flickers; Needs info; Public; 1 replies$' 'My Reports with the status'
 ui_expect_log '^My reports answer sent: Bug: Fillet preview flickers$' 'the answer to the team sent'
+ui_expect_log '^My reports files sent$' 'a file added to the sent report'
 ui_expect_log '^TestDriver: done' 'the shared feedback steps'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed feedback step'
 [ "$UI_FAILURES" = 0 ] || exit 1

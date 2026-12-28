@@ -44,7 +44,6 @@ wait-log '^Ribbon group SKETCH/CREATE buttons: sketch\.line, sketch\.point, sket
 expect-no-log '^Ribbon group SKETCH/CREATE button order: '
 wait-log '^Ribbon split SKETCH/CREATE/Arcs at '
 wait-idle
-sleep 300
 # Nothing left to reset: disabled in the button's and the caption's menu.
 context-menu-logged '^Ribbon split SKETCH/CREATE/Arcs at ' keep-open
 expect-popup-entries '^Pin to Toolbar.*\| Reset This Group \(disabled\)'
@@ -66,4 +65,3 @@ key Escape
 focus-main
 wait-log '^Ribbon groups made again from the layout$'
 wait-idle
-sleep 300

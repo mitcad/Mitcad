@@ -39,6 +39,7 @@
 #include "browser/BrowserController.hpp"
 #include "browser/ComponentOrigin.hpp"
 #include "framework/CommandLayout.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -203,7 +204,7 @@ bool MainWindow::activateForPick(const CommandDef& def, const InputDef& input, c
   if (!m_session->runActivation(commands, tr("Activate %1").arg(activation.name))) {
     activationRefused(m_controller);
     qDebug().noquote() << QStringLiteral("Activate %1 for %2 refused: %3")
-                              .arg(activation.name, def.name, m_lastError);
+                              .arg(activation.name, def.name, logname::text(m_lastError));
     return false;
   }
   qDebug().noquote() << QStringLiteral("Activated %1 for %2 (picked %3)")
@@ -280,7 +281,7 @@ void MainWindow::takeActivationOffer(CommandSession& session) {
   if (!session.runActivation(commands, tr("Activate %1").arg(offer.name))) {
     activationRefused(m_controller);
     qDebug().noquote() << QStringLiteral("Activate %1 for %2 refused: %3")
-                              .arg(offer.name, session.def().name, m_lastError);
+                              .arg(offer.name, session.def().name, logname::text(m_lastError));
     return;
   }
   // Only the picks of the activated component stay (and those of no

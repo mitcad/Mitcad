@@ -32,6 +32,89 @@ use crate::kernel::Kernel;
 use crate::simulation::{Entities, LoadSpec, SimulationStudy, StudyBody};
 use crate::transform::Transform;
 
+/// A study's body with how often the study has it and its faces' and edges'
+/// names.
+struct Named {
+    name: String,
+    count: usize,
+    faces: BTreeSet<String>,
+    edges: BTreeSet<String>,
+}
+
+impl Named {
+    /// Which of `at` the body has, each by its name.
+    fn has(&self, at: &Entities) -> [BTreeSet<String>; 3] {
+        let faces = at.faces.iter().map(ToString::to_string);
+        let edges = at.edges.iter().map(ToString::to_string);
+        let vertices = at.vertices.iter().filter(|v| {
+            v.faces()
+                .iter()
+                .all(|f| self.faces.contains(&f.to_string()))
+        });
+        [
+            faces.filter(|f| self.faces.contains(f)).collect(),
+            edges.filter(|e| self.edges.contains(e)).collect(),
+            vertices.map(ToString::to_string).collect(),
+        ]
+    }
+}
+
+/// The words for faces, edges and vertices, as [`Named::has`] gives them.
+const KINDS: [&str; 3] = ["faces", "edges", "vertices"];
+
+/// The notes of [`Document::simulation_placement_notes`] on a study whose
+/// bodies, each once, are `bodies`.
+fn notes_of_shared_names(study: &SimulationStudy, bodies: &[Named]) -> Vec<String> {
+    let mut notes = Vec::new();
+    let mut note = |owner: String, at: &Entities, shared: bool| {
+        let total = if shared {
+            ", its total shared among them"
+        } else {
+            ""
+        };
+        let found: Vec<[BTreeSet<String>; 3]> = bodies.iter().map(|body| body.has(at)).collect();
+        for (Named { name, count, .. }, own) in bodies.iter().zip(&found) {
+            let Some(kind) = own.iter().position(|names| !names.is_empty()) else {
+                continue;
+            };
+            if *count > 1 {
+                let what = KINDS[kind];
+                notes.push(format!(
+                    "{owner} names {what} of body {name}, which the study has in {count} placements: it applies in each of them{total}"
+                ));
+            }
+        }
+        for (i, one) in bodies.iter().enumerate() {
+            for (j, other) in bodies.iter().enumerate().skip(i + 1) {
+                let both = (0..3).find(|&kind| !found[i][kind].is_disjoint(&found[j][kind]));
+                if let Some(kind) = both {
+                    let what = KINDS[kind];
+                    let (one, other) = (&one.name, &other.name);
+                    notes.push(format!(
+                        "{owner} names {what} that the bodies {one} and {other} both have, as pieces of one body do: it applies on both of them{total}"
+                    ));
+                }
+            }
+        }
+    };
+    for support in &study.supports {
+        note(format!("support {}", support.name), &support.at, false);
+    }
+    for load in &study.loads {
+        // A pressure acts per area; the other loads give a total.
+        // A load on an area acts where the area is only (mitcad#6151).
+        if load.area.is_some() {
+            continue;
+        }
+        let shared = !matches!(load.kind, LoadSpec::Pressure { .. });
+        note(format!("load {}", load.name), &load.at, shared);
+    }
+    for condition in &study.thermal {
+        note(condition.name.clone(), &condition.at, false);
+    }
+    notes
+}
+
 impl<K: Kernel> Document<K> {
     /// The occurrence path a study body is placed through: its own, else
     /// its component's first placement; empty for the root's bodies and a
@@ -128,22 +211,18 @@ impl<K: Kernel> Document<K> {
     /// words (mitcad#3896): a support, a load or a thermal condition that
     /// names faces, edges or vertices of such a body applies to them in each
     /// placement, as they have the same names there. Not a problem: the
-    /// study still solves (a bolt connector there is refused). Empty when no
-    /// body is placed twice or nothing names one.
+    /// study still solves (a bolt connector there is refused). The same of a
+    /// name that two of the study's bodies have, as the pieces of a split
+    /// body both have their cut face's. Empty when no body is placed twice
+    /// and no name is on two, or nothing names one.
     pub fn simulation_placement_notes(&self, study: &SimulationStudy) -> Vec<String> {
-        /// A body placed more than once with its faces' and edges' names.
-        struct Named {
-            name: String,
-            count: usize,
-            faces: BTreeSet<String>,
-            edges: BTreeSet<String>,
+        if study.bodies.len() < 2 {
+            return Vec::new();
         }
-        let mut notes = Vec::new();
         let mut bodies: Vec<Named> = Vec::new();
         let mut seen = BTreeSet::new();
         for body in &study.bodies {
-            let count = study.placements_of(body.body);
-            if count < 2 || !seen.insert(body.body) {
+            if !seen.insert(body.body) {
                 continue;
             }
             let Some(shape) = self.body_shape(body.body) else {
@@ -161,60 +240,12 @@ impl<K: Kernel> Document<K> {
                 .unwrap_or_default();
             bodies.push(Named {
                 name: self.body_name(body.body),
-                count,
+                count: study.placements_of(body.body),
                 faces,
                 edges,
             });
         }
-        if bodies.is_empty() {
-            return notes;
-        }
-        let mut note = |owner: String, at: &Entities, shared: bool| {
-            for Named {
-                name: body,
-                count,
-                faces,
-                edges,
-            } in &bodies
-            {
-                let on_faces = at.faces.iter().any(|f| faces.contains(&f.to_string()));
-                let on_edges = at.edges.iter().any(|e| edges.contains(&e.to_string()));
-                let on_vertices = at
-                    .vertices
-                    .iter()
-                    .any(|v| v.faces().iter().all(|f| faces.contains(&f.to_string())));
-                let what = match (on_faces, on_edges, on_vertices) {
-                    (true, _, _) => "faces",
-                    (_, true, _) => "edges",
-                    (_, _, true) => "vertices",
-                    _ => continue,
-                };
-                let total = if shared {
-                    ", its total shared among them"
-                } else {
-                    ""
-                };
-                notes.push(format!(
-                    "{owner} names {what} of body {body}, which the study has in {count} placements: it applies in each of them{total}"
-                ));
-            }
-        };
-        for support in &study.supports {
-            note(format!("support {}", support.name), &support.at, false);
-        }
-        for load in &study.loads {
-            // A pressure acts per area; the other loads give a total.
-            // A load on an area acts where the area is only (mitcad#6151).
-            if load.area.is_some() {
-                continue;
-            }
-            let shared = !matches!(load.kind, LoadSpec::Pressure { .. });
-            note(format!("load {}", load.name), &load.at, shared);
-        }
-        for condition in &study.thermal {
-            note(condition.name.clone(), &condition.at, false);
-        }
-        notes
+        notes_of_shared_names(study, &bodies)
     }
 
     /// A study body's shape placed in the design, as the study meshes and
@@ -245,5 +276,57 @@ impl<K: Kernel> Document<K> {
             .iter()
             .map(|body| self.simulation_body_placement(body))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn body(name: &str, count: usize, faces: &[&str]) -> Named {
+        Named {
+            name: name.to_owned(),
+            count,
+            faces: faces.iter().map(|f| (*f).to_owned()).collect(),
+            edges: BTreeSet::new(),
+        }
+    }
+
+    /// A body split in two: both pieces have the cut face under one name, and
+    /// a load of 1000 N on it puts 500 N on each.
+    #[test]
+    fn a_name_that_both_pieces_of_a_split_body_have_is_noted() {
+        let study: SimulationStudy = serde_json::from_value(serde_json::json!({
+            "name": "S", "bodies": [{"body": "F1.b0"}, {"body": "F2.b0"}],
+            "supports": [
+                {"name": "Fixed1", "faces": ["F2:split"], "type": "fixed"},
+                {"name": "Fixed2", "faces": ["F1:left"], "type": "fixed"}],
+            "loads": [
+                {"name": "Force1", "faces": ["F2:split"], "type": "force", "force": [0, 0, -1000]},
+                {"name": "Pressure1", "faces": ["F2:split"], "type": "pressure", "pressure": 1}]
+        }))
+        .unwrap();
+        let pieces = [
+            body("Body1", 1, &["F1:left", "F2:split"]),
+            body("Body2", 1, &["F1:right", "F2:split"]),
+        ];
+        let words = "names faces that the bodies Body1 and Body2 both have, as pieces of one body do: it applies on both of them";
+        assert_eq!(
+            notes_of_shared_names(&study, &pieces),
+            [
+                format!("support Fixed1 {words}"),
+                format!("load Force1 {words}, its total shared among them"),
+                format!("load Pressure1 {words}"),
+            ]
+        );
+        // One piece alone, and one in two placements.
+        assert!(notes_of_shared_names(&study, &pieces[..1]).is_empty());
+        let twice = [body("Body1", 2, &["F1:left"])];
+        assert_eq!(
+            notes_of_shared_names(&study, &twice),
+            [
+                "support Fixed2 names faces of body Body1, which the study has in 2 placements: it applies in each of them"
+            ]
+        );
     }
 }

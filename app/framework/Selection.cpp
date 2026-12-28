@@ -128,7 +128,7 @@ QString pickListText(const SelectionItem& item, const DocumentSnapshot& snapshot
   };
   const auto featureName = [&]() -> QString {
     const DocumentSnapshot::Feature* feature = snapshot.feature(item.owner);
-    return feature == nullptr ? QString() : feature->name;
+    return feature == nullptr ? QString() : feature->shownName(); // a mount frame's in words (mitcad#7050)
   };
   const auto add = [&parts](const QString& name) {
     if (!name.isEmpty()) {
@@ -1080,7 +1080,12 @@ SketchItemCard sketchItemCard(const SelectionItem& item, const QJsonObject& sket
     break;
   }
   case SelectKind::SketchDimension: {
-    const QJsonObject dimension = entryWith(sketch, "dimensions", "id", item.name);
+    QJsonObject dimension = entryWith(sketch, "dimensions", "id", item.name);
+    if (dimension.isEmpty()) {
+      // The distance label of an offset of an ellipse or a spline is no
+      // dimension (mitcad#7206); it is named by the offset.
+      dimension = entryWith(sketch, "derived_offset_labels", "offset", item.name);
+    }
     // Its parameter's name is the user's (they rename it, formulas use it).
     QString parameter = dimension.value(QStringLiteral("value")).toString();
     if (parameter.isEmpty()) {

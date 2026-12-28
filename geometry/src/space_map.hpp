@@ -24,7 +24,10 @@
 namespace mitcad::geometry::detail {
 
 // A smooth map of space, one to one over the shape it carries (and a
-// little around it: its derivatives are taken by differences).
+// little around it: its derivatives are taken by differences). It, LaidFaces
+// and LaidCurves are asked from several threads at once (mitcad#7461): they
+// keep nothing between their calls, so no OCCT adaptor of a spline lives in
+// them (it caches the span it last evaluated).
 using SpaceMap = std::function<gp_Pnt(const gp_Pnt&)>;
 
 // A planar face of the shape laid onto a surface that the map takes its

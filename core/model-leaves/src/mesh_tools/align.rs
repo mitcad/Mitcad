@@ -12,14 +12,16 @@
 //!    pairs farther apart than three times the median left out, and the
 //!    small rotation and shift that most reduce the distances along the
 //!    target's normals solved and applied; until the move is below a
-//!    billionth of the size, or [`MAX_ITERATIONS`].
+//!    billionth of the size, or [`MAX_ITERATIONS`]. A point off an edge or
+//!    a corner of the target is reduced along the way to it
+//!    (`distance_direction`).
 //!
 //! The deviation left is measured over all the points: the root mean
 //! square and the largest distance to the target.
 
 use mitcad_vec3::{add, cross, dot, norm, scale, sub};
 
-use super::bvh::Bvh;
+use super::bvh::{Bvh, Closest};
 use super::{Point, TriangleMesh, area_normal, solve};
 
 /// The most best-fit iterations.
@@ -251,6 +253,38 @@ pub struct Aligned {
     pub converged: bool,
 }
 
+/// The direction in which `x`'s distance to its nearest point `closest` of
+/// the target changes: the normal of that point's triangle, or, at an edge
+/// or a corner, the way from it to `x`. The nearest triangle is any one of
+/// those that meet there, and the normal of one that `x` lies level with
+/// does not see the distance at all: a box moved along X, all its corners
+/// on the target's top and bottom, stayed where it was, taken as fitted
+/// (mitcad#7356). Beyond the rim of an open target no triangle there sees
+/// the distance: the normal stays, and the points slide along the surface.
+fn distance_direction(
+    tree: &Bvh,
+    normals: &[Point],
+    x: Point,
+    closest: &Closest,
+    extent: f64,
+) -> Point {
+    let normal = normals[closest.triangle];
+    let within = 1e-9 * extent;
+    if closest.distance <= within {
+        return normal;
+    }
+    let way = scale(sub(x, closest.point), 1.0 / closest.distance);
+    if dot(normal, way).abs() > 0.999 {
+        return normal;
+    }
+    // At a box's corner the best of the three faces sees 0.577 or more.
+    let mut seen: f64 = 0.0;
+    tree.near(closest.point, within, |t| {
+        seen = seen.max(dot(normals[t], way).abs());
+    });
+    if seen >= 0.5 { way } else { normal }
+}
+
 /// The points moved onto the target (see the module docs): by the pairs
 /// (`from` on the points, `to` on the target), then by best fit when
 /// `refine`.
@@ -290,12 +324,8 @@ pub fn align(
             for p in &sample {
                 let x = transform.apply(*p);
                 if let Some(closest) = tree.closest(x) {
-                    matched.push((
-                        x,
-                        closest.point,
-                        normals[closest.triangle],
-                        closest.distance,
-                    ));
+                    let direction = distance_direction(&tree, &normals, x, &closest, extent);
+                    matched.push((x, closest.point, direction, closest.distance));
                 }
             }
             let mut distances: Vec<f64> = matched.iter().map(|m| m.3).collect();

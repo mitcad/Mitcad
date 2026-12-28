@@ -9,7 +9,7 @@
 # signed in (curl.exe as the browser), Send Feedback goes to MitCad Cloud,
 # a similar report with Me Too, the preview with Who Sees It, Send uploads
 # the screenshot and the design's zip privately, My Reports with the team's
-# reply, answered from there.
+# reply, answered from there, and a file added to it (mitcad#7096).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-feedback-cloud-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -38,7 +38,7 @@ try {
   $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/feedback-cloud.mitcad-ui'
   Ui-StartApp 'feedback-cloud' @('--ui=qt', '--no-mcp')
   $null = $script:UiProcess.Handle
-  if (-not $script:UiProcess.WaitForExit(360000)) { Ui-Fail 'the shared feedback steps timed out' }
+  if (-not $script:UiProcess.WaitForExit(270000)) { Ui-Fail 'the shared feedback steps timed out' }
   $exitCode = $script:UiProcess.ExitCode
   if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
     Ui-Fail "the shared feedback steps failed (exit code $exitCode)"
@@ -53,6 +53,7 @@ try {
   Ui-ExpectLog 'My reports: opened in MitCad Cloud' 'signed in, Help > My Reports opens the web'
   Ui-ExpectLog 'My reports row: Bug: Fillet preview flickers; Needs info; Public; 1 replies' 'My Reports with the status'
   Ui-ExpectLog 'My reports answer sent: Bug: Fillet preview flickers' 'the answer to the team sent'
+  Ui-ExpectLog 'My reports files sent' 'a file added to the sent report'
   Ui-ExpectLog 'TestDriver: done' 'the shared feedback steps'
   Ui-StopApp
 } finally {

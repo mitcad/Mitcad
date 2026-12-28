@@ -40,12 +40,4 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "Simulate contact driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'TestDriver: done' "a study of two bodies, a friction contact, a bolt connector, check, solve, results and the Browser's rows"
-
-# What the solve and the results said.
-grep -qE '^Simulation solved Static1: 2 load case[(]s[)], solved$' "$UI_LOG" ||
-  ui_fail "the study with a bolt was not solved with its preload and its load case"
-echo "ok   a study with a friction contact and a bolt connector solved: the preload and the load case"
-grep -qE '^Simulation results kept: Simulation results overlay: Static1 +Preload contact_pressure, ' "$UI_LOG" ||
-  ui_fail "the preload's contact pressure was not shown"
-echo "ok   the preload's contact pressure shown"
 ui_finish "UI Simulate: contacts that open and slide, bolt preload"

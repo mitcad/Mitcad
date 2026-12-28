@@ -45,6 +45,8 @@ run() {
   ui_expect_log 'TestDriver: done' "Point at Body Center of Mass ($layout)"
 }
 
-run docked
+if ui_layout_part docked; then
+  run docked
+fi
 run floating --chrome=floating
 ui_finish 'UI point at body center of mass'

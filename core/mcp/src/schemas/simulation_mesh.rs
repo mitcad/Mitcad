@@ -33,7 +33,7 @@ pub(super) fn direction() -> Value {
 pub(super) fn spec(name: &str) -> Option<Value> {
     let spec = match name {
         "mesh_simulation_study" => json!({
-            "description": "Meshes a simulation study's bodies without solving it, so that the mesh can be looked at first (simulation_mesh); solve_simulation_study then uses this mesh as long as the bodies, their places and the study's mesh sizes stay as they are. The study needs no supports or loads for it. Ask simulation_mesh_estimate first how many elements the sizes give. The design is not changed. Result: study, nodes, elements, bodies (each body's checks), idealised (the beams and shells, which only the solve divides), from_cache (the mesh was there already).",
+            "description": "Meshes a simulation study's bodies without solving it, so that the mesh can be looked at first (simulation_mesh); solve_simulation_study then uses this mesh as long as the bodies, their places and the study's mesh sizes stay as they are. The study needs no supports or loads for it. Ask simulation_mesh_estimate first how many elements the sizes give. The design is not changed. Result: study, nodes, elements, bodies (each body's checks), idealized (the beams and shells, which only the solve divides), from_cache (the mesh was there already).",
             "properties": {"name": text("The study")},
             "required": ["name"],
             "examples": [{"cmd": "mesh_simulation_study", "name": "Bracket"}]

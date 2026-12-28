@@ -7,6 +7,7 @@
 #include <QString>
 #include <QVector>
 
+class QLabel;
 class QLineEdit;
 class QPushButton;
 class QShowEvent;
@@ -50,7 +51,8 @@ struct OptionMapping {
 // Suppress When… and Show When…: a condition (an expression field with the
 // parameters' suggestions and the Formula Editor). OK sets it (an empty
 // field removes the condition and keeps the value it gave); Remove
-// Condition removes it.
+// Condition removes it. One the model refuses is asked again in the same
+// dialog, its text kept and the reason under the field (mitcad#7370).
 class ConditionDialog : public QDialog {
   Q_OBJECT
 
@@ -62,6 +64,10 @@ public:
   // The condition to set; empty: remove it.
   QString condition() const;
 
+  // Why the condition was not taken, under the field at the dialog's next
+  // exec, until the condition is edited.
+  void setRefusal(const QString& reason);
+
 protected:
   void showEvent(QShowEvent* event) override;
 
@@ -70,6 +76,7 @@ private:
   void logPlaces();
 
   QLineEdit* m_condition = nullptr;
+  QLabel* m_problem = nullptr;
   QPushButton* m_formula = nullptr;
   QPushButton* m_remove = nullptr;
   QPushButton* m_ok = nullptr;

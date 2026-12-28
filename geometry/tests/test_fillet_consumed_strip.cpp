@@ -19,6 +19,7 @@
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
@@ -36,6 +37,7 @@
 #include <TopoDS.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
 
@@ -203,6 +205,12 @@ void test_windows_sills_rounded_away() {
     GProp_GProps props;
     BRepGProp::SurfaceProperties(ex.Current(), props);
     CHECK(std::abs(props.Mass()) > 1e-6); // no face of no area
+    const BRepAdaptor_Surface surface(TopoDS::Face(ex.Current()));
+    if (surface.GetType() == GeomAbs_Plane) {
+      const double z = surface.Plane().Location().Z();
+      const bool level = std::abs(surface.Plane().Axis().Direction().Z()) > 1.0 - 1e-9;
+      CHECK(!(level && (std::abs(z + 20.0) < 1e-6 || std::abs(z + 5.0) < 1e-6)));
+    }
   }
   const double loss = volume_of(body) - volume_of(rounded);
   const double want = 2 * kWindows * sill_loss();

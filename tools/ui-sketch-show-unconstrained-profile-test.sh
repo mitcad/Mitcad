@@ -56,5 +56,7 @@ profile() {
 }
 
 profile "Floating" --chrome=floating
-profile "Docked" --chrome=docked
+if ui_layout_part docked; then
+  profile "Docked" --chrome=docked
+fi
 ui_finish 'UI sketch show unconstrained profile curves'

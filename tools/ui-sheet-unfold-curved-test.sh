@@ -27,6 +27,7 @@ design=$work/sheet-unfold-curved.mitcad
 "$cli" run "$here/ui-scripts/sheet-unfold-curved.json" --save "$design" || exit 1
 ui_start_display
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== $layout"
   ui_start_app --ui=qt --no-mcp "--chrome=$layout" --open "$design"
   for _ in $(seq 1 900); do

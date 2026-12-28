@@ -1,0 +1,129 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the cut of a rounding past its end keeps its curve on the rounding's
+surface within that surface's bounds (mitcad#7070).
+
+A cylinder of radius 8 with a crescent groove cut from above by a cylinder of
+5.5, the floor's edge with the wall rounded with 2: the ball rolls on past the
+groove's lips, and the cylinder's side cuts that piece up to the point where
+the ball touches it on the floor's rim (RolledCutToEnd, ChFi3d_KPartCutCurve).
+Both cuts had a curve on the rounding that ran up to 3.7e7 mm off it and back
+within the last 1e-5 of its range. The usual check looks at 23 even places
+along an edge and found the body valid; the exact one did not.
+
+The cut itself is right: within 1.2e-7 of both surfaces at the places measured.
+It ends in a corner of the rounding's surface, where the ball touches the side.
+The walk's sections crowd there, and the surface's last spans along the guide
+are so short that its polynomials leave it at once past its end: 0.2 mm off at
+1e-6 past it, 5.8e4 at 5e-6. The curve on the surface, fitted by OCCT to the
+cut's projection, strayed 3.6e-5 past that end just before the corner. Where the
+surface goes on smoothly past its end, such a fit is 1.3e-5 and 8.7e-5 mm off
+the two cuts at most.
+
+- ChFi3d_KeepOnSurface (new, called by ChFi3d_KPartCutCurve): the poles of
+  that curve which lie outside the surface's bounds are moved onto them. A
+  B-spline runs within the hull of its poles, so the curve stays on the
+  surface all along. It is kept where it then lies within the rounding's
+  tolerance of the cut; a cut that truly runs on past the surface stays as it
+  was. A curve with no pole outside is not touched.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7070.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 4d61d91b..12c0fe9f 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -10182,6 +10182,81 @@ static occ::handle<Geom2d_Curve> ChFi3d_PCurveByPoints(const occ::handle<Geom_Cu
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_KeepOnSurface
++// purpose  : (mitcad#7070) The p-curve P of curve C (from f to l) on a walked
++//            blend's surface S kept within S's bounds. Where the walk ends in
++//            a point its sections crowd there, and the surface's last spans
++//            are so short that its polynomials leave it at once past its end:
++//            one was 0.2 off 1e-6 past it, and 5.8e4 off 5e-6 past it. A
++//            p-curve that ends in that corner, 1.3e-5 off its curve at most
++//            otherwise, strayed 3.6e-5 past the end and back within the last
++//            1e-4 of its range. The poles outside are moved onto the bounds,
++//            and a B-spline runs within its poles' hull. Kept where the
++//            curve then stays within Tol of C; a cut that truly runs on past
++//            the surface stays as it is (ChFi3d_KeepCutInPiece looks at that).
++//=======================================================================
++
++static void ChFi3d_KeepOnSurface(occ::handle<Geom2d_Curve>&       P,
++                                 const occ::handle<Geom_Curve>&   C,
++                                 const double                     f,
++                                 const double                     l,
++                                 const occ::handle<Geom_Surface>& S,
++                                 const double                     Tol)
++{
++  if (occ::down_cast<Geom_BSplineSurface>(S).IsNull() || S->IsUPeriodic() || S->IsVPeriodic())
++  {
++    return;
++  }
++  const occ::handle<Geom2d_TrimmedCurve> aTrim = occ::down_cast<Geom2d_TrimmedCurve>(P);
++  occ::handle<Geom2d_BSplineCurve>       aB =
++    occ::down_cast<Geom2d_BSplineCurve>(aTrim.IsNull() ? P : aTrim->BasisCurve());
++  if (aB.IsNull() || aB->IsPeriodic())
++  {
++    return;
++  }
++  double u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
++  S->Bounds(u1, u2, v1, v2);
++  aB           = occ::down_cast<Geom2d_BSplineCurve>(aB->Copy());
++  bool isMoved = false;
++  for (int i = 1; i <= aB->NbPoles(); i++)
++  {
++    const gp_Pnt2d p = aB->Pole(i);
++    const gp_Pnt2d q(std::min(std::max(p.X(), u1), u2), std::min(std::max(p.Y(), v1), v2));
++    if (q.X() != p.X() || q.Y() != p.Y())
++    {
++      aB->SetPole(i, q);
++      isMoved = true;
++    }
++  }
++  if (!isMoved)
++  {
++    return;
++  }
++  for (int k = 1; k < aB->NbKnots(); k++)
++  {
++    const double a = std::max(f, aB->Knot(k)), b = std::min(l, aB->Knot(k + 1));
++    const int    n = 2 * aB->Degree();
++    for (int i = 0; i <= n && a < b; i++)
++    {
++      const double   t  = a + (b - a) * i / n;
++      const gp_Pnt2d uv = aB->Value(t);
++      if (S->Value(uv.X(), uv.Y()).Distance(C->Value(t)) > Tol)
++      {
++        return;
++      }
++    }
++  }
++  if (aTrim.IsNull())
++  {
++    P = aB;
++  }
++  else
++  {
++    P = new Geom2d_TrimmedCurve(aB, aTrim->FirstParameter(), aTrim->LastParameter());
++  }
++}
++
+ //=======================================================================
+ // function : ChFi3d_KPartCutCurve
+ // purpose  : The cut of an analytic blend S by the face beyond B, from P1
+@@ -10725,6 +10800,7 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+       };
+       toPeriod(aP1, S, uvS1);
+       toPeriod(aP2, SB, uvB1);
++      ChFi3d_KeepOnSurface(aP1, aC, uf, ul, S, tol3d);
+       Cc = aC;
+       Ps = aP1;
+       Pc = aP2;

@@ -23,6 +23,11 @@ python3 -I tools/model-commands-move/check_move.py <tree before> <worktree>
 | `check_move.py` | After a move, against the tree before it: paths that lead nowhere, shown items that are not `pub`, imports nothing reads any more, public items that show a less public type, callers without the prelude |
 | `graph.py` | The modules, items and references of a crate, read from the text |
 
+A file of another crate gets `use mitcad_model_commands::prelude::*;` where
+it calls a moved method (`document.name(…)`, `Document::name(…)`), not where
+it calls a plain function of the same name (`mitcad_ffi_commands::name(…)`,
+mitcad#7012).
+
 They read text and compile nothing. What they cannot see (inferred types,
 macros, a method whose name several types have) the bundle's compile finds;
 such a method gets an `open Type::method` line.

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""rust-slips.py's check C over every Rust file of this tree (mitcad#6863):
-the tree compiles, so a finding here is false. A text search first leaves
-out the files that cannot have one, which are most."""
+"""rust-slips.py's checks C (mitcad#6863) and Y over every Rust file of this
+tree: the tree compiles, so a finding here is false. A text search first
+leaves out the files that cannot have one, which are most."""
 
+import gc
 import importlib.util
 import os
 import re
@@ -31,7 +32,7 @@ LET = re.compile(r"let\s+(mut\s+)?([^=;]*)")
 MADE = re.compile(r"fn\s+(?:r#)?(\w+)")
 USED = re.compile(r"use\s[^;]*;")
 WORD = re.compile(r"\w+")
-GROWN = re.compile(slips.GROWN % r"(\w+)")
+WRITES = re.compile(slips.WRITES)
 
 
 def may_tell(raw, functions):
@@ -51,7 +52,8 @@ def may_tell(raw, functions):
         if "*" in used or not bound.isdisjoint(MADE.findall(raw)) or not bound.isdisjoint(WORD.findall(used)):
             return True
     lists &= others
-    return bool(lists) and not lists.isdisjoint(match.group(1) for match in GROWN.finditer(raw))
+    return bool(lists) and any(name in lists and raw[at - 1:at] not in (".", ":")
+                               for at, name in (treelib.word_before(raw, match.start()) for match in WRITES.finditer(raw)))
 
 
 def calls(raw, name):
@@ -72,18 +74,42 @@ def functions_of(tree, rust):
 
 
 class Tree(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        """One tree for both tests, so that a file is parsed once. What is
+        read is kept to the end, as in slipslib.main()."""
+        gc.disable()
+        cls.tree = treelib.Tree(lctest.REPO)
+        cls.world = rustmap.World(cls.tree)
+
     def test_c_tells_nothing_on_the_whole_tree(self):
-        tree = treelib.Tree(lctest.REPO)
+        tree = self.tree
         rust = [path for path in tree.files if path.endswith(".rs")]
         self.assertGreater(len(rust), 1000)
         functions = functions_of(tree, rust)
         files = [path for path in rust if may_tell(tree.read(path) or "", functions)]
         self.assertIn("third_party/solidcraft/format.rs", files)
         print(f"{len(files)} of {len(rust)} files to read", flush=True)
-        world = rustmap.World(tree)
         told = [f"{finding.places[0][0]}:{finding.places[0][1]}: {finding.text}"
-                for check in (slips.hides, slips.hidden_lists) for finding in check(world, files, slipslib.everything)]
+                for check in (slips.hides, slips.hidden_lists) for finding in check(self.world, files, slipslib.everything)]
         self.assertEqual(told, [])
+
+    def test_y_tells_nothing_on_the_whole_tree(self):
+        texts = ((path, self.tree.read(path) or "") for path in self.tree.files if path.endswith(".rs"))
+        files = [path for path, raw in texts if "Document" in raw and any(slips.asked(raw, [(0, len(raw))]))]
+        self.assertGreater(len(files), 100)
+        print(f"{len(files)} files to read", flush=True)
+        self.assertEqual([f"{finding.places[0][0]}:{finding.places[0][1]}: {finding.text}"
+                          for finding in slips.without_trait(self.world, files, slipslib.everything)], [])
+        # Not because it is blind: with the trait known nowhere it tells of many.
+        resolve = self.world.resolve
+        self.world.resolve = lambda file, at, path, *more: None if path == (slips.TRAIT,) else resolve(file, at, path, *more)
+        try:
+            blind = {finding.places[0][0] for finding in slips.without_trait(self.world, files, slipslib.everything)}
+        finally:
+            del self.world.resolve
+        print(f"{len(blind)} files told without the trait", flush=True)
+        self.assertGreater(len(blind), 300)
 
 
 if __name__ == "__main__":

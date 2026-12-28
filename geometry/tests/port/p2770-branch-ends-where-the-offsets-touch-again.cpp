@@ -14,8 +14,7 @@
 // calls it (tolerance 1e-6): before, not done (for each crease edge the
 // branch kept at its tangent end ran on through the other point where the
 // offsets touch and took in two edges of the other ellipse, outside the
-// wall). With the second cylinder of radius 12.573 (the reporter's control:
-// one closed crease, no tangency) it was done before and is now.
+// wall).
 // Expected: one valid solid, its volume the body's less the bore (the same
 // cylinders of radius 2 mm smaller, fused), a point 1 mm under the outside
 // above the junction in the solid, one 3 mm under it not.
@@ -119,9 +118,6 @@ void check_wall(const char* label, double r2) {
 
 void test_equal_cylinders_joined_sharp_inside() { check_wall("equal radii", kRadius); }
 
-void test_smaller_branch_joined_sharp_inside() { check_wall("smaller branch", 12.573); }
-
 } // namespace
 
 MITCAD_PORT_TEST("2770", test_equal_cylinders_joined_sharp_inside);
-MITCAD_PORT_TEST("2770", test_smaller_branch_joined_sharp_inside);

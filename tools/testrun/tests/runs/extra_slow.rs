@@ -15,28 +15,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-fn program(variable: &str, default: &str) -> String {
-    std::env::var(variable)
-        .ok()
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| default.to_owned())
-}
-
-/// A path as a CMake bracket argument.
-fn bracket(path: &Path) -> String {
-    format!("[==[{}]==]", path.display())
-}
-
-/// The scratch folder of a test, empty.
-fn scratch(test: &str) -> PathBuf {
-    let root =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{test}-{}", std::process::id()));
-    if root.exists() {
-        fs::remove_dir_all(&root).unwrap();
-    }
-    fs::create_dir_all(root.join("build")).unwrap();
-    root
-}
+use crate::tree::{bracket, program, scratch};
 
 /// The build tree: a quick test and one labelled extra-slow, both passing.
 fn build_tree(root: &Path, cmake: &str) {
@@ -99,7 +78,7 @@ fn ran(out: &Path) -> Vec<String> {
 
 #[test]
 fn extra_slow_tests_run_only_on_request() {
-    let root = scratch("extra_slow_tests_run_only_on_request");
+    let root = scratch("extra_slow_tests_run_only_on_request", &["build"]);
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     build_tree(&root, &cmake);
 

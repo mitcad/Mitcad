@@ -28,7 +28,8 @@
 # browser root row's Add Comment…, an agent's long reply of several lines
 # shown in full in the details pane, the comment's row showing the whole
 # thread, "Open, waiting for your answer" until the user answers, and
-# Reply… showing the reply it answers.
+# Reply… showing the reply it answers. The same steps check Add Comment's
+# hint without a text and its OK and Share with AI (mitcad#7113).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-comments-test.sh [screenshot.png]
@@ -237,6 +238,7 @@ ui_stop_app
 "$CLI" run "$ROOT/tools/ui-scripts/comments-empty.json" --save "$WORK/empty.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli (the empty design)"; }
 export MITCAD_TEST_WORK=$WORK
+export MITCAD_AGENT_APPROVALS=$WORK/approvals.json
 export MITCAD_TEST_INPUT=$ROOT/tools/ui-scripts/comments-thread.mitcad-ui
 ui_start_app --ui=qt --no-mcp --open "$WORK/empty.mitcad"
 for _ in $(seq 1 900); do
@@ -257,6 +259,7 @@ echo "ok   the agent's long reply in full"
 ui_expect_log "Comment dialog answers: Reply 1 by claude-code, " "Reply... shows the reply it answers"
 grep -qx "Comments status C1: Open" "$UI_LOG" || ui_fail "the user's answer did not end the waiting"
 echo "ok   the user's answer ends the waiting"
+ui_expect_log "Comment C3 shared with AI assistants as added" "OK and Share with AI approved its comment"
 ui_expect_log "TestDriver: done" "the comment thread's steps"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_finish "UI Comments test"

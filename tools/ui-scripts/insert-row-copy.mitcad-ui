@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Copy into the Project and Link in a configuration row (mitcad#4254), the
-# input script of tools/ui-insert-row-copy-test.sh, run twice on an empty
+# input script of tools/ui-insert-row-copy-test.sh, run on an empty
 # design (linked-subassembly-row-holder.json) in a project (a folder with
-# .mitcad/project.json, no versions), each time with a design outside that
-# project: frame.mitcad (linked-subassembly-row-source.json, the rail in a
-# component Rail) and bar.mitcad (insert-row-plain-source.json, the bar in
-# the root, no components); both with the presets Short (300 mm, the
-# default) and Long (450 mm). The runner puts the absolute path of the
-# design in place of @SOURCE@ and its name (frame or bar) in place of
-# @NAME@ in a copy of this script. ASCII only.
+# .mitcad/project.json, no versions), with a design outside that project:
+# frame.mitcad (linked-subassembly-row-source.json, the rail in a
+# component Rail), with the presets Short (300 mm, the default) and Long
+# (450 mm). The runner puts the absolute path of the design in place of
+# @SOURCE@ in a copy of this script. ASCII only.
 #   1. Insert Component of the design: the outside-link question, Copy into
 #      the Project and Link; then the same Insert Component dialog asks only
 #      the preset (Short first), Long chosen: the copy in the project's parts
@@ -31,40 +29,40 @@ command insert.component
 focus-dialog '^Insert Component$' 20
 type @SOURCE@
 key return
-wait-log '^Insert Component outside the project: @NAME@[.]mitcad [(]project[)]; choices ' 30
+wait-log '^Insert Component outside the project: frame[.]mitcad [(]project[)]; choices ' 30
 focus-dialog '^Insert Component$' 20
 button '^Copy into the Project and Link$'
 wait-log '^Insert Component outside the project: copy into the project and link$' 20
-wait-log '^Insert Component row asked: @NAME@[.]mitcad$' 60
+wait-log '^Insert Component row asked: frame[.]mitcad$' 60
 wait-log '^Insert Component rows: Short, Long [(]Short first[)]$' 10
 focus-dialog '^Insert Component$' 20
 qt-choice insertLinkRow 'Long'
 wait-log '^Insert Component row chosen: Long$' 10
 button '^OK$'
 wait-log '^Insert Component row: Long$' 20
-wait-log '^Insert Component: copied @NAME@[.]mitcad into the project as parts/@NAME@[.]mitcad$' 60
-wait-log '^Inserted component @NAME@ [(]linked[)] from @NAME@[.]mitcad$' 20
+wait-log '^Insert Component: copied frame[.]mitcad into the project as parts/frame[.]mitcad$' 60
+wait-log '^Inserted component frame [(]linked[)] from frame[.]mitcad$' 20
 wait-idle
 expect-model-bodies 1 90000
-expect-model-text '{"query":"components"}' 'components.name=@NAME@.link' '^[.][.]/parts/@NAME@[.]mitcad$'
-expect-model-text '{"query":"components"}' 'components.name=@NAME@.link_options.config' '^Long$'
-expect-model-text '{"query":"components"}' 'components.name=@NAME@.link_options.row' '^Long$'
-expect-model-text '{"query":"components"}' 'components.name=@NAME@.link_options.error' '^null$'
-wait-log '^Browser linked row Root/@NAME@:1: Long$' 30
-expect-ever '^Browser Root/@NAME@:1 at ' 30
+expect-model-text '{"query":"components"}' 'components.name=frame.link' '^[.][.]/parts/frame[.]mitcad$'
+expect-model-text '{"query":"components"}' 'components.name=frame.link_options.config' '^Long$'
+expect-model-text '{"query":"components"}' 'components.name=frame.link_options.row' '^Long$'
+expect-model-text '{"query":"components"}' 'components.name=frame.link_options.error' '^null$'
+wait-log '^Browser linked row Root/frame:1: Long$' 30
+expect-ever '^Browser Root/frame:1 at ' 30
 wait-idle
 
 # --- 2. The copy changes: its preset Long 600 mm; Update Link reads it.
 mark
-context-menu-logged '^Browser Root/@NAME@:1 at ' 'Open Linked Design'
-wait-log '^Open Linked Design: .*/parts/@NAME@[.]mitcad$' 20
+context-menu-logged '^Browser Root/frame:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/parts/frame[.]mitcad$' 20
 wait-idle
 expect-document-windows 2
 capture-document-window source
 model-command '{"cmd":"set_configurations","configurations":{"options":["Length"],"closed":false,"default":"Short","rows":[{"name":"Short","values":{"Length":"300 mm"}},{"name":"Long","values":{"Length":"600 mm"}}]}}'
 mark
 command file.save
-wait-log '^Saved .*/parts/@NAME@[.]mitcad$' 30
+wait-log '^Saved .*/parts/frame[.]mitcad$' 30
 command file.close
 expect-document-window-gone source
 expect-document-windows 1
@@ -74,11 +72,11 @@ wait-idle
 expect-model-bodies 1 90000
 capture-undo-depth baseline
 mark
-context-menu-logged '^Browser Root/@NAME@:1 at ' 'Link/Update Link'
+context-menu-logged '^Browser Root/frame:1 at ' 'Link/Update Link'
 wait-log '^Update Link C[0-9]+: [1-9][0-9]* updated' 60
 wait-idle
 expect-model-bodies 1 120000
 expect-undo-depth ${baseline} 1
-expect-model-text '{"query":"components"}' 'components.name=@NAME@.link' '^[.][.]/parts/@NAME@[.]mitcad$'
-expect-model-text '{"query":"components"}' 'components.name=@NAME@.link_options.row' '^Long$'
+expect-model-text '{"query":"components"}' 'components.name=frame.link' '^[.][.]/parts/frame[.]mitcad$'
+expect-model-text '{"query":"components"}' 'components.name=frame.link_options.row' '^Long$'
 expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

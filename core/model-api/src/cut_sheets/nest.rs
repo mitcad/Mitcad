@@ -24,7 +24,14 @@
 //!   stock's (`nesting::grain_angles`).
 //! - The stock: rectangles `width` × `height` (as many as needed, or
 //!   `count`), offcuts drawn as a sketch's closed profile without holes.
-//!   The packing is `mitcad_model_drawing::nesting::nest`.
+//!   The packing is `mitcad_model_drawing::nesting::nest_watched`, which
+//!   cut sheets are nested with too (mitcad#7222, `packing.rs`).
+//!
+//! The stock's sizes, the spacing, the edge clearance and the thickness
+//! are lengths or expressions in the design's parameters (mitcad#7222).
+//! What the layout was worked out with is kept with it; [`out_of_date`]
+//! says when a length or a part is another since. Nothing moves until the
+//! nest is nested again.
 //!
 //! The sheets lie side by side to the right of the design (their
 //! undersides at the design's Z 0), each copy's body there with its
@@ -33,34 +40,44 @@
 //! and the `cam_nests` query.
 
 use mitcad_model_cam::prelude::*;
+use mitcad_model_drawing::DrawingCache;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::CutSheetsLocal;
+use super::{CutSheetsLocal, kerf, packing};
 use crate::ApiError;
 use crate::annotations::present;
 use crate::dispatch::named_enum;
 use mitcad_model::Document;
 use mitcad_model::assembly::inverse;
-use mitcad_model::cam::SetupRef;
 use mitcad_model::cam::nest::{
     CamNest, NestCopy, NestIssue, NestIssueKind, NestLayout, NestPart, NestSheet, NestStock,
     PartGrain, sheet_id,
 };
+use mitcad_model::cam::{CamValue, SetupRef};
 use mitcad_model::expr::LengthUnit;
-use mitcad_model::ids::ComponentUid;
+use mitcad_model::ids::{BodyUid, ComponentUid};
+use mitcad_model::internal::fingerprint::Fingerprint;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::transform::Transform;
 use mitcad_model_build::{BuildRole, Grain, PartsBuild, grain_of};
 use mitcad_model_drawing::P2;
 use mitcad_model_drawing::cut_sheet::PartView;
 use mitcad_model_drawing::cut_sheet_def::CutPart;
-use mitcad_model_drawing::nesting::{self, NestItem, NestRules, PagePart, PageSheet, Unplaced};
+use mitcad_model_drawing::nesting::{
+    self, NestItem, NestRules, NestStep, PagePart, PageSheet, Unplaced,
+};
 use mitcad_vec3::{cross, dot};
 
 /// How far apart two thicknesses or faces may be and still match, mm
 /// (the import's geometric tolerance, mitcad#224).
 const TOLERANCE: f64 = 0.01;
+/// How far a part's length or width may be from the outline it was nested
+/// with, a share of it: an outline's arcs are packed as chords of two
+/// degrees, whose box is that much smaller than the body's.
+const OUTLINE_SHARE: f64 = 2e-4;
+/// How far two lengths may be apart and still be the same, mm.
+const SAME: f64 = 1e-6;
 /// The room between the design and the first sheet, and between sheets,
 /// mm.
 const SHEET_GAP: f64 = 200.0;
@@ -94,12 +111,12 @@ pub(crate) struct NestPartsCommand {
     #[serde(default)]
     stocks: Option<Vec<NestStock>>,
     #[serde(default)]
-    spacing: Option<f64>,
+    spacing: Option<CamValue>,
     #[serde(default)]
-    edge: Option<f64>,
+    edge: Option<CamValue>,
     /// The job's thickness; null: the parts' most common one.
     #[serde(default, deserialize_with = "present")]
-    thickness: Option<Option<f64>>,
+    thickness: Option<Option<CamValue>>,
     /// A setup whose machine, post settings and operations the new
     /// sheets' setups copy.
     #[serde(default)]
@@ -139,8 +156,8 @@ fn nest_parts<K: Kernel>(doc: &mut Document<K>, c: NestPartsCommand) -> Result<V
             name: next_name(doc),
             parts: Vec::new(),
             stocks: Vec::new(),
-            spacing: 6.0,
-            edge: 10.0,
+            spacing: 6.0.into(),
+            edge: 10.0.into(),
             thickness: None,
             layout: NestLayout::default(),
             places: Vec::new(),
@@ -171,8 +188,8 @@ fn nest_parts<K: Kernel>(doc: &mut Document<K>, c: NestPartsCommand) -> Result<V
         nest.thickness = thickness;
     }
     nest.check().map_err(ApiError)?;
-    nest.layout = lay_out(doc, &nest)?;
-    let layout = nest.layout.clone();
+    let (layout, used) = lay_out(doc, &nest)?;
+    nest.layout = layout.clone();
     let (id, setups) = doc.put_cam_nest(nest, c.template.as_ref())?;
     let warnings: Vec<String> = layout
         .issues
@@ -183,6 +200,7 @@ fn nest_parts<K: Kernel>(doc: &mut Document<K>, c: NestPartsCommand) -> Result<V
         "nest": id,
         "thickness": layout.thickness,
         "sheets": layout.sheets.iter().map(|s| s.id.clone()).collect::<Vec<_>>(),
+        "used": used,
         "setups": setups,
         "copies": layout.copies.len(),
         "issues": layout.issues,
@@ -230,7 +248,7 @@ type Refusal = (NestIssueKind, String);
 fn work_out<K: Kernel>(doc: &Document<K>, part: &NestPart) -> Result<Worked, Refusal> {
     let unreadable = |text: &str| (NestIssueKind::Unreadable, text.to_owned());
     let shape = doc.body_shape(part.body).ok_or_else(|| {
-        unreadable("The part's body is not in the design at the timeline marker.")
+        unreadable("The component's body is not in the design at the timeline marker.")
     })?;
     let cut = CutPart {
         id: 1,
@@ -241,12 +259,13 @@ fn work_out<K: Kernel>(doc: &Document<K>, part: &NestPart) -> Result<Worked, Ref
         rotation: 0.0,
         flat: false,
         marks: Vec::new(),
+        grain: None,
     };
-    let view: std::sync::Arc<PartView> = doc
-        .part_view(ComponentUid::ROOT, &cut)
-        .map_err(|_| unreadable("The part's outline seen along its face cannot be worked out."))?;
+    let view: std::sync::Arc<PartView> = doc.part_view(ComponentUid::ROOT, &cut).map_err(|_| {
+        unreadable("The component's outline seen along its face cannot be worked out.")
+    })?;
     let frame = view.frame.as_ref().ok_or_else(|| {
-        unreadable("The part's outline seen along its face cannot be worked out.")
+        unreadable("The component's outline seen along its face cannot be worked out.")
     })?;
     let placed = frame.transform.unwrap_or(Transform::IDENTITY);
     let normal = cross(frame.x, frame.y);
@@ -258,18 +277,18 @@ fn work_out<K: Kernel>(doc: &Document<K>, part: &NestPart) -> Result<Worked, Ref
     let face: mitcad_model::topo::FaceName = view
         .face
         .parse()
-        .map_err(|_| unreadable("The part's face cannot be read."))?;
+        .map_err(|_| unreadable("The component's face cannot be read."))?;
 
     // Its depth along the normal: the body turned so that the normal is Z.
     let kernel = doc.kernel();
     let turned = kernel
         .transform_shape(shape, &view_of, None)
-        .map_err(|_| unreadable("The part's body cannot be measured."))?;
+        .map_err(|_| unreadable("The component's body cannot be measured."))?;
     let bounds = kernel
         .bounding_box(&turned)
         .ok()
         .flatten()
-        .ok_or_else(|| unreadable("The part's body is empty."))?;
+        .ok_or_else(|| unreadable("The component's body is empty."))?;
     let (low, high) = (bounds.min[2], bounds.max[2]);
     // One nominal thickness: a planar face up at the top and one down at
     // the bottom.
@@ -302,7 +321,7 @@ fn work_out<K: Kernel>(doc: &Document<K>, part: &NestPart) -> Result<Worked, Ref
     if !(top && bottom) {
         return Err((
             NestIssueKind::NoNominalThickness,
-            "The part is not of one thickness: it needs a flat face on top and one underneath."
+            "The component is not of one thickness: it needs a flat face on top and one underneath."
                 .to_owned(),
         ));
     }
@@ -323,7 +342,7 @@ fn work_out<K: Kernel>(doc: &Document<K>, part: &NestPart) -> Result<Worked, Ref
                 .total_cmp(&nesting::polygon_area(&b.1).abs())
         })
         .map(|(_, p)| p.clone())
-        .ok_or_else(|| unreadable("The part has no outline seen along its face."))?;
+        .ok_or_else(|| unreadable("The component has no outline seen along its face."))?;
     let (lo, hi) = polygon.iter().fold(
         ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]),
         |(lo, hi), p| {
@@ -339,7 +358,7 @@ fn work_out<K: Kernel>(doc: &Document<K>, part: &NestPart) -> Result<Worked, Ref
         Some(PartGrain::Free) => None,
         Some(PartGrain::Length) => Some(along_length),
         Some(PartGrain::Width) => Some(along_length + 90.0),
-        None => panel_grain(doc, part, &placed, frame.x, frame.y),
+        None => panel_grain(doc, part.body, &placed, frame.x, frame.y),
     };
     Ok(Worked {
         loops: polygons.into_iter().map(|(_, p)| p).collect(),
@@ -357,14 +376,14 @@ fn work_out<K: Kernel>(doc: &Document<K>, part: &NestPart) -> Result<Worked, Ref
 /// A BUILD panel's grain in its outline's coordinates (degrees), from its
 /// record or along its longer side; none for another body, or a panel
 /// seen along its edge.
-fn panel_grain<K: Kernel>(
+pub(super) fn panel_grain<K: Kernel>(
     doc: &Document<K>,
-    part: &NestPart,
+    body: BodyUid,
     placed: &Transform,
     x: [f64; 3],
     y: [f64; 3],
 ) -> Option<f64> {
-    let component = doc.body_component(part.body)?;
+    let component = doc.body_component(body)?;
     let info = doc.part_info(component)?;
     if info.meta.role != BuildRole::Panel {
         return None;
@@ -392,7 +411,8 @@ fn source_name<K: Kernel>(doc: &Document<K>, part: &NestPart) -> String {
     match doc.body_component(part.body) {
         Some(c) if !c.is_root() => {
             let component = doc.assembly().name(c);
-            if doc.component_bodies(c).len() <= 1 {
+            // (A wing that is only a reference is no part, mitcad#7196.)
+            if doc.physical_component_bodies(c).len() <= 1 {
                 component
             } else {
                 format!("{component}/{body}")
@@ -402,16 +422,17 @@ fn source_name<K: Kernel>(doc: &Document<K>, part: &NestPart) -> String {
     }
 }
 
-/// A stock's usable contour, its lower left corner at the origin, and
-/// whether it is an offcut.
-fn stock_contour<K: Kernel>(doc: &Document<K>, stock: &NestStock) -> Result<Vec<P2>, ApiError> {
+/// A stock's usable contour, its lower left corner at the origin.
+pub(super) fn stock_contour<K: Kernel>(
+    doc: &Document<K>,
+    stock: &NestStock,
+) -> Result<Vec<P2>, ApiError> {
     match stock {
-        NestStock::Rectangle { width, height, .. } => Ok(vec![
-            [0.0, 0.0],
-            [*width, 0.0],
-            [*width, *height],
-            [0.0, *height],
-        ]),
+        NestStock::Rectangle { width, height, .. } => {
+            let w = kerf::length(doc, width).map_err(ApiError)?;
+            let h = kerf::length(doc, height).map_err(ApiError)?;
+            Ok(vec![[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]])
+        }
         NestStock::Offcut { sketch, region, .. } => {
             let (_, profile) = doc.profile_region(*sketch, region).ok_or_else(|| {
                 ApiError("An offcut's sketch profile is gone: draw it again.".to_owned())
@@ -516,8 +537,40 @@ fn sheets_start<K: Kernel>(doc: &Document<K>) -> [f64; 3] {
     ]
 }
 
-/// A nest's layout (see the module's text).
-fn lay_out<K: Kernel>(doc: &Document<K>, nest: &CamNest) -> Result<NestLayout, ApiError> {
+/// A nest whose lengths are worked out as numbers, checked again as such.
+fn worked_lengths<K: Kernel>(doc: &Document<K>, nest: &CamNest) -> Result<CamNest, String> {
+    let mut worked = nest.clone();
+    for (value, kind) in worked.values_mut() {
+        *value = CamValue::Number(value.evaluate(doc.parameters(), kind)?);
+    }
+    worked.check()?;
+    Ok(worked)
+}
+
+/// The lengths of a nest worked out ([`worked_lengths`]), in the order of
+/// its values.
+fn numbers(worked: &CamNest) -> Vec<f64> {
+    worked
+        .values()
+        .into_iter()
+        .filter_map(|(value, _)| number(value))
+        .collect()
+}
+
+fn number(value: &CamValue) -> Option<f64> {
+    match value {
+        CamValue::Number(number) => Some(*number),
+        CamValue::Expression(_) => None,
+    }
+}
+
+/// A nest's layout (see the module's text), and how much of each sheet its
+/// parts cover, 0 to 1.
+fn lay_out<K: Kernel>(
+    doc: &Document<K>,
+    given: &CamNest,
+) -> Result<(NestLayout, Vec<f64>), ApiError> {
+    let nest = &worked_lengths(doc, given).map_err(ApiError)?;
     let contours: Vec<Vec<P2>> = nest
         .stocks
         .iter()
@@ -549,6 +602,8 @@ fn lay_out<K: Kernel>(doc: &Document<K>, nest: &CamNest) -> Result<NestLayout, A
     // No part worked out: no sheet, every part listed with why.
     let thickness = nest
         .thickness
+        .as_ref()
+        .and_then(number)
         .or_else(|| common_thickness(&thicknesses))
         .unwrap_or(0.0);
     for (i, w) in worked.iter_mut().enumerate() {
@@ -561,7 +616,7 @@ fn lay_out<K: Kernel>(doc: &Document<K>, nest: &CamNest) -> Result<NestLayout, A
                 copies: nest.parts[i].count,
                 kind: NestIssueKind::Thickness,
                 message: format!(
-                    "The part is {} thick; the job's stock is {}.",
+                    "The component is {} thick; the job's stock is {}.",
                     length_with_unit(part.high - part.low, unit),
                     length_with_unit(thickness, unit)
                 ),
@@ -588,13 +643,18 @@ fn lay_out<K: Kernel>(doc: &Document<K>, nest: &CamNest) -> Result<NestLayout, A
                 polygon: w.polygon.clone(),
                 angles: nesting::grain_angles(w.grain, grains[0]),
                 shape: i,
+                // The router cuts the sheet's parts in no set order, so no
+                // part lies in the hole of another, which may be loose by
+                // then.
+                holes: Vec::new(),
+                margin: 0.0,
             });
             owners.push(i);
         }
     }
     let rules = NestRules {
-        spacing: nest.spacing,
-        edge: nest.edge,
+        spacing: number(&nest.spacing).unwrap_or_default(),
+        edge: number(&nest.edge).unwrap_or_default(),
     };
     let stocks: Vec<nesting::NestStock> = nest
         .stocks
@@ -611,10 +671,22 @@ fn lay_out<K: Kernel>(doc: &Document<K>, nest: &CamNest) -> Result<NestLayout, A
         .collect();
     let result = if !nest.places.is_empty() {
         fixed_places(nest, &items, &owners)
-    } else if mixed {
-        nest_by_grain(&items, &worked, &owners, &stocks, &grains, rules)
     } else {
-        nesting::nest(&items, &stocks, rules)
+        // One that takes long runs in the application's job: it shows how
+        // far it has come and its Cancel stops it.
+        let name = |item: usize| {
+            worked[owners[item]]
+                .as_ref()
+                .map(|w| w.name.clone())
+                .unwrap_or_default()
+        };
+        packing::watched(doc, name, |watch| {
+            if mixed {
+                nest_by_grain(&items, &worked, &owners, &stocks, &grains, rules, watch)
+            } else {
+                nesting::nest_watched(&items, &stocks, rules, watch)
+            }
+        })?
     };
 
     // The sheets, side by side right of the design.
@@ -652,13 +724,19 @@ fn lay_out<K: Kernel>(doc: &Document<K>, nest: &CamNest) -> Result<NestLayout, A
             .then(ta[0].total_cmp(&tb[0]))
     });
     let mut copies = Vec::new();
-    let mut numbers = vec![0usize; total];
+    let mut keys = vec![0usize; total];
+    let mut covered = vec![0.0; total];
     for p in placed {
         let part = owners[p.item];
         let Some(w) = &worked[part] else {
             continue;
         };
-        numbers[p.sheet] += 1;
+        keys[p.sheet] += 1;
+        covered[p.sheet] += w
+            .loops
+            .iter()
+            .map(|l| nesting::polygon_area(l))
+            .sum::<f64>();
         let sheet = &sheets[p.sheet];
         let (s, c) = p.degrees.to_radians().sin_cos();
         let o = sheet.origin;
@@ -668,7 +746,7 @@ fn lay_out<K: Kernel>(doc: &Document<K>, nest: &CamNest) -> Result<NestLayout, A
         };
         let source = &nest.parts[part];
         copies.push(NestCopy {
-            key: format!("{}-{}", sheet.id, numbers[p.sheet]),
+            key: format!("{}-{}", sheet.id, keys[p.sheet]),
             part,
             body: source.body,
             occurrence: source.occurrence.clone(),
@@ -697,12 +775,12 @@ fn lay_out<K: Kernel>(doc: &Document<K>, nest: &CamNest) -> Result<NestLayout, A
         let (kind, message) = match why {
             Unplaced::FitsNoStock => (
                 NestIssueKind::FitsNoStock,
-                "The part fits on none of the stock, with its grain and the edge clearance."
+                "The component fits on none of the stock, with its grain and the edge clearance."
                     .to_owned(),
             ),
             Unplaced::NoStockLeft => (
                 NestIssueKind::NoStockLeft,
-                "The stock the part fits on has run out.".to_owned(),
+                "The stock the component fits on has run out.".to_owned(),
             ),
         };
         issues.push(NestIssue {
@@ -714,12 +792,153 @@ fn lay_out<K: Kernel>(doc: &Document<K>, nest: &CamNest) -> Result<NestLayout, A
         });
     }
     issues.sort_by_key(|i| i.part);
-    Ok(NestLayout {
+    let used = sheets
+        .iter()
+        .zip(covered)
+        .map(|(sheet, covered)| {
+            let whole = nesting::polygon_area(&sheet.contour).abs();
+            if whole > 0.0 { covered / whole } else { 0.0 }
+        })
+        .collect();
+    // Numbers cannot change by themselves: only a nest with an expression
+    // keeps what its lengths were.
+    let follows = given.values().iter().any(|(v, _)| number(v).is_none());
+    let layout = NestLayout {
         thickness,
         sheets,
         copies,
         issues,
-    })
+        lengths: if follows { numbers(nest) } else { Vec::new() },
+    };
+    Ok((layout, used))
+}
+
+/// How large a copy of a nest is now where the layout places it: its
+/// length, width and thickness, mm. None when its body is gone or cannot
+/// be measured.
+fn copy_size<K: Kernel>(doc: &Document<K>, copy: &NestCopy) -> Option<[f64; 3]> {
+    let shape = doc.body_shape(copy.body)?;
+    // Its turn on the sheet taken back, its box lies along its outline's.
+    let (s, c) = (-copy.rotation).to_radians().sin_cos();
+    let back = Transform {
+        linear: [[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]],
+        translation: [0.0; 3],
+    };
+    let lying = back.after(&copy.placement);
+    let mut fp = Fingerprint::new("nest-copy-size-v1");
+    fp.str(&copy.body.to_string())
+        .u128(doc.body_version(copy.body).unwrap_or(0));
+    for v in lying.linear.iter().flatten().chain(&lying.translation) {
+        fp.f64(*v);
+    }
+    let key = fp.finish();
+    if let Some(size) = doc.drawing_cache().copy_size(key) {
+        return Some(size);
+    }
+    let kernel = doc.kernel();
+    let turned = kernel.transform_shape(shape, &lying, None).ok()?;
+    let b = kernel.bounding_box(&turned).ok().flatten()?;
+    let [x, y, z]: [f64; 3] = std::array::from_fn(|k| b.max[k] - b.min[k]);
+    let size = [x.max(y), x.min(y), z];
+    doc.drawing_cache().keep_copy_size(key, size);
+    Some(size)
+}
+
+/// Why a nest's layout is out of date with the design, in words; empty when
+/// it is not.
+fn out_of_date<K: Kernel>(doc: &Document<K>, nest: &CamNest) -> Vec<&'static str> {
+    let mut why = Vec::new();
+    if !nest.layout.lengths.is_empty() {
+        match worked_lengths(doc, nest) {
+            Ok(worked) => {
+                let now = numbers(&worked);
+                let then = &nest.layout.lengths;
+                if now.len() != then.len()
+                    || now.iter().zip(then).any(|(a, b)| (a - b).abs() > SAME)
+                {
+                    why.push("A length the components were nested with has changed.");
+                }
+            }
+            Err(_) => why.push("A length of the nest cannot be worked out any more."),
+        }
+    }
+    // One copy of each part, the others are the same; a body that is not
+    // there at the timeline marker has no size to compare.
+    let changed = (0..nest.parts.len())
+        .filter_map(|part| nest.layout.copies.iter().find(|c| c.part == part))
+        .any(|copy| {
+            copy_size(doc, copy).is_some_and(|now| {
+                (0..3).any(|k| {
+                    let room = if k < 2 {
+                        TOLERANCE.max(OUTLINE_SHARE * copy.size[k])
+                    } else {
+                        TOLERANCE
+                    };
+                    (now[k] - copy.size[k]).abs() > room
+                })
+            })
+        });
+    if changed {
+        why.push("A component has another size than when it was nested.");
+    }
+    why
+}
+
+/// The `cam_nests` query: every nest as kept with its sheets' setups, its
+/// lengths worked out as `lengths` (null for one that cannot be) and why it
+/// is out of date (mitcad#7222).
+pub(crate) fn nests_json<K: Kernel>(doc: &Document<K>) -> Value {
+    let mut answer = doc.cam_nests_json();
+    let length = |value: &CamValue| json!(kerf::length(doc, value).ok());
+    for (value, nest) in answer["nests"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .zip(&doc.cam().nests)
+    {
+        let stocks: Vec<Value> = nest
+            .stocks
+            .iter()
+            .map(|stock| match stock {
+                NestStock::Rectangle { width, height, .. } => {
+                    json!([length(width), length(height)])
+                }
+                NestStock::Offcut { .. } => Value::Null,
+            })
+            .collect();
+        value["lengths"] = json!({
+            "stocks": stocks,
+            "spacing": length(&nest.spacing),
+            "edge": length(&nest.edge),
+            "thickness": nest.thickness.as_ref().map(length),
+        });
+        value["out_of_date"] = json!(out_of_date(doc, nest));
+    }
+    answer
+}
+
+/// Marks the setups of nests that are out of date in the `cam_setups`
+/// query's answer: `out_of_date` in the setup's `nest`, why in words.
+pub(crate) fn mark_setups<K: Kernel>(doc: &Document<K>, answer: &mut Value) {
+    let old: Vec<(u32, Vec<&'static str>)> = doc
+        .cam()
+        .nests
+        .iter()
+        .map(|nest| (nest.id, out_of_date(doc, nest)))
+        .filter(|(_, why)| !why.is_empty())
+        .collect();
+    if old.is_empty() {
+        return;
+    }
+    for setup in answer["setups"].as_array_mut().into_iter().flatten() {
+        let Some(nest) = setup.get_mut("nest").and_then(Value::as_object_mut) else {
+            continue;
+        };
+        let id = nest.get("nest").and_then(Value::as_u64);
+        if let Some((_, why)) = old.iter().find(|(n, _)| Some(u64::from(*n)) == id) {
+            nest.insert("out_of_date".to_owned(), json!(why));
+        }
+    }
 }
 
 /// The middle of an outline's box, in the outline's coordinates.
@@ -790,7 +1009,7 @@ fn fixed_places(nest: &CamNest, items: &[NestItem], owners: &[usize]) -> nesting
 /// Nests on stocks of two grains: the stocks of each grain in turn (the
 /// offcuts' grain first, then the order the stocks are given), the copies
 /// left over by one grain tried on the next, each copy turned to lie
-/// along its stock's grain.
+/// along its stock's grain. None when `watch` stopped it.
 fn nest_by_grain(
     items: &[NestItem],
     worked: &[Option<Worked>],
@@ -798,7 +1017,8 @@ fn nest_by_grain(
     stocks: &[nesting::NestStock],
     grains: &[f64],
     rules: NestRules,
-) -> nesting::NestResult {
+    watch: &dyn Fn(NestStep) -> bool,
+) -> Option<nesting::NestResult> {
     let mut order: Vec<f64> = Vec::new();
     for (k, g) in grains.iter().enumerate() {
         if stocks[k].offcut && !order.iter().any(|o| (o - g).abs() < 1e-9) {
@@ -826,7 +1046,15 @@ fn nest_by_grain(
                 ..items[*i].clone()
             })
             .collect();
-        let result = nesting::nest(&sub_items, &sub_stocks, rules);
+        // Its steps among all the copies: those placed before are done.
+        let before = items.len() - left.len();
+        let result = nesting::nest_watched(&sub_items, &sub_stocks, rules, &|step| {
+            watch(NestStep {
+                done: before + step.done,
+                total: items.len(),
+                item: step.item.map(|i| left[i]),
+            })
+        })?;
         let base = out.sheets.len();
         out.sheets.extend(result.sheets.iter().map(|k| kinds[*k]));
         for p in &result.placed {
@@ -858,7 +1086,7 @@ fn nest_by_grain(
     }
     out.unplaced = last_reasons;
     out.placed.sort_by_key(|p| (p.sheet, p.item));
-    out
+    Some(out)
 }
 
 /// A length with its unit's symbol.
@@ -874,7 +1102,7 @@ fn export_pdf<K: Kernel>(doc: &Document<K>, id: u32, path: &str) -> Result<Value
         .ok_or_else(|| ApiError("There is no such nest.".to_owned()))?;
     if nest.layout.sheets.is_empty() {
         return Err(ApiError(
-            "The nest has no sheet: nest its parts first.".to_owned(),
+            "The nest has no sheet: nest its components first.".to_owned(),
         ));
     }
     let unit = doc.parameters().context().default_length_unit;
@@ -908,7 +1136,7 @@ fn nest_pages<K: Kernel>(
             part.face = Some(copy.face.clone());
             let changed = || {
                 ApiError(
-                    "A part changed since it was nested: nest the parts again before writing the PDF."
+                    "A component changed since it was nested: nest the components again before writing the PDF."
                         .to_owned(),
                 )
             };

@@ -1,0 +1,43 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding that ends at a corner between two faces of one round surface, their
+common edge taken for a seam (mitcad#7354).
+
+A round boss with a web beside it and a channel cut along the web up to the
+boss, by a body bounded by a whole cylinder of its own whose seam lies in the
+channel's end: merged, one half of that end stays a face of its own beside the
+boss's side. The two faces lie on one surface object, and the arc between them,
+which ends at the corner of one of the channel's rims, has a curve on it for
+each of them, a period apart. BRep_Tool::IsClosed calls such an edge closed on
+that surface, as it does a seam.
+
+ChFi3d_CoutureOnVertex took it for the seam of a face at the corner. A seam
+counts as one more face there, so PerformIntersectionAtEnd looked for three
+faces at the end where there are two: past the second one there is no further
+edge, "Failed to find edge". The corner of the mirrored rim has no such edge:
+the other half of the end is one face with the boss's side.
+
+A seam of a face is now an edge that the face uses on both of its sides
+(BRepTools::IsReallyClosed), as ChFi3d_Couture asks since 3304. With the two
+faces counted, the end is cut on one of them, as for any two faces that go on
+smoothly from one another at the corner. PerformMoreThreeCorner, the other
+caller, asks the same way.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 106af021..8c643cc1 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -11800,7 +11800,11 @@ void ChFi3d_CoutureOnVertex(const TopoDS_Face&   F,
+     TopoDS_Shape aLocalShape = TopoDS_Shape(MapE1(i));
+     Ecur                     = TopoDS::Edge(aLocalShape);
+     //      Ecur=TopoDS::Edge(TopoDS_Shape (MapE1(i)));
+-    if (BRep_Tool::IsClosed(Ecur, Surf, Loc))
++    // (A seam of F, as in ChFi3d_Couture: an edge F uses on both sides. An
++    // edge between two faces of one surface object, their curves of it a
++    // period apart, is closed on that surface too, and no face's seam,
++    // mitcad#7354.)
++    if (BRep_Tool::IsClosed(Ecur, Surf, Loc) && BRepTools::IsReallyClosed(Ecur, F))
+     {
+       TopoDS_Vertex Vf, Vl;
+       TopExp::Vertices(Ecur, Vf, Vl);

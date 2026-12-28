@@ -197,7 +197,7 @@ QStringList describe(const QVector<Output>& outputs) {
       }
       break;
     case Output::State::Written:
-      state = QStringLiteral("written");
+      state = output.note.isEmpty() ? QStringLiteral("written") : QStringLiteral("written; %1").arg(output.note);
       break;
     case Output::State::Failed:
       state = QStringLiteral("failed: %1").arg(output.error);

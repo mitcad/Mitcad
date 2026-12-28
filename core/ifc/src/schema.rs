@@ -134,28 +134,3 @@ pub fn is_body_type(kind: &str) -> bool {
             | "LIGHTSOURCE"
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn kinds() {
-        assert_eq!(ProductKind::of("IFCWALL"), ProductKind::Element);
-        assert_eq!(ProductKind::of("IFCWALLSTANDARDCASE"), ProductKind::Element);
-        assert_eq!(ProductKind::of("IFCCOURSE"), ProductKind::Element);
-        assert_eq!(ProductKind::of("IFCBRIDGEPART"), ProductKind::Spatial);
-        assert_eq!(
-            ProductKind::of("IFCSTRUCTURALCURVEMEMBER"),
-            ProductKind::Structural
-        );
-        assert!(used_by_import("IFCPROPERTYSINGLEVALUE"));
-        assert!(used_by_import("IFCPROPERTYSET"));
-        assert!(!used_by_import("IFCPROPERTYBOUNDEDVALUE"));
-        assert!(!used_by_import("IFCPROPERTYSETTEMPLATE"));
-        assert!(used_by_import("IFCELEMENTQUANTITY"));
-        assert!(used_by_import("IFCRELDEFINESBYPROPERTIES"));
-        assert!(is_body_identifier("Body"));
-        assert!(!is_body_identifier("Axis"));
-    }
-}

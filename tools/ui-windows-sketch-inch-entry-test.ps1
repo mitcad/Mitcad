@@ -35,7 +35,7 @@ $env:MITCAD_TEST_STEP_MS = '100'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/sketch-inch-entry.mitcad-ui'
 Ui-StartApp 'sketch-inch-entry' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle
-if (-not $script:UiProcess.WaitForExit(120000)) { Ui-Fail 'sketch values in inches driver timed out' }
+if (-not $script:UiProcess.WaitForExit(75000)) { Ui-Fail 'sketch values in inches driver timed out' }
 $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "sketch values in inches driver failed (exit code $exitCode)"
@@ -51,7 +51,7 @@ $env:MITCAD_START_PAGE = '1'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/sketch-inch-default-units.mitcad-ui'
 Ui-StartApp 'sketch-inch-default-units' @('--ui=qt', '--no-mcp')
 $null = $script:UiProcess.Handle
-if (-not $script:UiProcess.WaitForExit(120000)) { Ui-Fail 'default units driver timed out' }
+if (-not $script:UiProcess.WaitForExit(75000)) { Ui-Fail 'default units driver timed out' }
 $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "default units driver failed (exit code $exitCode)"

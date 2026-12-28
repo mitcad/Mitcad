@@ -1,0 +1,22 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-parameter-links.mitcad-ui (mitcad#7410): the user parameter Width = 20 mm and Sketch1 on XY with lines along X from x = 0, 10 mm apart from y = 0 up, each with its length as a dimension whose value is 4 mm above the line: c1 k1 = 20 (d1, a number), c4 k2 = Width, c7 k3 = 12 and c10 k4 = 15 (numbers), c13 k5 driven, 18 long, c16 k6 = Width / 2, c19 k7 = 25 named Leg; and a line c22 held horizontal at (50, -20), whose symbol is away from the values and which leaves the view room below them."},
+  {"cmd": "add_parameter", "name": "Width", "expression": "20 mm"},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [20, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 10], "end": [20, 10]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 20], "end": [12, 20]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 30], "end": [15, 30]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 40], "end": [18, 40]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 50], "end": [10, 50]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 60], "end": [25, 60]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [50, -20], "end": [60, -20]},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "length", "line": "c1"}, "value": 20, "text": [10, 4]},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "length", "line": "c4"}, "value": "Width", "text": [10, 14]},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "length", "line": "c7"}, "value": 12, "text": [10, 24]},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "length", "line": "c10"}, "value": 15, "text": [10, 34]},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "length", "line": "c13"}, "driven": true, "text": [10, 44]},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "length", "line": "c16"}, "value": "Width / 2", "text": [10, 54]},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "length", "line": "c19"}, "value": "Leg = 25 mm", "text": [10, 64]},
+  {"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": {"type": "horizontal", "line": "c22"}}
+]

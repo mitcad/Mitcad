@@ -56,6 +56,11 @@ namespace mitcad {
 //   that only changes a drawing (tools/ui-drawings-test.sh: the hover's
 //   question while a redo runs, mitcad#753). Also a job in the background
 //   ("bed plan": Send to Slicer's, tools/ui-print-bed-test.sh, mitcad#1121).
+// - MITCAD_TEST_JOB_HOLD=<label>=<file>: for tests, the job in the
+//   background named <label> is held on the worker after its work while
+//   <file> exists, until it gives way (is cancelled), so that a test can
+//   start something else while the job still runs ("bed plan", mitcad#7183,
+//   tools/ui-print-settings-test.sh).
 // - MITCAD_COMPUTE_INLINE=1: jobs run on the UI thread, with the same
 //   progress and cancel in the model but without waiting for them (no
 //   dialog, no drawing meanwhile): for a debugger, or to compare.
@@ -140,6 +145,14 @@ inline int testJobSleep(const QString& label) {
   return sleeps.value(label, 0);
 }
 
+// The file that holds the job named `label` (MITCAD_TEST_JOB_HOLD), empty
+// for none.
+inline QString testJobHold(const QString& label) {
+  static const QString spec = qEnvironmentVariable("MITCAD_TEST_JOB_HOLD");
+  const qsizetype equals = spec.indexOf(QLatin1Char('='));
+  return equals > 0 && spec.left(equals) == label ? spec.mid(equals + 1) : QString();
+}
+
 inline bool computeInline() {
   static const bool inlined = qEnvironmentVariableIntValue("MITCAD_COMPUTE_INLINE") != 0;
   return inlined;
@@ -155,20 +168,40 @@ inline int testAutosaveSeconds() {
 // /proc/thread-self/schedstat; -1 elsewhere or where the system does not
 // tell it. A UI test's goal for a stage takes off the time a loaded machine
 // gave the window's thread to other work (tools/ui-dense-dxf-test.sh).
-inline double processorWaitMs() {
+//
+// Its first field is the time the thread ran. What neither of them has, of a
+// step's time, the thread was blocked: waiting for the software renderer's
+// threads or for another one (mitcad#6489).
+struct ProcessorTimes {
+  double ranMs = -1.0;
+  double waitedMs = -1.0;
+  bool known() const { return ranMs >= 0.0 && waitedMs >= 0.0; }
+};
+
+inline ProcessorTimes processorTimes() {
+  ProcessorTimes times;
 #ifdef Q_OS_LINUX
   QFile file(QStringLiteral("/proc/thread-self/schedstat"));
   if (!file.open(QIODevice::ReadOnly)) {
-    return -1.0;
+    return times;
   }
   const QList<QByteArray> fields = file.readAll().simplified().split(' ');
-  bool ok = false;
-  const qulonglong ns = fields.size() >= 2 ? fields.at(1).toULongLong(&ok) : 0;
-  return ok ? static_cast<double>(ns) / 1.0e6 : -1.0;
-#else
-  return -1.0;
+  if (fields.size() < 2) {
+    return times;
+  }
+  bool ranRead = false;
+  bool waitedRead = false;
+  const qulonglong ran = fields.at(0).toULongLong(&ranRead);
+  const qulonglong waited = fields.at(1).toULongLong(&waitedRead);
+  if (ranRead && waitedRead) {
+    times.ranMs = static_cast<double>(ran) / 1.0e6;
+    times.waitedMs = static_cast<double>(waited) / 1.0e6;
+  }
 #endif
+  return times;
 }
+
+inline double processorWaitMs() { return processorTimes().waitedMs; }
 
 // Logs the time from its construction to its destruction (or finish()).
 // While a UI test's driver runs it also adds the time to the step's timed

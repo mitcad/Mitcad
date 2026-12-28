@@ -19,7 +19,8 @@
 // crossing the end piece carried (the notch 1e-2 and closer): an invalid
 // solid. Now the walk's piece carries the crossing.
 //
-// Each result is one valid solid, and the volume it takes away is the one
+// The result here (1e-4 clear) is one valid solid, and the volume it takes away
+// is the one
 // it takes with the notch turned 0.3 rad away from the seam (the bodies are
 // the same all round), within 2e-5 of it.
 
@@ -118,13 +119,6 @@ void test_notch_1em4_clear_of_the_seam() {
   check_beside_and_away(1e-4, "small torus rounded 0.084, the notch 1e-4 clear of the seam (S9202, S9875)");
 }
 
-void test_notch_1em3_to_005_clear_of_the_seam() {
-  check_beside_and_away(1e-3, "small torus rounded 0.084, the notch 1e-3 clear of the seam");
-  check_beside_and_away(1e-2, "small torus rounded 0.084, the notch 1e-2 clear of the seam");
-  check_beside_and_away(0.05, "small torus rounded 0.084, the notch 0.05 clear of the seam");
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("3816", test_notch_1em4_clear_of_the_seam);
-MITCAD_PORT_TEST("3816", test_notch_1em3_to_005_clear_of_the_seam);

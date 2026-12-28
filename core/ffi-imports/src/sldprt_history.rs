@@ -37,7 +37,7 @@ use serde_json::{Value, json};
 use mitcad_import::sldprt_replay::not_kept;
 use mitcad_import::whole_import;
 use mitcad_import::{StoredBody, StoredGeometry};
-use mitcad_model::ImportBody;
+use mitcad_model::{ImportBody, Kernel};
 use mitcad_sldprt::PartFile;
 
 use crate::Document;
@@ -159,8 +159,24 @@ impl Document {
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
+        // A scale is about its body's centre of volume, which only the built
+        // body tells (mitcad#6547).
+        let centre = match bodies {
+            [body]
+                if read.bodies.len() == 1
+                    && mitcad_sldprt::history::has_scale(&part, chosen.id) =>
+            {
+                self.0
+                    .kernel()
+                    .mass_properties(&body.shape)
+                    .ok()
+                    .filter(|m| m.volume > 0.0)
+                    .map(|m| m.center.map(|v| v / 1000.0))
+            }
+            _ => None,
+        };
         let Some(design) =
-            mitcad_sldprt::history::design_of_read(&part, chosen.id, &name, Some(read))
+            mitcad_sldprt::history::design_of_measured(&part, chosen.id, &name, Some(read), centre)
         else {
             // A tree kept in a form not read yet says so (mitcad#5441).
             return (
@@ -266,6 +282,8 @@ impl Document {
             verify: true,
             fallback: true,
             compare: true,
+            // The replay is kept only where its bodies are the stored ones.
+            compare_many_faces: true,
             undo_label: Some(label.to_owned()),
             validate: true,
             commands: Some(crate::f3d_import::import_commands()),

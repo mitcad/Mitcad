@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MIT
+# The setup sheet of an inch design with a part number (mitcad#7224), the
+# first input script of tools/ui-cam-setup-sheet-test.sh on
+# tools/ui-scripts/cam-setup-sheet-inch.json. The runner sets
+# MITCAD_TEST_WORK to the folder of the pages and looks into them.
+#
+#   1. Setup Sheet… on the saved design: saved.html;
+#   2. Post Process… in the setup's inches: posted.ngc with its sheet
+#      beside it;
+#   3. Setup Sheet… again, the design now with a change saved nowhere (the
+#      post it remembers): unsaved.html.
+expect-ever 'View area'
+wait-idle
+# The rows on every screen: Collapse All, then the folder.
+wait-log '^Browser opened (folded|expanded): ' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/CAM at '
+wait-log '^Browser row expanded: Root/CAM$' 10
+wait-idle
+
+# 1. Of the saved design.
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1 at ' 'Setup Sheet…'
+focus-dialog '^Save Setup Sheet$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/saved.html"
+key Return
+wait-log '^CAM setup sheet written: .*/saved[.]html$' 30
+wait-log '^Open URL [(]test, not opened[)]: .*/saved[.]html$'
+expect-file "${MITCAD_TEST_WORK}/saved.html"
+wait-idle
+
+# 2. With the program.
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: .*up_to_date$' 60
+wait-idle
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+wait-log '^CAM post dialog: setup Setup 1, linuxcnc, inches$'
+button '^Post'
+focus-dialog '^Save G-code$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/posted.ngc"
+key Return
+wait-log '^CAM post written: .*posted[.]ngc: linuxcnc, inches, [1-9][0-9]* lines$' 30
+expect-file "${MITCAD_TEST_WORK}/posted - setup sheet.html" 30
+wait-idle
+
+# 3. The design remembers the post, and is not saved.
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1 at ' 'Setup Sheet…'
+focus-dialog '^Save Setup Sheet$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/unsaved.html"
+key Return
+wait-log '^CAM setup sheet written: .*/unsaved[.]html$' 30
+expect-file "${MITCAD_TEST_WORK}/unsaved.html"
+expect-never 'TestDriver: FAIL|CAM post refused|CAM post held'
+quit

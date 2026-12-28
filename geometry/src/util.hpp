@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <new>
@@ -339,12 +340,36 @@ public:
       m_outer->progressed();
     }
   }
+  void failed_so_far(const std::string& failure) const noexcept override {
+    if (m_outer != nullptr) {
+      m_outer->failed_so_far(failure);
+    }
+  }
   bool outer_cancelled() const noexcept { return m_outer != nullptr && m_outer->cancel_requested(); }
   bool expired() const noexcept { return std::chrono::steady_clock::now() >= m_until; }
 
 private:
   const CancelSource* m_outer;
   std::chrono::steady_clock::time_point m_until;
+};
+
+// While it lives, the failure this thread's operation stands at: it goes on
+// with another way, and fails with `failure` should that fail too
+// (note_failure, mitcad#7098). Only a failure in MitCad's own words is told
+// (not a Standard_Failure's text, nor an empty one), and one told by an
+// operation round this one stays: that is what the whole fails with.
+class FailureSoFar {
+public:
+  explicit FailureSoFar(const std::exception_ptr& failure);
+  explicit FailureSoFar(const std::string& failure);
+  ~FailureSoFar();
+  FailureSoFar(const FailureSoFar&) = delete;
+  FailureSoFar& operator=(const FailureSoFar&) = delete;
+
+private:
+  void tell(const std::string& failure);
+
+  bool m_told = false;
 };
 
 // Builds an OCCT algorithm as build() does, stopped once `seconds` have
@@ -411,6 +436,36 @@ constexpr double kPieceTie = 1.0e-4;
 // kPieceTie, the order is shape_key's, as before mitcad#895, so the pieces
 // of existing designs keep their numbers.
 std::vector<std::size_t> piece_order(const std::vector<TopoDS_Shape>& pieces);
+
+// What piece_order measures of a piece: its centre of mass, its size
+// (volume, area or length; 0 for a vertex) and its bounding box.
+struct PieceMeasure {
+  gp_Pnt centre;
+  double size = 0.0;
+  double xmin = 0.0, ymin = 0.0, zmin = 0.0, xmax = 0.0, ymax = 0.0, zmax = 0.0;
+};
+
+// What measuring pieces took (mitcad#7386), for a trace: how many, how many
+// of them were measured before (their measure kept by their bytes), and the
+// seconds of writing the bytes, of the mass integrals and of the boxes, of
+// all threads together.
+struct PieceWork {
+  std::size_t pieces = 0;
+  std::size_t kept = 0;
+  double bytes = 0.0;
+  double integrals = 0.0;
+  double boxes = 0.0;
+};
+
+// The measures of `pieces`, in their order, eight or more of them measured
+// on several threads (mitcad#7386: the area integral of a face of a high
+// degree reads its surface at up to 3721 points for each of its edges, and
+// the pieces of a union of wrapped copies, one after the other, took longer
+// than the union). Each is the same whatever thread measures it. Adds to
+// `work` where it is given.
+std::vector<PieceMeasure> piece_measures(const std::vector<TopoDS_Shape>& pieces, PieceWork* work = nullptr);
+// piece_order of pieces measured already.
+std::vector<std::size_t> piece_order(const std::vector<PieceMeasure>& measures);
 
 // The order of the edges, or of the vertices, that share a name: the "#k"
 // Shape gives them and the order find_edges and find_vertices list the
@@ -534,6 +589,8 @@ struct InvalidCause {
   std::string words;
   std::string detail;
   std::vector<ErrorPlace> places;
+  // The operation widened the result's edges far beyond the operands'.
+  bool widened = false;
 };
 using ExplainInvalid = std::function<InvalidCause(const CheckFinding&)>;
 // The first finding of OCCT's checker on `shape`; none where it finds the
@@ -631,8 +688,19 @@ bool inherited_faults_only(const TopoDS_Shape& result, const TopoDS_Shape& input
 // The volume of a shape by OCCT's BRepGProp, negative for a solid turned
 // inside out. (brep_import.cpp's analysed_volume_of integrates with the
 // analysis library instead, so that the import's reports agree with the
-// queries.)
+// queries.) One Gauss rule over a whole edge: for a sign, an order, a rough
+// size, not for two volumes held together within a small share of them.
 double volume_of(const TopoDS_Shape& shape);
+
+// The volume of a shape and the area of a face or faces integrated knot span
+// by knot span, the volume closed along the edges' own curves
+// (analysis::closed_volume, analysis::surface_properties): for a result taken
+// or refused by whether two of them agree. By volume_of's rule a body bounded
+// by a spline whose spans are run through at another speed each can be off by
+// several ten-thousandths, and a right result was refused for that
+// (mitcad#7186; geometry.tight-measures reads the sources for such places).
+double closed_volume_of(const TopoDS_Shape& shape);
+double spanned_area_of(const TopoDS_Shape& shape);
 
 // A compound of the shapes, also of one.
 TopoDS_Compound compound_of(const std::vector<TopoDS_Shape>& shapes);
@@ -645,5 +713,18 @@ TopoDS_Shape compound_or_single(const std::vector<TopoDS_Shape>& shapes);
 // contact line. Every BRepFilletAPI_MakeFillet of the geometry library is
 // told so before its contours are added. Defined in dressup.cpp.
 void ride_as_asked(BRepFilletAPI_MakeFillet& maker);
+
+// The fillet feature's second builds (round_edges, dressup.cpp), for the
+// other builders of roundings (mitcad#5411: the offset of faces making the
+// roundings beside the moved faces again, round_layer): where the kernel
+// left a contour twisted at its defaults, the walk finer (kFinerWalk);
+// where a corner found no curve of an edge on a face round its vertex,
+// OCCT's tolerances tightened (kTight). Set before the contours are added.
+// Defined in dressup.cpp.
+void walk_fillet_finer(BRepFilletAPI_MakeFillet& maker);
+void tighten_fillet(BRepFilletAPI_MakeFillet& maker);
+// Whether a corner failed for want of an edge's curve on a face round its
+// vertex (the fillet feature's missing_corner_curve).
+bool fillet_corner_lacks_curve(const BRepFilletAPI_MakeFillet& maker);
 
 } // namespace mitcad::geometry::detail

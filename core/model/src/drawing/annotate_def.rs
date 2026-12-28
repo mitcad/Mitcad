@@ -642,6 +642,14 @@ pub struct ViewPick {
     /// in a view refers to takes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub along: Option<f64>,
+    /// On an angled section, the leg of its line that shows what is picked
+    /// (mitcad#6999), from 1 for the leg after the first bend; none for the
+    /// first leg and on any other view. An edge that runs across a bend is
+    /// drawn once on each leg, turned as that leg is, and this tells which
+    /// of its pieces is meant. Where that leg no longer shows it (or none
+    /// is given), the first leg that does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leg: Option<u32>,
 }
 
 /// The second edge of a pick where two edges a view draws cross
@@ -2587,7 +2595,7 @@ impl ViewAnnotation {
         if self.text_from_center && kind != AnnotationType::HoleCallout {
             return Err(
                 "this kind of annotation keeps its text from its arrow: a hole callout \
-                 keeps it from its hole's centre"
+                 keeps it from its hole's center"
                     .to_owned(),
             );
         }

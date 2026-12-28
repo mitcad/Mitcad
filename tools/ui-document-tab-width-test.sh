@@ -9,9 +9,7 @@
 # run that showed "Ba…te"). Its tab is as wide as it asks for and shows the
 # name whole right after it opened, after a switch of the theme and after a
 # change of the application font
-# (tools/ui-scripts/document-tab-width.mitcad-ui). The pictures
-# (document-tab-width-<layout>-opened.png and -font.png) are kept in the
-# test's folder (MITCAD_UI_LOG_DIR when check-all gives one).
+# (tools/ui-scripts/document-tab-width.mitcad-ui).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-document-tab-width-test.sh
@@ -32,11 +30,10 @@ unset GTK_THEME
 export MITCAD_TEST_COLOR_SCHEME=light
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/document-tab-width.mitcad-ui
-pictures=${MITCAD_UI_LOG_DIR:-$root/build}
 ui_start_display
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "--- $layout"
-  export TAB_WIDTH_LAYOUT=$layout
   ui_start_app --ui=qt --no-mcp --no-recovery --chrome="$layout" --open "$work/Baseplate.mitcad"
   for _ in $(seq 1 900); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
@@ -47,9 +44,5 @@ for layout in floating docked; do
   UI_RUNNER=""
   ui_expect_log 'TestDriver: document tab 0 whole: ' "the tab shows Baseplate whole ($layout)"
   ui_expect_log 'TestDriver: done' "the short name's tab is as wide as its name after opening, a theme and a font change ($layout)"
-  for shot in opened font; do
-    [ -s "$work/document-tab-width-$layout-$shot.png" ] &&
-      cp "$work/document-tab-width-$layout-$shot.png" "$pictures/document-tab-width-$layout-$shot.png"
-  done
 done
 ui_finish 'UI document tab width'

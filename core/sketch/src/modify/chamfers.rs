@@ -360,6 +360,7 @@ impl SketchEdit<'_> {
             let p = self.keep_corner(corner, a, b);
             (p, p)
         };
+        self.note_corner(a, b, &[line, at_a, at_b]);
         Bevel {
             line,
             at_a,

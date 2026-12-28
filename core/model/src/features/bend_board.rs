@@ -21,6 +21,7 @@ pub mod hinges;
 pub mod pairs;
 mod sections;
 mod side;
+mod timing;
 pub(super) mod wood;
 
 use std::collections::BTreeMap;
@@ -36,6 +37,7 @@ use self::hinges::{
 };
 use self::pairs::BoardPair;
 use self::sections::{Fold, either_side, turn_from, turned, wood_beside};
+use self::timing::{Part, Timing};
 use super::board_state::{BoardShape, StepKind, board_now};
 use super::face_refs::kernel_error;
 use super::finger_joint::rectangle;
@@ -354,6 +356,7 @@ fn segments<K: Kernel>(
     shape: &K::Shape,
     row: &Row,
     bends: &[Bend],
+    timing: &mut Timing,
 ) -> Result<Vec<Vec<K::Shape>>, String> {
     // Only what falls into strips is in several pieces, not a board that was
     // in several before. (Nor from a kernel that cannot count.)
@@ -405,6 +408,7 @@ fn segments<K: Kernel>(
             Err(error @ KernelError::Unsupported(_)) => return Err(kernel_error(error)),
             _ => return Err(no_longer()),
         };
+        timing.done(Part::Splits);
         let strips = pieces.len() > 2;
         let mut sides = Vec::with_capacity(pieces.len());
         for piece in &pieces {
@@ -420,6 +424,7 @@ fn segments<K: Kernel>(
             }
             sides.push(side);
         }
+        timing.done(Part::Sides);
         if sides.contains(&None) {
             // A kernel that cannot tell keeps the order it splits in.
             if pieces.len() != 2 {
@@ -602,6 +607,7 @@ fn fill<K: Kernel>(
 
 impl<K: Kernel> Evaluate<K> for BendBoardDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        let mut timing = Timing::start();
         let amounts = self.amounts(&mut |id| ctx.param(id))?;
         let first = self
             .bends
@@ -698,13 +704,15 @@ impl<K: Kernel> Evaluate<K> for BendBoardDef {
         let transforms = segment_transforms(&row, self.fixed);
         let shape = ctx.surface_body(body)?;
         kerfs_in_place(ctx, &shape, &row, &bends)?;
+        timing.done(Part::Hinges);
         // Each segment moved, and the wood turned under each hinge.
         let mut pieces = Vec::with_capacity(row.hinges.len() + 1);
         let mut wedges = Vec::with_capacity(row.hinges.len());
-        let segments = segments(ctx, &shape, &row, &bends)?;
+        let segments = segments(ctx, &shape, &row, &bends, &mut timing)?;
         for (segment, transform) in segments.iter().zip(&transforms) {
             pieces.push(pairs::all_moved(ctx.kernel, segment, transform)?);
         }
+        timing.done(Part::Moves);
         for (k, hinge) in row.hinges.iter().enumerate() {
             let bend = bend_of(&bends, hinge);
             // The segment that stays against the other, and how that turns.
@@ -712,8 +720,11 @@ impl<K: Kernel> Evaluate<K> for BendBoardDef {
             let still = (&segments[still][..], &transforms[still]);
             wedges.push(fill(ctx, k, hinge, &row, bend, turn, still)?);
         }
+        timing.done(Part::Wedges);
         let refs: Vec<&K::Shape> = pieces.iter().chain(&wedges).flatten().collect();
         let bent = ctx.unite(&refs).map_err(kernel_error)?;
+        let united = refs.len();
+        timing.done(Part::Union);
         // A kernel that cannot count solids lets the result pass.
         match ctx.kernel.solid_count(&bent) {
             Ok(1) | Err(KernelError::Unsupported(_)) => {}
@@ -726,6 +737,8 @@ impl<K: Kernel> Evaluate<K> for BendBoardDef {
             .map(|(bend, amount)| report(&bend.input, &bend.output, *amount, &row))
             .collect();
         let (mut kept, flat_is_shared) = pairs::before(ctx, body, &steps)?;
+        timing.done(Part::Rest);
+        timing.log(ctx.uid, row.hinges.len(), united);
         kept.shape = BoardShape::Bent;
         kept.pairs.push(BoardPair {
             bend_board: ctx.uid,

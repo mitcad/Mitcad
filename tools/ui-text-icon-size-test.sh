@@ -113,7 +113,9 @@ ui_start_display
 
 run floating 80 150 system
 run floating 200 80 system
-run docked 200 80 system
+if ui_layout_part docked; then
+  run docked 200 80 system
+fi
 run floating 120 120 "$FONT"
 
 ui_finish 'UI text and icon size test'

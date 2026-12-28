@@ -25,6 +25,7 @@
 #include "../OcctViewer.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/UserText.hpp"
+#include "../mcp/LogNames.hpp"
 #include "FieldClearance.hpp"
 #include "MiddlePick.hpp"
 #include "OffsetPointPick.hpp"
@@ -122,7 +123,8 @@ QString piecesHeld(const SketchModel& model, const QStringList& pieces) {
     }
   }
   for (const DimensionData& d : model.dimensions) {
-    if (on(d.refs)) {
+    // The label of an offset without a dimension holds nothing (mitcad#7206).
+    if (on(d.refs) && !d.isDerivedOffset()) {
       held << QStringLiteral("%1 %2%3").arg(d.type, d.refs.join(QLatin1Char(' ')),
                                              d.driven ? QStringLiteral(" (driven)") : QString());
     }
@@ -588,7 +590,7 @@ void replaceByDimension(SketchController& c, const QJsonObject& driving, const Q
   if (!op.run(remove) || !op.run(driving, &result)) {
     const QString reason = op.error();
     op.rollback();
-    qDebug().noquote() << QStringLiteral("Sketch conflict replace refused: %1").arg(reason);
+    qDebug().noquote() << QStringLiteral("Sketch conflict replace refused: %1").arg(logname::text(reason));
     c.error(QObject::tr("Dimension not added: %1").arg(reason));
     return;
   }
@@ -703,7 +705,7 @@ public:
       reset();
       m_c.hint(refused.isEmpty() ? QObject::tr("Sketch Dimension: these cannot be dimensioned together.") : refused);
       if (!refused.isEmpty()) {
-        qDebug().noquote() << refused;
+        qDebug().noquote() << logname::text(refused);
       }
       return;
     }
@@ -2052,7 +2054,7 @@ private:
         if (!op.run(remove) || !op.run(cmd, &result)) {
           const QString reason = op.error();
           op.rollback();
-          qDebug().noquote() << QStringLiteral("Sketch conflict replace refused: %1").arg(reason);
+          qDebug().noquote() << QStringLiteral("Sketch conflict replace refused: %1").arg(logname::text(reason));
           m_c.error(QObject::tr("Dimension not added: %1").arg(reason));
           reset();
           return;
@@ -2942,7 +2944,7 @@ bool holdEndOnCurve(SketchOp& op, const QString& type, const QStringList& picks,
                                                       {QStringLiteral("entity"), other}});
   QJsonObject result;
   if (!op.run(on, &result)) {
-    qDebug().noquote() << QStringLiteral("Constraint coincident refused: %1").arg(op.error());
+    qDebug().noquote() << QStringLiteral("Constraint coincident refused: %1").arg(logname::text(op.error()));
     return false;
   }
   made = true;
@@ -3009,7 +3011,7 @@ void replaceConstraint(SketchController& c, const QString& type, QStringList pic
         op.error().isEmpty() ? QObject::tr("the body geometry could not be projected") : op.error();
     const ConflictText conflict = op.conflict();
     op.rollback();
-    qDebug().noquote() << QStringLiteral("Sketch conflict replace refused: %1").arg(reason);
+    qDebug().noquote() << QStringLiteral("Sketch conflict replace refused: %1").arg(logname::text(reason));
     showRefusal(c, type, picks, clicks, by, false, conflict, reason);
     return;
   }
@@ -3109,7 +3111,7 @@ bool applyEach(SketchController& c, const QString& type, const QVector<QStringLi
       reason = op.error();
       refused = op.conflict();
       qDebug().noquote() << QStringLiteral("Constraint %1 refused: %2")
-                                .arg(constraint.value(QStringLiteral("type")).toString(), reason);
+                                .arg(constraint.value(QStringLiteral("type")).toString(), logname::text(reason));
       if (!shiftReplaces(refused, by, severalSets, shift)) {
         if (onCurve) {
           // Both or neither (mitcad#5277): the end goes back off the curve.
@@ -3129,7 +3131,7 @@ bool applyEach(SketchController& c, const QString& type, const QVector<QStringLi
       if (!op.run(remove) || !op.run(cmd, &result)) {
         reason = op.error();
         op.rollback();
-        qDebug().noquote() << QStringLiteral("Sketch conflict replace refused: %1").arg(reason);
+        qDebug().noquote() << QStringLiteral("Sketch conflict replace refused: %1").arg(logname::text(reason));
         c.error(QObject::tr("%1 not added: %2").arg(constraintName(type), reason));
         return false;
       }
@@ -3436,7 +3438,7 @@ public:
     // A pick the constraint does not take says why (mitcad#865).
     const QString why = pickRefusal(m_picks, entity);
     if (!why.isEmpty()) {
-      qDebug().noquote() << QStringLiteral("%1 pick %2 refused: %3").arg(name(), entity, why);
+      qDebug().noquote() << QStringLiteral("%1 pick %2 refused: %3").arg(name(), entity, logname::text(why));
       // An error, as for a selection (selectionNotTaken): with the picks so
       // far it is an incompatible set of picks (docs/ui/feedback.md).
       showRefused(QObject::tr("%1 does not take that: %2").arg(name(), why));
@@ -3695,7 +3697,7 @@ private:
   // outcome", mitcad#6428). The selection stays and the tool waits for its
   // picks.
   void selectionNotTaken(const QString& why) {
-    qDebug().noquote() << QStringLiteral("%1 does not take the selection: %2").arg(name(), why);
+    qDebug().noquote() << QStringLiteral("%1 does not take the selection: %2").arg(name(), logname::text(why));
     showRefused(QObject::tr("%1 does not take the selection: %2").arg(name(), why));
   }
 

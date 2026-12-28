@@ -19,22 +19,15 @@
 // - The line along the notch's top edge at x = -75 against the outline at
 //   z = 1000: one crossing vertex at (-75, 720.158, 1000), tolerance under
 //   1e-4 (before: the line's start (-75, 645, 1000) with 75.158).
-// - The notch cut from the extrusion (BRepAlgoAPI_Cut, exact): valid, 7
-//   faces (the side, the bottom, the top with 5 edges and the notch's 4),
-//   largest vertex and edge tolerance under 1e-4 (before: 150.158, the
-//   notch's four top corners one vertex, the top face with 2 edges).
+// The notch cut from the extrusion (before: a largest tolerance of 150.158,
+//   the notch's four top corners one vertex) is
+//   geometry.notch_flush_with_spline_top's.
 
 #include <cmath>
 #include <cstdio>
 
-#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Section.hxx>
-#include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
-#include <BRepBuilderAPI_MakeFace.hxx>
-#include <BRepBuilderAPI_MakeWire.hxx>
-#include <BRepPrimAPI_MakeBox.hxx>
-#include <BRepPrimAPI_MakePrism.hxx>
 #include <BRep_Tool.hxx>
 #include <BndLib_Add3dCurve.hxx>
 #include <Bnd_Box.hxx>
@@ -44,7 +37,6 @@
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <gp_Pnt.hxx>
-#include <gp_Vec.hxx>
 
 #include "port_test.hpp"
 
@@ -70,14 +62,6 @@ occ::handle<Geom_BSplineCurve> outline(double z) {
     mults.SetValue(i, 1);
   }
   return new Geom_BSplineCurve(poles, knots, mults, 3, true);
-}
-
-// The outline extruded 1000 up.
-TopoDS_Shape extrusion() {
-  const TopoDS_Edge edge = BRepBuilderAPI_MakeEdge(outline(0.0));
-  const TopoDS_Wire wire = BRepBuilderAPI_MakeWire(edge);
-  const TopoDS_Face face = BRepBuilderAPI_MakeFace(wire, true);
-  return BRepPrimAPI_MakePrism(face, gp_Vec(0.0, 0.0, 1000.0)).Shape();
 }
 
 // The outline's parameter where it crosses x = -75 near its top.
@@ -143,45 +127,7 @@ void test_line_across_the_outline() {
   CHECK(vertices == 1);
 }
 
-void test_notch_flush_with_the_top() {
-  const TopoDS_Shape body  = extrusion();
-  const TopoDS_Shape notch = BRepPrimAPI_MakeBox(gp_Pnt(-75.0, 645.0, 500.0), 150.0, 150.0, 500.0).Shape();
-  BRepAlgoAPI_Cut    cut(body, notch);
-  CHECK(cut.IsDone() && !cut.HasErrors());
-  if (!cut.IsDone()) {
-    return;
-  }
-  const TopoDS_Shape& result = cut.Shape();
-  CHECK(port::valid(result));
-  CHECK(port::count_of(result, TopAbs_SOLID) == 1);
-  CHECK(port::count_of(result, TopAbs_FACE) == 7);
-  const double tolerance = port::max_tolerance(result);
-  std::printf("the notch flush with the top: %d faces, largest tolerance %.3g\n",
-              port::count_of(result, TopAbs_FACE), tolerance);
-  CHECK(tolerance < 1e-4);
-  // The top (z = 1000) with 5 edges, and the notch's 4 faces within its box.
-  int tops = 0;
-  int notch_faces = 0;
-  for (TopExp_Explorer f(result, TopAbs_FACE); f.More(); f.Next()) {
-    Bnd_Box box;
-    BRepBndLib::AddOptimal(f.Current(), box, false, false);
-    double xlo = 0.0, ylo = 0.0, zlo = 0.0, xhi = 0.0, yhi = 0.0, zhi = 0.0;
-    box.Get(xlo, ylo, zlo, xhi, yhi, zhi);
-    (void)zhi;
-    if (zlo > 1000.0 - 1e-3) {
-      ++tops;
-      CHECK(port::count_of(f.Current(), TopAbs_EDGE) == 5);
-    }
-    if (xlo > -75.0 - 1e-3 && xhi < 75.0 + 1e-3 && ylo > 645.0 - 1e-3 && yhi < 795.0 + 1e-3 && zlo > 500.0 - 1e-3) {
-      ++notch_faces;
-    }
-  }
-  CHECK(tops == 1);
-  CHECK(notch_faces == 4);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("4249", test_box_of_a_short_range);
 MITCAD_PORT_TEST("4249", test_line_across_the_outline);
-MITCAD_PORT_TEST("4249", test_notch_flush_with_the_top);

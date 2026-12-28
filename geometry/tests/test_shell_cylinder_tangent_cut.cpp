@@ -7,7 +7,7 @@
 // ends, cut with Extrude, then Shell with its defaults (Inside 2 mm,
 // Tangent Chain on). The fifth, `reported`, is the reporter's own body
 // (below), rebuilt from its design's numbers so that it runs without the
-// design; cli.shell_notched_cup_reported shells the design itself.
+// design.
 //
 // The body, made with MitCad's Extrude and Cut: a cylinder of radius 20 and
 // 30 high about Z, its circle's seam at `seam` radians from X. The cut's
@@ -29,11 +29,12 @@
 // face onto the whole side), Sharp and Rounded; the flat alone removed,
 // Sharp. Each shell ends within 30 s (times MITCAD_TEST_TIME_SCALE), with
 // either a valid wall (hollow at (-5, 0, 15), solid in the bottom wall at
-// (-5, 0, 1), and where the side is kept, solid in the side's wall at
-// (-19, 0, 15)) or an error in words (no names of the geometry kernel's
-// classes). The ctest runs with MITCAD_SHELL_TRACE, so that a slow step
-// shows in its output with its time (and a step that never ends by its
-// line `step <what>: begins` with no end after it).
+// (-5, 0, 1), where the side is kept, solid in the side's wall at
+// (-19, 0, 15), and open at the removed face) or, in the settings no wall is
+// built for yet (Today::Open below), an error in words (no names of the
+// geometry kernel's classes). The ctest runs with MITCAD_SHELL_TRACE, so
+// that a slow step shows in its output with its time (and a step that never
+// ends by its line `step <what>: begins` with no end after it).
 //
 // The reporter's body (`reported`; its design is in github-1750/ under
 // MITCAD_MITCAD_REPORTED): a cup, a cylinder of radius 65.863 and 109 high
@@ -51,16 +52,17 @@
 // the notch's sides took 22 to 82 s before OCCT port patch 5467) with a
 // valid wall (hollow in the cup's wall at (50, 0, 60) and under the floor at
 // (20, 0, 20); solid in the outer side's and the pocket side's walls, and in
-// the top's, the floor's and the bottom's where they are kept). The Sharp
-// walls that keep the notch's sides were refused before OCCT port patch 6287
-// (mitcad#6287) and are held to their volume, integrated from the body's
-// numbers. Only the notch's round removed with Tangent Chain, Rounded, may
-// still end in an error in words instead.
+// the top's, the floor's and the bottom's where they are kept; open at the
+// removed face). The Sharp walls that keep the notch's sides were refused
+// before OCCT port patch 6287 (mitcad#6287) and are held to their volume,
+// integrated from the body's numbers. Only the notch's round removed with
+// Tangent Chain, Rounded, may still end in an error in words instead.
 
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -238,8 +240,14 @@ bool in_words(const std::string& message) {
   return true;
 }
 
+// Whether a setting's wall is built today: one that is and comes back
+// refused fails the test; where none is built yet, a wall or a refusal in
+// words passes.
+enum class Today { Built, Open };
+
+// `opening`: a point in the removed face's wall, were it kept: not solid.
 void shell_case(const Part& part, const Shape& body, const char* what, int removed, bool rounded, bool chain,
-                bool side_kept) {
+                bool side_kept, const gp_Pnt& opening, Today today) {
   ShellSpec spec;
   spec.faces = {body.face_names(removed).front()};
   spec.inside = kWall;
@@ -259,6 +267,7 @@ void shell_case(const Part& part, const Shape& body, const char* what, int remov
   std::fflush(stdout);
   CHECK(mitcad::test_time::within(seconds, kWithin, std::string(part.name) + ", " + what));
   if (!wall) {
+    CHECK(today == Today::Open);
     CHECK(in_words(said));
     return;
   }
@@ -267,6 +276,7 @@ void shell_case(const Part& part, const Shape& body, const char* what, int remov
   const double volume = volume_of(made);
   CHECK(volume > 0.0 && volume < volume_of(body.occt()));
   CHECK(!inside(made, gp_Pnt(-5.0, 0.0, 15.0)));
+  CHECK(!inside(made, opening));
   CHECK(inside(made, gp_Pnt(-5.0, 0.0, 0.5 * kWall)));
   if (side_kept) {
     CHECK(inside(made, gp_Pnt(-kRadius + 0.5 * kWall, 0.0, 15.0)));
@@ -287,11 +297,16 @@ void run(const Part& part) {
   if (top < 0 || flat < 0) {
     return;
   }
-  shell_case(part, *body, "the top removed, Sharp", top, false, true, true);
-  shell_case(part, *body, "the top removed, Rounded", top, true, true, true);
-  shell_case(part, *body, "the flat removed with Tangent Chain, Sharp", flat, false, true, false);
-  shell_case(part, *body, "the flat removed with Tangent Chain, Rounded", flat, true, true, false);
-  shell_case(part, *body, "the flat alone removed, Sharp", flat, false, false, true);
+  const gp_Pnt under_top(-5.0, 0.0, kHeight - 0.5 * kWall);
+  const gp_Pnt behind_flat(kFlat - 0.5 * kWall, 0.0, 22.0);
+  const Today chain_sharp = part.floor < 0.0 ? Today::Built : Today::Open;
+  shell_case(part, *body, "the top removed, Sharp", top, false, true, true, under_top, Today::Built);
+  shell_case(part, *body, "the top removed, Rounded", top, true, true, true, under_top, Today::Built);
+  shell_case(part, *body, "the flat removed with Tangent Chain, Sharp", flat, false, true, false, behind_flat,
+             chain_sharp);
+  shell_case(part, *body, "the flat removed with Tangent Chain, Rounded", flat, true, true, false, behind_flat,
+             Today::Open);
+  shell_case(part, *body, "the flat alone removed, Sharp", flat, false, false, true, behind_flat, Today::Open);
 }
 
 // The reporter's body (see the top): the design's numbers.
@@ -411,11 +426,12 @@ constexpr double kAnyWall = 0.0;
 constexpr double kMayRefuse = -1.0;
 
 // One shell of the reporter's body (see the top): `removed` the faces
-// picked (none: closed); `expected` the wall's volume, kAnyWall or
-// kMayRefuse; `top_kept`, `floor_kept` and `bottom_kept` whether those faces
-// are kept.
+// picked (none: closed); `opening` a point in the removed face's wall, were
+// it kept: not solid; `expected` the wall's volume, kAnyWall or kMayRefuse;
+// `top_kept`, `floor_kept` and `bottom_kept` whether those faces are kept.
 void reported_case(const Shape& body, const char* what, const std::vector<int>& removed, bool rounded, bool chain,
-                   double expected, bool top_kept, bool floor_kept, bool bottom_kept = true) {
+                   const std::optional<gp_Pnt>& opening, double expected, bool top_kept, bool floor_kept,
+                   bool bottom_kept = true) {
   ShellSpec spec;
   for (const int f : removed) {
     spec.faces.push_back(body.face_names(f).front());
@@ -454,6 +470,9 @@ void reported_case(const Shape& body, const char* what, const std::vector<int>& 
   // Hollow in the cup's wall and under the floor.
   CHECK(!inside(made, gp_Pnt(50.0, 0.0, 60.0)));
   CHECK(!inside(made, gp_Pnt(20.0, 0.0, 20.0)));
+  if (opening) {
+    CHECK(!inside(made, *opening));
+  }
   // Solid in the outer side's and the pocket side's walls, and in the bottom's where it is kept.
   if (bottom_kept) {
     CHECK(inside(made, gp_Pnt(50.0, 0.0, 0.5 * kWall)));
@@ -486,17 +505,23 @@ void run_reported() {
   if (top < 0 || pocket_floor < 0 || bottom < 0 || notch_round < 0) {
     return;
   }
-  reported_case(*body, "the top removed, Sharp", {top}, false, true, kTopWall, false, true);
-  reported_case(*body, "the top removed, Rounded", {top}, true, true, kAnyWall, false, true);
-  reported_case(*body, "the notch's round removed with Tangent Chain, Sharp", {notch_round}, false, true, kAnyWall, true,
-                true);
-  reported_case(*body, "the notch's round removed with Tangent Chain, Rounded", {notch_round}, true, true, kMayRefuse,
+  const gp_Pnt under_top(50.0, 0.0, kCupHeight - 0.5 * kWall);
+  const gp_Pnt under_round(kRoundCentre.X(), -50.0,
+                           kRoundCentre.Y() - kRoundCentre.Distance(kRoundStart) - 0.5 * kWall);
+  const gp_Pnt under_floor(20.0, 0.0, kCupHeight - kPocketDepth - 0.5 * kWall);
+  const gp_Pnt over_bottom(50.0, 0.0, 0.5 * kWall);
+  reported_case(*body, "the top removed, Sharp", {top}, false, true, under_top, kTopWall, false, true);
+  reported_case(*body, "the top removed, Rounded", {top}, true, true, under_top, kAnyWall, false, true);
+  reported_case(*body, "the notch's round removed with Tangent Chain, Sharp", {notch_round}, false, true, under_round,
+                kAnyWall, true, true);
+  reported_case(*body, "the notch's round removed with Tangent Chain, Rounded", {notch_round}, true, true,
+                under_round, kMayRefuse, true, true);
+  reported_case(*body, "the notch's round alone removed, Sharp", {notch_round}, false, false, under_round, kRoundWall,
                 true, true);
-  reported_case(*body, "the notch's round alone removed, Sharp", {notch_round}, false, false, kRoundWall, true, true);
-  reported_case(*body, "closed, Sharp", {}, false, true, kClosedWall, true, true);
-  reported_case(*body, "closed, Rounded", {}, true, true, kAnyWall, true, true);
-  reported_case(*body, "the floor removed, Sharp", {pocket_floor}, false, true, kFloorWall, true, false);
-  reported_case(*body, "the bottom removed, Sharp", {bottom}, false, true, kBottomWall, true, true, false);
+  reported_case(*body, "closed, Sharp", {}, false, true, std::nullopt, kClosedWall, true, true);
+  reported_case(*body, "closed, Rounded", {}, true, true, std::nullopt, kAnyWall, true, true);
+  reported_case(*body, "the floor removed, Sharp", {pocket_floor}, false, true, under_floor, kFloorWall, true, false);
+  reported_case(*body, "the bottom removed, Sharp", {bottom}, false, true, over_bottom, kBottomWall, true, true, false);
 }
 
 } // namespace

@@ -442,7 +442,7 @@ fn a_hole_and_a_revolve_cut_made_in_the_assembly_machine_one_occurrence() {
     assert!(
         refused
             .as_ref()
-            .is_err_and(|e| e.to_string().contains("modelled or taper thread")),
+            .is_err_and(|e| e.to_string().contains("modeled or taper thread")),
         "{:?}",
         refused.map(|added| added.uid)
     );

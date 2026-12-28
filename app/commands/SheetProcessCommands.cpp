@@ -191,7 +191,7 @@ CommandDef tNutSlotCommand(const CommandContext& context) {
           .withAccepts(isPlanar)
           .withoutMeshes(),
       selectionInput(QStringLiteral("mating_body"), QObject::tr("Mating Plate"), SelectKind::Body, 0, 1)
-          .withTooltip(QObject::tr("The plate that gets the screw's hole (optional)"))
+          .withTooltip(QObject::tr("Optional: the plate that gets the screw's hole"))
           .withoutMeshes()
           .withActiveAfterPreselection(), // after an end face selected before (mitcad#3168)
       valueInput(QStringLiteral("screw_diameter"), QObject::tr("Screw Diameter"), ValueKind::Length, QStringLiteral("3 mm"))
@@ -342,6 +342,7 @@ CommandDef flatPackCommand(const CommandContext& context) {
   // A Flat Pack in the timeline opens here: OK edits it (the cut sheet
   // stays as it is).
   def.featureType = QStringLiteral("flat_pack");
+  def.makesFeature = def.featureType; // named in the panel (mitcad#6699)
   const auto adding = [](const CommandState& s) { return s.text(QStringLiteral("edited")).isEmpty(); };
   def.inputs = {
       editedInput(),

@@ -2,8 +2,9 @@
 // Forms (mitcad#1757, commands/FormCage.hpp): a `form_cage` answer read,
 // the picks kept as text and changed by clicks, the vertices they move,
 // their middle, normal and size, the commands Edit Form sends (none for an
-// edit that does nothing) and why an edit is refused, and the lines drawn
-// of a cage and of a limit mesh's outline.
+// edit that does nothing) and why an edit is refused, the lines drawn of a
+// cage and of a limit mesh's outline, and (mitcad#7440) the loops, strips
+// and boxes picked and Slide Edge's arrow.
 #include "UnitTests.hpp"
 #include "commands/FormCage.hpp"
 
@@ -117,6 +118,160 @@ void pickTests() {
   CHECK(kept.faces == QVector<qint64>{6});
   CHECK(kept.edges.size() == 1);
   CHECK(kept.vertices == QVector<qint64>{3});
+}
+
+// A tube's cage as `form_cage` gives it: `rows` rows of `around` quads
+// about z, without caps, vertex 1 + ring * around + k; `mirrored`: the
+// vertices, and the faces between two of them, from half way round on have
+// negative ids, as the mirrored half's.
+QJsonObject tubeAnswer(int around, int rows, bool mirrored) {
+  const auto id = [&](int ring, int k) {
+    const int at = 1 + ring * around + k % around;
+    return mirrored && k % around > around / 2 ? -at : at;
+  };
+  QJsonArray vertices;
+  QJsonArray edges;
+  QJsonArray faces;
+  for (int ring = 0; ring <= rows; ++ring) {
+    for (int k = 0; k < around; ++k) {
+      const double angle = 2.0 * std::acos(-1.0) * k / around;
+      vertices.append(QJsonObject{{QStringLiteral("id"), id(ring, k)},
+                                  {QStringLiteral("at"), QJsonArray{10 * std::cos(angle), 10 * std::sin(angle), 5 * ring}}});
+      edges.append(QJsonObject{{QStringLiteral("vertices"), QJsonArray{id(ring, k), id(ring, k + 1)}},
+                               {QStringLiteral("boundary"), ring == 0 || ring == rows}});
+      if (ring == rows) {
+        continue;
+      }
+      edges.append(QJsonObject{{QStringLiteral("vertices"), QJsonArray{id(ring, k), id(ring + 1, k)}}});
+      const int face = 1 + ring * around + k;
+      faces.append(QJsonObject{{QStringLiteral("id"), mirrored && k >= around / 2 ? -face : face},
+                               {QStringLiteral("vertices"), QJsonArray{id(ring, k), id(ring, k + 1), id(ring + 1, k + 1),
+                                                                       id(ring + 1, k)}}});
+    }
+  }
+  return QJsonObject{{QStringLiteral("vertices"), vertices}, {QStringLiteral("edges"), edges},
+                     {QStringLiteral("faces"), faces}};
+}
+
+// mitcad#7440: the loop a double-click on an edge picks and the strip of
+// quads one with Shift on a face picks.
+void loopTests() {
+  const Cage tube = cageOf(tubeAnswer(6, 3, false));
+  // A ring closes, the edge clicked first and every edge its way.
+  const QVector<EdgeIds> ring = edgeLoop(tube, {9, 8});
+  CHECK(ring.size() == 6);
+  CHECK((ring.first() == EdgeIds{9, 8}));
+  for (int i = 0; i < ring.size(); ++i) {
+    CHECK(ring.at(i)[1] == ring.at((i + 1) % ring.size())[0]);
+  }
+  // An upright runs from one opening to the other; an opening's own edge
+  // goes round the opening.
+  CHECK(edgeLoop(tube, {8, 14}).size() == 3);
+  CHECK(edgeLoop(tube, {1, 2}).size() == 6);
+  CHECK(edgeLoop(tube, {1, 9}).isEmpty()); // no edge
+  // A pole (three edges at each corner of the cube) ends the loop at once.
+  QJsonObject cube = cubeAnswer();
+  cube.insert(QStringLiteral("edges"),
+              QJsonArray{QJsonObject{{QStringLiteral("vertices"), QJsonArray{5, 6}}},
+                         QJsonObject{{QStringLiteral("vertices"), QJsonArray{6, 7}}},
+                         QJsonObject{{QStringLiteral("vertices"), QJsonArray{2, 6}}}});
+  CHECK(edgeLoop(cageOf(cube), {5, 6}).size() == 1);
+  // Through both halves of a mirrored cage.
+  const Cage mirrored = cageOf(tubeAnswer(6, 3, true));
+  const QVector<EdgeIds> both = edgeLoop(mirrored, {7, 8});
+  CHECK(both.size() == 6);
+  CHECK(std::any_of(both.begin(), both.end(), [](const EdgeIds& e) { return e[0] < 0 && e[1] < 0; }));
+
+  // The strip's direction is the one from the picked face to the clicked
+  // one: round the tube, or along it to both openings.
+  const QVector<qint64> round = faceStrip(tube, 7, 8);
+  CHECK(round.size() == 6 && round.at(0) == 7 && round.at(1) == 8);
+  QVector<qint64> along = faceStrip(tube, 7, 13);
+  std::sort(along.begin(), along.end());
+  CHECK((along == QVector<qint64>{1, 7, 13}));
+  CHECK(faceStrip(tube, 7, 14).isEmpty()); // they share a corner only
+  CHECK(faceStrip(mirrored, 9, -10).size() == 6);
+
+  // The double-click's picks, from those before its first click.
+  Picked before;
+  before.edges = {{8, 14}};
+  CHECK(doubleClicked(tube, before, Kind::Edges, 0, {8, 9}, false).edges.size() == 6);
+  const Picked added = doubleClicked(tube, before, Kind::Edges, 0, {8, 9}, true);
+  CHECK(added.edges.size() == 7);
+  CHECK(doubleClicked(tube, added, Kind::Edges, 0, {9, 10}, true) == before); // the whole loop out again
+  Picked face;
+  face.faces = {7};
+  CHECK(doubleClicked(tube, face, Kind::Faces, 8, {}, true).faces.size() == 6);
+  CHECK((doubleClicked(tube, face, Kind::Faces, 14, {}, true).faces == QVector<qint64>{7, 14}));
+  CHECK((doubleClicked(tube, face, Kind::Faces, 8, {}, false).faces == QVector<qint64>{8}));
+}
+
+// mitcad#7440: a box over the cube seen from the top (x to the right, y
+// down), the bottom out of sight.
+void boxTests() {
+  const Cage cage = cageOf(cubeAnswer());
+  const auto place = [&cage](qint64 v) { return QPointF(cage.vertex(v)->at[0], cage.vertex(v)->at[1]); };
+  const auto seen = [](Kind kind, qint64 id, const EdgeIds& edge) {
+    return kind == Kind::Faces ? id == 6 : kind == Kind::Edges ? edge[0] >= 5 && edge[1] >= 5 : id >= 5;
+  };
+  const auto caught = [&](Kind kind, const QRectF& box, bool crossing) {
+    return boxed(cage, kind, box, crossing, place, seen);
+  };
+  // The right half: both corners there and the edge between them whole;
+  // the edge along the top and the face only crossed.
+  const QRectF right(QPointF(5, -1), QPointF(11, 11));
+  CHECK((caught(Kind::Vertices, right, false).vertices == QVector<qint64>{6, 7}));
+  CHECK((caught(Kind::Vertices, right, true).vertices == QVector<qint64>{6, 7}));
+  CHECK(caught(Kind::Edges, right, false).edges.size() == 1);
+  CHECK(caught(Kind::Edges, right, true).edges.size() == 2);
+  CHECK(caught(Kind::Faces, right, false).isEmpty());
+  CHECK((caught(Kind::Faces, right, true).faces == QVector<qint64>{6}));
+  CHECK(caught(Kind::Faces, QRectF(QPointF(-1, -1), QPointF(11, 11)), false).count() == 1);
+  // Inside the face, and a flat one across an edge's middle; beside all.
+  CHECK(caught(Kind::Faces, QRectF(QPointF(4, 4), QPointF(6, 6)), true).count() == 1);
+  CHECK(caught(Kind::Edges, QRectF(QPointF(9, 5), QPointF(11, 5)), true).count() == 1);
+  CHECK(caught(Kind::Edges, QRectF(QPointF(12, 0), QPointF(14, 9)), true).isEmpty());
+
+  // Alone it replaces the picks, with Shift or Ctrl it turns each over.
+  Picked now;
+  now.vertices = {5, 6};
+  const Picked box = caught(Kind::Vertices, right, false);
+  CHECK((boxPicked(now, box, Kind::Vertices, false).vertices == QVector<qint64>{6, 7}));
+  CHECK((boxPicked(now, box, Kind::Vertices, true).vertices == QVector<qint64>{5, 7}));
+  CHECK(boxPicked(now, Picked(), Kind::Vertices, false).isEmpty());
+  CHECK(boxPicked(now, Picked(), Kind::Vertices, true) == now);
+}
+
+// mitcad#7440: Slide Edge's command, its range and its arrow.
+void slideTests() {
+  const Cage tube = cageOf(tubeAnswer(6, 3, false));
+  Picked ring;
+  ring.edges = edgeLoop(tube, {7, 8});
+  Edit edit;
+  edit.action = Action::Slide;
+  CHECK(editCommand(QStringLiteral("F1"), edit, ring, false).isEmpty()); // 0: nothing
+  edit.slide = -0.25;
+  const QJsonObject slide = editCommand(QStringLiteral("F1"), edit, ring, true);
+  CHECK(slide.value(QStringLiteral("cmd")).toString() == QStringLiteral("form.slide"));
+  CHECK(slide.value(QStringLiteral("edges")).toArray().size() == 6);
+  CHECK(slide.value(QStringLiteral("by")).toDouble() == -0.25);
+  CHECK(slide.value(QStringLiteral("preview")).toBool());
+  CHECK(editRefusal(edit, ring).isEmpty());
+  edit.slide = 1.0; // the next edge itself
+  CHECK(editCommand(QStringLiteral("F1"), edit, ring, false).isEmpty());
+  CHECK(!editRefusal(edit, ring).isEmpty());
+  // The arrow goes up to the next ring, the left of 7 to 8 seen from
+  // outside, and down for the edge the other way round; at the upper
+  // opening, away from the only row there is.
+  const std::optional<SlideWay> up = slideWay(tube, ring);
+  CHECK(up && std::abs(up->direction[2] - 1.0) < 1e-9 && std::abs(up->length - 5.0) < 1e-9 && up->from[2] == 5.0);
+  Picked other;
+  other.edges = {{8, 7}};
+  const std::optional<SlideWay> down = slideWay(tube, other);
+  CHECK(down && std::abs(down->direction[2] + 1.0) < 1e-9);
+  other.edges = {{19, 20}};
+  const std::optional<SlideWay> away = slideWay(tube, other);
+  CHECK(away && std::abs(away->direction[2] - 1.0) < 1e-9);
 }
 
 void geometryTests() {
@@ -434,6 +589,9 @@ void transformTests() {
 int formCageTests() {
   readTests();
   pickTests();
+  loopTests();
+  boxTests();
+  slideTests();
   geometryTests();
   commandTests();
   lineTests();

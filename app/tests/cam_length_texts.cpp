@@ -387,6 +387,12 @@ struct Converted {
 };
 
 const Converted kConverted[] = {
+    // A piece cut free (mitcad#7308), X and Y without a unit.
+    {"Contour 2 cuts free a piece of 50.8 × 63.5 mm at X25.4 Y-12.7 with nothing holding it. Add tabs, or leave a thin "
+     "skin.",
+     "Contour 2 cuts free a piece of 2 × 2.5 in at X1 Y-0.5 with nothing holding it. Add tabs, or leave a thin skin."},
+    {"A piece of 50.8 × 63.5 mm at X25.4 Y-12.7 is cut free with nothing holding it. Add tabs, or leave a thin skin.",
+     "A piece of 2 × 2.5 in at X1 Y-0.5 is cut free with nothing holding it. Add tabs, or leave a thin skin."},
     // In groups, as the model writes a feed (mitcad#6458).
     {"5,000 mm/min is the machine's fastest feed: the feed per turn is less than the table's.",
      "196.85 in/min is the machine's fastest feed: the feed per turn is less than the table's."},
@@ -455,6 +461,19 @@ const Converted kConverted[] = {
     {"6.35 mm drill (made, check)", "0.25 in drill (made, check)"},
     {"9 mm spot drill (made, check)", "0.3543 in spot drill (made, check)"},
     {"a 6.35 mm drill made", "a 0.25 in drill made"},
+    // The stock in a Slope Finishing's way, its place too.
+    {"Slope 1: not roughed before it: more than 2.54 mm of stock stands over the tool, the most at X12.7 Y25.4 (5.08 "
+     "mm). It is cut all the same.",
+     "Slope 1: not roughed before it: more than 0.1 in of stock stands over the tool, the most at X0.5 Y1 (0.2 in). It "
+     "is cut all the same."},
+    {"Slope 1: not roughed before it in the pattern Domes: more than 2.54 mm of stock stands over the tool, the most "
+     "at X12.7 Y25.4 (5.08 mm). It is cut all the same.",
+     "Slope 1: not roughed before it in the pattern Domes: more than 0.1 in of stock stands over the tool, the most at "
+     "X0.5 Y1 (0.2 in). It is cut all the same."},
+    {"Slope 1: the roughing before it leaves more than 2.54 mm of stock over the tool, the most at X12.7 Y25.4 (5.08 mm). "
+     "It is cut all the same.",
+     "Slope 1: the roughing before it leaves more than 0.1 in of stock over the tool, the most at X0.5 Y1 (0.2 in). It is "
+     "cut all the same."},
     // Why an operation cannot be computed, and its notes (mitcad#6495).
     {"The stepover must not be more than the flat of the tool's end, 6.35 mm (its diameter less twice its corner "
      "radius): wider passes leave ridges on the floor between them.",
@@ -617,6 +636,9 @@ const Converted kConverted[] = {
      "Its Clearance Height Z0.5 in is below the setup's Clamp Height: raised to Z1 in."},
     {"Clamp Height: 1 move across lifted to Z25.4 mm.", "Clamp Height: 1 move across lifted to Z1 in."},
     {"Clamp Height: 4 moves across lifted to Z25.4 mm.", "Clamp Height: 4 moves across lifted to Z1 in."},
+    // A mill's Clearance Height in the stock.
+    {"The Clearance Height Z12.7 mm must be above the stock's top, Z25.4 mm.",
+     "The Clearance Height Z0.5 in must be above the stock's top, Z1 in."},
     // A lathe's boring and tapping.
     {"The drilled hole is not deep enough for the boring bar: its full diameter ends at Z -25.4 mm. Drill deeper, or "
      "stop the boring there.",
@@ -716,6 +738,21 @@ void sentenceTests() {
                   kCm)),
               "Left for a smaller tool: 2 places too tight for this one, 1.29 cm² of floor in all, the largest up to "
               "0.45 cm wide. To clear it, add an Adaptive Clearing with a smaller tool and tick Rest Machining.");
+  // The pieces cut free as one text (mitcad#7308): each of the first five,
+  // then how many more there are.
+  const QString piece =
+      QString::fromUtf8("A piece of 50 × 60 mm at X%1 Y90 is cut free with nothing holding it. Add tabs, or leave a thin "
+                        "skin.");
+  QStringList pieces;
+  for (int i = 1; i <= 5; ++i) {
+    pieces << piece.arg(i);
+  }
+  CHECK(plain(mitcad::cam::loosePiecesText(pieces, kMm)) == pieces.join(QLatin1Char(' ')));
+  pieces << piece.arg(6) << piece.arg(7);
+  const QString shortened = plain(mitcad::cam::loosePiecesText(pieces, kMm));
+  CHECK(shortened.contains(piece.arg(5)) && !shortened.contains(piece.arg(6)));
+  CHECK(shortened.contains(QStringLiteral("Problems in Simulate lists 2 more piece")));
+  CHECK(mitcad::cam::loosePiecesText({}, kMm).isEmpty());
   // A length four decimals write as 0 in a larger metric unit too, and a 0
   // stays one (mitcad#6503).
   EXPECT_TEXT(plain(mitcad::cam::camMessage(QStringLiteral("The V-Carve's tolerance must be from 0.0001 to 1 mm."), kCm)),
@@ -731,6 +768,20 @@ void sentenceTests() {
   // Nor one with a diameter that cannot be told: no inches beside it.
   EXPECT_TEXT(mitcad::cam::camMessage(QString::fromUtf8("Ø set has 5 mm of flute, the spot needs 8 mm."), kIn),
               "Ø set has 5_mm of flute, the spot needs 8_mm.");
+  // A boring tool in its bore, and an Adaptive Clearing's levels.
+  EXPECT_TEXT(mitcad::cam::camMessage(
+                  QStringLiteral("Boring 1: its tool needs a bore of at least 14 mm, and goes into one of 12.7 mm."), kIn),
+              "Boring 1: its tool needs a bore of at least 0.5512_in, and goes into one of 0.5_in.");
+  EXPECT_TEXT(mitcad::cam::camMessage(
+                  QStringLiteral("Boring 1: its bar is 25.4 mm thick, and goes into a bore of 12.7 mm."), kIn),
+              "Boring 1: its bar is 1_in thick, and goes into a bore of 0.5_in.");
+  EXPECT_TEXT(mitcad::cam::camMessage(
+                  QStringLiteral("Up to 0.35 mm of metal stays on floors with a little fall: levels closer to each other "
+                                 "would be more than 500. Use a larger tool, or clear those floors in an operation of "
+                                 "their own."),
+                  kIn),
+              "Up to 0.0138_in of metal stays on floors with a little fall: levels closer to each other would be more "
+              "than 500. Use a larger tool, or clear those floors in an operation of their own.");
   // Each of the list is a template of the model: one reworded in core/ is
   // reworded in the list too, or its lengths would stay in mm.
   const std::vector<const char*> all = mitcad::modelMessageTemplates();

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/CommandPanel.cpp app/framework/CommandSession.cpp
 # check-all sources: app/framework/ManipulatorOverlay.cpp app/commands/HoleCommands.cpp app/commands/PlaceInputs.cpp
-# check-all sources: core/model/src/features/hole.rs tools/cli
+# check-all sources: core/model/src/features/hole.rs tools/cli tools/ui-windows-next-design-lib.ps1
 # Input-driven Windows UI test of Hole's keyboard and its dimensions in the
 # view (mitcad#1181) in the build VM (tools/ui-windows-lib.ps1 says how the
 # input is posted), on the demo block (60 x 40 x 20, Body1, F2.b0); the
@@ -34,6 +34,9 @@
 #      edited shows Print Shape, Teardrop chosen and saved, its roof to +Z
 #      (the saved design's roof faces); with the block's top as its print
 #      bed face, the roof away from it, to -Z.
+# Two starts of MitCad, one a layout: 1 (Floating), 2 and 3 in the first,
+# 1 (Docked) and 4 in the second; the next design is opened (Ctrl+O) in
+# the running application.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-hole-entry-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -42,6 +45,7 @@ param(
   [string]$QtBin = '')
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
+. (Join-Path $PSScriptRoot 'ui-windows-next-design-lib.ps1')
 
 Ui-Init $App $Out $QtBin @{ 'solid.hole' = 'F7' } -StepPause 0
 
@@ -57,7 +61,6 @@ function Logged-SinceMark([string]$Text) {
 function Hole-OnTop([string]$Name, [string]$Chrome) {
   Write-Host "=== Hole, $Name"
   Ui-StartApp "hole-entry-$Name" @('--demo', "--chrome=$Chrome")
-  Start-Sleep -Milliseconds 800
   Ui-Step 'fit (F6)'                     { Ui-Key 'F6' }
   Ui-Mark
   Ui-Step 'hole (F7)'                    { Ui-Key 'F7' }
@@ -94,6 +97,27 @@ function Tab-Steps {
   if ((Logged-SinceMark 'Command Hole cancelled') -or (Logged-SinceMark 'Done Hole')) { Ui-Fail 'Tab ended the command' }
   Write-Host 'ok   the command is still open'
 }
+
+$cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
+  ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $cli) { Ui-Fail "no mitcad-cli.exe beside $($script:UiApp)" }
+$work = Join-Path $script:UiOut 'files'
+Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force $work | Out-Null
+# mitcad-cli makes a design of the commands in the folder of the test's.
+function Make-Design([string]$Name, [string[]]$Commands) {
+  $scriptFile = Join-Path $work "$Name.json"
+  Set-Content -Encoding ascii $scriptFile ('[' + ($Commands -join ', ') + ']')
+  $made = & $cli run $scriptFile --save (Join-Path $work "$Name.mitcad")
+  if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli run ${Name}: $($made -join ' / ')" }
+}
+# The demo's block, Body1 (F2.b0), 60 x 40 x 20.
+$block = @(
+  '{"cmd": "sketch.create"}',
+  '{"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 60, "height": 40}',
+  ('{"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "' + $rect +
+   '"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}}'))
+Make-Design 'block' $block
 
 Hole-OnTop 'floating' 'floating'
 Tab-Steps
@@ -154,10 +178,6 @@ Ui-ExpectNew 'Added 1 hole(s) (simple), diameter 10' 'the hole added' 30
 # The hole of tools/ui-create-test.sh (hole_simple_distance).
 Ui-ExpectVolume 'Body Body1 \(F2\.b0\): volume 48000\.000 -> ([0-9.]+) mm3' 47135.94936549554 'one hole, 10 deep'
 
-Hole-OnTop 'docked' 'docked'
-Tab-Steps
-Ui-Step 'Esc (cancel)'                   { Ui-Key 'Escape' }
-
 Write-Host '=== A reference picked in its row (mitcad#1285)'
 # The sketch line of a top edge (c1 along X at y 0, c2 at x 60, c3 at y 40,
 # c4 at x 0), the one across the face from it, and the face's center's
@@ -189,8 +209,7 @@ function Assert-NoFailure {
   if ($failed) { Ui-Fail "a failure notice: $(@($failed)[-1])" }
   Write-Host 'ok   no failure notice'
 }
-Ui-StartApp 'hole-entry-reference' @('--demo', '--chrome=floating')
-Start-Sleep -Milliseconds 800
+Ui-OpenNext (Join-Path $work 'block.mitcad')
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
 Ui-Mark
 Ui-Step 'hole (F7)'                      { Ui-Key 'F7' }
@@ -267,33 +286,24 @@ Assert-NoFailure
 Ui-Mark
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Added 1 hole(s) (simple), diameter 10' 'the hole added' 30
+# Not the first block's line.
+Ui-ExpectNew 'Body Body1 (F2.b0): volume 48000.000 -> ' 'its volume logged' 30
 Ui-ExpectVolume 'Body Body1 \(F2\.b0\): volume 48000\.000 -> ([0-9.]+) mm3' 47135.94936549554 'one hole, 10 deep'
 
-Write-Host '=== Print Shape with and without a print bed face (mitcad#1744)'
-$cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
-  ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $cli) { Ui-Fail "no mitcad-cli.exe beside $($script:UiApp)" }
-$work = Join-Path $script:UiOut 'files'
-Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force $work | Out-Null
+Write-Host '=== Docked'
+Hole-OnTop 'docked' 'docked'
+Tab-Steps
+Ui-Step 'Esc (cancel)'                   { Ui-Key 'Escape' }
 
+Write-Host '=== Print Shape with and without a print bed face (mitcad#1744)'
 # The block with a 6 mm hole lying in it, along +Y from its side at y 0;
 # a copy with the block's top as its print bed face.
-$lying = @(
-  '{"cmd": "sketch.create"}',
-  '{"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 60, "height": 40}',
-  ('{"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "' + $rect +
-   '"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}}'),
+$lying = $block + @(
   ('{"cmd": "add_feature", "def": {"type": "hole", "diameter": 6, "extent": {"type": "distance", "depth": 10}, ' +
    '"placement": {"type": "plane", "plane": {"origin": [0, 0, 0], "normal": [0, -1, 0]}, "points": [[30, 0, 10]]}}}'))
 $bedFace = '{"cmd": "set_print_bed_face", "uid": "F2.b0", "face": "F2:end(' + $rect + ')"}'
-$designs = @{ 'free' = $lying; 'bed' = $lying + $bedFace }
-foreach ($name in $designs.Keys) {
-  $scriptFile = Join-Path $work "$name.json"
-  Set-Content -Encoding ascii $scriptFile ('[' + ($designs[$name] -join ', ') + ']')
-  $made = & $cli run $scriptFile --save (Join-Path $work "$name.mitcad")
-  if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli run ${name}: $($made -join ' / ')" }
-}
+Make-Design 'free' $lying
+Make-Design 'bed' ($lying + $bedFace)
 
 # The block's planar faces whose outward normal is (x, 0, z), the number
 # expected. A teardrop's roof along Y has two sides at 45 degrees; their
@@ -316,9 +326,9 @@ $teardropSaved = @(
 
 # Hole1 of the design edited to a Teardrop and saved.
 function Edit-Teardrop([string]$Name) {
-  Ui-StartApp "hole-entry-print-$Name" @('--open', (Join-Path $work "$Name.mitcad"))
+  Ui-OpenNext (Join-Path $work "$Name.mitcad")
   Ui-Step 'fit (F6)'                     { Ui-Key 'F6' }
-  Ui-ExpectLog 'Bodies shown: F2.b0' 'the design shown'
+  Ui-ExpectDesign 'Bodies shown: F2.b0' 'the design shown'
   Ui-Mark
   Ui-Step 'edit Hole1 (double-click)'    { Ui-DoubleClickLogged 'Timeline Hole1' }
   Ui-ExpectNew 'Editing F3 with Hole' 'Hole1 opens for editing' 30
@@ -338,7 +348,6 @@ function Edit-Teardrop([string]$Name) {
   Ui-Mark
   Ui-Step 'save (Ctrl+S)'                { Ui-Key 'ctrl+s' }
   Ui-ExpectNew 'Saved ' 'saved'
-  Ui-StopApp
 }
 
 Write-Host '--- Without a print bed face: the design''s -Z is down'

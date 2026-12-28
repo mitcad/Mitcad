@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# mitcad#7411 (GitHub mitcad/Mitcad#2031): Show Previews in the Projects
+# panel, the first start (Floating). The runner
+# (tools/ui-projects-previews-test.sh) made the Local project Shop with the
+# empty designs base.mitcad and plate.mitcad, neither saved in MitCad on this
+# computer yet, and opens plate. It compares the rows' logged places itself:
+# the design rows keep one height with a preview and without.
+wait-idle
+expect-ever '^Projects row Shop at ' 30
+click-logged '^Projects row Shop at '
+focus-widget projectsTree
+key Right
+expect-ever '^Projects row Shop/plate\.mitcad at ' 10
+expect-never '^Projects panel: previews '
+
+# 1. Turned on in the panel's Projects menu: no design has a preview yet.
+mark
+click-logged '^Projects button Projects at '
+expect-popup-entries '[|] Show Previews$'
+popup 'Show Previews'
+wait-log '^Projects panel: previews on$' 10
+wait-log '^Projects text Shop/base\.mitcad: "base" [^;]*, no preview; tooltip: ' 10
+wait-log '^Projects text Shop/plate\.mitcad: "plate" [^;]*, no preview; tooltip: ' 10
+expect-setting projects/previews true
+
+# 2. Saved with another row selected: its preview shows, the selection
+# stays, and the other design still has none.
+click-logged '^Projects row Shop/base\.mitcad at '
+expect-ever '^Projects panel selected Shop/base\.mitcad$' 10
+mark
+model-command '{"cmd":"add_parameter","name":"Note","value":1}'
+wait-idle
+command file.save
+wait-log '^Design preview saved: plate\.mitcad \([0-9]+ x [0-9]+\)$' 30
+wait-log '^Projects text Shop/plate\.mitcad: "plate" [^;]*, preview; tooltip: ' 30
+wait-idle
+expect-no-log '^Projects panel selected '
+expect-no-log '^Projects text Shop/base\.mitcad: "base" [^;]*, preview; tooltip: '
+
+# 3. Off: the rows as they were. On again: the preview again.
+mark
+click-logged '^Projects button Projects at '
+popup 'Show Previews'
+wait-log '^Projects panel: previews off$' 10
+wait-log '^Projects row Shop/plate\.mitcad at ' 10
+wait-log '^Projects text Shop/plate\.mitcad: "plate" [^,;]*; tooltip: ' 10
+expect-setting projects/previews false
+mark
+click-logged '^Projects button Projects at '
+popup 'Show Previews'
+wait-log '^Projects panel: previews on$' 10
+wait-log '^Projects text Shop/plate\.mitcad: "plate" [^;]*, preview; tooltip: ' 10
+expect-never 'TestDriver: FAIL'

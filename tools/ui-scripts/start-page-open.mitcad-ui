@@ -2,9 +2,10 @@
 # New Design and a recent design's card on the Start page show their design
 # (mitcad#3565, GitHub mitcad/Mitcad#1205: on Windows the page stayed and
 # took no more clicks), with a new user's settings (a new design in a tab
-# of its own, millimetres) and the two recent designs of
-# start-page-open-fixture.mitcad-ui, in any interface language (the English
-# or the German labels):
+# of its own, millimetres) and two recent designs, open-b.mitcad the newest,
+# then open-a.mitcad (start-page-open-fixture.mitcad-ui on Windows and macOS,
+# the runner's settings on Linux), in any interface language (the English or
+# the German labels):
 #   1. At launch New Design is clicked at once: a new design, the page
 #      gone and the design shown.
 #   2. Home, then open-a's card: open-a shown in a new tab, the new design
@@ -31,13 +32,11 @@ expect-document-window-active A
 expect-widget-property startPage visible false
 
 # 2. Home, open-a's card: a new tab, the new design kept.
-sleep 300
 mark
 click-logged '^Ribbon tab START at '
 wait-log '^Start page shown$' 10
 wait-log '^Start page card open-a\.mitcad at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page card open-a\.mitcad at '
 expect-log '^Start page chosen: open open-a\.mitcad$'
@@ -52,13 +51,11 @@ expect-document-window-active B
 expect-no-log '^Start page shown$'
 
 # 3. Home, New Design: a new tab.
-sleep 300
 mark
 click-logged '^Ribbon tab START at '
 wait-log '^Start page shown$' 10
 wait-log '^Start page action (New Design|Neue Konstruktion) at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page action (New Design|Neue Konstruktion) at '
 expect-log '^Start page chosen: (New Design|Neue Konstruktion)$'
@@ -72,13 +69,11 @@ expect-document-window-active C
 expect-no-log '^Start page shown$'
 
 # 4. Home in the new tab, open-b's card: a new tab again.
-sleep 300
 mark
 click-logged '^Ribbon tab START at '
 wait-log '^Start page shown$' 10
 wait-log '^Start page card open-b\.mitcad at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page card open-b\.mitcad at '
 expect-log '^Start page chosen: open open-b\.mitcad$'

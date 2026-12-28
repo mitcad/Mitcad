@@ -9,7 +9,9 @@ in it by its own, copied into the work folder and imported as the report
 opens it (`mitcad-cli import-ipt`, the standard import), which brings the
 file's sheet rules as the timeline's second feature (F2). Each part is then
 converted, picked on each of its two largest flat faces in turn, with those
-rules, Exact, no Bend Edges and no Rip Edges, as the report converts it:
+rules, Exact, no Bend Edges and no Rip Edges, as the report converts it
+(both in one opening of the part, the first conversion taken back with
+`undo`):
 
 - a cover 100 x 100, 1.6 thick (rules K 0.47): its base bent up 90 degrees
   into three walls (inside radius 1.6), whose ends run past the base's
@@ -54,16 +56,14 @@ import argparse
 import hashlib
 import json
 import os
-import subprocess
 import sys
 import zipfile
 
-import test_time_scale
+from reported_designs import load, timed_run
 
 ARCHIVE = "5efa01f5"  # the reporter's archive
 FOLDER = "github-1329"
 SKIP = "sheet convert formed 1329 reported: skipped"
-TIMEOUT = test_time_scale.limit(900)
 
 # Each part by its content id: its name in the work folder and what its
 # conversion gives (the bends' inside radii and the blank's area, or the
@@ -130,7 +130,7 @@ def find_parts(work):
 
 
 def cli(args, what):
-    result = subprocess.run(args, capture_output=True, text=True, timeout=TIMEOUT)
+    result = timed_run(what, args)
     if result.returncode != 0:
         fail(f"{what} failed ({result.returncode}):\n{result.stdout}{result.stderr}")
     return result.stdout
@@ -160,57 +160,50 @@ def main():
             fail(f"the {label} came in as {len(faces_of)} bodies: {sorted(faces_of)}")
         body, faces = next(iter(faces_of.items()))
         flat = sorted((f for f in faces if f.get("surface") == "plane"), key=lambda f: -f["area"])
-        for n, side in enumerate(flat[:2]):
-            face = side["names"][0]
-            convert = {"cmd": "add_feature", "uid": "F901", "name": "ReportedSheet",
-                       "def": {"type": "sheet_convert", "rules": "F2", "body": body,
-                               "face": face, "development": "exact"}}
-            converted = {"feature": "ReportedSheet", "bodies": 1}
-            if "warning" in want:
-                converted.update({"status": "warning", "error_contains": want["warning"]})
-            else:
-                converted["status"] = "ok"
-
-            def blank_steps(blank):
-                return [
-                    {"cmd": "set_flat_pattern", "body": body},
-                    {"expect": {"query": {"query": "flat_pattern", "body": body},
-                                "result": {"status": "valid", "area": blank},
-                                "tolerance": want.get("tolerance", 1e-3)}},
-                ]
-
-            # A blank of either side is checked once the sheet says which
-            # side is its front.
-            sided = isinstance(want["blank"], dict)
-            steps = [convert, {"expect": converted}]
-            if not sided:
-                steps += blank_steps(want["blank"])
-            script = os.path.join(options.work, f"{label}-{n}.json")
-            with open(script, "w", encoding="utf-8") as out:
-                json.dump(steps, out, indent=1)
-            query = os.path.join(options.work, f"{label}-{n}-query.json")
-            with open(query, "w", encoding="utf-8") as out:
-                json.dump({"query": "sheet_state", "body": body}, out)
-            answer = os.path.join(options.work, f"{label}-{n}-sheet.json")
-            cli([options.cli, "run", script, "--open", imported, "--query", query, answer],
-                f"the {label}'s conversion picked on {face}")
-            with open(answer, encoding="utf-8") as f:
-                state = json.load(f)
-            state = state.get("result", state)
+        picks = [side["names"][0] for side in flat[:2]]
+        converted = {"feature": "ReportedSheet", "bodies": 1}
+        if "warning" in want:
+            converted.update({"status": "warning", "error_contains": want["warning"]})
+        else:
+            converted["status"] = "ok"
+        steps = []
+        for face in picks:
+            steps += [
+                {"cmd": "add_feature", "uid": "F901", "name": "ReportedSheet",
+                 "def": {"type": "sheet_convert", "rules": "F2", "body": body,
+                         "face": face, "development": "exact"}},
+                {"expect": converted},
+                {"query": {"query": "sheet_state", "body": body}},
+                {"cmd": "set_flat_pattern", "body": body},
+                {"query": {"query": "flat_pattern", "body": body}},
+                {"cmd": "undo"},  # the Flat Pattern
+                {"cmd": "undo"},  # the conversion
+            ]
+        script = os.path.join(options.work, f"{label}-script.json")
+        with open(script, "w", encoding="utf-8") as out:
+            json.dump(steps, out, indent=1)
+        answers = os.path.join(options.work, f"{label}-answers.json")
+        cli([options.cli, "run", script, "--open", imported, "--answers", answers],
+            f"the {label}'s conversion picked on {' and then on '.join(picks)}")
+        # The queries' answers: the sheet and its Flat Pattern for each pick.
+        asked = [answer for step, answer in zip(steps, load(answers)) if "query" in step]
+        for n, face in enumerate(picks):
+            state, pattern = asked[2 * n:2 * n + 2]
             radii = sorted(b["radius"] for b in state.get("bends", []))
             if state.get("status") != "valid" or len(radii) != len(want["radii"]) or any(
                     abs(a - b) > 1e-6 for a, b in zip(radii, want["radii"])):
                 fail(f"the {label} picked on {face}: the sheet is {state.get('status')} with "
                      f"bends of {radii}, not {want['radii']}")
             blank = want["blank"]
-            if sided:
+            if isinstance(blank, dict):
+                # The blank of the side the sheet says is its front.
                 inside = state["bends"][0]["folded_embedding"]["inner_is_front"]
                 blank = blank["inside" if inside else "outside"]
-                script = os.path.join(options.work, f"{label}-{n}-blank.json")
-                with open(script, "w", encoding="utf-8") as out:
-                    json.dump([convert, *blank_steps(blank)], out, indent=1)
-                cli([options.cli, "run", script, "--open", imported],
-                    f"the {label}'s blank picked on {face}")
+            area = pattern.get("area")
+            if pattern.get("status") != "valid" or not isinstance(area, (int, float)) or (
+                    abs(area - blank) > want.get("tolerance", 1e-3) * blank):
+                fail(f"the {label} picked on {face}: its Flat Pattern is {pattern.get('status')} "
+                     f"with a blank of {area} mm2, not {blank}: {pattern.get('diagnostics')}")
             print(f"ok   the {label} picked on {face}: one sheet of the body, bends of {radii}, "
                   f"its blank {blank} mm2" + (", with its warning" if "warning" in want else ""))
     return 0

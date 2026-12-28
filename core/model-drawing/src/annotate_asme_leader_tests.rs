@@ -449,6 +449,18 @@ fn a_short_asme_vertical_dimension_takes_its_value_outside_on_an_elbow() {
     };
     let c = box_middle(*at, "4");
     assert!(near(c[0], 93.0) && near(c[1], knee[1]), "{c:?}");
+    // The across part is the sheet's left and right, not away from the
+    // picks and towards them: a line right of its picks, its text to the
+    // left.
+    let (mut right, _) = short_vertical(4.0);
+    right.line_offset = Some(-15.0);
+    right.text_offset = Some([0.0, 1.0]);
+    let g = laid(&right, &seen, Standard::Asme, "4");
+    let (from, to) = shoulder(&g, [115.0, knee[1]]);
+    assert!(
+        near(to[0], 115.0) && near(from[0], 115.0 - ASME_SHOULDER),
+        "{from:?} {to:?}"
+    );
     // Its along part past the lower end's bend: below, the line run on
     // down to the bend.
     d.text_offset = Some([-15.0, 0.0]);
@@ -495,6 +507,7 @@ fn a_retrieved_short_vertical_sketch_dimension_takes_an_elbow_under_asme() {
         normal: [0.0, 0.0, 1.0],
         bound: None,
         cross_section: false,
+        depth: None,
     };
     let spec = section_spec(&plane, false, false, true);
     let map = map();

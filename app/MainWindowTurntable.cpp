@@ -27,6 +27,7 @@
 #include "framework/Json.hpp"
 #include "framework/ModelMessages.hpp"
 #include "framework/ModelShapes.hpp"
+#include "mcp/LogNames.hpp"
 #include "view/TurntableAnimation.hpp"
 #include "view/ViewController.hpp"
 
@@ -146,7 +147,7 @@ bool MainWindow::poseTurntableStudy(const QString& name, double step, double pre
   // copies on their sheets (mitcad#3758).
   std::vector<BodyDisplay> base = modelBodies();
   appendShownNestCopies(base);
-  showPreviewPlacements(report, base, OcctViewer::BodiesUpdate::PlaybackPose);
+  showPreviewPlacements(report, OcctViewer::BodyPoses(std::move(base)), OcctViewer::BodiesUpdate::PlaybackPose);
   // For UI tests: the keyed joints' values at the step (mm or radians).
   QStringList values;
   const QJsonObject joints = report.value(QStringLiteral("values")).toObject();
@@ -163,7 +164,7 @@ bool MainWindow::poseTurntableStudy(const QString& name, double step, double pre
                                  values.join(QStringLiteral(", ")),
                                  contact.isEmpty() ? QString()
                                                    : QStringLiteral(", stopped by a contact: %1")
-                                                         .arg(contact.value(QStringLiteral("message")).toString()));
+                                                         .arg(logname::text(contact.value(QStringLiteral("message")).toString())));
   return true;
 }
 

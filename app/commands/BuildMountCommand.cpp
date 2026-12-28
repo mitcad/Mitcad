@@ -13,7 +13,9 @@
 // each hole and its screw (`build_mount_preview`), marks the profile's End A
 // and End B (mitcad#6293) and draws the component
 // where it goes; Mount places it and closes the panel, Shift+click on the
-// side mounts at once (mitcad#4533). A component brought in From Library…
+// side mounts at once (mitcad#4533). In the edit of a mount, Shift+click on
+// Mount leaves it as it is and mounts a copy on the next side clicked
+// (mitcad#7314). A component brought in From Library…
 // or From Web… stands at the view's middle, isolated while its face and
 // holes are picked; a face picked picks its holes of the most common size,
 // and a slot is one hole at its centre. A round Mount Face (mitcad#4605)
@@ -52,10 +54,12 @@
 #include "../build/BuildCatalog.hpp"
 #include "../build/BuildModel.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/KeyNames.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../library/PlacedLooks.hpp"
 #include "CommandSupport.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -188,6 +192,13 @@ bool editing(const CommandState& state) {
   return !state.object(kEdit).isEmpty();
 }
 
+// The components this panel mounted, one after the other with Shift + click
+// on Mount (mitcad#7328; no input of its own): the next one joins their
+// operation, so that the timeline shows them as one cell. A panel opened
+// again, also one that edits a mount, begins an operation of its own.
+const QString kSeries = QStringLiteral("mount_series");
+const QString kMounted = QStringLiteral("mounted");
+
 // An edit whose side is the one its record keeps (mitcad#4533): no side
 // picked in the panel, the record's place on the profile and its side
 // frame stand for it.
@@ -280,10 +291,15 @@ bool repeats(const CommandState& state) {
 // are now (mitcad#4533, item 29): the component's ghost when no pick of
 // it carries its shape (a face of it clicked; the panel's inspection job
 // has the picks' shapes only). Null when it places none.
-TopoDS_Shape occurrenceBodies(const CommandContext& model, const QString& occurrence) {
+// With `shown`, those the view shows alone.
+TopoDS_Shape occurrenceBodies(const CommandContext& model, const QString& occurrence, bool shown = false) {
   QJsonArray placed;
+  QJsonObject query{{QStringLiteral("query"), QStringLiteral("instances")}};
+  if (shown) {
+    query.insert(QStringLiteral("shown"), true);
+  }
   try {
-    placed = model.query(QJsonObject{{QStringLiteral("query"), QStringLiteral("instances")}}).toArray();
+    placed = model.query(query).toArray();
   } catch (const std::exception&) {
     return TopoDS_Shape();
   }
@@ -322,6 +338,40 @@ QJsonArray mountsOf(const CommandContext& model) {
   } catch (const std::exception&) {
     return QJsonArray();
   }
+}
+
+// The first of the components the panel mounted (kSeries) that Mount
+// Component still mounts; empty when the next mount is its operation's
+// first (Undo took the others away).
+QString seriesOf(const CommandState& state, const CommandContext& model) {
+  const QJsonArray mounted = state.object(kSeries).value(kMounted).toArray();
+  if (mounted.isEmpty()) {
+    return QString();
+  }
+  const QJsonArray mounts = mountsOf(model);
+  for (const QJsonValue& component : mounted) {
+    if (std::any_of(mounts.begin(), mounts.end(), [&component](const QJsonValue& mount) {
+          return mount.toObject().value(kComponent) == component;
+        })) {
+      return component.toString();
+    }
+  }
+  return QString();
+}
+
+// Keeps a component the panel mounted, joined to the operation of `series`
+// (seriesOf's; empty for the first), for the next one. A shaft mounted again
+// in the panel is the same mount (mitcad#7457): kept once.
+void noteMounted(CommandState& state, const QString& component, const QString& series) {
+  QJsonArray mounted = state.object(kSeries).value(kMounted).toArray();
+  if (component.isEmpty() || mounted.contains(component)) {
+    return;
+  }
+  if (!series.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Mount Component: %1 joined to the mounts of %2").arg(component, series);
+  }
+  mounted.append(component);
+  state.setObject(kSeries, QJsonObject{{kMounted, mounted}});
 }
 
 // The mount that made a feature (its joint, a point or a hole of it): its
@@ -573,9 +623,12 @@ void noteSetup(const SelectionItem& item, CommandState& state, const CommandCont
   }
   state.setChecked(kHasSetup, setup);
   // Another component: its own setup picks, none of the last one's
-  // (mitcad#4533).
+  // (mitcad#4533), and for another shaft a hole of its own (mitcad#7457):
+  // the last one's is taken.
   state.setItems(kFace, Selection());
   state.setItems(kHoles, Selection());
+  state.setItems(kShaftHole, Selection());
+  state.setObject(kShaftHover, QJsonObject());
   qDebug().noquote() << QStringLiteral("Mount Component: %1 %2")
                             .arg(component, setup ? QStringLiteral("has its mount setup")
                                                   : QStringLiteral("needs its mount setup"));
@@ -869,6 +922,47 @@ bool picksSetup(const CommandState& state) {
 // Whether the setup's picks are made: the face and at least one hole.
 bool setupPicked(const CommandState& state) {
   return !state.items(kFace).isEmpty() && !state.items(kHoles).isEmpty();
+}
+
+// The occurrence of the Component pick, its path from the root: the one
+// placed in the BUILD host the pick's path starts with (componentOfItem).
+QString pickedOccurrence(const CommandState& state, const CommandContext& model) {
+  const Selection items = state.items(kComponent);
+  if (items.isEmpty()) {
+    return QString();
+  }
+  const std::optional<QString> path = build::pathFromHost(items.first(), model);
+  if (!path || path->isEmpty()) {
+    return QString();
+  }
+  return build::rootPath(path->section(QLatin1Char('/'), 0, 0), model);
+}
+
+// Shows the component whose mount face is asked for (mitcad#7326): its
+// bodies as the view shows them, all of it when it shows none.
+void showForMountFace(DocumentHost& host, const CommandContext& model, const QString& occurrence) {
+  host.showForMount(occurrence, [&model, occurrence] {
+    const TopoDS_Shape shown = occurrenceBodies(model, occurrence, true);
+    return shown.IsNull() ? occurrenceBodies(model, occurrence) : shown;
+  });
+}
+
+// The view follows Mount Component's picks (mitcad#7326): it goes to a
+// component without its mount setup while its Mount Face is asked for, back
+// once the face is picked, and the rest of the design is shown again with
+// the holes; nothing moves for a component with its setup.
+void followMountPicks(DocumentHost& host, const CommandState& state, const CommandContext& model) {
+  const bool setsUp = !editing(state) && picksSetup(state);
+  if (setsUp && state.items(kFace).isEmpty()) {
+    if (const QString occurrence = pickedOccurrence(state, model); !occurrence.isEmpty()) {
+      showForMountFace(host, model, occurrence);
+      return;
+    }
+  }
+  host.endMountView();
+  if (!setsUp || shaftMount(state) || setupPicked(state) || state.items(kFace).isEmpty()) {
+    host.endMountIsolation();
+  }
 }
 
 // Whether a slot lies under a hole of the component on the picked side, as
@@ -1179,7 +1273,7 @@ Inspection inspectShaft(const CommandState& state, const CommandContext& model) 
     }
     if (!followed) {
       result.error = errorText(error);
-      result.log = QStringLiteral("shaft not previewed: %1").arg(modelText(error));
+      result.log = QStringLiteral("shaft not previewed: %1").arg(logname::text(modelText(error)));
       return result;
     }
   }
@@ -1427,8 +1521,8 @@ void loadMount(const QJsonObject& def, CommandState& state, const CommandContext
   state.setChecked(kScrews, hardwareValue.isObject());
   if (hardwareValue.isObject()) {
     // The libraries' screws, which the panel reads at its start (not for
-    // an edit).
-    screwCatalog().refresh(QStringLiteral("fastener"), model);
+    // an edit): the record's screw is one of them (screwChoiceOf).
+    screwCatalog().refreshScrews(model);
     state.setChoice(kScrew, screwChoiceOf(hardware));
     state.setChecked(kWasher, hardware.value(kWasher).toBool());
     state.setChecked(kNut, hardware.value(kNut).toBool());
@@ -1439,6 +1533,34 @@ void loadMount(const QJsonObject& def, CommandState& state, const CommandContext
   qInfo().noquote() << QStringLiteral("Mount Component: editing the mount of %1 (%2 from %3, %4 hole(s), %5)")
                            .arg(component, state.text(kOffset), state.choice(kFrom), state.choice(kHole),
                                 hardwareValue.isObject() ? QStringLiteral("screws") : QStringLiteral("no screws"));
+}
+
+// The libraries' screws read for the Screw choice (mitcad#4533), and the
+// choices logged: a new mount's, and a copy's of an edited one.
+void readScrews(const CommandState& state, const CommandContext& model) {
+  screwCatalog().refreshScrews(model);
+  QStringList labels;
+  for (const auto& choice : screwKinds(state)) {
+    labels << choice.second;
+  }
+  qInfo().noquote() << QStringLiteral("Mount Component: Screw choices: %1").arg(labels.join(QStringLiteral("; ")));
+}
+
+// The edit of a mount goes on as a new mount of the same component (Shift +
+// click on Mount, mitcad#7314): the side and what the record kept of it go,
+// so that the next side clicked is the copy's; From and Profile Hole then
+// follow that side as for any new mount. The component stays with its
+// setup, and so do Offset, Across, Rotate, Flip, Count, Spacing, the holes
+// and the screws as the panel has them.
+void copyMount(CommandState& state, const CommandContext& model) {
+  const QJsonObject edit = state.object(kEdit);
+  state.setObject(kEdit, QJsonObject());
+  state.setItems(kSide, Selection());
+  state.setChecked(kSideHasSlot, false);
+  readScrews(state, model);
+  qInfo().noquote() << QStringLiteral("Mount Component: a copy of %1 next, %2 along the side")
+                           .arg(str(edit, "component"))
+                           .arg(repeatCount(state));
 }
 
 } // namespace
@@ -1651,6 +1773,8 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
           .withRefusedHint([](const SelectionItem& item, const CommandState&) {
             return isEndFace(item) ? QObject::tr("Click a side of the profile, not its end.") : QString();
           })
+          // Not a side out of sight through the end (mitcad#7314).
+          .withRefusedFaceHides()
           // Its highlight under the component, never over it (mitcad#4533).
           .withoutThroughCopy()
           .withOnPick([](const SelectionItem& item, CommandState& state, const CommandContext& model) {
@@ -1672,7 +1796,9 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
                                       .arg(slot ? QStringLiteral("a slot") : QStringLiteral("no slot"));
           })
           .withShiftClickApplies()
-          .withTooltip(QObject::tr("Click a side of a profile; Shift+click mounts at once")),
+          //: %1 a modifier's name: "Shift+click mounts at once".
+          .withTooltip(QObject::tr("Click a side of a profile; %1+click mounts at once")
+                           .arg(nativeModifierText(Qt::ShiftModifier))),
       // The rows of a mount on a profile's side, hidden for a shaft
       // (mitcad#4605).
       choiceInput(kFrom, QObject::tr("From"), kFroms, QStringLiteral("a"))
@@ -1801,21 +1927,30 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
   // (mitcad#4533; CommandDef::okAgainKeepsPanel).
   def.okAgain = true;
   def.okAgainKeepsPanel = true;
+  // In the edit of a mount on a profile (not of a shaft in a hole) it
+  // leaves the mount as it is and asks for the side of its copy
+  // (mitcad#7314); from there on the panel is a new mount's.
+  def.editCopy.offered = profileMount;
+  def.editCopy.begin = copyMount;
+  //: %1 a key's name, such as Enter, %2 a modifier's name, such as Shift.
+  def.editCopy.tooltip = QObject::tr("Mount (%1; %2-click: leave it as it is and mount a copy on another side)")
+                             .arg(nativeKeyText(Qt::Key_Return), nativeModifierText(Qt::ShiftModifier));
   // The libraries' screws for Screw (mitcad#4533), and the choices logged.
-  def.init = [](CommandState& state, const CommandContext& model) {
-    screwCatalog().refreshScrews(model);
-    QStringList labels;
-    for (const auto& choice : screwKinds(state)) {
-      labels << choice.second;
-    }
-    qInfo().noquote() << QStringLiteral("Mount Component: Screw choices: %1").arg(labels.join(QStringLiteral("; ")));
-  };
+  def.init = [](CommandState& state, const CommandContext& model) { readScrews(state, model); };
   def.previewMarkers = markersOfReport;
   // A shaft's ghost follows the pointer until its hole is clicked
   // (mitcad#4605): into the hole under it, else its tip at the pointer.
   def.hoverPreview = hoverShaft;
-  // The isolation for the setup picks ends with the panel.
-  def.ended = [&host](bool) { host.endMountIsolation(); };
+  // The view goes to a component whose face is asked for, and back
+  // (mitcad#7326); it and the isolation for the setup picks end with the
+  // panel.
+  def.inputsFollowed = [&host](const CommandState& state, const CommandContext& model) {
+    followMountPicks(host, state, model);
+  };
+  def.ended = [&host](bool) {
+    host.endMountView();
+    host.endMountIsolation();
+  };
   def.inspect = [](const CommandState& state, const CommandContext& model) {
     // A shaft into a hole (mitcad#4605).
     if (shaftMount(state)) {
@@ -1848,7 +1983,7 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
       result.viewHint = problem;
       result.error = problem;
       result.asks = true;
-      result.log = QStringLiteral("waiting: %1").arg(problem);
+      result.log = QStringLiteral("waiting: %1").arg(logname::text(problem));
       return result;
     }
     // With the setup still to be made, the preview reads its picks
@@ -1860,7 +1995,7 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
       answer = model.queryObject(query);
     } catch (const std::exception& error) {
       result.error = errorText(error);
-      result.log = QStringLiteral("not previewed: %1").arg(modelText(error));
+      result.log = QStringLiteral("not previewed: %1").arg(logname::text(modelText(error)));
       result.report = {{QStringLiteral("markers"), build::fromEndMarkers(fromEndsAlone(*request, model))}};
       return result;
     }
@@ -1942,6 +2077,12 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
         command.insert(kHole, hole);
       }
       command.insert(QStringLiteral("cmd"), QStringLiteral("build_mount_shaft"));
+      // One of the operation the panel's earlier ones made (mitcad#7457); an
+      // edit stays in the one it is in.
+      const QString series = editing(state) ? QString() : seriesOf(state, model);
+      if (!series.isEmpty() && series != str(command, "component")) {
+        command.insert(QStringLiteral("series"), series);
+      }
       QJsonObject answer;
       if (!host.runModelCommand(command, &answer)) {
         return false; // the model's refusal is shown; the panel stays
@@ -1954,6 +2095,9 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
                                .arg(str(answer, "component"),
                                     editing(state) ? QStringLiteral("mounted again") : QStringLiteral("mounted"))
                                .arg(notes.size());
+      if (!editing(state)) {
+        noteMounted(state, str(answer, "component"), series);
+      }
       if (!notes.isEmpty()) {
         host.showStatus(notes.join(QLatin1Char(' ')), NoticeLevel::Warning);
       }
@@ -2038,6 +2182,11 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
     // copy of the component mounted on the last one; a component not
     // mounted yet is mounted itself.
     command.insert(QStringLiteral("copy"), true);
+    // One of the operation the panel's earlier ones made (mitcad#7328).
+    const QString series = seriesOf(state, model);
+    if (!series.isEmpty()) {
+      command.insert(QStringLiteral("series"), series);
+    }
     QJsonObject answer;
     if (!host.runModelCommand(command, &answer)) {
       return false;
@@ -2052,6 +2201,7 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
       notes << warning.toString();
     }
     const QString first = mounted.isEmpty() ? component : mounted;
+    noteMounted(state, first, series);
     // The copies made (mitcad#4606), logged with the set.
     const auto logRepeat = [&first](const QJsonObject& made) {
       qInfo().noquote() << QStringLiteral("Mount Component: repeated, %1 mount(s) in the set of %2")
@@ -2079,7 +2229,8 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
         }
       } else {
         const QString reason = mitcad::modelMessage(host.lastError());
-        qInfo().noquote() << QStringLiteral("Mount Component: screws left out: %1").arg(host.lastError());
+        qInfo().noquote() << QStringLiteral("Mount Component: screws left out: %1")
+                                 .arg(logname::text(host.lastError()));
         notes << QObject::tr("The component is mounted; its screws were left out: %1").arg(reason);
       }
     }
@@ -2095,7 +2246,8 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
           notes << warning.toString();
         }
       } else {
-        qInfo().noquote() << QStringLiteral("Mount Component: copies left out: %1").arg(host.lastError());
+        qInfo().noquote() << QStringLiteral("Mount Component: copies left out: %1")
+                                 .arg(logname::text(host.lastError()));
         notes << QObject::tr("The component is mounted; its copies were not made: %1")
                      .arg(mitcad::modelMessage(host.lastError()));
       }
@@ -2193,7 +2345,7 @@ CommandDef buildMountSetupCommand(DocumentHost& host, const CommandContext& cont
       }
     } catch (const std::exception& error) {
       result.error = errorText(error);
-      result.log = QStringLiteral("refused: %1").arg(modelText(error));
+      result.log = QStringLiteral("refused: %1").arg(logname::text(modelText(error)));
       return result;
     }
     result.report = {{QStringLiteral("markers"), markersJson(markers)}};
@@ -2239,7 +2391,7 @@ CommandDef buildMountSetupCommand(DocumentHost& host, const CommandContext& cont
       // The preview again, for other picks.
       host.runModelCommand(pending.command);
       host.showStatus(mitcad::modelMessage(error), NoticeLevel::Error);
-      qInfo().noquote() << QStringLiteral("Mount Setup: refused: %1").arg(error);
+      qInfo().noquote() << QStringLiteral("Mount Setup: refused: %1").arg(logname::text(error));
       return false;
     }
     host.runModelCommand(checkpointCommand(QStringLiteral("discard_command"), pending.token));
@@ -2249,11 +2401,25 @@ CommandDef buildMountSetupCommand(DocumentHost& host, const CommandContext& cont
     pending = PendingMountReplace();
     return true;
   };
+  // The view goes to the replacement while its face is asked for, and back,
+  // as in Mount Component (mitcad#7326).
+  def.inputsFollowed = [&host](const CommandState& state, const CommandContext& model) {
+    if (state.items(kFace).isEmpty()) {
+      showForMountFace(host, model, pendingReplace().occurrence);
+      return;
+    }
+    host.endMountView();
+    if (!state.items(kHoles).isEmpty()) {
+      host.endMountIsolation();
+    }
+  };
   // Cancel (or a panel discarded) keeps the old component.
   def.ended = [&host](bool committed) {
     if (!committed) {
       takeBackPending(host);
     }
+    host.endMountView();
+    host.endMountIsolation();
   };
   return def;
 }

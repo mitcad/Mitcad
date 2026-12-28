@@ -71,9 +71,9 @@ const std::vector<PreferencePage>& allPreferencePages() {
       {"browser", QT_TRANSLATE_NOOP("View", "Browser and Timeline"), "look", "browser", "sidebar.left", "list.bullet",
        QT_TRANSLATE_NOOP("View", "What the Browser and the timeline show, and how their rows look"),
        "display browser background rows card row spacing history timeline ghost inactive components active "
-       "highlight activate eye features used sketches consumed sketch buttons design policy steps general"},
+       "highlight activate eye eyes features used sketches consumed sketch buttons design policy steps general"},
       {"graphics", QT_TRANSLATE_NOOP("View", "Graphics"), "look", "render-method", "cpu", "display",
-       QT_TRANSLATE_NOOP("View", "This computer's graphics: the render device and the smoothing of edges"),
+       QT_TRANSLATE_NOOP("View", "This computer's graphics: the device for the Rendered view and Render Image, and the smoothing of edges"),
        "display render device gpu cuda worker optix anti-aliasing antialiasing smoothing graphics card computer "
        "simulation simulate solver glyphs supports loads arrows lines shaded"},
       // Work
@@ -296,6 +296,7 @@ const std::vector<PreferenceRowPlace>& preferenceRowPlaces() {
       {"browserShowDesignPolicy", "browser", "Browser"},
       {"browserSketchButtons", "browser", "Browser"},
       {"browserSketchButtonClick", "browser", "Browser"},
+      {"browserSketchButtonEyes", "browser", "Browser"}, // mitcad#7398
       {"nativeMacInterface", "appearance", "Layout"},
       {"nativeMacInterfaceNote", "appearance", "Layout"},
       // The GPU for simulation (mitcad#3282).
@@ -373,6 +374,7 @@ const std::vector<PreferenceRowPlace>& preferenceRowPlaces() {
       {"renderDevice", "graphics", "Rendering"},
       {"renderDeviceNote", "graphics", "Rendering"},
       {"renderWorker", "graphics", "Rendering"},
+      {"renderUseNote", "graphics", "Rendering"},
       {"preferencesTheme", "appearance", "Theme"},
       {"preferencesDarkBrightness", "appearance", "Theme"},
       {"preferencesInterfaceSize", "appearance", "Size and font"},

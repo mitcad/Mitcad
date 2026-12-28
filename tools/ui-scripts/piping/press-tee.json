@@ -1,0 +1,15 @@
+[
+{"comment": "Press tee, of the test library of Piping (mitcad#7161)."},
+{"cmd": "add_parameter", "name": "Size", "unit": "Text", "expression": "'22'"},
+{"cmd": "add_parameter", "name": "D", "expression": "22 mm"},
+{"cmd": "add_parameter", "name": "Depth", "expression": "21 mm"},
+{"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": ["-(D / 2 + 5 mm)", "-(D / 2 + 5 mm)"], "length": "2 * (D / 2 + 5 mm)", "width": "2 * (D / 2 + 5 mm)", "height": "2 * (D / 2 + 5 mm)", "symmetric": true, "operation": "new_body"}},
+{"cmd": "add_feature", "def": {"type": "tube", "plane": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "center": [0, 0], "diameter": "D + 6 mm", "inner_diameter": "D + 0.4 mm", "height": "D / 2 + 5 mm + Depth", "operation": "join", "participants": ["F1.b0"]}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "offset": "D / 2 + 5 mm + Depth", "mount": {"name": "end_a", "kind": "hole", "port": {"joint": "press", "side": "inside", "size": "Size", "diameter": "D", "depth": "Depth"}}}},
+{"cmd": "add_feature", "def": {"type": "tube", "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "center": [0, 0], "diameter": "D + 6 mm", "inner_diameter": "D + 0.4 mm", "height": "D / 2 + 5 mm + Depth", "operation": "join", "participants": ["F1.b0"]}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "offset": "D / 2 + 5 mm + Depth", "mount": {"name": "end_b", "kind": "hole", "port": {"joint": "press", "side": "inside", "size": "Size", "diameter": "D", "depth": "Depth"}}}},
+{"cmd": "add_feature", "def": {"type": "tube", "plane": {"origin": [0, 0, 0], "normal": [1, 0, 0], "x_axis": [0, 0, 1]}, "center": [0, 0], "diameter": "D + 6 mm", "inner_diameter": "D + 0.4 mm", "height": "D / 2 + 5 mm + Depth", "operation": "join", "participants": ["F1.b0"]}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [1, 0, 0], "x_axis": [0, 0, 1]}, "offset": "D / 2 + 5 mm + Depth", "mount": {"name": "end_c", "kind": "hole", "port": {"joint": "press", "side": "inside", "size": "Size", "diameter": "D", "depth": "Depth"}}}},
+{"cmd": "set_configurations", "configurations": {"options": ["Size"], "closed": true, "parameters": ["D", "Depth"], "default": "22", "rows": [{"name": "15", "values": {"Size": "'15'", "D": "15 mm", "Depth": "20 mm"}}, {"name": "22", "values": {"Size": "'22'", "D": "22 mm", "Depth": "21 mm"}}, {"name": "28", "values": {"Size": "'28'", "D": "28 mm", "Depth": "23 mm"}}]}},
+{"expect": {"bodies": 1}}
+]

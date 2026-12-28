@@ -3,9 +3,12 @@
 # check-all sources: app/browser/BrowserPanel.cpp app/browser/SketchCurveRows.cpp app/MainWindowBrowserCurves.cpp
 # check-all sources: app/MainWindow.cpp app/MainWindowNoticeHover.cpp app/commands/SurfaceCommands.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/TestDriver.cpp
+# check-all sources: app/framework/OpeningEdges.cpp app/framework/Selection.cpp app/OcctViewer.cpp
+# check-all sources: core/model/src/features/patch.rs core/model/src/features/path.rs core/cpp/bridge/surfaces.cpp
+# check-all sources: geometry/src/surfaces.cpp
 # check-all sources: tools/ui-scripts/surface-patch-browser-curve.mitcad-ui
-# Patch takes a sketch curve for its boundary from the Browser (mitcad#1978,
-# follow-up of mitcad#1972, GitHub mitcad/Mitcad#407), through the real UI:
+# Patch takes a sketch curve for its boundary in the view (mitcad#1972) and
+# from the Browser (mitcad#1978, GitHub mitcad/Mitcad#407), through the real UI:
 # the shared input script tools/ui-scripts/surface-patch-browser-curve.mitcad-ui
 # (also run by tools/ui-windows-surface-patch-browser-curve-test.ps1 and
 # tools/ui-macos-surface-patch-browser-curve-test.sh) on the reported design
@@ -13,9 +16,10 @@
 # github-407/surfacing_bug.zip; never committed), unpacked into the test's
 # own folder: while Patch's boundary is active the Browser lists the
 # sketches' curves; with Whole Opening off Patch takes the wall's top and
-# slanted free edges in the view and the sketch line from its Browser row
-# (its hover paints it), and OK adds the patch of the triangle they close.
-# Skipped without the design.
+# slanted free edges in the view and the sketch line, there and, taken out
+# again, from its Browser row (its hover paints it), and OK adds the patch
+# of the triangle they close.
+# Skipped (exit 77) without the design.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-surface-patch-browser-curve-test.sh
@@ -24,8 +28,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 zip=${MITCAD_MITCAD_REPORTED:-}/github-407/surfacing_bug.zip
 if [ -z "${MITCAD_MITCAD_REPORTED:-}" ] || [ ! -f "$zip" ] || ! command -v unzip > /dev/null; then
-  echo "skip: the reported design of the private test files (MITCAD_MITCAD_REPORTED/github-407) or unzip is not here"
-  exit 0
+  echo "skipped: the reported design of the private test files (MITCAD_MITCAD_REPORTED/github-407) or unzip is not here"
+  exit 77
 fi
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"

@@ -943,7 +943,7 @@ void BuildListsDialog::load() {
                                {QStringLiteral("kerf"), kerf},
                                {QStringLiteral("welds"), true}});
   } catch (const std::exception& error) {
-    qWarning().noquote() << QStringLiteral("Cut list not read: %1").arg(errorText(error));
+    qWarning().noquote() << QStringLiteral("Cut list not read: %1").arg(logname::text(errorText(error)));
   }
   try {
     // Group identical parts combines equal parts in every view: the list,
@@ -955,6 +955,11 @@ void BuildListsDialog::load() {
                       {QStringLiteral("view"), view},
                       // What Order List… needs of each row (mitcad#6166).
                       {QStringLiteral("order"), true}};
+    // In a project, which may number its parts: equal library parts have one
+    // number (mitcad#7323).
+    if (m_project && !m_project->root.isEmpty()) {
+      query.insert(QStringLiteral("equal_parts"), true);
+    }
     if (!keys.isEmpty()) {
       query.insert(QStringLiteral("properties"), QJsonArray::fromStringList(keys));
     }
@@ -976,13 +981,13 @@ void BuildListsDialog::load() {
     // The articles' product links (mitcad#950).
     parts.insert(QStringLiteral("rows"), rowsWithProductLinks(parts.value(QStringLiteral("rows")).toArray()));
   } catch (const std::exception& error) {
-    qWarning().noquote() << QStringLiteral("Parts list not read: %1").arg(errorText(error));
+    qWarning().noquote() << QStringLiteral("Parts list not read: %1").arg(logname::text(errorText(error)));
   }
   QJsonObject sheets;
   try {
     sheets = m_model.queryObject({{QStringLiteral("query"), QStringLiteral("sheet_metal_list")}});
   } catch (const std::exception& error) {
-    qWarning().noquote() << QStringLiteral("Sheet metal list not read: %1").arg(errorText(error));
+    qWarning().noquote() << QStringLiteral("Sheet metal list not read: %1").arg(logname::text(errorText(error)));
   }
   m_sheetRows = sheets.value(QStringLiteral("rows")).toArray();
   m_cut = cutListTables(cut, units);
@@ -1168,7 +1173,7 @@ void BuildListsDialog::load() {
                                       row.value(5), row.value(6) + unitSuffix,
                                       row.value(7) + (imperial ? QStringLiteral(" in2") : QStringLiteral(" mm2")),
                                       row.value(8)) +
-                             problem;
+                             logname::text(problem);
   }
   qInfo().noquote() << QStringLiteral("Sheet metal list: %1 row(s)").arg(m_sheets.first().rows.size());
   const qsizetype pages = m_parts.first().columns.indexOf(QObject::tr("Product Pages"));
@@ -1191,7 +1196,7 @@ void BuildListsDialog::load() {
     }
   }
   for (const QJsonObject& row : std::as_const(m_partRows)) {
-    if (!text(row, "owner").isEmpty()) {
+    if (!text(row, "owner").isEmpty() || row.contains(QStringLiteral("equal_parts"))) {
       qInfo().noquote() << QStringLiteral("Build BOM part number: %1%2: %3")
                                .arg(text(row, "design").isEmpty() ? QString() : text(row, "design") + QLatin1Char('/'),
                                     text(row, "designation").isEmpty() ? text(row, "name") : text(row, "designation"),
@@ -1224,7 +1229,7 @@ QJsonObject BuildListsDialog::projectParts(const QJsonObject& query) {
     const ProjectBomDesign design = m_project->read(path, query);
     if (!design.error.isEmpty()) {
       unread << design.name;
-      qWarning().noquote() << QStringLiteral("Build BOM: %1 not read: %2").arg(path, design.error);
+      qWarning().noquote() << QStringLiteral("Build BOM: %1 not read: %2").arg(path, logname::text(design.error));
       continue;
     }
     if (!design.readOnly.isEmpty()) {
@@ -1320,8 +1325,14 @@ void BuildListsDialog::markEditableCells() {
         // Why not, in its tooltip.
         QString why;
         if (row.value(QStringLiteral("owners")).toInt() > 1) {
-          why = tr("This row combines %n part(s): turn off Group identical parts to set them one by one", nullptr,
-                   row.value(QStringLiteral("owners")).toInt());
+          const int owners = row.value(QStringLiteral("owners")).toInt();
+          // Equal library parts are one row without the option too
+          // (mitcad#7319).
+          why = m_groupIdentical->isChecked()
+                    ? tr("This row combines %n part(s): turn off Group identical parts to set them one by one", nullptr,
+                         owners)
+                    : tr("This row combines %n equal part(s): set the value in the Property Sets of each", nullptr,
+                         owners);
         } else if (!text(row, "read_only").isEmpty()) {
           why = text(row, "read_only");
           if (why.endsWith(QLatin1Char('.'))) {
@@ -1439,7 +1450,7 @@ void BuildListsDialog::cellChanged(QTableWidgetItem* item) {
       m_partsNote->setText(QStringLiteral("%1: %2").arg(heading, error));
       m_partsNote->setVisible(true);
       qInfo().noquote() << QStringLiteral("Build BOM cell refused: %1 %2: %3: %4")
-                               .arg(logname::component(name), heading, typed, error);
+                               .arg(logname::component(name), heading, typed, logname::text(error));
     }
     load();
   });
@@ -1474,11 +1485,15 @@ void BuildListsDialog::assignMissingNumbers() {
   const bool project = projectScope();
   afterEventWhenIdle(*m_host, this, [this, missing, used, project, current] {
     QString error;
-    const QStringList numbers = m_project->reserve(static_cast<int>(missing.size()), used, error);
-    if (numbers.size() != missing.size()) {
+    QStringList numbers;
+    const int wanted = newNumberCount(missing);
+    if (wanted > 0) {
+      numbers = m_project->reserve(wanted, used, error);
+    }
+    if (numbers.size() != wanted) {
       m_partsNote->setText(tr("No part numbers were assigned: %1").arg(error));
       m_partsNote->setVisible(true);
-      qInfo().noquote() << QStringLiteral("Build BOM assign refused: %1").arg(error);
+      qInfo().noquote() << QStringLiteral("Build BOM assign refused: %1").arg(logname::text(error));
       return;
     }
     QStringList failed;
@@ -1494,15 +1509,18 @@ void BuildListsDialog::assignMissingNumbers() {
           why = mitcad::modelMessage(m_host->lastError());
         }
       }
+      // Equal library parts are one part with one number.
+      const auto parts = std::count_if(missing.cbegin(), missing.cend(),
+                                       [&path = design](const MissingNumber& part) { return part.design == path; });
       if (done) {
-        assigned += static_cast<int>(commands.size());
+        assigned += static_cast<int>(parts);
       } else {
         failed << why;
       }
       qInfo().noquote() << QStringLiteral("Build BOM assign: %1: %2 number(s)%3")
                                .arg(design.isEmpty() ? QStringLiteral("this design") : logname::design(design))
-                               .arg(commands.size())
-                               .arg(done ? QString() : QStringLiteral(" refused: ") + why);
+                               .arg(parts)
+                               .arg(done ? QString() : QStringLiteral(" refused: ") + logname::text(why));
     }
     QStringList note;
     note << tr("%n part number(s) assigned.", nullptr, assigned);
@@ -1593,7 +1611,7 @@ void BuildListsDialog::purchasedCellChanged(QTableWidgetItem* item, const QJsonO
       m_partsNote->setText(QStringLiteral("%1: %2").arg(heading, error));
       m_partsNote->setVisible(true);
       qInfo().noquote() << QStringLiteral("Build BOM cell refused: %1 %2: %3: %4")
-                               .arg(logname::component(name), heading, typed, error);
+                               .arg(logname::component(name), heading, typed, logname::text(error));
     }
     load();
   });
@@ -2026,7 +2044,7 @@ void BuildListsDialog::loadCutSheets() {
   try {
     drawings = m_model.queryArray(QStringLiteral("drawings"));
   } catch (const std::exception& error) {
-    qWarning().noquote() << QStringLiteral("Cut sheets not read: %1").arg(errorText(error));
+    qWarning().noquote() << QStringLiteral("Cut sheets not read: %1").arg(logname::text(errorText(error)));
   }
   for (const QJsonValue& value : drawings) {
     const QJsonObject drawing = value.toObject();
@@ -2046,7 +2064,7 @@ void BuildListsDialog::addShopDrawings() {
   QJsonObject result;
   if (!host->runModelCommand(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("add_shop_drawings")}}, &result)) {
     m_shopNote->setText(host->lastError());
-    qWarning().noquote() << QStringLiteral("Shop drawings not made: %1").arg(host->lastError());
+    qWarning().noquote() << QStringLiteral("Shop drawings not made: %1").arg(logname::text(host->lastError()));
     return;
   }
   const int sheets = result.value(QStringLiteral("sheets")).toArray().size();
@@ -2093,7 +2111,7 @@ void BuildListsDialog::addToCutSheet() {
   QJsonObject result;
   if (!host->runModelCommand(command, &result)) {
     m_sheetNote->setText(host->lastError());
-    qWarning().noquote() << QStringLiteral("Sheet metal parts not added: %1").arg(host->lastError());
+    qWarning().noquote() << QStringLiteral("Sheet metal parts not added: %1").arg(logname::text(host->lastError()));
     return;
   }
   const QString uid = result.value(QStringLiteral("drawing")).toVariant().toString();
@@ -2149,7 +2167,7 @@ void BuildListsDialog::print() {
   const int pages = paintListPages(printer, title, subtitle, shownTables());
   if (pages < 0) {
     const QString error = tr("Could not print to %1.").arg(printing::printerTarget(printer));
-    qWarning().noquote() << QStringLiteral("Build list not printed: %1").arg(error);
+    qWarning().noquote() << QStringLiteral("Build list not printed: %1").arg(logname::text(error));
     sheetWarning(this, tr("Print"), error);
     return;
   }
@@ -2278,7 +2296,7 @@ void BuildListsDialog::savePdf() {
   const QString subtitle = tr("%1, %2").arg(name, QDate::currentDate().toString(Qt::ISODate));
   QString error;
   if (!writeListPdf(path, title, subtitle, shownTables(), error)) {
-    qWarning().noquote() << QStringLiteral("Build list PDF not written: %1").arg(error);
+    qWarning().noquote() << QStringLiteral("Build list PDF not written: %1").arg(logname::text(error));
     sheetWarning(this, tr("Save as PDF"), error);
     return;
   }

@@ -33,12 +33,16 @@ QStringList infillZoneLines(const std::vector<InfillZone>& zones);
 
 // The wall loop counts tried, one per line: "3 wall loops (chosen): infill
 // 21.4 %, stiffness 1.18, safety 2.1 material, 1.6 layers", "5 wall loops:
-// heavier than the budget", "6 wall loops: no interior left".
+// heavier than the budget", "6 wall loops: no interior left"; of the
+// lightest print (mitcad#6645) each count's mass and whether it holds. A
+// factor the results do not have is a dash, here as in the comparison:
+// "stiffness –".
 QStringList infillTriedLines(const QJsonObject& optimised);
 
 // What the zones are better or worse in than the uniform infill of the same
 // mass: the stiffness gained, both safety factors beside the uniform
 // infill's, a lower one said in words, and the estimated mass and filament.
+// The lightest print's: how much less plastic it takes, and the estimate.
 QStringList infillComparisonLines(const QJsonObject& optimised);
 
 // The Results panel's whole note: the wall loops chosen, the zones, the
@@ -46,7 +50,8 @@ QStringList infillComparisonLines(const QJsonObject& optimised);
 QString infillNote(const QJsonObject& optimised);
 
 // The status line of a running solve, of its progress' `infill`: "Solving
-// PrintStrength1: infill with 3 wall loops (2 of 3), iteration 12".
+// PrintStrength1: infill with 3 wall loops (2 of 3), iteration 12"; of the
+// lightest print also its round, the mass so far and the safety factor.
 QString infillSolvingText(const QString& study, const QJsonObject& infill);
 
 // "Simulation infill of PrintStrength1: 3 wall loops, zones 15 38 70 %,

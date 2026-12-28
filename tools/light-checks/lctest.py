@@ -3,9 +3,10 @@
 files in a fresh folder, as a git repository with a base commit when a test
 needs the branch's changes, and a check run on it.
 
-The folders go under $LIGHT_CHECKS_WORK (the ctests set it to a folder of
-the build) or else the system's temporary folder, and are removed after
-each test."""
+The folders go to the folder the test runner made for this test alone
+(TMPDIR, `mitcad-test-...`: on the machine the test runs on), else under
+$LIGHT_CHECKS_WORK (the ctests set it to a folder of the build), else to the
+system's temporary folder, and are removed after each test."""
 
 import os
 import re
@@ -21,28 +22,51 @@ os.environ["MITCAD_LIGHT_CACHE"] = "none"
 REPO = os.path.dirname(os.path.dirname(HERE))
 
 
+# The fixtures' repositories live for one test: git need not wait until they
+# are on the disk, nor look after each commit whether to tidy them.
+GIT_CONFIG = "[core]\n\tfsync = none\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n"
+
+
 def git_env(home):
+    """The environment of a fixture's git: nobody's settings, and no
+    maintenance process after each commit (mitcad#7519)."""
     env = dict(os.environ)
     for name in list(env):
         if name.startswith("GIT_"):
             del env[name]
     env.update(HOME=home, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="Fixture", GIT_COMMITTER_NAME="Fixture",
-               GIT_AUTHOR_EMAIL="fixture@example.invalid", GIT_COMMITTER_EMAIL="fixture@example.invalid")
+               GIT_AUTHOR_EMAIL="fixture@example.invalid", GIT_COMMITTER_EMAIL="fixture@example.invalid",
+               GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false")
     return env
+
+
+def work_folder():
+    """Where the fixture folders go (None: the system's temporary folder).
+    A check node has the build folder over the network: with a repository
+    there for each case, repo.light-checks-rust-slips waited 35 to 130 s for
+    10 s of processor time, the longer the busier the file system was
+    (mitcad#7518, mitcad#7523); the runner's folder for the test
+    (tools/testrun/README.md, "Temporary folders") is on the node itself."""
+    own = os.environ.get("TMPDIR", "")
+    if os.path.basename(own.rstrip("/")).startswith("mitcad-test-") and os.path.isdir(own):
+        return os.path.abspath(own)
+    work = os.environ.get("LIGHT_CHECKS_WORK")
+    if work:
+        os.makedirs(work, exist_ok=True)
+    return work or None
 
 
 class Case(unittest.TestCase):
     """A test case with a fixture folder of its own (`self.root`)."""
 
     def setUp(self):
-        work = os.environ.get("LIGHT_CHECKS_WORK")
-        if work:
-            os.makedirs(work, exist_ok=True)
-        self.folder = tempfile.mkdtemp(prefix="light-checks-", dir=work or None)
+        self.folder = tempfile.mkdtemp(prefix="light-checks-", dir=work_folder())
         self.root = os.path.join(self.folder, "tree")
         self.home = os.path.join(self.folder, "home")
         os.makedirs(self.root)
         os.makedirs(self.home)
+        with open(os.path.join(self.home, ".gitconfig"), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(GIT_CONFIG)
 
     def tearDown(self):
         shutil.rmtree(self.folder, ignore_errors=True)
@@ -63,12 +87,12 @@ class Case(unittest.TestCase):
 
     def base(self, files):
         """The files as the base commit of a repository, its branch `base`
-        (what --base names) and a branch `work` checked out from it."""
+        (what --base names) and a branch `work` checked out from it. Without
+        git's template, 16 files of samples a repository (mitcad#7519)."""
         self.write(files)
-        self.git("init", "-q")
+        self.git("init", "-q", "--template=", "-b", "base")
         self.git("add", "-A")
         self.git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "base")
-        self.git("branch", "-f", "base")
         self.git("checkout", "-q", "-b", "work")
 
     def commit(self, files, message="change"):

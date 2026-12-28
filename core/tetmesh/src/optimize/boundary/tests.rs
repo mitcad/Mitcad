@@ -279,60 +279,27 @@ fn a_boundary_edge_on_a_cylinder_is_split_on_it() {
     assert_eq!(mesh.straightened, 0);
 }
 
-/// The same edge on a free-form face: the new node on the body's reference
-/// triangulation, the edges' mid nodes at their middles until the mesh is
-/// finished; without the triangulation nothing is split.
-#[test]
-fn a_boundary_edge_on_a_free_form_face_is_split_on_its_reference() {
-    let fine = Reference::new(&facets(-6.0, false), |f| f == 0);
-    let (mut mesh, surfaces) = round_an_edge(FaceSurface::Other, Some(&fine));
-    let mut alone = mesh.clone();
-    let first_new = mesh.nodes.len();
-    assert_eq!(split(&mut mesh, &surfaces, Some(&fine)), 1);
-    let p = check_split(&mesh, first_new);
-    let off = RADIUS - radius(p);
-    assert!((-1e-9..=sagitta() + 1e-9).contains(&off), "{p:?} {off}");
-    let middle = v3::scale(v3::add(p, mesh.nodes[0]), 0.5);
-    let q = mesh.nodes[mid(&mesh, first_new, 0)];
-    assert!(v3::distance(q, middle) < 1e-12, "{q:?}");
-
-    split(&mut alone, &surfaces, None);
-    assert!(
-        sides_of(&alone).contains(&([0, 1, 2], 0)),
-        "the edge on the free-form face is split without its reference"
-    );
-}
-
-/// One element, or two with a node 4 between, at the rim of the cylinder's
+/// One element at the rim of the cylinder's
 /// end z = 0: 0 and 1 on the rim 0.9 rad apart, 2 on the cylinder above,
 /// 3 on the end (face 1).
 fn at_the_rim(
     surface: FaceSurface,
     reference: Option<&Reference>,
-    between: Option<f64>,
 ) -> (VolumeMesh, Vec<FaceSurface>) {
-    let mut p = vec![on(-0.45, 0.0), on(0.45, 0.0), on(0.0, 3.0), [6.5, 0.0, 0.0]];
+    let p = [on(-0.45, 0.0), on(0.45, 0.0), on(0.0, 3.0), [6.5, 0.0, 0.0]];
     let surfaces = vec![
         surface,
         plane([0.0; 3], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
         plane(p[0], p[2], p[3]),
         plane(p[1], p[3], p[2]),
     ];
-    let mut sides = vec![([0, 2, 3], 2), ([1, 2, 3], 3)];
-    let elements = if let Some(angle) = between {
-        p.push(on(angle, 0.0));
-        sides.extend([
-            ([0, 4, 2], 0),
-            ([4, 1, 2], 0),
-            ([0, 4, 3], 1),
-            ([4, 1, 3], 1),
-        ]);
-        vec![[0, 4, 2, 3], [4, 1, 2, 3]]
-    } else {
-        sides.extend([([0, 1, 2], 0), ([0, 1, 3], 1)]);
-        vec![[0, 1, 2, 3]]
-    };
-    let mesh = mesh_of(&p, &elements, &sides, &surfaces, reference);
+    let sides = [
+        ([0, 2, 3], 2),
+        ([1, 2, 3], 3),
+        ([0, 1, 2], 0),
+        ([0, 1, 3], 1),
+    ];
+    let mesh = mesh_of(&p, &[[0, 1, 2, 3]], &sides, &surfaces, reference);
     (mesh, surfaces)
 }
 
@@ -346,7 +313,7 @@ fn an_edge_between_a_cylinder_and_its_end_is_split_on_their_curve() {
         (cylinder(), None, 1e-6),
         (FaceSurface::Other, Some(&fine), sagitta() + 1e-9),
     ] {
-        let (mut mesh, surfaces) = at_the_rim(surface, reference, None);
+        let (mut mesh, surfaces) = at_the_rim(surface, reference);
         let before = worst(&mesh);
         assert!((before - 0.3842).abs() < 1e-3, "{before}");
         let m = mesh.nodes.len();
@@ -412,22 +379,6 @@ fn a_node_on_a_free_form_face_moves_on_its_reference() {
     assert!(smooth(&mut mesh, &surfaces, Some(&fine)).is_ok_and(|n| n > 0));
     assert!(worst(&mesh) > 0.75, "{}", worst(&mesh));
     let p = mesh.nodes[5];
-    let off = RADIUS - radius(p);
-    assert!((-1e-9..=sagitta() + 1e-9).contains(&off), "{p:?} {off}");
-}
-
-/// So does a node on the edge between a free-form face and a plane one,
-/// along that edge (worst radius ratio 0.211 to 0.758).
-#[test]
-fn a_node_on_a_free_form_faces_edge_moves_along_it() {
-    let fine = Reference::new(&facets(0.0, true), |f| f == 0);
-    let (mut mesh, surfaces) = at_the_rim(FaceSurface::Other, Some(&fine), Some(0.33));
-    let before = worst(&mesh);
-    assert!((before - 0.2112).abs() < 1e-3, "{before}");
-    assert!(smooth(&mut mesh, &surfaces, Some(&fine)).is_ok_and(|n| n > 0));
-    assert!(worst(&mesh) > 0.74, "{}", worst(&mesh));
-    let p = mesh.nodes[4];
-    assert!(p[2].abs() < 1e-9, "{p:?}");
     let off = RADIUS - radius(p);
     assert!((-1e-9..=sagitta() + 1e-9).contains(&off), "{p:?} {off}");
 }

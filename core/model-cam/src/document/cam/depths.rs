@@ -12,12 +12,13 @@ use mitcad_vec3::{add, cross, dot, norm, scale};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use super::holes::{HoleBottom, SAME, coned_wall};
 use super::{Document, ModelError, NO_KIND, NO_OUTLINES, SetupFrame, invalid};
 use crate::cam::{
     CamInput, CamOperation, CamOperationInput, CamSetup, OperationKind, SetupRef, ValueKind,
 };
 use crate::features::geom_ref::GeomRef;
-use crate::kernel::Kernel;
+use crate::kernel::{Cylinder, Kernel};
 
 // Auto Bottom of a contour on picked edges (mitcad#3015).
 pub(crate) mod edges;
@@ -152,12 +153,38 @@ pub(crate) trait CamDepthsOps<K: Kernel> {
 
     fn cam_drill_bottom(
         &self,
+        setup: &CamSetup,
         op: &CamOperation,
         sf: &SetupFrame,
         top: f64,
     ) -> Result<ResolvedBottom, String>;
 
     fn cam_blind_wall_bottom(&self, input: &CamInput, sf: &SetupFrame) -> Option<f64>;
+
+    /// The floor of the blind hole `input` drills whose thread took all or a
+    /// part of its wall (mitcad#7246), by the bore `cam_holes` finds: the
+    /// face picked, if any, is a piece that may end above the floor.
+    fn cam_threaded_bore_bottom(
+        &self,
+        setup: &CamSetup,
+        input: &CamInput,
+        sf: &SetupFrame,
+    ) -> Option<f64>;
+
+    /// As [`Self::cam_blind_wall_bottom`], of a threaded hole's wall its
+    /// thread took: the bore the feature measured (mitcad#7234).
+    fn cam_blind_bore_bottom(&self, input: &CamInput, sf: &SetupFrame) -> Option<f64>;
+
+    /// The work Z of the blind floor a hole's whole wall `cylinder` ends
+    /// at, in the body's coordinates; none for one the drill does not come
+    /// straight to.
+    fn cam_blind_floor(
+        &self,
+        shape: &K::Shape,
+        cylinder: &Cylinder,
+        input: &CamInput,
+        sf: &SetupFrame,
+    ) -> Option<f64>;
 }
 
 impl<K: Kernel> CamDepthsOps<K> for Document<K> {
@@ -286,12 +313,13 @@ impl<K: Kernel> CamDepthsOps<K> for Document<K> {
                 }
                 self.cam_contour_bottom(op, &sf, source, side, top)
             }
-            _ => self.cam_drill_bottom(op, &sf, top),
+            _ => self.cam_drill_bottom(setup, op, &sf, top),
         }
     }
 
     fn cam_drill_bottom(
         &self,
+        setup: &CamSetup,
         op: &CamOperation,
         sf: &SetupFrame,
         top: f64,
@@ -299,13 +327,37 @@ impl<K: Kernel> CamDepthsOps<K> for Document<K> {
         let depths = op
             .inputs
             .iter()
-            .map(|input| self.cam_blind_wall_bottom(input, sf))
+            .map(|input| {
+                self.cam_blind_wall_bottom(input, sf)
+                    .or_else(|| self.cam_blind_bore_bottom(input, sf))
+                    .or_else(|| self.cam_threaded_bore_bottom(setup, input, sf))
+            })
             .collect::<Option<Vec<_>>>();
         let z = depths
             .and_then(shared_bottom)
             .filter(|z| *z < top - DEPTH_TOLERANCE && *z >= sf.stock_min[2] - DEPTH_TOLERANCE)
             .ok_or_else(|| DRILL_BOTTOM.to_owned())?;
         Ok(ResolvedBottom::new(z, BottomSource::BlindHole))
+    }
+
+    fn cam_threaded_bore_bottom(
+        &self,
+        setup: &CamSetup,
+        input: &CamInput,
+        sf: &SetupFrame,
+    ) -> Option<f64> {
+        if self.cam_on_lathe(setup) {
+            return None;
+        }
+        let found = self.cam_holes(setup, sf).ok()?;
+        let hole = found
+            .iter()
+            .find(|h| h.threaded_bore && h.is_picked(input))?;
+        // The drilled wall is the lowest step, and there is a floor under it.
+        let last = hole.steps.last()?;
+        let blind = matches!(hole.end, Some(HoleBottom::Flat | HoleBottom::DrillPoint));
+        (blind && !hole.partial && (last.diameter - hole.diameter).abs() < SAME)
+            .then_some(hole.bottom)
     }
 
     fn cam_blind_wall_bottom(&self, input: &CamInput, sf: &SetupFrame) -> Option<f64> {
@@ -317,13 +369,21 @@ impl<K: Kernel> CamDepthsOps<K> for Document<K> {
             return None;
         };
         let shape = self.body_shape(*body)?;
-        let cylinder = self.kernel().face_cylinder(shape, face).ok()?;
+        let faces = self.kernel().faces(shape).ok()?;
+        // A wall that is all a taper pipe thread's cone: the bore the cone
+        // was cut into, and how much of a turn is left (mitcad#7229).
+        let (cylinder, coned) = match self.kernel().face_cylinder(shape, face) {
+            Ok(cylinder) => (cylinder, None),
+            Err(_) => {
+                let bore = coned_wall(self, shape, &faces, face)?;
+                (bore.cylinder, Some(bore.share))
+            }
+        };
         if !cylinder.internal || cylinder.length <= DEPTH_TOLERANCE || cylinder.radius <= 0.0 {
             return None;
         }
         // An extent alone also describes a partial or split cylindrical
         // face. Require one full wall and its full lateral area.
-        let faces = self.kernel().faces(shape).ok()?;
         let mut matching = faces.iter().filter(|element| {
             element.names.iter().any(|name| {
                 name.parse::<crate::topo::FaceName>()
@@ -332,6 +392,7 @@ impl<K: Kernel> CamDepthsOps<K> for Document<K> {
         });
         let area = matching.next()?.area;
         let full_area = TAU * cylinder.radius * cylinder.length;
+        let area = coned.map_or(area, |share| share * full_area);
         if !area.is_finite()
             || !full_area.is_finite()
             || (area - full_area).abs() > full_area * DEPTH_TOLERANCE
@@ -340,6 +401,28 @@ impl<K: Kernel> CamDepthsOps<K> for Document<K> {
             return None;
         }
 
+        self.cam_blind_floor(shape, &cylinder, input, sf)
+    }
+
+    fn cam_blind_bore_bottom(&self, input: &CamInput, sf: &SetupFrame) -> Option<f64> {
+        let CamInput::Point {
+            at: GeomRef::Face { body, face },
+            ..
+        } = input
+        else {
+            return None;
+        };
+        let bore = self.cam_whole_threaded_wall(*body, face)?;
+        self.cam_blind_floor(self.body_shape(*body)?, &bore, input, sf)
+    }
+
+    fn cam_blind_floor(
+        &self,
+        shape: &K::Shape,
+        cylinder: &Cylinder,
+        input: &CamInput,
+        sf: &SetupFrame,
+    ) -> Option<f64> {
         let placement = self.cam_nest_placement(sf, input).ok()?;
         let axis = cylinder.axis;
         let axis_position = sf.frame.to_work(placement.apply_point(axis.origin));

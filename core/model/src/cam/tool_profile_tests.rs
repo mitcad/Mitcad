@@ -172,3 +172,42 @@ fn a_router_bits_outline_is_its_cutting_edge() {
     assert!(p.iter().any(|q| close(*q, [6.0, 6.0])), "{p:?}");
     assert!(p.iter().any(|q| close(*q, [3.175, 40.0])), "{p:?}");
 }
+
+#[test]
+fn a_grooving_parting_or_threading_tool_has_its_insert_and_holder() {
+    let shapes = [
+        json!({"kind": "grooving", "width": 3, "nose_radius": 0.2}),
+        json!({"kind": "grooving", "width": 3, "nose_radius": 0.2, "inside": true}),
+        json!({"kind": "parting", "width": 3}),
+        json!({"kind": "threading", "angle": 60, "tip_radius": 0.07}),
+        json!({"kind": "threading", "angle": 55, "inside": true}),
+    ];
+    // How far the holder reaches from the chuck: a right-hand one away from
+    // it, a left-hand one towards it.
+    let middle = |t: &CamTool| {
+        let o = t.groove_or_thread_outline().expect("an outline");
+        assert!(o.insert.len() >= 6 && o.holder.len() >= 4, "{:?}", t.shape);
+        let z: Vec<f64> = o.holder.iter().map(|p| p[1]).collect();
+        z.iter().sum::<f64>() / z.len() as f64
+    };
+    for shape in shapes {
+        let code = |part: &str, name: &str| {
+            tool(
+                shape.clone(),
+                json!({"name": name, "flute_length": 3,
+                       "catalog": {"vendor": "", "part_number": part, "notes": ""}}),
+            )
+        };
+        assert!(middle(&code("MGEHR 1616-3; MGMN300", "")) > 0.0);
+        assert!(middle(&code("SNL0016Q16; 16IL AG60", "")) < 0.0);
+        // Without a part number the name's, and right hand without a code.
+        assert!(middle(&code("", "SEL 1616H16 16EL AG60")) < 0.0);
+        assert!(middle(&code("GHDL 25-3", "")) < 0.0);
+        for name in ["", "TOOL", "Tool 5", "TOOL 5", "SPB26-2 in SMBB1626 block"] {
+            assert!(middle(&code("", name)) > 0.0, "{name}");
+        }
+    }
+    for shape in [json!({"kind": "flat"}), json!({"kind": "turning"})] {
+        assert!(tool(shape, json!({})).groove_or_thread_outline().is_none());
+    }
+}

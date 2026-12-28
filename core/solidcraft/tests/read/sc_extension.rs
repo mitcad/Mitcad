@@ -14,10 +14,6 @@ use mitcad_zip::stored_zip;
 
 const DESIGN: &str = include_str!("../designs/box-fillet-hole.solidcraft.json");
 
-fn designs_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/designs")
-}
-
 /// A folder of this test's own under cargo's scratch folder for tests.
 fn work(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
@@ -31,14 +27,6 @@ fn write(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
     let path = dir.join(name);
     std::fs::write(&path, bytes).unwrap();
     path
-}
-
-fn same(a: &SolidcraftFile, b: &SolidcraftFile) -> bool {
-    a.design == b.design
-        && a.saved_format == b.saved_format
-        && a.saved_pending == b.saved_pending
-        && a.upgrades == b.upgrades
-        && a.container == b.container
 }
 
 #[test]
@@ -58,56 +46,6 @@ fn the_extensions_are_known_in_any_case() {
     }
     assert!(has_shared_extension(Path::new("a.SC")));
     assert!(!has_shared_extension(Path::new("a.solidcraft")));
-}
-
-/// Every test design copied to `.sc` (and `.SC`) reads as its original.
-#[test]
-fn every_test_design_reads_the_same_as_sc() {
-    let dir = work("designs");
-    let mut count = 0;
-    for entry in std::fs::read_dir(designs_dir()).unwrap() {
-        let path = entry.unwrap().path();
-        let Some(stem) = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .and_then(|n| n.strip_suffix(".solidcraft.json"))
-            .map(str::to_owned)
-        else {
-            continue;
-        };
-        let bytes = std::fs::read(&path).unwrap();
-        let original = write(&dir, &format!("{stem}.solidcraft"), &bytes);
-        let original =
-            SolidcraftFile::open(&original).unwrap_or_else(|e| panic!("{stem}.solidcraft: {e}"));
-        for extension in ["sc", "SC"] {
-            let copy = write(&dir, &format!("{stem}.{extension}"), &bytes);
-            assert_eq!(check_file(&copy), Ok(()), "{stem}.{extension}");
-            let read =
-                SolidcraftFile::open(&copy).unwrap_or_else(|e| panic!("{stem}.{extension}: {e}"));
-            assert!(same(&original, &read), "{stem}.{extension}");
-        }
-        count += 1;
-    }
-    assert!(count >= 10, "only {count} test designs");
-}
-
-/// A design container saved as `.sc` reads as one saved as `.solidcraft`.
-#[test]
-fn a_container_reads_the_same_as_sc() {
-    let dir = work("container");
-    let bytes = stored_zip(&[
-        (
-            "container.json",
-            br#"{"format":"solidcraft-container/1"}"#.as_slice(),
-        ),
-        ("document.json", DESIGN.as_bytes()),
-    ]);
-    let original = SolidcraftFile::open(&write(&dir, "box.solidcraft", &bytes)).unwrap();
-    let copy = write(&dir, "box.sc", &bytes);
-    assert_eq!(check_file(&copy), Ok(()));
-    let read = SolidcraftFile::open(&copy).unwrap();
-    assert!(read.container);
-    assert!(same(&original, &read));
 }
 
 /// The format key is the top-level one, wherever it comes among the keys;

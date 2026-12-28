@@ -3,7 +3,9 @@
 // app/COMMANDS.md, "Exploded views"):
 //   - Explode (the Assemble group): the Explode panel (motion/
 //     ExplodeViewDialog) of the first view, else of none yet: its steps,
-//     Auto Explode and the play bar. Explode Step (commands/
+//     Auto Explode, Create Instructions… (mitcad#7285: Create Drawing's
+//     kind Assembly Instructions of the view, drawings/
+//     MainWindowDrawings.cpp) and the play bar. Explode Step (commands/
 //     ExplodeCommands.cpp) makes and edits a step.
 //   - A view shown exploded: the Browser's row (a double-click, Show
 //     Exploded and Show Assembled) or the panel. The bodies are drawn at
@@ -78,6 +80,7 @@ void MainWindow::openExplodeView(const QString& name) {
   host.run = [this](const QJsonObject& command, QJsonObject* result) { return runModelCommand(command, result); };
   host.show = [this](const QString& view, std::optional<double> time) { showExplodeAt(view, time); };
   host.editStep = [this](const QString& view, int step) { editExplodeStep(view, step); };
+  host.createInstructions = [this](const QString& view) { createInstructionsOf(view); };
   host.ready = [this] { return m_mode == Mode::Idle && !m_session && !modelBusy(); };
   host.status = [this](const QString& message, bool error) {
     showStatus(message, error ? NoticeLevel::Error : NoticeLevel::Information);
@@ -139,6 +142,7 @@ void MainWindow::showExplodeAt(const QString& name, std::optional<double> time) 
   // Turntable turns on (mitcad#3568).
   std::vector<BodyDisplay> bodies = modelBodies();
   explodeBodies(bodies);
+  foldBodies(bodies); // the Folding panel's sheet (mitcad#6759)
   // The nested copies on their sheets, as the refresh draws them
   // (mitcad#3758).
   appendShownNestCopies(bodies);

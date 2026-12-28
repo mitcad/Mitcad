@@ -23,9 +23,8 @@ run`:
    report's archive (the archive and the design in it found by their
    content ids, the first 8 hex digits of their SHA-256; the design alone
    is written into the work folder, nothing is unpacked beside the
-   reported files), and each loose `.mitcad` in that folder (the rebuilt
-   case kept as a file), copied into the work folder first. An archive of
-   that id without the design fails the test.
+   reported files). A folder without that archive, or an archive without
+   the design, fails the test.
 3. On each design, the reported path is found from the `sketch` query
    alone (no ids are assumed): in each sketch, the open paths of joined
    lines (every inner point shared by exactly two of the lines and used by
@@ -428,17 +427,9 @@ def main():
     folder = os.path.join(reported, FOLDER)
     if reported and os.path.isdir(folder):
         archived = reporter_design(folder, work)
-        if archived:
-            print(f"reported: the reporter's design {DESIGN} from the report's archive {ARCHIVE}")
-            designs.append(("reported", archived))
-        else:
-            print(f"note: no archive {ARCHIVE} in MITCAD_MITCAD_REPORTED/{FOLDER}: "
-                  f"the reporter's design is not checked")
-        for k, file in enumerate(sorted(n for n in os.listdir(folder) if n.lower().endswith(".mitcad"))):
-            copy = os.path.join(work, f"reported-{k + 1}.mitcad")
-            shutil.copyfile(os.path.join(folder, file), copy)
-            print(f"reported-{k + 1}: {file} (SHA-256 {sha256(copy)})")
-            designs.append((f"reported-{k + 1}", copy))
+        check(archived, f"no archive {ARCHIVE} in MITCAD_MITCAD_REPORTED/{FOLDER}")
+        print(f"reported: the reporter's design {DESIGN} from the report's archive {ARCHIVE}")
+        designs.append(("reported", archived))
     else:
         print(f"note: MITCAD_MITCAD_REPORTED/{FOLDER} is not there: the rebuilt case only")
 

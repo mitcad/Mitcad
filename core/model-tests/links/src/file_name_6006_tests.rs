@@ -4,11 +4,11 @@
 //! file's after a stamped save and Save As, the opened file's; a linked
 //! component's, its occurrence's and its bodies' its linked file's; none
 //! for a component kept in the design. `{File name}` fills in a Part
-//! number in Property Sets, the Bill of Materials and a drawing's parts
-//! list, and a title block field on a drawing made in the linked file
-//! itself (the assembly refuses a drawing of a linked component); a stored
-//! property named File name is read first, as before; no file name is
-//! written into the design file.
+//! number in Property Sets and a drawing's parts list (in the Bill of
+//! Materials: `file_name_exact_6155_tests`), and a title block field on a
+//! drawing made in the linked file itself (the assembly refuses a drawing
+//! of a linked component); a stored property named File name is read
+//! first, as before; no file name is written into the design file.
 
 use std::path::Path;
 
@@ -306,7 +306,7 @@ fn a_component_kept_in_the_design_has_none_and_a_stored_file_name_comes_first() 
 }
 
 #[test]
-fn a_linked_components_file_name_fills_its_part_number_bom_and_title_block() {
+fn a_linked_components_file_name_fills_its_part_number_and_title_block() {
     // The part's own Part number refers to its File name.
     let mut part = Document::new(MockKernel::default());
     plate(&mut part, "F1");
@@ -342,22 +342,8 @@ fn a_linked_components_file_name_fills_its_part_number_bom_and_title_block() {
         Some("Frame")
     );
 
-    // The Bill of Materials: the Part Number and a File name column.
-    let rows = query(
-        &doc,
-        json!({"query": "parts_list", "properties": ["File name"]}),
-    )["rows"]
-        .clone();
-    let row = rows
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|r| r["component"] == linked.as_str())
-        .unwrap_or_else(|| panic!("no Bracket row: {rows}"));
-    assert_eq!(row["part_number"], "BR-100 bracket", "{row}");
-    assert_eq!(row["properties"]["File name"], "BR-100 bracket", "{row}");
-
-    // A drawing's parts list.
+    // (The Bill of Materials' Part Number and File name columns:
+    // `file_name_exact_6155_tests`.) A drawing's parts list.
     let added = command(&mut doc, json!({"cmd": "add_drawing", "template": "iso"}));
     let drawing = added["drawing"].as_str().unwrap().to_owned();
     command(
@@ -383,7 +369,8 @@ fn a_linked_components_file_name_fills_its_part_number_bom_and_title_block() {
     let refused = doc.command(
         &json!({"cmd": "add_drawing", "component": linked, "template": "iso"}).to_string(),
     );
-    assert!(refused.is_err(), "{refused:?}");
+    let error = refused.unwrap_err().to_string();
+    assert!(error.contains("is linked from"), "{error}");
     let mut own =
         Document::load_design(&dir.join("BR-100 bracket.mitcad"), MockKernel::default()).unwrap();
     let added = command(&mut own, json!({"cmd": "add_drawing", "template": "iso"}));

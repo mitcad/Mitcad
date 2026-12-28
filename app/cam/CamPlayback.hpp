@@ -131,7 +131,7 @@ QString playerLog(const PlayerTimeline& timeline, const PlayerPlace& place);
 // problems), on the timeline: from the start of its first move to the end
 // of its last.
 struct PlayerProblem {
-  QString kind;    // rapid, gouge, spindle, feed, travel, zone
+  QString kind;    // stock, rapid, gouge, spindle, feed, travel, zone; loose: a piece cut free
   QString message; // in words: "Pocket 1: the tool cuts into the part, 0.50 mm deep."
   int index = 0;   // its first move in the program
   int last = 0;    // its last move
@@ -142,5 +142,11 @@ struct PlayerProblem {
 // The answer's problems on the timeline, in its order; those whose moves
 // the timeline has not are left out.
 std::vector<PlayerProblem> problemsOf(const QJsonArray& problems, const PlayerTimeline& timeline);
+
+// A `cam_playback` answer's `problems` with its `loose_pieces` among them, of
+// kind "loose" (mitcad#7308): each at the last move of the operation that
+// frees it, after that move's own problems; one free before the program at
+// its first move. The model keeps them apart, as they hold no post.
+QJsonArray withLoosePieces(const QJsonArray& problems, const QJsonArray& pieces);
 
 } // namespace mitcad::cam

@@ -201,8 +201,6 @@ Write-Host "ok   the file's last line says it stopped"
 if ((Indicator-Line).Contains('debug log on')) { Ui-Fail 'the project indicator still says debug log on' }
 Write-Host 'ok   the project indicator no longer says it'
 Ui-Step 'create sketch on XY (Alt+S)'     { Ui-CreateSketch 'alt+s' 'xy' }
-if ((File-Count 'Sketch started on xy' $file) -ne 1) { Ui-Fail 'a sketch started after the stop is in the file' }
-Write-Host 'ok   nothing after the stop in the file'
 Ui-Step 'finish the sketch (Ctrl+Enter)'  { Ui-Key 'ctrl+Return' }
 
 Write-Host '--- On again: a new file in the log folder, without a restart'
@@ -215,6 +213,10 @@ if (-not $new -or (Split-Path $new) -ne $folder -or (Split-Path $new -Leaf) -not
   Ui-Fail "the new log is not mitcad-<date>-<time>-<pid>.log in ${folder}: '$new'"
 }
 Write-Host "ok   in the log folder: $new"
+# The old file once the new one has begun: a line written after the stop
+# would be in it by now (they are written out at most a second later).
+if ((File-Count 'Sketch started on xy' $file) -ne 1) { Ui-Fail 'a sketch started after the stop is in the old file' }
+Write-Host 'ok   nothing after the stop in the old file'
 if (@(File-Lines $new)[0] -ne 'MitCad debug log') { Ui-Fail 'the new file does not begin with its header' }
 File-Has '^Switches: debug log \(Preferences\)' 'switched on in Preferences' $new
 Expect-Graphics $new 'the GPU and renderer in the header'

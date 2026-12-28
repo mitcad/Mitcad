@@ -47,10 +47,16 @@
 //!   ([`PathResult::touches_at_end`]), not a hit.
 //! - **Minimum clearance.** The smallest clearance measured, refined
 //!   between the positions beside it by a golden-section search.
+//!
+//! Ruling a span out, the bisection and the golden-section search are
+//! `motion_search.rs`'s, which searches pairs of bodies over a joint's
+//! motion or a motion study (mitcad#7238).
 
 use std::time::{Duration, Instant};
 
 use crate::datum::Vec3;
+pub use crate::motion_search::TOUCHING;
+use crate::motion_search::{bisect, golden, ruled_out};
 use crate::transform::Transform;
 use mitcad_vec3::{dot, norm, scale, sub, unit};
 
@@ -138,9 +144,6 @@ impl Motion {
         }
     }
 }
-
-/// A clearance under this (mm) is a contact: the caller tests the overlap.
-pub const TOUCHING: f64 = 1e-6;
 
 /// What the caller measured at a position of the path.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -408,8 +411,8 @@ impl<E> Search<'_, E> {
         let reach = self.settings.speed * gap;
         // The others, and the contacts (mitcad#2577), each ruled out by
         // their own clearances (both infinite without contacts).
-        let others_apart = a.probe.clearance + b.probe.clearance >= reach;
-        let contacts_apart = a.probe.contact + b.probe.contact >= reach;
+        let others_apart = ruled_out(a.probe.clearance, b.probe.clearance, reach);
+        let contacts_apart = ruled_out(a.probe.contact, b.probe.contact, reach);
         if others_apart && contacts_apart {
             return Ok(Walk::Clear(b));
         }
@@ -439,17 +442,14 @@ impl<E> Search<'_, E> {
 
     /// The contact between a clear and an overlapping position, to the
     /// resolution.
-    fn bisect(&mut self, mut clear: Point, mut inside: Point) -> Result<(Point, Point), Halt<E>> {
+    fn contact(&mut self, clear: Point, inside: Point) -> Result<(f64, f64), Halt<E>> {
         let resolution = self.settings.resolution();
-        while inside.at - clear.at > resolution {
-            let middle = self.measure((clear.at + inside.at) / 2.0)?;
-            if middle.probe.overlap {
-                inside = middle;
-            } else {
-                clear = middle;
-            }
-        }
-        Ok((clear, inside))
+        bisect(
+            clear.at,
+            inside.at,
+            |clear, inside| Ok(inside - clear <= resolution),
+            |at| Ok(self.measure(at)?.probe.overlap),
+        )
     }
 
     /// The smallest clearance among the clear positions measured up to
@@ -491,36 +491,11 @@ impl<E> Search<'_, E> {
 
     /// A golden-section search for the smallest clearance in
     /// `low..=high`, starting from `best`.
-    fn golden(
-        &mut self,
-        mut low: f64,
-        mut high: f64,
-        mut best: Sample,
-    ) -> Result<Option<Sample>, Halt<E>> {
-        const RATIO: f64 = 0.618_033_988_749_894_9;
+    fn golden(&mut self, low: f64, high: f64, mut best: Sample) -> Result<Option<Sample>, Halt<E>> {
         let resolution = self.settings.resolution();
-        if high - low <= resolution {
-            return Ok(Some(best));
-        }
-        let mut x1 = high - RATIO * (high - low);
-        let mut x2 = low + RATIO * (high - low);
-        let mut f1 = self.clearance_at(x1, &mut best)?;
-        let mut f2 = self.clearance_at(x2, &mut best)?;
-        while high - low > resolution && best.clearance >= TOUCHING {
-            if f1 <= f2 {
-                high = x2;
-                x2 = x1;
-                f2 = f1;
-                x1 = high - RATIO * (high - low);
-                f1 = self.clearance_at(x1, &mut best)?;
-            } else {
-                low = x1;
-                x1 = x2;
-                f1 = f2;
-                x2 = low + RATIO * (high - low);
-                f2 = self.clearance_at(x2, &mut best)?;
-            }
-        }
+        golden(low, high, resolution, TOUCHING, |at| {
+            self.clearance_at(at, &mut best)
+        })?;
         Ok(Some(best))
     }
 
@@ -616,8 +591,8 @@ fn run<E>(search: &mut Search<'_, E>) -> Result<PathResult, Halt<E>> {
             match search.walk(from, target)? {
                 Walk::Clear(point) => from = point,
                 Walk::Contact { clear, inside } => {
-                    let (clear, inside) = search.bisect(clear, inside)?;
-                    let deeper_at = inside.at + resolution;
+                    let (clear, contact) = search.contact(clear, inside)?;
+                    let deeper_at = contact + resolution;
                     if deeper_at > length {
                         // The body reaches another within the tolerance of
                         // its path's end (the contact lies before the
@@ -637,8 +612,8 @@ fn run<E>(search: &mut Search<'_, E>) -> Result<PathResult, Halt<E>> {
                             .find(|&j| settings.step_at(j) >= deeper.at - resolution * 1e-6)
                             .unwrap_or(settings.steps);
                         hit = Some(Hit {
-                            clear: clear.at,
-                            contact: inside.at,
+                            clear,
+                            contact,
                             deeper: deeper.at,
                             step,
                             at_start: false,

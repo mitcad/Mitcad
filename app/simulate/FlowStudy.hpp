@@ -36,6 +36,11 @@ namespace mitcad::simulate {
 // finite element mesh, materials' stresses, supports or loads, list the
 // design's parameters and keep results.
 bool isFlowKind(const QString& kind);
+// Whether a new study of `kind` with no bodies picked takes a shown body: a
+// flow study every one, mesh bodies too (mitcad#6074), and a wing that is
+// its structure's `reference`, as the air flows round it. In any other study
+// the structure stands in that wing's place (mitcad#7196).
+bool takesUnpicked(const QString& kind, bool mesh, bool reference);
 // The kinds in their tabs' order: aerodynamics, propeller, pump, airflow.
 const QStringList& flowKinds();
 // Whether a design parameter's change solves the study again at once: all
@@ -133,12 +138,17 @@ private:
   QJsonArray m_curves;
 };
 
-// A range's estimate (`simulation_range_estimate`) in words: "5 steps,
-// about 3 s", "5 steps", with the model's note after it.
+// The texts of a range (app/command-notes/simulate-range-and-estimate-texts.md):
+// each is one whole sentence of the catalogues.
+// Its estimate (`simulation_range_estimate`): "5 steps, about 3 s", "5 steps".
 QString rangeEstimateText(const QJsonObject& estimate);
-// A range's progress (SimulationRange::progress) in words: "step 2 of 5,
-// about 12 s left".
-QString rangeProgressText(const QJsonObject& progress);
+// Its count of steps while the study does not list the parameters `added`
+// yet: "5 steps. Solve Range also adds Pitch to the study's design
+// parameters."
+QString rangeAddsText(int steps, const QStringList& added);
+// Its progress (SimulationRange::progress), in the status line and in the
+// panel: "Solving Propeller1's range: step 2 of 5, about 12 s left".
+QString rangeSolvingText(const QString& study, const QJsonObject& progress);
 // A duration in words: "less than a second", "12 s", "3 min", "1 h 20 min",
 // a number and its unit kept on one line (keptTogether).
 QString durationText(double seconds);

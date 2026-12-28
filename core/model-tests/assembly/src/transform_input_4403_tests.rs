@@ -245,11 +245,11 @@ fn each_refusal_names_its_field_and_form() {
         ),
         (
             json!({"translation": [16, 0]}),
-            "transform.translation: 3 numbers in millimetres".to_owned(),
+            "transform.translation: 3 numbers in millimeters".to_owned(),
         ),
         (
             json!({"translation": "16 mm"}),
-            "transform.translation: 3 numbers in millimetres".to_owned(),
+            "transform.translation: 3 numbers in millimeters".to_owned(),
         ),
         (
             json!({"scale": 2}),

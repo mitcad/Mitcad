@@ -46,7 +46,7 @@ pub fn write(model: &Model) -> Result<Vec<u8>, Error> {
         let colors = &part.mesh.triangle_colors;
         if !colors.is_empty() && colors.len() != part.mesh.triangles.len() {
             return Err(Error(format!(
-                "{} has {} triangle colours for {} triangles",
+                "{} has {} triangle colors for {} triangles",
                 part.name,
                 colors.len(),
                 part.mesh.triangles.len()
@@ -54,7 +54,7 @@ pub fn write(model: &Model) -> Result<Vec<u8>, Error> {
         }
         if part.color.is_none() && colors.iter().any(Option::is_some) {
             return Err(Error(format!(
-                "{} has colours on its triangles but none of its own",
+                "{} has colors on its triangles but none of its own",
                 part.name
             )));
         }

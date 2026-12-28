@@ -5,7 +5,7 @@
 // that brings it into their views (mitcad#3801: a tutorial step's target
 // on a command panel's input scrolled out of the panel's page outlined the
 // timeline under the place the input would have had). Plain Qt Widgets,
-// header only (app.unit's guide_input_view tests them).
+// header only.
 
 #include <QPoint>
 #include <QRect>

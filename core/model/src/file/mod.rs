@@ -76,7 +76,9 @@
 //! units inside its expression. These stay with the parameter through
 //! edits, configuration changes and further copies; its declared `unit`
 //! takes precedence for that unit's dimensions. Without this field,
-//! expressions follow the document's defaults as before.
+//! expressions follow the document's defaults as before. The record of an
+//! equation curve copied from another document, a sketch's or a 3D one,
+//! stores them for its formulas and range (mitcad#6908).
 //!
 //! A parameter with limits (mitcad#665) also stores `min`, `max` and
 //! `step` (expression texts in its unit, each only when set) and
@@ -140,7 +142,9 @@
 //! "don't ask again for this design") has `"hybrid_assembly": true`.
 //!
 //! A design whose importer set a join tolerance (mitcad#298,
-//! `Document::set_join_tolerance`) has `"join_tolerance"` (mm).
+//! `Document::set_join_tolerance`) has `"join_tolerance"` (mm). A component
+//! copied from a design with another one than this (mitcad#7119) has its own
+//! `"join_tolerance"`, 0 for exact joins in a design that has one.
 //!
 //! Design policy (mitcad#220, `crate::policy`): `root_policy` and a
 //! component's `policy`, objects of the nine settings (`sketches`,
@@ -177,7 +181,12 @@
 //! `limit`, mitcad#3636; `symmetry` with `bodies`, `mode` (`reference`,
 //! `faces`, `points`), `references`, `occurrences` (left out when none
 //! has one), `tolerance`, mitcad#3867; `surface_type` with `bodies`,
-//! `faces`, mitcad#5960).
+//! `faces`, mitcad#5960; `tolerance_stack` with `direction`, `occurrence`,
+//! `gap` (picks `a`, `b`), `rows` (`name`, `sign`, `from`, `tolerance`,
+//! `distribution`), `general`, `least`, `largest`, `cpk`, `tries`, always
+//! `"visible": false`, mitcad#7237; `manufacturing` with `bodies` (none for
+//! every visible body), `limits` (the user's, by their keys), `pull`,
+//! `occurrence`, `flip`, always `"visible": false`, mitcad#7292).
 //!
 //! Motion studies and contact sets (mitcad#454), when there are any:
 //! `motion_studies` (`name`, `steps`, `keys`: `joint`, `motion`, `points`
@@ -191,13 +200,24 @@
 //! [`crate::SelectionSet`]. Members whose items are gone are left out when
 //! the design is read.
 //!
+//! Accepted overlaps (mitcad#7242), when there are any: `accepted_overlaps`
+//! (`id`, `bodies`: the two bodies, each as its uid (every placement) or as
+//! `{"body", "occurrence"}`, `"every": true`, `names` when it was accepted,
+//! `note`, `extent`: `volume` in mm³, `depth` in mm and `places`, the boxes
+//! of its pieces in each body's coordinates, and `limits` when not the
+//! usual ones: `volume` in percent, `depth` in mm), see
+//! [`crate::AcceptedOverlap`]. A component's `link` has the linked design's
+//! own as `overlaps`, in that design's names.
+//!
 //! Explode views (mitcad#2113), when there are any: `explode_views`
 //! (`name`, `component` unless the root, `steps`: each with `name`,
 //! `occurrences` as paths from the view's component, `bodies`,
 //! `placed_bodies` (mitcad#6653: `body` and the `occurrence` path that
 //! places it), `distance` and `direction`, `angle` and `axis` (a direction or axis: `vector`, or
 //! `occurrence` and `geometry`, and `"flip": true`), `"trails": false`,
-//! `point`, `seconds`), see [`crate::explode`]. Steps' occurrences that
+//! `point`, `seconds`, and since mitcad#7285 its identity `id` and its
+//! `note`; the view's `last_step` is the largest `id` ever given), see
+//! [`crate::explode`]. Steps' occurrences that
 //! are gone are refused, as the commands leave none; the `occurrence` of a
 //! direction or an axis may be gone, and its step says so (mitcad#6658).
 //!
@@ -226,6 +246,15 @@
 //! `purchased` of the component, each `designation`, `quantity` (per
 //! placement), `length` (mm) when it has one, `supplier`, `part_number`,
 //! `supplier_url` when set ([`crate::PurchasedRow`]).
+//!
+//! The components' flow data (mitcad#7193), when there are any: `flow`
+//! (`version`, `sources` by their ids, `components`: a block for each
+//! component by its uid, the root's `C0`). A block is written as it was
+//! read, also with keys this version does not know; the format is in
+//! `docs/libraries.md` (*Flow data*). It is at the top level, so that an
+//! older version opens the design. A component inserted without options has
+//! the block its design gave it: numbers only, points in place of tables,
+//! its own `sources` in it.
 //!
 //! The decimals masses, areas and volumes are shown with in Physical
 //! Properties and drawings' title blocks (mitcad#3189), 0 to 6, are
@@ -298,7 +327,8 @@
 //! `filament`, `based_on`, `class` (mitcad#655: `metal`, `plastic`,
 //! `other`; `fdm_plastic` and `resin` since mitcad#1102, written only
 //! when chosen for a material without print settings, which older versions
-//! refuse, as they refuse `wood`, since mitcad#1552), `version`, `origin`, `properties` and `reference`, mitcad#1213)
+//! refuse, as they refuse `wood`, since mitcad#1552), `version`, `origin`, `properties` and `reference`, mitcad#1213,
+//! `machining`: `{"group", "numbers"}`, how it is cut, mitcad#7215)
 //! and the components' default materials
 //! `component_materials` (`[{"component", "material", "appearance"?}]`), see
 //! [`crate::material`]; a body's `material` names a built-in material or
@@ -347,7 +377,10 @@
 //! Comments (mitcad#1119), when there are any: `comments` (`id` `C<n>`,
 //! `text`, `target` as the `comments` query gives it, `status`, `"orphaned":
 //! true`, `author`, `resolution`, `addressed_by`, `replies` {`author`,
-//! `text`, `created`}, `created`, `place` the last known place), see
+//! `text`, `created`}, `created`, `place` the last known place,
+//! `last_name` the last name of a CAM setup, an operation or a toolpath
+//! pattern it is pinned to, mitcad#7223: a build without that target
+//! refuses the design, as it does one with `"design": true`), see
 //! `document/comments.rs`; `next_comment`, the number the next id takes,
 //! only where it is not one past the largest listed. A design without
 //! comments leaves both out, so older versions read it. Builds without
@@ -405,6 +438,15 @@
 //! inputs an operation's toolpath was last generated from; toolpaths are
 //! not saved. Read tolerantly: fields a newer MitCad adds inside the
 //! section are ignored. Builds without CAM treat the field as unknown.
+//! An operation with a `tool_containment` or a `boundary_offset`
+//! (mitcad#6938) has `{"kind": "tool_containment"}` as its last input, in
+//! the file only: a MitCad that knows neither would cut past the Boundary
+//! without a word, and cannot read that input (below).
+//! A setup's `stock_material` is `{"from": "body"}` or `{"material":
+//! "<id>"}` since mitcad#7215, and `cut_as` the cutting group's word it was
+//! before; builds before that, whose `stock_material` is a word, cannot read
+//! such a section (the `cam` section they cannot read, below). A word is
+//! read as before and stays as it is until the design's next edit.
 //!
 //! Simulation studies (mitcad#1335), when there are any: `simulation`
 //! (`studies`: `[{"name", "kind", "bodies", "materials", "supports",
@@ -601,6 +643,20 @@
 //! with its own components is shown by its bodies saved in the file, their
 //! threads modeled, until its options change there.
 //!
+//! The names linked designs gave their joints, as-built joints, rigid
+//! groups, constraint sets and motion links (mitcad#7367):
+//! `linked_feature_names`, by the uid of the feature made for each
+//! (`{"F12": "Hinge"}`), at the top level and not in the links' trees, for
+//! the same reason. A feature called otherwise was renamed in the design. A
+//! design without them, or saved by a build before them, takes its linked
+//! designs' names when it next reads them.
+//!
+//! Extrusions up to an object that go by their offset, as before MitCad
+//! 0.97 (mitcad#7491, `extrude_directions.rs`): `directions_by_offset`,
+//! their uids (`["F7"]`), at the top level for the same reason. A file with
+//! it, an empty one too, lists them all; without it the program that saved
+//! the file last tells which extrusions are such.
+//!
 //! A `cam` section this build cannot read (mitcad#2581: a value of another
 //! build or of a newer one, two operations with one id) does not keep the
 //! design from opening either: the design opens without its CAM (no
@@ -678,6 +734,12 @@ pub mod parameter_numbers;
 // update of a MitCad Cloud project).
 mod exchange;
 pub use self::exchange::FileExchange;
+// What the names of a coil's faces mean in a design saved before the coil
+// said it (mitcad#7056).
+mod coil_names;
+// Which way the extrusions up to an object of an older design go
+// (mitcad#7491).
+mod extrude_directions;
 
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -1051,16 +1113,22 @@ impl<K: Kernel> Document<K> {
     pub fn to_project_json(&self, store: &dyn BlobStore) -> std::io::Result<String> {
         // Without the assembly shown while it is edited in place
         // (mitcad#2321).
-        self.project_json_from_state(&self.saved_state(), store)
+        let mut json = self.project_definition(&self.saved_state(), store)?;
+        json.push_str(&v2::stamp_text(
+            &self.design_statistics(),
+            self.kept_design_preview().as_ref(),
+            None,
+        ));
+        Ok(json)
     }
 
-    fn project_json_from_state(
+    /// The definition's text ([`v2::definition_text`]) of `state` as a
+    /// project versions it ([`Document::to_project_json`]).
+    fn project_definition(
         &self,
         state: &DocState,
         store: &dyn BlobStore,
     ) -> std::io::Result<String> {
-        let statistics = self.design_statistics();
-        let preview = self.kept_design_preview();
         let looks_shown = self.looks_shown(state);
         // Drawings' 2D drafting into the project's chunk files
         // (mitcad#4734), where the store has them.
@@ -1074,13 +1142,7 @@ impl<K: Kernel> Document<K> {
             && state.library_sources.is_empty()
             && !drafted
         {
-            return Ok(v2::save_with_shown(
-                state,
-                &statistics,
-                preview.as_ref(),
-                None,
-                looks_shown.as_ref(),
-            ));
+            return Ok(v2::definition_text(state, looks_shown.as_ref()));
         }
         let mut written = HashSet::new();
         let mut referring = state.clone();
@@ -1121,13 +1183,7 @@ impl<K: Kernel> Document<K> {
                 SharedDrawing::make_mut(drawing).drafting = saved;
             }
         }
-        Ok(v2::save_with_shown(
-            &referring,
-            &statistics,
-            preview.as_ref(),
-            None,
-            looks_shown.as_ref(),
-        ))
+        Ok(v2::definition_text(&referring, looks_shown.as_ref()))
     }
 
     /// Writes the design file to `path`, whole or not at all (a temporary
@@ -1155,19 +1211,18 @@ impl<K: Kernel> Document<K> {
     ) -> Result<String, DesignError> {
         let existing = std::fs::read(path).ok();
         let state = self.state_over(existing.as_deref(), state);
-        self.write_design_file(path, format, &state, None)
+        let text = self.file_text(path, format, &state)?;
+        self.write_design_file(path, &state, text)
     }
 
-    /// `state`: as it goes over the file at `path` (`state_over`). `held`:
-    /// the files a [`Document::file_text`] of the same save holds already
-    /// (they are not compressed again).
-    #[doc(hidden)]
-    pub fn write_design_file(
+    /// Writes `text`, the [`Document::file_text`] of `state` for `path`,
+    /// with the statistics and the preview the document has now. `state`:
+    /// as it goes over the file at `path` (`state_over`).
+    fn write_design_file(
         &self,
         path: &Path,
-        format: FileFormat,
         state: &DocState,
-        held: Option<HeldStore>,
+        text: FileText,
     ) -> Result<String, DesignError> {
         let absolute = std::path::absolute(path)
             .map_err(|e| DesignError::Io(format!("cannot resolve {}: {e}", path.display())))?;
@@ -1175,11 +1230,13 @@ impl<K: Kernel> Document<K> {
         // design itself is read-only. Check access to the actual target.
         check_writable(path)
             .map_err(|e| DesignError::Io(format!("cannot write {}: {e}", shown_path(path))))?;
+        let end = self.file_end(&text);
         let FileText {
-            json,
+            definition: mut json,
             project,
             held,
-        } = self.file_text(path, format, state, held)?;
+        } = text;
+        json.push_str(&end);
         // Immediately before anything beside the design or the design itself
         // is written, after the B-rep data and the text took their time:
         // the process's guard (mitcad-cli: a destination open in a running
@@ -1321,19 +1378,16 @@ impl<K: Kernel> Document<K> {
         Ok(unknown)
     }
 
-    /// The text [`Document::save_file`] writes to `path` in `format`, and
-    /// the project the file is in when it goes there (the B-rep data not
-    /// yet in the project's store is written to it).
-    /// The design file's text for `path` in `format`. In a project the
-    /// B-rep and drafting chunk files it refers to are held in memory
-    /// ([`FileText::held`]), not written yet (mitcad#5718); `held`: those
-    /// of an earlier call for the same save.
+    /// The text [`Document::save_file`] writes to `path` in `format`, up to
+    /// its end ([`Document::file_end`]), and the project the file is in
+    /// when it goes there. In a project the B-rep and drafting chunk files
+    /// it refers to are held in memory ([`FileText::held`]), not written
+    /// yet (mitcad#5718).
     fn file_text(
         &self,
         path: &Path,
         format: FileFormat,
         state: &DocState,
-        held: Option<HeldStore>,
     ) -> Result<FileText, DesignError> {
         let project = match format {
             FileFormat::Single => None,
@@ -1343,28 +1397,43 @@ impl<K: Kernel> Document<K> {
                     .ok_or_else(|| DesignError::NotInProject(path.display().to_string()))?,
             ),
         };
-        let (json, held) = match &project {
+        let (definition, held) = match &project {
             Some(project) => {
-                let store = project.store();
-                let held = held
-                    .filter(|held| held.dir() == store.dir())
-                    .unwrap_or_else(|| HeldStore::new(store));
-                let json = self.project_json_from_state(state, &held).map_err(|e| {
+                let held = HeldStore::new(project.store());
+                let definition = self.project_definition(state, &held).map_err(|e| {
                     DesignError::Io(format!(
                         "cannot write the B-rep data of {} to {}: {e}",
                         path.display(),
                         held.dir().display()
                     ))
                 })?;
-                (json, Some(held))
+                (definition, Some(held))
             }
-            None => (self.json_from_state(state), None),
+            None => (
+                v2::definition_text(state, self.looks_shown(state).as_ref()),
+                None,
+            ),
         };
         Ok(FileText {
-            json,
+            definition,
             project,
             held,
         })
+    }
+
+    /// The end of the design file `text` is of, with the statistics and the
+    /// preview the document has now; a single file's with the conversation
+    /// saved with it (mitcad#3289).
+    fn file_end(&self, text: &FileText) -> String {
+        let conversation = match text.project {
+            Some(_) => None,
+            None => self.kept_conversation(),
+        };
+        v2::stamp_text(
+            &self.design_statistics(),
+            self.kept_design_preview().as_ref(),
+            conversation.as_ref(),
+        )
     }
 
     /// [`Document::save_file`] as the application's Save does it
@@ -1467,8 +1536,12 @@ impl<K: Kernel> Document<K> {
         let preview_before = self.kept_design_preview();
         let existing = std::fs::read(path).ok();
         let state = self.state_over(existing.as_deref(), state);
-        let unstamped = self.file_text(path, format, &state, None)?;
-        let unchanged = existing.is_some_and(|bytes| bytes == unstamped.json.as_bytes());
+        // The long text once (mitcad#7379): what is compared with the file
+        // and what is written differ by their ends alone.
+        let text = self.file_text(path, format, &state)?;
+        let unchanged = existing.is_some_and(|bytes| {
+            bytes.strip_prefix(text.definition.as_bytes()) == Some(self.file_end(&text).as_bytes())
+        });
         if !unchanged {
             self.set_kept_statistics(before.stamped(stamp));
             if let Some(preview) = preview {
@@ -1476,7 +1549,7 @@ impl<K: Kernel> Document<K> {
             }
         }
         let written = self
-            .write_design_file(path, format, &state, unstamped.held)
+            .write_design_file(path, &state, text)
             .inspect_err(|_| {
                 self.set_kept_statistics(before);
                 self.set_kept_design_preview(preview_before);
@@ -1680,7 +1753,8 @@ pub fn read_design_drawings(
 /// the project it is saved into, if any, and that project's new B-rep and
 /// drafting chunk files, held back until the save may write (mitcad#5718).
 struct FileText {
-    pub json: String,
+    /// Up to the file's end ([`v2::definition_text`]).
+    pub definition: String,
     pub project: Option<Project>,
     pub held: Option<HeldStore>,
 }
@@ -1796,6 +1870,15 @@ fn load_value(json: &str, mut value: serde_json::Value) -> Result<Loaded, FileEr
         .and_then(|top| top.remove(conversation::FIELD))
         .filter(|saved| !saved.is_null())
         .map(|saved| conversation::check(&saved).map(|()| saved));
+    // What the names of a coil's faces mean, by the program that saved the
+    // file: the next save writes its own (mitcad#7056). (Version 1 files
+    // have no coils.)
+    if version != 1 {
+        coil_names::settle(&mut value, statistics.as_ref());
+    }
+    // Which way its extrusions up to an object go, by the same program
+    // (mitcad#7491).
+    let directions = extrude_directions::saved(&value, statistics.as_ref());
     let (unknown_fields, cam) = take_not_read(&mut value, version);
     let (mut state, mut warnings) = match version {
         1 => v1::load(json),
@@ -1852,6 +1935,9 @@ fn load_value(json: &str, mut value: serde_json::Value) -> Result<Loaded, FileEr
     // A part placed from a library before its library gave its material
     // gets it now (mitcad#1817): never a silent default.
     state.settle_library_materials();
+    // The extrusions up to an object of a design saved before MitCad 0.97
+    // go the way they went then (mitcad#7491).
+    extrude_directions::settle(&mut state, directions);
     // Splines a sketch saved in a form the geometry kernel cannot build
     // (Insert DXF before mitcad#4682) are made in the form it builds, the
     // same curves, and the warnings say so (mitcad#4817).

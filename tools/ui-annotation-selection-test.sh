@@ -45,6 +45,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/annotation-selection.mitcad-ui
 ui_start_display
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   ui_start_app --ui=qt --no-mcp "--chrome=$layout" --open "$design"
   for _ in $(seq 1 450); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break

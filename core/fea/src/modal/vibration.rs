@@ -691,6 +691,7 @@ pub fn solve_vibration(
             memory: memory.max(needed),
             // As the modal analysis': factorised directly, on the CPU.
             device: "CPU".to_owned(),
+            gpu_full: None,
         },
     })
 }

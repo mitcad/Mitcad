@@ -39,6 +39,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-context-menu-focus.mitcad-ui
 "$cli" run "$here/ui-scripts/sketch-context-menu-focus.json" --save "$work/focus.mitcad" || exit 1
 ui_start_display
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "--- $layout"
   ui_start_app --ui=qt --no-mcp --chrome="$layout" --open "$work/focus.mitcad"
   for _ in $(seq 1 900); do

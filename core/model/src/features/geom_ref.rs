@@ -6,7 +6,7 @@
 //! | JSON | Meaning |
 //! |---|---|
 //! | `"xy"`, `"xz"`, `"yz"`, `"x"`, `"y"`, `"z"`, `"origin"` | origin datums ([`OriginDatum`]) |
-//! | `"F5"` | the datum of a construction feature |
+//! | `"F5"` | the datum of a construction feature; a joint origin's a plane, an axis (its z) or a point (its origin), as a mount frame (mitcad#6942) |
 //! | `{"body": "F2.b0", "face": "F2:end(r{c5})"}` | a face of a body (also `"edge"`, `"vertex"`) |
 //! | `{"body": "F2.b0"}` | a body |
 //! | `{"sketch": "F1", "curve": "c4"}` | a sketch curve; `"curves": [...]` several, neither all of them |
@@ -48,7 +48,8 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::construction::datum_kind;
+use super::construction::{datum_kind, stands_for};
+use super::renamed::Cause;
 use super::sketch::SketchOutput;
 use super::{CheckContext, EvalContext, References};
 use crate::datum::{
@@ -683,6 +684,18 @@ fn finite(what: &str, values: &[f64]) -> Result<(), String> {
 }
 
 impl GeomRef {
+    /// Geometry on a face no face is, as Replace Component and a linked
+    /// design read again mark what they find no match for (mitcad#3388).
+    pub(crate) fn is_marked(&self) -> bool {
+        let marked = |face: &FaceName| face.role == REPLACED_ROLE;
+        match self {
+            Self::Face { face, .. } => marked(face),
+            Self::Edge { edge, .. } => edge.faces().iter().any(marked),
+            Self::Vertex { vertex, .. } => vertex.faces().iter().any(marked),
+            _ => false,
+        }
+    }
+
     /// The reference in plain words for a person (mitcad#1612): "the face",
     /// "the edge", "the sketch curves"; its names and ids are the agents'
     /// (its `Display`), its place painted ([`GeomRef::place`]).
@@ -791,12 +804,8 @@ impl GeomRef {
             Self::Datum(uid) => {
                 let entry = ctx.feature(*uid)?;
                 return match (datum_kind(&entry.def), want.datum()) {
-                    (Some(kind), Some(wanted)) if kind == wanted => Ok(()),
-                    (Some(kind), _) => Err(format!(
-                        "{} ({uid}) is a construction {kind}, not {}",
-                        entry.name,
-                        want.describe()
-                    )),
+                    (_, Some(wanted)) if stands_for(&entry.def, wanted) => Ok(()),
+                    (Some(kind), _) => Err(wrong_datum(entry, kind, want)),
                     (None, _) => Err(format!(
                         "{} ({uid}) is not construction geometry",
                         entry.name
@@ -950,6 +959,17 @@ impl GeomRef {
         }
         Ok(())
     }
+}
+
+/// That a construction feature's datum is of another kind than what is
+/// wanted.
+fn wrong_datum(entry: &super::FeatureEntry, kind: DatumKind, want: Want) -> String {
+    format!(
+        "{} ({}) is a construction {kind}, not {}",
+        entry.name,
+        entry.uid,
+        want.describe()
+    )
 }
 
 fn check_sketch_curves(
@@ -1319,12 +1339,14 @@ pub trait Resolver {
     /// The display name of a feature, for messages.
     fn name(&self, uid: FeatureUid) -> String;
     fn datum(&mut self, uid: FeatureUid) -> Result<Datum, String>;
+    /// Whether the feature is a joint origin, whose plane datum is a frame:
+    /// also a line, its z axis, and a point, its origin (mitcad#6942).
+    fn joint_origin(&self, uid: FeatureUid) -> bool;
     fn shape(&mut self, body: BodyUid) -> Result<<Self::Kernel as Kernel>::Shape, String>;
     fn sketch(&mut self, uid: FeatureUid) -> Result<Arc<SketchOutput>, String>;
-    /// A face, edge or vertex was found under another name after a sketch
-    /// change (`renamed.rs`, mitcad#272): a feature warns; `maker` made
-    /// the renamed face.
-    fn renamed(&mut self, _what: &str, _stored: &str, _found: &str, _maker: FeatureUid) {}
+    /// A face, edge or vertex was found under another name (`renamed.rs`,
+    /// mitcad#272): a feature warns, and says why (`cause`).
+    fn renamed(&mut self, _what: &str, _stored: &str, _found: &str, _cause: Cause) {}
     /// A derived part's mount frame (mitcad#375), in the coordinates of its
     /// component.
     fn mount(&mut self, feature: FeatureUid, name: &str) -> Result<Transform, String> {
@@ -1434,6 +1456,33 @@ fn surface_of(
         .map_err(|e| about(NoticePlace::face(face.to_string()), body, &e))
 }
 
+/// [`surface_of`] for a reference to a plane: a modelled thread's flat end
+/// that is part of the body's end face now is found as that face
+/// (`thread_ends.rs`, mitcad#7056).
+fn plane_surface_of(
+    r: &mut impl Resolver,
+    body: BodyUid,
+    face: &FaceName,
+) -> Result<SurfaceGeometry, String> {
+    let surface = surface_of(r, body, face);
+    if matches!(surface, Ok(SurfaceGeometry::Plane { .. })) {
+        return surface;
+    }
+    let shape = r.shape(body)?;
+    let Some(found) = super::thread_ends::flat_end(r.kernel(), &shape, face) else {
+        return surface;
+    };
+    r.renamed(
+        "face",
+        &face.to_string(),
+        &found.to_string(),
+        face.feature.into(),
+    );
+    r.kernel()
+        .face_geometry(&shape, &found)
+        .map_err(|e| about(NoticePlace::face(face.to_string()), body, &e))
+}
+
 fn curve_of(
     r: &mut impl Resolver,
     body: BodyUid,
@@ -1479,7 +1528,7 @@ pub(crate) fn resolve_plane(
         GeomRef::Origin(origin) => r.origin(*origin)?,
         GeomRef::Datum(uid) => r.datum(*uid)?,
         GeomRef::Face { body, face } => {
-            return match surface_of(r, *body, face)? {
+            return match plane_surface_of(r, *body, face)? {
                 SurfaceGeometry::Plane { origin, normal } => {
                     Ok(DatumPlane::on_plane(origin, normal))
                 }
@@ -1588,6 +1637,11 @@ pub(crate) fn resolve_axis(
     };
     match (datum, reference) {
         (Datum::Axis(axis), _) => Ok(axis),
+        // A joint origin's z axis, as a mount frame's (mitcad#6942).
+        (Datum::Plane(frame), GeomRef::Datum(uid)) if r.joint_origin(*uid) => Ok(DatumAxis {
+            origin: frame.origin,
+            direction: frame.normal(),
+        }),
         (other, GeomRef::Datum(uid)) => Err(not_a(r, *uid, &other, DatumKind::Axis)),
         _ => Err(reference.error(|what| format!("{what} is not an axis"))),
     }
@@ -1854,6 +1908,8 @@ pub(crate) fn resolve_point(r: &mut impl Resolver, reference: &GeomRef) -> Resul
     };
     match (datum, reference) {
         (Datum::Point(point), _) => Ok(point.point),
+        // A joint origin's origin, as a mount frame's (mitcad#6942).
+        (Datum::Plane(frame), GeomRef::Datum(uid)) if r.joint_origin(*uid) => Ok(frame.origin),
         (other, GeomRef::Datum(uid)) => Err(not_a(r, *uid, &other, DatumKind::Point)),
         _ => Err(reference.error(|what| format!("{what} is not a point"))),
     }
@@ -2668,6 +2724,10 @@ impl<K: Kernel> Resolver for EvalContext<'_, K> {
         })
     }
 
+    fn joint_origin(&self, uid: FeatureUid) -> bool {
+        self.is_joint_origin(uid)
+    }
+
     fn shape(&mut self, body: BodyUid) -> Result<K::Shape, String> {
         let Some(link) = self.geom_links.get(&body).cloned() else {
             return self.body(body);
@@ -2686,13 +2746,10 @@ impl<K: Kernel> Resolver for EvalContext<'_, K> {
         // A sketch of another component by its link (mitcad#1039): its
         // frame moved into the feature's coordinates. Its curves and points
         // are in the sketch's own plane coordinates, so they follow.
-        let Some(transform) = self.datum_placement(uid)? else {
-            return Ok(output);
-        };
-        let mut placed = SketchOutput::clone(&output);
-        placed.frame = transform.apply_frame(&output.frame);
-        placed.base = transform.apply_frame(&output.base);
-        Ok(Arc::new(placed))
+        Ok(match self.datum_placement(uid)? {
+            Some(transform) => placed_sketch(&output, &transform),
+            None => output,
+        })
     }
 
     fn origin(&mut self, origin: OriginDatum) -> Result<Datum, String> {
@@ -2710,8 +2767,8 @@ impl<K: Kernel> Resolver for EvalContext<'_, K> {
         Ok(placed_datum(origin.datum(), &transform))
     }
 
-    fn renamed(&mut self, what: &str, stored: &str, found: &str, maker: FeatureUid) {
-        self.found_renamed(what, &stored, &found, maker);
+    fn renamed(&mut self, what: &str, stored: &str, found: &str, cause: Cause) {
+        self.found_renamed(what, &stored, &found, cause);
     }
 
     fn mount(&mut self, feature: FeatureUid, name: &str) -> Result<Transform, String> {
@@ -2801,6 +2858,13 @@ pub(crate) fn spatial_entity_in<K: Kernel>(
 }
 
 impl<K: Kernel> EvalContext<'_, K> {
+    /// Whether the feature is a joint origin ([`Resolver::joint_origin`]).
+    pub(crate) fn is_joint_origin(&self, uid: FeatureUid) -> bool {
+        self.env
+            .feature(uid)
+            .is_some_and(|f| matches!(f.def, super::FeatureDef::JointOrigin(_)))
+    }
+
     /// The placement of a construction datum, a sketch or a part's mount
     /// frames of another component by the feature's `datum_links`
     /// (mitcad#1035, mitcad#1039, mitcad#6939): from that component's
@@ -2869,12 +2933,37 @@ impl<K: Kernel> EvalContext<'_, K> {
             );
         }
         let (_, transform) = self.linked(link)?;
-        let mut placed = SketchOutput::clone(&output);
-        placed.frame = transform.apply_frame(&output.frame);
-        placed.plane = transform.apply_frame(&output.plane);
-        placed.base = transform.apply_frame(&output.base);
-        Ok(Arc::new(placed))
+        Ok(placed_sketch(&output, &transform))
     }
+
+    /// The evaluated sketch `uid`, planar or 3D, in this feature's
+    /// coordinates (mitcad#7076): moved by the link the feature's
+    /// `datum_links` keep for it, as a path along its curves is
+    /// ([`super::CurvePath::resolve_linked`]); as it is without one.
+    pub(crate) fn sketch_in_place(&mut self, uid: FeatureUid) -> Result<Arc<SketchOutput>, String> {
+        Resolver::sketch(self, uid)
+    }
+
+    /// The link the feature's `datum_links` keep for `uid` when that is
+    /// another component's (mitcad#7076): what a pick of it without a link
+    /// of its own is seen through.
+    pub(crate) fn link_elsewhere(&self, uid: FeatureUid) -> Option<crate::links::OccurrenceLink> {
+        let of = self.env.feature(uid)?.component;
+        if of == self.component() {
+            return None;
+        }
+        self.datum_links.get(&uid).cloned()
+    }
+}
+
+/// A sketch moved by a rigid motion: its frames; its curves, points and
+/// regions are in its own plane coordinates, so they follow.
+fn placed_sketch(output: &SketchOutput, transform: &Transform) -> Arc<SketchOutput> {
+    let mut placed = SketchOutput::clone(output);
+    placed.frame = transform.apply_frame(&output.frame);
+    placed.plane = transform.apply_frame(&output.plane);
+    placed.base = transform.apply_frame(&output.base);
+    Arc::new(placed)
 }
 
 /// A datum moved by a rigid motion (a placement from a linked component's

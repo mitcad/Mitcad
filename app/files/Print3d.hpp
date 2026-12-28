@@ -323,6 +323,11 @@ QString preparePrintFolder(const QString& root, const QString& design, QString* 
 // view shows: those isolated (mitcad#2475).
 Selection printStartBodies(const Selection& selection, const QJsonArray& instances, bool* selected,
                            const Selection& isolation = {});
+// The wings it starts without because they are only their structures'
+// references (mitcad#7196): their rows of `instances`, shown in a component
+// selected (`selected`) or in the design, and not among the bodies `start`.
+QJsonArray printStartReferences(const Selection& selection, bool selected, const Selection& start,
+                                const QJsonArray& instances, const Selection& isolation = {});
 
 // Whether Send the Design's Plates starts on (mitcad#1050): when the design
 // has plates, unless the bodies come from a printable selection or Isolate

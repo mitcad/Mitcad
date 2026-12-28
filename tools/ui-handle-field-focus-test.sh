@@ -404,7 +404,9 @@ ui_start_display
 ui_origin_in_millimeters
 
 handles "Floating" --chrome=floating
-handles "Docked" --chrome=docked
+if ui_layout_part docked; then
+  handles "Docked" --chrome=docked
+fi
 delayed
 
 ui_finish "UI numeric handles and their panel fields"

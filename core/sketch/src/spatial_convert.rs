@@ -527,6 +527,7 @@ pub fn spatial_from_planar(def: &SketchDef, solved: Option<&Solved>) -> Result<C
                 normal: SpatialAxis::Z,
                 start: *start,
                 end: *end,
+                frame: None,
             },
             EntityKind::Spline {
                 degree,
@@ -959,12 +960,12 @@ pub fn spatial_from_planar(def: &SketchDef, solved: Option<&Solved>) -> Result<C
                             return Err(crate::said(
                                 "a point of a projected curve is used by the sketch: a 3D sketch \
                                  keeps projected curves other than lines as reference curves, \
-                                 whose centre or other points it cannot keep; Convert Projected \
+                                 whose center or other points it cannot keep; Convert Projected \
                                  makes it the sketch's own geometry first",
                                 format!(
                                     "p{} of {}, a projected curve, is used by the sketch: a 3D \
                                      sketch keeps projected curves other than lines as reference \
-                                     curves, whose centre or other points it cannot keep; Convert \
+                                     curves, whose center or other points it cannot keep; Convert \
                                      Projected makes it the sketch's own geometry first",
                                     p.0,
                                     curve_name(curve)

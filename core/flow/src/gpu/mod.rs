@@ -19,11 +19,11 @@
 mod shaders;
 mod warm;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use mitcad_gpu::{Batch, Device, bytemuck, wgpu};
-use wgpu::util::DeviceExt;
+use mitcad_gpu::{Batch, Device, Kept, bytemuck, wgpu};
 
 use self::shaders::Kernel;
 use self::warm::Warm;
@@ -62,33 +62,47 @@ impl std::ops::Deref for Opened {
     }
 }
 
-static HARDWARE: OnceLock<Option<Arc<Opened>>> = OnceLock::new();
-static ANY: OnceLock<Option<Arc<Opened>>> = OnceLock::new();
+static HARDWARE: Kept<Opened> = Kept::new();
+static ANY: Kept<Opened> = Kept::new();
 /// The same with the heat's kernels.
-static WARM_HARDWARE: OnceLock<Option<Arc<Opened>>> = OnceLock::new();
-static WARM_ANY: OnceLock<Option<Arc<Opened>>> = OnceLock::new();
+static WARM_HARDWARE: Kept<Opened> = Kept::new();
+static WARM_ANY: Kept<Opened> = Kept::new();
+
+/// What `slot` keeps, opened the first time and again once its device has
+/// stopped (mitcad#7295).
+fn kept(slot: &Kept<Opened>, software: bool, warm: bool) -> Option<Arc<Opened>> {
+    slot.get(|opened| opened.usable(), || open(software, warm))
+}
 
 /// The best hardware GPU, opened once; none when there is none.
 pub fn hardware() -> Option<Arc<Opened>> {
-    HARDWARE.get_or_init(|| open(false, false)).clone()
+    kept(&HARDWARE, false, false)
 }
 
 /// The best GPU, an emulation on the CPU when there is no other.
 pub fn any() -> Option<Arc<Opened>> {
-    hardware().or_else(|| ANY.get_or_init(|| open(true, false)).clone())
+    hardware().or_else(|| kept(&ANY, true, false))
 }
 
 /// [`hardware`] for a flow that carries heat.
 pub fn warm_hardware() -> Option<Arc<Opened>> {
-    WARM_HARDWARE.get_or_init(|| open(false, true)).clone()
+    kept(&WARM_HARDWARE, false, true)
 }
 
 /// [`any`] for a flow that carries heat.
 pub fn warm_any() -> Option<Arc<Opened>> {
-    warm_hardware().or_else(|| WARM_ANY.get_or_init(|| open(true, true)).clone())
+    warm_hardware().or_else(|| kept(&WARM_ANY, true, true))
 }
 
-fn open(software: bool, warm: bool) -> Option<Arc<Opened>> {
+/// Lets go of a device that stopped, so that its memory is given back
+/// before a solve that goes on without it (mitcad#7295).
+pub(crate) fn forget_stopped() {
+    for slot in [&HARDWARE, &ANY, &WARM_HARDWARE, &WARM_ANY] {
+        slot.forget_stopped(|opened| opened.usable());
+    }
+}
+
+fn open(software: bool, warm: bool) -> Option<Opened> {
     let kernels: &[Kernel] = if warm {
         &Kernel::ALL
     } else {
@@ -111,7 +125,7 @@ fn open(software: bool, warm: bool) -> Option<Arc<Opened>> {
     };
     mitcad_gpu::open("flow", software, suits, made)
         .ok()
-        .map(|(base, pipelines)| Arc::new(Opened { base, pipelines }))
+        .map(|(base, pipelines)| Opened { base, pipelines })
 }
 
 /// A dispatch: a kernel with its buffers and workgroups.
@@ -158,6 +172,8 @@ pub struct Gpu<'t> {
     batch: Batch,
     /// The heat the air carries.
     warm: Option<Warm<'t>>,
+    /// Looked at between two submissions (mitcad#6426).
+    stop: Option<&'t AtomicBool>,
 }
 
 /// A box's uniform (`header.wgsl`, `Level`).
@@ -221,36 +237,27 @@ impl Making<'_> {
         } else {
             bytes
         };
-        Ok(self
-            .gpu
-            .device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(label),
-                contents,
-                usage: Self::usage(),
-            }))
+        Ok(self.gpu.filled(label, contents, Self::usage())?)
     }
 
     /// A buffer of zeros (wgpu clears a new buffer before its first use).
     fn zeros(&self, label: &str, bytes: usize) -> Result<wgpu::Buffer, FlowError> {
         let bytes = bytes.max(16);
         self.fits(bytes)?;
-        Ok(self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        Ok(self.gpu.buffer(&wgpu::BufferDescriptor {
             label: Some(label),
             size: bytes as u64,
             usage: Self::usage(),
             mapped_at_creation: false,
-        }))
+        })?)
     }
 
-    fn uniform(&self, words: &[u32]) -> wgpu::Buffer {
-        self.gpu
-            .device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("flow_level"),
-                contents: bytemuck::cast_slice(words),
-                usage: wgpu::BufferUsages::UNIFORM,
-            })
+    fn uniform(&self, words: &[u32]) -> Result<wgpu::Buffer, FlowError> {
+        Ok(self.gpu.filled(
+            "flow_level",
+            bytemuck::cast_slice(words),
+            wgpu::BufferUsages::UNIFORM,
+        )?)
     }
 
     /// A dispatch of `kernel` with its buffers at bindings 0, 1, 2, …
@@ -321,8 +328,21 @@ impl<'t> Gpu<'t> {
     /// Copies the tank's first state to the device;
     /// [`FlowError::TooLarge`] when it does not hold it.
     pub fn new(gpu: Arc<Opened>, tank: &'t Tank) -> Result<Self, FlowError> {
+        Self::new_until(gpu, tank, None)
+    }
+
+    /// [`Gpu::new`] that looks at `stop` between the boxes it copies and
+    /// then between two submissions of steps (mitcad#6426): set, it ends
+    /// with [`FlowError::Cancelled`], and so does [`Backend::run`] after the
+    /// submission on the device, whose steps are whole.
+    pub fn new_until(
+        gpu: Arc<Opened>,
+        tank: &'t Tank,
+        stop: Option<&'t AtomicBool>,
+    ) -> Result<Self, FlowError> {
         let make = Making { gpu: &gpu };
-        let (blocks, enter, samples) = gpu.copying(|| make.tank(tank))?;
+        let stopped = || stop.is_some_and(|flag| flag.load(Ordering::Relaxed));
+        let (blocks, enter, samples) = gpu.uploading(|| make.tank(tank, &stopped))?;
         Ok(Self {
             tank,
             blocks,
@@ -333,6 +353,7 @@ impl<'t> Gpu<'t> {
             batch: Batch::new(1, MOST_STEPS, BATCH),
             warm: None,
             gpu,
+            stop,
         })
     }
 
@@ -402,7 +423,7 @@ impl<'t> Gpu<'t> {
             .write_buffer(&self.samples, 0, bytemuck::cast_slice(&[0f32; 4]));
         let vectors = SAMPLES_HEAD + SAMPLE_VECTORS * steps;
         let bytes = 16 * vectors as u64;
-        let staging = self.staging(bytes);
+        let staging = self.staging(bytes)?;
         self.gpu.submit("flow_steps", |encoder| {
             {
                 let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -433,13 +454,13 @@ impl<'t> Gpu<'t> {
         Ok(())
     }
 
-    fn staging(&self, bytes: u64) -> wgpu::Buffer {
-        self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
+    fn staging(&self, bytes: u64) -> Result<wgpu::Buffer, FlowError> {
+        Ok(self.gpu.buffer(&wgpu::BufferDescriptor {
             label: Some("flow_read"),
             size: bytes,
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
-        })
+        })?)
     }
 
     /// Reads a buffer of four values per place as a box's own cells.
@@ -452,9 +473,7 @@ impl<'t> Gpu<'t> {
     ) -> Result<Vec<Macro>, FlowError> {
         let level = &self.tank.levels[index];
         let bytes = 16 * level.places.count() as u64;
-        let staging = self
-            .gpu
-            .copying(|| Ok::<_, FlowError>(self.staging(bytes)))?;
+        let staging = self.staging(bytes)?;
         self.gpu.submit("flow_read", |encoder| {
             if let Some(gather) = gather {
                 let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -480,7 +499,7 @@ impl<'t> Gpu<'t> {
 type Made = (Vec<Block>, Option<[Step; 2]>, wgpu::Buffer);
 
 impl Making<'_> {
-    fn tank(&self, tank: &Tank) -> Result<Made, FlowError> {
+    fn tank(&self, tank: &Tank, stopped: &dyn Fn() -> bool) -> Result<Made, FlowError> {
         // Refused before anything is copied.
         for level in &tank.levels {
             self.fits(4 * Q * level.places.count())?;
@@ -492,7 +511,9 @@ impl Making<'_> {
         let mut blocks: Vec<Block> = Vec::with_capacity(tank.levels.len());
         for (index, level) in tank.levels.iter().enumerate() {
             let count = level.places.count();
-            let first = tank.first(index);
+            let first = tank
+                .first_until(index, stopped)
+                .ok_or(FlowError::Cancelled)?;
             // What the walls send back of the first state.
             let mut back = Vec::with_capacity(level.walls.len());
             for wall in &level.walls {
@@ -501,15 +522,20 @@ impl Making<'_> {
                     std::array::from_fn(|i| first[level.places.leaving(false, cell, i)]);
                 back.push(reflect(wall, &f, &f));
             }
+            if stopped() {
+                return Err(FlowError::Cancelled);
+            }
             let f = self.filled("flow_populations", &first)?;
             drop(first);
             let kinds = self.filled("flow_kinds", &level.kinds)?;
             let walls = self.filled("flow_walls", &wall_words(&level.walls))?;
             let back = self.filled("flow_back", back.as_flattened())?;
             let sums = self.zeros("flow_mean", 16 * count)?;
-            let uniforms = [false, true].map(|odd| {
-                [false, true].map(|average| self.uniform(&uniform(tank, index, odd, average)))
-            });
+            let of = |odd, average| self.uniform(&uniform(tank, index, odd, average));
+            let uniforms = [
+                [of(false, false)?, of(false, true)?],
+                [of(true, false)?, of(true, true)?],
+            ];
             let over = over_cells(level);
             let step = [0, 1].map(|odd: usize| {
                 [0, 1].map(|average: usize| {
@@ -555,11 +581,12 @@ impl Making<'_> {
                 let ghosts_buffer = self.filled("flow_ghosts", ghosts.as_flattened())?;
                 let beside_buffer = self.filled("flow_beside", beside.as_flattened())?;
                 // The box around by its parity, this one always even.
-                let pairs = [false, true].map(|odd| {
+                let pair = |odd| {
                     let mut words = uniform(tank, outer, odd, false).to_vec();
                     words.extend(uniform(tank, index, false, false));
                     self.uniform(&words)
-                });
+                };
+                let pairs = [pair(false)?, pair(true)?];
                 around.explode = Some([0, 1].map(|odd: usize| {
                     self.step(
                         Kernel::Explode,
@@ -630,6 +657,9 @@ impl Backend for Gpu<'_> {
     ) -> Result<(), FlowError> {
         let mut left = steps;
         while left > 0 {
+            if self.stop.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+                return Err(FlowError::Cancelled);
+            }
             let now = self.batch.size().min(left);
             let began = Instant::now();
             self.submit(now, average, samples)?;
@@ -658,7 +688,7 @@ impl Backend for Gpu<'_> {
         let block = &self.blocks[level];
         let bytes = 16 * self.tank.levels[level].places.count();
         let make = Making { gpu: &self.gpu };
-        let flow = self.gpu.copying(|| make.zeros("flow_now", bytes))?;
+        let flow = make.zeros("flow_now", bytes)?;
         // Only the outermost box is ever left after an odd step.
         let parity = usize::from(level == 0 && self.odd);
         let gather = make.step(

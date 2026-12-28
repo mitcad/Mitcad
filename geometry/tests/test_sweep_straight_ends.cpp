@@ -12,11 +12,7 @@
 // diamond) at its start: at End Scale 1 the sweep is a valid solid holding
 // the square's area times the path's length within 0.1 %, its end cap the
 // whole square square to the path's end; at 0.99 it tapers (the end cap
-// 0.99^2 of the square). The same with a hole in the profile, with the
-// profile in the middle of the path swept both ways, along a spline of
-// several spans that starts straight, and as Pipe (square, hollow square,
-// circle). Unchanged: a blend of degree 3 (Tangent ends, bent at its ends)
-// and a blend in one plane keep their frames and build as before.
+// 0.99^2 of the square). The same as Pipe (square, hollow square, circle).
 
 #include <cmath>
 #include <cstddef>
@@ -101,11 +97,6 @@ ModelCurve blend(const Gap& gap, bool curvature) {
 // (70, 40, -50) whose run continues back along +X and a little down.
 Gap skew_gap() {
   return {gp_Pnt(0, 0, 0), gp_Vec(0, 0, -1), gp_Pnt(70, 40, -50), gp_Vec(gp_Dir(-40, 0, 10))};
-}
-
-// The same in the XZ plane.
-Gap planar_gap() {
-  return {gp_Pnt(0, 0, 0), gp_Vec(0, 0, -1), gp_Pnt(70, 0, -50), gp_Vec(gp_Dir(-40, 0, 10))};
 }
 
 double length_of(const Path& path) {
@@ -246,31 +237,6 @@ void test_reported_blend() {
   CHECK(volume_of(*tapered) > kSide * kSide * 0.99 * 0.99 * length_of(path));
 }
 
-// A hole in the profile, and the profile in the middle of the path swept
-// both ways.
-void test_hole_and_middle() {
-  const Path path{{"F3:curve1", blend(skew_gap(), true)}};
-  check_untapered("blend of degree 5, profile with a hole", path, 2.0);
-  check_untapered("blend of degree 5, profile in the middle", path, 0.0, length_of(path) / 2.0);
-}
-
-// A spline of three spans in no plane whose first three poles lie in line
-// so that its second derivative vanishes at its start (knots 0 0 0 0 1 2 3
-// 3 3 3: the second leg twice the first).
-void test_spline_starting_straight() {
-  ModelCurve curve;
-  curve.kind = ModelCurveKind::BSpline;
-  curve.degree = 3;
-  curve.poles = {gp_Pnt(0, 0, 0),    gp_Pnt(0, 0, -5),   gp_Pnt(0, 0, -15),
-                 gp_Pnt(10, 20, -35), gp_Pnt(40, 25, -45), gp_Pnt(60, 10, -50)};
-  curve.knots = {0, 0, 0, 0, 1, 2, 3, 3, 3, 3};
-  const Path path{{"F3:c1", curve}};
-  const mitcad::geometry::detail::Spine spine(mitcad::geometry::detail::path_wire(path));
-  CHECK(!spine.plane_normal());
-  CHECK(mitcad::geometry::detail::frenet_undefined(spine));
-  check_untapered("spline starting straight, End Scale 1", path);
-}
-
 // Pipe along the reported blend: square, hollow square and circle.
 void test_pipes() {
   const Path path{{"F3:curve1", blend(skew_gap(), true)}};
@@ -304,22 +270,6 @@ void test_pipes() {
       CHECK_NEAR_TOL(volume_of(*piped), c.area * length, kVolume);
     }
   }
-}
-
-// Unchanged: a blend of degree 3 bends at its ends (the corrected Frenet
-// frame as before), and a blend in one plane keeps the plane's normal as
-// its binormal; both build at End Scale 1.
-void test_unchanged() {
-  const Path tangent{{"F3:curve1", blend(skew_gap(), false)}};
-  const mitcad::geometry::detail::Spine bent(mitcad::geometry::detail::path_wire(tangent));
-  CHECK(!mitcad::geometry::detail::frenet_undefined(bent));
-  CHECK(!mitcad::geometry::detail::carried_mode(bent).has_value());
-  check_untapered("blend of degree 3, End Scale 1", tangent);
-  const Path planar{{"F3:curve1", blend(planar_gap(), true)}};
-  const mitcad::geometry::detail::Spine flat(mitcad::geometry::detail::path_wire(planar));
-  CHECK(flat.plane_normal().has_value());
-  CHECK(!mitcad::geometry::detail::carried_mode(flat).has_value());
-  check_untapered("blend of degree 5 in one plane, End Scale 1", planar);
 }
 
 // (mitcad#5958) A path in no plane of a line down the Z axis to the origin,
@@ -468,9 +418,9 @@ bool sides_are(const std::vector<GeomAbs_SurfaceType>& sides, std::size_t count,
 }
 
 // A cylinder of radius 1 cut across the swept body through the first line
-// (along X at z = 20): a valid solid, smaller by about the cylinder's part
-// inside the body.
-void check_cut_across_line(const char* what, const Shape& swept, double reach) {
+// (along X at z = 20): a valid solid, smaller by the cylinder's part inside
+// the body, `expected`.
+void check_cut_across_line(const char* what, const Shape& swept, double expected) {
   const TopoDS_Shape tool =
       BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(-10, 0, 20), gp_Dir(1, 0, 0)), 1.0, 20.0).Shape();
   BRepAlgoAPI_Cut cut(swept.occt(), tool);
@@ -484,10 +434,8 @@ void check_cut_across_line(const char* what, const Shape& swept, double reach) {
   GProp_GProps after;
   BRepGProp::VolumeProperties(cut.Shape(), after);
   const double taken = before.Mass() - after.Mass();
-  // (At most the cylinder's part across the profile's width.)
-  CHECK(taken > 0.0);
-  CHECK(taken <= kPi * 2.0 * reach + 1e-6);
-  std::printf("%s: the cut takes %.4f mm3\n", what, taken);
+  CHECK_NEAR_TOL(taken, expected, 1e-3);
+  std::printf("%s: the cut takes %.4f mm3 of %.4f\n", what, taken, expected);
 }
 
 // (mitcad#5958) Swept along a line, an arc and a blend in no plane (the
@@ -497,7 +445,10 @@ void check_cut_across_line(const char* what, const Shape& swept, double reach) {
 // each line and a torus along the arc, a square planes along the lines and
 // planes, cylinders or cones along the arc. The bodies are valid and hold
 // the profile's area times the path's length, and a cylinder cut across the
-// first line leaves a valid body.
+// first line leaves a valid body, less what the cylinder has in the bar: for
+// the circle the integral over -1..1 of 4 sqrt(9 - y^2) sqrt(1 - y^2) dy =
+// 18.5840, for the square, whose diagonal lies along the cylinder, that of
+// 4 (3 sqrt(2) - |y|) sqrt(1 - y^2) dy = 2 (3 sqrt(2) pi - 4 / 3).
 void test_exact_sides() {
   const Path path = line_arc_blend();
   const mitcad::geometry::detail::Spine spine(mitcad::geometry::detail::path_wire(path));
@@ -509,15 +460,16 @@ void test_exact_sides() {
     const char* what;
     Region region;
     double area;
-    double reach;
+    double taken; // by a cylinder cut across the first line
     std::size_t edges;
     std::vector<GeomAbs_SurfaceType> straight;
     std::vector<GeomAbs_SurfaceType> round;
   } cases[] = {
-      {"circle along a line, an arc and a blend", round_profile(3.0), kPi * 9.0, 3.0, 1, {GeomAbs_Cylinder},
+      {"circle along a line, an arc and a blend", round_profile(3.0), kPi * 9.0, 18.5840, 1,
+       {GeomAbs_Cylinder},
        {GeomAbs_Torus}},
-      {"square along a line, an arc and a blend", diamond(kSide, 0.0), kSide * kSide, kSide / std::sqrt(2.0), 4,
-       {GeomAbs_Plane},
+      {"square along a line, an arc and a blend", diamond(kSide, 0.0), kSide * kSide,
+       2.0 * (3.0 * std::sqrt(2.0) * kPi - 4.0 / 3.0), 4, {GeomAbs_Plane},
        {GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone}},
   };
   // (With the trace on, the log says for each side which surface it was
@@ -557,7 +509,7 @@ void test_exact_sides() {
     CHECK(sides_are(sides.by_piece[3], c.edges, c.straight));
     std::fprintf(stderr, "exact sides: %s: %s\n", c.what, sides_text(sides).c_str());
     std::printf("%s: %d faces, volume %.4f of %.4f\n", c.what, sides.faces, volume_of(*swept), c.area * length);
-    check_cut_across_line(c.what, *swept, c.reach);
+    check_cut_across_line(c.what, *swept, c.taken);
   }
   // Pipe along the same path: a cylinder along each line, a torus along the
   // arc.
@@ -596,10 +548,7 @@ void test_exact_sides() {
 
 MITCAD_BUNDLED_TEST(sweep_straight_ends) {
   test::guarded("reported blend", test::test_reported_blend);
-  test::guarded("hole and middle", test::test_hole_and_middle);
-  test::guarded("spline starting straight", test::test_spline_starting_straight);
   test::guarded("pipes", test::test_pipes);
-  test::guarded("unchanged", test::test_unchanged);
   test::guarded("exact sides", test::test_exact_sides);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);

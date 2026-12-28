@@ -94,7 +94,7 @@ public:
   bool keepWindowPlace();
 
   // The Form tab's edits not applied yet (mitcad#6708, GitHub
-  // mitcad/Mitcad#1934; Update at once off): "Apply the changes to N
+  // mitcad/Mitcad#1934; Update on each change off): "Apply the changes to N
   // parameters?" with Apply, Discard and Cancel, before what needs the
   // design or leaves the tab. None when there were none; Kept when they
   // stay held (Cancel, or the design refused them, which the form's notice
@@ -372,12 +372,13 @@ private:
   ParameterForm* m_form = nullptr;
 
   // Several edits applied together (mitcad#6708, GitHub mitcad/Mitcad#1934).
-  // The bottom row's Update at once on the Form tab (parameters/updateAtOnce,
-  // on by default): on, each edit of the form is a command and an undo step
-  // at once. Off, the edits are held (forms/HeldEdits): the form is asked
-  // with their values, so that what it shows and allows and the rules'
-  // warnings and refusals follow them without computing the design, and
-  // each field that shows another value than the design's is marked. Apply
+  // The bottom row's Update on each change on the Form tab (the setting
+  // parameters/updateAtOnce, on by default): on, each edit of the form is a
+  // command and an undo step of its own. Off, the edits are held
+  // (forms/HeldEdits): the form is asked with their values, so that what it
+  // shows and allows and the rules' warnings and refusals follow them
+  // without computing the design, and each field that shows another value
+  // than the design's is marked. Apply
   // Changes sends one `configure` with all of them: one computation, one
   // undo step; a refusal keeps them. Revert Changes drops them. Leaving the
   // tab, closing the window or a command that needs the design asks first
@@ -457,8 +458,8 @@ private:
   // design (ParameterGroupingChoice::load), and the heading rows opened or
   // closed are kept per design for the session. A right-click on a name of
   // a model path offers Find in Browser and Find in Timeline when it has
-  // them (elsewhere on the row: each name's own menu); a row without a
-  // model place offers none.
+  // them (elsewhere on the row: each name's, ParameterPathMenu.hpp); a row
+  // without a model place offers none.
   void followDesign();
   void chooseGrouping(const ParameterGroupingChoice& choice, const QString& by);
   void updateGroupingControls();

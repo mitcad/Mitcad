@@ -310,6 +310,7 @@ fn a_sheet_is_shown_with_its_plot_styles() {
         .insert("P1".to_string(), settings.clone());
     // Not shown with its plot styles: red.
     let (plain_style, groups) = shown(&d);
+    assert!(!groups.is_empty());
     assert!(groups.iter().all(|g| g.color.as_deref() == Some("#ff0000")));
     // Shown with them: black, and the layer that does not plot still
     // shown.

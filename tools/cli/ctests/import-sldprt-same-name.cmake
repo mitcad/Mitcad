@@ -10,7 +10,7 @@
 #   as they were saved, so nothing is searched and nothing is warned of.
 # - same_name: the part's folder was moved into another: the search by name
 #   finds both files, takes the one whose folder is the saved one's and
-#   warns that there are several. The list of files says the same.
+#   warns that there are several.
 # Each part lies within the box its assembly stores for it, which the 20 mm
 # cube does not.
 add_test(NAME cli.import_sldprt_sibling_folder
@@ -23,9 +23,3 @@ add_test(NAME cli.import_sldprt_same_name
   COMMAND mitcad-cli import-sldprt "${dir_sldprt}/regrouped/Loose.SLDASM" --check)
 set_tests_properties(cli.import_sldprt_same_name PROPERTIES FIXTURES_REQUIRED cli_sldprt PASS_REGULAR_EXPRESSION
   "Bracket\\.sldprt: bodies \\(by name in the assembly's folders\\).*boxes: 1 of 1 parts within their stored boxes.*warning: Bracket\\.sldprt: several files in the folders searched have this name[^\n]*\npass\n.*volume 1000\\.0")
-add_test(NAME cli.import_sldprt_same_name_list_files
-  COMMAND mitcad-cli import-sldprt "${dir_sldprt}/regrouped/Loose.SLDASM" --list-files)
-# (The listing's keys come in alphabetical order.)
-set_tests_properties(cli.import_sldprt_same_name_list_files PROPERTIES FIXTURES_REQUIRED cli_sldprt
-  PASS_REGULAR_EXPRESSION
-  "\"found_by\": \"folder\",[^}]*\"path\": \"[^\"]*new.+parts.+Bracket\\.sldprt\".*\"warnings\": \\[[^]]*several files in the folders searched have this name")

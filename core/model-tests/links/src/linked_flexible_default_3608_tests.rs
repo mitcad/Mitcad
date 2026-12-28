@@ -354,7 +354,8 @@ fn flexible_turned_off_stays_off_through_saving_reopening_and_updating() {
     // The design changes: its limits wider. Read again, each placement
     // keeps its own state.
     std::fs::write(dir.join("slider.mitcad"), slider_within(60.0).to_json()).unwrap();
-    opened.update_links(Some(&dir)).unwrap();
+    let done = opened.update_links_done(Some(&dir)).unwrap();
+    assert!(!done.updated.is_empty(), "{done:?}");
     assert!(opened.is_flexible(first));
     assert!(!opened.is_flexible(second));
     std::fs::remove_dir_all(dir).unwrap();

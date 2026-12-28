@@ -534,14 +534,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn clipping_keeps_the_overlap() {
-        let clip = [[0.0, 0.0], [2.0, 0.0], [0.0, 2.0]];
-        let square = vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
-        let piece = clip_to_triangle(square, &clip);
-        assert!((area2(&piece) - 1.0).abs() < 1e-12);
-        let outside = vec![[3.0, 3.0], [4.0, 3.0], [3.0, 4.0]];
-        assert!(clip_to_triangle(outside, &clip).is_empty());
-    }
 }

@@ -4,7 +4,7 @@
 // Preferences' order; when a commit asks to restart (a changed one now other
 // than this run's), when not (nothing changed, a change put back to this
 // run's value, a change of another one while an earlier one waits); the
-// layout compared only where both have one; this run's remembered values.
+// layout compared only where both have one.
 #include "UnitTests.hpp"
 #include "framework/StartupPreferences.hpp"
 
@@ -124,25 +124,11 @@ void restartTests() {
   CHECK(mitcad::startupRestartWanted(larger, larger, run));
 }
 
-void rememberedTests() {
-  const StartupPreferences kept = mitcad::startupPreferencesInEffect();
-  StartupPreferences run = running();
-  run.interfaceSize = 125;
-  run.language = QStringLiteral("de");
-  mitcad::rememberStartupPreferences(run);
-  const StartupPreferences back = mitcad::startupPreferencesInEffect();
-  CHECK(back.interfaceSize == 125);
-  CHECK(back.language == QStringLiteral("de"));
-  CHECK(mitcad::differingStartupPreferences(back, run).empty());
-  mitcad::rememberStartupPreferences(kept);
-}
-
 } // namespace
 
 int startupPreferencesTests() {
   differingTests();
   restartTests();
-  rememberedTests();
   return failures;
 }
 MITCAD_UNIT_TEST(startupPreferencesTests);

@@ -39,7 +39,6 @@ wait-log '^CAM post dialog: setup Setup 1, linuxcnc, millimetres$'
 button '^Post'
 wait-log '^CAM post held: Setup 1, 1 problem[(]s[)]: Facing 1: the tool cuts into the part, 1[.]50.mm deep' 60
 focus-dialog '^Post Process$'
-screenshot-dialog ${MITCAD_TEST_WORK}/post-gate-held.png
 key Escape
 wait-log '^CAM post held: cancelled$'
 expect-no-log '^CAM post written|^CAM post recorded|^CAM post compared'

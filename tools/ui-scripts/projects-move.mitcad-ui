@@ -4,8 +4,8 @@
 # which links it) and Beta (gate, sub/plate), and opens Alpha/base.mitcad.
 #   1. Beta's gate opened in a second tab: both projects are listed, Alpha
 #      folded there (not the tab's own project) and unfolded with Right. The
-#      Browser is hidden: the Projects dock, a third of the column above
-#      it, shows four rows, and the drags need both projects' rows in sight.
+#      Browser is hidden: the drags need both projects' rows in sight, and
+#      the Projects panel above it has room for only some of them.
 #   2. A design's menu has Move to Project… after Duplicate Design….
 #   3. A folder dragged onto the other project is refused.
 #   4. Alpha's parts/arm dragged onto Beta's folder sub: asked once, and once
@@ -32,8 +32,8 @@ wait-log '^Projects row Beta/sub/ at ' 30
 wait-idle
 mark
 menu View/Panels/Browser
-expect-dock browserDock hidden
-wait-log '^Projects row Beta/gate\.mitcad at ' 10
+wait-log '^Floating cards: (?!.*browserDock)' 10
+expect-ever '^Projects row Beta/gate\.mitcad at '
 wait-idle
 sleep 500
 mark

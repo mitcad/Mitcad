@@ -58,16 +58,24 @@ fn classes(doc: &Document<MockKernel>) -> [f64; 3] {
     let thin = width(doc, "thin");
     let thick = width(doc, "thick");
     let extra = width(doc, "extra_thick");
-    for pen in ["hidden", "chain", "phantom"] {
+    for pen in ["hidden", "chain", "phantom", "dotted", "dash_dot"] {
         assert!(near(width(doc, pen), thin), "{pen}");
     }
-    for pen in ["dashed_thick", "chain_thick", "phantom_thick"] {
+    for pen in [
+        "dashed_thick",
+        "chain_thick",
+        "phantom_thick",
+        "dotted_thick",
+        "dash_dot_thick",
+    ] {
         assert!(near(width(doc, pen), thick), "{pen}");
     }
     for pen in [
         "dashed_extra_thick",
         "chain_extra_thick",
         "phantom_extra_thick",
+        "dotted_extra_thick",
+        "dash_dot_extra_thick",
     ] {
         assert!(near(width(doc, pen), extra), "{pen}");
     }
@@ -220,37 +228,25 @@ fn the_exports_write_the_drawings_line_widths() {
     let text = String::from_utf8_lossy(&bytes);
     assert!(text.contains("0.6 w"), "no 0.6 mm pen in the PDF");
     assert!(!text.contains("0.35 w"), "a 0.35 mm pen in the PDF");
-    // DXF: the layers' line weights, hundredths of a millimetre.
-    let text = std::fs::read_to_string(&dxf).unwrap();
-    let lines: Vec<&str> = text.lines().collect();
-    // The group-code pairs, then each LAYER record's.
-    let pairs: Vec<(i32, String)> = lines
-        .chunks(2)
-        .filter_map(|pair| {
-            let code = pair.first()?.trim().parse().ok()?;
-            Some((code, pair.get(1)?.trim().to_owned()))
-        })
-        .collect();
-    let mut layers: Vec<&[(i32, String)]> = Vec::new();
-    for (i, pair) in pairs.iter().enumerate() {
-        if pair.0 == 0 && pair.1 == "LAYER" {
-            let end = pairs[i + 1..]
-                .iter()
-                .position(|p| p.0 == 0)
-                .map_or(pairs.len(), |e| i + 1 + e);
-            layers.push(&pairs[i + 1..end]);
+    // DXF and DWG read back: the layers' line weights, hundredths of a
+    // millimetre.
+    let from_dxf = mitcad_dxf::read_file(&dxf).unwrap();
+    let file = mitcad_dwg::read(&std::fs::read(&dwg).unwrap()).unwrap();
+    assert!(file.failed.is_empty(), "{:?}", file.failed);
+    let from_dwg = mitcad_dwg::flat::drawing(&file);
+    for (format, drawing) in [("DXF", &from_dxf), ("DWG", &from_dwg)] {
+        for (layer, weight) in [
+            ("VISIBLE", 60),
+            ("THIN", 30),
+            ("EXTRA_THICK", 120),
+            ("HATCH", 13),
+        ] {
+            assert_eq!(
+                drawing.layer(layer).and_then(|l| l.lineweight),
+                Some(weight),
+                "{format}: {layer}"
+            );
         }
     }
-    let weight_of = |layer: &str| -> Option<String> {
-        let record = layers
-            .iter()
-            .find(|r| r.iter().any(|p| p.0 == 2 && p.1 == layer))?;
-        record.iter().find(|p| p.0 == 370).map(|p| p.1.clone())
-    };
-    assert_eq!(weight_of("VISIBLE").as_deref(), Some("60"));
-    assert_eq!(weight_of("THIN").as_deref(), Some("30"));
-    assert_eq!(weight_of("EXTRA_THICK").as_deref(), Some("120"));
-    assert_eq!(weight_of("HATCH").as_deref(), Some("13"));
-    // DWG: written from the same layers.
-    assert!(std::fs::metadata(&dwg).unwrap().len() > 0);
+    mitcad_model::testing::remove_temp(&dir);
 }

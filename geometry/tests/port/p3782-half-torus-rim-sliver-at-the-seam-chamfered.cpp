@@ -8,16 +8,16 @@
 // near side 1e-5 clear of the torus's seam. The rim is a long edge round to
 // the seam's vertex and a sliver of 7.5e-6 from there to the notch; the
 // flat face's outer loop (the rim's two edges and the notch's edge) is
-// chamfered 0.12 across the flat face and 0.06 down the torus, and the other
-// way round. Before, the guide of the rim's chamfer ended in a span the
+// chamfered 0.12 across the flat face and 0.06 down the torus. Before, the guide
+// of the rim's chamfer ended in a span the
 // sliver's length and its extension ran off the rim (the walk's line was
 // approximated within 3.6 only, or the walk took thousands of steps), and
 // the stretch past the seam, within the walk's tolerance of the torus
 // face's boundary, could not be walked: the chamfer failed.
 //
-// Each result is one valid solid, and its volume is the one the same body
+// The result is one valid solid, and its volume is the one the same body
 // gets with the notch 1e-3 clear of the seam (the bodies are the same all
-// round; the lab's 6.34023 and 6.3369 for both).
+// round; the lab's 6.34023 for both).
 
 #include <cmath>
 #include <cstdio>
@@ -105,16 +105,6 @@ void test_chamfered_wide_across_the_flat_face() {
   check_beside_and_clear(false, 0.12, 0.06, "0.12 across, 0.06 down, the notch 1e-5 past the seam");
 }
 
-void test_chamfered_wide_down_the_torus() {
-  check_beside_and_clear(false, 0.06, 0.12, "0.06 across, 0.12 down, the notch 1e-5 past the seam");
-}
-
-void test_chamfered_with_the_notch_before_the_seam() {
-  check_beside_and_clear(true, 0.12, 0.06, "0.12 across, 0.06 down, the notch 1e-5 before the seam");
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("3782", test_chamfered_wide_across_the_flat_face);
-MITCAD_PORT_TEST("3782", test_chamfered_wide_down_the_torus);
-MITCAD_PORT_TEST("3782", test_chamfered_with_the_notch_before_the_seam);

@@ -67,6 +67,10 @@
 //! run of boundaries is (mitcad#2117), with no miter and no corner gap
 //! between them. The run takes the bend and wall slot of its edge first in
 //! the flange's list; the slots of its other edges stay unused.
+//!
+//! Flat and open hems (mitcad#7348, [`hems`]) meet their own way at an
+//! outside corner of one face: each bend runs on to where the two tangent
+//! lines cross, and only the legs are cut on the bisecting plane.
 
 use std::f64::consts::{PI, TAU};
 
@@ -136,6 +140,10 @@ struct EndRule {
     opened: Option<Opened>,
     /// At a Diagonal corner (mitcad#3520, [`Diagonal`]).
     diagonal: Option<Diagonal>,
+    /// At a corner of two hems (mitcad#7348): the other bend's side of its
+    /// tangent line, which this bend's tangent line keeps to; the leg keeps
+    /// `wall`, so its root may end inside the bend.
+    folded: Option<Keep>,
     /// Where a refusal about this end paints: the walls that meet there
     /// and the corner (mitcad#1877).
     places: Vec<NoticePlace>,
@@ -896,14 +904,37 @@ fn corner_gap(
     (gap, reach): (f64, f64),
 ) -> Option<crate::sheet::SheetGap> {
     let [i, j] = c.edges;
-    let (gi, gj) = (&geometry[i], &geometry[j]);
-    let difference = sub(gi.away(c.ends[0]), gj.away(c.ends[1]));
+    let line = gap_line(
+        (&geometry[i], c.ends[0]),
+        (&geometry[j], c.ends[1]),
+        corner_point(ends, c),
+        reach,
+    )?;
+    Some(crate::sheet::SheetGap {
+        panels: c.edges.map(|k| PanelId {
+            feature: uid,
+            slot: k as u32,
+        }),
+        line,
+        width: gap,
+    })
+}
+
+/// The line of the gap between two walls that meet at `vertex`, each given
+/// by its edge and the end it meets the other at ([`corner_gap`]).
+fn gap_line(
+    (gi, end_i): (&EdgeGeometry, End),
+    (gj, end_j): (&EdgeGeometry, End),
+    vertex: V3,
+    reach: f64,
+) -> Option<[V3; 2]> {
+    let difference = sub(gi.away(end_i), gj.away(end_j));
     let length = norm(difference);
     if length < 1e-9 {
         return None;
     }
     let n = scale(difference, 1.0 / length);
-    let point = mitre_point(gi, gj, corner_point(ends, c));
+    let point = mitre_point(gi, gj, vertex);
     // In the bisecting plane and in the wall's plane (where the two walls
     // lie in one plane, the line between them).
     let mut along = cross(n, gi.wall_normal);
@@ -916,19 +947,20 @@ fn corner_gap(
     if dot(along, gi.wall_x) < 0.0 {
         along = scale(along, -1.0);
     }
-    Some(crate::sheet::SheetGap {
-        panels: [i, j].map(|k| PanelId {
-            feature: uid,
-            slot: k as u32,
-        }),
-        line: [point, add(point, scale(along, reach))],
-        width: gap,
-    })
+    Some([point, add(point, scale(along, reach))])
+}
+
+/// Whether two bends of one panel leave it on either side of the corner
+/// their edges meet at: an outside corner, which the panel fills.
+fn outside_corner((gi, end_i): (&EdgeGeometry, End), (gj, end_j): (&EdgeGeometry, End)) -> bool {
+    let toward = |g: &EdgeGeometry, end: End| scale(g.away(end), -1.0);
+    dot(gj.into_bend, toward(gi, end_i)) > 1e-6 && dot(gi.into_bend, toward(gj, end_j)) > 1e-6
 }
 
 /// The keeps of each edge's two ends from the corners between the edges
 /// (`edges` the flange's edges, for the places of a refusal); `opened` says
-/// of each corner whether the rules' corner relief opens it (mitcad#2411).
+/// of each corner whether the rules' corner relief opens it (mitcad#2411),
+/// `folded` whether two hems meet there (mitcad#7348).
 /// `geometry` is one step of the section on each edge: the first, or a
 /// `later` one (mitcad#3380), whose walls in one plane are bisected
 /// whatever the corner's miter and shape.
@@ -940,11 +972,12 @@ fn corner_rules(
     ends: &[EdgeEnds],
     corners: &[Corner],
     opened: &[bool],
+    folded: &[bool],
     gap: f64,
     rules: &mut [[EndRule; 2]],
     later: bool,
 ) -> Result<(), String> {
-    for (c, &open) in corners.iter().zip(opened) {
+    for ((c, &open), &hem) in corners.iter().zip(opened).zip(folded) {
         let [i, j] = c.edges;
         let (gi, gj) = (&geometry[i], &geometry[j]);
         let (ui, uj) = (gi.away(c.ends[0]), gj.away(c.ends[1]));
@@ -974,6 +1007,27 @@ fn corner_rules(
         rules[j][rj].mitred = true;
         rules[i][ri].places.extend(places.iter().cloned());
         rules[j][rj].places.extend(places.iter().cloned());
+        // Two hems (mitcad#7348): each bend's tangent line runs on to the
+        // other's, and the legs are cut on the bisecting plane.
+        if hem {
+            if shape_of(d, i, j) != SheetCornerShape::Miter
+                || miter_of(d, i, j) != SheetMiter::Bisect
+            {
+                return Err(at_corner(
+                    "Two hems that meet at a corner are mitered on the line that halves it; choose \
+                     Bisect as the Miter and Miter as the Corner Shape.",
+                    &places,
+                ));
+            }
+            if gap <= TOLERANCE {
+                return Err(at_corner(hems::NEEDS_GAP, &places));
+            }
+            rules[i][ri].wall.push(keep_i);
+            rules[j][rj].wall.push(keep_j);
+            rules[i][ri].folded = Some(gj.tangent_keep());
+            rules[j][rj].folded = Some(gi.tangent_keep());
+            continue;
+        }
         // A Diagonal corner (mitcad#3520): each wall ends square where all
         // of it clears the bisecting plane, half the gap off it, and each
         // bend ends on the straight line in its strip from where its
@@ -1840,6 +1894,9 @@ fn clip(polygon: &[Vertex], [a, b, c]: [f64; 3], label: u32) -> Vec<Vertex> {
 /// end (`far`: the part of the end it covers along the root, mitcad#3380)
 /// that part is the curve `51`, the rest of the end free, `54` below it
 /// and `57` above it. A refusal paints `places` (the wall's corners).
+/// Where `short` says so (at the start, at the end: a hem's leg at a corner
+/// with another hem, mitcad#7348) the root may end inside the bend. Returns
+/// also the part of the bend the root covers, `[0, width]` when all of it.
 #[allow(clippy::too_many_arguments)]
 fn wall_polygon(
     feature: FeatureUid,
@@ -1849,8 +1906,9 @@ fn wall_polygon(
     (from, to): (f64, f64),
     cuts: &[([f64; 3], u32)],
     far: Option<(f64, f64)>,
+    short: (bool, bool),
     places: &[NoticePlace],
-) -> Result<MaterialRegion, String> {
+) -> Result<(MaterialRegion, [f64; 2]), String> {
     let mut polygon: Vec<Vertex> = vec![
         ([0.0, from], 50),
         ([length, from], if far.is_some() { FAR } else { 51 }),
@@ -1897,7 +1955,7 @@ fn wall_polygon(
         geometry: SegmentGeometry::Line { start, end },
     };
     let mut segments = Vec::new();
-    let mut port = false;
+    let mut port = None;
     let mut far_port = far.is_none();
     for (i, &(p, label)) in polygon.iter().enumerate() {
         let q = polygon[(i + 1) % polygon.len()].0;
@@ -1933,7 +1991,11 @@ fn wall_polygon(
         }
         // The root runs from the wall's end at `to` back to `from`.
         let (top, bottom) = (p[1], q[1]);
-        if top < width || bottom > 0.0 {
+        let covered = [
+            if short.0 { bottom.max(0.0) } else { 0.0 },
+            if short.1 { top.min(width) } else { width },
+        ];
+        if top < covered[1] || bottom > covered[0] || covered[1] - covered[0] <= TOLERANCE {
             return Err(at_corner(
                 "At a corner the flange's wall would not cover the whole of its bend; make the \
                  Corner Gap smaller.",
@@ -1943,18 +2005,18 @@ fn wall_polygon(
         if top > width + TOLERANCE {
             segments.push(line(56, [0.0, top], [0.0, width]));
         }
-        segments.push(line(53, [0.0, width], [0.0, 0.0]));
+        segments.push(line(53, [0.0, covered[1]], [0.0, covered[0]]));
         if bottom < -TOLERANCE {
             segments.push(line(55, [0.0, 0.0], [0.0, bottom]));
         }
-        port = true;
+        port = Some(covered);
     }
-    if !port {
+    let Some(covered) = port else {
         return Err(at_corner(
             "At a corner the flange's wall would be cut off its bend; make the Corner Gap smaller.",
             places,
         ));
-    }
+    };
     if !far_port {
         return Err(at_corner(
             "At a corner a wall of the flange would be cut off the bend after it; make the Corner \
@@ -1962,9 +2024,10 @@ fn wall_polygon(
             places,
         ));
     }
-    MaterialRegion::from_legacy(&SheetRegion {
+    let region = MaterialRegion::from_legacy(&SheetRegion {
         loops: vec![SheetLoop { segments }],
-    })
+    })?;
+    Ok((region, covered))
 }
 
 /// An edge's two end rules in the order the edge now runs: as the input
@@ -2100,13 +2163,19 @@ fn edge_flange<K: Kernel>(
             .diagonal
             .filter(|diagonal| diagonal.across)
             .map(|diagonal| angle_limit(&at_start.cylinder, thickness, &diagonal.mitre, 0.0));
+        // A hem's bend ends square where its tangent line meets the other
+        // hem's (mitcad#7348).
+        let folded = rule
+            .folded
+            .map(|keep| tangent_line_limit(&frame, tangent, &keep));
         let limits = rule
             .bend
             .iter()
             .map(|keep| bend_limit(&at_start.cylinder, thickness, keep))
             .chain(opened)
             .chain(diagonal)
-            .chain(across);
+            .chain(across)
+            .chain(folded);
         for limit in limits {
             match limit {
                 Limit::Lower(v) => lo = lo.max(v),
@@ -2131,7 +2200,13 @@ fn edge_flange<K: Kernel>(
     }
     // A free end follows the panel's side on to the setback line
     // (mitcad#1576), as a single flange's whole edge does.
-    let reach = edge_overreach(state, members, &frame, tangent)?;
+    // (At Edge, a hem's, there is no setback: the edge is the bend's.)
+    let at_edge = tangent.abs() <= TOLERANCE;
+    let reach = if at_edge {
+        (0.0, 0.0)
+    } else {
+        edge_overreach(state, members, &frame, tangent)?
+    };
     let cut_lo = if first.mitred { lo } else { lo - reach.0 };
     let cut_hi = if last.mitred { hi } else { hi + reach.1 };
     let slot = 100 * k as u32;
@@ -2144,7 +2219,7 @@ fn edge_flange<K: Kernel>(
         tangent,
         (cut_lo, w - cut_hi),
         |_| Ok(Vec::new()),
-        false,
+        at_edge,
         None,
         "the flange's trim",
         10 + slot,
@@ -2326,7 +2401,7 @@ fn edge_flange<K: Kernel>(
         // The wall's chart runs along the edge from the bend's start `lo`;
         // the next bend covers its far end from `next.0` to `next.1`.
         let next = spans.get(s + 1).map(|&(a, b)| (a - lo, b - lo));
-        let region = wall_polygon(
+        let (region, covered) = wall_polygon(
             ctx.uid,
             base,
             walls[s],
@@ -2334,6 +2409,7 @@ fn edge_flange<K: Kernel>(
             (bounds.0 - lo, bounds.1 - lo),
             &cuts,
             next,
+            (f.folded.is_some(), l.folded.is_some()),
             &both,
         )?;
         let moving = SheetPatch {
@@ -2367,7 +2443,17 @@ fn edge_flange<K: Kernel>(
         // Across a corner gap each end is no further than where the bend's
         // cross-section at each angle keeps to the bisecting plane's keep
         // (mitcad#3560, [`diagonal_end`]).
-        let strip = if s == 0 && diagonal {
+        // A hem's bend its leg's root covers only in part (mitcad#7348).
+        let strip = if covered[0] > 0.0 || covered[1] < width {
+            Some(vec![hems::run_on_strip(
+                ctx.uid,
+                base,
+                metrics[s].allowance,
+                [start - lo, w - end - lo],
+                width,
+                covered,
+            )?])
+        } else if s == 0 && diagonal {
             let allowance = metrics[0].allowance;
             let end_of = |rule: &EndRule, ends: [f64; 2], lower: bool| match rule.diagonal {
                 Some(d) if d.across => diagonal_end(
@@ -2466,19 +2552,27 @@ fn mitred<K: Kernel>(
     // lip that keeps short of a wall beside its end may have it,
     // mitcad#2445.)
     let open_corner = d.boundaries.is_empty() && d.corner == Some(SheetFlangeCorner::Open);
+    // Hems folded flat back over the face (mitcad#7348).
+    let hem = given.is_none() && hems::folds_back(d);
+    if d.hem.is_some() && !hem {
+        return Err(
+            "A hem on several edges, or with a corner gap, is Flat or Open; a Teardrop, Rope, \
+             Double or Rolled hem goes on one edge."
+                .into(),
+        );
+    }
     if d.profile.is_some()
-        || d.hem.is_some()
         || (d.corner.is_some() && !open_corner)
         || d.offsets.is_some()
         || d.width.is_some()
     {
         return Err(
             "A flange on several edges, or with a corner gap, covers each edge whole with a plain \
-             wall; it takes no profile, hem, corner joint, offsets or width."
+             wall; it takes no profile, corner joint, offsets or width."
                 .into(),
         );
     }
-    if d.position == SheetPosition::Edge {
+    if d.position == SheetPosition::Edge && !hem {
         return Err(
             "A flange on several edges, or with a corner gap, cannot be At Edge: its corners need \
              the face cut back beside the bends. Choose another Position."
@@ -2510,8 +2604,14 @@ fn mitred<K: Kernel>(
     // cross-section's each (mitcad#3380).
     let (metrics, walls) = match given {
         None => {
-            let metrics = BendMetrics::past_half_turn(d.angle, d.radius, &rules)?;
             let steps = flange_steps(d, &rules)?;
+            // (A hem's bend follows from its gap.)
+            let metrics = match steps.first() {
+                Some(step) if d.hem.is_some() => {
+                    BendMetrics::past_half_turn(step.angle, Some(step.radius), &rules)?
+                }
+                _ => BendMetrics::past_half_turn(d.angle, d.radius, &rules)?,
+            };
             if steps.len() != 1 || steps[0].wall <= 0.0 {
                 return Err(
                     "A flange on several edges needs a wall on each edge: a length longer than \
@@ -2606,13 +2706,27 @@ fn mitred<K: Kernel>(
     // either side of the corner: one the bends may open.
     let opens = |c: &Corner| {
         let [i, j] = c.edges;
-        let (gi, gj) = (&geometry[i], &geometry[j]);
-        let toward = |g: &EdgeGeometry, end: End| scale(g.away(end), -1.0);
         !c.gap
             && ends_of[i].panel == ends_of[j].panel
-            && dot(gj.into_bend, toward(gi, c.ends[0])) > 1e-6
-            && dot(gi.into_bend, toward(gj, c.ends[1])) > 1e-6
+            && outside_corner((&geometry[i], c.ends[0]), (&geometry[j], c.ends[1]))
     };
+    // Corners of two hems (mitcad#7348). At Edge a bend covers its whole
+    // edge, so hems there have no other corner.
+    let folded: Vec<bool> = found.iter().map(|c| hem && opens(c)).collect();
+    if d.position == SheetPosition::Edge
+        && let Some((c, _)) = found.iter().zip(&folded).find(|(_, folded)| !**folded)
+    {
+        let [i, j] = c.edges;
+        return Err(at_corner(
+            "At Edge, hems meet only at an outside corner of one flat face, where both bends can \
+             run on to the corner; choose Tangent to Side.",
+            &[
+                edge_place(edges[i]),
+                edge_place(edges[j]),
+                NoticePlace::point(corner_point(&ends_of, c)),
+            ],
+        ));
+    }
     // Trim to Bend corners (mitcad#3125): opened, with no relief cut.
     let trimmed: Vec<bool> = found
         .iter()
@@ -2659,12 +2773,14 @@ fn mitred<K: Kernel>(
         .iter()
         .zip(&trimmed)
         .zip(&walls_trimmed)
-        .map(|((c, trim), walls)| {
+        .zip(&folded)
+        .map(|(((c, trim), walls), folded)| {
             let [i, j] = c.edges;
             let (a, b) = (own(i), own(j));
             let diagonal = shape_of(d, i, j) == SheetCornerShape::Diagonal;
             !trim
                 && !walls
+                && !folded
                 && !diagonal
                 && relieving
                 && opens(c)
@@ -2681,7 +2797,18 @@ fn mitred<K: Kernel>(
     let shut = vec![false; found.len()];
     for (s, (step, rules)) in steps_geometry.iter().zip(&mut ends).enumerate() {
         let open = if s == 0 { &opened_or_trimmed } else { &shut };
-        corner_rules(d, &edges, step, &ends_of, &found, open, gap, rules, s > 0)?;
+        corner_rules(
+            d,
+            &edges,
+            step,
+            &ends_of,
+            &found,
+            open,
+            &folded,
+            gap,
+            rules,
+            s > 0,
+        )?;
     }
     // A free end that meets an existing flange of the sheet across a bend
     // (mitcad#1877); every step of a section keeps short of it.
@@ -2689,9 +2816,41 @@ fn mitred<K: Kernel>(
         ctx.feature_entry(uid)
             .is_ok_and(|entry| matches!(entry.def, crate::features::FeatureDef::SheetFlange(_)))
     };
+    // The hems of the sheet that this one's free ends meet at a corner, by
+    // the edge and its end (mitcad#7348): both legs are mitred.
+    let mut met_hems: Vec<(usize, End, hems::Standing)> = Vec::new();
     for (k, g) in geometry.iter().enumerate() {
         for end in [End::Start, End::End] {
             if ends[0][k][end.index()].mitred {
+                continue;
+            }
+            if hem
+                && let Some(other) = hems::beside(
+                    ctx.kernel,
+                    &state,
+                    edges[k].panel,
+                    thickness,
+                    (g, end),
+                    walls[0],
+                )?
+            {
+                let rule = &mut ends[0][k][end.index()];
+                rule.mitred = true;
+                rule.places.extend([
+                    edge_place(edges[k]),
+                    domain_place(SheetDomainRef::Panel(other.leg)),
+                    NoticePlace::point(rule.at),
+                ]);
+                if gap <= TOLERANCE {
+                    return Err(at_corner(hems::NEEDS_GAP, &rule.places));
+                }
+                rule.wall.push(other.mitre((g, end), gap)[0]);
+                rule.folded = Some(other.geometry.tangent_keep());
+                met_hems.push((k, end, other));
+                continue;
+            }
+            // (At Edge a bend ends where its edge does.)
+            if d.position == SheetPosition::Edge {
                 continue;
             }
             let mut met = existing_walls(&state, ctx.uid, &is_flange, thickness, g, end, gap);
@@ -2738,6 +2897,12 @@ fn mitred<K: Kernel>(
             }
         }
     }
+    for (k, end, other) in &met_hems {
+        let places = &ends[0][*k][end.index()].places;
+        let keep = other.mitre((&geometry[*k], *end), gap)[1];
+        let slot = (100 * slots[*k] + 60 + 4 * end.index()) as u32;
+        hems::cut_leg(ctx, &mut state, thickness, other.leg, &keep, slot, places)?;
+    }
     for (k, run) in members.iter().enumerate() {
         let rules: Vec<&[EndRule; 2]> = ends.iter().map(|step| &step[k]).collect();
         edge_flange(
@@ -2750,7 +2915,7 @@ fn mitred<K: Kernel>(
             tangent,
             gap,
             &rules,
-            (k == 0 && own_steps).then_some(d),
+            (k == 0 && own_steps && d.hem.is_none()).then_some(d),
             d.keep_width,
         )?;
     }
@@ -2773,6 +2938,26 @@ fn mitred<K: Kernel>(
                 }),
         );
     }
+    for (k, end, other) in &met_hems {
+        let reach = walls[0] + metrics[0].radius + 2.0 * thickness + gap;
+        let line = gap_line(
+            (&geometry[*k], *end),
+            (&other.geometry, other.end),
+            ends[0][*k][end.index()].at,
+            reach,
+        );
+        state.gaps.extend(line.map(|line| crate::sheet::SheetGap {
+            panels: [
+                other.leg,
+                PanelId {
+                    feature: uid,
+                    slot: slots[*k] as u32,
+                },
+            ],
+            line,
+            width: gap,
+        }));
+    }
     // The rules' corner relief at the corners between the flange's edges
     // that it opens (mitcad#2411; a corner across a recorded gap has no
     // junction of the two bends to relieve) and where its bends meet other
@@ -2785,9 +2970,11 @@ fn mitred<K: Kernel>(
         };
         let mut pairs: Vec<[BendId; 2]> = found
             .iter()
-            .zip(&opened)
-            .filter(|(_, open)| **open)
-            .map(|(c, _)| [bend(c.edges[0]), bend(c.edges[1])])
+            .zip(opened.iter().zip(&folded))
+            .filter_map(|(c, (open, folded))| {
+                let [a, b] = c.edges.map(bend);
+                (*open || (*folded && !named.contains(&[a.min(b), a.max(b)]))).then_some([a, b])
+            })
             .collect();
         for (k, edge) in edges.iter().enumerate() {
             for other in super::relief::corner_bends(&state, edge.panel, bend(k)) {
@@ -2924,6 +3111,10 @@ pub(super) fn advised(e: String, advice: &str) -> String {
         e
     }
 }
+
+/// Hems that meet at a corner (mitcad#7348).
+#[path = "flange_hems.rs"]
+pub(super) mod hems;
 
 #[cfg(test)]
 #[path = "flange_edges_tests.rs"]

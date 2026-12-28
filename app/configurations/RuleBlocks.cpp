@@ -1571,17 +1571,16 @@ std::vector<PaletteEntry> paletteEntries() {
       {QStringLiteral("step"), QStringLiteral("step"), actions,
        QStringLiteral("Lets a number option change only in steps of this size. Example: Length step 10 mm.")},
       {QStringLiteral("require"), QStringLiteral("require"), actions,
-       QStringLiteral("The combination is allowed only while this holds; otherwise the message shows. Example: "
-                      "require Depth >= Length / 4: too shallow.")},
+       QStringLiteral("Allows the combination only while this holds. Example: require Depth >= Length / 4: too "
+                      "shallow.")},
       {QStringLiteral("forbid"), QStringLiteral("forbid"), actions,
-       QStringLiteral("Forbids the combination while the rule applies, with a message. Example: forbid: Red is "
-                      "not made in XL.")},
+       QStringLiteral("Forbids the combination while the rule applies. Example: forbid: Red is not made in XL.")},
       {QStringLiteral("in_table"), QStringLiteral("combination in table"), actions,
        QStringLiteral("Allows only the combinations that are rows of a table. Example: combination in table "
                       "Made.")},
       {QStringLiteral("warn"), QStringLiteral("warn"), warnings,
-       QStringLiteral("Allows the combination but shows a warning while the rule applies. Example: warn: a wall "
-                      "this thin may not print well.")},
+       QStringLiteral("Allows the combination but shows a warning. Example: warn: a wall this thin may not print "
+                      "well.")},
   };
 }
 
@@ -2236,7 +2235,7 @@ TemplatePlan planTemplate(const QString& id, const std::vector<OptionInfo>& opti
     }
   } else if (id == QLatin1String("table")) {
     if (table.isEmpty()) {
-      plan.why = QStringLiteral("The design has no tables (Edit Parameters, Tables)");
+      plan.why = QStringLiteral("The design has no tables: add one in Edit Parameters, Tables");
       return plan;
     }
     const QJsonObject columns = inTableColumns(tableColumns, optionNames(options), QJsonObject());

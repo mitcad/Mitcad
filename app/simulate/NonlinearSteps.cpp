@@ -52,8 +52,18 @@ QStringList convergenceLines(const QJsonObject& nonlinear) {
                                            iterations)
                    .arg(from, to, residualsText(residuals));
     } else {
-      lines << QCoreApplication::translate("SimulationSteps", "%1 to %2: did not converge, residuals %3")
-                   .arg(from, to, residualsText(residuals));
+      const QString failed = QCoreApplication::translate("SimulationSteps", "%1 to %2: did not converge, residuals %3")
+                                 .arg(from, to, residualsText(residuals));
+      const QString reason = increment.value(QStringLiteral("reason")).toString();
+      if (reason.isEmpty()) {
+        lines << failed;
+      } else if (increment.value(QStringLiteral("halved")).toBool()) {
+        //: %1 the load step that did not converge, tried again at half its size; %2 why it did not.
+        lines << QCoreApplication::translate("SimulationSteps", "%1; halved: %2").arg(failed, reason);
+      } else {
+        //: %1 the load step that did not converge, after which the solve stopped; %2 why it did not.
+        lines << QCoreApplication::translate("SimulationSteps", "%1; stopped: %2").arg(failed, reason);
+      }
     }
   }
   return lines;
@@ -212,7 +222,7 @@ NoteChart squeezeChart(const QJsonObject& nonlinear, const QuantityUnit& length,
   return chart;
 }
 
-QStringList strengthLines(const QJsonObject& resultsCase, const QuantityUnit& stress) {
+QStringList strengthLines(const QJsonObject& resultsCase, const QuantityUnit& stress, bool largeDisplacements) {
   QStringList lines;
   const QJsonObject largest = resultsCase.value(QStringLiteral("max_von_mises")).toObject();
   const QJsonValue strength = largest.value(QStringLiteral("tensile_strength"));
@@ -227,6 +237,12 @@ QStringList strengthLines(const QJsonObject& resultsCase, const QuantityUnit& st
                  .arg(shown(value),
                       withUnit(QString::number(100.0 * value / strength.toDouble(), 'f', 1), QStringLiteral("%")),
                       shown(strength.toDouble()));
+    // Considère: at the largest pull the true stress is over the tensile
+    // strength, which is on the first section.
+    if (largeDisplacements && value > strength.toDouble()) {
+      lines << QCoreApplication::translate("SimulationSteps",
+                                           "A ductile metal can pass 100 % before it breaks, as its section gets smaller.");
+    }
   }
   const QJsonValue factor = resultsCase.value(QStringLiteral("min_tensile_factor")).toObject().value(QStringLiteral("value"));
   if (factor.isDouble()) {

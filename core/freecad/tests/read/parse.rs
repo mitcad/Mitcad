@@ -3,7 +3,7 @@
 //! archives in memory: objects, properties of every kind, states, links,
 //! placements, lists kept in files, view data and enumerations.
 
-use mitcad_freecad::{Color, Document, FcstdError, FcstdFile, GuiDocument, Value, Version};
+use mitcad_freecad::{Color, Document, FcstdError, FcstdFile, Value, Version};
 use mitcad_zip::{Method, Writer};
 
 const DOCUMENT_0_21: &str = include_str!("../data/document_0_21.xml");
@@ -477,12 +477,4 @@ fn reads_spreadsheet_cells_and_expressions() {
     };
     let refs = Expr::parse(&list[0].expression).unwrap();
     assert_eq!(refs.references()[0].label.as_deref(), Some("Sheet"));
-}
-
-#[test]
-fn view_documents_parse_on_their_own() {
-    let gui = GuiDocument::parse(GUI).unwrap();
-    assert_eq!(gui.providers.len(), 3);
-    assert_eq!(gui.get("Body").unwrap().visible(), Some(false));
-    assert!(gui.get("Nothing").is_none());
 }

@@ -14,7 +14,7 @@
 // once for each check, so that work and the load of the machine cancel out
 // of the ratio; what is left is what the frame's edges cost. With the patch
 // that is a comparison of each with each hole's box, 100 000 comparisons
-// beside the work of the 25 600 hole edges: a ratio of 1 to 2. Without it
+// beside the work of the 25 600 hole edges: a ratio of 2 to 3. Without it
 // each frame edge is tested with every hole edge, 25.6 million pairs of
 // some 150 ns (docs/opencascade-patch-tests.md, 4966) against 0.1 million,
 // seconds against about 0.1 s: a ratio far over the limit of 4.

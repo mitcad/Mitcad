@@ -171,8 +171,9 @@ private:
   MessageLog m_log;
   QTimer m_timer; // the message shown in full: until it fades (not watched: it is long)
   bool m_pointerOver = false; // the message's text: it does not fade (setPointerOver)
-  // The button of the latest message posted with one: its text and what
-  // the button does (mitcad#1416).
+  // The button of the latest message shown with one: its text and what the
+  // button does (mitcad#1416). A message kept out of the band by the one
+  // shown leaves them (mitcad#6426).
   QString m_actionText;
   QString m_actionTooltip;
   std::function<void()> m_actionRun;

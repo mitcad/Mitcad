@@ -152,6 +152,18 @@ pub fn configure(
     configure_state(&design, &source.label(), config, values, pinned)
 }
 
+#[cfg(any(test, feature = "testing"))]
+thread_local! {
+    static CONFIGURED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread has configured a source's design (the tests'
+/// counter, mitcad#7018).
+#[cfg(any(test, feature = "testing"))]
+pub fn configurations_made() -> u64 {
+    CONFIGURED.with(std::cell::Cell::get)
+}
+
 /// [`configure`] on a design's state (`label` names it in messages).
 pub fn configure_state(
     design: &DocState,
@@ -160,6 +172,8 @@ pub fn configure_state(
     values: &[(String, PartValue)],
     pinned: &BTreeSet<String>,
 ) -> Result<ConfiguredSource, String> {
+    #[cfg(any(test, feature = "testing"))]
+    CONFIGURED.with(|n| n.set(n.get() + 1));
     let mut state = design.clone();
     let table = state.configurations.clone();
     let row = match config {

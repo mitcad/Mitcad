@@ -62,5 +62,7 @@ EOF
 }
 
 layer_sketches "Floating" --chrome=floating
-layer_sketches "Docked" --chrome=docked
+if ui_layout_part docked; then
+  layer_sketches "Docked" --chrome=docked
+fi
 ui_finish 'UI Insert DXF one sketch per layer'

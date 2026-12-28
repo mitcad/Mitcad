@@ -32,17 +32,23 @@
 //! [`MAX_SECTIONS`] sections are refused, not made less exact.
 
 use mitcad_vec3::norm;
+// The evaluated wing measures its sections in the same way.
+use mitcad_wing::measure::{area, length_round, polyline};
 
-use super::WingDef;
+use super::{WingDef, WingSymmetry};
 use crate::sketch::airfoil::{AirfoilSection, FIT_TOLERANCE, Placement, UnitSection};
-use crate::sketch::geometry::{Nurbs, P2};
+use crate::sketch::geometry::P2;
 
 /// The most sections of one panel.
 pub(super) const MAX_SECTIONS: usize = 64;
 
 /// The shortest span, mm: twice the distance the kernel's loft takes two
 /// points for one at.
-const MIN_SPAN: f64 = 0.02;
+pub(super) const MIN_SPAN: f64 = 0.02;
+
+/// What a span below [`MIN_SPAN`] is told.
+pub(super) const NO_SPAN: &str = "the wing's span is zero or too short to model: a negative span \
+                                  runs to the other side";
 
 /// The distance within which the kernel's loft takes a point for another one
 /// of its section: this many mm, or [`LOFT_SHARE`] of the sections' size
@@ -56,7 +62,7 @@ const LOFT_SHARE: f64 = 1e-6;
 const SAMPLES: usize = 8;
 
 /// The twist axis of a wing that names none: the quarter chord.
-const QUARTER: f64 = 0.25;
+pub(super) const QUARTER: f64 = 0.25;
 
 /// A wing panel's checked values and its loft's sections.
 #[derive(Debug, Clone)]
@@ -94,15 +100,17 @@ fn chord(value: f64, message: &str) -> Result<f64, String> {
 
 impl Panel {
     /// The panel of a definition with its values (millimeters, radians,
-    /// fractions), refused in words where it makes no wing.
+    /// fractions), refused in words where it makes no wing. The mirrored
+    /// half of a wing is the panel of the opposite span.
     pub(super) fn new(def: &WingDef<f64>) -> Result<Self, String> {
-        if !(def.span.is_finite() && def.span.abs() >= MIN_SPAN) {
-            return Err(
-                "the wing's span is zero or too short to model: a negative span runs to the other \
-                 side"
-                    .to_owned(),
-            );
+        let span = def.span.unwrap_or(0.0);
+        if !(span.is_finite() && span.abs() >= MIN_SPAN) {
+            return Err(NO_SPAN.to_owned());
         }
+        let span = match def.symmetry {
+            WingSymmetry::Mirrored => -span,
+            WingSymmetry::Half | WingSymmetry::Both => span,
+        };
         let root_chord = chord(
             def.root_chord,
             "the wing's root chord must be greater than zero",
@@ -142,13 +150,10 @@ impl Panel {
         }
         let (root, tip) = ends(def, root_chord, tip_chord)?;
         let mut panel = Self {
-            span: def.span,
+            span,
             root_chord,
             tip_chord,
-            tip_at: [
-                def.span.abs() * sweep.tan(),
-                def.span.abs() * dihedral.tan(),
-            ],
+            tip_at: [span.abs() * sweep.tan(), span.abs() * dihedral.tan()],
             incidence,
             twist,
             pivot,
@@ -340,10 +345,7 @@ impl Panel {
     /// [`Panel::volume`]: the tolerance all round the sections, and a ten
     /// thousandth for the kernel's integration.
     pub(super) fn volume_tolerance(&self) -> Result<f64, String> {
-        let round = |share: f64| -> Result<f64, String> {
-            let outline = polyline(&self.section(share)?);
-            Ok(outline.windows(2).map(|w| length(w[0], w[1])).sum())
-        };
+        let round = |share: f64| Ok::<f64, String>(length_round(&self.section(share)?));
         let longest = round(0.0)?.max(round(1.0)?);
         Ok(2.0 * self.tolerance() * longest * self.span.abs() + 1e-4 * self.volume()?)
     }
@@ -394,24 +396,6 @@ fn length(a: P2, b: P2) -> f64 {
     (b[0] - a[0]).hypot(b[1] - a[1])
 }
 
-/// The outline as a closed polyline, eight pieces a span of the curves.
-fn polyline(section: &AirfoilSection) -> Vec<P2> {
-    const PIECES: usize = 8;
-    let side = |spline: &Nurbs| {
-        let (knots, _) = spline.distinct_knots();
-        let mut points = vec![spline.control[0]];
-        for w in knots.windows(2) {
-            for i in 1..=PIECES {
-                points.push(spline.point(w[0] + (w[1] - w[0]) * i as f64 / PIECES as f64));
-            }
-        }
-        points
-    };
-    let mut outline = side(&section.lower);
-    outline.extend(side(&section.upper).into_iter().rev());
-    outline
-}
-
 /// The centroid of the outline's length, where the kernel's loft measures
 /// the way between two sections.
 fn centroid(section: &AirfoilSection) -> P2 {
@@ -425,33 +409,6 @@ fn centroid(section: &AirfoilSection) -> P2 {
         sum[1] += piece * (w[0][1] + w[1][1]) / 2.0;
     }
     sum.map(|s| s / whole)
-}
-
-/// The area inside the outline: half the integral of `x dy - y dx` round
-/// it, a polynomial of the fifth degree on each span of the cubic curves,
-/// which three Gauss points integrate exactly.
-fn area(section: &AirfoilSection) -> f64 {
-    let outer = 0.6f64.sqrt();
-    let gauss = [(-outer, 5.0 / 9.0), (0.0, 8.0 / 9.0), (outer, 5.0 / 9.0)];
-    let cross = |a: P2, b: P2| a[0] * b[1] - a[1] * b[0];
-    let swept = |spline: &Nurbs| -> f64 {
-        let (knots, _) = spline.distinct_knots();
-        knots
-            .windows(2)
-            .map(|w| {
-                let (middle, half) = ((w[0] + w[1]) / 2.0, (w[1] - w[0]) / 2.0);
-                gauss
-                    .iter()
-                    .map(|(x, weight)| {
-                        let [point, derivative, _] = spline.eval(middle + half * x);
-                        weight * half * cross(point, derivative)
-                    })
-                    .sum::<f64>()
-            })
-            .sum()
-    };
-    let closing = section.trailing_edge.map_or(0.0, |[a, b]| cross(a, b));
-    (swept(&section.lower) + closing - swept(&section.upper)) / 2.0
 }
 
 /// One coordinate of the kernel's loft through values at increasing

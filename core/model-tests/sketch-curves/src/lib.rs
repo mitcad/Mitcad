@@ -91,6 +91,9 @@ mod sketch_airfoil_family_6187_tests;
 // Edits that take a tangent handle of a Fit Point Spline away: Remove Point
 // at an end, Join Open Ends on its own two ends (mitcad#6586).
 mod sketch_spline_lost_handles_6586_tests;
+// An Equation Curve after a change of a parameter alone: a copy, a loop, a
+// drawing, a 3D sketch and offsets take it as it is drawn now (mitcad#6210).
+mod sketch_equation_curve_followed_6210_tests;
 // An Equation Curve in a sketch block, by Create Block and by Finish Block:
 // a plain spline that a changed parameter leaves alone and that moves with
 // its instance (mitcad#6907).
@@ -103,3 +106,6 @@ mod sketch_block_cancel_airfoil_6910_tests;
 // is ordinary geometry; one of the sketch beside the block stays the
 // sketch's (mitcad#6909).
 mod sketch_block_airfoil_6909_tests;
+// Create Block and Finish Block after a change of a parameter alone: the
+// block has the sketch as it is drawn now (mitcad#6905).
+mod sketch_block_drawn_6905_tests;

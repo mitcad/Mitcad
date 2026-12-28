@@ -18,10 +18,7 @@
 # body, two shots are saved, renamed and looked through, Check Now
 # finds the hidden body, and Render All Shots renders both shots with 4
 # samples into the design's folder, the live view resting meanwhile
-# (mitcad#5741). Cycles renders on the CPU. A picture
-# of each stage in a 1024 x 768 window (render-look.png, render-light.png,
-# render-frame.png, render-output.png) is kept in the pictures folder
-# (ui-render-workspace-pictures in MITCAD_UI_LOG_DIR or build/).
+# (mitcad#5741). Cycles renders on the CPU.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-render-workspace-test.sh
@@ -33,12 +30,8 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-render-workspace.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_STEP_MS=80
 export MITCAD_TEST_INPUT=$here/ui-scripts/render-workspace.mitcad-ui
 export MITCAD_RENDER_SAMPLES=16
-pictures=${MITCAD_UI_LOG_DIR:-$root/build}/ui-render-workspace-pictures
-mkdir -p "$pictures"
-export MITCAD_TEST_PICTURES=$pictures
 mkdir -p "$UI_CONFIG/Mitcad"
 printf '[render]\ndevice=cpu\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 ui_start_display
@@ -80,10 +73,6 @@ run_layout() {
     [ -s "$MITCAD_TEST_WORK/render-workspace-$shot.png" ] || ui_fail "no image of $shot ($1)"
   done
   echo "ok   the images of both shots ($1)"
-  for picture in look light frame output; do
-    [ -s "$pictures/render-$picture.png" ] || ui_fail "no picture render-$picture.png in $pictures"
-  done
-  echo "ok   the pictures in $pictures"
 }
 
 run_layout floating

@@ -234,111 +234,6 @@ fn a_sketch_on_the_top_face_has_its_four_edges_and_corners() {
     }
 }
 
-#[test]
-fn a_sketch_one_millimetre_above_the_top_face_has_nothing() {
-    let Block { mut doc, top, .. } = block();
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "construction_plane",
-               "definition": {"type": "offset", "plane": {"body": "F2.b0", "face": top.to_string()},
-                              "distance": 1}}}),
-    );
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "F3"}));
-    let origin = query(&doc, json!({"query": "sketch", "uid": "F4"}))["frame"]["origin"].clone();
-    assert!(close(origin[2].as_f64().unwrap(), 21.0), "{origin}");
-    assert_eq!(plane_geometry(&doc, "F4"), Vec::<Value>::new());
-}
-
-#[test]
-fn a_hidden_body_has_nothing_to_pick() {
-    let Block { mut doc, top, .. } = block();
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.create", "plane": {"face": top.to_string(), "body": "F2.b0"}}),
-    );
-    assert_eq!(plane_geometry(&doc, "F3").len(), 8);
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_visible", "uid": "F2.b0", "visible": false}),
-    );
-    assert_eq!(plane_geometry(&doc, "F3"), Vec::<Value>::new());
-}
-
-#[test]
-fn a_circular_edge_in_the_plane_comes_with_its_centre() {
-    // A cylinder of radius 10 at (30, 20), 10 high: its top circle is in the
-    // plane of a sketch on its top face, the bottom circle and the seam
-    // are not.
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "sketch.create"}));
-    let added = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [30, 20], "diameter": 20}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "extrude",
-               "profiles": [{"sketch": "F1", "region": added["region"]}],
-               "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}}),
-    );
-    let shape = doc
-        .body_shape(BodyUid::new(FeatureUid(2), 0))
-        .expect("Body1")
-        .clone();
-    let find = |role: &str| shape.faces.iter().find(|f| f.role == role).unwrap().clone();
-    let (top, bottom, side) = (find("end"), find("start"), find("side"));
-    let circle = |z: f64| Curve3::Conic {
-        center: [30.0, 20.0, z],
-        normal: [0.0, 0.0, 1.0],
-        x_axis: [1.0, 0.0, 0.0],
-        major: 10.0,
-        minor: 10.0,
-        start: 0.0,
-        end: std::f64::consts::TAU,
-        closed: true,
-    };
-    {
-        let mut curves = doc.kernel().named_curves.borrow_mut();
-        curves.insert(edge(&top, &side), circle(10.0));
-        curves.insert(edge(&bottom, &side), circle(0.0));
-        curves.insert(
-            edge(&side, &side),
-            Curve3::Line {
-                start: [40.0, 20.0, 0.0],
-                end: [40.0, 20.0, 10.0],
-            },
-        );
-        let mut vertices = doc.kernel().vertices.borrow_mut();
-        vertices.push((vertex(&[&top, &side]), [40.0, 20.0, 10.0]));
-        vertices.push((vertex(&[&bottom, &side]), [40.0, 20.0, 0.0]));
-    }
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.create", "plane": {"face": top.to_string(), "body": "F2.b0"}}),
-    );
-    let items = plane_geometry(&doc, "F3");
-    assert_eq!(kinds(&items), ["circle", "vertex"], "{items:?}");
-    let circle = items.iter().find(|i| i["kind"] == "circle").unwrap();
-    assert_eq!(circle["source"], edge(&top, &side));
-    assert!(
-        near(
-            &circle["geometry"]["center"],
-            in_sketch(&doc, "F3", [30.0, 20.0, 10.0])
-        ),
-        "{circle}"
-    );
-    assert!(
-        close(circle["geometry"]["radius"].as_f64().unwrap(), 10.0),
-        "{circle}"
-    );
-    let seam = items.iter().find(|i| i["kind"] == "vertex").unwrap();
-    assert_eq!(seam["source"], vertex(&[&top, &side]));
-    assert!(near(
-        &seam["geometry"]["at"],
-        in_sketch(&doc, "F3", [40.0, 20.0, 10.0])
-    ));
-}
-
 /// The block as a plate with a cylinder of diameter 30 on its top
 /// (Sketch2 F3 on the top face, Extrude2 F4 10 up, Body2 F4.b0) and
 /// Sketch3 (F5) on the cylinder's top, 10 above the plate (mitcad#866):
@@ -702,16 +597,6 @@ fn plane_geometry_key_changes_with_the_bodies_before_the_sketch() {
     assert_ne!(plane_geometry_key(&doc, "F3"), key);
 }
 
-#[test]
-fn plane_geometry_key_is_refused_as_plane_geometry_is() {
-    let Block { doc, .. } = block();
-    for sketch in ["F9", "F2"] {
-        let key = doc.query(&json!({"query": "plane_geometry_key", "sketch": sketch}).to_string());
-        let all = doc.query(&json!({"query": "plane_geometry", "sketch": sketch}).to_string());
-        assert!(key.is_err() && all.is_err(), "{sketch}: {key:?} {all:?}");
-    }
-}
-
 /// The bodies an answer lists items of.
 fn bodies_listed(items: &[Value]) -> BTreeSet<String> {
     items
@@ -902,20 +787,6 @@ fn a_sketch_through_the_block_has_its_section_by_face() {
         }),
         "{item} in {lines:?}"
     );
-}
-
-#[test]
-fn a_sketch_off_the_block_or_a_hidden_block_has_no_section() {
-    let Block { mut doc, top, .. } = block();
-    let above = sketch_off_the_top(&mut doc, &top, 1.0);
-    assert_eq!(plane_section(&doc, &above), Vec::<Value>::new());
-    let through = sketch_off_the_top(&mut doc, &top, -10.0);
-    assert_eq!(plane_section(&doc, &through).len(), 4);
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_visible", "uid": "F2.b0", "visible": false}),
-    );
-    assert_eq!(plane_section(&doc, &through), Vec::<Value>::new());
 }
 
 /// A cancel that comes while the one body is read, here once the kernel

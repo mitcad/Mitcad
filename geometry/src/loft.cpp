@@ -41,8 +41,15 @@
 #include <TopoDS_Edge.hxx>
 #include <gp_Ax2.hxx>
 
+#include "bend_reach.hpp"
+#include "circle_starts.hpp"
+#include "framed_copies.hpp"
 #include "history.hpp"
 #include "mitcad/geometry/boolean.hpp"
+#include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/user_error.hpp"
+#include "loft_corners.hpp"
 #include "loft_merge.hpp"
 #include "loft_skin.hpp"
 #include "spine.hpp"
@@ -226,10 +233,21 @@ gp_Pnt center_of(const TopoDS_Shape& shape) {
   return props.CentreOfMass();
 }
 
+// What a loft along a centre line meets in the bends of it, told whether the
+// loft is built or not.
+struct LoftBends {
+  // The worst bend whose center a section reaches (mitcad#7054).
+  std::optional<detail::BendReach> reached;
+  // Where the loft passes through itself: a section past the center of a
+  // bend, or sections that run backwards between two of them (mitcad#7069).
+  std::optional<detail::BendFold> fold;
+};
+
 // Along a centre line: the sections swept along the part of it between the
-// first and the last section, at right angles to it.
-ShapePtr along_centerline(const LoftSpec& spec, const std::vector<Prepared>& sections,
-                          const detail::NamedWire& named, const NameList& first, const NameList& last) {
+// first and the last section, at right angles to it. `met` becomes what it
+// meets in the bends.
+ShapePtr along_centerline(const LoftSpec& spec, const std::vector<Prepared>& sections, const NameList& first,
+                          const NameList& last, LoftBends& met) {
   const Path& centerline = spec.centerline;
   const bool solid = spec.solid;
   const detail::Spine spine(detail::path_wire(centerline));
@@ -243,10 +261,27 @@ ShapePtr along_centerline(const LoftSpec& spec, const std::vector<Prepared>& sec
   }
   BRepOffsetAPI_MakePipeShell pipe(part);
   const detail::Spine along(part);
+  const bool framed = spec.frenet || !spec.auxiliary.empty() || spec.constant_binormal.has_value();
+  // (mitcad#7054) A section that reaches past the center of a bend of the
+  // center line turns back through the sections beside it: the solid passes
+  // through itself there, which its check does not tell (along_bends says it).
+  // (With a frame, and between the sections, below.)
+  if (solid && !spec.parallel && !framed) {
+    std::vector<detail::SectionInBend> bends;
+    for (const Prepared& section : sections) {
+      if (!section.point && section.shape.ShapeType() == TopAbs_WIRE) {
+        detail::add_section(bends, along, along.nearest(center_of(section.shape)),
+                            {detail::NamedWire{TopoDS::Wire(section.shape), {}}});
+      }
+    }
+    met.reached = detail::reached_bend(bends);
+    if (met.reached && met.reached->reach > met.reached->radius + detail::kAxisTouch) {
+      met.fold = detail::BendFold{met.reached->at, met.reached};
+    }
+  }
   // The sections at right angles to the centre line, or as its frame turns
   // them (mitcad#543), the frame's within OCCT's confusion as a framed
   // sweep's.
-  const bool framed = spec.frenet || !spec.auxiliary.empty() || spec.constant_binormal.has_value();
   if (int(spec.frenet) + int(!spec.auxiliary.empty()) + int(spec.constant_binormal.has_value()) > 1) {
     throw std::invalid_argument(
         "a loft follows the Frenet frame, an auxiliary curve or a constant binormal, not both");
@@ -257,28 +292,66 @@ ShapePtr along_centerline(const LoftSpec& spec, const std::vector<Prepared>& sec
   // along the centre line, as a parallel sweep's profile does.
   if (spec.parallel) {
     if (framed) {
-      throw std::invalid_argument("a parallel loft along a centre line takes no frame");
+      throw std::invalid_argument("a parallel loft along a center line takes no frame");
     }
     mode.kind = detail::PipeMode::Kind::Fixed;
     mode.fixed = gp_Ax2(along.point(0.0), along.tangent(0.0));
   }
+  constexpr double kFramed = 1.0e-7;
+  // (The pipe shell's own.)
+  constexpr double kUnframed = 1.0e-4;
   if (framed || spec.parallel) {
-    pipe.SetTolerance(1.0e-7, 1.0e-7, 1.0e-2);
+    pipe.SetTolerance(kFramed, kFramed, 1.0e-2);
+  }
+  // (mitcad#7407) Circles start where the ones beside them do in the frame;
+  // one on a body stays as it is.
+  std::vector<detail::NamedWire> outlines;
+  std::size_t kept = sections.size();
+  for (std::size_t i = 0; i < sections.size(); ++i) {
+    outlines.push_back(sections[i].point ? detail::NamedWire{} : sections[i].named);
+    if (sections[i].body) {
+      kept = std::min(kept, i);
+    }
+  }
+  detail::match_circle_starts(along, mode, outlines, kept < sections.size() ? kept : 0,
+                              framed || spec.parallel ? kFramed : kUnframed);
+  std::vector<TopoDS_Shape> placed;
+  for (std::size_t i = 0; i < sections.size(); ++i) {
+    placed.push_back(sections[i].point ? sections[i].shape : TopoDS_Shape(outlines[i].wire));
+  }
+  // (mitcad#7065, mitcad#7069) Past the center of a bend at a section or
+  // between two of them, in a frame, where the sections turn on the way, and
+  // without one. (Along straight lines sections without a frame only move on.)
+  bool bends = false;
+  for (int i = 0; i < along.edge_count(); ++i) {
+    bends = bends || !along.edge_straight(i);
+  }
+  if (solid && !spec.parallel && !met.fold && (framed || bends)) {
+    met.fold = detail::fold_between_sections(along, mode, placed, framed ? kFramed : kUnframed);
   }
   detail::set_mode(pipe, mode);
-  for (const Prepared& section : sections) {
-    pipe.Add(section.shape, false, false);
+  for (const TopoDS_Shape& section : placed) {
+    pipe.Add(section, false, false);
   }
   detail::build(pipe);
-  if (!pipe.IsDone()) {
-    throw std::runtime_error("the sections could not be lofted along the centre line");
+  // (MITCAD_TEST_OCCT_REFUSES="loft along a center line", for the refusal
+  // of one that folds.)
+  if (!pipe.IsDone() || detail::refusal_asked("loft along a center line")) {
+    throw std::runtime_error("the sections could not be lofted along the center line");
   }
   if (solid && !pipe.MakeSolid()) {
-    throw std::runtime_error("the loft along the centre line does not close into a solid");
+    throw std::runtime_error("the loft along the center line does not close into a solid");
   }
   detail::FaceNamer namer(solid ? detail::oriented_solid(pipe.Shape(), "the loft") : pipe.Shape());
-  for (const auto& [edge, name] : named.edges) {
-    namer.generated(pipe, edge, name);
+  // The sides are named after the first section that is not a point.
+  for (const detail::NamedWire& outline : outlines) {
+    if (outline.wire.IsNull()) {
+      continue;
+    }
+    for (const auto& [edge, name] : outline.edges) {
+      namer.generated(pipe, edge, name);
+    }
+    break;
   }
   if (!sections.front().point) {
     detail::name_caps(namer, pipe.FirstShape(), first);
@@ -287,6 +360,47 @@ ShapePtr along_centerline(const LoftSpec& spec, const std::vector<Prepared>& sec
     detail::name_caps(namer, pipe.LastShape(), last);
   }
   return namer.shape();
+}
+
+// The finished loft along a centre line. One that passes through itself in a
+// bend (mitcad#7054, mitcad#7069) is kept where the kernel's check takes it
+// as a valid solid of positive volume, with a note that says so
+// (detail::keep_folded). One that is not built, is invalid or is turned inside
+// out is refused with the bend as the reason.
+ShapePtr along_bends(const LoftSpec& spec, const std::vector<Prepared>& sections, const NameList& first,
+                     const NameList& last) {
+  LoftBends met;
+  try {
+    // (In a run of its own, so that OCCT's failures get the reason too.)
+    return detail::run("loft", [&] {
+      ShapePtr done = detail::finished(*along_centerline(spec, sections, first, last, met), "the loft");
+      if (!met.fold) {
+        return done;
+      }
+      if (!(volume(*done) > 0.0)) {
+        throw std::runtime_error("the solid is turned inside out");
+      }
+      if (met.fold->bend) {
+        detail::keep_folded(*done, "the loft", "a section", *met.fold);
+      } else {
+        // (A loft is not built in pieces, as keep_folded() says of a sweep.)
+        const gp_Pnt& at = met.fold->at;
+        done->add_note("the loft passes through itself along its center line",
+                       {Shape::NotePlace::at(at.X(), at.Y(), at.Z())});
+      }
+      return done;
+    });
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::runtime_error& error) {
+    const std::string text = error.what();
+    const std::optional<detail::BendReach> bend = met.fold ? met.fold->bend : met.reached;
+    if ((!bend && !met.fold) || text.find("out of memory") != std::string::npos) {
+      throw;
+    }
+    throw std::runtime_error(bend ? detail::bend_refusal("the loft", "a section", *bend, error_message(text))
+                                  : detail::loft_crossing_refusal(error_message(text), met.fold->at));
+  }
 }
 
 // A sketch region section with holes (mitcad#3207).
@@ -329,8 +443,8 @@ ShapePtr cut_opening(const ShapePtr& outer, const ShapePtr& inner) {
   // Where the opening's wall reaches through the outer wall between the
   // sections, less is cut away than the opening holds.
   const ShapePtr& hollow = cut.pieces.front().shape;
-  const double whole = detail::volume_of(outer->occt());
-  const double left = detail::volume_of(hollow->occt()) + detail::volume_of(inner->occt());
+  const double whole = detail::closed_volume_of(outer->occt());
+  const double left = detail::closed_volume_of(hollow->occt()) + detail::closed_volume_of(inner->occt());
   if (std::abs(whole - left) > 1.0e-5 * whole) {
     throw std::invalid_argument("the loft's opening runs through its outer wall between the sections");
   }
@@ -404,7 +518,7 @@ ShapePtr hollow_loft(const LoftSpec& spec) {
   }
   if (spec.closed || !spec.centerline.empty() || !spec.rails.empty()) {
     throw std::invalid_argument(sections +
-                                ": unsupported: a hollow loft that is closed, along a centre line or through rails");
+                                ": unsupported: a hollow loft that is closed, along a center line or through rails");
   }
   if (spec.start.kind != LoftEnd::Kind::Free || spec.end.kind != LoftEnd::Kind::Free) {
     throw std::invalid_argument(sections + ": unsupported: end conditions of a hollow loft");
@@ -471,13 +585,13 @@ ShapePtr lofted(const LoftSpec& spec, bool walls, const std::vector<std::size_t>
     throw std::invalid_argument("a closed loft has no point sections");
   }
   if (spec.closed && !spec.centerline.empty()) {
-    throw std::invalid_argument("a closed loft has no centre line");
+    throw std::invalid_argument("a closed loft has no center line");
   }
   if ((spec.frenet || !spec.auxiliary.empty() || spec.constant_binormal) && spec.centerline.empty()) {
-    throw std::invalid_argument("a loft's frame turns its sections along a centre line: it needs one");
+    throw std::invalid_argument("a loft's frame turns its sections along a center line: it needs one");
   }
   if (spec.parallel && spec.centerline.empty()) {
-    throw std::invalid_argument("a parallel loft moves its sections along a centre line: it needs one");
+    throw std::invalid_argument("a parallel loft moves its sections along a center line: it needs one");
   }
   if (spec.closed && !spec.ruled && count < 3) {
     throw std::invalid_argument("a smooth closed loft needs three or more sections");
@@ -498,7 +612,7 @@ ShapePtr lofted(const LoftSpec& spec, bool walls, const std::vector<std::size_t>
       throw std::invalid_argument("a loft of curve sections is a surface");
     }
     if (!spec.centerline.empty()) {
-      throw std::invalid_argument("unsupported: a loft of curve sections along a centre line");
+      throw std::invalid_argument("unsupported: a loft of curve sections along a center line");
     }
   }
   const auto imposes = [](const LoftEnd& end) {
@@ -514,9 +628,9 @@ ShapePtr lofted(const LoftSpec& spec, bool walls, const std::vector<std::size_t>
     }
     if (!spec.centerline.empty()) {
       if (!spec.rails.empty()) {
-        throw std::invalid_argument("a loft has a centre line or rails, not both");
+        throw std::invalid_argument("a loft has a center line or rails, not both");
       }
-      throw std::invalid_argument("unsupported: end conditions of a loft along a centre line");
+      throw std::invalid_argument("unsupported: end conditions of a loft along a center line");
     }
   }
   // Smooth lofts through three or more sections, and closed ones, are the
@@ -554,7 +668,7 @@ ShapePtr lofted(const LoftSpec& spec, bool walls, const std::vector<std::size_t>
       throw std::invalid_argument("a loft matches its sections by its rails or by matching points, not both");
     }
     if (!spec.centerline.empty()) {
-      throw std::invalid_argument("unsupported: matching points of a loft along a centre line");
+      throw std::invalid_argument("unsupported: matching points of a loft along a center line");
     }
     for (std::size_t m = 0; m < spec.matches.size(); ++m) {
       if (spec.matches[m].size() != count) {
@@ -574,7 +688,7 @@ ShapePtr lofted(const LoftSpec& spec, bool walls, const std::vector<std::size_t>
                                   "angles");
     }
     if (!spec.centerline.empty()) {
-      throw std::invalid_argument("unsupported: a loft along a centre line crossing an inner section at right "
+      throw std::invalid_argument("unsupported: a loft along a center line crossing an inner section at right "
                                   "angles");
     }
   }
@@ -587,6 +701,10 @@ ShapePtr lofted(const LoftSpec& spec, bool walls, const std::vector<std::size_t>
   // (SkinSection::walls).
   const bool skinned =
       imposed || hermite || spec.reverse_pairing || (matching && !ruled_matched) || crossing || walls;
+  // Without rails, matching points or a centre line the sections say
+  // themselves which points meet (mitcad#7369): thin curved strips and
+  // others the kernel cannot match are matched at their corners.
+  const bool unguided = !matching && spec.rails.empty() && spec.centerline.empty();
   return detail::run("loft", [&] {
     std::vector<Prepared> sections;
     for (std::size_t i = 0; i < count; ++i) {
@@ -660,6 +778,21 @@ ShapePtr lofted(const LoftSpec& spec, bool walls, const std::vector<std::size_t>
       skin.back().end_face = end_face;
       return skin;
     };
+    // (mitcad#7369) The sections paired at their corners: `paired`, edge for
+    // edge as they now are, or `at_corners`, corners as matching points.
+    detail::SectionPairing pairing;
+    if (unguided && !aligned) {
+      pairing = detail::pair_at_corners(skin_of(), spec.solid ? "profile" : "section");
+    }
+    const bool paired = !pairing.wires.empty();
+    const bool at_corners = !pairing.corners.empty();
+    for (std::size_t i = 0; paired && i < count; ++i) {
+      if (!sections[i].point) {
+        sections[i].named.wire = pairing.wires[i];
+        sections[i].shape = pairing.wires[i];
+      }
+    }
+    const bool ruled_at_corners = at_corners && spec.ruled && (count > 2 || spec.closed);
     // Chains have no caps (mitcad#2345).
     const NameList first = sections.front().point || spec.closed || chains
                                ? NameList{}
@@ -668,7 +801,7 @@ ShapePtr lofted(const LoftSpec& spec, bool walls, const std::vector<std::size_t>
                               ? NameList{}
                               : NameList{face_name(spec.feature, "end", sections.back().key)};
     ShapePtr result;
-    if (skinned) {
+    if (skinned || (at_corners && !ruled_at_corners)) {
       // End conditions and rails: OCCT's through-sections cannot impose
       // them; free ends without rails keep its results.
       const std::vector<detail::SkinSection> skin = skin_of();
@@ -676,8 +809,9 @@ ShapePtr lofted(const LoftSpec& spec, bool walls, const std::vector<std::size_t>
       // sections crossed at right angles: a region's or a chain's plane, a
       // planar face's.
       detail::SkinExtra extra;
-      extra.matches = spec.matches;
+      extra.matches = at_corners ? pairing.corners : spec.matches;
       extra.numbers = numbers;
+      extra.by_length = at_corners;
       extra.crossing.assign(count, std::nullopt);
       for (const std::size_t i : spec.perpendicular_at) {
         const Prepared& section = sections[i];
@@ -695,11 +829,11 @@ ShapePtr lofted(const LoftSpec& spec, bool walls, const std::vector<std::size_t>
         extra.crossing[i] = normal;
       }
       result = detail::skinned_loft(skin, spec.start, spec.end, spec.rails, named->named, first, last, spec.closed,
-                                    spec.solid, false, aligned && spec.rails.empty() && !matching,
+                                    spec.solid, false, (aligned || paired) && spec.rails.empty() && !matching,
                                     spec.reverse_pairing, extra);
-    } else if (ruled_matched) {
+    } else if (ruled_matched || ruled_at_corners) {
       detail::SkinExtra extra;
-      extra.matches = spec.matches;
+      extra.matches = at_corners ? pairing.corners : spec.matches;
       extra.numbers = numbers;
       detail::PointMatched matched = detail::matched_at_points(skin_of(), named->named, extra, spec.solid);
       if (spec.closed) {
@@ -707,7 +841,7 @@ ShapePtr lofted(const LoftSpec& spec, bool walls, const std::vector<std::size_t>
       }
       result = detail::through_sections(matched.sections, matched.named, first, last, true, false, spec.solid);
     } else if (!spec.centerline.empty()) {
-      result = along_centerline(spec, sections, named->named, first, last);
+      return along_bends(spec, sections, first, last);
     } else {
       // (mitcad#2141, mitcad#2143) Two sections ruled face by face: where
       // both run on smoothly through matched vertices (a circle and a
@@ -730,7 +864,7 @@ ShapePtr lofted(const LoftSpec& spec, bool walls, const std::vector<std::size_t>
                                         false, true);
         } else if (!aligned) {
           result = detail::skinned_loft(skin, spec.start, spec.end, {}, named->named, first, last, false,
-                                        spec.solid, true);
+                                        spec.solid, true, paired);
         }
       }
       if (!result) {
@@ -743,9 +877,10 @@ ShapePtr lofted(const LoftSpec& spec, bool walls, const std::vector<std::size_t>
         }
         // Matching the wires' starts would turn the repeated first section
         // of a closed loft on its own, twisting the last piece. Sections
-        // merged into one smooth edge each are matched already.
-        result = detail::through_sections(shapes, named->named, first, last, spec.ruled, !spec.closed && !aligned,
-                                          spec.solid);
+        // merged into one smooth edge each, or paired at their corners, are
+        // matched already.
+        result = detail::through_sections(shapes, named->named, first, last, spec.ruled,
+                                          !spec.closed && !aligned && !paired, spec.solid);
         // (mitcad#2271) Two sections of one closed edge each with Tangent
         // Edges Keep (a circle and an ellipse or a closed spline): OCCT's
         // side closes on itself as a clamped surface, which the kernel's

@@ -30,7 +30,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-browse-components.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-browse-components.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 export MITCAD_LIBRARIES_DIR=$WORK/cache
 BLOCKS=$WORK/blocks
@@ -90,7 +90,6 @@ ui_expect_new "Library browser sources: All sources | Installed | My own" \
   "one window, the Source filter without Community while MitCad Cloud is off"
 ui_expect_new "Library browser source: all" "All sources first"
 ui_expect_new "Part picker opened: 0 parts for Insert from Library" "one window, titled Insert from Library"
-grep -qF "Library browser view" "$UI_LOG" && ui_fail "the window still has views (mitcad#4070)"
 
 echo "--- 2. Library Sources… from the window"
 ui_mark

@@ -98,10 +98,7 @@ such a vertex; with every face planar nothing changes.
   [opencascade-patch-tests.md](opencascade-patch-tests.md#3740).
 - MitCad: geometry.shell_patterned_full_round_ends (the plate as a joined
   Circular Pattern of a rounded quadrant, Sharp with one, two beside each
-  other, two opposite and three ends open, checked in full) and
-  cli.shell_full_round_ends_reported (the reporter's design, the same
-  selections, previewed and committed, the wall checked by volume and
-  sections).
+  other, two opposite and three ends open, checked in full).
 - The rounded join (`BuildOffsetByArc`) with an end kept failed on this
   plate with and without this patch; port patch
   [5510](offset-arc-join-smooth-face-met-at-a-cusp-tip-5510.md) builds it

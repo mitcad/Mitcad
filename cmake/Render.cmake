@@ -18,7 +18,8 @@ endif()
 # MITCAD_CYCLES_ROOT, MITCAD_OIDN_ROOT, MITCAD_CYCLES_DEFINITIONS,
 # MITCAD_CYCLES_LIBRARIES; since mitcad#50 MITCAD_CYCLES_DEVICES (CPU, CUDA,
 # OPTIX, HIP, ONEAPI, METAL) and MITCAD_CYCLES_KERNELS (the compiled GPU
-# kernels). Metal compiles its sources at run time from MITCAD_CYCLES_RUNTIME.
+# kernels), since mitcad#7165 MITCAD_CYCLES_ONEAPI_* (oneAPI's kernels'
+# library and the SYCL runtime). Metal compiles its sources at run time from MITCAD_CYCLES_RUNTIME.
 include("${mitcad_cycles_cmake}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${mitcad_cycles_cmake}")
 if(APPLE)
@@ -122,27 +123,24 @@ endif()
 # The devices a build must have (mitcad#202): the release builds ask for
 # CPU;CUDA on Linux and Windows, so that a prefix built without CUDA (or
 # whose kernels are missing) stops the configure instead of shipping a
-# CPU-only renderer. Empty (the default) takes any prefix.
+# CPU-only renderer. Exactly the named devices are required
+# (cmake/RenderDevices.cmake). Empty (the default) takes any prefix.
 set(MITCAD_RENDER_REQUIRED_DEVICES "$ENV{MITCAD_RENDER_REQUIRED_DEVICES}" CACHE STRING
     "Render devices the prefix must have, e.g. CPU;CUDA (a release build); empty takes any")
-foreach(device IN LISTS MITCAD_RENDER_REQUIRED_DEVICES)
-  if(NOT device IN_LIST MITCAD_CYCLES_DEVICES)
-    message(FATAL_ERROR "The render prefix ${MITCAD_RENDER_DEPS} has the devices ${MITCAD_CYCLES_DEVICES}, "
-                        "without ${device} (MITCAD_RENDER_REQUIRED_DEVICES=${MITCAD_RENDER_REQUIRED_DEVICES}): build "
-                        "it with tools/dev-env/build-cycles.sh --cuda or build-cycles.ps1 -Cuda")
-  endif()
-endforeach()
-if("CUDA" IN_LIST MITCAD_RENDER_REQUIRED_DEVICES)
-  set(mitcad_cuda_kernels ${MITCAD_CYCLES_KERNELS})
-  list(FILTER mitcad_cuda_kernels INCLUDE REGEX "kernel_sm_[0-9]+\\.cubin\\.zst$")
-  foreach(kernel IN LISTS MITCAD_CYCLES_KERNELS)
-    if(NOT EXISTS "${kernel}")
-      message(FATAL_ERROR "The render prefix lacks its GPU kernel ${kernel}")
+include("${PROJECT_SOURCE_DIR}/cmake/RenderDevices.cmake")
+mitcad_render_devices_problem("${MITCAD_CYCLES_DEVICES}" "${MITCAD_CYCLES_KERNELS}" "${MITCAD_CYCLES_ONEAPI_RUNTIME}"
+                              "${MITCAD_RENDER_REQUIRED_DEVICES}" mitcad_render_devices_error)
+if(mitcad_render_devices_error)
+  message(FATAL_ERROR "The render prefix ${MITCAD_RENDER_DEPS} ${mitcad_render_devices_error} "
+                      "(MITCAD_RENDER_REQUIRED_DEVICES=${MITCAD_RENDER_REQUIRED_DEVICES}): build it with these devices, "
+                      "for CPU;CUDA with tools/dev-env/build-cycles.sh --cuda or build-cycles.ps1 -Cuda")
+endif()
+if(MITCAD_RENDER_REQUIRED_DEVICES)
+  foreach(file IN LISTS MITCAD_CYCLES_KERNELS MITCAD_CYCLES_ONEAPI_RUNTIME)
+    if(NOT EXISTS "${file}")
+      message(FATAL_ERROR "The render prefix lacks its GPU file ${file}")
     endif()
   endforeach()
-  if(NOT mitcad_cuda_kernels)
-    message(FATAL_ERROR "The render prefix ${MITCAD_RENDER_DEPS} has no CUDA kernels (kernel_sm_*.cubin.zst)")
-  endif()
 endif()
 # No OptiX in the shipped worker (mitcad#1332): a release configure stops on
 # a prefix built with it (cmake/RenderOptix.cmake). A development configure
@@ -166,6 +164,7 @@ set_property(GLOBAL PROPERTY MITCAD_RENDER_OPTIX "${MITCAD_RENDER_OPTIX}")
 set_property(GLOBAL PROPERTY MITCAD_CYCLES_DEVICES "${MITCAD_CYCLES_DEVICES}")
 # For cmake/AppImage.cmake, which the top-level CMakeLists.txt includes.
 set_property(GLOBAL PROPERTY MITCAD_CYCLES_KERNELS "${MITCAD_CYCLES_KERNELS}")
+set_property(GLOBAL PROPERTY MITCAD_CYCLES_ONEAPI_RUNTIME "${MITCAD_CYCLES_ONEAPI_RUNTIME}")
 list(LENGTH MITCAD_CYCLES_KERNELS mitcad_cycles_kernel_count)
 message(STATUS "Cycles devices: ${MITCAD_CYCLES_DEVICES} (${mitcad_cycles_kernel_count} GPU kernel files)")
 
@@ -250,6 +249,11 @@ target_compile_options(mitcad_cycles_renderer PRIVATE ${MITCAD_CYCLES_OPTIONS})
 target_include_directories(mitcad_cycles_renderer PRIVATE "${PROJECT_SOURCE_DIR}/app")
 target_include_directories(mitcad_cycles_renderer SYSTEM PRIVATE "${MITCAD_CYCLES_ROOT}/include"
                            "${MITCAD_CYCLES_ROOT}/include/third_party/atomic")
+if("HIP" IN_LIST MITCAD_CYCLES_DEVICES)
+  # The HIP runtime's declarations: which AMD GPUs have a kernel here.
+  target_include_directories(mitcad_cycles_renderer SYSTEM PRIVATE
+                             "${MITCAD_CYCLES_ROOT}/include/third_party/hipew/include")
+endif()
 if("WITH_SSE2NEON" IN_LIST MITCAD_CYCLES_DEFINITIONS)
   find_path(MITCAD_SSE2NEON_INCLUDE_DIR sse2neon.h PATH_SUFFIXES sse2neon REQUIRED)
   target_include_directories(mitcad_cycles_renderer SYSTEM PRIVATE "${MITCAD_SSE2NEON_INCLUDE_DIR}")
@@ -268,8 +272,12 @@ else()
   list(JOIN MITCAD_CYCLES_LIBRARIES "," mitcad_cycles_group)
   set(mitcad_cycles_link "$<LINK_GROUP:RESCAN,${mitcad_cycles_group}>")
 endif()
+set(mitcad_cycles_oneapi "")
+if("ONEAPI" IN_LIST MITCAD_CYCLES_DEVICES)
+  mitcad_render_oneapi_targets(mitcad_cycles_oneapi)
+endif()
 target_link_libraries(mitcad_cycles_renderer
-  PUBLIC ${mitcad_cycles_link}
+  PUBLIC ${mitcad_cycles_link} ${mitcad_cycles_oneapi}
          OpenImageIO::OpenImageIO OpenColorIO::OpenColorIO embree TBB::tbb ${mitcad_zstd}
          pugixml::pugixml OpenImageDenoise Threads::Threads ${CMAKE_DL_LIBS}
   PRIVATE mitcad_warnings)

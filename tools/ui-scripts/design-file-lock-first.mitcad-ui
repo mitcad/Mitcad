@@ -33,7 +33,6 @@ wait-idle
 expect-document-modified yes
 expect-model-parameter Span 44
 expect-command-enabled sketch.create false
-screenshot '${MITCAD_TEST_WORK}/lock-lost.png'
 replace-file '${MITCAD_TEST_WORK}/first-read-only' '${MITCAD_TEST_WORK}/seed'
 
 # 3. Its save.
@@ -47,7 +46,7 @@ button '^Save as Copy$'
 focus-dialog '^Save As$'
 key ctrl+a
 type '${MITCAD_TEST_WORK}/kept.mitcad'
-sleep 300
+wait-log '^File dialog Save As: ${MITCAD_TEST_WORK:re}/kept[.]mitcad$'
 key Return
 focus-main
 wait-log '^Saved ${MITCAD_TEST_WORK:re}/kept[.]mitcad$'

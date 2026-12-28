@@ -13,6 +13,7 @@
 
 #include <BRepOffsetAPI_MakePipeShell.hxx>
 #include <Geom_Curve.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
@@ -138,6 +139,11 @@ struct NamedWire {
 std::vector<NamedWire> face_loops(const TopoDS_Face& face,
                                   const std::vector<std::pair<TopoDS_Edge, std::string>>& names);
 
+// (mitcad#6957) What pipe_shell throws where OCCT's pipe shell is not made,
+// which says no reason: sweep() and pipe() add where the profile and the
+// path lie.
+inline constexpr const char* kNotSwept = "the profile could not be swept along the path";
+
 // How a pipe shell turns its section along the spine. `Support`: with the
 // normal of the faces of `support` the spine's edges lie on (each edge
 // carries its curve on one of them; see `on_faces`).
@@ -166,9 +172,33 @@ struct PipeMode {
 };
 
 // A copy of the wire whose edges each carry their curve on the first of
-// the faces they lie on, within `tolerance` (a pipe shell's `Support`
-// mode). Throws when an edge lies on none of them.
-TopoDS_Wire on_faces(const TopoDS_Wire& wire, const std::vector<TopoDS_Face>& faces, double tolerance);
+// the faces they lie on, within `tolerance`, and in `support` the faces to
+// give a pipe shell's `Support` mode with it: those faces, or where there are
+// several, in place of a plane a face with its normal along the edge
+// (mitcad#7059). Throws when an edge lies on none of them.
+TopoDS_Wire on_faces(const TopoDS_Wire& wire, const std::vector<TopoDS_Face>& faces, double tolerance,
+                     TopoDS_Compound& support);
+
+// How far (radians) a path along a fixed binormal may turn where its
+// curves meet (mitcad#397).
+inline constexpr double kBinormalKink = 1.0e-6;
+
+// Whether a section can keep its angles to a fixed `binormal` along the
+// wire (mitcad#397): throws, saying so in words, where the wire runs along
+// the binormal (the frames below have no normal there) or turns at a corner
+// (the frames on either side do not meet in a mitre).
+void require_binormal_frames(const TopoDS_Wire& wire, const gp_Dir& binormal);
+
+// The support of a fixed binormal (mitcad#397; shared by solid sweeps and
+// surface sweeps of curves, mitcad#6994): the surfaces the path's curves
+// sweep moved along the binormal, each curve's own (a surface of linear
+// extrusion, moved the other way along a curve reversed in the wire, so
+// that every normal is the path's tangent x the binormal), and as `spine` a
+// copy of the path whose curves carry their curves on them (v = 0), for a
+// pipe shell's `Support` mode: its frames are then the tangent, the level
+// normal tangent x binormal and the binormal made square to the tangent.
+// Throws at a corner.
+TopoDS_Compound binormal_support(const TopoDS_Wire& wire, const gp_Dir& binormal, TopoDS_Wire& spine);
 
 // Whether every edge of the wire lies on one of the faces within
 // `tolerance` (as `on_faces` takes them).

@@ -102,6 +102,8 @@ run() {
   ui_stop_app
 }
 
-run docked
+if ui_layout_part docked; then
+  run docked
+fi
 run floating
 ui_finish 'UI Selection Filters menu stays open'

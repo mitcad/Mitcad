@@ -24,7 +24,11 @@ The preview of F4's edit (as the Flange panel makes it) lists in
   wall's direction (Length's);
 - Length 30: the Length measured from the same line the same way, the ring
   where it was; Angle -60: the ring on the bend's new start line x =
-  97.6906, turning onto the wall's new direction.
+  97.6906, turning onto the wall's new direction;
+- on two edges that do not meet, x = 100 (first) and x = 0, with the
+  Length the parameter WallLength (22 mm): every bend end is free, so the
+  bend runs along the whole edge and the ring is at its middle, y = 30;
+  the Length and the ring as for the flange on its first edge alone.
 
   python3 sheet-flange-sizes-edges-test.py --cli <mitcad-cli> --work <folder>
 """
@@ -44,6 +48,7 @@ DIRECTION = 1e-6
 
 FIRST = "c2[c1,c3]"  # x = 100
 SECOND = "c3[c2,c4]"  # y = 60
+OPPOSITE = "c4[c3,c1]"  # x = 0
 
 
 def check(condition, message):
@@ -116,12 +121,13 @@ DESIGN = [
 ]
 
 
-def sizes(cli, work, case, definition):
-    """The flange's sizes in the preview of F4's edit with `definition`."""
+def sizes(cli, work, case, definition, before=()):
+    """The flange's sizes in the preview of F4's edit with `definition`,
+    after the steps `before` on the design."""
     script = os.path.join(work, f"{case}-script.json")
     asked = os.path.join(work, f"{case}-preview.json")
     answer = os.path.join(work, f"{case}-preview-answer.json")
-    write(script, [{"comment": f"mitcad#4727: {case}."}] + DESIGN)
+    write(script, [{"comment": f"mitcad#4727: {case}."}] + DESIGN + list(before))
     write(asked, {"cmd": "edit_feature", "uid": "F4", "def": definition})
     done = subprocess.run([cli, "run", script, "--preview", asked, answer], cwd=work,
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -206,6 +212,25 @@ def main():
           f"angle-60: Angle turns {text(ring['reference'])} onto {text(wall)}, not onto the "
           f"wall's direction {text(steeper['length']['direction'])}")
     print("ok   Angle -60: the ring on the bend's new start line, turning onto the wall")
+
+    apart = sizes(cli, work, "edges-apart", flange(length="WallLength", edges=(FIRST, OPPOSITE)),
+                  before=[{"cmd": "add_parameter", "name": "WallLength", "expression": "22", "unit": "mm"}])
+    extra = [s for s in ("start", "end", "relief_width", "relief_depth") if s in apart]
+    check(not extra, f"edges-apart: sizes of a flange on one edge listed: {extra}")
+    on_first_edge("edges-apart", apart["angle"], 96.0)
+    middle = apart["angle"]["origin"]
+    check(abs(middle[1] - 30.0) <= AT,
+          f"edges-apart: the Angle's ring at {text(middle)}, not at the edge's middle y = 30")
+    check(off_line(middle, one["angle"]["origin"], axis) <= AT,
+          f"edges-apart: the Angle's ring at {text(middle)} is off the first edge's bend axis "
+          f"through {text(one['angle']['origin'])}")
+    check(math.dist(apart["length"]["direction"], one["length"]["direction"]) <= DIRECTION,
+          f"edges-apart: the Length runs {text(apart['length']['direction'])}, not as on the first "
+          f"edge {text(one['length']['direction'])}")
+    check(off_line(apart["length"]["origin"], one["length"]["origin"], axis) <= AT,
+          f"edges-apart: the Length starts at {text(apart['length']['origin'])}, off the first "
+          f"edge's line through {text(one['length']['origin'])}")
+    print("ok   two edges that do not meet, Length by a parameter: drawn as on the first edge alone")
     return 0
 
 

@@ -59,7 +59,7 @@ fn refusal(why: NoMeet, a: EntityUid, b: EntityUid, lines: (bool, bool)) -> Stri
             (true, false) | (false, true) => "the line misses the arc's circle, so they never meet",
             _ => "the circles of the two arcs do not reach each other, so the arcs never meet",
         },
-        NoMeet::Concentric => "the two arcs have the same centre and never meet",
+        NoMeet::Concentric => "the two arcs have the same center and never meet",
         NoMeet::Collapses => {
             "the curves meet only where one of them would shrink to nothing or close on itself"
         }

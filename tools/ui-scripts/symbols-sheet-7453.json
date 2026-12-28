@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/symbols-sheet-7453.mitcad-ui (mitcad#7453): a 100 x 60 x 10 plate with a hole of 20 through it about (30, 30); This Design's symbol Plate Mark (paper size), a line 20 to the right from its base point and one 8 up from its end (c1 and c4: a sketch numbers its curves and points with one count); Drawing1 (D1, A3) with the plate's top view at 1:2 around 120,220 (the plate on the sheet from 95,205 to 145,235, the hole's centre at 110,220) and Snap to Grid on with a grid of 10 mm."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 100, "height": 60},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "hole", "diameter": 20,
+    "placement": {"type": "face", "body": "F2.b0", "face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})", "points": [[30, 30, 10]]},
+    "extent": {"type": "through_all"}}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F4", "start": [0, 0], "end": [20, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F4", "start": [20, 0], "end": [20, 8]},
+  {"cmd": "symbol.add", "sketch": "F4", "items": ["c1", "c4"], "base": [0, 0], "name": "Plate Mark", "size": "paper"},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top", "at": [120, 220], "scale": "1:2"},
+  {"cmd": "edit_drawing", "drawing": "D1", "grid": 10, "snap_grid": true}
+]

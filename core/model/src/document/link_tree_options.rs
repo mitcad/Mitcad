@@ -526,6 +526,8 @@ impl<K: Kernel> Document<K> {
                 ),
             }));
         }
+        // The bodies it shows that could not be built (mitcad#7200).
+        let unbuilt = self.take_unbuilt_bodies().unwrap_or_default();
         let chosen_parts = read.parts.clone();
         let bodies = std::mem::take(&mut read.root);
         let looks = std::mem::take(&mut read.root_looks);
@@ -560,6 +562,8 @@ impl<K: Kernel> Document<K> {
             Some(top) => configured.assembly.policy(top.component),
             None => configured.assembly.root_policy,
         };
+        // The overlaps it accepts (mitcad#7242).
+        let overlaps = configured.overlaps_for_links();
         let moves = made.configured.moves.clone();
         let broken = made.configured.broken.clone();
         let tree_options = TreeOptions {
@@ -573,7 +577,7 @@ impl<K: Kernel> Document<K> {
         let digest = design_digest(text);
         let file = file_label(path);
         let undo = format!("Insert {file}");
-        self.apply(|state| {
+        let inserted = self.apply(|state| {
             source.id = source_id(state, &source);
             state.library_sources.keep(&source);
             let name = match &options.name {
@@ -618,6 +622,7 @@ impl<K: Kernel> Document<K> {
                 board: None,
                 references: None,
                 policy: true,
+                overlaps,
             });
             // With a mechanism that can move in its row: Flexible
             // (mitcad#3608).
@@ -640,7 +645,9 @@ impl<K: Kernel> Document<K> {
                 others: Vec::new(),
             };
             Ok((undo, inserted))
-        })
+        })?;
+        self.say_unbuilt(inserted.component, &unbuilt);
+        Ok(inserted)
     }
 
     /// Where the design linked with its components `component` (in
@@ -747,6 +754,8 @@ impl<K: Kernel> Document<K> {
             None,
             single.as_ref(),
         )?;
+        // The bodies it shows that could not be built (mitcad#7200).
+        let unbuilt = self.take_unbuilt_bodies().unwrap_or_default();
         let bodies = std::mem::take(&mut tree_read.root);
         let looks = std::mem::take(&mut tree_read.root_looks);
         // Kept in the read too: the frames of its parts ride on the
@@ -772,6 +781,8 @@ impl<K: Kernel> Document<K> {
             Some(top) => configured.assembly.policy(top.component),
             None => configured.assembly.root_policy,
         };
+        // The overlaps it accepts (mitcad#7242).
+        let overlaps = configured.overlaps_for_links();
         let moves = made.configured.moves.clone();
         let broken = made.configured.broken.clone();
         let reference = super::component_options::record_of(&source, &combination);
@@ -832,6 +843,7 @@ impl<K: Kernel> Document<K> {
                 board: None,
                 references: None,
                 policy: true,
+                overlaps,
             });
             component.library = Some(reference);
             let joint = match &plan {
@@ -855,6 +867,7 @@ impl<K: Kernel> Document<K> {
         })?;
         // Threads that stay cosmetic (mitcad#6716).
         self.link_messages.extend(kept);
+        self.say_unbuilt(inserted.component, &unbuilt);
         Ok(inserted)
     }
 
@@ -872,6 +885,9 @@ impl<K: Kernel> Document<K> {
         changes: &[LibraryChange],
     ) -> Result<Vec<String>, ModelError> {
         let mut planned = Vec::with_capacity(changes.len());
+        // The bodies the parts' designs show that could not be built
+        // (mitcad#7200).
+        let mut unbuilt = Vec::new();
         for change in changes {
             let component = change.component;
             let c = self
@@ -978,6 +994,7 @@ impl<K: Kernel> Document<K> {
                     top.as_ref(),
                 )
                 .map_err(|e| invalid(format!("{name}: {e}")))?;
+            unbuilt.extend(self.unbuilt_lines(&name, None));
             let update = TreeUpdate {
                 component,
                 digest: design_digest(&read.text),
@@ -1042,6 +1059,7 @@ impl<K: Kernel> Document<K> {
                     );
                 }
             }
+            lines.extend(unbuilt);
             Ok((label, lines))
         })
     }
@@ -1200,6 +1218,8 @@ impl<K: Kernel> Document<K> {
                 &tree,
                 read.top.as_ref(),
             )?;
+            // The bodies that could not be built in them (mitcad#7200).
+            messages.extend(self.unbuilt_lines(&name, link.parts.as_deref()));
             (Some(read), envelopes)
         } else {
             (None, Vec::new())
@@ -1460,6 +1480,8 @@ impl<K: Kernel> Document<K> {
                     )?;
                     Ok((read, envelopes))
                 });
+            // The bodies that could not be built in them (mitcad#7200).
+            let unbuilt = self.unbuilt_lines(&next.assembly.name(component), link.parts.as_deref());
             let mut trial = next.clone();
             let file = tree_file(next, component, &link.path);
             let old_per = self.per_occurrence_texts_of(component);
@@ -1497,6 +1519,7 @@ impl<K: Kernel> Document<K> {
                     // keeps the tree as it was.
                     messages.extend(kept);
                     messages.extend(lines);
+                    messages.extend(unbuilt);
                 }
                 Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
                 Err(e) => changed |= failed(next, e.to_string(), made.values),

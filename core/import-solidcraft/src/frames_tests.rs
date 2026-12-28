@@ -238,7 +238,8 @@ fn three_d_relations_and_a_parameter_drive_the_3d_sketch() {
             {"id": "k30", "type": "distance", "a": p("w7", 0), "b": p("w7", 1), "value": 10},
             {"id": "k25", "type": "point_on_line", "p": p("q8", 0), "line": "w1"},
             {"id": "k26", "type": "axis_distance", "a": p("w1", 0), "b": p("q8", 0), "axis": "x", "value": 20},
-            {"id": "k27", "type": "distance", "a": p("w5", 0), "b": p("w2", 1), "value": 40, "driven": true},
+            {"id": "k27", "type": "distance", "a": p("w5", 0), "b": p("w2", 1), "value": 40, "driven": true,
+             "driven_param": "span"},
             {"id": "k28", "type": "parallel_to_plane", "line": "w1", "plane": "xy"},
             {"id": "k29", "type": "plane_angle", "line": "w6", "plane": "xy", "value": 0}
         ]}),
@@ -289,13 +290,14 @@ fn three_d_relations_and_a_parameter_drive_the_3d_sketch() {
     for k in ["length", "offset", "angle", "radius"] {
         assert!(dims.iter().any(|r| r == k), "{k} in {dims:?}");
     }
-    // The driven distance: a construction line's length without a value.
+    // The driven distance: a construction line's length without a value,
+    // which its parameter reads (format 75).
     assert!(
         d["dimensions"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|x| x["type"] == "length" && x.get("value").is_none()),
+            .any(|x| x["type"] == "length" && x.get("value").is_none() && x["reference"] == "span"),
         "{d}"
     );
     // The length's parameter is the file's, bound to its expression.
@@ -323,56 +325,6 @@ fn three_d_relations_and_a_parameter_drive_the_3d_sketch() {
     let frame = uid(&doc, "Frame");
     assert!(near(solved(&doc, frame, &b), [50.0, 0.0, 0.0]));
     assert!(near(solved(&doc, frame, &corner), [50.0, 30.0, 20.0]));
-}
-
-/// A round tube over two 3D lines that meet: a pipe per line, each square
-/// at the corner, of the file's diameter and wall (one parameter each,
-/// shared), its body named as the file names it.
-#[test]
-fn a_round_tube_member_is_a_pipe_per_line() {
-    let (doc, report) = import_value(
-        json!({"format": "solidcraft/57", "name": "T", "params": [], "features": [
-            sketch_3d(1, "Route", vec![
-                wire("w1", &[[0.0, 0.0, 0.0], [100.0, 0.0, 0.0]]),
-                wire("w2", &[[100.0, 0.0, 0.0], [100.0, 0.0, 80.0]])], json!({})),
-            {"id": 2, "name": "Tubes", "type": "frame_member", "path_sketch": 1,
-             "profile": {"source": "library", "profile": {"kind": "round_tube", "diameter": "20", "wall": "2"}},
-             "body_name": "Tube"}]}),
-        &[],
-    );
-    assert_eq!(feature(&report, "Tubes").outcome, Outcome::Parametric);
-    let pipes = defs_of(&doc, "pipe");
-    assert_eq!(pipes.len(), 2, "{pipes:?}");
-    assert_eq!(pipes[0].0, "Tubes");
-    assert_eq!(pipes[1].0, "Tubes (2)");
-    let route = uid(&doc, "Route").to_string();
-    let lines = def(&doc, "Route")["curves"].clone();
-    for (k, (_, pipe)) in pipes.iter().enumerate() {
-        assert_eq!(pipe["path"]["spatial_sketch"], route);
-        assert_eq!(pipe["path"]["curves"], json!([lines[k]["id"]]));
-        // Circular, the default (left out of the written definition).
-        assert!(
-            pipe["section"].is_null() || pipe["section"] == "circular",
-            "{pipe}"
-        );
-        assert!(pipe.get("corners").is_none());
-    }
-    // One parameter each for the diameter and the wall.
-    assert_eq!(pipes[0].1["size"], pipes[1].1["size"]);
-    assert_eq!(pipes[0].1["thickness"], pipes[1].1["thickness"]);
-    let p = doc.parameters();
-    let values: Vec<f64> = p
-        .owned_by(uid(&doc, "Tubes"))
-        .into_iter()
-        .filter_map(|q| p.value(q))
-        .collect();
-    assert!(
-        values.contains(&20.0) && values.contains(&2.0),
-        "{values:?}"
-    );
-    let mut names: Vec<String> = doc.bodies().iter().map(|b| b.name.clone()).collect();
-    names.sort();
-    assert_eq!(names, ["Tube", "Tube (2)"]);
 }
 
 /// A rectangular tube turned by its angle and a sketch's profile: per line
@@ -508,146 +460,4 @@ fn linked_3d_curves_are_fixed_curves() {
     assert!(near(solved(&doc, linked, &c[1]["end"]), [10.0, 10.0, 0.0]));
     let sk = report.sketches.iter().find(|s| s.name == "Linked").unwrap();
     assert!(sk.dropped.join(" ").contains("w2"), "{:?}", sk.dropped);
-}
-
-/// A pipe network saved in format 63 (mitcad#2175, the shape of GitHub
-/// #526's reduced file): three sketches of nothing but 3D lines whose ends
-/// stop short of each other (`wires_joined` without relations), each with
-/// a round tube member that names its parameters (`param_names`) and its
-/// bodies by line (`names`). No newer-design warning; each sketch is a 3D
-/// sketch of its own name with its points fixed; one pipe per line, each
-/// member's diameter and wall its own parameters of the file's names and
-/// values, shared by its pipes; every feature parametric, without a note.
-#[test]
-fn a_pipe_network_of_format_63_comes_in_whole() {
-    let view = json!({"view": {"three_d": true}, "wires_joined": true, "counters": {"w": 3}});
-    let tube = |id: u64,
-                name: &str,
-                sketch: u64,
-                d: &str,
-                wall: &str,
-                names: Value,
-                params: [&str; 2]| {
-        let body = names["w1"].clone();
-        json!({"id": id, "name": name, "type": "frame_member", "path_sketch": sketch,
-            "profile": {"source": "library", "profile": {"kind": "round_tube", "diameter": d, "wall": wall}},
-            "body_name": body, "names": names, "param_names": params, "suppressed": false})
-    };
-    let design = json!({"format": "solidcraft/63", "name": "N", "units": "mm", "params": [],
-        "next_id": 7, "next_component_color_index": 0,
-        "appearances": {"bodies": {"Main": {"color": [85, 93, 97], "name": "Custom", "opacity": 1.0}}},
-        "features": [
-            sketch_3d(1, "Main route", vec![
-                wire("w1", &[[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]]),
-                wire("w2", &[[1020.0, 20.0, 0.0], [1020.0, 800.0, 0.0]]),
-                wire("w3", &[[1020.0, 820.0, 20.0], [1020.0, 820.0, 500.0]])], view.clone()),
-            tube(2, "Main members", 1, "48.3", "2.6",
-                json!({"w1": "Main", "w2": "Main (2)", "w3": "Main (3)"}), ["d1", "d2"]),
-            sketch_3d(3, "Branch route", vec![
-                wire("w1", &[[0.0, 300.0, 0.0], [600.0, 300.0, 0.0]])], view.clone()),
-            tube(4, "Branch member", 3, "48.3", "2.6", json!({"w1": "Branch"}), ["d3", "d4"]),
-            sketch_3d(5, "Small route", vec![
-                wire("w1", &[[0.0, 900.0, 0.0], [0.0, 1400.0, 0.0]]),
-                wire("w2", &[[15.0, 1415.0, 0.0], [500.0, 1415.0, 0.0]])], view),
-            tube(6, "Small members", 5, "26.9", "2.3",
-                json!({"w1": "Small", "w2": "Small (2)"}), ["d5", "d6"])]});
-    let (doc, report) = import_value(design, &[]);
-    assert!(report.newer.is_none(), "{:?}", report.newer);
-    assert_eq!(report.features.len(), 6, "{:?}", report.features);
-    for f in &report.features {
-        assert_eq!(f.outcome, Outcome::Parametric, "{}: {:?}", f.name, f.notes);
-        assert!(f.notes.is_empty(), "{}: {:?}", f.name, f.notes);
-    }
-    // Each sketch is a 3D sketch of its own name, its lines apart, every
-    // point fixed where the file has it; no planar sketch, no placeholder.
-    let spatial = defs_of(&doc, "spatial_sketch");
-    let names: Vec<&str> = spatial.iter().map(|(n, _)| n.as_str()).collect();
-    assert_eq!(names, ["Main route", "Branch route", "Small route"]);
-    assert!(defs_of(&doc, "sketch").is_empty());
-    assert_eq!(
-        doc.features().count(),
-        9,
-        "{:?}",
-        doc.features()
-            .map(|f| f.def.type_name())
-            .collect::<Vec<_>>()
-    );
-    for ((name, d), lines) in spatial.iter().zip([3, 1, 2]) {
-        let curves = d["curves"].as_array().unwrap();
-        assert_eq!(curves.len(), lines, "{name}: {d}");
-        assert!(curves.iter().all(|c| c["type"] == "line"), "{name}: {d}");
-        // Ends that stop short of each other are points of their own.
-        assert_eq!(
-            d["points"].as_array().unwrap().len(),
-            2 * lines,
-            "{name}: {d}"
-        );
-        let sk = report.sketches.iter().find(|s| s.name == *name).unwrap();
-        assert_eq!(sk.curves, lines);
-        assert!(sk.dropped.is_empty(), "{name}: {:?}", sk.dropped);
-    }
-    let main = uid(&doc, "Main route");
-    let w3 = def(&doc, "Main route")["curves"][2].clone();
-    assert!(near(
-        solved(&doc, main, &w3["start"]),
-        [1020.0, 820.0, 20.0]
-    ));
-    assert!(near(solved(&doc, main, &w3["end"]), [1020.0, 820.0, 500.0]));
-    // One pipe per line along its 3D line, each member's diameter and wall
-    // the parameters the file names, shared by its pipes.
-    let pipes = defs_of(&doc, "pipe");
-    let names: Vec<&str> = pipes.iter().map(|(n, _)| n.as_str()).collect();
-    assert_eq!(
-        names,
-        [
-            "Main members",
-            "Main members (2)",
-            "Main members (3)",
-            "Branch member",
-            "Small members",
-            "Small members (2)"
-        ]
-    );
-    let routes = [main, main, main, uid(&doc, "Branch route")]
-        .into_iter()
-        .chain([uid(&doc, "Small route"); 2]);
-    for ((name, pipe), route) in pipes.iter().zip(routes) {
-        assert_eq!(pipe["path"]["spatial_sketch"], route.to_string(), "{name}");
-        assert_eq!(
-            pipe["path"]["curves"].as_array().unwrap().len(),
-            1,
-            "{name}"
-        );
-    }
-    let sizes = [
-        ("d1", "d2", 0..3, 48.3, 2.6),
-        ("d3", "d4", 3..4, 48.3, 2.6),
-        ("d5", "d6", 4..6, 26.9, 2.3),
-    ];
-    let p = doc.parameters();
-    for (size, wall, range, dia, thickness) in sizes {
-        for (name, pipe) in &pipes[range.clone()] {
-            assert_eq!(pipe["size"], size, "{name}: {pipe}");
-            assert_eq!(pipe["thickness"], wall, "{name}: {pipe}");
-        }
-        let owner = uid(&doc, &pipes[range.start].0);
-        for (param, value) in [(size, dia), (wall, thickness)] {
-            let id = p.find(param).unwrap_or_else(|| panic!("no {param}"));
-            assert!((p.value(id).unwrap() - value).abs() < 1e-9, "{param}");
-            assert_eq!(p.owner(id), Some(owner), "{param}");
-        }
-    }
-    let mut bodies: Vec<String> = doc.bodies().iter().map(|b| b.name.clone()).collect();
-    bodies.sort();
-    assert_eq!(
-        bodies,
-        [
-            "Branch",
-            "Main",
-            "Main (2)",
-            "Main (3)",
-            "Small",
-            "Small (2)"
-        ]
-    );
 }

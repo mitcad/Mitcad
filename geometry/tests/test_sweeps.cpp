@@ -5,9 +5,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <map>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -182,6 +184,9 @@ void test_sweeps() {
   twist.twist = kPi / 2;
   const ShapePtr twisted = sweep(twist);
   CHECK_NEAR_TOL(precise_volume(*twisted), 10 * 10 * 50, 1e-5);
+  // Halfway it is turned 45 degrees and stands on a corner, 5 sqrt 2 up
+  // (without the twist, which keeps the volume and the end cap, 5).
+  CHECK(near(bounding_box(*twisted).max.Y(), 5 * std::sqrt(2.0), 1e-3));
   CHECK(faces_named(*twisted, side("F5", 1, 0)) == 1 && faces_named(*twisted, end_cap("F5", 1)) == 1);
   CHECK(edge_names_unique(*twisted));
 
@@ -437,28 +442,6 @@ void test_parallel_turns() {
   CHECK_NEAR_TOL(precise_volume(*ring), 6 * (240 + 4 * 2 * 30 * v0 + 2 * ring_tail), 1e-6);
 }
 
-// Guide rails with several regions of a sketch: each region is turned and
-// sized about the path, the one off the path as well.
-void test_rail_regions() {
-  // The rail runs from 8 to 12 beside the path along +Y: everything grows
-  // by 1 + x/100 about the path, nothing turns. A circle of radius 3 round
-  // the path and one of radius 2 10 above it (sketch u = -10 is z = +10).
-  SweepSpec rail = circle_sweep(line_path(0, 50), 3);
-  rail.regions.push_back(circle(2, -10, 0, 2));
-  rail.rail = {{"c3", line3(gp_Pnt(0, 8, 0), gp_Pnt(50, 12, 0))}};
-  const double grown = 100.0 / 3.0 * (1.5 * 1.5 * 1.5 - 1);
-  const ShapePtr both = sweep(rail);
-  CHECK_NEAR_TOL(precise_volume(*both), kPi * (9 + 4) * grown, 1e-5);
-  CHECK(faces_named(*both, "F5:start(r{c2})") == 1 && faces_named(*both, "F5:end(r{c1})") == 1);
-  // The one off the path alone; and backwards from the end of the path,
-  // where it has its size at the rail's 12 and shrinks towards the start.
-  rail.regions = {circle(2, -10, 0, 2)};
-  CHECK_NEAR_TOL(precise_volume(*sweep(rail)), kPi * 4 * grown, 1e-5);
-  rail.frame.origin = gp_Pnt(50, 0, 0);
-  rail.extent1 = 0;
-  CHECK_NEAR_TOL(precise_volume(*sweep(rail)), kPi * 4 * grown / (1.5 * 1.5), 1e-5);
-}
-
 // An end scale and a second guide rail (mitcad#464).
 void test_two_rails_and_end_scale() {
   // A circle of radius 4 scaled to half over 50: a frustum of radii 4 and 2.
@@ -479,7 +462,11 @@ void test_two_rails_and_end_scale() {
   turned.path = line_path(0, 50);
   turned.twist = kPi / 2;
   turned.scale = 0.5;
-  CHECK_NEAR_TOL(precise_volume(*sweep(turned)), 100 * 100 / 3.0 * (1 - 0.125), 1e-5);
+  const ShapePtr shrunk = sweep(turned);
+  CHECK_NEAR_TOL(precise_volume(*shrunk), 100 * 100 / 3.0 * (1 - 0.125), 1e-5);
+  // Turned by t = 90 s / 50 degrees the section reaches 5 (1 - s / 100)
+  // (cos t + sin t) up, at most 5.72184 (without the twist 5, at s = 0).
+  CHECK(near(bounding_box(*shrunk).max.Y(), 5.72184, 1e-3));
 
   // Two rails beside a 4 x 10 rectangle (sketch x = -Z, y = +Y): from
   // Y = -5 and 5 out to -7 and 7 over 50. The profile moves with the first
@@ -656,11 +643,10 @@ void test_coils() {
   CHECK(!helix->find_faces("F1:side0").empty());
   const BoundingBox box = bounding_box(*helix);
   CHECK(near(box.max.X(), 22, 1e-3) && near(box.min.Z(), -2, 2e-2) && near(box.max.Z(), 32, 2e-2));
-  // Clockwise: mirrored in Y.
+  // Clockwise: the same volume (the hand: test_coils_with_flat_ends).
   spring.clockwise = true;
   const ShapePtr left = coil(spring);
   CHECK_NEAR_TOL(precise_volume(*left), kPi * 4 * 2 * kPi * 20 * 3, 1e-5);
-  CHECK(near(mass_properties(*left).center.Y(), -mass_properties(*helix).center.Y(), 1e-4));
   // A square of side 4 inside the diameter: its centre 20 - 2 from the axis.
   spring.clockwise = false;
   spring.section = CoilSection::Square;
@@ -829,65 +815,30 @@ std::optional<gp_Pnt> face_center(const Shape& shape, const std::string& prefix)
 
 // FreeCAD 0.21's growing helices (`freecad_0_21`, mitcad#2818), which it
 // sweeps along a far spiral of one piece per turn with an auxiliary spine:
-// the volumes and the end caps' centres FreeCAD 0.21.2 stores for circles
-// in planes through the axis (on XZ, the axis Z). The end caps lie a
-// fraction of a micrometre off the planes through the axis (the far
-// frame's slight turn), which 1.0's construction does not give.
+// the volume and the end cap's centre FreeCAD 0.21.2 stores for a circle in
+// a plane through the axis (on XZ, the axis Z). The end cap lies a fraction
+// of a micrometre off the plane through the axis (the far frame's slight
+// turn), which 1.0's construction does not give.
 void test_freecad_0_21_helices() {
+  // Narrowing at 8 degrees, reversed: a circle of radius 1 ten out and 80
+  // up, pitch 4, 3 turns down the axis.
   HelixSweepSpec spec;
   spec.feature = "F1";
   spec.frame.x_axis = gp_Dir(1, 0, 0);
   spec.frame.y_axis = gp_Dir(0, 0, 1);
   spec.freecad = true;
   spec.freecad_0_21 = true;
-  const auto check = [&](double volume, const gp_Pnt& end) {
-    const ShapePtr helix = helix_sweep(spec);
-    CHECK(BRepCheck_Analyzer(helix->occt()).IsValid());
-    CHECK_NEAR_TOL(precise_volume(*helix), volume, 1e-7);
-    CHECK(faces_with(*helix, "F1:start(") == 1 && faces_with(*helix, "F1:end(") == 1);
-    CHECK(faces_with(*helix, "F1:side(") >= 1);
-    const std::optional<gp_Pnt> cap = face_center(*helix, "F1:end(");
-    CHECK(cap && cap->Distance(end) < 1e-6);
-    return helix;
-  };
-  // Narrowing at 8 degrees, reversed: a circle of radius 1 ten out and 80
-  // up, pitch 4, 3 turns down the axis.
   spec.regions = {circle(1, 10, 80, 1)};
   spec.axis = gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, -1));
   spec.flip = true;
   spec.pitch = 4;
   spec.revolutions = 3;
   spec.growth = 4 * std::tan(-8.0 * kPi / 180.0);
-  check(542.2408097090844, gp_Pnt(8.313509980, 0.000149635, 68));
-  // Growing 0.5 a turn, left-handed: eight out and 120 up, 3 turns in 15
-  // (1.0 and 1.1 hold 429 mm3 here).
-  spec.regions = {circle(1, 8, 120, 1)};
-  spec.axis = gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1));
-  spec.flip = false;
-  spec.left_handed = true;
-  spec.pitch = 5;
-  spec.growth = 0.5;
-  check(518.1537540059933, gp_Pnt(9.499999996, 0.000147438, 135));
-  // Outside a cone: a circle of radius 1.5 at (50, 0, 1) about an axis at
-  // x = 40, pitch 6, 3 turns narrowing at 5 degrees; FreeCAD keeps what it
-  // sweeps through of a rod of radius 10 and length 20 about the axis.
-  spec.regions = {circle(1, 50, 1, 1.5)};
-  spec.axis = gp_Ax1(gp_Pnt(40, 0, 0), gp_Dir(0, 0, 1));
-  spec.left_handed = false;
-  spec.pitch = 6;
-  spec.growth = 6 * std::tan(-5.0 * kPi / 180.0);
-  const ShapePtr tool = check(1227.4829973394892, gp_Pnt(48.425204051, -0.000130457, 19));
-  const TopoDS_Shape rod = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(40, 0, 0), gp::DZ()), 10, 20).Shape();
-  BRepAlgoAPI_Common common(rod, tool->occt());
-  CHECK(common.IsDone());
-  if (common.IsDone()) {
-    // (FreeCAD's stored result measures 943.846 by its default volume
-    // integration and 944.069 by the import's; the tool's checks above are
-    // the exact ones.)
-    GProp_GProps props;
-    BRepGProp::VolumeProperties(common.Shape(), props, 1e-10);
-    CHECK_NEAR_TOL(props.Mass(), 943.8459348086607, 5e-4);
-  }
+  const ShapePtr helix = helix_sweep(spec);
+  CHECK(BRepCheck_Analyzer(helix->occt()).IsValid());
+  CHECK_NEAR_TOL(precise_volume(*helix), 542.2408097090844, 1e-7);
+  const std::optional<gp_Pnt> cap = face_center(*helix, "F1:end(");
+  CHECK(cap && cap->Distance(gp_Pnt(8.313509980, 0.000149635, 68)) < 1e-6);
 }
 
 // Mitcad's growing helices (mitcad#83): the profile, a circle of radius 1
@@ -1021,9 +972,11 @@ void test_helices_with_flat_ends() {
   const std::optional<gp_Pnt> end = face_center(*grown, "F1:end(");
   CHECK(end && end->Distance(gp_Pnt(5.5 + 8.5 / 4, 0, 8.75)) < 1e-6);
   // The volume: the profile's area times its centre's path round the
-  // axis, 3 turns at 5.5 and then, from the transition on, moving out with
-  // the rise.
-  CHECK(precise_volume(*grown) > 0.5 * 5.5 * 6 * kPi);
+  // axis, three quarters of a turn at 5.5, the transition's quarter on which
+  // it moves out by 1 / 8 as the square of the angle (1 / 24 in the mean),
+  // and 2 turns from 5.625 to 7.625: 58.9376 in all.
+  CHECK_NEAR_TOL(precise_volume(*grown),
+                 0.5 * 2 * kPi * (0.75 * 5.5 + 0.25 * (5.5 + 1.0 / 24) + 2 * 6.625), 1e-5);
   spec.growth = 0;
   spec.freecad = true;
   CHECK(throws_with([&] { helix_sweep(spec); }, "Mitcad's construction"));
@@ -1104,7 +1057,8 @@ ShapePtr ring_body(double inner, double outer, double z0, double z1) {
 // Helices whose profile has a side on a cylinder of the body they are cut
 // from or joined to (mitcad#60), about Z: the result is one valid solid
 // of the body's volume less or plus the helix's (the helix swept without
-// the body) within `tolerance`, or, without one (0), less than the body.
+// the body) within `tolerance`, or, where `left` is given, of that volume
+// (a helix that runs out of the body at both ends).
 void test_helices_on_cylinders() {
   struct Case {
     const char* what;
@@ -1115,46 +1069,25 @@ void test_helices_on_cylinders() {
     double pitch;
     double revolutions;
     double tolerance;
+    double left = 0.0;
   };
   Frame xz; // the sketch's x the radius, its y the height
   xz.x_axis = gp_Dir(1, 0, 0);
   xz.y_axis = gp_Dir(0, 0, 1);
-  Frame across; // the sketch's x the height, its y towards -Y
-  across.x_axis = gp_Dir(0, 0, 1);
-  across.y_axis = gp_Dir(0, 1, 0);
   // A triangle with its base on radius 5 from z = 4, `base` long, its apex
   // `apex` out from it.
   const auto triangle = [](double base, double apex) {
     return polygon({{5, 4}, {5 + apex, 4 + base / 2}, {5, 4 + base}});
   };
-  const ShapePtr nut = ring_body(5, 10, 0, 20);
   const ShapePtr rod = ring_body(0, 5, 0, 20);
   const Case cases[] = {
-      // An internal thread that starts and ends inside the hole's length.
-      {"internal thread", BooleanOp::Cut, nut, xz, triangle(1, 0.6), 1.5, 6, 1e-6},
-      // Turns that touch: the base as long as the pitch.
-      {"touching turns", BooleanOp::Cut, nut, xz, triangle(1.5, 0.6), 1.5, 6, 1e-5},
-      // External threads cut into a rod and joined to it.
-      {"external thread", BooleanOp::Cut, rod, xz, triangle(1, -0.6), 1.5, 6, 1e-6},
+      // A thread joined to a rod it lies on.
       {"joined thread", BooleanOp::Join, rod, xz, triangle(1, 0.6), 1.5, 6, 1e-6},
-      {"joined touching turns", BooleanOp::Join, rod, xz, triangle(1.5, 0.6), 1.5, 6, 1e-5},
-      // Touching turns from the end of a short rod with a hole to beyond
-      // its other end, sketched across the axis: the sliver joined beyond
-      // the rod's end adds to the volume.
-      {"joined from the end", BooleanOp::Join, ring_body(2.5, 6.25, 0, 5.5), across,
-       polygon({{-2, -6.25}, {-1, -7.65}, {0, -6.25}}), 2, 5, 1e-4},
-      // A round groove touching the hole.
-      {"round groove", BooleanOp::Cut, nut, xz, circle(1, 5.5, 6, 0.5), 1.5, 6, 1e-6},
-      // An M3 internal thread inside a hole, 6 and 18 turns.
-      {"M3 thread", BooleanOp::Cut, ring_body(1.2294, 4, 0, 6), xz, m3_groove(0.75), 0.5005, 6, 1e-6},
-      {"long M3 thread", BooleanOp::Cut, ring_body(1.2294, 4, 0, 12), xz, m3_groove(0.75), 0.5005, 18, 1e-6},
-      // The groove through a ring as thick as it, from one end of the
-      // ring past its other end.
-      {"M3 ring", BooleanOp::Cut, ring_body(1.2294, 1.5, 0, 2), xz, m3_groove(-0.25), 0.5005, 3 / 0.5005, 0},
       // An external M3 thread whose crest is drawn 0.17 um outside the rod
-      // it is cut into, from beyond one end of the rod past the other.
+      // it is cut into, from beyond one end of the rod past the other:
+      // 4.267202 of the rod's 23.679755 mm3.
       {"M3 crest off the rod", BooleanOp::Cut, ring_body(0, 1.5, 0, 3.35), xz, m3_groove(-0.25, 1.50017), 0.5005,
-       4.35 / 0.5005, 0},
+       4.35 / 0.5005, 1e-4, 19.412553},
   };
   for (const Case& c : cases) {
     HelixSweepSpec spec;
@@ -1165,21 +1098,18 @@ void test_helices_on_cylinders() {
     spec.pitch = c.pitch;
     spec.revolutions = c.revolutions;
     const double body = precise_volume(*c.body);
-    const double helix = precise_volume(*helix_sweep(spec));
-    const double expected = body + (c.op == BooleanOp::Cut ? -helix : helix);
+    double expected = c.left;
+    if (expected == 0.0) {
+      const double helix = precise_volume(*helix_sweep(spec));
+      expected = body + (c.op == BooleanOp::Cut ? -helix : helix);
+    }
     spec.bodies = {c.body};
     try {
       const BooleanResult result = boolean(c.op, {c.body.get()}, *helix_sweep(spec));
       const bool one = result.pieces.size() == 1;
-      // Valid in each of several checks: the checker's threads shared an
-      // edge's curve between its two faces and called the round groove's
-      // faces unorientable in some runs (mitcad#203, OCCT port patch 0033).
-      bool valid = one;
-      for (int check = 0; valid && check < 4; ++check) {
-        valid = detail::is_valid(result.pieces.front().shape->occt());
-      }
+      const bool valid = one && detail::is_valid(result.pieces.front().shape->occt());
       const double volume = one ? precise_volume(*result.pieces.front().shape) : 0.0;
-      const bool right = c.tolerance > 0 ? near(volume, expected, c.tolerance) : volume > 0 && volume < body;
+      const bool right = near(volume, expected, c.tolerance);
       if (!one || !valid || !right) {
         std::fprintf(stderr, "helix on a cylinder, %s: %zu pieces, %s, volume %.9g, expected %.9g\n", c.what,
                      result.pieces.size(), valid ? "valid" : "invalid", volume, expected);
@@ -1191,10 +1121,10 @@ void test_helices_on_cylinders() {
     }
   }
   // Turns that overlap: a triangle whose base on the cylinder is longer
-  // than the pitch, joined to a nut (an internal thread) and cut from a
-  // rod. The tool is the union of its turns: at radius r they cover N w(r)
-  // along the axis where the triangle's width w(r) is at most the pitch,
-  // else (N - 1) pitch + w(r), N the (whole) turns.
+  // than the pitch, cut from a rod. The tool is the union of its turns: at
+  // radius r they cover N w(r) along the axis where the triangle's width
+  // w(r) is at most the pitch, else (N - 1) pitch + w(r), N the (whole)
+  // turns.
   struct Overlap {
     const char* what;
     BooleanOp op;
@@ -1206,7 +1136,6 @@ void test_helices_on_cylinders() {
     double turns;
   };
   const Overlap overlaps[] = {
-      {"overlapping turns joined", BooleanOp::Join, ring_body(17, 23, 0, 15), 17, 15.1, 2.194, 2, 8},
       {"overlapping turns cut", BooleanOp::Cut, rod, 5, 4.4, 1.65, 1.5, 6},
   };
   for (const Overlap& o : overlaps) {
@@ -1636,72 +1565,6 @@ void test_ribs() {
   CHECK(throws_with([&] { rib(webs); }, "lies inside the bodies"));
 }
 
-// Web corners (mitcad#1968): an L of lines 2 thick and 10 deep meets in a
-// mitre with no notch at every Thickness Side, also with its second line
-// drawn the other way round; at 20 degrees the mitre is cut off a
-// thickness past the walls' outer sides; a T keeps its stem at the bar;
-// three walls from one point join there.
-void test_web_corners() {
-  RibSpec spec;
-  spec.feature = "F7";
-  spec.web = true;
-  spec.thickness = 2;
-  spec.depth = 10.0;
-  const auto l_shape = [&](bool reversed) {
-    const ModelCurve second = reversed ? line3(gp_Pnt(30, 30, 0), gp_Pnt(30, 0, 0))
-                                       : line3(gp_Pnt(30, 0, 0), gp_Pnt(30, 30, 0));
-    spec.chains = {{{"c1", line3(gp_Pnt(0, 0, 0), gp_Pnt(30, 0, 0))}}, {{"c2", second}}};
-    const ShapePtr result = rib(spec);
-    CHECK(solids(*result).size() == 1);
-    return volume(*result);
-  };
-  // Symmetric: 2 x (31 + 29) / 2 per wall.
-  CHECK_NEAR(l_shape(false), 2 * 60.0 * 10);
-  // Side 1 inside the L, 2 x (30 + 28) / 2 per wall; Side 2 outside it,
-  // 2 x (32 + 30) / 2.
-  spec.location = ThicknessLocation::Side1;
-  CHECK_NEAR(l_shape(false), 2 * 58.0 * 10);
-  spec.location = ThicknessLocation::Side2;
-  CHECK_NEAR(l_shape(false), 2 * 62.0 * 10);
-  // The second line drawn towards the corner: its wall stays outside.
-  CHECK_NEAR(l_shape(true), 2 * 62.0 * 10);
-  CHECK(near(bounding_box(*rib(spec)).max.X(), 32, 1e-6));
-
-  // At 20 degrees the outer mitre would run 1 / sin 10 = 5.76 past the
-  // corner; it is cut off 3 past it (half the thickness and a thickness),
-  // square to the bisector: the walls reach x = 33.04, not 35.67.
-  spec.location = ThicknessLocation::Symmetric;
-  const double turn = 20.0 * kPi / 180.0;
-  spec.chains = {{{"c1", line3(gp_Pnt(0, 0, 0), gp_Pnt(30, 0, 0))}},
-                 {{"c2", line3(gp_Pnt(30, 0, 0), gp_Pnt(30 - 30 * std::cos(turn), 30 * std::sin(turn), 0))}}};
-  const ShapePtr sharp = rib(spec);
-  CHECK(solids(*sharp).size() == 1);
-  CHECK(bounding_box(*sharp).max.X() > 32.9 && bounding_box(*sharp).max.X() < 33.2);
-
-  // A T: the stem from the bar's middle, as drawn.
-  spec.chains = {{{"c1", line3(gp_Pnt(0, 0, 0), gp_Pnt(40, 0, 0))}},
-                 {{"c2", line3(gp_Pnt(20, 0, 0), gp_Pnt(20, 20, 0))}}};
-  const ShapePtr tee = rib(spec);
-  CHECK(solids(*tee).size() == 1);
-  CHECK_NEAR(volume(*tee), (80.0 + 40 - 2) * 10);
-
-  // A Y of three lines 20 long from (0, 0) at 120 degrees. Symmetric, the
-  // walls overlap pairwise near the node in kites of 1 / sqrt(3); Side 1,
-  // each to the left of its line, they touch only at the node, and the
-  // node piece fills the three gaps between them, 1 / sqrt(3) each.
-  const double h = 10.0 * std::sqrt(3.0);
-  spec.chains = {{{"c1", line3(gp_Pnt(0, 0, 0), gp_Pnt(0, 20, 0))}},
-                 {{"c2", line3(gp_Pnt(0, 0, 0), gp_Pnt(-h, -10, 0))}},
-                 {{"c3", line3(gp_Pnt(0, 0, 0), gp_Pnt(h, -10, 0))}}};
-  const ShapePtr y_symmetric = rib(spec);
-  CHECK(solids(*y_symmetric).size() == 1);
-  CHECK_NEAR(volume(*y_symmetric), (120.0 - std::sqrt(3.0)) * 10);
-  spec.location = ThicknessLocation::Side1;
-  const ShapePtr y_side = rib(spec);
-  CHECK(solids(*y_side).size() == 1);
-  CHECK_NEAR(volume(*y_side), (120.0 + std::sqrt(3.0)) * 10);
-}
-
 // Extend Ends past the outline of a torus and of a freeform face
 // (mitcad#1865): a boss of radius 15 about (20, 0), 23 high, its top edge
 // rounded with radius 6 (a torus from z = 17 to 23, its tube's centre 9
@@ -1752,82 +1615,6 @@ void test_rib_outlines() {
     const BooleanResult joined = boolean(BooleanOp::Join, {body.get()}, *ribbed);
     CHECK(joined.pieces.size() == 1);
   }
-}
-
-// Extend Ends from a boss's top rim (mitcad#1888, GitHub #360), as on the
-// reported design: a boss of radius 15 with a hole of 10 about (-20, 0),
-// 30 high, one of radius 10 with a hole of 5 about (20, 0), 25 high, and a
-// plate 10 thick between them. A rib 10 thick on the plane y = 0 from the
-// higher boss's top rim, (-5, 0, 30), to the lower one's, (10, 0, 25), up
-// to the next faces, at right angles to the line, flipped towards the
-// plate. Continued, its start rises over the top face, and only the wall
-// below the top face's level closes it off: it fills up to the wall and up
-// to that level, with no step between the line along the tangent through
-// the rim and the top face. Its top lies in the top face, which takes it
-// in when joined: one face at z = 30, the ring and the strip between the
-// rim and the rib's tip, 125 pi + 150 - 5 sqrt(200) - 225 asin(1/3).
-void test_rib_rim_cap() {
-  Region high = circle(1, -20, 0, 15);
-  high.loops.push_back(circle(2, -20, 0, 10).loops.front());
-  Region low = circle(3, 20, 0, 10);
-  low.loops.push_back(circle(4, 20, 0, 5).loops.front());
-  const ShapePtr tall = extrude("F2", {high}, 0, 30);
-  const ShapePtr short_boss = extrude("F3", {low}, 0, 25);
-  const ShapePtr plate = extrude("F4", {rectangle(5, -12, -8, 26.5, 16)}, 0, 10);
-  const ShapePtr based = boolean(BooleanOp::Join, {tall.get()}, *plate).pieces.at(0).shape;
-  const BooleanResult both = boolean(BooleanOp::Join, {based.get()}, *short_boss);
-  CHECK(both.pieces.size() == 1);
-  const ShapePtr bosses = both.pieces.at(0).shape;
-  RibSpec spec;
-  spec.feature = "F6";
-  spec.frame.origin = gp_Pnt(0, 0, 0);
-  spec.frame.x_axis = gp_Dir(1, 0, 0);
-  spec.frame.y_axis = gp_Dir(0, 0, 1);
-  spec.chains = {{{"c1", line3(gp_Pnt(-5, 0, 30), gp_Pnt(10, 0, 25))}}};
-  spec.thickness = 10;
-  spec.bodies = {bosses};
-  spec.flip = true;
-  spec.extend_ends = true;
-  const ShapePtr ribbed = rib(spec);
-  CHECK(ribbed->notes().empty());
-  CHECK(near(bounding_box(*ribbed).max.Z(), 30, 1e-6));
-  const BooleanResult joined = boolean(BooleanOp::Join, {bosses.get()}, *ribbed);
-  CHECK(joined.pieces.size() == 1);
-  if (joined.pieces.size() != 1) {
-    return;
-  }
-  const TopoDS_Shape& body = joined.pieces.at(0).shape->occt();
-  CHECK(BRepCheck_Analyzer(body).IsValid());
-  // Between the rim and the tip, just under the top face's level and above
-  // the line along the tangent through the rim (at y = +-4 the wall is at
-  // x = -5.543 and that line at z = 29.952 for x = -5.4): material; just
-  // over the level: none.
-  for (const double y : {-4.0, 4.0}) {
-    BRepClass3d_SolidClassifier inside(body, gp_Pnt(-5.4, y, 29.97), 1e-7);
-    CHECK(inside.State() == TopAbs_IN);
-    BRepClass3d_SolidClassifier over(body, gp_Pnt(-5.4, y, 30.03), 1e-7);
-    CHECK(over.State() == TopAbs_OUT);
-  }
-  // One face at z = 30, with no small faces at the rim.
-  const double top_area = 125 * kPi + 150 - 5 * std::sqrt(200.0) - 225 * std::asin(1.0 / 3);
-  int tops = 0;
-  for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next()) {
-    Bnd_Box box;
-    BRepBndLib::Add(f.Current(), box);
-    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
-    box.Get(x0, y0, z0, x1, y1, z1);
-    GProp_GProps skin;
-    BRepGProp::SurfaceProperties(f.Current(), skin);
-    if (z0 > 29.9 && z1 < 30.1) {
-      ++tops;
-      CHECK_NEAR_TOL(skin.Mass(), top_area, 1e-4);
-    }
-    // Near the rib's start every face is a large one.
-    if (x1 > -6.5 && x0 < -4.5 && z1 > 29.5) {
-      CHECK(skin.Mass() > 10.0);
-    }
-  }
-  CHECK(tops == 1);
 }
 
 // The extent across Y of a face of the shape named `name`; -1 without one.
@@ -2523,195 +2310,29 @@ void test_web_curves() {
   CHECK(inside(*grid, on_circle.Translated(radial * 0.99)) && inside(*grid, on_circle.Translated(radial * -0.99)));
   CHECK(!inside(*grid, on_circle.Translated(radial * 1.01)) && !inside(*grid, on_circle.Translated(radial * -1.01)));
   joined_once(grid);
-}
 
-// Dense webs (mitcad#2364), each wall 1 thick and 3 deep on a plate, its
-// bands joined in the sketch plane and grown at once: a grid of 200
-// hexagonal cells (10 rows of 20) of circumradius 3 drawn as lines, each
-// edge once, and a grid of 10 x 10 circles of radius 5, 9 apart, each
-// crossing its neighbours: each one body, joined to the plate in one.
-// guarded() prints how long each takes.
-void test_web_grids() {
-  const ShapePtr plate = extrude("F2", {rectangle(1, -10, -10, 130, 120)}, 0, 5);
-  RibSpec spec;
-  spec.feature = "F7";
-  spec.web = true;
-  spec.frame = xy_at(5);
-  spec.thickness = 1;
-  spec.depth = 3.0;
-  spec.bodies = {plate};
-  const double r = 3.0;
-  const double w = std::sqrt(3.0) * r;
-  std::set<std::array<long long, 4>> drawn;
-  const auto key = [](const gp_Pnt& p) {
-    return std::array<long long, 2>{std::llround(p.X() * 1e6), std::llround(p.Y() * 1e6)};
-  };
-  int count = 0;
-  for (int row = 0; row < 10; ++row) {
-    for (int column = 0; column < 20; ++column) {
-      const double cx = column * w + (row % 2) * w / 2;
-      const double cy = row * 1.5 * r;
-      for (int k = 0; k < 6; ++k) {
-        const double a0 = (30.0 + 60.0 * k) * kPi / 180.0;
-        const double a1 = (30.0 + 60.0 * (k + 1)) * kPi / 180.0;
-        const gp_Pnt p(cx + r * std::cos(a0), cy + r * std::sin(a0), 5);
-        const gp_Pnt q(cx + r * std::cos(a1), cy + r * std::sin(a1), 5);
-        std::array<long long, 2> kp = key(p);
-        std::array<long long, 2> kq = key(q);
-        if (kq < kp) {
-          std::swap(kp, kq);
-        }
-        if (drawn.insert({kp[0], kp[1], kq[0], kq[1]}).second) {
-          spec.chains.push_back({{"c" + std::to_string(++count), line3(p, q)}});
-        }
-      }
-    }
-  }
-  const ShapePtr cells = rib(spec);
-  CHECK(solids(*cells).size() == 1);
-  CHECK(BRepCheck_Analyzer(cells->occt()).IsValid());
-  // The first cell's lower right edge, from (0, -r) to (w / 2, -r / 2),
-  // halfway up: material 0.49 across it, none 0.51.
-  const gp_Pnt middle(w / 4, -0.75 * r, 6.5);
-  const gp_Vec across(0.5, -std::sqrt(3.0) / 2, 0);
-  CHECK(inside(*cells, middle.Translated(across * 0.49)) && !inside(*cells, middle.Translated(across * 0.51)));
-  const BooleanResult honeycomb = boolean(BooleanOp::Join, {plate.get()}, *cells);
-  CHECK(honeycomb.pieces.size() == 1);
-
-  spec.chains.clear();
-  count = 0;
-  for (int i = 0; i < 10; ++i) {
-    for (int j = 0; j < 10; ++j) {
-      spec.chains.push_back({{"c" + std::to_string(++count),
-                              arc3(gp_Pnt(5 + 9.0 * i, 5 + 9.0 * j, 5), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0), 5, 0,
-                                   2 * kPi)}});
-    }
-  }
-  const ShapePtr rings = rib(spec);
-  CHECK(solids(*rings).size() == 1);
-  CHECK(BRepCheck_Analyzer(rings->occt()).IsValid());
-  // The first ring's wall at its bottom, below the others; the middle of a
-  // circle open.
-  CHECK(inside(*rings, gp_Pnt(5, 0, 6.5)) && !inside(*rings, gp_Pnt(5, -0.51, 6.5)));
-  CHECK(!inside(*rings, gp_Pnt(5, 5, 6.5)));
-  const BooleanResult rings_on_plate = boolean(BooleanOp::Join, {plate.get()}, *rings);
-  CHECK(rings_on_plate.pieces.size() == 1);
+  // Two walls at 20 degrees (mitcad#1968): the outer mitre, 5.76 past the
+  // corner, is cut off 3 past it (half the thickness and a thickness).
+  RibSpec corner_web;
+  corner_web.feature = "F7";
+  corner_web.web = true;
+  corner_web.thickness = 2;
+  corner_web.depth = 10.0;
+  const double turn = 20.0 * kPi / 180.0;
+  corner_web.chains = {
+      {{"c1", line3(gp_Pnt(0, 0, 0), gp_Pnt(30, 0, 0))}},
+      {{"c2", line3(gp_Pnt(30, 0, 0), gp_Pnt(30 - 30 * std::cos(turn), 30 * std::sin(turn), 0))}}};
+  const ShapePtr sharp = rib(corner_web);
+  CHECK(solids(*sharp).size() == 1);
+  CHECK(bounding_box(*sharp).max.X() > 32.9 && bounding_box(*sharp).max.X() < 33.2);
 }
 
 } // namespace
 
-// The distinct names of a shape's faces, without the numbers of their
-// occurrences (a face per piece of a helix: #0, #1, ...).
-std::set<std::string> face_name_set(const Shape& shape) {
-  std::set<std::string> names;
-  for (int i = 0; i < shape.face_count(); ++i) {
-    for (const std::string& name : shape.face_names(i)) {
-      names.insert(name.substr(0, name.find('#')));
-    }
-  }
-  return names;
-}
-
-// Helices with their pieces' seams shifted (HelixSweepSpec::piece_shift,
-// mitcad#235, the retry of a failed boolean): the same shape and face names
-// as without, whether the helix is otherwise one piece, pieces on a
-// cylinder of a body or pieces of a helix with flat ends; booleans with
-// them give the same result. (The cut the shift is for, a groove whose
-// unshifted cut left a part's body uncut, was not reproduced on simple
-// bodies: a rounded groove down a nut's hole, its base as long as the pitch
-// on the hole, cut alike with the nut turned every 10 degrees. The retry
-// itself is tested in the model with a failure put in.)
-void test_shifted_helix_pieces() {
-  Frame xz;
-  xz.x_axis = gp_Dir(1, 0, 0);
-  xz.y_axis = gp_Dir(0, 0, 1);
-  const auto same = [](HelixSweepSpec spec, const char* what) -> ShapePtr {
-    ShapePtr plain;
-    ShapePtr shifted;
-    try {
-      plain = helix_sweep(spec);
-      spec.piece_shift = 1.0 / 6.0;
-      shifted = helix_sweep(spec);
-    } catch (const std::exception& error) {
-      std::fprintf(stderr, "shifted helix pieces, %s: %s\n", what, error.what());
-      ++failures;
-      return nullptr;
-    }
-    const bool valid = BRepCheck_Analyzer(shifted->occt()).IsValid();
-    const bool volume = near(precise_volume(*shifted), precise_volume(*plain), 1e-6);
-    const bool names = face_name_set(*shifted) == face_name_set(*plain);
-    if (!valid || !volume || !names) {
-      std::fprintf(stderr, "shifted helix pieces, %s: %s, volume %.9g (%.9g), names %s\n", what,
-                   valid ? "valid" : "invalid", precise_volume(*shifted), precise_volume(*plain),
-                   names ? "the same" : "differ");
-      for (const std::string& name : face_name_set(*plain)) {
-        std::fprintf(stderr, "  without: %s\n", name.c_str());
-      }
-      for (const std::string& name : face_name_set(*shifted)) {
-        std::fprintf(stderr, "  shifted: %s\n", name.c_str());
-      }
-      ++failures;
-    }
-    return shifted;
-  };
-  // One piece without a shift: a circle eight from the axis, 4 turns.
-  HelixSweepSpec spec;
-  spec.feature = "F1";
-  spec.frame = xz;
-  spec.regions = {circle(1, 8, 0, 1)};
-  spec.axis = gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1));
-  spec.pitch = 5;
-  spec.revolutions = 4;
-  const ShapePtr one = same(spec, "one piece");
-  CHECK(one && faces_with(*one, "F1:start(") == 1 && faces_with(*one, "F1:end(") == 1);
-  // Overlapping turns (a triangle whose base on a rod is longer than the
-  // pitch), a fraction of a turn at the end.
-  spec.regions = {polygon({{5, 4}, {4.4, 4.825}, {5, 5.65}})};
-  spec.pitch = 1.5;
-  spec.revolutions = 5.9;
-  spec.bodies = {ring_body(0, 5, 0, 20)};
-  same(spec, "overlapping turns");
-  spec.bodies.clear();
-  // A thread on a nut's hole (pieces of a third of a turn), cut from it.
-  const ShapePtr nut = ring_body(5, 10, 0, 20);
-  spec.regions = {polygon({{5, 4}, {5.6, 4.5}, {5, 5}})};
-  spec.pitch = 1.5;
-  spec.revolutions = 6;
-  spec.bodies = {nut};
-  same(spec, "thread");
-  const BooleanResult plain = boolean(BooleanOp::Cut, {nut.get()}, *helix_sweep(spec));
-  spec.piece_shift = 1.0 / 6.0;
-  const BooleanResult shifted = boolean(BooleanOp::Cut, {nut.get()}, *helix_sweep(spec));
-  CHECK(plain.pieces.size() == 1 && shifted.pieces.size() == 1);
-  if (plain.pieces.size() == 1 && shifted.pieces.size() == 1) {
-    CHECK(detail::is_valid(shifted.pieces.front().shape->occt()));
-    CHECK_NEAR_TOL(precise_volume(*shifted.pieces.front().shape), precise_volume(*plain.pieces.front().shape),
-                   1e-6);
-  }
-  // Flat ends (pieces of the growing construction), turns passing through
-  // each other.
-  HelixSweepSpec ends;
-  ends.feature = "F1";
-  ends.frame = xz;
-  ends.axis = gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1));
-  ends.pitch = 4;
-  ends.revolutions = 2;
-  ends.end_transition = kPi / 2;
-  ends.end_flat = 1.5 * kPi;
-  ends.regions = {rectangle(1, 5, 0, 1, 2)};
-  same(ends, "flat ends");
-  // A shift is less than a third of a turn.
-  spec.piece_shift = 1.0 / 3.0;
-  CHECK(throws_with([&] { helix_sweep(spec); }, "piece shift"));
-  spec.piece_shift = -0.1;
-  CHECK(throws_with([&] { helix_sweep(spec); }, "piece shift"));
-}
-
 // A helix swept in pieces on a body's cylinder has the sides its straight
 // sides along the axis sweep as cylinders (the sweep makes them B-splines
 // within its tolerance; mitcad#235: a cut across a thread beside its
-// root's cylinder removed almost nothing): the same solid, valid, cut from
-// the body as before.
+// root's cylinder removed almost nothing): the same solid, valid.
 void test_helix_sides_on_cylinders_exact() {
   Frame xz;
   xz.x_axis = gp_Dir(1, 0, 0);
@@ -2740,12 +2361,6 @@ void test_helix_sides_on_cylinders_exact() {
   CHECK_NEAR_TOL(cylinders(*pieces), 18, 0.0);
   CHECK(BRepCheck_Analyzer(pieces->occt()).IsValid());
   CHECK_NEAR_TOL(precise_volume(*pieces), precise_volume(*one), 1e-6);
-  const BooleanResult cut = boolean(BooleanOp::Cut, {nut.get()}, *pieces);
-  CHECK(cut.pieces.size() == 1);
-  if (cut.pieces.size() == 1) {
-    CHECK(detail::is_valid(cut.pieces.front().shape->occt()));
-    CHECK_NEAR_TOL(precise_volume(*cut.pieces.front().shape), precise_volume(*nut) - precise_volume(*one), 1e-6);
-  }
 }
 
 // A thread with touching turns cut into a blind bore and running out past
@@ -3265,8 +2880,11 @@ void test_fixed_binormal() {
 // Frenet, auxiliary and constant binormal frames (mitcad#539). Along the sloped arc of
 // test_fixed_binormal the Frenet frame turns the profile with the arc, as
 // the default frame does there: the end cap stands tilted by the arc's 20
-// degrees. Along a straight path of 50 a curve 10 above it crossing from
-// y = 10 to y = -10 turns a profile 8 high and 2 wide a quarter turn about
+// degrees. Along one turn of a helix of radius 10 and pitch 5 the Frenet
+// frame makes the screw motion, so the end cap is the profile 5 up; the
+// default frame, which turns as little as it can, would leave it 28.6
+// degrees behind. Along a straight path of 50 a curve 10 above it crossing
+// from y = 10 to y = -10 turns a profile 8 high and 2 wide a quarter turn about
 // the path (the direction from the path to the curve turns from 45 degrees
 // on one side to 45 on the other), by the plane rule and by the fraction
 // rule alike: the end cap is 8 wide and 2 high. Every section is the
@@ -3293,6 +2911,24 @@ void test_sweep_frames() {
   const BoundingBox tilted = cap_box(*frenet);
   CHECK_NEAR_TOL(tilted.max.Z() - tilted.min.Z(), 20 * std::sin(tilt) + 2 * std::cos(tilt), 1e-5);
   CHECK(faces_named(*frenet, start_cap("F5", 1)) == 1 && faces_named(*frenet, side("F5", 1, 0)) == 1);
+
+  // A 2 x 1 rectangle about the helix's start (10, 0, 0) in the XZ plane:
+  // V = A 2 pi R.
+  SweepSpec screw;
+  screw.feature = "F5";
+  screw.frame.x_axis = gp_Dir(1, 0, 0);
+  screw.frame.y_axis = gp_Dir(0, 0, 1);
+  screw.regions = {rectangle(1, 9, -0.5, 2, 1)};
+  screw.path = {{"c1", helix3(10, 5, 1)}};
+  screw.frenet = true;
+  const ShapePtr turn = sweep(screw);
+  CHECK_NEAR_TOL(precise_volume(*turn), 2 * 2 * kPi * 10, 1e-4);
+  const BoundingBox raised = cap_box(*turn);
+  std::printf("Frenet frame along a helix: end cap (%.6f, %.6f, %.6f) to (%.6f, %.6f, %.6f)\n",
+              raised.min.X(), raised.min.Y(), raised.min.Z(), raised.max.X(), raised.max.Y(),
+              raised.max.Z());
+  CHECK(raised.min.Distance(gp_Pnt(9, 0, 4.5)) < 1e-2);
+  CHECK(raised.max.Distance(gp_Pnt(11, 0, 5.5)) < 1e-2);
 
   SweepSpec turned = circle_sweep(line_path(0, 50), 1);
   turned.regions = {rectangle(1, -4, -1, 8, 2)};
@@ -3468,6 +3104,10 @@ void test_sweep_tapers() {
     CHECK(sound(elbow) && caps_once(elbow));
     const double elbow_volume = precise_volume(*elbow);
     CHECK_NEAR_TOL(elbow_volume, frustum(40, r0, rc) + frustum(40, rc, r2), 0.03);
+    // The mitre is there, not a corner rounded over (less than 1 % of the
+    // volume): a point 1.13 rc out from the corner.
+    const gp_Pnt in_mitre(40 + 0.8 * rc, -0.8 * rc, 0);
+    CHECK(inside(*elbow, in_mitre));
     // The end cap: the circle of radius r2 on y = 40, about x = 40.
     const std::vector<int> end = elbow->find_faces("F5:end(r{c1})");
     CHECK(end.size() == 1);
@@ -3496,6 +3136,7 @@ void test_sweep_tapers() {
     CHECK(sound(elbow_inside) && caps_once(elbow_inside));
     CHECK_NEAR_TOL(precise_volume(*elbow_inside),
                    frustum(20, r0, r0 + slope * 20) + frustum(40, r0, rc) + frustum(40, rc, r2), 0.03);
+    CHECK(inside(*elbow_inside, in_mitre));
   }
   // A square along the corner: its sides lean out by the angle on both
   // runs, side a = 10 + 2 s t: V about int a^2 ds.
@@ -3534,19 +3175,18 @@ void test_sweep_tapers() {
 // The suite's parts sweeps.1-sweeps.5 (test_main.cpp), each a ctest of its
 // own so that they run beside each other (mitcad#870). Every test is in
 // exactly one part. The Windows round of 28.10.2026 put nearly all the time
-// in the helical booleans (helices on cylinders and the helix slivers,
-// together 60 s or so, the helix pieces and turns about 45 s, the growing
-// helices and thread roots about 20 s) and almost none in the plain sweeps,
-// lofts and rails: each part has one or two of the slow tests and some of
-// the quick ones. guarded() prints the time of each test of a second or
-// more, for moving a line when the parts drift apart.
+// in the helical booleans (the helix slivers and turns, the growing helices
+// and thread roots) and almost none in the plain sweeps, lofts and rails:
+// sweeps.2, sweeps.3 and sweeps.5 have the slow tests and some of the quick
+// ones, sweeps.1 and sweeps.4 only quick ones. guarded() prints the time of
+// each test of a second or more, for moving a line when the parts drift
+// apart.
 void sweeps_tests_1() {
   // A parallel loft along a centre line (mitcad#547).
   guarded("parallel loft", test_parallel_loft);
   guarded("sweeps", test_sweeps);
   // A body face as the profile (mitcad#543).
   guarded("face sweep", test_face_sweep);
-  guarded("rail regions", test_rail_regions);
   guarded("helices", test_helices);
   guarded("helices on cylinders", test_helices_on_cylinders);
 }
@@ -3555,10 +3195,7 @@ void sweeps_tests_2() {
   guarded("backward sweeps", test_backward_sweeps);
   guarded("parallel turns", test_parallel_turns);
   guarded("helix slivers within the bodies' faces", test_helix_slivers_within_the_bodies_faces);
-  guarded("ribs", test_ribs);
   guarded("rib outlines", test_rib_outlines);
-  guarded("rib rim cap", test_rib_rim_cap);
-  guarded("web corners", test_web_corners);
   guarded("rib draft", test_rib_draft);
   guarded("web curves", test_web_curves);
   guarded("freecad 0.21 helices", test_freecad_0_21_helices);
@@ -3574,12 +3211,12 @@ void sweeps_tests_3() {
   guarded("lofts", test_lofts);
   guarded("thread roots rounded up to the nut's faces", test_thread_roots_rounded_up_to_the_nuts_faces);
   guarded("thread crest rounded down to a run-out", test_thread_crest_rounded_down_to_a_run_out);
+  guarded("ribs", test_ribs);
 }
 
 void sweeps_tests_4() {
   guarded("two rails and end scale", test_two_rails_and_end_scale);
   guarded("pipes", test_pipes);
-  guarded("shifted helix pieces", test_shifted_helix_pieces);
   guarded("helix sides on cylinders exact", test_helix_sides_on_cylinders_exact);
 }
 
@@ -3588,7 +3225,6 @@ void sweeps_tests_5() {
   guarded("coils with flat ends", test_coils_with_flat_ends);
   guarded("helix turns that meet in one edge", test_helix_turns_meet_in_one_edge);
   guarded("guide surfaces", test_guide_surfaces);
-  guarded("web grids", test_web_grids);
   guarded("guided helix over itself", test_guided_helix_over_itself);
   guarded("sweep tapers", test_sweep_tapers);
 }

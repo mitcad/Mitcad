@@ -117,7 +117,7 @@ fn held_together(
     // A unit and those its component's own rigid groups join to it there.
     let grouped = |unit: Vec<OccurrenceUid>| -> Vec<Vec<OccurrenceUid>> {
         match unit.as_slice() {
-            [top] => group_of(&joints.groups, component, *top)
+            [top] => group_of(joints, component, *top)
                 .into_iter()
                 .map(|o| vec![o])
                 .collect(),
@@ -231,7 +231,7 @@ impl<K: Kernel> Document<K> {
             if !names.contains(&held_name) {
                 names.push(held_name);
             }
-            let unit = group_of(&joints.groups, inside, top);
+            let unit = group_of(joints, inside, top);
             if let Some(stays) = unit
                 .iter()
                 .find_map(|m| a.occurrence(*m).filter(|o| stays_in_solve(o)))

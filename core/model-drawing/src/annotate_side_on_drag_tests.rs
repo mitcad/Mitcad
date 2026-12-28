@@ -244,9 +244,9 @@ fn a_side_on_radius_and_a_circle_seen_edge_on_drag_alike() {
 }
 
 #[test]
-fn an_asme_side_on_value_past_its_line_s_end_starts_its_drag_there() {
-    // 1:5: "Ø10" does not fit the 2 mm line; it is drawn past an end, and
-    // a short drag moves it from there, not from the line's middle.
+fn an_asme_side_on_value_is_drawn_past_its_short_line_and_iso_drags_from_the_middle() {
+    // 1:5: "Ø10" does not fit the 2 mm line; ASME draws it past an end
+    // (dragged from there: the test of the reported case above).
     let map = ViewMap::new(0.2, [0.0, 0.0], [100.0, 100.0]);
     let f = frame(&map, Standard::Asme);
     let mut d = ViewAnnotation::new(5, AnnotationType::Diameter, Vec::new());
@@ -254,13 +254,6 @@ fn an_asme_side_on_value_past_its_line_s_end_starts_its_drag_there() {
     let value = words("Ø10");
     let at = text_at(&laid(&d, &hole(10.0), &f, &value));
     assert!((at[0] - 100.0).abs() > 1.0 + ARROW_LENGTH, "{at:?}");
-    let mut dragged = d.clone();
-    moved(&mut dragged, &hole(10.0), &f, Some(&value), [2.0, 0.0]);
-    let moved_to = text_at(&laid(&dragged, &hole(10.0), &f, &value));
-    assert!(
-        near2(moved_to, add2(at, [2.0, 0.0])),
-        "{at:?} -> {moved_to:?}"
-    );
     // ISO starts from the middle, with its value or without.
     let iso = frame(&map, Standard::Iso);
     let mut with = d.clone();

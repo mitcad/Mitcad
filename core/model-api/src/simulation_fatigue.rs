@@ -202,8 +202,9 @@ pub(super) fn results_json<K: Kernel>(
         return Ok(json!({"study": study, "solved": false}));
     };
     let mut answer = results_value(&results.numbers);
-    let assumed = doc.simulation_material_notes(doc.simulation_study(study)?);
-    add_warnings(&mut answer, &assumed);
+    let own = doc.simulation_study(study)?;
+    add_warnings(&mut answer, &doc.simulation_material_notes(own));
+    add_warnings(&mut answer, &doc.simulation_method_notes(own));
     answer["study"] = json!(study);
     answer["solved"] = json!(true);
     answer["current"] = json!(is_current(doc, study, &results));
@@ -283,7 +284,7 @@ pub(super) fn field_json<K: Kernel>(
         FatigueQuantity::Life => ("cycles", Some(MOST_LIFE)),
         FatigueQuantity::Damage => ("", None),
         FatigueQuantity::FatigueSafetyFactor => ("", Some(MOST_SAFETY)),
-        FatigueQuantity::EquivalentAlternatingStress => ("MPa", None),
+        FatigueQuantity::EquivalentAlternatingStress => ("MPa", results.breaking_stress()),
     };
     let probes: Vec<Value> = field_probes(doc, query)
         .iter()

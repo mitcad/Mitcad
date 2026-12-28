@@ -42,6 +42,11 @@ std::shared_ptr<geometry::Shape> helix_solid(rust::Str feature, const Frame& fra
                                              rust::Slice<const Region> regions, const HelixInput& input,
                                              const ShapeList& bodies);
 
+// The geometry's sweep spec of the bridge's input, without regions (shared
+// with the surface sweeps of curves, mitcad#6975).
+geometry::SweepSpec sweep_spec_of(rust::Str feature, const Frame& frame, const SweepInput& input,
+                                  const ShapeList& bodies);
+
 // A path curve of the geometry library (thin extrusions along curves, mitcad#463).
 geometry::PathCurve path_curve_of(const SweepCurve& input);
 

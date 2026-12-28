@@ -68,6 +68,8 @@ run_layout() {
   echo "ok   $1: $(printf '%s\n' "$lines" | grep -c .) busy lines, all with $sizes"
 }
 
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 run_layout floating
 ui_finish "UI a preview being computed shown without resizing the panel"

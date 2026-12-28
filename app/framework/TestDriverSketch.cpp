@@ -191,6 +191,12 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // The button's release or Esc inside the event loop of a job's wait
     // (mitcad#6161).
     {"input-on-job", 2, 4, TestDriver::kPlain},
+    // A key pressed as a job ends, before what waits for it (mitcad#7012).
+    {"key-after-job", 2, 2, TestDriver::kPlain},
+    // The pointer beside a side card over the view, and a value field or the
+    // value editor kept off the cards and the view's edges (mitcad#6950).
+    {"sketch-beside", 4, 4, TestDriver::kInputOfMain},
+    {"expect-sketch-value-clear", 2, 2, TestDriver::kIdle},
     // A click in the middle of a 3D view tooltip shown at a logged place or
     // a model point (mitcad#4105).
     {"click-under-tooltip", 1, 1, TestDriver::kInputOfMain},
@@ -793,6 +799,110 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
           }
         },
         mainWindow);
+  } else if (name == QLatin1String("sketch-beside")) {
+    // Off the inner edge of the tallest card at that side of the view, the
+    // view's own edge without one, at the card's (or the view's) middle.
+    auto* controller = mainWindow->findChild<sketch::SketchController*>();
+    const QString phase = a.at(0);
+    const bool move = phase == QLatin1String("move");
+    const bool twice = phase == QLatin1String("dblclick");
+    const bool left = a.at(1) == QLatin1String("left");
+    double dx = 0;
+    double dy = 0;
+    if (!controller || (!move && !twice && phase != QLatin1String("click")) ||
+        (!left && a.at(1) != QLatin1String("right")) || !toNumber(a.at(2), dx) || !toNumber(a.at(3), dy)) {
+      fail(line, QStringLiteral("sketch-beside click|dblclick|move left|right <dx> <dy>, in a sketch")); return;
+    }
+    const auto settle = std::make_shared<QElapsedTimer>();
+    settle->start();
+    whenReady(
+        [this, settle] { return sketchPlacesSettled(*settle); }, 6, QStringLiteral("the sketch's view did not rest"),
+        [this, controller = QPointer<sketch::SketchController>(controller), move, twice, left, dx, dy, line] {
+          if (!controller) {
+            fail(line, QStringLiteral("sketch-beside: the sketch is gone")); return;
+          }
+          const QWidget& view = controller->viewer().viewWidget();
+          const std::vector<QRect> cards = controller->viewer().coveredRects();
+          constexpr int kSideReach = 24; // the cards' margin, doubled (OcctViewer::freeArea)
+          QRect beside;
+          for (const QRect& card : cards) {
+            const bool atSide = left ? card.left() <= kSideReach && card.center().x() < view.width() / 2
+                                     : card.right() >= view.width() - kSideReach && card.center().x() > view.width() / 2;
+            if (atSide && card.width() < 0.6 * view.width() && card.height() > beside.height()) {
+              beside = card;
+            }
+          }
+          const int edge = beside.isEmpty() ? (left ? 0 : view.width()) : (left ? beside.right() + 1 : beside.left());
+          const int middle = beside.isEmpty() ? view.height() / 2 : beside.center().y();
+          const QPoint at(edge + qRound(dx), middle + qRound(dy));
+          if (!view.rect().contains(at) ||
+              std::any_of(cards.begin(), cards.end(), [&at](const QRect& card) { return card.contains(at); })) {
+            fail(line, QStringLiteral("sketch-beside: %1,%2 is under a card or outside the view")
+                           .arg(at.x())
+                           .arg(at.y()));
+            return;
+          }
+          const QPoint to = view.mapTo(view.window(), at);
+          if (move) {
+            sendMouse(QEvent::MouseMove, to, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+          } else {
+            queueClick(to, Qt::LeftButton, Qt::NoModifier, twice ? 2 : 1);
+          }
+        },
+        mainWindow);
+  } else if (name == QLatin1String("expect-sketch-value-clear")) {
+    // The field (with its label) or the value editor whole in the view, off
+    // every card over it and below the cards at its top, its whole text
+    // showing; `kept-off`: where it was asked to lie it would not be.
+    auto* controller = mainWindow->findChild<sketch::SketchController*>();
+    const QString id = a.at(0);
+    const QString mode = a.at(1);
+    if (!controller || (mode != QLatin1String("kept-off") && mode != QLatin1String("clear"))) {
+      fail(line, QStringLiteral("expect-sketch-value-clear <field>|editor kept-off|clear, in a sketch")); return;
+    }
+    const sketch::SketchController::ValueBox box = controller->valueBox(id);
+    if (box.field.isEmpty()) {
+      fail(line, QStringLiteral("value box %1 is not shown").arg(id)); return;
+    }
+    const SketchView& view = controller->viewer();
+    const QRectF whole(controller->viewer().viewWidget().rect());
+    const std::vector<QRect> cards = view.coveredRects();
+    // What hides a part of `rect`; empty when nothing does.
+    const auto hiddenBy = [&](const QRectF& rect) {
+      for (const QRect& card : cards) {
+        if (!card.isEmpty() && QRectF(card).intersects(rect)) {
+          return card.center().x() < whole.width() / 2.0 ? QStringLiteral("a card at the left")
+                                                         : QStringLiteral("a card at the right");
+        }
+      }
+      if (!whole.contains(rect)) {
+        return QStringLiteral("the view's edge");
+      }
+      return rect.top() < view.topCardsBottom() ? QStringLiteral("the cards at the top") : QString();
+    };
+    const auto text = [](const QRectF& rect) {
+      return QStringLiteral("%1,%2 %3x%4").arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height());
+    };
+    const QString where =
+        QStringLiteral("box at %1, asked at %2, view %3").arg(text(box.field), text(box.asked), text(whole));
+    if (const QString by = hiddenBy(box.field); !by.isEmpty()) {
+      fail(line, QStringLiteral("value box %1 is hidden by %2: %3").arg(id, by, where)); return;
+    }
+    if (!box.label.isEmpty()) {
+      if (const QString by = hiddenBy(box.label); !by.isEmpty()) {
+        fail(line, QStringLiteral("the label of value box %1 is hidden by %2: %3").arg(id, by, text(box.label))); return;
+      }
+    }
+    if (!box.wholeText) {
+      fail(line, QStringLiteral("value box %1 does not show its whole text: %2").arg(id, where)); return;
+    }
+    const QString asked = hiddenBy(box.asked);
+    if (mode == QLatin1String("kept-off") && asked.isEmpty()) {
+      fail(line, QStringLiteral("nothing would hide value box %1 where it was asked: %2").arg(id, where)); return;
+    }
+    qInfo().noquote() << QStringLiteral("Sketch value box %1 %2: %3")
+                             .arg(id, asked.isEmpty() ? QStringLiteral("clear") : QStringLiteral("kept off ") + asked,
+                                  where);
   } else if (name == QLatin1String("sketch-drag-pixels")) {
     // sketch-drag-pixels <x> <y> <dx> <dy> <x2> <y2> (mitcad#5778): a left
     // drag pressed at view pixels off the sketch point (x, y) (mm; dx to
@@ -917,6 +1027,33 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
             }
           });
         });
+  } else if (name == QLatin1String("key-after-job")) {
+    auto* window = qobject_cast<MainWindow*>(mainWindow);
+    KeyPress press;
+    QString error;
+    if (!window || !m_jobInputLabel.isEmpty()) {
+      fail(line, QStringLiteral("key-after-job <label> <key> requires a document and no armed input"));
+      return;
+    }
+    if (!parseKeySpec(a.at(1), press.key, press.modifiers, press.text, error)) {
+      fail(line, error);
+      return;
+    }
+    m_jobInputLabel = a.at(0);
+    m_jobInputLine = line;
+    m_jobInputConnection = connect(
+        &window->documentSession(), &DocumentSession::jobFinished, this,
+        [this, press, spec = a.at(1)](const QString& finished, bool, const QString&) {
+          if (finished != m_jobInputLabel) return;
+          QObject::disconnect(m_jobInputConnection);
+          m_jobInputLabel.clear();
+          // Posted while the job ends: before the calls that wait for the
+          // idle model, which are posted after this signal.
+          QTimer::singleShot(0, this, [this, press, spec, finished] {
+            qInfo().noquote() << QStringLiteral("Test key as %1 ended: %2").arg(finished, spec);
+            sendKey(press);
+          });
+        });
   } else if (name == QLatin1String("sketch-click") || name == QLatin1String("sketch-dblclick") ||
              name == QLatin1String("sketch-click-now") || name == QLatin1String("sketch-drag") ||
              name == QLatin1String("sketch-move") || name == QLatin1String("drawing-sheet-click") ||
@@ -967,13 +1104,15 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
           return sketchPlacesSettled(*settle) && sketchPoint(x1, y1, *from) && (!drag || sketchPoint(x2, y2, *to));
         },
         6, sheet ? QStringLiteral("the app logged no drawing sheet view") : QStringLiteral("the app logged no sketch view"),
-        [this, drag, move, clicks, from, to, button, modifiers] {
+        [this, sheet, x1, y1, drag, move, clicks, from, to, button, modifiers] {
           if (drag) {
             queueDrag(*from, *to, Qt::LeftButton, Qt::NoModifier);
           } else if (move) {
             // Modifiers on this move only (mitcad#4101: Alt while a tool
             // places a point).
             sendMouse(QEvent::MouseMove, *from, Qt::NoButton, Qt::NoButton, modifiers);
+          } else if (sheet) {
+            queueSheetClick(x1, y1, *from, button, modifiers, clicks);
           } else {
             queueClick(*from, button, modifiers, clicks);
           }

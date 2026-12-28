@@ -12,16 +12,22 @@ two tabs:
   (right-click the tab) and clear **Show Assemble group**; **Reset
   Toolbar** on Solid brings it back.
 - On the **Assembly** tab (after Sheet Parts), laid out wider for
-  assembly work: most of its commands are buttons. The tab's **Insert**
-  group after it puts components in: Insert from Library, Insert
-  Component, Place Component, From an Open Design…, Component from
-  Web… and Components in This Design….
+  assembly work: most of its commands are buttons. The tab's **Inspect**
+  group after it checks the assembly: Measure and Motion Study are its
+  buttons, and Interference, Minimum Distance, Tolerance Stack,
+  Manufacturing Check, Section Analysis, Physical Properties, Center of
+  Mass and Add Comment are in its menu. The **Insert** group after that
+  puts components in: Insert from Library, Insert Component, Place
+  Component, From an Open Design…, Component from Web… and Components in
+  This Design….
 
 Both are the same commands, with the same keys (J for Joint); the
 command search (**S**) reaches them from any tab. Hiding the Assembly
 tab leaves the Solid tab's group as it is. A toolbar layout you
 customized in an earlier version keeps your changes of the group on both
-tabs. Its commands are:
+tabs. Motion Study was in the Assemble group before; it is in the Inspect
+group of both tabs now, and a button or a pin you gave it went there with
+it. The commands of the Assemble group are:
 
 - New Component
 - Replace Component…
@@ -37,7 +43,6 @@ tabs. Its commands are:
 - Pose Component
 - Let It Hang
 - Animate Joint
-- Motion Study
 - Explode
 
 Insert Component and Insert from Library are in the Insert group of the
@@ -124,8 +129,12 @@ and **Cancel** takes the paste back. The paste and its move are one step
 of Undo. After that you can use the bodies as any other body, for example
 in **Combine** › **Cut** to cut a recess for the screw and the nut. The
 design you copied from does not change. You can paste the same bodies
-again, also after that design is closed. Inside one design, Paste of
-copied components (one or several, and nothing else) still makes an
+again, also after that design is closed. A wing that you copy together with
+its ribs or spars stays only the outer shape for them, so the mass and the
+Bill of Materials do not count it; a wing pasted without them is a body as
+any other. The same goes for the copies of Move/Copy, Mirror and the patterns of
+bodies: choose the wing and its ribs or spars together. Inside one design,
+Paste of copied components (one or several, and nothing else) still makes an
 occurrence of each, and Paste New makes a new component of each
 ([Components](#components)). If you copied bodies, or bodies together with
 components, Paste brings in their bodies in the same way as in another
@@ -139,6 +148,13 @@ ones, such as Extrude3, alike. The same is true for a component made
 unique, and for a design inserted as a copy with its history. Features
 of the copy and of the original can have the same name. Renaming a
 feature of the copy does not rename the original's.
+
+The bodies of such a copy keep the names that you gave them too, and a
+name that follows a formula still follows it. A body with a generated
+name, such as Body3, gets a generated name again. The pieces of a body
+that a cut split keep their names and appearances. The images, decals,
+annotations and measured masses on the component you copied, its
+construction sets and its Timeline groups are copied with it.
 
 A component made by Paste New keeps the Property Sets values of the
 component you copied and of its bodies. This is true also for a linked
@@ -341,6 +357,45 @@ that occurrence moves later, the move follows it. The Point of Point to
 Position and the Axis of Rotate work the same way. Insert Component
 inserts another design, linked or as a copy.
 
+**What a copy brings.** With **Copy**, the design and its history become a
+component of your design. The components, bodies, features and parameters
+keep their names. A component or a parameter whose name is already used
+gets a number. These come with the copy:
+
+- materials, appearances, properties and drawings
+- the pieces of split bodies, with their names
+- the sketch blocks that its sketches use
+- images, decals and annotations
+- measured masses
+- construction sets and Timeline groups
+- the tolerance of the joins of an imported design
+
+MitCad can join bodies of an imported design that are a few micrometres
+apart. The features of the copy keep that tolerance, and the joins in the
+rest of your design stay exact.
+
+If an image, a decal, an annotation or a measured mass is on geometry that
+is not in the copy, it is left out, and a message tells you so. This can
+occur when you select **Choose parts…**.
+
+These stay in the design that you inserted: named views, Display States,
+explode views, selection sets, analyses, comments, motion and simulation
+studies, saved Positions, CAM, print plates, the configuration table,
+parameter groups and forms, symbols of the design and point clouds.
+The entries that show when its components were made or pasted stay there
+too: your Timeline gets one entry, for the insert.
+
+The copy has the configuration or the preset that is active in the file of
+the inserted design. Because the configuration table does not come with the
+copy, you cannot select another configuration in it. To use another one,
+insert the design with **Linked** and select its configuration, or change
+the parameters of the copy. For a part of a library, select the size
+before you insert it.
+
+In a copy that you inserted with an earlier version, the bodies have
+generated names. MitCad cannot find their names again: rename the bodies,
+or insert the design again.
+
 **Several designs at once.** In a project, Insert Component opens
 **Insert from a Project**, which lists the designs of your projects.
 The list shows at once the projects that MitCad read earlier in the
@@ -422,6 +477,14 @@ it, in the view or in the Browser, and run it: the linked design opens in a
 tab of its own. For a component inside a linked subassembly, the
 subassembly's design opens. When nothing linked is selected, or more than
 one item, MitCad says what to select. It works outside sketches.
+
+**Joints of a linked design keep the names they have there.** Rename a
+joint, a rigid group, a constraint set or a motion link in the linked
+design and save it: the next update gives it the new name in your design
+too. One that you rename in your own design keeps your name. In a design
+last saved by an older version of MitCad, the first update takes the linked
+design's names and tells you each one that changed, so that you can rename
+those you had chosen yourself.
 
 **Joints on a linked design stay on their faces.** When the linked design
 changes (a flange added to a bracket, a hole cut), its faces may come in
@@ -538,8 +601,10 @@ tab, shows the materials the linked design gives its bodies (checked,
 not to be picked here) and offers **Edit in Place** and **Open Linked
 Design**: change the material there, in the Material menu or the
 Material tool of the linked design, and save it (**Save Source** when you
-edit in place). The assembly takes the new material with its normal
-refresh and **Update Link**, also when the design is linked with options.
+edit in place). For a part that a linked subassembly links in turn from a
+file of its own, both open the part's file. The assembly takes the new
+material with its normal refresh and **Update Link**, also when the design
+is linked with options.
 The Material tool says the same when you pick such a body. A material
 that you set on a linked body here earlier stays, and the menu shows it
 under **Set here instead** where it differs from what the linked design
@@ -610,11 +675,24 @@ A subassembly or another component inside a design that is linked with its
 components has **Edit in Place** too: MitCad opens that linked design's
 own file with the subassembly active, and the whole linked design takes
 the edit when you finish.
+When the linked design links that component in turn from a file of its
+own (a part linked into a subassembly that you linked into this
+assembly), Edit in Place opens the part's own file, however many linked
+designs are between, with this assembly around the part. Save Source
+writes the part's file only. When you finish, this assembly shows the
+change at once, as one undo step. The subassembly's file is not written:
+it takes the change when you next open it, or with Update if it is open
+in a tab. Other assemblies that link the subassembly show the change after
+the subassembly is saved with it. If a design on the way cannot be
+followed (a library part, a design linked with options or shown by its
+envelope, a missing file), MitCad says which file and why, and nothing is
+opened.
 A linked component cannot be activated in the assembly. Its browser menu
 has **Edit in Place** and then **Open Linked Design** where other rows
 have **Activate Component**; a component inside a linked subassembly has
-the same two commands for the linked design that owns it, and Edit in
-Place makes that component active there. The row's Activate radio button
+the same two commands for the design that owns it: the linked
+subassembly's, where Edit in Place makes that component active, or the
+file the subassembly links it from. The row's Activate radio button
 is disabled, and its tooltip names the file the component is linked from
 (for a component inside a linked subassembly, the subassembly that owns
 it too) and the commands that edit it. When you try an edit that a linked
@@ -635,7 +713,7 @@ too.
 **Link projected geometry to the assembly.** While you edit a design in
 place, **Project** shows **Link to Assembly** when you pick an edge, a
 face or a vertex of the assembly, such as the edge of a hole in a
-neighbouring part or the corner of a plate.
+neighboring part or the corner of a plate.
 It is off by default, so the projection is a fixed copy. Turn it on to
 keep the projection linked to the assembly's file: the design stays a
 file of its own and opens on its own with the projection where it was
@@ -1025,7 +1103,8 @@ component's row in the browser writes the component as a design file
 of its own. The row of the root and the rows of linked and library
 components do not have it. The new design's root holds the component:
 its features and timeline, its sketches and construction geometry, the
-parameters that its expressions use, the components in it, and its
+parameters that its expressions and the formulas of its equation curves
+use, the components in it, and its
 materials, appearances, property sets and design policy. Linked and
 library components in it stay linked. A linked subassembly whose options
 are bound to parameters of this design keeps those bindings: the
@@ -1034,6 +1113,11 @@ same values, and changing the parameter there changes the subassembly.
 The component's drawings come along too, with the parameters and tables
 that their texts, drawing sketches and dimensional constraints use. The same is true when you insert
 a design as a **Copy**.
+
+A copied equation curve keeps its size in a design with other units: the
+numbers without a unit in its formulas stay in the units of the design
+that it came from, also when you edit the formulas. An earlier version of
+MitCad does not open a design with such a curve.
 
 A component can refer to things outside it: a sketch on another
 component's face, a projection of another component's edges, a body of
@@ -2120,9 +2204,11 @@ joints allow it, from any view angle. On a planar joint it stays under the
 pointer on the plane it slides in. On a slider it goes to the place on its
 line nearest the pointer. On a hinge it turns to the angle nearest the
 pointer. Limits and contact sets still stop it.
-Over such a body, the pointer becomes the move cursor. The status bar
-says what the drag moves, for example "Drag to move Pin:1 (Joint1:
-rz)".
+Over such a body, the status bar says what a drag would move, for
+example "Drag to move Pin:1 (Joint1: rz)". The pointer stays the one you
+pick with: a click selects the highlighted edge, face or point. The move
+cursor shows once you drag the component, until you release it or press
+Esc.
 
 **Return on Release.** A drag leaves a joint's motion where you drop
 it. To make a motion spring back instead, like a spring-loaded plunger,
@@ -2203,7 +2289,8 @@ were before the drag:
   shows where it is built again.
 
 Reset Pose and Put Back go away once one of the posed components moves
-again.
+again. You can undo a drag without this warning too: see
+[Assembly Pose](#assembly-pose).
 
 No warning comes after Move/Copy or its handles, Pose Component…, Drive
 Joint, Animate Joint or a motion study, nor after a drag that is
@@ -2266,8 +2353,20 @@ other Modes.
 Move a component out of the way for a while, to see and pick the faces
 and planes it hides, or to place it roughly before you add a Joint or a
 Constraint. A pose is not part of the design: it adds nothing to the
-timeline, it is no undo step, and the design is not saved with it. When
-you open the design again, every component is where it is built.
+timeline, and the design is not saved with it. When you open the design
+again, every component is where it is built.
+
+**Undo** (Ctrl+Z) and **Redo** take the drags that posed components back
+and make them again, one drag at a time, in the order you made them in
+among your edits of the design. Every drag since you opened the design
+can be undone, and a drag of several components is undone at once. This
+works in a read-only window and in the Mode Play too. A drag you cancel,
+or release where it started, leaves nothing to undo. A new drag clears
+the drags you could redo, but not an undone edit of the design; a new edit
+clears both. Reset Pose, Pose Component… and the Assembly Pose entry are
+not undone. A component you change with them, join or ground stays as it
+is when you undo its earlier drags. In a sketch, in an open command and in a
+drawing, Undo works on what you do there.
 
 Each placed component's row in the Browser has an **Assembly Pose**
 entry in its context menu's **Pose** submenu, with **Pose Component…**
@@ -2302,7 +2401,10 @@ limits hold. After that, drag the component along its joint as any other.
 A marker left of the eye shows a component whose Assembly Pose is not
 the default: the move arrows while you can pose a component, and the
 as-built mark while a joined component shows where it is built. Click
-the marker to turn the Assembly Pose off or on.
+the arrows to turn the Assembly Pose off and show the component as built.
+Its pose is kept: choose **Assembly Pose** in the **Pose** submenu to show
+the pose again, or **Reset Pose** to clear it. Click the as-built mark to
+turn the Assembly Pose on.
 
 A pose moves a component without changing its shape. A hole or a cut
 made through it from another component stays where it is on the part
@@ -2476,9 +2578,32 @@ values, or a yes/no value, select the value from a list. If you change
 an imported value, MitCad keeps the value that the source gave. The
 source column then says *edited*, and the tooltip shows the original.
 
-Add… adds a property to one of the levels. Remove removes one. Type
-a value as in the table, and a date as `YYYY-MM-DD`. Each change is
-one undo step.
+Add… adds a property to one of the levels. Remove, the Delete key
+(Backspace on macOS) and Remove in the row's right-click menu remove the
+selected property. **Type…** in the same menu gives a property another
+type; its value has to fit the type. Type a value as in the table, and a
+date as `YYYY-MM-DD`. Each change is one undo step.
+
+**Several properties at once.** Hold Ctrl (Cmd on macOS) and click to add
+a row to the selection or take it out, or hold Shift and click to select
+all the rows between two. Then one action reaches every selected
+property, as one undo step:
+
+- Remove takes away all the selected properties that are stored on their
+  level. The others stay: calculated values, values inherited from the
+  component, values from a library and empty rows. A line under the table
+  says how many stay and why.
+- Double-click the value of one of the selected rows, or press F2, and
+  type a value or choose one: every selected property that you can set
+  gets it. A unit that you type with the value goes with it. Press Enter
+  on the value as it is to give it to the other rows.
+- **Decimals…** and **Type…** in the right-click menu set the decimals or
+  the type of all the selected properties that can have them.
+
+If one of the properties cannot take the value or the type, none of them
+changes, and the line under the table names the property and the reason.
+The thousands separator needs no selection: the check box at the top of
+the window applies to every value of the design.
 
 **Decimals and the thousands separator.** At the top of Property Sets,
 **Decimals** (Automatic or 0 to 6) sets how many decimals the masses,
@@ -2791,7 +2916,7 @@ motion turns back. Thus you see the stop on every pass. The status bar
 says where, once.
 
 A **motion study** keys joints along a number of steps. Start one with
-Assemble › Motion Study, or with Play on a study in the browser's
+Inspect › Motion Study, or with Play on a study in the browser's
 **Motion Studies** folder. For each joint and each free motion, the
 study holds values at steps, in the joint's units. A cylindrical
 joint's slide and turn are two motions. Between two keys the value
@@ -2830,6 +2955,9 @@ does. Constraints and other joints follow. Playback stops at a contact
 of a contact set. It changes nothing in the design until **Keep
 Position**. Keep Position drives the keyed joints to the shown step,
 as one undo step. Studies and contact sets are saved in the design.
+To find where bodies collide or come too close over a study's steps or a
+joint's range, use Inspect › **Interference** with **Check** set to
+**Motion** ([Check a motion](modify-features.md#check-a-motion)).
 To save a study's motion as a video or as PNG images, use File › **Export
 Turntable…** with Animate **Motion Study** ([Turntable
 animation](appearances-and-rendering.md#turntable-animation)).
@@ -3017,12 +3145,16 @@ Open **Assemble › Explode…**. The Explode panel opens beside the window:
    does a step that moved bodies you move into another component: what that
    component already had stays where the view showed it. The list then
    names the body with the component it is in.
+   A step's **Note** is shown on its page in [assembly
+   instructions](outputs.md#assembly-instructions).
 4. **Play** runs the steps in order, from the design assembled to
    exploded; **Play Back** runs them back. **Previous Step** and **Next
    Step** go a step at a time, and the slider goes to any moment.
 5. To save the animation as a video or as PNG images, use File › **Export
    Turntable…** with Animate **Exploded View** ([Turntable
    animation](appearances-and-rendering.md#turntable-animation)).
+6. **Create Instructions…** makes a drawing with a page for each step
+   ([Assembly instructions](outputs.md#assembly-instructions)).
 
 The **Exploded Views** folder in the browser lists the views of a
 component. Double-click a view to show the design exploded, and again
@@ -3044,3 +3176,11 @@ View, or in the panel of a base view on the sheet. The view draws the
 components where the exploded view puts them, with the trail lines as
 thin phantom lines. Its projected, section and detail views show the
 same. Balloons and bills of materials work as on an assembled view.
+
+**Step**, under Exploded View, shows one step alone, as the design is put
+together: 1 is the exploded view's last step, which is put in place first.
+The view shows what is in place before the step in light shades with thin
+lines, and what the step adds in its colors with wide lines, with arrows to
+where it goes. What comes later is not shown. **All Steps** shows the whole
+exploded view again. The view keeps its step when you add, move or remove
+others.

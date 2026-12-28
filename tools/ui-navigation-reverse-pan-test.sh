@@ -26,6 +26,7 @@ trap 'ui_cleanup' EXIT
 export MITCAD_TEST_PREFERENCES_DONE=Return
 ui_start_display
 for run in reverse-pan:floating reverse-pan-restored:docked; do
+  ui_layout_part "$run" || continue
   script=${run%%:*}
   chrome=${run##*:}
   echo "=== $script ($chrome)"

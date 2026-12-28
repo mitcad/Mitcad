@@ -120,9 +120,12 @@ export UI_SCREEN_HEIGHT=${UI_SCREEN_HEIGHT:-1200}
 source "$(dirname "$0")/ui-test-lib.sh"
 
 DIR=${1:?usage: tools/ui-icon-review-look.sh <dir>}
-mkdir -p "$DIR/scripts" "$DIR/work"
+mkdir -p "$DIR/scripts"
 DIR=$(cd "$DIR" && pwd)
-WORK=$DIR/work
+# The design's project: <dir>/work, kept for the next run, or the folder the
+# picture tests give (ICON_REVIEW_WORK, mitcad#7444).
+WORK=${ICON_REVIEW_WORK:-$DIR/work}
+mkdir -p "$WORK"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
 ui_clear_design_locks "$WORK"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
@@ -501,7 +504,7 @@ picture() {
       echo "screenshot-command-icons '$DIR/$state-family-insert-components.png'" \
         "insert.library_component insert.component insert.open_design insert.component_web insert.board"
       echo "screenshot-command-icons '$DIR/$state-family-manage-design.png'" \
-        "manage.recompute_all manage.units file.design_properties file.optimize_design"
+        "manage.recompute_all manage.units manage.export_on_save file.design_properties file.optimize_design"
     )
     part families "1280 800" "1280 800" "$steps"
     # The icons mitcad#5640's review compares (a part of its own, so that a
@@ -666,7 +669,6 @@ picture() {
     # Palette showed its Settings, the Create part below them out of sight).
     echo "reveal-widget paletteCreate"
     echo "wait-idle"
-    echo "sleep 800"
     echo "screenshot '$DIR/$state-sketch.png'"
     group_menu "$state-sketch-insert" SKETCH/INSERT
     echo "mark"
@@ -695,7 +697,6 @@ picture() {
   if grep -q "^Start page shown" "$UI_LOG"; then
     xdotool mousemove 5000 5000
     ui_sync
-    sleep 1
     if xwd -id "$UI_WINDOW" -silent > "$WORK/start-page.xwd" &&
       python3 "$(dirname "$0")/xwd2png.py" "$WORK/start-page.xwd" "$DIR/$state-start-page.png"; then
       echo "ok   $DIR/$state-start-page.png"

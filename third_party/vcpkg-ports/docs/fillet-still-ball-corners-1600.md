@@ -254,12 +254,11 @@ result fails on the cylinder's side.
   `geometry/tests/port/p4585-two-roundings-meeting-on-one-resting-ball.cpp`
   (`geometry.port.4585`): a bar with a round notch, the notch's corner
   edges rounded with r, its top outline chamfered (a plane and a cone),
-  then the chamfer's foot rounded with r (2 with a notch of 2 and a chamfer
-  of 1.9, 1.5 with 2.5 and 1.5), one notch corner and both, the edges given
-  each way round: valid and closed, at each corner one face on the ball's
-  sphere as large as the side's piece when the side is rounded alone, the
-  corner's cylinder ending at the ball's equator, the mitre's end at the
-  point nearest the middle of the ball's contacts, the patch tangent to the
+  then the chamfer's foot rounded with r (2 with a notch of 2 and a chamfer of
+  1.9), one notch corner and both, the edges given each way round: valid and
+  closed, at each corner one face on the ball's sphere as large as the side's
+  piece when the side is rounded alone, the corner's cylinder ending at the
+  ball's equator, the mitre's end at the point nearest the middle of the ball's contacts, the patch tangent to the
   sphere, the same change of volume both ways. Without 4585 the rounding
   throws. The OCCT lab's case
   `4585-notch-corners-chamfer-foot-on-one-ball` builds the same bar.

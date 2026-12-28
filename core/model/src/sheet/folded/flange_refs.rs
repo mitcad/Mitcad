@@ -24,6 +24,12 @@
 //!   one place (a point square to the edge, the place an edge comes
 //!   nearest to it, the place a plane cuts it); the wall runs between the
 //!   two, as a width from the middle of the edge gives it.
+//!
+//! A derived part's mount frame is read as a point, its origin; a joint
+//! origin as its plane, or as a point where the flange says so
+//! (`length.to_point`, the width's `from_point` and `to_point`,
+//! mitcad#6945): Convert to Features puts a joint origin in a frame's
+//! place, and the flange keeps its size.
 
 use std::f64::consts::{PI, TAU};
 
@@ -50,7 +56,12 @@ enum Picked {
     Plane { origin: V3, normal: V3 },
 }
 
-fn picked<K: Kernel>(ctx: &mut EvalContext<'_, K>, r: &GeomRef) -> Result<Picked, String> {
+/// The pick `r`; with `as_point` a joint origin is a point, its origin.
+fn picked<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    r: &GeomRef,
+    as_point: bool,
+) -> Result<Picked, String> {
     let as_plane = |ctx: &mut EvalContext<'_, K>| -> Result<Picked, String> {
         let p = ctx.plane(r)?;
         Ok(Picked::Plane {
@@ -72,6 +83,7 @@ fn picked<K: Kernel>(ctx: &mut EvalContext<'_, K>, r: &GeomRef) -> Result<Picked
             DatumKind::Point => Ok(Picked::Point(ctx.point(r)?)),
         },
         GeomRef::Datum(uid) => Ok(match ctx.datum(*uid)? {
+            Datum::Plane(p) if as_point => Picked::Point(p.origin),
             Datum::Plane(p) => Picked::Plane {
                 origin: p.origin,
                 normal: p.normal(),
@@ -103,9 +115,13 @@ pub(super) fn resolved<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
 ) -> Result<Option<SheetFlangeDef<f64>>, String> {
     let between = match &d.width {
-        Some(SheetFlangeWidth::Between { from, to, root }) => {
-            Some((from.clone(), to.clone(), *root))
-        }
+        Some(SheetFlangeWidth::Between {
+            from,
+            to,
+            from_point,
+            to_point,
+            root,
+        }) => Some(((from.clone(), *from_point), (to.clone(), *to_point), *root)),
         _ => None,
     };
     if d.length.to.is_none() && d.angle_from.is_none() && between.is_none() {
@@ -139,13 +155,14 @@ pub(super) fn resolved<K: Kernel>(
         out.angle_from = None;
     }
     if let Some(reference) = &d.length.to {
-        let pick = picked(ctx, reference)?;
+        let pick = picked(ctx, reference, d.length.to_point)?;
         out.length.value = length_to(&pick, &frame, &out, &rules)?;
         out.length.to = None;
+        out.length.to_point = false;
     }
-    if let Some((from, to, root)) = between {
-        let a = along_edge(&picked(ctx, &from)?, &frame)?;
-        let b = along_edge(&picked(ctx, &to)?, &frame)?;
+    if let Some(((from, from_point), (to, to_point), root)) = between {
+        let a = along_edge(&picked(ctx, &from, from_point)?, &frame)?;
+        let b = along_edge(&picked(ctx, &to, to_point)?, &frame)?;
         out.width = Some(between_width(a, b, frame.width, root)?);
     }
     Ok(Some(out))

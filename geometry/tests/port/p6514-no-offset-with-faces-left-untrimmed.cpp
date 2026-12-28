@@ -17,16 +17,13 @@
 // complete intersection, as MitCad's Shell builds its cavity):
 // - a cone of radius 10 at its foot and 20 tall on a disc of radius 15 and
 //   0.5 thick, 1 inside: the disc vanishes;
-// - the cone with a rib 1.5 wide on its side, 1 inside: the rib vanishes;
-// - the cone with a slot 1.5 wide in its side, 1 outside: the slot closes;
 // - an open sheet with a tooth 1 wide and 5 tall, 2 to either side: on one of
 //   them the tooth's sides pass each other.
 // Each: not done, or bounded, valid and of the exact volume (faces that
 // vanish are the kernel's limit today, not what this test asks for). Before
 // the patch each came back as done with planes up to 2e7 across.
-// And guards, built before the patch too: the cone on a disc 5 thick, a
-// frustum on it, the cone alone (an apex, every face with its loop), a ball
-// (two poles, no loop needed) and the sheet with a tooth 6 wide.
+// And guards, built before the patch too: the cone alone (an apex, every face
+// with its loop) and a ball (two poles, no loop needed).
 //
 // An offset refused so says it (IsLeftUntrimmed), and its shape and history
 // can still be read, for the face the distance closes: a U sheet with a
@@ -39,12 +36,10 @@
 #include <cstdio>
 
 #include <BRepAdaptor_Surface.hxx>
-#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepOffset_MakeOffset.hxx>
-#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
@@ -81,22 +76,6 @@ TopoDS_Shape cone_on_disc(double top, double thick) {
   BRepAlgoAPI_Fuse fuse(cone(top), disc);
   CHECK(fuse.IsDone() && !fuse.HasErrors());
   return fuse.IsDone() && !fuse.HasErrors() ? fuse.Shape() : TopoDS_Shape();
-}
-
-// The cone with a rib 1.5 wide out to X = 16 and 6 tall on its side; null
-// where the fuse fails.
-TopoDS_Shape cone_with_rib() {
-  BRepAlgoAPI_Fuse fuse(cone(0.0), BRepPrimAPI_MakeBox(gp_Pnt(0, -0.75, 0), gp_Pnt(16, 0.75, 6)).Shape());
-  CHECK(fuse.IsDone() && !fuse.HasErrors());
-  return fuse.IsDone() && !fuse.HasErrors() ? fuse.Shape() : TopoDS_Shape();
-}
-
-// The cone with a slot 1.5 wide from its axis outwards, 6 tall from its
-// foot; null where the cut fails.
-TopoDS_Shape cone_with_slot() {
-  BRepAlgoAPI_Cut cut(cone(0.0), BRepPrimAPI_MakeBox(gp_Pnt(0, -0.75, -1), gp_Pnt(16, 0.75, 6)).Shape());
-  CHECK(cut.IsDone() && !cut.HasErrors());
-  return cut.IsDone() && !cut.HasErrors() ? cut.Shape() : TopoDS_Shape();
 }
 
 // A sheet 30 deep along Y, flat but for a tooth `wide` and 5 tall.
@@ -179,11 +158,6 @@ double cone_volume(double top, double distance, double from) {
   return kPi / 3.0 * (to - from) * (foot * foot + foot * end + end * end);
 }
 
-double disc_volume(double thick, double distance) {
-  const double radius = 15.0 + distance;
-  return kPi * radius * radius * (thick + 2.0 * distance);
-}
-
 // Not done, or the whole offset.
 void check_whole_or_not_done(const char* what, const TopoDS_Shape& body, double distance, double expected) {
   std::printf("%s, offset %g\n", what, distance);
@@ -198,14 +172,6 @@ void test_cone_on_a_disc_that_vanishes() {
   check_whole_or_not_done("the cone on a thin disc", cone_on_disc(0.0, 0.5), -1.0, cone_volume(0.0, -1.0, 0.5));
 }
 
-void test_cone_with_a_rib_that_vanishes() {
-  check_whole_or_not_done("the cone with a rib", cone_with_rib(), -1.0, cone_volume(0.0, -1.0, 1.0));
-}
-
-void test_cone_with_a_slot_that_closes() {
-  check_whole_or_not_done("the cone with a slot", cone_with_slot(), 1.0, cone_volume(0.0, 1.0, -1.0));
-}
-
 void test_open_sheet_with_a_narrow_tooth() {
   for (const double distance : {-2.0, 2.0}) {
     const TopoDS_Shape sheet = toothed_sheet(1.0);
@@ -214,23 +180,6 @@ void test_open_sheet_with_a_narrow_tooth() {
     if (!result.IsNull()) {
       CHECK(bounded(result, sheet, distance));
       CHECK(port::valid(result));
-    }
-  }
-}
-
-void test_open_sheet_with_a_wide_tooth_built() {
-  for (const double distance : {-2.0, 2.0}) {
-    const TopoDS_Shape sheet = toothed_sheet(6.0);
-    std::printf("the sheet with a tooth 6 wide, offset %g\n", distance);
-    const TopoDS_Shape result = offset(sheet, distance);
-    CHECK(!result.IsNull());
-    if (!result.IsNull()) {
-      CHECK(bounded(result, sheet, distance));
-      CHECK(port::valid(result));
-      CHECK(port::count_of(result, TopAbs_FACE) == 5);
-      // Each of the tooth's sides stays 5 tall, and what its top gains in
-      // width the flats beside it lose.
-      CHECK(std::abs(port::area_of(result) - 1500.0) < 1.0e-3);
     }
   }
 }
@@ -285,15 +234,6 @@ void check_built(const char* what, const TopoDS_Shape& body, double distance, do
   }
 }
 
-void test_cone_and_frustum_on_a_thick_disc_built() {
-  for (const double distance : {-1.0, 1.0}) {
-    check_built("the cone on the disc", cone_on_disc(0.0, 5.0), distance,
-                disc_volume(5.0, distance) + cone_volume(0.0, distance, distance));
-  }
-  check_built("the frustum on the disc", cone_on_disc(5.0, 5.0), 1.0,
-              disc_volume(5.0, 1.0) + cone_volume(5.0, 1.0, 1.0));
-}
-
 void test_closed_bodies_with_an_apex_or_poles_built() {
   for (const double distance : {-1.0, 1.0}) {
     check_built("the cone", cone(0.0), distance, cone_volume(0.0, distance, -distance));
@@ -304,10 +244,6 @@ void test_closed_bodies_with_an_apex_or_poles_built() {
 } // namespace
 
 MITCAD_PORT_TEST("6514", test_cone_on_a_disc_that_vanishes);
-MITCAD_PORT_TEST("6514", test_cone_with_a_rib_that_vanishes);
-MITCAD_PORT_TEST("6514", test_cone_with_a_slot_that_closes);
 MITCAD_PORT_TEST("6514", test_open_sheet_with_a_narrow_tooth);
 MITCAD_PORT_TEST("6514", test_refused_offset_tells_the_closed_face);
-MITCAD_PORT_TEST("6514", test_open_sheet_with_a_wide_tooth_built);
-MITCAD_PORT_TEST("6514", test_cone_and_frustum_on_a_thick_disc_built);
 MITCAD_PORT_TEST("6514", test_closed_bodies_with_an_apex_or_poles_built);

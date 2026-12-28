@@ -504,6 +504,20 @@ pub(crate) fn evaluate<K: Kernel>(
     )
 }
 
+/// What a folding of the body starts from beside its Flat Pattern
+/// (mitcad#6759, [`super::folding`]): its sheet as it is folded at the
+/// marker, its thickness, and where the Fixed Face of `def` lies.
+pub(crate) fn folded_sheet<K: Kernel>(
+    kernel: &K,
+    result: &Recomputed<K::Shape>,
+    body: BodyUid,
+    def: &FlatPatternDef,
+    words: &FeatureWords<'_>,
+) -> Result<(SheetState, f64, Option<[f64; 3]>), FlatFailure> {
+    let (state, thickness, _) = current(result, body, words)?;
+    Ok((state, thickness, picked_point(kernel, result, body, def)))
+}
+
 /// Where the Fixed Face of `def` lies (mitcad#5792): the point of the face
 /// nearest its centroid, on the body at the marker. None without a face,
 /// or for a face the body no longer has (the chart's own frame is taken).
@@ -1354,6 +1368,25 @@ impl<S> FlatPattern<S> {
             }));
         }
         Err("the point is not on the sheet's material".into())
+    }
+
+    /// The body point of a flat position on the front surface of a wall or
+    /// a bend the caller knows it is on (the Manufacturing Check,
+    /// mitcad#7292: many points, each looked up once by its own outlines);
+    /// None for a pattern laid flat by triangulation.
+    pub fn front_point(
+        &self,
+        current: &SheetState,
+        domain: SheetDomainRef,
+        flat: [f64; 2],
+    ) -> Option<[f64; 3]> {
+        if self.developed.approximation.is_some() {
+            return None;
+        }
+        let placed = self.domains.iter().find(|d| d.domain == domain)?;
+        let patch = current.charts.iter().find(|p| p.domain == domain)?;
+        let uv = inverse(placed.to_flat).point(flat);
+        Some(chart_point(&patch.embedding, uv, 0.0, self.thickness))
     }
 }
 

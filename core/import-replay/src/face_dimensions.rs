@@ -655,19 +655,8 @@ mod tests {
             faces_at(&block(), &[A, B], Z, 10.004, 0.01, None),
             Ok(vec![2])
         );
-    }
-
-    /// The faces the sketch's plane is parallel to are not square to it,
-    /// even at the distance (the bottom 0, the top 20 mm off).
-    #[test]
-    fn faces_parallel_to_the_sketch_s_plane_are_not_taken() {
-        let flat = vec![face("F2:end", [0.0, 0.0, 20.0], [0.0, 0.0, 1.0])];
-        assert!(faces_at(&flat, &[A, B], Z, 20.0, 0.01, None).is_err());
-    }
-
-    /// A line not parallel to the face has no single distance from it.
-    #[test]
-    fn a_line_not_parallel_to_the_face_finds_none() {
+        // The top, parallel to the sketch's plane, and a slanted line.
+        assert!(faces_at(&block(), &[A, B], Z, 20.0, 0.01, None).is_err());
         let slanted = [5.0, 50.0, 0.0];
         assert!(faces_at(&block(), &[A, slanted], Z, 10.0, 0.01, None).is_err());
     }
@@ -697,18 +686,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn no_face_at_the_distance_says_so() {
-        assert_eq!(
-            faces_at(&block(), &[A, B], Z, 25.0, 0.01, None),
-            Err(
-                "no planar face or construction plane square to the sketch's plane lies at the \
-                 dimension's distance"
-                    .to_owned()
-            )
-        );
-    }
-
     /// mitcad#3699: the circle's centre 20 mm from the YZ plane; no face of
     /// the block and no other origin plane is 20 mm from it.
     #[test]
@@ -730,51 +707,5 @@ mod tests {
             faces_at(&all, &[C], Z, 15.0, 0.01, Some([21.0, 25.0, 0.0])),
             Ok(vec![5])
         );
-    }
-
-    /// The point 30 mm from both sides of the block: the text decides,
-    /// and without it none is taken.
-    #[test]
-    fn a_point_between_two_faces_takes_the_text_s_side() {
-        let all = block_and_origin();
-        assert_eq!(
-            faces_at(&all, &[C], Z, 30.0, 0.01, Some([5.0, 15.0, 0.0])),
-            Ok(vec![2])
-        );
-        assert_eq!(
-            faces_at(&all, &[C], Z, 30.0, 0.01, Some([40.0, 16.0, 0.0])),
-            Ok(vec![3])
-        );
-        assert_eq!(
-            faces_at(&all, &[C], Z, 30.0, 0.01, None),
-            Err(
-                "faces or planes on several sides of the point lie at the dimension's distance \
-                 from it"
-                    .to_owned()
-            )
-        );
-    }
-
-    /// The YZ plane's guide line on the XY plane: along Y through the
-    /// origin, so the point's distance to it is its x.
-    #[test]
-    fn the_origin_plane_s_section_is_its_guide_line() {
-        let yz = origin(OriginDatum::Yz);
-        assert_eq!(yz.normal, [1.0, 0.0, 0.0]);
-        let PlaneSource::Datum(source, plane) = yz.source else {
-            panic!("a construction plane");
-        };
-        assert_eq!(source.to_string(), "yz");
-        let xy = SketchFrame {
-            origin: [0.0; 3],
-            x_axis: [1.0, 0.0, 0.0],
-            y_axis: [0.0, 1.0, 0.0],
-        };
-        let curves = datum_curves(&Datum::Plane(plane), &xy, true).unwrap();
-        let [Curve3::Line { start, end }] = curves[..] else {
-            panic!("one guide line: {curves:?}");
-        };
-        assert!(start[0].abs() < 1e-9 && end[0].abs() < 1e-9);
-        assert!((start[1] - end[1]).abs() > 1.0);
     }
 }

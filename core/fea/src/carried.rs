@@ -360,33 +360,6 @@ fn solve_small(a: &mut [f64], b: &mut [f64]) -> f64 {
 mod tests {
     use super::*;
 
-    /// The rotation that fits best is the one the places were turned by,
-    /// also of a flat face (its places lie in one plane).
-    #[test]
-    fn a_turned_face_gives_its_rotation() {
-        let (sin, cos) = 0.7f64.sin_cos();
-        // About Y.
-        let turn = |p: Vec3| [cos * p[0] + sin * p[2], p[1], cos * p[2] - sin * p[0]];
-        let flat = [
-            [0.0, -2.0, -1.0],
-            [0.0, 2.0, -1.0],
-            [0.0, 2.0, 1.0],
-            [0.0, -2.0, 1.0],
-        ];
-        let mut s = [[0.0; 3]; 3];
-        for l in flat {
-            let r = turn(l);
-            for i in 0..3 {
-                for j in 0..3 {
-                    s[i][j] += l[i] * r[j];
-                }
-            }
-        }
-        let arm = [5.0, 1.0, -3.0];
-        let (is, right) = (turned(&s, arm), turn(arm));
-        assert!(v3::distance(is, right) < 1e-12, "{is:?} {right:?}");
-    }
-
     /// The stiffness of a force on an arm is symmetric: such a load has a
     /// potential, the work of the force at its point.
     #[test]

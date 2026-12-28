@@ -16,8 +16,7 @@
 # of the changer's moves are clear, as the first was not checked
 # (mitcad#6865).
 #
-# Runs headless on Xvfb (see ui-test-lib.sh). UI_SHOTS=dir keeps the
-# picture of the window that holds the program.
+# Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-post-gate-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -40,7 +39,6 @@ for _ in $(seq 1 1000); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
   sleep 0.2
 done
-[ -z "${UI_SHOTS:-}" ] || cp "$WORK"/*.png "$UI_SHOTS"/
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "CAM post gate driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'TestDriver: done' "Post Process held, Cancel, Show in Simulate, Write Anyway, a clean post, a held tool change and one not checked whole"

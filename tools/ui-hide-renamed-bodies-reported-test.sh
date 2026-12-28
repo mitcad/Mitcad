@@ -32,9 +32,8 @@ for candidate in "${MITCAD_MITCAD_REPORTED:-/nonexistent}"/github-1430/*.mitcad;
   [ -f "$candidate" ] && [ "$(content_id "$candidate")" = ea05c23d ] && { reported=$candidate; break; }
 done
 if [ -z "$reported" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/github-1430)"
-  echo "PASS: UI hiding and showing renamed bodies of the reported assembly (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files is not here (MITCAD_MITCAD_REPORTED/github-1430)"
+  exit 77
 fi
 
 mkdir -p "$root/build"

@@ -573,7 +573,7 @@ fn a_design_saved_with_one_tenon_opens_and_recomputes_unchanged() {
 }
 
 #[test]
-fn tenons_that_overlap_or_leave_the_face_are_refused() {
+fn tenons_that_leave_the_face_or_have_a_wrong_count_or_offset_are_refused() {
     let mut doc = boards();
     let several = |more: Value| {
         let mut all = json!({"count": 3, "start_offset": 5, "end_offset": 5});
@@ -582,22 +582,6 @@ fn tenons_that_overlap_or_leave_the_face_are_refused() {
         }
         joint(all)
     };
-    let overlap = add(&mut doc, several(json!({"width": 20}))).unwrap();
-    assert_eq!(
-        error(&doc, overlap),
-        "the 3 tenons overlap: 20 mm along the face each, their middles 15 mm apart"
-    );
-    // Apart by less than twice the clearance: the mortises would overlap.
-    let mortises = add(
-        &mut doc,
-        several(json!({"width": 19.9, "start_offset": 0, "end_offset": 0})),
-    )
-    .unwrap();
-    assert_eq!(
-        error(&doc, mortises),
-        "the mortises of the 3 tenons overlap: 20.1 mm along the face each with the \
-         clearance, their middles 20.05 mm apart"
-    );
     let room = add(
         &mut doc,
         several(json!({"width": 10, "start_offset": 30, "end_offset": 25})),

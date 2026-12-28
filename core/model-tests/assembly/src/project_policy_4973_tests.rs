@@ -337,7 +337,7 @@ fn own_presets_of_the_user_are_applied_renamed_and_deleted() {
     assert_eq!(answer["policy"]["own_preset"], "Closed assembly");
     assert_eq!(answer["policy"]["reference_others"], false);
     assert_eq!(answer["policy"]["components"], true);
-    // The policy query lists it with what it would conflict with.
+    // The policy query lists it as the user's own.
     let report = query(&doc, json!({"query": "policy", "component": component}));
     let own = report["presets"]
         .as_array()
@@ -382,4 +382,6 @@ fn own_presets_of_the_user_are_applied_renamed_and_deleted() {
     assert!(start_preset("Sealed assembly", None).is_none());
     let report = query(&doc, json!({"query": "policy", "component": component}));
     assert_eq!(report["policy"]["own_preset"], Value::Null);
+    assert_eq!(report["policy"]["reference_others"], false, "{report}");
+    assert_eq!(report["policy"]["sketches"], false, "{report}");
 }

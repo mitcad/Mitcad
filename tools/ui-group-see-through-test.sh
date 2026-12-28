@@ -112,11 +112,14 @@ open_row() {
   ui_expect_new "$2 at " "$1 opened"
 }
 
-# set_all ROW: Set All to Transparent chosen on the row's menu.
+# set_all ROW: Set All to Transparent chosen on the row's menu; a placed
+# component's has it in In the View (mitcad#7392).
 set_all() {
+  local submenu=()
+  [[ "$1" =~ ^Root/[^/]+:[0-9]+$ ]] && submenu=("In the View")
   ui_step "right-click $1"                 ui_click_logged "Browser $1" 3
   ui_expect_new "Context menu: " "$1's menu"
-  ui_step "Set All to Transparent"         ui_menu_choose "Set All to Transparent"
+  ui_step "Set All to Transparent"         ui_menu_choose "${submenu[@]}" "Set All to Transparent"
 }
 
 # checked_again ROW: the row's menu opened again has the box checked.
@@ -204,3 +207,5 @@ tail -n +$((${UI_MARK:-0} + 1)) "$UI_LOG" | grep -qE 'Context menu checked: (.* 
 echo "ok   Block2's own Transparent still unchecked"
 ui_step "Escape (close the menu)"        ui_key Escape
 ui_step "Escape (clear the selection)"   ui_key Escape
+
+ui_finish "group see-through"

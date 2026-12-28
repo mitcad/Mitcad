@@ -30,7 +30,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-project-design-drop.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-project-design-drop.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export HOME=$work/home
 mkdir -p "$HOME"
@@ -92,9 +92,11 @@ ui_expect_log 'TestDriver: done' 'Floating: inserted linked and as a copy where 
 
 echo "--- 2. Docked: the project Lab"
 UI_MARK=0 # a new log
-MITCAD_TEST_PROJECT=Lab ui_start_app --ui=qt --no-mcp --no-recovery --no-native-dialogs --chrome=docked \
-  --open "$MITCAD_PROJECTS_DIR/Lab/assembly.mitcad"
-wait_driver 'Docked'
-ui_expect_log 'TestDriver: done' 'Docked: inserted linked and as a copy where dropped, the drop waited for Extrude, links back refused'
+if ui_layout_part docked; then
+  MITCAD_TEST_PROJECT=Lab ui_start_app --ui=qt --no-mcp --no-recovery --no-native-dialogs --chrome=docked \
+    --open "$MITCAD_PROJECTS_DIR/Lab/assembly.mitcad"
+  wait_driver 'Docked'
+  ui_expect_log 'TestDriver: done' 'Docked: inserted linked and as a copy where dropped, the drop waited for Extrude, links back refused'
+fi
 
 ui_finish 'UI project design drop'

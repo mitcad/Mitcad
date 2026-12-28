@@ -1,0 +1,24 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Boundary Surface leaving a mirror plane at right angles (mitcad#6981) for tools/ui-scripts/boundary-normal-plane.mitcad-ui. The report's curves: Sketch1 (F1) on XZ a spline c1, Plane1 (F2) 60 mm off XZ, Sketch2 (F3) on it a spline c1, higher. Beside them a loop: Sketch3 (F4) on XZ an arc c4 over a chord of 60 mm, 15 high, and Sketch4 (F5) on XY the half circle c4 between its ends."},
+  {"cmd": "sketch.create", "plane": "xz"},
+  {"cmd": "sketch.spline", "sketch": "F1", "points": [[0, 0], [30, 15], [60, 0]]},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xz", "distance": 60}}},
+  {"cmd": "sketch.create", "plane": "F2"},
+  {"cmd": "sketch.spline", "sketch": "F3", "points": [[0, 0], [30, 25], [60, 0]]},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xz", "entities": [
+    {"id": "p1", "type": "point", "at": [130, -22.5], "fixed": true},
+    {"id": "p2", "type": "point", "at": [160, 0], "fixed": true},
+    {"id": "p3", "type": "point", "at": [100, 0], "fixed": true},
+    {"id": "c4", "type": "arc", "center": "p1", "start": "p2", "end": "p3"}]}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [130, 0], "fixed": true},
+    {"id": "p2", "type": "point", "at": [160, 0], "fixed": true},
+    {"id": "p3", "type": "point", "at": [100, 0], "fixed": true},
+    {"id": "c4", "type": "arc", "center": "p1", "start": "p2", "end": "p3"}]}},
+  {"comment": "What the UI script makes, as the model takes it: both build."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "boundary_surface",
+    "u": [{"sketch": "F1", "curves": ["c1"], "continuity": "g1", "normal_to": "xz"}, {"sketch": "F3", "curves": ["c1"]}]}}},
+  {"preview": {"cmd": "add_feature", "def": {"type": "boundary_surface", "boundary": [
+    {"sketch": "F4", "curves": ["c4"], "chain": true, "continuity": "g1", "normal_to": "xz"},
+    {"sketch": "F5", "curves": ["c4"], "chain": true}]}}}
+]

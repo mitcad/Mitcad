@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "SketchCurvePicks.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <optional>
 
@@ -143,6 +144,36 @@ std::optional<QHash<QString, QString>> planarTypesOf(const QString& uid, const C
   return types;
 }
 
+// A row of the `spatial_profiles` query as the loop it lists.
+CommandContext::SpatialLoop loopOfRow(const QJsonObject& row) {
+  return {row.value(QStringLiteral("profile_curves")).toArray().at(0).toObject(),
+          row.value(QStringLiteral("frame")).toObject()};
+}
+
+// The loops of a 3D sketch out of its sketch plane by profile name, from one
+// `spatial_profiles` query for each state of the model (mitcad#7383); none
+// when the model cannot say, which is asked again.
+std::optional<QHash<QString, CommandContext::SpatialLoop>> loopsOf(const QString& uid, const CommandContext& context) {
+  if (const std::optional<QHash<QString, CommandContext::SpatialLoop>>& known = context.sketchFacts(uid).loops) {
+    return known;
+  }
+  QHash<QString, CommandContext::SpatialLoop> loops;
+  try {
+    const QJsonArray rows =
+        context
+            .query({{QStringLiteral("query"), QStringLiteral("spatial_profiles")}, {QStringLiteral("sketch"), uid}})
+            .toArray();
+    for (const QJsonValue& value : rows) {
+      const QJsonObject row = value.toObject();
+      loops.insert(row.value(QStringLiteral("region")).toString(), loopOfRow(row));
+    }
+  } catch (const std::exception&) {
+    return std::nullopt; // the model is busy
+  }
+  context.sketchFacts(uid).loops = loops;
+  return loops;
+}
+
 // Geometry from outside the sketch, which neither a path nor a wall takes.
 bool isReference(const CommandContext::SpatialCurves& curves, const QString& id) {
   return curves.types.value(id) == QStringLiteral("reference");
@@ -219,6 +250,77 @@ QString planeCurveRefusal(const SelectionItem& item, const CommandContext& conte
   return QObject::tr("This curve of %1 does not lie in its sketch plane: walls and surfaces grow from a 3D "
                      "sketch's curves in its sketch plane.")
       .arg(curves->name);
+}
+
+std::optional<CommandContext::SpatialLoop> spatialLoopOf(const SelectionItem& item, const CommandContext& context) {
+  if (item.kind != SelectKind::Profile) {
+    return std::nullopt;
+  }
+  // While a job computes the model, what was last read: the panel looks at
+  // its rows then too (a drag let go, a value box closed), and the document
+  // is the job's (docs/architecture.md, "Background computation").
+  auto& last = context.lastSpatialLoops();
+  if (!context.modelBusy()) {
+    const auto loops = isSpatialSketch(item.owner, context) ? loopsOf(item.owner, context) : std::nullopt;
+    if (loops) {
+      last.insert(item.owner, *loops);
+    } else {
+      last.remove(item.owner);
+    }
+  }
+  const auto loops = last.constFind(item.owner);
+  if (loops == last.cend() || !loops->contains(item.name)) {
+    return std::nullopt;
+  }
+  return loops->value(item.name);
+}
+
+bool holdsSpatialLoop(const Selection& items, const CommandContext& context) {
+  return std::any_of(items.begin(), items.end(),
+                     [&context](const SelectionItem& item) { return spatialLoopOf(item, context).has_value(); });
+}
+
+std::optional<Selection> spatialLoopItems(const QJsonValue& entries, const CommandContext& context) {
+  const QJsonArray saved = entries.toArray();
+  if (saved.size() != 1 ||
+      !isSpatialSketch(saved.at(0).toObject().value(QStringLiteral("sketch")).toString(), context)) {
+    return std::nullopt;
+  }
+  Selection items;
+  try {
+    const QJsonArray rows = context
+                                .query({{QStringLiteral("query"), QStringLiteral("spatial_profiles")},
+                                        {QStringLiteral("profile_curves"), saved}})
+                                .toArray();
+    for (const QJsonValue& value : rows) {
+      const QJsonObject row = value.toObject();
+      const QString sketch = row.value(QStringLiteral("sketch")).toString();
+      const QString region = row.value(QStringLiteral("region")).toString();
+      items.append({SelectKind::Profile, sketch, region, QStringLiteral("plane")});
+      // Known to the panel's rows also while the edit's first job runs.
+      context.lastSpatialLoops()[sketch].insert(region, loopOfRow(row));
+    }
+  } catch (const std::exception&) {
+    return std::nullopt; // the model says what is wrong with it
+  }
+  return items.isEmpty() ? std::nullopt : std::optional<Selection>(items);
+}
+
+QString profileCurveRefusal(const SelectionItem& item, const CommandContext& context) {
+  const QString refused = planeCurveRefusal(item, context);
+  if (refused.isEmpty()) {
+    return refused;
+  }
+  const std::optional<CommandContext::SpatialCurves> curves = spatialCurvesOf(item.owner, context);
+  if (const auto loops = curves ? loopsOf(item.owner, context) : std::nullopt) {
+    for (const CommandContext::SpatialLoop& loop : *loops) {
+      if (loop.entry.value(QStringLiteral("curves")).toArray().contains(QJsonValue(item.name))) {
+        return QObject::tr("This curve of %1 bounds a profile out of its sketch plane: click inside the profile.")
+            .arg(curves->name);
+      }
+    }
+  }
+  return refused;
 }
 
 // A line, an arc or a spline is a piece in any sketch: no query for those

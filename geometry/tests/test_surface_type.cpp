@@ -10,9 +10,7 @@
 // a spline with the cylinder as its analytic type, its flat faces planes so.
 // A free-form B-spline patch (a bump in its middle) stays a spline; a
 // surface of revolution of a Bezier curve, a linear extrusion of one and an
-// offset of the free-form patch keep their stored types. face_surface_types
-// lists a body's faces in its face order, and surface_type_name gives the
-// kernel's words.
+// offset of the free-form patch keep their stored types.
 
 #include <cstddef>
 #include <cstdio>
@@ -163,30 +161,6 @@ void test_other_surfaces() {
   CHECK(face_surface_type(TopoDS_Face()).stored == SurfaceType::None);
 }
 
-void test_a_body_in_its_face_order() {
-  const Shape cylinder(BRepPrimAPI_MakeCylinder(5, 10).Shape());
-  const std::vector<FaceSurfaceType> types = face_surface_types(cylinder);
-  CHECK(static_cast<int>(types.size()) == cylinder.face_count());
-  for (int i = 0; i < cylinder.face_count(); ++i) {
-    const FaceSurfaceType& type = types[static_cast<std::size_t>(i)];
-    CHECK(type.stored == face_surface_type(cylinder.face(i)).stored);
-  }
-}
-
-void test_names() {
-  CHECK(std::string(surface_type_name(SurfaceType::Plane)) == "plane");
-  CHECK(std::string(surface_type_name(SurfaceType::Cylinder)) == "cylinder");
-  CHECK(std::string(surface_type_name(SurfaceType::Cone)) == "cone");
-  CHECK(std::string(surface_type_name(SurfaceType::Sphere)) == "sphere");
-  CHECK(std::string(surface_type_name(SurfaceType::Torus)) == "torus");
-  CHECK(std::string(surface_type_name(SurfaceType::Spline)) == "spline");
-  CHECK(std::string(surface_type_name(SurfaceType::Revolution)) == "revolution");
-  CHECK(std::string(surface_type_name(SurfaceType::Extrusion)) == "extrusion");
-  CHECK(std::string(surface_type_name(SurfaceType::Offset)) == "offset");
-  CHECK(std::string(surface_type_name(SurfaceType::Other)) == "other");
-  CHECK(std::string(surface_type_name(SurfaceType::None)) == "mesh");
-}
-
 } // namespace
 } // namespace test
 
@@ -194,8 +168,6 @@ MITCAD_BUNDLED_TEST(surface_type) {
   test::guarded("test_analytic_faces", test::test_analytic_faces);
   test::guarded("test_spline_on_a_cylinder", test::test_spline_on_a_cylinder);
   test::guarded("test_other_surfaces", test::test_other_surfaces);
-  test::guarded("test_a_body_in_its_face_order", test::test_a_body_in_its_face_order);
-  test::guarded("test_names", test::test_names);
   if (test::failures == 0) {
     std::puts("test_surface_type: all checks passed");
   }

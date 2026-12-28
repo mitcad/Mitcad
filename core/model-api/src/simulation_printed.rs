@@ -10,16 +10,17 @@ use serde_json::{Value, json};
 use super::ApiError;
 use super::print::PrintLocal;
 use super::simulation::CheckQuery;
+use super::simulation_lightest::lightest_json;
 use mitcad_fea::printed::{PrintLayout, PrintedResults, PrintedSafety};
 use mitcad_fea::store::StoredResults;
-use mitcad_fea::topology::infill::{InfillResults, TrialOutcome};
+use mitcad_fea::topology::infill::{InfillResults, TrialOutcome, UniformInfill};
 use mitcad_model::ids::BodyUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::print_analysis::{self, EstimateSettings};
 use mitcad_model::print_keys::Value as PrintValue;
 use mitcad_model::print_time::{PrintSpeeds, extrusion_time};
 use mitcad_model::simulation::printed::{PrintSource, printed_material_problems};
-use mitcad_model::simulation::{SimulationStudy, StudyKind};
+use mitcad_model::simulation::{SimulationStudy, StudyBody, StudyKind};
 use mitcad_model::{Document, PrintTarget};
 
 /// The printed part of a study's results: each safety factor's lowest
@@ -65,10 +66,19 @@ pub(super) fn printed_summary(results: &StoredResults, printed: &PrintedResults)
 /// the report. The values are of quick tests at room temperature: ASA keeps
 /// 1400 of its 2600 MPa after 1000 h under load (INEOS Luran S 757R, ISO
 /// 899), and PLA bends in the heat from 58 °C, ABS from 98 °C (Polymaker's
-/// data sheets, ISO 75, 1.8 MPa).
+/// data sheets, ISO 75, 1.8 MPa). Across the layers PLA gives 40.5 MPa in
+/// Polymaker's data sheet and 21.2 MPa in BASF's (Ultrafuse PLA, ZX);
+/// Polymaker's ABS and ASA specimens were printed at 90 °C. The shear
+/// strength's 0.6 is not calibrated ([`mitcad_fea::printed::SHEAR_TO_TENSION`]).
+/// Printed PLA gyroid was twice as stiff as counted here in one set of tests
+/// (Manzur et al., BMC Biomedical Engineering, 2026, 20 %) and 2 to 6 times
+/// softer along the layers in another (Metzner et al., the same, 2022, 30 to
+/// 50 %).
 pub(super) fn notes(coarse: bool) -> Vec<&'static str> {
     let mut out = vec![
         "the strengths and the stiffness are those of a short load at room temperature: under a steady load a plastic part bends about twice as much in time and breaks at a lower load, and a warm one softens, PLA from about 55 °C",
+        "the infill's stiffness and strength are estimates from the literature: published tests of printed gyroid differ several times from each other",
+        "the strengths across the layers that come with the materials are of one maker's good prints, ABS and ASA in a chamber of 90 °C: another filament or printer can give half of that, so break a printed test piece before you rely on the layers. A layer shear strength you do not give is an estimate",
     ];
     if coarse {
         out.push(
@@ -133,6 +143,8 @@ fn optimised_json(found: &InfillResults) -> Value {
                     TrialOutcome::Solved => "solved",
                     TrialOutcome::NoInterior => "no_interior",
                     TrialOutcome::TooHeavy => "too_heavy",
+                    TrialOutcome::TooWeak => "too_weak",
+                    TrialOutcome::NotLighter => "not_lighter",
                 },
                 "chosen": solved && t.wall_loops == found.wall_loops,
                 "mean_density": solved.then(|| percent(t.mean)),
@@ -149,6 +161,7 @@ fn optimised_json(found: &InfillResults) -> Value {
     let chosen = found.chosen();
     let mut lower = Vec::new();
     let mut notes = Vec::new();
+    let compared = found.lightest.is_none();
     for (id, what, own, other) in [
         (
             "material",
@@ -163,8 +176,10 @@ fn optimised_json(found: &InfillResults) -> Value {
             uniform.layer_safety,
         ),
     ] {
-        // Not for a difference the shown values do not have.
-        if let (Some(own), Some(other)) = (own, other)
+        // Not for a difference the shown values do not have, nor for the
+        // lightest print, whose factors are held to the wanted one.
+        if compared
+            && let (Some(own), Some(other)) = (own, other)
             && own < other - 0.005
         {
             lower.push(id);
@@ -173,9 +188,37 @@ fn optimised_json(found: &InfillResults) -> Value {
             ));
         }
     }
-    if found.stopped {
+    if found.stopped && compared {
         notes.push("the search was stopped before its last wall loop count".to_owned());
     }
+    let uniform_json = |uniform: &UniformInfill| {
+        json!({
+            "wall_loops": uniform.wall_loops,
+            "density": percent(uniform.density),
+            "mass": uniform.mass,
+            "compliance": uniform.compliance,
+            "min_material_safety": uniform.material_safety,
+            "min_layer_safety": uniform.layer_safety,
+        })
+    };
+    // The lightest print that holds (mitcad#6645): its search, the study's
+    // own print and how much less plastic it takes than that and than the
+    // lightest uniform infill that holds.
+    let lightest = found.lightest.as_ref().map(|lightest| {
+        let mut out = lightest_json(&lightest.search, true, &Some::<f64>);
+        let less_than = |other: f64| {
+            chosen
+                .filter(|_| other > 0.0)
+                .map(|own| 1.0 - own.mass / other)
+        };
+        out["own"] = uniform_json(&lightest.own);
+        out["less_than_own"] = json!(less_than(lightest.own.mass));
+        out["less_than_uniform"] = json!(less_than(uniform.mass));
+        for message in out["messages"].as_array().into_iter().flatten() {
+            notes.extend(message["text"].as_str().map(str::to_owned));
+        }
+        out
+    });
     json!({
         "wall_loops": found.wall_loops,
         "stopped": found.stopped,
@@ -186,14 +229,8 @@ fn optimised_json(found: &InfillResults) -> Value {
         "compliance": compliance,
         "stiffness_gain": found.stiffness_gain(),
         "tried": tried,
-        "uniform": {
-            "wall_loops": uniform.wall_loops,
-            "density": percent(uniform.density),
-            "mass": uniform.mass,
-            "compliance": uniform.compliance,
-            "min_material_safety": uniform.material_safety,
-            "min_layer_safety": uniform.layer_safety,
-        },
+        "uniform": uniform_json(uniform),
+        "lightest": lightest,
         "lower_safety": lower,
         "notes": notes,
         "member_size": found.member_size,
@@ -262,56 +299,114 @@ impl InfillQuantity {
     }
 }
 
-/// The estimate of a study's bodies printed with `layout`, `infill` each
-/// body's mean density (0 to 1): the mass, the filament, the volume and the
-/// print time, s, as the extrusion's (none while a speed is not given).
-fn estimate_json<K: Kernel>(
-    doc: &Document<K>,
-    study: &SimulationStudy,
-    layout: &PrintLayout,
-    infill: &dyn Fn(BodyUid) -> f64,
-) -> Result<Value, String> {
-    let mut total = print_analysis::Estimate::default();
-    let mut time = Some(0.0);
-    for body in &study.bodies {
-        let path = (!body.occurrence.is_empty()).then(|| body.occurrence.0.clone());
-        let print = doc.effective_print(&PrintTarget::Body(body.body, path));
-        let filament_diameter = match print.value("filament_diameter") {
-            Some(PrintValue::Number(d)) if d > 0.0 => d,
-            _ => print_analysis::DEFAULT_FILAMENT_DIAMETER,
-        };
-        let settings = EstimateSettings {
-            line_width: layout.line_width,
-            walls: layout.wall_loops,
-            layer_height: layout.layer_height,
-            top_bottom_layers: layout.top_layers.max(layout.bottom_layers),
-            infill: infill(body.body),
-            filament_diameter,
-            price_per_kg: None,
-        };
-        let bodies = doc.print_bodies(&[body.body])?;
-        let found = bodies
-            .first()
-            .ok_or_else(|| format!("body {} is gone", body.body))?;
-        let (volume, area) = doc.print_measures(found)?;
-        let density = doc.simulation_material(study, body).density;
-        let one = print_analysis::estimate(volume, area, density, &settings);
-        total.volume += one.volume;
-        total.area += one.area;
-        total.filament_volume += one.filament_volume;
-        total.mass += one.mass;
-        total.length += one.length;
-        time = time
-            .zip(extrusion_time(&one, &settings, &PrintSpeeds::of(&print)))
-            .map(|(sum, one)| sum + one);
+/// What the estimate of a study's print takes from the document, body by
+/// body (their walls and infill are given with the estimate).
+pub(super) struct PrintedBodies(Vec<PrintedBody>);
+
+struct PrintedBody {
+    body: BodyUid,
+    settings: EstimateSettings,
+    /// mm³ and mm².
+    volume: f64,
+    area: f64,
+    /// g/cm³.
+    density: f64,
+    speeds: PrintSpeeds,
+}
+
+impl PrintedBodies {
+    /// What a study with an optimised infill needs; none for another, or
+    /// while its print is not known.
+    pub(super) fn of<K: Kernel>(doc: &Document<K>, study: &SimulationStudy) -> Option<Self> {
+        study.infill.as_ref()?;
+        let layout = doc.simulation_print(study).layout()?;
+        Self::measured(doc, study, &layout).ok()
     }
-    Ok(json!({
-        "mass": total.mass,
-        "filament_length": total.length,
-        "filament_volume": total.filament_volume,
-        "volume": total.volume,
-        "print_time": time,
-    }))
+
+    fn measured<K: Kernel>(
+        doc: &Document<K>,
+        study: &SimulationStudy,
+        layout: &PrintLayout,
+    ) -> Result<Self, String> {
+        let one = |body: &StudyBody| -> Result<PrintedBody, String> {
+            let path = (!body.occurrence.is_empty()).then(|| body.occurrence.0.clone());
+            let print = doc.effective_print(&PrintTarget::Body(body.body, path));
+            let filament_diameter = match print.value("filament_diameter") {
+                Some(PrintValue::Number(d)) if d > 0.0 => d,
+                _ => print_analysis::DEFAULT_FILAMENT_DIAMETER,
+            };
+            let bodies = doc.print_bodies(&[body.body])?;
+            let found = bodies
+                .first()
+                .ok_or_else(|| format!("body {} is gone", body.body))?;
+            let (volume, area) = doc.print_measures(found)?;
+            Ok(PrintedBody {
+                body: body.body,
+                settings: EstimateSettings {
+                    line_width: layout.line_width,
+                    walls: layout.wall_loops,
+                    layer_height: layout.layer_height,
+                    top_bottom_layers: layout.top_layers.max(layout.bottom_layers),
+                    infill: 0.0,
+                    filament_diameter,
+                    price_per_kg: None,
+                },
+                volume,
+                area,
+                density: doc.simulation_material(study, body).density,
+                speeds: PrintSpeeds::of(&print),
+            })
+        };
+        let bodies: Result<Vec<PrintedBody>, String> = study.bodies.iter().map(one).collect();
+        bodies.map(Self)
+    }
+
+    /// The estimate of the bodies printed with `walls` wall loops, `infill`
+    /// each body's mean density (0 to 1): the mass, the filament, the volume
+    /// and the print time, s, as the extrusion's (none while a speed is not
+    /// given).
+    fn estimate(&self, walls: u32, infill: &dyn Fn(BodyUid) -> f64) -> Value {
+        let mut total = print_analysis::Estimate::default();
+        let mut time = Some(0.0);
+        for body in &self.0 {
+            let settings = EstimateSettings {
+                walls,
+                infill: infill(body.body),
+                ..body.settings
+            };
+            let one = print_analysis::estimate(body.volume, body.area, body.density, &settings);
+            total.volume += one.volume;
+            total.area += one.area;
+            total.filament_volume += one.filament_volume;
+            total.mass += one.mass;
+            total.length += one.length;
+            time = time
+                .zip(extrusion_time(&one, &settings, &body.speeds))
+                .map(|(sum, one)| sum + one);
+        }
+        json!({
+            "mass": total.mass,
+            "filament_length": total.length,
+            "filament_volume": total.filament_volume,
+            "volume": total.volume,
+            "print_time": time,
+        })
+    }
+
+    /// The estimates of an optimised print and of the uniform infill of the
+    /// same mass.
+    pub(super) fn optimised(&self, found: &InfillResults) -> Value {
+        let one = |walls: u32, density: f64| self.estimate(walls, &|_| density);
+        json!({
+            "zones": one(found.wall_loops, found.mean_density()),
+            "uniform": one(found.uniform.wall_loops, found.uniform.density),
+            // The study's own print beside the lightest one (mitcad#6645).
+            "own": found
+                .lightest
+                .as_ref()
+                .map(|lightest| one(lightest.own.wall_loops, lightest.own.density)),
+        })
+    }
 }
 
 /// The estimates of a study's optimised print and of the uniform infill of
@@ -334,18 +429,16 @@ pub(super) fn optimised_estimate<K: Kernel>(doc: &Document<K>, study: &Simulatio
     else {
         return Value::Null;
     };
-    let one = |wall_loops: u32, density: f64| {
-        let layout = PrintLayout {
-            wall_loops,
-            ..layout.clone()
-        };
-        estimate_json(doc, study, &layout, &|_| density)
-            .unwrap_or_else(|error| json!({"error": error}))
-    };
-    json!({
-        "zones": one(found.wall_loops, found.mean_density()),
-        "uniform": one(found.uniform.wall_loops, found.uniform.density),
-    })
+    match PrintedBodies::measured(doc, study, &layout) {
+        Ok(bodies) => bodies.optimised(found),
+        Err(error) => {
+            let refused = json!({"error": error});
+            // With the study's own print where the lightest one was looked
+            // for (mitcad#6645).
+            let own = found.lightest.as_ref().map(|_| refused.clone());
+            json!({"zones": refused, "uniform": refused, "own": own})
+        }
+    }
 }
 
 /// The `simulation_print` query (mitcad#5986): a print strength study's
@@ -422,7 +515,9 @@ pub(super) fn print_json<K: Kernel>(
                         |mean| mean / 100.0,
                     )
             };
-            match estimate_json(doc, study, &layout, &infill) {
+            match PrintedBodies::measured(doc, study, &layout)
+                .map(|bodies| bodies.estimate(layout.wall_loops, &infill))
+            {
                 Ok(estimate) => estimate,
                 Err(error) => return Ok(json!({"study": study.name, "error": error})),
             }
@@ -444,4 +539,25 @@ pub(super) fn print_json<K: Kernel>(
         "infill_zones": zones.map(|z| z.to_json()),
         "optimised_estimate": optimised_estimate(doc, study),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// BASF's data sheet of Ultrafuse PLA gives 21.2 MPa across the layers
+    /// (ZX): half of the built-in PLA's, which the note says.
+    #[test]
+    fn the_notes_say_how_far_the_layers_strength_can_fall() {
+        let across = mitcad_model::material::built_in_material("pla")
+            .and_then(|m| m.properties.tensile_strength_z)
+            .expect("the built-in PLA has a strength across its layers");
+        assert!((across / 21.2 - 2.0).abs() < 0.15, "{across} MPa");
+        let said = notes(false);
+        assert_eq!(said.len(), 3);
+        assert!(said[1].starts_with("the infill's stiffness"), "{}", said[1]);
+        assert!(said[2].contains("half of that"), "{}", said[2]);
+        assert!(said[2].contains("is an estimate"), "{}", said[2]);
+        assert_eq!(notes(true).len(), 4);
+    }
 }

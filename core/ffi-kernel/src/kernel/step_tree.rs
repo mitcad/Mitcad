@@ -54,6 +54,29 @@ pub mod ffi {
         /// Its one body is a part of its own named after it
         /// (`ExportDefinition::body_product`, mitcad#3441).
         body_product: bool,
+        /// Its annotations: a run of the annotations (mitcad#7236).
+        first_annotation: usize,
+        annotation_count: usize,
+    }
+
+    /// A named view and the design's annotations it shows (mitcad#7236).
+    struct TreeView {
+        name: String,
+        eye: [f64; 3],
+        target: [f64; 3],
+        up: [f64; 3],
+        height: f64,
+        annotations: Vec<usize>,
+    }
+
+    /// An annotation that did not become data (mitcad#7236): why, 0 a face
+    /// or edge without an entity, 1 picks in several parts, 2 a datum its
+    /// part has no label for, 3 a kind AP242 has no entity for.
+    struct TreeUnwritten {
+        definition: usize,
+        annotation: usize,
+        reason: u8,
+        picture: bool,
     }
 
     /// The unit of the file (`mitcad::io::LengthUnit`).
@@ -70,16 +93,20 @@ pub mod ffi {
         include!("bridge/trycatch.hpp");
 
         type ShapeList = crate::kernel::shape::ffi::ShapeList;
+        type AnnotationList = crate::kernel::step_annotations::ffi::AnnotationList;
 
         /// Writes the tree to a STEP file (AP242 instead of AP214 with
-        /// `ap242`), the bodies' shapes from the list.
+        /// `ap242`), the bodies' shapes from the list. Returns the
+        /// annotations that did not become data.
         fn write_step_tree(
             path: &str,
             shapes: &ShapeList,
             bodies: &[TreeBody],
             definitions: &[TreeDefinition],
+            annotations: &AnnotationList,
+            views: &[TreeView],
             ap242: bool,
             unit: TreeUnit,
-        ) -> Result<()>;
+        ) -> Result<Vec<TreeUnwritten>>;
     }
 }

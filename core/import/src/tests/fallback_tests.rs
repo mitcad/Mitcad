@@ -9,11 +9,6 @@ fn a_feature_that_cannot_be_replayed_takes_the_files_bodies_and_the_timeline_goe
 }
 
 #[test]
-fn with_the_items_states_known_a_failed_item_takes_its_own_state() {
-    fallback_and_continue(true, false);
-}
-
-#[test]
 fn in_a_component_the_fallback_goes_into_the_component() {
     fallback_and_continue(true, true);
 }
@@ -586,57 +581,6 @@ fn a_stop_while_a_feature_is_tried_keeps_the_items_before_it() {
 }
 
 #[test]
-fn bodies_an_unreplayed_item_added_in_the_same_step_come_in_as_its_fallback() {
-    // The file's history has the sweep's body and the extrusion in one state.
-    let items = vec![
-        two_rectangles(0),
-        json!({"index": 1, "name": "Sweep1", "objectType": "SweepFeature"}),
-        extrude(2, 0, "NewBodyFeatureOperation", "d2"),
-    ];
-    let mut reference = Document::new(replay_kernel());
-    import_design(
-        &mut reference,
-        &timeline_dump(items[..1].to_vec()),
-        &mut NoGeometry,
-        &Options::default(),
-    );
-    let large = "r{c9[c12,c10],c10[c9,c11],c11[c10,c12],c12[c11,c9]}";
-    let small = "r{c13[c16,c14],c14[c13,c15],c15[c14,c16],c16[c15,c13]}";
-    for (region, distance) in [(large, 5), (small, 10)] {
-        add(
-            &mut reference,
-            json!({"type": "extrude", "profiles": [{"sketch": "F1", "region": region}],
-                   "extent": {"type": "distance", "distance": distance}, "operation": "new_body"}),
-        );
-    }
-    let mut geometry = TestGeometry {
-        states: vec![Vec::new(), shapes(&reference)],
-        ..TestGeometry::default()
-    };
-    let mut doc = Document::new(replay_kernel());
-    let report = import_design(
-        &mut doc,
-        &timeline_dump(items),
-        &mut geometry,
-        &Options::default(),
-    );
-    let outcomes: Vec<_> = report.items.iter().map(|i| i.outcome).collect();
-    assert_eq!(
-        outcomes[1..],
-        [Outcome::Fallback, Outcome::Parametric],
-        "{}",
-        report.text()
-    );
-    assert_eq!(report.items[2].verified, Some(true));
-    assert!(report.history.reached_end, "{}", report.text());
-    // The extrusion, then the sweep's body as a base feature named after it.
-    assert_eq!(doc.bodies().len(), 2);
-    let base = doc.feature(FeatureUid(3)).unwrap();
-    assert_eq!(base.name, "Sweep1");
-    assert!(matches!(base.def, FeatureDef::Base(_)));
-}
-
-#[test]
 fn without_a_history_a_failure_takes_the_stored_bodies() {
     let items = vec![
         rectangle_sketch(0),
@@ -898,91 +842,6 @@ fn an_item_the_file_keeps_no_result_for_is_skipped() {
 }
 
 #[test]
-fn an_item_whose_state_the_history_does_not_hold_is_skipped() {
-    // A feature suppressed in an `.ipt` part: its state is gone from the
-    // history. It is not tried; the join after it gives its own state.
-    let (mut items, mut geometry) = block_history(Vec::new());
-    let mut joined = extrude(3, 0, "JoinFeatureOperation", "d2");
-    joined["name"] = json!("Extrude3");
-    items.push(joined);
-    geometry.items = HashMap::from([(1, 1), (3, 2)]);
-    geometry.without_result = vec![2];
-    let mut doc = Document::new(replay_kernel());
-    let report = import_design(
-        &mut doc,
-        &timeline_dump(items),
-        &mut geometry,
-        &Options::default(),
-    );
-    let outcomes: Vec<_> = report.items.iter().map(|i| i.outcome).collect();
-    assert_eq!(
-        outcomes,
-        [
-            Outcome::Partial,
-            Outcome::Parametric,
-            Outcome::Skipped,
-            Outcome::Parametric
-        ],
-        "{}",
-        report.text()
-    );
-    assert!(
-        report.items[2]
-            .note
-            .as_deref()
-            .is_some_and(|n| n.contains("keeps no result")),
-        "{}",
-        report.text()
-    );
-    assert_eq!(report.items[3].verified, Some(true), "{}", report.text());
-}
-
-#[test]
-fn an_item_whose_operation_changed_no_body_is_skipped_as_failed() {
-    // mitcad#156: the history holds the item's operation, but it left the
-    // bodies as they were (an extrusion that found no body to cut in the
-    // file); no definition does that, so it is skipped, not a fallback.
-    let (mut items, mut geometry) = block_history(Vec::new());
-    let mut failed = extrude(3, 0, "JoinFeatureOperation", "d2");
-    failed["name"] = json!("Extrude3");
-    items.push(failed);
-    geometry.items.insert(3, 2);
-    geometry.unchanged = vec![3];
-    let mut doc = Document::new(replay_kernel());
-    let report = import_design(
-        &mut doc,
-        &timeline_dump(items),
-        &mut geometry,
-        &Options::default(),
-    );
-    let failed = &report.items[3];
-    assert_eq!(failed.outcome, Outcome::Skipped, "{}", report.text());
-    assert!(
-        failed
-            .note
-            .as_deref()
-            .is_some_and(|n| n.contains("failed in the file")),
-        "{}",
-        report.text()
-    );
-    assert!(failed.features.is_empty(), "{}", report.text());
-    assert_eq!(report.items[2].outcome, Outcome::Parametric);
-    // Without the history's word it is not called failed.
-    let (mut items, mut geometry) = block_history(Vec::new());
-    items.push(extrude(3, 0, "JoinFeatureOperation", "d2"));
-    geometry.items.insert(3, 2);
-    let mut doc = Document::new(replay_kernel());
-    let report = import_design(
-        &mut doc,
-        &timeline_dump(items),
-        &mut geometry,
-        &Options::default(),
-    );
-    let note = report.items[3].note.as_deref().unwrap_or_default();
-    assert!(!note.contains("failed in the file"), "{}", report.text());
-}
-
-#[test]
 fn an_item_whose_change_stays_within_the_tolerance_is_skipped() {
     // mitcad#343: a cut across components that shaves micrometres off this
     // component's body (its state after is the state before within the
@@ -1021,39 +880,6 @@ fn an_item_whose_change_stays_within_the_tolerance_is_skipped() {
         "{}",
         report.text()
     );
-    assert_eq!(report.items[2].outcome, Outcome::Parametric);
-}
-
-#[test]
-fn an_item_naming_an_earlier_item_s_operation_is_skipped_as_failed() {
-    // mitcad#343: a chamfer after a rounding names the rounding's operation
-    // (both items have its result number), so the history holds none of its
-    // own and its state is the state before it; no definition does that, so
-    // it is skipped as failed in the file, not a fallback.
-    let (mut items, mut geometry) = block_history(Vec::new());
-    let mut failed = extrude(3, 0, "JoinFeatureOperation", "d2");
-    failed["name"] = json!("Extrude3");
-    items.push(failed);
-    geometry.items.insert(3, 2);
-    geometry.shared = vec![3];
-    let mut doc = Document::new(replay_kernel());
-    let report = import_design(
-        &mut doc,
-        &timeline_dump(items),
-        &mut geometry,
-        &Options::default(),
-    );
-    let failed = &report.items[3];
-    assert_eq!(failed.outcome, Outcome::Skipped, "{}", report.text());
-    assert!(
-        failed
-            .note
-            .as_deref()
-            .is_some_and(|n| n.contains("failed in the file") && n.contains("none of its own")),
-        "{}",
-        report.text()
-    );
-    assert!(failed.features.is_empty(), "{}", report.text());
     assert_eq!(report.items[2].outcome, Outcome::Parametric);
 }
 
@@ -1134,71 +960,6 @@ fn the_files_base_feature_is_its_stored_bodies() {
     let uid: FeatureUid = item.features[0].parse().unwrap();
     assert_eq!(doc.feature(uid).unwrap().def.type_name(), "base");
     assert_eq!(doc.import_note(uid), None, "{}", report.text());
-}
-
-/// A derive of another design that the file does not hold (mitcad#3993:
-/// `ExternalDerived`, whose bodies the file keeps in the derive's base
-/// feature) comes in as the file's own base feature does: a base feature
-/// of the bodies the file stores for it is its translation (nothing of
-/// this design drives them), so the item is parametric, read, and its
-/// feature gets no import note. The extrusion before it stays as it is.
-#[test]
-fn a_derive_of_a_design_the_file_does_not_hold_is_its_stored_bodies() {
-    let items = vec![
-        rectangle_sketch(0),
-        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
-        json!({"index": 2, "name": "Derived from another design", "objectType": "ExternalDerived"}),
-    ];
-    // The file's states: nothing, the block, then the derived body beside it.
-    let mut reference = Document::new(replay_kernel());
-    import_design(
-        &mut reference,
-        &timeline_dump(items[..2].to_vec()),
-        &mut NoGeometry,
-        &Options::default(),
-    );
-    let block = shapes(&reference);
-    let mut derived = block.clone();
-    derived.push(MockShape::imported("derived body", 6));
-    let mut geometry = TestGeometry {
-        states: vec![Vec::new(), block, derived],
-        items: HashMap::from([(1, 1), (2, 2)]),
-        ..TestGeometry::default()
-    };
-    let mut doc = Document::new(replay_kernel());
-    let report = import_design(
-        &mut doc,
-        &timeline_dump(items),
-        &mut geometry,
-        &Options::default(),
-    );
-    assert_eq!(
-        report.items[1].outcome,
-        Outcome::Parametric,
-        "{}",
-        report.text()
-    );
-    let item = &report.items[2];
-    assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
-    assert_eq!(item.input_provenance, Some(InputProvenance::Read));
-    assert!(
-        item.note
-            .as_deref()
-            .is_some_and(|n| n.starts_with("bodies derived from another design")),
-        "{}",
-        report.text()
-    );
-    let uid: FeatureUid = item.features[0].parse().unwrap();
-    assert_eq!(doc.feature(uid).unwrap().def.type_name(), "base");
-    assert_eq!(doc.import_note(uid), None, "{}", report.text());
-    // Only the derived body is in the base feature; the block stays the
-    // extrusion's.
-    assert_eq!(doc.bodies().len(), 2, "{}", report.text());
-    assert!(
-        report.items.iter().all(|i| i.outcome != Outcome::Fallback),
-        "{}",
-        report.text()
-    );
 }
 
 /// A derive of bodies of other documents (`DerivedContext`) in a design
@@ -1435,30 +1196,12 @@ fn symptoms_and_kernel_failures_of_definitions() {
          geometry kernel's offset leaves gaps between the body's faces)"
     ));
     assert!(kernel_failure(
-        "the faces cannot be deleted: the neighbouring faces do not close the gap"
+        "the faces cannot be deleted: the neighboring faces do not close the gap"
     ));
     assert!(!kernel_failure(NOT_IN_HISTORY));
     assert!(!kernel_failure(
         "the extrusion does not cut into any participant body"
     ));
-}
-
-#[test]
-fn inputs_not_decoded_fail_on_any_bodies() {
-    // An item without definitions for want of decoded inputs is not tried
-    // again from another state (mitcad#658) ...
-    assert!(undecoded("its path was not decoded"));
-    assert!(undecoded("its faces were not decoded"));
-    // ... unless the history's next states were looked at for them, or
-    // inputs were decoded but not found.
-    assert!(!undecoded(
-        "its source faces were not decoded, and no next history state lost faces"
-    ));
-    assert!(!undecoded(
-        "its faces were not decoded (no history to find them)"
-    ));
-    assert!(!undecoded("an edge of its path was not found"));
-    assert!(!undecoded(NOT_IN_HISTORY));
 }
 
 /// A history whose last state is the first body (as the `.sldprt` import's

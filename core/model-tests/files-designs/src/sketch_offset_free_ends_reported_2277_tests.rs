@@ -24,7 +24,10 @@ use mitcad_model_api::DocumentApi;
 /// and loaded with the mock kernel; None, and a note, when the private test
 /// files are not here.
 fn reported(dir: &Path, name: &str) -> Option<Document<MockKernel>> {
-    let root = std::env::var("MITCAD_MITCAD_REPORTED").ok()?;
+    let Ok(root) = std::env::var("MITCAD_MITCAD_REPORTED") else {
+        eprintln!("skipped: MITCAD_MITCAD_REPORTED is not set");
+        return None;
+    };
     let zip = PathBuf::from(root).join("github-570").join(name);
     if !zip.is_file() {
         eprintln!("skipped: {} is not here", zip.display());

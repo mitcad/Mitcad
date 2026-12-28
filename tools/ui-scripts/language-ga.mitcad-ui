@@ -3,7 +3,7 @@
 # Layouts: Floating
 expect-ever '^Language: ga [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Tús Solad Dromchla Mogalra 'Páirteanna leatháin' Cóimeáil Tógáil Statach Módach Camadh Teirmeach 'Strus teirmeach' Neamhlíneach Tuirse Toipeolaíocht 'Neart priontála' Aeraidinimic Lián Caidéal Aershreabhadh 'Priontáil 3T' Léasar CNC Bainistigh
+expect-ribbon-labels Tús Solad Dromchla Mogalra 'Páirteanna leatháin' Cóimeáil Tógáil Statach Módach Camadh Teirmeach 'Strus teirmeach' Neamhlíneach Tuirse 'Tástáil titime' Creathadh Toipeolaíocht 'Neart priontála' tr:Aircraft Lián Caidéal 'Sreabhadh seachtrach' 'Priontáil 3T' Léasar CNC Bainistigh
 
 command tools.search
 focus-widget commandSearchInput

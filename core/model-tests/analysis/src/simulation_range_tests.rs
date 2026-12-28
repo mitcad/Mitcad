@@ -2,10 +2,9 @@
 //! A parameter's range of a flow study through the api on the mock kernel
 //! (mitcad#6123): a block 20 mm wide and high and `D` long across a slow,
 //! sticky wind on 8 cells, solved on the CPU. The steps' rows, their
-//! failures and the best one, what is told and refused before the start,
-//! the design left as it was, and a range stopped on its way. The studies
-//! of propellers, pumps and aircraft on the exact kernel are the ctests
-//! `cli.simulation_kept_*`.
+//! failures and the best one, what is told before the start, the design left
+//! as it was, and a range stopped on its way. A pump on the exact kernel is
+//! the ctest `cli.simulation_kept_pump`.
 
 use serde_json::{Value, json};
 
@@ -54,7 +53,7 @@ fn design() -> Document<MockKernel> {
     );
     command(
         &mut doc,
-        json!({"cmd": "set_simulation_parameters", "name": "Airflow1", "parameters": ["D"]}),
+        json!({"cmd": "set_simulation_parameters", "name": "ExternalFlow1", "parameters": ["D"]}),
     );
     doc
 }
@@ -90,7 +89,7 @@ fn a_range_is_solved_on_copies_of_the_design() {
     let estimate = |doc: &Document<MockKernel>, steps: usize| {
         query(
             doc,
-            json!({"query": "simulation_range_estimate", "study": "Airflow1", "gpu": false,
+            json!({"query": "simulation_range_estimate", "study": "ExternalFlow1", "gpu": false,
                    "parameters": range("20 mm", "24 mm", steps)}),
         )
     };
@@ -100,24 +99,24 @@ fn a_range_is_solved_on_copies_of_the_design() {
     // The design as it is, solved by itself and kept.
     command(
         &mut doc,
-        json!({"cmd": "solve_simulation_study", "name": "Airflow1", "gpu": false, "cache": cache}),
+        json!({"cmd": "solve_simulation_study", "name": "ExternalFlow1", "gpu": false, "cache": cache}),
     );
     command(
         &mut doc,
-        json!({"cmd": "keep_simulation_result", "name": "Airflow1", "result": "As drawn"}),
+        json!({"cmd": "keep_simulation_result", "name": "ExternalFlow1", "result": "As drawn"}),
     );
     let undo = doc.undo_label().map(str::to_owned);
     let file = doc.to_json();
     let compared = query(
         &doc,
-        json!({"query": "simulation_comparison", "study": "Airflow1"}),
+        json!({"query": "simulation_comparison", "study": "ExternalFlow1"}),
     );
     let alone = number(&row(&compared["numbers"], "drag")["values"][0]);
     assert!(alone > 0.0);
 
     let answer = command(
         &mut doc,
-        json!({"cmd": "solve_simulation_range", "name": "Airflow1", "gpu": false, "cache": cache,
+        json!({"cmd": "solve_simulation_range", "name": "ExternalFlow1", "gpu": false, "cache": cache,
                "parameters": range("20 mm", "24 mm", 2)}),
     );
     assert_eq!(answer["ended"], json!("done"));
@@ -125,7 +124,7 @@ fn a_range_is_solved_on_copies_of_the_design() {
     assert_eq!(compared["experimental"], json!(true));
     let solved = query(
         &doc,
-        json!({"query": "simulation_range", "study": "Airflow1", "best_by": "drag", "goal": "lowest"}),
+        json!({"query": "simulation_range", "study": "ExternalFlow1", "best_by": "drag", "goal": "lowest"}),
     );
     assert_eq!(solved["current"], json!(true));
     assert_eq!(solved["rows"][1]["values"], json!({"D": 24.0}));
@@ -144,9 +143,38 @@ fn a_range_is_solved_on_copies_of_the_design() {
     assert_eq!(doc.undo_label().map(str::to_owned), undo);
     let compared = query(
         &doc,
-        json!({"query": "simulation_comparison", "study": "Airflow1"}),
+        json!({"query": "simulation_comparison", "study": "ExternalFlow1"}),
     );
     assert_eq!(compared["present"], json!("current"));
+    // An airflow's numbers, curves and settings with their units.
+    let drag = row(&compared["numbers"], "drag_coefficient");
+    assert_eq!(drag["unit"], json!(""));
+    assert_eq!(row(&compared["numbers"], "drag")["unit"], json!("N"));
+    let curve = row(&compared["curves"], "drag");
+    assert_eq!(
+        (&curve["unit"], &curve["over"], &curve["over_unit"]),
+        (&json!("N"), &json!("time"), &json!("s"))
+    );
+    let speed = row(&compared["settings"], "speed");
+    assert_eq!(speed["unit"], json!("m/s"));
+    assert_eq!(speed["differs"], json!(false));
+
+    // The design takes a step's values, and the kept result's back.
+    command(
+        &mut doc,
+        json!({"cmd": "use_simulation_values", "name": "ExternalFlow1", "step": 2}),
+    );
+    assert_eq!(length(&doc), 24.0);
+    let compared = query(
+        &doc,
+        json!({"query": "simulation_comparison", "study": "ExternalFlow1"}),
+    );
+    assert_eq!(compared["present"], json!("out_of_date"));
+    command(
+        &mut doc,
+        json!({"cmd": "use_simulation_values", "name": "ExternalFlow1", "result": "As drawn"}),
+    );
+    assert_eq!(length(&doc), 20.0);
 
     // A step whose design fails is a row with why. The other is the design as
     // it is: without a results folder too it takes the result the study has in
@@ -156,12 +184,12 @@ fn a_range_is_solved_on_copies_of_the_design() {
     let one_solve = took(&solved);
     command(
         &mut doc,
-        json!({"cmd": "solve_simulation_range", "name": "Airflow1", "gpu": false,
+        json!({"cmd": "solve_simulation_range", "name": "ExternalFlow1", "gpu": false,
                "parameters": range("0 mm", "20 mm", 2)}),
     );
     let solved = query(
         &doc,
-        json!({"query": "simulation_range", "study": "Airflow1", "best_by": "drag"}),
+        json!({"query": "simulation_range", "study": "ExternalFlow1", "best_by": "drag"}),
     );
     assert_eq!(solved["ended"], json!("done"));
     let again = took(&solved);
@@ -174,9 +202,22 @@ fn a_range_is_solved_on_copies_of_the_design() {
     assert_eq!(solved["best"]["step"], json!(2));
     let said = refused(
         &mut doc,
-        json!({"cmd": "use_simulation_values", "name": "Airflow1", "step": 1}),
+        json!({"cmd": "use_simulation_values", "name": "ExternalFlow1", "step": 1}),
     );
     assert!(said.contains("has no result: Box1 fails"), "{said}");
+
+    // A study made again under the name has no range of the deleted one's
+    // (mitcad#7414).
+    command(
+        &mut doc,
+        json!({"cmd": "delete_simulation_study", "name": "ExternalFlow1"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_simulation_study", "kind": "airflow", "bodies": ["F1.b0"]}),
+    );
+    let state = json!({"query": "simulation_range", "study": "ExternalFlow1"});
+    assert_eq!(query(&doc, state)["solved"], json!(false));
 
     a_range_stopped_on_its_way_keeps_its_finished_steps(&cache, alone);
 }
@@ -187,7 +228,7 @@ fn a_range_is_solved_on_copies_of_the_design() {
 /// (mitcad#6558); the one stopped is a solve on its way.
 fn a_range_stopped_on_its_way_keeps_its_finished_steps(cache: &str, alone: f64) {
     let doc = design();
-    let request = json!({"cmd": "solve_simulation_range", "name": "Airflow1", "gpu": false,
+    let request = json!({"cmd": "solve_simulation_range", "name": "ExternalFlow1", "gpu": false,
                          "cache": cache, "parameters": range("20 mm", "24 mm", 5)})
     .to_string();
     let job = prepare_simulation_range(&doc, &request).expect("a job");
@@ -206,7 +247,7 @@ fn a_range_stopped_on_its_way_keeps_its_finished_steps(cache: &str, alone: f64) 
     assert_eq!(answer["steps"], json!(5));
     let kept = query(
         &doc,
-        json!({"query": "simulation_range", "study": "Airflow1"}),
+        json!({"query": "simulation_range", "study": "ExternalFlow1"}),
     );
     assert_eq!(kept["rows"].as_array().unwrap().len(), rows);
     let drag = number(&row(&kept["numbers"], "drag")["values"][0]);
@@ -224,14 +265,14 @@ fn a_range_that_cannot_be_is_refused_in_words() {
     let mut said = |parameters: Value| {
         refused(
             &mut doc,
-            json!({"cmd": "solve_simulation_range", "name": "Airflow1", "parameters": parameters}),
+            json!({"cmd": "solve_simulation_range", "name": "ExternalFlow1", "parameters": parameters}),
         )
     };
     for (parameters, words) in [
         (json!([]), "a range has one or two parameters"),
         (
             json!([{"parameter": "H", "first": 1, "last": 2, "steps": 2}]),
-            "H is not one of Airflow1's parameters",
+            "H is not one of ExternalFlow1's parameters",
         ),
         (
             json!([{"parameter": "X", "first": 1, "last": 2, "steps": 2}]),
@@ -252,18 +293,18 @@ fn a_range_that_cannot_be_is_refused_in_words() {
     // At most 200 steps in all.
     command(
         &mut doc,
-        json!({"cmd": "set_simulation_parameters", "name": "Airflow1", "parameters": ["D", "H"]}),
+        json!({"cmd": "set_simulation_parameters", "name": "ExternalFlow1", "parameters": ["D", "H"]}),
     );
     let many = json!([{"parameter": "D", "first": 20, "last": 24, "steps": 15},
                       {"parameter": "H", "first": 20, "last": 24, "steps": 14}]);
     let said = refused(
         &mut doc,
-        json!({"cmd": "solve_simulation_range", "name": "Airflow1", "parameters": many}),
+        json!({"cmd": "solve_simulation_range", "name": "ExternalFlow1", "parameters": many}),
     );
     assert!(said.contains("the range has 210 steps"), "{said}");
     let answer = query(
         &doc,
-        json!({"query": "simulation_range", "study": "Airflow1"}),
+        json!({"query": "simulation_range", "study": "ExternalFlow1"}),
     );
     assert_eq!(answer["solved"], json!(false));
 }
@@ -271,8 +312,9 @@ fn a_range_that_cannot_be_is_refused_in_words() {
 #[test]
 fn a_range_stopped_before_it_began_keeps_nothing() {
     let doc = design();
-    let request = json!({"cmd": "solve_simulation_range", "name": "Airflow1", "gpu": false,
-                         "parameters": range("20 mm", "24 mm", 5)})
+    // The first step's block has no length: a finished row at once, with why.
+    let request = json!({"cmd": "solve_simulation_range", "name": "ExternalFlow1", "gpu": false,
+                         "parameters": range("0 mm", "24 mm", 5)})
     .to_string();
     let job = prepare_simulation_range(&doc, &request).expect("a job");
     assert_eq!(job.progress()["steps"], json!(5));
@@ -281,10 +323,10 @@ fn a_range_stopped_before_it_began_keeps_nothing() {
         Ok(answer) => panic!("not cancelled: {answer}"),
         Err(e) => e.to_string(),
     };
-    assert_eq!(said, "Airflow1: the analysis was cancelled");
+    assert_eq!(said, "ExternalFlow1: the analysis was canceled");
     let state = query(
         &doc,
-        json!({"query": "simulation_range", "study": "Airflow1"}),
+        json!({"query": "simulation_range", "study": "ExternalFlow1"}),
     );
     assert_eq!(state["solved"], json!(false));
     assert_eq!(length(&doc), 20.0);

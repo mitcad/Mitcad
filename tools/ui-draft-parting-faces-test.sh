@@ -132,6 +132,8 @@ scenario() {
 }
 
 ui_start_display
-scenario "Docked"
+if ui_layout_part docked; then
+  scenario "Docked"
+fi
 scenario "Floating" --chrome=floating
 ui_finish "UI Draft Faces in Parting Line"

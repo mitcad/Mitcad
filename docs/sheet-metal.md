@@ -429,7 +429,7 @@ would add material across the bend and is refused, as is a corner between
 two bends. An ordinary Fillet or Chamfer on such a corner's thickness edge
 (`corner_at` finds the corner) goes the same way
 (`folded::dressup_corners`), so the body stays a sheet. CLI:
-`cli.sheet_corner_beside_bend`, `cli.sheet_corner_beside_bend_fillet`.
+`cli.sheet_corner_beside_bend`.
 
 The corner at the end of a bend whose panel side runs on along the bend
 line past the bend's end (mitcad#5653: a flange over part of an edge at
@@ -468,9 +468,7 @@ as a Face and a Flange At Edge with a Start Offset and a Tear (mitcad#5734),
 Corner Round of the cut's radius on the second body's corner gives the first
 body's volume and Flat Pattern area within 0.01 %, and the Flat Pattern's
 arc there has the cut's radius and sweep, and its centre and ends lie as far
-from the bend's tangent lines, within 0.01 mm
-(`cli.sheet_corner_bend_end_reported`, skipped without
-`MITCAD_MITCAD_REPORTED`).
+from the bend's tangent lines, within 0.01 mm.
 
 An ordinary Fillet or Chamfer on corners away from every bend (mitcad#3456:
 the inside corners at the back of a flange's relief) goes the same way when
@@ -484,13 +482,8 @@ a Fillet or Chamfer still be kept as an overlay, the developed-form refusal
 says that it rounds (bevels) corners through the thickness that the flat
 outline could not take and points to Corner Round (Corner Chamfer)
 (`EdgeChange::RoundsCorners`, `BevelsCorners`), instead of the surface-edge
-wording. CLI: `cli.sheet_relief_corner_fillet` (with its reopen pass),
-`cli.sheet_relief_corner_cases`, `cli.sheet_relief_corner_thick` (a 3 mm
-sheet and 3 mm rounds, mitcad#3509) and `cli.sheet_relief_corner_reported`
-(mitcad#3518: the reported design with the relief in a flange's wall, under
-`MITCAD_MITCAD_REPORTED`; the rounds add exactly their area to the Flat
-Pattern and an arc each to its DXF, also through Unfold, Refold and a
-reopen).
+wording. CLI: `cli.sheet_relief_corner_fillet`,
+`cli.sheet_relief_corner_cases`.
 
 Rectangular relief is a finite-width slot with a straight end; round relief is
 a slot with a semicircular end, with its entered depth measured to the furthest
@@ -575,13 +568,7 @@ in the same `(u, v)`, and the Refold of that Unfold gives the chart its folded
 embedding back, so they are wrapped onto the same circumferential and axial
 places. Material that is no longer the one panel (a flange, a bend, another
 panel), a bead or punch, or material past the cylinder's angle cannot be
-wrapped and is refused in words. CLI: `cli.sheet_unfold_curved` (with its
-reopen pass) and `cli.sheet_unfold_curved_reported` (mitcad#3613: the reported
-design under `MITCAD_MITCAD_REPORTED`, a 30 degree panel 1 thick and 20 tall with
-a K-factor of 0.44: four circles evenly spaced on a square grid and a Hole at its
-middle on the blank, the Refold's volume and centre of mass placing them at their
-developed angles about the axis, also after undo, redo, an earlier edit and a
-reopen).
+wrapped and is refused in words. CLI: `cli.sheet_unfold_curved`.
 
 `sheet_cut` is a thickness-normal material cut. It names the sheet, the sketch
 regions, a stationary panel and the bends opened to interpret that sketch.
@@ -815,8 +802,8 @@ Decisions made while implementing the production Cut and the reliefs:
   seam of a third, folded bend; a relief that removes nothing warns.
 - **Tests.** Model: `partition` on hand-built L and Z charts, the junction
   geometry, definition refusals and multi-sketch definitions (mock kernel).
-  OCCT (CLI fixtures with reopen passes, analytic volumes and flat areas):
-  `sheet_cut_multi` (two sketches, four contours across one and two bends of
+  OCCT (CLI fixtures, some with reopen passes, analytic volumes and flat
+  areas): `sheet_cut_multi` (two sketches, four contours across one and two bends of
   the Z, a hole, a contour ending on a tangent line, an adjacency edit, a rule
   edit, errors), `sheet_cut_split` (a wall removed completely, the strip
   removed so the sheet becomes two bodies, a failing Unfold of the removed
@@ -863,8 +850,8 @@ Decisions made while implementing the production Cut and the reliefs:
   a flange on four edges, the reporter's rules, Rectangular, Round and Tear of
   1 mm and the flag false, by analytic volumes and flat areas): Rectangular,
   Round and Tear, widths under and over the allowance, the flag, a flange's
-  own relief and the override, by analytic flat areas; `sheet_flange_adjacent`
-  by its volume. The fixtures of the miters themselves (`sheet_flange_edges`,
+  own relief and the override, by analytic flat areas. The fixtures of the
+  miters themselves (`sheet_flange_edges`,
   `_gap`, `_bend`, `_existing`, `sheet_flange_on_wall` and the
   `sheet-flange-edges` UI script) give their rules `flange_corner_relief`
   false and keep the corners designs made before have. Unit tests:
@@ -919,8 +906,7 @@ Decisions made while implementing the command UI and the DXF export:
   `sheet_ui_tests.rs` (inline rules and Undo, picks, sheet metal bodies, the display
   choice, export refusals). CLI with OCCT: `sheet_flat_dxf` (the contract L
   with a hole: contours, bend line, back view in inches with tangents, then K,
-  thickness and radius edits changing the drawing; reopened), `export_flat`
-  and `export_flat_invalid` (a self-overlapping pattern is not written).
+  thickness and radius edits changing the drawing; reopened), `export_flat`.
   Windows UI: `app.ui-windows-sheet` and `app.ui-windows-sheet-ops` (Fold,
   Bend, Corner Round and Chamfer, Corner Relief, Sheet Cut, Unfold and Refold
   with analytic volumes and areas, timeline edits and Undo). MCP: `cli.mcp`.
@@ -983,7 +969,7 @@ Decisions made while closing the leftovers of mitcad#208 to mitcad#210:
   parallelogram's corners and area, the held panel and seam paths without a
   common panel), `sheet_flat_tests.rs` (Paste New copies the item with its
   settings, independent, saved, one undo step), `diff/tests.rs`. OCCT (CLI
-  fixtures with reopen passes, analytic volumes and flat areas):
+  fixtures, analytic volumes and flat areas):
   `sheet_corner_relief_paths` (flanges on two panels joined by a planar seam:
   round, square and tear reliefs, every adjacent panel held giving the same
   result, a panel joining neither refused, Unfold/Refold, a K edit),
@@ -1125,7 +1111,7 @@ Decisions made while closing the import gaps of mitcad#211:
   `sheet_face_join` (a 20 x 4 strip joined to a 40 x 20 panel, a flange on
   the strip, a thickness edit, a face apart refused), `sheet_adapter` (an
   ordinary cut keeps the sheet, a flange after it, a thickness edit, a boss
-  invalidates it) and `sheet_cut_straight` with its reopen pass (a straight
+  invalidates it) and `sheet_cut_straight` (a straight
   cut in the panel as a domain edit; one through a bend as an overlay:
   `40 + 4 (12.5 asin 0.6 - 3)` removed; a later developed cut; Unfold and
   the Flat Pattern refused), `sheet_mirror` (a joined strip and a hole
@@ -1162,10 +1148,10 @@ Decisions made while closing the import gaps of mitcad#211:
   developed; the cut stops `1e-4 mm` past the panel's boundary, because in
   that development other panels (a base panel's corner beyond a relief
   notch) can lie just beyond it. Unfold, Refold and the Flat Pattern
-  develop the jog as any bends (CLI `sheet_double_bend`: `1300 - 100 sqrt 2
+  develop the jog as any bends (`1300 - 100 sqrt 2
   + 25 pi` folded, `1300 - 100 sqrt 2 + 24 pi` developed, with both
-  boundaries fixed in turn, a thickness edit, a turned-over moving body and
-  a reopen pass).
+  boundaries fixed in turn, a thickness edit, a turned-over moving
+  body).
 - **Loops of material.** The `.ipt` double bends that #242 took for
   loop-closing bends join a separate island to the sheet: the joined face
   before them adds strips that touch no material (their own bend part
@@ -1261,9 +1247,7 @@ Decisions made while closing the import gaps of mitcad#211:
   part. CLI `sheet_fold_oblique`: a trapezoid folded across its slanted
   sides at 90 and 40 degrees (`2000 + 100 BA/9`), the line from edge to
   edge and past both edges, either side fixed, centred or from the line,
-  the flat pattern its outline, opened and folded back;
-  `sheet_fold_oblique_polygon`: a reported seven-sided panel folded at 40
-  and 90 degrees with the line past both edges it crosses, the same.
+  the flat pattern its outline, opened and folded back.
 - **Fold lines ending on relief notches (mitcad#4595).** A blank's bend
   lines end on its relief notches, and past such an end other walls of the
   blank often lie within the bend's reach (the next wall beyond a corner
@@ -1283,9 +1267,7 @@ Decisions made while closing the import gaps of mitcad#211:
   panel's (mitcad#1424). A line with no material of the panel on one side
   (along an edge of the face, such as the seam of two Face regions the bend
   lines divide) is refused naming the Bend Line and the missing side.
-  `core/model/src/sheet/folded/fold_ends.rs`; CLI `sheet_fold_bend_ends`
-  and `cli.sheet_fold_1562_blank_reported` (the reported blank folded along
-  each bend line and along all four, its Flat Pattern the blank).
+  `core/model/src/sheet/folded/fold_ends.rs`; CLI `sheet_fold_bend_ends`.
 - **Flanges on edges with oblique sides (mitcad#1576).** A flange set back
   into its panel (Inside, Outside, Bend Line, the side tangent) cut the
   panel with a rectangle over the selected boundary only. Where a side met
@@ -1360,8 +1342,8 @@ Decisions made while closing the import gaps of mitcad#211:
   validity check's. With `MITCAD_LOG_TIMING` each construction says how its
   shells were found not to meet (`shells kept apart by planes 1, checked
   for collisions 0`), and names the first pair it could not show apart.
-  CLI `sheet_flange_plate_timing` (the reported plate, step by step as the
-  panels send it, `mitcad-cli run --timings`). There every shell is kept
+  On the reported plate, step by step as the panels send it (`mitcad-cli
+  run --timings`), every shell is kept
   apart by planes and the Flange previews take, in a Linux debug build,
   before and after: one edge 153 and 42 ms, two edges 287 and 34 ms, three
   edges 410 and 49 ms, the fourth wall 607 and 64 ms, an edit's preview 622
@@ -1370,7 +1352,7 @@ Decisions made while closing the import gaps of mitcad#211:
   the model).
 - **Only the walls planes do not keep apart are checked (mitcad#2536).** A
   folded box whose tabs go through slots of its base (the corrugated board
-  folders, CLI `sheet_board_0427`) has a pair of regions no plane keeps
+  folders) has a pair of regions no plane keeps
   apart once a tab is in, and every Fold after it then paid, by the
   construction's path, for the whole check: the sheet built with its holes filled, the self-interference
   check of all of it (up to 230 faces), which the tab then meets in the
@@ -1417,8 +1399,7 @@ Decisions made while closing the import gaps of mitcad#211:
   says how many regions were checked (geometry tests `sheet tab through a
   window`, `sheet tab through a round window`, `sheet flap beside a
   tongue`); the CLI tests of those boxes (`sheet_board_box`,
-  `sheet_board_0203`, `sheet_board_0421`, `sheet_board_0427` and its
-  polypropylene twin) fail when a Fold checks any.
+  `sheet_board_0421`) fail when a Fold checks any.
 - **Double bends in the Bend panel.** The panel's Bend Type (Bend, Double
   Bend) writes `port_mode: "double"` and Whole Face the `fixed` boundary;
   editing a double bend (the `.ipt` import's) loads both, so an edit keeps
@@ -1558,7 +1539,7 @@ sheets unfold, refold and have a Flat Pattern:
   sheets whose edge faces keep an angle through the thickness, on the
   panels and across the bends, and a Flat Pattern that develops them: a
   feature of its own, not a wider limit. CLI
-  `sheet_convert_formed_trimmed` and `sheet_convert_formed_hem`,
+  `sheet_convert_formed_trimmed` and `sheet_convert_formed_hem`, and
   `cli.sheet_convert_formed_1329_reported` on GitHub #1329's four
   parts, and `cli.sheet_convert_formed_1562_reported` on GitHub #1562's
   four (two convert; the two whose end or hole is cut at a slant are
@@ -1579,13 +1560,6 @@ sheets unfold, refold and have a Flat Pattern:
   1.6, K 0.47, holes through both flanges and a notch), picked inside and
   outside (`13171.2 - 66.321 pi`, both bends' signed angles alike, flat
   `8232 - 44.330625 pi`), rules 2 thick refused naming the 1.6 wall.
-  `cli.sheet_convert_formed_reported`
-  (`tools/cli/sheet-convert-formed-reported-test.py`): the reported
-  `.ipt` bracket's stored body (`import-ipt --bodies-only`), picked on
-  either side of its base with the file's rules: the body's volume, two
-  bends of radius 1.6, the blank of the measured geometry with the
-  file's allowance 3.6945 per bend (skipped without the reported archive
-  under `MITCAD_MITCAD_REPORTED`).
 - **Perforate** (`sheet/folded/perforate.rs`). The holes are real: cut
   through the material as a developed cut with every bend open, so the
   body, the Flat Pattern, the DXF (`CUT_INNER` circles) and every measure
@@ -1639,10 +1613,8 @@ hems:
   digits.
 - **Tests.** Model: `bends.rs` (`a_flange_bend_turns_past_half_a_turn_with_its_allowance`,
   `hem_forms_give_their_bends_and_walls`), `develop_tests.rs`
-  (`chart_coordinates_go_on_past_half_a_turn`). OCCT: CLI
-  `sheet_flange_hem_past` (rolled, teardrop, rope and double hems on a
-  35 x 20 panel: volumes, bend angles and allowances, flat areas;
-  refusals). Import: `import-sheet` `hems_past_half_a_turn_are_flanges_with_their_form`
+  (`chart_coordinates_go_on_past_half_a_turn`). Import: `import-sheet`
+  `hems_past_half_a_turn_are_flanges_with_their_form`
   and the ctest `f3d.reference_hems` (the six reference hems parametric
   and verified).
 
@@ -1666,11 +1638,12 @@ The Flange panel edits what the `.f3d` and `.ipt` imports give a flange:
   takes more than 180 degrees and the Length 0 (a rolled hem) as the
   model does; the model refuses what it cannot build.
 - **Test.** `tools/ui-sheet-flange-hem-test.sh`: a teardrop hem loaded and
-  kept by an edit, changed to rope and double in the panel and each
-  loaded and kept, a flange of 90 degrees whose width from the middle
+  kept by an edit, changed to rope in the panel, loaded and kept (the
+  double hem in `tools/ui-sheet-hem-test.sh`), a flange of 90 degrees
+  whose width from the middle
   passes the edge's ends (root 0, then 3), a rolled hem of 270 degrees
-  and length 0; volumes as `cli.sheet_flange_hem_past` and
-  `cli.sheet_flange_overhang`, the saved definitions read back.
+  and length 0; volumes as `cli.sheet_hem_forms` and
+  `cli.sheet_flange_hem`, the saved definitions read back.
 
 ### Corner joints of a closing flange (mitcad#1410)
 
@@ -1764,9 +1737,7 @@ the joint sets the wall's end from the thickness `t`:
   running the other way (the union of a join returned such lines), so the
   ports the moving panel takes are bound again to its boundaries by
   position (`cut::rebind`) before the branch moves.
-- **Tests.** CLI `sheet_mirror_body`, `sheet_mirror_body_join`,
-  `sheet_mirror_reported` (see the
-  [API section](../core/model-api/src/reference/solid-features.md#mirrors-and-patterns-of-sheet-metal-bodies));
+- **Tests.** CLI `sheet_mirror_body`, `sheet_mirror_body_join`;
   `pick_tests.rs` for the copies' face names.
 
 ### Implementation notes (mitcad#1462)
@@ -1851,9 +1822,7 @@ the joint sets the wall's end from the thickness `t`:
   `body_copy::not_combined`: the adapter's re-derivation
   (`rederive_joined`), else an invalid sheet naming the reason, where
   before the adapter's "material added" said nothing of it.
-- **Tests.** CLI `sheet_mirror_bend_join`, `sheet_mirror_bend_reported`
-  (see the
-  [API section](../core/model-api/src/reference/solid-features.md#mirrors-and-patterns-of-sheet-metal-bodies));
+- **Tests.** CLI `sheet_mirror_bend_join`;
   the bend charts' maps in `body_copy.rs`'s unit tests.
 
 ### A flange's profile sketch (mitcad#1648)
@@ -1931,9 +1900,8 @@ outline (reference/sheet-metal.md, "A flange's profile sketch").
   rectangular and the tapered wall, the Face narrowed and the angle changed
   without a warning, the warning for a profile on the XY plane; a width
   past the edge whose fresh profile keeps its volume and Flat Pattern);
-  the reported tab-and-slot lip (`sheet-flange-tab-slot-reported-test.py`:
-  Edit Profile's outline with only the slots added); `tools/ui-sheet-flange-profile-test.sh`
-  and the ctest `app.ui-windows-sheet-flange-profile`.
+  `tools/ui-sheet-flange-profile-test.sh` and the ctest
+  `app.ui-windows-sheet-flange-profile`.
 
 ### A flange on several edges (mitcad#1872)
 
@@ -2012,9 +1980,10 @@ several edges"). `sheet/folded/flange_edges.rs`:
   the miters `58` and `59`. A free end follows the face's side as a whole
   edge does (mitcad#1576). Unfold and the Flat Pattern develop the walls
   as charts, so the gaps stay.
-- **Limits.** Profile, hem, corner joint, offsets and width belong to a
+- **Limits.** Profile, the hem forms other than Flat and Open, corner joint, offsets and width belong to a
   single plain flange and are refused with several edges or a corner
-  gap, as are At Edge (no material to cut back at a corner) and a length
+  gap, as are At Edge (no material to cut back at a corner; hems of those
+  two forms take it, their bends running to the corner) and a length
   with no wall; a pattern copy joined to the sheet does not repeat a
   flange on several edges. Walls that still meet are refused by the
   construction naming the flanges, with the advice to widen the gap or
@@ -2095,21 +2064,28 @@ straight edge back on itself in a form and its sizes, and makes a
   earlier ones; with Rolled its Angle is the bend's and its Length hidden).
   The sheet process profiles offer Hem for metal (`sheet.hem`,
   `process.rs`).
-- **One edge.** A hem goes on one edge: a flange on several edges is the
-  mitred plain walls of mitcad#1872, which take no hem.
+- **Several edges (mitcad#7348).** Flat and Open go on several edges, and
+  beside a hem that is there: at an outside corner of one face both bends run
+  on to where their tangent lines cross and only the legs are cut on the
+  bisecting plane, so a leg's root covers its bend in part and the rest of
+  the bend's moving line is free (`flange_hems.rs`). A standing hem's leg is
+  cut only where the new one, square, would lie on it. The other forms go on
+  one edge. CLI `sheet_hems_meet`.
 - **Tests.** Model: `bends.rs`
   (`flat_open_and_rolled_hems_are_the_imports_flanges`: the steps equal
   the imports' flanges', the default gap, the refusals, the forms read
   back, the slots), `process.rs` (Hem metal's). OCCT: CLI
   `sheet_hem_forms` (the open, flat and rolled hems and the flanges the
   imports made of them give the same volumes, bends and flat areas on the
-  35 x 20 panel; an edit through all six forms; refusals). Import:
+  35 x 20 panel; an edit through all six forms; refusals; the Double hem
+  unfolded, its flat volume, and refolded). Import:
   `import-sheet` `an_open_hem_is_the_flanges_open_hem` and
   `hems_past_half_a_turn_are_flanges_with_their_form`. UI:
   `tools/ui-sheet-hem-test.sh` with the ctests `app.ui-windows-sheet-hem`
   and `app.ui-macos-sheet-hem` (all `tools/ui-scripts/sheet-hem.mitcad-ui`:
   a Flat hem made on a side face, changed to Open, Rolled and Double by
-  Edit Feature, the volumes, Unfold's flat volume and Refold), and
+  Edit Feature, the volumes, the Double hem loaded and kept by an edit, an
+  Open hem on two edges that meet), and
   `tools/ui-sheet-flange-hem-test.sh` (Flange's Hem makes a teardrop,
   which then opens in Hem).
 
@@ -2207,11 +2183,7 @@ Patterns (`sheet/folded/curved.rs`):
   curvatures), CLI `sheet_convert_curved` (a tube and a frustum, open and
   closed, with K 0.5 and 0.3: folded volumes and blank areas against the
   analytic ones, DXFs; a hole developed; a sphere and a solid cylinder
-  refused), CLI `sheet_convert_curved_reported` (the reported transition,
-  skipped without it: the loft's four sides refused with their curvature, the
-  neck on the solid refused as no plate, then shelled and split: its four
-  spline faces one sheet, folded 2920 pi - 80, the blank 1460 pi - 40, a
-  DXF).
+  refused).
 
 ### Mitred elbows and eccentric cones (mitcad#2491)
 
@@ -2291,9 +2263,9 @@ frusta, added to mitcad#2435's cylinders and cones.
   planes, the developed area; a twisted ruled surface refused). Model:
   `sheet_oblique_cone.rs` (a cone of revolution develops as one, an
   eccentric cone keeps lengths, chart points at a depth and back, rebasing).
-  CLI `sheet_convert_mitred` (the three gores as bodies: folded volumes and
-  blanks `Lm (39 pi - 1) - 4 19.5^2 tan(a) sin(1 / 39)` and the end gores'
-  half of it; the eccentric frustum shelled 1, its half and whole
+  CLI `sheet_convert_mitred` (the middle gore and an end gore as bodies:
+  folded volumes and blanks `Lm (39 pi - 1) - 4 19.5^2 tan(a) sin(1 / 39)`
+  and the end gore's half of it; the eccentric frustum shelled 1, its half and whole
   converted against the integral of the neutral surface's area; a loft
   from a square to a circle refused).
 
@@ -3610,8 +3582,7 @@ to a sheet's edge (mitcad#3216)").
   `curved::developed`.
 - **Tests.** `roll_tests.rs` (`a_joined_rolls_profile_runs_along_a_whole_edge`,
   `a_joined_roll_starts_where_its_bend_ends`), `sheet_contour_roll.rs`'s
-  checks, `cli.sheet_contour_roll_join` and
-  `cli.sheet_contour_roll_join_reopen`.
+  checks, `cli.sheet_contour_roll_join`.
 
 #### Along a path, and the K-factor across the section (mitcad#5243)
 
@@ -3729,7 +3700,7 @@ Extrude to stay sheet metal, so that Flange and Fold take it.
   feature, pointing to Corner Seam (`Misfit::RunsInto`). Re-cutting
   reliefs a Join fills and ripping a Join from a wall it runs into came
   with mitcad#5177 (next item). Tests: CLI `sheet_extrude_join_wall`,
-  `cli.sheet_extrude_join_wall_reported`, `rederive_words.rs` unit tests.
+  `rederive_words.rs` unit tests.
 - **What a Join gives up to stay sheet** (mitcad#5177, follow-up of
   mitcad#5114; reference/sheet-metal.md "What a Join gives up to stay sheet metal").
   Before an Extrude Join's material in a flat face's plane is united with
@@ -4069,12 +4040,6 @@ Pattern, Unfold and later features see the new outlines.
   ends' faces, the volumes `8000 + 270 pi + 9000` plus the extensions, the
   Flat Pattern areas; without Extend Corner a warning; mitcad#3378: an
   Overlap of gap 1.5 whose second wall's cut trims its bend by 0.5),
-  `cli.sheet_corner_seam_fold_relief` (mitcad#3577: the same corner made
-  by folding a blank's two flaps up, so neither bend is a Flange's; the
-  seam's trimmed bend meets the other fold's bend at the face's corner
-  and the rules' Rectangular relief of 2 is cut there from the tangent
-  lines' corner, `4 + 2.625 pi` of volume and `4 + 3.5 BA` of Flat
-  Pattern; nothing with the rules' flag off or a Tear),
   `cli.sheet_corner_seam_bend_relief` and
   `cli.sheet_corner_seam_contour_relief` (mitcad#3588: the same corner
   and the same volumes and Flat Pattern areas with the bends made by
@@ -4141,8 +4106,7 @@ Bodies): one cutter through folded sheets at any angle and ordinary
 solids picked one by one. The adapter treats each named sheet as above,
 square to its own faces with its Flat Pattern; a solid gets the ordinary
 cut. Tests: `core/model-tests/assembly/src/combine_target_bodies_tests.rs`
-(mock kernel), `tools/cli/tests/combine_target_bodies_cut.json` (OCCT: two
-folded sheets at right angles and a box in three occurrences).
+(mock kernel).
 
 ### Tear bend relief (mitcad#4052)
 
@@ -4222,10 +4186,7 @@ end inside material from the material beside it and removes no material
   `cli.sheet_tear_relief_bend_edges` (rules t = 2, r = 3, K = 0.3:
   volumes and Flat Pattern areas with the clearance's material, two
   tears each of the expected length, Unfold and Refold, Rectangular and
-  Round of size 0 refused in words), `cli.sheet_tear_relief_reported`
-  (the reported design: its Contour Flange of two lines with a Tear at
-  both ends, the volume against its Round relief's with the analytic
-  difference, two tears, Unfold and Refold, a save and reopen),
+  Round of size 0 refused in words),
   `cli.sheet_tear_relief_outputs` (mitcad#4188: the Flange's cut sheet
   part of one outer loop of 8 pieces and two cut lines, the plasma
   check's Tear problem, a Flat Pattern view with two tear lines;
@@ -4267,8 +4228,8 @@ slant, a panel it ends inside), the volume the domain cuts remove is less
 than its tool takes from the body (`removes_less`, by more than a hundredth
 of one hole through the sheet), and the hole is an ordinary cut, as a hole
 reaching a bend was before. Tests: `hole_through_panels_tests` (the
-crossings) and `cli.sldprt_history_reported` (a reported bracket's six holes
-through both walls, its replay the stored body).
+crossings) and `cli.sldprt_feature_dimension_reported` (a reported
+bracket's six holes through both walls, its replay the stored body).
 
 ### Contour Roll: tangent lines, the blank's faces and Unfold (mitcad#5719)
 
@@ -4373,8 +4334,8 @@ a refill that overshoots the outline by the trim's tolerance leaves the
 wall's outline open.
 
 Tests: `bump_tests.rs` (no kernel) and `cli.sheet_bump_bend`,
-`cli.sheet_bump_bend_reopened`, `cli.sheet_bump_bend_reliefs`,
-`cli.sheet_bump_bend_corner` (OCCT); the panel in both layouts:
+`cli.sheet_bump_bend_reliefs`, `cli.sheet_bump_bend_corner` (OCCT); the
+panel in both layouts:
 `tools/ui-sheet-bump-bend-test.sh`.
 
 ### Contour Roll: Unfold and Refold of chosen arcs (mitcad#5722)
@@ -4666,10 +4627,56 @@ material where they meet it.
   from the model: `cli.sheet_cut_projected` (a slot over a 90-degree bend, t
   = 4.75, r = 8: volume, centre of mass and flat area on each surface, for K
   0.42, K 0.3 and a bend table, Unfold's centre, Refold),
-  `cli.sheet_cut_projected_bends`, `cli.sheet_cut_projected_beside`,
-  `cli.sheet_cut_projected_reported` (one projected cut in place of each of
-  the design's Extrude, Intersect and Sheet Cut chains) and
+  `cli.sheet_cut_projected_bends`, `cli.sheet_cut_projected_beside` and
   `tools/ui-sheet-cut-projected-test.sh`.
+
+### Folding: the stages between flat and finished (mitcad#6759)
+
+Folding (Sheet Parts › Inspect, the `sheet_folding` query) shows a sheet
+between its flat pattern and the part (`core/model/src/sheet/folding.rs`).
+Nothing is stored and no feature is computed again.
+
+- **The plan.** `Document::folding` makes a `FoldingPlan` once from the
+  body's sheet state and its evaluated Flat Pattern, and keeps the last one
+  while the body, its Flat Pattern settings and its Bend Order stay. The
+  plan is the panel and bend graph from the fixed panel, each domain's map
+  between its two embeddings, the folds in the Bend Order, and a drawing.
+- **The map of a bend.** Turned by the share `s` the strip lies on the
+  neutral radius `Rn / s`, its length `BA` kept, written with `sin(x) / x`
+  so that nothing is lost near 0. What lies beyond moves rigidly with the
+  strip's other tangent line. The allowance method only enters through the
+  bend's own `Rn`.
+- **Curved faces.** A cylindrical panel is one bend; a Contour Roll keeps
+  its chart with each arc at `1 / s` of its radius
+  (`RolledEmbedding::partly`); cones and lofted transitions are strips
+  hinged at their generators or rulings, and what a strip is not flat by
+  grows in with `s`.
+- **The drawing** (`folding/mesh.rs`) is cut into triangles once, in the
+  charts and along the lines the maps bend at
+  (`mitcad_geom2d::region_triangles`), so a slider's step only moves
+  points: no kernel is asked. Beads and punched forms are not in the
+  charts: their faces are read once from the body's mesh and put into the
+  chart of the panel they are in (`folding/forms.rs`).
+- **The collision** (`folding/collision.rs`). Within a step the walls that
+  hold still among themselves are one rigid piece. A pair of pieces is
+  looked at again only when the longest way they can have come nearer is as
+  long as the gap between them was, so none is passed over; the first
+  crossing is halved down to where it began. A bend and the walls beside it
+  are left out where the bend turns no more than half a turn between them,
+  and a rolled or formed face is not looked at against itself.
+- **Rings.** Folds on one line in a ring of walls (a flange with a cut-out
+  through its bend) turn together. A ring that does not stay closed in
+  between is refused in words.
+- **Folds along a curve.** A sheet folded along a curved line (`Creased`)
+  or with a Swept Flange (`Swept`) turns about no straight bend line: it
+  is refused in words before the plan is made.
+- **Tests.** `sheet/folding/tests.rs` (both ends within 0.000 001 mm for an
+  L, a U, a box with corner reliefs, a board carton and curved faces, the
+  volume between them, a collision against its own closed form, 50 folds: the
+  time of a slider's step on them is in the check's log as `measured:`, goal
+  50 ms, with a limit),
+  `cli.sheet_folding`, `cli.sheet_folding_box`, the app.unit test
+  `sheet_folding_stage` and the UI test ui-sheet-folding.
 
 ## Kernel seam
 
@@ -5068,15 +5075,20 @@ face and joins it to the sheet
 ([its API](../core/model-api/src/reference/sheet-metal.md#sheet_swept_flange)).
 
 - **Path** (`swept::picked`, `rounded`, `runs`): the edges in the outline's
-  order. A sharp corner between two lines becomes an arc whose radius leaves
-  the section at least the transverse radius from the arc's axis:
-  `R + greatest reach` about a center on the face's side, `R - least reach`
-  about one on the flange's side. The face is rounded with it (`round_face`)
-  and its edges keep their names. A curve that turns both ways is a run for
-  each way.
+  order. A sharp corner becomes an arc whose radius leaves the section at
+  least the transverse radius from the arc's axis: `R + greatest reach` about
+  a center on the flange's side, `R - least reach` about one on the face's
+  side. Beside an arc or a curve it is the circle of that radius tangent to
+  both edges, found on their exact offsets (`mitcad_geom2d::fillet`,
+  `rounding_between`, mitcad#6926); the edges are shortened and keep their
+  shape. The face is rounded with it (`round_face`) and its edges keep their
+  names. A curve that turns both ways is a run for each way and one edge of
+  the blank.
 - **Body**: the sheet built from its charts, joined with the kernel's sweep of
   the section along the path with the face's normal as binormal. The join is
-  checked by volume.
+  checked by volume. Along a path with a spline or an ellipse the two touch in
+  free-form surfaces, so the bodies are glued by their edges
+  (`Kernel::glued_join`) where that gives their union.
 - **Panel**: one chart, `SheetEmbedding::Swept`, in the coordinates of the
   face's chart, so the two charts together are the blank. No port joins them:
   `swept::links` ties them where the sheet is moved or developed, and
@@ -5088,11 +5100,48 @@ face and joins it to the sheet
   surface's distance outwards from the path, at the transverse K-factor
   through the thickness. The rulings run to one center, 2.5 flange widths from
   the path where the straight runs beside the turn are long enough, so the
-  turn is laid flat over some of them as well. The same map places cuts.
+  turn is laid flat over some of them as well. Beside an arc or another curve
+  (`Laying::between`, mitcad#7118) the center is that of the largest circle, up
+  to the same 2.5 widths, that touches both neighbors within the room they
+  have, and the turn is laid flat over the parts of both up to where it
+  touches them (`SweptSpread::taken`). An arc takes a part of another arc only
+  where the flange is tighter round it; the other keeps at least a tenth of
+  itself or of its half. Where one neighbor is straight, an arc of less than a
+  quarter turn may be laid flat over that one alone, the center on the line
+  square to the path at the arc's other end (`Laying::along_one`,
+  `SweptSpread::sides`); of the two ways the one whose center lies farther
+  from the path is taken. Other arcs run about their own center, other curves
+  about their own normals. A path that
+  ends in a turn has the same area rule at its end, so the blank's end edge
+  there is longer or shorter than beside a straight edge. The same map places
+  cuts.
 - **Unfold and Refold** (`swept::unfold`, `refold`): the panel is laid in the
   face's plane; Refold gives back the sheet and the body from before the
   Unfold, and is refused when the sheet was changed in between, as the sheet
   construction forms no swept flange.
+
+**Shallow turns** (mitcad#7118). At a turn by `T` the blank needs
+`T (w^2 / 2 - m(w))` more area than the ring of the flange's width `w` beside
+the path (less, about a center on the face's side), and that area grows with
+`T`. With the center at 2.5 widths whatever the turn, the edge it is spread over
+shrinks with `T` as well, so the free edge would bulge by the same 6 mm at 10
+degrees as at 30 (a profile 10 out and 20 down, t 2). A turn of less than 30
+degrees is therefore laid flat over as much of the runs beside it as one of 30
+is (`SHALLOW`), where they are long enough. For that profile:
+
+| Turn | Free edge outside the width, mm |
+| --- | --- |
+| 5 degrees | 0.60 |
+| 10 degrees | 1.31 (6.01 before) |
+| 20 degrees | 3.21 |
+| 30 degrees | 6.24 |
+
+What is left is the area the rule asks for, and goes to nothing with the turn.
+
+**Where it is refused** (`SweptMap::fault`): where the blank's lines across
+would meet within the flange's width. A steep corner beside an arc that itself
+turns towards the flange has the least room: the path turns by both together,
+and the circle has to fit between them.
 
 **How far the blank is an estimate.** Along straight edges it is exact. At a
 turn it keeps the area, as the blank of a drawn cup does; where that area
@@ -5115,6 +5164,89 @@ apart from the model. The blank's area at a turn agrees with the formed
 one's by construction; the tests hold both to 1e-5 of it.
 
 Tests: `swept_map_tests.rs`, `swept_tests.rs` (no kernel);
-`cli.sheet_swept_flange_straight`, `_curved` (a cup's wall and a hole's
-collar), `_stepped`, `_edits` and `_edits_reopen` (OCCT);
+`cli.sheet_swept_flange_curved` (a cup's wall and a hole's
+collar), `_stepped`, `_chain` (a line, an arc and a line from one picked
+edge), `_corner` (sharp corners beside an arc and beside a
+spline) and `_edits` (OCCT);
 `tools/ui-sheet-swept-flange-test.sh`.
+
+### Sheet rules from libraries (mitcad#6984)
+
+A `sheet_rules` feature may come from a library's item
+([its API](../core/model-api/src/reference/sheet-metal.md#the-sheet-rules-library)).
+It is then still the whole rules: the values are copied and `origin` names
+the place, the item and the version, for the update offer only. Nothing that
+evaluates a sheet reads `origin` or a library, so a design opens and rebuilds
+the same without the library, and one without library rules is stored as
+before. An edit that changes a value takes the origin away
+(`settle_origin`, `document/sheet_rules_library.rs`); an update replaces the
+values and the version in one undo step and recomputes the sheets of those
+rules as Edit Sheet Rules does. A standard box's rules have no origin and go
+to no library.
+
+### Contour Flange by Tangent Length (mitcad#7307)
+
+GitHub mitcad/Mitcad#1996; [its API](../core/model-api/src/reference/sheet-metal.md#contour-flange-by-tangent-length).
+A section's line may be its finished straight instead of the distance between
+the virtual sharps at its ends.
+
+- **A sheet of its own** (`sheet/folded/contour.rs`, `finished_chain`). The
+  chain of virtual sharps is built again before anything else reads it: from
+  the drawn first point, line by line in the drawn directions, a line
+  measured by its Tangent Length longer by the setbacks at its ends on the
+  chain (`(r+t) tan(a/2)` outside the bend, `r tan(a/2)` inside, `(r+t/2)
+  tan(a/2)` for a centred wall). `chain_sheet` then takes the same setbacks
+  off again, so the panel is the straight as drawn, and one place builds
+  both readings; a chain with no such line is passed on untouched, and so is
+  Bump Bending's. The setbacks depend on the directions alone, which the
+  rebuilding keeps, so there is nothing to iterate. At an arc the chain's
+  corner already lies the arc's setback beyond the drawn line: it adds none.
+- **On an edge** (`contour_flange.rs`, `steps`). Such a line's wall is its
+  length. The first bend stays where the section's start puts it (its virtual
+  sharp there), or where `position` does: a flange's offsets
+  (`BendMetrics::offset`), the walls the same.
+- **The face must hold the bend** (`holds`): where the first bend's start
+  lies as far inside the edge as the panel reaches behind it, nothing is left
+  to bend from, and the refusal gives both distances.
+- **Walls that meet** (`contour_lines.rs`, `meeting`): the kernel's refusal
+  names walls by the feature and their slot; the lines those are, and their
+  straights, are said after it.
+- **The view** (`contour_lines.rs`, `spans`): each straight is placed on the
+  panel the feature built.
+- **Numbers.** The reported chain (0,0)-(40,0)-(40,30)-(70,30), t = 2, r = 3,
+  K = 0.3, 50 wide: straights 40, 30, 30, virtual sharps (43,0) and (43,38),
+  `10000 + 400 pi` folded, `5000 + 180 pi` developed. On the edge of a 35 x
+  20 plate, t = 3, up 20 and 15 out: walls 20 and 15, `4020 + 270 pi` at
+  Section Start and Outside, 180 less at Inside and Tangent to Side, 180 more
+  At Edge; at Bend Line the plate is cut back half the allowance.
+
+### Jog (mitcad#7240)
+
+`sheet_jog` makes a step along a sketch line
+([its API](../core/model-api/src/reference/sheet-metal.md#sheet_jog)). It is
+the Fold's `fold_panel` run twice (`folded/jog.rs`): along the line, and
+across the panel the first bend made, where the wall ends. So everything a
+Fold does at its line (ends, reliefs, holes, oblique edges, the branch that
+moves along) holds for both bends, and there is one code for it.
+
+- **Slots.** `FoldSlot` numbers the feature's bends and panels and offsets its
+  generated curves by 100 a bend, so the names do not depend on the sizes.
+- **No wall.** At the least offset the second bend follows the first with no
+  panel between (`FoldSlot::follows`): their strips are joined as a hem's are, and
+  the wall's panel is gone.
+- **Keep Length** (`lengthen`) cuts the wall's chart across the step after the
+  first fold and moves what lies past the cut out by the difference; the
+  crossing boundaries are closed by straight pieces (generated curves from 200
+  on). It is a change of the boundary loops alone, exact and with no kernel
+  operation. A side square to the line stays one curve, also when the cut lies
+  at the panel's start (the first bend's end), so the faces of the wall and the
+  bends keep their names at every angle and offset. A divided edge keeps its
+  piece number on the moved part, and the lineage records follow the pieces.
+- **Where the material is added.** Across the middle of the step, or right
+  after the first bend where that ends further out (a K-factor above about
+  0.6 at 90 degrees and a short wall): material cannot be added inside a bend's
+  own strip without changing the bend.
+- **Tests.** `folded/jog_tests.rs` (the sizes at 90 and 45 degrees against
+  hand-worked values, the cut through a hole, an oblique edge and a shorter
+  blank, the lineage), `cli.sheet_jog` (the built sheet's offset within
+  0.000001 mm, its volumes, and two Folds by hand of the same volume).

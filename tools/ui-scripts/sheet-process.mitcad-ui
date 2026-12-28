@@ -4,10 +4,10 @@
 #   1. Sheet Rules: Process Board, Allowance Crease Table, Flute C,
 #      Thickness 2, the crease table's first row 2 mm deducting 1.5 and an
 #      added second row deducting 1.2: OK adds the board's rules F2.
-#   2. The rules' profile dims Corner Relief (metal's) in the command
-#      search, with Glue Flap offered.
-#   3. A Face of the rectangle with them is a board sheet; editing the
-#      rules loads the board, its crease table and its flute.
+#   2. A Face of the rectangle with them is a board sheet: in the command
+#      search Corner Relief (metal's) is dimmed and Glue Flap offered (both
+#      need a sheet, so they are asked for with one there).
+#   3. Editing the rules loads the board, its crease table and its flute.
 # Run by tools/ui-sheet-process-test.sh (Linux),
 # tools/ui-windows-sheet-process-test.ps1 (Windows) and
 # tools/ui-macos-sheet-process-test.sh (macOS).
@@ -49,20 +49,30 @@ wait-log '^Sheet rules: thickness .*, board, crease_table$' 60
 wait-idle
 expect-never 'Failed features: [^n]'
 
-# 2. Corner Relief is metal's: dimmed for the board.
-command tools.search
-focus-widget commandSearchInput
-type 'Corner Relief'
-expect-command-search 'Corner Relief' - disabled
-key Escape
-focus-main
-wait-idle
-
-# 3. A board sheet; the rules edited load their board.
+# 2. A board sheet: Corner Relief is metal's, dimmed; Glue Flap is board's.
+# The row that can run for "Corner Relief" is Dogbone (its keywords "corner"
+# and "relief"; it needs a body, which is there now): 1 row enabled, 1
+# dimmed. Were Corner Relief enabled, its exact name would come first.
 mark
 model-command '{"cmd":"add_feature","def":{"type":"sheet_face","rules":"F2","profiles":[{"sketch":"F1","region":"r{c5[c8,c6],c6[c5,c7],c7[c6,c8],c8[c7,c5]}"}]}}'
 wait-idle
 expect-model-bodies 1 4800
+command tools.search
+focus-widget commandSearchInput
+type 'Corner Relief'
+expect-command-search 'Corner Relief' solid.dogbone disabled
+key Escape
+focus-main
+wait-idle
+command tools.search
+focus-widget commandSearchInput
+type 'Glue Flap'
+expect-command-search 'Glue Flap' sheet.glue_flap
+key Escape
+focus-main
+wait-idle
+
+# 3. The rules edited load their board.
 mark
 dblclick-logged '^Timeline SheetRules1 at '
 wait-log '^Editing F2 with Sheet Rules$' 30

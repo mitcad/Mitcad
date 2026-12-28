@@ -42,6 +42,7 @@
 #include "../browser/LibraryPicker.hpp"
 #include "../framework/Appearances.hpp"
 #include "../framework/ModelShapes.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../print/AppearancePicker.hpp"
 #include "../print/MaterialMenuChoices.hpp"
 #include "../print/MaterialTargets.hpp"
@@ -83,6 +84,7 @@ bool isExpressionKey(const QString& key) { return key.startsWith(QLatin1Char('='
 // from their folders once, not at every refresh).
 struct MaterialCache {
   QVector<LibraryItem> items; // the Material tool's
+  QVector<LibraryItem> dataset; // the bundled dataset's, which its search finds (mitcad#7235)
   QJsonArray designMaterials;
   QJsonArray bodies; // rows of the `bodies` query
   QVector<Appearance> appearances;
@@ -116,9 +118,10 @@ void readCache(MaterialCache& cache, const CommandContext& context, bool materia
     cache.designMaterials = context.queryArray(QStringLiteral("materials"));
     if (materials) {
       cache.items = queryLibraryItems(context, QStringLiteral("material"), cache.project);
+      cache.dataset = queryDatasetItems(context, cache.items);
     }
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Material tools: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("Material tools: %1").arg(logname::text(QString::fromUtf8(e.what())));
   }
   QJsonObject configure;
   QJsonArray parameters;
@@ -217,6 +220,13 @@ bool inDesign(const LibraryItem& item) {
   return !item.designId().isEmpty() && (!isBuiltIn(item) || usedByDesign(item));
 }
 
+// The item a key names, a library's, the design's or the bundled
+// dataset's (mitcad#7235).
+const LibraryItem* itemOfKey(const MaterialCache& cache, const QString& key) {
+  const LibraryItem* item = findItem(cache.items, key);
+  return item != nullptr ? item : findItem(cache.dataset, key);
+}
+
 // The item a key names; Default: the material the picked bodies take
 // from the body they were made from (mitcad#3158), else the root's
 // default material.
@@ -225,7 +235,7 @@ const LibraryItem* materialItem(const MaterialCache& cache, const QString& key) 
     const DefaultTaken taken = takenByDefault(cache);
     return findDesignCopy(cache.items, taken.material.isEmpty() ? cache.rootDefault : taken.material);
   }
-  return findItem(cache.items, key);
+  return itemOfKey(cache, key);
 }
 
 // Default named by the root's default material: "Default (Steel)".
@@ -266,7 +276,7 @@ QString materialName(const MaterialCache& cache, const QString& key) {
   if (isExpressionKey(key)) {
     return unquotedText(key.mid(1));
   }
-  const LibraryItem* item = findItem(cache.items, key);
+  const LibraryItem* item = itemOfKey(cache, key);
   return item != nullptr ? item->shownName() : key;
 }
 
@@ -354,10 +364,21 @@ QVector<PickerEntry> materialEntries(const MaterialCache& cache) {
     PickerEntry entry{item->key(), item->shownName(), materialSection(*item),
                       colorSwatch(item->displayColor, kSwatch * 2), QString()};
     // A built-in material is also found by its stored English name
-    // (mitcad#1689).
+    // (mitcad#1689), one made from a European grade by the grade's number
+    // and American counterpart (mitcad#7235).
     if (entry.name != item->name) {
-      entry.search = item->name;
+      entry.search = item->name + QLatin1Char(' ');
     }
+    entry.search += item->otherNames;
+    entries.append(entry);
+  }
+  // The bundled dataset's materials below them, only when a search finds
+  // them (mitcad#7235): choosing one makes it in the design.
+  for (const LibraryItem& item : cache.dataset) {
+    PickerEntry entry{item.key(), item.name, placeName(item.place), colorSwatch(item.displayColor, kSwatch * 2),
+                      item.name};
+    entry.search = item.otherNames;
+    entry.onlyFound = true;
     entries.append(entry);
   }
   return entries;
@@ -396,7 +417,7 @@ QString materialResult(const MaterialCache& cache, const QString& key, const Lib
     const DefaultTaken taken = takenByDefault(cache);
     return quotedText(taken.material.isEmpty() ? cache.rootDefault : taken.material);
   }
-  const LibraryItem* item = findItem(cache.items, key);
+  const LibraryItem* item = itemOfKey(cache, key);
   if (item == nullptr) {
     return QString();
   }
@@ -409,6 +430,36 @@ QString materialResult(const MaterialCache& cache, const QString& key, const Lib
     *copy = item;
   }
   return quotedText(item->name);
+}
+
+// The design's material of one of the bundled dataset (mitcad#7235), by its
+// id: the one made of it before (by its name and source), else a new one,
+// whose command goes to `commands`.
+QString datasetMaterial(const LibraryItem& item, const CommandContext& model, QJsonArray& commands) {
+  const QJsonObject entry = item.row.value(QStringLiteral("item")).toObject();
+  QStringList taken;
+  try {
+    for (const QJsonValue& value : model.queryArray(QStringLiteral("materials"))) {
+      const QJsonObject material = value.toObject();
+      if (str(material, "name") == item.name &&
+          material.value(QStringLiteral("reference")) == entry.value(QStringLiteral("reference"))) {
+        return str(material, "id");
+      }
+      taken << str(material, "id");
+    }
+  } catch (const std::exception&) {
+    // Read again by the commands, which say what is wrong.
+  }
+  // Its id: the entry's, in one word.
+  const QString base = QString(item.id).replace(QLatin1Char('/'), QLatin1Char('-'));
+  QString id = base;
+  for (int next = 2; taken.contains(id); ++next) {
+    id = QStringLiteral("%1-%2").arg(base).arg(next);
+  }
+  commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("create_material")},
+                              {QStringLiteral("id"), id},
+                              {QStringLiteral("dataset"), item.id}});
+  return id;
 }
 
 // A binding's result as a key: the design's material it names by id, else
@@ -895,8 +946,10 @@ void editInWindow(const ToolKind& kind, const std::shared_ptr<MaterialCache>& ca
   if (host == nullptr || windowOf(model) == nullptr) {
     return;
   }
-  // Default and an expression are none of the window's.
-  const bool own = !current.isEmpty() && current != defaultKey() && !isExpressionKey(current);
+  // Default, an expression and a material of the dataset not made yet are
+  // none of the window's.
+  const bool own = !current.isEmpty() && current != defaultKey() && !isExpressionKey(current) &&
+                   findItem(cache->dataset, current) == nullptr;
   const QString key = own ? current : QString();
   const QString name = !own ? QStringLiteral("nothing")
                        : kind.material ? materialName(*cache, key)
@@ -1385,10 +1438,15 @@ CommandDef materialCommand(const CommandContext& context) {
 
   InputDef material = choiceInput(QStringLiteral("material"), QObject::tr("Material"), {}, QString());
   material.withTooltip(QObject::tr("The material: the design's or a library's"))
-      .withChoices([cache](const CommandState&) {
+      .withChoices([cache](const CommandState& state) {
         Choices choices{{defaultKey(), defaultMaterialName(*cache)}};
         for (const LibraryItem& item : cache->items) {
           choices.append({item.key(), item.shownName()});
+        }
+        for (const LibraryItem& item : cache->dataset) {
+          if (item.key() == state.choice(QStringLiteral("material"))) {
+            choices.append({item.key(), item.name});
+          }
         }
         return choices;
       })
@@ -1397,6 +1455,7 @@ CommandDef materialCommand(const CommandContext& context) {
                   [cache, kind](const CommandState& state, const CommandContext& model) {
                     // Read again: a window may have added one (mitcad#1059).
                     cache->items = queryLibraryItems(model, QStringLiteral("material"), cache->project);
+                    cache->dataset = queryDatasetItems(model, cache->items);
                     openPicker(kind, QStringLiteral("solid.material"), materialEntries(*cache), cache, state, model);
                   })
       .withOnChange([cache](CommandState& state, const CommandContext&) {
@@ -1544,6 +1603,10 @@ CommandDef materialCommand(const CommandContext& context) {
       // A library's material is copied into the design first, in the same
       // undo step; the expression names it by its name.
       for (const LibraryItem* copy : std::as_const(copies)) {
+        if (isDatasetItem(*copy)) {
+          datasetMaterial(*copy, model, commands); // made under the name the expression gives
+          continue;
+        }
         QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("set_body_material")},
                             {QStringLiteral("uid"), bodyUids.first()}};
         nameItem(command, *copy, cache->project, QStringLiteral("material"));
@@ -1559,13 +1622,18 @@ CommandDef materialCommand(const CommandContext& context) {
       if (key.isEmpty()) {
         return Built::failure(QObject::tr("Choose a material."), QStringLiteral("material"));
       }
-      const LibraryItem* item = key == defaultKey() ? nullptr : findItem(cache->items, key);
+      const LibraryItem* item = key == defaultKey() ? nullptr : itemOfKey(*cache, key);
       if (key != defaultKey() && item == nullptr) {
         return Built::failure(QObject::tr("Choose a material."), QStringLiteral("material"));
       }
-      const auto named = [&item, &cache](QJsonObject command) {
+      // One of the bundled dataset (mitcad#7235) is made in the design
+      // first, in the same undo step.
+      const QString made = item != nullptr && isDatasetItem(*item) ? datasetMaterial(*item, model, commands) : QString();
+      const auto named = [&item, &cache, &made](QJsonObject command) {
         if (item == nullptr) {
           command.insert(QStringLiteral("material"), QJsonValue());
+        } else if (!made.isEmpty()) {
+          command.insert(QStringLiteral("material"), made);
         } else {
           // A library's material is copied into the design in the same undo
           // step (the command's `library`).
@@ -1617,7 +1685,7 @@ CommandDef materialCommand(const CommandContext& context) {
       return lines.join(QLatin1Char('\n'));
     }
     const QString key = state.choice(QStringLiteral("material"));
-    const LibraryItem* item = key == defaultKey() ? nullptr : findItem(cache->items, key);
+    const LibraryItem* item = key == defaultKey() ? nullptr : itemOfKey(*cache, key);
     const QString chosen = chosenLook(*cache, state);
     const QString look = chosen.isEmpty() ? materialLook(*cache, key) : chosen;
     const bool keep = chosen.isEmpty() && state.checked(QStringLiteral("keep_appearance")) &&
@@ -1638,7 +1706,7 @@ CommandDef materialCommand(const CommandContext& context) {
       lines << QStringLiteral("Default material of %1: %2")
                    .arg(componentName(component, model), item == nullptr ? QStringLiteral("none") : id);
     }
-    if (item != nullptr) {
+    if (item != nullptr && !isDatasetItem(*item)) {
       rememberRecentMaterial(item->place, item->key());
     }
     return lines.join(QLatin1Char('\n'));

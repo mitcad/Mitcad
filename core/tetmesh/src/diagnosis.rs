@@ -15,7 +15,10 @@
 //! smallest sizes, and each
 //! field's element count: the integral of 6√2 / h³ (regular tetrahedra of
 //! the field's size h) over the body's constrained Delaunay tetrahedra,
-//! each bisected until it is no longer than twice the size there.
+//! each bisected until it is no longer than twice the size there. From the
+//! whole field's count, the walls thinner than their elements and the faces
+//! narrower than theirs it says about how many elements the mesh will have
+//! ([`SizeReport::expected`]).
 //!
 //! [`run_report`] meshes the body as [`crate::mesh_body`] does, under a
 //! time limit, and says how long each stage took (read from the mesher's
@@ -34,16 +37,17 @@
 //! longest and their size against the field): where the mesh first gets
 //! worse than the reference mesher's.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use fieldcraft_mesh::cdt::TetMesh as CdtMesh;
 use fieldcraft_mesh::size::{LocalSize, SizeField};
 use fieldcraft_mesh::surface::BoundarySurface;
-use fieldcraft_mesh::tet::QualityMesh;
 use fieldcraft_mesh::tet::geometry::{AnalyticSurface, Tessellation};
 use fieldcraft_mesh::tet::measure;
+use fieldcraft_mesh::tet::refine::RefineOptions;
+use fieldcraft_mesh::tet::{QualityMesh, QualityOptions};
 use fieldcraft_model::progress;
 use mitcad_vec3::{self as v3, Vec3};
 
@@ -53,9 +57,48 @@ use crate::sizes::MeshSizes;
 use crate::surface::{FaceSurface, SurfaceMesh};
 use crate::surface_sizing::{SizingSeconds, SurfaceSizing};
 use crate::volume::{MeshControl, MeshError};
+use crate::walls::Walls;
 
 /// Regular tetrahedra of edge h in a volume of h³ (6√2).
 pub const PER_CUBE: f64 = 8.485_281_374_238_57;
+
+/// The elements a mesh has for each regular tetrahedron of its sizes that
+/// would fill the body (mitcad#7085). A size is no element's longest edge:
+/// the mesher divides an element only when its circumscribed sphere's radius
+/// is over 0.95 of the size there, which a regular one's is with edges of
+/// 1.55 times the size, so its elements hold more than the regular one of
+/// that size does, though not by a fixed share: no count made from the
+/// volume is a lower bound.
+///
+/// Measured on bodies whose largest size alone makes the mesh: 0.785 (a
+/// lattice of 762,310 elements), 0.81 and 0.82 (boxes of 20 and 30 x 10 x 10
+/// mm at 1.2 and 1.7 mm), but 1.10 for a cube of 10 mm at 0.87 mm: the
+/// estimate is within a few percent of the first three and 28 % low for the
+/// cube. A wall thinner than its elements gets more ([`PER_WALL_TRIANGLE`]).
+pub const MADE_PER_REGULAR: f64 = 0.8;
+
+/// The elements a wall one element thick has for each triangle of its
+/// surface (mitcad#7092). Such an element is as flat as the wall, so their
+/// number follows the wall's area and not its volume: a prism between two
+/// facing triangles is three tetrahedra. A 3 mm plate meshed at 8.2 mm has
+/// 7,285 elements and 14,632 nodes, which makes 1.49 elements for each
+/// triangle when no corner lies inside the plate (Euler's formula).
+pub const PER_WALL_TRIANGLE: f64 = 1.5;
+
+/// About how many triangles a surface sized to h has for each h² of its area
+/// (mitcad#7099). Regular ones with edges of h would be 2.3. The sizing
+/// halves edges over [`crate::surface_sizing::SPLIT`] times the size and
+/// collapses those under [`crate::surface_sizing::COLLAPSE`], which leaves
+/// more: 2.8 to 3.3 when those two rules were followed on seven flat plates
+/// apart from the mesher.
+pub const TRIANGLES_PER_SQUARE: f64 = 3.0;
+
+/// A wall's other side is looked for within this many times the size at a
+/// triangle. In a thicker wall the volume alone gives a triangle its
+/// [`PER_WALL_TRIANGLE`] elements: one with edges of the size from a wall
+/// 1.02 times the size on, and one with the shortest edges the sized surface
+/// keeps ([`crate::surface_sizing::COLLAPSE`]) from 1.6 times on.
+const WALL_REACH: f64 = 2.0;
 
 /// An estimate stops counting beyond this many elements ([`Estimate::capped`]).
 pub const ESTIMATE_CAP: f64 = 1.0e8;
@@ -169,6 +212,12 @@ pub struct SizeReport {
     pub uniform: Estimate,
     /// Elements at the whole field's sizes.
     pub field: Estimate,
+    /// About how many elements the mesh will have: [`MADE_PER_REGULAR`] of
+    /// the whole field's, and what walls thinner than their elements have
+    /// over that ([`PER_WALL_TRIANGLE`], mitcad#7092), both with the smaller
+    /// elements faces narrower than the field's size get ([`narrow_faces`],
+    /// mitcad#7232).
+    pub expected: Estimate,
     pub sources: Vec<SizeSource>,
     /// The faces adding the most elements, the most first.
     pub driving: Vec<DrivingFace>,
@@ -288,6 +337,26 @@ impl Domain {
     }
 }
 
+/// About how many elements a body gets when elements of `size` alone make
+/// its mesh, from its surface's area and its volume and so known at once:
+/// [`MADE_PER_REGULAR`] of the regular ones that fill it, or
+/// [`PER_WALL_TRIANGLE`] for each triangle of its sized surface when that is
+/// more, as it is for a body whose walls are thinner than its elements
+/// (mitcad#7099). A body of thick and thin parts gets the larger of the two,
+/// which is less than [`SizeReport::expected`] counts part by part.
+pub fn elements_of_size(surface: &SurfaceMesh, size: f64) -> f64 {
+    let volume = surface.volume.unwrap_or(0.0);
+    elements_of_volume_and_area(volume, surface.triangulation.area(), size)
+}
+
+/// [`elements_of_size`] of a body whose volume and area are measured without
+/// its surface's triangles.
+pub fn elements_of_volume_and_area(volume: f64, area: f64, size: f64) -> f64 {
+    let by_volume = MADE_PER_REGULAR * PER_CUBE * volume / size.powi(3);
+    let triangles = TRIANGLES_PER_SQUARE * area / size.powi(2);
+    by_volume.max(PER_WALL_TRIANGLE * triangles)
+}
+
 fn tet_volume(x: &[Vec3; 4]) -> f64 {
     let a = v3::sub(x[1], x[0]);
     let b = v3::sub(x[2], x[0]);
@@ -362,6 +431,108 @@ fn estimate(domain: &Domain, field: &dyn SizeField, cap: f64) -> Estimate {
     }
 }
 
+/// The triangles of faces narrower than their elements, each with the size
+/// of the elements the mesher makes there (mitcad#7232).
+///
+/// The size field asks for nothing on a narrow face (a ledge, a step round a
+/// frame): no edge of it is short. But an element there has corners on both
+/// of the face's long edges, so its shortest edge is at most the face's
+/// width, and the refinement divides an element whose circumscribed sphere's
+/// radius is over [`QualityOptions::radius_edge`] times its shortest edge,
+/// unless that radius is under [`RefineOptions::min_shape_radius`] of the
+/// field's size. The elements are then as large as in a field of that radius:
+/// about twice the width. A frame with walls of 2 mm and ledges of 1 mm at
+/// 3.9 mm has nodes 2 mm apart along the ledges, and twice the elements its
+/// walls alone make.
+///
+/// A sized triangle spans such a face when one of its edges lies on the
+/// face's border and its third corner on another part of it; its height over
+/// that edge is the width. One in a corner of a face has two edges on the
+/// border and says nothing of a width.
+fn narrow_faces(
+    boundary: &BoundarySurface,
+    field: &dyn SizeField,
+    options: &QualityOptions,
+) -> Vec<([Vec3; 3], f64)> {
+    let points = boundary.points();
+    let key = |a: u32, b: u32| (a.min(b), a.max(b));
+    let mut sides: HashMap<(u32, u32), u32> = HashMap::new();
+    let mut border: HashSet<(u32, u32)> = HashSet::new();
+    let mut on_border: HashSet<u32> = HashSet::new();
+    for (t, &face) in boundary.triangles().iter().zip(boundary.tri_face()) {
+        for k in 0..3 {
+            let edge = key(t[k], t[(k + 1) % 3]);
+            if sides.insert(edge, face).is_some_and(|other| other != face) {
+                border.insert(edge);
+                on_border.extend([edge.0, edge.1]);
+            }
+        }
+    }
+    let least = RefineOptions::default().min_shape_radius;
+    let mut out = Vec::new();
+    for t in boundary.triangles() {
+        let mut along = (0..3).filter(|&k| border.contains(&key(t[k], t[(k + 1) % 3])));
+        let (Some(k), None) = (along.next(), along.next()) else {
+            continue;
+        };
+        if !on_border.contains(&t[(k + 2) % 3]) {
+            continue;
+        }
+        let x = t.map(|v| points.get(v as usize).copied().unwrap_or_default());
+        let edge = v3::distance(x[k], x[(k + 1) % 3]);
+        let doubled = v3::norm(v3::cross(v3::sub(x[1], x[0]), v3::sub(x[2], x[0])));
+        let h = field.size(centroid(&x));
+        let size = (options.radius_edge * doubled / edge).max(least * h);
+        if size > 0.0 && size < h {
+            out.push((x, size));
+        }
+    }
+    out
+}
+
+/// The elements that walls thinner than their elements have over the count
+/// of their volume (mitcad#7092): for each triangle of the surface what the
+/// volume behind it, half of the wall's, holds short of
+/// [`PER_WALL_TRIANGLE`], a third at each of its corners, as a wall may
+/// change its thickness along it. A thick body's triangles add nothing.
+///
+/// `narrow` is the field of the narrow faces' sizes ([`narrow_faces`]), none
+/// without any: where it asks for less than `field`, which the triangles
+/// were sized to, the mesh has more triangles than the sized surface by
+/// [`TRIANGLES_PER_SQUARE`].
+fn over_volume_in_walls(
+    boundary: &BoundarySurface,
+    field: &dyn SizeField,
+    narrow: Option<&dyn SizeField>,
+) -> f64 {
+    let points = boundary.points();
+    let walls = Walls::new(points, boundary.triangles());
+    let mut total = 0.0;
+    for t in boundary.triangles() {
+        let x = t.map(|v| points.get(v as usize).copied().unwrap_or_default());
+        let middle = centroid(&x);
+        let h = field.size(middle);
+        let area = v3::norm(v3::cross(v3::sub(x[1], x[0]), v3::sub(x[2], x[0]))) / 2.0;
+        for (&v, &corner) in t.iter().zip(&x) {
+            let size = narrow.map_or(h, |n| h.min(n.size(centroid(&[corner, middle]))));
+            // The volume's count behind the triangle for each mm of the wall.
+            let by_volume = MADE_PER_REGULAR * PER_CUBE * area / (2.0 * size * size * size);
+            if !(size > 0.0 && by_volume > 0.0 && by_volume.is_finite()) {
+                continue;
+            }
+            // The triangles the mesh has for this one.
+            let triangles =
+                1.0 + TRIANGLES_PER_SQUARE * area * (1.0 / (size * size) - 1.0 / (h * h));
+            let made = PER_WALL_TRIANGLE * triangles;
+            let reach = (made / by_volume).min(WALL_REACH * size);
+            if let Some(wall) = walls.thickness(v, reach) {
+                total += (made - by_volume * wall).max(0.0) / 3.0;
+            }
+        }
+    }
+    total
+}
+
 /// The difference of two estimates: what `with` adds to `without`.
 fn added(with: Estimate, without: Estimate) -> Estimate {
     Estimate {
@@ -428,10 +599,24 @@ impl FaceSamples {
 /// What the size field asks of a body's surface at these sizes (see the
 /// module), refused in words where meshing would refuse it.
 pub fn size_report(surface: &SurfaceMesh, sizes: &MeshSizes) -> Result<SizeReport, MeshError> {
+    size_report_until(surface, sizes, &MeshControl::new())
+}
+
+/// [`size_report`] that ends with [`MeshError::Cancelled`] soon after the
+/// control is cancelled (mitcad#6426): it looks between its stages and
+/// between its estimates, and leaves FieldCraft's tetrahedralisation
+/// (`constrained_of`) to end on its own.
+pub fn size_report_until(
+    surface: &SurfaceMesh,
+    sizes: &MeshSizes,
+    control: &MeshControl,
+) -> Result<SizeReport, MeshError> {
     let started = Instant::now();
     surface.check().map_err(MeshError::Surface)?;
+    control.check()?;
     let global = fieldcraft::global_size(surface, sizes)?;
     let prepared = fieldcraft::prepare(surface, sizes)?;
+    control.check()?;
     let options = &prepared.options;
     let Prepared {
         soup,
@@ -444,15 +629,16 @@ pub fn size_report(surface: &SurfaceMesh, sizes: &MeshSizes) -> Result<SizeRepor
     // The sized surface's tetrahedralisation; when it is refused, where,
     // and the kernel's surface's instead, so the field's counts can still
     // be read (the mesh itself is refused at the same place).
-    let (cdt, refused) = match fieldcraft::constrained_of(boundary) {
+    let (cdt, refused) = match fieldcraft::constrained_of(boundary, control)? {
         Ok(cdt) => (cdt, None),
         Err(e) if e.is_limit() => {
             let refused = refusal(&e, boundary, &soup.faces, surface);
-            let cdt = fieldcraft::constrained_of(given).map_err(fieldcraft::error)?;
+            let cdt = fieldcraft::constrained_of(given, control)?.map_err(fieldcraft::error)?;
             (cdt, Some(refused))
         }
         Err(e) => return Err(fieldcraft::error(e)),
     };
+    control.check()?;
     let domain = Domain::new(&cdt.points, &cdt.tets);
     let geometry = Tessellation::new(boundary, canonical.clone());
     let points = boundary.points();
@@ -493,9 +679,13 @@ pub fn size_report(surface: &SurfaceMesh, sizes: &MeshSizes) -> Result<SizeRepor
         options,
         hollow: sizes.hollow_arc(),
     };
+    control.check()?;
     let hollow = hollow_sizes(boundary, &geometry, &settings).points;
+    control.check()?;
     let radii = radii(boundary, &geometry);
+    control.check()?;
     let thickness = geometry.thickness();
+    control.check()?;
 
     // The samples as the field takes them (`size_field`), by source and
     // by face.
@@ -548,17 +738,36 @@ pub fn size_report(surface: &SurfaceMesh, sizes: &MeshSizes) -> Result<SizeRepor
     let field_of = |samples: &[(Vec3, f64)], locals: &[LocalSize]| {
         Field::new(global, samples, &[], locals, lo, hi, options.grading)
     };
+    control.check()?;
     let uniform = estimate(&domain, &field_of(&[], &[]), ESTIMATE_CAP);
-    let field = estimate(
-        &domain,
-        &size_field(boundary, &geometry, &settings),
-        ESTIMATE_CAP,
-    );
+    control.check()?;
+    let whole = size_field(boundary, &geometry, &settings);
+    let field = estimate(&domain, &whole, ESTIMATE_CAP);
+    control.check()?;
+    let narrow = narrow_faces(boundary, &whole, options);
+    let expected = if narrow.is_empty() {
+        Estimate {
+            elements: MADE_PER_REGULAR * field.elements
+                + over_volume_in_walls(boundary, &whole, None),
+            capped: field.capped,
+        }
+    } else {
+        let narrow = Field::new(global, &[], &narrow, &[], lo, hi, options.grading);
+        let made = |p: Vec3| whole.size(p).min(narrow.size(p));
+        let volume = estimate(&domain, &made, ESTIMATE_CAP);
+        control.check()?;
+        Estimate {
+            elements: MADE_PER_REGULAR * volume.elements
+                + over_volume_in_walls(boundary, &whole, Some(&narrow)),
+            capped: volume.capped,
+        }
+    };
     let mut sources = Vec::new();
     for (name, samples) in [SOURCE_EXACT, SOURCE_ESTIMATED, SOURCE_WALLS]
         .into_iter()
         .zip(&by_source)
     {
+        control.check()?;
         sources.push(SizeSource {
             name,
             samples: samples.len(),
@@ -591,6 +800,7 @@ pub fn size_report(surface: &SurfaceMesh, sizes: &MeshSizes) -> Result<SizeRepor
         (SOURCE_CHORDS, chords),
     ] {
         if !locals.is_empty() {
+            control.check()?;
             sources.push(SizeSource {
                 name,
                 samples: locals.len(),
@@ -613,6 +823,9 @@ pub fn size_report(surface: &SurfaceMesh, sizes: &MeshSizes) -> Result<SizeRepor
     let mut driving: Vec<DrivingFace> = candidates
         .into_iter()
         .filter_map(|(_, c)| {
+            if control.is_cancelled() {
+                return None;
+            }
             let s = by_face.get(c)?;
             let (smallest, source) = s.smallest?;
             let face = soup.faces.get(c).copied()?;
@@ -632,6 +845,7 @@ pub fn size_report(surface: &SurfaceMesh, sizes: &MeshSizes) -> Result<SizeRepor
             })
         })
         .collect();
+    control.check()?;
     driving.sort_by(|a, b| {
         b.adds
             .elements
@@ -657,6 +871,7 @@ pub fn size_report(surface: &SurfaceMesh, sizes: &MeshSizes) -> Result<SizeRepor
         volume: domain.volume,
         uniform,
         field,
+        expected,
         sources,
         driving,
         seconds: started.elapsed().as_secs_f64(),

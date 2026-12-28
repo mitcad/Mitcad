@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: MIT
+# Libraries and versions for a newer MitCad (mitcad#7272). The wrapper,
+# tools/ui-library-needs-mitcad-test.sh, runs it in each layout and language
+# and gives the texts of the language. In MitCad Cloud: Next parts, whose
+# only version needs MitCad 999.0.0, and Example bolts, whose 1.2.0 does and
+# whose 1.1.0 works. In folders: Later plates, whose only version needs it,
+# and Shop brackets, whose v2.0.0 does and whose v1.0.0 works.
+#   1. Next clip: listed; Download is off with the reason as its tip, and
+#      Return in the search gets nothing.
+#   2. Floor plate, of the folder: the same with Insert.
+#   3. Hex bolt: 1.1.0 is chosen, the newer one named with what it needs,
+#      and what it waits for is said.
+#   4. Corner bracket, of the folder: v1.0.0, the same words. Update fetches
+#      the folders and leaves v1.0.0 the version the pickers read; its report
+#      says what the newer one waits for. Insert inserts v1.0.0.
+#   5. Components in This Design and Library Sources say it in the rows.
+expect-ever 'View area'
+wait-idle
+set-setting libraries/sources '${MITCAD_TEST_SOURCES}'
+
+# 1. A Community library without a version that works here.
+mark
+command insert.library_component
+focus-dialog '^${MITCAD_TEST_INSERT_TITLE:re}$'
+wait-log '^Library browser: [0-9]+ Community components$' 30
+wait-idle
+mark
+focus-widget librarySearch
+type 'Next clip'
+wait-log '^Library browser versions of the Community library next-parts: 1\.0\.0 [(].*999\.0\.0.*[)]; chosen 1\.0\.0 ' 30
+wait-idle
+expect-ever '^Library browser button: Download [(]off[)]: ${MITCAD_TEST_NEXT_NEEDS:re}$'
+expect-widget-property libraryPrimary enabled false
+expect-widget-property libraryPrimary toolTip '${MITCAD_TEST_NEXT_NEEDS}'
+key Return
+wait-idle
+expect-no-log '^Library browser: getting '
+screenshot-dialog '${MITCAD_TEST_WORK}/only-newer.png'
+
+# 2. A folder without one.
+mark
+focus-widget librarySearch
+key ctrl+a
+type 'Floor plate'
+wait-log '^Library browser selected later-plates/floor-plate: version v1\.0\.0 [(].*999\.0\.0.*[)], ' 30
+wait-log '^Library browser button: Insert [(]off[)]: ${MITCAD_TEST_PLATES_NEEDS:re}$' 10
+wait-idle
+expect-widget-property libraryPrimary enabled false
+expect-widget-property libraryPrimary toolTip '${MITCAD_TEST_PLATES_NEEDS}'
+key Return
+wait-idle
+expect-no-log '^Command ${MITCAD_TEST_PLACE_TITLE:re} started$'
+screenshot-dialog '${MITCAD_TEST_WORK}/folder-only-newer.png'
+
+# 3. A Community library with an older version that works.
+mark
+focus-widget librarySearch
+key ctrl+a
+type 'Hex bolt'
+wait-log '^Library browser versions of the Community library example-bolts: 1\.2\.0 [(].*999\.0\.0.*[)], 1\.1\.0, 1\.0\.0; chosen 1\.1\.0$' 30
+wait-log '^Library browser: ${MITCAD_TEST_BOLTS_NEWER:re}$' 10
+wait-idle
+expect-widget-property libraryPrimary enabled true
+screenshot-dialog '${MITCAD_TEST_WORK}/older.png'
+
+# 4. A folder with one: Update leaves it, Insert inserts it.
+mark
+focus-widget librarySearch
+key ctrl+a
+type 'Corner bracket'
+wait-log '^Library browser selected shop-brackets/corner-bracket: version v1\.0\.0 ' 30
+wait-log '^Library browser: ${MITCAD_TEST_BRACKETS_NEWER:re}$' 10
+wait-idle
+expect-widget-property libraryPrimary enabled true
+mark
+button '.' libraryUpdate
+wait-log '^Library fetched: library Shop brackets [(]shop-brackets[)] from .*; versions v2\.0\.0 .*; the pickers read v1\.0\.0 [(]' 60
+wait-log '^Library browser update report: .*${MITCAD_TEST_BRACKETS_NEWER:re} ${MITCAD_TEST_PLATES_NEEDS:re}' 60
+focus-dialog '^${MITCAD_TEST_UPDATE_TITLE:re}$'
+screenshot-dialog '${MITCAD_TEST_WORK}/update.png'
+key Return
+focus-dialog '^${MITCAD_TEST_INSERT_TITLE:re}$'
+wait-idle
+expect-widget-property libraryPrimary enabled true
+mark
+button '.' libraryPrimary
+focus-main
+wait-log '^Command ${MITCAD_TEST_PLACE_TITLE:re} started$' 30
+wait-idle
+key Return
+wait-log '^Inserted component .* [(]linked[)] from shop-brackets v1[.]0[.]0 ' 60
+wait-idle
+
+# 5. The rows.
+mark
+command tools.library_parts
+focus-dialog '^${MITCAD_TEST_DESIGN_TITLE:re}$'
+wait-log '^Library part .*: shop-brackets v1\.0\.0 [(][0-9a-f]+[)], .*, ${MITCAD_TEST_BRACKETS_NEWER:re}$' 10
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/design.png'
+key Escape
+focus-main
+wait-idle
+mark
+command tools.libraries
+focus-dialog '^${MITCAD_TEST_SOURCES_TITLE:re}$'
+wait-log '^Library source ${MITCAD_TEST_BRACKETS:re} [(]on[)]: Shop brackets [(]shop-brackets[)]; versions v2\.0\.0 [(].*999\.0\.0.*[)], v1\.0\.0 [(]' 10
+wait-log '^Library source ${MITCAD_TEST_BRACKETS:re}: ${MITCAD_TEST_BRACKETS_NEWER:re}$' 10
+wait-log '^Library source ${MITCAD_TEST_PLATES:re}: ${MITCAD_TEST_PLATES_NEEDS:re}$' 10
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/sources.png'
+key Escape
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

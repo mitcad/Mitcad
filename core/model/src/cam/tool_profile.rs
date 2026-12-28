@@ -12,7 +12,10 @@
 use serde_json::{Value, json};
 
 use super::{CamTool, TaperTip, ToolKind, engine};
-use engine::turning::{InsertGeometry, TypedInsert, parse_insert};
+use engine::turning::{
+    Hand, InsertGeometry, OutlineHolder, ToolOutline, TypedInsert, grooving_outline, parse_insert,
+    parse_lathe_code, threading_outline,
+};
 
 /// A thickness for an insert without a code (mm): the common 04 (4.76).
 const INSERT_THICKNESS: f64 = 4.76;
@@ -48,7 +51,73 @@ fn cone(out: &mut Vec<[f64; 2]>, tip: f64, angle: f64, r: f64, top: f64) {
     }
 }
 
+/// Whether a code is a left-hand tool's: one MitCad reads
+/// ([`parse_lathe_code`]), or, `by_maker`, a maker's own with capitals ending
+/// in L before its first number (`GHDL 25-3`).
+fn left_hand_code(code: &str, by_maker: bool) -> bool {
+    if let Some(hand) = parse_lathe_code(code).and_then(|c| c.hand) {
+        return hand == Hand::Left;
+    }
+    let code = code.trim_start();
+    let letters = code.bytes().take_while(u8::is_ascii_uppercase).count();
+    by_maker
+        && letters >= 3
+        && code.as_bytes()[letters - 1] == b'L'
+        && code[letters..]
+            .trim_start()
+            .starts_with(|c: char| c.is_ascii_digit())
+}
+
 impl CamTool {
+    /// The insert and holder of a grooving, parting or threading tool, for
+    /// a picture ([`engine::turning::outline`]); none for other tools (a
+    /// turning tool's or boring bar's is its [`InsertGeometry`]'s). These
+    /// tools have no hand of their own: right hand, or left hand when the
+    /// part number, else the name, starts with a left-hand holder's code (in
+    /// a name one MitCad reads: `TOOL 5` is none).
+    pub fn groove_or_thread_outline(&self) -> Option<ToolOutline> {
+        let part_number = self
+            .catalog
+            .as_ref()
+            .map(|c| c.part_number.as_str())
+            .filter(|p| !p.trim().is_empty());
+        let code = part_number.unwrap_or(&self.name);
+        let holder = |inside| OutlineHolder {
+            size: self.diameter,
+            inside,
+            left_hand: left_hand_code(code, part_number.is_some()),
+        };
+        match self.shape {
+            ToolKind::Grooving {
+                width,
+                nose_radius,
+                inside,
+            } => Some(grooving_outline(
+                width,
+                nose_radius,
+                self.flute_length,
+                &holder(inside),
+            )),
+            ToolKind::Parting { width } => Some(grooving_outline(
+                width,
+                0.0,
+                self.flute_length,
+                &holder(false),
+            )),
+            ToolKind::Threading {
+                angle,
+                inside,
+                tip_radius,
+            } => Some(threading_outline(
+                angle,
+                tip_radius.unwrap_or(0.0),
+                self.flute_length,
+                &holder(inside),
+            )),
+            _ => None,
+        }
+    }
+
     /// The tool's revolved outline (module documentation); none for lathe
     /// tools.
     pub fn profile(&self) -> Option<Vec<[f64; 2]>> {
@@ -203,13 +272,21 @@ impl CamTool {
     /// of the holder library or, without one, `machine`'s spindle nose; a
     /// turning tool's or boring bar's insert and holder outlines with the
     /// insert's thickness (its code's, else 4.76 mm) and the holder's
-    /// size; null for the other lathe tools.
+    /// size; a grooving, parting or threading tool's the same way.
     pub fn body(&self, machine: &engine::Machine) -> Value {
         let tool = self;
         let (nose_radius, inside) = match tool.shape {
             ToolKind::Turning { nose_radius } => (nose_radius, false),
             ToolKind::Boring { nose_radius } => (nose_radius, true),
-            _ if tool.shape.is_turning() => return Value::Null,
+            _ if tool.shape.is_turning() => {
+                return json!({
+                    "kind": "turn",
+                    "outline": tool.groove_or_thread_outline(),
+                    "inside": tool.shape.cuts_in_bore(),
+                    "thickness": INSERT_THICKNESS,
+                    "holder_size": tool.diameter,
+                });
+            }
             _ => {
                 let Some(profile) = tool.profile() else {
                     return Value::Null;

@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+# The Symbol Library's cards in a sketch in the dark theme, for a look
+# review: tools/ui-symbols-sketch-test.sh joins these steps to
+# symbols-sketch.mitcad-ui when MITCAD_TEST_LOOK_DIR is set, as they need
+# the symbols that script leaves in the unsaved design and in My Library.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+command view.fit
+wait-idle
+color-scheme dark
+expect-widget-theme modelBrowserTree dark
+wait-idle
+mark
+command sketch.add_symbol
+wait-log '^Add Symbol card shown: 68 symbols$'
+look-picture symbols-add-sketch-dark
+button '.*' symbolBrowserClose
+wait-log '^Add Symbol card closed$'
+mark
+sketch-dblclick 10 3
+wait-idle
+command sketch.export_symbol
+wait-log '^Export as Symbol card shown: '
+look-picture symbols-export-sketch-dark
+key Escape
+wait-log '^Export as Symbol card closed$'
+color-scheme light
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'TestDriver: FAIL'

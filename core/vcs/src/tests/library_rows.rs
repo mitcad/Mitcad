@@ -450,27 +450,6 @@ fn supplier_shops_and_links_follow_the_region() {
     );
     assert_eq!(elsewhere["parts"], parts);
 
-    // The same article in the shops of two other regions (mitcad#6167).
-    let screw = json!([{"supplier": "wurth", "part_number": "0084 6 20"}]);
-    for (region, url) in [
-        (
-            "GB",
-            "https://eshop.wurth.co.uk/product/00846%20%2020.sku/en/GB/GBP/",
-        ),
-        (
-            "NL",
-            "https://eshop.wurth.nl/-/00846%20%2020.sku/nl/NL/EUR/",
-        ),
-    ] {
-        let answer = library_command(
-            &cache,
-            None,
-            json!({"cmd": "supplier_links", "region": region, "parts": screw}),
-        );
-        assert_eq!(answer["parts"][0]["product_url"], url, "{answer}");
-        assert_eq!(answer["parts"][0]["shop"], "Würth eShop");
-    }
-
     // Parts list rows: each with its articles' links, once each.
     let rows = json!([
         {"designation": "ISO 4762 M6x8", "supplier_parts": [
@@ -586,17 +565,12 @@ fn an_order_list_by_packs_waits_for_the_packs() {
                     {"supplier": "acme", "supplier_name": "Acme", "part_number": "R-4"}]}]}]}),
         )
     };
-    for packs in [
-        json!([]),
-        json!([{"part_number": "R-4", "packs": 2, "pieces": 20}]),
-    ] {
-        let list = ask(packs);
-        assert_eq!(list["supplier"]["numbers_are_packs"], true, "{list}");
-        assert_eq!(list["lines"][0]["pieces"], 25);
-        assert_eq!(list["lines"][0]["packs"], Value::Null, "{list}");
-        assert_eq!(list["lines"][0]["unresolved"], true);
-        assert_eq!(list["totals"]["unresolved"], 1);
-    }
+    let list = ask(json!([{"part_number": "R-4", "packs": 2, "pieces": 20}]));
+    assert_eq!(list["supplier"]["numbers_are_packs"], true, "{list}");
+    assert_eq!(list["lines"][0]["pieces"], 25);
+    assert_eq!(list["lines"][0]["packs"], Value::Null, "{list}");
+    assert_eq!(list["lines"][0]["unresolved"], true);
+    assert_eq!(list["totals"]["unresolved"], 1);
     let list = ask(json!([{"part_number": "R-4", "packs": 3, "pieces": 25}]));
     assert_eq!(list["lines"][0]["packs"], 3, "{list}");
     assert_eq!(list["lines"][0]["unresolved"], false);

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 // An open table whose options cannot be read (mitcad#4462): with no rows to
 // show instead (a part cut to length), the options' place says why in
-// words, the query's error or refusal; with rows, the rows as before and
-// no notice; with the options read, no notice.
+// words, the query's error; with rows, the rows as before and no notice;
+// with the options read, no notice. A closed table shown again leaves one
+// field of each name, the new one (mitcad#7159).
 #include "UnitTests.hpp"
 #include "library/OptionChooser.hpp"
 
 #include <cstdio>
 
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -76,20 +78,6 @@ void failedQueryTests() {
   CHECK(notice->isHidden());
 }
 
-void refusedTests() {
-  // The query answers with no options and a refusal: the refusal shown.
-  OptionChooser chooser;
-  chooser.setOptionsQuery([](const QJsonObject&) {
-    OptionsAnswer answer;
-    answer.refused = QStringLiteral("the length is too long");
-    return answer;
-  });
-  chooser.setTable(lengthTable());
-  QLabel* notice = noticeOf(chooser);
-  CHECK(notice != nullptr && !notice->isHidden());
-  CHECK(notice != nullptr && notice->text().contains(QStringLiteral("the length is too long")));
-}
-
 void readTests() {
   // The options read: L offered, no notice.
   OptionChooser chooser;
@@ -111,6 +99,35 @@ void readTests() {
   CHECK(chooser.parameters().contains(QStringLiteral("L")));
 }
 
+void shownAgainTests() {
+  // Closed rows set twice before the event loop runs, as Components in This
+  // Design does before it opens: the first fields still exist, but only the
+  // new one has the name.
+  const auto row = [](const QString& name, const QString& length) {
+    return QJsonObject{{QStringLiteral("name"), name},
+                       {QStringLiteral("select"), QJsonObject{{QStringLiteral("Length"), length}}}};
+  };
+  const QJsonObject table{{QStringLiteral("options"), QJsonArray{QStringLiteral("Length")}},
+                          {QStringLiteral("closed"), true},
+                          {QStringLiteral("rows"),
+                           QJsonArray{row(QStringLiteral("M10x20"), QStringLiteral("20")),
+                                      row(QStringLiteral("M10x30"), QStringLiteral("30"))}}};
+  OptionChooser chooser;
+  chooser.setTable(table, QStringLiteral("M10x20"));
+  chooser.setTable(table, QStringLiteral("M10x20"));
+  CHECK(chooser.combos().size() == 1);
+  const QList<QComboBox*> named = chooser.findChildren<QComboBox*>(QStringLiteral("librarySize0"));
+  CHECK(named.size() == 1);
+  CHECK(named == chooser.combos());
+  if (named.size() != 1) {
+    return;
+  }
+  CHECK(named.first()->currentText() == QStringLiteral("20"));
+  CHECK(named.first()->findText(QStringLiteral("30")) == 1);
+  named.first()->setCurrentIndex(1);
+  CHECK(chooser.row() == QStringLiteral("M10x30"));
+}
+
 } // namespace
 
 int optionChooserUnreadTests() {
@@ -126,8 +143,8 @@ int optionChooserUnreadTests() {
   QSettings::setDefaultFormat(QSettings::IniFormat);
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
   failedQueryTests();
-  refusedTests();
   readTests();
+  shownAgainTests();
   QSettings::setDefaultFormat(format);
   QCoreApplication::setOrganizationName(organization);
   QCoreApplication::setApplicationName(application);

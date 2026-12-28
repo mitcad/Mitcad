@@ -84,6 +84,40 @@ mod hosts_tests;
 mod sketch_links;
 #[cfg(test)]
 mod sketch_links_tests;
+// The profile selections of the formats after 63 (mitcad#7141).
+mod profile_picks;
+// The options and selections of the formats after 63 (mitcad#7141).
+/// Holes.
+mod hole_entry;
+mod holes;
+mod later_formats;
+#[cfg(test)]
+mod later_formats_tests;
+/// The feature kinds of the formats after 63.
+mod new_kinds;
+/// Paths of sweeps, pipes and rails, and a loft's pairing points.
+mod paths;
+/// Patterns and mirrors.
+mod patterns;
+/// Threads, and the thread of a tapped hole.
+mod threads;
+// Positions given by expressions, and distances from edges (mitcad#7141).
+mod positions;
+#[cfg(test)]
+mod positions_tests;
+// Occurrences moved by typed expressions (mitcad#7141).
+mod expressed_moves;
+/// Joint origins on edges, between walls and on sketch points (mitcad#7141).
+mod origins;
+/// Relations and exploded views (mitcad#7141).
+mod relations;
+// How the walls of edge flanges stand and meet (mitcad#7335).
+mod sheet_walls;
+// The corners the file closes without naming them (mitcad#7343).
+mod sheet_corners;
+// Numbers without a unit in designs of another unit (mitcad#7173).
+#[cfg(test)]
+mod design_units_tests;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -162,16 +196,23 @@ pub fn import_solidcraft_file<K: Kernel>(
         made: HashMap::new(),
         sketches: HashMap::new(),
         planes: HashMap::new(),
+        plane_heights: HashMap::new(),
         components: HashMap::new(),
         occurrences: HashMap::new(),
         bodies: BTreeMap::new(),
         body_counter: 0,
+        feature_bodies: HashMap::new(),
         params: params::Params::new(&design),
         notes: Vec::new(),
         sheet_rule_features: HashMap::new(),
         sheet_bases: HashMap::new(),
         sheet_unfolds: HashMap::new(),
         sheet_body_rules: HashMap::new(),
+        sheet_surfaces: HashMap::new(),
+        sheet_fronts: HashMap::new(),
+        sheet_thicknesses: HashMap::new(),
+        sheet_walls: HashMap::new(),
+        sheet_open_corners: Vec::new(),
         plastic_rules: HashMap::new(),
         member_body: None,
         member_lines: HashMap::new(),
@@ -227,10 +268,16 @@ pub(crate) struct Importer<'d, 'f, K: Kernel> {
     pub sketches: HashMap<u64, sketch::SketchMade>,
     /// The world frames of construction planes made, by the file's id.
     pub planes: HashMap<u64, planes::Frame>,
+    /// How far the construction planes made of offsets lie from their
+    /// component's origin, by MitCad's feature uid (mitcad#7141).
+    pub plane_heights: HashMap<String, positions::Linear>,
     pub components: HashMap<u64, ComponentUid>,
     pub occurrences: HashMap<u64, OccurrenceUid>,
     /// The file's body names and the MitCad bodies they are.
     pub bodies: BTreeMap<String, BodyUid>,
+    /// The bodies each feature of the file made or changed, by its id
+    /// (mitcad#7141: selections that name features, [`later_formats`]).
+    pub feature_bodies: HashMap<u64, Vec<BodyUid>>,
     /// SolidCraft's counter of `Body<n>` names.
     pub body_counter: usize,
     pub params: params::Params,
@@ -245,6 +292,20 @@ pub(crate) struct Importer<'d, 'f, K: Kernel> {
     /// The rule each sheet body was made under, as the file names it
     /// (none: the design's active one): a hem's gap is its rule's.
     pub sheet_body_rules: HashMap<BodyUid, Option<String>>,
+    /// How the base panel of a base flange's body lies (mitcad#7141).
+    pub sheet_surfaces: HashMap<BodyUid, sheet::BaseSurface>,
+    /// Whether the file's surface of a sheet, which its edges are walked
+    /// round on, is MitCad's front (mitcad#7335).
+    pub sheet_fronts: HashMap<BodyUid, bool>,
+    /// The thickness (mm) a conversion measured on the body, in place of
+    /// its rule's.
+    pub sheet_thicknesses: HashMap<BodyUid, f64>,
+    /// The walls made of the file's edge flanges, by its feature id
+    /// (mitcad#7335, [`sheet_walls`]).
+    pub sheet_walls: HashMap<u64, Vec<sheet_walls::EdgeWall>>,
+    /// The walls whose corner the file closes and no Corner Seam closes yet
+    /// (mitcad#7343, [`sheet_corners`]).
+    pub sheet_open_corners: Vec<[mitcad_model::sheet::PanelId; 2]>,
     /// Plastic rules made, by the file's rule name (mitcad#459).
     pub plastic_rules: HashMap<String, FeatureUid>,
     /// The name of the body the next feature makes: a frame member's, as
@@ -346,6 +407,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 "the occurrences stand where the file saved them all along the timeline, not where its captured positions place them before the end: {why}"
             ));
         }
+        // Moves of occurrences typed as expressions (formats 56 and 57):
+        // each follows its parameters (mitcad#7141).
+        let unmoved = self.expressed_moves();
         let active = self.design.active_len();
         let features: Vec<Feature> = self.design.features.clone();
         let mut marker = None;
@@ -369,24 +433,19 @@ impl<K: Kernel> Importer<'_, '_, K> {
             &self.design.point_clouds,
             &mut self.report.notes,
         );
-        // Placements typed as expressions (formats 56 and 57): placed where
-        // the file saved them.
-        let expressed = self
-            .design
-            .occurrences
-            .iter()
-            .filter(|o| !o.expressed_moves.is_empty())
-            .count();
-        if expressed > 0 {
-            // One and several as whole messages (mitcad#1999).
-            self.report.notes.push(if expressed == 1 {
-                "an occurrence placed where the file saved it: its moves typed as expressions are not kept"
-                    .to_owned()
-            } else {
-                format!(
-                    "{expressed} occurrences placed where the file saved them: their moves typed as expressions are not kept"
-                )
-            });
+        for (name, why) in unmoved {
+            self.report.notes.push(format!(
+                "{name} is placed where the file saved it, its moves typed as expressions not kept: {why}"
+            ));
+        }
+        // A number beside a parameter is in the design's unit in the file
+        // and gets it (mitcad#7173), unless what it stands beside could not
+        // be told.
+        if self.params.unclear {
+            self.report.notes.push(
+                "a number without a unit that is added to a parameter is read in millimeters, where the file reads it in the design's own unit"
+                    .to_owned(),
+            );
         }
         // Notes anchored in the model (format 52): MitCad keeps no such
         // text.
@@ -447,6 +506,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
     /// (one feature per component, [`hosts`], mitcad#5520).
     fn feature(&mut self, f: &Feature, rolled_back: bool) {
         let component = self.component_of(f.component);
+        // Bodies selected by the features that made them (mitcad#7141).
+        let selected = self.with_feature_bodies(f);
+        let f = selected.as_ref().unwrap_or(f);
         let hosts = self.hosts(f, component);
         if hosts.is_empty() {
             self.feature_in(f, rolled_back, component, None);
@@ -535,15 +597,23 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 entry.features = after.iter().map(ToString::to_string).collect();
             }
             Err(not) => {
-                // Whatever a failed mapping added is taken back.
-                let added = self.doc.features().count() - before;
-                for _ in 0..added {
-                    self.doc.undo();
-                }
+                // Whatever a failed mapping added is taken back. (Hiding a
+                // helper is a step of its own, so the features left are
+                // counted, not the steps.)
+                while self.doc.features().count() > before && self.doc.undo().is_some() {}
                 // Its helpers went with it (a later feature may take
                 // their ids).
                 let doc = &*self.doc;
                 self.helpers.retain(|uid| doc.feature(*uid).is_some());
+                self.plane_heights.retain(|uid, _| {
+                    uid.parse::<FeatureUid>()
+                        .is_ok_and(|uid| doc.feature(uid).is_some())
+                });
+                self.sheet_rule_features
+                    .retain(|_, uid| doc.feature(*uid).is_some());
+                self.plastic_rules
+                    .retain(|_, uid| doc.feature(*uid).is_some());
+                self.params.forget_undone(doc);
                 let (outcome, note) = match not {
                     NotMapped::Unmapped(why) => {
                         self.count_unmapped(&f.kind_title());
@@ -606,6 +676,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
         name: Option<&str>,
         component: ComponentUid,
     ) -> Result<FeatureUid, String> {
+        // A value two of its slots or an earlier feature has is named.
+        let once = self.params.defined_once(self.doc, def);
+        let def = once.as_ref().unwrap_or(def);
         // Bodies of other components its picks are on are linked
         // (mitcad#4893).
         let linked = self.with_cross_links(def);
@@ -685,6 +758,17 @@ impl<K: Kernel> Importer<'_, '_, K> {
         let Some(f) = self.current_file_feature(feature) else {
             return;
         };
+        let touched = self.feature_bodies.entry(f.id).or_default();
+        for uid in new.iter().copied().chain(
+            before
+                .iter()
+                .filter(|(u, v)| now.contains(u) && self.doc.body_version(*u) != *v)
+                .map(|(u, _)| *u),
+        ) {
+            if !touched.contains(&uid) {
+                touched.push(uid);
+            }
+        }
         // Pieces a cut or a split leaves of a body: the first keeps its
         // name, the others are `<name> (1)`, `<name> (2)`, … (SolidCraft's
         // `eval.rs`, Split).
@@ -750,6 +834,17 @@ impl<K: Kernel> Importer<'_, '_, K> {
     /// but the file's later references tell which piece is which.
     fn order_pieces(&mut self, f: &Feature, pieces: &mut [(String, BodyUid)]) {
         let names: Vec<String> = pieces.iter().map(|(n, _)| n.clone()).collect();
+        // The piece at the file's point keeps the name (format 75), the
+        // others follow in their order.
+        let kept = later_formats::point(f, "/keep_name_at").and_then(|p| self.piece_at(pieces, p));
+        if let Some(k) = kept {
+            let mut uids: Vec<BodyUid> = pieces.iter().map(|(_, u)| *u).collect();
+            uids[..=k].rotate_right(1);
+            for ((name, uid), now) in pieces.iter_mut().zip(uids) {
+                *uid = now;
+                self.bodies.insert(name.clone(), now);
+            }
+        }
         let picks = self.later_picks(f, &names);
         if picks.is_empty() || pieces.len() > 6 {
             return;
@@ -772,6 +867,10 @@ impl<K: Kernel> Importer<'_, '_, K> {
         let mut order: Vec<usize> = (0..n).collect();
         let mut best = (0usize, order.clone());
         loop {
+            // The piece told by its point stays first.
+            if kept.is_some() && order[0] != 0 {
+                break;
+            }
             let score = picks
                 .iter()
                 .filter(|(name, p)| {
@@ -793,6 +892,22 @@ impl<K: Kernel> Importer<'_, '_, K> {
             *uid = uids[best.1[k]];
             self.bodies.insert(name.clone(), *uid);
         }
+    }
+
+    /// The piece a point lies in, or on the faces of.
+    fn piece_at(&self, pieces: &[(String, BodyUid)], p: [f64; 3]) -> Option<usize> {
+        let kernel = self.doc.kernel();
+        let inside = pieces.iter().position(|(_, uid)| {
+            self.doc
+                .body_shape(*uid)
+                .and_then(|s| kernel.points_inside(s, &[p]).ok())
+                .is_some_and(|found| found == [true])
+        });
+        inside.or_else(|| {
+            pieces
+                .iter()
+                .position(|(name, _)| self.face_at(ComponentUid::ROOT, Some(name), p).is_ok())
+        })
     }
 
     /// The points later features of the file pick on bodies they name.

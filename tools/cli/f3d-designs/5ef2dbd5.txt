@@ -172,3 +172,4 @@ after the replay: 15
 # (mitcad#6086).
 accepted deviation: 0.025 mm on the stored body of 229 faces: the file's own rounding #38 ends otherwise at one of the tab's two mirrored ends (a sliver at its edge's start) and #39 follows it there, while the replay builds both ends alike
 own test: up to 74 s in the bundle checks of 22.12.2026 (mitcad#6060)
+file size: 1619955

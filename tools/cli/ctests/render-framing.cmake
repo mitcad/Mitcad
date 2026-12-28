@@ -5,7 +5,8 @@
 # and passes a compact and a long thin part; a body of faces on spline
 # surfaces whose control points lie a metre apart
 # (tests/render_far_control_points.json) rendered in the iso view spans
-# the share of the picture a fitted view gives. The render step is skipped
+# the share of the picture a fitted view gives; sheets in the ground's
+# plane are lit from above (mitcad#1738). The render steps are skipped
 # where no render worker renders.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)

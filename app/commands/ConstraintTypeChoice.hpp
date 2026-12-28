@@ -2,8 +2,7 @@
 #pragma once
 
 // The types of the Constraint panels' Type list and its Automatic row
-// (commands/JointCommands.cpp), header only so that app.unit reads them
-// (tests/constraint_type_label.cpp). The question before a move off
+// (commands/JointCommands.cpp), header only. The question before a move off
 // assembly constraints names a row's type from the same table
 // (motion/ConstraintBreakQuestion.cpp, mitcad#6202).
 

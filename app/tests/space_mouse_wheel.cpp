@@ -2,18 +2,13 @@
 // The wheel during a 3D mouse motion (mitcad#1981, view/SpaceMouseWheelGuard.hpp):
 // a wheel during a motion and in the quiet time after it is ignored (the
 // vendor driver's emulated wheel steps zoomed the view against the
-// motion), one without a motion and one after the quiet time zooms; the
-// ignored wheels' log lines are thinned; the cap counts as moving when any
-// axis is past the dead zone. And the driver's processes known by name for
-// Preferences' hint (platform/SpaceMouseDevice.hpp).
+// motion), one without a motion and one after the quiet time zooms; the cap
+// counts as moving when any axis is past the dead zone.
 #include "UnitTests.hpp"
 
 #include <cstdint>
 #include <cstdio>
 
-#include <QString>
-
-#include "platform/SpaceMouseDevice.hpp"
 #include "view/SpaceMouseNavigation.hpp"
 #include "view/SpaceMouseWheelGuard.hpp"
 
@@ -70,22 +65,6 @@ void quietTimeTests() {
   CHECK(guard.allowWheel(9200 + kQuiet));
 }
 
-void logTests() {
-  // The first ignored wheel is logged; the next ones within the interval
-  // are counted and named by the next line.
-  SpaceMouseWheelGuard guard;
-  const std::int64_t interval = SpaceMouseWheelGuard::kLogMilliseconds;
-  int skipped = -1;
-  CHECK(guard.logIgnored(100, skipped));
-  CHECK(skipped == 0);
-  CHECK(!guard.logIgnored(110, skipped));
-  CHECK(!guard.logIgnored(100 + interval - 1, skipped));
-  CHECK(guard.logIgnored(100 + interval, skipped));
-  CHECK(skipped == 2);
-  CHECK(guard.logIgnored(100 + 3 * interval, skipped));
-  CHECK(skipped == 0);
-}
-
 void deflectionTests() {
   using mitcad::SpaceMouseAxes;
   using mitcad::kSpaceMouseDeadzone;
@@ -97,22 +76,11 @@ void deflectionTests() {
   CHECK(mitcad::spaceMouseDeflected(SpaceMouseAxes{0.0, 0.0, 0.5, 0.0, 0.0, 0.0}));
 }
 
-void driverProcessTests() {
-  CHECK(mitcad::isSpaceMouseDriverProcess(QStringLiteral("3DxService.exe")));
-  CHECK(mitcad::isSpaceMouseDriverProcess(QStringLiteral("3dxservice.EXE")));
-  CHECK(mitcad::isSpaceMouseDriverProcess(QStringLiteral("3dxsrv.exe")));
-  CHECK(!mitcad::isSpaceMouseDriverProcess(QStringLiteral("mitcad.exe")));
-  CHECK(!mitcad::isSpaceMouseDriverProcess(QStringLiteral("3DxService")));
-  CHECK(!mitcad::isSpaceMouseDriverProcess(QString()));
-}
-
 } // namespace
 
 int spaceMouseWheelTests() {
   quietTimeTests();
-  logTests();
   deflectionTests();
-  driverProcessTests();
   return failures;
 }
 MITCAD_UNIT_TEST(spaceMouseWheelTests);

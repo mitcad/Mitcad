@@ -31,6 +31,9 @@
 #      with the rim as Place On, the screw shown in the hole; Enter places
 #      it, head on the face, a rigid joint to the hole; no other screw at
 #      the origin.
+# The libraries are fetched by mitcad-cli (Library Sources has its own test,
+# tools/ui-library-test.sh). One start: the later designs are opened with
+# Ctrl+O, the scene of 1 and 2 as a copy of its saved file.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-mount-test.sh
@@ -42,7 +45,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-mount.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-mount.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 export MITCAD_LIBRARIES_DIR=$WORK/cache
 export GIT_AUTHOR_NAME="Mount Tester" GIT_AUTHOR_EMAIL=tester@example.invalid
@@ -65,6 +68,10 @@ box() { # corner-x corner-y length width height
 frame() { # origin normal mount
   printf '{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": %s, "normal": %s, "x_axis": [1, 0, 0]}, "mount": %s}}' "$@"
 }
+
+# fetch folder: the library there fetched, so that Insert from Library lists
+# it (it reads the fetched libraries anew each time).
+fetch() { "$CLI" library fetch "$1" > /dev/null || ui_fail "library fetch $1"; }
 
 # The baseplate: six cells of 42 x 42 x 5, its grid on their top.
 design baseplate "$(box 0 0 42 42 5), $(box 42 0 42 42 5), $(box 84 0 42 42 5),
@@ -113,7 +120,8 @@ grep -q '"kind": "foot"' "$LIB/mitcad-library.json" || ui_fail "library add wrot
 g "$LIB" add -A
 g "$LIB" commit -q -m "Mount parts"
 g "$LIB" tag v1.0.0
-echo "ok   the library of the synthetic parts, its mounts from the designs"
+fetch "$LIB"
+echo "ok   the library of the synthetic parts, its mounts from the designs, fetched"
 
 # The parts library's socket head cap screws, M5, as its generator makes
 # them (5.): their mount frame `seat` under the head, in the manifest.
@@ -149,6 +157,20 @@ save() {
   ui_expect_new "Saved $OPEN" "saved"
 }
 
+# open_next file: the design opened in the running application, in a tab of
+# its own, and fitted; save and check work on it from here. The log goes on:
+# places and lines of the designs before stand in it, so what follows waits
+# for lines since a mark.
+open_next() {
+  OPEN=$1
+  ui_mark
+  ui_step "open ${OPEN##*/} (Ctrl+O)"      ui_key ctrl+o
+  ui_step "its path"                       ui_type_path "Open" "$OPEN"
+  ui_focus_main
+  ui_expect_new "Opened $OPEN" "opened in the running application" 20
+  ui_step "fit (F6)"                       ui_key F6
+}
+
 # insert "search" id [copy]: Insert from Library, the part searched for (its
 # id), linked (or a copy), Insert: Place Part starts for a part with frames.
 insert() {
@@ -173,22 +195,6 @@ at_of() { tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F -- "$1" | tail -1 | sed 
 ui_start_display
 ui_start_app --open "$SCENE"
 ui_step "fit (F6)"                         ui_key F6
-
-echo "--- 0. Library Sources: the synthetic parts' library only"
-ui_mark
-ui_step "Library Sources (command search)" ui_command "Library Sources"
-ui_focus_dialog '^Library Sources$'
-ui_step "remove the default (Alt+R)"       ui_key alt+r
-ui_step "Add URL (Alt+A)"                  ui_key alt+a
-ui_focus_dialog '^Add Library$'
-ui_step "the folder"                       eval 'ui_type_text "$LIB"; ui_key Return'
-ui_focus_dialog '^Library Sources$'
-ui_expect_new "Library source added: $LIB" "the source added"
-ui_step "Fetch All (Alt+F)"                ui_key alt+f
-ui_expect_new "Library fetched: library Test mounts (test-mounts) from $LIB" "fetched" 30
-ui_library_fetched '^Library Sources$'
-ui_step "close (Alt+C)"                    ui_key alt+c
-ui_focus_main
 
 echo "--- 1. Gridfinity: a baseplate dropped in, bins on its cells"
 insert "Baseplate" test-mounts/baseplate copy
@@ -283,18 +289,7 @@ def first(kind):
 print(first("grid").replace(" ", "_"), first("foot").replace(" ", "_"))' "$MITCAD_GRIDFINITY_LIBRARY/mitcad-library.json")"
   GRID_NAME=${GRID_NAME//_/ }
   FOOT_NAME=${FOOT_NAME//_/ }
-  ui_mark
-  ui_step "Library Sources (command search)" ui_command "Library Sources"
-  ui_focus_dialog '^Library Sources$'
-  ui_step "Add URL (Alt+A)"                ui_key alt+a
-  ui_focus_dialog '^Add Library$'
-  ui_step "the test files' library"        eval 'ui_type_text "$MITCAD_GRIDFINITY_LIBRARY"; ui_key Return'
-  ui_focus_dialog '^Library Sources$'
-  ui_step "Fetch All (Alt+F)"              ui_key alt+f
-  ui_expect_new "Library fetched: library " "the model's library fetched" 60
-  ui_library_fetched '^Library Sources$'
-  ui_step "close (Alt+C)"                  ui_key alt+c
-  ui_focus_main
+  fetch "$MITCAD_GRIDFINITY_LIBRARY"
   ui_mark
   ui_step "Insert from Library"            ui_command "Insert from Library"
   ui_focus_dialog '^Insert from Library$'
@@ -352,12 +347,11 @@ check "the lamp is free on the plate's top: carried by the plate, slid by a drag
   "{\"expect\": {\"occurrence\": \"Lamp:1\", \"body\": \"$LAMP\", \"center\": [$lx, $ly, 62.5], \"tolerance\": 1e-2}}"
 
 echo "--- 3. An own screw: a mount frame under its head, published, placed into the hole"
-ui_stop_app
-ui_start_app --open "$SCREW"
-ui_step "fit (F6)"                         ui_key F6
+open_next "$SCREW"
 ui_mark
 ui_step "Joint Origin (command search)"    ui_command "Joint Origin"
 ui_expect_new "Command Joint Origin started" "Joint Origin started"
+ui_expect_new "Pick places:" "the screw's faces to click"
 ui_step "the head's top, where it bears"   ui_click_pick "face F1.b0/F1:top"
 ui_step "Mount Frame on"                   ui_click_logged "Panel Joint Origin input mount"
 ui_step "its name"                         ui_type_in "Panel Joint Origin input mount_name" "head"
@@ -384,21 +378,11 @@ ui_focus_main
 grep -q '"kind": "shaft"' "$MINE/mitcad-library.json" || ui_fail "the published screw lists no shaft frame"
 echo "ok   the published screw lists its frame"
 
-ui_stop_app
-ui_start_app --open "$SCENE"
-ui_step "fit (F6)"                         ui_key F6
-ui_mark
-ui_step "Library Sources (command search)" ui_command "Library Sources"
-ui_focus_dialog '^Library Sources$'
-ui_step "Add URL (Alt+A)"                  ui_key alt+a
-ui_focus_dialog '^Add Library$'
-ui_step "the own library"                  eval 'ui_type_text "$MINE"; ui_key Return'
-ui_focus_dialog '^Library Sources$'
-ui_step "Fetch All (Alt+F)"                ui_key alt+f
-ui_expect_new "Library fetched: library My screws (my-screws) from $MINE" "the own library fetched" 30
-ui_library_fetched '^Library Sources$'
-ui_step "close (Alt+C)"                    ui_key alt+c
-ui_focus_main
+fetch "$MINE"
+# The scene as saved, under a name of its own: the scene itself is still
+# open, and opened again it would only be shown.
+cp "$SCENE" "$WORK/scene-screw.mitcad"
+open_next "$WORK/scene-screw.mitcad"
 ui_mark
 ui_step "Insert from Library"              ui_command "Insert from Library"
 ui_focus_dialog '^Insert from Library$'
@@ -408,6 +392,7 @@ ui_step "Insert (Alt+I)"                   ui_key alt+i
 ui_focus_main
 ui_expect_new "frames head (into a hole, turns and slides)" "Place Part with the screw's frame"
 ui_expect_new "Command Place Component started" "Place Part started"
+ui_expect_new "Pick places:" "where a click picks the hole"
 ui_mark
 # The hole's wall (F2's face), else its rim on the plate's top: whichever
 # the view shows (the wall's middle can be out of sight in the hole).
@@ -439,10 +424,7 @@ echo "--- 4. A drop-in joined afterwards with Joint by its mount frame"
 # A design of its own: in the scene the plate's top is under the first
 # lamp and its sides are thin in a small view, so that Joint may find none
 # of its faces; here the plate's top is in sight.
-ui_stop_app
-OPEN=$JOIN
-ui_start_app --open "$JOIN"
-ui_step "fit (F6)"                         ui_key F6
+open_next "$JOIN"
 insert "Lamp" test-mounts/lamp
 ui_mark
 ui_step "drop it in (Enter)"               ui_key Return
@@ -452,14 +434,15 @@ DROPPED=$(bodies_of 'Inserted component Lamp')
 ui_step "close (Escape)"                   ui_key Escape
 # The inserted component's rows come in folded (mitcad#5418): its row and
 # its Joints folder are opened to reach the frame.
-ui_expect_log "Browser inserted rows folded: Root/Lamp:1" "the lamp's rows folded"
+ui_expect_new "Browser inserted rows folded: Root/Lamp:1" "the lamp's rows folded"
 ui_step "open the lamp's row"              ui_click_logged "Browser arrow Root/Lamp:1"
 ui_step "open its joints"                  ui_click_logged "Browser arrow Root/Lamp:1/Joints"
 ui_mark
 ui_step "joint (J)"                        ui_key j
 ui_expect_new "Command Joint started" "Joint started"
+ui_expect_new "Pick places:" "the plate's faces to click"
 ui_step "the lamp's frame in the browser"  ui_click_logged "Browser Root/Lamp:1/Joints/mount:base"
-ui_expect_log "Joint Origin A: 1 " "origin A is the mount frame"
+ui_expect_new "Joint Origin A: 1 " "origin A is the mount frame"
 ui_step "the plate's top"                  ui_click_pick "face F1.b0/F1:top"
 ui_step "flip"                             ui_click_logged "Panel Joint input flip"
 ui_mark
@@ -472,23 +455,9 @@ check "the dropped-in lamp stands on the plate's top, by its mount frame" \
   "{\"expect\": {\"occurrence\": \"Lamp:1\", \"body\": \"$DROPPED\", \"center\": [70, 50, 12.5], \"tolerance\": 1e-6}}"
 
 echo "--- 5. A hole's rim selected before Insert from Library: ISO 4762 placed in the hole (mitcad#1197)"
-ui_stop_app
-OPEN=$HOLED
-ui_start_app --open "$HOLED"
-ui_step "fit (F6)"                         ui_key F6
-ui_mark
-ui_step "Library Sources (command search)" ui_command "Library Sources"
-ui_focus_dialog '^Library Sources$'
-ui_step "Add URL (Alt+A)"                  ui_key alt+a
-ui_focus_dialog '^Add Library$'
-ui_step "the generated fasteners"          eval 'ui_type_text "$PARTS"; ui_key Return'
-ui_focus_dialog '^Library Sources$'
-ui_expect_new "Library source added: $PARTS" "the source added"
-ui_step "Fetch All (Alt+F)"                ui_key alt+f
-ui_expect_new "Library fetched: library Mitcad parts (mitcad-parts) from $PARTS" "the fasteners fetched" 30
-ui_library_fetched '^Library Sources$'
-ui_step "close (Alt+C)"                    ui_key alt+c
-ui_focus_main
+# Fetched only now: the other parts' searches find none of its screws.
+fetch "$PARTS"
+open_next "$HOLED"
 # Where a click picks the hole's rim on the plate's top: Fillet logs its
 # edges' places (an idle view logs none), cancelled before the click.
 ui_mark

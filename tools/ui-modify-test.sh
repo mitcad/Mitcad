@@ -173,6 +173,9 @@ ui_mark
 ui_step "pick the top front edge"          ui_click_pick "edge F2.b0/$TOP_FRONT"
 ui_expect_new "Fillet Edges: 1 edge" "first set's edge"
 ui_step "radius 2"                         ui_type_in "Panel Fillet input sets.0.radius" "2"
+# A list's plus is on its row, which a short Command card can scroll below
+# its view (mitcad#5991): the row revealed first.
+ui_panel_reveal "Panel Fillet input sets"
 ui_step "add a set"                        ui_click_logged "Panel Fillet add sets"
 ui_expect_log "Fillet: added sets row 2" "second set"
 ui_expect_log "Panel Fillet input sets.1.edges at" "its inputs shown"
@@ -189,6 +192,7 @@ back_to_block Fillet1
 ui_step "chamfer (search)"                 ui_command "Chamfer"
 ui_step "pick the top front edge"          ui_click_pick "edge F2.b0/$TOP_FRONT"
 ui_step "distance 2"                       ui_type_in "Panel Chamfer input sets.0.distance" "2"
+ui_panel_reveal "Panel Chamfer input sets"
 ui_step "add a set"                        ui_click_logged "Panel Chamfer add sets"
 ui_step "pick the right bottom edge"       ui_click_pick "edge F2.b0/$RIGHT_BOTTOM"
 ui_step "Two Distances"                    ui_choose "Panel Chamfer input sets.1.type" 1
@@ -253,6 +257,7 @@ ui_step "pick the top front edge"          ui_click_pick "edge F2.b0/$TOP_FRONT"
 ui_step "Variable"                         ui_choose "Panel Fillet input sets.0.size" 2
 ui_step "start 5"                          ui_type_in "Panel Fillet input sets.0.radius" "5"
 ui_step "end 10"                           ui_type_in "Panel Fillet input sets.0.end" "10"
+ui_panel_reveal "Panel Fillet input mid"
 ui_step "add a mid radius"                 ui_click_logged "Panel Fillet add mid"
 ui_expect_log "Panel Fillet input mid.0.position at" "the mid radius row"
 ui_step "a quarter along"                  ui_type_in "Panel Fillet input mid.0.position" "0.25"
@@ -450,9 +455,10 @@ ui_expect_log "Press Pull made offset face, distance 5" "an offset face"
 ui_expect_volume "Body Body1 (F2.b0): volume 60000.000 -> \([0-9.]*\) mm3" 67500 "the front 5 mm out"
 
 ui_step "press pull (Q)"                   ui_key q
+ui_mark
 ui_step "pick the top front edge"          ui_click_pick "edge F2.b0/E{$FRONT|F4:replace"
 ui_step "radius 3"                         ui_type_in "Panel Press Pull input distance" "3"
-ui_expect_log "Preview Press Pull: ok" "previewed"
+ui_expect_new "Preview Press Pull: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Press Pull made fillet, distance 3" "a fillet"
 ui_expect_volume "Body Body1 (F2.b0): volume 67500.000 -> \([0-9.]*\) mm3" \
@@ -531,9 +537,10 @@ ui_step "drag the X arrow"                 ui_drag_from "Manipulator Move/Copy t
 ui_expect_new "Manipulator Move/Copy tx dragged to" "arrow dragged"
 ui_expect_new "Move/Copy X Distance: " "the distance followed"
 ui_step "X 100"                            ui_type_in "Panel Move/Copy input tx" "100"
+ui_mark
 ui_step "create a copy"                    ui_click_logged "Panel Move/Copy input copy"
 ui_expect_log "Move/Copy: Create Copy = on" "a copy"
-ui_expect_log "Preview Move/Copy: ok" "previewed"
+ui_expect_new "Preview Move/Copy: ok" "previewed"
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Copied 1 bodies (Free Move)" "copied"
@@ -545,9 +552,10 @@ ui_step "move (M)"                         ui_key m
 ui_step "pick the copy"                    ui_click_logged "Browser Root/Bodies/$COPY"
 ui_step "Rotate"                           ui_choose "Panel Move/Copy input type" 2
 ui_show_origin
+ui_mark
 ui_step "pick the Z axis"                  ui_click_logged "Datum z"
 ui_expect_log "Move/Copy Axis: 1 axis [axis z]" "Z picked"
-ui_expect_log "Preview Move/Copy: ok" "previewed"
+ui_expect_new "Preview Move/Copy: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Moved 1 bodies (Rotate)" "the copy turned"
 

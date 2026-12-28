@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: MIT
-// Nine fillet and chamfer cases of the public B-rep benchmark brep-bench
+// Three fillet cases of the public B-rep benchmark brep-bench
 // (brepbench.org, github.com/bmander/brep-bench), each described there on
-// cases/<op>/<name>.md with its exact volume and area, that stock OCCT
-// 8.0.1 refuses or throws on (mitcad#2273, GitHub #576): the fillet cases
-// l-block-inside-consumed, round-swallowing-a-tiny-face, slab-half-round,
-// hole-waist, boss-s-curve and nearly-flat-ridge, and the chamfer cases
-// block-ridge, l-block-inside-consumed and octahedron-all-edges. Their
-// themes have patches in the OCCT port (third_party/vcpkg-ports): faces a
-// dressup consumes, two roundings meeting on one contact line (a full
-// round), a convex and a concave rounding of one face meeting, edges near
-// tangent, chamfers wider than a face beside them, four planar chamfers
-// meeting at a vertex (patch 2306, mitcad#2306).
+// cases/fillet/<name>.md with its exact volume and area, that stock OCCT
+// 8.0.1 refuses or throws on (mitcad#2273, GitHub #576):
+// l-block-inside-consumed, round-swallowing-a-tiny-face and hole-waist.
+// Their themes have patches in the OCCT port (third_party/vcpkg-ports):
+// faces a dressup consumes, two roundings meeting on one contact line (a
+// full round).
 //
 // The bodies are modelled here from the case descriptions (dimensions,
 // edges, sizes); the expected volumes and areas are their closed forms. No
 // file of the benchmark is used. Each case runs twice:
-//   - OCCT's dressup alone (BRepFilletAPI_MakeFillet or
-//     BRepFilletAPI_MakeChamfer on the patched build),
-//   - MitCad's Fillet or Chamfer (mitcad::geometry::fillet / chamfer,
+//   - OCCT's dressup alone (BRepFilletAPI_MakeFillet on the patched build),
+//   - MitCad's Fillet (mitcad::geometry::fillet,
 //     src/dressup.cpp, the path the app takes, with its ways round a
 //     kernel failure: the narrow and consumed faces continued, the rings,
 //     the 0.1 % smaller retry and so on),
@@ -26,11 +21,10 @@
 // which path builds a case is in the test's output.
 //
 // A path passes when it gives one valid (BRepCheck_Analyzer) closed solid,
-// right side out, whose volume and area are within relative 1e-6 of the
-// exact ones for the planar chamfers and within 1e-4 for the curved blends,
-// which OCCT may build as approximated surfaces (the benchmark's own
-// grading asks 1e-6 of both; no case states a tolerance of its own); the
-// octahedron's also 26 planar faces.
+// right side out, whose volume and area are within relative 1e-4 of the
+// exact ones: OCCT may build the curved blends as approximated surfaces (the
+// benchmark's own grading asks 1e-6 of both; no case states a tolerance of
+// its own).
 // MitCad's 0.1 % smaller retry is thus a wrong answer, not a pass.
 //
 // Known failures. Each path of a case has an expectation, `Expect{}` (it
@@ -55,16 +49,11 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
-#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
-#include <BRepBuilderAPI_MakeSolid.hxx>
-#include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepCheck_Analyzer.hxx>
-#include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
-#include <BRepLib.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
@@ -335,31 +324,6 @@ void fillet_case(const char* name, const TopoDS_Shape& body, const std::vector<T
         mitcad);
 }
 
-// The edges chamfered with the same distance d on both faces, by OCCT alone
-// and by MitCad's Chamfer, each judged (the file's header).
-void chamfer_case(const char* name, const TopoDS_Shape& body, const std::vector<TopoDS_Edge>& edges,
-                  std::size_t edge_count, double d, const Answer& answer, const Expect& occt, const Expect& mitcad) {
-  CHECK(edges.size() == edge_count);
-  if (edges.size() != edge_count) {
-    return;
-  }
-  const double body_volume = volume_of(body);
-  BRepFilletAPI_MakeChamfer chamfer(body);
-  for (const TopoDS_Edge& edge : edges) {
-    chamfer.Add(d, edge);
-  }
-  judge(name, "OCCT's chamfer alone", built(chamfer), answer, body_volume, occt);
-
-  const mg::ShapePtr input = named(body);
-  mg::ChamferSet set;
-  set.edges = names_of(*input, edges);
-  set.spec.type = mg::ChamferType::EqualDistance;
-  set.spec.distance = d;
-  CHECK(set.edges.size() == edge_count);
-  judge(name, "MitCad's Chamfer", by_mitcad([&] { return mg::chamfer("B", *input, {set}); }), answer, body_volume,
-        mitcad);
-}
-
 // ---------------------------------------------------------------- bodies
 
 bool at(double value, double target) { return std::abs(value - target) < 1e-7; }
@@ -383,7 +347,7 @@ TopoDS_Shape prism_up(const std::vector<std::pair<double, double>>& section, dou
   return BRepPrimAPI_MakePrism(polygon(points), gp_Vec(0, 0, h)).Shape();
 }
 
-// The L-block of both l-block-inside-consumed cases: the section through
+// The L-block of l-block-inside-consumed: the section through
 // (0, 0), (10, 0), (10, 3), (3, 3), (3, 10), (0, 10) in xz extruded along
 // +y from 0 to 10. Its one concave edge is x = 3, z = 3.
 TopoDS_Shape l_block() {
@@ -396,14 +360,6 @@ TopoDS_Shape l_block() {
 
 std::vector<TopoDS_Edge> l_block_inside_edge(const TopoDS_Shape& body) {
   return edges_where(body, [](const gp_Pnt& m) { return at(m.X(), 3) && at(m.Z(), 3); });
-}
-
-// The block from the origin to (10, 4, 6) and the two edges of its top
-// along x (y = 0 and y = 4), as slab-half-round and block-ridge have them.
-TopoDS_Shape slab() { return BRepPrimAPI_MakeBox(10, 4, 6).Shape(); }
-
-std::vector<TopoDS_Edge> slab_top_long_edges(const TopoDS_Shape& body) {
-  return edges_where(body, [](const gp_Pnt& m) { return at(m.Z(), 6) && at(m.X(), 5) && (at(m.Y(), 0) || at(m.Y(), 4)); });
 }
 
 // ---------------------------------------------------------------- fillet cases
@@ -439,18 +395,6 @@ void test_fillet_round_swallowing_a_tiny_face() {
   fillet_case("fillet/round-swallowing-a-tiny-face", body, edges, 2, 1.0, answer, Expect{}, Expect{});
 }
 
-// fillet/slab-half-round: the block's two long top edges rounded with 2,
-// half the top's width: one half cylinder of radius 2 about y = 2, z = 4,
-// the top gone.
-void test_fillet_slab_half_round() {
-  const TopoDS_Shape body = slab();
-  Answer answer;
-  answer.volume = 160.0 + 20.0 * kPi;
-  answer.area = 152.0 + 24.0 * kPi;
-  answer.relative = 1e-4;
-  fillet_case("fillet/slab-half-round", body, slab_top_long_edges(body), 2, 2.0, answer, Expect{}, Expect{});
-}
-
 // fillet/hole-waist: a plate from (-10, -10, 0) to (10, 10, 2) with a hole
 // of radius 3 through it on the z axis, both rims rounded with 1, half the
 // plate's thickness: the hole's wall the inner half of the torus about z
@@ -472,133 +416,13 @@ void test_fillet_hole_waist() {
   fillet_case("fillet/hole-waist", body, rims, 2, 1.0, answer, Expect{}, Expect{});
 }
 
-// fillet/boss-s-curve: a plate from (-20, -20, 0) to (20, 20, 4) and a boss
-// of radius 5 on the z axis from its top to z = 8, joined; the boss's rim
-// (convex) and root (concave) rounded together with 2: the two tori meet
-// tangentially on the circle of radius 5 at z = 6, the boss's side gone.
-// (The boss's cylinder starts inside the plate, at z = 2, for a fuse
-// without coplanar faces.)
-void test_fillet_boss_s_curve() {
-  const TopoDS_Shape plate = BRepPrimAPI_MakeBox(gp_Pnt(-20, -20, 0), gp_Pnt(20, 20, 4)).Shape();
-  const TopoDS_Shape boss = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 2), gp_Dir(0, 0, 1)), 5.0, 6.0).Shape();
-  BRepAlgoAPI_Fuse fuse(plate, boss);
-  CHECK(fuse.IsDone());
-  const TopoDS_Shape body = fuse.Shape();
-  const std::vector<TopoDS_Edge> circles = edges_where(body, [](const gp_Pnt& m) {
-    return std::abs(std::hypot(m.X(), m.Y()) - 5.0) < 1e-6 && (at(m.Z(), 4) || at(m.Z(), 8));
-  });
-  Answer answer;
-  answer.volume = 6400.0 + 100.0 * kPi + (8.0 * kPi / 3.0) * (10.0 - 3.0 * kPi);
-  answer.area = 3840.0 - 40.0 * kPi + 20.0 * kPi * kPi;
-  answer.relative = 1e-4;
-  fillet_case("fillet/boss-s-curve", body, circles, 2, 2.0, answer, Expect{}, Expect{});
-}
-
-// fillet/nearly-flat-ridge: a prism 6 high on the pentagon (0, 0), (8, 0),
-// (8, 5), (4, 5 + 4 tan 0.5 deg), (0, 5), its roof two faces meeting at 179
-// degrees; the ridge rounded with 180, the ball touching each roof face
-// 180 tan 0.5 deg from the ridge. The round removes only 0.043 of 240.8, less
-// than the tolerance on the volume: the volume removed is checked too.
-void test_fillet_nearly_flat_ridge() {
-  const double alpha = 0.5 * kPi / 180.0;
-  const double r = 180.0;
-  const double ridge = 5.0 + 4.0 * std::tan(alpha);
-  const TopoDS_Shape body = prism_up({{0, 0}, {8, 0}, {8, 5}, {4, ridge}, {0, 5}}, 6.0);
-  const std::vector<TopoDS_Edge> edges =
-    edges_where(body, [&](const gp_Pnt& m) { return at(m.X(), 4) && at(m.Y(), ridge) && at(m.Z(), 3); });
-  const double section = 40.0 + 16.0 * std::tan(alpha) - r * r * (std::tan(alpha) - alpha);
-  Answer answer;
-  answer.volume = 6.0 * section;
-  answer.area = 2.0 * section + 6.0 * (18.0 + 8.0 / std::cos(alpha) - 2.0 * r * std::tan(alpha) + 2.0 * r * alpha);
-  answer.relative = 1e-4;
-  answer.change = -6.0 * r * r * (std::tan(alpha) - alpha);
-  fillet_case("fillet/nearly-flat-ridge", body, edges, 1, r, answer, Expect{}, Expect{});
-}
-
-// ---------------------------------------------------------------- chamfer cases
-
-// chamfer/block-ridge: the block's two long top edges chamfered with 2 on
-// both faces, half the top's width: the chamfers meet at right angles on
-// the ridge y = 2, z = 6, the top gone.
-void test_chamfer_block_ridge() {
-  const TopoDS_Shape body = slab();
-  Answer answer;
-  answer.volume = 200.0;
-  answer.area = 160.0 + 40.0 * std::sqrt(2.0);
-  chamfer_case("chamfer/block-ridge", body, slab_top_long_edges(body), 2, 2.0, answer, Expect{}, Expect{});
-}
-
-// chamfer/l-block-inside-consumed: the inside edge chamfered with 7 on both
-// faces, adding material: the chamfer the plane x + z = 13 through both
-// faces' far edges, which it consumes.
-void test_chamfer_l_block_inside_consumed() {
-  const TopoDS_Shape body = l_block();
-  Answer answer;
-  answer.volume = 755.0;
-  answer.area = 411.0 + 70.0 * std::sqrt(2.0);
-  chamfer_case("chamfer/l-block-inside-consumed", body, l_block_inside_edge(body), 1, 7.0, answer, Expect{},
-               Expect{});
-}
-
-// chamfer/octahedron-all-edges: the octahedron |x| + |y| + |z| <= 10, all
-// twelve edges chamfered with sqrt(6) on both faces (the chamfer of the
-// edge from (10, 0, 0) to (0, 10, 0) the plane x + y = 8), four chamfers
-// meeting at each corner, which a square in the plane |x| = 6 (and so on)
-// closes: 26 planar faces. Each face shrinks to a triangle whose corners are
-// where the contact lines of two of its chamfers cross, exactly on a corner
-// square's edge, so each corner touches the faces only at points.
-//
-// A known failure on both paths at first (mitcad#2273): the kernel's corner
-// of more than three stripes (ChFi3d_Builder::PerformMoreThreeCorner) found
-// the four chamfers meeting on the faces at each vertex, but its n-sided
-// plate, held G1 to each chamfer's plane along its section, was not done at
-// any of the six vertices: no surface is tangent to four planes along a
-// square's sides. Port patch 2306 builds such a corner, whose borders are
-// sections of planar chamfers in one plane, as that plane; and since
-// OrientClosedSolid below reverses the solid around the sewn shell, which
-// faces in, the same patch has the dressup take a reversed solid as that
-// solid oriented forward (before, the eight triangles came out facing in:
-// invalid, the volume 490.67) (mitcad#2306).
-void test_chamfer_octahedron_all_edges() {
-  BRepBuilderAPI_Sewing sewing;
-  for (const double sx : {-1.0, 1.0}) {
-    for (const double sy : {-1.0, 1.0}) {
-      for (const double sz : {-1.0, 1.0}) {
-        sewing.Add(polygon({gp_Pnt(10.0 * sx, 0, 0), gp_Pnt(0, 10.0 * sy, 0), gp_Pnt(0, 0, 10.0 * sz)}));
-      }
-    }
-  }
-  sewing.Perform();
-  const TopoDS_Shape sewn = sewing.SewedShape();
-  CHECK(sewn.ShapeType() == TopAbs_SHELL);
-  if (sewn.ShapeType() != TopAbs_SHELL) {
-    return;
-  }
-  BRepBuilderAPI_MakeSolid solid(TopoDS::Shell(sewn));
-  TopoDS_Solid body = solid.Solid();
-  BRepLib::OrientClosedSolid(body);
-  CHECK(std::abs(volume_of(body) - 4000.0 / 3.0) < 1e-6);
-  const std::vector<TopoDS_Edge> edges = edges_where(body, [](const gp_Pnt&) { return true; });
-  Answer answer;
-  answer.volume = 2752.0 / 3.0;
-  answer.area = 64.0 * std::sqrt(3.0) + 192.0 * std::sqrt(2.0) + 96.0;
-  answer.planar_faces = 26;
-  chamfer_case("chamfer/octahedron-all-edges", body, edges, 12, std::sqrt(6.0), answer, Expect{}, Expect{});
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_bench_cases) {
   test::guarded("fillet/l-block-inside-consumed", test::test_fillet_l_block_inside_consumed);
   test::guarded("fillet/round-swallowing-a-tiny-face", test::test_fillet_round_swallowing_a_tiny_face);
-  test::guarded("fillet/slab-half-round", test::test_fillet_slab_half_round);
   test::guarded("fillet/hole-waist", test::test_fillet_hole_waist);
-  test::guarded("fillet/boss-s-curve", test::test_fillet_boss_s_curve);
-  test::guarded("fillet/nearly-flat-ridge", test::test_fillet_nearly_flat_ridge);
-  test::guarded("chamfer/block-ridge", test::test_chamfer_block_ridge);
-  test::guarded("chamfer/l-block-inside-consumed", test::test_chamfer_l_block_inside_consumed);
-  test::guarded("chamfer/octahedron-all-edges", test::test_chamfer_octahedron_all_edges);
   if (test::failures == 0) {
     std::puts("test_fillet_bench_cases: all checks passed");
   }

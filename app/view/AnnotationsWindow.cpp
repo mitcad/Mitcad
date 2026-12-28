@@ -27,6 +27,7 @@
 #include "../framework/BandTable.hpp"
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Icons.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/UserText.hpp"
 #include "../framework/TestSync.hpp"
@@ -356,6 +357,8 @@ void AnnotationsWindow::fill() {
                                                 : tr("Broken");
     const QString tolerance = label.value(QStringLiteral("tolerance")).toString();
     const QString text = ownText(a);
+    const QString warning = mitcad::modelMessage(label.value(QStringLiteral("warning")).toString());
+    const bool disagrees = !rolledBack && a.value(QStringLiteral("disagrees")).toBool();
     const QString why = a.value(QStringLiteral("error")).toString();
     const QString state = rolledBack        ? QStringLiteral("rolled back: ") + why
                           : !error.isEmpty() ? QStringLiteral("broken: ") + error
@@ -368,6 +371,9 @@ void AnnotationsWindow::fill() {
     if (!error.isEmpty()) {
       // Its level as every surface logs it (mitcad#1051).
       logged << QStringLiteral("Annotations level %1: %2").arg(name, noticeLevelName(NoticeLevel::Warning));
+    } else if (disagrees) {
+      logged << QStringLiteral("Annotations disagrees %1: %2")
+                    .arg(name, label.value(QStringLiteral("warning")).toString());
     }
     if (!kind.isEmpty() && own != kind) {
       continue;
@@ -391,6 +397,11 @@ void AnnotationsWindow::fill() {
       nameItem->setIcon(noticeIcon(NoticeLevel::Warning));
       // In words (mitcad#1741): the reason's names and ids are the log's.
       nameItem->setToolTip(noticeLevelText(NoticeLevel::Warning, tr("%1 is broken: %2").arg(name, shownError(a))));
+    } else if (disagrees) {
+      // A number of its own that the geometry does not measure, as a
+      // STEP file's value stays (mitcad#7236): marked, not corrected.
+      nameItem->setIcon(noticeIcon(NoticeLevel::Warning));
+      nameItem->setToolTip(noticeLevelText(NoticeLevel::Warning, QStringLiteral("%1: %2").arg(name, warning)));
     } else {
       nameItem->setIcon(measurementSwatch(colour));
     }
@@ -407,8 +418,11 @@ void AnnotationsWindow::fill() {
     } else if (rolledBack) {
       valueItem->setToolTip(tr("Its picks are on features after the timeline marker; they come back when the "
                                "marker moves past them."));
-    } else if (label.contains(QStringLiteral("warning"))) {
-      valueItem->setToolTip(label.value(QStringLiteral("warning")).toString());
+    } else if (!warning.isEmpty()) {
+      valueItem->setToolTip(warning);
+      if (disagrees) {
+        valueItem->setForeground(noticeColor(NoticeLevel::Warning, m_table->palette()));
+      }
     }
     m_table->setItem(row, kValue, valueItem);
     m_table->setItem(row, kTolerance, cell(tolerance));

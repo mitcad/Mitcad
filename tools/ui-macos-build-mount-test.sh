@@ -3,11 +3,13 @@
 # check-all sources: app/commands/BuildMountCommand.cpp app/commands/BuildCommands.cpp app/build/BuildModel.cpp
 # check-all sources: app/MainWindow.cpp app/framework/TestDriver.cpp core/model-build core/model-api/src/build.rs tools/cli
 # check-all sources: tools/ui-scripts/build-mount.mitcad-ui tools/ui-scripts/build-mount.json
+# check-all sources: tools/ui-scripts/build-side-middle-profile.json tools/ui-scripts/build-mount-library.json
+# check-all sources: tools/ui-scripts/build-mount-cap-screw.json tools/ui-scripts/build-mount-slot-screw.json
 # Mount Component (mitcad#4345, mitcad#4374) on macOS, through the test
 # driver (tools/ui-scripts/build-mount.mitcad-ui, the same script as the
-# Linux and Windows tests'), with the side-middle test's library of one
-# synthetic 20x40 profile made here and fetched from a local git
-# repository, and a design of one profile standing and a bracket with its
+# Linux and Windows tests'), with a library of the side-middle test's
+# synthetic 20x40 profile, a cap screw and a slot screw made here and
+# fetched from a local git repository, and a design of one profile standing and a bracket with its
 # mount setup beside it: a click on the bracket hides its setup picks, a
 # click on the profile's side previews four drilled M5 clearance holes,
 # Mount puts the bracket on the side and cuts the holes into the profile,
@@ -30,10 +32,12 @@ lib=$files/test-profiles
 g() { git -C "$1" -c user.name=T -c user.email=t@example.invalid "${@:2}" > /dev/null; }
 setup() {
   "$2" library init "$lib" --id test-profiles --name "Test profiles" --license MIT &&
-    mkdir -p "$lib/profiles" &&
+    mkdir -p "$lib/profiles" "$lib/fasteners" &&
     "$2" run "$here/ui-scripts/build-side-middle-profile.json" --save "$lib/profiles/p-two-slot-test.mitcad" &&
-    cp "$here/ui-scripts/build-side-middle-library.json" "$lib/mitcad-library.json" &&
-    g "$lib" add -A && g "$lib" commit -q -m 'Test part' && g "$lib" tag v1.0.0 &&
+    "$2" run "$here/ui-scripts/build-mount-cap-screw.json" --save "$lib/fasteners/cap-screw-test.mitcad" &&
+    "$2" run "$here/ui-scripts/build-mount-slot-screw.json" --save "$lib/fasteners/slot-screw-test.mitcad" &&
+    cp "$here/ui-scripts/build-mount-library.json" "$lib/mitcad-library.json" &&
+    g "$lib" add -A && g "$lib" commit -q -m 'Test parts' && g "$lib" tag v1.0.0 &&
     "$2" library fetch "$lib" &&
     sed "s|LIBRARY_URL|$lib|g" "$here/ui-scripts/build-mount.json" > "$files/design.json" &&
     "$2" run "$files/design.json" --save "$files/build-mount.mitcad"

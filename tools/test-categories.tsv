@@ -1,15 +1,34 @@
 # SPDX-License-Identifier: MIT
 # The test categories (mitcad#4909; docs/development.md, "Test categories").
-# A line per test or numbered family, tab-separated:
-#   <name or stem.*>	<category or group kind>	<since>	<reason>
-# Categories: bundle (every check; every test not listed here) and twice-daily
-# (the two bundle checks a day that carry it, the full and release checks, the
-# integration lines' checks). A UI test is named ui-<name>.
+# A line per test, numbered family or beginning of names, tab-separated:
+#   <name, stem.* or beginning*>	<category or group kind>	<since>	<reason>
+# Categories: bundle (every check) and twice-daily (the two bundle checks a day
+# that carry it, the full and release checks, the integration lines' checks,
+# and every check whose tree changes the test's own files). A UI test is named
+# ui-<name>.
+# A test listed nowhere follows the longest beginning that fits its name, and
+# "*", the default, fits all: IT IS TWICE-DAILY. A new test needs no line. A
+# bundle line says what the test earns its place with: faults of other
+# branches that no other bundle test told, an area's one short smoke test, or
+# the guard of the user's data.
+# A cli., core. or geometry. test over 15 s without such a find gets a
+# twice-daily line ("tools/test-categories.py long" names those without one),
+# but no part of a program that holds many test files (app.unit-*,
+# geometry.suite.*): its own changed test file would not bring it back.
 # Numbered groups (<stem>.<number>, two or more members) are declared once:
 # family (numbered parts of one test: they change category only as a whole, by
 # a "<stem>.* <category>" line) or distinct (distinct tests sharing a stem).
 # check-all reads this file from origin/dev, never from the checked tree.
-# Moves into twice-daily come from the rule's weekly proposal and need review.
+*	twice-daily	2026-12-27	the default: a test without a line runs in the two carrying checks a day and where its own files change
+app.*	bundle	2026-12-27	the application's programs without its window and app.unit-*: 193 faults an hour of tests
+app.ui-*	twice-daily	2026-12-27	the longer tests through the application's window
+build.*	bundle	2026-12-27	the build itself
+cli.*	bundle	2026-12-27	short tests, 31 to 35 faults an hour; one over 15 s gets a line of its own
+cli.script_round_trip*	twice-daily	2026-12-27	977 tests, 80 minutes of a node, no find
+core.*	bundle	2026-12-27	the crates' tests, 43 faults an hour; one over 15 s gets a line of its own
+geometry.*	bundle	2026-12-27	short tests, 71 to 107 faults an hour; one over 15 s gets a line of its own
+repo.*	bundle	2026-12-27	the repository's own checks, 62 faults an hour
+tools.*	bundle	2026-12-27	the check's own tools, as repo.*
 f3d.corpus_designs.*	family	2026-12-16	shards of one corpus test
 geometry.port.*	distinct	2026-12-16	the OCCT port's regression tests, one per case
 geometry.suite.skin.*	family	2026-12-16	numbered parts of the geometry suite's skin tests
@@ -19,287 +38,170 @@ iam.corpus_reorient.*	family	2026-12-16	shards of one corpus test
 sldprt.corpus.*	family	2026-12-16	shards of one corpus read
 sldprt.corpus_reads.*	family	2026-12-16	shards of one corpus read, every twelfth file each
 sldprt.corpus_slow.*	family	2026-12-22	the .sldprt corpus's parts of 30 s or more, two a test
-sldprt.corpus_slow.*	twice-daily	2026-12-22	mitcad#6059: the four parts of 30 s or more, each about as long alone as a whole sldprt.corpus.* test; the rest of the corpus stays in the bundle checks
+f3d.corpus_designs.*	bundle	2026-12-27	the import of the stored designs: the most finds of any corpus family
+geometry.suite.sweeps.*	bundle	2026-12-27	a part of a program that holds many test files: a change of one of them is not seen as its own (142 s in all)
+geometry.suite.thread.*	bundle	2026-12-27	one find; its parts move only together
+sldprt.corpus_slow.*	twice-daily	2026-12-22	mitcad#6059: the four parts of 30 s or more, each about as long alone as a whole sldprt.corpus.* test
+3dm.corpus	bundle	2026-12-27	smoke: the import of one kind of files
+3mf.corpus	bundle	2026-12-27	smoke: the import of one kind of files
 app.ui-linux-assistant-setup	twice-daily	2026-12-18	rule C: median 65 s, 935 bundle runs, no-fix 0/1546
+app.ui-linux-component-web	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 77 s
 app.ui-linux-formula-builder	twice-daily	2026-12-18	rule C: median 32 s, 935 bundle runs, no-fix 0/1545
 app.ui-linux-selection-owners	twice-daily	2026-12-18	rule C: median 31 s, 935 bundle runs, no-fix 0/1526
 app.ui-linux-timeline-inspection	twice-daily	2026-12-18	rule C: median 34 s, 935 bundle runs, no-fix 2/1547
+app.ui-linux-tutorial-lesson-assembly-hybrid	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 33 s
 app.ui-linux-tutorials	twice-daily	2026-12-18	rule C: median 87 s, 782 bundle runs, no-fix 0/967
-app.ui-linux-tutorials-placement	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
 app.ui-linux-tutorials-resume	twice-daily	2026-12-18	rule C: median 50 s, 758 bundle runs, no-fix 0/919
 app.ui-linux-tutorials-start-page	twice-daily	2026-12-18	rule C: median 137 s, 782 bundle runs, no-fix 1/966
-cli.annotations_rolled_back_reported	twice-daily	2026-12-18	rule C: median 147 s, 829 bundle runs, no-fix 0/1069
-cli.chamfer_end_wall_reported	twice-daily	2026-12-18	rule C: median 147 s, 799 bundle runs, no-fix 0/1024
+app.unit-2	bundle	2026-12-27	a part of a program that holds many test files: a change of one of them is not seen as its own (22 s)
+app.unit-8	bundle	2026-12-27	a part of a program that holds many test files: a change of one of them is not seen as its own (16 s)
+cli.bend_board	twice-daily	2026-12-27	takes 123 s, no fault that no other bundle test told
+cli.boundary_network_tangent_chains_5969	twice-daily	2026-12-27	takes 17 s, no fault that no other bundle test told
 cli.chamfer_remnants_reported	twice-daily	2026-12-18	rule C: median 141 s, 776 bundle runs, no-fix 1/973
 cli.circular_pattern_crossing_coils	twice-daily	2026-12-18	rule C: median 54 s, 727 bundle runs, no-fix 0/865
+cli.circular_pattern_emboss_seam_reported	twice-daily	2026-12-27	takes 43 s, no fault that no other bundle test told
+cli.combine_partial_join_reported	twice-daily	2026-12-27	takes 82 s, no fault that no other bundle test told
+cli.combine_wrapped_ring_sections_reported.join-Body16-Body1	twice-daily	2026-12-27	takes 55 s, no fault that no other bundle test told
+cli.combine_wrapped_ring_sections_reported.sections	twice-daily	2026-12-27	takes 66 s, no fault that no other bundle test told
+cli.combine_wrapped_ring_sections_reported.store-Body1	twice-daily	2026-12-27	takes 70 s, no fault that no other bundle test told
+cli.combine_wrapped_ring_sections_reported.store-Body16-Body22	twice-daily	2026-12-27	takes 46 s, no fault that no other bundle test told
+cli.dense_dxf_raise_timing_reported	twice-daily	2026-12-22	mitcad#5889: the owner's decision; a reported drawing's raise by Extrude Join within 100 s, a timeout opens a ticket to make the program faster
+cli.dense_dxf_timing	twice-daily	2026-12-27	takes 20 s, no fault that no other bundle test told
+cli.drawing_pick_reuse_reported	twice-daily	2026-12-27	takes 19 s, no fault that no other bundle test told
 cli.drawing_railing_reported	twice-daily	2026-12-18	rule C: median 56 s, 721 bundle runs, no-fix 2/858
-cli.drawing_tube_reported	twice-daily	2026-12-18	rule C: median 127 s, 749 bundle runs, no-fix 0/898
+cli.drawing_round_edges_angle_reported	twice-daily	2026-12-27	takes 24 s, no fault that no other bundle test told
+cli.drawing_shaft_outlines_reported.browser-1	twice-daily	2026-12-27	takes 55 s, no fault that no other bundle test told
+cli.drawing_tube_sheet_reported	twice-daily	2026-12-27	takes 30 s, no fault that no other bundle test told
+cli.dressup_blend_remnants_reported	twice-daily	2026-12-27	takes 63 s, no fault that no other bundle test told
+cli.export_large_design_reported	twice-daily	2026-12-27	takes 1087 s, no fault that no other bundle test told
+cli.f3d_edit_reported	twice-daily	2026-12-27	takes 76 s, no fault that no other bundle test told
+cli.f3d_floor_loop_design.de7b8b9d	twice-daily	2026-12-27	takes 64 s, no fault that no other bundle test told
+cli.f3d_floor_loop_design_whole.de7b8b9d	twice-daily	2026-12-23	mitcad#5992: the design imported whole, four to five minutes; cli.f3d_floor_loop_design.de7b8b9d replays the items its parts read in every bundle
+cli.f3d_mirrored_assembly	twice-daily	2026-12-27	takes 50 s, no fault that no other bundle test told
+cli.f3d_plate_feet_rounding.24523ade	twice-daily	2026-12-27	takes 89 s, no fault that no other bundle test told
+cli.f3d_relationship_slides_inside_copy	twice-daily	2026-12-27	takes 80 s, no fault that no other bundle test told
 cli.f3d_reported_deleted_sketches	twice-daily	2026-12-18	rule C: median 32 s, 585 bundle runs, no-fix 0/705
-cli.f3d_reported_package_mirror_held_tool	twice-daily	2026-12-18	rule C: median 113 s, 685 bundle runs, no-fix 0/809
+cli.f3d_reported_large_stream	twice-daily	2026-12-27	takes 28 s, no fault that no other bundle test told
+cli.f3d_reported_linked_sketch_curves	twice-daily	2026-12-27	takes 21 s, no fault that no other bundle test told
+cli.f3d_reported_symmetric_extent	twice-daily	2026-12-27	takes 79 s, no fault that no other bundle test told
+cli.f3d_reported_symmetric_extent_opened	twice-daily	2026-12-27	takes 21 s, no fault that no other bundle test told
+cli.f3d_rounded_shell_wall	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 87 s
+cli.f3d_rounded_shell_wall_cut	twice-daily	2026-12-27	takes 45 s, no fault that no other bundle test told
 cli.f3d_sheet_unfold_reported	twice-daily	2026-12-18	rule C: median 47 s, 775 bundle runs, no-fix 0/966
-cli.fcstd_bend_limit_reported	twice-daily	2026-12-18	rule C: median 79 s, 776 bundle runs, no-fix 0/973
+cli.fcstd_bend_reported	twice-daily	2026-12-27	takes 62 s, no fault that no other bundle test told
+cli.fillet_drafted_rims_reported	twice-daily	2026-12-27	takes 73 s, no fault that no other bundle test told
+cli.fillet_gear_side_faces	twice-daily	2026-12-27	takes 53 s, no fault that no other bundle test told
+cli.fillet_letter_pockets_reported	twice-daily	2026-12-27	takes 51 s, no fault that no other bundle test told
+cli.fillet_narrow_repeats_reported	twice-daily	2026-12-27	takes 51 s, no fault that no other bundle test told
 cli.fillet_nozzle_dome_reported	twice-daily	2026-12-18	rule C: median 33 s, 768 bundle runs, no-fix 2/930
+cli.fillet_undefined_normal_chain_reported	twice-daily	2026-12-27	takes 20 s, no fault that no other bundle test told
+cli.fillet_wrapped_text_reported	twice-daily	2026-12-27	takes 54 s, no fault that no other bundle test told
+cli.flatten_board	twice-daily	2026-12-27	takes 84 s, no fault that no other bundle test told
+cli.flex_hang_again_reported	twice-daily	2026-12-27	takes 25 s, no fault that no other bundle test told
 cli.gear_drive	twice-daily	2026-12-18	rule C: median 62 s, 741 bundle runs, no-fix 0/887
+cli.gear_end_face_fillet	twice-daily	2026-12-27	takes 44 s, no fault that no other bundle test told
+cli.grid_boards_edge_reported	twice-daily	2026-12-27	takes 26 s, no fault that no other bundle test told
+cli.gridfinity_library	twice-daily	2026-12-27	takes 55 s, no fault that no other bundle test told
+cli.h2d_project_settings_reported	twice-daily	2026-12-27	takes 24 s, no fault that no other bundle test told
+cli.interference_modeled_threads	twice-daily	2026-12-27	takes 30 s, no fault that no other bundle test told
+cli.library	twice-daily	2026-12-27	takes 64 s, no fault that no other bundle test told
 cli.library-previews	twice-daily	2026-12-18	rule C: median 34 s, 933 bundle runs, no-fix 1/1535
-cli.loft_rails_four_sections	twice-daily	2026-12-18	rule C: median 109 s, 767 bundle runs, no-fix 1/925
+cli.library_modeled_threads	twice-daily	2026-12-27	takes 17 s, no fault that no other bundle test told
+cli.loft_rails_reported.607	twice-daily	2026-12-27	takes 25 s, no fault that no other bundle test told
 cli.mcp	twice-daily	2026-12-18	rule C: median 32 s, 910 bundle runs, no-fix 3/1372
+cli.mcp_selections	twice-daily	2026-12-27	takes 22 s, no fault that no other bundle test told
+cli.mesh_repair_weld_reported	twice-daily	2026-12-27	takes 56 s, no fault that no other bundle test told
+cli.mesher_reference	twice-daily	2026-12-27	takes 34 s, no fault that no other bundle test told
+cli.offset_across_seams_rib_state	twice-daily	2026-12-27	takes 20 s, no fault that no other bundle test told
+cli.offset_face_shell_roundings_reported	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 24 s
+cli.perf_holes_mesh	twice-daily	2026-12-27	runs after cli.perf_holes_model, which is twice-daily
+cli.perf_holes_model	twice-daily	2026-12-27	takes 17 s, no fault that no other bundle test told
+cli.perf_holes_recompute	twice-daily	2026-12-27	runs after cli.perf_holes_model, which is twice-daily
+cli.pneumatic_cylinders_library	twice-daily	2026-12-27	takes 25 s, no fault that no other bundle test told
+cli.print_appearance	twice-daily	2026-12-27	takes 61 s, no fault that no other bundle test told
+cli.remote	twice-daily	2026-12-27	takes 23 s, no fault that no other bundle test told
 cli.script_round_trip.circular_pattern_crossing_coils	twice-daily	2026-12-18	rule C: median 70 s, 727 bundle runs, no-fix 2/865
-cli.script_round_trip.crown_drive	twice-daily	2026-12-18	rule C: median 30 s, 707 bundle runs, no-fix 0/838
-cli.script_round_trip.flex_cable_onto_wire	twice-daily	2026-12-18	rule C: median 48 s, 769 bundle runs, no-fix 0/951
-cli.script_round_trip.gear_drive	twice-daily	2026-12-18	rule C: median 66 s, 741 bundle runs, no-fix 0/887
-cli.script_round_trip.sheet_board_0421	twice-daily	2026-12-18	rule C: median 44 s, 768 bundle runs, no-fix 0/950
-cli.script_round_trip.sheet_board_0426	twice-daily	2026-12-18	rule C: median 44 s, 768 bundle runs, no-fix 0/950
-cli.script_round_trip.sheet_board_0427	twice-daily	2026-12-18	rule C: median 52 s, 768 bundle runs, no-fix 1/951
-cli.script_round_trip.sheet_board_0427_polypropylene	twice-daily	2026-12-18	rule C: median 33 s, 744 bundle runs, no-fix 0/893
-cli.script_round_trip.sheet_board_0470	twice-daily	2026-12-18	rule C: median 49 s, 768 bundle runs, no-fix 0/950
-cli.script_round_trip.sheet_board_0471	twice-daily	2026-12-18	rule C: median 66 s, 768 bundle runs, no-fix 0/950
-cli.script_round_trip.sheet_convert_mitred	twice-daily	2026-12-18	rule C: median 138 s, 743 bundle runs, no-fix 0/892
-cli.script_round_trip.sheet_convert_triangulated	twice-daily	2026-12-18	rule C: median 35 s, 739 bundle runs, no-fix 0/884
-cli.script_round_trip.split_shelled_drum_reported	twice-daily	2026-12-18	rule C: median 84 s, 677 bundle runs, no-fix 0/800
-cli.section_bounds_reported	twice-daily	2026-12-18	rule C: median 83 s, 739 bundle runs, no-fix 1/880
-cli.sheet_board_0427	twice-daily	2026-12-18	rule C: median 34 s, 769 bundle runs, no-fix 0/951
-cli.sheet_board_0470	twice-daily	2026-12-18	rule C: median 30 s, 769 bundle runs, no-fix 0/951
-cli.sheet_board_0471	twice-daily	2026-12-18	rule C: median 39 s, 769 bundle runs, no-fix 0/951
+cli.section_bounds_reported	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 70 s
+cli.sheet_contour_roll_arcs_bent	twice-daily	2026-12-27	takes 24 s, no fault that no other bundle test told
+cli.sheet_convert_formed_1329_reported	twice-daily	2026-12-27	takes 34 s, no fault that no other bundle test told
 cli.sheet_convert_mitred	twice-daily	2026-12-18	rule C: median 82 s, 743 bundle runs, no-fix 0/892
-cli.split_body_other_component_reported	twice-daily	2026-12-18	rule C: median 56 s, 773 bundle runs, no-fix 0/939
+cli.sheet_rim_dressup_reported.chain	twice-daily	2026-12-27	takes 77 s, no fault that no other bundle test told
+cli.sheet_rim_dressup_reported.fillet_picks	twice-daily	2026-12-27	takes 29 s, no fault that no other bundle test told
+cli.sheet_rim_dressup_reported.too_big	twice-daily	2026-12-27	takes 22 s, no fault that no other bundle test told
+cli.sheet_swept_flange_edits	twice-daily	2026-12-27	takes 19 s, no fault that no other bundle test told
+cli.shell_combined_joint_reported_v4	twice-daily	2026-12-27	takes 61 s, no fault that no other bundle test told
+cli.shell_combined_joint_reported_v5	twice-daily	2026-12-27	takes 83 s, no fault that no other bundle test told
+cli.shell_combined_joint_reported_v6	twice-daily	2026-12-27	takes 85 s, no fault that no other bundle test told
+cli.shell_reported	twice-daily	2026-12-27	takes 23 s, no fault that no other bundle test told
+cli.shell_sharp_reported	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 40 s
+cli.simulate_owner_design	twice-daily	2026-12-27	takes 81 s, no fault that no other bundle test told
+cli.simulate_range	twice-daily	2026-12-27	runs after cli.simulation_kept_propeller, which is twice-daily
+cli.simulation_aerodynamics	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 21 s
+cli.simulation_build_frame	twice-daily	2026-12-27	takes 27 s, no fault that no other bundle test told
+cli.simulation_drop	twice-daily	2026-12-27	takes 15 s, no fault that no other bundle test told
+cli.simulation_flat_corner_reported	twice-daily	2026-12-27	takes 16 s, no fault that no other bundle test told
+cli.simulation_flight	twice-daily	2026-12-27	takes 15 s, no fault that no other bundle test told
+cli.simulation_inside	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 15 s
+cli.simulation_joints	twice-daily	2026-12-27	takes 22 s, no fault that no other bundle test told
+cli.simulation_lightest	twice-daily	2026-12-27	takes 141 s, no fault that no other bundle test told
+cli.simulation_nonlinear_whole_steps_reported	twice-daily	2026-12-27	takes 78 s, no fault that no other bundle test told
+cli.simulation_propeller	twice-daily	2026-12-27	takes 36 s, no fault that no other bundle test told
+cli.sketch_followed_steps_reported	twice-daily	2026-12-27	takes 28 s, no fault that no other bundle test told
 cli.split_shelled_drum_reported	twice-daily	2026-12-18	rule C: median 41 s, 677 bundle runs, no-fix 0/800
 cli.thread_fit_reported	twice-daily	2026-12-18	rule C: median 78 s, 860 bundle runs, no-fix 0/1115
+cli.timber-library	twice-daily	2026-12-27	takes 15 s, no fault that no other bundle test told
+cli.wavy_fillet_reported	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 25 s
+cli.weld_branch_reported_kinds	twice-daily	2026-12-22	mitcad#6052: split off cli.weld_branch_reported, the weld found, picked edge by edge and cosmetic
+cli.weld_pipe_branch	twice-daily	2026-12-27	takes 30 s, no fault that no other bundle test told
+cli.wrap_body_again_recompute_reported	twice-daily	2026-12-24	mitcad#6594: split off cli.wrap_body_again_reported, whose longest step it was; the preview, the wrap and its checks stay in the bundles, its reopening in cli.wrap_ring_pattern_reopen_reported
+cli.wrap_body_again_reported	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 62 s
+ui-parameter-fx-default-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-suppress-when-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+cli.wrap_ring_pattern_reopen_reported	twice-daily	2026-12-27	takes 91 s, no fault that no other bundle test told
 core.board_layers.reported	twice-daily	2026-12-18	rule C: median 320 s, 635 bundle runs, no-fix 1/754
 core.board_layers.reported_board	twice-daily	2026-12-18	rule C: median 77 s, 627 bundle runs, no-fix 0/746
+core.bridge	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 84 s
+core.cam	twice-daily	2026-12-27	takes 76 s, no fault that no other bundle test told
+core.cam_grblhal_long_sim	twice-daily	2026-12-22	mitcad#6058: the long programs split from core.cam_grblhal_sim, whose short ones have the same codes
+core.cam_grblhal_sim	twice-daily	2026-12-27	takes 56 s, no fault that no other bundle test told
+core.f3d	twice-daily	2026-12-27	takes 105 s, no fault that no other bundle test told
+core.f3d_import	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 24 s
+core.fea.lightest	twice-daily	2026-12-27	takes 102 s, no fault that no other bundle test told
+core.fea.rest	twice-daily	2026-12-27	takes 107 s, no fault that no other bundle test told
+core.fea.topology_benchmarks	twice-daily	2026-12-27	takes 59 s, no fault that no other bundle test told
+core.fea.topology_constraints	twice-daily	2026-12-27	takes 27 s, no fault that no other bundle test told
+core.fea_gpu	twice-daily	2026-12-27	takes 47 s, no fault that no other bundle test told
+core.fillet_rib_hub_reported	twice-daily	2026-12-27	takes 21 s, no fault that no other bundle test told
+core.fillet_rib_hub_reported.across_first	twice-daily	2026-12-27	takes 39 s, no fault that no other bundle test told
+core.fillet_rib_hub_reported.across_first_reopened	twice-daily	2026-12-27	runs after core.fillet_rib_hub_reported, which is twice-daily
+core.fillet_rib_hub_reported.orders	twice-daily	2026-12-27	runs after core.fillet_rib_hub_reported.saved_first, which is twice-daily
+core.fillet_rib_hub_reported.saved_first	twice-daily	2026-12-27	takes 54 s, no fault that no other bundle test told
+core.fillet_rib_hub_reported.saved_first_reopened	twice-daily	2026-12-27	runs after core.fillet_rib_hub_reported, which is twice-daily
+core.flow	twice-daily	2026-12-27	takes 81 s, no fault that no other bundle test told
+core.import	twice-daily	2026-12-27	takes 23 s, no fault that no other bundle test told
 core.import-rvt	twice-daily	2026-12-18	rule C: median 112 s, 836 bundle runs, no-fix 0/1180
+core.mcp	bundle	2026-12-27	2 faults of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 26 s
+core.model	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 26 s
+core.model.api	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 29 s
+core.model.cam	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 27 s
+core.notched_plate_hollow_rim	twice-daily	2026-12-27	takes 18 s, no fault that no other bundle test told
+core.points_inside_rays.holes	twice-daily	2026-12-27	takes 16 s, no fault that no other bundle test told
+core.sections_reported.1	twice-daily	2026-12-27	takes 58 s, no fault that no other bundle test told
+core.sections_reported.2	twice-daily	2026-12-27	takes 46 s, no fault that no other bundle test told
+core.sections_reported.3	twice-daily	2026-12-27	takes 68 s, no fault that no other bundle test told
+core.sections_reported.4	twice-daily	2026-12-27	takes 50 s, no fault that no other bundle test told
+core.segments_crossings_holes.plate	twice-daily	2026-12-27	takes 16 s, no fault that no other bundle test told
+core.tetmesh	twice-daily	2026-12-27	takes 51 s, no fault that no other bundle test told
+core.thicken_rails_reported	twice-daily	2026-12-27	takes 23 s, no fault that no other bundle test told
+core.thread_recognition.hub	twice-daily	2026-12-27	takes 42 s, no fault that no other bundle test told
+core.thread_recognition.refused	twice-daily	2026-12-27	takes 61 s, no fault that no other bundle test told
+core.thread_recognition.shaft	twice-daily	2026-12-27	takes 26 s, no fault that no other bundle test told
+core.thread_recognition.short_stretch	twice-daily	2026-12-27	takes 20 s, no fault that no other bundle test told
 designs.corpus	twice-daily	2026-12-18	rule C: median 50 s, 866 bundle runs, no-fix 0/1125
 dwg.corpus	twice-daily	2026-12-18	rule C: median 62 s, 912 bundle runs, no-fix 0/1471
-geometry.chamfer_narrow_face	twice-daily	2026-12-18	rule C: median 31 s, 837 bundle runs, no-fix 0/1165
-geometry.drawing	twice-daily	2026-12-18	rule C: median 118 s, 826 bundle runs, no-fix 1/1161
-geometry.dressup_consumes_face.chains	twice-daily	2026-12-18	rule C: median 33 s, 777 bundle runs, no-fix 0/986
-geometry.fillet_boss_tangent	twice-daily	2026-12-18	rule C: median 33 s, 830 bundle runs, no-fix 0/1120
-geometry.fillet_fin_end_strips	twice-daily	2026-12-18	rule C: median 68 s, 831 bundle runs, no-fix 0/1114
-geometry.fillet_pocket_rims	twice-daily	2026-12-18	rule C: median 260 s, 726 bundle runs, no-fix 0/866
-geometry.fillet_roll_over_blend	twice-daily	2026-12-18	rule C: median 89 s, 838 bundle runs, no-fix 0/1173
-geometry.fillet_top_chains	twice-daily	2026-12-18	rule C: median 61 s, 754 bundle runs, no-fix 0/954
-geometry.join_holds_inputs	twice-daily	2026-12-18	rule C: median 108 s, 743 bundle runs, no-fix 0/916
-geometry.join_many_bodies	twice-daily	2026-12-18	rule C: median 133 s, 830 bundle runs, no-fix 0/1114
-geometry.loft_smooth_sections_shell.ellipse_rounded_rectangle_keep	twice-daily	2026-12-18	rule C: median 36 s, 738 bundle runs, no-fix 0/894
-geometry.multi_turn_faces	twice-daily	2026-12-18	rule C: median 91 s, 855 bundle runs, no-fix 0/1274
-geometry.offset_loft_circle_seam	twice-daily	2026-12-18	rule C: median 104 s, 843 bundle runs, no-fix 0/1182
-geometry.offset_loft_circle_seam_lean_in	twice-daily	2026-12-18	rule C: median 122 s, 835 bundle runs, no-fix 0/1169
-geometry.pipe_folds	twice-daily	2026-12-18	rule C: median 189 s, 797 bundle runs, no-fix 0/1022
-geometry.pipe_square_section	twice-daily	2026-12-18	rule C: median 115 s, 819 bundle runs, no-fix 0/1061
-geometry.port.2228	twice-daily	2026-12-18	rule C: median 38 s, 735 bundle runs, no-fix 0/889
-geometry.sheet_mitred_oblique	twice-daily	2026-12-18	rule C: median 70 s, 714 bundle runs, no-fix 0/852
-geometry.taper_unchanged_prism	twice-daily	2026-12-18	rule C: median 53 s, 645 bundle runs, no-fix 0/762
-geometry.thread_batches_long	twice-daily	2026-12-18	rule C: median 118 s, 652 bundle runs, no-fix 0/768
-repo.tree-indentation	twice-daily	2026-12-18	rule C: median 111 s, 891 bundle runs, no-fix 4/1269
-repo.ui-colors	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
-repo.ui-test-deps	twice-daily	2026-12-18	rule C: median 67 s, 751 bundle runs, no-fix 3/912
-rvt.corpus	twice-daily	2026-12-18	rule C: median 317 s, 912 bundle runs, no-fix 0/1471
-ui-annotations	twice-daily	2026-12-18	rule C: median 76 s, 905 bundle runs, no-fix 4/1429
-ui-auto-operation	twice-daily	2026-12-18	rule C: median 35 s, 842 bundle runs, no-fix 0/1297
-ui-autosave	twice-daily	2026-12-18	rule C: median 63 s, 449 bundle runs, no-fix 1/807
-ui-bindings	twice-daily	2026-12-18	rule C: median 32 s, 760 bundle runs, no-fix 2/1171
-ui-body-cycle	twice-daily	2026-12-18	rule C: median 31 s, 491 bundle runs, no-fix 0/592
-ui-boost-button	twice-daily	2026-12-18	rule C: median 39 s, 678 bundle runs, no-fix 3/849
-ui-browser-control-places	twice-daily	2026-12-18	rule C: median 52 s, 654 bundle runs, no-fix 0/811
-ui-browser-fold	twice-daily	2026-12-18	rule C: median 141 s, 475 bundle runs, no-fix 0/573
-ui-build-gear-drive	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
-ui-cam	twice-daily	2026-12-18	rule C: median 49 s, 681 bundle runs, no-fix 1/880
-ui-cam-default-machine	twice-daily	2026-12-18	rule C: median 31 s, 470 bundle runs, no-fix 0/568
-ui-cam-lathe-machine	twice-daily	2026-12-18	rule C: median 49 s, 524 bundle runs, no-fix 2/666
-ui-cam-mill-turn-sub	twice-daily	2026-12-18	rule C: median 62 s, 570 bundle runs, no-fix 1/692
-ui-cam-tool-library	twice-daily	2026-12-18	rule C: median 69 s, 464 bundle runs, no-fix 1/561
-ui-chamfer-handle	twice-daily	2026-12-18	rule C: median 56 s, 798 bundle runs, no-fix 4/1248
-ui-chat-sign-in-again	twice-daily	2026-12-18	rule C: median 32 s, 595 bundle runs, no-fix 0/797
-ui-chrome-layout	twice-daily	2026-12-18	rule C: median 51 s, 796 bundle runs, no-fix 4/1253
-ui-cloud	twice-daily	2026-12-18	rule C: median 36 s, 705 bundle runs, no-fix 3/1145
-ui-cloud-mitcad	twice-daily	2026-12-18	rule C: median 46 s, 484 bundle runs, no-fix 0/588
-ui-command	twice-daily	2026-12-18	rule C: median 32 s, 937 bundle runs, no-fix 4/1540
-ui-command-layout	twice-daily	2026-12-18	rule C: median 113 s, 584 bundle runs, no-fix 1/733
-ui-component-combine	twice-daily	2026-12-18	rule C: median 39 s, 901 bundle runs, no-fix 1/1411
-ui-configuration-form	twice-daily	2026-12-18	rule C: median 34 s, 499 bundle runs, no-fix 0/597
-ui-constrained-curve-look	twice-daily	2026-12-18	rule C: median 37 s, 529 bundle runs, no-fix 0/632
-ui-construct-batch	twice-daily	2026-12-18	rule C: median 48 s, 628 bundle runs, no-fix 1/743
-ui-construction-curve-hover	twice-daily	2026-12-18	rule C: median 33 s, 572 bundle runs, no-fix 1/674
-ui-cube-corner	twice-daily	2026-12-18	rule C: median 34 s, 615 bundle runs, no-fix 0/726
-ui-cube-label-height	twice-daily	2026-12-18	rule C: median 64 s, 435 bundle runs, no-fix 0/524
-ui-cube-place	twice-daily	2026-12-18	rule C: median 76 s, 495 bundle runs, no-fix 2/595
-ui-curve-tools	twice-daily	2026-12-18	rule C: median 34 s, 801 bundle runs, no-fix 0/1015
-ui-delete-feature-selection	twice-daily	2026-12-18	rule C: median 40 s, 790 bundle runs, no-fix 1/1138
-ui-dock-state	twice-daily	2026-12-18	rule C: median 53 s, 532 bundle runs, no-fix 1/677
-ui-docked-workspaces	twice-daily	2026-12-18	rule C: median 43 s, 670 bundle runs, no-fix 1/840
-ui-document-frames	twice-daily	2026-12-18	rule C: median 66 s, 620 bundle runs, no-fix 0/927
-ui-drawing-features	twice-daily	2026-12-18	rule C: median 54 s, 836 bundle runs, no-fix 6/1283
-ui-drawing-sheet-rows	twice-daily	2026-12-18	rule C: median 38 s, 555 bundle runs, no-fix 0/658
-ui-drawing-shows-place	twice-daily	2026-12-18	rule C: median 34 s, 548 bundle runs, no-fix 2/661
-ui-edit-in-place-tabs	twice-daily	2026-12-18	rule C: median 88 s, 465 bundle runs, no-fix 0/566
-ui-explode-view	twice-daily	2026-12-18	rule C: median 38 s, 685 bundle runs, no-fix 1/825
-ui-extrude-thin-curve-types	twice-daily	2026-12-18	rule C: median 85 s, 681 bundle runs, no-fix 1/802
-ui-extrude-zero-start	twice-daily	2026-12-18	rule C: median 39 s, 589 bundle runs, no-fix 1/706
-ui-favorite-parameters	twice-daily	2026-12-18	rule C: median 54 s, 636 bundle runs, no-fix 1/787
-ui-feedback-cloud	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
-ui-filament-appearance	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
-ui-filament-changes	twice-daily	2026-12-18	rule C: median 34 s, 817 bundle runs, no-fix 3/1039
-ui-fillet-boss-tangent	twice-daily	2026-12-18	rule C: median 34 s, 807 bundle runs, no-fix 0/1068
-ui-fillet-handle	twice-daily	2026-12-18	rule C: median 84 s, 699 bundle runs, no-fix 3/1119
-ui-fillet-mid-radii	twice-daily	2026-12-18	rule C: median 55 s, 302 bundle runs, no-fix 1/386
-ui-fillet-wheel-busy	twice-daily	2026-12-18	rule C: median 70 s, 770 bundle runs, no-fix 2/1044
-ui-full-screen	twice-daily	2026-12-18	rule C: median 47 s, 351 bundle runs, no-fix 0/431
-ui-gear	twice-daily	2026-12-18	rule C: median 137 s, 793 bundle runs, no-fix 5/1218
-ui-gear-panel-fit	twice-daily	2026-12-18	rule C: median 121 s, 414 bundle runs, no-fix 2/503
-ui-gl-failure	twice-daily	2026-12-18	rule C: median 37 s, 679 bundle runs, no-fix 1/849
-ui-gravity	twice-daily	2026-12-18	rule C: median 73 s, 740 bundle runs, no-fix 1/931
-ui-handle-step	twice-daily	2026-12-18	rule C: median 49 s, 699 bundle runs, no-fix 1/941
-ui-hole-entry	twice-daily	2026-12-18	rule C: median 46 s, 707 bundle runs, no-fix 2/1014
-ui-import-listing	twice-daily	2026-12-18	rule C: median 41 s, 695 bundle runs, no-fix 2/1040
-ui-isolate-component-menu	twice-daily	2026-12-18	rule C: median 48 s, 481 bundle runs, no-fix 0/584
-ui-knob-over-cube	twice-daily	2026-12-18	rule C: median 31 s, 742 bundle runs, no-fix 0/1072
-ui-large-selection-quarters-reported	twice-daily	2026-12-22	mitcad#6178: the GitHub #1799 design's part of ui-large-selection, five of its seven minutes; the made nested components stay in the bundles
-ui-large-selection-reported	twice-daily	2026-12-22	mitcad#6061: the reported design's part of ui-large-selection, nearly all its opening
-ui-live	twice-daily	2026-12-18	rule C: median 59 s, 702 bundle runs, no-fix 2/1141
-ui-material-tool	twice-daily	2026-12-18	rule C: median 50 s, 867 bundle runs, no-fix 3/1240
-ui-mesh-tools	twice-daily	2026-12-18	rule C: median 46 s, 506 bundle runs, no-fix 2/656
-ui-mirror-again	twice-daily	2026-12-18	rule C: median 43 s, 564 bundle runs, no-fix 0/667
-ui-modify	twice-daily	2026-12-18	rule C: median 117 s, 797 bundle runs, no-fix 5/1244
-ui-navigation-presets	twice-daily	2026-12-18	rule C: median 34 s, 344 bundle runs, no-fix 0/422
-ui-note-hit-point	twice-daily	2026-12-18	rule C: median 31 s, 402 bundle runs, no-fix 0/488
-ui-occurrence-face-sketch	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
-ui-owner-marks	twice-daily	2026-12-18	rule C: median 44 s, 821 bundle runs, no-fix 1/1044
-ui-panel-busy-waiting	twice-daily	2026-12-18	rule C: median 137 s, 606 bundle runs, no-fix 2/762
-ui-parameter-create	twice-daily	2026-12-18	rule C: median 41 s, 769 bundle runs, no-fix 1/1216
-ui-parameter-grouping	twice-daily	2026-12-18	rule C: median 59 s, 461 bundle runs, no-fix 0/562
-ui-parameters-everywhere	twice-daily	2026-12-18	rule C: median 36 s, 747 bundle runs, no-fix 1/965
-ui-parameters-in-sketch	twice-daily	2026-12-18	rule C: median 32 s, 608 bundle runs, no-fix 2/718
-ui-parameters-new-row	twice-daily	2026-12-18	rule C: median 34 s, 567 bundle runs, no-fix 1/714
-ui-pattern-options	twice-daily	2026-12-18	rule C: median 53 s, 804 bundle runs, no-fix 3/1252
-ui-pattern-quantity-steps	twice-daily	2026-12-18	rule C: median 43 s, 532 bundle runs, no-fix 0/634
-ui-pattern-two-axes	twice-daily	2026-12-18	rule C: median 34 s, 760 bundle runs, no-fix 2/974
-ui-pick-list-sketch-plane	twice-daily	2026-12-18	rule C: median 41 s, 509 bundle runs, no-fix 0/611
-ui-preference-links	twice-daily	2026-12-18	rule C: median 42 s, 477 bundle runs, no-fix 0/574
-ui-preferences-mnemonics	twice-daily	2026-12-18	rule C: median 31 s, 249 bundle runs, no-fix 0/314
-ui-print-bed	twice-daily	2026-12-18	rule C: median 52 s, 818 bundle runs, no-fix 3/1264
-ui-project	twice-daily	2026-12-18	rule C: median 128 s, 704 bundle runs, no-fix 5/1145
-ui-project-design-drop	twice-daily	2026-12-18	rule C: median 40 s, 555 bundle runs, no-fix 1/672
-ui-projects	twice-daily	2026-12-18	rule C: median 40 s, 717 bundle runs, no-fix 1/1153
-ui-projects-collapse	twice-daily	2026-12-18	rule C: median 69 s, 558 bundle runs, no-fix 2/666
-ui-projects-naming	twice-daily	2026-12-18	rule C: median 37 s, 747 bundle runs, no-fix 1/1053
-ui-quick-access	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
-ui-reference-geometry	twice-daily	2026-12-18	rule C: median 46 s, 463 bundle runs, no-fix 0/565
-ui-render-device	twice-daily	2026-12-18	rule C: median 33 s, 629 bundle runs, no-fix 1/1030
-ui-render-environment	twice-daily	2026-12-18	rule C: median 67 s, 628 bundle runs, no-fix 1/1031
-ui-render-faces	twice-daily	2026-12-18	rule C: median 40 s, 635 bundle runs, no-fix 0/1041
-ui-render-lights	twice-daily	2026-12-18	rule C: median 54 s, 629 bundle runs, no-fix 0/1031
-ui-render-section-toggle	twice-daily	2026-12-18	rule C: median 41 s, 631 bundle runs, no-fix 0/870
-ui-render-workspace	twice-daily	2026-12-18	rule C: median 32 s, 656 bundle runs, no-fix 0/824
-ui-ribbon-labels	twice-daily	2026-12-18	rule C: median 59 s, 545 bundle runs, no-fix 1/707
-ui-rvt-import-corpus	twice-daily	2026-12-22	mitcad#6061: one import of a large building; ui-rvt-import has the window's import in the bundles
-ui-section-bounds-reported	twice-daily	2026-12-22	mitcad#6061: the app stalls on the reported bottle; the made section tests stay in the bundles
-ui-section-caps	twice-daily	2026-12-18	rule C: median 31 s, 889 bundle runs, no-fix 2/1376
-ui-selectable	twice-daily	2026-12-18	rule C: median 76 s, 518 bundle runs, no-fix 0/621
-ui-selection-sets	twice-daily	2026-12-18	rule C: median 63 s, 645 bundle runs, no-fix 2/805
-ui-settings-transfer-docked	twice-daily	2026-12-18	rule C: median 48 s, 373 bundle runs, no-fix 0/458
-ui-sheet-contour-options	twice-daily	2026-12-18	rule C: median 64 s, 444 bundle runs, no-fix 0/541
-ui-sheet-flange-hem	twice-daily	2026-12-18	rule C: median 32 s, 620 bundle runs, no-fix 0/870
-ui-sketch-body-picks	twice-daily	2026-12-18	rule C: median 36 s, 733 bundle runs, no-fix 2/1157
-ui-sketch-cancel	twice-daily	2026-12-18	rule C: median 36 s, 658 bundle runs, no-fix 2/816
-ui-sketch-cube	twice-daily	2026-12-18	rule C: median 34 s, 804 bundle runs, no-fix 1/1238
-ui-sketch-fit-on-edit	twice-daily	2026-12-18	rule C: median 44 s, 547 bundle runs, no-fix 1/649
-ui-sketch-hide	twice-daily	2026-12-18	rule C: median 34 s, 839 bundle runs, no-fix 0/1311
-ui-sketch-hide-bodies	twice-daily	2026-12-18	rule C: median 59 s, 534 bundle runs, no-fix 1/638
-ui-sketch-hover-reveal	twice-daily	2026-12-18	rule C: median 65 s, 460 bundle runs, no-fix 0/555
-ui-sketch-idle-memory	twice-daily	2026-12-18	rule C: median 62 s, 601 bundle runs, no-fix 0/723
-ui-sketch-idle-memory-wayland	twice-daily	2026-12-18	rule C: median 70 s, 620 bundle runs, no-fix 1/740
-ui-sketch-inch-entry	twice-daily	2026-12-18	rule C: median 32 s, 705 bundle runs, no-fix 1/944
-ui-sketch-item-list	twice-daily	2026-12-18	rule C: median 92 s, 763 bundle runs, no-fix 3/975
-ui-sketch-keep-selection	twice-daily	2026-12-18	rule C: median 41 s, 496 bundle runs, no-fix 0/592
-ui-sketch-move-text	twice-daily	2026-12-18	rule C: median 61 s, 688 bundle runs, no-fix 1/869
-ui-sketch-pick-list	twice-daily	2026-12-18	rule C: median 37 s, 572 bundle runs, no-fix 0/679
-ui-sketch-points	twice-daily	2026-12-18	rule C: median 31 s, 810 bundle runs, no-fix 0/1266
-ui-sketch-polygon-dimensions	twice-daily	2026-12-18	rule C: median 35 s, 771 bundle runs, no-fix 1/1109
-ui-sketch-remove-dimension-name	twice-daily	2026-12-18	rule C: median 45 s, 777 bundle runs, no-fix 2/1003
-ui-sketch-repeat	twice-daily	2026-12-18	rule C: median 46 s, 638 bundle runs, no-fix 1/754
-ui-sketch-signed	twice-daily	2026-12-18	rule C: median 46 s, 825 bundle runs, no-fix 2/1284
-ui-sketch-snap-hold	twice-daily	2026-12-18	rule C: median 30 s, 748 bundle runs, no-fix 2/954
-ui-sketch-tools	twice-daily	2026-12-18	rule C: median 48 s, 900 bundle runs, no-fix 3/1404
-ui-sketch-view	twice-daily	2026-12-18	rule C: median 93 s, 835 bundle runs, no-fix 2/1311
-ui-slow-remote	twice-daily	2026-12-18	rule C: median 44 s, 685 bundle runs, no-fix 1/874
-ui-start-community	bundle	2026-12-18	G1: the recount's no-fix rate over 0.5 %
-ui-start-page	twice-daily	2026-12-18	rule C: median 45 s, 720 bundle runs, no-fix 5/1031
-ui-status-items	twice-daily	2026-12-18	rule C: median 30 s, 607 bundle runs, no-fix 0/719
-ui-suppress-dependents	twice-daily	2026-12-18	rule C: median 38 s, 700 bundle runs, no-fix 2/836
-ui-surface	twice-daily	2026-12-18	rule C: median 48 s, 875 bundle runs, no-fix 1/1381
-ui-sync	twice-daily	2026-12-18	rule C: median 31 s, 703 bundle runs, no-fix 1/1139
-ui-timber-floor-roof	twice-daily	2026-12-18	rule C: median 45 s, 898 bundle runs, no-fix 5/1415
-ui-toolbar-panel-hide	twice-daily	2026-12-18	rule C: median 58 s, 457 bundle runs, no-fix 1/557
-ui-toolbar-tabs	twice-daily	2026-12-18	rule C: median 108 s, 433 bundle runs, no-fix 1/570
-ui-units	twice-daily	2026-12-18	rule C: median 46 s, 825 bundle runs, no-fix 1/1274
-ui-update	twice-daily	2026-12-18	rule C: median 64 s, 247 bundle runs, no-fix 0/544
-ui-update-one-row	twice-daily	2026-12-18	rule C: median 86 s, 658 bundle runs, no-fix 1/842
-ui-version	twice-daily	2026-12-18	rule C: median 116 s, 447 bundle runs, no-fix 2/807
-ui-view-face-zoom	twice-daily	2026-12-18	rule C: median 119 s, 491 bundle runs, no-fix 1/587
-ui-view-orthographic-faces	twice-daily	2026-12-18	rule C: median 43 s, 449 bundle runs, no-fix 1/545
-ui-view-resize	twice-daily	2026-12-18	rule C: median 132 s, 368 bundle runs, no-fix 0/460
-ui-view-turntable	twice-daily	2026-12-18	rule C: median 42 s, 403 bundle runs, no-fix 0/492
-ui-wheel-zoom-glide-reported	twice-daily	2026-12-22	mitcad#6061: the reported design's part of ui-wheel-zoom-glide, nearly all its opening
-ui-where-used	twice-daily	2026-12-18	rule C: median 32 s, 510 bundle runs, no-fix 1/612
-app.layout_coverage	bundle	2026-12-18	pinned: covers ui-boost-button
-app.render_devices	bundle	2026-12-18	pinned: covers geometry.dressup_consumes_face.chains, geometry.join_many_bodies
-cli.circular_pattern_emboss_seam_reported	bundle	2026-12-18	pinned: covers cli.fillet_nozzle_dome_reported, cli.section_bounds_reported
-cli.drawing_flat_pattern_view	bundle	2026-12-18	pinned: covers cli.sheet_board_0427, cli.sheet_board_0470, cli.sheet_board_0471
-cli.drawing_frame_tangent_lines	bundle	2026-12-18	pinned: covers cli.drawing_shaft_outlines_reported
-cli.drawing_round_edges_angle_reported	bundle	2026-12-18	pinned: covers cli.drawing_railing_reported
-cli.f2_fillet_chamfer	bundle	2026-12-18	pinned: covers ui-modify
-cli.f4_pattern_face_copy	bundle	2026-12-18	pinned: covers ui-pattern-two-axes
-cli.fillet_dome_pattern_reported	bundle	2026-12-18	pinned: covers cli.thread_fit_reported, geometry.dressup_consumes_face.chains
-cli.fillet_exact_reported	bundle	2026-12-18	pinned: covers app.ui-linux-timeline-inspection, ui-sketch-remove-dimension-name
-cli.import_gltf	bundle	2026-12-18	pinned: covers ui-units
-cli.plastic	bundle	2026-12-18	pinned: covers geometry.drawing
-cli.sketch_followed_steps_reported	bundle	2026-12-18	pinned: covers cli.chamfer_remnants_reported
-core.f3d	bundle	2026-12-18	pinned: covers ui-bindings
-core.model	bundle	2026-12-18	pinned: covers ui-drawing-features, ui-gear
-core.model.api	bundle	2026-12-18	pinned: covers ui-selectable
-core.model.appearance	bundle	2026-12-18	pinned: covers app.ui-linux-formula-builder
-core.model.cam	bundle	2026-12-18	pinned: covers ui-cam, ui-sketch-item-list
-core.model.drawing-views	bundle	2026-12-18	pinned: covers app.ui-linux-tutorials, cli.drawing_tube_reported, ui-command
-core.model.features-profile	bundle	2026-12-18	pinned: covers ui-drawing-shows-place
-core.model_api	bundle	2026-12-18	pinned: covers ui-fillet-handle
-freecad.corpus	bundle	2026-12-18	pinned: covers ui-cam
-geometry.fillet_g2_corners	bundle	2026-12-18	pinned: covers ui-slow-remote
-geometry.port.1523	bundle	2026-12-18	pinned: covers cli.script_round_trip.sheet_board_0427, geometry.fillet_top_chains
-geometry.suite.extrude_feature	bundle	2026-12-18	pinned: covers geometry.taper_unchanged_prism, ui-mesh-tools
-iam.corpus_reorient.c71542a1.bodies.y	bundle	2026-12-18	pinned: covers ui-sketch-tools
-ipt.corpus	bundle	2026-12-18	pinned: covers ui-sketch-points
-ui-3mf-import	bundle	2026-12-18	pinned: covers ui-mesh-tools, ui-units
-ui-annotation-colour	bundle	2026-12-18	pinned: covers ui-annotations
-ui-bindings-glance	bundle	2026-12-18	pinned: covers ui-update
-ui-browser	bundle	2026-12-18	pinned: covers ui-sketch-cancel, ui-sketch-polygon-dimensions
-ui-construct	bundle	2026-12-18	pinned: covers ui-handle-step, ui-modify, ui-sketch-view
-ui-context-menu	bundle	2026-12-18	pinned: covers ui-parameters-in-sketch
-ui-create	bundle	2026-12-18	pinned: covers ui-curve-tools, ui-extrude-thin-curve-types, ui-selectable, ui-sheet-contour-options, ui-sheet-flange-hem, ui-sketch-hide, ui-sketch-hide-bodies, ui-sketch-hover-reveal, ui-sketch-keep-selection, ui-sketch-move-text, ui-sketch-points, ui-sketch-snap-hold, ui-surface
-ui-drawing-keeps-content	bundle	2026-12-18	pinned: covers ui-drawing-shows-place
-ui-equal-spacing	bundle	2026-12-18	pinned: covers ui-sketch-remove-dimension-name
-ui-invert-selection	bundle	2026-12-18	pinned: covers ui-body-cycle, ui-command, ui-curve-tools, ui-extrude-thin-curve-types, ui-selectable, ui-sheet-contour-options, ui-sketch-hide, ui-sketch-hide-bodies, ui-sketch-hover-reveal, ui-sketch-keep-selection, ui-sketch-move-text, ui-sketch-points, ui-sketch-snap-hold, ui-surface
-ui-make-tab	bundle	2026-12-18	pinned: covers repo.tree-indentation
-ui-manage-commands	bundle	2026-12-18	pinned: covers cli.mcp
-ui-material-menu	bundle	2026-12-18	pinned: covers ui-filament-appearance
-ui-measure-points	bundle	2026-12-18	pinned: covers ui-fillet-mid-radii
-ui-parameters-edit	bundle	2026-12-18	pinned: covers ui-parameter-grouping
-ui-sketch-select	bundle	2026-12-18	pinned: covers ui-curve-tools, ui-extrude-thin-curve-types, ui-large-selection, ui-selectable, ui-sheet-contour-options, ui-sketch-hide, ui-sketch-hide-bodies, ui-sketch-hover-reveal, ui-sketch-keep-selection, ui-sketch-move-text, ui-sketch-points, ui-sketch-snap-hold, ui-surface
-ui-sketch-symmetry-center	bundle	2026-12-18	pinned: covers ui-curve-tools, ui-extrude-thin-curve-types, ui-occurrence-face-sketch, ui-selectable, ui-sheet-contour-options, ui-sketch-hide, ui-sketch-hide-bodies, ui-sketch-hover-reveal, ui-sketch-keep-selection, ui-sketch-move-text, ui-sketch-points, ui-sketch-snap-hold, ui-surface
-ui-timber-wall	bundle	2026-12-18	pinned: covers ui-timber-floor-roof
-cli.f3d_reported_context_texts_more	twice-daily	2026-12-22	mitcad#6052: split off cli.f3d_reported_context_texts, four of its seven parameter changes on the design evaluated again
-cli.f3d_reported_spring_generator_sizes	twice-daily	2026-12-22	mitcad#6052: split off cli.f3d_reported_spring_generator, the three changes of over 20 s each on the design evaluated again
-cli.thread_alike_reported_hundred	twice-daily	2026-12-22	mitcad#6052: split off cli.thread_alike_reported, the hundred threads as reported
-cli.weld_branch_reported_kinds	twice-daily	2026-12-22	mitcad#6052: split off cli.weld_branch_reported, the weld found, picked edge by edge, cosmetic and rebuilt
-ui-timber-wall-more	twice-daily	2026-12-22	mitcad#6062: the parts of ui-timber-wall with Openings opened from Timber Frame and Lapped plates, split off so that it stays under 100 s
-ui-timber-wall-faces	twice-daily	2026-12-22	mitcad#6062: the parts of ui-timber-wall on other bodies' faces and in a long room, split off so that it stays under 100 s
-ui-sketch3d-more	twice-daily	2026-12-22	mitcad#6062: Fillet, the plane-bound tools and Rib of ui-sketch3d, split off so that it stays under 100 s
-ui-gear-kinds	twice-daily	2026-12-22	mitcad#6062: the slow gear kinds of ui-gear, split off so that it stays under 100 s; cli.gears_* measure their shapes
-ui-modify-more	twice-daily	2026-12-22	mitcad#6062: Move/Copy to Appearance and Replace Face onto a cylinder of ui-modify, split off so that it stays under 100 s
-ui-import-formats	twice-daily	2026-12-22	mitcad#6062: the imported formats of ui-import, split off so that it stays under 100 s; the cli.import_* tests read them in every check
-ui-draft-pull-ipt	twice-daily	2026-12-22	mitcad#6062: the real .ipt part of ui-draft-pull, whose import takes most of its time, split off so that it stays under 100 s
-cli.fillet_undefined_normal_chain_reported_whole	twice-daily	2026-12-22	mitcad#6054: every pick previewed, added and opened again, some 500 s; the reporter's first session runs in every bundle
-cli.combine_wrapped_ring_sections_reported.recompute-Body1-Body16	twice-daily	2026-12-22	mitcad#6055: split off join-Body1-Body16, whose longest run it was; the join, its preview and its reopening stay in the bundles
-cli.combine_wrapped_ring_sections_reported.recompute-Body16-Body1	twice-daily	2026-12-22	mitcad#6055: split off join-Body16-Body1, whose longest run it was; the join, its preview and its reopening stay in the bundles
-geometry.flex_route_places	twice-daily	2026-12-22	mitcad#6057: geometry.flex_route's design at the Docked layout's clicks and its half turn round a drum at raised and lowered ends; the test runs each case once in every check
+f3d.corpus_import	bundle	2026-12-27	smoke: the import of one kind of files
+f3d.corpus_sections	bundle	2026-12-27	smoke: the import of one kind of files
+f3d.reference_hems	bundle	2026-12-27	smoke: the import of one kind of files
 f3d.slow_designs.0b758b01	twice-daily	2026-12-23	mitcad#6282: one design's import, 649 s in the coverage run of 8.12.2026
 f3d.slow_designs.0e1db50b	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 251 s; it was in a part of f3d.corpus_designs
 f3d.slow_designs.3282222f	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 99 s; it was in a part of f3d.corpus_designs
@@ -311,48 +213,846 @@ f3d.slow_designs.7b638e0c	twice-daily	2026-12-22	mitcad#6060: one design's impor
 f3d.slow_designs.b832916a	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 124 s; it was in a part of f3d.corpus_designs
 f3d.slow_designs.b8695c61	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 104 s; it was in a part of f3d.corpus_designs
 f3d.slow_designs.db73863f	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 150 s; it was in a part of f3d.corpus_designs
-f3d.slow_designs.e79e1d36	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 124 s; it was in a part of f3d.corpus_designs
 f3d.slow_designs.f9d49409	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 140 s; it was in a part of f3d.corpus_designs
 f3d.slow_designs.fc4f1709	twice-daily	2026-12-22	mitcad#6060: one design's import, up to 134 s; it was in a part of f3d.corpus_designs
-ui-project-open	twice-daily	2026-12-22	mitcad#6064: Open Project, split from ui-project
-ui-project-save	twice-daily	2026-12-22	mitcad#6064: Save to Project and Insert Component, split from ui-project
-ui-locks-take-over	twice-daily	2026-12-22	mitcad#6064: the three-instance and live updates parts, split from ui-locks
+freecad.corpus	bundle	2026-12-27	smoke: the import of one kind of files
+geometry.chamfer_narrow_face	twice-daily	2026-12-18	rule C: median 31 s, 837 bundle runs, no-fix 0/1165
+geometry.draft_parting_line	twice-daily	2026-12-27	takes 21 s, no fault that no other bundle test told
+geometry.draw_occt.a	twice-daily	2026-12-26	mitcad#7077: an eighth of the blend, chamfer, offset and Boolean groups of OCCT's own tests, about 6800 cases in all
+geometry.draw_occt.b	twice-daily	2026-12-26	mitcad#7077: an eighth of the blend, chamfer, offset and Boolean groups of OCCT's own tests, about 6800 cases in all
+geometry.draw_occt.c	twice-daily	2026-12-26	mitcad#7077: an eighth of the blend, chamfer, offset and Boolean groups of OCCT's own tests, about 6800 cases in all
+geometry.draw_occt.d	twice-daily	2026-12-26	mitcad#7077: an eighth of the blend, chamfer, offset and Boolean groups of OCCT's own tests, about 6800 cases in all
+geometry.draw_occt.e	twice-daily	2026-12-26	mitcad#7077: an eighth of the blend, chamfer, offset and Boolean groups of OCCT's own tests, about 6800 cases in all
+geometry.draw_occt.f	twice-daily	2026-12-26	mitcad#7077: an eighth of the blend, chamfer, offset and Boolean groups of OCCT's own tests, about 6800 cases in all
+geometry.draw_occt.g	twice-daily	2026-12-26	mitcad#7077: an eighth of the blend, chamfer, offset and Boolean groups of OCCT's own tests, about 6800 cases in all
+geometry.draw_occt.h	twice-daily	2026-12-26	mitcad#7077: an eighth of the blend, chamfer, offset and Boolean groups of OCCT's own tests, about 6800 cases in all
+sldprt.corpus.*	twice-daily	2026-12-27	the tests' cleanup, step 3: some 990 parts beside the listed ones; a family changes its category only as a whole
+geometry.draw_shared.long	twice-daily	2026-12-26	mitcad#7077: the shared DRAW cases of 45 s or more (draw-long.txt beside them), up to 15 minutes; the others are in geometry.draw_shared.a to f, in every check
+geometry.drawing	twice-daily	2026-12-18	rule C: median 118 s, 826 bundle runs, no-fix 1/1161
+geometry.dressup_consumes_face.chains	twice-daily	2026-12-18	rule C: median 33 s, 777 bundle runs, no-fix 0/986
+geometry.fillet_boss_tangent	twice-daily	2026-12-18	rule C: median 33 s, 830 bundle runs, no-fix 0/1120
+geometry.fillet_crossing_outlines	twice-daily	2026-12-27	takes 16 s, no fault that no other bundle test told
+geometry.fillet_failed_build_left_out	twice-daily	2026-12-27	takes 18 s, no fault that no other bundle test told
+geometry.fillet_fin_end_strips	twice-daily	2026-12-18	rule C: median 68 s, 831 bundle runs, no-fix 0/1114
+geometry.fillet_over_countersinks	twice-daily	2026-12-27	takes 23 s, no fault that no other bundle test told
+geometry.fillet_roll_over_blend	twice-daily	2026-12-18	rule C: median 89 s, 838 bundle runs, no-fix 0/1173
+geometry.fillet_roof_slab	twice-daily	2026-12-27	takes 80 s, no fault that no other bundle test told
+geometry.fillet_setback_distances	twice-daily	2026-12-27	takes 28 s, no fault that no other bundle test told
+geometry.fillet_stacked_cylinders	twice-daily	2026-12-27	takes 24 s, no fault that no other bundle test told
+geometry.fillet_top_chains	twice-daily	2026-12-18	rule C: median 61 s, 754 bundle runs, no-fix 0/954
+geometry.fillet_tube_node	twice-daily	2026-12-27	takes 29 s, no fault that no other bundle test told
+geometry.fillet_web_pocket_cusps	twice-daily	2026-12-27	takes 87 s, no fault that no other bundle test told
+geometry.flex_route	twice-daily	2026-12-27	takes 53 s, no fault that no other bundle test told
+geometry.join_coil_patch	twice-daily	2026-12-27	takes 18 s, no fault that no other bundle test told
+geometry.join_holds_inputs	twice-daily	2026-12-18	rule C: median 108 s, 743 bundle runs, no-fix 0/916
+geometry.join_many_bodies	twice-daily	2026-12-18	rule C: median 133 s, 830 bundle runs, no-fix 0/1114
+geometry.knurl	twice-daily	2026-12-27	takes 24 s, no fault that no other bundle test told
+geometry.loft_rails_smooth_shell.four_rails_thicken_offset	twice-daily	2026-12-27	takes 35 s, no fault that no other bundle test told
+geometry.loft_smooth_sections_shell.circle_slot_owner_keep	twice-daily	2026-12-27	takes 23 s, no fault that no other bundle test told
+geometry.multi_turn_faces	twice-daily	2026-12-18	rule C: median 91 s, 855 bundle runs, no-fix 0/1274
+geometry.multi_turn_faces_cone	twice-daily	2026-12-22	mitcad#5994: a part split from geometry.multi_turn_faces (twice-daily since 2026-12-18, rule C), in the category of the whole
+geometry.multi_turn_faces_cross_hole	twice-daily	2026-12-22	mitcad#5994: a part split from geometry.multi_turn_faces (twice-daily since 2026-12-18, rule C), in the category of the whole
+geometry.offset_face_wavy_band	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 27 s
+geometry.offset_loft_circle_seam	twice-daily	2026-12-18	rule C: median 104 s, 843 bundle runs, no-fix 0/1182
+geometry.offset_loft_circle_seam_lean_in	twice-daily	2026-12-18	rule C: median 122 s, 835 bundle runs, no-fix 0/1169
+geometry.pipe_folds	twice-daily	2026-12-18	rule C: median 189 s, 797 bundle runs, no-fix 0/1022
+geometry.pipe_square_section	twice-daily	2026-12-18	rule C: median 115 s, 819 bundle runs, no-fix 0/1061
+geometry.port.2228	twice-daily	2026-12-18	rule C: median 38 s, 735 bundle runs, no-fix 0/889
+geometry.sheet_mitred_oblique	twice-daily	2026-12-18	rule C: median 70 s, 714 bundle runs, no-fix 0/852
+geometry.shell_combined_sphere_loft_plate_rounded_2	twice-daily	2026-12-27	takes 20 s, no fault that no other bundle test told
+geometry.shell_loft_to_circle.lean_in_8	twice-daily	2026-12-27	takes 15 s, no fault that no other bundle test told
+geometry.shell_loft_to_circle.octagon_24_5_seam_0	twice-daily	2026-12-27	takes 15 s, no fault that no other bundle test told
+geometry.shell_scalloped_pot	twice-daily	2026-12-27	takes 103 s, no fault that no other bundle test told
+geometry.shell_scalloped_pot_scaled	twice-daily	2026-12-27	takes 32 s, no fault that no other bundle test told
+geometry.shell_spline_plate_small_parts	twice-daily	2026-12-27	takes 61 s, no fault that no other bundle test told
+geometry.shell_threaded_hole	twice-daily	2026-12-27	takes 22 s, no fault that no other bundle test told
+geometry.shell_twisted_sweep	twice-daily	2026-12-27	takes 74 s, no fault that no other bundle test told
+geometry.shell_twisted_tower	twice-daily	2026-12-27	takes 96 s, no fault that no other bundle test told
+geometry.suite.dressup	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 18 s
+geometry.suite.fillet_pierced	bundle	2026-12-27	a part of a program that holds many test files: a change of one of them is not seen as its own (17 s)
+geometry.taper_unchanged_prism	twice-daily	2026-12-27	takes 22 s, no fault that no other bundle test told
+geometry.thread_alike	twice-daily	2026-12-27	takes 37 s, no fault that no other bundle test told
+geometry.thread_batches	twice-daily	2026-12-27	takes 47 s, no fault that no other bundle test told
+geometry.thread_rod_steps	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 44 s
+geometry.thread_runout_relief	twice-daily	2026-12-27	takes 21 s, no fault that no other bundle test told
+geometry.thread_whole_faces	twice-daily	2026-12-27	takes 77 s, no fault that no other bundle test told
+geometry.threaded_shell	twice-daily	2026-12-27	takes 30 s, no fault that no other bundle test told
+geometry.trimmed_box	twice-daily	2026-12-27	takes 39 s, no fault that no other bundle test told
+gltf.corpus	bundle	2026-12-27	smoke: the import of one kind of files
+iam.corpus_reorient.1dc60c2a	bundle	2026-12-27	smoke: the import of one kind of files
+repo.tree-indentation	twice-daily	2026-12-18	rule C: median 111 s, 891 bundle runs, no-fix 4/1269
+repo.ui-test-deps	twice-daily	2026-12-18	rule C: median 67 s, 751 bundle runs, no-fix 3/912
+rvt.corpus	twice-daily	2026-12-18	rule C: median 317 s, 912 bundle runs, no-fix 0/1471
+serp.corpus	bundle	2026-12-27	smoke: the import of one kind of files
+sldprt.nist_ctc_01	bundle	2026-12-27	smoke: the import of one kind of files
+sldprt.nist_ftc_06	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 2 s
+solidcraft.corpus	bundle	2026-12-27	smoke: the import of one kind of files
+ui-annotations	twice-daily	2026-12-18	rule C: median 76 s, 905 bundle runs, no-fix 4/1429
+ui-auto-operation	twice-daily	2026-12-18	rule C: median 35 s, 842 bundle runs, no-fix 0/1297
+ui-autosave	bundle	2026-12-27	guards data (save, open, undo, recovery, import)
+ui-bindings	twice-daily	2026-12-18	rule C: median 32 s, 760 bundle runs, no-fix 2/1171
+ui-body-cycle	twice-daily	2026-12-18	rule C: median 31 s, 491 bundle runs, no-fix 0/592
+ui-body-paste-reported	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 51 s
+ui-bom-edit	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 43 s
+ui-boost-button	twice-daily	2026-12-18	rule C: median 39 s, 678 bundle runs, no-fix 3/849
+ui-browse-components	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 24 s
+ui-browser-control-places	twice-daily	2026-12-18	rule C: median 52 s, 654 bundle runs, no-fix 0/811
+ui-browser-fold	twice-daily	2026-12-18	rule C: median 141 s, 475 bundle runs, no-fix 0/573
+ui-browser-geometry-links	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 18 s
+ui-browser-rows	bundle	2026-12-27	smoke: browser
+ui-build-first	bundle	2026-12-27	smoke: build frames
+ui-build-linear	twice-daily	2026-12-23	mitcad#6235: ui-build's Linear Component (rail, carriage, slider) and brace by Tilt, moved out of the bundles for the 100 s limit; ui-build keeps the frame, connector, panel, ends and Cut List
+ui-build-more	twice-daily	2026-12-22	mitcad#5989: ui-build's parts 2b and 8-14 (part picker, favourites, Shift+click, plane placement and Move, Middle of Gap, Length to a face, In line), moved out of the bundles for the 100 s limit; ui-build keeps the main path 1-7
+ui-cam	bundle	2026-12-27	smoke: CAM
+ui-cam-default-machine	twice-daily	2026-12-18	rule C: median 31 s, 470 bundle runs, no-fix 0/568
+ui-cam-lathe-machine	twice-daily	2026-12-18	rule C: median 49 s, 524 bundle runs, no-fix 2/666
+ui-cam-mill-turn-sub	twice-daily	2026-12-18	rule C: median 62 s, 570 bundle runs, no-fix 1/692
+ui-cam-tool-library	twice-daily	2026-12-18	rule C: median 69 s, 464 bundle runs, no-fix 1/561
+ui-chamfer-handle	twice-daily	2026-12-18	rule C: median 56 s, 798 bundle runs, no-fix 4/1248
+ui-chat	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 78 s
+ui-chat-agents	twice-daily	2026-12-22	mitcad#6063: the chat panel's second half, split from ui-chat
+ui-chat-sign-in-again	twice-daily	2026-12-18	rule C: median 32 s, 595 bundle runs, no-fix 0/797
+ui-chrome-layout	twice-daily	2026-12-18	rule C: median 51 s, 796 bundle runs, no-fix 4/1253
+ui-clone-body	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 18 s
+ui-cloud	bundle	2026-12-27	smoke: cloud
+ui-cloud-mitcad	twice-daily	2026-12-18	rule C: median 46 s, 484 bundle runs, no-fix 0/588
+ui-cloud-tutorial-links	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 24 s
+ui-command	twice-daily	2026-12-18	rule C: median 32 s, 937 bundle runs, no-fix 4/1540
+ui-command-layout	twice-daily	2026-12-18	rule C: median 113 s, 584 bundle runs, no-fix 1/733
+ui-component-combine	twice-daily	2026-12-18	rule C: median 39 s, 901 bundle runs, no-fix 1/1411
+ui-component-to-object	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 15 s
+ui-configuration-form	twice-daily	2026-12-18	rule C: median 34 s, 499 bundle runs, no-fix 0/597
+ui-constrained-curve-look	twice-daily	2026-12-18	rule C: median 37 s, 529 bundle runs, no-fix 0/632
+ui-construct	bundle	2026-12-27	smoke: construct
+ui-construct-batch	twice-daily	2026-12-18	rule C: median 48 s, 628 bundle runs, no-fix 1/743
+ui-construction-curve-hover	twice-daily	2026-12-18	rule C: median 33 s, 572 bundle runs, no-fix 1/674
+ui-context-menu	bundle	2026-12-27	2 faults of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 36 s
+ui-create	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 68 s
+ui-create-more	twice-daily	2026-12-22	mitcad#5989: ui-create's Emboss and Thread part, moved out of the bundles to keep ui-create under 100 s; since mitcad#6235 its Box, Cylinder, Sphere and Torus too
+ui-cube-corner	twice-daily	2026-12-18	rule C: median 34 s, 615 bundle runs, no-fix 0/726
+ui-cube-label-height	twice-daily	2026-12-18	rule C: median 64 s, 435 bundle runs, no-fix 0/524
+ui-cube-place	twice-daily	2026-12-18	rule C: median 76 s, 495 bundle runs, no-fix 2/595
+ui-curve-tools	twice-daily	2026-12-18	rule C: median 34 s, 801 bundle runs, no-fix 0/1015
+ui-cut-hidden-targets	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 12 s
+ui-delete-feature-selection	twice-daily	2026-12-18	rule C: median 40 s, 790 bundle runs, no-fix 1/1138
+ui-deleted-profile-edit	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 7 s
+ui-dense-dxf	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 18 s
+ui-design-file-lock	bundle	2026-12-27	guards data (save, open, undo, recovery, import)
+ui-dependencies-docked	twice-daily	2026-12-27	mitcad#7280: the Docked pass, split from ui-dependencies (140 to 202 s in both layouts on the loaded main machine)
+ui-dock-state	twice-daily	2026-12-18	rule C: median 53 s, 532 bundle runs, no-fix 1/677
+ui-docked-workspaces	twice-daily	2026-12-18	rule C: median 43 s, 670 bundle runs, no-fix 1/840
+ui-document-frames	twice-daily	2026-12-18	rule C: median 66 s, 620 bundle runs, no-fix 0/927
+ui-draft-analysis-look	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 26 s
+ui-draft-pull-ipt	twice-daily	2026-12-22	mitcad#6062: the real .ipt part of ui-draft-pull, whose import takes most of its time, split off so that it stays under 100 s
+ui-drafting-command-line	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 19 s
+ui-drafting-pedit	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 25 s
+ui-drafting-text	bundle	2026-12-27	smoke: drafting
+ui-drawing-bolt-circle	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 11 s
+ui-drawing-features	twice-daily	2026-12-18	rule C: median 54 s, 836 bundle runs, no-fix 6/1283
+ui-drawing-home	bundle	2026-12-27	smoke: drawing
+ui-drawing-keeps-content	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 27 s
+ui-drawing-sheet-duplicate	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 32 s
+ui-drawing-sheet-rows	twice-daily	2026-12-18	rule C: median 38 s, 555 bundle runs, no-fix 0/658
+ui-drawing-shows-place	twice-daily	2026-12-18	rule C: median 34 s, 548 bundle runs, no-fix 2/661
+ui-drawing-shows-short-window-docked	twice-daily	2026-12-22	mitcad#6063: the Docked pass, split from ui-drawing-shows-short-window
+ui-drawing-sketch-overlays	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 8 s
+ui-drawing-table-split	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 57 s
+ui-drawings	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 73 s
+ui-drawings-more	twice-daily	2026-12-22	mitcad#5989: ui-drawings' assembly, Export Drawing, cut sheet and Model Items part, moved out of the bundles to keep ui-drawings under 100 s
+ui-edge-mesh	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 7 s
+ui-edit-in-place-tabs	twice-daily	2026-12-18	rule C: median 88 s, 465 bundle runs, no-fix 0/566
+ui-explode-view	twice-daily	2026-12-18	rule C: median 38 s, 685 bundle runs, no-fix 1/825
+ui-export-on-save	bundle	2026-12-27	guards data (save, open, undo, recovery, import)
+ui-extrude-along	bundle	2026-12-27	smoke: extrude and the feature panel
+ui-extrude-thin-curve-types	twice-daily	2026-12-18	rule C: median 85 s, 681 bundle runs, no-fix 1/802
+ui-extrude-to-point	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 13 s
+ui-extrude-zero-start	twice-daily	2026-12-18	rule C: median 39 s, 589 bundle runs, no-fix 1/706
+ui-favorite-parameters	twice-daily	2026-12-18	rule C: median 54 s, 636 bundle runs, no-fix 1/787
+ui-filament-changes	twice-daily	2026-12-18	rule C: median 34 s, 817 bundle runs, no-fix 3/1039
+ui-file	bundle	2026-12-27	guards data (save, open, undo, recovery, import)
+ui-fillet-boss-tangent	twice-daily	2026-12-18	rule C: median 34 s, 807 bundle runs, no-fix 0/1068
+ui-fillet-chain-remark	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 12 s
+ui-fillet-full-round	bundle	2026-12-27	smoke: fillet
+ui-fillet-handle	twice-daily	2026-12-18	rule C: median 84 s, 699 bundle runs, no-fix 3/1119
+ui-fillet-handle-docked	twice-daily	2026-12-22	mitcad#6063: the Docked pass, split from ui-fillet-handle
+ui-fillet-mid-radii	twice-daily	2026-12-18	rule C: median 55 s, 302 bundle runs, no-fix 1/386
+ui-fillet-wheel-busy	twice-daily	2026-12-18	rule C: median 70 s, 770 bundle runs, no-fix 2/1044
+ui-fixed-plane	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 25 s
+ui-flex-docked	twice-daily	2026-12-23	mitcad#6235: the Docked pass, split from ui-flex
+ui-full-screen	twice-daily	2026-12-18	rule C: median 47 s, 351 bundle runs, no-fix 0/431
+ui-gear	twice-daily	2026-12-18	rule C: median 137 s, 793 bundle runs, no-fix 5/1218
+ui-gear-kinds	twice-daily	2026-12-22	mitcad#6062: the slow gear kinds of ui-gear, split off so that it stays under 100 s; cli.gears_* measure their shapes
+ui-gear-panel-fit	twice-daily	2026-12-18	rule C: median 121 s, 414 bundle runs, no-fix 2/503
+ui-gear-panel-fit-docked	twice-daily	2026-12-25	the docked half of ui-gear-panel-fit: median 105 s, 19 runs, no failure; its other half is in the category already
+ui-gl-failure	twice-daily	2026-12-18	rule C: median 37 s, 679 bundle runs, no-fix 1/849
+ui-gravity	twice-daily	2026-12-18	rule C: median 73 s, 740 bundle runs, no-fix 1/931
+ui-gridfinity-review-pictures	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 51 s
+ui-gridfinity-review-pictures-all	twice-daily	2026-12-22	mitcad#5989: every variant of the review's look pictures (some 18 app starts, 200-340 s); the bundles run ui-gridfinity-review-pictures' narrow Floating light and dark
+ui-guide-browser-eye	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 70 s
+ui-handle-field-focus-cases-docked	twice-daily	2026-12-23	mitcad#6235: the Docked passes, split from ui-handle-field-focus-cases (231 s in both layouts on a loaded machine)
+ui-handle-step	twice-daily	2026-12-18	rule C: median 49 s, 699 bundle runs, no-fix 1/941
+ui-highlight-unmeshed-faces-reported	bundle	2026-12-27	2 faults of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 23 s
+ui-hole-entry	twice-daily	2026-12-18	rule C: median 46 s, 707 bundle runs, no-fix 2/1014
+ui-hole-pick	bundle	2026-12-27	smoke: hole
+ui-hybrid	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 19 s
+ui-import	bundle	2026-12-27	guards data (save, open, undo, recovery, import)
+ui-import-assembly	twice-daily	2026-12-23	mitcad#6062: the export of placed bodies and the STEP assembly of ui-import (139 s in bundle-dev-1226), split off so that it stays under 100 s; cli.exchange, core.exchange and the model tests cover them in every check
+ui-import-formats	twice-daily	2026-12-22	mitcad#6062: the imported formats of ui-import, split off so that it stays under 100 s; the cli.import_* tests read them in every check
+ui-import-listing	twice-daily	2026-12-18	rule C: median 41 s, 695 bundle runs, no-fix 2/1040
+ui-invert-selection	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 18 s
+ui-isolate-component-menu	twice-daily	2026-12-18	rule C: median 48 s, 481 bundle runs, no-fix 0/584
+ui-joint-ghost	bundle	2026-12-27	smoke: assembly, joints
+ui-knob-over-cube	twice-daily	2026-12-18	rule C: median 31 s, 742 bundle runs, no-fix 0/1072
+ui-language	bundle	2026-12-27	smoke: language
+ui-language-et	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 7 s
+ui-large-selection-quarters-reported	twice-daily	2026-12-22	mitcad#6178: the GitHub #1799 design's part of ui-large-selection, five of its seven minutes; the made nested components stay in the bundles
+ui-large-selection-reported	twice-daily	2026-12-22	mitcad#6061: the reported design's part of ui-large-selection, nearly all its opening
+ui-library-link	bundle	2026-12-27	smoke: library
+ui-live	twice-daily	2026-12-18	rule C: median 59 s, 702 bundle runs, no-fix 2/1141
 ui-locks-idle	twice-daily	2026-12-22	mitcad#6064: idle time and remotes without locks, split from ui-locks
 ui-locks-replace	twice-daily	2026-12-22	mitcad#6064: documents replaced during a sync conflict, split from ui-locks
-ui-version-save-to-project	twice-daily	2026-12-22	mitcad#6064: files outside projects and no git user, split from ui-version
-ui-version-preservation	twice-daily	2026-12-22	mitcad#6064: versions that cannot be recorded, split from ui-version
-geometry.multi_turn_faces_cross_hole	twice-daily	2026-12-22	mitcad#5994: a part split from geometry.multi_turn_faces (twice-daily since 2026-12-18, rule C), in the category of the whole
-geometry.multi_turn_faces_cone	twice-daily	2026-12-22	mitcad#5994: a part split from geometry.multi_turn_faces (twice-daily since 2026-12-18, rule C), in the category of the whole
-core.cam_grblhal_long_sim	twice-daily	2026-12-22	mitcad#6058: the long programs split from core.cam_grblhal_sim, whose short ones have the same codes
-cli.dense_dxf_raise_timing_reported	twice-daily	2026-12-22	mitcad#5889: the owner's decision; a reported drawing's raise by Extrude Join within 100 s, a timeout opens a ticket to make the program faster
-ui-render-rest-timing-4k	twice-daily	2026-12-22	mitcad#5989: the 3840 x 2160 pass of ui-render-rest-timing, about 100 s of renders; the bundles keep 1920 x 1080
-ui-orbit-screens-ratio2	twice-daily	2026-12-22	mitcad#5989: ui-orbit-screens at device pixel ratio 2, a window of four times the pixels drawn in software; the bundles keep ratio 1
-ui-build-more	twice-daily	2026-12-22	mitcad#5989: ui-build's parts 2b and 8-14 (part picker, favourites, Shift+click, plane placement and Move, Middle of Gap, Length to a face, In line), moved out of the bundles for the 100 s limit; ui-build keeps the main path 1-7
-ui-create-more	twice-daily	2026-12-22	mitcad#5989: ui-create's Emboss and Thread part, moved out of the bundles to keep ui-create under 100 s; since mitcad#6235 its Box, Cylinder, Sphere and Torus too
-ui-drawings-more	twice-daily	2026-12-22	mitcad#5989: ui-drawings' assembly, Export Drawing, cut sheet and Model Items part, moved out of the bundles to keep ui-drawings under 100 s
-ui-gridfinity-review-pictures-all	twice-daily	2026-12-22	mitcad#5989: every variant of the review's look pictures (some 18 app starts, 200-340 s); the bundles run ui-gridfinity-review-pictures' narrow Floating light and dark
-ui-chat-agents	twice-daily	2026-12-22	mitcad#6063: the chat panel's second half, split from ui-chat
-ui-drawing-shows-short-window-docked	twice-daily	2026-12-22	mitcad#6063: the Docked pass, split from ui-drawing-shows-short-window
-ui-fillet-handle-docked	twice-daily	2026-12-22	mitcad#6063: the Docked pass, split from ui-fillet-handle
-ui-sketch-create-menu-docked	twice-daily	2026-12-22	mitcad#6063: the Docked pass, split from ui-sketch-create-menu
-ui-timeline-history-list-docked	twice-daily	2026-12-22	mitcad#6063: the Docked pass, split from ui-timeline-history-list
-ui-timeline-slow-rename-docked	twice-daily	2026-12-22	mitcad#6063: the Docked pass, split from ui-timeline-slow-rename
-ui-view-cube-projection	twice-daily	2026-12-22	mitcad#6063: the cube's projection, split from ui-view
-ui-view-resize-egl	twice-daily	2026-12-22	mitcad#6063: the run with Qt's EGL context, split from ui-view-resize
-ui-view-section-orbit	twice-daily	2026-12-22	mitcad#6063: Section Analysis and the orbit past the edge, split from ui-view
-cli.drawing_shaft_outlines_reported.browser-1-hidden	twice-daily	2026-12-22	mitcad#6056: 1:1 with hidden edges; 1:2, 1:5 and 1:10 with them stay in the bundles
-cli.drawing_shaft_outlines_reported.browser-rescaled-2	twice-daily	2026-12-22	mitcad#6056: the views placed at 1:1 and rescaled to 1:2; placed at 1:2 stays in the bundles
-cli.drawing_shaft_outlines_reported.browser-rescaled-5	twice-daily	2026-12-22	mitcad#6056: the views placed at 1:1 and rescaled to 1:5; placed at 1:5 stays in the bundles
-cli.drawing_tube_bare_edges_reported	twice-daily	2026-12-22	mitcad#6056: the tangent edges without stored continuity, split from cli.drawing_tube_reported
-cli.f3d_compare_booleans_probe	twice-daily	2026-12-22	mitcad#5994: a probe that prints figures and never fails; its ticket mitcad#5280 is done, kept twice a day for following regressions
-cli.f3d_compare_booleans_bodies	twice-daily	2026-12-22	mitcad#5994: the import whose final bodies cli.f3d_compare_booleans_probe probes, split from it
-ui-flex-docked	twice-daily	2026-12-23	mitcad#6235: the Docked pass, split from ui-flex
-ui-handle-field-focus-cases-docked	twice-daily	2026-12-23	mitcad#6235: the Docked passes, split from ui-handle-field-focus-cases (231 s in both layouts on a loaded machine)
-ui-build-linear	twice-daily	2026-12-23	mitcad#6235: ui-build's Linear Component (rail, carriage, slider) and brace by Tilt, moved out of the bundles for the 100 s limit; ui-build keeps the frame, connector, panel, ends and Cut List
+ui-locks-take-over	twice-daily	2026-12-22	mitcad#6064: the three-instance and live updates parts, split from ui-locks
+ui-material-tool	twice-daily	2026-12-18	rule C: median 50 s, 867 bundle runs, no-fix 3/1240
+ui-mcp-input	bundle	2026-12-27	smoke: assistant, MCP
+ui-measure-points	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 21 s
+ui-measure-torus	bundle	2026-12-27	smoke: measure
+ui-mesh-tools	twice-daily	2026-12-18	rule C: median 46 s, 506 bundle runs, no-fix 2/656
+ui-mirror-again	twice-daily	2026-12-18	rule C: median 43 s, 564 bundle runs, no-fix 0/667
+ui-modify	twice-daily	2026-12-18	rule C: median 117 s, 797 bundle runs, no-fix 5/1244
 ui-modify-fillets	twice-daily	2026-12-23	mitcad#6062: the fillet options, miter corners and All Edges of ui-modify (110 s in bundle-dev-1227), split off so that it stays under 100 s
-ui-import-assembly	twice-daily	2026-12-23	mitcad#6062: the export of placed bodies and the STEP assembly of ui-import (139 s in bundle-dev-1226), split off so that it stays under 100 s; cli.exchange, core.exchange and the model tests cover them in every check
-cli.f3d_floor_loop_design_whole.a9e82a9a	twice-daily	2026-12-23	mitcad#5992: the design imported whole, four to five minutes; cli.f3d_floor_loop_design.a9e82a9a replays the items its parts read in every bundle
-cli.f3d_floor_loop_design_whole.de7b8b9d	twice-daily	2026-12-23	mitcad#5992: the design imported whole, four to five minutes; cli.f3d_floor_loop_design.de7b8b9d replays the items its parts read in every bundle
-cli.wrap_body_again_recompute_reported	twice-daily	2026-12-24	mitcad#6594: split off cli.wrap_body_again_reported, whose longest step it was; the preview, the wrap and its checks stay in the bundles, its reopening in cli.wrap_ring_pattern_reopen_reported
-ui-gear-panel-fit-docked	twice-daily	2026-12-25	the docked half of ui-gear-panel-fit: median 105 s, 19 runs, no failure; its other half is in the category already
-ui-simulate-meshing-reported-whole	twice-daily	2026-12-25	mitcad#6941: the reported design meshed to its end, about a million elements, minutes; ui-simulate-meshing-reported reads its first lines and ui-simulate-meshing the steps to the end on a small body in every bundle
+ui-modify-more	twice-daily	2026-12-22	mitcad#6062: Move/Copy to Appearance and Replace Face onto a cylinder of ui-modify, split off so that it stays under 100 s
+ui-move-nested-component	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 17 s
+ui-move-point-close-up	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 137 s
+ui-move-to-user-parameters	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 23 s
+ui-multi-document-recovery	bundle	2026-12-27	guards data (save, open, undo, recovery, import)
+ui-my-part-numbers	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 23 s
+ui-navigation-presets	twice-daily	2026-12-18	rule C: median 34 s, 344 bundle runs, no-fix 0/422
+ui-note-hit-point	twice-daily	2026-12-18	rule C: median 31 s, 402 bundle runs, no-fix 0/488
+ui-orbit-screens-ratio2	twice-daily	2026-12-22	mitcad#5989: ui-orbit-screens at device pixel ratio 2, a window of four times the pixels drawn in software; the bundles keep ratio 1
+ui-origin-plane-names	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 21 s
+ui-owner-marks	twice-daily	2026-12-18	rule C: median 44 s, 821 bundle runs, no-fix 1/1044
+ui-package-memory-desktop	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 17 s
+ui-panel-busy-waiting	twice-daily	2026-12-18	rule C: median 137 s, 606 bundle runs, no-fix 2/762
+ui-panel-message-reveal	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 13 s
+ui-parameter-create	twice-daily	2026-12-18	rule C: median 41 s, 769 bundle runs, no-fix 1/1216
+ui-parameter-grouping	twice-daily	2026-12-18	rule C: median 59 s, 461 bundle runs, no-fix 0/562
+ui-parameter-linked-source-reported	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 12 s
+ui-parameters	bundle	2026-12-27	smoke: parameters
+ui-parameters-everywhere	twice-daily	2026-12-18	rule C: median 36 s, 747 bundle runs, no-fix 1/965
+ui-parameters-in-sketch	twice-daily	2026-12-18	rule C: median 32 s, 608 bundle runs, no-fix 2/718
+ui-parameters-new-row	twice-daily	2026-12-18	rule C: median 34 s, 567 bundle runs, no-fix 1/714
+ui-parameters-undo-delete	bundle	2026-12-27	guards data (save, open, undo, recovery, import)
+ui-pattern	bundle	2026-12-27	smoke: pattern
+ui-pattern-options	twice-daily	2026-12-18	rule C: median 53 s, 804 bundle runs, no-fix 3/1252
+ui-pattern-quantity-steps	twice-daily	2026-12-18	rule C: median 43 s, 532 bundle runs, no-fix 0/634
+ui-pattern-two-axes	twice-daily	2026-12-18	rule C: median 34 s, 760 bundle runs, no-fix 2/974
+ui-pick-list-sketch-plane	twice-daily	2026-12-18	rule C: median 41 s, 509 bundle runs, no-fix 0/611
+ui-place-on-ground	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 14 s
+ui-placement-marks	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 37 s
+ui-preference-links	twice-daily	2026-12-18	rule C: median 42 s, 477 bundle runs, no-fix 0/574
+ui-preferences	bundle	2026-12-27	smoke: preferences
+ui-preferences-mnemonics	twice-daily	2026-12-18	rule C: median 31 s, 249 bundle runs, no-fix 0/314
+ui-print-bed	twice-daily	2026-12-18	rule C: median 52 s, 818 bundle runs, no-fix 3/1264
+ui-print-fits	bundle	2026-12-27	smoke: print
+ui-print-regions-panel	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 67 s
+ui-print-send-material	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 11 s
+ui-profile-curves	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 81 s
+ui-project	twice-daily	2026-12-18	rule C: median 128 s, 704 bundle runs, no-fix 5/1145
+ui-project-design-drop	twice-daily	2026-12-18	rule C: median 40 s, 555 bundle runs, no-fix 1/672
+ui-project-open	twice-daily	2026-12-22	mitcad#6064: Open Project, split from ui-project
+ui-project-save	bundle	2026-12-27	guards data (save, open, undo, recovery, import)
+ui-projects	twice-daily	2026-12-18	rule C: median 40 s, 717 bundle runs, no-fix 1/1153
+ui-projects-collapse	twice-daily	2026-12-18	rule C: median 69 s, 558 bundle runs, no-fix 2/666
+ui-projects-naming	twice-daily	2026-12-18	rule C: median 37 s, 747 bundle runs, no-fix 1/1053
+ui-property-sets	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 27 s
+ui-recognize-threads	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 67 s
+ui-reference-geometry	twice-daily	2026-12-18	rule C: median 46 s, 463 bundle runs, no-fix 0/565
+ui-render-device	twice-daily	2026-12-18	rule C: median 33 s, 629 bundle runs, no-fix 1/1030
+ui-render-environment	twice-daily	2026-12-18	rule C: median 67 s, 628 bundle runs, no-fix 1/1031
+ui-render-faces	twice-daily	2026-12-18	rule C: median 40 s, 635 bundle runs, no-fix 0/1041
+ui-render-lights	twice-daily	2026-12-18	rule C: median 54 s, 629 bundle runs, no-fix 0/1031
+ui-render-rest	bundle	2026-12-27	smoke: render
+ui-render-rest-timing-4k	twice-daily	2026-12-22	mitcad#5989: the 3840 x 2160 pass of ui-render-rest-timing, about 100 s of renders; the bundles keep 1920 x 1080
+ui-render-section-toggle	twice-daily	2026-12-18	rule C: median 41 s, 631 bundle runs, no-fix 0/870
+ui-render-workspace	twice-daily	2026-12-18	rule C: median 32 s, 656 bundle runs, no-fix 0/824
+ui-revert	bundle	2026-12-27	guards data (save, open, undo, recovery, import)
+ui-ribbon-labels	twice-daily	2026-12-18	rule C: median 59 s, 545 bundle runs, no-fix 1/707
+ui-rvt-import-corpus	twice-daily	2026-12-22	mitcad#6061: one import of a large building; ui-rvt-import has the window's import in the bundles
+ui-save-failure-report	bundle	2026-12-27	guards data (save, open, undo, recovery, import)
+ui-section-bounds-reported	twice-daily	2026-12-22	mitcad#6061: the app stalls on the reported bottle; the made section tests stay in the bundles
+ui-section-caps	twice-daily	2026-12-18	rule C: median 31 s, 889 bundle runs, no-fix 2/1376
+ui-section-gland	bundle	2026-12-27	smoke: section
+ui-selectable	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 73 s
+ui-selection-sets	twice-daily	2026-12-18	rule C: median 63 s, 645 bundle runs, no-fix 2/805
+ui-settings-transfer-docked	twice-daily	2026-12-18	rule C: median 48 s, 373 bundle runs, no-fix 0/458
+ui-sheet-contour-options	twice-daily	2026-12-18	rule C: median 64 s, 444 bundle runs, no-fix 0/541
+ui-sheet-flange-hem	twice-daily	2026-12-18	rule C: median 32 s, 620 bundle runs, no-fix 0/870
+ui-sheet-hem	bundle	2026-12-27	smoke: sheet metal
+ui-simulate	bundle	2026-12-27	smoke: simulation
+ui-simulate-airflow	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 42 s
+ui-sketch-body-picks	twice-daily	2026-12-18	rule C: median 36 s, 733 bundle runs, no-fix 2/1157
+ui-sketch-cancel	twice-daily	2026-12-18	rule C: median 36 s, 658 bundle runs, no-fix 2/816
+ui-sketch-conflict	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 30 s
+ui-sketch-create-menu-docked	twice-daily	2026-12-22	mitcad#6063: the Docked pass, split from ui-sketch-create-menu
+ui-sketch-cube	twice-daily	2026-12-18	rule C: median 34 s, 804 bundle runs, no-fix 1/1238
+ui-sketch-extend-to-meet	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 9 s
+ui-sketch-fit-on-edit	twice-daily	2026-12-18	rule C: median 44 s, 547 bundle runs, no-fix 1/649
+ui-sketch-glyph-crowding	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 13 s
+ui-sketch-hide	twice-daily	2026-12-18	rule C: median 34 s, 839 bundle runs, no-fix 0/1311
+ui-sketch-hide-bodies	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 54 s
+ui-sketch-hover-reveal	twice-daily	2026-12-18	rule C: median 65 s, 460 bundle runs, no-fix 0/555
+ui-sketch-idle-memory	twice-daily	2026-12-18	rule C: median 62 s, 601 bundle runs, no-fix 0/723
+ui-sketch-idle-memory-wayland	twice-daily	2026-12-18	rule C: median 70 s, 620 bundle runs, no-fix 1/740
+ui-sketch-inch-entry	twice-daily	2026-12-18	rule C: median 32 s, 705 bundle runs, no-fix 1/944
+ui-sketch-item-list	twice-daily	2026-12-18	rule C: median 92 s, 763 bundle runs, no-fix 3/975
+ui-sketch-keep-selection	twice-daily	2026-12-18	rule C: median 41 s, 496 bundle runs, no-fix 0/592
+ui-sketch-move-text	twice-daily	2026-12-18	rule C: median 61 s, 688 bundle runs, no-fix 1/869
+ui-sketch-open-ends-windows	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 12 s
+ui-sketch-pick-list	twice-daily	2026-12-18	rule C: median 37 s, 572 bundle runs, no-fix 0/679
+ui-sketch-points	twice-daily	2026-12-18	rule C: median 31 s, 810 bundle runs, no-fix 0/1266
+ui-sketch-polygon-dimensions	twice-daily	2026-12-18	rule C: median 35 s, 771 bundle runs, no-fix 1/1109
+ui-sketch-remove-dimension-name	twice-daily	2026-12-18	rule C: median 45 s, 777 bundle runs, no-fix 2/1003
+ui-sketch-repeat	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 41 s
+ui-sketch-show-unconstrained	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 10 s
+ui-sketch-signed	twice-daily	2026-12-18	rule C: median 46 s, 825 bundle runs, no-fix 2/1284
+ui-sketch-snap-hold	twice-daily	2026-12-18	rule C: median 30 s, 748 bundle runs, no-fix 2/954
+ui-sketch-spline	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 18 s
+ui-sketch-steps-above	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 60 s
+ui-sketch-symmetry-center	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 26 s
+ui-sketch-tools	bundle	2026-12-27	smoke: sketch
+ui-sketch-view	twice-daily	2026-12-18	rule C: median 93 s, 835 bundle runs, no-fix 2/1311
+ui-sketch3d	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 60 s
+ui-sketch3d-axes	bundle	2026-12-27	smoke: 3D sketch
+ui-sketch3d-more	twice-daily	2026-12-22	mitcad#6062: Fillet, the plane-bound tools and Rib of ui-sketch3d, split off so that it stays under 100 s
+ui-sketch3d-pipe	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 30 s
+ui-slow-remote	twice-daily	2026-12-18	rule C: median 44 s, 685 bundle runs, no-fix 1/874
+ui-smoke	bundle	2026-12-27	smoke: the application starts
+ui-solid-menus	bundle	2026-12-27	2 faults of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 32 s
+ui-start-page	bundle	2026-12-27	smoke: start page
+ui-status-items	twice-daily	2026-12-18	rule C: median 30 s, 607 bundle runs, no-fix 0/719
+ui-suppress-dependents	twice-daily	2026-12-18	rule C: median 38 s, 700 bundle runs, no-fix 2/836
+ui-surface	twice-daily	2026-12-18	rule C: median 48 s, 875 bundle runs, no-fix 1/1381
+ui-surface-curves	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 15 s
+ui-surface-fill	bundle	2026-12-27	smoke: surfaces
+ui-svg	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 20 s
+ui-sync	twice-daily	2026-12-18	rule C: median 31 s, 703 bundle runs, no-fix 1/1139
+ui-thread-library	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 54 s
+ui-thread-settings	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 19 s
+ui-thread-size	bundle	2026-12-27	smoke: thread
+ui-timber	bundle	2026-12-27	smoke: timber
+ui-timber-floor-roof	twice-daily	2026-12-18	rule C: median 45 s, 898 bundle runs, no-fix 5/1415
+ui-timber-wall	bundle	2026-12-27	2 faults of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 37 s
+ui-timeline	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 54 s
+ui-timeline-entries	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 27 s
+ui-timeline-history-list	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 78 s
+ui-timeline-history-list-docked	twice-daily	2026-12-22	mitcad#6063: the Docked pass, split from ui-timeline-history-list
+ui-timeline-search	bundle	2026-12-27	smoke: timeline
+ui-timeline-slow-rename-docked	twice-daily	2026-12-22	mitcad#6063: the Docked pass, split from ui-timeline-slow-rename
+ui-toolbar-panel-hide	twice-daily	2026-12-18	rule C: median 58 s, 457 bundle runs, no-fix 1/557
+ui-toolbar-tabs	twice-daily	2026-12-18	rule C: median 108 s, 433 bundle runs, no-fix 1/570
+ui-units	twice-daily	2026-12-18	rule C: median 46 s, 825 bundle runs, no-fix 1/1274
+ui-update	twice-daily	2026-12-18	rule C: median 64 s, 247 bundle runs, no-fix 0/544
+ui-update-one-row	twice-daily	2026-12-18	rule C: median 86 s, 658 bundle runs, no-fix 1/842
+ui-value-editor-tab-small-screen	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 25 s
+ui-value-field-step	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 26 s
+ui-version	twice-daily	2026-12-18	rule C: median 116 s, 447 bundle runs, no-fix 2/807
+ui-version-preservation	twice-daily	2026-12-22	mitcad#6064: versions that cannot be recorded, split from ui-version
+ui-version-save-to-project	twice-daily	2026-12-22	mitcad#6064: files outside projects and no git user, split from ui-version
+ui-view-cube-projection	twice-daily	2026-12-22	mitcad#6063: the cube's projection, split from ui-view
+ui-view-face-zoom	twice-daily	2026-12-18	rule C: median 119 s, 491 bundle runs, no-fix 1/587
+ui-view-orthographic-faces	twice-daily	2026-12-18	rule C: median 43 s, 449 bundle runs, no-fix 1/545
+ui-view-resize	twice-daily	2026-12-18	rule C: median 132 s, 368 bundle runs, no-fix 0/460
+ui-view-resize-egl	twice-daily	2026-12-22	mitcad#6063: the run with Qt's EGL context, split from ui-view-resize
+ui-view-section-orbit	twice-daily	2026-12-22	mitcad#6063: Section Analysis and the cube's drags past the edge, split from ui-view
+ui-view-show	bundle	2026-12-27	smoke: views
+ui-view-turntable	twice-daily	2026-12-18	rule C: median 42 s, 403 bundle runs, no-fix 0/492
+ui-wheel-zoom-glide-reported	twice-daily	2026-12-22	mitcad#6061: the reported design's part of ui-wheel-zoom-glide, nearly all its opening
+ui-where-used	twice-daily	2026-12-18	rule C: median 32 s, 510 bundle runs, no-fix 1/612
+ui-workspaces	bundle	2026-12-27	1 fault of other branches that no other bundle test told, 28 Nov. to 26 Dec.; 43 s
+ui-accent-highlight-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-appearance-feature-faces-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-appearance-fit-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-appearance-grain-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-appearance-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-as-built-slide-direction-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-assembly-pose-marker-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-assembly-positions-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-assembly-projections-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-autoselect-after-sketching-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-blend-curve-ends-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-body-paste-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-bom-edit-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-boost-button-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-activation-action-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-collapse-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-component-colors-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-components-from-bodies-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-eyes-mid-command-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-features-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-fold-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-folders-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-geometry-links-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-hover-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-isolated-body-marker-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-move-to-component-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-reorder-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-reparent-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-sketch-buttons-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-used-sketches-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-build-waits-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-cam-threading-3641-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-cell-grid-keepouts-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-chamfer-handle-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-chat-workspaces-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-chrome-layout-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-command-layout-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-command-panel-sections-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-command-search-columns-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-component-colors-none-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-component-options-card-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-component-origin-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-composite-curve-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-configuration-form-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-configurations-palette-in-sight-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-construct-batch-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-construct-body-center-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-construct-points-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-construction-cursor-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-construction-display-size-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-context-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-context-menu-fits-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-cube-body-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-cube-label-height-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-cube-navigate-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-cube-place-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-cube-style-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-curve-through-points-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-cut-owner-only-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-default-distance-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-delete-face-closed-over-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-dock-state-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-docked-command-width	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-docked-height	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-docked-panels	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-docked-ribbon	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-docked-tabs-narrow	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-docked-toolbar-colors	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-document-frames-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-document-tab-home-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-document-tab-width-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-draft-parting-faces-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drafting-model-tab-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drafting-panel-5543-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drafting-ribbon-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drag-value-box-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-alt-drag-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-edge-break-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-fit-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-isometric-hidden-edges-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-line-widths-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-local-section-depth-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-many-warnings-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-missing-balloons-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-named-view-orientation-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-panel-values-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-paper-units-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-ribbon-fit-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-section-drag-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-selection-rows-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-sheet-duplicate-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-sheet-items-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-sheet-move-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-sheet-renumber-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-sheet-rows-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-sheet-selection-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-sheet-tab-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-shows-columns-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-table-columns-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-table-dock-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-table-split-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-table-template-format-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-tangent-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-undrawn-pick-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-dxf-layer-sketches-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-edges-behind-plate-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-emboss-faces-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-enter-repeat-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-export-face-panel-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-extrude-curved-profile-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-extrude-cut-unreached-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-extrude-drop-downs-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-extrude-icon-rows-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-extrude-start-offset-flip-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-extrude-taper-edges-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-favorite-parameters-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-feedback-short-screen-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-file-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-fillet-chamfer-bodies-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-fillet-full-round-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-fillet-handle-double-click-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-fillet-mid-radii-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-flex-edit-busy-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-floating-panel-owner-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-form-pick-slide-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-full-screen-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-gravity-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-gridfinity-review-pictures-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-guide-browser-eye-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-guide-input-view-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-guide-toolbar-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-handle-field-focus-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-hangul-paths-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-hangul-text-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-hidden-edges-hover-style-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-hide-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-history-row-spacing-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-hole-entry-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-hole-placement-sketch-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-hole-presets-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-home-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-hover-color-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-icon-review-pictures-docked-dark	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-icon-review-pictures-docked-light	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-idle-card-words-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-import-report-status-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-import-status-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-instanced-copies-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-interface-size-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-joint-face-offsets-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-joint-hover-origin-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-joint-slide-axis-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-knob-over-cube-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-language-de-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-language-es-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-language-fr-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-language-ko-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-language-pl-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-language-pt_BR-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-language-tr-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-language-zh_CN-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-libraries-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-make-card-lay-flat-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-make-card-send-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-make-tab-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-material-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-mcp-context-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-measure-face-points-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-measure-system-text-size-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-menu-bar-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-message-band-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-middle-click-accepts-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-mirror-again-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-move-activate-destination-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-move-point-close-up-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-move-to-user-parameters-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-nav-bar-pins-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-nav-bar-search-pin-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-navigation-device-scroll-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-navigation-drag-zoom-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-navigation-gesture-state-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-navigation-reverse-pan-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-optimize-design-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-owner-marks-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-palette-warnings-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-panel-busy-mark-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-panel-busy-waiting-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-panel-first-field-keys-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-panel-help-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-panel-layouts-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-panel-message-reveal-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-panel-message-top-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-parameter-linked-source-reported-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-parameter-row-insert-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-parameter-slow-rename-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-parameter-tabs-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-parameters-everywhere-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-parameters-in-sketch-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-paste-target-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-pattern-scale-across-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-pick-behind-plate-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-pick-body-in-box-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-pick-list-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-pick-list-sketch-plane-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-placement-marks-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-pointer-warnings-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-preference-links-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-preferences-check-updates-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-preferences-mnemonics-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-preferences-wheel-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-print-icons-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-print-plates-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-print-regions-panel-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-profile-curves-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-profile-fill-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-profile-offset-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-project-design-drop-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-project-design-policy-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-project-files-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-project-sketch-again-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-projects-collapse-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-projects-naming-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-quick-access-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-recent-commands-keep-visible-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-recent-commands-layout-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-reference-geometry-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-ribbon-labels-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-section-clear-reference-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-section-drag-follow-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-selectable-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-selecting-caption-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-selection-components-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-selection-create-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-selection-filters-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sheet-contour-options-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sheet-flange-sizes-edges-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sheet-unfold-curved-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sheet-walls-order-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-acknowledge-warning-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-alt-drag-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-auto-constrain-handles-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-auto-constrain-held-handles-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-cancel-redo-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-clear-selection-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-constraint-pick-color-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-context-menu-focus-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-convert-curve-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-convert-curve-linked-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-convert-curve-options-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-field-clear-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-hide-bodies-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-hide-used-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-intersect-picks-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-intersection-curve-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-item-list-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-keep-selection-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-open-ends-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-origin-picks-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-palette-checked-look-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-palette-families-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-pattern-extent-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-pattern-guide-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-pick-list-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-plane-hover-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-planes-over-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-polygon-segments-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-project-pick-list-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-project-picks-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-project-picks-in-place-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-project-picks-position-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-project-picks-restart-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-project-settings-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-readout-theme-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-repeat-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-show-unconstrained-profile-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-simplify-spline-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-spline-handles-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-steps-quit-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-symmetry-center-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-tool-cycle-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-value-error-clears-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-view-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch3d-esc-hint-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch3d-palette-words-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sort-menus-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-space-mouse-orbit-selection-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-action-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-cloud-card-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-open-project-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-page-delete-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-page-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-page-new-design-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-page-open-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-page-remote-name-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-page-scale-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-page-wayland-repaint-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-project-card-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-sketch-hint-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-status-items-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-support-regions-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-surface-curves-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-surface-extrude-arrows-network-edges-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-surface-loft-point-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-surface-patch-browser-curve-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-svg-place-move-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sweep-mixed-path-reported-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-target-scope-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-text-icon-size-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-thread-library-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-timeline-auto-fix-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-timeline-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-timeline-filter-default-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-timeline-follow-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-timeline-panel-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-timeline-rename-editor-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-toolbar-button-order-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-toolbar-empty-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-toolbar-panel-hide-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-toolbar-tabs-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-translucent-style-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-turntable-playback-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-turntable-rendered-view-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-user-guide-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-value-editor-tab-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-vertex-chamfer-panel-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-view-face-zoom-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-view-hint-whole-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-view-nav-bar-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-view-resize-redraw-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-view-turntable-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-where-used-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-whole-text-picks-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-window-place-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-plane-construction-colors-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-configuration-panel-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-projects-rows-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-theme-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-version-watermark-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-view-hint-place-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-point-alignment-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-panel-width-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-cam-vcarve-clearance-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-constraint-origin-planes-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-constraint-question-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drafting-sketch-mode-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-extrude-type-icons-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-ground-first-insert-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-recognize-threads-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sheet-bump-bend-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sheet-parts-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-dimension-insert-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-show-dimensions-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-tangent-pairs-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-tangent-pairs-view-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-cam-richauto-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-dimension-color-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-home-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-home-title-block-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-resize-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-sketch-finish-apart-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-title-block-gone-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-title-block-left-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-fillet-walk-stop-places-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-interference-check-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-length-units-readout-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-model-clipboard-keys-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-new-design-kept-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-preferences-pages-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-projects-duplicate-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sheet-cut-projected-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-aerodynamics-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-airflow-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-bar-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-conditions-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-fatigue-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-loads-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-optimize-infill-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-print-strength-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-propeller-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-propeller-range-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-pump-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-result-eyes-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-study-material-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-thermal-over-time-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-workspace-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-body-reference-construction-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-body-reference-holds-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-body-reference-regions-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-steps-above-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-page-resize-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-svg-place-small-screen-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-symbols-drawing-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-symbols-sketch-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-toolbar-disabled-button-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-cam-simulate-setup-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-add-comment-share-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-airfoil-families-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-airfoil-file-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-annotation-selection-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-browser-eye-swipe-group-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-design-tab-windows-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-draft-analysis-look-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drafting-sheet-ribbon-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drafting-viewport-model-tab-5814-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-convert-view-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-reattach-menus-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-sheet-scale-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-sketch-panels-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-view-to-sheet-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-drawing-zones-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-feature-name-in-panel-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-flatten-board-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-group-menu-tooltips-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-isolate-component-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-isolate-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-keep-as-placement-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-language-vi-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-library-card-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-move-copy-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-panel-message-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-parameter-form-apply-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-parameters-linked-group-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-plate-nozzles-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-selection-card-esc-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-selection-pair-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-shaft-groove-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sheet-contour-tangent-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-bodies-off-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-drop-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-lightest-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-rubber-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-stop-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-simulate-vibration-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-airfoil-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-field-cards-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-flip-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-offset-pick-labels-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-preview-dimension-insert-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-preview-own-picks-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sketch-text-panel-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-snap-fit-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-solid-menus-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-page-list-scroll-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-page-project-menu-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-timber-cut-list-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-timeline-search-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-update-keeps-panels-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-weld-figure-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-wing-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-timber-wall-faces	twice-daily	2026-12-22	mitcad#6062: the parts of ui-timber-wall on other bodies' faces and in a long room, split off so that it stays under 100 s
+ui-timber-wall-more	twice-daily	2026-12-22	mitcad#6062: the parts of ui-timber-wall with Openings opened from Timber Frame and Lapped plates, split off so that it stays under 100 s
+cli.interference_motion	twice-daily	2026-12-27	takes 29 s (tools/test-categories.py long); new on dev after the list was made
+cli.knurl_after_thread_reported	twice-daily	2026-12-27	takes 61 s (tools/test-categories.py long); new on dev after the list was made
+cli.mount_end_b_reported	twice-daily	2026-12-27	takes 27 s (tools/test-categories.py long); new on dev after the list was made
+cli.shell_offset_family_reported	twice-daily	2026-12-27	takes 111 s (tools/test-categories.py long); new on dev after the list was made
+cli.simulation_gpu_full	twice-daily	2026-12-27	takes 20 s (tools/test-categories.py long); new on dev after the list was made
+cli.wing_manufacturing	twice-daily	2026-12-27	takes 16 s (tools/test-categories.py long); new on dev after the list was made
+cli.wing_sections	twice-daily	2026-12-27	takes 28 s (tools/test-categories.py long); new on dev after the list was made
+cli.wing_tips	twice-daily	2026-12-27	takes 41 s (tools/test-categories.py long); new on dev after the list was made
+geometry.wing_spars	twice-daily	2026-12-27	takes 16 s (tools/test-categories.py long); new on dev after the list was made
+geometry.wing_tips	twice-daily	2026-12-27	takes 28 s (tools/test-categories.py long); new on dev after the list was made
+ui-move-point-between-copies	twice-daily	2026-12-24	Move/Copy Point to Point between copies, split from ui-component-combine (twice-daily, rule C), in the category of the whole
+ui-extrude-to-other-component	twice-daily	2026-12-24	Extrude To Object in another component, split from ui-component-combine (twice-daily, rule C), in the category of the whole
+ui-cam-mill-turn-axes	twice-daily	2026-12-24	needs the owner's review, not from the weekly proposal: 11 to 12 s; its panels are in ui-cam-mill-turn (bundle), its operations and program lines in core/model-tests/cam/src/axes_tests.rs (bundle), the 3D stock and the planes in ui-cam-mill-turn-sub (twice-daily)
+ui-motion-relief-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-motion-relief-reported	twice-daily	2026-12-27	mitcad#7385: the reported assembly of 850 parts opened three times under the software renderer, over 60 s by estimate; ui-motion-relief stays in the bundles
+ui-delete-linked-selection-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-spatial-loop-profiles-docked	twice-daily	2026-12-27	Docked layout, owner 22.12.2026
+ui-sketch-parameter-links-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-projects-previews-docked	twice-daily	2026-12-27	Docked layout, owner 22.12.2026
+ui-properties-window-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-build-mount-view-looks-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-cam-stock-material-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-letter-opening-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-library-needs-mitcad-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-living-hinge-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-manufacturing-check-look-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sheet-cutting-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-sheet-jog-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-start-page-drag-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-thread-profile-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-timeline-mount-cell-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-timeline-mount-sets-looks-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-wing-sections-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-wing-structure-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026
+ui-export-visible-step-docked	twice-daily	2026-12-22	Docked layout, owner 22.12.2026

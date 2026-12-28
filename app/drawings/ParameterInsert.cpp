@@ -27,6 +27,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/PanelTree.hpp"
+#include "../mcp/LogNames.hpp"
 #include "ParameterReferences.hpp"
 
 namespace mitcad::drawings {
@@ -46,7 +47,7 @@ QJsonArray parametersOf(const ParameterList& parameters) {
     return parameters();
   } catch (const std::exception& e) {
     qWarning().noquote() << QStringLiteral("Insert Parameter: the parameters could not be read: %1")
-                                .arg(QString::fromUtf8(e.what()));
+                                .arg(logname::text(QString::fromUtf8(e.what())));
     return QJsonArray();
   }
 }

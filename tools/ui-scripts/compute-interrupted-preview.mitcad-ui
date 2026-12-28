@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MIT
-# tools/ui-compute-test.sh, its last part: a preview interrupted while its
+# tools/ui-compute-kernel-test.sh, its last part: a preview interrupted while its
 # panel stays open, on a 150 mm rod whose cosmetic M10 thread is made
 # modelled (seconds in OCCT's sweeps, common and cut). Feature previews
 # have no progress dialog (mitcad#634), so the worker control stops it,
 # as an interrupted computation would; the shell checks the timings.
 expect-ever 'View area'
 key F6
-sleep 300
+wait-idle
 dblclick-logged '^Timeline Thread1 at'
 expect-log 'Editing F3 with Thread'
 wait-idle 60

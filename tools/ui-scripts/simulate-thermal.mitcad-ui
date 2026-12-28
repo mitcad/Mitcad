@@ -16,7 +16,10 @@
 #   6. the Browser's rows: Convection1 opened in its panel by a double
 #      click; Temperature1 deleted from its menu, back on Undo;
 #   7. a thermal stress study taking Thermal1's temperatures: Fixed on a
-#      side face, Study Material, Check: ready.
+#      side face, Study Material, Check: ready;
+#   8. the design set to inches: the thermal panels start at the metric
+#      start values in the shown units (mitcad#7321); steps 2 and 7 have the
+#      metric ones.
 wait-idle
 command view.fit
 wait-idle
@@ -44,6 +47,7 @@ click-pick-offset 'face F1[.]b0/F1:side' 0 0 '^face F1:side'
 wait-log '^Selected: 1 face'
 command simulate.temperature
 wait-log '^Command Temperature started'
+expect-input-text temperature '^100$'
 key Return
 wait-log '^Simulation thermal condition added in Thermal1: Temperature1 temperature$'
 mark
@@ -51,6 +55,8 @@ click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
 wait-log '^Selected: 1 face'
 command simulate.convection
 wait-log '^Command Convection started'
+expect-input-text coefficient '^25$'
+expect-input-text ambient '^20$'
 key Return
 wait-log '^Simulation thermal condition added in Thermal1: Convection1 convection$'
 mark
@@ -58,6 +64,7 @@ key Escape
 wait-idle
 command simulate.heat_generation
 wait-log '^Command Heat Generation started'
+expect-input-text power '^100000$'
 key Return
 wait-log '^Simulation thermal condition added in Thermal1: HeatGeneration1 heat_generation$'
 wait-log '^Browser simulation: Thermal1 \[Temperature1 temperature, Convection1 convection, HeatGeneration1 heat_generation\] not ready$'
@@ -123,6 +130,8 @@ wait-log 'Selected: 1 '
 command simulate.new_study
 wait-log '^Command New Study started'
 wait-idle
+expect-input-text temperature '^120$'
+expect-input-text reference '^20$'
 qt-choice input_temperatures 'Thermal1'
 wait-idle
 key Return
@@ -148,4 +157,62 @@ wait-log '^Simulation material of ThermalStress1: shop_steel for F1[.]b0$'
 mark
 command simulate.check
 wait-log '^Simulation check ThermalStress1: ready$'
+
+# 8. The same panels in an inch design (mitcad#7321): 25 W/(m²·K) is
+# 4.4 BTU/(h·ft²·°F), 20 °C is 68 °F.
+key Escape
+wait-idle
+model-command '{"cmd": "set_units", "length": "in"}'
+wait-idle
+mark
+command simulate.new_study
+wait-log '^Command New Study started'
+expect-input-text temperature '^248$'
+expect-input-text reference '^68$'
+key Escape
+wait-log '^Command New Study cancelled$'
+mark
+click-logged '^Ribbon tab SIMULATE_THERMAL at '
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+wait-idle
+mark
+command simulate.convection
+wait-log '^Command Convection started'
+expect-input-text coefficient '^4[.]4$'
+expect-input-text ambient '^68$'
+key Escape
+wait-log '^Command Convection cancelled$'
+mark
+command simulate.radiation
+wait-log '^Command Radiation started'
+expect-input-text emissivity '^0[.]9$'
+expect-input-text ambient '^68$'
+key Escape
+wait-log '^Command Radiation cancelled$'
+mark
+command simulate.temperature
+wait-log '^Command Temperature started'
+expect-input-text temperature '^212$'
+key Escape
+wait-log '^Command Temperature cancelled$'
+mark
+command simulate.heat_flux
+wait-log '^Command Heat Flux started'
+expect-input-text flux '^317$'
+key Escape
+wait-log '^Command Heat Flux cancelled$'
+mark
+command simulate.heat_generation
+wait-log '^Command Heat Generation started'
+expect-input-text power '^9660$'
+key Escape
+wait-log '^Command Heat Generation cancelled$'
+mark
+command simulate.thermal_settings
+wait-log '^Simulation thermal settings panel: Thermal1, steady$'
+qt-choice input_run 'Over Time'
+wait-idle
+expect-input-text start '^68$'
+key Escape
+wait-log '^Command Thermal Settings cancelled$'
 expect-never 'TestDriver: FAIL|Simulation study refused|Simulation support refused|Simulation thermal condition refused|Simulation material refused|Simulation solve [^ ]+ (refused|stopped)'

@@ -34,7 +34,9 @@ removes Repair1's and Repair2's bodies later (RemoveBody1, RemoveBody2).
   as faces: the sliver step takes them out (mitcad#6190). Repair2's (0.1 mm)
   converts or is refused for a later step than the weld.
 
-Each repair's information is printed, so the check's log records it.
+Repair1's and Repair3's cases are asked in one run of the design, each
+conversion undone before the next. Each repair's information is printed, so
+the check's log records it.
 Skipped when the folder or the design is not there.
 
   python3 mesh-repair-weld-reported-test.py --cli <mitcad-cli> --work <folder>
@@ -80,14 +82,17 @@ def conversion(uid, component, weld):
                     "mode": "faceted", "angle": ANGLE}}
 
 
-def kept_closed(cli, work, case, design, steps, uid):
-    """The repair `uid` after `steps` left the closed mesh closed: its
-    information says nothing torn, its body's edges are all on two
-    triangles."""
-    steps = steps + [{"expect": {"feature": uid, "status": "ok"}}]
-    _, (told, stats) = run(cli, work, f"{case}-repaired", design, steps,
-                           query=[{"query": "feature", "uid": uid},
-                                  {"query": "mesh_stats", "body": f"{uid}.b0"}])
+def told_by(uid):
+    """The steps that ask the repair `uid` and its body's mesh."""
+    return [{"expect": {"feature": uid, "status": "ok"}},
+            {"query": {"query": "feature", "uid": uid}},
+            {"query": {"query": "mesh_stats", "body": f"{uid}.b0"}}]
+
+
+def kept_closed(case, told, stats):
+    """The repair left the closed mesh closed: its information (`told`, the
+    feature's answer) says nothing torn, its body's edges are all on two
+    triangles (`stats`)."""
     lines = told.get("infos") or []
     print(f"{case}: the repair says: {lines}; its mesh: {stats}")
     torn = [line for line in lines if TORN.search(line)]
@@ -96,17 +101,40 @@ def kept_closed(cli, work, case, design, steps, uid):
           f"{case}: the repaired mesh is not closed: {stats}")
 
 
-def converts(cli, work, case, design, steps, uid, component, weld):
-    """Convert Mesh of the repair's body after `steps` makes one solid body
-    of the seven pieces' volume."""
-    _, bodies = run(cli, work, f"{case}-solid", design, steps + [conversion(uid, component, weld)],
-                    query={"query": "bodies", "properties": True})  # a list of bodies
+def one_solid(case, bodies, weld):
+    """Convert Mesh of the repair's body made one solid body of the seven
+    pieces' volume (`bodies`: the list the `bodies` query answers)."""
     solids = [b for b in bodies if b.get("kind") == "solid"]
     check(len(solids) == 1, f"{case}: wanted one solid body, got {len(solids)}")
     volume = solids[0]["volume"]
     check(abs(volume - VOLUME) <= weld * AREA,
           f"{case}: the solid holds {volume} mm3, the mesh {VOLUME} mm3")
     print(f"ok   {case}: a solid of {volume:.3f} mm3 (the mesh's {VOLUME} mm3)")
+
+
+def converted(cli, work, design, cases):
+    """The cases (case, the steps that lead to it, the repair's uid, the
+    component, the weld) in turn in one run of the design: each repair asked,
+    then its body converted, the bodies asked and the conversion undone. A
+    script that fails writes no answers, so the repairs are then asked in a
+    run of their own, for the log."""
+    steps, asked = [], []
+    for case, before, uid, component, weld in cases:
+        steps += before + told_by(uid)
+        asked.append((case, len(steps) - 2, weld))
+        steps += [conversion(uid, component, weld),
+                  {"query": {"query": "bodies", "properties": True}}, {"cmd": "undo"}]
+    try:
+        _, _, answers = run(cli, work, "solids", design, steps, answers=True)
+    except SystemExit:
+        repairs = [step for _, before, uid, _, _ in cases for step in before + told_by(uid)]
+        _, _, answers = run(cli, work, "repairs", design, repairs, answers=True)
+        print(f"the repairs before the failed conversion: {[a for a in answers if a is not None]}")
+        raise
+    for case, at, _ in asked:
+        kept_closed(case, answers[at], answers[at + 1])
+    for case, at, weld in asked:
+        one_solid(case, answers[at + 3], weld)
 
 
 def refusal(cli, work, case, design, steps, uid, component, weld):
@@ -146,21 +174,25 @@ def main():
         check(feature(stored, name)["uid"] == uid, f"{name} is not {uid}")
     max_hole = feature(stored, "Repair3")["max_hole"]
 
-    for case, name, uid, component, weld in REPAIRS:
-        steps = [{"cmd": "set_marker", "position": names.index(name) + 1}]
-        kept_closed(options.cli, work, case, design, steps, uid)
-        if case != "repair2":
-            converts(options.cli, work, case, design, steps, uid, component, weld)
-            continue
-        text = refusal(options.cli, work, case, design, steps, uid, component, weld)
-        check(text is None or not re.search(r"is open|more than two triangles|no volume", text),
-              f"{case}: refused at the weld after the repair: {text}")
-        print(f"ok   {case}: {'converted' if text is None else 'refused: ' + text}")
+    def after(name):
+        return [{"cmd": "set_marker", "position": names.index(name) + 1}]
 
-    # Repair3 with the Largest Hole that filled every hole before.
-    wider = [{"cmd": "set_parameter", "name": max_hole, "expression": WIDER}]
-    kept_closed(options.cli, work, "repair3-wider", design, wider, "F9")
-    converts(options.cli, work, "repair3-wider", design, wider, "F9", "C2", 0.01)
+    # Repair1, Repair3, and Repair3 with the Largest Hole that filled every
+    # hole before.
+    cases = [(case, after(name), uid, component, weld)
+             for case, name, uid, component, weld in REPAIRS if case != "repair2"]
+    cases.append(("repair3-wider", [{"cmd": "set_parameter", "name": max_hole, "expression": WIDER}],
+                  *cases[-1][2:]))
+    converted(options.cli, work, design, cases)
+
+    # Repair2 in runs of its own: its conversion may be refused.
+    case, name, uid, component, weld = REPAIRS[1]
+    _, _, answers = run(options.cli, work, f"{case}-repaired", design, after(name) + told_by(uid), answers=True)
+    kept_closed(case, answers[-2], answers[-1])
+    text = refusal(options.cli, work, case, design, after(name), uid, component, weld)
+    check(text is None or not re.search(r"is open|more than two triangles|no volume", text),
+          f"{case}: refused at the weld after the repair: {text}")
+    print(f"ok   {case}: {'converted' if text is None else 'refused: ' + text}")
     return 0
 
 

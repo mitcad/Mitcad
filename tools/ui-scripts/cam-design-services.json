@@ -1,0 +1,30 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The CAM in the design's services (mitcad#7223), tools/ui-scripts/cam-design-services.mitcad-ui: a 40 x 30 block 10 high (F2 of Sketch1), Sketch2 (F3) with the area to pocket, a router, and Setup 1 (id 1) with Pocket 1 (id 2) of Sketch2, its feed 800 mm/min."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [10, 10], "width": 12, "height": 10},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "router",
+    "machine": {
+      "name": "Bench router",
+      "controller": "grbl",
+      "travel": {"min": [0, 0, -120], "max": [600, 400, 0]},
+      "spindle": {"min_rpm": 8000, "max_rpm": 24000, "spin_up_seconds": 2, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "6 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 6,
+       "flute_length": 18, "length": 25, "cutting": {"spindle_rpm": 18000, "feed": 1200, "plunge_feed": 300}}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"machine": "router", "stock": {"kind": "around_bodies", "top": 0}}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"name": "Pocket 1", "kind": {"type": "pocket"}, "tool": 1,
+    "inputs": [{"kind": "region", "sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "depths": {"bottom": -3, "step_down": 3}, "cutting": {"feed": 800}}}
+]

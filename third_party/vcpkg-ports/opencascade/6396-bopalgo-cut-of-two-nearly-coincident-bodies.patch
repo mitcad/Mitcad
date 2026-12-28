@@ -1,0 +1,123 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo: a vertex that splits an edge two bodies share keeps the tolerance
+of the edge's pieces (mitcad#6396, a follow-up of mitcad#6337).
+
+The cut of a wall by the same wall up to 0.006 mm off it failed: "Building
+2D curve of edge on face has failed" for four pairs of an edge and a face,
+"Unable to orient the shape correctly", then "Building of the result shape
+has failed".
+
+- The faces' section ends at an edge both bodies have, one edge within the
+  tolerance of its common block (0.0156 mm). The post treatment
+  (PostTreatFF) splits the edge there, and its vertex reaches the edge of
+  each body: tolerance 0.0170 mm.
+- CorrectToleranceOfSE then takes the section edge back to the section's
+  own tolerance, and its vertices with it, but not below the tolerance of
+  any other edge that has them. It looked for those edges in the pool of
+  pave blocks. The pieces of the edge just split come into the pool only
+  afterwards (UpdateExistingPaveBlocks), so the vertex went down to
+  0.0001 mm, below the 0.0156 mm of the pieces it ends.
+- UpdateExistingPaveBlocks projects the vertex on the other body's edge:
+  0.0085 mm away, out of reach (0.0001 + 0.0080 mm), so it took the
+  parameter of the edge's nearest end, 17 mm off. The piece there had no
+  length (its 2D curve: "Geom2d_TrimmedCurve::U1 == U2"), its faces were
+  not closed, and the build ended on "Bnd_Box is void".
+
+CorrectToleranceOfSE is now given the edges the post treatment split
+(MakeBlocks' map of them) and counts their pieces among the edges of a
+vertex. The rule is its own, and no tolerance is raised: such a vertex keeps
+what it needs to reach its edges. Where no existing edge was split, nothing
+changes.
+
+The patch's test and its proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6396.
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+index 1df54a18..26836c00 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+@@ -521,7 +521,9 @@ protected:
+ 
+   Standard_EXPORT void RemovePaveBlocks(const NCollection_Map<int>& theEdges);
+ 
+-  Standard_EXPORT void CorrectToleranceOfSE();
++  Standard_EXPORT void CorrectToleranceOfSE(
++    const NCollection_DataMap<occ::handle<BOPDS_PaveBlock>,
++                              NCollection_List<occ::handle<BOPDS_PaveBlock>>>& theDMExEdges);
+ 
+   //! Reduce the intersection range using the common ranges of
+   //! Edge/Edge interferences to avoid creation of close
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+index d5b81dfe..0e95ed67 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -1797,7 +1797,7 @@ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+     return;
+   }
+   // reduce tolerances of section edges where it is appropriate
+-  CorrectToleranceOfSE();
++  CorrectToleranceOfSE(aDMExEdges);
+   //
+   // update face info
+   UpdateFaceInfo(aDMExEdges, aDMNewSD, aPBFacesMap);
+@@ -4891,7 +4891,9 @@ bool BOPAlgo_PaveFiller::EstimatePaveOnCurve(const int          nV,
+ 
+ //=================================================================================================
+ 
+-void BOPAlgo_PaveFiller::CorrectToleranceOfSE()
++void BOPAlgo_PaveFiller::CorrectToleranceOfSE(
++  const NCollection_DataMap<occ::handle<BOPDS_PaveBlock>,
++                            NCollection_List<occ::handle<BOPDS_PaveBlock>>>& theDMExEdges)
+ {
+   NCollection_DynamicArray<BOPDS_InterfFF>& aFFs = myDS->InterfFF();
+   NCollection_IndexedDataMap<int, NCollection_List<occ::handle<BOPDS_PaveBlock>>> aMVIPBs;
+@@ -5027,6 +5029,48 @@ void BOPAlgo_PaveFiller::CorrectToleranceOfSE()
+       }
+     }
+   }
++  // (mitcad#6396) The pieces of the existing edges split by the post
++  // treatment come into the pool only after this step
++  // (UpdateExistingPaveBlocks): the vertices that split them are theirs too.
++  for (NCollection_DataMap<occ::handle<BOPDS_PaveBlock>,
++                           NCollection_List<occ::handle<BOPDS_PaveBlock>>>::Iterator
++         itEx(theDMExEdges);
++       itEx.More();
++       itEx.Next())
++  {
++    for (NCollection_List<occ::handle<BOPDS_PaveBlock>>::Iterator aItLPB(itEx.Value());
++         aItLPB.More();
++         aItLPB.Next())
++    {
++      const occ::handle<BOPDS_PaveBlock>& aPB = aItLPB.Value();
++      int                                 nE;
++      if (!aPB->HasEdge(nE))
++      {
++        continue;
++      }
++      const double aTolE = BRep_Tool::Tolerance(TopoDS::Edge(myDS->Shape(nE)));
++      int          nV[2];
++      aPB->Indices(nV[0], nV[1]);
++      for (int j = 0; j < 2; j++)
++      {
++        myDS->HasShapeSD(nV[j], nV[j]);
++        if (!aMVIToReduce.Contains(nV[j]))
++        {
++          continue;
++        }
++        double* aMaxTol = aMVITol.ChangeSeek(nV[j]);
++        if (!aMaxTol)
++        {
++          aMVITol.Bind(nV[j], aTolE);
++        }
++        else if (aTolE > *aMaxTol)
++        {
++          *aMaxTol = aTolE;
++        }
++        aMVIPBs.ChangeFromKey(nV[j]).Append(aPB);
++      }
++    }
++  }
+   //
+   // 2.2 reduce tolerances if possible
+   aNb = aMVIPBs.Extent();

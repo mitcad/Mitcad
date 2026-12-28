@@ -161,7 +161,7 @@ commands and queries](#component-commands-and-queries).
 - **A placement that cannot be read is refused naming its field** and
   the form it takes, in a command array after its `commands[N]:`:
   `transform: 3 or 4 rows of 4 numbers` (rows of another count or
-  length), `transform.translation: 3 numbers in millimetres`,
+  length), `transform.translation: 3 numbers in millimeters`,
   `transform.rotation: an object with axis and angle`,
   `transform.rotation.axis: 3 numbers, not all zero`,
   `transform.rotation.angle: a number in radians or an angle with its unit
@@ -366,7 +366,7 @@ panel's order, a curve and a copy, an occurrence in a nested component,
 Move Face, undo and redo, saved and reopened),
 `a_free_move_by_values_keeps_its_values_when_the_design_turns`
 (`files-designs`), `a_free_move_by_values_goes_whole_with_its_parameters`
-(`assembly`), `freeValuesTests` in `app/tests/move_face_text.cpp`,
+(`assembly`),
 `tools/ui-move-free-parameter-test.sh`.
 
 ### Free Move's Pivot
@@ -415,7 +415,8 @@ Model: `core/model/src/features/moves.rs` (`FreePivot`,
 `core/model-tests/features-construction/src/free_pivot_4926_tests.rs`
 (a picked point turns the block about it and the move follows the point
 when it moves, the preview's report, saved and reopened; a component
-turned about its origin and moved in one move; the refusals) and the UI
+turned about its origin and moved in one move, an empty one in a turned
+parent too; the refusals) and the UI
 test `ui-move-free-pivot` (app/COMMANDS.md, "Move/Copy's Free Move:
 Pivot").
 
@@ -544,8 +545,6 @@ again gives it the same numbers each time.
 Tests: `core.model.print` (`print_plates_tests.rs`: a body item and an
 occurrence item of a deleted last feature and occurrence stay missing
 after a save, a load and a new box or placement, which print unplaced),
-`core.model.analysis` (`comment_tests.rs`: a comment on a deleted last
-feature stays orphaned after a save, a load and a new feature),
 `core.model.files` (`file_tests.rs`: the numbers written only when
 needed, read back, refused in the reserve), `core.model.links`
 (`skeleton_feature_undo_6877_tests.rs` and
@@ -605,6 +604,46 @@ another design file, or a library's component, in the active component.
   a linked one follows a change of them when it is read again ([Materials
   of inserted
   components](linked-designs.md#materials-of-inserted-components)).
+- **What a copy brings** besides the features and parameters: what the
+  copied components have. The names of their bodies and the formulas of
+  names, split bodies' pieces, sketch blocks, image references, decals,
+  annotations, mass overrides, construction sets and timeline groups are
+  copied as [Copied features keep their
+  names](core.md#copied-features-keep-their-names) says; their drawings,
+  properties, materials and looks, conditions, Flat Patterns, light bulbs
+  and purchased items come along too. So does the join tolerance of an
+  imported design: its features are made in the copy as they were there,
+  and the design's own joins stay as they are ([Join tolerance of imported
+  designs](solid-features.md#join-tolerance-of-imported-designs)). An image reference, a decal, an
+  annotation or a mass override that leads to something outside the copy
+  is left out, and the answer's `link_messages` says so in words, a line
+  for each kind (`an annotation of the inserted design is left out: it
+  refers to geometry that is not in the copy`). With `parts`, what belongs
+  to the parts not chosen goes with them; an annotation between a chosen
+  part and one that is not is left out and said.
+- **What a copy leaves behind** on purpose, as it belongs to the design it
+  was made in: named views, Display States, explode views, selection sets,
+  analyses, comments, the direction of gravity, motion studies and contact
+  sets, simulation studies, assembly Positions, CAM, print plates with
+  their filament changes, nozzles and purge volumes, the configuration
+  table, parameter groups and forms, property forms, the design's own
+  symbols, point clouds, the drawing book, render settings, Design
+  Instructions, and the notes of an import and acknowledged warnings. The
+  timeline's entries of the components made or pasted in that design
+  ([When components were made and
+  copied](#when-components-were-made-and-copied)) stay there too: the
+  insert has one entry of its own, for the component it placed.
+- **The configuration of a copy** is the one active in the inserted
+  design's file: a copy has the parameters as the file has them, whatever
+  the table's `default` row, and without the table no other row can be
+  chosen in it. `config` and `parameters` are refused with
+  `"link": false`; a library's component is copied in the row asked for.
+- **Copies made before** bodies kept their names have generated names, which
+  cannot be told from the design any more: insert the design again, or
+  rename the bodies. A sketch of such a copy whose block did not come along
+  opens and solves as it is, keeping the block's shape; Explode Block and
+  Edit Block refuse it (`there is no block 3`), and a block made later never
+  takes the number it names.
 
 ### A design of one component inserted as that component
 
@@ -914,7 +953,7 @@ as a whole while each part's own design keeps its undersized hole.
   and Hole, with a `cut_scope` ([Assembly scope for Extrude
   Cut](solid-features.md#assembly-scope-for-extrude-cut); `revolve` and
   `hole` take the same field). A hole with a scope cuts no modelled or
-  taper thread (refused: `holes with a cut_scope cut no modelled or taper
+  taper thread (refused: `holes with a cut_scope cut no modeled or taper
   thread; make the thread cosmetic`); a surface revolution takes no scope.
 - **Opt in, by name:** an occurrence is machined when an `explicit` scope
   `includes` it. An `automatic` scope leaves such occurrences out: their
@@ -1205,10 +1244,10 @@ optionally its name:
 
 Tests: `core.model` covers destination validation, dependency consent
 and atomic moves; `app.unit` exercises the destination dialog. The OCCT
-checks `cli.move_destination` and `cli.move_destination_reopened`
-preserve the world-space bounds, volumes and external face support of
+check `cli.move_destination` preserves the world-space bounds, volumes
+and external face support of
 three bodies when moving a nested source into a differently rotated
-existing component, including Undo/Redo and save/reopen.
+existing component, including Undo/Redo.
 
 ### Moving an occurrence to another parent
 
@@ -1262,8 +1301,8 @@ parents alike).
   `destinations`.
 
 Tests: `core/model-tests/assembly/src/reparent_tests.rs`,
-`cli.reparent_occurrence` and `cli.reparent_occurrence_reopened` (real
-geometry, undo/redo, save/reopen, a joint that goes to the root with its
+`cli.reparent_occurrence` (real geometry, undo/redo, save/reopen, a
+joint that goes to the root with its
 occurrence), `app.unit` (the picker), `tools/ui-move-test.sh`,
 `tools/ui-move-occurrence-group-test.sh` (two selected occurrences of a
 rigid group joined to a shaft), `tools/ui-browser-reparent-test.sh` (the
@@ -1755,8 +1794,8 @@ one component placed once per copy:
   differ from the first's: a copy's occurrence shows the first body,
   whose properties are then the copy's; a copy's own entry goes with it.
 - **`tolerance`:** mm, greater than zero (`the tolerance must be greater
-  than zero, got … mm`); the design's join tolerance (an importer's) when
-  left out, else 0.01 mm.
+  than zero, got … mm`); the join tolerance of the feature's component (an
+  importer's, or a copy's own) when left out, else 0.01 mm.
 - **One undo step** (`Find Repeated Parts in Base1`). Nothing found
   changes nothing (no undo step).
 - **Later features** (a file's bodies joined into one by a Combine): the
@@ -1996,8 +2035,10 @@ aimed along one of its edges without a joint origin feature in the part:
   face, an origin or construction plane, a joint origin or a fixed plane,
   whose outward normal the z axis then takes. A
   point or a body is refused, and so is geometry of another component. A
-  link's fixed point takes only a fixed or an origin plane (another plane
-  would stay behind with the link's component).
+  fixed point takes only a fixed or an origin plane (another plane would stay
+  behind with the component of a link that comes back whole), a part's mount
+  frame, and a joint origin of a component of the design itself; a joint
+  made along a joint origin of a linked design is refused.
 - An origin on an edge (a straight edge's middle, a circular edge's
   centre) takes a direction too: the Joint panel's click on
   a face's corner or on the middle of one of its edges picks the vertex or
@@ -2224,7 +2265,10 @@ way).
   then moved by `angle` about and `offset` along its z axis and turned
   over by `flip`. `offset` and `angle` are its only offsets.
 - Its datum is a plane with that frame (the `datums` query; a sketch can
-  be placed on it); joints use it as `"F9"`. It has a light bulb like
+  be placed on it); joints use it as `"F9"`. Where a feature wants a line
+  or a point (a construction axis or point, a pattern's axis, a Flex item's
+  node, a Curve on Face's end), `"F9"` is its z axis through its origin, or
+  its origin, as a derived part's mount frame is. It has a light bulb like
   construction geometry (`set_feature_visible`), not a joint's eye.
 - With `mount` it is a mount frame of the part ([Mount
   frames](linked-designs.md#mount-frames)); its `pitch`, `cells` and
@@ -2485,7 +2529,7 @@ the deletion and, for the first, a reopen).
 | Query | Fields | Result |
 |---|---|---|
 | `joints` | `dof` (default true; false leaves the degrees of freedom out, for a caller that only wants the joints and their motions) | `joints`: every joint and as-built joint in timeline order: `uid`, `name`, `type`, `kind`, `slide_axis` (sliders), `component`, `a` and `b` (`occurrence` (path name), `path` (uids) and what the side is on: [What each side of a joint is on](#what-each-side-of-a-joint-is-on)), an as-built joint's `origin`, `slide_direction` (as `origin` is given) and `slide_reverse`, `motions`, `limits` (per motion `min`, `max`, `rest` as values, `"return_on_release": true` for such a motion), `position` (per driven motion its value), `status` and `error` (the feature's), `level` and `notices`, `state` (`placed`, `satisfied`, or the status: `failed`, `suppressed`, `rolled_back`), `solved` (it holds at the marker), `message` (when it does not: `the joint does not hold at the marker: a later feature moved a side`), `moved` (occurrences placed), `values` (per free motion, at the marker; null when the joint does not hold there), `within_limits`, `beyond_limits` (the motions past their limits), `frames` {`a`, `b`: `origin`, `x_axis`, `y_axis`, `z_axis` in the joint's component, at the marker; an as-built joint's motion frame as each side carries it, turned along its `slide_direction`}, `offset_from` (per offset measured from faces, `a` and `b` as the sides are listed) and `offsets` (`x_offset`, `y_offset`, `offset`: the plain offsets along the joint's axes the joint is placed with, what its offsets and their references give; [Offsets measured from faces](#offsets-measured-from-faces)), `threads` (of two threaded ends; [Gap: joints of threaded ends](#gap-joints-of-threaded-ends)); `rigid_groups`: `uid`, `name`, `component`, `occurrences` (each member's occurrence, the last of its path), `paths` (the members' paths from the component), `names`, `active`, `status`, `error`, `level`, `notices` ([Rigid groups](#rigid-groups)); `constraints`: every constraint set in timeline order: `uid`, `name`, `type`, `component`, `rows` (`row` from 1, `type`, `a` and `b` (and `a2`, `b2` when given) as a joint's sides, `holds` at the marker, `value` of a row with limits, `moved_off_by`: the uid of the later feature that moved a row that held off it, [Constraint rows a later Move moves off](#constraint-rows-a-later-feature-moves-off)), `status`, `error`, `state` (`placed`, `satisfied`, or the status), `moved`, `solved` (every row holds) ([Assembly constraints](#assembly-constraints)); `links`: per motion link `uid`, `name`, `type`, `component`, `coupling`, `a` and `b` (`joint`, `name`, `motion`; `occurrence` and `occurrence_name` for a joint inside a flexible occurrence), `reverse`, `status`, `error`, `state` (`placed`, `satisfied`, `failed`, `suppressed`), `solved` (b follows a at the marker), `ratio` (a linear coupling's b per a), `offset`, `values` (`a`, `b` at the marker), `moved` ([Motion links](#motion-links)); `dof` (left out with `"dof": false`): per component with joint features (and each parent of a flexible occurrence), `component`, `total`, `overconstrained`, `redundant` and `conflicting` (joint uids), `units` (`occurrences` moving as one, `names`, `grounded`, `dof`, `mobile`, `joints`, `held` (why a part BUILD placed does not drag, in words), `under` (the flexible occurrence it lies in) and `within` (nested: the chain of flexible occurrences' uids, outermost first)); `flexible`: per flexible occurrence `occurrence`, `name`, `component`, `parent`, `values` (its own values of its component's joints at the marker, per joint uid) ([Flexible subassemblies](#flexible-subassemblies)) |
-| `joint_dof` | `occurrence` (uid, name or path) | in its parent component: `occurrence`, `name`, `component`, `grounded`, `group` (the occurrences moving with it), `dof`, `mobile`, `motions` (none when grounded, all six without joints, its joint's with one, null with more), `joints` (`uid`, `name`, `kind`, `other` (the other side's path name, the component's name for its own geometry), `motions`), `held` (why a part BUILD placed does not drag, in words; null otherwise) |
+| `joint_dof` | `occurrence` (uid, name or path) | in its parent component: `occurrence`, `name`, `component`, `grounded`, `group` (the occurrences moving with it), `dof`, `mobile`, `motions` (none when grounded, all six without joints, its joint's with one, null with more), `joints` (`uid`, `name`, `kind`, `other` (the other side's path name, the component's name for its own geometry), `motions`), `held` (why a part BUILD placed does not drag, in words; null otherwise). Refused in words where the timeline marker is before the pattern that places the occurrence, or that pattern has no result, and where the component's joints cannot be analysed |
 | `joint_frame` | `occurrence` (a path from `component`, uids or names; empty: its own geometry), `geometry`, `direction`, `frame_override`, `component` (the root when left out) | the frame the origin gives at the marker, placed by the path into `component`'s coordinates: `origin`, `x_axis`, `y_axis`, `z_axis`; `component` (the one the path ends in) and `local` (the frame in its coordinates); refused for geometry of another component than the path's |
 
 - **Degrees of freedom are exact**: the rank of the joints' equations
@@ -3860,9 +3904,8 @@ a group made before the joints keeps working). The same parent with seven
 linked subassemblies and a group made last is kept as a design too: the
 scripts `tools/cli/tests/github929_slide.json` (the linked design) and
 `github929_rigid_group.json` (the parent, saved at rest) make it with the
-real kernel, and `github929_rigid_group_reopened.json` opens the saved
-design again and drives it (ctests `cli.github929_slide`,
-`cli.github929_rigid_group`, `cli.github929_rigid_group_reopened`). The
+real kernel (ctests `cli.github929_slide` and
+`cli.github929_rigid_group`). The
 copy kept with the reported designs (`github-929/` under
 `MITCAD_MITCAD_REPORTED`) is made by them.
 
@@ -3928,8 +3971,9 @@ linked file stay; the degrees of freedom list one unit and a drag of Cap
 takes Base along; the members from picks, files of one-level groups read
 and saved by uid; picks in two places keep their own paths; Flexible
 taken off warns). App: `joint_holder_rigid_group_4009.cpp` (app.unit),
-the UI test `ui-joint-holder-rigid-group`
-(`tools/ui-joint-holder-rigid-group-test.sh`).
+the UI test `ui-joint-holder-linked`
+(`tools/ui-joint-holder-linked-test.sh`: Rigid Group asks, and takes
+Make Switch:1 Flexible).
 
 ### Rigid groups across levels
 
@@ -4300,11 +4344,7 @@ that slides along the arm, its quarter turn previewed and its release
 refused naming the hinge, nothing changed, and a drag of the marker kept
 in one undo step; an occurrence inside a flexible one held by a
 constraint row refused by its path, one on a hinge kept), the cli tests
-`cli.drag_release_refused` (the same arm and marker with bodies) and
-`cli.drag_snap_back_reported` (a reported design under
-`MITCAD_MITCAD_REPORTED`, the reporter's file and the rebuilt one:
-previews and release refused naming the slider, nothing moved; the
-reporter's two scripts fail on that refusal; skipped without the files).
+`cli.drag_release_refused` (the same arm and marker with bodies).
 
 ### Placements kept rigid
 
@@ -4402,8 +4442,12 @@ data), `core/model/src/document/assembly_poses.rs` (the commands) and
   not a `move_occurrence` (`Pose Component moves components: pick a
   component, not a body`).
 - **Not the design:** a pose is no undo step and no timeline feature, no
-  file keeps it, and the design stays saved (`modified` false). Undo and
-  Redo keep the poses as they are. The occurrence's own placement
+  file keeps it, and the design stays saved (`modified` false). `undo` and
+  `redo` keep the poses as they are, but for what their own step did to
+  them: a component whose deletion is undone comes back where it was posed,
+  and an undone `drag_occurrence` gives back the pose it took. The poses
+  drags gave have a history of their own
+  ([The history of drag poses](#the-history-of-drag-poses)). The occurrence's own placement
   (`transform`, what the file keeps) stays. Each command recomputes the
   design from the start with the poses and gives it a new revision; a
   cancelled recompute puts the poses back.
@@ -4540,7 +4584,9 @@ commands and the definition a Position is evaluated in),
   Position kept; the problems in words; the ordinary projection,
   configuration, drag and study unaffected) and
   `assembly_positions_3395_tests/rename_6737.rs` beside it (a parameter
-  that two Positions set renamed).
+  that two Positions set renamed) and `links_7094.rs` there (edges seen in
+  two Positions are not joined for Offset at their corner; the profile of a
+  face seen in a Position converts where the Position has it).
 
 #### Projections in a Position
 
@@ -4756,6 +4802,11 @@ preview's `placements` and `values`, `fraction`, `contact`):
   else from where it is. A `drive_joint` preview with `occurrence` (a
   joint driven for a flexible occurrence alone) is previewed as any
   command.
+- The same with `"as_command": true` and no `from`: the drive as the
+  `drive_joint` command keeps it (Drive Joint's panel), from where the
+  joint is, refused where the command is and with the command's
+  `warnings` only. The report has the joint's `values`, its `frames`
+  (as the `joints` query) and the `contact` that stopped it.
 
 ## Motion links
 
@@ -4891,6 +4942,8 @@ A step, in commands, in the `explode_views` query and in the design file:
 | Field | Meaning |
 |---|---|
 | `name` | its own name; left out, `Step <n>` |
+| `note` | what to do or watch when its parts are put in place, at most 2000 characters: shown on the step's page of [assembly instructions](drawing-views.md#assembly-instructions); an empty one takes it away |
+| `id` | which step it is, through every change of its name, place and motion: given by the document, never to another step of the view. In a command only in `edit_explode_view`'s `steps`: a step without one that moves the same as a step before is that step; one of no step of the view is refused |
 | `occurrences` | the occurrences it moves, paths from the view's component (in commands by uids `O1/O4` or names `Arm:1/Pin:1`); what they place moves with them |
 | `bodies` | bodies of the view's component itself it moves (in commands by uid or name) |
 | `placed_bodies` | single bodies of components placed below the view's, moved without the rest of what their occurrence places: each `body` and `occurrence`, the path from the view's component that places it (in commands both by uid or name); what a step has when bodies it moved went into a component with others in it, or only some of the bodies that went were its, or a component took its parts in ([below](#explode-views-and-edits-of-the-design)) |
@@ -4949,7 +5002,7 @@ A step, in commands, in the `explode_views` query and in the design file:
 
 | Query | Fields | Result |
 |---|---|---|
-| `explode_views` | | every view in the order added: `name`, `component`, `component_name`, `seconds` (the animation's length), `steps`: each with `index`, `name` (shown), `own_name`, `occurrences` (`path`, `name`), `bodies` (`body`, `name`), `placed_bodies` when there are any (`body`, `occurrence`, `name`, `occurrence_name`), `distance`, `direction`, `angle`, `axis` (as kept, a geometry's `occurrence_name` too, and `resolved`: the unit direction it gives at the query in the component's coordinates, `flip` applied, left out when it cannot be found), `trails`, `point`, `seconds` |
+| `explode_views` | | every view in the order added: `name`, `component`, `component_name`, `seconds` (the animation's length), `steps`: each with `index`, `id`, `instruction` (its number in [assembly instructions](drawing-views.md#assembly-instructions): 1 is the last step), `name` (shown), `own_name`, `note`, `occurrences` (`path`, `name`), `bodies` (`body`, `name`), `placed_bodies` when there are any (`body`, `occurrence`, `name`, `occurrence_name`), `distance`, `direction`, `angle`, `axis` (as kept, a geometry's `occurrence_name` too, and `resolved`: the unit direction it gives at the query in the component's coordinates, `flip` applied, left out when it cannot be found), `trails`, `point`, `seconds` |
 | `explode_view` | `name`, `time` (seconds into its animation; every step done when left out), `placements` (also where the bodies are in the design) | `name`, `component`, `seconds`, `time`; `steps`: each with `fraction` (how far it has gone at the time), `distance` (mm), `direction`, `angle` (radians) and `angle_degrees`, `axis` (`point`, `direction`), `translation`, and `offsets` (each part it moves with the step's motion as a 4 x 4 `transform`); `parts`: each part the steps move with its whole offset (`translation`, `transform`), in the component's coordinates; `trails` (`step`, the part, `from`, `to`); `warnings`; with `placements`: `placements` (`path` from the root, `transform` in the design) of the occurrences that move, `body_placements` (`path`, `body`, `transform`) of the bodies that move by themselves (the component's own, and single placed ones: theirs goes before their occurrence's entry in `placements`), and `design_trails` (`[from, to]` in the design), at each placement of the component |
 
 - **A step that cannot be worked out:** a step whose value or geometry
@@ -5359,13 +5412,10 @@ Code: `core/model/src/document/analyses.rs` (`InterferenceAnalysis`,
 `core.model` (`core/model-tests/analysis/src/interference_analysis_tests.rs`):
 a check of two of three bodies kept as `Interference1` and run again
 after a parameter raises one clear (none) and half way (half the volume),
-a body added after it left out of it; a check of every body that takes in
-a body added later; never shown, a shown section left shown, showing
+a body added after it left out of it; never shown, a shown section left shown, showing
 refused, edited; a file without `visible` read with the section shown; a
 deleted body said in words until an undo or an edit, two gone said with
-their count; refused definitions and queries; saved and read back,
-renamed, and the bodies, the file and the undo history unchanged by
-keeping and running the checks.
+their count. Saved and read back: `interference_placement_tests.rs`.
 
 ## Flex items
 
@@ -5479,8 +5529,9 @@ ports).
     [reference](core.md#references-to-geometry): a face of a body
     (`{"body", "face"}`: the node lies on the face and the item rests on
     it there), an edge (`{"body", "edge"}`: the nearest point of the
-    edge), a vertex, a sketch point, a construction point or the origin
-    (that point);
+    edge), a vertex, a sketch point, a construction point, a joint origin
+    or a derived part's mount frame (its origin) or the origin (that
+    point);
   - `port`: the cap face of a Pipe or of another Flex item
     (`{"body", "face"}` with a face `F5:start` or `F5:end`, an
     [end port](#end-ports)), only at the first or the last node: the item
@@ -5931,8 +5982,10 @@ with the mock kernel's stand-in of the chain).
   that a nearly straight joint puts no energy into the chain.
 - **The obstacles.** Every body of the design at the marker where its
   occurrences place it, in the item's component's coordinates (hidden
-  ones too), but the item's own and those of features after it: the
-  bodies its route passes round. A step gives the kernel only those
+  ones too), but the item's own, those of features after it (the
+  bodies its route passes round) and a
+  [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing):
+  the cable hangs between its ribs. A step gives the kernel only those
   whose boxes come within the item's reach of every pinned point (its
   length, or the chain's pulled length when that is longer, 2 % more,
   and twice its resting distance; a grabbed point is no pin), all of
@@ -6116,7 +6169,8 @@ the root in words ("components in the root moved freely").
 A component placed by the step just before (an insertion or a paste
 followed by its placement) is still being placed: its Move or placement
 is kept. The poses (`pose_occurrence`, `set_assembly_pose`,
-`reset_assembly_pose`, `pose_by_move`) change no design and are never
+`reset_assembly_pose`, `pose_by_move`, `pose_occurrences`, `undo_pose`,
+`redo_pose`) change no design and are never
 refused by the movement; the application refuses posing at the `joints`
 level itself. Let It Hang writes no placement and is not limited.
 
@@ -6334,9 +6388,10 @@ Code: `core/model/src/features/joint.rs` (`OffsetFrom`,
 joined corner to corner on a plate lands flush; a circle and an edge's
 middle aimed along a face; flush faces kept while the plate grows;
 Angle 90°; the refusals; the design file, an edit, a design saved before;
-Replace Component, Reparent, a linked design read again and its
-envelope; a design linked with its components), the UI test
-ui-joint-face-offsets (tools).
+Replace Component, Reparent, a linked design's envelope; a design linked
+with its components),
+`core/model-tests/joints/src/offset_kept_distance_5927_tests.rs` (a linked
+design read again), the UI test ui-joint-face-offsets (tools).
 
 ## An occurrence's origin drawn by its eye
 
@@ -6456,7 +6511,7 @@ the setting `documents/groundFirstComponent`) and
 `core/model-tests/build-frames/src/own_grounding_6108_tests.rs`,
 `core/vcs/src/tests/folders.rs`
 (`a_new_design_can_start_with_its_first_component_grounded`),
-`app/tests/new_design_preset.cpp` (`groundFirstTests`),
+`app/tests/new_design_preset.cpp`,
 `app/tests/settings_transfer.cpp`.
 
 ## The first inserted occurrence grounded
@@ -7032,8 +7087,9 @@ ends has, and holds it at each recompute, when the hole or the size changes:
 - The placement writes `thread_end` into the `frame_override` of the body's
   side. There the joint reads the hole's or the round end's wall anew each
   time: its thread, when the wall has one (a tapped hole or a thread
-  feature, in a linked component too), with the wall's length and rim; else
-  its diameter.
+  feature, in a linked component too), with the wall's length and rim, in a
+  body scaled after its thread at [the size it has
+  there](core.md#the-thread-of-a-body-scaled-after-it); else its diameter.
 - A hole without a thread takes the end when its diameter is the thread's
   bore or outside diameter, or lies between them; a round end without a
   thread takes an inside end the same way. When the end is placed in a wall
@@ -7068,3 +7124,64 @@ Code: `core/model/src/thread_bore.rs` (`body_end`),
 `core/model/src/document/mounts.rs` (`mount_seat`). Tests:
 `core/model-tests/joints/src/threaded_end_in_hole_6920_tests.rs` (mock
 kernel).
+
+## Joints and motion studies checked for collisions
+
+Whether bodies run into each other, or come closer than wanted, while a
+joint goes over its range or a motion study over its steps is asked with the
+`interference` query's `motion`
+([Interference over a
+motion](construction-measure.md#interference-over-a-motion)), which also tells a clear motion's least clearance.
+`motion_pose` gives where one position of the motion puts the occurrences;
+`play_study` and `drive_joint` keep it. The motion is the playback's (motion
+links, constraints and flexible occurrences follow), but it goes on through
+the contacts of contact sets. `assembly_path` ([Assembly
+paths](#assembly-paths)) stays for a body on its way into place.
+
+```json
+{"query": "interference", "motion": {"joint": "Hinge", "motion": "rz", "from": 0, "to": "90 deg"}, "clearance": 0.5}
+{"query": "motion_pose", "motion": {"study": "Study1"}, "at": 12.5}
+```
+
+Code: `core/model/src/document/checked_motion.rs` (`MotionPoser`). Tests:
+`core/model-tests/joints/src/interference_motion_7238_tests.rs`.
+
+## The history of drag poses
+
+`pose_occurrences` poses several components by one motion, a drag's release,
+and records it: `undo_pose` and `redo_pose` take such drags back and make
+them again one by one, as many as there were. The application's Undo and
+Redo run them in the order the drags were made in among the design's steps.
+It is no step of the design's undo: `undo`, `redo`, `undo_depth`, `modified`
+and the timeline do not see it, no file keeps it, and each document has its
+own.
+
+```json
+{"cmd": "pose_occurrences", "occurrences": ["Arm:1", "Cover:1"], "by": {"translation": [0, 40, 0]}}
+{"cmd": "undo_pose"}
+{"cmd": "redo_pose"}
+```
+
+| Command | Fields | Result |
+|---|---|---|
+| `pose_occurrences` | `occurrences` (at least one, each as `pose_occurrence`'s), `by` (as `pose_occurrence`'s) (both required) | `step` (the step's number), `occurrences` (each with `occurrence` and `assembly_pose`); each posed as `pose_occurrence` poses it, one recompute, all or none (its refusals). One inside another of them moves with that one. A `by` that moves nothing (under 0.1 µm, 1e-7 in the rotation) poses nothing: `step` null |
+| `undo_pose` | optional `step` (a step's number) | `label` (`Pose Arm:1, Cover:1`), `step`, `occurrences` (uids): each posed as it was before the drag, or not posed and its Assembly Pose off; all null and empty when there is nothing to take back. With `step` that one, also out of turn: it is then not kept for `redo_pose` |
+| `redo_pose` | none | as `undo_pose`: the drag taken back last made again |
+
+- **Which comes next.** The `document` query has `pose_undo`, the number of
+  the drag that comes before the step `undo` would take, only while there is
+  one, and `pose_redo` for Redo. While it has it, `undo_pose` is next, else
+  `undo`; `undo_pose` does nothing while a step of the design is newer.
+- **New steps.** A drag drops the drags `redo_pose` would make again and
+  leaves the design's Redo; a step of the design drops both.
+- **Only drags.** `pose_occurrence`, `pose_by_move`, `set_assembly_pose` and
+  `reset_assembly_pose` record nothing. What they posed otherwise since, and
+  what a joint, a grounding or a pattern holds now, a step leaves as it is;
+  a step with nothing left to move is passed over.
+- **Edit in Place:** while a design is edited in place only the drags made
+  in the mode are taken back, as its steps.
+- `drag_occurrence` released where it started (under 0.1 µm) makes no undo
+  step.
+
+Code: `core/model/src/document/pose_history.rs`. Tests:
+`core/model-tests/joints/src/pose_history_7378_tests.rs`.

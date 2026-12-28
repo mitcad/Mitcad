@@ -222,8 +222,10 @@ echo "--- 2. Docked: the report, New Design… canceled, Design Policy"
   policy_dialog
   echo "expect-never 'TestDriver: FAIL'"
 } > "$WORK/docked.mitcad-ui"
-run_driver docked --chrome=docked --open "$SHOP/Design1.mitcad"
-[ ! -f "$SHOP/Design4.mitcad" ] || ui_fail "a design was made after the question was canceled"
-echo "ok   nothing made after Esc"
+if ui_layout_part docked; then
+  run_driver docked --chrome=docked --open "$SHOP/Design1.mitcad"
+  [ ! -f "$SHOP/Design4.mitcad" ] || ui_fail "a design was made after the question was canceled"
+  echo "ok   nothing made after Esc"
+fi
 
 ui_finish "UI project design policy test"

@@ -4,6 +4,8 @@
 #include <algorithm>
 
 #include <QAction>
+#include <QEvent>
+#include <QFocusEvent>
 #include <QFontMetrics>
 #include <QLineEdit>
 #include <QMargins>
@@ -55,6 +57,14 @@ void placeCentred(QLayoutItem* item, int x, int y, int width, int band, bool app
 
 // The height of a field's line edit (the line its label stands beside).
 int editHeight(const QLineEdit* edit) { return edit != nullptr ? edit->sizeHint().height() : 0; }
+
+// The width at which a field shows its placeholder whole (mitcad#7516); 0
+// without one.
+int placeholderWidth(const QLineEdit* edit) {
+  return edit != nullptr && !edit->placeholderText().isEmpty()
+             ? ListLineLayout::readableWidth(edit, edit->placeholderText())
+             : 0;
+}
 
 } // namespace
 
@@ -242,7 +252,7 @@ int ListLineLayout::fieldNeed(const Cell& cell) const {
   if (!shown(cell.field)) {
     return 0;
   }
-  return std::max(readableWidth(cell.edit), cell.field->minimumSize().width());
+  return std::max({readableWidth(cell.edit), placeholderWidth(cell.edit), cell.field->minimumSize().width()});
 }
 
 int ListLineLayout::labelColumn() const {
@@ -459,17 +469,21 @@ void ListLineLayout::invalidate() {
 ReadableFieldBox::ReadableFieldBox(QWidget* parent) : QWidget(parent) {}
 
 void ReadableFieldBox::setReadable(QLineEdit* edit, const QString& text, QFormLayout* form, const QString& widest) {
-  if (m_textChanged) {
+  if (m_edit != nullptr) {
     disconnect(m_textChanged);
-    m_textChanged = QMetaObject::Connection();
+    disconnect(m_textEdited);
+    m_edit->removeEventFilter(this);
   }
+  m_held = 0;
   m_edit = edit;
   m_text = text;
   m_widest = widest;
   m_form = form;
-  if (m_edit != nullptr && !m_widest.isEmpty()) {
-    // A typed or shown value wider than the sample (mitcad#2759).
+  if (m_edit != nullptr) {
+    // A shown value wider than the sample (mitcad#2759).
     m_textChanged = connect(m_edit, &QLineEdit::textChanged, this, [this] { followText(); });
+    m_textEdited = connect(m_edit, &QLineEdit::textEdited, this, [this](const QString& typed) { holdWidth(typed); });
+    m_edit->installEventFilter(this); // the keyboard leaving it
   }
   m_measured = readableText();
   updateGeometry();
@@ -523,7 +537,36 @@ QString ReadableFieldBox::readableText() const {
   return width <= metrics.horizontalAdvance(widest) ? own : widest;
 }
 
+void ReadableFieldBox::holdWidth(const QString& typed) {
+  if (!m_edit->hasFocus()) {
+    return;
+  }
+  m_typed = typed;
+  if (m_held == 0) {
+    m_held = m_laidOut;
+  }
+}
+
+void ReadableFieldBox::releaseWidth() {
+  if (m_held != 0) {
+    m_held = 0;
+    updateGeometry();
+  }
+}
+
+bool ReadableFieldBox::eventFilter(QObject* watched, QEvent* event) {
+  // Not for the field's own menu, after which the typing goes on.
+  if (watched == m_edit.data() && event->type() == QEvent::FocusOut &&
+      static_cast<const QFocusEvent*>(event)->reason() != Qt::PopupFocusReason) {
+    releaseWidth();
+  }
+  return QWidget::eventFilter(watched, event);
+}
+
 void ReadableFieldBox::followText() {
+  if (m_held != 0 && m_edit->text() != m_typed) {
+    releaseWidth(); // set from elsewhere: an arrow dragged in the view
+  }
   // Only a text wider than the sample changes the minimum: an ordinary
   // value typed lays nothing out again.
   const QString measured = readableText();
@@ -534,10 +577,14 @@ void ReadableFieldBox::followText() {
 }
 
 int ReadableFieldBox::readableWidth() const {
-  if (m_edit == nullptr || m_edit->isHidden() || m_text.isEmpty()) {
+  if (m_edit == nullptr || m_edit->isHidden()) {
     return 0;
   }
-  return ListLineLayout::readableWidth(m_edit, readableText());
+  if (m_held != 0) {
+    return m_held;
+  }
+  const int value = m_text.isEmpty() ? 0 : ListLineLayout::readableWidth(m_edit, readableText());
+  return std::max(value, placeholderWidth(m_edit));
 }
 
 int ReadableFieldBox::formSpacing() const {
@@ -552,7 +599,9 @@ void ReadableFieldBox::setBeside(QWidget* widget, int spacing) {
 
 QSize ReadableFieldBox::minimumSizeHint() const {
   QSize size = QWidget::minimumSizeHint();
-  if (const int readable = readableWidth(); readable > 0) {
+  const int readable = readableWidth();
+  m_laidOut = readable;
+  if (readable > 0) {
     int beside = 0;
     if (m_beside != nullptr && !m_beside->isHidden()) {
       beside = std::max(m_beside->minimumSize().width(), m_beside->sizeHint().width()) + m_besideSpacing;

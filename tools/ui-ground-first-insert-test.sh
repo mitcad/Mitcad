@@ -74,6 +74,8 @@ message='plate:1 is grounded as the base. To free it, choose Unground in the Bro
 insert "Floating" messageBand state full --chrome=floating
 mkdir -p "$UI_CONFIG/Mitcad"
 printf '\n[documents]\ngroundFirstComponent=true\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
-insert "Docked" statusLabel text "$message" --chrome=docked
-ui_expect_log 'PB300_mount is the first occurrence; grounded by the preference' "Docked: the preference is on"
+if ui_layout_part docked; then
+  insert "Docked" statusLabel text "$message" --chrome=docked
+  ui_expect_log 'PB300_mount is the first occurrence; grounded by the preference' "Docked: the preference is on"
+fi
 ui_finish 'UI the first inserted component grounded, said once'

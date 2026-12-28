@@ -270,6 +270,19 @@ fn a_library_tool_goes_into_a_crib_and_follows_the_library_when_asked() {
     );
     assert_eq!(crib_tool(&design, 3)["status"], json!("crib_changed"));
 
+    // One field of the design's tool alone (mitcad#7226).
+    let done = command(
+        &mut other,
+        json!({"cmd": "cam_design_tool_update", "machine": "router", "numbers": [3],
+               "field": "diameter", "project": folder}),
+    );
+    assert_eq!(done["updated"], json!([3]));
+    let design = query(
+        &other,
+        json!({"query": "cam_design_tool_changes", "machine": "router", "project": folder}),
+    );
+    assert_eq!(crib_tool(&design, 3)["status"], json!("same"));
+
     // The stick-out given back to the library.
     command(
         &mut doc,
@@ -549,5 +562,136 @@ fn crib_groups_never_join_two_tools_of_one_machine_or_other_names() {
         )
         .contains("a machine holds a tool once")
     );
+    remove_temp(&project);
+}
+
+/// A copy of a default library gets what MitCad added to it since, chosen
+/// tools or all, and keeps its own tools and changes.
+#[test]
+fn a_copy_of_a_default_library_gets_the_new_default_tools() {
+    let project = unique_temp_dir("default-tools");
+    let folder = project.display().to_string();
+    let id = "mitcad-turning-metric";
+    let (_, shipped) = mitcad_model::cam::tool_library::DEFAULT_TOOL_LIBRARIES
+        .iter()
+        .find(|(i, _)| *i == id)
+        .unwrap();
+    // An older copy: its first tool renamed by the user, one bar without
+    // its smallest bore, one with it changed by the user, one without it
+    // whose stick-out the user changed, one tool not there yet, and a tool
+    // of the user's own.
+    let mut old: Value = serde_json::from_str(shipped).unwrap();
+    let tools = old["tools"].as_array_mut().unwrap();
+    let count = tools.len();
+    let bars: Vec<usize> = (0..count)
+        .filter(|i| tools[*i]["tool"].get("min_bore").is_some())
+        .collect();
+    assert!(bars.len() > 2 && !bars.contains(&0), "{bars:?}");
+    let name_of = |t: &Value| t["id"].as_str().unwrap().to_owned();
+    let (plain, edited) = (name_of(&tools[bars[0]]), name_of(&tools[bars[1]]));
+    let longer = name_of(&tools[bars[2]]);
+    tools[0]["tool"]["name"] = json!("Mine");
+    for bar in [bars[0], bars[2]] {
+        tools[bar]["version"] = json!(1);
+        tools[bar]["tool"]
+            .as_object_mut()
+            .unwrap()
+            .remove("min_bore");
+    }
+    tools[bars[2]]["tool"]["length"] = json!(77.0);
+    tools[bars[1]]["tool"]["min_bore"] = json!(99.0);
+    let mut own = tools[0].clone();
+    own["id"] = json!("t-my-own");
+    let missing = name_of(&tools.remove(1));
+    tools.push(own);
+    let dir = project
+        .join(mitcad_model::cam::library::PROJECT_LIBRARY_DIR)
+        .join(mitcad_model::cam::tool_library::TOOL_LIBRARIES_DIR);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{id}.json")), old.to_string()).unwrap();
+
+    let mut doc = machined();
+    let asked = json!({"query": "cam_default_tools", "library": "project", "project": folder,
+                       "file": id});
+    let offered = query(&doc, asked.clone())["tools"].clone();
+    let offered = offered.as_array().unwrap();
+    let ids: Vec<&str> = offered.iter().map(|t| t["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, [missing.as_str(), plain.as_str(), longer.as_str()]);
+    assert_eq!(offered[0]["changes"], Value::Null);
+    assert_eq!(field_names(&offered[1]), [("min_bore".to_owned(), false)]);
+    // Which the user changed is told.
+    let changed_here: Vec<&Value> = offered.iter().map(|t| &t["edited"]).collect();
+    assert_eq!(changed_here, [&json!(false), &json!(false), &json!(true)]);
+
+    // One of them, then the rest; then only the one the user changed is
+    // left, and it stays as it is until it is named.
+    let add = |tools: Value| {
+        let mut c = json!({"cmd": "cam_default_tools_add", "library": "project", "project": folder,
+                           "file": id});
+        if !tools.is_null() {
+            c["tools"] = tools;
+        }
+        c
+    };
+    let done = command(&mut doc, add(json!([plain])));
+    assert_eq!(
+        (&done["added"], &done["changed"]),
+        (&json!([]), &json!([plain]))
+    );
+    let done = command(&mut doc, add(Value::Null));
+    assert_eq!(
+        (&done["added"], &done["changed"]),
+        (&json!([missing]), &json!([]))
+    );
+    let version = done["version"].clone();
+    let left = query(&doc, asked.clone())["tools"].clone();
+    assert_eq!(left.as_array().unwrap().len(), 1, "{left}");
+    assert_eq!(left[0]["id"], json!(longer));
+    assert_eq!(command(&mut doc, add(Value::Null))["version"], version);
+    let kept = libraries(&doc, &folder)["libraries"][0]["tools"].clone();
+    let kept = kept.as_array().unwrap().iter().find(|t| t["id"] == longer);
+    assert_eq!(kept.unwrap()["tool"]["length"], json!(77.0));
+    let done = command(&mut doc, add(json!([longer])));
+    assert_eq!(done["changed"], json!([longer]));
+    assert_eq!(query(&doc, asked)["tools"], json!([]));
+    assert!(refused(&mut doc, add(json!([edited]))).contains("nothing new"));
+
+    let now = libraries(&doc, &folder)["libraries"][0]["tools"].clone();
+    let now = now.as_array().unwrap();
+    assert_eq!(now.len(), count + 1);
+    let get = |wanted: &str| now.iter().find(|t| t["id"] == wanted).unwrap();
+    assert_eq!(now[0]["tool"]["name"], "Mine");
+    assert_eq!(get(&edited)["tool"]["min_bore"], json!(99.0));
+    assert_eq!(get("t-my-own")["tool"]["name"], "Mine");
+    let shipped: Value = serde_json::from_str(shipped).unwrap();
+    let as_shipped = |wanted: &str| {
+        shipped["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == wanted)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        get(&plain)["tool"]["min_bore"],
+        as_shipped(&plain)["tool"]["min_bore"]
+    );
+    assert_eq!(
+        get(&missing)["tool"]["name"],
+        as_shipped(&missing)["tool"]["name"]
+    );
+
+    // Another library has no default tools.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_tool_library_put", "library": "project", "project": folder,
+               "id": "shop", "name": "Shop", "new": true}),
+    );
+    let none = query(
+        &doc,
+        json!({"query": "cam_default_tools", "library": "project", "project": folder, "file": "shop"}),
+    );
+    assert_eq!(none["tools"], json!([]));
     remove_temp(&project);
 }

@@ -14,11 +14,12 @@
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-render-glass-test.sh
-# check-all sources: tools/cli
+# check-all sources: tools/cli tools/ui-render-lib.sh
 
 UI_APP=${UI_APP:-$(cd "$(dirname "$0")/.." && pwd)/build/dev/app/mitcad}
 BUILD_DIR=$(cd "$(dirname "$UI_APP")/.." 2> /dev/null && pwd)
 source "$(dirname "$0")/ui-test-lib.sh"
+source "$(dirname "$0")/ui-render-lib.sh"
 
 CLI=${UI_CLI:-$BUILD_DIR/tools/cli/mitcad-cli}
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/mitcad-ui-render-glass.XXXXXX")
@@ -58,26 +59,12 @@ EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
-# brightness_after mark description: once the view's frames after the log
-# line <mark> reach all samples and stop coming, the brightness of what the
-# last one covers ("Render brightness view ...").
-brightness_after() {
-  local line last frames
-  for _ in $(seq 1 300); do
-    tail -n +$(($1 + 1)) "$UI_LOG" | grep -qE "^Render brightness view [0-9]+ samples $MITCAD_RENDER_SAMPLES: " && break
-    ui_crashed && ui_fail "$2: the app crashed"
-    sleep 0.2
-  done
-  last=-1
-  for _ in $(seq 1 20); do
-    frames=$(tail -n +$(($1 + 1)) "$UI_LOG" | grep -c "^Render brightness view ")
-    [ "$frames" = "$last" ] && break
-    last=$frames
-    sleep 1
-  done
-  line=$(tail -n +$(($1 + 1)) "$UI_LOG" | grep -E "^Render brightness view [0-9]+ samples $MITCAD_RENDER_SAMPLES: " | tail -1)
-  [ -n "$line" ] || ui_fail "$2: no frame with all $MITCAD_RENDER_SAMPLES samples"
-  sed -n 's/.*: \([0-9.]*\) over \([0-9]*\) pixels$/\1 \2/p' <<< "$line"
+# brightness_done description: once the view shows the render's last frame,
+# the brightness of what it covers into BRIGHTNESS and its pixels into PIXELS.
+brightness_done() {
+  render_done "$1"
+  read -r BRIGHTNESS PIXELS <<< "$(render_brightness)"
+  [ -n "$PIXELS" ] || ui_fail "$1: no brightness of the last frame logged"
 }
 
 ui_start_display
@@ -94,8 +81,8 @@ ui_step "View > Rendered"                ui_command "Rendered"
 ui_expect_new "Render worker ready: Cycles" "the worker runs Cycles" 30
 ui_expect_new ": 12 of 12 triangles turned to face outwards" "the inward triangles turned round"
 BODY=$(grep -oE "^Render mesh [^:]+: 12 of 12 triangles" "$UI_LOG" | tail -1 | sed 's/^Render mesh \([^:]*\):.*/\1/')
-read -r opaque _ <<< "$(brightness_after "$UI_MARK" "the cube rendered")"
-echo "ok   the cube rendered, brightness $opaque"
+brightness_done "the cube rendered"
+echo "     brightness $BRIGHTNESS"
 
 echo "--- Glass - Clear assigned while rendering"
 ui_step "select the cube's row"          ui_click_logged "$ROW"
@@ -110,9 +97,9 @@ ui_expect_new "Render material swap $BODY: default (transmission 0, opacity 1) -
   "the live material swap is logged"
 ui_expect_new "; mesh reused (the worker holds it)" "with the cube's mesh reused"
 ui_expect_new "changed $BODY;" "the worker changed the cube's material"
-applied=$(grep -n "changed $BODY;" "$UI_LOG" | tail -1 | cut -d: -f1)
-read -r live livePixels <<< "$(brightness_after "$applied" "the glass rendered")"
-echo "     live glass: brightness $live over $livePixels pixels"
+brightness_done "the glass rendered"
+live=$BRIGHTNESS
+echo "     live glass: brightness $live over $PIXELS pixels"
 ui_step "save (Ctrl+S)"                  ui_key ctrl+s
 ui_expect_log "Saved $FILE" "saved with the glass"
 
@@ -124,8 +111,9 @@ ui_step "fit (F6)"                       ui_key F6
 ui_mark
 ui_step "View > Rendered"                ui_command "Rendered"
 ui_expect_new "Render body $BODY: appearance glass_clear" "the cube goes as glass"
-read -r reopened reopenedPixels <<< "$(brightness_after "$UI_MARK" "the reopened glass rendered")"
-echo "     reopened glass: brightness $reopened over $reopenedPixels pixels"
+brightness_done "the reopened glass rendered"
+reopened=$BRIGHTNESS
+echo "     reopened glass: brightness $reopened over $PIXELS pixels"
 awk -v l="$live" -v r="$reopened" 'BEGIN {
   d = l - r; if (d < 0) d = -d
   exit !(l > 0.05 && r > 0.05 && d <= 0.3 * r + 0.02) }' ||

@@ -12,6 +12,8 @@
 //!   the cut (`initial`), the part, the material left at the end, the
 //!   rapids into the stock, the operations' first moves and the heights at
 //!   the place asked (`heights`).
+//!   The pieces the program leaves loose (`loose_pieces`, mitcad#7308) are
+//!   told beside the `problems`, not among them: they hold no post.
 //! - Within the session (`session` given) only the nodes changed since
 //!   the stock it last gave (`runs`, as `cam_simulate`'s frames).
 //!
@@ -32,14 +34,17 @@ use serde_json::{Value, json};
 use super::super::{Document, ModelError, invalid};
 use super::post_gate::GateChecks;
 use super::post_selection::PostSelection;
-use super::simulate::mesh_deviation;
-use super::tool_changes;
+use super::simulate::{loose_piece_json, part_deviation};
+use super::{table, tool_changes};
 use crate::cam::CamSetup;
 use crate::cam::engine::TriMesh;
 use crate::cam::engine::machine::{Bounds, FindingKind, PlacedFinding};
 use crate::cam::engine::playback::{self, DEFAULT_BUDGET, GougeCheck, GougeMove, Meant, Playback};
-use crate::cam::engine::stock::compare::{self, Comparison, PartDistance};
+use crate::cam::engine::stock::compare::{self, Following, PartDistance};
+use crate::cam::engine::stock::loose::{CutAway, MIN_LOOSE_AREA, loose_pieces};
+use crate::cam::engine::stock::tiles::Tiles;
 use crate::cam::engine::stock::{self as sim, HeightMap, MAX_NODES, RapidCut, finest_step};
+use crate::cam::engine::stop;
 use crate::cam::engine::tool::{Tool, ToolShape};
 use crate::cam::engine::turning::{self as turn, playback::TurnPlayback, stock::TurnStock};
 use crate::cam::engine::{
@@ -122,12 +127,16 @@ impl Chosen {
 /// a lathe setup's (a mill-turn's to come).
 enum Playing {
     Mill {
-        playback: Playback,
+        playback: Box<Playback>,
+        /// The stock last given.
         shown: Option<HeightMap>,
+        /// The tiles that changed with the last answer, and those that did
+        /// since the comparison last looked.
+        changed: Tiles,
         compared: Box<Compared>,
     },
     Turn {
-        playback: TurnPlayback,
+        playback: Box<TurnPlayback>,
         shown: Option<TurnStock>,
     },
 }
@@ -143,17 +152,33 @@ impl Playing {
     /// The stock at the place: the changes since the stock last given
     /// (`continued`), else whole (`heights`, or a lathe's radii); and the
     /// tip.
-    fn answer(&mut self, at: PlaybackAt, continued: bool, answer: &mut Value) -> [f64; 3] {
+    fn answer(
+        &mut self,
+        at: PlaybackAt,
+        continued: bool,
+        per_mm: f64,
+        answer: &mut Value,
+    ) -> [f64; 3] {
         match self {
             Playing::Mill {
-                playback, shown, ..
+                playback,
+                shown,
+                changed,
+                compared,
             } => {
-                let (map, tip) = playback.seek_partial(at.done, at.fraction);
+                changed.clear();
+                let (map, tip) = playback.show(at.done, at.fraction, changed);
                 match shown.as_ref().filter(|_| continued) {
-                    Some(before) => answer["runs"] = json!(map.runs_since(before)),
-                    None => answer["heights"] = json!(map.runs()),
+                    Some(before) => {
+                        answer["runs"] = json!(map.runs_since_within(before, changed, per_mm));
+                    }
+                    None => answer["heights"] = json!(map.runs_in(per_mm)),
                 }
-                *shown = Some(map);
+                match shown {
+                    Some(shown) => shown.take_tiles(map, changed),
+                    None => *shown = Some(map.clone()),
+                }
+                compared.since.mark(changed);
                 tip
             }
             Playing::Turn { playback, shown } => {
@@ -178,6 +203,14 @@ impl Playing {
         }
     }
 
+    /// The stock last given did not arrive: the next answer is whole.
+    fn forget_shown(&mut self) {
+        match self {
+            Playing::Mill { shown, .. } => *shown = None,
+            Playing::Turn { shown, .. } => *shown = None,
+        }
+    }
+
     fn shown(&self) -> bool {
         match self {
             Playing::Mill { shown, .. } => shown.is_some(),
@@ -193,30 +226,52 @@ struct Compared {
     frame: WorkFrame,
     /// The simulated operations' stock to leave, when they all agree.
     leftover: Option<f64>,
+    /// The tiles of the stock that changed since it was last compared.
+    since: Tiles,
     state: Option<CompareState>,
 }
 
 struct CompareState {
     part: PartDistance,
-    comparison: Comparison,
-    /// The classes last given and what they were against (leftover,
-    /// tolerance).
-    sent: Option<(f64, f64, Vec<u8>)>,
+    following: Following,
+    /// The classes were given with the last answer.
+    sent: bool,
 }
 
 impl Compared {
     fn forget_sent(&mut self) {
         if let Some(state) = &mut self.state {
-            state.sent = None;
+            state.sent = false;
         }
     }
 
     /// The `compare` of an answer: the classes (whole, or the changes
     /// since those last given when `continued`), the report, and Stock to
-    /// Model at the point asked.
-    fn answer(&mut self, asked: &PlaybackCompare, stock: &HeightMap, continued: bool) -> Value {
+    /// Model at the point asked. Canceled, nothing is kept of it: a half
+    /// measured part would be said to be cut right.
+    fn answer(
+        &mut self,
+        asked: &PlaybackCompare,
+        stock: &HeightMap,
+        continued: bool,
+    ) -> Result<Value, ModelError> {
         let Some(mesh) = &self.mesh else {
-            return json!({"part": false});
+            return Ok(json!({"part": false}));
+        };
+        if self.state.is_none() {
+            let part = PartDistance::new(mesh, stock.grid);
+            if stop::asked() {
+                return Err(ModelError::Cancelled);
+            }
+            let following = Following::new(&part, compare::REACH);
+            self.state = Some(CompareState {
+                part,
+                following,
+                sent: false,
+            });
+        }
+        let Some(state) = &mut self.state else {
+            return Err(ModelError::Cancelled);
         };
         let leftover = asked
             .leftover
@@ -228,30 +283,27 @@ impl Compared {
             .unwrap_or(compare::TOLERANCE);
         // Far enough to tell left from within whatever the leftover.
         let reach = compare::REACH.max(2.0 * leftover + tolerance + 1.0);
-        let state = self.state.get_or_insert_with(|| {
-            let part = PartDistance::new(mesh, stock.grid);
-            let comparison = Comparison::new(&part, reach);
-            CompareState {
-                part,
-                comparison,
-                sent: None,
-            }
-        });
-        state.comparison.update(&state.part, stock, reach);
-        let classes = state.comparison.classes(&state.part, leftover, tolerance);
+        let runs = state.following.follow(
+            &state.part,
+            stock,
+            reach,
+            (leftover, tolerance),
+            &self.since,
+        );
+        if stop::asked() {
+            self.state = None;
+            return Err(ModelError::Cancelled);
+        }
+        self.since.clear();
         let mut out = json!({"part": true, "leftover": leftover, "tolerance": tolerance,
                              "accuracy": compare::accuracy(&stock.grid)});
-        match state
-            .sent
-            .as_ref()
-            .filter(|(l, t, _)| continued && *l == leftover && *t == tolerance)
-        {
-            Some((_, _, before)) => {
-                out["runs"] = json!(compare::class_runs_since(&classes, before))
+        match runs.filter(|_| continued && state.sent) {
+            Some(runs) => out["runs"] = json!(runs),
+            None => {
+                out["classes"] = json!(compare::class_runs(state.following.classes()));
             }
-            None => out["classes"] = json!(compare::class_runs(&classes)),
         }
-        let report = state.comparison.report(&state.part, leftover, tolerance);
+        let report = state.following.report(&state.part);
         let frame = self.frame;
         let place = |t: &Option<sim::Thickness>| {
             t.as_ref()
@@ -280,8 +332,8 @@ impl Compared {
                 "beyond_reach": reading.is_some_and(|d| d >= reach - 1e-9),
             });
         }
-        state.sent = Some((leftover, tolerance, classes));
-        out
+        state.sent = true;
+        Ok(out)
     }
 }
 
@@ -320,6 +372,11 @@ pub trait CamPlaybackCommands<K: Kernel> {
 
 impl<K: Kernel> CamPlaybackCommands<K> for Document<K> {
     fn cam_playback_json(&self, query: &PlaybackQuery) -> Result<Value, ModelError> {
+        // The first comparison reads the whole part: Cancel stops it.
+        let asking = self
+            .monitor()
+            .cloned()
+            .map(|monitor| std::sync::Arc::new(move || monitor.is_cancelled()) as stop::Asking);
         self.with_playback_session(query, |session| {
             let moves = session.playing.moves();
             let at = query.at.unwrap_or(PlaybackAt {
@@ -335,7 +392,11 @@ impl<K: Kernel> CamPlaybackCommands<K> for Document<K> {
                 answer["full"] = json!(true);
                 answer
             };
-            let tip = session.playing.answer(at, continued, &mut answer);
+            let per_mm = query
+                .per_mm
+                .filter(|p| (1.0..=1e6).contains(p))
+                .unwrap_or(sim::MICRONS);
+            let tip = session.playing.answer(at, continued, per_mm, &mut answer);
             if let Playing::Mill {
                 shown: Some(stock),
                 compared,
@@ -343,15 +404,24 @@ impl<K: Kernel> CamPlaybackCommands<K> for Document<K> {
             } = &mut session.playing
             {
                 match &query.compare {
-                    Some(asked) => answer["compare"] = compared.answer(asked, stock, continued),
+                    Some(asked) => {
+                        let _stop = stop::stop_when(asking);
+                        match compared.answer(asked, stock, continued) {
+                            Ok(said) => answer["compare"] = said,
+                            Err(e) => {
+                                session.playing.forget_shown();
+                                return Err(e);
+                            }
+                        }
+                    }
                     None => compared.forget_sent(),
                 }
             }
             answer["at"] =
                 json!({"done": at.done.min(moves), "fraction": at.fraction.clamp(0.0, 1.0)});
             answer["tip"] = json!(tip);
-            answer
-        })
+            Ok(answer)
+        })?
     }
 }
 
@@ -589,6 +659,9 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
                     .as_ref()
                     .is_some_and(|m| m.enter(done, total).is_err()))
         };
+        // The setup's whole stock, whose outline holds what reaches it
+        // (mitcad#7308), when earlier operations cut it first.
+        let whole = before.is_some().then(|| initial.clone());
         if let Some((earlier, _)) = &before {
             playback::cut_program(earlier, &mut initial, going_on)
                 .map_err(|_| ModelError::Cancelled)?;
@@ -604,13 +677,13 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
             None
         } else {
             Some(
-                self.cam_work_mesh(&bodies, sf, mesh_deviation(&grid))
+                self.cam_part_mesh(&bodies, sf, part_deviation(&grid))
                     .map_err(invalid)?,
             )
         };
         // The part at every copy of the stock (PT1).
-        let shifts = self.cam_stock_shifts(setup, sf).map_err(invalid)?;
-        let part_mesh = part_mesh.map(|mesh| super::patterns::shifted_mesh(&mesh, &shifts));
+        let places = self.cam_stock_places(setup, sf).map_err(invalid)?;
+        let part_mesh = part_mesh.map(|mesh| super::patterns::placed_mesh(&mesh, &places));
         let part = part_mesh
             .as_ref()
             .map(|mesh| HeightMap::top_of_mesh(grid, initial.bottom, mesh));
@@ -624,6 +697,39 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
                 .map_err(|_| ModelError::Cancelled)?;
         let names: Vec<String> = program.operations.iter().map(|o| o.name.clone()).collect();
         playback.name_rapid_cuts(&names);
+
+        // The pieces with nothing holding them at the end; with some, the
+        // stock after each operation tells which one freed them.
+        let whole = whole.as_ref().unwrap_or(&initial);
+        let mut loose = loose_pieces(whole, &playback.end, MIN_LOOSE_AREA);
+        if !loose.is_empty() {
+            let mut cut_away = CutAway::new(whole);
+            cut_away.before(&initial);
+            let mut done = 0;
+            for (k, op) in program.operations.iter().enumerate() {
+                if !op.toolpath.moves.is_empty() {
+                    done += op.toolpath.moves.len();
+                    cut_away.after(k, playback.seek(done));
+                }
+            }
+            cut_away.name(whole, &program, &mut loose);
+        }
+        let loose: Vec<Value> = loose
+            .iter()
+            .map(|piece| {
+                let mut value = loose_piece_json(piece);
+                if let Some(k) = piece.operation {
+                    value["operation"] = json!(ids[k]);
+                    // The operation's last move in the program.
+                    let moves = program.operations[k].toolpath.moves.len();
+                    value["index"] = json!(playback.index_of(k, moves.saturating_sub(1)));
+                    if let Some(copy) = copies[k] {
+                        value["copy"] = json!(copy);
+                    }
+                }
+                value
+            })
+            .collect();
 
         // The operations' first moves in the program.
         let mut operations = Vec::new();
@@ -682,7 +788,23 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
         let alone = self
             .cam_rapid_cuts_alone(setup, sf, &program)
             .map_err(invalid)?;
-        let problems = problems_json(&playback, &program, &ids, &findings, &collisions, &alone);
+        // A Deburr from below that goes into the machine's table: never read
+        // from its fingerprint, as a table is moved without it.
+        let stock_box = Bounds {
+            min: sf.stock_min,
+            max: sf.stock_max,
+        };
+        let dives = run.machine.map_or_else(Vec::new, |machine| {
+            table::dives(machine, setup, &stock_box, &program)
+        });
+        let problems = problems_json(
+            &playback,
+            &program,
+            &ids,
+            &findings,
+            (&collisions, &dives),
+            &alone,
+        );
         // A rack changer's own moves, from the posted program (mitcad#6620).
         let changes = self
             .cam_simulated_changes(setup, &run, sf, &program, &placed, &operations)
@@ -705,6 +827,7 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
             "initial": initial.runs(),
             "rapid_cuts": rapid_cuts,
             "problems": problems,
+            "loose_pieces": loose,
             "removed": playback.removed,
             "keyframes": {"count": keyframes, "interval": interval, "bytes": playback.keyframe_bytes()},
         });
@@ -716,8 +839,9 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
         let leftover = self.cam_leftover(setup, &ids);
         header["leftover"] =
             json!({"value": leftover.unwrap_or(0.0), "agreed": leftover.is_some()});
-        // The setup's Stock Material, for the stock's look (S6-4).
-        header["material"] = json!(setup.stock_material);
+        // The setup's Stock Material, for the stock's look (S6-4): the
+        // material's own appearance (mitcad#7215); null without one.
+        header["material"] = self.cam_stock_look(setup);
         if let Some(part) = &part {
             header["part"] = json!(part.runs());
             let spacing = program
@@ -733,12 +857,14 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
             key,
             id: NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
             playing: Playing::Mill {
-                playback,
+                playback: Box::new(playback),
                 shown: None,
+                changed: Tiles::none(&grid),
                 compared: Box::new(Compared {
                     mesh: part_mesh,
                     frame: sf.frame,
                     leftover,
+                    since: Tiles::none(&grid),
                     state: None,
                 }),
             },
@@ -946,7 +1072,11 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
         if tool.shape.is_turning() {
             return None;
         }
-        if let Some(own) = tool.holder.as_deref().and_then(|n| self.cam_own_holder(n)) {
+        if let Some(own) = tool
+            .holder
+            .as_deref()
+            .and_then(|n| self.cam_own_holder(n, None))
+        {
             return SpindleModel::from_holder(&own.name, &own.outline);
         }
         let holder = tool.library_holder()?.ok()?;
@@ -1064,7 +1194,7 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
             key,
             id: NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
             playing: Playing::Turn {
-                playback,
+                playback: Box::new(playback),
                 shown: None,
             },
             header,
@@ -1082,8 +1212,8 @@ const GOUGE_GAP: usize = 10;
 /// machine check's findings at their moves (the spindle speed at the
 /// operation's first), the shank, holder or spindle running into the
 /// stock as cut (S5-2), a rapid that cuts the uncut stock when its
-/// operation runs on its own (LK0). Each: `kind` (rapid, gouge, spindle,
-/// feed, travel, zone, holder, fixture (FX2), alone; a rack changer's
+/// operation runs on its own (LK0). Each: `kind` (rapid, gouge,
+/// spindle, feed, travel, zone, holder, fixture (FX2), table, alone; a rack changer's
 /// `tool_change` is added after, `tool_changes`), `message` in words, `operation` (id), `move` (in its
 /// operation), `index` and `last` (the program's moves it spans), `at`
 /// (work coordinates, when known) and `depth` (mm, rapids and gouges).
@@ -1092,7 +1222,7 @@ fn problems_json(
     program: &crate::cam::engine::Program,
     ids: &[u32],
     findings: &[PlacedFinding],
-    collisions: &[Collision],
+    (collisions, dives): (&[Collision], &[table::Dive]),
     alone: &[RapidCut],
 ) -> Vec<Value> {
     let name = |op: usize| program.operations.get(op).map_or("", |o| o.name.as_str());
@@ -1238,6 +1368,24 @@ fn problems_json(
             c.move_index,
             (index, index),
             Some(c.at),
+            None,
+        );
+    }
+    for &(op, move_index, at) in dives {
+        let Some(index) = playback.index_of(op, move_index) else {
+            continue;
+        };
+        add(
+            3,
+            "table",
+            format!(
+                "{}: the tool goes into the machine's table as it is placed: raise the part.",
+                name(op)
+            ),
+            op,
+            move_index,
+            (index, index),
+            Some(at),
             None,
         );
     }

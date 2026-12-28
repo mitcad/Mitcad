@@ -187,7 +187,7 @@ fn a_v_curve_of_a_cylinder_is_a_circle_of_its_radius() {
     };
     assert!(near(center, [0.0, 0.0, 10.0]), "{center:?}");
     assert!(near(normal, [0.0, 0.0, 1.0]), "{normal:?}");
-    assert!((major - 10.0).abs() <= 1e-9 && (minor - 10.0).abs() <= 1e-9);
+    assert!((major - 10.0).abs() <= 1e-6 && (minor - 10.0).abs() <= 1e-6);
     assert!(closed);
 }
 

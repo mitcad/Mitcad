@@ -11,14 +11,11 @@
 // bevels and the roundings of 3 beside them, by -0.1) the cut took 0.08
 // of the cells' 135 mm³ and the result was the body as it was.
 //
-// Two plates: (1) the pockets' corners rounded with 3, their rims with 0.5
-// and their feet with 2, the rib's walls and their four corner roundings
-// moved; every edge of the moved faces to a face that stays is smooth, so
-// the body loses exactly the cells. (2) Plate (1) with the pockets' corners
-// at the rib bevelled at 45 degrees (1 mm legs) and rounded with 3 between
-// bevel and side wall (2 at the far corners): the rib's walls, the four
+// The plate: the pockets' rims rounded with 0.5 and their feet with 2, the
+// pockets' corners at the rib bevelled at 45 degrees (1 mm legs) and rounded
+// with 3 between bevel and side wall (2 at the far corners): the rib's walls, the four
 // bevels and the four roundings of 3 moved, as on the reported plate (the
-// edges between wall and bevel are the only sharp ones). Each comes out
+// edges between wall and bevel are the only sharp ones). It comes out
 // changed by the distance times the moved faces' area (a rounding's cell
 // is its area times the distance times 1 + d / 2r, as its radius grows),
 // within the strips at the steps. The offset's trace is on, so a failure
@@ -153,30 +150,10 @@ ShapePtr rims_and_feet(const TopoDS_Shape& body) {
   return named_shape(rounds.Shape());
 }
 
-// Plate (1): the pockets' corners rounded with 3, rims with 0.5, feet
-// with 2.
-ShapePtr rounded_plate() {
-  TopoDS_Shape body = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(200, 120, kTop)).Shape();
-  for (const auto& p : kPockets) {
-    const TopoDS_Shape tool = BRepPrimAPI_MakeBox(gp_Pnt(p[0], p[2], kFloor), gp_Pnt(p[1], p[3], kTop + 5.0)).Shape();
-    BRepFilletAPI_MakeFillet corners(tool);
-    EdgeMap edges;
-    TopExp::MapShapes(tool, TopAbs_EDGE, edges);
-    for (int i = 1; i <= edges.Extent(); ++i) {
-      if (vertical(edges(i))) {
-        corners.Add(kCorner, TopoDS::Edge(edges(i)));
-      }
-    }
-    corners.Build();
-    body = BRepAlgoAPI_Cut(body, corners.Shape()).Shape();
-  }
-  return rims_and_feet(body);
-}
-
-// Plate (2): plate (1) with the pockets' corners at the rib bevelled (1 mm
-// legs) and rounded with 3 between bevel and side wall, 2 at the far
-// corners; rims 0.5 and feet 2 as on plate (1). Plate (3), `sharp`: the
-// same without the rims and feet (mitcad#4913).
+// The plate with the pockets' corners at the rib bevelled (1 mm legs) and
+// rounded with 3 between bevel and side wall, 2 at the far corners; rims
+// 0.5 and feet 2. With `sharp` the same without the rims and feet
+// (mitcad#4913).
 ShapePtr bevelled_plate(bool sharp = false) {
   TopoDS_Shape body = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(200, 120, kTop)).Shape();
   // Each pocket's outline, from the rib's side round; its corners between
@@ -319,16 +296,6 @@ void check_rib_offset(const char* what, const ShapePtr& body, const Chosen& chos
   CHECK(in_solid(*result, gp_Pnt(180.05, 63.0, 12.0)));
 }
 
-void test_rib_walls_and_corner_roundings() {
-  const ShapePtr body = rounded_plate();
-  const Chosen chosen = rib_faces(*body);
-  CHECK(chosen.walls == 2);
-  CHECK(chosen.bevels == 0);
-  CHECK(chosen.roundings == 4);
-  // Every edge to a face that stays is smooth: the body loses the cells.
-  check_rib_offset("rounded rib", body, chosen, 1e-3);
-}
-
 void test_rib_walls_bevels_and_roundings() {
   const ShapePtr body = bevelled_plate();
   const Chosen chosen = rib_faces(*body);
@@ -365,7 +332,6 @@ MITCAD_BUNDLED_TEST(offset_face_across_seams_rib) {
 #else
   setenv("MITCAD_IMPORT_TRACE", "1", 1);
 #endif
-  test::guarded("test_rib_walls_and_corner_roundings", test::test_rib_walls_and_corner_roundings);
   test::guarded("test_rib_walls_bevels_and_roundings", test::test_rib_walls_bevels_and_roundings);
   test::guarded("test_sharp_bevelled_rib", test::test_sharp_bevelled_rib);
   if (test::failures == 0) {

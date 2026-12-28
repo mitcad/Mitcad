@@ -5,7 +5,7 @@
 # check-all sources: app/framework/CommandSession.cpp app/commands/ExtrudeCommands.cpp app/commands/PatternCommands.cpp
 # check-all sources: tools/ui-scripts/ctrl-hides-preview-off.mitcad-ui tools/ui-scripts/ctrl-hides-preview.json tools/cli
 # Hold Ctrl to hide the preview turned off (mitcad#4357, GitHub
-# mitcad/Mitcad#1447), Preferences › General, through the real UI, the
+# mitcad/Mitcad#1447), Preferences › Design, through the real UI, the
 # input script tools/ui-scripts/ctrl-hides-preview-off.mitcad-ui on the
 # design of the Ctrl hold's own test (tools/ui-scripts/ctrl-hides-preview.json):
 # turned off and kept in the settings; in a new Extrude and in a Mirror,

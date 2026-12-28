@@ -14,10 +14,11 @@ use crate::analysis::EndCone;
 use crate::kernel::{Axis, Cylinder, Kernel};
 use crate::thread_mates::ResolvedThread;
 use crate::topo::{FaceName, RoleKey};
+use crate::transform::Transform;
 use mitcad_vec3::{add_scaled, distance, dot, sub, unit};
 
 /// How far two places along an axis may be apart and still be one, mm.
-const NEAR: f64 = 1e-3;
+pub(super) const NEAR: f64 = 1e-3;
 
 /// An end of a threaded span, by places along the thread's axis.
 #[derive(Debug, Clone, Copy)]
@@ -176,29 +177,44 @@ pub(super) fn settle<K: Kernel>(kernel: &K, shape: &K::Shape, thread: &mut Resol
 }
 
 /// Ends a cosmetic thread a design elsewhere gave where a feature after it
-/// cut its face `faces` shorter: from the body as it came in, `made`, to
-/// `now`. The thread was not moved.
+/// cut its face shorter: from the body as it came in, `made`, with the thread
+/// `before`, to `now`, where `moved` took it since.
 pub(super) fn cut_short<K: Kernel>(
     kernel: &K,
     (made, now): (&K::Shape, &K::Shape),
-    faces: &[FaceName],
+    (before, moved): (&ResolvedThread, &Transform),
     thread: &mut ResolvedThread,
 ) {
     let Some(direction) = unit(sub(thread.end, thread.start)).filter(|_| !thread.tapers) else {
+        return;
+    };
+    let Some(direction_before) = unit(sub(before.end, before.start)) else {
         return;
     };
     let axis = Axis {
         origin: thread.start,
         direction,
     };
-    let along = |shape: &K::Shape| {
-        let faces = pieces_on(kernel, shape, faces);
-        kernel.faces_along(shape, &faces, &axis).ok().flatten()
+    let axis_before = Axis {
+        origin: before.start,
+        direction: direction_before,
     };
-    let (Some(was), Some(is)) = (along(made), along(now)) else {
+    let along = |shape: &K::Shape, faces: &[FaceName], axis: &Axis| {
+        let faces = pieces_on(kernel, shape, faces);
+        kernel.faces_along(shape, &faces, axis).ok().flatten()
+    };
+    let (Some(was), Some(is)) = (
+        along(made, &before.on, &axis_before),
+        along(now, &thread.on, &axis),
+    ) else {
         return;
     };
     let place = |point: [f64; 3]| dot(sub(point, axis.origin), direction);
+    // Where the ends of the face as it was are now.
+    let was = was.map(|at| {
+        let end = add_scaled(axis_before.origin, direction_before, at);
+        place(moved.apply_point(end))
+    });
     let (low, high) = (is[0], is[1]);
     if low > was[0] + NEAR && low > place(thread.reach_start) + NEAR && low < place(thread.end) {
         let start = low.max(0.0);

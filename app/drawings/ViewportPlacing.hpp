@@ -7,8 +7,9 @@
 // viewport's frame on the sheet from its window, scale and place, a window
 // fitted into a frame, and the frame's resize handles. A model point p lies
 // on the sheet at place + (p - middle) × scale × mm per unit, `middle` the
-// window's middle (core/model-api/src/reference/drafting.md, "2D drafting: the model
-// space on a sheet"). Plain Qt Core: app.unit tests it.
+// window's middle, turned about the place as the view is (mitcad#6837;
+// core/model-api/src/reference/drafting.md, "2D drafting: the model space on
+// a sheet"). Plain Qt: app.unit tests it.
 
 #include <optional>
 
@@ -20,6 +21,7 @@
 #include <QPointF>
 #include <QRectF>
 #include <QString>
+#include <QTransform>
 
 namespace mitcad::drawings {
 
@@ -27,7 +29,9 @@ namespace mitcad::drawings {
 // label): "fit" first, labelled `fitLabel`, then 1:1, 1:2, 1:5, 1:10, 1:20,
 // 1:50, 1:100, 1:200, 1:500, 1:1000, 2:1 and 5:1. Any other ratio is typed
 // (the drop-down is editable, as a view's Scale is).
-QList<QPair<QString, QString>> viewportScaleChoices(const QString& fitLabel);
+// `sheetLabel` (The Sheet's (1:2), mitcad#6965) adds "sheet", the sheet's
+// scale followed as it changes, after Fit; empty where there is none.
+QList<QPair<QString, QString>> viewportScaleChoices(const QString& fitLabel, const QString& sheetLabel = QString());
 
 // A ratio as drawings write it: "1:10" for 0.1, "2:1" for 2, "1:2.5" for
 // 0.4; empty for a ratio that is not positive.
@@ -50,15 +54,21 @@ double millimetresPerUnit(const QJsonObject& units);
 
 // Where a model space viewport lies: its window of the model space (the
 // drawing's unit), its scale (sheet millimetres per model millimetre:
-// 0.1 is 1:10) and its place (the frame's middle, sheet millimetres).
+// 0.1 is 1:10), its place (the frame's middle, sheet millimetres) and how
+// far the view is turned, degrees counter-clockwise (quarter turns).
 struct ViewportPlacement {
   QRectF window;
   double scale = 0.0;
   QPointF place;
+  double rotation = 0.0;
 };
 
+// Whether a view turned by `rotation` degrees is as wide as its window is
+// high.
+bool viewportSidesSwapped(double rotation);
+
 // Its frame on the sheet: the window times scale × mm per unit, about the
-// place.
+// place, turned with the view.
 QRectF viewportFrame(const QRectF& window, double scale, double mmPerUnit, const QPointF& place);
 QRectF viewportFrame(const ViewportPlacement& placement, double mmPerUnit);
 
@@ -66,6 +76,14 @@ QRectF viewportFrame(const ViewportPlacement& placement, double mmPerUnit);
 // the largest scale at which the window fits the frame, its place the
 // frame's middle. A scale of 0 for a window or a frame of no size.
 ViewportPlacement fittedViewport(const QRectF& window, const QRectF& frame, double mmPerUnit);
+
+// The map of the model space onto the sheet for a viewport at `placement`,
+// `k` sheet millimetres to a unit.
+QTransform viewportTransform(const ViewportPlacement& placement, double k);
+
+// How far the window moves, in model units, for the model to follow a drag
+// by `dragged` sheet millimetres, `k` sheet millimetres to a unit.
+QPointF viewportPan(const QPointF& dragged, double rotation, double k);
 
 // A model point on the sheet, and a sheet point in the model space, for a
 // viewport at `placement`.

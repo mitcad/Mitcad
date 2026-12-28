@@ -8,7 +8,8 @@
 # design, which gets a change of its own, and opens plate and bracket in
 # windows of their own. Then, with the guard refusing:
 #   1. File > Open... (the command), This computer, Browse, gear.mitcad:
-#      "Could not open" with the refusal, no window more, the untitled
+#      "Could not open" with the refusal in an open's own words
+#      (mitcad#7468: free memory, no smaller steps), no window more, the untitled
 #      design's change kept.
 #   2. The same from Open's shortcut (Ctrl+O).
 #   3. Open in the current window, from plate's window: plate stays.
@@ -46,10 +47,11 @@ wait-log '^Open dialog: chose browse$' 10
 focus-dialog '^Open$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/gear.mitcad"
-sleep 300
 key Return
+# (The refusal's figures in the log, mitcad#7468.)
+wait-log '^MemoryGuard: refused=.+measured=.+command memory limit' 60
 wait-log '^Could not open .*gear\.mitcad:' 60
-wait-log 'ran out of memory' 10
+wait-log 'opening the design ran out of memory at .*restart MitCad, then try again' 10
 focus-dialog '^MitCad$' 30
 key Return
 focus-main
@@ -70,10 +72,9 @@ wait-log '^Open dialog: chose browse$' 10
 focus-dialog '^Open$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/gear.mitcad"
-sleep 300
 key Return
 wait-log '^Could not open .*gear\.mitcad:' 60
-wait-log 'ran out of memory' 10
+wait-log 'opening the design ran out of memory at .*restart MitCad, then try again' 10
 focus-dialog '^MitCad$' 30
 key Return
 focus-main
@@ -96,10 +97,9 @@ wait-log '^Open dialog: chose browse$' 10
 focus-dialog '^Open$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/gear.mitcad"
-sleep 300
 key Return
 wait-log '^Could not open .*gear\.mitcad:' 60
-wait-log 'ran out of memory' 10
+wait-log 'opening the design ran out of memory at .*restart MitCad, then try again' 10
 focus-dialog '^MitCad$' 30
 key Return
 focus-main

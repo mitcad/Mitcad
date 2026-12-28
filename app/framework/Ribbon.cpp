@@ -23,6 +23,7 @@
 #include <QCoreApplication>
 #include <QComboBox>
 #include <QCursor>
+#include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QEnterEvent>
@@ -138,6 +139,10 @@ const QString kSimPump = QStringLiteral("SIMULATE_PUMP");
 const QString kSimAirflow = QStringLiteral("SIMULATE_AIRFLOW");
 // Fatigue (mitcad#6150): a static study's loads repeated, after Nonlinear.
 const QString kSimFatigue = QStringLiteral("SIMULATE_FATIGUE");
+// Drop Test (mitcad#7011): a fall or a knock in time, after Fatigue.
+const QString kSimDrop = QStringLiteral("SIMULATE_DROP");
+// Vibration (mitcad#6852): how strongly the bodies shake, after Drop Test.
+const QString kSimVibration = QStringLiteral("SIMULATE_VIBRATION");
 // The tabs' data: the index of their page.
 constexpr int kSolidPage = 0;
 constexpr int kSketchPage = 1;
@@ -186,6 +191,12 @@ constexpr int kSimFatiguePage = 28;
 // on; a page after the Simulate tabs'.
 const QString kSketchMode = QStringLiteral("SKETCH MODE");
 constexpr int kSketchModePage = 29;
+// The Drop Test tab (mitcad#7011): a page after Sketch Mode's, its tab after
+// Fatigue in the bar.
+constexpr int kSimDropPage = 30;
+// The Vibration tab (mitcad#6852): the last page, its tab after Drop Test in
+// the bar.
+constexpr int kSimVibrationPage = 31;
 // The tabs of a mode (a sketch, a drawing, the Render workspace): their
 // names in the accent colour.
 bool isModeTab(int page) {
@@ -276,6 +287,10 @@ const QString& tabName(int page) {
     return kSimAirflow;
   case kSimFatiguePage:
     return kSimFatigue;
+  case kSimDropPage:
+    return kSimDrop;
+  case kSimVibrationPage:
+    return kSimVibration;
   default:
     return kSolid;
   }
@@ -350,6 +365,12 @@ int modelPage(const QString& tab) {
   }
   if (tab == kSimFatigue) {
     return kSimFatiguePage;
+  }
+  if (tab == kSimDrop) {
+    return kSimDropPage;
+  }
+  if (tab == kSimVibration) {
+    return kSimVibrationPage;
   }
   return kSolidPage;
 }
@@ -1834,6 +1855,9 @@ private:
 // A command button's short label (CommandDef::shortLabel, mitcad#1936),
 // empty for its name.
 const char* const kShortLabelProperty = "mitcadShortLabel";
+// The labels a button with a stand-in (CommandDef::standIn, mitcad#6426)
+// shows, its own first: it is as wide in every state as the widest needs.
+const char* const kStandInLabelsProperty = "mitcadStandInLabels";
 // A button of the toolbar panel, whose icon is drawn with the thin outline
 // (commandButtonIcon, mitcad#2092).
 const char* const kThinOutlineProperty = "mitcadThinOutline";
@@ -1855,9 +1879,36 @@ QFont ribbonLabelFont(const QFont& base) {
 // half icons of `iconPixels`, in `font` (ribbonLabelFont).
 QString shownButtonLabel(const QToolButton* button, const QFont& font, int iconPixels) {
   const QAction* action = button->defaultAction();
+  // An action's own short label first: a renamed command's
+  // (CommandRegistry::rename, mitcad#6725).
+  const QString own = action != nullptr ? action->property(kRibbonActionShortLabel).toString() : QString();
   const QString label = ribbonButtonLabel(action != nullptr ? action->text() : button->text(),
-                                          button->property(kShortLabelProperty).toString());
+                                          own.isEmpty() ? button->property(kShortLabelProperty).toString() : own);
   return QFontMetrics(font).elidedText(label, Qt::ElideRight, ribbonLabelWidthLimit(iconPixels));
+}
+
+// The room at a stand-in's label's sides, both together: less than a
+// usual label's, so that a word a little longer than the button's own keeps
+// its width (mitcad#6426: Cancel in Solve's button).
+constexpr int kStandInLabelRoom = 4;
+
+// The width a command button's label takes with `room` at its sides, both
+// together. A button with a stand-in (kStandInLabelsProperty, mitcad#6426)
+// takes the widest its labels need, the same whichever it shows, each
+// elided as the shown one is.
+int labelRoom(const QToolButton* button, const QFont& font, int iconPixels, int room) {
+  const QFontMetrics metrics(font);
+  const QStringList labels = button->property(kStandInLabelsProperty).toStringList();
+  if (labels.isEmpty()) {
+    return metrics.horizontalAdvance(shownButtonLabel(button, font, iconPixels)) + room;
+  }
+  const int limit = ribbonLabelWidthLimit(iconPixels);
+  int widest = 0;
+  for (qsizetype i = 0; i < labels.size(); ++i) {
+    const int label = metrics.horizontalAdvance(metrics.elidedText(labels.at(i), Qt::ElideRight, limit));
+    widest = std::max(widest, label + (i == 0 ? room : std::min(room, kStandInLabelRoom)));
+  }
+  return widest;
 }
 
 // A command button of the Classic presentation (Docked): Qt's tool button,
@@ -1887,7 +1938,11 @@ public:
     if (m_labelShown) {
       const QFontMetrics metrics(option.font);
       const QSize text = metrics.size(Qt::TextSingleLine | Qt::TextShowMnemonic, option.text);
-      width = std::max(width, text.width() + metrics.horizontalAdvance(QLatin1Char(' ')) * 2);
+      const int room = metrics.horizontalAdvance(QLatin1Char(' ')) * 2;
+      // As wide in every state with a stand-in (mitcad#6426).
+      width = std::max(width, property(kStandInLabelsProperty).isValid()
+                                  ? labelRoom(this, option.font, iconSize().width(), room)
+                                  : text.width() + room);
       height += 4 + text.height();
     }
     option.rect.setSize(QSize(width, height));
@@ -2017,6 +2072,12 @@ QString shortLabelOf(const CommandDef* def, const QString& id) {
     return def->shortLabel;
   }
   return defaultShortLabel(def != nullptr ? def->id : id);
+}
+
+// The short label of a stand-in on the button of `own` (mitcad#6426): the
+// button's own word for it, else the command's.
+QString standInLabelOf(const CommandDef& own, const CommandDef* standIn, const QString& id) {
+  return own.standInLabel.isEmpty() ? shortLabelOf(standIn, id) : own.standInLabel;
 }
 
 // Closes the open popups: a row's menu, the group menu and its submenus.
@@ -2379,6 +2440,7 @@ namespace {
     QT_TRANSLATE_NOOP("RibbonName", "Constraints"), QT_TRANSLATE_NOOP("RibbonName", "Finish Sketch"),
     QT_TRANSLATE_NOOP("RibbonName", "Place"), QT_TRANSLATE_NOOP("RibbonName", "Timber"),
     QT_TRANSLATE_NOOP("RibbonName", "Connect"), QT_TRANSLATE_NOOP("RibbonName", "Output"),
+    QT_TRANSLATE_NOOP("RibbonName", "Piping"),
     QT_TRANSLATE_NOOP("RibbonName", "Close Drawing"), QT_TRANSLATE_NOOP("RibbonName", "Geometry"),
     QT_TRANSLATE_NOOP("RibbonName", "Dimensions"), QT_TRANSLATE_NOOP("RibbonName", "Text"),
     QT_TRANSLATE_NOOP("RibbonName", "Symbols"), QT_TRANSLATE_NOOP("RibbonName", "Tables"),
@@ -2428,12 +2490,18 @@ namespace {
     // Print Strength's tab (mitcad#5986).
     QT_TRANSLATE_NOOP("RibbonName", "Print Strength"),
     // The flow studies' tabs (mitcad#6074).
-    QT_TRANSLATE_NOOP("RibbonName", "Aerodynamics"), QT_TRANSLATE_NOOP("RibbonName", "Propeller"),
-    QT_TRANSLATE_NOOP("RibbonName", "Pump"), QT_TRANSLATE_NOOP("RibbonName", "Airflow"),
-    // Aerodynamics' Test Flight and Flight Modes (mitcad#6077).
+    //: The Simulate workspace's tab of studies of how a fixed-wing aircraft flies: the aircraft, one or in general.
+    QT_TRANSLATE_NOOP("RibbonName", "Aircraft"),
+    QT_TRANSLATE_NOOP("RibbonName", "Propeller"),
+    QT_TRANSLATE_NOOP("RibbonName", "Pump"), QT_TRANSLATE_NOOP("RibbonName", "External Flow"),
+    // Aircraft's Test Flight and Flight Modes (mitcad#6077).
     QT_TRANSLATE_NOOP("RibbonName", "Flight"),
     // The Fatigue tab (mitcad#6150).
     QT_TRANSLATE_NOOP("RibbonName", "Fatigue"),
+    //: The Simulate workspace's tab: a design's drop test, a fall on a floor or a knock.
+    QT_TRANSLATE_NOOP("RibbonName", "Drop Test"),
+    // The Vibration tab and its group (mitcad#6852).
+    QT_TRANSLATE_NOOP("RibbonName", "Vibration"),
     // The drawing's Model tab's own tab and its groups (mitcad#5348).
     QT_TRANSLATE_NOOP("RibbonName", "Drafting"), QT_TRANSLATE_NOOP("RibbonName", "Draw"),
     QT_TRANSLATE_NOOP("RibbonName", "Layers"),
@@ -2452,8 +2520,9 @@ const std::pair<const char*, const char*> kSubgroupCaptions[] = {
 // (the owner, 18.11.2026) are keyed MAKE_PRINT, MAKE_LASER and MAKE_CNC,
 // apart from groups of those names, and shown as 3D Print, Laser and CNC;
 // the Simulate workspace's (mitcad#5712) SIMULATE_STATIC and the rest,
-// shown by their study type as New Study names it (captions among
-// kRibbonNames).
+// shown by their study type as New Study names it, Topology Optimization by
+// its first word (captions among kRibbonNames). The Aircraft tab's key is its
+// kind's older name (mitcad#7166).
 const std::pair<const char*, const char*> kTabCaptions[] = {
     {"MAKE_PRINT", "3D Print"},
     {"MAKE_LASER", "Laser"},
@@ -2466,11 +2535,13 @@ const std::pair<const char*, const char*> kTabCaptions[] = {
     {"SIMULATE_NONLINEAR", "Nonlinear"},
     {"SIMULATE_TOPOLOGY", "Topology"},
     {"SIMULATE_PRINT_STRENGTH", "Print Strength"},
-    {"SIMULATE_AERODYNAMICS", "Aerodynamics"},
+    {"SIMULATE_AERODYNAMICS", "Aircraft"},
     {"SIMULATE_PROPELLER", "Propeller"},
     {"SIMULATE_PUMP", "Pump"},
-    {"SIMULATE_AIRFLOW", "Airflow"},
-    {"SIMULATE_FATIGUE", "Fatigue"}};
+    {"SIMULATE_AIRFLOW", "External Flow"},
+    {"SIMULATE_FATIGUE", "Fatigue"},
+    {"SIMULATE_DROP", "Drop Test"},
+    {"SIMULATE_VIBRATION", "Vibration"}};
 
 // A tab's caption key for a key of kTabCaptions; the key itself otherwise.
 QString captionKey(const QString& key) {
@@ -2575,9 +2646,8 @@ QSize RibbonButton::sizeHint() const {
   // The label under the icon (mitcad#1936): as wide as its shown text with
   // 4 pixels at either side, at least the icon's room.
   const QFont font = ribbonLabelFont(this->font());
-  const QFontMetrics metrics(font);
-  const int label = metrics.horizontalAdvance(shownButtonLabel(this, font, m_iconSize)) + 8;
-  return QSize(std::max(room, label) + arrow, room + metrics.height());
+  const int label = labelRoom(this, font, m_iconSize, 8);
+  return QSize(std::max(room, label) + arrow, room + QFontMetrics(font).height());
 }
 
 void RibbonButton::setLabelShown(bool shown) {
@@ -3029,6 +3099,10 @@ void Ribbon::createPages() {
   // SKETCH MODE (mitcad#5926): the Model tab's Sketch Mode, in DRAFTING's
   // place while on.
   m_pages->addWidget(createPage(kSketchMode));
+  // Drop Test (mitcad#7011), after Fatigue in the bar.
+  m_pages->addWidget(createPage(kSimDrop));
+  // Vibration (mitcad#6852), after Drop Test in the bar.
+  m_pages->addWidget(createPage(kSimVibration));
 }
 
 void Ribbon::rebuild() {
@@ -3047,6 +3121,7 @@ void Ribbon::rebuild() {
   m_groupButtons.clear();
   m_splitButtons.clear();
   m_splitFamilies.clear();
+  m_standInButtons.clear();
   m_loggedCollapsed.clear();
   m_overflowButtons.clear();
   m_loggedOverflow.clear();
@@ -3102,7 +3177,7 @@ QStringList Ribbon::modelTabOrder() const {
   static const QStringList model = {kStart,      kSolid,         kSurface,          kMesh,        kSheetParts,
                                     kAssembly,   kBuild,         kSimStatic,        kSimModal,    kSimBuckling,
                                     kSimThermal, kSimThermalStress, kSimNonlinear,  kSimFatigue,
-                                    kSimTopology, kSimPrintStrength,
+                                    kSimDrop,    kSimVibration,  kSimTopology,      kSimPrintStrength,
                                     kSimAerodynamics, kSimPropeller, kSimPump,      kSimAirflow,
                                     kMakePrint,  kMakeLaser,     kMakeCnc,          kManage};
   // Those the user hid (mitcad#1975) are left out; Start never is.
@@ -3159,13 +3234,19 @@ void Ribbon::addModelTabs() {
                  ? tr("Thermal Stress: the stresses of the bodies expanded by their temperatures")
              : page == kSimNonlinearPage ? tr("Nonlinear: large displacements and yielding in load steps")
              : page == kSimFatiguePage   ? tr("Fatigue: the life of the bodies under a load that repeats")
-             : page == kSimTopologyPage  ? tr("Topology: the material that carries the loads most stiffly")
+             : page == kSimDropPage      ? tr("Drop Test: what a fall on a hard floor or a knock by a ball does to the bodies")
+             : page == kSimVibrationPage
+                 ? tr("Vibration: how strongly the bodies shake and their stress (harmonic response, random vibration)")
+             : page == kSimTopologyPage  ? tr("Topology Optimization: the material that carries the loads most stiffly")
              : page == kSimPrintStrengthPage
                  ? tr("Print Strength: a 3D printed part's stresses and safety factors as printed from its print settings")
-             : page == kSimAerodynamicsPage ? tr("Aerodynamics: an aircraft's lift, drag and stability, and a test flight")
+             : page == kSimAerodynamicsPage
+                 // Names the other tab as it is shown (mitcad#7166).
+                 ? tr("Aircraft: how a fixed-wing aircraft flies; the drag of other shapes is on the %1 tab")
+                       .arg(displayName(kSimAirflow))
              : page == kSimPropellerPage ? tr("Propeller: a propeller's thrust, torque and power, standing still and in flight")
              : page == kSimPumpPage ? tr("Pump: a centrifugal pump impeller's best flow, head, power and suction head")
-             : page == kSimAirflowPage ? tr("Airflow: the air or water flowing past the bodies, their drag and lift")
+             : page == kSimAirflowPage ? tr("External Flow: a fluid flowing past the bodies, their drag and lift; not the flow in a pipe")
                  : tr("Solid modeling"));
     inserted.append(key);
   };
@@ -3184,8 +3265,8 @@ void Ribbon::addModelTabs() {
 QStringList Ribbon::hideableTabs() {
   return {kSolid,        kSurface,          kMesh,         kSheetParts,  kAssembly,  kBuild,
           kSimStatic,    kSimModal,         kSimBuckling,  kSimThermal,  kSimThermalStress,
-          kSimNonlinear, kSimFatigue,       kSimTopology,  kSimPrintStrength, kSimAerodynamics, kSimPropeller,
-          kSimPump,      kSimAirflow,       kMakePrint,    kMakeLaser,   kMakeCnc,   kManage};
+          kSimNonlinear, kSimFatigue,       kSimDrop,      kSimVibration, kSimTopology, kSimPrintStrength,
+          kSimAerodynamics, kSimPropeller,  kSimPump,      kSimAirflow,  kMakePrint, kMakeLaser, kMakeCnc, kManage};
 }
 
 void Ribbon::setTabContent(const QString& tab, QWidget* leading, QWidget* trailing) {
@@ -4229,6 +4310,7 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
         commandButton(m_registry.action(id), mac, m_labels, shortLabelOf(def, id));
     button->setObjectName(QStringLiteral("ribbon_") + id);
     keyButton(button, buttonKey);
+    addStandInButton(button, id); // mitcad#6426
     // Its right-click: the command's row menu, with Remove from Toolbar
     // (mitcad#1991); `place` the group's or a split button's submenu's.
     button->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -4942,10 +5024,9 @@ void Ribbon::showCaptionMenu(const QString& tab, const QString& group, const QPo
 
   // Show on Toolbar ▸ the buttons the user removed in the group and its
   // submenus (also where the group menu's rows have no row menu: macOS's
-  // native menus).
+  // native menus); one button is an entry of the menu itself (mitcad#7264).
   QStringList removedIds;
-  auto* showMenu = new QMenu(tr("Show on Toolbar"), menu);
-  showMenu->setObjectName(QStringLiteral("ribbonShowOnToolbar"));
+  QList<QAction*> shows;
   for (const LayoutButton& removed : store.userLayer().removedButtons(store.defaults(), place)) {
     QAction* command = m_registry.action(removed.id);
     if (command == nullptr || removedIds.contains(removed.id)) {
@@ -4954,7 +5035,8 @@ void Ribbon::showCaptionMenu(const QString& tab, const QString& group, const QPo
     removedIds << removed.id;
     QString text = command->text();
     text.remove(QLatin1Char('&'));
-    QAction* action = showMenu->addAction(command->icon(), text);
+    auto* action = new QAction(command->icon(), text, menu);
+    shows << action;
     connect(action, &QAction::triggered, this, [this, removed] {
       closePopups();
       TestSync::singleShot(0, this, [removed] {
@@ -4969,8 +5051,16 @@ void Ribbon::showCaptionMenu(const QString& tab, const QString& group, const QPo
       });
     });
   }
-  QAction* showAction = menu->addMenu(showMenu);
-  showAction->setEnabled(!removedIds.isEmpty());
+  if (shows.size() == 1) {
+    //: A menu entry; %1 is a command whose button the user removed: Show Revolve on Toolbar
+    shows.constFirst()->setText(tr("Show %1 on Toolbar").arg(shows.constFirst()->text()));
+    menu->addAction(shows.constFirst());
+  } else {
+    QMenu* showMenu = menu->addMenu(tr("Show on Toolbar"));
+    showMenu->setObjectName(QStringLiteral("ribbonShowOnToolbar"));
+    showMenu->addActions(shows);
+    showMenu->menuAction()->setEnabled(!shows.isEmpty());
+  }
   // Reset This Group (mitcad#3291, GitHub #1006): this group as the
   // default has it, its pins cleared; its place and the other groups stay.
   addResetGroupEntry(menu, tab, group);
@@ -5258,6 +5348,7 @@ int Ribbon::addPinnedButtons(const QString& tab, const QString& group, QWidget* 
     button->setProperty(kPinGroupProperty, place);
     button->setProperty(kButtonKeyProperty, id);
     button->setProperty(kButtonGroupProperty, place);
+    addStandInButton(button, id); // mitcad#6426
     // Its right-click: Unpin from Toolbar; a drag: another place among the
     // group's pinned buttons.
     button->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -6372,7 +6463,7 @@ QString Ribbon::workspaceOfTab(const QString& tab) {
   if (tab == kSimStatic || tab == kSimModal || tab == kSimBuckling || tab == kSimThermal ||
       tab == kSimThermalStress || tab == kSimNonlinear || tab == kSimTopology || tab == kSimPrintStrength ||
       tab == kSimAerodynamics || tab == kSimPropeller || tab == kSimPump || tab == kSimAirflow ||
-      tab == kSimFatigue) {
+      tab == kSimFatigue || tab == kSimDrop || tab == kSimVibration) {
     return kSimulateWorkspace;
   }
   if (tab == kSolid || tab == kSurface || tab == kMesh || tab == kSheetParts || tab == kAssembly || tab == kBuild ||
@@ -7019,6 +7110,9 @@ void Ribbon::updateGroupMask() {
 }
 
 bool Ribbon::eventFilter(QObject* watched, QEvent* event) {
+  if (holdsStandInClick(watched, event)) {
+    return true;
+  }
   if (auto* button = qobject_cast<QToolButton*>(watched);
       button != nullptr && button->property(kPinIdProperty).isValid() && dragPinned(button, event)) {
     return true;
@@ -7743,8 +7837,8 @@ QString Ribbon::workspaceOfName(const QString& name) {
 QStringList Ribbon::guideTabs() {
   return {kStart,        kSolid,       kSurface,    kMesh,        kSheetParts, kAssembly,
           kBuild,        kSimStatic,   kSimModal,   kSimBuckling, kSimThermal, kSimThermalStress,
-          kSimNonlinear, kSimFatigue,  kSimTopology, kSimPrintStrength, kSimAerodynamics, kSimPropeller,
-          kSimPump,      kSimAirflow,  kMakePrint,  kMakeLaser,   kMakeCnc,    kManage,
+          kSimNonlinear, kSimFatigue,  kSimDrop,    kSimVibration, kSimTopology, kSimPrintStrength, kSimAerodynamics,
+          kSimPropeller, kSimPump,     kSimAirflow, kMakePrint, kMakeLaser,   kMakeCnc,    kManage,
           kSketch,       kDrawing,     kCutSheet,   kDrafting,    kSketchMode, kRender};
 }
 
@@ -7903,6 +7997,98 @@ void Ribbon::applySplitVariant(const QString& path) {
   qDebug().noquote() << QStringLiteral("Ribbon split %1 shows %2").arg(path, wanted);
   QTimer::singleShot(0, this, [this] { fitGroups(); });
   emit splitVariantChanged(path);
+}
+
+// ---------------------------------------------------------------------------
+// Buttons that stand in for another command (mitcad#6426)
+
+void Ribbon::addStandInButton(QToolButton* button, const QString& id) {
+  const CommandDef* def = m_registry.find(id);
+  if (button == nullptr || def == nullptr || !def->standIn) {
+    return;
+  }
+  // Its labels, for its width: its own first.
+  QStringList labels{ribbonButtonLabel(def->name, shortLabelOf(def, id))};
+  for (const QString& other : def->standIns) {
+    if (const CommandDef* standIn = m_registry.find(other)) {
+      labels << ribbonButtonLabel(standIn->name, standInLabelOf(*def, standIn, other));
+    }
+  }
+  button->setProperty(kStandInLabelsProperty, labels);
+  button->installEventFilter(this);
+  // Nothing shown yet: the first applyStandIns logs its own state too.
+  m_standInButtons.push_back({button, id, QString(), QDateTime::currentMSecsSinceEpoch(), false});
+  button->updateGeometry();
+  // Made while a study is solved: shown as it is now.
+  QTimer::singleShot(0, this, [this] { applyStandIns(); });
+}
+
+void Ribbon::applyStandIns() {
+  for (StandInButton& entry : m_standInButtons) {
+    QToolButton* button = entry.button.data();
+    const CommandDef* def = m_registry.find(entry.own);
+    if (button == nullptr || def == nullptr || !def->standIn) {
+      continue;
+    }
+    QString wanted = def->standIn();
+    if (wanted.isEmpty() || m_registry.action(wanted) == nullptr) {
+      wanted = entry.own;
+    }
+    if (wanted == entry.shown) {
+      continue;
+    }
+    QAction* action = m_registry.action(wanted);
+    // As a split button's variant (applySplitVariant): the earlier action
+    // taken off first, so that the button runs and shows this one alone.
+    if (QAction* earlier = button->defaultAction(); earlier != nullptr && earlier != action) {
+      button->removeAction(earlier);
+    }
+    button->setDefaultAction(action);
+    const CommandDef* shown = m_registry.find(wanted);
+    button->setProperty(kShortLabelProperty,
+                        wanted == entry.own ? shortLabelOf(def, wanted) : standInLabelOf(*def, shown, wanted));
+    button->updateGeometry();
+    button->update();
+    // Not the first time, when it showed nothing before.
+    entry.back = wanted == entry.own && !entry.shown.isEmpty();
+    entry.shown = wanted;
+    entry.since = QDateTime::currentMSecsSinceEpoch();
+    // "Ribbon button simulate.solve shows simulate.cancel: Cancel, 36 px",
+    // the label under its icon, for UI tests: the same width in both states.
+    qDebug().noquote() << QStringLiteral("Ribbon button %1 shows %2: %3, %4 px")
+                              .arg(entry.own, wanted,
+                                   ribbonButtonLabel(action->text(), button->property(kShortLabelProperty).toString()))
+                              .arg(button->sizeHint().width());
+  }
+}
+
+bool Ribbon::holdsStandInClick(QObject* watched, const QEvent* event) const {
+  const QEvent::Type type = event->type();
+  if (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonDblClick) {
+    return false;
+  }
+  for (const StandInButton& entry : m_standInButtons) {
+    const bool standsIn = !entry.shown.isEmpty() && entry.shown != entry.own;
+    if (entry.button.data() != watched || (!standsIn && !entry.back)) {
+      continue;
+    }
+    // The second click of a double-click that started the solve: within
+    // the system's double-click time of the change, or reported as the
+    // double-click itself. And the second click of a double-click on Cancel
+    // whose work stopped in between, which would start a new solve: only
+    // the double-click itself, so that a press on Solve starts one at once.
+    const qint64 since = QDateTime::currentMSecsSinceEpoch() - entry.since;
+    const bool soon = since < QApplication::doubleClickInterval();
+    const bool second = type == QEvent::MouseButtonDblClick;
+    if (standsIn ? (second || soon) : (second && soon)) {
+      qDebug().noquote() << QStringLiteral("Ribbon button %1 held back a click %2 ms after it showed %3")
+                                .arg(entry.own)
+                                .arg(since)
+                                .arg(entry.shown);
+      return true;
+    }
+  }
+  return false;
 }
 
 } // namespace mitcad

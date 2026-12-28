@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: MIT
 //! Unit tests of the topology optimisation's parts (mitcad#3281): the
 //! voxel element, the multigrid solver against a direct solve, the
-//! densities' sensitivities against finite differences, the voxels inside
-//! a surface, the grid's placement, the iso-surface and stopping.
+//! densities' sensitivities against finite differences, the grid's
+//! placement and stopping.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::design::{Direction, Milling, Pipeline};
+use super::design::{Densities, Direction, Milling, Pipeline};
 use super::grid::{self, Role, VoxelGrid};
 use super::hex;
-use super::iso;
+use super::local_limits::{self, Judged, Multipliers};
 use super::multigrid::{Hierarchy, NodeSupports};
 use super::*;
 use crate::control::Control;
 
 /// A repeatable sequence in [0, 1).
-fn sequence(count: usize, seed: f64) -> Vec<f64> {
+pub(super) fn sequence(count: usize, seed: f64) -> Vec<f64> {
     (0..count)
         .map(|i| ((i as f64 + seed) * 0.618_033_988_749_895 + seed * 0.3).fract())
         .collect()
@@ -245,20 +245,30 @@ fn pipeline_with(
 
 /// The sensitivities of `Σ w ρ` against central differences.
 fn check_sensitivities(pipeline: &Pipeline, beta: f64) {
+    check_slopes(pipeline, &|x| pipeline.forward(x, beta), &|at, weights| {
+        pipeline.backward(at, weights)
+    });
+}
+
+/// The slopes `backward` of `Σ w ρ`, `ρ` being `forward`'s physical densities,
+/// against central differences.
+fn check_slopes(
+    pipeline: &Pipeline,
+    forward: &dyn Fn(&[f64]) -> Densities,
+    backward: &dyn Fn(&Densities, &[f64]) -> Vec<f64>,
+) {
     let n = pipeline.variables();
     let x: Vec<f64> = sequence(n, 0.21).iter().map(|v| 0.1 + 0.8 * v).collect();
     let weights = sequence(pipeline.roles().len(), 0.73);
     let objective = |x: &[f64]| -> f64 {
-        pipeline
-            .forward(x, beta)
+        forward(x)
             .physical
             .iter()
             .zip(&weights)
             .map(|(a, b)| a * b)
             .sum()
     };
-    let densities = pipeline.forward(&x, beta);
-    let gradient = pipeline.backward(&densities, &weights);
+    let gradient = backward(&forward(&x), &weights);
     let step = 1e-6;
     for i in 0..n {
         let mut up = x.clone();
@@ -278,6 +288,33 @@ fn check_sensitivities(pipeline: &Pipeline, beta: f64) {
 fn filter_and_projection_sensitivities_match_differences() {
     check_sensitivities(&pipeline_with(&[], None, None, None), 0.0);
     check_sensitivities(&pipeline_with(&[], None, None, None), 4.0);
+}
+
+/// How full the voxels of the body cut at a level are (mitcad#6645).
+#[test]
+fn the_filled_voxels_sensitivities_match_differences() {
+    let down = Milling {
+        direction: Direction::axis(2, false),
+        two_sided: false,
+    };
+    for pipeline in [
+        pipeline_with(&[], None, None, None),
+        pipeline_with(&[(0, 3)], None, Some(down), None),
+    ] {
+        for level in [0.3, 0.5] {
+            check_slopes(&pipeline, &|x| pipeline.filled(x, level), &|at, weights| {
+                pipeline.backward_filled(at, level, weights)
+            });
+        }
+        // Half full where the filtered density is the level, as the body's
+        // surface lies there.
+        let x = vec![0.3; pipeline.variables()];
+        let filled = pipeline.filled(&x, 0.3).physical;
+        let cut = pipeline.at_level(&x, 0.3);
+        // Away from the preserved voxel.
+        let far = 5 + 6 * (2 + 5 * 2);
+        assert!((filled[far] - 0.5).abs() < 1e-9 && (cut[far] - 0.5).abs() < 1e-9);
+    }
 }
 
 #[test]
@@ -506,6 +543,30 @@ fn an_oblique_tool_grows_the_density_along_its_lines() {
     }
 }
 
+/// The angles that supports one layer below can hold, by the geometry of
+/// cubes: 90° straight below, 45° one voxel aside, atan(1/√2) = 35.264° on
+/// the diagonal; built along (1, 0, 1), the voxels below and back across are
+/// both at 45°.
+#[test]
+fn the_overhang_really_held_is_the_flattest_supports() {
+    let held = |build: Direction, asked: f64| {
+        super::design::held_overhang(build, asked.to_radians()).to_degrees()
+    };
+    let up = Direction::axis(2, true);
+    for (asked, right) in [
+        (30.0, 35.264),
+        (36.0, 45.0),
+        (45.0, 45.0),
+        (46.0, 90.0),
+        (80.0, 90.0),
+    ] {
+        assert!((held(up, asked) - right).abs() < 1e-3, "{asked}°");
+        assert!((held(Direction::axis(0, false), asked) - right).abs() < 1e-3);
+    }
+    let tilted = Direction::new([1.0, 0.0, 1.0]).unwrap();
+    assert!((held(tilted, 45.0) - 45.0).abs() < 1e-3);
+}
+
 #[test]
 fn a_tilted_build_rests_on_the_lowest_voxels_and_supports_the_rest() {
     let grid = VoxelGrid {
@@ -548,47 +609,6 @@ fn a_tilted_build_rests_on_the_lowest_voxels_and_supports_the_rest() {
     assert!(resting[grid.cell_index([0, 1, 0])] > 0.5);
 }
 
-/// A box's closed surface, facing out.
-fn box_surface(low: [f64; 3], high: [f64; 3]) -> Vec<[[f64; 3]; 3]> {
-    let p = |a: usize| {
-        let c = hex::corner(a);
-        [0, 1, 2].map(|d| if c[d] == 1 { high[d] } else { low[d] })
-    };
-    // Each face as two triangles, counter-clockwise from outside.
-    let quads = [
-        [0, 2, 3, 1], // z low
-        [4, 5, 7, 6], // z high
-        [0, 1, 5, 4], // y low
-        [2, 6, 7, 3], // y high
-        [0, 4, 6, 2], // x low
-        [1, 3, 7, 5], // x high
-    ];
-    quads
-        .iter()
-        .flat_map(|q| [[p(q[0]), p(q[1]), p(q[2])], [p(q[0]), p(q[2]), p(q[3])]])
-        .collect()
-}
-
-#[test]
-fn voxels_inside_a_surface_are_those_whose_centres_it_encloses() {
-    let grid = VoxelGrid {
-        origin: [0.0; 3],
-        size: 1.0,
-        cells: [10, 8, 6],
-    };
-    let surface = box_surface([1.2, 0.7, 2.1], [7.6, 5.2, 4.9]);
-    let inside = grid::inside(&grid, &surface);
-    for (cell, &is_inside) in inside.iter().enumerate() {
-        let c = grid.cell_centre(grid.cell_coords(cell));
-        let expected =
-            c[0] > 1.2 && c[0] < 7.6 && c[1] > 0.7 && c[1] < 5.2 && c[2] > 2.1 && c[2] < 4.9;
-        assert_eq!(is_inside, expected, "voxel at {c:?}");
-    }
-    // Facing in, the same box holds nothing.
-    let reversed: Vec<_> = surface.iter().map(|t| [t[0], t[2], t[1]]).collect();
-    assert!(grid::inside(&grid, &reversed).iter().all(|v| !v));
-}
-
 #[test]
 fn the_grid_lies_symmetric_about_its_symmetry_plane_and_halves() {
     let plan = grid::plan([0.0, 0.0, 0.0], [60.0, 20.0, 4.0], 1.0, &[(2, 2.0)]).unwrap();
@@ -604,41 +624,6 @@ fn the_grid_lies_symmetric_about_its_symmetry_plane_and_halves() {
     assert!((plan.grid.origin[0] + 4.0).abs() < 1e-12);
     // A plane outside the box is refused.
     assert!(grid::plan([0.0; 3], [1.0; 3], 0.1, &[(1, 2.0)]).is_err());
-}
-
-#[test]
-fn a_ball_of_voxels_becomes_a_closed_surface_of_its_volume() {
-    let grid = VoxelGrid {
-        origin: [0.0; 3],
-        size: 1.0,
-        cells: [20, 20, 20],
-    };
-    let radius = 7.0;
-    let density: Vec<f64> = (0..grid.cell_count())
-        .map(|cell| {
-            let c = grid.cell_centre(grid.cell_coords(cell));
-            let r = ((c[0] - 10.0).powi(2) + (c[1] - 10.0).powi(2) + (c[2] - 10.0).powi(2)).sqrt();
-            if r < radius { 1.0 } else { 0.0 }
-        })
-        .collect();
-    let surface = iso::iso_surface(&grid, &density, 0.5, 10);
-    assert!(surface.is_closed());
-    let exact = 4.0 / 3.0 * std::f64::consts::PI * radius.powi(3);
-    let volume = surface.volume();
-    assert!(
-        (volume - exact).abs() < 0.06 * exact,
-        "{volume} against {exact}"
-    );
-    // One sphere: V − E + F = 2.
-    let edges = surface.triangles.len() * 3 / 2;
-    let euler = surface.points.len() as i64 - edges as i64 + surface.triangles.len() as i64;
-    assert_eq!(euler, 2);
-    // A speck of one voxel beside it is dropped.
-    let mut speckled = density.clone();
-    speckled[grid.cell_index([1, 1, 1])] = 1.0;
-    let surface = iso::iso_surface(&grid, &speckled, 0.5, 10);
-    assert_eq!(surface.dropped, 1);
-    assert!(surface.is_closed());
 }
 
 /// A small cantilever as a voxel model: held at x = 0, pulled down at the
@@ -780,6 +765,7 @@ fn material_that_does_not_reach_the_supports_is_left_out_of_the_load_path() {
         verification: None,
         anchors: vec![0],
         stress_limit: None,
+        lightest: None,
     };
     assert_eq!(result.load_path(0.5), vec![1.0, 0.9, 0.8, 0.2, 0.0, 0.0]);
     // A lower threshold bridges the gap.
@@ -872,7 +858,7 @@ fn settings_out_of_range_are_refused_in_words() {
 /// the wall and under the load kept (as a study keeps the voxels at its
 /// supports and loads: their stress at the held and loaded points is not
 /// the design's).
-fn yielding_cantilever(strength: f64) -> VoxelModel {
+pub(super) fn yielding_cantilever(strength: f64) -> VoxelModel {
     let mut model = VoxelModel {
         yield_strength: Some(strength),
         ..small_cantilever()
@@ -887,14 +873,64 @@ fn yielding_cantilever(strength: f64) -> VoxelModel {
     model
 }
 
-#[test]
-fn the_stress_measures_sensitivities_match_differences() {
-    let model = yielding_cantilever(1.0);
+/// `of` the yielding cantilever's analysis with the physical densities
+/// `physical` and its displacements.
+fn analysed<R>(
+    model: &VoxelModel,
+    physical: &[f64],
+    of: impl FnOnce(&stress::Analysis, Vec<f64>) -> R,
+) -> R {
     let grid = model.plan.grid;
     let k0 = hex::stiffness(grid.size, model.poisson);
-    let matrix = stress::centre_stress_matrix(grid.size, model.poisson);
+    let matrices = stress::corner_stress_matrices(grid.size, model.poisson);
+    let kept = stress::kept_nodes(&grid, &model.roles);
     let (e0, e_min) = (model.youngs, VOID_MODULUS * model.youngs);
-    let base: Vec<f64> = sequence(grid.cell_count(), 0.41)
+    let modulus: Vec<f64> = physical
+        .iter()
+        .zip(&model.roles)
+        .map(|(&rho, role)| match role {
+            Role::Void => e_min,
+            _ => e_min + rho.powf(PENALTY) * (e0 - e_min),
+        })
+        .collect();
+    let hierarchy = Hierarchy::new(
+        &grid,
+        model.plan.halvings,
+        &k0,
+        &modulus,
+        &model.supports,
+        e0 * k0[0][0],
+        &Control::none(),
+    )
+    .unwrap();
+    let mut u = vec![0.0; 3 * grid.node_count()];
+    let mut b = model.forces[0].clone();
+    model.supports.project(&mut b);
+    hierarchy
+        .solve(&b, &mut u, 1e-12, 2000, &Control::none())
+        .unwrap();
+    let analysis = stress::Analysis {
+        points: stress::Points {
+            grid: &grid,
+            roles: &model.roles,
+            kept: &kept,
+            stress: &matrices,
+            youngs: e0,
+            threads: 1,
+        },
+        k0: &k0,
+        void_youngs: e_min,
+        penalty: PENALTY,
+        hierarchy: &hierarchy,
+        supports: &model.supports,
+        tolerance: 1e-12,
+    };
+    of(&analysis, u)
+}
+
+/// Densities between 0.3 and 0.9 in the design, the kept voxels full.
+fn grey(model: &VoxelModel) -> Vec<f64> {
+    sequence(model.plan.grid.cell_count(), 0.41)
         .iter()
         .zip(&model.roles)
         .map(|(v, role)| match role {
@@ -902,65 +938,113 @@ fn the_stress_measures_sensitivities_match_differences() {
             Role::Solid => 1.0,
             Role::Void => 0.0,
         })
-        .collect();
-    // The measure of densities, with its sensitivities.
-    let evaluate = |physical: &[f64]| {
-        let modulus: Vec<f64> = physical
-            .iter()
-            .zip(&model.roles)
-            .map(|(&rho, role)| match role {
-                Role::Void => e_min,
-                _ => e_min + rho.powf(PENALTY) * (e0 - e_min),
-            })
-            .collect();
-        let hierarchy = Hierarchy::new(
-            &grid,
-            model.plan.halvings,
-            &k0,
-            &modulus,
-            &model.supports,
-            e0 * k0[0][0],
-            &Control::none(),
-        )
-        .unwrap();
-        let mut u = vec![0.0; 3 * grid.node_count()];
-        let mut b = model.forces[0].clone();
-        model.supports.project(&mut b);
-        hierarchy
-            .solve(&b, &mut u, 1e-12, 2000, &Control::none())
-            .unwrap();
-        let analysis = stress::Analysis {
-            grid: &grid,
-            roles: &model.roles,
-            k0: &k0,
-            stress: &matrix,
-            youngs: e0,
-            void_youngs: e_min,
-            penalty: PENALTY,
-            hierarchy: &hierarchy,
-            supports: &model.supports,
-            tolerance: 1e-12,
-        };
-        let mut adjoints = vec![vec![0.0; u.len()]];
-        stress::measure(&analysis, physical, &[u], &mut adjoints, &Control::none()).unwrap()
-    };
-    let measured = evaluate(&base);
-    assert!(measured.norm >= measured.max && measured.max > 0.0);
+        .collect()
+}
+
+/// `exact` are the derivatives of `value` at `base`, looked at in some of
+/// the design's voxels.
+fn slopes_match(model: &VoxelModel, base: &[f64], exact: &[f64], value: &dyn Fn(&[f64]) -> f64) {
+    let whole = value(base).abs();
     let step = 1e-6;
     for cell in [0, 5, 13, 30, 47, 70, 95] {
         if model.roles[cell] != Role::Design {
             continue;
         }
-        let mut up = base.clone();
+        let mut up = base.to_vec();
         up[cell] += step;
-        let mut down = base.clone();
+        let mut down = base.to_vec();
         down[cell] -= step;
-        let numeric = (evaluate(&up).norm - evaluate(&down).norm) / (2.0 * step);
-        let exact = measured.d_physical[cell];
+        let numeric = (value(&up) - value(&down)) / (2.0 * step);
+        let exact = exact[cell];
         assert!(
-            (numeric - exact).abs() <= 1e-4 * (numeric.abs() + 1e-3 * measured.norm),
+            (numeric - exact).abs() <= 1e-4 * (numeric.abs() + 1e-3 * whole),
             "voxel {cell}: {exact} against {numeric}"
         );
+    }
+}
+
+#[test]
+fn the_stress_measures_sensitivities_match_differences() {
+    let model = yielding_cantilever(1.0);
+    let evaluate = |physical: &[f64]| {
+        analysed(&model, physical, |analysis, u| {
+            let mut adjoints = vec![vec![0.0; u.len()]];
+            stress::measure(analysis, physical, &[u], &mut adjoints, &Control::none()).unwrap()
+        })
+    };
+    let base = grey(&model);
+    let measured = evaluate(&base);
+    assert!(measured.norm >= measured.max && measured.max > 0.0);
+    slopes_match(&model, &base, &measured.d_physical, &|physical| {
+        evaluate(physical).norm
+    });
+}
+
+/// Some voxels over their limit and some under it, without and with
+/// multipliers (mitcad#6645).
+#[test]
+fn the_local_limits_sensitivities_match_differences() {
+    let model = yielding_cantilever(1.0);
+    let grid = model.plan.grid;
+    let kept = stress::kept_nodes(&grid, &model.roles);
+    let beside = local_limits::beside_kept(&grid, &model.roles, &kept);
+    assert!(beside.contains(&true) && beside.contains(&false));
+    let centre = stress::centre_stress_matrix(grid.size, model.poisson);
+    let base = grey(&model);
+    let evaluate = |physical: &[f64], allowed: f64, multipliers: &Multipliers| {
+        analysed(&model, physical, |analysis, u| {
+            let judged = Judged {
+                beside: &beside,
+                centre: &centre,
+                allowed,
+            };
+            let mut adjoints = vec![vec![0.0; u.len()]];
+            local_limits::measure(
+                analysis,
+                &judged,
+                multipliers,
+                physical,
+                &[u],
+                &mut adjoints,
+                &Control::none(),
+            )
+            .unwrap()
+        })
+    };
+    let mut multipliers = Multipliers::new(1, grid.cell_count());
+    // Half of the largest stress there is.
+    let allowed = 0.5 * evaluate(&base, 1.0, &multipliers).used;
+    for _ in 0..2 {
+        let measured = evaluate(&base, allowed, &multipliers);
+        assert!((measured.used - 2.0).abs() < 1e-9, "{}", measured.used);
+        assert!(measured.value > 0.0);
+        slopes_match(&model, &base, &measured.d_physical, &|physical| {
+            evaluate(physical, allowed, &multipliers).value
+        });
+        multipliers.learn(&measured.limits);
+    }
+}
+
+#[test]
+fn a_level_moves_the_surface_evenly() {
+    let pipeline = pipeline_with(&[], None, None, None);
+    let x = sequence(pipeline.variables(), 0.41);
+    let filtered = pipeline.forward(&x, 0.0).filtered;
+    let mut before: Option<Vec<f64>> = None;
+    for level in [0.7, 0.5, 0.3] {
+        let physical = pipeline.at_level(&x, level);
+        for (cell, (rho, value)) in physical.iter().zip(&filtered).enumerate() {
+            if pipeline.roles()[cell] != Role::Design {
+                continue;
+            }
+            assert!((0.0..=1.0).contains(rho));
+            assert_eq!(*rho > 0.5, *value > level, "{rho} {value}");
+        }
+        // Nothing lost when the level is lower.
+        if let Some(before) = &before {
+            assert!(before.iter().zip(&physical).all(|(a, b)| b >= a));
+        }
+        before = Some(physical);
     }
 }
 

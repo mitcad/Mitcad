@@ -14,7 +14,7 @@ cmake_minimum_required(VERSION 3.24)
 # top, coincident with the cover plate, with a part that runs up to the
 # cover plate's start face, keeping that body apart and joining its own.
 # Checked:
-# - read as format 91 with the newer-design warning (read up to 63), its
+# - read as format 91 without the newer-design warning (mitcad#7141), its
 #   check passing: the four bodies, each valid by the kernel's checker; the
 #   button's and the cover plate's boxes as the file saved them with its
 #   chamfers;
@@ -108,18 +108,14 @@ macro(fail what)
   message(FATAL_ERROR "${what}\n${out}")
 endmacro()
 
-# Read as format 91 with the newer-design warning.
+# Read as format 91 without the newer-design warning.
 string(JSON format GET "${out}" import format)
 if(NOT format EQUAL 91)
   fail("format ${format}, expected 91")
 endif()
-string(JSON newer_format ERROR_VARIABLE no_newer GET "${out}" import newer format)
-if(NOT no_newer STREQUAL "NOTFOUND" OR NOT newer_format EQUAL 91)
-  fail("no newer-design warning of format 91: ${no_newer}")
-endif()
-string(JSON reads_up_to GET "${out}" import newer reads_up_to)
-if(NOT reads_up_to EQUAL 63)
-  fail("the warning says the import reads up to format ${reads_up_to}, expected 63")
+string(JSON newer ERROR_VARIABLE no_newer GET "${out}" import newer)
+if(no_newer STREQUAL "NOTFOUND")
+  fail("the newer-design warning: ${newer}")
 endif()
 string(JSON passed GET "${out}" import check passed)
 if(NOT passed)

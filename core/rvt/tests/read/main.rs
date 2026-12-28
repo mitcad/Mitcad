@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The `.rvt` reader on the corpus and on damaged files.
+//! The `.rvt` reader on damaged files and on the corpus.
 //!
 //! One test binary of the crate's integration tests, the files of this
 //! folder its modules (mitcad#2496). A new test file here is declared

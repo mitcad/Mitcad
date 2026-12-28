@@ -33,7 +33,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-build-connector-side.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-build-connector-side.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_LIBRARIES_DIR=$work/cache
 lib=$work/test-profiles
@@ -80,7 +80,7 @@ ui_expect_log 'TestDriver: done' 'Flip and Slot through the Connector panel, the
 # mitcad#5001 on a real keyboard layout (Linux X11): the display's layout
 # set to Russian (ui_keyboard_layout) and F's place typed through XTest, so
 # that Qt makes the event as from a person's keyboard (the driver's
-# key-russian above imitates one): the Cyrillic letter at F's place, with
+# key-layout above imitates one): the Cyrillic letter at F's place, with
 # the pointer over the view, reverses Flip as F does and starts no Fillet
 # (F's command), and the key log (MITCAD_LOG_KEYS) records its native codes.
 # Last in the test: the layout stays for the rest of the display's life.

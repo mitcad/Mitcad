@@ -11,6 +11,13 @@
 #   3. Hide All again, then Show All: the top level is back, F3.b0 and
 #      Inner:1 still hidden (nested light bulbs unchanged by both); Undo of
 #      Show All takes the one step back to all hidden.
+#   4. Show All, Including Nested (mitcad#7392, GitHub mitcad/Mitcad#1999)
+#      in the root's menu, with F4.b0 and the Bodies folder of Inner hidden
+#      too and Right:1 hidden by its condition: everything is shown in one
+#      undo step, Right:1 still follows its Show When. Its command then has
+#      nothing to show; Undo hides all of it again.
+#   5. The same entry on Inner:1's row, hidden in the hidden Left:1: Left:1,
+#      Inner:1 and what is in it are shown, nothing outside it.
 # Run by tools/ui-root-show-hide-all-test.sh (Linux) and
 # tools/ui-macos-root-show-hide-all-test.sh (macOS).
 expect-ever 'View area'
@@ -59,5 +66,54 @@ mark
 command edit.undo
 wait-log '^Undo: Show All$'
 wait-log '^Bodies shown: F6\.b0 in O4$'
+wait-idle
+
+# 4. Show All, Including Nested on the root: every level at once.
+mark
+model-command '{"cmd":"set_body_visible","uid":"F4.b0","visible":false}'
+model-command '{"cmd":"set_folder_visible","component":"C2","folder":"bodies","visible":false}'
+model-command "{\"cmd\":\"set_parameter\",\"name\":\"Shown\",\"expression\":\"'No'\"}"
+wait-log '^Bodies shown: none$'
+wait-idle
+mark
+context-menu-logged '^Browser Root at ' 'Show All, Including Nested'
+wait-log '^Context menu: .*[|] Show All [|] Hide All [|] Show All, Including Nested [|]'
+wait-log '^Show All, Including Nested Root: kept 1 following Show When: Right:1$'
+wait-log '^Status: Show All, Including Nested left Show When in place for Right:1$'
+wait-log '^All nested Root: shown \(6\): (?=.*Left:1)(?=.*Inner:1)(?=.*Middle:1)'
+wait-log '^Bodies shown: (?=(.*, )?F1\.b0(,|$))(?=.*F2\.b0 in O1(,|$))(?=.*F3\.b0 in O1(,|$))(?=.*F4\.b0 in O1/O2(,|$))(?=.*F5\.b0 in O3(,|$))(?!.*F6\.b0)'
+wait-idle
+expect-no-log '^(Sketches|Construction) shown: '
+expect-no-log '^Design origin '
+mark
+command view.show_all_including_nested
+wait-log '^All nested Root: already shown$'
+wait-idle
+expect-no-log '^Bodies shown: '
+mark
+command edit.undo
+wait-log '^Undo: Show All, Including Nested$'
+wait-log '^Bodies shown: none$'
+wait-idle
+
+# 5. On Inner:1's row. The Browser opens folded or not by its height, so
+#    its rows are folded first and Left:1 opened by its arrow.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Left:1 at '
+wait-log '^Browser Root/Left:1/Inner:1 at ' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/Left:1/Inner:1 at ' 'Show All, Including Nested'
+wait-log '^All nested O1/O2: shown \(3\): Left:1, Inner:1, '
+wait-log '^Bodies shown: (F2\.b0 in O1, F4\.b0 in O1/O2|F4\.b0 in O1/O2, F2\.b0 in O1)$'
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: Show All, Including Nested$'
+wait-log '^Bodies shown: none$'
 wait-idle
 expect-never 'OCCT view event failed|Recompute failed|TestDriver: FAIL'

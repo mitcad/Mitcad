@@ -66,6 +66,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# phase text: the time since the last phase's end as a slow step of the test
+# (over 1 s, ui_slow_note), which the check's history keeps: in mitcad#7417
+# two runs took 10 s longer than usual in none of the steps timed before.
+phase() {
+  ui_slow_note "$PHASE_BEGAN" "the whole phase: $1"
+  ui_now_ms
+  PHASE_BEGAN=$UI_NOW_MS
+}
+ui_now_ms
+PHASE_BEGAN=$UI_NOW_MS
+
 SERVICE=""
 SERVICE_NAME=production
 HOOKS=$(ui_update_test_hooks "$REAL_APP")
@@ -115,6 +126,7 @@ cp "$ROOT/packaging/linux/mitcad.thumbnailer" "$WORK/AppDir/usr/share/thumbnaile
 IMAGE=$WORK/apps/MitCad-Trial.AppImage
 image "$IMAGE" "$WORK/running" "$RUNNING"
 image "$WORK/newer.AppImage" "$WORK/newer" "$NEWER"
+phase "the stand-in service and the packages"
 
 echo "--- 1. The trial's identity"
 ui_start_display
@@ -139,6 +151,7 @@ update test hooks: ignored"
 cli_version=$("$WORK/running/mitcad-cli" --version 2>&1) || ui_fail "mitcad-cli --version failed: $cli_version"
 [ "$(head -1 <<< "$cli_version")" = "mitcad-cli $RUNNING" ] || ui_fail "mitcad-cli --version printed: $cli_version"
 echo "ok   --version of MitCad and mitcad-cli: $RUNNING of the channel $CHANNEL"
+phase "the display and --version"
 
 cat > "$WORK/block.mitcad" << 'EOF'
 {
@@ -185,6 +198,7 @@ for file in applications/mitcad.desktop mime/packages/mitcad.xml thumbnailers/mi
   [ "$(cat "$XDG_DATA_HOME/$file")" = "the release's $file" ] || ui_fail "the trial wrote the release's $file"
 done
 echo "ok   the release's desktop file, MIME type and thumbnailer as they were"
+phase "the trial's start and its identity"
 
 echo "--- 2. The first save over a release's design"
 copy="$WORK/block (before trial).mitcad"
@@ -201,10 +215,21 @@ assert [p["value"] for p in design["parameters"] if p["name"] == "d3"] == [35.0]
 ' "$WORK/block.mitcad" "$RUNNING" "$CHANNEL" || ui_fail "the saved design does not name the trial that wrote it"
 echo "ok   the design saved, naming the trial; the copy as it was"
 ui_mark
-ui_step "save as it is (Ctrl+S)"         ui_key ctrl+s
-ui_expect_new "$WORK/block.mitcad" "saved again"
+# Save does nothing while the design has no unsaved changes: the second one
+# follows a change, the undo of --set's.
+ui_step "undo the change (Ctrl+Z)"       ui_key ctrl+z
+ui_expect_new "Quick access file.save enabled" "a change to save"
+ui_mark
+ui_step "save again (Ctrl+S)"            ui_key ctrl+s
+ui_expect_new_start "Saved $WORK/block.mitcad" "saved again"
+python3 -I -c '
+import json, sys
+design = json.load(open(sys.argv[1]))
+assert [p["value"] for p in design["parameters"] if p["name"] == "d3"] == [20.0]
+' "$WORK/block.mitcad" || ui_fail "the second save did not write the change"
 [ "$(ls "$WORK" | grep -c "before trial")" = 1 ] || ui_fail "a second copy was kept"
 echo "ok   no second copy"
+phase "the first saves"
 
 if [ "$HOOKS" = OFF ]; then
   ui_stop_app
@@ -259,6 +284,7 @@ ui_key Return
 ui_expect_new "Cloud sign-in: signed in as Ada Example" "signed in" 30
 ui_expect_new "Update notice (message): MitCad $RUNNING is the newest version of the trial channel $CHANNEL. [Close]" \
   "checked again: the newest version"
+phase "the sign-in"
 
 MITCAD_RELEASE_KEY=$TRIAL_SEED "$RELEASE_TOOL" manifest --version "$RELEASE" --date "$DAY" \
   --notes "https://127.0.0.1:9/release.html" --out "$WORK/release.json" > /dev/null || ui_fail "no release manifest"
@@ -282,6 +308,7 @@ check_updates
 ui_expect_new "Update notice (warning): This trial version has been withdrawn, so do not rely on it for designs you need. The reason: It loses loads. [Close]" \
   "the running version withdrawn: a warning, no block"
 
+phase "a release, no member, a withdrawn version"
 publish "$NEWER" "$WORK/newer.AppImage"
 check_updates
 ui_expect_new "Update notice (offer): MitCad $NEWER of $DAY is available (this is $RUNNING). It is a pre-release build of the trial channel $CHANNEL. This trial version has been withdrawn" \
@@ -297,11 +324,13 @@ ui_mark
 ui_key alt+i
 ui_expect_new "Update verified: $WORK/apps/.MitCad-Trial.AppImage.update" "the download is verified with the trial key" 30
 ui_expect_new "Update staged: $RUNNING -> $NEWER" "the update waits for MitCad to quit"
+phase "the newer trial offered and downloaded"
 for _ in $(seq 1 100); do
   kill -0 "$OLD" 2> /dev/null || break
   sleep 0.2
 done
 kill -0 "$OLD" 2> /dev/null && ui_fail "MitCad did not quit"
+phase "MitCad's quitting"
 ui_expect_new "Update: replaced $IMAGE" "the trial's AppImage replaced once MitCad quit"
 ui_expect_new "Stand-in AppImage $NEWER started" "the new version started" 30
 ui_expect_new "Update installed: $RUNNING -> $NEWER" "it reports the update" 30
@@ -318,6 +347,7 @@ done
 [ -n "$UI_WINDOW" ] || ui_fail "the new version shows no window"
 UI_RUNNER=$(xdotool getwindowpid "$UI_WINDOW")
 [ -n "$UI_RUNNER" ] && [ "$UI_RUNNER" != "$OLD" ] || ui_fail "no new process"
+phase "the update put in place and the new version's start"
 ui_stop_app
 grep -qx "channel=prerelease" "$SETTINGS" && grep -qx "automatic=false" "$SETTINGS" &&
   ! grep -q "lastCheck\|trial/" "$SETTINGS" || ui_fail "the release's preferences changed: $(cat "$SETTINGS")"

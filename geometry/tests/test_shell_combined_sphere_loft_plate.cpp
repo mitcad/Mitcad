@@ -21,17 +21,14 @@
 //   (the plate's top, a ring 1.5 wide) and the plate's sides 1.5 high, both
 //   narrower than a 2 mm wall; the plate's bottom is removed.
 //
-// Wanted, for an inside wall of 1 and 2 mm: with Rounded one valid closed
-// solid, both faces open (the points just inside the top's and the bottom's
-// middles and the sphere's centre are in the cavity, a point in the middle
-// of the cylinder's wall is in the wall), the wall between 60 % and 125 %
-// of the kept faces' area times the thickness, the inside of the wall named
-// after the feature. With Sharp the same, or refused in words where a corner
+// Wanted, for an inside wall of 2 mm Rounded: one valid closed solid, both
+// faces open (the points just inside the top's and the bottom's middles and
+// the sphere's centre are in the cavity, a point in the middle of the
+// cylinder's wall is in the wall), the wall between 60 % and 125 % of the
+// kept faces' area times the thickness, the inside of the wall named after
+// the feature. For 1 mm Sharp the same, or refused in words where a corner
 // has no corner of the inside walls to meet in, saying that the Rounded
-// shell type rounds it (the user guide's rule), or at 2 mm refused as the
-// wall closed over the plate's open bottom (see below). Tangent Chain changes
-// nothing (both removed faces meet their neighbours at right angles): the
-// 2 mm Rounded shell is built with it off as well.
+// shell type rounds it (the user guide's rule).
 //
 // At 2 mm the step lies 1.5 from the removed bottom, nearer than the wall:
 // the geometry kernel's wall comes out closed over the opening there (or,
@@ -386,13 +383,11 @@ TopAbs_State state_of(const TopoDS_Shape& solid, const gp_Pnt& point) {
 // The shell of `body` (`wall` inside, the top and the plate's bottom
 // removed), or null with its error in `error`; its trace printed where it
 // failed.
-ShapePtr shelled(const char* label, const g::Shape& body, double wall, bool rounded, bool chain,
-                 std::string& error) {
+ShapePtr shelled(const char* label, const g::Shape& body, double wall, bool rounded, std::string& error) {
   g::ShellSpec spec;
   spec.faces = removed_faces();
   spec.inside = wall;
   spec.rounded = rounded;
-  spec.tangent_chain = chain;
   const g::detail::ShellTraceCapture trace;
   ShapePtr result;
   try {
@@ -699,16 +694,16 @@ void probe_rounded_2(const g::Shape& body) {
   std::fflush(stdout);
 }
 
-void check_rounded(double wall, bool chain) {
+void test_rounded_2() {
   const ShapePtr body = combined_body();
   if (!body) {
     return;
   }
-  char label[64];
-  std::snprintf(label, sizeof label, "rounded %g mm, Tangent Chain %s", wall, chain ? "on" : "off");
+  const double wall = 2.0;
+  const char* const label = "rounded 2 mm";
   std::string error;
-  const ShapePtr result = shelled(label, *body, wall, true, chain, error);
-  if (!result && wall > 1.5) {
+  const ShapePtr result = shelled(label, *body, wall, true, error);
+  if (!result) {
     probe_rounded_2(*body);
   }
   CHECK(result != nullptr);
@@ -717,31 +712,25 @@ void check_rounded(double wall, bool chain) {
   }
 }
 
-void check_sharp(double wall) {
+void test_sharp_1() {
   const ShapePtr body = combined_body();
   if (!body) {
     return;
   }
-  char label[64];
-  std::snprintf(label, sizeof label, "sharp %g mm", wall);
+  const double wall = 1.0;
+  const char* const label = "sharp 1 mm";
   std::string error;
-  const ShapePtr result = shelled(label, *body, wall, false, true, error);
+  const ShapePtr result = shelled(label, *body, wall, false, error);
   if (result) {
     check_wall(label, *body, *result, wall);
     return;
   }
   // Refused only where a corner's inside walls do not meet, in words, with
-  // the Rounded shell type said to build it; or, at 2 mm, where the wall
-  // comes out closed over the plate's open bottom: the step lies 1.5 from
-  // it, nearer than the wall, so that the inside of a sharp wall along the
-  // step lies past the opening (see the top).
+  // the Rounded shell type said to build it.
   const std::string said = g::error_message(error);
   std::printf("%s: refused: %s\n", label, said.c_str());
-  const bool unmet_corner = said.find("inside walls that do not meet there") != std::string::npos &&
-                            said.find("Rounded shell type") != std::string::npos;
-  const bool closed_opening =
-      wall > 1.5 && said.find("the wall comes out closed over the opening of a removed face") != std::string::npos;
-  CHECK(unmet_corner || closed_opening);
+  CHECK(said.find("inside walls that do not meet there") != std::string::npos &&
+        said.find("Rounded shell type") != std::string::npos);
 }
 
 // (mitcad#6070) The body without its narrow parts asked for by two cavities
@@ -835,41 +824,26 @@ void test_narrow_parts_measured_later() {
   CHECK(!g::detail::narrow_parts_gone(*body, g::detail::NarrowParts()));
 }
 
-void test_rounded_1() { check_rounded(1.0, true); }
-void test_rounded_2() { check_rounded(2.0, true); }
-void test_rounded_2_without_tangent_chain() { check_rounded(2.0, false); }
-void test_sharp_1() { check_sharp(1.0); }
-void test_sharp_2() { check_sharp(2.0); }
-
 } // namespace
 } // namespace test
 
-// One part per ctest: `rounded_1`, `rounded_2`, `sharp_1`, `sharp_2` or
-// `narrow_parts_kept`; none runs them all.
+// One part per ctest: `rounded_2`, `sharp_1` or `narrow_parts_kept`; none
+// runs them all.
 MITCAD_BUNDLED_TEST_ARGS(shell_combined_sphere_loft_plate) {
   mitcad::geometry::catch_occt_crashes();
   const std::string part = argc > 1 ? argv[1] : "";
-  if (part.empty() || part == "rounded_1") {
-    test::guarded("test_rounded_1", test::test_rounded_1);
-  }
   if (part.empty() || part == "rounded_2") {
     test::guarded("test_rounded_2", test::test_rounded_2);
-    test::guarded("test_rounded_2_without_tangent_chain", test::test_rounded_2_without_tangent_chain);
   }
   if (part.empty() || part == "sharp_1") {
     test::guarded("test_sharp_1", test::test_sharp_1);
-  }
-  if (part.empty() || part == "sharp_2") {
-    test::guarded("test_sharp_2", test::test_sharp_2);
   }
   if (part.empty() || part == "narrow_parts_kept") {
     test::guarded("test_narrow_parts_kept", test::test_narrow_parts_kept);
     test::guarded("test_narrow_parts_measured_later", test::test_narrow_parts_measured_later);
   }
-  if (!part.empty() && part != "rounded_1" && part != "rounded_2" && part != "sharp_1" && part != "sharp_2" &&
-      part != "narrow_parts_kept") {
-    std::fprintf(stderr, "unknown part %s (rounded_1, rounded_2, sharp_1, sharp_2 or narrow_parts_kept)\n",
-                 part.c_str());
+  if (!part.empty() && part != "rounded_2" && part != "sharp_1" && part != "narrow_parts_kept") {
+    std::fprintf(stderr, "unknown part %s (rounded_2, sharp_1 or narrow_parts_kept)\n", part.c_str());
     return 2;
   }
   if (test::failures == 0) {

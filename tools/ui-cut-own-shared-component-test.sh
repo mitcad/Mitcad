@@ -103,6 +103,9 @@ ui_expect_log "Cut target C1@O1: eligible, checked, intersects, own definition" 
 # this occurrence only (mitcad#2131).
 ui_expect_log "Cut target C2@O2: eligible, unchecked, intersects, machined here" "Other starts unchecked"
 ui_expect_log "Preview Extrude: ok" "the cut previews"
+# A Command card ends above the window's lower edge and scrolls its list
+# even here (mitcad#5991): the row scrolled into its view first.
+ui_panel_reveal "Cut target row C1@O1"
 ui_expect_log "Cut target row C1@O1 at " "Ring's row laid out"
 ui_sync
 grep -qF "Cut target C1@O3" "$UI_LOG" && ui_fail "a row for the hidden Ring:2"

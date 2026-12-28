@@ -55,7 +55,8 @@ pub use analysis::{Reaction, StaticResult, StaticSolution, precheck, solve_stati
 pub use analysis::{ThermalStrain, curved_temperature_stress, solve_static_with_temperature};
 pub use contacts::{Contact, ContactKind, ContactSurface, DetectedContact};
 pub use control::{
-    ContactRound, ContactStep, Control, IncrementEnd, LoadStep, LoopProgress, RoundCorner, Stage,
+    ContactRound, ContactStep, Control, DirectTimes, IncrementEnd, LoadStep, LoopProgress,
+    RoundCorner, RoundIteration, Stage,
 };
 pub use error::FeaError;
 pub use material::Material;
@@ -227,7 +228,10 @@ pub use modal::vibration;
 // (mitcad#6434).
 pub mod rubber;
 mod sliding;
-// Where the contacts' rounds are paired (mitcad#7034).
+// Where the contacts' rounds are paired, how a gap follows the surfaces that
+// move, and the tangent of bodies held by contacts (mitcad#7034).
+mod help;
+mod moving_gap;
 mod rounds;
 
 pub use nonlinear::{BodyLaws, solve_nonlinear_laws};
@@ -251,7 +255,16 @@ pub use impact::{
 // the supports' and loads' places on the deformed shape (mitcad#6728).
 pub mod surface_lines;
 
+// The exact normals of round faces, from the mesh's nodes on them.
+mod quadric;
+
+// The turns of a truss's joints that nothing resists (mitcad#6634).
+mod idle_turns;
+
 // A nonlinear analysis' kept load steps, seen while it runs (mitcad#6969).
 mod kept_steps;
 
 pub use kept_steps::{KeptStep, SolvedSoFar, StepKeeper};
+
+// A large sparse factorisation on the machine's cores (mitcad#7082).
+mod supernodes;

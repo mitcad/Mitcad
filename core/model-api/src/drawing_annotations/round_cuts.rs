@@ -34,7 +34,9 @@ use mitcad_model::transform::Transform;
 use mitcad_model_drawing::annotate::{self, BodyGeometry, PickPoint, Seen, ViewPick};
 use mitcad_model_drawing::{CutFace, CutPlane, P2, ViewSpec};
 
-use super::{CUT_JOIN, Found, PLANE_TOLERANCE, ViewAt, body_point, side, sub3};
+use super::{
+    ANOTHER_LEG, CUT_JOIN, CutAt, Found, OnLeg, PLANE_TOLERANCE, ViewAt, body_point, side, sub3,
+};
 
 /// How far a torus face's axis may turn out of the section's plane for
 /// the plane to run through it, as the sine of the angle.
@@ -316,7 +318,13 @@ impl CutCircle {
 /// plane, the drawing's coordinates, and `radius`), as the view draws it:
 /// the segments of the cut faces' outlines whose ends lie on the circle,
 /// joined end to end into pieces. None where no outline runs along it.
-fn cut_circle(view: &ViewAt<'_>, cuts: &[CutFace], center: Vec3, radius: f64) -> Option<CutCircle> {
+fn cut_circle(
+    view: &ViewAt<'_>,
+    cuts: &[CutFace],
+    at: &CutAt,
+    center: Vec3,
+    radius: f64,
+) -> Option<CutCircle> {
     let spec = &view.placed.spec;
     let mut circle = CutCircle {
         center: spec.project(center),
@@ -332,6 +340,7 @@ fn cut_circle(view: &ViewAt<'_>, cuts: &[CutFace], center: Vec3, radius: f64) ->
         for i in 0..lp.len() {
             let (a, b) = (lp[i], lp[(i + 1) % lp.len()]);
             if (a[0] - b[0]).hypot(a[1] - b[1]) <= 1e-9
+                || !at.holds(a, b)
                 || circle.off(a) > PLANE_TOLERANCE
                 || circle.off(b) > PLANE_TOLERANCE
             {
@@ -385,25 +394,27 @@ fn cut_circle(view: &ViewAt<'_>, cuts: &[CutFace], center: Vec3, radius: f64) ->
 }
 
 /// The circles where a section's plane cuts a torus or a sphere face
-/// (`round`, placed by `transform`) as the view draws them, from the cut
+/// (`round`, where the view draws its body) as the view draws them, from the cut
 /// faces of its own body (`cuts`). Empty off a section and on a view that
 /// does not look at its plane square on.
 fn cut_circles(
     view: &ViewAt<'_>,
     cuts: &[CutFace],
     round: &CutRound,
-    transform: &Transform,
+    placing: &OnLeg<'_>,
 ) -> Vec<CutCircle> {
-    let Some(cut) = view.cut() else {
-        return Vec::new();
-    };
-    if mitcad_vec3::dot(cut.normal, view.placed.spec.toward_eye).abs() < 1.0 - 1e-9 {
-        return Vec::new();
-    }
-    round
-        .circles(&cut, transform)
-        .into_iter()
-        .filter_map(|(center, radius)| cut_circle(view, cuts, center, radius))
+    let eye = view.placed.spec.toward_eye;
+    placing
+        .cuts(view)
+        .iter()
+        .filter(|at| mitcad_vec3::dot(at.plane.normal, eye).abs() >= 1.0 - 1e-9)
+        .flat_map(|at| {
+            round
+                .circles(&at.plane, &placing.transform)
+                .into_iter()
+                .filter_map(|(center, radius)| cut_circle(view, cuts, at, center, radius))
+                .collect::<Vec<_>>()
+        })
         .collect()
 }
 
@@ -421,12 +432,13 @@ pub(super) fn round_arc_candidates(
     cuts: &[CutFace],
     face: &FaceName,
     round: &CutRound,
-    transform: &Transform,
+    placing: &OnLeg<'_>,
     base: &ViewPick,
 ) -> Vec<ArcPiece> {
     let spec = &view.placed.spec;
+    let transform = &placing.transform;
     let mut out = Vec::new();
-    for circle in cut_circles(view, cuts, round, transform) {
+    for circle in cut_circles(view, cuts, round, placing) {
         for &(low, high) in &circle.pieces {
             let found = circle.found(spec, low, high);
             let middle = circle.lift(spec, circle.at((low + high) / 2.0));
@@ -458,20 +470,28 @@ pub(super) fn round_arc_candidates(
 }
 
 /// The piece of a torus or a sphere face's cut circle a pick names
-/// (`on_cut`, its `point` an end or the centre), as the view sees it now.
+/// (`on_cut`, its `point` an end or the centre), as the view sees it now
+/// where it draws the face at `placing` (`lying`: where the face's body
+/// lies).
 pub(super) fn round_arc_found(
     view: &ViewAt<'_>,
     cuts: &[CutFace],
     round: &CutRound,
-    transform: &Transform,
+    placing: &OnLeg<'_>,
+    lying: &Transform,
     pick: &ViewPick,
 ) -> Result<Found, String> {
     let on = pick
         .on_cut
         .ok_or_else(|| "a piece of a cut is picked by a point on it".to_owned())?;
     let spec = &view.placed.spec;
-    let p = spec.project(transform.apply_point(round.point(on)));
-    let circles = cut_circles(view, cuts, round, transform);
+    let point = round.point(on);
+    // On an angled section the leg that shows the point (mitcad#6999).
+    if spec.leg_showing(lying.apply_point(point)) != placing.number() {
+        return Err(ANOTHER_LEG.to_owned());
+    }
+    let p = spec.project(placing.transform.apply_point(point));
+    let circles = cut_circles(view, cuts, round, placing);
     let circle = circles
         .iter()
         .min_by(|a, b| a.off(p).total_cmp(&b.off(p)))

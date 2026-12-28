@@ -23,6 +23,7 @@
 #include "../framework/AppSettings.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -92,7 +93,7 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
     report = m_query({{QStringLiteral("query"), QStringLiteral("policy")},
                       {QStringLiteral("component"), component}});
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Design Policy: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("Design Policy: %1").arg(logname::text(QString::fromUtf8(e.what())));
   }
   m_name = report.value(QStringLiteral("name")).toString(component);
   m_initial = report.value(QStringLiteral("policy")).toObject();
@@ -351,7 +352,8 @@ void PolicyDialog::listOwnPresets(const QString& current) {
   try {
     report = m_query({{QStringLiteral("query"), QStringLiteral("policy")}, {QStringLiteral("component"), m_component}});
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Design Policy own presets: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("Design Policy own presets: %1")
+                                .arg(logname::text(QString::fromUtf8(e.what())));
   }
   m_projectPresets = QJsonArray();
   m_own->clear();

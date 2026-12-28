@@ -1,6 +1,64 @@
 # SPDX-License-Identifier: MIT
 # vcpkg's opencascade port (microsoft/vcpkg at the baseline in vcpkg.json)
 # with Mitcad's patches 0006 and later (see ../README.md).
+
+# MitCad (mitcad#7077): the feature `draw` builds OCCT's test program DRAWEXE
+# with this port's options and patches, against the system's Tcl/Tk 8.6
+# (vcpkg has Tcl 9 only). MITCAD_TCLTK_ROOT, an environment variable that
+# MitCad's CMakeLists.txt sets, names the prefix they are installed under.
+# Looked for before anything is downloaded or built, and only with the
+# feature: OCCT itself would leave Tk out without a word.
+set(MITCAD_DRAW_OPTIONS "")
+if("draw" IN_LIST FEATURES)
+    set(TCLTK_ROOT "$ENV{MITCAD_TCLTK_ROOT}")
+    if(TCLTK_ROOT STREQUAL "")
+        set(TCLTK_ROOT "/usr")
+    endif()
+    if(VCPKG_TARGET_ARCHITECTURE STREQUAL "arm64")
+        set(TCLTK_MULTIARCH "aarch64-linux-gnu")
+    else()
+        set(TCLTK_MULTIARCH "x86_64-linux-gnu")
+    endif()
+    set(TCLTK_MISSING "")
+    foreach(library IN ITEMS tcl tk)
+        string(TOUPPER "${library}" LIBRARY_UPPER)
+        set(TCLTK_INCLUDE_DIR "")
+        foreach(folder IN ITEMS include/tcl8.6 include/tk8.6 include)
+            if(TCLTK_INCLUDE_DIR STREQUAL "" AND EXISTS "${TCLTK_ROOT}/${folder}/${library}.h")
+                # Another version's header (a Tcl 9 in include) does not count.
+                file(STRINGS "${TCLTK_ROOT}/${folder}/${library}.h" TCLTK_VERSION_LINE
+                    REGEX "^#[ \t]*define[ \t]+${LIBRARY_UPPER}_VERSION[ \t]+\"8\\.6\"")
+                if(TCLTK_VERSION_LINE)
+                    set(TCLTK_INCLUDE_DIR "${TCLTK_ROOT}/${folder}")
+                endif()
+            endif()
+        endforeach()
+        set(TCLTK_LIBRARY_DIR "")
+        foreach(folder IN ITEMS "lib/${TCLTK_MULTIARCH}" lib64 lib)
+            if(TCLTK_LIBRARY_DIR STREQUAL "" AND EXISTS "${TCLTK_ROOT}/${folder}/lib${library}8.6.so")
+                set(TCLTK_LIBRARY_DIR "${TCLTK_ROOT}/${folder}")
+            endif()
+        endforeach()
+        if(TCLTK_INCLUDE_DIR STREQUAL "")
+            string(APPEND TCLTK_MISSING "\n  ${library}.h of version 8.6 in include/tcl8.6, include/tk8.6 or include")
+        endif()
+        if(TCLTK_LIBRARY_DIR STREQUAL "")
+            string(APPEND TCLTK_MISSING "\n  lib${library}8.6.so in lib/${TCLTK_MULTIARCH}, lib64 or lib")
+        endif()
+        list(APPEND MITCAD_DRAW_OPTIONS
+            "-D3RDPARTY_${LIBRARY_UPPER}_INCLUDE_DIR=${TCLTK_INCLUDE_DIR}"
+            "-D3RDPARTY_${LIBRARY_UPPER}_LIBRARY_DIR=${TCLTK_LIBRARY_DIR}"
+            "-D3RDPARTY_${LIBRARY_UPPER}_LIBRARY=${TCLTK_LIBRARY_DIR}/lib${library}8.6.so")
+    endforeach()
+    if(NOT TCLTK_MISSING STREQUAL "")
+        message(FATAL_ERROR "opencascade[draw] (MITCAD_OCCT_DRAW) needs Tcl/Tk 8.6 with its headers. "
+            "Not found under ${TCLTK_ROOT}:${TCLTK_MISSING}\n"
+            "On Ubuntu and Debian: sudo apt install tcl8.6-dev tk8.6-dev. "
+            "Elsewhere name its prefix with -DMITCAD_TCLTK_ROOT=<folder>, or turn MITCAD_OCCT_DRAW off.")
+    endif()
+    list(APPEND MITCAD_DRAW_OPTIONS -DBUILD_MODULE_Draw=ON -DUSE_TK=ON)
+endif()
+
 string(REPLACE "." "_" VERSION_STR "V${VERSION}")
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
@@ -618,7 +676,6 @@ vcpkg_from_github(
         5169-chfi3d-corner-plate-curves-past-twice-the-stripes-at-the-vertex.patch
         5660-brepfilletapi-slot-mouth-pieces-on-the-blend-s-own-surface.patch
         5700-hlr-hidden-part-not-kept-seen-for-its-middle-point-alone.patch
-        5367-brepoffset-face-rebuilt-after-its-edge-and-degenerated-edge-without-a-root.patch
         5627-chfi3d-chamfer-chain-ending-on-a-hairline-wall.patch
         5788-inttools-section-along-a-shared-boundary-circle.patch
         5647-chfi3d-chamfer-end-on-a-hairline-wall-and-a-slit-crossing.patch
@@ -669,6 +726,7 @@ vcpkg_from_github(
         6436-bopalgo-removefeatures-each-feature-takes-its-own-part-of-a-shared-extension.patch
         6437-brepoffset-same-offset-in-every-run.patch
         6514-brepoffset-no-offset-with-faces-left-untrimmed.patch
+        6833-extrema-math-solutions-of-earlier-interval-pairs-gone-through-once.patch
         6070-intcurve-curves-of-a-zone-projected-and-boxed-once.patch
         6246-chfi3d-rounding-whose-contact-runs-over-a-dome-s-tip.patch
         6216-chfi3d-rounding-ridden-on-a-ledges-far-edge-rolls-on-over-the-step-at-its-end.patch
@@ -681,7 +739,70 @@ vcpkg_from_github(
         6590-brepoffset-thick-solid-tangent-cap-crossed-by-several-notches-in-line.patch
         6337-bopalgo-face-pair-stopped-by-a-user-break.patch
         6808-geom-osculating-surface-looked-up-by-several-threads.patch
+        6423-projlib-circle-beside-a-torus-that-is-not-its-parallel.patch
+        6423-geom2dconvert-concatc1-each-curve-after-those-before-it.patch
         6132-bopalgo-preserve-the-tangent-spherical-rim-during-defeaturing.patch
+        7030-chfi3d-rim-rounded-past-a-first-ones-end.patch
+        6516-chfi3d-contact-ending-at-the-corner-of-a-seam-and-a-rim.patch
+        6441-chfi3d-tangent-chain-over-an-earlier-rounding.patch
+        6647-chfi3d-rounding-end-where-the-ball-comes-to-rest-in-the-tube-of-the-face-at-the-end.patch
+        6797-chfi3d-convex-chain-after-the-concave-one-on-one-floor.patch
+        6309-chfi3d-contact-a-hair-beside-a-seam-ends-where-it-lies.patch
+        6578-projlib-curve-beside-a-cylinder-cone-or-sphere-exact-derivatives.patch
+        6608-projlib-circle-about-another-axis-than-a-cylinder-s-cone-s-or-sphere-s.patch
+        5367-brepoffset-face-rebuilt-after-its-edge-and-degenerated-edge-without-a-root.patch
+        7105-chfi3d-groove-floor-edges-within-their-tolerance.patch
+        6146-brepoffset-crease-join-on-unevenly-parametrised-sections.patch
+        6855-brepfilletapi-convex-and-concave-chain-ending-at-one-tip-built-in-turn.patch
+        6396-bopalgo-cut-of-two-nearly-coincident-bodies.patch
+        6599-chfi3d-guide-along-the-balls-where-a-whole-rim-folds.patch
+        6748-chfi3d-guide-along-the-balls-over-faces-that-meet-tangentially-and-on-an-open-rim.patch
+        6845-chfi3d-start-on-the-guide-s-own-ball-where-its-plane-holds-two.patch
+        6282-projlib-projection-from-where-the-surface-has-no-width.patch
+        7055-chfi3d-where-a-blend-stops-whose-next-piece-finds-no-walk.patch
+        7070-chfi3d-rolled-end-curves-stay-on-their-faces.patch
+        6761-brepoffset-rounded-join-of-a-crease-turning-from-concave-to-convex.patch
+        7152-brepoffset-arc-join-offset-of-a-nearly-smooth-pole-cut-at-its-axis.patch
+        6310-chfi3d-contact-over-both-poles-of-a-ball.patch
+        6344-chfi3d-contact-over-both-tips-of-a-closed-revolved-surface.patch
+        6497-chfi3d-contact-over-or-beside-one-tip-of-a-closed-revolved-surface.patch
+        6944-chfi3d-rounding-rolled-on-a-walls-lowering-top-edge-to-its-end.patch
+        6799-inttools-section-fit-and-2d-curve-held-between-their-points.patch
+        7270-chfi3d-many-contours-on-one-face-without-repeated-work.patch
+        6531-brepoffset-vanishing-edge-shares-its-neighbours-piece.patch
+        6614-brepoffset-sharp-offset-of-a-loft-joined-in-one-surface.patch
+        6643-brepoffset-seam-leaving-its-crease-ends-on-the-next-section.patch
+        6727-brepoffset-section-in-pieces-met-on-the-seam.patch
+        6733-brepoffset-sharp-offsets-of-a-loft-in-one-surface-at-other-depths-and-outward.patch
+        6798-brepoffset-section-pieces-found-one-by-one-at-a-seam.patch
+        6953-chfi3d-concave-rounding-round-a-boss-across-a-crease-of-its-floor.patch
+        7049-chfi3d-rounding-end-between-nearly-tangent-faces.patch
+        6899-bopalgo-fit-of-lines-that-double-back-and-vertices-of-flat-crossings.patch
+        6339-brepoffset-arc-join-outside-wall-of-a-loft-whose-edges-turn.patch
+        6517-brepoffset-arc-join-no-loose-tubes-beside-dropped-slivers.patch
+        7273-chfi3d-rounding-end-beside-a-face-a-hair-off-tangent.patch
+        7195-brepoffset-arc-join-pole-that-opens-or-closes.patch
+        6530-chfi3d-contact-that-crosses-a-seam-beside-a-tip-is-not-along-it.patch
+        7349-brepcheck-wire-crossings-between-the-curves-own-ends.patch
+        7116-bopalgo-piece-of-an-edge-keeps-its-own-parameters.patch
+        7245-intpatch-a-crossing-s-tangent-along-a-long-line-in-linear-time.patch
+        7350-bopalgo-surfaces-a-hair-apart-where-they-almost-touch.patch
+        7446-bopalgo-sections-on-the-two-sides-of-an-edge.patch
+        5411-chfi3d-end-cut-of-a-rounding-on-a-narrow-face-at-the-right-end.patch
+        5411-bopalgo-removefeatures-space-closed-off-behind-a-grown-face-not-joined.patch
+        6846-brepoffset-seam-ending-close-to-an-edge.patch
+        7354-chfi3d-rounding-ending-at-a-corner-beside-a-seam.patch
+        7031-intpatch-tube-circle-along-which-two-tori-touch.patch
+        7031-brepblend-no-cut-at-a-guide-s-joint-beside-the-end.patch
+        7284-brepoffset-arc-join-tubes-round-a-short-stadium.patch
+        7353-chfi3d-rounding-end-past-a-face-off-tangent.patch
+        7407-geomfill-nsections-circles-that-start-at-different-places-are-not-one-section.patch
+        7431-brepoffset-sharp-offset-folded-over-itself-and-derived-limits.patch
+        6423-shapeupgrade-unifysamedomain-pieces-of-one-surface-joined.patch
+        7327-brepclass-edge-end-met-within-its-vertex-s-tolerance.patch
+        7485-approx-end-tangents-of-a-spline-through-all-its-points.patch
+        6986-chfi3d-contact-from-a-seam-on-over-a-tip-walked-as-a-whole.patch
+        7296-intcurvesurface-curve-sampled-once-for-a-surface-of-many-pieces.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg
@@ -734,6 +855,7 @@ endif()
 
 # We turn off BUILD_MODULE_Draw as it requires TCL 8.6 and TK 8.6 specifically which conflicts with vcpkg only having TCL 9.0 
 # And pre-built ActiveTCL binaries are behind a marketing wall :(
+# MitCad: the feature draw turns it on in the release build (MITCAD_DRAW_OPTIONS, above).
 # We use the Unix install layout for Windows as it matches vcpkg
 vcpkg_cmake_configure(
     SOURCE_PATH "${SOURCE_PATH}"
@@ -748,10 +870,68 @@ vcpkg_cmake_configure(
         -DINSTALL_DIR_SCRIPT=share/trash # not relocatable
         -DINSTALL_TEST_CASES=OFF
         -DUSE_TK=OFF
+    OPTIONS_RELEASE
+        ${MITCAD_DRAW_OPTIONS}
 )
 
 vcpkg_cmake_install()
 vcpkg_copy_pdbs()
+if("draw" IN_LIST FEATURES)
+    # DRAWEXE goes to tools/opencascade with the script that sets its
+    # environment. OCCT's CMake package stays as it is without the feature:
+    # its Draw toolkits serve DRAWEXE alone, have no debug build (which
+    # vcpkg's fixup below asks for) and would hand HAVE_TK to MitCad.
+    set(VCPKG_POLICY_MISMATCHED_NUMBER_OF_BINARIES enabled)
+    # OCCT installs the program as DRAWEXE-<version> and bin/DRAWEXE as a link
+    # to it. vcpkg_copy_tools would copy the link alone, so the program itself
+    # is moved, under its short name; vcpkg gives it its RUNPATH from there
+    # ($ORIGIN/../../lib) after this file.
+    if(NOT EXISTS "${CURRENT_PACKAGES_DIR}/bin/DRAWEXE")
+        message(FATAL_ERROR "opencascade[draw]: OCCT installed no bin/DRAWEXE")
+    endif()
+    file(REAL_PATH "${CURRENT_PACKAGES_DIR}/bin/DRAWEXE" DRAW_PROGRAM)
+    file(MAKE_DIRECTORY "${CURRENT_PACKAGES_DIR}/tools/opencascade")
+    file(RENAME "${DRAW_PROGRAM}" "${CURRENT_PACKAGES_DIR}/tools/opencascade/DRAWEXE")
+    vcpkg_clean_executables_in_bin(FILE_NAMES DRAWEXE)
+    if(EXISTS "${CURRENT_PACKAGES_DIR}/bin")
+        message(FATAL_ERROR "opencascade[draw]: more than DRAWEXE is in bin")
+    endif()
+    set(DRAW_LIBRARY_PATH "")
+    if(NOT TCLTK_ROOT STREQUAL "/usr")
+        set(DRAW_LIBRARY_PATH "${TCLTK_LIBRARY_DIR}")
+    endif()
+    configure_file("${CMAKE_CURRENT_LIST_DIR}/draw.sh.in"
+        "${CURRENT_PACKAGES_DIR}/tools/opencascade/draw.sh" @ONLY)
+    set(DRAW_CONFIG_DIR "${CURRENT_PACKAGES_DIR}/lib/cmake/opencascade")
+    file(GLOB DRAW_TARGET_FILES "${DRAW_CONFIG_DIR}/OpenCASCADEDrawTargets*.cmake")
+    if(DRAW_TARGET_FILES)
+        file(REMOVE ${DRAW_TARGET_FILES})
+    endif()
+    file(READ "${DRAW_CONFIG_DIR}/OpenCASCADEConfig.cmake" DRAW_CONFIG)
+    if(NOT DRAW_CONFIG MATCHES "set \\(OpenCASCADE_Draw_LIBRARIES ([^)\n]*)\\)\n")
+        message(FATAL_ERROR "opencascade[draw]: OCCT's CMake config names no Draw toolkits")
+    endif()
+    set(DRAW_TOOLKITS_LINE "${CMAKE_MATCH_0}")
+    set(DRAW_TOOLKITS "${CMAKE_MATCH_1}")
+    string(REPLACE "${DRAW_TOOLKITS_LINE}" "" DRAW_CONFIG "${DRAW_CONFIG}")
+    foreach(toolkit IN LISTS DRAW_TOOLKITS)
+        string(REGEX REPLACE "(set \\(OpenCASCADE_LIBRARIES [^)\n]*);${toolkit}([;)])" "\\1\\2"
+            DRAW_CONFIG "${DRAW_CONFIG}")
+        if(DRAW_CONFIG MATCHES "[; ]${toolkit}[;)]")
+            message(FATAL_ERROR "opencascade[draw]: ${toolkit} is still in OCCT's CMake config")
+        endif()
+    endforeach()
+    string(REGEX REPLACE "(set \\(OpenCASCADE_MODULES [^)\n]*);Draw\\)" "\\1)" DRAW_CONFIG "${DRAW_CONFIG}")
+    if(DRAW_CONFIG MATCHES "[; ]Draw[;)]")
+        message(FATAL_ERROR "opencascade[draw]: the module Draw is still in OCCT's CMake config")
+    endif()
+    file(WRITE "${DRAW_CONFIG_DIR}/OpenCASCADEConfig.cmake" "${DRAW_CONFIG}")
+    file(READ "${DRAW_CONFIG_DIR}/OpenCASCADECompileDefinitionsAndFlags-release.cmake" DRAW_DEFINITIONS)
+    string(REGEX REPLACE "set_property[^\n]*:HAVE_TK>\\)\n" "" DRAW_DEFINITIONS "${DRAW_DEFINITIONS}")
+    file(WRITE "${DRAW_CONFIG_DIR}/OpenCASCADECompileDefinitionsAndFlags-release.cmake" "${DRAW_DEFINITIONS}")
+    # The sample files OCCT installs beside DRAWEXE (22 MB).
+    file(REMOVE_RECURSE "${CURRENT_PACKAGES_DIR}/share/opencascade/data")
+endif()
 vcpkg_cmake_config_fixup(CONFIG_PATH lib/cmake/opencascade)
 if(VCPKG_TARGET_IS_LINUX)
     file(APPEND "${CURRENT_PACKAGES_DIR}/share/opencascade/OpenCASCADEConfig.cmake"

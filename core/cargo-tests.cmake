@@ -4,11 +4,16 @@
 #
 #   cmake -DCARGO=<cargo> -DMANIFEST=<core/Cargo.toml> -DLIST=<file> -P cargo-tests.cmake
 #         -- build [--release] <package>...
-#     Builds the test binaries of the packages in one cargo run (cargo test
-#     --no-run) and lists them in LIST, a line per binary: the package, its
-#     folder, the target and the binary, separated by tabs. The build runs
-#     with a job count the memory allows (cargo_jobs below), and after it
-#     the profile's folder in CARGO_TARGET_DIR is swept of what the build
+#     Builds the test binaries of the packages in one cargo run and lists
+#     them in LIST, a line per binary: the package, its folder, the target
+#     and the binary, separated by tabs. The run builds what cargo test
+#     --no-run does, but goes on after a crate that does not compile
+#     (--keep-going, which cargo test has not); it fails then all the same,
+#     with the errors of every such crate in its output. LIST is emptied when
+#     the build begins and written when it has passed, so after a failed
+#     build it names nothing rather than an earlier build's binaries. The
+#     build runs with a job count the memory allows (cargo_jobs below), and
+#     after it the profile's folder in CARGO_TARGET_DIR is swept of what the build
 #     did not name (sweep below; MITCAD_CARGO_SWEEP=0 turns that off).
 #     The build holds a lock of LIST (LIST.lock, a POSIX lock that holds
 #     across the hosts sharing the folder, mitcad#2995) from its start to
@@ -28,7 +33,7 @@
 #     mitcad#3884; --full leaves it unset and runs every package's).
 #   cmake -P cargo-tests.cmake -- sweep <debug|release> <messages file>
 #     The sweep alone (CARGO_TARGET_DIR set as for the build) with the JSON
-#     messages of a build saved in a file (cargo test --no-run
+#     messages of a build saved in a file (the build's cargo command below,
 #     --message-format json-render-diagnostics), as of the file's time;
 #     MITCAD_CARGO_SWEEP=dry finds and counts without removing. For timing
 #     and checking the sweep on a real target folder.
@@ -335,6 +340,12 @@ endfunction()
 # and nothing at all when the messages cannot be read or name no unit in
 # that folder. Since what is removed was not part of the build, the next
 # build of the same sources compiles nothing again.
+# A build that compiled nothing and named the units of the last sweep left
+# nothing to sweep: the folder is not read again (mitcad#7417: in a bundle
+# check the build on a cluster node has just swept it, and core.cargo_build
+# then took 20 to 56 s for 4 s of CPU time). The last sweep's units are kept
+# as a checksum in CARGO_TARGET_DIR/swept-<profile>.txt. What a build that was
+# stopped before its sweep left waits for the next build that compiles.
 function(sweep profile)
   if("$ENV{MITCAD_CARGO_SWEEP}" STREQUAL "0")
     message("cargo sweep: off (MITCAD_CARGO_SWEEP=0)")
@@ -363,6 +374,8 @@ function(sweep profile)
     lines "${messages}")
   set(units 0)
   set(inside 0)
+  set(compiled FALSE)
+  set(named)
   set(json_error)
   foreach(line IN LISTS lines)
     set(paths)
@@ -372,6 +385,10 @@ function(sweep profile)
       list(APPEND paths "${out}")
     elseif(reason STREQUAL "compiler-artifact")
       math(EXPR units "${units} + 1")
+      json(fresh GET "${line}" fresh)
+      if(NOT fresh)
+        set(compiled TRUE)
+      endif()
       json(name GET "${line}" target name)
       string(REPLACE "-" "_" crate "${name}")
       if(NOT crate MATCHES "^[A-Za-z0-9_]+$")
@@ -382,6 +399,7 @@ function(sweep profile)
         set(units_${crate} 0)
       endif()
       math(EXPR units_${crate} "${units_${crate}} + 1")
+      list(APPEND named "${crate}")
       json(kinds GET "${line}" target kind)
       if(kinds MATCHES "\"(bin|example)\"")
         set(program_${crate} TRUE)
@@ -412,6 +430,7 @@ function(sweep profile)
       foreach(hash IN LISTS hashes)
         string(SUBSTRING "${hash}" 1 16 hash)
         set(kept_${hash} TRUE)
+        list(APPEND named "${hash}")
       endforeach()
     endforeach()
   endforeach()
@@ -422,6 +441,17 @@ function(sweep profile)
   if(units EQUAL 0 OR inside EQUAL 0)
     message("cargo sweep: skipped (the build named no unit in ${dir})")
     return()
+  endif()
+  # (Sorted: cargo names the units in the order they were done.)
+  list(SORT named)
+  string(SHA256 named "${named}")
+  set(swept_file "${target}/swept-${profile}.txt")
+  if(NOT compiled AND NOT sweep_dry AND EXISTS "${swept_file}")
+    file(READ "${swept_file}" swept)
+    if(swept STREQUAL named)
+      message("cargo sweep of ${dir}: not needed, nothing built since the last one (${units} units)")
+      return()
+    endif()
   endif()
 
   set(started "${build_started}")
@@ -532,6 +562,8 @@ function(sweep profile)
           "${units} units of the build kept")
   if(doomed_left GREATER 0)
     message("cargo sweep: ${doomed_left} entries could not be removed")
+  elseif(NOT sweep_dry)
+    file(WRITE "${swept_file}" "${named}")
   endif()
 endfunction()
 
@@ -557,6 +589,7 @@ if(mode STREQUAL "build")
   # process ends.
   get_filename_component(list_folder "${LIST}" DIRECTORY)
   file(MAKE_DIRECTORY "${list_folder}")
+  string(TIMESTAMP step_began "%s" UTC)
   file(LOCK "${LIST}.lock" GUARD PROCESS RESULT_VARIABLE lock_status)
   if(NOT lock_status STREQUAL "0")
     message("cargo test build: no lock on ${LIST}.lock (${lock_status}); building without it")
@@ -573,21 +606,28 @@ if(mode STREQUAL "build")
   # MITCAD_CARGO_MESSAGES the messages go into a file of that folder as
   # cargo prints them (cargo writes a line at a time; CMake gives the file to
   # cargo as its output), read while the build runs (mitcad#2906).
+  # The units are those of cargo test --no-run: on its profile, "test"
+  # (cargo build's own is "dev", which core/Cargo.toml sets apart: every
+  # crate would be built anew, with full debug information and far more
+  # memory), and with the examples, which --tests alone leaves out.
+  if(NOT profile)
+    set(profile --profile test)
+  endif()
+  set(build_command "${CARGO}" build ${profile} --tests --examples --keep-going
+                    --manifest-path "${MANIFEST}" ${packages} --message-format json-render-diagnostics)
+  file(WRITE "${LIST}" "")
   if(NOT "$ENV{MITCAD_CARGO_MESSAGES}" STREQUAL "")
     file(MAKE_DIRECTORY "$ENV{MITCAD_CARGO_MESSAGES}")
     set(messages_file "$ENV{MITCAD_CARGO_MESSAGES}/${profile_folder}.json")
-    execute_process(COMMAND "${CARGO}" test --no-run --manifest-path "${MANIFEST}" ${profile} ${packages}
-                            --message-format json-render-diagnostics
-      OUTPUT_FILE "${messages_file}" RESULT_VARIABLE status)
+    execute_process(COMMAND ${build_command} OUTPUT_FILE "${messages_file}" RESULT_VARIABLE status)
     file(READ "${messages_file}" messages)
   else()
-    execute_process(COMMAND "${CARGO}" test --no-run --manifest-path "${MANIFEST}" ${profile} ${packages}
-                            --message-format json-render-diagnostics
-      OUTPUT_VARIABLE messages RESULT_VARIABLE status)
+    execute_process(COMMAND ${build_command} OUTPUT_VARIABLE messages RESULT_VARIABLE status)
   endif()
   if(NOT status EQUAL 0)
-    message(FATAL_ERROR "cargo test --no-run failed (${status})")
+    message(FATAL_ERROR "cargo build --tests failed (${status})")
   endif()
+  string(TIMESTAMP cargo_ended "%s" UTC)
   # The test binaries: the artifacts with an executable built as tests (not
   # the programs that integration tests run).
   string(REGEX MATCHALL "[^\n]*\"executable\":\"[^\n]*" artifacts "${messages}")
@@ -618,7 +658,16 @@ if(mode STREQUAL "build")
   # the sweep never removes incremental sessions another build is writing
   # (bundle-dev-244's link failed on anon.*.llvm symbols missing from an
   # rlib that two compilations had written).
+  string(TIMESTAMP sweep_began "%s" UTC)
   sweep(${profile_folder})
+  string(TIMESTAMP step_ended "%s" UTC)
+  # Where the time of a build that found everything done went (mitcad#7417).
+  math(EXPR step_waited "${build_started} - ${step_began}")
+  math(EXPR step_cargo "${cargo_ended} - ${build_started}")
+  math(EXPR step_listed "${sweep_began} - ${cargo_ended}")
+  math(EXPR step_swept "${step_ended} - ${sweep_began}")
+  message("cargo test build: step times: waited ${step_waited} s for the folder, cargo ${step_cargo} s, "
+          "listed in ${step_listed} s, swept in ${step_swept} s")
 
 elseif(mode STREQUAL "doc")
   set(profile)

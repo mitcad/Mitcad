@@ -2,6 +2,7 @@
 # check-all sources: app/commands/SketchCommands.cpp app/framework/CommandSession.cpp app/sketch
 # check-all sources: core/sketch core/model-api/src/sketch.rs tools/cli
 # check-all sources: app/framework/SelectionScope.cpp core/model/src/features/sketch.rs
+# check-all sources: tools/ui-windows-next-design-lib.ps1
 # Input-driven Windows UI test of Clean Up Projections (mitcad#232) in the
 # build VM (tools/ui-windows-lib.ps1 says how the input is posted):
 #   1. A 40 x 25 block 20 high; a sketch on its front face.
@@ -51,6 +52,8 @@
 #      picked in the browser goes in whole, and gives at once two fixed
 #      points where its circle crosses XZ (x = 25 and 35); the saved design
 #      has them as one linked section of the circle.
+# One start of MitCad: the designs of 5 to 8 are opened (Ctrl+O) in the
+# running application.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-projections-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -59,6 +62,7 @@ param(
   [string]$QtBin = '')
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
+. (Join-Path $PSScriptRoot 'ui-windows-next-design-lib.ps1')
 
 Ui-Init $App $Out $QtBin @{ 'sketch.create' = 'F7'; 'sketch.clean_up_projections' = 'F8'
   'sketch.clean_up_stale_projections' = 'F12'; 'sketch.constraint.coincident' = 'Shift+F5'; 'sketch.point' = 'Shift+F6'
@@ -136,6 +140,9 @@ Ui-Mark
 Ui-Step 'clean up stale projections (F12)' { Ui-Key 'F12' }
 Ui-ExpectNew 'nothing to clean up: every linked projection matches its source' 'nothing stale'
 Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
+Ui-Mark
+Ui-Step 'finish sketch (Ctrl+Enter)'     { Ui-Key 'ctrl+Return' }
+Ui-ExpectNew 'Sketch finished' 'sketch finished' 30
 
 Write-Host '--- A sketch whose projection no longer matches its source (mitcad#252)'
 # mitcad-cli builds it: a 60 x 40 block 20 high with a fillet of 5 on its
@@ -187,15 +194,15 @@ Set-Content -Encoding ascii $script (@'
 $made = & $cli run $script --save $design
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) { Ui-Fail "mitcad-cli: $($made -join ' / ')" }
 
-Ui-StartApp 'stale' @('--open', $design)
-Ui-ExpectLog 'stale.mitcad' 'the design opened'
+Ui-OpenNext $design
 Ui-Mark
 Ui-Step 'edit Sketch2 (double-click)'    { Ui-DoubleClickLogged 'Timeline Sketch2' }
 Ui-ExpectNew 'Editing sketch F4 (Sketch2)' 'the sketch is edited' 30
 Ui-ExpectNew 'Palette paletteCleanUpStale at' 'the palette offers the clean-up under the warning'
+Ui-ExpectNew 'Palette paletteProjectAgain at' 'and Project Again beside the clean-up'
 
 Write-Host '--- The warning selects the curves it is about (mitcad#264)'
-Ui-ExpectLog 'Palette warning 0 at' 'the palette shows the warning'
+Ui-ExpectDesign 'Palette warning 0 at' 'the palette shows the warning'
 $look = @(Ui-LogLines | Where-Object { $_.Contains('Palette warning 0 at ') }) | Select-Object -Last 1
 if (-not $look.EndsWith(': a link (pointing hand), tooltip "Click to select the curves this is about"')) {
   Ui-Fail "the warning does not look like a link: $look"
@@ -214,7 +221,6 @@ Ui-Step 'clear the selection (Esc)'      { Ui-Key 'Escape' }
 Ui-ExpectNew 'Selected: nothing' 'the selection is cleared'
 
 Write-Host '--- Project Again from the warning (mitcad#1303)'
-Ui-ExpectLog 'Palette paletteProjectAgain at' 'the palette offers Project Again beside the clean-up'
 Ui-Mark
 Ui-Step 'project again from the palette' { Ui-ClickLogged 'Palette paletteProjectAgain' }
 Ui-ExpectNew 'Palette: Project Again from the warning' 'the warning started the command'
@@ -239,6 +245,9 @@ Ui-ExpectNew 'Preview highlights: removed c8; trimmed c3, c7' 'the preview highl
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Cleaned up stale projections' 'kept'
 Ui-ExpectNew 'Preview highlights: none' 'OK takes the highlights away'
+Ui-Mark
+Ui-Step 'finish sketch (Ctrl+Enter)'     { Ui-Key 'ctrl+Return' }
+Ui-ExpectNew 'Sketch finished' 'sketch finished' 30
 
 Write-Host '--- A partly implied coincident replaces the Horizontal (mitcad#287)'
 # Sketch1 (F1) on XY: a projected line (c3, fixed reference geometry, from
@@ -290,8 +299,7 @@ function Sketch-Dof {
   return [int]$dof
 }
 
-Ui-StartApp 'implied' @('--open', $design)
-Ui-ExpectLog 'implied.mitcad' 'the design opened'
+Ui-OpenNext $design
 Ui-Mark
 Ui-Step 'edit Sketch1 (double-click)'    { Ui-DoubleClickLogged 'Timeline Sketch1' }
 Ui-ExpectNew 'Editing sketch F1 (Sketch1)' 'the sketch is edited' 30
@@ -334,8 +342,9 @@ Ui-Sync
 if ((Sketch-Dof) -ne $before + 1) { Ui-Fail "$(Sketch-Dof) DOF, expected $($before + 1)" }
 Write-Host 'ok   the snap''s coincident holds the point on the derived offset'
 Ui-Step 'end the tool (Esc)'             { Ui-Key 'Escape' }
+Ui-Mark
 Ui-Step 'finish sketch (Ctrl+Enter)'     { Ui-Key 'ctrl+Return' }
-Ui-ExpectLog 'Sketch finished' 'sketch finished'
+Ui-ExpectNew 'Sketch finished' 'sketch finished'
 
 Write-Host '--- Intersect: the section of a body follows it (mitcad#736)'
 # mitcad-cli builds it: a 40 x 25 block 20 high from (-20, -10); Sketch2
@@ -355,8 +364,7 @@ Set-Content -Encoding ascii $script @'
 $made = & $cli run $script --save $design
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) { Ui-Fail "mitcad-cli: $($made -join ' / ')" }
 
-Ui-StartApp 'intersect' @('--open', $design)
-Ui-ExpectLog 'intersect.mitcad' 'the design opened'
+Ui-OpenNext $design
 Ui-Mark
 Ui-Step 'edit Sketch2 (double-click)'    { Ui-DoubleClickLogged 'Timeline Sketch2' }
 Ui-ExpectNew 'Editing sketch F3 (Sketch2)' 'Sketch2 edited' 30
@@ -364,7 +372,7 @@ Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
 Ui-Sync
 Ui-Mark
 Ui-Step 'intersect (Shift+F7)'           { Ui-Key 'shift+F7' }
-Ui-ExpectLog 'Browser Root/Bodies/Body1 at' 'Body1 in the browser'
+Ui-ExpectDesign 'Browser Root/Bodies/Body1 at' 'Body1 in the browser'
 Ui-Step 'pick Body1 in the browser'      { Ui-ClickLogged 'Browser Root/Bodies/Body1' }
 Ui-ExpectNew 'Intersect Geometry: 1 body' 'the body went to Intersect'
 # Each pick goes into the sketch at once (mitcad#4128).
@@ -387,7 +395,7 @@ Ui-FocusMain
 Ui-Mark
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Edited F2' 'Extrude1 edited' 30
-if ((Ui-LogLines) -match 'Recompute failed') { Ui-Fail 'a recompute failed' }
+if ((Ui-DesignLines) -match 'Recompute failed') { Ui-Fail 'a recompute failed' }
 
 Ui-Mark
 Ui-Step 'edit Sketch2 again'             { Ui-DoubleClickLogged 'Timeline Sketch2' }
@@ -422,7 +430,7 @@ Write-Host 'ok   nothing of the section is left at the old top'
 Ui-Mark
 Ui-Step 'finish sketch (Ctrl+Enter)'     { Ui-Key 'ctrl+Return' }
 Ui-ExpectNew 'Sketch finished' 'Sketch2 finished'
-if ((Ui-LogLines) -match 'Recompute failed') { Ui-Fail 'a recompute failed' }
+if ((Ui-DesignLines) -match 'Recompute failed') { Ui-Fail 'a recompute failed' }
 Write-Host '--- Project: a curve of an earlier sketch (mitcad#904)'
 # Sketch1 (F1) on XY: a line c3 from (-20, 10) to (20, 10), a circle c5
 # round (0, -10) and a circle c7 round (30, 0) of radius 5, which crosses
@@ -457,8 +465,7 @@ function Expect-Sketch1Drawn([string]$Description) {
   Write-Host "ok   $Description"
 }
 
-Ui-StartApp 'sketches' @('--open', $design)
-Ui-ExpectLog 'sketches.mitcad' 'the design opened'
+Ui-OpenNext $design
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
 Ui-Mark
 Ui-Step 'edit Sketch2 (double-click)'    { Ui-DoubleClickLogged 'Timeline Sketch2' }
@@ -488,7 +495,7 @@ Ui-ExpectNew 'Closed Project after 2' 'Project closed, both projections kept'
 Ui-Mark
 Ui-Step 'finish sketch (Ctrl+Enter)'     { Ui-Key 'ctrl+Return' }
 Ui-ExpectNew 'Sketch finished' 'Sketch2 finished'
-if ((Ui-LogLines) -match 'Recompute failed') { Ui-Fail 'a recompute failed' }
+if ((Ui-DesignLines) -match 'Recompute failed') { Ui-Fail 'a recompute failed' }
 
 Write-Host '--- Intersect: where another sketch''s circle crosses the plane (mitcad#1031)'
 # Sketch3 (F3) on XZ: x along X, y along -Z. The circle c7 crosses it at
@@ -504,7 +511,7 @@ Ui-ExpectNew 'other-sketch-geometry=cross' 'Intersect''s filter has the row for 
 Expect-Sketch1Drawn 'Sketch1 drawn before it is picked (Sketch2''s projection does not hide it)'
 # In the view the circle is seen edge on: Sketch1 is picked whole in the
 # browser (its line and other circle do not cross XZ).
-Ui-ExpectLog 'Browser Root/Sketches/Sketch1 at' 'Sketch1 in the browser'
+Ui-ExpectDesign 'Browser Root/Sketches/Sketch1 at' 'Sketch1 in the browser'
 Ui-Step 'pick Sketch1 in the browser'    { Ui-ClickLogged 'Browser Root/Sketches/Sketch1' }
 Ui-ExpectNew 'Intersect Geometry: 1 sketch' 'Sketch1 went to Intersect'
 Ui-ExpectNew 'Intersected 1 item(s): sketch F1' 'the crossings added at once, the log names the sketch' 30
@@ -531,7 +538,7 @@ foreach ($x in @(25, 35)) {
 Ui-Mark
 Ui-Step 'finish sketch (Ctrl+Enter)'     { Ui-Key 'ctrl+Return' }
 Ui-ExpectNew 'Sketch finished' 'Sketch3 finished'
-if ((Ui-LogLines) -match 'Recompute failed') { Ui-Fail 'a recompute failed' }
+if ((Ui-DesignLines) -match 'Recompute failed') { Ui-Fail 'a recompute failed' }
 Ui-Mark
 Ui-Step 'save (Ctrl+S)'                  { Ui-Key 'ctrl+s' }
 Ui-ExpectNew 'Saved ' 'saved'

@@ -25,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-project-files.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-project-files.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export HOME=$work/home
 mkdir -p "$HOME"
@@ -118,10 +118,12 @@ check_versions Shop
 
 echo "--- 2. Docked: the project Lab"
 UI_MARK=0 # a new log
-MITCAD_TEST_WORK=$work/Lab MITCAD_TEST_PROJECT=Lab MITCAD_TEST_PROJECT_DIR=$MITCAD_PROJECTS_DIR/Lab \
-  ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome=docked --open "$MITCAD_PROJECTS_DIR/Lab/plate.mitcad"
-wait_driver 'Docked'
-ui_expect_log 'TestDriver: done' 'Docked: listed, opened, recorded, added, dropped, renamed and deleted'
-check_versions Lab
+if ui_layout_part docked; then
+  MITCAD_TEST_WORK=$work/Lab MITCAD_TEST_PROJECT=Lab MITCAD_TEST_PROJECT_DIR=$MITCAD_PROJECTS_DIR/Lab \
+    ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome=docked --open "$MITCAD_PROJECTS_DIR/Lab/plate.mitcad"
+  wait_driver 'Docked'
+  ui_expect_log 'TestDriver: done' 'Docked: listed, opened, recorded, added, dropped, renamed and deleted'
+  check_versions Lab
+fi
 
 ui_finish 'UI project files'

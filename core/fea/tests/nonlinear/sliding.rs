@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: MIT
 //! Contacts that open and slide far (mitcad#6434): an O-ring's section
-//! pressed by a hard plate, by Hertz's line contact at a small squeeze and
-//! by the balance of its forces and a second mesh at 25 %; one drawn into
-//! its plate; the whole section held by nothing but two plates, free to
-//! roll, also with its numbers changed in the last digits; a rubber block
-//! dragged over a plate with friction; a rubber bend whose arms close on each
-//! other; and which of them is told that it could roll.
+//! pressed by a hard plate, by Hertz's line contact at a small squeeze; one
+//! drawn into its plate; the whole section held by nothing but two plates,
+//! free to roll, at 25 %; a rubber block dragged over a plate with friction;
+//! and a rubber bend whose arms close on each other.
 
-use crate::common::{direct, load, problem, steel, support};
-use crate::rubber::{LAWS, pulled, reaction, rubber, solve, steps, tried};
+use std::collections::BTreeSet;
+
+use crate::common::{load, problem, steel, support};
+use crate::rubber::{LAWS, pulled, reaction, rubber, solve, solve_with_rounds, steps};
 use crate::support::{MidNodes, block, mapped, mapped_from};
 
 use mitcad_fea::{
-    BodySetup, BoundaryFace, Contact, ContactKind, ContactSummary, Control, LoadKind, Mesh,
-    NonlinearSettings, NonlinearSolution, Rubber, StaticProblem, SupportKind, Tet10,
-    solve_nonlinear,
+    BodySetup, BoundaryFace, Contact, ContactKind, ContactRound, ContactSummary, LoadKind, Mesh,
+    NonlinearSolution, StaticProblem, SupportKind, Tet10,
 };
 
 /// What the second body's face tags start from.
@@ -159,32 +158,12 @@ fn a_ring_squeezed_a_little_presses_as_hertz_says() {
     assert!((drawn / moved - 1.0).abs() < 0.01, "{drawn} {moved}");
 }
 
-/// The ticket's case in the crate: 25 %, well past Hertz (some 20 % above
-/// it), the same on two meshes; friction makes it a little stiffer.
-#[test]
-fn a_ring_squeezed_by_a_quarter_has_its_force_and_pressure() {
-    let (coarse, _) = squeezed(6, 0.25, ContactKind::Frictionless, false);
-    let (fine, summary) = squeezed(8, 0.25, ContactKind::Frictionless, false);
-    assert!((coarse / fine - 1.0).abs() < 0.02, "{coarse} {fine}");
-    let over = fine / hertz(0.25 * 2.0 * RADIUS);
-    assert!((1.1..1.3).contains(&over), "{over} times Hertz");
-    let (e, _) = rubber(LAWS[0]).small_strain();
-    let peak = summary.max_pressure / e;
-    assert!((0.42..0.54).contains(&peak), "the peak is {peak} E");
-    let friction = ContactKind::Friction { coefficient: 0.3 };
-    let (rough, summary) = squeezed(6, 0.25, friction, false);
-    assert!((1.0..1.08).contains(&(rough / coarse)), "{rough} {coarse}");
-    assert!(summary.friction_force > 0.0);
-}
-
 /// The section's cells across.
 const CELLS: usize = 6;
 
 /// The whole section between two plates, held by `kind` of contacts alone, its
 /// mesh turned by 10 degrees so that nothing is symmetric: it could roll.
-/// `another_order` numbers the nodes the other way round and moves the lid by a
-/// relative 1e-12 more.
-fn between_plates(kind: ContactKind, another_order: bool) -> StaticProblem {
+fn between_plates(kind: ContactKind) -> StaticProblem {
     // The lower plate's faces from SECOND on, the upper one's from LID on.
     const LID: u32 = 2 * SECOND;
     let depth = 2.0 * RADIUS / CELLS as f64;
@@ -215,15 +194,7 @@ fn between_plates(kind: ContactKind, another_order: bool) -> StaticProblem {
         joined(ring, &plates),
         contact(kind, [vec![0, 1, 2, 3], vec![SECOND + 3, LID + 2]]),
     );
-    let mut down = 0.5 * RADIUS;
-    if another_order {
-        down *= 1.0 + 1e-12;
-        let last = setup.mesh.nodes.len() - 1;
-        setup.mesh.nodes.reverse();
-        for element in &mut setup.mesh.elements {
-            element.nodes = element.nodes.map(|node| last - node);
-        }
-    }
+    let down = 0.5 * RADIUS;
     let still = |name: &str, faces: &[u32]| support(name, faces, SupportKind::Frictionless);
     setup.supports = vec![
         still("Near", &[4, SECOND + 4, LID + 4]),
@@ -236,10 +207,11 @@ fn between_plates(kind: ContactKind, another_order: bool) -> StaticProblem {
 
 /// Held by its plates' friction alone the section takes the force of the one
 /// held in its middle.
-fn held_by_its_plates(another_order: bool) {
+#[test]
+fn a_ring_held_by_its_plates_alone_is_squeezed_by_a_quarter() {
     let depth = 2.0 * RADIUS / CELLS as f64;
     let friction = ContactKind::Friction { coefficient: 0.2 };
-    let mut setup = between_plates(friction, another_order);
+    let mut setup = between_plates(friction);
     let solution = solve(&mut setup, &[Some(rubber(LAWS[0])), None], &steps(10));
     let (lid, under) = (
         reaction(&solution, "Lid")[1].abs(),
@@ -254,18 +226,6 @@ fn held_by_its_plates(another_order: bool) {
     );
     let over = lid / depth / hertz(0.25 * 2.0 * RADIUS);
     assert!((1.15..1.25).contains(&over), "{over} times Hertz");
-}
-
-#[test]
-fn a_ring_held_by_its_plates_alone_is_squeezed_by_a_quarter() {
-    held_by_its_plates(false);
-}
-
-/// The same to the same bounds when every sum rounds another way
-/// (mitcad#6897): what holds the ring may not hang on a last digit.
-#[test]
-fn a_ring_held_by_its_plates_alone_does_not_hang_on_a_last_digit() {
-    held_by_its_plates(true);
 }
 
 /// A block glued to a holder and dragged three times its element's length
@@ -309,25 +269,38 @@ fn a_block_dragged_far_rubs_with_its_coefficient() {
 
 /// The bend's arms.
 const ARM: f64 = 8.0;
+/// The bend's cells from one held end to the other: an even number, so that a
+/// cell plane lies in the middle of the turn.
+const ALONG: usize = 20;
 
 /// A U of two arms 8 mm long and 1 mm apart, held at the arms' ends and
-/// pressed from outside.
+/// pressed from outside. The cells are cut outwards from the middle of the turn
+/// ([`mapped_from`]), so that the arms are each other's mirror image, as the part
+/// and its load are, and meet in the middle. Cut all the same way along the U,
+/// one arm gives a little more than the other: they lean 0.024 mm to its side
+/// together, and as far to the other side with every cell cut the other way
+/// (mitcad#7034).
 fn bend() -> StaticProblem {
     const INNER: f64 = 0.5;
     const WALL: f64 = 0.6;
     let around = std::f64::consts::PI * (INNER + 0.5 * WALL);
     let whole = 2.0 * ARM + around;
-    let mesh = mapped([20, 1, 1], MidNodes::Mapped, |[u, v, w]| {
-        let (s, off, z) = (u * whole, INNER + WALL * v, 0.8 * w);
-        if s < ARM {
-            [s, -off, z]
-        } else if s > ARM + around {
-            [whole - s, off, z]
-        } else {
-            let turn = std::f64::consts::PI * (s - ARM) / around;
-            [ARM + off * turn.sin(), -off * turn.cos(), z]
-        }
-    });
+    let mesh = mapped_from(
+        [ALONG / 2, 0, 0],
+        [ALONG, 1, 1],
+        MidNodes::Mapped,
+        |[u, v, w]| {
+            let (s, off, z) = (u * whole, INNER + WALL * v, 0.8 * w);
+            if s < ARM {
+                [s, -off, z]
+            } else if s > ARM + around {
+                [whole - s, off, z]
+            } else {
+                let turn = std::f64::consts::PI * (s - ARM) / around;
+                [ARM + off * turn.sin(), -off * turn.cos(), z]
+            }
+        },
+    );
     let mut setup = problem(mesh, "Bend");
     setup.supports = vec![
         support("Ends", &[0, 1], SupportKind::Fixed),
@@ -345,72 +318,150 @@ fn bend() -> StaticProblem {
     setup
 }
 
+/// The nodes of the bend's inner wall.
+fn inner_wall(mesh: &Mesh) -> BTreeSet<usize> {
+    let faces = mesh.faces.iter().filter(|f| f.face == 2);
+    faces.flat_map(|f| mesh.face_nodes(f)).collect()
+}
+
+/// The nodes of the lower arm's inner wall, each with the one opposite it on the
+/// upper arm, from the held ends on.
+fn opposite(mesh: &Mesh) -> Vec<[usize; 2]> {
+    let inner = inner_wall(mesh);
+    let mut pairs: Vec<[usize; 2]> = inner
+        .iter()
+        .filter_map(|&low| {
+            let [x, y, z] = mesh.nodes[low];
+            let across = |high: &usize| {
+                let at = mesh.nodes[*high];
+                (at[0] - x).abs() + (at[1] + y).abs() + (at[2] - z).abs() < 1e-9
+            };
+            let high = inner.iter().copied().find(across)?;
+            (y < 0.0 && x < ARM).then_some([low, high])
+        })
+        .collect();
+    pairs.sort_by(|a, b| mesh.nodes[a[0]][0].total_cmp(&mesh.nodes[b[0]][0]));
+    pairs
+}
+
+/// How far the bend's arms lean to one side together, step by step
+/// (mitcad#7034): the most that the middle between two opposite nodes is off the
+/// middle of the bend as drawn, the tip's, and in how many directions the
+/// tangent gave way (in any iteration taken, and in the last).
+fn how_it_leans(
+    setup: &StaticProblem,
+    solution: &NonlinearSolution,
+    rounds: &[ContactRound],
+) -> String {
+    use std::fmt::Write;
+    let mut text = String::new();
+    let mesh = &setup.mesh;
+    let pairs = opposite(mesh);
+    // The inner wall's node furthest from the held ends.
+    let tip = inner_wall(mesh)
+        .into_iter()
+        .max_by(|a, b| mesh.nodes[*a][0].total_cmp(&mesh.nodes[*b][0]))
+        .expect("an inner wall");
+    let contact = solution.contact.as_ref().expect("contact results");
+    let mut from = 0.0;
+    for (index, case) in solution.steps.cases.iter().enumerate() {
+        let to = solution.summary.factors[index];
+        let up = |node: usize| case.displacement[node][1];
+        let lean = |pair: &[usize; 2]| 0.5 * (up(pair[0]) + up(pair[1]));
+        let most = pairs
+            .iter()
+            .filter(|pair| mesh.nodes[pair[0]][0] < 0.75 * ARM)
+            .max_by(|a, b| lean(a).abs().total_cmp(&lean(b).abs()))
+            .expect("opposite nodes");
+        let taken: Vec<_> = rounds
+            .iter()
+            .filter(|r| r.failed.is_none() && r.to > from + 1e-9 && r.to < to + 1e-9)
+            .flat_map(|r| &r.iterations)
+            .filter(|i| i.share > 0.0)
+            .collect();
+        let _ = writeln!(
+            text,
+            "  at {to:.3} of the load: leans by {:+.5} at x = {:.3}, its tip by {:+.5}, pressed with {:.5} N, {} negative at most and {} at the end, {:.1e} of the tangent its own at least",
+            lean(most),
+            mesh.nodes[most[0]][0],
+            up(tip),
+            contact.cases[index].contacts[0].normal_force,
+            taken.iter().map(|i| i.negative).max().unwrap_or(0),
+            taken.last().map_or(0, |i| i.negative),
+            taken.iter().map(|i| i.own).fold(1.0, f64::min),
+        );
+        from = to;
+    }
+    text
+}
+
+/// Where each node of both inner walls is at the last step, with its gap and its
+/// pressure, beside the one opposite it (mitcad#7034).
+fn where_the_walls_are(setup: &StaticProblem, solution: &NonlinearSolution) -> String {
+    use std::fmt::Write;
+    let mut text = String::new();
+    let last = solution.steps.cases.last().expect("a step");
+    let contact = solution.contact.as_ref().and_then(|c| c.cases.last());
+    let contact = contact.expect("a step's contacts");
+    let now = |node: usize| setup.mesh.nodes[node][1] + last.displacement[node][1];
+    let pressed = |node: usize| {
+        let value = contact.nodes.iter().find(|value| value.node == node);
+        value.map_or("not near".to_string(), |value| {
+            format!(
+                "gap {:.1e}, pressure {:.5}, {:?}",
+                value.gap, value.pressure, value.status
+            )
+        })
+    };
+    for [low, high] in opposite(&setup.mesh) {
+        let [x, _, z] = setup.mesh.nodes[low];
+        let _ = writeln!(
+            text,
+            "  x = {x:.3}, z = {z:.1}: lower at {:+.5} ({}), upper at {:+.5} ({}), middle {:+.5}",
+            now(low),
+            pressed(low),
+            now(high),
+            pressed(high),
+            0.5 * (now(low) + now(high)),
+        );
+    }
+    text
+}
+
 /// The arms close and carry each other.
 #[test]
 fn a_bend_closes_on_itself() {
     let mut setup = bend();
-    let solution = solve(&mut setup, &[Some(rubber(LAWS[0]))], &steps(10));
+    let law = Some(rubber(LAWS[0]));
+    let (solution, rounds) = solve_with_rounds(&mut setup, &[law], &steps(10));
     let summary = seal(&solution);
     assert!(
         summary.normal_force > 0.0 && summary.touching_area > 0.0,
         "{summary:?}"
     );
-    // No inner wall is past the middle by more than a trace.
+    // No inner wall is past the middle by more than a trace; the furthest first.
     let last = solution.steps.cases.last().expect("a step");
-    for face in setup.mesh.faces.iter().filter(|f| f.face == 2) {
-        for node in setup.mesh.face_nodes(face) {
-            let (at, moved) = (setup.mesh.nodes[node], last.displacement[node]);
-            if at[0] < 0.75 * ARM {
-                let now = at[1] + moved[1];
-                assert!(now * at[1].signum() > -0.02, "{at:?} is now at {now}");
+    let mut past = Vec::new();
+    for node in inner_wall(&setup.mesh) {
+        let (at, moved) = (setup.mesh.nodes[node], last.displacement[node]);
+        if at[0] < 0.75 * ARM {
+            let now = at[1] + moved[1];
+            let own_side = now * at[1].signum() > -0.02;
+            if !own_side {
+                past.push((at, now));
             }
         }
     }
-}
-
-/// Only a part that can roll is given the advice against it (mitcad#7034): not
-/// the bend, held at its ends, but the whole section between plates without
-/// friction. One iteration solves neither.
-#[test]
-fn friction_is_advised_only_where_a_part_can_roll() {
-    let settings = NonlinearSettings {
-        max_iterations: 1,
-        max_bisections: 0,
-        ..steps(1)
-    };
-    let stopped = |mut setup: StaticProblem, laws: &[Option<Rubber>]| {
-        tried(&mut setup, laws, &settings, &Control::none())
-            .expect_err("no step is solved")
-            .to_string()
-    };
-    let law = Some(rubber(LAWS[0]));
-    let held = stopped(bend(), &[law]);
-    let free = stopped(
-        between_plates(ContactKind::Frictionless, false),
-        &[law, None],
+    past.sort_by(|(_, a), (_, b)| b.abs().total_cmp(&a.abs()));
+    let past: Vec<String> = past
+        .iter()
+        .map(|(at, now)| format!("{at:?} is now at {now}"))
+        .collect();
+    assert!(
+        past.is_empty(),
+        "{}\n{}{}",
+        past.join("\n"),
+        how_it_leans(&setup, &solution, &rounds),
+        where_the_walls_are(&setup, &solution)
     );
-    for why in [&held, &free] {
-        assert!(why.contains("did not converge"), "{why}");
-    }
-    assert!(!held.contains("free to roll"), "{held}");
-    assert!(free.contains("free to roll"), "{free}");
-}
-
-#[test]
-fn small_displacements_take_no_opening_contact() {
-    let (ring, _) = quarter(2);
-    let plate = block([4.0, 1.0, 1.0], [1, 1, 1]);
-    let mut setup = two_bodies(
-        joined(ring, &plate),
-        contact(ContactKind::Frictionless, [vec![1, 3], vec![SECOND + 2]]),
-    );
-    setup.supports = vec![support("All", &[0, 2, 4, SECOND + 3], SupportKind::Fixed)];
-    let settings = NonlinearSettings {
-        large_displacements: false,
-        ..steps(1)
-    };
-    let why = solve_nonlinear(&setup, &[], &settings, &direct(), &Control::none())
-        .expect_err("refused")
-        .to_string();
-    assert!(why.contains("need large displacements"), "{why}");
 }

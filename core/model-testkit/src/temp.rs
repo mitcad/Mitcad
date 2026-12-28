@@ -7,9 +7,10 @@
 //! and an earlier process with the same id may have left one behind. These
 //! names add a counter of the process, so no other test touches the
 //! folder; [`remove_temp`] cleans up without failing on what is gone
-//! already.
+//! already, and a [`TempFolder`] removes itself.
 
 use std::io::ErrorKind;
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -51,6 +52,35 @@ pub fn remove_temp(path: &Path) {
     }
 }
 
+/// A new, empty folder of the test's own ([`unique_temp_dir`]) that is
+/// removed when it is dropped, also when the test fails. What reads or
+/// writes in it is declared after it, so that it lets go of its files
+/// first.
+#[derive(Debug)]
+pub struct TempFolder(PathBuf);
+
+impl TempFolder {
+    pub fn new(name: &str) -> Self {
+        Self(unique_temp_dir(name))
+    }
+}
+
+impl Deref for TempFolder {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempFolder {
+    fn drop(&mut self) {
+        // Not `remove_temp`, whose panic would end the process when the
+        // test itself has failed.
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,5 +101,17 @@ mod tests {
         // Gone already: no error.
         remove_temp(&a);
         remove_temp(&path);
+    }
+
+    #[test]
+    fn a_temp_folder_removes_itself() {
+        let a = TempFolder::new("testkit-folder");
+        let b = TempFolder::new("testkit-folder");
+        assert_ne!(*a, *b);
+        std::fs::write(a.join("file"), b"x").unwrap();
+        let path = a.to_path_buf();
+        drop(a);
+        assert!(!path.exists());
+        assert!(b.is_dir());
     }
 }

@@ -15,8 +15,8 @@
 # MODIFY, ASSEMBLE (again since mitcad#2859), CONSTRUCT, INSPECT and INSERT,
 # SURFACE's CREATE, MODIFY and CONSTRUCT, SHEET PARTS's CREATE, MODIFY,
 # RULES and CONSTRUCT (mitcad#3955), MESH's INSERT, REPAIR, MODIFY, CONVERT and
-# CONSTRUCT (mitcad#5250), ASSEMBLY's ASSEMBLE (mitcad#2690) and
-# INSERT (mitcad#2859) and MANAGE's MATERIALS, LIBRARIES, SHARE,
+# CONSTRUCT (mitcad#5250), ASSEMBLY's ASSEMBLE (mitcad#2690),
+# INSPECT (mitcad#7585) and INSERT (mitcad#2859) and MANAGE's MATERIALS, LIBRARIES, SHARE,
 # RULES and DESIGN as they open, every entry in its
 # place and a separator between two sections (app/COMMANDS.md,
 # "Sections"), so that a command registered out of its section's place
@@ -42,19 +42,23 @@ MODIFY="$MODIFY | - | Combine | Split Body | Panelize | Scale | Wrap Body"
 MODIFY="$MODIFY | Mesh > [Convert Mesh | Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface"
 MODIFY="$MODIFY | Smooth Mesh | Combine Meshes | Offset Mesh | Align Mesh | Plane Cut]"
 MODIFY="$MODIFY | - | Move/Copy | Clone Body | Align"
-MODIFY="$MODIFY | - | Kerf Cuts | Bend Board | Flatten Board | Bend Again | Joinery > [Dogbone | Mortise and Tenon]"
+MODIFY="$MODIFY | - | Kerf Cuts | Bend Board | Flatten Board | Bend Again | Living Hinge | Joinery > [Dogbone | Mortise and Tenon]"
 MODIFY="$MODIFY | - | Material | Appearance"
 ASSEMBLE="New Component | Replace Component…"
 ASSEMBLE="$ASSEMBLE | - | Joint | As-Built Joint | Joint Origin | Rigid Group | Constraint | Constraint Set | Pocket Insert"
 # Pose Component (mitcad#3494), then Capture Position and Show Position
 # (mitcad#3395) end the motion section.
 ASSEMBLE="$ASSEMBLE | - | Drive Joint | Motion Link | Contact Set | Pose Component | Capture Position | Show Position"
-ASSEMBLE="$ASSEMBLE | - | Let It Hang | - | Animate Joint | Motion Study… | Explode… | - | Mode"
+ASSEMBLE="$ASSEMBLE | - | Let It Hang | - | Animate Joint | Explode… | - | Mode"
 # The Assembly tab's Assemble group laid out wide (mitcad#2859), then its
 # Insert group of the commands that put components in.
 ASSEMBLY_BUTTONS="solid.new_component, assemble.joint, assemble.as_built_joint, assemble.joint_origin"
 ASSEMBLY_BUTTONS="$ASSEMBLY_BUTTONS, assemble.rigid_group, assemble.constraint_one, assemble.drive_joint"
 ASSEMBLY_BUTTONS="$ASSEMBLY_BUTTONS, assemble.animate_joint, assemble.explode, assemble.mode"
+# Its Inspect group (mitcad#7585): Motion Study at home there, also in Solid's
+# after Interference.
+ASSEMBLY_INSPECT="Measure | Interference | Motion Study… | Minimum Distance | Tolerance Stack | Manufacturing Check"
+ASSEMBLY_INSPECT="$ASSEMBLY_INSPECT | - | Section Analysis | - | Physical Properties | Center of Mass | - | Add Comment"
 ASSEMBLY_INSERT="Insert from Library | Insert Component | Place Component | - | From an Open Design…"
 ASSEMBLY_INSERT="$ASSEMBLY_INSERT | Component from Web… | - | Components in This Design…"
 CONSTRUCT="Offset Plane | Plane at Angle | Tangent Plane | Midplane | Plane Through Two Edges"
@@ -74,7 +78,7 @@ CONSTRUCT="$CONSTRUCT | Point Offset from Plane or Face | Points from Coordinate
 CONSTRUCT="$CONSTRUCT | Point at Body Center of Mass"
 # The Surface tab's CONSTRUCT group ends with the construction sets (mitcad#2514).
 SURFACE_CONSTRUCT="$CONSTRUCT | - | New Construction Set | Deactivate Construction Set"
-INSPECT="Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Surface Type Analysis | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment"
+INSPECT="Measure | Interference | Motion Study… | Tolerance Stack | Manufacturing Check | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Surface Type Analysis | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment"
 # Insert in five sections, Insert from Library its one button (mitcad#4193).
 INSERT="Insert from Library | Insert Component | From an Open Design… | Component from Web… | Insert Board…"
 INSERT="$INSERT | - | Import… | Insert Mesh | - | Insert DXF | Insert SVG | Insert Points"
@@ -84,16 +88,16 @@ SURFACE_CREATE="$SURFACE_CREATE | - | Patch | Ruled Surface | Boundary Surface |
 # Reference Geometry (mitcad#3360, formerly Reference Faces) and Reference
 # Edges (mitcad#3200).
 SURFACE_CREATE="$SURFACE_CREATE | - | Reference Geometry | Reference Edges"
-SURFACE_MODIFY="Trim | Untrim | Extend | - | Stitch | Unstitch | Flatten | Reverse Normal | - | Match Surface | Fair Surface"
+SURFACE_MODIFY="Trim | Untrim | Extend | - | Stitch | Unstitch | Flatten | Reverse Normal | - | Match Surface | Fair Surface | Rebuild Surface"
 SURFACE_MODIFY="$SURFACE_MODIFY | - | Thicken | Boundary Fill"
-SHEET_CREATE="Create Sketch | - | Face | Flange | Contour Flange | Hem | Convert to Sheet Metal | Insert Sheet Parts… | Lofted Flange | Contour Roll | Swept Flange | - | Bend | Fold | Bump Bending"
+SHEET_CREATE="Create Sketch | - | Face | Flange | Contour Flange | Hem | Convert to Sheet Metal | Insert Sheet Parts… | Lofted Flange | Contour Roll | Swept Flange | - | Bend | Fold | Jog | Bump Bending"
 SHEET_MODIFY="Sheet Cut | Perforate | Bead | Extend | Punch"
 SHEET_MODIFY="$SHEET_MODIFY | - | Corner Relief | Corner Round | Corner Chamfer | Corner Seam | Rip"
 SHEET_MODIFY="$SHEET_MODIFY | - | Unfold | Refold | Flat Pattern | Show Flat Pattern | Bend Order"
 SHEET_MODIFY="$SHEET_MODIFY | - | Export Flat Pattern… | Create Drawing of Flat Pattern… | Export Bend Table… | Send to JLCCNC Sheet Metal…"
 RULES="Sheet Rules | Edit Sheet Rules"
 MANAGE_RULES="$RULES | - | Plastic Rules"
-DESIGN="Recompute All | Units… | - | Design Properties… | Optimize Design…"
+DESIGN="Recompute All | Units… | Export on Save… | - | Design Properties… | Optimize Design…"
 MATERIALS="Edit Materials… | Edit Appearances…"
 LIBRARIES="Components in This Design… | Publish to Library… | Library Manager…"
 SHARE="Publish Design to MitCad Cloud… | Web Viewer… | Update Web Viewer"
@@ -164,8 +168,10 @@ check_layout() {
   check_buttons "$layout" "SHEET PARTS/CREATE" "sketch.create, sheet.face, sheet.flange, sheet.bend"
   check_buttons "$layout" "SHEET PARTS/MODIFY" "sheet.unfold, sheet.flat_pattern"
   check_buttons "$layout" "SHEET PARTS/RULES" "sheet.rules"
+  check_buttons "$layout" "SHEET PARTS/INSPECT" "sheet.folding"
   check_buttons "$layout" SOLID/ASSEMBLE "solid.new_component, assemble.joint, assemble.constraint_one, assemble.mode"
   check_buttons "$layout" ASSEMBLY/ASSEMBLE "$ASSEMBLY_BUTTONS"
+  check_buttons "$layout" ASSEMBLY/INSPECT "inspect.measure, assemble.motion_study"
   check_buttons "$layout" ASSEMBLY/INSERT "insert.library_component, insert.component"
   check_buttons "$layout" MANAGE/PARAMETERS "solid.parameters, manage.favorite_parameters"
   check_buttons "$layout" MANAGE/CONFIGURATIONS "solid.configurations"
@@ -173,7 +179,7 @@ check_layout() {
   check_buttons "$layout" MANAGE/LIBRARIES "tools.library_parts, tools.publish_library, tools.library_manager"
   check_buttons "$layout" MANAGE/SHARE "cloud.publish_design"
   check_buttons "$layout" MANAGE/RULES "sheet.rules, manage.plastic_rules"
-  check_buttons "$layout" MANAGE/DESIGN "manage.recompute_all, manage.units, file.design_properties, file.optimize_design"
+  check_buttons "$layout" MANAGE/DESIGN "manage.recompute_all, manage.units, manage.export_on_save, file.design_properties, file.optimize_design"
   check_menu "$layout" SOLID/MODIFY "$MODIFY"
   check_menu "$layout" SOLID/CONSTRUCT "$CONSTRUCT"
   check_menu "$layout" SOLID/INSPECT "$INSPECT"
@@ -193,6 +199,7 @@ check_layout() {
   check_menu "$layout" "SHEET PARTS/CONSTRUCT" "$CONSTRUCT"
   check_menu "$layout" SOLID/ASSEMBLE "$ASSEMBLE"
   check_menu "$layout" ASSEMBLY/ASSEMBLE "$ASSEMBLE"
+  check_menu "$layout" ASSEMBLY/INSPECT "$ASSEMBLY_INSPECT"
   check_menu "$layout" ASSEMBLY/INSERT "$ASSEMBLY_INSERT"
   check_menu "$layout" MANAGE/MATERIALS "$MATERIALS"
   check_menu "$layout" MANAGE/LIBRARIES "$LIBRARIES"

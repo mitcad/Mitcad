@@ -189,18 +189,7 @@ fn faces_of_solids_in_two_components_become_one_named_surface_body_that_follows_
         moved.history
     );
     assert!(doc.status(uid).unwrap().is_ok());
-
-    // Kept in the design file as it was.
-    let saved = doc.to_json();
-    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    loaded.recompute();
-    assert!(
-        loaded.status(uid).unwrap().is_ok(),
-        "{:?}",
-        loaded.status(uid)
-    );
-    assert_eq!(loaded.body_shape(body).unwrap().faces, moved.faces);
-    assert_eq!(loaded.to_json(), saved);
+    // (Saved and reopened the same: `reference_collection_3360_tests`.)
 }
 
 #[test]

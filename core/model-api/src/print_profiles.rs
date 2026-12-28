@@ -267,7 +267,8 @@ pub(crate) struct PrintLibraryQuery {
     project: Option<String>,
 }
 
-/// The `library_items` query (mitcad#655).
+/// The `library_items` query (mitcad#655). A design's copy of a library
+/// item lists the settings that differ from it (`changes`, mitcad#7111).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LibraryItemsQuery {

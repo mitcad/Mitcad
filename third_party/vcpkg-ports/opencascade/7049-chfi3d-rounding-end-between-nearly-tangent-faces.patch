@@ -1,0 +1,335 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding that ends at a vertex where its two faces are nearly
+tangent, and another face goes on smoothly from one of them, ends in a point
+at that vertex, as patch 6382 ends it where only the two faces meet
+(mitcad#7049).
+
+The case: a block's upright edges are rounded, and its top is a vault that
+meets the walls at a slight angle a (0.01 to 0.063 rad). The vault's end is
+rounded along the end face and round the corners, up to the vertex V where a
+corner's rounding runs out into the wall. The vault and the wall go on
+meeting at the same angle past V, tangent for the contour (within a tenth of
+a radian, ChFi3d::IsTangentFaces), so the contour stops there. Patch 0130
+ends the rounding in a point at V up to 0.002 rad. Past that the walk
+ran on over V onto the edge between the corner's rounding and the wall, and a
+corner of its own, two faces, was made for a gap R tan(a/2) long and about
+R (1 - cos(a/2)) deep (0.005 and 0.00001 at 0.01 rad, R = 1): valid at some
+angles, a wire crossing itself at others. With R = 0.5 the walk failed past
+0.01 rad.
+
+- ChFi3d_FacesRunOnSmoothlyAt (new): what ChFi3d_FacesRunOnTangentAt of
+  patch 6382 asks, with more faces at V: in one ring round V from one of the
+  rounded edge's faces to the other, the edge whose faces meet at the largest
+  angle runs on between the two sides and is tangent for the contour, and
+  each other edge is smooth at V within the fillet's angular tolerance.
+- ChFi3d_Builder::PerformExtremity, ComputeData: such an end is a tangency
+  extremity, and a walk forwards to it stops at the guide's end, as patch 6382
+  has it where only the two faces meet.
+- ChFi3d_ContactsOnEndVertex, PerformFilletOnVertex: such an end is put at V
+  as in patches 5595 and 6382, its contacts within the vertex's tolerance or
+  within 2 R tan(a/2). It has the state of its three edges, not that of a
+  break of the contour.
+
+An end that fades out over faces all tangent at V (patch 6797,
+ChFi3d_VanishesOverTangentFaces) is asked first and stays that patch's.
+
+A chamfer's ends are not changed.
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 7049.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index b011fc5..044cf48 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -17117,6 +17117,12 @@ static void dropEdgeOfFaceGoneBeforeEnd(TopOpeBRepDS_DataStructure&       DStr,
+ //           faces, whose intersection with it is its contact line ("echec
+ //           calcul intersection"); its end is put at Vtx instead
+ //           (ChFi3d_ShrinkVanishingEnd).
++//           Nor does one where another face goes on smoothly (within
++//           theSmooth) from one of the two at Vtx (mitcad#7049): it is one
++//           of the blend's own faces there as well, and what is left between
++//           the contacts at Vtx is R tan(a/2) long and R (1 - cos(a/2))
++//           deep, a the angle at Vtx: 0.01 and 0.00001 at a hundredth of a
++//           radian, no cap of which is a face.
+ //=======================================================================
+ 
+ static bool ChFi3d_ContactsOnEndVertex(const TopOpeBRepDS_DataStructure&   DStr,
+@@ -17127,6 +17133,7 @@ static bool ChFi3d_ContactsOnEndVertex(const TopOpeBRepDS_DataStructure&   DStr,
+                                        const ChFiDS_Map&                   EFMap,
+                                        const ChFiDS_Map&                   VEMap,
+                                        const double                        theRadius,
++                                       const double                        theSmooth,
+                                        double&                             theReach)
+ {
+   if (Spine.IsNull() || Fd->Index(1) <= 0 || Fd->Index(2) <= 0 || !VEMap.Contains(Vtx))
+@@ -17151,7 +17158,7 @@ static bool ChFi3d_ContactsOnEndVertex(const TopOpeBRepDS_DataStructure&   DStr,
+   // past it, the only ones there.)
+   const TopoDS_Edge& anEnd   = Spine->Edges(isfirst ? 1 : Spine->NbEdges());
+   double             anAngle = 0.;
+-  if (!EFMap.Contains(anEnd) || !ChFi3d_FacesRunOnTangentAt(Vtx, anEnd, EFMap, VEMap, anAngle))
++  if (!EFMap.Contains(anEnd) || !ChFi3d_FacesRunOnSmoothlyAt(Vtx, anEnd, EFMap, VEMap, theSmooth, anAngle))
+   {
+     return false;
+   }
+@@ -17538,11 +17545,14 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+       // faces going on tangent past it and no other face there:
+       // ChFi3d_ContactsOnEndVertex, mitcad#5595. The blend's surface is
+       // bent to the vertex as for aOwnEdgeEnd; on each face its contact
+-      // ends at the vertex's end there nearest its own.)
++      // ends at the vertex's end there nearest its own.
++      // With another face going on smoothly from one of the two at the
++      // vertex the end has the state of its three edges, not that of a
++      // break, mitcad#7049.)
+       double     aVertexReach = 0.;
+       const bool aVertexEnd   =
+         !aTangentFaceEnd && !aOwnEdgeEnd && !aFadedEnd && myVDataMap(Index).Extent() == 1
+-        && sp->Status(isfirst) == ChFiDS_BreakPoint
++        && sp->Status(isfirst) != ChFiDS_FreeBoundary
+         && !ChFi3d_ShrinkVanishingEnd(myDS->ChangeDS(), Fd, isfirst, Vtx, 0.01 * fsp->Radius(), false)
+         && ChFi3d_ContactsOnEndVertex(myDS->DS(),
+                                       Fd,
+@@ -17552,6 +17562,7 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+                                       myEFMap,
+                                       myVEMap,
+                                       fsp->Radius(),
++                                      angular,
+                                       aVertexReach);
+       const double aReach = aVertexEnd   ? aVertexReach
+                             : aOwnEdgeEnd || aFadedEnd ? fsp->Radius()
+@@ -17578,7 +17589,7 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+     // vertex, its walk ended there: its largest radius bounds the reach of
+     // the contacts, mitcad#6382.)
+     else if (!fsp.IsNull() && !fsp->IsConstant() && myVDataMap(Index).Extent() == 1
+-             && sp->Status(isfirst) == ChFiDS_BreakPoint)
++             && sp->Status(isfirst) != ChFiDS_FreeBoundary)
+     {
+       double aVertexReach = 0.;
+       if (ChFi3d_ContactsOnEndVertex(myDS->DS(),
+@@ -17589,6 +17600,7 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+                                      myEFMap,
+                                      myVEMap,
+                                      fsp->MaxRadFromSeqAndLaws(),
++                                     angular,
+                                      aVertexReach))
+       {
+         ChFi3d_CutToNearerContactEnd(myDS->ChangeDS(), Fd, isfirst);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index df8ab8a..e9f65f0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -12298,3 +12298,139 @@ bool ChFi3d_FacesRunOnTangentAt(const TopoDS_Vertex& V,
+   theAngle = aNorm[0].Angle(aNorm[1]);
+   return theAngle <= 0.1;
+ }
++
++//=======================================================================
++// function : ChFi3d_AngleOfFacesAt
++// purpose  : The angle between the normals of the two faces of edge E at
++//            its vertex V, taken on the edge's curves on them; -1 where a
++//            face has no normal or no curve of the edge there.
++//=======================================================================
++
++static double ChFi3d_AngleOfFacesAt(const TopoDS_Vertex& V,
++                                    const TopoDS_Edge&   E,
++                                    const TopoDS_Face&   F1,
++                                    const TopoDS_Face&   F2)
++{
++  gp_Vec aNorm[2];
++  for (int k = 0; k < 2; k++)
++  {
++    const TopoDS_Face&              aFace  = k == 0 ? F1 : F2;
++    double                          aFirst = 0., aLast = 0.;
++    const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(E, aFace, aFirst, aLast);
++    if (aPC.IsNull())
++    {
++      return -1.;
++    }
++    const gp_Pnt2d            aUV = aPC->Value(BRep_Tool::Parameter(V, E, aFace));
++    const BRepAdaptor_Surface aSurf(aFace, false);
++    gp_Pnt                    aP;
++    gp_Vec                    aDU, aDV;
++    aSurf.D1(aUV.X(), aUV.Y(), aP, aDU, aDV);
++    aNorm[k] = aDU.Crossed(aDV);
++    if (aNorm[k].Magnitude() < gp::Resolution())
++    {
++      return -1.;
++    }
++    if (aFace.Orientation() == TopAbs_REVERSED)
++    {
++      aNorm[k].Reverse();
++    }
++  }
++  return aNorm[0].Angle(aNorm[1]);
++}
++
++//=======================================================================
++// function : ChFi3d_FacesRunOnSmoothlyAt
++// purpose  : See the header (mitcad#7049).
++//=======================================================================
++
++bool ChFi3d_FacesRunOnSmoothlyAt(const TopoDS_Vertex& V,
++                                 const TopoDS_Edge&   E,
++                                 const ChFiDS_Map&    EFMap,
++                                 const ChFiDS_Map&    VEMap,
++                                 const double         theSmooth,
++                                 double&              theAngle)
++{
++  if (ChFi3d_FacesRunOnTangentAt(V, E, EFMap, VEMap, theAngle))
++  {
++    return true;
++  }
++  if (!VEMap.Contains(V) || !EFMap.Contains(E) || EFMap.FindFromKey(E).Extent() != 2)
++  {
++    return false;
++  }
++  const TopoDS_Face aF1 = TopoDS::Face(EFMap.FindFromKey(E).First());
++  const TopoDS_Face aF2 = TopoDS::Face(EFMap.FindFromKey(E).Last());
++  if (aF1.IsSame(aF2))
++  {
++    return false;
++  }
++  // The other edges at V, each between two faces (no seam, no free edge).
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> anEdges;
++  for (const TopoDS_Shape& aShape : VEMap.FindFromKey(V))
++  {
++    const TopoDS_Edge& anEdge = TopoDS::Edge(aShape);
++    if (BRep_Tool::Degenerated(anEdge) || anEdge.IsSame(E))
++    {
++      continue;
++    }
++    TopoDS_Vertex aV1, aV2;
++    TopExp::Vertices(anEdge, aV1, aV2);
++    if (aV1.IsSame(aV2) || !EFMap.Contains(anEdge) || EFMap.FindFromKey(anEdge).Extent() != 2
++        || EFMap.FindFromKey(anEdge).First().IsSame(EFMap.FindFromKey(anEdge).Last()))
++    {
++      return false;
++    }
++    anEdges.Add(anEdge);
++  }
++  // Round V from E's one face to its other one, across each of them once.
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aPassed;
++  TopoDS_Face                                            aFace = aF1;
++  TopoDS_Edge                                            aRunOn;
++  double                                                 aLargest = -1., aNext = -1.;
++  for (int n = 1; n <= anEdges.Extent(); n++)
++  {
++    TopoDS_Edge anEdge;
++    TopoDS_Face aBeyond;
++    for (int i = 1; i <= anEdges.Extent() && anEdge.IsNull(); i++)
++    {
++      const TopoDS_Face aG1 = TopoDS::Face(EFMap.FindFromKey(anEdges(i)).First());
++      const TopoDS_Face aG2 = TopoDS::Face(EFMap.FindFromKey(anEdges(i)).Last());
++      if (!aPassed.Contains(anEdges(i)) && (aG1.IsSame(aFace) || aG2.IsSame(aFace)))
++      {
++        anEdge  = TopoDS::Edge(anEdges(i));
++        aBeyond = aG1.IsSame(aFace) ? aG2 : aG1;
++      }
++    }
++    if (anEdge.IsNull())
++    {
++      return false;
++    }
++    const double anAngle = ChFi3d_AngleOfFacesAt(V, anEdge, aFace, aBeyond);
++    if (anAngle < 0.)
++    {
++      return false;
++    }
++    if (anAngle > aLargest)
++    {
++      aNext    = aLargest;
++      aLargest = anAngle;
++      aRunOn   = anEdge;
++    }
++    else
++    {
++      aNext = std::max(aNext, anAngle);
++    }
++    aPassed.Add(anEdge);
++    aFace = aBeyond;
++  }
++  if (aRunOn.IsNull() || !aFace.IsSame(aF2) || aNext > theSmooth
++      || !ChFi3d::IsTangentFaces(aRunOn,
++                                 TopoDS::Face(EFMap.FindFromKey(aRunOn).First()),
++                                 TopoDS::Face(EFMap.FindFromKey(aRunOn).Last())))
++  {
++    return false;
++  }
++  theAngle = ChFi3d_AngleOfFacesAt(V, E, aF1, aF2);
++  return theAngle >= 0. && theAngle <= 0.1;
++}
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index e205d84..c9420e4 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -1005,4 +1005,18 @@ bool ChFi3d_FacesRunOnTangentAt(const TopoDS_Vertex& V,
+                                 const ChFiDS_Map&    VEMap,
+                                 double&              theAngle);
+ 
++//! The same where faces beside E's two go on smoothly from them at V
++//! (mitcad#7049: a vault rounded where the rounding of a block's corner runs
++//! out into the block's wall): all edges at V in one ring of faces from one
++//! face of E to the other, the one whose faces meet there at the largest
++//! angle running on between the two sides, tangent (ChFi3d::IsTangentFaces),
++//! each of the others smooth, its faces' normals at V within theSmooth. With
++//! no such others it is ChFi3d_FacesRunOnTangentAt.
++bool ChFi3d_FacesRunOnSmoothlyAt(const TopoDS_Vertex& V,
++                                 const TopoDS_Edge&   E,
++                                 const ChFiDS_Map&    EFMap,
++                                 const ChFiDS_Map&    VEMap,
++                                 const double         theSmooth,
++                                 double&              theAngle);
++
+ #endif
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+index ae050b0..b36c2ee 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -1127,11 +1127,13 @@ void ChFi3d_Builder::PerformExtremity(const occ::handle<ChFiDS_Spine>& Spine)
+     // angle is left at V. The walk ends there: past V it ran on over the
+     // same two faces to whatever edge they end at, across the edges between
+     // them, and no face at V could cut it. The corner puts the end at V,
+-    // ChFi3d_ContactsOnEndVertex, mitcad#6382.)
++    // ChFi3d_ContactsOnEndVertex, mitcad#6382. The same where another face
++    // goes on smoothly from one of the two at V: the walk ran on past V onto
++    // the edge between them, mitcad#7049.)
+     double anEndAngle = 0.;
+     if (sst == ChFiDS_BreakPoint && !Spine->IsTangencyExtremity(ii == 1)
+         && !occ::down_cast<ChFiDS_FilSpine>(Spine).IsNull()
+-        && ChFi3d_FacesRunOnTangentAt(V, E[0], myEFMap, myVEMap, anEndAngle))
++        && ChFi3d_FacesRunOnSmoothlyAt(V, E[0], myEFMap, myVEMap, angular, anEndAngle))
+     {
+       Spine->SetTangencyExtremity(true, (ii == 1));
+     }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index 0a23649..6c8774f 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -3807,15 +3807,18 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+   // forwards: it stops at the guide's end, as a walk backwards does at its
+   // start. Aimed as far again past it, it ran on over the faces beyond the
+   // vertex, mitcad#6382. Where they are tangent at the vertex, the walk into
+-  // the vanishing end goes as before.)
++  // the vanishing end goes as before. With another face going on smoothly
++  // from one of the two at the vertex, the end has the state of its three
++  // edges, not that of a break, mitcad#7049.)
+   double anEndAngle = 0.;
+-  if (!reverse && intl == 4 && !Spine.IsNull() && Spine->LastStatus() == ChFiDS_BreakPoint
++  if (!reverse && intl == 4 && !Spine.IsNull() && Spine->LastStatus() != ChFiDS_FreeBoundary
+       && !occ::down_cast<ChFiDS_FilSpine>(Spine).IsNull()
+-      && ChFi3d_FacesRunOnTangentAt(Spine->LastVertex(),
+-                                    Spine->Edges(Spine->NbEdges()),
+-                                    myEFMap,
+-                                    myVEMap,
+-                                    anEndAngle)
++      && ChFi3d_FacesRunOnSmoothlyAt(Spine->LastVertex(),
++                                     Spine->Edges(Spine->NbEdges()),
++                                     myEFMap,
++                                     myVEMap,
++                                     angular,
++                                     anEndAngle)
+       && anEndAngle >= angular)
+   {
+     Target = SpLast;

@@ -209,6 +209,11 @@ fn a_move_across_the_constrained_directions_marks_both_sets_and_keeps_its_effect
         json!({"query": "feature", "uid": second_move["uid"].clone()}),
     );
     assert_eq!(feature["status"], "ok", "{feature}");
+    // A later Move that puts the profile back clears the marks.
+    move_second(&mut f.doc, f.second, [-145.0, 200.0, 0.0]);
+    for set in &f.sets {
+        assert_healthy(&f.doc, set, "moved back");
+    }
 }
 
 #[test]
@@ -234,16 +239,6 @@ fn a_move_along_the_free_direction_leaves_the_sets_healthy() {
         &second_path(&f),
         "after a move along x",
     );
-}
-
-#[test]
-fn a_later_move_that_puts_the_profile_back_clears_the_mark() {
-    let mut f = frame();
-    move_second(&mut f.doc, f.second, [145.0, -200.0, 0.0]);
-    move_second(&mut f.doc, f.second, [-145.0, 200.0, 0.0]);
-    for set in &f.sets {
-        assert_healthy(&f.doc, set, "moved back");
-    }
 }
 
 #[test]

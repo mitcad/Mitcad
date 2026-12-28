@@ -90,12 +90,28 @@ fn append_placed(
 }
 
 impl<K: Kernel> Document<K> {
-    /// The union of `shapes` as a Combine's Join makes it: within the
-    /// design's join tolerance when it has one (mitcad#397), else exact;
-    /// an empty union of solids is an error.
-    fn merge_union(&self, shapes: &[&K::Shape]) -> Result<K::Shape, String> {
+    /// The widest join tolerance of the components that `bodies` are of
+    /// (the design's, or a copied component's own, mitcad#7119); None when
+    /// all of them are made exactly.
+    fn merge_tolerance(&self, bodies: impl Iterator<Item = BodyUid>) -> Option<f64> {
+        bodies
+            .filter_map(|body| match self.body_component(body) {
+                Some(component) => self.component_join_tolerance(component),
+                None => self.join_tolerance(),
+            })
+            .reduce(f64::max)
+    }
+
+    /// The union of `shapes` as a Combine's Join makes it: within
+    /// `tolerance` when there is one (mitcad#397), else exact; an empty
+    /// union of solids is an error.
+    fn merge_union(
+        &self,
+        shapes: &[&K::Shape],
+        tolerance: Option<f64>,
+    ) -> Result<K::Shape, String> {
         let kernel = self.kernel();
-        let united = match self.join_tolerance() {
+        let united = match tolerance {
             Some(tolerance) => match kernel.unite_within(shapes, tolerance) {
                 Err(KernelError::Unsupported(_)) => kernel.unite(shapes),
                 result => result,
@@ -111,10 +127,15 @@ impl<K: Kernel> Document<K> {
 
     /// Joins the solid bodies `solids` (each its index among the bodies
     /// written, its shape and its placements in the design) into one shape
-    /// (mitcad#5564): all at once, else body by body, a body the union
+    /// (mitcad#5564), within `tolerance` when there is one: all at once,
+    /// else body by body, a body the union
     /// cannot take left apart with the kernel's reason. The bodies' shapes
     /// are not changed: the union is of placed copies.
-    fn join_solids(&self, solids: &[(usize, &K::Shape, Vec<Transform>)]) -> Joined<K::Shape> {
+    fn join_solids(
+        &self,
+        solids: &[(usize, &K::Shape, Vec<Transform>)],
+        tolerance: Option<f64>,
+    ) -> Joined<K::Shape> {
         let mut apart = Vec::new();
         // Each body's copies where the design places it.
         let mut copies: Vec<(usize, Vec<K::Shape>)> = Vec::new();
@@ -139,7 +160,7 @@ impl<K: Kernel> Document<K> {
             };
         }
         let all: Vec<&K::Shape> = copies.iter().flat_map(|(_, c)| c.iter()).collect();
-        if let Ok(shape) = self.merge_union(&all) {
+        if let Ok(shape) = self.merge_union(&all, tolerance) {
             return Joined {
                 shape: Some(shape),
                 joined: copies.iter().map(|(i, _)| *i).collect(),
@@ -156,7 +177,7 @@ impl<K: Kernel> Document<K> {
             let result = if shapes.len() == 1 {
                 Ok(shapes[0].clone())
             } else {
-                self.merge_union(&shapes)
+                self.merge_union(&shapes, tolerance)
             };
             match result {
                 Ok(shape) => {
@@ -250,7 +271,8 @@ impl<K: Kernel> Document<K> {
         exported: &mut Exported,
     ) -> Result<Vec<(TriangleMesh, Vec<Transform>)>, ModelError> {
         let (solids, mut apart) = self.merge_solids(chosen, placements);
-        let joined = self.join_solids(&solids);
+        let within = self.merge_tolerance(solids.iter().map(|(index, ..)| chosen[*index].uid));
+        let joined = self.join_solids(&solids, within);
         apart.extend(joined.apart);
         let mut out: Vec<(TriangleMesh, Vec<Transform>)> = Vec::new();
         if let Some(shape) = &joined.shape {
@@ -371,7 +393,8 @@ impl<K: Kernel> Document<K> {
             .filter(|b| exported.bodies.contains(&b.uid))
             .collect();
         let (solids, mut apart) = self.merge_solids(&written, placements);
-        let joined = self.join_solids(&solids);
+        let within = self.merge_tolerance(solids.iter().map(|(index, ..)| written[*index].uid));
+        let joined = self.join_solids(&solids, within);
         apart.extend(joined.apart);
         let merged_color = parts.first().and_then(|p| p.color);
         // Each body's colour as its part has it.

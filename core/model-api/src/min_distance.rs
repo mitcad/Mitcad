@@ -229,7 +229,6 @@ pub(super) fn minimum_distance_json<K: Kernel>(
 /// A selection's picks as measured: a component's pick as every body
 /// placed in its occurrence and below, each with its placed box.
 fn measured<K: Kernel>(doc: &Document<K>, picks: &[MeasurePick]) -> Result<Vec<Measured>, String> {
-    let instances = doc.instances();
     let mut out = Vec::new();
     for (from, pick) in picks.iter().enumerate() {
         match (pick.body, &pick.occurrence) {
@@ -240,11 +239,11 @@ fn measured<K: Kernel>(doc: &Document<K>, picks: &[MeasurePick]) -> Result<Vec<M
             }),
             (None, Some(path)) => {
                 let before = out.len();
-                for instance in instances.iter().filter(|i| i.path.starts_with(&path.0)) {
+                for instance in doc.physical_instances_in(&path.0) {
                     let pick = MeasurePick {
                         body: Some(instance.body),
                         occurrence: (!instance.path.is_empty())
-                            .then(|| OccurrencePath(instance.path.clone())),
+                            .then_some(OccurrencePath(instance.path)),
                         ..MeasurePick::default()
                     };
                     out.push(Measured {

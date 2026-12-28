@@ -4,25 +4,22 @@
 # check-all sources: app/view/ViewLighting.cpp app/view/ViewLighting.hpp app/framework/TestDriverViewPixels.cpp
 # check-all sources: tools/ui-scripts/cube-own-lights.mitcad-ui
 # The orientation cube keeps lights of its own (mitcad#5368, GitHub
-# mitcad/Mitcad#1713): whatever Preferences > Display > Light sources holds,
+# mitcad/Mitcad#1713): whatever Preferences > 3D View > Light sources holds,
 # its faces, edges and corner show the colours they show with the default
 # lights. Through the real UI, the input script
 # tools/ui-scripts/cube-own-lights.mitcad-ui on a new design, in the light
-# and the dark theme, each started three times with Light sources saved:
+# and the dark theme, each started twice with Light sources saved:
 #   default  the default lights (nothing saved);
-#   off      Main light, Backlight and Fill light off, Ambient light 0 %;
-#   red      all four lights red at 100 %;
+#   other    Main light, Backlight and Fill light off, and they and Ambient
+#            light red at 100 %: a cube that takes only whether the lights
+#            are on, or only one's color, shows it too;
 # and in the dark theme once more with Brightness in Dark at 100 % (its
 # default is 75 %). The view's own pixel at three faces, three edges and the
-# corner, in the Glass and the Plain style, must be the same in the off and
-# the red runs as in the default one (each channel within 2 steps of 255),
-# and Brightness in Dark at 100 % must still brighten most of these parts
-# (it dims the cube as it dims the bodies). Before mitcad#5368 the cube
-# took the view's lights: black with the lights off, red with red ones.
-# The off and red runs log their lights
+# corner, in the Glass and the Plain style, must be the same in the other
+# run as in the default one (each channel within 2 steps of 255), and
+# Brightness in Dark at 100 % must still brighten most of these parts (it
+# dims the cube as it dims the bodies). The other run logs its lights
 # ("View lighting: ..."): the view itself takes them.
-# The view's pictures are kept in build/ui-cube-own-lights/ (overwritten by
-# the next run).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cube-own-lights-test.sh
@@ -33,7 +30,7 @@ root=$(cd "$here/.." && pwd)
 trap 'ui_cleanup' EXIT
 work=$root/build/ui-cube-own-lights
 mkdir -p "$work"
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50 MITCAD_LOG_ORIENTATION_CUBE=1
+export MITCAD_TEST_STEP_MS=50 MITCAD_LOG_ORIENTATION_CUBE=1
 export MITCAD_TEST_INPUT=$here/ui-scripts/cube-own-lights.mitcad-ui
 ui_start_display
 mkdir -p "$UI_CONFIG/Mitcad"
@@ -43,14 +40,12 @@ parts="glass-front glass-right glass-top glass-front-top glass-right-top glass-f
 parts="$parts plain-front plain-right plain-top plain-front-top plain-right-top plain-front-right plain-corner"
 
 # Light sources as the settings keep them (view/lights/..., ViewLighting::save).
-lights_off='lights\main\on=false
+lights_other='lights\main\on=false
 lights\back\on=false
 lights\fill\on=false
-lights\ambient\intensity=0
 '
-lights_red=''
 for light in main back fill ambient; do
-  lights_red+="lights\\$light\\color=\"#ff0000\"
+  lights_other+="lights\\$light\\color=\"#ff0000\"
 lights\\$light\\intensity=100
 "
 done
@@ -61,7 +56,6 @@ done
 run_look() {
   echo "--- $1"
   printf '[appearance]\ntheme=%s\n\n[view]\n%s\n' "$2" "$3" > "$UI_CONFIG/Mitcad/Mitcad.conf"
-  export MITCAD_CUBE_LIGHTS_RUN=$1
   ui_start_app --ui=qt --no-mcp --chrome=floating
   for _ in $(seq 1 900); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
@@ -110,12 +104,9 @@ for theme in light dark; do
     run_look light-default light ''
   fi
   # The lights as the view logs them (fixed text: ui_expect_log).
-  run_look "$theme-off" "$theme" "$lights_off" \
-    'View lighting: main off -45° 30° #ffffff 65%, back off 165° 40° #ffffff 30%, fill off 60° -10° #ffffff 25%, ambient #ffffff 0%'
-  run_look "$theme-red" "$theme" "$lights_red" \
-    'View lighting: main on -45° 30° #ff0000 100%, back on 165° 40° #ff0000 100%, fill on 60° -10° #ff0000 100%, ambient #ff0000 100%'
-  compare "$theme-off" "$theme-default" same
-  compare "$theme-red" "$theme-default" same
+  run_look "$theme-other" "$theme" "$lights_other" \
+    'View lighting: main off -45° 30° #ff0000 100%, back off 165° 40° #ff0000 100%, fill off 60° -10° #ff0000 100%, ambient #ff0000 100%'
+  compare "$theme-other" "$theme-default" same
 done
 # Brightness in Dark still dims the cube: at 100 % most of its parts are
 # brighter than at the default 75 %.

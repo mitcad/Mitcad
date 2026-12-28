@@ -75,7 +75,9 @@ public:
     // Those of them whose keys count for a one-key and two-key pair now
     // (none given: all). With a drawing open the window leaves out the
     // commands that would leave it, so that the drawing's Dimension starts
-    // on D at once beside D, F for Fillet (mitcad#6711).
+    // on D at once beside D, F for Fillet (mitcad#6711). Asked only for a
+    // key that starts such a pair among `actions`, of which these are some
+    // (mitcad#7101).
     std::function<QList<QAction*>()> oneKeyActions;
     // Whether a key given to `widget` is a key of these commands' window
     // (the document shown, the widget in its window or one of its panels).

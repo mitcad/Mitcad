@@ -153,8 +153,6 @@ echo "ok   the project indicator no longer says it"
 grep -q '^debugLog=' "$CONF" && ui_fail "the switch off left a setting"
 echo "ok   no setting"
 ui_create_sketch
-[ "$(count_in "Sketch started on xy" "$FILE")" = 1 ] || ui_fail "a sketch started after the stop is in the file"
-echo "ok   nothing after the stop in the file"
 
 echo "--- On again: a new file in the log folder, without a restart"
 ui_mark
@@ -166,6 +164,10 @@ case $NEW in
   "$XDG_DATA_HOME"/*/logs/mitcad-[0-9]*-[0-9]*-[0-9]*.log) echo "ok   in the log folder: $NEW" ;;
   *) ui_fail "the new log is not mitcad-<date>-<time>-<pid>.log in the log folder: '$NEW'" ;;
 esac
+# The old file once the new one has begun: a line written after the stop
+# would be in it by now (they are written out at most a second later).
+[ "$(count_in "Sketch started on xy" "$FILE")" = 1 ] || ui_fail "a sketch started after the stop is in the old file"
+echo "ok   nothing after the stop in the old file"
 [ "$(head -1 "$NEW")" = "MitCad debug log" ] || ui_fail "the new file does not begin with its header"
 file_has '^Switches: debug log \(Preferences\)' "switched on in Preferences" "$NEW"
 expect_graphics "$NEW" "the GPU and renderer in the header"

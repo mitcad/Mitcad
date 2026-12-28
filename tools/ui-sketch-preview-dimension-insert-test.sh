@@ -31,6 +31,7 @@ sed "s/^ENTER_SKETCH$/dblclick-logged '^Timeline Sketch1 at '/" \
 ui_start_display
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== A previewed dimension clicked for a value field, $layout"
   cp "$work/preview.mitcad" "$work/preview-$layout.mitcad"
   ui_start_app --ui=qt --no-mcp "--chrome=$layout" --open "$work/preview-$layout.mitcad"

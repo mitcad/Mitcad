@@ -311,7 +311,7 @@ QStringList linkedBoardLayersLeftOutLines(const QJsonObject& result, const QStri
 void logBoardInserted(const QString& file, const QJsonObject& result) {
   qInfo().noquote() << boardInsertedLine(file, result);
   for (const QJsonValue& message : result.value(QStringLiteral("messages")).toArray()) {
-    qInfo().noquote() << QStringLiteral("Board: %1").arg(message.toString());
+    qInfo().noquote() << QStringLiteral("Board: %1").arg(logname::text(message.toString()));
   }
   for (const QJsonValue& key : result.value(QStringLiteral("layers_left_out")).toArray()) {
     qWarning().noquote() << QStringLiteral("Board %1: the layer %2 could not be built and is left out (the line above "

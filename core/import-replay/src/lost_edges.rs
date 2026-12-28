@@ -632,17 +632,18 @@ mod tests {
         // In two pieces that meet at its middle.
         let halves = [arc(157.0, 162.0), arc(162.0, 167.0)];
         assert!(keeps_edge(&halves, &points, &turn(1.0), 0.01));
-    }
-
-    #[test]
-    fn a_point_lies_on_a_line_between_its_ends_only() {
-        let line = CurveGeometry::Line {
+        // A straight edge: on it, and past its end.
+        let line = [CurveGeometry::Line {
             start: [0.0; 3],
             end: [10.0, 0.0, 0.0],
+        }];
+        let from = |x: f64| -> Vec<Vec3> {
+            (0..9)
+                .map(|i| [x + 1.25 * f64::from(i), 0.005, 0.0])
+                .collect()
         };
-        assert!(on_curve(&line, [5.0, 0.005, 0.0], 0.01));
-        assert!(!on_curve(&line, [5.0, 0.02, 0.0], 0.01));
-        assert!(!on_curve(&line, [10.5, 0.0, 0.0], 0.01));
+        assert!(keeps_edge(&line, &from(0.0), &Transform::IDENTITY, 0.01));
+        assert!(!keeps_edge(&line, &from(20.0), &Transform::IDENTITY, 0.01));
     }
 
     /// A fin (F5, operation 515) on a nut (F2, operation 348): the fin's top

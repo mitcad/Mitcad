@@ -39,7 +39,9 @@ struct MaterialPickerRow {
 // filaments imported from a 3MF ("Imported from plate.3mf"), This
 // project, My library, Built-in. The other materials' headings say so
 // ("Other materials: Built-in"). In a heading the query's order stays.
-QVector<MaterialPickerRow> materialPickerRows(const QVector<LibraryItem>& items);
+// Without `filamentsFirst` (a CAM setup's Stock Material, mitcad#7215) all
+// are one part, under where they live.
+QVector<MaterialPickerRow> materialPickerRows(const QVector<LibraryItem>& items, bool filamentsFirst = true);
 
 // What a body prints with, as the `body_material` query says: its uid
 // and name, the material's id and name, whether the body or a component

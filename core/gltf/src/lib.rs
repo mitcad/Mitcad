@@ -1072,7 +1072,7 @@ impl Reader<'_> {
                     if let Some(why) = why {
                         self.note(
                             "a texture image that is not a PNG or JPEG file it can read is left out \
-                             (its material keeps its colour)",
+                             (its material keeps its color)",
                             why,
                         );
                     }

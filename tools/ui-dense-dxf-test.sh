@@ -4,7 +4,7 @@
 # check-all sources: app/view/SketchEntityBatch.cpp app/view/SketchDashLines.cpp app/view/ViewEdges.cpp app/MainWindow.cpp core/ffi/src/lib.rs app/browser/FeaturePresentation.hpp
 # check-all sources: app/view/SketchEntityBatch.cpp app/view/SketchDashLines.cpp app/view/ViewEdges.cpp app/MainWindow.cpp core/ffi/src/lib.rs
 # check-all sources: app/browser/FeaturePresentation.hpp core/model-api/src/sketch_plane_def.rs
-# check-all sources: app/MainWindowSketchEntry.cpp app/framework/DocumentSession.cpp
+# check-all sources: app/MainWindowSketchEntry.cpp app/framework/DocumentSession.cpp app/framework/SharedLoop.hpp app/view/ViewPaintLayer.cpp
 # A dense DXF drawing in the window, each stage timed (mitcad#4966, a
 # follow-up of mitcad#4885): the generated drawing of
 # tools/cli/dense-dxf-timing-test.py (R12, closed POLYLINEs of lines and
@@ -373,6 +373,28 @@ ENTER_END=$(sed -n "$((EDIT_FROM + 1)),${EDIT_TO}p" "$UI_LOG" |
 if [ -n "$ENTER_START" ] && [ -n "$ENTER_END" ]; then
   echo "goal: sketch mode, in parts: $((ENTER_START - EDIT_CLICKED)) ms before the entry (the clicks, the hover, the selection, the sketch read and loaded)," \
     "$((ENTER_END - ENTER_START)) ms the entry, $((ANSWERED - ENTER_END)) ms after it to the answer (frames, the view's turn)"
+  # The part before the entry in its steps (mitcad#6489): the selection, the
+  # frames drawn apart from the sketch's reading, that reading with its part
+  # on the worker, and the frames drawn during it or before the entry began
+  # (none asked for by a job that only reads).
+  sed -n "$((EDIT_FROM + 1)),${EDIT_TO}p" "$UI_LOG" | awk '
+    /^Sketch mode enter started at / { exit }
+    /^Selection timing: view / { selection += $4 }
+    /^Wait cursor on: open sketch/ || /^Computing open sketch started/ { reading = 1 }
+    /^Timing frame: / { if (reading) { inside++; insideMs += $3 } else { frames++; framesMs += $3 } }
+    /^Timing worker: .* ms, open sketch / { worker += $3 }
+    /^Timing sketch mode prepare: / { prepare += $5; reading = 1 }
+    END { printf "goal: sketch mode, before the entry: the selection %.0f ms, %d frame(s) %.0f ms, the sketch %.0f ms (the worker %.0f ms), %d frame(s) %.0f ms from its reading to the entry\n", selection, frames, framesMs, prepare, worker, inside, insideMs }'
+  # What the window's thread did in the redraws of sketch mode's frames
+  # (mitcad#6489): the time it ran, the time it waited for a processor, and
+  # the rest, blocked: the software renderer's threads drawing. The goal
+  # takes off the second only.
+  sed -n "$((EDIT_FROM + 1)),${EDIT_TO}p" "$UI_LOG" | awk '
+    /^Timing frame: / && match($0, /redraw [0-9.]+ ms \(this thread ran [0-9.]+ ms, waited for a processor [0-9.]+ ms\)/) {
+      split(substr($0, RSTART, RLENGTH), word, " ")
+      n++; redraw += word[2]; ran += word[7]; waited += word[13]
+    }
+    END { if (n) printf "goal: sketch mode, its %d frames: redrawn in %.0f ms, of it the window'"'"'s thread ran %.0f ms, waited for a processor %.0f ms, was blocked %.0f ms\n", n, redraw, ran, waited, redraw - ran - waited }'
 else
   echo "  sketch mode's wait: the entry's start and end not logged (Sketch mode enter started/ended at ...)"
 fi
@@ -455,8 +477,7 @@ else
   echo "ok   $STYLES styles made for the drawing's entities and their copies"
 fi
 # The whole stages a person waits for (mitcad#5257): failed over their
-# limits (a step back); over their goals below only in a diagnosis run
-# (mitcad#5335).
+# limits (a step back), and over their goals below too (mitcad#5495).
 over "the insert (from its start to the drawing inserted)" "$OPEN_MS" "$LIMIT_OPEN_MS"
 over "sketch mode" "$EDIT_MS" "$LIMIT_EDIT_MS"
 for ms in "${MOVES[@]}"; do

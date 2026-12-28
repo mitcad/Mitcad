@@ -261,14 +261,11 @@ fn a_cross_holes_cut_lines_in_a_section_and_its_detail_give_its_diameter() {
     assert_eq!(auto["pick"]["face"], HOLE, "{auto}");
     assert_eq!(auto["alone"], true, "{auto}");
 
-    // Auto on one cut line, on both, and on a click there: the hole's
-    // diameter, 9, on its round face seen from the side.
+    // Auto on one cut line and on a click there: the hole's diameter, 9,
+    // on its round face seen from the side (on both cut lines: the next
+    // test).
     let placed = on(7.0, 30.0);
-    for picks in [
-        json!([upper["pick"]]),
-        json!([upper["pick"], lower["pick"]]),
-        json!([on(7.0, 14.5)]),
-    ] {
+    for picks in [json!([upper["pick"]]), json!([on(7.0, 14.5)])] {
         let entry = added(&mut doc, section, "dimension", picks, placed);
         assert_hole_diameter(&entry);
     }

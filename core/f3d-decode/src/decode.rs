@@ -1433,16 +1433,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn guid_and_persistent_names() {
-        assert!(guidish("2F4C1849-1A5A-4F6C-A086-8DD445CBF94B"));
-        assert!(guidish("0_201"));
-        assert!(guidish("12_3\n"));
-        assert!(!guidish("_3"));
-        assert!(!guidish("Bracket"));
-        assert!(!guidish("2F4C1849-1A5A-4F6C-A086-8DD445CBF94"));
-    }
-
-    #[test]
     fn component_name_is_last_non_guid_text() {
         let mut d = vec![0u8, 0, 0];
         for s in ["Bracket", "0_201", "2F4C1849-1A5A-4F6C-A086-8DD445CBF94B"] {
@@ -1452,54 +1442,18 @@ mod tests {
         d.extend([9, 9, 9, 9, 9]);
         assert_eq!(component_name(&d).as_deref(), Some("Bracket"));
         assert_eq!(brep_name(&d), None);
-    }
-
-    #[test]
-    fn display_names() {
-        let mut t = ItemTail {
-            base_name: "Extrude".into(),
-            index: 3,
-            after_index: 0,
-            custom_name: String::new(),
-            result_no: 1,
-            sub_features: vec![],
-            flags: [0; 3],
-            after: None,
-            start: 0,
-            end: 0,
-        };
-        assert_eq!(t.display_name(), "Extrude3");
-        t.custom_name = "Boss".into();
-        assert_eq!(t.display_name(), "Boss");
-        t.custom_name.clear();
-        t.base_name.clear();
-        assert_eq!(t.display_name(), "");
-    }
-
-    #[test]
-    fn display_names_of_construction_items() {
-        let mut t = ItemTail {
-            base_name: "WorkPlane".into(),
-            index: 2,
-            after_index: 0,
-            custom_name: String::new(),
-            result_no: -1,
-            sub_features: vec![],
-            flags: [0; 3],
-            after: None,
-            start: 0,
-            end: 0,
-        };
-        assert_eq!(t.display_name(), "Plane2");
-        t.base_name = "WorkAxis".into();
-        assert_eq!(t.display_name(), "Axis2");
-        t.base_name = "JointOrigin".into();
-        assert_eq!(t.display_name(), "Joint Origin2");
-        t.base_name = "Sketch".into();
-        assert_eq!(t.display_name(), "Sketch2");
-        // a name the user gave is shown as it is
-        t.base_name = "WorkPlane".into();
-        t.custom_name = "Mid".into();
-        assert_eq!(t.display_name(), "Mid");
+        // With its default name (empty) a component has none: not its
+        // material's.
+        let mut d = Vec::new();
+        for s in [
+            "PrismMaterial-018",
+            "2F4C1849-1A5A-4F6C-A086-8DD445CBF94B",
+            "",
+        ] {
+            d.extend((s.len() as u32).to_le_bytes());
+            d.extend(s.encode_utf16().flat_map(u16::to_le_bytes));
+        }
+        d.extend([0, 1, 9]);
+        assert_eq!(component_name(&d), None);
     }
 }

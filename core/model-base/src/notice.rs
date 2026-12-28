@@ -1507,10 +1507,45 @@ fn cleaned(text: &str, ids: bool) -> (String, Vec<NoticePlace>) {
 
 const FOUND_AS: &str = " found as ";
 const AFTER_CHANGE: &str = " after a change in ";
-const FOUND_AGAIN: &str = " found again after a change in ";
+/// The ends of the warnings of a face whose pieces are one face again and
+/// of an edge on a piece numbered otherwise (`renamed::warning`,
+/// mitcad#7261).
+const AFTER_JOINED: &str = " after an earlier change joined its pieces";
+const AFTER_RENUMBERED: &str = " after an earlier change renumbered the pieces of its face";
+const FOUND_AGAIN: &str = " found again";
+/// What follows a reference's name in the error of a tie
+/// (`renamed::ambiguous`), before its reason.
+pub const AMBIGUOUS_AFTER: &str = " is ambiguous after ";
 /// Where the second sentence of a message [`found_again`] made starts
 /// (mitcad#5895): what MitCad did and how the warning is cleared.
 const WHY: &str = ". MitCad ";
+
+/// Why a warning says a reference was found under another name
+/// (mitcad#7261).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FoundAfter<'a> {
+    /// A change in the sketch (or another feature) of this name.
+    Change(&'a str),
+    /// An earlier change joined the pieces of the face the reference named
+    /// one of.
+    Joined,
+    /// An earlier change numbered the pieces of the edge's face otherwise.
+    Renumbered,
+}
+
+/// The names found and the reason of what follows ` found as ` in the
+/// warning of a reference found under another name (`renamed::warning`,
+/// `FoundRegions::warning`); None for any other text.
+pub fn found_after(rest: &str) -> Option<(&str, FoundAfter<'_>)> {
+    if let Some((found, name)) = rest.split_once(AFTER_CHANGE) {
+        return Some((found, FoundAfter::Change(name)));
+    }
+    if let Some(found) = rest.strip_suffix(AFTER_JOINED) {
+        return Some((found, FoundAfter::Joined));
+    }
+    rest.strip_suffix(AFTER_RENUMBERED)
+        .map(|found| (found, FoundAfter::Renumbered))
+}
 
 /// What [`found_again`] reads of a reference a sketch change renamed.
 struct Renamed {
@@ -1524,12 +1559,13 @@ struct Renamed {
 
 /// A reference a sketch change renamed, in plain words with its places
 /// ([`plain_message`]): `[prefix ]<kind> <name> found as <name>[ + <name>…]
-/// after a change in <sketch>`, the names whole and of that kind (the
-/// warning of `renamed::warning` and `FoundRegions::warning`, which the
-/// warnings keep for Auto Fix). None for any other text.
+/// after a change in <sketch>`, or with another reason ([`found_after`]),
+/// the names whole and of that kind (the warning of `renamed::warning` and
+/// `FoundRegions::warning`, which the warnings keep for Auto Fix). None for
+/// any other text.
 fn found_again(text: &str) -> Option<Renamed> {
     let (head, rest) = text.split_once(FOUND_AS)?;
-    let (found, sketch) = rest.split_once(AFTER_CHANGE)?;
+    let (found, after) = found_after(rest)?;
     let (before, stored) = head.rsplit_once(' ')?;
     let (prefix, word) = match before.rsplit_once(' ') {
         Some((prefix, word)) => (Some(prefix), word),
@@ -1539,10 +1575,17 @@ fn found_again(text: &str) -> Option<Renamed> {
     let kind = NamedKind::of_word(&lower)?;
     let whole = |name: &str| name_at(name, 0) == Some((kind, name.len()));
     let found: Vec<&str> = found.split(" + ").collect();
-    if sketch.is_empty() || !whole(stored) || !found.iter().all(|name| whole(name)) {
+    if after == FoundAfter::Change("") || !whole(stored) || !found.iter().all(|name| whole(name)) {
         return None;
     }
-    let (sketch, sketch_places) = plain_message(sketch);
+    let (sketch, sketch_places) = match after {
+        FoundAfter::Change(sketch) => plain_message(sketch),
+        FoundAfter::Joined | FoundAfter::Renumbered => (String::new(), Vec::new()),
+    };
+    let after = match after {
+        FoundAfter::Change(_) => FoundAfter::Change(&sketch),
+        pieces => pieces,
+    };
     let capital = word.starts_with(|c: char| c.is_uppercase());
     let (prefix, mut places) = match prefix {
         Some(prefix) => {
@@ -1557,10 +1600,11 @@ fn found_again(text: &str) -> Option<Renamed> {
         .as_deref()
         .and_then(section_number)
         .filter(|_| !capital);
-    let said = if found.len() == 1 {
-        found_again_text(kind, 1, &sketch, section)?
-    } else {
-        found_as_text(kind, found.len(), &sketch, section)?
+    let said = match after {
+        _ if found.len() == 1 => found_again_after(kind, 1, after, section)?,
+        FoundAfter::Change(sketch) => found_as_text(kind, found.len(), sketch, section)?,
+        // One face or edge is found for a piece or its edge.
+        FoundAfter::Joined | FoundAfter::Renumbered => return None,
     };
     let said = if capital {
         let mut chars = said.chars();
@@ -1597,6 +1641,47 @@ fn section_number(prefix: &str) -> Option<&str> {
         .strip_prefix("section ")?
         .strip_suffix(':')?;
     (!number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())).then_some(number)
+}
+
+/// `count` references of a kind found again for the reason `after`, in a
+/// loft's `section` when given: [`found_again_text`] or
+/// [`found_pieces_text`].
+fn found_again_after(
+    kind: NamedKind,
+    count: usize,
+    after: FoundAfter<'_>,
+    section: Option<&str>,
+) -> Option<String> {
+    if let FoundAfter::Change(sketch) = after {
+        return found_again_text(kind, count, sketch, section);
+    }
+    let said = found_pieces_text(kind, count, after)?;
+    Some(match section {
+        Some(n) => format!("section {n}: {said}"),
+        None => said,
+    })
+}
+
+/// `count` faces whose pieces an earlier change joined, or edges on pieces
+/// an earlier change numbered otherwise (mitcad#7261): which change it was
+/// is not known, so no sketch is named. The second sentence as
+/// [`found_again_text`]'s. None for a kind that is not found so.
+fn found_pieces_text(kind: NamedKind, count: usize, after: FoundAfter<'_>) -> Option<String> {
+    Some(match (kind, after, count == 1) {
+        (NamedKind::Face, FoundAfter::Joined, true) => {
+            "a face found again after an earlier change joined its pieces. MitCad used the face it found in its place; Auto Fix in the feature's context menu writes that face into the feature and clears this warning".to_owned()
+        }
+        (NamedKind::Face, FoundAfter::Joined, false) => format!(
+            "{count} faces found again after an earlier change joined their pieces. MitCad used the faces it found in their place; Auto Fix in the feature's context menu writes them into the feature and clears this warning"
+        ),
+        (NamedKind::Edge, FoundAfter::Renumbered, true) => {
+            "an edge found again after an earlier change renumbered the pieces of its face. MitCad used the edge it found in its place; Auto Fix in the feature's context menu writes that edge into the feature and clears this warning".to_owned()
+        }
+        (NamedKind::Edge, FoundAfter::Renumbered, false) => format!(
+            "{count} edges found again after an earlier change renumbered the pieces of their faces. MitCad used the edges it found in their place; Auto Fix in the feature's context menu writes them into the feature and clears this warning"
+        ),
+        _ => return None,
+    })
 }
 
 /// `count` references of a kind found again after a change in `sketch`
@@ -1708,11 +1793,14 @@ fn found_as_text(
 }
 
 /// The parts of a message [`found_again`] made for one reference: the
-/// text before it (with its space), its kind and the sketch (its second
+/// text before it (with its space), its kind and the reason (its second
 /// sentence left out, mitcad#5895).
-fn found_again_parts(message: &str) -> Option<(&str, NamedKind, &str)> {
+fn found_again_parts(message: &str) -> Option<(&str, NamedKind, FoundAfter<'_>)> {
     let (head, rest) = message.split_once(FOUND_AGAIN)?;
-    let sketch = rest.rsplit_once(WHY).map_or(rest, |(sketch, _)| sketch);
+    let reason = rest.rsplit_once(WHY).map_or(rest, |(reason, _)| reason);
+    let ("", after) = found_after(reason)? else {
+        return None;
+    };
     let (before, word) = head.rsplit_once(' ')?;
     let kind = NamedKind::of_word(word)?;
     let (prefix, said) = match before.rsplit_once(' ') {
@@ -1720,14 +1808,15 @@ fn found_again_parts(message: &str) -> Option<(&str, NamedKind, &str)> {
         None => ("", before),
     };
     said.eq_ignore_ascii_case(article(word))
-        .then_some((prefix, kind, sketch))
+        .then_some((prefix, kind, after))
 }
 
 /// Notices that say the same of several references (mitcad#1334): the
 /// references of one target a change in one sketch renamed, "an edge found
 /// again after a change in Sketch1" once per edge, are one notice, "2 edges
 /// found again after a change in Sketch1", with all their places, where the
-/// first one was. Other notices are as they were.
+/// first one was; those found for the other reasons ([`FoundAfter`])
+/// likewise. Other notices are as they were.
 pub fn merge_found_again(notices: Vec<Notice>) -> Vec<Notice> {
     let mut merged: Vec<(Notice, usize)> = Vec::new();
     for notice in notices {
@@ -1761,8 +1850,8 @@ pub fn merge_found_again(notices: Vec<Notice>) -> Vec<Notice> {
         .into_iter()
         .map(|(mut notice, count)| {
             if count > 1
-                && let Some((prefix, kind, sketch)) = found_again_parts(&notice.message)
-                && let Some(said) = found_again_text(kind, count, sketch, section_number(prefix))
+                && let Some((prefix, kind, after)) = found_again_parts(&notice.message)
+                && let Some(said) = found_again_after(kind, count, after, section_number(prefix))
             {
                 notice.message = if section_number(prefix).is_some() {
                     said
@@ -2540,10 +2629,8 @@ mod tests {
     fn cleaned_templates_are_listed() {
         let list = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../app/framework/ModelMessageTemplates.cpp");
-        let Ok(source) = std::fs::read_to_string(&list) else {
-            // The crate without the application's sources.
-            return;
-        };
+        let source =
+            std::fs::read_to_string(&list).expect("the generated list of message templates");
         let head = "    QT_TRANSLATE_NOOP(\"ModelMessage\", \"";
         let listed: std::collections::BTreeSet<String> = source
             .lines()
@@ -2734,8 +2821,11 @@ mod tests {
                     assert!(text.ends_with(" and clears this warning"), "{text}");
                     assert_user_text(&text);
                     if count == 1 {
-                        let (prefix, read, sketch) = found_again_parts(&text).unwrap();
-                        assert!(read == kind && sketch == "Plate. Top", "{text}");
+                        let (prefix, read, after) = found_again_parts(&text).unwrap();
+                        assert!(
+                            read == kind && after == FoundAfter::Change("Plate. Top"),
+                            "{text}"
+                        );
                         assert_eq!(section_number(prefix), section, "{text}");
                     }
                 }
@@ -2756,6 +2846,85 @@ mod tests {
                 .to_json()
                 .get("picks")
                 .is_none()
+        );
+    }
+
+    /// mitcad#7261: a face whose pieces are one face again and an edge on a
+    /// renumbered piece say that reason and name no sketch, with their
+    /// places and picks; equal ones are one notice, apart from those a
+    /// sketch change renamed.
+    #[test]
+    fn pieces_found_again_say_so_and_name_no_sketch() {
+        let face = |piece: u32| {
+            Notice::warning(format!(
+                "face F2:side(c1)#{piece} found as F2:side(c1) after an earlier change joined its \
+                 pieces"
+            ))
+            .with_target("F5")
+        };
+        let edge = |stored: &str, found: &str| {
+            Notice::warning(format!(
+                "edge {stored} found as {found} after an earlier change renumbered the pieces of \
+                 its face"
+            ))
+            .with_target("F5")
+        };
+        let one = face(0);
+        assert_eq!(
+            one.message,
+            "a face found again after an earlier change joined its pieces. MitCad used the face \
+             it found in its place; Auto Fix in the feature's context menu writes that face into \
+             the feature and clears this warning"
+        );
+        assert_eq!(one.picks, vec![NoticePlace::face("F2:side(c1)#0")]);
+        assert_eq!(one.places.len(), 2);
+        let first = edge("E{F2:a|F2:b#0}", "E{F2:a|F2:b#1}");
+        assert_eq!(
+            first.message,
+            "an edge found again after an earlier change renumbered the pieces of its face. \
+             MitCad used the edge it found in its place; Auto Fix in the feature's context menu \
+             writes that edge into the feature and clears this warning"
+        );
+        assert_eq!(first.picks, vec![NoticePlace::edge("E{F2:a|F2:b#0}")]);
+        let notices = merge_found_again(vec![
+            one,
+            first,
+            Notice::warning("edge E{F2:a|F2:b} found as E{F2:a|F2:c} after a change in Sketch1")
+                .with_target("F5"),
+            face(1),
+            edge("E{F2:d|F2:b#0}", "E{F2:d|F2:b#1}"),
+        ]);
+        let messages: Vec<&str> = notices.iter().map(|n| said(&n.message)).collect();
+        assert_eq!(
+            messages,
+            [
+                "2 faces found again after an earlier change joined their pieces",
+                "2 edges found again after an earlier change renumbered the pieces of their faces",
+                "an edge found again after a change in Sketch1",
+            ]
+        );
+        assert_eq!(notices[0].picks.len(), 2);
+        assert_eq!(notices[1].places.len(), 4);
+        for notice in &notices {
+            assert!(notice.message.ends_with(" and clears this warning"));
+            assert_user_text(&notice.message);
+        }
+        // A loft's section before it stays.
+        let (text, _) = plain_message(
+            "section 2: face F2:side(c1)#0 found as F2:side(c1) after an earlier change joined \
+             its pieces",
+        );
+        assert_eq!(
+            said(&text),
+            "section 2: a face found again after an earlier change joined its pieces"
+        );
+        // A sketch's name is the whole rest of the warning.
+        assert_eq!(
+            found_after("F2:b after a change in A after an earlier change joined its pieces"),
+            Some((
+                "F2:b",
+                FoundAfter::Change("A after an earlier change joined its pieces")
+            ))
         );
     }
 

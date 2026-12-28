@@ -12,6 +12,7 @@
 
 #include "../framework/Command.hpp"
 #include "../framework/ModelBusy.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -44,7 +45,7 @@ CubeBodyFound findCubeBody(const CommandContext& model, const QString& uid) {
 }
 
 CubeBodyResult cubeBodyReadFailure(const std::exception& error) {
-  qWarning().noquote() << "Orientation cube body not read:" << error.what();
+  qWarning().noquote() << "Orientation cube body not read:" << logname::text(error.what());
   return dynamic_cast<const ModelBusy*>(&error) != nullptr ? CubeBodyResult::Computing : CubeBodyResult::NotRead;
 }
 

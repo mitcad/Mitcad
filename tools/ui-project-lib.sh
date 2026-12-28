@@ -183,23 +183,6 @@ new_project_dialog() {
   ui_step "more options"                 ui_click_logged "Start page add card more"
 }
 
-# expect_exit description: waits for the app to quit with exit code 0 (a
-# crash while quitting fails here, mitcad#825).
-expect_exit() {
-  for _ in $(seq 1 50); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: Mitcad did not exit"
-  if command -v gdb > /dev/null && [ "${UI_GDB:-0}" = 1 ]; then
-    grep -q "exited normally" "$UI_LOG" || ui_fail "$1: abnormal exit"
-  else
-    wait "$UI_RUNNER" || ui_fail "$1: exit code $?"
-  fi
-  UI_RUNNER=""
-  echo "ok   $1"
-}
-
 # indicator_menu "entries" description: opens the project indicator's menu
 # (a click where it was logged), checks its entries, and closes it.
 indicator_menu() {

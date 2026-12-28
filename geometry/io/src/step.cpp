@@ -12,10 +12,12 @@
 #include <string>
 #include <vector>
 
+#include <BRepBuilderAPI_Copy.hxx>
 #include <DESTEP_Parameters.hxx>
 #include <IFSelect_ReturnStatus.hxx>
 #include <Interface_InterfaceModel.hxx>
 #include <Interface_Protocol.hxx>
+#include <Message_ProgressScope.hxx>
 #include <StepData_StepModel.hxx>
 #include <StepRepr_NextAssemblyUsageOccurrence.hxx>
 #include <StepRepr_RepresentationContext.hxx>
@@ -46,6 +48,7 @@
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/guard.hpp"
 #include "mitcad/geometry/user_error.hpp"
+#include "step_annotations.hpp"
 #include "step_names.hpp"
 #include "xcaf.hpp"
 
@@ -233,9 +236,14 @@ void number_occurrences(const occ::handle<Interface_InterfaceModel>& model) {
 }
 
 // Writes a document to a STEP file (the caller holds the exchange lock),
-// naming the representation items of `items` once it is transferred.
-void write_document(const occ::handle<TDocStd_Document>& document, const std::string& path,
-                    const StepWriteOptions& options, const std::vector<detail::ItemName>& items) {
+// naming the representation items of `items` once it is transferred, with
+// the annotations of `parts` (mitcad#7236). Returns the annotations that
+// did not become data.
+std::vector<StepUnwritten> write_document(const occ::handle<TDocStd_Document>& document, const std::string& path,
+                                          const StepWriteOptions& options,
+                                          const std::vector<detail::ItemName>& items,
+                                          const std::vector<detail::AnnotatedPart>& parts = {},
+                                          const std::vector<StepView>& views = {}) {
   DESTEP_Parameters parameters;
   parameters.WriteSchema = options.schema == StepSchema::AP242
                                ? DESTEP_Parameters::WriteMode_StepSchema_AP242DIS
@@ -251,6 +259,12 @@ void write_document(const occ::handle<TDocStd_Document>& document, const std::st
   writer.SetPropsMode(false);
   if (!writer.Transfer(document, parameters)) {
     throw Error("cannot write STEP file " + path);
+  }
+  // Before the entities are ordered: the session's graph, which finds the
+  // faces' products, numbers them as they were transferred.
+  std::vector<StepUnwritten> unwritten;
+  if (!parts.empty()) {
+    unwritten = detail::add_annotations(writer.ChangeWriter().WS(), parts, views, millimeters(options.unit));
   }
   // The same design, the same file (mitcad#3747).
   order_presentations(writer.ChangeWriter().Model());
@@ -301,6 +315,34 @@ void write_document(const occ::handle<TDocStd_Document>& document, const std::st
   if (writer.Write(path.c_str()) != IFSelect_RetDone) {
     throw Error("cannot write STEP file " + path);
   }
+  return unwritten;
+}
+
+// The tree with the bodies of annotated definitions apart from those of
+// the others (mitcad#7236): two definitions of one component share their
+// shapes, and a shape's entity is then found in the first one's product, so
+// that the second's annotations would go to the first. Their topology is
+// copied, face by face in the same order; the geometry is shared and the
+// bodies given are left as they are.
+StepTree with_shapes_apart(const StepTree& tree) {
+  StepTree apart = tree;
+  for (std::size_t d = 0; d < apart.definitions.size(); ++d) {
+    if (apart.definitions[d].annotations.empty()) {
+      continue;
+    }
+    for (Body& body : apart.definitions[d].bodies) {
+      bool shared = false;
+      for (std::size_t other = 0; other < apart.definitions.size() && !shared; ++other) {
+        shared = other != d && std::any_of(apart.definitions[other].bodies.begin(),
+                                           apart.definitions[other].bodies.end(),
+                                           [&](const Body& b) { return b.shape.IsPartner(body.shape); });
+      }
+      if (shared) {
+        body.shape = BRepBuilderAPI_Copy(body.shape, false, false).Shape();
+      }
+    }
+  }
+  return apart;
 }
 
 } // namespace
@@ -320,11 +362,34 @@ void write_step(const std::string& path, const std::vector<Body>& bodies,
   write_document(document, path, options, {});
 }
 
-void write_step_tree(const std::string& path, const StepTree& tree, const StepWriteOptions& options) {
+std::vector<StepUnwritten> write_step_tree(const std::string& path, const StepTree& tree,
+                                           const StepWriteOptions& options) {
   const auto lock = detail::exchange_lock();
   const occ::handle<TDocStd_Document> document = detail::new_document();
-  const std::vector<detail::ItemName> items = detail::add_tree(document, tree, detail::file_stem(path));
-  write_document(document, path, options, items);
+  const bool annotated =
+      std::any_of(tree.definitions.begin(), tree.definitions.end(),
+                  [](const StepTree::Definition& definition) { return !definition.annotations.empty(); });
+  if (!annotated) {
+    write_document(document, path, options, detail::add_tree(document, tree, detail::file_stem(path)));
+    return {};
+  }
+  if (options.schema != StepSchema::AP242) {
+    throw Error("annotations are written to STEP AP242 files only");
+  }
+  const StepTree apart = with_shapes_apart(tree);
+  const std::vector<detail::ItemName> items = detail::add_tree(document, apart, detail::file_stem(path));
+  std::vector<detail::AnnotatedPart> parts;
+  for (std::size_t d = 0; d < apart.definitions.size(); ++d) {
+    if (apart.definitions[d].annotations.empty()) {
+      continue;
+    }
+    detail::AnnotatedPart part;
+    part.definition = d;
+    part.bodies = detail::written_shapes(apart, d, part.moved);
+    part.annotations = &apart.definitions[d].annotations;
+    parts.push_back(std::move(part));
+  }
+  return write_document(document, path, options, items, parts, apart.views);
 }
 
 namespace {
@@ -334,9 +399,10 @@ namespace {
 // entities (ReadFile, ReadStream), which takes no progress range and
 // cannot be stopped, then transfers them into the document within `range`
 // (detail::stoppable_transfer), which the command's memory guard and the
-// user's cancel stop.
-occ::handle<TDocStd_Document> read_step_document(const std::string& path,
-                                                 const Message_ProgressRange& range) {
+// user's cancel stop. The file's annotations go to `annotations` when it
+// is given (mitcad#7236).
+occ::handle<TDocStd_Document> read_step_document(const std::string& path, const Message_ProgressRange& range,
+                                                 detail::FileAnnotations* annotations = nullptr) {
   const occ::handle<TDocStd_Document> document = detail::new_document();
 
   DESTEP_Parameters parameters;
@@ -383,8 +449,13 @@ occ::handle<TDocStd_Document> read_step_document(const std::string& path,
       if (parsed != IFSelect_RetDone) {
         return;
       }
-      done = detail::stoppable_transfer(
-          range, [&](const Message_ProgressRange& transfer) { return reader.Transfer(document, transfer); });
+      Message_ProgressScope scope(range, nullptr, annotations == nullptr ? 1.0 : 1.1);
+      done = detail::stoppable_transfer(scope.Next(1.0), [&](const Message_ProgressRange& transfer) {
+        return reader.Transfer(document, transfer);
+      });
+      if (done && annotations != nullptr) {
+        *annotations = detail::read_annotations(reader.ChangeReader().WS(), scope.Next(0.1));
+      }
     });
   } catch (const Cancelled&) {
     throw;
@@ -416,14 +487,32 @@ std::vector<Body> read_step(const std::string& path, const Message_ProgressRange
   return bodies;
 }
 
-StepRead read_step_structured(const std::string& path, bool keep_assembly,
-                              const Message_ProgressRange& range) {
+StepRead read_step_structured(const std::string& path, bool keep_assembly, const Message_ProgressRange& range,
+                              bool annotations) {
   const auto lock = detail::exchange_lock();
-  const occ::handle<TDocStd_Document> document = read_step_document(path, range);
+  detail::FileAnnotations file;
+  const occ::handle<TDocStd_Document> document = read_step_document(path, range, annotations ? &file : nullptr);
   StepRead read;
+  std::vector<bool> found;
+  // What is on no body read is said.
+  const auto report = [&] {
+    found.resize(file.annotations.size(), false);
+    read.annotation_report = std::move(file.report);
+    for (std::size_t i = 0; i < file.annotations.size(); ++i) {
+      const detail::FileAnnotation& one = file.annotations[i];
+      const std::string name = one.annotation.name.empty() ? std::string("An annotation") : one.annotation.name;
+      if (!found[i]) {
+        read.annotation_report.left_out.push_back(name + ": the face or edge it is about is on no body read");
+      }
+    }
+  };
   if (keep_assembly) {
     read.assembly = detail::document_assembly(document);
     if (read.assembly) {
+      for (StepAssembly::Node& node : read.assembly->nodes) {
+        node.annotations = detail::annotations_on(file, node.bodies, found);
+      }
+      report();
       return read;
     }
   }
@@ -431,6 +520,8 @@ StepRead read_step_structured(const std::string& path, bool keep_assembly,
   if (read.bodies.empty()) {
     throw Error("STEP file " + path + " has no shapes");
   }
+  read.annotations = detail::annotations_on(file, read.bodies, found);
+  report();
   return read;
 }
 

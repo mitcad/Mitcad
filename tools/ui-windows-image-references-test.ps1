@@ -116,10 +116,7 @@ Ui-Mark
 Ui-Step 'Choose Image...'                { Ui-ClickLogged 'Panel Image Reference action choose.0' }
 Ui-Step 'the image''s file in the dialog' {
   Ui-FocusDialog '^Insert Image Reference$'
-  Ui-Key 'ctrl+a'
-  Ui-Type $image
-  Start-Sleep -Milliseconds 300
-  Ui-Key 'Return'
+  Ui-TypePath $image
   Ui-FocusMain
 }
 Ui-ExpectNew 'Image Reference file chosen: plan.bmp' 'the file chosen in the dialog'
@@ -147,7 +144,7 @@ Ui-Step '80 mm' {
   Ui-FocusDialog '^Calibrate Image1$'
   Ui-Key 'ctrl+a'
   Ui-Type '80'
-  Start-Sleep -Milliseconds 300
+  Ui-Sync
   Ui-Key 'Return'
   Ui-FocusMain
 }

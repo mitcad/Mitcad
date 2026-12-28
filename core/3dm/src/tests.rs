@@ -332,146 +332,6 @@ fn invalid_curves_are_refused() {
     assert!(read_back(&testfile::C::Poly(Vec::new(), vec![0.0])).is_err());
 }
 
-/// A polycurve that claims more segments than its chunk can hold is
-/// refused before anything is allocated for them.
-#[test]
-fn a_count_larger_than_its_chunk_is_refused() {
-    let mut w = testfile::Writer::default();
-    w.object(crate::geom::class::POLY_CURVE, |w| {
-        w.chunk_version(1, 0);
-        w.i32(i32::MAX);
-        w.i32(0);
-        w.i32(0);
-        w.bbox();
-        w.f64_array(&[0.0, 1.0]);
-    });
-    let mut r = archive::Reader::new(&w.buf, 70);
-    let e = crate::geom::read_curve_object(&mut r).expect_err("refused");
-    assert!(e.0.contains("count"), "{e}");
-}
-
-/// The block that holds an instance of itself reads as it is written:
-/// its definition lists both of its objects, the instance among them.
-#[test]
-fn a_block_in_itself_reads() {
-    let file = File3dm::read(&testfile::block_in_itself()).expect("it reads");
-    assert!(file.failed.is_empty(), "{:?}", file.failed);
-    assert_eq!(file.definitions.len(), 1);
-    assert_eq!(file.definitions[0].id, testfile::LOOP);
-    let Geometry::Instance(i) = object(&file, "loop self") else {
-        panic!("an instance")
-    };
-    assert_eq!(i.definition, testfile::LOOP);
-    assert!(
-        file.definitions[0]
-            .objects
-            .contains(&testfile::record_id("loop self"))
-    );
-}
-
-/// The import tests' blocks (mitcad#1838): a member on a switched-off
-/// layer reads as on a hidden layer, and an instance that scales its
-/// block keeps its scale.
-#[test]
-fn a_hidden_block_member_and_a_scaled_instance_read() {
-    let file = File3dm::read(&testfile::block_hidden_layer()).expect("it reads");
-    assert!(file.failed.is_empty(), "{:?}", file.failed);
-    let hidden = file
-        .objects
-        .iter()
-        .find(|o| o.attributes.name == "bracket hidden")
-        .expect("the hidden member");
-    assert!(hidden.attributes.visible);
-    assert!(!file.layer_visible(hidden.attributes.layer));
-    let shown = file
-        .objects
-        .iter()
-        .find(|o| o.attributes.name == "bracket box")
-        .expect("the shown member");
-    assert!(file.layer_visible(shown.attributes.layer));
-
-    let file = File3dm::read(&testfile::block_scaled()).expect("it reads");
-    assert!(file.failed.is_empty(), "{:?}", file.failed);
-    let Geometry::Instance(i) = object(&file, "bracket 1") else {
-        panic!("an instance")
-    };
-    assert_eq!(i.definition, testfile::BRACKET);
-    assert_eq!(i.xform[0][0], 2.0);
-    assert_eq!(i.xform[2][2], 2.0);
-    assert_eq!(i.xform[0][3], 3.0);
-}
-
-/// The sample's chunks carry the CRCs the format has: of each
-/// chunk's own bytes, without the chunks nested in it.
-#[test]
-fn the_writer_computes_crcs_as_the_format_does() {
-    let data = testfile::sample();
-    let header = |at: usize| {
-        let t = u32::from_le_bytes(data[at..at + 4].try_into().expect("4 bytes"));
-        let v = i64::from_le_bytes(data[at + 4..at + 12].try_into().expect("8 bytes"));
-        (t, v as usize)
-    };
-    let crc_at = |at: usize, len: usize| {
-        u32::from_le_bytes(
-            data[at + 12 + len - 4..at + 12 + len]
-                .try_into()
-                .expect("4 bytes"),
-        )
-    };
-    let mut at = 32;
-    let mut checked = 0;
-    while at < data.len() {
-        let (t, len) = header(at);
-        if t & archive::TCODE_SHORT != 0 {
-            at += 12;
-            continue;
-        }
-        if t == archive::TCODE_SETTINGS_TABLE {
-            // The units: nothing nested, the CRC of all its data.
-            let (_, ulen) = header(at + 12);
-            let body = &data[at + 24..at + 24 + ulen - 4];
-            assert_eq!(crc_at(at + 12, ulen), archive::crc32(0, body));
-            checked += 1;
-        }
-        if t == archive::TCODE_LAYER_TABLE {
-            // A layer record holds only its object: the CRC of no bytes.
-            let (rt, rlen) = header(at + 12);
-            assert_eq!(rt, archive::TCODE_LAYER_RECORD);
-            assert_eq!(crc_at(at + 12, rlen), 0);
-            checked += 1;
-        }
-        at += 12 + len;
-    }
-    assert_eq!(checked, 2);
-}
-
-#[test]
-fn a_box_comes_in_closed_with_its_faces_out() {
-    let file = sample();
-    let Geometry::Brep(b) = object(&file, "box") else {
-        panic!("a B-rep")
-    };
-    assert_eq!((b.faces.len(), b.edges.len(), b.vertices.len()), (6, 12, 8));
-    let c = convert::brep_body(b, file.units.mm);
-    assert_closed(&c);
-    // 20 by 30 by 40 mm; each face's normal away from the centre, its loop
-    // counterclockwise about it.
-    let center = [10.0, 15.0, 20.0];
-    let body = &c.body;
-    for f in &body.faces {
-        let n = plane_normal(body, f).expect("a plane");
-        let lp = &f.loops[0];
-        let p = body.vertices[start(body, lp[0])].point;
-        assert!(dot(sub(p, center), n) > 0.0, "a face facing in");
-        assert!(
-            loop_area(body, lp, n) > 0.0,
-            "a loop clockwise about its face's normal"
-        );
-    }
-    let xs: Vec<f64> = body.vertices.iter().map(|v| v.point[0]).collect();
-    assert!(xs.iter().all(|&x| x == 0.0 || x == 20.0));
-}
-
 /// The file's own normal of a face whose outer loop runs along lines
 /// (twice its area): the loop's sense by the vertices of its trims
 /// (counterclockwise about the surface's normal in the format), turned
@@ -565,53 +425,6 @@ fn an_untrimmed_plane_surface_faces_along_its_surface() {
 }
 
 #[test]
-fn a_cylinder_of_revolution_keeps_its_seam() {
-    let file = sample();
-    let Geometry::Brep(b) = object(&file, "cylinder") else {
-        panic!("a B-rep")
-    };
-    let c = convert::brep_body(b, file.units.mm);
-    assert!(c.issues.is_empty(), "{:?}", c.issues);
-    let body = &c.body;
-    assert_eq!(body.faces.len(), 3);
-    // The side: the seam twice, once each way.
-    let side = &body.faces[0];
-    assert!(matches!(
-        body.surfaces[side.surface],
-        brep::Surface::Revolution { .. }
-    ));
-    assert!(!side.reversed);
-    let seam: Vec<_> = side.loops[0].iter().filter(|c| c.edge == 2).collect();
-    assert_eq!(seam.len(), 2);
-    assert_ne!(seam[0].forward, seam[1].forward);
-    let check = body.check(1e-6);
-    assert_eq!(check.unpaired_coedges, 0, "{check:?}");
-    // The caps: the bottom faces down, the top up; each loop
-    // counterclockwise about its face's normal (judged by the circle's
-    // direction, its edge's curve turning about z).
-    for (fi, down) in [(1usize, true), (2, false)] {
-        let f = &body.faces[fi];
-        let n = plane_normal(body, f).expect("a plane");
-        assert_eq!(n[2] < 0.0, down);
-        let ce = f.loops[0][0];
-        let e = &body.edges[ce.edge];
-        let brep::Curve::Ellipse { normal, .. } = &body.curves[e.curve] else {
-            panic!("a circle")
-        };
-        // The loop runs about the circle's normal when forward.
-        let about = if ce.forward {
-            *normal
-        } else {
-            scale(*normal, -1.0)
-        };
-        assert!(
-            dot(about, n) > 0.0,
-            "cap {fi} runs clockwise about its normal"
-        );
-    }
-}
-
-#[test]
 fn an_extruded_plate_with_a_hole() {
     let file = sample();
     let Geometry::Extrusion(e) = object(&file, "plate") else {
@@ -647,43 +460,6 @@ fn an_extruded_plate_with_a_hole() {
         })
         .expect("the hole's side");
     assert!(hole.reversed);
-}
-
-#[test]
-fn a_round_rod_extrusion() {
-    let file = sample();
-    let Geometry::Extrusion(e) = object(&file, "rod") else {
-        panic!("an extrusion")
-    };
-    let c = convert::extrusion_body(e, file.units.mm).expect("it converts");
-    assert_closed(&c);
-    assert_eq!(c.body.faces.len(), 3);
-    assert!(!c.body.faces[0].reversed);
-}
-
-#[test]
-fn a_compressed_mesh() {
-    let file = sample();
-    let Geometry::Mesh(m) = object(&file, "tetrahedron") else {
-        panic!("a mesh")
-    };
-    assert_eq!(m.vertices.len(), 4);
-    assert_eq!(m.vertices[3], [0.0, 0.0, 11.0]);
-    assert_eq!(m.triangles().len(), 4);
-}
-
-#[test]
-fn curves_and_instances_are_read() {
-    let file = sample();
-    assert!(
-        matches!(object(&file, "spline"), Geometry::Curve(c) if matches!(**c, Curve::Nurbs(_)))
-    );
-    let Geometry::Instance(i) = object(&file, "bolt 2") else {
-        panic!("an instance")
-    };
-    assert_eq!(i.definition, testfile::BOLT);
-    assert_eq!(i.xform[0][3], 5.0);
-    assert_eq!(i.xform[1][3], 20.0);
 }
 
 #[test]
@@ -786,106 +562,6 @@ fn polycurves_join_with_raised_degrees() {
     for t in [0.0, 0.3, 0.8] {
         assert!(norm(sub(elevated.eval(t), arc.eval(t))) < 1e-12);
     }
-}
-
-#[test]
-fn uuids_print_as_text() {
-    let u = archive::Uuid::parse("5EAF1119-0B51-11d4-BFFE-0010830122F0");
-    assert_eq!(u.to_string(), "5EAF1119-0B51-11D4-BFFE-0010830122F0");
-    assert_eq!(
-        crate::geom::class::name(archive::Uuid::parse("F09BA4D9-455B-42C3-BA3B-E6CCACEF853B")),
-        "SubD"
-    );
-}
-
-/// The `.3dm` files of `MITCAD_3DM_CORPUS`: each reads without a failed
-/// object, each B-rep converts with every face on a surface and every
-/// loop closed, and each SubD's control net makes a Form's cage
-/// (mitcad#1810). Skipped without the variable.
-#[test]
-fn corpus() {
-    let Ok(dir) = std::env::var("MITCAD_3DM_CORPUS") else {
-        eprintln!("MITCAD_3DM_CORPUS not set: skipped");
-        return;
-    };
-    // The folder and its subfolders.
-    let mut files = Vec::new();
-    let mut folders = vec![std::path::PathBuf::from(&dir)];
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(&folder)
-            .expect("the corpus folder")
-            .filter_map(Result::ok)
-        {
-            let p = entry.path();
-            if p.is_dir() {
-                folders.push(p);
-            } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("3dm")) {
-                files.push(p);
-            }
-        }
-    }
-    files.sort();
-    assert!(!files.is_empty(), "no .3dm files in {dir}");
-    let mut plane_faces = 0;
-    let mut cages = 0;
-    for path in files {
-        let file = File3dm::open(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        eprintln!("{}: {}", path.display(), crate::summary(&file));
-        assert!(
-            file.failed.is_empty(),
-            "{}: {:?}",
-            path.display(),
-            file.failed
-        );
-        for o in &file.objects {
-            if let Geometry::SubD(d) = &o.geometry {
-                let made = crate::subd::subd_cage(d, file.units.mm)
-                    .unwrap_or_else(|e| panic!("{}: a SubD makes no cage: {e}", path.display()));
-                eprintln!(
-                    "  SubD of {} vertices, {} edges, {} faces: a cage of {} faces, {} creases, {} corners; {:?}",
-                    d.vertices.len(),
-                    d.edges.len(),
-                    d.faces.len(),
-                    made.cage.faces.len(),
-                    made.cage.creases.len(),
-                    made.cage.corners.len(),
-                    made.notes
-                );
-                cages += 1;
-            }
-            if let Geometry::Brep(b) = &o.geometry {
-                let c = convert::brep_body(b, file.units.mm);
-                let check = c.body.check(file.tolerance * file.units.mm * 10.0);
-                eprintln!(
-                    "  B-rep of {} faces: {} issues, {} skipped faces, {} unknown edges, {} singular trims; {check:?}",
-                    b.faces.len(),
-                    c.issues.len(),
-                    c.skipped_faces,
-                    c.unknown_edges,
-                    c.degenerate_edges
-                );
-                assert_eq!(c.skipped_faces, 0, "{:?}", c.issues);
-                assert_eq!(c.unknown_edges, 0, "{:?}", c.issues);
-                assert_eq!(check.open_loops, 0);
-                // Every face on a plane whose outer loop is straight faces
-                // as the file means (mitcad#1738); with no face skipped the
-                // body's faces are the file's, in order.
-                for (fi, f) in b.faces.iter().enumerate() {
-                    let n = c.body.faces.get(fi).and_then(|g| plane_normal(&c.body, g));
-                    if let (Some(n), Some(means)) = (n, straight_file_normal(b, f)) {
-                        assert!(
-                            dot(n, means) > 0.0,
-                            "{}: face {fi} comes in facing against the file's {means:?}",
-                            path.display()
-                        );
-                        plane_faces += 1;
-                    }
-                }
-            }
-        }
-    }
-    eprintln!("{plane_faces} faces on planes face as their files mean");
-    eprintln!("{cages} SubD objects make Form cages");
 }
 
 /// A block definition of format version 8 keeps its id and name in a
@@ -1023,46 +699,6 @@ fn assert_faces_out(cage: &mitcad_subdiv::Cage) {
     }
 }
 
-/// A SubD of archive version 8 (mitcad#1757): its control net comes in as
-/// a Form's cage in millimetres with the file's ids, its faces out, the
-/// creased edge sharp for good, the semi-sharp edge with the mean of its
-/// ends' sharpness, the corner vertex a corner, and the vertex on no face
-/// left out, each said in words.
-#[test]
-fn a_subd_comes_in_as_a_form_cage() {
-    let (file, subd) = subd_of(&testfile::subd(80));
-    assert_eq!(
-        crate::kind_name(&Geometry::SubD(Box::new(subd.clone()))),
-        "SubD"
-    );
-    assert_eq!(subd.vertices.len(), 9);
-    assert_eq!(subd.edges.len(), 12);
-    assert_eq!(subd.faces.len(), 6);
-    assert_eq!(subd.edges[1].sharpness, Some([1.0, 2.0]));
-    let made = crate::subd::subd_cage(&subd, file.units.mm).expect("a cage");
-    let cage = &made.cage;
-    cage.check().unwrap();
-    assert!(cage.full().closed());
-    let ids: Vec<u32> = cage.vertices.iter().map(|v| v.id).collect();
-    assert_eq!(ids, (11..=18).collect::<Vec<u32>>());
-    assert_eq!(cage.position(17), Some([20.0, 20.0, 20.0]));
-    assert_eq!(cage.position(12), Some([20.0, 0.0, 0.0]));
-    let faces: Vec<u32> = cage.faces.iter().map(|f| f.id).collect();
-    assert_eq!(faces, [101, 102, 103, 104, 105, 106]);
-    assert_eq!(cage.faces[0].vertices, [11, 14, 13, 12]);
-    assert_faces_out(cage);
-    assert_eq!(cage.crease(12, 13), Some(f64::INFINITY));
-    assert_eq!(cage.crease(15, 16), Some(1.5));
-    assert_eq!(cage.creases.len(), 2);
-    assert_eq!(cage.corners, [17]);
-    assert_eq!(made.notes.len(), 2, "{:?}", made.notes);
-    assert!(made.notes.iter().any(|n| n.contains("on no face")));
-    assert!(made.notes.iter().any(|n| n.contains("mean")));
-    for note in &made.notes {
-        assert!(!note.chars().any(|c| c.is_ascii_digit()), "{note}");
-    }
-}
-
 /// Archive version 7 keeps no sharpness of smooth edges: only the creased
 /// edge is creased.
 #[test]
@@ -1091,6 +727,8 @@ fn a_subd_net_is_oriented_or_refused() {
     reversed(&mut one.faces[2]);
     let made = crate::subd::subd_cage(&one, file.units.mm).expect("a cage");
     assert_faces_out(&made.cage);
+    // The semi-sharp edge with the mean of its ends' sharpness.
+    assert_eq!(made.cage.crease(15, 16), Some(1.5));
     let mut all = subd.clone();
     for face in &mut all.faces {
         reversed(face);

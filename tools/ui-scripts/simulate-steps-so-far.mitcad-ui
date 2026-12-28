@@ -96,7 +96,7 @@ wait-log '^Browser study eyes: Slow on$'
 expect-no-log-now '^Simulation (solved|solve) Slow'
 mark
 command simulate.cancel
-wait-log '^Simulation solve Slow stopped: .*the analysis was cancelled$' 60
+wait-log '^Simulation solve Slow stopped: .*the analysis was cancell?ed$' 60
 wait-idle
 expect-no-log '^Simulation results shown: '
 
@@ -163,7 +163,7 @@ wait-log '^Simulation results overlay: Long Step [0-9]+ von_mises, '
 expect-no-log-now '^Simulation solved Long'
 mark
 command simulate.cancel
-wait-log '^Simulation solve Long stopped: .*the analysis was cancelled$' 60
+wait-log '^Simulation solve Long stopped: .*the analysis was cancell?ed$' 60
 wait-log '^Simulation results shown: none$'
 wait-log '^Browser study eyes: none on$'
 wait-idle

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "update/OpenSslConfiguration.hpp"
 
+#include "framework/ProgramFile.hpp"
+
 #include <QtGlobal>
 
 #ifdef Q_OS_LINUX
@@ -49,18 +51,10 @@ Function resolve(QLibrary& library, const char* name, QStringList& missing) {
   return reinterpret_cast<Function>(function);
 }
 
-// The executables' folder: an AppImage's file is the application for Qt,
-// its executables are in its mount folder (as AssistantSetup's).
-QString executableDirectory() {
-  const QString self = QFileInfo(QStringLiteral("/proc/self/exe")).symLinkTarget();
-  return self.isEmpty() ? QString() : QFileInfo(self).absolutePath();
-}
-
 } // namespace
 
 void checkOpenSslConfiguration() {
-  const QString bin = executableDirectory();
-  if (bin.isEmpty()) return;
+  const QString bin = runningProgramFolder();
   const QString bundled = QDir::cleanPath(bin + QStringLiteral("/../lib/libcrypto.so.3"));
   if (!QFileInfo(bundled).isFile()) return;
   // The same library Qt's TLS plugin loads later by its name (libcrypto.so.3

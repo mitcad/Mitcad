@@ -28,14 +28,20 @@ wait-idle
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
 focus-widget shortcutSearch
 type 'Open Linked Design'
 key Down
-wait-log '^Keyboard Shortcuts row: Open Linked Design \| 3D View \| \(none\)$'
+wait-log '^Keyboard Shortcuts row: Open Linked Design \| 3D View, Drawing \| \(none\)$'
 key Return
 wait-log '^Keyboard Shortcuts recording: Open Linked Design \| '
 key F7
-wait-log '^Keyboard Shortcuts key: Open Linked Design \| 3D View = F7$'
+# MitCad Default keeps its keys: the change goes into a copy (mitcad#7316).
+focus-dialog '^Save Shortcut Set As$'
+key Return
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts key: Open Linked Design \| 3D View, Drawing = F7$'
 focus-widget shortcutSearch
 key Return
 wait-log '^Keyboard Shortcuts saved$'

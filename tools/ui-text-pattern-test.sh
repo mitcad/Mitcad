@@ -50,12 +50,12 @@ EOF
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli plate"; }
 
 # zoom_to_show x1 y1 x2 y2: zooms out (the wheel at the view's middle)
-# until the sketch rectangle from (x1, y1) to (x2, y2) mm is in the view.
+# until the sketch rectangle from (x1, y1) to (x2, y2) mm is in the view,
+# in the room no card covers (ui_free_area, mitcad#5991).
 zoom_to_show() {
-  local area vx vy vw vh ax ay bx by
+  local vx vy vw vh ax ay bx by
   for _ in $(seq 1 20); do
-    area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-    read -r _ _ vx vy vw vh <<< "$area"
+    read -r vx vy vw vh <<< "$(ui_free_area)"
     read -r ax ay <<< "$(ui_sketch_at "$1" "$2")"
     read -r bx by <<< "$(ui_sketch_at "$3" "$4")"
     if [ "$ax" -gt $((X + vx + 20)) ] && [ "$bx" -lt $((X + vx + vw - 20)) ] &&
@@ -178,9 +178,10 @@ ui_step "drag the offset curve"            ui_sketch_drag 30 -33 45 -33
 ui_expect_new "Dragged c$OFFSET_CURVE to" "the offset curve dragged"
 expect_near "Dragged c$OFFSET_CURVE to (\([-0-9.]*\), \([-0-9.]*\))" 45 -33 \
   "the offset curve followed the cursor"
-# A point of the moved ellipse off its axes: (45 - 20 cos 45, -20 - 10 sin 45).
+# A point of the moved ellipse off its axes: (45 + 20 cos 45, -20 - 10 sin 45),
+# at its right, as the offset's 3.0000 lies over its lower left.
 ui_mark
-ui_step "select the moved ellipse"         ui_sketch_click 30.858 -27.071
+ui_step "select the moved ellipse"         ui_sketch_click 59.142 -27.071
 ui_expect_new "Selected: 1 sketch curve [sketch curve $ELLIPSE of F1]" "the ellipse moved with its offset"
 
 echo "--- Edit Text: a double-click on the text"
@@ -212,16 +213,16 @@ ui_expect_new "Visibility Root/Sketches/Sketch1: shown" "the sketch shown"
 ui_step "fit (F6)"                         ui_key F6
 ui_step "extrude (E)"                      ui_key e
 ui_expect_log "Pick profile F1/r{$TEXT.g0.c0}" "the M can be picked"
-# The start is the sketch's outline set (mitcad#2194): the letters and the
-# offset's ring about the ellipse, not the holes' discs. Everything but
-# the I is taken away.
+# The start is the sketch's outline set (mitcad#2194): the text as one
+# entry (mitcad#7368) and the offset's ring about the ellipse, not the
+# holes' discs. Profiles cleared, and the I alone picked.
 ui_expect_new "Extrude Profiles: " "the start's profiles taken"
-START=$(grep "Extrude Profiles: " "$UI_LOG" | tail -1)
-for KEY in $(grep -o 'profile r{[^ ]*} of F1' <<< "$START" | sed 's/^profile \(.*\) of F1$/\1/'); do
-  [ "$KEY" = "r{$TEXT.g1.c0}" ] || ui_step "take $KEY away" ui_click_pick "profile F1/$KEY"
-done
-grep -qF "profile r{$TEXT.g1.c0} of F1" <<< "$START" ||
-  ui_step "pick the I"                     ui_click_pick "profile F1/r{$TEXT.g1.c0}"
+grep "Extrude Profiles: " "$UI_LOG" | tail -1 | grep -qF "profile r{$TEXT} of F1" ||
+  ui_fail "the start does not hold the text as one profile"
+ui_mark
+ui_step "clear Profiles"                   ui_click_logged "Panel Extrude input profiles.clear"
+ui_expect_new "Extrude Profiles: nothing" "no profile"
+ui_step "pick the I"                       ui_click_pick "profile F1/r{$TEXT.g1.c0}"
 ui_expect_log "Extrude Profiles: 1 profile [profile r{$TEXT.g1.c0} of F1]" "the I picked"
 ui_step "distance 2"                       ui_type_in "Panel Extrude input distance" "2"
 ui_expect_log "Preview Extrude: ok" "previewed"

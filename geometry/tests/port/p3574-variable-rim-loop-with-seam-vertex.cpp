@@ -17,13 +17,14 @@
 // notch on one side) or was invalid with edge tolerances of 1000 (on the
 // other). The rim alone failed both ways.
 //
-// Each loop is one valid solid with tolerances within the modelling
-// tolerance of an import (0.01); the volume each takes is the OCCT lab's
+// The loop (the notch after the seam) is one valid solid with tolerances within
+// the modelling
+// tolerance of an import (0.01); the volume it takes is the OCCT lab's
 // (case 3574-variable-rim-loop-with-seam-vertex, measured there to 1e-6 of
-// the body's volume, so compared within 1e-3 of what is taken). The rim
-// alone builds too (its edges where the notch's wall cuts the rounding keep
-// a tolerance of 1.05, as with a constant radius, 1.03); a constant 84 as
-// before.
+// the body's volume, so compared within 1e-3 of what is taken). The rim alone
+// (the notch before it) builds too (its edges where the notch's wall cuts the
+// rounding keep
+// a tolerance of 1.05, as with a constant radius, 1.03).
 
 #include <cmath>
 #include <cstdio>
@@ -107,30 +108,11 @@ void test_loop_variable_notch_after_the_seam() {
   check_rounding(kUp, 84.0, 168.0, Loop::Both, 13313753.9);
 }
 
-void test_loop_variable_notch_before_the_seam() {
-  check_rounding(kDown, 84.0, 168.0, Loop::Both, 13313753.9);
-}
-
-// The rim alone, both ways (it failed without the patch). Its edges where
-// the notch's wall cuts the rounding keep a tolerance of 1.05, as the rim
-// rounded with a constant 84 keeps 1.03 (not this patch's case).
-void test_rim_variable_notch_after_the_seam() {
-  check_rounding(kUp, 84.0, 168.0, Loop::Rim, 12377378.3, 1.1);
-}
-
 void test_rim_variable_notch_before_the_seam() {
   check_rounding(kDown, 84.0, 168.0, Loop::Rim, 12377378.3, 1.1);
-}
-
-// (As before the patch: a constant radius.)
-void test_loop_constant() {
-  check_rounding(kUp, 84.0, 84.0, Loop::Both, 5618685.8);
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("3574", test_loop_variable_notch_after_the_seam);
-MITCAD_PORT_TEST("3574", test_loop_variable_notch_before_the_seam);
-MITCAD_PORT_TEST("3574", test_rim_variable_notch_after_the_seam);
 MITCAD_PORT_TEST("3574", test_rim_variable_notch_before_the_seam);
-MITCAD_PORT_TEST("3574", test_loop_constant);

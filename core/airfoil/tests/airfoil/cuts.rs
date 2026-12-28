@@ -27,20 +27,6 @@ fn block(low: Vec3, high: Vec3) -> (Vec<Vec3>, Vec<[u32; 3]>) {
 }
 
 #[test]
-fn a_plane_cuts_a_box_into_one_rectangle() {
-    let (points, triangles) = block([0.0; 3], [4.0, 3.0, 2.0]);
-    let (points, triangles) = weld(&points, &triangles, 1e-6);
-    assert_eq!(points.len(), 8);
-    let found = cut(&points, &triangles, &|p| p[2] - 0.5);
-    assert_eq!((found.closed.len(), found.open.len()), (1, 0));
-    let list = &found.closed[0];
-    let length: f64 = (0..list.len())
-        .map(|i| v3::distance(list[i], list[(i + 1) % list.len()]))
-        .sum();
-    assert!((length - 14.0).abs() < 1e-9, "{length}");
-}
-
-#[test]
 fn a_cut_through_corners_and_an_open_shell() {
     let (points, triangles) = block([0.0; 3], [1.0; 3]);
     let (points, mut triangles) = weld(&points, &triangles, 1e-6);

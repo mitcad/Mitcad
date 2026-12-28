@@ -4,8 +4,7 @@
 // MitCad Cloud's address in the application (mitcad-cloud#36): which one a
 // run uses, how it is shown when it is not the default, and the keychain
 // entries kept per address. Plain Qt Core, without the settings or the
-// environment, so that the unit tests check the rules themselves
-// (tests/cloud_identity.cpp); CloudClient.cpp reads them.
+// environment; CloudClient.cpp reads them.
 //
 // - The order: the command-line option --cloud-service <url>, else
 //   MITCAD_CLOUD_SERVICE, else the preference cloud/service, else

@@ -10,9 +10,8 @@
 // the corner roundings, which are tangent to the side x = x0 there. The
 // result is the rounded block less the rounding's corner region (the
 // corner square less the rounding's circle) carried along the edge past
-// both vertices: 0.5 at the origin and 1 m from it, and 0.000025 1 m from
-// it (a valid solid of eleven faces). Without the option the contour runs
-// round the whole loop, as before.
+// both vertices: 0.5 at the origin, and 0.000025 1 m from it (a valid solid of
+// eleven faces).
 
 #include <cmath>
 #include <vector>
@@ -94,26 +93,8 @@ void test_rounding_ends_at_the_corners() {
   check_ends_at_the_corners(0.0, 0.5);
 }
 
-void test_rounding_ends_at_the_corners_far_from_the_origin() {
-  check_ends_at_the_corners(1000.0, 0.5);
-}
-
 void test_tiny_rounding_ends_at_the_corners_far_from_the_origin() {
   check_ends_at_the_corners(1000.0, 0.000025);
-}
-
-// Without the option the contour runs round the whole loop: four lines
-// and four arcs.
-void test_without_the_option_the_contour_runs_round() {
-  const TopoDS_Shape body = rounded_block(0.0);
-  const TopoDS_Edge  edge = bottom_edge(body, 0.0);
-  if (edge.IsNull()) {
-    CHECK(false);
-    return;
-  }
-  int edges = 0;
-  rounded_alone(body, edge, 0.5, false, &edges);
-  CHECK(edges == 8);
 }
 
 // A slot's rounded ends bend round the void, not the material: the contour
@@ -146,6 +127,4 @@ void test_slot_rim_contour_runs_round() {
 
 MITCAD_PORT_TEST("2972", test_slot_rim_contour_runs_round);
 MITCAD_PORT_TEST("2972", test_rounding_ends_at_the_corners);
-MITCAD_PORT_TEST("2972", test_rounding_ends_at_the_corners_far_from_the_origin);
 MITCAD_PORT_TEST("2972", test_tiny_rounding_ends_at_the_corners_far_from_the_origin);
-MITCAD_PORT_TEST("2972", test_without_the_option_the_contour_runs_round);

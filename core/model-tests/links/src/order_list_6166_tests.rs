@@ -372,12 +372,9 @@ fn an_own_supplier_and_a_purchased_item_are_in_the_list() {
     assert_eq!(
         lines(&list),
         [
-            // Not the library's article: its material is not known.
-            line(
-                "00846  25",
-                list["lines"][0]["material"].as_str().unwrap(),
-                4
-            ),
+            // Not the library's article: its material is not known, so
+            // none is shown.
+            line("00846  25", "", 4),
             line("00966  20", "A2", 1),
             line("03176", "8", 1),
             line("08931", "", 2)

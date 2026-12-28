@@ -44,5 +44,7 @@ context_flow() {
 }
 
 context_flow Floating floating
-context_flow Docked docked
+if ui_layout_part docked; then
+  context_flow Docked docked
+fi
 ui_finish "UI live MCP working context test"

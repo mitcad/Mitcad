@@ -67,5 +67,5 @@ solid. The exact volume is the body's common with the bevel's cone.
 
 The port test geometry.port.6219, the lab case
 6219-shaft-end-bevel-deeper-than-its-flat, and in MitCad
-geometry.chamfer_rim_over_flat, cli.ipt_shaft_end_1_reported and cli.ipt_shaft_end_2_reported
+geometry.chamfer_rim_over_flat and cli.ipt_shaft_end_1_reported
 ([opencascade-patch-tests.md](opencascade-patch-tests.md#6219)).

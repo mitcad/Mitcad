@@ -115,8 +115,8 @@ elif args[0] == "--queue-ui":
     hosts = [args[i + 1] for i, a in enumerate(args) if a == "--queue-host"]
     with open(os.path.join(stub, "asks"), "a", encoding="utf-8") as f:
         f.write(json.dumps(dict(ready=ready, running=running, hosts=hosts)) + "\\n")
-    silent = lines("silent-from")
-    if silent and any(r[0] == silent[0] for r in ready + running) and len(lines("ran/" + silent[0])) >= 1:
+    # The asks (from 1) that get no answer, or "all".
+    if "all" in lines("silent") or str(len(lines("asks"))) in lines("silent"):
         sys.exit(3)
     on = dict((h, sum(1 for r in running if r[1] == h)) for h in hosts)
     for name, _, room, here, _ in ready:
@@ -254,6 +254,20 @@ class UiStep(unittest.TestCase):
         self.assertEqual(out[failed + 1:failed + 3],
                          ["ui-dense (FAIL): the failure line", "      goal: run 1 of the scene"])
         self.assertNotIn("run 1", self.read("build/check-logs/ui-dense.log"))
+
+    def test_one_answer_that_does_not_come_leaves_the_queue_in_charge(self):
+        # mitcad#7521: after one late answer the UI tests went on by the
+        # script's own order and shared the nodes with tests they did not count.
+        own_order = "script's own order"
+        out = self.step({"pick": [0], "sweep": [0]}, silent="1\n")
+        self.assertFalse([x for x in out if own_order in x], out)
+        self.assertGreater(len(self.read("stub/asks").splitlines()), 1)
+        self.assertEqual({h for _, _, h, _, _, _ in self.starts()} & {"local"}, set())
+        # A queue that stays silent is given up after the wait.
+        out = self.step({"pick": [0], "sweep": [0]}, nodes="", silent="all\n",
+                        env={"MITCAD_UI_QUEUE_WAIT": "0"})
+        self.assertEqual(len([x for x in out if own_order in x]), 1, out)
+        self.assertEqual({st for *_, st in self.starts()}, {0})
 
     def test_the_phases_stay_out_of_the_phase_file(self):
         with open(CHECK, encoding="utf-8") as f:

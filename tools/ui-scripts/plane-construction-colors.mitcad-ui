@@ -16,6 +16,8 @@
 #      saved, the finished sketch's construction lines in it, dashed.
 #   4. Sketch1 edited, its construction lines in #20a0a0, dashed; the
 #      planes keep their colour.
+# Both pages, with their row in sight, are within 1366 x 690: what the
+# smallest supported screen shows (docs/ui-conventions.md, Spacing).
 # Run by tools/ui-plane-construction-colors-test.sh (Linux, Floating),
 # tools/ui-windows-plane-construction-colors-test.ps1 (Windows, Floating)
 # and tools/ui-macos-plane-construction-colors-test.sh (macOS, Floating), where
@@ -33,6 +35,10 @@ wait-idle
 mark
 command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
+wait-idle
+dialog-reveal-widget planeColor
+expect-widget-whole planeColor
+expect-dialog-fits 1366 690
 focus-widget planeColor
 key space
 focus-dialog '^Plane Color$'
@@ -54,6 +60,10 @@ wait-idle
 mark
 command tools.preferences.sketch
 focus-dialog '^(Preferences|Settings)$'
+wait-idle
+dialog-reveal-widget constructionColor
+expect-widget-whole constructionColor
+expect-dialog-fits 1366 690
 focus-widget constructionColor
 key space
 focus-dialog '^Construction Curve Color$'

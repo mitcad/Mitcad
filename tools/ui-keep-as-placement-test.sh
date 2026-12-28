@@ -29,6 +29,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/keep-as-placement.mitcad-ui
 export MITCAD_TEST_WORK=$work
 ui_start_display
 for chrome in docked floating; do
+  ui_layout_pass "$chrome" || continue
   echo "--- The $chrome layout"
   design=$work/$chrome.mitcad
   "$cli" run "$here/ui-scripts/keep-as-placement.json" --save "$design" \

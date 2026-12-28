@@ -21,7 +21,6 @@ CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 command -v curl > /dev/null || { echo "curl is required (apt-get install curl)" >&2; exit 2; }
 mkdir -p "$root/build"
 WORK=$(mktemp -d "$root/build/ui-agent-content-cloud.XXXXXX")
-mkdir -p "$WORK/shots"
 SERVER=""
 stop_server() {
   [ -n "$SERVER" ] && kill "$SERVER" 2> /dev/null
@@ -47,7 +46,6 @@ echo "ok   the stand-in service at $SERVICE"
 export MITCAD_TEST_CLOUD_ENABLED=1
 export MITCAD_TEST_KEYCHAIN=off
 export MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null"
-export MITCAD_CLOUD_SHOTS=$WORK/shots
 export MITCAD_AGENT_APPROVALS=$WORK/approvals.json
 # What Preview Instructions shows of the bracket: its headings and texts.
 export MITCAD_PREVIEW_TEXT="Project Instructions

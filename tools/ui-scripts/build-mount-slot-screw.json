@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic slot screw of the Mount Component UI test (mitcad#4533, tools/ui-build-mount-test.sh): the test's cap screw with a slot frame at its head as well, so that Mount Component's Screw leaves it out."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
+    "center": [0, 0], "diameter": 8.5, "height": -5, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
+    "center": [0, 0], "diameter": 5, "height": 16, "operation": "join"}},
+  {"cmd": "add_feature", "name": "mount:axis", "def": {"type": "joint_origin",
+    "geometry": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "axis", "kind": "shaft", "diameter": 5, "height": 16}}},
+  {"cmd": "add_feature", "name": "mount:slot", "def": {"type": "joint_origin", "geometry": "origin",
+    "frame_override": {"origin": [0, 0, 0], "z_axis": [0, 0, -1], "x_axis": [1, 0, 0]}}},
+  {"expect": {"bodies": 1}}
+]

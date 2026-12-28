@@ -72,6 +72,9 @@ fn rising_memory(reads: Arc<ReadsBegun>) -> impl FnMut() -> MemoryReading + Send
         let share = if reads.count() > 0 { 0.9 } else { 0.2 };
         MemoryReading {
             share,
+            held: share,
+            left: None,
+            left_now: None,
             text: format!("{share:.1} GiB of 1.0 GiB (memory the system has left)"),
             failed_allocations: 0,
         }

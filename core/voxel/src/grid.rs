@@ -249,6 +249,64 @@ pub fn near_triangles(
     }
 }
 
+/// Marks the voxels a triangle passes through (separating axes:
+/// Akenine-Moller, "Fast 3D Triangle-Box Overlap Testing", 2001), as far as
+/// `eligible` holds. One that only lies on a voxel's face, to a millionth of
+/// the voxel, does not pass through it.
+pub fn touched(
+    grid: &VoxelGrid,
+    triangles: &[[Vec3; 3]],
+    eligible: &dyn Fn(usize) -> bool,
+    marked: &mut [bool],
+) {
+    let half = grid.size / 2.0 * (1.0 - 1e-6);
+    let top = [0, 1, 2].map(|d| grid.origin[d] + grid.cells[d] as f64 * grid.size);
+    for t in triangles {
+        let lo = [0, 1, 2].map(|d| t[0][d].min(t[1][d]).min(t[2][d]));
+        let hi = [0, 1, 2].map(|d| t[0][d].max(t[1][d]).max(t[2][d]));
+        if (0..3).any(|d| hi[d] < grid.origin[d] || lo[d] > top[d]) {
+            continue;
+        }
+        let sides = [
+            v3::sub(t[1], t[0]),
+            v3::sub(t[2], t[1]),
+            v3::sub(t[0], t[2]),
+        ];
+        let mut axes = vec![v3::cross(sides[0], sides[1])];
+        for side in sides {
+            for d in 0..3 {
+                let mut unit = [0.0; 3];
+                unit[d] = 1.0;
+                axes.push(v3::cross(unit, side));
+            }
+        }
+        let from = grid.cell_of(lo);
+        let to = grid.cell_of(hi);
+        for k in from[2]..=to[2] {
+            for j in from[1]..=to[1] {
+                for i in from[0]..=to[0] {
+                    let cell = grid.cell_index([i, j, k]);
+                    if marked[cell] || !eligible(cell) {
+                        continue;
+                    }
+                    let centre = grid.cell_centre([i, j, k]);
+                    let p = t.map(|p| v3::sub(p, centre));
+                    let apart = |axis: Vec3| {
+                        let on = p.map(|p| v3::dot(p, axis));
+                        let reach = half * axis.iter().map(|a| a.abs()).sum::<f64>();
+                        on.iter().all(|v| *v > reach) || on.iter().all(|v| *v < -reach)
+                    };
+                    let beside =
+                        (0..3).any(|d| lo[d] - centre[d] > half || hi[d] - centre[d] < -half);
+                    if !beside && !axes.iter().any(|axis| apart(*axis)) {
+                        marked[cell] = true;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The trilinear weights of `point` at the eight nodes of voxel `cell`
 /// (the point clamped into the voxel). A point within a round-off of a
 /// voxel face (a relative 1e-9 of the voxel) lies on it: its weights at
@@ -305,10 +363,47 @@ mod tests {
             size: 0.5,
             cells: [10, 8, 6],
         };
-        let inside = inside(&grid, &block([1.0, 1.0, 1.0], [3.0, 2.0, 2.5]));
-        assert_eq!(inside.iter().filter(|v| **v).count(), 4 * 2 * 3);
-        assert!(inside[grid.cell_index([2, 2, 2])]);
-        assert!(!inside[grid.cell_index([1, 2, 2])]);
+        let (low, high) = ([1.0, 1.0, 1.0], [3.0, 2.0, 2.5]);
+        let surface = block(low, high);
+        let within = inside(&grid, &surface);
+        assert_eq!(within.iter().filter(|v| **v).count(), 4 * 2 * 3);
+        for (cell, &is_inside) in within.iter().enumerate() {
+            let c = grid.cell_centre(grid.cell_coords(cell));
+            let expected = (0..3).all(|d| c[d] > low[d] && c[d] < high[d]);
+            assert_eq!(is_inside, expected, "voxel at {c:?}");
+        }
+        // Facing in, the same box holds nothing.
+        let reversed: Surface = surface.iter().map(|t| [t[0], t[2], t[1]]).collect();
+        assert!(inside(&grid, &reversed).iter().all(|v| !v));
+    }
+
+    /// A square bar of 0.4 voxels holds no centre, but passes through the
+    /// four voxels along it wherever it lies, or through twice as many where
+    /// it lies across their sides; one that ends on a voxel's face does not
+    /// reach the voxel behind it.
+    #[test]
+    fn a_bar_thinner_than_a_voxel_touches_every_voxel_it_passes() {
+        let grid = VoxelGrid {
+            origin: [0.0; 3],
+            size: 1.0,
+            cells: [4, 4, 4],
+        };
+        for (at, count) in [(1.55, 4), (1.8, 8)] {
+            let bar = block([at, 1.55, 0.0], [at + 0.4, 1.95, 4.0]);
+            assert!(!inside(&grid, &bar).contains(&true));
+            let mut marked = vec![false; grid.cell_count()];
+            touched(&grid, &bar, &|_| true, &mut marked);
+            assert_eq!(marked.iter().filter(|m| **m).count(), count, "at {at}");
+        }
+        let whole = block([1.0, 1.0, 1.0], [2.0, 2.0, 2.0]);
+        let mut marked = vec![false; grid.cell_count()];
+        touched(&grid, &whole, &|_| true, &mut marked);
+        assert!(!marked.contains(&true));
+        // A triangle beside a voxel's corner, whose bounds overlap it.
+        let mut marked = vec![false; grid.cell_count()];
+        let slanted = [[0.0, 2.1, 0.5], [2.1, 0.0, 0.5], [2.1, 0.0, 0.6]];
+        touched(&grid, &[slanted], &|_| true, &mut marked);
+        assert!(!marked[grid.cell_index([0, 0, 0])] && marked[grid.cell_index([1, 0, 0])]);
     }
 
     /// Two pyramids foot to foot whose tips stand over a column's centre to

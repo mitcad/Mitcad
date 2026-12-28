@@ -4,7 +4,7 @@
 # check-all sources: app/MainWindowOrigin.cpp app/MainWindow.cpp app/OcctViewer.cpp app/view/ViewController.cpp
 # check-all sources: app/framework/TestDriver.cpp core/model/src/document/browser.rs
 # check-all sources: tools/ui-scripts/origin-size.mitcad-ui
-# Preferences › Display › Origin planes and the resize handles of a
+# Preferences › 3D View › Origin planes and the resize handles of a
 # construction plane (mitcad#1748, GitHub mitcad/Mitcad#273 and #279)
 # through the real UI, the input script tools/ui-scripts/origin-size.mitcad-ui
 # on a new design: with Size Screen the origin planes keep their size on

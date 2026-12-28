@@ -70,7 +70,7 @@ A kept face brings its edges into the result as they are. The offset of the
 whole shape makes every edge again, so it also gave a valid result for a
 shape whose edges are farther off a face than their tolerance.
 
-`cli.offset_face_loft_reported` (mitcad#2546) is such a body: a loft from a
+The reported body of mitcad#2546 is such a body: a loft from a
 slot to a circle, shelled 2 mm with both ends removed, its outer wall moved
 2 mm out. The inner wall is one face, the offset of the loft's side. The rim
 edge at the slot's end lies 0.0140 mm off that wall where the slot's lines
@@ -96,7 +96,7 @@ face that runs over many turns, and nothing here changes a wire's course.
   and 5946-kept-faces; see
   [opencascade-patch-tests.md](opencascade-patch-tests.md#5946).
 - The face to keep whose edge lies off it: geometry.offset_face_loft_slot_circle,
-  cli.offset_face_loft_slot_circle and cli.offset_face_loft_reported.
+  cli.offset_face_loft_slot_circle.
 - MitCad: the design row 63715f45 of `f3d.corpus_designs` (its second
   thread parametric and verified), recorded in
   [f3d-performance.md](../../../core/import/docs/f3d-performance.md).

@@ -90,7 +90,10 @@ Options:
   --memory-floor SIZE   schedule: no test starts while the machine has less
                         memory available (default 1.5G)
   --cpu-gate F          no test starts above this load (default 0.9)
-  --sensitive-load F    timing-sensitive tests start below it (default 0.7)
+  --sensitive-load F    timing-sensitive tests start below it (default 0.7);
+                        schedule: a test that failed at it or above runs
+                        again once below it, and is timing-sensitive when it
+                        passes there
   --sensitive-max N     timing-sensitive tests at once (default 2)
   --sensitive PATTERN   tests timing-sensitive from the start (a * matches
                         anything; repeatable), e.g. 'app.ui-*'
@@ -209,7 +212,10 @@ One test queue for the cluster (mitcad#2906; Unix):
                         (--cluster, else MITCAD_CLUSTER) and this machine,
                         the oldest check's first; its state in
                         --queue-state FILE (default: state/queue.json in
-                        the cluster's folder, else beside the socket)
+                        the cluster's folder, else beside the socket);
+                        while this machine's I/O pressure is high it adds
+                        what loads the disks to the cluster's
+                        state/activity.log (Linux)
   --queue               a --schedule run places its tests through the queue
                         (and runs them itself, as without it); without an
                         answer it schedules them on its own

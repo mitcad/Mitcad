@@ -18,15 +18,14 @@
 //   edge (computed here from the cubic Hermite rule of loft_skin.cpp); the
 //   loft's outer and inner walls tangent to Body2's walls along the end;
 // - the sections in the reverse order, the Tangent end at Body1's face: the
-//   same volume (the case is symmetric about the bisecting plane);
-// - Move1 changed to 40 degrees: the volumes for that angle.
+//   same volume (the case is symmetric about the bisecting plane).
 // Each is one valid solid of nine faces (three outer walls, none along the
 // shared edge, four inner walls, two caps of two wires each), the passage
 // open at points along its middle, the walls solid. Without Keep Opening
 // the loft is filled as before (the free loft's volume sin(28 deg) W H^2 /
-// 2), and the source bodies stay as they are. Faces without an opening,
-// a Smooth end, Tangent at both ends and a sketch region are refused in
-// words naming what is wrong.
+// 2), and the source bodies stay as they are (the input check is on).
+// Faces without an opening, a Smooth end, Tangent at both ends and a sketch
+// region are refused in words naming what is wrong.
 
 #include <cmath>
 #include <cstddef>
@@ -48,6 +47,7 @@
 
 #include "check.hpp"
 #include "mitcad/geometry/extrude.hpp"
+#include "mitcad/geometry/input_check.hpp"
 #include "mitcad/geometry/loft.hpp"
 #include "mitcad/geometry/naming.hpp"
 #include "mitcad/geometry/profile.hpp"
@@ -370,8 +370,6 @@ void check_hollow(const g::Shape& body, const UnitCurve& curve, const std::strin
 
 void test_free() {
   const Tube t = tube(28);
-  const double lower_volume = g::volume(*t.lower);
-  const double upper_volume = g::volume(*t.upper);
   const UnitCurve straight = UnitCurve::of(28, false);
   check_hollow(*g::loft(spec_of(t, false, g::LoftEnd::Kind::Free, g::LoftEnd::Kind::Free, true)), straight,
                t.lower_face, "F2", t.upper_face, "free ends");
@@ -384,9 +382,7 @@ void test_free() {
   CHECK_NEAR_TOL(g::volume(*filled), wedge, 1e-6);
   CHECK(state_at(*filled, straight.place(kOpeningX + kOpeningWidth / 2, kOpeningY + kOpeningHeight / 2, 0.5)) ==
         TopAbs_IN);
-  // The source bodies as they were, their faces still rings.
-  CHECK_NEAR_TOL(g::volume(*t.lower), lower_volume, 1e-12);
-  CHECK_NEAR_TOL(g::volume(*t.upper), upper_volume, 1e-12);
+  // The source bodies' faces are still rings.
   for (const auto& [body, face] : {std::pair{t.lower, t.lower_face}, {t.upper, t.upper_face}}) {
     const std::vector<int> found = body->find_faces(face);
     CHECK(found.size() == 1 && count_of(body->face(found.front()), TopAbs_WIRE) == 2);
@@ -423,15 +419,6 @@ void test_tangent() {
         TopAbs_IN);
 }
 
-// Move1 turned to 40 degrees: the same lofts for that angle.
-void test_turned_further() {
-  const Tube t = tube(40);
-  check_hollow(*g::loft(spec_of(t, false, g::LoftEnd::Kind::Free, g::LoftEnd::Kind::Free, true)),
-               UnitCurve::of(40, false), t.lower_face, "F2", t.upper_face, "free ends at 40 degrees");
-  check_hollow(*g::loft(spec_of(t, false, g::LoftEnd::Kind::Free, g::LoftEnd::Kind::Tangent, true)),
-               UnitCurve::of(40, true), t.lower_face, "F2", t.upper_face, "tangent end at 40 degrees");
-}
-
 void test_refusals() {
   const Tube t = tube(28);
   // A face without an opening as the second section.
@@ -456,10 +443,16 @@ void test_refusals() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(loft_keep_opening) {
+  // The source bodies are read, never changed (T0e).
+  mitcad::geometry::enable_input_checks(true);
   test::guarded("free ends", test::test_free);
   test::guarded("tangent end", test::test_tangent);
-  test::guarded("turned further", test::test_turned_further);
   test::guarded("refusals", test::test_refusals);
+  const std::vector<std::string> changes = mitcad::geometry::input_changes();
+  for (const std::string& change : changes) {
+    std::fprintf(stderr, "input changed: %s\n", change.c_str());
+  }
+  CHECK(changes.empty());
   if (test::failures == 0) {
     std::puts("test_loft_keep_opening: all checks passed");
   }

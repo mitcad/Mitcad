@@ -240,17 +240,6 @@ fn the_curves_are_the_ones_computed_apart() {
     }
 }
 
-#[test]
-fn a_symmetric_section_reads_the_same_upside_down() {
-    let polar = polar(&Outline::naca4(0.0, 0.4, 0.12), 10.0).expect("data");
-    for i in 0..180 {
-        let angle = f64::from(i).to_radians();
-        let (up, down) = (polar.at(angle, 2e5), polar.at(-angle, 2e5));
-        assert!((up.cl + down.cl).abs() < 1e-6 && (up.cd - down.cd).abs() < 1e-6);
-        assert!((up.cm + down.cm).abs() < 1e-6);
-    }
-}
-
 /// It knows closed sections from thin to thick, and not one bent by a fifth
 /// of its chord; what is no airfoil is refused as by the estimate.
 #[test]

@@ -30,6 +30,9 @@ pub mod datum_projections;
 // Dependencies of a design object both ways and the impact of a change
 // (mitcad#5752): the `dependencies` query.
 pub mod dependencies;
+// The faces, edges and points a dependency's child names on its parent
+// (mitcad#7005).
+pub mod dependency_geometry;
 // The design and the files it refers to packed into a zip for a report
 // (mitcad#1795).
 pub mod design_package;
@@ -224,8 +227,8 @@ pub(crate) use mitcad_model::internal::for_model_commands::document::assembly_pr
 pub(crate) mod components {
     #[allow(unused_imports)]
     pub(crate) use mitcad_model::internal::for_model_commands::document::components::{
-        InstanceView, followed_link, link_root, normalized, recorded_link_path, relative_path,
-        resolve_path,
+        InstanceView, followed_link, is_default_body_name, link_root, normalized,
+        recorded_link_path, relative_path, resolve_path,
     };
 }
 pub(crate) mod configuration_tables {

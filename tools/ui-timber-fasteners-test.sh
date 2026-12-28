@@ -32,7 +32,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-timber-fasteners.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-timber-fasteners.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 export MITCAD_LIBRARIES_DIR=$WORK/cache
 LIB=$WORK/test-timber
@@ -281,7 +281,7 @@ beam=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n 's/^New body .* (\(F[0-9]*\.
 UI_MARK=$(grep -n "^Placed Timber 48x98 test as " "$UI_LOG" | tail -1 | cut -d: -f1)
 # The wait is guidance, not a failure, with Place off (mitcad#2819).
 expect_inspect Timber "asks: Click a member's side or end." "after Place the panel waits for a click on a member"
-sleep 1.5
+sleep 0.6 # a few lengths of the command's preview and refine timers
 ui_sync
 ! tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Inspect Timber: place grounded" ||
   ui_fail "a member previewed at the origin after Place: $(tail -n +$((UI_MARK + 1)) "$UI_LOG" |

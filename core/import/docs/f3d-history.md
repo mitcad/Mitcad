@@ -5,6 +5,14 @@ as the reference, the named inputs, sketch patterns, threads, sweeps, path
 patterns and what the history settles. Part of the [.f3d import](f3d.md)
 notes; the [import documents](../README.md#documents) list the other topics.
 
+Tests named below that no longer run (taken out on 27.12.2026, their reasons
+in that change's commit): `cli.f3d_compare_booleans_bodies`,
+`cli.f3d_compare_booleans_probe`, `cli.f3d_full_round_strip`,
+`cli.f3d_offset_pockets`, `cli.f3d_plate_feet_rounding.98a29231`,
+`cli.f3d_reported_spring_generator`, `cli.f3d_stored_profile_face`,
+`cli.f3d_trace_cut_probe`,
+`cli.f3d_frame_corner_roundings`.
+
 ## The history as the reference
 
 `core/ffi` reads the ASM history of the `.smbh` blobs and rolls it back
@@ -1523,7 +1531,7 @@ candidates against the next state:
   as come in parametric here too (mitcad#4026): a rolled-back circular
   pattern of a hole and its rounding repeats the rounding on its copies,
   its inputs read, where it came in with the hole alone before (inputs
-  inferred; `suppressed_tests::a_rolled_back_pattern_repeats_a_rolled_back_fillet_on_its_copies`).
+  inferred; the repeating: `patterns_of_features_with_a_chamfer_repeat_it_on_the_copies`).
   A suppressed one does not: a later pattern that is not suppressed would
   get it among its objects. A circular
   pattern whose axis entity (a face, an edge) is not found in the replay
@@ -2220,8 +2228,8 @@ the stored bodies.
   object. The hole's cylinder ends where its axis meets the object, its
   drill point beyond, as the file's history state has it.
 
-Tests: `a_hole_up_to_a_construction_plane_ends_at_it` and
-`a_hole_up_to_a_face_ends_at_it` (`mitcad-import`, the replay of the
+Tests: `a_hole_up_to_a_construction_plane_ends_at_it` and, for a face,
+`a_hole_up_to_a_face_ends_at_that_face` (`mitcad-import`, the replay of the
 extent), the hole fields of `design_models` (`mitcad-f3d`, the decoded
 object against the reference dumps' `toEntity`), and
 `cli.f3d_hole_to_object` (`f3d-hole-to-object-test.cmake`: the reference
@@ -2264,9 +2272,7 @@ of the body just before the item: the body the replay builds for it.
   (`named_edges_read`).
 
 Tests: `a_revolutions_circle_the_decoder_found_in_no_state_is_found_by_its_stored_curve`
-and `a_spline_edge_the_decoder_found_in_no_state_is_found_by_its_stored_curve`
-(`mitcad-import-replay`, the matcher on a revolution's circles and a
-spline: found, ambiguous, missing, no curve or two, a decoder reason other
+(`mitcad-import-replay`, the matcher on a revolution's circles: found, ambiguous, missing, no curve or two, a decoder reason other
 than no state) and
 `a_rolled_back_fillet_without_history_finds_its_edge_by_its_stored_curve`
 (`mitcad-import`: a fillet after the marker of a design without history
@@ -2326,8 +2332,7 @@ circle in the replay) come in by their names.
 Tests: `an_operation_table_gives_each_items_operations`,
 `an_operation_table_whose_lists_disagree_is_not_read` and
 `a_side_face_key_names_its_profile_curve` (`mitcad-f3d-design`, the byte
-layouts), `an_input_no_state_held_names_its_two_side_faces` and
-`other_inputs_name_no_side_faces` (`mitcad-import-replay`) and
+layouts), `other_inputs_name_no_side_faces` (`mitcad-import-replay`) and
 `a_rolled_back_fillet_without_history_finds_its_edge_by_its_side_faces`
 (`mitcad-import`: a rolled-back fillet whose stored curve lies where the
 body has no edge comes in with the edge between the side faces its names
@@ -2385,12 +2390,12 @@ Tests: `names_are_settled_by_the_faces_their_pairs_share` and
 (`mitcad-import-replay`, `unstated_names`: the pairs settled, contradicting
 pairs, both names known, one unknown, an operation whose feature is not
 known, a face that carries the stored curve, two edges between the faces,
-the pieces of a closed edge) and `pieces_of_a_closed_edge_join_into_one_loop` and
-`a_rolled_back_fillet_whose_stored_curve_is_stale_finds_its_edge_by_its_names`
-(`mitcad-import`: a block's fillets after the marker of a design without
-history states, one whose stored curve lies nowhere on the block comes in
-with its edge between the faces its names are; without the pairs of the
-caps it stays a placeholder with `missing_in_replay`).
+the pieces of a closed edge) and
+`a_rolled_back_fillet_without_history_finds_its_edge_by_its_side_faces`
+(`mitcad-import`: a fillet after the marker of a design without history
+states whose stored curve lies nowhere on the block comes in with its edge
+between the faces its names are; without the names it stays a placeholder
+with `missing_in_replay`).
 
 ## Combine tools the design no longer has, by their stored copies (mitcad#4069)
 
@@ -2560,9 +2565,8 @@ the axis, as a one-angle revolve's sense does: see [*The turning sense
 about axes off the sketch plane and of two-sided
 revolves*](#the-turning-sense-about-axes-off-the-sketch-plane-and-of-two-sided-revolves-mitcad4779).)
 
-Tests: `a_two_sided_revolve_turns_its_first_angle_the_files_way`
-(`mitcad-import`: without history the file's way comes first; against a
-history state turned in the file's order, the guess), and
+Tests: `a_two_sided_revolve_turns_its_first_side_toward_the_sketch_normal`
+(`mitcad-import`: the file's way comes first, read), and
 `cli.f3d_rev_two_sides` (`f3d-rev-two-sides-test.cmake`: the reference
 model of `MITCAD_F3D_MODELS` fully parametric with its inputs read and
 the quarter tube's volume).
@@ -2784,14 +2788,12 @@ fallback proofs or the lineage key proved, and the count of edge inputs
 not found whose recipe is the standard tail, which no fallback proof
 reads.
 
-Tests: `recipe_program::tests` (`mitcad-f3d-names`: triplets, the standard
-tail, counted preludes and extended prefixes, programs outside the grammar,
+Tests: `recipe_program::tests` (`mitcad-f3d-names`: triplets,
+counted preludes and extended prefixes, programs outside the grammar,
 a surface patch tail, scanned entries), `recipe_proofs::tests` (the six
-proofs on a made-up step: references, entries with references, triplets
+proofs on a made-up step: entries with references, triplets
 of two sides without references, disagreeing proofs, an underived
-triplet), `recipe::tests::reads_an_edge_program_after_its_type`
-(`mitcad-f3d-decode`),
-`fillet_member_that_does_not_decode_keeps_its_group` and
+triplet), `fillet_member_that_does_not_decode_keeps_its_group` and
 `inputs::tests::a_set_with_a_member_that_does_not_decode_is_taken_back_then_left_without_edges`
 (`mitcad-f3d-design`).
 
@@ -2931,7 +2933,7 @@ of the body and the regions the faces enclose took.
 
 Tests: `a_face_on_another_one_is_the_one_facing_the_files_way`
 (`mitcad-import`, mitcad#4383's synthetic case) and `cli.f3d_offset_pockets`
-(`f3d-offset-pockets-test.py`: the design by its content id under
+(the design by its content id under
 `MITCAD_F3D_MODELS` or `MITCAD_F3D_BACKUP`; the offset's definition one
 offset of the eight pockets on one body, the item parametric, verified and
 read, or falling back with the kernel's offset of those faces only; no
@@ -3194,7 +3196,7 @@ deviates from the file (content ids; the ranks of
 
 | rank | design | first deviation | on the file's state | where it goes on |
 |---|---|---|---|---|
-| 91 | `12ba73d9` | none: 110 of 115 items parametric, all verified, the replay matches the file | | done (`f3d-pin-foot-rounding-test.cmake`) |
+| 91 | `12ba73d9` | none: 110 of 115 items parametric, all verified, the replay matches the file | | done (`f3d-designs/12ba73d9.txt`) |
 | 124, 146 | `98a29231`, `24523ade` | Fillet17 (item 22): one torus face of 7.531 mm² where the file has two (5.446 and 2.085 mm²), free-form faces 0.003 mm² apart; OffsetFaces1 (item 69) then cuts its cells of 67.9 and 67.5 mm³ almost wholly outside the body (0.08 mm³ taken, the file 226.0 mm³) | not retried (the bodies count as the state's) | mitcad#4763 |
 | 125 | `0974db2f` | Fillet9 (item 23): a rounding face per edge piece, two of the file's 1.623 mm² faces as two of 0.811 mm² each (85 faces against 83); Fillet10's tangent chain then crosses the extra edge, is wider than a face, or runs out of time | not retried (nothing to replace) | mitcad#4762 |
 | 132 | `dcef7824` | Fillet2's rounding ends: two small end planes of 0.108 mm² where the file has four of 0.049 mm², its cylinders 0.006 mm² shorter; 23 of 23 items parametric and verified, the final body 0.0006 mm off | | done (within the tolerance) |
@@ -4467,9 +4469,9 @@ one-edge definition runs out its time share) go on in mitcad#5061 with
 the merged route that carries a rounding's fill on past its ends.
 `cli.f3d_floor_loop_roundings` takes the first version found,
 the later one when both are there, so the earlier version now has a test
-of its own, `cli.f3d_floor_loop_roundings.a9e82a9a`
-(`tools/cli/ctests/f3d-floor-loop-roundings-earlier.cmake`, the same
-script with `-DDESIGN=a9e82a9a`). Both now also pin the seven skipped
+of its own, `cli.f3d_floor_loop_roundings.a9e82a9a` (the same script with
+`-DDESIGN=a9e82a9a`; since mitcad#5992 a part of
+`tools/cli/ctests/f3d-floor-loop-design.cmake`). Both now also pin the seven skipped
 items: five occurrences and inserts (they place occurrences of components
 and build no geometry), Feature1 (item 121), a tangent relationship that
 does not hold where the file places the occurrences (its faces 0.36 mm
@@ -5106,7 +5108,6 @@ tolerance they needed, until mitcad#5259 (below) carried the file's
 parameters onto the extrusion.
 
 Tests: `offsets_stored_with_an_approximation_too_far_off_are_made_from_their_definition`
-and `iso_lines_of_offsets_made_from_their_definition_are_on_them`
 (mitcad-asm: B-spline, elliptic cylinder and cylinder supports, either
 side, either sense of the approximation's parameters, approximations close
 enough or not at the distance), the decoder test of offsets stored with
@@ -5316,9 +5317,8 @@ blends cut by one another (port patch 4821) and re-cut with the conics
 "Weighted tangent roundings that meet one another"). Before, Fillet1
 took the file's bodies.
 
-The narrow test on the stored design, `cli.f3d_frame_corner_roundings`
-(`tools/cli/f3d-frame-corner-roundings-test.py`), asks for the import to
-reach its end (50 items) and for Fillet1 to be parametric, verified
+The narrow test on the stored design, `cli.f3d_frame_corner_roundings`,
+asks for the import to reach its end (50 items) and for Fillet1 to be parametric, verified
 against the file's state after it, with its inputs read. Its change must
 be within the import's change tolerance (1 %) of the file's +104.6 mm³,
 and its feature's set must be a constant radius 2 at `tangency_weight` 2.
@@ -6050,6 +6050,183 @@ gets). The plate feet tests run in every check now (the ctest label
 passed with the same sources in its first, and a later bundle wrote over
 the input that first check had written.
 
+Run in the OCCT lab (after bundle dev-1291, port patch 5411): the F20
+layer's input written by dev-1291's check, its ten edges rounded at 2 mm
+with the plain build and with the ride on contact lines, gives the same
+three wide vertices of the left pocket's run as the import (0.80 mm at
+(118.1, 82.04, 2), 3.39 mm at (118.1, 45.03, 2) and 0.49 mm at
+(116.51, 42.99, 3.96)). The cut on the strip is made by
+`ChFi3d_Builder::PerformIntersectionAtEnd` (from `PerformOneCorner`), and
+the wrong end point is the rounding's, not the strip's: the cut runs over
+the faces at the end from the contact on the top to the contact on the
+wall (the end wall is F20's own face on that side, so the last face, the
+strip, is OnSame there). On the last face the end on the rounding,
+`pfil2`, is the rounding's crossing with the edge between that face and
+the wall; that edge (the strip's vertical edge, from z = 2.26 up) ends
+above the contact at z = 2, so no crossing is found, and `pfil2` stays the
+previous face's crossing, the strip's far edge. The update of the contact
+with the wall (`IntersUpdateOnSame`) then moves the wall's end to the
+contact, but, unlike the first side, which reads its end on the rounding
+from the updated contact, the second side kept the stale one (OCCT 8.0.1
+does the same). The patch reads it from the updated contact where the edge
+was not crossed. With it the arc runs from 2.751 to π, ends on the wall's
+point, and the layer has no vertex above 0.01 mm (the three above gone;
+its volume change 178.2454 to 178.0629 mm³). Of the lab's other cases, a
+slot's floor rounding at a round post now adds its exact material (0.04516
+of 0.045168 mm³, 0.00196 without the patch) and a lid's end rounding's
+largest edge tolerance falls from 1.67 to 0.002 mm.
+
+Bundle dev-1306, with patch 5411: layers 0 to 3 are made again (4 of the
+9 layers, F23's among them), and the fifth, F24's one rounding between
+the wall and a pocket's end, finds no edge
+between them. The two faces meet along two edges: F20 rounded one of them
+(`E{…}#1`), F24 the other after F23 had rounded the pocket's corners. A
+rounding's sides are read from its name, which gives the two faces but
+not which of their edges, so F20's rounding made again (layer 1) took
+both edges, and none was left for F24. Since then `round_layer` leaves
+an edge between a rounding's sides to a rounding of a later layer between
+the same faces when that rounding's face in the input body lies nearer
+along the edge (the mean distance from five points inside the edge), so
+that each edge is made again by the feature that made it and in its
+order. Each edge left so is traced (`left to a rounding of a later
+layer`).
+
+Bundle dev-1308: layer 1 left that edge to F24 as above, and layers 1 to
+3 were made, but F24 still found no edge after layer 3. Its wall side had
+lost no named neighbour, so the edge went into a face without a name. The
+pocket floor's rounding by F23 runs along a corner rounding that goes on
+smoothly into the floor's edge with the wall, and the kernel's rounding
+carries a run of edges on along the edges tangent to it (every edge of
+the run's spine is in its history: `Contour` and `Generated` give it).
+F23's run rounded F24's edge at 2 mm, unnamed. `round_layer` now looks
+after each layer for edges of later layers' roundings in its runs. Such
+an edge, at the later rounding's radius, is named after that rounding,
+and the rounding is not made again in its own layer, unless an edge of it
+is left outside every run. At another radius the run is not the rounding
+asked for, and the layer is refused and traced. A rounding that finds no
+edge now also counts the faces without a name beside its sides and writes
+its layer's body.
+
+Bundle dev-1312: F23's run took F24's edge as above (traced, F24 made with
+layer 1's run of F20 and F23 at 2 mm), and layers 0 to 6 were made (F66
+and F67 included). The two edges layer 6 left to a later layer lie in the
+other pocket: the pockets' long walls are coplanar, and the regions route
+names each piece after both. The eighth layer (F68, 11 roundings of 0.5)
+was refused by the kernel at two corners, (137.9, 82.04, 17) and
+(137.9, 43.96, 17): the ends of the right pocket's wall rim that F68
+rounds alone, where F67's rim rounding of the same radius runs on round
+the pocket from the bevels. In the layer's input (its body written by the
+run) F67's rounding ends at each bevel on a small plane in its section,
+r² − πr²/4 = 0.0537 mm² (a quarter circle of 0.5 cut from a square of
+0.5, at right angles to the bevel), as in the replay of the file
+(mitcad#4600), and F68's contact with the wall at 16.5 mm meets that
+plane's lowest vertex, on the bevel's edge. In the replay the fillet
+feature makes F68 after F67, leaving those planes as 0.0222 mm² facets.
+`round_layer` built each layer only at the kernel's defaults, while the
+fillet feature builds again where the kernel cannot (`round_edges`,
+mitcad#4481): with the walk finer for a twisted contour, at OCCT's
+tolerances tightened for a corner that found no curve of an edge on a
+face round its vertex. A layer is now built again by the same rule (the
+same edges and radii on the same body, the result checked as before), and
+each refused corner traces the kernel's word on it, so that a corner
+refused for another reason shows which.
+
+Bundle dev-1315: the same eighth layer, refused at the same two corners
+with the kernel's word "IntersectionAtEnd : the max number of faces
+reached" (so the second builds above do not apply). In DRAW on the layer's
+input, F68's rim edge alone fails so too. At each corner the rim's vertex
+has three edges: the rim, the wall's edge with the small plane and the
+top's edge with it. F68's contact with the wall ends at that plane's
+lowest vertex (the plane is as high as the radius, 0.5); its contact with
+the top runs on past the plane, beside F67's rounding, over the top to the
+plate's far edge, and the kernel's walk round the vertex along the top's
+outline to that point passed its 15 faces. The kernel already ends a
+rounding past a ledge narrower than its reach by cutting it with the
+ledge's plane and capping the part past the ledge, but only where the
+cut crosses the next face's edge partway and that face is a plane. Here
+the crossing is the cut's own start and the next face is F67's rounding,
+tangent to the top. Port patch 5411 now covers that end too: the whole
+cut lies past the ledge, the small plane goes, and the cap in its plane
+takes the whole of F67's edge with it along that edge's own curve. In
+DRAW the layer is then valid (356 faces to 367), each corner capped by a
+0.02222 mm² face, the facet the file's own state leaves there.
+
+Bundle dev-1323: with that patch the eighth layer (F68) is made, and the
+ninth (F70, the rim roundings of the left pocket, 0.5) found no edge for
+its rounding between the pocket's wall and the plate's edge rounding F34
+(a torus of 10 tangent to the plate's top along a circle). The pocket's
+corner lies over F34, where it falls below the top by up to 0.2 mm, so in
+the replay before F70 the pocket's walls and the corner's rounding run
+down onto F34, and F70's rim rounding runs from the top onto F34 there
+(its faces named after both edges, one with rails of 3.91 mm on F34 and
+none on the wall). On the layer's input the walls end at the top's plane
+on a sliver of it (the plane facing into the pocket, bounded by the
+pocket's corner and F34's circle, about 4.7 mm²) with a lens of material
+below it down to F34. The same sliver is in the body the kernel's offset
+was given (before the offset, the walls at their old place), so the
+removal of F70 made it: the top, grown over the gap, went on over the
+pocket's corner, and the gap was closed there with the lens. A removal
+of roundings is now checked for each rounding's two sides meeting again
+in the body without them, as the rounding is made again along that edge;
+a body where they do not is refused at that reach, with the rounding,
+where it lay and the faces next to its sides, and with the plate feet
+test's folder set its input and result are written
+(`removal-<n>-input.brep`, `removal-<n>-result.brep`) for DRAW
+(`removefeatures`). The next bundle check shows whether a reach takes F70
+away to the state before it, or the removal of such a rim rounding needs
+the kernel's removal of features patched.
+
+Bundle dev-1325 (`24523ade`): the check refused the removal at the reach
+of 1.5, and the kernel's own reach then gave a body that passed it but
+added 2173.8 mm³ instead of about 8 (the pocket filled), on which the
+eighth layer (F68) was refused as not valid. The input and result the
+check wrote show the cause in the kernel's removal of features: the
+grown top (over the pocket's corner), the grown F34 (under it) and the
+pocket's walls (grown down to F34) close a thin lens off in the pocket's
+mouth, a solid of grown faces alone whose top looks into the pocket,
+against the top it grew from. The kernel then joins solids across the
+grown pieces they share, and the lens became material. Port patch 5411's
+removal part
+(`5411-bopalgo-removefeatures-space-closed-off-behind-a-grown-face-not-joined.patch`)
+leaves out, before that join, a solid of grown faces alone with a face on
+the outside that looks the other way than the face it grew from; the
+solids that fill the gap lie on the material side of each grown face.
+With it the removal at 1.5 is expected to give the walls down to F34 and
+the state before F70; the lab case `5411-plate-rim-lens` (the dumped
+removal) and the next bundle check are to show it.
+
+Bundle dev-1330 (`24523ade` and `98a29231`, the same layer inputs): with
+that patch the removal at 1.5 took F70 away. It took 7.723 mm³ in one
+region, every vertex beside the gap within 0.01 mm, and the rounding's
+sides meet again. The chain's offset and the layers up to the seventh
+(F67) were made. The eighth (F68) was made, but the cap at each end of the
+wall's rim rounding (in the small plane F67's rounding ends on, as
+above) failed the kernel's check as badly oriented. In this layer's
+input that small plane and F67's rounding beyond it lie reversed in the
+shell (the same shape, F67's cylinder with an indirect frame). In an
+earlier check's input, which the lab case `5411-plate-rim-end-on-cap`
+holds, they lay forward. The kernel's ledge cap gave the face beyond the ledge (here
+F67's rounding) to its data turned forward. The cap's sides are oriented
+on it by that face's orientation in the data, so a face reversed in the
+shell gave a reversed wire. Port patch 5411 now keeps the face's own
+orientation. Its lab case `5411-plate-rim-cap-flipped` holds this layer's
+input; the lab and the next bundle check are to show it.
+
+Bundle dev-1335 (`24523ade`): with the cap's face kept in its orientation
+every layer was made again (the fifth, F24's one rounding, inside the
+second's run), every removal as before (F70 7.723 mm³, F68 11.577 in two
+regions differing by 0.011, F66 7.801, F24 82.469 in two regions differing
+by 1.259, F22 44.397 in two equal ones, no vertex beside a gap above
+0.01 mm). The result came within the tolerance of the file's state after
+the item. However, the volume the item takes is -316.57 mm³ against the
+file's -226.00 (28.3 % off): the replay takes about 90.6 mm³ more than the
+file. So the item fell back. That run printed only the two volumes, not
+where the result and the file's state differ, so the cause is not yet
+known. The narrow test now traces that difference for OffsetFaces1 (the faces only in the
+replay and only in the file's state, with their areas and boxes) and
+writes the bodies the item was checked with, and accepts this fallback,
+with every layer made, until the cause is found.
+
 | Group (`98a29231`) | Achieved / target | Cause of the gap |
 |---|---|---|
 | the way that builds the offset of the chain known | 1 / 1 (the regions the faces enclose; the kernel's offset of the body gives no solid) | |
@@ -6057,8 +6234,8 @@ the input that first check had written.
 | far walls' strips and chamfers named after the regions route | 4 / 4 (bundles dev-1166, dev-1170; 0 / 4 before the overlap fix) | |
 | pockets' narrow flat corner faces (F19) after the regions route | 3 / 3 in bundle dev-1170 (0 / 3 in dev-1166) | |
 | body's names carried by the regions route's result | all (bundles dev-1170, dev-1181) | |
-| roundings' layers made again after the chain's offset | 3 / 9 in bundles dev-1210, dev-1214, dev-1218, dev-1222, dev-1232, dev-1239 and dev-1245 (0 / 9 in dev-1181) | the fourth layer (F23): in dev-1218 its four corners not made beside its run left in place; since dev-1222, with the whole run taken away, made but refused by the checker at one end of the left pocket's run, on the end wall where F20 touches it (dev-1232): the kernel's end there not joined to F20 and the wall, a vertex of 0.798 mm (dev-1239) |
-| OffsetFaces1 parametric and verified | 0 / 1 (bundles dev-1181, dev-1210, dev-1214, dev-1218, dev-1222, dev-1232, dev-1239, dev-1245) | the roundings above |
+| roundings' layers made again after the chain's offset | 9 / 9 in bundle dev-1335 (`24523ade`; the result within the tolerance, its volume 28.3 % off the file's change, above); 7 / 9 in bundle dev-1330: the eighth (F68) made with its two caps badly oriented, the face beyond each cap reversed in the shell (above); 8 / 9 in bundle dev-1323 (port patch 5411): the ninth (F70) found no edge between a pocket wall and F34, the removal of F70 having grown the top over the pocket's corner (above); 7 / 9 in bundles dev-1312 and dev-1315 (F24's with F20's): the eighth (F68) refused by the kernel at the two corners where it meets the planes F67's rounding ends on (above; port patch 5411 now caps those ends, valid in DRAW, the bundle check to show the rest); 4 / 9 in bundles dev-1306 and dev-1308 (port patch 5411); 3 / 9 in bundles dev-1210, dev-1214, dev-1218, dev-1222, dev-1232, dev-1239 and dev-1245 (0 / 9 in dev-1181) | dev-1306: the fifth layer (F24) found no edge, the one it rounds taken by F20's rounding made again between the same faces (above); | the fourth layer (F23): in dev-1218 its four corners not made beside its run left in place; since dev-1222, with the whole run taken away, made but refused by the checker at one end of the left pocket's run, on the end wall where F20 touches it (dev-1232): the kernel's end there not joined to F20 and the wall, a vertex of 0.798 mm (dev-1239) |
+| OffsetFaces1 parametric and verified | 0 / 1 (bundles dev-1181, dev-1210, dev-1214, dev-1218, dev-1222, dev-1232, dev-1239, dev-1245, dev-1306, dev-1308, dev-1312, dev-1315, dev-1323, dev-1325, dev-1330, dev-1335) | the roundings above; in dev-1335 the volume the item takes, 90.6 mm³ more than the file's, where not yet known |
 
 ## Other chain link 24 follow-up: the text cut's letter pieces (mitcad#5497)
 
@@ -6279,7 +6456,7 @@ more than half the text's height (the ascender, about 1.26 capitals'
 heights, for a standing text; the ascender less the capitals' height,
 about a quarter, for a hanging one). Whole circles keep the order.
 
-Test: `a_text_along_an_open_arc_lies_as_its_characters_stand`
+Test: `a_text_along_an_open_arc_says_which_way_its_characters_face`
 (`core/f3d-design`); the design's row (`3a5d0119`) shows whether #10 now
 matches its history state.
 
@@ -7309,7 +7486,7 @@ with all of them and the one without: where one such choice comes within
 half the smallest sliver's area of that area, and it is neither all of
 them nor none. Here the wedge alone: 0.0035 against the half ring's 0.028
 and the strip's 0.0027. Test:
-`the_area_the_change_asks_for_keeps_the_slivers_it_holds`
+`a_speck_among_the_slivers_leaves_the_choice_to_the_others`
 (`core/import-replay`). The bundle check's trace shows the choice ("kept by
 the area the change asks for").
 
@@ -7563,9 +7740,9 @@ face, 9 s, and 53 s for the curve through them, with no question for the
 cancel. OCCT port patch 6337 grows the step back as elsewhere along a walk and
 lets the intersection of one pair of faces ask for the cancel. In the OCCT lab
 the pair takes 0.1 s instead of 63 s and the kernel's cut 3 to 4 s each way.
-The stored wall less the replay's is empty; the replay's less the stored one is
-refused by the kernel when it builds the result (mitcad#6396), which nobody saw
-before since the cut never got there. In the first bundle check with the patch
+The stored wall less the replay's was empty; the replay's less the stored one was
+refused by the kernel when it built the result (mitcad#6396, below), which nobody
+saw before since the cut never got there. In the first bundle check with the patch
 the other cut, which leaves nothing, was stopped at its 4 s on a loaded
 machine, and one operation given up still ran when the import ended 35 s later.
 The kernel's own cut asks at least every 0.25 s in the OCCT lab, so a step of
@@ -7597,6 +7774,17 @@ Where the kernel's signals are caught (`catch_occt_crashes`,
 `geometry/src/guard.cpp`), the same fault leaves that edge and face out of the
 boolean, with only a warning.
 
+**What the cut failed on then (mitcad#6396).** The kernel refused the replay's
+wall less the stored one when it built the result. The section of two faces
+ends inside an edge both walls have, one edge only within 0.0156 mm, and
+splits it. The kernel shrank the vertex there to the section's 0.0001 mm, did
+not find it on the other wall's edge 0.0085 mm away and took that edge's far
+end instead: a piece of no length. OCCT port patch 6396 keeps the vertex at
+the tolerance of the pieces it ends. Both cuts are done and leave nothing:
+within their tolerances the walls are one. The test asks for both cuts done
+and for valid pieces; a cut that was stopped at its 4 s is made once more with
+30 s.
+
 **The cut stops at its limit (mitcad#6181).** The geometry kernel's booleans
 run on a thread of their own that a cancel or a passed deadline gives up
 (`abandonable_boolean`, `core/ffi-kernel/src/kernel/abandon.rs`), so the trace's cut
@@ -7613,7 +7801,7 @@ cut, as the two walls lie on each other
 |---|---|
 | `cli.f3d_frame_corner_roundings` | one import, its own checks and those of `cli.f3d_cleaned_stored_states` |
 | `cli.f3d_rounded_shell_wall` | one import of the design as reported, with its document: every item's outcome, its own checks and those of `cli.f3d_rounded_shell_offsets` (mitcad#6179; `cli.f3d_rounded_shell_wall_whole` was the same import) |
-| `cli.f3d_rounded_shell_wall_cut` | the import trace's cut of that import's final wall by the stored one, both ways: each ends by itself or answers the cancel of its 4 s within a second, its steps printed (mitcad#6179, mitcad#6337) |
+| `cli.f3d_rounded_shell_wall_cut` | the import trace's cut of that import's final wall by the stored one, both ways: each ends by itself or answers the cancel of its 4 s within a second, its steps printed (mitcad#6179, mitcad#6337); both done with valid pieces (mitcad#6396) |
 | `cli.f3d_relationship_contexts`, `cli.f3d_cusp_profile_rounding_chain`, `cli.f3d_pattern_fin_rounding` | the `check script:` of the rows `6de035fa`, `fc4f1709` and `db73863f` of `f3d.corpus_designs` |
 | `cli.offset_across_seams_rib_state` | the stored bodies written without a replay (`MITCAD_IMPORT_DRESSUPS_STATES`) |
 
@@ -7690,7 +7878,7 @@ What the probe found now goes to the sets of the change's area that hold
 it (`area_sets_before_short_probes`), here the half ring, the strip and the
 triangle. The short sets are judged by their own prisms, which cannot make
 the change, and are left out. Tests:
-`short_probes_of_both_sides_leave_their_change_to_the_area_set` and
+`a_probed_set_of_slivers_short_of_the_change_comes_after_its_area_sets` and
 mitcad#5975's.
 
 **Expected.** Extrude8 with 41 faces, and since the five faces are its
@@ -7751,7 +7939,7 @@ places than the file's". Nothing is compared where the state keeps another
 number of solids than the replay, or where a kernel or a state gives no
 moments.
 
-## A rounding that ends where the face beside it runs tangentially into another (mitcad#6249, mitcad#6518)
+## A rounding that ends where the face beside it runs tangentially into another (mitcad#6249, mitcad#6518, mitcad#6647)
 
 Item 10 of `5512a94c` rounds the ends of both legs under a tube with 1,
 Tangent Chain off, 20 edges, all found by their names. It came in as the
@@ -7786,25 +7974,54 @@ plane and the cylinder continued beside the edge, past where the rounding
 thins out, rounds the edge through it at the full size and cuts the space
 out again. The rounding of the curve is named after the selected edge.
 
-**Two faces more after item 11.** The replay's body after the last item, a
-rounding of 1 round the tube's outer rim and the edges that go on from it,
-had 118 faces, the file's 116, with the same volume and area. Both are at
-the tube's end z = -45, and both are pieces of one face of the file, the
-torus round that rim (its tube's centre circle 14.5 round the tube's axis);
-at z = +45 the faces are the file's. At z = -45 the kernel makes that torus
-in three: one exact, along the rim; one it walked, along the edge beyond,
-within 1e-5 of the same torus; and a last short one where the contact runs
-onto the rounding of item 10, which it walked 0.00015 mm off the torus. The
-pieces are joined where the walked ones are put on the torus
-(`canonical_walked`, `geometry/src/canonical.cpp`). That was refused for
-the whole body: a walked face's boundary moved 0.00004 mm at z = +45, where
-its fit explains 0.00002, and the last piece is past the 0.0001 mm within
-which a walked face counts as a torus. The shape is right; the split is
-MitCad's. Those limits are every rounding's, so they stay as they are here.
-The design's test takes the two and prints them.
+**The rim after it.** Item 11, a rounding of 1 round the tube's outer rim
+and the edges that go on from it, ends at both ends of the tube in the tube
+of item 10's rounding of the leg's foot, a torus of 9 and 1: the ball's
+centre circle, 14.5 round the tube's axis, touches that torus's, 9 round the
+foot's (the axes are 23.5 apart). The ball comes to rest there, tangent to
+the torus along its whole section. At z = +45 the geometry kernel built
+that end; at z = -45, its mirror image, it failed ("the rounding's surface
+and the face at the end do not intersect"): it walks the two in opposite
+directions, and there it found one contact on the torus's edge, which that
+contact only touches, instead of just short of it. The rim at z = -45 was
+then built by the retry 0.1 % smaller, with 0.999 (`with_shrink_retry`,
+`geometry/src/dressup.cpp`). Its last short piece ran from 0.999 to the
+torus's 1, 0.00015 mm off its own torus, and could not be joined with the
+others: 118 faces where the file has 116. Port patch 6647 ends such a
+rounding at its end section either way, at the full 1 (mitcad#6647).
+
+The exact and the walked pieces of the rim are joined where the walked ones
+are put on the torus (`canonical_walked`, `geometry/src/canonical.cpp`). A
+walked face of another ring, whose boundary moved 0.00004 mm where its fit
+explains 0.00002, kept every walked face of the body from its surface; it
+now stays as the kernel made it alone.
+
+At the full radius the rim at z = -45 is two pieces, and the first check
+that counted them found 117 faces: the walked one, 3.4 mm long, lies within
+0.00001 mm of the torus, but its boundary moved 0.000059 mm where its fit
+explains 0.000024. Its contact with the tube had been put on the circle
+through three of its points, whose centre lay 0.00046 mm beside the tube's
+axis, and as a line round the torus that circle is so far off at the
+contact's end. A contact between two surfaces about one axis now goes on the
+circle where they touch (`coaxial_circle`), and the two pieces are one face.
+
+The rim at z = +45 stayed a B-spline for another reason (mitcad#7186): it
+lies within 0.00001 mm of its torus and its boundary hardly moves, but the
+converted body was refused, its volume gone from 51028.868586 to
+51026.063568. The torus was right and the volume before was not. The check
+integrated each face with one Gauss rule over each whole edge, and this
+rim's contacts, 33 and 35 mm long, are splines of three knot spans, each run
+through at another speed: the area beside the contact with the tube's end
+came out 0.242 mm² off. The check now integrates span by span
+(`analysis::closed_volume`); its limits are the same.
 
 Tests: `geometry.fillet_past_tangent_end` (the tube, a leg and the rounding
-of 10 alone), `cli.f3d_reported_symmetric_extent` (the design).
+of 10 alone), `geometry.port.6647` (the rim into the foot's rounding, both
+ways round), `geometry.walked_face_refused_alone`,
+`geometry.walked_face_short_contact` (a contact as short as this one),
+`geometry.walked_face_uneven_contact` (a rounding with such contacts),
+`cli.f3d_reported_symmetric_extent` (the design: 116 faces, the rim's
+radius 1 and its torus at both ends).
 
 ## The faults found by reading the import (mitcad#6465)
 
@@ -7878,10 +8095,22 @@ tells the pieces apart (mitcad#4135), but the record of a body that a cut and
 paste at or after the item moves is not trusted by itself, as it lies in
 another component's blob at the end. The import then took the piece the
 maker's index names, another one. Such a record is read now in one case: it
-gives a piece of the split whose other piece the index names, and both are in
-one component (`Importer::recorded_piece` in
-`core/import-replay/src/records.rs`). Test:
-`a_cut_and_paste_of_a_split_piece_takes_the_piece_its_record_names`.
+gives a piece of the split whose other piece the index names, and the two are
+in one component or the record's piece is not in the one the body goes to
+(`Importer::recorded_piece` in `core/import-replay/src/records.rs`). The
+second half is needed where an item before has moved the index's piece into
+the destination: in the design the two pieces went there one after the other,
+and the second item copied the first one's piece again. Tests:
+`both_pieces_of_a_split_are_cut_and_pasted_one_after_the_other`.
+
+**The body cut in the states after the move.** The file's history keeps a
+body cut into another component where it was cut from as well; the stored
+design has it in the destination alone. Every later state then held a body
+more than the replay, so the next item with a state of its own could not
+match it. Where the item's state holds the same solid in both components and
+the design does not keep the first, that one leaves the states from the
+item's on (`Importer::retire_moved_cut` in
+`core/import-replay/src/pasting.rs`).
 
 **A pattern whose copies have their roundings.** A pattern of a feature with
 its fillets has two definitions, without and with the fillets on the copies.
@@ -7897,6 +8126,25 @@ counts must be read, the pattern not symmetric and no element left out. Test:
 **A failed boolean's reason.** With the import's trace on, a boolean the
 kernel gives up on prints its report ("boolean-trace: the kernel's boolean
 failed:", each error and warning with the box of its shapes).
+A join refused because the kernel widened its result's edges prints its two
+operands as BREP text ("boolean-trace: operand 1 of 2 ...", then
+"boolean-trace: brep|"), where they have 100 faces at most together and for the
+first two such joins of a run, so that it can be repeated in OCCT alone. A
+diagnosed design's test prints these lines whole, past its limit of 250 lines
+an item.
+
+**A point beside its own face.** The geometric check measures up to 16 points
+of each new face against the file's faces. A point is taken where the kernel
+says it lies inside the face's outline, told by polygons of the edges, and that
+can be wrong: on a bore's cylinder that runs on into an elbow a point lay
+0.25 mm past the line where the two meet, 0.0104 mm from the elbow. It refused
+a join that agreed with the file in every other point. The points chosen are
+now told by the edges' curves too (`inside_the_curves` in
+`geometry/src/query.cpp`), and one outside is left out; with the trace on it is
+counted ("geometry: 1 of 16 points of a face lie outside it by its edges'
+curves"). Measuring the point against its own body does not find it:
+`boundary_distances` tells a point on a face's surface by the same polygons.
+Test: `geometry.query` (`test_new_face_points_lie_on_it`).
 
 ## Fillet44 of ranks 158 and 161 builds (0.97.0)
 

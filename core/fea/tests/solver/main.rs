@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The solver's tests: static, modal and buckling analyses against
-//! closed-form solutions and the results file, probes and VTK file.
+//! closed-form solutions, the results file and probes.
 //!
 //! One test binary of the crate's integration tests, the files of this
 //! folder its modules (mitcad#2496). A new test file here is declared

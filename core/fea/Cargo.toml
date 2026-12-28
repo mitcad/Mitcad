@@ -16,13 +16,14 @@ name = "mitcad_fea"
 [dependencies]
 mitcad-vec3 = { path = "../vec3" }
 # The sparse direct factorisation (mitcad#3331): faer (MIT), without its
-# threads, random numbers and file formats.
+# threads (a large factorisation is shared among the cores by
+# `supernodes.rs`, mitcad#7082), random numbers and file formats.
 faer = { version = "0.24.4", default-features = false, features = ["std", "sparse-linalg"] }
 # The voxel grid of topology optimisation, shared with the airflow solver
 # (mitcad#6076).
 mitcad-voxel = { path = "../voxel" }
 # The threads an iterative solve keeps from its first iteration to its last
-# (mitcad#7015): a work-stealing pool (MIT OR Apache-2.0), which the analysis
+# (mitcad#7015) and those of a large factorisation (mitcad#7082): a work-stealing pool (MIT OR Apache-2.0), which the analysis
 # mesher uses already.
 rayon = "1.12"
 # The GPU backend (mitcad#3282): wgpu's compute shaders over Vulkan, Metal

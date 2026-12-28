@@ -23,6 +23,13 @@ pub trait Backend {
     /// The device's name for the results.
     fn device(&self) -> String;
 
+    /// Whether every box is at a whole step: false once a stop left a box's
+    /// step halfway (mitcad#6426: a CPU box whose one step takes longer
+    /// than a second), whose flow is then not kept.
+    fn whole(&self) -> bool {
+        true
+    }
+
     /// Takes `steps` steps of the outermost box and adds a sample of each;
     /// with `average` the flow of each is added to the mean.
     fn run(

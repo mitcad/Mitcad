@@ -25,6 +25,8 @@
 #      and MitCad keeps running and answering. Likewise the design packed
 #      in an .f3z, and a building project's link listing (test_exchange
 #      --write-rvt).
+# Parts 1 to 4 open their assemblies one after another in one window; part 5
+# starts MitCad for each file, as the hook names it at the start.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh); Qt's own file dialogs
 # (--no-native-dialogs), so that paths can be typed.
@@ -43,11 +45,28 @@ ui_crashed() { grep -q "^Program received signal" "$UI_LOG" || ! kill -0 "$UI_RU
 CRASHES=$XDG_DATA_HOME/Mitcad/Mitcad/crashes
 mkdir -p "$XDG_CONFIG_HOME/Mitcad"
 printf '[reports]\nofferErrors=false\n' > "$XDG_CONFIG_HOME/Mitcad/Mitcad.conf"
+# Each open replaces the design and asks about the one imported before it.
+ui_open_in_current_window
 
-# open_file path: File > Open (Ctrl+O), the path typed.
+# open_file path: File > Open (Ctrl+O), the path typed; open_unsaved path:
+# the same, the open design's changes not saved (an imported design is
+# unsaved).
 open_file() {
   ui_key ctrl+o
   ui_type_path 'Open' "$1"
+}
+open_unsaved() {
+  ui_key ctrl+o
+  ui_focus_dialog '^MitCad$'
+  ui_key d
+  ui_type_path 'Open' "$1"
+}
+
+# close_report: the import's report, shown once the design is in the window.
+close_report() {
+  ui_focus_dialog '^Import Report$'
+  ui_step "close the report (Enter)"       ui_key Return
+  ui_focus_main
 }
 
 # expect_alive what: MitCad is still running and answers the sync key.
@@ -107,12 +126,11 @@ ui_step "skip the sub-assembly (Escape)"   ui_key Escape
 ui_expect_new "Import references of Assembly v1.f3d: 0 found, 2 skipped" "both skipped"
 ui_expect_new "Import of Assembly v1.f3d started" "then the import"
 ui_expect_new "Imported Assembly v1.f3d: 0 bodies" "imported with the components empty" 120
-ui_stop_app
+close_report
 
 echo "--- 2. The part chosen: listed again, the sub-assembly found next to it"
-ui_start_app --demo --no-native-dialogs
 ui_mark
-ui_step "open the assembly (Ctrl+O)"       open_file "$ASSEMBLY"
+ui_step "open the assembly again (Ctrl+O)" open_unsaved "$ASSEMBLY"
 ui_expect_new "References dialog: ? version 2 of Assembly v1.f3d" "asked for the part" 60
 ui_step "choose the part's file"           ui_type_path "$FIND_PART" "$WORK/refs/parts/Part v2.f3d"
 ui_expect_new "References dialog: chose Part v2.f3d" "the part chosen"
@@ -126,14 +144,13 @@ if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "References dialog: ? version 1
   ui_fail "asked for the sub-assembly too"
 fi
 ui_expect_new "Imported Assembly v1.f3d: 2 bodies" "both documents imported" 120
-ui_stop_app
+close_report
 
 echo "--- 3. The documents beside the assembly in one ordinary folder: found, nothing asked"
 mkdir -p "$WORK/beside"
 "$TEST_EXCHANGE" --write-f3d-references "$WORK/beside" . || ui_fail "cannot write the test assembly beside its documents"
-ui_start_app --demo --no-native-dialogs
 ui_mark
-ui_step "open the assembly (Ctrl+O)"       open_file "$WORK/beside/Assembly v1.f3d"
+ui_step "open the assembly (Ctrl+O)"       open_unsaved "$WORK/beside/Assembly v1.f3d"
 ui_expect_new "Import references of Assembly v1.f3d: 2 found, 0 skipped" \
   "both documents found beside the assembly" 60
 if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "References dialog:"; then
@@ -141,16 +158,15 @@ if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "References dialog:"; then
 fi
 echo "ok   nothing asked"
 ui_expect_new "Imported Assembly v1.f3d: 2 bodies" "both documents imported" 120
-ui_stop_app
+close_report
 
 echo "--- 4. Two files beside the assembly that could be the part: the part asked for, then chosen"
 mkdir -p "$WORK/ambiguous"
 "$TEST_EXCHANGE" --write-f3d-references "$WORK/ambiguous" . || ui_fail "cannot write the test assembly beside its documents"
 mv "$WORK/ambiguous/Part v2.f3d" "$WORK/ambiguous/Part kept.f3d"
 cp "$WORK/ambiguous/Part kept.f3d" "$WORK/ambiguous/Part spare.f3d"
-ui_start_app --demo --no-native-dialogs
 ui_mark
-ui_step "open the assembly (Ctrl+O)"       open_file "$WORK/ambiguous/Assembly v1.f3d"
+ui_step "open the assembly (Ctrl+O)"       open_unsaved "$WORK/ambiguous/Assembly v1.f3d"
 ui_expect_new "References dialog: ? version 2 of Assembly v1.f3d" "asked for the part" 60
 ui_step "choose one of the part's files"   ui_type_path "$FIND_PART" "$WORK/ambiguous/Part kept.f3d"
 ui_expect_new "References dialog: chose Part kept.f3d" "the part chosen"

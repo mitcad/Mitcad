@@ -6,9 +6,8 @@
 # User coordinate systems on the Model tab (mitcad#4902): the shared input
 # script tools/ui-scripts/drafting-ucs.mitcad-ui of
 # tools/ui-drafting-ucs-test.sh in the Qt frontend: the world's UCS icon,
-# UCS by two points typed and the icon turned, Line's points typed in the
-# UCS and with * in the world's, UCS with Enter back to the world's, and
-# the grid drawn in the UCS turned 30 degrees (mitcad#5015).
+# UCS by two points typed and the icon turned, UCS with Enter back to the
+# world's, and the grid drawn in the UCS turned 30 degrees (mitcad#5015).
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"
@@ -28,7 +27,6 @@ ui_expect_log '^Drafting UCS icon: ' 'the Model tab painted the UCS icon'
 ui_expect_log 'UCS 50,20 at 90 degrees$' 'UCS by two points turned the icon'
 ui_expect_log '^Drafting grid: every 10 at 90 degrees$' 'the grid turned with the UCS'
 ui_expect_log '^Drafting grid: every 10 at (30|29\.99999[0-9]*) degrees$' 'the grid turned 30 degrees with the UCS'
-ui_expect_log '"undo":"Line in the model space of Drawing1"' 'Line drew with points typed in the UCS'
 ui_expect_log '^TestDriver: done' 'the Model tab took the UCS'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed UCS assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1

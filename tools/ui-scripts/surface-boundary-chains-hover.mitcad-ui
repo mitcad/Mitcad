@@ -30,7 +30,6 @@ expect-log 'Editing F7 with Boundary Surface'
 wait-log '^Preview Boundary Surface: ok' 30
 wait-log '^Panel Boundary Surface input own_continuity[.]0[.]chain at ' 30
 wait-idle 30
-screenshot-view '${MITCAD_TEST_WORK}/chains-hover-start.png'
 expect-view-point-pixel 10,0,5 nearer Input4 Input6
 
 # 1. The row's Chain field under the pointer: the low wall's edge brown.
@@ -39,7 +38,6 @@ hover-logged '^Panel Boundary Surface input own_continuity[.]0[.]chain at '
 wait-log '^Panel Boundary Surface pick own_continuity[.]0[.]chain hovered: field ' 30
 wait-log '^Boundary Surface field own_continuity[.]0[.]chain highlighted in #886345: [^;]* of F2[.]b0$' 30
 wait-idle 30
-screenshot-view '${MITCAD_TEST_WORK}/chains-hover-edge.png'
 expect-view-point-pixel 10,0,5 nearer Input6 Input4
 expect-view-point-pixel 10,0,15 nearer Input4 Input6
 mark
@@ -65,7 +63,6 @@ hover-logged '^Panel Boundary Surface input own_continuity[.]0[.]chain at '
 wait-log '^Panel Boundary Surface pick own_continuity[.]0[.]chain hovered: field ' 30
 wait-log '^Boundary Surface field own_continuity[.]0[.]chain highlighted in #886345: edge [^;]*10,0,0[^;]* of F2[.]b0; edge [^;]* of F2[.]b0$' 30
 wait-idle 30
-screenshot-view '${MITCAD_TEST_WORK}/chains-hover-chain.png'
 expect-view-point-pixel 10,0,5 nearer Input6 Input4
 expect-view-point-pixel 10,0,15 nearer Input4 Input6
 mark

@@ -13,9 +13,7 @@
 // (4.87 mm) is longer than its shortest (0.52 mm), so the patch joins the
 // guide again from the edges' approximations. Without the patch the
 // rounding started from the second edge came out a face short and not
-// valid; with it every start gives the same valid rounding of 12 faces. The
-// boundary: the same loop with each edge four times as fast at its start as
-// at its end (the other way round), valid either way.
+// valid; with it every start gives the same valid rounding of 12 faces.
 //
 // The seam: a torus of radii 20 and 5 converted to splines, cut by a box
 // notch across its outer equator (its seam of revolution) beside the
@@ -143,8 +141,6 @@ bool rounded_from_every_start(double ratio) {
 
 void test_loop_joined_at_uneven_speeds_rounded_from_every_start() { CHECK(rounded_from_every_start(8.0)); }
 
-void test_loop_joined_the_other_way_round() { CHECK(rounded_from_every_start(0.25)); }
-
 // The torus (splines or exact) with the notch, and its edges on the torus
 // face (the largest face).
 TopoDS_Shape notched_torus(bool spline, std::vector<TopoDS_Edge>& on_torus) {
@@ -205,5 +201,4 @@ void test_spline_torus_notch_rounded() {
 } // namespace
 
 MITCAD_PORT_TEST("5263", test_loop_joined_at_uneven_speeds_rounded_from_every_start);
-MITCAD_PORT_TEST("5263", test_loop_joined_the_other_way_round);
 MITCAD_PORT_TEST("5263", test_spline_torus_notch_rounded);

@@ -33,6 +33,7 @@
 #include "NoticeLevel.hpp"
 #include "PreviewHold.hpp"
 #include "SectionPreview.hpp"
+#include "TextProfiles.hpp"
 #include "UndoSteps.hpp"
 #include "ValueFieldText.hpp"
 #include "mitcad/geometry/item_origin.hpp"
@@ -129,7 +130,7 @@ public:
   }
   // A job computes the model now (the caller waits for it in a nested event
   // loop): what a timer or a queued signal starts then must wait.
-  virtual bool modelBusy() const = 0;
+  bool modelBusy() const override = 0;
   // A job holds the model and does not give way to a read of it
   // (mitcad#6114): what reads the document from an event handler waits or
   // is refused then (InputTurn.hpp). Unlike modelBusy, false while only a
@@ -163,6 +164,13 @@ public:
   // Runs commands as one undo step named `label` and shows the result;
   // those before a rejected one are taken back.
   virtual bool runCommands(const QJsonArray& commands, const QString& label) = 0;
+  // The same, with the model's answer to the last of them in `last`
+  // (CommandDef::okThen, mitcad#7113); a host that keeps no answers leaves
+  // it empty.
+  virtual bool runCommandsAnswered(const QJsonArray& commands, const QString& label, QJsonObject& last) {
+    last = QJsonObject();
+    return runCommands(commands, label);
+  }
   // Shows the model as it is at the marker.
   virtual void refreshScene() = 0;
   // An input became active (none: an empty filter): what it picks, for the
@@ -178,6 +186,11 @@ public:
   // the view, not hidden in the design, while an inspection draws them
   // elsewhere (Inspection::hides, mitcad#4533); empty shows them again.
   virtual void setOccurrencesHidden(const QStringList& /*occurrences*/) {}
+  // The occurrences where a motion has them (Inspection::pose, mitcad#7238),
+  // in the view only: the `placements` ({"path", "transform"}) of the
+  // `motion_pose` query or a preview; empty puts them back where the design
+  // has them. Items picked and highlighted follow.
+  virtual void showMotionPose(const QJsonArray& /*placements*/) {}
   virtual void showHint(const QString& message) = 0;
   // A warning on the status line once a command is done (mitcad#5983:
   // the joints Profile Frame's corners could not make), as a placing's.
@@ -204,6 +217,11 @@ public:
   // the plane dragged to comes (showSection): from here what still cuts a
   // plane the drag passed is not shown. The default does nothing.
   virtual void endSectionDrag() {}
+  // The panel has no plane for where that handle was let go (mitcad#7137:
+  // its answer failed, was cancelled, or waits while the panel is set
+  // aside): the section stays, at the plane it has. The default does
+  // nothing.
+  virtual void keepDraggedSection() {}
   virtual QJsonValue section() const = 0;
   // Print Analysis (mitcad#620): what an inspection draws over the bodies
   // (Inspection::printOverlay), the panel's own while it is open; an empty
@@ -219,6 +237,11 @@ public:
     Q_UNUSED(stage);
     return queryObject(query);
   }
+  // What Manufacturing Check knows so far (mitcad#7292: the answer of the
+  // `manufacturing_check` query, a component's `status` also "checking" and
+  // "canceled"), after each component it checked: its panel's list shows
+  // it. The default does nothing.
+  virtual void showManufacturingCheck(const QJsonObject& answer) { Q_UNUSED(answer); }
   // A measurement for an inspection's panel (Inspection::laterQuery),
   // answered once the view shows what the inspection showed (Section
   // Analysis' area and length, mitcad#438): `done` gets the query's answer,
@@ -368,6 +391,15 @@ public:
   // its preview and its Cancel.
   virtual bool commitHeld(const CommandSession& /*session*/) { return false; }
 
+  // OK comes after the clicks made before it (mitcad#7012). settleClicks:
+  // OK is pressed; the view's clicks no frame has picked yet are picked
+  // now. Returns the number of the last click (OcctViewer::picked).
+  // picksWaiting: a pick the view made has not reached the session yet (it
+  // is queued, or a job holds it back); the host calls
+  // CommandSession::picksTaken once none waits.
+  virtual quint64 settleClicks() { return 0; }
+  virtual bool picksWaiting() const { return false; }
+
   // Finds the image files of an appearance's texture as the view's bodies
   // get them (mitcad#5876): a path against the design's folder, an
   // embedded image from the model. A preview's faces that keep the look of
@@ -514,8 +546,24 @@ public:
   // Shift + click on OK (CommandDef::okAgain, mitcad#2670): commit, and
   // once the new feature is added startsAgain() tells the host to open
   // the same command again; a plain commit for an edit or a command
-  // without okAgain. False as commit.
+  // without okAgain. An edit that offers a copy (CommandDef::editCopy,
+  // mitcad#7314) goes on as a new one instead, nothing changed yet. False
+  // as commit.
   bool commitAgain();
+  // Whether a Shift + click on OK does more than a plain one: a new
+  // feature's of a command with okAgain, and an edit's that offers a copy.
+  bool takesOkAgain() const { return m_def.okAgain && (!isEditing() || m_def.copiesEdit(m_state)); }
+  // The third button (CommandDef::okThen, mitcad#7113): commit, and what
+  // the button adds once the model took it. False as commit, and in a
+  // command without such a button. Only the panel's own button calls it.
+  bool commitThen();
+  // An agent did something in the window that may have changed the panel
+  // (its inputs, its size, its page): a press of the third button that
+  // waits for the model goes on as a plain OK, and a new one within the
+  // next 500 ms only asks the user to look again (mitcad#7113): the button
+  // may just have come under the pointer, over a text the user has not
+  // read. Nothing in a command without such a button.
+  void noteAgentChange();
   // The finished commit was commitAgain's: the host opens the command
   // again, as Repeat does (its settings, its picks empty).
   bool startsAgain() const { return m_startsAgain; }
@@ -548,9 +596,16 @@ public:
   // Finish the preview queued by a pick before posting the command's own
   // status, so the preview's default hint comes first.
   void runPendingPreview();
-  // OK (or Enter) was pressed while a job computes the model, and runs
-  // once the model is idle (commit).
+  // OK (or Enter) was pressed while a job computes the model or a pick made
+  // before it still waits, and runs once the model is idle and has the
+  // picks (commit).
   bool commitPending() const { return m_commitRequested && !m_done; }
+  // The host's picks (CommandHost::picksWaiting) have all been taken or
+  // dropped: an OK that waited for them goes on (mitcad#7012).
+  void picksTaken();
+  // Whether an OK that waits was pressed before the click numbered `click`
+  // (OcctViewer::picked; 0: made now): the pick is not the command's then.
+  bool commitCameBefore(quint64 click) const;
   // The preview computed again with the inputs as they are, as after a
   // change (mitcad#1097: an Annotate panel's annotation follows the view's
   // direction, which its placement depends on).
@@ -630,6 +685,12 @@ public:
   bool activeTakesOtherOrigins() const {
     const InputDef* input = activeInput();
     return input != nullptr && input->takesOtherOrigins;
+  }
+  // Whether the active input takes the 3D sketches' loops out of their
+  // sketch planes (InputDef::spatialLoops, mitcad#7383); false without one.
+  bool activeTakesSpatialLoops() const {
+    const InputDef* input = activeInput();
+    return input != nullptr && input->spatialLoops;
   }
   // Drops from those inputs every pick `keep` refuses; the panel and the
   // preview follow. Returns how many it dropped.
@@ -768,6 +829,9 @@ signals:
   // A feature preview was drawn (mitcad#1713: a Flex item's handles beside
   // its edit session read the previewed route again).
   void previewShown();
+  // The edit of the feature `uid` goes on as a new one (mitcad#7314,
+  // CommandDef::editCopy): what the host shows for the edit's time ends.
+  void editBecameNew(const QString& uid);
   // A failed cancellation leaves the session open for another attempt.
   // Successful cancellation can retain earlier applications of a repeating command.
   void cancelFinished(bool succeeded);
@@ -848,6 +912,9 @@ private:
   // What the view lets the input pick (with the host's selection filter
   // context, when it has one).
   void applyPickFilter(const InputDef* input);
+  // The faces the input refuses in words, which hide what lies behind them
+  // (InputDef::refusedFaceHides, mitcad#7314); after the pick filter.
+  void applyRefusedFaces(const InputDef* input);
   // The sketch whose regions the view picks first under the cursor while
   // the active input takes picks (InputDef::profilesFirstOf, mitcad#5378),
   // as the state names it now; none without one.
@@ -895,6 +962,13 @@ private:
   // (InputDef::itemsText, mitcad#544), once the model is idle.
   void listItems();
   void evaluate(const QString& key);
+  // The lists edited one row at a time (CommandDef::editedRows, mitcad#7196)
+  // after a choice or an action: when their rows or the current one changed
+  // since `revision`, the inputs shown for the current row evaluated and
+  // shown again, its picks listed. False when nothing changed.
+  bool rowsEdited(int revision, bool all);
+  // Whether an input shows the current row of such a list.
+  bool showsEditedRow(const QString& key) const;
   void setDefaults(const InputDef& input, const QString& key);
   void setRowDefaults();
   void inputsChanged();
@@ -920,6 +994,11 @@ private:
   void presenterDetached();
   bool asyncPresenterAvailable();
   void resumePendingCommit();
+  bool inputsWaiting() const;
+  void inputTaken();
+  // At OK: whether it waits for clicks and inputs made before it.
+  // `then`: the third button's press (mitcad#7113).
+  bool commitWaitsForInputs(bool then);
   // `shapeOf` gives the shapes of the bodies the command made or changed
   // (by default the host's last preview: previewBodyShape).
   Preview previewFromReport(const QJsonObject& report,
@@ -929,6 +1008,14 @@ private:
   // the inputs.
   void acceptFeaturePreview(const QByteArray& key, const Built& built, const Preview& preview, bool cache,
                             const QString& leftOutMessage = QString(), const QString& leftOutRows = QString());
+  // CommandDef::previewSettled once the model is idle, while the preview
+  // of `key` is the one shown or failed (mitcad#7196); empty for inputs that
+  // make no definition.
+  void tellPreviewSettled(const QByteArray& key, const QString& failure);
+  // CommandDef::previewLooks: the preview's bodies as the command shows
+  // them now, and the shown preview drawn again when that changed.
+  void applyPreviewLooks(std::vector<BodyDisplay>& bodies);
+  void followPreviewLooks();
   // A good preview's message: the command's note, then the report's warnings.
   QString okMessage(const QJsonObject& report);
   // The inputs' row notes (InputDef::rowNote) read again and shown; true
@@ -953,7 +1040,16 @@ private:
   void restoreCheckpointAsync(CommandHost::AsyncCompletion completion);
   void rollForwardAsync(CommandHost::AsyncCompletion completion);
   void showSketchPreviewAsync(const Built& built);
-  bool commitAsync();
+  bool commitAsync(bool then);
+  // One press of OK (`then`: of the third button, mitcad#7113). What the
+  // button adds belongs to that press alone: passed on as an argument, kept
+  // in m_okThen only while the press waits for the model (waitToCommit).
+  bool commitPress(bool then);
+  void waitToCommit(bool then);
+  // CommandDef::okThen's `done` with the last of the commands that ran, for
+  // the end of finish(): after the host's "Done.", which would replace a
+  // message of it.
+  void finishOkThen(const Built& built, const QJsonObject& answer);
   void recoverFailedCommit(const CommandHost::AsyncResult& result);
   void cancelAsync();
   void finishAsyncCancel();
@@ -964,7 +1060,7 @@ private:
   void manipulatorDragStarted(const QString& key, int element);
   // A toggle in the view was clicked: its element's number goes in or out
   // of the text input (P9: a pattern's suppressed instances).
-  void toggleElement(const QString& key, int element);
+  void toggleElement(const QString& key, int element, Qt::KeyboardModifiers modifiers);
   void schedulePreview(int delay = 150);
   // `timed`: from the preview timer, which waits behind calls waiting for
   // the model's idle point too (idleCallsWaiting, mitcad#2189).
@@ -1041,6 +1137,9 @@ private:
   // `unhighlighted`: occurrences left in sight whose picks are not
   // highlighted (Inspection::unhighlighted).
   void setPreviewHides(const QStringList& occurrences, const QStringList& unhighlighted = {});
+  // Where the view shows the occurrences for the inspection
+  // (Inspection::pose, mitcad#7238); empty puts them back.
+  void setPreviewPose(const QJsonArray& placements);
   // The inspection's later measurement (Inspection::laterQuery, mitcad#438),
   // asked of the host; its answer updates the panel unless the inputs
   // changed or a newer one was asked for.
@@ -1112,6 +1211,13 @@ private:
   // query), each item asked once per resolver: selection inputs keep a
   // region once however its key or occurrence is given (mitcad#199).
   ItemResolver resolver() const;
+  // The letters of a text that a selection input holds completely, as the
+  // text (InputDef::wholeTexts, mitcad#7368): whether `slot`'s input takes
+  // them so now, the texts of a sketch, and the step itself after a change
+  // of the picks `before` (withWholeTexts).
+  bool takesWholeTexts(const Slot& slot) const;
+  TextProfilesOf textsOf() const;
+  void takeWholeTexts(const QString& key, const Selection& before);
   // The selections filled from elsewhere than clicks (the definition
   // edited, the selection before the command, `init`) in their canonical
   // form: profiles without an occurrence placed where the view shows them
@@ -1133,10 +1239,20 @@ private:
   // mitcad#375): runs them; one that repeats stays open for the next,
   // another closes. False (the panel stays) when the model refused.
   bool applyCommand();
+  // The panel of an `apply` command kept for the next one, its inputs as
+  // they are: the last one's preview taken away, the first pick still
+  // needed active.
+  void startNext();
+  // A Shift + click on OK in an edit that offers a copy (CommandDef::
+  // editCopy, mitcad#7314): the edit ends with the design as it is, and
+  // the session goes on as a new one with the inputs `begin` left.
+  bool copyEdited();
   // The added or edited feature `uid` suppressed as CommandDef::
   // suppressInput is checked (mitcad#2293), merged into the undo step that
   // starts at `depth`.
   void followSuppressInput(const QString& uid, int depth);
+  // CommandDef::alsoOnOk's commands, merged into the same step (mitcad#7196).
+  void runAlsoOnOk(int depth);
   // The commit under way is commitAgain's (mitcad#2670): cleared by a
   // plain OK, a refusal, a failed commit and Cancel; m_startsAgain is set
   // when it finished with the feature added.
@@ -1149,8 +1265,10 @@ private:
   // Whether a choice with a Tab cycle is shown (the filter is installed
   // only for such commands) and steps it, or the active selection with
   // InputDef::tabPicks picks its next item (mitcad#857); false when there
-  // is none.
-  bool cycleChoice();
+  // is none. `inView`: the 3D view itself has the keyboard, which a choice
+  // with InputDef::tabInView asks for; `repeated`: the key is held down,
+  // which steps such a choice no further.
+  bool cycleChoice(bool inView = false, bool repeated = false);
   // A plain key over the view reverses the check or flip whose
   // InputDef::viewKey it is (mitcad#3654); with `probe` only says whether
   // one would. False when none takes it. `byPosition`: `key` is the Latin
@@ -1386,6 +1504,7 @@ private:
   QJsonObject m_shownReport; // the report of the preview shown (toggles)
   QString m_loggedPreviewBodies; // the bodies the last preview logged (mitcad#266)
   QString m_loggedPreviewTool;   // where it drew its tool, as logged (mitcad#636)
+  QString m_shownLooks;          // the name of the looks it was drawn with (mitcad#7196)
   QString m_loggedToolLook;      // how it drew its tool, as logged (mitcad#1743)
   QString m_loggedRemoved = QStringLiteral("none"); // what it drew as removed, as logged (mitcad#6251)
   QString m_loggedPreviewDatum = QStringLiteral("none"); // where it drew its datum, as logged (mitcad#1029)
@@ -1496,11 +1615,24 @@ private:
   // marks are drawn as the selection is (updateHighlights).
   QHash<QString, TopoDS_Shape> m_resultEmphasis;
   QHash<QString, Selection> m_resultMarks;
+  // The value input each of them sets and its text (Inspection::Value::sets,
+  // mitcad#7238).
+  QHash<QString, QPair<QString, QString>> m_resultSets;
+  bool m_chosenRowLeft = false; // the new answer lets the chosen row go: its input was changed
   QString m_chosenResult;
+  // All the rows chosen (mitcad#7242: Ctrl or Shift with the click), the
+  // last one chosen m_chosenResult; and what the answer's row commands
+  // (Inspection::rowCommands: Accept Overlap…) are given of each row.
+  QStringList m_chosenResults;
+  QHash<QString, QJsonObject> m_resultSubjects;
+  void runRowCommand(const QString& id, const QStringList& keys);
   QString m_emphasizedResult; // the row whose emphasis the view draws now
   std::vector<Inspection::Action> m_resultActions;
-  void chooseResult(const QString& key);
+  void chooseResult(const QString& key, bool beside = false);
   void runResultAction(int index);
+  // An action's own model command (Inspection::Action::command,
+  // mitcad#7238: Keep Position), an undo step the panel's Cancel leaves.
+  void runResultCommand(const Inspection::Action& action);
   void updateResultEmphasis(bool again = false);
   // The panel's message without a preview report (a hint, an error, a
   // progress): the shown preview's places and bodies go with it
@@ -1577,16 +1709,33 @@ private:
   // is typed into again (mitcad#6850).
   ValueCommits m_valueCommits;
   bool m_commitRequested = false;
+  // The press that waits (m_commitRequested) was the third button's
+  // (mitcad#7113): written with every request, taken when it runs.
+  bool m_okThen = false;
+  // What finish() calls last once committed (finishOkThen): of the press
+  // that committed, dropped by the next press and by Cancel.
+  std::function<void()> m_afterFinish;
+  // Runs for a moment after an agent changed the panel (noteAgentChange).
+  QTimer m_agentHold;
   // A requested commit waits for the model's idle point, or for its posted
   // turn (resumePendingCommit): one of each at a time.
   bool m_commitWaitsForIdle = false;
   bool m_commitResumePosted = false;
+  // Clicks, inputs and OK in the order they were made (mitcad#7012): the
+  // inputs that wait for the idle model (inputAction), those being taken
+  // now (a pick, a click on the plane, one that waited), the last click
+  // before the OK that waits, and that OK running after its wait.
+  int m_inputsWaiting = 0;
+  int m_takingInputs = 0;
+  quint64 m_commitClick = 0;
+  bool m_commitResuming = false;
   bool m_committing = false;
   bool m_cancelRequested = false;
   QJsonValue m_checkpoint;
   bool m_finalizing = false;
   QStringList m_previewHides; // setPreviewHides (mitcad#4533)
   QStringList m_previewUnhighlighted; // setPreviewHides (mitcad#4533)
+  QJsonArray m_previewPose;   // setPreviewPose (mitcad#7238)
   QString m_loggedHiddenPicks; // the count last logged (inPreviewHide)
   int m_appliedDepth = -1; // undo depth before an applied sketch preview
   // The sketch that preview was applied to and what it had before
@@ -1646,6 +1795,9 @@ private:
   void showParameterLabels();
   void hideParameterLabels();
   bool insertParameter(const QString& name);
+  // Whether OK waits for a complete answer (CommandDef::okNeedsAnswer,
+  // mitcad#7237): an input is missing, or the inspection fails or asks.
+  bool answerMissing() const;
   // The active input is a selection of several items that takes more.
   bool activeTakesMore() const;
   // A selection that takes more picks became the active input, by its
@@ -1807,7 +1959,10 @@ private:
   // A light bulb's change or a parameter table's (`parameter`) outside the
   // command's undo range; `refusal` (when given) gets why the session
   // could not run it now.
-  bool runOutsideRange(const QJsonArray& commands, const QString& label, bool parameter, QString* refusal);
+  // `busy`: what is said when a computation is in the way, in place of the
+  // words about the visibility.
+  bool runOutsideRange(const QJsonArray& commands, const QString& label, bool parameter, QString* refusal,
+                       const QString& busy = QString());
   // After a parameter table's command (`done`: the model took it): the
   // values, selections and preview as runParameter says.
   void parametersChanged(const QJsonObject& command, bool done, bool sketchPreviewTakenBack);
@@ -1889,6 +2044,12 @@ private:
   // preview timer's, and the plane goes to CommandHost::showDraggedSection.
   bool m_showsSection = false;
   bool m_sectionDrag = false;
+  // That handle was let go and the inspection's answer for its last value
+  // has not come yet (mitcad#7137): the host holds the section's frames for
+  // it (CommandHost::endSectionDrag), so an answer without a plane has to
+  // end the wait too (keepDraggedSection).
+  bool m_sectionReleased = false;
+  void keepDraggedSection();
   QString m_proxyKey;                     // the input dragged, empty: none
   double m_proxyValue = 0.0;              // its value dragged to
   bool m_proxyShown = false;
@@ -1993,6 +2154,36 @@ private:
   QPointer<PreviewHold> m_previewHold;
   bool m_previewHidden = false;
   bool m_hiddenWaits = false; // the hidden view waits for the model to be idle
+
+  // The feature's name in the panel's title row (mitcad#6699;
+  // CommandSessionName.cpp). namesFeature: the panel makes or edits a
+  // feature; makesSeveralFeatures: not a single one as its inputs are now,
+  // so there is none to name. refreshFeatureName shows its name, the
+  // default one asked of the model while it is idle, once per kind of
+  // feature (`def`: the definition the inputs make, empty while they make
+  // none). nameTyped keeps what was typed, which OK gives.
+  bool namesFeature() const;
+  bool makesSeveralFeatures() const;
+  QJsonObject defaultNameQuery(const QJsonObject& def) const;
+  void refreshFeatureName(const QJsonObject& def);
+  void nameTyped(const QString& text);
+  // The typed name in the feature's own add_feature or edit_feature.
+  void addName(QJsonObject& command) const;
+  // The rename_feature of what the command's own commands made
+  // (CommandDef::makesFeature) or edited; empty without a name to give.
+  QJsonObject renameCommand() const;
+  // Runs it, merged into the undo step that starts at `depth`.
+  void giveName(int depth);
+  QString undoLabel() const;
+  // The timeline's features before a command with makesFeature, and the
+  // only one of its type made since; empty when there is not just one.
+  void noteFeaturesBefore();
+  QString madeFeature() const;
+  FeatureName m_name;
+  QByteArray m_nameKey;       // the query m_name's names answer
+  QString m_editedType;       // the edited feature's type
+  bool m_severalFeatures = false; // the inputs make several (Built::more)
+  QSet<QString> m_featuresBefore;
 };
 
 } // namespace mitcad

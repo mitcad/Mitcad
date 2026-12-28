@@ -1,0 +1,277 @@
+# SPDX-License-Identifier: MIT
+# The mounts of one operation in the timeline (mitcad#7328), on
+# build-mount.json with the profile library the runner makes (as
+# build-mount.mitcad-ui): the bracket (C2) mounted with Count 5, 90 apart
+# from 50, on the upright's x+ side.
+#   1. One cell, "Mount Bracket × 5"; the pointer on it marks the five
+#      components in the view and lists them, folded; the pointer on one's
+#      row marks that one, a click on its arrow opens its items in the list,
+#      which stays open.
+#   2. The cell's arrow shows each mount's own cell and folds them again; a
+#      click on the cell edits the set.
+#   3. The cell's menu: Separate into Features (asks; all five) and Delete
+#      (all five, the components stay), each one undo step.
+#   4. A mount's row in the list: Take Out of Set of the middle one asks, as
+#      the spacing breaks: four and one. The first one's Browser row: taken
+#      out without a question, the next one leads. The view's menu: that
+#      one separated alone.
+#   5. The History list: one row with an arrow, a row per component under
+#      it, its items under that; Delete on one's row takes that one alone.
+# The three mounted with Shift + click: timeline-mount-series.mitcad-ui.
+# Run by tools/ui-timeline-mount-sets-test.sh and its Windows and macOS
+# twins.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.right
+wait-idle
+command view.fit
+wait-idle
+
+# The five, with Count and Spacing.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+click-view-point 4,80,250
+wait-log '^Mount Component: .* has its mount setup' 30
+wait-idle
+button '.*' input_hole_drill
+wait-idle
+mark
+click-view-point 10,1.5,150
+wait-log '^Inspect Mount Component: mount Bracket on .*: drill M5, drill M5, drill M5, drill M5$' 30
+wait-idle
+qt-choice input_from 'End A'
+wait-idle
+type-in '^Panel Mount Component input offset at ' '50'
+wait-idle
+type-in '^Panel Mount Component input count at ' '5'
+wait-idle
+mark
+type-in '^Panel Mount Component input spacing at ' '90'
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 50: .*; copies at 140, 230, 320, 410$' 30
+wait-idle
+mark
+key Return
+wait-log '^Mount Component: repeated, 5 mount[(]s[)] in the set of C2$' 60
+wait-log '^Timeline mounts: Bracket x5 [(][0-9]+ features[)]$' 30
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^5$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.4.operation' '^C2$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.4.operation_kind' '^repeat$'
+
+# 1. The list on hover: the components first, folded; one opened.
+timeline-leave
+wait-idle
+mark
+hover-logged '^Timeline mount Bracket x5 at '
+wait-log '^Browser hover highlight: O2(?:, O[0-9]+){4} [(]5 bodies[)]' 30
+wait-log '^Mount list shown for Mount Bracket x5: Bracket:1, Bracket [(]1[)]:1, Bracket [(]2[)]:1, Bracket [(]3[)]:1, Bracket [(]4[)]:1$' 30
+wait-log '^Mount list arrow Bracket [(]1[)]:1 at ' 30
+hover-row timelineMountList 1
+wait-log '^Mount list row Bracket [(]1[)]:1 hovered$' 30
+wait-log '^Browser hover highlight: O[0-9]+ [(]1 bodies[)]' 30
+mark
+click-logged '^Mount list arrow Bracket [(]1[)]:1 at '
+wait-log '^Mount list Bracket [(]1[)]:1 opened: Joint: [^,]+, Point: .*Hole: .*, Component: Bracket [(]1[)], Mount setup: ' 30
+hover-row timelineMountList 2
+wait-log '^Mount list row Joint: .* hovered$' 30
+expect-no-log '^Mount list closed$'
+mark
+click-logged '^Mount list arrow Bracket [(]1[)]:1 at '
+wait-log '^Mount list Bracket [(]1[)]:1 folded$' 30
+# The click took the pointer from the cell into the list: it leaves that.
+leave-widget timelineMountCard
+wait-log '^Mount list closed$' 30
+wait-idle
+
+# 2. The cell's arrow: each mount's cell, and folded again; a click on the
+#    cell edits the set.
+mark
+click-logged '^Timeline mount Bracket x5 arrow at '
+wait-log '^Timeline mounts of Bracket x5 shown$' 30
+wait-log '^Timeline mounts: Bracket [(]14 features[)](?:, Bracket [(][0-9]+[)] [(][0-9]+ features[)]){4}$' 30
+wait-log '^Timeline mount Bracket [(]4[)] at ' 30
+wait-idle
+mark
+click-logged '^Timeline mount Bracket x5 arrow at '
+wait-log '^Timeline mounts of Bracket x5 folded$' 30
+wait-log '^Timeline mounts: Bracket x5 [(][0-9]+ features[)]$' 30
+wait-log '^Timeline mount Bracket x5 at ' 30
+wait-idle
+mark
+click-logged '^Timeline mount Bracket x5 at '
+wait-log '^Timeline mount Bracket x5 clicked: edit the mount$' 30
+wait-log '^Mount Component: the set of C2, 5 mount[(]s[)], repeated along its profile$' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Mount Component cancelled$' 30
+wait-idle
+
+# 3. The cell's menu takes them all.
+capture-undo-depth start
+timeline-leave
+wait-idle
+mark
+context-menu-logged '^Timeline mount Bracket x5 at ' 'Separate into Features'
+wait-log '^Separate the mount of Bracket x5 into features[?]$' 30
+focus-dialog '^Separate into Features$|^Separate the 5 mounts of Bracket into features[?]$'
+button '^Cancel$'
+wait-log '^Separate the mount of Bracket x5 cancelled$' 30
+focus-main
+wait-idle
+expect-undo-depth ${start} 0
+mark
+context-menu-logged '^Timeline mount Bracket x5 at ' 'Separate into Features'
+focus-dialog '^Separate into Features$|^Separate the 5 mounts of Bracket into features[?]$'
+button '^Continue$'
+wait-log '^Separated the mount of Bracket x5 into features$' 60
+wait-log '^Timeline mounts: none$' 30
+focus-main
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^0$'
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Timeline mounts: Bracket x5 [(][0-9]+ features[)]$' 30
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^5$'
+timeline-leave
+wait-idle
+mark
+context-menu-logged '^Timeline mount Bracket x5 at ' 'Delete'
+wait-log '^Removed the mount of Bracket x5$' 60
+wait-log '^Timeline mounts: none$' 30
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^0$'
+# The bracket itself stays.
+capture-model-number bracket '{"query": "properties", "bodies": ["F2.b0"]}' total.volume
+expect-near ${bracket} 6400
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Timeline mounts: Bracket x5 [(][0-9]+ features[)]$' 30
+wait-idle 30
+
+# 4. One of them: the middle one from its row in the list, asked first.
+timeline-leave
+wait-idle
+mark
+hover-logged '^Timeline mount Bracket x5 at '
+wait-log '^Mount list arrow Bracket [(]2[)]:1 at ' 30
+context-menu-logged '^Mount list arrow Bracket [(]2[)]:1 at ' 'Take Out of Set'
+wait-log '^Take Bracket [(]2[)] out of its set: the spacing breaks[?]$' 30
+focus-dialog '^Take Out of Set$|^Take Bracket [(]2[)] out of its set[?]$'
+button '^Continue$'
+wait-log '^Took Bracket [(]2[)] out of its set$' 60
+wait-log '^Timeline mounts: Bracket x4 [(][0-9]+ features[)], Bracket [(]2[)] [(][0-9]+ features[)]$' 30
+focus-main
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^5$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.1.operation_kind' '^series$'
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Timeline mounts: Bracket x5 [(][0-9]+ features[)]$' 30
+wait-idle 30
+# The first from the Browser: the others' spacing stays even, no question.
+# The mounts' points under Upright:1 keep the bracket's row out of sight:
+# Upright:1 is folded. In a short Browser card (session 0's 1024 x 768 window
+# on Windows) it can still be below the card's edge: the step that opens its
+# menu scrolls to it.
+timeline-leave
+wait-idle
+mark
+click-logged '^Browser arrow Root/Upright:1 at '
+wait-log '^Browser Root/Upright:1 at ' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/Bracket:1 at ' 'Take Out of Set'
+wait-log '^Took Bracket out of its set$' 60
+wait-log '^Timeline mounts: Bracket [(]14 features[)], Bracket [(]1[)] x4 [(][0-9]+ features[)]$' 30
+wait-idle 30
+expect-no-log 'the spacing breaks[?]$'
+mark
+command edit.undo
+wait-log '^Timeline mounts: Bracket x5 [(][0-9]+ features[)]$' 30
+wait-idle 30
+# The first again, from the view: the menu of a face of it.
+idle-pick-places
+mark
+click-pick 'face F2[.]b0/' right
+wait-log '^Context menu: .*Take Out of Set.*Separate into Features|^Context menu: .*Separate into Features.*Take Out of Set' 30
+popup 'Separate into Features'
+wait-log '^Separate the mount of Bracket into features[?]$' 30
+focus-dialog '^Separate into Features$|^Separate the mount of Bracket into features[?]$'
+button '^Continue$'
+wait-log '^Timeline mounts: Bracket [(]1[)] x4 [(][0-9]+ features[)]$' 60
+focus-main
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^4$'
+mark
+command edit.undo
+wait-log '^Timeline mounts: Bracket x5 [(][0-9]+ features[)]$' 30
+wait-idle 30
+
+# 5. The History list, scrolled to its end where it is shorter than its rows
+# (session 0's 1024 x 768 window on Windows): the mounts are its last ones.
+# Each wheel event scrolls it three rows at most.
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'History list'
+key Return
+wait-log '^Timeline presentation: history list$' 30
+focus-main
+wait-log '^History list: .*Mount Bracket x5' 30
+wait-log '^History list top edge at ' 30
+wait-idle
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wait-log '^History list scroll ([0-9]+) of \1$' 10
+wait-log '^History row Mount Bracket x5 arrow at ' 30
+wait-idle
+mark
+click-logged '^History row Mount Bracket x5 arrow at '
+wait-log '^History list: .*\[Mount Bracket x5: Bracket:1, Bracket [(]1[)]:1, Bracket [(]2[)]:1, Bracket [(]3[)]:1, Bracket [(]4[)]:1\]' 30
+wait-idle
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wait-log '^History list scroll ([0-9]+) of \1$' 10
+wait-log '^History row Bracket [(]1[)]:1 arrow at ' 30
+wait-idle
+mark
+click-logged '^History row Bracket [(]1[)]:1 arrow at '
+wait-log '^History mount Bracket [(]1[)] opened$' 30
+wait-log '^History list: .*Bracket [(]1[)]:1 \{Joint: [^,]+, Point: .*Component: Bracket [(]1[)]' 30
+wait-log '^History row Bracket [(]1[)]:1 > Joint: .* at ' 30
+wait-idle
+# The click on the arrow took the pointer to that row already, and only a
+# change is logged: the first one's row, then this one's again.
+mark
+hover-logged '^History row Bracket:1 at '
+wait-log '^Browser hover highlight: O2 [(]1 bodies[)]' 30
+wait-idle
+mark
+hover-logged '^History row Bracket [(]1[)]:1 at '
+wait-log '^Browser hover highlight: O3 [(]1 bodies[)]' 30
+wait-idle
+mark
+click-logged '^History row Bracket [(]1[)]:1 arrow at '
+wait-log '^History mount Bracket [(]1[)] folded$' 30
+wait-idle
+capture-undo-depth list
+mark
+context-menu-logged '^History row Bracket [(]1[)]:1 at ' 'Delete'
+wait-log '^Removed the mount of Bracket [(]1[)]$' 60
+wait-log '^History list: .*\[Mount Bracket x4: ' 30
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^4$'
+expect-undo-depth ${list} 1
+expect-never 'TestDriver: FAIL'

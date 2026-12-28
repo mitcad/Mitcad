@@ -59,7 +59,6 @@ expect-ever '^Browser Root/Decals/Decal1 at '
 expect-undo-depth ${start} 1
 expect-view-point-pixel 16,20,20 nearer '#ff0000' '${top}'
 expect-view-point-pixel 28,20,20 nearer '${top}' '#ff0000'
-screenshot '${MITCAD_TEST_WORK}/decal-top.png'
 
 # 2. Turned a quarter and flipped in its panel: the transparent quarter
 #    now towards -y, the red part towards +y.
@@ -95,7 +94,7 @@ click-logged '^Panel Decal action choose[.]0 at '
 focus-dialog '^Insert Decal$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/decal.png"
-sleep 300
+expect-widget-property fileNameEdit text '${MITCAD_TEST_WORK}/decal.png'
 key Return
 focus-main
 wait-log '^Decal file chosen: decal[.]png$' 20
@@ -115,7 +114,6 @@ wait-log 'Decal2 15\.0 x 7\.5 mm on a cylinder 100% \([0-9]+ x 1\)$' 30
 wait-idle
 expect-undo-depth ${start} 3
 expect-view-point-pixel 89.553,17.045,15 nearer '#ff0000' '${side}'
-screenshot '${MITCAD_TEST_WORK}/decal-rod.png'
 
 # 4. The plate on the box's top shown: it hides the decal under it.
 mark
@@ -123,7 +121,6 @@ click-logged '^Browser eye Root/Bodies/Body3 at '
 wait-log '^Visibility Root/Bodies/Body3: shown' 30
 wait-idle
 expect-view-point-pixel 20,28,20 nearer '${top}' '#ff0000'
-screenshot '${MITCAD_TEST_WORK}/decal-hidden.png'
 
 # 5. One undo step each.
 mark
@@ -158,5 +155,4 @@ wait-idle
 expect-undo-depth ${start} 2
 expect-view-point-pixel 35,20,20 nearer '#ff0000' '${top}'
 expect-view-point-pixel 42,20,20 nearer '${beside}' '#ff0000'
-screenshot '${MITCAD_TEST_WORK}/decal-cut.png'
 expect-never 'OCCT view event failed|Recompute failed|TestDriver: FAIL'

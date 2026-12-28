@@ -15,6 +15,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
 
 namespace mitcad::geometry::detail {
@@ -25,6 +26,16 @@ namespace mitcad::geometry::detail {
 // geometry; empty where the shape cannot be written (then nothing is kept
 // for it).
 std::string shape_bytes(const TopoDS_Shape& shape);
+
+// The bytes of a face alone (mitcad#7386): its surface, its wires, and its
+// edges' and vertices' tolerances, points and curves, in space and on this
+// surface, without the curves its edges have on the faces beside it and
+// those faces' surfaces, which shape_bytes writes too (of a reported ring
+// of wrapped copies nine tenths of the bytes, about a megabyte for each
+// face). So a face keeps its bytes when only its neighbour changes. For
+// what is asked of the face itself: its area, its centre, its box. Empty
+// where the face cannot be written.
+std::string face_bytes(const TopoDS_Face& face);
 
 // Values kept by the bytes of the shapes they belong to, for every thread,
 // the least recently used dropped beyond `entries` values or `bytes` bytes

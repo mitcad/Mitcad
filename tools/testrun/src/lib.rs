@@ -14,6 +14,9 @@ pub mod corpus;
 pub mod crash;
 pub mod crates;
 pub mod ctest;
+// What loads the file server's disks (mitcad#7575), beside the queue.
+#[cfg(unix)]
+pub mod disk_load;
 pub mod fingerprint;
 pub mod gate;
 pub mod macos_policy;

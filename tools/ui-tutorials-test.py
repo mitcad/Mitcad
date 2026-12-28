@@ -103,16 +103,28 @@ at once with reduced motion; Leave Tutorial visible in every place; the
 page never loaded again (its count of moves goes on); Leave Tutorial puts
 the pane back at the left, hidden.
 
-With resume (mitcad#2610, GitHub mitcad/Mitcad#758, a test of its own): the
-example's tutorial left after its sketch, and in a second run left during
-its Extrude (the panel then closed by the learner); each time Help >
-Tutorials... shows its card in progress (step 3, step 4 of 5), its Continue
-goes on in the design it was left in (no new design), the page offers the
-step that design is ready for (Extrude, never the distance of a closed
-panel), and the part is finished from there. After the first run's end,
-the page's Back to Tutorials leaves the tutorial and shows the list, where
-the card says Done; Start Again starts it at its first step in a design of
-its own, with no offer to continue.
+With hints (mitcad#2366, a test of its own): a tutorial of the test's own,
+in a run whose settings choose Alt + left to orbit: its page reads the
+learner's keys and navigation gestures, the mouse's and the trackpad's each
+on its own, and again after the scheme and a key changed while it runs
+(mitcad#2439). On a Browser-row step the page plays its demonstration over
+the row after its own delay; a click held back on the timeline reaches the
+page and starts the hint at once; the page stops it, and the learner's own
+click on the row through the playing hint completes the step. An orbit
+step's demonstration shows the configured gesture until Leave Tutorial ends
+it.
+
+With resume (mitcad#2610, GitHub mitcad/Mitcad#758, a test of its own), in
+one run: the example's tutorial left after its sketch, continued, and left
+again during its Extrude (the panel then closed by the learner); each time
+Help > Tutorials... shows its card in progress (step 3, step 4 of 5), its
+Continue goes on in the design it was left in (no new design), the page
+offers the step that design is ready for (Extrude, never the distance of a
+closed panel), and the part is finished from there. After its end, the
+page's Back to Tutorials leaves the tutorial and shows the list, where the
+card says Done; Start Again starts it at its first step in a design of its
+own, with no offer to continue. On Linux the run's many small files are in
+the temporary folder, not in the output folder (resume_files, mitcad#7525).
 
 With old-windows (mitcad#2802, GitHub mitcad/Mitcad#867, a test of its own on
 Windows): Windows' version as Chromium reads it given as Windows 8's
@@ -192,6 +204,7 @@ Usage: ui-tutorials-test.py <app> <cli> <output folder> [<Qt's bin> [<the built 
        ui-tutorials-test.py old-windows <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py unread-windows <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py placement <app> <cli> <output folder> [<Qt's bin> [<component>]]
+       ui-tutorials-test.py hints <app> <cli> <output folder> [<Qt's bin> [<component>]]
        ui-tutorials-test.py input-hint <app> <cli> <output folder> [<Qt's bin> [<component>]]
        ui-tutorials-test.py hold-commit <app> <cli> <output folder> [<Qt's bin> [<component>]]
        ui-tutorials-test.py reopen <app> <cli> <output folder> [<Qt's bin> [<component>]]
@@ -200,6 +213,7 @@ Usage: ui-tutorials-test.py <app> <cli> <output folder> [<Qt's bin> [<the built 
        ui-tutorials-test.py prepare <output folder> [<example>]   (the sources and the steps, for the macOS wrapper)
        ui-tutorials-test.py prepare-start-page <output folder> [<example>]   (the same for the Start page's runs)
        ui-tutorials-test.py verify <output folder>
+       ui-tutorials-test.py reading-themes <log>   (the theme the reading page logged, in the macOS wrapper's own run)
 <example> is the example tutorials repository's folder; by default
 docs/examples/tutorials of this checkout.
 """
@@ -213,6 +227,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import zipfile
 
@@ -233,7 +248,7 @@ EXAMPLE_RUN = "example"
 READING_TUTORIAL = "reading"
 READING_RUN = "reading"
 # The longest one run of the application may take, in seconds; the ctests'
-# TIMEOUTs (cmake/SelectionUiTests.cmake) leave room for all their runs at
+# TIMEOUTs (cmake/ui-tests/shared/ui-tutorials*.cmake) leave room for all their runs at
 # this length (three runs, the Start page's six), so that a run that hangs is
 # reported with its log rather than the whole test killed by CTest.
 RUN_TIMEOUT = 300
@@ -900,7 +915,7 @@ def workflow(source):
         "mark",
         "invoke-widget tutorialPage clickLink 'Outside page'",
         "expect-log '^Tutorial page: refused a page outside the tutorial.s folder: file:.*/outside/outside\\.html$' 60",
-        "sleep 1",
+        "sleep 500",
         "expect-no-log '^Tutorial page loaded: file:.*/outside/'",
         "expect-no-log '^Tutorial page says: outside '",
         "expect-no-log '^Tutorial bridge: '",
@@ -934,7 +949,7 @@ def workflow(source):
         "wait-idle",
         "mark",
         "command sketch.create",
-        "sleep 1",
+        "sleep 500",
         "expect-no-log '^Guide: command'",
         "key Escape",
         "wait-idle",
@@ -1342,9 +1357,11 @@ def settings_folder(directory):
 
 
 def run_app(app, directory, name, qt_bin=None, component=None, script=None, arguments=(), start_page="0",
-            extra_environment=None, settings=None, allow_unsandboxed=True, cwd=None, unelevated=False):
+            extra_environment=None, settings=None, allow_unsandboxed=True, cwd=None, unelevated=False,
+            files=None):
     """The application with the driver's steps (<name>.mitcad-ui unless
-    `script` is given), its sources and folders those of `directory`, the
+    `script` is given), its sources and folders those of `directory` (of
+    `files` when given, `directory` then only has the steps and the log), the
     Start page at launch by `start_page` (MITCAD_START_PAGE), the variables
     of `extra_environment` and its settings file `settings` (INI text) when
     given, the test's tutorials allowed without the browser's sandbox unless
@@ -1354,8 +1371,9 @@ def run_app(app, directory, name, qt_bin=None, component=None, script=None, argu
     fails, or when the browser started without logging its sandbox's state
     (mitcad#2679)."""
     script = script or directory / (name + ".mitcad-ui")
-    with settings_folder(directory) as temporary:
-        environment = environment_for(directory, temporary, qt_bin, component)
+    files = files or directory
+    with settings_folder(files) as temporary:
+        environment = environment_for(files, temporary, qt_bin, component)
         if not allow_unsandboxed:
             environment.pop("MITCAD_TEST_UNSANDBOXED_TUTORIALS", None)
         if settings:
@@ -1457,7 +1475,7 @@ def other_source_workflow(source, sandboxed):
             "focus-main",
             "expect-log '^Tutorials: trust answer: cancel$' 20",
             "expect-log '^Tutorial: two-steps not opened: its source is not trusted$' 20",
-            "sleep 1",
+            "sleep 500",
             "expect-no-log '^Tutorial: opened '",
             "expect-no-log '^Component browser: CEF '",
             # The next start: trusted after the warning, then it opens.
@@ -1718,7 +1736,7 @@ def old_windows_workflow(source, manifest):
         "button '^OK$'",
         "focus-main",
         "expect-log '^Tutorial: %s not opened: the web browser cannot start here$' 30" % EXAMPLE_TUTORIAL,
-        "sleep 1",
+        "sleep 500",
         "expect-no-log '^Tutorial: opened '",
         "expect-no-log '^Tutorial: starts in '",
         "expect-no-log '^Component browser: CEF '",
@@ -1729,7 +1747,7 @@ def old_windows_workflow(source, manifest):
         "focus-dialog '^Component from Web$' 30",
         "button '^OK$'",
         "focus-main",
-        "sleep 1",
+        "sleep 500",
         "expect-no-log '^Component browser: CEF '",
         # The user's design as it was, in its one window, and worked on.
         "expect-document-windows 1",
@@ -1809,7 +1827,7 @@ def unread_windows_workflow(source, manifest):
         "button '^OK$'",
         "focus-main",
         "expect-log '^Tutorial: %s not opened: the web browser cannot start here$' 30" % EXAMPLE_TUTORIAL,
-        "sleep 1",
+        "sleep 500",
         "expect-no-log 'older than Windows 10'",
         "expect-no-log '^Tutorial: opened '",
         "expect-no-log '^Component browser: CEF '",
@@ -1822,7 +1840,7 @@ def unread_windows_workflow(source, manifest):
         "focus-dialog '^Component from Web$' 30",
         "button '^OK$'",
         "focus-main",
-        "sleep 1",
+        "sleep 500",
         "expect-no-log 'older than Windows 10'",
         "expect-no-log '^Component browser: CEF '",
         "expect-document-windows 1",
@@ -2442,10 +2460,10 @@ def run_hints(app, cli, directory, qt_bin=None, component=None):
           "the orbit step's demonstration of Alt + left until Leave Tutorial")
 
 
-# The resume runs (mitcad#2610, GitHub mitcad/Mitcad#758): the example's
-# tutorial left after its sketch and left during its Extrude, each continued
-# from its card, in a run of its own.
-RESUME_RUNS = ("resume-sketch", "resume-extrude")
+# The resume run (mitcad#2610, GitHub mitcad/Mitcad#758): the example's
+# tutorial left after its sketch and again during its Extrude, each time
+# continued from its card.
+RESUME_RUN = "resume"
 
 
 def example_continue(manifest, left, offered):
@@ -2507,88 +2525,91 @@ def example_back_and_again(manifest):
     ]
 
 
-def resume_workflow(run, source, manifest):
-    """The driver's steps of a resume run:
-      resume-sketch: left after the sketch, at step 3 (Extrude); Continue
-        goes on in that design at Extrude, and the part is finished; then
-        Back to Tutorials, the card Done, and Start Again from step 1.
-      resume-extrude: left during Extrude, at step 4 with its panel open,
-        which the learner then closes; Continue goes on at Extrude again
-        (the panel closed), and the part is finished."""
+def resume_workflow(source, manifest):
+    """The driver's steps of the resume run, one lesson in one design:
+    left after the sketch, at step 3 (Extrude); Continue goes on in that
+    design at Extrude; left again during Extrude, at step 4 with its panel
+    open, which the learner then closes; Continue goes on at Extrude again
+    (the panel closed), and the part is finished; then Back to Tutorials,
+    the card Done, and Start Again from step 1."""
+    leave = ["mark", "command help.leave_tutorial"]
     lines = ["wait-idle"] + example_open(source, manifest) + example_first_step() + example_sketch_steps()
-    lines.append("expect-log '^Guide: step extrude started: target command solid\\.extrude, navigation free$' 20")
-    if run == "resume-sketch":
-        lines += [
-            "expect-log '^Tutorial: progress %s: in progress \\(step 3 of 5\\)$' 20" % EXAMPLE_TUTORIAL,
-            "mark",
-            "command help.leave_tutorial",
-            "expect-log '^Guide: step extrude left \\(leave\\)$' 20",
-            "expect-log '^Tutorial: pane closed$' 20",
-            "wait-idle",
-        ]
-        lines += example_continue(manifest, 3, "3, left at 3 \\(rectangle\\)")
-        lines += example_extrude_steps()
-        lines += example_back_and_again(manifest)
-    elif run == "resume-extrude":
-        lines += [
-            "mark",
-            "command solid.extrude",
-            "expect-log '^Command Extrude started' 20",
-            "expect-log '^Guide: step extrude done: the panel of solid\\.extrude opened$' 20",
-            "expect-log '^Guide: step distance started: target input distance, navigation free$' 20",
-            "expect-log '^Tutorial: progress %s: in progress \\(step 4 of 5\\)$' 20" % EXAMPLE_TUTORIAL,
-            "mark",
-            "command help.leave_tutorial",
-            "expect-log '^Guide: step distance left \\(leave\\)$' 20",
-            "expect-log '^Tutorial: pane closed$' 20",
-            "expect-widget-property guideCallout visible false",
-            # The learner closes the panel the lesson left open.
-            "key Escape",
-            "expect-log '^Command Extrude cancelled' 20",
-            "wait-idle",
-            "expect-model-bodies 0 0",
-        ]
-        lines += example_continue(manifest, 4, "3, left at 4 \\(rectangle\\)")
-        lines += example_extrude_steps()
-        lines += [
-            "mark",
-            "command help.leave_tutorial",
-            "expect-log '^Tutorial: pane closed$' 20",
-            "wait-idle",
-        ]
-    else:
-        raise RuntimeError("no resume run " + run)
+    lines += [
+        "expect-log '^Guide: step extrude started: target command solid\\.extrude, navigation free$' 20",
+        "expect-log '^Tutorial: progress %s: in progress \\(step 3 of 5\\)$' 20" % EXAMPLE_TUTORIAL,
+    ] + leave + [
+        "expect-log '^Guide: step extrude left \\(leave\\)$' 20",
+        "expect-log '^Tutorial: pane closed$' 20",
+        "wait-idle",
+    ]
+    lines += example_continue(manifest, 3, "3, left at 3 \\(rectangle\\)")
+    lines += [
+        "expect-log '^Guide: step extrude started: target command solid\\.extrude, navigation free$' 20",
+        "mark",
+        "command solid.extrude",
+        "expect-log '^Command Extrude started' 20",
+        "expect-log '^Guide: step extrude done: the panel of solid\\.extrude opened$' 20",
+        "expect-log '^Guide: step distance started: target input distance, navigation free$' 20",
+        "expect-log '^Tutorial: progress %s: in progress \\(step 4 of 5\\)$' 20" % EXAMPLE_TUTORIAL,
+    ] + leave + [
+        "expect-log '^Guide: step distance left \\(leave\\)$' 20",
+        "expect-log '^Tutorial: pane closed$' 20",
+        "expect-widget-property guideCallout visible false",
+        # The learner closes the panel the lesson left open.
+        "key Escape",
+        "expect-log '^Command Extrude cancelled' 20",
+        "wait-idle",
+        "expect-model-bodies 0 0",
+    ]
+    lines += example_continue(manifest, 4, "3, left at 4 \\(rectangle\\)")
+    lines += example_extrude_steps()
+    lines += example_back_and_again(manifest)
     return "\n".join(lines + ["quit"]) + "\n"
 
 
-def prepare_resume(directory, example=None):
-    """The resume runs (mitcad#2610): the example's repository as the
-    source (source/), the driver's steps of each run (<run>.mitcad-ui) and a
-    folder of its own for each, after what an earlier run left is removed."""
-    directory = Path(directory).resolve()
-    directory.mkdir(parents=True, exist_ok=True)
-    for name in ["source"] + [run for run in RESUME_RUNS] + [run + ".mitcad-ui" for run in RESUME_RUNS]:
-        remove(directory / name)
-    prepare_example(directory / "source", example)
-    manifest = json.loads((directory / "source" / "course" / "tutorials" / EXAMPLE_TUTORIAL / "tutorial.json")
+@contextlib.contextmanager
+def resume_files(directory):
+    """The folder of the resume run's many small files (the source's git
+    repositories, the browser's profile, the cache and the installed
+    tutorials: over 600 files). On Linux one in the temporary folder, gone
+    after the run: a node of the test cluster reaches the build tree over
+    the network, where making and removing them took seconds whenever the
+    network was busy (mitcad#7525). Elsewhere `directory`, on the machine's
+    own disk (and see settings_folder for Windows' temporary folders)."""
+    if sys.platform != "linux":
+        yield directory
+        return
+    with tempfile.TemporaryDirectory(prefix="mitcad-tutorials-resume-", ignore_cleanup_errors=True) as temporary:
+        yield Path(temporary).resolve()
+
+
+def prepare_resume(directory, files, example=None):
+    """The resume run (mitcad#2610): the example's repository as the source
+    (source/ in `files`), the driver's steps (resume.mitcad-ui in
+    `directory`) and the run's own folder in `files`, after what an earlier
+    run left is removed."""
+    for path in (directory / "source", directory / RESUME_RUN, directory / (RESUME_RUN + ".mitcad-ui")):
+        remove(path)
+    prepare_example(files / "source", example)
+    manifest = json.loads((files / "source" / "course" / "tutorials" / EXAMPLE_TUTORIAL / "tutorial.json")
                           .read_text(encoding="utf-8"))
-    source = (directory / "source" / "source.git").as_posix()
-    for run in RESUME_RUNS:
-        (directory / (run + ".mitcad-ui")).write_text(resume_workflow(run, source, manifest), encoding="utf-8")
-        (directory / run).mkdir()
-    return directory
+    source = (files / "source" / "source.git").as_posix()
+    (directory / (RESUME_RUN + ".mitcad-ui")).write_text(resume_workflow(source, manifest), encoding="utf-8")
+    (files / RESUME_RUN).mkdir()
 
 
 def run_resume(app, cli, directory, qt_bin=None, component=None, example=None):
-    """The example's tutorial left and continued (mitcad#2610), each case
-    in a run of its own."""
+    """The example's tutorial left twice and continued (mitcad#2610), in one
+    run of the application; its steps and its log stay in `directory`."""
     del cli  # the same arguments as the other UI tests; nothing to build here
-    directory = prepare_resume(directory, example)
-    for run in RESUME_RUNS:
-        run_app(app, directory / run, run, qt_bin, component, script=directory / (run + ".mitcad-ui"))
-    print("PASS: Tutorials continued: the example left after its sketch and during its Extrude, each continued "
-          "from its card in the design it was left in at Extrude and finished; Back to Tutorials shows its card "
-          "Done, and Start Again starts it from its first step in a design of its own")
+    directory = Path(directory).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    with resume_files(directory) as files:
+        prepare_resume(directory, files, example)
+        run_app(app, directory, RESUME_RUN, qt_bin, component, files=files / RESUME_RUN)
+    print("PASS: Tutorials continued: the example left after its sketch and again during its Extrude, each time "
+          "continued from its card in the design it was left in at Extrude, and finished; Back to Tutorials shows "
+          "its card Done, and Start Again starts it from its first step in a design of its own")
 
 
 # The input hint's runs (mitcad#3841, follow-up of mitcad#3801): a page's

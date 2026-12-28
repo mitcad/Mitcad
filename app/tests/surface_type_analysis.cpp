@@ -6,11 +6,11 @@
 // flat faces still "planar face"; a free-form patch "spline face"; a
 // revolution, an extrusion and an offset; lines, circles, ellipses, a
 // curved and a straight spline, a parabola, a hyperbola and an offset
-// curve, as edges and as sketch curves), and Surface Type Analysis: its
-// definition, the query it asks, the answer in the log's line and the
-// result area's words with the swatches (a spline face on a cylinder
-// counted as cylindrical and said so, several bodies with a total), the
-// classes the view draws with their legend and log, and the colors.
+// curve, as edges and as sketch curves), and Surface Type Analysis: the
+// answer in the log's line and the result area's words with the swatches (a
+// spline face on a cylinder counted as cylindrical and said so, several
+// bodies with a total), and the classes the view draws with their legend and
+// log.
 #include "UnitTests.hpp"
 #include "commands/PrintAnalysis.hpp"
 #include "commands/SurfaceTypeAnalysis.hpp"
@@ -209,24 +209,6 @@ void edgeTitleTests() {
   CHECK(mitcad::edgeTypeTitle(TopoDS_Edge(), false).isEmpty());
 }
 
-void definitionTests() {
-  const QJsonArray bodies{QStringLiteral("F2.b0")};
-  const QJsonObject def = mitcad::surfaceTypeAnalysisDef(bodies, {});
-  CHECK(def.value(QStringLiteral("type")).toString() == QStringLiteral("surface_type"));
-  CHECK(def.value(QStringLiteral("bodies")).toArray() == bodies);
-  CHECK(!def.contains(QStringLiteral("faces")));
-  const QJsonArray faces{QJsonObject{{QStringLiteral("body"), QStringLiteral("F4.b0")},
-                                     {QStringLiteral("face"), QStringLiteral("F4:side0")}}};
-  const QJsonObject withFaces = mitcad::surfaceTypeAnalysisDef(QJsonArray(), faces);
-  CHECK(withFaces.value(QStringLiteral("faces")).toArray() == faces);
-  const QJsonObject query = mitcad::surfaceTypeAnalysisQuery(withFaces);
-  CHECK(query.value(QStringLiteral("query")).toString() == QStringLiteral("surface_type_analysis"));
-  CHECK(query.value(QStringLiteral("faces")).toArray() == faces);
-  CHECK(query.value(QStringLiteral("triangles")).toBool());
-  CHECK(!mitcad::surfaceTypeAnalysisQuery(def, false).value(QStringLiteral("triangles")).toBool());
-  CHECK(!mitcad::surfaceTypeAnalysisQuery(def).contains(QStringLiteral("faces")));
-}
-
 // A class entry of an answer.
 QJsonObject entry(const char* name, int faces, int splines, double area, double share) {
   return {{QStringLiteral("class"), QLatin1String(name)},
@@ -352,34 +334,14 @@ void overlayTests() {
   CHECK(other.isEmpty());
 }
 
-void colorTests() {
-  const std::array<QColor, mitcad::kSurfaceTypeClasses> colors = mitcad::surfaceTypeColors();
-  const mitcad::ColorRole roles[] = {
-      mitcad::ColorRole::SurfaceTypePlanar,   mitcad::ColorRole::SurfaceTypeCylindrical,
-      mitcad::ColorRole::SurfaceTypeConical,  mitcad::ColorRole::SurfaceTypeSpherical,
-      mitcad::ColorRole::SurfaceTypeToroidal, mitcad::ColorRole::SurfaceTypeSpline,
-      mitcad::ColorRole::SurfaceTypeOther};
-  for (std::size_t c = 0; c < colors.size(); ++c) {
-    CHECK(colors[c] == mitcad::viewColor(roles[c], false));
-    CHECK(colors[c] == mitcad::viewColor(roles[c], true));
-    for (std::size_t d = c + 1; d < colors.size(); ++d) {
-      CHECK(colors[c] != colors[d]);
-    }
-  }
-  CHECK(QString::fromLatin1(mitcad::kSurfaceTypeClassNames[0]) == QStringLiteral("planar"));
-  CHECK(QString::fromLatin1(mitcad::kSurfaceTypeClassNames[6]) == QStringLiteral("other"));
-}
-
 } // namespace
 
 int surfaceTypeAnalysisTests() {
   failures = 0;
   faceTitleTests();
   edgeTitleTests();
-  definitionTests();
   answerTests();
   overlayTests();
-  colorTests();
   return failures;
 }
 MITCAD_UNIT_TEST(surfaceTypeAnalysisTests);

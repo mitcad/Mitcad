@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Tool Library… (CamToolLibraryDialog.hpp).
 #include "CamToolLibraryDialog.hpp"
+#include "CamLibraryItems.hpp"
+#include "CamLibraryPanel.hpp"
 #include "CamMachinesShared.hpp"
 #include "CamToolEditor.hpp"
+#include "ToolTargets.hpp"
 
 #include <algorithm>
 #include <exception>
@@ -33,11 +36,14 @@
 #include <QMap>
 #include <QMenu>
 #include <QMessageBox>
+#include <QCheckBox>
+#include <QGridLayout>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QToolButton>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSignalBlocker>
-#include <QSplitter>
 #include <QStackedWidget>
 #include <QComboBox>
 #include <QTimer>
@@ -49,9 +55,11 @@
 #include "../framework/LengthUnits.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PanelTree.hpp"
+#include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
 #include "../framework/InputTurn.hpp"
 #include "../mcp/LogNames.hpp"
+#include "../print/LibraryChangesBar.hpp"
 
 namespace mitcad {
 
@@ -64,19 +72,24 @@ QString toolsMime() { return QStringLiteral("application/x-mitcad-cam-tools"); }
 
 namespace {
 
-// The tree's nodes.
-constexpr int kNodeKind = Qt::UserRole;
-constexpr int kNodeLibrary = Qt::UserRole + 1;
-constexpr int kNodeId = Qt::UserRole + 2;
 // The table's rows: their index in m_rows (column 0), the value a column
 // sorts by (kSortRole, CamMachinesShared.hpp) and the tool's kind.
 constexpr int kRowIndex = Qt::UserRole;
+constexpr int kChangedRole = Qt::UserRole + 11; // the tool changes values of what it follows
 
 enum Column { ColNumber, ColName, ColKind, ColDiameter, ColFlutes, ColFluteLength, ColStickOut, ColMaterial, ColStatus };
 
 QString tr(const char* text) { return QCoreApplication::translate("mitcad", text); }
 
-QString fieldLabel(const QString& field) {
+// A field's name; of a tool of `kind`, a lathe tool's sizes as Edit Tool
+// names them.
+QString fieldLabel(const QString& field, const QString& kind = QString()) {
+  if (latheKinds().contains(kind)) {
+    const SizeNames names = sizeNames({kind});
+    if (field == QStringLiteral("diameter")) return names.diameter;
+    if (field == QStringLiteral("flute_length")) return names.fluteLength;
+    if (field == QStringLiteral("length")) return names.length;
+  }
   static const QList<std::pair<const char*, const char*>> labels = {
       {"name", QT_TRANSLATE_NOOP("mitcad::CamToolLibraryDialog", "Name")},
       {"shape", QT_TRANSLATE_NOOP("mitcad::CamToolLibraryDialog", "Kind")},
@@ -91,6 +104,7 @@ QString fieldLabel(const QString& field) {
       {"length", QT_TRANSLATE_NOOP("mitcad::CamToolLibraryDialog", "Stick-Out")},
       {"cutting", QT_TRANSLATE_NOOP("mitcad::CamToolLibraryDialog", "Speeds and Feeds")},
       {"insert", QT_TRANSLATE_NOOP("mitcad::CamToolLibraryDialog", "Insert")},
+      {"min_bore", QT_TRANSLATE_NOOP("mitcad::CamToolLibraryDialog", "Smallest Bore")},
       {"other", QT_TRANSLATE_NOOP("mitcad::CamToolLibraryDialog", "Other Values")}};
   for (const auto& [key, label] : labels) {
     if (field == QLatin1String(key)) {
@@ -227,46 +241,17 @@ CamToolLibraryDialog::CamToolLibraryDialog(CamMachinesDialog::Host host, QWidget
   setWindowTitle(tr("Tool Library"));
   resize(1120, 700);
 
-  auto* splitter = new QSplitter(Qt::Horizontal);
-  splitter->setChildrenCollapsible(false);
-
-  // The tree: standard libraries, tool cribs, the design's machines.
-  auto* left = new QWidget;
-  auto* leftLayout = new QVBoxLayout(left);
-  leftLayout->setContentsMargins(0, 0, 0, 0);
-  m_tree = new QTreeWidget;
-  m_tree->setObjectName(QStringLiteral("camToolLibraryTree"));
-  panel::setCompactIndentation(m_tree, panel::Indent::GroupedList);
-  m_tree->setHeaderHidden(true);
-  m_tree->setAcceptDrops(true);
-  m_tree->viewport()->installEventFilter(this);
-  leftLayout->addWidget(m_tree, 1);
-  auto* libraryButtons = new QHBoxLayout;
-  m_newLibrary = new QPushButton(tr("New Library…"));
-  m_newLibrary->setObjectName(QStringLiteral("camToolLibraryNew"));
-  m_newLibrary->setToolTip(tr("Makes an empty standard library in your library folder or the project's"));
-  m_renameLibrary = new QPushButton(tr("Rename…"));
-  m_renameLibrary->setObjectName(QStringLiteral("camToolLibraryRename"));
-  m_deleteLibrary = new QPushButton(tr("Delete"));
-  m_deleteLibrary->setObjectName(QStringLiteral("camToolLibraryDelete"));
-  m_deleteLibrary->setToolTip(tr("Deletes the standard library; tool cribs keep the tools they took from it"));
-  libraryButtons->addWidget(m_newLibrary);
-  libraryButtons->addWidget(m_renameLibrary);
-  libraryButtons->addWidget(m_deleteLibrary);
-  leftLayout->addLayout(libraryButtons);
-  // Getting started: the cribs' tools into a library, tools from a file.
-  auto* helperButtons = new QHBoxLayout;
   m_fromCribs = new QPushButton(tr("Build from Cribs…"));
   m_fromCribs->setObjectName(QStringLiteral("camToolLibraryFromCribs"));
   m_fromCribs->setToolTip(
       tr("Makes library tools of your machines' tools, each once, and links them; nothing cuts differently"));
   m_importTools = new QPushButton(tr("Import Tools…"));
   m_importTools->setObjectName(QStringLiteral("camToolLibraryImport"));
-  m_importTools->setToolTip(tr("Adds a file's tools (JSON, a .tools file, a tools or machine file) to the library shown"));
-  helperButtons->addWidget(m_fromCribs);
-  helperButtons->addWidget(m_importTools);
-  leftLayout->addLayout(helperButtons);
-  splitter->addWidget(left);
+  m_importTools->setToolTip(tr("Adds the tools of a JSON, .tools, tools or machine file to the library shown"));
+  m_defaultTools = new QPushButton;
+  m_defaultTools->setObjectName(QStringLiteral("camToolLibraryDefaults"));
+  m_defaultTools->setToolTip(tr("Shows MitCad's default tools this library does not have yet, and adds those you tick"));
+  m_defaultTools->hide();
 
   // The node's tools.
   auto* right = new QWidget;
@@ -274,9 +259,7 @@ CamToolLibraryDialog::CamToolLibraryDialog(CamMachinesDialog::Host host, QWidget
   rightLayout->setContentsMargins(0, 0, 0, 0);
   m_heading = new QLabel;
   m_heading->setObjectName(QStringLiteral("camToolLibraryHeading"));
-  QFont bold = m_heading->font();
-  bold.setBold(true);
-  m_heading->setFont(bold);
+  m_heading->setWordWrap(true);
   rightLayout->addWidget(m_heading);
   auto* filters = new QHBoxLayout;
   m_kindFilter = new QComboBox;
@@ -289,6 +272,9 @@ CamToolLibraryDialog::CamToolLibraryDialog(CamMachinesDialog::Host host, QWidget
   filters->addWidget(new QLabel(tr("Kind")));
   filters->addWidget(m_kindFilter);
   filters->addWidget(m_search, 1);
+  m_changedOnly = makeChangedOnlyBox();
+  m_changedOnly->setToolTip(tr("Shows only the tools and the values that differ from what they follow"));
+  filters->addWidget(m_changedOnly);
   filters->addWidget(m_count);
   rightLayout->addLayout(filters);
   m_table = new QTreeWidget;
@@ -321,6 +307,10 @@ CamToolLibraryDialog::CamToolLibraryDialog(CamMachinesDialog::Host host, QWidget
   m_table->setColumnWidth(ColKind, 140);
   m_table->setColumnWidth(ColMaterial, 80);
   m_table->setColumnWidth(ColStatus, 200);
+  for (int column = 0; column < m_table->columnCount(); ++column) {
+    // Never less than the heading with its sort arrow.
+    m_table->setColumnWidth(column, std::max(m_table->columnWidth(column), m_table->header()->sectionSizeHint(column)));
+  }
   rightLayout->addWidget(m_table, 3);
   auto* lower = new QHBoxLayout;
   m_pictures = new QStackedWidget;
@@ -335,8 +325,30 @@ CamToolLibraryDialog::CamToolLibraryDialog(CamMachinesDialog::Host host, QWidget
   m_details->setAlignment(Qt::AlignTop | Qt::AlignLeft);
   m_details->setTextInteractionFlags(Qt::TextSelectableByMouse);
   lower->addWidget(m_pictures);
-  lower->addWidget(m_details, 1);
-  rightLayout->addLayout(lower, 1);
+  // The tool's values beside its picture, and what follows of them.
+  auto* valueBox = new QVBoxLayout;
+  m_changesBar = new LibraryChangesBar;
+  m_changesBar->resetAll()->setToolTip(tr("Gives every changed value of the tool back"));
+  valueBox->addWidget(m_changesBar);
+  m_values = new QWidget;
+  m_values->setObjectName(QStringLiteral("camToolValues"));
+  m_valueGrid = new QGridLayout;
+  m_valueGrid->setContentsMargins(0, 0, 0, 0);
+  m_valueGrid->setVerticalSpacing(2);
+  m_valueGrid->setColumnStretch(1, 1);
+  auto* valuesBox = new QVBoxLayout(m_values);
+  valuesBox->setContentsMargins(0, 0, 0, 0);
+  valuesBox->addLayout(m_valueGrid);
+  valuesBox->addStretch(1);
+  auto* scroll = new QScrollArea;
+  scroll->setWidgetResizable(true);
+  scroll->setFrameShape(QFrame::NoFrame);
+  scroll->setMinimumHeight(140);
+  scroll->setWidget(m_values);
+  valueBox->addWidget(scroll, 1);
+  valueBox->addWidget(m_details);
+  lower->addLayout(valueBox, 1);
+  rightLayout->addLayout(lower, 2);
 
   auto* buttons = new QHBoxLayout;
   const auto button = [&buttons](const char* name, const QString& text, const QString& tip) {
@@ -358,10 +370,6 @@ CamToolLibraryDialog::CamToolLibraryDialog(CamMachinesDialog::Host host, QWidget
   m_addToCrib->setMenu(m_addMenu);
   m_update = button("camToolLibraryUpdate", tr("Update from Library…"),
                     tr("Shows what changed in the library tools and updates the crib when you agree"));
-  m_back = button("camToolLibraryBack", tr("Back to Library Value"),
-                  tr("Gives a value the tool keeps as its own back to its library tool"));
-  m_backMenu = new QMenu(m_back);
-  m_back->setMenu(m_backMenu);
   m_remove = button("camToolLibraryRemove", tr("Remove from Crib"), tr("Takes the selected tools out of the crib"));
   m_updateDesign = button("camToolLibraryUpdateDesign", tr("Update from Crib…"),
                           tr("Shows what changed in the crib and updates the design's tools when you agree"));
@@ -378,13 +386,61 @@ CamToolLibraryDialog::CamToolLibraryDialog(CamMachinesDialog::Host host, QWidget
   m_status->setObjectName(QStringLiteral("camToolLibraryStatus"));
   m_status->setWordWrap(true);
   rightLayout->addWidget(m_status);
-  splitter->addWidget(right);
-  splitter->setStretchFactor(1, 1);
-  splitter->setSizes({260, 860});
+
+  CamLibraryKind kind;
+  kind.log = QStringLiteral("CNC Tools");
+  kind.names = QStringLiteral("camTools");
+  kind.listName = QStringLiteral("camToolLibraryTree");
+  kind.search = tr("Search libraries and machines");
+  kind.byPlace = tr("Tool libraries and tool cribs by place");
+  kind.nothing = tr("Choose a standard library, a tool crib or a machine of the design.");
+  kind.newLabel = tr("New Library…");
+  kind.newTip = tr("Makes an empty standard library in your library or the project's");
+  m_items = new CamLibraryPanel(m_host, kind, right);
+  m_items->places = camlibrary::placesOf(m_host, true, true);
+  m_items->read = [this] {
+    // The rows the tab works on are the list's own: read once.
+    const QVector<LibraryItem> items = camlibrary::tools(m_host);
+    m_libraries = QJsonArray();
+    m_cribs = QJsonArray();
+    m_designMachines = QJsonArray();
+    for (const LibraryItem& item : items) {
+      if (item.kind == QStringLiteral("tool_library")) {
+        m_libraries.append(item.row);
+      } else if (item.library.isEmpty()) {
+        m_designMachines.append(item.row);
+      } else if (!item.readOnly) {
+        m_cribs.append(item.row);
+      }
+    }
+    return items;
+  };
+  // A machine is made, named, copied and deleted in the Machines tab.
+  m_items->elsewhere = [](const LibraryItem& item) { return item.kind == QStringLiteral("crib"); };
+  m_items->targets = [this](const LibraryItem& item) {
+    QStringList to;
+    if (item.kind == QStringLiteral("tool_library")) {
+      to = writablePlaces(false, !m_host.projectFolder.isEmpty());
+      to.removeAll(item.place);
+    }
+    return to;
+  };
+  m_items->renameItem = [this](const LibraryItem& item, const QString& name) {
+    renameLibrary(item.library, item.id, name);
+    return true;
+  };
+  m_items->newItem = [this](QPushButton* anchor) { newLibrary(anchor); };
+  m_items->addButton(m_fromCribs);
+  m_items->addButton(m_importTools);
+  m_items->addButton(m_defaultTools);
+  m_items->list()->setAcceptDrops(true);
+  m_items->list()->viewport()->setAcceptDrops(true);
+  m_items->list()->viewport()->installEventFilter(this);
 
   auto* close = new QDialogButtonBox(QDialogButtonBox::Close);
   auto* layout = new QVBoxLayout(this);
-  layout->addWidget(splitter, 1);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->addWidget(m_items, 1);
   layout->addWidget(close);
 
   connect(close, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -393,7 +449,14 @@ CamToolLibraryDialog::CamToolLibraryDialog(CamMachinesDialog::Host host, QWidget
     b->setAutoDefault(false);
     b->setDefault(false);
   }
-  connect(m_tree, &QTreeWidget::currentItemChanged, this, [this] { showNode(); });
+  connect(m_items, &CamLibraryPanel::shown, this, [this] { showNode(); });
+  connect(m_changedOnly, &QCheckBox::toggled, this, [this](bool on) {
+    qInfo().noquote() << QStringLiteral("CNC Tools changed only: %1").arg(on ? QStringLiteral("on") : QStringLiteral("off"));
+    filterTools();
+    showDetails();
+    updateButtons();
+  });
+  connect(m_changesBar->resetAll(), &QPushButton::clicked, this, [this] { resetValue(QString()); });
   connect(m_table, &QTreeWidget::itemSelectionChanged, this, [this] {
     showDetails();
     updateButtons();
@@ -409,11 +472,9 @@ CamToolLibraryDialog::CamToolLibraryDialog(CamMachinesDialog::Host host, QWidget
   });
   connect(m_kindFilter, &QComboBox::currentIndexChanged, this, [this] { filterTools(); });
   connect(m_search, &QLineEdit::textChanged, this, [this] { filterTools(); });
-  connect(m_newLibrary, &QPushButton::clicked, this, [this] { newLibrary(); });
-  connect(m_renameLibrary, &QPushButton::clicked, this, [this] { renameLibrary(); });
-  connect(m_deleteLibrary, &QPushButton::clicked, this, [this] { deleteLibrary(); });
   connect(m_fromCribs, &QPushButton::clicked, this, [this] { buildFromCribs(); });
   connect(m_importTools, &QPushButton::clicked, this, [this] { importTools(); });
+  connect(m_defaultTools, &QPushButton::clicked, this, [this] { addDefaultTools(); });
   connect(m_newTool, &QPushButton::clicked, this, [this] { newTool(); });
   connect(m_editTool, &QPushButton::clicked, this, [this] {
     if (m_shown.kind == QStringLiteral("library")) {
@@ -428,11 +489,8 @@ CamToolLibraryDialog::CamToolLibraryDialog(CamMachinesDialog::Host host, QWidget
   connect(m_deleteTool, &QPushButton::clicked, this, [this] { deleteTools(); });
   connect(m_addMenu, &QMenu::aboutToShow, this, [this] { fillAddMenu(); });
   connect(m_update, &QPushButton::clicked, this, [this] { updateFromLibrary(); });
-  connect(m_backMenu, &QMenu::aboutToShow, this, [this] { fillBackMenu(); });
   connect(m_remove, &QPushButton::clicked, this, [this] { removeFromCrib(); });
   connect(m_updateDesign, &QPushButton::clicked, this, [this] { updateDesign(); });
-
-  refresh();
 }
 
 // ---------------------------------------------------------------------------
@@ -446,7 +504,7 @@ QJsonObject CamToolLibraryDialog::ask(QJsonObject query, bool withProject) const
     return m_host.query(query).toObject();
   } catch (const std::exception& e) {
     qInfo().noquote() << QStringLiteral("CAM tool library: %1 not read: %2")
-                             .arg(query.value(QStringLiteral("query")).toString(), QString::fromUtf8(e.what()));
+                             .arg(query.value(QStringLiteral("query")).toString(), logname::text(QString::fromUtf8(e.what())));
     return {};
   }
 }
@@ -460,33 +518,29 @@ QJsonObject CamToolLibraryDialog::inPlace(QJsonObject object, const QString& lib
 }
 
 void CamToolLibraryDialog::refresh() {
-  const Node keep = m_shown.kind.isEmpty() ? currentNode() : m_shown;
-  m_libraries = ask({{QStringLiteral("query"), QStringLiteral("cam_tool_libraries")}}, true)
-                    .value(QStringLiteral("libraries"))
-                    .toArray();
-  m_cribs = QJsonArray();
-  for (const QJsonValue& value : ask({{QStringLiteral("query"), QStringLiteral("cam_library")}}, true)
-                                     .value(QStringLiteral("machines"))
-                                     .toArray()) {
-    const QString library = text(value.toObject(), "library");
-    if (library == QStringLiteral("user") || library == QStringLiteral("project")) {
-      m_cribs.append(value);
-    }
+  if (!m_shown.kind.isEmpty()) {
+    const bool library = m_shown.kind == QStringLiteral("library");
+    const QString place = m_shown.library.isEmpty()                    ? QStringLiteral("design")
+                          : m_shown.library == QStringLiteral("examples") ? QStringLiteral("mitcad")
+                                                                          : m_shown.library;
+    m_items->prefer(place + QLatin1Char('/') + m_shown.id,
+                    library ? QStringLiteral("tool_library") : QStringLiteral("crib"));
   }
-  m_designMachines = m_host.design ? ask({{QStringLiteral("query"), QStringLiteral("cam_machines")}}, false)
-                                         .value(QStringLiteral("machines"))
-                                         .toArray()
-                                   : QJsonArray();
-  fillTree(keep);
+  m_items->refresh();
+  if (m_items->current() == nullptr) {
+    m_items->selectFirst({QStringLiteral("design"), QStringLiteral("project"), QStringLiteral("user")});
+  }
 }
 
 CamToolLibraryDialog::Node CamToolLibraryDialog::currentNode() const {
-  const QTreeWidgetItem* item = m_tree->currentItem();
+  const LibraryItem* item = m_items->current();
   if (item == nullptr) {
     return {};
   }
-  return {item->data(0, kNodeKind).toString(), item->data(0, kNodeLibrary).toString(),
-          item->data(0, kNodeId).toString()};
+  return {item->kind == QStringLiteral("tool_library") ? QStringLiteral("library")
+          : item->library.isEmpty()                    ? QStringLiteral("design")
+                                                       : QStringLiteral("crib"),
+          item->library, item->id};
 }
 
 QJsonObject CamToolLibraryDialog::libraryJson(const QString& library, const QString& id) const {
@@ -514,72 +568,6 @@ QString CamToolLibraryDialog::cribName(const QString& library, const QString& id
   return id;
 }
 
-void CamToolLibraryDialog::fillTree(const Node& keep) {
-  const QSignalBlocker blocker(m_tree);
-  m_tree->clear();
-  const auto heading = [this](const QString& label) {
-    auto* item = new QTreeWidgetItem(m_tree, {label});
-    QFont font = item->font(0);
-    font.setBold(true);
-    item->setFont(0, font);
-    item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-    return item;
-  };
-  const auto place = [](const QString& library) {
-    return library == QStringLiteral("project") ? QStringLiteral("  (%1)").arg(tr("this project")) : QString();
-  };
-  QTreeWidgetItem* select = nullptr;
-  QTreeWidgetItem* first = nullptr;
-  const auto add = [&](QTreeWidgetItem* parent, const QString& label, const Node& node, const QString& tip) {
-    auto* item = new QTreeWidgetItem(parent, {label});
-    item->setData(0, kNodeKind, node.kind);
-    item->setData(0, kNodeLibrary, node.library);
-    item->setData(0, kNodeId, node.id);
-    item->setToolTip(0, tip);
-    if (node.kind == keep.kind && node.library == keep.library && node.id == keep.id) {
-      select = item;
-    }
-    if (first == nullptr) {
-      first = item;
-    }
-  };
-  QTreeWidgetItem* standard = heading(tr("Standard Libraries"));
-  for (const QJsonValue& value : m_libraries) {
-    const QJsonObject entry = value.toObject();
-    add(standard,
-        QStringLiteral("%1%2").arg(text(entry, "name"), place(text(entry, "library"))),
-        {QStringLiteral("library"), text(entry, "library"), text(entry, "id")},
-        tr("%1 tools, version %2\n%3")
-            .arg(entry.value(QStringLiteral("tools")).toArray().size())
-            .arg(entry.value(QStringLiteral("version")).toInt())
-            .arg(text(entry, "path")));
-  }
-  QTreeWidgetItem* cribs = heading(tr("Tool Cribs"));
-  for (const QJsonValue& value : m_cribs) {
-    const QJsonObject entry = value.toObject();
-    add(cribs,
-        QStringLiteral("%1%2").arg(text(entry, "name").isEmpty() ? text(entry, "id") : text(entry, "name"),
-                                   place(text(entry, "library"))),
-        {QStringLiteral("crib"), text(entry, "library"), text(entry, "id")},
-        tr("%1 tools, version %2\n%3")
-            .arg(entry.value(QStringLiteral("tools")).toInt())
-            .arg(entry.value(QStringLiteral("version")).toInt())
-            .arg(text(entry, "path")));
-  }
-  if (m_host.design) {
-    QTreeWidgetItem* design = heading(tr("This Design"));
-    for (const QJsonValue& value : m_designMachines) {
-      const QJsonObject machine = value.toObject();
-      const QString name = text(machine.value(QStringLiteral("machine")).toObject(), "name");
-      add(design, name.isEmpty() ? text(machine, "id") : name, {QStringLiteral("design"), QString(), text(machine, "id")},
-          tr("The design's copy of the machine and its tools"));
-    }
-  }
-  m_tree->expandAll();
-  m_tree->setCurrentItem(select != nullptr ? select : (first != nullptr ? first : standard));
-  showNode();
-}
-
 void CamToolLibraryDialog::showNode() {
   const Node node = currentNode();
   const bool switched = node.kind != m_shown.kind || node.library != m_shown.library || node.id != m_shown.id;
@@ -592,10 +580,10 @@ void CamToolLibraryDialog::showNode() {
   m_cribMachine = QJsonObject();
   m_cribVersion = 0;
   m_cribLathe = false;
+  m_designCrib = QJsonObject();
   if (node.kind == QStringLiteral("library")) {
     const QJsonObject entry = libraryJson(node.library, node.id);
-    m_heading->setText(tr("%1: a standard library, %2 tools").arg(text(entry, "name")).arg(
-        entry.value(QStringLiteral("tools")).toArray().size()));
+    m_heading->setText(tr("A standard library: tools without numbers, for any machine's crib."));
     for (const QJsonValue& value : entry.value(QStringLiteral("tools")).toArray()) {
       m_rows.append(value);
     }
@@ -620,7 +608,8 @@ void CamToolLibraryDialog::showNode() {
       m_rows.append(QJsonObject{{QStringLiteral("tool"), tool},
                                 {QStringLiteral("change"), byNumber.value(tool.value(QStringLiteral("number")).toInt())}});
     }
-    m_heading->setText(tr("%1: the machine's tool crib, %2 tools").arg(cribName(node.library, node.id)).arg(m_rows.size()));
+    m_heading->setText(tr("The machine's tool crib: its numbered tools, compared with the standard libraries they "
+                          "came from."));
   } else if (node.kind == QStringLiteral("design")) {
     QJsonObject machine;
     for (const QJsonValue& value : m_designMachines) {
@@ -640,17 +629,15 @@ void CamToolLibraryDialog::showNode() {
       m_rows.append(QJsonObject{{QStringLiteral("tool"), tool},
                                 {QStringLiteral("change"), byNumber.value(tool.value(QStringLiteral("number")).toInt())}});
     }
-    const QJsonObject crib = changes.value(QStringLiteral("crib")).toObject();
-    const QString name = text(machine.value(QStringLiteral("machine")).toObject(), "name");
-    m_heading->setText(crib.isEmpty()
-                           ? tr("%1: this design's own tools (Edit Tool changes them here only); its library machine "
-                                "is not there to compare with")
-                                 .arg(name)
-                           : tr("%1: this design's own tools (Edit Tool changes them here only), compared with the "
-                                "crib %2")
-                                 .arg(name, cribName(text(crib, "library"), text(crib, "id"))));
+    m_designCrib = changes.value(QStringLiteral("crib")).toObject();
+    m_heading->setText(m_designCrib.isEmpty()
+                           ? tr("This design's own tools (Edit Tool changes them here only); the machine they came "
+                                "from is not there to compare with.")
+                           : tr("This design's own tools (Edit Tool changes them here only), compared with the crib "
+                                "of %1.")
+                                 .arg(cribName(text(m_designCrib, "library"), text(m_designCrib, "id"))));
   } else {
-    m_heading->setText(tr("Choose a standard library, a tool crib or a machine of the design."));
+    m_heading->clear();
   }
   if (switched) {
     qInfo().noquote() << QStringLiteral("CAM tool library shows: %1 %2 %3, %4 tools")
@@ -662,7 +649,6 @@ void CamToolLibraryDialog::showNode() {
 
 void CamToolLibraryDialog::fillTable() {
   const bool library = m_shown.kind == QStringLiteral("library");
-  const bool design = m_shown.kind == QStringLiteral("design");
   {
     const QSignalBlocker blocker(m_table);
     m_table->setSortingEnabled(false);
@@ -670,6 +656,8 @@ void CamToolLibraryDialog::fillTable() {
     m_table->headerItem()->setText(ColStatus, library ? tr("Version") : tr("Status"));
     m_table->setColumnHidden(ColNumber, library);
     QStringList kinds;
+    QStringList marked;
+    bool compared = false;
     for (int i = 0; i < m_rows.size(); ++i) {
       const QJsonObject row = m_rows.at(i).toObject();
       const QJsonObject tool = row.value(QStringLiteral("tool")).toObject();
@@ -683,7 +671,17 @@ void CamToolLibraryDialog::fillTable() {
         item->setText(ColNumber, QString::number(number));
         item->setData(ColNumber, kSortRole, number);
       }
-      item->setText(ColName, text(tool, "name"));
+      const LibraryChanges changes = changesOf(row);
+      compared = compared || changes.compared;
+      item->setText(ColName, changedItemName(text(tool, "name"), !changes.isEmpty()));
+      item->setData(0, kChangedRole, !changes.isEmpty());
+      if (!changes.isEmpty()) {
+        QFont changed = item->font(ColName);
+        changed.setBold(true);
+        item->setFont(ColName, changed);
+        item->setToolTip(ColName, changes.summary());
+        marked << QStringLiteral("T%1 %2").arg(number).arg(changes.changes.size());
+      }
       item->setText(ColKind, shapeName(kind));
       const auto length = [&](int column, const char* key) {
         if (tool.contains(QLatin1String(key))) {
@@ -704,17 +702,22 @@ void CamToolLibraryDialog::fillTable() {
         item->setText(ColStatus, QString::number(row.value(QStringLiteral("version")).toInt()));
         item->setData(ColStatus, kSortRole, row.value(QStringLiteral("version")).toInt());
       } else {
-        QString status = statusText(text(change, "status"));
-        if (!design && !tool.value(QStringLiteral("own")).toArray().isEmpty()) {
-          status = tr("%1, own values").arg(status);
-        }
-        item->setText(ColStatus, status);
+        item->setText(ColStatus, statusText(text(change, "status")));
       }
       if (!kinds.contains(kind)) {
         kinds << kind;
       }
       const bool selectIt = library ? m_selectIds.contains(text(row, "id")) : m_select.contains(number);
       item->setSelected(selectIt);
+    }
+    m_changedOnly->setVisible(compared);
+    if (!compared && m_changedOnly->isChecked()) {
+      const QSignalBlocker only(m_changedOnly);
+      m_changedOnly->setChecked(false);
+    }
+    if (compared) {
+      qInfo().noquote() << QStringLiteral("CNC Tools changed values: %1")
+                               .arg(marked.isEmpty() ? QStringLiteral("none") : marked.join(QStringLiteral(", ")));
     }
     m_table->setSortingEnabled(true);
     m_table->sortByColumn(library ? ColName : ColNumber, Qt::AscendingOrder);
@@ -732,6 +735,9 @@ void CamToolLibraryDialog::fillTable() {
   }
   m_select.clear();
   m_selectIds.clear();
+  const int offered = static_cast<int>(defaultTools().size());
+  m_defaultTools->setText(tr("Add Default Tools (%1)…").arg(offered));
+  m_defaultTools->setVisible(offered > 0);
   filterTools();
   if (m_table->selectedItems().isEmpty() && m_table->topLevelItemCount() > 0) {
     m_table->setCurrentItem(m_table->topLevelItem(0));
@@ -743,13 +749,44 @@ void CamToolLibraryDialog::fillTable() {
   updateButtons();
 }
 
+// The size columns named for the tools listed (of `kind`, else all): a
+// library of lathe tools and drills has both kinds' sizes in them.
+void CamToolLibraryDialog::nameColumns(const QString& kind) {
+  QStringList kinds;
+  for (int i = 0; i < m_table->topLevelItemCount(); ++i) {
+    const QString k = m_table->topLevelItem(i)->data(0, kShapeRole).toString();
+    if (!kinds.contains(k) && (kind.isEmpty() || k == kind)) {
+      kinds << k;
+    }
+  }
+  const auto lathe = [](const QString& k) { return latheKinds().contains(k); };
+  const bool allLathe = !kinds.isEmpty() && std::all_of(kinds.begin(), kinds.end(), lathe);
+  const bool both = !allLathe && std::any_of(kinds.begin(), kinds.end(), lathe);
+  const SizeNames names = sizeNames(kinds);
+  QTreeWidgetItem* header = m_table->headerItem();
+  if (header->text(ColDiameter) != names.diameter) {
+    qInfo().noquote() << QStringLiteral("CAM tool library columns: %1, %2, %3")
+                             .arg(names.diameter, names.fluteLength, names.length);
+  }
+  header->setText(ColDiameter, names.diameter);
+  header->setText(ColFluteLength, names.fluteLength);
+  header->setText(ColStickOut, names.length);
+  header->setToolTip(ColDiameter, both ? tr("A lathe tool's holder size or bar diameter, another tool's diameter") : QString());
+  header->setToolTip(ColFluteLength, both ? tr("A lathe tool's deepest cut in one pass, another tool's flute length") : QString());
+  header->setToolTip(ColStickOut, both ? tr("How far the tool reaches out of its holder, a lathe tool out of the turret")
+                                       : QString());
+  m_table->setColumnHidden(ColFlutes, allLathe);
+}
+
 void CamToolLibraryDialog::filterTools() {
   const QString kind = m_kindFilter->currentData().toString();
   const QString search = withPlainSpaces(m_search->text()).trimmed(); // "6 mm" as typed finds the sizes shown
+  nameColumns(kind);
   int shown = 0;
   for (int i = 0; i < m_table->topLevelItemCount(); ++i) {
     QTreeWidgetItem* item = m_table->topLevelItem(i);
-    bool match = kind.isEmpty() || item->data(0, kShapeRole).toString() == kind;
+    bool match = (kind.isEmpty() || item->data(0, kShapeRole).toString() == kind) &&
+                 (!m_changedOnly->isChecked() || item->data(0, kChangedRole).toBool());
     if (match && !search.isEmpty()) {
       match = false;
       for (int column = 0; column < m_table->columnCount(); ++column) {
@@ -789,6 +826,7 @@ void CamToolLibraryDialog::showDetails() {
   const int index = currentRow();
   if (index < 0 || index >= m_rows.size()) {
     m_details->clear();
+    showValues({}, {}, {});
     m_picture->setProfile({}, 0.0);
     m_pictures->setCurrentWidget(m_picture);
     return;
@@ -798,16 +836,7 @@ void CamToolLibraryDialog::showDetails() {
   const QJsonObject change = row.value(QStringLiteral("change")).toObject();
   const QString kind = text(tool.value(QStringLiteral("shape")).toObject(), "kind");
   QStringList lines;
-  const int number = tool.value(QStringLiteral("number")).toInt();
-  lines << (m_shown.kind == QStringLiteral("library") ? text(tool, "name") : toolLabel(number, text(tool, "name")));
-  lines << QStringLiteral("%1: %2").arg(fieldLabel(QStringLiteral("shape")),
-                                        valueText(QStringLiteral("shape"), tool.value(QStringLiteral("shape"))));
-  for (const char* key : {"neck", "insert", "holder", "catalog", "cutting"}) {
-    if (tool.contains(QLatin1String(key))) {
-      lines << QStringLiteral("%1: %2").arg(fieldLabel(QLatin1String(key)),
-                                            valueText(QLatin1String(key), tool.value(QLatin1String(key))));
-    }
-  }
+  showValues(tool, kind, changesOf(row));
   if (m_shown.kind == QStringLiteral("library")) {
     lines << tr("Version %1 (id %2)").arg(row.value(QStringLiteral("version")).toInt()).arg(text(row, "id"));
   } else if (m_shown.kind == QStringLiteral("crib")) {
@@ -824,24 +853,19 @@ void CamToolLibraryDialog::showDetails() {
                    .arg(source.value(QStringLiteral("version")).toInt())
                    .arg(change.value(QStringLiteral("library_version")).toInt());
     }
-    QStringList own;
-    for (const QJsonValue& field : tool.value(QStringLiteral("own")).toArray()) {
-      own << fieldLabel(field.toString());
-    }
-    if (!own.isEmpty()) {
-      lines << tr("Its own values: %1").arg(own.join(QStringLiteral(", ")));
-    }
     if (status == QStringLiteral("library_changed")) {
       QStringList changed;
       for (const QJsonValue& value : change.value(QStringLiteral("changes")).toArray()) {
         if (!value.toObject().value(QStringLiteral("own")).toBool()) {
-          changed << fieldLabel(text(value.toObject(), "field"));
+          changed << fieldLabel(text(value.toObject(), "field"), kind);
         }
       }
       lines << tr("Changed in the library: %1").arg(changed.join(QStringLiteral(", ")));
     }
   } else if (m_shown.kind == QStringLiteral("design")) {
-    lines << statusText(text(change, "status"));
+    if (changesOf(row).isEmpty()) {
+      lines << statusText(text(change, "status")); // else the marks say it
+    }
     QStringList used;
     for (const QJsonValue& value : change.value(QStringLiteral("used_by")).toArray()) {
       used << text(value.toObject(), "name");
@@ -850,21 +874,124 @@ void CamToolLibraryDialog::showDetails() {
   }
   m_details->setText(lines.join(QLatin1Char('\n')));
   // The picture, as in Edit Tool: the model's outline of the tool, for a
-  // turning tool or boring bar its insert on its holder; none for the
-  // other lathe tools, an insert not described and what cannot be had.
+  // lathe tool its insert on its holder; none for a turning tool's insert
+  // not described and what cannot be had.
   QList<QPointF> profile;
-  QJsonObject insert;
-  if (!latheKinds().contains(kind) || tool.contains(QStringLiteral("insert"))) {
-    const QJsonObject shape =
-        ask({{QStringLiteral("query"), QStringLiteral("cam_tool_shape")}, {QStringLiteral("tool"), asInput(tool)}}, false);
-    for (const QJsonValue& point : shape.value(QStringLiteral("profile")).toArray()) {
-      profile << QPointF(point.toArray().at(0).toDouble(), point.toArray().at(1).toDouble());
-    }
-    insert = shape.value(QStringLiteral("outline")).toObject();
+  const QJsonObject shape =
+      ask({{QStringLiteral("query"), QStringLiteral("cam_tool_shape")}, {QStringLiteral("tool"), asInput(tool)}}, false);
+  for (const QJsonValue& point : shape.value(QStringLiteral("profile")).toArray()) {
+    profile << QPointF(point.toArray().at(0).toDouble(), point.toArray().at(1).toDouble());
   }
+  const QJsonObject insert = shape.value(QStringLiteral("outline")).toObject();
   m_picture->setProfile(profile, numberOf(tool, "flute_length"));
   m_insertPicture->setOutline(insert);
   m_pictures->setCurrentWidget(insert.isEmpty() ? static_cast<QWidget*>(m_picture) : m_insertPicture);
+}
+
+LibraryChanges CamToolLibraryDialog::changesOf(const QJsonObject& row) const {
+  LibraryChanges changes;
+  const QJsonObject change = row.value(QStringLiteral("change")).toObject();
+  const QString status = text(change, "status");
+  const bool crib = m_shown.kind == QStringLiteral("crib");
+  QString library;
+  if (crib) {
+    const QJsonObject source = row.value(QStringLiteral("tool")).toObject().value(QStringLiteral("source")).toObject();
+    if (source.isEmpty() || status == QStringLiteral("library_tool_gone")) {
+      return changes; // nothing to compare with
+    }
+    library = text(source, "library");
+    changes.name = libraryName(library, text(source, "file"));
+    for (const QJsonValue& value :
+         libraryJson(library, text(source, "file")).value(QStringLiteral("tools")).toArray()) {
+      if (text(value.toObject(), "id") == text(source, "tool")) {
+        changes.name = text(value.toObject().value(QStringLiteral("tool")).toObject(), "name");
+      }
+    }
+  } else if (m_shown.kind == QStringLiteral("design") && !m_designCrib.isEmpty() &&
+             status != QStringLiteral("not_in_crib")) {
+    library = text(m_designCrib, "library");
+    changes.name = cribName(library, text(m_designCrib, "id"));
+  } else {
+    return changes;
+  }
+  changes.compared = true;
+  changes.place = library == QStringLiteral("examples") ? QStringLiteral("mitcad") : library;
+  for (const QJsonValue& value : change.value(QStringLiteral("changes")).toArray()) {
+    // A crib's other differences are the library's newer version, taken by
+    // Update from Library….
+    if (!crib || value.toObject().value(QStringLiteral("own")).toBool()) {
+      changes.changes.append(
+          LibraryChange{text(value.toObject(), "field"), QString(), value.toObject().value(QStringLiteral("then"))});
+    }
+  }
+  return changes;
+}
+
+void CamToolLibraryDialog::showValues(const QJsonObject& tool, const QString& kind, const LibraryChanges& changes) {
+  while (QLayoutItem* item = m_valueGrid->takeAt(0)) {
+    if (QWidget* widget = item->widget()) {
+      widget->hide();
+      widget->deleteLater(); // ↺ is one of them, in its own click
+    }
+    delete item;
+  }
+  m_changesBar->setChanges(changes);
+  m_changesBar->setVisible(!changes.isEmpty());
+  static const QStringList order{QStringLiteral("name"),         QStringLiteral("shape"),  QStringLiteral("diameter"),
+                                 QStringLiteral("shank_diameter"), QStringLiteral("flute_length"),
+                                 QStringLiteral("flutes"),       QStringLiteral("length"), QStringLiteral("min_bore"),
+                                 QStringLiteral("neck"),
+                                 QStringLiteral("holder"),       QStringLiteral("insert"), QStringLiteral("tool_material"),
+                                 QStringLiteral("cutting"),      QStringLiteral("catalog")};
+  QStringList fields;
+  for (const QString& field : order) {
+    if (tool.contains(field) || changes.find(field) != nullptr) {
+      fields << field;
+    }
+  }
+  for (const LibraryChange& change : changes.changes) {
+    if (!fields.contains(change.key)) {
+      fields << change.key; // Other Values: what is no field of its own
+    }
+  }
+  int row = 0;
+  for (const QString& field : std::as_const(fields)) {
+    const LibraryChange* change = changes.find(field);
+    if (m_changedOnly->isChecked() && change == nullptr) {
+      continue;
+    }
+    const bool other = field == QStringLiteral("other");
+    const QString label = fieldLabel(field, kind);
+    auto* name = new QLabel(label);
+    markChangedName(name, label, change != nullptr, changes.compared, 110, 170);
+    auto* value = new QLabel(other ? tr("differ") : valueText(field, tool.value(field)));
+    value->setObjectName(QStringLiteral("camToolValue_") + field);
+    value->setWordWrap(true);
+    value->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_valueGrid->addWidget(name, row, 0, Qt::AlignTop);
+    m_valueGrid->addWidget(value, row, 1);
+    if (change != nullptr) {
+      auto* back = makeResetValueButton();
+      back->setObjectName(QStringLiteral("camToolReset_") + field);
+      const QString tip = other ? tr("Back to the values of %1").arg(changes.name)
+                                : changes.resetText(valueText(field, change->library));
+      back->setToolTip(tip);
+      back->setAccessibleName(QStringLiteral("%1: %2").arg(label, tip));
+      connect(back, &QToolButton::clicked, this, [this, field] { resetValue(field); });
+      m_valueGrid->addWidget(back, row, 2, Qt::AlignTop);
+      // The name level with its value and ↺, the row's tallest.
+      name->setMinimumHeight(back->sizeHint().height());
+      if (m_changedOnly->isChecked() && !other) {
+        // The library's value in sight, as the print managers' note.
+        auto* note = new QLabel(changes.note(valueText(field, change->library)));
+        note->setObjectName(QStringLiteral("camToolNote_") + field);
+        note->setWordWrap(true);
+        setRoleStyleSheet(note, ColorRole::TextSecondary);
+        m_valueGrid->addWidget(note, ++row, 1);
+      }
+    }
+    ++row;
+  }
 }
 
 void CamToolLibraryDialog::updateButtons() {
@@ -873,30 +1000,22 @@ void CamToolLibraryDialog::updateButtons() {
   const bool design = m_shown.kind == QStringLiteral("design");
   const bool any = !selectedRows().isEmpty();
   const bool one = selectedRows().size() == 1;
-  m_renameLibrary->setEnabled(library);
-  m_deleteLibrary->setEnabled(library);
+  const bool own = !readOnly();
   m_importTools->setEnabled(library);
   for (QPushButton* b : {m_newTool, m_duplicateTool, m_deleteTool, m_addToCrib}) {
     b->setVisible(library);
   }
   m_editTool->setVisible(library || crib || design);
-  for (QPushButton* b : {m_update, m_back, m_remove}) {
-    b->setVisible(crib);
+  for (QPushButton* b : {m_update, m_remove}) {
+    b->setVisible(crib && own);
   }
   m_updateDesign->setVisible(design);
-  m_machineTools->setVisible(crib || design);
-  m_editTool->setEnabled(one);
+  m_machineTools->setVisible((crib && own) || design);
+  m_editTool->setEnabled(one && own);
   m_duplicateTool->setEnabled(any);
   m_deleteTool->setEnabled(any);
   m_addToCrib->setEnabled(any && !m_cribs.isEmpty());
   m_remove->setEnabled(any);
-  bool changed = false;
-  bool own = false;
-  for (int index : selectedRows()) {
-    const QJsonObject row = m_rows.at(index).toObject();
-    changed = changed || text(row.value(QStringLiteral("change")).toObject(), "status") == QStringLiteral("library_changed");
-    own = own || !row.value(QStringLiteral("tool")).toObject().value(QStringLiteral("own")).toArray().isEmpty();
-  }
   bool anyChanged = false;
   bool anyCribChanged = false;
   for (const QJsonValue& value : m_rows) {
@@ -905,7 +1024,6 @@ void CamToolLibraryDialog::updateButtons() {
     anyCribChanged = anyCribChanged || status == QStringLiteral("crib_changed");
   }
   m_update->setEnabled(anyChanged);
-  m_back->setEnabled(one && own);
   m_updateDesign->setEnabled(anyCribChanged);
 }
 
@@ -915,7 +1033,8 @@ QString CamToolLibraryDialog::valueText(const QString& field, const QJsonValue& 
   }
   const auto length = [this](double mm) { return m_host.lengthText ? m_host.lengthText(mm) : plain(mm); };
   if (field == QStringLiteral("diameter") || field == QStringLiteral("shank_diameter") ||
-      field == QStringLiteral("flute_length") || field == QStringLiteral("length")) {
+      field == QStringLiteral("flute_length") || field == QStringLiteral("length") ||
+      field == QStringLiteral("min_bore")) {
     return length(value.toDouble());
   }
   if (field == QStringLiteral("flutes")) {
@@ -1002,31 +1121,23 @@ bool CamToolLibraryDialog::run(const QJsonObject& command, const QString& what, 
     return true;
   }
   const QString reason = m_host.lastError();
-  qInfo().noquote() << QStringLiteral("CAM tool library: %1 refused: %2").arg(cmd, reason);
+  qInfo().noquote() << QStringLiteral("CAM tool library: %1 refused: %2").arg(cmd, logname::text(reason));
   sheetWarning(this, windowTitle(), QStringLiteral("%1:\n%2").arg(what, modelMessage(userText(reason))));
   return false;
 }
 
 void CamToolLibraryDialog::tell(const QString& said) {
   m_status->setText(said);
-  qInfo().noquote() << QStringLiteral("CAM tool library: %1").arg(said);
+  qInfo().noquote() << QStringLiteral("CAM tool library: %1").arg(logname::text(said));
 }
 
-void CamToolLibraryDialog::newLibrary() {
-  QString library = QStringLiteral("user");
-  if (!m_host.projectFolder.isEmpty()) {
-    const QStringList places = {libraryLabel(QStringLiteral("user")), libraryLabel(QStringLiteral("project"))};
-    bool ok = false;
-    const QString chosen = QInputDialog::getItem(this, tr("New Library"), tr("Where the library is kept:"), places, 0,
-                                                 false, &ok);
-    if (!ok) {
-      return;
-    }
-    library = chosen == places.at(1) ? QStringLiteral("project") : QStringLiteral("user");
+void CamToolLibraryDialog::newLibrary(QPushButton* anchor) {
+  const QString library = m_items->askWhere(anchor, false);
+  if (library.isEmpty()) {
+    return;
   }
   bool ok = false;
-  const QString name =
-      QInputDialog::getText(this, tr("New Library"), tr("Name:"), QLineEdit::Normal, tr("Shop library"), &ok).trimmed();
+  const QString name = dialogText(this, tr("New Library"), tr("Name:"), tr("Shop library"), &ok).trimmed();
   if (!ok || name.isEmpty()) {
     return;
   }
@@ -1047,51 +1158,22 @@ void CamToolLibraryDialog::newLibrary() {
   }
 }
 
-void CamToolLibraryDialog::renameLibrary() {
-  const QJsonObject entry = libraryJson(m_shown.library, m_shown.id);
+bool CamToolLibraryDialog::renameLibrary(const QString& library, const QString& id, const QString& name) {
+  const QJsonObject entry = libraryJson(library, id);
   if (entry.isEmpty()) {
-    return;
+    return false;
   }
-  bool ok = false;
-  const QString name = QInputDialog::getText(this, tr("Rename Library"), tr("Name:"), QLineEdit::Normal,
-                                             text(entry, "name"), &ok)
-                           .trimmed();
-  if (!ok || name.isEmpty() || name == text(entry, "name")) {
-    return;
-  }
-  if (run(inPlace({{QStringLiteral("cmd"), QStringLiteral("cam_tool_library_put")},
-                   {QStringLiteral("id"), m_shown.id},
-                   {QStringLiteral("name"), name},
-                   {QStringLiteral("expected_version"), entry.value(QStringLiteral("version"))}},
-                  m_shown.library),
-          tr("Could not rename the library"))) {
-    refresh();
+  const bool renamed = run(inPlace({{QStringLiteral("cmd"), QStringLiteral("cam_tool_library_put")},
+                                    {QStringLiteral("id"), id},
+                                    {QStringLiteral("name"), name},
+                                    {QStringLiteral("expected_version"), entry.value(QStringLiteral("version"))}},
+                                   library),
+                           tr("Could not rename the library"));
+  refresh();
+  if (renamed) {
     tell(tr("Renamed the library %1.").arg(name));
   }
-}
-
-void CamToolLibraryDialog::deleteLibrary() {
-  const QJsonObject entry = libraryJson(m_shown.library, m_shown.id);
-  if (entry.isEmpty()) {
-    return;
-  }
-  const int count = static_cast<int>(entry.value(QStringLiteral("tools")).toArray().size());
-  if (sheetQuestion(this, tr("Delete Library"),
-                    tr("Delete the standard library %1 and its %n tool(s)? Tool cribs that took tools from it keep "
-                       "them, marked “Library tool gone”.",
-                       nullptr, count)
-                        .arg(text(entry, "name"))) != QMessageBox::Yes) {
-    return;
-  }
-  if (run(inPlace({{QStringLiteral("cmd"), QStringLiteral("cam_tool_library_delete")}, {QStringLiteral("id"), m_shown.id}},
-                  m_shown.library),
-          tr("Could not delete the library"))) {
-    const QString name = text(entry, "name");
-    m_shown = {};
-    m_tree->setCurrentItem(nullptr);
-    refresh();
-    tell(tr("Deleted the standard library %1.").arg(name));
-  }
+  return renamed;
 }
 
 QList<std::pair<QString, QJsonObject>> CamToolLibraryDialog::calculatorMachines() const {
@@ -1510,8 +1592,10 @@ void CamToolLibraryDialog::copyTools() {
   qInfo().noquote() << QStringLiteral("CAM tool library: copied %1 tool(s) from %2 %3")
                            .arg(items.size())
                            .arg(m_shown.kind, m_shown.id);
-  tell(tr("Copied %n tool(s): choose a machine under This Design and Paste (Ctrl+V).", nullptr,
-          static_cast<int>(items.size())));
+  //: %1 a shortcut: "Paste (Ctrl+V)".
+  tell(tr("Copied %n tool(s): choose a machine under This Design and Paste (%1).", nullptr,
+          static_cast<int>(items.size()))
+           .arg(QKeySequence(QKeySequence::Paste).toString(QKeySequence::NativeText)));
 }
 
 void CamToolLibraryDialog::pasteTools() {
@@ -1525,7 +1609,9 @@ void CamToolLibraryDialog::pasteTools() {
     }
   }
   if (m_copied.isEmpty()) {
-    tell(tr("Copy tools first (Ctrl+C), then Paste them into a machine under This Design."));
+    //: %1 a shortcut: "Copy tools first (Ctrl+C)".
+    tell(tr("Copy tools first (%1), then Paste them into a machine under This Design.")
+             .arg(QKeySequence(QKeySequence::Copy).toString(QKeySequence::NativeText)));
     return;
   }
   if (m_shown.kind != QStringLiteral("design")) {
@@ -1546,8 +1632,7 @@ void CamToolLibraryDialog::tableMenu(const QPoint& at) {
   paste->setShortcut(QKeySequence::Paste);
   paste->setEnabled(!m_copied.isEmpty() && m_shown.kind == QStringLiteral("design"));
   if (m_host.design && !m_designMachines.isEmpty()) {
-    QMenu* into = menu.addMenu(tr("Add to Design"));
-    into->setEnabled(!rows.isEmpty());
+    QList<ToolTarget> machines;
     for (const QJsonValue& value : m_designMachines) {
       const QJsonObject machine = value.toObject();
       const QString id = text(machine, "id");
@@ -1555,9 +1640,10 @@ void CamToolLibraryDialog::tableMenu(const QPoint& at) {
         continue;
       }
       const QString name = text(machine.value(QStringLiteral("machine")).toObject(), "name");
-      into->addAction(name.isEmpty() ? id : name, this, [this, id, rows] { addToDesign(id, toolsForDesign(rows)); });
+      machines << ToolTarget{id, name.isEmpty() ? id : name};
     }
-    into->setEnabled(!rows.isEmpty() && !into->isEmpty());
+    addToolsToDesign(menu, machines, !rows.isEmpty(),
+                     [this, rows](const QString& id) { addToDesign(id, toolsForDesign(rows)); });
   }
   if (m_shown.kind == QStringLiteral("crib") || m_shown.kind == QStringLiteral("design")) {
     menu.addSeparator();
@@ -1671,7 +1757,8 @@ void CamToolLibraryDialog::editCribTool() {
   if (newNumber == number) {
     if (run(inPlace({{QStringLiteral("cmd"), QStringLiteral("cam_library_tool_put")},
                      {QStringLiteral("machine"), m_shown.id},
-                     {QStringLiteral("tool"), *changed}},
+                     {QStringLiteral("tool"), *changed},
+                     {QStringLiteral("expected_version"), m_cribVersion}},
                     m_shown.library),
             tr("Could not change the tool"))) {
       m_select = {number};
@@ -1691,7 +1778,7 @@ void CamToolLibraryDialog::editCribTool() {
                    .toObject();
   } catch (const std::exception& e) {
     const QString reason = QString::fromUtf8(e.what());
-    qInfo().noquote() << QStringLiteral("CAM tool library: renumber refused: %1").arg(reason);
+    qInfo().noquote() << QStringLiteral("CAM tool library: renumber refused: %1").arg(logname::text(reason));
     sheetWarning(this, windowTitle(), QStringLiteral("%1:\n%2").arg(tr("Could not change the tool"), modelMessage(userText(reason))));
     return;
   }
@@ -1709,7 +1796,9 @@ void CamToolLibraryDialog::editCribTool() {
   QJsonObject toolsJson = machine.value(QStringLiteral("tools")).toObject();
   toolsJson.insert(QStringLiteral("tools"), tools);
   machine.insert(QStringLiteral("tools"), toolsJson);
-  if (run(inPlace({{QStringLiteral("cmd"), QStringLiteral("cam_library_put")}, {QStringLiteral("machine"), machine}},
+  if (run(inPlace({{QStringLiteral("cmd"), QStringLiteral("cam_library_put")},
+                   {QStringLiteral("machine"), machine},
+                   {QStringLiteral("expected_version"), m_cribVersion}},
                   m_shown.library),
           tr("Could not change the tool's number"))) {
     m_select = {newNumber};
@@ -1741,6 +1830,7 @@ void CamToolLibraryDialog::updateFromLibrary() {
                         .arg(toolLabel(entry.number, text(tool, "name")),
                              libraryName(text(source, "library"), text(source, "file")))
                         .arg(change.value(QStringLiteral("library_version")).toInt());
+      entry.kind = text(tool.value(QStringLiteral("shape")).toObject(), "kind");
       entry.changes = change.value(QStringLiteral("changes")).toArray();
       entries << entry;
     }
@@ -1782,46 +1872,125 @@ void CamToolLibraryDialog::updateFromLibrary() {
   }
 }
 
-void CamToolLibraryDialog::fillBackMenu() {
-  m_backMenu->clear();
-  const int index = currentRow();
-  if (index < 0) {
+QJsonArray CamToolLibraryDialog::defaultTools() {
+  // The default libraries' files are named mitcad-….
+  if (m_shown.kind != QStringLiteral("library") || !m_shown.id.startsWith(QStringLiteral("mitcad-"))) {
+    return {};
+  }
+  return ask(inPlace({{QStringLiteral("query"), QStringLiteral("cam_default_tools")}, {QStringLiteral("file"), m_shown.id}},
+                     m_shown.library),
+             false)
+      .value(QStringLiteral("tools"))
+      .toArray();
+}
+
+void CamToolLibraryDialog::addDefaultTools() {
+  const QJsonArray offered = defaultTools();
+  const QJsonObject library = libraryJson(m_shown.library, m_shown.id);
+  if (offered.isEmpty() || library.isEmpty()) {
     return;
   }
-  const QJsonObject row = m_rows.at(index).toObject();
-  const QJsonObject tool = row.value(QStringLiteral("tool")).toObject();
-  QHash<QString, QJsonValue> libraryValues;
-  for (const QJsonValue& value : row.value(QStringLiteral("change")).toObject().value(QStringLiteral("changes")).toArray()) {
-    libraryValues.insert(text(value.toObject(), "field"), value.toObject().value(QStringLiteral("then")));
+  QList<UpdateEntry> entries;
+  int edited = 0;
+  for (int i = 0; i < offered.size(); ++i) {
+    const QJsonObject row = offered.at(i).toObject();
+    const QJsonObject tool = row.value(QStringLiteral("tool")).toObject();
+    UpdateEntry entry;
+    entry.number = i;
+    entry.changes = row.value(QStringLiteral("changes")).toArray();
+    entry.title = entry.changes.isEmpty() ? tr("New: %1").arg(text(tool, "name")) : text(tool, "name");
+    // The user's own work is not replaced unasked.
+    if (row.value(QStringLiteral("edited")).toBool()) {
+      entry.title = tr("%1 (you changed this tool)").arg(text(tool, "name"));
+      entry.ticked = false;
+      ++edited;
+    }
+    entry.kind = text(tool.value(QStringLiteral("shape")).toObject(), "kind");
+    entries << entry;
   }
-  for (const QJsonValue& value : tool.value(QStringLiteral("own")).toArray()) {
-    const QString field = value.toString();
-    const QString label = libraryValues.contains(field)
-                              ? tr("%1: %2 → %3")
-                                    .arg(fieldLabel(field), valueText(field, tool.value(field)),
-                                         valueText(field, libraryValues.value(field)))
-                              : fieldLabel(field);
-    m_backMenu->addAction(label, this, [this, field] { backToLibrary(field); });
+  qInfo().noquote() << QStringLiteral("CAM tool library: default tools offered: %1, not ticked as changed: %2")
+                           .arg(offered.size())
+                           .arg(edited);
+  const QList<int> chosen = askUpdate(
+      tr("Add Default Tools"),
+      tr("MitCad's own library has these tools, or a newer version of them. Untick those you don't want, such as a tool "
+         "you deleted. A tool that you changed is not ticked: MitCad's version would replace your changes. Every other "
+         "tool of %1 stays as it is.")
+          .arg(text(library, "name")),
+      tr("Your Library"), tr("MitCad's"), entries, tr("Add"));
+  if (chosen.isEmpty()) {
+    return;
+  }
+  QJsonArray ids;
+  QStringList select;
+  for (const int i : chosen) {
+    const QString id = text(offered.at(i).toObject(), "id");
+    ids.append(id);
+    select << id;
+  }
+  QJsonObject result;
+  if (run(inPlace({{QStringLiteral("cmd"), QStringLiteral("cam_default_tools_add")},
+                   {QStringLiteral("file"), m_shown.id},
+                   {QStringLiteral("tools"), ids},
+                   {QStringLiteral("expected_version"), library.value(QStringLiteral("version"))}},
+                  m_shown.library),
+          tr("Could not add the default tools"), &result)) {
+    m_selectIds = select;
+    refresh();
+    const int added = static_cast<int>(result.value(QStringLiteral("added")).toArray().size());
+    const int updated = static_cast<int>(result.value(QStringLiteral("changed")).toArray().size());
+    QStringList said;
+    if (added > 0 || updated == 0) {
+      said << tr("Added %n default tool(s).", nullptr, added);
+    }
+    if (updated > 0) {
+      said << tr("Updated %n default tool(s).", nullptr, updated);
+    }
+    tell(said.join(QLatin1Char(' ')));
   }
 }
 
-void CamToolLibraryDialog::backToLibrary(const QString& field) {
+void CamToolLibraryDialog::resetValue(const QString& field) {
   const int index = currentRow();
-  if (index < 0) {
+  if (index < 0 || readOnly()) {
     return;
   }
   const QJsonObject tool = m_rows.at(index).toObject().value(QStringLiteral("tool")).toObject();
   const int number = tool.value(QStringLiteral("number")).toInt();
-  if (run(inPlace({{QStringLiteral("cmd"), QStringLiteral("cam_crib_back_to_library")},
-                   {QStringLiteral("machine"), m_shown.id},
-                   {QStringLiteral("number"), number},
-                   {QStringLiteral("field"), field},
-                   {QStringLiteral("expected_version"), m_cribVersion}},
-                  m_shown.library),
-          tr("Could not give the value back to the library"))) {
-    m_select = {number};
-    refresh();
-    tell(tr("%1 takes its library tool's %2 again.").arg(toolLabel(number, text(tool, "name")), fieldLabel(field).toLower()));
+  const QString kind = text(tool.value(QStringLiteral("shape")).toObject(), "kind");
+  const bool crib = m_shown.kind == QStringLiteral("crib");
+  QJsonObject command;
+  if (crib) {
+    command = inPlace({{QStringLiteral("cmd"), QStringLiteral("cam_crib_back_to_library")},
+                       {QStringLiteral("machine"), m_shown.id},
+                       {QStringLiteral("number"), number},
+                       {QStringLiteral("expected_version"), m_cribVersion}},
+                      m_shown.library);
+  } else {
+    command = {{QStringLiteral("cmd"), QStringLiteral("cam_design_tool_update")},
+               {QStringLiteral("machine"), m_shown.id},
+               {QStringLiteral("numbers"), QJsonArray{number}}};
+    if (!m_host.projectFolder.isEmpty()) {
+      command.insert(QStringLiteral("project"), m_host.projectFolder);
+    }
+  }
+  if (!field.isEmpty()) {
+    command.insert(QStringLiteral("field"), field);
+  }
+  if (!run(command, tr("Could not give the value back"))) {
+    refresh(); // another save may have come in between
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("CNC Tools reset: T%1 %2").arg(number).arg(field.isEmpty() ? QStringLiteral("all") : field);
+  m_select = {number};
+  refresh();
+  const QString label = toolLabel(number, text(tool, "name"));
+  if (field.isEmpty()) {
+    tell(crib ? tr("%1 takes its library tool's values again.").arg(label)
+              : tr("%1 takes the crib's values again.").arg(label));
+  } else {
+    tell(crib ? tr("%1 takes its library tool's %2 again.").arg(label, fieldLabel(field, kind).toLower())
+              : tr("%1 takes the crib's %2 again.").arg(label, fieldLabel(field, kind).toLower()));
   }
 }
 
@@ -1841,15 +2010,19 @@ void CamToolLibraryDialog::removeFromCrib() {
     return;
   }
   int done = 0;
+  int version = m_cribVersion;
   for (int index : rows) {
+    QJsonObject result;
     const int number = m_rows.at(index).toObject().value(QStringLiteral("tool")).toObject().value(QStringLiteral("number")).toInt();
     if (!run(inPlace({{QStringLiteral("cmd"), QStringLiteral("cam_library_tool_delete")},
                       {QStringLiteral("machine"), m_shown.id},
-                      {QStringLiteral("number"), number}},
+                      {QStringLiteral("number"), number},
+                      {QStringLiteral("expected_version"), version}},
                      m_shown.library),
-             tr("Could not remove the tool"))) {
+             tr("Could not remove the tool"), &result)) {
       break;
     }
+    version = result.value(QStringLiteral("version")).toInt();
     ++done;
   }
   refresh();
@@ -1875,6 +2048,7 @@ void CamToolLibraryDialog::updateDesign() {
       UpdateEntry entry;
       entry.number = tool.value(QStringLiteral("number")).toInt();
       entry.title = toolLabel(entry.number, text(tool, "name"));
+      entry.kind = text(tool.value(QStringLiteral("shape")).toObject(), "kind");
       entry.changes = change.value(QStringLiteral("changes")).toArray();
       for (const QJsonValue& value : change.value(QStringLiteral("used_by")).toArray()) {
         entry.usedBy << text(value.toObject(), "name");
@@ -1947,7 +2121,7 @@ QList<int> CamToolLibraryDialog::askUpdate(const QString& title, const QString& 
   for (const UpdateEntry& entry : entries) {
     auto* top = new QTreeWidgetItem(tree, {entry.title});
     top->setFlags(top->flags() | Qt::ItemIsUserCheckable);
-    top->setCheckState(0, Qt::Checked);
+    top->setCheckState(0, entry.ticked ? Qt::Checked : Qt::Unchecked);
     top->setData(0, Qt::UserRole, entry.number);
     QFont bold = top->font(0);
     bold.setBold(true);
@@ -2007,7 +2181,7 @@ QList<int> CamToolLibraryDialog::askUpdate(const QString& title, const QString& 
         continue;
       }
       auto* row = new QTreeWidgetItem(
-          top, {fieldLabel(field), valueText(field, change.value(QStringLiteral("now"))),
+          top, {fieldLabel(field, entry.kind), valueText(field, change.value(QStringLiteral("now"))),
                 own ? tr("kept: its own value (the library has %1)").arg(valueText(field, change.value(QStringLiteral("then"))))
                     : valueText(field, change.value(QStringLiteral("then")))});
       if (own) {
@@ -2037,9 +2211,11 @@ QList<int> CamToolLibraryDialog::askUpdate(const QString& title, const QString& 
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-  connect(tree, &QTreeWidget::itemChanged, &dialog, [tops, ok] {
+  const auto enable = [tops, ok] {
     ok->setEnabled(std::any_of(tops.begin(), tops.end(), [](const QTreeWidgetItem* t) { return t->checkState(0) == Qt::Checked; }));
-  });
+  };
+  enable();
+  connect(tree, &QTreeWidget::itemChanged, &dialog, enable);
   qInfo().noquote() << QStringLiteral("CAM tool library: %1 shows %2 tool(s)").arg(title).arg(entries.size());
   prepareModal(&dialog);
   if (execDialog(&dialog) != QDialog::Accepted) {
@@ -2059,28 +2235,33 @@ QList<int> CamToolLibraryDialog::askUpdate(const QString& title, const QString& 
 // of This Design.
 
 bool CamToolLibraryDialog::eventFilter(QObject* watched, QEvent* event) {
-  if (watched == m_tree->viewport() &&
+  if (m_items != nullptr && watched == m_items->list()->viewport() &&
       (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove || event->type() == QEvent::Drop)) {
     auto* drag = static_cast<QDropEvent*>(event);
-    const QTreeWidgetItem* over = m_tree->itemAt(drag->position().toPoint());
-    const bool onCrib = drag->source() == m_table && m_shown.kind == QStringLiteral("library") && over != nullptr &&
-                        over->data(0, kNodeKind).toString() == QStringLiteral("crib");
+    const LibraryItem* item = m_items->itemOf(m_items->list()->itemAt(drag->position().toPoint()));
+    // The machine under the pointer: a crib of a library that can be
+    // changed, or the design's.
+    const bool machineItem = item != nullptr && item->kind == QStringLiteral("crib") && !item->readOnly;
+    const QString overLibrary = machineItem ? item->library : QString();
+    const QString overId = machineItem ? item->id : QString();
+    const QString overKind = !machineItem           ? QString()
+                             : overLibrary.isEmpty() ? QStringLiteral("design")
+                                                     : QStringLiteral("crib");
+    const bool onCrib = drag->source() == m_table && m_shown.kind == QStringLiteral("library") &&
+                        overKind == QStringLiteral("crib");
     // A crib's or design machine's tools onto another crib (copied, moved
     // with Shift), or moved with Shift onto a design machine (ML2).
     const bool fromMachine = m_shown.kind == QStringLiteral("crib") || m_shown.kind == QStringLiteral("design");
     const bool shift = (drag->modifiers() & Qt::ShiftModifier) != 0;
-    const QString overKind = over != nullptr ? over->data(0, kNodeKind).toString() : QString();
-    const bool overShown = over != nullptr && overKind == m_shown.kind &&
-                           over->data(0, kNodeId).toString() == m_shown.id &&
-                           over->data(0, kNodeLibrary).toString() == m_shown.library;
+    const bool overShown = overKind == m_shown.kind && overId == m_shown.id && overLibrary == m_shown.library;
     const bool transfer = drag->source() == m_table && fromMachine && !overShown &&
                           (overKind == QStringLiteral("crib") || (overKind == QStringLiteral("design") && shift));
     if (transfer && event->type() != QEvent::DragEnter) {
       drag->setDropAction(shift ? Qt::MoveAction : Qt::CopyAction);
       drag->accept();
       if (event->type() == QEvent::Drop) {
-        const QString library = overKind == QStringLiteral("design") ? QString() : over->data(0, kNodeLibrary).toString();
-        const QString machine = over->data(0, kNodeId).toString();
+        const QString library = overLibrary;
+        const QString machine = overId;
         const QList<int> numbers = selectedNumbers();
         QMetaObject::invokeMethod(
             this,
@@ -2099,11 +2280,9 @@ bool CamToolLibraryDialog::eventFilter(QObject* watched, QEvent* event) {
       return true;
     }
     // Any tools onto a machine of This Design (not the one shown).
-    const bool onDesign = drag->source() == m_table && over != nullptr &&
-                          over->data(0, kNodeKind).toString() == QStringLiteral("design") &&
-                          !(m_shown.kind == QStringLiteral("design") && over->data(0, kNodeId).toString() == m_shown.id);
+    const bool onDesign = drag->source() == m_table && overKind == QStringLiteral("design") && !overShown;
     if (event->type() == QEvent::DragEnter) {
-      // Entered anywhere over the tree: moves over it decide.
+      // Entered anywhere over the list: moves over it decide.
       if (drag->source() == m_table) {
         drag->acceptProposedAction();
       } else {
@@ -2117,14 +2296,14 @@ bool CamToolLibraryDialog::eventFilter(QObject* watched, QEvent* event) {
     }
     drag->acceptProposedAction();
     if (event->type() == QEvent::Drop && onDesign) {
-      const QString machine = over->data(0, kNodeId).toString();
+      const QString machine = overId;
       const QJsonArray items = toolsForDesign(selectedRows());
       afterEventWhenReadable(this, [this, machine, items] { addToDesign(machine, items); });
       return true;
     }
     if (event->type() == QEvent::Drop) {
-      const QString library = over->data(0, kNodeLibrary).toString();
-      const QString machine = over->data(0, kNodeId).toString();
+      const QString library = overLibrary;
+      const QString machine = overId;
       const QList<int> rows = selectedRows();
       // After the drop has finished: the number is asked in a dialog.
       afterEventWhenReadable(this, [this, library, machine, rows] { addToCrib(library, machine, rows); });
@@ -2179,7 +2358,7 @@ void CamToolLibraryDialog::buildFromCribs() {
       where << label;
       QStringList own;
       for (const QJsonValue& f : member.value(QStringLiteral("own")).toArray()) {
-        own << fieldLabel(f.toString());
+        own << fieldLabel(f.toString(), text(tool.value(QStringLiteral("shape")).toObject(), "kind"));
       }
       auto* child = new QTreeWidgetItem(row, {QStringLiteral("%1 T%2 %3")
                                                   .arg(text(member, "machine_name"))

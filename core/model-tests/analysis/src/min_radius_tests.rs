@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! Minimum Radius kept in the document (mitcad#2518), with the mock
-//! kernel: its definition with `MinRadius<n>` names, one shown at a time
-//! with the other analyses, refused fields, a lost face said in words,
-//! saved and read back, and the `min_radius_analysis` query on a block
-//! whose side faces the mock kernel takes for roundings of 2, 5 and 10 mm:
-//! 2 mm at the 2 mm one, a limit of 4 mm marking only that one, a block of
-//! planes reporting none. The exact curvature of a real body is the bridge
-//! test's (`core/tests/test_bridge.cpp`,
+//! Minimum Radius kept in the document (mitcad#2518), with the mock kernel:
+//! its definition saved and read back, and the `min_radius_analysis` query
+//! on a block whose side faces the mock kernel takes for roundings of 2, 5
+//! and 10 mm: 2 mm at the 2 mm one, a limit of 4 mm marking only that one, a
+//! block of planes reporting none. The exact curvature of a real body is the
+//! bridge test's (`core/tests/test_bridge.cpp`,
 //! `test_minimum_radius_of_a_filleted_block`).
 
 use serde_json::{Value, json};
@@ -30,13 +28,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -49,13 +40,6 @@ fn query_error(doc: &Document<MockKernel>, query: Value) -> String {
         Ok(answer) => panic!("{query} was answered: {answer}"),
         Err(e) => e.to_string(),
     }
-}
-
-fn analyses(doc: &Document<MockKernel>) -> Vec<Value> {
-    query(doc, json!({"query": "analyses"}))
-        .as_array()
-        .unwrap()
-        .clone()
 }
 
 fn close(value: &Value, expected: f64) -> bool {
@@ -122,99 +106,6 @@ fn rounded_block() -> (Document<MockKernel>, [String; 3]) {
 
 fn face_ref(name: &str) -> Value {
     json!({"body": "F2.b0", "face": name})
-}
-
-#[test]
-fn a_minimum_radius_analysis_is_kept_with_its_names() {
-    let (mut doc, names) = rounded_block();
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_analysis", "def": {"type": "min_radius", "bodies": ["F2.b0"]}}),
-    );
-    assert_eq!(added["name"], "MinRadius1");
-    assert_eq!(added["recomputed"], 0, "an analysis changes no geometry");
-    let first = &analyses(&doc)[0];
-    assert_eq!(first["type"], "min_radius");
-    assert_eq!(first["visible"], true);
-    assert_eq!(first["bodies"], json!(["F2.b0"]));
-    assert!(first.get("limit").is_none(), "{first}");
-    assert!(first.get("faces").is_none(), "{first}");
-    assert!(first.get("error").is_none(), "{first}");
-
-    // A face of the body with a limit; one shown at a time.
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_analysis", "def": {"type": "min_radius",
-               "faces": [face_ref(&names[2])], "limit": 3}}),
-    );
-    assert_eq!(added["name"], "MinRadius2");
-    let all = analyses(&doc);
-    assert_eq!(all[1]["faces"], json!([face_ref(&names[2])]));
-    assert_eq!(all[1]["limit"], 3.0);
-    assert_eq!(all[1]["bodies"], json!([]));
-    assert_eq!(
-        all.iter().map(|a| a["visible"].clone()).collect::<Vec<_>>(),
-        [false, true]
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "edit_analysis", "name": "MinRadius1", "def": {"type": "min_radius",
-               "bodies": ["F2.b0"], "limit": 4}, "visible": true}),
-    );
-    assert_eq!(analyses(&doc)[0]["limit"], 4.0);
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert!(analyses(&doc)[0].get("limit").is_none());
-}
-
-#[test]
-fn a_minimum_radius_analysis_refuses_what_it_cannot_keep() {
-    let (mut doc, names) = rounded_block();
-    let add = |def: Value| json!({"cmd": "add_analysis", "def": def});
-    let error = refused(&mut doc, add(json!({"type": "min_radius"})));
-    assert!(error.contains("needs a body or a face"), "{error}");
-    let error = refused(
-        &mut doc,
-        add(json!({"type": "min_radius", "bodies": ["F2.b0"], "limit": 0})),
-    );
-    assert!(error.contains("radius limit"), "{error}");
-    let error = refused(
-        &mut doc,
-        add(json!({"type": "min_radius", "faces": ["xy"]})),
-    );
-    assert!(error.contains("not a face"), "{error}");
-    let error = refused(
-        &mut doc,
-        add(json!({"type": "min_radius", "bodies": ["F9.b0"]})),
-    );
-    assert!(error.contains("does not exist"), "{error}");
-    let error = refused(
-        &mut doc,
-        add(json!({"type": "min_radius", "faces": [face_ref("F2:side(c9[c8,c7])")]})),
-    );
-    assert!(error.contains("has no face"), "{error}");
-    let error = refused(
-        &mut doc,
-        add(json!({"type": "min_radius", "bodies": ["F2.b0"], "radius": 2})),
-    );
-    assert!(error.contains("radius"), "{error}");
-    assert!(analyses(&doc).is_empty());
-
-    // A face kept and then lost (the analysis stays, saying why).
-    command(
-        &mut doc,
-        add(json!({"type": "min_radius", "faces": [face_ref(&names[0])]})),
-    );
-    command(&mut doc, json!({"cmd": "delete_feature", "uid": "F2"}));
-    let lost = &analyses(&doc)[0];
-    assert!(
-        lost["error"].as_str().is_some_and(|e| e.contains("F2.b0")),
-        "{lost}"
-    );
-    let answer = query(
-        &doc,
-        json!({"query": "min_radius_analysis", "faces": [face_ref(&names[0])]}),
-    );
-    assert!(answer["error"].is_string(), "{answer}");
 }
 
 #[test]

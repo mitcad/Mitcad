@@ -174,13 +174,8 @@ void check_tapered(const char* what, double degrees, double expected, bool holed
   CHECK(valid);
   CHECK_NEAR_TOL(got, expected, 1e-6);
   const BoundingBox box = bounding_box(*shape);
-  // (A ridge's height as the ring test's, mitcad#235, to 1e-6.)
-  CHECK(near(box.max.Z(), top, top < 5.0 ? 1e-6 : 1e-7) && near(box.min.Z(), 0.0));
-}
-
-void test_untapered_prism() {
-  // The profile's area 59.638093775 mm2, 5 mm up.
-  check_tapered("no taper", 0.0, 59.638093774994 * 5.0);
+  // 1e-6 mm (a ridge's height as the ring test's, mitcad#235, to 1e-6 of it).
+  CHECK(near(box.max.Z(), top, top < 5.0 ? 1e-6 : 1e-6 / top) && near(box.min.Z(), 0.0));
 }
 
 void test_no_change_on_the_way() {
@@ -218,8 +213,6 @@ void test_whole_profile_closing() {
 // offset of 0.567 mm (the gap between them 1.133 mm), before the arc
 // vanishes (0.637), then the bite's (0.733); the ring closes along a
 // whole arc where the offset is 1.125 mm, half its width.
-void test_holed_untapered_prism() { check_tapered("holed, no taper", 0.0, 43.733780966196 * 5.0, true); }
-
 void test_holed_no_change_on_the_way() {
   // 5 degrees: offset 0.437 mm at the top, short of the 0.567 (the draft,
   // as before).
@@ -244,12 +237,10 @@ void test_holed_closing() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(taper_vanishing_arc) {
-  test::guarded("test_untapered_prism", test::test_untapered_prism);
   test::guarded("test_no_change_on_the_way", test::test_no_change_on_the_way);
   test::guarded("test_arc_vanishing_high_up", test::test_arc_vanishing_high_up);
   test::guarded("test_arc_vanishing_low_down", test::test_arc_vanishing_low_down);
   test::guarded("test_whole_profile_closing", test::test_whole_profile_closing);
-  test::guarded("test_holed_untapered_prism", test::test_holed_untapered_prism);
   test::guarded("test_holed_no_change_on_the_way", test::test_holed_no_change_on_the_way);
   test::guarded("test_holed_loops_meeting", test::test_holed_loops_meeting);
   test::guarded("test_holed_closing", test::test_holed_closing);

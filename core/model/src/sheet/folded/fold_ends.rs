@@ -24,7 +24,8 @@ use super::*;
 use crate::sheet::BoundedCurve2Ext;
 
 /// The moving side's seam line of a fold's moving tool (the generated curve
-/// `53` of the fold: the bend's moving tangent line within its extent).
+/// `53` of the fold, from the bend's first number `curves` on: the bend's
+/// moving tangent line within its extent).
 pub(super) const SEAM: u32 = 53;
 
 /// The moving tool's lines across the fold line's continuation on the
@@ -188,10 +189,12 @@ pub(super) fn run_on(
 /// `outside`); within the extent, what lies past the moving tangent line
 /// `far`. Its line along `far` within the extent is the fold's seam line
 /// ([`SEAM`]), as on the rectangle `[far, low]..[outside, high]` it is
-/// without either; its other lines have curves of their own.
+/// without either; its other lines have curves of their own. The curves are
+/// numbered from `curves` on (100 for each bend of the feature before it).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn moving_tool(
     feature: FeatureUid,
+    curves: u32,
     tangent: f64,
     far: f64,
     inner: f64,
@@ -239,7 +242,7 @@ pub(super) fn moving_tool(
         .map(|((start, slot), (end, _))| SheetSegment {
             id: SheetCurveId::Generated {
                 feature,
-                slot: *slot,
+                slot: curves + *slot,
             },
             geometry: SegmentGeometry::Line {
                 start: *start,
@@ -254,16 +257,18 @@ pub(super) fn moving_tool(
 
 /// Keeps, of the moving domain `domain` that [`moving_tool`] trimmed, the
 /// regions that reach the bend's moving tangent line (a seam line of the
-/// fold `feature`), and gives them: the others are material past the
-/// bend's extent that the fixed side holds. A kept region that reaches
-/// across the line's continuation into the fixed side is refused.
+/// fold `feature`, its curves numbered from `curves` on), and gives them:
+/// the others are material past the bend's extent that the fixed side
+/// holds. A kept region that reaches across the line's continuation into
+/// the fixed side is refused.
 pub(super) fn keep_moving(
     state: &mut SheetState,
     domain: SheetDomainRef,
     feature: FeatureUid,
+    curves: u32,
 ) -> Result<Vec<MaterialRegion>, String> {
     let has = |region: &MaterialRegion, slot: u32| {
-        let curve = generated(feature, slot).curve;
+        let curve = generated(feature, curves + slot).curve;
         region
             .loops
             .iter()

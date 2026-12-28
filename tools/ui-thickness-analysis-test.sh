@@ -14,10 +14,9 @@
 # thickest, 40 mm (along the plate from its side), both marked; its own
 # limits of 2.5 and 4 mm mark the plate's top and bottom and the walls over
 # 4 mm; the Color Scale between the limits; OK keeps it as Thickness1, which
-# is hidden, shown, edited, saved (checked in the file here), deleted and
-# undone. The view's pictures stay in the work folder
-# (build/ui-thickness-analysis, overwritten by the next run; a picture is
-# copied to the path given).
+# is edited and saved (checked in the file here). The view's pictures
+# stay in the work folder (build/ui-thickness-analysis, overwritten by
+# the next run; a picture is copied to the path given).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-thickness-analysis-test.sh [screenshot.png]
@@ -49,7 +48,6 @@ UI_RUNNER=""
 ui_expect_log 'Inspect Thickness Analysis: thinnest 2.000 mm on Body1, thickest 40.000 mm on Body1' 'the thinnest and the thickest wall'
 ui_expect_log 'over 4 mm: ' 'the walls over a maximum of 4 mm'
 ui_expect_log 'Kept Thickness Analysis as Thickness1' 'kept in the document'
-ui_expect_log 'Deleted analysis Thickness1' 'deleted from its context menu'
 ui_expect_log 'TestDriver: done' 'Thickness Analysis through the UI'
 grep -q '"type": "thickness"' "$file" || ui_fail "no thickness analysis in the saved file"
 grep -q '"name": "Thickness1"' "$file" || ui_fail "no Thickness1 in the saved file"

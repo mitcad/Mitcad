@@ -29,7 +29,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # A folder of its own under build/, written over by the next run.
-work=$root/build/ui-sketch-steps-quit
+work=$root/build/ui-sketch-steps-quit${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
 ui_clear_design_locks "$work"
@@ -64,6 +64,7 @@ run_script() {
 }
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   run_script sketch-steps-quit "$layout"
   ui_expect_log 'Sketch steps of Sketch1 above the timeline (hover)' "$layout: the card above the hovered sketch"
   run_script sketch-steps-quit-window "$layout"

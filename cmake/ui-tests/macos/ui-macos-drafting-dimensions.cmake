@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # 2D drafting dimensions (mitcad#4745): the shared steps of
 # tools/ui-drafting-dimensions-test.sh in the Qt frontend: Linear on a
-# line's ends making a dimension of 100, Dimension Override setting three
-# decimals on it.
+# line's ends making a dimension of 100, and Aligned on the line clicked
+# away from its ends.
 if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND TARGET mitcad AND TARGET mitcad-cli AND BASH_EXECUTABLE)
   add_test(NAME app.ui-macos-drafting-dimensions
     COMMAND "${BASH_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ui-macos-drafting-dimensions-test.sh"

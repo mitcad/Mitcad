@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/sketch app/OcctViewer.cpp app/OcctViewer.hpp app/view app/MainWindow.cpp tools/cli
 # check-all sources: app/framework/FloatingLayout.cpp
+# check-all sources: tools/ui-windows-next-design-lib.ps1
 # Input-driven Windows UI test of how sketch mode shows its geometry in the
 # build VM (tools/ui-windows-lib.ps1 says how the input is posted):
 #   1. A sketch on XY: its origin is the design's (mitcad#254).
@@ -37,6 +38,9 @@
 #      (mitcad#1060: XZ from FRONT, the design's +X to the right), on
 #      entering them and after Isometric View and the Sketch Palette's
 #      Look At.
+# Three starts of MitCad: the designs of 6 to 8 are opened (Ctrl+O) in the
+# first; 9 and 10 start one a layout, as New Design takes the empty design
+# of a fresh start there.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-sketch-view-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -45,6 +49,7 @@ param(
   [string]$QtBin = '')
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
+. (Join-Path $PSScriptRoot 'ui-windows-next-design-lib.ps1')
 
 Ui-Init $App $Out $QtBin @{ 'sketch.create' = 'F7'; 'view.environment.dark' = 'F8'; 'view.environment.light' = 'F5';
   'view.front' = 'F11'; 'view.iso' = 'F12' } -StepPause 0
@@ -210,9 +215,8 @@ Set-Content -Encoding ascii $script @'
 $made = & $cli run $script --save $design
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) { Ui-Fail "mitcad-cli: $($made -join ' / ')" }
 
-Ui-StartApp 'sketch-view-component' @('--open', $design)
-Ui-ExpectLog 'component.mitcad' 'the design opened'
-Ui-ExpectLog 'Sketches shown: F1' "the component's sketch is shown"
+Ui-OpenNext $design
+Ui-ExpectDesign 'Sketches shown: F1' "the component's sketch is shown"
 $placed = Expect-Colours 'F1 in O1' { param($c, $u) $c -ge 4 -and $u -ge 1 } `
   'placed by Part:1, the rectangle fully constrained and the line blue'
 Ui-Mark
@@ -221,7 +225,7 @@ Expect-Recoloured 'dark'
 Ui-Mark
 Ui-Step 'light background (F5)'          { Ui-Key 'F5' }
 Expect-Recoloured 'light'
-Ui-ExpectLog 'Timeline Sketch1 at' 'the timeline is laid out'
+Ui-ExpectDesign 'Timeline Sketch1 at' 'the timeline is laid out'
 Ui-Mark
 Ui-Step 'edit Sketch1 (double-click)'    { Ui-DoubleClickLogged 'Timeline Sketch1' }
 Ui-ExpectNew 'Editing sketch F1 (Sketch1)' "the component's sketch is edited" 30
@@ -259,10 +263,9 @@ Set-Content -Encoding ascii $faceScript @'
 $made = & $cli run $faceScript --save $faceDesign
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $faceDesign)) { Ui-Fail "mitcad-cli: $($made -join ' / ')" }
 
-Ui-StartApp 'sketch-view-face' @('--open', $faceDesign)
-Ui-ExpectLog 'face.mitcad' 'the design opened'
-Ui-ExpectLog 'Sketches shown: F2' "the face's sketch is shown"
-Ui-ExpectLog 'Timeline Sketch1 at' 'the timeline is laid out'
+Ui-OpenNext $faceDesign
+Ui-ExpectDesign 'Sketches shown: F2' "the face's sketch is shown"
+Ui-ExpectDesign 'Timeline Sketch1 at' 'the timeline is laid out'
 Ui-Mark
 Ui-Step 'edit Sketch1 (double-click)'    { Ui-DoubleClickLogged 'Timeline Sketch1' }
 Ui-ExpectNew 'Editing sketch F2 (Sketch1)' "the face's sketch is edited" 30
@@ -307,6 +310,9 @@ Expect-Halos '2 dark'
 Ui-Step 'light background (F5)'          { Ui-Key 'F5' }
 Expect-DimensionHalos 'light'
 Expect-Halos '0 light'
+Ui-Mark
+Ui-Step 'finish sketch (Ctrl+Enter)'     { Ui-Key 'ctrl+Return' }
+Ui-ExpectNew 'Sketch finished' "the face's sketch finished"
 
 Write-Host '--- A sketch on a face seen edge-on stays in view (mitcad#772)'
 # mitcad-cli builds a 40 x 40 x 20 block far in front (y -400 to -360) and
@@ -331,13 +337,12 @@ Set-Content -Encoding ascii $obliqueScript @'
 $made = & $cli run $obliqueScript --save $obliqueDesign
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $obliqueDesign)) { Ui-Fail "mitcad-cli: $($made -join ' / ')" }
 
-Ui-StartApp 'sketch-view-oblique' @('--open', $obliqueDesign)
-Ui-ExpectLog 'oblique.mitcad' 'the design opened'
-Ui-ExpectLog 'Bodies shown: F1.b0, F2.b0' 'the blocks shown'
+Ui-OpenNext $obliqueDesign
+Ui-ExpectDesign 'Bodies shown: F1.b0, F2.b0' 'the blocks shown'
 Ui-Step 'front view (F11)'               { Ui-Key 'F11' }
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
 Ui-WaitIdle
-Ui-ExpectLog 'Timeline Sketch1 at' 'the timeline is laid out'
+Ui-ExpectDesign 'Timeline Sketch1 at' 'the timeline is laid out'
 Ui-Mark
 Ui-Step 'edit Sketch1 (double-click)'    { Ui-DoubleClickLogged 'Timeline Sketch1' }
 Ui-ExpectNew 'Editing sketch F3 (Sketch1)' "the top face's sketch is edited from the front" 30

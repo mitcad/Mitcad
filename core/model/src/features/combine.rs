@@ -45,6 +45,7 @@ use serde::de::{self, Deserializer};
 use serde::ser::Serializer;
 use serde::{Deserialize, Serialize};
 
+use super::extras::Extras;
 use super::joint::OccurrencePath;
 use super::mapping::map_params;
 use super::{
@@ -55,6 +56,7 @@ use crate::ids::BodyUid;
 use crate::kernel::{BooleanOp, Kernel};
 use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
+use crate::transform::Transform;
 
 /// The combine operations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -405,7 +407,7 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
         let target_uid = self.target.ok_or_else(|| NO_TARGET.to_owned())?;
         // Mesh bodies are refused (mitcad#399).
         let target = ctx.surface_body(target_uid)?;
-        let tools = self.tool_shapes(ctx)?;
+        let (tools, places) = self.tool_shapes(ctx)?;
         let kernel = ctx.kernel;
         let error = |e: crate::kernel::KernelError| e.to_string();
         let mut changes = Vec::new();
@@ -425,7 +427,10 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
                 // union that lost bodies fails naming them (mitcad#4219).
                 let mut joined = match ctx.unite(&all) {
                     Ok(joined) => joined,
-                    Err(e) => return Err(self.join_failure(ctx, target_uid, &e)),
+                    Err(e) => {
+                        let order = self.join_order(target_uid, 0..self.tools.len());
+                        return Err(self.join_failure(ctx, &order, &e));
+                    }
                 };
                 // Whether no two bodies fused (said below).
                 let mut apart = false;
@@ -498,7 +503,10 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
                     {
                         pieces = match rebuilt {
                             Ok(rebuilt) => rebuilt,
-                            Err(e) => return Err(self.join_failure(ctx, target_uid, &e)),
+                            Err((e, fused)) => {
+                                let order = self.join_order(target_uid, fused);
+                                return Err(self.join_failure(ctx, &order, &e));
+                            }
                         };
                     }
                 } else if apart {
@@ -615,6 +623,12 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
             changes,
             sheets,
             kept_faces,
+            // Where the tools of other components came from, for what is
+            // known of them only (a threaded hole's bore, mitcad#7251).
+            extras: Extras {
+                derived_places: places,
+                ..Extras::default()
+            },
             ..FeatureOutput::default()
         })
     }
@@ -623,33 +637,40 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
 impl CombineDef {
     /// The tool bodies in the combine's coordinates, each where it was
     /// picked; a cut's clearance (mitcad#2928) grows copies of them, the
-    /// tools staying as they are.
+    /// tools staying as they are. With them, where one is read in another
+    /// component, what took each there.
     fn tool_shapes<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
-    ) -> Result<Vec<K::Shape>, String> {
-        let tools = self
-            .tools
-            .iter()
-            .map(|tool| match self.link_of(tool) {
-                Some(link) => linked_tool(ctx, tool, link),
-                None => ctx.surface_body(tool.body),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        match self.clearance {
+    ) -> Result<(Vec<K::Shape>, Vec<Transform>), String> {
+        let mut tools = Vec::with_capacity(self.tools.len());
+        let mut places = Vec::with_capacity(self.tools.len());
+        for tool in &self.tools {
+            let (shape, place) = match self.link_of(tool) {
+                Some(link) => linked_tool(ctx, tool, link)?,
+                None => (ctx.surface_body(tool.body)?, Transform::IDENTITY),
+            };
+            tools.push(shape);
+            places.push(place);
+        }
+        if !self.has_links() {
+            places.clear();
+        }
+        let tools = match self.clearance {
             Some(id) if self.operation == CombineOperation::Cut => {
                 let clearance = ctx.param(id)?;
                 if !clearance.is_finite() || clearance < 0.0 {
                     return Err(CLEARANCE_NEGATIVE.to_owned());
                 }
                 if clearance > 0.0 {
-                    grown_tools(ctx, &tools, clearance)
+                    grown_tools(ctx, &tools, clearance)?
                 } else {
-                    Ok(tools)
+                    tools
                 }
             }
-            _ => Ok(tools),
-        }
+            _ => tools,
+        };
+        Ok((tools, places))
     }
 
     /// Removes the tool bodies unless they are kept: a body that is a tool
@@ -680,7 +701,7 @@ impl CombineDef {
         scope: &super::extrude_scope::CutScope,
     ) -> Result<FeatureOutput<K::Shape>, String> {
         let mut discovery = scope.discover(ctx)?;
-        let tools = self.tool_shapes(ctx)?;
+        let (tools, _) = self.tool_shapes(ctx)?;
         let tool = united_tools(ctx.kernel, &tools)?;
         let tool_bodies: Vec<BodyUid> = self.tool_bodies().collect();
         discovery.leave_out(&tool_bodies);
@@ -711,26 +732,35 @@ impl CombineDef {
         Ok(output)
     }
 
+    /// The bodies of a Join's union in the order it was given them: the
+    /// target, then the tools at the places `tools`.
+    fn join_order(&self, target: BodyUid, tools: impl IntoIterator<Item = usize>) -> Vec<BodyUid> {
+        std::iter::once(target)
+            .chain(tools.into_iter().map(|i| self.tools[i].body))
+            .collect()
+    }
+
     /// The error of a Join whose union failed (mitcad#4219). Where the
     /// geometry kernel lists the bodies the union lost
-    /// ([`crate::kernel::KernelError::union_lost_inputs`]: the target
-    /// first, then the tools in their order), the message names them and
+    /// ([`crate::kernel::KernelError::union_lost_inputs`], in the order it
+    /// was given them, `order`: the target first), the message names them and
     /// what they could not be joined to as the browser names them, and
     /// says what to do: move the body a little, or join it in a Combine of
     /// its own when it is one of several tools. Its places are the points
     /// inside the lost bodies the kernel gave; its detail names the bodies
-    /// by their ids and keeps the kernel's. Any other failure is the
-    /// kernel's as it was.
+    /// by their ids and keeps the kernel's. Where the kernel lists the
+    /// bodies it could not join to each other instead
+    /// ([`crate::kernel::KernelError::union_unjoined_inputs`],
+    /// mitcad#6829), the message names those ([`Self::not_joined`]). Any
+    /// other failure is the kernel's as it was.
     fn join_failure<K: Kernel>(
         &self,
         ctx: &EvalContext<'_, K>,
-        target: BodyUid,
+        order: &[BodyUid],
         error: &crate::kernel::KernelError,
     ) -> String {
         let text = error.to_string();
-        let order: Vec<BodyUid> = std::iter::once(target)
-            .chain(self.tools.iter().map(|tool| tool.body))
-            .collect();
+        let target = order[0];
         let mut lost: Vec<BodyUid> = Vec::new();
         for i in crate::kernel::KernelError::union_lost_inputs(&text) {
             if let Some(body) = order.get(i)
@@ -740,7 +770,15 @@ impl CombineDef {
             }
         }
         if lost.is_empty() {
-            return text;
+            let unjoined: Vec<BodyUid> = crate::kernel::KernelError::union_unjoined_inputs(&text)
+                .into_iter()
+                .filter_map(|i| order.get(i).copied())
+                .collect();
+            return if unjoined.is_empty() {
+                text
+            } else {
+                self.not_joined(ctx, target, &unjoined, &text)
+            };
         }
         let kernel = crate::notice::FeatureError::from_text(&text);
         let target_lost = lost.contains(&target);
@@ -795,28 +833,114 @@ impl CombineDef {
                 "{lost_list} could not be joined to {other}: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount"
             )
         };
-        let ids: Vec<String> = lost.iter().map(ToString::to_string).collect();
-        let reason = if kernel.detail.is_empty() {
-            kernel.message.clone()
-        } else {
-            kernel.detail.clone()
-        };
         let detail = format!(
-            "the union of target {target} and tools {} lost {}: {reason}",
-            self.tools
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join(", "),
-            ids.join(", ")
+            "the union of target {target} and tools {} lost {}: {}",
+            self.tool_ids(),
+            body_ids(&lost),
+            kernel_reason(&kernel)
         );
-        let mut failure = crate::notice::FeatureError::new(message).with_detail(detail);
-        for place in kernel.places {
-            failure = failure.at(place);
-        }
-        failure.text()
+        join_failure_text(message, detail, kernel)
+    }
+
+    /// The error of a Join whose union could not be made because the bodies
+    /// `unjoined` could not be joined to each other (mitcad#6829: "the
+    /// union failed" alone told a reporter nothing): they are named as the
+    /// browser names them, at most [`NAMED_BODIES`] of them, with what to
+    /// try. `text`: the kernel's error.
+    fn not_joined<K: Kernel>(
+        &self,
+        ctx: &EvalContext<'_, K>,
+        target: BodyUid,
+        unjoined: &[BodyUid],
+        text: &str,
+    ) -> String {
+        let mut names: Vec<String> = unjoined
+            .iter()
+            .map(|body| {
+                ctx.body_label(*body).unwrap_or_else(|| {
+                    if *body == target {
+                        "the target body".to_owned()
+                    } else {
+                        "a tool body".to_owned()
+                    }
+                })
+            })
+            .collect();
+        let message = if let ([first, _], [first_name, second_name]) = (unjoined, names.as_slice())
+            && *first == target
+        {
+            if self.tools.len() > 1 {
+                format!(
+                    "{second_name} could not be joined to {first_name}: no joined body could be made of them, as can happen where their faces nearly lie on each other; move one of them by a small amount or leave the tool out"
+                )
+            } else {
+                format!(
+                    "{second_name} could not be joined to {first_name}: no joined body could be made of them, as can happen where their faces nearly lie on each other; move one of them by a small amount"
+                )
+            }
+        } else if names.len() > NAMED_BODIES + 1 {
+            let plural_count = names.len() - NAMED_BODIES;
+            names.truncate(NAMED_BODIES);
+            let named = names.join(", ");
+            format!(
+                "{named} and {plural_count} other bodies could not be joined to each other: no joined body could be made of them, as can happen where their faces nearly lie on each other; move them by a small amount or join fewer bodies at a time"
+            )
+        } else {
+            let named = name_list(&names);
+            format!(
+                "{named} could not be joined to each other: no joined body could be made of them, as can happen where their faces nearly lie on each other; move them by a small amount or join fewer bodies at a time"
+            )
+        };
+        let kernel = crate::notice::FeatureError::from_text(text);
+        let detail = format!(
+            "the union of target {target} and tools {} could not join {} to each other: {}",
+            self.tool_ids(),
+            body_ids(unjoined),
+            kernel_reason(&kernel)
+        );
+        join_failure_text(message, detail, kernel)
+    }
+
+    /// The tools' ids, for an error's detail.
+    fn tool_ids(&self) -> String {
+        let ids: Vec<String> = self.tools.iter().map(ToString::to_string).collect();
+        ids.join(", ")
     }
 }
+
+/// The bodies' ids, for an error's detail.
+fn body_ids(bodies: &[BodyUid]) -> String {
+    let ids: Vec<String> = bodies.iter().map(ToString::to_string).collect();
+    ids.join(", ")
+}
+
+/// The kernel's own text of a failure for an error's detail: its detail,
+/// else its message.
+fn kernel_reason(kernel: &crate::notice::FeatureError) -> &str {
+    if kernel.detail.is_empty() {
+        &kernel.message
+    } else {
+        &kernel.detail
+    }
+}
+
+/// The text of a failed Join's error: `message` for the person, `detail`
+/// for agents and the kernel's places.
+fn join_failure_text(
+    message: String,
+    detail: String,
+    kernel: crate::notice::FeatureError,
+) -> String {
+    let mut failure = crate::notice::FeatureError::new(message).with_detail(detail);
+    for place in kernel.places {
+        failure = failure.at(place);
+    }
+    failure.text()
+}
+
+/// How many bodies the message of a Join that could not be made names
+/// before it counts the rest (mitcad#6829).
+const NAMED_BODIES: usize = 4;
 
 /// Names as a person reads a list of them: "A", "A and B", "A, B and C".
 fn name_list(names: &[String]) -> String {
@@ -888,7 +1012,7 @@ fn joined_pieces<K: Kernel>(kernel: &K, joined: K::Shape) -> Vec<K::Shape> {
 /// ([`Kernel::face_name_lists`]): [`Kernel::faces`] measures every face's
 /// area too, a costly step for a join of hundreds of bodies (mitcad#6061).
 /// None for a shape the kernel does not list.
-fn face_names<K: Kernel>(kernel: &K, shape: &K::Shape) -> Vec<Vec<String>> {
+pub(crate) fn face_names<K: Kernel>(kernel: &K, shape: &K::Shape) -> Vec<Vec<String>> {
     kernel.face_name_lists(shape).unwrap_or_else(|_| {
         kernel
             .faces(shape)
@@ -1072,6 +1196,10 @@ fn tools_left_apart<K: Kernel>(
     left
 }
 
+/// The pieces of a join made again ([`apart_kept_whole`]), or the kernel's
+/// error with the tools its union was given after the target.
+type Rebuilt<S> = Result<Vec<S>, (crate::kernel::KernelError, Vec<usize>)>;
+
 /// The pieces of a join (`pieces`, the target's first, [`target_first`])
 /// with each piece that holds one tool alone (the tool belongs to the
 /// piece with the most faces named as its own, as in [`tools_left_apart`])
@@ -1081,7 +1209,9 @@ fn tools_left_apart<K: Kernel>(
 /// None where no piece holds one tool alone, or where the union made again
 /// has not as many pieces as the union's pieces that hold no tool of their
 /// own (the union's pieces then stand as they were); the kernel's error
-/// where that union fails. Where no piece of tools touches the target's
+/// where that union fails, with the tools it was given after the target, by
+/// their places, so that the bodies its error lists can be named
+/// (mitcad#6829). Where no piece of tools touches the target's
 /// (`clear`, [`LeftApart`]), the union split nothing between them: the
 /// target's pieces stand as the first union made them, and that union,
 /// the longest step of a join of many bodies, is not made a second time
@@ -1092,7 +1222,7 @@ fn apart_kept_whole<K: Kernel>(
     tools: &[K::Shape],
     pieces: &[K::Shape],
     clear: &BTreeSet<usize>,
-) -> Option<Result<Vec<K::Shape>, crate::kernel::KernelError>> {
+) -> Option<Rebuilt<K::Shape>> {
     if pieces.len() < 2 {
         return None;
     }
@@ -1132,7 +1262,7 @@ fn apart_kept_whole<K: Kernel>(
         } else {
             match ctx.unite(&parts) {
                 Ok(joined) => joined,
-                Err(e) => return Some(Err(e)),
+                Err(e) => return Some(Err((e, fused))),
             }
         };
         target_first(kernel, target, joined_pieces(kernel, joined))
@@ -1391,17 +1521,20 @@ pub(crate) fn grown_tools<K: Kernel>(
         .collect()
 }
 
-/// A tool of another component, moved into the combine's coordinates.
+/// A tool of another component, moved into the combine's coordinates, and
+/// what moved it there.
 fn linked_tool<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     tool: &CombineTool,
     link: &OccurrenceLink,
-) -> Result<K::Shape, String> {
+) -> Result<(K::Shape, Transform), String> {
     let uid = tool.body;
     let (component, transform) = ctx.linked(link).map_err(|e| format!("tool {tool}: {e}"))?;
     let shape = ctx.body_in(component, uid)?;
     ctx.require_surfaces(uid, &shape)?;
-    ctx.kernel
+    let placed = ctx
+        .kernel
         .transform_shape(&shape, &transform, None)
-        .map_err(|e| format!("tool {tool}: {e}"))
+        .map_err(|e| format!("tool {tool}: {e}"))?;
+    Ok((placed, transform))
 }

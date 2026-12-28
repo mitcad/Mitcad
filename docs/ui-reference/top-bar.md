@@ -30,15 +30,24 @@ setTopBar`), flat on the bar, its buttons the command buttons' size and
 
 - **Fixed:** ☰ (the menus) and Home. They are always shown, never fold
   and have no remove entry; their right-click gives the group's menu.
-- **Default items**, in this order: File ˅ (the File menu, a text button),
-  New Design, Open, Save, Design Properties, Print, Undo, Redo. Each can
-  be removed (Remove from Quick Access in its right-click menu, or its
-  check cleared in the add button's menu) and added back, which puts it
-  at its default place again. Print shows only while something prints (a
-  drawing or the rendered view), as in the File menu.
+- **Default items**, in this order until the user moves them: File ˅ (the
+  File menu, a text button), New Design, Open, Save, Design Properties,
+  Print, Undo, Redo. Each can be removed (Remove from Quick Access in its
+  right-click menu, or its check cleared in the add button's menu) and
+  added back, which puts it at its default place again. Print shows only
+  while something prints (a drawing or the rendered view), as in the File
+  menu.
 - **Added commands** (Add to Quick Access from a toolbar button or a
-  command search result, or a check in the add button's menu) follow the
-  default items in the order added.
+  command search result, or a check in the add button's menu) go to the
+  group's end, in the order added.
+- **Moves** (mitcad#6694): an item's right-click menu has **Move Button
+  Left** and **Move Button Right** before Remove from Quick Access, as a
+  toolbar button's has. Each moves the item one place among the items in
+  sight, and is left out where none is on that side. Items folded into the
+  add button's menu, and Print while nothing prints, are passed over. ☰,
+  Home and the add button never move, and there is no edit mode and no
+  drag. The order is kept after a restart and is the same in every window
+  and in both layouts. Reset to Default gives the default order back.
 - **The add button** (⋮) at the group's end: the File Menu check, the File,
   Edit, View and Tools menus' commands as checks, Reset to Default and
   Hide Quick-Access Toolbar. Hiding hides only the added commands: ☰,

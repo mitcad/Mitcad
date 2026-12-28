@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MIT
+# The Simulate tabs in Finnish at their narrowest (mitcad#7164), the input
+# script of tools/ui-simulate-bar-test.sh's Finnish starts in both layouts:
+# a 1024 x 768 window, the labels as they are by default. The tabs that do not
+# fit are in the » after those in sight; External Flow, whose name is long,
+# comes into sight when it is shown, with its Solve button in the window.
+expect-ever 'View area' 30
+window-resize 1024 768
+wait-idle
+expect-ever '^Ribbon workspace at ' 30
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+expect-ever '^Ribbon tab SIMULATE_AIRFLOW folded$' 30
+mark
+ribbon-tab SIMULATE_AIRFLOW
+wait-log '^Ribbon tab shown: SIMULATE_AIRFLOW$'
+wait-log '^Ribbon tab SIMULATE_AIRFLOW at ([0-9]{1,3}|100[0-9]),'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+expect-ever '^Ribbon tabs more at ([0-9]{1,3}|10[01][0-9]),' 30
+screenshot '${MITCAD_TEST_WORK}/simulate-bar-finnish-${MITCAD_TEST_LAYOUT}.png'
+expect-never 'TestDriver: FAIL'

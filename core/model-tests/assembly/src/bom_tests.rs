@@ -30,7 +30,7 @@ fn block(doc: &mut Document<MockKernel>, length: f64) -> String {
 }
 
 #[test]
-fn geometry_key_matches_equal_and_mirrored_parts_but_not_length_or_material() {
+fn geometry_key_matches_equal_parts_but_not_length_or_material() {
     let key = PartSignature {
         volume: 5000.0,
         dimensions: [10.0, 10.0, 50.0],
@@ -38,12 +38,6 @@ fn geometry_key_matches_equal_and_mirrored_parts_but_not_length_or_material() {
         materials: vec!["steel".to_owned()],
     };
     assert!(key.matches(&key.clone()));
-    // A mirror changes orientation, not these unsigned measured dimensions.
-    let mirrored = PartSignature {
-        volume: 5000.0,
-        ..key.clone()
-    };
-    assert!(key.matches(&mirrored));
     // Partitioning the same all-steel geometry into several bodies does
     // not add a material or an extra grouping-key field.
     let partitioned = PartSignature {

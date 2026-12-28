@@ -363,7 +363,7 @@ fn components(name: &str) -> Option<Value> {
                 "link": flag(true, "Linked (read only, its bodies read again from the version recorded); false: a copy of its design with its history"),
                 "transform": transform("Where it is placed; default at the origin"),
                 "name": text("The component's name; default its designation"),
-                "mount": {"type": "object", "description": "Placed by one of its mount frames instead of transform: {\"frame\", \"at\": {\"occurrence\", \"geometry\" or \"frame\" (the name of a mount frame there, a hole's for a pin), \"point\", \"toward\"}, \"rotate\", \"offset\", \"flip\", \"size\": \"by_hole\" (the size of a pin, a pipe's end or a screw follows the hole: its thread, else its diameter; no size that fits leaves the size and says why in size_problem) or \"by_diameter\" (the same, refused when no size fits); left out: the size the options give. The answer's mount.size says by what it was chosen (by: thread or diameter) and which hole gave it (from)}; model_reference {\"section\": \"Mount frames\"} and {\"section\": \"Placing on a hole frame\"}. The mount_preview query with the same fields shows the placement first"},
+                "mount": {"type": "object", "description": "Placed by one of its mount frames instead of transform: {\"frame\" (one of its mount frames by its name; left out: its first), \"frame_choice\": \"fit\" (instead of frame, and the way to ask when you do not know which end goes there: the end whose thread goes with the one at the place, else the one that fits by its diameter, else the first of a kind that goes there, also when the outside of a collar with a hole is picked; the answer's mount.frame says which it took and mount.frame_choice why: by is thread, diameter, kind or first), \"at\": {\"occurrence\", \"geometry\" or \"frame\" (the name of a mount frame there, a hole's for a pin), \"point\", \"toward\"}, \"rotate\", \"offset\", \"flip\", \"size\": \"by_hole\" (the size of a pin, a pipe's end or a screw follows the hole: its thread, else its diameter; no size that fits leaves the size and says why in size_problem) or \"by_diameter\" (the same, refused when no size fits); left out: the size the options give, \"size_kept\" (with frame_choice and size: the names of its frames whose size stays as the options give it). The answer's mount.size says by what it was chosen (by: thread or diameter) and which hole gave it (from)}; model_reference {\"section\": \"Mount frames\"} and {\"section\": \"Placing on a hole frame\"} and {\"section\": \"The frame that fits\"}. The mount_preview query with the same fields shows the placement first"},
                 "path": text("A design file instead of library (refused through MCP)"),
                 "base": text("The folder of a relative path (refused through MCP)"),
                 "copy_into_project": flag(false, "A design file copied into the project first (refused through MCP)"),
@@ -457,7 +457,7 @@ fn others(name: &str) -> Option<Value> {
             "examples": [{"cmd": "move_history_into_component", "feature": "F3"}]
         }),
         "set_hybrid_assembly" => json!({
-            "description": "Allows components beside modelled bodies in the root (a hybrid assembly) without asking again, or asks again.",
+            "description": "Allows components beside modeled bodies in the root (a hybrid assembly) without asking again, or asks again.",
             "properties": {
                 "allowed": flag(true, "Allowed")
             },
@@ -522,7 +522,7 @@ fn others(name: &str) -> Option<Value> {
                 "plane": {"description": "Instead of sketch: a new sketch on this plane: xy, xz, yz, a construction plane \"F4\" or a planar face {\"face\", \"body\"}", "type": ["string", "object"]},
                 "tolerance": number("How far a curve may lie from the section's points, mm (more than 0, at most 10; default 0.05)"),
                 "count": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Sections in all (default 1; 10 with extent mesh)"},
-                "spacing": number("mm between neighbouring sections along the first sketch's normal (not 0 with count above 1; not with extent mesh)"),
+                "spacing": number("mm between neighboring sections along the first sketch's normal (not 0 with count above 1; not with extent mesh)"),
                 "extent": {"type": "string", "enum": ["plane", "mesh"], "description": "plane (default): the first section on the plane, the rest spacing apart; mesh: count sections spread over the mesh's extent along the plane's normal, the plane need not cut the mesh"}
             },
             "required": ["body"],

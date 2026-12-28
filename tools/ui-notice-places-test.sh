@@ -22,8 +22,7 @@
 # the design and paints once it has ended (mitcad#1600). Then
 # tools/ui-scripts/notice-places-region.mitcad-ui on
 # notice-places-region.json: a sketch region's place in a component moved
-# by 100 mm painted where the component is shown (mitcad#1609). The
-# screenshots (notice-places-*.png) show the highlight.
+# by 100 mm painted where the component is shown (mitcad#1609).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-notice-places-test.sh
@@ -34,10 +33,8 @@ root=$(cd "$here/.." && pwd)
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-notice-places.XXXXXX")
-shots=${MITCAD_UI_LOG_DIR:-$work}/notice-places-shots
-mkdir -p "$shots"
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_SHOTS=$shots
+export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/notice-places.json" --save "$work/notice-places.mitcad" || exit 1
 "$cli" run "$here/ui-scripts/notice-places-region.json" --save "$work/notice-places-region.mitcad" || exit 1
 ui_start_display

@@ -285,7 +285,9 @@ equal_distance_round() {
 ui_start_display
 
 equal_distance_round "Floating" --chrome=floating
-equal_distance_round "Docked" --chrome=docked
+if ui_layout_part docked; then
+  equal_distance_round "Docked" --chrome=docked
+fi
 
 echo "=== Two sets, each its own arrow"
 ui_start_app --demo

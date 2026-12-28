@@ -60,5 +60,7 @@ if [ -n "$one" ] && [ "$one" = "$both" ]; then
 else
   ui_fail "the folded Cancel Sketch moved Dimensions from ${one:-nowhere} to ${both:-nowhere}"
 fi
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 ui_finish 'UI drawing sketch Finish and Cancel kept apart'

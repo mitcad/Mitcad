@@ -14,8 +14,7 @@
 # size of 175 %, in the Docked layout in the dark theme at 175 % and in the
 # Docked layout in the light theme (mitcad#5767: the button taking the picks
 # in both layouts and both themes, mitcad#5732); the panel's inputs whole in
-# each. The screenshots stay in build/ui-selecting-caption, named by the
-# run (selecting-*-<layout>-<theme>-<size>.png).
+# each.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-selecting-caption-test.sh
@@ -25,8 +24,8 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 trap 'ui_cleanup' EXIT
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-# The design and the screenshots, written again by each run.
-work=$root/build/ui-selecting-caption
+# The design, written again by each run.
+work=$root/build/ui-selecting-caption${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
 ui_clear_design_locks "$work"
@@ -37,6 +36,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/selecting-caption.mitcad-ui
 
 ui_start_display
 for run in floating:light:100 floating:dark:175 docked:dark:175 docked:light:100; do
+  ui_layout_part "$run" || continue
   IFS=: read -r layout scheme size <<< "$run"
   export MITCAD_TEST_LAYOUT=$layout-$scheme-$size MITCAD_TEST_COLOR_SCHEME=$scheme
   if [ "$size" = 100 ]; then

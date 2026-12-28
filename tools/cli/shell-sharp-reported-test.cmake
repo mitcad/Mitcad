@@ -45,9 +45,14 @@ cmake_minimum_required(VERSION 3.24)
 # Each report's archive is found in its folder under MITCAD_MITCAD_REPORTED
 # by its content id (the first 8 hex digits of the SHA-256), the design in it
 # by its own, unpacked into WORK so that nothing is written beside the
-# reported files, and opened by mitcad-cli run with its script
-# (shell_sharp_reported*.json): the Shell builds into one solid with walls of
-# the thickness given. Skipped when the folder or every archive is not there.
+# reported files, and opened once by mitcad-cli run with its scripts
+# (shell_sharp_reported*.json, shell_own_thickness_reported*.json), each
+# taken back before the next (join-scripts.cmake): the Shell builds into one
+# solid with walls of the thickness given. Skipped when the folder or every archive is not there.
+# Each design's joined script is <WORK>/<design id>.json, its standard error,
+# with the timing traces of slow-steps.cmake, <WORK>/steps-<design id>.log.
+# Each shell's check of its wall for crossing faces comes to its end within
+# its time (mitcad#7401).
 #
 # cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P shell-sharp-reported-test.cmake
 
@@ -56,19 +61,21 @@ foreach(var CLI SCRIPTS WORK)
     message(FATAL_ERROR "shell-sharp-reported-test.cmake needs -D${var}=...")
   endif()
 endforeach()
+include("${CMAKE_CURRENT_LIST_DIR}/join-scripts.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/slow-steps.cmake")
 
 # Each case: the report's folder, the reporter's archive, the design in it
-# (content ids) and the script that opens it.
+# (content ids) and the scripts that open it, joined in one run.
 set(cases
-  "github-642:40910cf1:980e559a:shell_sharp_reported642.json"   # 2 mm inside, Sharp, top and foot open
+  # 2 mm inside, Sharp, top and foot open; the step's top at 3 mm (mitcad#2443)
+  "github-642:40910cf1:980e559a:shell_sharp_reported642.json:shell_own_thickness_reported642.json"
   "github-642:1bd3c43c:907e7160:shell_sharp_reported642b.json"  # 2, 1 and 5 mm inside, Sharp, boss top open
-  "github-645:4b355bd0:18e67ffd:shell_sharp_reported645.json"   # closed 2 mm; top open 2 and 1 mm, Sharp and Rounded; 3 mm Sharp and Rounded
-  "github-642:40910cf1:980e559a:shell_own_thickness_reported642.json"  # the step's top at 3 mm (mitcad#2443)
-  "github-645:4b355bd0:18e67ffd:shell_sharp_reported645_unfilleted.json"  # top rounding suppressed, top open, 1 to 3 mm (mitcad#2494)
+  # closed 2 mm; top open 2 and 1 mm, Sharp and Rounded; 3 mm Sharp and Rounded; top rounding suppressed, top open, 1 to 3 mm (mitcad#2494)
+  "github-645:4b355bd0:18e67ffd:shell_sharp_reported645.json:shell_sharp_reported645_unfilleted.json"
   "github-591:f3dcbe88:3652c89c:shell_sharp_reported591.json"  # GitHub #720: ball-ended grooves, round ends open, 2 and 3 mm (mitcad#2542)
   "github-710:cdb939f6:418f2c13:shell_own_thickness_reported710.json"  # GitHub #800: the flange top's wall at 7.99 and exactly 8 mm (mitcad#2698)
-  "github-974:aa0537c8:562eec59:shell_sharp_reported974.json"  # GitHub #974: stepped tapered body, top and bottom open, 3 mm (mitcad#2952)
-  "github-974:aa0537c8:562eec59:shell_sharp_reported974_edit.json")  # GitHub #974: the same in the panel, edited, no warning (mitcad#3891)
+  # GitHub #974: stepped tapered body, top and bottom open, 3 mm (mitcad#2952); the same in the panel, edited, no warning (mitcad#3891)
+  "github-974:aa0537c8:562eec59:shell_sharp_reported974.json:shell_sharp_reported974_edit.json")
 
 set(reported "$ENV{MITCAD_MITCAD_REPORTED}")
 if(reported STREQUAL "" OR NOT IS_DIRECTORY "${reported}")
@@ -83,7 +90,8 @@ foreach(case IN LISTS cases)
   list(GET fields 0 folder)
   list(GET fields 1 archive_id)
   list(GET fields 2 design_id)
-  list(GET fields 3 script)
+  list(SUBLIST fields 3 -1 scripts)
+  list(JOIN scripts ", " names)
   file(GLOB archives LIST_DIRECTORIES false "${reported}/${folder}/*.zip")
   set(archive "")
   foreach(candidate IN LISTS archives)
@@ -114,12 +122,23 @@ foreach(case IN LISTS cases)
   if(design STREQUAL "")
     message(FATAL_ERROR "the archive ${archive_id} holds no design ${design_id}")
   endif()
-  execute_process(COMMAND "${CLI}" run "${SCRIPTS}/${script}" --open "${design}"
+  list(TRANSFORM scripts PREPEND "${SCRIPTS}/")
+  mitcad_join_scripts("${WORK}/${design_id}.json" where ${scripts})
+  set(log "${WORK}/steps-${design_id}.log")
+  mitcad_slow_steps_env(traced)
+  string(TIMESTAMP began "%s" UTC)
+  execute_process(COMMAND ${traced} MITCAD_STEP_TIMES=1 "${CLI}" run "${WORK}/${design_id}.json" --open "${design}"
                   RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+  string(TIMESTAMP ended "%s" UTC)
+  math(EXPR wall "${ended} - ${began}")
+  file(WRITE "${log}" "${err}")
   if(NOT status EQUAL 0)
-    message(FATAL_ERROR "${script} failed (${status}):\n${out}${err}")
+    mitcad_log_tail(tail "${err}")
+    message(FATAL_ERROR "${names} failed (${status}):\n${out}${tail}\n${where}(whole log: ${log})")
   endif()
-  message(STATUS "ok   ${script}")
+  mitcad_wall_checks_ended("${names}" "${err}")
+  message(STATUS "ok   ${names} (${wall} s of the wall clock)")
+  mitcad_slow_steps("${names}" "${log}")
   math(EXPR ran "${ran} + 1")
 endforeach()
 if(ran EQUAL 0)

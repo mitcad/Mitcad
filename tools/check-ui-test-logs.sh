@@ -19,7 +19,8 @@
 # - slow steps (mitcad#5740): the driver's, the library's own and the
 #   application's exit after the driver's end printed once each at the
 #   test's end ("slow step …"), `wait "$UI_RUNNER"` keeping the process's
-#   status, and the steps' file gone with the test's settings folder.
+#   status, and the steps' file gone with the test's settings folder; the
+#   test's own time after the application's end is one too (mitcad#7439).
 #
 # Usage: tools/check-ui-test-logs.sh [DIR]
 #   its scratch files in DIR, overwritten by each run (default
@@ -81,6 +82,9 @@ case $CASE in
     wait "$UI_RUNNER"
     echo "wait status $?"
     UI_RUNNER=""
+    # mitcad#7439: that application ended 4 s ago, and the test's checks
+    # since then are no step.
+    UI_ALONE_MS=$((UI_ALONE_MS - 4000))
     echo "$MITCAD_TEST_SLOW_LOG" >> "$WORK/paths"
     ;;
 esac
@@ -185,6 +189,8 @@ grep -qE "^slow step logs-child-test\.sh:[0-9]+ \(2\.[0-9] s, ui-test-lib\): the
   fail "pass-slow: the library's own slow step is not printed"
 grep -qE "^slow step logs-child-test\.sh:[0-9]+ \(3\.[0-9] s, ui-test-lib\): the application's exit after the driver's end$" \
   "$WORK/out" || fail "pass-slow: the application's exit is not printed"
+[ "$(grep -cE "^slow step [^ ]+ \([45]\.[0-9] s, ui-test-lib\): the test's own work up to its end, no application running$" "$WORK/out")" = 1 ] ||
+  fail "pass-slow: the test's own time after the application's end is not printed once"
 grep -qxF "wait status 7" "$WORK/out" || fail "pass-slow: wait's status is not the process's"
 
 if [ "$failures" != 0 ]; then

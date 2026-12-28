@@ -22,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-start-page-design-edit.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-start-page-design-edit.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 
@@ -43,6 +43,7 @@ for design in plate bracket parts/gear; do
   project_cli run "$here/ui-scripts/start-page.json" --save "$shop/$design.mitcad"
   project_cli version save "$shop/$design.mitcad" -m "Add $design" --author "$author"
 done
+versions_before=$(git -C "$shop" log --oneline | wc -l)
 echo "ok   the project is made"
 ui_start_display
 
@@ -65,5 +66,7 @@ ui_expect_log 'Context menu: Open | Unpin | Show in Folder | Rename… | Move to
 ui_expect_log 'Start page deleted: Shop/base-plate.mitcad' 'the design deleted as a new version'
 [[ -f $shop/base-plate.mitcad || -f $shop/plate.mitcad ]] && ui_fail 'the deleted design is still in the project'
 [[ -f $shop/bracket.mitcad ]] || ui_fail 'bracket, refused as a new name, is gone'
-[[ $(git -C "$shop" log --oneline | wc -l) -ge 5 ]] || ui_fail 'the rename and the delete are versions of their own'
+versions_after=$(git -C "$shop" log --oneline | wc -l)
+[[ $versions_after -eq $((versions_before + 2)) ]] ||
+  ui_fail "the rename and the delete are versions of their own ($versions_before versions before, $versions_after after)"
 ui_finish 'UI Start page: a project design card'"'"'s Rename… and Delete'

@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design tools/ui-scripts/move-empty-component.mitcad-ui saved (mitcad#7371), reopened: both Moves evaluate, and the 10 mm boxes made in the moved components stand in their own coordinates: Slot:1 at (100, 18, 0) turned three quarters about Z, Peg:1 at (118, -2, 0) turned a half. The Move of empty components is one about the middle: a pivot of numbers."},
+  {"expect": {"feature": "Move1", "status": "ok"}},
+  {"expect": {"feature": "Move2", "status": "ok"}},
+  {"expect": {"query": {"query": "feature", "uid": "F1"},
+    "result": {"component": "C1", "def": {"type": "move_occurrence", "occurrences": ["O2"],
+      "transform": {"type": "free_values", "pivot": [10, 0, 0]}}}, "tolerance": 1e-6}},
+  {"expect": {"occurrence": "Frame:1/Slot:1", "body": "F4.b0", "center": [105, 13, 5], "tolerance": 1e-6}},
+  {"expect": {"occurrence": "Frame:1/Peg:1", "body": "F3.b0", "center": [113, -7, 5], "tolerance": 1e-6}}
+]

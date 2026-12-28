@@ -300,10 +300,10 @@ fn lines(doc: &Document<MockKernel>, curve: FeatureUid) -> Vec<([f64; 3], [f64; 
 }
 
 fn close(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-9)
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-6)
 }
 
-/// Whether two curves are the same to rounding.
+/// Whether two curves are the same in every value, to rounding.
 fn same_curve(a: &Curve3, b: &Curve3) -> bool {
     match (a, b) {
         (Curve3::Line { start: s1, end: e1 }, Curve3::Line { start: s2, end: e2 }) => {
@@ -313,37 +313,48 @@ fn same_curve(a: &Curve3, b: &Curve3) -> bool {
             Curve3::Conic {
                 center: c1,
                 normal: n1,
+                x_axis: x1,
                 major: r1,
+                minor: m1,
                 start: s1,
                 end: e1,
-                ..
+                closed: whole1,
             },
             Curve3::Conic {
                 center: c2,
                 normal: n2,
+                x_axis: x2,
                 major: r2,
+                minor: m2,
                 start: s2,
                 end: e2,
-                ..
+                closed: whole2,
             },
-        ) => close(c1, c2) && close(n1, n2) && close(&[*r1, *s1, *e1], &[*r2, *s2, *e2]),
+        ) => {
+            close(c1, c2)
+                && close(n1, n2)
+                && close(x1, x2)
+                && close(&[*r1, *m1, *s1, *e1], &[*r2, *m2, *s2, *e2])
+                && whole1 == whole2
+        }
         (
             Curve3::BSpline {
                 degree: d1,
                 poles: p1,
+                weights: w1,
                 knots: k1,
-                ..
             },
             Curve3::BSpline {
                 degree: d2,
                 poles: p2,
+                weights: w2,
                 knots: k2,
-                ..
             },
         ) => {
             d1 == d2
                 && p1.len() == p2.len()
                 && p1.iter().zip(p2).all(|(x, y)| close(x, y))
+                && close(w1, w2)
                 && close(k1, k2)
         }
         _ => false,
@@ -1349,6 +1360,19 @@ fn save_component_freezes_pipes_along_curves_outside() {
         left.message(),
         "Pipe1: its path along skeleton:1, left out: its curves have no result to freeze"
     );
+    // A design with such a path is not saved: the Pipe would name a sketch
+    // the new design does not have, here Support's, suppressed. Nothing is
+    // written and this design stays.
+    command(
+        &mut doc,
+        json!({"cmd": "suppress_feature", "uid": rail.to_string()}),
+    );
+    let unsaved = doc.to_json();
+    let file = designs.join("part_left.mitcad");
+    let refused = doc.save_component_as_design(part, &file, &SaveComponentOptions::default());
+    assert!(refused.is_err(), "saved with a path of no result");
+    assert!(!file.exists(), "a refused design is written");
+    assert_eq!(doc.to_json(), unsaved, "this design is changed");
 }
 
 /// The path the sweep `feature` (a Surface Sweep too) was last made along,

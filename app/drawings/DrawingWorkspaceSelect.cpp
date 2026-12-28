@@ -10,7 +10,8 @@
 // selection's highlight and grips are drawn from drafting_selection, asked
 // again after each change and when the view leaves the window it was asked
 // for; a press on a grip with no command running starts Grip Edit there.
-// On a sheet, clicks and windows select at a selection prompt. Delete (and
+// On a sheet, clicks and windows select at a selection prompt; with no
+// command running DrawingWorkspaceSheetSelect.cpp (mitcad#7453). Delete (and
 // Backspace) with no command running and nothing typed on the command line
 // erases the selection by the Erase command (mitcad#6791). Logs (for
 // the UI tests): "Drafting selection: <n> selected by <how>…" after each
@@ -85,9 +86,8 @@ void DrawingWorkspace::eraseDraftSelection() {
       (!m_modelShown && (m_tool != nullptr || m_blockEditor)) || draftInputWaits([this] { eraseDraftSelection(); })) {
     return;
   }
-  // Asked now: what is drawn follows a change later, and a sheet's
-  // selection is not kept here. With nothing selected Erase would ask for a
-  // selection, so it is not started.
+  // Asked now: what is drawn follows a change later. With nothing selected
+  // Erase would ask for a selection, so it is not started.
   const DraftSelectSpace space{m_drawing, m_modelShown ? std::nullopt : std::optional<int>(m_sheet)};
   const int count = DraftSelectionState::fromAnswer(draftingQuery(draftSelectionQuery(space, QRectF(), 0.0))).count;
   qDebug().noquote() << QStringLiteral("Drafting Delete: %1 selected").arg(count);
@@ -255,6 +255,8 @@ void DrawingWorkspace::draftSelectionChanged() {
     }
     m_draftCanvas->update();
   }
+  // A sheet's (mitcad#7453, DrawingWorkspaceSheetSelect.cpp).
+  sheetSelectionChanged();
   draftPanelFollowsSelection();
 }
 

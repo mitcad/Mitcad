@@ -448,6 +448,53 @@ fn what_cannot_be_a_map_set_is_refused() {
     }
 }
 
+/// The roughness and metalness maps' factors (mitcad#1874), set and taken
+/// back by edit_appearance.
+#[test]
+fn a_factor_scales_the_roughness_or_metalness_map_alone() {
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!({"cmd": "create_appearance", "id": "oak", "name": "Oak", "texture": full_set()}),
+    );
+    let mut edited = full_set();
+    edited["roughness"]["factor"] = json!(0.25);
+    command(
+        &mut doc,
+        json!({"cmd": "edit_appearance", "id": "oak", "texture": edited}),
+    );
+    let texture = listed(&doc, "oak")["texture"].clone();
+    assert_eq!(texture["roughness"]["factor"], 0.25, "{texture}");
+    assert!(texture["metalness"].get("factor").is_none(), "{texture}");
+    // Out of 0 to 1 or on the normal map it is refused in words.
+    for (map, factor, expected) in [
+        (
+            "roughness",
+            1.5,
+            "texture: roughness: the factor must be from 0 to 1",
+        ),
+        (
+            "normal",
+            0.5,
+            "texture: normal: only the roughness and metalness maps take a factor",
+        ),
+    ] {
+        let mut wrong = full_set();
+        wrong[map]["factor"] = json!(factor);
+        let error = refused(
+            &mut doc,
+            json!({"cmd": "edit_appearance", "id": "oak", "texture": wrong}),
+        );
+        assert!(error.contains(expected), "{error}");
+    }
+    command(
+        &mut doc,
+        json!({"cmd": "edit_appearance", "id": "oak", "texture": full_set()}),
+    );
+    let texture = listed(&doc, "oak")["texture"].clone();
+    assert!(texture["roughness"].get("factor").is_none(), "{texture}");
+}
+
 #[test]
 fn the_size_limit_holds_per_image() {
     let large = |megabytes: usize| {

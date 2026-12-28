@@ -178,7 +178,7 @@ ui_mark
 ui_type_in "Panel Add Annotation… input text" "Deburr"
 ui_expect_new "Annotation preview drawn: Note1 = Deburr" "the note previewed on the right-clicked face"
 ui_expect_new "Annotation preview point Note1 at" "its arrow placed"
-no_new "Preview Add Annotation…:failed" "no failure: the pick has its point"
+no_new "Preview Add Annotation…: failed" "no failure: the pick has its point"
 PREVIEW=$(ui_logged_at "Annotation preview point Note1")
 expect_near "$PREVIEW" "$ROOT_AT" "the preview's arrow where the face was right-clicked"
 ui_mark
@@ -199,7 +199,7 @@ ui_mark
 ui_type_in "Panel Add Annotation… input text" "Deburr"
 ui_expect_new "Annotation preview drawn: Note1 = Deburr" "the note previewed on the occurrence's face"
 ui_expect_new "Annotation preview point Note1 at" "its arrow placed"
-no_new "Preview Add Annotation…:failed" "no failure on the occurrence"
+no_new "Preview Add Annotation…: failed" "no failure on the occurrence"
 PREVIEW=$(ui_logged_at "Annotation preview point Note1")
 expect_near "$PREVIEW" "$OCC_AT" "the preview's arrow where the occurrence's face was right-clicked"
 ui_mark
@@ -232,7 +232,7 @@ ui_step "click the face again"             xdotool mousemove $ELSEWHERE click 1
 ui_expect_new "Leader pick face F4:side(" "the pick's point taken from the new click"
 ui_expect_new "Add Annotation… Pick: 1 face" "the face still picked"
 ui_expect_new "Annotation preview point Note1 at" "previewed again"
-no_new "Preview Add Annotation…:not built" "the text kept"
+no_new "Preview Add Annotation…: not built" "the text kept"
 PREVIEW=$(ui_logged_at "Annotation preview point Note1")
 expect_near "$PREVIEW" "$ELSEWHERE" "the arrow moved to the new click"
 ui_mark

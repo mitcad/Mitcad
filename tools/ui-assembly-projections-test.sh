@@ -41,7 +41,6 @@ projections() {
   echo "=== Assembly projections, $name"
   local files=$WORK/$name
   mkdir -p "$files"
-  export MITCAD_TEST_WORK=$files
   "$CLI" run "$here/ui-scripts/edit-in-place-part.json" --save "$files/part.mitcad" || exit 1
   # The holder made in the part's folder: the link is part.mitcad.
   (cd "$files" && "$CLI" run "$here/ui-scripts/edit-in-place-holder.json" --save "$files/holder.mitcad") || exit 1
@@ -61,5 +60,7 @@ projections() {
 }
 
 projections "Floating" --chrome=floating
-projections "Docked" --chrome=docked
+if ui_layout_part docked; then
+  projections "Docked" --chrome=docked
+fi
 ui_finish 'UI Assembly projections'

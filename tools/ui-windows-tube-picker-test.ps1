@@ -9,7 +9,7 @@
 # square and rectangular A500 tubes, made here by
 # tools/libraries/make-profile-library.py from tools/libraries/profiles
 # (--only, as the parts library makes them since 2.11.0), fetched from a
-# local git repository; skipped where git is not installed:
+# local git repository (git is needed):
 #   1. Profile, the part picker from the panel's Component tile: every row
 #      of both tubes a tile.
 #   2. The search A500 lists them all.
@@ -30,11 +30,7 @@ param(
 Ui-Init $App $Out $QtBin @{ 'build.profile' = 'F3' } -StepPause 0
 
 $git = Get-Command git -ErrorAction SilentlyContinue
-if (-not $git) {
-  Write-Host 'note: git is not installed; libraries cannot be fetched, nothing to test'
-  Write-Host 'PASS: UI Windows tube picker test (skipped)'
-  exit 0
-}
+if (-not $git) { Ui-Fail 'git is not installed: the libraries cannot be fetched' }
 if (-not $Cli) {
   $Cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
     ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1

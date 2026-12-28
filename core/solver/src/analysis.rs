@@ -140,6 +140,70 @@ fn component_dependencies_within(
     }
 }
 
+/// How freely each unknown moves with the others free too ([`free_shares`]).
+pub(crate) struct FreeShares {
+    pub rank: usize,
+    /// The least pivot of an accepted row (at most 1): how near the rows
+    /// are to depending on each other.
+    pub least_pivot: f64,
+    /// Per unknown the squared distance of its unit vector from the row
+    /// space (weighted metric): 0 when it is determined, 1 when nothing
+    /// holds it.
+    pub shares: Vec<f64>,
+}
+
+/// The rank of the rows and each unknown's share in the motions they
+/// leave, from one factorization in creation order: the numbers that
+/// [`component_dependencies`] judges which unknowns are determined by.
+pub(crate) fn free_shares(
+    eqs: &dyn Equations,
+    comp: &Component,
+    params: &[f64],
+    scale: f64,
+    work: &mut Work,
+) -> Option<FreeShares> {
+    let mut f = std::mem::take(&mut work.f);
+    eqs.evaluate(comp, params, scale, &mut f, Some(&mut work.jac));
+    work.f = f;
+    let jac = &work.jac;
+    let nrm = unit_norms(comp, jac);
+    let n = comp.vars.len();
+    let plan = comp
+        .analysis_plans
+        .get(jac, n, &comp.implicit, Variant::Plain);
+    let (factor, _) = rank_rows(&plan, comp, jac, &nrm, n, DEP_TOL)?;
+    let pivots: Vec<f64> = (0..nrm.len())
+        .filter(|&i| !factor.skipped[i])
+        .map(|i| factor.d[i])
+        .collect();
+    Some(FreeShares {
+        rank: pivots.len(),
+        least_pivot: pivots.iter().copied().fold(1.0, f64::min),
+        shares: outside_in(
+            &plan.gram.sym,
+            &factor,
+            &unit_columns(jac, &nrm, &factor, n),
+            &comp.dcol,
+        ),
+    })
+}
+
+/// Each unknown's entries in the accepted unit rows, by row (creation
+/// order, every column: positions are rows).
+fn unit_columns(jac: &Rows, nrm: &[f64], factor: &Factor, n: usize) -> Vec<Vec<(usize, f64)>> {
+    let mut col_rows: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
+    for (i, &norm) in nrm.iter().enumerate() {
+        if factor.skipped[i] || norm == 0.0 {
+            continue;
+        }
+        let (cols, vals) = jac.row(i);
+        for (&c, &v) in cols.iter().zip(vals) {
+            col_rows[c].push((i, v / norm));
+        }
+    }
+    col_rows
+}
+
 /// The length of each row in the weighted metric.
 fn unit_norms(comp: &Component, jac: &Rows) -> Vec<f64> {
     (0..comp.eqs.len())
@@ -190,21 +254,10 @@ fn analyse_in(
         }
         Some(determined_free(plan, comp, jac, nrm, &accepted))
     } else {
-        // Creation order, every column: positions are rows.
-        let mut col_rows: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
-        for (i, &norm) in nrm.iter().enumerate() {
-            if factor.skipped[i] || norm == 0.0 {
-                continue;
-            }
-            let (cols, vals) = jac.row(i);
-            for (&c, &v) in cols.iter().zip(vals) {
-                col_rows[c].push((i, v / norm));
-            }
-        }
         Some(determined_in(
             &plan.gram.sym,
             &factor,
-            &col_rows,
+            &unit_columns(jac, nrm, &factor, n),
             &comp.dcol,
         ))
     };
@@ -492,15 +545,28 @@ fn determined_free(
     det
 }
 
-/// `1 - b^T G^-1 b < DET_TOL` for the column `b` of each unknown (`col_rows`:
-/// its entries in the unit rows, by row) with the factor of the rows' Gram
-/// matrix.
+/// Which unknowns lie in the row space: [`outside_in`] below `DET_TOL`.
 fn determined_in(
     sym: &Symbolic,
     factor: &Factor,
     col_rows: &[Vec<(usize, f64)>],
     dcol: &[f64],
 ) -> Vec<bool> {
+    outside_in(sym, factor, col_rows, dcol)
+        .into_iter()
+        .map(|outside| outside < DET_TOL)
+        .collect()
+}
+
+/// `1 - b^T G^-1 b` for the column `b` of each unknown (`col_rows`: its
+/// entries in the unit rows, by row) with the factor of the rows' Gram
+/// matrix: the squared distance of its unit vector from the row space.
+fn outside_in(
+    sym: &Symbolic,
+    factor: &Factor,
+    col_rows: &[Vec<(usize, f64)>],
+    dcol: &[f64],
+) -> Vec<f64> {
     let m = sym.n();
     let n = col_rows.len();
     // `b^T G^-1 b` for the column `b` of each unknown: from the entries
@@ -522,7 +588,7 @@ fn determined_in(
             .map(|v| {
                 let rows = &col_rows[v];
                 if rows.is_empty() {
-                    return false;
+                    return 1.0;
                 }
                 let mut q = 0.0;
                 for (k, &(i, vi)) in rows.iter().enumerate() {
@@ -531,7 +597,7 @@ fn determined_in(
                         q += 2.0 * vi * vj * z(i, j);
                     }
                 }
-                1.0 - q * dcol[v] < DET_TOL
+                1.0 - q * dcol[v]
             })
             .collect()
     } else {
@@ -539,7 +605,7 @@ fn determined_in(
         (0..n)
             .map(|v| {
                 if col_rows[v].is_empty() {
-                    return false;
+                    return 1.0;
                 }
                 b.iter_mut().for_each(|x| *x = 0.0);
                 let s = dcol[v].sqrt();
@@ -551,7 +617,7 @@ fn determined_in(
                     .filter(|&i| !factor.skipped[i])
                     .map(|i| b[i] * b[i] / factor.d[i])
                     .sum();
-                1.0 - q < DET_TOL
+                1.0 - q
             })
             .collect()
     }

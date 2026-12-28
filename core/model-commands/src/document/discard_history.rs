@@ -348,11 +348,19 @@ impl<K: Kernel> DiscardHistoryCommands<K> for Document<K> {
                 face_colors: Vec::new(),
             });
         }
-        let base_bodies = if imports.is_empty() {
+        let mut base_bodies = if imports.is_empty() {
             Vec::new()
         } else {
             self.base_bodies(&imports)?
         };
+        // The wing that a structure stands in the place of stays only a
+        // reference (mitcad#7196): the sources of a body are alike.
+        self.keep_references(
+            &mut base_bodies,
+            bodies
+                .iter()
+                .filter_map(|body| Some(body.sources.first()?.body)),
+        );
         // The base feature adopts the shapes rather than reading its data
         // back (mitcad#244).
         let written: Vec<_> = base_bodies
@@ -387,6 +395,7 @@ impl<K: Kernel> DiscardHistoryCommands<K> for Document<K> {
             let all = a.children(component).map(|o| o.uid).collect();
             self.taken_in(component, &all, &|_, _| true).ok()
         };
+        let overlap_bases = self.overlap_bases();
         let turning = taken_in
             .as_ref()
             .map_or_else(Vec::new, |taken| self.turning_taken(taken));
@@ -526,6 +535,11 @@ impl<K: Kernel> DiscardHistoryCommands<K> for Document<K> {
                         }
                     }
                 }
+                let sources = bodies
+                    .iter()
+                    .flat_map(|body| body.sources.iter().map(|s| s.body))
+                    .collect();
+                state.settle_overlap_places(&overlap_bases, &sources);
                 if let Some(taken_in) = &mut taken_in {
                     taken_in.stand_ins = stand_ins.clone();
                     let new = uid.into_iter().flat_map(|uid| {
@@ -1014,7 +1028,7 @@ impl<K: Kernel> DiscardHistoryOps<K> for Document<K> {
             });
         }
         let into = inverse(&self.path_transform(&path));
-        let mut groups: BTreeMap<(Vec<OccurrenceUid>, u8), usize> = BTreeMap::new();
+        let mut groups: BTreeMap<(Vec<OccurrenceUid>, u8, bool), usize> = BTreeMap::new();
         for (suffix, instance) in &flattened {
             let Some(shape) = self.body_shape(instance.body) else {
                 continue;
@@ -1060,9 +1074,16 @@ impl<K: Kernel> DiscardHistoryOps<K> for Document<K> {
                 },
                 attributes,
             };
+            // A reference is no part of the body its structure is in
+            // (mitcad#7196).
+            let like = (
+                suffix.clone(),
+                kind_key,
+                self.is_reference_body(instance.body),
+            );
             let group = options
                 .one_body_per_component
-                .then(|| groups.get(&(suffix.clone(), kind_key)).copied())
+                .then(|| groups.get(&like).copied())
                 .flatten();
             match group {
                 Some(at) => {
@@ -1076,7 +1097,7 @@ impl<K: Kernel> DiscardHistoryOps<K> for Document<K> {
                     } else {
                         format!("{occurrence} {}", instance.name)
                     };
-                    groups.insert((suffix.clone(), kind_key), bodies.len());
+                    groups.insert(like, bodies.len());
                     bodies.push(NewBody {
                         key: suffix.clone(),
                         sources: vec![source],

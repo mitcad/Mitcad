@@ -14,10 +14,13 @@
 # pin-40. The wrapper waits for this script's pictures (step-<name>.png),
 # changes the stand-in and answers with a file (did-<name>):
 #   5. 1.0.0 got: no newer version, no picture asked.
-#   6. The service offers 1.1.0 but refuses its pictures; the window opened
-#      again: the tiles keep the pictures of 1.0.0 (mitcad#6793).
+#   6. The service offers 1.1.0 but refuses its pictures as too many
+#      requests for 2 s at a time (mitcad#7304); the window opened again: the
+#      tiles keep the pictures of 1.0.0 (mitcad#6793), no picture is told as
+#      failed.
 #   7. The pictures answered, the window opened again: the tiles and the
-#      details change to 1.1.0's (200 x 150) by themselves. The older version
+#      details change to 1.1.0's (200 x 150) by themselves as the wait
+#      ends. The older version
 #      chosen by hand changes no tile.
 #   8. The service offers 1.2.0; Update in the open window, its tiles
 #      scrolled to the end, downloads it without a question (mitcad#6917)
@@ -100,12 +103,12 @@ mark
 command tools.community_library
 focus-dialog '^Insert from Library$'
 wait-log '^Library browser selected many-pins/pin-01: version 1[.]1[.]0 not downloaded$' 30
-wait-log '^Library preview not fetched: many-pins/pin-01$' 30
-wait-log '^Library preview not fetched: many-pins/pin-40$' 30
+wait-log '^Library previews refused as too many requests: none asked for in the next 2 s$' 30
 wait-idle
 sleep 600
 expect-no-log '^Part picker picture of many-pins/.* from the kept file$'
 expect-no-log '^Library browser details picture of many-pins/'
+expect-no-log '^Library preview not fetched: '
 key Escape
 focus-main
 wait-idle

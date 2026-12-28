@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/TimelineWidget.cpp app/browser/TimelineHistoryList.cpp app/browser/MountCard.cpp app/browser/BrowserController.cpp app/browser/DocumentSnapshot.cpp app/MainWindow.cpp app/commands/BuildMountCommand.cpp core/model-build/src/mount_dissolve.rs core/model-build/src/mount_cell.rs core/model-api/src/build.rs tools/cli tools/ui-scripts/timeline-mount-cell.mitcad-ui tools/ui-scripts/build-mount.json tools/ui-scripts/build-side-middle-profile.json tools/ui-scripts/build-side-middle-library.json
+# check-all sources: app/browser/MountRows.cpp core/model-build/src/mount_sets.rs tools/ui-scripts/timeline-mount-sets.mitcad-ui tools/ui-scripts/timeline-mount-series.mitcad-ui
 # A Build mount's timeline cell (mitcad#4578) in the build VM: the shared
 # steps tools/ui-scripts/timeline-mount-cell.mitcad-ui on the Mount
 # Component test's design and library (as ui-windows-build-mount-test.ps1):
 # the bracket mounted, its one timeline cell, a click on it editing the
 # mount, the list of what it contains over the cell, a row's warning,
 # the mount dissolved before its joint is edited on its own, Cancel and
-# Undo bringing the mount back.
+# Undo bringing the mount back. -Steps names another script for the same
+# design: timeline-mount-sets or timeline-mount-series (mitcad#7328: the
+# mounts of one operation).
 #
-# Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-timeline-mount-cell-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
+# Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-timeline-mount-cell-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir] [-Steps script]
 param(
   [string]$App,
   [string]$Cli,
   [string]$Out = (Join-Path $env:TEMP 'mitcad-ui-windows-timeline-mount-cell'),
-  [string]$QtBin = '')
+  [string]$QtBin = '',
+  [string]$Steps = 'timeline-mount-cell')
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
@@ -56,18 +60,28 @@ Run-Cli 'design' @('run', $designJson, '--save', $design)
 
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
-$env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/timeline-mount-cell.mitcad-ui'
-Ui-StartApp 'timeline-mount-cell' @('--ui=qt', '--no-mcp', '--open', $design)
+$env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot "ui-scripts/$Steps.mitcad-ui"
+Ui-StartApp $Steps @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle
-if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail 'timeline mount cell driver timed out' }
+if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail "the driver timed out ($Steps)" }
 $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
-  Ui-Fail "timeline mount cell driver failed (exit code $exitCode)"
+  Ui-Fail "the driver failed ($Steps, exit code $exitCode)"
 }
 Ui-ExpectLog 'mounted, 4 hole(s), 0 hardware' 'the bracket mounted with its four holes'
-Ui-ExpectLog 'Timeline mount Bracket clicked: edit the mount' 'a click on the mount cell edits the mount'
-Ui-ExpectLog 'Mount list shown for Mount Bracket' 'the list of what the mount contains over its cell'
-Ui-ExpectLog 'cancelled: the mount of Bracket is back' 'Cancel in the item panel takes the dissolve back'
-Ui-ExpectLog 'TestDriver: done' 'a mount shown as one timeline cell'
+if ($Steps -eq 'timeline-mount-cell') {
+  Ui-ExpectLog 'Timeline mount Bracket clicked: edit the mount' 'a click on the mount cell edits the mount'
+  Ui-ExpectLog 'Mount list shown for Mount Bracket' 'the list of what the mount contains over its cell'
+  Ui-ExpectLog 'cancelled: the mount of Bracket is back' 'Cancel in the item panel takes the dissolve back'
+} elseif ($Steps -eq 'timeline-mount-sets') {
+  Ui-ExpectLog 'Timeline mounts of Bracket x5 shown' 'the arrow of the cell shows each mount'
+  Ui-ExpectLog 'Took Bracket (2) out of its set' 'one mount of five taken out'
+  Ui-ExpectLog 'Separated the mount of Bracket x5 into features' 'all five separated into features'
+  Ui-ExpectLog 'Removed the mount of Bracket x5' 'all five deleted, their components kept'
+} elseif ($Steps -eq 'timeline-mount-series') {
+  Ui-ExpectLog 'joined to the mounts of C2' 'Shift + click on Mount joins the next one'
+  Ui-ExpectLog 'Timeline mount Bracket x3 clicked: show each mount' 'a click on the cell shows each mount'
+}
+Ui-ExpectLog 'TestDriver: done' "the steps of $Steps"
 Ui-StopApp
-Write-Host 'PASS: a mount shown as one timeline cell'
+Write-Host "PASS: $Steps"

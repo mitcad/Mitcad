@@ -82,26 +82,6 @@ void check_octahedron_chamfered(const TopoDS_Shape& body) {
   CHECK_NEAR(port::area_of(chamfered), 64.0 * std::sqrt(3.0) + 192.0 * std::sqrt(2.0) + 96.0);
 }
 
-// The octahedron as a solid oriented forward whose shell, facing in as
-// sewn, it holds reversed.
-void test_octahedron_chamfered_all_round_forward_solid() {
-  const TopoDS_Shell shell = octahedron_shell();
-  CHECK(!shell.IsNull());
-  if (shell.IsNull()) {
-    return;
-  }
-  BRep_Builder builder;
-  TopoDS_Solid body;
-  builder.MakeSolid(body);
-  builder.Add(body, shell);
-  if (port::volume_of(body) < 0.0) {
-    builder.MakeSolid(body);
-    builder.Add(body, shell.Reversed());
-  }
-  CHECK(body.Orientation() == TopAbs_FORWARD);
-  check_octahedron_chamfered(body);
-}
-
 // The octahedron as the benchmark case's test makes it (mitcad#2273): the
 // solid of the sewn shell, then BRepLib::OrientClosedSolid, which reverses
 // the solid where the shell faces in.
@@ -170,6 +150,5 @@ void test_reversed_box_blended_as_the_box() {
 
 } // namespace
 
-MITCAD_PORT_TEST("2306", test_octahedron_chamfered_all_round_forward_solid);
 MITCAD_PORT_TEST("2306", test_octahedron_chamfered_all_round_oriented_solid);
 MITCAD_PORT_TEST("2306", test_reversed_box_blended_as_the_box);

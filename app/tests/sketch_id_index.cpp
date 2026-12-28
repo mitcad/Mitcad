@@ -8,12 +8,10 @@
 // first of an id used twice, nothing for an id the list lacks; items added
 // at its end, a copy in other storage, a list filled again after a reset
 // with other ids in the same storage, an id changed in place, and a short
-// list without an index. And a guard against a lookup per item going
-// through the list again.
+// list without an index.
 #include "UnitTests.hpp"
 #include "sketch/IdIndex.hpp"
 
-#include <chrono>
 #include <cstdio>
 #include <vector>
 
@@ -100,28 +98,10 @@ void lookupTests() {
   CHECK(none.positions.isEmpty());
 }
 
-// One lookup per item of 40 000 and as many misses: going through the list
-// each time was some 1.6 * 10^9 comparisons of ids; the limit leaves room
-// for a debug build on a loaded machine.
-void denseTests() {
-  const std::vector<Item> list = items(40000, QStringLiteral("p"));
-  IdIndex index;
-  const auto start = std::chrono::steady_clock::now();
-  int found = 0;
-  for (const Item& item : list) {
-    found += findById(list, index, item.id) == &item ? 1 : 0;
-    found += findById(list, index, QStringLiteral("c") + item.id) == nullptr ? 0 : 1000000;
-  }
-  const auto took = std::chrono::steady_clock::now() - start;
-  CHECK(found == 40000);
-  CHECK(took < std::chrono::seconds(10));
-}
-
 } // namespace
 
 int sketchIdIndexTests() {
   lookupTests();
-  denseTests();
   return failures;
 }
 

@@ -5,9 +5,9 @@
 # Texts, multileaders and text styles of 2D drafting (mitcad#4744) in the
 # build VM: the steps tools/ui-scripts/drafting-text.mitcad-ui on the design
 # that mitcad-cli makes (tools/ui-scripts/drafting-text.json: Drawing1 with
-# one A3 sheet): Text writes a line, Text Style makes Notes current with a
-# fixed height, Multiline Text and Multileader take their text in the
-# in-place editor, and a double-click on the multiline text edits it there.
+# one A3 sheet): Text Style makes Notes current with a fixed height,
+# Multiline Text and Multileader take their text in the in-place editor,
+# and a double-click on the multiline text edits it there.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-drafting-text-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -34,6 +34,6 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 }
 Ui-ExpectLog 'Drafting text editor gave 2 lines' 'the editor gave two lines'
 Ui-ExpectLog 'Drafting text double-clicked: MTEXT' 'a double-click started Edit Text'
-Ui-ExpectLog 'TestDriver: done' 'a text written, a style made current, texts given in place and edited'
+Ui-ExpectLog 'TestDriver: done' 'a style made current, texts given in place and edited'
 Ui-StopApp
 Write-Host 'PASS: drafting text'

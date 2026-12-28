@@ -96,10 +96,7 @@ echo "ok   places before the orbit: F2.b0 at $ROOT_BEFORE, F4.b0 in O1 at $PART_
 echo "--- An orbit"
 ui_mark
 ui_step "orbit (Shift + middle drag)"    orbit
-for _ in $(seq 1 30); do
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qE '^View navigation: [0-9]+ frame\(s\)' && break
-  sleep 0.2
-done
+ui_expect_new "View navigation: "        "the orbit ended"
 NAVIGATION=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -nE '^View navigation: [0-9]+ frame\(s\)' | tail -1 | cut -d: -f1)
 [ -n "$NAVIGATION" ] || ui_fail "the orbit logged no 'View navigation' line"
 NAVIGATION=$((UI_MARK + NAVIGATION))

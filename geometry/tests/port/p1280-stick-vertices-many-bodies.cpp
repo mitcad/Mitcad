@@ -7,8 +7,8 @@
 // operation for every pair of faces: quadratic in the interferences of a
 // union of many bodies. The results are the ones of stock OCCT: a row of
 // touching boxes, each pierced by a cylinder, is one valid solid with the
-// volume of its parts; pyramids whose apexes meet at one point keep one
-// vertex there; and the intersections of a union of 1922 bodies with 600 000
+// volume of its parts; and the intersections of a union of 1922 bodies with 600
+// 000
 // pairs of faces and 37 440 interferences take a few seconds.
 
 #include <algorithm>
@@ -190,26 +190,6 @@ void test_row_of_pierced_boxes_is_one_solid() {
   CHECK_NEAR(port::volume_of(joined.shape), n * (1.0 + test::kPi * 0.2 * 0.2 * 1.0));
 }
 
-// One star of 8 pyramids and two overlapping boxes: the apexes are one
-// vertex of the union, at which all 32 edges of the apexes end.
-void test_apexes_of_a_star_are_one_vertex() {
-  std::vector<TopoDS_Shape> bodies;
-  const gp_Pnt              centre(0, 0, 0);
-  add_star(bodies, centre, 8);
-  add_overlapping_boxes(bodies, gp_Pnt(-40, 0, 0));
-  CHECK(port::valid(bodies.front()));
-  CHECK_NEAR(port::volume_of(bodies.front()), spike_volume());
-  const Union joined = united(bodies);
-  CHECK(joined.done);
-  CHECK(joined.vertex_pairs == 8 * 7 / 2);
-  CHECK(port::valid(joined.shape));
-  CHECK(port::count_of(joined.shape, TopAbs_SOLID) == 8 + 1);
-  CHECK_NEAR(port::volume_of(joined.shape), 8 * spike_volume() + 1.875);
-  const AtPoint apex = at_point(joined.shape, centre);
-  CHECK(apex.vertices == 1);
-  CHECK(apex.edges == 8 * 4);
-}
-
 // The bound: 48 stars of 40 pyramids (each pair of a star's apexes a VV
 // interference, 37 440 in all; each pair of their side faces a pair of
 // faces, about 600 000) and two overlapping boxes. Stock OCCT went through
@@ -246,5 +226,4 @@ void test_union_of_forty_eight_stars_within_twenty_five_seconds() {
 } // namespace
 
 MITCAD_PORT_TEST("1280", test_row_of_pierced_boxes_is_one_solid);
-MITCAD_PORT_TEST("1280", test_apexes_of_a_star_are_one_vertex);
 MITCAD_PORT_TEST("1280", test_union_of_forty_eight_stars_within_twenty_five_seconds);

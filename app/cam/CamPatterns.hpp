@@ -7,29 +7,53 @@
 // so that the app's unit tests take it without the window.
 #pragma once
 
+#include <vector>
+
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QList>
 #include <QString>
+
+#include "CamToolpaths.hpp"
 
 namespace mitcad::cam {
 
 // A direction of the work XY as the panel's choice: "x", "y", "-x", "-y";
 // another direction "other".
 QString patternDirectionChoice(const QJsonArray& direction);
+// The same of a pattern's stored `direction`: "pick" for one picked in the
+// design (an object), `none` for one left out.
+QString patternDirectionChoice(const QJsonValue& direction, const QString& none);
 // The choice's direction ([1, 0] for "x"; [1, 0] for one it does not know).
 QJsonArray patternDirection(const QString& choice);
 // The direction in words: "X", "Y", "−X", "−Y", else "[x, y]".
 QString patternDirectionWords(const QJsonArray& direction);
 
 // What a pattern (cam_setups' setup's `patterns` row, with its worked-out
-// `count`, `spacings`) does in words, for the Browser's tooltip and the
-// log: "3 copies, 50 mm apart along X, order by operation", "2 × 3 copies,
-// 50 mm along X and 40 mm along Y, preserve order", then ", copy 3 skipped" and ", a work
-// offset each" when so. Without its worked-out values (its error), the
-// count it asks for. The spacings in `unit`, the design's length unit
-// (mitcad#6478); the log's in mm.
+// `counts`, `spacings`, `angle`) does in words, for the Browser's tooltip
+// and the log: "3 copies, 50 mm apart along X, order by operation", "2 × 3
+// copies, 50 mm along X and 40 mm along Y, preserve order", "6 copies round
+// an axis over 360°, order by operation", then ", copy 3 skipped" and ", a
+// work offset each" when so. Without its worked-out values (its error),
+// the quantity it asks for. The spacings in `unit`, the design's length
+// unit (mitcad#6478); the log's in mm.
 QString patternWords(const QJsonObject& pattern, const QString& unit = QStringLiteral("mm"));
+
+// Where a copy is: turned about the work zero by `turn` degrees,
+// counter-clockwise seen from above, then moved by `x`, `y` (the work axes).
+struct CopyPlace {
+  double x = 0.0;
+  double y = 0.0;
+  double turn = 0.0;
+};
+// The places of a pattern's copies but the first (the operations where
+// they are), from its worked-out `copies`.
+std::vector<CopyPlace> copyPlaces(const QJsonObject& pattern);
+// A copy of segments (x, y, z per point, the design's coordinates) at the
+// place, after those in `out`.
+void appendCopy(const std::vector<float>& segments, const WorkFrame& frame, const CopyPlace& place,
+                std::vector<float>& out);
 
 // The pattern (its place from 0 in the setup's `patterns`) that holds the
 // operation (its id); -1 for none.
@@ -59,6 +83,14 @@ bool canLeavePattern(const QJsonObject& setup, int operation);
 // numbers in order (copy 1 is the operations where they are). A word that
 // is not a copy number gives `why`.
 QList<int> skippedCopies(const QString& text, QString* why);
+// A quantity as the model keeps it: a whole number as one, anything else
+// (`expression`, a formula or a parameter) as it is.
+QJsonValue patternQuantity(const QString& expression);
+// A stored quantity as the field shows it: "4", "n * 2"; 2 when left out.
+QString patternQuantityText(const QJsonValue& count);
+// Whether an angle typed is the plain full circle, which the model takes
+// when none is given: "360", "360 deg", "360°".
+bool isFullCircle(const QString& expression);
 // The numbers as the field shows them: "3, 5".
 QString skippedCopiesText(const QJsonArray& skipped);
 

@@ -12,9 +12,7 @@
 # the design and paints once it has ended (mitcad#1600). Then
 # tools/ui-scripts/notice-places-region.mitcad-ui on
 # notice-places-region.json: a sketch region's place in a component moved
-# by 100 mm painted where the component is shown (mitcad#1609). The
-# screenshots (notice-places-*.png, in the output folder's shots) show the
-# highlight.
+# by 100 mm painted where the component is shown (mitcad#1609).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-notice-places-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -25,9 +23,7 @@ param(
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
-$shots = Join-Path $script:UiOut 'shots'
 New-Item -ItemType Directory -Force $work | Out-Null
-New-Item -ItemType Directory -Force $shots | Out-Null
 $design = Join-Path $work 'notice-places.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/notice-places.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
@@ -36,7 +32,6 @@ $region = Join-Path $work 'notice-places-region.mitcad'
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the region design was not made' }
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
-$env:MITCAD_TEST_SHOTS = $shots
 # The app on a design with an input script (tools/ui-scripts/<name>.mitcad-ui),
 # until its driver is done.
 function Run-Script([string]$Name, [string]$Design) {

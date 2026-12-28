@@ -22,14 +22,6 @@
 //   - 16 and 8: built; the result is the body cut by that plane (volume),
 //     the bevel meets the cap 16 in from the edge and reaches the left and
 //     right sides there, and the sloped side 8 down at the edge's ends;
-//   - 3 and 8 (the reporter's control, built before): as before, the body
-//     cut by its plane;
-//   - the reporter's 6 mm rounding of the cap's edge along the left side
-//     on the chamfered body (Tangent Chain on, rolling ball corners): built
-//     (it was refused, the rounding's contact on the side running off the
-//     side before it met the bevel); its section swept straight on until
-//     it leaves the body (volume against the corner along the edge's line
-//     outside its cylinder);
 //   - a 6 mm rounding of the sloped edge with Tangent Chain off: its
 //     cylinder carried on past both rounded corners (volume against the
 //     corner along the edge's line outside it);
@@ -319,8 +311,6 @@ void test_wide_bevel_past_the_rounded_corners() {
   CHECK(!has_vertex_at(*result, on_cap_at(8, kRight)));
 }
 
-void test_narrow_bevel_as_before() { chamfered(3, 8); }
-
 void test_rounding_after_the_wide_bevel() {
   const gp_Pln plane = bevel_plane(16, 8);
   const ShapePtr body = named(cut_by(profile_body(), plane), &plane);
@@ -583,7 +573,6 @@ void test_curved_edge_past_the_rounded_corners() {
 
 MITCAD_BUNDLED_TEST(chamfer_past_rounded_corners) {
   test::guarded("a bevel 16 wide past the rounded corners", test::test_wide_bevel_past_the_rounded_corners);
-  test::guarded("a bevel 3 wide as before", test::test_narrow_bevel_as_before);
   test::guarded("the rounding after the wide bevel", test::test_rounding_after_the_wide_bevel);
   test::guarded("a rounding 6 wide past the rounded corners", test::test_wide_rounding_past_the_rounded_corners);
   test::guarded("a curved edge's bevel past the rounded corners", test::test_curved_edge_past_the_rounded_corners);

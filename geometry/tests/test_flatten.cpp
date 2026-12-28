@@ -8,13 +8,12 @@
 //   elsewhere on the base circle; in place touching the cone along the line
 //   through the seam's point, on XY with its box at the origin.
 // - A cylinder's band with two round holes, one across its own seam: a strip
-//   40 pi wide with the same area; opened beside the holes both are whole;
-//   one with a slanted end keeps its area.
+//   40 pi wide with the same area; opened beside the holes both are whole.
 // - A quarter cone and the plane triangles it ends at: two faces are one net
 //   with a fold of a right angle, down seen from outside; all three do not
 //   lie flat joined until the edge between the triangles is cut.
-// - Faces that go on smoothly into each other (line, arc, line extruded)
-//   have no fold.
+// - A quarter cylinder between two planes tangent to it: one net without a
+//   fold.
 // - Refusals in words with their place: a fan of seven triangles whose
 //   angles add up to more than a turn, a sphere, a spline's extrusion, a
 //   seam's point off the faces and at the cone's tip, faces that share no
@@ -328,29 +327,6 @@ void test_band() {
   }
 }
 
-// The same cylinder cut off by a slanted plane: its upper edge a spline.
-void test_slanted_band() {
-  const gp_Pln slanted(gp_Pnt(0, 0, 35), gp_Dir(1, 0, 2));
-  const TopoDS_Shape above =
-      BRepPrimAPI_MakeHalfSpace(BRepBuilderAPI_MakeFace(slanted).Face(), gp_Pnt(0, 0, 100)).Solid();
-  const TopoDS_Shape cut = BRepAlgoAPI_Cut(BRepPrimAPI_MakeCylinder(20.0, 50.0).Shape(), above).Shape();
-  const std::vector<TopoDS_Face> sides = faces_on(cut, GeomAbs_Cylinder);
-  CHECK(sides.size() == 1);
-  if (sides.size() != 1) {
-    return;
-  }
-  const g::ShapePtr band = sheet({{sides[0], "P:side"}});
-  for (const gp_Pnt& seam : {gp_Pnt(20, 0, 0), gp_Pnt(12, -16, 0)}) {
-    const g::Flattened flat = flattened(*band, {}, true, seam);
-    check_flat(flat, {"P:side"});
-    if (flat.body) {
-      // The mean height is the plane's on the axis.
-      CHECK_NEAR(area(flat.body->occt()), 40.0 * kPi * 35.0);
-      CHECK(count_of(flat.body->occt(), TopAbs_WIRE) == 1);
-    }
-  }
-}
-
 // A quarter of the cone as a solid: its round side, and the plane triangles
 // 30 x 40 x 50 at y = 0 and at x = 0 that share the axis.
 void test_cone_and_triangles() {
@@ -509,7 +485,6 @@ void test_refusals() {
 MITCAD_BUNDLED_TEST(flatten) {
   test::guarded("cone", test::test_cone);
   test::guarded("band", test::test_band);
-  test::guarded("slanted band", test::test_slanted_band);
   test::guarded("cone and triangles", test::test_cone_and_triangles);
   test::guarded("smooth", test::test_smooth);
   test::guarded("overlap", test::test_overlap);

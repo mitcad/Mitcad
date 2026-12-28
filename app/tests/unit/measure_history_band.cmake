@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Measure's History list's selected and hovered rows as rounded, inset bands
+# Measure's History list's selected rows as rounded, inset bands
 # (mitcad#5668): a list styled as MeasureHistoryView styles its rows
 # (stylePanelListRows), on the light and dark palettes with a red highlight,
 # under Qt's portable style; Qt Widgets on the offscreen platform. The

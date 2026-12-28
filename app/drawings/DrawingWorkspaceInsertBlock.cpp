@@ -258,7 +258,7 @@ void DrawingWorkspace::startInsertBlock() {
           QJsonObject{{QStringLiteral("query"), QStringLiteral("drafting_file_blocks")}, {QStringLiteral("file"), path}});
     } catch (const std::exception& e) {
       const QString why = mitcad::modelMessage(QString::fromUtf8(e.what()));
-      qDebug().noquote() << QStringLiteral("Insert Block file refused: %1").arg(why);
+      qDebug().noquote() << QStringLiteral("Insert Block file refused: %1").arg(logname::text(why));
       setStatus(why, true);
       return;
     }

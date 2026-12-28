@@ -831,6 +831,33 @@ mod tests {
         }
     }
 
+    /// mitcad#6725: a 20 x 20 face that is a small part of its body, where
+    /// the area alone asks for the fewest symbols, still has five.
+    #[test]
+    fn a_small_held_face_has_its_corners_and_its_middle() {
+        let mut body = cube();
+        for p in &mut body.points {
+            *p = [2.0 * p[0], 2.0 * p[1], 12.0 * p[2]];
+        }
+        let study = study(parts(
+            serde_json::json!([{"name": "Base", "faces": ["F1:side4"], "type": "fixed"}]),
+            serde_json::json!([]),
+        ));
+        let glyphs = study_glyphs(&study, &[body]);
+        let base = &glyphs[0].anchors;
+        assert_eq!(base.len(), 5, "{base:?}");
+        for place in [
+            [0.0, 0.0, 0.0],
+            [20.0, 0.0, 0.0],
+            [20.0, 20.0, 0.0],
+            [0.0, 20.0, 0.0],
+            [10.0, 10.0, 0.0],
+        ] {
+            let stands = |a: &GlyphAnchor| v3::distance(a.at, place) < 1e-9;
+            assert!(base.iter().any(stands), "none at {place:?}");
+        }
+    }
+
     #[test]
     fn a_pressure_pushes_in_and_forces_are_scaled_to_their_values() {
         let study = study(parts(
@@ -888,13 +915,18 @@ mod tests {
     #[test]
     fn edges_vertices_moments_and_gravity_are_placed() {
         let mut body = cube();
-        body.vertices = vec![("F1:corner".to_owned(), [10.0, 10.0, 10.0])];
+        let corner = "V{F1:side1|F1:side3|F1:side5}";
+        body.vertices = vec![
+            ("V{F1:side0|F1:side2|F1:side4}".to_owned(), [0.0; 3]),
+            (corner.to_owned(), [10.0, 10.0, 10.0]),
+        ];
         let study = study(parts(
             serde_json::json!([{"name": "Rim", "edges": ["E{F1:side0|F1:side2}"], "type": "fixed"}]),
             serde_json::json!([
                 {"name": "Weight", "type": "gravity"},
                 {"name": "Twist", "faces": ["F1:side5"], "type": "moment", "moment": -50.0,
-                 "axis": {"origin": [5, 5, 0], "direction": [0, 0, 1]}}
+                 "axis": {"origin": [5, 5, 0], "direction": [0, 0, 1]}},
+                {"name": "Pull", "vertices": [corner], "type": "force", "force": [0, 20, 0]}
             ]),
         ));
         let glyphs = study_glyphs(&study, &[body]);
@@ -913,6 +945,12 @@ mod tests {
         assert!(twist.arrows[0].double);
         assert!(v3::distance(twist.arrows[0].direction, [0.0, 0.0, -1.0]) < 1e-12);
         assert!(v3::distance(twist.arrows[0].at, [5.0, 5.0, 10.0]) < 1e-9);
+        // The vertex named, not the body's other one.
+        let pull = &glyphs[3];
+        assert_eq!(pull.points, [[10.0, 10.0, 10.0]]);
+        assert_eq!(pull.arrows.len(), 1);
+        assert_eq!(pull.arrows[0].at, [10.0, 10.0, 10.0]);
+        assert!(v3::distance(pull.arrows[0].direction, [0.0, 1.0, 0.0]) < 1e-12);
     }
 
     #[test]

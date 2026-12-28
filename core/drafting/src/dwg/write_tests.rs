@@ -17,22 +17,19 @@ use crate::dxf::constraint_tests::{constrained, constraints_of};
 use crate::space::Drafting;
 
 /// What a file of a version leaves out of the test drawing's entities:
-/// what the version has none of, and the kinds whose layout in it is not
-/// checked (`mitcad_dwg::from_dxf::refused`, mitcad#4877). R2000 and
-/// R2004 have the multileader as its older form, so it is not left out
-/// there; an arc length dimension has no place in R2000 (mitcad#5131).
+/// what the version has none of. R2000 and R2004 have the multileader as
+/// its older form, so it is not left out there; an arc length dimension
+/// has no place in R2000 (mitcad#5131).
 fn left_out_of(v: Version) -> &'static [&'static str] {
     match v {
-        Version::R2000 | Version::R2004 => &["ACAD_TABLE"],
-        Version::R2007 => &[],
-        _ => &["ACAD_TABLE", "MULTILEADER"],
+        Version::R2000 => &["ACAD_TABLE"],
+        _ => &[],
     }
 }
 
 /// A space's entities by DXF type, without those left out (`left`, what
 /// `DwgWritten::left_out` names). The drawing written back is compared
-/// with the drawing in the `.dwg`'s form (`in_dwg_form`,
-/// `crate::dxf::in_version`).
+/// with the drawing in the version's form (`crate::dxf::in_version`).
 fn kinds(d: &Drafting, left: &BTreeMap<String, usize>) -> BTreeMap<&'static str, usize> {
     let mut out = BTreeMap::new();
     for e in d.model.iter() {
@@ -92,8 +89,7 @@ fn the_2d_drawing_comes_back_in_every_version_written() {
             let expected = left_out_of(v).contains(&kind);
             assert_eq!(left.contains_key(kind), expected, "{v}: {kind}: {left:?}");
         }
-        let (bare, _) = super::write::in_dwg_form(d, v);
-        let (formed, _) = crate::dxf::in_version(&bare, v.id());
+        let (formed, _) = crate::dxf::in_version(d, v.id());
         assert_eq!(kinds(e, &left), kinds(&formed, &left), "{v}: {left:?}");
         assert_eq!(paper_kinds(e), paper_kinds(d), "{v}");
         assert_eq!(e.papers.len(), d.papers.len(), "{v}");
@@ -153,8 +149,9 @@ fn mitcad_s_constraints_come_back_in_every_version() {
 
 /// The format's constraint group a `.dwg` gave is written back as stored,
 /// under its class, in the drawing's own version: read again, it is the
-/// same object; from R2010 into R2013 it goes as a proxy of its class, and
-/// into another version it is left out, counted (mitcad#4877).
+/// same object; into another version from R2004 on it goes as a proxy of
+/// its class, and into R2000 it is left out, counted (mitcad#4877,
+/// mitcad#6601).
 #[test]
 fn the_format_s_constraint_group_goes_back_as_stored() {
     for v in [Version::R2000, Version::R2010, Version::R2018] {
@@ -163,31 +160,18 @@ fn the_format_s_constraint_group_goes_back_as_stored() {
         let d = &first.dxf.drafting;
         let back = written_and_read("constraint-group", d, v);
         assert_eq!(back.kept.get("ACDBASSOC2DCONSTRAINTGROUP"), Some(&1), "{v}");
-        let other = if v == Version::R2000 {
-            Version::R2018
-        } else {
-            Version::R2000
-        };
-        let written = write(d, &WriteOptions::default(), Some(other)).unwrap();
-        assert!(
-            written
-                .left_out
-                .keys()
-                .any(|k| k.starts_with("ACAD_PROXY_OBJECT (stored in")),
-            "{v}: {:?}",
-            written.left_out
-        );
-        let again = read(&written.bytes).unwrap_or_else(|e| panic!("{v}: {e}"));
-        assert_eq!(again.kept.get("ACAD_PROXY_OBJECT"), None, "{v}");
-        if v != Version::R2010 {
-            continue;
+        for other in [Version::R2000, Version::R2013] {
+            if other == v {
+                continue;
+            }
+            let there = other == Version::R2013;
+            let (again, left) =
+                written_and_read_left(&format!("constraint-group-{}", v.name()), d, other);
+            let out = |k: &String| k.starts_with("ACAD_PROXY_OBJECT (stored in");
+            assert_eq!(left.keys().any(out), !there, "{v} into {other}: {left:?}");
+            let proxies = again.kept.get("ACAD_PROXY_OBJECT");
+            assert_eq!(proxies, there.then_some(&1), "{v} into {other}");
         }
-        let (proxied, left) = written_and_read_left("constraint-group-proxy", d, Version::R2013);
-        assert!(
-            !left.keys().any(|k| k.starts_with("ACAD_PROXY_OBJECT")),
-            "{left:?}"
-        );
-        assert_eq!(proxied.kept.get("ACAD_PROXY_OBJECT"), Some(&1));
     }
 }
 
@@ -308,10 +292,10 @@ fn objects(d: &Drafting, kind: &str) -> Vec<(u64, Vec<String>)> {
         .collect()
 }
 
-/// The drawing's tables in one read back from a file of `v`: the same in
-/// R2007, none and counted in the other versions.
+/// The drawing's tables in one read back from a file of `v`: the same from
+/// R2004 on, none and counted in R2000.
 fn table_came_back(e: &Drafting, d: &Drafting, left: &BTreeMap<String, usize>, v: Version) {
-    if v == Version::R2007 {
+    if v >= Version::R2004 {
         assert!(!left.contains_key("ACAD_TABLE"), "{v}: {left:?}");
         assert_eq!(tables(e), tables(d), "{v}");
     } else {
@@ -321,11 +305,9 @@ fn table_came_back(e: &Drafting, d: &Drafting, left: &BTreeMap<String, usize>, v
 }
 
 /// Tables, their styles, fields and the field list (mitcad#4877): the
-/// table styles come back from R2004 on, the table with its rows, columns
-/// and cells from R2007 (the other versions leave it out, counted,
-/// [`mitcad_dwg::from_dxf::refused`]); R2007's fields and field list
-/// come back from R2004 on, a left-out table's cell's gone with it
-/// (mitcad#6524), R2000 leaves them all out (its version has none).
+/// table styles and the table with its rows, columns and cells come back
+/// from R2004 on (mitcad#6601), and so do R2007's fields and field list;
+/// R2000 leaves them all out (its version has none).
 /// Kept for a strict reader as `4877/tables-<version>` and
 /// `4877/table-fields-<version>`.
 #[test]
@@ -358,13 +340,8 @@ fn tables_and_fields_come_back() {
             continue;
         }
         assert_eq!(table_styles(e), table_styles(d), "{v}");
-        let mut fields = objects(d, "FIELD");
-        if mitcad_dwg::from_dxf::refused("ACAD_TABLE", v) {
-            use sample2d::handles::{CELL_FIELD, CELL_FIELD_VALUE};
-            fields.retain(|(h, _)| ![CELL_FIELD, CELL_FIELD_VALUE].contains(h));
-            assert_eq!(left.get("FIELD"), Some(&2), "{v}: {left:?}");
-        }
-        assert_eq!(objects(e, "FIELD"), fields, "{v}");
+        assert_eq!(left.get("FIELD"), None, "{v}: {left:?}");
+        assert_eq!(objects(e, "FIELD"), objects(d, "FIELD"), "{v}");
         assert_eq!(objects(e, "FIELDLIST").len(), 1, "{v}");
     }
 }

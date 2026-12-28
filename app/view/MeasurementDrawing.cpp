@@ -8,7 +8,6 @@
 #include <iterator>
 #include <limits>
 
-#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QFontDatabase>
@@ -23,6 +22,7 @@
 #include <QPixmap>
 #include <QtLogging>
 
+#include "../framework/ProgramFile.hpp"
 #include "../framework/Theme.hpp"
 
 namespace mitcad {
@@ -1416,7 +1416,7 @@ QIcon measurementSwatch(const QColor& color) {
 
 QString measurementFontFamily() {
   static const QString family = [] {
-    const QDir executable(QCoreApplication::applicationDirPath());
+    const QDir executable(runningProgramFolder());
     // Beside the executable (a build tree, the Windows installer), in an
     // installed tree's share folder (the AppImage), in a macOS bundle's
     // resources.

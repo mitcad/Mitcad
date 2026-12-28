@@ -85,7 +85,7 @@ use crate::recompute::Read;
 use crate::sketch::regions::{RegionCurve, own_area_regions, regions_and_layout};
 use crate::sketch::spatial_planar::planar_view;
 use crate::sketch::{ConstraintUid, SketchEntityRef, project};
-use crate::topo::{EdgeName, FaceName, TopoName};
+use crate::topo::{EdgeName, FaceName, REPLACED_ROLE, TopoName};
 use crate::transform::Transform;
 // The planes, directions and axes of Mirrors and patterns (mitcad#4707).
 use super::geom_ref::{GeomRef, Want};
@@ -937,6 +937,20 @@ fn source_geometry<K: Kernel>(
     };
     match source {
         SpatialSource::Origin => Ok(Curve3::Point([0.0; 3])),
+        // One Replace Component marked (mitcad#7068): no kernel is asked for
+        // a vertex between faces that are not there.
+        SpatialSource::Vertex { vertex, .. }
+            if vertex.faces().iter().all(|f| f.role == REPLACED_ROLE) =>
+        {
+            Err(said_at(
+                "the component it was on no longer has it; attach the point to another one",
+                format!(
+                    "vertex {vertex} stands for a point the component no longer has; attach the \
+                     point to another one"
+                ),
+                source.places(),
+            ))
+        }
         SpatialSource::Vertex { body, vertex, link } => {
             let (shape, transform) = linked_body(ctx, *body, link.as_ref())?;
             let found = super::renamed::vertex_for(ctx, &shape, vertex)?;

@@ -196,8 +196,8 @@ fn a_user_preset_takes_its_colour_and_temperatures_from_the_presets_it_inherits(
         log(&result),
         vec![
             "Slicer import: My PLA inherits Acme PLA Basic @Acme X > Acme PLA Basic @base > \
-             fdm_filament_common, colour #FF8000",
-            "Slicer import: My Lost PLA inherits Gone PLA (missing), colour none",
+             fdm_filament_common, color #FF8000",
+            "Slicer import: My Lost PLA inherits Gone PLA (missing), color none",
         ]
     );
 }
@@ -229,9 +229,9 @@ fn a_filament_with_no_colour_anywhere_gets_the_neutral_appearance() {
     assert_eq!(
         log(&result),
         vec![
-            "Slicer import: My PETG inherits Acme PETG > fdm_filament_common, colour none",
+            "Slicer import: My PETG inherits Acme PETG > fdm_filament_common, color none",
             "Slicer import: My Green PETG inherits Acme PETG > fdm_filament_common, \
-             colour #00AE42",
+             color #00AE42",
         ]
     );
 }
@@ -261,7 +261,7 @@ fn a_preset_file_in_a_slicer_folder_is_imported_with_its_chain() {
         log(&result),
         vec![
             "Slicer import: My PLA inherits Acme PLA Basic @Acme X > Acme PLA Basic @base > \
-             fdm_filament_common, colour #FF8000"
+             fdm_filament_common, color #FF8000"
         ]
     );
 }
@@ -574,7 +574,7 @@ fn a_preset_s_default_colour_keeps_its_alpha() {
         log(&result),
         vec![
             "Slicer import: My Green PETG inherits Acme PETG > fdm_filament_common, \
-             colour #00AE4280"
+             color #00AE4280"
         ]
     );
     command(

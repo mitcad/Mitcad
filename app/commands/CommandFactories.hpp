@@ -245,6 +245,10 @@ CommandDef flattenBoardCommand(const CommandContext& context, DocumentHost& host
                                std::function<Selection()> selection);
 CommandDef bendAgainCommand(const CommandContext& context, DocumentHost& host,
                             std::function<Selection()> selection);
+// LivingHingeCommand.cpp (mitcad#7214): Living Hinge in the Solid tab's
+// Modify group, right after Bend Again, staggered slits cut through a flat
+// plate inside sketch profiles.
+CommandDef livingHingeCommand(const CommandContext& context);
 
 // CaseworkCommand.cpp (mitcad#2604): Casework in the Build tab's Profile
 // group, a cabinet, a box or a drawer of wooden panels joined by Wood
@@ -328,5 +332,23 @@ CommandDef infillZonesCommand();
 // WingCommand.cpp (mitcad#6185): Wing in the Solid tab's Create group after
 // Pipe, a solid wing panel from a root and a tip airfoil.
 CommandDef wingCommand(const CommandContext& context);
+
+// RebuildSurfaceCommand.cpp (mitcad#6976): Rebuild Surface in the Surface
+// tab's Modify group after Fair Surface, B-spline faces fitted again with
+// fewer control points.
+CommandDef rebuildSurfaceCommand(const CommandContext& context);
+
+// SilhouetteCurveCommand.cpp (mitcad#7003): Silhouette Curve in the Surface
+// tab's Curves group after Intersection Curve, the curves where faces turn
+// away from a direction or have a draft angle along it.
+CommandDef silhouetteCurveCommand(const CommandContext& context);
+// Wing Structure (mitcad#7196; WingStructureCommand.cpp): the Solid tab's
+// Create group after Wing, the ribs and spars that fit inside a wing.
+CommandDef wingStructureCommand(const CommandContext& context);
+
+// ManufacturingCheckCommand.cpp (mitcad#7292): Manufacturing Check in the
+// Inspect group after Interference, whether each component can be made by
+// its Manufacturing Method.
+CommandDef manufacturingCheckCommand(const CommandContext& context);
 
 } // namespace mitcad::cmd

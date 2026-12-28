@@ -33,7 +33,7 @@ rm -rf "$work"
 mkdir -p "$work/shots"
 server=""
 second=""
-trap '[ -n "$server" ] && kill "$server" 2> /dev/null; [ -n "$second" ] && kill "$second" 2> /dev/null' EXIT
+trap '[ -n "$server" ] && kill "$server" 2> /dev/null; [ -n "$second" ] && kill "$second" 2> /dev/null; ui_cleanup' EXIT
 
 # A fresh stand-in; its address and the links in the environment.
 start_server() {
@@ -99,19 +99,13 @@ fi
 # 2. The shared steps; once version 1 is open a later start hands the other
 # link to the running MitCad through the socket and ends.
 start_server
-(
-  log=$UI_OUT/cloud-links.log
-  for _ in $(seq 1 1200); do
-    grep -q 'Cloud link: opened version 1 of ' "$log" 2> /dev/null && break
-    sleep 0.2
-  done
-  env -u MITCAD_TEST_INPUT -u MITCAD_TEST_STEP_MS "$UI_APP" -ApplePersistenceIgnoreState YES -- "$MITCAD_LINK_OTHER" \
-    > "$UI_OUT/cloud-links-second.log" 2>&1
-  echo "exit $?" >> "$UI_OUT/cloud-links-second.log"
-) &
+: > "$UI_OUT/cloud-links.log"
+: > "$UI_OUT/cloud-links-second.log.ended"
+ui_later_start 'Cloud link: opened version 1 of ' "$UI_OUT/cloud-links.log" "$UI_OUT/cloud-links-second.log" -- "$MITCAD_LINK_OTHER" &
 second=$!
 MITCAD_TEST_INPUT=$here/ui-scripts/cloud-links.mitcad-ui \
   ui_run_app cloud-links --ui=qt --no-recovery --no-mcp --no-native-dialogs -- "$MITCAD_LINK_OWN&handoff=$handoff"
+echo ended > "$UI_OUT/cloud-links-second.log.ended"
 wait "$second" 2> /dev/null
 second=""
 if grep -q 'Links: forwarded to the running MitCad' "$UI_OUT/cloud-links-second.log" &&

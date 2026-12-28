@@ -55,7 +55,9 @@
 #include "exact_pipe_sides.hpp"
 #include "history.hpp"
 #include "leaning_sheet.hpp"
+#include "loft_corners.hpp"
 #include "loft_merge.hpp"
+#include "loft_skin.hpp"
 #include "spine.hpp"
 #include "sweep.hpp"
 #include "util.hpp"
@@ -447,9 +449,18 @@ ShapePtr exact_sheet_sides(BRepOffsetAPI_MakePipeShell& pipe, const ChainWire& c
 }
 
 // The pipe shell of a chain along a spine starting at its section, in the
-// orientation's mode.
-TopoDS_Shape pipe_of(const ChainWire& chain, const TopoDS_Wire& spine, const Path& path,
-                     SweepOrientation orientation, SheetParts& parts, const std::string& feature) {
+// orientation's mode, or with a fixed `binormal` (mitcad#6994) the chain at
+// its angles to that, as a solid sweep's profile (binormal_support). Along a
+// spine run backwards the frames are those of the spine run on, turned half
+// round about the binormal all along, so the chain moves as it does there.
+TopoDS_Shape pipe_of(const ChainWire& chain, const TopoDS_Wire& part, const Path& path, SweepOrientation orientation,
+                     const std::optional<gp_Dir>& binormal, SheetParts& parts, const std::string& feature) {
+  TopoDS_Wire spine = part;
+  detail::PipeMode level;
+  if (binormal) {
+    level.kind = detail::PipeMode::Kind::Support;
+    level.support = detail::binormal_support(part, *binormal, spine);
+  }
   BRepOffsetAPI_MakePipeShell pipe(spine);
   pipe.SetTolerance(kSheetTolerance, 1.0e-4, 1.0e-2);
   // The spine measured and the mode in which the sides along its lines and
@@ -457,7 +468,9 @@ TopoDS_Shape pipe_of(const ChainWire& chain, const TopoDS_Wire& spine, const Pat
   // carried or the corrected Frenet one, as a solid sweep's.
   std::optional<detail::Spine> measured;
   std::optional<detail::PipeMode> exact_mode;
-  if (orientation == SweepOrientation::Parallel) {
+  if (binormal) {
+    detail::set_mode(pipe, level);
+  } else if (orientation == SweepOrientation::Parallel) {
     pipe.SetMode(gp_Ax2(gp::Origin(), gp::DZ(), gp::DX()));
   } else {
     measured.emplace(spine);
@@ -556,8 +569,10 @@ ShapePtr extrude_sheet(const std::string& feature, const std::vector<Path>& chai
                        const gp_Dir& direction, double one, double two) {
   detail::require_finite("the distance", one);
   detail::require_finite("the second distance", two);
-  if (!(one + two > 0.0) || one < 0.0 || two < 0.0) {
-    throw std::invalid_argument("surface extrusion: the distances must not be negative and add up to more than zero");
+  // A negative distance ends on the other side's side (mitcad#7000).
+  if (!(one + two > 0.0)) {
+    throw std::invalid_argument(
+        "the two sides of the surface extrusion overlap: the two distances must add up to more than zero");
   }
   return detail::run("surface extrusion", [&] {
     SheetParts parts;
@@ -660,7 +675,8 @@ ShapePtr revolve_sheet(const std::string& feature, const std::vector<Path>& chai
 }
 
 ShapePtr sweep_sheet(const std::string& feature, const std::vector<Path>& chains, const Path& path,
-                     const gp_Pln& plane, double extent1, double extent2, SweepOrientation orientation) {
+                     const gp_Pln& plane, double extent1, double extent2, SweepOrientation orientation,
+                     const std::optional<gp_Dir>& binormal) {
   for (const double extent : {extent1, extent2}) {
     if (!(extent >= 0.0 && extent <= 1.0)) {
       throw std::invalid_argument("surface sweep: a fraction of the path must be between 0 and 1");
@@ -668,6 +684,9 @@ ShapePtr sweep_sheet(const std::string& feature, const std::vector<Path>& chains
   }
   if (!(extent1 + extent2 > 0.0)) {
     throw std::invalid_argument("surface sweep: the sweep covers none of the path");
+  }
+  if (binormal && orientation == SweepOrientation::Parallel) {
+    throw std::invalid_argument("unsupported: a fixed binormal with parallel orientation");
   }
   return detail::run("surface sweep", [&] {
     const detail::Spine spine(detail::path_wire(path));
@@ -684,18 +703,61 @@ ShapePtr sweep_sheet(const std::string& feature, const std::vector<Path>& chains
       const double before = spine.closed() ? length : at;
       const double to = at + extent1 * after;
       const double from = at - extent2 * before;
+      // The whole swept part, its joint at the curves too (a corner there
+      // would turn the walls either way of the curves apart).
+      if (binormal && to - from > 1.0e-9) {
+        const double back = spine.closed() && to > length ? length : 0.0;
+        detail::require_binormal_frames(spine.part(from - back, to - back), *binormal);
+      }
       // The path from the curves on, and back from them reversed; each
       // pipe shell starts at the curves.
       if (to - at > 1.0e-9) {
         const TopoDS_Wire ahead = spine.part(at, to);
-        parts.add(pipe_of(wire, ahead, path, orientation, parts, feature));
+        parts.add(pipe_of(wire, ahead, path, orientation, binormal, parts, feature));
       }
       if (at - from > 1.0e-9) {
         const TopoDS_Wire behind = TopoDS::Wire(spine.part(from, at).Reversed());
-        parts.add(pipe_of(wire, behind, path, orientation, parts, feature));
+        parts.add(pipe_of(wire, behind, path, orientation, binormal, parts, feature));
       }
     }
     return parts.shape("surface sweep");
+  });
+}
+
+ShapePtr sweep_sheet(const SweepSpec& spec, const std::vector<Path>& chains) {
+  if (spec.rail.empty() && spec.rail2.empty() && spec.guide.empty() && spec.twist == 0.0 && spec.taper == 0.0 &&
+      spec.scale == 1.0) {
+    return sweep_sheet(spec.feature, chains, spec.path, gp_Pln(spec.frame.origin, spec.frame.normal()), spec.extent1,
+                       spec.extent2, spec.orientation, spec.binormal);
+  }
+  // A fixed binormal (mitcad#6994) takes none of those options, as in a solid
+  // sweep.
+  if (spec.binormal) {
+    throw std::invalid_argument(
+        "unsupported: a fixed binormal with twists, tapers, guide rails, guide surfaces or parallel orientation");
+  }
+  return detail::run("surface sweep", [&] {
+    std::vector<detail::SweptChain> wires;
+    for (const Path& chain : chains) {
+      const ChainWire wire = chain_wire(chain);
+      wires.push_back({wire.wire, wire.edges});
+    }
+    SheetParts parts;
+    const std::vector<ShapePtr> swept = detail::swept_walls(spec, wires);
+    for (const ShapePtr& walls : swept) {
+      parts.add(walls->occt());
+      for (int k = 0; k < walls->face_count(); ++k) {
+        for (const std::string& name : walls->face_names(k)) {
+          parts.name(walls->face(k), name);
+        }
+      }
+    }
+    ShapePtr sheet = parts.shape("surface sweep");
+    // (mitcad#7065) A closed chain whose walls pass through themselves.
+    for (const ShapePtr& walls : swept) {
+      sheet->copy_notes(*walls);
+    }
+    return sheet;
   });
 }
 
@@ -747,6 +809,33 @@ ShapePtr loft_sheet(const std::string& feature, const std::vector<Path>& section
         for (std::size_t i = 0; i < wires.size(); ++i) {
           wires[i].wire = closed_wires[i];
         }
+      }
+    }
+    // Thin curved strips and others the kernel cannot match: at their
+    // corners (mitcad#7369, loft_corners.hpp).
+    if (!aligned && !open) {
+      std::vector<detail::SkinSection> skin(wires.size());
+      for (std::size_t i = 0; i < wires.size(); ++i) {
+        skin[i].shape = wires[i].wire;
+      }
+      const detail::SectionPairing pairing = detail::pair_at_corners(skin, "section");
+      if (!pairing.wires.empty()) {
+        aligned = true;
+        for (std::size_t i = 0; i < wires.size(); ++i) {
+          wires[i].wire = pairing.wires[i];
+        }
+      } else if (!pairing.corners.empty()) {
+        aligned = true;
+        detail::NamedWire names;
+        names.wire = wires.front().wire;
+        names.edges = wires.front().edges;
+        detail::SkinExtra extra;
+        extra.matches = pairing.corners;
+        const detail::PointMatched matched = detail::matched_at_points(skin, names, extra, false);
+        for (std::size_t i = 0; i < wires.size(); ++i) {
+          wires[i].wire = TopoDS::Wire(matched.sections[i]);
+        }
+        wires.front().edges = matched.named.edges;
       }
     }
     const bool met = open && join_meeting_ends(wires, Precision::Confusion());

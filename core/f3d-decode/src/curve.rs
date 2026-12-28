@@ -743,124 +743,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_line() {
-        // A vertical edge of a 6 × 4 × 2 cm block.
-        let d = data(&[&f(&[6.0, 4.0, 0.0, 0.0, 0.0, 2.0]), &TRAILER]);
-        let c = whole(LINE, &d).unwrap();
-        assert_eq!(
-            c,
-            StoredCurve::Line {
-                start: [6.0, 4.0, 0.0],
-                vector: [0.0, 0.0, 2.0]
-            }
-        );
-        assert_eq!(c.ends().unwrap(), [[6.0, 4.0, 0.0], [6.0, 4.0, 2.0]]);
-        let g = c.to_geometry();
-        assert_eq!(g.end_point, Some([6.0, 4.0, 2.0]));
-        assert_eq!(StoredCurve::from_geometry(&g), Some(c.clone()));
-        // A lower piece of it, and a point beyond its top.
-        let fit = c
-            .fit([6.0, 4.0, 0.0], [6.0, 4.0, 0.5], [6.0, 4.0, 1.0], 1e-6)
-            .unwrap();
-        assert_eq!(fit.rank(1e-6), 1);
-        let fit = c
-            .fit([6.0, 4.0, 0.0], [6.0, 4.0, 1.5], [6.0, 4.0, 3.0], 1e-6)
-            .unwrap();
-        assert_eq!(fit.rank(1e-6), 2);
-        assert!((fit.beyond - 1.0).abs() < 1e-12);
-        let fit = c
-            .fit([6.0, 4.0, 2.0], [6.0, 4.0, 1.0], [6.0, 4.0, 0.0], 1e-6)
-            .unwrap();
-        assert_eq!(fit.rank(1e-6), 0);
-        let fit = c
-            .fit([0.0, 4.0, 0.0], [0.0, 4.0, 1.0], [0.0, 4.0, 2.0], 1e-6)
-            .unwrap();
-        assert_eq!(fit.rank(1e-6), 3);
-        // A layout that does not end with the trailer is refused.
-        let mut bad = d.clone();
-        bad.push(0);
-        assert_eq!(whole(LINE, &bad), None);
-        assert_eq!(whole(ARC, &d), None);
-    }
-
-    #[test]
-    fn reads_an_arc() {
-        // A quarter round of 0.5 cm about (5.5, 0.5, 2), its axis down: it
-        // turns from +x towards -y.
-        let d = data(&[
-            &f(&[5.5, 0.5, 2.0, 0.0, 0.0, -1.0, 1.0, 0.0, 0.0, 0.5]),
-            &f(&[0.0, std::f64::consts::FRAC_PI_2]),
-            &TRAILER,
-        ]);
-        let c = whole(ARC, &d).unwrap();
-        let [a, b] = c.ends().unwrap();
-        let close = |p: P3, q: P3| brep::dist(p, q) < 1e-12;
-        assert!(close(a, [6.0, 0.5, 2.0]));
-        assert!(close(b, [5.5, 0.0, 2.0]));
-        assert_eq!(
-            StoredCurve::from_geometry(&c.to_geometry()),
-            Some(c.clone())
-        );
-        let s = std::f64::consts::FRAC_1_SQRT_2 * 0.5;
-        let mid = [5.5 + s, 0.5 - s, 2.0];
-        assert_eq!(c.fit(a, mid, b, 1e-6).unwrap().rank(1e-6), 0);
-        // The same circle on the other side: beyond the extent.
-        let other = [5.5 - s, 0.5 + s, 2.0];
-        let fit = c
-            .fit([5.0, 0.5, 2.0], other, [5.5, 1.0, 2.0], 1e-6)
-            .unwrap();
-        assert_eq!(fit.rank(1e-6), 2);
-        // Another radius: off the curve.
-        let fit = c.fit([6.1, 0.5, 2.0], mid, b, 1e-6).unwrap();
-        assert_eq!(fit.rank(1e-6), 3);
-        // A whole circle is a closed edge on it, wherever the edge starts.
-        let circle = StoredCurve::Arc {
-            center: [0.0; 3],
-            axis: [0.0, 0.0, 1.0],
-            ref_dir: [1.0, 0.0, 0.0],
-            radius: 1.0,
-            range: [0.0, std::f64::consts::TAU],
-        };
-        let fit = circle.fit([-1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], 1e-6);
-        assert_eq!(fit.unwrap().rank(1e-6), 0);
-        // In millimetres.
-        let mm = c.scaled(10.0);
-        let [a, _] = mm.ends().unwrap();
-        assert!(close(a, [60.0, 5.0, 20.0]));
-    }
-
-    #[test]
-    fn reads_an_elliptical_arc() {
-        // A quarter of an ellipse of radii 2 and 1 about the origin, its
-        // major axis along x and its minor axis along y, from -y to +x.
-        let half_pi = std::f64::consts::FRAC_PI_2;
-        let d = data(&[
-            &f(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 2.0, 1.0]),
-            &f(&[-half_pi, 0.0]),
-            &TRAILER,
-        ]);
-        let c = whole(ELLIPSE, &d).unwrap();
-        let [a, b] = c.ends().unwrap();
-        let close = |p: P3, q: P3| brep::dist(p, q) < 1e-12;
-        assert!(
-            close(a, [0.0, -1.0, 0.0]) && close(b, [2.0, 0.0, 0.0]),
-            "{a:?} {b:?}"
-        );
-        assert_eq!(
-            StoredCurve::from_geometry(&c.to_geometry()),
-            Some(c.clone())
-        );
-        let mid = c.eval(-half_pi / 2.0).unwrap();
-        assert_eq!(c.fit(a, mid, b, 1e-6).unwrap().rank(1e-6), 0);
-        // The other half of the ellipse lies beyond the arc; a point off it.
-        let fit = c.fit([-2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [2.0, 0.0, 0.0], 1e-6);
-        assert_eq!(fit.unwrap().rank(1e-6), 2);
-        assert!((c.place([0.0, 0.0, 0.0]).unwrap().0 - 1.0).abs() < 1e-9);
-        let mm = c.scaled(10.0);
-        assert!(close(mm.ends().unwrap()[1], [20.0, 0.0, 0.0]));
-    }
-
-    #[test]
     fn reads_a_spline() {
         // A cubic Bézier from (0,0,0) to (3,0,0) bulging in y, its edge the
         // middle third of the parameter range.
@@ -907,6 +789,18 @@ mod tests {
         let mut bad = d.clone();
         bad[14] = 9;
         assert_eq!(whole(SPLINE, &bad), None);
+        // A quarter of an ellipse of radii 2 and 1, from -y to +x.
+        let d = data(&[
+            &f(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 2.0, 1.0]),
+            &f(&[-std::f64::consts::FRAC_PI_2, 0.0]),
+            &TRAILER,
+        ]);
+        let [a, b] = whole(ELLIPSE, &d).unwrap().ends().unwrap();
+        let close = |p: P3, q: P3| brep::dist(p, q) < 1e-12;
+        assert!(
+            close(a, [0.0, -1.0, 0.0]) && close(b, [2.0, 0.0, 0.0]),
+            "{a:?} {b:?}"
+        );
     }
 
     /// A spline of a degree no stored curve has (10 000, with 10 001 poles

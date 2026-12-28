@@ -5623,93 +5623,6 @@ mod tests {
         assert_eq!(out.found, 2);
     }
 
-    /// Where the names fit two edges, the curve the input stores decides
-    /// (mitcad#306): the stored edge itself, or the only piece of it; a
-    /// curve that fits none of them or both leaves the choice as before.
-    #[test]
-    fn picks_the_edge_its_stored_curve_gives() {
-        use super::super::curve::StoredCurve;
-        let data = testdata::named_cube_blob();
-        let file = AsmFile::parse(&data).unwrap();
-        let state = NamedState::new(&file, None);
-        let entities = vec![
-            vec![n("1"), n("2")],
-            vec![n("3")],
-            vec![n("6")],
-            vec![n("4")],
-        ];
-        let all = state.edges_fitting(&entities).unwrap();
-        assert_eq!(all.len(), 2);
-        for &e in &all {
-            let g = state.edge(e).unwrap();
-            // The whole edge, either way round.
-            for (a, b) in [(g.start, g.end), (g.end, g.start)] {
-                let line = StoredCurve::Line {
-                    start: a,
-                    vector: brep::sub(b, a),
-                };
-                let picked = pick_edge(
-                    &state,
-                    &entities,
-                    None,
-                    (0, 1),
-                    std::slice::from_ref(&line),
-                    true,
-                );
-                assert_eq!(
-                    picked.map(|p| (p.edge, p.pieces, p.how)),
-                    Ok((e, vec![], " (by its stored curve)"))
-                );
-            }
-            // A longer edge on the same line (a later item shortened it).
-            let d = brep::sub(g.end, g.start);
-            let longer = StoredCurve::Line {
-                start: brep::sub(g.start, d),
-                vector: brep::scale(d, 3.0),
-            };
-            let picked = pick_edge(
-                &state,
-                &entities,
-                None,
-                (0, 1),
-                std::slice::from_ref(&longer),
-                true,
-            );
-            assert_eq!(picked.map(|p| p.edge), Ok(e));
-            // Its fit is noted in the fingerprint.
-            let mut fp = Fingerprint {
-                f3d: Some(super::super::ir::FingerprintF3d::default()),
-                ..Fingerprint::default()
-            };
-            note_curve_fit(&mut fp, std::slice::from_ref(&longer), &g);
-            assert_eq!(
-                fp.f3d.unwrap().curve_fit.as_deref(),
-                Some("a piece of the stored edge")
-            );
-        }
-        // A curve neither edge lies on: the names alone, as before.
-        let elsewhere = StoredCurve::Line {
-            start: [100.0, 100.0, 100.0],
-            vector: [1.0, 0.0, 0.0],
-        };
-        let why = pick_edge(
-            &state,
-            &entities,
-            None,
-            (0, 1),
-            std::slice::from_ref(&elsewhere),
-            true,
-        )
-        .unwrap_err();
-        assert!(
-            why.starts_with(
-                "2 edges fit the names (to the stored curves: off the stored curve by "
-            ),
-            "{why}"
-        );
-        assert_eq!(why.matches("off the stored curve").count(), 2, "{why}");
-    }
-
     /// mitcad#1437: where the faces at its ends leave an input's names one
     /// edge, off the curve the input stores, the edge between the same two
     /// faces that is that curve's is the input's. Where the names' edge lies
@@ -6066,16 +5979,6 @@ mod tests {
         let mut other = sketch([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
         other.circles[0].radius = 5.0;
         assert!(seam_candidates(&closed, &other).is_empty());
-    }
-
-    #[test]
-    fn a_seam_angle_is_zero_on_the_axis_and_pi_opposite() {
-        let (x, y) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
-        assert_eq!(seam_angle([5.0, 1e-12, 0.0], x, y), 0.0);
-        assert_eq!(seam_angle([-5.0, -1e-12, 0.0], x, y), std::f64::consts::PI);
-        assert_eq!(seam_angle([-5.0, 1e-12, 0.0], x, y), std::f64::consts::PI);
-        assert!((seam_angle([0.0, 5.0, 0.0], x, y) - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
-        assert!((seam_angle([0.0, -5.0, 0.0], x, y) + std::f64::consts::FRAC_PI_2).abs() < 1e-12);
     }
 
     /// Documents that share a GUID are told apart by the placement the

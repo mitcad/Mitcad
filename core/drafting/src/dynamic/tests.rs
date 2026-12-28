@@ -448,6 +448,7 @@ fn a_block_without_a_graph_is_no_dynamic_block() {
 /// entities and states as the files hold them, and a title block
 /// reference showing one of its states.
 #[test]
+#[ignore = "needs the drawings of MITCAD_DWG_SAMPLES (the ctest core.drafting-samples)"]
 fn the_sample_drawings_visibility_parameters_read() {
     let Some(root) = std::env::var_os("MITCAD_DWG_SAMPLES") else {
         eprintln!("MITCAD_DWG_SAMPLES is not set: the sample drawings are skipped");
@@ -634,12 +635,12 @@ fn a_reference_without_records_keeps_its_state_in_mitcad_s_data() {
     let before = d.clone();
     let why = set_visibility_state(d, &SpaceId::Model, plain, "Ajar").unwrap_err();
     assert_eq!(why, "The block has no visibility state “Ajar”.");
+    assert!(*d == before, "nothing changed");
     let l = line(d, [50.0, 0.0], [60.0, 0.0]);
-    let before_line = d.clone();
+    let before = d.clone();
     let why = set_visibility_state(d, &SpaceId::Model, l, "Open").unwrap_err();
     assert_eq!(why, "The entity is no dynamic block's reference.");
-    assert!(*d == before_line);
-    assert!(before.tables.blocks.len() == d.tables.blocks.len());
+    assert!(*d == before, "nothing changed");
 }
 
 #[test]

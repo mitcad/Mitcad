@@ -887,7 +887,7 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
     }
   }
 
-  taper_trace("resolved taper: the bands and mitres");
+  taper_trace("resolved taper: the bands and miters");
   std::vector<ShapePtr> pieces;
   // The prism a working copy with curves on surfaces of its own: the
   // booleans' result shares the prism's unsplit edges, and merging its
@@ -956,14 +956,14 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
                                              {{top, top1, top_mitre, top2}, far}},
                                             tolerance);
         if (!pyramid) {
-          rejected(loops.size(), "the mitre of a corner was not built");
+          rejected(loops.size(), "the miter of a corner was not built");
           return nullptr;
         }
         pieces.push_back(pyramid);
       }
     }
   } catch (const Standard_Failure& failure) {
-    rejected(loops.size(), "the bands and mitres threw " + failure_words(failure));
+    rejected(loops.size(), "the bands and miters threw " + failure_words(failure));
     return nullptr;
   }
 
@@ -974,7 +974,7 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
   for (std::size_t i = 1; i < pieces.size(); ++i) {
     if (!pieces[i] || pieces[i]->occt().IsNull() || !is_valid(pieces[i]->occt())) {
       rejected(loops.size(), "piece " + std::to_string(i) + " of " + std::to_string(pieces.size() - 1) +
-                                 " (bands and mitres) is not a valid solid");
+                                 " (bands and miters) is not a valid solid");
       return nullptr;
     }
   }

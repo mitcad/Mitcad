@@ -12,14 +12,15 @@
 #      Common, not in the root); 40 mm along X moves Led:1 only, in one
 #      undo step. The model moves an occurrence only with a feature of the
 #      component it is placed in, so the move succeeding is the feature
-#      being in Common's timeline. One undo puts Led:1 back.
-#   2. Led:1 and Side:1 (placed in Head) picked together: one move cannot
+#      being in Common's timeline.
+#   2. The move edited from the timeline (mitcad#2305): the edit opens in
+#      Common, the feature's component, with its 40 mm and the X arrow's
+#      knob at Led:1's moved middle; 25 mm instead moves Led:1 alone, one
+#      more undo step. One undo puts Led:1 back to 40 mm, a second one to
+#      where it was.
+#   3. Led:1 and Side:1 (placed in Head) picked together: one move cannot
 #      move components of two components; the panel says so and OK does
 #      nothing; Esc changes nothing.
-#   3. The move of 1. made again and edited from the timeline
-#      (mitcad#2305): the edit opens in Common, the feature's component,
-#      with its 40 mm and the X arrow's knob at Led:1's moved middle; 25 mm
-#      instead moves Led:1 alone, one more undo step.
 wait-idle
 key F6
 wait-idle
@@ -72,59 +73,12 @@ expect-shown-body F1.b0 O1/O2/O3 576 145 50 0 153 62 6
 expect-shown-body F2.b0 O1/O2/O4 1000 130 50 0 140 60 10
 expect-shown-body F3.b0 O1/O5 1000 100 -40 0 110 -30 10
 expect-no-log 'is placed in'
-mark
-command edit.undo
-wait-log '^Undo: '
-wait-idle
-expect-undo-depth ${baseline} 0
-expect-shown-body F1.b0 O1/O2/O3 576 105 50 0 113 62 6
 
-# --- 2. Led:1 (in Common) and Side:1 (in Head): refused in words.
-mark
-command solid.move
-wait-log '^Command Move/Copy started'
-wait-idle
-qt-choice input_move_type 'Components'
-wait-log '^Move/Copy: Move Object = Components$'
-wait-idle
-mark
-click-logged '^Browser Root/Head:1/Common:1/Led:1 at '
-wait-log '^Move/Copy Objects: 1 component '
-wait-idle
-click-logged '^Browser Root/Head:1/Side:1 at '
-wait-log '^Move/Copy Objects: 2 components '
-wait-log '^Preview Move/Copy: not built: These components are placed in different components'
-wait-idle
-key Escape
-wait-idle
-expect-undo-depth ${baseline} 0
-expect-shown-body F1.b0 O1/O2/O3 576 105 50 0 113 62 6
-expect-shown-body F3.b0 O1/O5 1000 100 -40 0 110 -30 10
-
-# --- 3. The nested move made again and edited from the timeline (the
-# timeline shows every component's features): the edit opens in Common,
-# the move's own component (loadTransform), with its 40 mm; 25 mm instead
-# moves Led:1 only, to 25 mm from where it was, in one more undo step.
-mark
-command solid.move
-wait-log '^Command Move/Copy started'
-wait-idle
-qt-choice input_move_type 'Components'
-wait-log '^Move/Copy: Move Object = Components$'
-wait-idle
-mark
-click-logged '^Browser Root/Head:1/Common:1/Led:1 at '
-wait-log '^Move/Copy: moving in C2 \(at O1/O2\), the parent of O1/O2/O3 \(active component C0\)$'
-wait-idle
-type-in '^Panel Move/Copy input tx at ' '40 mm'
-wait-log '^Preview Move/Copy: ok'
-wait-idle
-mark
-key Return
-wait-log '^Moved 1 components \('
-wait-idle
-expect-undo-depth ${baseline} 1
-expect-shown-body F1.b0 O1/O2/O3 576 145 50 0 153 62 6
+# --- 2. The nested move edited from the timeline (it shows every
+# component's features): the edit opens in Common, the move's own component
+# (loadTransform), with its 40 mm; 25 mm instead moves Led:1 only, to 25 mm
+# from where it was, in one more undo step. Then one undo gives the 40 mm
+# back, a second one the place before the move.
 mark
 dblclick-logged '^Timeline Move[0-9]* at '
 wait-log '^Editing F[0-9]+ with Move/Copy$'
@@ -150,4 +104,39 @@ expect-shown-body F1.b0 O1/O2/O3 576 130 50 0 138 62 6
 expect-shown-body F2.b0 O1/O2/O4 1000 130 50 0 140 60 10
 expect-shown-body F3.b0 O1/O5 1000 100 -40 0 110 -30 10
 expect-no-log 'is placed in'
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${baseline} 1
+expect-shown-body F1.b0 O1/O2/O3 576 145 50 0 153 62 6
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${baseline} 0
+expect-shown-body F1.b0 O1/O2/O3 576 105 50 0 113 62 6
+
+# --- 3. Led:1 (in Common) and Side:1 (in Head): refused in words.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+wait-idle
+mark
+click-logged '^Browser Root/Head:1/Common:1/Led:1 at '
+wait-log '^Move/Copy Objects: 1 component '
+wait-idle
+click-logged '^Browser Root/Head:1/Side:1 at '
+wait-log '^Move/Copy Objects: 2 components '
+wait-log '^Preview Move/Copy: not built: These components are placed in different components'
+wait-idle
+expect-widget-property commandOk enabled false
+key Escape
+wait-idle
+expect-undo-depth ${baseline} 0
+expect-shown-body F1.b0 O1/O2/O3 576 105 50 0 113 62 6
+expect-shown-body F3.b0 O1/O5 1000 100 -40 0 110 -30 10
 expect-never 'Recompute failed|TestDriver: FAIL'

@@ -713,18 +713,11 @@ mod tests {
             &unbuilt,
             &retry_staying(&exact, Retry::Replacing { all: false })
         ));
-    }
-
-    #[test]
-    fn a_retry_that_brings_the_rounded_body_in_is_made() {
-        // The rounded body differs from the state (it is brought in), or
-        // one of two rounded bodies does.
-        let pairs = [pair("F18.b0", true), pair("F20.b0", false)];
-        let staying = retry_staying(&pairs, Retry::Keeping);
-        assert!(!repeats_unbuilt(&set(&["F105.b0"]), &staying));
-        assert!(!repeats_unbuilt(&set(&["F18.b0", "F105.b0"]), &staying));
-        assert!(repeats_unbuilt(&set(&["F18.b0", "F20.b0"]), &staying));
-        assert!(!repeats_unbuilt(&BTreeSet::new(), &staying));
+        // One of two rounded bodies is not among those that stay.
+        assert!(!repeats_unbuilt(
+            &set(&["F105.b0", "F20.b0"]),
+            &retry_staying(&pairs, Retry::Keeping)
+        ));
     }
 
     #[test]

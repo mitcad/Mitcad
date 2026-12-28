@@ -19,7 +19,6 @@ expect-ever '^Start page place: Shop/parts/sub/ \(0 folders, 1 designs\)$' 10
 expect-ever '^Start page tree: Shop \| Shop/parts/ \| Shop/parts/sub/ \(current Shop/parts/sub/\)$' 10
 expect-ever '^Start page tree folder Shop/parts/sub/ at ' 10
 wait-idle
-sleep 500
 
 # 2. The keyboard on the tree.
 mark

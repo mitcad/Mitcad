@@ -5,10 +5,10 @@ use std::f64::consts::PI;
 
 use mitcad_aero::dense::Factors;
 use mitcad_aero::horseshoe::horseshoe;
-use mitcad_aero::{Aircraft, Control, Motion, Role, Station, Surface};
+use mitcad_aero::{Aircraft, Control, Division, Lattice, Motion, Role, Station, Surface};
 use mitcad_airfoil::Outline;
 
-use crate::common::{Ideal, flat, lattice, model, sea_level, station, tapered};
+use crate::common::{Ideal, flat, ideal, lattice, model, sea_level, station, tapered};
 
 /// Glauert's sine series for an untwisted straight-tapered wing of span 1
 /// in the ideal flow ("The Elements of Aerofoil and Airscrew Theory",
@@ -317,4 +317,98 @@ fn the_sections_of_a_bent_wing_are_stretched_station_by_station() {
     for (found, wanted) in wing.stretches().iter().zip(wanted) {
         assert!((found - wanted).abs() < 1e-9, "{found} {wanted}");
     }
+}
+
+/// A fin on a tailplane steers as one of about 1.5 times its aspect ratio
+/// when the tailplane's span is twice its height (Katzoff and Mutterperl,
+/// NACA Technical Note 797, 1941). For a fin 180 mm high with chords of 140
+/// and 100 mm on a tailplane of 500 mm a lattice of its own, made finer until
+/// it stood still, gave a slope of 2.98 a radian; the fin alone has 2.02.
+#[test]
+fn a_fin_on_a_tailplane_steers_half_as_much_more() {
+    const SIDE: f64 = 0.01;
+    let tail = Surface {
+        name: "Tailplane".to_owned(),
+        role: Role::Tailplane,
+        stations: vec![station(0.8, 0.0, 0.0, 0.12), station(0.8, 0.25, 0.0, 0.12)],
+        mirrored: true,
+    };
+    let fin = |root: f64| Surface {
+        name: "Fin".to_owned(),
+        role: Role::Fin,
+        stations: vec![station(0.8, 0.0, root, 0.14), station(0.84, 0.0, 0.18, 0.1)],
+        mirrored: false,
+    };
+    // A little air from the side: the side force by the fin's area.
+    let slope = |surfaces: &[Surface]| {
+        let usual = |s: &Surface| Division::of(s.role);
+        let lattice = Lattice::new(surfaces, &[], &usual, &Control::none()).expect("a lattice");
+        let motion = Motion {
+            velocity: [1.0, -SIDE, 0.0],
+            ..Motion::default()
+        };
+        let strips = lattice.strips();
+        let sum: f64 = lattice
+            .circulation(&motion, &vec![0.0; strips.len()])
+            .iter()
+            .zip(strips)
+            .filter(|(_, s)| s.up[1].abs() > 0.5)
+            .map(|(g, s)| g * s.width)
+            .sum();
+        2.0 * sum.abs() / (SIDE * 0.18 * 0.12)
+    };
+    let alone = slope(&[fin(0.0)]);
+    let on = slope(&[tail.clone(), fin(0.0)]);
+    // A root that ends a little above, as on a rounded fuselage's back.
+    let above = slope(&[tail, fin(0.004)]);
+    println!("a fin alone {alone:.3}, on a tailplane {on:.3}, above it {above:.3}");
+    assert!((alone - 2.02).abs() < 0.03, "{alone}");
+    assert!((on - 2.98).abs() < 0.04, "{on}");
+    assert!((above - 2.98).abs() < 0.04, "{above}");
+}
+
+/// In a sideslip a wing's lift rolls it away from the wind, also without
+/// dihedral: NACA Report 1269 (Queijo, 1956, equations 7 and 8) gives −0.044
+/// by the lift for a straight wing of aspect ratio 8, an independent ring
+/// lattice with its wake along the wind −0.055. With 5° of dihedral at a
+/// lift of 0.4 that lattice gives −0.096.
+#[test]
+fn a_wings_lift_rolls_it_in_a_sideslip() {
+    let rolls = |rise: f64| {
+        let wing = Surface {
+            name: "Wing".to_owned(),
+            role: Role::Wing,
+            stations: vec![
+                station(-0.05, 0.0, 0.0, 0.2),
+                station(-0.05, 0.8, 0.8 * rise, 0.2),
+            ],
+            mirrored: true,
+        };
+        let model = model(Aircraft {
+            surfaces: vec![wing],
+            controls: Vec::new(),
+            sections: vec![ideal(0.0)],
+            fuselage: None,
+            mass: None,
+            extra_drag_area: 0.0,
+            air: sea_level(),
+        });
+        let state = |sideslip: f64| {
+            let motion = Motion::straight(10.0, 5.0_f64.to_radians(), sideslip);
+            model
+                .state(&motion, &[], None, &Control::none())
+                .expect("a state")
+        };
+        let pressure = 0.5 * sea_level().density * 100.0 * model.reference.area;
+        let (right, left) = (state(0.02), state(-0.02));
+        let roll = -(right.moment[0] - left.moment[0]) / (pressure * 1.6 * 0.04);
+        (roll, state(0.0).lift / pressure)
+    };
+    let (flat, lift) = rolls(0.0);
+    println!("flat {flat:.4} at a lift of {lift:.3}");
+    assert!((flat / lift + 0.053).abs() < 0.004, "{flat} {lift}");
+    let (raised, lift) = rolls(5.0_f64.to_radians().tan());
+    println!("raised {raised:.4} at a lift of {lift:.3}");
+    assert!((lift - 0.4).abs() < 0.01, "{lift}");
+    assert!((raised + 0.096).abs() < 0.004, "{raised}");
 }

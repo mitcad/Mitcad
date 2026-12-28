@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/WingCommand.cpp app/commands/AirfoilInputs.cpp app/commands/PlaceInputs.cpp
+# check-all sources: app/commands/WingCommand.cpp app/commands/WingSections.cpp app/commands/AirfoilInputs.cpp
+# check-all sources: app/commands/PlaceInputs.cpp
 # check-all sources: core/model/src/features/wing.rs core/model/src/features/wing/panel.rs
 # check-all sources: tools/ui-scripts/wing.mitcad-ui
 # Wing (mitcad#6185) on Mesa's software renderer, as tools/ui-wing-test.sh

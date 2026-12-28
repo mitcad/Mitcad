@@ -71,6 +71,19 @@ impl Cone {
         let h = dot(sub(point, self.origin), self.axis);
         self.radius + h * self.half_angle.tan()
     }
+
+    /// The outward normal of its face at a point on it: away from the
+    /// material (mitcad#6547). None on the axis.
+    pub fn outward(&self, point: V) -> Option<V> {
+        let d = sub(point, self.origin);
+        let h = dot(d, self.axis);
+        let radial = unit(sub(d, self.axis.map(|x| x * h)))?;
+        let (s, c) = self.half_angle.sin_cos();
+        let sign = if self.material_inside { 1.0 } else { -1.0 };
+        Some(std::array::from_fn(|i| {
+            sign * (radial[i] * c - self.axis[i] * s)
+        }))
+    }
 }
 
 /// A face as a record of the tree names it.
@@ -326,6 +339,19 @@ pub fn edge_face_pairs(d: &[u8], from: usize, to: usize, own: u32) -> Vec<(FaceK
                 out.push((a, b));
             }
         }
+    }
+    out
+}
+
+/// The face each record in `from..to` names (its first entry), in their
+/// order, a face named twice twice (mitcad#6526).
+pub(crate) fn faces_of_records(d: &[u8], from: usize, to: usize) -> Vec<FaceKey> {
+    let to = to.min(d.len());
+    let mut out = Vec::new();
+    let mut from = from;
+    while let Some(at) = archive::find(&d[..to], &MARKER, from) {
+        from = at + 1;
+        out.extend(record(d, at).into_iter().next());
     }
     out
 }
@@ -698,6 +724,57 @@ pub fn wall_points(faces: &[StoredFace], feature: u32, along: V) -> Vec<V> {
     out
 }
 
+/// Points in the material just inside the walls feature `feature` left on
+/// the stored bodies (metres): beside each cylinder it names, and each plane
+/// only it names (a plane it shares with another feature's face may hold a
+/// point of the other's). A revolution's lie, turned about its axis, inside
+/// the sketch regions it turned (mitcad#7117: two tubes on one axis, whose
+/// later joining extrusion hides which regions the stored material tells).
+pub fn inner_wall_points(faces: &[StoredFace], feature: u32) -> Vec<V> {
+    let names = |n: &Vec<i64>| n.get(1).is_some_and(|&id| id == i64::from(feature));
+    let mut out = Vec::new();
+    for face in faces.iter().filter(|f| f.ids.iter().any(names)) {
+        if let Some((_, normal)) = face.plane {
+            if face.ids.iter().all(names)
+                && let Some(p) = inner_point(face)
+            {
+                out.push([0, 1, 2].map(|i| p[i] - WALL_STEP * normal[i]));
+            }
+            continue;
+        }
+        // (A point of its boundary moved to the middle of its height, so
+        // that it lies between its ends.)
+        let Some(cone) = face.cone.filter(|c| c.half_angle == 0.0) else {
+            continue;
+        };
+        let points: Vec<V> = face.loops.iter().flatten().copied().collect();
+        let (Some(&first), Some(axis)) = (points.first(), unit(cone.axis)) else {
+            continue;
+        };
+        let height = |p: V| dot(sub(p, cone.origin), axis);
+        let (lo, hi) = points
+            .iter()
+            .map(|&p| height(p))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), h| {
+                (lo.min(h), hi.max(h))
+            });
+        let h = height(first);
+        let Some(radial) = unit(sub(sub(first, cone.origin), axis.map(|x| x * h))) else {
+            continue;
+        };
+        let r = cone.radius
+            + if cone.material_inside {
+                -WALL_STEP
+            } else {
+                WALL_STEP
+            };
+        out.push(std::array::from_fn(|i| {
+            cone.origin[i] + 0.5 * (lo + hi) * axis[i] + r * radial[i]
+        }));
+    }
+    out
+}
+
 /// Each face of a body as [`stored_faces`] lists them: its surface's kind
 /// (`plane`, `cylinder`, `cone`, `sphere`, `torus`, …: `Surface::kind`)
 /// and a point inside it on a plane, cone, sphere or torus
@@ -725,6 +802,46 @@ pub fn spline_point(body: &Body, face: usize) -> Option<V> {
     let f = body.faces.get(face)?;
     matches!(body.surfaces.get(f.surface), Some(Surface::BSpline(_))).then_some(())?;
     inside_point(body, f).map(|p| p.map(|v| v / 1000.0))
+}
+
+/// A face of a body on a B-spline surface: a point inside it (metres,
+/// [`inside_point`]) and its outward normals there and at the middle of each
+/// of its edges, for a feature that turned it by one angle all along
+/// (mitcad#6526).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FreeForm {
+    pub inside: V,
+    pub normal: V,
+    pub others: Vec<V>,
+}
+
+/// Face `face` of a body as a [`FreeForm`]; None on another surface.
+pub fn free_form(body: &Body, face: usize) -> Option<FreeForm> {
+    let f = body.faces.get(face)?;
+    let surface = body
+        .surfaces
+        .get(f.surface)
+        .filter(|s| matches!(s, Surface::BSpline(_)))?;
+    let outward = |p: V| {
+        let n = surface_normal(surface, p)?;
+        Some(if f.reversed { n.map(|x| -x) } else { n })
+    };
+    let inside = inside_point(body, f)?;
+    let others = f
+        .loops
+        .iter()
+        .flatten()
+        .filter_map(|c| {
+            let edge = body.edges.get(c.edge)?;
+            let curve = body.curves.get(edge.curve)?;
+            outward(curve.eval(0.5 * (edge.t[0] + edge.t[1])))
+        })
+        .collect();
+    Some(FreeForm {
+        inside: inside.map(|v| v / 1000.0),
+        normal: outward(inside)?,
+        others,
+    })
 }
 
 /// How far [`inside_point`] moves into a face (millimetres, the body's
@@ -799,6 +916,18 @@ pub(super) fn surface_normal(surface: &Surface, p: V) -> Option<V> {
     }
 }
 
+/// The outward normal of face `face` of a body at `point` on it (metres):
+/// away from the material (mitcad#6547).
+pub(crate) fn outward_normal(body: &Body, face: usize, point: V) -> Option<V> {
+    let f = body.faces.get(face)?;
+    let normal = surface_normal(body.surfaces.get(f.surface)?, point.map(|v| v * 1000.0))?;
+    Some(if f.reversed {
+        normal.map(|x| -x)
+    } else {
+        normal
+    })
+}
+
 /// The point of a plane, cone, sphere, torus or B-spline nearest to `q`.
 pub(super) fn project_on(surface: &Surface, q: V) -> Option<V> {
     match surface {
@@ -857,7 +986,7 @@ pub(super) fn project_on(surface: &Surface, q: V) -> Option<V> {
 /// The parameters of a B-spline surface's point nearest to `q`: a grid
 /// over its parameter ranges, refined round the best point (mitcad#2930:
 /// an imported body's B-spline face an extrusion goes up to).
-fn nearest_uv(b: &mitcad_asm::brep::BSplineSurface, q: V) -> Option<(f64, f64)> {
+pub(super) fn nearest_uv(b: &mitcad_asm::brep::BSplineSurface, q: V) -> Option<(f64, f64)> {
     if !b.is_valid() {
         return None;
     }
@@ -895,7 +1024,7 @@ fn nearest_uv(b: &mitcad_asm::brep::BSplineSurface, q: V) -> Option<(f64, f64)> 
 
 #[cfg(test)]
 mod wall_tests {
-    use super::{Cone, StoredFace, wall_points};
+    use super::{Cone, StoredFace, inner_wall_points, wall_points};
 
     /// A face named by feature `id` (metres).
     fn named(id: i64) -> StoredFace {
@@ -903,6 +1032,55 @@ mod wall_tests {
             ids: vec![vec![52, id, 1, 0, 1]],
             ..StoredFace::default()
         }
+    }
+
+    /// A tube turned about y (id 7), 3 to 7 mm in radius and 10 mm long: a
+    /// point 0.1 mm into its material beside its bore and its outside, half
+    /// its length up, and one under its top; none at its foot, which another
+    /// feature's face lies in too (mitcad#7117).
+    #[test]
+    fn points_inside_a_revolution_s_own_walls() {
+        let ring = |r: f64, y: f64| -> Vec<[f64; 3]> {
+            (0..8)
+                .map(|k| {
+                    let a = std::f64::consts::FRAC_PI_4 * f64::from(k);
+                    [r * a.cos(), y, r * a.sin()]
+                })
+                .collect()
+        };
+        let wall = |r: f64, material_inside: bool| {
+            let mut f = named(7);
+            f.cone = Some(Cone {
+                origin: [0.0, 0.0, 0.0],
+                axis: [0.0, -1.0, 0.0],
+                radius: r,
+                half_angle: 0.0,
+                material_inside,
+            });
+            f.loops = vec![ring(r, 0.0), ring(r, 0.01)];
+            f
+        };
+        let end = |y: f64, up: f64| {
+            let mut f = named(7);
+            f.plane = Some(([0.0, y, 0.0], [0.0, up, 0.0]));
+            f.loops = vec![ring(0.007, y), ring(0.003, y)];
+            f
+        };
+        let mut foot = end(0.0, -1.0);
+        foot.ids.push(vec![83, 8, 1, 0, 1]);
+        let points = inner_wall_points(
+            &[wall(0.003, false), wall(0.007, true), end(0.01, 1.0), foot],
+            7,
+        );
+        assert_eq!(points.len(), 3, "{points:?}");
+        for (p, (radius, y)) in points.iter().zip([(0.0031, 0.005), (0.0069, 0.005)]) {
+            assert!((p[0].hypot(p[2]) - radius).abs() < 1e-9, "{p:?}");
+            assert!((p[1] - y).abs() < 1e-9, "{p:?}");
+        }
+        let top = points[2];
+        assert!((top[1] - 0.0099).abs() < 1e-9, "{top:?}");
+        assert!((0.003..0.007).contains(&top[0].hypot(top[2])), "{top:?}");
+        assert!(inner_wall_points(&[wall(0.003, false)], 8).is_empty());
     }
 
     /// A cut (id 7) along z: its planar wall x = 0 facing -x (the emptied

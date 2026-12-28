@@ -1377,12 +1377,47 @@ pub struct TableFormats {
     pub hole_table: Option<TableFormat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bend_table: Option<TableFormat>,
+    /// An inspection table's (mitcad#6963).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inspection_table: Option<InspectionTableFormat>,
+}
+
+/// The format of an inspection table a template keeps (mitcad#6963): its
+/// settings and letters' height as another table's, its own columns' names
+/// and whether it has the final sign-off row.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InspectionTableFormat {
+    pub format: TableFormat,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own_columns: Vec<String>,
+    pub sign_off: bool,
+}
+
+impl InspectionTableFormat {
+    /// The format of this table.
+    pub fn of(table: &super::inspection_def::InspectionTable) -> Self {
+        Self {
+            format: TableFormat::of(&table.table, table.height),
+            own_columns: table.own_columns.clone(),
+            sign_off: table.sign_off,
+        }
+    }
+
+    /// Why it cannot be kept, if it cannot.
+    fn check(&self) -> Result<(), String> {
+        super::inspection_def::check_table(&self.format.settings, &self.own_columns)?;
+        self.format.height.map_or(Ok(()), check_height)
+    }
 }
 
 impl TableFormats {
     /// Whether it keeps no format.
     pub fn is_empty(&self) -> bool {
-        self.parts_list.is_none() && self.hole_table.is_none() && self.bend_table.is_none()
+        self.parts_list.is_none()
+            && self.hole_table.is_none()
+            && self.bend_table.is_none()
+            && self.inspection_table.is_none()
     }
 
     /// The format of a table of this kind, if it keeps one.
@@ -1428,6 +1463,11 @@ impl TableFormats {
                     .check(kind)
                     .map_err(|e| format!("its {} format: {e}", kind.key()))?;
             }
+        }
+        if let Some(format) = &self.inspection_table {
+            format
+                .check()
+                .map_err(|e| format!("its inspection_table format: {e}"))?;
         }
         Ok(())
     }

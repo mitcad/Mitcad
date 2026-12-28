@@ -18,6 +18,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 trap 'ui_cleanup' EXIT
 ui_start_display
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   MITCAD_TEST_INPUT=$here/ui-scripts/print-icons.mitcad-ui \
     ui_start_app --ui=qt --no-mcp --demo --chrome=$chrome
   for _ in $(seq 1 600); do

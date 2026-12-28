@@ -978,7 +978,7 @@ agrees on its category, class, box (where the reference keeps the stored
 box: it trims walls at joins, cuts columns by walls and draws some by
 their type's profile), transform, type, type name, family name and level,
 and every material on its name, colour and transparency, with these
-explained differences (`tests/read/corpus.rs`):
+explained differences:
 
 - **Levels the reference finds by its own rules** (the nearest level below
   the box, a host of the same class, a constraint read by position) where
@@ -1053,10 +1053,9 @@ cubic feet, radians, kilograms); its definition tells what they are
 
 `cargo test -p mitcad-rvt` (`core.rvt` in ctest): the written project and
 family (container, pages, members, metadata, schema, walks, chains,
-element views, saved meshes) and `tests/read/corpus.rs` on the corpus (skipped
-without `MITCAD_RVT_CORPUS`; its files several at once, each in a thread
-of its own, the largest first: `MITCAD_CORPUS_JOBS`, else a quarter of
-the cores, at most 4; mitcad#875). The import: `core/import-rvt/src` (mock
+element views, saved meshes), and `core/rvt/tests/read/corpus.rs`: the
+smallest project and family of each release read whole (skipped without
+`MITCAD_RVT_CORPUS`). The import: `core/import-rvt/src` (mock
 kernel), `core/import-rvt/tests/corpus/rvt_mullion_trims.rs` (the trimmed mullions' rule
 against their stored ends on three projects),
 `core/import-rvt/tests/corpus/rvt_corpus.rs` (mitcad#501: parameters in their
@@ -1069,8 +1068,7 @@ the runs of treads and risers against the volume and box of their stored
 runs, the sloped elliptical rail pieces' joints against their stored
 edges),
 `core.exchange`,
-`cli.import_rvt`, `cli.import_rfa`, `cli.import_rvt_building` and
-`cli.info_rvt_building` (its design saved and opened),
+`cli.import_rvt_building`,
 `rvt.corpus` (its project and its link check in child processes at
 once, mitcad#875), `tools/ui-rvt-import-test.sh` (the test projects) and
 `tools/ui-rvt-import-corpus-test.sh` (the MIT project, a test of its own

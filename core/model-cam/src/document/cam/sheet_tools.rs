@@ -13,6 +13,7 @@
 
 use serde_json::Value;
 
+use super::sheet_units::SheetUnits;
 use crate::cam::CamTool;
 
 /// How tall the longest assembly is drawn (mm on paper).
@@ -48,12 +49,13 @@ pub(super) fn assembly_length(tool: &CamTool, holder: Option<&(Vec<[f64; 2]>, f6
 
 /// The tool's picture at `scale` (paper mm per mm): its outline, its
 /// holder's, the dimensions, and `depth` (how far below the stock's top
-/// its tip goes) dashed. None for a tool without an outline (lathe).
+/// its tip goes) dashed; the dimensions in the sheet's `units`. None for a tool without an outline (lathe).
 pub(super) fn tool_svg(
     tool: &CamTool,
     holder: Option<&(Vec<[f64; 2]>, f64)>,
     depth: Option<f64>,
     scale: f64,
+    units: SheetUnits,
 ) -> Option<String> {
     let profile = tool.profile()?;
     let stick_out = tool.length;
@@ -156,7 +158,7 @@ pub(super) fn tool_svg(
             y((from + to) / 2.0),
             x - tick * 1.5,
             y((from + to) / 2.0),
-            number(value)
+            units.number(value)
         ));
     };
     dimension(widest + side * 0.4, 0.0, stick_out, stick_out);
@@ -165,10 +167,4 @@ pub(super) fn tool_svg(
     }
     svg.push_str("</svg>");
     Some(svg)
-}
-
-/// A length to 0.1 mm without trailing zeros.
-fn number(v: f64) -> String {
-    let s = format!("{:.1}", (v * 10.0).round() / 10.0);
-    s.trim_end_matches('0').trim_end_matches('.').to_owned()
 }

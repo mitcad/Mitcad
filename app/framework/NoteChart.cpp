@@ -171,6 +171,40 @@ QPointF chartPlace(const QPointF& point, const ChartAxes& axes, const QRectF& pl
                  plot.bottom() - along(point.y(), axes.y) * plot.height());
 }
 
+std::vector<QRectF> chartNamePlaces(const std::vector<QPointF>& marks, const std::vector<QSizeF>& sizes,
+                                    const QRectF& plot) {
+  constexpr double kGap = 6.0; // the ring's radius and a little
+  std::vector<QRectF> places;
+  for (std::size_t i = 0; i < marks.size(); ++i) {
+    QRectF chosen;
+    const QSizeF size = i < sizes.size() ? sizes[i] : QSizeF();
+    if (size.width() > 0.0 && size.height() > 0.0 && size.width() <= plot.width()) {
+      const QPointF mark = marks[i];
+      const double x = std::clamp(mark.x() - size.width() / 2.0, plot.left(), plot.right() - size.width());
+      const double y = mark.y() - size.height() / 2.0;
+      const QRectF candidates[] = {QRectF(QPointF(x, mark.y() - kGap - size.height()), size),
+                                   QRectF(QPointF(mark.x() + kGap, y), size),
+                                   QRectF(QPointF(mark.x() - kGap - size.width(), y), size),
+                                   QRectF(QPointF(x, mark.y() + kGap), size)};
+      for (const QRectF& candidate : candidates) {
+        const bool inside = candidate.left() >= plot.left() - 1e-6 && candidate.right() <= plot.right() + 1e-6 &&
+                            candidate.top() >= plot.top() - 1e-6 && candidate.bottom() <= plot.bottom() + 1e-6;
+        const bool uncovered =
+            std::none_of(places.begin(), places.end(),
+                         [&candidate](const QRectF& other) { return candidate.intersects(other); }) &&
+            std::none_of(marks.begin(), marks.end(),
+                         [&candidate](const QPointF& other) { return candidate.contains(other); });
+        if (inside && uncovered) {
+          chosen = candidate;
+          break;
+        }
+      }
+    }
+    places.push_back(chosen);
+  }
+  return places;
+}
+
 QString chartLog(const NoteChart& chart) {
   const std::vector<QPointF> points = chartPoints(chart);
   if (points.empty()) {
@@ -195,10 +229,22 @@ QString chartLog(const NoteChart& chart) {
   }
   const QString curves =
       names.isEmpty() ? QString() : QStringLiteral("curves %1; ").arg(names.join(QStringLiteral(", ")));
+  QStringList marked;
+  for (const NoteChartSeries& series : chart.series) {
+    for (std::size_t i = 0; i < series.marks.size(); ++i) {
+      const QString name = series.markNames.value(static_cast<qsizetype>(i));
+      if (!name.isEmpty()) {
+        marked << QStringLiteral("%1 at %2").arg(name, QString::number(series.marks[i].x(), 'g', 3));
+      }
+    }
+  }
+  const QString marks =
+      marked.isEmpty() ? QString() : QStringLiteral("; marks %1").arg(marked.join(QStringLiteral(", ")));
   return QStringLiteral("%1 / %2: %3%4 points, x %5 to %6, y %7 to %8")
-      .arg(chart.xTitle, chart.yTitle, curves)
-      .arg(static_cast<qulonglong>(points.size()))
-      .arg(text(xLow), text(xHigh), text(yLow), text(yHigh));
+             .arg(chart.xTitle, chart.yTitle, curves)
+             .arg(static_cast<qulonglong>(points.size()))
+             .arg(text(xLow), text(xHigh), text(yLow), text(yHigh)) +
+         marks;
 }
 
 } // namespace mitcad

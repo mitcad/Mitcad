@@ -40,7 +40,9 @@ fn a_filled_copy_shows_and_hides_the_sketches_as_the_source_does() {
     assert_eq!(source.feature_shown(hidden), Some(false));
     assert_eq!(source.feature_shown(shown), Some(true));
 
+    // A sketch of the design's own, so that the copies get other ids.
     let mut doc = Document::new(MockKernel::default());
+    doc.add_sketch(SketchPlane::Xy).unwrap();
     let (into, _) = doc
         .create_component(Some("Inserted"), Transform::IDENTITY, false)
         .unwrap();
@@ -48,6 +50,7 @@ fn a_filled_copy_shows_and_hides_the_sketches_as_the_source_does() {
         .fill_component_copy(&source, into, Some("Part"))
         .unwrap();
     let of = |uid: FeatureUid| copy.features[&uid];
+    assert_ne!(of(hidden), hidden);
     assert_eq!(doc.feature_shown(of(used)), Some(true));
     assert_eq!(doc.feature_shown(of(hidden)), Some(false));
     assert_eq!(doc.feature_shown(of(shown)), Some(true));
@@ -65,7 +68,9 @@ fn a_filled_copy_shows_and_hides_the_sketches_as_the_source_does() {
 fn a_component_copied_into_the_design_keeps_its_hidden_sketches() {
     let (mut source, [_, hidden, _]) = part();
     source.set_feature_visible(hidden, false).unwrap();
+    // A sketch of the design's own, so that the copies get other ids.
     let mut doc = Document::new(MockKernel::default());
+    doc.add_sketch(SketchPlane::Xy).unwrap();
     let (component, _) = doc
         .add_component_copy(
             &source,

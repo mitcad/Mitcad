@@ -534,13 +534,18 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
         for s in &view.shown {
             for h in self.shown_holes(s, threads, &mut warnings) {
                 let hole = &h.hole;
-                let along = mitcad_vec3::dot(hole.direction, eye);
+                let far = mitcad_vec3::add_scaled(hole.opening, hole.direction, hole.depth);
+                // Where the view draws it: turned with the leg of an angled
+                // section that shows it (mitcad#6999).
+                let Some(turn) = view.turn_of_hole(self, s, hole.opening, far) else {
+                    continue;
+                };
+                let along = mitcad_vec3::dot(turn.apply_vector(hole.direction), eye);
                 if along.abs() < 1.0 - 1e-6 || !(hole.through || along < 0.0) {
                     continue;
                 }
-                let far = mitcad_vec3::add_scaled(hole.opening, hole.direction, hole.depth);
-                let at = spec.project(hole.opening);
-                if !view.sees(at) || !(view.kept(hole.opening) || view.kept(far)) {
+                let at = spec.project(turn.apply_point(hole.opening));
+                if !view.sees(at) {
                     continue;
                 }
                 if holes
@@ -703,8 +708,10 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
             RowKey::Purchased(_) => BomStructure::Purchased,
         };
         let mut keys: Vec<(RowKey, Vec<Vec<OccurrenceUid>>)> = Vec::new();
+        // (A wing that only shows where its structure is is no part,
+        // mitcad#7196.)
         let seen = self.bodies_seen(view);
-        for s in &seen {
+        for s in seen.iter().filter(|s| !self.is_reference_body(s.body)) {
             let Some((key, placement)) = row_of(
                 assembly,
                 &structures,
@@ -725,8 +732,8 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
             }
         }
         let list: Vec<PartsListRow> = self.parts_list();
-        // Components with Modeled Threads count as the same part without
-        // (mitcad#6716).
+        // Equal library parts count as one, however they were inserted
+        // (mitcad#7319), with modeled threads or without (mitcad#6716).
         let same = self.counted_as(&list);
         let counted = |key: &RowKey| match key {
             RowKey::Component(c) => RowKey::Component(same.get(c).copied().unwrap_or(*c)),
@@ -745,7 +752,7 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
         for (key, placements) in &keys {
             let bodies = match key {
                 RowKey::Body(body) => vec![*body],
-                RowKey::Component(component) => self.component_bodies(*component),
+                RowKey::Component(component) => self.physical_component_bodies(*component),
                 RowKey::Purchased(_) => Vec::new(),
             };
             // A row of a whole component with what it holds: at `top`, and
@@ -769,7 +776,7 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
                 } else if let (RowKey::Component(component), true) = (counted(key), whole) {
                     self.component_part_signature(component, view.component, placement)
                 } else if let RowKey::Component(component) = counted(key) {
-                    self.part_signature(&self.component_bodies(component))
+                    self.part_signature(&self.physical_component_bodies(component))
                 } else {
                     self.part_signature(&bodies)
                 };
@@ -813,8 +820,13 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
                                 && g.3.as_ref().is_some_and(|other| other.matches(s))
                         }),
                         // Not measured: its own row still counts each of its
-                        // placements, merged with no other (mitcad#1315).
-                        None => groups.iter_mut().find(|g| g.3.is_none() && g.0 == *key),
+                        // placements, merged with no other (mitcad#1315) but
+                        // an equal library part's.
+                        None => groups.iter_mut().find(|g| {
+                            g.3.is_none()
+                                && (g.0 == *key
+                                    || (counted(&g.0) == counted(key) && g.4 == materials))
+                        }),
                     }
                 } else {
                     groups.iter_mut().find(|g| {
@@ -1070,6 +1082,11 @@ impl<K: Kernel> DrawingTablesLocal<K> for Document<K> {
                 "material" => self
                     .body_material_named(body, None)
                     .map(|m| m.name.clone())
+                    .unwrap_or_default(),
+                // How its component is made (mitcad#7292).
+                key if mitcad_model::is_method_column(key) => self
+                    .body_component(body)
+                    .map(|component| self.manufacturing_method(component, None).text())
                     .unwrap_or_default(),
                 // A property of its material (mitcad#1213).
                 other => self

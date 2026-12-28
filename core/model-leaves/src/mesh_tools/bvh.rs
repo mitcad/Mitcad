@@ -10,6 +10,7 @@
 use mitcad_vec3::{add, dot, scale, sub};
 
 use super::{Point, TriangleMesh, corners};
+use crate::transform::Transform;
 
 /// The most triangles in a leaf.
 const LEAF: usize = 4;
@@ -183,6 +184,33 @@ impl Bvh {
         best
     }
 
+    /// Calls `each` with every triangle that has a point within `within`
+    /// of `p` (at a corner or an edge: all the triangles that meet there).
+    pub fn near(&self, p: Point, within: f64, mut each: impl FnMut(usize)) {
+        if self.nodes.is_empty() {
+            return;
+        }
+        let within2 = within * within;
+        let mut stack = vec![0usize];
+        while let Some(n) = stack.pop() {
+            let node = self.nodes[n];
+            if box_distance2(&node.min, &node.max, p) > within2 {
+                continue;
+            }
+            if node.count == 0 {
+                stack.push(node.start);
+                stack.push(node.start + 1);
+                continue;
+            }
+            for &t in &self.order[node.start..node.start + node.count] {
+                let d = sub(p, closest_on_triangle(p, &self.triangles[t]));
+                if dot(d, d) <= within2 {
+                    each(t);
+                }
+            }
+        }
+    }
+
     /// The nearest triangle accepted by `accept` that the segment from
     /// `from` along `direction` (unit), `length` long, passes through:
     /// its number and how far along (mitcad#2564: where a mesh's sides
@@ -291,6 +319,155 @@ impl Bvh {
         }
         true
     }
+}
+
+/// Two triangles of two trees nearest to each other
+/// ([`Bvh::least_distance`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Nearest {
+    pub triangles: (usize, usize),
+    /// 0 where they cross.
+    pub distance: f64,
+    /// Between them, in the first tree's place.
+    pub at: Point,
+}
+
+impl Bvh {
+    /// The least distance between this tree's triangles and those of
+    /// `other` moved by the rigid motion `placed`, when it is below
+    /// `within` (mitcad#6759: where the walls of a folding sheet come
+    /// close). Pairs that `passed` names are left out. Ends at the first
+    /// two triangles that cross.
+    pub fn least_distance(
+        &self,
+        other: &Bvh,
+        placed: &Transform,
+        within: f64,
+        passed: impl Fn(usize, usize) -> bool,
+    ) -> Option<Nearest> {
+        if self.nodes.is_empty() || other.nodes.is_empty() {
+            return None;
+        }
+        // A box of `other` in this tree's place: the box around it turned.
+        let moved = |node: &Node| -> (Point, Point) {
+            let middle: Point = std::array::from_fn(|i| (node.min[i] + node.max[i]) / 2.0);
+            let half: Point = std::array::from_fn(|i| (node.max[i] - node.min[i]) / 2.0);
+            let middle = placed.apply_point(middle);
+            let half: Point =
+                std::array::from_fn(|r| (0..3).map(|c| placed.linear[r][c].abs() * half[c]).sum());
+            (sub(middle, half), add(middle, half))
+        };
+        let gap = |a: &Node, b: &(Point, Point)| -> f64 {
+            (0..3)
+                .map(|i| (b.0[i] - a.max[i]).max(a.min[i] - b.1[i]).max(0.0).powi(2))
+                .sum::<f64>()
+                .sqrt()
+        };
+        let mut best: Option<Nearest> = None;
+        let mut least = within;
+        let root = moved(&other.nodes[0]);
+        let mut stack = vec![(0usize, 0usize, root, gap(&self.nodes[0], &root))];
+        while let Some((i, j, around, bound)) = stack.pop() {
+            if bound >= least {
+                continue;
+            }
+            let (a, b) = (self.nodes[i], other.nodes[j]);
+            if a.count > 0 && b.count > 0 {
+                for &t in &other.order[b.start..b.start + b.count] {
+                    let mut there: Option<[Point; 3]> = None;
+                    for &s in &self.order[a.start..a.start + a.count] {
+                        if passed(s, t) {
+                            continue;
+                        }
+                        let own = &self.triangles[s];
+                        let there = there.get_or_insert_with(|| {
+                            other.triangles[t].map(|p| placed.apply_point(p))
+                        });
+                        let (distance, at) = triangle_distance(own, there);
+                        if distance < least {
+                            least = distance;
+                            best = Some(Nearest {
+                                triangles: (s, t),
+                                distance,
+                                at,
+                            });
+                            if distance == 0.0 {
+                                return best;
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+            // The larger of the two is opened, its nearer half looked at
+            // first.
+            let size = |min: &Point, max: &Point| {
+                let d = sub(*max, *min);
+                dot(d, d)
+            };
+            let open_own =
+                b.count > 0 || (a.count == 0 && size(&a.min, &a.max) >= size(&b.min, &b.max));
+            let mut next = if open_own {
+                [a.start, a.start + 1]
+                    .map(|child| (child, j, around, gap(&self.nodes[child], &around)))
+            } else {
+                [b.start, b.start + 1].map(|child| {
+                    let around = moved(&other.nodes[child]);
+                    (i, child, around, gap(&a, &around))
+                })
+            };
+            if next[0].3 < next[1].3 {
+                next.swap(0, 1);
+            }
+            stack.extend(next);
+        }
+        best
+    }
+}
+
+/// The least distance between two triangles and a point in the middle of
+/// it; 0 where they cross.
+fn triangle_distance(a: &[Point; 3], b: &[Point; 3]) -> (f64, Point) {
+    if let Some(at) = super::check::triangles_cross(a, b, 0.0) {
+        return (0.0, at);
+    }
+    let mut best = (f64::INFINITY, a[0]);
+    let mut look = |p: Point, q: Point| {
+        let d = sub(p, q);
+        let distance = dot(d, d);
+        if distance < best.0 {
+            best = (distance, scale(add(p, q), 0.5));
+        }
+    };
+    for k in 0..3 {
+        look(a[k], closest_on_triangle(a[k], b));
+        look(b[k], closest_on_triangle(b[k], a));
+        for l in 0..3 {
+            let (p, q) = nearest_on_segments([a[k], a[(k + 1) % 3]], [b[l], b[(l + 1) % 3]]);
+            look(p, q);
+        }
+    }
+    (best.0.sqrt(), best.1)
+}
+
+/// The points of two segments nearest to each other.
+fn nearest_on_segments(a: [Point; 2], b: [Point; 2]) -> (Point, Point) {
+    let (u, v, w) = (sub(a[1], a[0]), sub(b[1], b[0]), sub(a[0], b[0]));
+    let (uu, uv, vv, uw, vw) = (dot(u, u), dot(u, v), dot(v, v), dot(u, w), dot(v, w));
+    let det = uu * vv - uv * uv;
+    let part = |over: f64, under: f64| {
+        if under > 0.0 {
+            (over / under).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    };
+    // Along the first segment, the nearest place on the second to it, then
+    // the nearest place on the first to that.
+    let s = part(uv * vw - vv * uw, det);
+    let t = part(uv * s + vw, vv);
+    let s = part(uv * t - uw, uu);
+    (add(a[0], scale(u, s)), add(b[0], scale(v, t)))
 }
 
 /// How far along the ray from `from` along `direction` it passes through

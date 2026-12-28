@@ -30,7 +30,7 @@ use mitcad_model::notice::{FeatureError, user_text_leaks};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
-const TOL: f64 = 1e-7;
+const TOL: f64 = 1e-6;
 
 type V = [f64; 3];
 

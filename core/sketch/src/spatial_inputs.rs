@@ -37,7 +37,7 @@ use mitcad_model_base::internal::values::resolve_value;
 const POINT_FORM: &str = "a point is [x, y, z] (a new point) or a point id like \"p3\"";
 
 /// What a coordinate that is neither a number nor an expression is told.
-const NUMBERS: &str = "a point's coordinates are numbers (millimetres)";
+const NUMBERS: &str = "a point's coordinates are numbers (millimeters)";
 
 /// A command's point inputs, read one by one, and what they became once
 /// its tool has run ([`SpatialDrawnInputs::finish`]).

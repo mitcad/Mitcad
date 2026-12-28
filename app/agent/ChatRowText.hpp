@@ -5,7 +5,7 @@
 // mitcad#4958): the message, then the line on the pictures that went with it
 // (the history keeps how many, not the pictures) after an empty line, then
 // its delivery state (Sent, Delivery uncertain, Correction accepted) on a
-// line of its own. Plain Qt Core, read by the unit test chat_row_text.
+// line of its own. Plain Qt Core.
 
 #include <QString>
 

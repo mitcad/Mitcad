@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import zlib
 
 import test_time_scale
 
@@ -82,6 +83,14 @@ class Session:
         self.stderr.close()
 
 
+def small_png():
+    """A 2 x 2 white PNG."""
+    chunk = lambda kind, body: (struct.pack(">I", len(body)) + kind + body
+                                + struct.pack(">I", zlib.crc32(kind + body)))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress((b"\0" + b"\xff" * 6) * 2)) + chunk(b"IEND", b""))
+
+
 def png_size(data):
     assert data[:8] == b"\x89PNG\r\n\x1a\n", data[:8]
     return struct.unpack(">II", data[16:24])
@@ -115,6 +124,11 @@ def main():
     check(not result["isError"], result)
     result = writer.call("document_save", {"document": handle, "path": "box.mitcad"})
     check(not result["isError"], result)
+    # An image reference, which the ray-traced picture leaves out and says so
+    # (mitcad#7204); the design in the file has none.
+    result = writer.call("model_command", {"document": handle, "command": {
+        "cmd": "insert_image_reference", "data": base64.b64encode(small_png()).decode(), "plane": "xy"}})
+    check(not result["isError"], result)
     # Written into the workspace too, at the size asked for.
     arguments = {"document": handle, "quality": "raytrace", "size": [80, 60], "samples": 2,
                  "time_limit_s": TIME_LIMIT, "path": "raytrace.png"}
@@ -122,6 +136,8 @@ def main():
     check(not result["isError"], result)
     check(png_size((WORK / "raytrace.png").read_bytes()) == (80, 60), "the written picture's size")
     check(result["structuredContent"]["path"].endswith("raytrace.png"), result["structuredContent"])
+    check("image references are not drawn: Image1" in result["structuredContent"]["warnings"],
+          result["structuredContent"]["warnings"])
     writer.close()
 
     # A read-only server renders it.

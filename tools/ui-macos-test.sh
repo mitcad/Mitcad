@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# macOS UI test: the counterpart of tools/ui-windows-test.ps1. Runs the
+# macOS UI test: the counterpart of tools/ui-windows-test.ps1,
+# ui-windows-open-store-test.ps1 and ui-windows-rendered-view-test.ps1. Runs the
 # application and checks its screenshots:
 #   1. --demo: OpenGL renders (the log names the renderer, the Apple GPU
 #      or Apple's software renderer), and the demo block is drawn with the

@@ -34,7 +34,10 @@ pub use nest::{CamNest, NestSheetRef};
 mod values;
 // Toolpath patterns: several parts from one program (PT1).
 pub mod pattern;
-pub use pattern::{CamPattern, CamPatternKind};
+pub use pattern::{
+    CamPattern, CamPatternAxis, CamPatternDirection, CamPatternKind, CopyCount, PickedAxis,
+    PickedDirection,
+};
 pub mod tool_library;
 mod tool_profile;
 // A setup's post settings with whether its units were chosen (mitcad#5152).
@@ -49,17 +52,32 @@ mod tables;
 // Copies of operations and setups: their new ids, and what stays behind in
 // another design.
 pub mod copied;
+// What a setup, an operation and a nest use of the design, and the other
+// operations an operation goes by (mitcad#7223).
+pub mod earlier;
+mod uses;
+pub use uses::{CamSource, CamUse};
+// Where library items are read: the project's library, then the user's
+// (mitcad#7226).
+pub mod places;
+
+// A setup's Stock Material: a design material, from the body or picked
+// (mitcad#7215).
+mod stock_material;
+pub use stock_material::{DesignCutting, StockCut, StockMaterial, material_of_word};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub use mitcad_cam as engine;
+pub use mitcad_cam::containment::Containment;
 pub use mitcad_cam::cutting_data::WorkMaterial;
 use mitcad_cam::ops::{Direction, Side};
 use mitcad_cam::{Coolant, Cutting, Machine, SpindleDirection};
 
 use crate::features::OccurrencePath;
 use crate::features::geom_ref::GeomRef;
+use crate::features::thread_table::straight_tap_drill;
 use crate::ids::{BodyUid, FeatureUid};
 use crate::parameters::Parameters;
 use crate::topo::{EdgeName, FaceName, RegionKey};
@@ -429,6 +447,17 @@ impl ToolKind {
         }
     }
 
+    /// Whether it cuts in a bore on a lathe: a boring bar, an inside
+    /// grooving or threading tool.
+    pub fn cuts_in_bore(&self) -> bool {
+        matches!(
+            self,
+            ToolKind::Boring { .. }
+                | ToolKind::Grooving { inside: true, .. }
+                | ToolKind::Threading { inside: true, .. }
+        )
+    }
+
     /// Whether it is a lathe tool.
     pub fn is_turning(&self) -> bool {
         matches!(
@@ -585,6 +614,17 @@ pub struct CamTool {
     /// station 3 with offset 13); none: its station's number (`T0303`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offset: Option<u32>,
+    /// The smallest bore a tool that cuts in one goes into (diameter, mm),
+    /// its insert and its bar together: a boring bar's, an inside grooving
+    /// or threading tool's. None: not known. Only looked at
+    /// (`Document::turn_bore_warnings`): nothing is cut by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_bore: Option<f64>,
+    /// Its speeds and feeds for materials of this design with numbers of
+    /// their own (mitcad#7215, [`CamTool::speeds_in`]). The design's only:
+    /// never written into a tool library or a machine file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub design_cutting_data: Vec<DesignCutting>,
 }
 
 /// How a live tool sits on a lathe's turret (mitcad#2067).
@@ -972,6 +1012,7 @@ impl CamTool {
             ));
         }
         self.check_offset()?;
+        self.check_min_bore()?;
         for (i, row) in self.cutting_data.iter().enumerate() {
             if self.cutting_data[..i]
                 .iter()
@@ -985,6 +1026,19 @@ impl CamTool {
             row.cutting
                 .validate()
                 .map_err(|e| format!("Tool {n} in {}: {e}", row.material.label()))?;
+        }
+        for (i, row) in self.design_cutting_data.iter().enumerate() {
+            if self.design_cutting_data[..i]
+                .iter()
+                .any(|r| r.material == row.material)
+            {
+                return Err(format!(
+                    "Tool {n} has speeds for the same material of the design twice."
+                ));
+            }
+            row.cutting
+                .validate()
+                .map_err(|e| format!("Tool {n}'s speeds for a material of the design: {e}"))?;
         }
         if let Some(cutting) = &self.cutting {
             cutting.validate().map_err(|e| format!("Tool {n}: {e}"))?;
@@ -1066,6 +1120,66 @@ impl CamTool {
         serde_json::from_value(value).map_err(|_| format!("Tool {} cannot be used.", self.number))
     }
 
+    /// Whether its head is wider than what is above it, so that it cuts
+    /// from below: a lollipop or a dovetail mill.
+    pub fn cuts_from_below(&self) -> bool {
+        matches!(
+            self.shape,
+            ToolKind::Lollipop | ToolKind::DovetailMill { .. }
+        )
+    }
+
+    /// A lollipop or a dovetail mill as a Deburr's engine tool, with its
+    /// neck: a shank narrower than the head is one. Refused without either
+    /// (how far it reaches under a part is not known) and for any other
+    /// tool.
+    pub fn engine_undercut(&self) -> Result<engine::Tool, String> {
+        let n = self.number;
+        if !self.cuts_from_below() {
+            return Err(format!("Tool {n} has no head to cut from below with."));
+        }
+        let shank = self.shank_diameter.unwrap_or(self.diameter);
+        let neck = match self.neck {
+            Some(neck) => neck,
+            None if shank < self.diameter - 1e-6 => Neck {
+                diameter: shank,
+                length: self.length,
+            },
+            None => {
+                return Err(format!(
+                    "Tool {n} has no neck: give its Neck Diameter and Neck Length in the tool's editor. They say how far it reaches under the part."
+                ));
+            }
+        };
+        if neck.diameter >= self.diameter - 1e-6 {
+            return Err(format!(
+                "Tool {n}'s neck is as wide as its head: it cannot reach under an edge."
+            ));
+        }
+        let stem = json!({
+            "neck_diameter": neck.diameter,
+            "neck_length": neck.length,
+            "shank_diameter": shank,
+        });
+        let shape = match self.shape {
+            ToolKind::DovetailMill { angle } => {
+                json!({"kind": "dovetail", "angle": angle, "stem": stem})
+            }
+            _ => json!({"kind": "lollipop", "stem": stem}),
+        };
+        let value = json!({
+            "number": n,
+            "name": if self.name.trim().is_empty() { self.default_name() } else { self.name.clone() },
+            "shape": shape,
+            "diameter": self.diameter,
+            "flute_length": self.flute_length,
+            "length": self.length,
+            "flutes": self.flutes,
+            "cutting": self.cutting,
+        });
+        serde_json::from_value(value).map_err(|_| format!("Tool {n} cannot be used."))
+    }
+
     /// The hole a tap needs drilled first (H3): its tap drill
     /// ([`Self::tap_drill_diameter`]). None for every other tool: a reamer
     /// or a boring head is not checked.
@@ -1086,9 +1200,9 @@ impl CamTool {
     }
 
     /// The drill a tap's hole is drilled with first (H2b, H3): its Tap
-    /// Drill when given, else the major diameter less the pitch (a
-    /// cutting tap) or less half the pitch (a forming tap). None for a
-    /// tool that is no tap.
+    /// Drill when given, else a straight thread's of its size (a cutting
+    /// tap; the thread table's rule, mitcad#7220) or its diameter less half
+    /// the pitch (a forming tap). None for a tool that is no tap.
     pub fn tap_drill_diameter(&self) -> Option<f64> {
         match self.shape {
             ToolKind::Tap {
@@ -1099,7 +1213,7 @@ impl CamTool {
             } => Some(tap_drill.unwrap_or(if forming {
                 self.diameter - 0.5 * pitch
             } else {
-                self.diameter - pitch
+                straight_tap_drill(self.diameter, pitch)
             })),
             _ => None,
         }
@@ -1171,7 +1285,11 @@ impl CamTool {
                     format!("Tool {n} is a thread mill: only Thread Milling cuts with it.")
                 }
                 ToolKind::FaceMill { .. } => format!(
-                    "Tool {n} is a face mill: the milling operations do not use face mills yet (they do not cut at their centre)."
+                    "Tool {n} is a face mill: the milling operations do not use face mills yet (they do not cut at their center)."
+                ),
+                ToolKind::Lollipop | ToolKind::DovetailMill { .. } => format!(
+                    "Tool {n} is a {}: only a Deburr cuts with it, from below.",
+                    self.shape.words()
                 ),
                 ToolKind::Tapered { .. } => format!(
                     "Tool {n} is a tapered mill with a ball tip: the milling operations do not use those yet."
@@ -1236,6 +1354,23 @@ impl CamTool {
         }
         if !(1..=99).contains(&offset) {
             return Err(format!("Tool {n}'s offset number must be from 1 to 99."));
+        }
+        Ok(())
+    }
+
+    /// A smallest bore: on tools that cut in one only, above zero.
+    fn check_min_bore(&self) -> Result<(), String> {
+        let Some(bore) = self.min_bore else {
+            return Ok(());
+        };
+        let n = self.number;
+        if !self.shape.cuts_in_bore() {
+            return Err(format!(
+                "Tool {n} does not cut in a bore: only boring bars and inside grooving and threading tools take a smallest bore."
+            ));
+        }
+        if !(bore.is_finite() && bore > 0.0) {
+            return Err(format!("Tool {n}'s smallest bore must be above zero."));
         }
         Ok(())
     }
@@ -1965,11 +2100,19 @@ pub struct CamSetup {
     pub fixtures: Vec<CamBody>,
     #[serde(default)]
     pub stock: Stock,
-    /// What the stock is made of (the speeds and feeds calculator's work
-    /// material): the operations take their tool's speeds for it; none:
-    /// the tool's plain speeds.
+    /// What the stock is made of (mitcad#7215): the body's material or one
+    /// picked by hand. The operations take their tool's speeds for what it
+    /// cuts like; none (Not Given): the tool's plain speeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stock_material: Option<WorkMaterial>,
+    pub stock_material: Option<StockMaterial>,
+    /// The cutting group its toolpaths were made by before the stock had a
+    /// design material (the `stock_material` of the design's file then).
+    /// Never shown: an operation is out of date when its speeds are no
+    /// longer the ones this gives, so that opening an older design leaves
+    /// its toolpaths up to date (docs/cam.md, "What puts a toolpath out of
+    /// date").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut_as: Option<WorkMaterial>,
     #[serde(default)]
     pub wcs: Wcs,
     /// 1 to 6 for G54 to G59.
@@ -2884,9 +3027,9 @@ pub enum OperationKind {
         clearance: Option<CamValue>,
     },
     /// Thread Milling: a thread mill round holes or bosses on the thread's
-    /// own helix. The thread is the picked holes' own (a Hole feature's);
-    /// or `thread` of the thread table; or of the major `diameter` and the
-    /// `pitch` typed, with `starts`. On the inside or outside of the picks
+    /// own helix. The thread is the picked holes' own (a Hole or a Thread
+    /// feature's); or `thread` of the thread table; or of the major
+    /// `diameter` and the `pitch` typed, with `starts`. On the inside or outside of the picks
     /// (`side`; left out, as a picked wall is, else inside). Right-hand
     /// unless `left_hand`, left out as the hole's thread is. The depth
     /// (radius) left out is Turn Threading's for the thread's form and the
@@ -2975,6 +3118,57 @@ pub enum OperationKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         slope: Option<CamValue>,
     },
+    /// Slope Finishing, a 3-axis operation: loops evenly apart along the
+    /// surface, or parallel passes at `angle` (degrees from the work X; 0
+    /// when left out), as `shallow` says, on the ground up to `slope` steep
+    /// (degrees from the horizontal; 30 when left out) and constant-height
+    /// passes round what is steeper, both spaced by one `cusp` height (0.005
+    /// mm when left out) unless the stepover or the step down is set, each
+    /// running on over the border by `overlap` (three stepovers when left out).
+    /// `areas` cuts one of the two only, `slope_from` and `slope_to` only
+    /// the ground of these slopes; `exclude_flats` leaves out the level floors;
+    /// `order` says what goes first, `by_depth` takes all walls down one
+    /// level at a time; `spiral_steep` (true when left out) and
+    /// `spiral_shallow` go from pass to pass all the way round; `both_ways` cuts the walls' open passes to
+    /// and fro; `no_engagement_feed` is the feed back over a pass just cut
+    /// (the cutting feed when left out). What the roughing left does not
+    /// matter to it: it cuts everywhere.
+    /// It stays `avoid_clearance` (0 when left out) away from the faces to
+    /// avoid ([`CamInput::Avoid`]).
+    SlopeFinish {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        avoid_clearance: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "is_default")]
+        shallow: ShallowPasses,
+        #[serde(default, skip_serializing_if = "is_default")]
+        areas: SlopeAreas,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        slope_from: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        slope_to: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "is_default")]
+        order: SlopeOrder,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        by_depth: bool,
+        #[serde(default = "yes", skip_serializing_if = "is_true")]
+        spiral_steep: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        spiral_shallow: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        angle: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        slope: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cusp: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        overlap: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        exclude_flats: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        both_ways: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        no_engagement_feed: Option<CamValue>,
+    },
 }
 
 /// A Helical Bore's finishing pass (mitcad#6014): the stock the roughing
@@ -2989,7 +3183,7 @@ pub struct BoreFinish {
     pub feed: Option<CamValue>,
 }
 
-pub use engine::ops::{DeburrOnly, RoundPattern, Sideways};
+pub use engine::ops::{DeburrOnly, RoundPattern, ShallowPasses, Sideways, SlopeAreas, SlopeOrder};
 
 /// What the edges a Deburr picked are: the ones to break, or the ones to
 /// leave.
@@ -3281,6 +3475,7 @@ impl OperationKind {
                 | OperationKind::WaterlineFinish { .. }
                 | OperationKind::HorizontalFinish
                 | OperationKind::RoundFinish { .. }
+                | OperationKind::SlopeFinish { .. }
         )
     }
 }
@@ -3360,6 +3555,12 @@ impl OperationKind {
         }
     }
 
+    /// Whether it works from the stock its setup's earlier operations
+    /// left: a rest machining that follows them.
+    pub fn follows_stock(&self) -> bool {
+        self.rest_source().is_some_and(|s| !s.is_bigger_tool())
+    }
+
     /// The kind's id as the operation's JSON names it.
     pub fn id(&self) -> &'static str {
         match self {
@@ -3386,6 +3587,7 @@ impl OperationKind {
             OperationKind::VCarveClearance { .. } => "v_carve_clearance",
             OperationKind::HelicalBore { .. } => "helical_bore",
             OperationKind::RoundFinish { .. } => "round_finish",
+            OperationKind::SlopeFinish { .. } => "slope_finish",
             OperationKind::Trace { .. } => "trace",
             OperationKind::Deburr { .. } => "deburr",
             OperationKind::ThreadMill { .. } => "thread_mill",
@@ -3404,6 +3606,12 @@ impl OperationKind {
                 | OperationKind::TurnDrill { .. }
                 | OperationKind::TurnThread { .. }
         )
+    }
+
+    /// Whether its Hole Selection takes the holes by their thread.
+    pub fn selects_by_thread(&self) -> bool {
+        self.hole_selection()
+            .is_some_and(|rule| rule.mode == HoleSelectMode::SameThread)
     }
 
     /// A Turn Threading's `tip_corrected` as it is set or edited
@@ -3457,6 +3665,7 @@ impl OperationKind {
                 | OperationKind::WaterlineFinish { .. }
                 | OperationKind::HorizontalFinish
                 | OperationKind::RoundFinish { .. }
+                | OperationKind::SlopeFinish { .. }
         )
     }
 
@@ -3532,6 +3741,7 @@ impl OperationKind {
             OperationKind::VCarveClearance { .. } => "V-Carve Clearance",
             OperationKind::HelicalBore { .. } => "Helical Bore",
             OperationKind::RoundFinish { .. } => "Round Finishing",
+            OperationKind::SlopeFinish { .. } => "Slope Finishing",
             OperationKind::Trace { .. } => "Trace",
             OperationKind::Deburr { .. } => "Deburr",
             OperationKind::ThreadMill { .. } => "Thread Milling",
@@ -3568,6 +3778,13 @@ pub enum CamInput {
     /// operation's boundary any face: one that is not planar and level
     /// gives the area it covers seen down the tool axis (mitcad#5415).
     Face {
+        body: BodyUid,
+        face: FaceName,
+        #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
+        occurrence: OccurrencePath,
+    },
+    /// A face Slope Finishing keeps away from, by its Avoid Clearance.
+    Avoid {
         body: BodyUid,
         face: FaceName,
         #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
@@ -3727,6 +3944,7 @@ impl CamInput {
         match self {
             CamInput::Stock | CamInput::Point { .. } => (None, None),
             CamInput::Face { body, .. }
+            | CamInput::Avoid { body, .. }
             | CamInput::Edges { body, .. }
             | CamInput::Body { body, .. } => (Some(*body), None),
             CamInput::Region { sketch, .. }
@@ -3750,6 +3968,7 @@ impl CamInput {
         match self {
             CamInput::Stock => None,
             CamInput::Face { occurrence, .. }
+            | CamInput::Avoid { occurrence, .. }
             | CamInput::Region { occurrence, .. }
             | CamInput::Edges { occurrence, .. }
             | CamInput::Curves { occurrence, .. }
@@ -3954,6 +4173,14 @@ pub struct CamOperation {
     /// start; 0 when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock_offset: Option<CamValue>,
+    /// A 3D operation's Tool Containment: the tool inside its Boundary,
+    /// its center on it (left out) or outside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_containment: Option<Containment>,
+    /// A 3D operation's Additional Offset of its Boundary: outward, but
+    /// inward with the tool inside it; 0 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boundary_offset: Option<CamValue>,
     /// A Contour's outlines cut on the other side of their line from its
     /// Side (mitcad#3018), by number from 1 in the order
     /// `cam_contour_outlines` gives them; ascending, each once. Not used on
@@ -3972,6 +4199,11 @@ pub struct CamOperation {
     /// (32 hex digits); none before the first generate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub generated: Option<String>,
+    /// A Hole Selection by Same Thread made or generated since CAM reads the
+    /// design's threads (mitcad#7221): one without it tells what it finds
+    /// now that it did not then. No part of the toolpath.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub threads_told: bool,
     /// A turning operation's speeds, feeds and depths (mitcad#1869).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turning: Option<TurningInput>,
@@ -4057,6 +4289,18 @@ impl CamValue {
                 crate::expr::Expr::parse(text).is_ok_and(|expr| expr.references().contains(&name))
             }
         }
+    }
+
+    /// The names of the parameters its expression uses; none for a number,
+    /// and for a text that does not parse.
+    pub fn parameter_names(&self) -> Vec<String> {
+        let CamValue::Expression(text) = self else {
+            return Vec::new();
+        };
+        crate::expr::Expr::parse(text).map_or_else(
+            |_| Vec::new(),
+            |expr| expr.references().into_iter().map(str::to_owned).collect(),
+        )
     }
 
     /// Rewrites an expression's references to a renamed parameter
@@ -4157,6 +4401,16 @@ impl CamState {
         self.machines.iter().find(|m| m.id == id)
     }
 
+    /// Whether a setup turns its bodies: it is on a lathe.
+    pub fn is_turned(&self, setup: &CamSetup) -> bool {
+        setup.lathe.is_some()
+            || setup
+                .machine
+                .as_deref()
+                .and_then(|id| self.machine(id))
+                .is_some_and(|m| m.machine.lathe.is_some())
+    }
+
     /// The setup and the index of an operation.
     pub fn find_operation(&self, id: u32) -> Option<(usize, usize)> {
         self.setups.iter().enumerate().find_map(|(s, setup)| {
@@ -4185,8 +4439,9 @@ impl CamState {
     }
 
     /// Rewrites every setup's and operation's expressions that name a
-    /// renamed parameter (mitcad#1830), the spacings of toolpath patterns
-    /// too (mitcad#6686), as the bindings follow a rename.
+    /// renamed parameter (mitcad#1830), the spacings, quantities and angles
+    /// of toolpath patterns too (mitcad#6686), as the bindings follow a
+    /// rename.
     pub fn rename_parameter(&mut self, old: &str, new: &str) {
         for setup in &mut self.setups {
             for (value, _) in setup.values_mut() {
@@ -4198,26 +4453,31 @@ impl CamState {
                 }
             }
         }
+        // The nests' lengths (mitcad#7222).
+        for (value, _) in self.nests.iter_mut().flat_map(CamNest::values_mut) {
+            value.rename_parameter(old, new);
+        }
     }
 
-    /// The names of the parameters its setups' and operations' values and
-    /// its toolpath patterns' spacings use.
+    /// The names of the parameters its setups' and operations' values, its
+    /// toolpath patterns' spacings, quantities and angles and its nests'
+    /// lengths use.
     pub fn parameter_names(&self) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
-        for setup in &self.setups {
-            let values = setup
-                .values()
-                .into_iter()
-                .chain(setup.operations.iter().flat_map(CamOperation::values));
-            for (value, _) in values {
-                if let CamValue::Expression(text) = value
-                    && let Ok(expr) = crate::expr::Expr::parse(text)
-                {
-                    for name in expr.references() {
-                        if !names.iter().any(|n| n == name) {
-                            names.push(name.to_owned());
-                        }
-                    }
+        let values = self
+            .setups
+            .iter()
+            .flat_map(|setup| {
+                setup
+                    .values()
+                    .into_iter()
+                    .chain(setup.operations.iter().flat_map(CamOperation::values))
+            })
+            .chain(self.nests.iter().flat_map(CamNest::values));
+        for (value, _) in values {
+            for name in value.parameter_names() {
+                if !names.contains(&name) {
+                    names.push(name);
                 }
             }
         }
@@ -4226,7 +4486,7 @@ impl CamState {
 
     /// The setups and operations whose values name a parameter, in words,
     /// for refusing its delete (mitcad#1830): `the CAM setup Setup 1` (also
-    /// for a spacing of its toolpath patterns, mitcad#6686), `the CAM
+    /// for a value of its toolpath patterns, mitcad#6686), `the CAM
     /// operation Pocket 1 of Setup 1`.
     pub fn parameter_users(&self, name: &str) -> Vec<String> {
         let mut users = Vec::new();
@@ -4238,6 +4498,11 @@ impl CamState {
                 if op.values().iter().any(|(v, _)| v.uses_parameter(name)) {
                     users.push(format!("the CAM operation {} of {}", op.name, setup.name));
                 }
+            }
+        }
+        for nest in &self.nests {
+            if nest.values().iter().any(|(v, _)| v.uses_parameter(name)) {
+                users.push(format!("the nest {}", nest.name));
             }
         }
         users
@@ -4671,11 +4936,12 @@ pub fn check_operation(op: &CamOperation) -> Result<(), String> {
         let fits = match input {
             CamInput::Body { .. } | CamInput::Edges { .. } if deburr => true,
             _ if deburr => false,
+            CamInput::Avoid { .. } => matches!(op.kind, OperationKind::SlopeFinish { .. }),
             CamInput::Body { .. } => surfaces,
-            CamInput::Edges { .. }
-            | CamInput::Curves { .. }
-            | CamInput::Point { .. }
-            | CamInput::Sketch { .. } => !surfaces,
+            // Edges round a 3D operation's Boundary; Horizontal
+            // Finishing's picks are its floors.
+            CamInput::Edges { .. } => !matches!(op.kind, OperationKind::HorizontalFinish),
+            CamInput::Curves { .. } | CamInput::Point { .. } | CamInput::Sketch { .. } => !surfaces,
             CamInput::Stock | CamInput::Face { .. } | CamInput::Region { .. } => true,
             // A typed text is a V-Carve's (mitcad#5836) or a Trace's: told
             // below.
@@ -4684,8 +4950,10 @@ pub fn check_operation(op: &CamOperation) -> Result<(), String> {
         if !fits {
             return Err(if deburr {
                 "A Deburr takes edges and bodies.".to_owned()
+            } else if matches!(input, CamInput::Avoid { .. }) {
+                "Only Slope Finishing keeps away from faces.".to_owned()
             } else if surfaces {
-                "A 3D operation takes bodies, and faces or sketch profiles as its boundary."
+                "A 3D operation takes bodies, and faces, edges or sketch profiles as its boundary."
                     .to_owned()
             } else {
                 "Only the 3D operations and Deburr take bodies as inputs.".to_owned()
@@ -4787,6 +5055,19 @@ fn given_input(mut value: Value) -> Result<CamInput, serde_json::Error> {
     Ok(input)
 }
 
+/// What `cam_edge_path` looks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EdgeWay {
+    /// The small edges a click on one more edge brings: each shorter than
+    /// the longest pick beside the gap, and those of a last small gap, each
+    /// shorter than every edge clicked.
+    Between,
+    /// The way to the edge, whatever its length.
+    To,
+    /// Every gap left.
+    Close,
+}
+
 /// A setup by its id or its name.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -4839,9 +5120,10 @@ pub struct CamSetupInput {
     /// A lathe setup's values (mitcad#1869); null clears them.
     #[serde(default, deserialize_with = "double")]
     pub lathe: Option<Option<LatheSetup>>,
-    /// The stock's material; null clears it.
+    /// The stock's material: `{"from": "body"}`, `{"material": "<id>"}`, or
+    /// a cutting group's word of before (mitcad#7215); null: not given.
     #[serde(default, deserialize_with = "double")]
-    pub stock_material: Option<Option<WorkMaterial>>,
+    pub stock_material: Option<Option<StockMaterial>>,
     /// A mill setup's manual G-code blocks (PT4), all of them; [] clears
     /// them.
     #[serde(default)]
@@ -5004,6 +5286,10 @@ pub struct CamOperationInput {
     pub extension_method: Option<Option<ExtensionMethod>>,
     #[serde(default, deserialize_with = "double")]
     pub stock_offset: Option<Option<CamValue>>,
+    #[serde(default, deserialize_with = "double")]
+    pub tool_containment: Option<Option<Containment>>,
+    #[serde(default, deserialize_with = "double")]
+    pub boundary_offset: Option<Option<CamValue>>,
     /// A Contour's flipped outlines (mitcad#3018), numbered in the order
     /// of the operation's outlines after the edit; empty: none.
     #[serde(default)]
@@ -5167,6 +5453,12 @@ impl CamOperationInput {
         if let Some(offset) = self.stock_offset {
             op.stock_offset = offset;
         }
+        if let Some(containment) = self.tool_containment {
+            op.tool_containment = containment;
+        }
+        if let Some(offset) = self.boundary_offset {
+            op.boundary_offset = offset;
+        }
         if let Some(suppressed) = self.suppressed {
             op.suppressed = suppressed;
         }
@@ -5223,6 +5515,9 @@ pub struct CamToolInput {
     /// A turning tool's or boring bar's insert and holder (mitcad#2502).
     #[serde(default)]
     pub insert: Option<InsertInput>,
+    /// The smallest bore a tool that cuts in one goes into.
+    #[serde(default)]
+    pub min_bore: Option<CamValue>,
     /// A lathe tool's offset number, 1 to 99; its station's when left out
     /// (mitcad#2828).
     #[serde(default)]
@@ -5236,9 +5531,50 @@ pub struct CamToolInput {
     pub catalog: Option<ToolCatalog>,
     /// Its speeds and feeds per work material; left out, a tool it
     /// replaces keeps its own (an editor that does not show them never
-    /// drops them).
+    /// drops them). A row whose `material` is no cutting group is one of the
+    /// design's materials' (mitcad#7215).
     #[serde(default)]
-    pub cutting_data: Option<Vec<MaterialCutting>>,
+    pub cutting_data: Option<Vec<DesignCutting>>,
+    /// Its speeds and feeds for the design's materials with numbers of their
+    /// own; left out, a tool it replaces keeps its own.
+    #[serde(default)]
+    pub design_cutting_data: Option<Vec<DesignCutting>>,
+}
+
+impl CamToolInput {
+    /// The cutting groups' rows and the design's materials' rows given, each
+    /// where its `material` names one.
+    fn cutting_rows(&self) -> (Vec<MaterialCutting>, Vec<DesignCutting>) {
+        let mut groups = Vec::new();
+        let mut design = self.design_cutting_data.clone().unwrap_or_default();
+        for row in self.cutting_data.iter().flatten() {
+            match WorkMaterial::from_word(&row.material) {
+                Some(material) => groups.push(MaterialCutting {
+                    material,
+                    cutting: row.cutting,
+                }),
+                None => design.push(row.clone()),
+            }
+        }
+        (groups, design)
+    }
+
+    /// Whether it has speeds for the design's materials, which no library
+    /// takes.
+    pub fn has_design_rows(&self) -> bool {
+        !self.cutting_rows().1.is_empty()
+    }
+
+    /// Whether it says what its rows for the design's materials are, be it
+    /// none.
+    pub fn gives_design_rows(&self) -> bool {
+        self.design_cutting_data.is_some()
+            || self
+                .cutting_data
+                .iter()
+                .flatten()
+                .any(|row| WorkMaterial::from_word(&row.material).is_none())
+    }
 }
 
 /// A tool's neck as `cam_tool_put` takes it.
@@ -5638,6 +5974,7 @@ impl CamToolInput {
             }),
             None => None,
         };
+        let (cutting_data, design_cutting_data) = self.cutting_rows();
         let mut tool = CamTool {
             number: self.number,
             name: self
@@ -5659,10 +5996,12 @@ impl CamToolInput {
                 .filter(|h| !h.is_empty())
                 .map(str::to_owned),
             cutting,
-            cutting_data: self.cutting_data.clone().unwrap_or_default(),
+            cutting_data,
+            design_cutting_data,
             mount: self.mount,
             insert,
             offset: self.offset,
+            min_bore: opt_length(&self.min_bore)?,
             neck: match &self.neck {
                 Some(neck) => Some(Neck {
                     diameter: length(&neck.diameter)?,

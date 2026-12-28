@@ -6,9 +6,10 @@
 //! depths, joined by jogs across it: one view along the common direction of
 //! sight shows every leg's cut, and the jogs, being transitions, draw no
 //! line across the cut. An **angled section** (an aligned section) has two
-//! cutting legs meeting at a bend at an angle: the view looks square to the
-//! first, and the second leg's cut is turned about the bend into the first
-//! leg's plane so that it shows in its true shape.
+//! cutting legs or more (mitcad#6983), each meeting the one before it at a
+//! bend at an angle: the view looks square to the first, and every other
+//! leg's cut is turned about its bends into the first leg's plane so that
+//! it shows in its true shape.
 //!
 //! A path is kept as its corners in the model's coordinates (points of the
 //! line on the parent, anywhere along the parent's direction of sight),
@@ -19,7 +20,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::def::section_plane;
-use super::{AlignedCut, CutPath, OffsetLeg, P2, ViewSpec, cross, dot, unit};
+use super::{AlignedCut, AlignedLeg, CutPath, OffsetLeg, P2, ViewSpec, cross, dot, unit};
 use crate::datum::Vec3;
 
 /// How close two lengths along or across a cutting line count as the same,
@@ -37,7 +38,7 @@ pub enum SectionPathKind {
     /// Legs along the line at different depths, joined by jogs across it
     /// (Offset Section).
     Offset,
-    /// Two legs meeting at a bend at an angle (Angled Section).
+    /// Legs meeting at bends at an angle, two or more (Angled Section).
     Angled,
 }
 
@@ -60,7 +61,7 @@ pub struct SectionPath {
     /// Its corners from the line's start to its end, three at least, in
     /// the model's coordinates (mm): an offset section's legs in turn along
     /// its line and across it, starting and ending along it; an angled
-    /// section's start, bend and end.
+    /// section's start, bends and end.
     pub corners: Vec<Vec3>,
 }
 
@@ -157,55 +158,66 @@ impl SectionPath {
                 Ok(CutPath::Offset { along, legs })
             }
             SectionPathKind::Angled => {
-                let [start, bend, end] = self.corners[..] else {
-                    return Err("an angled section's line has two legs: three corners".to_owned());
-                };
-                let second = unit(flat(sub(end, bend)))
-                    .ok_or_else(|| "a section line's legs have a length".to_owned())?;
-                if length(cross(first, second)) < MIN_BEND_SINE {
-                    return Err("an angled section's legs meet at an angle".to_owned());
-                }
-                // The second leg's normal on the same side of the line as
-                // the first's.
+                // Every leg's normal on the same side of the line as the
+                // first's.
                 let side = if dot(normal, cross(eye, first)) < 0.0 {
                     -1.0
                 } else {
                     1.0
                 };
-                let normal2 = unit(cross(eye, second))
-                    .ok_or_else(|| "a section line's legs have a length".to_owned())?
-                    .map(|v| v * side);
-                let (before, after) = if bounded {
-                    (length(flat(sub(bend, start))), length(flat(sub(end, bend))))
-                } else {
-                    (f64::INFINITY, f64::INFINITY)
-                };
-                Ok(CutPath::Aligned(AlignedCut {
-                    bend,
-                    axis: eye,
-                    first,
-                    second,
-                    normal: normal2,
-                    before,
-                    after,
-                }))
+                let last = self.corners.len() - 2;
+                let mut legs: Vec<AlignedLeg> = Vec::with_capacity(last + 1);
+                for (k, w) in self.corners.windows(2).enumerate() {
+                    let run = flat(sub(w[1], w[0]));
+                    let along = unit(run)
+                        .ok_or_else(|| "a section line's legs have a length".to_owned())?;
+                    if legs
+                        .last()
+                        .is_some_and(|before| length(cross(before.along, along)) < MIN_BEND_SINE)
+                    {
+                        return Err("an angled section's legs meet at an angle".to_owned());
+                    }
+                    let square = if k == 0 {
+                        normal
+                    } else {
+                        unit(cross(eye, along))
+                            .ok_or_else(|| "a section line's legs have a length".to_owned())?
+                            .map(|v| v * side)
+                    };
+                    legs.push(AlignedLeg {
+                        start: w[0],
+                        along,
+                        normal: square,
+                        from: if k == 0 && !bounded {
+                            f64::NEG_INFINITY
+                        } else {
+                            0.0
+                        },
+                        to: if k == last && !bounded {
+                            f64::INFINITY
+                        } else {
+                            length(run)
+                        },
+                    });
+                }
+                Ok(CutPath::Aligned(AlignedCut { axis: eye, legs }))
             }
         }
     }
 
     /// The direction of sight's normal at its line's end when it differs
-    /// from the plane's: an angled section's second leg's normal.
+    /// from the plane's: an angled section's last leg's normal.
     pub fn end_normal(&self, origin: Vec3, normal: Vec3, eye: Vec3) -> Option<Vec3> {
         match self.cut(origin, normal, eye, false) {
-            Ok(CutPath::Aligned(a)) => Some(a.normal),
+            Ok(CutPath::Aligned(a)) => a.legs.last().map(|leg| leg.normal),
             _ => None,
         }
     }
 }
 
 /// The corners of a cutting line clicked on a view (its coordinates) made
-/// a path of `kind`: an angled section's three distinct corners as they
-/// are; an offset section's legs squared to run along its line (`along`,
+/// a path of `kind`: an angled section's distinct corners (three at least)
+/// as they are; an offset section's legs squared to run along its line (`along`,
 /// or its first leg's direction when None) or across it, legs running the
 /// same way joined, and jogs at its ends left out. Why they make none, if
 /// they do not.
@@ -224,16 +236,21 @@ pub fn squared(kind: SectionPathKind, points: &[P2], along: Option<P2>) -> Resul
     }
     match kind {
         SectionPathKind::Angled => {
-            let [a, b, c] = clicks[..] else {
-                return Err("an angled section's line has two legs: three corners".to_owned());
-            };
-            let (Some(u), Some(v)) = (unit2(sub2(b, a)), unit2(sub2(c, b))) else {
-                return Err("a section line's legs have a length".to_owned());
-            };
-            if (u[0] * v[1] - u[1] * v[0]).abs() < MIN_BEND_SINE {
-                return Err("an angled section's legs meet at an angle".to_owned());
+            if clicks.len() < 3 {
+                return Err(
+                    "an angled section's line has two legs or more: three corners at least"
+                        .to_owned(),
+                );
             }
-            Ok(vec![a, b, c])
+            for w in clicks.windows(3) {
+                let (Some(u), Some(v)) = (unit2(sub2(w[1], w[0])), unit2(sub2(w[2], w[1]))) else {
+                    return Err("a section line's legs have a length".to_owned());
+                };
+                if (u[0] * v[1] - u[1] * v[0]).abs() < MIN_BEND_SINE {
+                    return Err("an angled section's legs meet at an angle".to_owned());
+                }
+            }
+            Ok(clicks)
         }
         SectionPathKind::Offset => {
             let no_path = || {
@@ -436,19 +453,76 @@ mod tests {
             else {
                 panic!("an aligned cut");
             };
+            let [first, second] = cut.legs[..] else {
+                panic!("two legs: {cut:?}");
+            };
+            assert!(first.from.is_infinite() && second.to.is_infinite());
+            assert!((first.to - 10.0).abs() < 1e-9 && second.from == 0.0);
             // Both normals on one side of the line: turning the second leg
             // onto the first's line turns its normal onto the first's.
-            let turned = dot(cross(cut.first, normal), cross(cut.second, cut.normal));
+            let turned = dot(
+                cross(first.along, normal),
+                cross(second.along, second.normal),
+            );
             assert!(turned > 0.99, "{turned}");
             assert_eq!(
                 path.end_normal(origin, normal, spec.toward_eye),
-                Some(cut.normal)
+                Some(second.normal)
             );
         }
         assert!(
             squared(
                 SectionPathKind::Angled,
                 &[[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]],
+                None
+            )
+            .is_err()
+        );
+    }
+
+    /// An angled path of three bends cuts in four legs, each starting where
+    /// the one before it ends, all their normals on one side of the line;
+    /// limited to its line it starts and ends at its own ends
+    /// (mitcad#6983).
+    #[test]
+    fn an_angled_path_bends_more_than_once() {
+        let spec = front();
+        let points = [
+            [0.0, 0.0],
+            [10.0, 0.0],
+            [20.0, 10.0],
+            [30.0, 10.0],
+            [40.0, 0.0],
+        ];
+        assert_eq!(
+            squared(SectionPathKind::Angled, &points, None).unwrap(),
+            points
+        );
+        for flip in [false, true] {
+            let (origin, normal, _, path) =
+                plane_of(&spec, SectionPathKind::Angled, &points, flip).unwrap();
+            let cut = |bounded: bool| match path.cut(origin, normal, spec.toward_eye, bounded) {
+                Ok(CutPath::Aligned(cut)) => cut,
+                other => panic!("an aligned cut: {other:?}"),
+            };
+            let open = cut(false);
+            assert_eq!(open.legs.len(), 4);
+            assert!(open.legs[0].from.is_infinite() && open.legs[3].to.is_infinite());
+            let square = cross(open.legs[0].along, open.legs[0].normal);
+            for w in open.legs.windows(2) {
+                let end: Vec3 = std::array::from_fn(|k| w[0].start[k] + w[0].along[k] * w[0].to);
+                assert!(length(sub(end, w[1].start)) < 1e-9, "{open:?}");
+                assert!(dot(square, cross(w[1].along, w[1].normal)) > 0.99);
+            }
+            let bounded = cut(true);
+            assert_eq!(bounded.legs[0].from, 0.0);
+            assert!((bounded.legs[3].to - 200f64.sqrt()).abs() < 1e-9);
+        }
+        // Two legs in line anywhere along it make no bend.
+        assert!(
+            squared(
+                SectionPathKind::Angled,
+                &[[0.0, 0.0], [10.0, 0.0], [20.0, 10.0], [30.0, 20.0]],
                 None
             )
             .is_err()

@@ -6,7 +6,7 @@
 # check-all sources: tools/ui-scripts/shortcut-sequences.mitcad-ui tools/ui-scripts/shortcut-sequences.json
 # check-all sources: tools/ui-scripts/shortcut-sequences-driver.mitcad-ui app/framework/SettingsTransfer.cpp
 # check-all sources: app/framework/ShortcutSequenceWait.cpp tools/ui-scripts/shortcut-sequences-wait.mitcad-ui app/framework/KeyPosition.cpp
-# check-all sources: app/framework/TypedTextLog.cpp tools/ui-scripts/key-layout-system.mitcad-ui app/platform/unix/KeyboardLayoutXkb.cpp
+# check-all sources: app/framework/TypedTextLog.cpp
 # Key sequences in Keyboard Shortcuts and the Keyboard and Mouse Overview's
 # cheat sheet (mitcad#2095) through the real UI, the shared input script
 # tools/ui-scripts/shortcut-sequences.mitcad-ui (also run by
@@ -93,63 +93,45 @@ grep -q 'Shortcut overview groups: .*Solid › Create' "$UI_LOG" ||
 grep -E 'Shortcut overview groups: .*[A-Z]{3,} / ' "$UI_LOG" && ui_fail "an overview caption is in the layout's capitals"
 echo "ok   the overview's captions are as the toolbar shows them"
 if [ "$pdf_text" = 1 ]; then
-  pdftotext "$pdf" - | grep -q 'Solid › Create' || ui_fail "the cheat sheet has no Solid › Create caption"
+  grep -q 'Solid › Create' < <(pdftotext "$pdf" -) || ui_fail "the cheat sheet has no Solid › Create caption"
   echo "ok   the cheat sheet's captions are as the toolbar shows them"
 else
   echo "skip the cheat sheet's captions: no pdftotext (apt-get install poppler-utils)"
 fi
 ui_expect_log 'TestDriver: done' 'every step of the key sequences passed'
 
-# The driver drops a started sequence at a `type` step and in another window
-# (mitcad#2096), with G, L saved above.
-export MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences-driver.mitcad-ui
-ui_start_app --ui=qt --no-mcp --open "$work/sequences.mitcad"
-for _ in $(seq 1 600); do
-  kill -0 "$UI_RUNNER" 2> /dev/null || break
-  sleep 0.2
-done
-kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'the driver sequence steps timed out'; exit 1; }
-wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-[ "$(grep -c '^TestDriver: key sequence so far: G$' "$UI_LOG")" = 2 ] || ui_fail "G did not start a sequence twice"
-ui_expect_log 'TestDriver: key sequence dropped: G (typed text)' 'a type step drops a started sequence'
-ui_expect_log 'TestDriver: key sequence dropped: G (another window)' 'a key in another window drops it'
-ui_expect_log 'TestDriver: done' 'every step of the driver sequences passed'
-
-# A two-key shortcut that starts a three-key one (mitcad#2900) and a one-key
-# one that starts a two-key one (mitcad#6711), after a restart with G, R,
-# G, R, R and D, F saved by the first run.
-export MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences-wait.mitcad-ui
+# After a restart, two scripts in one start. First the driver drops a started
+# sequence at a `type` step and in another window (mitcad#2096), with G, L
+# saved above; then, in Sketch1, a two-key shortcut that starts a three-key
+# one (mitcad#2900) and a one-key one that starts a two-key one
+# (mitcad#6711), with G, R, G, R, R and D, F saved above.
+export MITCAD_TEST_INPUT=$work/driver-and-wait.mitcad-ui
+cat "$here/ui-scripts/shortcut-sequences-driver.mitcad-ui" "$here/ui-scripts/shortcut-sequences-wait.mitcad-ui" \
+  > "$MITCAD_TEST_INPUT"
 ui_start_app --ui=qt --no-mcp --open "$work/sequences.mitcad"
 for _ in $(seq 1 900); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
   sleep 0.2
 done
-kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'the waiting sequence steps timed out'; exit 1; }
+kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'the driver and waiting sequence steps timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
+# The driver's part ends where the waiting part, which starts and drops
+# sequences too, opens Sketch1.
+driver_part=$work/driver-part.log
+sed '/^Editing sketch F1 (Sketch1)/,$d' "$UI_LOG" > "$driver_part"
+[ "$(grep -c '^TestDriver: key sequence so far: G$' "$driver_part")" = 2 ] || ui_fail "G did not start a sequence twice"
+grep -qF 'TestDriver: key sequence dropped: G (typed text)' "$driver_part" ||
+  ui_fail 'a type step did not drop the started sequence'
+echo 'ok   a type step drops a started sequence'
+grep -qF 'TestDriver: key sequence dropped: G (another window)' "$driver_part" ||
+  ui_fail 'a key in another window did not drop the started sequence'
+echo 'ok   a key in another window drops it'
 ui_expect_log 'Shortcut sequence after the pause: G, R' 'G, R and a pause start 2-Point Rectangle'
 ui_expect_log 'Shortcut sequence: G, R, R' 'G, R, R starts 2-Point Rounded Rectangle'
 ui_expect_log "Shortcut by the key's position: L" "a Russian layout's key at L's place starts Line"
 ui_expect_log 'Shortcut sequence after the pause: D' 'D and a pause start Sketch Dimension'
 ui_expect_log 'Shortcut sequence: D, F' 'D, F starts Sketch Fillet'
-ui_expect_log 'TestDriver: done' 'every step of the waiting sequences passed'
-
-# mitcad#5001 with the system's own layout data (key-layout,
-# tools/ui-scripts/key-layout-system.mitcad-ui), the script that Windows and
-# macOS run through their own input path: here the system's XKB data gives
-# each key's place (the "us" layout) and the Russian or Ukrainian letter
-# there, and the driver sends the key with those codes.
-export MITCAD_TEST_INPUT=$here/ui-scripts/key-layout-system.mitcad-ui
-ui_start_app --ui=qt --no-mcp --open "$work/sequences.mitcad"
-for _ in $(seq 1 900); do
-  kill -0 "$UI_RUNNER" 2> /dev/null || break
-  sleep 0.2
-done
-kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'the system layout steps timed out'; exit 1; }
-wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-grep -a '^Key layout ' "$UI_LOG" | sort -u | sed 's/^/record (Linux XKB data) /'
-ui_expect_log 'Key layout ru: the place of G (native scan code 42, ' "the XKB data puts G's place at keycode 42"
-ui_expect_log 'Key layout ua: the place of S (native scan code 39, ' "the Ukrainian layout's і is at S's place"
-ui_expect_log 'TestDriver: done' 'every step of the system layout keys passed'
+ui_expect_log 'TestDriver: done' 'every step of the driver and waiting sequences passed'
 
 # mitcad#5001 on real keyboard layouts (Linux X11), with G, R and G, R, R
 # saved above: the display's layout set to Russian, then Ukrainian

@@ -4,10 +4,11 @@
 # rods, a centre ball): its revolve picks its six profile regions by a
 # point inside each, and its fillet takes the edges between the rods and
 # the balls by a filter. The stored definitions keep region keys and edge
-# names. The centre ball is the revolve's, joined four times by the
-# pattern about Z; while that join leaves the fault mitcad#1588 fixes,
-# some joints fail while the others succeed, and the result names every
-# edge that fails alone.
+# names; the fillet of all 40 joints builds, one body: the pattern lays the
+# centre ball on itself four times, and the join leaves one sphere trimmed
+# by the rods, each of its eight joints one edge (mitcad#7156). On a
+# block of its own (D2) a fillet of three edges, one with a radius larger
+# than the block, fails, and the result names the edge that fails alone.
 #
 # cmake -DCLI=<mitcad-cli> -DWORK=<test folder> -P mcp-selections-test.cmake
 
@@ -106,6 +107,16 @@ request(11 model_query [=[{"document": "D1", "query": {"query": "profiles", "ske
 command(12 [=[{"cmd": "add_feature", "def": {"type": "revolve",
   "profiles": [{"sketch": "F1", "point": [80, 80]}],
   "axis": {"sketch": "F1", "curve": "c6"}, "extent": {"type": "full"}, "operation": "new_body"}}]=])
+# D2: a block of 60 x 40 x 20, two of its upright edges rounded with 2 and
+# the top's front edge with 100, whose ball touches neither face inside the
+# 40 x 20 section (as in tests/f2_failures.json).
+request(13 document_create "{}")
+request(14 model_command [=[{"document": "D2", "command": {"cmd": "add_feature", "def": {"type": "box",
+  "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "corner": [0, 0],
+  "length": 60, "width": 40, "height": 20, "operation": "new_body"}}}]=])
+request(15 model_command [=[{"document": "D2", "command": {"cmd": "add_feature", "def": {"type": "fillet", "body": "F1.b0",
+  "sets": [{"edges": ["E{F1:side1|F1:side2}", "E{F1:side2|F1:side3}"], "size": {"type": "constant", "radius": 2}},
+           {"edges": ["E{F1:side0|F1:top}"], "size": {"type": "constant", "radius": 100}}]}}}]=])
 file(WRITE "${WORK}/requests.jsonl" "${input}")
 
 execute_process(COMMAND "${CLI}" mcp --workspace "${WORK}"
@@ -157,29 +168,13 @@ while(NOT output STREQUAL "")
   if(missing)
     message(FATAL_ERROR "request ${id}: no result:\n${response}")
   endif()
-  if(id GREATER_EQUAL 2 AND id LESS_EQUAL 7)
+  if((id GREATER_EQUAL 2 AND id LESS_EQUAL 7) OR id EQUAL 13 OR id EQUAL 14)
     check("${response}" "request ${id}" OFF result isError)
   elseif(id EQUAL 8)
     set(what "the fillet of every joint")
+    check("${response}" "${what}" OFF result isError)
     check("${response}" "${what}" ON result structuredContent applied)
-    string(JSON failed GET "${response}" result isError)
-  endif()
-  # The joint fails while the pattern joins the centre ball's coincident
-  # copies as it does; mitcad#1588 changes that, and then the fillet is
-  # simply built.
-  if(id EQUAL 8 AND failed)
-    has("${response}" "${what}" "tried one at a time")
-    has("${response}" "${what}" "fail alone")
-    string(JSON alone GET "${response}" result structuredContent failed_features 0 alone)
-    has("${alone}" "${what}" "F5:inst3(F2:side(c12[c9,c7]))")
-    string(JSON fail LENGTH "${alone}" fail)
-    string(JSON succeed GET "${alone}" succeed)
-    # Coincident pattern faces can split differently across kernels. The
-    # diagnostic must name the known bad joint and account for every edge,
-    # rather than assume that exactly one of the joints fails alone.
-    if(fail LESS 1 OR succeed LESS 39)
-      message(FATAL_ERROR "${what}: ${fail} edges fail alone and ${succeed} succeed, at least 1 and 39 expected:\n${response}")
-    endif()
+    check("${response}" "${what}" 1 result structuredContent state bodies)
   elseif(id EQUAL 9)
     set(what "the revolve's profiles")
     has("${response}" "${what}" "region")
@@ -191,30 +186,25 @@ while(NOT output STREQUAL "")
     set(what "the fillet's edges")
     has("${response}" "${what}" "\\\"edges\\\":[\\\"E{")
     lacks("${response}" "${what}" "between")
-    if(failed)
-      string(JSON edges GET "${response}" result structuredContent result def edges)
-      string(JSON selected LENGTH "${edges}")
-      math(EXPR diagnosed "${fail} + ${succeed}")
-      if(NOT diagnosed EQUAL selected)
-        message(FATAL_ERROR "${what}: ${diagnosed} diagnosed edges, ${selected} selected")
+    check("${response}" "${what}" ok result structuredContent result status)
+    # 12 rods along the cube's edges with a joint at each end, 8 half
+    # diagonals with one at each end: 40, more where a face is in pieces.
+    string(JSON selected LENGTH "${response}" result structuredContent result def edges)
+    if(selected LESS 40)
+      message(FATAL_ERROR "${what}: ${selected} selected, at least 40 expected:\n${response}")
+    endif()
+    # Those of the centre ball: one for each of the eight half diagonals.
+    set(center 0)
+    math(EXPR last "${selected} - 1")
+    foreach(index RANGE 0 ${last})
+      string(JSON edge GET "${response}" result structuredContent result def edges ${index})
+      string(FIND "${edge}" "side(c9[c12,c12])" at)
+      if(NOT at EQUAL -1)
+        math(EXPR center "${center} + 1")
       endif()
-      set(selected_edges "")
-      math(EXPR last "${selected} - 1")
-      foreach(index RANGE 0 ${last})
-        string(JSON edge GET "${edges}" ${index})
-        list(APPEND selected_edges "${edge}")
-      endforeach()
-      set(failed_edges "")
-      math(EXPR last "${fail} - 1")
-      foreach(index RANGE 0 ${last})
-        string(JSON edge GET "${alone}" fail ${index})
-        list(FIND selected_edges "${edge}" found)
-        list(FIND failed_edges "${edge}" duplicate)
-        if(found EQUAL -1 OR NOT duplicate EQUAL -1)
-          message(FATAL_ERROR "${what}: failed edge is unselected or repeated: ${edge}")
-        endif()
-        list(APPEND failed_edges "${edge}")
-      endforeach()
+    endforeach()
+    if(NOT center EQUAL 8)
+      message(FATAL_ERROR "${what}: ${center} edges at the centre ball, 8 expected:\n${response}")
     endif()
   elseif(id EQUAL 11)
     has("${response}" "the profiles' measures" "\\\"area\\\":")
@@ -223,9 +213,16 @@ while(NOT output STREQUAL "")
     set(what "a point in no region")
     check("${response}" "${what}" ON result isError)
     has("${response}" "${what}" "no profile region of F1 holds the point")
+  elseif(id EQUAL 15)
+    set(what "a fillet with one edge's radius larger than the block")
+    check("${response}" "${what}" ON result isError)
+    check("${response}" "${what}" ON result structuredContent applied)
+    has("${response}" "${what}" "tried one at a time, 1 of its 3 edges or faces fail alone")
+    check("${response}" "${what}" "E{F1:side0|F1:top}" result structuredContent failed_features 0 alone fail 0)
+    check("${response}" "${what}" 2 result structuredContent failed_features 0 alone succeed)
   endif()
   math(EXPR checked "${checked} + 1")
 endwhile()
-if(NOT checked EQUAL 12)
-  message(FATAL_ERROR "${checked} MCP responses, 11 expected:\n${errors}")
+if(NOT checked EQUAL 15)
+  message(FATAL_ERROR "${checked} MCP responses, 15 expected:\n${errors}")
 endif()

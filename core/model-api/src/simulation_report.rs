@@ -38,14 +38,18 @@ use super::simulation_transient;
 // Fatigue studies' parts (mitcad#6150).
 use super::simulation_fatigue as fatigue;
 // Vibration studies' parts (mitcad#6433).
+use super::simulation_lightest::{lightest_html, lightest_print_html};
 use super::simulation_vibration as vibration;
 // Rubber (mitcad#6434).
 use super::simulation_rubber;
 // Drop studies' parts (mitcad#6432).
 use super::simulation_drop;
+// The set-up's other rows (mitcad#6634).
+use super::simulation_report_setup as report_setup;
 use mitcad_model::Document;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::material::MaterialProperties;
+use mitcad_model::simulation::bolts::BoltSpec;
 use mitcad_model::simulation::transient::over_time;
 use mitcad_model::simulation::{SimulationStudy, StudyKind, SupportSpec};
 
@@ -138,9 +142,14 @@ pub(super) struct Units {
     pub(super) moment: Unit,
     acceleration: Unit,
     density: Unit,
+    /// A part's mass, from kg, and a print's, from g (mitcad#6645).
+    pub(super) mass: Unit,
+    pub(super) print_mass: Unit,
 }
 
 const NEWTONS_PER_POUND: f64 = 4.448_221_615_260_5;
+/// In kg.
+const POUND: f64 = 0.453_592_37;
 
 impl Units {
     /// A flow of air (m³/h), in the inch system in cubic feet a minute.
@@ -181,6 +190,14 @@ impl Units {
                     name: "g/cm³",
                     size: 1.0,
                 },
+                mass: Unit {
+                    name: "kg",
+                    size: 1.0,
+                },
+                print_mass: Unit {
+                    name: "g",
+                    size: 1.0,
+                },
             },
             ReportUnits::Inch => Units {
                 length: Unit {
@@ -209,6 +226,14 @@ impl Units {
                     name: "lb/in³",
                     size: 453.592_37 / (2.54 * 2.54 * 2.54),
                 },
+                mass: Unit {
+                    name: "lb",
+                    size: POUND,
+                },
+                print_mass: Unit {
+                    name: "oz",
+                    size: 1000.0 * POUND / 16.0,
+                },
             },
         }
     }
@@ -233,6 +258,7 @@ pub(crate) struct ReportSetup {
     pub study: SimulationStudy,
     pub bodies: Vec<ReportBody>,
     pub units: ReportUnits,
+    pub extras: report_setup::SetupExtras,
 }
 
 impl ReportSetup {
@@ -273,10 +299,24 @@ impl ReportSetup {
                 }
             })
             .collect();
+        let extras = report_setup::SetupExtras {
+            bolt_materials: study
+                .bolts
+                .iter()
+                .filter_map(|bolt| match &bolt.kind {
+                    BoltSpec::Connector {
+                        material: Some(id), ..
+                    } => Some((id.clone(), doc.material(id)?.name.clone())),
+                    _ => None,
+                })
+                .collect(),
+            print: (study.kind == StudyKind::PrintStrength).then(|| doc.simulation_print(&study)),
+        };
         Ok(ReportSetup {
             study,
             bodies,
             units,
+            extras,
         })
     }
 }
@@ -398,12 +438,31 @@ fn applied_to(item: &Value) -> String {
     }
 }
 
+/// The International Table British thermal unit per hour in W.
+const BTU_PER_HOUR: f64 = 1_055.055_852_62 / 3600.0;
+/// The foot in m.
+const FOOT: f64 = 0.3048;
+
+/// The unit of a film coefficient and a contact's conductance; the model's
+/// is W/(m²·K).
+pub(super) fn film_unit(units: &Units) -> Unit {
+    if units.length.name == "in" {
+        Unit {
+            name: "BTU/(h·ft²·°F)",
+            size: BTU_PER_HOUR / (FOOT.powi(2) * 5.0 / 9.0),
+        }
+    } else {
+        Unit {
+            name: "W/(m²·K)",
+            size: 1.0,
+        }
+    }
+}
+
 /// A value of an elastic support, a point mass, a liquid or an area
 /// (mitcad#6151) in words: `None` for another key, `Some(None)` for one
 /// told with another value.
 fn condition_text(item: &Value, key: &str, value: &Value, units: &Units) -> Option<Option<String>> {
-    // kg per pound.
-    const POUND: f64 = 0.453_592_37;
     let inch = units.length.name == "in";
     let unit = |metric: &'static str, imperial: &'static str, size: f64| {
         if inch {
@@ -419,6 +478,37 @@ fn condition_text(item: &Value, key: &str, value: &Value, units: &Units) -> Opti
         }
     };
     let single = |unit: Unit| unit.text(value.as_f64().unwrap_or(0.0));
+    // A thermal condition's values, in the units its panel takes them in;
+    // temperatures in °C as the results'.
+    let kind = item["type"].as_str().unwrap_or_default();
+    let heat = |metric: &'static str, imperial: &'static str, feet: i32| {
+        single(unit(metric, imperial, BTU_PER_HOUR / FOOT.powi(feet)))
+    };
+    let degrees = || format!("{} °C", number(value.as_f64().unwrap_or(0.0)));
+    match (kind, key) {
+        ("temperature", "temperature") => {
+            return Some(Some(format!("Temperature: {}", degrees())));
+        }
+        ("convection", "ambient") => {
+            return Some(Some(format!("Fluid's temperature: {}", degrees())));
+        }
+        ("radiation", "ambient") => {
+            return Some(Some(format!("Surroundings' temperature: {}", degrees())));
+        }
+        ("heat_flux", "flux") => {
+            let flux = heat("W/m²", "BTU/(h·ft²)", 2);
+            return Some(Some(format!("Heat flux: {flux}")));
+        }
+        ("heat_generation", "power") => {
+            let power = heat("W/m³", "BTU/(h·ft³)", 3);
+            return Some(Some(format!("Heat generation: {power}")));
+        }
+        ("convection", "coefficient") => {
+            let film = single(film_unit(units));
+            return Some(Some(format!("Coefficient: {film}")));
+        }
+        _ => {}
+    }
     let text = match key {
         "stiffness" if item["per_area"] == true => format!(
             "Stiffness per area: {}",
@@ -537,8 +627,12 @@ fn values_text(item: &Value, units: &Units) -> String {
 /// An optimised infill (mitcad#6068): its wall loops, zones and the uniform
 /// infill of the same mass beside it, then every wall loop count tried.
 /// Nothing for results without one.
-fn optimised_infill(out: &mut String, found: &Value) {
+fn optimised_infill(out: &mut String, found: &Value, units: &Units) {
     if !found.is_object() {
+        return;
+    }
+    if found["lightest"].is_object() {
+        lightest_print_html(out, found, units);
         return;
     }
     let empty = Vec::new();
@@ -694,7 +788,7 @@ fn kind_words(kind: StudyKind) -> &'static str {
         StudyKind::Nonlinear => "Nonlinear static analysis in load steps",
         // mitcad#3281.
         StudyKind::Topology => {
-            "Topology optimization: the stiffest shape for a target volume, checked by a static analysis"
+            "Topology Optimization: the stiffest shape for a target volume, checked by a static analysis"
         }
         // mitcad#5986.
         StudyKind::PrintStrength => {
@@ -705,16 +799,14 @@ fn kind_words(kind: StudyKind) -> &'static str {
             "Propeller performance: thrust, torque and shaft power by blade element momentum theory"
         }
         // mitcad#6076.
-        StudyKind::Airflow => {
-            "Airflow: the drag, the lift and the flow around the bodies in a steady wind"
-        }
+        StudyKind::Airflow => "External Flow: the drag, the lift and the flow around the bodies",
         // mitcad#6075.
         StudyKind::Pump => {
             "Pump performance: flow, head, shaft power and efficiency of an impeller by a mean-line calculation"
         }
         // mitcad#6073.
         StudyKind::Aerodynamics => {
-            "Aerodynamics of an aircraft: stall, speeds, balance and stability by a vortex lattice with the wing's section data"
+            "Aircraft: stall, speeds, balance and stability by a vortex lattice with the wing's section data"
         }
         // mitcad#6150.
         StudyKind::Fatigue => {
@@ -726,7 +818,7 @@ fn kind_words(kind: StudyKind) -> &'static str {
         }
         // mitcad#6432.
         StudyKind::Drop => {
-            "Drop: the bodies fall on a hard floor or are struck by a hard ball, solved in time"
+            "Drop Test: the bodies fall on a hard floor or are struck by a hard ball, solved in time"
         }
         // mitcad#6431.
         StudyKind::Cooling => "Cooling: the temperatures of the bodies in still or moving air",
@@ -945,6 +1037,9 @@ fn setup_html(out: &mut String, setup: &ReportSetup, units: &Units) {
     table(out, &header, &rows);
     // Rubber's laws and their fits (mitcad#6434).
     simulation_rubber::setup_html(out, setup, units);
+    report_setup::idealised_html(out, setup, units);
+    report_setup::nonlinear_html(out, setup, units);
+    report_setup::print_html(out, setup, units);
 
     let items = |list: Vec<Value>| -> Vec<Vec<String>> {
         list.iter()
@@ -1014,6 +1109,7 @@ fn setup_html(out: &mut String, setup: &ReportSetup, units: &Units) {
             table(out, &header, &items(conditions));
         }
     }
+    report_setup::temperatures_html(out, study);
     // A drop study uses no loads (mitcad#6432).
     simulation_drop::setup_html(out, setup, units);
     if !matches!(study.kind, StudyKind::Thermal | StudyKind::Drop) {
@@ -1024,6 +1120,7 @@ fn setup_html(out: &mut String, setup: &ReportSetup, units: &Units) {
             table(out, &header, &items(loads));
         }
     }
+    report_setup::bolts_html(out, setup, units);
     // Every load of a vibration study swings at once, or its supports do
     // (mitcad#6433).
     if study.kind == StudyKind::Vibration {
@@ -1047,6 +1144,9 @@ fn setup_html(out: &mut String, setup: &ReportSetup, units: &Units) {
                 .collect();
             table(out, &["Load case", "Loads and factors"], &rows);
         }
+        if let Some(used) = report_setup::used_load_case(study) {
+            let _ = writeln!(out, "<p>{}</p>", escape(&used));
+        }
     }
     if study.bodies.len() > 1 || !study.contacts.is_empty() {
         out.push_str("<h3>Contacts</h3>\n");
@@ -1056,14 +1156,14 @@ fn setup_html(out: &mut String, setup: &ReportSetup, units: &Units) {
             let rows: Vec<Vec<String>> = study
                 .contacts
                 .iter()
-                .filter_map(|c| serde_json::to_value(c).ok())
                 .map(|c| {
                     vec![
-                        escape(c["name"].as_str().unwrap_or_default()),
-                        escape(&key_words(c["type"].as_str().unwrap_or("bonded"))),
-                        if c["suppressed"].as_bool().unwrap_or(false) {
+                        escape(&c.name),
+                        escape(&key_words(c.kind.name())),
+                        report_setup::contact_values(study, c, units),
+                        if c.suppressed {
                             "suppressed".to_owned()
-                        } else if c["automatic"].as_bool().unwrap_or(false) {
+                        } else if c.automatic {
                             "found automatically".to_owned()
                         } else {
                             "added by hand".to_owned()
@@ -1071,12 +1171,17 @@ fn setup_html(out: &mut String, setup: &ReportSetup, units: &Units) {
                     ]
                 })
                 .collect();
-            table(out, &["Contact", "Type", "State"], &rows);
+            table(out, &["Contact", "Type", "Values", "State"], &rows);
         }
         let _ = writeln!(
             out,
-            "<p>Faces of different bodies within {} of each other are bonded.</p>",
-            units.length.text(study.contact_tolerance)
+            "<p>Faces of different bodies within {} of each other count as touching.{}</p>",
+            units.length.text(study.contact_tolerance),
+            if study.contacts.is_empty() {
+                ""
+            } else {
+                " Bodies that touch without a contact in the table are not joined."
+            }
         );
     }
 
@@ -1163,6 +1268,14 @@ fn mesh_html(out: &mut String, results: &Value, units: &Units) {
             _ => String::new(),
         }
     );
+    // Why the CPU solved it in the GPU's place (mitcad#7295).
+    if let Some(gpu) = results["solver"]["fallback"]["device"].as_str() {
+        let _ = writeln!(
+            out,
+            "<p>The study did not fit in the memory of {}, so the CPU solved it.</p>",
+            escape(gpu)
+        );
+    }
     for warning in mesh["warnings"].as_array().into_iter().flatten() {
         let text = escape(warning.as_str().unwrap_or_default());
         let _ = writeln!(out, "<p class=\"warning\">{text}</p>");
@@ -1259,7 +1372,10 @@ fn idealised_html(out: &mut String, results: &Value, units: &Units) {
                 .fold(0.0, f64::max);
                 rows.push(vec![
                     escape(body["name"].as_str().unwrap_or_default()),
-                    kind.to_owned(),
+                    match body["thickness"].as_f64() {
+                        Some(thickness) => format!("{kind}, {}", units.length.text(thickness)),
+                        None => kind.to_owned(),
+                    },
                     escape(case["load_case"].as_str().unwrap_or_default()),
                     units.stress.text(stress),
                     units
@@ -1295,8 +1411,12 @@ fn results_html(out: &mut String, results: &Value, units: &Units) {
     }
     let cases = results["cases"].as_array().unwrap_or(&empty);
     let modes = results["modes"].as_array();
-    // What the numbers below assume of the materials, before them.
-    for note in results["material_notes"].as_array().unwrap_or(&empty) {
+    // What the numbers below assume of the materials and what the supports,
+    // bolts and conditions leave out of them, before them.
+    let assumed = ["material_notes", "method_notes"]
+        .into_iter()
+        .flat_map(|key| results[key].as_array().unwrap_or(&empty));
+    for note in assumed {
         let _ = writeln!(
             out,
             "<p class=\"warning\">Note: {}.</p>",
@@ -1351,6 +1471,14 @@ fn results_html(out: &mut String, results: &Value, units: &Units) {
         out.push_str("<p class=\"note\">A mode shape is scaled to a largest displacement of 1 mm: its displacements and stresses are relative.</p>\n");
         if buckling {
             out.push_str("<p class=\"note\">The load multipliers are upper bounds, for a perfect shape that does not yield. Thin shells often buckle at a third of them.</p>\n");
+            if let Some(multiplier) = results["yields_first"]["multiplier"].as_f64() {
+                let _ = writeln!(
+                    out,
+                    "<p class=\"warning\">{} yields first, at its most stressed place from about {} times the loads.</p>",
+                    escape(results["yields_first"]["body"].as_str().unwrap_or_default()),
+                    number(multiplier)
+                );
+            }
         }
         if let Some(limit) = results["no_multiplier_up_to"].as_f64() {
             let _ = writeln!(
@@ -1359,6 +1487,18 @@ fn results_html(out: &mut String, results: &Value, units: &Units) {
                 number(limit)
             );
         }
+    }
+    // The lightest shape (mitcad#6645).
+    let lightest = &results["topology"]["lightest"];
+    if lightest.is_object() {
+        out.push_str("<h3>Lightest shape</h3>\n");
+        lightest_html(
+            out,
+            lightest,
+            false,
+            results["topology"]["volume_fraction"].as_f64(),
+            units,
+        );
     }
     if !cases.is_empty() && modes.is_none() {
         let nonlinear = results["analysis"].as_str() == Some("nonlinear");
@@ -1452,6 +1592,7 @@ fn results_html(out: &mut String, results: &Value, units: &Units) {
             out.push_str("<p class=\"note\">A plastic body's safety factor is measured from the stress its law starts to yield at. At 1 or below the body yields; the factor does not say how much more load the part carries.</p>\n");
         }
         idealised_html(out, results, units);
+        report_setup::bolt_forces_html(out, cases, units);
         // The rubber's stretch, the contacts and the force over the squeeze
         // (mitcad#6434).
         simulation_rubber::results_html(out, results, units);
@@ -1502,7 +1643,7 @@ fn results_html(out: &mut String, results: &Value, units: &Units) {
                     escape(rest.as_str())
                 );
             }
-            optimised_infill(out, &printed["optimised"]);
+            optimised_infill(out, &printed["optimised"], units);
         }
         for case in cases {
             let Some(reactions) = case["reactions"].as_array().filter(|r| !r.is_empty()) else {
@@ -1642,7 +1783,7 @@ fn convergence_html(out: &mut String, results: &Value, units: &Units) {
             "Elements",
             "Watched value",
             "Change",
-            "Estimated error",
+            "Estimated error (energy, whole mesh)",
         ],
         &rows,
     );
@@ -1664,7 +1805,7 @@ fn convergence_html(out: &mut String, results: &Value, units: &Units) {
     } else if !settled && stayed_coarse(steps, history["tolerance"].as_f64().unwrap_or(0.0)) {
         out.push_str("<p class=\"warning\">The value hardly changed because the mesh did not become finer where it is read. Give the faces there a local size.</p>\n");
     }
-    out.push_str("<p class=\"note\">The estimated error is that of the energy in the whole mesh, not of the stress at one place, and is often about a third too low.</p>\n");
+    out.push_str("<p class=\"note\">The estimated error is that of the energy in the whole mesh, not of the stress at one place, and is often a third to two thirds too low. A peak's error can be many times larger: judge the watched value by its change.</p>\n");
 }
 
 /// Whether the last solve changed the value within the tolerance only since
@@ -1774,6 +1915,7 @@ mod tests {
                 source: Some("Handbook, S235".to_owned()),
             }],
             units,
+            extras: report_setup::SetupExtras::default(),
         }
     }
 
@@ -1850,6 +1992,12 @@ mod tests {
         assert!(html.contains(
             "1200 nodes, 600 quadratic tetrahedra; the solver's unknowns: 3600, solved on CPU."
         ));
+        // Only a study the GPU's memory did not hold says so (mitcad#7295).
+        assert!(!html.contains("did not fit"));
+        let mut fallen = results();
+        fallen["solver"]["fallback"] = json!({"device": "Some GPU (Vulkan)", "reason": "memory"});
+        let page = report_html(&setup(ReportUnits::Metric), Some(&fallen), true, &[], &[]);
+        assert!(page.contains("solved on CPU.</p>\n<p>The study did not fit in the memory of Some GPU (Vulkan), so the CPU solved it.</p>"));
         assert!(html.contains("<td>-0.12 %</td>"));
         assert!(html.contains("<td>12.5° to 151°</td><td>0.31 (mean 0.82)</td>"));
         // The body's meshing time (mitcad#5178).
@@ -1987,6 +2135,123 @@ mod tests {
         assert!(html.contains("Force: (0, 0, -22.48) lbf"));
         assert!(html.contains("<td>0.007559 in at (3.937, 0.1969, 0.3937) in</td><td>8963 psi at"));
         assert!(html.contains("0.2836 lb/in³"));
+    }
+
+    /// 10 BTU/(h·ft²·°F) is 56.78 W/(m²·K), 100 BTU/(h·ft²) 315.5 W/m² and
+    /// 1000 BTU/(h·ft³) 10 350 W/m³ (1 BTU = 1055.055 852 62 J, 1 ft =
+    /// 0.3048 m).
+    #[test]
+    fn thermal_conditions_have_their_units() {
+        let values = |item: Value, system| values_text(&item, &Units::of(system));
+        let film = json!({"type": "convection", "coefficient": 56.782_633_411_1, "ambient": 60.0});
+        assert_eq!(
+            values(film.clone(), ReportUnits::Metric),
+            "Fluid's temperature: 60 °C; Coefficient: 56.78 W/(m²·K)"
+        );
+        assert_eq!(
+            values(film, ReportUnits::Inch),
+            "Fluid's temperature: 60 °C; Coefficient: 10 BTU/(h·ft²·°F)"
+        );
+        let flux = json!({"type": "heat_flux", "flux": 315.459_074_506});
+        assert_eq!(
+            values(flux, ReportUnits::Inch),
+            "Heat flux: 100 BTU/(h·ft²)"
+        );
+        let power = json!({"type": "heat_generation", "power": 10_349.707_169_5});
+        assert_eq!(
+            values(power.clone(), ReportUnits::Inch),
+            "Heat generation: 1000 BTU/(h·ft³)"
+        );
+        assert_eq!(
+            values(power, ReportUnits::Metric),
+            "Heat generation: 10350 W/m³"
+        );
+    }
+
+    /// A thermal study's whole page in inches: places in inches, a film in
+    /// BTU/(h·ft²·°F). The results stay in °C, W/m² and W and a conductivity
+    /// in W/(m·K), as the page has them in either unit system; the view of an
+    /// inch design shows °F and BTU.
+    #[test]
+    fn a_thermal_studys_inch_report_has_its_units() {
+        let mut heat = setup(ReportUnits::Inch);
+        heat.study = serde_json::from_value(json!({
+            "name": "Heat", "kind": "thermal", "bodies": [{"body": "F1.b0"}],
+            "thermal": [
+                {"name": "Hot", "faces": ["F1:side3"], "type": "temperature", "temperature": 80.0},
+                {"name": "Air", "faces": ["F1:side1"], "type": "convection",
+                 "coefficient": 56.782_633_411_1, "ambient": 20.0}]
+        }))
+        .expect("the study reads");
+        heat.bodies[0].properties.thermal_conductivity = Some(50.0);
+        let results = json!({"solved": true, "analysis": "thermal",
+            "mesh": {"nodes": 10, "elements": 1}, "solver": {"dofs": 10},
+            "thermal": {
+                "min_temperature": {"value": 72.5, "at": [101.6, 12.7, 0.0]},
+                "max_temperature": {"value": 80.0, "at": [0.0, 0.0, 0.0]},
+                "max_heat_flux": {"value": 2981.0, "at": [50.8, 0.0, 25.4]},
+                "heat": [{"condition": "Hot", "heat": 1.25}, {"condition": "Air", "heat": -1.25}]}});
+        let html = report_html(&heat, Some(&results), true, &[], &[]);
+        for said in [
+            "lengths in in",
+            "temperatures in °C",
+            "<td>50 W/(m·K)</td>",
+            "Temperature: 80 °C",
+            "Coefficient: 10 BTU/(h·ft²·°F)",
+            "<td>Lowest temperature</td><td>72.5 °C at (4, 0.5, 0) in</td>",
+            "<td>Highest temperature</td><td>80 °C at (0, 0, 0) in</td>",
+            "<td>Largest heat flux</td><td>2981 W/m² at (2, 0, 1) in</td>",
+            "<td>Heat into the bodies through Hot</td><td>1.25 W</td>",
+            "<td>Heat into the bodies through Air</td><td>-1.25 W</td>",
+        ] {
+            assert!(html.contains(said), "{said}: {html}");
+        }
+        assert!(!html.contains("<h3>Loads</h3>"));
+    }
+
+    /// A thermal stress study with a bolt in inches: 12 000 N is 2698 lbf,
+    /// 13 500 N 3035 lbf, 6.8 mm 0.2677 in, 24 mm 0.9449 in and 0.02 mm
+    /// 0.000 787 4 in (1 lbf = 4.448 221 615 260 5 N, 1 in = 25.4 mm).
+    #[test]
+    fn a_thermal_stress_studys_inch_report_has_its_bolts() {
+        let mut hot = setup(ReportUnits::Inch);
+        hot.study = serde_json::from_value(json!({
+            "name": "Hot flange", "kind": "thermal_stress", "bodies": [{"body": "F1.b0"}],
+            "supports": [{"name": "Wall", "faces": ["F1:side3"], "type": "fixed"}],
+            "temperatures": {"uniform": 120.0, "reference": -20.0},
+            "bolts": [{"name": "M8", "bolt": "connector", "ends": [["F1:top"], ["F1:bottom"]],
+                       "diameter": 6.8, "preload": "force", "force": 12000.0}]
+        }))
+        .expect("the study reads");
+        hot.bodies[0].properties.thermal_expansion = Some(12.0);
+        let mut results = results();
+        results["analysis"] = json!("thermal_stress");
+        results["cases"][0]["bolts"] = json!([{"bolt": "M8", "force": 13500.0,
+            "shortening": 0.02, "length": 24.0, "material": "Steel"}]);
+        let html = report_html(&hot, Some(&results), true, &[], &[]);
+        for said in [
+            "<td>12 µm/(m·°C)</td>",
+            "120 °C everywhere",
+            "<td>Strain-free temperature</td><td>-20 °C</td>",
+            "<td>connector, diameter 0.2677 in, steel</td><td>2698 lbf</td><td>used</td>",
+            "<td>M8</td><td>Service</td><td>3035 lbf</td><td>0.0007874 in</td>\
+             <td>0.9449 in</td><td>Steel</td>",
+            "8963 psi at",
+        ] {
+            assert!(html.contains(said), "{said}: {html}");
+        }
+    }
+
+    /// What touches is not bonded by touching: only the table's contacts
+    /// join bodies.
+    #[test]
+    fn faces_that_touch_are_not_called_bonded() {
+        let mut two = setup(ReportUnits::Metric);
+        two.study.bodies.push(two.study.bodies[0].clone());
+        let html = report_html(&two, None, false, &[], &[]);
+        assert!(html.contains("None: the bodies are not joined."));
+        assert!(html.contains("of each other count as touching."));
+        assert!(!html.contains("bonded"), "{html}");
     }
 
     #[test]
@@ -2134,6 +2399,9 @@ mod tests {
         let html = report_html(&buckling, Some(&results), true, &[], &[]);
         assert!(!html.contains(told));
         assert!(html.contains("The load multipliers are upper bounds"));
+        results["yields_first"] = json!({"body": "Column", "multiplier": 1.5});
+        let html = report_html(&buckling, Some(&results), true, &[], &[]);
+        assert!(html.contains("Column yields first, at its most stressed place from about 1.5"));
         results["no_multiplier_up_to"] = json!(100.0);
         assert!(report_html(&buckling, Some(&results), true, &[], &[]).contains(told));
     }

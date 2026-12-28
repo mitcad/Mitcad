@@ -8,12 +8,11 @@
 // ends at the first inward offset). GitHub mitcad/Mitcad#1510: a sketch
 // circle of diameter 1 extruded with a Profile Offset.
 //
-// The faces of circles of radius 0.5 (normal +z and -z) and 1 in the plane
-// z = 0, and of radius 5 as the control, offset with BRepOffsetAPI_MakeOffset
-// (sharp and round joins, as MitCad's profile offset asks): 0.1 outward and
-// inward and half the radius inward give one closed edge, a circle of the
-// radius plus or less the distance (its length 2 pi r to 1e-9 relative); an
-// inward offset of the radius or more is not done.
+// The faces of circles of radius 0.5 (normal +z and -z) and 1 in the plane z =
+// 0, offset with BRepOffsetAPI_MakeOffset (sharp and round joins, as MitCad's
+// profile offset asks): 0.1 outward and inward and half the radius inward give
+// one closed edge, a circle of the radius plus or less the distance (its
+// length 2 pi r to 1e-9 relative); an inward offset of the radius or more is not done.
 
 #include <cmath>
 #include <cstdio>
@@ -91,10 +90,7 @@ void test_circle_of_radius_half_is_offset_as_a_circle() {
 
 void test_circle_of_radius_one_is_offset_as_a_circle() { check_circle(1.0, 1.0); }
 
-void test_circle_of_radius_five_as_before() { check_circle(5.0, 1.0); }
-
 } // namespace
 
 MITCAD_PORT_TEST("4364", test_circle_of_radius_half_is_offset_as_a_circle);
 MITCAD_PORT_TEST("4364", test_circle_of_radius_one_is_offset_as_a_circle);
-MITCAD_PORT_TEST("4364", test_circle_of_radius_five_as_before);

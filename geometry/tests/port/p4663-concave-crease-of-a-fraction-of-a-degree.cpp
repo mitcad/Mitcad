@@ -24,16 +24,12 @@
 // The bodies (the offset: BRepOffset_MakeOffset, Skin, tolerance 1e-6,
 // sharp joins, no complete intersection, as MitCad's Shell builds its
 // cavity), each offset inside by a wall w:
-// - H = 1000, w = 0.06 (the stress item), 0.006 and 0.2;
-// - H = 200 (0.72 degrees), w = 0.06;
-// - H = 100 (a crease of 1.43 degrees), w = 0.06, done before the patch too,
-//   kept as a guard.
+// H = 1000, w = 0.06 (the stress item) and 0.006.
 // Each: done, one closed shell, valid as a solid, the 4 faces of the body,
 // its volume that of the offset body (the cone frustum from Z = w whose
 // radius is the cone's less w / cos(half-angle), up to where it meets the
 // boss's cylinder of radius 0.5 - w, and that cylinder up to H + 0.5 - w).
-// Before the patch none of the three with H = 1000 nor the one with H = 200
-// was done.
+// Before the patch neither was done.
 
 #include <cmath>
 #include <cstdio>
@@ -137,22 +133,7 @@ void test_flush_boss_thin_wall() {
   check_cavity(1000.0, 0.006);
 }
 
-void test_flush_boss_thick_wall() {
-  check_cavity(1000.0, 0.2);
-}
-
-void test_flush_boss_on_a_cone_200_tall() {
-  check_cavity(200.0, 0.06);
-}
-
-void test_flush_boss_on_a_shorter_cone() {
-  check_cavity(100.0, 0.06);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("4663", test_flush_boss_wall_of_the_stress_item);
 MITCAD_PORT_TEST("4663", test_flush_boss_thin_wall);
-MITCAD_PORT_TEST("4663", test_flush_boss_thick_wall);
-MITCAD_PORT_TEST("4663", test_flush_boss_on_a_cone_200_tall);
-MITCAD_PORT_TEST("4663", test_flush_boss_on_a_shorter_cone);

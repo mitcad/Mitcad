@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -107,11 +108,19 @@ class UnnamedModules(lctest.Case):
         self.commit({LIB: "mod fresh;\n"})
         self.assertEqual(self.unnamed("--base", "base"), [PART + "src/named.rs"])
         self.assertEqual(self.unnamed("--all"), ["core/other/src/old.rs", PART + "src/named.rs"])
+        # A file taken away, not yet committed.
+        os.remove(os.path.join(self.root, "core/other/src/old.rs"))
+        self.assertEqual(self.unnamed("--all"), [PART + "src/named.rs"])
 
     def test_the_repository_names_every_file(self):
         if not os.path.exists(os.path.join(lctest.REPO, ".git")):
             raise unittest.SkipTest("the sources are no git checkout")
-        self.assertEqual(self.unnamed("--all", root=lctest.REPO), [])
+        # Which files name a module is kept beside the build, by their texts,
+        # so that the next run reads only those and the changed ones.
+        work = os.environ.get("LIGHT_CHECKS_WORK")
+        cache = os.path.join(work, "index-modules") if work else "none"
+        with mock.patch.dict(os.environ, MITCAD_LIGHT_CACHE=cache):
+            self.assertEqual(self.unnamed("--all", root=lctest.REPO), [])
 
 
 if __name__ == "__main__":

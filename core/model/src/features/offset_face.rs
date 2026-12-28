@@ -59,8 +59,8 @@ pub struct OffsetFaceDef<P = ParamId> {
 /// a test checks that the geometry still says each of them.
 pub const GEOMETRY_REFUSALS: [&str; 16] = [
     "the faces cannot be moved: the body rebuilt around them does not close up (the geometry kernel's offset leaves gaps between the body's faces)",
-    "the neighbouring faces cannot follow the moved faces",
-    "the neighbouring faces cannot follow the moved faces: a face of the body has a crease inside it (its surface is continuous only in position there), which the geometry kernel's offset does not take",
+    "the neighboring faces cannot follow the moved faces",
+    "the neighboring faces cannot follow the moved faces: a face of the body has a crease inside it (its surface is continuous only in position there), which the geometry kernel's offset does not take",
     "the faces cannot be moved by this distance: a moved face's normals cannot be computed everywhere",
     "the faces cannot be moved by this distance: a moved face's surface has a crease",
     "the faces cannot be moved by this distance: the moved faces meet partly smoothly and partly at an angle along an edge",

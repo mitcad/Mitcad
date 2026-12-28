@@ -391,7 +391,7 @@ void validate_seam(const Context& ctx, const TrimSeam& seam) {
     const auto a = source.curve.curve->Value(source.curve.native_parameter(side->span.first));
     const auto b = source.curve.curve->Value(source.curve.native_parameter(side->span.last));
     if (std::abs(a.Distance(b) - (high(mapped) - low(mapped))) > ctx.spec.tolerance) {
-      throw std::invalid_argument("sheet seam axial map must measure physical millimetres");
+      throw std::invalid_argument("sheet seam axial map must measure physical millimeters");
     }
   }
   for (double v : {seam.axial_interval.first, seam.axial_interval.last}) {

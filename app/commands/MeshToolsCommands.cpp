@@ -26,6 +26,7 @@
 
 #include <gp_Ax3.hxx>
 
+#include "../mcp/LogNames.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "MeshToolsSupport.hpp"
@@ -142,6 +143,9 @@ CommandDef meshSectionCommand(const CommandContext& context) {
   def.keywords = {QStringLiteral("mesh"), QStringLiteral("section"), QStringLiteral("scan"),
                   QStringLiteral("reverse"), QStringLiteral("stl"), QStringLiteral("slice")};
   def.sketchCommand = true;
+  // One section is one sketch, named in the panel (mitcad#6699).
+  def.makesFeature = QStringLiteral("sketch");
+  def.makesOneFeature = [](const CommandState& state) { return state.value(sectionCountInput(state)) == 1.0; };
   def.inputs = {
       meshBodyInput(QObject::tr("Mesh Section")),
       selectionInput(QStringLiteral("plane"), QObject::tr("Plane"), kPlaneKinds, 1, 1)
@@ -318,7 +322,7 @@ int countedTriangles(const QString& body, const CommandContext& context) {
     return triangleCount(body, context);
   } catch (const std::exception& e) {
     qDebug().noquote() << QStringLiteral("Decimate Mesh: the mesh body %1 could not be counted: %2")
-                              .arg(body, QString::fromUtf8(e.what()));
+                              .arg(body, logname::text(QString::fromUtf8(e.what())));
     return 0;
   }
 }
@@ -346,7 +350,7 @@ std::pair<QJsonValue, double> savedCount(const QJsonValue& slot, const QJsonObje
     }
   } catch (const std::exception& e) {
     qDebug().noquote() << QStringLiteral("Decimate Mesh: the parameters could not be read: %1")
-                              .arg(QString::fromUtf8(e.what()));
+                              .arg(logname::text(QString::fromUtf8(e.what())));
   }
   return {slot, qQNaN()};
 }
@@ -542,7 +546,7 @@ QJsonArray meshTriangles(const QString& body, const QString& key, const QJsonVal
         .toArray();
   } catch (const std::exception& e) {
     qDebug().noquote() << QStringLiteral("Remove Region triangles: the mesh's triangles are not known: %1")
-                              .arg(QString::fromUtf8(e.what()));
+                              .arg(logname::text(QString::fromUtf8(e.what())));
     return QJsonArray();
   }
 }

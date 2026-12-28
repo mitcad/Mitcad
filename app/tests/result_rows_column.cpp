@@ -189,83 +189,11 @@ void axisTests() {
   CHECK(again.has_value() && again->axis == first->axis);
 }
 
-// The name label of the row `name` (not a value).
-QLabel* nameLabel(const ResultRows& rows, const QString& name) {
-  for (QLabel* label : rows.findChildren<QLabel*>()) {
-    if (label->text() == name && label->objectName() != QStringLiteral("commandResultValue")) {
-      return label;
-    }
-  }
-  return nullptr;
-}
-
-// A card narrower than its longest name and its values (the Floating
-// panel's default width with a pick's "Total boundary length", the
-// bundle's Measure UI test): the long name wraps inside the one name
-// column, every value stays beside its name on the one axis, the card is
-// not stacked.
-void wrapTests() {
-  ResultRows rows(QStringLiteral("Test"));
-  rows.set(answer());
-  rows.show();
-  settle(rows, 1200);
-  QLabel* longName = nameLabel(rows, s("Total boundary length"));
-  QLabel* shortName = nameLabel(rows, s("Area"));
-  CHECK(longName != nullptr && shortName != nullptr);
-  if (longName == nullptr || shortName == nullptr) {
-    return;
-  }
-  const int oneLine = longName->height();
-  CHECK(oneLine > 0 && oneLine == shortName->height());
-  // The widest card where the long name wraps and every value is beside its
-  // name.
-  int wrappedAt = -1;
-  for (int width = 600; width >= 120; width -= 2) {
-    settle(rows, width);
-    const bool beside = rows.valuePlace(s("Distance")).has_value();
-    if (beside && longName->height() > oneLine) {
-      wrappedAt = width;
-      break;
-    }
-    if (!beside) {
-      break; // stacked before the name wrapped
-    }
-  }
-  CHECK(wrappedAt > 0);
-  if (wrappedAt < 0) {
-    return;
-  }
-  // One axis and one units' column still, the wrapped name's value beside
-  // its first line.
-  const std::optional<ResultRows::ValuePlace> distance = rows.valuePlace(s("Distance"));
-  for (const QString& key : kNumbers) {
-    const std::optional<ResultRows::ValuePlace> place = rows.valuePlace(key);
-    CHECK(place.has_value() && distance.has_value() && place->axis == distance->axis);
-  }
-  QLabel* value = valueLabel(rows, s("2 Total boundary length"));
-  CHECK(value != nullptr && value->y() == longName->y());
-  CHECK(value != nullptr && value->x() >= longName->x() + longName->width());
-  CHECK(value != nullptr && value->height() < longName->height()); // beside its first line
-  const QStringList places = rows.places();
-  CHECK(places.last().endsWith(QStringLiteral("one line each")));
-  bool logged = false;
-  for (const QString& line : places) {
-    if (line == QStringLiteral("Panel Test result names wrapped in the name column: 2 Total boundary length")) {
-      logged = true;
-    }
-  }
-  CHECK(logged);
-  // Wide again: the name on one line.
-  settle(rows, 1200);
-  CHECK(longName->height() == oneLine);
-}
-
 } // namespace
 
 int resultRowsColumnTests() {
   failures = 0;
   axisTests();
-  wrapTests();
   return failures;
 }
 

@@ -24,17 +24,12 @@
 // at z 23, and the disc of radius 16 up to the top, less the notch grown by
 // the wall (x -4.4 to 4.4, y over back - 2, z over 10.5).
 //
-// The same notch on the cylinder a fifteenth as large (radius 1.5, walls
-// 0.15), and patch 4166's block (60 x 40 x 25, rounded 4, the back wall at
-// 17.6) forty times as large: there the vertices made where the notch
-// sides' offsets cross the strip lay at the very end of their images, where
-// the 2D intersections on the rounding's offset (radius 80) did not find
-// them within their tolerance in the surface's parameters, and the thick
-// solid was not done. And an extrusion of a closed spline (25 tall, its top
-// edge rounded 3.2, a notch 3.8 wide, walls 1.6), whose expected volume is
-// taken from the thick solid of the body without the notch (patch 2462)
-// less the notch grown by the wall; spline offsets make the integrated
-// volumes agree only to about 1e-5 there.
+// Patch 4166's block (60 x 40 x 25, rounded 4, the back wall at 17.6) forty
+// times as large: there the vertices made where the notch sides' offsets cross
+// the strip lay at the very end of their images, where the 2D intersections on
+// the rounding's offset (radius 80) did not find them within their tolerance
+// in the surface's parameters, and the thick solid was not done. (An extrusion
+// of a closed spline: geometry.port.4657.)
 
 #include <cmath>
 #include <cstdio>
@@ -44,26 +39,18 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
-#include <BRepBuilderAPI_Copy.hxx>
-#include <BRepBuilderAPI_MakeEdge.hxx>
-#include <BRepBuilderAPI_MakeFace.hxx>
-#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepGProp.hxx>
 #include <BRepOffset_MakeOffset.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
-#include <BRepPrimAPI_MakePrism.hxx>
 #include <GProp_GProps.hxx>
-#include <GeomAPI_Interpolate.hxx>
 #include <Geom_BSplineCurve.hxx>
-#include <NCollection_HArray1.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <gp_Ax2.hxx>
-#include <gp_Vec.hxx>
 
 #include "port_test.hpp"
 
@@ -163,10 +150,10 @@ void check_result(const char* what, const TopoDS_Shape& result, double expected,
 // = back, shelled d inside with the top removed. The cavity: a cylinder of
 // radius rc - d from z d, its top edge rounded r - d at z h - d, the disc of
 // radius rc - r up to the top, less the notch grown by d.
-void check_cylinder(double scale, double back) {
-  const double rc = 20.0 * scale, h = 25.0 * scale, r = 4.0 * scale, d = 2.0 * scale, lx = 4.8 * scale;
+void check_cylinder(double back) {
+  const double rc = 20.0, h = 25.0, r = 4.0, d = 2.0, lx = 4.8;
   char what[64];
-  std::snprintf(what, sizeof what, "cylinder x%g, back wall %g", scale, back);
+  std::snprintf(what, sizeof what, "cylinder, back wall %g", back);
   const TopoDS_Shape cylinder = BRepPrimAPI_MakeCylinder(rc, h).Shape();
   const TopoDS_Shape rounded = rounded_top(cylinder, h, r);
   CHECK(!rounded.IsNull());
@@ -174,7 +161,7 @@ void check_cylinder(double scale, double back) {
     return;
   }
   BRepAlgoAPI_Cut cut(rounded,
-                      BRepPrimAPI_MakeBox(gp_Pnt(-0.5 * lx, back, 0.5 * h), lx, rc + 2.4 * scale - back, 0.5 * h).Shape());
+                      BRepPrimAPI_MakeBox(gp_Pnt(-0.5 * lx, back, 0.5 * h), lx, rc + 2.4 - back, 0.5 * h).Shape());
   CHECK(cut.IsDone());
   const TopoDS_Shape body = first_solid(cut.Shape());
   CHECK(port::valid(body));
@@ -201,9 +188,8 @@ void check_cylinder(double scale, double back) {
 }
 
 void test_round_top_notch() {
-  check_cylinder(1.0, 17.6);
-  check_cylinder(1.0, 17.9);
-  check_cylinder(0.075, 1.32);
+  check_cylinder(17.6);
+  check_cylinder(17.9);
 }
 
 // Patch 4166's block forty times as large: 2400 x 1600 x 1000, its top
@@ -235,53 +221,7 @@ void test_large_block() {
                {gp_Pnt(0.0, 616.0, 996.0), gp_Pnt(400.0, 620.0, 980.0)});
 }
 
-// A closed spline through eight points extruded 25, its top edge rounded
-// 3.2, a notch 3.8 wide from z 12.5 across it at y 16.1, walls 1.6.
-void test_spline_extrusion() {
-  const double pts[8][2] = {{30.0, 0.0},   {22.7, 15.1},   {0.0, 18.0},   {-22.7, 15.1},
-                            {-30.0, 0.0},  {-19.7, -13.1}, {0.0, -22.0},  {19.7, -13.1}};
-  occ::handle<NCollection_HArray1<gp_Pnt>> points = new NCollection_HArray1<gp_Pnt>(1, 8);
-  for (int i = 0; i < 8; ++i) {
-    points->SetValue(i + 1, gp_Pnt(pts[i][0], pts[i][1], 0.0));
-  }
-  GeomAPI_Interpolate interpolate(points, true, 1e-5);
-  interpolate.Perform();
-  CHECK(interpolate.IsDone());
-  if (!interpolate.IsDone()) {
-    return;
-  }
-  const TopoDS_Edge outline = BRepBuilderAPI_MakeEdge(interpolate.Curve()).Edge();
-  const TopoDS_Face floor = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(outline).Wire()).Face();
-  const TopoDS_Shape prism = BRepPrimAPI_MakePrism(floor, gp_Vec(0.0, 0.0, 25.0)).Shape();
-  const TopoDS_Shape rounded = rounded_top(prism, 25.0, 3.2);
-  CHECK(!rounded.IsNull());
-  if (rounded.IsNull()) {
-    return;
-  }
-  const TopoDS_Shape plain = BRepBuilderAPI_Copy(rounded).Shape();
-  BRepAlgoAPI_Cut cut(rounded, BRepPrimAPI_MakeBox(gp_Pnt(-1.9, 16.1, 12.5), 3.8, 3.8, 12.5).Shape());
-  CHECK(cut.IsDone());
-  const TopoDS_Shape body = first_solid(cut.Shape());
-  CHECK(port::valid(body));
-  const TopoDS_Shape result = wall_of(body, 25.0, 1.6, "the spline extrusion");
-  // the cavity of the body without the notch (its own thick solid), less
-  // the notch grown by the wall
-  const TopoDS_Shape plain_wall = wall_of(plain, 25.0, 1.6, "the spline extrusion without the notch");
-  if (plain_wall.IsNull()) {
-    return;
-  }
-  CHECK(port::valid(plain_wall));
-  BRepAlgoAPI_Cut cavity(rounded, plain_wall);
-  CHECK(cavity.IsDone());
-  BRepAlgoAPI_Cut cavity_less(cavity.Shape(), grown_notch(-1.9, 16.1, 12.5, 3.8, 1.6, 100.0));
-  CHECK(cavity_less.IsDone());
-  const double expected = volume_gk(body) - volume_gk(cavity_less.Shape());
-  check_result("the spline extrusion", result, expected, 1e-4,
-               {gp_Pnt(0.0, 14.6, 24.9)}, {gp_Pnt(0.0, 14.3, 24.9), gp_Pnt(0.0, 0.0, 24.9)});
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("4372", test_round_top_notch);
 MITCAD_PORT_TEST("4372", test_large_block);
-MITCAD_PORT_TEST("4372", test_spline_extrusion);

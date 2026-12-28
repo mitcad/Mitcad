@@ -18,13 +18,11 @@
 # view; a Browser row's hover still highlights its body, and the view's
 # body is revealed again when the pointer comes back on it; a pick works
 # in it; another style ends the reveal. Pictures of each layout for the
-# look (docs/ui-conventions.md): build/ui-hidden-edges-hover-style/<layout>/
+# look (docs/ui-conventions.md): build/ui-hidden-edges-hover-style${UI_PASS_SUFFIX-}/<layout>/
 # 1-shaded.png (the style, nothing hovered), 2-revealed.png (Body1's top
 # face hovered, Body1 revealed; the default Hover color, the light
-# background), 3-left.png (the pointer out of the view), 4-light-hover.png
-# (Body1 revealed with a light Hover color, #ffc8ff), 5-dark-light-hover.png
-# (the same on the dark background) and 6-dark.png (the default Hover color
-# on the dark background); the colors and the style are put back.
+# background) and 3-left.png (the pointer out of the view); the style is put
+# back.
 # The navigation bar's list is checked by tools/ui-view-nav-bar-test.sh.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -34,9 +32,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-# The design and the pictures in build/ui-hidden-edges-hover-style/
+# The design and the pictures in build/ui-hidden-edges-hover-style${UI_PASS_SUFFIX-}/
 # (overwritten by the next run).
-work=$root/build/ui-hidden-edges-hover-style
+work=$root/build/ui-hidden-edges-hover-style${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
 ui_clear_design_locks "$work"
@@ -61,6 +59,7 @@ run() {
 }
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== $layout"
   run "$layout"
   ui_expect_log 'Visual style Shaded with Hidden Edges on Hover' "$layout: the style from the View menu"
@@ -69,15 +68,13 @@ for layout in floating docked; do
   ui_expect_log 'edges behind faces #4436a0, edges in sight #' "$layout: its edges behind its faces apart from those in sight"
   ui_expect_log ' pixels in #4436a0, 0 in #61656c, over' "$layout: an edge behind the body's face drawn in its own color"
   ui_expect_log ' pixels in #61656c, 0 in #4436a0, over' "$layout: an edge in sight drawn in the Body edge color"
-  ui_expect_log 'Preferences: hover color #ffc8ff' "$layout: a light Hover color chosen"
-  ui_expect_log 'Preferences: hover color #e040e0' "$layout: the default Hover color back"
   ui_expect_log 'View hover reveal: F2.b0 shown' "$layout: Body2 under the pointer revealed instead"
   ui_expect_log 'View hover reveal: hidden' "$layout: the reveal ends off the bodies and with another style"
   ui_expect_log 'Browser hover highlight: Root/Bodies/Body2 (1 bodies), ' "$layout: the Browser row's hover as before"
   ui_expect_log 'Browser hover highlight: none (0 bodies), ' "$layout: the row's hover ends back in the view"
   ui_expect_log 'Visual style Shaded with Visible Edges Only' "$layout: the previous style back"
   ui_expect_log 'TestDriver: done' "$layout: every step of the script"
-  for picture in 1-shaded 2-revealed 3-left 4-light-hover 5-dark-light-hover 6-dark; do
+  for picture in 1-shaded 2-revealed 3-left; do
     if [ -s "$work/$layout/$picture.png" ]; then
       echo "ok   $layout: picture $work/$layout/$picture.png"
     else

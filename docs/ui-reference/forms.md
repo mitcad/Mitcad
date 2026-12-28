@@ -5,12 +5,13 @@
 ### A parameter form
 
 The form panel (`ParameterForm`, mitcad#2691; the Form tab of Edit
-Parameters, an inserted component's Edit Options card, Insert from
-Library and Place Component's card) is laid out the same wherever it is
-shown:
+Parameters, an inserted component's Edit Options card, Place Component's
+card and Insert from Library opened by Replace Component) is laid out the
+same wherever it is shown:
 
-- **From the top:** the owner's leading rows (Insert from Library's
-  *Version*, `ParameterForm::addLeadingRow`), the *Row* drop-down when the
+- **From the top:** the owner's leading rows (*Version* in Replace
+  Component's Insert from Library, `ParameterForm::addLeadingRow`), the
+  *Row* drop-down when the
   design has rows, the notice of the last edit under it, the form's problems, then the
   published parameters of no group and the sections. The notice and the
   problems take no room while empty. An automatic adjustment of the
@@ -109,8 +110,9 @@ shown:
   each, four in a row). A field Enter or leaving it sends, Esc puts the
   value back; a slider sends when its handle is released or a key moves
   it; a check box, a choice, a picture and a spin box's arrow at once. On
-  the Form tab each edit is one undo step; in Insert from Library an edit
-  is tried in the form only and Insert keeps the values; in Edit Options
+  the Form tab each edit is one undo step; in Replace Component's Insert
+  from Library an edit is tried in the form only and Insert keeps the
+  values; in Edit Options
   (a tool card, mitcad#2778) an edit is tried in the form and then shown
   in the view as the card's preview, OK keeping it as one undo step and
   Cancel taking it back; on Place Component's card it changes what the
@@ -136,8 +138,9 @@ shown:
   says how to fill it).
 - **Width:** the form keeps a form's width, at most 560 px
   (`ParameterForm::kWidth`), at the left of whatever room its window gives
-  it (the Form tab, Edit Options…, Insert from Library: the form does it,
-  not each window), so that its fields stay near their labels; the Row
+  it (the Form tab, Edit Options…, Replace Component's Insert from
+  Library: the form does it, not each window), so that its fields stay
+  near their labels; the Row
   drop-down and the warning box too. It scrolls up and down, never
   sideways, its scroll bar's room always kept, so that a field shown or
   hidden that makes the page scroll or not changes no control's width.
@@ -161,8 +164,9 @@ shown:
   turns it into that field with the value selected, for a formula to be
   typed over it; left as it was, the control comes back. A constant typed
   there chooses the value; an empty field unbinds.
-- **In a dialog that keeps its values at OK** (Insert from Library) **and
-  on a tool card** (Edit Options, Place Component's options; mitcad#2778):
+- **In a dialog that keeps its values at OK** (Insert from Library opened
+  by Replace Component) **and on a tool card** (Edit Options, Place
+  Component's options; mitcad#2778):
   no intro above the form (chapter 19: the scope says whom a change
   reaches, the fx buttons' tooltips what they do). On a tool card the form
   is compact (as the Published Parameters card's) and scrolls with the
@@ -188,18 +192,23 @@ shown:
   per-occurrence fields go under a section of their own at the form's
   end, its heading naming the occurrence they change, *This occurrence
   (Cable box:1)*; no note elsewhere says it, and a section they leave
-  empty goes. Insert from Library shows the form in place of the size and
-  the option choosers, in its details column, which scrolls as one page
-  up and down (its parts from the top, the room left after them), so that
-  a low dialog moves whole rows out of sight and never cuts one; the
-  column is never narrower than its page needs. Its Version row is the
-  form's first row (`ParameterForm::addLeadingRow`): *Version* written as
-  the form's labels are (no colon), in the form's label column; without a
-  form it goes back to the size's rows as *Version:*. Its Tab order goes from
-  Version through the form's controls to Linked. At the dialog's smallest
-  size its results show at least one whole tile, whatever the tiles'
-  size. A refused try is the form's error notice, and the values go back.
-- **A reused component** (Insert from Library, Place Component, Only
+  empty goes. Insert from Library, opened by its own command, shows
+  neither the form nor the size and the option choosers: Place
+  Component's card, which opens after it for every component, has them
+  (mitcad#6923). Opened by Replace Component, which no card follows, it
+  shows the form in place of the size and the option choosers, in its
+  details column. Its Version row is then the form's first row
+  (`ParameterForm::addLeadingRow`): *Version* written as the form's labels
+  are (no colon), in the form's label column; without a form it goes back
+  to the size's rows as *Version:*. Its Tab order goes from Version
+  through the form's controls to Linked. A refused try is the form's
+  error notice, and the values go back. Whichever command opened it, its
+  details column scrolls as one page up and down (its parts from the top,
+  the room left after them), so that a low dialog moves whole rows out of
+  sight and never cuts one; the column is never narrower than its page
+  needs. At the dialog's smallest size its results show at least one
+  whole tile, whatever the tiles' size.
+- **A reused component** (Place Component, Only
   this occurrence): when the design already has a component of the same
   source and values, the status line says that another occurrence of it
   was placed, information level, since no new component shows in the

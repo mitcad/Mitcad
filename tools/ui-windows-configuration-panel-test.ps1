@@ -2,13 +2,13 @@
 # check-all sources: app/browser/ConfigurationBar.cpp app/browser/MainWindowConfigurationPanel.cpp
 # check-all sources: app/framework/FloatingLayout.cpp app/framework/GlassCard.cpp app/MainWindow.cpp tools/cli
 # check-all sources: app/projects/MainWindowProjectsPanel.cpp app/projects/ProjectsPanel.cpp
+# check-all sources: tools/ui-windows-next-design-lib.ps1
 # Input-driven Windows UI test of the Configuration panel and the left
 # column (mitcad#1020) in the build VM (tools/ui-windows-lib.ps1 says how the
 # input is posted), in the Floating layout, on two designs mitcad-cli makes:
 # a 10 mm cube without options, and a design with three range options
 # (SizeX, SizeY, Height) whose cube is patterned 6 x 5 (30 bodies):
-#   - without options: no Configuration card;
-#   - with them: the Configuration card above the browser's, the bar's
+#   - with options: the Configuration card above the browser's, the bar's
 #     choosers in it; Root/Bodies opened, the rows scroll and the
 #     browser's card reaches the timeline's (less the gap);
 #   - the boundary between the two cards dragged 20 px up: 20 px from the
@@ -16,6 +16,8 @@
 #     restart; a double-click on it gives the automatic split again;
 #   - the Configuration card collapsed by its chevron: its height to the
 #     browser's card; expanded again;
+#   - the design without options, opened beside it (Ctrl+O): no
+#     Configuration card;
 #   - the Projects card shown (an empty projects folder): its boundary
 #     with the Configuration card dragged 50 px down, past the Projects
 #     rows, moves no card (mitcad#1152); the same after a restart.
@@ -29,6 +31,7 @@ param(
   [string]$QtBin = '')
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
+. (Join-Path $PSScriptRoot 'ui-windows-next-design-lib.ps1')
 
 Ui-Init $App $Out $QtBin -StepPause 0
 $cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
@@ -144,14 +147,6 @@ function Start-Bins([string]$Name) {
   }
 }
 
-Write-Host '--- Without options: no Configuration card'
-Ui-StartApp 'plain' @('--chrome=floating', '--open', $plain)
-Wait-For "the browser's card is placed" { $null -ne (Card-Rect 'browserDock') }
-Ui-WaitIdle
-Ui-Sync
-if ($null -ne (Card-Rect 'configurationDock')) { Ui-Fail 'a Configuration card for a design without options' }
-Write-Host 'ok   no Configuration card'
-
 Write-Host '--- With options: the Configuration card above the browser''s, the bar in it'
 Start-Bins 'bins'
 Ui-ExpectLog 'Configuration panel: shown' 'the panel shows with the options'
@@ -210,6 +205,17 @@ Ui-Mark
 Ui-Step 'expand the Configuration card'  { Ui-ClickLogged 'Configuration panel chevron' }
 Ui-ExpectNew 'Configuration panel: expanded, remembered' 'expanded, remembered'
 Wait-For 'the heights of the start again' { Heights-Are $config0 $browser0 }
+
+Write-Host '--- Without options: no Configuration card'
+Ui-OpenNext $plain
+Wait-For "the browser's card is placed" {
+  $line = Ui-DesignLines | Where-Object { $_.StartsWith('Floating cards:') } | Select-Object -Last 1
+  "$line".Contains('; browserDock ')
+}
+Ui-WaitIdle
+Ui-Sync
+if ($null -ne (Card-Rect 'configurationDock')) { Ui-Fail 'a Configuration card for a design without options' }
+Write-Host 'ok   no Configuration card'
 Ui-StopApp
 
 Write-Host '--- The Projects card above them: its boundary dragged past the rows moves nothing (mitcad#1152)'

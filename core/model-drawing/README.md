@@ -18,6 +18,8 @@ them out.
 | `edge_break` | Edge break symbols (ISO 13715, mitcad#3793): the leader, the reference line with the symbol's double line and upright line, the sign and one limit or the upper over the lower limit in its corner, whatever the drawing's standard |
 | `tables` | Hole tables and parts lists drawn from their rows |
 | `custom_table` | Custom tables filled in by hand (mitcad#5430): their grid's edges, the cell under a point and the table laid out with thin lines and each cell's text, alignment and style |
+| `inspection` | An inspection report's items (mitcad#6963): balloons (a number in a hexagon on a leader from its annotation), fiducials (a number in a triangle), and an inspection table's cells to fill in as form fields |
+| `pdf_form` | The PDF's form (mitcad#6963): text fields and an unsigned signature field over an inspection table's blank cells |
 | `template` | Sheet templates drawn, with their title blocks' images (mitcad#1625); the built-in ones (`templates/*.json`) and the user's and projects' libraries |
 | `template_import` | A sheet template made from a DWG or DXF drawing of one, or from a template file holding such a drawing in a zip archive (mitcad#3855, Import Template…): the sheet, the frame, the title block's lines, its texts as fixed or linked fields in their cells and the revision table found in the drawing (its own headings and column widths, mitcad#5159); what the template cannot keep listed in words |
 | `sheet` | The sheet's groups, pens (the one table of ISO 128 line widths, also for the application's sheet) and texts that the writers write |

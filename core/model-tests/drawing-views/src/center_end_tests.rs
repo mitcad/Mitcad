@@ -549,7 +549,7 @@ fn a_centerlines_ends_are_points_that_follow_its_reach() {
     assert!(
         broken["error"]
             .as_str()
-            .is_some_and(|e| e.contains("centreline") && e.contains("gone")),
+            .is_some_and(|e| e.contains("centerline") && e.contains("gone")),
         "{broken}"
     );
 }

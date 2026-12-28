@@ -13,7 +13,11 @@
 // opening nothing; with a single click, the click opening it; a right click
 // giving the sketch row's menu; no button's click or right click selecting a
 // row, a click on the name selecting the feature; the buttons off, the rows
-// as before.
+// as before. The sketches' Show eyes (mitcad#7398, GitHub
+// mitcad/Mitcad#2016): one after each button, with the rows' eyes in either
+// place, none beside the list's button, for which their width counts; a
+// click asks for its sketch row's eye and opens, selects and unfolds
+// nothing; a sketch shown elsewhere repaints the eye on the folded row.
 #include "UnitTests.hpp"
 #include "browser/BrowserPanel.hpp"
 #include "browser/BrowserPreferences.hpp"
@@ -26,10 +30,16 @@
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QEvent>
+#include <QImage>
 #include <QMouseEvent>
 #include <QObject>
+#include <QPaintEvent>
+#include <QPixmap>
 #include <QPoint>
 #include <QPointF>
+#include <QRect>
+#include <QRegion>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
@@ -228,6 +238,22 @@ void doubleClick(QTreeWidget* tree, const QPoint& at) {
   sendMouse(tree, QEvent::MouseButtonRelease, at, Qt::LeftButton);
 }
 
+// What of a widget was painted while it is watched.
+class PaintWatch : public QObject {
+public:
+  explicit PaintWatch(QWidget* widget) { widget->installEventFilter(this); }
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (event->type() == QEvent::Paint) {
+      m_painted += static_cast<QPaintEvent*>(event)->region();
+    }
+    return QObject::eventFilter(watched, event);
+  }
+  bool covers(const QRect& rect) const { return QRegion(rect).subtracted(m_painted).isEmpty(); }
+
+private:
+  QRegion m_painted;
+};
+
 // The paths of the selected rows.
 QStringList selectedPaths(QTreeWidget* tree) {
   QStringList paths;
@@ -371,6 +397,69 @@ void panelTests(ChromeStyle style, bool rows, const char* name) {
     CHECK(opened.isEmpty());
     CHECK(selectedPaths(tree) == QStringList({kExtrude1}));
 
+    // The Show eyes (mitcad#7398): one 2 px after each button, before the
+    // next, wherever the rows' own eyes are.
+    CHECK(panel.rowPlaces(kSweep).sketchEyes.isEmpty());
+    panel.setSketchEyes(true);
+    for (const BrowserControlPlace place : {BrowserControlPlace::Right, BrowserControlPlace::Classic}) {
+      panel.setControlPlaces(BrowserControlPlace::Classic, place);
+      QCoreApplication::processEvents();
+      const BrowserPanel::RowPlaces eyed = panel.rowPlaces(kSweep);
+      CHECK(!eyed.sketchList && eyed.sketches.size() == 2 && eyed.sketchEyes.size() == 2);
+      if (eyed.sketches.size() == 2 && eyed.sketchEyes.size() == 2) {
+        CHECK(eyed.sketchEyes.at(0).size() == eyed.sketches.at(0).size());
+        CHECK(eyed.sketchEyes.at(0).left() == eyed.sketches.at(0).right() + 3);
+        CHECK(eyed.sketches.at(1).left() == eyed.sketchEyes.at(0).right() + 3);
+        CHECK(eyed.sketchEyes.at(1).left() == eyed.sketches.at(1).right() + 3);
+      }
+      CHECK(panel.rowPlaces(kFillet).sketchEyes.isEmpty());
+    }
+    // One click asks for the eye of the sketch's row under that feature,
+    // also where a single click opens a sketch from its button; a right
+    // click gives the sketch row's menu. Nothing selected or unfolded.
+    QVector<BrowserNode> eyes;
+    const QMetaObject::Connection eyeing =
+        QObject::connect(&panel, &BrowserPanel::eyeClicked, [&eyes](const BrowserNode& node) { eyes << node; });
+    const QVector<QRect> sweepEyes = panel.rowPlaces(kSweep).sketchEyes;
+    if (sweepEyes.size() == 2) {
+      menus.clear();
+      click(tree, sweepEyes.at(1).center());
+      CHECK(eyes.size() == 1 && eyes.first().type == BrowserNode::Type::Sketch &&
+            eyes.first().uid == QStringLiteral("F5") && eyes.first().feature == QStringLiteral("F8"));
+      click(tree, sweepEyes.at(0).center(), Qt::RightButton);
+      emit tree->customContextMenuRequested(sweepEyes.at(0).center());
+      CHECK(menus.size() == 1 && menus.first().uid == QStringLiteral("F4"));
+    }
+    CHECK(opened.isEmpty());
+    CHECK(selectedPaths(tree) == QStringList({kExtrude1}));
+    CHECK(!rowAt(tree, kSweep)->isExpanded());
+    QObject::disconnect(eyeing);
+    // Sketch1 shown from elsewhere: the eye on the folded row is painted
+    // again, open.
+    const QVector<QRect> extrudeEyes = panel.rowPlaces(kExtrude2).sketchEyes;
+    CHECK(extrudeEyes.size() == 1);
+    if (extrudeEyes.size() == 1) {
+      const QRect eye = extrudeEyes.first();
+      const QImage crossed = tree->viewport()->grab(eye).toImage();
+      const PaintWatch watch(tree->viewport());
+      DocumentSnapshot shown = design();
+      shown.featureShown.insert(QStringLiteral("F1"), true);
+      panel.rebuild(shown, false);
+      QCoreApplication::processEvents();
+      CHECK(watch.covers(eye));
+      CHECK(panel.rowPlaces(kExtrude2).sketchEyes == extrudeEyes);
+      CHECK(tree->viewport()->grab(eye).toImage() != crossed);
+    }
+    // As wide as the buttons alone need: with the eyes the list's button,
+    // without an eye of its own.
+    panel.resize(900 - (tree->viewport()->width() - sweep.sketches.at(1).right()) + 16, 640);
+    QCoreApplication::processEvents();
+    CHECK(panel.rowPlaces(kSweep).sketchList && panel.rowPlaces(kSweep).sketchEyes.isEmpty());
+    panel.setSketchEyes(false);
+    QCoreApplication::processEvents();
+    CHECK(!panel.rowPlaces(kSweep).sketchList && panel.rowPlaces(kSweep).sketches.size() == 2);
+    panel.setSketchEyes(true);
+
     // Narrow: the sweep's row has no room for a button each beside its
     // name: one list button, inside the view, its name still there to
     // click; Extrude3 keeps its one button.
@@ -386,6 +475,7 @@ void panelTests(ChromeStyle style, bool rows, const char* name) {
     }
     const BrowserPanel::RowPlaces narrow3 = panel.rowPlaces(kExtrude3);
     CHECK(narrow3.sketches.size() == 1 && !narrow3.sketchList);
+    CHECK(narrow3.sketchEyes.size() == 1 && narrow3.sketchEyes.first().right() < tree->viewport()->width());
     click(tree, narrow.name.center());
     CHECK(selectedPaths(tree) == QStringList({kSweep}));
 
@@ -395,6 +485,7 @@ void panelTests(ChromeStyle style, bool rows, const char* name) {
     QCoreApplication::processEvents();
     CHECK(panel.rowPlaces(kSweep).sketches.isEmpty());
     CHECK(panel.rowPlaces(kExtrude1).sketches.isEmpty());
+    CHECK(panel.rowPlaces(kExtrude1).sketchEyes.isEmpty()); // on, but only with the buttons
     opened.clear();
     doubleClick(tree, extrude1.sketches.first().center());
     // Where its button was is the row's blank: a double-click there is the

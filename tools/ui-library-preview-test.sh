@@ -18,8 +18,8 @@
 #     only a list of overlays was hidden;
 #   - the box fills it, fitted (its larger side at least 320 pixels);
 #   - the overlays were hidden from the view for it: at least the grid, the
-#     plane and the sketch's circle (their view affinity; shown again after).
-# The picture itself is kept as <work>/preview.png for a look.
+#     plane and the sketch's circle (their view affinity), and the view
+#     shows them as before after it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-library-preview-test.sh
@@ -30,7 +30,7 @@ root=$(cd "$here/.." && pwd)
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-library-preview.XXXXXX")
-trap 'ui_cleanup' EXIT
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/library-preview.mitcad-ui
 "$cli" run "$here/ui-scripts/library-preview.json" --save "$work/library-preview.mitcad" > "$work/cli.log" 2>&1 ||
@@ -59,5 +59,5 @@ wide=$((x1 - x0)) high=$((y1 - y0))
 [ "$wide" -ge 320 ] || [ "$high" -ge 320 ] || ui_fail "the box is not fitted: ${wide} x ${high} pixels of 512 x 512"
 echo "ok   the box fills the preview (${wide} x ${high} pixels)"
 [ "$hidden" -ge 3 ] || ui_fail "only $hidden overlays left out (the grid, the plane and the sketch at least)"
-echo "ok   $hidden overlays left out of it"
+echo "ok   $hidden overlays left out of it, and in the view again after it (compared in the script)"
 ui_finish 'UI library preview'

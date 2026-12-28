@@ -175,6 +175,8 @@ owner_only() {
 UI_SCREEN_HEIGHT=1320
 ui_start_display
 owner_only "Floating" --chrome=floating
-owner_only "Docked" --chrome=docked
+if ui_layout_part docked; then
+  owner_only "Docked" --chrome=docked
+fi
 
 ui_finish "UI cut owner only test"

@@ -330,7 +330,7 @@ fn background_of(value: &Value) -> Result<Background, String> {
         t if t.len() == 7 && t.is_ascii() && t.starts_with('#') => {
             match (hex(&t[1..3]), hex(&t[3..5]), hex(&t[5..7])) {
                 (Some(r), Some(g), Some(b)) => Ok(Background::Color([r, g, b])),
-                _ => Err(format!("background {t} is no colour #rrggbb")),
+                _ => Err(format!("background {t} is no color #rrggbb")),
             }
         }
         _ => Err(

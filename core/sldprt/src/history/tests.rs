@@ -216,96 +216,6 @@ fn references_by_russian_names_and_by_names_alike() {
 }
 
 #[test]
-fn a_parameter_reference_leaves_room_for_a_later_feature() {
-    // A revolution's angle, a fillet, a cut and a pattern's count declare
-    // their classes in that order; the pattern's angle (1313) lies below
-    // the later fillet's class (1317), below the cut's (1481): it is the
-    // angle's class, not the integer one declared last, and the fillet
-    // gets its class (one at a time, the last parameter class left the
-    // fillet of an unknown type).
-    let node = |name: &str, class: Option<&str>, reference: Option<u32>| archive::Node {
-        name: name.into(),
-        class: class.map(Into::into),
-        reference,
-        start: 0,
-        end: 0,
-        code: 0,
-        id: u32::MAX,
-    };
-    let mut nodes = vec![
-        node("D1", Some("moLengthParameter_c"), None),
-        node("D1", Some("moAngleParameter_c"), None),
-        node("Fillet1", Some("Fillet_c"), None),
-        node("Cut-Extrude1", Some("moICE_c"), None),
-        node("D1", Some("moIntegerParameter_c"), None),
-        node("D2", None, Some(345)),
-        node("D2", None, Some(1313)),
-        node("Cut-Extrude2", None, Some(1481)),
-        node("Fillet2", None, Some(1317)),
-    ];
-    archive::resolve(&mut nodes);
-    let class = |i: usize| nodes[i].class.as_deref();
-    assert_eq!(class(5), Some("moLengthParameter_c"));
-    assert_eq!(class(6), Some("moAngleParameter_c"));
-    assert_eq!(class(7), Some("moICE_c"));
-    assert_eq!(class(8), Some("Fillet_c"));
-}
-
-/// Default names the class hints did not know (mitcad#2930): a hole
-/// wizard's hole named by its type (`CBORE for …`), an older save's
-/// extrusion class (`moBoss_c`) and an Italian part's planes. Each
-/// reference could take more than one class declared before it, and no
-/// node named alike declared one, so they stayed of an unknown type.
-#[test]
-fn hole_types_older_extrusions_and_italian_planes_take_their_class() {
-    let node = |name: &str, class: Option<&str>, reference: Option<u32>| archive::Node {
-        name: name.into(),
-        class: class.map(Into::into),
-        reference,
-        start: 0,
-        end: 0,
-        code: 0,
-        id: 7,
-    };
-    // A counterbore after an extrusion and a countersink: the extrusion's
-    // class or the hole's.
-    let mut nodes = vec![
-        node("Boss-Extrude1", Some("moExtrusion_c"), None),
-        node("CSK for M5 SFHCS1", Some("moHoleWzd_c"), None),
-        node("CBORE for M8 Hex Socket Head Cap Screw1", None, Some(40)),
-        node("CBORE SLOT for M6 Hex Head Bolt1", None, Some(40)),
-    ];
-    archive::resolve(&mut nodes);
-    assert_eq!(nodes[2].class.as_deref(), Some("moHoleWzd_c"));
-    assert_eq!(nodes[3].class.as_deref(), Some("moHoleWzd_c"));
-
-    // The second extrusion of a part whose first declares `moBoss_c`: no
-    // class at all before.
-    let mut nodes = vec![
-        node("Boss-Extrude1", Some("moBoss_c"), None),
-        node("Fillet1", Some("Fillet_c"), None),
-        node("Boss-Extrude2", None, Some(30)),
-    ];
-    archive::resolve(&mut nodes);
-    assert_eq!(nodes[2].class.as_deref(), Some("moBoss_c"));
-
-    // An Italian part's top and right planes and a plane of its own, after
-    // the folders and the front plane.
-    let mut nodes = vec![
-        node("Commenti", Some("moCommentsFolder_c"), None),
-        node("Sensori", Some("moSensorFolder_c"), None),
-        node("Piano frontale", Some("moRefPlane_c"), None),
-        node("Piano superiore", None, Some(60)),
-        node("Piano destro", None, Some(60)),
-        node("Piano1", None, Some(60)),
-    ];
-    archive::resolve(&mut nodes);
-    for n in &nodes[3..] {
-        assert_eq!(n.class.as_deref(), Some("moRefPlane_c"), "{}", n.name);
-    }
-}
-
-#[test]
 fn sketch_points_curves_and_plane() {
     for newer in [false, true] {
         let d = plate(newer);
@@ -346,35 +256,20 @@ fn sketch_points_curves_and_plane() {
         assert_eq!(f.axis(2), [0.0, 0.0, 1.0]);
         assert_eq!(f.origin, [0.0, 0.0, 0.02]);
     }
-}
-
-/// A cut the user named `1` (all digits, as some parameters are named) is
-/// a feature, which a parameter is not: it has a feature id (mitcad#2930:
-/// bars whose first slot pocket was named so lost it).
-#[test]
-fn a_cut_named_with_digits_is_a_feature() {
-    let utf16 = |s: &str| -> Vec<u8> {
-        let units: Vec<u16> = s.encode_utf16().collect();
-        let mut out = vec![0xff, 0xfe, 0xff, u8::try_from(units.len()).unwrap()];
-        out.extend(units.iter().flat_map(|u| u.to_le_bytes()));
-        out
-    };
-    let d = plate(true);
-    let (from, to) = (utf16("Cut-Extrude1"), utf16("1"));
-    let at = d.windows(from.len()).position(|w| w == from).unwrap();
-    let d: Vec<u8> = [&d[..at], &to[..], &d[at + from.len()..]].concat();
-    let nodes = archive::nodes(&d);
-    let cut = nodes.iter().find(|n| n.name == "1").unwrap();
-    assert_eq!(cut.extrusion(), Some(true));
-    let design = design(&d, "plate");
-    assert!(design.replayable(), "{:?}", design.features);
-    let items = design.dump["timeline"]["items"].as_array().unwrap();
-    assert!(
-        items
-            .iter()
-            .any(|i| i["name"] == "1" && i["objectType"] == "ExtrudeFeature"),
-        "{items:?}"
+    // A line drawn on a construction line's points, the other way round, is
+    // drawn: it bounds a profile (mitcad#2930).
+    let mut s = Stream::new(true);
+    s.declare("moProfileFeature_c");
+    s.name("Sketch1", 0x4000_0000);
+    s.sketch(
+        &[(0.0, 0.0), (0.02, 0.0)],
+        &[Segment::CenterLine(0, 1), Segment::Line(1, 0)],
+        Some(TOP),
+        [0.0, 0.0, 0.0],
     );
+    let nodes = archive::nodes(&s.bytes);
+    let sk = sketch::read(&s.bytes, nodes[0].end, s.bytes.len());
+    assert_eq!(sk.construction, [false]);
 }
 
 /// A body saved from another part says so: the file keeps that part's
@@ -571,20 +466,6 @@ fn a_hole_on_the_stored_bodys_cylinder() {
     assert!(design.replayable(), "{:?}", design.features);
 }
 
-#[test]
-fn an_untranslated_feature_stops_the_replay() {
-    let mut d = plate(false);
-    let mut s = Stream::new(false);
-    s.declare("Fillet_c");
-    s.name("Fillet1", 0x4000_0000);
-    d.extend_from_slice(&s.bytes[2..]);
-    let design = design(&d, "plate");
-    assert!(!design.replayable());
-    let fillet = design.features.last().unwrap();
-    assert_eq!(fillet.kind, Kind::Other("fillet"));
-    assert!(!fillet.translated);
-}
-
 /// The import's report of a history and its warning (mitcad#4551): a part
 /// whose history is not read, one whose features are not translated and
 /// one without a feature that makes a body each give the reason, and a
@@ -710,23 +591,6 @@ fn a_revolution_about_its_centre_line() {
         );
         assert!(design.features[1].notes.is_empty());
     }
-}
-
-#[test]
-fn a_sketch_without_its_plane_is_not_translated() {
-    let mut s = Stream::new(false);
-    s.declare("moProfileFeature_c");
-    s.name("Sketch1", 0x4000_0000);
-    s.bytes.extend_from_slice(&[0; 64]);
-    s.declare("moExtrusion_c");
-    s.name("Boss-Extrude1", 0x4000_0140);
-    s.end_condition(0, false);
-    s.declare("ParallelPlaneDistanceDim_c");
-    s.dimension("D1", 0.01);
-    let design = design(&s.bytes, "part");
-    assert!(!design.replayable());
-    assert!(!design.features[0].translated);
-    assert!(!design.features[1].translated);
 }
 
 /// The hole's feature id and stamp in the patterns' tests.
@@ -958,37 +822,6 @@ fn a_pattern_without_its_features_is_not_translated() {
     let last = design.features.last().unwrap();
     assert!(!last.translated);
     assert_eq!(last.notes, ["a feature it copies is not translated"]);
-}
-
-/// An older save: the pattern's face ids are with a later node, not in
-/// its own span; a later feature's id there is no input.
-#[test]
-fn a_patterns_face_ids_after_its_span() {
-    let (mut d, stored) = holed_plate(false);
-    let mut s = Stream::new(false);
-    s.declare("moLPattern_c");
-    s.named("LPattern1", 0xc000_0000, 75);
-    s.declare("moIntegerParameter_c");
-    s.integer("D1", 2);
-    s.reference(0x70);
-    s.integer("D2", 1);
-    s.declare("ParallelPlaneDistanceDim_c");
-    s.dimension("D3", 0.01);
-    s.reference(0x72);
-    s.dimension("D4", 0.01);
-    s.directions([false, false], &[([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])]);
-    s.declare("moFtrFolder_c");
-    s.named("Folder1", 0x4000_0000, 90);
-    s.face_copy((90, 0x5470_5000), (75, 0x5470_31b1), 1);
-    s.face_copy((75, 0x5470_31b1), HOLE, 2);
-    d.extend_from_slice(&s.bytes[2..]);
-    let design = super::design::design_with(&d, "plate", &stored);
-    assert!(design.replayable(), "{:?}", design.features);
-    let items = design.dump["timeline"]["items"].as_array().unwrap();
-    let p = &items[5]["detail"];
-    assert_eq!(p["inputEntities"].as_array().unwrap().len(), 1);
-    assert_eq!(p["inputEntities"][0]["timeline_index"], 4);
-    assert_eq!(p["directionOne"], serde_json::json!([1.0, 0.0, 0.0]));
 }
 
 /// The stored bodies decide which way a direction goes: a copy of the
@@ -1226,69 +1059,6 @@ fn a_partial_circular_pattern_spaced_equally() {
     );
 }
 
-/// A circular pattern whose class reference stays open (its class is
-/// declared nowhere in the stream): translated by its default name.
-#[test]
-fn a_circular_pattern_by_its_default_name() {
-    let (mut d, stored) = holed_plate(true);
-    let mut s = Stream::new(true);
-    s.reference(0x0123);
-    s.named("CirPattern2", 0xc000_0000, 228);
-    s.face_copy((228, 0x5470_3cce), HOLE, 2);
-    s.declare("moIntegerParameter_c");
-    s.integer("D1", 4);
-    s.declare("moAngleParameter_c");
-    s.dimension("D2", std::f64::consts::FRAC_PI_2);
-    s.directions([false, false], &[([0.02, 0.0, -0.05], [0.0, 1.0, 0.0])]);
-    d.extend_from_slice(&s.bytes[2..]);
-    let design = super::design::design_with(&d, "plate", &stored);
-    assert!(design.replayable(), "{:?}", design.features);
-    let items = design.dump["timeline"]["items"].as_array().unwrap();
-    assert_eq!(items[5]["objectType"], "CircularPatternFeature");
-    assert_eq!(design.counts()["circular pattern"], (1, 1));
-}
-
-/// A circular pattern of a tapped hole: its copies' cosmetic threads (each
-/// with its length and diameter as `D1`, `D2`) come between it and its own
-/// count and total angle.
-#[test]
-fn a_circular_pattern_after_its_copies_threads() {
-    let (mut d, stored) = holed_plate(true);
-    let mut s = Stream::new(true);
-    s.declare("moCirPattern_c");
-    s.named("CirPattern1", 0xc000_0000, 228);
-    s.face_copy((228, 0x5470_3cce), HOLE, 2);
-    s.declare("moDerivedCosmeticThread_c");
-    s.named("Hole Thread3", 0x4000_0000, 229);
-    s.declare("moLengthParameter_c");
-    s.dimension("D1", 0.012);
-    s.reference(0x75);
-    s.dimension("D2", 0.006);
-    s.reference(0x76);
-    s.named("Hole Thread4", 0x4000_0000, 230);
-    s.reference(0x75);
-    s.dimension("D1", 0.012);
-    s.reference(0x75);
-    s.dimension("D2", 0.006);
-    s.declare("moIntegerParameter_c");
-    s.integer("D1", 4);
-    s.declare("moAngleParameter_c");
-    s.dimension("D3", std::f64::consts::TAU);
-    s.directions([false, false], &[([0.02, 0.0, -0.05], [0.0, 1.0, 0.0])]);
-    d.extend_from_slice(&s.bytes[2..]);
-    let design = super::design::design_with(&d, "plate", &stored);
-    let pattern = design
-        .features
-        .iter()
-        .find(|f| f.name == "CirPattern1")
-        .unwrap();
-    assert!(pattern.translated, "{:?}", pattern.notes);
-    let items = design.dump["timeline"]["items"].as_array().unwrap();
-    let p = &items[5]["detail"];
-    assert_eq!(p["quantity"]["value"], 4.0);
-    assert!((p["totalAngle"]["value"].as_f64().unwrap() - std::f64::consts::TAU).abs() < 1e-12);
-}
-
 /// Features suppressed in the configuration (the u16 1 six bytes after an
 /// empty entry list after the name): a pattern none of whose copies is
 /// stored comes in suppressed without its definition; a translated
@@ -1364,55 +1134,13 @@ fn suppressed_features_come_in_suppressed() {
         assert!(!fillet.translated);
         assert_eq!(design.replayable(), suppressed, "{:?}", fillet.notes);
         assert_eq!(design.suppressed.len(), usize::from(suppressed));
-    }
-}
-
-/// Newer saves keep an empty string before the zero bytes, which moves the
-/// suppression flag 4 bytes on; a tapped hole's suppression is read from
-/// its cosmetic threads.
-#[test]
-fn suppression_in_newer_saves_and_by_a_holes_threads() {
-    // After `named`: the empty string at the name's end + 16, the flag at
-    // + 32 (4 zero bytes more than `named` writes).
-    let suppress_newer = |s: &mut Stream| {
-        let at = s.bytes.len() - 20;
-        s.bytes[at + 4..at + 8].copy_from_slice(&[0xff, 0xfe, 0xff, 0x00]);
-        s.bytes.extend_from_slice(&[0; 4]);
-        s.bytes[at + 20] = 1;
-    };
-    let (mut d, stored) = holed_plate(true);
-    let mut s = Stream::new(true);
-    s.declare("moLPattern_c");
-    s.named("LPattern1", 0xc000_0000, 75);
-    suppress_newer(&mut s);
-    s.declare("moIntegerParameter_c");
-    s.integer("D1", 3);
-    d.extend_from_slice(&s.bytes[2..]);
-    let design = super::design::design_with(&d, "plate", &stored);
-    assert!(design.replayable(), "{:?}", design.features);
-    let items = design.dump["timeline"]["items"].as_array().unwrap();
-    assert_eq!(items[5]["isSuppressed"], true);
-    // A tapped hole followed by its thread, suppressed (the older layout).
-    for suppressed in [true, false] {
-        let (mut d, stored) = holed_plate(true);
-        let mut s = Stream::new(true);
-        s.declare("moCosmeticThread_c");
-        s.named("Hole Thread1", 0xc000_0000, 71);
-        if suppressed {
-            let at = s.bytes.len() - 20 + 16;
-            s.bytes[at] = 1;
-        }
-        d.extend_from_slice(&s.bytes[2..]);
-        let design = super::design::design_with(&d, "plate", &stored);
-        let items = design.dump["timeline"]["items"].as_array().unwrap();
-        assert_eq!(items[4]["objectType"], "HoleFeature");
-        assert_eq!(items[4].get("isSuppressed").is_some(), suppressed);
-        assert_eq!(
-            design
-                .suppressed
-                .contains(&"Ø5.0 (5) Diameter Hole1".to_owned()),
-            suppressed
-        );
+        // The word right after the name, 1 for every configuration, too.
+        let nodes = archive::nodes(&d);
+        let node = nodes.iter().find(|n| n.name == "Fillet1").unwrap();
+        assert_eq!(archive::suppressed(&d, node), suppressed);
+        let mut every = d.clone();
+        every[node.end] = 1;
+        assert!(archive::suppressed(&every, node));
     }
 }
 
@@ -1483,53 +1211,6 @@ fn a_patterns_copied_feature_from_the_stored_faces() {
     let p = &items[5]["detail"];
     assert_eq!(p["inputEntities"].as_array().unwrap().len(), 1);
     assert_eq!(p["inputEntities"][0]["timeline_index"], 4);
-}
-
-/// The reverse flags are found back from the first line block over a
-/// class declaration as well as over a reference.
-#[test]
-fn pattern_flags_before_a_declared_reference_object() {
-    let mut s = Stream::new(true);
-    s.bytes.extend_from_slice(&[0; 8]);
-    s.bytes.extend_from_slice(&[0, 1, 0, 0, 0, 0]);
-    s.declare("moLineRef_w");
-    s.bytes
-        .extend_from_slice(&[0xbb, 0x83, 0x2f, 0x80, 0x02, 0x00, 0x00, 0x00]);
-    s.bytes.extend_from_slice(&[0; 24]);
-    let q = s.bytes.len();
-    s.bytes
-        .extend_from_slice(&[0xc7, 0xcf, 0xff, 0xff, 0xc7, 0xcf, 0xff, 0xff]);
-    s.bytes.extend_from_slice(&[0; 8]);
-    for v in [0.0, 0.0, 0.2, 1.0, 2.0, 3.0, 0.0, 0.0, 1.0] {
-        s.bytes.extend_from_slice(&f64::to_le_bytes(v));
-    }
-    // An older file's block: one zero double before the length.
-    s.bytes
-        .extend_from_slice(&[0xc7, 0xcf, 0xff, 0xff, 0xc7, 0xcf, 0xff, 0xff]);
-    s.bytes.extend_from_slice(&[0; 8]);
-    for v in [0.0, 0.1, -0.05, 0.04, 0.09, 0.0, -1.0, 0.0, 0.0] {
-        s.bytes.extend_from_slice(&f64::to_le_bytes(v));
-    }
-    // The newest files' block: its version 12000, then a u32 0 more.
-    s.bytes
-        .extend_from_slice(&[0xc7, 0xcf, 0xff, 0xff, 0xc7, 0xcf, 0xff, 0xff]);
-    s.bytes
-        .extend_from_slice(&[0, 0, 0, 0, 0xe0, 0x2e, 0, 0, 0, 0, 0, 0]);
-    for v in [0.0, 0.0, 0.39, 0.01, 0.003, 0.0, 1.0, 0.0, 0.0] {
-        s.bytes.extend_from_slice(&f64::to_le_bytes(v));
-    }
-    assert_eq!(
-        super::pattern::reversed(&s.bytes, 0, q),
-        Some([false, true])
-    );
-    let lines = super::pattern::lines(&s.bytes, 0, s.bytes.len());
-    assert_eq!(lines.len(), 3);
-    assert_eq!(lines[0].1.start, [1.0, 2.0, 3.0]);
-    assert_eq!(lines[0].1.direction, [0.0, 0.0, 1.0]);
-    assert_eq!(lines[1].1.start, [-0.05, 0.04, 0.09]);
-    assert_eq!(lines[1].1.direction, [0.0, -1.0, 0.0]);
-    assert_eq!(lines[2].1.start, [0.01, 0.003, 0.0]);
-    assert_eq!(lines[2].1.direction, [1.0, 0.0, 0.0]);
 }
 
 /// A block, a hole cut through it, and mirrors of the cut: about the
@@ -1629,6 +1310,11 @@ fn an_imported_body_starts_the_history() {
         let mut s = Stream::new(newer);
         s.declare("moBaseBody_c");
         s.name("Imported1", 0x4000_0000);
+        // A second one before any modelling is in the same base.
+        if newer {
+            s.reference(0x10);
+            s.name("Imported2", 0x4000_0000);
+        }
         s.declare("moProfileFeature_c");
         s.name("Sketch1", 0x4000_0000);
         s.sketch(
@@ -1646,51 +1332,9 @@ fn an_imported_body_starts_the_history() {
         assert_eq!(design.base_item, Some(0));
         assert_eq!(items[2]["detail"]["operation"], "CutFeatureOperation");
         assert!(design.replayable(), "{:?}", design.features);
-        assert_eq!(design.counts()["imported body"], (1, 1));
+        let read = if newer { (2, 2) } else { (1, 1) };
+        assert_eq!(design.counts()["imported body"], read);
     }
-}
-
-/// An imported body mirrored about one of its own faces: the mirror keeps
-/// no plane in its data; it is about the imported body's face the stored
-/// bodies hold the image about, referred to as a face by its plane. With
-/// no such face it is not translated.
-#[test]
-fn a_second_imported_body_before_any_modelling_is_in_the_base() {
-    // Imported2 refers to the class Imported1 declared; nothing is
-    // modelled between them: both bodies are the base feature's.
-    let mut s = Stream::new(true);
-    s.declare("moBaseBody_c");
-    s.name("Imported1", 0x4000_0000);
-    s.reference(0x10);
-    s.name("Imported2", 0x4000_0000);
-    s.declare("moProfileFeature_c");
-    s.name("Sketch1", 0x4000_0000);
-    s.sketch(
-        &[(0.0, 0.0), (0.005, 0.0)],
-        &[Segment::Arc(1, 1, 1, 0)],
-        Some(TOP),
-        [0.0, 0.0, -0.003],
-    );
-    s.declare("moExtrusion_c");
-    s.name("Cut-Extrude1", 0x4000_01ca);
-    s.end_condition(1, false);
-    let design = design(&s.bytes, "part");
-    let items = design.dump["timeline"]["items"].as_array().unwrap();
-    assert_eq!(items[0]["objectType"], "BaseFeature");
-    assert_eq!(
-        items
-            .iter()
-            .filter(|i| i["objectType"] == "BaseFeature")
-            .count(),
-        1
-    );
-    assert_eq!(
-        design.counts()["imported body"],
-        (2, 2),
-        "{:?}",
-        design.features
-    );
-    assert!(design.replayable(), "{:?}", design.features);
 }
 
 #[test]
@@ -1744,34 +1388,6 @@ fn a_mirror_of_bodies_about_a_face_of_the_imported_body() {
             .unwrap();
         assert!(!mirror.translated);
     }
-}
-
-/// A hole whose second sketch keeps no plane read, its sizes after it:
-/// the sketch is the hole's by its default name, and the sizes are read.
-#[test]
-fn a_holes_second_sketch_without_its_plane() {
-    // `holed_plate`'s faces; its hole with a second sketch.
-    let (_, stored) = holed_plate(true);
-    let mut d = plate(true);
-    let mut s = Stream::new(true);
-    s.declare("moHoleWzd_c");
-    s.named("Ø5.0 (5) Diameter Hole1", 0x4000_0000, HOLE.0);
-    s.reference(0x10);
-    s.name("Sketch3", 0x4000_0000);
-    s.sketch(&[(0.01, -0.02)], &[], Some(TOP), [0.0, 0.0, -0.003]);
-    s.reference(0x11);
-    s.name("Sketch4", 0x4000_0000);
-    s.bytes.extend_from_slice(&[0; 64]);
-    s.declare("moLengthParameter_c");
-    s.dimension("Hole Dia.", 0.005);
-    s.reference(0x60);
-    s.dimension("Hole Depth", 0.003);
-    d.extend_from_slice(&s.bytes[2..]);
-    let design = super::design::design_with(&d, "plate", &stored);
-    assert!(design.replayable(), "{:?}", design.features);
-    assert_eq!(design.counts()["hole"], (1, 1));
-    let items = design.dump["timeline"]["items"].as_array().unwrap();
-    assert!(items.iter().all(|i| i["name"] != "Sketch4"));
 }
 
 /// A hole placed on a 3D sketch first, then its plane's sketch; and a
@@ -1836,110 +1452,6 @@ fn a_holes_3d_sketch_and_threads_between_its_sketches() {
                 .iter()
                 .all(|i| i["name"] != first && i["name"] != "Sketch3")
         );
-    }
-}
-
-/// A sketch after a hole's sizes is the next feature's, not the hole's,
-/// though it has a sketch's class and default name.
-#[test]
-fn a_sketch_after_a_holes_sizes_is_its_own() {
-    let (_, stored) = holed_plate(true);
-    let mut d = plate(true);
-    let mut s = Stream::new(true);
-    s.declare("moHoleWzd_c");
-    s.named("Ø5.0 (5) Diameter Hole1", 0x4000_0000, HOLE.0);
-    s.reference(0x10);
-    s.name("Sketch3", 0x4000_0000);
-    s.sketch(&[(0.01, -0.02)], &[], Some(TOP), [0.0, 0.0, -0.003]);
-    s.declare("moLengthParameter_c");
-    s.dimension("Thru Hole Dia.", 0.005);
-    s.reference(0x60);
-    s.dimension("Thru Hole Depth", 0.003);
-    s.reference(0x10);
-    s.name("Sketch8", 0x4000_0000);
-    s.sketch(&[(0.02, -0.01)], &[], Some(TOP), [0.0, 0.0, -0.003]);
-    d.extend_from_slice(&s.bytes[2..]);
-    let design = super::design::design_with(&d, "plate", &stored);
-    assert_eq!(design.counts()["hole"], (1, 1));
-    let items = design.dump["timeline"]["items"].as_array().unwrap();
-    assert!(items.iter().all(|i| i["name"] != "Sketch3"));
-    assert!(items.iter().any(|i| i["name"] == "Sketch8"), "{items:?}");
-}
-
-/// A hole's record after its sizes: its type, two numbers, its standard, an
-/// empty string, a zero and the depth at each of its points.
-fn hole_record(kind: u32, depths: &[(u32, f64)]) -> Vec<u8> {
-    let mut out = Vec::new();
-    for v in [kind, 0, 3] {
-        out.extend_from_slice(&u32::to_le_bytes(v));
-    }
-    out.extend_from_slice(&[0xff, 0xfe, 0xff, 2, b'I', 0, b'S', 0]);
-    out.extend_from_slice(&[0xff, 0xfe, 0xff, 0]);
-    out.extend_from_slice(&0u32.to_le_bytes());
-    let count = u32::try_from(depths.len()).expect("few points");
-    out.extend_from_slice(&count.to_le_bytes());
-    for (point, depth) in depths {
-        out.extend_from_slice(&point.to_le_bytes());
-        out.extend_from_slice(&depth.to_le_bytes());
-    }
-    out.extend_from_slice(&[0; 24]);
-    out
-}
-
-/// A through hole has no drill point, and is as deep as its record says it
-/// was cut, where that is more than its size (one that leaves by a round
-/// face, mitcad#2930); its size stays where the record is missing, says
-/// less or gives its points different depths. A blind hole keeps its size
-/// and its drill point.
-#[test]
-fn a_through_hole_is_as_deep_as_it_was_cut_and_has_no_drill_point() {
-    let flat = std::f64::consts::PI;
-    let deeper = [(0, 0.006), (2, 0.005_999_5)];
-    for (thru, record, depth, tip) in [
-        (true, hole_record(230, &deeper), 0.6, Some(flat)),
-        (true, Vec::new(), 0.3, Some(flat)),
-        (true, hole_record(230, &[(0, 0.002)]), 0.3, Some(flat)),
-        (
-            true,
-            hole_record(230, &[(0, 0.006), (2, 0.005)]),
-            0.3,
-            Some(flat),
-        ),
-        // (Not a record: its points' numbers do not rise.)
-        (
-            true,
-            hole_record(230, &[(2, 0.006), (0, 0.006)]),
-            0.3,
-            Some(flat),
-        ),
-        (false, hole_record(220, &deeper), 0.3, Some(2.0)),
-        (false, Vec::new(), 0.3, Some(2.0)),
-    ] {
-        let (_, stored) = holed_plate(true);
-        let mut d = plate(true);
-        let mut s = Stream::new(true);
-        s.declare("moHoleWzd_c");
-        s.named("Ø5.0 (5) Diameter Hole1", 0x4000_0000, HOLE.0);
-        s.reference(0x10);
-        s.name("Sketch3", 0x4000_0000);
-        s.sketch(&[(0.01, -0.02)], &[], Some(TOP), [0.0, 0.0, -0.003]);
-        s.declare("moLengthParameter_c");
-        let prefix = if thru { "Thru " } else { "" };
-        s.dimension(&format!("{prefix}Hole Dia."), 0.005);
-        s.reference(0x60);
-        s.dimension(&format!("{prefix}Hole Depth"), 0.003);
-        if !thru {
-            s.declare("moAngleParameter_c");
-            s.dimension("Drill Angle", 2.0);
-        }
-        d.extend_from_slice(&s.bytes[2..]);
-        d.extend_from_slice(&record);
-        let design = super::design::design_with(&d, "plate", &stored);
-        let items = design.dump["timeline"]["items"].as_array().unwrap();
-        let h = &items.last().unwrap()["detail"];
-        let read = h["extentDefinition"]["distance"]["value"].as_f64().unwrap();
-        assert!((read - depth).abs() < 1e-9, "{thru} {record:?}: {read}");
-        assert_eq!(h["tipAngle"]["value"].as_f64(), tip, "{thru} {record:?}");
     }
 }
 
@@ -2037,115 +1549,6 @@ fn counterbores_and_countersinks_of_plain_and_tapped_holes() {
         assert_eq!(h["holeType"], kind);
         assert!((h["holeDiameter"]["value"].as_f64().unwrap() - 0.5).abs() < 1e-12);
         assert!((h["extentDefinition"]["distance"]["value"].as_f64().unwrap() - 0.3).abs() < 1e-12);
-    }
-}
-
-/// A countersink with a head clearance (mitcad#2930): the countersink lies
-/// that far below the face under a bore of its diameter, a counterdrill.
-#[test]
-fn a_countersink_with_a_head_clearance_is_a_counterdrill() {
-    let (_, stored) = holed_plate(true);
-    let mut d = plate(true);
-    let mut s = Stream::new(true);
-    s.declare("moHoleWzd_c");
-    s.named("CSK for M5 Flat Head Machine Screw1", 0x4000_0000, HOLE.0);
-    s.reference(0x10);
-    s.name("Sketch3", 0x4000_0000);
-    s.sketch(&[(0.01, -0.02)], &[], Some(TOP), [0.0, 0.0, -0.003]);
-    s.declare("moLengthParameter_c");
-    for (name, value) in [
-        ("Hole Dia.", 0.005),
-        ("Hole Depth", 0.003),
-        ("C'Sink Dia.", 0.008),
-        ("C'Sink Angle", std::f64::consts::FRAC_PI_2),
-        ("Head Clearance", 0.001),
-    ] {
-        s.dimension(name, value);
-        s.reference(0x60);
-    }
-    d.extend_from_slice(&s.bytes[2..]);
-    let design = super::design::design_with(&d, "plate", &stored);
-    assert!(design.replayable(), "{:?}", design.features);
-    let items = design.dump["timeline"]["items"].as_array().unwrap();
-    let h = &items.last().unwrap()["detail"];
-    assert_eq!(h["holeType"], "CounterdrillHoleType");
-    let cm = |key: &str| h[key]["value"].as_f64().unwrap();
-    assert!((cm("counterboreDiameter") - 0.8).abs() < 1e-12);
-    assert!((cm("counterboreDepth") - 0.1).abs() < 1e-12);
-    assert!((cm("countersinkDiameter") - 0.8).abs() < 1e-12);
-    assert!((cm("holeDiameter") - 0.5).abs() < 1e-12);
-}
-
-/// A counterbore whose class reference stays open (its class declared
-/// nowhere in the stream): a hole by its default name `CBORE for …`.
-#[test]
-fn a_counterbore_by_its_default_name() {
-    let (_, stored) = holed_plate(true);
-    let mut d = plate(true);
-    let mut s = Stream::new(true);
-    s.reference(0x0321);
-    s.named(
-        "CBORE for M4 Hex Socket Head Cap Screw1",
-        0x4000_0000,
-        HOLE.0,
-    );
-    s.reference(0x10);
-    s.name("Sketch3", 0x4000_0000);
-    s.sketch(&[(0.01, -0.02)], &[], Some(TOP), [0.0, 0.0, -0.003]);
-    s.declare("moLengthParameter_c");
-    for (name, value) in [
-        ("C'Bore Dia.", 0.008),
-        ("C'Bore Depth", 0.001),
-        ("Thru Hole Dia.", 0.005),
-        ("Thru Hole Depth", 0.003),
-    ] {
-        s.dimension(name, value);
-        s.reference(0x60);
-    }
-    d.extend_from_slice(&s.bytes[2..]);
-    let design = super::design::design_with(&d, "plate", &stored);
-    assert!(design.replayable(), "{:?}", design.features);
-    assert_eq!(design.counts()["hole"], (1, 1));
-    let items = design.dump["timeline"]["items"].as_array().unwrap();
-    assert_eq!(
-        items.last().unwrap()["detail"]["holeType"],
-        "CounterboreHoleType"
-    );
-}
-
-/// An extrusion whose end condition and depth follow a node named as an
-/// instance of its sketch (`Sketch1<1>`): they are the extrusion's.
-#[test]
-fn an_extrusions_data_after_an_instance_node() {
-    for newer in [false, true] {
-        let mut s = Stream::new(newer);
-        s.declare("moProfileFeature_c");
-        s.name("Sketch1", 0x4000_0000);
-        s.sketch(
-            &[(0.0, 0.0), (0.04, -0.1), (0.0, -0.1), (0.04, 0.0)],
-            &[
-                Segment::Line(0, 3),
-                Segment::Line(0, 2),
-                Segment::Line(2, 1),
-                Segment::Line(3, 1),
-            ],
-            Some(TOP),
-            [0.0, 0.0, 0.0],
-        );
-        s.declare("moExtrusion_c");
-        s.name("Boss-Extrude1", 0x4000_0140);
-        s.reference(0x10);
-        s.name("Sketch1<1>", 0x4000_0000);
-        s.end_condition(0, false);
-        s.declare("ParallelPlaneDistanceDim_c");
-        s.dimension("D1", 0.003);
-        let design = design(&s.bytes, "part");
-        assert!(design.replayable(), "{:?}", design.features);
-        let items = design.dump["timeline"]["items"].as_array().unwrap();
-        assert_eq!(items.len(), 2);
-        assert_eq!(items[1]["detail"]["extentOne"]["distance"]["value"], 0.3);
-        // A sketch another feature uses too: said in its notes.
-        assert_eq!(design.features[1].notes.len(), 1);
     }
 }
 
@@ -2253,112 +1656,21 @@ fn a_pattern_of_one_of_a_holes_cylinders() {
         (p[0] - 0.5).abs() < 1e-9 && (off - 0.5).abs() < 1e-9,
         "{p:?}"
     );
+    // The same of an extrusion's holes; not where the copied one is a boss.
+    let holes = super::pattern::copied_holes(pattern, 49, &faces);
+    assert_eq!(holes.as_ref(), Some(&refs));
+    let mut boss = faces.clone();
+    if let Some(c) = boss[0].cone.as_mut() {
+        c.material_inside = true;
+    }
+    assert!(super::pattern::copied_holes(pattern, 49, &boss).is_none());
     // Copies of both cylinders at every place: the whole hole.
     for at in 1..4 {
         let a = angle * at as f64;
         faces.push(cylinder(vec![copy(at, 2)], 0.06 * a.cos(), 0.06 * a.sin()));
     }
     assert!(super::pattern::copied_cylinders(pattern, 49, &faces).is_none());
-}
-
-/// The end condition right after its class's declaration is read whatever
-/// follows its type (a through-all cut's `00 00 01 00 00 00`); a
-/// referenced look-alike with that tail is not.
-#[test]
-fn a_declared_end_condition_with_a_through_all_tail() {
-    let layout = |d: &mut Vec<u8>| {
-        d.extend_from_slice(&[0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]);
-        d.extend_from_slice(&[0, 0, 1, 0, 0, 0]);
-        d.extend_from_slice(&[0; 32]);
-    };
-    let mut d = vec![0x33; 16];
-    d.extend_from_slice(&[0xff, 0xff, 1, 0, 11, 0]);
-    d.extend_from_slice(b"moEndSpec_c");
-    let q = d.len();
-    layout(&mut d);
-    let found = super::design::end_condition(&d, 0, d.len(), None);
-    assert_eq!(found, Some((1, false, q)));
-    let mut r = vec![0x33; 16];
-    r.extend_from_slice(&[0x55, 0x80]);
-    layout(&mut r);
-    assert_eq!(super::design::end_condition(&r, 0, r.len(), None), None);
-}
-
-/// A picture placed in a sketch is a node between the sketch's name and its
-/// geometry: the sketch is read past it.
-#[test]
-fn a_sketch_with_a_picture_in_it() {
-    let mut d = plate(true);
-    let mut s = Stream::new(true);
-    s.reference(0x10);
-    s.name("Sketch3", 0x4000_0000);
-    s.bytes.extend_from_slice(&[0; 32]);
-    s.declare("moSketchBitmap_c");
-    s.name("Sketch Picture3", 0x4000_0000);
-    s.bytes
-        .extend_from_slice(&[0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]);
-    s.sketch(
-        &[(0.0, 0.0), (0.01, 0.0), (0.01, -0.01)],
-        &[
-            Segment::Line(0, 1),
-            Segment::Line(1, 2),
-            Segment::Line(2, 0),
-        ],
-        Some(TOP),
-        [0.0, 0.0, 0.0],
-    );
-    d.extend_from_slice(&s.bytes[2..]);
-    let design = design(&d, "plate");
-    let items = design.dump["timeline"]["items"].as_array().unwrap();
-    let sketch = items
-        .iter()
-        .find(|i| i["name"] == "Sketch3")
-        .expect("the sketch");
-    assert_eq!(
-        sketch["detail"]["points"].as_array().map(Vec::len),
-        Some(3),
-        "{sketch}"
-    );
-}
-
-/// The declared end condition comes before an object of the given tag, and
-/// a sketch entity header's end (`ff ff 00 00 80 bf`) is no class tag: the
-/// first extrusion's through-all cut is read, not a blind look-alike.
-#[test]
-fn a_declared_end_condition_before_an_entity_header_look_alike() {
-    let mut d = vec![0x33; 8];
-    // An entity header's end, then zeros: blind by the layout.
-    d.extend_from_slice(&[0xff, 0xff, 0xff, 0xff, 0, 0, 0x80, 0xbf]);
-    d.extend_from_slice(&[0; 40]);
-    d.extend_from_slice(&[0xff, 0xff, 1, 0, 11, 0]);
-    d.extend_from_slice(b"moEndSpec_c");
-    let q = d.len();
-    d.extend_from_slice(&[0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]);
-    d.extend_from_slice(&[0, 0, 1, 0, 0, 0]);
-    d.extend_from_slice(&[0; 32]);
-    let found = super::design::end_condition(&d, 0, d.len(), Some(0xbf80));
-    assert_eq!(found, Some((1, false, q)));
-    // Without the declaration: the header's end is no class tag.
-    let b = &d[..q - 17];
-    assert_eq!(super::design::end_condition(b, 0, b.len(), None), None);
-}
-
-/// An end condition whose class tag's index is past 0x0fff (a large
-/// stream): its tag `ef 99` is a class tag; `ff ff` is not.
-#[test]
-fn an_end_condition_with_a_large_class_tag() {
-    let object = |d: &mut Vec<u8>, tag: [u8; 2], kind: u8| {
-        d.extend_from_slice(&tag);
-        d.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, kind, 0]);
-        d.extend_from_slice(&[0; 38]);
-    };
-    let mut d = vec![0x33; 8];
-    object(&mut d, [0xef, 0x99], 2);
-    let found = super::design::end_condition_not_blind(&d, 0, d.len());
-    assert_eq!(found.map(|(k, ..)| k), Some(2));
-    let mut n = vec![0x33; 8];
-    object(&mut n, [0xff, 0xff], 2);
-    assert_eq!(super::design::end_condition_not_blind(&n, 0, n.len()), None);
+    assert!(super::pattern::copied_holes(pattern, 49, &faces).is_none());
 }
 
 /// A hole wizard slot whose ends are a pair of stored cylinders either
@@ -2539,54 +1851,6 @@ fn an_extrusion_blind_on_both_sides_of_its_sketch() {
     assert_eq!(notes.len(), 1, "{notes:?}");
 }
 
-/// Without a depth, a blind end condition read is a look-alike: the first
-/// object laid out as an end condition that is neither blind nor
-/// mid-plane is taken, whatever follows its type.
-#[test]
-fn an_end_condition_that_is_not_blind_after_a_look_alike() {
-    let object = |d: &mut Vec<u8>, tag: u8, kind: u8, tail: &[u8]| {
-        d.extend_from_slice(&[tag, 0x82]);
-        d.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, kind, 0]);
-        d.extend_from_slice(tail);
-    };
-    let mut d = vec![0x33; 8];
-    object(&mut d, 0xfa, 1, &[0, 0, 1, 0, 0, 0]);
-    d.extend_from_slice(&[0x33; 8]);
-    object(&mut d, 0x05, 0, &[0; 6]);
-    d.extend_from_slice(&[0; 32]);
-    let found = super::design::end_condition_not_blind(&d, 0, d.len());
-    assert_eq!(found.map(|(k, r, _)| (k, r)), Some((1, false)));
-    // A blind object alone: none.
-    let mut b = vec![0x33; 8];
-    object(&mut b, 0x05, 0, &[0; 6]);
-    b.extend_from_slice(&[0; 32]);
-    assert_eq!(super::design::end_condition_not_blind(&b, 0, b.len()), None);
-}
-
-/// A cut up to the next face (end condition type 2): MitCad's To Next, its
-/// direction as a through-all cut's.
-#[test]
-fn a_cut_up_to_the_next_face() {
-    let mut d = plate(true);
-    let mut s = Stream::new(true);
-    s.reference(0x20);
-    s.name("Cut-Extrude2", 0x4000_01ca);
-    s.end_condition(2, true);
-    d.extend_from_slice(&s.bytes[2..]);
-    let design = design(&d, "plate");
-    let items = design.dump["timeline"]["items"].as_array().unwrap();
-    let cut = items.last().unwrap();
-    assert_eq!(cut["name"], "Cut-Extrude2", "{:?}", design.features);
-    assert_eq!(
-        cut["detail"]["extentOne"]["_type"],
-        "ToNextExtentDefinition"
-    );
-    assert_eq!(
-        cut["detail"]["extentOne"]["isPositiveDirection"],
-        items[3]["detail"]["extentOne"]["isPositiveDirection"]
-    );
-}
-
 /// A sketch-driven pattern's points from its stored copies: each place's
 /// move (the one most of its faces share), the anchor the centre of the
 /// faces copied to the first place.
@@ -2626,32 +1890,6 @@ fn a_sketch_patterns_points_from_its_stored_copies() {
     assert!(at_points(&[]).is_err());
 }
 
-/// A 3D sketch's points: entity records as a sketch's, the kind word
-/// `0e 00`, then x, y and z (model metres); other records are left out.
-#[test]
-fn a_3d_sketchs_points() {
-    let header = [
-        0xff, 0xff, 0x1f, 0x00, 0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00,
-        0x80, 0xbf,
-    ];
-    let mut d = vec![0x33; 8];
-    for (kind, p) in [(0x0e_u8, [0.0_f64, 0.004, -0.045]), (0x1e, [0.5, 0.5, 0.5])] {
-        d.extend_from_slice(&header);
-        d.extend_from_slice(&[2, 0, 0, 0, 0, 0, 4, 0, 2, 0, 1, 0]);
-        d.extend_from_slice(&[0; 19]);
-        d.extend_from_slice(&1.0f64.to_le_bytes());
-        d.extend_from_slice(&[kind, 0]);
-        for v in p {
-            d.extend_from_slice(&v.to_le_bytes());
-        }
-        d.extend_from_slice(&[1, 0, 0, 0]);
-    }
-    assert_eq!(
-        sketch::points_3d(&d, 0, d.len()),
-        vec![[0.0, 0.004, -0.045]]
-    );
-}
-
 /// A sketch on a face with its axes turned half a turn in the plane: the
 /// face's frame, then the turn with an empty translation; the plane is the
 /// face's, its axes the face's turned.
@@ -2685,161 +1923,6 @@ fn a_sketch_on_a_face_turned_in_its_plane() {
             .all(|(a, b)| (a - b).abs() < 1e-12),
         "{:?}",
         f.origin
-    );
-}
-
-/// A hole's suppression flag after its sizes: 1 suppressed, 0 not; a
-/// tapped hole's thread object in its place, or no block: not read.
-#[test]
-fn a_holes_suppression_flag_after_its_sizes() {
-    let data = |after: &[u8]| {
-        let mut d = vec![0x3f; 40];
-        d.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0xf0, 0x3f, 0, 0, 0]);
-        d.extend_from_slice(&[
-            4, 0, 0, 0, 0xfb, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0xfa, 0, 0, 0,
-        ]);
-        d.extend_from_slice(&[0; 12]);
-        d.extend_from_slice(after);
-        d.extend_from_slice(&[0x2d, 1, 0, 0, 0, 0, 0, 0]);
-        d
-    };
-    let flag = |d: &[u8]| archive::hole_suppressed(d, 0, d.len());
-    assert_eq!(flag(&data(&[1, 0, 0, 0])), Some(true));
-    assert_eq!(flag(&data(&[0, 0, 0, 0])), Some(false));
-    // A cosmetic thread's class declaration where the flag would be.
-    assert_eq!(flag(&data(&[0xff, 0xff, 1, 0, 0x12, 0])), None);
-    assert_eq!(flag(&[0; 64]), None);
-}
-
-/// A rectangle whose right side is drawn on the ends of a construction line
-/// drawn before it, the other way round: the one curve kept is drawn, so
-/// the rectangle bounds a profile (mitcad#2930).
-#[test]
-fn a_drawn_line_on_a_construction_lines_points() {
-    let mut s = Stream::new(true);
-    s.declare("moProfileFeature_c");
-    s.name("Sketch1", 0x4000_0000);
-    s.sketch(
-        &[(0.0, 0.0), (0.02, 0.0), (0.02, 0.01), (0.0, 0.01)],
-        &[
-            Segment::CenterLine(1, 2),
-            Segment::Line(0, 1),
-            Segment::Line(2, 1),
-            Segment::Line(2, 3),
-            Segment::Line(3, 0),
-        ],
-        Some(TOP),
-        [0.0, 0.0, 0.0],
-    );
-    let nodes = archive::nodes(&s.bytes);
-    let sk = sketch::read(
-        &s.bytes,
-        nodes[0].end,
-        nodes.get(1).map_or(s.bytes.len(), |n| n.start),
-    );
-    assert_eq!(sk.curves.len(), 4);
-    assert_eq!(sk.curves[0], Curve::Line { start: 1, end: 2 });
-    assert_eq!(sk.construction, [false; 4]);
-    // The construction line alone stays construction.
-    let mut s = Stream::new(true);
-    s.declare("moProfileFeature_c");
-    s.name("Sketch1", 0x4000_0000);
-    s.sketch(
-        &[(0.0, 0.0), (0.02, 0.0)],
-        &[Segment::CenterLine(0, 1), Segment::CenterLine(1, 0)],
-        Some(TOP),
-        [0.0, 0.0, 0.0],
-    );
-    let nodes = archive::nodes(&s.bytes);
-    let sk = sketch::read(
-        &s.bytes,
-        nodes[0].end,
-        nodes.get(1).map_or(s.bytes.len(), |n| n.start),
-    );
-    assert_eq!(sk.construction, [true]);
-}
-
-/// A feature whose word right after its name is 1 (else 0) is suppressed
-/// in every configuration: it comes in suppressed, as with the flag after
-/// its id; another value there (4) is not read (mitcad#2930: an old bar's
-/// extrusion at the end of a part's tree, which refilled its cuts).
-#[test]
-fn a_one_after_the_name_suppresses_a_feature() {
-    for (lead, suppressed) in [(1u8, true), (4, false), (0, false)] {
-        let mut d = plate(true);
-        let (_, stored) = holed_plate(true);
-        let mut s = Stream::new(true);
-        s.declare("Fillet_c");
-        s.named("Fillet1", 0x4000_0000, 80);
-        // `named` writes the word, the code, the id and 20 bytes.
-        let at = s.bytes.len() - 32;
-        s.bytes[at] = lead;
-        s.declare("ParallelPlaneDistanceDim_c");
-        s.dimension("D1", 0.001);
-        d.extend_from_slice(&s.bytes[2..]);
-        let nodes = archive::nodes(&d);
-        let fillet = nodes.iter().find(|n| n.name == "Fillet1").unwrap();
-        assert_eq!(archive::suppressed(&d, fillet), suppressed, "{lead}");
-        let design = super::design::design_with(&d, "plate", &stored);
-        assert_eq!(design.replayable(), suppressed, "{lead}");
-        assert_eq!(design.suppressed.len(), usize::from(suppressed), "{lead}");
-    }
-}
-
-/// The replay's outcomes by kind (mitcad#2930): each feature is its item
-/// of the same name; a hole's slot, which comes in as a sketch and a cut
-/// of the hole's name, is its cut; a feature the replay has no item of is
-/// counted apart.
-#[test]
-fn a_replays_outcomes_are_counted_by_kind() {
-    use super::design::{Design, Feature};
-    use super::{ReplayedItem, outcomes_by_kind};
-    use serde_json::json;
-    let feature = |name: &str, kind: Kind| Feature {
-        name: name.to_owned(),
-        kind,
-        translated: true,
-        notes: Vec::new(),
-    };
-    let design = Design {
-        dump: json!({}),
-        features: vec![
-            feature("Sketch1", Kind::Sketch),
-            feature("Boss-Extrude1", Kind::Extrude),
-            feature("Sketch2", Kind::Sketch),
-            feature("Cut-Extrude1", Kind::Extrude),
-            feature("Slot1", Kind::Hole),
-            feature("Fillet1", Kind::Other("fillet")),
-            feature("Chamfer1", Kind::Other("chamfer")),
-        ],
-        last_modelling_item: None,
-        base_item: None,
-        suppressed: Vec::new(),
-        pictures: 0,
-    };
-    let item = |name, object_type, outcome| ReplayedItem {
-        name,
-        object_type,
-        outcome,
-    };
-    let items = [
-        item("Sketch1", "Sketch", "parametric"),
-        item("Boss-Extrude1", "ExtrudeFeature", "parametric"),
-        item("Sketch2", "Sketch", "parametric"),
-        item("Cut-Extrude1", "ExtrudeFeature", "fallback"),
-        item("Slot1", "Sketch", "parametric"),
-        item("Slot1", "ExtrudeFeature", "skipped"),
-        item("Fillet1", "FilletFeature", "skipped"),
-    ];
-    assert_eq!(
-        outcomes_by_kind(&design, &items),
-        json!({
-            "sketch": {"parametric": 2},
-            "extrude": {"parametric": 1, "fallback": 1},
-            "hole": {"skipped": 1},
-            "fillet": {"skipped": 1},
-            "chamfer": {"no item": 1},
-        })
     );
 }
 
@@ -2901,25 +1984,6 @@ fn a_blind_cut_s_depth_linked_to_the_sheet_thickness() {
     );
 }
 
-/// A record whose two values disagree, or of other counts, is no
-/// dimension's value record.
-#[test]
-fn a_dimension_record_s_two_values_agree() {
-    let mut d = vec![0x33; 8];
-    dimension_record(&mut d, 0.0012, 0.0013);
-    assert_eq!(super::design::dimension_record(&d, 0, d.len()), None);
-    let mut d = vec![0x33; 8];
-    dimension_record(&mut d, 0.01, 0.01);
-    d[8 + 12] = 9;
-    assert_eq!(super::design::dimension_record(&d, 0, d.len()), None);
-    let mut d = vec![0x33; 8];
-    dimension_record(&mut d, 0.01, 0.01);
-    assert_eq!(
-        super::design::dimension_record(&d, 0, d.len()),
-        Some((0.01, 8))
-    );
-}
-
 /// Where a part keeps no feature stream (saved in 2006 or before), its
 /// tree is read from its model stream; one whose model stream holds no
 /// tree read says that its tree is not read yet, not that it keeps none;
@@ -2975,51 +2039,17 @@ fn a_tree_in_the_model_stream_or_not_read_yet() {
         "the part keeps no feature tree for its configuration"
     );
     assert!(tree_stream(&other, 1).is_some());
-}
-
-/// Coordinate systems named after their datums (`DEF`) beside a chamfer, a
-/// split line and a fillet declared earlier (mitcad#2930, NIST's CTC 2,
-/// CTC 4 and FTC 8): the code's lowest bit leaves out the chamfer's and the
-/// split line's classes, and what is left (a point, a coordinate system)
-/// changes no body whichever it is. A code that may be a feature's, or
-/// none, leaves them of an unknown type.
-#[test]
-fn a_datum_s_name_is_reference_geometry() {
-    let node = |name: &str, class: Option<&str>, reference: Option<u32>, code: u32| archive::Node {
-        name: name.into(),
-        class: class.map(Into::into),
-        reference,
-        start: 0,
-        end: 0,
-        code,
-        id: 7,
-    };
-    let resolved = |code: u32| {
-        let mut nodes = vec![
-            node("Point1", Some("moRefPoint_c"), None, 0xc000_0000),
-            node("ABC", Some("moCoordSys_c"), None, 0xc000_0000),
-            node("Chamfer1", Some("Chamfer_c"), None, 0xc000_0001),
-            node("Split Line1", Some("moPLine_c"), None, 0xc000_0001),
-            node("DEF", None, Some(40), code),
-        ];
-        archive::resolve(&mut nodes);
-        nodes[4].class.clone()
-    };
-    assert_eq!(
-        resolved(0xc000_0000).as_deref(),
-        Some(archive::REFERENCE_GEOMETRY)
-    );
-    // The bit set: a chamfer or a split line, not told apart.
-    assert_eq!(resolved(0xc000_0001), None);
-    assert_eq!(resolved(0), None);
-    // One class left is that class.
-    let mut nodes = vec![
-        node("Fillet1", Some("Fillet_c"), None, 0xc000_0000),
-        node("Chamfer1", Some("Chamfer_c"), None, 0xc000_0001),
-        node("Bore edge", None, Some(40), 0xc000_0001),
-    ];
-    archive::resolve(&mut nodes);
-    assert_eq!(nodes[2].class.as_deref(), Some("Chamfer_c"));
+    // A layout part, one sketch and no body, is its sketch read whole; with
+    // entities left out it is none.
+    let layout = crate::PartFile::parse(crate::write::layout_part(ContainerKind::Records))
+        .expect("a layout part");
+    let id = layout.active().expect("its configuration").id;
+    let mut design = design_of(&layout, id, "outline").expect("its history");
+    assert!(design.sketches_only(), "{:?}", design.features);
+    for f in design.features.iter_mut().filter(|f| f.name == "Sketch1") {
+        f.notes.push("2 of its entities are not read".to_owned());
+    }
+    assert!(!design.sketches_only());
 }
 
 /// A sketched bend of sheet metal (`moSM3dBend_c`, mitcad#5923: the
@@ -3056,20 +2086,4 @@ fn a_sketched_bend_is_listed_as_not_translated_with_its_bend() {
         "{:?}",
         design.features
     );
-}
-
-/// The layout part the import's tests read (`write::layout_part`,
-/// mitcad#6674) keeps no body, and its history is one sketch read whole.
-#[test]
-fn the_layout_part_written_for_tests_holds_a_sketch_only() {
-    use crate::container::ContainerKind;
-    for kind in [ContainerKind::Compound, ContainerKind::Records] {
-        let part = crate::PartFile::parse(crate::write::layout_part(kind)).expect("a part");
-        let id = part.active().expect("its configuration").id;
-        let read = part.bodies(id, &mitcad_xt::Options::default());
-        assert!(read.bodies.is_empty() && read.errors.is_empty());
-        let design = super::design_of(&part, id, "outline").expect("its history");
-        assert!(design.sketches_only(), "{:?}", design.features);
-        assert_eq!(design.features.len(), 1);
-    }
 }

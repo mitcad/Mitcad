@@ -32,7 +32,7 @@ $env:MITCAD_TEST_WORK = $Out
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/cube-place.mitcad-ui'
 Ui-StartApp 'cube-place' @('--ui=qt', '--no-mcp', '--chrome=floating')
 $null = $script:UiProcess.Handle
-if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail 'cube place driver timed out (Floating)' }
+if (-not $script:UiProcess.WaitForExit(190000)) { Ui-Fail 'cube place driver timed out (Floating)' }
 $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "cube place driver failed (exit code $exitCode, Floating)"
@@ -53,7 +53,7 @@ Ui-StopApp
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/cube-place-docked.mitcad-ui'
 Ui-StartApp 'cube-place-docked' @('--ui=qt', '--no-mcp', '--chrome=docked')
 $null = $script:UiProcess.Handle
-if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail 'cube place driver timed out (Docked)' }
+if (-not $script:UiProcess.WaitForExit(190000)) { Ui-Fail 'cube place driver timed out (Docked)' }
 $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "cube place driver failed (exit code $exitCode, Docked)"
@@ -72,7 +72,7 @@ if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design for the keys was not made' }
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/cube-place-keys.mitcad-ui'
 Ui-StartApp 'cube-place-keys' @('--ui=qt', '--no-mcp', '--chrome=floating', '--open', $design)
 $null = $script:UiProcess.Handle
-if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail 'cube place driver timed out (keys)' }
+if (-not $script:UiProcess.WaitForExit(190000)) { Ui-Fail 'cube place driver timed out (keys)' }
 $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "cube place driver failed (exit code $exitCode, keys)"

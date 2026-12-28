@@ -3,16 +3,16 @@
 # check-all sources: app/commands/HoleCommands.cpp core/model/src/features/hole.rs
 # check-all sources: core/model/src/features/thread.rs geometry/src/thread.cpp tools/cli
 # A tapped hole's thread depth of its own and a modelled thread's fade
-# (mitcad#3136), through the real UI on designs mitcad-cli makes: a
-# 60 x 40 x 20 block (Sketch1 F1, Extrude1 F2) with an M6x1 tapped hole
-# drilled 15 deep under a 90-degree countersink (Hole1 F3), and a rod 6
-# across and 30 long with a modelled M6x1 thread 15 long from its top end
-# (Thread1 F3):
-#   1. The hole's thread stored 8 long from 1 below the wall's start (a
-#      partial span, as an import writes it): Hole1 opens for editing with
+# (mitcad#3136), through the real UI on one design mitcad-cli makes: two
+# 60 x 40 x 20 blocks side by side, each with an M6x1 tapped hole drilled 15
+# deep under a 90-degree countersink (Hole1 F3 in F2.b0, Hole2 F6 in F5.b0),
+# and a rod 6 across and 30 long with a modelled M6x1 thread 15 long from
+# its top end (Thread1 F9):
+#   1. Hole1's thread stored 8 long from 1 below the wall's start (a
+#      partial span, as an import writes it): it opens for editing with
 #      Thread Depth and Thread Offset shown; the drill's Depth typed 16 and
 #      OK; saved, the thread keeps its 8 and its 1 and the drill is 16 deep.
-#   2. The hole threaded over its whole wall: Hole1 edited, Full Wall off,
+#   2. Hole2, threaded over its whole wall: edited, Full Wall off,
 #      Thread Depth 10, Modeled and Fade Out on: OK and saved, the drill
 #      still 15 deep, the thread 10 long, modelled, with a fade of 2.5
 #      pitches. Edited again, Fade Size Custom and Fade Length 3 (the wall
@@ -20,7 +20,7 @@
 #      saved with the fade's length.
 #   3. Thread1 edited, Fade Out on: OK and saved with a fade at its end
 #      inside the face.
-# Every saved design builds again when mitcad-cli opens it.
+# The design builds again after each save when mitcad-cli opens it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-thread-depth-fade-test.sh
@@ -34,49 +34,50 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-thread-depth-fade.XXXXXX")
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 
-# block_with thread: the block and Hole1, its thread with `thread`'s
-# fields (a JSON object's inside).
-block_with() {
+# block x sketch extrude thread: a block at x and its hole, `sketch` and
+# `extrude` their features' uids, the thread with `thread`'s fields (a JSON
+# object's inside).
+block() {
   cat << EOF
-[
   {"cmd": "sketch.create"},
-  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 60, "height": 40},
-  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "$RECT"}],
+  {"cmd": "sketch.add_rectangle", "sketch": "$2", "corner": [$1, 0], "width": 60, "height": 40},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "$2", "region": "$RECT"}],
     "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
   {"cmd": "add_feature", "def": {"type": "hole", "diameter": 6,
     "kind": {"type": "countersink", "diameter": 7, "angle": "90 deg"},
     "extent": {"type": "distance", "depth": 15},
     "placement": {"type": "plane", "plane": {"origin": [0, 0, 20], "normal": [0, 0, 1]},
-      "points": [[30, 20, 20]]},
-    "thread": {"designation": "M6x1", "class": "6H"$1}}}
-]
+      "points": [[$(($1 + 30)), 20, 20]]},
+    "thread": {"designation": "M6x1", "class": "6H"$4}}},
 EOF
 }
-block_with ', "length": 8, "offset": 1' > "$WORK/span.json"
-block_with '' > "$WORK/wall.json"
-cat > "$WORK/rod.json" << EOF
-[
+FILE=$WORK/threads.mitcad
+{
+  echo "["
+  block 0 F1 F2 ', "length": 8, "offset": 1'
+  block 80 F4 F5 ''
+  cat << EOF
   {"cmd": "sketch.create"},
-  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [0, 0], "diameter": 6},
-  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1}"}],
+  {"cmd": "sketch.add_circle", "sketch": "F7", "center": [-20, 20], "diameter": 6},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F7", "region": "r{c1}"}],
     "extent": {"type": "distance", "distance": 30}, "operation": "new_body"}},
-  {"cmd": "add_feature", "def": {"type": "thread", "faces": [{"body": "F2.b0", "face": "F2:side(c1)"}],
+  {"cmd": "add_feature", "def": {"type": "thread", "faces": [{"body": "F8.b0", "face": "F8:side(c1)"}],
     "thread": {"designation": "M6x1", "class": "6g"}, "modeled": true, "length": 15}}
 ]
 EOF
-for name in span wall rod; do
-  "$CLI" run "$WORK/$name.json" --save "$WORK/$name.mitcad" > "$WORK/cli.log" 2>&1 ||
-    { cat "$WORK/cli.log"; ui_fail "mitcad-cli $name"; }
-done
+} > "$WORK/threads.json"
+"$CLI" run "$WORK/threads.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
+  { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
-# check description file expectations...: the expectations (JSON objects)
-# hold for the saved design.
+# check description expectations...: the expectations (JSON objects) hold
+# for a copy of the saved design (the application has the design open).
 check() {
-  local description=$1 file=$2
-  shift 2
+  local description=$1
+  shift
   local IFS=,
   printf '[%s]\n' "$*" > "$WORK/check.json"
-  "$CLI" run "$WORK/check.json" --open "$file" > "$WORK/check.log" 2>&1 ||
+  cp "$FILE" "$WORK/saved.mitcad"
+  "$CLI" run "$WORK/check.json" --open "$WORK/saved.mitcad" > "$WORK/check.log" 2>&1 ||
     { cat "$WORK/check.log"; ui_fail "$description"; }
   echo "ok   $description"
 }
@@ -86,54 +87,56 @@ owned() {
   printf '{"expect": {"query": {"query": "parameters"}, "some": {"owner": "%s", "value": %s}}}' "$1" "$2"
 }
 
-# edit file row command: the design opened, the timeline row double-clicked.
+# edit row uid command: the timeline row double-clicked.
 edit() {
-  ui_start_app --open "$1"
-  ui_step "fit (F6)"                       ui_key F6
-  ui_expect_log "Bodies shown: F2.b0" "the design shown"
   ui_mark
-  ui_step "double-click $2"                ui_double_click_logged "Timeline $2"
-  ui_expect_new "Editing F3 with $3" "$2 opens for editing" 30
+  ui_step "double-click $1"                ui_double_click_logged "Timeline $1"
+  ui_expect_new "Editing $2 with $3" "$1 opens for editing" 30
 }
 
-# ok_and_save file command: OK, the edit made, the design saved.
+# ok_and_save uid: OK, the edit made, the design saved.
 ok_and_save() {
   ui_mark
   ui_step "OK (Enter)"                     ui_key Return
-  ui_expect_new "Edited F3" "edited" 120
+  ui_expect_new "Edited $1" "edited" 120
   grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
   ui_mark
   ui_step "save (Ctrl+S)"                  ui_key ctrl+s
-  ui_expect_new "Saved $1" "saved"
-  ui_stop_app
+  ui_expect_new "Saved $FILE" "saved"
 }
 
-# shown command id label: the panel's input is listed and not hidden.
+# shown command id label: the panel's input is listed since the mark (the
+# panel opened there, not one before it) and not hidden.
 shown() {
   local place
-  place=$(grep "Panel $1 input $2 at" "$UI_LOG" | tail -1)
-  [ -n "$place" ] || ui_fail "$3 is not listed"
+  ui_expect_new "Panel $1 input $2 at" "$3 listed"
+  ui_sync
+  place=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "Panel $1 input $2 at" | tail -1)
   [[ $place == *"(hidden)" ]] && ui_fail "$3 is hidden"
   echo "ok   $3 shown"
 }
 
 ui_start_display
+ui_start_app --open "$FILE"
+ui_step "fit (F6)"                         ui_key F6
+ui_expect_log "Bodies shown: F2.b0, F5.b0, F8.b0" "the design shown"
 
 echo "=== 1. A stored partial span kept through an edit of the drill"
-edit "$WORK/span.mitcad" Hole1 Hole
+edit Hole1 F3 Hole
 shown Hole thread_length "Thread Depth"
 shown Hole thread_offset "Thread Offset"
 ui_step "depth 16"                         ui_type_in "Panel Hole input depth" "16"
 ui_expect_new "Preview Hole: ok" "previewed" 60
-ok_and_save "$WORK/span.mitcad"
-check "the thread kept its length 8 and offset 1, the drill 16 deep" "$WORK/span.mitcad" \
+ok_and_save F3
+check "the thread kept its length 8 and offset 1, the drill 16 deep" \
   '{"expect": {"feature": "F3", "status": "ok"}}' \
   "$(owned F3 8)" "$(owned F3 1)" "$(owned F3 16)"
 
 echo "=== 2. A modelled thread 10 deep in the 15 deep drill, fading out"
-edit "$WORK/wall.mitcad" Hole1 Hole
+edit Hole2 F6 Hole
+shown Hole thread_full_wall "Full Wall"
 ui_mark
-ui_step "Full Wall off"                    ui_click_logged "Panel Hole input thread_full_wall"
+ui_step "Full Wall off"                   ui_click_logged "Panel Hole input thread_full_wall"
 ui_expect_new "Hole: Full Wall = off" "a depth of its own"
 ui_step "thread depth 10"                  ui_type_in "Panel Hole input thread_length" "10"
 ui_mark
@@ -145,33 +148,33 @@ ui_expect_new "Hole: Fade Out = on" "fading out"
 ui_expect_new "Preview Hole: ok" "the modelled thread and its fade previewed" 120
 grep -q "^Panel Hole error: " <(tail -n +"$UI_MARK" "$UI_LOG") &&
   ui_fail "a failure notice: $(grep "^Panel Hole error: " "$UI_LOG" | tail -1)"
-ok_and_save "$WORK/wall.mitcad"
-check "the drill 15 deep, the thread 10 long, modelled, fading out" "$WORK/wall.mitcad" \
-  '{"expect": {"feature": "F3", "status": "ok"}}' \
-  '{"expect": {"query": {"query": "feature", "uid": "F3"}, "result": {"def": {"thread": {"modeled": true, "fade": {}}}}}}' \
-  "$(owned F3 10)" "$(owned F3 15)"
+ok_and_save F6
+check "the drill 15 deep, the thread 10 long, modelled, fading out" \
+  '{"expect": {"feature": "F6", "status": "ok"}}' \
+  '{"expect": {"query": {"query": "feature", "uid": "F6"}, "result": {"def": {"thread": {"modeled": true, "fade": {}}}}}}' \
+  "$(owned F6 10)" "$(owned F6 15)"
 
 echo "--- The fade's length of its own"
-edit "$WORK/wall.mitcad" Hole1 Hole
+edit Hole2 F6 Hole
 shown Hole fade_size "Fade Size"
 ui_mark
 ui_step "Fade Size: Custom"                ui_choose "Panel Hole input fade_size" 1
 ui_expect_new "Hole: Fade Size = Custom" "a length of its own"
 ui_step "fade length 3"                    ui_type_in "Panel Hole input fade_length" "3"
 ui_expect_new "Preview Hole: ok" "the longer fade previewed" 120
-ok_and_save "$WORK/wall.mitcad"
-check "the fade 3 long" "$WORK/wall.mitcad" \
-  '{"expect": {"feature": "F3", "status": "ok"}}' "$(owned F3 3)" "$(owned F3 10)"
+ok_and_save F6
+check "the fade 3 long" \
+  '{"expect": {"feature": "F6", "status": "ok"}}' "$(owned F6 3)" "$(owned F6 10)"
 
 echo "=== 3. The rod's thread fading out at its end"
-edit "$WORK/rod.mitcad" Thread1 Thread
+edit Thread1 F9 Thread
 ui_mark
 ui_step "Fade Out"                         ui_click_logged "Panel Thread input fade"
 ui_expect_new "Thread: Fade Out = on" "fading out"
 ui_expect_new "Preview Thread: ok" "the fade previewed" 120
-ok_and_save "$WORK/rod.mitcad"
-check "the thread fading out at its end" "$WORK/rod.mitcad" \
-  '{"expect": {"feature": "F3", "status": "ok"}}' \
-  '{"expect": {"query": {"query": "feature", "uid": "F3"}, "result": {"def": {"modeled": true, "fade": {}}}}}'
+ok_and_save F9
+check "the thread fading out at its end" \
+  '{"expect": {"feature": "F9", "status": "ok"}}' \
+  '{"expect": {"query": {"query": "feature", "uid": "F9"}, "result": {"def": {"modeled": true, "fade": {}}}}}'
 
 ui_finish "UI thread depth and fade test"

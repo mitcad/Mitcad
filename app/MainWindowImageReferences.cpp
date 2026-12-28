@@ -116,7 +116,7 @@ std::optional<HeifPng> heifInsert(const QString& path) {
                               .arg(kept.png->png.size());
   } else {
     qDebug().noquote() << QStringLiteral("Image Reference HEIF file %1 not decoded: %2")
-                              .arg(logname::file(info.fileName()), kept.png->error);
+                              .arg(logname::file(info.fileName()), logname::text(kept.png->error));
   }
   return kept.png;
 }
@@ -708,7 +708,8 @@ QImage MainWindow::imageReferencePicture(const QString& name, const QString& sha
     picture = decodeImageFile(QByteArray::fromBase64(file.value(QStringLiteral("data")).toString().toLatin1()),
                               &why, &noDecoder);
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Image reference %1 not read: %2").arg(name, errorText(e));
+    qWarning().noquote() << QStringLiteral("Image reference %1 not read: %2")
+                                .arg(logname::file(name), logname::text(errorText(e)));
   }
   if (noDecoder) {
     // Said once, where the user sees it: what to install.
@@ -716,10 +717,11 @@ QImage MainWindow::imageReferencePicture(const QString& name, const QString& sha
     showStatus(tr("%1 is a HEIF image: %2").arg(name, heifDecoderMissingMessage()), NoticeLevel::Warning);
   }
   if (picture.isNull()) {
-    qWarning().noquote() << QStringLiteral("Image reference %1 cannot be drawn: %2").arg(name, why);
+    qWarning().noquote() << QStringLiteral("Image reference %1 cannot be drawn: %2")
+                                .arg(logname::file(name), logname::text(why));
   } else {
     qDebug().noquote() << QStringLiteral("Image reference %1 decoded: %2 x %3 pixels")
-                              .arg(name)
+                              .arg(logname::file(name))
                               .arg(picture.width())
                               .arg(picture.height());
   }
@@ -767,7 +769,7 @@ void MainWindow::setImageReferencePanel(const std::optional<ImageReferencePanel>
       }
       if (m_imageReferencePanelPicture.isNull()) {
         qDebug().noquote() << QStringLiteral("Image Reference panel image %1 not drawn: %2")
-                                  .arg(next.image.name, why.isEmpty() ? QStringLiteral("not read") : why);
+                                  .arg(next.image.name, why.isEmpty() ? QStringLiteral("not read") : logname::text(why));
       } else {
         qDebug().noquote() << QStringLiteral("Image Reference panel image %1 decoded: %2 x %3 pixels")
                                   .arg(next.image.name)
@@ -980,7 +982,7 @@ void MainWindow::addChatPictureAsImageReference(const QByteArray& bytes, const Q
     if (!folder.isValid() || !QDir().mkpath(place.path()) || !file.open(QIODevice::WriteOnly) ||
         file.write(bytes) != bytes.size()) {
       const QString why = folder.isValid() ? file.errorString() : folder.errorString();
-      qInfo().noquote() << QStringLiteral("Chat picture not added as an image reference: %1").arg(why);
+      qInfo().noquote() << QStringLiteral("Chat picture not added as an image reference: %1").arg(logname::text(why));
       showWarning(tr("The picture could not be kept for Image Reference: %1").arg(why));
       return;
     }

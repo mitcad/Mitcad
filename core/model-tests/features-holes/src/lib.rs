@@ -69,3 +69,8 @@ mod thread_location_6672_tests;
 mod npt_od_sizes_6754_tests;
 // The finer ISO metric pitches of ISO 261's clause 5.4 (mitcad#7006).
 mod clause_5_4_threads_7006_tests;
+// Threads in bodies that later features moved and scaled (mitcad#7249).
+mod threads_in_moved_bodies_7249_tests;
+// A modelled custom thread that gives its profile's diameters
+// (mitcad#7288).
+mod explicit_profile_threads_7288_tests;

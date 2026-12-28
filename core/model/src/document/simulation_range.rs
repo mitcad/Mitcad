@@ -30,6 +30,7 @@ use crate::simulation::StudyKind;
 use crate::simulation::cache::ResultsFolder;
 use crate::simulation::kept::{KeptParameter, Snapshot};
 use crate::simulation::light_results::SessionResults;
+use crate::simulation::study_identity::StudyId;
 
 /// The most values of one parameter, and the most steps in all.
 const MOST_VALUES: usize = 50;
@@ -146,7 +147,7 @@ pub struct SolveTimes {
 
 impl SolveTimes {
     /// Notes how long solving a study took.
-    pub fn solved(&self, study: &str, seconds: f64) {
+    pub fn solved(&self, study: StudyId, seconds: f64) {
         self.solves.put(study, Arc::new(seconds));
     }
 }
@@ -259,6 +260,8 @@ pub struct RangeProgress {
 /// [`SimulationRangeJob::cancel`].
 pub struct SimulationRangeJob<K: Kernel> {
     study: String,
+    /// The study the range is kept for (mitcad#7414).
+    id: StudyId,
     parameters: Vec<RangeParameter>,
     steps: Vec<Vec<f64>>,
     /// The copy of the design the steps' copies are made of.
@@ -313,7 +316,8 @@ impl<K: Kernel> Document<K> {
 
     /// The last range of a study in this session, as far as it came.
     pub fn simulation_range(&self, study: &str) -> Option<Arc<StudyRange>> {
-        self.side_cache::<RangeSession>().get(study)
+        let study = self.simulation_study(study).ok()?;
+        self.side_cache::<RangeSession>().get(study.identity.id())
     }
 
     /// The values of each step, refused in words when the range cannot be
@@ -418,8 +422,9 @@ impl<K: Kernel> Document<K> {
             let (_, estimate) = self.airflow_estimate(study, gpu)?;
             estimate.seconds.map(|solve| solve + rebuild)
         } else {
-            let solve = times.solves.get(study).map(|solve| *solve + rebuild);
-            times.steps.get(study).map(|step| *step).or(solve)
+            let id = self.flow_study(study)?.identity.id();
+            let solve = times.solves.get(id).map(|solve| *solve + rebuild);
+            times.steps.get(id).map(|step| *step).or(solve)
         };
         Ok(RangeEstimate {
             steps,
@@ -470,6 +475,7 @@ impl<K: Kernel> Document<K> {
             .collect();
         Ok(SimulationRangeJob {
             study: study.to_owned(),
+            id: self.simulation_study(study)?.identity.id(),
             key: self.simulation_key(study)?,
             parameters,
             steps,
@@ -534,7 +540,7 @@ impl<K: Kernel> SimulationRangeJob<K> {
     pub fn run(&self) -> Result<Arc<StudyRange>, String> {
         let base = lock(&self.base);
         let study = &self.study;
-        let before = self.session.get(study);
+        let before = self.session.get(self.id);
         *lock(&self.started) = Some(Instant::now());
         self.done.store(0, Ordering::Relaxed);
         let mut range = StudyRange {
@@ -544,7 +550,7 @@ impl<K: Kernel> SimulationRangeJob<K> {
             end: RangeEnd::Running,
             key: self.key.clone(),
         };
-        self.session.put(study, Arc::new(range.clone()));
+        self.session.put(self.id, Arc::new(range.clone()));
         for values in &self.steps {
             if self.cancelled() {
                 break;
@@ -560,7 +566,7 @@ impl<K: Kernel> SimulationRangeJob<K> {
             };
             let seconds = started.elapsed().as_secs_f64();
             if !from_cache {
-                self.times.steps.put(study, Arc::new(seconds));
+                self.times.steps.put(self.id, Arc::new(seconds));
             }
             range.rows.push(Arc::new(RangeRow {
                 parameters: self.shown(&base, values),
@@ -569,14 +575,14 @@ impl<K: Kernel> SimulationRangeJob<K> {
                 seconds,
             }));
             self.done.store(range.rows.len(), Ordering::Relaxed);
-            self.session.put(study, Arc::new(range.clone()));
+            self.session.put(self.id, Arc::new(range.clone()));
         }
         if range.rows.is_empty() {
-            self.session.restore(study, before);
+            self.session.restore(self.id, before);
             let why = self
                 .monitor
                 .cancel_reason()
-                .unwrap_or_else(|| "the analysis was cancelled".to_owned());
+                .unwrap_or_else(|| "the analysis was canceled".to_owned());
             return Err(format!("{study}: {why}"));
         }
         range.end = if range.rows.len() == range.steps {
@@ -585,7 +591,7 @@ impl<K: Kernel> SimulationRangeJob<K> {
             RangeEnd::Cancelled
         };
         let range = Arc::new(range);
-        self.session.put(study, Arc::clone(&range));
+        self.session.put(self.id, Arc::clone(&range));
         Ok(range)
     }
 
@@ -643,14 +649,22 @@ impl<K: Kernel> SimulationRangeJob<K> {
         if let Some(why) = broken {
             return Step::failed(why);
         }
+        if self.cancelled() {
+            return Step::Stopped;
+        }
+        // The fork's document carries the range's monitor, so reading the
+        // bodies looks at the cancel between bodies; a cancel there is a
+        // stop, not the step's failure.
         let solve = match StepSolve::prepare(&doc, study, self.folder.as_ref(), self.gpu) {
+            _ if self.cancelled() => return Step::Stopped,
             Ok(solve) => Arc::new(solve),
             Err(why) => return Step::failed(why.to_string()),
         };
         *lock(&self.solving) = Some(Arc::clone(&solve));
         // A cancel just before the solve was known here.
         if self.cancelled() {
-            solve.cancel();
+            *lock(&self.solving) = None;
+            return Step::Stopped;
         }
         let ran = solve.run();
         *lock(&self.solving) = None;

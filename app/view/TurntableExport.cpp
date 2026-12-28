@@ -45,6 +45,7 @@
 
 #include "../browser/DocumentHost.hpp"
 #include "../framework/DialogFolders.hpp"
+#include "../mcp/LogNames.hpp"
 #include "render/RenderBatch.hpp"
 #include "render/RenderClient.hpp"
 #include "render/RenderDevice.hpp"
@@ -72,7 +73,7 @@ void logAnimationRevision(DocumentHost& host, const QString& when) {
     document = host.model().queryObject({{QStringLiteral("query"), QStringLiteral("document")}});
   } catch (const std::exception& error) {
     qWarning().noquote() << QStringLiteral("Turntable animation: the design was not read: %1")
-                                .arg(QString::fromUtf8(error.what()));
+                                .arg(logname::text(QString::fromUtf8(error.what())));
     return;
   }
   qInfo().noquote() << QStringLiteral("Turntable animation: design revision %1, %2, %3")
@@ -789,7 +790,7 @@ private:
     }
     qWarning().noquote() << (m_preview ? QStringLiteral("Turntable preview failed: %1")
                                        : QStringLiteral("Turntable failed: %1"))
-                                .arg(log);
+                                .arg(logname::text(log));
     m_host.showStatus(text, NoticeLevel::Error);
     m_problem = text;
     finish();
@@ -956,7 +957,8 @@ std::optional<gp_Ax1> turntableAxisOf(OcctViewer& viewer, DocumentHost& host, co
                    .value(QStringLiteral("axis"))
                    .toObject();
     } catch (const std::exception& error) {
-      qWarning().noquote() << QStringLiteral("Turntable axis not measured: %1").arg(QString::fromUtf8(error.what()));
+      qWarning().noquote() << QStringLiteral("Turntable axis not measured: %1")
+                                  .arg(logname::text(QString::fromUtf8(error.what())));
     }
   }
   const QJsonArray origin = answer.value(QStringLiteral("origin")).toArray();

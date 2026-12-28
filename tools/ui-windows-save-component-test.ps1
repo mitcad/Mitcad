@@ -181,10 +181,7 @@ Ui-FocusDialog '^Save Design File$'
 # The file dialog's overwrite question has the dialog's title.
 $fileDialog = Ui-Windows '^Save Design File$'
 Ui-Step 'the design''s own file in capitals' {
-  Ui-Key 'ctrl+a'
-  Ui-Type (Join-Path $work 'BENCH.mitcad')
-  Start-Sleep -Milliseconds 300
-  Ui-Key 'Return'
+  Ui-TypePath (Join-Path $work 'BENCH.mitcad')
 }
 Ui-FocusDialog '^Save Design File$' -Except $fileDialog
 Ui-Step 'replace it (Alt+Y)'             { Ui-Key 'alt+y' }
@@ -239,10 +236,7 @@ Ui-Step 'Replace with a link (Alt+R), Save... (Enter)' { Ui-Key 'Return' }
 Ui-ExpectNew 'Save Component as Design dialog: replace with a link: yes' 'replaced'
 Ui-Step 'another file' {
   Ui-FocusDialog '^Save Design File$'
-  Ui-Key 'ctrl+a'
-  Ui-Type (Join-Path $work 'Box2.mitcad')
-  Start-Sleep -Milliseconds 300
-  Ui-Key 'Return'
+  Ui-TypePath (Join-Path $work 'Box2.mitcad')
   Ui-FocusMain
 }
 Ui-ExpectNew "Saved component Box as design $workLogged/Box2.mitcad: 1 reference(s), replaced: yes" 'written and replaced by a link' 60
@@ -267,10 +261,7 @@ Ui-Step 'Save... (Enter)'                { Ui-Key 'Return' }
 Ui-ExpectNew 'Save Component as Design dialog: replace with a link: yes' 'replaced'
 Ui-Step 'a file outside the design''s folder' {
   Ui-FocusDialog '^Save Design File$'
-  Ui-Key 'ctrl+a'
-  Ui-Type (Join-Path $outside 'A.mitcad')
-  Start-Sleep -Milliseconds 300
-  Ui-Key 'Return'
+  Ui-TypePath (Join-Path $outside 'A.mitcad')
 }
 Ui-ExpectNew 'Save Component as Design outside the project: A.mitcad (folder); choices Save into the Parts Folder and Link | Save There and Link | Cancel; icon question' 'a question that offers the parts folder, the file as asked and Cancel' 20
 Ui-ExpectNew "Save Component as Design outside the project text: A.mitcad is outside this design's folder, so a link to it is not followed: changes to the file will not come in. Save it into the parts folder beside this design and link that file, or save it where you chose and link it as it is." 'the dialog says in words why and what to do'

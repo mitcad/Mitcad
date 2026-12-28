@@ -23,7 +23,10 @@ UI_TIMEOUT=180
 # HOME, global GUI locking and the user's installed slicers stay untouched.
 export TMPDIR=$UI_OUT/tmp
 mkdir -p "$TMPDIR"
-for scheme in light dark; do
+# Nothing in the Qt steps looks at the theme: qt runs light, native both.
+schemes=light
+[ "$frontend" = qt ] || schemes='light dark'
+for scheme in $schemes; do
   rm -rf "$MITCAD_SETTINGS_DIR"
   # QSettings uses the macOS organization domain even with IniFormat.
   mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
@@ -71,4 +74,4 @@ for scheme in light dark; do
     exit 1
   }
 done
-echo "PASS: 3MF occurrence UI parity ($frontend, light and dark)"
+echo "PASS: 3MF occurrence UI parity ($frontend, ${schemes/ / and })"

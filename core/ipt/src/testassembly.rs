@@ -261,6 +261,17 @@ fn references_stream(a: &TestAssembly) -> Vec<u8> {
 
 /// Writes the assembly file.
 pub fn assembly_file(a: &TestAssembly) -> Vec<u8> {
+    assembly_file_with(a, &graphics(a))
+}
+
+/// Writes the assembly file without the transforms it displays its
+/// occurrences with, as some files keep none (mitcad#7093).
+pub fn assembly_file_without_display(a: &TestAssembly) -> Vec<u8> {
+    assembly_file_with(a, &[([0x41; 16], vec![0; 12])])
+}
+
+/// The assembly file with these records in its graphics segment.
+fn assembly_file_with(a: &TestAssembly, graphics: &[([u8; 16], Vec<u8>)]) -> Vec<u8> {
     let (dc, rx) = segments(a);
     let write = |name: &str, id: u8, records: &[([u8; 16], Vec<u8>)]| {
         let mut types: Vec<[u8; 16]> = Vec::new();
@@ -278,7 +289,7 @@ pub fn assembly_file(a: &TestAssembly) -> Vec<u8> {
     };
     let (m1, b1) = write(crate::assembly::DEFINITIONS_SEGMENT, 0x51, &dc);
     let (m2, b2) = write(crate::assembly::REFERENCES_SEGMENT, 0x52, &rx);
-    let (m3, b3) = write(crate::assembly::GRAPHICS_SEGMENT, 0x53, &graphics(a));
+    let (m3, b3) = write(crate::assembly::GRAPHICS_SEGMENT, 0x53, graphics);
     let settings = props::write(
         guid_bytes(MODEL_SETTINGS).expect("format id"),
         &[(PID_LENGTH_UNIT, Value::Int(a.length_unit))],
@@ -596,7 +607,9 @@ pub fn converted_file() -> Vec<u8> {
 /// `parts/pair.ipt` (the cube and the cylinder, bodies only),
 /// `elsewhere/found.ipt` (the same pair) and the converted assembly's
 /// parts without bodies, `empty.ipt`, `bare.ipt` and `listed.ipt`; the
-/// missing part is not written.
+/// missing part is not written. `report/` has the assembly of
+/// [`write_report_project`], `nested/` the chain of
+/// [`write_nested_assemblies`].
 pub fn write_test_project(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir.join("sub"))?;
     std::fs::create_dir_all(dir.join("parts"))?;
@@ -629,7 +642,101 @@ pub fn write_test_project(dir: &Path) -> std::io::Result<()> {
         ),
     )?;
     write_placement_tests(dir)?;
+    write_report_project(&dir.join("report"))?;
+    std::fs::write(
+        dir.join("far.iam"),
+        assembly_file_without_display(&far_assembly()),
+    )?;
     write_nested_assemblies(&dir.join("nested"))
+}
+
+/// An assembly of three parts, none missing, for a report of its import
+/// (mitcad#7096), written into `dir` as saved in `C:\Elsewhere\Report`:
+/// `assembly/three.iam` with `base-three.ipt` beside it,
+/// `sub/cap-three.ipt` below it and `parts/pillar-three.ipt` in the folder
+/// beside its own. `parts/unused-three.ipt` is no part of it. Each part is
+/// the 10 mm cube with its design.
+fn write_report_project(dir: &Path) -> std::io::Result<()> {
+    const FOLDER: &str = r"C:\Elsewhere\Report";
+    let parts: [(&str, u8); 3] = [
+        (r"assembly\base-three.ipt", 0xCB),
+        (r"parts\pillar-three.ipt", 0xCC),
+        (r"assembly\sub\cap-three.ipt", 0xCD),
+    ];
+    std::fs::create_dir_all(dir.join("assembly").join("sub"))?;
+    std::fs::create_dir_all(dir.join("parts"))?;
+    let mut references = Vec::new();
+    let mut occurrences = Vec::new();
+    for (index, (path, id)) in (0u32..).zip(parts) {
+        references.push((index + 2, format!(r"{FOLDER}\{path}")));
+        occurrences.push(TestOccurrence {
+            reference: index + 2,
+            key: index + 2,
+            instance: 1,
+            matrix: placement(0.0, [0.0, 0.0, f64::from(index)]),
+            flags: 0,
+            label: None,
+            document: [id; 16],
+            range: [[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]],
+        });
+        let place = path.split('\\').fold(dir.to_path_buf(), |p, s| p.join(s));
+        std::fs::write(
+            place,
+            with_document_id(&crate::testdata::test_part_with_design(), [id; 16]),
+        )?;
+    }
+    std::fs::write(
+        dir.join("parts").join("unused-three.ipt"),
+        with_document_id(&crate::testdata::test_part_with_design(), [0xCE; 16]),
+    )?;
+    let assembly = TestAssembly {
+        saved_path: format!(r"{FOLDER}\assembly\three.iam"),
+        references,
+        occurrences,
+        length_unit: 11269,
+    };
+    std::fs::write(
+        dir.join("assembly").join("three.iam"),
+        assembly_file(&assembly),
+    )
+}
+
+/// How far the far part of [`far_assembly`] is placed along x (cm): 26 000
+/// km, as an assembly from the field had ten of them.
+pub const FAR_AWAY: f64 = 2.6e9;
+
+/// An assembly with a part absurdly far away (mitcad#7093), saved in
+/// `C:\Elsewhere\Project`: the 10 mm cube four times, unturned. The first at
+/// the origin; the second behind it as the isometric view from the front
+/// right looks, 17 mm to the left, 20 mm back and 20 mm down, so that the
+/// first one's right face hides its nearest upright edge there; the third
+/// 30 mm in front; the fourth [`FAR_AWAY`]. Written without the transforms
+/// the file displays them with ([`assembly_file_without_display`]).
+pub fn far_assembly() -> TestAssembly {
+    let places = [
+        [0.0, 0.0, 0.0],
+        [-1.7, 2.0, -2.0],
+        [0.0, -3.0, 0.0],
+        [FAR_AWAY, 0.0, 0.0],
+    ];
+    TestAssembly {
+        saved_path: r"C:\Elsewhere\Project\far.iam".into(),
+        references: vec![(2, r"C:\Elsewhere\Project\cube.ipt".into())],
+        occurrences: (1u32..)
+            .zip(places)
+            .map(|(instance, at)| TestOccurrence {
+                reference: 2,
+                key: instance + 1,
+                instance,
+                matrix: placement(0.0, at),
+                flags: 0,
+                label: None,
+                document: CUBE_ID,
+                range: [[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]],
+            })
+            .collect(),
+        length_unit: 11269,
+    }
 }
 
 /// How many assemblies the chain of [`write_nested_assemblies`] has: more

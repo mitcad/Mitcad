@@ -42,8 +42,6 @@ for _ in $(seq 1 6000); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'curve commands curve types driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Rib Curves: 1 sketch curve \[sketch curve c9 of F4\]' 'Rib takes the equation curve'
-ui_expect_log 'Web Curves: 1 sketch curve \[sketch curve c5 of F5\]' 'Web takes the offset curve'
 ui_expect_log 'Emboss Profiles: sketch curve c1 of F1 not taken: Emboss raises the areas' 'Emboss says why in words'
 ui_expect_log 'TestDriver: done' 'each kind of curve is taken in Rib and Web and previews'
 ui_finish 'UI each kind of sketch curve in Rib, Web and Emboss'

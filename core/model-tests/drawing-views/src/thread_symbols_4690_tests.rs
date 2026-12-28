@@ -146,7 +146,12 @@ fn drawing(thread: Option<Value>) -> Document<MockKernel> {
 /// and 40 when `ends` (its own edges, which a dimension on the face reads
 /// to see it from the side).
 fn drawing_with(thread: Option<Value>, ends: bool) -> Document<MockKernel> {
-    let mut doc = Document::new(kernel());
+    drawing_on(kernel(), thread, ends)
+}
+
+/// [`drawing_with`] on a kernel that may draw more than the shaft.
+fn drawing_on(kernel: MockKernel, thread: Option<Value>, ends: bool) -> Document<MockKernel> {
+    let mut doc = Document::new(kernel);
     command(
         &mut doc,
         json!([
@@ -379,21 +384,55 @@ fn the_choice_is_saved_and_a_drawing_saved_before_draws_its_threads_as_it_did() 
     }
 }
 
+/// How many turns of the modelled thread's crest the kernel draws.
+const TURNS: usize = 24;
+
+/// The crest of the shaft's M10x1.5 as the kernel's projection of a
+/// modelled thread has it: from x 2, the half of each turn in front.
+fn crests() -> Vec<Vec<[f64; 3]>> {
+    (0..TURNS)
+        .map(|turn| {
+            (0..=12)
+                .map(|i| {
+                    let a = f64::from(i) / 12.0 * std::f64::consts::PI;
+                    let x = 2.0 + 1.5 * (turn as f64 + a / std::f64::consts::TAU);
+                    [x, 30.0 - 5.0 * a.sin(), 52.0 + 5.0 * a.cos()]
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// How many of the thread's half turns the view group `group` draws: its
+/// polylines of more than two points (the shaft's outlines have two).
+fn half_turns(doc: &Document<MockKernel>, group: &str) -> usize {
+    items(doc, group)
+        .iter()
+        .filter_map(|i| i["polyline"].as_array())
+        .filter(|points| points.len() > 2)
+        .count()
+}
+
 #[test]
 fn a_modelled_thread_keeps_its_projected_geometry_with_the_symbols_off() {
-    let mut doc = drawing(Some(shaft_thread(true)));
-    let plain = drawing(None);
-    // On by the convention, as before: its roots thin.
+    let kernel = kernel();
+    kernel.drawn_curves.borrow_mut().extend(crests());
+    let mut doc = drawing_on(kernel, Some(shaft_thread(true)), false);
+    // On by the convention, as before: its roots thin, its turns gone.
     assert!(symbols(&doc, 1));
     assert_eq!(thin_lines(&doc, FRONT), 2, "{:?}", items(&doc, FRONT));
-    // The shaded front: the kernel's lines of the shaft.
+    assert_eq!(half_turns(&doc, FRONT), 0, "{:?}", items(&doc, FRONT));
+    // The shaded front: the kernel's lines, every turn of the thread.
     assert!(!symbols(&doc, 4));
-    assert_eq!(items(&doc, SHADED), items(&plain, SHADED));
+    assert_eq!(thin_lines(&doc, SHADED), 0);
+    assert_eq!(half_turns(&doc, SHADED), TURNS);
     // Off in the front too: its projected geometry, not the convention's.
     set_symbols(&mut doc, 1, false);
-    assert_eq!(items(&doc, FRONT), items(&plain, FRONT));
+    assert_eq!(thin_lines(&doc, FRONT), 0);
+    assert_eq!(half_turns(&doc, FRONT), TURNS);
     set_symbols(&mut doc, 1, true);
     assert_eq!(thin_lines(&doc, FRONT), 2);
+    assert_eq!(half_turns(&doc, FRONT), 0);
 }
 
 #[test]
@@ -443,4 +482,5 @@ fn the_export_draws_each_views_thread_symbols_as_the_sheet_does() {
     assert_ne!(on, off, "the front's roots are left out of the export");
     set_symbols(&mut doc, 1, true);
     assert_eq!(export(&mut doc, "on-again.svg"), on);
+    mitcad_model::testing::remove_temp(&dir);
 }

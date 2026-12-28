@@ -2,7 +2,8 @@
 # A short name's tab in the top bar as wide as its name (mitcad#5570)
 # through the real UI: the wrapper (tools/ui-document-tab-width-test.sh)
 # opens ${MITCAD_TEST_WORK}/Baseplate.mitcad as the first design in the
-# window, in the layout ${TAB_WIDTH_LAYOUT}, on the light colour scheme.
+# window, in the Floating and in the Docked layout, on the light colour
+# scheme.
 # The tab of the nine-letter name is as wide as it asks for and shows the
 # name whole (expect-document-frame-tab-name-whole, which waits for it):
 #   1. right after the design opened, and in a narrow window (900 x 700);
@@ -19,7 +20,6 @@ expect-document-frame-tab-name-whole 0
 window-resize 900 700
 wait-idle
 expect-document-frame-tab-name-whole 0
-screenshot '${MITCAD_TEST_WORK}/document-tab-width-${TAB_WIDTH_LAYOUT}-opened.png'
 
 # 2. The theme switched while the design is open.
 color-scheme dark
@@ -35,7 +35,6 @@ wait-idle
 application-font 120
 wait-idle
 expect-document-frame-tab-name-whole 0
-screenshot '${MITCAD_TEST_WORK}/document-tab-width-${TAB_WIDTH_LAYOUT}-font.png'
 application-font 90
 wait-idle
 expect-document-frame-tab-name-whole 0

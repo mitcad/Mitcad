@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: MIT
+# Material ▸ of a part that a linked subassembly links in turn (mitcad#7209,
+# follow-up of mitcad#7205): top.mitcad, under the Assembly policy, holds a
+# plate of its own and links sub.mitcad, which holds Bracket and links
+# part.mitcad (two blocks, Test nylon and Test birch), all in one folder.
+#   1. Material, Edit in Place of the part in the top edits part.mitcad;
+#      its first block given Test water there, saved, finished: the top's
+#      part is made of it.
+#   2. Material, Open Linked Design of the part opens part.mitcad.
+# All geometry is synthetic.
+wait-idle
+expect-model-bodies 4 19000
+capture-model-text part '{"query":"components"}' 'components.name=part.uid'
+capture-model-text sub '{"query":"components"}' 'components.name=sub.uid'
+# What the menu reads: the part's bodies come through the subassembly.
+expect-model-text '{"query":"material_targets","component":"${part}"}' 'source_edits' '^true$'
+expect-model-text '{"query":"material_targets","component":"${part}"}' 'source_link' '^${sub}$'
+expect-model-text '{"query":"material_targets","component":"${part}"}' 'bodies.0.component' '^${part}$'
+expect-ever '^Browser opened (folded|expanded): ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/sub:1 at '
+wait-log '^Browser Root/sub:1/part:1 at ' 30
+wait-idle
+
+# 1. Edit in Place: the part's own file, not the subassembly's.
+mark
+context-menu-logged '^Browser Root/sub:1/part:1 at ' 'Material/Edit in Place'
+expect-log '^Context menu Material: from the linked design: Test nylon \| Test birch \| Edit in Place \| Open Linked Design$'
+wait-log '^Material sent to the source: Edit in Place of ${part}$'
+wait-log '^Edit in Place ${part}: part[.]mitcad read, 2 bodies of the assembly$' 60
+wait-idle
+expect-document-modified no
+# The material is the design's own to set here.
+model-command '{"cmd":"set_body_material","uid":"F1.b0","material":"test_water"}'
+wait-idle
+expect-document-modified yes
+mark
+command file.save
+wait-log '^Edit in Place: saved .*/part[.]mitcad$'
+expect-document-modified no
+mark
+command assemble.finish_edit_in_place
+wait-log '^Finish Edit in Place ${part}: changed, saved; ' 60
+wait-idle
+expect-model-text '{"query":"material_targets","component":"${part}"}' 'bodies.0.material_name' '^Test water$'
+expect-model-text '{"query":"material_targets","component":"${part}"}' 'bodies.0.override' '^false$'
+expect-model-text '{"query":"material_targets","component":"${part}"}' 'bodies.1.material_name' '^Test birch$'
+
+# 2. Open Linked Design: the part's own file in a tab.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/sub:1 at '
+wait-log '^Browser Root/sub:1/part:1 at ' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/sub:1/part:1 at ' 'Material/Open Linked Design'
+wait-log '^Material sent to the source: Open Linked Design of ${part}$'
+wait-log '^Open Linked Design: .*/part[.]mitcad$' 60
+wait-idle
+expect-document-windows 2
+expect-model-bodies 2 2000
+expect-model-text '{"query":"material_targets","component":"C0"}' 'bodies.0.material_name' '^Test water$'
+quit

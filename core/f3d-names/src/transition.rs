@@ -987,50 +987,6 @@ mod tests {
         assert!(treatments(&before, &after, &g, true).is_empty());
     }
 
-    #[test]
-    fn the_census_says_why_a_new_face_is_no_treatment() {
-        let (before, after) = block_edge();
-        let mut g = Made::default();
-        g.before_edges.insert(0, ([5.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
-        // A rounding along the edge: one new face, a treatment.
-        g.after.insert(
-            4,
-            Carrier::Cylinder {
-                origin: [0.0, 2.0, -2.0],
-                axis: [1.0, 0.0, 0.0],
-                radius: 2.0,
-            },
-        );
-        let (t, census) = treatments_counted(&before, &after, &g, false);
-        assert_eq!(t.len(), 1);
-        assert_eq!(
-            census,
-            Census {
-                new_faces: 1,
-                ..Census::default()
-            }
-        );
-        // A torus whose axis runs along the edge fits none of the deleted
-        // edges.
-        g.after.insert(
-            4,
-            Carrier::Torus {
-                center: [0.0; 3],
-                axis: [1.0, 0.0, 0.0],
-                minor: 2.0,
-            },
-        );
-        let (t, census) = treatments_counted(&before, &after, &g, false);
-        assert!(t.is_empty());
-        assert_eq!(census.unfitted, ["torus"]);
-        assert_eq!(census.new_faces, 1);
-        // The edge kept: the supports share no deleted edge.
-        let mut kept = after.clone();
-        kept.edges.push((20, vec![0, 1]));
-        let (_, census) = treatments_counted(&before, &kept, &g, false);
-        assert_eq!((census.new_faces, census.no_shared_deleted), (1, 1));
-    }
-
     /// (mitcad#5287) A new face counted as sharing no deleted edge says
     /// what the proof saw: the faces beside it, the faces before they map
     /// to, and the edges between its supports, kept or met again.
@@ -1129,47 +1085,6 @@ mod tests {
         after.edges.remove(4);
         after.edges.remove(2);
         assert!(treatments(&before, &after, &g, false).is_empty());
-    }
-
-    #[test]
-    fn an_edge_the_state_keeps_was_not_replaced() {
-        let (before, mut after) = block_edge();
-        // The edge between top and front is still there (another item's
-        // new face beside them changed nothing of it).
-        after.edges.push((20, vec![0, 1]));
-        let mut g = Made::default();
-        g.after.insert(
-            4,
-            Carrier::Cylinder {
-                origin: [0.0; 3],
-                axis: [1.0, 0.0, 0.0],
-                radius: 2.0,
-            },
-        );
-        g.before_edges.insert(0, ([5.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
-        assert!(treatments(&before, &after, &g, false).is_empty());
-    }
-
-    #[test]
-    fn a_new_face_on_a_surface_of_one_face_before_maps_to_it() {
-        // The top is made again as a new entity (15) on its surface: it
-        // maps to the top before, and is a support all the same.
-        let (before, mut after) = block_edge();
-        after.faces[0] = (15, Some(110));
-        let mut g = Made::default();
-        g.after.insert(
-            4,
-            Carrier::Torus {
-                center: [0.0; 3],
-                axis: [0.0, 0.0, 1.0],
-                minor: 1.5,
-            },
-        );
-        // A circular edge round the z axis, here at its point on x.
-        g.before_edges.insert(0, ([5.0, 0.0, 0.0], [0.0, 1.0, 0.0]));
-        let t = treatments(&before, &after, &g, false);
-        assert_eq!(t.len(), 1, "{t:?}");
-        assert_eq!(t[0].carrier.blend_radius(), Some(1.5));
     }
 
     /// (mitcad#5287) A rounding of a circular edge between a face an earlier

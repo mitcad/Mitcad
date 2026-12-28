@@ -137,7 +137,8 @@ pub(super) fn extreme_pick<K: Kernel>(
         let shift = silhouettes::in_plane(spec, sub2(p, c.found.seen.point()));
         (p, mitcad_vec3::add(c.found.at, shift))
     };
-    let toward = mitcad_vec3::unit(body_direction(&s.transform, silhouettes::in_plane(spec, d)))?;
+    let transform = view.placing_of(s, &c.pick).transform;
+    let toward = mitcad_vec3::unit(body_direction(&transform, silhouettes::in_plane(spec, d)))?;
     Some(Candidate {
         pick: ViewPick {
             extreme: Some(toward),
@@ -208,7 +209,7 @@ fn tangent_side<K: Kernel>(
             .to_owned()
     })?;
     let far = far_direction(&reference, &c.found.seen).ok_or_else(|| {
-        "the other pick lies at the centre: the circle has no near or far side from it".to_owned()
+        "the other pick lies at the center: the circle has no near or far side from it".to_owned()
     })?;
     let d = if side == Tangent::Far {
         far
@@ -223,7 +224,8 @@ fn tangent_side<K: Kernel>(
 fn extreme_direction(view: &ViewAt<'_>, pick: &ViewPick) -> Option<P2> {
     let toward = pick.extreme?;
     let s = view.placement(pick.body, pick.path())?;
-    silhouettes::view_direction(&view.placed.spec, s.transform.apply_vector(toward))
+    let transform = view.placing_of(s, pick).transform;
+    silhouettes::view_direction(&view.placed.spec, transform.apply_vector(toward))
 }
 
 /// Whether an extreme point's pick is the near or the far tangent point of

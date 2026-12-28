@@ -14,8 +14,10 @@ use mitcad_aero::{Control, Live, Model, Stage};
 use mitcad_airfoil::cut::refine;
 use mitcad_vec3::{self as v3, Vec3};
 
+use super::simulation_job_reading::{JobReading, cancelled};
 use super::{Document, MaterialSource, ModelError, invalid};
 use crate::kernel::Kernel;
+use crate::monitor::RecomputeMonitor;
 use crate::simulation::aerodynamics::{
     AerodynamicsResults, AircraftBody, Balance, KeyedBody, ReadAircraft, aerodynamics_key,
     aircraft_model, balance, live_aircraft, read_aircraft, solve_aerodynamics, surfaces_key,
@@ -80,8 +82,11 @@ pub struct StudyAircraft {
 /// What reading and calculating take from the document.
 struct Taken {
     study: SimulationStudy,
-    /// Without their outsides when the aircraft is read already.
+    /// Without their outsides.
     bodies: Vec<AircraftBody>,
+    /// Reads the outsides (mitcad#6426), each with its place in `bodies`;
+    /// none when the aircraft is read already.
+    outsides: Option<JobReading<Vec<(usize, Solid)>>>,
     known: Option<Arc<ReadAircraft>>,
     /// Of the aircraft read.
     key: String,
@@ -89,17 +94,28 @@ struct Taken {
 }
 
 impl Taken {
-    /// The aircraft, read unless this session has it.
-    fn read(&self, control: &Control) -> Result<StudyAircraft, String> {
+    /// The aircraft, read unless this session has it; `monitor` stops the
+    /// kernel.
+    fn read(
+        &self,
+        control: &Control,
+        monitor: &Arc<RecomputeMonitor>,
+    ) -> Result<StudyAircraft, String> {
         let read = match &self.known {
             Some(read) => Arc::clone(read),
             None => {
-                let read = Arc::new(read_aircraft(&self.study, &self.bodies, control)?);
+                let mut bodies = self.bodies.clone();
+                if let Some(outsides) = &self.outsides {
+                    for (place, solid) in outsides(monitor)? {
+                        bodies[place].solid = solid;
+                    }
+                }
+                let read = Arc::new(read_aircraft(&self.study, &bodies, control)?);
                 let keyed = KeyedAircraft {
                     key: self.key.clone(),
                     read: Arc::clone(&read),
                 };
-                self.aircraft.put(&self.study.name, Arc::new(keyed));
+                self.aircraft.put(self.study.identity.id(), Arc::new(keyed));
                 read
             }
         };
@@ -113,6 +129,26 @@ impl Taken {
     }
 }
 
+/// A body triangulated to within a share of its box's diagonal.
+fn solid_of<K: Kernel>(
+    kernel: &K,
+    name: &str,
+    shape: &K::Shape,
+    share: f64,
+) -> Result<Solid, String> {
+    let bounds = kernel
+        .bounding_box(shape)
+        .map_err(|e| format!("body {name}: its size could not be measured: {e}"))?
+        .ok_or_else(|| format!("body {name} is empty"))?;
+    let deviation = share * v3::distance(bounds.min, bounds.max);
+    let mesh = mesher::triangulation(kernel, shape, deviation, ANGLE)
+        .map_err(|e| format!("body {name}: {e}"))?;
+    Ok(Solid {
+        points: mesh.points,
+        triangles: mesh.triangles,
+    })
+}
+
 /// An aerodynamics study's calculation with everything it needs from the
 /// document: run on any thread, it reports its progress, stops soon after
 /// `cancel`, and puts its results into the document's session results and
@@ -124,6 +160,8 @@ pub struct AerodynamicsSolveJob {
     results: Arc<AerodynamicsSession>,
     live: Arc<LiveSession>,
     cancel: AtomicBool,
+    /// Stops the kernel's reading of the bodies (mitcad#6426).
+    monitor: Arc<RecomputeMonitor>,
     progress: Mutex<Option<f64>>,
 }
 
@@ -145,10 +183,11 @@ impl AerodynamicsSolveJob {
         &self.taken.study.name
     }
 
-    /// Asks the job to stop: it ends with "the analysis was cancelled"
+    /// Asks the job to stop: it ends with "the analysis was canceled"
     /// soon after.
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
+        self.monitor.cancel();
     }
 
     /// The fraction done; none before it starts.
@@ -163,6 +202,7 @@ impl AerodynamicsSolveJob {
     /// Reads the aircraft (unless this session has) and calculates.
     pub fn run(&self) -> Result<AerodynamicsReport, String> {
         let name = &self.taken.study.name;
+        let id = self.taken.study.identity.id();
         let in_words = |e: String| format!("{name}: {e}");
         *self.lock_progress() = Some(0.0);
         // The stages do not run quite in one order: the bar only grows.
@@ -174,7 +214,7 @@ impl AerodynamicsSolveJob {
         let control = Control::none()
             .with_cancel(&self.cancel)
             .with_progress(&report);
-        let aircraft = self.taken.read(&control).map_err(in_words)?;
+        let aircraft = self.taken.read(&control, &self.monitor).map_err(in_words)?;
         let (results, model) = solve_aerodynamics(
             &self.taken.study.aerodynamics,
             self.key.clone(),
@@ -197,10 +237,10 @@ impl AerodynamicsSolveJob {
                 key: self.key.clone(),
                 live: Arc::new(live),
             };
-            self.live.put(name, Arc::new(keyed));
+            self.live.put(id, Arc::new(keyed));
         }
         let results = Arc::new(results);
-        self.results.put(name, Arc::clone(&results));
+        self.results.put(id, Arc::clone(&results));
         *self.lock_progress() = Some(1.0);
         Ok(AerodynamicsReport {
             results,
@@ -238,7 +278,7 @@ impl<K: Kernel> Document<K> {
     fn aerodynamics_study(&self, name: &str) -> Result<&SimulationStudy, ModelError> {
         let study = self.simulation_study(name)?;
         if study.kind != StudyKind::Aerodynamics {
-            return Err(invalid(format!("{name} is not an aerodynamics study")));
+            return Err(invalid(format!("{name} is not an aircraft study")));
         }
         Ok(study)
     }
@@ -283,20 +323,9 @@ impl<K: Kernel> Document<K> {
         body: &StudyBody,
         share: f64,
     ) -> Result<Solid, ModelError> {
-        let label = self.simulation_body_label(study, body);
-        let kernel = self.kernel();
+        let name = self.simulation_body_label(study, body);
         let shape = self.aerodynamics_shape(study, body)?;
-        let bounds = kernel
-            .bounding_box(&shape)
-            .map_err(|e| invalid(format!("body {label}: its size could not be measured: {e}")))?
-            .ok_or_else(|| invalid(format!("body {label} is empty")))?;
-        let deviation = share * v3::distance(bounds.min, bounds.max);
-        let mesh = mesher::triangulation(kernel, &shape, deviation, ANGLE)
-            .map_err(|e| invalid(format!("body {label}: {e}")))?;
-        Ok(Solid {
-            points: mesh.points,
-            triangles: mesh.triangles,
-        })
+        solid_of(self.kernel(), &name, &shape, share).map_err(invalid)
     }
 
     fn aerodynamics_shape(
@@ -315,34 +344,42 @@ impl<K: Kernel> Document<K> {
     }
 
     /// What reading and calculating a study take, on the document's
-    /// thread: its bodies' outsides (none when this session has read the
-    /// aircraft already) and their masses.
+    /// thread: copies of its bodies, whose outsides are read later (not
+    /// when this session has read the aircraft already), and their masses.
     fn take_aircraft(&self, study: &SimulationStudy) -> Result<Taken, ModelError> {
         let values = &study.aerodynamics;
         let keyed = self.aerodynamics_bodies(study);
         let key = surfaces_key(values, &keyed);
         let aircraft = self.side_cache::<AircraftSession>();
         let known = aircraft
-            .get(&study.name)
+            .get(study.identity.id())
             .filter(|kept| kept.key == key)
             .map(|kept| Arc::clone(&kept.read));
         let surfaces = values.surface_of_bodies(study);
         let fuselage = values.is_fuselage(study);
         let mut bodies = Vec::with_capacity(study.bodies.len());
+        // Those with an outside: each one's place, name and share.
+        let (mut shapes, mut outsides) = (Vec::new(), Vec::new());
         for (i, body) in study.bodies.iter().enumerate() {
-            let solid = if known.is_some() {
-                Solid::default()
-            } else if surfaces[i].is_some() {
-                self.aerodynamics_solid(study, body, DEVIATION_SHARE)?
-            } else if fuselage[i] {
-                self.aerodynamics_solid(study, body, COARSE)?
-            } else {
-                Solid::default()
-            };
+            let name = self.simulation_body_label(study, body);
             let shape = self.aerodynamics_shape(study, body)?;
+            let share = if surfaces[i].is_some() {
+                Some(DEVIATION_SHARE)
+            } else if fuselage[i] {
+                Some(COARSE)
+            } else {
+                None
+            };
+            if let Some(share) = share.filter(|_| known.is_none()) {
+                shapes.push(
+                    self.copied_for_estimate(&shape)
+                        .map_err(|e| invalid(format!("body {name}: {e}")))?,
+                );
+                outsides.push((i, name.clone(), share));
+            }
             bodies.push(AircraftBody {
-                name: self.simulation_body_label(study, body),
-                solid,
+                name,
+                solid: Solid::default(),
                 // A body without a volume weighs nothing here, which the
                 // balance tells.
                 properties: self
@@ -352,9 +389,22 @@ impl<K: Kernel> Document<K> {
                 has_material: keyed[i].has_material,
             });
         }
+        let outsides = known.is_none().then(|| {
+            self.job_reading(shapes, move |kernel, shapes, stopped| {
+                let mut solids = Vec::with_capacity(shapes.len());
+                for ((place, name, share), shape) in outsides.iter().zip(shapes) {
+                    if stopped() {
+                        return Err(cancelled());
+                    }
+                    solids.push((*place, solid_of(kernel, name, shape, *share)?));
+                }
+                Ok(solids)
+            })
+        });
         Ok(Taken {
             study: study.clone(),
             bodies,
+            outsides,
             known,
             key,
             aircraft,
@@ -370,7 +420,7 @@ impl<K: Kernel> Document<K> {
         let study = self.aerodynamics_study(name)?;
         self.refuse_aerodynamics(study)?;
         self.take_aircraft(study)?
-            .read(&Control::none())
+            .read(&Control::none(), &Arc::new(RecomputeMonitor::new()))
             .map_err(|e| invalid(format!("{name}: {e}")))
     }
 
@@ -451,18 +501,33 @@ impl<K: Kernel> Document<K> {
     /// The last results of an aerodynamics study in this session, current
     /// or not.
     pub fn aerodynamics_results(&self, name: &str) -> Option<Arc<AerodynamicsResults>> {
-        self.side_cache::<AerodynamicsSession>().get(name)
+        let study = self.simulation_study(name).ok()?;
+        self.side_cache::<AerodynamicsSession>()
+            .get(study.identity.id())
     }
 
     /// An aerodynamics study's current results: from this session, else
     /// from `folder` (then kept in the session); None when neither has
-    /// them.
+    /// them, and for a study added in this session before its first solve
+    /// (mitcad#7414).
     pub fn current_aerodynamics_results(
         &self,
         name: &str,
         folder: Option<&ResultsFolder>,
     ) -> Result<Option<Arc<AerodynamicsResults>>, ModelError> {
-        let key = self.aerodynamics_study_key(self.aerodynamics_study(name)?);
+        let study = self.aerodynamics_study(name)?;
+        let had = self.aerodynamics_results(name).is_some();
+        self.solved_aerodynamics_results(name, Self::readable_results(study, had, folder))
+    }
+
+    /// The same for the study's solve, which reads `folder` for any study.
+    fn solved_aerodynamics_results(
+        &self,
+        name: &str,
+        folder: Option<&ResultsFolder>,
+    ) -> Result<Option<Arc<AerodynamicsResults>>, ModelError> {
+        let study = self.aerodynamics_study(name)?;
+        let key = self.aerodynamics_study_key(study);
         if let Some(results) = self.aerodynamics_results(name).filter(|r| r.key == key) {
             return Ok(Some(results));
         }
@@ -475,7 +540,7 @@ impl<K: Kernel> Document<K> {
         Ok(read.map(|results| {
             let results = Arc::new(results);
             self.side_cache::<AerodynamicsSession>()
-                .put(name, Arc::clone(&results));
+                .put(study.identity.id(), Arc::clone(&results));
             results
         }))
     }
@@ -498,7 +563,8 @@ impl<K: Kernel> Document<K> {
             return Err(invalid(format!("{name}: {why}")));
         };
         let session = self.side_cache::<LiveSession>();
-        if let Some(kept) = session.get(name).filter(|kept| kept.key == results.key) {
+        let id = self.simulation_study(name)?.identity.id();
+        if let Some(kept) = session.get(id).filter(|kept| kept.key == results.key) {
             return Ok((results, Arc::clone(&kept.live)));
         }
         let model = self.simulation_aircraft_model(name)?;
@@ -508,7 +574,7 @@ impl<K: Kernel> Document<K> {
             key: results.key.clone(),
             live: Arc::clone(&live),
         };
-        session.put(name, Arc::new(keyed));
+        session.put(id, Arc::new(keyed));
         Ok((results, live))
     }
 
@@ -523,7 +589,7 @@ impl<K: Kernel> Document<K> {
     ) -> Result<PreparedAerodynamics, ModelError> {
         let study = self.aerodynamics_study(name)?;
         self.refuse_aerodynamics(study)?;
-        if let Some(results) = self.current_aerodynamics_results(name, folder)? {
+        if let Some(results) = self.solved_aerodynamics_results(name, folder)? {
             return Ok(PreparedAerodynamics::Current(AerodynamicsReport {
                 results,
                 from_cache: true,
@@ -539,6 +605,7 @@ impl<K: Kernel> Document<K> {
             results: self.side_cache::<AerodynamicsSession>(),
             live: self.side_cache::<LiveSession>(),
             cancel: AtomicBool::new(false),
+            monitor: Arc::new(RecomputeMonitor::new()),
             progress: Mutex::new(None),
         })))
     }

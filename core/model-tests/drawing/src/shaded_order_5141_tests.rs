@@ -8,7 +8,7 @@
 //! middles, the hole's surfaces and the block showed over the faces in
 //! front of them; now `drawing_shading_check` finds no point where a face
 //! behind another shows, the sheet shows none of the hidden block, and a
-//! detail of the view is checked alike.
+//! detail of the view is shaded as its parent.
 
 use serde_json::{Value, json};
 
@@ -449,27 +449,32 @@ fn a_counterbore_beside_a_fillet_shows_no_hidden_surface() {
         .count() as u64;
     assert_eq!(shades, base["polygons"].as_u64().unwrap());
 
-    // Its Edges off: the same faces.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1,
-               "style": {"shaded": true, "edges": false}}),
-    );
-    assert_eq!(checked(&doc, 1)["hidden_shown"], 0);
-
-    // A detail round the hole beside the fillet, in its parent's style.
+    // A detail round the hole beside the fillet is shaded as its parent. Its
+    // circle is given on the sheet: from the view's `place`, where the
+    // design's origin lies (`at` gave the place of the box's middle), at 1:2.
+    // (185, 3, 8) is (188 / sqrt 2, -166 / sqrt 6) = (132.936, -67.769) in
+    // the view, so (66.468, -33.885) from there, and 12 mm on the sheet are
+    // 24 mm of the plate.
     let eye = unit(EYE);
     let x = unit(cross([0.0, 0.0, 1.0], eye));
     let y = cross(eye, x);
     let near: V3 = [185.0, 3.0, 8.0];
+    let views =
+        query(&doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0]["views"].clone();
+    let place = points(&json!([views[0]["place"]]))[0];
     command(
         &mut doc,
         json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "detail", "parent": 1,
-               "center": [dot(near, x), dot(near, y)], "radius": 12, "at": [330, 80]}),
+               "center": [place[0] + 0.5 * dot(near, x), place[1] + 0.5 * dot(near, y)],
+               "radius": 12, "at": [330, 80]}),
     );
     let detail = checked(&doc, 2);
     assert!(detail["samples"].as_u64().unwrap() > 0, "{detail}");
     assert_eq!(detail["hidden_shown"], 0, "{detail}");
+    assert!(
+        view_items(&doc, 2).iter().any(|i| i.get("shade").is_some()),
+        "the detail draws no shaded face"
+    );
 }
 
 #[test]

@@ -6,10 +6,16 @@
 // ending at the vertex of the edge its contact runs along (patch 0322,
 // mitcad#331), which corner a fillet failed at (0330), a rounding rolled
 // on a straight edge (0331, mitcad#323) and a boss's rim rounded on a
-// cylinder whose seam runs in steps (patch 0420, mitcad#337).
+// cylinder whose seam runs in steps (patch 0420, mitcad#337). One case goes
+// through MitCad's fillet: the point its error marks where a rounding stops
+// as it rolls on an edge (mitcad#7331).
 
-#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -17,7 +23,11 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -32,6 +42,7 @@
 #include <BRep_Tool.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <GProp_GProps.hxx>
+#include <GeomAbs_CurveType.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
@@ -43,6 +54,9 @@
 #include <gp_Trsf.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/dressup.hpp"
+#include "mitcad/geometry/shape.hpp"
+#include "mitcad/geometry/user_error.hpp"
 
 namespace test {
 namespace {
@@ -212,99 +226,72 @@ void test_where_a_fillet_stops() {
   CHECK(stop.Distance(gp_Pnt(1, 2, 3)) == 0.0);
 }
 
-// A stadium (half circles of radius r about (0, 0) and (0, len), joined by
-// lines) in the plane z = 0, as a face.
-TopoDS_Face stadium(double r, double len) {
-  const gp_Pnt a(-r, 0, 0), b(-r, len, 0), c(r, len, 0), d(r, 0, 0);
-  BRepBuilderAPI_MakeWire wire;
-  wire.Add(BRepBuilderAPI_MakeEdge(a, b).Edge());
-  wire.Add(BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(b, gp_Pnt(0, len + r, 0), c).Value()).Edge());
-  wire.Add(BRepBuilderAPI_MakeEdge(c, d).Edge());
-  wire.Add(BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(d, gp_Pnt(0, -r, 0), a).Value()).Edge());
-  return BRepBuilderAPI_MakeFace(wire.Wire()).Face();
-}
-
-// A block with a slot (half circles of radius 7.5, 20 apart) through it
-// and a counterbore of the same slot's shape 0.5 wider, 5 deep, so that the
-// counterbore's floor is a ledge 0.5 wide all round the slot's rim; the rim
-// rounded with 0.5 (or chamfered 0.5), exactly as wide as the ledge (patch
-// 0321). The rounding's contact on the ledge runs along the ledge's outer
-// edges all round: one closed contour of two lines and two arcs whose blend
-// consumes the ledge. OCCT made a point of its own for the closed stripe's
-// start beside the ledge's vertex there, and the topological build failed
-// (TopoDS_Builder::Add); a round hole (one closed edge) built.
-void test_rim_rounded_as_wide_as_its_ledge() {
-  const double ri = 7.5, len = 20.0, rr = 0.5;
-  const TopoDS_Shape block = BRepPrimAPI_MakeBox(gp_Pnt(-30, -30, 0), gp_Pnt(30, 50, 20)).Shape();
-  TopoDS_Shape counterbore = BRepPrimAPI_MakePrism(stadium(ri + rr, len), gp_Vec(0, 0, 10)).Shape();
-  TopoDS_Shape slot = BRepPrimAPI_MakePrism(stadium(ri, len), gp_Vec(0, 0, 30)).Shape();
-  gp_Trsf up, down;
-  up.SetTranslation(gp_Vec(0, 0, 15));
-  down.SetTranslation(gp_Vec(0, 0, -5));
-  counterbore.Move(TopLoc_Location(up));
-  slot.Move(TopLoc_Location(down));
-  const TopoDS_Shape body = BRepAlgoAPI_Cut(BRepAlgoAPI_Cut(block, counterbore).Shape(), slot).Shape();
-  // The slot's rim on the ledge (z = 15).
-  std::vector<TopoDS_Edge> rim;
-  for (TopExp_Explorer e(body, TopAbs_EDGE); e.More(); e.Next()) {
-    const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
-    BRepAdaptor_Curve c(edge);
-    const gp_Pnt m = c.Value(0.5 * (c.FirstParameter() + c.LastParameter()));
-    const double along = std::max(0.0, std::min(len, m.Y()));
-    if (std::abs(m.Z() - 15) < 1e-7 && std::abs(std::hypot(m.X(), m.Y() - along) - ri) < 1e-6) {
-      rim.push_back(edge);
+// A rounding that stops while it rolls on an edge (Failure_WalkOnEdge)
+// marks the point where it stopped (mitcad#7331): a bar round z narrows from
+// a radius of 24 at z = -30 to 6 at z = 60, a plane through (0, 0, 30) tilted
+// by -45 degrees about y cuts its narrow end off, and that end's rim is
+// rounded with 16.5 through MitCad's fillet. The words say "at the marked
+// point" and still that it rolls on an edge; the coordinates are in the
+// detail only, and the point, the middle of the rounding's contacts there,
+// is among the places: inside the bar, less than the radius from the rim.
+void test_a_rounding_that_stops_on_an_edge_marks_the_point() {
+  using namespace mitcad::geometry;
+  const double radius = 16.5;
+  const TopoDS_Shape whole =
+      BRepPrimAPI_MakeCone(gp_Ax2(gp_Pnt(0, 0, -30), gp_Dir(0, 0, 1)), 24.0, 6.0, 90.0).Shape();
+  const gp_Dir up(-std::sqrt(0.5), 0, std::sqrt(0.5));
+  const gp_Dir along(0, 1, 0);
+  const gp_Pnt corner =
+      gp_Pnt(0, 0, 30).Translated((gp_Vec(along) + gp_Vec(up.Crossed(along))) * -200.0);
+  const TopoDS_Shape bar =
+      BRepAlgoAPI_Cut(whole, BRepPrimAPI_MakeBox(gp_Ax2(corner, up, along), 400, 400, 200).Shape()).Shape();
+  std::vector<Shape::NamedFace> faces;
+  for (TopExp_Explorer f(bar, TopAbs_FACE); f.More(); f.Next()) {
+    faces.push_back({TopoDS::Face(f.Current()), {"f" + std::to_string(faces.size() + 1)}});
+  }
+  const ShapePtr body = std::make_shared<Shape>(bar, faces);
+  TopoDS_Edge rim;
+  FilletSet set;
+  set.radius = radius;
+  for (int e = 0; e < body->edge_count(); ++e) {
+    if (BRepAdaptor_Curve(body->edge(e)).GetType() == GeomAbs_Ellipse) {
+      rim = body->edge(e);
+      set.edges.push_back(body->edge_name(e));
     }
   }
-  CHECK(rim.size() >= 4);
-  // The section a rounding of radius r takes off a right-angled convex
-  // edge, (1 - pi/4) r^2, its centroid 0.2234 r (r (10 - 3 pi) / (3 (4 - pi)))
-  // from the edge on each side: along the lines, and about the slot's axis
-  // (Pappus) along the half circles.
-  const double section = (1 - kPi / 4) * rr * rr;
-  const double centroid = rr * (10 - 3 * kPi) / (3 * (4 - kPi));
-  const double rounded = section * (2 * len + 2 * kPi * (ri + centroid));
-  // A chamfer of 0.5 takes off rr^2 / 2, its centroid rr / 3 from the edge.
-  const double bevelled = rr * rr / 2 * (2 * len + 2 * kPi * (ri + rr / 3));
-  for (const bool chamfer : {false, true}) {
-    TopoDS_Shape result;
-    if (chamfer) {
-      BRepFilletAPI_MakeChamfer maker(body);
-      for (const TopoDS_Edge& edge : rim) {
-        if (maker.Contour(edge) == 0) {
-          maker.Add(rr, edge);
-        }
-      }
-      CHECK(maker.NbContours() == 1);
-      CHECK(build(maker));
-      if (!maker.IsDone()) {
-        continue;
-      }
-      result = maker.Shape();
-    } else {
-      BRepFilletAPI_MakeFillet maker(body);
-      for (const TopoDS_Edge& edge : rim) {
-        maker.Add(rr, edge);
-      }
-      CHECK(maker.NbContours() == 1);
-      CHECK(build(maker));
-      if (!maker.IsDone()) {
-        continue;
-      }
-      result = maker.Shape();
-    }
-    CHECK(BRepCheck_Analyzer(result).IsValid());
-    CHECK_NEAR_TOL(volume_of(body) - volume_of(result), chamfer ? bevelled : rounded, 1e-7);
-    // The ledge is gone: no plane face at z = 15 is left.
-    int ledges = 0;
-    for (TopExp_Explorer f(result, TopAbs_FACE); f.More(); f.Next()) {
-      BRepAdaptor_Surface s(TopoDS::Face(f.Current()));
-      if (s.GetType() == GeomAbs_Plane && std::abs(s.Plane().Location().Z() - 15) < 1e-7 &&
-          std::abs(std::abs(s.Plane().Axis().Direction().Z()) - 1) < 1e-9) {
-        ++ledges;
-      }
-    }
-    CHECK(ledges == 0);
+  CHECK(set.edges.size() == 1);
+  if (set.edges.size() != 1) {
+    return;
   }
+  std::string error;
+  try {
+    fillet("F", *body, {set});
+  } catch (const std::exception& failure) {
+    error = failure.what();
+  }
+  std::printf("the slanted end's rim rounded with %g: %s\n", radius, error.empty() ? "built" : error.c_str());
+  const std::string message = error_message(error);
+  CHECK(message.find("stops part of the way at the marked point") != std::string::npos);
+  CHECK(message.find("where it rolls on an edge of a neighboring face") != std::string::npos);
+  CHECK(message.find(" at (") == std::string::npos);
+  CHECK(error.find(" at (") != std::string::npos);
+  const std::string start = "{\"kind\":\"point\",\"at\":[";
+  const std::size_t at = error.find(start);
+  CHECK(at != std::string::npos);
+  if (at == std::string::npos) {
+    return;
+  }
+  double place[3] = {0.0, 0.0, 0.0};
+  const char* text = error.c_str() + at + start.size();
+  for (double& value : place) {
+    char* end = nullptr;
+    value = std::strtod(text, &end);
+    CHECK(end != text);
+    text = *end == ',' ? end + 1 : end;
+  }
+  const gp_Pnt stop(place[0], place[1], place[2]);
+  CHECK(BRepClass3d_SolidClassifier(body->occt(), stop, 1e-6).State() == TopAbs_IN);
+  CHECK(BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(stop).Vertex(), rim).Value() < radius);
 }
 
 // Which corner a fillet failed at, and why (patch 0330): a fin 0.5 thick
@@ -639,7 +626,8 @@ void fillet_kernel_tests() {
   guarded("test_contour_closed_at_a_sharp_corner", test_contour_closed_at_a_sharp_corner);
   guarded("test_ridge_between_faces_at_a_small_angle", test_ridge_between_faces_at_a_small_angle);
   guarded("test_where_a_fillet_stops", test_where_a_fillet_stops);
-  guarded("test_rim_rounded_as_wide_as_its_ledge", test_rim_rounded_as_wide_as_its_ledge);
+  guarded("test_a_rounding_that_stops_on_an_edge_marks_the_point",
+          test_a_rounding_that_stops_on_an_edge_marks_the_point);
   guarded("test_fin_sides_rounded_one_after_the_other", test_fin_sides_rounded_one_after_the_other);
   guarded("test_which_corner_a_fillet_fails_at", test_which_corner_a_fillet_fails_at);
   guarded("test_rounding_rolled_on_a_straight_edge", test_rounding_rolled_on_a_straight_edge);

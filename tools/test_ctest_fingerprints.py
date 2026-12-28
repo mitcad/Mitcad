@@ -22,8 +22,12 @@ counts for the tests of the crate and of the crates that depend on it
 The plan's decision for a test labelled extra-slow (mitcad#5264): left out
 of every check unless asked for.
 
-The scratch folders go under CTEST_FINGERPRINTS_WORK (the ctest's build
-folder), else the system's temporary folder.
+The scratch folders go on Linux to the temporary folder the test runner
+gives each test (TMPDIR), else under CTEST_FINGERPRINTS_WORK (the ctest's
+build folder), else the system's temporary folder. On a cluster node the
+build folder is on the shared file system: with the scratch repositories
+there the test took 21 to 111 s for 6 to 9 s of CPU time, against 12 to 36 s
+on the machine that has the disk (mitcad#7341).
 """
 
 import importlib.util
@@ -46,6 +50,9 @@ SPEC.loader.exec_module(fingerprints)
 # pending rows' MITCAD_TEST_CATEGORIES_FILE among them) are not the test's.
 for _name in [n for n in os.environ if n.startswith("MITCAD_")]:
     del os.environ[_name]
+
+if sys.platform.startswith("linux") and os.environ.get("TMPDIR"):
+    os.environ["CTEST_FINGERPRINTS_WORK"] = os.path.join(os.environ["TMPDIR"], "ctest-fingerprints-self-test")
 
 # The tests that source tools/check-all.sh's function blocks need bash: on
 # Windows the bash on the PATH may be the WSL launcher without a
@@ -284,6 +291,32 @@ class RustLibraryTest(unittest.TestCase):
         self.assertEqual(store[0], rules[0])
         self.assertNotEqual(store[1], rules[1])
 
+    def test_a_script_running_a_crates_tests_follows_the_crate(self):
+        """core.flow_gpu runs a crate's tests through a script that is given
+        cargo-tests.cmake and the crate: a change in the crate runs it again,
+        one elsewhere does not (mitcad#7063)."""
+        c = self.checkout
+
+        def check(packages):
+            core = os.path.join(c.source, "core")
+            return ["cmake", "-DRUNNER=" + os.path.join(core, "cargo-tests.cmake"), "-DPACKAGE=" + packages,
+                    "-P", os.path.join(core, "fea", "gpu-check.cmake")]
+        c.tests += [{"name": "core.model_gpu", "command": check("mitcad-model")},
+                    {"name": "core.both_gpu", "command": check("mitcad-model,mitcad-ffi")}]
+        model, both = c.fingerprint("core.model_gpu"), c.fingerprint("core.both_gpu")
+        self.assertTrue(c.read_ok, "the file API reply and the metadata are read")
+        # mitcad-model does not depend on mitcad-ffi.
+        write(os.path.join(c.source, "core", "ffi", "src", "lib.rs"), "pub fn ffi2() {}\n")
+        self.assertEqual(c.fingerprint("core.model_gpu"), model)
+        changed = c.fingerprint("core.both_gpu")
+        self.assertNotEqual(changed, both)
+        write(os.path.join(c.source, "core", "model", "src", "lib.rs"), "pub fn model() -> i32 { 2 }\n")
+        self.assertNotEqual(c.fingerprint("core.model_gpu"), model)
+        self.assertNotEqual(c.fingerprint("core.both_gpu"), changed)
+        # Another script's runner is no crate's.
+        self.assertIsNone(fingerprints.cargo_packages(
+            ["cmake", "-DRUNNER=/b/mitcad_run_parallel", "-DPACKAGE=a", "-P", "/s/corpus.cmake"]))
+
     def test_a_catalogue_change_selects_the_translations_check(self):
         c = self.checkout
         lines = c.lines("repo.translations")
@@ -484,13 +517,64 @@ class CategoryTest(unittest.TestCase):
         self.assertEqual(c.groups, {"geometry.suite.thread": "family", "geometry.port": "distinct"})
 
     def test_lines_that_say_nothing_valid(self):
-        c = fingerprints.Categories("sldprt.corpus.*\ttwice-daily\n"
+        c = fingerprints.Categories("cli.*x\ttwice-daily\n"
                                     "geometry.suite.skin.*\tfamily\n"
                                     "geometry.suite.skin.1\ttwice-daily\n"
                                     "cli.x\tnightly\n")
         self.assertEqual(len(c.problems), 3, c.problems)
         # A part's own line never moves it: the family's category decides.
         self.assertEqual(c.of("geometry.suite.skin.1"), "bundle")
+
+    # The default turned round, with beginnings of names; the longest wins,
+    # wherever it stands, and a name's or a family's own line before it.
+    TURNED = ("cli.*\tbundle\t2026-12-27\tshort tests\n"
+              "cli.script_round_trip.*\ttwice-daily\t2026-12-27\tno finds\n"
+              "*\ttwice-daily\t2026-12-27\tthe default\n"
+              "app.unit-*\tbundle\t2026-12-27\tfinds\n"
+              "ui-sketch*\tbundle\t2026-12-27\tan area\n"
+              "ui-sketch-spline\ttwice-daily\t2026-12-27\tlong\n"
+              "ui-gear\tbundle\t2026-12-27\tfinds\n"
+              "cli.slow\ttwice-daily\t2026-12-27\tlong\n"
+              "geometry.suite.skin.*\tbundle\t2026-12-27\tthe family as a whole\n"
+              "geometry.suite.skin.*\tfamily\t2026-12-16\tparts\n"
+              "cli.parts.*\tfamily\t2026-12-16\tparts\n")
+
+    def test_the_default_and_beginnings_of_names(self):
+        c = fingerprints.Categories(self.TURNED)
+        self.assertEqual(c.problems, [])
+        for name, category in (("cli.new_test", "bundle"), ("cli.slow", "twice-daily"),
+                               ("cli.script_round_trip.plate", "twice-daily"), ("cli.script_round_trip", "bundle"),
+                               ("rvt.corpus", "twice-daily"), ("app.unit-3", "bundle"), ("app.ui-linux", "twice-daily"),
+                               ("ui-sketch-arc", "bundle"), ("ui-sketch-spline", "twice-daily"), ("ui-gear", "bundle"),
+                               ("ui-gear-docked", "twice-daily"), ("geometry.suite.skin.2", "bundle"),
+                               ("geometry.suite.sweeps.1", "twice-daily"),
+                               # A family without a category's line of its own.
+                               ("cli.parts.1", "bundle")):
+            with self.subTest(name=name):
+                self.assertEqual(c.of(name), category)
+        self.assertEqual(c.families, {"geometry.suite.skin": "bundle"})
+
+    def test_own_crate(self):
+        """A crates' test names its package: a change in the crate's folder is its own."""
+        source = os.path.join(self.root, "src")
+        build = os.path.join(source, "build", "dev")
+        os.makedirs(build, exist_ok=True)
+        tree = fingerprints.Tree(source, build)
+        cargo = fingerprints.Cargo(tree, {
+            "packages": [{"id": "a", "name": "mitcad-import-rvt", "version": "0.1.0", "source": None, "targets": [],
+                          "manifest_path": os.path.join(source, "core", "import-rvt", "Cargo.toml")}],
+            "workspace_members": ["a"]})
+        test = {"name": "core.import-rvt",
+                "command": ["cmake", "-P", os.path.join(source, "core", "cargo-tests.cmake"), "--", "run",
+                            "mitcad-import-rvt"]}
+
+        def changed(path, crates=cargo):
+            return fingerprints.own_changed(test, {}, tree, ({path: [(1, 1)]}, {}), crates)
+
+        self.assertTrue(changed("core/import-rvt/tests/walls.rs"))
+        self.assertFalse(changed("core/import-rvt-x/src/lib.rs"))
+        self.assertFalse(changed("core/model/src/lib.rs"))
+        self.assertFalse(changed("core/import-rvt/src/lib.rs", None), "without cargo's metadata: as before")
 
     def decide(self, name, category, categories, passed=(), slow=False, **options):
         return fingerprints.decision(name, slow, "f1", lambda: set(passed), category=category,
@@ -660,6 +744,47 @@ class CategoryTest(unittest.TestCase):
         self.assertEqual(self.ui_out("bundle,twice-daily", text, names), [])
         # No --categories: nothing is left out.
         self.assertEqual(self.ui_out("", text, names), [])
+        # The default turned round: both readers say the same.
+        names = ["gear", "gear-docked", "sketch-arc", "sketch-spline", "sketch"]
+        read = fingerprints.Categories(self.TURNED)
+        self.assertEqual(self.ui_out("bundle", self.TURNED, names), ["gear-docked", "sketch-spline"])
+        self.assertEqual([n for n in names if read.of("ui-" + n) != "bundle"], ["gear-docked", "sketch-spline"])
+        self.assertEqual(self.ui_out("twice-daily", self.TURNED, names), ["gear", "sketch-arc", "sketch"])
+        self.assertEqual(self.ui_out("", self.TURNED, names), [])
+
+    @unittest.skipIf(os.name == "nt", NO_CHECK_SCRIPT)
+    def test_a_ui_tests_own_files(self):
+        """Its script, the scripts of its name, and a changed script that no test has the name of."""
+        for name, runs in (("gear", "gear.json"), ("gear-docked", "gear.json"), ("place", "place-part.json"),
+                           ("place-again", "place-part.json"), ("other", "other.json")):
+            write(os.path.join(self.root, "tools", f"ui-{name}-test.sh"), f'run "$root/tools/ui-scripts/{runs}"\n')
+        changed = os.path.join(self.root, "changed.txt")
+        script = ("set -u\n"
+                  "eval \"$(sed -n '/^# BEGIN category functions/,/^# END category functions/p' \"$1\")\"\n"
+                  "CATEGORY_CHANGED=$2\ncategory_shared_scripts \"$2\"\nshift 2\n"
+                  "for n in \"$@\"; do if ui_own_changed \"$n\"; then echo \"$n\"; fi; done\n")
+        names = ["gear", "gear-docked", "place", "place-again", "other"]
+        for paths, own in ((["tools/ui-gear-test.sh"], ["gear"]),
+                           # A docked twin runs its base's script: the base's test tells of its change.
+                           (["tools/ui-scripts/gear.json", "app/main.cpp"], ["gear"]),
+                           (["tools/ui-scripts/place-part.json"], ["place", "place-again"]),
+                           (["tools/ui-scripts/unused.json", "tools/ui-other-test.sh"], ["other"]),
+                           (["core/model/src/lib.rs"], []), ([], [])):
+            with self.subTest(paths=paths):
+                write(changed, "".join(p + "\n" for p in paths))
+                out = subprocess.run(["bash", "-c", script, "bash", os.path.join(HERE, "check-all.sh"), changed] + names,
+                                     capture_output=True, text=True, check=True, cwd=self.root)
+                self.assertEqual((out.stdout.split(), out.stderr), (own, ""))
+
+    def test_parts_of_a_shared_program_stay_in_the_bundle(self):
+        """No own file of such a part is known (own_changed): the repository's list leaves none out."""
+        with open(os.path.join(HERE, "test-categories.tsv"), encoding="utf-8") as f:
+            read = fingerprints.Categories(f.read())
+        listed = list(read.names) + [stem + ".1" for stem in read.families]
+        for name in ["app.unit-1", "app.unit-9", "geometry.suite.skin.2", "geometry.suite.new_part"] + listed:
+            if name.startswith(("app.unit-", "geometry.suite.")):
+                with self.subTest(name=name):
+                    self.assertEqual(read.of(name), "bundle")
 
     @unittest.skipIf(os.name == "nt", NO_CHECK_SCRIPT)
     def test_the_check_scripts_skip_lines(self):
@@ -685,11 +810,6 @@ class CategoryTest(unittest.TestCase):
         out = subprocess.run(["bash", "-c", script, "bash", os.path.join(HERE, "check-all.sh"), path],
                              capture_output=True, text=True, check=True).stdout
         self.assertEqual(out, "")
-
-    def test_the_repository_file_is_valid(self):
-        c = fingerprints.Categories.read(os.path.join(HERE, "test-categories.tsv"))
-        self.assertEqual(c.problems, [])
-        self.assertIn("sldprt.corpus", c.groups)
 
 
 @unittest.skipIf(os.name == "nt", NO_CHECK_SCRIPT)
@@ -784,6 +904,7 @@ class ChangedCategoryLinesTest(unittest.TestCase):
         done = subprocess.run([sys.executable, os.path.abspath(__file__), "ChangedCategoryLinesTest.test_an_unchanged_file"],
                               capture_output=True, text=True,
                               env=dict(os.environ, MITCAD_TEST_CATEGORIES_FILE=path, MITCAD_TEST_CATEGORIES_REF="no/ref",
+                                       TMPDIR=os.path.join(self.root, "inner"),
                                        CTEST_FINGERPRINTS_WORK=os.path.join(self.root, "inner")))
         self.assertEqual(done.returncode, 0, done.stderr)
 
@@ -830,6 +951,8 @@ class ChangedCategoryLinesTest(unittest.TestCase):
                      self.BASE + "cli.new\tnightly\t2026-12-22\tx\n",
                      self.BASE + "cli.new twice-daily\n",
                      self.BASE + "cli.*x\ttwice-daily\t2026-12-22\tx\n",
+                     self.BASE + "*\ttwice-daily\t2026-12-27\tthe default\n",
+                     self.BASE + "ui-ge*\ttwice-daily\t2026-12-27\ta beginning\n",
                      self.BASE + "parts.of.one.2\ttwice-daily\t2026-12-22\tx\n",
                      None):
             with self.subTest(text=text and text[-40:]):

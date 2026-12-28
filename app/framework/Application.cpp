@@ -19,6 +19,7 @@
 #include <QtGlobal>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "ModelBusy.hpp"
 #include "UserText.hpp"
 
@@ -134,7 +135,7 @@ bool Application::notify(QObject* receiver, QEvent* event) {
     // The last resort (mitcad#4281: a model refusal out of Save ended the
     // application): logged and shown, the event dropped.
     const QString text = QString::fromUtf8(error.what());
-    qCritical().noquote() << uncaughtErrorText(receiver, event, text);
+    qCritical().noquote() << uncaughtErrorText(receiver, event, logname::text(text));
     if (event != nullptr && event->type() == QEvent::Close) {
       event->ignore(); // the window stays
     }
@@ -142,7 +143,8 @@ bool Application::notify(QObject* receiver, QEvent* event) {
       try {
         errorShown()(receiver, userText(text));
       } catch (const std::exception& shown) {
-        qCritical().noquote() << QStringLiteral("The error could not be shown: %1").arg(QString::fromUtf8(shown.what()));
+        qCritical().noquote() << QStringLiteral("The error could not be shown: %1")
+                                     .arg(logname::text(QString::fromUtf8(shown.what())));
       }
     }
 #ifndef QT_NO_DEBUG

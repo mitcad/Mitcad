@@ -4,7 +4,7 @@
 // on it, at walls other than half the pad's width (mitcad#5269, the Shell of
 // mitcad#4427). The sphere narrows above the cap, so the moved cap's edge
 // comes in past the pad's outer corner and the pad's sides run down past it
-// onto the sphere. geometry.shell_after_offset_face_past_edge checks the
+// onto the sphere. The cli.shell_after_offset_face_* scripts check the
 // stress items themselves, each with a pad exactly twice the wall across;
 // the stress run found other walls refused too (0.18 or 0.2 instead of 0.19
 // on the small sphere).

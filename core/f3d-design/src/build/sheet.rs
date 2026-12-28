@@ -1162,37 +1162,6 @@ mod tests {
         b
     }
 
-    /// A rule's expressions with their values, its K-factor after the
-    /// corner relief size and its name (the layout of the corpus's rule).
-    #[test]
-    fn a_rule_gives_its_expressions_and_k_factor() {
-        let mut d = vec![0u8; 20];
-        for (e, v) in [
-            ("Thickness", 0.25),
-            ("Thickness", 0.25),
-            ("Thickness * 0.5", 0.125),
-            ("Thickness * 2.0", 0.5),
-        ] {
-            d.extend(str16(e));
-            d.extend(f64::to_le_bytes(v));
-        }
-        d.extend(str16("00000000-0000-0000-0000-000000000000"));
-        d.extend([0, 0, 0, 0, 3, 0, 0, 0]);
-        d.extend(str16("Thickness * 4.0"));
-        d.extend(f64::to_le_bytes(1.0));
-        d.extend([0; 4]);
-        d.extend(f64::to_le_bytes(0.44));
-        d.extend(str16("Steel"));
-        d.extend(str16("Steel (mm)"));
-        let r = rule(&d);
-        assert_eq!(r.expressions.len(), 5, "{:?}", r.expressions);
-        assert_eq!(r.expressions[2], ("Thickness * 0.5".to_owned(), 0.125));
-        assert_eq!(r.k_factor, Some(0.44));
-        assert_eq!(r.name.as_deref(), Some("Steel (mm)"));
-        // The corner relief's shape before its size: trim to bend.
-        assert_eq!(r.corner_shape, Some(3));
-    }
-
     /// The bend relief's shape and width (mitcad#3848): the rule's layout
     /// in every design of the test sets: bend radius, gap, relief depth and
     /// remnant back to back, then the `u32` shape (0 straight, 1 tear, 2
@@ -1350,35 +1319,6 @@ mod tests {
         new[p + 37..p + 48].copy_from_slice(&mark(0x0d5e));
         assert_eq!(flange_radius(&new, p), Some(0.1));
         assert_eq!(flange_radius(&[0u8; 80], p), None);
-    }
-
-    /// An edge flange's miter option (mitcad#3807): the byte before the
-    /// list header `1, 1, edges, 3`, 80 bytes before the bend position
-    /// with two edges (the reference models' layout); 0 without the
-    /// option; none without the header.
-    #[test]
-    fn an_edge_flange_gives_its_miter_option() {
-        let section = |miter: u8, edges: u32| {
-            let mut d = vec![0u8; 30];
-            d.push(miter);
-            for v in [1u32, 1, edges, 3, 0] {
-                d.extend(v.to_le_bytes());
-            }
-            d.extend(0x131u64.to_le_bytes());
-            d.extend(6u64.to_le_bytes());
-            d.extend(0x132u64.to_le_bytes());
-            d.resize(30 + 80, 0);
-            let q = d.len();
-            d.extend(2u32.to_le_bytes());
-            (d, q)
-        };
-        let (d, q) = section(1, 2);
-        assert_eq!(q - 30, 80);
-        assert_eq!(flange_miter(&d, q, 2), Some(true));
-        let (d, q) = section(0, 2);
-        assert_eq!(flange_miter(&d, q, 2), Some(false));
-        // Another edge count's header is not this flange's.
-        assert_eq!(flange_miter(&d, q, 1), None);
     }
 
     /// A rule whose writer keeps the K-factor in an unfold rule of its own

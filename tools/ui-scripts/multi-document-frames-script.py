@@ -51,8 +51,16 @@ def scenario(work="${MITCAD_TEST_WORK}", mode="full"):
             "document-tab-click 2 middle", "expect-document-window-gone third",
             "expect-document-frame-order first second", menus, "quit", "",
         ])
-    if mode != "full":
-        raise ValueError("mode must be full, close-all or system-menu")
+    if mode not in ("full", "full-close-all"):
+        raise ValueError("mode must be full, full-close-all, close-all or system-menu")
+    end = ["quit"]
+    if mode == "full-close-all":
+        # The two unchanged designs left are closed by Close All; the app
+        # then exits by itself, without TestDriver's quit marker.
+        end = [
+            "focus-document-window second", "expect-document-modified no",
+            "observe-document-frame-close-all", "document-tab-context 0", "popup 'Close All'", "stay",
+        ]
     return "\n".join([
         "wait-idle", "window-resize 1280 800", "capture-document-window first",
         "expect-document-frame-tabs 1", "expect-model-bodies 1 6000",
@@ -64,7 +72,6 @@ def scenario(work="${MITCAD_TEST_WORK}", mode="full"):
         "expect-document-windows 3", "expect-document-frame-tabs 3",
         "expect-document-frame-order first second third",
         "expect-document-hidden-quiet first 0.2", "expect-document-hidden-quiet second 0.2",
-        "screenshot " + file("document-frames-three.png"),
         "document-tab-click 0", "expect-model-bodies 1 6000",
         "model-command '{\"cmd\":\"add_parameter\",\"name\":\"frameOnly\",\"unit\":\"mm\",\"expression\":\"1 mm\"}'",
         "expect-model-parameter frameOnly 1 user", "expect-undo-depth ${firstUndo} 1",
@@ -76,7 +83,6 @@ def scenario(work="${MITCAD_TEST_WORK}", mode="full"):
         "expect-selection 1 0", "expect-undo-depth ${firstUndo} 1",
         "document-tab-drag 0 2", "expect-document-frame-order second third first",
         "expect-model-bodies 1 6000",
-        "screenshot " + file("document-frames-reordered.png"),
         # Next Tab and Previous Tab (mitcad#4515) step in tab order,
         # wrapping; Ctrl+Tab goes in recently used order in a new profile.
         "key ctrl+pagedown", "expect-model-bodies 1 120",
@@ -87,7 +93,6 @@ def scenario(work="${MITCAD_TEST_WORK}", mode="full"):
         "expect-viewport",
         "expect-selection 1 0", "expect-model-parameter frameOnly 1 user",
         "expect-undo-depth ${firstUndo} 1",
-        "screenshot " + file("document-frames-detached.png"),
         # Drop uses the real tab bar's authenticated document MIME handler.
         "document-tab-drop first second 1", "focus-document-window first",
         "expect-document-frame-tabs 3", "expect-document-frame-order second first third",
@@ -95,7 +100,6 @@ def scenario(work="${MITCAD_TEST_WORK}", mode="full"):
         "expect-model-bodies 1 6000", "expect-selection 1 0",
         "expect-viewport",
         "expect-model-parameter frameOnly 1 user", "expect-undo-depth ${firstUndo} 1",
-        "screenshot " + file("document-frames-rejoined.png"),
         "document-tab-click 2 middle", "expect-document-window-gone third",
         "expect-document-windows 2", "expect-document-frame-order second first",
         "open-file " + file("third.mitcad"), "wait-idle",
@@ -108,7 +112,6 @@ def scenario(work="${MITCAD_TEST_WORK}", mode="full"):
         "expect-document-windows 2", "expect-document-frame-order second first",
         "focus-document-window first", "expect-model-bodies 1 6000",
         "expect-model-parameter frameOnly 1 user", "expect-undo-depth ${firstUndo} 1",
-        "screenshot " + file("document-frames-close-cancel.png"),
         "document-tab-context 0", "popup 'Close Others'",
         "focus-dialog '^Save changes to first[.]mitcad[?]$'", "button \"^Don't Save$\"", "focus-main",
         "expect-document-window-gone first", "expect-document-windows 1",
@@ -123,7 +126,7 @@ def scenario(work="${MITCAD_TEST_WORK}", mode="full"):
         "focus-document-window second", "expect-model-bodies 1 120",
         "expect-model-parameter secondOnly 2 user", "expect-undo-depth ${secondUndo} 1",
         "key ctrl+z", "expect-model-parameter secondOnly absent", "expect-undo-depth ${secondUndo} 0",
-        "focus-document-window thirdFinal", "expect-model-bodies 1 27", "quit", "",
+        "focus-document-window thirdFinal", "expect-model-bodies 1 27", *end, "",
     ])
 
 

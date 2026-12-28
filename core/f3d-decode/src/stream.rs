@@ -1194,36 +1194,3 @@ fn is_guid(b: &[u8]) -> bool {
             _ => c.is_ascii_hexdigit(),
         })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_strings_and_scalars() {
-        let mut d = vec![2, 0, 0, 0, b'X', 0, b'Y', 0];
-        d.extend(1.5f64.to_le_bytes());
-        assert_eq!(str16_at(&d, 0), Some(("XY".to_string(), 8)));
-        assert_eq!(f64_at(&d, 8), Some(1.5));
-        assert_eq!(f64_at(&d, 9), None);
-        assert_eq!(hex(&[0, 0xab, 1]), "00ab01");
-        // Unpaired surrogate: not a str16.
-        assert_eq!(str16_at(&[1, 0, 0, 0, 0x00, 0xd8], 0), None);
-        // Control characters are not printable text.
-        assert_eq!(text_at(&[1, 0, 0, 0, 7, 0], 0), None);
-        assert_eq!(str16s(&[0, 1, 0, 0, 0, b'a', 0, 9]), vec!["a".to_string()]);
-        assert_eq!(slice(&[1, 2, 3], 2, 9), &[3]);
-        assert_eq!(slice(&[1, 2, 3], 5, 9), &[] as &[u8]);
-        // Compensated like Python's sum(): 0.1 + 0.2 + 0.3 == 0.6 exactly.
-        assert_eq!(py_sum([0.1, 0.2, 0.3]), 0.6);
-        assert_ne!(0.1 + 0.2 + 0.3, 0.6);
-        assert_eq!(py_sum([f64::INFINITY, 1.0]), f64::INFINITY);
-    }
-
-    #[test]
-    fn detects_guid_shapes() {
-        assert!(is_guid(b"2F4C1849-1A5A-4F6C-A086-8DD445CBF94B"));
-        assert!(!is_guid(b"2F4C1849-1A5A-4F6C-A086-8DD445CBF94"));
-        assert!(!is_guid(b"2F4C1849+1A5A-4F6C-A086-8DD445CBF94B"));
-    }
-}

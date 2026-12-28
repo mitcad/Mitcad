@@ -60,5 +60,7 @@ in_place() {
 }
 
 in_place "Floating" --chrome=floating
-in_place "Docked" --chrome=docked
+if ui_layout_part docked; then
+  in_place "Docked" --chrome=docked
+fi
 ui_finish 'UI sketch Project picks in place'

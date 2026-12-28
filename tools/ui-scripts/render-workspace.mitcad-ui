@@ -35,8 +35,6 @@
 #   6. Design chosen again closes the workspace; the other panels come back.
 # Each stage's card and list show every field whole ("Render card <title>
 # fields cut: none", "Render list <title> fields cut: none").
-# A picture of each stage (render-look.png, render-light.png,
-# render-frame.png, render-output.png) goes into MITCAD_TEST_PICTURES.
 # The Render workspace is the toolbar panel's (the Floating layout).
 # Run by tools/ui-render-workspace-test.sh (Linux),
 # tools/ui-windows-render-workspace-test.ps1 (Windows) and
@@ -47,7 +45,7 @@ window-resize 1024 768
 wait-idle 600
 expect-ever '^Ribbon workspace at ' 30
 
-# 1. Render from the workspace selector: the third entry, after Make.
+# 1. Render from the workspace selector: the fourth entry, after Make.
 mark
 click-logged '^Ribbon workspace at '
 wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
@@ -91,8 +89,6 @@ wait-log '^Render look steel_satin on 1 body[(]ies[)], 0 face[(]s[)]$'
 expect-undo-depth ${look} 1
 expect-no-log '^Render stage [A-Za-z]+$'
 wait-idle
-sleep 500
-screenshot '${MITCAD_TEST_PICTURES}/render-look.png'
 
 # The library's scope as a drop-down choice of whole names (mitcad#2083):
 # In Design lists the design's appearances, Steel - Satin among them now;
@@ -151,8 +147,6 @@ wait-log '^Render light row Light1 eye at ' 30
 expect-no-log '^Render stage [A-Za-z]+$'
 expect-no-log '^Render panels: Lights [|] Environment$'
 wait-idle
-sleep 500
-screenshot '${MITCAD_TEST_PICTURES}/render-light.png'
 
 # 4. Frame: two shots, the second renamed, the first looked through from
 # Frame's list.
@@ -192,8 +186,6 @@ wait-log '^Render card Shot1 fields cut: none$' 30
 wait-log '^Render list Shots fields cut: none$' 30
 expect-no-log '^Render stage [A-Za-z]+$'
 wait-idle
-sleep 500
-screenshot '${MITCAD_TEST_PICTURES}/render-frame.png'
 
 # 5. Output: the Output group's Check Now (Ready to render's findings),
 # then its Render All Shots.
@@ -221,8 +213,6 @@ wait-log '^Render all shots: shot2 saved as ' 300
 wait-log '^Render all shots done: 2 of 2$' 60
 expect-files "${MITCAD_TEST_WORK}" 'render-workspace-*.png' 2 30
 wait-idle
-sleep 500
-screenshot '${MITCAD_TEST_PICTURES}/render-output.png'
 
 # 6. Design closes the workspace.
 mark

@@ -15,7 +15,7 @@
 //   drawn by DraftConstraintMarks as the 2D drafting constraints are).
 //
 // Plain Qt: the colors come from the caller (DrawingSketchLook), so that
-// the unit test drawing_sketch_overlay reads the layout without the theme.
+// the layout needs no theme.
 
 #include <functional>
 #include <optional>

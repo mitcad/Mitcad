@@ -23,7 +23,7 @@
 //! - Contact sets and motion studies (SolidCraft's `motion.rs`) are
 //!   MitCad's (mitcad#454): see [`contact_sets`] and [`motion_studies`].
 //!   Motion links are MitCad's `motion_link` features (mitcad#466, see
-//!   [`motion_links`]); exploded views are listed as not mapped.
+//!   [`motion_links`]). Relations and exploded views: [`super::relations`].
 
 use mitcad_model::features::OccurrencePath;
 use mitcad_model::joints::Motion;
@@ -34,6 +34,9 @@ use mitcad_solidcraft::inputs::Kind;
 use serde_json::{Value, json};
 
 use super::Importer;
+use super::origins::vec3;
+use super::params::Reads;
+use super::positions::Position;
 use super::report::{JointReport, Outcome};
 use mitcad_import_base::geom::{distance, dot, scale, sub};
 
@@ -60,13 +63,7 @@ pub(super) fn joints<K: Kernel>(im: &mut Importer<'_, '_, K>) {
     contact_sets(im);
     motion_studies(im);
     motion_links(im);
-    // Exploded views: not mapped yet; the reader keeps them.
-    let n = im.design.exploded_views().len();
-    if n > 0 {
-        im.report.notes.push(format!(
-            "{n} exploded views of the assembly: not mapped yet"
-        ));
-    }
+    super::relations::exploded_views(im);
 }
 
 /// The file's joints that came in as joint features (or as-built joints),
@@ -165,7 +162,14 @@ fn link<K: Kernel>(
     };
     let (a_id, a) = side("a", "ia")?;
     let (_, b) = side("b", "ib")?;
-    let notes = Vec::new();
+    let mut notes = Vec::new();
+    // MitCad's own offset holds the parts where the file has them now.
+    if l.get("offset_expr")
+        .and_then(Value::as_str)
+        .is_some_and(|e| mitcad_solidcraft::expr::literal(e, 1.0).is_none())
+    {
+        notes.push("its offset stays what it is now, not its formula".to_owned());
+    }
     let c = l.get("coupling").cloned().unwrap_or(Value::Null);
     let flag = |k: &str| c.get(k).and_then(Value::as_bool).unwrap_or(false);
     let reverse = flag("reverse");
@@ -219,7 +223,10 @@ fn link<K: Kernel>(
 fn size<K: Kernel>(im: &mut Importer<'_, '_, K>, s: &Value) -> Result<Value, String> {
     match s {
         Value::Number(n) => Ok(json!(format!("{} mm", n.as_f64().unwrap_or(0.0)))),
-        Value::String(e) => Ok(json!(im.params.expression(im.doc, e)?)),
+        Value::String(e) => {
+            let reads = Reads::Assembly(Kind::Length);
+            Ok(json!(im.params.expression(im.doc, e, &reads)?))
+        }
         Value::Object(_) => {
             let mut notes = Vec::new();
             let o = origin(im, s, &mut notes)?;
@@ -588,13 +595,16 @@ fn joint<K: Kernel>(im: &mut Importer<'_, '_, K>, j: &Value) -> JointReport {
         feature: None,
         notes: Vec::new(),
     };
+    if super::relations::is_relation(&kind) {
+        return super::relations::relation(im, j, report);
+    }
     let Some((mitcad_kind, dofs)) = motions(&kind) else {
         report.outcome = Outcome::Unmapped;
-        report.notes.push(format!(
-            "a {kind} relation (it ties only some directions or points) has no MitCad counterpart"
-        ));
+        report
+            .notes
+            .push(format!("MitCad has no joint of the kind {kind}"));
         im.report.notes.push(format!(
-            "joint {name}: {kind} relations have no MitCad counterpart"
+            "joint {name}: MitCad has no joint of the kind {kind}"
         ));
         return report;
     };
@@ -610,20 +620,39 @@ fn joint<K: Kernel>(im: &mut Importer<'_, '_, K>, j: &Value) -> JointReport {
                         angle: bool|
          -> Result<Value, String> {
             match expr {
-                Some(e) => Ok(json!(im.params.expression(im.doc, e)?)),
+                Some(e) => {
+                    let reads = Reads::Assembly(if angle { Kind::Angle } else { Kind::Length });
+                    Ok(json!(im.params.expression(im.doc, e, &reads)?))
+                }
                 None if angle => Ok(json!(format!("{} deg", n.to_degrees()))),
                 None => Ok(json!(format!("{n} mm"))),
             }
         };
+        // The two sides face each other: MitCad's flip. Where they do not,
+        // B lies the other way along and about the one z axis from A than A
+        // from B, so the offset, the angle and the values are the negatives.
+        let flip = super::relations::facing(j);
+        let signed = |v: Value| match v.as_str() {
+            Some(e)
+                if !flip
+                    && e.trim_start_matches('-') != "0 mm"
+                    && e.trim_start_matches('-') != "0 deg" =>
+            {
+                json!(format!("-({e})"))
+            }
+            _ => v,
+        };
         let offset = value_of(im, exprs["offset"].as_str(), number(&j["offset"]), false)?;
         let angle = value_of(im, exprs["angle"].as_str(), number(&j["angle"]), true)?;
+        let (offset, angle) = (signed(offset), signed(angle));
         let mut position = serde_json::Map::new();
         let mut limits = serde_json::Map::new();
         for (i, motion) in dofs.iter().enumerate() {
             let turn = motion.starts_with('r');
             if let Some(v) = j["values"].get(i).and_then(Value::as_f64) {
                 let e = exprs["values"].get(i).and_then(Value::as_str);
-                position.insert((*motion).to_owned(), value_of(im, e, v, turn)?);
+                let v = value_of(im, e, v, turn)?;
+                position.insert((*motion).to_owned(), signed(v));
             }
             if let Some([min, max]) = j["limits"]
                 .get(i)
@@ -632,26 +661,41 @@ fn joint<K: Kernel>(im: &mut Importer<'_, '_, K>, j: &Value) -> JointReport {
                 && let (Some(min), Some(max)) =
                     (min.and_then(Value::as_f64), max.and_then(Value::as_f64))
             {
-                limits.insert(
-                    (*motion).to_owned(),
-                    json!({"min": value_of(im, None, min, turn)?, "max": value_of(im, None, max, turn)?}),
-                );
+                // Their expressions are saved beside them (format 66).
+                let typed = &exprs["limits"][i];
+                let min = signed(value_of(im, typed[0].as_str(), min, turn)?);
+                let max = signed(value_of(im, typed[1].as_str(), max, turn)?);
+                let (min, max) = if flip { (min, max) } else { (max, min) };
+                limits.insert((*motion).to_owned(), json!({"min": min, "max": max}));
             }
         }
-        // Offsets along A's frame x and y (format 58): MitCad's joint
-        // offset is along z alone.
-        if j["offset_xy"]
-            .as_array()
-            .is_some_and(|xy| xy.iter().any(|v| v.as_f64().is_some_and(|v| v != 0.0)))
-        {
-            notes.push(
-                "its offsets along the first origin's x and y are left out (MitCad's joint offset is along z)"
-                    .to_owned(),
-            );
-        }
-        let flip = !j["flip"].as_bool().unwrap_or(false);
-        let def = json!({"type": "joint", "kind": mitcad_kind, "a": a, "b": b, "offset": offset, "angle": angle,
+        let mut def = json!({"type": "joint", "kind": mitcad_kind, "a": a, "b": b, "offset": offset, "angle": angle,
             "flip": flip, "position": position, "limits": limits});
+        // Offsets along A's frame x and y (format 58) move A's origin
+        // before the joint's motion; MitCad's move B's, in the axes the
+        // angle turned: against A's x, and against A's y, which the flip
+        // turns over.
+        for (i, (key, against)) in [("x_offset", true), ("y_offset", !flip)]
+            .into_iter()
+            .enumerate()
+        {
+            let e = exprs[["offset_x", "offset_y"][i]].as_str();
+            let v = number(&j["offset_xy"][i]);
+            if e.is_none() && v == 0.0 {
+                continue;
+            }
+            let along = match e {
+                Some(e) => im
+                    .params
+                    .expression(im.doc, e, &Reads::Assembly(Kind::Length))?,
+                None => format!("{v} mm"),
+            };
+            def[key] = json!(if against {
+                format!("-({along})")
+            } else {
+                along
+            });
+        }
         Ok((def, notes))
     })();
     let (def, notes) = match result {
@@ -664,17 +708,7 @@ fn joint<K: Kernel>(im: &mut Importer<'_, '_, K>, j: &Value) -> JointReport {
     };
     report.notes.extend(notes);
     // The placements the file gives: the joint must hold there.
-    let before: Vec<(mitcad_model::OccurrenceUid, Option<Transform>)> = im
-        .occurrences
-        .values()
-        .map(|o| (*o, im.doc.placement(*o)))
-        .collect();
-    let moved = |im: &Importer<'_, '_, K>| {
-        before.iter().any(|(o, t)| match (t, im.doc.placement(*o)) {
-            (Some(a), Some(b)) => !same(a, &b),
-            _ => false,
-        })
-    };
+    let before = placements(im);
     // Driven at the file's values; else with its values free (MitCad's
     // frames may turn otherwise about z than SolidCraft's, so the same
     // placement has other values); else as built.
@@ -690,7 +724,7 @@ fn joint<K: Kernel>(im: &mut Importer<'_, '_, K>, j: &Value) -> JointReport {
     let mut why = String::new();
     for (def, note) in tries {
         match im.add(&def, Some(&name), ComponentUid::ROOT) {
-            Ok(uid) if !moved(im) => {
+            Ok(uid) if !moved(im, &before) => {
                 report.feature = Some(uid.to_string());
                 if j["suppressed"].as_bool().unwrap_or(false) {
                     let _ = im.doc.set_suppressed(uid, true);
@@ -736,6 +770,27 @@ fn joint<K: Kernel>(im: &mut Importer<'_, '_, K>, j: &Value) -> JointReport {
     report
 }
 
+/// Where the occurrences are.
+pub(super) fn placements<K: Kernel>(
+    im: &Importer<'_, '_, K>,
+) -> Vec<(mitcad_model::OccurrenceUid, Option<Transform>)> {
+    im.occurrences
+        .values()
+        .map(|o| (*o, im.doc.placement(*o)))
+        .collect()
+}
+
+/// Whether an occurrence is elsewhere than `before`.
+pub(super) fn moved<K: Kernel>(
+    im: &Importer<'_, '_, K>,
+    before: &[(mitcad_model::OccurrenceUid, Option<Transform>)],
+) -> bool {
+    before.iter().any(|(o, t)| match (t, im.doc.placement(*o)) {
+        (Some(a), Some(b)) => !same(a, &b),
+        _ => false,
+    })
+}
+
 fn same(a: &Transform, b: &Transform) -> bool {
     (0..3).all(|i| {
         (a.translation[i] - b.translation[i]).abs() < 1e-6
@@ -743,13 +798,12 @@ fn same(a: &Transform, b: &Transform) -> bool {
     })
 }
 
-/// A joint origin (`{"occurrence": id, "snap": …}`) as MitCad's: the
-/// occurrence path from the root and the geometry in its component.
-fn origin<K: Kernel>(
-    im: &mut Importer<'_, '_, K>,
+/// The occurrence path from the root to the part a joint's side is on, and
+/// the part's component.
+pub(super) fn side<K: Kernel>(
+    im: &Importer<'_, '_, K>,
     o: &Value,
-    notes: &mut Vec<String>,
-) -> Result<Value, String> {
+) -> Result<(String, ComponentUid), String> {
     let occurrence = o.get("occurrence").and_then(Value::as_u64).unwrap_or(0);
     let (mut path, mut component) = occurrence_path(im, occurrence)?;
     // The occurrences below it, one per level, down to the part the snap
@@ -777,23 +831,26 @@ fn origin<K: Kernel>(
         path.push_str(&uid.to_string());
         component = im.component_of(inner.component);
     }
+    Ok((path, component))
+}
+
+/// A joint origin (`{"occurrence": id, "snap": …}`) as MitCad's: the
+/// occurrence path from the root and the geometry in its component.
+pub(super) fn origin<K: Kernel>(
+    im: &mut Importer<'_, '_, K>,
+    o: &Value,
+    notes: &mut Vec<String>,
+) -> Result<Value, String> {
+    let (path, component) = side(im, o)?;
     let snap = &o["snap"];
-    let vec3 = |v: &Value| -> Option<[f64; 3]> {
-        let a = v.as_array()?;
-        Some([
-            a.first()?.as_f64()?,
-            a.get(1)?.as_f64()?,
-            a.get(2)?.as_f64()?,
-        ])
-    };
     let mut out = json!({"occurrence": path});
     match snap.get("type").and_then(Value::as_str).unwrap_or("") {
         "face_center" => {
             let pick = vec3(&snap["pick"]).ok_or("a face center without its pick")?;
             let (body, face) = im.face_named(component, None, pick, snap_name(snap, "face"))?;
             out["geometry"] = json!({"body": body.to_string(), "face": face});
-            if snap.get("x").is_some_and(|x| !x.is_null()) {
-                notes.push("the turn of the origin's frame about z is MitCad's".to_owned());
+            if let Some(x) = im.origin_x(&snap["x"], pick, component, notes) {
+                out["frame_override"] = json!({"x_axis": x});
             }
         }
         "circle_center" => {
@@ -840,6 +897,9 @@ fn origin<K: Kernel>(
                 out["frame_override"] = json!({});
             }
             out["frame_override"]["z_axis"] = json!(z);
+            if let Some(x) = im.origin_x(&snap["x"], centre, component, notes) {
+                out["frame_override"]["x_axis"] = json!(x);
+            }
         }
         "frame" => {
             let origin = vec3(&snap["origin"]).ok_or("a frame without its origin")?;
@@ -864,20 +924,21 @@ fn origin<K: Kernel>(
                 out["frame_override"]["x_axis"] = json!(x);
             }
         }
-        "edge" => {
-            let pick = vec3(&snap["pick"]).ok_or("an edge origin without its pick")?;
-            let (body, edge) = im.edge_named(component, None, pick, snap_name(snap, "edge"))?;
-            out["geometry"] = json!({"body": body.to_string(), "edge": edge});
-            if snap.get("corner").is_some_and(|c| !c.is_null()) {
-                notes.push("an origin at an edge's corner is at the edge's middle".to_owned());
-            }
-            // Its z (format 38): a fixed direction, or along the edge.
-            if let Some(z) = vec3(&snap["axis"]["fixed"]) {
-                out["frame_override"] = json!({"z_axis": z});
-            } else if snap["axis"].get("along").is_some() {
-                notes.push("an origin's z along its edge is MitCad's edge frame".to_owned());
-            }
+        "edge" => im.edge_origin(snap, component, &mut out, notes)?,
+        // Midway between two walls (format 75), centred from another snap
+        // of the same part.
+        "between_faces" => {
+            let inner = match &snap["snap"] {
+                Value::Null => None,
+                inner => {
+                    let mut o = o.clone();
+                    o["snap"] = inner.clone();
+                    Some(origin(im, &o, notes)?)
+                }
+            };
+            im.between_origin(snap, inner.as_ref(), component, &mut out)?;
         }
+        "sketch_point" => im.sketch_point_origin(snap, component, &mut out, notes)?,
         // On a plane (format 52): the root's origin planes or an explicit
         // plane, z along its normal, the origin at the pick on it.
         "plane" => {
@@ -894,11 +955,39 @@ fn origin<K: Kernel>(
                 mitcad_solidcraft::kinds::PlaneRef::Custom { plane } => {
                     (plane.origin, plane.x_dir, plane.y_dir)
                 }
-                _ => {
-                    return Err(
-                        "a joint origin on a plane other than an origin or explicit plane"
-                            .to_owned(),
-                    );
+                // Any other plane the import makes (a construction plane, one
+                // placed by expressions, mitcad#7141): the origin at the
+                // pick's foot on it, z along its normal, found on it again
+                // when it moves.
+                other => {
+                    let made = im.plane_ref(other, &mut std::iter::empty(), component, None)?;
+                    notes.extend(made.notes);
+                    let found = im.mitcad_frame(&made.geom)?;
+                    let world = made.world.unwrap_or(found);
+                    out["frame_override"] = json!({"x_axis": vec3(&snap["x"]).unwrap_or(world.x)});
+                    // Without a pick the plane's own frame is the origin's.
+                    if vec3(&snap["pick"]).is_none()
+                        && distance(world.o, found.o) < 1e-9
+                        && dot(world.normal(), found.normal()) > 0.0
+                    {
+                        out["geometry"] = made.geom;
+                        return Ok(out);
+                    }
+                    out["geometry"] = match vec3(&snap["pick"]) {
+                        Some(p) => im.dropped_onto(
+                            &Position::fixed(p),
+                            found.normal(),
+                            &made.geom,
+                            component,
+                        )?,
+                        None => {
+                            let o = Position::fixed(world.o);
+                            im.point_reference(&o, component)?
+                        }
+                    };
+                    let reverse = dot(world.normal(), found.normal()) < 0.0;
+                    out["direction"] = json!({"geometry": made.geom, "reverse": reverse});
+                    return Ok(out);
                 }
             };
             let z = mitcad_import_base::geom::cross(x, y);
@@ -925,7 +1014,7 @@ fn origin<K: Kernel>(
                         "Y" => [0.0, 1.0, 0.0],
                         _ => [0.0, 0.0, 1.0],
                     };
-                    ([0.0; 3], d)
+                    (Position::fixed([0.0; 3]), d)
                 }
                 Some("line") => {
                     let line: mitcad_solidcraft::kinds::AxisRef =
@@ -934,26 +1023,62 @@ fn origin<K: Kernel>(
                     let mitcad_solidcraft::kinds::AxisRef::Line { origin, dir } = line else {
                         unreachable!("a line")
                     };
-                    let o = [
-                        im.params.value(im.doc, origin[0].as_str(), Kind::Length)?,
-                        im.params.value(im.doc, origin[1].as_str(), Kind::Length)?,
-                        im.params.value(im.doc, origin[2].as_str(), Kind::Length)?,
-                    ];
-                    (o, dir)
+                    // Its origin follows its expressions (mitcad#7141).
+                    (im.position(&origin)?, dir)
+                }
+                // A construction axis, or an edge or round face of the
+                // model: the pick's foot on it, z along it.
+                Some("construction" | "model") => {
+                    let reference: mitcad_solidcraft::kinds::AxisRef =
+                        serde_json::from_value(axis.clone())
+                            .map_err(|e| format!("a joint origin's axis: {e}"))?;
+                    let geo = match reference {
+                        mitcad_solidcraft::kinds::AxisRef::Construction { feature } => {
+                            mitcad_solidcraft::kinds::GeoRef::Axis { feature }
+                        }
+                        mitcad_solidcraft::kinds::AxisRef::Model { geo } => geo,
+                        _ => return Err("a joint origin's axis that is none".to_owned()),
+                    };
+                    let line = im.geo(&geo, component, notes)?;
+                    out["geometry"] = match vec3(&snap["pick"]) {
+                        Some(p) => {
+                            let across = im.add_helper(
+                                &json!({"type": "construction_plane", "definition": {
+                                    "type": "normal_to_line", "line": line,
+                                    "point": {"point": p}}}),
+                                component,
+                            )?;
+                            let foot = im.add_helper(
+                                &json!({"type": "construction_point", "definition": {
+                                    "type": "edge_and_plane", "line": line,
+                                    "plane": across.to_string()}}),
+                                component,
+                            )?;
+                            json!(foot.to_string())
+                        }
+                        None => line.clone(),
+                    };
+                    if vec3(&snap["pick"]).is_some() {
+                        out["direction"] = json!({"geometry": line});
+                    }
+                    if let Some(x) = vec3(&snap["x"]) {
+                        out["frame_override"] = json!({"x_axis": x});
+                    }
+                    return Ok(out);
                 }
                 _ => {
                     return Err(
-                        "a joint origin on an axis other than a world axis or a fixed line"
+                        "a joint origin on an axis other than an origin or construction axis, a line or geometry of the model"
                             .to_owned(),
                     );
                 }
             };
             let d = mitcad_import_base::geom::unit(d).ok_or("an axis without a direction")?;
             let origin = match vec3(&snap["pick"]) {
-                Some(p) => mitcad_import_base::geom::add(o, scale(d, dot(sub(p, o), d))),
+                Some(p) => o.foot_of(d, p),
                 None => o,
             };
-            out["geometry"] = json!({"point": origin});
+            out["geometry"] = im.point_reference(&origin, component)?;
             out["frame_override"] = json!({"z_axis": d});
             if let Some(x) = vec3(&snap["x"]) {
                 out["frame_override"]["x_axis"] = json!(x);
@@ -966,7 +1091,7 @@ fn origin<K: Kernel>(
 
 /// The occurrence path from the root to the file's occurrence, and the
 /// MitCad component it places.
-fn occurrence_path<K: Kernel>(
+pub(super) fn occurrence_path<K: Kernel>(
     im: &Importer<'_, '_, K>,
     occurrence: u64,
 ) -> Result<(String, ComponentUid), String> {

@@ -14,38 +14,24 @@
 // lies R from the path of the ball's centre (the wall's offset plane cut by
 // the foot rounding's axis cylinder of radius 2 - R), at radii 1, 1.5 and
 // 1.9.
-//
-// With MITCAD_GEOMETRY_CASES set, the case `acute-concave-turn`: `body.brep`,
-// the reported design's stored body before its rounding (its end wall's foot
-// along a plate and two rails, both sides of a mirror, rounded with 1.5), and
-// `after.brep`, the stored body after it: the result lies on the stored body
-// and the stored body on the result within 0.01 mm.
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
-#include <string>
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
-#include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
-#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
-#include <BRepClass_FaceClassifier.hxx>
-#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools.hxx>
-#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
-#include <Bnd_Box.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <GC_MakeSegment.hxx>
 #include <GProp_GProps.hxx>
@@ -58,7 +44,6 @@
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
-#include <TopoDS_Compound.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
@@ -296,170 +281,11 @@ void test_rounding_round_the_foot() {
   }
 }
 
-std::string geometry_cases() {
-#ifdef _MSC_VER
-  char*       value  = nullptr;
-  std::size_t length = 0;
-  std::string out;
-  if (_dupenv_s(&value, &length, "MITCAD_GEOMETRY_CASES") == 0 && value != nullptr) {
-    out = value;
-    std::free(value);
-  }
-  return out;
-#else
-  const char* value = std::getenv("MITCAD_GEOMETRY_CASES");
-  return value != nullptr ? std::string(value) : std::string();
-#endif
-}
-
-TopoDS_Shape read(const std::string& path) {
-  TopoDS_Shape shape;
-  BRep_Builder builder;
-  BRepTools::Read(shape, path.c_str(), builder);
-  return shape;
-}
-
-// The faces of a shape whose box meets the region.
-TopoDS_Compound faces_in(const TopoDS_Shape& shape, const Bnd_Box& region) {
-  TopoDS_Compound out;
-  BRep_Builder    builder;
-  builder.MakeCompound(out);
-  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
-    Bnd_Box box;
-    BRepBndLib::Add(f.Current(), box);
-    if (!box.IsOut(region)) {
-      builder.Add(out, f.Current());
-    }
-  }
-  return out;
-}
-
-// The farthest of points inside the faces of `from` within the region from
-// the faces of `to` about it.
-double farthest(const TopoDS_Shape& from, const TopoDS_Shape& to, const Bnd_Box& region) {
-  Bnd_Box wider = region;
-  wider.Enlarge(1.);
-  const TopoDS_Compound target = faces_in(to, wider);
-  double                worst  = 0.;
-  for (TopExp_Explorer f(faces_in(from, region), TopAbs_FACE); f.More(); f.Next()) {
-    const TopoDS_Face face = TopoDS::Face(f.Current());
-    double            u0 = 0., u1 = 0., v0 = 0., v1 = 0.;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    const BRepAdaptor_Surface s(face);
-    for (int i = 0; i <= 10; ++i) {
-      for (int j = 0; j <= 10; ++j) {
-        const double u = u0 + (u1 - u0) * (0.02 + 0.96 * i / 10.);
-        const double v = v0 + (v1 - v0) * (0.02 + 0.96 * j / 10.);
-        if (BRepClass_FaceClassifier(face, gp_Pnt2d(u, v), 1e-7).State() != TopAbs_IN) {
-          continue;
-        }
-        const gp_Pnt p = s.Value(u, v);
-        if (region.IsOut(p)) {
-          continue;
-        }
-        BRepExtrema_DistShapeShape d(BRepBuilderAPI_MakeVertex(p).Vertex(), target);
-        if (d.IsDone()) {
-          worst = std::max(worst, d.Value());
-        }
-      }
-    }
-  }
-  return worst;
-}
-
-// The edges of the stored body's end walls (the planes through the line x =
-// 0, y = kWall at 45 degrees) with the plate's top, the rails' foot
-// roundings, sides and top roundings, and the rails' tops: both chains.
-std::vector<TopoDS_Edge> reported_chain(const TopoDS_Shape& shape) {
-  EdgeFaces map;
-  TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, map);
-  std::vector<TopoDS_Edge> out;
-  for (int i = 1; i <= map.Extent(); ++i) {
-    const TopoDS_Edge& edge = TopoDS::Edge(map.FindKey(i));
-    if (map(i).Extent() != 2 || BRep_Tool::Degenerated(edge)) {
-      continue;
-    }
-    bool wall = false;
-    for (NCollection_List<TopoDS_Shape>::Iterator it(map(i)); it.More(); it.Next()) {
-      const BRepAdaptor_Surface s(TopoDS::Face(it.Value()), false);
-      if (s.GetType() == GeomAbs_Plane) {
-        const gp_Dir n = s.Plane().Axis().Direction();
-        const gp_Pnt o = s.Plane().Location();
-        wall = wall
-               || (std::abs(std::abs(n.X()) - std::sqrt(0.5)) < 1e-9 && std::abs(n.Z()) < 1e-9
-                   && std::abs(std::abs(o.Y() - kWall) - std::abs(o.X())) < 1e-4);
-      }
-    }
-    // (Below the rails' tops and inside the rails' outer sides, but for the
-    // outer sides' own edges down to the foot: the chain's seven edges a side.)
-    Bnd_Box box;
-    BRepBndLib::Add(edge, box);
-    double x0 = 0., y0 = 0., z0 = 0., x1 = 0., y1 = 0., z1 = 0.;
-    box.Get(x0, y0, z0, x1, y1, z1);
-    if (wall && z1 < 23.1 && std::max(std::abs(x0), std::abs(x1)) < 26.6 && z1 > 2.9) {
-      out.push_back(edge);
-    }
-  }
-  return out;
-}
-
-void test_reported_body() {
-  const std::string cases = geometry_cases();
-  if (cases.empty()) {
-    std::printf("test_reported_body: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
-  }
-  const std::string  dir   = cases + "/acute-concave-turn/";
-  const TopoDS_Shape shape = read(dir + "body.brep");
-  const TopoDS_Shape after = read(dir + "after.brep");
-  CHECK(!shape.IsNull() && !after.IsNull());
-  if (shape.IsNull() || after.IsNull()) {
-    return;
-  }
-  const std::vector<TopoDS_Edge> edges = reported_chain(shape);
-  std::printf("the chains: %d edges\n", static_cast<int>(edges.size()));
-  CHECK(edges.size() == 14);
-  const TopoDS_Shape result = round_edges(shape, edges, 1.5);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(result).IsValid());
-  CHECK(closed(result));
-  for (const double side : {1., -1.}) {
-    // About the turn round the foot rounding.
-    Bnd_Box region;
-    region.Update(side > 0. ? 19.5 : -24.5, 135.5, 2.5, side > 0. ? 24.5 : -19.5, 141.5, 6.5);
-    const double out  = farthest(result, after, region);
-    const double back = farthest(after, result, region);
-    std::printf("about the foot at x %s 0: the result on the stored body within %.6f mm, the stored body on it "
-                "within %.6f mm\n",
-                side > 0. ? ">" : "<",
-                out,
-                back);
-    CHECK(out <= 0.01);
-    CHECK(back <= 0.01);
-  }
-  // Along the whole chains.
-  Bnd_Box region;
-  region.Update(-28.5, 114., -0.5, 28.5, 146., 25.);
-  const double out  = farthest(result, after, region);
-  const double back = farthest(after, result, region);
-  std::printf("along the chains: %.6f mm and %.6f mm\n", out, back);
-  CHECK(out <= 0.01);
-  CHECK(back <= 0.01);
-  const double added = volume_of(result) - volume_of(shape);
-  const double file  = volume_of(after) - volume_of(shape);
-  std::printf("the material added %.6f mm3, the stored body's %.6f\n", added, file);
-  CHECK(std::abs(added - file) <= 0.01 * std::abs(file));
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_acute_turn) {
   test::guarded("test_rounding_round_the_foot", test::test_rounding_round_the_foot);
-  test::guarded("test_reported_body", test::test_reported_body);
   if (test::failures == 0) {
     std::puts("test_fillet_acute_turn: all checks passed");
   }

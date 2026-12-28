@@ -68,7 +68,9 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   # A trial package's identity (mitcad#5973).
   appinfo.rs
   # The view's display normals of mesh bodies (mitcad#2795; Rust only).
-  mesh_shading.rs)
+  mesh_shading.rs
+  # What the view shows, in groups (mitcad#7093; Rust only).
+  view_groups.rs)
 
 # The kernel's bridges. The target only generates them (nothing builds it);
 # mitcad_bridge compiles them, after the list.
@@ -234,7 +236,11 @@ corrosion_add_cxxbridge(mitcad_kernel_bridge CRATE mitcad_ffi_kernel_sources FIL
   # Flatten: faces laid flat as one net (mitcad#6260).
   kernel/flatten.rs
   # Solids given face by face: a board folded along a curved line (mitcad#6787).
-  kernel/exact_body.rs)
+  kernel/exact_body.rs
+  # Rebuild Surface: faces with fewer control points (mitcad#6976).
+  kernel/rebuild_surface.rs
+  # The 3D annotations of STEP AP242 files (mitcad#7236).
+  kernel/step_annotations.rs)
 set_target_properties(mitcad_kernel_bridge PROPERTIES
   EXCLUDE_FROM_ALL ON
   EXPORT_COMPILE_COMMANDS OFF)
@@ -601,6 +607,20 @@ target_sources(mitcad_bridge PRIVATE
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/exact_body.cpp
   cpp/bridge/exact_body.hpp)
+
+# Rebuild Surface: faces with fewer control points (mitcad#6976).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/rebuild_surface.cpp
+  cpp/bridge/rebuild_surface.hpp)
+
+# The 3D annotations of STEP AP242 files (mitcad#7236).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/step_annotations.cpp
+  cpp/bridge/step_annotations.hpp)
+if(WIN32)
+  # The page files' setting in the registry (mitcad#7468, memory.cpp).
+  target_link_libraries(mitcad_bridge PRIVATE advapi32)
+endif()
 target_include_directories(mitcad_bridge PUBLIC cpp)
 # What corrosion_add_cxxbridge links for a CRATE that Corrosion imported
 # (mitcad#792): the bridge with the Rust library, both ways.
@@ -705,17 +725,13 @@ if(BUILD_TESTING)
   add_test(NAME f3d.corpus_import COMMAND test_exchange --corpus --every 10 --min-valid 97)
   set_tests_properties(f3d.corpus_import PROPERTIES SKIP_RETURN_CODE 77)
 
-  # .f3d import with the timeline (T1). The corpus run imports every
-  # design under MITCAD_F3D_CORPUS (default ~/f3d-corpus) and prints the
-  # coverage; it is skipped when the corpus is missing. Debug builds take
-  # every 4th file up to 30 timeline items; core/import/README.md has the
-  # full run (release build).
+  # .f3d import with the timeline (T1). The corpus run (--corpus), which
+  # imports every design under MITCAD_F3D_CORPUS (default ~/f3d-corpus) and
+  # prints the coverage, is run by hand (core/import/README.md): the
+  # designs' items are checked by f3d.corpus_designs.
   add_executable(test_f3d_import tests/test_f3d_import.cpp)
   target_link_libraries(test_f3d_import PRIVATE mitcad_ffi mitcad_geometry mitcad_geometry_io mitcad_parallel_runs mitcad_warnings)
   add_test(NAME core.f3d_import COMMAND test_f3d_import "${CMAKE_CURRENT_BINARY_DIR}/f3d-import-files")
-  add_test(NAME f3d.corpus_timeline COMMAND test_f3d_import --corpus --every 4 --max-items 30
-                                                            --time-limit 60)
-  set_tests_properties(f3d.corpus_timeline PROPERTIES SKIP_RETURN_CODE 77)
   # The reference lofts and sweeps (route A of T0b): reference models kept
   # outside the repository under MITCAD_F3D_MODELS (default ~/f3d-models;
   # each an .f3d and its dump), replayed and compared with the volumes of
@@ -1060,8 +1076,7 @@ if(BUILD_TESTING)
   # The 3MF writer and reader (mitcad#13; no OCCT).
   mitcad_cargo_test(core.3mf mitcad-3mf)
 
-  # The .ipt reader (mitcad#60) on files made in the tests (no OCCT); its
-  # corpus test reads MITCAD_IPT_CORPUS and skips without it.
+  # The .ipt reader (mitcad#60) on files made in the tests (no OCCT).
   mitcad_cargo_test(core.ipt mitcad-ipt RELEASE)
 
   # MCP stdio framing and discovery, with a mock document backend (mitcad#124);
@@ -1078,17 +1093,16 @@ if(BUILD_TESTING)
   # The USDZ writer and its checking reader (mitcad#123; no OCCT).
   mitcad_cargo_test(core.usdz mitcad-usdz)
 
-  # The IFC reader (mitcad#273) on files written in the tests (no OCCT);
-  # its corpus test reads MITCAD_IFC_CORPUS and skips without it.
+  # The IFC reader (mitcad#273) on files written in the tests (no OCCT).
   mitcad_cargo_test(core.ifc mitcad-ifc RELEASE)
   # The compound file container (shared by the .ipt and .rvt readers) and
-  # the .rvt/.rfa reader (mitcad#274) on files made in the tests; its
-  # corpus test reads MITCAD_RVT_CORPUS and skips without it.
+  # the .rvt/.rfa reader (mitcad#274) on files made in the tests, and on a
+  # project and a family of each release (MITCAD_RVT_CORPUS, skipped
+  # without it).
   mitcad_cargo_test(core.cfb mitcad-cfb)
   mitcad_cargo_test(core.rvt mitcad-rvt RELEASE)
   # The .solidcraft reader (mitcad#450): formats, upgrades, the container
-  # (no OCCT); its corpus test reads MITCAD_SOLIDCRAFT_CORPUS and skips
-  # without it.
+  # (no OCCT).
   mitcad_cargo_test(core.solidcraft mitcad-solidcraft)
   # The .dwg reader (mitcad#453) on drawings written by its tests in every
   # version (no OCCT).
@@ -1114,7 +1128,7 @@ if(BUILD_TESTING)
   # mitcad#790); its `runs` tests run the runner on a build tree of their
   # own through this build's ctest and cmake (mitcad#2614).
   mitcad_cargo_test(tools.testrun mitcad-testrun
-    READS cmake/TestTimeScale.cmake cmake/MacTestScheduling.cmake cmake/MacUiTests.cmake
+    READS core/cargo-tests.cmake cmake/TestTimeScale.cmake cmake/MacTestScheduling.cmake cmake/MacUiTests.cmake
           tools/test-macos.sh tools/test-macos-test-resources.py)
   set_property(TEST tools.testrun APPEND PROPERTY ENVIRONMENT
                "MITCAD_TESTRUN_CTEST=${CMAKE_CTEST_COMMAND}" "MITCAD_TESTRUN_CMAKE=${CMAKE_COMMAND}")
@@ -1168,18 +1182,22 @@ if(BUILD_TESTING)
   # meshes built in the tests, a constant-stress patch, a cantilever and a
   # thick tube against beam theory and Lamé, loads against reactions, load
   # cases, the pre-check's messages, the direct and iterative solvers.
-  # Topology optimisation's benchmarks against the published values and its
+  # Topology optimisation's benchmark against the published value and its
   # manufacturing constraints (tests/topology/benchmarks.rs and
-  # constraints.rs, mitcad#4810) run full optimisations, each up to hundreds
-  # of designs solved. They are parts of their own with a longer timeout,
+  # constraints.rs, mitcad#4810) solve many designs, the benchmark up to
+  # hundreds. They are parts of their own with a longer timeout,
   # beside the rest; ctest runs the parts at the same time. The budget of
   # each is 100 s in a bundle check (mitcad#6549, core/fea/README.md).
   mitcad_cargo_test(core.fea mitcad-fea
     PARTS topology_benchmarks benchmarks:: topology_constraints constraints::)
   set_tests_properties(core.fea.topology_benchmarks core.fea.topology_constraints PROPERTIES TIMEOUT 3600)
+  # The lightest shape and the lightest print (mitcad#6645; no OCCT, no
+  # kernel) against closed solutions, solved as a study solves them: a crate
+  # above the model, so that the solver's own tests need none.
+  mitcad_cargo_test(core.fea.lightest mitcad-model-tests-lightest)
   # The analysis mesher (mitcad#2630; no OCCT, no kernel): boxes and tubes
   # meshed into valid tet10 with their faces, edges and vertices, surfaces
-  # refused in words, the cantilever and Lamé's tube solved on generated
+  # refused in words, Lamé's tube solved on generated
   # meshes, and FieldCraft's linear static verification cases on our solver.
   mitcad_cargo_test(core.tetmesh mitcad-tetmesh
     READS third_party/fieldcraft third_party/fieldcraft/*.md)
@@ -1202,6 +1220,7 @@ if(BUILD_TESTING)
     COMMAND "${CMAKE_COMMAND}" "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-debug.tsv"
             "-DRUNNER=${CMAKE_CURRENT_SOURCE_DIR}/cargo-tests.cmake"
             "-DRECORD=${CMAKE_CURRENT_BINARY_DIR}/fea-gpu-record.md"
+            -DPACKAGE=mitcad-fea,mitcad-tetmesh
             -P "${CMAKE_CURRENT_SOURCE_DIR}/fea/gpu-check.cmake")
   set_tests_properties(core.fea_gpu PROPERTIES FIXTURES_REQUIRED cargo_tests_debug
     SKIP_REGULAR_EXPRESSION "the GPU comparison on a real adapter: skipped" TIMEOUT 1500
@@ -1220,6 +1239,10 @@ if(BUILD_TESTING)
   # solutions and the affinity laws, ten measured pumps, impellers built from
   # known numbers and read back, each refusal's words.
   mitcad_cargo_test(core.pump mitcad-pump)
+  # Flow data of components (mitcad#7193; no OCCT, no kernel): the evaluated
+  # block's reader and the reference calculation on the format's ten cases,
+  # each against a value worked out by hand or a published one.
+  mitcad_cargo_test(core.pipe-flow mitcad-pipe-flow)
 
   # The XT reader (mitcad#2929; no OCCT): the base schema, embedded schema
   # differences, damaged data, its test bodies converted to the neutral
@@ -1227,19 +1250,16 @@ if(BUILD_TESTING)
   # containers; its corpus test reads MITCAD_SLDPRT_CORPUS and skips
   # without it.
   mitcad_cargo_test(core.xt mitcad-xt)
-  # The reading times of the three slow parts of many exact intersections
+  # The reading time of a part of many exact intersections
   # (core/sldprt/tests/read/reading_time.rs, mitcad#4516, mitcad#4610), a
-  # ctest each, so that each part's time stands on its own line in a
-  # check's log (mitcad#4693); the 10x targets against the times before
-  # mitcad#4516 are about 38 s, 42 s and 3.8 s. The rest in core.sldprt.rest.
+  # ctest of its own, so that its time stands on its own line in a check's
+  # log (mitcad#4693). The rest in core.sldprt.rest.
   mitcad_cargo_test(core.sldprt mitcad-sldprt RELEASE PARTS
-    reading_time_1 reading_time::a_part_of_many_exact_intersections_reads_in_time
-    reading_time_2 reading_time::a_second_part_of_many_exact_intersections_reads_in_time
     reading_time_3 reading_time::a_third_part_of_many_exact_intersections_reads_in_time)
   # A part not found is ctest's skip, so that a check's record says skipped
   # rather than passed in a second (mitcad#4693).
-  set_tests_properties(core.sldprt.reading_time_1 core.sldprt.reading_time_2
-    core.sldprt.reading_time_3 PROPERTIES SKIP_REGULAR_EXPRESSION "reading time: skipped")
+  set_tests_properties(core.sldprt.reading_time_3 PROPERTIES
+    SKIP_REGULAR_EXPRESSION "reading time: skipped")
   # The whole corpus under MITCAD_SLDPRT_CORPUS (mitcad#2929, mitcad#2930;
   # core/sldprt/tests/read/: corpus.rs, every container and XT body;
   # history_corpus.rs, every part's feature history; mates_corpus.rs,
@@ -1284,6 +1304,29 @@ if(BUILD_TESTING)
   # chunks, tokens, spatial index and queries (a million entities among
   # them), the entities, tables and the chunked saved form.
   mitcad_cargo_test(core.drafting mitcad-drafting)
+  # The tests of the .dwg reader and of 2D drafting that read real drawings
+  # and plot style tables: ignored tests, which core.dwg and core.drafting
+  # leave out, one ctest per folder's variable and crate, so that each shows
+  # as skipped when its variable is unset (docs/development.md ".dwg corpus").
+  function(mitcad_sample_test name package skipped)
+    add_test(NAME ${name}
+      COMMAND "${CMAKE_COMMAND}" "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-debug.tsv" "-DTEST_NAME=${name}"
+              -P "${CMAKE_CURRENT_SOURCE_DIR}/cargo-tests.cmake" -- run ${package} ${ARGN} --ignored --nocapture)
+    set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED cargo_tests_debug SKIP_REGULAR_EXPRESSION "${skipped}")
+  endfunction()
+  mitcad_sample_test(core.dwg-samples mitcad-dwg "MITCAD_DWG_SAMPLES is not set" the_sample)
+  mitcad_sample_test(core.drafting-samples mitcad-drafting "MITCAD_DWG_SAMPLES is not set" the_sample_drawings)
+  mitcad_sample_test(core.drafting-dwg2d mitcad-drafting "MITCAD_DWG2D_CORPUS is not set" the_dwg_2d_corpus_reads)
+  mitcad_sample_test(core.drafting-dxf2d mitcad-drafting "MITCAD_DXF2D_CORPUS is not set"
+    the_dxf_2d_corpus the_corpus_)
+  mitcad_sample_test(core.drafting-2d-versions mitcad-drafting
+    "MITCAD_DXF2D_CORPUS and MITCAD_DWG2D_CORPUS are not set" the_2d_corpora_are_written_in_every_version)
+  # Plot style tables come with an installed program and are not among the
+  # test files: only a machine that has them has the test.
+  if(DEFINED ENV{MITCAD_PLOT_STYLES})
+    mitcad_sample_test(core.drafting-plot-styles mitcad-drafting "MITCAD_PLOT_STYLES is not set"
+      the_plot_style_tables_corpus_reads)
+  endif()
   # A trial package's identity file (mitcad#5973; no OCCT): each field
   # checked, a bad file refused as a whole, the version and the stored name
   # it gives the process.
@@ -1294,13 +1337,15 @@ if(BUILD_TESTING)
   mitcad_cargo_test(core.voxel mitcad-voxel)
   # Airfoil sections and propellers (mitcad#6074; no OCCT, no kernel):
   # outlines cut from triangles, section data against NACA reports 586 and
-  # 626, thrust and torque against the actuator disk, a second formulation
-  # and measured rotors, blades read back off modelled ones. The measured
+  # 661, thrust and torque against a second formulation and measured rotors, blades read back off modelled ones. The measured
   # propellers need MITCAD_PROPELLER_DATA.
   mitcad_cargo_test(core.airfoil mitcad-airfoil)
   mitcad_cargo_test(core.propeller mitcad-propeller)
-  # The airflow solver (mitcad#6076; no OCCT, no kernel): exact flows, the
-  # sliding lid, the rod in a channel and the sphere against their
+  # The evaluated wing (mitcad#7196; no kernel): panels against their exact
+  # sections, wingtips, ribs' outlines inside the skin, spars and openings.
+  mitcad_cargo_test(core.wing mitcad-wing)
+  # The airflow solver (mitcad#6076; no OCCT, no kernel): exact flows, a
+  # warm cavity, the rod in a channel and the sphere against their
   # published values. The long benchmarks need MITCAD_FLOW_BENCHMARKS.
   mitcad_cargo_test(core.flow mitcad-flow)
   if(APPLE)
@@ -1352,9 +1397,9 @@ if(BUILD_TESTING)
       list(APPEND cargo_build_environment "CARGO_INCREMENTAL=${incremental}")
     endif()
     list(APPEND cargo_build_environment ${MITCAD_RUST_CACHE_ENVIRONMENT})
-    # Linux: the crates' examples and programs that cargo test --no-run
-    # builds here are on the dev profile, not the test profile, so the
-    # top-level "unpacked" split (CMakeLists.txt) still made each incremental
+    # Linux: the crates' examples and programs that the test build
+    # (cargo-tests.cmake) builds here are on the dev profile, not the test
+    # profile, so the top-level "unpacked" split (CMakeLists.txt) still made each incremental
     # session hard-link their .dwo files into examples/ under a new name,
     # hundreds to over a thousand a day in a check folder (mitcad#4907, after
     # mitcad#4765 turned the split off for the test profile). This folder

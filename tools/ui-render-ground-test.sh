@@ -109,7 +109,12 @@ orbit_until() {
       'BEGIN { exit !((w == "off" && a < b) || (w == "on" && a > b)) }'; then
       DRAG=$((-DRAG))
     fi
-    sleep 0.5
+    # The worker's line comes a moment after the camera's rest; most turns
+    # do not cross the ground and bring none.
+    for _ in 1 2 3 4 5; do
+      tail -n +$((mark + 1)) "$UI_LOG" | grep -q "Render worker: render-ground $want" && break
+      sleep 0.1
+    done
   done
   tail -n +$((mark + 1)) "$UI_LOG" | grep -q "Render worker: render-ground $want" ||
     ui_fail "$2: the worker did not turn the ground $want (camera direction z $(camera_z))"

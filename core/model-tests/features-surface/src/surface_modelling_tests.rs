@@ -163,6 +163,34 @@ fn a_surface_extrusion_sweeps_open_curves_and_profiles_into_two_bodies() {
     assert_eq!(faces(&doc, body("F2.b0")), [format!("F2:side({a})")]);
 }
 
+/// Signed distances of a surface extrusion of curves reach the kernel as
+/// they are (mitcad#7000); ends that meet or cross are refused in words.
+#[test]
+fn a_surface_extrusion_of_curves_takes_a_negative_side_distance() {
+    let (mut doc, sketch, _, [a, _]) = rectangle_and_chain();
+    let two_sides = |d1: f64, d2: f64| {
+        json!({"type": "extrude", "curves": {"sketch": sketch, "curves": [a]},
+               "extent": {"type": "two_sides", "signed": true,
+                          "side1": {"type": "distance", "distance": d1},
+                          "side2": {"type": "distance", "distance": d2}},
+               "operation": "new_body", "surface": true})
+    };
+    for (d1, d2) in [(10.0, -4.0), (-4.0, 10.0)] {
+        let uid = add(&mut doc, two_sides(d1, d2));
+        ok(&doc, uid);
+        let made = specs(&doc, &format!("extrude_sheet({uid}: "));
+        assert_eq!(made.len(), 1, "{made:?}");
+        assert!(
+            made[0].ends_with(&format!("along [0, 0, 1] {d1} back {d2})")),
+            "{made:?}"
+        );
+    }
+    for (d1, d2) in [(4.0, -4.0), (4.0, -10.0)] {
+        let error = refused(&mut doc, two_sides(d1, d2));
+        assert!(error.contains("the two sides overlap"), "{error}");
+    }
+}
+
 #[test]
 fn surface_extrusions_refuse_what_does_not_make_a_surface() {
     let (mut doc, sketch, region, [a, _]) = rectangle_and_chain();
@@ -254,13 +282,51 @@ fn a_surface_sweep_sweeps_curves_along_the_path() {
     assert!(spec[0].ends_with("end scale 2)"), "{spec:?}");
     doc.undo();
 
-    let error = refused(
+    // The solid sweep's options too (mitcad#6975).
+    let uid = add(
         &mut doc,
         json!({"type": "sweep", "curves": {"sketch": sketch, "curves": [a]},
-               "path": {"sketch": path, "curves": [rail]}, "twist_angle": "10 deg",
+               "path": {"sketch": path, "curves": [rail]}, "twist_angle": 0.5,
                "operation": "new_body", "surface": true}),
     );
-    assert!(error.contains("takes no twist"), "{error}");
+    ok(&doc, uid);
+    let spec = specs(&doc, "sweep_sheet");
+    assert!(spec.last().unwrap().ends_with(" twist 0.5"), "{spec:?}");
+}
+
+#[test]
+fn a_surface_sweep_of_curves_follows_a_fixed_binormal() {
+    // (mitcad#6994) The binormal reaches the kernel's sweep of the curves
+    // as a unit vector; without one nothing is said of it.
+    let (mut doc, sketch, _, [a, b]) = rectangle_and_chain();
+    let path = doc.add_sketch(SketchPlane::Xz).unwrap().uid;
+    let rail = line(&mut doc, path, [40.0, 0.0], [70.0, 30.0]);
+    let sweep = |extra: Option<[f64; 3]>| {
+        let mut value = json!({"type": "sweep", "curves": {"sketch": sketch, "curves": [a, b]},
+               "path": {"sketch": path, "curves": [rail]},
+               "operation": "new_body", "surface": true});
+        if let Some(binormal) = extra {
+            value["binormal"] = json!(binormal);
+        }
+        value
+    };
+    let uid = add(&mut doc, sweep(Some([0.0, 0.0, 2.0])));
+    ok(&doc, uid);
+    let spec = specs(&doc, "sweep_sheet");
+    assert_eq!(spec.len(), 1);
+    assert!(spec[0].ends_with(" binormal 0 0 1"), "{spec:?}");
+    doc.undo();
+
+    let uid = add(&mut doc, sweep(None));
+    ok(&doc, uid);
+    let spec = specs(&doc, "sweep_sheet");
+    assert!(!spec.last().unwrap().contains("binormal"), "{spec:?}");
+
+    // Not with the parallel orientation, as a solid sweep.
+    let mut parallel = sweep(Some([0.0, 0.0, 1.0]));
+    parallel["orientation"] = json!("parallel");
+    let error = refused(&mut doc, parallel);
+    assert!(error.contains("perpendicular orientation"), "{error}");
 }
 
 #[test]

@@ -72,6 +72,31 @@ fn assert_read(found: &BladeReading, made: &Modelled) {
     }
 }
 
+/// A section as it lies on its blade is where the blade was modelled, on the
+/// blade that points along +x.
+fn assert_on_blade(found: &BladeReading, made: &Modelled) {
+    let blade = (0..made.blades)
+        .max_by(|&a, &b| {
+            let along = |blade| found.blade_direction(blade)[0];
+            along(a).total_cmp(&along(b))
+        })
+        .expect("a blade");
+    let [turns, pulls] = [made.ahead, made.up].map(|yes| if yes { 1.0 } else { -1.0 });
+    for station in &found.stations {
+        let r = station.radius;
+        let (chord, (s, c)) = ((made.chord)(r), (made.twist)(r).sin_cos());
+        let points = found.section_on_blade(blade, station);
+        assert_eq!(points.len(), station.outline.points().len());
+        for (point, p) in points.iter().zip(made.section.points()) {
+            let (x, y) = (chord * (p[0] - 0.25), chord * p[1]);
+            let angle = -turns * (x * c + y * s) / r;
+            let expected = [r * angle.cos(), r * angle.sin(), pulls * (y * c - x * s)];
+            let off = v3::distance(*point, expected);
+            assert!(off < 0.3, "{off} mm off at {r} mm from the axis");
+        }
+    }
+}
+
 #[test]
 fn every_hand_and_number_of_blades_is_read_back() {
     for (blades, ahead, up) in [
@@ -93,40 +118,7 @@ fn every_hand_and_number_of_blades_is_read_back() {
         assert!((found.rotation_axis[2] - sign(ahead)).abs() < 1e-12);
         assert_eq!(found.clockwise(), ahead == up);
         assert!(found.notes.is_empty(), "{:?}", found.notes);
-    }
-}
-
-/// A section as it lies on its blade is where the blade was modelled: of
-/// every hand, on the blade that points along +x.
-#[test]
-fn a_section_lies_on_its_blade() {
-    for (ahead, up) in [(true, true), (false, true), (true, false), (false, false)] {
-        let made = Modelled {
-            ahead,
-            up,
-            ..modelled()
-        };
-        let found = read(&made.mesh(), &about(Z)).expect("a propeller");
-        let blade = (0..made.blades)
-            .max_by(|&a, &b| {
-                let along = |blade| found.blade_direction(blade)[0];
-                along(a).total_cmp(&along(b))
-            })
-            .expect("a blade");
-        let [turns, pulls] = [ahead, up].map(|yes| if yes { 1.0 } else { -1.0 });
-        for station in &found.stations {
-            let r = station.radius;
-            let (chord, (s, c)) = ((made.chord)(r), (made.twist)(r).sin_cos());
-            let points = found.section_on_blade(blade, station);
-            assert_eq!(points.len(), station.outline.points().len());
-            for (point, p) in points.iter().zip(made.section.points()) {
-                let (x, y) = (chord * (p[0] - 0.25), chord * p[1]);
-                let angle = -turns * (x * c + y * s) / r;
-                let expected = [r * angle.cos(), r * angle.sin(), pulls * (y * c - x * s)];
-                let off = v3::distance(*point, expected);
-                assert!(off < 0.3, "{off} mm off at {r} mm from the axis");
-            }
-        }
+        assert_on_blade(&found, &made);
     }
 }
 
@@ -256,6 +248,8 @@ fn the_blades_loads_add_up_to_thrust_and_torque() {
         .and_then(|rotor| rotor.performance(&operation, &Control::none()))
         .expect("a performance");
     assert!(performance.thrust > 2.0, "{}", performance.thrust);
+    let power = performance.torque * operation.rotation;
+    assert!((performance.power / power - 1.0).abs() < 1e-12);
     let (mut force, mut moment) = ([0.0; 3], [0.0; 3]);
     for blade in blade_loads(&found, &performance) {
         for strip in &blade.strips {

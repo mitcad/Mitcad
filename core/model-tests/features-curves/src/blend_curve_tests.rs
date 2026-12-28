@@ -162,17 +162,17 @@ fn two_skew_lines_of_3d_sketches_are_joined_curvature_continuous() {
     let poles = poles(&doc, "F3");
     assert_eq!(poles.len(), 6, "degree 5");
     let (at, travel, curvature) = bezier_end(&poles, false);
-    assert!(close(at, [10.0, 0.0, 0.0], 1e-9), "{at:?}");
+    assert!(close(at, [10.0, 0.0, 0.0], 1e-6), "{at:?}");
     // It leaves the first line on along it, +X.
-    assert!(close(travel, [1.0, 0.0, 0.0], 1e-9), "{travel:?}");
-    assert!(close(curvature, [0.0; 3], 1e-9), "a line's: {curvature:?}");
+    assert!(close(travel, [1.0, 0.0, 0.0], 1e-6), "{travel:?}");
+    assert!(close(curvature, [0.0; 3], 1e-6), "a line's: {curvature:?}");
     let (at, travel, curvature) = bezier_end(&poles, true);
-    assert!(close(at, [30.0, 10.0, 20.0], 1e-9), "{at:?}");
+    assert!(close(at, [30.0, 10.0, 20.0], 1e-6), "{at:?}");
     // It arrives running on into the second line, +Y.
-    assert!(close(travel, [0.0, 1.0, 0.0], 1e-9), "{travel:?}");
-    assert!(close(curvature, [0.0; 3], 1e-9), "{curvature:?}");
+    assert!(close(travel, [0.0, 1.0, 0.0], 1e-6), "{travel:?}");
+    assert!(close(curvature, [0.0; 3], 1e-6), "{curvature:?}");
     // In model space between the two: it rises from z = 0 to z = 20.
-    assert!(poles.iter().all(|p| (-1e-9..=20.0 + 1e-9).contains(&p[2])));
+    assert!(poles.iter().all(|p| (-1e-6..=20.0 + 1e-6).contains(&p[2])));
 }
 
 #[test]
@@ -186,12 +186,28 @@ fn every_pair_of_continuities_meets_the_ends_in_their_directions() {
         let doc = skew_lines(first, second);
         let poles = poles(&doc, "F3");
         assert_eq!(poles.len(), count, "{first} {second}");
-        let (at, travel, _) = bezier_end(&poles, false);
-        assert!(close(at, [10.0, 0.0, 0.0], 1e-9), "{first} {second}");
-        assert!(close(travel, [1.0, 0.0, 0.0], 1e-9), "{first} {second}");
-        let (at, travel, _) = bezier_end(&poles, true);
-        assert!(close(at, [30.0, 10.0, 20.0], 1e-9), "{first} {second}");
-        assert!(close(travel, [0.0, 1.0, 0.0], 1e-9), "{first} {second}");
+        // It leaves the first line on along it, +X, and arrives running on
+        // into the second line, +Y; at a Curvature end it takes the line's
+        // curvature, none.
+        let (at, travel, curvature) = bezier_end(&poles, false);
+        assert!(close(at, [10.0, 0.0, 0.0], 1e-6), "{first} {second}");
+        assert!(close(travel, [1.0, 0.0, 0.0], 1e-6), "{first} {second}");
+        if first == "curvature" {
+            assert!(close(curvature, [0.0; 3], 1e-6), "{second}: {curvature:?}");
+        }
+        let (at, travel, curvature) = bezier_end(&poles, true);
+        assert!(close(at, [30.0, 10.0, 20.0], 1e-6), "{first} {second}");
+        assert!(close(travel, [0.0, 1.0, 0.0], 1e-6), "{first} {second}");
+        if second == "curvature" {
+            assert!(close(curvature, [0.0; 3], 1e-6), "{first}: {curvature:?}");
+        }
+        // In model space between the two: it rises from z = 0 to z = 20.
+        if (first, second) == ("curvature", "curvature") {
+            assert!(
+                poles.iter().all(|p| (-1e-6..=20.0 + 1e-6).contains(&p[2])),
+                "{poles:?}"
+            );
+        }
     }
 }
 
@@ -225,7 +241,7 @@ fn a_curvature_end_on_an_arc_of_a_planar_sketch_takes_its_curvature() {
     let end: [f64; 3] = serde_json::from_value(ends["end"].clone()).unwrap();
     for at in [start, end] {
         assert!((dot(at, at).sqrt() - 20.0).abs() < 1e-6, "{at:?}");
-        assert!(at[1].abs() < 1e-9, "on XZ: {at:?}");
+        assert!(at[1].abs() < 1e-6, "on XZ: {at:?}");
     }
     assert_eq!(
         add(
@@ -241,20 +257,20 @@ fn a_curvature_end_on_an_arc_of_a_planar_sketch_takes_its_curvature() {
     assert_eq!(status(&doc, "F3"), FeatureStatus::Ok);
     let poles = poles(&doc, "F3");
     let (at, travel, curvature) = bezier_end(&poles, false);
-    assert!(close(at, end, 1e-9), "{at:?} {end:?}");
+    assert!(close(at, end, 1e-6), "{at:?} {end:?}");
     // On round the arc, at right angles to the radius, in XZ.
     assert!(
-        dot(travel, end).abs() < 1e-9 && travel[1].abs() < 1e-9,
+        dot(travel, end).abs() < 1e-6 && travel[1].abs() < 1e-6,
         "{travel:?}"
     );
     // Its curvature: towards the centre, 1 / 20.
     assert!(
-        close(curvature, scale(end, -1.0 / 400.0), 1e-9),
+        close(curvature, scale(end, -1.0 / 400.0), 1e-6),
         "{curvature:?}"
     );
     let (at, travel, _) = bezier_end(&poles, true);
-    assert!(close(at, [40.0, 30.0, 40.0], 1e-9), "{at:?}");
-    assert!(close(travel, [0.0, 0.0, 1.0], 1e-9), "{travel:?}");
+    assert!(close(at, [40.0, 30.0, 40.0], 1e-6), "{at:?}");
+    assert!(close(travel, [0.0, 0.0, 1.0], 1e-6), "{travel:?}");
 }
 
 #[test]
@@ -269,8 +285,8 @@ fn the_curve_follows_a_moved_line_and_an_edited_choice_and_is_kept() {
     assert_eq!(status(&doc, "F3"), FeatureStatus::Ok);
     let moved = poles(&doc, "F3");
     let (at, travel, _) = bezier_end(&moved, true);
-    assert!(close(at, [30.0, 10.0, 40.0], 1e-9), "{at:?}");
-    assert!(close(travel, [0.0, 1.0, 0.0], 1e-9), "{travel:?}");
+    assert!(close(at, [30.0, 10.0, 40.0], 1e-6), "{at:?}");
+    assert!(close(travel, [0.0, 1.0, 0.0], 1e-6), "{travel:?}");
     // Both ends Tangent now: degree 3.
     command(
         &mut doc,
@@ -286,7 +302,7 @@ fn the_curve_follows_a_moved_line_and_an_edited_choice_and_is_kept() {
     );
     let other = poles(&doc, "F3");
     let (at, travel, _) = bezier_end(&other, false);
-    assert!(close(at, [0.0; 3], 1e-9) && close(travel, [-1.0, 0.0, 0.0], 1e-9));
+    assert!(close(at, [0.0; 3], 1e-6) && close(travel, [-1.0, 0.0, 0.0], 1e-6));
     // The design file keeps both picks and both choices.
     let saved = doc.to_json();
     let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();

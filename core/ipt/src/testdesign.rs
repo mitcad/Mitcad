@@ -302,13 +302,6 @@ impl DesignWriter {
         self.entity(CIRCLE, sketch, 0, &rest)
     }
 
-    /// A straight segment between two points (no geometry of its own).
-    pub fn sketch_segment(&mut self, sketch: usize, start: usize, end: usize) -> usize {
-        let mut rest = list(2, &[start, end]);
-        rest.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]);
-        self.entity(crate::sketch::SEGMENT, sketch, 0x40, &rest)
-    }
-
     /// A full ellipse (`ends` empty) or an elliptical arc, with its major
     /// axis's direction and its radii.
     pub fn sketch_ellipse(
@@ -653,12 +646,6 @@ pub fn cube_design_extent(major: u8, extent: u16) -> Vec<([u8; 16], Vec<u8>)> {
 /// of [`square_sheet`] (as segment majors up to 24 keep it).
 pub fn flagged_cube_design(major: u8) -> Vec<([u8; 16], Vec<u8>)> {
     cube_design_with(major, 0x40, 1, 1, None)
-}
-
-/// The flagged cube's design whose extrusion selects the square twice
-/// (as it does the regions of coincident curves).
-pub fn twice_selected_cube_design(major: u8) -> Vec<([u8; 16], Vec<u8>)> {
-    cube_design_with(major, 0x40, 2, 1, None)
 }
 
 /// A sketch on the XY plane whose only entity is a placed sketch block: a
@@ -1685,49 +1672,6 @@ pub fn planes_design(major: u8) -> Vec<([u8; 16], Vec<u8>)> {
     w.finish()
 }
 
-/// The loft's label class.
-pub const LOFT: [u8; 16] = crate::dc::type_id("e0ef542fd111340900084eba32a3dc09");
-
-/// Two sketches of a 1 cm square from the origin, on the XY plane and 1
-/// cm above it, and a loft (a new body) between them: its sections the
-/// squares' sheets (`profile::LOFT_SECTION`).
-pub fn loft_design(major: u8) -> Vec<([u8; 16], Vec<u8>)> {
-    let mut w = DesignWriter::new(major);
-    let mut sketches = Vec::new();
-    let mut sections = Vec::new();
-    for (k, z) in [0.0, 1.0].into_iter().enumerate() {
-        let sketch = w.sketch();
-        let m = [
-            [1.0, 0.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0, z],
-            [0.0, 0.0, 0.0, 1.0],
-        ];
-        let transform = w.transform(m);
-        let normal = w.direction([0.0, 0.0, 1.0]);
-        let corners = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
-        let points: Vec<usize> = corners.iter().map(|&c| w.sketch_point(sketch, c)).collect();
-        let mut entities = points.clone();
-        for i in 0..4 {
-            entities.push(w.sketch_line(sketch, points[i], points[(i + 1) % 4], 0));
-        }
-        w.finish_sketch(sketch, &entities, transform, normal);
-        w.label(sketch, &format!("Sketch{}", k + 1), &[], [0; 16]);
-        sketches.push(sketch);
-        // The section: as a profile selection, of another type.
-        let selection = w.selection(&square_sheet_at(z), 4);
-        w.records[selection].0 = crate::profile::LOFT_SECTION;
-        sections.push(selection);
-    }
-    let list = w.list_of(crate::features::LOFT_SECTIONS, &sections);
-    let op = w.enumeration(ENUM_OPERATION, 5, 1);
-    let (loft, node) = w.feature(&[Some(list), Some(op)]);
-    w.label(loft, "Loft1", &sketches, LOFT);
-    w.top.push(loft);
-    w.states(&[(node, 2, 1)]);
-    w.finish()
-}
-
 /// The label classes of combines, shells and splits.
 pub const COMBINE: [u8; 16] = crate::dc::type_id("336723c07e40eacb2eff669e9add87f8");
 pub const SHELL: [u8; 16] = crate::dc::type_id("12963cb8d1118a2860008bb801f31bb0");
@@ -2364,49 +2308,6 @@ pub fn open_wire(points: &[[f64; 3]]) -> Vec<u8> {
     w.finish()
 }
 
-/// A drilled hole of diameter `d0` = 6 mm, `d1` = 10 mm deep, with a
-/// thread size whose context is the hole (`M6x1`, class `6H`, its minor
-/// diameter's limits `5,153` and `4.917` mm, one written with a decimal
-/// comma, and its pitch), as tapped holes have (mitcad#6020: the hole's
-/// diameter parameter is then the tap drill); without `tapped` no thread
-/// size.
-pub fn tapped_hole_design(major: u8, tapped: bool) -> Vec<([u8; 16], Vec<u8>)> {
-    let mut w = DesignWriter::new(major);
-    let length = w.unit(LENGTH, 1.0);
-    let mm = w.unit(METRE, 1e-3);
-    let n = w.number(6.0, mm);
-    let d0 = w.parameter("d0", length, n, 0.6);
-    let n = w.number(10.0, mm);
-    let d1 = w.parameter("d1", length, n, 1.0);
-    let form = w.enumeration(crate::features::ENUM_HOLE, 3, 0);
-    let extent = w.enumeration(ENUM_EXTENT, 12, 1);
-    let mut slots = vec![Some(form), Some(d0), Some(d1)];
-    slots.resize(9, None);
-    slots.push(Some(extent));
-    let (hole, node) = w.feature(&slots);
-    if tapped {
-        let mut size = w.header(Some(hole));
-        size.extend_from_slice(&0u32.to_le_bytes());
-        for t in ["6", "M6x1", "ISO Metric profile", ""] {
-            size.extend_from_slice(&text(t));
-        }
-        size.extend_from_slice(&0u32.to_le_bytes());
-        for t in ["", "", "", "", "6H", "5,153", "4.917", "1"] {
-            size.extend_from_slice(&text(t));
-        }
-        w.push(crate::features::THREAD_SIZE, size);
-    }
-    w.label(
-        hole,
-        "Hole1",
-        &[],
-        crate::dc::type_id("1a7d751fd2119c54a00020803603c8c9"),
-    );
-    w.top.push(hole);
-    w.states(&[(node, 2, 1)]);
-    w.finish()
-}
-
 /// A drilled hole of diameter `d0` = 7.95 mm, `d1` = 8.9 mm deep, placed on
 /// the plane x = -17.5 mm whose stored normal is +x, drilled against that
 /// normal or with `reversed` along it (mitcad#6193). With `taper` it is
@@ -2556,46 +2457,6 @@ pub fn circular_pattern_design(major: u8, against: bool) -> Vec<([u8; 16], Vec<u
     w.top.push(pattern);
     w.states(&[(node, 2, 1), (pattern_node, 3, 2)]);
     w.finish()
-}
-
-/// A composite of one surface that lies in the part's B-rep record
-/// (`stored`, a converted part's, mitcad#6209) or in none; the feature's
-/// record with the design.
-pub fn composite_design(major: u8, stored: bool) -> (crate::testdata::Records, usize) {
-    use crate::design::{COMPOSITE, COMPOSITE_SOURCES, STORED_BREP, STORED_SURFACE};
-    let mut w = DesignWriter::new(major);
-    let brep = w.push(STORED_BREP, vec![0; 40]);
-    let mut source = vec![0u8; 10];
-    source.push(3);
-    source.extend_from_slice(&if stored { r(brep) } else { [0; 4] });
-    source.extend_from_slice(&0u32.to_le_bytes());
-    source.extend_from_slice(&44u32.to_le_bytes());
-    let source = w.push(STORED_SURFACE, source);
-    let mut sources = w.header(None);
-    sources.extend_from_slice(&w.prefix());
-    sources.extend_from_slice(&0u32.to_le_bytes());
-    sources.extend_from_slice(&list(2, &[source]));
-    let sources = w.push(COMPOSITE_SOURCES, sources);
-    let (composite, node) = w.feature(&[Some(sources), None, None]);
-    w.label(composite, "Verbund1", &[], crate::dc::type_id(COMPOSITE));
-    w.top.push(composite);
-    w.states(&[(node, 3, 4)]);
-    (w.finish(), composite)
-}
-
-/// The cube's design with another operation and extent of its extrusion
-/// (operation 5 a surface).
-pub fn cube_design_operation(major: u8, operation: u16, extent: u16) -> Vec<([u8; 16], Vec<u8>)> {
-    let mut records = cube_design_extent(major, extent);
-    // The operation's value follows the enumeration's kind (5), at the end
-    // of its record.
-    let (_, bytes) = records
-        .iter_mut()
-        .find(|(class, _)| *class == ENUM_OPERATION)
-        .expect("the extrusion's operation");
-    let at = bytes.len() - 2;
-    bytes[at..].copy_from_slice(&operation.to_le_bytes());
-    records
 }
 
 /// Which way the teeth of [`spur_gear_design`] run.

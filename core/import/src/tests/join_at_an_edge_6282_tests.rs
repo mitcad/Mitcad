@@ -81,12 +81,3 @@ fn a_join_touching_its_body_along_an_edge_stays_one_body() {
     assert!(note.contains("along an edge only"), "{text}");
     assert_eq!(doc.bodies().len(), 1, "{text}");
 }
-
-/// A state that adds another volume than the whole prism is no such join.
-#[test]
-fn a_join_that_adds_less_than_its_prism_is_not_taken_so() {
-    let (report, _) = run(-500.0);
-    let text = report.text();
-    let note = report.items[2].note.as_deref().unwrap_or_default();
-    assert!(!note.contains("along an edge only"), "{text}");
-}

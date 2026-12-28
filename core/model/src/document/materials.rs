@@ -32,11 +32,15 @@ use crate::print_library::{BasedOn, ItemData, ItemKind};
 use crate::print_profile::{copy_name, new_item_name};
 
 /// A material's fields as the queries give them: not the slicers' user
-/// presets it was made of (mitcad#6767), which are the export's.
+/// presets it was made of (mitcad#6767), which are the export's; with what
+/// it cuts like in words (mitcad#7215, `cuts_like`) when it has a group.
 pub(super) fn material_fields(material: &Material) -> Value {
     let mut value = serde_json::to_value(material).expect("materials serialize");
     if let Value::Object(fields) = &mut value {
         fields.remove("user_presets");
+        if let Some(group) = material.machining.and_then(|m| m.group) {
+            fields.insert("cuts_like".to_owned(), json!(group.label()));
+        }
     }
     value
 }
@@ -283,13 +287,17 @@ impl<K: Kernel> Document<K> {
     /// copy: its source's, `made_from.rs`), else the nearest component's
     /// default up `path` (as [`Self::body_material`] takes it), else the
     /// root's, else steel; what it is made of once its own material is
-    /// cleared.
+    /// cleared. A rib or a spar has first the one its Wing Structure gives
+    /// it (mitcad#7196).
     pub fn inherited_material(
         &self,
         uid: BodyUid,
         path: Option<&[OccurrenceUid]>,
     ) -> (&Material, MaterialSource) {
-        if let Some(found) = self.made_from_material(uid) {
+        if let Some(found) = self
+            .structure_material(uid)
+            .or_else(|| self.made_from_material(uid))
+        {
             return (found, MaterialSource::Body);
         }
         let chain: Vec<ComponentUid> = match path {
@@ -367,7 +375,7 @@ impl<K: Kernel> Document<K> {
 
     /// The first default material along `chain`, then the root's, else
     /// steel (for a body without a material of its own).
-    fn material_up(&self, mut chain: Vec<ComponentUid>) -> (&Material, MaterialSource) {
+    pub(super) fn material_up(&self, mut chain: Vec<ComponentUid>) -> (&Material, MaterialSource) {
         chain.push(ComponentUid::ROOT);
         for component in chain {
             if let Some(found) = self
@@ -778,6 +786,13 @@ impl<K: Kernel> Document<K> {
                 if let Some(holder) = self.material_holder(uid).filter(|h| *h != uid) {
                     value["made_from"] = json!(holder);
                 }
+                // The Wing Structure's, while the body has none of its own
+                // (mitcad#7196).
+                if self.body_attributes(uid).material.is_none()
+                    && self.structure_material(uid).is_some()
+                {
+                    value["given_by"] = json!(uid.feature);
+                }
             }
             MaterialSource::Component(c) => {
                 value["source"] = json!("component");
@@ -942,6 +957,7 @@ impl<K: Kernel> Document<K> {
                 origin: None,
                 properties: Default::default(),
                 reference: None,
+                machining: None,
             },
         };
         new.id = match change.id.as_deref().map(str::trim) {
@@ -1055,6 +1071,9 @@ impl<K: Kernel> Document<K> {
                 state.drop_purge_overrides_of(id);
                 // And its nozzles (mitcad#6676).
                 state.drop_nozzles_of_material(id);
+                // The CAM setups' stock and the tools' rows for it
+                // (mitcad#7215).
+                state.drop_cam_material(id);
             }
             Ok((label, (), false))
         })?;

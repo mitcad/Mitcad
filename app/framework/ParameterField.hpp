@@ -124,6 +124,10 @@ struct ParameterFieldOptions {
   // 1 then 1 in the design's length or angle unit); empty or `none`: a
   // plain number.
   QString variableUnit;
+  // The curve's own units, in which the formula is read instead of the
+  // design's (mitcad#6908): `formula_help`'s `expression_units`; empty: the
+  // design's.
+  QJsonObject expressionUnits;
   // More actions at the end of the right-click menu (D16: a panel's Make
   // Default and Back to Built-in Default); added to the menu shown, each
   // with its own triggered connection.
@@ -188,7 +192,10 @@ public:
   void setLabel(const QString& label);
   // ParameterFieldOptions::stepLimit, where it follows the command's other
   // inputs (InputDef::stepAboveMinimumWhen, mitcad#3850).
-  void setStepLimit(const ValueStepLimit& limit) { m_options.stepLimit = limit; }
+  void setStepLimit(const ValueStepLimit& limit) {
+    m_options.stepLimit = limit;
+    updateStepButtons(); // their tooltip says the value's own steps
+  }
   // Native editors use the same current kind, naming and creation rules.
   const ParameterFieldOptions& options() const { return m_options; }
   // A native editor owns its suggestions/menu while retaining the hidden
@@ -201,7 +208,9 @@ public:
   // What the fx button does (also Edit Parameters' Edit Formula… button
   // while an Expression cell is edited, mitcad#2290): Edit Formula through
   // the field's owner where ParameterFieldOptions::formula is set, else
-  // openBrowser.
+  // openBrowser, a plain value ("0 mm", after a `name =` too) selected
+  // first so that the choice replaces it (mitcad#7365); a selection made
+  // already and an expression's caret stay.
   void activateFx();
   void openCreateEditor();
   void openFormulaEditor();
@@ -216,7 +225,7 @@ public:
   // when the text has none.
   bool removeName();
   // The tooltip's line while the text shows a name the field can take off
-  // (mitcad#1614): "Backspace on an empty value removes the name".
+  // (mitcad#1614): that Backspace on an empty value removes the name.
   static QString removeNameHint();
   // Whether Backspace took the field's `name = ` off (backspaceName,
   // mitcad#1614) and no name shows again since (the field's undo brings it
@@ -263,7 +272,7 @@ public:
   static bool stepText(const QString& before, const ParameterFieldOptions& options, double by, const QString& how,
                        const QWidget* within, const std::function<void(const QString&)>& apply);
   // - A field's tooltip with the line on how its value steps.
-  static QString stepTooltip(const QString& tooltip);
+  static QString stepTooltip(const QString& tooltip, const ValueStepLimit& limit = {});
   // A native editor that stands in for this field's hidden presenter has
   // the keyboard (the sketch's AppKit inline editors, mitcad#1350): its Up
   // and Down, and the wheel over it, step the presenter's value as the

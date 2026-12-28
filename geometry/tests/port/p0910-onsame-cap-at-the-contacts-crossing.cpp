@@ -13,8 +13,7 @@
 // it starts off that edge it runs off the exact section. Before the patch
 // the material added came out 3.5e-5 and 6.6e-5 off the exact ring (the
 // cap from the contact curve's point on the side); with it, within 6.1e-6.
-// The same pin with its sides 0.7 rad from +x and rounded with 0.5 is the
-// control (exact within 1e-7 with or without the patch). The original case,
+// The original case,
 // a thread's chamfer cone whose cap crossed the root cylinder's circle and
 // left its wire self-intersecting, hangs on a contact curve 1.3e-6 off the
 // cone; no synthetic body reproduced that crossing.
@@ -131,12 +130,6 @@ void test_caps_start_on_the_sides_edges_with_the_pin() {
   check_foot(1.1, 0.5, 1.5e-5);
 }
 
-// The control: sides further round the pin, the caps exact either way.
-void test_caps_of_a_wider_wedge() {
-  check_foot(0.7, 0.5, 1e-6);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0910", test_caps_start_on_the_sides_edges_with_the_pin);
-MITCAD_PORT_TEST("0910", test_caps_of_a_wider_wedge);

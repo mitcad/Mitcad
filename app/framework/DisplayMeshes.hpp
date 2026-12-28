@@ -91,6 +91,8 @@ struct DisplayMeshing {
   // mitcad#1713)
   std::size_t fromStandIns = 0;
   DisplayTier tier = DisplayTier::Final;
+  // The longest a face might take (seconds); 0: as the tier has it.
+  double faceSeconds = 0.0;
   qint64 milliseconds = 0;
   // The stand-ins made or drawn again (the interactive tier): the caller
   // keeps them for the view, whose bodies hold them only weakly.
@@ -160,7 +162,8 @@ struct DisplayMeshing {
 // thread). A shape left when the meshing stopped or threw is left to the
 // view, as before; but when a cancel abandoned a face that did not end
 // (io::MeshReport::abandoned, mitcad#846), every shape is marked as meshed
-// to the end, its faces without a triangulation not drawn.
+// to the end, its faces without a triangulation not drawn (not so with
+// `escalated`, below).
 //
 // In the interactive tier each such shape gets a stand-in meshed instead
 // (see above), unless it has one; a shape that has a triangulation on
@@ -168,8 +171,35 @@ struct DisplayMeshing {
 // shape meshed to the end drops its stand-in. `donors` are the bodies as
 // the view shows them, meshed in the final tier, whose untouched faces the
 // shapes may take (only bodies meshed to the end by a job are read).
+//
+// `escalated`: a preview's bodies in the final tier in place of stand-ins
+// (previewTier). A face may take as long as in the interactive tier, and a
+// cancel that abandoned a face marks only the bodies with every face
+// triangulated: the model keeps a preview's bodies and gives them again for
+// the same value and at OK, which mesh the missing faces then. Until that a
+// body with missing faces is drawn through a stand-in with the meshes made,
+// as in the interactive tier, so that the view does not mesh it either.
 DisplayMeshing meshForDisplay(const DisplayShapes& shapes, ModelJob& job, DisplayTier tier = DisplayTier::Final,
-                              const DisplayShapes& donors = {});
+                              const DisplayShapes& donors = {}, bool escalated = false);
+
+// From how many faces to mesh a preview goes without stand-ins.
+inline constexpr std::size_t kNoStandInFaces = 5000;
+
+// The tier a preview asked for in `asked` meshes its shapes in: the final
+// one where the interactive has kNoStandInFaces faces or more to mesh, those
+// it takes from `donors` (as meshForDisplay's) not counted (mitcad#6402).
+// The two tiers differ only in how a plane is checked, so over tens of
+// thousands of faces a stand-in, a copy of the whole body, took as long as
+// the final meshes (a raise of a dense drawing's letters,
+// 28 000 faces: 4.8 s against 4.0 s), and the refinement then meshed the
+// same body once more and the view drew it once more, over a second on the
+// window's thread.
+DisplayTier previewTier(DisplayTier asked, const DisplayShapes& shapes, const DisplayShapes& donors = {});
+
+// A preview's shapes (previewShapes) meshed for display with the bodies it
+// changes as donors, in the tier previewTier gives; `meshing.tier` says
+// which.
+DisplayMeshing meshPreview(const Document& document, const QJsonObject& report, ModelJob& job, DisplayTier asked);
 
 // The detached copies of the bodies' edges the view draws their lines from
 // (ViewEdges::prepareForBody, mitcad#5609), made in the job after

@@ -28,6 +28,13 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_START_PAGE=1
 ui_start_display
+# Hints stay in the message band until closed (Preferences > Display >
+# Message band time): each step checks that the hint was withdrawn, which a
+# hint that faded first never is. With the 6 s default a loaded check's
+# stall of the UI thread between New Design and Home let the hint fade
+# (mitcad#5991).
+mkdir -p "$UI_CONFIG/Mitcad"
+printf '[view]\nmessageBandTime=until-closed\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 
 # run <name> <script> <chrome>: one start of MitCad on the Start page with
 # the script's steps; the app ends with them.
@@ -46,11 +53,15 @@ run() {
   ui_expect_log 'TestDriver: done' "the steps ran to their end ($1)"
 }
 
-run "Docked: launch, New Design, Home, the design again, Create Sketch" start-sketch-hint docked
+if ui_layout_part docked; then
+  run "Docked: launch, New Design, Home, the design again, Create Sketch" start-sketch-hint docked
+fi
 run "Floating: launch, New Design, Home, the design again, Create Sketch" start-sketch-hint floating
 
 # Two commands saved on the same key: the conflict notice at launch.
 mkdir -p "$UI_CONFIG/Mitcad"
 printf '\n[shortcuts]\nview.front=F8\nview.top=F8\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
-run "Docked: the conflicting shortcuts' notice stays over the Start page" start-sketch-hint-conflict docked
+if ui_layout_part docked; then
+  run "Docked: the conflicting shortcuts' notice stays over the Start page" start-sketch-hint-conflict docked
+fi
 ui_finish 'UI sketching hint kept off the Start page'

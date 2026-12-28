@@ -62,12 +62,15 @@ fn an_import_note_is_information_with_its_message() {
     b.doc.run_script(&script.to_string()).unwrap();
     // An undo step; an empty note removes it.
     b.doc.undo();
-    assert_eq!(item(&b.doc, "Extrude1")["status"], "ok");
+    assert_eq!(b.doc.import_note(b.extrude), None);
+    assert_eq!(item(&b.doc, "Extrude1")["level"], Value::Null);
     b.doc.redo();
+    assert_eq!(b.doc.import_note(b.extrude), Some(STANDS_IN));
     b.doc
         .set_import_notes(&[(b.extrude, String::new())])
         .unwrap();
-    assert_eq!(item(&b.doc, "Extrude1")["status"], "ok");
+    assert_eq!(b.doc.import_note(b.extrude), None);
+    assert_eq!(item(&b.doc, "Extrude1")["level"], Value::Null);
     assert!(
         b.doc
             .set_import_notes(&[("F99".parse().unwrap(), "x".to_owned())])

@@ -38,7 +38,6 @@ foreach ($layout in @('floating', 'docked')) {
     Pop-Location
   }
   if ($made -ne 0) { Ui-Fail "${layout}: the design was not made" }
-  $env:MITCAD_TEST_WORK = $work
   Ui-StartApp "print-regions-panel-$layout" @('--ui=qt', '--no-mcp', "--chrome=$layout", '--open', $design)
   $null = $script:UiProcess.Handle
   if (-not $script:UiProcess.WaitForExit(600000)) { Ui-Fail "${layout}: the Print Regions driver timed out" }

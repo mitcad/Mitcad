@@ -17,8 +17,10 @@
 //! styles, image definitions, records, variables); the bodies of its flat
 //! regions, when binary, in `ACDSDATA` ([`region`]). Entities are decoded
 //! as listed in [`entities`]; a 3D entity is left to the 3D import and
-//! counted; one lifted off the plane (an elevation, a 3D polyline) is
-//! written flat and counted. A proxy entity and every object the module
+//! counted, and [`convert_with_bodies`] gives it as it is stored, for the
+//! drawing saved back into its own file ([`crate::bodies`]); one lifted
+//! off the plane (an elevation, a 3D polyline) is written flat and
+//! counted. A proxy entity and every object the module
 //! does not decode are kept as stored ([`frame::raw_group`]), a proxy
 //! entity also as DXF's `ACAD_PROXY_ENTITY` with its proxy graphics.
 //!
@@ -26,6 +28,7 @@
 //! a defect the DXF reader finds names the object.
 
 mod annotation;
+mod carried;
 pub(crate) mod context;
 mod entities;
 mod field;
@@ -47,6 +50,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use mitcad_dxf::Pair;
 
+use crate::bodies::Bodies;
 use crate::classes::Class;
 use crate::{DwgError, Version, container, header, objmap};
 
@@ -359,6 +363,17 @@ pub fn convert(bytes: &[u8]) -> Result<Converted, DwgError> {
     Ok(convert_sections(v, &sections, &map))
 }
 
+/// [`convert`], with the drawing's 3D entities as the file stores them
+/// ([`crate::bodies`]): each has a record in the groups' `OBJECTS`, its
+/// bytes beside them, for [`crate::from_dxf::write_with_bodies`].
+pub fn convert_with_bodies(bytes: &[u8]) -> Result<(Converted, Bodies), DwgError> {
+    let (v, sections) = container::read(bytes)?;
+    let map = objmap::read(&sections.handles)?;
+    let mut bodies = Bodies::default();
+    let converted = convert_all(v, &sections, &map, Some(&mut bodies));
+    Ok((converted, bodies))
+}
+
 /// Reads the content of a file's sections and object map as DXF's groups:
 /// those of a whole file, or a damaged file's as far as they could be read
 /// (Recover, mitcad#5229).
@@ -366,6 +381,16 @@ pub(crate) fn convert_sections(
     v: Version,
     sections: &container::Sections,
     map: &BTreeMap<u64, u64>,
+) -> Converted {
+    convert_all(v, sections, map, None)
+}
+
+/// [`convert_sections`], with the 3D entities into `bodies` when given.
+fn convert_all(
+    v: Version,
+    sections: &container::Sections,
+    map: &BTreeMap<u64, u64>,
+    mut bodies: Option<&mut Bodies>,
 ) -> Converted {
     let mut warnings = Vec::new();
     let vars = match header::read(&sections.header, v, sections.maintenance) {
@@ -431,7 +456,12 @@ pub(crate) fn convert_sections(
             Ok(item) => {
                 items.insert(handle, item);
             }
-            Err(_) => failed += 1,
+            Err(_) => {
+                failed += 1;
+                if let Some(bodies) = bodies.as_deref_mut() {
+                    carried::unread(bodies, &sections.objects, offset as usize, v, &classes);
+                }
+            }
         }
     }
     if failed > 0 {
@@ -443,6 +473,9 @@ pub(crate) fn convert_sections(
     number_viewports(&mut items);
     number_anonymous_blocks(&mut items, &mut cx.names);
     line_type_indexes(&mut items);
+    if let Some(bodies) = bodies {
+        carried::gather(&mut items, bodies, sections, map, &classes, v, &mut cx);
+    }
     let mut entities: BTreeMap<String, usize> = BTreeMap::new();
     let mut plane_entities = 0;
     for item in items.values() {
@@ -1195,9 +1228,16 @@ struct Kids {
 
 impl Kids {
     fn of(items: &BTreeMap<u64, Item>, layout: &Layout) -> Kids {
+        Kids::those(items, layout, |i| {
+            matches!(i.role, Role::Entity | Role::Seqend)
+        })
+    }
+
+    /// Those of the items that `are`.
+    fn those(items: &BTreeMap<u64, Item>, layout: &Layout, are: impl Fn(&Item) -> bool) -> Kids {
         let mut by_owner: HashMap<u64, Vec<u64>> = HashMap::new();
         for item in items.values() {
-            if matches!(item.role, Role::Entity | Role::Seqend) {
+            if are(item) {
                 by_owner
                     .entry(layout.owner(item))
                     .or_default()

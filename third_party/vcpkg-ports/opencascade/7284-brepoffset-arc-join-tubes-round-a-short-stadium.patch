@@ -1,0 +1,139 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset, Rounded (arc join): a section that the walk ended at its last point
+before the offsets are tangent is computed on to the point where they touch,
+however far that is (mitcad#7284; the step is port patch 6146's
+PieceOnToTouches, mitcad#7260).
+
+The case: a tube of radius 50, a loft from its end to a stadium of two half
+circles of radius 15 with their centres 120 apart, and the stadium extruded
+on, its edges split where they turn from concave to convex, shelled inside
+with both ends open, 1 and 2 mm. Round the stadium's ends the insides of the
+loft and of the round side meet in a section between two points where they
+touch; beyond these the loft has tubes along its rim. The walk ends where the
+surfaces' normals are parallel to a cosine of 0.999999999 (a sine of 4.5e-5,
+IntImp_ComputeTangence); its last point before that had a sine of 6e-5 to
+9e-5 and lay 2.6e-3 (2 mm) and 3.9e-3 (1 mm) short of the touch. The section's
+vertex and the one of the tubes' edges at the touch were two then, the inside
+of the round end had no closed wire, and the wall was left without its tubes
+at the rim and the insides of the stadium.
+
+PieceOnToTouches computed such a piece on to the touch only within ten times
+its tolerance or a ten-thousandth of its length (2.5e-3 here). How far the walk
+stops short depends on how slowly the surfaces part, not on the piece's
+length. Now it does so farther too, where the offsets are tangent at the
+piece's own end to the sine it takes for a touch (1e-3), within the last
+0.05 mm (a tenth of a shorter piece), which ExactPiece computes anew in any
+case. An end elsewhere, at an angle, stays as it is.
+
+Test: see docs/opencascade-patch-tests.md, 7284.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index b8ac9629..df8b1e13 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -4484,9 +4484,16 @@ static void SectionFromTouchToTouch(const TopoDS_Edge&              theEdge,
+ //            the surfaces are nearly tangent (1.5e-4 short of it on the round
+ //            end of a stadium, the wall 1 mm); the piece and the section on
+ //            the touch's other side then had a vertex each, and the tube
+-//            between them did not close. Only within ten times the piece's
++//            between them did not close. Within ten times the piece's
+ //            tolerance or a ten-thousandth of its length, as
+-//            SectionBetweenTouches. Null where it stops beside none. With
++//            SectionBetweenTouches; and (mitcad#7284) farther, within the
++//            stretch computed again there, where the faces are tangent at the
++//            piece's end as at the touch: the walk ends at its last point
++//            before they are tangent to it (a sine of 4.5e-5), and how far
++//            that is from the touch depends on how slowly they part, not on
++//            the piece's length (2.6e-3 to 3.9e-3 round the end of a short
++//            stadium, whose piece is 25 long). Null where it stops beside
++//            none. With
+ //            theIsWithOther, of a piece whose neighbour is computed so: also
+ //            where it reaches its touch, and where it has none, so that both
+ //            meet at one point (of a face's seam).
+@@ -4515,9 +4522,34 @@ static TopoDS_Edge PieceOnToTouches(const TopoDS_Edge& theE,
+   bool   isShort[2] = {false, false};
+   gp_Pnt aTouch[2];
+   gp_XY  aOn[2][2];
++  // (whether the faces are tangent at a point of both, and its parameters)
++  const auto aTangentAt = [&](const gp_Pnt& theP, gp_XY theUV[2], bool& theIsTangent) {
++    gp_Vec aNormal[2];
++    for (int aSide = 0; aSide < 2; aSide++)
++    {
++      const occ::handle<Geom_Surface> aSurf = BRep_Tool::Surface(aSide == 0 ? theF1 : theF2);
++      GeomAPI_ProjectPointOnSurf      aProj(theP, aSurf);
++      if (!aProj.IsDone() || aProj.NbPoints() == 0 || aProj.LowerDistance() > 1.e-4)
++      {
++        return false;
++      }
++      double aU, aVP;
++      aProj.LowerDistanceParameters(aU, aVP);
++      theUV[aSide] = gp_XY(aU, aVP);
++      gp_Pnt aQ;
++      gp_Vec aDU, aDV;
++      aSurf->D1(aU, aVP, aQ, aDU, aDV);
++      aNormal[aSide] = aDU.Crossed(aDV);
++    }
++    const double aSize = aNormal[0].Magnitude() * aNormal[1].Magnitude();
++    theIsTangent = aSize > gp::Resolution() && aNormal[0].Crossed(aNormal[1]).Magnitude() <= 1.e-3 * aSize;
++    return true;
++  };
++  constexpr double aBall = 0.05; // the stretch before a touch that ExactPiece replaces
++  const double     aFar  = std::max(aReach, std::min(aBall, 0.1 * aP[0].Distance(aP[1])));
+   for (int aEnd = 0; aEnd < 2; aEnd++)
+   {
+-    double aBest = aReach;
++    double aBest = aFar;
+     for (int i = 1; i <= aMV1.Extent(); i++)
+     {
+       const TopoDS_Vertex& aV1 = TopoDS::Vertex(aMV1(i));
+@@ -4545,26 +4577,23 @@ static TopoDS_Edge PieceOnToTouches(const TopoDS_Edge& theE,
+     {
+       continue;
+     }
+-    // (a touch: the faces tangent there)
+-    gp_Vec aNormal[2];
+-    for (int aSide = 0; aSide < 2; aSide++)
++    if (aBest > aReach)
+     {
+-      const occ::handle<Geom_Surface> aSurf = BRep_Tool::Surface(aSide == 0 ? theF1 : theF2);
+-      GeomAPI_ProjectPointOnSurf      aProj(aTouch[aEnd], aSurf);
+-      if (!aProj.IsDone() || aProj.NbPoints() == 0 || aProj.LowerDistance() > 1.e-4)
++      // (mitcad#7284) farther than that only where the walk stopped for the
++      // faces' tangency
++      gp_XY aUV[2];
++      bool  isTangent = false;
++      if (!aTangentAt(aP[aEnd], aUV, isTangent) || !isTangent)
+       {
+-        return aNone;
++        isTo[aEnd] = isShort[aEnd] = false;
++        continue;
+       }
+-      double aU, aVP;
+-      aProj.LowerDistanceParameters(aU, aVP);
+-      aOn[aEnd][aSide] = gp_XY(aU, aVP);
+-      gp_Pnt aQ;
+-      gp_Vec aDU, aDV;
+-      aSurf->D1(aU, aVP, aQ, aDU, aDV);
+-      aNormal[aSide] = aDU.Crossed(aDV);
+     }
+-    const double aSize = aNormal[0].Magnitude() * aNormal[1].Magnitude();
+-    isTo[aEnd]         = aSize > gp::Resolution() && aNormal[0].Crossed(aNormal[1]).Magnitude() <= 1.e-3 * aSize;
++    // (a touch: the faces tangent there)
++    if (!aTangentAt(aTouch[aEnd], aOn[aEnd], isTo[aEnd]))
++    {
++      return aNone;
++    }
+   }
+   theIsShort = (isTo[0] && isShort[0]) || (isTo[1] && isShort[1]);
+   if (!theIsShort && !theIsWithOther)
+@@ -4582,7 +4611,7 @@ static TopoDS_Edge PieceOnToTouches(const TopoDS_Edge& theE,
+   bool              isMoved[2];
+   gp_Pnt            aMoved[2];
+   const TopoDS_Edge aPiece =
+-    ExactPiece(aWalked, theF1, theF2, isTo[0], isTo[1], aTouch, aOn, aTo[0], aTo[1], 0.1, 0.05, isMoved, aMoved);
++    ExactPiece(aWalked, theF1, theF2, isTo[0], isTo[1], aTouch, aOn, aTo[0], aTo[1], 0.1, aBall, isMoved, aMoved);
+   for (int aEnd = 0; aEnd < 2 && !aPiece.IsNull(); aEnd++)
+   {
+     if (!isTo[aEnd] && isMoved[aEnd])

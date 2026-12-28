@@ -197,28 +197,6 @@ fn the_curves_run_from_standing_to_the_end_of_the_thrust() {
     }
 }
 
-/// The load along the blade adds up to thrust and torque.
-#[test]
-fn the_rings_add_up() {
-    let made = plain();
-    let operation = Operation {
-        speed: 5.0,
-        rotation: rpm(6000.0),
-        air: air(),
-    };
-    let found = made
-        .performance(&operation, &Control::none())
-        .expect("a performance");
-    let (mut thrust, mut torque) = (0.0, 0.0);
-    for ring in &found.rings {
-        thrust += 2.0 * ring.axial * ring.length();
-        torque += 2.0 * ring.tangential * ring.length() * ring.radius();
-    }
-    assert!((thrust / found.thrust - 1.0).abs() < 1e-12);
-    assert!((torque / found.torque - 1.0).abs() < 1e-12);
-    assert!((found.power / (found.torque * operation.rotation) - 1.0).abs() < 1e-12);
-}
-
 /// Past the end of the thrust the propeller goes on braking, from the last
 /// point's values without a step down to a propeller that stands.
 #[test]

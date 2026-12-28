@@ -85,9 +85,6 @@ at the strip's point left the piece out.
   the case `fin-end-strips` of `MITCAD_GEOMETRY_CASES`:
   `test_strips_rolled_on_past_their_edges` (the eleven edges on MitCad's
   body: the stored body's faces, valid, within 0.01 mm about the strips and
-  the rim), `test_end_arc_strip_either_way` (the end arc's strip alone,
-  both orders of its edges) and `test_stored_state` (the stored state
-  before the item, as before). Without the patch the first two fail (one
-  faulty contour each). A synthetic body would need the fin's spline
+  the rim). Without the patch it fails (one faulty contour). A synthetic body would need the fin's spline
   profile with its chamfer's transition pieces; the design's body is the
   case.

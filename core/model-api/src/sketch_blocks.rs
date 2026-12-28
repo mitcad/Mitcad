@@ -7,8 +7,6 @@
 //! query.
 
 use mitcad_model_commands::prelude::*;
-use std::collections::BTreeMap;
-
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -153,8 +151,10 @@ pub(crate) fn run<K: Kernel>(
                 Some(FeatureDef::Sketch(def)) => def,
                 _ => return Err(ApiError(format!("feature {sketch} is not a sketch"))),
             };
+            // The sketch as it is drawn now, as the block takes it
+            // (mitcad#6905).
             let base = base
-                .or_else(|| first_point(def, &items))
+                .or_else(|| first_point(&doc.drawn_sketch(sketch, def), &items))
                 .unwrap_or_default();
             let edit = doc
                 .add_sketch_block(sketch, &items, name.as_deref(), base, angle)
@@ -294,68 +294,4 @@ pub(crate) fn add_fragment_blocks<K: Kernel>(doc: &Document<K>, fragment: &mut F
         }
     }
     fragment.blocks = out;
-}
-
-/// The blocks a pasted fragment brings, as this design's: a block of the
-/// same name and content is the same; another of that name takes the
-/// copy renamed; a missing one is added. Returns the fragment's block
-/// numbers to this design's, and the blocks to add (already renumbered).
-pub(crate) fn resolve_fragment_blocks<K: Kernel>(
-    doc: &Document<K>,
-    fragment: &Fragment,
-) -> (BTreeMap<u32, u32>, Vec<SketchBlock>) {
-    let mut map: BTreeMap<u32, u32> = BTreeMap::new();
-    let mut added: Vec<SketchBlock> = Vec::new();
-    let mut next = doc.sketch_blocks().iter().map(|b| b.id).max().unwrap_or(0) + 1;
-    let same = |a: &SketchBlock, b: &SketchBlock| a.content == b.content;
-    // Blocks without nested ones first, so that those that hold them see
-    // their numbers.
-    let mut todo: Vec<&SketchBlock> = fragment.blocks.iter().collect();
-    let mut guard = 0;
-    while !todo.is_empty() && guard <= fragment.blocks.len() {
-        guard += 1;
-        let mut rest = Vec::new();
-        for b in todo {
-            if !b.holds().iter().all(|n| map.contains_key(n)) {
-                rest.push(b);
-                continue;
-            }
-            let mut copy = b.clone();
-            for n in &mut copy.instances {
-                n.block = map[&n.block];
-            }
-            let existing = doc
-                .sketch_blocks()
-                .iter()
-                .chain(added.iter())
-                .find(|o| o.name == copy.name && same(o, &copy) && o.holds() == copy.holds())
-                .map(|o| o.id);
-            match existing {
-                Some(id) => {
-                    map.insert(b.id, id);
-                }
-                None => {
-                    let taken = |name: &str| {
-                        doc.sketch_blocks()
-                            .iter()
-                            .chain(added.iter())
-                            .any(|o| o.name == name)
-                    };
-                    if taken(&copy.name) {
-                        let base = copy.name.clone();
-                        copy.name = (2..)
-                            .map(|n| format!("{base} ({n})"))
-                            .find(|n| !taken(n))
-                            .expect("a free name");
-                    }
-                    copy.id = next;
-                    next += 1;
-                    map.insert(b.id, copy.id);
-                    added.push(copy);
-                }
-            }
-        }
-        todo = rest;
-    }
-    (map, added)
 }

@@ -54,9 +54,7 @@ pub(crate) fn development<K: Kernel>(
         None => ctx.bodies(),
     };
     let (found_body, shape, found) = face_body(ctx.kernel, face, shapes)?;
-    if let Some(found) = &found {
-        ctx.found_renamed("face", face, found, face.feature);
-    }
+    let found = found.map(|found| super::renamed::taken(ctx, "face", &**face, found));
     let name = found.as_ref().unwrap_or(&**face);
     let place = || NoticePlace::face(face.to_string());
     if let Ok(cylinder) = ctx.kernel.face_cylinder(&shape, name) {
@@ -394,7 +392,10 @@ fn ruled_face<K: Kernel>(
     };
     let shapes = vec![(*body, ctx.body(*body)?)];
     let (_, shape, renamed) = face_body(ctx.kernel, face, shapes)?;
-    Ok((shape, renamed.unwrap_or_else(|| face.clone())))
+    Ok((
+        shape,
+        renamed.map_or_else(|| face.clone(), |found| found.name),
+    ))
 }
 
 /// A segment's points by its parameter and the parameter's range; None for

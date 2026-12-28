@@ -18,6 +18,7 @@
 #include "../framework/Command.hpp"
 #include "../framework/Json.hpp"
 #include "../library/PartOptions.hpp"
+#include "../mcp/LogNames.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
 // looks them up in the context Choice (mitcad#2737).
@@ -452,7 +453,8 @@ void Catalog::refresh(const QString& role, const CommandContext& context) {
       }
     }
   } catch (const std::exception& error) {
-    qWarning().noquote() << QStringLiteral("BUILD parts: the design's sources not read: %1").arg(errorText(error));
+    qWarning().noquote() << QStringLiteral("BUILD parts: the design's sources not read: %1")
+                                .arg(logname::text(errorText(error)));
   }
 
   // The fetched libraries' parts of the role.
@@ -480,6 +482,9 @@ void Catalog::refresh(const QString& role, const CommandContext& context) {
   // left out (mitcad#1436).
   logLibraryClones(answer);
   for (const QJsonValue& value : answer.value(QStringLiteral("components")).toArray()) {
+    if (value.toObject().value(QStringLiteral("needs_mitcad")).isObject()) {
+      continue; // its library needs a newer MitCad (mitcad#7272)
+    }
     for (Part part : partsOf(value.toObject())) {
       if (!part.build.isEmpty() && !keep(part)) {
         continue;
@@ -559,6 +564,9 @@ void Catalog::refreshScrews(const CommandContext& context) {
   const QJsonObject answer = libraryCommand({{QStringLiteral("cmd"), QStringLiteral("library_search")},
                                              {QStringLiteral("unlicensed"), true}});
   for (const QJsonValue& value : answer.value(QStringLiteral("components")).toArray()) {
+    if (value.toObject().value(QStringLiteral("needs_mitcad")).isObject()) {
+      continue; // its library needs a newer MitCad (mitcad#7272)
+    }
     for (Part part : partsOf(value.toObject())) {
       if (!held(part) || seen.contains(libraryComponent(part))) {
         continue;

@@ -42,7 +42,6 @@ context-menu-logged '^Browser Root/Point Clouds/Scan Filtered at ' 'Align Point 
 wait-log '^Command Align Point Cloud started' 20
 wait-log '^Inspect Align Point Cloud: Scan Filtered to Body1: RMS 0[.]000 mm, mean 0[.]000 mm, max 0[.]00[0-9] mm, 110 of 110 points, [0-9]+ rounds, settled$' 120
 wait-idle 60
-screenshot-view '${MITCAD_TEST_WORK}/point-cloud-tools-aligned.png'
 capture-undo-depth before_align
 button '^OK$'
 wait-log '^Aligned point cloud Scan Filtered to Body1: RMS 0[.]000 mm, ' 120
@@ -59,7 +58,6 @@ button '^OK$'
 wait-log '^Reconstructed a mesh of point cloud Scan Filtered, detail 64$' 300
 expect-ever '^Browser Root/Bodies/Scan Filtered Mesh at ' 60
 wait-idle 60
-screenshot-view '${MITCAD_TEST_WORK}/point-cloud-tools-mesh.png'
 
 # --- 4. Saved.
 mark

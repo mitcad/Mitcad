@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! CAM templates (idea C1, [`crate::cam::templates`], docs/cam.md
 //! "Templates"): Save as Template… writes a setup's operations, or the
-//! whole setup, into the user's library; Insert Template puts them into a
+//! whole setup, into the user's or the project's library (mitcad#7226);
+//! Insert Template puts them into a
 //! setup of any design, or makes a new setup, as one undo step.
 //!
 //! On insert a template's tool is the setup's machine's tool that is the
@@ -17,13 +18,15 @@
 use crate::ops::*;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
 use super::super::{Document, ModelError, invalid};
 use super::holes::FoundHole;
-use crate::cam::copied::NewIds;
+use crate::cam::copied::{LeftPatterns, NewIds};
 use crate::cam::library::{self, CamLibrary};
+use crate::cam::places;
 use crate::cam::templates::{
     self, CamTemplate, HoleSeed, TEMPLATE_FORMAT, TemplateFile, TemplateOperation, TemplateSource,
     TemplateToolAnswer, TemplateToolChoice,
@@ -32,10 +35,7 @@ use crate::cam::{
     CamInput, CamOperation, CamSetup, CamState, CamTool, HoleSelectMode, OperationKind, SetupRef,
     Stock, Wcs, WcsOrigin, engine,
 };
-use crate::features::OccurrencePath;
-use crate::features::geom_ref::GeomRef;
 use crate::kernel::Kernel;
-use crate::topo::FaceName;
 
 /// How alike two holes' sizes are to be the same (mm), as Hole Selection
 /// compares them.
@@ -142,16 +142,63 @@ fn like_seed(hole: &FoundHole, seed: &HoleSeed, mode: HoleSelectMode, same_depth
         && (!same_depth || (hole.depth() - seed.depth).abs() < SAME)
 }
 
-/// The library folder templates live in.
-fn template_folder() -> Result<std::path::PathBuf, ModelError> {
-    library::library_folder(CamLibrary::User, None).map_err(invalid)
+/// The template `id` of `library`, else the project's, else the user's,
+/// with the library it is in and that library's folder.
+fn template_at(
+    id: &str,
+    library: Option<CamLibrary>,
+    project: Option<&Path>,
+) -> Result<(CamLibrary, PathBuf, TemplateFile), ModelError> {
+    let looked_in = places::places_named(library, project).map_err(invalid)?;
+    let mut missing = None;
+    let count = looked_in.len();
+    for (k, (place, folder)) in looked_in.into_iter().enumerate() {
+        let there = folder
+            .join(templates::TEMPLATES_DIR)
+            .join(format!("{id}.json"))
+            .is_file();
+        // One that is there but cannot be read is told, not passed by.
+        match templates::find_template(&folder, id) {
+            Ok(file) => return Ok((place, folder, file)),
+            Err(e) if there || k + 1 == count => return Err(invalid(e)),
+            Err(e) => missing = Some(e),
+        }
+    }
+    Err(invalid(missing.unwrap_or_else(|| {
+        "There is no user library folder.".to_owned()
+    })))
+}
+
+/// Into `cam`: the post of the user's own a template's machine writes with,
+/// from the library the template is in, when the design keeps none of its
+/// id. Nothing when the library has none.
+fn bring_template_post(
+    cam: &mut CamState,
+    controller: &str,
+    folder: &Path,
+) -> Result<(), ModelError> {
+    let Some(id) = engine::my_post::post_id(controller) else {
+        return Ok(());
+    };
+    if cam.post(id).is_some() || cam.posts.len() >= super::my_post::MAX_POSTS {
+        return Ok(());
+    }
+    let (found, _) = library::read_posts(CamLibrary::User, folder);
+    if let Some(item) = found.into_iter().find(|p| p.id == id) {
+        cam.posts.push(crate::cam::DesignPost {
+            id: id.to_owned(),
+            post: serde_json::to_value(&item.post).map_err(|e| invalid(e.to_string()))?,
+        });
+    }
+    Ok(())
 }
 
 /// A template's summary, as `cam_templates` lists it.
-fn summary(file: &TemplateFile) -> Value {
+fn summary(library: CamLibrary, file: &TemplateFile) -> Value {
     let t = &file.template;
     json!({
         "id": file.id,
+        "library": library.id(),
         "name": t.name,
         "description": t.description,
         "kind": if t.is_setup() { "setup" } else { "operations" },
@@ -159,6 +206,7 @@ fn summary(file: &TemplateFile) -> Value {
         "made_on": t.made_on,
         "version": t.version,
         "path": file.path.display().to_string(),
+        "revision": places::revision(&file.path),
     })
 }
 
@@ -234,11 +282,12 @@ fn brought_code(template: &CamTemplate, machine_added: bool) -> (Value, Value) {
 
 /// Commands and queries of this file, on a document.
 pub trait CamTemplatesCommands<K: Kernel> {
-    /// Saves operations, or a whole setup, as a template of the user's
-    /// library (`cam_template_save`). `replace`: the id of the template it
+    /// Saves operations, or a whole setup, as a template of a library
+    /// (`cam_template_save`). `replace`: the id of the template it
     /// replaces (`version` the version read, refused when it was saved
     /// since); without it a template of the same name is refused. The
     /// design is unchanged.
+    #[allow(clippy::too_many_arguments)]
     fn save_cam_template(
         &self,
         source: &TemplateSource,
@@ -246,11 +295,19 @@ pub trait CamTemplatesCommands<K: Kernel> {
         description: &str,
         replace: Option<&str>,
         version: Option<u32>,
+        library: CamLibrary,
+        project: Option<&Path>,
     ) -> Result<Value, ModelError>;
 
-    /// The `cam_templates` query: the user's templates by name, and with
+    /// The `cam_templates` query: the templates by name, of the project's
+    /// library and then the user's (`library`: that one's alone), and with
     /// `id` that one's operations and tools.
-    fn cam_templates_json(&self, id: Option<&str>) -> Result<Value, ModelError>;
+    fn cam_templates_json(
+        &self,
+        id: Option<&str>,
+        library: Option<CamLibrary>,
+        project: Option<&Path>,
+    ) -> Result<Value, ModelError>;
 
     /// The `cam_template_plan` query: what inserting template `id` into
     /// `setup` (a setup template: a new setup) would do, nothing changed:
@@ -262,9 +319,11 @@ pub trait CamTemplatesCommands<K: Kernel> {
         &self,
         id: &str,
         setup: Option<&SetupRef>,
+        library: Option<CamLibrary>,
+        project: Option<&Path>,
     ) -> Result<Value, ModelError>;
 
-    /// Puts a template of the user's library into the design
+    /// Puts a template of a library into the design
     /// (`cam_template_insert`): its operations into `setup` at `index`
     /// (last when left out), or a setup template as a new setup. `answers`
     /// say what to do for each template tool the machine has not got the
@@ -277,11 +336,18 @@ pub trait CamTemplatesCommands<K: Kernel> {
         setup: Option<&SetupRef>,
         index: Option<usize>,
         answers: &[TemplateToolAnswer],
+        library: Option<CamLibrary>,
+        project: Option<&Path>,
     ) -> Result<Value, ModelError>;
 
-    /// Takes a template out of the user's library (`cam_template_delete`).
-    /// The design is unchanged.
-    fn delete_cam_template(&self, id: &str) -> Result<(), ModelError>;
+    /// Takes a template out of a library (`cam_template_delete`; the
+    /// user's when none is named). The design is unchanged.
+    fn delete_cam_template(
+        &self,
+        id: &str,
+        library: CamLibrary,
+        project: Option<&Path>,
+    ) -> Result<(), ModelError>;
 }
 
 impl<K: Kernel> CamTemplatesCommands<K> for Document<K> {
@@ -292,6 +358,8 @@ impl<K: Kernel> CamTemplatesCommands<K> for Document<K> {
         description: &str,
         replace: Option<&str>,
         version: Option<u32>,
+        library: CamLibrary,
+        project: Option<&Path>,
     ) -> Result<Value, ModelError> {
         let (s, ops) = self.cam_template_operations(source)?;
         let setup = &self.state().cam.setups[s];
@@ -319,7 +387,11 @@ impl<K: Kernel> CamTemplatesCommands<K> for Document<K> {
                     op.name
                 ))
             })?;
-            tools.push(tool.clone());
+            // Without its rows for this design's own materials (mitcad#7215).
+            tools.push(CamTool {
+                design_cutting_data: Vec::new(),
+                ..tool.clone()
+            });
             Ok(())
         };
         for op in &ops {
@@ -337,6 +409,7 @@ impl<K: Kernel> CamTemplatesCommands<K> for Document<K> {
             .map(|op| self.cam_template_operation(setup, &mut holes, op))
             .collect::<Result<Vec<_>, _>>()?;
         let whole = matches!(source, TemplateSource::Setup(_));
+        let mut left = LeftPatterns::default();
         let kept_setup = whole.then(|| {
             let mut kept = setup.clone();
             kept.id = 0;
@@ -345,6 +418,7 @@ impl<K: Kernel> CamTemplatesCommands<K> for Document<K> {
             kept.operations.clear();
             kept.placement = None;
             kept.visible = true;
+            kept.leave_material();
             if matches!(kept.stock, Stock::Body { .. }) {
                 kept.stock = Stock::default();
             }
@@ -359,6 +433,8 @@ impl<K: Kernel> CamTemplatesCommands<K> for Document<K> {
                 orientation: kept.wcs.orientation,
                 ..Wcs::default()
             };
+            kept.patterns = self.cam_patterns_in_numbers(setup);
+            left = kept.leave_pattern_picks();
             kept
         });
         let holders = tools
@@ -389,12 +465,17 @@ impl<K: Kernel> CamTemplatesCommands<K> for Document<K> {
             description: description.to_owned(),
             made_on: machine.map(|m| m.machine.name.clone()),
             setup: kept_setup,
-            machine: if whole { machine.cloned() } else { None },
+            machine: machine.filter(|_| whole).map(|m| {
+                let mut kept = m.clone();
+                kept.leave_design();
+                kept
+            }),
             holders,
             tools,
             operations,
         };
-        let folder = template_folder()?;
+        let project = self.cam_project(project);
+        let folder = library::library_folder(library, project.as_deref()).map_err(invalid)?;
         let (files, _) = templates::read_templates(&folder);
         let (id, expected) = match replace {
             Some(id) => {
@@ -404,48 +485,78 @@ impl<K: Kernel> CamTemplatesCommands<K> for Document<K> {
             None => {
                 let key = template.name.to_lowercase();
                 if files.iter().any(|f| f.template.name.to_lowercase() == key) {
-                    return Err(invalid(format!(
-                        "Your library has a template named {}: replace it, or give this one another name.",
-                        template.name
-                    )));
+                    return Err(invalid(match library {
+                        CamLibrary::User => format!(
+                            "Your library has a template named {}: replace it, or give this one another name.",
+                            template.name
+                        ),
+                        CamLibrary::Project => format!(
+                            "The project's library has a template named {}: replace it, or give this one another name.",
+                            template.name
+                        ),
+                    }));
                 }
                 (templates::new_template_id(), Some(0))
             }
         };
         let (path, version) =
             templates::write_template(&folder, &id, &mut template, expected).map_err(invalid)?;
+        if library == CamLibrary::Project {
+            self.bring_cam_items(places::CamItemKind::Template, &id, project.as_deref())?;
+        }
         let needs: Vec<&str> = template
             .operations
             .iter()
             .filter(|o| o.needs_picks)
             .map(|o| o.operation.name.as_str())
+            .chain(left.directions.iter().map(String::as_str))
             .collect();
         Ok(json!({
             "id": id,
             "name": template.name,
+            "library": library.id(),
             "path": path.display().to_string(),
             "version": version,
             "kind": if whole { "setup" } else { "operations" },
             "operations": template.operations.len(),
             "needs_picks": needs,
+            "patterns_left_out": left.gone,
         }))
     }
 
-    fn cam_templates_json(&self, id: Option<&str>) -> Result<Value, ModelError> {
-        let folder = library::library_folder(CamLibrary::User, None).ok();
-        let (files, problems) = folder
-            .as_deref()
-            .map(templates::read_templates)
-            .unwrap_or_default();
+    fn cam_templates_json(
+        &self,
+        id: Option<&str>,
+        library: Option<CamLibrary>,
+        project: Option<&Path>,
+    ) -> Result<Value, ModelError> {
+        let project = self.cam_project(project);
+        let project = project.as_deref();
+        let shown = library.unwrap_or(CamLibrary::User);
+        let folder = library::library_folder(shown, project).ok();
+        let mut listed: Vec<Value> = Vec::new();
+        let mut problems: Vec<String> = Vec::new();
+        let mut keys: Vec<String> = Vec::new();
+        for (place, folder) in places::places_named(library, project).unwrap_or_default() {
+            let (files, trouble) = templates::read_templates(&folder);
+            problems.extend(trouble);
+            for file in &files {
+                let key = library::HolderFile::key(&file.template.name);
+                let mut row = summary(place, file);
+                row["shadowed"] = json!(keys.contains(&key));
+                keys.push(key);
+                listed.push(row);
+            }
+        }
         let mut out = json!({
             "folder": folder.map(|f| f.join(templates::TEMPLATES_DIR).display().to_string()),
-            "templates": files.iter().map(summary).collect::<Vec<_>>(),
+            "templates": listed,
             "problems": problems,
         });
         if let Some(id) = id {
-            let file = templates::find_template(&template_folder()?, id).map_err(invalid)?;
+            let (place, _, file) = template_at(id, library, project)?;
             let t = &file.template;
-            let mut detail = summary(&file);
+            let mut detail = summary(place, &file);
             detail["operations"] = t
                 .operations
                 .iter()
@@ -473,8 +584,11 @@ impl<K: Kernel> CamTemplatesCommands<K> for Document<K> {
         &self,
         id: &str,
         setup: Option<&SetupRef>,
+        library: Option<CamLibrary>,
+        project: Option<&Path>,
     ) -> Result<Value, ModelError> {
-        let file = templates::find_template(&template_folder()?, id).map_err(invalid)?;
+        let project = self.cam_project(project);
+        let (place, _, file) = template_at(id, library, project.as_deref())?;
         let template = &file.template;
         let (target, tools, machine_added) = self.cam_template_target(template, setup)?;
         let needed = needed_tools(template);
@@ -535,7 +649,7 @@ impl<K: Kernel> CamTemplatesCommands<K> for Document<K> {
             .collect();
         let (manual_code, tool_change) = brought_code(template, machine_added);
         Ok(json!({
-            "template": summary(&file),
+            "template": summary(place, &file),
             "machine_added": machine_added,
             "tools": planned,
             "operations": operations,
@@ -550,8 +664,12 @@ impl<K: Kernel> CamTemplatesCommands<K> for Document<K> {
         setup: Option<&SetupRef>,
         index: Option<usize>,
         answers: &[TemplateToolAnswer],
+        library: Option<CamLibrary>,
+        project: Option<&Path>,
     ) -> Result<Value, ModelError> {
-        let file = templates::find_template(&template_folder()?, id).map_err(invalid)?;
+        let project = self.cam_project(project);
+        let project = project.as_deref();
+        let (_, folder, file) = template_at(id, library, project)?;
         let template = &file.template;
         let (target, _, machine_added) = self.cam_template_target(template, setup)?;
         let mut cam: CamState = self.state().cam.clone();
@@ -580,6 +698,7 @@ impl<K: Kernel> CamTemplatesCommands<K> for Document<K> {
                         )));
                     }
                     cam.machines.push(m.clone());
+                    bring_template_post(&mut cam, &m.machine.controller, &folder)?;
                 }
                 if cam.setups.len() >= crate::cam::MAX_SETUPS {
                     return Err(invalid(format!(
@@ -640,7 +759,7 @@ impl<K: Kernel> CamTemplatesCommands<K> for Document<K> {
                     let mut made = tool.clone();
                     made.number = number;
                     if let Some(holder) = made.holder.as_deref() {
-                        super::part_holders::bring_cam_holder(&mut cam, holder);
+                        super::part_holders::bring_cam_holder(&mut cam, holder, project);
                     }
                     cam.machines[m].tools.tools.push(made);
                     added.push(number);
@@ -685,6 +804,7 @@ impl<K: Kernel> CamTemplatesCommands<K> for Document<K> {
             let old = op.id;
             op.id = cam.take_id();
             op.generated = None;
+            op.threads_told = op.kind.selects_by_thread();
             op.tool = tool;
             // A name the job has already: the next free one, as Duplicate
             // gives.
@@ -782,8 +902,15 @@ impl<K: Kernel> CamTemplatesCommands<K> for Document<K> {
         }))
     }
 
-    fn delete_cam_template(&self, id: &str) -> Result<(), ModelError> {
-        templates::remove_template(&template_folder()?, id).map_err(invalid)
+    fn delete_cam_template(
+        &self,
+        id: &str,
+        library: CamLibrary,
+        project: Option<&Path>,
+    ) -> Result<(), ModelError> {
+        let project = self.cam_project(project);
+        let folder = library::library_folder(library, project.as_deref()).map_err(invalid)?;
+        templates::remove_template(&folder, id).map_err(invalid)
     }
 }
 
@@ -901,20 +1028,7 @@ impl<K: Kernel> CamTemplatesOps<K> for Document<K> {
                 }
                 let found = holes.as_deref().unwrap_or_default();
                 for input in &picked {
-                    let CamInput::Point {
-                        at: GeomRef::Face { body, face },
-                        occurrence,
-                        ..
-                    } = input
-                    else {
-                        continue;
-                    };
-                    if let Some(h) = found.iter().find(|h| {
-                        h.hole
-                            && h.body == *body
-                            && (occurrence.is_empty() || h.occurrence == *occurrence)
-                            && h.aliases.iter().any(|n| n.matches(face))
-                    }) {
+                    if let Some(h) = found.iter().find(|h| h.picked_by(input)) {
                         let seed = seed_of(h);
                         if !seeds.contains(&seed) {
                             seeds.push(seed);
@@ -1019,23 +1133,7 @@ impl<K: Kernel> CamTemplatesOps<K> for Document<K> {
             else {
                 continue;
             };
-            let input = if h.modelled_thread {
-                CamInput::Point {
-                    at: GeomRef::FixedPoint(h.axis_point),
-                    occurrence: OccurrencePath::default(),
-                    copies_of: Vec::new(),
-                }
-            } else {
-                let face = h
-                    .drill_face
-                    .parse::<FaceName>()
-                    .map_err(|_| format!("A found hole's face {} has no name.", h.drill_face))?;
-                CamInput::Point {
-                    at: GeomRef::Face { body: h.body, face },
-                    occurrence: h.occurrence.clone(),
-                    copies_of: Vec::new(),
-                }
-            };
+            let input = h.input()?;
             if !picks.contains(&input) {
                 picks.push(input);
             }

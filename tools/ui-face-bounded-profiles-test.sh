@@ -13,11 +13,12 @@ trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 "$fixture" --write-fixture "$WORK" "$here/ui-scripts" || exit 1
 ui_start_display
-for scenario in face-bounded-profiles face-bounded-whole-face face-bounded-open-face; do
+# A whole face picked: tools/ui-extrude-face-to-object-test.sh and
+# tools/ui-extrude-face-test.sh.
+for scenario in face-bounded-profiles face-bounded-open-face; do
   case "$scenario" in
     face-bounded-profiles) design=face-profiles ;;
-    face-bounded-open-face) design=open-face-profiles ;;
-    *) design=whole-face ;;
+    *) design=open-face-profiles ;;
   esac
   export MITCAD_TEST_INPUT=$WORK/$scenario.mitcad-ui
   ui_start_app --ui=qt --no-mcp --open "$WORK/$design.mitcad"
@@ -30,4 +31,4 @@ for scenario in face-bounded-profiles face-bounded-whole-face face-bounded-open-
   ui_expect_log 'TestDriver: done' "$scenario completed"
   ui_stop_app
 done
-ui_finish 'UI solid/open face-bounded and whole-face profile picking'
+ui_finish 'UI solid/open face-bounded profile picking'

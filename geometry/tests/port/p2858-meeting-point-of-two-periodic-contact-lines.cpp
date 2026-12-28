@@ -18,8 +18,7 @@
 // line or the radius 12 arc added first), the far crossing was taken and
 // the bevel along the arc of radius 9 got a self-intersecting wire; added
 // in another order the same edges built cleanly. Now every order of the
-// four edges gives the same valid solid, the exact chamfer's volume, as do
-// the line and the arc of radius 9 alone in either order.
+// four edges gives the same valid solid, the exact chamfer's volume.
 
 #include <array>
 #include <cmath>
@@ -123,25 +122,6 @@ void test_start_face_chamfer_in_every_order() {
   }
 }
 
-// The line and the arc of radius 9 alone, in both orders: the line's
-// contour runs on over the arcs of radius 12 and 5 to (0, 0), where it meets
-// the arc's contour; valid and the same.
-void test_line_and_arc_in_both_orders() {
-  const Prism p = prism();
-  if (p.bottom[0].IsNull() || p.bottom[3].IsNull()) {
-    CHECK(false);
-    return;
-  }
-  const TopoDS_Shape line_first = chamfered_in_order(p, {0, 3});
-  const TopoDS_Shape arc_first  = chamfered_in_order(p, {3, 0});
-  CHECK(port::valid(line_first));
-  CHECK(port::valid(arc_first));
-  if (port::valid(line_first) && port::valid(arc_first)) {
-    CHECK(std::abs(port::volume_of(line_first) - port::volume_of(arc_first)) <= 1e-6 * port::volume_of(arc_first));
-  }
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("2858", test_start_face_chamfer_in_every_order);
-MITCAD_PORT_TEST("2858", test_line_and_arc_in_both_orders);

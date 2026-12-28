@@ -50,12 +50,12 @@ YMAX=$(awk -v n="$N" 'BEGIN { print 2.5 + 10 * (n - 1) + 4.5 }')
 COUNT=$((N * N))
 
 # zoom_to_show x1 y1 x2 y2: zooms out (the wheel at the view's middle)
-# until the sketch rectangle from (x1, y1) to (x2, y2) mm is in the view.
+# until the sketch rectangle from (x1, y1) to (x2, y2) mm is in the room
+# of the view no card covers (ui_free_area, mitcad#5991).
 zoom_to_show() {
-  local area vx vy vw vh ax ay bx by
+  local vx vy vw vh ax ay bx by
   for _ in $(seq 1 30); do
-    area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-    read -r _ _ vx vy vw vh <<< "$area"
+    read -r vx vy vw vh <<< "$(ui_free_area)"
     read -r ax ay <<< "$(ui_sketch_at "$1" "$2")"
     read -r bx by <<< "$(ui_sketch_at "$3" "$4")"
     if [ "$ax" -gt $((X + (vx + 20) * UI_SCALE)) ] && [ "$bx" -lt $((X + (vx + vw - 20) * UI_SCALE)) ] &&

@@ -6,6 +6,11 @@ remaining fallbacks, a sketch solved within the tolerance). Part of the
 [.f3d import](f3d.md) notes; the [import documents](../README.md#documents)
 list the other topics.
 
+Tests named below that no longer run (taken out on 27.12.2026, their reasons
+in that change's commit): `cli.f3d_compare_booleans_probe`,
+`cli.f3d_pin_foot_rounding`, `cli.f3d_straight_run_chamfer`,
+`cli.f3d_tangent_cap_join`.
+
 ## Roundings left in three designs (round 12 of mitcad#343)
 
 The roundings that still fell back in `5ef2dbd5`, `a9e82a9a`/`de7b8b9d`
@@ -1549,7 +1554,6 @@ would split a region (a line 2 µm short of an edge, lengthened across it
 by its dimension) keeps the file's positions with the constraint left
 out or the dimension driven, as before. Tests:
 `a_point_on_a_long_spline_stays_put` (solver),
-`a_corner_micrometres_off_a_linked_spline_keeps_its_coincidence`,
 `a_solve_within_the_tolerance_that_changes_the_regions_drives_the_dimension`.
 
 
@@ -2044,9 +2048,9 @@ body is put back less what lies past the prolonged blends, keeping the
 fins' tops, so that the fins' cylinders and walls grow up to the blends.
 On item 35's body: valid, 304 faces, the faces of each body on the other's
 within 2 µm (OCCT's walked blend against the file's along the arcs), the
-boolean differences empty both ways with a fuzzy value of 2 µm. The test
-is `geometry.fillet_slot_mouths` on the case `fillet-slot-mouths` of
-`MITCAD_GEOMETRY_CASES`.
+boolean differences empty both ways with a fuzzy value of 2 µm. The tests
+are `geometry.port.1210` and `geometry.port.5660` on synthetic lips; the case
+is `fillet-slot-mouths` of `MITCAD_GEOMETRY_CASES`.
 
 **After it.** Item 36 (Fillet10) of both designs is now tried on the
 built item 35; it failed (mitcad#1215, below) and is fixed by patch 1230.
@@ -5070,9 +5074,9 @@ a torus about the circle's axis, that torus (third_party/vcpkg-ports,
 `ChFi3d_WalkedTorusAboutAxis`). With it, on the file's states, Fillet8
 gives the torus of 345.121 mm², Fillet9 the tori of 301.985 and
 79.016 mm², and Fillet9 on Fillet8's own result the same, each valid with
-the file's face count and volume. Its test: geometry.port.4174 (a boss 4
-high on a plate, its rim rounded with 5 and 4.5, then its foot with 1:
-tori of the exact radii and volumes).
+the file's face count and volume. Its test: geometry.port.4174 (a boss 4 high
+on a plate, its rim rounded with 5 and 4.5, then its foot with 1: tori of the
+exact radii and volumes).
 
 The whole import, run with the OCCT lab's build of the port chain with and
 without the patch (the same mitcad-cli, only the patch differing): Fillet8
@@ -5095,8 +5099,8 @@ contact grazing the plate's edges by 1.8 µm), so they are not this item's.
 
 `4365a039` item 12 (Fillet5, radius 2, tangent chain), the furniture foot
 of mitcad#4232. Traced on the import's dressup dump of the item (the
-replay's body before and after it and the file's states 7 and 8) with
-`geometry/tests/probe_fillet_tip_loop.cpp` (a probe, run by hand).
+replay's body before and after it and the file's states 7 and 8) with a
+probe run by hand.
 
 - **The body.** A ring (bore 11.25, outside 14.25, its floor the plane
   z = 0). A rib stands on the bore's wall: its tip a cylinder of 0.5
@@ -7148,11 +7152,10 @@ and its second, which turned the side at a groove's end cap and a strip's
 rim too, broke other roundings in bundle checks; the two branches carry the
 same patch file.
 
-Tests: geometry.port.4895 (the handle and its groove with OCCT alone: the
+Tests: geometry.port.4776 (the handle and its groove with OCCT alone: the
 edge generates the rounding and both pieces, upwards and downwards), the
-refs test `an_open_rim_the_replay_has_in_three_pieces_is_their_chain` (the
-rim as the chain of the pieces and the rounding's rim; not with the
-rounding's rim alone) and the design's row
+refs test `edges_split_in_several_pieces` (an edge as the
+chain of its pieces; not with one of them missing) and the design's row
 `tools/cli/f3d-designs/437b1356.txt` (f3d.corpus_designs, 21 parametric
 items, Fillet7 among them). With this patch the row is no longer out of the
 test but a diagnosis (`diagnosis:`): the design is imported, its problems

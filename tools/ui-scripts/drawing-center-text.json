@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-center-text.mitcad-ui (mitcad#7441): two blocks, A 47 x 30 x 20 (F1.b0) from x 0 to 47 and B 10 x 30 x 13 (F2.b0) from x 60 to 70. Drawing1 (D1, A3, mm) has their front view at 1:1 with their box in the middle at (135, 90), so that its place, and its 5 mm grid, is at (100, 80): the model's (x, z) on the sheet at (100 + x, 80 + z), A from x 100 to 147 and y 80 to 100, B from x 160 to 170 and y 80 to 93. Snap to Grid is off and it has no annotations. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 47, "width": 30, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [60, 0],
+    "length": 10, "width": 30, "height": 13, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [135, 90], "scale": "1:1"}
+]

@@ -527,16 +527,35 @@ fn anchor_point(anchor: &str, lo: V2, hi: V2, c: V2) -> Result<V2, String> {
     })
 }
 
+/// The axis members' profiles take as up, and the one a member along it
+/// takes as its x.
+type Up = [[f64; 3]; 2];
+
+/// The file's `up` of a frame member: +Z without one.
+fn up_axis(name: Option<&str>) -> Result<Up, String> {
+    let (x, y, z) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+    Ok(match name.unwrap_or("Z") {
+        "X" => [x, y],
+        "-X" => [scale(x, -1.0), y],
+        "Y" => [y, x],
+        "-Y" => [scale(y, -1.0), x],
+        "Z" => [z, x],
+        "-Z" => [scale(z, -1.0), x],
+        other => return Err(format!("an up axis this import does not know (`{other}`)")),
+    })
+}
+
 /// The directions of a member's profile x and y for a line along `d`, its
-/// y up towards +Z as far as the line allows, turned by `angle` about the
-/// line (SolidCraft's `member_axes`).
-fn member_axes(d: [f64; 3], angle: f64) -> Option<([f64; 3], [f64; 3])> {
+/// y up towards `z` as far as the line allows (along it, its x is
+/// `across`), turned by `angle` about the line (SolidCraft's
+/// `member_axes`).
+fn member_axes(d: [f64; 3], angle: f64, up: Up) -> Option<([f64; 3], [f64; 3])> {
+    let [z, across] = up;
     let d = unit(d)?;
-    let z = [0.0, 0.0, 1.0];
     let up = sub(z, scale(d, dot(z, d)));
     let (x, y) = match unit(up).filter(|_| norm(up) > VERTICAL_TOLERANCE) {
         Some(y) => (cross(y, d), y),
-        None => ([1.0, 0.0, 0.0], cross(d, [1.0, 0.0, 0.0])),
+        None => (across, cross(d, across)),
     };
     let (c, s) = (angle.cos(), angle.sin());
     Some((add(scale(x, c), scale(y, s)), sub(scale(y, c), scale(x, s))))
@@ -977,9 +996,15 @@ impl<K: Kernel> Importer<'_, '_, K> {
             };
             return Ok(flip([origin[0] + x, origin[1] + y]));
         }
+        // The profile moved off its anchor: the point on the line is as far
+        // the other way from it.
+        let [a, b] = m.offset.unwrap_or_default();
+        if !(a.is_finite() && b.is_finite()) {
+            return Err("a profile point that is not a number".to_owned());
+        }
         let anchor = m.anchor.as_deref().unwrap_or("origin");
         if anchor == "origin" {
-            return Ok([0.0; 2]);
+            return Ok([-a, -b]);
         }
         let (lo, hi, c) = match section {
             Section::Library(l) => {
@@ -1031,7 +1056,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 (lo, hi, c)
             }
         };
-        anchor_point(anchor, lo, hi, c)
+        let at = anchor_point(anchor, lo, hi, c)?;
+        Ok([at[0] - a, at[1] - b])
     }
 
     /// A round member along its centre line: a pipe of the file's diameter
@@ -1107,7 +1133,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             y: p.y_axis,
         };
         // The member's frame: the profile point on the line's start.
-        let (x, y) = member_axes(sub(line.b, line.a), turn)
+        let (x, y) = member_axes(sub(line.b, line.a), turn, up_axis(m.up.as_deref())?)
             .ok_or_else(|| format!("line `{}` has no length", line.id))?;
         let member = Frame {
             o: sub(line.a, add(scale(x, at[0]), scale(y, at[1]))),
@@ -1273,19 +1299,20 @@ mod tests {
     fn member_axes_are_the_files() {
         // x = y x line: (0, 0, 1) x (1, 0, 0) = (0, 1, 0), so x x y runs
         // along the line.
-        let (x, y) = member_axes([10.0, 0.0, 0.0], 0.0).unwrap();
+        let up = up_axis(None).unwrap();
+        let (x, y) = member_axes([10.0, 0.0, 0.0], 0.0, up).unwrap();
         assert!(norm(sub(y, [0.0, 0.0, 1.0])) < 1e-12 && norm(sub(x, [0.0, 1.0, 0.0])) < 1e-12);
-        let (x, y) = member_axes([0.0, 0.0, 5.0], 0.0).unwrap();
+        let (x, y) = member_axes([0.0, 0.0, 5.0], 0.0, up).unwrap();
         assert!(norm(sub(x, [1.0, 0.0, 0.0])) < 1e-12 && norm(sub(y, [0.0, 1.0, 0.0])) < 1e-12);
-        let (x, _) = member_axes([10.0, 0.0, 0.0], std::f64::consts::FRAC_PI_2).unwrap();
+        let (x, _) = member_axes([10.0, 0.0, 0.0], std::f64::consts::FRAC_PI_2, up).unwrap();
         assert!(norm(sub(x, [0.0, 0.0, 1.0])) < 1e-12, "{x:?}");
-    }
-
-    #[test]
-    fn members_are_named_as_the_file_names_them() {
-        let pinned: BTreeMap<String, String> = [("l2".to_owned(), "Rail".to_owned())].into();
-        let lines = ["l1".to_owned(), "l2".to_owned(), "l3".to_owned()];
-        let names = member_names(&|n| n == "Tube", &lines, &pinned, "Tube");
-        assert_eq!(names, ["Tube (2)", "Rail", "Tube (3)"]);
+        // With Y up (format 69) a line along x has its profile's y along Y,
+        // one along y its profile's x along X.
+        let up = up_axis(Some("Y")).unwrap();
+        let (_, y) = member_axes([10.0, 0.0, 0.0], 0.0, up).unwrap();
+        assert!(norm(sub(y, [0.0, 1.0, 0.0])) < 1e-12, "{y:?}");
+        let (x, y) = member_axes([0.0, 5.0, 0.0], 0.0, up).unwrap();
+        assert!(norm(sub(x, [1.0, 0.0, 0.0])) < 1e-12 && norm(sub(y, [0.0, 0.0, -1.0])) < 1e-12);
+        assert!(up_axis(Some("W")).is_err());
     }
 }

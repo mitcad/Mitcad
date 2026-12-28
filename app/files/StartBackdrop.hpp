@@ -10,8 +10,7 @@
 // own background (its vertical gradient, OcctViewer::backgroundColors), so
 // that what shows outside the corners is what shows around the floating
 // cards, and never what the view drew last under the page (a design behind
-// it, or nothing at all where the view renders elsewhere). Plain Qt Gui,
-// painted into images in app.unit (tests/start_backdrop.cpp).
+// it, or nothing at all where the view renders elsewhere). Plain Qt Gui.
 
 #include <QColor>
 #include <QMargins>

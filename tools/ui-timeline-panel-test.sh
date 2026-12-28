@@ -67,6 +67,7 @@ run() {
 
 ui_start_display
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   # The room the Timeline takes from the view, as one number that grows when
   # it hides: Floating, the top of the navigation bar (the bottom cards'
   # row moves down); Docked, the view's height. The scripts read these.

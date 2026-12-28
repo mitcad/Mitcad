@@ -262,6 +262,8 @@ pub fn parse_ui_runs(text: &str, when: u64) -> Result<Vec<(String, Run)>, String
             load: 0.0,
             limit: None,
             beside: Some(beside),
+            child_seconds: None,
+            rerun_of: None,
         };
         runs.push((name.trim().to_owned(), run));
     }
@@ -341,6 +343,8 @@ mod tests {
             load: 0.5,
             limit: None,
             beside: Some(beside),
+            child_seconds: None,
+            rerun_of: None,
         }
     }
 

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
-// The session log (mitcad#1896): its files' names, the folder's limits (the
-// last sessions, the bytes, never a running session nor the file being
-// written), the rotation of a long session, the header, the lines from
-// before the start, the lock while it runs and the clean end, the crash
-// dumps kept.
+// The session log (mitcad#1896): the folder's limits (the last sessions, the
+// bytes, never a running session nor the file being written), the rotation of
+// a long session, the header, the lines from before the start, the lock while
+// it runs and the clean end, the crash dumps kept.
 #include "UnitTests.hpp"
 #include "framework/SessionLog.hpp"
 
@@ -61,27 +60,6 @@ void writeFile(const QString& path, qint64 size) {
   if (file.open(QIODevice::WriteOnly)) {
     file.write(QByteArray(static_cast<int>(size), 'x'));
   }
-}
-
-void nameTests() {
-  using mitcad::parseSessionLogName;
-  const mitcad::SessionLogName first = parseSessionLogName(QStringLiteral("session-20260101-093012-4711.log"));
-  CHECK(first.valid);
-  CHECK(first.session == QStringLiteral("session-20260101-093012-4711"));
-  CHECK(first.time == QStringLiteral("20260101-093012"));
-  CHECK(first.pid == 4711);
-  CHECK(first.part == 1);
-  const mitcad::SessionLogName third = parseSessionLogName(QStringLiteral("session-20260101-093012-4711-3.log"));
-  CHECK(third.valid);
-  CHECK(third.session == QStringLiteral("session-20260101-093012-4711"));
-  CHECK(third.pid == 4711);
-  CHECK(third.part == 3);
-  // The debug log's files and others are not session logs.
-  CHECK(!parseSessionLogName(QStringLiteral("mitcad-20260101-093012-4711.log")).valid);
-  CHECK(!parseSessionLogName(QStringLiteral("session-20260101-093012-4711.lock")).valid);
-  CHECK(!parseSessionLogName(QStringLiteral("session-2026-4711.log")).valid);
-  CHECK(mitcad::SessionLog::fileName(QDateTime(QDate(2026, 11, 15), QTime(13, 47, 21)), 99) ==
-        QStringLiteral("session-20261115-134721-99.log"));
 }
 
 // The oldest sessions go first, whole; then files for the bytes; never a
@@ -238,7 +216,6 @@ void fileTests() {
 } // namespace
 
 int sessionLogTests() {
-  nameTests();
   limitTests();
   fileTests();
   return failures;

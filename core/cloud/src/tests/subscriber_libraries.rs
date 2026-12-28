@@ -159,6 +159,32 @@ fn closed_libraries_are_listed_when_asked_for_and_described_to_everybody() {
                          "library": "precision-pins"}));
     let page = &info["library"];
     assert_eq!(page["access"], "pro", "{info}");
+    // They are MitCad's own, Ben Example's library is not (mitcad#7305): on
+    // the page and in the catalogue.
+    assert_eq!(page["official"], true, "{info}");
+    let cards = ok(json!({"cmd": "library_components", "service": fake.address,
+                          "subscriber": true}));
+    let mut official: Vec<(&str, bool)> = cards["items"]
+        .as_array()
+        .expect("the components")
+        .iter()
+        .map(|card| {
+            let library = &card["library"];
+            (
+                library["key"].as_str().expect("a key"),
+                library["official"].as_bool().expect("whose it is"),
+            )
+        })
+        .collect();
+    official.sort_unstable();
+    assert_eq!(
+        official,
+        [
+            ("example-bolts", false),
+            ("machine-pins", true),
+            ("precision-pins", true)
+        ]
+    );
     assert_eq!(page["versions"][0]["access"], "pro", "{info}");
     assert_eq!(page["versions"][0]["licence"], PART_LIBRARY_LICENSE);
     assert_eq!(page["versions"][0]["can_fetch"], false, "{info}");

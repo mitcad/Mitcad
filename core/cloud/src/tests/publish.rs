@@ -184,7 +184,11 @@ fn a_publication_without_its_fields_or_the_right_is_refused() {
                       "space_id": space_id, "title": "Terrace", "category": "Household",
                       "licence": "CC-BY-4.0"});
     // Checked here, before anything is sent.
-    for field in ["title", "category", "licence"] {
+    for (field, word) in [
+        ("title", "title"),
+        ("category", "category"),
+        ("licence", "license"),
+    ] {
         let mut command = base.clone();
         command[field] = json!("  ");
         let refused = cmd(command);
@@ -192,7 +196,7 @@ fn a_publication_without_its_fields_or_the_right_is_refused() {
         assert!(
             refused["error"]["message"]
                 .as_str()
-                .is_some_and(|m| m.contains(field)),
+                .is_some_and(|m| m.contains(word)),
             "{refused}"
         );
     }

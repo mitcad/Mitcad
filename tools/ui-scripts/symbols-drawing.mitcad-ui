@@ -17,7 +17,9 @@
 #   5. On the sheet: Bracket placed from the card; the sheet's line,
 #      selected with SELECT, exported into My Library as Rule.
 #   6. The Symbol Library window: Bracket copied to My Library.
-#   7. The card and the search in the dark theme, for the look review.
+#   7. Add Symbol's card opened again shows every symbol. (The card and the
+#      search in the dark theme, for a look review:
+#      symbols-drawing-look.mitcad-ui.)
 # Windows' session 0 paints a widget only when it is grabbed: the Model
 # tab's place is known once screenshot-widget painted it.
 # Run in the Floating and the Docked layout by
@@ -248,25 +250,11 @@ wait-idle
 expect-model-text '{"query":"symbols","libraries":["my"]}' 'symbols.name=Bracket.size' '^paper$'
 expect-no-log '^Drawing closed'
 
-# 7. The dark theme.
-color-scheme dark
-wait-idle
+# 7. Add Symbol's card again: the last search is not kept.
 mark
 command drafting.add_symbol
 wait-log '^Add Symbol card shown: 67 symbols$'
-look-picture symbols-add-drawing-dark
 button '.*' symbolBrowserClose
 wait-log '^Add Symbol card closed$'
-focus-widget draft_command_field
-mark
-type sy
-key Return
-wait-log '^Symbol search shown at '
-wait-idle
-look-picture symbols-search-drawing-dark popup
-key Escape
-wait-log '^Symbol search closed$'
-wait-idle
-color-scheme light
 wait-idle
 expect-never 'TestDriver: FAIL'

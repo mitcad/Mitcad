@@ -11,8 +11,16 @@ lines; a person reviews the change before it is committed.
   test-categories.py check --file F [--names LIST]
       the file's lines, and with LIST (one test name a line: the ctests'
       listing and ui-<name> of the UI test scripts) every numbered group
-      (<stem>.<number>, two or more members) the file does not declare and
-      every listed name that no longer exists. Exit 1 on any.
+      (<stem>.<number>, two or more members) the file does not declare,
+      every listed name that no longer exists and every beginning of names
+      ("<beginning>*") that fits none. Exit 1 on any.
+
+  test-categories.py long --evidence E.json --file F [--seconds S]
+      the bundle checks' tests that have no line of their own (a beginning
+      of names, "cli.*", keeps them there) and take more than S (15) seconds
+      by the last 7 days' median, the longest first: a line with such a
+      beginning is for short tests, so each of these needs a line of its
+      own. Changes nothing. Exit 1 on any.
 
   test-categories.py propose --evidence E.json --file F [--mode-file M]
       [--first] [--write] [--median S] [--runs N] [--age DAYS] [--cap RATE]
@@ -41,10 +49,14 @@ lines; a person reviews the change before it is committed.
     the evidence's listing no longer names (renamed, split or removed; its
     history stays in the evidence) is never proposed, and a moved line of
     it is removed.
+    It moves tests out of bundle checks that hold every test by default, so
+    a file with lines for beginnings of names (the default "*", "cli.*") is
+    refused: there the bundle's tests are the list.
     Prints the proposal; --write writes the file, only when the mode
     file (one word: off, shadow or on; missing: off) says "on", or with
     --first in any mode. Exit 1 when it refuses (an undeclared numbered
-    group in the evidence's listing, or --write outside "on").
+    group in the evidence's listing, a line for a beginning of names, or
+    --write outside "on").
 
 The evidence (JSON, written by the check machine's history tools):
   {"now": EPOCH, "listing": [NAME, ...],
@@ -115,12 +127,29 @@ def check(args):
                      for stem in undeclared(categories, names)]
         problems += [f"{name} is listed but no longer exists" for name in sorted(categories.names)
                      if name not in names]
+        problems += [f"{beginning}* fits no test" for beginning in sorted(categories.patterns)
+                     if not any(name.startswith(beginning) for name in names)]
     for p in problems:
         print(p)
     if not problems:
         print(f"{args.file}: {len(categories.names)} tests and {len(categories.families)} families listed, "
-              f"{len(categories.groups)} groups declared")
+              f"{len(categories.groups)} groups declared, {len(categories.patterns)} beginnings of names")
     return 1 if problems else 0
+
+
+def long_tests(evidence, categories, seconds):
+    """[(seconds, name), ...] of the bundle checks' tests without a line of
+    their own that take longer than seconds, the longest first."""
+    names = existing(evidence)
+    out = []
+    for t in evidence["tests"].values():
+        name = t["name"]
+        m = fingerprints.NUMBERED.match(name)
+        own = name in categories.names or (m and m.group(1) in categories.families)
+        if t.get("kind") in ("ctest", "ui") and not own and categories.of(name) == "bundle" and \
+                (names is None or name in names) and run_seconds(t) > seconds:
+            out.append((run_seconds(t), name))
+    return sorted(out, key=lambda x: (-x[0], x[1]))
 
 
 class Rule:
@@ -408,6 +437,10 @@ def main(argv=None):
     p.add_argument("--cap", type=float, default=0.005)
     p.add_argument("--ctest-hours", type=float, default=2.0)
     p.add_argument("--ui-hours", type=float, default=2.5)
+    g = sub.add_parser("long")
+    g.add_argument("--evidence", required=True)
+    g.add_argument("--file", required=True)
+    g.add_argument("--seconds", type=float, default=15.0)
     args = parser.parse_args(argv)
     if args.action == "check":
         return check(args)
@@ -418,6 +451,15 @@ def main(argv=None):
     categories = fingerprints.Categories(text)
     if categories.problems:
         print("refused: the categories file has lines that say nothing valid: " + "; ".join(categories.problems))
+        return 1
+    if args.action == "long":
+        found = long_tests(evidence, categories, args.seconds)
+        for seconds, name in found:
+            print(f"{name}\t{seconds:.0f} s")
+        return 1 if found else 0
+    if categories.patterns:
+        print("refused: the file has lines for beginnings of names (" +
+              ", ".join(b + "*" for b in sorted(categories.patterns)) + "): the bundle's tests are the list there")
         return 1
     missing = undeclared(categories, evidence.get("listing", []))
     if missing:

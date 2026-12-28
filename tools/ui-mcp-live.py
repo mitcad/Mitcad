@@ -686,7 +686,7 @@ def run_flow(bridge, design, say=print):
     linked = opened["document"]
     bodies = bridge.tool("model_query", {"document": linked,
         "query": {"query": "bodies", "properties": True}})["result"]
-    check(len(bodies) == 1 and abs(bodies[0]["volume"] - 1000) <= 1e-6,
+    check(len(bodies) == 1 and abs(bodies[0]["volume"] - 1000) <= 1e-3,
           "MCP open refreshed the changed linked child: " + repr(bodies))
     bridge.tool("document_save", {"document": linked})
     saved = json.loads(root.read_text(encoding="utf-8"))

@@ -1,6 +1,7 @@
 # mitcad-flow
 
-The airflow around still bodies (mitcad#6076): drag, lift, side force and the
+The flow of air, water or another fluid around still bodies (mitcad#6076,
+External Flow in the app): drag, lift, side force and the
 flow, by a lattice Boltzmann solver on cells, on the CPU or the GPU. No
 meshing, no OCCT, no kernel and no model types: bodies come in as closed
 triangle surfaces.
@@ -26,7 +27,8 @@ triangle surfaces.
   on ARM. The flow is the same to the last bit on each. The compiler is not left
   to find the registers: without link-time optimisation (the Debug build, the
   tests) it kept the cells in memory and stepped only some 0.5 million cells a
-  second on a core (mitcad#6588).
+  second on a core (mitcad#6588). The heat of a cooling solve is stepped by
+  eights too, in the same order of sums as a cell alone (mitcad#7178).
 - `memory`: the memory the computer has available, on Linux (`MemAvailable`),
   Windows (the physical memory available, at most what the system can still
   commit) and macOS (the free and inactive pages, fewer under memory pressure).
@@ -85,10 +87,18 @@ In every check (`core.flow`), on few cells and with wide limits:
 | Shear wave carried along | its viscosity | 0.3 %, 32 cells |
 | Between a still and a sliding wall, without and with a finer box | exact | 0.05 % and 0.5 % of the wall's speed |
 | Force against the momentum the air loses | exact | 1 % |
-| Sliding lid, Re 100 (Ghia, Ghia, Shin 1982) | the middle line's speeds | 2 % of the lid's, 48 cells |
+| Bar in a very slow slanted flow that also turns (Lamb, art. 343) | exact drag, lift and torque | 1 %, 3 % and 1.5 %, 16 cells |
+| Bar near a ground that goes with the wind (Wannier 1950) | exact drag, no lift, no torque | 1.5 %, 3 % and 1 % of the drag, 12 cells |
 | Rod in a channel, Re 20 (Schaefer, Turek 1996) | drag 5.5795 | 2.5 %, 10 cells |
 | Sphere, Re 100 (Johnson, Patel 1999) | drag 1.08, wake 0.88 diameters | 8 % and 20 %, 24 cells |
 | Long bar across the wind, Re 100, the product's start and lengths (arXiv 1901.08766, table 2) | drag 1.33 to 1.34, lift ±0.28 to ±0.37, shedding 0.163 to 0.169 | drag 1.33 to 1.65 between walls 5 widths away, lift ±0.25 to ±0.42, shedding 10 %; 10 cells |
+
+A whole study in three dimensions whose flow sheds is `cli.simulation_airflow_sheds`
+(mitcad#7318): a bar five times as long as wide with free, flat ends across the
+wind at a Reynolds number of 200, on 10 cells. No published number was found for
+that length, so its shedding is held between that of a bar as long as wide
+(0.127, Inoue and Sakuragi 2008, and 0.143, arXiv 2111.07356, at 300) and of an
+endless one (0.197 at 200, Williamson 1989): 0.12 to 0.20.
 
 With `MITCAD_FLOW_BENCHMARKS` set to `all` or to a name, at the sizes a study
 uses. Each prints all its rows, then fails when one is outside its aim:
@@ -153,7 +163,13 @@ boxes and the same air as above.
   of the warmth from one to the next (at a swing's turning point two agree),
   what may still come is under 1 %, and the heat given is within 1 % of the heat
   made; at the latest after 160 lengths, which is said. Air faster than the steps
-  are for is stepped again with shorter ones.
+  are for is stepped again with shorter ones. A cancel ends it in every stage;
+  while the cells are laid out it is looked at between the bodies, every few
+  thousand of their triangles, at each plane of cells and while the surface's
+  view is found; then while the device opens and its first state is filled, on
+  the CPU at each plane of the air; and then by the device within a batch of
+  steps, as in an airflow. From eight lengths on it keeps what the last balance
+  found.
 - `cooling_results`, `cooling_store`, `vtk`: temperatures of bodies, faces, air
   and planes, heat through each face with its transfer coefficient, what fans and
   vents pass, the results' file and files for ParaView.
@@ -164,8 +180,9 @@ one grid, one results path and one set of pictures.
 **No temperature is `checked` yet.** `cooling::MEASURED` is the range of Rayleigh
 numbers over the bodies' height in which measured heat sinks were met. It is
 empty until the benchmarks below have run; with them come their deviations here
-and the range there. It will hold for still air only: no measured heat sink with
-a fan or a wind is among the cases.
+and the range there. It will hold for still air only: the one measured heat sink
+with a fan below fills its duct, which tells nothing of one in the open, so a
+result with a fan, a vent or a wind stays unchecked.
 
 In every check (`core.flow`), on few cells and with wide limits:
 
@@ -174,8 +191,6 @@ In every check (`core.flow`), on few cells and with wide limits:
 | Conduction through a badly conducting slab in still air | exact | 0.1 % of the sides' difference |
 | Heat from a body through a finer box to a wall | exact: none lost | 1 % |
 | Cavity with a warm and a cold side, Ra 1e4 (de Vahl Davis 1983) | Nusselt 2.243 | 1 %, 40 cells |
-| The same with a conducting body in it, Ra 1e5 (House, Beckermann, Smith 1990) | 4.32 | 2 % |
-| Warm plate along a wind (Pohlhausen) | its local Nusselt numbers | 10 % |
 | Fan and vent in a channel | their curves' crossing | 2 % of the speed |
 | Small heat sink in still air, whole solve | the heat made in it | 1 % |
 | Case with a fan and a vent, whole solve | the fan's curve and the vent's loss | 10 % |
@@ -186,13 +201,31 @@ With `MITCAD_FLOW_BENCHMARKS` set to `all` or to a name:
 
 | Name | Case | Published | Held to |
 |---|---|---|---|
-| `warm-cavity` | Cavity at Ra 1e3 to 1e6 and with a body, 128 cells | 1.118, 2.243, 4.519, 8.800; 4.626, 4.506, 4.322 | 2 % |
+| `warm-cavity` | Cavity at Ra 1e3 to 1e6 and at 1e5 with a conducting body (House, Beckermann, Smith 1990), 128 cells | 1.118, 2.243, 4.519, 8.800; 4.626, 4.506, 4.322 | 2 % |
 | `warm-plate` | Plate in a wind, 400 cells | Pohlhausen | 4 % |
 | `heat-sinks` | Five upright plate-fin heat sinks of 180 x 250 mm, 25, 75, 125 W | measured by Yazicioglu (2005), read off a figure to about 1 °C | written down |
-| `heat-sink-grids` | One of them on cells of 3, 2.12 and 1.5 mm | 75.5 °C | finer cells change it less each time |
+| `heat-sink-grids` | One of them on cells of 4.24, 3 and 2.12 mm | 75.5 °C | finer cells change it less each time |
+| `ducted-heat-sink` | Half of a 154 x 254 mm heat sink with 44 fins that fills its duct, a fan blowing, the air between the fins at Reynolds numbers of 742, 1144, 1554 and 1962 | resistance, flow and pressure measured at the University of Waterloo (2002), read off figures | written down |
 
 The concrete behind the measured heat sinks has the size Tari and Mehrtash (2013)
 model it with, which they chose to fit; it adds to the uncertainty.
+
+One heat sink alone runs by `heat-sinks-<fins>`, one of its powers by
+`heat-sinks-<fins>-<watts>`, one flow of the duct by `ducted-heat-sink-<Reynolds
+number>`, so that they can run on several computers. `MITCAD_FLOW_CELL` gives
+these cells of another size (mm). Each says first how many cells and how much
+memory it takes. What they need grows with the cells' third power, and their time
+with the fourth:
+
+| Set-up | Cells | Million cells | Memory |
+|---|---|---|---|
+| Upright heat sinks | 4.24 mm | 5 | 1 GB |
+| | 3 mm | 15 | 2.4 GB |
+| | 2.12 mm | 43 | 7 GB |
+| | 1.5 mm, two through a fin | 120 | 19 GB |
+| Half of the duct | 0.75 mm, three across a gap | 30 | 5 GB |
+
+These are counted from the room's proportions, not measured.
 
 **None of these benchmarks has run yet; their deviations belong here.**
 

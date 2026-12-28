@@ -143,19 +143,6 @@ fn last_locals(doc: &Document<MockKernel>) -> Vec<mitcad_model_drawing::LocalCut
         .unwrap_or_default()
 }
 
-/// How far a point lies from the square's straight sides in the view.
-fn off_square(p: [f64; 2]) -> f64 {
-    (0..4)
-        .map(|i| {
-            let (a, b) = (IN_VIEW[i], IN_VIEW[(i + 1) % 4]);
-            let d = [b[0] - a[0], b[1] - a[1]];
-            let l2 = d[0] * d[0] + d[1] * d[1];
-            let t = (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / l2).clamp(0.0, 1.0);
-            (p[0] - a[0] - t * d[0]).hypot(p[1] - a[1] - t * d[1])
-        })
-        .fold(f64::INFINITY, f64::min)
-}
-
 /// Each side starts where the one before it ends.
 fn joined(sides: &[BoundarySide]) -> bool {
     let n = sides.len();
@@ -204,24 +191,14 @@ fn a_freehand_boundary_is_a_thin_wavy_line_the_cut_follows() {
         "{kept:?}"
     );
 
-    // Given to the kernel as Bézier curves joined end to end through the
-    // corners, off the straight sides in waves no deeper than a
-    // millimetre; the points along them its boundary.
+    // Given to the kernel as Bézier curves; the points along them its
+    // boundary. Their way through the corners and how deep the waves are:
+    // the model's `local_boundary` tests.
     let given = last_locals(&doc);
     assert_eq!(given.len(), 1);
     let sides = &given[0].sides;
     assert!(sides.len() > 4, "{sides:?}");
     assert!(sides.iter().all(|s| matches!(s, BoundarySide::Bezier(_))));
-    assert!(joined(sides));
-    for c in IN_VIEW {
-        assert!(sides.iter().any(|s| near(s.start(), c, 1e-9)), "{c:?}");
-    }
-    let off = given[0]
-        .boundary
-        .iter()
-        .map(|p| off_square(*p))
-        .fold(0.0, f64::max);
-    assert!(off > 0.05 && off < 1.0, "{off}");
 
     // Drawn as a thin line along those points, closed.
     let drawn = thin_polylines(&doc, "view-front");
@@ -263,24 +240,10 @@ fn a_spline_boundary_runs_smoothly_through_the_corners_and_is_reopened() {
     let mut doc = front_view();
     cut(&mut doc, "spline");
     let given = last_locals(&doc);
+    // A side for each corner; smooth through them: the model's
+    // `local_boundary` tests.
     let sides = &given[0].sides;
     assert_eq!(sides.len(), 4, "{sides:?}");
-    assert!(joined(sides));
-    for (side, corner) in sides.iter().zip(&IN_VIEW) {
-        assert!(near(side.start(), *corner, 1e-9));
-    }
-    // Smooth through each corner: the directions in and out the same.
-    for i in 0..4 {
-        let (BoundarySide::Bezier(a), BoundarySide::Bezier(b)) = (&sides[i], &sides[(i + 1) % 4])
-        else {
-            panic!("not Bézier curves: {sides:?}");
-        };
-        let into = [a[3][0] - a[2][0], a[3][1] - a[2][1]];
-        let out = [b[1][0] - b[0][0], b[1][1] - b[0][1]];
-        let cross = into[0] * out[1] - into[1] * out[0];
-        assert!(cross.abs() < 1e-9, "{i}: {into:?} {out:?}");
-        assert!(into[0] * out[0] + into[1] * out[1] > 0.0, "{i}");
-    }
     // Rounder than the square: its middle sides bulge out past it.
     assert!(
         given[0].boundary.iter().any(|p| p[1] < IN_VIEW[0][1] - 0.1),

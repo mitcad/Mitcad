@@ -24,7 +24,10 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-support-regions.XXXXXX")
+# The node's own folder in a check: the build tree is on the network there,
+# and the design's save, copy and opening wait whenever the file server
+# stalls (mitcad#7563).
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-support-regions.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/support-regions.mitcad-ui
@@ -35,6 +38,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/support-regions.mitcad-ui
 ui_start_display
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "--- $layout"
   # A copy each: the run leaves the design changed and unsaved.
   cp -f "$work/support.mitcad" "$work/support-$layout.mitcad"
@@ -54,6 +58,5 @@ for layout in floating docked; do
   ui_expect_log 'Panel Support Regions error: The faces picked are not on the body picked.' "the other body refused in Body ($layout)"
   ui_expect_log 'Command Support Regions cancelled' "Cancel closed the panel ($layout)"
   ui_expect_log 'TestDriver: done' "the features' definitions, outlines, undo and refusals as the panel says ($layout)"
-  cp -f "$UI_LOG" "$work/$layout.log"
 done
 ui_finish 'UI Support Regions panel'

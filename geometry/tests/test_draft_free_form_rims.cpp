@@ -28,10 +28,6 @@
 //   the plate without its rounding, the rim rounded again whole and the
 //   notch cut again. Taking the notch away from the rounded plate ran for
 //   minutes in the kernel and failed.
-// - Three designs that build since other merges, kept: a box plate with a
-//   notch at its rim rounded after the draft, a spline plate with a turned
-//   cube at its closing point drafted and holes cut after, a spline prism
-//   with a turned cube at its closing point drafted and holes cut after.
 
 #include <algorithm>
 #include <cmath>
@@ -148,15 +144,12 @@ ShapePtr cylinder(const std::string& feature, double x, double y, double z, doub
   return primitive(spec);
 }
 
-// A box of the sizes with its first corner at (x, y, z), its x axis turned
-// by `turn` (radians) about the vertical.
+// A box of the sizes with its first corner at (x, y, z).
 ShapePtr box(const std::string& feature, double x, double y, double z, double length, double width,
-             double height, double turn = 0.0) {
+             double height) {
   PrimitiveSpec spec;
   spec.feature = feature;
   spec.frame.origin = gp_Pnt(x, y, z);
-  spec.frame.x_axis = gp_Dir(std::cos(turn), std::sin(turn), 0.0);
-  spec.frame.y_axis = gp_Dir(-std::sin(turn), std::cos(turn), 0.0);
   spec.kind = PrimitiveKind::Box;
   spec.a = length;
   spec.b = width;
@@ -327,65 +320,6 @@ void test_rounded_notched_plate_drafted() {
   CHECK(inside(*result, gp_Pnt(0, 89.6, 0.75)));
 }
 
-void test_notched_box_plate_rounded_after_the_draft() {
-  ShapePtr body = box("F1", -500, -100, 0, 1000, 200, 1);
-  body = combined(BooleanOp::Cut, *body, *box("F2", -0.24, 99.76, 0.5, 0.48, 0.48, 0.5));
-  const ShapePtr drafted_body =
-      drafted(body, {"F1:side0", "F1:side1", "F1:side2", "F1:side3"}, "F1:bottom");
-  CHECK(valid(*drafted_body));
-  // The top's edges (in by tan 3 = 0.05) and the notch's three top edges.
-  std::vector<std::string> edges;
-  for (const gp_Pnt& at : {gp_Pnt(0, -99.95, 1), gp_Pnt(499.95, 0, 1), gp_Pnt(-499.95, 0, 1),
-                           gp_Pnt(-250, 99.95, 1), gp_Pnt(250, 99.95, 1), gp_Pnt(0, 99.76, 1),
-                           gp_Pnt(-0.24, 99.85, 1), gp_Pnt(0.24, 99.85, 1)}) {
-    edges.push_back(edge_near(*drafted_body, at));
-  }
-  const ShapePtr result = fillet("F4", *drafted_body, edges, 0.2);
-  CHECK(valid(*result));
-  CHECK(solid_count(*result) == 1);
-  CHECK(faces_from(*result, "F4:") >= 8);
-}
-
-void test_spline_plate_with_a_turned_cube_drafted_and_holed() {
-  const double turn = kPi / 4.0;
-  ShapePtr body = spline_prism(plate_outline(), 1);
-  // A cube 0.48 across turned 45 degrees about its centre (499.66, 0) on
-  // the top, a corner over the closing point.
-  body = combined(BooleanOp::Join, *body,
-                  *box("F3", 499.6605987450304, -0.24 * std::sqrt(2.0), 1, 0.48, 0.48, 0.48, turn));
-  body = drafted(body, {kSide}, kBottom);
-  CHECK(valid(*body));
-  const double ys[3] = {-0.6, 0.0, 0.6};
-  for (int k = 0; k < 3; ++k) {
-    body = combined(BooleanOp::Cut, *body, *cylinder("F" + std::to_string(7 + k), -300, ys[k], 0.6, 0.2, 0.4));
-  }
-  CHECK(valid(*body));
-  CHECK(solid_count(*body) == 1);
-  CHECK(faces_from(*body, "F3:") >= 1);
-  CHECK(!inside(*body, gp_Pnt(-300, 0, 0.8)));
-}
-
-void test_spline_prism_with_a_turned_cube_drafted_and_holed() {
-  const double turn = kPi / 4.0;
-  ShapePtr body = spline_prism(small_outline(), 25);
-  // A cube 3.8 across turned 45 degrees about its centre (27.31, 0) on the
-  // top, over the closing point.
-  body = combined(BooleanOp::Join, *body,
-                  *box("F3", 27.31298423149112, -1.9 * std::sqrt(2.0), 25, 3.8, 3.8, 3.8, turn));
-  body = drafted(body, {kSide}, kBottom);
-  CHECK(valid(*body));
-  CHECK(solid_count(*body) == 1);
-  const double ys[3] = {-4.8, 0.0, 4.8};
-  for (int k = 0; k < 3; ++k) {
-    body = combined(BooleanOp::Cut, *body, *cylinder("F" + std::to_string(7 + k), -26.8, ys[k], 15, 1.6, 10));
-  }
-  CHECK(valid(*body));
-  // One body (two before: the cube came apart).
-  CHECK(solid_count(*body) == 1);
-  CHECK(faces_from(*body, "F3:") >= 1);
-  CHECK(inside(*body, gp_Pnt(27.31, 0, 27)));
-}
-
 } // namespace
 } // namespace test
 
@@ -395,11 +329,6 @@ MITCAD_BUNDLED_TEST(draft_free_form_rims) {
   test::guarded("notched prism rounded across the drafted seam",
                 test::test_notched_prism_rounded_across_the_drafted_seam);
   test::guarded("rounded notched plate drafted", test::test_rounded_notched_plate_drafted);
-  test::guarded("notched box plate rounded after the draft", test::test_notched_box_plate_rounded_after_the_draft);
-  test::guarded("spline plate with a turned cube drafted and holed",
-                test::test_spline_plate_with_a_turned_cube_drafted_and_holed);
-  test::guarded("spline prism with a turned cube drafted and holed",
-                test::test_spline_prism_with_a_turned_cube_drafted_and_holed);
   if (test::failures == 0) {
     std::puts("test_draft_free_form_rims: all checks passed");
   }

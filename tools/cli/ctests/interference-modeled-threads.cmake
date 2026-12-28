@@ -2,7 +2,8 @@
 # Threaded joints with one modelled thread and with countersunk or chamfered
 # ends in the interference check (mitcad#6703): what is excused and what
 # stays, thread mismatches, two modelled threads left to their geometry,
-# copied, moved and linked modelled threads, and modelled and tapering
+# copied, moved and linked modelled threads, those of a body moved before,
+# between and after its copies (mitcad#7036), and modelled and tapering
 # threads and countersinks on copies of a linked body (mitcad#6615)
 # (interference-modeled-threads-test.py).
 find_package(Python3 COMPONENTS Interpreter QUIET)

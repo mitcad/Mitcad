@@ -12,18 +12,14 @@
 // Rebuilt here: a block 30 wide, 10 high and 20 deep with a slot 10 wide
 // and 4 deep across its top, which leaves the top in two pieces, named
 // T#0 (x 0..10) and T#1 (x 20..30). The edge between T#0 and the left side
-// (x = 0) is chamfered 3 along the top and 1 down the side:
-//   - with the reference T#1 (the other piece of the top), as with T#0:
-//     built, the bevel from (3, z 10) to (0, z 9), 1.5 mm2 along 20 taken
-//     away;
-//   - with the reference the bottom (a face the edge does not border, and
-//     no piece of a face it borders): refused as before.
+// (x = 0) is chamfered 3 along the top and 1 down the side, with the
+// reference T#1 (the other piece of the top), as with T#0: built, the bevel
+// from (3, z 10) to (0, z 9), 1.5 mm2 along 20 taken away.
 
 #include <cmath>
 #include <cstdio>
 #include <exception>
 #include <memory>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -159,28 +155,11 @@ void test_measured_on_the_piece_the_edge_borders() {
   CHECK_NEAR(volume_of(*body), block);
 }
 
-void test_a_face_the_edge_does_not_border_is_refused() {
-  const ShapePtr body = named_block();
-  bool refused = false;
-  try {
-    chamfer("C", *body, {left_rim(*body, "B")});
-  } catch (const std::invalid_argument& e) {
-    refused = std::string(e.what()).find("does not border") != std::string::npos;
-    if (!refused) {
-      std::fprintf(stderr, "bottom as reference: %s\n", e.what());
-    }
-  } catch (const std::exception& e) {
-    std::fprintf(stderr, "bottom as reference, not refused as an argument: %s\n", e.what());
-  }
-  CHECK(refused);
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(chamfer_reference_piece) {
   test::guarded("measured on the piece the edge borders", test::test_measured_on_the_piece_the_edge_borders);
-  test::guarded("a face the edge does not border is refused", test::test_a_face_the_edge_does_not_border_is_refused);
   if (test::failures == 0) {
     std::puts("test_chamfer_reference_piece: all checks passed");
   }

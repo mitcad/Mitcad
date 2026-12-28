@@ -31,7 +31,8 @@
 #     change nothing: a new start of the app still has the 3 mm. It opens
 #     the same bracket in a design in inches (mitcad#3032): Fillet starts
 #     with the 3 mm in inches (0.118110236 in) and fills the corner at
-#     3 mm; back in the design in mm, that radius starts as 3 mm.
+#     3 mm; its OK keeps the value with the inch as its unit (the way back
+#     to mm: app/tests/remembered_values.cpp).
 # Where an arrow points is checked against the camera: the side of the
 # edge's line on the screen that the expected direction is on.
 #
@@ -595,12 +596,11 @@ ui_wait_idle
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_stop_app
 
-echo "--- Back in the design in mm: the radius given in inches is 3 mm again"
-ui_start_app --open "$WORK/bracket.mitcad"
-ui_mark
-ui_step "fillet (F)"                       ui_key f
-ui_expect_new "Panel Fillet radius: remembered 3 mm (0.118110236 in given)" "the radius in mm again"
-ui_expect_new "Fillet Radius: 3 mm = 3 mm" "the panel's Radius is 3 mm"
-grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+echo "--- What the OK in inches keeps: the value with its unit, for a design in mm to read back"
+grep -q 'solid.fillet.radius=0.118110236 in' "$UI_CONFIG/Mitcad/Mitcad.conf" ||
+  ui_fail "the settings do not keep the radius given in inches: $(grep 'solid.fillet' "$UI_CONFIG/Mitcad/Mitcad.conf")"
+grep -q 'solid.fillet.lengths.radius.unit=in' "$UI_CONFIG/Mitcad/Mitcad.conf" ||
+  ui_fail "the settings do not keep the inch as the radius's unit"
+echo "ok   the settings keep 0.118110236 in and its unit"
 export MITCAD_REMEMBER_PANEL_VALUES=0
 ui_finish "UI fillet and chamfer handle test (inside corner)"

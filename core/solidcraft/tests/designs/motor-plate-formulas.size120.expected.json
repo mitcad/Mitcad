@@ -1,0 +1,22 @@
+{
+  "comment": "motor-plate-formulas with size 120 mm and spacing 80 mm (mitcad#7141): the plate grows evenly about its middle, the holes and the peg move out with it. Total 108095.000332.",
+  "volume_tolerance": 1e-07,
+  "body_count": 1,
+  "total": {
+    "volume_mm3": 108095.000332
+  },
+  "bbox": {
+    "min": [
+      -60.0,
+      -60.0,
+      0
+    ],
+    "max": [
+      60.0,
+      60.0,
+      13
+    ]
+  },
+  "valid": true,
+  "parametric": 12
+}

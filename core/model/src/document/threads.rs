@@ -5,19 +5,29 @@
 //! `interference` query recognises mating threads from the same resolver
 //! (mitcad#6575, `document/cosmetic_threads.rs`), also those of linked
 //! designs, whose bodies record theirs when the design is read.
+//!
+//! A thread is measured as it was cut and then taken to where the later
+//! moves and scales of its body put it, at the size it has there
+//! (mitcad#7249, `crate::body_history`): the part, the end chamfers and the
+//! undercut given for it are lengths of the body as that was then.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use super::Document;
+use super::copied_holes::{carry_placed, carry_thread};
+use super::cosmetic_threads::is_copier;
+use super::thread_ends::NEAR;
+use super::{CopiedHole, Document};
 use crate::FeatureStatus;
-use crate::copied_faces::{self, between, copied, copiers, same_face};
+use crate::body_history::{BodySteps, BodyStretch, WallsBefore, Way};
+use crate::copied_faces::{self, between, copied, copies_between, same_face};
 use crate::features::HolePlacement;
-use crate::features::hole::{hole_face, scaled_thread_size};
+use crate::features::hole::{HoleDef, ThreadedWall, hole_face, scaled_thread_size};
 use crate::features::thread::{
-    CREST_ON_FACE, CustomSize, DEFAULT_CHAMFER_ANGLE, UndercutForm, default_chamfer_diameter,
-    undercut,
+    CREST_ON_FACE, CustomSize, DEFAULT_CHAMFER_ANGLE, PlacedThread, ThreadDef, ThreadScale,
+    UndercutForm, default_chamfer_diameter, undercut,
 };
 use crate::features::thread_table;
 use crate::features::{
@@ -25,20 +35,39 @@ use crate::features::{
 };
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{Axis, ConeFace, Cylinder, Kernel, Plane};
-use crate::parameters::ParamId;
+use crate::parameters::{ParamId, Parameters};
 use crate::recompute::ChangeHead;
 use crate::sheet::pick::{PickedFace, parse_face};
 use crate::sheet::{SheetCurveId, SheetDomainRef};
+use crate::thread_mates::{self, COAXIAL, GivenSize};
 use crate::topo::{FaceName, RoleKey};
 use crate::transform::Transform;
 
+// The threads on the walls of holes, for CAM (mitcad#7247).
+mod wall_threads;
+pub use wall_threads::{ThreadStart, WallThread, WallThreads};
+
+// The copies of threads, measured where they were cut (mitcad#7425).
+mod joined_copies;
+
 /// (length, offset, from the high end) of a partial thread.
 type Part = Option<(f64, f64, bool)>;
+
+/// A face's copies, outermost first, each by its copying feature and its
+/// role.
+type CopyTrail = [(FeatureUid, String)];
 
 /// What the query reads of a thread's definition.
 #[derive(Clone)]
 struct ThreadOf<'a> {
     entry: &'a FeatureEntry,
+    /// The feature that made the thread's faces (its chamfers', its
+    /// undercut's, its cone's): `entry`, or the pattern or mirror that put a
+    /// Thread feature on the face by its place (mitcad#6742).
+    by: FeatureUid,
+    /// The faces `by` put threads on by their places, where it is a pattern
+    /// or mirror.
+    placed: &'a [PlacedThread],
     size: ThreadSize,
     /// The size's dimensions: the table's, or a custom thread's of its
     /// parameters' values (mitcad#893); None when there are none.
@@ -71,12 +100,242 @@ struct ThreadOf<'a> {
     /// A custom thread's size: a scaled copy's thread is its major diameter
     /// scaled at its pitch (mitcad#5684).
     custom: Option<&'a CustomSize>,
+    /// The size given, of a scaled copy ([`ThreadOf::scaled`]).
+    given: Option<GivenSize>,
     /// Listed with where it reaches ([`Listing::reach`]).
     reach: bool,
     /// Measured on the bodies as its feature left them, not at the marker:
     /// the original a modelled thread's copy is the image of
     /// (mitcad#6703).
     as_made: bool,
+    /// The face as it was before the thread where that is known besides
+    /// ([`ConeCut::wall`]).
+    wall: Option<CutWall>,
+    /// What moved and scaled the bodies.
+    steps: Arc<BodySteps>,
+    /// How much wider and longer the scales of its bodies made the thread
+    /// since it was cut, where that is known ([`copy_thread`]); None: to be
+    /// read where it is measured. `data`, `part` and the rest are as it was
+    /// cut.
+    stretched: Option<BodyStretch>,
+    /// The body its feature cut it on, where it is asked for on one that was
+    /// made of that by a join or a split ([`TakenFace`], mitcad#7420), or on
+    /// its own that others were joined into or a feature changed since
+    /// ([`Document::kept_on`]); a copy's, the body that what it is the image
+    /// of was cut on.
+    came: Option<Came>,
+}
+
+/// Where a thread's face came from to a body made of the one it was cut on.
+#[derive(Clone, Copy)]
+struct Came {
+    from: BodyUid,
+    /// What it was moved and scaled by since; None where a feature kept no
+    /// motion.
+    moved: Option<Transform>,
+}
+
+/// A face that a Thread feature, the pattern or mirror that repeated one, or a
+/// tapped hole (mitcad#7421) threaded, on a body that was made of its own by a
+/// join or a split since (mitcad#7420).
+pub(super) struct TakenFace {
+    /// That feature.
+    by: FeatureUid,
+    /// The face as the feature found it.
+    face: FaceName,
+    on: BodyUid,
+    came: Came,
+    /// A Scale was among what it was moved by.
+    scaled: bool,
+}
+
+impl TakenFace {
+    /// As the faces that Thread features thread themselves are listed.
+    pub(super) fn threaded(&self) -> (BodyUid, FaceName, FeatureUid) {
+        (self.on, self.face.clone(), self.by)
+    }
+}
+
+/// A copy of a face as it was before the thread was cut into it.
+#[derive(Clone, Copy)]
+struct CutWall {
+    cylinder: Cylinder,
+    /// Whether a thread over the whole of it starts at the high end of its
+    /// axis.
+    high: bool,
+    /// The feature that cut the thread: the pattern or mirror that made the
+    /// copy with it, or that of the face which the copy is the image of.
+    by: FeatureUid,
+}
+
+/// A size's dimensions and starts with the values `params`: a custom
+/// thread's of its values, else the table's; the starts given, else the
+/// designation's (mitcad#893). `own_profile`: the thread gives its
+/// profile's diameters, so that a custom size's calculated profile needs no
+/// core (mitcad#7288).
+fn sized(
+    params: &Parameters,
+    size: &ThreadSize,
+    custom: Option<&CustomSize>,
+    own_profile: bool,
+    starts: Option<ParamId>,
+) -> (Option<ThreadData>, u32) {
+    let value = |id: ParamId| params.value(id);
+    let data = match custom {
+        Some(c) => value(c.major)
+            .zip(value(c.pitch))
+            .and_then(|(major, pitch)| c.data_for(major, pitch, own_profile).ok()),
+        None => size.data().ok(),
+    };
+    let starts = starts
+        .and_then(value)
+        .map(|n| n.round().max(1.0) as u32)
+        .or(data.as_ref().map(|d| d.starts))
+        .unwrap_or(1);
+    (data, starts)
+}
+
+/// The thread of the tapped hole `entry` with the values `params`: the
+/// design's, or those a pattern built a copy with (mitcad#6736). None for a
+/// hole without a thread and for other features.
+fn hole_thread<'a>(
+    entry: &'a FeatureEntry,
+    params: &Parameters,
+    reach: bool,
+    steps: &Arc<BodySteps>,
+) -> Option<ThreadOf<'a>> {
+    let FeatureDef::Hole(def) = &entry.def else {
+        return None;
+    };
+    let thread = def.thread.as_ref()?;
+    let value = |id: Option<ParamId>| id.and_then(|id| params.value(id));
+    // Measured from the hole's start: the low end of the wall's axis, which
+    // points into the material.
+    let part =
+        value(thread.length).map(|length| (length, value(thread.offset).unwrap_or(0.0), false));
+    let size = thread.size();
+    let (data, starts) = sized(params, &size, thread.custom.as_ref(), false, thread.starts);
+    // Its recess (mitcad#3137), the ends measured from the hole's start (the
+    // wall's low end), so that its `end` is the deep one.
+    let undercut = thread
+        .undercut
+        .as_ref()
+        .filter(|_| !thread.tapers())
+        .map(|u| UndercutOf {
+            form: u.form,
+            width: value(u.width),
+            ends: u.ends.low_high(ThreadEnd::LowEnd),
+        });
+    Some(ThreadOf {
+        entry,
+        by: entry.uid,
+        placed: &[],
+        size,
+        data,
+        starts,
+        modeled: thread.modeled,
+        part,
+        chamfer: None,
+        profile: (None, value(thread.radial_clearance).unwrap_or(0.0)),
+        pitch_diameter: None,
+        on_input: false,
+        tapers: thread.tapers(),
+        // (The hole's start, from its wall, mitcad#5137.)
+        starts_high: false,
+        undercut,
+        custom: thread.custom.as_ref(),
+        given: None,
+        reach,
+        as_made: false,
+        wall: None,
+        steps: Arc::clone(steps),
+        stretched: None,
+        came: None,
+    })
+}
+
+/// The thread of the thread feature `entry`, defined by `def`, with the
+/// values `params`.
+fn feature_thread<'a>(
+    entry: &'a FeatureEntry,
+    def: &'a ThreadDef,
+    params: &Parameters,
+    reach: bool,
+    steps: &Arc<BodySteps>,
+) -> ThreadOf<'a> {
+    let value = |id: Option<ParamId>| id.and_then(|id| params.value(id));
+    let part = value(def.length).map(|length| {
+        (
+            length,
+            value(def.offset).unwrap_or(0.0),
+            def.location == ThreadEnd::HighEnd,
+        )
+    });
+    let chamfer = def.chamfer.map(|_| {
+        (
+            value(def.chamfer_angle).unwrap_or(DEFAULT_CHAMFER_ANGLE),
+            value(def.chamfer_diameter),
+        )
+    });
+    let diameters = def
+        .diameters
+        .as_ref()
+        .and_then(|d| Some((value(Some(d.major))?, value(Some(d.minor))?)));
+    let pitch_diameter = value(def.diameters.as_ref().map(|d| d.pitch));
+    let (data, starts) = sized(
+        params,
+        &def.thread,
+        def.custom.as_ref(),
+        def.diameters.is_some(),
+        def.starts,
+    );
+    // Its undercut (mitcad#3137), the ends measured from `location`, as the
+    // feature asks the kernel for them.
+    let undercut = def
+        .undercut
+        .as_ref()
+        .filter(|_| !def.tapers())
+        .map(|u| UndercutOf {
+            form: u.form,
+            width: value(u.width),
+            ends: u.ends.low_high(def.location),
+        });
+    ThreadOf {
+        entry,
+        by: entry.uid,
+        placed: &[],
+        size: def.thread.clone(),
+        data,
+        starts,
+        modeled: def.modeled,
+        part,
+        chamfer,
+        profile: (diameters, value(def.radial_clearance).unwrap_or(0.0)),
+        pitch_diameter,
+        on_input: true,
+        tapers: def.tapers(),
+        starts_high: def.location.is_high(),
+        undercut,
+        custom: def.custom.as_ref(),
+        given: None,
+        reach,
+        as_made: false,
+        wall: None,
+        steps: Arc::clone(steps),
+        stretched: None,
+        came: None,
+    }
+}
+
+/// Whether the thread of the tapped hole `entry` takes a parameter's value,
+/// so that a pattern may build a copy with another ([`hole_thread`]).
+fn takes_values(entry: &FeatureEntry) -> bool {
+    let FeatureDef::Hole(def) = &entry.def else {
+        return false;
+    };
+    def.thread.as_ref().is_some_and(|t| {
+        t.length.is_some() || t.offset.is_some() || t.custom.is_some() || t.starts.is_some()
+    })
 }
 
 impl ThreadOf<'_> {
@@ -87,13 +346,73 @@ impl ThreadOf<'_> {
     /// diameter times it at its pitch). None where no size is that small
     /// (the pattern makes no such copy of a hole) or the thread has no
     /// size.
-    fn scaled(&self, factor: f64) -> Option<Self> {
-        let data = self.data.as_ref()?;
-        let data = scaled_thread_size(self.size.standard, self.custom, data, factor).ok()?;
+    ///
+    /// `along`: what the copy was scaled by along its axis after it was
+    /// built ([`copy_thread`], mitcad#6730), its thread's length and offset
+    /// too; 1 for a copy built again, whose thread is as long as the
+    /// original's. The diameters given for the profile are the original
+    /// size's: the copy has its own size's (mitcad#6741,
+    /// [`crate::features::thread::ThreadDef`]'s `ThreadScale`). A copy of a
+    /// scaled copy takes its size from the size given, scaled by both.
+    fn scaled(&self, factor: f64, along: f64) -> Option<Self> {
+        let original = self.data.as_ref()?;
+        let standard = self.size.standard;
+        let (data, given) = match &self.given {
+            None => (
+                scaled_thread_size(standard, self.custom, original, factor).ok()?,
+                GivenSize::of(standard, original).scaled(factor),
+            ),
+            Some(given) => {
+                let given = given.scaled(factor);
+                let basis = self.custom.map_or(standard, |c| c.basis.standard());
+                (given.size(basis, original.pitch)?, given)
+            }
+        };
         Some(Self {
             data: Some(data),
+            given: Some(given),
+            part: self
+                .part
+                .map(|(length, offset, high)| (length * along, offset * along, high)),
+            chamfer: self
+                .chamfer
+                .map(|(angle, diameter)| (angle, diameter.map(|d| d * factor))),
+            profile: (None, self.profile.1),
+            pitch_diameter: None,
+            undercut: self.undercut.map(|u| UndercutOf {
+                width: u.width.map(|width| width * along),
+                ..u
+            }),
             ..self.clone()
         })
+    }
+
+    /// The thread as a pattern or mirror put it on a face by its place,
+    /// scaled by `scale` ([`PlacedThread::scale`], mitcad#7129).
+    fn put_at(&self, scale: ThreadScale) -> Option<Self> {
+        if scale.is_none() {
+            Some(self.clone())
+        } else {
+            self.scaled(scale.diameters, scale.along)
+        }
+    }
+
+    /// The thread at the size it has in a body scaled after it
+    /// ([`BodyStretch::size_factor`], mitcad#7249): its size, its starts and
+    /// its given size are to be read of it, not its lengths. None where no
+    /// size is that small.
+    fn at_size(&self, stretched: BodyStretch) -> Option<Self> {
+        let factor = stretched.size_factor();
+        if factor == 1.0 {
+            Some(self.clone())
+        } else {
+            self.scaled(factor, 1.0)
+        }
+    }
+
+    /// The feature that cut the thread into the face it is measured on.
+    fn cut_by(&self) -> FeatureUid {
+        self.wall.map_or(self.by, |wall| wall.by)
     }
 }
 
@@ -153,12 +472,16 @@ pub(super) struct Listing {
 }
 
 /// A thread that could not be measured for [`Listing::reach`].
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) struct Missed {
     pub body: BodyUid,
     pub modeled: bool,
-    /// A copy at another size.
+    /// A copy at another size: a modelled thread's, or a cosmetic one's
+    /// that no size of its series suits (mitcad#7033), also one in a body
+    /// scaled after it (mitcad#7249).
     pub resized: bool,
+    /// The face of such a copy (mitcad#7221).
+    pub face: Option<FaceName>,
 }
 
 impl<K: Kernel> Document<K> {
@@ -173,6 +496,164 @@ impl<K: Kernel> Document<K> {
                 ChangeHead::Remove(_) => None,
             })
             .collect()
+    }
+
+    /// Where the faces `threaded`, each on the body that the feature with it
+    /// threaded it on (a tapped hole's walls too, mitcad#7421), are on other
+    /// bodies at the marker, which those bodies were joined into or split off
+    /// to since (mitcad#7420): once for each way a face came there
+    /// ([`crate::body_history::BodyHistory::ways`]). Copies of them have names
+    /// of their own and are not among them.
+    pub(super) fn faces_taken(
+        &self,
+        steps: &BodySteps,
+        before: &WallsBefore,
+        threaded: &[(BodyUid, FaceName, FeatureUid)],
+    ) -> Vec<TakenFace> {
+        if threaded.is_empty() {
+            return Vec::new();
+        }
+        let joined = self.joined_bodies(steps);
+        let kernel = self.kernel();
+        let history = self.body_history(steps);
+        let mut taken = Vec::new();
+        for (from, face, by) in threaded {
+            let mut on = joined.iter().filter(|(_, of)| of.contains(from)).peekable();
+            if on.peek().is_none() {
+                continue;
+            }
+            // (A sketch change's new name too.)
+            let face = self
+                .body_before(*by, *from)
+                .and_then(|shape| find_face(kernel, shape, face))
+                .unwrap_or_else(|| face.clone());
+            for (body, _) in on {
+                let there = self
+                    .body_shape(*body)
+                    .is_some_and(|shape| is_left(kernel, shape, *by, &face));
+                if !there {
+                    continue;
+                }
+                for way in history.ways(*by, *body, &[], &face, before) {
+                    if way.body == *from {
+                        taken.push(TakenFace {
+                            by: *by,
+                            face: face.clone(),
+                            on: *body,
+                            came: Came {
+                                from: *from,
+                                moved: way.moved,
+                            },
+                            scaled: way.scaled,
+                        });
+                    }
+                }
+            }
+        }
+        taken
+    }
+
+    /// The bodies at the marker that joins or splits made of others, each with
+    /// those ([`BodySteps::made_of`]).
+    fn joined_bodies(&self, steps: &BodySteps) -> Vec<(BodyUid, Vec<BodyUid>)> {
+        let copies = |at: usize| self.copies_at(at);
+        if !steps.joins(&copies) {
+            return Vec::new();
+        }
+        self.bodies()
+            .into_iter()
+            .map(|body| (body.uid, steps.made_of(body.uid, usize::MAX, &copies)))
+            .filter(|(_, of)| !of.is_empty())
+            .collect()
+    }
+
+    /// Whether the feature at a place of the timeline copies bodies or faces.
+    fn copies_at(&self, at: usize) -> bool {
+        let entry = self.state.features.get(at);
+        entry.is_some_and(|entry| is_copier(&entry.def))
+    }
+
+    /// The thread `of` on `face` of `body`, on which its feature cut it, where
+    /// a later feature may have closed or cut off an end of the face: a part
+    /// of the face is measured on it as it was cut, as on a body that this one
+    /// was joined into. So on the bodies `joined`, which others were joined
+    /// into since (mitcad#7421, mitcad#7425), and for a straight cosmetic
+    /// thread where a feature changed the face on its own body, as an Extrude
+    /// that joins or cuts does (mitcad#7427). None elsewhere: the thread is
+    /// measured on what is there.
+    fn kept_on<'a>(
+        &self,
+        joined: &HashSet<BodyUid>,
+        of: &ThreadOf<'a>,
+        body: BodyUid,
+        face: &FaceName,
+    ) -> Option<ThreadOf<'a>> {
+        let joined = joined.contains(&body);
+        let part = of.part.is_some() && !of.modeled && !of.tapers;
+        if !joined && !(part && self.bodies_set_since(of.by, &[], Some(body))) {
+            return None;
+        }
+        let moved = self.body_history(&of.steps).motion(of.by, body, face);
+        if !joined && !self.face_changed(of.by, body, face, moved) {
+            return None;
+        }
+        Some(ThreadOf {
+            came: Some(Came { from: body, moved }),
+            ..of.clone()
+        })
+    }
+
+    /// Whether a feature after `by`, none of the copiers of `copies`, set the
+    /// body `on`, or any body without one (mitcad#7427).
+    fn bodies_set_since(&self, by: FeatureUid, copies: &CopyTrail, on: Option<BodyUid>) -> bool {
+        let Some(at) = self.state.position(by) else {
+            return false;
+        };
+        self.result
+            .results
+            .iter()
+            .skip(at + 1)
+            .filter(|result| copies.iter().all(|(copier, _)| *copier != result.uid))
+            .filter_map(|result| result.output.as_deref())
+            .flat_map(|output| output.changes.heads())
+            .any(|head| match head {
+                ChangeHead::Set(body, _) => on.is_none_or(|on| on == *body),
+                ChangeHead::Remove(_) => false,
+            })
+    }
+
+    /// Whether `face` of `body` has other ends at the marker than the feature
+    /// `by` left it with, taken along by `moved` (mitcad#7427); also where the
+    /// two cannot be compared, as on a scaled body.
+    fn face_changed(
+        &self,
+        by: FeatureUid,
+        body: BodyUid,
+        face: &FaceName,
+        moved: Option<Transform>,
+    ) -> bool {
+        let kernel = self.kernel();
+        let on = |shape: Option<&K::Shape>| {
+            let shape = shape?;
+            let found = find_face(kernel, shape, face)?;
+            kernel.face_cylinder(shape, &found).ok()
+        };
+        let same = || {
+            let was = carried(&on(self.body_after(by, body))?, &moved?)?;
+            let (first, last) = places_on(&was, &on(self.body_shape(body))?)?;
+            Some(first.abs() <= NEAR && (last - was.length).abs() <= NEAR)
+        };
+        same() != Some(true)
+    }
+
+    /// The walls of the holes that the Hole feature `hole` drills, one per
+    /// point (mitcad#4777: also with a hole on every point of its sketch).
+    fn hole_walls(&self, hole: FeatureUid, def: &HoleDef) -> Vec<FaceName> {
+        let count = def.count_with(|sketch| match self.feature(sketch).map(|e| &e.def) {
+            Some(FeatureDef::Sketch(def)) => Some(def),
+            _ => None,
+        });
+        (0..count).map(|i| hole_face(hole, i, "wall")).collect()
     }
 
     pub fn threads_json(&self) -> Value {
@@ -202,99 +683,86 @@ impl<K: Kernel> Document<K> {
         missed: &mut Vec<Missed>,
     ) -> Vec<Value> {
         let params = self.parameters();
+        let steps = Arc::new(self.body_steps());
         let value = |id: Option<ParamId>| id.and_then(|id| params.value(id));
-        // A size's dimensions and starts: a custom thread's of its values,
-        // else the table's; the starts given, else the designation's
-        // (mitcad#893).
-        let sized = |size: &ThreadSize, custom: Option<&CustomSize>, starts: Option<ParamId>| {
-            let data = match custom {
-                Some(c) => value(Some(c.major))
-                    .zip(value(Some(c.pitch)))
-                    .and_then(|(major, pitch)| c.data(major, pitch).ok()),
-                None => size.data().ok(),
-            };
-            let starts = value(starts)
-                .map(|n| n.round().max(1.0) as u32)
-                .or(data.as_ref().map(|d| d.starts))
-                .unwrap_or(1);
-            (data, starts)
-        };
         let mut threads = Vec::new();
         let ok = |entry: &&FeatureEntry| self.status(entry.uid) == Some(&FeatureStatus::Ok);
+        let mut threaded: Vec<(BodyUid, FaceName, FeatureUid)> = self
+            .features()
+            .filter(ok)
+            .filter_map(|entry| match &entry.def {
+                FeatureDef::Thread(def) => Some((entry.uid, def)),
+                _ => None,
+            })
+            .flat_map(|(by, def)| {
+                def.faces
+                    .iter()
+                    .map(move |face| (face.body, face.face.clone(), by))
+            })
+            .collect();
+        // Those on the bodies that theirs were joined into (mitcad#7420).
+        let before = WallsBefore::default();
+        let taken = self.faces_taken(&steps, &before, &threaded);
+        threaded.extend(taken.iter().map(TakenFace::threaded));
         let mut copies = Copies {
             by_body: HashMap::new(),
-            threaded: self
-                .features()
-                .filter(ok)
-                .filter_map(|entry| match &entry.def {
-                    FeatureDef::Thread(def) => Some((entry.uid, def)),
-                    _ => None,
-                })
-                .flat_map(|(by, def)| {
-                    def.faces
-                        .iter()
-                        .map(move |face| (face.body, face.face.clone(), by))
-                })
-                .collect(),
+            threaded,
+            before,
         };
+        // The bodies that others were joined into.
+        let joined: HashSet<BodyUid> = self
+            .joined_bodies(&steps)
+            .into_iter()
+            .map(|(body, _)| body)
+            .collect();
+        // The faces patterns and mirrors put Thread features on by their
+        // places (mitcad#6742).
+        let placed: Vec<(FeatureUid, &[PlacedThread])> = self
+            .features()
+            .filter(ok)
+            .filter_map(|entry| {
+                let output = self.feature_result(entry.uid)?.output.as_deref()?;
+                Some((entry.uid, output.placed_threads.as_slice()))
+            })
+            .filter(|(_, faces)| !faces.is_empty())
+            .collect();
+        let put_there: Vec<(BodyUid, FaceName, FeatureUid)> = placed
+            .iter()
+            .flat_map(|(by, faces)| faces.iter().map(move |p| (p.body, p.face.clone(), *by)))
+            .collect();
+        let placed_taken = self.faces_taken(&steps, &copies.before, &put_there);
+        // The walls of the tapped holes measured below on the bodies that
+        // theirs were joined into (mitcad#7421), by their holes.
+        let mut drilled: Vec<(BodyUid, FaceName, FeatureUid)> = Vec::new();
+        for entry in self.features().filter(ok) {
+            let FeatureDef::Hole(def) = &entry.def else {
+                continue;
+            };
+            let thread = def.thread.as_ref();
+            let measured = thread.is_some_and(|t| !(t.modeled && (cosmetic || reach)));
+            if !measured {
+                continue;
+            }
+            let walls = self.hole_walls(entry.uid, def);
+            for body in self.bodies_set_by(entry.uid) {
+                drilled.extend(walls.iter().map(|wall| (body, wall.clone(), entry.uid)));
+            }
+        }
+        let mut walls_taken: HashMap<FeatureUid, Vec<TakenFace>> = HashMap::new();
+        for there in self.faces_taken(&steps, &copies.before, &drilled) {
+            walls_taken.entry(there.by).or_default().push(there);
+        }
         for entry in self.features().filter(ok) {
             match &entry.def {
                 FeatureDef::Thread(def) => {
                     if cosmetic && def.modeled {
                         continue;
                     }
-                    let part = value(def.length).map(|length| {
-                        (
-                            length,
-                            value(def.offset).unwrap_or(0.0),
-                            def.location == ThreadEnd::HighEnd,
-                        )
-                    });
-                    let chamfer = def.chamfer.map(|_| {
-                        (
-                            value(def.chamfer_angle).unwrap_or(DEFAULT_CHAMFER_ANGLE),
-                            value(def.chamfer_diameter),
-                        )
-                    });
-                    let diameters = def
-                        .diameters
-                        .as_ref()
-                        .and_then(|d| Some((value(Some(d.major))?, value(Some(d.minor))?)));
-                    let pitch_diameter = value(def.diameters.as_ref().map(|d| d.pitch));
-                    let (data, starts) = sized(&def.thread, def.custom.as_ref(), def.starts);
-                    // Its undercut (mitcad#3137), the ends measured from
-                    // `location`, as the feature asks the kernel for them.
-                    let undercut =
-                        def.undercut
-                            .as_ref()
-                            .filter(|_| !def.tapers())
-                            .map(|u| UndercutOf {
-                                form: u.form,
-                                width: value(u.width),
-                                ends: u.ends.low_high(def.location),
-                            });
-                    let of = ThreadOf {
-                        entry,
-                        size: def.thread.clone(),
-                        data,
-                        starts,
-                        modeled: def.modeled,
-                        part,
-                        chamfer,
-                        profile: (diameters, value(def.radial_clearance).unwrap_or(0.0)),
-                        pitch_diameter,
-                        on_input: true,
-                        tapers: def.tapers(),
-                        starts_high: def.location.is_high(),
-                        undercut,
-                        custom: def.custom.as_ref(),
-                        reach,
-                        as_made: false,
-                    };
+                    let of = feature_thread(entry, def, params, reach, &steps);
                     let originals: Vec<FaceName> =
                         def.faces.iter().map(|face| face.face.clone()).collect();
-                    let carried = |copiers: &[FeatureUid]| {
-                        copiers.iter().all(|c| carries(self, *c, entry.uid))
+                    let carried = |copies: &[(FeatureUid, String)]| {
+                        carry_thread(&self.state, copies, entry.uid)
                     };
                     // A modelled thread for mating ones, with its copies
                     // (mitcad#6703).
@@ -319,15 +787,22 @@ impl<K: Kernel> Document<K> {
                         ));
                         continue;
                     }
+                    let first = threads.len();
                     for face in &def.faces {
-                        match self.thread_json(&of, face.body, &face.face, false) {
+                        let kept = self.kept_on(&joined, &of, face.body, &face.face);
+                        let of = kept.as_ref().unwrap_or(&of);
+                        match self.thread_json(of, face.body, &face.face, false) {
                             Some(thread) => threads.push(thread),
                             None => missed.push(Missed {
                                 body: face.body,
                                 modeled: def.modeled,
-                                resized: false,
+                                resized: self.unsuited(of, face.body, &face.face),
+                                face: None,
                             }),
                         }
+                    }
+                    for there in taken.iter().filter(|there| there.by == entry.uid) {
+                        self.list_taken(&of, there, &mut threads, first, missed);
                     }
                     // A cosmetic thread on the copies of its faces that
                     // carry it (mitcad#2537), as a tapped hole's: those of
@@ -348,7 +823,86 @@ impl<K: Kernel> Document<K> {
                             &originals,
                             &carried,
                             &mut copies,
+                            missed,
                         ));
+                    }
+                    // On the faces a pattern or mirror of the thread alone
+                    // put it on, whose names do not tell of it, and on the
+                    // copies of those (mitcad#6742): each once, at the size
+                    // the thread has there (mitcad#7129), and not a face a
+                    // thread feature threads itself.
+                    for (by, faces) in &placed {
+                        let of = ThreadOf {
+                            by: *by,
+                            placed: faces,
+                            ..of.clone()
+                        };
+                        // The faces of each size, with the thread at it.
+                        let mut put: Vec<(ThreadScale, ThreadOf<'_>, Vec<FaceName>)> = Vec::new();
+                        for PlacedThread {
+                            body, face, scale, ..
+                        } in faces.iter().filter(|placed| placed.thread == entry.uid)
+                        {
+                            let own = copies
+                                .threaded
+                                .iter()
+                                .any(|(on, threaded, _)| on == body && overlap(threaded, face));
+                            if own || threads[first..].iter().any(|t| is_on(t, *body, face)) {
+                                continue;
+                            }
+                            let at = match put.iter().position(|(own, ..)| own == scale) {
+                                Some(at) => at,
+                                None => {
+                                    let Some(sized) = of.put_at(*scale) else {
+                                        missed.push(Missed {
+                                            body: *body,
+                                            modeled: false,
+                                            resized: true,
+                                            face: Some(face.clone()),
+                                        });
+                                        continue;
+                                    };
+                                    put.push((*scale, sized, Vec::new()));
+                                    put.len() - 1
+                                }
+                            };
+                            let (_, sized, on) = &mut put[at];
+                            let kept = self.kept_on(&joined, sized, *body, face);
+                            let own = kept.as_ref().unwrap_or(sized);
+                            match self.thread_json(own, *body, face, false) {
+                                Some(thread) => threads.push(thread),
+                                None => missed.push(Missed {
+                                    body: *body,
+                                    modeled: false,
+                                    resized: self.unsuited(sized, *body, face),
+                                    face: None,
+                                }),
+                            }
+                            for there in placed_taken.iter().filter(|there| {
+                                there.by == *by && there.came.from == *body && there.face == *face
+                            }) {
+                                self.list_taken(sized, there, &mut threads, first, missed);
+                            }
+                            on.push(face.clone());
+                        }
+                        if put.is_empty() {
+                            continue;
+                        }
+                        let carried = |copies: &[(FeatureUid, String)]| {
+                            carry_placed(&self.state, copies, *by)
+                        };
+                        for body in self.bodies() {
+                            for (_, sized, on) in &put {
+                                threads.extend(self.copies_json(
+                                    sized,
+                                    body.uid,
+                                    on,
+                                    &carried,
+                                    &mut copies,
+                                    missed,
+                                ));
+                            }
+                        }
                     }
                 }
                 FeatureDef::Hole(def) => {
@@ -356,67 +910,51 @@ impl<K: Kernel> Document<K> {
                     else {
                         continue;
                     };
-                    // Measured from the hole's start: the low end of the wall's
-                    // axis, which points into the material.
-                    let part = value(thread.length)
-                        .map(|length| (length, value(thread.offset).unwrap_or(0.0), false));
-                    let size = thread.size();
-                    let (data, starts) = sized(&size, thread.custom.as_ref(), thread.starts);
-                    // Its recess (mitcad#3137), the ends measured from the
-                    // hole's start (the wall's low end), so that its `end`
-                    // is the deep one.
-                    let undercut = thread
-                        .undercut
-                        .as_ref()
-                        .filter(|_| !thread.tapers())
-                        .map(|u| UndercutOf {
-                            form: u.form,
-                            width: value(u.width),
-                            ends: u.ends.low_high(ThreadEnd::LowEnd),
-                        });
-                    let of = ThreadOf {
-                        entry,
-                        size,
-                        data,
-                        starts,
-                        modeled: thread.modeled,
-                        part,
-                        chamfer: None,
-                        profile: (None, value(thread.radial_clearance).unwrap_or(0.0)),
-                        pitch_diameter: None,
-                        on_input: false,
-                        tapers: thread.tapers(),
-                        // (The hole's start, from its wall, mitcad#5137.)
-                        starts_high: false,
-                        undercut,
-                        custom: thread.custom.as_ref(),
-                        reach,
-                        as_made: false,
+                    let Some(of) = hole_thread(entry, params, reach, &steps) else {
+                        continue;
                     };
-                    // A hole on every point of its sketch (mitcad#4777):
-                    // one wall per point.
-                    let count = def.count_with(|sketch| {
-                        match self.feature(sketch).map(|entry| &entry.def) {
-                            Some(FeatureDef::Sketch(def)) => Some(def),
-                            _ => None,
-                        }
-                    });
-                    let walls: Vec<FaceName> = (0..count)
-                        .map(|i| hole_face(entry.uid, i, "wall"))
-                        .collect();
+                    let walls = self.hole_walls(entry.uid, def);
                     if thread.modeled && reach {
                         threads.extend(self.modeled_threads_json(
                             &of,
                             &walls,
-                            &|_: &[FeatureUid]| true,
+                            &|_: &[(FeatureUid, String)]| true,
                             &mut copies,
                             missed,
                         ));
                         continue;
                     }
+                    let first = threads.len();
+                    let taken = walls_taken.remove(&entry.uid).unwrap_or_default();
+                    let drilled = self.bodies_set_by(entry.uid);
                     for body in self.bodies() {
+                        let taken: Vec<&TakenFace> =
+                            taken.iter().filter(|there| there.on == body.uid).collect();
+                        // (The hole made its walls on this body.)
+                        let own = drilled.contains(&body.uid);
                         for wall in &walls {
-                            threads.extend(self.thread_json(&of, body.uid, wall, false));
+                            let kept = (own && self.has_drilled(entry.uid, body.uid, wall))
+                                .then(|| self.kept_on(&joined, &of, body.uid, wall))
+                                .flatten();
+                            // (One brought by a join alone is listed below.)
+                            if kept.is_some() || !taken.iter().any(|there| there.face == *wall) {
+                                let of = kept.as_ref().unwrap_or(&of);
+                                match self.thread_json(of, body.uid, wall, false) {
+                                    Some(thread) => threads.push(thread),
+                                    None if self.unsuited(of, body.uid, wall) => {
+                                        missed.push(Missed {
+                                            body: body.uid,
+                                            modeled: thread.modeled,
+                                            resized: true,
+                                            face: None,
+                                        });
+                                    }
+                                    None => {}
+                                }
+                            }
+                        }
+                        for there in taken {
+                            self.list_taken(&of, there, &mut threads, first, missed);
                         }
                         // A cosmetic tap in a sheet that Unfold or Refold
                         // rebuilt from its material, whose walls are named
@@ -442,8 +980,9 @@ impl<K: Kernel> Document<K> {
                             &of,
                             body.uid,
                             &walls,
-                            &|_: &[FeatureUid]| true,
+                            &|_: &[(FeatureUid, String)]| true,
                             &mut copies,
+                            missed,
                         ));
                     }
                 }
@@ -454,6 +993,8 @@ impl<K: Kernel> Document<K> {
                     };
                     let of = ThreadOf {
                         entry,
+                        by: entry.uid,
+                        placed: &[],
                         size: thread.clone(),
                         data: thread.data().ok(),
                         starts: 1,
@@ -467,8 +1008,13 @@ impl<K: Kernel> Document<K> {
                         starts_high: false,
                         undercut: None,
                         custom: None,
+                        given: None,
                         reach,
                         as_made: false,
+                        wall: None,
+                        steps: Arc::clone(&steps),
+                        stretched: None,
+                        came: None,
                     };
                     let bore = FaceName::new(entry.uid, "bore", None);
                     for body in self.bodies() {
@@ -495,6 +1041,8 @@ impl<K: Kernel> Document<K> {
                         let data = size.data().ok();
                         let of = ThreadOf {
                             entry,
+                            by: entry.uid,
+                            placed: &[],
                             size,
                             data,
                             starts: 1,
@@ -508,8 +1056,13 @@ impl<K: Kernel> Document<K> {
                             starts_high: false,
                             undercut: None,
                             custom: None,
+                            given: None,
                             reach,
                             as_made: false,
+                            wall: None,
+                            steps: Arc::clone(&steps),
+                            stretched: None,
+                            came: None,
                         };
                         for body in self.bodies() {
                             threads.extend(self.thread_json(&of, body.uid, &face, false));
@@ -567,6 +1120,8 @@ struct Copies {
     /// original's too (a Thread put on a mirrored wall by hand), and so do
     /// the copies of that copy that carry it (mitcad#6635).
     threaded: Vec<(BodyUid, FaceName, FeatureUid)>,
+    /// The walls the bodies had before the joins that were asked about.
+    before: WallsBefore,
 }
 
 impl Copies {
@@ -661,85 +1216,289 @@ trait ThreadsLocal<K: Kernel> {
     /// A cosmetic thread on the copies of its faces `originals` on `body`
     /// that a mirror, a pattern, a derive or a move made
     /// (`F7:inst1(F3:hole0.wall)`, copies of copies inside), each measured
-    /// on the copy itself (mitcad#2501, mitcad#2537): those whose copying
-    /// features (outermost first) `carried` accepts, and not those a thread
-    /// feature threads itself or that are copies of such a one with its
-    /// thread.
+    /// on the copy itself (mitcad#2501, mitcad#2537): those whose copies
+    /// (outermost first, each by its copying feature and its role)
+    /// `carried` accepts, and not those a thread feature threads itself or
+    /// that are copies of such a one with its thread. Each at the size and
+    /// with the values the copy was built with ([`copy_thread`]). A straight
+    /// one on a part of its face is where it was cut, less its undercut and
+    /// what later features closed or cut off of the copy, once for each body
+    /// that a join brought a piece of the copy from
+    /// ([`Document::copies_as_cut`], mitcad#7425, mitcad#7427). Scaled copies
+    /// that no size of the thread suits go into `missed`.
     fn copies_json(
         &self,
         of: &ThreadOf<'_>,
         body: BodyUid,
         originals: &[FaceName],
-        carried: &dyn Fn(&[FeatureUid]) -> bool,
-        known: &mut Copies,
-    ) -> Vec<Value>;
-
-    /// A modelled thread on its faces `originals` and on their copies a
-    /// mirror or a pattern made (mitcad#6703), found by the faces of their
-    /// grooves on the bodies at the marker: each measured where its feature
-    /// made it, a copy moved from there as the copy was, with the feature
-    /// that put it there (`placed_by`). Features after that one may have
-    /// moved or cut it ([`Document::mating_threads_on`] looks). Copies of
-    /// another size, and threads that cannot be measured, go into `missed`.
-    fn modeled_threads_json(
-        &self,
-        of: &ThreadOf<'_>,
-        originals: &[FaceName],
-        carried: &dyn Fn(&[FeatureUid]) -> bool,
+        carried: &dyn Fn(&CopyTrail) -> bool,
         known: &mut Copies,
         missed: &mut Vec<Missed>,
     ) -> Vec<Value>;
 
+    /// A modelled thread on its faces `originals` and on their copies a
+    /// mirror, a pattern, a derive or a move made (mitcad#6703), found by the
+    /// faces of their grooves on the bodies at the marker: each measured
+    /// where its feature made it, on the body `made_on`, a copy (`copy`: the
+    /// copy of its face) there too. Features after that one may have moved,
+    /// scaled, copied, joined or cut it: `moved` is what its wall's history
+    /// tells of that ([`crate::body_history::BodyHistory::ways`],
+    /// mitcad#7416), null where a feature kept no motion, not there where the
+    /// history does not tell the body it was made on
+    /// ([`Document::mating_threads_on`] takes it there). One for each body
+    /// that a join brought a piece of the wall from. Copies of another size,
+    /// and threads that cannot be measured, go into `missed`.
+    fn modeled_threads_json(
+        &self,
+        of: &ThreadOf<'_>,
+        originals: &[FaceName],
+        carried: &dyn Fn(&CopyTrail) -> bool,
+        known: &mut Copies,
+        missed: &mut Vec<Missed>,
+    ) -> Vec<Value>;
+
+    /// Lists the thread `of` on the face `there` that a join or a split took
+    /// to another body (mitcad#7420), at the size its scales since gave it,
+    /// unless one of the `threads` from `first` on, its feature's, is there: a
+    /// face of one name that two joined bodies had is one. Into `missed` where
+    /// they left it without a size or not round. Where the join closed all of
+    /// it the body has nothing of it, which is not told.
+    fn list_taken(
+        &self,
+        of: &ThreadOf<'_>,
+        there: &TakenFace,
+        threads: &mut Vec<Value>,
+        first: usize,
+        missed: &mut Vec<Missed>,
+    );
+
+    /// Whether the tapped hole `hole` left its `wall`, or what its thread made
+    /// of it, on `body`.
+    fn has_drilled(&self, hole: FeatureUid, body: BodyUid, wall: &FaceName) -> bool;
+
+    /// What the scales among what `face` was moved by since the feature `by`
+    /// threaded it made of it (mitcad#7420). None where they left it not
+    /// round, or one of the features kept no motion.
+    fn stretch_moved(
+        &self,
+        of: &ThreadOf<'_>,
+        by: FeatureUid,
+        face: &FaceName,
+        moved: (Option<Transform>, bool),
+    ) -> Option<BodyStretch>;
+
+    /// Whether the thread of `face` is on `body` and has no size there: a
+    /// scale of the body left its face not round, or no size of its series
+    /// is that small (mitcad#7249).
+    fn unsuited(&self, of: &ThreadOf<'_>, body: BodyUid, face: &FaceName) -> bool;
+
+    /// Where the face `face` of `body`, which others were joined into, came
+    /// from since the Thread feature or the pattern `of.by` threaded a part of
+    /// it (mitcad#7420): that part is measured from the ends the face had then,
+    /// as the join may have closed one. `body` itself where it was threaded
+    /// there. None for a thread that is measured otherwise. What
+    /// [`ThreadOf::came`] is where the one who asks does not tell it.
+    fn came_with_join(&self, of: &ThreadOf<'_>, body: BodyUid, face: &FaceName) -> Option<Came>;
+
     /// The body a thread is measured on ([`ThreadOf::as_made`]).
     fn measured_on(&self, of: &ThreadOf<'_>, body: BodyUid) -> Option<&K::Shape>;
+
+    /// The face `face` of `body` that the thread feature or the pattern `of.by`
+    /// threaded, as it was before that, with its cylinder; a tapped hole's wall
+    /// as the hole left it, or measured it before a thread that took of it
+    /// (mitcad#7421).
+    fn face_threaded(
+        &self,
+        of: &ThreadOf<'_>,
+        body: BodyUid,
+        face: &FaceName,
+    ) -> Option<(FaceName, Option<Cylinder>)>;
 
     /// The face a modelled thread is on as it was before the thread, with
     /// its cylinder, while the faces the thread made from it are on the
     /// body at the marker; and for a tapped hole's wall, whether the hole
-    /// starts at the high end of the cylinder's axis (mitcad#5137).
+    /// starts at the high end of the cylinder's axis (mitcad#5137). The
+    /// cylinder is where the face was then, as large as it was.
     fn face_before(&self, of: &ThreadOf<'_>, body: BodyUid, face: &FaceName) -> Option<FaceBefore>;
 
-    /// A cosmetic tapering thread on `copy`, a mirror's or a pattern's copy
-    /// on `body` of its face `original` (mitcad#5546): the original's span
-    /// on its cone, carried over to the copy. The cone took both faces
-    /// along the thread's part, and the copy is the original moved or
-    /// mirrored, so what is left of the copy at the marker is the image of
-    /// what is left of the original, its cylinder's axis the image of the
-    /// original's: each point of the span keeps its place along that axis.
-    /// None when either is not at the marker, or they are no images of
-    /// each other (another length or radius).
-    fn coned_copy_span(
+    /// A tapped hole's wall as the hole kept it on another body, which was
+    /// joined to `body` since (mitcad#7252).
+    fn joined_wall(
+        &self,
+        of: &ThreadOf<'_>,
+        body: BodyUid,
+        face: &FaceName,
+    ) -> Option<&ThreadedWall>;
+
+    /// Where the cone of a cosmetic tapering thread on `copy`, a mirror's or
+    /// a pattern's copy on `body` of its face `original`, was cut, from the
+    /// name `cone` the cone has on `body` (mitcad#6736).
+    ///
+    /// The copy and the face the cone was cut into are compared as both are
+    /// at the marker: each with what its own bodies were scaled by since
+    /// ([`ConeCut::stretch`], [`CutThere::stretch`], mitcad#7249).
+    fn cone_cut(
         &self,
         of: &ThreadOf<'_>,
         body: BodyUid,
         copy: &FaceName,
+        cone: Option<&FaceName>,
         original: &FaceName,
-    ) -> Option<CopiedSpan>;
+        before: &WallsBefore,
+    ) -> Option<ConeCut>;
+
+    /// The entry of the thread `of` measured where its cone was cut, on
+    /// `body`.
+    fn cut_json(&self, of: &ThreadOf<'_>, body: BodyUid, cut: &ConeCut) -> Option<Value>;
+
+    /// The thread `of` where its cone was cut, as it is on `body`: on the body
+    /// it was cut on, or one that was joined into (mitcad#7421).
+    fn cut_there(
+        &self,
+        of: &ThreadOf<'_>,
+        body: BodyUid,
+        cut: &ConeCut,
+        before: &WallsBefore,
+    ) -> Option<CutThere>;
+
+    /// The face `face` as the feature of the thread `of` found it, or the hole
+    /// measured it, from whichever body has its thread, also one that its own
+    /// was joined into (mitcad#7421).
+    fn wall_threaded(
+        &self,
+        of: &ThreadOf<'_>,
+        face: &FaceName,
+        before: &WallsBefore,
+    ) -> Option<Cylinder>;
+
+    /// A cosmetic tapering thread on `copy`, a mirror's or a pattern's copy
+    /// on `body` of its face `original` (mitcad#5546): the span on the cone
+    /// as it was cut ([`ConeCut`]), carried over to the copy. The cone took
+    /// both faces along the thread's part, and the copy is the face the
+    /// cone was cut into moved, mirrored or scaled (mitcad#6730), so what is
+    /// left of the copy at the marker is the image of what is left of that
+    /// face, its cylinder's axis the image of that one's: each point of the
+    /// span keeps its place along that axis. Where what is left of the two is
+    /// not alike, as a join closed some of one (mitcad#7421), or nothing is left
+    /// of that face, the span goes by the cones instead
+    /// ([`ThreadsLocal::whole_coned_copy`]). None when either is not at the
+    /// marker, or they are no images of each other. `threads` as there.
+    fn coned_copy_span(
+        &self,
+        threads: (&ThreadOf<'_>, &ThreadOf<'_>),
+        body: BodyUid,
+        copy: &FaceName,
+        original: &FaceName,
+        before: &WallsBefore,
+    ) -> Option<Span>;
 
     /// A cosmetic tapering thread over the whole of its face `original`,
     /// on `copy`, a mirror's or a pattern's copy of that face on `body` of
     /// which only the copy of the thread's cone is at the marker, its face
     /// `cone` (mitcad#5554): the cone is wider than the face all along, so
-    /// it took all of the original and of the copy. The original's entry,
-    /// named by the copy, with its `start` and `end` carried over through
-    /// the cones: the copy's cone is the image of the original's, apex and
-    /// axis (where the radius grows) alike, so each point of the span
-    /// keeps its distance from the apex along the axis. None when either
-    /// cone is not at the marker or not a cone, or the two are no images
-    /// of each other (another angle).
+    /// it took all of it, on the copy too. `threads`: the thread, and the
+    /// thread at the size of the copy. The entry is the latter's, named by
+    /// the copy, with the `start` and `end` of the cone as it was cut
+    /// ([`ConeCut`]) carried over through the cones: the copy's cone is the
+    /// image of that one, apex and axis (where the radius grows) alike, so
+    /// each point of the span keeps its distance from the apex along the
+    /// axis, times what the copy was scaled by (mitcad#6736). None when
+    /// either cone is not at the marker or not a cone, or the two are no
+    /// images of each other (another angle).
     fn whole_coned_copy(
         &self,
-        of: &ThreadOf<'_>,
+        threads: (&ThreadOf<'_>, &ThreadOf<'_>),
         body: BodyUid,
         copy: &FaceName,
         cone: &FaceName,
         original: &FaceName,
+        before: &WallsBefore,
     ) -> Option<Value>;
 }
 
-/// A copy's span ([`ThreadsLocal::coned_copy_span`]): its `start`, its
-/// `end`, and the original's `taper_from_end`.
-type CopiedSpan = (Value, Value, Option<Value>);
+/// A thread where its cone was cut, on a body at the marker
+/// ([`ThreadsLocal::cut_there`]).
+struct CutThere {
+    /// Its entry.
+    thread: Value,
+    /// The body it was cut on, where that was joined into this one.
+    came: Option<Came>,
+    /// What the face the cone was cut into was scaled by since.
+    stretch: BodyStretch,
+}
+
+/// Where a tapering thread's `start` and `end` lie, and its
+/// `taper_from_end`.
+struct Span {
+    start: [f64; 3],
+    end: [f64; 3],
+    from_end: Option<Value>,
+}
+
+impl Span {
+    /// The span of a listed thread.
+    fn of(thread: &Value) -> Option<Self> {
+        let point = |key: &str| serde_json::from_value(thread[key].clone()).ok();
+        Some(Self {
+            start: point("start")?,
+            end: point("end")?,
+            from_end: thread.get("taper_from_end").cloned(),
+        })
+    }
+
+    /// The span with its points where `carried` takes them.
+    fn carried(&self, carried: impl Fn([f64; 3]) -> [f64; 3]) -> Self {
+        Self {
+            start: carried(self.start),
+            end: carried(self.end),
+            from_end: self.from_end.clone(),
+        }
+    }
+
+    /// Gives it to a listed thread. (A tapering thread has no end chamfers
+    /// to reach over, mitcad#6575.)
+    fn give(self, thread: &mut Value) {
+        for (key, point) in [
+            ("start", self.start),
+            ("end", self.end),
+            ("reach_start", self.start),
+            ("reach_end", self.end),
+        ] {
+            if key.starts_with("reach") && thread.get(key).is_none() {
+                continue;
+            }
+            thread[key] = json!(point);
+        }
+        if let Some(from_end) = self.from_end {
+            thread["taper_from_end"] = from_end;
+        }
+    }
+}
+
+/// Where the cone of a cosmetic tapering thread on a copy of its face was
+/// cut (mitcad#6736): into the thread's own face, or, where a pattern or
+/// mirror repeated the thread, into a copy of it. A copy of a hole that a
+/// Size per Step or a table's row built again in another size is no image
+/// of the original, so the thread is measured on that copy as it was before
+/// the cone, which the pattern kept ([`Document::threaded_wall`]).
+struct ConeCut {
+    /// The face the cone was cut into: the original, or a copy of another
+    /// size.
+    face: FaceName,
+    /// The cone as it was cut.
+    cone: FaceName,
+    /// The body of that copy; None for the original, on whichever has it.
+    body: Option<BodyUid>,
+    /// That copy as it was before the cone. None for the original, which
+    /// [`ThreadsLocal::face_before`] finds.
+    wall: Option<CutWall>,
+    /// The thread's part on that copy (mitcad#6741: scaled with a copy
+    /// scaled whole); the thread's own for the original.
+    part: Part,
+    /// What the cone on the copy was scaled by since it was cut, by the
+    /// copiers and with its bodies; None where that left it not round.
+    stretch: Option<BodyStretch>,
+}
 
 /// A face as it was before a thread ([`ThreadsLocal::face_before`]): its
 /// name, its cylinder, and for a tapped hole's wall whether the hole starts
@@ -752,11 +1511,22 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
         of: &ThreadOf<'_>,
         body: BodyUid,
         originals: &[FaceName],
-        carried: &dyn Fn(&[FeatureUid]) -> bool,
+        carried: &dyn Fn(&CopyTrail) -> bool,
         known: &mut Copies,
+        missed: &mut Vec<Missed>,
     ) -> Vec<Value> {
+        let unsuited = |copy: &FaceName| Missed {
+            body,
+            modeled: of.modeled,
+            resized: true,
+            face: Some(copy.clone()),
+        };
         known.on_body(self, body);
-        let Copies { by_body, threaded } = known;
+        let Copies {
+            by_body,
+            threaded,
+            before,
+        } = &*known;
         let Some(on) = by_body.get(&body) else {
             return Vec::new();
         };
@@ -765,58 +1535,77 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
                 .iter()
                 .any(|(on, face, _)| *on == body && same_face(face, copy))
         };
-        // Whether `copy` carries `originals`' thread: from one of them,
-        // with no copy on the way that a thread feature threads itself and
-        // whose thread the copies of it carry (mitcad#6635).
-        let carries_it = |copy: &FaceName, original: &FaceName| {
-            copiers(copy, original).is_some_and(|by| carried(&by))
-                && !between(copy, original).iter().any(|(face, by)| {
+        // The face among `originals` that `copy` is a carried copy of, and
+        // the copies that took it there: with no copy on the way that a
+        // thread feature threads itself and whose thread the copies of it
+        // carry (mitcad#6635). (`between`'s copies are the outermost ones of
+        // `copies`, as many as it names.)
+        let copied_from = |copy: &FaceName| {
+            originals.iter().find_map(|original| {
+                let copies = copies_between(copy, original).filter(|copies| carried(copies))?;
+                let taken = between(copy, original).iter().any(|(face, by)| {
                     threaded.iter().any(|(_, own, thread)| {
-                        same_face(own, face) && by.iter().all(|c| carries(self, *c, *thread))
+                        same_face(own, face)
+                            && carry_thread(&self.state, &copies[..by.len()], *thread)
                     })
-                })
+                });
+                (!taken).then_some((original, copies))
+            })
         };
         let mut listed: Vec<Value> = on
             .copies
             .iter()
-            .filter(|copy| originals.iter().any(|original| carries_it(copy, original)))
             .filter(|copy| !own(copy))
-            .filter_map(|copy| {
-                // A copy a pattern scaled (a Size per Step's, mitcad#5684)
-                // has the thread of the size it takes, as the copy of a
-                // tapped hole is built; a copy moved, turned or mirrored
-                // the original's.
-                let factor = originals
-                    .iter()
-                    .find_map(|original| copy_factor(self, copy, original))
-                    .unwrap_or(1.0);
-                let mut thread = if (factor - 1.0).abs() <= UNSCALED {
-                    self.thread_json(of, body, copy, true)?
+            .flat_map(|copy| {
+                let Some((original, copies)) = copied_from(copy) else {
+                    return Vec::new();
+                };
+                let Some(sized) = copy_thread(self, of, body, &copies, original) else {
+                    missed.push(unsuited(copy));
+                    return Vec::new();
+                };
+                // (Without an undercut, and with nothing changed since, what
+                // is there is the face as it was cut.)
+                let as_cut = if !of.tapers
+                    && sized.part.is_some()
+                    && (sized.undercut.is_some() || self.bodies_set_since(of.by, &copies, None))
+                {
+                    self.copies_as_cut((of, &sized), body, (copy, original), &copies, before)
                 } else {
-                    self.thread_json(&of.scaled(factor)?, body, copy, true)?
+                    Vec::new()
+                };
+                if !as_cut.is_empty() {
+                    let mut there: Vec<Value> = Vec::new();
+                    for cut in &as_cut {
+                        let stretched = cut.stretched.unwrap_or(BodyStretch::NONE);
+                        if cut.at_size(stretched).is_none() {
+                            missed.push(unsuited(copy));
+                            continue;
+                        }
+                        // (None where nothing is left of it.)
+                        if let Some(thread) = self.thread_json(cut, body, copy, true)
+                            && !there.iter().any(|own| covers(own, &thread))
+                        {
+                            there.push(thread);
+                        }
+                    }
+                    return there;
+                }
+                let Some(mut thread) = self.thread_json(&sized, body, copy, true) else {
+                    return Vec::new();
                 };
                 // A cosmetic tapering thread's cone takes the copy's face
                 // along the thread's part too (mitcad#5546): what is left
-                // of it lies past the cone, so the copy has the original's
-                // span, carried over to it.
-                let coned = of.tapers && !of.modeled;
-                let span = originals
-                    .iter()
-                    .find(|original| copiers(copy, original).is_some())
-                    .filter(|_| coned)
-                    .and_then(|original| self.coned_copy_span(of, body, copy, original));
-                if let Some((start, end, from_end)) = span {
-                    if of.reach {
-                        thread["reach_start"] = start.clone();
-                        thread["reach_end"] = end.clone();
-                    }
-                    thread["start"] = start;
-                    thread["end"] = end;
-                    if let Some(from_end) = from_end {
-                        thread["taper_from_end"] = from_end;
-                    }
+                // of it lies past the cone, so the copy has the span of the
+                // cone as it was cut, carried over to it.
+                if of.tapers
+                    && !of.modeled
+                    && let Some(span) =
+                        self.coned_copy_span((of, &sized), body, copy, original, before)
+                {
+                    span.give(&mut thread);
                 }
-                Some(thread)
+                vec![thread]
             })
             .collect();
         // A cosmetic tapering thread over the whole face (mitcad#5554):
@@ -833,18 +1622,28 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
                 if seen.iter().any(|s| same_face(s, copy))
                     || on.copies.iter().any(|c| same_face(c, copy))
                     || own(copy)
-                    || !made_on_copy(of.entry.uid, TAPER, copy)
+                    || !made_on_copy(of.by, TAPER, copy)
                         .iter()
                         .any(|name| same_face(name, cone))
                 {
                     continue;
                 }
-                let Some(original) = originals.iter().find(|original| carries_it(copy, original))
-                else {
+                let Some((original, copies)) = copied_from(copy) else {
                     continue;
                 };
                 seen.push(copy);
-                listed.extend(self.whole_coned_copy(of, body, copy, cone, original));
+                let Some(sized) = copy_thread(self, of, body, &copies, original) else {
+                    missed.push(unsuited(copy));
+                    continue;
+                };
+                listed.extend(self.whole_coned_copy(
+                    (of, &sized),
+                    body,
+                    copy,
+                    cone,
+                    original,
+                    before,
+                ));
             }
         }
         listed
@@ -854,7 +1653,7 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
         &self,
         of: &ThreadOf<'_>,
         originals: &[FaceName],
-        carried: &dyn Fn(&[FeatureUid]) -> bool,
+        carried: &dyn Fn(&CopyTrail) -> bool,
         known: &mut Copies,
         missed: &mut Vec<Missed>,
     ) -> Vec<Value> {
@@ -863,50 +1662,202 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
             as_made: true,
             ..of.clone()
         };
-        // Each original where the feature made it, measured once.
-        let mut sources: Vec<Option<Option<Value>>> = vec![None; originals.len()];
+        let history = self.body_history(&of.steps);
+        // Each original on the bodies the feature made it on, measured once.
+        let mut sources: HashMap<(usize, BodyUid), Option<Value>> = HashMap::new();
         let mut listed = Vec::new();
         for body in self.bodies() {
             let body = body.uid;
+            known.on_body(self, body);
+            let Copies {
+                by_body, before, ..
+            } = &*known;
+            let Some(on) = by_body.get(&body) else {
+                continue;
+            };
             let mut seen: Vec<&FaceName> = Vec::new();
-            for (groove, face) in &known.on_body(self, body).grooves {
+            for (groove, face) in &on.grooves {
                 if seen.contains(&face) || !groove_names(feature, face).contains(groove) {
                     continue;
                 }
                 seen.push(face);
                 // (Several where it threads pieces of one face.)
-                for (original, source) in originals.iter().zip(&mut sources) {
-                    let (image, by) = if same_face(face, original) {
-                        (Some(Transform::IDENTITY), feature)
-                    } else if copiers(face, original).is_some_and(|by| carried(&by)) {
-                        (copy_image(self, face, original), face.feature)
-                    } else {
+                for (place, original) in originals.iter().enumerate() {
+                    let copy = !same_face(face, original);
+                    let copies = copies_between(face, original).filter(|by| carried(by));
+                    if copy && copies.is_none() {
                         continue;
-                    };
-                    let resized = image.is_some_and(|image| !image.is_orthogonal());
-                    let thread = image.filter(|_| !resized).and_then(|image| {
-                        let source = source.get_or_insert_with(|| {
-                            self.bodies_set_by(feature)
-                                .into_iter()
-                                .find_map(|uid| self.thread_json(&made, uid, original, false))
-                        });
-                        moved_thread(source.clone()?, body, &over(face, original), &image)
+                    }
+                    let resized = copies.iter().flatten().any(|(copier, role)| {
+                        let factor = self.copy_scale(*copier, role).unwrap_or(1.0);
+                        (factor - 1.0).abs() > UNSCALED
                     });
-                    match thread {
-                        Some(mut thread) => {
-                            thread["placed_by"] = json!(by);
-                            listed.push(thread);
-                        }
-                        None => missed.push(Missed {
+                    if resized {
+                        missed.push(Missed {
                             body,
                             modeled: true,
                             resized,
-                        }),
+                            face: Some(face.clone()),
+                        });
+                        continue;
+                    }
+                    let mut made_on = |uid: BodyUid| -> Option<Value> {
+                        let source = sources.entry((place, uid)).or_insert_with(|| {
+                            // (Without a cylinder to measure it on it has no
+                            // ends.)
+                            let mut thread = self
+                                .thread_json(&made, uid, original, false)
+                                .filter(|thread| thread["end"].is_array())?;
+                            thread["made_on"] = json!(uid);
+                            thread["face"] = json!(original);
+                            Some(thread)
+                        });
+                        source.clone()
+                    };
+                    let by = copies.as_deref().unwrap_or_default();
+                    let ways = history.ways(feature, body, by, original, before);
+                    let mut there: Vec<Value> = ways
+                        .iter()
+                        .filter_map(|way| {
+                            let mut thread = made_on(way.body)?;
+                            thread["moved"] = json!(way.moved);
+                            Some(thread)
+                        })
+                        .collect();
+                    if there.is_empty() {
+                        let mut bodies = self.bodies_set_by(feature).into_iter();
+                        there.extend(bodies.find_map(&mut made_on));
+                    }
+                    if there.is_empty() {
+                        missed.push(Missed {
+                            body,
+                            modeled: true,
+                            resized: false,
+                            face: None,
+                        });
+                    }
+                    for mut thread in there {
+                        thread["body"] = json!(body);
+                        if copy {
+                            thread["copy"] = json!(face);
+                        }
+                        listed.push(thread);
                     }
                 }
             }
         }
         listed
+    }
+
+    fn list_taken(
+        &self,
+        of: &ThreadOf<'_>,
+        there: &TakenFace,
+        threads: &mut Vec<Value>,
+        first: usize,
+        missed: &mut Vec<Missed>,
+    ) {
+        let moved = (there.came.moved, there.scaled);
+        let stretched = self.stretch_moved(of, there.by, &there.face, moved);
+        let Some(stretched) = stretched.filter(|by| of.at_size(*by).is_some()) else {
+            missed.push(Missed {
+                body: there.on,
+                modeled: of.modeled,
+                resized: true,
+                face: None,
+            });
+            return;
+        };
+        let of = ThreadOf {
+            stretched: Some(stretched),
+            came: Some(there.came),
+            ..of.clone()
+        };
+        if let Some(thread) = self.thread_json(&of, there.on, &there.face, false)
+            && !threads[first..].iter().any(|own| covers(own, &thread))
+        {
+            threads.push(thread);
+        }
+    }
+
+    fn has_drilled(&self, hole: FeatureUid, body: BodyUid, wall: &FaceName) -> bool {
+        self.body_after(hole, body)
+            .is_some_and(|made| is_left(self.kernel(), made, hole, wall))
+    }
+
+    fn stretch_moved(
+        &self,
+        of: &ThreadOf<'_>,
+        by: FeatureUid,
+        face: &FaceName,
+        (moved, scaled): (Option<Transform>, bool),
+    ) -> Option<BodyStretch> {
+        if !scaled {
+            return Some(BodyStretch::NONE);
+        }
+        let axis = || self.body_history(&of.steps).made_axis(by, face);
+        let (across, along) = CopiedHole::moved_whole(moved?).stretch(axis)?;
+        Some(BodyStretch { across, along })
+    }
+
+    fn unsuited(&self, of: &ThreadOf<'_>, body: BodyUid, face: &FaceName) -> bool {
+        if !of.steps.scales() {
+            return false;
+        }
+        let there = self
+            .body_shape(body)
+            .is_some_and(|shape| is_left(self.kernel(), shape, of.by, face));
+        there
+            && self
+                .body_history(&of.steps)
+                .in_place(of.cut_by(), body, &[], face)
+                .and_then(|stretched| of.at_size(stretched))
+                .is_none()
+    }
+
+    fn came_with_join(&self, of: &ThreadOf<'_>, body: BodyUid, face: &FaceName) -> Option<Came> {
+        // (A modelled one for mating threads is measured on the face as it
+        // was in any case.)
+        let exact = of.reach && of.modeled;
+        if !of.on_input || of.as_made || of.wall.is_some() || of.part.is_none() || exact {
+            return None;
+        }
+        let copies = |at: usize| {
+            let entry = self.state.features.get(at);
+            entry.is_some_and(|entry| is_copier(&entry.def))
+        };
+        if of.steps.made_of(body, usize::MAX, &copies).is_empty() {
+            return None;
+        }
+        let mut threaded: Vec<BodyUid> = match &of.entry.def {
+            _ if !of.placed.is_empty() => {
+                let placed = of.placed.iter();
+                let placed = placed.filter(|p| p.thread == of.entry.uid && p.face == *face);
+                placed.map(|p| p.body).collect()
+            }
+            FeatureDef::Thread(def) => {
+                let faces = def.faces.iter().filter(|on| on.face == *face);
+                faces.map(|on| on.body).collect()
+            }
+            _ => return None,
+        };
+        threaded.sort_by_key(|from| *from != body);
+        let kernel = self.kernel();
+        let history = self.body_history(&of.steps);
+        let before = WallsBefore::default();
+        threaded.into_iter().find_map(|from| {
+            // (A sketch change's new name too.)
+            let face = self
+                .body_before(of.by, from)
+                .and_then(|shape| find_face(kernel, shape, face))
+                .unwrap_or_else(|| face.clone());
+            let ways = history.ways(of.by, body, &[], &face, &before);
+            let way = ways.into_iter().find(|way| way.body == from)?;
+            Some(Came {
+                from,
+                moved: way.moved,
+            })
+        })
     }
 
     fn measured_on(&self, of: &ThreadOf<'_>, body: BodyUid) -> Option<&K::Shape> {
@@ -917,61 +1868,284 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
         }
     }
 
-    fn whole_coned_copy(
+    fn cone_cut(
         &self,
         of: &ThreadOf<'_>,
         body: BodyUid,
         copy: &FaceName,
+        cone: Option<&FaceName>,
+        original: &FaceName,
+        before: &WallsBefore,
+    ) -> Option<ConeCut> {
+        let kernel = self.kernel();
+        let history = self.body_history(&of.steps);
+        let copies = copies_between(copy, original)?;
+        let on_original = |stretch: Option<BodyStretch>| ConeCut {
+            face: original.clone(),
+            cone: derived(of.by, TAPER, original),
+            body: None,
+            wall: None,
+            part: of.part,
+            stretch,
+        };
+        // What the copy `built` was scaled by since the feature `by` cut the
+        // thread into `face`, of which `since` made it.
+        let stretch = |built: &CopiedHole,
+                       by: FeatureUid,
+                       since: &CopyTrail,
+                       face: &FaceName,
+                       cone: &FaceName| {
+            let (across, along) = built.stretch(|| {
+                history
+                    .made_axis(by, face)
+                    .or_else(|| axis_of(self, face, cone))
+            })?;
+            let in_place = history.in_place(by, body, since, face)?;
+            Some(BodyStretch {
+                across: across * in_place.across,
+                along: along * in_place.along,
+            })
+        };
+        // (No cone on the copy: it lies off the face, and the face is whole.)
+        let Some(cone) = cone else {
+            let built = copy_built(self, of, &copies, original);
+            let cone = derived(of.by, TAPER, original);
+            return Some(on_original(stretch(
+                &built, of.by, &copies, original, &cone,
+            )));
+        };
+        // The cone as it was cut, and the copies made of it since.
+        let mut cut = cone;
+        while let Some(inner) = copied(cut) {
+            cut = inner;
+        }
+        let since = copies_between(cone, cut).unwrap_or_default();
+        let face = made_from(cut, &[TAPER])?;
+        let again = unsplit(face) != unsplit(original);
+        let by = if again { face.feature } else { of.by };
+        let stretch = stretch(&self.copied_whole(&since), by, &since, face, cut);
+        if again {
+            // Cut again into a copy of the face: where that is of the
+            // original's size, the thread is the image of the original's
+            // too.
+            let bodies = self.bodies();
+            let kept = bodies
+                .iter()
+                .filter(|b| !since.is_empty() || b.uid == body)
+                .find_map(|b| {
+                    if let Some(wall) = cut_wall(self, b.uid, face) {
+                        return Some((b, wall, history.motion(by, b.uid, face)));
+                    }
+                    // On a body that the copy's was joined into (mitcad#7421).
+                    taper_cone(kernel, b.shape, cut)?;
+                    let ways = history.ways(by, b.uid, &[], face, before);
+                    ways.iter()
+                        .find_map(|way| Some((b, cut_wall(self, way.body, face)?, way.moved)))
+                })
+                .filter(|(_, wall, _)| {
+                    let was = self.wall_threaded(of, original, before);
+                    let alike = was.is_some_and(|was| {
+                        (was.length - wall.length).abs() <= SAME_SIZE
+                            && (was.radius - wall.radius).abs() <= SAME_SIZE
+                    });
+                    !alike
+                });
+            if let Some((on, wall, moved)) = kept {
+                // Which end it starts at shows on its cone: an internal
+                // thread narrows from there, an external one widens.
+                let along = moved.map_or(wall.axis.direction, |moved| {
+                    moved.apply_vector(wall.axis.direction)
+                });
+                let high = taper_cone(kernel, on.shape, cut).map_or(of.starts_high, |cone| {
+                    (mitcad_vec3::dot(cone.axis, along) > 0.0) == cone.internal
+                });
+                let part = copies_between(face, original)
+                    .and_then(|made| copy_as_built(self, of, &made, original))
+                    .map_or(of.part, |sized| sized.part);
+                return Some(ConeCut {
+                    part,
+                    face: face.clone(),
+                    cone: cut.clone(),
+                    body: Some(on.uid),
+                    wall: Some(CutWall {
+                        cylinder: wall,
+                        high,
+                        by,
+                    }),
+                    stretch,
+                });
+            }
+        }
+        Some(on_original(stretch))
+    }
+
+    fn cut_json(&self, of: &ThreadOf<'_>, body: BodyUid, cut: &ConeCut) -> Option<Value> {
+        match cut.wall {
+            None => self.thread_json(of, body, &cut.face, false),
+            wall => {
+                let of = ThreadOf {
+                    wall,
+                    part: cut.part,
+                    ..of.clone()
+                };
+                self.thread_json(&of, body, &cut.face, true)
+            }
+        }
+    }
+
+    fn cut_there(
+        &self,
+        of: &ThreadOf<'_>,
+        body: BodyUid,
+        cut: &ConeCut,
+        before: &WallsBefore,
+    ) -> Option<CutThere> {
+        let by = cut.wall.map_or(of.by, |wall| wall.by);
+        let history = self.body_history(&of.steps);
+        let on = |way: &Way| {
+            let (came, stretch) = if way.body == body {
+                (None, history.in_place(by, body, &[], &cut.face)?)
+            } else {
+                let came = Came {
+                    from: way.body,
+                    moved: way.moved,
+                };
+                let moved = (way.moved, way.scaled);
+                (Some(came), self.stretch_moved(of, by, &cut.face, moved)?)
+            };
+            let of = ThreadOf {
+                stretched: Some(stretch),
+                came,
+                ..of.clone()
+            };
+            Some(CutThere {
+                thread: self.cut_json(&of, body, cut)?,
+                came,
+                stretch,
+            })
+        };
+        let ways = history.ways(by, body, &[], &cut.face, before);
+        ways.iter().find_map(on)
+    }
+
+    fn wall_threaded(
+        &self,
+        of: &ThreadOf<'_>,
+        face: &FaceName,
+        before: &WallsBefore,
+    ) -> Option<Cylinder> {
+        let bodies = self.bodies();
+        let own = bodies
+            .iter()
+            .find_map(|b| self.face_before(of, b.uid, face)?.1);
+        own.or_else(|| {
+            let history = self.body_history(&of.steps);
+            bodies
+                .iter()
+                .filter(|b| is_left(self.kernel(), b.shape, of.by, face))
+                .find_map(|b| {
+                    let ways = history.ways(of.by, b.uid, &[], face, before);
+                    ways.iter().find_map(|way| {
+                        let of = ThreadOf {
+                            came: Some(Came {
+                                from: way.body,
+                                moved: way.moved,
+                            }),
+                            ..of.clone()
+                        };
+                        self.face_before(&of, b.uid, face)?.1
+                    })
+                })
+        })
+    }
+
+    fn whole_coned_copy(
+        &self,
+        (of, sized): (&ThreadOf<'_>, &ThreadOf<'_>),
+        body: BodyUid,
+        copy: &FaceName,
         cone: &FaceName,
         original: &FaceName,
+        before: &WallsBefore,
     ) -> Option<Value> {
         use mitcad_vec3::{add_scaled, dot, sub, unit};
         let kernel = self.kernel();
-        let cone_on = |on: BodyUid, face: &FaceName| taper_cone(kernel, self.body_shape(on)?, face);
-        // The original's entry, measured on its face as it was before the
-        // thread (mitcad#5137), and its cone at the marker.
-        let made = derived(of.entry, TAPER, original);
-        let (mut thread, from) = self.bodies().into_iter().find_map(|b| {
-            let from = cone_on(b.uid, &made)?;
-            Some((self.thread_json(of, b.uid, original, false)?, from))
-        })?;
-        let to = cone_on(body, cone)?;
-        // A mirror's or a pattern's copy is the original moved or mirrored:
-        // the same angle, the material on the same side. (A scaled copy is
-        // not.)
+        let cut = self.cone_cut(of, body, copy, Some(cone), original, before)?;
+        let there = cut.stretch?;
+        // The thread measured on the face its cone was cut into, as that was
+        // before the thread (mitcad#5137), and that cone at the marker.
+        let (on, own, from) = self
+            .bodies()
+            .into_iter()
+            .filter(|b| cut.body.is_none_or(|on| on == b.uid))
+            .find_map(|b| {
+                let from = taper_cone(kernel, b.shape, &cut.cone)?;
+                Some((b.uid, self.cut_there(of, b.uid, &cut, before)?, from))
+            })?;
+        let (here, came, own) = (own.stretch, own.came, own.thread);
+        let to = taper_cone(kernel, self.body_shape(body)?, cone)?;
+        // How much larger the copy is than what it is compared with.
+        let across = there.across / here.across;
+        let stretched = there.along / here.along;
+        // The copy is that cone moved, mirrored or scaled: the same angle
+        // (another where it was scaled more across than along), the material
+        // on the same side.
         const SAME: f64 = 1e-6;
-        if (to.half_angle - from.half_angle).abs() > SAME || to.internal != from.internal {
+        let angle = if across == stretched {
+            from.half_angle
+        } else {
+            (from.half_angle.tan() * across / stretched).atan()
+        };
+        if (to.half_angle - angle).abs() > SAME || to.internal != from.internal {
             return None;
         }
         let (apex, along) = (from.apex, unit(from.axis)?);
         let (image, onto) = (to.apex, unit(to.axis)?);
-        let carried = |point: &Value| -> Option<Value> {
-            let p = [point[0].as_f64()?, point[1].as_f64()?, point[2].as_f64()?];
-            Some(json!(add_scaled(image, onto, dot(sub(p, apex), along))))
+        let span = Span::of(&own)?
+            .carried(|p| add_scaled(image, onto, dot(sub(p, apex), along) * stretched));
+        // The rest of the entry at the size of the copy.
+        let sized = ThreadOf {
+            came,
+            ..sized.clone()
         };
-        let (start, end) = (carried(&thread["start"])?, carried(&thread["end"])?);
+        let mut thread = self.cut_json(&sized, on, &cut)?;
+        if let Some(radius) = own["radius"].as_f64() {
+            thread["radius"] = json!(radius * across);
+        }
         thread["body"] = json!(body);
         thread["face"] = json!(copy);
+        span.give(&mut thread);
         if of.reach {
-            // (A tapering thread has no end chamfers.)
-            thread["reach_start"] = start.clone();
-            thread["reach_end"] = end.clone();
             thread["cone"] = json!(cone);
         }
-        thread["start"] = start;
-        thread["end"] = end;
         Some(thread)
     }
 
     fn coned_copy_span(
         &self,
-        of: &ThreadOf<'_>,
+        (of, sized): (&ThreadOf<'_>, &ThreadOf<'_>),
         body: BodyUid,
         copy: &FaceName,
         original: &FaceName,
-    ) -> Option<CopiedSpan> {
+        before: &WallsBefore,
+    ) -> Option<Span> {
         use mitcad_vec3::{add_scaled, dot, sub, unit};
         let kernel = self.kernel();
+        let shape = self.body_shape(body)?;
+        let cone = made_on_copy(of.by, TAPER, copy)
+            .into_iter()
+            .find(|name| has_face(kernel, shape, name));
+        let cut = self.cone_cut(of, body, copy, cone.as_ref(), original, before)?;
+        if cut.wall.is_some() && unsplit(&cut.face) == unsplit(copy) {
+            // Cut into the copy itself.
+            return Span::of(&self.cut_there(of, body, &cut, before)?.thread);
+        }
+        let there = cut.stretch?;
+        let by_cones = || {
+            let cone = cone.as_ref()?;
+            let thread = self.whole_coned_copy((of, sized), body, copy, cone, original, before)?;
+            Span::of(&thread)
+        };
         // What the cone left of a face at the marker.
         let left = |on: BodyUid, face: &FaceName| {
             let shape = self.body_shape(on)?;
@@ -979,30 +2153,36 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
             kernel.face_cylinder(shape, &found).ok()
         };
         let on_copy = left(body, copy)?;
-        let (on_original, thread) = self.bodies().into_iter().find_map(|b| {
-            let on_original = left(b.uid, original)?;
-            Some((on_original, self.thread_json(of, b.uid, original, false)?))
-        })?;
-        // A mirror's or a pattern's copy is the original moved or mirrored,
-        // with its cylinder's axis: the same length and radius. (A scaled
-        // copy, or one a later feature cut otherwise, is not.)
-        const SAME: f64 = 1e-6;
-        if (on_copy.length - on_original.length).abs() > SAME
-            || (on_copy.radius - on_original.radius).abs() > SAME
-        {
-            return None;
-        }
-        let (from, along) = (on_original.axis.origin, unit(on_original.axis.direction)?);
-        let (to, onto) = (on_copy.axis.origin, unit(on_copy.axis.direction)?);
-        let carried = |point: &Value| -> Option<Value> {
-            let p = [point[0].as_f64()?, point[1].as_f64()?, point[2].as_f64()?];
-            Some(json!(add_scaled(to, onto, dot(sub(p, from), along))))
+        let own = self
+            .bodies()
+            .into_iter()
+            .filter(|b| cut.body.is_none_or(|on| on == b.uid))
+            .find_map(|b| {
+                let on_cut = left(b.uid, &cut.face)?;
+                Some((on_cut, self.cut_there(of, b.uid, &cut, before)?))
+            });
+        let Some((on_cut, own)) = own else {
+            return by_cones();
         };
-        Some((
-            carried(&thread["start"])?,
-            carried(&thread["end"])?,
-            thread.get("taper_from_end").cloned(),
-        ))
+        let here = own.stretch;
+        let across = there.across / here.across;
+        let stretched = there.along / here.along;
+        // The copy is that face moved, mirrored or scaled, with its
+        // cylinder's axis: the same length and radius, or those scaled with
+        // it. (A copy a later feature cut otherwise is not, nor one of a face
+        // that a join closed some of.)
+        const SAME: f64 = 1e-6;
+        if (on_copy.length - on_cut.length * stretched).abs() > SAME
+            || (on_copy.radius - on_cut.radius * across).abs() > SAME
+        {
+            return by_cones();
+        }
+        let (from, along) = (on_cut.axis.origin, unit(on_cut.axis.direction)?);
+        let (to, onto) = (on_copy.axis.origin, unit(on_copy.axis.direction)?);
+        Some(
+            Span::of(&own.thread)?
+                .carried(|p| add_scaled(to, onto, dot(sub(p, from), along) * stretched)),
+        )
     }
 
     fn thread_json_from(
@@ -1013,11 +2193,34 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
         copy: bool,
         start: Option<&Plane>,
     ) -> Option<Value> {
+        // On a body that a join made of others, asked for without telling
+        // where its face came from.
+        let joined = of.came.is_none() && !copy;
+        let joined = joined
+            .then(|| self.came_with_join(of, body, face))
+            .flatten();
+        let joined = joined.map(|came| ThreadOf {
+            came: Some(came),
+            ..of.clone()
+        });
+        let of = joined.as_ref().unwrap_or(of);
         let shape = self.measured_on(of, body)?;
         let kernel = self.kernel();
         let entry = of.entry;
         let size = &of.size;
+        // What later scales of its bodies made of the thread, and the size it
+        // has with them (mitcad#7249). It is measured as it was cut, with the
+        // size it was cut at and the lengths given for it, on its face made
+        // as large as that was then.
+        let history = self.body_history(&of.steps);
+        let stretched = match of.stretched {
+            Some(stretched) => stretched,
+            None if of.as_made => BodyStretch::NONE,
+            None => history.in_place(of.cut_by(), body, &[], face)?,
+        };
         let data = of.data.clone()?;
+        let there = of.at_size(stretched)?;
+        let now = there.data.clone()?;
         // The face on the body at the marker. It shows where the thread
         // runs (less the cones of its end chamfers) when pieces of it stay
         // between the grooves: a cosmetic thread's face, or a modelled
@@ -1029,7 +2232,17 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
         // thread instead (mitcad#628), as is a modelled thread's face whose
         // pieces at the marker are no one cylinder.
         let at_marker = find_face(kernel, shape, face).map(|found| {
-            let cylinder = kernel.face_cylinder(shape, &found).ok();
+            let cylinder = kernel.face_cylinder(shape, &found).ok().map(|now| {
+                let now = match start {
+                    Some(plane) => started_at(now, plane),
+                    None => now,
+                };
+                Cylinder {
+                    radius: now.radius / stretched.across,
+                    length: now.length / stretched.along,
+                    ..now
+                }
+            });
             (found, cylinder)
         });
         // An undercut's groove (mitcad#3137) cuts the face, modelled thread
@@ -1056,23 +2269,53 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
         // marker) or not (as it was before the thread). Without the face as
         // it was (a result stored before mitcad#628 has no wall of a part),
         // the face at the marker is measured.
-        let before = if spans {
-            None
-        } else {
-            self.face_before(of, body, face)
+        //
+        // On a body its own was joined into (mitcad#7420) a part of the face
+        // is measured from the ends the face had before, of which the join
+        // may have closed one, and a face in pieces that are no one cylinder
+        // where it came from; a face that a feature moved or resized on its
+        // body as it is there.
+        let left = at_marker.as_ref().and_then(|(_, cylinder)| *cylinder);
+        let left = left.map(|now| Cylinder {
+            length: now.length * stretched.along,
+            ..now
+        });
+        let before = match of.wall {
+            Some(wall) => Some((face.clone(), Some(wall.cylinder), Some(wall.high))),
+            None if spans => of
+                .came
+                .filter(|_| of.part.is_some() || left.is_none())
+                .and_then(|came| {
+                    let (found, was) = self.face_threaded(of, came.from, face)?;
+                    let stands = left.is_none_or(|now| {
+                        let there = was.zip(came.moved).and_then(|(was, by)| carried(&was, &by));
+                        there.is_some_and(|there| places_on(&there, &now).is_some())
+                    });
+                    stands.then_some((found, was, None))
+                }),
+            None => self.face_before(of, body, face),
         };
-        let (face, cylinder, trimmed, hole_start_high) = match (before, at_marker) {
+        let (face, measured, trimmed, hole_start_high) = match (before, at_marker) {
             (Some((found, cylinder, start_high)), _) => (found, cylinder, false, start_high),
             // (Not where that shows nothing of the thread, mitcad#6703.)
             (None, Some(_)) if exact && !spans => return None,
             (None, Some((found, cylinder))) => (found, cylinder, true, None),
             (None, None) => return None,
         };
-        let cylinder = match start {
-            Some(plane) => cylinder.map(|c| started_at(c, plane)),
-            None => cylinder,
-        };
         let face = &face;
+        // Its axis where the body is now: that of the face as it was before
+        // the thread moved with it (mitcad#7249). Listed without a place
+        // where one of the features told no motion.
+        let cylinder = measured.and_then(|measured| {
+            if trimmed || of.as_made {
+                return Some(measured);
+            }
+            let moved = match of.came {
+                Some(came) => came.moved,
+                None => history.motion(of.cut_by(), body, face),
+            };
+            carried(&measured, &moved?)
+        });
         // A cosmetic tapering tapped hole's part, measured from the hole's
         // start as the hole measured it (mitcad#5137).
         let part = match (of.part, hole_start_high) {
@@ -1085,34 +2328,48 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
             "body": body,
             "face": face,
             "standard": size.standard,
-            "designation": data.designation,
+            "designation": now.designation,
             "class": size.class,
             "right_handed": size.right_handed,
             "modeled": of.modeled,
-            "major_diameter": data.major,
-            "minor_diameter": data.minor,
-            "pitch": data.pitch,
+            "major_diameter": now.major,
+            "minor_diameter": now.minor,
+            "pitch": now.pitch,
         });
         // A custom thread's basis (mitcad#4503); its designation and class
         // are the ones above; its basic pitch diameter.
         if size.standard == ThreadStandard::Custom {
-            thread["basis"] = json!(data.family);
-            thread["pitch_diameter"] = json!(data.pitch_diameter);
+            thread["basis"] = json!(now.family);
+            thread["pitch_diameter"] = json!(now.pitch_diameter);
+            // The size's own diameters stay apart from those the feature
+            // gives its profile (mitcad#7288); a calculated profile without
+            // a core has none.
+            if !now.has_core() {
+                thread["minor_diameter"] = Value::Null;
+                thread["pitch_diameter"] = Value::Null;
+            }
+            if let (Some((major, minor)), Some(pitch)) = (there.profile.0, there.pitch_diameter) {
+                thread["profile"] = json!({
+                    "major_diameter": major,
+                    "minor_diameter": minor,
+                    "pitch_diameter": pitch,
+                });
+            }
         }
         // A taper pipe thread's taper on the diameter (mitcad#733).
-        if let Some(taper) = data.taper.filter(|_| of.tapers) {
+        if let Some(taper) = now.taper.filter(|_| of.tapers) {
             thread["taper"] = json!(taper.per_length);
         }
         // A multi-start thread's starts and lead (mitcad#893).
         if of.starts > 1 {
             thread["starts"] = json!(of.starts);
-            thread["lead"] = json!(data.pitch * f64::from(of.starts));
+            thread["lead"] = json!(now.pitch * f64::from(of.starts));
         }
         // A tapped hole's thread along part of its wall: its depth from the
         // hole's start, as the hole's callout gives it (mitcad#3310: the
         // drawing sheet's callouts read it here).
         if let (FeatureDef::Hole(_), Some((length, offset, false))) = (&entry.def, of.part) {
-            thread["depth"] = json!(offset + length);
+            thread["depth"] = json!((offset + length) * stretched.along);
         }
         if let Some(cylinder) = cylinder {
             // The cones of end chamfers take `low` and `high` off the face's
@@ -1125,30 +2382,17 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
             // mitcad#628).
             let chamfer = of.chamfer.filter(|_| !trimmed || !of.modeled);
             let (low, high) = match chamfer {
-                Some((angle, diameter)) => {
-                    let depth = if of.modeled {
-                        // From the chamfer's diameter at the end to the
-                        // crest, which the cut profile leaves.
-                        let (crest, root) = profile_diameters(of, &data, cylinder.internal);
-                        let diameter = diameter.unwrap_or_else(|| {
-                            default_chamfer_diameter(&data, cylinder.internal, Some(root))
-                        });
-                        (crest - diameter).abs() / 2.0 / angle.tan()
-                    } else {
-                        let diameter = diameter.unwrap_or_else(|| {
-                            default_chamfer_diameter(&data, cylinder.internal, None)
-                        });
-                        (cylinder.radius - diameter / 2.0).abs() / angle.tan()
-                    };
+                Some(chamfer) => {
+                    let depth = chamfer_depth(of, &data, &cylinder, chamfer);
                     // On a copy, the chamfer's faces are the copy's own
                     // (mitcad#2537).
                     let made = |role: &str| {
                         if copy {
-                            made_on_copy(entry.uid, role, face)
+                            made_on_copy(of.by, role, face)
                                 .iter()
                                 .any(|name| has_face(kernel, shape, name))
                         } else {
-                            has_face(kernel, shape, &derived(entry, role, face))
+                            has_face(kernel, shape, &derived(of.by, role, face))
                         }
                     };
                     let cut = |role: &str| {
@@ -1189,31 +2433,64 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
             } else {
                 to
             };
-            let reach = (reach_from - base, reach_to - base);
-            let (from, to) = (from.max(low) - base, to.min(whole - high) - base);
+            let mut reach = (reach_from - base, reach_to - base);
+            let (mut from, mut to) = (from.max(low) - base, to.min(whole - high) - base);
+            // What a join or another feature closed or cut off of the face is
+            // not threaded any more (mitcad#7420, mitcad#7427). (A tapering
+            // thread's cone and a crest off the face take it along the
+            // thread: what is left does not show it.)
+            let shows = of.came.is_some()
+                && !trimmed
+                && !(of.tapers && !of.modeled)
+                && !(of.modeled && crest_off(of, &data, &cylinder));
+            let closed = left
+                .filter(|_| shows)
+                .and_then(|now| places_on(&cylinder, &now));
+            if let Some((first, last)) = closed {
+                let (first, last) = (first / stretched.along, last / stretched.along);
+                if first > from + NEAR {
+                    (from, reach.0) = (first, first);
+                }
+                if last < to - NEAR {
+                    (to, reach.1) = (last, last);
+                }
+                if to - from <= NEAR {
+                    return None;
+                }
+            }
+            // (On the body as it is now.)
             let at = |t: f64| -> [f64; 3] {
+                let t = t * stretched.along;
                 std::array::from_fn(|i| cylinder.axis.origin[i] + t * cylinder.axis.direction[i])
             };
             thread["internal"] = json!(cylinder.internal);
-            thread["radius"] = json!(cylinder.radius);
+            thread["radius"] = json!(cylinder.radius * stretched.across);
             if exact {
                 let (crest, root) = profile_diameters(of, &data, cylinder.internal);
                 thread["crest_diameter"] = json!(crest);
                 thread["root_diameter"] = json!(root);
                 thread["adds_material"] = json!(adds_material(of, &data, cylinder.internal));
+                // The bore or the shaft it was cut into (mitcad#7221): a
+                // tapped hole's as the hole measured it, whose crests may
+                // end short of its ends.
+                let kept = (!of.on_input).then(|| self.threaded_wall(entry.uid, body, face));
+                thread["wall"] = json!(match kept.flatten() {
+                    Some(kept) => [kept.cylinder.axis.origin, axis_end(&kept.cylinder)],
+                    None => [at(-base), at(whole - base)],
+                });
             }
             // A tapering thread's diameters where it starts and its gauge
             // plane (mitcad#4653): a drawing's lines start from those, and
             // a dimension of them measures the major diameter there.
-            if let Some(taper) = data.taper.filter(|_| of.tapers) {
-                let (start_major, start_minor) = of
+            if let Some(taper) = now.taper.filter(|_| of.tapers) {
+                let (start_major, start_minor) = there
                     .profile
                     .0
                     .or_else(|| {
-                        data.taper_start(cylinder.internal)
+                        now.taper_start(cylinder.internal)
                             .map(|(major, minor, _)| (major, minor))
                     })
-                    .unwrap_or((data.major, data.minor));
+                    .unwrap_or((now.major, now.minor));
                 let (gauge_length, gauge_major) =
                     gauge_plane(&taper, cylinder.internal, start_major);
                 thread["start_major_diameter"] = json!(start_major);
@@ -1232,8 +2509,10 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
                             if !of.on_input || trimmed {
                                 return None;
                             }
-                            let before = self.body_before(entry.uid, body)?;
-                            free_end_high(kernel, before, &cylinder, data.pitch)
+                            // (On the body as it was then.)
+                            let on = of.came.map_or(body, |came| came.from);
+                            let before = self.body_before(of.by, on)?;
+                            free_end_high(kernel, before, &measured?, data.pitch)
                         })
                         .unwrap_or(of.starts_high),
                 };
@@ -1252,31 +2531,65 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
             // face's place.
             if of.tapers && !of.modeled {
                 let cones = if copy {
-                    made_on_copy(entry.uid, TAPER, face)
+                    made_on_copy(of.by, TAPER, face)
                 } else {
-                    vec![derived(entry, TAPER, face)]
+                    vec![derived(of.by, TAPER, face)]
                 };
                 if let Some(cone) = cones.iter().find(|cone| has_face(kernel, shape, cone)) {
                     thread["cone"] = json!(cone);
                 }
             }
-            thread["basis"] = json!(data.family);
+            thread["basis"] = json!(now.family);
             thread["starts"] = json!(of.starts);
-            thread["tapers"] = json!(of.tapers || data.taper.is_some());
+            thread["tapers"] = json!(of.tapers || now.taper.is_some());
+            // What a scaled copy where this design is linked takes its size
+            // from (mitcad#7033).
+            let given = there.given;
+            thread["given"] = json!(given.unwrap_or_else(|| GivenSize::of(size.standard, &now)));
         }
         Some(thread)
+    }
+
+    fn face_threaded(
+        &self,
+        of: &ThreadOf<'_>,
+        body: BodyUid,
+        face: &FaceName,
+    ) -> Option<(FaceName, Option<Cylinder>)> {
+        // A face a pattern or mirror put it on by its place is kept as it was
+        // (mitcad#6742).
+        let kept = of
+            .placed
+            .iter()
+            .find(|p| p.thread == of.entry.uid && p.body == body && p.face == *face);
+        if let Some(placed) = kept {
+            return Some((placed.face.clone(), Some(placed.cylinder)));
+        }
+        let kernel = self.kernel();
+        // (A tapped hole makes its wall itself: no body before it has it.)
+        let was = if of.on_input {
+            self.body_before(of.by, body)?
+        } else if let Some(wall) = self.threaded_wall(of.entry.uid, body, face) {
+            return Some((face.clone(), Some(wall.cylinder)));
+        } else {
+            self.body_after(of.by, body)?
+        };
+        let found = find_face(kernel, was, face)?;
+        let cylinder = kernel.face_cylinder(was, &found).ok();
+        Some((found, cylinder))
     }
 
     fn face_before(&self, of: &ThreadOf<'_>, body: BodyUid, face: &FaceName) -> Option<FaceBefore> {
         let shape = self.measured_on(of, body)?;
         let kernel = self.kernel();
         let entry = of.entry;
+        // (On a body it was joined into too, mitcad#7420.)
+        let on = of.came.map_or(body, |came| came.from);
         if of.on_input {
             // A thread feature's face is on the body before the feature
             // (mitcad#433); the faces the feature made from it stand in its
             // place.
-            let before = self.body_before(entry.uid, body)?;
-            let found = find_face(kernel, before, face)?;
+            let (found, cylinder) = self.face_threaded(of, on, face)?;
             // (A cosmetic thread's undercut makes the groove's faces,
             // mitcad#3137, a cosmetic tapering thread its cone's,
             // mitcad#5137.)
@@ -1288,11 +2601,10 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
                 "thread_taper",
             ]
             .into_iter()
-            .any(|role| has_face(kernel, shape, &derived(entry, role, &found)));
+            .any(|role| has_face(kernel, shape, &derived(of.by, role, &found)));
             if !made {
                 return None;
             }
-            let cylinder = kernel.face_cylinder(before, &found).ok();
             Some((found, cylinder, None))
         } else {
             // A tapped hole makes its wall in the same step as the thread,
@@ -1301,15 +2613,40 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
             // with a recess too (mitcad#3137), or with a cosmetic tapering
             // thread's cone (mitcad#5137). Its thread faces stand in its
             // place, or the recess's or the cone's of a cosmetic thread.
-            let wall = self.threaded_wall(entry.uid, body, face)?;
+            // On another body that was joined to this one since, too
+            // (mitcad#7252).
+            let wall = self
+                .threaded_wall(entry.uid, on, face)
+                .or_else(|| self.joined_wall(of, body, face))?;
             let made = ["thread", "thread_undercut", "thread_taper"]
                 .into_iter()
-                .any(|role| has_face(kernel, shape, &derived(entry, role, face)));
+                .any(|role| has_face(kernel, shape, &derived(of.by, role, face)));
             if !made {
                 return None;
             }
             Some((face.clone(), Some(wall.cylinder), Some(wall.start_high)))
         }
+    }
+
+    fn joined_wall(
+        &self,
+        of: &ThreadOf<'_>,
+        body: BodyUid,
+        face: &FaceName,
+    ) -> Option<&ThreadedWall> {
+        let by = of.entry.uid;
+        let output = self.feature_result(by)?.output.as_deref()?;
+        let history = self.body_history(&of.steps);
+        let read = WallsBefore::default();
+        output
+            .threaded_walls
+            .iter()
+            .filter(|kept| kept.wall == *face)
+            .find(|kept| {
+                history
+                    .wall_joined_to(by, kept.body, face, &read)
+                    .contains(&body)
+            })
     }
 
     fn rebuilt_walls_json(
@@ -1511,6 +2848,27 @@ fn profile_diameters(of: &ThreadOf<'_>, data: &ThreadData, internal: bool) -> (f
     }
 }
 
+/// How far an end chamfer of the thread `of`, by its angle and its diameter
+/// when given, reaches along the face `cylinder` from its end.
+fn chamfer_depth(
+    of: &ThreadOf<'_>,
+    data: &ThreadData,
+    cylinder: &Cylinder,
+    (angle, diameter): (f64, Option<f64>),
+) -> f64 {
+    let diameter = |root: Option<f64>| {
+        diameter.unwrap_or_else(|| default_chamfer_diameter(data, cylinder.internal, root))
+    };
+    if of.modeled {
+        // From the chamfer's diameter at the end to the crest, which the cut
+        // profile leaves.
+        let (crest, root) = profile_diameters(of, data, cylinder.internal);
+        (crest - diameter(Some(root))).abs() / 2.0 / angle.tan()
+    } else {
+        (cylinder.radius - diameter(None) / 2.0).abs() / angle.tan()
+    }
+}
+
 /// Whether the diameters given a modelled thread leave more material than
 /// its size's basic profile (mitcad#6703): one of them larger on an external
 /// thread, smaller on an internal one.
@@ -1525,55 +2883,6 @@ fn adds_material(of: &ThreadOf<'_>, data: &ThreadData, internal: bool) -> bool {
             let more = if internal { basic - own } else { own - basic };
             more > crate::thread_mates::SAME_SIZE
         })
-}
-
-/// Where `copy`, a copy of `original`, is from it: the transforms of the
-/// copies around it, the outermost last (mitcad#6703); None when it is no
-/// copy of it or one of them kept no such element.
-fn copy_image<K: Kernel>(
-    doc: &Document<K>,
-    copy: &FaceName,
-    original: &FaceName,
-) -> Option<Transform> {
-    let mut image = Transform::IDENTITY;
-    let mut face = copy;
-    while let Some(inner) = copied(face) {
-        image = image.after(doc.copy_element(face.feature, &face.role)?.1);
-        if same_face(inner, original) {
-            return Some(image);
-        }
-        face = inner;
-    }
-    None
-}
-
-/// `copy`, `original` or a copy of it by its names without the pieces'
-/// numbers, with `original` as it is given, its piece's number too.
-fn over(copy: &FaceName, original: &FaceName) -> FaceName {
-    match copied(copy) {
-        Some(inner) if !same_face(copy, original) => {
-            let mut named = copy.clone();
-            named.key = Some(RoleKey::Face(Box::new(over(inner, original))));
-            named
-        }
-        _ => original.clone(),
-    }
-}
-
-/// A thread of the list moved by `image` onto the face `face` of `body`.
-fn moved_thread(
-    mut thread: Value,
-    body: BodyUid,
-    face: &FaceName,
-    image: &Transform,
-) -> Option<Value> {
-    for key in ["start", "end", "reach_start", "reach_end"] {
-        let point = serde_json::from_value::<[f64; 3]>(thread[key].clone()).ok()?;
-        thread[key] = json!(image.apply_point(point));
-    }
-    thread["body"] = json!(body);
-    thread["face"] = json!(face);
-    Some(thread)
 }
 
 /// A tapering thread's gauge plane (mitcad#4653): how far from where it
@@ -1652,7 +2961,11 @@ fn free_end_high<K: Kernel>(
 
 /// A face of a shape by its name, or the face a sketch change renamed, as
 /// the thread feature finds it (mitcad#272).
-fn find_face<K: Kernel>(kernel: &K, shape: &K::Shape, face: &FaceName) -> Option<FaceName> {
+pub(super) fn find_face<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    face: &FaceName,
+) -> Option<FaceName> {
     if kernel.count_faces(shape, face).ok()? > 0 {
         return Some(face.clone());
     }
@@ -1661,6 +2974,66 @@ fn find_face<K: Kernel>(kernel: &K, shape: &K::Shape, face: &FaceName) -> Option
 
 fn has_face<K: Kernel>(kernel: &K, shape: &K::Shape, face: &FaceName) -> bool {
     kernel.count_faces(shape, face).is_ok_and(|n| n > 0)
+}
+
+/// Whether a shape has the face `face` that the feature `by` threaded, or what
+/// the thread made of it.
+fn is_left<K: Kernel>(kernel: &K, shape: &K::Shape, by: FeatureUid, face: &FaceName) -> bool {
+    find_face(kernel, shape, face).is_some()
+        || ["thread", TAPER, "thread_undercut"]
+            .into_iter()
+            .any(|role| has_face(kernel, shape, &derived(by, role, face)))
+}
+
+/// `cylinder` with its axis where `moved` takes it, as large as it was.
+fn carried(cylinder: &Cylinder, moved: &Transform) -> Option<Cylinder> {
+    Some(Cylinder {
+        axis: Axis {
+            origin: moved.apply_point(cylinder.axis.origin),
+            direction: mitcad_vec3::unit(moved.apply_vector(cylinder.axis.direction))?,
+        },
+        ..*cylinder
+    })
+}
+
+/// Where the ends of the face `now` lie along the axis of `cylinder`, the
+/// lower first; None where the two are no one cylinder (mitcad#7420).
+fn places_on(cylinder: &Cylinder, now: &Cylinder) -> Option<(f64, f64)> {
+    use mitcad_vec3::{add_scaled, distance, dot, sub};
+    let axis = &cylinder.axis;
+    let place = |end: [f64; 3]| {
+        let along = dot(sub(end, axis.origin), axis.direction);
+        let foot = add_scaled(axis.origin, axis.direction, along);
+        (distance(end, foot) <= COAXIAL).then_some(along)
+    };
+    if (cylinder.radius - now.radius).abs() > thread_mates::SAME_SIZE {
+        return None;
+    }
+    let (one, other) = (place(now.axis.origin)?, place(axis_end(now))?);
+    Some((one.min(other), one.max(other)))
+}
+
+/// Whether the listed thread `own` runs along the middle of `thread`, another
+/// of its feature's, on one face of one body.
+fn covers(own: &Value, thread: &Value) -> bool {
+    use mitcad_vec3::distance;
+    let ends = |thread: &Value| {
+        let read = |key: &str| serde_json::from_value::<[f64; 3]>(thread[key].clone()).ok();
+        read("start").zip(read("end"))
+    };
+    if own["body"] != thread["body"] || own["face"] != thread["face"] {
+        return false;
+    }
+    match (ends(own), ends(thread)) {
+        (Some((start, end)), Some((from, to))) => {
+            let middle: [f64; 3] = std::array::from_fn(|i| (from[i] + to[i]) / 2.0);
+            let round = distance(start, middle) + distance(middle, end);
+            round - distance(start, end) <= 1e-6
+        }
+        // (One without a place says no more than the one that is there.)
+        (_, None) => true,
+        (None, Some(_)) => false,
+    }
 }
 
 /// `face` without the piece numbers of splits, its own and those of the
@@ -1768,7 +3141,7 @@ pub(super) fn groove_names(thread: FeatureUid, face: &FaceName) -> Vec<FaceName>
 }
 
 /// The face a face of one of the `roles` a thread made was made from.
-fn made_from<'a>(made: &'a FaceName, roles: &[&str]) -> Option<&'a FaceName> {
+pub(super) fn made_from<'a>(made: &'a FaceName, roles: &[&str]) -> Option<&'a FaceName> {
     match &made.key {
         Some(RoleKey::Face(face)) if roles.contains(&made.role.as_str()) => Some(face),
         _ => None,
@@ -1789,7 +3162,7 @@ fn coned_copy(cone: &FaceName) -> Option<FaceName> {
 
 /// [`coned_copy`] of any face a thread made, by its `roles`: a modelled
 /// thread's grooves too (mitcad#6703).
-fn copy_under(made: &FaceName, roles: &[&str]) -> Option<FaceName> {
+pub(super) fn copy_under(made: &FaceName, roles: &[&str]) -> Option<FaceName> {
     if let Some(inner) = copied(made) {
         let under = copy_under(inner, roles).or_else(|| made_from(inner, roles).cloned())?;
         let mut copy = made.clone();
@@ -1804,21 +3177,24 @@ fn copy_under(made: &FaceName, roles: &[&str]) -> Option<FaceName> {
 /// rigid motion's rounding.
 pub(super) const UNSCALED: f64 = 1e-9;
 
-/// The factor `copy`, a copy of `original`, is scaled by (mitcad#5684):
-/// that of each copy around it (a Size per Step's, a pattern's `scale`),
-/// multiplied ([`Document::copy_scale`], 1 for a copier that keeps no
-/// such element); None when `copy` is no copy of it.
-fn copy_factor<K: Kernel>(doc: &Document<K>, copy: &FaceName, original: &FaceName) -> Option<f64> {
-    let mut factor = 1.0;
-    let mut face = copy;
-    while let Some(inner) = copied(face) {
-        factor *= doc.copy_scale(face.feature, &face.role).unwrap_or(1.0);
-        if same_face(inner, original) {
-            return Some(factor);
-        }
-        face = inner;
+/// How far apart (mm) the length and the radius of a copy may lie from the
+/// original's for the same size (mitcad#6736).
+const SAME_SIZE: f64 = 1e-6;
+
+/// How the patterns and mirrors that `copies` name, outermost first, built
+/// the copy of the thread `of`'s face `original` ([`Document::copied_hole`],
+/// [`Document::copied_thread`]).
+fn copy_built<K: Kernel>(
+    doc: &Document<K>,
+    of: &ThreadOf<'_>,
+    copies: &[(FeatureUid, String)],
+    original: &FaceName,
+) -> CopiedHole {
+    if of.on_input {
+        doc.copied_thread(original, copies)
+    } else {
+        doc.copied_hole(of.entry.uid, copies)
     }
-    None
 }
 
 /// Whether the copies `copier` makes carry thread feature `thread`
@@ -1836,19 +3212,118 @@ pub(super) fn carries<K: Kernel>(
     )
 }
 
+/// The thread of the copy that `copies` name, outermost first, of face
+/// `original` of the thread `of`, as the copy was built:
+///
+/// - a tapped hole's with the values the patterns stepped for it or its row
+///   of a table pattern set (its length, its offset, a custom thread's
+///   size, mitcad#6736), as the copy's callout writes them;
+/// - of a copy scaled (a Size per Step's, a pattern's `scale`,
+///   mitcad#5684) at the size the copy takes, its factor that of each copy
+///   around the original multiplied ([`Document::copy_scale`], 1 for a
+///   copier that keeps no such element); where it was scaled whole its
+///   length and offset scaled too (mitcad#6730);
+/// - of a copy moved, turned or mirrored the original's.
+///
+/// None where no size is as small as the copy ([`ThreadOf::scaled`]).
+fn copy_as_built<'a, K: Kernel>(
+    doc: &Document<K>,
+    of: &ThreadOf<'a>,
+    copies: &[(FeatureUid, String)],
+    original: &FaceName,
+) -> Option<ThreadOf<'a>> {
+    let factor: f64 = copies
+        .iter()
+        .map(|(copier, role)| doc.copy_scale(*copier, role).unwrap_or(1.0))
+        .product();
+    let scaled = (factor - 1.0).abs() > UNSCALED;
+    if !scaled && !takes_values(of.entry) {
+        return Some(of.clone());
+    }
+    let built = copy_built(doc, of, copies, original);
+    let own = built
+        .values()
+        .and_then(|values| hole_thread(of.entry, values, of.reach, &of.steps))
+        .unwrap_or_else(|| of.clone());
+    if !scaled {
+        return Some(own);
+    }
+    let cone = derived(of.by, TAPER, original);
+    let history = doc.body_history(&of.steps);
+    let stretch = built.stretch(|| {
+        history
+            .made_axis(of.by, original)
+            .or_else(|| axis_of(doc, original, &cone))
+    });
+    own.scaled(factor, stretch.map_or(1.0, |(_, along)| along))
+}
+
+/// [`copy_as_built`] of the copy on `body`, with what the scales of the
+/// bodies it was on made of it since (mitcad#7249, [`ThreadOf::stretched`]);
+/// of the thread itself without any `copies`. None also where one of them
+/// left it not round.
+fn copy_thread<'a, K: Kernel>(
+    doc: &Document<K>,
+    of: &ThreadOf<'a>,
+    body: BodyUid,
+    copies: &[(FeatureUid, String)],
+    original: &FaceName,
+) -> Option<ThreadOf<'a>> {
+    let stretched = doc
+        .body_history(&of.steps)
+        .in_place(of.by, body, copies, original)?;
+    Some(ThreadOf {
+        stretched: Some(stretched),
+        ..copy_as_built(doc, of, copies, original)?
+    })
+}
+
+/// The direction of the axis of `face`, from what is left of it on
+/// whichever body has it, else from the cone `cone` cut into it.
+fn axis_of<K: Kernel>(doc: &Document<K>, face: &FaceName, cone: &FaceName) -> Option<[f64; 3]> {
+    let kernel = doc.kernel();
+    doc.bodies().into_iter().find_map(|body| {
+        let cylinder = kernel.face_cylinder(body.shape, face).ok();
+        cylinder
+            .map(|cylinder| cylinder.axis.direction)
+            .or_else(|| Some(taper_cone(kernel, body.shape, cone)?.axis))
+    })
+}
+
+/// The copy `face` as it was before the pattern or mirror that made it cut
+/// a tapering thread's cone into it on `body` (mitcad#6736). (Its name's
+/// pieces: see [`unsplit`].)
+fn cut_wall<K: Kernel>(doc: &Document<K>, body: BodyUid, face: &FaceName) -> Option<Cylinder> {
+    if let Some(wall) = doc.threaded_wall(face.feature, body, face) {
+        return Some(wall.cylinder);
+    }
+    let output = doc.feature_result(face.feature)?.output.as_deref()?;
+    let whole = unsplit(face);
+    output
+        .threaded_walls
+        .iter()
+        .find(|wall| wall.body == body && unsplit(&wall.wall) == whole)
+        .map(|wall| wall.cylinder)
+}
+
 /// The names a face `role` (an end chamfer's) of thread feature `thread`
 /// has on a copy of its face (mitcad#2537): the copy's own, which a
 /// pattern or mirror of the thread made repeating it there
 /// (`F7:thread_chamfer_low(F7:inst1(F2:side(c1)))`), or the copy of the
 /// original's, which a pattern or mirror of the body copied
 /// (`F7:inst1(F3:thread_chamfer_low(F2:side(c1)))`), and so on through
-/// copies of copies.
+/// copies of copies. `thread` may be on a copy itself, put there by hand or
+/// (a pattern or mirror) by the face's place (mitcad#6742): its faces there
+/// are its own (`F5:thread_chamfer_low(F4:inst1(F2:side(c1)))`).
 fn made_on_copy(thread: FeatureUid, role: &str, face: &FaceName) -> Vec<FaceName> {
     let own = |by: FeatureUid| FaceName::new(by, role, Some(RoleKey::Face(Box::new(face.clone()))));
     let Some(inner) = copied(face) else {
         return vec![own(thread)];
     };
     let mut names = vec![own(face.feature)];
+    if face.feature != thread {
+        names.push(own(thread));
+    }
     for name in made_on_copy(thread, role, inner) {
         let mut wrapped = face.clone();
         wrapped.key = Some(RoleKey::Face(Box::new(name)));
@@ -1857,15 +3332,31 @@ fn made_on_copy(thread: FeatureUid, role: &str, face: &FaceName) -> Vec<FaceName
     names
 }
 
-/// A face a thread feature made from a face it threads:
-/// `<feature>:<role>(<face>)`.
-fn derived(entry: &FeatureEntry, role: &str, face: &FaceName) -> FaceName {
-    FaceName::new(entry.uid, role, Some(RoleKey::Face(Box::new(face.clone()))))
+/// Whether two names name the same face or pieces of a split face that may
+/// be the same: only two different pieces are not.
+fn overlap(a: &FaceName, b: &FaceName) -> bool {
+    same_face(a, b) && (a.split == b.split || a.split.is_empty() || b.split.is_empty())
+}
+
+/// Whether a listed thread is on `face` of `body`.
+fn is_on(thread: &Value, body: BodyUid, face: &FaceName) -> bool {
+    let read = |key: &str| thread[key].as_str();
+    read("body").and_then(|b| b.parse::<BodyUid>().ok()) == Some(body)
+        && read("face")
+            .and_then(|f| f.parse::<FaceName>().ok())
+            .is_some_and(|listed| overlap(&listed, face))
+}
+
+/// A face that `feature` (a thread feature, a hole, a pattern that put a
+/// thread there) made from a face it threads: `<feature>:<role>(<face>)`.
+fn derived(feature: FeatureUid, role: &str, face: &FaceName) -> FaceName {
+    FaceName::new(feature, role, Some(RoleKey::Face(Box::new(face.clone()))))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::copied_faces::copiers;
 
     fn face(name: &str) -> FaceName {
         name.parse().unwrap()
@@ -1919,6 +3410,7 @@ mod tests {
             names("F6:inst1(F4:side(c1))"),
             [
                 "F6:thread_chamfer_low(F6:inst1(F4:side(c1)))",
+                "F5:thread_chamfer_low(F6:inst1(F4:side(c1)))",
                 "F6:inst1(F5:thread_chamfer_low(F4:side(c1)))",
             ]
         );
@@ -1926,7 +3418,9 @@ mod tests {
             names("F8:inst2(F6:inst1(F4:side(c1)))"),
             [
                 "F8:thread_chamfer_low(F8:inst2(F6:inst1(F4:side(c1))))",
+                "F5:thread_chamfer_low(F8:inst2(F6:inst1(F4:side(c1))))",
                 "F8:inst2(F6:thread_chamfer_low(F6:inst1(F4:side(c1))))",
+                "F8:inst2(F5:thread_chamfer_low(F6:inst1(F4:side(c1))))",
                 "F8:inst2(F6:inst1(F5:thread_chamfer_low(F4:side(c1))))",
             ]
         );

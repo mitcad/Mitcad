@@ -21,6 +21,14 @@
 #   4. View 4 selected, its last corner dragged near D snaps there and
 #      slides along its leg to (280, 130); its middle leg dragged near E
 #      moves across itself onto E (y 150), the jogs beside it following.
+#   5. Section Depth (mitcad#6983): view 2 selected, 10 in its panel's
+#      field; the depth line this puts on the parent dragged away from the
+#      cut makes it deeper; undone, it is 10 again.
+#   6. The square-to-edge snap (mitcad#6983): Section View with Cut Angled
+#      Section, its line started on the slot's side inclined at 73 degrees
+#      and moved away 1.5 degrees off square to it turns to 343 degrees,
+#      exactly square; with a third corner and that one clicked again the
+#      line ends, and a click places the view (view 5).
 # Each edit is the model's: the section's corners as dragged, nothing
 # refused.
 set Q '{"query":"drawing","drawing":"D1","geometry":false}'
@@ -137,5 +145,59 @@ expect-no-log '^Drawing command refused'
 expect-model-text ${Q} sheets.0.views.3.cut_line.corners '^\[(\[[^]]*\],){5}\[[^]]*\]\]$'
 expect-model-text ${Q} sheets.0.views.3.cut_line.corners.2.1 '^(150|149[.]9{6,}[0-9]*|150[.]0{6,}[0-9]*)$'
 expect-model-text ${Q} sheets.0.views.3.cut_line.corners.3.1 '^(150|149[.]9{6,}[0-9]*|150[.]0{6,}[0-9]*)$'
+
+# 5. The straight section's depth, by its field and by its line.
+mark
+click-logged '^Drawing view 2 at '
+wait-log '^Drawing view 2 selected$'
+wait-idle
+expect-model-text ${Q} sheets.0.views.1.depth '^null$'
+mark
+qt-type-now drawingViewDepth '10'
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":2)(?=.*"depth":10)'
+wait-log '^Drawing view 2 depth line 0 at '
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-model-text ${Q} sheets.0.views.1.depth '^10([.]0*)?$'
+mark
+drag-from '^Drawing view 2 depth line 0 at ' 20 30
+wait-log '^Drawing view 2 depth line 0 dragged to '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":2)(?=.*"depth":[{])(?=.*"leg":0)'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-model-text ${Q} sheets.0.views.1.depth '^(1[1-9]|[2-9][0-9])([.][0-9]*)?$'
+mark
+command edit.undo
+wait-log '^Drawing sheet drawn: 4 views'
+wait-idle
+expect-model-text ${Q} sheets.0.views.1.depth '^10([.]0*)?$'
+
+# 6. An angled section's leg square to an inclined edge.
+mark
+command drawing.section_view
+wait-log '^Drawing tool: Section View'
+wait-idle
+qt-choice drawingOption_cut 'Angled Section'
+wait-log '^Drawing option cut: angled$'
+wait-idle
+mark
+drawing-sheet-click 140.3 161
+wait-log '^Drawing point 1 at '
+drawing-sheet-click 197.8 144.6
+wait-log '^Drawing snap: section line at 343 degrees$'
+wait-log '^Drawing point 2 at '
+drawing-sheet-click 215 118
+wait-log '^Drawing point 3 at '
+expect-no-log '^Drawing placing view'
+drawing-sheet-click 215 118
+wait-log '^Drawing line ended: 3 corners on view 1$'
+wait-log '^Drawing placing view'
+drawing-sheet-click 330 250
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"type":"section")(?=.*"path")(?=.*"cut":"angled")(?=.*"parent":1)'
+wait-log '^Drawing sheet drawn: 5 views'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-model-text ${Q} sheets.0.views.4.cut '^"?angled"?$'
 expect-never 'Recompute failed'
 quit

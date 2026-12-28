@@ -27,6 +27,5 @@ wait-log '^Panel Measure result: [0-9]+ rows, (one line each|under their names: 
 wait-log '^Panel Measure inputs: none clipped$' 10
 expect-no-log '^Panel Measure inputs clipped: '
 expect-no-log '^Panel Measure result: .*; cut: (?!group )'
-screenshot '${MITCAD_TEST_WORK}/measure-system-text-size-${MITCAD_TEST_LAYOUT}.png'
 key Escape
 expect-log '^Command Measure cancelled$'

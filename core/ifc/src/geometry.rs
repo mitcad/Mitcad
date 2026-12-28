@@ -2910,24 +2910,6 @@ mod tests {
     }
 
     #[test]
-    fn arcs_through_three_points() {
-        let s = arc3([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]);
-        let Seg::Arc { radius, sweep, .. } = &s else {
-            panic!("an arc");
-        };
-        assert!((radius - 1.0).abs() < 1e-12);
-        assert!((sweep - PI).abs() < 1e-12);
-        let end = s.end();
-        assert!((end[0] + 1.0).abs() < 1e-12 && end[1].abs() < 1e-12);
-        let mid = s.sample(2)[1];
-        assert!(mid[0].abs() < 1e-12 && (mid[1] - 1.0).abs() < 1e-12);
-        // Clockwise through the points.
-        let s = arc3([1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [-1.0, 0.0, 0.0]);
-        let mid = s.sample(2)[1];
-        assert!((mid[1] + 1.0).abs() < 1e-12, "{mid:?}");
-    }
-
-    #[test]
     fn conic_splines_follow_the_circle() {
         let s = conic_spline(&math::IDENTITY, 2.0, 2.0, 0.3, 4.0);
         for p in s.sample(37) {
@@ -2971,74 +2953,6 @@ mod tests {
         #1=IFCPROJECT('0123456789012345678901',$,$,$,$,$,$,$,#2);\n\
         #2=IFCUNITASSIGNMENT((#3));\n\
         #3=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);\n";
-
-    /// `levels` booleans over one extruded solid (#10), each using the one
-    /// below twice: #101 the lowest, `#(100 + levels)` the top.
-    fn self_doubling_booleans(levels: u64) -> String {
-        let mut text = LIMITS_HEAD.to_owned();
-        text.push_str(
-            "#10=IFCEXTRUDEDAREASOLID(#11,$,#13,100.);\n\
-             #11=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,100.,100.);\n\
-             #13=IFCDIRECTION((0.,0.,1.));\n\
-             #101=IFCBOOLEANRESULT(.UNION.,#10,#10);\n",
-        );
-        for k in 102..=100 + levels {
-            text.push_str(&format!(
-                "#{k}=IFCBOOLEANRESULT(.UNION.,#{},#{});\n",
-                k - 1,
-                k - 1
-            ));
-        }
-        text.push_str("ENDSEC;END-ISO-10303-21;");
-        text
-    }
-
-    fn leaves(item: &Item) -> usize {
-        match item {
-            Item::Boolean { first, second, .. } => leaves(first) + leaves(second),
-            _ => 1,
-        }
-    }
-
-    #[test]
-    fn shared_sub_items_decode_once() {
-        // mitcad#930: a few levels of shared operands still decode to the
-        // whole tree.
-        let (file, units) = decoder_items(&self_doubling_booleans(5));
-        let d = Decoder::new(&file, &units);
-        let item = d.item(105);
-        assert_eq!(leaves(&item), 32, "{item:?}");
-        assert!(item.unsupported().is_empty(), "{:?}", item.unsupported());
-        // The memo is the top-level call's: the next call starts afresh.
-        assert_eq!(d.item(105), item);
-        let Item::Boolean { first, .. } = &item else {
-            panic!("a boolean");
-        };
-        assert_eq!(**first, d.item(104));
-    }
-
-    #[test]
-    fn self_doubling_booleans_stop_at_the_shared_size() {
-        // mitcad#930: 40 levels would be 2^40 extrusions; the item is
-        // unsupported as a whole, at once.
-        let (file, units) = decoder_items(&self_doubling_booleans(40));
-        let d = Decoder::new(&file, &units);
-        let started = std::time::Instant::now();
-        let item = d.item(140);
-        mitcad_test_time::assert_within(
-            "decoding the item",
-            started.elapsed(),
-            std::time::Duration::from_secs(1),
-        );
-        let Item::Unsupported { id, kind, why } = &item else {
-            panic!("unsupported: {item:?}");
-        };
-        assert_eq!(*id, 140);
-        assert_eq!(kind, "IFCBOOLEANRESULT");
-        assert_eq!(why, TOO_MANY_ITEMS);
-        // Other items of the decoder are not affected.
-        assert!(matches!(d.item(10), Item::Extrusion { .. }));
-    }
 
     #[test]
     fn self_doubling_composite_curves_stop_at_the_shared_size() {

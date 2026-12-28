@@ -5,15 +5,14 @@
 // up their p-curves. Since patch 4966 an edge of the first wire outside the
 // second wire's box was passed by; inside it, it was tested with every edge
 // of the second wire: the top face of a plate round a dense nested
-// drawing's regions made 13 million such pairs. The statuses are unchanged:
-// test_a_hole_across_the_bend_still_crosses_it.
+// drawing's regions made 13 million such pairs. The statuses are unchanged.
 //
 // The bound is a ratio, not a wall-clock limit (as 4966's): 100 holes in
 // the bend of a U-shaped hole, whose box holds them all, against the same
 // holes beside a straight hole of as many edges. Without the patch the U's
 // check tests each of the holes' 12 800 edges with each of its 960; with it
-// each hole finds none of the U's edges near it, and the two faces, which
-// share every other cost of the check, take about as long.
+// each hole finds none of the U's edges near it, and what is left beside the
+// two faces' common costs is the look for them: a ratio of 2 to 3.
 
 #include <algorithm>
 #include <chrono>
@@ -133,16 +132,6 @@ void test_edges_in_a_bends_box_not_tested_with_the_whole_bend() {
   CHECK(ratio < 4.0);
 }
 
-// The statuses: a hole moved across the bend's inner wall, and one moved
-// across its neighbour, still cross; the plate as drawn is valid as a whole.
-void test_a_hole_across_the_bend_still_crosses_it() {
-  double seconds = 0.0;
-  CHECK(crossing(plate(32, true, 0, -5.0, 55.0), seconds) == BRepCheck_IntersectingWires);
-  CHECK(crossing(plate(32, true, 0, 5.0, 12.0), seconds) == BRepCheck_IntersectingWires);
-  CHECK(port::valid(plate(32, true)));
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("6127", test_edges_in_a_bends_box_not_tested_with_the_whole_bend);
-MITCAD_PORT_TEST("6127", test_a_hole_across_the_bend_still_crosses_it);

@@ -8,9 +8,8 @@
 // per frame: a client that sends poses faster than the view draws never
 // builds a backlog of camera updates. The numbers say what happened to
 // each pose: its own (`submit`), the last one a frame applied (`applied`)
-// and how many were replaced (`coalesced`). Pure, without Qt or OCCT, so
-// that a unit test feeds it poses faster than frames (app/tests/
-// latest_pose.cpp); OcctViewer keeps one per view (view/CameraMotionView.cpp).
+// and how many were replaced (`coalesced`). Pure, without Qt or OCCT;
+// OcctViewer keeps one per view (view/CameraMotionView.cpp).
 
 #include <cstdint>
 #include <optional>

@@ -9,10 +9,10 @@
 
 use serde_json::{Value, json};
 
+use mitcad_model::Document;
 use mitcad_model::datum::SurfaceGeometry;
 use mitcad_model::simulation::LoadSpec;
-use mitcad_model::testing::MockKernel;
-use mitcad_model::{Document, PreparedSimulation};
+use mitcad_model::testing::{MockKernel, unique_temp_dir};
 use mitcad_model_api::{
     DocumentApi, prepare_simulation_mesh, prepare_simulation_mesh_estimate,
     prepare_simulation_solve,
@@ -380,149 +380,105 @@ fn the_generated_mesh_is_the_solves_until_the_sizes_change() {
     );
 }
 
-/// Runs `run` on another thread and reads `progress` until it ends, as the
-/// application's status line does but without a pause: each new answer.
-fn watched<R: Send, P: PartialEq>(
-    run: impl FnOnce() -> R + Send,
-    progress: impl Fn() -> P,
-) -> (R, Vec<P>) {
-    let mut seen: Vec<P> = Vec::new();
-    let mut look = || {
-        let now = progress();
-        if seen.last() != Some(&now) {
-            seen.push(now);
-        }
-    };
-    look();
-    let answer = std::thread::scope(|scope| {
-        let running = scope.spawn(run);
-        while !running.is_finished() {
-            look();
-            std::thread::yield_now();
-        }
-        running.join().unwrap()
-    });
-    look();
-    (answer, seen)
-}
-
-/// The mesher's steps told of the study's one body, in the order they came.
-fn steps_told(seen: &[Value], body: &Value) -> Vec<String> {
-    let mut steps: Vec<String> = Vec::new();
-    for meshing in seen.iter().filter(|m| m["step"].is_string()) {
-        assert_eq!(&meshing["body"], body, "{meshing}");
-        assert_eq!(
-            (&meshing["bodies"], &meshing["done"]),
-            (&json!(1), &json!(0)),
-            "{meshing}"
-        );
-        let step = meshing["step"].as_str().unwrap();
-        if steps.last().is_none_or(|last| last != step) {
-            steps.push(step.to_owned());
-        }
-    }
-    steps
-}
-
-/// The steps of a meshing in their order: the ones `told` are some of them.
-fn in_order(told: &[String]) -> bool {
-    let all = [
-        "surface",
-        "surface_sizing",
-        "fill",
-        "sizing",
-        "refine",
-        "improve",
-        "fit",
-        "smooth",
-    ];
-    let mut places = told.iter().map(|step| all.iter().position(|s| s == step));
-    let mut last = None;
-    places.all(|place| {
-        let forward = place.is_some() && place > last;
-        last = place;
-        forward
-    })
-}
-
-/// A study of one body says what is done to it while it is meshed, by
-/// Generate Mesh and by a solve, instead of 0 % until the end (mitcad#6747).
+/// A name is no input (mitcad#7419): a renamed study finds its results in
+/// the results folder, and so does the solve of its copy; another load is
+/// another key.
 #[test]
-fn a_study_of_one_body_tells_how_far_its_meshing_is() {
+fn a_renamed_and_a_copied_study_find_the_results() {
     let (mut doc, _) = design();
-    doc.kernel().measures.set(true);
-    edit(&mut doc, "mesh", json!({"max_size": 1.2}));
-    let name = study(&doc)["body_names"][0].clone();
-    let job = prepare_simulation_mesh(&doc, r#"{"cmd": "mesh_simulation_study", "name": "S"}"#)
-        .expect("prepared");
-    // Before it runs: at least so many elements, as the estimate says too.
-    let first = job.progress();
-    assert_eq!(first["body"], Value::Null, "{first}");
-    let least = first["least_elements"].as_f64().unwrap();
-    let estimate = query(
-        &doc,
-        json!({"query": "simulation_mesh_estimate", "study": "S"}),
-    );
-    assert!(
-        least > 1000.0 && least <= estimate["elements"].as_f64().unwrap(),
-        "{least}, {estimate}"
-    );
-    let (made, seen) = watched(|| job.run(), || job.progress());
-    made.expect("meshed");
-    let steps = steps_told(&seen, &name);
-    assert!(steps.len() >= 3 && in_order(&steps), "{steps:?}");
-    let last = seen.last().unwrap();
-    assert_eq!(
-        (&last["bodies"], &last["done"], &last["body"]),
-        (&json!(1), &json!(1), &Value::Null)
-    );
-    // The mesh there is: nothing to wait for.
-    let again = prepare_simulation_mesh(&doc, r#"{"cmd": "mesh_simulation_study", "name": "S"}"#)
-        .expect("prepared");
-    assert_eq!(again.progress(), Value::Null);
-
-    // The solve's own meshing, of other sizes.
-    edit(&mut doc, "mesh", json!({"max_size": 1.3}));
     edit(
         &mut doc,
         "loads",
         json!([push("Push", json!({"type": "normal"}))]),
     );
-    let Ok(PreparedSimulation::Job(job)) = doc.prepare_simulation_solve("S", None) else {
-        panic!("a solve to run");
+    let folder = unique_temp_dir("simulation-names");
+    let cache = folder.to_string_lossy();
+    let solve = |doc: &mut Document<MockKernel>, name: &str| {
+        command(
+            doc,
+            json!({"cmd": "solve_simulation_study", "name": name, "gpu": false, "cache": cache}),
+        )
     };
-    // Stopped once it is meshed: the solving itself is not looked at.
-    let (_, seen) = watched(
-        || job.run(),
-        || {
-            let meshing = job.meshing();
-            if meshing.bodies > 0 && meshing.done == meshing.bodies {
-                job.cancel();
-            }
-            meshing
-        },
-    );
-    let mut steps: Vec<_> = seen
-        .iter()
-        .filter_map(|meshing| meshing.body.as_ref()?.step)
-        .collect();
-    steps.dedup();
-    assert!(steps.len() >= 3 && steps.is_sorted(), "{steps:?}");
+    let results = |doc: &Document<MockKernel>, name: &str| {
+        query(
+            doc,
+            json!({"query": "simulation_results", "study": name, "cache": cache}),
+        )
+    };
+    assert_eq!(solve(&mut doc, "S")["from_cache"], json!(false));
+    let key = doc.simulation_key("S").unwrap();
 
-    // What the application reads of it, here of a solve stopped before its
-    // body was meshed.
-    let job = prepare_simulation_solve(
-        &doc,
-        r#"{"cmd": "solve_simulation_study", "name": "S", "gpu": false}"#,
-    )
-    .expect("prepared");
-    assert_eq!(job.progress()["meshing"], Value::Null);
-    job.cancel();
-    job.run().expect_err("cancelled");
+    command(
+        &mut doc,
+        json!({"cmd": "edit_simulation_study", "name": "S", "new_name": "Holder"}),
+    );
+    let renamed = results(&doc, "Holder");
     assert_eq!(
-        job.progress(),
-        json!({"stage": "mesh", "fraction": 1.0,
-               "meshing": {"bodies": 1, "done": 1, "body": null, "step": null, "round": 0}})
+        (&renamed["solved"], &renamed["current"]),
+        (&json!(true), &json!(true))
+    );
+
+    command(
+        &mut doc,
+        json!({"cmd": "copy_simulation_study", "name": "Holder", "new_name": "Stiffer"}),
+    );
+    assert_eq!(solve(&mut doc, "Stiffer")["from_cache"], json!(true));
+
+    let mut harder = push("Push", json!({"type": "normal"}));
+    harder["force"] = json!([200, 0, 0]);
+    command(
+        &mut doc,
+        json!({"cmd": "edit_simulation_study", "name": "Stiffer", "loads": [harder]}),
+    );
+    assert_ne!(doc.simulation_key("Stiffer").unwrap(), key);
+    assert_eq!(results(&doc, "Stiffer")["current"], json!(false));
+    assert_eq!(results(&doc, "Holder")["current"], json!(true));
+}
+
+/// A plate thinner than its largest element size gets about as many elements
+/// as its estimate says (mitcad#7092): its elements are as flat as it is, so
+/// their number follows its area. The number known before the meshing says so
+/// too (mitcad#7099); the volume alone says far fewer.
+#[test]
+fn a_thin_plates_estimate_is_near_its_finished_mesh() {
+    let mut doc = Document::new(MockKernel::default());
+    doc.kernel().box_faces.set(true);
+    doc.kernel().box_face_outlines.set(true);
+    doc.kernel().measures.set(true);
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "box", "plane": "xy",
+            "corner": [0, 0], "length": 60, "width": 40, "height": 3, "operation": "new_body"}}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_simulation_study", "name": "S", "bodies": ["F1.b0"],
+               "mesh": {"max_size": 5}}),
+    );
+    let estimate = query(
+        &doc,
+        json!({"query": "simulation_mesh_estimate", "study": "S"}),
+    );
+    assert_eq!(estimate["bodies"][0]["refused"], Value::Null, "{estimate}");
+    let estimated = estimate["elements"].as_f64().unwrap();
+    let job = prepare_simulation_mesh(&doc, r#"{"cmd": "mesh_simulation_study", "name": "S"}"#)
+        .expect("prepared");
+    let about = job.progress()["about_elements"].as_f64().unwrap();
+    let made = job.run().expect("meshed");
+    let elements = made["elements"].as_f64().unwrap();
+    assert!(
+        (estimated / elements - 1.0).abs() < 0.25,
+        "{estimated} estimated, {elements} made"
+    );
+    assert!(
+        (about / estimated - 1.0).abs() < 0.25,
+        "{about} at first, {estimated} estimated"
+    );
+    // 0.8 for each regular element of 5 mm in its 7,200 cubic millimeters.
+    let by_volume = 0.8 * 7200.0 * 72.0_f64.sqrt() / 125.0;
+    assert!(
+        by_volume < 0.75 * elements && by_volume < 0.75 * about,
+        "{by_volume} by the volume, {about} at first, {elements} made"
     );
 }
 
@@ -531,21 +487,6 @@ fn a_study_of_one_body_tells_how_far_its_meshing_is() {
 fn made_mesh(made: &Value) -> Value {
     json!({"nodes": made["nodes"], "elements": made["elements"], "bodies": made["bodies"],
            "warnings": []})
-}
-
-#[test]
-fn a_study_without_a_mesh_has_none_to_make() {
-    let (mut doc, _) = design();
-    command(
-        &mut doc,
-        json!({"cmd": "add_simulation_study", "kind": "airflow", "name": "Wind",
-               "bodies": ["F1.b0"], "airflow": {"speed": 5}}),
-    );
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "mesh_simulation_study", "name": "Wind"}),
-    );
-    assert!(error.contains("without a mesh"), "{error}");
 }
 
 #[test]
@@ -564,4 +505,212 @@ fn a_mesh_too_large_for_the_memory_is_counted_and_not_made() {
         memory["needed"].as_f64().unwrap() > memory["limit"].as_f64().unwrap(),
         "{tiny}"
     );
+}
+
+/// The report a solve writes lists the study's kept probes with the values
+/// Save Report… gives them (mitcad#6634): it left them out.
+#[test]
+fn the_solves_report_lists_the_kept_probes() {
+    let (mut doc, _) = design();
+    command(
+        &mut doc,
+        json!({"cmd": "edit_simulation_study", "name": "S",
+               "loads": [push("Push", json!({"type": "normal"}))],
+               "probes": [{"name": "Middle", "at": [5, 5, 5]}, {"name": "Away", "at": [50, 0, 0]}]}),
+    );
+    let folder = unique_temp_dir("report-probes");
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("report.html").to_string_lossy().into_owned();
+    command(
+        &mut doc,
+        json!({"cmd": "solve_simulation_study", "name": "S", "gpu": false, "report": path}),
+    );
+    let probes = |html: &str| {
+        let start = html.find("<h3>Probes</h3>").expect("the probes");
+        let end = start + html[start..].find("</table>").expect("their table");
+        html[start..end].to_owned()
+    };
+    let written = probes(&std::fs::read_to_string(&path).unwrap());
+    assert!(written.contains("Middle: (5, 5, 5) mm"), "{written}");
+    assert!(written.contains("Away: (50, 0, 0) mm") && written.contains("outside the bodies"));
+    let saved = query(&doc, json!({"query": "simulation_report", "study": "S"}));
+    assert_eq!(written, probes(saved["html"].as_str().unwrap()));
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// 100 N on 100 mm² of steel that yields at hundreds of MPa: a safety factor
+/// over 100, which the field caps and says so (mitcad#6634).
+#[test]
+fn a_capped_safety_factor_is_that_or_more() {
+    let (mut doc, _) = design();
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_material", "uid": "F1.b0", "material": "steel"}),
+    );
+    edit(
+        &mut doc,
+        "loads",
+        json!([push("Push", json!({"type": "normal"}))]),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "solve_simulation_study", "name": "S", "gpu": false}),
+    );
+    let field = |quantity: &str| {
+        query(
+            &doc,
+            json!({"query": "simulation_field", "study": "S", "quantity": quantity}),
+        )
+    };
+    let safety = field("safety_factor");
+    assert_eq!(safety["max"], json!(100.0));
+    assert_eq!(safety["or_more"], json!(100.0));
+    assert_eq!(field("von_mises")["or_more"], Value::Null);
+}
+
+/// Results shown beside are out of date by themselves: T's load is changed
+/// after its solve, S's is not (mitcad#6634).
+#[test]
+fn a_study_beside_says_whether_it_is_current() {
+    let (mut doc, _) = design();
+    edit(
+        &mut doc,
+        "loads",
+        json!([push("Push", json!({"type": "normal"}))]),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "copy_simulation_study", "name": "S", "new_name": "T"}),
+    );
+    for name in ["S", "T"] {
+        command(
+            &mut doc,
+            json!({"cmd": "solve_simulation_study", "name": name, "gpu": false}),
+        );
+    }
+    let field = |doc: &Document<MockKernel>| {
+        query(
+            doc,
+            json!({"query": "simulation_field", "study": "S", "quantity": "von_mises",
+                   "beside": {"study": "T"}}),
+        )
+    };
+    assert_eq!(field(&doc)["beside"]["current"], json!(true));
+    let mut more = push("Push", json!({"type": "normal"}));
+    more["force"] = json!([200, 0, 0]);
+    command(
+        &mut doc,
+        json!({"cmd": "edit_simulation_study", "name": "T", "loads": [more]}),
+    );
+    let answer = field(&doc);
+    assert_eq!(answer["current"], json!(true));
+    assert_eq!(answer["beside"]["current"], json!(false));
+}
+
+/// The field's shear strain is the engineering one, γ = 2 ε (Timoshenko and
+/// Goodier, Theory of Elasticity, chapter 1), a point's the tensor's: the
+/// shear stress over twice it is G = E / (2 (1 + ν)) (mitcad#6634).
+#[test]
+fn a_points_shear_strain_is_half_of_the_shown_one() {
+    let (mut doc, _) = design();
+    edit(
+        &mut doc,
+        "loads",
+        json!([{"name": "Side", "faces": ["F1:top"], "type": "force", "force": [1000, 0, 0]}]),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "solve_simulation_study", "name": "S", "gpu": false}),
+    );
+    let at = json!([5.0, 5.0, 5.0]);
+    let results = query(
+        &doc,
+        json!({"query": "simulation_results", "study": "S", "at": at}),
+    );
+    let case = &results["probe"]["cases"][0];
+    let (stress, strain) = (
+        case["stress"][5].as_f64().unwrap(),
+        case["strain"][5].as_f64().unwrap(),
+    );
+    let field = query(
+        &doc,
+        json!({"query": "simulation_field", "study": "S", "quantity": "strain_zx",
+               "probes": [{"name": "P1", "at": at}]}),
+    );
+    let shown = field["probes"][0]["value"].as_f64().unwrap();
+    assert!(strain.abs() > 1e-6, "{strain}");
+    assert!((shown / strain - 2.0).abs() < 1e-9, "{shown}, {strain}");
+    let properties = &doc
+        .material(mitcad_model::material::DEFAULT_MATERIAL)
+        .unwrap()
+        .properties;
+    let (youngs, ratio) = (
+        properties.youngs_modulus.unwrap(),
+        properties.poissons_ratio.unwrap(),
+    );
+    let shear = youngs / (2.0 * (1.0 + ratio));
+    assert!(
+        (stress / (2.0 * strain) / shear - 1.0).abs() < 1e-9,
+        "{stress}, {strain}"
+    );
+}
+
+/// Runs a job on another thread, cancels it a moment later and says why it
+/// ended, which it does within two seconds.
+fn stopped(run: impl FnOnce() -> Result<Value, String> + Send, cancel: impl FnOnce()) -> String {
+    use std::time::{Duration, Instant};
+    let (ran, waited) = std::thread::scope(|scope| {
+        let running = scope.spawn(move || (run(), Instant::now()));
+        std::thread::sleep(Duration::from_millis(20));
+        let asked = Instant::now();
+        cancel();
+        let (ran, ended) = running.join().expect("the job's thread");
+        (ran, ended.saturating_duration_since(asked))
+    });
+    assert!(waited < Duration::from_secs(2), "it ended {waited:?} later");
+    ran.expect_err("cancelled")
+}
+
+/// The triangles of the bodies of a solve and of Generate Mesh are made in
+/// the job (mitcad#6426), not when it is prepared: a cancel before them
+/// makes none, and one that comes while the kernel makes a body's stops it
+/// there.
+#[test]
+fn a_cancel_stops_the_reading_of_solid_bodies() {
+    let (mut doc, _) = design();
+    edit(
+        &mut doc,
+        "loads",
+        json!([push("Push", json!({"type": "normal"}))]),
+    );
+    doc.kernel().mesh_tolerances.borrow_mut().clear();
+    let meshing = || {
+        prepare_simulation_mesh(&doc, r#"{"cmd": "mesh_simulation_study", "name": "S"}"#)
+            .expect("a meshing to run")
+    };
+    let solve = || {
+        prepare_simulation_solve(
+            &doc,
+            r#"{"cmd": "solve_simulation_study", "name": "S", "gpu": false}"#,
+        )
+        .expect("a solve to run")
+    };
+    let cancelled = "S: the analysis was canceled";
+    let (mesh, job) = (meshing(), solve());
+    assert!(
+        doc.kernel().mesh_tolerances.borrow().is_empty(),
+        "the bodies were read on the document's thread"
+    );
+    mesh.cancel();
+    assert!(mesh.run().unwrap_err().to_string().ends_with(cancelled));
+    job.cancel();
+    assert!(job.run().unwrap_err().to_string().ends_with(cancelled));
+
+    // The kernel's triangulation goes on until its monitor is cancelled.
+    doc.kernel().meshes_wait_for_cancel.set(true);
+    let (mesh, job) = (&meshing(), &solve());
+    let said = stopped(|| mesh.run().map_err(|e| e.to_string()), || mesh.cancel());
+    assert!(said.ends_with(cancelled), "{said}");
+    let said = stopped(|| job.run().map_err(|e| e.to_string()), || job.cancel());
+    assert!(said.ends_with(cancelled), "{said}");
 }

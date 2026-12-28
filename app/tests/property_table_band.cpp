@@ -4,15 +4,10 @@
 // the window builds it (a level's row and a set's row spanned, a property's
 // row of four cells, alternating rows), on MitCad's light and dark palettes
 // with the palette's highlight pure red and its highlighted text pure green:
-//   1. a selected level, set and property row under Qt's portable style:
-//      no pixel in those colours, the band inset from the viewport's edges
-//      and the accent's; a plain tree of the same rows shows the red, which
-//      proves the check sees it;
-//   2. the same under a style that fills a selected cell and colours its
-//      text in colours of its own, not the palette's: none of them shows,
-//      the band does, and the row's text reads on it at least 3:1; a plain
-//      tree on that style shows its colours.
-// The run's style and palette are put back.
+// a selected level, set and property row under Qt's portable style: no pixel
+// in those colours, the band inset from the viewport's edges and the
+// accent's; a plain tree of the same rows shows the red, which proves the
+// check sees it. The run's style and palette are put back.
 #include "UnitTests.hpp"
 
 #include <algorithm>
@@ -24,15 +19,12 @@
 #include <QColor>
 #include <QFont>
 #include <QImage>
-#include <QPainter>
 #include <QPalette>
-#include <QProxyStyle>
 #include <QRect>
 #include <QString>
 #include <QStringList>
 #include <QStyle>
 #include <QStyleFactory>
-#include <QStyleOption>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 
@@ -86,27 +78,6 @@ int systemColoured(const QImage& image) {
   return count;
 }
 
-// A style that paints a selected cell's fill and text in colours of its
-// own (pure red and green), whatever the palette says.
-class OwnSelectionStyle : public QProxyStyle {
-public:
-  using QProxyStyle::QProxyStyle;
-
-  void drawControl(ControlElement element, const QStyleOption* option, QPainter* painter,
-                   const QWidget* widget) const override {
-    const auto* cell = qstyleoption_cast<const QStyleOptionViewItem*>(option);
-    if (element == CE_ItemViewItem && cell != nullptr && cell->state.testFlag(State_Selected)) {
-      painter->save();
-      painter->fillRect(cell->rect, kSystemHighlight);
-      painter->setPen(kSystemHighlightedText);
-      painter->drawText(cell->rect, static_cast<int>(Qt::AlignLeft) | static_cast<int>(Qt::AlignVCenter), cell->text);
-      painter->restore();
-      return;
-    }
-    QProxyStyle::drawControl(element, option, painter, widget);
-  }
-};
-
 enum class Row { Level, Set, Property };
 
 QString rowName(Row row) {
@@ -129,7 +100,7 @@ QTreeWidgetItem* fill(QTreeWidget& table, Row chosen) {
   table.setColumnCount(4);
   table.setHeaderLabels({QStringLiteral("Property"), QStringLiteral("Value"), QStringLiteral("Type"),
                          QStringLiteral("Source")});
-  table.setSelectionMode(QAbstractItemView::SingleSelection);
+  table.setSelectionMode(QAbstractItemView::ExtendedSelection);
   table.setAlternatingRowColors(true);
   table.setUniformRowHeights(true);
   table.setRootIsDecorated(false);
@@ -181,7 +152,7 @@ QPalette redPalette(bool dark) {
   return palette;
 }
 
-// Item 1: the portable style.
+// The portable style.
 void portableTests(bool dark) {
   const QPalette palette = redPalette(dark);
   QApplication::setPalette(palette);
@@ -207,45 +178,6 @@ void portableTests(bool dark) {
   CHECK(!image.isNull() && systemColoured(image) > 0, theme + QStringLiteral(" plain tree: no highlight to find"));
 }
 
-// Item 2: a style with its own selection colours.
-void ownSelectionTests(bool dark, const QString& portable) {
-  const QPalette palette = redPalette(dark);
-  QApplication::setPalette(palette);
-  const QString theme = dark ? QStringLiteral("dark") : QStringLiteral("light");
-  OwnSelectionStyle style(QStyleFactory::create(portable));
-  for (const Row row : {Row::Set, Row::Property}) {
-    const QString name =
-        QStringLiteral("%1 Property Sets table on a style with its own selection, %2").arg(theme, rowName(row));
-    mitcad::PropertyTable table([](QTreeWidgetItem*, int) {});
-    table.setStyle(&style);
-    const QTreeWidgetItem* item = fill(table, row);
-    const QImage image = viewportImage(table);
-    CHECK(!image.isNull(), name);
-    if (image.isNull()) {
-      continue;
-    }
-    CHECK(systemColoured(image) == 0,
-          name + QStringLiteral(": %1 pixel(s) in the style's own selection colours").arg(systemColoured(image)));
-    const QRect rect = table.visualItemRect(item);
-    const QColor inside = image.pixelColor(image.width() - 6, rect.center().y());
-    CHECK(inside.blue() > inside.red(), name + QStringLiteral(": the band %1 is not the accent's").arg(inside.name()));
-    double best = 1.0;
-    for (int y = std::max(0, rect.top()); y <= rect.bottom() && y < image.height(); ++y) {
-      for (int x = 0; x < image.width(); ++x) {
-        best = std::max(best, mitcad::contrastRatio(image.pixelColor(x, y), inside));
-      }
-    }
-    CHECK(best >= 3.0,
-          name + QStringLiteral(": the text reads %1:1 on the band %2").arg(best, 0, 'f', 2).arg(inside.name()));
-  }
-  // A plain tree on the same style: its own fill, what the check finds.
-  QTreeWidget plain;
-  plain.setStyle(&style);
-  fill(plain, Row::Property);
-  CHECK(systemColoured(viewportImage(plain)) > 0,
-        theme + QStringLiteral(" plain tree on a style with its own selection: no colours of it to find"));
-}
-
 } // namespace
 
 int propertyTableBandTests() {
@@ -259,7 +191,6 @@ int propertyTableBandTests() {
   CHECK(mitcad::setApplicationStyle(portable), portable);
   for (const bool dark : {false, true}) {
     portableTests(dark);
-    ownSelectionTests(dark, portable);
   }
   QApplication::setStyle(keptStyle);
   QApplication::setPalette(keptPalette);

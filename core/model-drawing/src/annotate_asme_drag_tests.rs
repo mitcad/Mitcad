@@ -127,8 +127,17 @@ fn an_asme_value_past_its_line_s_end_is_dragged_from_where_it_is() {
     for h in [DIMENSION_TEXT, 5.0] {
         let f = frame(&map, Standard::Asme, h);
         let (d, seen) = dimension(Along::Horizontal, [0.0, 0.0], [6.0, 0.0]);
-        let at = text_at(&laid(&d, &seen, &f, &words("6.25")));
+        let g = laid(&d, &seen, &f, &words("6.25"));
+        let at = text_at(&g);
         assert!(at[0] > 106.0 + ARROW_LENGTH, "{at:?}");
+        // Written horizontal.
+        assert!(
+            g.items
+                .iter()
+                .all(|i| !matches!(i, Item::Text { angle, .. } if *angle != 0.0)),
+            "{:?}",
+            g.items
+        );
         drags_from_where_it_is(&d, &seen, &f, [5.0, 0.0]);
         drags_from_where_it_is(&d, &seen, &f, [-5.0, 0.0]);
     }

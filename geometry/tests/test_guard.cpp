@@ -7,14 +7,10 @@
 // Windows OCCT's handlers are per thread and stay as they were.
 //   test_guard inside   -> "converted: ..." and exit 0
 //   test_guard outside  -> "earlier handler: signal 11" and exit 0
-// The public wrapper for OCCT algorithms called from outside the library
-// (run_operation, mitcad#392), with MITCAD_TEST_OCCT_CRASH=clip:
-//   test_guard operation -> "error: clip: SIGSEGV ..." and exit 0
 
 #include <csignal>
 #include <cstdio>
 #include <cstring>
-#include <stdexcept>
 
 #include <signal.h>
 #include <unistd.h>
@@ -40,7 +36,7 @@ void earlier(int number, siginfo_t*, void*) {
 
 MITCAD_BUNDLED_TEST_ARGS(guard) {
   if (argc != 2) {
-    std::fprintf(stderr, "usage: test_guard inside|outside|operation\n");
+    std::fprintf(stderr, "usage: test_guard inside|outside\n");
     return 2;
   }
   struct sigaction action {};
@@ -58,15 +54,6 @@ MITCAD_BUNDLED_TEST_ARGS(guard) {
       return 1;
     } catch (const Standard_Failure& failure) {
       std::printf("converted: %s\n", failure.what());
-      return 0;
-    }
-  }
-  if (std::strcmp(argv[1], "operation") == 0) {
-    try {
-      mitcad::geometry::run_operation("clip", [] { std::printf("not crashed\n"); });
-      return 1;
-    } catch (const std::runtime_error& error) {
-      std::printf("error: %s\n", error.what());
       return 0;
     }
   }

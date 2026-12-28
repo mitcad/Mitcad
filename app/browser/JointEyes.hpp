@@ -2,7 +2,7 @@
 #pragma once
 // The eyes of joint rows and of Joints folders in the Browser (mitcad#4351,
 // GitHub mitcad/Mitcad#1497): the model commands a click on one runs, as one
-// undo step. Plain Qt Core, read by the unit test joint_eyes.
+// undo step. Plain Qt Core.
 #include <QJsonArray>
 #include <QString>
 

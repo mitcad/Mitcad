@@ -9,6 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::base::touches_none;
 use super::curve_loop::{self, ProfileCurves};
 use super::effects::names_participants;
 use super::extrude::{
@@ -17,7 +18,7 @@ use super::extrude::{
 };
 use super::mapping::map_params;
 use super::path::{self, CurvePath, SketchCurves};
-use super::surface_sweeps;
+use super::surface_sweeps::{self, SweptInput};
 use super::{
     ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
     ToolUse, is_false,
@@ -46,6 +47,8 @@ use crate::sweeps::ProfileFace;
 use super::geom_ref::FixedCurve;
 // Points as profiles (mitcad#4115).
 use super::geom_ref::{GeomRef, Want};
+// A path that ends along the profile (mitcad#7408).
+use super::path_on_profile::{self, ProfileOutline};
 
 /// How much of a path a sweep or a pipe covers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -311,8 +314,9 @@ pub struct SweepDef<P = ParamId> {
     pub body_links: BTreeMap<BodyUid, OccurrenceLink>,
     /// A fixed binormal direction (mitcad#397): the profile keeps its
     /// angles to it along the path (a level profile along a sloped path
-    /// stays level with the binormal up). Perpendicular orientation only,
-    /// without a guide rail, guide surfaces, twist or taper.
+    /// stays level with the binormal up), as do a surface sweep's curves
+    /// (mitcad#6994). Perpendicular orientation only, without a guide rail,
+    /// guide surfaces, twist or taper.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binormal: Option<[f64; 3]>,
     /// The profile's size at the ends of the swept part (mitcad#464): from
@@ -330,10 +334,10 @@ pub struct SweepDef<P = ParamId> {
     #[serde(default, skip_serializing_if = "is_false")]
     pub surface: bool,
     /// Sketch curves a surface sweep sweeps beside or instead of the
-    /// profiles: open chains or closed loops; not with twist, taper, guide
-    /// rails or guide surfaces.
+    /// profiles: open chains or closed loops, with the solid sweep's
+    /// options (mitcad#6975) but no `frame`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub curves: Option<SketchCurves>,
+    pub curves: Option<SweptCurves>,
     /// Where the rails' points are (mitcad#469): `plane`, where a rail
     /// crosses the plane square to the path, or `fraction` (left out: the
     /// designs saved before the option keep it), at the same fraction of
@@ -367,8 +371,8 @@ pub struct SweepDef<P = ParamId> {
     /// A profile of sketch curves of one sketch or several instead of
     /// profile regions (mitcad#3212, as an extrusion's `profile_curves`):
     /// a solid sweep takes the areas their closed loops bound, a surface
-    /// sweep their loops and open chains (then as its `curves`: no twist,
-    /// taper, guide rail or guide surfaces). No `profiles`, `curves`,
+    /// sweep their loops and open chains (then as its `curves`: no
+    /// `frame`). No `profiles`, `curves`,
     /// `profile_face` or `fixed_curves`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub profile_curves: Vec<ProfileCurves>,
@@ -388,6 +392,8 @@ pub struct SweepDef<P = ParamId> {
     /// (mitcad#5438), each with the occurrence it was picked at (as a Curve
     /// on Face's `datum_links`): read in its component and moved into the
     /// sweep's coordinates by the placements at its point of the timeline.
+    /// A linked sketch's `curves`, `profile_curves` and profiles without a
+    /// link of their own lie where the link shows them too (mitcad#7076).
     /// Left out for curves of the sweep's own component.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub datum_links: BTreeMap<FeatureUid, OccurrenceLink>,
@@ -399,6 +405,52 @@ pub struct SweepDef<P = ParamId> {
     #[serde(default, skip_serializing_if = "is_false")]
     pub keep_appearances: bool,
 }
+
+/// The curves a surface sweep sweeps.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum SweptCurves {
+    /// Curves of a planar or a 3D sketch.
+    Sketch(SketchCurves),
+    /// Curves Replace Component marked (mitcad#7068): their sketch had no
+    /// counterpart on the replacement, so they are a path along an edge of
+    /// its body that no edge is ([`PathRef::is_replaced`]). The sweep stays
+    /// and fails until it is given other curves.
+    Replaced(PathRef),
+}
+
+impl<'de> Deserialize<'de> for SweptCurves {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+        let value = serde_json::Value::deserialize(deserializer)?;
+        if value.get("edges").is_none() {
+            return serde_json::from_value(value)
+                .map(Self::Sketch)
+                .map_err(D::Error::custom);
+        }
+        let path = PathRef::from_value(value).map_err(D::Error::custom)?;
+        if path.is_replaced() {
+            Ok(Self::Replaced(path))
+        } else {
+            Err(D::Error::custom(
+                "a surface sweep's curves are a sketch's, not a body's edges",
+            ))
+        }
+    }
+}
+
+impl SweptCurves {
+    fn add_references(&self, references: &mut References) {
+        match self {
+            Self::Sketch(curves) => curves.add_references(references),
+            Self::Replaced(path) => path.add_to(references),
+        }
+    }
+}
+
+/// The error of curves on a sketch a replaced component had and its
+/// replacement does not ([`SweptCurves::Replaced`]), in words.
+const MISSING_CURVES: &str = "the curves it sweeps are on a sketch of a replaced component that the replacement does not have; give it other curves";
 
 /// A sweep's frame along its path (mitcad#539; [`PathFrame`] in the
 /// kernel's terms).
@@ -491,6 +543,15 @@ impl SweepDef {
     fn linkable(&self, body: BodyUid) -> bool {
         matches!(&self.path, CurvePath::Path(PathRef::Edges { body: b, .. }) if *b == body)
             || self.guide_surfaces.iter().any(|f| f.body == body)
+            // A guide rail Replace Component found no match for, marked on
+            // an edge no edge is (mitcad#7062).
+            || self.curve_paths().any(|path| {
+                matches!(path, CurvePath::Path(path @ PathRef::Edges { body: b, .. })
+                    if *b == body && path.is_replaced())
+            })
+            // So are the curves of a surface sweep (mitcad#7068).
+            || matches!(&self.curves, Some(SweptCurves::Replaced(PathRef::Edges { body: b, .. }))
+                if *b == body)
     }
 
     /// A body the path or a guide surface is on: of the sweep's component,
@@ -535,7 +596,9 @@ impl SweepDef {
             return Err("a sweep to a point takes no guide rail or guide surfaces".to_owned());
         }
         for (i, point) in self.profile_points.iter().enumerate() {
-            if self.profile_points[..i].contains(point) {
+            // Two points Replace Component marked are the same marker
+            // (mitcad#7250).
+            if !point.is_marked() && self.profile_points[..i].contains(point) {
                 return Err("a point is selected twice as a profile".to_owned());
             }
             point.check(ctx, Want::Point)?;
@@ -695,29 +758,23 @@ impl FeatureInfo for SweepDef {
             }
             curve_loop::check_profile_curves(ctx, &self.profile_curves)?;
         } else {
+            let curves = match &self.curves {
+                Some(SweptCurves::Sketch(curves)) => Some(SweptInput::Sketch(curves)),
+                Some(SweptCurves::Replaced(path)) => Some(SweptInput::Replaced(path)),
+                None => None,
+            };
             surface_sweeps::check_inputs(
                 ctx,
                 self.surface,
                 self.operation,
                 &self.profiles,
-                self.curves.as_ref(),
+                curves,
                 "sweep",
                 false,
             )?;
         }
         let swept_curves =
             self.curves.is_some() || (self.surface && !self.profile_curves.is_empty());
-        if swept_curves
-            && (self.guide_rail.is_some()
-                || !self.guide_surfaces.is_empty()
-                || self.twist_angle.is_some()
-                || self.taper_angle.is_some())
-        {
-            return Err(
-                "a surface sweep of curves takes no twist, taper, guide rail or guide surfaces"
-                    .to_owned(),
-            );
-        }
         check_participants(ctx, self.operation, &self.participants)?;
         self.path.check(ctx).map_err(|e| format!("path: {e}"))?;
         if let Some(rail) = &self.guide_rail {
@@ -944,7 +1001,10 @@ fn check_taper(taper: f64) -> Result<(), String> {
 /// How far `point` (sketch coordinates) lies from the edges of `region`:
 /// lines, circles and circular arcs exactly, ellipses along many short
 /// chords; None for a region with a spline edge.
-fn edge_distance(region: &crate::profile::ProfileRegion, point: [f64; 2]) -> Option<f64> {
+pub(super) fn edge_distance(
+    region: &crate::profile::ProfileRegion,
+    point: [f64; 2],
+) -> Option<f64> {
     use crate::profile::SegmentGeometry;
     use std::f64::consts::TAU;
     let distance = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
@@ -1202,6 +1262,11 @@ fn refuse_path_near_pass(
 
 impl<K: Kernel> Evaluate<K> for SweepDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        let curves = match &self.curves {
+            Some(SweptCurves::Replaced(_)) => return Err(MISSING_CURVES.to_owned()),
+            Some(SweptCurves::Sketch(curves)) => Some(curves),
+            None => None,
+        };
         // A body face as the profile (mitcad#543): found on its body now;
         // the kernel takes the face's plane for the profile's.
         let face_profile: Option<(K::Shape, FaceName)> = match &self.profile_face {
@@ -1213,13 +1278,16 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
             None => None,
         };
         let fixed = !self.fixed_curves.is_empty();
+        // Curves of other components (mitcad#5438), by their links: the
+        // swept ones too (mitcad#7076).
+        path::take_path_links(ctx, &self.datum_links);
         // A surface sweep of a profile of curves (mitcad#3212): its loops
         // and open chains, where they lie.
         let mut curve_chains = None;
         let (mut frame, regions) = if face_profile.is_some() || fixed {
             (SketchFrame::XY, Vec::new())
         } else {
-            let (sketch, regions) = match (&self.curves, self.profiles.is_empty()) {
+            let (sketch, regions) = match (curves, self.profiles.is_empty()) {
                 _ if !self.profile_curves.is_empty() && self.surface => {
                     let assembled = curve_loop::assemble(ctx, &self.profile_curves)?;
                     curve_chains = Some(assembled.chains()?);
@@ -1228,13 +1296,13 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
                 _ if !self.profile_curves.is_empty() => {
                     curve_loop::profile_regions(ctx, &self.profile_curves)?
                 }
-                (Some(curves), true) => (ctx.sketch(curves.sketch)?, Vec::new()),
+                (Some(curves), true) => (ctx.sketch_in_place(curves.sketch)?, Vec::new()),
                 _ => profile_regions(ctx, &self.profiles)?,
             };
             (sketch.frame, regions)
         };
         // A surface sweep's curves (mitcad#455).
-        let mut chains = match (&self.curves, self.surface) {
+        let mut chains = match (curves, self.surface) {
             (Some(curves), true) => Some(surface_sweeps::chains(ctx, curves, &frame)?),
             _ => None,
         };
@@ -1242,8 +1310,6 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
             chains = Some(path::wall_chains(pieces.concat(), &frame)?);
         }
         let participants = participant_bodies(ctx, self.operation, &self.participants)?;
-        // Curves of other components (mitcad#5438), by their links.
-        path::take_path_links(ctx, &self.datum_links);
         let mut path = match &self.path {
             CurvePath::Path(PathRef::Edges {
                 body,
@@ -1256,6 +1322,20 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
             path => path.resolve_linked(ctx),
         }
         .map_err(|e| format!("path: {e}"))?;
+        // (mitcad#7408) Curves Chain Selection added that end the path
+        // along the profile, in its plane, are no part of it.
+        if path::chain_added(&self.path, &path)
+            && let Some(outline) = ProfileOutline::of(
+                ctx.kernel,
+                &frame,
+                &regions,
+                chains.as_deref(),
+                face_profile.as_ref(),
+            )
+        {
+            path = path_on_profile::without_curves_on_profile(ctx, &self.path, path, &outline)
+                .map_err(|e| format!("path: {e}"))?;
+        }
         // A 3D Equation Curve that crosses itself (mitcad#3513).
         path::refuse_crossing(ctx, &self.path, &path, path::CrossingUse::SweepPath)?;
         // The 3D Equation Curves of its pieces (mitcad#3590), run the way
@@ -1411,7 +1491,7 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
             },
             tips,
         };
-        let solid = |ctx: &mut EvalContext<'_, K>, spec: &SweepSpec<'_>| {
+        let kernel_sweep = |ctx: &mut EvalContext<'_, K>, spec: &SweepSpec<'_>| {
             if let (Some((body, face)), Some(stored)) = (&face_profile, &self.profile_face) {
                 let profile = ProfileFace {
                     body,
@@ -1420,7 +1500,28 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
                 };
                 ctx.kernel.face_sweep(spec, &profile).map_err(kernel_error)
             } else if surfaces.is_empty() {
-                let tool = ctx.kernel.sweep(spec).map_err(|e| e.to_string())?;
+                ctx.kernel.sweep(spec).map_err(|e| e.to_string())
+            } else {
+                let guide: Vec<GuideSurface<'_, K::Shape>> = surfaces
+                    .iter()
+                    .map(|(body, face)| GuideSurface { body, face })
+                    .collect();
+                ctx.kernel.surface_sweep(spec, &guide).map_err(kernel_error)
+            }
+        };
+        // (mitcad#6957) A refusal that the profile reaches the center of a
+        // bend of the path names the path's curve.
+        // (mitcad#7054) One kept although it passes through itself warns.
+        let bend_told = |ctx: &EvalContext<'_, K>, error: String| {
+            if path::reaches_a_bend(&error) {
+                path::bend_named(&error, &self.path.curve_in_words(ctx))
+            } else {
+                error
+            }
+        };
+        let solid =
+            |ctx: &mut EvalContext<'_, K>, spec: &SweepSpec<'_>| -> Result<K::Shape, String> {
+                let tool = kernel_sweep(ctx, spec).map_err(|error| bend_told(ctx, error))?;
                 // (mitcad#1697) A profile that passes through itself along
                 // the path is built in pieces fused into one solid: a note.
                 if ctx
@@ -1431,15 +1532,9 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
                 {
                     ctx.inform(crate::sweeps::FOLDS_RESOLVED);
                 }
+                self.path.warn_folds(ctx, &tool);
                 Ok(tool)
-            } else {
-                let guide: Vec<GuideSurface<'_, K::Shape>> = surfaces
-                    .iter()
-                    .map(|(body, face)| GuideSurface { body, face })
-                    .collect();
-                ctx.kernel.surface_sweep(spec, &guide).map_err(kernel_error)
-            }
-        };
+            };
         if self.surface {
             // The profiles' walls (the solid sweep without its caps), then
             // the curves' (mitcad#455).
@@ -1449,19 +1544,183 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
                 sheets.push(surface_sweeps::walls(ctx, &tool)?);
             }
             if let Some(chains) = &chains {
+                // With the sweep's rails, guide surfaces, twist and taper
+                // too (mitcad#6975).
                 let spec = SweepSpec {
                     regions: &[],
                     ..spec
                 };
-                sheets.push(
-                    ctx.kernel
-                        .sweep_sheet(&spec, chains)
-                        .map_err(|e| e.to_string())?,
-                );
+                let guide: Vec<GuideSurface<'_, K::Shape>> = surfaces
+                    .iter()
+                    .map(|(body, face)| GuideSurface { body, face })
+                    .collect();
+                let sheet = ctx
+                    .kernel
+                    .sweep_sheet(&spec, chains, &guide)
+                    .map_err(|e| bend_told(ctx, e.to_string()))?;
+                // (mitcad#7065) Closed curves sweep the walls of a solid.
+                self.path.warn_folds(ctx, &sheet);
+                sheets.push(sheet);
             }
             return surface_sweeps::output(ctx, sheets);
         }
-        let tool = solid(ctx, &spec)?;
-        apply_operation(ctx, self.operation, participants, tool, "sweep")
+        if self.operation != Operation::Join {
+            let tool = solid(ctx, &spec)?;
+            return apply_operation(ctx, self.operation, participants, tool, "sweep");
+        }
+        // (mitcad#7408) A Join that is not built or touches no body says why
+        // where the path or the nearest body tells it.
+        let kernel = ctx.kernel;
+        let outline = || ProfileOutline::of(kernel, &frame, &regions, None, face_profile.as_ref());
+        let tool = solid(ctx, &spec).map_err(|error| {
+            path_on_profile::not_built(error, &self.path, &path, outline().as_ref())
+        })?;
+        let bodies = participants.clone();
+        apply_operation(ctx, self.operation, participants, tool.clone(), "sweep").map_err(|error| {
+            if error != touches_none("sweep") {
+                return error;
+            }
+            let outline = outline();
+            path_on_profile::untouched(
+                kernel,
+                error,
+                &self.path,
+                &path,
+                outline.as_ref(),
+                &tool,
+                &bodies,
+            )
+        })
+    }
+}
+
+/// The geometry's refusals of a sweep and a pipe that are not built, and of a
+/// loft along a center line that is not built where a section reaches the
+/// center of a bend of it (mitcad#6957; `bend_reach.cpp`'s `bend_refusal`,
+/// the curve named by [`path::bend_named`], and OCCT's failure that says no
+/// reason,
+/// `spine.hpp`'s `kNotSwept`), listed here as whole messages with the lengths
+/// and the curve as their values, so that each is a template of the model's
+/// messages, as Revolve's [`super::revolve::GEOMETRY_REFUSALS`]. A test
+/// checks that the geometry still says them.
+pub const GEOMETRY_REFUSALS: [&str; 7] = [
+    "the sweep could not be built: the profile reaches {}\u{a0}mm towards the center of a bend of the path with radius {}\u{a0}mm, at {}",
+    "the pipe could not be built: its section reaches {}\u{a0}mm towards the center of a bend of the path with radius {}\u{a0}mm, at {}",
+    "the profile could not be swept along the path",
+    "the profile could not be swept to the point along the path",
+    "the sweep passes through itself along its path and could not be built in pieces there",
+    "the loft could not be built: a section reaches {}\u{a0}mm towards the center of a bend of the path with radius {}\u{a0}mm",
+    "the loft passes through itself along its center line",
+];
+
+/// What the geometry notes about a sweep, and about a loft along a center
+/// line, kept as a valid solid of positive volume although its profile reaches
+/// past the center of a bend (mitcad#7054; `bend_reach.cpp`'s `keep_folded`,
+/// the sweep's curve named by `CurvePath::warn_folds`), in the words of
+/// [`GEOMETRY_REFUSALS`], as whole messages for the same reason. Where a sweep
+/// passes through itself without such a bend, its note is the refusal's own
+/// sentence.
+pub const GEOMETRY_NOTES: [&str; 2] = [
+    "the sweep passes through itself: the profile reaches {}\u{a0}mm towards the center of a bend of the path with radius {}\u{a0}mm, at {}",
+    "the loft passes through itself: a section reaches {}\u{a0}mm towards the center of a bend of the path with radius {}\u{a0}mm",
+];
+
+#[cfg(test)]
+mod tests {
+    use super::GEOMETRY_REFUSALS;
+    use super::path::bend_of_path;
+
+    /// The notes listed are the geometry's words (mitcad#7054).
+    #[test]
+    fn the_listed_notes_are_the_geometrys() {
+        let length = "{}\u{a0}mm";
+        crate::test_support::assert_geometry_words(
+            include_str!("../../../../geometry/src/bend_reach.cpp"),
+            &super::GEOMETRY_NOTES,
+            &[
+                &[
+                    "the sweep",
+                    " passes through itself: ",
+                    "the profile",
+                    " reaches ",
+                    length,
+                    bend_of_path(),
+                    length,
+                    ", at {}",
+                ],
+                &[
+                    "the loft",
+                    " passes through itself: ",
+                    "a section",
+                    " reaches ",
+                    length,
+                    bend_of_path(),
+                    length,
+                ],
+            ],
+            &[
+                "the sweep",
+                "the profile",
+                "the loft",
+                "a section",
+                length,
+                ", at {}",
+            ],
+        );
+    }
+
+    /// The refusals listed are the geometry's words (mitcad#6957).
+    #[test]
+    fn the_listed_refusals_are_the_geometrys() {
+        let bends = include_str!("../../../../geometry/src/bend_reach.cpp");
+        let folds = include_str!("../../../../geometry/src/pipe_folds.hpp");
+        let sweeps = include_str!("../../../../geometry/src/path_sweep.cpp");
+        let spine = include_str!("../../../../geometry/src/spine.hpp");
+        let lofts = include_str!("../../../../geometry/src/loft.cpp");
+        let of_path = bend_of_path();
+        for words in [" could not be built: ", " reaches ", of_path] {
+            assert!(
+                bends.contains(&format!("\"{words}\"")),
+                "bend_reach.cpp no longer says \"{words}\""
+            );
+        }
+        for (source, words) in [
+            (folds, "the sweep"),
+            (folds, "the profile"),
+            (sweeps, "the pipe"),
+            (sweeps, "its section"),
+            (spine, GEOMETRY_REFUSALS[2]),
+            (sweeps, GEOMETRY_REFUSALS[3]),
+            (lofts, "the loft"),
+            (lofts, "a section"),
+            (
+                bends,
+                " passes through itself along its path and could not be built in pieces there",
+            ),
+            (bends, GEOMETRY_REFUSALS[6]),
+        ] {
+            assert!(
+                source.contains(&format!("\"{words}\"")),
+                "the geometry no longer says \"{words}\""
+            );
+        }
+        assert!(GEOMETRY_REFUSALS[4].starts_with("the sweep passes through itself along its path"));
+        assert_eq!(
+            GEOMETRY_REFUSALS[5],
+            format!(
+                "the loft could not be built: a section reaches {{}}\u{a0}mm{of_path}{{}}\u{a0}mm"
+            )
+        );
+        for (refusal, what, profile) in [
+            (GEOMETRY_REFUSALS[0], "the sweep", "the profile"),
+            (GEOMETRY_REFUSALS[1], "the pipe", "its section"),
+        ] {
+            assert_eq!(
+                refusal,
+                format!(
+                    "{what} could not be built: {profile} reaches {{}}\u{a0}mm{of_path}{{}}\u{a0}mm, at {{}}"
+                )
+            );
+        }
     }
 }

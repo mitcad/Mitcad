@@ -122,6 +122,10 @@ mod fatigue_tests;
 pub mod load_history;
 // Wood calculated as stiff across its grain as along it, said in words.
 pub mod wood;
+// Materials that nearly keep their volume, said in words.
+pub mod incompressible;
+// What a study's supports and conditions leave out of its numbers, in words.
+pub mod left_out;
 // Which of its study's bodies each body of the results is.
 pub mod study_bodies;
 // Axes that follow the face, axis or edge they were picked by.
@@ -138,11 +142,29 @@ pub mod rubber;
 mod rubber_tests;
 // How long each stage of a solve took (mitcad#6544).
 pub(crate) mod stage_times;
+// The target Lightest of a topology study and an infill optimisation
+// (mitcad#6645).
+pub mod lightest;
+#[cfg(test)]
+mod lightest_tests;
 
 // Drop studies: a fall on a floor, a ball's knock (mitcad#6432).
 pub mod drop;
 #[cfg(test)]
 mod drop_tests;
+// The mesh under the heads of bolt connectors (mitcad#6634).
+pub mod bolt_mesh;
+// Thin sheet on the mesher's own mesh (mitcad#6634).
+#[cfg(test)]
+mod thin_sheet_tests;
+
+// The settings of a body taken off its study (mitcad#7014).
+pub mod bodies_off;
+#[cfg(test)]
+mod bodies_off_tests;
+
+// Which study a session's results belong to (mitcad#7414).
+pub mod study_identity;
 
 /// Solves a study whose bodies are meshed: the results under `key`.
 pub fn solve_meshed(
@@ -223,7 +245,9 @@ pub fn solve_meshed(
         // A topology study solves in its job with its obstacles and its
         // progress (mitcad#3281, `topology::solve_topology`).
         StudyKind::Topology => {
-            return Err("a topology study solves with its obstacles and its progress".to_owned());
+            return Err(
+                "a topology optimization solves with its obstacles and its progress".to_owned(),
+            );
         }
         // A print strength study solves with its print settings and its
         // bodies' printed materials (mitcad#5986, `printed::solve_printed`).
@@ -238,7 +262,7 @@ pub fn solve_meshed(
         // An airflow study has no mesh: its own job solves it (mitcad#6076,
         // `document/simulation_airflow.rs`).
         StudyKind::Airflow => {
-            return Err("an airflow study solves without a mesh".to_owned());
+            return Err("an external flow study solves without a mesh".to_owned());
         }
         // Nor has a cooling study (mitcad#6431,
         // `document/simulation_cooling.rs`).
@@ -252,7 +276,7 @@ pub fn solve_meshed(
         // Nor has an aerodynamics study (mitcad#6073,
         // `aerodynamics::solve_aerodynamics`).
         StudyKind::Aerodynamics => {
-            return Err("an aerodynamics study is calculated without a mesh".to_owned());
+            return Err("an aircraft study is calculated without a mesh".to_owned());
         }
         // A fatigue study counts on its static study's results
         // (mitcad#6150, `fatigue::solve_fatigue`).
@@ -261,7 +285,7 @@ pub fn solve_meshed(
         }
         // Solved above.
         StudyKind::Drop => {
-            return Err("a drop study solves in time".to_owned());
+            return Err("a drop test solves in time".to_owned());
         }
         // A vibration study's response is beside its solution, which has no
         // cases (mitcad#6433).
@@ -565,6 +589,10 @@ pub struct SimulationStudy {
     /// A cooling study's heat, air, fans and vents (mitcad#6431).
     #[serde(default, skip_serializing_if = "cooling::StudyCooling::is_default")]
     pub cooling: cooling::StudyCooling,
+    /// Which study of the session it is, whatever its name (mitcad#7414,
+    /// [`study_identity`]): never in a file.
+    #[serde(skip)]
+    pub identity: study_identity::StudyIdentity,
 }
 
 /// A probe of a study (mitcad#3881): a point in the design's coordinates
@@ -596,6 +624,25 @@ pub struct StudyBody {
     pub body: BodyUid,
     #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
     pub occurrence: OccurrencePath,
+}
+
+/// What a refusal calls a study's bodies: their names in the design, or
+/// their ids where only the study is known (mitcad#7014).
+pub struct BodyNames<'a>(pub &'a dyn Fn(&StudyBody) -> String);
+
+impl BodyNames<'_> {
+    /// A body in whichever placement.
+    pub fn body(&self, body: BodyUid) -> String {
+        self.placed(&StudyBody {
+            body,
+            occurrence: OccurrencePath::default(),
+        })
+    }
+
+    /// A body in the placement it names, if it names one.
+    pub fn placed(&self, body: &StudyBody) -> String {
+        (self.0)(body)
+    }
 }
 
 /// A material a study uses for a body instead of its own: a material id
@@ -1121,13 +1168,21 @@ impl SimulationStudy {
             vibration: vibration::StudyVibration::default(),
             drop: drop::StudyDrop::default(),
             cooling: cooling::StudyCooling::default(),
+            identity: study_identity::StudyIdentity::default(),
         }
     }
 
     /// Why the study cannot be kept, if it cannot: its own values and
     /// names (not whether its bodies and entities exist, which the
-    /// document's check reports).
+    /// document's check reports). Bodies go by their ids, as in the file;
+    /// the document gives their names ([`SimulationStudy::check_named`]).
     pub fn check(&self) -> Result<(), String> {
+        self.check_named(&BodyNames(&topology::placed_label))
+    }
+
+    /// [`SimulationStudy::check`] with its bodies called as `names` has them
+    /// (mitcad#7014).
+    pub fn check_named(&self, names: &BodyNames<'_>) -> Result<(), String> {
         let name = &self.name;
         if name.trim().is_empty() {
             return Err("the simulation study needs a name".to_owned());
@@ -1143,18 +1198,21 @@ impl SimulationStudy {
             {
                 return Err(format!(
                     "{name}: body {} is listed more than once in the same placement",
-                    body.body
+                    names.body(body.body)
                 ));
             }
         }
         for (i, material) in self.materials.iter().enumerate() {
             if self.materials[..i].iter().any(|m| m.body == material.body) {
-                return Err(format!("{name}: body {} has two materials", material.body));
+                return Err(format!(
+                    "{name}: body {} has two materials",
+                    names.body(material.body)
+                ));
             }
             if material.material.trim().is_empty() {
                 return Err(format!(
                     "{name}: the material of body {} has no id",
-                    material.body
+                    names.body(material.body)
                 ));
             }
         }
@@ -1406,11 +1464,11 @@ impl SimulationStudy {
                 ));
             }
         }
-        self.nonlinear.check(self)?;
+        self.nonlinear.check(self, names)?;
         bolts::check_bolts(self)?;
         structural::check_idealisations(self)?;
         self.check_probes()?;
-        self.topology.check(self)?;
+        self.topology.check(self, names)?;
         // A print strength study's own print values (mitcad#5986).
         if self.kind != StudyKind::PrintStrength && !self.print.is_default() {
             return Err(format!(
@@ -1431,13 +1489,13 @@ impl SimulationStudy {
         self.airflow.check(self)?;
         self.cooling.check(self)?;
         self.pump.check(self)?;
-        self.aerodynamics.check(self)?;
+        self.aerodynamics.check(self, names)?;
         self.flight.check(self)?;
         self.fatigue.check(self)?;
         self.vibration.check(self)?;
         self.check_kept()?;
         transient::check(self)?;
-        self.drop.check(self)?;
+        self.drop.check(self, names)?;
         Ok(())
     }
 
@@ -1464,20 +1522,54 @@ impl SimulationStudy {
         Ok(())
     }
 
-    /// The study as its results depend on it: without its probes
-    /// (mitcad#3881) and its flight settings (mitcad#6077), which only read
-    /// the results, and without its own print values: the key follows the
-    /// print the study solves with ([`printed::printed_key`]), whether the
-    /// study or the body's print settings give a value (mitcad#6068).
-    pub fn solved_part(&self) -> std::borrow::Cow<'_, SimulationStudy> {
-        if self.probes.is_empty() && self.flight.is_default() && self.print.is_default() {
-            return std::borrow::Cow::Borrowed(self);
-        }
+    /// The study as its results depend on it, for their key
+    /// ([`cache::results_key`]). What is not solved is left out, so that a
+    /// change of it keeps the results current:
+    ///
+    /// - its name (mitcad#7419);
+    /// - its probes (mitcad#3881) and its flight settings (mitcad#6077),
+    ///   which only read the results;
+    /// - its own print values: the key follows the print the study solves
+    ///   with ([`printed::printed_key`]), whether the study or the body's
+    ///   print settings give a value (mitcad#6068);
+    /// - the parameters it lists and the results it keeps under names
+    ///   (mitcad#6123);
+    /// - the contacts and bolts that are suppressed, and of the others what
+    ///   only finding them again reads ([`contacts::solved_rows`]);
+    /// - the names of the studies it takes temperatures or loads from: the
+    ///   keys of those studies' results are added to its key.
+    pub fn solved_part(&self) -> SimulationStudy {
         let mut solved = self.clone();
+        solved.name.clear();
         solved.probes.clear();
         solved.flight = flight::StudyFlight::default();
         solved.print = printed::StudyPrint::default();
-        std::borrow::Cow::Owned(solved)
+        solved.parameters.clear();
+        solved.kept_results.clear();
+        solved.auto_contacts = true;
+        solved.contacts = contacts::solved_rows(&self.contacts);
+        solved.bolts.retain(|bolt| !bolt.suppressed);
+        for bolt in &mut solved.bolts {
+            bolt.automatic = false;
+            bolt.nominal = None;
+        }
+        // Emptied, not taken away: that there is one counts.
+        if let Some(source) = solved.temperatures.as_mut().and_then(|t| t.study.as_mut()) {
+            source.clear();
+        }
+        if let Some(source) = solved
+            .over_time
+            .as_mut()
+            .and_then(|t| t.start_study.as_mut())
+        {
+            source.clear();
+        }
+        for load in &mut solved.loads {
+            if let LoadSpec::Propeller { study, .. } = &mut load.kind {
+                study.clear();
+            }
+        }
+        solved
     }
 
     /// The mesh settings of one of its bodies (mitcad#3881): see

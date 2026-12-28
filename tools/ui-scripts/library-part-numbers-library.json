@@ -1,0 +1,17 @@
+{
+  "format": "mitcad-library",
+  "version": 1,
+  "id": "test-valves",
+  "name": "Test valves",
+  "license": "CC0-1.0",
+  "categories": [{"id": "valves", "name": "Valves"}],
+  "components": [
+    {
+      "id": "valve",
+      "path": "valves/valve.mitcad",
+      "name": "Ball Valve",
+      "category": "valves",
+      "designation": "Ball Valve"
+    }
+  ]
+}

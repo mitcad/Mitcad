@@ -33,7 +33,6 @@ expect-log '^Message band action: Edit in Place$'
 expect-log '^Message band action: Open Linked Design$'
 expect-no-log '^Message band: error part is linked from'
 expect-undo-depth ${holderUndo} 0
-screenshot '${MITCAD_TEST_WORK}/linked-notice.png'
 
 # Open Linked Design from the notice: the part in a tab of its own.
 mark
@@ -58,7 +57,6 @@ expect-log '^Message band action: Update$'
 # Nothing is taken on its own.
 expect-model-bodies 1 1000
 expect-undo-depth ${holderUndo} 0
-screenshot '${MITCAD_TEST_WORK}/linked-changed.png'
 
 # Update: the new bodies, one undo step.
 mark

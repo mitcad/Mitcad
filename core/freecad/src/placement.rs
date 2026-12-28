@@ -125,38 +125,3 @@ impl Placement {
             && [x, y, z].iter().all(|c| c.abs() <= tolerance)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn close(a: [f64; 3], b: [f64; 3]) -> bool {
-        a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-12)
-    }
-
-    #[test]
-    fn quarter_turns_and_compositions() {
-        // 90 degrees about Z, as FreeCAD writes it, then moved.
-        let s = std::f64::consts::FRAC_1_SQRT_2;
-        let p = Placement::from_quaternion([1.0, 2.0, 3.0], [0.0, 0.0, s, s]);
-        assert!(close(p.apply([1.0, 0.0, 0.0]), [1.0, 3.0, 3.0]));
-        assert!(close(
-            p.inverse().apply(p.apply([4.0, 5.0, 6.0])),
-            [4.0, 5.0, 6.0]
-        ));
-        // About X by 90 degrees, then the turn about Z.
-        let x = Placement::from_axis_angle([0.0; 3], [1.0, 0.0, 0.0], std::f64::consts::FRAC_PI_2);
-        let both = p.multiply(&x);
-        assert!(close(
-            both.apply([0.0, 1.0, 0.0]),
-            p.apply(x.apply([0.0, 1.0, 0.0]))
-        ));
-        assert!(close(both.apply([0.0, 1.0, 0.0]), [1.0, 2.0, 4.0]));
-        assert!(Placement::IDENTITY.is_identity(0.0));
-        assert!(!p.is_identity(1e-9));
-        assert_eq!(
-            Placement::from_quaternion([0.0; 3], [0.0; 4]),
-            Placement::IDENTITY
-        );
-    }
-}

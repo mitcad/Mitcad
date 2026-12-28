@@ -10,7 +10,7 @@
 # (tools/ui-scripts/zoom-to-scale.mitcad-ui): in the sketch editor 1:1, 2:1
 # and 1:2 from the system's density, 1:1 after a calibration made from the
 # dialog (the nominal 100 mm line measured 200 mm), 1:1 after Preferences ›
-# Display cleared it, and in the 3D view in perspective 1:1. Here: every
+# 3D View cleared it, and in the 3D view in perspective 1:1. Here: every
 # zoom's logged view height in mm times the density times the scale is the
 # view's height in device pixels (its width likewise), so that a length of
 # the design spans the scale times that length on the screen; the
@@ -40,7 +40,7 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "zoom to scale driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 UI_RUNNER=""
-ui_expect_log 'Preferences: screen calibrations none' 'the calibration cleared in Preferences › Display'
+ui_expect_log 'Preferences: screen calibrations none' 'the calibration cleared in Preferences › 3D View'
 ui_expect_log 'TestDriver: done' 'Zoom to Scale in the sketch editor and the 3D view, calibrated and from the system'
 
 # Each zoom: "<a>:<b> <px/mm> <source> <W mm> <H mm> <W px> <H px>".

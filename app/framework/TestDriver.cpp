@@ -270,6 +270,8 @@ const TestDriver::StepSpec kSpecs[] = {
     {"background-job", 1, 1, TestDriver::kPlain},
     {"sleep", 1, 1, TestDriver::kPlain},
     {"screenshot", 1, 1, TestDriver::kIdle},
+    // While the model computes (mitcad#7292: a check under way).
+    {"screenshot-now", 1, 1, TestDriver::kPlain},
     {"screenshot-view", 1, 1, TestDriver::kIdle},
     {"screenshot-screen", 1, 1, TestDriver::kIdle},
     {"screenshot-dialog", 1, 1, TestDriver::kIdle},
@@ -291,6 +293,9 @@ const TestDriver::StepSpec kSpecs[] = {
     // A visible button clicked without the model-idle gate: a panel's
     // Cancel while its preview computes (mitcad#3813).
     {"button-now", 1, 2, TestDriver::kPlain},
+    // A choice made without the model-idle gate: Shell Type switched while
+    // the preview of the other type computes (mitcad#7287).
+    {"qt-choice-now", 2, 2, TestDriver::kPlain},
 };
 
 // Splits a script line into words, as a shell does (see TestDriver.hpp).
@@ -899,14 +904,17 @@ static bool revealedSketch3dPlace(QWidget* main, QWidget* top, const QString& lo
 // and the logged place stands.
 static bool revealedResultPlace(QWidget* main, QWidget* top, const QString& logged, QPoint& at) {
   static const QRegularExpression line(
-      QStringLiteral("^(Panel .+ result .+) at (-?\\d+),(-?\\d+)(?: [(]folded[)])?$"));
+      QStringLiteral("^(Panel .+ result .+|Manufacturing (?:kind|finding) .+) at (-?\\d+),(-?\\d+)(?: [(]folded[)])?$"));
   const QRegularExpressionMatch match = line.match(logged);
   if (!match.hasMatch() || main == nullptr || top == nullptr) {
     return false;
   }
   const QString name = match.captured(1);
   QWidget* target = nullptr;
-  const QList<QWidget*> answers = main->findChildren<QWidget*>(QStringLiteral("commandResultRows"));
+  // Manufacturing Check's list of findings scrolls with its panel too
+  // (mitcad#7292, ManufacturingCheckView).
+  const QList<QWidget*> answers = main->findChildren<QWidget*>(QStringLiteral("commandResultRows")) +
+                                  main->findChildren<QWidget*>(QStringLiteral("manufacturingCheck"));
   for (QWidget* rows : answers) {
     if (!rows->isVisible()) {
       continue;
@@ -1042,6 +1050,43 @@ static bool revealedChoicePlace(QWidget* main, QWidget* top, const QString& logg
   return false;
 }
 
+// A control of the selection card's Make section by its logged place ("Make
+// card lay flat at x,y"), scrolled into the card's view first (mitcad#7650:
+// in a window of 1024 x 737 Lay Flat lay below the card's fold, and the
+// click at its logged place reached the timeline under it): its middle now,
+// in `top`'s coordinates; false when the line names no such control or it
+// is in view, and the logged place stands.
+static bool revealedMakeCardPlace(QWidget* main, QWidget* top, const QString& logged, QPoint& at) {
+  static const QRegularExpression line(QStringLiteral("^Make card (.+?) at -?\\d+,-?\\d+$"));
+  static const QHash<QString, QString> names{
+      {QStringLiteral("printer"), QStringLiteral("makeCardPrinter")},
+      {QStringLiteral("process"), QStringLiteral("makeCardProcess")},
+      {QStringLiteral("material"), QStringLiteral("makeCardMaterial")},
+      {QStringLiteral("add value"), QStringLiteral("makeCardAddValue")},
+      {QStringLiteral("on the bed"), QStringLiteral("makeCardOnBed")},
+      {QStringLiteral("lay flat"), QStringLiteral("makeCardLayFlat")},
+      {QStringLiteral("print appearance"), QStringLiteral("makeCardPrintAppearance")},
+      {QStringLiteral("send to slicer"), QStringLiteral("makeCardSend")},
+  };
+  const QRegularExpressionMatch match = line.match(logged);
+  const QString name = match.hasMatch() ? names.value(match.captured(1)) : QString();
+  if (name.isEmpty() || main == nullptr || top == nullptr) {
+    return false;
+  }
+  QWidget* control = namedWidget(main, name);
+  if (control == nullptr || !control->isVisible() ||
+      control->visibleRegion().contains(control->rect().center())) {
+    return false;
+  }
+  for (QWidget* parent = control->parentWidget(); parent; parent = parent->parentWidget()) {
+    if (auto* scroll = qobject_cast<QScrollArea*>(parent)) {
+      scroll->ensureWidgetVisible(control);
+    }
+  }
+  at = top->mapFromGlobal(control->mapToGlobal(control->rect().center()));
+  return true;
+}
+
 // A command panel's row or note button by its logged place ("Panel <name>
 // input <key> at x,y", "Panel <name> action <key>.<index> at x,y"),
 // scrolled into the panel's view first (mitcad#1643: Send to Slicer's rows
@@ -1058,7 +1103,7 @@ bool revealedPanelPlace(QWidget* main, QWidget* top, const QString& logged, QPoi
   static const QRegularExpression message(QStringLiteral("^Panel .* message at "));
   if (revealedPalettePlace(main, top, logged, at) || revealedSketch3dPlace(main, top, logged, at) ||
       revealedResultPlace(main, top, logged, at) || revealedMeasureHistoryPlace(main, top, logged, at) ||
-      revealedChoicePlace(main, top, logged, at)) {
+      revealedChoicePlace(main, top, logged, at) || revealedMakeCardPlace(main, top, logged, at)) {
     return true;
   }
   // The button beside a choice ("Panel Joint button_animate at x,y"):
@@ -1121,6 +1166,18 @@ bool revealedPanelPlace(QWidget* main, QWidget* top, const QString& logged, QPoi
   QWidget* row = isMessage ? namedWidget(main, QStringLiteral("commandMessage"))
                  : isAdd   ? namedWidget(main, QStringLiteral("add_") + match.captured(2))
                            : namedWidget(main, QStringLiteral("input_") + match.captured(2));
+  // An icon button of a choice ("Panel Mount Component input hole=drill at
+  // x,y") is named input_<id>_<option>, with "=" only where another input
+  // has that name (mitcad#7618: in the 1024 x 768 screen Mount Component's
+  // Drill lay below the card's fold, and the click at its logged place left
+  // the holes as they were).
+  if (row == nullptr && !isMessage && !isAdd) {
+    const QString choice = match.captured(2);
+    const qsizetype equals = choice.indexOf(QLatin1Char('='));
+    if (equals > 0) {
+      row = namedWidget(main, QStringLiteral("input_%1_%2").arg(choice.left(equals), choice.mid(equals + 1)));
+    }
+  }
   if (row == nullptr || !row->isVisible()) {
     return false;
   }
@@ -1616,8 +1673,40 @@ bool TestDriver::viewPoint(double xPercent, double yPercent, QPoint& out) const 
   if (view == nullptr || m_main.isNull()) {
     return false;
   }
-  out = view->mapTo(topWindow(), QPoint(qRound(view->width() * xPercent / 100.0),
-                                          qRound(view->height() * yPercent / 100.0)));
+  QPoint point(qRound(view->width() * xPercent / 100.0), qRound(view->height() * yPercent / 100.0));
+  // A point under the cards over the view (the Floating layout, mitcad#5991)
+  // is taken in percent of the room they leave free instead, the part of
+  // the view a step written for the Docked layout meant (the shell tests'
+  // ui_view_at does the same).
+  if (const auto* occt = qobject_cast<const OcctViewer*>(view)) {
+    const QRectF free = occt->uncoveredArea();
+    if (!free.isEmpty() && free != QRectF(view->rect()) && !free.contains(QPointF(point))) {
+      point = QPoint(qRound(free.left() + free.width() * xPercent / 100.0),
+                     qRound(free.top() + free.height() * yPercent / 100.0));
+    }
+  }
+  out = view->mapTo(topWindow(), point);
+  return true;
+}
+
+// The view fitted into the room the cards over it leave now, as a user
+// fits it (Fit, F6); false where nothing covers it or Fit is off. Everything
+// shown, also while something is selected: Fit fits the selection then
+// (mitcad#7650: the face selected filled the view, and the place to click
+// on another part stayed out of it).
+bool TestDriver::fitBesideCards(const QString& why) {
+  auto* view = qobject_cast<OcctViewer*>(viewer());
+  auto* fit = m_main != nullptr ? m_main->findChild<QAction*>(QStringLiteral("command_view.fit")) : nullptr;
+  if (view == nullptr || fit == nullptr || !fit->isEnabled() || view->uncoveredArea() == QRectF(view->rect())) {
+    return false;
+  }
+  qDebug().noquote() << QStringLiteral("TestDriver: %1: the view fitted into the room they leave").arg(why);
+  const auto* window = qobject_cast<const MainWindow*>(m_main.data());
+  if (window != nullptr && !window->selection().isEmpty()) {
+    view->fitAll();
+  } else {
+    fit->trigger();
+  }
   return true;
 }
 
@@ -1969,6 +2058,16 @@ void TestDriver::tick() {
   }
   const qint64 now = m_clock.elapsed();
   if (!m_micro.empty()) {
+    // A step that waits for the model (not a "-now" one) sends its keys and
+    // clicks as a person's arrive: not inside a job's wait that keeps the
+    // user's input in Qt's queue (TestSync::InputHeld), whose job may have
+    // begun after the step was taken (an animation frame's preview). They
+    // go once the job ends or its progress dialog shows (mitcad#5991: an
+    // Escape stopped an animation inside such a job, and the resumed
+    // command's panel read the document the job computed).
+    if (m_microKind != kPlain && TestSync::inputHeld()) {
+      return;
+    }
     // One event of a gesture or key; taken out first, as it may run an
     // event loop.
     const std::function<void()> action = std::move(m_micro.front());
@@ -2028,6 +2127,7 @@ void TestDriver::tick() {
   // in which this function goes on with the following steps.
   ++m_next;
   m_notBefore = now + (kind >= kInputOfTarget ? m_settleMs : 0);
+  m_microKind = kind;
   const Step current = step;
   run(current);
 }
@@ -2511,6 +2611,10 @@ void TestDriver::queueClick(const QPoint& at, Qt::MouseButton button, Qt::Keyboa
   }
 }
 
+// How the lines begin that log the Start page's places ("Start page
+// community chip All at x,y").
+constexpr QLatin1String kStartPagePlace("Start page ");
+
 // A click on a widget that a logged line names and that was found where
 // it is now (revealedPanelPlace: a 3D Sketch Palette field or control, a
 // panel row or palette box scrolled into view): aimed at again right
@@ -2522,19 +2626,28 @@ void TestDriver::queueClick(const QPoint& at, Qt::MouseButton button, Qt::Keyboa
 // Center Diameter Circle's Radius at 1134,625, the field moved to
 // 1134,677, the press toggled Show Handles there and the typed 8 went
 // nowhere). Where nothing moved, the point is the one read.
+// A place of the Start page is the one its page logged last under the same
+// name: the page is laid out again in the room a fading message gives back,
+// and a scrolled one moves (mitcad#7649: in a 1024 x 768 screen on Windows
+// the click on a tag's chip fell beside it).
 void TestDriver::queueClickFollowing(const QString& logged, const QPoint& at, Qt::MouseButton button,
                                      Qt::KeyboardModifiers modifiers, int clicks) {
   const auto point = std::make_shared<QPoint>(at);
-  const auto aim = [this, logged, point] {
+  QRegularExpression page;
+  if (logged.startsWith(kStartPagePlace)) {
+    page.setPattern(QStringLiteral("^%1 at -?[0-9]")
+                        .arg(QRegularExpression::escape(logged.left(logged.lastIndexOf(QLatin1String(" at "))))));
+  }
+  const auto aim = [this, logged, page, point] {
     QPoint now = *point;
-    if (revealedPanelPlace(m_main, topWindow(), logged, now)) {
+    if (page.pattern().isEmpty() ? revealedPanelPlace(m_main, topWindow(), logged, now) : loggedPoint(page, 0, now)) {
       *point = now;
     }
   };
   // (A Sketch Palette button too, whose rows can move under the pointer,
   // mitcad#5508.)
   static const QRegularExpression movingButton(
-      QStringLiteral("^(?:Panel .* button_\\S+|3D sketch control .+|Palette \\S+) at "));
+      QStringLiteral("^(?:Panel .* button_\\S+|3D sketch control .+|Palette \\S+|Start page .+) at "));
   const bool reaimRelease = movingButton.match(logged).hasMatch();
   queue([this, aim, point, modifiers] {
     aim();
@@ -2556,6 +2669,31 @@ void TestDriver::queueClickFollowing(const QString& logged, const QPoint& at, Qt
       if (reaimRelease) {
         aim();
       }
+      sendMouse(QEvent::MouseButtonRelease, *point, button, Qt::NoButton, modifiers);
+    });
+  }
+}
+
+// A click at a drawing sheet's point (mm), aimed again right before the move
+// and the first press: in the Floating layout a fading hint gives the message
+// band's room back to the sheet, which is fitted anew between the pointer
+// events, and the point first read then lies elsewhere on it (mitcad#7356).
+void TestDriver::queueSheetClick(double x, double y, const QPoint& at, Qt::MouseButton button,
+                                 Qt::KeyboardModifiers modifiers, int clicks) {
+  const auto point = std::make_shared<QPoint>(at);
+  queue([this, x, y, point, modifiers] {
+    drawingSheetPoint(x, y, *point);
+    sendMouse(QEvent::MouseMove, *point, Qt::NoButton, Qt::NoButton, modifiers);
+  });
+  for (int i = 0; i < clicks; ++i) {
+    const QEvent::Type press = i == 0 ? QEvent::MouseButtonPress : QEvent::MouseButtonDblClick;
+    queue([this, x, y, point, press, button, modifiers] {
+      if (press == QEvent::MouseButtonPress) {
+        drawingSheetPoint(x, y, *point);
+      }
+      sendMouse(press, *point, button, button, modifiers);
+    });
+    queue([this, point, button, modifiers] {
       sendMouse(QEvent::MouseButtonRelease, *point, button, Qt::NoButton, modifiers);
     });
   }
@@ -3047,7 +3185,7 @@ void TestDriver::run(const Step& step) {
 
   // --- Keys and text
   bool stepMatched = true;
-  if (name == QLatin1String("qt-choice")) {
+  if (name == QLatin1String("qt-choice") || name == QLatin1String("qt-choice-now")) {
     QWidget* window = targetWindow();
     QWidget* field = window ? window->findChild<QWidget*>(a.at(0)) : nullptr;
     QComboBox* found = qobject_cast<QComboBox*>(field);
@@ -3088,8 +3226,17 @@ void TestDriver::run(const Step& step) {
                                                : QModelIndex();
     if (mac::test::active() || !combo || !combo->isVisible() || !combo->isEnabled() || !index.isValid() ||
         !index.flags().testFlag(Qt::ItemIsEnabled) || !index.flags().testFlag(Qt::ItemIsSelectable)) {
-      fail(line, QStringLiteral("qt-choice needs an enabled Qt combo and an enabled item '%1' in '%2'")
-                     .arg(a.at(1), a.at(0))); return;
+      // What was found instead: the picture shows neither a hidden combo of
+      // the same name nor the closed list's items (mitcad#7159).
+      QString what = QStringLiteral("no combo");
+      if (combo) {
+        QStringList items;
+        for (int i = 0; i < combo->count(); ++i) { items << combo->itemText(i); }
+        what = QStringLiteral("shown=%1, enabled=%2, items: %3")
+                   .arg(combo->isVisible()).arg(combo->isEnabled()).arg(items.join(QStringLiteral(" | ")));
+      }
+      fail(line, QStringLiteral("qt-choice needs an enabled Qt combo and an enabled item '%1' in '%2' (%3)")
+                     .arg(a.at(1), a.at(0), what)); return;
     }
     // A combo below its panel's fold is scrolled into the panel's view
     // first, as a person scrolls to it before opening it: its popup opens
@@ -3736,8 +3883,9 @@ void TestDriver::run(const Step& step) {
     // The line of a widget found by its logged place: aimed at again right
     // before the press (queueClickFollowing).
     const auto follow = std::make_shared<QString>();
+    const auto fitted = std::make_shared<bool>(false);
     whenReady(
-        [this, re, pick, at, settle, follow] {
+        [this, re, pick, at, settle, follow, fitted] {
           if (TestSync::settling() && settle->elapsed() < kSettleLimitMs) {
             return false;
           }
@@ -3757,7 +3905,48 @@ void TestDriver::run(const Step& step) {
             *follow = logged;
             return true;
           }
-          return loggedPoint(re, from, *at);
+          if (loggedPoint(re, from, *at)) {
+            // The Start page moves as a message fades: aimed at again
+            // (queueClickFollowing).
+            if (!pick && logged.startsWith(kStartPagePlace)) {
+              *follow = logged;
+              return true;
+            }
+            // A body's or a sketch entity's place is logged wherever it
+            // lies: under a command's card that came after the fit, the
+            // click reached the card (the Floating layout, mitcad#7356).
+            // Fitted once, as below, and its new place taken; one that
+            // stays under a card is clicked there after three seconds.
+            static const QRegularExpression inView(QStringLiteral("^(?:Body|Sketch entity) "));
+            const auto* view = qobject_cast<const OcctViewer*>(viewer());
+            if (pick || view == nullptr || !inView.match(logged).hasMatch()) {
+              return true;
+            }
+            // Where it is now: a fit just asked for is made with the next
+            // paint, and the place logged last is from before it.
+            if (auto* window = qobject_cast<MainWindow*>(m_main.data()); window != nullptr) {
+              window->refreshLoggedViewPlaces();
+              loggedPoint(re, from, *at);
+            }
+            if (!view->isUnderCard(QPointF(view->mapFrom(topWindow(), *at)))) {
+              return true;
+            }
+            if (!*fitted) {
+              *fitted = fitBesideCards(QStringLiteral("the place lies under a card"));
+              settle->restart();
+              return !*fitted;
+            }
+            return settle->elapsed() > 3000;
+          }
+          // The places are logged clear of the cards over the view; a
+          // command's card that came after the fit may cover the item
+          // (the Floating layout, mitcad#5991). After two seconds without
+          // it, the view is fitted once into the room the cards leave now,
+          // as a user would, and its places are logged again.
+          if (pick && !*fitted && settle->elapsed() > 2000) {
+            *fitted = fitBesideCards(QStringLiteral("no pick place clear of the cards yet"));
+          }
+          return false;
         },
         6, QStringLiteral("no place logged for '%1'").arg(a.at(0)),
         [this, at, button, modifiers, clicks, dialog, follow] {
@@ -4585,8 +4774,8 @@ void TestDriver::run(const Step& step) {
         m_timer->start();
       }
     });
-  } else if (name == QLatin1String("screenshot") || name == QLatin1String("screenshot-view") ||
-             name == QLatin1String("screenshot-widget")) {
+  } else if (name == QLatin1String("screenshot") || name == QLatin1String("screenshot-now") ||
+             name == QLatin1String("screenshot-view") || name == QLatin1String("screenshot-widget")) {
     // screenshot-widget <name> <png>: the main window's screenshot cut to
     // a widget, such as the timeline (timelineDock, mitcad#961).
     QWidget* crop = nullptr;
@@ -4648,7 +4837,8 @@ void TestDriver::run(const Step& step) {
         return;
       }
       const auto* label = qobject_cast<const QLabel*>(window);
-      qDebug().noquote() << QStringLiteral("TestDriver: tooltip shown: %1")
+      // Not a "TestDriver: " line: the script's wait-log reads it.
+      qDebug().noquote() << QStringLiteral("Tooltip shown: %1")
                                 .arg(label != nullptr ? label->text() : QString());
     } else {
       window = popup ? QApplication::activePopupWidget() : targetWindow();

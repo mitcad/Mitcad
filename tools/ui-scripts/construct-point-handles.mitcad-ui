@@ -52,7 +52,6 @@ capture ex '^Preview marker Point Along Path Distance 1 world ([-0-9.e+]+),'
 capture ey '^Preview marker Point Along Path Distance 1 world [-0-9.e+]+,([-0-9.e+]+),'
 expect-near ${ex} 60 0 0.001
 expect-near ${ey} -70 0 0.001
-screenshot '${MITCAD_TEST_WORK}/point-along-path-edit.png'
 mark
 drag-from '^Arrow head Point Along Path distance[.]0 at ' 80 0
 wait-log '^Manipulator Point Along Path distance dragged to ' 30
@@ -133,7 +132,6 @@ capture kx '^Handle world Points from Coordinates points[.]0[.]x: origin [^ ]+, 
 capture ky '^Handle world Points from Coordinates points[.]0[.]x: origin [^ ]+, knob [-0-9.e+]+,([-0-9.e+]+),'
 expect-near ${kx} 10 0 0.001
 expect-near ${ky} -10 0 0.001
-screenshot '${MITCAD_TEST_WORK}/points-from-coordinates-new.png'
 mark
 drag-from '^Arrow head Points from Coordinates points[.]0[.]x at ' 60 0
 wait-log '^Manipulator Points from Coordinates points[.]0[.]x dragged to ' 30
@@ -229,7 +227,6 @@ capture cx '^Handle world Coordinate System angle[.]0: center ([-0-9.e+]+),'
 capture cy '^Handle world Coordinate System angle[.]0: center [-0-9.e+]+,([-0-9.e+]+),'
 expect-near ${cx} 40 0 0.001
 expect-near ${cy} 20 0 0.001
-screenshot '${MITCAD_TEST_WORK}/coordinate-system-new.png'
 # Angle 0 along X: the knob right of the centre in the top view; up from
 # there turns it counterclockwise about Z, the way the Angle grows.
 mark

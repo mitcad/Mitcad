@@ -60,7 +60,10 @@ ui_mark
 ui_step "combine (search)"               ui_command "Combine"
 ui_step "pick the first block"           ui_click_logged "Body F2.b0"
 ui_expect_new "Combine Target Body: 1 body [body F2.b0]" "the target picked"
-ui_step "pick the second block"          ui_click_logged "Body F4.b0"
+# Where the pick logged it clear of the cards over the view: the body's
+# centre can lie under the Command card (mitcad#5991).
+ui_sync
+ui_step "pick the second block"          ui_click_pick "body F4.b0/"
 ui_expect_new "Combine Tool Bodies: 1 body [body F4.b0]" "the tool picked"
 ui_expect_new "Preview Combine: ok, remark: $JOINED" "the preview says the solids stay separate"
 ui_expect_new "Panel Combine message: information: $JOINED" "the panel says it as information"

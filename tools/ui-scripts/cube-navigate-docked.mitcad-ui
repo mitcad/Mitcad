@@ -77,7 +77,7 @@ wait-log '^Context menu Cube Size: 75 % \| 100 % \| 125 % \| 150 %$'
 popup 'Cube Size/150 %'
 wait-log '^Orientation cube size 150 %$'
 wait-log '^Orientation cube navigation controls 150 %: 33x33 icon 21; clear by [1-9][0-9]* px, inside the corner$'
-wait-log '^Orientation cube front at ' 30
+wait-log '^Orientation cube at rest: top-right 0 0, 150 %$' 30
 wait-idle
 mark
 drag-from '^Orientation cube Pan control at ' 40 20
@@ -87,15 +87,25 @@ mark
 pointer-logged press '^Orientation cube front at ' right
 pointer-logged release '^Orientation cube front at ' right
 wait-log '^Context menu Cube Size: '
+# The places at 100 % are waited for, as at 150 % above: logged late, they
+# came during the drag below, before the cube moved, and its click took the
+# corner's old place (mitcad#5991).
+mark
 popup 'Cube Size/100 %'
 wait-log '^Orientation cube size 100 %$'
+wait-log '^Orientation cube navigation controls 100 %: 22x22 icon 14; clear by [1-9][0-9]* px, inside the corner$'
+wait-log '^Orientation cube front at ' 30
 wait-idle
 
-# 5. The cube moved to the lower left, then reset.
+# 5. The cube moved to the lower left, then reset. The drag begins at once
+# after the size changed, before the view logged the cube's places at 100 %:
+# they must not be logged during the drag, where the cube only passes
+# (drag-cube fails then), and the wait is for those of the new place
+# (mitcad#7184).
 mark
 drag-cube bottom-left 0 0 handle
 wait-log '^Orientation cube moved to bottom-left 0 0$'
-wait-log '^Orientation cube front at ' 30
+wait-log '^Orientation cube at rest: bottom-left 0 0, 100 %$' 30
 wait-idle
 expect-ever '^Orientation cube navigation controls 100 %: 22x22 icon 14; clear by [1-9][0-9]* px, inside the corner$'
 mark

@@ -32,7 +32,6 @@ expect-log '\(MITCAD_TEST_PAINT_LAYER_FAILURE=${MITCAD_TEST_PAINT_LAYER_FAILURE}
 
 # 2. The widget draws the sketch.
 wait-log '^View paint layer .sketch overlay. painted as a widget over the view: [0-9]+ x [0-9]+, [1-9][0-9]* pixel\(s\) drawn$'
-screenshot '${MITCAD_TEST_WORK}/paint-layer-fallback-sketch.png'
 
 # 3. A line drawn with the Line tool, painted by the widget.
 mark
@@ -45,7 +44,6 @@ wait-log '^Added line '
 wait-log '^View paint layer .sketch overlay. painted as a widget over the view: [0-9]+ x [0-9]+, [1-9][0-9]* pixel\(s\) drawn$'
 key Escape
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/paint-layer-fallback-line.png'
 
 # 4. An orbit: the widget follows the camera.
 mark

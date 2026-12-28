@@ -534,11 +534,6 @@ pub fn test_part_with_appearances() -> Vec<u8> {
     test_part_with_face_colors(&[12, 13], 1, None)
 }
 
-/// The appearance part whose faces are all red.
-pub fn test_part_with_body_appearance() -> Vec<u8> {
-    test_part_with_face_colors(&[11, 12, 13, 14, 15, 16], 2, None)
-}
-
 /// The appearance part of [`test_part_with_appearances`] (its top and face
 /// x = 1 blue grey) with the design that makes its cube
 /// (`testdesign::cube_design`, as [`test_part_with_design`]'s): the import

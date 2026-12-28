@@ -52,6 +52,7 @@ run() {
 
 ui_start_display
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   # A fresh profile for each layout (the way back is said once per profile).
   mkdir -p "$(dirname "$CONF")"
   : > "$CONF"

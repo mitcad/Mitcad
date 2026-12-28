@@ -119,7 +119,7 @@ const CROSSING: &str = "Outlines of the V-Carve cross or overlap, so it is not c
 const AREA_CROSSING: &str = "Outlines of an area of the V-Carve cross or overlap, so that area is left out and the others are carved: repair them with Merge Regions or Clean Up in their sketch.";
 const NARROW: &str = "Some strokes are narrower than the V-bit's flat tip: they are not cut there. Use a V-bit with a smaller tip.";
 const LIFTED: &str = "The V-Carve is lifted where its cone would reach past an outline.";
-const NO_DIAGRAM: &str = "The centre lines of the V-Carve's outlines cannot be found: check them for loose ends and crossings with Check Sketch.";
+const NO_DIAGRAM: &str = "The center lines of the V-Carve's outlines cannot be found: check them for loose ends and crossings with Check Sketch.";
 const NO_ROOM: &str = "The clearance tool is too large for every flat floor of the V-Carve: choose a smaller end mill, or set a deeper Flat Depth.";
 const ALLOWANCE: &str = "The Allowance must be zero or more.";
 

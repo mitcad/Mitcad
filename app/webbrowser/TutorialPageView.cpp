@@ -9,6 +9,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "TutorialPageRules.hpp"
 #include "cef/CefBridge.hpp"
 #include "cef/CefEngine.hpp"
@@ -42,8 +43,8 @@ TutorialPageView::TutorialPageView(TutorialPageHost* host, const QString& folder
       // The page's own words, cut and escaped: the log goes with Help ›
       // Send Feedback (mitcad#2615).
       qInfo().noquote() << QStringLiteral("Tutorial page says: %1")
-                               .arg(tutorialrules::logSafeText(message.mid(said.size()),
-                                                               tutorialrules::kLoggedPageText));
+                               .arg(logname::text(tutorialrules::logSafeText(message.mid(said.size()),
+                                                               tutorialrules::kLoggedPageText)));
       return;
     }
     if (!fromMitCad) {
@@ -123,7 +124,7 @@ extern "C" Q_DECL_EXPORT mitcad::TutorialPage* mitcad_create_tutorial_page(mitca
   // Without WebGL in software for the rest of the run (mitcad#2679).
   if (!mitcad::cef::startEngine(host->componentFolder(), host->profileFolder(), mitcad::cef::EngineUse::Tutorial,
                                 &error)) {
-    qWarning().noquote() << QStringLiteral("Tutorial page: %1").arg(error);
+    qWarning().noquote() << QStringLiteral("Tutorial page: %1").arg(mitcad::logname::text(error));
     return nullptr;
   }
   return new mitcad::TutorialPageView(host, folder, parent);

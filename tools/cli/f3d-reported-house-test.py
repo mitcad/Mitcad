@@ -17,19 +17,17 @@ facts it checks have narrow tests of their own on synthetic cases:
 - placements as the file's last captured positions place the occurrences:
   mitcad-import `captured_positions_come_in_and_place_the_joints`,
   `captured_positions_from_the_placements`; mitcad-f3d-design
-  `captured_positions`;
+  `captured_positions_of_joint_values`;
 - body names and body folders: mitcad-import
   `a_body_comes_in_with_the_files_name_and_in_its_body_folder`,
   mitcad-f3d-design `reads_the_number_of_a_bodys_default_name`,
   core.model.assembly `an_import_names_bodies_and_sets_their_folders_at_once`,
   `bodies_of_different_components_may_share_a_name`;
 - visibility: mitcad-import `a_body_the_file_hides_comes_in_hidden`,
-  `a_body_the_file_took_out_of_the_design_comes_in_hidden`,
   `a_stored_solid_no_body_record_names_is_hidden`; mitcad-f3d-design
   `reads_a_body_records_light_bulb`; sketches' light bulbs:
   core.model.assembly `copy_light_bulbs_tests.rs`;
 - removals by their records: mitcad-import
-  `a_reference_after_a_siblings_removal_finds_its_body_by_its_record`,
   `a_removal_by_a_cuts_record_takes_a_new_piece_not_the_target`;
 - items suppressed in the file: mitcad-import `suppressed_tests.rs`;
 - the inch unit and the Y-up design stood on Z up: mitcad-import

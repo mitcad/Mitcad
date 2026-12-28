@@ -7,10 +7,10 @@
 # Linux, on the design of tools/ui-windows-measure-test.ps1: two cylinders
 # of radius 5, 20 high (Body1 about Z through the origin, Body2 through
 # (30, 40)) and a block (Body3).
-#   1. The Measure panel measures the round faces without keeping: no Keep
-#      as Dimension or Annotate (mitcad#1049); Close (mitcad#1010). The
-#      Make tab's Dimension (a shortcut of the test's) keeps them as
-#      AxisDistance1; its Annotations... (F8 here) opens the window.
+#   1. The Make tab's Dimension (a shortcut of the test's) keeps the round
+#      faces' distance as AxisDistance1; its Annotations... (F8 here) opens
+#      the window. (Measure itself, which keeps nothing, mitcad#1049:
+#      tools/ui-windows-measure-test.ps1.)
 #   2. Body1's top rim shown again from its history row's menu (Show and
 #      Copy only) and kept with Dimension as Diameter1.
 #   3. Export Snapshot (F12 here) at 4 x the view, transparent: a PNG of
@@ -27,7 +27,7 @@ param(
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 
 Ui-Init $App $Out $QtBin @{ 'view.export_snapshot' = 'F12'; 'view.annotations' = 'F8'
-  'make.dimension' = 'Shift+F2' } -StepPause 0
+  'make.dimension' = 'Shift+F3' } -StepPause 0
 
 $cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
   ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -58,18 +58,6 @@ Set-Content -Encoding ascii $modelJson @'
 $output = Ui-Run $cli run $modelJson --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
-# Wait-Enabled "place": until the last "<place> at x,y" line is not
-# " (disabled)": the button's place logged once it is enabled.
-function Wait-Enabled([string]$Place) {
-  $last = $null
-  for ($i = 0; $i -lt 30; $i++) {
-    $last = Ui-LogLines | Where-Object { $_.Contains("$Place at ") } | Select-Object -Last 1
-    if ($last -and -not "$last".EndsWith('(disabled)')) { return }
-    Start-Sleep -Milliseconds 200
-  }
-  Ui-Fail "'$Place' is not enabled: $last"
-}
-
 # The labels' ellipsis as three dots, for the log's lines.
 $ellipsis = [string][char]0x2026
 # Menu-Entries: the entries of the context menu logged last.
@@ -93,38 +81,9 @@ Ui-ExpectLog 'Annotations: none' 'no annotations yet'
 Ui-Step 'fit (F6)'                         { Ui-Key 'F6' }
 Ui-ExpectLog 'Bodies shown: F2.b0' 'the cylinders shown'
 
-Write-Host '--- 1. Measure measures; Dimension keeps'
+Write-Host '--- 1. Dimension keeps a distance'
 Ui-Mark
-Ui-Step 'measure (I)'                      { Ui-Key 'i' }
-Ui-ExpectNew 'Command Measure started' 'measure started'
-Ui-ExpectNew 'Measure history at' 'its history laid out'
-Ui-Step 'pick Body1''s round face'         { Ui-ClickPick 'face F2.b0/F2:side(c1)' }
-Ui-Step 'pick Body2''s round face'         { Ui-ClickPick 'face F4.b0/F4:side(c1)' }
-Ui-ExpectNew 'distance 40, angle 0 deg, axis distance 50, axis lines 2' 'the axes 50 apart'
-if (Ui-NewLines | Where-Object { $_ -match 'Measure (Keep as Dimension|Annotate)' }) {
-  Ui-Fail 'the Measure panel still has Keep as Dimension or Annotate'
-}
-Write-Host 'ok   no Keep as Dimension or Annotate in the Measure panel'
-# At the panel's default width (mitcad#1010): no control's text clipped,
-# every result row on one line.
-Ui-Sync
-$width = [int](Ui-LastMatch '^Panel Measure width (\d+) of')
-if ($width -le 0 -or $width -gt 300) { Ui-Fail "the panel is $width wide, not within the default 300" }
-if ("$(Ui-LastLineWith 'Measure controls')" -ne 'Measure controls: none clipped') {
-  Ui-Fail "a control's text is clipped at ${width}: $(Ui-LastLineWith 'Measure controls')"
-}
-if ("$(Ui-LastLineWith 'Panel Measure inputs')" -ne 'Panel Measure inputs: none clipped') {
-  Ui-Fail "a pick's label or the filter's text is clipped at ${width}: $(Ui-LastLineWith 'Panel Measure inputs')"
-}
-if ("$(Ui-LastLineWith 'Panel Measure result: ')" -notmatch 'rows, one line each$') {
-  Ui-Fail "a result row does not fit its line: $(Ui-LastLineWith 'Panel Measure result: ')"
-}
-Write-Host "ok   no control clipped, every result row on one line at $width"
-Ui-Mark
-Ui-Step 'Close'                            { Ui-ClickLogged 'Panel Measure Close' }
-Ui-ExpectNew 'Closed Measure' 'measure closed'
-Ui-Mark
-Ui-Step 'Dimension (Shift+F2)'             { Ui-Key 'shift+F2' }
+Ui-Step 'Dimension (Shift+F3)'             { Ui-Key 'shift+F3' }
 Ui-ExpectNew 'Command Dimension started' 'Dimension started'
 Ui-Step 'pick Body1''s round face'         { Ui-ClickPick 'face F2.b0/F2:side(c1)' }
 Ui-Step 'pick Body2''s round face'         { Ui-ClickPick 'face F4.b0/F4:side(c1)' }
@@ -144,21 +103,21 @@ Ui-Mark
 Ui-Step 'measure (I)'                      { Ui-Key 'i' }
 Ui-Step 'pick Body1''s top rim'            { Ui-ClickPick 'edge F2.b0/E{F2:end(r{c1})|' }
 Ui-ExpectNew 'Inspect Measure: length 31.416, radius 5, diameter 10' 'the rim measured'
-Ui-ExpectNew 'Measure history row 2: Edge of Body1' 'its row in the history'
+Ui-ExpectNew 'Measure history row 1: Edge of Body1' 'its row in the history'
 Ui-ExpectNew 'Measure history at' 'the history''s header laid out'
 Ui-Step 'unfold the history'               { Ui-ClickLogged 'Measure history' }
 Ui-ExpectNew 'Measure history opened' 'unfolded'
-Ui-ExpectNew 'Measure history row 2 at' 'its row laid out'
+Ui-ExpectNew 'Measure history row 1 at' 'its row laid out'
 Ui-Mark
-Ui-Step 'right-click the rim''s row'       { Ui-ClickLogged 'Measure history row 2' 3 }
+Ui-Step 'right-click the rim''s row'       { Ui-ClickLogged 'Measure history row 1' 3 }
 Ui-ExpectNew 'Context menu: Show | Copy' 'its menu: Show and Copy, no Keep as Dimension'
 Menu-Choose 'Show'
-Ui-ExpectNew 'Measure history showed row 2' 'shown again'
+Ui-ExpectNew 'Measure history showed row 1' 'shown again'
 Ui-Sync
 Ui-Step 'close (Enter)'                    { Ui-Key 'Return' }
 Ui-ExpectNew 'Closed Measure' 'measure closed'
 Ui-Mark
-Ui-Step 'Dimension (Shift+F2)'             { Ui-Key 'shift+F2' }
+Ui-Step 'Dimension (Shift+F3)'             { Ui-Key 'shift+F3' }
 Ui-ExpectNew 'Command Dimension started' 'Dimension started'
 Ui-Step 'pick Body1''s top rim'            { Ui-ClickPick 'edge F2.b0/E{F2:end(r{c1})|' }
 Ui-ExpectNew 'Dimension Selection 1: 1 edge' 'the rim picked'

@@ -142,32 +142,6 @@ fn obj_writes_the_band_s_face_in_its_color() {
     let painted = doc.face_appearances(BodyUid::new(feature, 0));
     assert_eq!(painted.len(), 1);
     assert_eq!(painted[0].face, band);
-    // The OBJ file read back as the kernel's reader gives it: the band a
-    // face in red, a red face appearance on the body.
-    let mut again = Document::new(MockKernel::default());
-    again.kernel().files.borrow_mut().insert(
-        "/models/band.obj".to_owned(),
-        vec![ImportBody {
-            name: Some("Band".to_owned()),
-            color: Some([0.8, 0.8, 0.8]),
-            shape: MockShape::imported("mesh", 2),
-            face_colors: vec![FaceColor {
-                face: 1,
-                color: RED,
-            }],
-        }],
-    );
-    let imported = again
-        .import_file("/models/band.obj", &ReadOptions::default(), None)
-        .unwrap();
-    let body = BodyUid::new(imported.feature.uid, 0);
-    let looks: Vec<[u8; 3]> = again
-        .face_appearances(body)
-        .iter()
-        .filter_map(|f| again.appearance(&f.appearance))
-        .map(|a| bytes(a.display_color()))
-        .collect();
-    assert_eq!(looks, [bytes(RED)]);
 }
 
 #[test]

@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Mating cosmetic threads in the interference check (mitcad#6575): the ring
 # they share excused and nothing else, threads that differ told, linked,
-# nested and turned rods as their copies, rods copied by a pattern and a
-# mirror (mitcad#6615), kept checks opened again
+# nested and turned rods as their copies, one its design's root places
+# away from its origin (mitcad#7255), rods copied by a pattern and a
+# mirror (mitcad#6615), also at another size (mitcad#7033), rods joined to
+# a head and scaled, linked (mitcad#7418) and the design's own
+# (mitcad#7420), kept checks opened again
 # (interference-cosmetic-threads-test.py).
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)

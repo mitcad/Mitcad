@@ -3,7 +3,7 @@
 # Layouts: Floating
 expect-ever '^Language: lv [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Sākums Ķermeņi Virsmas Tīkls 'Lokšņu detaļas' Montāža Būvniecība Statisks Modāls Ļodze Termisks 'Termiskie spriegumi' Nelineārs Nogurums Topoloģija 'Drukas izturība' Aerodinamika Propelleris Sūknis 'Gaisa plūsma' '3D druka' Lāzers CNC Pārvaldība
+expect-ribbon-labels Sākums Ķermeņi Virsmas Tīkls 'Lokšņu detaļas' Montāža Būvniecība Statisks Modāls Ļodze Termisks 'Termiskie spriegumi' Nelineārs Nogurums 'Kritiena tests' Vibrācija Topoloģija 'Drukas izturība' tr:Aircraft Propelleris Sūknis 'Ārējā plūsma' '3D druka' Lāzers CNC Pārvaldība
 
 command tools.search
 focus-widget commandSearchInput

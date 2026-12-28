@@ -2,7 +2,7 @@
 //! Tests of Text Style and Edit Text (mitcad#4744).
 
 use super::super::{CommandLine, Ending, Input, Registry, Response};
-use crate::entity::{EntityKind, MText};
+use crate::entity::{EntityKind, Line, MText};
 use crate::handle::Handle;
 use crate::kinds::{TableCell, TableEntity};
 use crate::space::{Drafting, SpaceId};
@@ -161,16 +161,36 @@ fn edit_text_refusals() {
         &mut d,
         EntityKind::Text(style.text([0.0, 0.0], 2.5, 0.0, "A")),
     );
+    let other = add(
+        &mut d,
+        EntityKind::Line(Line {
+            start: [0.0, 10.0],
+            end: [10.0, 10.0],
+        }),
+    );
     let model = SpaceId::Model;
     let mut line = CommandLine::new(Registry::standard());
     line.input(&mut d, &model, typed("ed"));
-    line.input(
+    let r = line.input(
+        &mut d,
+        &model,
+        Input::Selection {
+            handles: vec![other],
+        },
+    );
+    assert_eq!(
+        r.message.as_deref(),
+        Some("Select a text, a multiline text, a multileader or a table.")
+    );
+    assert_eq!(prompt(&r), "Select a text");
+    let r = line.input(
         &mut d,
         &model,
         Input::Selection {
             handles: vec![text],
         },
     );
+    assert_eq!(prompt(&r), "New text");
     let r = line.input(&mut d, &model, typed("B\nC"));
     assert!(r.message.is_some());
     let r = line.input(&mut d, &model, typed("B"));

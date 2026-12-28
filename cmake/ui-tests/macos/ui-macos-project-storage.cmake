@@ -3,7 +3,7 @@
 # tools/ui-project-storage-test.sh in the Qt frontend against mitcad-cli's
 # stand-in service: Local and Git while MitCad Cloud is off, MitCad Cloud too
 # once it is on, in New Project and Project Settings, and the storage change
-# Local -> MitCad Cloud moving the project.
+# Local -> MitCad Cloud asking for the move.
 if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND TARGET mitcad AND TARGET mitcad-cli AND BASH_EXECUTABLE)
   add_test(NAME app.ui-macos-project-storage
     COMMAND "${BASH_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ui-macos-project-storage-test.sh"

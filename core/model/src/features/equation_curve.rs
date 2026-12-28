@@ -20,6 +20,9 @@
 //! - **The range.** `start` and `end` are expressions of the parameters,
 //!   read as `t` is (a plain number, or a length or an angle in the
 //!   design's units); an end not beyond the start is refused.
+//! - **Units of its own** (mitcad#6908): a curve copied from another design
+//!   keeps that design's default units (`expression_units`); "the design's
+//!   units" above are then these.
 //! - **The curve.** A cubic spline through points the formulas place, as
 //!   the Sketch tab's curve is in the plane: the points follow the curve's
 //!   shape, more of them where it bends ([`Formulas::place`]): the range is
@@ -71,7 +74,9 @@ use crate::expr::{
 };
 use crate::kernel::{Curve3, Kernel};
 use crate::parameters::ParamId;
-use crate::sketch::equation::{VariableUnit, WithVariable, formula_context, formula_length};
+use crate::sketch::equation::{
+    ExpressionUnits, VariableUnit, WithVariable, curve_context, formula_context, formula_length,
+};
 use crate::sweeps::PathCurve;
 use mitcad_model_base::curves::bspline_point;
 use mitcad_solver::{SPATIAL_MIN_SEGMENT, SpatialSystem, SplineEnd};
@@ -194,6 +199,10 @@ pub struct EquationCurveDef<P = ParamId> {
         skip_serializing_if = "is_default_tolerance"
     )]
     pub tolerance: f64,
+    /// The default units its formulas and range are read in, of a curve
+    /// copied from another design (mitcad#6908); none: the design's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expression_units: Option<ExpressionUnits>,
     #[serde(skip)]
     pub values: PhantomData<P>,
 }
@@ -217,6 +226,7 @@ impl<P> EquationCurveDef<P> {
             variable_unit: self.variable_unit,
             frame: self.frame.clone(),
             tolerance: self.tolerance,
+            expression_units: self.expression_units,
             values: PhantomData,
         })
     }
@@ -255,6 +265,27 @@ impl<P> EquationCurveDef<P> {
             ));
         }
         Ok(())
+    }
+
+    /// Its formulas and the ends of its range, each with the variable that
+    /// hides a parameter of the same name there (none in the range).
+    pub fn expressions(&self) -> Vec<(&str, Option<&'static str>)> {
+        FIELDS
+            .into_iter()
+            .map(|field| (self.formula(field), Some(VARIABLE)))
+            .chain([(self.start.as_str(), None), (self.end.as_str(), None)])
+            .collect()
+    }
+
+    /// Puts what `rewrite` gives for each of [`Self::expressions`] in its
+    /// place.
+    pub fn rewrite_expressions(&mut self, rewrite: &dyn Fn(&str, Option<&str>) -> String) {
+        for text in [&mut self.x, &mut self.y, &mut self.z] {
+            *text = rewrite(text, Some(VARIABLE));
+        }
+        for text in [&mut self.start, &mut self.end] {
+            *text = rewrite(text, None);
+        }
     }
 
     /// The parameters its formulas and range name (`t` is none inside
@@ -376,9 +407,10 @@ struct Formulas<'a> {
     exprs: Vec<(&'static str, Expr)>,
     start: f64,
     end: f64,
-    /// The design's own context: its length and angle units.
+    /// The design's length and angle units, or the curve's own
+    /// ([`curve_context`]).
     design: ExprContext,
-    /// The formulas' context: the design's length unit, radians.
+    /// The formulas' context: that length unit, radians.
     context: ExprContext,
 }
 
@@ -415,7 +447,7 @@ struct Placed {
 impl<'a> Formulas<'a> {
     fn new<P>(def: &EquationCurveDef<P>, table: &'a ParameterTable) -> Result<Self, String> {
         def.check_fields()?;
-        let design = table.context();
+        let design = curve_context(def.expression_units, table.context());
         let context = formula_context(design);
         let mut exprs = Vec::with_capacity(3);
         for field in FIELDS {
@@ -1015,23 +1047,11 @@ pub(crate) fn spline_line(curve: &Curve3, per_span: usize) -> Option<Vec<Vec3>> 
     else {
         return None;
     };
+    if per_span == 0 {
+        return None;
+    }
+    let at = spline_spans(curve)?;
     let degree = *degree as usize;
-    if degree == 0
-        || per_span == 0
-        || poles.len() <= degree
-        || knots.len() < poles.len() + degree + 1
-    {
-        return None;
-    }
-    let mut at: Vec<f64> = Vec::new();
-    for k in &knots[degree..knots.len() - degree] {
-        if at.last().is_none_or(|last| k > last) {
-            at.push(*k);
-        }
-    }
-    if at.len() < 2 {
-        return None;
-    }
     let on = |u: f64| bspline_point(degree, poles, weights, knots, u);
     let mut line = Vec::with_capacity((at.len() - 1) * per_span + 1);
     for w in at.windows(2) {
@@ -1041,6 +1061,31 @@ pub(crate) fn spline_line(curve: &Curve3, per_span: usize) -> Option<Vec<Vec3>> 
     }
     line.push(on(at[at.len() - 1]));
     Some(line)
+}
+
+/// The distinct knots of a spline from its start to its end, two or more;
+/// None for a curve that is no spline, or one without a span.
+pub(crate) fn spline_spans(curve: &Curve3) -> Option<Vec<f64>> {
+    let Curve3::BSpline {
+        degree,
+        poles,
+        knots,
+        ..
+    } = curve
+    else {
+        return None;
+    };
+    let degree = *degree as usize;
+    if degree == 0 || poles.len() <= degree || knots.len() < poles.len() + degree + 1 {
+        return None;
+    }
+    let mut at: Vec<f64> = Vec::new();
+    for k in &knots[degree..knots.len() - degree] {
+        if at.last().is_none_or(|last| k > last) {
+            at.push(*k);
+        }
+    }
+    (at.len() >= 2).then_some(at)
 }
 
 /// Where a 3D Equation Curve's spline comes closer to itself than
@@ -1360,6 +1405,7 @@ mod tests {
             variable_unit: VariableUnit::Plain,
             frame: None,
             tolerance: DEFAULT_TOLERANCE,
+            expression_units: None,
             values: PhantomData,
         }
     }

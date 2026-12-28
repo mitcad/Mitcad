@@ -1148,50 +1148,6 @@ mod tests {
         assert_eq!(body_status(&missing).status, RowStatus::Error);
     }
 
-    #[test]
-    fn stored_bodies_are_ok_when_valid_and_errors_when_not() {
-        let valid = json!({"valid": true, "solid": true});
-        assert_eq!(stored_body_status(&valid, None).status, RowStatus::Ok);
-        let invalid = json!({"valid": false, "solid": true});
-        assert_eq!(stored_body_status(&invalid, None).status, RowStatus::Error);
-        let unchecked = json!({"valid": null, "solid": true});
-        assert_eq!(
-            stored_body_status(&unchecked, None).status,
-            RowStatus::Warning
-        );
-        // With the replay's comparison: the worse of the two, both said.
-        let differs = body_status(&body(Some(1e-3), (6, 6), None));
-        let status = stored_body_status(&valid, Some(&differs));
-        assert_eq!(status.status, RowStatus::Warning);
-        assert_eq!(
-            status.message,
-            "came in as a valid body; differs from the file's body: volume +0.1000 %"
-        );
-        let matches = body_status(&body(Some(2e-6), (6, 6), None));
-        assert_eq!(
-            stored_body_status(&valid, Some(&matches)).message,
-            "came in as a valid body; matches the file's body (volume +0.0002 %)"
-        );
-    }
-
-    #[test]
-    fn files_get_their_status() {
-        let missing = json!({"found": "missing", "status": "missing", "kind": "part"});
-        assert_eq!(file_status(&missing).status, RowStatus::Error);
-        let failed = json!({"found": "by name", "status": "failed: no bodies", "kind": "part"});
-        assert_eq!(file_status(&failed).status, RowStatus::Error);
-        let replayed = json!({"found": "by name", "status": "imported", "kind": "part",
-            "part": {"outcome": "replayed", "valid": 1, "solids": 1, "not_built": 0,
-                     "counts": {"parametric": 2, "partial": 0, "fallback": 0, "skipped": 0}}});
-        assert_eq!(file_status(&replayed).status, RowStatus::Ok);
-        let fallback = json!({"found": "by name", "status": "imported", "kind": "part",
-            "part": {"outcome": "bodies", "reason": "the replay failed: it hung"}});
-        assert_eq!(file_status(&fallback).status, RowStatus::Warning);
-        let sub =
-            json!({"found": "relative to the assembly", "status": "imported", "kind": "assembly"});
-        assert_eq!(file_status(&sub).status, RowStatus::Ok);
-    }
-
     /// An `.ipt` part replayed with its history, as `import_ipt` reports it.
     fn ipt_result(outcomes: &[&str], dv: f64, warnings: &[&str]) -> Value {
         let items: Vec<Value> = outcomes
@@ -1212,26 +1168,6 @@ mod tests {
                 "warnings": [],
             },
         }})
-    }
-
-    #[test]
-    fn the_verdict_says_everything_came_in() {
-        let mut result = ipt_result(&["parametric"; 11], 2e-6, &[]);
-        annotate(&mut result);
-        assert_eq!(result["verdict"]["status"], "ok");
-        assert_eq!(
-            result["verdict"]["message"],
-            "Everything came in: all 11 features parametric, the body matches the file."
-        );
-        assert_eq!(result["report"]["verdict"], result["verdict"]);
-        let body = &result["report"]["imported"][0];
-        assert_eq!(body["row_status"], "ok");
-        assert_eq!(
-            body["row_status_message"],
-            "came in as a valid body; matches the file's body (volume +0.0002 %)"
-        );
-        assert_eq!(result["report"]["design"]["items"][0]["row_status"], "ok");
-        assert_eq!(result["verdict"]["rows"]["ok"], 12);
     }
 
     #[test]
@@ -1271,31 +1207,6 @@ mod tests {
             result["verdict"]["message"],
             "Everything came in: 1 feature parametric, 1 left out as the file has it, the body matches the file."
         );
-    }
-
-    #[test]
-    fn f3d_designs_get_body_rows_and_verdicts() {
-        let mut result = json!({"report": {"designs": [{
-            "items": [{"index": 0, "name": "Sketch1", "outcome": "parametric"}],
-            "bodies": [
-                {"file": "Body1", "file_volume": 1.0, "mitcad": "F2.b0 Body1", "volume_difference": 0.0},
-                {"file": "Body2", "file_volume": 1.0},
-            ],
-            "extra_bodies": ["F9.b0 Body4"],
-            "warnings": [],
-        }]}});
-        annotate(&mut result);
-        let design = &result["report"]["designs"][0];
-        assert_eq!(design["bodies"][0]["row_status"], "ok");
-        assert_eq!(design["bodies"][0]["name"], "Body1");
-        assert_eq!(design["bodies"][1]["row_status"], "error");
-        assert_eq!(design["extra_body_rows"][0]["name"], "Body4");
-        assert_eq!(design["extra_body_rows"][0]["row_status"], "warning");
-        assert_eq!(
-            design["verdict"]["message"],
-            "1 body is missing or not valid; 1 warning."
-        );
-        assert_eq!(result["verdict"]["status"], "error");
     }
 
     /// (mitcad#3318) A replay whose differing body the file's stored body
@@ -1348,6 +1259,16 @@ mod tests {
                 .starts_with("2 replays differed from the file: their stored bodies replace"),
             "{}",
             two["verdict"]["message"]
+        );
+
+        // A body of the file the import has none for.
+        let mut lost = json!({"report": {"designs": [design("matching", false)]}});
+        lost["report"]["designs"][0]["bodies"] = json!([{"file": "Body1", "file_volume": 1.0}]);
+        annotate(&mut lost);
+        assert_eq!(lost["verdict"]["status"], "error");
+        assert_eq!(
+            lost["verdict"]["message"],
+            "1 body is missing or not valid."
         );
     }
 

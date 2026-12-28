@@ -1,0 +1,21 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Contour Flange measured by Tangent Length (mitcad#7307, GitHub mitcad/Mitcad#1996; tools/ui-sheet-contour-tangent-test.sh). A plate F3 35 x 20 x 3 at x in [-230,-195], away from the Home view, with SheetContourFlange1 F5 on its edge x = -195: up 20, then 15 outwards, as cli.sheet_contour_flange_tangent has it (r = 3, K = 0.3; its walls 11 and 9 as virtual sharps)."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":3,"bend_radius":3,"allowance":{"type":"k_factor","k":0.3},"reference_side":"back","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[-230,0],"width":35,"height":20},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd":"sketch.create","plane":"xz"},
+  {"cmd":"sketch.add_line","sketch":"F4","start":[-195,0],"end":[-195,-20]},
+  {"cmd":"sketch.add_line","sketch":"F4","start":"p3","end":[-180,-20]},
+  {"cmd":"add_feature","def":{"type":"sheet_contour_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},"sketch":"F4","curves":["c1","c4"]}},
+  {"expect":{"feature":"F5","status":"ok","body":"F3.b0","volume":3968.230016469244}},
+  {"comment":"The rules (t = 2) and the reported section for a sheet of its own, the Home view from above on it."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":2,"bend_radius":3,"allowance":{"type":"k_factor","k":0.3},"reference_side":"front","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_line","sketch":"F7","start":[0,0],"end":[40,0]},
+  {"cmd":"sketch.add_line","sketch":"F7","start":"p3","end":[40,30]},
+  {"cmd":"sketch.add_line","sketch":"F7","start":"p5","end":[70,30]},
+  {"cmd":"add_named_view","name":"Home","eye":[35,15,200],"target":[35,15,0],"up":[0,1,0],"height":110},
+  {"expect":{"bodies":1}}
+]

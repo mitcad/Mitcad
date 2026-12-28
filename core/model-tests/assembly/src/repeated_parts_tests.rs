@@ -311,24 +311,6 @@ fn a_base_feature_without_copies_is_left_as_it_is() {
 /// whose base feature holds copies the file did not share.
 #[test]
 fn import_file_finds_repeated_parts_with_either_structure() {
-    // One base feature of a flat file.
-    let mut doc = Document::new(MockKernel::default());
-    parts_file(&doc);
-    let imported = command(
-        &mut doc,
-        json!({"cmd": "import_file", "path": "parts.step", "structure": "base",
-               "repeated_parts": true}),
-    )
-    .unwrap();
-    let names: Vec<&str> = imported["repeated_parts"]["components"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| c["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(names, ["Bolt", "Nut"]);
-    assert_eq!(doc.undo_depth(), 1);
-
     // An assembly: a rail part holding two bolts baked in, placed twice,
     // and a plate.
     let mut doc = Document::new(MockKernel::default());
@@ -376,6 +358,33 @@ fn import_file_finds_repeated_parts_with_either_structure() {
     assert_eq!(doc.undo_depth(), 1);
     command(&mut doc, json!({"cmd": "undo"})).unwrap();
     assert!(doc.assembly().components.is_empty());
+
+    // The same assembly as one base feature (its bodies as the file places
+    // them): the four bolts of both rails are copies of one part.
+    doc.kernel().files.borrow_mut().insert(
+        "rails.step".to_owned(),
+        vec![
+            body("Bolt", "part(bolt;0,0,0)", 6, None),
+            body("Bolt", "part(bolt;10,0,0)", 6, None),
+            body("Rail", "rail", 6, None),
+            body("Bolt", "part(bolt;100,0,0)", 6, None),
+            body("Bolt", "part(bolt;110,0,0)", 6, None),
+            body("Rail", "rail", 6, None),
+            body("Plate", "plate", 6, None),
+        ],
+    );
+    let imported = command(
+        &mut doc,
+        json!({"cmd": "import_file", "path": "rails.step", "structure": "base",
+               "repeated_parts": true}),
+    )
+    .unwrap();
+    assert!(imported.get("structure").is_none(), "{imported}");
+    let found = imported["repeated_parts"]["components"].as_array().unwrap();
+    assert_eq!(found.len(), 1, "{imported}");
+    assert_eq!(found[0]["name"], "Bolt");
+    assert_eq!(found[0]["occurrences"].as_array().unwrap().len(), 4);
+    assert_eq!(doc.undo_depth(), 1);
 }
 
 /// Five bolts alike, 10 mm apart.

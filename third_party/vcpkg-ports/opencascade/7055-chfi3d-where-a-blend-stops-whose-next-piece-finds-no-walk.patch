@@ -1,0 +1,248 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: where a blend stopped whose next piece finds no walk
+(mitcad#7055, after 5890).
+
+ChFi3d_Builder::WalkStop (5890) told no point for a blend that stops where the
+walk of a piece takes no step at all: such a walk is not done, and it dropped
+the note of the walk before it, so a rounding that got well along its edge and
+could not go on from there said nothing of where it stopped.
+
+Each piece walked (PerformSetOfSurfOnElSpine) now notes where it starts before
+its walk: the middle of the contacts the piece before it ended with, or, where
+no piece was walked yet, of those of the start found (the ball that fits
+there, from which the rounding does not go on). A walk that is done notes its
+last section as before; one that is not done, or that has no section, leaves
+the note. Each computation of a stripe (PerformSetOfSurf) begins without one,
+so a stop is never another try's. A blend that builds and one without a start
+(Failure_NoStart) tell none, as before. The start's contacts are read from the
+faces' surfaces, not from the adaptors the walks use: nothing the computation
+builds changes.
+
+DRAW: mitcadblendstop, mitcadblend that prints the stop too.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7055.
+
+Upstream: new.
+
+diff --git a/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx b/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
+index fcfc0ad9..ea655cab 100644
+--- a/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
++++ b/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
+@@ -19,6 +19,8 @@
+ #include <DBRep.hxx>
+ #include <Draw_Interpretor.hxx>
+ #include <Draw_Appli.hxx>
++#include <Geom_Surface.hxx>
++#include <Geom_BoundedSurface.hxx>
+ #include <BRepFilletAPI_MakeFillet.hxx>
+ #include <BRep_Tool.hxx>
+ #include <BiTgte_Blend.hxx>
+@@ -366,6 +368,9 @@ static int mitcadblend(Draw_Interpretor& di, int narg, const char** a)
+   // parallel faces keep 0016's ride on the contact line where it has width
+   // (RideOnContactLines), as the `.f3d` import asks.
+   const bool aContact = !aBreakAfter && strcmp(a[0], "mitcadblendcontact") == 0;
++  // mitcadblendstop (mitcad#7055): where the walk of a rounding that fails
++  // stopped is printed too (WalkStop), and its pieces' ends.
++  const bool aStop = !aBreakAfter && strcmp(a[0], "mitcadblendstop") == 0;
+   const TopoDS_Shape V = DBRep::Get(a[2]);
+   if (V.IsNull())
+   {
+@@ -460,6 +465,32 @@ static int mitcadblend(Draw_Interpretor& di, int narg, const char** a)
+       const int ic = aMaker.FaultyContour(i);
+       di << " (contour " << ic << ", status " << static_cast<int>(aMaker.StripeStatus(ic)) << ")";
+     }
++    gp_Pnt aWalkStop;
++    if (aStop && aMaker.WalkStop(aWalkStop))
++    {
++      di << "; the walk stopped at " << aWalkStop.X() << " " << aWalkStop.Y() << " " << aWalkStop.Z();
++    }
++    else if (aStop)
++    {
++      di << "; no stop of a walk";
++    }
++    // (The middle of the contacts at both ends of each piece left of it.)
++    for (int i = 1; aStop && aMaker.FailedContour() > 0 && i <= aMaker.NbComputedSurfaces(aMaker.FailedContour()); i++)
++    {
++      const occ::handle<Geom_Surface> aS = aMaker.ComputedSurface(aMaker.FailedContour(), i);
++      if (aS.IsNull() || !aS->IsKind(STANDARD_TYPE(Geom_BoundedSurface)))
++      {
++        continue;
++      }
++      double u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
++      aS->Bounds(u1, u2, v1, v2);
++      di << "; piece " << i << " from";
++      for (const double v : {v1, v2})
++      {
++        const gp_XYZ aM = 0.5 * (aS->Value(u1, v).XYZ() + aS->Value(u2, v).XYZ());
++        di << " " << aM.X() << " " << aM.Y() << " " << aM.Z();
++      }
++    }
+     di << "\n";
+     return 1;
+   }
+@@ -1287,6 +1318,13 @@ void BRepTest::FilletCommands(Draw_Interpretor& theCommands)
+                   mitcadblend,
+                   g);
+ 
++  theCommands.Add("mitcadblendstop",
++                  "mitcadblendstop result object rad1 ed1 rad2 ed2 ...: mitcadblend that also prints where "
++                  "the walk of a rounding that fails stopped, and the ends of its pieces",
++                  __FILE__,
++                  mitcadblend,
++                  g);
++
+   theCommands.Add("mitcadblendbreak",
+                   "mitcadblendbreak seconds result object rad1 ed1 rad2 ed2 ...: mitcadblend built in a "
+                   "progress range whose user break is asked for once the seconds have passed",
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index 0d79a73a..bee3a5f7 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -302,8 +302,10 @@ public:
+ 
+   //! Where the walk of the failed contour's blend stopped, when the last
+   //! computation stopped at a walk (Failure_Walk or Failure_WalkOnEdge):
+-  //! the guide's point at the last section the walk reached (at its start
+-  //! where it reached none). False, P untouched, otherwise.
++  //! the middle of the blend's contacts at the last section it reached. A
++  //! piece whose walk takes no step stops where it starts: at the end of
++  //! the piece before it, or at the start found where no piece was walked.
++  //! False, P untouched, otherwise.
+   Standard_EXPORT bool WalkStop(gp_Pnt& P) const;
+ 
+   //! The corner the computation builds at a vertex where blends end or
+@@ -1000,7 +1002,8 @@ protected:
+   NCollection_List<occ::handle<ChFiDS_Stripe>>                                      myStripeFailed;
+   NCollection_List<int>                                                             myStripeFailure;
+   bool                                                                              myWalkOnEdge;
+-  //! Where the last walk got to (ComputeData), each failed stripe's as it
++  //! Where the last walk got to (ComputeData), or the piece under way
++  //! started (PerformSetOfSurfOnElSpine), each failed stripe's as it
+   //! failed (parallel to myStripeFailed; myStripeHasStop 1 where the stripe
+   //! failed at a walk), and the failed stripe's (WalkStop).
+   gp_Pnt                                                                            myWalkEnd;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 4d61d91b..713e76c9 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -8946,6 +8946,30 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+     NCollection_Sequence<occ::handle<ChFiDS_SurfData>> SeqSD;
+     SeqSD.Append(SD);
+     myStartSectionFailed = false;
++    // (Where this piece starts is where the blend stops when its walk takes
++    // no step, WalkStop: the end of the piece before it, or the contacts of
++    // the start found. The faces' surfaces are read, not the adaptors the
++    // walks use, whose caches stay as they are; mitcad#7055.)
++    const auto NoteStart = [&]() {
++      if (Simul)
++      {
++        return;
++      }
++      if (!ref.IsNull())
++      {
++        myWalkEnd    = gp_Pnt(0.5 * (ref->Vertex(!forward, 1).Point().XYZ() + ref->Vertex(!forward, 2).Point().XYZ()));
++        myHasWalkEnd = true;
++        return;
++      }
++      const occ::handle<Geom_Surface> aS1 = BRep_Tool::Surface(HS1->Face());
++      const occ::handle<Geom_Surface> aS2 = BRep_Tool::Surface(HS2->Face());
++      myHasWalkEnd                        = !aS1.IsNull() && !aS2.IsNull();
++      if (myHasWalkEnd)
++      {
++        myWalkEnd = gp_Pnt(0.5 * (aS1->Value(pp1.X(), pp1.Y()).XYZ() + aS2->Value(pp2.X(), pp2.Y()).XYZ()));
++      }
++    };
++    NoteStart();
+ 
+     // (A step of a blend rolling on an edge that fails past that edge's
+     // vertex on the face at the end: the walk stops at the vertex,
+@@ -9013,6 +9037,7 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+       aStartParam  = aW;
+       First        = aW;
+       Last         = wf;
++      NoteStart();
+       return true;
+     };
+ 
+@@ -35433,6 +35458,8 @@ void ChFi3d_Builder::PerformSetOfSurf(occ::handle<ChFiDS_Stripe>& Stripe, const
+     done = false;
+     return;
+   }
++  // (Each try notes its own walks' stop, WalkStop, mitcad#7055.)
++  myHasWalkEnd = false;
+   int                              SI = ChFi3d_SolidIndex(sp, DStr, myESoMap, myEShMap);
+   Stripe->SetSolidIndex(SI);
+   // (OCCT's equations in the surface/edge inverse functions for a stripe
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index 8b774c8a..4329b59d 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -118,7 +118,10 @@ static bool ChFi3d_TracingWalkOnFaces()
+ //            blends that build). Only the sections the walk stored are read:
+ //            nothing is evaluated (an evaluation of the guide or of a face
+ //            would leave its adaptor's cache otherwise for the walks after
+-//            it, which can then differ in the last digits).
++//            it, which can then differ in the last digits). A walk that is
++//            not done, or has no section there, leaves the note of the place
++//            its piece started from (PerformSetOfSurfOnElSpine): the end of
++//            the piece before it, or the start found (mitcad#7055).
+ //=======================================================================
+ static bool ChFi3d_WalkEnd(const occ::handle<BRepBlend_Line>& theLine,
+                            const int                         theKind,
+@@ -2357,7 +2360,7 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+                     ParSol,
+                     Fleche,
+                     Appro);
+-    myHasWalkEnd = TheWalk.IsDone() && ChFi3d_WalkEnd(TheWalk.Line(), 1,NewFirst, Last, myWalkEnd);
++    myHasWalkEnd = (TheWalk.IsDone() && ChFi3d_WalkEnd(TheWalk.Line(), 1, NewFirst, Last, myWalkEnd)) || myHasWalkEnd;
+ 
+     if (!TheWalk.IsDone())
+     {
+@@ -2546,7 +2549,7 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+                     ParSol,
+                     Fleche,
+                     Appro);
+-    myHasWalkEnd = TheWalk.IsDone() && ChFi3d_WalkEnd(TheWalk.Line(), 2,NewFirst, Last, myWalkEnd);
++    myHasWalkEnd = (TheWalk.IsDone() && ChFi3d_WalkEnd(TheWalk.Line(), 2, NewFirst, Last, myWalkEnd)) || myHasWalkEnd;
+ 
+     if (!TheWalk.IsDone())
+     {
+@@ -2722,7 +2725,7 @@ bool ChFi3d_Builder::SimulData(occ::handle<ChFiDS_SurfData>& /*Data*/,
+                     ParSol,
+                     Fleche,
+                     Appro);
+-    myHasWalkEnd = TheWalk.IsDone() && ChFi3d_WalkEnd(TheWalk.Line(), 1,NewFirst, Last, myWalkEnd);
++    myHasWalkEnd = (TheWalk.IsDone() && ChFi3d_WalkEnd(TheWalk.Line(), 1, NewFirst, Last, myWalkEnd)) || myHasWalkEnd;
+     if (!TheWalk.IsDone())
+     {
+ #ifdef OCCT_DEBUG
+@@ -2888,7 +2891,7 @@ bool ChFi3d_Builder::SimulData(occ::handle<ChFiDS_SurfData>& /*Data*/,
+                     ParSol,
+                     Fleche,
+                     Appro);
+-    myHasWalkEnd = TheWalk.IsDone() && ChFi3d_WalkEnd(TheWalk.Line(), 2,NewFirst, Last, myWalkEnd);
++    myHasWalkEnd = (TheWalk.IsDone() && ChFi3d_WalkEnd(TheWalk.Line(), 2, NewFirst, Last, myWalkEnd)) || myHasWalkEnd;
+     if (!TheWalk.IsDone())
+     {
+ #ifdef OCCT_DEBUG
+@@ -3342,7 +3345,7 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+       }
+     }
+     TheWalk.Perform(Func, FInv, NewFirst, Target, MS, tolapp3d, TolGuide, ParSol, Fleche, Appro);
+-    myHasWalkEnd = TheWalk.IsDone() && ChFi3d_WalkEnd(TheWalk.Line(), 0,NewFirst, Target, myWalkEnd);
++    myHasWalkEnd = (TheWalk.IsDone() && ChFi3d_WalkEnd(TheWalk.Line(), 0, NewFirst, Target, myWalkEnd)) || myHasWalkEnd;
+     if (!TheWalk.IsDone())
+     {
+ #ifdef OCCT_DEBUG
+@@ -3433,7 +3436,7 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+       MS        = aFewMS;
+       TolGuide  = aFewTolGuide;
+       TheWalk.Perform(Func, FInv, NewFirst, Target, MS, tolapp3d, TolGuide, ParSol, Fleche, Appro);
+-      myHasWalkEnd = TheWalk.IsDone() && ChFi3d_WalkEnd(TheWalk.Line(), 0,NewFirst, Target, myWalkEnd);
++      myHasWalkEnd = (TheWalk.IsDone() && ChFi3d_WalkEnd(TheWalk.Line(), 0, NewFirst, Target, myWalkEnd)) || myHasWalkEnd;
+       if (TheWalk.IsDone() && TheWalk.Line()->NbPoints() >= 2)
+       {
+         Lin   = TheWalk.Line();

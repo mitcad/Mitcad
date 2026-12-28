@@ -471,6 +471,14 @@ pub fn printed_key(base: &str, inputs: &PrintedInputs) -> String {
         ] {
             fingerprint.bytes(&value.to_bits().to_le_bytes());
         }
+        // Only for the target Lightest, so that other results stay current
+        // (mitcad#6645).
+        if let Some(wanted) = &settings.lightest {
+            fingerprint.str("the lightest print");
+            for value in [wanted.safety_factor, wanted.max_displacement.unwrap_or(0.0)] {
+                fingerprint.bytes(&value.to_bits().to_le_bytes());
+            }
+        }
     }
     format!("{:032x}", fingerprint.finish())
 }
@@ -625,12 +633,20 @@ mod tests {
         optimised.optimise = Some(InfillSettings::of(&layout));
         let mut more = optimised.clone();
         more.optimise.as_mut().expect("set").levels = 4;
+        let mut lightest = optimised.clone();
+        lightest.optimise.as_mut().expect("set").lightest =
+            Some(super::super::lightest::wanted(None, None));
+        let mut stronger = optimised.clone();
+        stronger.optimise.as_mut().expect("set").lightest =
+            Some(super::super::lightest::wanted(Some(3.0), None));
         let keys = [
             key(&plain),
             key(&zoned),
             key(&denser),
             key(&optimised),
             key(&more),
+            key(&lightest),
+            key(&stronger),
         ];
         for (i, a) in keys.iter().enumerate() {
             assert!(keys[i + 1..].iter().all(|b| a != b));
@@ -649,7 +665,8 @@ mod tests {
         assert!(resolved.missing().is_empty());
         let layout = resolved.layout().expect("every value given");
         assert_eq!(layout.infill_density, 0.2);
-        assert_eq!(layout.wall_thickness(), 0.9);
+        // Two lines of 0.45 mm, 0.4071 mm apart in layers of 0.2 mm.
+        assert!((layout.wall_thickness() - 0.8571).abs() < 1e-4);
 
         let own = StudyPrint {
             layer_height: Some(0.25),

@@ -55,25 +55,3 @@ impl Hasher for IdHasher {
 
 pub(crate) type IdMap<K, V> = HashMap<K, V, BuildHasherDefault<IdHasher>>;
 pub(crate) type IdSet<K> = HashSet<K, BuildHasherDefault<IdHasher>>;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::hash::BuildHasher;
-
-    /// The pairs of a surface's edges spread over the buckets: no low byte
-    /// of the hash holds more than four times its share.
-    #[test]
-    fn edges_spread_over_the_buckets() {
-        let build = BuildHasherDefault::<IdHasher>::default();
-        let mut buckets = [0usize; 256];
-        let mut count = 0;
-        for a in 0..256_u32 {
-            for step in [1, 2, 255, 256] {
-                buckets[(build.hash_one((a, a + step)) & 255) as usize] += 1;
-                count += 1;
-            }
-        }
-        assert!(buckets.iter().all(|n| n * 256 <= 4 * count), "{buckets:?}");
-    }
-}

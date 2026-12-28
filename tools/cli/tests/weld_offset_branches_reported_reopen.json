@@ -1,0 +1,30 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#7373 (MitCad Cloud report #2569): the reporter's design welded by weld_offset_branches_reported.json and saved, opened again: both welds are made anew with the same beads, gaps and warning."},
+  {"expect": {"bodies": 5}},
+  {"expect": {"feature": "Weld1", "status": "warning", "error_contains": "it leaves out the places"}},
+  {"expect": {"feature": "Weld2", "status": "warning", "error_contains": "it leaves out the places"}},
+  {"expect": {"body": "F14.b0", "volume": 799.0, "tolerance": 0.01}},
+  {"expect": {"body": "F15.b0", "volume": 799.0, "tolerance": 0.01}},
+
+  {"comment": "Both cosmetic: no body, the same limits, and as much filler."},
+  {"cmd": "edit_feature", "uid": "F14", "def": {"type": "weld", "kind": "fillet", "body": "F11.b0", "other": "F3.b0", "size": 3,
+    "edges": ["E{F11:end(r{c4})|F11:side(c4)}#0", "E{F11:end(r{c4})|F11:side(c4)}#1", "E{F11:end(r{c4})|F11:side(c4)}#2", "E{F11:end(r{c4})|F11:side(c4)}#3"],
+    "side": "arrow", "bead": "cosmetic"}},
+  {"cmd": "edit_feature", "uid": "F15", "def": {"type": "weld", "kind": "fillet", "body": "F13.b0", "other": "F3.b0", "size": 3,
+    "bead": "cosmetic"}},
+  {"expect": {"bodies": 3}},
+  {"expect": {"query": {"query": "welds"}, "tolerance": 0.01, "result": {"length": 438.569, "volume": 1598.0, "welds": [
+    {"name": "Weld1", "bead": "cosmetic", "all_around": false, "length": 219.284, "volume": 799.0, "gaps": [{}, {}]},
+    {"name": "Weld2", "bead": "cosmetic", "all_around": false, "length": 219.284, "volume": 799.0, "gaps": [{}, {}]}]}}},
+
+  {"comment": "Their symbols on a drawing's view from below, where the pipes touch: 3 mm fillets, neither all around. Body3's edges are picked by its whole end, which lies in two pieces (the main pipe's closing line crosses it): the symbol finds them by the pieces' names."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "bottom", "at": [200, 150], "scale": "1:2"},
+  {"cmd": "propose_drawing_welds", "drawing": "D1", "view": 1, "from_model": true},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{"annotations": [
+    {"type": "weld", "weld": {"joint": "weld:F14", "arrow_side": {"symbol": "fillet", "size": 3}}},
+    {"type": "weld", "weld": {"joint": "weld:F15", "arrow_side": {"symbol": "fillet", "size": 3}}}]}]}}},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "at": "sheets.0.annotations",
+    "none": {"weld": {"all_around": true}}}}
+]

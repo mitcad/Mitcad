@@ -22,6 +22,7 @@
 #include "framework/Icons.hpp"
 #include "framework/MessageBand.hpp"
 #include "framework/PointerNotice.hpp"
+#include "mcp/LogNames.hpp"
 #include "print/ImportDetailsDialog.hpp"
 #include "browser/BrowserController.hpp"
 
@@ -53,7 +54,7 @@ void MainWindow::presentAtPointer(const QString& message, NoticeLevel level, boo
     // Nothing points at where it came from: the band and the status line
     // show it as always.
     qDebug().noquote() << QStringLiteral("Pointer notice: none (no origin) %1 %2")
-                              .arg(noticeLevelName(level), message);
+                              .arg(noticeLevelName(level), logname::text(message));
     return;
   }
   if (m_pointerNotice == nullptr) {

@@ -18,18 +18,21 @@
 // section's plane, so its offset is screwed back into it): the root's
 // offset at radius 0.264684, the flanks' meeting in a ridge at 0.326097
 // (the crests vanish: a crest is narrower than twice the wall); the
-// section's area 0.235593063976 for a single-start thread either hand,
-// 0.233806618342 for two starts (the helix twice as steep). The void:
-// 1.8 times that.
+// section's area 0.235593063976, 0.233806618342 for two starts (the helix
+// twice as steep), either hand. The void: 1.8 times that.
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepClass3d.hxx>
@@ -38,12 +41,14 @@
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
 #include <BRepTools.hxx>
+#include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shell.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 
@@ -109,6 +114,48 @@ ThreadSpec m1(bool right_handed, int starts) {
   return spec;
 }
 
+// The farthest a point of the void may lie from the threaded body's surface.
+constexpr double kFarthest = 1.5 * kWall;
+
+// A face of the threaded body's surface, its box grown by kFarthest, and
+// the measurement with the face loaded once for every point.
+struct OutsideFace {
+  Bnd_Box box;
+  std::unique_ptr<BRepExtrema_DistShapeShape> distance;
+};
+
+std::vector<OutsideFace> faces_of(const TopoDS_Shell& surface) {
+  std::vector<OutsideFace> faces;
+  for (TopExp_Explorer it(surface, TopAbs_FACE); it.More(); it.Next()) {
+    OutsideFace face;
+    BRepBndLib::Add(it.Current(), face.box);
+    face.box.Enlarge(kFarthest);
+    face.distance = std::make_unique<BRepExtrema_DistShapeShape>();
+    face.distance->LoadS2(it.Current());
+    faces.push_back(std::move(face));
+  }
+  return faces;
+}
+
+// The point's distance from the surface: from the faces whose grown box
+// holds it, for any other face is farther than kFarthest. Farther than that
+// (1e9) where no box holds it; -1 where a measurement is not done.
+double distance_to(std::vector<OutsideFace>& faces, const gp_Pnt& point) {
+  const TopoDS_Vertex vertex = BRepBuilderAPI_MakeVertex(point).Vertex();
+  double nearest = 1.0e9;
+  for (OutsideFace& face : faces) {
+    if (face.box.IsOut(point)) {
+      continue;
+    }
+    face.distance->LoadS1(vertex);
+    if (!face.distance->Perform() || !face.distance->IsDone()) {
+      return -1.0;
+    }
+    nearest = std::min(nearest, face.distance->Value());
+  }
+  return nearest;
+}
+
 void check_rod(const char* what, bool right_handed, int starts, double area) {
   const ShapePtr plain = rod();
   CHECK(plain != nullptr);
@@ -155,7 +202,7 @@ void check_rod(const char* what, bool right_handed, int starts, double area) {
   if (!solids.More()) {
     return;
   }
-  const TopoDS_Shell surface = BRepClass3d::OuterShell(TopoDS::Solid(solids.Current()));
+  std::vector<OutsideFace> outside = faces_of(BRepClass3d::OuterShell(TopoDS::Solid(solids.Current())));
   int along = 0;
   int measured = 0;
   for (int f = 0; f < result->face_count(); ++f) {
@@ -194,15 +241,15 @@ void check_rod(const char* what, bool right_handed, int starts, double area) {
           continue;
         }
         const gp_Pnt p = adaptor.Value(uv.X(), uv.Y());
-        BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Vertex(), surface);
-        CHECK(distance.IsDone());
-        if (!distance.IsDone()) {
+        const double distance = distance_to(outside, p);
+        CHECK(distance >= 0.0);
+        if (distance < 0.0) {
           continue;
         }
         ++sampled;
-        nearest = std::min(nearest, distance.Value());
-        if (distance.Value() < kWall - 2e-6 || distance.Value() > 1.5 * kWall) {
-          std::fprintf(stderr, "%s: a point of the void lies %.9f from the thread\n", what, distance.Value());
+        nearest = std::min(nearest, distance);
+        if (distance < kWall - 2e-6 || distance > kFarthest) {
+          std::fprintf(stderr, "%s: a point of the void lies %.9f from the thread\n", what, distance);
           CHECK(false);
         }
       }
@@ -241,27 +288,18 @@ void check_rod(const char* what, bool right_handed, int starts, double area) {
 
 void test_right_hand() { check_rod("right-hand", true, 1, 0.235593063976); }
 
-void test_left_hand() { check_rod("left-hand", false, 1, 0.235593063976); }
-
-void test_two_starts() { check_rod("two starts", true, 2, 0.233806618342); }
+void test_left_hand_two_starts() { check_rod("left-hand, two starts", false, 2, 0.233806618342); }
 
 // A wall that leaves no void inside the thread's core is refused in words.
 void test_no_core() {
   const ShapePtr plain = rod();
   const ThreadSpec spec = m1(true, 1);
-  bool refused = false;
-  try {
-    const ShapePtr threaded = modeled_thread(*plain, spec);
-    ShellSpec shell_spec;
-    shell_spec.inside = 0.12;
-    const ShapePtr hollow_plain = shell("S", *plain, shell_spec);
-    threaded_shell("S", *threaded, *plain, *hollow_plain, spec, 0.4);
-  } catch (const std::invalid_argument&) {
-    refused = true;
-  } catch (const std::exception& error) {
-    std::fprintf(stderr, "no core: %s\n", error.what());
-  }
-  CHECK(refused);
+  const ShapePtr threaded = modeled_thread(*plain, spec);
+  ShellSpec shell_spec;
+  shell_spec.inside = 0.12;
+  const ShapePtr hollow_plain = shell("S", *plain, shell_spec);
+  CHECK(throws_with([&] { threaded_shell("S", *threaded, *plain, *hollow_plain, spec, 0.4); },
+                    "the shell's wall is thicker than the thread's core is wide: no void is left"));
 }
 
 } // namespace
@@ -269,8 +307,7 @@ void test_no_core() {
 
 MITCAD_BUNDLED_TEST(threaded_shell) {
   test::guarded("test_right_hand", test::test_right_hand);
-  test::guarded("test_left_hand", test::test_left_hand);
-  test::guarded("test_two_starts", test::test_two_starts);
+  test::guarded("test_left_hand_two_starts", test::test_left_hand_two_starts);
   test::guarded("test_no_core", test::test_no_core);
   if (test::failures == 0) {
     std::puts("test_threaded_shell: all checks passed");

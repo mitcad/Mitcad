@@ -45,11 +45,32 @@ else()
   set(VCPKG_MANIFEST_NO_DEFAULT_FEATURES ON CACHE BOOL "Leave out vcpkg.json's default features (MITCAD_HEIF)" FORCE)
 endif()
 
+# OCCT's test program DRAWEXE (mitcad#7077): the OCCT port's feature `draw`,
+# through the vcpkg manifest's feature `occt-draw`; what the geometry.draw_*
+# tests run. Off by default, and then nothing looks for a Tcl. With it the
+# port needs the system's Tcl/Tk 8.6 with its headers (the packages
+# tcl8.6-dev and tk8.6-dev) under MITCAD_TCLTK_ROOT, which reaches the
+# portfile as an environment variable. docs/development.md, "DRAW cases on
+# the built port". Set before project(), as MITCAD_HEIF is.
+option(MITCAD_OCCT_DRAW "Build OCCT's test program DRAWEXE with the port and run the DRAW tests on it (Linux; needs Tcl/Tk 8.6)" OFF)
+if(MITCAD_OCCT_DRAW)
+  if(NOT mitcad_host_os STREQUAL "Linux")
+    message(FATAL_ERROR "MITCAD_OCCT_DRAW: the OCCT port builds DRAWEXE on Linux only; turn the option off")
+  endif()
+  set(mitcad_tcltk_root "/usr")
+  if(NOT "$ENV{MITCAD_TCLTK_ROOT}" STREQUAL "")
+    set(mitcad_tcltk_root "$ENV{MITCAD_TCLTK_ROOT}")
+  endif()
+  set(MITCAD_TCLTK_ROOT "${mitcad_tcltk_root}" CACHE PATH "The prefix of the Tcl/Tk 8.6 that MITCAD_OCCT_DRAW builds DRAWEXE with")
+  set(ENV{MITCAD_TCLTK_ROOT} "${MITCAD_TCLTK_ROOT}")
+  list(APPEND VCPKG_MANIFEST_FEATURES occt-draw)
+endif()
+
 # ccache for vcpkg's port builds; defines MITCAD_COMPILER_CACHE (below).
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.97.0
+  VERSION 0.98.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
@@ -520,9 +541,17 @@ if(BUILD_TESTING)
     add_test(NAME repo.build_cycles_optix_args
              COMMAND powershell -NoProfile -ExecutionPolicy Bypass
                      -File "${CMAKE_CURRENT_SOURCE_DIR}/tools/build-cycles-optix-test.ps1")
+    # Where the Windows setup puts the toolchain and the caches (-Root,
+    # mitcad#7301): its scripts, with stand-ins for what they install.
+    add_test(NAME repo.setup_windows_root
+             COMMAND powershell -NoProfile -ExecutionPolicy Bypass
+                     -File "${CMAKE_CURRENT_SOURCE_DIR}/tools/setup-windows-root-test.ps1")
   endif()
   add_test(NAME repo.render_optix_gate
            COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/render-optix-gate-test.cmake")
+  # A release's render prefix has the devices it names (mitcad#7165).
+  add_test(NAME repo.render_devices_gate
+           COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/render-devices-gate-test.cmake")
   # Every tooltip of the app is one short line (tools/tooltip-check).
   add_subdirectory(tools/tooltip-check)
   # The user-facing texts keep the UI conventions (tools/ui-strings-check).
@@ -579,8 +608,7 @@ if(BUILD_TESTING)
     add_test(NAME repo.ctest-fingerprints
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ctest_fingerprints.py")
     set_tests_properties(repo.ctest-fingerprints PROPERTIES ENVIRONMENT
-      "PYTHONDONTWRITEBYTECODE=1;CTEST_FINGERPRINTS_WORK=${CMAKE_CURRENT_BINARY_DIR}/ctest-fingerprints-self-test"
-      REQUIRED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-categories.tsv")
+      "PYTHONDONTWRITEBYTECODE=1;CTEST_FINGERPRINTS_WORK=${CMAKE_CURRENT_BINARY_DIR}/ctest-fingerprints-self-test")
     # The test categories' generator (tools/test-categories.py, mitcad#4909):
     # rule C's coverage greedy, families as a whole, the mode file.
     add_test(NAME repo.test-categories
@@ -588,9 +616,17 @@ if(BUILD_TESTING)
     set_tests_properties(repo.test-categories PROPERTIES ENVIRONMENT
       "PYTHONDONTWRITEBYTECODE=1;TEST_CATEGORIES_WORK=${CMAKE_CURRENT_BINARY_DIR}/test-categories-self-test"
       REQUIRED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-categories.tsv")
+    # Which files the root-compile step compiles for the changed headers
+    # (tools/check-root-compile.py); it compiles nothing.
+    add_test(NAME repo.check-root-compile
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_root_compile_headers.py")
+    set_tests_properties(repo.check-root-compile PROPERTIES
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      REQUIRED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-root-compile.py")
     # The bundle checks' timing alarm (tools/check-timing-alarm.py,
     # mitcad#4803): a planted slowdown in a fixture history files one
-    # ticket, once; noise, short tests and rechecks file none.
+    # ticket, once; noise, short tests, rechecks, a host where a test
+    # always takes longer and a new deal of a corpus part file none.
     add_test(NAME repo.check-timing-alarm
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_timing_alarm.py")
     set_tests_properties(repo.check-timing-alarm PROPERTIES ENVIRONMENT
@@ -603,6 +639,13 @@ if(BUILD_TESTING)
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ui_failure_line.py")
     set_tests_properties(repo.ui-failure-line PROPERTIES ENVIRONMENT
       "PYTHONDONTWRITEBYTECODE=1;UI_FAILURE_LINE_WORK=${CMAKE_CURRENT_BINARY_DIR}/ui-failure-line-self-test")
+    # The UI tests' Docked runs (tools/ui-docked-split.py, mitcad#5991): the
+    # split on a small tree, and every Docked pass of this checkout's UI
+    # tests split into its ui-<name>-docked twin with its category line.
+    add_test(NAME repo.ui-docked-split
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/ui-docked-split.py" --self-test
+        --work "${CMAKE_CURRENT_BINARY_DIR}/ui-docked-split-self-test" --check --root "${CMAKE_CURRENT_SOURCE_DIR}")
+    set_tests_properties(repo.ui-docked-split PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
     # The check script's UI step on stand-in tests, nodes and test queue: each
     # run's start, end and host for the check history, and its phases.
     add_test(NAME repo.ui-step
@@ -634,6 +677,29 @@ if(BUILD_TESTING)
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ui_web_helpers.py")
     set_tests_properties(repo.ui-web-helpers PROPERTIES ENVIRONMENT
       "PYTHONDONTWRITEBYTECODE=1;UI_WEB_HELPERS_WORK=${CMAKE_CURRENT_BINARY_DIR}/ui-web-helpers-self-test")
+    # Two checks of tools/ui-browser-test.sh on the logs of a slow machine
+    # (mitcad#7138): the quick light bulbs' second round, the timeline after
+    # a paste.
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ui-browser-waits-self-test")
+    add_test(NAME repo.ui-browser-waits
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ui_browser_waits.py")
+    set_tests_properties(repo.ui-browser-waits PROPERTIES
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1;UI_BROWSER_WAITS_WORK=${CMAKE_CURRENT_BINARY_DIR}/ui-browser-waits-self-test"
+      REQUIRED_FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/ui-browser-test.sh;${CMAKE_CURRENT_SOURCE_DIR}/tools/ui-test-lib.sh")
+    # Which of OCCT's files check-all's root-compile row takes for a changed
+    # port patch, and that one its compiler refuses fails it (mitcad#7334);
+    # its compilers' priority and number (mitcad#7560): a small port with a
+    # stand-in build root. The row itself runs the same
+    # test's other case with the root's GCC.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      add_test(NAME repo.root-compile-port
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_root_compile.py" StandInRoot)
+      set_tests_properties(repo.root-compile-port PROPERTIES
+        ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1;ROOT_COMPILE_WORK=${CMAKE_CURRENT_BINARY_DIR}/root-compile-self-test"
+        REQUIRED_FILES
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-root-compile.py;${CMAKE_CURRENT_SOURCE_DIR}/tools/root_compile_port.py")
+    endif()
   endif()
   # The shared core of the Linux debug builds (mitcad#2042,
   # cmake/SharedCore.cmake): which configures refuse it and how a program's
@@ -703,6 +769,11 @@ if(BUILD_TESTING)
     add_test(NAME repo.ui-panel-reveal
       COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-ui-panel-reveal.sh"
         "${CMAKE_CURRENT_BINARY_DIR}/ui-panel-reveal-self-test")
+    # The Linux UI test library draws without multisampling only for a test
+    # that reads no pixel of the 3D view (mitcad#7583).
+    add_test(NAME repo.ui-view-samples
+      COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-ui-view-samples.sh"
+        "${CMAKE_CURRENT_BINARY_DIR}/ui-view-samples-self-test")
     # The port prebuild (mitcad#4806): the configure it runs and what it
     # reports of OCCT's port, with a stand-in cmake.
     add_test(NAME repo.port-prebuild
@@ -761,16 +832,27 @@ if(BUILD_TESTING)
   endif()
 endif()
 
-# Linux debug builds: the links of the programs with the Rust static
-# library a few at a time (mitcad#1441). After every add_subdirectory, so
-# that it sees every target.
+# Linux builds: the links of the programs with the Rust static library a few
+# at a time (mitcad#1441, mitcad#7109). After every add_subdirectory, so that
+# it sees every target.
 include(cmake/RustLinkPool.cmake)
 # The shared core's programs first: they no longer link the Rust library.
 mitcad_use_shared_core()
 mitcad_pool_rust_links()
+if(BUILD_TESTING)
+  # How many at once in which configure, on made-up values.
+  add_test(NAME repo.rust_link_pool_rules
+           COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/rust-link-pool-rules-test.cmake")
+  set_tests_properties(repo.rust_link_pool_rules PROPERTIES REQUIRED_FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RustLinkPool.cmake")
+endif()
 
 # The time scale of a slower machine (mitcad#2683): every ctest's timeout
 # times MITCAD_TEST_TIME_SCALE. Last, after every test registration, so
 # that it sees every test.
 include(cmake/TestTimeScale.cmake)
 mitcad_scale_test_timeouts()
+# The macOS UI tests are told the timeout they ended up with.
+if(COMMAND mitcad_macos_test_deadlines)
+  mitcad_macos_test_deadlines()
+endif()

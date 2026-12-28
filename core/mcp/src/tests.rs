@@ -725,7 +725,7 @@ fn live_catalog_has_only_supported_tools_and_live_handles() {
             .unwrap()
             .keys()
             .collect::<Vec<_>>(),
-        ["document", "overwrite", "path"]
+        ["document", "export_on_save", "overwrite", "path"]
     );
     assert_eq!(save["inputSchema"]["required"], json!([]));
     // The live open optionally targets a window: it replaces that document.

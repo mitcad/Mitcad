@@ -13,6 +13,7 @@
 #include <QtLogging>
 
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -232,7 +233,7 @@ void TextureBrowser::search(TextureSource* source, const QString& text, const QS
                               .arg(sourceId, text,
                                    category.isEmpty() ? QStringLiteral("all categories") : category)
                               .arg(assets.size())
-                              .arg(error.isEmpty() ? QString() : QStringLiteral(": ") + error);
+                              .arg(error.isEmpty() ? QString() : QStringLiteral(": ") + logname::text(error));
     emit placesChanged();
   });
 }

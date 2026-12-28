@@ -22,7 +22,7 @@
 #      pictures saved as a PDF and an SVG each (mitcad#6974); Show Mesh
 #      with the worst elements marked; Add View to Report (mitcad#5179);
 #      Save Report… as a web page and as a PDF with that view; Clear
-#      Report Views;
+#      Report Views; Hide Mesh (mitcad#6725);
 #   8. the Browser's rows: Pressure1 opened in its panel by a double click;
 #      Fixed1 deleted from its menu, back on Undo;
 #   9. a second study of the cylinder: Pin and Bearing Load on its side
@@ -232,6 +232,9 @@ wait-log '^Panel Show Mesh note info: [^|]*; volume [0-9.e+-]+${nbsp}% from the 
 wait-log '^Simulation markers: Static1 10 worst elements, lowest quality [0-9.e-]+$'
 key Return
 wait-log '^Simulation mesh kept: Simulation results overlay: Static1 +element_quality, [0-9]+ vertices'
+# While the mesh is shown the command is Hide Mesh (mitcad#6725).
+wait-log '^Simulation mesh command: Hide Mesh$'
+expect-command-tooltip simulate.show_mesh '^Hide Mesh: '
 
 # 7d. Add View to Report (mitcad#5179): the mesh as shown chosen for the
 # report; Save Report…: the study's report with that picture, as a web
@@ -264,7 +267,14 @@ expect-file '${MITCAD_TEST_WORK}/report.pdf'
 mark
 command simulate.clear_report_views
 wait-log '^Simulation report views cleared: Static1, 1 view[(]s[)]$'
-command simulate.hide_results
+# 7e. Hide Mesh takes the mesh off, and the command is Show Mesh again.
+mark
+command simulate.show_mesh
+wait-log '^Simulation results shown: none$'
+wait-log '^Simulation results switch: off by Hide Mesh$'
+wait-log '^Simulation mesh command: Show Mesh$'
+expect-command-tooltip simulate.show_mesh '^Show Mesh: '
+expect-no-log '^Command Show Mesh started'
 wait-idle
 
 # 8. The Browser's rows.

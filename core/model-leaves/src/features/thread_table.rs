@@ -130,6 +130,13 @@ pub struct Taper {
 /// The taper of every taper pipe thread: 1:16 on the diameter.
 pub const PIPE_TAPER: f64 = 1.0 / 16.0;
 
+/// A straight thread's tap drill: its major diameter less its pitch (an
+/// M8's 6.75 mm). For a thread known only by its sizes, such as a tap's;
+/// one with its data asks [`ThreadData::tap_drill`].
+pub fn straight_tap_drill(major: f64, pitch: f64) -> f64 {
+    major - pitch
+}
+
 impl ThreadData {
     /// A taper pipe thread's diameters where it starts (major, minor,
     /// pitch; see [`Taper`]); None for a straight thread.
@@ -143,13 +150,16 @@ impl ThreadData {
         Some((pitch + self.depth, pitch - self.depth, pitch))
     }
 
-    /// A taper pipe thread's tap drill: the internal thread's minor
-    /// diameter `length` into it (NPT: 0.6879 in for 1/2-14 NPT); None for
-    /// a straight thread.
-    pub fn tap_drill(&self) -> Option<f64> {
-        let taper = self.taper?;
-        let (_, minor, _) = self.taper_start(true)?;
-        Some(minor - taper.length * taper.per_length)
+    /// The drill a hole tapped with this thread is drilled with first: a
+    /// straight thread's major diameter less its pitch
+    /// ([`straight_tap_drill`]), a taper pipe thread's internal minor
+    /// diameter `length` into it (0.6879 in for 1/2-14 NPT). The one rule
+    /// of the Hole panel and of CAM (mitcad#7220).
+    pub fn tap_drill(&self) -> f64 {
+        match (self.taper, self.taper_start(true)) {
+            (Some(taper), Some((_, minor, _))) => minor - taper.length * taper.per_length,
+            _ => straight_tap_drill(self.major, self.pitch),
+        }
     }
 
     /// The diameters (major, minor, pitch) of a modelled thread's profile
@@ -204,26 +214,8 @@ impl ThreadData {
         pitch: f64,
         designation: &str,
     ) -> Result<Self, String> {
-        if !(major.is_finite() && major > 0.0) {
-            return Err(format!(
-                "a custom thread's major diameter must be greater than zero, got {major}"
-            ));
-        }
-        if !(pitch.is_finite() && pitch > 0.0) {
-            return Err(format!(
-                "a custom thread's pitch must be greater than zero, got {pitch}"
-            ));
-        }
-        let designation = match designation.trim() {
-            "" => format!("{}x{}", short(major), short(pitch)),
-            given => given.to_owned(),
-        };
-        let mut data = Self::new(basis.standard(), designation, major, pitch);
-        data.standard = ThreadStandard::Custom;
-        // The deepest root of the profile: an external thread's, below the
-        // minor diameter by a trapezoidal thread's crest clearance.
-        let (_, root, _) = data.profile(false);
-        if data.minor <= 0.0 || root <= 0.0 {
+        let data = Self::custom_with_profile(basis, major, pitch, designation)?;
+        if !data.has_core() {
             return Err(match basis {
                 ThreadBasis::IsoMetric | ThreadBasis::Unified => format!(
                     "a custom thread's pitch of {pitch} mm is too coarse for its diameter of \
@@ -243,6 +235,46 @@ impl ThreadData {
                 ),
             });
         }
+        Ok(data)
+    }
+
+    /// Whether the size's calculated profile leaves a core: its basic minor
+    /// diameter and the deepest root, an external thread's, below that by a
+    /// trapezoidal thread's crest clearance, are above zero. Only a custom
+    /// thread that gives its profile's diameters may be without
+    /// ([`ThreadData::custom_with_profile`]).
+    pub fn has_core(&self) -> bool {
+        let (_, root, _) = self.profile(false);
+        self.minor > 0.0 && root > 0.0
+    }
+
+    /// [`ThreadData::custom_on`] for a thread that gives the diameters of
+    /// its profile itself (mitcad#7288): the major diameter is then the
+    /// basic size's only and the calculated profile is not cut, so the
+    /// pitch may be too coarse for it. Its `minor` and `pitch_diameter` are
+    /// no diameters of anything then ([`ThreadData::has_core`]).
+    pub fn custom_with_profile(
+        basis: ThreadBasis,
+        major: f64,
+        pitch: f64,
+        designation: &str,
+    ) -> Result<Self, String> {
+        if !(major.is_finite() && major > 0.0) {
+            return Err(format!(
+                "a custom thread's major diameter must be greater than zero, got {major}"
+            ));
+        }
+        if !(pitch.is_finite() && pitch > 0.0) {
+            return Err(format!(
+                "a custom thread's pitch must be greater than zero, got {pitch}"
+            ));
+        }
+        let designation = match designation.trim() {
+            "" => format!("{}x{}", short(major), short(pitch)),
+            given => given.to_owned(),
+        };
+        let mut data = Self::new(basis.standard(), designation, major, pitch);
+        data.standard = ThreadStandard::Custom;
         Ok(data)
     }
 }
@@ -1968,6 +2000,23 @@ mod tests {
         let error = ThreadData::custom_on(ThreadBasis::Trapezoidal, 10.0, 9.6, "").unwrap_err();
         assert!(error.contains("trapezoidal profile"), "{error}");
         assert!(ThreadData::custom_on(ThreadBasis::Trapezoidal, 10.0, 8.5, "").is_ok());
+        // Not cut where the thread gives its own diameters (mitcad#7288):
+        // the size stands, its calculated profile without a core.
+        for (basis, pitch) in [
+            (ThreadBasis::Whitworth, 8.0),
+            (ThreadBasis::Trapezoidal, 9.6),
+        ] {
+            let size = ThreadData::custom_with_profile(basis, 10.0, pitch, "").unwrap();
+            assert_eq!((size.major, size.pitch), (10.0, pitch));
+            assert!(!size.has_core());
+        }
+        let same = ThreadData::custom_with_profile(ThreadBasis::IsoMetric, 10.0, 0.5, "M10x0.5");
+        assert_eq!(same.unwrap(), iso);
+        assert!(iso.has_core());
+        for (major, pitch) in [(0.0, 1.0), (10.0, 0.0), (f64::INFINITY, 1.0)] {
+            let refused = ThreadData::custom_with_profile(ThreadBasis::IsoMetric, major, pitch, "");
+            assert!(refused.is_err(), "{major} {pitch}");
+        }
     }
 
     #[test]
@@ -2225,14 +2274,12 @@ mod tests {
             taper.external_start
         ));
         // Its tap drill: the minor diameter L2 = 0.5337 in into the hole.
-        assert!((npt.tap_drill().unwrap() - 0.687_93 * 25.4).abs() < 1e-3);
-        // A straight thread has none.
-        assert!(
-            lookup(ThreadStandard::IsoMetric, "M10")
-                .unwrap()
-                .taper
-                .is_none()
-        );
+        assert!((npt.tap_drill() - 0.687_93 * 25.4).abs() < 1e-3);
+        // A straight thread's: the major diameter less the pitch.
+        let m10 = lookup(ThreadStandard::IsoMetric, "M10").unwrap();
+        assert!(m10.taper.is_none() && close(m10.tap_drill(), 8.5));
+        let custom = ThreadData::custom(12.0, 3.0).unwrap();
+        assert!(close(custom.tap_drill(), 9.0));
         assert!(ThreadStandard::Npt.is_tapered() && !ThreadStandard::Whitworth.is_tapered());
 
         // ISO 7-1, Rc 1/2: the gauge diameter 20.955 at the opening, the
@@ -2289,7 +2336,7 @@ mod tests {
             assert!(printed(hand_tight, l1), "{designation}: {hand_tight}");
             // The tap drill: the minor diameter L2 into the hole.
             let drill = e1 - 0.1 - l2 / 16.0;
-            assert!(printed(npt.tap_drill().unwrap(), drill), "{designation}");
+            assert!(printed(npt.tap_drill(), drill), "{designation}");
         }
         // After 12-8 NPT in the panels' list, the last ones.
         let listed = sizes(ThreadStandard::Npt);
@@ -2317,7 +2364,7 @@ mod tests {
         assert!((rp.minor - 18.631).abs() < 1e-3, "{}", rp.minor);
         assert!((rp.pitch_diameter - 19.793).abs() < 1e-3);
         assert!(close(rp.flank_angle(), 27.5f64.to_radians()));
-        assert!(rp.taper.is_none() && rp.tap_drill().is_none());
+        assert!(rp.taper.is_none() && close(rp.tap_drill(), rp.major - rp.pitch));
         assert!(!ThreadStandard::IsoParallel.is_tapered());
         assert!(ThreadStandard::IsoParallel.check_modeled(false).is_ok());
         assert_eq!(
@@ -2385,5 +2432,25 @@ mod tests {
         // A smaller copy stays an Rp.
         let smaller = size_at_most(&rp, 0.9 * rp.major).unwrap();
         assert_eq!(smaller.designation, "Rp 3/8");
+    }
+
+    #[test]
+    fn a_scaled_thread_keeps_its_series() {
+        // A Size per Step copy's thread (mitcad#5645).
+        let size = |standard, designation: &str, factor: f64| {
+            let data = lookup(standard, designation).unwrap();
+            size_at_most(&data, data.major * factor).map(|d| d.designation)
+        };
+        let iso = ThreadStandard::IsoMetric;
+        // Coarse stays coarse, a fine pitch the nearest fine pitch.
+        assert_eq!(size(iso, "M10", 0.9).as_deref(), Some("M9x1.25"));
+        assert_eq!(size(iso, "M10x1", 0.9).as_deref(), Some("M9x1"));
+        assert_eq!(size(iso, "M10x1.5", 1.2).as_deref(), Some("M12x1.75"));
+        assert_eq!(size(iso, "M1", 0.9), None);
+        // UNC stays UNC, a pipe thread a pipe thread.
+        let unc = size(ThreadStandard::Unified, "1/2-13 UNC", 0.9).unwrap();
+        assert!(unc.ends_with(" UNC"), "{unc}");
+        let pipe = size(ThreadStandard::Whitworth, "G 1/2", 0.9).unwrap();
+        assert!(pipe.starts_with("G "), "{pipe}");
     }
 }

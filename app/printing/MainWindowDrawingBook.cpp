@@ -30,6 +30,7 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 #include "BookCover.hpp"
 #include "PaperPrint.hpp"
 
@@ -94,7 +95,7 @@ void MainWindow::editDrawingBook() {
 
 void MainWindow::printDrawingBook() {
   const auto failed = [this](const QString& error) {
-    qWarning().noquote() << QStringLiteral("Print of the drawing book failed: %1").arg(error);
+    qWarning().noquote() << QStringLiteral("Print of the drawing book failed: %1").arg(logname::text(error));
     showStatus(tr("Could not print the drawing book: %1").arg(error), NoticeLevel::Error);
   };
   QTemporaryDir folder;

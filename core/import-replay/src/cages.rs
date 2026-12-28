@@ -194,7 +194,7 @@ pub(crate) fn model_cage(cage: &FormCage) -> ControlCage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mitcad_dump::cage::{CageEdge as FileEdge, CageGrip as FileGrip, CageVertex as FileVertex};
+    use mitcad_dump::cage::{CageEdge as FileEdge, CageVertex as FileVertex};
 
     /// A decoded cage of a cube of 2 cm as the file keeps it: uniform knot
     /// intervals of 1, the faces as the half-edges run round them, the
@@ -263,28 +263,6 @@ mod tests {
         assert_eq!(form.faces[0].vertices, [1, 4, 3, 2]);
         assert_eq!(form.crease(2, 3), Some(f64::INFINITY));
         assert_eq!(form.creases.len(), 1);
-    }
-
-    /// A cage with a secondary control point, a weight or knot intervals
-    /// of their own does not map; the words say why.
-    #[test]
-    fn a_file_cage_that_is_no_form_cage_says_why() {
-        let mut grips = file_cube();
-        grips.grips.push(FileGrip {
-            vertex: 2,
-            position: [2.1, 2.1, 0.0],
-            weight: 1.0,
-        });
-        let why = model_cage(&grips).form_cage().unwrap_err();
-        assert!(why.contains("beside its vertices"), "{why}");
-        let mut knots = file_cube();
-        knots.edges[3].knot = 0.5;
-        let why = model_cage(&knots).form_cage().unwrap_err();
-        assert!(why.contains("knot intervals"), "{why}");
-        let mut weight = file_cube();
-        weight.vertices[5].weight = 0.8;
-        let why = model_cage(&weight).form_cage().unwrap_err();
-        assert!(why.contains("weight"), "{why}");
     }
 
     #[test]

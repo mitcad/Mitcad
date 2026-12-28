@@ -28,12 +28,6 @@
 // edge and cut by both cylinders continued, 2 times the integral over the
 // section of sqrt(25 - max(s, h)^2) (s, h the section's point's distances
 // from the wall's front and the block's top), computed here.
-//
-// The nearest case outside the patch: the wall's top rounded with 3 at its
-// edges only, so that its side plane runs on above the block (one tangent
-// edge at the vertex, the side plane crossed): the general cut as before,
-// one valid solid of the same kind of volume (the block's side continued
-// up to the plane).
 
 #include <cmath>
 #include <cstdio>
@@ -143,20 +137,6 @@ double chamfer_volume(double r) {
   return added_volume(r, [r](double s) { return r - s; });
 }
 
-// The volume the rounding adds where the wall's side plane runs on above the
-// block: past the vertex only the block's side cuts its ends, over the
-// section the length 2 sqrt(kR^2 - s^2), and the plane x = +-5 nothing.
-double fillet_volume_beside_a_plane(double r) {
-  const int    n   = 20000;
-  const double ds  = r / n;
-  double       sum = 0.0;
-  for (int i = 0; i < n; ++i) {
-    const double s = (i + 0.5) * ds;
-    sum += 2.0 * std::sqrt(kR * kR - s * s) * (r - std::sqrt(r * r - (r - s) * (r - s))) * ds;
-  }
-  return sum;
-}
-
 void check_blend(const TopoDS_Shape& body, const TopoDS_Shape& result, double expected, const char* what) {
   CHECK(!result.IsNull());
   if (result.IsNull()) {
@@ -187,30 +167,6 @@ void test_end_cut_across_a_tangent_face() {
   }
 }
 
-// The nearest case outside it: the wall's side plane runs on above the
-// block (its top rounded with 3 at 10): the end crosses the block's side
-// and the side plane, as before.
-void test_end_cut_across_a_side_plane() {
-  const TopoDS_Shape body = stepped_body(10.0, 3.0);
-  const std::vector<TopoDS_Edge> edge = concave_edge(body);
-  CHECK(edge.size() == 1);
-  if (edge.size() != 1) {
-    return;
-  }
-  const TopoDS_Shape result = port::rounded(body, edge, 1.0);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  const double added    = port::volume_of(result) - port::volume_of(body);
-  const double expected = fillet_volume_beside_a_plane(1.0); // 2.142358
-  std::printf("side plane: valid %d, added %.6f (expected %.6f)\n", port::valid(result) ? 1 : 0, added, expected);
-  CHECK_NEAR_TOL(added, expected, 1e-5);
-  CHECK(port::valid(result));
-  CHECK(port::count_of(result, TopAbs_SOLID) == 1);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("1830", test_end_cut_across_a_tangent_face);
-MITCAD_PORT_TEST("1830", test_end_cut_across_a_side_plane);

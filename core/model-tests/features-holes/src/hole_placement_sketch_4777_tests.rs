@@ -180,7 +180,7 @@ fn hole_near(spec: &str, x: f64, y: f64) -> bool {
             .map(|number| number.trim().parse::<f64>());
         match (numbers.next(), numbers.next(), numbers.next()) {
             (Some(Ok(at_x)), Some(Ok(at_y)), Some(Ok(at_z))) => {
-                (at_x - x).abs() < 1e-3 && (at_y - y).abs() < 1e-3 && (at_z - 20.0).abs() < 1e-9
+                (at_x - x).abs() < 1e-3 && (at_y - y).abs() < 1e-3 && (at_z - 20.0).abs() < 1e-6
             }
             _ => false,
         }
@@ -265,8 +265,8 @@ fn a_placement_sketch_and_its_hole_are_one_undo_step() {
         json!({"type": "sketch_points", "sketch": sketch.to_string(), "all": true})
     );
     let spec = hole_spec(&b.doc);
-    assert!(spec.contains(&at(12.0, 10.0)), "{spec}");
-    assert!(spec.contains(&at(40.0, 25.0)), "{spec}");
+    assert!(hole_near(&spec, 12.0, 10.0), "{spec}");
+    assert!(hole_near(&spec, 40.0, 25.0), "{spec}");
     assert_eq!(holes_on_top(&b.doc), 2, "{spec}");
 
     // The sketch: on the top face, two points, each with two driving
@@ -300,11 +300,8 @@ fn a_placement_sketch_and_its_hole_are_one_undo_step() {
         &mut b.doc,
         json!({"cmd": "sketch.set_dimension", "sketch": sketch, "dimension": ten, "value": 20}),
     );
-    assert!(
-        hole_spec(&b.doc).contains(&at(12.0, 20.0)),
-        "{}",
-        hole_spec(&b.doc)
-    );
+    let spec = hole_spec(&b.doc);
+    assert!(hole_near(&spec, 12.0, 20.0), "{spec}");
     b.doc.undo();
 
     // Undo takes back the sketch and the hole together.

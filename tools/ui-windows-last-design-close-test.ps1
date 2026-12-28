@@ -61,8 +61,15 @@ function Run-Script([string]$Name, [string]$Chrome, [string]$Ends) {
     Write-Host "ok   MitCad ran on with no design open ($Name, $Chrome)"
   } else {
     if ($text.Contains('TestDriver: done')) { Ui-Fail "the driver reached its end: MitCad did not quit ($Name, $Chrome)" }
-    Ui-ExpectLog 'Last design closed: quitting' "the last design closed with the preference on ($Name, $Chrome)"
-    Ui-ExpectLog 'Document windows closed: empty process registry' "MitCad quit ($Name, $Chrome)"
+    # Whole lines: the driver logs its own wait-log steps, which name both texts.
+    if ($text -notmatch '(?m)^Last design closed: quitting\r?$') {
+      Ui-Fail "MitCad did not log that it quits with the last design ($Name, $Chrome)"
+    }
+    Write-Host "ok   the last design closed with the preference on ($Name, $Chrome)"
+    if ($text -notmatch '(?m)^Document windows closed: empty process registry\r?$') {
+      Ui-Fail "MitCad did not log the end of its last window ($Name, $Chrome)"
+    }
+    Write-Host "ok   MitCad quit ($Name, $Chrome)"
     $sessions = @(Get-ChildItem -Path $logs -Filter 'session-*.log' -ErrorAction SilentlyContinue)
     if ($sessions.Count -lt 1) { Ui-Fail "no session log in $logs ($Name, $Chrome)" }
     $last = @((File-Text $sessions[0].FullName) -split "`r?`n" | Where-Object { $_ }) | Select-Object -Last 1

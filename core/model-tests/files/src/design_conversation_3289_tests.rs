@@ -10,7 +10,7 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Project;
-use mitcad_model::file::{FileFormat, conversation};
+use mitcad_model::file::{FileFormat, SaveStamp, conversation};
 use mitcad_model::testing::{MockKernel, remove_temp, unique_temp_dir};
 use mitcad_model::{Document, test_support::block};
 use mitcad_model_api::DocumentApi;
@@ -47,13 +47,24 @@ fn a_saved_conversation_is_written_last_kept_and_read_back() {
     b.doc.save_file(&path, FileFormat::Single).unwrap();
     let text = file_text(&path);
     assert!(conversation::has_conversation(&text));
-    // Last of all: taking it out gives the file as it is without it.
-    assert!(text.rfind("\"conversation\"").unwrap() > text.find("\"statistics\"").unwrap_or(0));
+    // Taking it out gives the file as it is without it.
     assert_eq!(
         conversation::without_conversation(&text).as_deref(),
         Some(without.as_str())
     );
     assert_eq!(conversation::conversation_of(&text), Some(saved.clone()));
+    // Last of all: after the statistics of a stamped save.
+    let stamped = dir.join("stamped.mitcad");
+    let stamp = SaveStamp {
+        time: "2026-12-04T13:00:00Z".to_owned(),
+        by: "Tester".to_owned(),
+        with: "MitCad 9.8.7".to_owned(),
+    };
+    b.doc
+        .save_file_stamped(&stamped, FileFormat::Single, &stamp)
+        .unwrap();
+    let stamped = file_text(&stamped);
+    assert!(stamped.rfind("\"conversation\"").unwrap() > stamped.find("\"statistics\"").unwrap());
 
     // Opened elsewhere: every entry, no warning, no unknown field.
     let opened = Document::load_design(&path, MockKernel::default()).unwrap();

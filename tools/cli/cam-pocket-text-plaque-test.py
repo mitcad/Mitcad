@@ -31,19 +31,23 @@ dot, the o a round opening (its counter, floor of its own).
      `outline::regions`): the y's top face is one closed outline, and the
      floor gives two regions (the floor round the letters and the
      counter), so every letter is an island.
-2. Three Pockets of the floor in Setup 1: a 1 mm end mill (stepover 0.4,
-   no stock to leave), a 2 mm one with Order by Depth (stepover 0.8, 0.2
-   mm on the walls) and a 3 mm one (stepover 1.5). Each generates; every
-   feed move below the top keeps the tool's radius plus the stock to leave
-   (less 0.02 mm) from every letter as the font draws it, the opening and
-   the walls, and none runs inside a letter; no rapid runs sideways below
-   the top; Order by Depth cuts level by level. The posted program has the
-   preview's points and no others.
+2. Three Pockets of the floor in Setup 1, without Stock Contours, so that
+   each cuts over the floor's round opening (mitcad#7120) and says so, while
+   the letters, which stand above the floor, stay islands: a 1 mm end mill
+   (stepover 0.4, no stock to leave), a 2 mm one with Order by Depth
+   (stepover 0.8, 0.2 mm on the walls) and a 3 mm one (stepover 1.5).
+   Each generates; every feed move below the top keeps the tool's radius plus the stock to leave
+   (less 0.02 mm) from every letter as the font draws it and from the
+   walls, and none runs inside a letter; the cuts at the floor clear the
+   opening's middle; no rapid runs sideways below the top; Order by Depth
+   cuts level by level. The posted program has the preview's points and no
+   others.
 3. Simulate (`cam_simulate` on a 0.05 mm grid with the plaque): no rapid
    cuts, no gouge; every node inside a letter (0.06 mm from its outline)
    is uncut, the y's arm beside the fork too; every node of the floor the
    1 mm tool fits (its radius from every outline) is cut down to the
-   floor, the middle of the y's fork and of the o's counter too.
+   floor, the middle of the y's fork and of the o's counter and the whole
+   round opening too.
 4. The post with the gate on (`cam_post` with `check`): written, not
    held.
 5. A refused case: a Pocket of the o's counter (its sketch profile) with a
@@ -105,6 +109,9 @@ POCKETS = [
 ]
 TOOLS = {1: 1.0, 2: 2.0, 3: 3.0, 4: 6.0}
 REFUSED = "Counter 6 mm"
+# The note of a Pocket that cuts over a picked face's holes (mitcad#7120).
+CUT_OVER = ("Holes in the floor are cleared over: nothing may stand in them, no clamping screw "
+            "either.")
 
 
 def check(condition, message):
@@ -360,8 +367,8 @@ class Ink:
 
 class Walls:
     """Every outline the floor's pocket keeps clear of, in work X and Y:
-    the letters as the font draws them, the round opening and the recess's
-    sides; segments in a hash of 1 mm cells."""
+    the letters as the font draws them and the recess's sides; segments in
+    a hash of 1 mm cells. The round opening is none: it is cut over."""
 
     CELL = 1.0
 
@@ -408,8 +415,6 @@ class Walls:
         best = reach
         for c, d in self.near(lo, hi, reach):
             best = min(best, seg_seg_distance(a, b, c, d))
-        (cx, cy), radius = self.opening
-        best = min(best, seg_point_distance(a, b, (cx, cy)) - radius)
         (x0, y0), (x1, y1) = self.recess
         for p in (a, b):
             best = min(best, p[0] - x0, x1 - p[0], p[1] - y0, y1 - p[1])
@@ -826,10 +831,12 @@ def pieces_of(move):
 
 
 def check_toolpath(name, operation, walls, radius, stock, floor):
-    """Every feed below the top keeps clear; no rapid sideways below it."""
+    """Every feed below the top keeps clear; no rapid sideways below it; the
+    cuts at the floor clear the middle of the round opening."""
     limit = radius + stock - CLEAR_TOLERANCE
     feeds = 0
     nearest = math.inf
+    middle = math.inf  # from the opening's middle to a cut at the floor
     for move in moves_of(operation):
         kind, a, b = move[0], move[1], move[2]
         sideways = math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-9
@@ -850,9 +857,13 @@ def check_toolpath(name, operation, walls, radius, stock, floor):
                   f"less than {limit:.4f}")
             glyph = walls.letter_at(p)
             check(glyph is None, f"{name}: a cut inside letter {glyph} of {TEXT!r} at {p}")
-            check(not walls.in_opening(p) and walls.in_recess(p),
-                  f"{name}: a cut outside the floor at {p}")
+            check(walls.in_recess(p), f"{name}: a cut outside the floor at {p}")
+            if max(p[2], q[2]) <= floor + 1e-3:
+                middle = min(middle, seg_point_distance(p, q, walls.opening[0]))
     check(feeds > 100, f"{name}: only {feeds} cutting moves below the top")
+    check(middle <= radius + CLEAR_TOLERANCE,
+          f"{name}: the cuts at the floor come {middle:.4f} mm from the round opening's middle: "
+          f"it is gone round, not cut over")
     return feeds, nearest
 
 
@@ -987,13 +998,13 @@ def check_simulated(simulated, walls, floor, radius, probes):
     grid = simulated["grid"]
     nx, ny = grid["nx"], grid["ny"]
     stride = max(1, round(0.25 / grid["step"][0]))
-    letters, cleared = {}, 0
+    letters, cleared, opened = {}, 0, 0
     for j in range(0, ny, stride):
         y = grid["origin"][1] + j * grid["step"][1]
         for i in range(0, nx, stride):
             x = grid["origin"][0] + i * grid["step"][0]
             p = (x, y)
-            if not walls.in_recess(p) or walls.in_opening(p):
+            if not walls.in_recess(p):
                 continue
             z = heights[j * nx + i] / 1000.0
             glyph = walls.letter_at(p)
@@ -1007,8 +1018,10 @@ def check_simulated(simulated, walls, floor, radius, probes):
                 check(abs(z - floor) <= 0.01, f"the floor at ({x:.3f}, {y:.3f}) is at {z}, "
                       f"not cut down to {floor}")
                 cleared += 1
-    check(len(letters) == len(TEXT) and cleared > 1000,
-          f"Simulate read {letters} nodes of the letters, {cleared} of the floor")
+                opened += walls.in_opening(p)
+    check(len(letters) == len(TEXT) and cleared > 1000 and opened > 100,
+          f"Simulate read {letters} nodes of the letters, {cleared} of the floor, {opened} of "
+          "them over the round opening")
     for what, p, expected in probes:
         z, at = node_height(simulated, heights, p)
         check(abs(z - expected) <= 0.01,
@@ -1094,6 +1107,8 @@ def main():
     for entry in generated["operations"]:
         check(entry["state"] == "up_to_date" and not entry.get("error"),
               f"{entry['name']}: {entry}")
+        check(CUT_OVER in (entry.get("notes") or []),
+              f"{entry['name']} does not say that it cuts over the round opening: {entry}")
     paths = design.query({"query": "cam_toolpaths", "setup": SETUP})["operations"]
     by_name = {o["name"]: o for o in paths}
     for name, tool, _, stock, _, by_depth in POCKETS:
@@ -1113,16 +1128,17 @@ def main():
     probes = [
         ("the y's arm beside its fork", work_xy(placed(y_place, (378.0, 350.0))), 0.0),
         ("the y's fork between its arms", work_xy(placed(y_place, (502.0, 1000.0))), floor),
+        ("the round opening", walls.opening[0], floor),
         ("the o's counter", work_xy(placed(place[5], ((cx0 + cx1) / 2, (cy0 + cy1) / 2))), floor),
     ]
     check(walls.letter_at(probes[0][1]) == Y_GLYPH, "the arm's probe is not in the y")
-    check(walls.letter_at(probes[1][1]) is None and walls.letter_at(probes[2][1]) is None,
+    check(walls.letter_at(probes[1][1]) is None and walls.letter_at(probes[3][1]) is None,
           "a floor probe is in a letter")
     read, cleared = check_simulated(simulated, walls, floor, TOOLS[1] / 2.0, probes)
     print(f"ok   Simulate on a {GRID:g} mm grid: no rapid cuts, no gouge; "
           f"{sum(read.values())} nodes inside the letters uncut ({read.get(Y_GLYPH, 0)} in the "
           f"y, its arm beside the fork too), {cleared} nodes of the floor the 1 mm tool fits cut "
-          f"to {floor:g}, the fork's middle and the counter's too")
+          f"to {floor:g}, the fork's middle, the counter's and the round opening too")
 
     # 4. The post with the gate on.
     post = design.query({"query": "cam_post", "setup": SETUP, "check": True})

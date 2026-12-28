@@ -958,9 +958,10 @@ occ::handle<Geom_Surface> turned_by(const Round& round, double theta, double v0,
 // between the corners of the face's outline (no tool body then: `tool` is
 // null). Where it cannot be and `why` is given, `why` says why (for a
 // trace). The last two are moves from the face's own edges, whose seams are
-// told strictly (seam_edge()).
+// told strictly (seam_edge()). Between the corners, a range that an edge of
+// `kept_off` reaches the middle of is left out (mitcad#6955).
 ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape* tool, SeamTo to = SeamTo::Widest,
-                  std::string* why = nullptr) {
+                  std::string* why = nullptr, const std::vector<TopoDS_Edge>& kept_off = {}) {
   const auto refuse = [why](const char* reason) {
     if (why != nullptr) {
       *why = reason;
@@ -1011,6 +1012,11 @@ ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape* too
   }
   std::optional<double> theta;
   if (to == SeamTo::BetweenCorners) {
+    for (const TopoDS_Edge& edge : kept_off) {
+      if (!reach.along(*round, edge_points(edge))) {
+        return refuse("an edge its seam is kept off reaches the axis");
+      }
+    }
     theta = between_corners(corners, reach);
   } else {
     for (const double a : corners) {
@@ -1893,10 +1899,37 @@ CorneredSeams seams_at_corners(const Shape& body, const std::vector<int>& faces)
   return found;
 }
 
-ShapePtr seams_moved_off_corners(const Shape& body, const std::vector<int>& faces, std::string* trace) {
+namespace {
+
+// The edges of the body's face `f` that a face of `beside` other than it
+// uses too (mitcad#6955).
+std::vector<TopoDS_Edge> edges_shared(const Shape& body, int f, const std::vector<int>& beside) {
+  ShapeMap theirs;
+  for (const int other : beside) {
+    if (other != f) {
+      TopExp::MapShapes(body.face(other), TopAbs_EDGE, theirs);
+    }
+  }
+  ShapeMap own;
+  TopExp::MapShapes(body.face(f), TopAbs_EDGE, own);
+  std::vector<TopoDS_Edge> shared;
+  for (int i = 1; i <= own.Extent(); ++i) {
+    if (theirs.Contains(own(i))) {
+      shared.push_back(TopoDS::Edge(own(i)));
+    }
+  }
+  return shared;
+}
+
+// The body with the seam of each of `faces` moved to the middle of the
+// widest range between two corners of its outline that no edge it shares
+// with a face of `beside` reaches, and the edges joined that met at the old
+// seam's ends (seams_moved_off_corners and seams_moved_off_edges_beside).
+ShapePtr moved_between_corners(const Shape& body, const std::vector<int>& faces, const std::vector<int>& beside,
+                               std::string* trace) {
   ShapePtr current;
   const Shape* at = &body;
-  for (const int f : seams_at_corners(body, faces).faces) {
+  for (const int f : faces) {
     ShapePtr next;
     std::string about = "face " + std::to_string(f);
     try {
@@ -1907,7 +1940,7 @@ ShapePtr seams_moved_off_corners(const Shape& body, const std::vector<int>& face
       own_pcurves(own->occt());
       const std::vector<TopoDS_Vertex> ends = seam_ends(own->face(f));
       std::string why;
-      next = moved_in(*own, f, *at, nullptr, SeamTo::BetweenCorners, &why);
+      next = moved_in(*own, f, *at, nullptr, SeamTo::BetweenCorners, &why, edges_shared(*own, f, beside));
       about += (next ? ": " : ": not moved: ") + why;
       if (next) {
         next = joined_at(next, ends, about, true);
@@ -1934,6 +1967,17 @@ ShapePtr seams_moved_off_corners(const Shape& body, const std::vector<int>& face
     }
   }
   return current;
+}
+
+} // namespace
+
+ShapePtr seams_moved_off_corners(const Shape& body, const std::vector<int>& faces, std::string* trace) {
+  return moved_between_corners(body, seams_at_corners(body, faces).faces, {}, trace);
+}
+
+ShapePtr seams_moved_off_edges_beside(const Shape& body, const std::vector<int>& faces,
+                                      const std::vector<int>& beside, std::string* trace) {
+  return moved_between_corners(body, faces, beside, trace);
 }
 
 namespace {

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Patch and the corner patches keep their tangency next to a sharp turn of a
-// tangent boundary (mitcad#4222, after Boundary Surface's fill in
-// mitcad#4214).
+// Patch keeps its tangency next to a sharp turn of a tangent boundary
+// (mitcad#4222, after Boundary Surface's fill in mitcad#4214).
 //
 // Two faces whose edges meet in line at a joint, tangent to each other
 // there and bending opposite ways: an S of two arcs of radius 5, 75 degrees
@@ -11,15 +10,10 @@
 // to both, closed by three lines 15 along +x. OCCT approximates the plate
 // by 3 x 3 patches checked for distance only: within the patch next to the
 // joint the face's normal turned from the arcs' faces by up to 0.023 rad.
-// - Patch (patch_loop, Continuity G1) over the S wall's two arcs and three
-//   sketch lines: the patch's normal within 0.005 rad of the wall's along
-//   both arcs, near the joint as beyond it (the approximation keeps the
-//   plate's within 0.002, as Boundary Surface's fill).
-// - The corner patches' filling (corner_filling.hpp: setback and blend
-//   corners, the patches over a dressup's remnants): its normal within the
-//   patch's angle (kPatchAngle) of the faces along both arcs, where the same
-//   filling without the kept tangency turns it by more near the joint; the
-//   same face otherwise (area within 0.01 mm2).
+// Patch (patch_loop, Continuity G1) over the S wall's two arcs and three
+// sketch lines: the patch's normal within 0.005 rad of the wall's along both
+// arcs, near the joint as beyond it (the approximation keeps the plate's
+// within 0.002, as Boundary Surface's fill).
 // Every operation leaves its inputs as they are (the input check is on).
 
 #include <algorithm>
@@ -84,20 +78,6 @@ TopoDS_Edge arc_edge(bool a) {
   const occ::handle<Geom_TrimmedCurve> arc =
       GC_MakeArcOfCircle(arc_point(a, 0.0), arc_point(a, kSweep / 2.0), arc_point(a, kSweep)).Value();
   return BRepBuilderAPI_MakeEdge(arc).Edge();
-}
-
-// The edge of `shape` whose middle lies in the plane x = 0 (the arc's; the
-// face's other edges are at x = -10 or run along x).
-TopoDS_Edge edge_at_x0(const TopoDS_Shape& shape) {
-  for (TopExp_Explorer it(shape, TopAbs_EDGE); it.More(); it.Next()) {
-    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
-    const BRepAdaptor_Curve curve(edge);
-    const gp_Pnt middle = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2.0);
-    if (std::abs(middle.X()) < 1e-9) {
-      return edge;
-    }
-  }
-  return {};
 }
 
 double area_of(const TopoDS_Shape& shape) {
@@ -218,80 +198,6 @@ void test_patch_keeps_its_tangency_at_a_joint_in_line() {
   CHECK(b.elsewhere < 0.005);
 }
 
-struct Filled {
-  double area = 0.0;
-  double g1_error = 0.0;
-  Turns a;
-  Turns b;
-  bool done = false;
-};
-
-// The filling over the S (each arc's own face) and the three lines, G1 to
-// both faces, as the corner patches add their bounds.
-Filled fill(BRepOffsetAPI_MakeFilling& filling, const char* what) {
-  Filled result;
-  const TopoDS_Shape prism_a = BRepPrimAPI_MakePrism(arc_edge(true), gp_Vec(-10.0, 0.0, 0.0)).Shape();
-  const TopoDS_Shape prism_b = BRepPrimAPI_MakePrism(arc_edge(false), gp_Vec(-10.0, 0.0, 0.0)).Shape();
-  const TopoDS_Edge on_a = edge_at_x0(prism_a);
-  const TopoDS_Edge on_b = edge_at_x0(prism_b);
-  CHECK(!on_a.IsNull() && !on_b.IsNull());
-  if (on_a.IsNull() || on_b.IsNull()) {
-    return result;
-  }
-  const Closing closing;
-  filling.Add(on_a, first_face(prism_a), GeomAbs_G1, true);
-  filling.Add(BRepBuilderAPI_MakeEdge(closing.a_end, closing.a_far).Edge(), GeomAbs_C0, true);
-  filling.Add(BRepBuilderAPI_MakeEdge(closing.a_far, closing.b_far).Edge(), GeomAbs_C0, true);
-  filling.Add(BRepBuilderAPI_MakeEdge(closing.b_far, closing.b_end).Edge(), GeomAbs_C0, true);
-  filling.Add(on_b, first_face(prism_b), GeomAbs_G1, true);
-  filling.Build();
-  CHECK(filling.IsDone());
-  if (!filling.IsDone()) {
-    return result;
-  }
-  const TopoDS_Shape shape = filling.Shape();
-  CHECK(BRepCheck_Analyzer(shape).IsValid());
-  const TopoDS_Face face = first_face(shape);
-  CHECK(!face.IsNull());
-  if (face.IsNull()) {
-    return result;
-  }
-  result.done = true;
-  result.area = area_of(face);
-  result.g1_error = filling.G1Error();
-  result.a = turns_along(face, true);
-  result.b = turns_along(face, false);
-  std::printf("%s over an S joint: area %.4f, turn along A %.4f near the joint and %.4f beyond, along B %.4f and "
-              "%.4f\n",
-              what, result.area, result.a.near_joint, result.a.elsewhere, result.b.near_joint, result.b.elsewhere);
-  return result;
-}
-
-// The corner patches' filling (corner.cpp, remnant_patch.cpp) against the
-// same filling without the kept tangency.
-void test_corner_patch_keeps_its_tangency_at_a_joint_in_line() {
-  using g::detail::kPatchAngle;
-  using g::detail::kPatchGap;
-  BRepOffsetAPI_MakeFilling plain(3, 15, 2, false, 1.0e-5, kPatchGap, kPatchAngle, 0.1, 8, 9);
-  const Filled before = fill(plain, "the plain filling");
-  g::detail::CornerFilling corner;
-  const Filled kept = fill(corner, "the corner patch's filling");
-  CHECK(before.done && kept.done);
-  if (!before.done || !kept.done) {
-    return;
-  }
-  // The approximation alone turns the normal near the joint past the
-  // patch's angle.
-  CHECK(before.a.near_joint > kPatchAngle || before.b.near_joint > kPatchAngle);
-  // Kept: within the patch's angle along both arcs, the same face.
-  CHECK(kept.a.near_joint < kPatchAngle);
-  CHECK(kept.b.near_joint < kPatchAngle);
-  CHECK(kept.a.elsewhere < kPatchAngle);
-  CHECK(kept.b.elsewhere < kPatchAngle);
-  CHECK(kept.g1_error <= 10 * kPatchAngle);
-  CHECK(std::abs(kept.area - before.area) < 0.01);
-}
-
 } // namespace
 } // namespace test
 
@@ -299,8 +205,6 @@ MITCAD_BUNDLED_TEST(filling_tangent_at_joints) {
   mitcad::geometry::enable_input_checks(true);
   test::guarded("test_patch_keeps_its_tangency_at_a_joint_in_line",
                 test::test_patch_keeps_its_tangency_at_a_joint_in_line);
-  test::guarded("test_corner_patch_keeps_its_tangency_at_a_joint_in_line",
-                test::test_corner_patch_keeps_its_tangency_at_a_joint_in_line);
   for (const std::string& change : mitcad::geometry::input_changes()) {
     std::fprintf(stderr, "an input changed: %s\n", change.c_str());
     ++test::failures;

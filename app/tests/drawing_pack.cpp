@@ -325,6 +325,13 @@ void theItemsOfARowAndTheirFiles() {
   CHECK(outputs.size() == 2);
   CHECK(outputs.at(0).from == QStringLiteral("plate.mitcad: plate (step)"));
   CHECK(outputs.at(1).item.value(QStringLiteral("bodies")).toArray().size() == 1);
+  // A file written without a structure's reference wing says so (mitcad#7196).
+  mitcad::pack::Output written = outputs.at(0);
+  written.name = QStringLiteral("PL-100.step");
+  written.state = mitcad::pack::Output::State::Written;
+  CHECK(mitcad::pack::describe({written}) == QStringList{QStringLiteral("PL-100.step [written]")});
+  written.note = QStringLiteral("Left out: \"Wing1\", the reference of its wing structure.");
+  CHECK(mitcad::pack::describe({written}).first().contains(written.note));
   CHECK(mitcad::pack::stamp(QDateTime(QDate(2026, 12, 5), QTime(14, 30))) == QStringLiteral("20261205-1430"));
 }
 

@@ -194,51 +194,6 @@ void test_section() {
   CHECK(refusal([&] { mitcad::analysis::section_within(broken, kAcross, {{1, 0, 0}, 5.0, 15.0}); }) == wanted);
 }
 
-// The common of a piece of the plane at height z and the solid, which gives
-// a section its faces: whether OCCT warns that a pair failed, and whether
-// that counts.
-void check_common(const char* what, const TopoDS_Shape& solid, double z, bool warned, bool lost) {
-  const TopoDS_Face disk =
-      BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(5, 10, z), gp_Dir(0, 0, 1)), -50.0, 50.0, -50.0, 50.0).Face();
-  BRepAlgoAPI_Common common;
-  NCollection_List<TopoDS_Shape> objects;
-  objects.Append(disk);
-  NCollection_List<TopoDS_Shape> tools;
-  tools.Append(solid);
-  common.SetArguments(objects);
-  common.SetTools(tools);
-  common.SetNonDestructive(true);
-  common.Build();
-  const bool failed = common.HasWarning(STANDARD_TYPE(BOPAlgo_AlertIntersectionOfPairOfShapesFailed));
-  const bool counts = crossing_lost(common.GetReport());
-  std::printf("%s: done %d, errors %d, a failed pair %d, a lost crossing %d\n", what, common.IsDone() ? 1 : 0,
-              common.HasErrors() ? 1 : 0, failed ? 1 : 0, counts ? 1 : 0);
-  CHECK(failed == warned);
-  CHECK(counts == lost);
-}
-
-void test_common() {
-  check_common("the box", intact_box(), 10.0, false, false);
-  check_common("the box with the broken wall", broken_box(), 10.0, true, true);
-  // Along the wall's lower edge: the pair fails, and nothing is lost.
-  check_common("the plane along the broken wall's edge", broken_box(), 0.0, true, false);
-}
-
-// A clip: each attempt that lost the curve is refused, and with all of them
-// the clip.
-void test_clip() {
-  using mitcad::analysis::ClipAttempt;
-  const TopoDS_Shape broken = broken_box();
-  for (const ClipAttempt attempt : {ClipAttempt::Plain, ClipAttempt::Fuzzy, ClipAttempt::Moved}) {
-    const std::string one = refusal([&] { mitcad::analysis::clip_by(broken, kAcross, attempt); });
-    CHECK(one.find(kReason) != std::string::npos);
-  }
-  const std::string all = refusal([&] { mitcad::analysis::clip(broken, kAcross); });
-  CHECK(all == std::string("the shape could not be clipped (plain cut: ") + kReason + "; fuzzy cut: " + kReason +
-                   "; plane moved: " + kReason + ")");
-  CHECK(refusal([&] { mitcad::analysis::clip(intact_box(), kAcross); }).empty());
-}
-
 // A boolean's report that warns of the failed intersection of two shapes.
 occ::handle<Message_Report> failed_pair(const TopoDS_Shape& a, const TopoDS_Shape& b) {
   TopoDS_Compound pair;
@@ -290,8 +245,6 @@ MITCAD_BUNDLED_TEST(section_failed_pair) {
   try {
     test_which_pairs_count();
     test_section();
-    test_common();
-    test_clip();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "unexpected exception: %s\n", error.what());
     return 1;

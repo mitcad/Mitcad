@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::super::{Document, ModelError, invalid};
 use super::{duplicate_name, setup_tool, templates};
-use crate::cam::copied::{CopiedOperations, CopiedSetup, NewIds};
+use crate::cam::copied::{CopiedOperations, CopiedSetup, LeftOfSetup, NewIds};
 use crate::cam::{
     CamMachine, CamOperation, CamState, MAX_OPERATIONS, MAX_SETUPS, SetupRef, check_dialect,
 };
@@ -28,13 +28,17 @@ pub(crate) struct Pasted {
     pub(super) made: Vec<u32>,
     /// By name: the operation to follow is to be chosen.
     follows_none: Vec<String>,
-    /// By name: picks stayed in the other design, or the points profile
-    /// followed in the other setup.
+    /// By name: picks stayed in the other design (a setup's toolpath
+    /// patterns after its operations), or the points profile followed in
+    /// the other setup.
     needs_picks: Vec<String>,
     /// By name: holding tabs at picked positions stayed there.
     needs_tabs: Vec<String>,
     /// By name: not pasted, as they cut a Router Edge of the other design.
     left_out: Vec<String>,
+    /// By name: a setup's toolpath patterns not pasted, as the axis they go
+    /// round was not found in the other design.
+    patterns_left_out: Vec<String>,
 }
 
 impl Pasted {
@@ -46,6 +50,7 @@ impl Pasted {
             "needs_picks": self.needs_picks,
             "needs_tabs": self.needs_tabs,
             "left_out": self.left_out,
+            "patterns_left_out": self.patterns_left_out,
         })
     }
 
@@ -112,8 +117,11 @@ impl<K: Kernel> CamPasteCommands<K> for Document<K> {
     ) -> Result<Value, ModelError> {
         let target = self.cam_setup_index(setup)?;
         let mut cam = self.state().cam.clone();
-        if let Some(machine) = machine {
-            Self::keep_cam_machine(&mut cam, machine)?;
+        if let Some(mut machine) = machine {
+            if matches!(copied, CopiedOperations::Elsewhere(_)) {
+                machine.leave_design();
+            }
+            self.keep_cam_machine(&mut cam, machine)?;
         }
         let index = index.unwrap_or(usize::MAX);
         let pasted = match copied {
@@ -152,18 +160,21 @@ impl<K: Kernel> CamPasteCommands<K> for Document<K> {
             CopiedSetup::Elsewhere(setup) => (*setup, false),
         };
         let mut cam = self.state().cam.clone();
-        if let Some(machine) = machine {
-            Self::keep_cam_machine(&mut cam, machine)?;
+        if let Some(mut machine) = machine {
+            if !here {
+                machine.leave_design();
+            }
+            self.keep_cam_machine(&mut cam, machine)?;
         }
         if cam.setups.len() >= MAX_SETUPS {
             return Err(invalid(format!(
                 "A design has at most {MAX_SETUPS} setups."
             )));
         }
-        let mut left_out = Vec::new();
+        let mut left = LeftOfSetup::default();
         if !here {
             check_dialect(own.dialect.as_deref()).map_err(invalid)?;
-            left_out = own.leave_design();
+            left = own.leave_design();
         }
         // A copy of a nest's sheet is a setup of its own.
         own.nest = None;
@@ -186,7 +197,9 @@ impl<K: Kernel> CamPasteCommands<K> for Document<K> {
             let operations = std::mem::take(&mut own.operations);
             self.bring_cam_operations(&mut cam, operations, target, usize::MAX, true)?
         };
-        pasted.left_out = left_out;
+        pasted.left_out = left.operations;
+        pasted.needs_picks.extend(left.patterns.directions);
+        pasted.patterns_left_out = left.patterns.gone;
         pasted
             .ids
             .bring_patterns_and_code(&own, &mut cam.setups[target]);
@@ -248,6 +261,7 @@ impl<K: Kernel> CamPasteOps<K> for Document<K> {
             copy.name = duplicate_name(cam, &copy.name);
             copy.id = cam.take_id();
             copy.generated = None;
+            copy.threads_told = copy.kind.selects_by_thread();
             let id = copy.id;
             if target != s {
                 if !whole && copy.leave_profile() {
@@ -299,6 +313,7 @@ impl<K: Kernel> CamPasteOps<K> for Document<K> {
             let own = op.id;
             op.id = cam.take_id();
             op.generated = None;
+            op.threads_told = op.kind.selects_by_thread();
             let taken = cam
                 .setups
                 .iter()

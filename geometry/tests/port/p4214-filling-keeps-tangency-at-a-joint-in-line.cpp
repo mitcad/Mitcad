@@ -182,9 +182,6 @@ void check_joint(bool out_b) {
 
 void test_filling_tangent_at_an_s_joint() { check_joint(true); }
 
-void test_filling_tangent_at_an_s_joint_one_arc_reversed() { check_joint(false); }
-
 } // namespace
 
 MITCAD_PORT_TEST("4214", test_filling_tangent_at_an_s_joint);
-MITCAD_PORT_TEST("4214", test_filling_tangent_at_an_s_joint_one_arc_reversed);

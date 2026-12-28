@@ -221,10 +221,12 @@ impl DocState {
                 }
             }
         }
-        // And one a drawing's dimensional constraint reads (mitcad#6720).
+        // And one a drawing's dimensional constraint (mitcad#6720) or a cut
+        // sheet's length (mitcad#7222) reads.
         for column in before.into_iter().flat_map(|t| &t.columns) {
             if table.column(&column.name).is_none() {
-                let users = self.drafting_table_users(&name, Some(&column.name));
+                let mut users = self.drafting_table_users(&name, Some(&column.name));
+                users.extend(self.cut_sheet_table_users(&name, Some(&column.name)));
                 if !users.is_empty() {
                     gone.entry(column.name.clone()).or_default().extend(users);
                 }
@@ -325,6 +327,8 @@ impl DocState {
         users.extend(self.step_and_cam_table_users(name, None));
         // The drawings' dimensional constraints (mitcad#6720).
         users.extend(self.drafting_table_users(name, None));
+        // The cut sheets' lengths (mitcad#7222).
+        users.extend(self.cut_sheet_table_users(name, None));
         if !users.is_empty() {
             return Err(invalid(format!(
                 "table {name} is used by {}",
@@ -394,6 +398,8 @@ impl DocState {
         }
         // The drawings' dimensional constraints (mitcad#6720).
         self.rename_table_in_drafting(table, column, new);
+        // The cut sheets' lengths (mitcad#7222).
+        self.rename_table_in_cut_sheets(table, column, new);
     }
 
     /// Brings the tables `names` of `source` (another design) that this

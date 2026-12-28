@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: MIT
+# The distance labels of offsets of an ellipse (mitcad#7206, GitHub
+# mitcad/Mitcad#2005), on sketch-derived-offset-labels.json's Sketch1: an
+# ellipse (radii 57 and 49.5 mm) and its Symmetric offset, 7 mm each side.
+#   1. The pair has one label, 7; an Offset of the outer copy by the panel's
+#      5 mm gets its own, 5.
+#   2. A double-click on the 7 opens its value editor: 8 moves both copies,
+#      and one Undo takes it back.
+#   3. A double-click on the second Offset's work step opens the 5's value
+#      editor: 6 moves its copy, and one Undo takes it back.
+#   4. Delete on the selected label leaves the offset.
+#   5. A distance the offset cannot have (200 mm, past the inner copy) is
+#      refused, and the offset stays.
+#   6. Show Dimensions draws both labels on the finished sketch.
+# Run by tools/ui-sketch-derived-offset-labels-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+capture-model-text pair '{"query":"sketch","uid":"F1"}' 'derived_offset_labels.0.offset'
+capture-model-text outer '{"query":"sketch","uid":"F1"}' 'offsets.0.results.0'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.id=${pair}.symmetric' '^true$'
+wait-log '^Dimension ${pair} text at '
+
+# 1. The second offset, as reported: the outer copy picked where the
+#    ellipse is narrow, away from the label. No mark after the command
+#    starts: the preview already shows the step in the steps bar, whose
+#    line is not written again when OK keeps it.
+mark
+sketch-click 56.5 0
+expect-selection 1 0
+mark
+command sketch.offset
+wait-log '^Command Offset started'
+wait-log '^Preview Offset: ok'
+expect-input-text distance '^5( mm)?$'
+wait-idle
+button '^OK$'
+wait-log '^Offset 1 curve\(s\) by 5( mm)?$'
+wait-idle
+wait-log '^Sketch steps: .*, s[0-9]+ offset x[0-9]+, s[0-9]+ offset x[0-9]+$'
+capture step '^Sketch steps: .*, s[0-9]+ offset x[0-9]+, (s[0-9]+) offset x[0-9]+$'
+wait-log '^Sketch step ${step} at '
+capture-model-text second '{"query":"sketch","uid":"F1"}' 'derived_offset_labels.1.offset'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.id=${second}.curves.0' '^${outer}$'
+# Both values drawn, neither over the other.
+expect-sketch-dimensions-apart '^[57]([.]0+)?$'
+screenshot '${MITCAD_TEST_WORK}/sketch-derived-offset-labels.png'
+
+# 2. The pair's distance by its label.
+mark
+dblclick-logged '^Dimension ${pair} text at '
+wait-log '^Editing dimension ${pair} [(]7( mm)?[)]$'
+wait-log '^Sketch value editor at '
+key ctrl+a
+type 8
+key Return
+wait-log '^Dimension ${pair} = 8( mm)? [(]d[0-9]+[)]$'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'derived_offset_labels.offset=${pair}.measured' '^8([.]0+)?$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'derived_offset_labels.offset=${second}.measured' '^5([.]0+)?$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.0.value.value' '^8([.]0+)?$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.1.value.value' '^8([.]0+)?$'
+expect-sketch-dimensions-apart '^[58]([.]0+)?$'
+command edit.undo
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'derived_offset_labels.offset=${pair}.measured' '^7([.]0+)?$'
+expect-sketch-dimensions-apart '^[57]([.]0+)?$'
+
+# 3. The second offset's distance from its work step.
+mark
+dblclick-logged '^Sketch step ${step} at '
+wait-log '^Sketch step ${step} double-clicked: offset$'
+wait-log '^Editing dimension ${second} [(]5( mm)?[)]$'
+wait-log '^Sketch value editor at '
+key ctrl+a
+type 6
+key Return
+wait-log '^Dimension ${second} = 6( mm)? [(]d[0-9]+[)]$'
+leave-widget sketchItemList
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'derived_offset_labels.offset=${second}.measured' '^6([.]0+)?$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'derived_offset_labels.offset=${pair}.measured' '^7([.]0+)?$'
+command edit.undo
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'derived_offset_labels.offset=${second}.measured' '^5([.]0+)?$'
+
+# 4. The label selected and Delete: the offset stays one.
+capture-undo-depth before
+mark
+click-logged '^Dimension ${pair} text at '
+expect-selection 1 0
+key Delete
+wait-idle
+expect-no-log '^Deleted '
+expect-undo-depth ${before} 0
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.id=${pair}.derived' '^true$'
+
+# 5. Refused, as Edit Offset refuses it.
+mark
+dblclick-logged '^Dimension ${pair} text at '
+wait-log '^Sketch value editor at '
+key ctrl+a
+type 200
+key Return
+wait-log '^Status error: '
+wait-idle
+expect-no-log '^Dimension ${pair} = '
+expect-undo-depth ${before} 0
+expect-model-text '{"query":"sketch","uid":"F1"}' 'derived_offset_labels.offset=${pair}.measured' '^7([.]0+)?$'
+
+# 6. On the finished sketch.
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+mark
+context-menu-logged '^Timeline Sketch1 at ' 'Show Dimensions'
+wait-log '^Show Dimensions of Sketch1: on'
+wait-log '^Sketch dimensions drawn outside sketch mode: Sketch1 \(2\)$'
+wait-log '^Shown dimension Sketch1 ${pair} at '
+wait-log '^Shown dimension Sketch1 ${second} at '
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -18,12 +18,12 @@
 #      colors, the Angle ring in Z's.
 #   3. X Offset 1 mm, then its arrow dragged 5 px: the drag stands at the
 #      flush place (the nearest snap within 10 px, 4 px away), the release
-#      takes the two faces as the row's reference at 0 mm; X Offset
-#      Reference's × makes it a plain value again, the box where it was.
-#   3b. Y Offset snapped flush the same way, then 5 mm (mitcad#5927): its
-#      arrow dragged 30 mm stands where another pair of the Y faces lies
-#      5 mm apart; released, the row takes that pair at 5 mm. Cleared and
-#      0 again.
+#      takes the two faces as the row's reference at 0 mm.
+#   3b. Then 5 mm (mitcad#5927): the arrow dragged 20 mm stands where
+#      another pair of the X faces lies 5 mm apart; released, the row takes
+#      that pair at 5 mm. X Offset Reference's × makes it a plain value
+#      again, the box where it was; 0 again. (Y Offset and Z Offset are the
+#      same row.)
 #   4. Type and Slide Along as icon buttons, each tooltip its label and the
 #      row's, the chosen one pressed, Slide Along only for Slider. Animate:
 #      only Play for Slider and Revolute, its tooltip naming the motion;
@@ -94,51 +94,34 @@ wait-log '^Joint X Offset snapped flush: face of Box:1 to face of Plate:1$'
 wait-log '^Preview Joint: ok' 60
 wait-idle
 expect-input-text x_offset '^-?0( mm)?$'
+
+# 3b. A row kept 5 mm from faces keeps 5 mm (mitcad#5927): typed 5 mm from
+# the two -X faces. The X faces lie flush at -20, 0, 80 and 100 mm (or
+# those reversed), so 5 mm apart at -15 (25 reversed): the arrow dragged
+# 80 px (20 mm) stands there, the nearest flush place 20 px off, and the
+# release takes that pair of faces at 5 mm as typed.
+mark
+type-in '^Panel Joint input x_offset at ' '5 mm'
+wait-log '^Preview Joint: ok' 60
+wait-log '^Manipulator Joint x_offset at '
+wait-idle
+mark
+drag-from '^Manipulator Joint x_offset at ' -80 0
+wait-log '^Joint X Offset drag snapped at 5 mm$'
+wait-log '^Manipulator Joint x_offset dragged to (-15|25)$'
+wait-log '^Joint X Offset snapped at 5 mm: face of Box:1 to face of Plate:1$'
+wait-log '^Preview Joint: ok' 60
+wait-idle
+expect-input-text x_offset '^5( mm)?$'
+expect-no-log '^Joint X Offset snapped flush'
+# Plain where the box is, then 0 again for the steps below.
 mark
 click-logged '^Panel Joint input x_offset_from[.]clear at '
-wait-log '^Joint X Offset plain: -?0( mm)?$'
+wait-log '^Joint X Offset plain: (-15|25)( mm)?$'
 wait-idle
-expect-input-text x_offset '^-?0( mm)?$'
-
-# 3b. A row kept 5 mm from faces keeps 5 mm (mitcad#5927): Y Offset
-# snapped flush as above (the boxes' -Y faces), then typed 5 mm. The Y
-# faces lie flush at -30, 0, 30 and 60 mm (or those reversed), so 5 mm
-# apart at 35 and -25 either way: the arrow dragged 120 px (30 mm) stands
-# at one of them, the flush places 20 px off, and the release takes that
-# pair of faces at 5 mm as typed.
+expect-input-text x_offset '^(-15|25)( mm)?$'
 mark
-type-in '^Panel Joint input y_offset at ' '1 mm'
-wait-log '^Preview Joint: ok' 60
-wait-log '^Manipulator Joint y_offset at '
-wait-idle
-mark
-drag-from '^Manipulator Joint y_offset at ' 3 4
-wait-log '^Joint Y Offset drag snapped flush$'
-wait-log '^Joint Y Offset snapped flush: face of Box:1 to face of Plate:1$'
-wait-log '^Preview Joint: ok' 60
-wait-idle
-expect-input-text y_offset '^-?0( mm)?$'
-mark
-type-in '^Panel Joint input y_offset at ' '5 mm'
-wait-log '^Preview Joint: ok' 60
-wait-log '^Manipulator Joint y_offset at '
-wait-idle
-mark
-drag-from '^Manipulator Joint y_offset at ' 0 -120
-wait-log '^Joint Y Offset drag snapped at 5 mm$'
-wait-log '^Manipulator Joint y_offset dragged to (35|-25)$'
-wait-log '^Joint Y Offset snapped at 5 mm: face of Box:1 to face of Plate:1$'
-wait-log '^Preview Joint: ok' 60
-wait-idle
-expect-input-text y_offset '^5( mm)?$'
-expect-no-log '^Joint Y Offset snapped flush'
-# Plain and 0 again for the steps below.
-mark
-click-logged '^Panel Joint input y_offset_from[.]clear at '
-wait-log '^Joint Y Offset plain: '
-wait-idle
-mark
-type-in '^Panel Joint input y_offset at ' '0 mm'
+type-in '^Panel Joint input x_offset at ' '0 mm'
 wait-log '^Preview Joint: ok' 60
 wait-idle
 

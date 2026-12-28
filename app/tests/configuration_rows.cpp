@@ -12,7 +12,8 @@
 // (configurations::rowValues); and Edit Options following the row a closed
 // table's options chose (componentform::followRow). On Qt's offscreen
 // platform. On a tool card the row is shown by its designation alone, and
-// Place Component's options take the size a hole chose (mitcad#6920).
+// Place Component's options take the size a hole chose (mitcad#6920); the
+// card says a designation once (forms::cardShowsDesignation, mitcad#7050).
 #include "UnitTests.hpp"
 #include "browser/ConfigurationsData.hpp"
 #include "forms/FormData.hpp"
@@ -197,6 +198,24 @@ void cardShowsTheDesignation() {
   rows.replace(0, first);
   named.insert(QStringLiteral("rows"), rows);
   CHECK(forms::cardDesignation(forms::readForm(named)).isEmpty());
+
+  // Whether the card's own Designation line would say it again (mitcad#7050):
+  // the row under the fields, a field, and the row a chooser shows do.
+  const QString front = QStringLiteral("Drawer front 300 mm");
+  const auto shows = [](const QJsonObject& json, const QString& designation) {
+    return forms::cardShowsDesignation(forms::readForm(json), designation);
+  };
+  CHECK(shows(drawerFront(true, true, QStringLiteral("300 mm")), front));
+  CHECK(shows(drawerFront(true, true, QStringLiteral("500 mm")), QStringLiteral("400 mm"))); // the field Length
+  CHECK(shows(drawerFront(true, false, QStringLiteral("500 mm")), QStringLiteral("500 mm")));
+  CHECK(shows(drawerFront(false, false, QStringLiteral("500 mm")), QStringLiteral("500 mm")));
+  // Shown nowhere: a chooser has the row's name, a row without a designation
+  // of its own nothing (the library named the size), and no size none.
+  CHECK(!shows(drawerFront(true, false, QStringLiteral("300 mm")), front));
+  CHECK(!shows(drawerFront(false, false, QStringLiteral("300 mm")), front));
+  CHECK(!shows(drawerFront(true, true, QStringLiteral("500 mm")), QStringLiteral("Drawer front 500 mm")));
+  CHECK(!shows(drawerFront(true, true, QString()), front));
+  CHECK(!shows(drawerFront(true, true, QStringLiteral("300 mm")), QString()));
 
   ParameterForm form([](const QJsonObject&) {});
   form.setDesignationOnly(true);

@@ -7,6 +7,8 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
+use mitcad_model::exchange::TriangleMesh;
+use mitcad_model::ids::BodyUid;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -1736,8 +1738,8 @@ fn adaptive_clearings_settings_are_saved_and_reopened_and_left_out_unset() {
 /// A 40 x 30 plate 6 high (its top the floor, the face picked, with
 /// two holes in its outline: A, X4 to 12 by Y4 to 10, empty; B, X4 to 12
 /// by Y18 to 26, with a 2 x 2 pin 10 high standing in it at X7 to 9 by
-/// Y21 to 23). The block's own mesh has no holes: its top is the floor,
-/// so nothing of it stands above the bottom.
+/// Y21 to 23). Hole A goes through the block's mesh as well; B does not,
+/// its top there level with the floor.
 fn floor_with_holes_part() -> (Document<MockKernel>, String) {
     use mitcad_model::kernel::Curve3;
     use mitcad_model::{EdgeName, FaceName};
@@ -1786,8 +1788,54 @@ fn floor_with_holes_part() -> (Document<MockKernel>, String) {
         .face_boundaries
         .borrow_mut()
         .insert(face.to_string(), boundary);
+    let body: BodyUid = serde_json::from_value(json!("F2.b0")).unwrap();
+    let history = doc.body_shape(body).unwrap().history.clone();
+    doc.kernel()
+        .shape_meshes
+        .borrow_mut()
+        .insert(history, plate_with_hole_a());
     tools_and_setup(&mut doc);
     (doc, face.to_string())
+}
+
+/// The plate's mesh with hole A through it: the top and the underside in
+/// four pieces round the hole, the plate's sides and the hole's walls.
+fn plate_with_hole_a() -> TriangleMesh {
+    let mut mesh = TriangleMesh::default();
+    let mut quad = |p: [[f64; 3]; 4]| {
+        let n = mesh.vertices.len() as u32;
+        mesh.vertices.extend(p);
+        mesh.triangles
+            .extend([[n, n + 1, n + 2], [n, n + 2, n + 3]]);
+    };
+    for z in [0.0, 6.0] {
+        for (lo, hi) in [
+            ([0.0, 0.0], [40.0, 4.0]),
+            ([0.0, 10.0], [40.0, 30.0]),
+            ([0.0, 4.0], [4.0, 10.0]),
+            ([12.0, 4.0], [40.0, 10.0]),
+        ] {
+            quad([
+                [lo[0], lo[1], z],
+                [hi[0], lo[1], z],
+                [hi[0], hi[1], z],
+                [lo[0], hi[1], z],
+            ]);
+        }
+    }
+    for (lo, hi) in [([0.0, 0.0], [40.0, 30.0]), ([4.0, 4.0], [12.0, 10.0])] {
+        let c = [lo, [hi[0], lo[1]], hi, [lo[0], hi[1]]];
+        for i in 0..4 {
+            let (a, b) = (c[i], c[(i + 1) % 4]);
+            quad([
+                [a[0], a[1], 0.0],
+                [b[0], b[1], 0.0],
+                [b[0], b[1], 6.0],
+                [a[0], a[1], 6.0],
+            ]);
+        }
+    }
+    mesh
 }
 
 /// Whether a cut at the floor (Z `floor`) of `op`'s toolpath passes over
@@ -1834,7 +1882,7 @@ fn cuts_over(op: &Value, floor: f64, lo: [f64; 2], hi: [f64; 2]) -> bool {
 /// face's holes where nothing of the part stands in them (hole A), and
 /// keeps a hole with something standing in it (B, the pin) as an island,
 /// as Stock Contours does: the tool crosses A, never comes into B. A
-/// Pocket on the same face goes round both. Inside the
+/// Pocket on the same face does the same. Inside the
 /// plate's edges or its sketch profile the pin is found and gone round
 /// (2b); an outline across the pin is refused in words with the place.
 #[test]
@@ -1851,20 +1899,19 @@ fn adaptive_clearing_cuts_over_a_faces_holes_but_not_one_with_a_pin() {
         let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
         let op = &generated["setups"][0]["operations"][0];
         assert_eq!(op["state"], json!("up_to_date"), "{kind}: {op}");
-        assert_eq!(
+        assert!(
             op["notes"].to_string().contains(
-                "Holes in the floor are cleared over: no clamping screw may stand in them."
+                "Holes in the floor are cleared over: nothing may stand in them, no clamping \
+                 screw either."
             ),
-            kind == "adaptive",
             "{op}"
         );
         let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
         let path = &paths["operations"][0];
         // The floor: the plate's top, 4 under the pin's.
         let floor = -4.0;
-        assert_eq!(
+        assert!(
             cuts_over(path, floor, [6.0, 5.5], [10.0, 8.5]),
-            kind == "adaptive",
             "{kind}: hole A"
         );
         for m in path["toolpath"]["moves"].as_array().unwrap() {
@@ -1932,6 +1979,62 @@ fn adaptive_clearing_cuts_over_a_faces_holes_but_not_one_with_a_pin() {
         let sim = query(&doc, json!({"query": "cam_simulate", "setup": 1}));
         assert_eq!(sim["rapid_cuts"], json!([]), "{case}");
     }
+}
+
+/// Pockets of a saved design (mitcad#7120): one on a picked face generated
+/// by another MitCad opens out of date, and Generate then tells of the
+/// holes; opened as it was saved, it and one on a sketch profile are up to
+/// date. (Which operations have the word for it in their fingerprint:
+/// `stock_contours_tests.rs`.)
+#[test]
+fn a_saved_pocket_over_a_faces_holes_is_generated_again_with_the_note() {
+    let (mut doc, face) = floor_with_holes_part();
+    for input in [
+        json!({"kind": "face", "body": "F2.b0", "face": face}),
+        json!({"kind": "region", "sketch": "F1", "region": R}),
+    ] {
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+                "kind": {"type": "pocket"}, "tool": 1, "inputs": [input],
+                "depths": {"bottom": -4, "step_down": 4}}}),
+        );
+    }
+    command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    let states = |doc: &Document<MockKernel>| -> Vec<Value> {
+        query(doc, json!({"query": "cam_operations", "setup": 1}))["operations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["state"].clone())
+            .collect()
+    };
+    assert_eq!(states(&doc), ["up_to_date", "up_to_date"]);
+    let reopened = |file: &str| {
+        let kernel = MockKernel::default();
+        *kernel.face_boundaries.borrow_mut() = doc.kernel().face_boundaries.borrow().clone();
+        *kernel.shape_meshes.borrow_mut() = doc.kernel().shape_meshes.borrow().clone();
+        let mut reopened = Document::from_json(file, kernel).unwrap();
+        reopened.recompute();
+        reopened
+    };
+    let saved = doc.to_json();
+    assert_eq!(states(&reopened(&saved)), ["up_to_date", "up_to_date"]);
+
+    let mut file: Value = serde_json::from_str(&saved).unwrap();
+    file["cam"]["setups"][0]["operations"][0]["generated"] =
+        json!("0123456789abcdef0123456789abcdef");
+    let mut older = reopened(&file.to_string());
+    assert_eq!(states(&older), ["out_of_date", "up_to_date"]);
+    let generated = command(&mut older, json!({"cmd": "cam_generate", "setup": 1}));
+    assert_eq!(states(&older), ["up_to_date", "up_to_date"]);
+    let op = &generated["setups"][0]["operations"][0];
+    assert!(
+        op["notes"]
+            .to_string()
+            .contains("Holes in the floor are cleared over"),
+        "{op}"
+    );
 }
 
 /// The closed chain of edges at the plate's top (Z 6) through `corners`,

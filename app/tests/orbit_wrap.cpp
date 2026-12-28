@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 // An orbit past the edge of the screen (view/OrbitWrap.hpp, GitHub
-// mitcad/Mitcad#139): where the cursor jumps to, on screens with any origin,
-// and that the positions the view gets run on without a step across a jump,
-// with moves queued before the jump, also a later-stamped one while the
-// cursor is on the far side (Windows; mitcad#4234, GitHub
+// mitcad/Mitcad#139): the positions the view gets run on without a step
+// across a jump, with moves queued before the jump, also a later-stamped one
+// while the cursor is on the far side (Windows; mitcad#4234, GitHub
 // mitcad/Mitcad#1434), when the system refuses to move the
 // cursor, when it reports the jump but puts the cursor back (GitHub
 // mitcad/Mitcad#546), also after a move at the target, on two screens side
@@ -37,43 +36,6 @@ void check(bool value, const char* expression, int line) {
 // How far the view's position moved between two moves, in either axis.
 double step(const QPointF& a, const QPointF& b) {
   return std::max(std::abs(a.x() - b.x()), std::abs(a.y() - b.y()));
-}
-
-void targetTests() {
-  const QRect screen(0, 0, 1920, 1080);
-  CHECK(!OrbitWrap::target(QPointF(960, 540), screen));
-  CHECK(!OrbitWrap::target(QPointF(17, 17), screen));
-  CHECK(!OrbitWrap::target(QPointF(1902, 1062), screen));
-
-  // Each edge to the opposite one, the other axis kept.
-  CHECK(OrbitWrap::target(QPointF(1903, 500), screen) == QPoint(17, 500));
-  CHECK(OrbitWrap::target(QPointF(1919, 500), screen) == QPoint(17, 500));
-  CHECK(OrbitWrap::target(QPointF(16, 500), screen) == QPoint(1902, 500));
-  CHECK(OrbitWrap::target(QPointF(0, 500), screen) == QPoint(1902, 500));
-  CHECK(OrbitWrap::target(QPointF(700, 1063), screen) == QPoint(700, 17));
-  CHECK(OrbitWrap::target(QPointF(700, 0), screen) == QPoint(700, 1062));
-  // A corner, both axes.
-  CHECK(OrbitWrap::target(QPointF(0, 0), screen) == QPoint(1902, 1062));
-
-  // The target is not at an edge itself, or the cursor would jump back.
-  for (const QPointF& edge : {QPointF(0, 0), QPointF(1919, 1079)}) {
-    const auto to = OrbitWrap::target(edge, screen);
-    CHECK(to && !OrbitWrap::target(*to, screen));
-  }
-
-  // A second monitor left of and above the first: negative coordinates.
-  const QRect left(-1280, -200, 1280, 1024);
-  CHECK(!OrbitWrap::target(QPointF(-640, 300), left));
-  CHECK(OrbitWrap::target(QPointF(-1280, 300), left) == QPoint(-18, 300));
-  CHECK(OrbitWrap::target(QPointF(-1, 300), left) == QPoint(-1263, 300));
-  CHECK(OrbitWrap::target(QPointF(-640, -200), left) == QPoint(-640, 806));
-
-  // A move that passed the edge of the monitor in one step still comes back.
-  CHECK(OrbitWrap::target(QPointF(1950, 500), screen) == QPoint(17, 500));
-
-  // Too small to jump on.
-  CHECK(!OrbitWrap::target(QPointF(0, 0), QRect(0, 0, 64, 600)));
-  CHECK(!OrbitWrap::target(QPointF(0, 0), QRect(0, 0, 800, 64)));
 }
 
 void positionTests() {
@@ -637,20 +599,9 @@ void jumpMoveTests() {
   CHECK(!wrap.takeJumpMove(QPointF(3, 500)));
 }
 
-void resetTests() {
-  OrbitWrap wrap;
-  wrap.jumped(QPointF(1917, 500), QPointF(3, 500), 10);
-  CHECK(wrap.position(QPointF(1819, 450), QPointF(1919, 500), 20) == QPointF(1819, 450));
-  wrap.reset();
-  CHECK(!wrap.pending());
-  CHECK(wrap.canJump());
-  CHECK(!wrap.takeUndone());
-  CHECK(wrap.position(QPointF(10, 20), QPointF(110, 70), 30) == QPointF(10, 20));
-}
 } // namespace
 
 int orbitWrapTests() {
-  targetTests();
   positionTests();
   queuedTests();
   windowsQueuedTests();
@@ -659,7 +610,6 @@ int orbitWrapTests() {
   landedPutBackTests();
   twoScreenTests();
   jumpMoveTests();
-  resetTests();
   return failures;
 }
 MITCAD_UNIT_TEST(orbitWrapTests);

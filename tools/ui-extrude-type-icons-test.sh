@@ -33,6 +33,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/extrude-type-icons.mitcad-ui
 UI_SCREEN_HEIGHT=1250 # the script's window is 1150 high
 ui_start_display
 for layout in docked floating; do
+  ui_layout_pass "$layout" || continue
   echo "--- The $layout layout"
   ui_start_app --ui=qt --no-mcp --open "$work/open-curve.mitcad" --chrome=$layout
   for _ in $(seq 1 900); do

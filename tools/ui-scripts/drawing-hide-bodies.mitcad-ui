@@ -108,7 +108,7 @@ wait-log '^Drawing edges picked: view 1: 2$'
 wait-idle
 mark
 drawing-sheet-context-menu 145 183 'Hide Bodies (2)/In This View'
-wait-log '^Context menu: Edit Line. [|] Hide Bodies [(]2[)] [|] Hide Components [(]2[)] [|] Projected View '
+wait-log '^Context menu: Edit Line. [|] Hide Edges [(]2[)] [|] Hide Bodies [(]2[)] [|] Hide Components [(]2[)] [|] Projected View '
 wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"in_views":"this")(?=.*"view":1[,}])'
 wait-log '^Drawing hidden in views: view 1: (?=[^|]*[(]Component1:1[)])(?=[^|]*[(]Component2:1[)])[^|]+ [|] view 2: Component2:1 [|] '
 wait-idle

@@ -2304,6 +2304,9 @@ int main(int argc, char* argv[]) {
   if (crash::testCrashRequested("render-worker")) {
     crash::crashNow();
   }
+  if (const char* end = crash::testEndRequested("render-worker")) {
+    crash::endNow(end);
+  }
   // An exception that escapes the renderer's threads ends the worker with
   // words, not abort() (mitcad#2686).
   render::setThreadFailureHandler(&renderThreadFailed);
@@ -2413,6 +2416,13 @@ int main(int argc, char* argv[]) {
       QJsonObject entry{{QStringLiteral("type"), QString::fromStdString(type.type)}};
       if (!type.missing.empty()) {
         entry.insert(QStringLiteral("missing"), QString::fromStdString(type.missing));
+      }
+      if (!type.unsupported.empty()) {
+        QJsonArray gpus;
+        for (const std::string& name : type.unsupported) {
+          gpus.append(QString::fromStdString(name));
+        }
+        entry.insert(QStringLiteral("gpus"), gpus);
       }
       gpuTypes.append(entry);
     }

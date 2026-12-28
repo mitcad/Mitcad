@@ -152,6 +152,7 @@ fn update_link_asked_to_hold_changes_the_design_when_nothing_breaks() {
     save_source(&dir, 30.0);
     // The mock kernel cannot tell a face from another: nothing is broken,
     // so the update is made, as without the question.
+    let depth = doc.undo_depth();
     let answer = command(
         &mut doc,
         json!({"cmd": "update_link", "component": component.to_string(),
@@ -160,6 +161,20 @@ fn update_link_asked_to_hold_changes_the_design_when_nothing_breaks() {
     assert_eq!(answer["held"], json!(false), "{answer}");
     assert_eq!(answer["broken"], json!([]), "{answer}");
     assert_eq!(answer["updated"], json!([component]), "{answer}");
+    // Made in one undo step: the link has read the file as it is now.
+    assert_eq!(doc.undo_depth(), depth + 1);
+    let links = query(
+        &doc,
+        json!({"query": "links", "base": dir.to_string_lossy()}),
+    );
+    let link = links["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["component"] == json!(component))
+        .unwrap_or_else(|| panic!("no link of {component}: {links}"));
+    assert_eq!(link["changed"], json!(false), "{links}");
+    assert_eq!(link["problem"], Value::Null, "{links}");
     mitcad_model::testing::remove_temp(&dir);
 }
 

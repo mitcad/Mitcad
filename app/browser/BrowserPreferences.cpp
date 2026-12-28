@@ -176,6 +176,7 @@ void setBrowserShowDesignPolicy(bool on) {
 namespace {
 const char* const kSketchButtonsSetting = "browser/sketchButtons";
 const char* const kSketchButtonClickSetting = "browser/sketchButtonClick";
+const char* const kSketchButtonEyesSetting = "browser/sketchButtonEyes"; // mitcad#7398
 } // namespace
 
 bool browserSketchButtons() {
@@ -213,6 +214,22 @@ void setBrowserSketchButtonClick(SketchButtonClick click) {
   }
   const bool changed = browserSketchButtonClick() != click;
   QSettings().setValue(key, sketchButtonClickId(click));
+  if (changed) {
+    emit BrowserPreferencesNotifier::instance().sketchButtonsChanged();
+  }
+}
+
+bool browserSketchButtonEyes() {
+  return QSettings().value(QLatin1String(kSketchButtonEyesSetting), false).toBool();
+}
+
+void setBrowserSketchButtonEyes(bool on) {
+  const QString key = QLatin1String(kSketchButtonEyesSetting);
+  if (QSettings().contains(key) && browserSketchButtonEyes() == on) {
+    return;
+  }
+  const bool changed = browserSketchButtonEyes() != on;
+  QSettings().setValue(key, on);
   if (changed) {
     emit BrowserPreferencesNotifier::instance().sketchButtonsChanged();
   }

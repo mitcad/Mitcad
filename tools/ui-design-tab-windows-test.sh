@@ -36,6 +36,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/design-tab-windows.mitcad-ui
 ui_start_display
 
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   echo "--- $chrome"
   # A new user's settings: no kept place that the run before left.
   mkdir -p "$UI_CONFIG/Mitcad"

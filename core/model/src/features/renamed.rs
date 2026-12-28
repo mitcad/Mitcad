@@ -34,7 +34,18 @@
 //!    equally near, is an error that lists the candidates.
 //! 4. A vertex finds its faces each by rule 2.
 //! 5. The stored name stays as it is; the feature warns that it found the
-//!    face, edge or vertex under another name.
+//!    face, edge or vertex under another name, and why ([`Cause`],
+//!    [`Again::cause`]). Not where MitCad's own naming changed and nobody
+//!    changed the design (the former names of turned ends, below;
+//!    mitcad#7258).
+//!
+//! What a warning or a tie says of the reason is what the finder knows
+//! (mitcad#7261). A name found by rule 2 had another sketch key: the
+//! warning names the sketch. That a split face is whole again or numbers its
+//! pieces otherwise comes of some earlier change, a moved cut as well as a
+//! sketch edit, and nothing here tells which: the warning says that and
+//! names no sketch. A tie speaks of a sketch change only where the faces'
+//! sketch keys changed ([`sketch_key_changed`]).
 //!
 //! A modelled thread's pieces are numbered along the thread and counted
 //! from each end (mitcad#490, mitcad#1231); a change of the piece count
@@ -58,53 +69,153 @@
 //! lost (mitcad#1794): the whole face's edge may run on along pieces the
 //! reference did not mean.
 //!
+//! 6. Before the others, a name that finds nothing as it is stored but names
+//!    a coil's faces from when each was one face, which the coil has in
+//!    pieces now (mitcad#7056), is read as that (`coil_sides.rs`).
+//!
+//! A sweep or pipe turned about the axis of its one bend gave the faces at
+//! both ends one name with a number each (`F3:start(r1)#1`); such a name
+//! that finds no face finds the one it was, under its own name now, before
+//! rule 2 looks for one like it (`turned_ends.rs`, mitcad#7053). So does the
+//! name of an end for the bend's face at the joint to the rest of the path.
+//! Such a name stands for exactly one face and no sketch was changed, so a
+//! face, edge or vertex found by former names alone is taken without the
+//! warning of rule 5; where another face of the edge or vertex was renamed
+//! too, the warning names that face's sketch (mitcad#7258). Where a sketch
+//! edit changed the region in such a name, rule 2 compares it with the
+//! former names of the ends too and takes the end that had its number
+//! ([`renamed_candidates`]), with the warning of rule 5, as the sketch did
+//! change (mitcad#7259).
+//!
 //! An edge name that finds nothing by these rules still fails; its error
 //! lists a few existing edges that share one of its faces as suggestions
 //! (mitcad#1187, [`with_edge_suggestions`]), never taken in its place.
 
+use std::cmp::Reverse;
 use std::str::FromStr;
 use std::sync::Arc;
 
 use super::face_refs::missing_face;
-use super::{EvalContext, FeatureDef, FeatureEntry};
+use super::turned_ends::FormerEnds;
+use super::{EvalContext, FeatureDef, FeatureEntry, coil_sides};
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{Kernel, KernelError};
-use crate::topo::{CurveId, EdgeName, FaceName, RoleKey, SegmentKey, TopoName, VertexName};
+use crate::topo::{
+    CurveId, EdgeName, FaceName, RegionKey, RoleKey, SegmentKey, TopoName, VertexName,
+};
 
 /// How much a face's name has in common with a reference that names no
 /// face, best last: the curves the keys share and, as a tie-break, the
 /// curves at the same end of a segment. None unless the feature and the
 /// role are the same and the keys share a curve (a side face: its own
 /// curve). Keys that hold names (a fillet's edge, a shell's face) compare
-/// those names by the same rule.
+/// those names by the same rule. Without the former names of the ends of
+/// turned sweeps, which only a listed shape tells ([`likeness_among`]).
 pub(crate) fn likeness(reference: &FaceName, name: &FaceName) -> Option<(usize, usize)> {
+    likeness_among(&FormerEnds::default(), reference, name).map(|score| score.alike())
+}
+
+/// How alike a name and a reference are, best last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Score {
+    /// The curves the keys share.
+    shared: usize,
+    /// The curves at the same end of a segment.
+    in_place: usize,
+    /// How many names in the reference count as alike by what an end of a
+    /// turned sweep was called ([`FormerEnds::then`], mitcad#7259). Of names
+    /// equally like it those of the faces now come first, as an exact name
+    /// finds a face by its name now before one by a former name.
+    former: Reverse<usize>,
+}
+
+impl Score {
+    fn new(shared: usize, in_place: usize) -> Self {
+        Self {
+            shared,
+            in_place,
+            former: Reverse(0),
+        }
+    }
+
+    fn alike(self) -> (usize, usize) {
+        (self.shared, self.in_place)
+    }
+
+    fn plus(self, other: Self) -> Self {
+        Self {
+            shared: self.shared + other.shared,
+            in_place: self.in_place + other.in_place,
+            former: Reverse(self.former.0 + other.former.0),
+        }
+    }
+}
+
+/// [`likeness`] on a shape whose ends had the names `former`: a name in a
+/// key is also compared with what its face was called.
+fn likeness_among(former: &FormerEnds, reference: &FaceName, name: &FaceName) -> Option<Score> {
     if reference.feature != name.feature || reference.role != name.role {
         return None;
     }
-    key_likeness(&reference.key, &name.key)
+    key_likeness(former, &reference.key, &name.key)
 }
 
-fn key_likeness(reference: &Option<RoleKey>, name: &Option<RoleKey>) -> Option<(usize, usize)> {
+/// How like the reference, a name with a piece number, the former names of
+/// the face `name` are whose numbers `fits` takes (mitcad#7259): the best,
+/// with how many numbers it has beyond the reference's. None for a face
+/// that is no end of a turned sweep.
+fn former_likeness(
+    former: &FormerEnds,
+    reference: &FaceName,
+    name: &FaceName,
+    fits: impl Fn(&[u32]) -> bool,
+) -> Option<(Score, usize)> {
+    if reference.split.is_empty() {
+        return None;
+    }
+    former
+        .then(name)
+        .filter(|then| fits(&then.split))
+        .filter_map(|then| {
+            let score = likeness_among(former, reference, &then)?;
+            let by_former = Score {
+                former: Reverse(score.former.0 + 1),
+                ..score
+            };
+            Some((by_former, then.split.len() - reference.split.len()))
+        })
+        .max()
+}
+
+fn key_likeness(
+    former: &FormerEnds,
+    reference: &Option<RoleKey>,
+    name: &Option<RoleKey>,
+) -> Option<Score> {
     match (reference, name) {
-        (None, None) => Some((1, 0)),
+        (None, None) => Some(Score::new(1, 0)),
         (Some(RoleKey::Segment(a)), Some(RoleKey::Segment(b))) => {
             if a.curve != b.curve {
                 return None;
             }
             let a_curves: Vec<CurveId> = a.curves().collect();
             let b_curves: Vec<CurveId> = b.curves().collect();
-            Some((shared(&a_curves, &b_curves), ends_in_place(a, b)))
+            Some(Score::new(
+                shared(&a_curves, &b_curves),
+                ends_in_place(a, b),
+            ))
         }
         (Some(RoleKey::Region(a)), Some(RoleKey::Region(b))) => {
             let a: Vec<CurveId> = a.segments().flat_map(|s| s.curves()).collect();
             let b: Vec<CurveId> = b.segments().flat_map(|s| s.curves()).collect();
             let shared = shared(&a, &b);
-            (shared > 0).then_some((shared, 0))
+            (shared > 0).then(|| Score::new(shared, 0))
         }
-        (Some(RoleKey::Face(a)), Some(RoleKey::Face(b))) => nested_likeness(a, b),
-        (Some(RoleKey::Edge(a)), Some(RoleKey::Edge(b))) => edge_likeness(a, b),
-        (Some(RoleKey::Vertex(a)), Some(RoleKey::Vertex(b))) => vertex_likeness(a, b),
-        (Some(RoleKey::Index(a)), Some(RoleKey::Index(b))) if a == b => Some((1, 0)),
+        (Some(RoleKey::Face(a)), Some(RoleKey::Face(b))) => nested_likeness(former, a, b),
+        (Some(RoleKey::Edge(a)), Some(RoleKey::Edge(b))) => edge_likeness(former, a, b),
+        (Some(RoleKey::Vertex(a)), Some(RoleKey::Vertex(b))) => vertex_likeness(former, a, b),
+        (Some(RoleKey::Index(a)), Some(RoleKey::Index(b))) if a == b => Some(Score::new(1, 0)),
+        (Some(RoleKey::Panel(a)), Some(RoleKey::Panel(b))) if a == b => Some(Score::new(1, 0)),
         _ => None,
     }
 }
@@ -124,22 +235,22 @@ fn ends_in_place(a: &SegmentKey, b: &SegmentKey) -> usize {
 
 /// A name inside a key: the same piece of a face like it, or another piece
 /// of the same modelled thread (mitcad#1231: a change of the thread's
-/// piece count renumbers its pieces), least alike.
-fn nested_likeness(a: &FaceName, b: &FaceName) -> Option<(usize, usize)> {
-    if a.split != b.split {
-        return same_thread(a, b).then_some((0, 0));
-    }
-    likeness(a, b)
-}
-
-fn add(a: (usize, usize), b: (usize, usize)) -> (usize, usize) {
-    (a.0 + b.0, a.1 + b.1)
+/// piece count renumbers its pieces), least alike. Also an end of a turned
+/// sweep by the number it had (mitcad#7259).
+fn nested_likeness(former: &FormerEnds, a: &FaceName, b: &FaceName) -> Option<Score> {
+    let now = if a.split == b.split {
+        likeness_among(former, a, b)
+    } else {
+        same_thread(a, b).then(|| Score::new(0, 0))
+    };
+    let then = former_likeness(former, a, b, |split| split == a.split).map(|(score, _)| score);
+    now.max(then)
 }
 
 /// Edges in keys: the same edge numbers, best; or `#0` and none, where a
 /// face of the edge is a piece of a modelled thread (one edge, numbered
 /// `#0` where its piece met the other face twice before; mitcad#1231).
-fn edge_likeness(a: &EdgeName, b: &EdgeName) -> Option<(usize, usize)> {
+fn edge_likeness(former: &FormerEnds, a: &EdgeName, b: &EdgeName) -> Option<Score> {
     let same_index = a.index == b.index;
     if !same_index {
         let zero_or_none = matches!((a.index, b.index), (Some(0), None) | (None, Some(0)));
@@ -150,11 +261,11 @@ fn edge_likeness(a: &EdgeName, b: &EdgeName) -> Option<(usize, usize)> {
     let [a0, a1] = a.faces();
     let [b0, b1] = b.faces();
     let pair = |x: &FaceName, y: &FaceName, z: &FaceName, w: &FaceName| {
-        Some(add(nested_likeness(x, y)?, nested_likeness(z, w)?))
+        Some(nested_likeness(former, x, y)?.plus(nested_likeness(former, z, w)?))
     };
     // Renaming may change the faces' order in the name.
     let best = pair(a0, b0, a1, b1).max(pair(a0, b1, a1, b0))?;
-    Some(add(best, (0, usize::from(same_index))))
+    Some(best.plus(Score::new(0, usize::from(same_index))))
 }
 
 /// The roles of a modelled thread's pieces (mitcad#490, mitcad#1231): the
@@ -165,20 +276,20 @@ const THREAD_ROLES: [&str; 3] = ["thread", "low_thread", "high_thread"];
 
 /// True for a numbered piece of a modelled thread,
 /// `F3:thread(F2:side(c1))#57` or `F3:high_thread(F2:side(c1))#0`.
-fn thread_piece(face: &FaceName) -> bool {
+pub(super) fn thread_piece(face: &FaceName) -> bool {
     THREAD_ROLES.contains(&face.role.as_str())
         && matches!(face.key, Some(RoleKey::Face(_)))
         && face.split.len() == 1
 }
 
 /// True when both names are pieces of the same modelled thread.
-fn same_thread(a: &FaceName, b: &FaceName) -> bool {
+pub(super) fn same_thread(a: &FaceName, b: &FaceName) -> bool {
     thread_piece(a) && thread_piece(b) && a.feature == b.feature && a.key == b.key
 }
 
 /// An end of a modelled thread along its face's cylinder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum End {
+pub(super) enum End {
     Low,
     High,
 }
@@ -186,7 +297,7 @@ enum End {
 /// The end a piece's name counts from and its place from there
 /// (`F3:low_thread(…)#2`: the low end, 2); None for a number along the
 /// whole thread.
-fn counted_from(face: &FaceName) -> Option<(End, u32)> {
+pub(super) fn counted_from(face: &FaceName) -> Option<(End, u32)> {
     let end = match face.role.as_str() {
         "low_thread" => End::Low,
         "high_thread" => End::High,
@@ -205,18 +316,18 @@ struct ThreadPiece {
     number: Option<u32>,
 }
 
-fn vertex_likeness(a: &VertexName, b: &VertexName) -> Option<(usize, usize)> {
+fn vertex_likeness(former: &FormerEnds, a: &VertexName, b: &VertexName) -> Option<Score> {
     if a.index != b.index || a.faces().len() != b.faces().len() {
         return None;
     }
-    let mut total = (0, 0);
+    let mut total = Score::new(0, 0);
     for face in a.faces() {
         let best = b
             .faces()
             .iter()
-            .filter_map(|other| nested_likeness(face, other))
+            .filter_map(|other| nested_likeness(former, face, other))
             .max()?;
-        total = add(total, best);
+        total = total.plus(best);
     }
     Some(total)
 }
@@ -224,54 +335,120 @@ fn vertex_likeness(a: &VertexName, b: &VertexName) -> Option<(usize, usize)> {
 /// The faces `reference` finds among the faces (each face's names), as
 /// face appearances take them: those it names (all pieces without `#k`),
 /// else those of the same feature and role most like it, every one of
-/// them (each face's index and the name of it that it finds).
+/// them (each face's index and the name of it that it finds). Where an end
+/// of a turned sweep is among the most alike by its former name, only
+/// faces with the reference's number are (mitcad#7259).
 pub(crate) fn faces_found<'a>(
     faces: &'a [Vec<FaceName>],
     reference: &FaceName,
 ) -> Vec<(usize, &'a FaceName)> {
-    let exact: Vec<(usize, &FaceName)> = faces
-        .iter()
-        .enumerate()
-        .filter_map(|(i, names)| names.iter().find(|n| n.matches(reference)).map(|n| (i, n)))
-        .collect();
+    let saved_whole = coil_sides::saved_whole_among(faces, reference);
+    let reference = saved_whole.as_ref().unwrap_or(reference);
+    let named = |reference: &FaceName| -> Vec<(usize, &'a FaceName)> {
+        faces
+            .iter()
+            .enumerate()
+            .filter_map(|(i, names)| names.iter().find(|n| n.matches(reference)).map(|n| (i, n)))
+            .collect()
+    };
+    let exact = named(reference);
     if !exact.is_empty() {
         return exact;
     }
-    let scored: Vec<((usize, usize), usize, &FaceName)> = faces
-        .iter()
-        .enumerate()
-        .filter_map(|(i, names)| {
-            names
-                .iter()
-                .filter_map(|n| likeness(reference, n).map(|score| (score, i, n)))
-                .max_by_key(|(score, _, _)| *score)
-        })
-        .collect();
-    let Some(best) = scored.iter().map(|(score, _, _)| *score).max() else {
+    // An end of a turned sweep by its former name (mitcad#7053).
+    let former = FormerEnds::of(faces);
+    let now = former.now(reference);
+    if let Some(now) = &now {
+        let exact = named(now);
+        if !exact.is_empty() {
+            return exact;
+        }
+    }
+    let reference = now.as_ref().unwrap_or(reference);
+    let mut alike: Vec<Alike> = Vec::new();
+    for (face, names) in faces.iter().enumerate() {
+        for name in names {
+            if let Some(score) = likeness_among(&former, reference, name) {
+                alike.push(Alike {
+                    face,
+                    name,
+                    score,
+                    numbered: name.split.starts_with(&reference.split),
+                    end: false,
+                });
+            }
+            let fits = |split: &[u32]| split.starts_with(&reference.split);
+            if let Some((score, _)) = former_likeness(&former, reference, name, fits) {
+                alike.push(Alike {
+                    face,
+                    name,
+                    score,
+                    numbered: true,
+                    end: true,
+                });
+            }
+        }
+    }
+    let Some(most) = alike.iter().map(|a| a.score.alike()).max() else {
         return Vec::new();
     };
-    scored
-        .into_iter()
-        .filter(|(score, _, _)| *score == best)
-        .map(|(_, i, n)| (i, n))
-        .collect()
+    alike.retain(|a| a.score.alike() == most);
+    if alike.iter().any(|a| a.end) {
+        alike.retain(|a| a.numbered);
+    }
+    let best = alike.iter().map(|a| a.score).max();
+    let mut found: Vec<(usize, &FaceName)> = Vec::new();
+    for a in alike.iter().filter(|a| Some(a.score) == best) {
+        match found.last_mut() {
+            // Another name of the same face.
+            Some(last) if last.0 == a.face => last.1 = a.name,
+            _ => found.push((a.face, a.name)),
+        }
+    }
+    found
+}
+
+/// A name of a face like a reference ([`faces_found`]).
+struct Alike<'a> {
+    /// The face's index.
+    face: usize,
+    name: &'a FaceName,
+    score: Score,
+    /// Whether it has the reference's piece numbers.
+    numbered: bool,
+    /// Whether the face is a turned sweep's end, alike by its former name.
+    end: bool,
 }
 
 /// The names a reference that names no face may stand for (rule 2): the
 /// names, in text order, of the faces most like it, cut to the reference's
-/// piece numbers (so that the pieces of one renamed face count once).
-fn renamed_candidates(faces: &[Vec<FaceName>], reference: &FaceName) -> Vec<FaceName> {
-    let mut best: Option<(usize, usize)> = None;
+/// piece numbers (so that the pieces of one renamed face count once). The
+/// ends of turned sweeps, whose former names are `former`, are compared by
+/// those too: a former name whose region a sketch edit changed
+/// (`F3:start(r{old})#0`) finds the end that had its number, under its name
+/// now (`F3:end(r{new})`, mitcad#7259).
+fn renamed_candidates(
+    faces: &[Vec<FaceName>],
+    former: &FormerEnds,
+    reference: &FaceName,
+) -> Vec<FaceName> {
+    let mut best: Option<Score> = None;
     let mut found: Vec<FaceName> = Vec::new();
+    let fits = |split: &[u32]| split.starts_with(&reference.split);
     for name in faces.iter().flatten() {
-        if !name.split.starts_with(&reference.split) {
-            continue;
-        }
-        let Some(score) = likeness(reference, name) else {
+        let now = if fits(&name.split) {
+            likeness_among(former, reference, name)
+                .map(|score| (score, name.split.len() - reference.split.len()))
+        } else {
+            None
+        };
+        // With the numbers of later splits, which the name has beyond the
+        // reference's.
+        let Some((score, later)) = now.max(former_likeness(former, reference, name, fits)) else {
             continue;
         };
         let mut base = name.clone();
-        base.split.truncate(reference.split.len());
+        base.split.truncate(name.split.len() - later);
         match best {
             Some(b) if score < b => {}
             Some(b) if score == b => {
@@ -357,7 +534,7 @@ fn joined_piece_edges<K: Kernel>(
     edges: &[EdgeName],
 ) -> Vec<(EdgeName, EdgeName)> {
     let on_shape = |face: &FaceName| kernel.count_faces(shape, face).is_ok_and(|n| n > 0);
-    let mut listed: Option<Vec<Vec<FaceName>>> = None;
+    let mut listed: Option<(Vec<Vec<FaceName>>, FormerEnds)> = None;
     // Each name found so, with the piece it names.
     let mut joined: Vec<(EdgeName, EdgeName, FaceName)> = Vec::new();
     for edge in edges {
@@ -373,7 +550,16 @@ fn joined_piece_edges<K: Kernel>(
             {
                 continue;
             }
-            let listed = listed.get_or_insert_with(|| face_names(kernel, shape));
+            let (listed, former) = listed.get_or_insert_with(|| {
+                let names = face_names(kernel, shape);
+                let former = FormerEnds::of(&names);
+                (names, former)
+            });
+            // The two ends of a turned sweep, which had one name
+            // (mitcad#7053), are no pieces of one face.
+            if former.now(piece).is_some() {
+                continue;
+            }
             let Some(face) = joined_again(listed, piece) else {
                 continue;
             };
@@ -418,8 +604,7 @@ pub enum Lost {
     /// Nothing by the name and nothing like it: the caller explains it, as
     /// before (`missing_face`, `missing_edge`).
     Gone,
-    /// Several equally like it after a sketch change: the message lists
-    /// them.
+    /// Several equally like it: the message lists them.
     Ambiguous(String),
     /// The kernel failed to look.
     Failed(String),
@@ -436,23 +621,97 @@ impl Lost {
     }
 }
 
-/// A reference a sketch change made ambiguous (mitcad#1612): the person
-/// reads how many it could be, the reference and the candidates painted;
-/// agents and Auto Fix read the names.
-fn ambiguous(name: &dyn std::fmt::Display, candidates: &[String]) -> Lost {
-    let named = format!(
-        "{name} is ambiguous after a sketch change: {}",
-        candidates.join(", ")
-    );
+/// Why a name finds nothing by itself any more, as the finder that found it
+/// again knows it: what the warning of rule 5 says (mitcad#7261).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cause {
+    /// A face got another name (rule 2): the feature that made it, whose
+    /// sketch the warning names ([`changed_sketch`]).
+    Renamed(FeatureUid),
+    /// The pieces of the face are one face again ([`whole_again`]).
+    Joined,
+    /// The pieces of the edge's face are numbered otherwise
+    /// ([`piece_edge`]).
+    Renumbered,
+}
+
+impl From<FeatureUid> for Cause {
+    fn from(maker: FeatureUid) -> Self {
+        Self::Renamed(maker)
+    }
+}
+
+/// A sketch's key in a name: a side face's segment, an end face's region.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum SketchKey<'a> {
+    Segment(&'a SegmentKey),
+    Region(&'a RegionKey),
+}
+
+/// The sketch keys in the names of `faces`, at any depth, in order.
+fn sketch_keys(faces: &[FaceName]) -> Vec<SketchKey<'_>> {
+    fn add<'a>(faces: &'a [FaceName], keys: &mut Vec<SketchKey<'a>>) {
+        for face in faces {
+            match &face.key {
+                Some(RoleKey::Segment(key)) => keys.push(SketchKey::Segment(key)),
+                Some(RoleKey::Region(key)) => keys.push(SketchKey::Region(key)),
+                Some(RoleKey::Edge(edge)) => add(edge.faces(), keys),
+                Some(RoleKey::Vertex(vertex)) => add(vertex.faces(), keys),
+                Some(RoleKey::Face(inner)) => add(std::slice::from_ref(&**inner), keys),
+                Some(RoleKey::Index(_) | RoleKey::Panel(_)) | None => {}
+            }
+        }
+    }
+    let mut keys = Vec::new();
+    add(faces, &mut keys);
+    keys.sort();
+    keys
+}
+
+/// Whether a sketch change left a name of the faces `stored` tied between
+/// `candidates` (each one's faces): none of them has the sketch keys of the
+/// stored name. Otherwise something else in the names changed, such as the
+/// piece of a modelled thread in a chamfer's key (mitcad#1231).
+fn sketch_key_changed<'a>(
+    stored: &[FaceName],
+    mut candidates: impl Iterator<Item = &'a [FaceName]>,
+) -> bool {
+    let stored = sketch_keys(stored);
+    candidates.all(|faces| sketch_keys(faces) != stored)
+}
+
+/// A reference like several (mitcad#1612): the person reads how many it
+/// could be, the reference and the candidates painted; agents and Auto Fix
+/// read the names. `faces` gives a name's faces, which tell whether a sketch
+/// change left the tie ([`sketch_key_changed`], mitcad#7261).
+fn ambiguous<T: std::fmt::Display>(
+    name: &T,
+    candidates: &[T],
+    faces: impl Fn(&T) -> &[FaceName],
+) -> Lost {
+    let count = candidates.len();
+    let listed = texts(candidates).join(", ");
+    let (said, named) = if sketch_key_changed(faces(name), candidates.iter().map(&faces)) {
+        (
+            format!(
+                "a reference is ambiguous after a sketch change: it could be any of {count} candidates"
+            ),
+            format!("{name} is ambiguous after a sketch change: {listed}"),
+        )
+    } else {
+        (
+            format!(
+                "a reference is ambiguous after an earlier change: it could be any of {count} candidates"
+            ),
+            format!("{name} is ambiguous after an earlier change: {listed}"),
+        )
+    };
     let places = crate::notice::FeatureError::from_text(&named).places;
     Lost::Ambiguous(
-        crate::notice::FeatureError::new(format!(
-            "a reference is ambiguous after a sketch change: it could be any of {} candidates",
-            candidates.len()
-        ))
-        .with_places(places)
-        .with_detail(named)
-        .text(),
+        crate::notice::FeatureError::new(said)
+            .with_places(places)
+            .with_detail(named)
+            .text(),
     )
 }
 
@@ -461,7 +720,21 @@ fn ambiguous(name: &dyn std::fmt::Display, candidates: &[String]) -> Lost {
 /// the faces most like it.
 struct Candidates {
     exact: bool,
+    /// Found by the former name of a turned sweep's end: MitCad named the
+    /// face otherwise, no change of the design did (mitcad#7258).
+    former: bool,
     faces: Vec<FaceName>,
+}
+
+/// A name that finds nothing by itself, found again by rules 2 to 4.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Again<T> {
+    /// The name it is found under.
+    pub name: T,
+    /// Why its own name finds nothing, which the warning of rule 5 says;
+    /// None where MitCad's own naming changed (former names of turned
+    /// ends, mitcad#7258): nothing to warn of.
+    pub cause: Option<Cause>,
 }
 
 /// Looks the shape's faces up once, on the first name that needs them.
@@ -469,6 +742,7 @@ struct Faces<'a, K: Kernel> {
     kernel: &'a K,
     shape: &'a K::Shape,
     listed: Option<Vec<Vec<FaceName>>>,
+    former: Option<FormerEnds>,
 }
 
 impl<'a, K: Kernel> Faces<'a, K> {
@@ -477,6 +751,7 @@ impl<'a, K: Kernel> Faces<'a, K> {
             kernel,
             shape,
             listed: None,
+            former: None,
         }
     }
 
@@ -486,6 +761,7 @@ impl<'a, K: Kernel> Faces<'a, K> {
             Ok(_) | Err(KernelError::Unsupported(_)) => {
                 return Ok(Candidates {
                     exact: true,
+                    former: false,
                     faces: vec![face.clone()],
                 });
             }
@@ -493,9 +769,22 @@ impl<'a, K: Kernel> Faces<'a, K> {
         }
         let (kernel, shape) = (self.kernel, self.shape);
         let listed = self.listed.get_or_insert_with(|| face_names(kernel, shape));
+        // An end of a turned sweep by its former name (mitcad#7053).
+        let former = self.former.get_or_insert_with(|| FormerEnds::of(listed));
+        let now = former.now(face);
+        if let Some(now) = &now
+            && listed.iter().flatten().any(|name| name.matches(now))
+        {
+            return Ok(Candidates {
+                exact: false,
+                former: true,
+                faces: vec![now.clone()],
+            });
+        }
         Ok(Candidates {
             exact: false,
-            faces: renamed_candidates(listed, face),
+            former: false,
+            faces: renamed_candidates(listed, former, now.as_ref().unwrap_or(face)),
         })
     }
 
@@ -695,22 +984,42 @@ pub fn find_face<K: Kernel>(
     shape: &K::Shape,
     face: &FaceName,
 ) -> Result<Option<FaceName>, Lost> {
+    Ok(face_again(kernel, shape, face)?.map(|found| found.name))
+}
+
+/// [`find_face`] with what a warning says of it ([`Again::cause`]), for
+/// what tells how it found the face.
+pub(crate) fn face_again<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    face: &FaceName,
+) -> Result<Option<Again<FaceName>>, Lost> {
+    if let Some(whole) = coil_sides::saved_whole_face(kernel, shape, face) {
+        return Ok(Some(Again {
+            name: whole,
+            cause: Some(Cause::Renamed(face.feature)),
+        }));
+    }
     let mut faces = Faces::new(kernel, shape);
     let found = faces.candidates(face)?;
     if found.exact {
         return Ok(None);
     }
-    match found.faces.as_slice() {
+    let name = match found.faces.as_slice() {
         // A piece of a modelled thread renumbered: the thread's one piece
         // (mitcad#1231); with several, nothing tells which one it was.
         [] if thread_piece(face) => match faces.thread_pieces(face).as_slice() {
-            [one] => Ok(Some(one.name.clone())),
-            _ => Err(Lost::Gone),
+            [one] => one.name.clone(),
+            _ => return Err(Lost::Gone),
         },
-        [] => Err(Lost::Gone),
-        [one] => Ok(Some(one.clone())),
-        several => Err(ambiguous(face, &texts(several))),
-    }
+        [] => return Err(Lost::Gone),
+        [one] => one.clone(),
+        several => return Err(ambiguous(face, several, std::slice::from_ref)),
+    };
+    Ok(Some(Again {
+        name,
+        cause: (!found.former).then_some(Cause::Renamed(face.feature)),
+    }))
 }
 
 /// Rule 3 for an edge: None when the name finds its edges, else the edge
@@ -720,10 +1029,11 @@ pub(crate) fn find_edge<K: Kernel>(
     shape: &K::Shape,
     edge: &EdgeName,
 ) -> Result<Option<EdgeName>, Lost> {
-    find_edge_near(kernel, shape, edge, None)
+    Ok(find_edge_near(kernel, shape, edge, None)?.map(|found| found.name))
 }
 
-/// [`find_edge`] for a reference whose name found its edge on an earlier
+/// [`find_edge`] with what a warning says of it ([`Again::cause`]), for a
+/// reference whose name found its edge on an earlier
 /// evaluation with the edge's middle at `near` (mitcad#4547,
 /// [`edge_middle`]; None without such a place: an older design, a name
 /// never found): where the name finds several edges equally like it, the
@@ -737,7 +1047,7 @@ pub(crate) fn find_edge_near<K: Kernel>(
     shape: &K::Shape,
     edge: &EdgeName,
     near: Option<[f64; 3]>,
-) -> Result<Option<EdgeName>, Lost> {
+) -> Result<Option<Again<EdgeName>>, Lost> {
     let found = find_edge_by(kernel, shape, edge, |tied| {
         near.and_then(|at| nearest(kernel, shape, tied, at))
     })?;
@@ -758,7 +1068,7 @@ pub(crate) fn find_edge_on_one_circle<K: Kernel>(
     kernel: &K,
     shape: &K::Shape,
     edge: &EdgeName,
-) -> Result<Option<(EdgeName, bool)>, Lost> {
+) -> Result<Option<(Again<EdgeName>, bool)>, Lost> {
     find_edge_by(kernel, shape, edge, |tied| {
         on_one_circle(kernel, shape, tied).then(|| tied[0].clone())
     })
@@ -852,7 +1162,7 @@ pub(crate) fn may_be_renamed(edge: &EdgeName) -> bool {
             Some(RoleKey::Edge(edge)) => edge.faces().iter().any(face_named_by_sketch),
             Some(RoleKey::Vertex(vertex)) => vertex.faces().iter().any(face_named_by_sketch),
             Some(RoleKey::Face(inner)) => face_named_by_sketch(inner),
-            Some(RoleKey::Index(_)) | None => false,
+            Some(RoleKey::Index(_) | RoleKey::Panel(_)) | None => false,
         }
     }
     edge.faces().iter().any(face_named_by_sketch)
@@ -904,7 +1214,11 @@ fn find_edge_by<K: Kernel>(
     shape: &K::Shape,
     edge: &EdgeName,
     tie_break: impl FnOnce(&[EdgeName]) -> Option<EdgeName>,
-) -> Result<Option<(EdgeName, bool)>, Lost> {
+) -> Result<Option<(Again<EdgeName>, bool)>, Lost> {
+    if let Some(whole) = coil_sides::saved_whole_edge(kernel, shape, edge) {
+        let cause = whole_maker(edge.faces(), whole.faces()).map(Cause::Renamed);
+        return Ok(Some((Again { name: whole, cause }, false)));
+    }
     if kernel.count_edges(shape, edge) > 0 {
         return Ok(None);
     }
@@ -925,18 +1239,32 @@ fn find_edge_by<K: Kernel>(
         }
     }
     found.sort();
+    let maker = |name: &EdgeName| renamed_maker(edge.faces(), &[&a, &b], name.faces());
+    let again = |name: EdgeName| Again {
+        cause: maker(&name).map(Cause::Renamed),
+        name,
+    };
     match found.as_slice() {
-        // An edge of a modelled thread's piece the thread renumbered
-        // (mitcad#1231), or of a split face's piece an upstream change
-        // renumbered (mitcad#3768, mitcad#3771).
-        [] => thread_edge(&mut faces, edge, [&a, &b])
-            .or_else(|| piece_edge(&mut faces, edge, [&a, &b]))
-            .map(|found| Some((found, false)))
-            .ok_or(Lost::Gone),
-        [one] => Ok(Some((one.clone(), false))),
+        [] => {
+            // An edge of a modelled thread's piece the thread renumbered
+            // (mitcad#1231).
+            if let Some(name) = thread_edge(&mut faces, edge, [&a, &b]) {
+                return Ok(Some((again(name), false)));
+            }
+            // Or of a split face's piece an upstream change renumbered
+            // (mitcad#3768, mitcad#3771).
+            match piece_edge(&mut faces, edge, [&a, &b]) {
+                Some(name) => {
+                    let cause = maker(&name).map(|_| Cause::Renumbered);
+                    Ok(Some((Again { name, cause }, false)))
+                }
+                None => Err(Lost::Gone),
+            }
+        }
+        [one] => Ok(Some((again(one.clone()), false))),
         several => tie_break(several)
-            .map(|chosen| Some((chosen, true)))
-            .ok_or_else(|| ambiguous(edge, &texts(several))),
+            .map(|chosen| Some((again(chosen), true)))
+            .ok_or_else(|| ambiguous(edge, several, |e| e.faces())),
     }
 }
 
@@ -1127,6 +1455,19 @@ pub(crate) fn find_vertex<K: Kernel>(
     shape: &K::Shape,
     vertex: &VertexName,
 ) -> Result<Option<VertexName>, Lost> {
+    Ok(vertex_again(kernel, shape, vertex)?.map(|found| found.name))
+}
+
+/// [`find_vertex`] with what a warning says of it ([`Again::cause`]).
+fn vertex_again<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    vertex: &VertexName,
+) -> Result<Option<Again<VertexName>>, Lost> {
+    if let Some(whole) = coil_sides::saved_whole_vertex(kernel, shape, vertex) {
+        let cause = whole_maker(vertex.faces(), whole.faces()).map(Cause::Renamed);
+        return Ok(Some(Again { name: whole, cause }));
+    }
     let mut faces = Faces::new(kernel, shape);
     let mut found = Vec::with_capacity(vertex.faces().len());
     for face in vertex.faces() {
@@ -1152,50 +1493,81 @@ pub(crate) fn find_vertex<K: Kernel>(
                     .collect();
                 match near.as_slice() {
                     [one] => chosen.push((*one).clone()),
-                    _ => return Err(ambiguous(face, &texts(several))),
+                    _ => return Err(ambiguous(face, several, std::slice::from_ref)),
                 }
             }
         }
     }
     let mut renamed = VertexName::new(chosen).ok_or(Lost::Gone)?;
     renamed.index = vertex.index;
-    Ok(Some(renamed))
+    let found: Vec<&Candidates> = found.iter().collect();
+    Ok(Some(Again {
+        cause: renamed_maker(vertex.faces(), &found, renamed.faces()).map(Cause::Renamed),
+        name: renamed,
+    }))
 }
 
 /// Rules 2 to 4 for any name: None when it finds what it names, else the
 /// name it is found as, with what it is (`face`, `edge`, `vertex`) and
-/// the feature that made the renamed face.
+/// why its own name finds nothing ([`Again::cause`]).
 pub(crate) fn find_name<K: Kernel>(
     kernel: &K,
     shape: &K::Shape,
     name: &TopoName,
-) -> Result<Option<(TopoName, &'static str, FeatureUid)>, Lost> {
+) -> Result<Option<(Again<TopoName>, &'static str)>, Lost> {
+    fn named<T>(found: Again<T>, name: fn(T) -> TopoName) -> Again<TopoName> {
+        Again {
+            name: name(found.name),
+            cause: found.cause,
+        }
+    }
     Ok(match name {
-        TopoName::Face(face) => find_face(kernel, shape, face)?
-            .map(|found| (TopoName::Face(found), "face", face.feature)),
-        TopoName::Edge(edge) => find_edge(kernel, shape, edge)?.map(|found| {
-            let maker =
-                renamed_maker(edge.faces(), found.faces()).unwrap_or(edge.faces()[0].feature);
-            (TopoName::Edge(found), "edge", maker)
-        }),
-        TopoName::Vertex(vertex) => find_vertex(kernel, shape, vertex)?.map(|found| {
-            let maker =
-                renamed_maker(vertex.faces(), found.faces()).unwrap_or(vertex.faces()[0].feature);
-            (TopoName::Vertex(found), "vertex", maker)
-        }),
+        TopoName::Face(face) => {
+            face_again(kernel, shape, face)?.map(|found| (named(found, TopoName::Face), "face"))
+        }
+        TopoName::Edge(edge) => find_edge_near(kernel, shape, edge, None)?
+            .map(|found| (named(found, TopoName::Edge), "edge")),
+        TopoName::Vertex(vertex) => vertex_again(kernel, shape, vertex)?
+            .map(|found| (named(found, TopoName::Vertex), "vertex")),
     })
 }
 
-/// The feature that made the first face of `stored` that `found` renamed
-/// (the face whose sketch changed).
-fn renamed_maker<'a>(
-    stored: impl IntoIterator<Item = &'a FaceName>,
+/// The feature the warning of rule 5 names for an edge's or a vertex's name
+/// read as a coil's whole faces (rule 6): that of the first face read
+/// otherwise.
+fn whole_maker(stored: &[FaceName], whole: &[FaceName]) -> Option<FeatureUid> {
+    stored
+        .iter()
+        .find(|face| !whole.contains(face))
+        .or_else(|| stored.first())
+        .map(|face| face.feature)
+}
+
+/// The feature that made the first face of `stored`, each found as one of
+/// its `candidates`, that a change renamed: that `found` has under another
+/// name (the face whose sketch changed; the first face's where none has).
+/// Not a face found by a former name, which MitCad renamed; None where
+/// only such ones are renamed (mitcad#7258).
+fn renamed_maker(
+    stored: &[FaceName],
+    candidates: &[&Candidates],
     found: &[FaceName],
 ) -> Option<FeatureUid> {
-    stored
-        .into_iter()
-        .find(|face| !found.contains(face))
-        .map(|face| face.feature)
+    let mut former = false;
+    for (face, candidates) in stored.iter().zip(candidates) {
+        if found.contains(face) {
+            continue;
+        }
+        if candidates.former && candidates.faces.iter().any(|now| found.contains(now)) {
+            former = true;
+            continue;
+        }
+        return Some(face.feature);
+    }
+    if former {
+        return None;
+    }
+    stored.first().map(|face| face.feature)
 }
 
 /// The sketch whose change renamed faces of `maker`: the sketch of its
@@ -1223,30 +1595,55 @@ fn changed_sketch(features: &[Arc<FeatureEntry>], maker: FeatureUid) -> String {
 
 /// The warning of a feature that found `stored` as `found` (rule 5), e.g.
 /// `edge E{…} found as E{…} after a change in Sketch10`; the timeline
-/// shows it after the feature's name.
+/// shows it after the feature's name. `notice::found_after` reads the
+/// reason, for the person's words and for Auto Fix.
 pub(crate) fn warning(
     features: &[Arc<FeatureEntry>],
     what: &str,
     stored: &dyn std::fmt::Display,
     found: &dyn std::fmt::Display,
-    maker: FeatureUid,
+    cause: Cause,
 ) -> String {
-    let sketch = changed_sketch(features, maker);
-    format!("{what} {stored} found as {found} after a change in {sketch}")
+    match cause {
+        Cause::Renamed(maker) => {
+            let sketch = changed_sketch(features, maker);
+            format!("{what} {stored} found as {found} after a change in {sketch}")
+        }
+        Cause::Joined => {
+            format!("{what} {stored} found as {found} after an earlier change joined its pieces")
+        }
+        Cause::Renumbered => format!(
+            "{what} {stored} found as {found} after an earlier change renumbered the pieces of its face"
+        ),
+    }
+}
+
+/// The name `stored` is found under, with the warning of rule 5 where a
+/// change of the design renamed it ([`Again::cause`], mitcad#7258).
+pub(crate) fn taken<R: super::geom_ref::Resolver, T: std::fmt::Display>(
+    r: &mut R,
+    what: &str,
+    stored: &T,
+    found: Again<T>,
+) -> T {
+    if let Some(cause) = found.cause {
+        r.renamed(what, &stored.to_string(), &found.name.to_string(), cause);
+    }
+    found.name
 }
 
 /// Names of features as features resolve them: what a feature reads is
 /// recorded, and a name found by the fallback leaves a warning.
 impl<K: Kernel> EvalContext<'_, K> {
-    /// Warns that `stored` was found as `found` (rule 5).
+    /// Warns that `stored` was found as `found`, and why (rule 5).
     pub(crate) fn found_renamed(
         &mut self,
         what: &str,
         stored: &dyn std::fmt::Display,
         found: &dyn std::fmt::Display,
-        maker: FeatureUid,
+        cause: impl Into<Cause>,
     ) {
-        let message = warning(self.env.features, what, stored, found, maker);
+        let message = warning(self.env.features, what, stored, found, cause.into());
         self.warn(message);
     }
 
@@ -1258,12 +1655,9 @@ impl<K: Kernel> EvalContext<'_, K> {
         shape: &K::Shape,
         face: &FaceName,
     ) -> Result<FaceName, String> {
-        match find_face(self.kernel, shape, face) {
+        match face_again(self.kernel, shape, face) {
             Ok(None) => Ok(face.clone()),
-            Ok(Some(found)) => {
-                self.found_renamed("face", face, &found, face.feature);
-                Ok(found)
-            }
+            Ok(Some(found)) => Ok(taken(self, "face", face, found)),
             Err(lost) => Err(lost.message(|| missing_face(&*self, body, face))),
         }
     }
@@ -1276,12 +1670,9 @@ impl<K: Kernel> EvalContext<'_, K> {
         face: &FaceName,
         gone: impl FnOnce() -> String,
     ) -> Result<FaceName, String> {
-        match find_face(self.kernel, shape, face) {
+        match face_again(self.kernel, shape, face) {
             Ok(None) => Ok(face.clone()),
-            Ok(Some(found)) => {
-                self.found_renamed("face", face, &found, face.feature);
-                Ok(found)
-            }
+            Ok(Some(found)) => Ok(taken(self, "face", face, found)),
             Err(lost) => Err(lost.message(gone)),
         }
     }
@@ -1327,12 +1718,7 @@ impl<K: Kernel> EvalContext<'_, K> {
                 }
                 edge.clone()
             }
-            Ok(Some(found)) => {
-                let maker =
-                    renamed_maker(edge.faces(), found.faces()).unwrap_or(edge.faces()[0].feature);
-                self.found_renamed("edge", edge, &found, maker);
-                found
-            }
+            Ok(Some(found)) => taken(self, "edge", edge, found),
             Err(lost) => return Err(lost.message(|| self.missing_edge_on(body, shape, edge))),
         };
         // Found, by its name or again by it: a later recompute that finds
@@ -1386,14 +1772,9 @@ impl<K: Kernel> EvalContext<'_, K> {
         shape: &K::Shape,
         vertex: &VertexName,
     ) -> Result<VertexName, String> {
-        match find_vertex(self.kernel, shape, vertex) {
+        match vertex_again(self.kernel, shape, vertex) {
             Ok(None) | Err(Lost::Gone) => Ok(vertex.clone()),
-            Ok(Some(found)) => {
-                let maker = renamed_maker(vertex.faces(), found.faces())
-                    .unwrap_or(vertex.faces()[0].feature);
-                self.found_renamed("vertex", vertex, &found, maker);
-                Ok(found)
-            }
+            Ok(Some(found)) => Ok(taken(self, "vertex", vertex, found)),
             Err(lost) => Err(lost.message(String::new)),
         }
     }
@@ -1408,7 +1789,7 @@ pub(crate) fn face_for<R: super::geom_ref::Resolver>(
     shape: &<R::Kernel as Kernel>::Shape,
     face: &FaceName,
 ) -> Result<FaceName, String> {
-    match find_face(r.kernel(), shape, face) {
+    match face_again(r.kernel(), shape, face) {
         Ok(None) => Ok(face.clone()),
         Err(Lost::Gone) => {
             // A piece of a face that is whole again: the whole face, as a
@@ -1418,16 +1799,13 @@ pub(crate) fn face_for<R: super::geom_ref::Resolver>(
             let listed = face_names(r.kernel(), shape);
             match whole_again(&listed, face) {
                 Some(whole) => {
-                    r.renamed("face", &face.to_string(), &whole.to_string(), face.feature);
+                    r.renamed("face", &face.to_string(), &whole.to_string(), Cause::Joined);
                     Ok(whole)
                 }
                 None => Ok(face.clone()),
             }
         }
-        Ok(Some(found)) => {
-            r.renamed("face", &face.to_string(), &found.to_string(), face.feature);
-            Ok(found)
-        }
+        Ok(Some(found)) => Ok(taken(r, "face", face, found)),
         Err(lost) => Err(lost.message(String::new)),
     }
 }
@@ -1437,7 +1815,7 @@ pub(crate) fn edge_for<R: super::geom_ref::Resolver>(
     shape: &<R::Kernel as Kernel>::Shape,
     edge: &EdgeName,
 ) -> Result<EdgeName, String> {
-    let found = find_edge(r.kernel(), shape, edge);
+    let found = find_edge_near(r.kernel(), shape, edge, None);
     edge_found(r, edge, found)
 }
 
@@ -1454,7 +1832,7 @@ pub(crate) fn edge_of_circle_for<R: super::geom_ref::Resolver>(
     edge: &EdgeName,
 ) -> Result<EdgeName, String> {
     match find_edge_on_one_circle(r.kernel(), shape, edge) {
-        Ok(Some((found, true))) => Ok(found),
+        Ok(Some((found, true))) => Ok(found.name),
         found => edge_found(r, edge, found.map(|f| f.map(|(found, _)| found))),
     }
 }
@@ -1464,16 +1842,11 @@ pub(crate) fn edge_of_circle_for<R: super::geom_ref::Resolver>(
 fn edge_found<R: super::geom_ref::Resolver>(
     r: &mut R,
     edge: &EdgeName,
-    found: Result<Option<EdgeName>, Lost>,
+    found: Result<Option<Again<EdgeName>>, Lost>,
 ) -> Result<EdgeName, String> {
     match found {
         Ok(None) | Err(Lost::Gone) => Ok(edge.clone()),
-        Ok(Some(found)) => {
-            let maker =
-                renamed_maker(edge.faces(), found.faces()).unwrap_or(edge.faces()[0].feature);
-            r.renamed("edge", &edge.to_string(), &found.to_string(), maker);
-            Ok(found)
-        }
+        Ok(Some(found)) => Ok(taken(r, "edge", edge, found)),
         Err(lost) => Err(lost.message(String::new)),
     }
 }
@@ -1483,14 +1856,9 @@ pub(crate) fn vertex_for<R: super::geom_ref::Resolver>(
     shape: &<R::Kernel as Kernel>::Shape,
     vertex: &VertexName,
 ) -> Result<VertexName, String> {
-    match find_vertex(r.kernel(), shape, vertex) {
+    match vertex_again(r.kernel(), shape, vertex) {
         Ok(None) | Err(Lost::Gone) => Ok(vertex.clone()),
-        Ok(Some(found)) => {
-            let maker =
-                renamed_maker(vertex.faces(), found.faces()).unwrap_or(vertex.faces()[0].feature);
-            r.renamed("vertex", &vertex.to_string(), &found.to_string(), maker);
-            Ok(found)
-        }
+        Ok(Some(found)) => Ok(taken(r, "vertex", vertex, found)),
         Err(lost) => Err(lost.message(String::new)),
     }
 }
@@ -1502,6 +1870,10 @@ mod tests {
 
     fn face(text: &str) -> FaceName {
         text.parse().unwrap()
+    }
+
+    fn renamed_candidates(faces: &[Vec<FaceName>], reference: &FaceName) -> Vec<FaceName> {
+        super::renamed_candidates(faces, &FormerEnds::of(faces), reference)
     }
 
     #[test]
@@ -1922,5 +2294,220 @@ mod tests {
         // No piece meets it: gone.
         let none = body(&faces, &[(&wall(0), &hole(0))]);
         assert!(find_edge(&kernel, &none, &saved).is_err());
+    }
+
+    /// Resolves references on one body, as a joint does, and keeps the
+    /// warnings.
+    struct OnBody {
+        kernel: MockKernel,
+        shape: MockShape,
+        said: Vec<String>,
+    }
+
+    impl OnBody {
+        fn new(shape: MockShape) -> Self {
+            Self {
+                kernel: MockKernel::default(),
+                shape,
+                said: Vec::new(),
+            }
+        }
+    }
+
+    impl crate::features::geom_ref::Resolver for OnBody {
+        type Kernel = MockKernel;
+
+        fn kernel(&self) -> &MockKernel {
+            &self.kernel
+        }
+
+        fn name(&self, uid: FeatureUid) -> String {
+            uid.to_string()
+        }
+
+        fn datum(&mut self, uid: FeatureUid) -> Result<crate::datum::Datum, String> {
+            Err(format!("{uid} has no datum here"))
+        }
+
+        fn joint_origin(&self, _uid: FeatureUid) -> bool {
+            false
+        }
+
+        fn shape(&mut self, _body: BodyUid) -> Result<MockShape, String> {
+            Ok(self.shape.clone())
+        }
+
+        fn sketch(
+            &mut self,
+            uid: FeatureUid,
+        ) -> Result<Arc<crate::features::SketchOutput>, String> {
+            Err(format!("{uid} has no sketch here"))
+        }
+
+        fn renamed(&mut self, what: &str, stored: &str, found: &str, cause: Cause) {
+            self.said.push(warning(&[], what, &stored, &found, cause));
+        }
+    }
+
+    /// The result of a feature that failed with `error`, as
+    /// `needs_edge_place` reads it.
+    fn failed(error: &str) -> crate::recompute::FeatureResult<()> {
+        crate::recompute::FeatureResult {
+            uid: FeatureUid(9),
+            status: crate::recompute::FeatureStatus::failed(error),
+            output: None,
+            applied_warnings: None,
+        }
+    }
+
+    /// mitcad#7261: a piece of a face whole again (mitcad#3554) finds the
+    /// whole face and says that an earlier change joined the pieces: a cut
+    /// taken away as well as a sketch edit, so no sketch is named. A face
+    /// whose sketch key changed names its sketch as before (here the
+    /// feature, which no timeline names).
+    #[test]
+    fn a_whole_face_warns_of_the_joined_pieces_and_no_sketch() {
+        let whole = "F3:start(r{c1[c4,c2],c2[c1,c3]})";
+        let piece = face(&format!("{whole}#0"));
+        let mut on = OnBody::new(body(&[whole, "F3:end(r{c1})"], &[]));
+        let shape = on.shape.clone();
+        assert_eq!(face_for(&mut on, &shape, &piece), Ok(face(whole)));
+        assert_eq!(
+            on.said,
+            [format!(
+                "face {piece} found as {whole} after an earlier change joined its pieces"
+            )]
+        );
+        let mut on = OnBody::new(body(&["F3:side(c1[c4,c9])"], &[]));
+        let shape = on.shape.clone();
+        let renamed = face("F3:side(c1[c4,c9])");
+        assert_eq!(
+            face_for(&mut on, &shape, &face("F3:side(c1[c4,c2])")),
+            Ok(renamed)
+        );
+        assert_eq!(
+            on.said,
+            ["face F3:side(c1[c4,c2]) found as F3:side(c1[c4,c9]) after a change in F3"]
+        );
+    }
+
+    /// mitcad#7261: an edge on a renumbered piece of a split face
+    /// (mitcad#3768, mitcad#3771) says that an earlier change renumbered the
+    /// pieces and names no sketch, also where a feature's projection finds
+    /// it ([`find_name`]). An edge on a face whose sketch key changed names
+    /// its sketch as before.
+    #[test]
+    fn an_edge_on_a_renumbered_piece_warns_of_the_pieces_and_no_sketch() {
+        let end = "F2:side(c7[c6,c8])";
+        let (main, island) = (format!("{end}#1"), format!("{end}#0"));
+        let (bottom, letter) = ("F2:start(r{c7})", "F49:side(c1)");
+        let shape = body(
+            &[&main, &island, bottom, letter],
+            &[(&main, bottom), (&main, letter), (&island, letter)],
+        );
+        let saved: EdgeName = between(&island, bottom).parse().unwrap();
+        let now: EdgeName = between(&main, bottom).parse().unwrap();
+        let mut on = OnBody::new(shape.clone());
+        assert_eq!(edge_for(&mut on, &shape, &saved), Ok(now.clone()));
+        assert_eq!(
+            on.said,
+            [format!(
+                "edge {saved} found as {now} after an earlier change renumbered the pieces of its \
+                 face"
+            )]
+        );
+        // As a sketch's projection finds it.
+        let as_found = |name: EdgeName, cause: Cause| {
+            Ok(Some((
+                Again {
+                    name: TopoName::Edge(name),
+                    cause: Some(cause),
+                },
+                "edge",
+            )))
+        };
+        assert_eq!(
+            find_name(&on.kernel, &shape, &TopoName::Edge(saved)),
+            as_found(now, Cause::Renumbered)
+        );
+        let renamed: EdgeName = between("F2:side(c7[c6,c2])#1", bottom).parse().unwrap();
+        assert_eq!(
+            find_name(&on.kernel, &shape, &TopoName::Edge(renamed.clone())),
+            as_found(
+                between(&main, bottom).parse().unwrap(),
+                Cause::Renamed(FeatureUid(2))
+            ),
+            "{renamed}"
+        );
+    }
+
+    /// The person's message and the names of the tie that `lost` is.
+    fn tie(lost: Lost) -> crate::notice::FeatureError {
+        match lost {
+            Lost::Ambiguous(text) => crate::notice::FeatureError::from_text(&text),
+            other => panic!("no tie: {other:?}"),
+        }
+    }
+
+    /// mitcad#7261: a tie names a sketch change only where the faces' sketch
+    /// keys changed. The chamfer on a modelled thread's piece that is gone is
+    /// as like the chamfers on two other pieces, and its sketch's curves are
+    /// as they were: the message names no sketch, for the face and for its
+    /// edge. Either tie still has the edge's place saved.
+    #[test]
+    fn a_tie_names_a_sketch_change_only_where_a_sketch_key_changed() {
+        use crate::document::needs_edge_place;
+        let kernel = MockKernel::default();
+        let end = "F2:end(r{c1})";
+        let chamfer = |n: u32| format!("F5:chamfer(E{{F2:side(c1)|F3:thread(F2:side(c1))#{n}}}#0)");
+        let (gone, one, two) = (chamfer(22), chamfer(20), chamfer(21));
+        let shape = body(&[&one, &two, end], &[(&one, end), (&two, end)]);
+        let error = tie(find_face(&kernel, &shape, &face(&gone)).unwrap_err());
+        assert_eq!(
+            error.message,
+            "a reference is ambiguous after an earlier change: it could be any of 2 candidates"
+        );
+        assert_eq!(
+            error.agent_text(),
+            format!("{gone} is ambiguous after an earlier change: {one}, {two}")
+        );
+        let edge: EdgeName = between(&gone, end).parse().unwrap();
+        let error = tie(find_edge(&kernel, &shape, &edge).unwrap_err());
+        assert!(!error.message.contains("sketch"), "{}", error.message);
+        assert_eq!(
+            error.agent_text(),
+            format!(
+                "{edge} is ambiguous after an earlier change: {}, {}",
+                between(&one, end),
+                between(&two, end)
+            )
+        );
+        assert_eq!(
+            needs_edge_place(&failed(&error.text()), &edge),
+            Some(true),
+            "{}",
+            error.agent_text()
+        );
+        // The segment's ends changed: a sketch change, as before.
+        let (left, right) = ("F2:side(c1[c5,c7])", "F2:side(c1[c7,c6])");
+        let shape = body(&[left, right, end], &[(left, end), (right, end)]);
+        let edge: EdgeName = between("F2:side(c1[c4,c2])", end).parse().unwrap();
+        let error = tie(find_edge(&kernel, &shape, &edge).unwrap_err());
+        assert_eq!(
+            error.message,
+            "a reference is ambiguous after a sketch change: it could be any of 2 candidates"
+        );
+        assert!(
+            error
+                .agent_text()
+                .starts_with(&format!("{edge} is ambiguous after a sketch change: ")),
+            "{}",
+            error.agent_text()
+        );
+        assert_eq!(needs_edge_place(&failed(&error.text()), &edge), Some(true));
+        assert_eq!(
+            needs_edge_place(&failed("the body has no such edge"), &edge),
+            Some(false)
+        );
     }
 }

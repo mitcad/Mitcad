@@ -324,7 +324,7 @@ impl CurveThroughPointsDef {
                              support along the normal: there is no direction along the support \
                              to leave in; move a point or take Perpendicular",
                             format!(
-                                "the {which} at {at:?} has its neighbour along the normal of {}",
+                                "the {which} at {at:?} has its neighbor along the normal of {}",
                                 end.support
                             ),
                             [NoticePlace::point(at)],
@@ -680,7 +680,11 @@ mod tests {
         assert_eq!(places_of(&error), [NoticePlace::point([10.0, 0.0, 0.0])]);
         // 3 and 3 at both ends of the side of 4: together 6.
         let error = straight_pieces(&places, &[0.0, 3.0, 3.0, 0.0]).unwrap_err();
-        assert!(message(&error).contains("overlap"), "{error}");
+        assert_eq!(
+            message(&error),
+            "the radii at the two marked corners overlap: their arcs together need more than \
+             the straight segment between them; give smaller radii"
+        );
         assert_eq!(
             places_of(&error),
             [
@@ -691,6 +695,10 @@ mod tests {
         // 2 and 2 use the side whole: two arcs meet, no line between.
         let pieces = straight_pieces(&places, &[0.0, 2.0, 2.0, 0.0]).unwrap();
         assert_eq!(pieces.len(), 4, "{pieces:?}");
+        assert!(
+            matches!(pieces[1..3], [Curve3::Conic { .. }, Curve3::Conic { .. }]),
+            "{pieces:?}"
+        );
         // Turning straight back.
         let back = [[0.0; 3], [10.0, 0.0, 0.0], [5.0, 0.0, 0.0]];
         let error = straight_pieces(&back, &[0.0, 1.0, 0.0]).unwrap_err();

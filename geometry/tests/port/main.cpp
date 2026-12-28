@@ -27,6 +27,9 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "test_port_patches: no tests for part '%s'\n", part.c_str());
     return 1;
   }
+  if (test::failures == 0 && port::skipped_tests() == ran) {
+    return 77; // SKIP_RETURN_CODE of the ctests
+  }
   if (test::failures == 0) {
     std::printf("test_port_patches %s: %d tests passed\n", part.empty() ? "(all)" : part.c_str(), ran);
   }

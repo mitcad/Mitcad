@@ -1,0 +1,256 @@
+# SPDX-License-Identifier: MIT
+# Move/Copy of components without geometry (mitcad#7371, GitHub
+# mitcad/Mitcad#2039), the input script of
+# tools/ui-move-empty-component-test.sh, on the design
+# tools/ui-scripts/move-empty-component.json makes: Frame:1 (O1), turned a
+# quarter about Z at (100, 0, 0), places Slot:1 (O1/O2, in the design at
+# (100, 10, 0)) and Peg:1 (O1/O3, at (80, 0, 0)); no body and no curve.
+#   1. Slot:1's Browser row offers Move/Copy; with Pivot Middle the handles
+#      sit at its origin, Translate's arrows too; X Distance 5 mm (along
+#      the turned Frame's X, the design's Y) and Z Angle 90 deg preview and
+#      OK in one undo step, which Undo and Redo take and give back.
+#   2. Its edit has the handles where the move put the origin; 8 mm instead.
+#   3. Slot:1 and Peg:1 together turn about the first picked one's origin.
+#   4. Pose Component of Slot:1: Translate's arrows at its origin, OK poses
+#      it with no undo step.
+#   5. With a box in Peg:1, Slot:1 (picked first, still empty) and Peg:1
+#      together have the handles at the box's middle.
+#   6. With a box in Slot:1 too, the edit of the move of 1. keeps the pivot
+#      it was made with.
+#   Saved (the wrapper checks the design with
+#   move-empty-component-check.json).
+wait-idle
+expect-ever '^Browser opened (folded|expanded): ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Frame:1 at '
+wait-log '^Browser Root/Frame:1/Slot:1 at ' 30
+wait-log '^Browser Root/Frame:1/Peg:1 at ' 30
+wait-idle
+capture-undo-depth baseline
+
+# --- 1. From Slot:1's row, no body in the design.
+mark
+context-menu-logged '^Browser Root/Frame:1/Slot:1 at ' 'Move/Copy'
+wait-log '^Command Move/Copy started'
+wait-log '^Move/Copy Objects: 1 component \[component C2 in O1/O2\]$'
+wait-log '^Preview Move/Copy: ok'
+wait-log '^Handle world Move/Copy rx: center '
+wait-idle
+expect-choice-text pivot_kind '^Middle$'
+expect-no-log '^Panel Move/Copy error: '
+capture x '^Handle world Move/Copy rx: center ([-0-9.]+),'
+capture y '^Handle world Move/Copy rx: center [-0-9.]+,([-0-9.]+),'
+capture z '^Handle world Move/Copy rx: center [-0-9.]+,[-0-9.]+,([-0-9.]+),'
+expect-near ${x} 100 0 0.000001
+expect-near ${y} 10 0 0.000001
+expect-near ${z} 0 0 0.000001
+mark
+qt-choice input_type 'Translate'
+wait-log '^Handle world Move/Copy x: origin '
+wait-idle
+capture x '^Handle world Move/Copy x: origin ([-0-9.]+),'
+capture y '^Handle world Move/Copy x: origin [-0-9.]+,([-0-9.]+),'
+expect-near ${x} 100 0 0.000001
+expect-near ${y} 10 0 0.000001
+mark
+qt-choice input_type 'Free Move'
+wait-log '^Move/Copy: Move Type = Free Move$'
+wait-idle
+mark
+type-in '^Panel Move/Copy input rz at ' '90 deg'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+mark
+type-in '^Panel Move/Copy input tx at ' '5 mm'
+wait-log '^Preview Move/Copy: ok'
+wait-log '^Handle world Move/Copy rx: center '
+wait-idle
+capture y '^Handle world Move/Copy rx: center [-0-9.]+,([-0-9.]+),'
+expect-near ${y} 15 0 0.000001
+mark
+key Return
+wait-log '^Moved 1 components \(Free Move\)$'
+wait-idle
+expect-undo-depth ${baseline} 1
+capture-model-number ox '{"query":"components"}' occurrences.0.children.0.world.0.3
+capture-model-number oy '{"query":"components"}' occurrences.0.children.0.world.1.3
+capture-model-number turned '{"query":"components"}' occurrences.0.children.0.world.0.0
+expect-near ${ox} 100 0 0.000001
+expect-near ${oy} 15 0 0.000001
+expect-near ${turned} -1 0 0.000001
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${baseline} 0
+capture-model-number oy '{"query":"components"}' occurrences.0.children.0.world.1.3
+expect-near ${oy} 10 0 0.000001
+mark
+command edit.redo
+wait-log '^Redo: '
+wait-idle
+expect-undo-depth ${baseline} 1
+capture-model-number oy '{"query":"components"}' occurrences.0.children.0.world.1.3
+expect-near ${oy} 15 0 0.000001
+
+# --- 2. Its edit.
+mark
+dblclick-logged '^Timeline Move1 at '
+wait-log '^Editing F1 with Move/Copy$'
+wait-log '^Handle world Move/Copy rx: center '
+wait-idle
+expect-choice-text pivot_kind '^Middle$'
+capture x '^Handle world Move/Copy rx: center ([-0-9.]+),'
+capture y '^Handle world Move/Copy rx: center [-0-9.]+,([-0-9.]+),'
+expect-near ${x} 100 0 0.000001
+expect-near ${y} 15 0 0.000001
+mark
+type-in '^Panel Move/Copy input tx at ' '8 mm'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+mark
+key Return
+wait-log '^Edited F1$'
+wait-idle
+capture-model-number oy '{"query":"components"}' occurrences.0.children.0.world.1.3
+expect-near ${oy} 18 0 0.000001
+
+# --- 3. Two empty components: about the first picked one's origin.
+key Escape
+wait-idle
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+wait-idle
+mark
+click-logged '^Browser Root/Frame:1/Slot:1 at '
+wait-log '^Move/Copy Objects: 1 component '
+wait-idle
+mark
+click-logged '^Browser Root/Frame:1/Peg:1 at '
+wait-log '^Move/Copy Objects: 2 components '
+wait-idle
+mark
+type-in '^Panel Move/Copy input rz at ' '90 deg'
+wait-log '^Preview Move/Copy: ok'
+wait-log '^Handle world Move/Copy rx: center '
+wait-idle
+capture x '^Handle world Move/Copy rx: center ([-0-9.]+),'
+capture y '^Handle world Move/Copy rx: center [-0-9.]+,([-0-9.]+),'
+expect-near ${x} 100 0 0.000001
+expect-near ${y} 18 0 0.000001
+mark
+key Return
+wait-log '^Moved 2 components \(Free Move\)$'
+wait-idle
+expect-undo-depth ${baseline} 3
+capture-model-number ox '{"query":"components"}' occurrences.0.children.1.world.0.3
+capture-model-number oy '{"query":"components"}' occurrences.0.children.1.world.1.3
+expect-near ${ox} 118 0 0.000001
+expect-near ${oy} -2 0 0.000001
+
+# --- 4. Pose Component, for the session only.
+key Escape
+wait-idle
+mark
+command assemble.pose
+wait-log '^Command Pose Component started'
+wait-idle
+qt-choice input_move_type 'Components'
+wait-log '^Pose Component: Move Object = Components$'
+wait-idle
+mark
+click-logged '^Browser Root/Frame:1/Slot:1 at '
+wait-log '^Pose Component Objects: 1 component '
+wait-log '^Handle world Pose Component rx: center '
+wait-idle
+capture y '^Handle world Pose Component rx: center [-0-9.]+,([-0-9.]+),'
+expect-near ${y} 18 0 0.000001
+mark
+qt-choice input_type 'Translate'
+wait-log '^Handle world Pose Component x: origin '
+wait-idle
+capture x '^Handle world Pose Component x: origin ([-0-9.]+),'
+capture y '^Handle world Pose Component x: origin [-0-9.]+,([-0-9.]+),'
+expect-near ${x} 100 0 0.000001
+expect-near ${y} 18 0 0.000001
+mark
+type-in '^Panel Pose Component input x at ' '3 mm'
+wait-log '^Preview Pose Component: ok'
+wait-idle
+mark
+key Return
+wait-log '^Posed 1 \(Translate\)$'
+wait-idle
+expect-undo-depth ${baseline} 3
+expect-model-text '{"query":"components"}' 'occurrences.0.children.0.assembly_pose.posed' '^true$'
+model-command '{"cmd":"reset_assembly_pose","occurrence":"Frame:1/Slot:1"}'
+wait-idle
+
+# --- 5. An empty and a filled component: the box's middle. Peg:1, turned a
+# half about Z at (118, -2, 0), has its box in the design from
+# (108, -12, 0) to (118, -2, 10).
+model-command '{"cmd":"activate_component","component":"Peg"}'
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[0,0],"length":10,"width":10,"height":10,"operation":"new_body"}}'
+model-command '{"cmd":"activate_component","component":"C0"}'
+wait-idle
+key Escape
+wait-idle
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+wait-idle
+mark
+click-logged '^Browser Root/Frame:1/Slot:1 at '
+wait-log '^Move/Copy Objects: 1 component '
+wait-idle
+mark
+click-logged '^Browser Root/Frame:1/Peg:1 at '
+wait-log '^Move/Copy Objects: 2 components '
+wait-log '^Handle world Move/Copy rx: center '
+wait-idle
+capture x '^Handle world Move/Copy rx: center ([-0-9.]+),'
+capture y '^Handle world Move/Copy rx: center [-0-9.]+,([-0-9.]+),'
+capture z '^Handle world Move/Copy rx: center [-0-9.]+,[-0-9.]+,([-0-9.]+),'
+expect-near ${x} 113 0 0.000001
+expect-near ${y} -7 0 0.000001
+expect-near ${z} 5 0 0.000001
+mark
+key Escape
+wait-log '^Command Move/Copy cancelled$'
+wait-idle
+
+# --- 6. Geometry added to the moved component: its move keeps its pivot.
+model-command '{"cmd":"activate_component","component":"Slot"}'
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[0,0],"length":10,"width":10,"height":10,"operation":"new_body"}}'
+model-command '{"cmd":"activate_component","component":"C0"}'
+wait-idle
+mark
+dblclick-logged '^Timeline Move1 at '
+wait-log '^Editing F1 with Move/Copy$'
+wait-log '^Handle world Move/Copy rx: center '
+wait-idle
+capture x '^Handle world Move/Copy rx: center ([-0-9.]+),'
+capture y '^Handle world Move/Copy rx: center [-0-9.]+,([-0-9.]+),'
+capture z '^Handle world Move/Copy rx: center [-0-9.]+,[-0-9.]+,([-0-9.]+),'
+expect-near ${x} 100 0 0.000001
+expect-near ${y} 18 0 0.000001
+expect-near ${z} 0 0 0.000001
+mark
+key Escape
+wait-log '^Command Move/Copy cancelled$'
+wait-idle
+
+command file.save
+wait-log '^Saved '
+expect-never 'Select what moves|Recompute failed|TestDriver: FAIL'

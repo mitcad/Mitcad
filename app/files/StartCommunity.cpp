@@ -44,6 +44,7 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CommunityTagLayout.hpp"
 
 namespace mitcad {
@@ -1114,7 +1115,7 @@ void StartCommunity::setNotice(const QString& notice, std::function<void()> retr
   if (notice != m_loggedNotice) {
     m_loggedNotice = notice;
     qInfo().noquote() << QStringLiteral("Start page community notice: %1")
-                             .arg(notice.isEmpty() ? QStringLiteral("none") : notice);
+                             .arg(notice.isEmpty() ? QStringLiteral("none") : logname::text(notice));
   }
   placesChanged();
 }
@@ -1320,7 +1321,7 @@ void StartCommunity::primaryClicked() {
       fillOffer();
     }
     if (!error.isEmpty()) {
-      qInfo().noquote() << QStringLiteral("Start page community copy failed: %1").arg(error);
+      qInfo().noquote() << QStringLiteral("Start page community copy failed: %1").arg(logname::text(error));
       setNotice(error, {});
     }
   });
@@ -1353,7 +1354,8 @@ void StartCommunity::openClicked() {
                                self->fillOffer();
                              }
                              if (!error.isEmpty()) {
-                               qInfo().noquote() << QStringLiteral("Start page community open failed: %1").arg(error);
+                               qInfo().noquote() << QStringLiteral("Start page community open failed: %1")
+                                                        .arg(logname::text(error));
                                self->setNotice(error, [self] {
                                  if (self != nullptr) {
                                    self->openClicked();

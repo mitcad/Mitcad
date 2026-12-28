@@ -34,6 +34,7 @@ export MITCAD_TEST_WORK=$work
 ui_start_display
 export MITCAD_TEST_INPUT=$here/ui-scripts/selectable.mitcad-ui
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   ui_start_app --ui=qt --no-mcp --chrome=$chrome --open "$work/selectable.mitcad"
   for _ in $(seq 1 1200); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break

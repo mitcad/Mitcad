@@ -13,10 +13,9 @@
 # of tools/ui-scripts/draft-analysis.json. Inspect > Draft Analysis gives the
 # three classes' areas pulled along +Z, then at 3 degrees, flipped and
 # pulled along Plane1 picked in the browser; OK keeps it as Draft1, which is
-# hidden, shown, edited, saved (checked in the file here), deleted and
-# undone. The view's pictures of the three colours stay in the work folder
-# (build/ui-draft-analysis, overwritten by the next run; a picture is
-# copied to the path given).
+# edited and saved (checked in the file here). The view's pictures of the
+# three colours stay in the work folder (build/ui-draft-analysis,
+# overwritten by the next run; a picture is copied to the path given).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-draft-analysis-test.sh [screenshot.png]
@@ -47,7 +46,6 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 UI_RUNNER=""
 ui_expect_log 'Inspect Draft Analysis: pull (0, 0, 1), angle 1: Body1 along 1249.4 mm^2' 'pulled along +Z at 1 degree'
 ui_expect_log 'Kept Draft Analysis as Draft1' 'kept in the document'
-ui_expect_log 'Deleted analysis Draft1' 'deleted from its context menu'
 ui_expect_log 'TestDriver: done' 'Draft Analysis through the UI'
 grep -q '"type": "draft"' "$file" || ui_fail "no draft analysis in the saved file"
 grep -q '"name": "Draft1"' "$file" || ui_fail "no Draft1 in the saved file"

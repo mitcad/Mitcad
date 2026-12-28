@@ -1,0 +1,10 @@
+{
+  "comment": "Worked out by hand (mitcad#7141): a 40 x 40 sheet 2 thick with a 10 x 20 tab at its side: 3200 + 400.",
+  "volume_tolerance": 1e-06,
+  "body_count": 1,
+  "total": {"volume_mm3": 3600},
+  "bbox": {"min": [0, 0, 0], "max": [50, 40, 2]},
+  "valid": true,
+  "parametric": 4,
+  "timeline": [{"name": "Outline"}, {"name": "Base"}, {"name": "Tab outline"}, {"name": "Tab"}]
+}

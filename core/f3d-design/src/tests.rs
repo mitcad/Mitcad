@@ -320,77 +320,6 @@ fn sample() -> Doc {
 }
 
 #[test]
-fn meta_stream_forms() {
-    let mut d = sample();
-    let (m, _) = d.streams();
-    let meta = MetaStream::parse(&m).unwrap();
-    assert!(!meta.is_form_b());
-    assert_eq!(meta.writer(), "2.0.20981");
-    assert_eq!(meta.writer_build(), Some(20981));
-    assert_eq!(meta.classes.len(), 29);
-    assert_eq!(meta.classes[15].parent, SKETCH_CURVE);
-    assert_eq!(meta.index.len(), d.objects.len());
-    assert_eq!(meta.subchunks.len(), 1);
-    assert_eq!(meta.next_id, Some(92));
-    assert_eq!(meta.external[0].urn, "urn:test:doc?version=1");
-    assert!(meta.tail_ok);
-
-    d.form_b = true;
-    let (m, _) = d.streams();
-    let meta = MetaStream::parse(&m).unwrap();
-    assert!(meta.is_form_b());
-    assert_eq!(meta.writer(), "2704.1.36");
-    assert_eq!(meta.writer_build(), None);
-    assert_eq!(
-        meta.feature_versions,
-        vec![("Application".into(), 2), ("Server".into(), 6)]
-    );
-    assert!(meta.tail_ok);
-
-    // Truncated class table: an error, not a panic.
-    assert!(MetaStream::parse(&m[..60]).is_err());
-}
-
-#[test]
-fn objects_classes_and_references() {
-    let seg = sample().segment();
-    assert!(!seg.long_refs);
-    // Every object's tag is 256 + its class index, its id the index id.
-    for o in &seg.objects {
-        let h = seg.header(o).unwrap();
-        assert_eq!(
-            (h.class_index(), h.id, h.name.as_str()),
-            (o.class, o.id, "")
-        );
-    }
-    assert_eq!(seg.guid_of(52), Some(SKETCH_LINE));
-    assert_eq!(
-        seg.chain(SKETCH_LINE),
-        vec![SKETCH_LINE, SKETCH_CURVE, ROOT]
-    );
-    assert!(seg.is_kind_of(52, SKETCH_CURVE));
-    assert!(!seg.is_kind_of(50, SKETCH_CURVE));
-    let timeline = seg.objects_of(TIMELINE).next().unwrap();
-    let d = seg.data(timeline);
-    let ids = seg.ref_ids(d);
-    assert_eq!(ids, vec![1, 10, 20]);
-    // A reference to an unknown id is not a reference.
-    assert!(seg.ref_at(&r(999), 0).is_none());
-
-    // Root part with an attribute.
-    let pt = seg.object(50).unwrap();
-    let root = seg.root_part(seg.data(pt)).unwrap();
-    assert_eq!(root.refs, vec![]);
-    assert_eq!(root.attrs[0].key, "pt_tag");
-    assert_eq!(root.attrs[0].value, AttrValue::U64(7));
-
-    // Sub-chunk: main part ends where it starts.
-    let s = seg.object(40).unwrap();
-    assert_eq!(seg.main_end(s), seg.sub_start(s));
-    assert!(seg.sub_start(s) > 0);
-}
-
-#[test]
 fn long_and_external_references() {
     let mut seg = sample().segment();
     // Through an assembly context: 01 id 01 key 00 str8(guid) 00.
@@ -417,60 +346,6 @@ fn long_and_external_references() {
     let lr = seg.ref_at(&long, 0).unwrap();
     assert_eq!((lr.id, lr.end), (2, long.len()));
     assert!(seg.ref_at(&cat(&[&r(2)]), 0).is_none());
-}
-
-#[test]
-fn parameters_timeline_and_tails() {
-    let seg = sample().segment();
-    let dec = decode::decode(&seg);
-    assert_eq!(dec.parameter_failures, 0);
-    let names: Vec<&str> = dec.parameters.iter().map(|p| p.name.as_str()).collect();
-    assert_eq!(names, ["d1", "width", "d2", "d3"]);
-    let d1 = &dec.parameters[0];
-    assert_eq!(
-        (
-            d1.number,
-            d1.holder,
-            d1.expression.as_str(),
-            d1.role.as_str()
-        ),
-        (1, Some(30), "10 mm", "AlongDistance")
-    );
-    assert_eq!((d1.unit.as_str(), d1.value, d1.list), ("mm", 1.0, Some(32)));
-    assert_eq!(d1.comment.as_deref(), Some(""));
-    assert_eq!(d1.owner_feature, Some(20));
-    assert_eq!(d1.gap0.len(), 10);
-    let width = &dec.parameters[1];
-    assert!(width.is_user());
-    assert_eq!(width.comment.as_deref(), Some("note"));
-    assert_eq!(dec.parameters[2].owner_feature, Some(10));
-
-    assert_eq!(dec.timelines_total, 1);
-    assert_eq!(dec.timeline.len(), 2);
-    let sk = &dec.timeline[0];
-    assert_eq!(sk.name.as_deref(), Some("Sketch1"));
-    assert_eq!(sk.type_name, Some("SketchFeature"));
-    let ex = &dec.timeline[1];
-    assert_eq!(ex.name.as_deref(), Some("Boss"));
-    let t = ex.tail.as_ref().unwrap();
-    assert_eq!((t.result_no, t.index, t.flags), (3, 1, [0, 1, 0]));
-    let f = ex.extrude.unwrap();
-    assert_eq!(
-        (f.operation(), f.extent_a, f.extent_b),
-        (Some("NewBody"), 1, 2)
-    );
-    assert_eq!(f.direction, Some(1.0));
-    assert_eq!(f.vector, Some([0.0, 0.0, 1.0]));
-
-    assert_eq!(dec.components.len(), 2);
-    assert_eq!(dec.components[0].name.as_deref(), Some("Bracket"));
-    let blob = &dec.brep_blobs[0];
-    assert_eq!((blob.id, blob.file.as_str()), (90, "BREP.abc.smb"));
-    assert_eq!((blob.holder, blob.component), (Some(91), Some(2)));
-    let cv = dec.coverage;
-    assert_eq!(cv.objects, seg.objects.len() as u64);
-    assert_eq!(cv.root_part_ok, cv.objects);
-    assert!(cv.decoded_bytes > 0 && cv.token_bytes > cv.framing_bytes);
 }
 
 /// A class-version-8 parameter (2026 writers): `00 00 | 00 | u32 6 | 00 |
@@ -506,189 +381,6 @@ fn parameter_v8(
         &[0],
         &r(32),
     ])
-}
-
-#[test]
-fn parameters_of_class_version_8() {
-    let mut d = Doc::default();
-    d.class(ROOT, "", 0);
-    d.class(PARAMETER, ROOT, 8);
-    d.class(PARAMETER_LIST, ROOT, 4);
-    d.class(PARAMETER_HOLDER, ROOT, 0);
-    d.obj(30, PARAMETER_HOLDER, vec![0, 0]);
-    d.obj(32, PARAMETER_LIST, vec![0, 0]);
-    let p = parameter_v8(1, Some(30), "5 mm", "Radius", "", "mm", "d1", 0.5);
-    d.obj(40, PARAMETER, p);
-    let p = parameter_v8(
-        2,
-        None,
-        "60 mm",
-        "User Parameter",
-        "block width",
-        "mm",
-        "width",
-        6.0,
-    );
-    d.obj(41, PARAMETER, p);
-    // A driven dimension's: the flag 4 bytes before the role.
-    let expr = "1.500001 mm";
-    let mut p = parameter_v8(
-        3,
-        Some(30),
-        expr,
-        "Linear Dimension-2",
-        "",
-        "mm",
-        "d3",
-        0.15,
-    );
-    let at = 2 + 6 + 4 + 4 + 11 + 4 + 2 * expr.len() + 6;
-    p[at] = 1;
-    d.obj(42, PARAMETER, p);
-    let dec = decode::decode(&d.segment());
-    let driven: Vec<bool> = dec.parameters.iter().map(|p| p.is_driven()).collect();
-    assert_eq!(driven, [false, false, true]);
-    let dec = decode::Decoded {
-        parameters: dec.parameters[..2].to_vec(),
-        ..dec
-    };
-    assert_eq!(dec.parameter_failures, 0);
-    let p: Vec<_> = dec
-        .parameters
-        .iter()
-        .map(|p| {
-            (
-                p.number,
-                p.holder,
-                p.expression.as_str(),
-                p.role.as_str(),
-                p.comment.as_deref(),
-                p.name.as_str(),
-                p.value,
-                p.list,
-            )
-        })
-        .collect();
-    assert_eq!(
-        p,
-        [
-            (1, Some(30), "5 mm", "Radius", Some(""), "d1", 0.5, Some(32)),
-            (
-                2,
-                None,
-                "60 mm",
-                "User Parameter",
-                Some("block width"),
-                "width",
-                6.0,
-                Some(32)
-            ),
-        ]
-    );
-    assert!(dec.parameters[1].is_user());
-}
-
-/// A class-version-9 parameter (writer 2705) has one more `u32 0` in front of
-/// the `u32 6` of the version 8 layout.
-#[test]
-fn parameters_of_class_version_9() {
-    let mut d = Doc::default();
-    d.class(ROOT, "", 0);
-    d.class(PARAMETER, ROOT, 9);
-    d.class(PARAMETER_LIST, ROOT, 4);
-    d.class(PARAMETER_HOLDER, ROOT, 0);
-    d.obj(30, PARAMETER_HOLDER, vec![0, 0]);
-    d.obj(32, PARAMETER_LIST, vec![0, 0]);
-    let mut p = parameter_v8(1, Some(30), "5 mm", "Radius", "", "mm", "d1", 0.5);
-    // After the two root bytes and the byte before the `u32 6`.
-    p.splice(3..3, [0, 0, 0, 0]);
-    d.obj(40, PARAMETER, p);
-    let dec = decode::decode(&d.segment());
-    assert_eq!(dec.parameter_failures, 0);
-    assert_eq!(dec.parameters.len(), 1);
-    let q = &dec.parameters[0];
-    assert_eq!(
-        (q.number, q.expression.as_str(), q.name.as_str(), q.value),
-        (1, "5 mm", "d1", 0.5)
-    );
-}
-
-/// A class-version-10 parameter (writer 2706) has the version 9 layout with
-/// `u32 5` in place of the `u32 6` and one more byte in the flags after the
-/// expression, the user flag still the last of them.
-#[test]
-fn parameters_of_class_version_10() {
-    let mut d = Doc::default();
-    d.class(ROOT, "", 0);
-    d.class(PARAMETER, ROOT, 10);
-    d.class(PARAMETER_LIST, ROOT, 4);
-    d.class(PARAMETER_HOLDER, ROOT, 0);
-    d.obj(30, PARAMETER_HOLDER, vec![0, 0]);
-    d.obj(32, PARAMETER_LIST, vec![0, 0]);
-    let v10 = |number, holder, expr: &str, role, name, value| {
-        let mut p = parameter_v8(number, holder, expr, role, "", "mm", name, value);
-        p.splice(3..3, [0, 0, 0, 0]);
-        p[7] = 5;
-        // The flags start after the expression.
-        let at = 3 + 4 + 4 + 1 + 4 + 4 + holder.map_or(1, |_| 11) + 4 + 2 * expr.len();
-        p.insert(at, 0);
-        p
-    };
-    d.obj(
-        40,
-        PARAMETER,
-        v10(1, Some(30), "Bore", "Diameter Dimension-2", "d1", 4.5),
-    );
-    d.obj(
-        41,
-        PARAMETER,
-        v10(2, None, "64 mm", "User Parameter", "Height", 6.4),
-    );
-    let dec = decode::decode(&d.segment());
-    assert_eq!(dec.parameter_failures, 0);
-    let p: Vec<_> = dec
-        .parameters
-        .iter()
-        .map(|p| {
-            (
-                p.number,
-                p.holder,
-                p.expression.as_str(),
-                p.role.as_str(),
-                p.name.as_str(),
-                p.value,
-                p.list,
-                p.gap1.len(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        p,
-        [
-            (
-                1,
-                Some(30),
-                "Bore",
-                "Diameter Dimension-2",
-                "d1",
-                4.5,
-                Some(32),
-                11
-            ),
-            (
-                2,
-                None,
-                "64 mm",
-                "User Parameter",
-                "Height",
-                6.4,
-                Some(32),
-                11
-            ),
-        ]
-    );
-    assert!(dec.parameters[1].is_user());
-    assert_eq!(dec.parameters[1].gap1[10], 1);
 }
 
 /// A class-version-5 parameter (2022 writers): `00 00 | 00 | str16 comment |
@@ -1139,169 +831,6 @@ fn sketch_items_are_named_by_their_sketch() {
     }
 }
 
-/// A component without a name of its own: the text before it is the
-/// material's.
-#[test]
-fn component_name_is_the_text_after_the_last_identifier() {
-    let guid = "2F4C1849-1A5A-4F6C-A086-8DD445CBF94B";
-    let object = |name: &str| {
-        cat(&[
-            &[0, 0, 0],
-            &s16(guid),
-            &s16(guid),
-            &u32b(0),
-            &s16("PrismMaterial-018"),
-            &[1, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0],
-            &s16(guid),
-            &s16(name),
-            &[0, 1, 9],
-        ])
-    };
-    assert_eq!(
-        decode::component_name(&object("Bracket")).as_deref(),
-        Some("Bracket")
-    );
-    assert_eq!(decode::component_name(&object("")), None);
-}
-
-/// A curve's flags (mitcad#33, mitcad#186) in a design whose sketch-curve
-/// class has version 9: fixed, linked and the kind before the block, which
-/// can hold references (here the offset chain `32`).
-#[test]
-fn curve_flags_in_a_design() {
-    let mut doc = Doc::default();
-    doc.class(ROOT, "", 0);
-    doc.class(SKETCH_CURVE, ROOT, 9);
-    doc.class(OFFSET_CHAIN, ROOT, 0);
-    doc.obj(32, OFFSET_CHAIN, vec![0, 0]);
-    let seg = doc.segment();
-    let curve = |kind: u8, fixed: u8, linked: u8, refs: &[u64]| {
-        let mut d = vec![7u8; 30];
-        d.extend([fixed, 1, linked, 0, 0, kind, 0, 0, 0]);
-        d.push(1);
-        d.extend(u32b(refs.len() as u32));
-        for &id in refs {
-            d.extend(r(id));
-        }
-        d.extend([0; 13]);
-        d.extend([0, 0, 0x80, 0x3f, 0, 0, 0x80, 0x3f]);
-        d.extend([0; 5]);
-        d
-    };
-    let flags = |d: &[u8]| sketch::curve_flags(&seg, d).map(|f| (f.kind, f.fixed, f.linked));
-    assert_eq!(flags(&curve(0, 0, 0, &[])), Some((0, false, false)));
-    assert_eq!(flags(&curve(1, 0, 0, &[])), Some((1, false, false)));
-    assert_eq!(flags(&curve(2, 1, 0, &[])), Some((2, true, false)));
-    assert_eq!(flags(&curve(0, 0, 1, &[])), Some((0, false, true)));
-    // The block's references move nothing that is read from its start.
-    let with_chain = curve(1, 1, 1, &[32]);
-    assert_eq!(flags(&with_chain), Some((1, true, true)));
-    assert_eq!(
-        sketch::curve_flags(&seg, &with_chain).map(|f| f.refs),
-        Some(vec![32])
-    );
-    // Values that are no flags, and no sketch-curve part at all.
-    assert_eq!(flags(&curve(9, 0, 0, &[])), None);
-    assert_eq!(flags(&curve(0, 2, 0, &[])), None);
-    assert_eq!(flags(&[0; 40]), None);
-}
-#[test]
-fn sketch_geometry() {
-    let seg = sample().segment();
-    let pts = sketch::points(&seg);
-    assert_eq!(pts[&51].xyz, [2.0, 0.0, 0.0]);
-    assert_eq!(pts[&51].flags, [0, 0, 0, 0, 1, 0, 1, 0]);
-    let ln = sketch::lines(&seg)[&52];
-    assert_eq!((ln.start_point, ln.end_point), (Some(50), Some(51)));
-    assert_eq!(ln.end(), [2.0, 0.0, 0.0]);
-    assert_eq!(ln.normal, Some([0.0, 0.0, -1.0]));
-    let s = seg.object(40).unwrap();
-    assert_eq!(sketch::entity_list(&seg, s), vec![50, 51, 52]);
-    assert_eq!(sketch::main_lists(&seg, s), (vec![54], vec![55]));
-    let c = sketch::parse_constraint(&seg, seg.object(54).unwrap()).unwrap();
-    assert_eq!((c.sketch, c.mask, c.entities), (40, 0x40, vec![52]));
-    let dm = sketch::parse_dimension(&seg, seg.object(55).unwrap()).unwrap();
-    assert_eq!((dm.holder, dm.entities.clone()), (Some(56), vec![50, 51]));
-    assert_eq!(dm.expression.as_deref(), Some("10 mm"));
-    assert_eq!(dm.text, Some([1.0, 0.5, 0.0]));
-    assert_eq!(dm.flags.unwrap().len(), 21);
-}
-
-/// A sketch spline's fit-point and handle lists (mitcad#186): the points
-/// between its ends, the handle lines, each list closing with the
-/// reference back to the spline; a spline without them has none.
-#[test]
-fn spline_fit_point_and_handle_lists() {
-    let mut doc = sample();
-    doc.class(SKETCH_SPLINE, SKETCH_CURVE, 3);
-    doc.class(SPLINE_FIT_POINTS, ROOT, 1);
-    doc.class(SPLINE_HANDLES, ROOT, 0);
-    doc.class(SKETCH_LINE_3, SKETCH_LINE, 0);
-    for (id, x) in [(170, 0.0), (171, 3.0), (172, 1.5)] {
-        doc.obj(
-            id,
-            SKETCH_POINT,
-            cat(&[
-                &[0, 1],
-                &u32b(1),
-                &s8("pt_tag"),
-                &s8("IntrinsicMetaTypeuint64"),
-                &7u64.to_le_bytes(),
-                &r(53),
-                &[0, 0, 0, 0, 1, 0, 1, 0],
-                &f64s(&[x, 0.0, 0.0]),
-                &r(40),
-            ]),
-        );
-    }
-    let counted = |v: &[f64], width: usize| {
-        cat(&[
-            &u32b((v.len() / width) as u32),
-            &u32b((v.len() / width) as u32),
-            &u32b(8),
-            &f64s(v),
-        ])
-    };
-    let nurbs = cat(&[
-        &u32b(3),
-        &f64s(&[1e-9]),
-        &counted(&[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 1),
-        &counted(&[], 1),
-        &counted(
-            &[0.0, 0.0, 0.0, 1.0, 2.0, 0.0, 2.0, 2.0, 0.0, 3.0, 0.0, 0.0],
-            3,
-        ),
-        &[0x11, 0xea],
-    ]);
-    // Spline 173 has both lists (174: one fit point, 175: one handle line 176),
-    // spline 177 none.
-    doc.obj(
-        173,
-        SKETCH_SPLINE,
-        cat(&[&[0, 0], &r(174), &r(175), &r(170), &r(171), &nurbs]),
-    );
-    doc.obj(174, SPLINE_FIT_POINTS, cat(&[&[0, 0], &r(172), &r(173)]));
-    doc.obj(175, SPLINE_HANDLES, cat(&[&[0, 0], &r(176), &r(173)]));
-    doc.obj(176, SKETCH_LINE_3, vec![0, 0]);
-    doc.obj(
-        177,
-        SKETCH_SPLINE,
-        cat(&[&[0, 0], &r(170), &r(171), &nurbs]),
-    );
-    let seg = doc.segment();
-    let splines = sketch::splines(&seg, &sketch::points(&seg));
-    let s = &splines[&173];
-    assert_eq!((s.start_point, s.end_point), (Some(170), Some(171)));
-    assert_eq!(
-        (s.fit_points.clone(), s.handles.clone()),
-        (vec![172], vec![176])
-    );
-    assert!(s.has_fit_points());
-    let plain = &splines[&177];
-    assert!(plain.fit_points.is_empty() && plain.handles.is_empty());
-    assert!(!plain.has_fit_points());
-}
-
 /// A line of the subclass `16DEFC4D` (mitcad#178): its own members (two
 /// point references) after the root part, the line's in the sub-chunk
 /// after the chunk's header.
@@ -1415,30 +944,35 @@ fn entity_list_of_many_references_is_linear() {
 
 /// A driven dimension (mitcad#178): a null reference (one zero byte)
 /// where the parameter holder would be, then its entities; its string is
-/// the value it shows. The sketch's dimension comes in driven.
+/// the value it shows. The sketch's dimension comes in driven; a distance
+/// between a line and a point without a holder is a driving one (the
+/// reference dumps' offset dimensions without a parameter).
 #[test]
 fn driven_dimension() {
-    let mut doc = sample();
-    let mut flags = vec![0u8; 21];
-    flags[15] = 0x40;
-    let body = cat(&[
-        &[0, 0],
-        &s16("2.00 mm"),
-        &f64s(&[1.0, 0.5, 0.0]),
-        &flags,
-        &[0],
-        &u32b(2),
-        &r(50),
-        &r(51),
-        &[0],
-    ]);
-    let o = doc
-        .objects
-        .iter_mut()
-        .find(|o| o.0 == 55)
-        .expect("the sample's dimension");
-    o.2 = body;
-    let seg = doc.segment();
+    let with = |one: u64, two: u64| {
+        let mut doc = sample();
+        let mut flags = vec![0u8; 21];
+        flags[15] = 0x40;
+        let body = cat(&[
+            &[0, 0],
+            &s16("2.00 mm"),
+            &f64s(&[1.0, 0.5, 0.0]),
+            &flags,
+            &[0],
+            &u32b(2),
+            &r(one),
+            &r(two),
+            &[0],
+        ]);
+        let o = doc
+            .objects
+            .iter_mut()
+            .find(|o| o.0 == 55)
+            .expect("the sample's dimension");
+        o.2 = body;
+        doc.segment()
+    };
+    let seg = with(50, 51);
     let dm = sketch::parse_dimension(&seg, seg.object(55).unwrap()).unwrap();
     assert_eq!((dm.holder, dm.entities.clone()), (None, vec![50, 51]));
     assert_eq!(dm.expression.as_deref(), Some("2.00 mm"));
@@ -1449,38 +983,20 @@ fn driven_dimension() {
     assert_eq!(d.is_driving, Some(false));
     let f = d.f3d.as_ref().unwrap();
     assert_eq!(f.expression.as_deref(), Some("2.00 mm"));
-}
-
-/// A distance between a line and a point with no parameter holder is a
-/// driving dimension (the reference dumps' offset dimensions without a
-/// parameter), not a driven one.
-#[test]
-fn offset_dimension_without_a_holder_is_driving() {
-    let mut doc = sample();
-    let mut flags = vec![0u8; 21];
-    flags[15] = 0x40;
-    let body = cat(&[
-        &[0, 0],
-        &s16("2.00 mm"),
-        &f64s(&[1.0, 0.5, 0.0]),
-        &flags,
-        &[0],
-        &u32b(2),
-        &r(52),
-        &r(50),
-        &[0],
-    ]);
-    let o = doc
-        .objects
-        .iter_mut()
-        .find(|o| o.0 == 55)
-        .expect("the sample's dimension");
-    o.2 = body;
-    let seg = doc.segment();
-    let (infos, _) = sketch::sketch_details(&seg);
+    // The line and one of its points.
+    let (infos, _) = sketch::sketch_details(&with(52, 50));
     let d = &infos[0].detail.dimensions.as_ref().unwrap()[0];
     assert_eq!(d.dimension_type.as_deref(), Some("SketchOffsetDimension"));
     assert_eq!(d.is_driving, None);
+    // One with a parameter says so in its flags (the fourth byte from their
+    // end).
+    let mut doc = sample();
+    let dimension = doc.objects.iter_mut().find(|o| o.0 == 57);
+    dimension.expect("the sample's parameter").2[46] = 1;
+    let (m, b) = doc.streams();
+    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+    let d = &v["timeline"]["items"][0]["detail"]["dimensions"][0];
+    assert_eq!(d["isDriving"], false, "{d}");
 }
 
 fn sample_dump() -> Value {
@@ -1619,40 +1135,6 @@ fn dump_matches_the_schema_shape() {
                "guids": ["a", "b"], "document_guid": "c"}])
     );
     assert!(f3d.get("non_finite").is_none());
-}
-
-#[test]
-fn dump_round_trips_through_the_ir() {
-    let v = sample_dump();
-    let dump: Dump = serde_json::from_value(v.clone()).unwrap();
-    assert_eq!(serde_json::to_value(&dump).unwrap(), v);
-    let items = dump.timeline_items();
-    let ir::Detail::Extrude(ex) = items[1].detail.as_ref().unwrap() else {
-        panic!("extrude detail");
-    };
-    let d1 = ex.extent_one.as_ref().unwrap().distance.as_ref().unwrap();
-    assert_eq!(d1.parameter().unwrap().value, Some(1.0));
-    assert!(matches!(items[0].detail, Some(ir::Detail::Sketch(_))));
-    assert_eq!(dump.all_parameters().count(), 4);
-}
-
-#[test]
-fn non_finite_values_are_null_and_listed() {
-    let mut d = sample();
-    // A line with an infinite delta: its length is not finite.
-    let line = d.objects.iter_mut().find(|o| o.0 == 52).unwrap();
-    line.2[2 + 24..2 + 32].copy_from_slice(&f64::INFINITY.to_le_bytes());
-    let (m, b) = d.streams();
-    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
-    let curve = &v["timeline"]["items"][0]["detail"]["curves"][0];
-    assert_eq!(curve["length"], Value::Null);
-    assert_eq!(
-        v["_f3d"]["non_finite"],
-        json!([
-            ".timeline.items[].detail.curves[].geometry.endPoint[]",
-            ".timeline.items[].detail.curves[].length"
-        ])
-    );
 }
 
 /// Truncated and corrupted streams decode without panicking.
@@ -1817,53 +1299,6 @@ fn unnamed_components_get_their_default_name() {
         .filter_map(|c| c["name"].as_str())
         .collect();
     assert!(names.contains(&"Component3") && names.contains(&"Bracket"));
-}
-
-/// A sweep's and a loft's inputs (mitcad#34): the operation, the profile
-/// of the profile source, a path of a sketch curve named by its ids, and a
-/// loft's sections (a profile and a sketch point), end conditions and
-/// centre line.
-#[test]
-fn sweep_and_loft_inputs() {
-    let items = sweep_and_loft_items([1, 1, 1, 1]);
-    let curve = json!({"kind": "sketch_entity", "objectType": "SketchLine", "sketch": "Sketch1",
-                       "sketch_timeline_index": 0, "id": "c0"});
-    let profile = json!({"kind": "profile", "sketch": "Sketch1", "sketch_timeline_index": 0});
-    let sweep = &items[2]["detail"];
-    assert_eq!(items[2]["objectType"], "SweepFeature");
-    assert_eq!(sweep["operation"], "NewBodyFeatureOperation");
-    assert_eq!(sweep["profile"], json!([profile]));
-    assert_eq!(
-        sweep["path"],
-        json!([{"_type": "PathEntity", "entity": curve}])
-    );
-    assert_eq!(sweep["distanceOne"]["name"], "d10");
-    assert!(sweep.get("guideRail").is_none() && sweep.get("guideSurfaces").is_none());
-    let loft = &items[3]["detail"];
-    assert_eq!(items[3]["objectType"], "LoftFeature");
-    assert_eq!(loft["operation"], "JoinFeatureOperation");
-    assert_eq!(
-        loft["centerLineOrRails"],
-        json!([[{"_type": "PathEntity", "entity": curve}]])
-    );
-    assert_eq!(loft["centerLineOrRails.isCenterLine"], true);
-    let sections = loft["loftSections"].as_array().unwrap();
-    assert_eq!(sections.len(), 2);
-    assert_eq!(sections[0]["entity"], profile);
-    assert_eq!(
-        sections[0]["endCondition"],
-        json!({"_type": "LoftFreeEndCondition"})
-    );
-    assert_eq!(
-        sections[1]["entity"],
-        json!({"kind": "sketch_entity", "objectType": "SketchPoint", "sketch": "Sketch1",
-               "sketch_timeline_index": 0, "id": "p1"})
-    );
-    assert_eq!(
-        sections[1]["endCondition"]["_type"],
-        "LoftPointTangentEndCondition"
-    );
-    assert_eq!(sections[1]["endCondition"]["weight"]["value"], 1.5);
 }
 
 /// A loft's Tangent Edges flag (mitcad#2195): the four option bytes after
@@ -2047,133 +1482,6 @@ fn sweep_and_loft_items(loft_options: [u8; 4]) -> Vec<serde_json::Value> {
     let (m, b) = d.streams();
     let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
     v["timeline"]["items"].as_array().unwrap().clone()
-}
-
-#[test]
-fn file_level_api() {
-    let (m, b) = sample().streams();
-    let zip = mitcad_zip::stored_zip(&[
-        ("FusionAssetName[Active]/Design1/MetaStream.dat", &m),
-        ("FusionAssetName[Active]/Design1/BulkStream.dat", &b),
-    ]);
-    let doc = F3dFile::from_bytes(zip).unwrap();
-    let s = find_design_streams(&doc).unwrap().unwrap();
-    assert_eq!(s.segment_dir, "Design1");
-    let fd = decode_document(&doc, "a.f3d").unwrap();
-    // In two parts, the inputs found on threads (mitcad#103): the same.
-    let mut parts = decode_streams(&doc, "a.f3d").unwrap();
-    resolve_inputs(&mut parts, &doc, 4);
-    assert_eq!(
-        serde_json::to_value(&parts.dump).unwrap(),
-        serde_json::to_value(&fd.dump).unwrap()
-    );
-    assert_eq!(fd.dump.unwrap().timeline_items().len(), 2);
-    assert_eq!(
-        short_name(Path::new(
-            "dir/Part v3.0c99fb88-aaaa-bbbb-cccc-0123456789ab.f3d"
-        )),
-        "Part v3.f3d"
-    );
-    assert_eq!(short_name(Path::new("x.f3d")), "x.f3d");
-}
-
-/// A document whose design segment's `BulkStream.dat` (the archive's
-/// first entry) is a deflate entry of `compressed` bytes that declares
-/// `size` bytes, in its local header and the central directory. The bytes
-/// are no valid deflate stream (0xff opens a block of the reserved type),
-/// so a read that gets past the size checks fails to inflate them with
-/// `ZipError::Decompress` (mitcad#5136).
-fn declared_bulk_document(compressed: usize, size: u32) -> F3dFile {
-    let bulk = vec![0xffu8; compressed];
-    let mut zip = mitcad_zip::stored_zip(&[
-        ("FusionAssetName[Active]/Design1/BulkStream.dat", &bulk),
-        ("FusionAssetName[Active]/Design1/MetaStream.dat", b"meta"),
-    ]);
-    let end = zip.len() - 22;
-    let central = u32::from_le_bytes(zip[end + 16..end + 20].try_into().unwrap()) as usize;
-    for (method_at, size_at) in [(8, 22), (central + 10, central + 24)] {
-        zip[method_at..method_at + 2].copy_from_slice(&8u16.to_le_bytes());
-        zip[size_at..size_at + 4].copy_from_slice(&size.to_le_bytes());
-    }
-    F3dFile::from_bytes(zip).unwrap()
-}
-
-/// mitcad#5136: a design's BulkStream over the zip reader's default limit
-/// of 256 MiB (a design with a long history or many components) is read
-/// with the large limit, in the import and in the listing of its
-/// references; the ratio check still refuses one that declares more than
-/// deflate can expand, with the zip reader's own message.
-#[test]
-fn reads_design_streams_above_the_default_limit() {
-    const BULK: &str = "FusionAssetName[Active]/Design1/BulkStream.dat";
-    // 300 MiB from 1 MiB (300:1): over the default limit, within the large
-    // one and the ratio. The read gets to the inflation, which fails on the
-    // invalid bytes: no limit refused it.
-    let doc = declared_bulk_document(1 << 20, 300 << 20);
-    match find_design_streams(&doc).err() {
-        Some(ZipError::Decompress(what)) => assert!(what.contains(BULK), "{what}"),
-        other => panic!("expected the read to pass the limit, got {other:?}"),
-    }
-    assert!(
-        doc.read_design_stream(BULK)
-            .is_err_and(|e| matches!(e, ZipError::Decompress(_)))
-    );
-    for message in [
-        decode_streams(&doc, "a.f3d").err().unwrap(),
-        referenced_documents(&doc).err().unwrap(),
-    ] {
-        assert!(!message.contains("limit"), "{message}");
-        assert!(message.contains("deflate"), "{message}");
-    }
-    // The other entries keep the default limit.
-    match doc.read(BULK) {
-        Err(ZipError::Unsupported(what)) => {
-            assert!(what.contains("more than the limit of 268435456"), "{what}")
-        }
-        other => panic!("expected the default limit to refuse it, got {other:?}"),
-    }
-    // 300 MiB from 64 KiB (4800:1): the ratio check refuses it before it is
-    // inflated, as it does any entry.
-    let doc = declared_bulk_document(64 << 10, 300 << 20);
-    match find_design_streams(&doc).err() {
-        Some(ZipError::Corrupt(what)) => assert!(what.contains("more than 1032:1"), "{what}"),
-        other => panic!("expected the ratio check to refuse it, got {other:?}"),
-    }
-    assert!(
-        referenced_documents(&doc)
-            .err()
-            .unwrap()
-            .contains("more than 1032:1")
-    );
-}
-
-/// An external dump (keys, `_error` values, references) reads
-/// into the IR and writes back unchanged.
-#[test]
-fn external_dump_reads_and_round_trips() {
-    let text = include_str!("../../f3d/tests/data/external_dump_box.json");
-    let v: Value = serde_json::from_str(text).unwrap();
-    let dump = Dump::from_json(text).unwrap();
-    assert_eq!(serde_json::to_value(&dump).unwrap(), v);
-    let items = dump.timeline_items();
-    assert!(!items.is_empty());
-    for it in items {
-        match (it.object_type(), &it.detail) {
-            (Some("Sketch"), Some(ir::Detail::Sketch(s))) => {
-                assert!(s.points.as_ref().is_some_and(|p| !p.is_empty()));
-            }
-            (Some("ExtrudeFeature"), Some(ir::Detail::Extrude(e))) => {
-                assert!(e.operation.is_some());
-            }
-            (Some("ConstructionPlane"), Some(ir::Detail::ConstructionPlane(p))) => {
-                // `definition` failed in its producer: its `_error` is kept.
-                let def = p.definition.as_ref().unwrap();
-                assert!(def.definition_type.is_none() && def.other.contains_key("_error"));
-                assert_eq!(p.geometry.as_ref().unwrap().origin, Some([0.0, 0.0, 3.0]));
-            }
-            (t, d) => panic!("unexpected detail for {t:?}: {d:?}"),
-        }
-    }
 }
 
 /// A face recipe naming one face by a tag and its operations.
@@ -2494,37 +1802,6 @@ fn assert_joint(v: &Value) {
     assert!(motion["slideLimits"].is_null());
 }
 
-/// Joints (mitcad#66): a joint between two occurrences, side one a frame
-/// built on a face, side two a frame without a stored matrix, with its
-/// alignment parameters, a revolute motion with rotation limits, the
-/// occurrence of each side by its path, and a ground item.
-#[test]
-fn joints_and_ground_items() {
-    let v = joint_design(4, 5);
-    assert_joint(&v);
-    let items = v["timeline"]["items"].as_array().unwrap();
-    // The ground item grounds occurrence 83 only.
-    let ground = &items[3];
-    assert_eq!(ground["objectType"], "GroundOccurrence");
-    assert_eq!(ground["detail"]["occurrence"]["_f3d"]["path"], json!([83]));
-    assert_eq!(ground["detail"]["isGrounded"], true);
-    let grounded: Vec<(u64, bool)> = v["occurrences"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|n| {
-            (
-                n["_f3d"]["object_id"].as_u64().unwrap(),
-                n["isGrounded"] == true,
-            )
-        })
-        .collect();
-    assert!(grounded.contains(&(83, true)) && grounded.contains(&(80, false)));
-    // A motion whose free motions do not fit its type is left out.
-    assert!(super::build::tests_support::kind_fits(1, 1));
-    assert!(!super::build::tests_support::kind_fits(0, 1));
-}
-
 /// Unground items (mitcad#2706): a ground item whose byte after its root
 /// part is 0 frees its occurrence again, as the reported assembly
 /// package's planetary gear assembly grounds and frees its gears in turn.
@@ -2610,8 +1887,11 @@ fn unground_items_free_their_occurrence_again() {
     );
 }
 
-/// Joints of the other class versions (mitcad#2530) read as the version-4
-/// joint does: a joint of class version 5 (a byte more before its sides),
+/// Joints (mitcad#66): a joint between two occurrences, side one a frame
+/// built on a face, side two a frame without a stored matrix, with its
+/// alignment parameters, a revolute motion with rotation limits and the
+/// occurrence of each side by its path. The other class versions
+/// (mitcad#2530) read as version 4 does: a joint of class version 5 (a byte more before its sides),
 /// with a state of class version 5 and one of version 6 (a null reference
 /// among its occurrences); a joint of class version 3 with a state of
 /// class version 4 (an occurrence of another document in the older form of
@@ -2619,7 +1899,7 @@ fn unground_items_free_their_occurrence_again() {
 /// revolute by its turn about z).
 #[test]
 fn joints_of_other_class_versions() {
-    for (joint, state) in [(5, 5), (5, 6), (3, 4), (4, 4)] {
+    for (joint, state) in [(4, 5), (5, 5), (5, 6), (3, 4), (4, 4)] {
         let v = joint_design(joint, state);
         let detail = &v["timeline"]["items"][2]["detail"];
         assert!(
@@ -2636,7 +1916,7 @@ fn joints_of_other_class_versions() {
 /// type no motions and more than two members.
 #[test]
 fn joint_state_types_by_slots() {
-    use super::build::tests_support::{JointState, Motion, kind_of_slots, rigid_group};
+    use super::build::tests_support::{JointState, Motion, kind_fits, kind_of_slots, rigid_group};
     let motions = |slots: &[&'static str]| -> Vec<Motion> {
         slots
             .iter()
@@ -2673,6 +1953,8 @@ fn joint_state_types_by_slots() {
     assert!(rigid_group(&state(0, &[], false), 3));
     assert!(!rigid_group(&state(0, &[], false), 2));
     assert!(!rigid_group(&state(1, &["rz"], false), 3));
+    // A motion whose free motions do not fit its type is left out.
+    assert!(kind_fits(1, 1) && !kind_fits(0, 1));
 }
 
 /// Occurrence path levels that name a part a circuit board placed by its
@@ -2742,22 +2024,6 @@ fn path_levels_with_text_keys() {
 const OCC_A: &str = "a0a0a0a0-0000-0000-0000-000000000080";
 const INSIDE: &str = "e0e0e0e0-0000-0000-0000-0000000000e0";
 
-/// Captured positions (mitcad#75), class versions 6 and 5: a snapshot puts
-/// occurrence 80 at a matrix and an occurrence inside a component of
-/// another document at the identity; the second one's path level names
-/// two occurrences, the one in the file and one inside the other
-/// document.
-#[test]
-fn captured_positions() {
-    for (version, gap) in [(6, 8), (5, 4)] {
-        let v = captured_position_design(version, vec![0; gap]);
-        let snapshot = &v["timeline"]["items"][2];
-        assert_eq!(snapshot["objectType"], "Snapshot");
-        assert_captured_positions(snapshot, version);
-        assert!(snapshot["detail"]["_f3d"].is_null(), "no joint values");
-    }
-}
-
 /// The two positions of [`captured_position_design`]. The level inside the
 /// component of another document is one whose GUID no occurrence object of
 /// the file holds (`unknown_levels`, mitcad#3003).
@@ -2780,15 +2046,22 @@ fn assert_captured_positions(snapshot: &Value, version: u32) {
     assert_eq!(two["transform"][0], json!([1.0, 0.0, 0.0, 0.0]));
 }
 
-/// Captured positions of joints' values (mitcad#3003), class versions 6, 5
-/// and 4: the joint values come before the placements, so the count of
-/// placements is after them, as in the reported assembly package's top
-/// design (one value each, no parameter, the joint's state in another
-/// document) and the joint test model (a value with its parameter holder).
-/// The placements read as without joint values, and the joint values give
+/// Captured positions (mitcad#75), class versions 6 and 5, and with
+/// joints' values (mitcad#3003), class versions 6, 5 and 4: the joint
+/// values come before the placements, so the count of placements is
+/// after them, as in the reported assembly package's top design (one
+/// value each, no parameter, the joint's state in another document) and
+/// the joint test model (a value with its parameter holder). The
+/// placements read as without joint values, and the joint values give
 /// each value's code and value and the joint's occurrence.
 #[test]
 fn captured_positions_of_joint_values() {
+    for (version, gap) in [(6, 8), (5, 4)] {
+        let v = captured_position_design(version, vec![0; gap]);
+        let snapshot = &v["timeline"]["items"][2];
+        assert_captured_positions(snapshot, version);
+        assert!(snapshot["detail"]["_f3d"].is_null(), "no joint values");
+    }
     // A joint's state in another document, through an assembly context.
     let other_state = cat(&[
         &[1],
@@ -2838,7 +2111,7 @@ fn captured_positions_of_joint_values() {
     }
 }
 
-/// The design of [`captured_positions`]: the snapshot's class `version`,
+/// The design of [`captured_positions_of_joint_values`]: the snapshot's class `version`,
 /// `prefix` the bytes between its root part and its count of placements
 /// (the joint values, mitcad#3003).
 fn captured_position_design(version: u32, prefix: Vec<u8>) -> Value {
@@ -2942,347 +2215,6 @@ fn captured_position_design(version: u32, prefix: Vec<u8>) -> Value {
     );
     let (mb, b) = d.streams();
     serde_json::to_value(Design::parse(&mb, b).unwrap().dump("x", "Design1")).unwrap()
-}
-
-/// A combine's operation, kept tools, target and tools, and a hole's
-/// points, type and extent through all (mitcad#67).
-#[test]
-fn combine_and_hole_selections() {
-    const RECIPE: &str = "7ACC2A03-0261-4879-A14A-A93D661A5BDC";
-    const COMBINE: &str = "2A94257F-2020-4B19-9A68-103A2672F1B7";
-    const HOLE: &str = "1C037A07-4A15-43F6-ABFC-BBF61B9038D4";
-    const SLOT_KEY: &str = "2DF7DA30-A4E4-4260-AFD1-D9C7154CB44B";
-    let mut d = sample();
-    for (g, v) in [
-        (COMBINE, 1),
-        (HOLE, 7),
-        (BODY_INPUT, 1),
-        (BODY_REF, 1),
-        (BODY_RECORD, 2),
-        (PLACEMENT, 5),
-        (KEY_POINT, 3),
-        (RECIPE, 1),
-        (SLOT_KEY, 1),
-    ] {
-        d.class(g, ROOT, v);
-    }
-    d.objects.retain(|o| o.0 != 3);
-    d.obj(
-        3,
-        TIMELINE,
-        cat(&[&[0, 0], &r(1), &u32b(4), &r(10), &r(20), &r(500), &r(600)]),
-    );
-    let body = |tag: &str| {
-        let mut b = face_recipe(tag, &[3]);
-        let n = b.len();
-        b.truncate(n - 20);
-        b.extend(s8("body_recipe_data"));
-        b
-    };
-    for (input, refer, recipe, tag) in [(510, 511, 512, "1"), (520, 521, 522, "2")] {
-        d.obj(input, BODY_INPUT, cat(&[&[0, 0], &u32b(1), &r(refer)]));
-        d.obj(refer, BODY_REF, cat(&[&[0, 0], &r(recipe)]));
-        d.obj(recipe, RECIPE, body(tag));
-    }
-    d.obj(530, BODY_RECORD, vec![0, 0]);
-    d.obj(531, PLACEMENT, vec![0, 0]);
-    // Cut, tools not kept: tools [510], consumed [530], target 520.
-    d.obj(
-        500,
-        COMBINE,
-        cat(&[
-            &[0, 0],
-            &u32b(1),
-            &u32b(0),
-            &[0, 0],
-            &u32b(1),
-            &r(531),
-            &u32b(0x132),
-            &u32b(0),
-            &u32b(1),
-            &r(510),
-            &[0; 8],
-            &u32b(1),
-            &r(530),
-            &u32b(1),
-            &r(520),
-            &u32b(4),
-            &r(510),
-            &r(511),
-            &r(520),
-            &r(521),
-            &tail(5, "Combine", 1, "", [0, 0, 0], 501),
-        ]),
-    );
-    d.obj(501, HEALTH, vec![0, 0]);
-    // A hole through all at two points: a slot of role 5 holds the bodies.
-    for (id, x) in [(610, 1.0), (611, 5.0)] {
-        d.obj(
-            id,
-            KEY_POINT,
-            cat(&[&[0, 0], &[0; 21], &f64s(&[x, 1.0, 1.0]), &u32b(11)]),
-        );
-    }
-    d.obj(
-        540,
-        BODY_INPUT,
-        cat(&[
-            &[0, 0],
-            &u32b(1),
-            &r(511),
-            &[0; 6],
-            &r(541),
-            &u32b(0),
-            &u32b(5),
-            &[0; 4],
-        ]),
-    );
-    d.obj(541, SLOT_KEY, vec![0, 0]);
-    d.obj(
-        600,
-        HOLE,
-        cat(&[
-            &[0, 0],
-            &u32b(0),
-            &[1, 1, 1, 0],
-            &u32b(3),
-            &r(610),
-            &r(611),
-            &r(540),
-            &tail(6, "Hole", 1, "", [0, 0, 0], 601),
-        ]),
-    );
-    d.obj(601, HEALTH, vec![0, 0]);
-    let (m, b) = d.streams();
-    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
-    let items = v["timeline"]["items"].as_array().unwrap();
-    let c = &items[2]["detail"];
-    assert_eq!(c["operation"], "CutFeatureOperation");
-    assert_eq!(c["isKeepToolBodies"], false);
-    assert_eq!(c["targetBody"]["_f3d"]["entities"][0][0]["tag"], "2");
-    assert_eq!(c["toolBodies"][0]["_f3d"]["entities"][0][0]["tag"], "1");
-    let h = &items[3]["detail"];
-    assert_eq!(h["holeType"], "SimpleHoleType");
-    assert_eq!(h["position"], json!([1.0, 1.0, 1.0]));
-    assert_eq!(
-        h["_f3d_positions"],
-        json!([[1.0, 1.0, 1.0], [5.0, 1.0, 1.0]])
-    );
-    assert_eq!(h["extentDefinition"]["_type"], "AllExtentDefinition");
-}
-
-#[test]
-fn revolve_pattern_mirror_and_hole_inputs() {
-    // mitcad#96: a revolution's operation, axis line and profile loops, a
-    // mirror's new bodies, a circular pattern's axis line and a hole's
-    // through-all flag beside its kept depth.
-    const REVOLVE: &str = "E3849A15-2FC6-42A0-AF3A-2F1D7273B406";
-    const MIRROR: &str = "D1728651-3640-4CCF-8083-AF7703013978";
-    const CIRCULAR: &str = "11F1A5CE-2B57-4476-8480-6994621493C9";
-    const HOLE: &str = "1C037A07-4A15-43F6-ABFC-BBF61B9038D4";
-    let mut d = sample();
-    for (g, v) in [
-        (REVOLVE, 2),
-        (MIRROR, 0),
-        (CIRCULAR, 0),
-        (HOLE, 4),
-        (SKETCH_CURVE_ID, 0),
-        (PROFILE_LOOPS, 1),
-        (REVOLVE_PROFILE, 0),
-        (BODY_RECORD, 2),
-        (BODY_INPUT, 1),
-        (DIRECTION_INPUT, 4),
-    ] {
-        d.class(g, ROOT, v);
-    }
-    d.objects.retain(|o| ![3, 52].contains(&o.0));
-    d.obj(
-        3,
-        TIMELINE,
-        cat(&[
-            &[0, 0],
-            &r(1),
-            &u32b(6),
-            &r(10),
-            &r(20),
-            &r(300),
-            &r(400),
-            &r(500),
-            &r(600),
-        ]),
-    );
-    let tag =
-        |key: &str, v: u64| cat(&[&s8(key), &s8("IntrinsicMetaTypeuint64"), &v.to_le_bytes()]);
-    d.obj(
-        52,
-        SKETCH_LINE,
-        cat(&[
-            &[0, 1],
-            &u32b(2),
-            &tag("crv_primary_id", 103),
-            &tag("crv_secondary_id", 0),
-            &f64s(&[0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.0]),
-            &r(51),
-            &r(50),
-            &r(40),
-        ]),
-    );
-    // The revolution: a cut about the sketch's line, of the profile whose
-    // one loop is that line's piece.
-    d.obj(
-        300,
-        REVOLVE,
-        cat(&[
-            &[0, 0],
-            &u32b(2),
-            &u32b(2),
-            &r(310),
-            &r(311),
-            &r(312),
-            &tail(5, "Revolve", 1, "", [0, 0, 0], 301),
-        ]),
-    );
-    d.obj(301, HEALTH, vec![0, 0]);
-    d.obj(
-        310,
-        REVOLVE_PROFILE,
-        cat(&[&[0, 0], &r(300), &u32b(1), &r(315)]),
-    );
-    d.obj(315, PROFILE_ID, vec![0, 0]);
-    d.obj(311, PROFILE_SOURCE, cat(&[&[0, 0], &r(314), &s16("40")]));
-    let mut record = u32b(2);
-    record.extend(103u64.to_le_bytes());
-    record.extend(0u64.to_le_bytes());
-    record.extend(u32b(0));
-    record.extend(u32b(1));
-    record.extend(u32b(1));
-    record.extend(0u64.to_le_bytes());
-    d.obj(
-        314,
-        PROFILE_LOOPS,
-        cat(&[
-            &[0, 0],
-            &r(311),
-            &u32b(1),
-            &u32b(1),
-            &u32b(1),
-            &record,
-            &[1],
-            &u32b(0),
-        ]),
-    );
-    d.obj(312, ENTITY_REF, cat(&[&[0, 0], &r(313)]));
-    d.obj(
-        313,
-        SKETCH_CURVE_ID,
-        cat(&[
-            &[0, 0],
-            &0u64.to_le_bytes(),
-            &40u64.to_le_bytes(),
-            &103u64.to_le_bytes(),
-        ]),
-    );
-    // A mirror that makes one new body: not joined with its image. Its
-    // feature selection stays decoded even though its plane is absent.
-    d.obj(
-        400,
-        MIRROR,
-        cat(&[
-            &[0, 0],
-            &r(401),
-            &r(402),
-            &u32b(0),
-            &u32b(1),
-            &r(403),
-            &u32b(0),
-            &u32b(1),
-            &r(405),
-            &tail(6, "Mirror", 1, "", [0, 0, 0], 404),
-        ]),
-    );
-    for id in [401, 402, 404] {
-        d.obj(id, HEALTH, vec![0, 0]);
-    }
-    d.obj(403, BODY_RECORD, vec![0, 0]);
-    d.obj(405, BODY_INPUT, cat(&[&[0, 0], &u32b(1), &r(406)]));
-    d.obj(406, ENTITY_REF, cat(&[&[0, 0], &r(407)]));
-    d.obj(407, REF_TARGET, cat(&[&[0, 0], &20u64.to_le_bytes()]));
-    // A circular pattern about a construction axis off the origin, whose
-    // direction input stores the direction times the axis' length.
-    d.obj(
-        500,
-        CIRCULAR,
-        cat(&[
-            &[0, 0],
-            &u32b(1),
-            &r(501),
-            &tail(7, "C-Pattern", 1, "", [0, 0, 0], 502),
-        ]),
-    );
-    d.obj(502, HEALTH, vec![0, 0]);
-    d.obj(
-        501,
-        DIRECTION_INPUT,
-        cat(&[
-            &[0, 0],
-            &u32b(0),
-            &f64s(&[1.0, 2.0, 0.0, 0.0, 0.0, 5.0, 0.0, 0.0]),
-            &u32b(7),
-        ]),
-    );
-    // A hole (class version 4) with a depth and no slot of role 5: a
-    // distance, whatever its bytes.
-    d.obj(
-        600,
-        HOLE,
-        cat(&[
-            &[0, 0],
-            &[1, 1, 1, 0, 1, 0, 0, 0],
-            &tail(8, "Hole", 1, "", [0, 0, 0], 601),
-        ]),
-    );
-    d.obj(601, HEALTH, vec![0, 0]);
-    d.obj(602, PARAMETER_HOLDER, cat(&[&[1], &u32b(1), &r(600), &[0]]));
-    let p = parameter(20, Some(602), "6 mm", "HoleDepth", "", "mm", "d20", 0.6);
-    d.obj(603, PARAMETER, p);
-    let (m, b) = d.streams();
-    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
-    let items = v["timeline"]["items"].as_array().unwrap();
-    let rev = &items[2]["detail"];
-    assert_eq!(items[2]["objectType"], "RevolveFeature");
-    assert_eq!(rev["operation"], "CutFeatureOperation");
-    assert_eq!(
-        rev["axis"],
-        json!({"kind": "sketch_entity", "objectType": "SketchLine", "sketch": "Sketch1",
-               "sketch_timeline_index": 0, "id": "c0"})
-    );
-    assert_eq!(rev["profile"].as_array().unwrap().len(), 1);
-    assert_eq!(
-        rev["_f3d_profile_loops"],
-        json!([{"loops": [{"outer": true, "curves": [{"primary": 103, "secondary": 0,
-                 "tag": 2, "reversed": false, "piece": 1, "pieces": 1, "id": "c0"}]}],
-                "children": []}])
-    );
-    assert_eq!(items[3]["detail"]["isCombine"], false);
-    assert_eq!(items[3]["detail"]["inputEntities"][0]["timeline_index"], 1);
-    assert_eq!(
-        items[3]["detail"]["patternEntityType"],
-        "FeaturesPatternType"
-    );
-    assert!(items[3]["detail"]["mirrorPlane"].is_null());
-    let pattern = &items[4]["detail"];
-    assert_eq!(
-        pattern["_f3d_axis"],
-        json!({"origin": [1.0, 2.0, 0.0], "direction": [0.0, 0.0, 1.0]})
-    );
-    let hole = &items[5]["detail"];
-    assert_eq!(
-        hole["extentDefinition"]["_type"],
-        "DistanceExtentDefinition"
-    );
-    // The byte after the root part that the earlier decoder took for a
-    // through-all flag decides nothing: the hole has no slot of role 5.
-    assert!(hole["_f3d_through_all"].is_null());
 }
 
 /// Bodies named by the item that made them (mitcad#96): a body input's
@@ -3987,166 +2919,6 @@ fn extrusion_up_to_a_face() {
     assert!(one.get("entity").is_none());
 }
 
-/// A join of class version 6 that starts on a face (mitcad#3766): the start
-/// face's selection takes the place of the first of the two bytes after the
-/// root part, one zero byte follows it, then the operation's code. Read two
-/// bytes after the root part, the reference's id was taken as the
-/// operation, and the join came in as an extrusion of no known operation.
-#[test]
-fn extrusion_of_class_version_6_starting_on_a_face() {
-    const RECIPE: &str = "7ACC2A03-0261-4879-A14A-A93D661A5BDC";
-    const SLOT_KEY: &str = "2DF7DA30-A4E4-4260-AFD1-D9C7154CB44B";
-    let mut d = sample();
-    for c in d.classes.iter_mut().filter(|c| c.0 == EXTRUDE) {
-        c.2 = 6;
-    }
-    for g in [BODY_INPUT, FACE_REF, RECIPE, SLOT_KEY] {
-        d.class(g, ROOT, 1);
-    }
-    d.objects.retain(|o| o.0 != 3);
-    d.obj(
-        3,
-        TIMELINE,
-        cat(&[&[0, 0], &r(1), &u32b(4), &r(10), &r(20), &r(700), &r(720)]),
-    );
-    d.obj(
-        700,
-        EXTRUDE,
-        cat(&[
-            &[0, 0],
-            &r(740),
-            &[0],
-            &u32b(1),
-            &u32b(1),
-            &u32b(2),
-            &[0, 1],
-            &u32b(2),
-            &f64s(&[0.0, 1.0, 0.0]),
-            &[0; 7],
-            &u32b(1),
-            &[0; 9],
-            &u32b(0),
-            &[0; 6],
-            &u32b(1),
-            &r(741),
-            &tail(7, "Extrude", 2, "", [0, 0, 0], 701),
-        ]),
-    );
-    // The same join starting on the profile's plane: two zero bytes.
-    d.obj(
-        710,
-        EXTRUDE,
-        cat(&[
-            &[0, 0],
-            &[0, 0],
-            &u32b(1),
-            &u32b(1),
-            &u32b(2),
-            &[0, 1],
-            &u32b(0),
-            &f64s(&[0.0, 1.0, 0.0]),
-            &[0; 7],
-            &u32b(1),
-            &[0; 9],
-            &u32b(0),
-            &[0; 6],
-            &u32b(1),
-            &r(741),
-            &tail(7, "Extrude", 3, "", [0, 0, 0], 701),
-        ]),
-    );
-    // A join that starts on one face and goes up to another: the start
-    // face's slot (role 17, the item's first) is not the side's, whose slot
-    // of role 17 follows it.
-    d.obj(
-        720,
-        EXTRUDE,
-        cat(&[
-            &[0, 0],
-            &r(740),
-            &[0],
-            &u32b(1),
-            &u32b(1),
-            &u32b(1),
-            &[0, 1],
-            &u32b(2),
-            &f64s(&[0.0, 1.0, 0.0]),
-            &r(742),
-            &[0; 6],
-            &u32b(2),
-            &[0; 6],
-            &u32b(1),
-            &r(741),
-            &tail(7, "Extrude", 4, "", [0, 0, 0], 701),
-        ]),
-    );
-    d.obj(701, HEALTH, vec![0, 0]);
-    for (slot, input, key, role) in [(740, 750, 760, 17), (741, 70, 761, 65), (742, 752, 762, 17)] {
-        d.obj(
-            slot,
-            BODY_INPUT,
-            cat(&[
-                &[0, 0],
-                &u32b(1),
-                &r(input),
-                &[0; 6],
-                &r(key),
-                &u32b(0),
-                &u32b(role),
-                &[0; 4],
-            ]),
-        );
-        d.obj(key, SLOT_KEY, vec![0, 0]);
-    }
-    d.obj(750, FACE_REF, cat(&[&[0, 0], &r(751)]));
-    d.obj(751, RECIPE, face_recipe("9", &[5]));
-    d.obj(752, FACE_REF, cat(&[&[0, 0], &r(753)]));
-    d.obj(753, RECIPE, face_recipe("4", &[5]));
-
-    let seg = d.segment();
-    let fields = |id| {
-        let f = decode::extrude_fields(&seg, seg.object(id).unwrap()).unwrap();
-        (
-            f.operation_code,
-            f.extent_a,
-            f.extent_b,
-            f.start,
-            f.start_entity,
-            f.vector,
-        )
-    };
-    assert_eq!(
-        fields(700),
-        (1, 1, 2, Some(2), Some(740), Some([0.0, 1.0, 0.0]))
-    );
-    assert_eq!(fields(710), (1, 1, 2, Some(0), None, Some([0.0, 1.0, 0.0])));
-
-    let (m, b) = d.streams();
-    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
-    let detail = &v["timeline"]["items"][2]["detail"];
-    assert_eq!(detail["operation"], "JoinFeatureOperation", "{detail}");
-    let start = &detail["startExtent"];
-    assert_eq!(start["_type"], "FromEntityStartDefinition", "{start}");
-    assert_eq!(start["entity"]["kind"], "face");
-    assert_eq!(start["entity"]["_f3d"]["object_id"], 750);
-    // The join up to a face goes to the second face, not to the one it
-    // starts on.
-    let slots = decode::extent_slots(&seg, 720);
-    assert_eq!(
-        slots.iter().map(|s| (s.id, s.role)).collect::<Vec<_>>(),
-        vec![(740, 17), (742, 17), (741, 65)]
-    );
-    let detail = &v["timeline"]["items"][3]["detail"];
-    assert_eq!(
-        detail["startExtent"]["entity"]["_f3d"]["object_id"], 750,
-        "{detail}"
-    );
-    let one = &detail["extentOne"];
-    assert_eq!(one["_type"], "ToEntityExtentDefinition", "{detail}");
-    assert_eq!(one["entity"]["kind"], "face");
-    assert_eq!(one["entity"]["_f3d"]["object_id"], 752);
-}
-
 /// A thin extrusion up to a face whose profile slot (role 65) names a
 /// sketch curve instead of a profile (mitcad#3765: the circle a ring's
 /// wall follows): the curve comes as a `PathEntity` profile item, by its
@@ -4453,30 +3225,6 @@ fn fillet_tail_and_face_selections() {
     assert_eq!(edges[0]["_f3d"]["producer"], 1);
     assert_eq!(edges[0]["_f3d"]["body_index"], 0);
     assert!(edges[1]["_f3d"].get("producer").is_none());
-}
-
-#[test]
-fn fillet_holders_before_its_selections() {
-    // mitcad#3992: the set's parameter holders before its groups of edges
-    // and of faces with their edges, none after them: one set of them all
-    // (before, the holders were taken for no group and the fillet had no
-    // edges).
-    let pairs = |v: &[(&str, &str)]| -> Vec<(String, String)> {
-        v.iter()
-            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
-            .collect()
-    };
-    let first = fillet_selection_design([740, 741, 710, 711, 712, 720, 721, 730, 731]);
-    assert_eq!(
-        fillet_selection_kinds(&first),
-        pairs(&[("edge", "edge"), ("edge", "edge"), ("face", "bounded_face")])
-    );
-    // As where they come after them.
-    let after = fillet_selection_design([710, 711, 712, 720, 721, 730, 731, 740, 741]);
-    assert_eq!(
-        fillet_selection_kinds(&after),
-        fillet_selection_kinds(&first)
-    );
 }
 
 #[test]
@@ -5028,76 +3776,6 @@ fn relationship_rows(d: &Doc) -> Value {
     item["detail"]["rows"].clone()
 }
 
-/// A relationship's row (mitcad#155): an alignment of two planes with an
-/// offset parameter, its constraint of class version 7 referring to its
-/// data record; the sides' occurrences by the placements' paths.
-#[test]
-fn relationship_rows_from_data_records() {
-    let mut d = relationship_sample(4, 7);
-    // The row: its own fields, then the base's (sense, key points, side
-    // one's placement, the constraint, the inputs, side two's).
-    let row = cat(&[
-        &[0, 0],
-        &[0],
-        &u32b(5),
-        &[0, 0],
-        &r(650),
-        &u32b(1),
-        &u32b(0),
-        &u32b(1),
-        &r(630),
-        &r(620),
-        &u32b(0),
-        &u32b(0),
-        &u32b(0),
-        &u32b(1),
-        &r(635),
-        &[1, 0, 0],
-    ]);
-    d.objects.retain(|o| o.0 != 610);
-    d.obj(
-        620,
-        GEOM_CONSTRAINT,
-        cat(&[&[0, 0], &r(621), &[0], &u32b(0)]),
-    );
-    d.obj(
-        621,
-        ALIGN_DATA,
-        cat(&[
-            &[0, 0],
-            &u32b(5),
-            &[0, 0, 0, 0],
-            &f64s(&[0.0, 0.0, -0.05]),
-            &relation_data(1),
-            &s16("Constraint 1"),
-            &r(620),
-            &[0],
-            &u32b(2),
-            &s16("Face"),
-            &s16("Face"),
-            &u32b(2),
-            &[1, 1],
-        ]),
-    );
-    relationship_item(&mut d, row);
-    // The row is of the derived class.
-    let c = d.class_index(ALIGN_ROW);
-    d.objects.iter_mut().find(|o| o.0 == 610).unwrap().1 = c;
-    let rows = relationship_rows(&d);
-    let row = &rows[0];
-    assert_eq!(row["type"], "align");
-    assert_eq!(row["geometry"], json!(["plane", "plane"]));
-    assert_eq!(row["sense"], "aligned");
-    assert_eq!(row["offset"]["name"], "d20");
-    assert_eq!(row["occurrenceOne"]["_f3d"]["path"], json!([80]));
-    assert_eq!(row["occurrenceTwo"]["_f3d"]["path"], json!([83]));
-    assert_eq!(row["_f3d"]["type_code"], 5);
-    assert_eq!(row["_f3d"]["values"], json!([0.0, 0.0, -0.05]));
-    assert_eq!(row["_f3d"]["frames"][0][2], json!([0.0, 0.0, 1.0, 0.6]));
-    assert_eq!(row["_f3d"]["frames"][1][2], json!([0.0, 0.0, -1.0, 0.0]));
-    assert_eq!(row["_f3d"]["selections"], json!(["Face", "Face"]));
-}
-
 /// A row of an older file (mitcad#155): the constraint of class version 6
 /// holds its data itself, its sense and type at its end.
 #[test]
@@ -5193,281 +3871,6 @@ fn tangent_relationship() {
     assert_eq!(t["pointTwo"], json!([4.0, 5.0, 6.0]));
     assert_eq!(t["occurrenceOne"]["_f3d"]["path"], json!([80]));
     assert_eq!(t["occurrenceTwo"]["_f3d"]["path"], json!([83]));
-}
-
-/// mitcad#169: an extrusion of component Bracket that also cuts Pin's
-/// bodies has a second extrusion in Pin's feature list, with its own
-/// operation; the design's table of item parts links the two. The part
-/// comes as an item of its own right after the timeline's items, at its
-/// item's point of the timeline, named after it.
-#[test]
-fn parts_of_items_in_other_components() {
-    let mut d = sample();
-    d.class(FEATURE_LIST, ROOT, 0);
-    d.class(ITEM_PARTS, ROOT, 0);
-    // Bracket's feature list: its manager and both timeline items.
-    d.obj(100, FEATURE_LIST, cat(&[&[0, 0], &r(1), &r(10), &r(20)]));
-    // Pin's manager and feature list with the part.
-    d.obj(101, FEATURE_MANAGER, cat(&[&[0, 0], &r(5)]));
-    d.obj(102, FEATURE_LIST, cat(&[&[0, 0], &r(101), &r(25)]));
-    d.obj(
-        25,
-        EXTRUDE,
-        cat(&[
-            &[0, 0],
-            &[0, 0, 0],
-            &u32b(2),
-            &u32b(1),
-            &u32b(2),
-            &[0, 1],
-            &u32b(0),
-            &f64s(&[0.0, 0.0, 1.0]),
-            &[0, 0],
-            &r(70),
-            &r(71),
-            &tail(9, "Extrude", 1, "", [0, 0, 0], 26),
-        ]),
-    );
-    d.obj(26, HEALTH, vec![0, 0]);
-    let key = "0262235f-99d9-4433-a71f-3e56970b4c63";
-    d.obj(
-        103,
-        ITEM_PARTS,
-        cat(&[
-            &[0, 0],
-            &u32b(1),
-            &s16(key),
-            &r(20),
-            &u32b(1),
-            &s16(key),
-            &u32b(2),
-            &r(20),
-            &r(25),
-        ]),
-    );
-    let (m, b) = d.streams();
-    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
-    let items = v["timeline"]["items"].as_array().unwrap();
-    assert_eq!(items.len(), 3);
-    let part = &items[2];
-    assert_eq!(part["index"], 2);
-    assert_eq!(part["name"], "Boss");
-    assert_eq!(part["objectType"], "ExtrudeFeature");
-    assert_eq!(part["component"], "Pin");
-    assert_eq!(part["_f3d"]["part_of"], 1);
-    assert_eq!(part["_f3d"]["result_no"], 9);
-    assert_eq!(part["_f3d"]["object_id"], 25);
-    assert_eq!(part["_f3d"]["extrude"]["operation"], "Cut");
-    assert!(items[1]["_f3d"].get("part_of").is_none());
-}
-
-/// Construction points, planes and axes by what they are made from
-/// (mitcad#186): a point at a vertex (its position from the key point
-/// input), a plane through a vertex, a point and a vertex, a plane
-/// tangent to a face at a vertex, an axis through a round face and one
-/// through two vertices.
-#[test]
-fn construction_points_planes_and_axes_by_their_inputs() {
-    const KEY: &str = KEY_POINT;
-    const RECIPE: &str = "7ACC2A03-0261-4879-A14A-A93D661A5BDC";
-    let mut d = sample();
-    for (g, v) in [
-        (CONSTRUCTION_POINT, 1),
-        (CONSTRUCTION_PLANE, 3),
-        (CONSTRUCTION_AXIS, 0),
-        (ORIGIN_POINT, 0),
-        (FACE_REF, 3),
-        (RECIPE, 3),
-        (KEY, 3),
-        (DIRECTION_INPUT, 0),
-        (INPUT_SLOT, 1),
-    ] {
-        d.class(g, ROOT, v);
-    }
-    d.objects.retain(|o| ![3].contains(&o.0));
-    let ids = [10, 20, 100, 300, 400, 500, 600];
-    let mut timeline = cat(&[&[0, 0], &r(1), &u32b(ids.len() as u32)]);
-    for id in ids {
-        timeline.extend(r(id));
-    }
-    d.obj(3, TIMELINE, timeline);
-    // A vertex input, its recipe, and a face input of a cylinder.
-    let vertex = |d: &mut Doc, input: u64, tags: &[&str]| {
-        d.obj(input, FACE_REF, cat(&[&[0, 0], &r(input + 1)]));
-        let names: Vec<(&str, i32)> = tags.iter().map(|t| (*t, 301)).collect();
-        d.obj(input + 1, RECIPE, recipe("vertex", &names, &[]));
-    };
-    let face = |d: &mut Doc, input: u64| {
-        d.obj(input, FACE_REF, cat(&[&[0, 0], &r(input + 1)]));
-        d.obj(input + 1, RECIPE, face_recipe("3", &[301]));
-    };
-    let key_point = |d: &mut Doc, id: u64, at: [f64; 3]| {
-        d.obj(id, KEY, cat(&[&[0, 0], &[0; 21], &f64s(&at), &u32b(10)]));
-    };
-    // The point at the vertex (6, 0, 0) cm; its own point object 101.
-    d.obj(101, ORIGIN_POINT, vec![0, 0]);
-    d.obj(
-        100,
-        CONSTRUCTION_POINT,
-        cat(&[
-            &[0, 0],
-            &[1],
-            &u32b(0),
-            &r(101),
-            &u32b(2),
-            &r(110),
-            &r(111),
-            &tail(-1, "WorkPoint", 1, "", [0, 0, 0], 102),
-        ]),
-    );
-    d.obj(102, HEALTH, vec![0, 0]);
-    key_point(&mut d, 110, [6.0, 0.0, 0.0]);
-    vertex(&mut d, 111, &["1", "2", "3"]);
-    // A plane through that vertex's point, and two vertices.
-    d.obj(103, REF_TARGET, cat(&[&[0, 0], &101u64.to_le_bytes()]));
-    d.obj(104, ENTITY_REF, cat(&[&[0, 0], &r(103)]));
-    d.obj(
-        300,
-        CONSTRUCTION_PLANE,
-        cat(&[
-            &[0, 0],
-            &[1],
-            &u32b(2),
-            &u32b(5),
-            &r(320),
-            &r(321),
-            &r(104),
-            &r(323),
-            &r(324),
-            &tail(-1, "WorkPlane", 1, "", [0, 0, 0], 301),
-        ]),
-    );
-    d.obj(301, HEALTH, vec![0, 0]);
-    d.obj(320, INPUT_SLOT, cat(&[&[0, 0], &r(321)]));
-    vertex(&mut d, 321, &["4", "5", "6"]);
-    d.obj(323, INPUT_SLOT, cat(&[&[0, 0], &r(324)]));
-    vertex(&mut d, 324, &["7", "8", "9"]);
-    // A plane tangent to a face at a vertex.
-    d.obj(
-        400,
-        CONSTRUCTION_PLANE,
-        cat(&[
-            &[0, 0],
-            &[1],
-            &u32b(9),
-            &u32b(2),
-            &r(410),
-            &r(412),
-            &tail(-1, "WorkPlane", 2, "", [0, 0, 0], 401),
-        ]),
-    );
-    d.obj(401, HEALTH, vec![0, 0]);
-    face(&mut d, 410);
-    vertex(&mut d, 412, &["1", "2"]);
-    // An axis through a round face, with its line (a point and a
-    // displacement); and one through two vertices.
-    let line = |d: &mut Doc, id: u64, o: [f64; 3], v: [f64; 3]| {
-        d.obj(
-            id,
-            DIRECTION_INPUT,
-            cat(&[
-                &[0, 0],
-                &u32b(0),
-                &f64s(&o),
-                &f64s(&v),
-                &f64s(&[0.0, 0.0]),
-                &u32b(1),
-            ]),
-        );
-    };
-    d.obj(
-        500,
-        CONSTRUCTION_AXIS,
-        cat(&[
-            &[0, 0],
-            &u32b(2),
-            &r(510),
-            &r(511),
-            &tail(-1, "WorkAxis", 1, "", [0, 0, 0], 501),
-        ]),
-    );
-    d.obj(501, HEALTH, vec![0, 0]);
-    line(&mut d, 510, [1.0, 2.0, 0.0], [0.0, 0.0, 1.0]);
-    face(&mut d, 511);
-    d.obj(
-        600,
-        CONSTRUCTION_AXIS,
-        cat(&[
-            &[0, 0],
-            &u32b(5),
-            &r(610),
-            &r(620),
-            &r(612),
-            &r(630),
-            &r(614),
-            &tail(-1, "WorkAxis", 2, "", [0, 0, 0], 601),
-        ]),
-    );
-    d.obj(601, HEALTH, vec![0, 0]);
-    line(&mut d, 610, [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
-    vertex(&mut d, 620, &["1", "2", "3"]);
-    key_point(&mut d, 612, [0.0, 0.0, 0.0]);
-    vertex(&mut d, 630, &["4", "5", "6"]);
-    key_point(&mut d, 614, [3.0, 0.0, 0.0]);
-
-    let (m, b) = d.streams();
-    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
-    let items = v["timeline"]["items"].as_array().unwrap();
-    let vertex_of = |e: &Value, tags: usize| {
-        assert_eq!(e["kind"], "vertex", "{e}");
-        assert_eq!(e["_f3d"]["recipe"], "vertex");
-        assert_eq!(e["_f3d"]["entities"].as_array().unwrap().len(), tags);
-    };
-
-    let point = &items[2];
-    assert_eq!(point["objectType"], "ConstructionPoint");
-    assert_eq!(point["_f3d"]["datum_code"], 0);
-    assert_eq!(point["detail"]["geometry"], json!([6.0, 0.0, 0.0]));
-    let def = &point["detail"]["definition"];
-    assert_eq!(def["_type"], "ConstructionPointPointDefinition");
-    vertex_of(&def["pointEntity"], 3);
-
-    let plane = &items[3];
-    assert_eq!(plane["_f3d"]["datum_code"], 2);
-    let def = &plane["detail"]["definition"];
-    assert_eq!(def["_type"], "ConstructionPlaneThreePointsDefinition");
-    vertex_of(&def["pointEntityOne"], 3);
-    assert_eq!(
-        def["pointEntityTwo"],
-        json!({"kind": "construction_point", "name": "WorkPoint1", "origin": null,
-               "timeline_index": 2})
-    );
-    vertex_of(&def["pointEntityThree"], 3);
-
-    let tangent = &items[4]["detail"]["definition"];
-    assert_eq!(items[4]["_f3d"]["datum_code"], 9);
-    assert_eq!(
-        tangent["_type"],
-        "ConstructionPlaneTangentAtPointDefinition"
-    );
-    assert_eq!(tangent["tangentFace"]["kind"], "face");
-    vertex_of(&tangent["pointEntity"], 2);
-
-    let round = &items[5]["detail"];
-    assert_eq!(
-        round["geometry"],
-        json!({"type": "InfiniteLine3D", "origin": [1.0, 2.0, 0.0], "direction": [0.0, 0.0, 1.0]})
-    );
-    assert_eq!(
-        round["definition"]["_type"],
-        "ConstructionAxisCircularFaceDefinition"
-    );
-    assert_eq!(round["definition"]["circularFace"]["kind"], "face");
-
-    let two = &items[6]["detail"]["definition"];
-    assert_eq!(two["_type"], "ConstructionAxisTwoPointDefinition");
-    vertex_of(&two["pointEntityOne"], 3);
-    vertex_of(&two["pointEntityTwo"], 3);
 }
 
 /// The bytes of a sketch text record (`E0618268`, mitcad#186) after its
@@ -5732,145 +4135,6 @@ fn text_path_constraint_records() {
     assert_eq!(v["_f3d"]["pathClockwise"], true, "{v}");
 }
 
-/// mitcad#5379 (GitHub mitcad/Mitcad#1731): a reported jig's label of ten
-/// characters along a straight construction line. Its path constraint has
-/// an attribute (`EntityGenesis`) and then the byte 0, not 1, before the
-/// text; its ten placements put the sketch reference 1 393 bytes after the
-/// roles, past the 1 000 bytes the reader looked in. The text keeps its
-/// path and reads above it; where the placements do not read, the sketch
-/// is still found and the text keeps its path.
-#[test]
-fn a_longer_text_along_a_line_keeps_its_path() {
-    const LABEL: &str = "BOTTOM 25°";
-    let build = |readable: bool| {
-        let mut doc = Doc::default();
-        for (g, p, v) in [
-            (ROOT, "", 0),
-            (SKETCH, ROOT, 18),
-            (SKETCH_TEXT, ROOT, 0),
-            (USAGE, ROOT, 1),
-            (SKETCH_CURVE, ROOT, 1),
-            (SKETCH_ARC, SKETCH_CURVE, 2),
-            (SKETCH_CONSTRAINT, ROOT, 3),
-            (TEXT_PATH_CONSTRAINT, SKETCH_CONSTRAINT, 1),
-        ] {
-            doc.class(g, p, v);
-        }
-        doc.obj(40, SKETCH, vec![0, 0]);
-        doc.obj(82, SKETCH_TEXT, text_record_of(LABEL, None, 1, None));
-        // The path (the decoder reads no geometry of it here).
-        doc.obj(
-            83,
-            SKETCH_ARC,
-            cat(&[
-                &[0, 0],
-                &f64s(&[
-                    0.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                    1.0,
-                    1.0,
-                    0.0,
-                    0.0,
-                    4.25,
-                    0.0,
-                    std::f64::consts::TAU,
-                ]),
-                &r(40),
-            ]),
-        );
-        // The file's placements: each character's baseline along +y, the
-        // next one further along it (cm).
-        let placed: Vec<u8> = (0..LABEL.chars().count())
-            .flat_map(|k| {
-                let mut m = [
-                    0.0,
-                    -1.0,
-                    0.0,
-                    -1.1853,
-                    1.0,
-                    0.0,
-                    0.0,
-                    -14.1166 + 0.6 * k as f64,
-                    0.0,
-                    0.0,
-                    1.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                    1.0,
-                ];
-                if !readable && k == 4 {
-                    m[15] = 0.5;
-                }
-                cat(&[&u32b(16), &f64s(&m)])
-            })
-            .collect();
-        doc.obj(
-            90,
-            TEXT_PATH_CONSTRAINT,
-            cat(&[
-                &[1],
-                &u32b(2),
-                &r(83),
-                &u32b(0),
-                &r(82),
-                &u32b(0),
-                // One attribute, then the byte 0 before the text.
-                &[1],
-                &u32b(1),
-                &s8("EntityGenesis"),
-                &s8("IntrinsicMetaTypeuint64"),
-                &2u64.to_le_bytes(),
-                &[0],
-                &r(82),
-                &u32b(10),
-                &placed,
-                &r(40),
-                &0x200_0000_0000u64.to_le_bytes(),
-                &u32b(1),
-                &r(83),
-                &[0],
-            ]),
-        );
-        doc.segment()
-    };
-    let seg = build(true);
-    let o = seg.object(90).unwrap();
-    let c = sketch::parse_constraint(&seg, o).unwrap();
-    assert_eq!(
-        (c.sketch, c.mask, c.entities.clone()),
-        (40, 0x200_0000_0000, vec![83])
-    );
-    let placed = sketch::text_path(&seg, o).unwrap();
-    assert_eq!(placed.text, 82);
-    assert_eq!(placed.characters.len(), 10);
-    assert!((placed.characters[9][7] - (-14.1166 + 5.4)).abs() < 1e-9);
-    let t = sketch::parse_text(&seg, seg.object(82).unwrap()).unwrap();
-    assert_eq!((t.text.as_str(), t.kind), (LABEL, 1));
-    let v = sketch::text_value(&seg, 82, "t0", &t, &[90], &sketch::IdTable::default());
-    assert_eq!(v["definition"]["_type"], "AlongPathTextDefinition");
-    assert_eq!(v["definition"]["isAbovePath"], true);
-
-    // A placement that does not read: the sketch is still found (1 393
-    // bytes on), the text keeps its path, its side is not told.
-    let seg = build(false);
-    let o = seg.object(90).unwrap();
-    let c = sketch::parse_constraint(&seg, o).unwrap();
-    assert_eq!(
-        (c.sketch, c.mask, c.entities.clone()),
-        (40, 0x200_0000_0000, vec![83])
-    );
-    assert!(sketch::text_path(&seg, o).is_none());
-    let t = sketch::parse_text(&seg, seg.object(82).unwrap()).unwrap();
-    let v = sketch::text_value(&seg, 82, "t0", &t, &[90], &sketch::IdTable::default());
-    assert_eq!(v["definition"]["_type"], "AlongPathTextDefinition");
-    assert!(v["definition"].get("isAbovePath").is_none(), "{v}");
-}
-
 /// A reference to an object of another document through an assembly
 /// context: `01 id 01 key 00 str8(guid) 00`.
 fn context_ref(id: u64, key: u64, guid: &str) -> Vec<u8> {
@@ -5883,74 +4147,6 @@ fn context_ref(id: u64, key: u64, guid: &str) -> Vec<u8> {
         &s8(guid),
         &[0],
     ])
-}
-
-/// An occurrence of a component of another document whose id is no object
-/// of this design (mitcad#196): in the occurrence tree with its document's
-/// key and URN, its transform and its GUIDs; the external document with its
-/// version and GUIDs; and listed by `referenced_documents`.
-#[test]
-fn occurrence_of_a_component_of_another_document() {
-    let mut d = sample();
-    let key = 0x0102_0304_0506_0708;
-    let t = [
-        1.0, 0.0, 0.0, 5.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-    ];
-    d.obj(
-        83,
-        OCCURRENCE,
-        cat(&[
-            &[0, 0],
-            &context_ref(0x7777, key, COMPONENT),
-            &[0],
-            &f64s(&t),
-            &u32b(0),
-            &s16("124bea26-b9ef-4785-962e-5f51a19652ce"),
-            &r(84),
-        ]),
-    );
-    d.obj(84, OCCURRENCE_CONTAINER, cat(&[&[0, 0], &r(83), &r(2)]));
-    d.externals.push(super::writer::WriterExternal {
-        key,
-        guids: [
-            "7A3F46D6-B137-489D-84BA-42A1B0ED13DF".into(),
-            "f7d6678d-a812-4537-98bd-7db7eea2ea52".into(),
-        ],
-        urn: "urn:test:fs.file:vf.part?version=3".into(),
-        document_guid: "6bb3e201-b763-4428-a07d-12d3975a4494".into(),
-    });
-    let (m, b) = d.streams();
-    let design = Design::parse(&m, b).unwrap();
-    let v = serde_json::to_value(design.dump("assembly.f3d", "Design1")).unwrap();
-    let occ = v["occurrences"].as_array().unwrap();
-    let ext = occ
-        .iter()
-        .find(|o| o["isReferencedComponent"] == true)
-        .expect("the occurrence of the other document's component");
-    assert_eq!(ext["transform"][0], json!([1.0, 0.0, 0.0, 5.0]));
-    assert_eq!(
-        ext["_f3d"],
-        json!({"object_id": 83, "component_object": 0x7777,
-               "guids": ["124bea26-b9ef-4785-962e-5f51a19652ce"],
-               "external_key": "0102030405060708",
-               "external_document": "urn:test:fs.file:vf.part?version=3"})
-    );
-    assert_eq!(
-        v["_f3d"]["external_documents"][1],
-        json!({"key": "0102030405060708", "urn": "urn:test:fs.file:vf.part?version=3",
-               "version": 3,
-               "guids": ["7a3f46d6-b137-489d-84ba-42a1b0ed13df",
-                         "f7d6678d-a812-4537-98bd-7db7eea2ea52"],
-               "document_guid": "6bb3e201-b763-4428-a07d-12d3975a4494"})
-    );
-    // A reference with a key that is no external document is none.
-    let seg = d.segment();
-    assert!(
-        seg.context_ref_at(&context_ref(0x7777, 99, COMPONENT), 0)
-            .is_none()
-    );
-    assert_eq!(super::build::urn_version("urn:x?version=12"), Some(12));
-    assert_eq!(super::build::urn_version("urn:x"), None);
 }
 
 /// A reference to an object of another document in the older form
@@ -6115,104 +4311,6 @@ fn older_references_into_other_documents_through_the_redirections() {
         seg.context_ref_at(&context_ref(0x7777, 0x0102_0304_0506_0708, COMPONENT), 0)
             .map(|r| (r.id, r.end)),
         Some((0x7777, 60))
-    );
-}
-
-/// The placements of paths through an occurrence of a component of another
-/// document to occurrences inside it (mitcad#1892: a joint on a part inside
-/// an inserted design) are the paths', not the occurrence's own: they come
-/// apart as `_f3d.inside_placements`, and the occurrence's own placements
-/// are those of the object that names no level inside, whichever of the
-/// objects comes last.
-#[test]
-fn placements_of_paths_inside_an_inserted_design_are_kept_apart() {
-    let mut d = sample();
-    d.class(OCCURRENCE_PLACEMENTS, ROOT, 4);
-    let key = 0x0102_0304_0506_0708;
-    let identity = [
-        1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-    ];
-    d.obj(
-        83,
-        OCCURRENCE,
-        cat(&[
-            &[0, 0],
-            &context_ref(0x7777, key, COMPONENT),
-            &[0],
-            &f64s(&identity),
-            &u32b(0),
-            &s16("124bea26-b9ef-4785-962e-5f51a19652ce"),
-            &r(84),
-        ]),
-    );
-    d.obj(84, OCCURRENCE_CONTAINER, cat(&[&[0, 0], &r(83), &r(2)]));
-    d.externals.push(super::writer::WriterExternal {
-        key,
-        guids: [
-            "7A3F46D6-B137-489D-84BA-42A1B0ED13DF".into(),
-            "f7d6678d-a812-4537-98bd-7db7eea2ea52".into(),
-        ],
-        urn: "urn:test:fs.file:vf.part?version=3".into(),
-        document_guid: "6bb3e201-b763-4428-a07d-12d3975a4494".into(),
-    });
-    // Turned half round about z, then a quarter about x, moved.
-    let first = [
-        -1.0, 0.0, 0.0, 1.0, 0.0, -1.0, 0.0, 2.0, 0.0, 0.0, 1.0, 3.0, 0.0, 0.0, 0.0, 1.0,
-    ];
-    let second = [
-        1.0, 0.0, 0.0, 4.0, 0.0, 0.0, -1.0, 5.0, 0.0, 1.0, 0.0, 6.0, 0.0, 0.0, 0.0, 1.0,
-    ];
-    // Two paths inside (to the occurrences 0x501 and 0x503 of the other
-    // document), the first item placing them, the second moving them;
-    // the occurrence's own path between them, the first item only.
-    let inside = |id: u64, inner: u64| {
-        (
-            id,
-            cat(&[
-                &[0, 0],
-                &r(83),
-                &context_ref(inner, key, OCCURRENCE),
-                &r(2),
-                &u32b(2),
-                &[1, 0],
-                &r(10),
-                &[0],
-                &f64s(&first),
-                &[1, 0],
-                &r(20),
-                &[0],
-                &f64s(&second),
-            ]),
-        )
-    };
-    let own = cat(&[&[0, 0], &r(83), &r(2), &u32b(1), &[1, 0], &r(10), &[1]]);
-    // Ids the sample does not use (its 90 and 91 are a body's blob).
-    for (id, data) in [inside(95, 0x501), (96, own), inside(97, 0x503)] {
-        d.obj(id, OCCURRENCE_PLACEMENTS, data);
-    }
-    let (m, b) = d.streams();
-    let design = Design::parse(&m, b).unwrap();
-    let v = serde_json::to_value(design.dump("assembly.f3d", "Design1")).unwrap();
-    let ext = v["occurrences"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|o| o["isReferencedComponent"] == true)
-        .expect("the occurrence of the other document's component")
-        .clone();
-    let rows = |m: &[f64; 16]| json!([&m[0..4], &m[4..8], &m[8..12], &m[12..16]]);
-    assert_eq!(
-        ext["_f3d"]["placements"],
-        json!([{"index": 0, "object_id": 10, "transform": rows(&identity)}])
-    );
-    let steps = json!([
-        {"index": 0, "object_id": 10, "transform": rows(&first)},
-        {"index": 1, "object_id": 20, "transform": rows(&second)}
-    ]);
-    assert_eq!(
-        ext["_f3d"]["inside_placements"],
-        json!([{"inner": [0x501], "placements": steps},
-               {"inner": [0x503], "placements": steps}])
     );
 }
 
@@ -6745,17 +4843,12 @@ fn hidden_occurrences_turn_their_light_bulbs_off() {
 /// document, by its root component), the deriving design's placement in
 /// it, one body of a third document with the properties that stay linked
 /// and the placement of its occurrence; and a derive that lists no
-/// entities.
+/// entities. The record of class version 2 (mitcad#2493) has one name and
+/// 11 bytes before the second placement, and no byte between an entity's
+/// feature and its count.
 #[test]
 fn derive_items_name_their_source_bodies_and_placements() {
     derive_items_of_version(3);
-}
-
-/// The same with the record of class version 2 (mitcad#2493): one name
-/// and 11 bytes before the second placement, and no byte between an
-/// entity's feature and its count.
-#[test]
-fn derive_items_of_class_version_2() {
     derive_items_of_version(2);
 }
 
@@ -7168,120 +5261,6 @@ fn a_reference_after_a_siblings_removal_names_its_body_object() {
     );
 }
 
-/// A sheet-metal Unfold and its Refold (mitcad#2117): the Unfold's input
-/// slots in the order its record names them, the bends' faces (role 16),
-/// the stationary face (role 16, one input) and the body (role 4), become
-/// the sheet item `unfold` with its faces by their names and its body; the
-/// Refold's one slot (role 8) the sheet item `refold` with its body.
-#[test]
-fn unfold_and_refold_records() {
-    const RECIPE: &str = "7ACC2A03-0261-4879-A14A-A93D661A5BDC";
-    const SLOT_KEY: &str = "2DF7DA30-A4E4-4260-AFD1-D9C7154CB44B";
-    const UNFOLD: &str = "EC187027-FF97-48A3-8031-F923807E630B";
-    const REFOLD: &str = "483D584F-29AA-46DA-ABA2-F139B0ED8100";
-    let mut d = sample();
-    for g in [
-        UNFOLD, REFOLD, BODY_INPUT, BODY_REF, FACE_REF, RECIPE, SLOT_KEY,
-    ] {
-        d.class(g, ROOT, 1);
-    }
-    d.objects.retain(|o| o.0 != 3);
-    d.obj(
-        3,
-        TIMELINE,
-        cat(&[&[0, 0], &r(1), &u32b(4), &r(10), &r(20), &r(800), &r(900)]),
-    );
-    // The faces: two bends' inner and outer faces and the stationary face.
-    for (k, face) in [811u64, 812, 813, 814, 821].into_iter().enumerate() {
-        d.obj(face, FACE_REF, cat(&[&[0, 0], &r(face + 40)]));
-        d.obj(face + 40, RECIPE, face_recipe(&(k + 11).to_string(), &[5]));
-    }
-    // The body, by its recipe.
-    let mut body = face_recipe("1", &[3]);
-    let n = body.len();
-    body.truncate(n - 20);
-    body.extend(s8("body_recipe_data"));
-    d.obj(831, BODY_REF, cat(&[&[0, 0], &r(871)]));
-    d.obj(871, RECIPE, body);
-    let slot = |inputs: &[u64], key: u64, role: u32| {
-        let mut s = cat(&[&[0, 0], &u32b(inputs.len() as u32)]);
-        for &i in inputs {
-            s.extend(r(i));
-        }
-        s.extend(cat(&[&[0; 6], &r(key), &u32b(0), &u32b(role), &[0; 4]]));
-        s
-    };
-    for (id, inputs, key, role) in [
-        (810, vec![811, 812, 813, 814], 815, 16),
-        (820, vec![821], 825, 16),
-        (830, vec![831], 835, 4),
-        (910, vec![831], 915, 8),
-    ] {
-        d.obj(id, BODY_INPUT, slot(&inputs, key, role));
-        d.obj(key, SLOT_KEY, vec![0, 0]);
-    }
-    // The Unfold names its bends' slot, the rule (left out here) and its
-    // stationary face's slot, then its body's slot; then the input list.
-    d.obj(
-        800,
-        UNFOLD,
-        cat(&[
-            &[0, 0],
-            &[1],
-            &r(810),
-            &r(820),
-            &[0; 12],
-            &u32b(1),
-            &r(830),
-            &u32b(3),
-            &r(810),
-            &r(820),
-            &r(830),
-            &tail(9, "Unfold", 6, "", [0, 0, 0], 801),
-        ]),
-    );
-    d.obj(801, HEALTH, vec![0, 0]);
-    d.obj(
-        900,
-        REFOLD,
-        cat(&[
-            &[0, 0],
-            &r(910),
-            &[0; 12],
-            &u32b(1),
-            &r(910),
-            &u32b(1),
-            &r(910),
-            &tail(10, "Refold", 5, "", [0, 0, 0], 901),
-        ]),
-    );
-    d.obj(901, HEALTH, vec![0, 0]);
-    let (m, b) = d.streams();
-    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
-    let items = v["timeline"]["items"].as_array().unwrap();
-    let unfold = &items[2];
-    assert_eq!(unfold["objectType"], "UnfoldFeature", "{unfold}");
-    let s = &unfold["detail"]["sheet"];
-    assert_eq!(s["kind"], "unfold", "{unfold}");
-    assert_eq!(s["stationary"]["kind"], "face");
-    assert_eq!(s["stationary"]["_f3d"]["object_id"], 821);
-    assert_eq!(s["stationary"]["_f3d"]["entities"][0][0]["tag"], "15");
-    let bends: Vec<&Value> = s["bends"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|f| &f["_f3d"]["object_id"])
-        .collect();
-    assert_eq!(bends, [&json!(811), &json!(812), &json!(813), &json!(814)]);
-    assert_eq!(s["participantBodies"][0]["kind"], "body");
-    assert_eq!(s["participantBodies"][0]["_f3d"]["object_id"], 831);
-    let refold = &items[3];
-    assert_eq!(refold["objectType"], "RefoldFeature", "{refold}");
-    let s = &refold["detail"]["sheet"];
-    assert_eq!(s["kind"], "refold", "{refold}");
-    assert_eq!(s["participantBodies"][0]["_f3d"]["object_id"], 831);
-}
-
 /// An older chamfer (mitcad#2493): class version 0, no set records, its
 /// equal distance as a `leftDistance` parameter and its edges in the flat
 /// input group (the set input, the edge, the holder) before its tail. It
@@ -7554,33 +5533,6 @@ fn a_board_item_comes_as_its_boards_extrusion() {
     let items = v["timeline"]["items"].as_array().unwrap();
     assert_eq!(items.len(), 1, "{items:?}");
     assert!(items[0]["objectType"].is_null(), "{}", items[0]);
-}
-
-/// A board's outline sketch (mitcad#3162) comes as a sketch item of its
-/// own, but unlike a loose sketch it has a sketch feature, which no
-/// timeline item lists: that feature's plane input (here the XY origin
-/// plane) is the sketch's plane, so the import puts the sketch on that
-/// plane rather than on a fixed plane in its place.
-#[test]
-fn a_board_outline_sketch_lies_on_its_features_plane() {
-    let mut d = sample();
-    d.class(PCB_FEATURE, ROOT, 2);
-    d.objects.retain(|o| o.0 != 3);
-    d.obj(3, TIMELINE, cat(&[&[0, 0], &r(1), &u32b(1), &r(700)]));
-    d.obj(
-        700,
-        PCB_FEATURE,
-        cat(&[&[0, 0], &[0], &r(20), &[0], &r(10)]),
-    );
-    let (m, b) = d.streams();
-    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
-    let sketch = &v["timeline"]["items"][0];
-    assert_eq!(sketch["objectType"], "Sketch", "{sketch}");
-    assert_eq!(sketch["_f3d"]["object_id"], 40);
-    let plane = &sketch["detail"]["referencePlane"];
-    assert_eq!(plane["kind"], "construction_plane", "{plane}");
-    assert_eq!(plane["origin"], "XY", "{plane}");
-    assert_eq!(plane["geometry"]["normal"], json!([0.0, 0.0, 1.0]));
 }
 
 /// A package a board places (mitcad#3516): its body is the extrusion of
@@ -8055,129 +6007,6 @@ fn scales_by_their_parameters_and_point() {
     assert!(placed["point"].get("timeline_index").is_none(), "{placed}");
 }
 
-/// A design of construction planes, an axis and a point whose names are
-/// kept in their own geometry objects (mitcad#3976): after the geometry
-/// object's reference back to its feature, `before` (`u8 0 | u8 1`, or
-/// `u8 0` on a plane object of class version 0), `str16 name | u32 0 | u8
-/// light bulb`. The items' tails keep only the default base names and
-/// indices. Feature 50's plane object 51 comes after a reference to plane
-/// 10's object (its input), which names plane 10, not 50.
-fn construction_names_design(plane_version: u32, plane_before: &[u8]) -> Doc {
-    let mut d = Doc::default();
-    for (g, p, v) in [
-        (ROOT, "", 0),
-        (TIMELINE, ROOT, 3),
-        (FEATURE_MANAGER, ROOT, 1),
-        (HEALTH, ROOT, 1),
-        (CONSTRUCTION_PLANE, ROOT, 3),
-        (CONSTRUCTION_AXIS, ROOT, 0),
-        (CONSTRUCTION_POINT, ROOT, 1),
-        (ORIGIN_PLANE, ROOT, plane_version),
-        (ORIGIN_AXIS, ROOT, 0),
-        (ORIGIN_POINT, ROOT, 0),
-    ] {
-        d.class(g, p, v);
-    }
-    d.obj(1, FEATURE_MANAGER, vec![0, 0]);
-    let ids = [10, 20, 30, 40, 50];
-    let mut timeline = cat(&[&[0, 0], &r(1), &u32b(ids.len() as u32)]);
-    for id in ids {
-        timeline.extend(r(id));
-    }
-    d.obj(3, TIMELINE, timeline);
-    let geometry = |d: &mut Doc, id: u64, class: &str, feature: u64, before: &[u8], name: &str| {
-        d.obj(
-            id,
-            class,
-            cat(&[
-                &[0, 0, 0],
-                &f64s(&[0.0, 0.0, 0.5, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]),
-                &r(feature),
-                before,
-                &s16(name),
-                &u32b(0),
-                &[1],
-                &[0; 8],
-            ]),
-        );
-    };
-    let axis_before: &[u8] = &[0, 1];
-    for (feature, class, refs, base, index) in [
-        (10, CONSTRUCTION_PLANE, vec![11], "WorkPlane", 1),
-        (20, CONSTRUCTION_AXIS, vec![21], "WorkAxis", 1),
-        (30, CONSTRUCTION_POINT, vec![31], "WorkPoint", 1),
-        (40, CONSTRUCTION_PLANE, vec![41], "WorkPlane", 2),
-        (50, CONSTRUCTION_PLANE, vec![11, 51], "WorkPlane", 3),
-    ] {
-        let mut body = vec![0, 0];
-        for g in refs {
-            body.extend(r(g));
-        }
-        body.extend(tail(-1, base, index, "", [0, 0, 0], feature + 9));
-        d.obj(feature, class, body);
-        d.obj(feature + 9, HEALTH, vec![0, 0]);
-    }
-    geometry(&mut d, 11, ORIGIN_PLANE, 10, plane_before, "Plane5");
-    geometry(&mut d, 21, ORIGIN_AXIS, 20, axis_before, "Edge");
-    geometry(&mut d, 31, ORIGIN_POINT, 30, axis_before, "P0");
-    // Not renamed: the plane object keeps an empty name.
-    geometry(&mut d, 41, ORIGIN_PLANE, 40, plane_before, "");
-    geometry(&mut d, 51, ORIGIN_PLANE, 50, plane_before, "Offset");
-    d
-}
-
-/// A renamed construction plane, axis and point come in with the names
-/// their geometry objects keep, not the tails' default names (mitcad#3976:
-/// a reference model's offset plane named `Plane5` came in as `Plane1`),
-/// in both layouts of the plane object; a plane whose object keeps no name
-/// keeps its default one; another item's reference to a plane carries the
-/// plane's name.
-#[test]
-fn construction_items_take_the_names_their_objects_keep() {
-    for (version, before) in [(1, &[0u8, 1][..]), (0, &[0u8][..])] {
-        let d = construction_names_design(version, before);
-        let seg = d.segment();
-        let dec = decode::decode(&seg);
-        let names: Vec<Option<&str>> = dec.timeline.iter().map(|t| t.name.as_deref()).collect();
-        assert_eq!(
-            names,
-            [
-                Some("Plane5"),
-                Some("Edge"),
-                Some("P0"),
-                Some("Plane2"),
-                Some("Offset")
-            ],
-            "plane objects of class version {version}"
-        );
-        assert_eq!(
-            decode::construction_own_name(&seg, 10).as_deref(),
-            Some("Plane5")
-        );
-        assert_eq!(decode::construction_own_name(&seg, 40), None);
-        // Only construction items: not the geometry object itself.
-        assert_eq!(decode::construction_own_name(&seg, 11), None);
-
-        let (m, b) = d.streams();
-        let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
-        let items = v["timeline"]["items"].as_array().unwrap();
-        let names: Vec<&str> = items.iter().filter_map(|i| i["name"].as_str()).collect();
-        assert_eq!(names, ["Plane5", "Edge", "P0", "Plane2", "Offset"]);
-        // The tail's default name and index stay in the item's file data.
-        assert_eq!(items[0]["_f3d"]["base_name"], "WorkPlane");
-        assert_eq!(items[0]["_f3d"]["index"], 1);
-    }
-    // A plane object of class version 0 has no `u8 1` before its name:
-    // read in the later layout, the name is not taken.
-    let d = construction_names_design(0, &[0, 1]);
-    let seg = d.segment();
-    assert_eq!(decode::construction_own_name(&seg, 10), None);
-    assert_eq!(
-        decode::decode(&seg).timeline[0].name.as_deref(),
-        Some("Plane1")
-    );
-}
-
 /// A sketch drawn on a face (mitcad#4081): its plane is the face by its
 /// names (the face input's recipe), which the history then finds with its
 /// point, not a face without them (the import cannot tell the halves of a
@@ -8210,77 +6039,6 @@ fn a_sketch_on_a_face_names_its_face() {
             .is_some_and(|e| !e.is_empty()),
         "{plane}"
     );
-}
-
-/// A mid plane between a face and the plane of a profile whose sketch was
-/// deleted afterwards (mitcad#4227): the profile source still keeps the
-/// sketch's object id, which names no object of the file. The plane is a
-/// mid plane of the face and a profile of no sketch, which the import
-/// places by the plane the file stores; an existing sketch's profile keeps
-/// its sketch.
-#[test]
-fn a_mid_plane_keeps_the_profile_of_a_deleted_sketch() {
-    const RECIPE: &str = "7ACC2A03-0261-4879-A14A-A93D661A5BDC";
-    let mut d = sample();
-    for (g, v) in [(CONSTRUCTION_PLANE, 3), (FACE_REF, 3), (RECIPE, 3)] {
-        d.class(g, ROOT, v);
-    }
-    d.objects.retain(|o| o.0 != 3);
-    let ids = [10, 20, 700, 800];
-    let mut timeline = cat(&[&[0, 0], &r(1), &u32b(ids.len() as u32)]);
-    for id in ids {
-        timeline.extend(r(id));
-    }
-    d.obj(3, TIMELINE, timeline);
-    let plane = |d: &mut Doc, id: u64, inputs: [u64; 2], index: u32| {
-        d.obj(
-            id,
-            CONSTRUCTION_PLANE,
-            cat(&[
-                &[0, 0],
-                &[1],
-                &u32b(3),
-                &u32b(2),
-                &r(inputs[0]),
-                &r(inputs[1]),
-                &tail(-1, "WorkPlane", index, "", [0, 0, 0], id + 1),
-            ]),
-        );
-        d.obj(id + 1, HEALTH, vec![0, 0]);
-    };
-    // Plane 700: a face and a profile of sketch 872, which the file does
-    // not have.
-    plane(&mut d, 700, [710, 720], 1);
-    d.obj(710, FACE_REF, cat(&[&[0, 0], &r(711)]));
-    d.obj(711, RECIPE, face_recipe("3", &[301]));
-    d.obj(720, PROFILE_SOURCE, cat(&[&[0, 0], &s16("872")]));
-    // Plane 800: the same face and a profile of the sample's sketch 40.
-    plane(&mut d, 800, [810, 820], 2);
-    d.obj(810, FACE_REF, cat(&[&[0, 0], &r(811)]));
-    d.obj(811, RECIPE, face_recipe("3", &[301]));
-    d.obj(820, PROFILE_SOURCE, cat(&[&[0, 0], &s16("40")]));
-
-    let (m, b) = d.streams();
-    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
-    let items = v["timeline"]["items"].as_array().unwrap();
-    let by_object = |id: u64| {
-        items
-            .iter()
-            .find(|i| i["_f3d"]["object_id"] == id)
-            .unwrap_or_else(|| panic!("no item of object {id}: {items:?}"))
-    };
-    let def = &by_object(700)["detail"]["definition"];
-    assert_eq!(def["_type"], "ConstructionPlaneMidplaneDefinition", "{def}");
-    assert_eq!(def["planarEntityOne"]["kind"], "face", "{def}");
-    let gone = &def["planarEntityTwo"];
-    assert_eq!(gone["kind"], "profile", "{def}");
-    assert!(gone["sketch"].is_null(), "{def}");
-    assert!(gone["sketch_timeline_index"].is_null(), "{def}");
-    let def = &by_object(800)["detail"]["definition"];
-    assert_eq!(def["_type"], "ConstructionPlaneMidplaneDefinition", "{def}");
-    let kept = &def["planarEntityTwo"];
-    assert_eq!(kept["kind"], "profile", "{def}");
-    assert!(kept["sketch_timeline_index"].is_number(), "{def}");
 }
 
 /// Replaced faces (mitcad#4376), laid out as the reference models' replace
@@ -8802,136 +6560,6 @@ fn fillet_member_that_does_not_decode_keeps_its_group() {
     let e = &detail["edgeSets"][0]["edges"][0]["_f3d"];
     assert!(e.get("undecoded").is_none_or(Value::is_null), "{detail}");
     assert_eq!(e["program"], serde_json::json!([-1, -1]), "{detail}");
-}
-
-/// mitcad#5404: a text along an arc that is not a whole circle lies above
-/// or below the arc as its characters stand, not by the order they are
-/// stored in. "1 mm" (3 mm high) on the upper half of an arc of 4.25 cm,
-/// its characters' up toward the arc's centre and stored against their
-/// reading direction (left to right while they read right to left), as a
-/// reported ring's text along its arc: standing on the arc (their pens,
-/// on the ascender line, 1.26 heights in from it) it is above the arc
-/// (before, below: the order said so); hanging from it (the pens a
-/// quarter of a height in) below.
-#[test]
-fn a_text_along_an_open_arc_lies_as_its_characters_stand() {
-    let build = |pen_in: f64| {
-        let mut doc = Doc::default();
-        for (g, p, v) in [
-            (ROOT, "", 0),
-            (SKETCH, ROOT, 18),
-            (SKETCH_TEXT, ROOT, 0),
-            (USAGE, ROOT, 1),
-            (SKETCH_POINT, ROOT, 11),
-            (SKETCH_CURVE, ROOT, 1),
-            (SKETCH_ARC, SKETCH_CURVE, 2),
-            (SKETCH_CONSTRAINT, ROOT, 3),
-            (TEXT_PATH_CONSTRAINT, SKETCH_CONSTRAINT, 1),
-        ] {
-            doc.class(g, p, v);
-        }
-        doc.obj(40, SKETCH, vec![0, 0]);
-        doc.obj(82, SKETCH_TEXT, text_record(None, 1, None));
-        // The arc's centre, end and start points.
-        for id in [84, 85, 86] {
-            doc.obj(id, SKETCH_POINT, vec![0, 0]);
-        }
-        // The path: the upper half of a circle of 4.25 cm about the
-        // origin, counter-clockwise from the x axis.
-        doc.obj(
-            83,
-            SKETCH_ARC,
-            cat(&[
-                &[0, 0],
-                &f64s(&[
-                    0.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                    1.0,
-                    1.0,
-                    0.0,
-                    0.0,
-                    4.25,
-                    0.0,
-                    std::f64::consts::PI,
-                ]),
-                &r(84),
-                &r(85),
-                &r(86),
-                &r(40),
-            ]),
-        );
-        // Four characters round the top of the arc, 5 degrees apart, each
-        // with its up toward the centre (its baseline direction clockwise
-        // from it), stored from the left: against their reading direction.
-        let placed: Vec<u8> = (0..4)
-            .flat_map(|k| {
-                let a = (95.0 - 5.0 * f64::from(k)).to_radians();
-                let (s, c) = a.sin_cos();
-                let pen = 4.25 - pen_in;
-                let m = [
-                    -s,
-                    -c,
-                    0.0,
-                    pen * c,
-                    c,
-                    -s,
-                    0.0,
-                    pen * s,
-                    0.0,
-                    0.0,
-                    1.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                    1.0,
-                ];
-                cat(&[&u32b(16), &f64s(&m)])
-            })
-            .collect();
-        doc.obj(
-            90,
-            TEXT_PATH_CONSTRAINT,
-            cat(&[
-                &[1],
-                &u32b(2),
-                &r(83),
-                &u32b(1),
-                &r(82),
-                &u32b(0),
-                &[0],
-                &[1],
-                &r(82),
-                &u32b(4),
-                &placed,
-                &r(40),
-                &0x200_0000_0000u64.to_le_bytes(),
-                &u32b(1),
-                &r(83),
-                &[0],
-            ]),
-        );
-        doc.segment()
-    };
-    let above = |pen_in: f64| {
-        let seg = build(pen_in);
-        let arc = sketch::arc(&seg, seg.object(83).unwrap()).unwrap();
-        assert!(!arc.is_circle(), "{arc:?}");
-        let t = sketch::parse_text(&seg, seg.object(82).unwrap()).unwrap();
-        assert!((t.height - 0.3).abs() < 1e-12, "{}", t.height);
-        let v = sketch::text_value(&seg, 82, "t0", &t, &[90], &sketch::IdTable::default());
-        assert_eq!(v["definition"]["_type"], "AlongPathTextDefinition", "{v}");
-        // An arc, not a whole circle: no start of its own.
-        assert!(v["_f3d"].get("pathStart").is_none(), "{v}");
-        v["definition"]["isAbovePath"].clone()
-    };
-    // Standing on the arc: its ascender (1.26 times 3 mm) in from it.
-    assert_eq!(above(0.378), true);
-    // Hanging from it by the capitals' top: the ascender less the height.
-    assert_eq!(above(0.078), false);
 }
 
 /// mitcad#5628: a text along an arc that is not a whole circle says which

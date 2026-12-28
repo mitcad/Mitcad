@@ -12,7 +12,7 @@ use serde_json::json;
 /// Contact sets and motion studies come in as Mitcad's (mitcad#454): the
 /// sets' occurrences by their paths, the studies' keys on the joint
 /// features the file's joints became, a value index as the kind's motion.
-/// Exploded views are named in the report as not mapped.
+/// An exploded view comes in as an explode view (mitcad#7141).
 #[test]
 fn motion_data_comes_in() {
     let frame = |o: u64| {
@@ -80,14 +80,12 @@ fn motion_data_comes_in() {
         "{:?}",
         report.notes
     );
-    assert!(
-        report
-            .notes
-            .iter()
-            .any(|n| n.starts_with("1 exploded views") && n.ends_with("not mapped yet")),
-        "{:?}",
-        report.notes
-    );
+    let views: Vec<&str> = doc
+        .explode_views()
+        .iter()
+        .map(|v| v.name.as_str())
+        .collect();
+    assert_eq!(views, ["E"], "{:?}", report.notes);
     assert!(!report.notes.iter().any(|n| n.contains("mitcad#454")));
 }
 

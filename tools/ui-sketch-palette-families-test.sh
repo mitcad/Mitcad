@@ -402,6 +402,7 @@ settings_clear() {
 ui_start_display
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== The $layout layout"
   settings_clear
   # The toolbar without labels, so that the Sketch tab's Create group keeps

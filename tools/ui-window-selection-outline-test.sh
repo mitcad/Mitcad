@@ -39,12 +39,26 @@ EOF
 # since_mark: the lines logged after the mark.
 since_mark() { tail -n +$((${UI_MARK:-0} + 1)) "$UI_LOG"; }
 
+# gesture x1 y1 x2 y2 ...: a drag through these points (percent of the
+# view) is about to start. When one of them lies under the cards over the
+# view (mitcad#5991), all its points are taken in the room they leave free
+# (ui_view_drag does the same), so that the drag keeps its shape and never
+# passes left of its press point by accident.
+gesture() {
+  VIEW_FREE=0
+  while [ $# -ge 4 ]; do
+    ui_view_drag_free "$1" "$2" "$3" "$4" && VIEW_FREE=1
+    shift 2
+  done
+  return 0
+}
+
 # glide x1 y1 x2 y2: the pointer moved in five steps between two points of
 # the view (percent of its size), with the button as it is.
 glide() {
   local i
   for i in 1 2 3 4 5; do
-    xdotool mousemove $(ui_view_at $(($1 + ($3 - $1) * i / 5)) $(($2 + ($4 - $2) * i / 5)))
+    xdotool mousemove $(UI_VIEW_FREE=${VIEW_FREE:-0} ui_view_at $(($1 + ($3 - $1) * i / 5)) $(($2 + ($4 - $2) * i / 5)))
     sleep 0.08
   done
 }
@@ -52,7 +66,7 @@ glide() {
 # press x y: the left button pressed at a point of the view (percent).
 press() {
   local at
-  at=$(ui_view_at "$1" "$2") || ui_failed_within "$at"
+  at=$(UI_VIEW_FREE=${VIEW_FREE:-0} ui_view_at "$1" "$2") || ui_failed_within "$at"
   ui_apart $at
   xdotool mousemove $at mousedown 1
 }
@@ -89,6 +103,7 @@ window() {
   local look=window other=crossing
   [ "$1" = left ] && look=crossing other=window
   ui_mark
+  gesture 3 3 97 97
   if [ "$1" = right ]; then
     press 3 3
     glide 3 3 97 97
@@ -109,6 +124,7 @@ window() {
 switching() {
   local window crossing again
   ui_mark
+  gesture 50 4 75 40 25 40 80 45
   press 50 4
   glide 50 4 75 40
   expect_look window "$1: to the right of the press point, solid"

@@ -52,5 +52,7 @@ values() {
 }
 
 values "Floating" --chrome=floating
-values "Docked" --chrome=docked
+if ui_layout_part docked; then
+  values "Docked" --chrome=docked
+fi
 ui_finish 'UI drawing panel values'

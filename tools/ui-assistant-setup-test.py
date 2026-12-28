@@ -1,6 +1,13 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/mcp app/framework/TestDriver app/MainWindowMcp core/mcp core/ffi core/ffi-kernel core/ffi-queries core/ffi-commands core/ffi-imports tools/cli
-"""Drive the real setup dialog using private homes and a compiled client stub."""
+"""Drive the real setup dialog using private homes and a compiled client stub.
+
+  ui-assistant-setup-test.py [--docked-cli-only] <app> <cli> <stub> <output> [PATH prefix]
+
+Every registration mode runs in both layouts, as the ctests
+app.ui-*-assistant-setup run them; with --docked-cli-only (the run inside
+tools/ui-mcp-test.sh) the Docked layout runs the mode cli alone.
+"""
 import importlib.util
 import json
 import os
@@ -18,7 +25,12 @@ from ui_macos_lock import headless_executable, run_gui
 
 
 def main():
-    app, cli, stub, output = sys.argv[1:5]
+    arguments = sys.argv[1:]
+    docked_cli_only = arguments[:1] == ["--docked-cli-only"]
+    if docked_cli_only:
+        arguments.pop(0)
+    app, cli, stub, output = arguments[:4]
+    path = arguments[4] if len(arguments) > 4 else None
     out = Path(output).resolve()
     out.mkdir(parents=True, exist_ok=True)
     # The macOS runs are headless (cmake/MacTestScheduling.cmake) and,
@@ -29,22 +41,22 @@ def main():
     # too, runs a byte-identical copy outside the .app, as selection-owners
     # and ui-macos-lib.sh do; elsewhere the application itself.
     with tempfile.TemporaryDirectory(prefix="headless-", dir=out) as standalone:
-        run(headless_executable(app, Path(standalone), os.environ), cli, stub, out)
+        run(headless_executable(app, Path(standalone), os.environ), cli, stub, out, path, docked_cli_only)
 
 
-def run(app, cli, stub, out):
+def run(app, cli, stub, out, path, docked_cli_only):
     spec = importlib.util.spec_from_file_location("mcp_windows", Path(__file__).with_name("ui-mcp-window-test.py"))
     windows = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(windows)
-    windows.run(app, cli, out / "windows", sys.argv[5] if len(sys.argv) > 5 else None)
+    windows.run(app, cli, out / "windows", path)
     for mode in ("file", "cli", "cli-fail", "cli-corrupt", "cli-concurrent"):
-        for chrome in ("floating", "docked"):
+        for chrome in ("floating",) if docked_cli_only and mode != "cli" else ("floating", "docked"):
             name = mode + "-" + chrome
             with tempfile.TemporaryDirectory(prefix=name + "-", dir=out) as temporary:
                 work = Path(temporary)
                 env = dict(os.environ)
-                if len(sys.argv) > 5:
-                    env["PATH"] = sys.argv[5] + os.pathsep + env.get("PATH", "")
+                if path is not None:
+                    env["PATH"] = path + os.pathsep + env.get("PATH", "")
                 for key in ("MITCAD_TEST_ASSISTANT_FAIL", "MITCAD_TEST_ASSISTANT_CORRUPT", "MITCAD_TEST_ASSISTANT_CONCURRENT"):
                     env.pop(key, None)
                 for variable in ("MITCAD_SETTINGS_DIR", "MITCAD_AUTOSAVE_DIR", "MITCAD_PROJECTS_DIR",
@@ -110,7 +122,6 @@ def run(app, cli, stub, out):
                 if sys.platform in ("darwin", "win32"):
                     script.append("expect-assistant-setup bundle")
                 script.extend(["expect-assistant-setup blocked",
-                    "screenshot-dialog '" + str(out / (name + ".png")) + "'",
                     "button '^Close$'", "expect-dialog-gone '^Connect AI Assistant$'",
                     "focus-main", "expect-model-bodies 0 0"])
                 source = work / "setup.mitcad-ui"

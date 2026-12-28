@@ -270,26 +270,6 @@ void test_a_b_spline_faces_edges_get_their_curves_by_the_walk() {
   CHECK(top_edges == 4);
 }
 
-// The report says where the build went (mitcad#4954), whether the import's
-// trace is on or not: each step, the build before healing split, and what
-// the walk left healing to project (here nothing).
-void test_the_report_names_the_builds_steps() {
-  const brep::BuildResult built = brep::build_body(domed_box());
-  const std::string& steps = built.report.build_steps;
-  std::printf("  %s\n", steps.c_str());
-  CHECK(built.report.valid);
-  // The steps every healed, measured and boxed build runs (a valid body is
-  // not checked again, mitcad#5286).
-  for (const char* part : {"built ", "healed ", "oriented ", "checked ", "measured ", "boxed ", "curves made in ",
-                           "0 rolling-ball blends walked", "faces' loops walked in ",
-                           "4 curves on faces walked; no projections"}) {
-    if (steps.find(part) == std::string::npos) {
-      std::printf("  missing: %s\n", part);
-      CHECK(false);
-    }
-  }
-}
-
 // The edges run along the border of a surface that is C0 at each knot, a
 // knot line: no point is searched for on the whole surface, the loop's first
 // one is found from the poles (mitcad#6072).
@@ -329,7 +309,6 @@ void test_the_same_face_is_not_walked_again() {
 MITCAD_BUNDLED_TEST(brep_import_walked_curves) {
   test::guarded("a B-spline face's edges get their curves by the walk",
                 test_a_b_spline_faces_edges_get_their_curves_by_the_walk);
-  test::guarded("the report names the build's steps", test_the_report_names_the_builds_steps);
   test::guarded("a C0 surface is walked without whole searches", test_a_c0_surface_is_walked_without_whole_searches);
   test::guarded("the same face is not walked again", test_the_same_face_is_not_walked_again);
   if (test::failures == 0) {

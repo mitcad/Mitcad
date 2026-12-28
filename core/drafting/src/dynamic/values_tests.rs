@@ -1023,6 +1023,7 @@ fn the_door_file_of_the_ui_test_holds_the_same_graph() {
 /// kind with what the files hold, and references' values from their
 /// records.
 #[test]
+#[ignore = "needs the drawings of MITCAD_DWG_SAMPLES (the ctest core.drafting-samples)"]
 fn the_sample_drawings_parameters_and_actions_read() {
     let Some(root) = std::env::var_os("MITCAD_DWG_SAMPLES") else {
         eprintln!("MITCAD_DWG_SAMPLES is not set: the sample drawings are skipped");

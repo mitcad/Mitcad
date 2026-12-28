@@ -75,3 +75,5 @@ mod pasted_component_material_6740_tests;
 mod copied_properties_6735_tests;
 // The material new designs start with (mitcad#6570).
 mod start_material_6570_tests;
+// What a material cuts like and its own cutting numbers (mitcad#7215).
+mod material_machining_7215_tests;

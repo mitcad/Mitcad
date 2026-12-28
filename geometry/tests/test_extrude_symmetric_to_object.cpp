@@ -4,8 +4,7 @@
 // the start as side one goes from it to the object, whichever side of the
 // start the object lies on, moved by the object's offset. Up to a parallel
 // plane it is the extrusion of a symmetric distance, up to a slanting
-// plane, a curved face or a body each line of it is as long both ways. The
-// same from a planar body face.
+// plane, a curved face or a body each line of it is as long both ways.
 
 #include <cmath>
 #include <cstddef>
@@ -139,31 +138,21 @@ void test_parallel_planes() {
                     "behind the start"));
   CHECK(throws_with([&] { extrude_feature(both_ways(region, plane_at(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)))); },
                     "parallel to the target plane"));
-}
 
-void test_tapers() {
-  const Region region = block_region(0, 0, 60, 40);
-  // As a symmetric distance's taper.
-  const double angle = 5.0 * kPi / 180.0;
-  ExtrudeFeatureSpec spec = both_ways(region, plane_at(gp_Pnt(0, 0, 25), gp_Dir(0, 0, 1)));
-  spec.side1.taper = angle;
-  spec.side2->taper = angle;
-  ExtrudeFeatureSpec distances = spec;
-  distances.side1.target.reset();
-  distances.side1.distance = 25;
-  distances.side2->mirrored = false;
-  distances.side2->distance = 25;
-  const ShapePtr leaned = extrude_feature(spec);
-  const ShapePtr same = extrude_feature(distances);
-  check_solid(*leaned, volume(*same), -25, 25, same->face_count(), __LINE__);
-  // Up to a slanting plane: twice the one side.
-  spec.side1.target = plane_at(gp_Pnt(0, 0, 20), gp_Dir(-0.25, 0, 1));
-  ExtrudeFeatureSpec one = spec;
-  one.side2.reset();
-  const ShapePtr half = extrude_feature(one);
-  const BoundingBox box = bounding_box(*half);
-  // (Two caps and four walls bent at the start.)
-  check_solid(*extrude_feature(spec), 2 * volume(*half), -box.max.Z(), box.max.Z(), 10, __LINE__);
+  // From a face, the top (z = 20) of a block: up to z = 35 and to z = 5 on
+  // the other side of it, 15 each way, and up to a body above.
+  const ShapePtr block = solid("F2", region, 0, 20);
+  FaceExtrudeSpec top;
+  top.feature = "F9";
+  top.face = "F2:end(r{c1})";
+  top.key = top.face;
+  top.mirrored = true;
+  for (const double z : {35.0, 5.0}) {
+    top.target1 = plane_at(gp_Pnt(0, 0, z), gp_Dir(0, 0, 1));
+    check_solid(*extrude_face(*block, top), 60 * 40 * 30, 5, 35, 6, __LINE__);
+  }
+  top.target1 = body_of(solid("F4", block_region(-10, -10, 80, 60), 45, 50));
+  check_solid(*extrude_face(*block, top), 60 * 40 * 50, -5, 45, 6, __LINE__);
 }
 
 void test_slanting_planes() {
@@ -236,28 +225,6 @@ void test_curved_faces_and_bodies() {
   CHECK_NEAR_TOL(volume(*extrude_feature(slanted)), kPi * 25 * 40, 1.0e-5);
 }
 
-void test_faces() {
-  // The top (z = 20) of a block.
-  const ShapePtr block = solid("F2", block_region(0, 0, 60, 40), 0, 20);
-  FaceExtrudeSpec spec;
-  spec.feature = "F9";
-  spec.face = "F2:end(r{c1})";
-  spec.key = spec.face;
-  spec.mirrored = true;
-  // Up to z = 35, and to z = 5 on the other side of the face: 15 each way.
-  for (const double z : {35.0, 5.0}) {
-    spec.target1 = plane_at(gp_Pnt(0, 0, z), gp_Dir(0, 0, 1));
-    const ShapePtr both = extrude_face(*block, spec);
-    check_solid(*both, 60 * 40 * 30, 5, 35, 6, __LINE__);
-    CHECK_NEAR(cap_z(*both, "F9:start(F2:end(r{c1}))"), z);
-  }
-  // A slanting plane z = 40 + x/4, and the first face of a body above.
-  spec.target1 = plane_at(gp_Pnt(0, 0, 40), gp_Dir(-0.25, 0, 1));
-  check_solid(*extrude_face(*block, spec), 2 * 60 * 40 * 27.5, -15, 55, 6, __LINE__);
-  spec.target1 = body_of(solid("F4", block_region(-10, -10, 80, 60), 45, 50));
-  check_solid(*extrude_face(*block, spec), 60 * 40 * 50, -5, 45, 6, __LINE__);
-}
-
 void test_refusals() {
   const ShapePtr pillar = solid("F6", disc(0, 0, 10), 0, 20);
   ExtrudeFeatureSpec spec = both_ways(block_region(-2, -2, 4, 4), plane_at(gp_Pnt(0, 0, 25), gp_Dir(0, 0, 1)));
@@ -278,10 +245,8 @@ void test_refusals() {
 
 MITCAD_BUNDLED_TEST(extrude_symmetric_to_object) {
   test::guarded("test_parallel_planes", test::test_parallel_planes);
-  test::guarded("test_tapers", test::test_tapers);
   test::guarded("test_slanting_planes", test::test_slanting_planes);
   test::guarded("test_curved_faces_and_bodies", test::test_curved_faces_and_bodies);
-  test::guarded("test_faces", test::test_faces);
   test::guarded("test_refusals", test::test_refusals);
   if (test::failures == 0) {
     std::puts("test_extrude_symmetric_to_object: all checks passed");

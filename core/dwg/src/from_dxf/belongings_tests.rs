@@ -48,7 +48,7 @@ const NO_OBJECT: u64 = 0x7F1;
 
 /// Whether a file of a version has its drawing's multileaders.
 fn has_multileaders(v: Version) -> bool {
-    mleader::written_in(v) && !refused("MULTILEADER", v)
+    mleader::written_in(v)
 }
 
 /// Every reference of a file to an object it does not have, of the kinds
@@ -58,7 +58,7 @@ fn has_multileaders(v: Version) -> bool {
 /// data, multilines, the tables' entries, layouts, page setups and extended
 /// records name, extended data's handles, and entities' materials, plot
 /// styles and (R2000) links.
-fn missing(bytes: &[u8]) -> Vec<String> {
+pub(super) fn missing(bytes: &[u8]) -> Vec<String> {
     let (v, sections) = crate::container::read(bytes).unwrap();
     let map = crate::objmap::read(&sections.handles).unwrap();
     let classes = crate::classes::read(&sections.classes, v, sections.maintenance).unwrap();
@@ -151,7 +151,7 @@ fn links(bytes: &[u8], handle: u64) -> (u64, u64) {
 }
 
 /// The handles of a file's objects.
-fn objects_of(bytes: &[u8]) -> BTreeSet<u64> {
+pub(super) fn objects_of(bytes: &[u8]) -> BTreeSet<u64> {
     let (_, sections) = crate::container::read(bytes).unwrap();
     let map = crate::objmap::read(&sections.handles).unwrap();
     map.into_keys().collect()
@@ -179,18 +179,30 @@ fn every_version_names_only_objects_of_its_file() {
     }
 }
 
-/// A table left out takes its cell's field and that field's child with it,
-/// counted and said; the text's fields stay, and the field list names
-/// them only.
+/// A table left out (one without a row) takes its cell's field and that
+/// field's child with it, counted and said; the text's fields stay, and the
+/// field list names them only. Beside a table written they all stay.
 #[test]
 fn a_left_out_table_takes_its_fields_with_it() {
-    let pairs = convert(&sample2d::drawing(Version::R2007)).unwrap().pairs;
+    let whole = convert(&sample2d::drawing(Version::R2007)).unwrap().pairs;
+    let mut in_table = false;
+    let no_rows: Vec<Pair> = whole
+        .iter()
+        .filter(|p| {
+            if p.code == 0 {
+                in_table = p.value == "ACAD_TABLE";
+            }
+            !(in_table && p.code == 141)
+        })
+        .map(|p| pair(p.code, &p.value))
+        .collect();
     let the_table_s = [handles::CELL_FIELD, handles::CELL_FIELD_VALUE];
     let the_text_s = [handles::TEXT_FIELD, handles::TEXT_FIELD_VALUE];
-    for v in VERSIONS.into_iter().filter(|v| *v >= Version::R2004) {
-        let written = write(&pairs, &options(v, Version::R2007)).unwrap();
+    let versions = VERSIONS.into_iter().filter(|v| *v >= Version::R2004);
+    for (v, with_table) in versions.flat_map(|v| [(v, true), (v, false)]) {
+        let pairs = if with_table { &whole } else { &no_rows };
+        let written = write(pairs, &options(v, Version::R2007)).unwrap();
         let has = objects_of(&written.bytes);
-        let with_table = !refused("ACAD_TABLE", v);
         for h in the_table_s {
             assert_eq!(has.contains(&h), with_table, "{v}: {h:X}");
         }
@@ -748,27 +760,12 @@ fn referring(names: [&str; 4]) -> Vec<Pair> {
     pairs
 }
 
-/// [`write`] with the tables and multileaders written too in the versions
-/// whose files leave them out ([`refused`]).
-fn write_refused_too(pairs: &[Pair], options: &Options) -> Result<Written, DwgError> {
-    let beyond = Beyond {
-        tables: true,
-        multileaders: true,
-        ..Beyond::default()
-    };
-    write_beyond(pairs, options, beyond)
-}
-
-/// [`write`] or [`write_refused_too`].
-type Writer = fn(&[Pair], &Options) -> Result<Written, DwgError>;
-
 /// A table, a multileader and its style, context data, a multiline, a layer
 /// and entities of every kind of record that name what the version leaves
-/// out, in every version, also with the tables and multileaders a version's
-/// file leaves out ([`refused`]) written: the file has no reference to it,
-/// and is byte for byte the one of the drawing that names nothing there,
-/// with the same left out. The table's cell shows its own text. What the
-/// file has is named as before.
+/// out, in every version: the file has no reference to it, and is byte for
+/// byte the one of the drawing that names nothing there, with the same left
+/// out. The table's cell shows its own text. What the file has is named as
+/// before.
 #[test]
 fn what_tables_multileaders_layers_and_materials_name_is_in_the_file() {
     let bolt = format!("{:X}", handles::BOLT);
@@ -778,95 +775,89 @@ fn what_tables_multileaders_layers_and_materials_name_is_in_the_file() {
     let none = referring(["0"; 4]);
     let there = referring([bolt, bolt, bolt, &value]);
     for v in VERSIONS {
-        for (refused_too, write) in [
-            (false, write as Writer),
-            (true, write_refused_too as Writer),
-        ] {
-            let what = format!("{v}, refused too: {refused_too}");
-            let written = |pairs: &[Pair]| {
-                let written = write(pairs, &options(v, Version::R2007)).unwrap();
-                for kind in ["REGION", "MATERIAL", "SCALE"] {
-                    assert_eq!(written.left_out.get(kind), Some(&1), "{what}: {kind}");
-                }
-                assert!(written.left_out.contains_key("FIELD"), "{what}");
-                assert_eq!(missing(&written.bytes), [""; 0], "{what}");
-                written
-            };
-            let got = written(&without);
-            let plain = written(&none);
-            let kept = written(&there);
-            assert_eq!(got.left_out, plain.left_out, "{what}");
-            assert!(got.bytes == plain.bytes, "{what}: not the plain drawing");
-            let has_table = table::written_in(v) && (refused_too || !refused("ACAD_TABLE", v));
-            let has_mleader = mleader::written_in(v) && (refused_too || !refused("MULTILEADER", v));
-            for (bytes, name) in [(&got.bytes, "0"), (&kept.bytes, bolt)] {
-                let what = format!("{what}: {name}");
-                let again = convert(bytes).unwrap();
-                assert_eq!(again.failed, 0, "{what}: {:?}", again.warnings);
-                let of =
-                    |kind: &str, handle: &str, code: i32| values(&again.pairs, kind, handle, code);
-                let named = |kind: &str, handle: &str, codes: &[i32]| {
-                    for code in codes {
-                        let got = of(kind, handle, *code);
-                        let all = !got.is_empty() && got.iter().all(|x| x == name);
-                        assert!(all, "{what}: {kind} {handle}, {code}: {got:?}");
-                    }
-                };
-                named(TEXT, "7A9", &[340]);
-                if has_table {
-                    named("ACAD_TABLE", "7AE", &[331, 340, 342, 343]);
-                    assert_eq!(of("ACAD_TABLE", "7AE", 300), ["A"], "{what}");
-                    if name == "0" {
-                        assert_eq!(of("ACAD_TABLE", "7AE", 344), [""; 0], "{what}");
-                        assert_eq!(of("ACAD_TABLE", "7AE", 1), ["Seven"], "{what}");
-                    } else {
-                        assert_eq!(of("ACAD_TABLE", "7AE", 344), [value.as_str()], "{what}");
-                    }
-                }
-                if has_mleader {
-                    named("MULTILEADER", "7AB", &[330, 340, 341, 342, 343, 344]);
-                    assert_eq!(of("MULTILEADER", "7AB", 304)[0], "Note", "{what}");
-                    let context = "ACDB_MLEADEROBJECTCONTEXTDATA_CLASS";
-                    named(context, "7AA", &[340, 341]);
-                }
-                if has_mleader && v < Version::R2010 {
-                    named("MULTILEADER", "7AB", &[345]);
-                }
-                if mleader::written_in(v) {
-                    named("MLEADERSTYLE", "7AC", &[340, 341, 342, 343]);
-                }
-                // The standard style where the multiline's is not there.
-                let style = if name == "0" { "7B0" } else { name };
-                assert_eq!(of("MLINE", "7AD", 340), [style], "{what}");
-                assert_eq!(of("MLINE", "7B7", 340), ["7B0"], "{what}");
-                let has_materials = v >= Version::R2007;
-                let one = |has: bool| if has { vec![bolt] } else { Vec::new() };
-                let walls = format!("{:X}", handles::LAYER_WALLS);
-                let named_there = name != "0";
-                assert_eq!(of("LAYER", &walls, 390), one(named_there), "{what}");
-                let material = one(named_there && has_materials);
-                assert_eq!(of("LAYER", &walls, 347), material, "{what}");
-                // The entities' own: by layer without them.
-                for h in [0x7B2, 0x7B4, 0x7B5, 0x7B6].into_iter().chain(BOLT_ENDS) {
-                    let (plot_style, material) = object(bytes, h, |o| {
-                        let common = entity_common(o).unwrap();
-                        (common.plot_style, common.material)
-                    });
-                    let want = if named_there {
-                        (3, handles::BOLT)
-                    } else {
-                        (0, 0)
-                    };
-                    assert_eq!(plot_style, want, "{what}: {h:X}");
-                    let want = (named_there && has_materials).then_some(handles::BOLT);
-                    assert_eq!(material, want, "{what}: {h:X}");
-                }
-                // The region with its body.
-                assert_eq!(again.entities.get("REGION"), Some(&1), "{what}");
-                let bodies = Doc::parse(&again.pairs).unwrap().bodies;
-                let want = (v >= Version::R2013).then(|| (0x7B6_u64, binary_body()));
-                assert!(bodies.into_iter().eq(want), "{what}: the region's body");
+        let what = v.to_string();
+        let written = |pairs: &[Pair]| {
+            let written = write(pairs, &options(v, Version::R2007)).unwrap();
+            for kind in ["REGION", "MATERIAL", "SCALE"] {
+                assert_eq!(written.left_out.get(kind), Some(&1), "{what}: {kind}");
             }
+            assert!(written.left_out.contains_key("FIELD"), "{what}");
+            assert_eq!(missing(&written.bytes), [""; 0], "{what}");
+            written
+        };
+        let got = written(&without);
+        let plain = written(&none);
+        let kept = written(&there);
+        assert_eq!(got.left_out, plain.left_out, "{what}");
+        assert!(got.bytes == plain.bytes, "{what}: not the plain drawing");
+        let has_table = table::written_in(v);
+        let has_mleader = mleader::written_in(v);
+        for (bytes, name) in [(&got.bytes, "0"), (&kept.bytes, bolt)] {
+            let what = format!("{what}: {name}");
+            let again = convert(bytes).unwrap();
+            assert_eq!(again.failed, 0, "{what}: {:?}", again.warnings);
+            let of = |kind: &str, handle: &str, code: i32| values(&again.pairs, kind, handle, code);
+            let named = |kind: &str, handle: &str, codes: &[i32]| {
+                for code in codes {
+                    let got = of(kind, handle, *code);
+                    let all = !got.is_empty() && got.iter().all(|x| x == name);
+                    assert!(all, "{what}: {kind} {handle}, {code}: {got:?}");
+                }
+            };
+            named(TEXT, "7A9", &[340]);
+            if has_table {
+                named("ACAD_TABLE", "7AE", &[331, 340, 342, 343]);
+                assert_eq!(of("ACAD_TABLE", "7AE", 300), ["A"], "{what}");
+                if name == "0" {
+                    assert_eq!(of("ACAD_TABLE", "7AE", 344), [""; 0], "{what}");
+                    assert_eq!(of("ACAD_TABLE", "7AE", 1), ["Seven"], "{what}");
+                } else {
+                    assert_eq!(of("ACAD_TABLE", "7AE", 344), [value.as_str()], "{what}");
+                }
+            }
+            if has_mleader {
+                named("MULTILEADER", "7AB", &[330, 340, 341, 342, 343, 344]);
+                assert_eq!(of("MULTILEADER", "7AB", 304)[0], "Note", "{what}");
+                let context = "ACDB_MLEADEROBJECTCONTEXTDATA_CLASS";
+                named(context, "7AA", &[340, 341]);
+            }
+            if has_mleader && v < Version::R2010 {
+                named("MULTILEADER", "7AB", &[345]);
+            }
+            if mleader::written_in(v) {
+                named("MLEADERSTYLE", "7AC", &[340, 341, 342, 343]);
+            }
+            // The standard style where the multiline's is not there.
+            let style = if name == "0" { "7B0" } else { name };
+            assert_eq!(of("MLINE", "7AD", 340), [style], "{what}");
+            assert_eq!(of("MLINE", "7B7", 340), ["7B0"], "{what}");
+            let has_materials = v >= Version::R2007;
+            let one = |has: bool| if has { vec![bolt] } else { Vec::new() };
+            let walls = format!("{:X}", handles::LAYER_WALLS);
+            let named_there = name != "0";
+            assert_eq!(of("LAYER", &walls, 390), one(named_there), "{what}");
+            let material = one(named_there && has_materials);
+            assert_eq!(of("LAYER", &walls, 347), material, "{what}");
+            // The entities' own: by layer without them.
+            for h in [0x7B2, 0x7B4, 0x7B5, 0x7B6].into_iter().chain(BOLT_ENDS) {
+                let (plot_style, material) = object(bytes, h, |o| {
+                    let common = entity_common(o).unwrap();
+                    (common.plot_style, common.material)
+                });
+                let want = if named_there {
+                    (3, handles::BOLT)
+                } else {
+                    (0, 0)
+                };
+                assert_eq!(plot_style, want, "{what}: {h:X}");
+                let want = (named_there && has_materials).then_some(handles::BOLT);
+                assert_eq!(material, want, "{what}: {h:X}");
+            }
+            // The region with its body.
+            assert_eq!(again.entities.get("REGION"), Some(&1), "{what}");
+            let bodies = Doc::parse(&again.pairs).unwrap().bodies;
+            let want = (v >= Version::R2013).then(|| (0x7B6_u64, binary_body()));
+            assert!(bodies.into_iter().eq(want), "{what}: the region's body");
         }
     }
 }

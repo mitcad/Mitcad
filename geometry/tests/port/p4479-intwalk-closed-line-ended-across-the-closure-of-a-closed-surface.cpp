@@ -19,6 +19,7 @@
 // rounded again with 3: each valid. Without the patch the removal leaves
 // the body as it was (twelve faces, the rounding among them).
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -52,6 +53,21 @@
 namespace {
 
 constexpr double kHeight = 25.0;
+
+// Prints the seconds since the last call (or since it was made): the test took
+// 17 to 40 s instead of 3 while patch 6899 looked at a section with the square
+// of its points (mitcad#7507).
+class StepClock {
+public:
+  void step(const char* what) {
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    std::printf("%s: %.2f s\n", what, std::chrono::duration<double>(now - last_).count());
+    last_ = now;
+  }
+
+private:
+  std::chrono::steady_clock::time_point last_ = std::chrono::steady_clock::now();
+};
 
 // p2971's outline: the closed C2 cubic spline through the eight points,
 // parameterised by chord length, as a planar face.
@@ -135,8 +151,10 @@ TopoDS_Shape converted_rounded_prism() {
 }
 
 void test_rounding_between_bspline_faces_taken_away() {
+  StepClock steps;
   const TopoDS_Shape body = converted_rounded_prism();
   CHECK(port::valid(body));
+  steps.step("the body made");
   if (body.IsNull()) {
     return;
   }
@@ -154,6 +172,7 @@ void test_rounding_between_bspline_faces_taken_away() {
   remover.AddFaceToRemove(rounding.front());
   remover.SetRunParallel(false);
   remover.Build();
+  steps.step("the rounding's removal");
   const bool done = remover.IsDone() && !remover.HasErrors() && !remover.HasWarnings();
   const TopoDS_Shape sharp = done ? remover.Shape() : TopoDS_Shape();
   std::printf("the rounding taken away: done %d, valid %d, faces %d\n", done ? 1 : 0, port::valid(sharp) ? 1 : 0,
@@ -172,6 +191,7 @@ void test_rounding_between_bspline_faces_taken_away() {
   if (side.IsNull()) {
     return;
   }
+  steps.step("the removal's result looked at");
   // Drafted 3 degrees outward about the bottom (patch 4457), its top rim
   // rounded again with 3.
   TopoDS_Shape drafted;
@@ -189,6 +209,7 @@ void test_rounding_between_bspline_faces_taken_away() {
   } catch (const Standard_Failure& failure) {
     std::printf("draft: %s\n", failure.what());
   }
+  steps.step("the draft");
   std::printf("drafted outward: valid %d, volume %.6g (before %.6g)\n", port::valid(drafted) ? 1 : 0,
               drafted.IsNull() ? 0.0 : port::volume_of(drafted), port::volume_of(sharp));
   CHECK(port::valid(drafted));
@@ -211,7 +232,9 @@ void test_rounding_between_bspline_faces_taken_away() {
     }
   }
   CHECK(new_rim.size() == 1);
+  steps.step("the draft's result looked at");
   const TopoDS_Shape again = port::rounded(drafted, new_rim, 3.0);
+  steps.step("the rim rounded again");
   std::printf("the drafted rim rounded again: valid %d, faces %d\n", port::valid(again) ? 1 : 0,
               again.IsNull() ? 0 : port::count_of(again, TopAbs_FACE));
   CHECK(port::valid(again));

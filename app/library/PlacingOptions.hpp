@@ -133,7 +133,8 @@ protected:
 private:
   // The form's edits, taken in order (out of the control's own handling).
   void takePending();
-  // Where the fields are, for the UI tests, once the layout has settled:
+  // Where the fields are, for the UI tests, once the layout has settled, and
+  // again when the panel scrolls:
   // "Placing options Size at 96,410", "Placing options articles at …".
   void placesLater();
   void logPlaces() const;

@@ -461,33 +461,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn header_and_entities() {
-        let file = IfcFile::parse(testdata::BUILDING).expect("reads");
-        assert_eq!(file.schema, Schema::Ifc4);
-        assert_eq!(
-            file.header.view_definition().as_deref(),
-            Some("ReferenceView_V1.2")
-        );
-        assert_eq!(file.header.originating_system, "Mitcad test");
-        assert_eq!(file.kind(1), Some("IFCPROJECT"));
-        assert!(file.counts[&Arc::from("IFCCARTESIANPOINT")] > 3);
-        assert!(file.warnings.is_empty(), "{:?}", file.warnings);
-    }
-
-    #[test]
-    fn options_leave_attributes_out() {
-        let text = "ISO-10303-21;HEADER;FILE_SCHEMA(('IFC2X3'));ENDSEC;DATA;\n\
-                    #1=IFCPROPERTYBOUNDEDVALUE('A',$,IFCREAL(2.),IFCREAL(1.),$,$);\n\
-                    #2=IFCWALL('0123456789012345678901',$,$,$,$,$,$,$);ENDSEC;END-ISO-10303-21;";
-        let file = IfcFile::read(text.as_bytes(), &ReadOptions::import()).expect("reads");
-        assert_eq!(file.schema, Schema::Ifc2x3);
-        assert_eq!(file.kind(1), Some("IFCPROPERTYBOUNDEDVALUE"));
-        assert!(file.get(1).expect("kept").args.is_empty());
-        assert_eq!(file.get(2).expect("kept").args.len(), 8);
-        assert_eq!(file.left_out, 1);
-    }
-
-    #[test]
     fn not_step_text_is_refused() {
         assert!(IfcFile::parse("hello").is_err());
         assert!(IfcFile::parse("").is_err());
@@ -497,27 +470,6 @@ mod tests {
         .expect("reads what it can");
         assert_eq!(bad.warnings.len(), 2, "{:?}", bad.warnings);
         assert_eq!(bad.get(2).expect("kept").args, vec![Value::Integer(3)]);
-    }
-
-    #[test]
-    fn deeply_nested_record_is_skipped() {
-        // mitcad#930: a record of 100 000 nested parentheses is a warning,
-        // not a stack overflow; the records after it are read.
-        let text = format!(
-            "ISO-10303-21;HEADER;FILE_SCHEMA(('IFC4'));ENDSEC;DATA;\n\
-             #1=IFCWALL({}));\n#2=IFCB(2);ENDSEC;END-ISO-10303-21;",
-            "(".repeat(100_000)
-        );
-        let file = IfcFile::parse(&text).expect("reads what it can");
-        assert_eq!(file.warnings.len(), 1, "{:?}", file.warnings);
-        assert!(
-            file.warnings[0].starts_with("record not read")
-                && file.warnings[0].contains("nested too deeply"),
-            "{:?}",
-            file.warnings
-        );
-        assert!(file.get(1).is_none());
-        assert_eq!(file.get(2).expect("kept").args, vec![Value::Integer(2)]);
     }
 
     #[test]

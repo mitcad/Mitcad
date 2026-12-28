@@ -283,3 +283,45 @@ fn symmetric_shows_one_distance_and_two_sides_two() {
         o
     });
 }
+
+#[test]
+fn an_offsets_distance_is_linked_once_another_dimension_has_it() {
+    // The dimensions of one offset share its parameter, which is no link
+    // (mitcad#7410).
+    let linked = |d: &Document<MockKernel>| -> Vec<Value> {
+        sketch(d)["dimensions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|k| k["parameter_link"] == true)
+            .map(|k| k["id"].clone())
+            .collect()
+    };
+    let mut d = rounded_rectangle();
+    offset(&mut d, json!({"distance": 2, "direction": "symmetric"}));
+    let s = sketch(&d);
+    assert!(labels(&s).len() > 1, "{s}");
+    assert_eq!(linked(&d), Vec::<Value>::new());
+
+    // A line's length set to the distance's name: the offset's label and
+    // that dimension are.
+    let name = s["dimensions"][0]["value"].clone();
+    let made = command(
+        &mut d,
+        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [100, 0], "end": [102, 0]}),
+    );
+    let line = made["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e.as_str().unwrap().starts_with('c'))
+        .unwrap();
+    let added = command(
+        &mut d,
+        json!({"cmd": "sketch.add_dimension", "sketch": "F1", "value": name,
+               "dimension": {"type": "length", "line": line}}),
+    );
+    let marked = linked(&d);
+    assert!(marked.contains(&added["dimensions"][0]), "{marked:?}");
+    assert_eq!(marked.len(), labels(&s).len() + 1, "{marked:?}");
+}

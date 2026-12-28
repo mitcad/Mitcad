@@ -8,23 +8,22 @@
 // rounded with 10, from z = 0 to 20 (port patch 3708's), its top outline
 // rounded with 10, then its bottom outline with 9.99, a rounding 0.1 %
 // smaller than half the thickness: a strip 0.01 high of each side face is
-// left between the two roundings. Those six strips removed by OCCT's
+// left between the two roundings. Those six strips are removed by OCCT's
 // defeaturing, as MitCad's 0.1 % smaller retry removes the strips it
 // leaves, with the bottom's two straight roundings (so that the corner
 // roundings next to them are grown all the way round: with port patch 4956
 // the strips alone come away in a few seconds, the corner roundings grown
-// across the strips only), with a progress indicator that asks for a break
-// once kBreakAt seconds have passed (the removal took 55 s in the OCCT lab
-// without a break). The defeaturing grows the faces round the strips,
-// the 9.99 rounding's corners among them (spindle tori), and trims each by
-// a general fuse: before the patch without the range, so that nothing asked
-// for a break for 10.6 s while the first face was trimmed (and for 81 s at
-// the sixth), and the defeaturing returned that long after the break. With
-// the patch the steps ask all the time: the last question before the break
-// comes within kSilence of it, and the defeaturing returns within kReach
-// of it, as a failure (stopped). The break falls into the first face's
-// trims, so that the test need not wait for the sixth's. The times are
-// written for a plain build; they are multiplied by MITCAD_TEST_TIME_SCALE.
+// across the strips only).
+//
+// The defeaturing grows the faces round the strips and trims each by a
+// general fuse of its own. The progress indicator asks for a break as soon
+// as the progress comes from inside such a trim: before the patch the trims
+// ran without the range, so nothing came from inside them, no break was
+// asked for (up to 81 s, while one face was trimmed) and the removal ran to
+// its end. With the patch the removal returns stopped, within kReach of the
+// break. (The test broke at a set time while the removal took 55 s; with
+// port patch 6423 it takes about 2 s.) The time is written for a plain
+// build; it is multiplied by MITCAD_TEST_TIME_SCALE.
 //
 // The second patch of the same number (3818-intpatch-singular-boundary-
 // sampling): the scan of a surface's boundaries for a singular point
@@ -39,7 +38,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <mutex>
+#include <cstring>
 #include <vector>
 
 #include <Adaptor2d_Line2d.hxx>
@@ -77,59 +76,44 @@ namespace {
 using test::kPi;
 using Clock = std::chrono::steady_clock;
 
-// The break falls this long after the defeaturing starts: inside the first
-// face's trims (seconds, times the time scale as those below).
-constexpr double kBreakAt = 5.0;
-// The last question before the break comes within this of it (the
-// unpatched trim asks nothing for 10.6 s).
-constexpr double kSilence = 1.0;
-// The defeaturing returns within this of the break (0.001 s after it with
-// the break at 20 s, in a bundle check's log).
+// The defeaturing returns within this of the break (seconds, times the
+// time scale).
 constexpr double kReach = 5.0;
 
 double seconds_of(Clock::duration duration) { return std::chrono::duration<double>(duration).count(); }
 
-// A progress indicator that asks for a break once `after` seconds have
-// passed since it was made, and remembers how often it was asked and when
-// last before that.
-class BreakAfter final : public Message_ProgressIndicator {
+// A progress indicator that asks for a break from the first progress made
+// inside the trim of a grown face on, and remembers when that was and how
+// often it was asked.
+class BreakInsideTrim final : public Message_ProgressIndicator {
 public:
-  explicit BreakAfter(double after) : m_start(Clock::now()), m_after(after), m_last_before(m_start) {}
-
   bool UserBreak() override {
-    const Clock::time_point now = Clock::now();
     ++m_asked;
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (seconds_of(now - m_start) < m_after) {
-      m_last_before = now;
-      return false;
+    return m_inside.load();
+  }
+
+  // (Never called concurrently for one indicator)
+  void Show(const Message_ProgressScope& scope, const bool) override {
+    if (m_inside.load()) {
+      return;
     }
-    m_said = true;
-    return true;
+    for (const Message_ProgressScope* outer = scope.Parent(); outer != nullptr; outer = outer->Parent()) {
+      if (outer->Name() != nullptr && std::strcmp(outer->Name(), "Trimming faces") == 0) {
+        m_first = Clock::now();
+        m_inside.store(true);
+        return;
+      }
+    }
   }
 
-  void Show(const Message_ProgressScope&, const bool) override {}
-
-  bool said() {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    return m_said;
-  }
-  // How long before the break the last question came, and how long after it
-  // `then` is (seconds).
-  double silence_before() {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    return m_after - seconds_of(m_last_before - m_start);
-  }
-  double after_the_break(Clock::time_point then) const { return seconds_of(then - m_start) - m_after; }
+  bool said() const { return m_inside.load(); }
+  Clock::time_point first() const { return m_first; }
   long long asked() const { return m_asked.load(); }
 
 private:
-  Clock::time_point m_start;
-  double m_after;
   std::atomic<long long> m_asked{0};
-  std::mutex m_mutex;
-  bool m_said = false;
-  Clock::time_point m_last_before;
+  std::atomic<bool> m_inside{false};
+  Clock::time_point m_first;
 };
 
 // The wedge of radius R, its sides at +-30 degrees from the apex at the
@@ -217,7 +201,7 @@ void test_strips_removal_stopped_by_a_break() {
   defeaturing.AddFacesToRemove(bottom);
   defeaturing.SetRunParallel(false);
   defeaturing.SetToFillHistory(false);
-  const occ::handle<BreakAfter> breaker = new BreakAfter(mitcad::test_time::limit(kBreakAt));
+  const occ::handle<BreakInsideTrim> breaker = new BreakInsideTrim;
   const Clock::time_point start = Clock::now();
   try {
     OCC_CATCH_SIGNALS
@@ -227,15 +211,12 @@ void test_strips_removal_stopped_by_a_break() {
   }
   const Clock::time_point back = Clock::now();
   const bool said = breaker->said();
-  const double silence = breaker->silence_before();
-  const double after = breaker->after_the_break(back);
-  std::printf("the strips' removal: %s after %.3f s, %lld questions, the last %.3f s before the break, %s, "
-              "back %.3f s after it\n",
+  const double after = said ? seconds_of(back - breaker->first()) : 0.0;
+  std::printf("the strips' removal: %s after %.3f s, %lld questions, %s, back %.3f s after the break\n",
               defeaturing.IsDone() && !defeaturing.HasErrors() ? "built" : "stopped or failed",
-              seconds_of(back - start), breaker->asked(), silence, said ? "a break asked" : "no break asked", after);
+              seconds_of(back - start), breaker->asked(), said ? "a break asked" : "no break asked", after);
   CHECK(said);
   CHECK(!defeaturing.IsDone() || defeaturing.HasErrors());
-  CHECK(mitcad::test_time::within(silence, kSilence, "the silence before the break"));
   CHECK(mitcad::test_time::within(after, kReach, "the strips' removal after the break"));
 }
 

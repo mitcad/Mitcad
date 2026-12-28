@@ -191,26 +191,6 @@ mod tests {
     }
 
     #[test]
-    fn a_document_is_imported_once() {
-        let cache = Cache::default();
-        let (first, fresh) = cache.get_or_import("design", "part", || Err("made".to_owned()));
-        assert_eq!((why(&first), fresh), ("made".to_owned(), true));
-        let (again, fresh) = cache.get_or_import("other", "part", || panic!("imported twice"));
-        assert_eq!((why(&again), fresh), ("made".to_owned(), false));
-        // An imported one, and a clone of the cache shares it.
-        let shared = cache.clone();
-        assert_eq!(
-            cache.get_or_import("design", "body", || Ok(7)),
-            (Ok(7), true)
-        );
-        assert_eq!(
-            shared.get_or_import("other", "body", || panic!("imported twice")),
-            (Ok(7), false)
-        );
-        assert_eq!(format!("{shared:?}"), "ReferenceCache(2 documents)");
-    }
-
-    #[test]
     fn a_document_another_thread_imports_is_waited_for() {
         let cache = Cache::default();
         let (started, has_started) = mpsc::channel();

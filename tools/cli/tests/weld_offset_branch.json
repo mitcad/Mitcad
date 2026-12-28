@@ -1,0 +1,32 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#7373: a fillet weld round a branch set to the side of a main pipe, with the real kernel. The main pipe Cylinder1 (F1, Body1) 90 across along x, the branch Cylinder2 (F2, Body2) 57.8 across at 60 degrees to it, its axis 16 below the main pipe's, cut back to the main pipe's face by Combine1 (F3). The branch's side stays 0.1 mm inside the main pipe's (28.9 + 16 = 44.9): the seam, 230.9852 mm long, is smooth there, and the faces lie nearly flat to each other (up to 176.5 degrees) inside one of its edges: over 12.667 mm more than 168.5 degrees."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [1, 0, 0], "x_axis": [0, 1, 0]},
+    "center": [0, 0], "diameter": 90, "height": 240, "symmetric": true, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"origin": [0, 0, -16], "normal": [0.5, 0.8660254037844386, 0], "x_axis": [0, 0, 1]},
+    "center": [0, 0], "diameter": 57.8, "height": 120, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "combine", "target": "F2.b0", "tools": ["F1.b0"], "operation": "cut", "keep_tools": true}},
+  {"expect": {"feature": "Combine1", "status": "ok"}},
+  {"expect": {"bodies": 2}},
+
+  {"comment": "A 3 mm fillet found on the joint (Weld1, F4): it stops before the flat place and goes on after it on the same edge. 218.318 mm of the seam are welded, about 796.25 mm3 (both from the two cylinders themselves); one gap, said with its place, and not all around."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "weld", "kind": "fillet", "body": "F2.b0", "other": "F1.b0", "size": 3}},
+   "result": {"notices": [{"level": "warning", "places": [{"kind": "box"}]}]}},
+  {"cmd": "add_feature", "def": {"type": "weld", "kind": "fillet", "body": "F2.b0", "other": "F1.b0", "size": 3}},
+  {"expect": {"feature": "Weld1", "status": "warning", "error_contains": "it leaves out the places"}},
+  {"expect": {"body": "F4.b0", "volume": 796.25, "tolerance": 0.01}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F4.b0"], "intersections": false},
+    "result": {"bodies": [{"valid": true}]}}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F1.b0", "F2.b0", "F4.b0"], "min_volume": 0.1},
+    "result": {"bodies": 3, "pairs": []}}},
+  {"expect": {"query": {"query": "welds"}, "tolerance": 3e-3, "result": {"welds": [{"name": "Weld1", "all_around": false,
+    "length": 218.318, "gaps": [{"length": 12.667}]}]}}},
+
+  {"comment": "A joint that is flat all along: a cone 2 high with its side at 3.8 degrees, standing on a plate. Nothing fits, and the weld says why."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [300, -50],
+    "length": 100, "width": 100, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cone", "plane": {"origin": [350, 0, 10], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [0, 0], "radius": 40, "top_radius": 10, "height": 2, "operation": "new_body"}},
+  {"preview": {"cmd": "add_feature", "def": {"type": "weld", "kind": "fillet", "body": "F6.b0", "other": "F5.b0", "size": 3}},
+   "error_contains": "lie nearly flat to each other"}
+]

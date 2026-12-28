@@ -493,25 +493,36 @@ impl<K: Kernel> Document<K> {
         })
     }
 
+    /// Whether an item of its own puts a body on a plate.
+    fn has_plate_item(&self, uid: BodyUid) -> bool {
+        self.state
+            .print_plates
+            .iter()
+            .any(|p| p.item(&PlateTarget::Body(uid)).is_some())
+    }
+
+    /// Whether a body prints on no plate because it is only a reference
+    /// (mitcad#7196): the wing that a wing structure stands in the place of,
+    /// also where an occurrence it is placed in is on one. An item of its
+    /// own puts it on a plate as any body: it is printed and analysed there.
+    pub fn left_off_plates(&self, uid: BodyUid) -> bool {
+        self.is_reference_body(uid) && !self.has_plate_item(uid)
+    }
+
     /// The placements on no plate: each shown placement of a printed body
     /// without an item of its own that no occurrence item takes, with its
     /// path (None for a body not placed, when its light bulb and its
     /// component's Bodies folder show it). They print on the first plate.
     /// A body with no shown placement goes on no plate (mitcad#2222):
     /// hiding a body, or every occurrence it is placed in, keeps it off
-    /// the plates unless an item puts it on one.
+    /// the plates unless an item puts it on one; so does being only a
+    /// reference ([`Document::left_off_plates`]).
     pub(crate) fn unplaced(&self) -> Vec<(BodyUid, Option<Vec<OccurrenceUid>>)> {
         let instances = self.instances();
         let mut out = Vec::new();
         for body in self.bodies() {
             let uid = body.uid;
-            if !self.printed_body(uid)
-                || self
-                    .state
-                    .print_plates
-                    .iter()
-                    .any(|p| p.item(&PlateTarget::Body(uid)).is_some())
-            {
+            if !self.printed_body(uid) || self.has_plate_item(uid) || self.is_reference_body(uid) {
                 continue;
             }
             let mine: Vec<_> = instances.iter().filter(|i| i.body == uid).collect();

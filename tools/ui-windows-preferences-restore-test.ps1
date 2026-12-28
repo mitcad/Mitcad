@@ -16,7 +16,7 @@ param(
   [string]$QtBin = '')
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 Ui-Init $App $Out $QtBin @{}
-$env:MITCAD_TEST_STEP_MS = '100'
+$env:MITCAD_TEST_STEP_MS = '50'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/preferences-restore.mitcad-ui'
 Ui-StartApp 'preferences-restore' @('--ui=qt', '--no-mcp', '--chrome=floating')
 $null = $script:UiProcess.Handle
@@ -25,7 +25,14 @@ $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "preferences restore driver failed (exit code $exitCode)"
 }
-Ui-ExpectLog 'Orientation cube size 100 %' 'Cancel put the orientation cube size back (mitcad#2071)'
+# The orientation cube's size (mitcad#2071): 150 % at once, back on Cancel.
+# Before the next dialog's OK, which sets the saved 100 % again itself.
+$lines = @(Ui-LogLines)
+$larger = [array]::IndexOf($lines, 'Orientation cube size 150 %')
+$saved = [array]::IndexOf($lines, 'Preferences: small circles full')
+$back = if ($larger -ge 0) { [array]::IndexOf($lines, 'Orientation cube size 100 %', $larger) } else { -1 }
+if ($back -lt 0 -or ($saved -ge 0 -and $back -gt $saved)) { Ui-Fail 'Cancel did not put the orientation cube size back' }
+Write-Host 'ok   Cancel put the orientation cube size back'
 if ("$(Ui-LogText)".Contains('Preferences: orientation cube size ')) { Ui-Fail 'the cancelled cube size was saved' }
 Ui-ExpectLog 'Preferences: small circles full' 'preferences changed on 3D View'
 Ui-ExpectLog 'Preferences: click adds to the selection in sketches on' 'and on Sketch'

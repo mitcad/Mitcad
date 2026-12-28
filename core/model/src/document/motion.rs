@@ -293,7 +293,7 @@ impl<K: Kernel> Document<K> {
 
     /// Why a study cannot be kept: its own checks, and each key's joint
     /// must be a joint (or as-built joint) with that free motion.
-    fn check_study(&self, study: &MotionStudy) -> Result<(), ModelError> {
+    pub(super) fn check_study(&self, study: &MotionStudy) -> Result<(), ModelError> {
         study.check().map_err(invalid)?;
         for key in &study.keys {
             let entry = self.state.entry(key.joint).ok_or_else(|| {
@@ -430,6 +430,15 @@ impl<K: Kernel> Document<K> {
         self.check_study(&study)?;
         let label = format!("Edit {name}");
         self.apply_with(|state| {
+            // The kept interference checks over it (mitcad#7238).
+            for analysis in &mut state.analyses {
+                if let super::AnalysisDef::Interference(check) = &mut analysis.def
+                    && let Some(super::CheckedMotion::Study(checked)) = &mut check.motion
+                    && checked.study == name
+                {
+                    checked.study.clone_from(&study.name);
+                }
+            }
             state.motion_studies[i] = study;
             Ok((label, (), false))
         })
@@ -756,13 +765,41 @@ impl<K: Kernel> Document<K> {
                 contact: None,
             });
         }
+        self.beside_the_cache(|doc| doc.sweep_pairs(base, path, samples, &pairs))
+    }
+
+    /// Runs `work`, recomputes of other poses of the design, with a copy
+    /// of the cache (mitcad#7018): each feature keeps a few results only,
+    /// and those of the poses on the way would push out the design's own.
+    /// The last pose's go into the cache.
+    pub(super) fn beside_the_cache<T>(&mut self, work: impl FnOnce(&mut Self) -> T) -> T {
+        let mut beside = self.cache.fork();
+        beside.store = self.cache.store.take();
+        let own = std::mem::replace(&mut self.cache, beside);
+        let done = work(self);
+        let mut beside = std::mem::replace(&mut self.cache, own);
+        self.cache.store = beside.store.take();
+        self.cache.stats.add(&beside.stats);
+        let features: Vec<FeatureUid> = self.state.features.iter().map(|f| f.uid).collect();
+        self.cache.adopt(&beside, &features);
+        done
+    }
+
+    /// [`Document::sweep_motion`] of `pairs`.
+    fn sweep_pairs(
+        &mut self,
+        base: &DocState,
+        path: &dyn Fn(f64) -> (JointValues, FlexibleValues),
+        samples: usize,
+        pairs: &ContactPairs<K::Shape>,
+    ) -> Result<MotionOutcome, ModelError> {
         let failed = |e: crate::kernel::KernelError| invalid(format!("contact check: {e}"));
         let state_at = |t: f64| -> Result<DocState, ModelError> {
             let (values, flexible) = path(t);
             driven_flexible(&driven(base, &values)?, &flexible)
         };
         let start = state_at(0.0)?;
-        let at_start = self.compute(&start)?;
+        let at_start = self.compute_after(&start)?;
         let skip: BTreeSet<usize> = pairs
             .overlapping(
                 &self.kernel,
@@ -778,7 +815,7 @@ impl<K: Kernel> Document<K> {
             samples,
             |t| -> Result<((), Option<ContactHit>), ModelError> {
                 let state = state_at(t)?;
-                let result = self.compute(&state)?;
+                let result = self.compute_after(&state)?;
                 let deepest = pairs
                     .overlapping(
                         &self.kernel,
@@ -932,7 +969,7 @@ impl<K: Kernel> Document<K> {
                 &driven(&self.state, &study.values_at(step))?,
                 &study.flexible_values_at(step),
             )?;
-            let result = self.compute(&state)?;
+            let result = self.compute_after(&state)?;
             if let Some((uid, why)) = result.results.iter().find_map(|r| match &r.status {
                 crate::recompute::FeatureStatus::Failed(why) if joints.contains(&r.uid) => {
                     Some((r.uid, why.clone()))

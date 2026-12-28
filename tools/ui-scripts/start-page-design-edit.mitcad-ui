@@ -15,18 +15,15 @@
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
 wait-idle
-sleep 500
 
 # 1. Shop's cards; plate pinned.
 expect-ever '^Start page projects: Shop \(local\)$' 30
 expect-ever '^Start page project Shop at ' 10
-sleep 300
 mark
 click-logged '^Start page project Shop at '
 expect-log '^Start page place: Shop \(1 folders, 2 designs\)$'
 wait-log '^Start page card Shop/plate\.mitcad at ' 10
 wait-idle
-sleep 300
 mark
 context-menu-logged '^Start page card Shop/plate\.mitcad at ' 'Pin'
 wait-log '^Context menu: Open \| Pin \| Show in Folder \| Rename… \| Move to Project… \| Delete$' 10
@@ -35,7 +32,6 @@ wait-idle
 
 # 1b. Show in Folder (mitcad#5998): the project's folder that holds the
 # design (MITCAD_TEST_LOG_URLS: logged, not opened).
-sleep 300
 mark
 context-menu-logged '^Start page card Shop/plate\.mitcad at ' 'Show in Folder'
 wait-log '^Context menu: Open \| Unpin \| Show in Folder \| Rename… \| Move to Project… \| Delete$' 10
@@ -45,7 +41,6 @@ wait-idle
 expect-no-qt-popup
 
 # 2. Rename…: refused twice, then renamed.
-sleep 300
 mark
 context-menu-logged '^Start page card Shop/plate\.mitcad at ' 'Rename…'
 wait-log '^Context menu: Open \| Unpin \| Show in Folder \| Rename… \| Move to Project… \| Delete$' 10
@@ -77,7 +72,6 @@ wait-idle
 
 # 3. Delete: the question, a new version, the card gone. The renamed
 # design keeps its pin (Unpin in its menu).
-sleep 300
 mark
 context-menu-logged '^Start page card Shop/base-plate\.mitcad at ' 'Delete'
 wait-log '^Context menu: Open \| Unpin \| Show in Folder \| Rename… \| Move to Project… \| Delete$' 10

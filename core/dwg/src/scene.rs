@@ -1242,11 +1242,32 @@ mod tests {
     use super::*;
     use crate::testfile;
 
+    /// The meshes and inserts of a scene's blocks, each with its block.
+    fn meshes_and_inserts(scene: &Scene) -> Vec<(u64, &ItemKind)> {
+        scene
+            .blocks
+            .values()
+            .flat_map(|b| b.items.iter().map(|i| (b.handle, &i.kind)))
+            .filter(|(_, kind)| !matches!(kind, ItemKind::Brep { .. }))
+            .collect()
+    }
+
     #[test]
     fn the_test_drawing_as_a_scene_and_a_plan() {
+        let read = |v| crate::read(&testfile::write(&testfile::test_drawing(), v)).unwrap();
+        let newest = read(Version::R2018);
+        let newest = Scene::of(&newest);
+        assert!(!meshes_and_inserts(&newest).is_empty());
         for v in Version::ALL {
-            let file = crate::read(&testfile::write(&testfile::test_drawing(), v)).unwrap();
+            let file = read(v);
             let scene = Scene::of(&file);
+            // The faces', polyface's and mesh's points and triangles and
+            // the inserts are the same whatever version stored them.
+            assert_eq!(
+                meshes_and_inserts(&scene),
+                meshes_and_inserts(&newest),
+                "{v}"
+            );
             assert_eq!(scene.unit_mm, 1.0, "{v}");
             assert_eq!(scene.units_assumed, v < Version::R2000, "{v}");
             let a = &scene.account;

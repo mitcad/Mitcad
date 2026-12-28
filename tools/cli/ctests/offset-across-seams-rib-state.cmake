@@ -3,9 +3,9 @@
 # offset-across-seams-rib-state-test.cmake), the design found by its content
 # id in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS: the stored bodies before
 # its offset of the rib's ten faces written by the import with nothing
-# replayed (mitcad#6053), the probe of
-# geometry.offset_face_across_seams_state_case writing that test's case from
-# it, and the test on the case (the faces moved by -0.1 without the tangent
+# replayed (mitcad#6053), the probe of test_geometry_booleans
+# offset_face_across_seams_state_case writing that test's case from it, and
+# the test on the case (the faces moved by -0.1 without the tangent
 # chain lose the cells' volume); skipped without the design.
 if(TARGET test_geometry_booleans)
   add_test(NAME cli.offset_across_seams_rib_state

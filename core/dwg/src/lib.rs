@@ -62,6 +62,9 @@ pub mod to_dxf;
 pub mod from_dxf;
 // A damaged drawing read as far as it can be (Recover, mitcad#5229).
 pub mod recover;
+// The 3D entities of a drawing carried through its 2D content, back into
+// its own file (mitcad#6601).
+pub mod bodies;
 
 use std::collections::BTreeMap;
 use std::fmt;

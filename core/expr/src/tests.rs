@@ -1948,6 +1948,22 @@ fn integer_functions() {
     assert_eq!(num("-10 % 3"), -1.0);
     assert_eq!(eval("mod(10 mm; 3 mm)"), len(1.0));
     assert_eq!(eval("mod(10 mm; 3)"), len(1.0));
+    // A quotient within float noise of a whole number is that number
+    // (mitcad#7188); a real remainder stays, a tiny one too.
+    for text in [
+        "mod(3 in; 1 in)",
+        "mod(-3 in; 1 in)",
+        "mod(3 in; -1 in)",
+        "mod(76.2 mm; 1 in)",
+        "mod(7 mm; 0.7 mm)",
+    ] {
+        assert_eq!(eval(text), len(0.0), "{text}");
+    }
+    assert_eq!(num("mod(0.3; 0.1)"), 0.0);
+    assert_eq!(num("mod(1; 0.1)"), 0.0);
+    assert_eq!(num("mod(3.0000001; 1)"), 3.0000001 % 1.0);
+    assert_eq!(num("mod(0.000000001; 3)"), 0.000000001);
+    assert_eq!(num("mod(100000000000000000000; 3)"), 1e20 % 3.0);
     assert!(matches!(
         eval_err("mod(1; 0)"),
         EvalError::DivisionByZero { .. }

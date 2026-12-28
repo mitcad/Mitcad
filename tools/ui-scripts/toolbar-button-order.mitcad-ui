@@ -46,14 +46,12 @@ wait-log '^Layout: moved the button submenu:Arcs in SKETCH/CREATE: submenu:Lines
 wait-log '^Ribbon groups made again from the layout$'
 wait-log '^Ribbon split SKETCH/CREATE/Arcs at '
 wait-idle
-sleep 300
 mark
 context-menu-logged '^Ribbon split SKETCH/CREATE/Arcs at ' 'Move Button Left'
 wait-log '^Layout: moved the button submenu:Arcs in SKETCH/CREATE: submenu:Lines, sketch\.point, submenu:Arcs, submenu:Rectangles, submenu:Circles, sketch\.dimension$'
 wait-log '^Ribbon groups made again from the layout$'
 wait-log '^Ribbon split SKETCH/CREATE/Arcs at '
 wait-idle
-sleep 300
 mark
 context-menu-logged '^Ribbon split SKETCH/CREATE/Arcs at ' 'Move Button Left'
 wait-log '^Layout: moved the button submenu:Arcs in SKETCH/CREATE: submenu:Lines, submenu:Arcs, sketch\.point, submenu:Rectangles, submenu:Circles, sketch\.dimension$'
@@ -61,7 +59,6 @@ wait-log '^Ribbon groups made again from the layout$'
 wait-log '^Ribbon group SKETCH/CREATE button order: submenu:Lines, submenu:Arcs, sketch\.point, submenu:Rectangles, submenu:Circles, sketch\.dimension$'
 wait-log '^Ribbon split SKETCH/CREATE/Arcs at '
 wait-idle
-sleep 300
 # The group's menu as the default has it.
 mark
 click-logged '^Ribbon SKETCH/CREATE at '
@@ -81,14 +78,12 @@ wait-log '^Pinned to toolbar: '
 wait-log '^Ribbon group SKETCH/CREATE button order: submenu:Lines, submenu:Arcs, sketch\.point, submenu:Rectangles, submenu:Circles, sketch\.dimension, sketch\.circle_2pt$'
 wait-log '^Ribbon pinned SKETCH/CREATE/sketch\.circle_2pt at '
 wait-idle
-sleep 300
 mark
 context-menu-logged '^Ribbon pinned SKETCH/CREATE/sketch\.circle_2pt at ' 'Move Button Left'
 wait-log '^Layout: moved the button sketch\.circle_2pt in SKETCH/CREATE: submenu:Lines, submenu:Arcs, sketch\.point, submenu:Rectangles, submenu:Circles, sketch\.circle_2pt, sketch\.dimension$'
 wait-log '^Ribbon groups made again from the layout$'
 wait-log '^Ribbon pinned SKETCH/CREATE/sketch\.circle_2pt at '
 wait-idle
-sleep 300
 
 # 4. Chamfer pinned in Modify, moved to Create with its pin: last in
 # Create; then moved left past Dimension.
@@ -101,7 +96,6 @@ popup 'Pin to Toolbar'
 wait-log '^Pinned to toolbar: '
 wait-log '^Ribbon group SKETCH/MODIFY pinned: .*sketch\.chamfer'
 wait-idle
-sleep 300
 mark
 click-logged '^Ribbon SKETCH/MODIFY at '
 wait-log '^Ribbon menu SKETCH/MODIFY: .*\bChamfer\b'
@@ -118,11 +112,9 @@ wait-log '^Ribbon groups made again from the layout$'
 wait-log '^Ribbon group SKETCH/CREATE button order: submenu:Lines, submenu:Arcs, sketch\.point, submenu:Rectangles, submenu:Circles, sketch\.circle_2pt, sketch\.dimension, sketch\.chamfer$'
 wait-log '^Ribbon pinned SKETCH/CREATE/sketch\.chamfer at '
 wait-idle
-sleep 300
 mark
 context-menu-logged '^Ribbon pinned SKETCH/CREATE/sketch\.chamfer at ' 'Move Button Left'
 wait-log '^Layout: moved the button sketch\.chamfer in SKETCH/CREATE: submenu:Lines, submenu:Arcs, sketch\.point, submenu:Rectangles, submenu:Circles, sketch\.circle_2pt, sketch\.chamfer, sketch\.dimension$'
 wait-log '^Ribbon groups made again from the layout$'
 wait-log '^Ribbon group SKETCH/CREATE button order: submenu:Lines, submenu:Arcs, sketch\.point, submenu:Rectangles, submenu:Circles, sketch\.circle_2pt, sketch\.chamfer, sketch\.dimension$'
 wait-idle
-sleep 300

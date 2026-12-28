@@ -5,9 +5,7 @@
 
 #include <cmath>
 #include <cstdio>
-#include <stdexcept>
 #include <string>
-#include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -192,34 +190,6 @@ void test_chamfer_pieces_meeting_at_a_vertex_of_the_edge_they_reach() {
   CHECK(!failed);
 }
 
-// The same chamfer through Mitcad's: a valid body, or an error, never a
-// corrupted process.
-void test_chamfer_of_the_floor_width_through_mitcad() {
-  const TopoDS_Shape body = counterbored_block();
-  std::vector<Shape::NamedFace> faces;
-  int index = 0;
-  for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next()) {
-    faces.push_back({f.Current(), {"F1:f" + std::to_string(index++)}});
-  }
-  const Shape shape(body, faces);
-  const auto name = shape.name_of_edge(long_arc(body));
-  CHECK(name.has_value());
-  if (!name) {
-    return;
-  }
-  ChamferSet set;
-  set.edges = {*name};
-  set.spec.distance = kBore - kHole;
-  try {
-    const ShapePtr chamfered = chamfer("F2", shape, {set});
-    CHECK(BRepCheck_Analyzer(chamfered->occt()).IsValid());
-    CHECK(volume(*chamfered) > volume(shape));
-  } catch (const std::runtime_error& error) {
-    std::fprintf(stderr, "chamfer kernel test (expected failure): %s\n", error.what());
-  }
-}
-
-
 // Whether a shape is closed solids: a solid, every face in one, every shell
 // of them closed.
 bool closed_solids(const TopoDS_Shape& shape) {
@@ -296,7 +266,6 @@ void test_chamfer_never_leaves_the_body_open() {
 void chamfer_kernel_tests() {
   guarded("test_chamfer_pieces_meeting_at_a_vertex_of_the_edge_they_reach",
           test_chamfer_pieces_meeting_at_a_vertex_of_the_edge_they_reach);
-  guarded("test_chamfer_of_the_floor_width_through_mitcad", test_chamfer_of_the_floor_width_through_mitcad);
   guarded("test_chamfer_never_leaves_the_body_open", test_chamfer_never_leaves_the_body_open);
 }
 

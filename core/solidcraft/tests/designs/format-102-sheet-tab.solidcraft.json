@@ -1,0 +1,14 @@
+{
+  "format": "solidcraft/102",
+  "name": "Tab on a sheet",
+  "units": "mm",
+  "params": [],
+  "sheet": {"rules": [{"name": "Plate", "thickness": "2 mm", "k_factor": "0.5", "bend_radius": "1 mm"}], "active": "Plate"},
+  "features": [
+    {"id": 1, "name": "Outline", "type": "sketch", "plane": {"type": "origin", "name": "XY"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [0.0, 0.0], "fixed": true}, {"id": "p2", "pos": [40.0, 0.0], "fixed": true}, {"id": "p3", "pos": [40.0, 40.0], "fixed": true}, {"id": "p4", "pos": [0.0, 40.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}, {"id": "l2", "type": "line", "a": 2, "b": 3}, {"id": "l3", "type": "line", "a": 3, "b": 4}, {"id": "l4", "type": "line", "a": 4, "b": 1}], "constraints": []}},
+    {"id": 2, "name": "Base", "type": "sheet_base", "body_names": ["Tray"], "sketch": 1, "profiles": {"type": "all"}},
+    {"id": 3, "name": "Tab outline", "type": "sketch", "plane": {"type": "origin", "name": "XY"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [40.0, 10.0], "fixed": true}, {"id": "p2", "pos": [50.0, 10.0], "fixed": true}, {"id": "p3", "pos": [50.0, 30.0], "fixed": true}, {"id": "p4", "pos": [40.0, 30.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}, {"id": "l2", "type": "line", "a": 2, "b": 3}, {"id": "l3", "type": "line", "a": 3, "b": 4}, {"id": "l4", "type": "line", "a": 4, "b": 1}], "constraints": []}},
+    {"id": 4, "name": "Tab", "type": "sheet_tab", "body": "Tray", "sketch": 3, "profiles": {"type": "all"}}
+  ],
+  "next_id": 5
+}

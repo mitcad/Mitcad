@@ -36,7 +36,7 @@ in progress.
 - The components' Assembly Pose of the session belongs to no step: undo
   and redo leave it as it is ([Assembly Pose](assemblies.md)).
 - A step whose state cannot be computed (an error, or a cancel: `the
-  computation was cancelled`) leaves the design and both stacks as they
+  computation was canceled`) leaves the design and both stacks as they
   were, and the command fails with the error
   ([Progress and cancellation](core.md#progress-and-cancellation)).
   `Document::undo` and `redo`, for callers without a monitor, give None
@@ -73,7 +73,9 @@ in progress.
   and while a design is edited in place for a step made before the mode),
   `redo_revision` (the revision of the state `redo` brings back, which no
   other state had: it tells two redo steps with the same label apart) and
-  `undo_depth` (the number of undo steps).
+  `undo_depth` (the number of undo steps). `pose_undo` and `pose_redo` tell
+  of a drag's pose that the application's Undo or Redo takes first
+  ([The history of drag poses](assemblies.md#the-history-of-drag-poses)).
 - Over MCP, `undo` and `redo` run alone, not in a `model_command` array.
 
 **Merging steps.** One user action is often several commands (a rectangle
@@ -224,7 +226,12 @@ of a design linked with its components and options
 `core/model/src/document/copy.rs` with the other expressions of the copy),
 so the new design reads its link in those values. The new design is empty
 before the copy, so the parameters keep their names and the bindings stay
-as they were written.
+as they were written. The parameters and tables that the formulas of equation
+curves name, a sketch's and a 3D Equation Curve's, come along the same way
+(`copied_equation_curves_6905_tests` of the model assembly tests). The curves
+keep the units their formulas were written in, here as in a copy into a
+design with other units (`expression_units`, [Equation curves in a
+sketch](sketch-geometry.md#equation-curves-in-a-sketch)).
 
 Tests: `save_targets_2781_tests` (model links tests) and
 `a_source_whose_write_access_is_revoked_keeps_its_pending_edits`
@@ -447,6 +454,16 @@ whole documents; nothing is computed unless the geometry is asked for.
   appearance), **timeline groups**, **named views**, **analyses** and the
   sheet-metal **Flat Pattern** items by body uid (`Flat Pattern of Bracket`:
   fixed panel, orientation, viewed side and display choice).
+- **CNC** (`core/model-diff/src/cam.rs`): the setups,
+  operations and toolpath patterns, the machines with their tools, the
+  nests, and the posts and tool holders the design keeps, by their ids (a
+  machine by its name, a tool by its number, a pattern by its operations):
+  added, deleted, renamed, moved in the order or to another setup, and
+  changed field by field with the names the panels give the fields and the
+  values in the design's unit (`Feed 800 mm/min -> 1000 mm/min`); a changed
+  expression with the value it gives, as a feature's. What Generate and
+  posting write is no change: the kept toolpaths and their fingerprints
+  (`generated`), `posted` and `next_id`.
 - **Geometry** (optional): the volume and area of each body at the
   marker of the two computed documents, and their sums.
 - The display state is not compared (it is per user).
@@ -458,6 +475,7 @@ whole documents; nothing is computed unless the geometry is asked for.
 | `parameters` | `kind` (`added`, `deleted`, `modified`), `name`, `renamed_from`, `owner`, `owner_name`, `from` and `to` (`expression`, `unit`, `value`, `text`, `comment`, `kind`, `owner`, `published`, `type`, `group` when the parameter is in one), `fields` (what differs; `form`: its form fields), `text` |
 | `features` | in `to`'s order, deleted ones where they were: `kind` (also `moved`), `uid`, `name`, `type`, `from_index`, `to_index`, `moved`, `fields` (field changes), `values` (`slot`, `label`, `from_parameter`, `to_parameter`, `from`, `to` in mm or rad, `from_text`, `to_text`, `text`), `sketch` (`entities`, `constraints`, `dimensions`: `from`, `to` counts and `added`, `deleted`, `modified` ids; `moved`), `text` |
 | `components`, `occurrences`, `bodies`, `groups`, `views`, `analyses`, `appearances`, `flat_patterns` | `kind`, `uid` (not for groups, views and analyses; the body's for Flat Patterns), `name`, `fields`, `text` |
+| `cam` | left out when nothing of the CAM differs: `setups` (in `to`'s order, deleted ones where they were), `machines`, `nests`, `posts` and `holders`. Each change: the item's id (`cam_setup`, `cam_operation`, `cam_pattern` with one of its operations' ids, `cam_machine` with its name, `cam_tool` with its number, `cam_nest`, `cam_post`, `cam_holder`), `kind` (also `moved`), `name`, `moved`, `place` (`added after Pocket 1`), `fields` (`field`, `label`, `from`, `to`, `from_text`, `to_text`, `text`), `items` (a setup's operations and patterns, a machine's tools), `text` |
 | `geometry` | with the geometry: `bodies` (those that differ: `kind`, `uid`, `name`, `volume` and `area` as `from`, `to`, `change`, `relative`, `text`), `volume`, `area` (sums), `errors` |
 
 Texts use `->` and ASCII units (`mm^3`). The texts above (`text`,
@@ -482,6 +500,13 @@ titles, `No differences`, `Total:` and the fixed words of a line
 (`added`, `suppressed`, `added after …`, `volume …`) in its own words,
 each other part of a line (parts joined by `; `, or `, `) as a model
 message; names, numbers, values and field names stay as they are.
+The section `CNC:` has a line for each setup that differs or in which
+something does (`Setup 1:`), with its operations' and patterns' lines
+indented under it, then the machines with their tools, the nests, the posts
+and the holders (`Mill (machine): added`); the summary counts them (`CNC
+operations changed: 1`). The window gives the fields' names as the panels
+show them in the interface language, and a click on a setup, an operation or
+a toolpath pattern selects its row in the Browser of the open design.
 Entry points:
 
 - The version history's `diff` command: `path`, `from` (a version), `to`
@@ -493,7 +518,7 @@ Entry points:
   SHA-256, so no store is read.
 - The bridge's `diff_documents(from, to, options)` for two documents (the
   open one and a version from `load_version`): options `text`, `plain`
-  (with `text`: the text for a person), `geometry` (the bodies as last
+  (the text for a person, with `text` or in the answer's `text`), `geometry` (the bodies as last
   computed; compute the versions first, as a job), and `from`, `to`,
   `path` to name them in the answer.
 - Rust: `diff_documents`, `diff_files`, `diff_states` with
@@ -506,7 +531,8 @@ Entry points:
 Tests: `core/model-tests/files-designs/src/diff_tests.rs` (the text for a person:
 `the_plain_text_names_no_ids`), `core/vcs/src/tests.rs`
 (`versions_compare_their_designs`), ctest `cli.diff`
-(`tools/cli/diff-test.cmake`).
+(`tools/cli/diff-test.cmake`); the CAM's
+`core/model-tests/files-designs/src/diff_cam_7223_tests.rs`.
 
 ## Remote repositories
 
@@ -1045,6 +1071,11 @@ Two reservations on one computer take turns (a lock file in
 `.mitcad/local`); two on different computers both change the marker's
 `next`, so the second to sync meets a conflict that the sync reports,
 never a number given twice in silence.
+
+Equal library parts of a design have one number: the application reserves
+one for all of them, or gives a part without one the number its equals
+have (`parts_list` with `equal_parts`, [The parts
+list](linked-designs.md#the-parts-list)).
 
 Code: `core/model-leaves/src/file/part_numbering.rs` (the rules, the
 reservation, the numbers a design file stores),
@@ -1725,7 +1756,7 @@ data that is missing or damaged is refused (`invalid`) and waits.
 | `status` | | no network: `service`, `space`, `project`, `role`, `license`, `files`, `no_access` (paths listed without access), `waiting` (each save not uploaded: `path`, `saves`, `size`, `first_saved`, `last_saved`, `state` `waiting` / `conflict` / `locked` / `quota_full` / `forbidden` / `gone`, `newer` of a lost race: `author_name`, `number`, `created_at`; `holder` of a lock; `can_save_copy` of a save that needs a choice, `conflict`, `forbidden` or `gone`: whether `resolve` can save it as a new file beside the other), `waiting_files`, `waiting_saves`, `waiting_bytes`, `needs_choice`, `last_upload`, `last_failure`, `signed_in` |
 | `project_tree` | | no network: the Projects panel's row, as a project's own `project_tree` answers ("Folders and designs"): `folders`, `designs` (`recorded`, `changed`, `version` with `number`, `time`, `date`, `author`; `lock` null), `read` (its `files`; `history` false), `kind` `mitcad_cloud`, `display_name` (the project's name) and `mitcad_cloud` (`space`, `project`, `role`, `waiting_files`, `needs_choice`, `last_failure`, `no_access`) |
 | `file` | `path` | no network: `in_cloud`, `no_access`, `role`, `number`, `author_name`, `saved_at`, `waiting`, `linked_no_access` (linked designs whose files the user cannot read) |
-| `save` | `paths`, `from` (optional, with one path: the SHA-256, in hex digits, of the content the file had when it was last compared before the write) | `queued`: saves recorded for upload (a file equal to its version is not); the base version kept from the first waiting save. A file MitCad Cloud does not take (no design, nor a file MitCad itself saves in the project) is refused, `invalid`, and nothing of that save is recorded |
+| `save` | `paths`, `from` (optional, with one path: the SHA-256, in hex digits, of the content the file had when it was last compared before the write; for a file that was missing then, of the content the design was opened from or last saved with) | `queued`: saves recorded for upload (a file equal to its version is not); the base version kept from the first waiting save. A file MitCad Cloud does not take (no design, nor a file MitCad itself saves in the project) is refused, `invalid`, and nothing of that save is recorded |
 | `upload` | `client` (optional, shown with a lock) | `uploaded` (`sent`, `held`, `stopped`: the failure that holds for every file: offline, the storage full, the sign-in ended), `status`; missing blobs first, then each version on its base; a lock taken when none is held, its file named in `uploaded`'s `locks` (left out when there is none): it stays taken until `lock_release`, which the app sends when no window has that design open. The project's picture `.mitcad/preview.png` (the app writes it with a save) goes first and never waits for a choice: a lost race goes on the newest version, a file someone else holds, that is gone or not editable leaves the queue (neither sent nor held), and its lock is released after each version |
 | `pull` | | `pulled` (`added`, `updated`, `removed`, `lost_access`, `kept`: files saved here meanwhile, left as they are, `no_access`, `skipped`), `status`: newer versions of files without waiting saves |
 | `resolve` | `path`, `choice`, `saves` (optional: the `saves` of the `waiting` entry the user was asked about; without it, those that wait as the command starts) | `resolved` (`choice`: what was done, `copy`, `queued`, `saved_again`: the file was saved again since, so that save stays), `status`: `keep_mine` (uploaded on the newest version), `take_theirs` (mine kept in `.mitcad/local/cloud-copies/`), `save_copy` (mine as a new file "… (mine)", theirs taken; where `can_save_copy` is false, of the project's marker or picture, of a file shared alone or in a project the user only reads, done as `keep_local`), `keep_local` (mine kept on this computer only) |
@@ -1819,7 +1850,7 @@ internal error's `duplicate_key` (`mitcad-<hash>`) joins the issue with the
 same key as an occurrence.
 
 Error classes beyond "MitCad Cloud"'s: `too_large` (more than the policy's
-`max_report_bytes`, without one the service's own default, 200 MiB
+`max_report_bytes`, without one the service's own default, 512 MiB
 (`MAX_REPORT_BYTES`), or `max_attachments`; refused before anything is sent, the message names the largest file); `forbidden` with the code
 `policy_private` (public asked under an organisation's policy that forces
 private).
@@ -1839,7 +1870,9 @@ private).
 
 The stand-in for tests (`fake`, `mitcad-cli cloud test-server --scenario
 feedback`) answers these, with the controls `/fake/feedback-policy`
-(`organisation`, `forced`, `max_report_bytes`), `/fake/feedback-break`
+(`organisation`, `forced`, `max_report_bytes`, `limited_reports`: that
+limit holds for so many reports more; `issue_files` false: a service
+without added files), `/fake/feedback-break`
 (`after_bytes`: the next chunk breaks off), `/fake/feedback-reply`
 (`title`, `text`, `status`, `fixed_in`; the scenario `feedback` answers each
 new issue so), `/fake/feedback` (everything, as
@@ -2501,3 +2534,65 @@ Both are absent otherwise. Versions are left out when the local project or
 its history no longer has them, when someone else saved the design since
 (the waiting save is then a `conflict`, as any lost race), or when the
 service refuses that file.
+
+## MitCad Cloud: files with a report
+
+A report can bring many files, and files can follow a report already sent
+(`mitcad_cloud::feedback`, "MitCad Cloud: feedback" above).
+
+**An imported assembly's files.** `feedback_send` takes `imported_files`,
+the files an assembly's import read, and packs them into one attachment of
+the section `design`, private always:
+
+| Field | Meaning |
+|---|---|
+| `zip` | where the zip is made; it goes into the outbox with the report and is not left there |
+| `name` | the attachment's name |
+| `main` | the assembly's own path |
+| `files` | the import report's `files`: each with its `path` on this computer and `saved`, the path the assembly names it by |
+
+The zip holds the assembly and each file once, byte for byte, never
+another file; one that is no longer there is left out and counted. An
+entry's name is its path from the files' nearest common folder on. That
+folder is never above a user's folder or a drive's. Files of another place
+(another drive, a share, another user) are in `other-folder-1`,
+`other-folder-2` and so on beside the assembly, where its import finds them
+by name. `mitcad-files.json` lists `main` and `files`, each with its entry
+(`file`) and its `saved` path, only from the same common folder on.
+
+The answer has `packed` (`files`, `left_out`, `size`). The progress says
+"Packing the files" with a percentage, then "Sending <name>". Over the
+limit once packed the error is `too_large` with the code `files_too_large`
+and the `size` and `limit` in bytes: nothing is sent and nothing waits, so
+the same report can be sent without `imported_files`. Cancelled, nothing is
+left either.
+
+**Files for a report already sent.** Offered when `feedback_policy`'s
+`policy` has `issue_files` true.
+
+| Command | Fields | Answer |
+|---|---|---|
+| `feedback_add_files` | `service`, `folder` (keeps how far the upload got), `issue_id`, `text` (optional, at most 10000 characters), `attachments` (as `feedback_send`'s, at least one; sent private whatever they say), `policy` (optional: its limits) | `report`: the addition as the service answers it; progress "Sending <name>" with a percentage |
+
+The files are read where they are, not copied, and uploaded in chunks as a
+report's (`POST /feedback/issues/{issue_id}/files`, then `/uploads/…` and
+`/feedback/reports/{id}/submit`). Interrupted or cancelled, the same command
+with the same text and files goes on from what arrived; with others it
+starts anew. It never waits in the outbox: what is not sent is the caller's
+to send again. `too_large` as for a report, before anything is sent. A
+report whose comments are closed is refused with the service's reason
+(`forbidden`).
+
+The stand-in has these too: `/fake/feedback-close` (`title`) closes a
+report's comments, and `/fake/feedback-file` (`title`, `name`) gives a
+stored attachment's bytes.
+
+## Export on Save in the design file
+
+The design file keeps which STEP, STL and 3MF files a save writes, their
+options and their folder as `export_on_save` (`formats`, `folder`), only when
+that is not the default: a design with nothing ticked is written as before.
+A folder on one computer alone is not in the file, which then says
+`{"in": "computer"}`. The `document` query has `export_on_save`, the list of
+the formats, while any is ticked. The commands, the query and what a save
+writes: [Export on Save](import-export.md#export-on-save).

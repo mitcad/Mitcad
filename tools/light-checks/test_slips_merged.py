@@ -5,6 +5,7 @@ branches bring together, with their names (mitcad#6777); and a check that
 fails or takes too long, which never stops a branch."""
 
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -37,7 +38,7 @@ class Merged(lctest.Case):
     def test_a_field_of_one_branch_and_a_literal_of_the_other(self):
         self.bundle({"core/part/src/lib.rs": BASE["core/part/src/lib.rs"].replace("at: f64,", "at: f64,\n    pub density: f64,")},
                     {"core/part/src/new.rs": "use crate::Placed;\npub fn new() -> Placed {\n    Placed { at: 1.0 }\n}\n"})
-        status, lines = self.merged()
+        status, lines = self.merged("--only", "rust-slips")
         self.assertEqual(status, 0, lines)
         told = [line.strip() for line in lines if "Placed without its density" in line]
         self.assertEqual(len(told), 1, lines)
@@ -117,22 +118,18 @@ class Merged(lctest.Case):
         self.assertTrue(any("skipped" in line for line in lines), lines)
         self.assertEqual(lines[-1], "rust-slips: nothing was read: every check was skipped")
 
-    def test_a_base_git_does_not_know_stops_nothing(self):
-        self.base(BASE)
-        for script in ("rust-slips.py", "cpp-slips.py", "name-slips.py", "unit-spaces.py"):
-            status, lines = self.check(script, "--base", "no-such-branch")
-            self.assertEqual(status, 4, lines)
-            self.assertIn("skipped: the trees could not be read", lines[0])
-            self.assertIn("nothing was read", lines[-1])
-
     def test_nothing_read_is_not_ok(self):
         """bundle-dev-1272 under a memory limit: git failed, each check was
-        skipped, and the run said ok. A branch is not stopped by it."""
+        skipped, and the run said ok. A branch is not stopped by it. Here
+        git does not know the base; the four checks share that way out
+        (slipslib.main), so a branch's run has one of them."""
         self.base(BASE)
-        for more, wanted in ((("--merged",), 4), (("--only", "rust-slips,cpp-slips,name-slips,unit-spaces"), 0)):
+        for more, wanted, checks in ((("--merged",), 4, 4), (("--only", "rust-slips"), 0, 1)):
             status, lines = self.check("run-all.py", "--base", "no-such-branch", *more)
             self.assertEqual(status, wanted, lines)
-            self.assertEqual(len([line for line in lines if line.startswith("NONE  ") and line.endswith("nothing was read")]), 4, lines)
+            for told in (r"NONE  .*: nothing was read", r"\s+[\w-]+: skipped: the trees could not be read .*",
+                         r"\s+[\w-]+: nothing was read: every check was skipped"):
+                self.assertEqual(len([line for line in lines if re.fullmatch(told, line)]), checks, (told, lines))
             self.assertFalse([line for line in lines if line.startswith("ok    ")], lines)
 
 

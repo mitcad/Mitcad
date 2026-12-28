@@ -37,10 +37,7 @@ $part = Join-Path $work 'parts\Part v2.f3d'
 # A path typed into a file dialog's focused field, then Enter.
 function Type-Into-Dialog([string]$Title, [string]$Path) {
   Ui-FocusDialog $Title
-  Ui-Key 'ctrl+a'
-  Ui-Type $Path
-  Start-Sleep -Milliseconds 300
-  Ui-Key 'Return'
+  Ui-TypePath $Path
   Ui-FocusMain
 }
 

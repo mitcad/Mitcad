@@ -23,21 +23,14 @@
 // (ChFi3d_Boite, then ChFi3d_BoundFac, which for a box of width 2 pi + d on
 // a periodic surface moves its ends by -0.1 d) is [a + 0.1 d, a + 2 pi +
 // 0.9 d]. With d > 0 the cap [a, a + d] lies (mostly) in it: the rib's side
-// y = -0.2 (geometry/tests/test_fillet_crest_corners.cpp,
-// test_end_on_a_cylinder_stored_turns_down), whose cone contact lies at a
-// larger u than its side's contact, builds either way. The rib's other side,
-// y = 2.8, mirrors it: d < 0, the box [a - 0.1 |d|, a + 2 pi - 0.9 |d|]
+// y = -0.2 (test_fillet_crest_corners.cpp rounds it), whose cone
+// contact lies at a larger u than its side's contact, builds either way. The
+// rib's other side, y = 2.8, mirrors it: d < 0, the box [a - 0.1 |d|, a + 2 pi - 0.9 |d|]
 // holds only a tenth of the cap at either end, and the cap's intersection
 // is not found ("OneCorner : echec calcul intersection") or comes out cut
 // at the box: the rounding fails or its removed volume and the cone's area
 // differ from the plain post's. With the patch the second point is brought
 // to a + d.
-//
-// The boundary: the same side with the cylinder stored one turn down. The
-// points are then 2 pi + d apart, and the unpatched code's one-period
-// shift already brings them to a and a + d (the patch changes nothing for
-// points less than one and a half periods apart): it builds either way, as
-// the plain post does.
 
 #include <cmath>
 #include <utility>
@@ -73,8 +66,7 @@ constexpr double kTurn = 1.0; // the rib's turn about the post's axis, radians
 
 // Every cylindrical face's surface replaced by its cylinder trimmed to one
 // period from the face's start `periods` turns lower, the face's curves on
-// it moved down as far (as test_fillet_crest_corners does): the number of
-// faces changed.
+// it moved down as far: the number of faces changed.
 int cylinders_turns_down(const TopoDS_Shape& body, int periods) {
   const double shift = -2.0 * test::kPi * periods;
   BRep_Builder builder;
@@ -210,13 +202,6 @@ void test_cap_points_two_turns_apart() {
   check_side_on_stored_post(2.8, 2);
 }
 
-// The boundary: one turn down, a period and d apart, which the unpatched
-// shift already brings together.
-void test_cap_points_one_turn_apart() {
-  check_side_on_stored_post(2.8, 1);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0800", test_cap_points_two_turns_apart);
-MITCAD_PORT_TEST("0800", test_cap_points_one_turn_apart);

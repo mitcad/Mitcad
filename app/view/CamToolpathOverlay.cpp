@@ -218,31 +218,51 @@ private:
 
 } // namespace
 
-void OcctViewer::setCamToolpaths(const cam::ToolpathScene& scene) {
+void OcctViewer::showCamToolpathPart(occ::handle<AIS_InteractiveObject>& object, cam::ToolpathScene part) {
   // Over the bodies, as the filament change rings are: a toolpath runs on
   // the faces it cuts and would hide in them.
-  const auto show = [this](occ::handle<AIS_InteractiveObject>& object, cam::ToolpathScene part) {
-    if (!object.IsNull()) {
-      m_context->Remove(object, false);
-      object.Nullify();
+  if (!object.IsNull()) {
+    m_context->Remove(object, false);
+    object.Nullify();
+  }
+  if (!part.empty()) {
+    object = new CamToolpaths(std::move(part), m_backgroundDark);
+    // Never cut by Simulate's section (I8).
+    keepUncut(object);
+    m_context->Display(object, 0, -1, false);
+    m_context->SetZLayer(object, Graphic3d_ZLayerId_Topmost);
+  }
+}
+
+void OcctViewer::moveCamToolpathTool(const cam::ToolpathScene& scene) {
+  showCamToolpathPart(m_camToolpathTool, scene.moving());
+  // The log's line as setCamToolpaths writes it: the lines' part as last
+  // logged, the tool's as it is now.
+  const QString tool = QStringLiteral("; tool at ");
+  const qsizetype lines = m_loggedCamToolpaths.indexOf(tool);
+  if (lines > 0 && scene.tool) {
+    const cam::Point3& tip = scene.tool->tip;
+    const QString logged = m_loggedCamToolpaths.left(lines) + tool +
+                           QStringLiteral("%1, %2, %3")
+                               .arg(cam::shortNumber(tip[0]), cam::shortNumber(tip[1]), cam::shortNumber(tip[2]));
+    if (logged != m_loggedCamToolpaths) {
+      m_loggedCamToolpaths = logged;
+      qDebug().noquote() << logged;
     }
-    if (!part.empty()) {
-      object = new CamToolpaths(std::move(part), m_backgroundDark);
-      // Never cut by Simulate's section (I8).
-      keepUncut(object);
-      m_context->Display(object, 0, -1, false);
-      m_context->SetZLayer(object, Graphic3d_ZLayerId_Topmost);
-    }
-  };
+  }
+  sceneChanged();
+}
+
+void OcctViewer::setCamToolpaths(const cam::ToolpathScene& scene) {
   // The lines again only when they changed: a frame of Simulate's player
   // moves the tool alone (S4d).
   const occ::handle<CamToolpaths> drawn = occ::handle<CamToolpaths>::DownCast(m_camToolpaths);
   if (drawn.IsNull() || !drawn->draws(scene.groups, m_backgroundDark)) {
     cam::ToolpathScene lines;
     lines.groups = scene.groups;
-    show(m_camToolpaths, std::move(lines));
+    showCamToolpathPart(m_camToolpaths, std::move(lines));
   }
-  show(m_camToolpathTool, scene.moving());
+  showCamToolpathPart(m_camToolpathTool, scene.moving());
   const QString logged = scene.log();
   if (logged != m_loggedCamToolpaths) {
     m_loggedCamToolpaths = logged;

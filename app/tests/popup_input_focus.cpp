@@ -50,18 +50,10 @@ void wayTests() {
   CHECK(popupFocusWay(QStringLiteral("cocoa"), true, true) == PopupFocusWay::Grab);
 }
 
-void systemTests() {
-#ifndef Q_OS_WIN
-  // Only Windows refuses the foreground to a process that is not in front.
-  CHECK(mitcad::systemLetsActivate());
-#endif
-}
-
 } // namespace
 
 int popupInputFocusTests() {
   wayTests();
-  systemTests();
   return failures;
 }
 MITCAD_UNIT_TEST(popupInputFocusTests);

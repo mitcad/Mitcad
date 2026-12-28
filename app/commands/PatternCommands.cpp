@@ -603,7 +603,7 @@ QList<int> suppressedOf(const CommandState& state) {
 
 InputDef suppressedInput() {
   return textInput(QStringLiteral("suppressed"), QObject::tr("Suppressed"), QString())
-      .withTooltip(QObject::tr("Copies left out, by number (2, 5): click the dots in the view"))
+      .withTooltip(QObject::tr("Copies left out, by number, like 2, 5: click the dots in the view"))
       .withToggles([](const CommandState& state, const CommandContext&, const QJsonObject& preview) {
         // Each dot where the model says its element is (mitcad#3050): at
         // the copy as built (an Adjust copy rebuilt at its place included),
@@ -895,7 +895,7 @@ InputDef overridesInput(const std::vector<InputDef>& offsets, const std::functio
   std::vector<InputDef> children{
       textInput(QStringLiteral("copy"), QObject::tr("Copy"), QString())
           .withPlaceholder(QObject::tr("Click a dot"))
-          .withTooltip(QObject::tr("The copy's steps along the directions (2, 1): click its dot in the view"))};
+          .withTooltip(QObject::tr("The copy's steps along the directions, like 2, 1: click its dot in the view"))};
   children.insert(children.end(), offsets.begin(), offsets.end());
   children.push_back(valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
                          .withTooltip(QObject::tr("Turns the copy about its place")));

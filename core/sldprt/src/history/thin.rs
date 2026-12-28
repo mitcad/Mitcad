@@ -11,12 +11,18 @@
 //! it, or on both sides) was not found in the stream; the stored bodies
 //! show it: of the profile's first curve, the walls at the offsets each
 //! side gives (a line: planes parallel to it; an arc or circle: cylinders
-//! about its centre) are looked for among the stored faces. The inside of
+//! about its centre) are looked for among the stored faces. Where only one
+//! of a wall's two sides is stored (the other lay outside the body it was
+//! cut from, or was cut away since), that face's own side tells it: a cut's
+//! outward normal points into the space the wall emptied, an addition's out
+//! of the wall *(NIST's FTC 7: four cuts along a plate's slanted edges, one
+//! wall each; mitcad#6526)*. The inside of
 //! an open profile (one chain) is as MitCad takes it: the area it encloses
 //! with its chord, or, when it is straight, the left of its first curve as
 //! drawn.
 
 use super::design::{Cylinder, Plane};
+use super::faces::StoredFace;
 use super::sketch::{Curve, Frame, Sketch};
 
 /// The side of a profile a wall lies on.
@@ -524,6 +530,168 @@ pub fn curve_end_open(s: &Sketch) -> bool {
     })
 }
 
+/// The points where two shapes meet: where they cross or touch, and an end
+/// of one on the other. (Shapes along one another meet at more than points:
+/// only their ends are found.)
+fn meetings(u: &Shape, v: &Shape) -> Vec<P2> {
+    use std::f64::consts::TAU;
+    let near = |a: P2, b: P2| (a.0 - b.0).hypot(a.1 - b.1);
+    let ends = |s: &Shape| match *s {
+        Shape::Segment(a, b) => vec![a, b],
+        Shape::Round { a0, a1, .. } if a1 - a0 >= TAU - 1e-12 => Vec::new(),
+        Shape::Round {
+            center,
+            radius,
+            a0,
+            a1,
+        } => [a0, a1]
+            .map(|a| (center.0 + radius * a.cos(), center.1 + radius * a.sin()))
+            .to_vec(),
+    };
+    let on = |q: P2, s: &Shape| match *s {
+        Shape::Segment(a, b) => {
+            let d = (b.0 - a.0, b.1 - a.1);
+            let len2 = d.0 * d.0 + d.1 * d.1;
+            let t = if len2 > 0.0 {
+                (((q.0 - a.0) * d.0 + (q.1 - a.1) * d.1) / len2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            near(q, (a.0 + t * d.0, a.1 + t * d.1)) < TOLERANCE
+        }
+        Shape::Round {
+            center,
+            radius,
+            a0,
+            a1,
+        } => {
+            let slack = TOLERANCE / radius.max(TOLERANCE);
+            let t = ((q.1 - center.1).atan2(q.0 - center.0) - a0).rem_euclid(TAU);
+            (near(q, center) - radius).abs() < TOLERANCE
+                && (t <= a1 - a0 + slack || t >= TAU - slack)
+        }
+    };
+    // Where the whole lines and circles meet.
+    let mut points = match (u, v) {
+        (&Shape::Segment(a, b), &Shape::Segment(c, d)) => {
+            let (r, s) = ((b.0 - a.0, b.1 - a.1), (d.0 - c.0, d.1 - c.1));
+            let across = r.0 * s.1 - r.1 * s.0;
+            if across.abs() <= 1e-12 * r.0.hypot(r.1) * s.0.hypot(s.1) {
+                Vec::new()
+            } else {
+                let t = ((c.0 - a.0) * s.1 - (c.1 - a.1) * s.0) / across;
+                vec![(a.0 + t * r.0, a.1 + t * r.1)]
+            }
+        }
+        (&Shape::Segment(a, b), &Shape::Round { center, radius, .. })
+        | (&Shape::Round { center, radius, .. }, &Shape::Segment(a, b)) => {
+            let len = near(a, b);
+            let way = ((b.0 - a.0) / len, (b.1 - a.1) / len);
+            let foot = (center.0 - a.0) * way.0 + (center.1 - a.1) * way.1;
+            let off = near(center, (a.0 + foot * way.0, a.1 + foot * way.1));
+            if len < TOLERANCE || off > radius + TOLERANCE {
+                Vec::new()
+            } else {
+                let half = (radius * radius - off * off).max(0.0).sqrt();
+                [foot - half, foot + half]
+                    .map(|t| (a.0 + t * way.0, a.1 + t * way.1))
+                    .to_vec()
+            }
+        }
+        (
+            &Shape::Round {
+                center: c1,
+                radius: r1,
+                ..
+            },
+            &Shape::Round {
+                center: c2,
+                radius: r2,
+                ..
+            },
+        ) => {
+            let d = near(c1, c2);
+            if d < TOLERANCE || d < (r1 - r2).abs() - TOLERANCE || d > r1 + r2 + TOLERANCE {
+                Vec::new()
+            } else {
+                let t = (d * d + r1 * r1 - r2 * r2) / (2.0 * d);
+                let h = (r1 * r1 - t * t).max(0.0).sqrt();
+                let way = ((c2.0 - c1.0) / d, (c2.1 - c1.1) / d);
+                [h, -h]
+                    .map(|h| (c1.0 + t * way.0 - h * way.1, c1.1 + t * way.1 + h * way.0))
+                    .to_vec()
+            }
+        }
+    };
+    points.extend(ends(u));
+    points.extend(ends(v));
+    let mut out: Vec<P2> = Vec::new();
+    for q in points {
+        if on(q, u) && on(q, v) && !out.iter().any(|&p| near(p, q) < 2.0 * TOLERANCE) {
+            out.push(q);
+        }
+    }
+    out
+}
+
+/// The profile curves (not construction geometry) that bound no area: open
+/// ones that meet the others at fewer than two points, again without those
+/// found, until none is left (two lines drawn across each other beside a
+/// slot's outline: NIST's CTC 2, mitcad#6526). The even-odd rule over whole
+/// curves would count them all the same. None where every curve is such a
+/// one (an open profile), or where the sketch has splines or curves along one
+/// another, whose meetings are not found here.
+pub fn loose_curves(s: &Sketch) -> Vec<usize> {
+    let drawn: Vec<usize> = (0..s.curves.len())
+        .filter(|&k| s.construction.get(k) != Some(&true))
+        .collect();
+    if drawn
+        .iter()
+        .any(|&k| matches!(s.curves[k], Curve::Spline { .. }))
+        || curves_run_along(s)
+    {
+        return Vec::new();
+    }
+    let shapes = profile_shapes(s);
+    let open = |shape: &Shape| match *shape {
+        Shape::Segment(..) => true,
+        Shape::Round { a0, a1, .. } => a1 - a0 < std::f64::consts::TAU - 1e-12,
+    };
+    let mut kept: Vec<usize> = (0..shapes.len()).collect();
+    loop {
+        let bounds = |k: usize| {
+            let mut met: Vec<P2> = Vec::new();
+            for &j in kept.iter().filter(|&&j| j != k) {
+                for q in meetings(&shapes[k], &shapes[j]) {
+                    if !met
+                        .iter()
+                        .any(|p| (p.0 - q.0).hypot(p.1 - q.1) < 2.0 * TOLERANCE)
+                    {
+                        met.push(q);
+                    }
+                }
+            }
+            met.len() >= 2
+        };
+        let left: Vec<usize> = kept
+            .iter()
+            .copied()
+            .filter(|&k| !open(&shapes[k]) || bounds(k))
+            .collect();
+        if left.len() == kept.len() {
+            break;
+        }
+        kept = left;
+    }
+    if kept.is_empty() {
+        return Vec::new();
+    }
+    (0..shapes.len())
+        .filter(|k| !kept.contains(k))
+        .map(|k| drawn[k])
+        .collect()
+}
+
 /// Whether a point lies inside the closed profile (even-odd).
 fn inside(pieces: &[(P2, P2)], p: P2) -> bool {
     let mut odd = false;
@@ -546,9 +714,231 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 const TOLERANCE: f64 = 1e-6;
 /// The step off a curve that tells the profile's inside.
 const PROBE: f64 = 1e-5;
+/// How far from square (the cosine) a way off the outline may be.
+const SQUARE: f64 = 1e-4;
+
+/// The sketch with points that lie on one another as one point, so that its
+/// curves meet by their numbers.
+fn joined(s: &Sketch) -> Sketch {
+    let first = |p: usize| -> usize {
+        let Some(q) = s.points.get(p) else {
+            return p;
+        };
+        (0..p)
+            .find(|&k| (s.points[k].x - q.x).hypot(s.points[k].y - q.y) < TOLERANCE)
+            .unwrap_or(p)
+    };
+    let mut out = s.clone();
+    for c in &mut out.curves {
+        if let Curve::Line { start, end }
+        | Curve::Arc { start, end, .. }
+        | Curve::Spline { start, end, .. } = c
+        {
+            (*start, *end) = (first(*start), first(*end));
+        }
+    }
+    out
+}
+
+/// The profile's curves in groups that join end to end.
+fn chains(s: &Sketch) -> Vec<Vec<usize>> {
+    let ends = |k: usize| match s.curves[k] {
+        Curve::Line { start, end }
+        | Curve::Arc { start, end, .. }
+        | Curve::Spline { start, end, .. } => vec![start, end],
+        Curve::Circle { .. } => Vec::new(),
+    };
+    let mut out: Vec<(Vec<usize>, Vec<usize>)> = Vec::new();
+    for k in (0..s.curves.len()).filter(|&k| s.construction.get(k) != Some(&true)) {
+        let points = ends(k);
+        let (mut mine, rest): (Vec<_>, Vec<_>) = out
+            .into_iter()
+            .partition(|(_, at)| at.iter().any(|p| points.contains(p)));
+        out = rest;
+        let mut chain = (vec![k], points);
+        for (curves, at) in mine.drain(..) {
+            chain.0.extend(curves);
+            chain.1.extend(at);
+        }
+        chain.0.sort_unstable();
+        out.push(chain);
+    }
+    out.sort_by_key(|(curves, _)| curves[0]);
+    out.into_iter().map(|(curves, _)| curves).collect()
+}
+
+/// The sketch with only the curves `kept` drawn, the others construction
+/// geometry.
+pub fn only(s: &Sketch, kept: &[usize]) -> Sketch {
+    Sketch {
+        construction: (0..s.curves.len())
+            .map(|k| s.construction.get(k) == Some(&true) || !kept.contains(&k))
+            .collect(),
+        ..s.clone()
+    }
+}
+
+/// Whether stepping from the point `at` of the profile's outline along `way`
+/// (sketch coordinates, square to the outline there) leads out of the
+/// profile: None where no closed chain of it runs there square to `way`,
+/// or that chain lies inside another (it may bound a hole).
+pub fn leads_out(s: &Sketch, at: (f64, f64), way: (f64, f64)) -> Option<bool> {
+    let s = &joined(s);
+    let p = |i: usize| (s.points[i].x, s.points[i].y);
+    let size = way.0.hypot(way.1);
+    if size.is_nan() || size <= 0.0 {
+        return None;
+    }
+    let way = (way.0 / size, way.1 / size);
+    let square = |d: P2| (d.0 * way.0 + d.1 * way.1).abs() < SQUARE;
+    let all = chains(s);
+    let mut found: Option<bool> = None;
+    for (n, chain) in all.iter().enumerate() {
+        let own = only(s, chain);
+        if !closed(&own) {
+            continue;
+        }
+        let outline = pieces(&own);
+        for &k in chain {
+            // A point of the curve and one a step along `way` from it.
+            let (on, step) = match s.curves[k] {
+                Curve::Line { start, end } => {
+                    let (a, b) = (p(start), p(end));
+                    let len = (b.0 - a.0).hypot(b.1 - a.1);
+                    if len < TOLERANCE {
+                        continue;
+                    }
+                    let d = ((b.0 - a.0) / len, (b.1 - a.1) / len);
+                    let v = (at.0 - a.0, at.1 - a.1);
+                    let t = v.0 * d.0 + v.1 * d.1;
+                    if !square(d)
+                        || (v.0 * d.1 - v.1 * d.0).abs() > TOLERANCE
+                        || t < -TOLERANCE
+                        || t > len + TOLERANCE
+                    {
+                        continue;
+                    }
+                    (((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0), (way, PROBE))
+                }
+                Curve::Arc { center, .. } | Curve::Circle { center, .. } => {
+                    let c = p(center);
+                    let (from, to) = match s.curves[k] {
+                        Curve::Arc { start, end, .. } => (p(start), p(end)),
+                        Curve::Circle { seam, .. } => (p(seam), p(seam)),
+                        _ => continue,
+                    };
+                    let r = (from.0 - c.0).hypot(from.1 - c.1);
+                    let v = (at.0 - c.0, at.1 - c.1);
+                    if r < TOLERANCE
+                        || (v.0.hypot(v.1) - r).abs() > TOLERANCE
+                        || !square((-v.1 / r, v.0 / r))
+                    {
+                        continue;
+                    }
+                    let angle = |q: P2| (q.1 - c.1).atan2(q.0 - c.0);
+                    let turn = |q: P2| (angle(q) - angle(from)).rem_euclid(std::f64::consts::TAU);
+                    let span = match turn(to) {
+                        t if t * r > TOLERANCE => t,
+                        _ => std::f64::consts::TAU,
+                    };
+                    let near = |q: P2| (q.0 - at.0).hypot(q.1 - at.1) < TOLERANCE;
+                    if turn(at) > span && !near(from) && !near(to) {
+                        continue;
+                    }
+                    let middle = angle(from) + span / 2.0;
+                    let u = (middle.cos(), middle.sin());
+                    let sign = if v.0 * way.0 + v.1 * way.1 > 0.0 {
+                        1.0
+                    } else {
+                        -1.0
+                    };
+                    (
+                        (c.0 + r * u.0, c.1 + r * u.1),
+                        (
+                            (sign * u.0, sign * u.1),
+                            // (Clear of the pieces the arc is drawn with.)
+                            PROBE + 2.0 * sagitta(r),
+                        ),
+                    )
+                }
+                Curve::Spline { .. } => continue,
+            };
+            let nested = all.iter().enumerate().any(|(m, other)| {
+                let other = only(s, other);
+                m != n && closed(&other) && inside(&pieces(&other), on)
+            });
+            if nested {
+                return None;
+            }
+            let (d, h) = step;
+            let out = !inside(&outline, (on.0 + h * d.0, on.1 + h * d.1));
+            if found.is_some_and(|f| f != out) {
+                return None;
+            }
+            found = Some(out);
+        }
+    }
+    found
+}
+
+/// The faces a thin extrusion's own feature names on the stored bodies.
+#[derive(Debug, Clone, Copy)]
+pub struct Own<'a> {
+    pub faces: &'a [StoredFace],
+    pub feature: u32,
+    pub cut: bool,
+}
+
+impl<'a> Own<'a> {
+    fn named(&self) -> impl Iterator<Item = &'a StoredFace> + use<'a> {
+        let id = i64::from(self.feature);
+        self.faces
+            .iter()
+            .filter(move |f| f.ids.iter().any(|n| n.get(1) == Some(&id)))
+    }
+}
+
+/// The wall whose sides `seen` are: stored faces at these offsets from the
+/// curve (outwards positive), each with whether its outward normal points
+/// outwards. A cut's wall lies where its faces' normals point, an
+/// addition's behind them. None where no wall or several have such a side.
+fn wall_by_one_side(
+    seen: &[(f64, bool)],
+    thickness: f64,
+    second: Option<f64>,
+    cut: bool,
+) -> Option<Wall> {
+    let t = thickness;
+    let mut candidates = vec![
+        (Wall::Inside, [-t, 0.0]),
+        (Wall::Outside, [0.0, t]),
+        (Wall::Center, [-t / 2.0, t / 2.0]),
+    ];
+    if let Some(t2) = second {
+        for (outside, inside) in [(t, t2), (t2, t)] {
+            candidates.push((Wall::Both { outside, inside }, [-inside, outside]));
+        }
+    }
+    let mut fits = candidates.into_iter().filter(|(_, [low, high])| {
+        seen.iter().any(|&(offset, outwards)| {
+            let side = if outwards == cut { *low } else { *high };
+            (offset - side).abs() < TOLERANCE
+        })
+    });
+    match (fits.next(), fits.next()) {
+        (Some((w, _)), None) => Some(w),
+        _ => None,
+    }
+}
 
 /// The side of the profile the wall of `thickness` lies on, by the stored
-/// faces; `second` is the second side's thickness (`D6`).
+/// faces; `second` is the second side's thickness (`D6`), `direction` the
+/// one it is extruded along where that is not square to its sketch. A
+/// profile of several chains, not all closed, has a wall along each
+/// (mitcad#6526: NIST's FTC 7, a cut along two lines): the same side of
+/// each, as MitCad's one wall location has it. `own` are the feature's own
+/// faces, for a wall of which one side only is stored.
+#[allow(clippy::too_many_arguments)]
 pub fn wall(
     s: &Sketch,
     frame: &Frame,
@@ -556,6 +946,43 @@ pub fn wall(
     second: Option<f64>,
     cylinders: &[Cylinder],
     planes: &[Plane],
+    direction: Option<[f64; 3]>,
+    own: Own,
+) -> Result<Wall, String> {
+    let s = &joined(s);
+    let along = |s: &Sketch| {
+        chain_wall(
+            s, frame, thickness, second, cylinders, planes, direction, own,
+        )
+    };
+    let chains = chains(s);
+    if closed(s) || chains.len() < 2 {
+        return along(s);
+    }
+    let mut found: Option<Wall> = None;
+    for chain in &chains {
+        let own = along(&only(s, chain))?;
+        if found.is_some_and(|w| w != own) {
+            return Err(
+                "its walls lie on different sides of its open chains: not translated yet".into(),
+            );
+        }
+        found = Some(own);
+    }
+    found.ok_or_else(|| "its profile has no curve".into())
+}
+
+/// [`wall`] along one chain, or along closed ones.
+#[allow(clippy::too_many_arguments)]
+fn chain_wall(
+    s: &Sketch,
+    frame: &Frame,
+    thickness: f64,
+    second: Option<f64>,
+    cylinders: &[Cylinder],
+    planes: &[Plane],
+    direction: Option<[f64; 3]>,
+    own: Own,
 ) -> Result<Wall, String> {
     let mut pieces = pieces(s);
     // An open profile: one chain, closed by its chord.
@@ -563,7 +990,7 @@ pub fn wall(
     if open {
         let ends = loose_ends(s);
         let [a, b] = ends[..] else {
-            return Err("a thin wall along several open chains is not translated yet".into());
+            return Err("a thin wall along curves that branch is not translated yet".into());
         };
         pieces.push((
             (s.points[a].x, s.points[a].y),
@@ -597,7 +1024,8 @@ pub fn wall(
         .ok_or("its profile has no curve")?;
     let p = |i: usize| (s.points[i].x, s.points[i].y);
     // Whether a stored face lies at `offset` from the curve, outwards
-    // positive.
+    // positive; and the feature's own faces beside it (`wall_by_one_side`).
+    let mut seen: Vec<(f64, bool)> = Vec::new();
     let found: Box<dyn Fn(f64) -> bool + '_> = match first {
         Curve::Spline { .. } => {
             return Err(
@@ -622,10 +1050,33 @@ pub fn wall(
             let n: [f64; 3] = std::array::from_fn(|r| {
                 frame.rotation[r][0] * out.0 + frame.rotation[r][1] * out.1
             });
+            // The wall's own normal: across the line and the direction it
+            // is extruded along.
+            let l: [f64; 3] = std::array::from_fn(|r| {
+                (frame.rotation[r][0] * (b.0 - a.0) + frame.rotation[r][1] * (b.1 - a.1)) / len
+            });
+            let d = direction.unwrap_or(normal);
+            let m = [
+                l[1] * d[2] - l[2] * d[1],
+                l[2] * d[0] - l[0] * d[2],
+                l[0] * d[1] - l[1] * d[0],
+            ];
+            let size = dot(m, m).sqrt();
+            if size < 1e-6 {
+                return Err("its profile's first line runs along its direction".into());
+            }
+            let m = m.map(|v| v / size);
+            let across = dot(n, m);
+            for (q, normal) in own.named().filter_map(|f| f.plane) {
+                if dot(normal, m).abs() > 1.0 - 1e-9 {
+                    let w: [f64; 3] = std::array::from_fn(|r| q[r] - o[r]);
+                    seen.push((dot(w, m) / across, dot(normal, n) > 0.0));
+                }
+            }
             Box::new(move |offset: f64| {
                 planes.iter().any(|q| {
                     let w: [f64; 3] = std::array::from_fn(|r| q.origin[r] - o[r] - offset * n[r]);
-                    dot(q.normal, n).abs() > 1.0 - 1e-9 && dot(w, n).abs() < TOLERANCE
+                    dot(q.normal, m).abs() > 1.0 - 1e-9 && dot(w, m).abs() < TOLERANCE
                 })
             })
         }
@@ -633,6 +1084,11 @@ pub fn wall(
             start: on, center, ..
         }
         | Curve::Circle { center, seam: on } => {
+            if direction.is_some() {
+                return Err(
+                    "a thin wall along an arc off its sketch's normal is not translated yet".into(),
+                );
+            }
             let (c, a) = (p(center), p(on));
             let r = (a.0 - c.0).hypot(a.1 - c.1);
             if r < TOLERANCE {
@@ -648,6 +1104,17 @@ pub fn wall(
                 -1.0
             };
             let centre = model(c.0, c.1);
+            for q in own.named().filter_map(|f| f.cone) {
+                let w: [f64; 3] = std::array::from_fn(|k| centre[k] - q.origin[k]);
+                let along = dot(w, q.axis);
+                let off: [f64; 3] = std::array::from_fn(|k| w[k] - along * q.axis[k]);
+                if q.half_angle.abs() < 1e-9
+                    && dot(q.axis, normal).abs() > 1.0 - 1e-9
+                    && dot(off, off).sqrt() < TOLERANCE
+                {
+                    seen.push((grows * (q.radius - r), q.material_inside == (grows > 0.0)));
+                }
+            }
             Box::new(move |offset: f64| {
                 let radius = r + grows * offset;
                 radius > TOLERANCE
@@ -692,9 +1159,11 @@ pub fn wall(
                     _ => None,
                 }
             });
-            both.ok_or_else(|| "its wall was not found on the stored bodies".into())
+            both.or_else(|| wall_by_one_side(&seen, t, second, own.cut))
+                .ok_or_else(|| "its wall was not found on the stored bodies".into())
         }
-        _ => Err("its wall's side is not told apart on the stored bodies".into()),
+        _ => wall_by_one_side(&seen, t, second, own.cut)
+            .ok_or_else(|| "its wall's side is not told apart on the stored bodies".into()),
     }
 }
 
@@ -799,5 +1268,137 @@ mod open_end_tests {
         s.curves.push(Curve::Line { start: 1, end: 3 });
         s.construction.push(false);
         assert!(closed_curves_cross(&s));
+    }
+}
+
+#[cfg(test)]
+mod chain_tests {
+    use super::super::design::Plane;
+    use super::super::sketch::{Curve, Frame, Point, Sketch};
+    use super::{Own, Wall, chains, leads_out, wall};
+
+    /// No face of the feature's own.
+    const NONE: Own = Own {
+        faces: &[],
+        feature: 7,
+        cut: true,
+    };
+
+    /// NIST's FTC 7: two lines of a sketch, mirrored about its y axis, drawn
+    /// one up and one down (mm), each with an end point of its own beside
+    /// another in the same place.
+    fn two_lines(second_down: bool) -> Sketch {
+        let at = |x: f64, y: f64| Point {
+            x: x / 1000.0,
+            y: y / 1000.0,
+        };
+        let (a, b) = if second_down { (2, 3) } else { (3, 2) };
+        Sketch {
+            points: vec![
+                at(-152.4, 120.65),
+                at(-155.804, 133.35),
+                at(155.804, 133.35),
+                at(152.4, 120.65),
+            ],
+            curves: vec![
+                Curve::Line { start: 0, end: 1 },
+                Curve::Line { start: a, end: b },
+            ],
+            construction: vec![false; 2],
+            ..Sketch::default()
+        }
+    }
+
+    const FRONT: Frame = Frame {
+        rotation: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        origin: [0.0, 0.0, 0.0],
+    };
+
+    /// The stored wall `off` metres outwards of a line.
+    fn beside(from: [f64; 2], to: [f64; 2], off: f64, along: [f64; 3]) -> Plane {
+        let l = [to[0] - from[0], to[1] - from[1], 0.0];
+        let m = [
+            l[1] * along[2] - l[2] * along[1],
+            l[2] * along[0] - l[0] * along[2],
+            l[0] * along[1] - l[1] * along[0],
+        ];
+        let size = m.iter().map(|v| v * v).sum::<f64>().sqrt();
+        let len = l[0].hypot(l[1]);
+        Plane {
+            origin: [from[0] - off * l[1] / len, from[1] + off * l[0] / len, 0.0],
+            normal: m.map(|v| v / size),
+        }
+    }
+
+    const A: ([f64; 2], [f64; 2]) = ([-0.1524, 0.12065], [-0.155804, 0.13335]);
+    const B: ([f64; 2], [f64; 2]) = ([0.155804, 0.13335], [0.1524, 0.12065]);
+
+    #[test]
+    fn walls_along_two_open_chains() {
+        let up = [0.0, 0.0, 1.0];
+        let s = two_lines(true);
+        assert_eq!(chains(&s), [vec![0], vec![1]]);
+        // A wall on the left of both, as they are drawn.
+        let left = [
+            beside(A.0, A.1, 0.0, up),
+            beside(A.0, A.1, 0.00762, up),
+            beside(B.0, B.1, 0.0, up),
+            beside(B.0, B.1, 0.00762, up),
+        ];
+        let one =
+            |s: &Sketch, planes: &[Plane]| wall(s, &FRONT, 0.00762, None, &[], planes, None, NONE);
+        assert_eq!(one(&s, &left), Ok(Wall::Inside));
+        // The second line drawn the other way: its wall on its right.
+        let other = one(&two_lines(false), &left).unwrap_err();
+        assert!(other.contains("different sides"), "{other}");
+        assert!(one(&s, &left[..2]).is_err());
+    }
+
+    /// Extruded along a direction off the sketch's normal, the wall's faces
+    /// run along that direction.
+    #[test]
+    fn a_wall_along_a_direction_of_its_own() {
+        let s = super::only(&two_lines(true), &[0]);
+        let slanted = [0.0, 0.6, 0.8];
+        let planes = [
+            beside(A.0, A.1, 0.0, slanted),
+            beside(A.0, A.1, 0.00762, slanted),
+        ];
+        let with = |d| wall(&s, &FRONT, 0.00762, None, &[], &planes, d, NONE);
+        assert_eq!(with(Some(slanted)), Ok(Wall::Inside));
+        assert!(with(None).is_err());
+    }
+
+    /// A step off a rectangle's side leads out or in; off a hole's inside
+    /// it, or not square to the outline, is not told.
+    #[test]
+    fn a_step_off_the_outline() {
+        let at = |x: f64, y: f64| Point { x, y };
+        let mut s = Sketch {
+            points: vec![at(0.0, 0.0), at(0.02, 0.0), at(0.02, 0.01), at(0.0, 0.01)],
+            curves: (0..4)
+                .map(|k| Curve::Line {
+                    start: k,
+                    end: (k + 1) % 4,
+                })
+                .collect(),
+            construction: vec![false; 4],
+            ..Sketch::default()
+        };
+        // At a corner: the side the way is square to.
+        assert_eq!(leads_out(&s, (0.02, 0.0), (1.0, 0.0)), Some(true));
+        assert_eq!(leads_out(&s, (0.02, 0.0), (-3.0, 0.0)), Some(false));
+        assert_eq!(leads_out(&s, (0.02, 0.0), (0.0, -1.0)), Some(true));
+        assert_eq!(leads_out(&s, (0.02, 0.0), (1.0, 1.0)), None);
+        assert_eq!(leads_out(&s, (0.03, 0.0), (1.0, 0.0)), None);
+        // A circle inside it, and the same one alone.
+        s.points.extend([at(0.005, 0.005), at(0.007, 0.005)]);
+        s.curves.push(Curve::Circle { center: 4, seam: 5 });
+        s.construction.push(false);
+        assert_eq!(leads_out(&s, (0.007, 0.005), (1.0, 0.0)), None);
+        assert_eq!(leads_out(&s, (0.02, 0.0), (1.0, 0.0)), Some(true));
+        let round = super::only(&s, &[4]);
+        assert_eq!(leads_out(&round, (0.007, 0.005), (1.0, 0.0)), Some(true));
+        assert_eq!(leads_out(&round, (0.005, 0.003), (0.0, 1.0)), Some(false));
     }
 }

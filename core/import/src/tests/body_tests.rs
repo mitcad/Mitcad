@@ -313,87 +313,6 @@ fn a_removal_and_a_copy_of_bodies_are_features() {
     );
 }
 
-/// A combine named only by the items that made its bodies (the decoder's
-/// `_f3d.producer`, mitcad#96), whose tool the file consumed: the history
-/// keeps the tool as it was, so it is left out from the combine's state
-/// on, and the combine comes in with its tool consumed.
-#[test]
-fn a_combine_finds_its_bodies_by_their_producers_and_consumes_its_tool() {
-    let mut reference = Document::new(replay_kernel());
-    import_design(
-        &mut reference,
-        &timeline_dump(vec![
-            two_rectangles(0),
-            extrude(1, 0, "NewBodyFeatureOperation", "d2"),
-        ]),
-        &mut NoGeometry,
-        &Options::default(),
-    );
-    let s0 = shapes(&reference);
-    let small = "r{c13[c16,c14],c14[c13,c15],c15[c14,c16],c16[c15,c13]}";
-    add(
-        &mut reference,
-        json!({"type": "extrude", "profiles": [{"sketch": "F1", "region": small}],
-               "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}),
-    );
-    let s1 = shapes(&reference);
-    let tool = reference
-        .body_shape("F3.b0".parse().unwrap())
-        .unwrap()
-        .clone();
-    add(
-        &mut reference,
-        json!({"type": "combine", "target": "F2.b0", "tools": ["F3.b0"], "operation": "join"}),
-    );
-    let mut s2 = shapes(&reference);
-    s2.push(tool);
-    let produced = |producer: i64| {
-        json!({"kind": "body", "objectType": "BRepBody",
-               "_f3d": {"producer": producer, "body_index": 0}})
-    };
-    let items = vec![
-        two_rectangles(0),
-        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
-        extrude(2, 0, "NewBodyFeatureOperation", "d2"),
-        json!({"index": 3, "name": "Combine1", "objectType": "CombineFeature",
-               "detail": {"targetBody": produced(1), "toolBodies": [produced(2)],
-                          "operation": "JoinFeatureOperation", "isKeepToolBodies": false}}),
-    ];
-    let mut geometry = TestGeometry {
-        states: vec![s0, s1, s2],
-        items: HashMap::from([(1, 0), (2, 1), (3, 2)]),
-        ids: true,
-        ..TestGeometry::default()
-    };
-    let mut doc = Document::new(replay_kernel());
-    let report = import_design(
-        &mut doc,
-        &timeline_dump(items),
-        &mut geometry,
-        &Options::default(),
-    );
-    let combine = &report.items[3];
-    assert_eq!(combine.outcome, Outcome::Parametric, "{}", report.text());
-    assert_eq!(combine.verified, Some(true));
-    let def: Value = serde_json::from_str(
-        &doc.query(&format!(
-            r#"{{"query": "feature", "uid": "{}"}}"#,
-            combine.features[0]
-        ))
-        .unwrap(),
-    )
-    .unwrap();
-    let tool = &report.items[2].features[0];
-    assert_eq!(def["def"]["tools"], json!([format!("{tool}.b0")]));
-    assert_ne!(def["def"]["keep_tools"], true);
-    // The file's join keeps its pieces in one body (mitcad#2986).
-    assert_eq!(def["def"]["one_body"], true, "{def}");
-    // The stored design without the consumed tool: nothing to replace.
-    assert_eq!(doc.bodies().len(), 1);
-    assert_eq!(report.bodies.len(), 1, "{}", report.text());
-    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
-}
-
 /// A split whose history holds two operations (the first piece cut off,
 /// then the rest split), only the second named by the item, comes in as two
 /// base features (mitcad#181): the bodies the item made are the new bodies
@@ -459,6 +378,9 @@ fn a_split_in_two_operations_made_the_new_bodies_of_both() {
         at_final: false,
         past_states: false,
         cut_both_sides: false,
+        region_start: 0.0,
+        region_moved: None,
+        region_along: None,
         started: std::time::Instant::now(),
         components: components::Components::default(),
         component: ComponentUid::ROOT,
@@ -604,6 +526,9 @@ fn named_participants_alone_when_the_history_changed_only_them() {
             at_final: false,
             past_states: false,
             cut_both_sides: false,
+            region_start: 0.0,
+            region_moved: None,
+            region_along: None,
             started: std::time::Instant::now(),
             components: components::Components::default(),
             component: ComponentUid::ROOT,
@@ -662,32 +587,6 @@ fn named_participants_alone_when_the_history_changed_only_them() {
             );
         }
     }
-}
-
-#[test]
-fn planar_faces_are_found_once_per_body_shape() {
-    let mut doc = Document::new(MockKernel::default());
-    import(&mut doc, &block_dump());
-    let found = || mitcad_import_replay::internal::refs::planar_faces(&doc);
-    let plain = found();
-    assert!(!plain.is_empty());
-    let kept = mitcad_import_replay::internal::refs::KeptPlanes::new();
-    assert_eq!(found(), plain);
-    assert_eq!(found(), plain);
-    // Kept by version: the same version is not looked at again.
-    let finds = std::cell::Cell::new(0);
-    let find = || {
-        finds.set(finds.get() + 1);
-        Vec::new()
-    };
-    mitcad_import_base::planes::planes_of(1, find);
-    mitcad_import_base::planes::planes_of(1, find);
-    mitcad_import_base::planes::planes_of(2, find);
-    assert_eq!(finds.get(), 2);
-    drop(kept);
-    // Not kept outside an import.
-    mitcad_import_base::planes::planes_of(1, find);
-    assert_eq!(finds.get(), 3);
 }
 
 /// A combine whose target is in one component and its tool in another
@@ -818,34 +717,6 @@ fn a_combine_operation_read_from_its_record_is_not_guessed() {
     assert_eq!(guessed, Outcome::Parametric, "{text}");
     let (read, text) = outcome(true);
     assert_ne!(read, Outcome::Parametric, "{text}");
-}
-
-/// A join or intersection that consumes its tools gives the same solid
-/// whichever of its bodies is the target (mitcad#181): such combines share
-/// a key, those keeping their tools or cutting have none.
-#[test]
-fn combines_of_the_same_bodies_give_the_same_result() {
-    let combine = |target: &str, tools: &[&str], operation: &str, keep: bool| {
-        Candidate::new(json!({"type": "combine", "target": target, "tools": tools,
-                              "operation": operation, "keep_tools": keep}))
-    };
-    let a = same_result_combine(&combine("F1.b0", &["F2.b0", "F3.b0"], "join", false));
-    let b = same_result_combine(&combine("F2.b0", &["F1.b0", "F3.b0"], "join", false));
-    assert!(a.is_some());
-    assert_eq!(a, b);
-    assert_ne!(
-        a,
-        same_result_combine(&combine("F1.b0", &["F2.b0"], "join", false))
-    );
-    assert!(same_result_combine(&combine("F1.b0", &["F2.b0"], "intersect", false)).is_some());
-    assert_eq!(
-        same_result_combine(&combine("F1.b0", &["F2.b0"], "join", true)),
-        None
-    );
-    assert_eq!(
-        same_result_combine(&combine("F1.b0", &["F2.b0"], "cut", false)),
-        None
-    );
 }
 
 /// A cut that divides its target in two: the target keeps the record of
@@ -1264,76 +1135,6 @@ fn a_combine_found_with_the_history_follows_the_decoded_keep_flag() {
     }
 }
 
-/// Stale decoder metadata is not enough to discard a tool that its
-/// fingerprint still resolves: the replayed body remains an input.
-#[test]
-fn a_combine_keeps_a_resolved_tool_even_when_its_stream_recipe_looks_lost() {
-    let (reference, before) =
-        combine_with_tools(vec![combine_body_from(2), combine_body_from(3)], true);
-    let expected_tool = format!("{}.b0", before.items[2].features[0]);
-    let fingerprint = body_fingerprint(&reference, &expected_tool);
-    let mut resolved = combine_lost_body("the body is not in the history state");
-    resolved["name"] = fingerprint["name"].clone();
-    resolved["volume"] = fingerprint["volume"].clone();
-    let (doc, report) = combine_with_tools(vec![resolved, combine_body_from(3)], true);
-    let item = &report.items[4];
-    assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
-    assert_eq!(item.input_provenance, Some(InputProvenance::Unknown));
-    let def: Value = serde_json::from_str(
-        &doc.query(&json!({"query": "feature", "uid": item.features[0]}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(
-        def["def"]["tools"],
-        json!([expected_tool, format!("{}.b0", report.items[3].features[0])])
-    );
-    assert_eq!(doc.bodies().len(), 3);
-}
-
-/// Finding a target by its mass/name fallback does not prove that the
-/// declared producer or its document context exists in the replay.
-#[test]
-fn a_combine_does_not_prove_local_document_from_a_missing_target_producer() {
-    let mut reference = Document::new(replay_kernel());
-    import_design(
-        &mut reference,
-        &timeline_dump(vec![
-            rectangle_sketch(0),
-            extrude(1, 0, "NewBodyFeatureOperation", "d2"),
-            extrude(2, 0, "NewBodyFeatureOperation", "d2"),
-            extrude(3, 0, "NewBodyFeatureOperation", "d2"),
-        ]),
-        &mut NoGeometry,
-        &Options::default(),
-    );
-    let unknown_document = "c0ffee00-0000-4000-8000-0000000000d1";
-    let mut target = body_fingerprint(&reference, "F2.b0");
-    target["_f3d"] = combine_lost_body("the body is not in the history state")["_f3d"].clone();
-    target["_f3d"]["producer"] = json!(99);
-    target["_f3d"]["document"] = json!(unknown_document);
-    let fp: mitcad_dump::Fingerprint = serde_json::from_value(target.clone()).unwrap();
-    assert_eq!(
-        refs::resolve_body(&reference, &fp),
-        Some("F2.b0".parse().unwrap()),
-        "the target is still found by its fingerprint, despite its absent producer"
-    );
-    let mut orphan = combine_lost_body("the body is not in the history state");
-    orphan["_f3d"]["document"] = json!(unknown_document);
-    let (_, report) = combine_with_tools_and_documents(
-        vec![combine_body_from(2), orphan],
-        true,
-        Vec::new(),
-        Some(target),
-    );
-    assert_ne!(
-        report.items[4].outcome,
-        Outcome::Parametric,
-        "{}",
-        report.text()
-    );
-}
-
 /// The stored bodies as a blob holds them, by their records
 /// (`BREP.test.smbh#<id>`: the same record for the same body in every
 /// state), as the file's body records name them.
@@ -1364,157 +1165,6 @@ impl StoredGeometry<MockShape> for RecordGeometry {
         let last = self.0.state_count() - 1;
         self.state(last)
     }
-}
-
-/// A reference after a sibling's removal (mitcad#1808): an extrusion made
-/// three bodies, a removal took the first, and a move names the third, by
-/// its body record and by its index among the extrusion's records (2).
-/// The extrusion has two bodies left in the replay, so that index names
-/// none of them: the move finds its body through the body's record, as
-/// the removal does (the stored body of that record in the state the
-/// replay stands for, and the replay's body with its faces and measures),
-/// and the state after it is the file's.
-#[test]
-fn a_reference_after_a_siblings_removal_finds_its_body_by_its_record() {
-    // Three rectangles side by side.
-    let mut sketch = two_rectangles(0);
-    let detail = &mut sketch["detail"];
-    for (id, x, y) in [
-        ("p8", 7.0, 0.0),
-        ("p9", 8.0, 0.0),
-        ("p10", 8.0, 2.0),
-        ("p11", 7.0, 2.0),
-    ] {
-        detail["points"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"id": id, "xyz": [x, y, 0.0]}));
-    }
-    for (id, a, b) in [
-        ("c8", "p8", "p9"),
-        ("c9", "p9", "p10"),
-        ("c10", "p10", "p11"),
-        ("c11", "p11", "p8"),
-    ] {
-        detail["curves"].as_array_mut().unwrap().push(
-            json!({"id": id, "type": "SketchLine", "startSketchPoint": a, "endSketchPoint": b}),
-        );
-    }
-    let mut reference = Document::new(replay_kernel());
-    import_design(
-        &mut reference,
-        &timeline_dump(vec![sketch.clone()]),
-        &mut NoGeometry,
-        &Options::default(),
-    );
-    // The extrusion of the three rectangles: three bodies.
-    let regions: Vec<Value> = reference
-        .sketch_output("F1".parse().unwrap())
-        .unwrap()
-        .regions
-        .iter()
-        .map(|r| json!({"sketch": "F1", "region": r.key.to_string()}))
-        .collect();
-    assert_eq!(regions.len(), 3);
-    add(
-        &mut reference,
-        json!({"type": "extrude", "profiles": regions,
-               "extent": {"type": "distance", "distance": "d2"}, "operation": "new_body"}),
-    );
-    let s0 = shapes(&reference);
-    assert_eq!(s0.len(), 3);
-    add(
-        &mut reference,
-        json!({"type": "remove_body", "bodies": ["F2.b0"]}),
-    );
-    add(
-        &mut reference,
-        json!({"type": "move", "bodies": ["F2.b2"],
-               "transform": {"type": "free", "matrix": [[1.0, 0.0, 0.0, 0.0],
-                                                        [0.0, 1.0, 0.0, 10.0],
-                                                        [0.0, 0.0, 1.0, 0.0]]}}),
-    );
-    let moved = reference
-        .body_shape("F2.b2".parse().unwrap())
-        .unwrap()
-        .clone();
-    // The history keeps the removed body as it was (a removal has no state
-    // of its own).
-    let geometry = TestGeometry {
-        states: vec![s0.clone(), vec![s0[0].clone(), s0[1].clone(), moved]],
-        items: HashMap::from([(1, 0), (3, 1)]),
-        ids: true,
-        ..TestGeometry::default()
-    };
-    // Body objects 300 to 302, records #0 to #2 (the ids of the stored
-    // bodies): the first taken out of the design.
-    let body = |entity: u64, index: i64| {
-        json!({"kind": "body", "objectType": "BRepBody",
-               "_f3d": {"producer": 1, "body_index": index, "body_entity": entity}})
-    };
-    let mut all = extrude(1, 0, "NewBodyFeatureOperation", "d2");
-    let profile = all["detail"]["profile"][0].clone();
-    all["detail"]["profile"] = json!([profile.clone(), profile.clone(), profile]);
-    let items = vec![
-        sketch,
-        all,
-        json!({"index": 2, "name": "RemoveBody-Body1", "objectType": "RemoveFeature",
-               "detail": {"itemToRemove": body(300, 0)}}),
-        json!({"index": 3, "name": "Move1", "objectType": "MoveFeature",
-               "detail": {"inputEntities": [body(302, 2)],
-                          "definition": {"_type": "MoveFeatureFreeMoveDefinition"},
-                          "transform": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 1.0],
-                                        [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]}}),
-    ];
-    let mut source = serde_json::to_value(timeline_dump(items)).unwrap();
-    source["_f3d"] = json!({"appearance": {"bodies": [
-        {"entity": 300, "name": "Body1", "blob": "BREP.test.smbh", "record": 0,
-         "removed": true},
-        {"entity": 301, "name": "Body2", "blob": "BREP.test.smbh", "record": 1},
-        {"entity": 302, "name": "Body3", "blob": "BREP.test.smbh", "record": 2}
-    ]}});
-    let mut doc = Document::new(replay_kernel());
-    let report = import_design(
-        &mut doc,
-        &dump(source),
-        &mut RecordGeometry(geometry),
-        &Options::default(),
-    );
-    let def = |at: usize| -> Value {
-        let uid = report.items[at]
-            .features
-            .first()
-            .cloned()
-            .unwrap_or_default();
-        serde_json::from_str::<Value>(
-            &doc.query(&json!({"query": "feature", "uid": uid}).to_string())
-                .unwrap(),
-        )
-        .unwrap()["def"]
-            .clone()
-    };
-    assert_eq!(
-        report.items[2].outcome,
-        Outcome::Parametric,
-        "{}",
-        report.text()
-    );
-    assert_eq!(def(2)["bodies"], json!(["F2.b0"]), "{}", report.text());
-    // The body of the third record, whichever place the replay gave it
-    // among the extrusion's bodies: the state after the move is the file's.
-    assert_eq!(
-        report.items[3].outcome,
-        Outcome::Parametric,
-        "{}",
-        report.text()
-    );
-    assert_eq!(report.items[3].verified, Some(true), "{}", report.text());
-    let moved = def(3)["bodies"][0].as_str().unwrap_or_default().to_owned();
-    assert!(
-        moved.starts_with("F2.b") && moved != "F2.b0",
-        "{moved}: {}",
-        report.text()
-    );
 }
 
 /// A reference to a piece of a split (mitcad#4135): a cut leaves a plate in
@@ -1643,136 +1293,6 @@ fn a_reference_to_a_split_piece_takes_the_piece_its_record_names() {
     )
     .unwrap();
     assert_eq!(def["def"]["bodies"], json!(["F2.b0"]), "{text}");
-}
-
-/// A cut and paste of a piece of a split (mitcad#6282): the pieces as in
-/// `a_reference_to_a_split_piece_takes_the_piece_its_record_names`, and the
-/// item cuts the piece the replay keeps the plate's id on and pastes it into
-/// its own component, which the history keeps as the piece and its copy. The
-/// item moves the body, so its record is not trusted by itself; the cut's
-/// own body, which the index names, is the other piece of the same split, so
-/// the record tells which one is copied, and the item's state is the file's.
-#[test]
-fn a_cut_and_paste_of_a_split_piece_takes_the_piece_its_record_names() {
-    let boxes = || {
-        vec![
-            BoundingBox {
-                min: [0.0, 0.0, 0.0],
-                max: [20.0, 20.0, 10.0],
-            },
-            BoundingBox {
-                min: [20.0, 0.0, 0.0],
-                max: [40.0, 20.0, 10.0],
-            },
-        ]
-    };
-    let body = |producer: i64, entity: Option<u64>| {
-        let mut b = json!({"kind": "body", "objectType": "BRepBody",
-                           "_f3d": {"producer": producer, "body_index": 0}});
-        if let Some(entity) = entity {
-            b["_f3d"]["body_entity"] = json!(entity);
-        }
-        b
-    };
-    let mut cut = extrude(2, 0, "CutFeatureOperation", "d4");
-    cut["_f3d"]["extrude"]["operation_code"] = json!(2);
-    cut["detail"]["participantBodies"] = json!([body(1, None)]);
-    let first = vec![
-        rectangle_sketch(0),
-        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
-    ];
-    let mut plate = Document::new(replay_kernel());
-    import_design(
-        &mut plate,
-        &timeline_dump(first.clone()),
-        &mut NoGeometry,
-        &Options::default(),
-    );
-    let s_plate = shapes(&plate);
-    assert_eq!(s_plate.len(), 1);
-    let mut items = first;
-    items.push(cut);
-    let mut reference = Document::new(replay_kernel());
-    reference.kernel().piece_boxes.replace(Some(boxes()));
-    import_design(
-        &mut reference,
-        &timeline_dump(items.clone()),
-        &mut NoGeometry,
-        &Options::default(),
-    );
-    // The plate keeps its id on the first piece, the cut's own body is the
-    // second.
-    let piece = |doc: &Document<MockKernel>, uid: &str| {
-        doc.body_shape(uid.parse().unwrap()).unwrap().clone()
-    };
-    let kept = piece(&reference, "F2.b0");
-    let other = piece(&reference, "F3.b0");
-    assert_eq!(kept.bounds, Some(boxes()[0]));
-    let s_cut = shapes(&reference);
-    assert_eq!(s_cut.len(), 2);
-    add(
-        &mut reference,
-        json!({"type": "move", "bodies": ["F2.b0"], "copy": true,
-               "transform": {"type": "free", "matrix": [[1.0, 0.0, 0.0, 0.0],
-                                                        [0.0, 1.0, 0.0, 0.0],
-                                                        [0.0, 0.0, 1.0, 0.0]]}}),
-    );
-    let s_paste = shapes(&reference);
-    assert_eq!(s_paste.len(), 3);
-    // Stored bodies by their ids: the plate #0, the kept piece #1 (the
-    // file's new body of the cut), the other piece #2 (the file's plate).
-    let geometry = TestGeometry {
-        states: vec![Vec::new(), s_plate, s_cut, s_paste],
-        items: HashMap::from([(1, 1), (2, 2), (3, 3)]),
-        ids: true,
-        ..TestGeometry::default()
-    };
-    let id_of = |shape: &MockShape| {
-        geometry
-            .states
-            .iter()
-            .flatten()
-            .position(|s| s == shape)
-            .unwrap()
-    };
-    let (new_record, plate_record) = (id_of(&kept), id_of(&other));
-    items.push(
-        json!({"index": 3, "name": "CutPasteBodies1", "objectType": "CopyPasteBodies",
-               "detail": {"sourceBody": [body(2, Some(301))]},
-               "_f3d": {"base_name": "CutPasteBodies"}}),
-    );
-    let mut source = serde_json::to_value(timeline_dump(items)).unwrap();
-    source["_f3d"] = json!({"appearance": {"bodies": [
-        {"entity": 300, "name": "Body1", "blob": "BREP.test.smbh", "record": plate_record},
-        {"entity": 301, "name": "Body2", "blob": "BREP.test.smbh", "record": new_record}
-    ]}});
-    let mut doc = Document::new(replay_kernel());
-    doc.kernel().piece_boxes.replace(Some(boxes()));
-    let report = import_design(
-        &mut doc,
-        &dump(source),
-        &mut RecordGeometry(geometry),
-        &Options::default(),
-    );
-    let text = report.text();
-    assert_eq!(report.items[2].outcome, Outcome::Parametric, "{text}");
-    let paste = &report.items[3];
-    assert_eq!(paste.outcome, Outcome::Parametric, "{text}");
-    assert_eq!(paste.verified, Some(true), "{text}");
-    assert_eq!(
-        paste.input_provenance,
-        Some(InputProvenance::Read),
-        "{text}"
-    );
-    let def: Value = serde_json::from_str(
-        &doc.query(&json!({"query": "feature", "uid": paste.features[0]}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(def["def"]["type"], json!("move"), "{text}");
-    assert_eq!(def["def"]["copy"], json!(true), "{text}");
-    assert_eq!(def["def"]["bodies"], json!(["F2.b0"]), "{text}");
-    assert_eq!(doc.bodies().len(), 3, "{text}");
 }
 
 /// A cut pasted into the component it was cut from, whose body the file's

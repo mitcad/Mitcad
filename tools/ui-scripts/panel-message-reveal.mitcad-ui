@@ -18,6 +18,10 @@
 #   checks them. Nothing here scrolls the panel to its message (no hover,
 #   no click on it); the test driver only brings Distance into view to
 #   type in it, as it does for any field.
+#   The box opens at its text's first line (mitcad#1430): "Panel Extrude
+#   message <w>x<h>," when it all fits, "... scrolling, at 0 of <n>," when
+#   it scrolls, never scrolled down its text nor hidden once the panel has
+#   settled.
 # The window's height (mitcad#2918): the Docked page must stay lower than
 # the panel (its page scrolls to the error), and the Floating Command card
 # must show the error box and the Distance field together. Since the cube
@@ -65,8 +69,15 @@ wait-log '^Preview Extrude: failed' 30
 wait-log '^Panel Extrude message box: error: ' 10
 wait-log '^Panel Extrude message revealed: in view, scrolled [0-9]+ of [0-9]+$' 10
 wait-log '^Panel Extrude message at ' 10
+wait-log '^Panel Extrude message [0-9]+x[0-9]+(, | scrolling, at 0 of [0-9]+, )panel width ' 10
+# From the error shown on (typing relays out the panel, which may log the
+# message hidden as before, while there is none yet).
+mark
 wait-idle 30
-expect-no-log '^Panel Extrude message revealed: partly'
+sleep 500
+expect-no-log '^Panel Extrude message [0-9]+x[0-9]+ scrolling, at [1-9]'
+expect-no-log '^Panel Extrude message hidden'
+expect-never '^Panel Extrude message revealed: partly'
 
 mark
 key Escape

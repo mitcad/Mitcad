@@ -14,8 +14,7 @@
 # edge to lean is clicked in the view: on a block's top face extruded as
 # a solid, and on another block's top face as Thin Extrude walls.
 #
-# Runs headless on Xvfb (see ui-test-lib.sh). The work folder stays under
-# build/ (git-ignored).
+# Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-extrude-taper-edges-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -24,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-extrude-taper-edges.XXXXXX")
-trap 'ui_cleanup' EXIT
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/extrude-taper-edges.mitcad-ui
 "$cli" run "$here/ui-scripts/extrude-taper-edges.json" --save "$work/extrude-taper-edges.mitcad" || exit 1
@@ -52,5 +51,7 @@ taper_edges() {
 }
 
 taper_edges "Floating" --chrome=floating
-taper_edges "Docked" --chrome=docked
+if ui_layout_part docked; then
+  taper_edges "Docked" --chrome=docked
+fi
 ui_finish 'UI Extrude Taper Edges'

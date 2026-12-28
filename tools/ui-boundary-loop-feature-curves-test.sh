@@ -13,8 +13,7 @@
 # and a Composite Curve across it): the blends clicked into Boundary
 # Curves and the surfaces' edges into Boundary Edges at G1, previewed and
 # added; the square guided by the Composite Curve clicked on the timeline
-# into Guide Curves; a blend changed to Curvature and the fill made again;
-# saved. Then the saved design opened again
+# into Guide Curves; saved. Then the saved design opened again
 # (tools/ui-scripts/boundary-loop-feature-curves-reopened.mitcad-ui): Edit
 # Feature brings back each fill's curve features and continuity, and OK
 # keeps them.

@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-scripts/move-empty-component.mitcad-ui (mitcad#7371): an assembly without a body or a curve. The root places Frame:1 (C1, O1) 100 mm along X, turned a quarter about Z; Frame places two empty components, Slot:1 (C2, O2) 10 mm along its X, in the design at (100, 10, 0), and Peg:1 (C3, O3) 20 mm along its Y, in the design at (80, 0, 0). The root active."},
+  {"cmd": "create_component", "name": "Frame",
+   "transform": {"translation": [100, 0, 0], "rotation": {"axis": [0, 0, 1], "angle": 1.5707963267948966}}},
+  {"cmd": "create_component", "name": "Slot", "transform": {"translation": [10, 0, 0]}},
+  {"cmd": "activate_component", "component": "Frame"},
+  {"cmd": "create_component", "name": "Peg", "transform": {"translation": [0, 20, 0]}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"expect": {"bodies": 0}}
+]

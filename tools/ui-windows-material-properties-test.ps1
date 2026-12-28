@@ -115,7 +115,7 @@ Ui-ExpectNew 'Materials property youngs_modulus at ' "Young's modulus has its fi
 Ui-Mark
 Ui-Step "Young's modulus 30000000"       {
   Click-InWindow 'Materials property youngs_modulus'
-  Start-Sleep -Milliseconds 200
+  Ui-Sync
   Ui-Key 'ctrl+a'
   Ui-Type '30000000'
   Ui-Key 'Return'
@@ -129,7 +129,7 @@ Ui-Mark
 Ui-Step 'New'                            { Click-InWindow 'Materials new' }
 Ui-ExpectNew 'Materials new menu: Metal | General Plastic | FDM Plastic | Resin | Wood | Other | Browse Material Dataset' 'New ends with Browse Material Dataset...'
 Ui-Step 'Browse Material Dataset...'     { Ui-Key 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Return' }
-Ui-ExpectNew 'Material dataset opened: 136 materials' 'the dataset opened, offline'
+Ui-ExpectNew 'Material dataset opened: 192 materials' 'the dataset opened, offline'
 Ui-FocusDialog '^Material Dataset$'
 Ui-Mark
 Ui-Step 'search 6061 t6'                 { Ui-Type '6061 t6' }
@@ -137,8 +137,10 @@ Ui-ExpectNew 'Material dataset search: 6061 t6, 1 shown' 'the search finds the m
 Ui-ExpectNew 'Material dataset item Aluminum 6061, T6 at ' 'Aluminum 6061, T6 is listed'
 Ui-Mark
 Ui-Step 'Aluminum 6061, T6'              { Click-InWindow 'Material dataset item Aluminum 6061, T6' }
-Ui-ExpectNew 'Material dataset selected: Aluminum 6061, T6: Density: 0.098 lb/in' 'its density in lb/in3'
-Ui-ExpectNew "Young's modulus: 10300000 psi | Poisson's ratio: 0.33 | Yield strength: 35000 psi" 'its values in psi'
+# A number and its unit are joined in the window (mitcad#7498): a nonbreaking space.
+$nbsp = [string][char]0x00A0
+Ui-ExpectNew "Material dataset selected: Aluminum 6061, T6: Density: 0.098${nbsp}lb/" 'its density in lb/in3'
+Ui-ExpectNew "Young's modulus: 10300000${nbsp}psi | Poisson's ratio: 0.33 | Yield strength: 35000${nbsp}psi" 'its values in psi'
 Ui-Mark
 Ui-Step 'Create (Enter)'                 { Ui-Key 'Return' }
 Ui-FocusDialog '^Materials$'
@@ -173,10 +175,7 @@ Ui-Mark
 Ui-Step 'Import...'                      { Click-InWindow 'Materials import_materials' }
 Ui-Step 'the CSV' {
   Ui-FocusDialog '^Import Materials$'
-  Ui-Key 'ctrl+a'
-  Ui-Type $csv
-  Start-Sleep -Milliseconds 300
-  Ui-Key 'Return'
+  Ui-TypePath $csv
 }
 Ui-FocusDialog '^Materials$'
 Ui-ExpectNew 'Materials import_materials menu: This design' 'Import asks where'

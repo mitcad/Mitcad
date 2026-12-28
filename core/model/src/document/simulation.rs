@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use mitcad_fea::store::StoredResults;
+use mitcad_fea::topology::Surface;
 use mitcad_fea::topology::infill::InfillProgress;
 use mitcad_fea::{Control, IncrementEnd, LoopProgress, Stage};
 use mitcad_tetmesh::{MeshError, MeshInfo};
@@ -23,6 +24,8 @@ use crate::ids::ComponentUid;
 use crate::joints::path_component;
 use crate::kernel::Kernel;
 use crate::material::Material;
+use crate::monitor::RecomputeMonitor;
+use crate::simulation::bodies_off::{SettingOff, take_settings_off};
 use crate::simulation::bolts::bolts_key;
 use crate::simulation::cache::{KeyBody, ResultsFolder, placements_key, results_key};
 use crate::simulation::contacts::ContactType;
@@ -35,8 +38,9 @@ use crate::simulation::printed::{PrintedInputs, solve_printed};
 use crate::simulation::problem::{BodyInput, BodyMesh, solver_material};
 use crate::simulation::structural::{self, IdealisedBody};
 use crate::simulation::study_bodies::StudyBodies;
+use crate::simulation::study_identity::{StudyId, StudyIdentity};
 use crate::simulation::{
-    Entities, MAX_STUDIES, SimulationStudy, StudyBody, mesh_info_json, mesher, solve_meshed,
+    BodyNames, Entities, MAX_STUDIES, SimulationStudy, StudyBody, mesh_info_json, solve_meshed,
 };
 use crate::simulation::{
     StudyKind, eigen,
@@ -57,6 +61,7 @@ use crate::simulation::transient::{
 // Kept results of flow studies (mitcad#6123).
 use crate::simulation::kept;
 // Propeller studies and their loads (mitcad#6074).
+use super::simulation_job_reading::{JobReading, cancelled};
 use super::simulation_propeller::PropellerLoadSource;
 use crate::simulation::propeller::propeller_loads_key;
 use crate::simulation::stage_times::StageTimes;
@@ -67,47 +72,48 @@ use crate::simulation::topology::{
     self as topology_study, TopologyInputs, TopologyLive, solve_topology, topology_key,
 };
 
-/// The results solved or read in this session, by study name: the last
-/// ones of each study, current or not (their key tells).
+/// The results solved or read in this session, by the study's identity
+/// (mitcad#7414): the last ones of each study, current or not (their key
+/// tells).
 #[derive(Default)]
 pub struct SimulationResults {
-    by_study: Mutex<HashMap<String, Arc<StoredResults>>>,
+    by_study: Mutex<HashMap<StudyId, Arc<StoredResults>>>,
     /// The kept load steps of the nonlinear studies being solved
     /// (mitcad#6969).
-    live: Mutex<HashMap<String, Arc<LiveSteps>>>,
+    live: Mutex<HashMap<StudyId, Arc<LiveSteps>>>,
 }
 
 impl SimulationResults {
     /// The last results of a study.
-    pub fn get(&self, study: &str) -> Option<Arc<StoredResults>> {
+    pub fn get(&self, study: StudyId) -> Option<Arc<StoredResults>> {
         let map = match self.by_study.lock() {
             Ok(map) => map,
             Err(poisoned) => poisoned.into_inner(),
         };
-        map.get(study).cloned()
+        map.get(&study).cloned()
     }
 
     /// Keeps a study's results.
-    pub fn put(&self, study: &str, results: Arc<StoredResults>) {
+    pub fn put(&self, study: StudyId, results: Arc<StoredResults>) {
         let mut map = match self.by_study.lock() {
             Ok(map) => map,
             Err(poisoned) => poisoned.into_inner(),
         };
-        map.insert(study.to_owned(), results);
+        map.insert(study, results);
     }
 
     /// The load steps kept so far of a study being solved as results that
     /// reach only so far (mitcad#6969); none before the first one and once
     /// the solve is done.
-    pub fn live(&self, study: &str) -> Option<Arc<StoredResults>> {
-        let steps = lock(&self.live).get(study).cloned();
+    pub fn live(&self, study: StudyId) -> Option<Arc<StoredResults>> {
+        let steps = lock(&self.live).get(&study).cloned();
         steps.and_then(|steps| steps.results())
     }
 
     /// Shows `steps` as the study's while they are solved, until the answer
     /// is dropped.
-    fn show_live<'a>(&'a self, study: &'a str, steps: &Arc<LiveSteps>) -> ShownLive<'a> {
-        lock(&self.live).insert(study.to_owned(), Arc::clone(steps));
+    fn show_live(&self, study: StudyId, steps: &Arc<LiveSteps>) -> ShownLive<'_> {
+        lock(&self.live).insert(study, Arc::clone(steps));
         ShownLive {
             results: self,
             study,
@@ -119,7 +125,7 @@ impl SimulationResults {
 /// The steps [`SimulationResults::show_live`] shows, however the solve ends.
 struct ShownLive<'a> {
     results: &'a SimulationResults,
-    study: &'a str,
+    study: StudyId,
     steps: Arc<LiveSteps>,
 }
 
@@ -128,10 +134,10 @@ impl Drop for ShownLive<'_> {
         let mut live = lock(&self.results.live);
         // Not those of a later solve of the study.
         if live
-            .get(self.study)
+            .get(&self.study)
             .is_some_and(|steps| Arc::ptr_eq(steps, &self.steps))
         {
-            live.remove(self.study);
+            live.remove(&self.study);
         }
     }
 }
@@ -176,12 +182,14 @@ impl<K: Kernel> Document<K> {
             StudyKind::Topology => "Topology",
             StudyKind::PrintStrength => "PrintStrength",
             StudyKind::Propeller => "Propeller",
-            StudyKind::Airflow => "Airflow",
+            // Airflow1 before mitcad#7164.
+            StudyKind::Airflow => "ExternalFlow",
             StudyKind::Pump => "Pump",
-            StudyKind::Aerodynamics => "Aerodynamics",
+            StudyKind::Aerodynamics => "Aircraft",
             StudyKind::Fatigue => "Fatigue",
             StudyKind::Vibration => "Vibration",
-            StudyKind::Drop => "Drop",
+            // The app's name of the kind (mitcad#7011).
+            StudyKind::Drop => "DropTest",
             StudyKind::Cooling => "Cooling",
         };
         (1..)
@@ -195,15 +203,49 @@ impl<K: Kernel> Document<K> {
         Ok(&self.state.simulation.studies[self.simulation_index(name)?])
     }
 
+    /// Why a study's own values cannot be kept ([`SimulationStudy::check`]),
+    /// its bodies called by their names, with the placement where a setting
+    /// names one (mitcad#7014).
+    pub(super) fn check_study_itself(&self, study: &SimulationStudy) -> Result<(), String> {
+        study.check_named(&BodyNames(&|body| self.placed_body_name(body)))
+    }
+
+    /// A body's name, with the placement `body` names, if it names one
+    /// (`Body1 in Screw:2`).
+    pub fn placed_body_name(&self, body: &StudyBody) -> String {
+        let name = self.body_name(body.body);
+        if body.occurrence.is_empty() {
+            return name;
+        }
+        format!(
+            "{name} in {}",
+            self.assembly().path_name(&body.occurrence.0)
+        )
+    }
+
+    /// Takes off `study`, whose bodies are new, the settings of the bodies
+    /// it had among `before` and has no more (mitcad#7014,
+    /// [`take_settings_off`]). Says which ones went.
+    pub fn take_simulation_settings_off(
+        &self,
+        study: &mut SimulationStudy,
+        before: &[StudyBody],
+    ) -> Vec<SettingOff> {
+        take_settings_off(study, before, &|body| self.simulation_body_path(body))
+    }
+
     /// Why a study cannot be kept: its own checks; its bodies must exist
     /// at the marker, their occurrence paths lead from the root, and the
     /// materials it names exist.
     fn check_simulation_study(&self, study: &SimulationStudy) -> Result<(), ModelError> {
-        study.check().map_err(invalid)?;
+        self.check_study_itself(study).map_err(invalid)?;
         let name = &study.name;
         for body in &study.bodies {
             if self.body_shape(body.body).is_none() {
-                return Err(invalid(format!("{name}: there is no body {}", body.body)));
+                return Err(invalid(format!(
+                    "{name}: there is no body {}",
+                    self.body_name(body.body)
+                )));
             }
             if !body.occurrence.is_empty() {
                 path_component(&self.state.assembly, ComponentUid::ROOT, &body.occurrence.0)
@@ -256,7 +298,7 @@ impl<K: Kernel> Document<K> {
             if self.body_shape(obstacle.body).is_none() {
                 return Err(invalid(format!(
                     "{name}: there is no body {}",
-                    obstacle.body
+                    self.body_name(obstacle.body)
                 )));
             }
         }
@@ -275,7 +317,7 @@ impl<K: Kernel> Document<K> {
             if !study.bodies.iter().any(|b| b.body == material.body) {
                 return Err(invalid(format!(
                     "{name}: body {} has a material but is not in the study",
-                    material.body
+                    self.body_name(material.body)
                 )));
             }
             if self.material(&material.material).is_none() {
@@ -320,6 +362,9 @@ impl<K: Kernel> Document<K> {
                 "a design holds at most {MAX_STUDIES} simulation studies"
             )));
         }
+        // Another study than any before it, also under a name one of them had
+        // (mitcad#7414).
+        study.identity = StudyIdentity::added();
         self.refresh_simulation_contacts(&mut study, None);
         self.check_simulation_study(&study)?;
         self.check_simulation_directions(&study, None)?;
@@ -346,6 +391,8 @@ impl<K: Kernel> Document<K> {
             return Err(invalid(format!("a simulation study {} exists", study.name)));
         }
         let before = self.state.simulation.studies[i].clone();
+        // The same study, whatever it is called now (mitcad#7414).
+        study.identity = before.identity;
         // Another kind has other numbers: what the study kept of its results
         // goes, and the parameters it lists when it compares none
         // (mitcad#6123).
@@ -388,8 +435,8 @@ impl<K: Kernel> Document<K> {
     /// the same type, bodies, settings, materials, supports, loads,
     /// contacts and probes as `name`'s, named `new_name` or "<name> Copy"
     /// ("<name> Copy 2" and on when that is taken). Its mesh and results
-    /// are not copied: results are the session's by study name, so the copy
-    /// has none until it is solved (a results folder may still hold
+    /// are not copied: results are the session's by the study's identity, so
+    /// the copy has none until it is solved (a results folder may still hold
     /// results of the same inputs, which its solve then reads). Nor are the
     /// results it keeps under names (mitcad#6123). One undo step; the new
     /// name is returned.
@@ -774,7 +821,7 @@ impl<K: Kernel> Document<K> {
                 .filter(|c| !c.suppressed && c.kind != ContactType::Bonded && !opens)
             {
                 problems.push(format!(
-                    "contact {}: a contact that opens and slides belongs to a static, thermal stress, nonlinear or drop study; make it bonded or suppress it",
+                    "contact {}: a contact that opens and slides belongs to a static, thermal stress or nonlinear study or to a drop test; make it bonded or suppress it",
                     contact.name
                 ));
             }
@@ -881,7 +928,7 @@ impl<K: Kernel> Document<K> {
                     problems.extend(topology_study::one_density(materials.iter()).err());
                 }
                 // The stress constraint's yield strength (mitcad#4810).
-                if study.topology.min_safety_factor.is_some()
+                if (study.topology.min_safety_factor.is_some() || study.topology.target.is_some())
                     && study.bodies.iter().any(|body| {
                         solver_material(self.simulation_material(study, body))
                             .yield_strength
@@ -937,7 +984,8 @@ impl<K: Kernel> Document<K> {
     /// ([`Self::simulation_material_notes`]), the bodies its safety factor
     /// will not cover, a stress–strain curve whose strains look like percent
     /// (mitcad#6794), a bolt connector on a face larger than its head,
-    /// modes a support hides and axes that stay where they were typed.
+    /// modes a support hides, temperatures held at a point and axes that stay
+    /// where they were typed.
     /// These do not keep it from being solved.
     pub fn simulation_notes(&self, name: &str) -> Result<Vec<String>, ModelError> {
         let study = self.simulation_study(name)?;
@@ -969,6 +1017,7 @@ impl<K: Kernel> Document<K> {
         notes.extend(self.simulation_curve_notes(study));
         notes.extend(self.simulation_bolt_notes(study));
         notes.extend(crate::simulation::eigen::notes(study));
+        notes.extend(crate::simulation::left_out::held_at_a_point(&study.thermal));
         if study.kind.is_meshed() && study.kind != StudyKind::Thermal {
             notes.extend(self.simulation_axis_notes(study));
         }
@@ -978,7 +1027,8 @@ impl<K: Kernel> Document<K> {
     /// What a study's numbers assume of its bodies' materials, in words:
     /// wood calculated as equally stiff in every direction
     /// ([`crate::simulation::wood`]), rubber by its law or by its stiffness
-    /// at a small stretch ([`study_rubber`]). A fatigue study's are its static
+    /// at a small stretch ([`study_rubber`]), stress components near a
+    /// Poisson's ratio of 0.5 ([`crate::simulation::incompressible`]). A fatigue study's are its static
     /// study's; a study that reads no stiffness has none, and neither has a
     /// body calculated as a beam, which bends along its grain.
     pub fn simulation_material_notes(&self, study: &SimulationStudy) -> Vec<String> {
@@ -995,6 +1045,7 @@ impl<K: Kernel> Document<K> {
         }
         let mut wood: Vec<String> = Vec::new();
         let mut soft: Vec<SoftBody> = Vec::new();
+        let mut ratios: Vec<(String, f64)> = Vec::new();
         for body in &study.bodies {
             let material = self.simulation_material(study, body);
             let class = crate::material::material_class(material);
@@ -1007,10 +1058,18 @@ impl<K: Kernel> Document<K> {
                 youngs_modulus: material.properties.youngs_modulus,
                 printed: class == crate::material::MaterialClass::FdmPlastic,
             });
-            let beam = matches!(
-                structural::idealisation_of(study, body.body),
-                Some(structural::Idealisation::Beam { .. })
-            );
+            let idealisation = structural::idealisation_of(study, body.body);
+            // A beam and a shell are free to thin; a nonlinear study's rubber
+            // has a pressure of its own in each element.
+            let own_pressure =
+                study.kind == StudyKind::Nonlinear && material.properties.rubber.is_some();
+            if idealisation.is_none()
+                && !own_pressure
+                && let Some(ratio) = solver_material(material).poisson_ratio
+            {
+                ratios.push((self.body_name(body.body), ratio));
+            }
+            let beam = matches!(idealisation, Some(structural::Idealisation::Beam { .. }));
             if class != crate::material::MaterialClass::Wood || beam {
                 continue;
             }
@@ -1021,6 +1080,36 @@ impl<K: Kernel> Document<K> {
         }
         let mut notes = crate::simulation::wood::notes(study.kind, &wood);
         notes.extend(study_rubber::notes(study.kind, &soft));
+        notes.extend(crate::simulation::incompressible::notes(
+            study.kind, &ratios,
+        ));
+        notes
+    }
+
+    /// What a study's supports, bolts and thermal conditions leave out of its
+    /// numbers, in words, for the place where they are read (mitcad#6634):
+    /// [`crate::simulation::left_out`], the bolts' and the modes a support
+    /// hides. A fatigue study's are its static study's.
+    pub fn simulation_method_notes(&self, study: &SimulationStudy) -> Vec<String> {
+        let study = if study.kind == StudyKind::Fatigue {
+            match self.fatigue_source(&study.fatigue) {
+                Ok(source) => source,
+                Err(_) => return Vec::new(),
+            }
+        } else {
+            study
+        };
+        let thermal = match self.temperatures_study(study) {
+            Some(Ok(source)) => &source.thermal,
+            _ => &study.thermal,
+        };
+        let mut notes = self.simulation_bolt_notes(study);
+        notes.extend(crate::simulation::eigen::notes(study));
+        notes.extend(crate::simulation::left_out::notes(
+            study.kind,
+            &study.supports,
+            thermal,
+        ));
         notes
     }
 
@@ -1212,10 +1301,9 @@ impl<K: Kernel> Document<K> {
                 material: solver_material(self.simulation_material(study, body)),
             })
             .collect();
-        // The plastic bodies' laws from their materials (mitcad#3354).
-        // Not its probes, which only read the results (mitcad#3881).
-        let solved = study.solved_part();
-        let with_laws = self.simulation_study_with_laws(&solved);
+        // The plastic bodies' laws from their materials (mitcad#3354). The
+        // key leaves out what is not solved, the name too (mitcad#7419).
+        let with_laws = self.simulation_study_with_laws(study);
         let base = results_key(&with_laws, &bodies);
         // Its bodies' rubber laws (mitcad#6434).
         let base = study_rubber::rubber_key(&base, &with_laws.nonlinear.rubber);
@@ -1277,23 +1365,53 @@ impl<K: Kernel> Document<K> {
 
     /// The last results of a study in this session, current or not.
     pub fn simulation_results(&self, name: &str) -> Option<Arc<StoredResults>> {
-        self.side_cache::<SimulationResults>().get(name)
+        let study = self.simulation_study(name).ok()?;
+        self.side_cache::<SimulationResults>()
+            .get(study.identity.id())
     }
 
     /// The load steps kept so far of a nonlinear study that is being solved
     /// (mitcad#6969): results that reach only so far. None before the first
     /// step and once the solve is done.
     pub fn live_simulation_results(&self, name: &str) -> Option<Arc<StoredResults>> {
-        self.side_cache::<SimulationResults>().live(name)
+        let study = self.simulation_study(name).ok()?;
+        self.side_cache::<SimulationResults>()
+            .live(study.identity.id())
+    }
+
+    /// The results folder a study's results may be read from without a
+    /// solve: none for a study added in this session that has had no results
+    /// (`had` false) yet (mitcad#7414). It starts unsolved, also when the
+    /// folder has results of the same inputs, of a study deleted since or of
+    /// the one it was copied from; its solve takes those.
+    pub(super) fn readable_results<'a>(
+        study: &SimulationStudy,
+        had: bool,
+        folder: Option<&'a ResultsFolder>,
+    ) -> Option<&'a ResultsFolder> {
+        folder.filter(|_| had || !study.identity.is_added())
     }
 
     /// A study's current results: from this session, else from `folder`
-    /// (then kept in the session); None when neither has them.
+    /// (then kept in the session); None when neither has them, and for a
+    /// study added in this session before its first solve (mitcad#7414).
     pub fn current_simulation_results(
         &self,
         name: &str,
         folder: Option<&ResultsFolder>,
     ) -> Result<Option<Arc<StoredResults>>, ModelError> {
+        let study = self.simulation_study(name)?;
+        let had = self.simulation_results(name).is_some();
+        self.solved_simulation_results(name, Self::readable_results(study, had, folder))
+    }
+
+    /// The same for the study's solve, which reads `folder` for any study.
+    fn solved_simulation_results(
+        &self,
+        name: &str,
+        folder: Option<&ResultsFolder>,
+    ) -> Result<Option<Arc<StoredResults>>, ModelError> {
+        let study = self.simulation_study(name)?;
         let key = self.simulation_key(name)?;
         if let Some(results) = self.simulation_results(name).filter(|r| r.key == key) {
             return Ok(Some(results));
@@ -1307,7 +1425,7 @@ impl<K: Kernel> Document<K> {
         Ok(read.map(|results| {
             let results = Arc::new(results);
             self.side_cache::<SimulationResults>()
-                .put(name, Arc::clone(&results));
+                .put(study.identity.id(), Arc::clone(&results));
             results
         }))
     }
@@ -1347,7 +1465,7 @@ impl<K: Kernel> Document<K> {
         // `Document::prepare_airflow_solve`).
         if self.simulation_study(name)?.kind == StudyKind::Airflow {
             return Err(invalid(format!(
-                "{name} is an airflow study, which has no finite element results"
+                "{name} is an external flow study, which has no finite element results"
             )));
         }
         // mitcad#6431: `prepare_cooling_solve` prepares one.
@@ -1365,7 +1483,7 @@ impl<K: Kernel> Document<K> {
         // mitcad#6073: `prepare_aerodynamics_solve` prepares one.
         if self.simulation_study(name)?.kind == StudyKind::Aerodynamics {
             return Err(invalid(format!(
-                "{name} is an aerodynamics study: it is calculated without a mesh"
+                "{name} is an aircraft study: it is calculated without a mesh"
             )));
         }
         // mitcad#6150: `prepare_fatigue_solve` prepares one.
@@ -1385,7 +1503,7 @@ impl<K: Kernel> Document<K> {
         // again on Solve (mitcad#3281), and so are an infill optimisation
         // (mitcad#6068) and a thermal study over time (mitcad#6152).
         if let Some(results) = self
-            .current_simulation_results(name, folder)?
+            .solved_simulation_results(name, folder)?
             .filter(|r| !topology_stopped(r) && !infill_stopped(r) && !over_time_stopped(r))
         {
             return Ok(PreparedSimulation::Current(SolveReport {
@@ -1400,47 +1518,29 @@ impl<K: Kernel> Document<K> {
         // areas and liquids in the design.
         let mut placed = self.simulation_study_with_laws(study).into_owned();
         self.fill_area_faces(&mut placed);
-        // Each body's surface from the kernel here; the meshing itself runs
-        // in the job, every body on its own (mitcad#2630). A body whose
-        // surface cannot be had is refused there, in words, after the
-        // others are meshed. Each body is placed in the design as its
-        // occurrence places it (mitcad#3883).
-        let mut bodies = Vec::with_capacity(study.bodies.len());
-        for body in &study.bodies {
-            // The results name each placement of a body placed more than
-            // once (mitcad#3896).
-            let body_name = self.simulation_body_label(study, body);
-            let shape = self
-                .simulation_body_shape(body)
-                .ok_or_else(|| invalid(format!("body {body_name} is gone")))?;
-            let material = solver_material(self.simulation_material(study, body));
-            let analysis = shape
-                .map_err(|e| format!("it cannot be placed where its component is: {e}"))
-                .and_then(|shape| {
-                    // Local sizes on whole bodies (mitcad#3881).
-                    let mesh = study.mesh_for_body(body.body);
-                    let mut analysis = mesher::analysis_body(self.kernel(), &*shape, &mesh)?;
-                    // Finer on the loads' areas (mitcad#6151).
-                    super::simulation_conditions::finer_on_areas(&placed, &mut analysis);
-                    Ok(analysis)
-                });
-            bodies.push(match analysis {
-                Ok(analysis) => JobBody::ToMesh {
-                    name: body_name,
-                    material,
-                    body: Box::new(analysis),
-                    // The mesh Generate Mesh made of it (mitcad#6149).
-                    kept: self.kept_simulation_mesh(study, body),
-                },
-                Err(why) => JobBody::Refused {
-                    name: body_name,
-                    why,
-                },
-            });
+        // Each body's shape in the design, placed as its occurrence places
+        // it (mitcad#3883); its surface is read (mitcad#6426) and meshed in
+        // the job, every body on its own (mitcad#2630). A body whose surface
+        // cannot be had is refused there, in words, after the others are
+        // meshed. The results name each placement of a body placed more than
+        // once (mitcad#3896).
+        let gone = self.gone_simulation_bodies(study);
+        if !gone.is_empty() {
+            return Err(invalid(gone.join("; ")));
         }
+        // Finer on the loads' areas (mitcad#6151).
+        let areas = Arc::new(placed.clone());
+        let bodies: Vec<JobBody> = study
+            .bodies
+            .iter()
+            .map(|body| {
+                let material = solver_material(self.simulation_material(study, body));
+                self.job_body(study, body, material, Some(&areas))
+            })
+            .collect();
         let thermal = self.simulation_thermal_inputs(study);
         // A topology study's obstacles (mitcad#3281).
-        let topology = self.topology_inputs(study)?;
+        let (topology, obstacles) = self.topology_inputs(study)?;
         // The bolts resolved on the design (mitcad#3278), the plastic bodies
         // with their materials' laws (mitcad#3354).
         let (resolved, _) = self.resolve_simulation_bolts(&placed);
@@ -1464,6 +1564,7 @@ impl<K: Kernel> Document<K> {
             )
             .with_thermal(thermal)
             .with_topology(topology)
+            .with_obstacles(obstacles)
             .with_structural(joints, sheets)
             .with_printed(self.simulation_printed_inputs(study))
             .with_propellers(self.propeller_load_sources(study, folder)?),
@@ -1480,8 +1581,8 @@ pub fn topology_stopped(results: &StoredResults) -> bool {
         .is_some_and(|t| t.status == mitcad_fea::TopologyStatus::Stopped)
 }
 
-/// A body of a solve job: meshed already, to be meshed in the job, or
-/// refused before meshing (in words).
+/// A body of a solve job: meshed already, to be meshed in the job (its
+/// surface read there too, or given), or refused before meshing (in words).
 pub enum JobBody {
     Meshed(Box<BodyInput>),
     ToMesh {
@@ -1490,6 +1591,14 @@ pub enum JobBody {
         body: Box<AnalysisBody>,
         /// Its mesh when it was made before with the same shape, place and
         /// sizes (mitcad#6149): used as it is instead of meshing it again.
+        kept: Option<Arc<(BodyMesh, MeshInfo)>>,
+    },
+    /// Its surface comes from the kernel in the job, before anything is
+    /// meshed (mitcad#6426); then it is one to mesh.
+    ToRead {
+        name: String,
+        material: mitcad_fea::Material,
+        read: JobReading<AnalysisBody>,
         kept: Option<Arc<(BodyMesh, MeshInfo)>>,
     },
     Refused {
@@ -1505,6 +1614,10 @@ pub enum PreparedSimulation {
     Job(Box<SimulationSolveJob>),
 }
 
+/// How long the results of a study stopped by the user may take to be
+/// written: a cancel ends within two seconds (mitcad#6426).
+const STOPPED_WRITE: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// A study's solve with everything it needs from the document (mitcad#1335,
 /// section 5: solving never blocks modelling): run on any thread, it
 /// reports its stage and progress, stops soon after `cancel`, and puts its
@@ -1518,12 +1631,16 @@ pub struct SimulationSolveJob {
     folder: Option<ResultsFolder>,
     results: Arc<SimulationResults>,
     cancel: AtomicBool,
+    /// Stops the kernel's reading of the bodies.
+    monitor: Arc<RecomputeMonitor>,
     meshing: Meshing,
     progress: Mutex<(Option<Stage>, f64)>,
     /// A thermal or thermal stress study's thermal inputs (mitcad#3277).
     thermal: Option<ThermalInputs>,
-    /// A topology study's obstacles (mitcad#3281).
+    /// A topology study's obstacles (mitcad#3281), and what reads their
+    /// surfaces when they are not among them.
     topology: Option<TopologyInputs>,
+    obstacles: Option<JobReading<Vec<Surface>>>,
     /// A running topology optimisation's design so far.
     topology_live: Mutex<Option<TopologyLive>>,
     /// Whether the solver may use the GPU (the user's preference,
@@ -1578,10 +1695,12 @@ impl SimulationSolveJob {
             folder,
             results,
             cancel: AtomicBool::new(false),
+            monitor: Arc::new(RecomputeMonitor::new()),
             meshing: Meshing::new(),
             progress: Mutex::new((None, 0.0)),
             thermal: None,
             topology: None,
+            obstacles: None,
             topology_live: Mutex::new(None),
             gpu: true,
             joints: Vec::new(),
@@ -1662,6 +1781,13 @@ impl SimulationSolveJob {
         self
     }
 
+    /// The job of a topology study whose obstacles' surfaces it reads
+    /// itself (mitcad#6426).
+    pub(super) fn with_obstacles(mut self, read: Option<JobReading<Vec<Surface>>>) -> Self {
+        self.obstacles = read;
+        self
+    }
+
     /// A running topology optimisation's design after its last iteration
     /// (none before the first or for another kind of study).
     pub fn topology_live(&self) -> Option<TopologyLive> {
@@ -1687,11 +1813,15 @@ impl SimulationSolveJob {
         &self.study.name
     }
 
-    /// Asks the job to stop: it ends with "the analysis was cancelled"
+    /// Asks the job to stop: it ends with "the analysis was canceled"
     /// soon after (within a second, the solver's loops check it).
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
+        self.monitor.cancel();
         self.meshing.cancel();
+        for source in &self.propellers {
+            source.cancel();
+        }
     }
 
     /// The stage it is in (none before it starts) and the stage's fraction
@@ -1726,6 +1856,10 @@ impl SimulationSolveJob {
             .with_cancel(&self.cancel)
             .with_progress(&report)
             .with_gpu(self.gpu && outer.gpu_allowed());
+        let control = match times.direct() {
+            Some(direct) => control.with_direct_times(direct),
+            None => control,
+        };
         // The step and iteration of a solve with a loop of its own
         // (mitcad#6789); a topology or an infill study tells its own.
         let told = |progress: LoopProgress| {
@@ -1751,6 +1885,9 @@ impl SimulationSolveJob {
         // Beams and shells (mitcad#3280): their bodies read from their
         // surfaces, the solid ones meshed.
         if !self.study.idealisations.is_empty() && self.thermal.is_none() {
+            let bodies = self
+                .read_bodies(bodies, &report, outer)
+                .map_err(|e| format!("{name}: {e}"))?;
             return self.run_structural(bodies, &report, outer, &control);
         }
         // The loads of propeller studies (mitcad#6074).
@@ -1763,6 +1900,13 @@ impl SimulationSolveJob {
             )
         };
         let study: &SimulationStudy = &study;
+        let bodies = self
+            .read_bodies(bodies, &report, outer)
+            .map_err(|e| format!("{name}: {e}"))?;
+        let mut topology = self.topology.clone().unwrap_or_default();
+        if let Some(read) = &self.obstacles {
+            topology.obstacles = read(&self.monitor).map_err(|e| format!("{name}: {e}"))?;
+        }
         // A static or thermal stress study with mesh convergence
         // (mitcad#3330) meshes its bodies again from their surfaces: kept
         // before the first meshing.
@@ -1788,8 +1932,9 @@ impl SimulationSolveJob {
                                 input.name
                             ));
                         }
-                        // Named with its reason by the meshing below.
-                        JobBody::Refused { .. } => {}
+                        // Named with its reason by the meshing below; none
+                        // is left to read here.
+                        JobBody::Refused { .. } | JobBody::ToRead { .. } => {}
                     }
                 }
                 Some((*convergence, again))
@@ -1812,7 +1957,7 @@ impl SimulationSolveJob {
                 &self.meshing,
             )
             .map_err(|e| format!("{name}: {e}"))?;
-            return self.keep(results);
+            return self.keep(results, outer);
         }
         let mesh_info = if infos.is_empty() {
             String::new()
@@ -1822,19 +1967,18 @@ impl SimulationSolveJob {
         // A topology study (mitcad#3281): its design shown as it goes; a
         // cancel keeps the design analysed last.
         if study.kind == StudyKind::Topology {
-            let obstacles = self.topology.clone().unwrap_or_default();
             let results = solve_topology(
                 study,
                 self.key.clone(),
                 inputs,
                 mesh_info,
-                &obstacles,
+                &topology,
                 &control,
                 self.meshing.control(),
                 &self.topology_live,
             )
             .map_err(|e| format!("{name}: {e}"))?;
-            return self.keep(results);
+            return self.keep(results, outer);
         }
         // A print strength study (mitcad#5986): each element's material from
         // the print.
@@ -1852,7 +1996,7 @@ impl SimulationSolveJob {
                 &self.infill_live,
             )
             .map_err(|e| format!("{name}: {e}"))?;
-            return self.keep(results);
+            return self.keep(results, outer);
         }
         let results = match &self.thermal {
             Some(thermal) => solve_thermal_meshed(
@@ -1870,7 +2014,7 @@ impl SimulationSolveJob {
             None => solve_meshed(study, self.key.clone(), inputs, mesh_info, &control),
         }
         .map_err(|e| format!("{name}: {e}"))?;
-        self.keep(results)
+        self.keep(results, outer)
     }
 
     /// [`solve_meshed`] of a nonlinear study, its load steps to be seen as
@@ -1891,7 +2035,7 @@ impl SimulationSolveJob {
             },
             mesh_info.clone(),
         ));
-        let _shown = self.results.show_live(&self.study.name, &steps);
+        let _shown = self.results.show_live(self.study.identity.id(), &steps);
         *lock(&self.live_steps) = Some(Arc::clone(&steps));
         solve_meshed(
             study,
@@ -1903,9 +2047,26 @@ impl SimulationSolveJob {
     }
 
     /// Keeps solved results: in the results folder, if any, and in the
-    /// session.
-    fn keep(&self, mut results: StoredResults) -> Result<SolveReport, String> {
+    /// session. A cancel stops it too (mitcad#6426), with the earlier
+    /// results kept. What a stopped study keeps (its cancel has come
+    /// already) is written if that takes no longer than [`STOPPED_WRITE`],
+    /// else it is in the session only.
+    fn keep(&self, mut results: StoredResults, outer: &Control) -> Result<SolveReport, String> {
         let name = &self.study.name;
+        let partial =
+            topology_stopped(&results) || infill_stopped(&results) || over_time_stopped(&results);
+        let start = std::time::Instant::now();
+        let stop = || {
+            if partial {
+                start.elapsed() > STOPPED_WRITE
+            } else {
+                self.cancel.load(Ordering::Relaxed) || outer.check().is_err()
+            }
+        };
+        let refusal = || format!("{name}: {}", cancelled());
+        if stop() {
+            return Err(refusal());
+        }
         // A study of solids only has the study's bodies in its order; one
         // with beams or shells has named its own.
         if StudyBodies::of(&results).is_none() {
@@ -1916,15 +2077,20 @@ impl SimulationSolveJob {
             .write(&mut results);
         }
         let file = match &self.folder {
-            Some(folder) => Some(
-                folder
-                    .write(&results)
-                    .map_err(|e| format!("{name}: the results cannot be cached: {e}"))?,
-            ),
+            Some(folder) => {
+                let file = folder
+                    .write_until(&results, &stop)
+                    .map_err(|e| format!("{name}: the results cannot be cached: {e}"))?;
+                if file.is_none() && !partial {
+                    return Err(refusal());
+                }
+                file
+            }
             None => None,
         };
         let results = Arc::new(results);
-        self.results.put(name, Arc::clone(&results));
+        self.results
+            .put(self.study.identity.id(), Arc::clone(&results));
         Ok(SolveReport {
             results,
             from_cache: false,
@@ -2062,7 +2228,7 @@ impl SimulationSolveJob {
         )
         .map_err(|e| format!("{name}: {e}"))?;
         origins.write(&mut results);
-        self.keep(results)
+        self.keep(results, outer)
     }
 }
 
@@ -2078,6 +2244,54 @@ impl SimulationSolveJob {
             *lock(&self.progress) = (Some(stage), fraction);
         };
         self.mesh(bodies, &report, &Control::none())
+    }
+
+    /// The bodies with the surfaces the kernel has yet to give (mitcad#6426)
+    /// read, one body after the other: the beginning of [`Stage::Mesh`].
+    fn read_bodies(
+        &self,
+        bodies: Vec<JobBody>,
+        report: &dyn Fn(Stage, f64),
+        outer: &Control,
+    ) -> Result<Vec<JobBody>, String> {
+        if bodies.iter().any(|b| matches!(b, JobBody::ToRead { .. })) {
+            report(Stage::Mesh, 0.0);
+        }
+        bodies
+            .into_iter()
+            .map(|body| {
+                outer.check().map_err(|e| e.to_string())?;
+                self.read_body(body)
+            })
+            .collect()
+    }
+
+    /// The body with its surface read, or refused in words; any other as it
+    /// is. The cancel ends it.
+    pub(super) fn read_body(&self, body: JobBody) -> Result<JobBody, String> {
+        match body {
+            JobBody::ToRead {
+                name,
+                material,
+                read,
+                kept,
+            } => {
+                let analysis = read(&self.monitor);
+                if self.monitor.is_cancelled() {
+                    return Err(cancelled());
+                }
+                Ok(match analysis {
+                    Ok(analysis) => JobBody::ToMesh {
+                        name,
+                        material,
+                        body: Box::new(analysis),
+                        kept,
+                    },
+                    Err(why) => JobBody::Refused { name, why },
+                })
+            }
+            other => Ok(other),
+        }
     }
 
     /// Meshes the bodies that are not meshed yet, each on its own thread
@@ -2197,7 +2411,7 @@ impl SimulationSolveJob {
                 (JobBody::ToMesh { name, .. }, Some(Err(e))) => {
                     problems.push(format!("body {name} cannot be meshed: {e}"));
                 }
-                (JobBody::ToMesh { name, .. }, None) => {
+                (JobBody::ToMesh { name, .. }, None) | (JobBody::ToRead { name, .. }, _) => {
                     problems.push(format!("body {name} was not meshed"));
                 }
             }

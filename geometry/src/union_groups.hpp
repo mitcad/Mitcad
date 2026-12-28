@@ -93,10 +93,12 @@ ShapePtr solids_compound(const std::vector<const Shape*>& shapes);
 // several, the groups beside each other on OCCT's threads (each under the
 // calling thread's cancel request), and a group of one is its shape. The
 // first group whose union fails (the largest first) fails the whole with
-// its error.
+// its error. With `one_by_one` the groups are united one after the other,
+// the largest first, up to the first that fails (mitcad#6829).
 ShapePtr grouped_union(const std::vector<const Shape*>& shapes,
                        const std::vector<std::vector<std::size_t>>& groups,
-                       const std::function<ShapePtr(const std::vector<const Shape*>&)>& unite_group);
+                       const std::function<ShapePtr(const std::vector<const Shape*>&)>& unite_group,
+                       bool one_by_one = false);
 
 // Points inside one solid of the shape `shape` (its index among the shapes
 // given to points_inside), for missing_inputs (mitcad#2053).
@@ -168,6 +170,19 @@ inline constexpr const char* kLostInputs = "inputs it lost: ";
 std::string lost_inputs_error(const std::vector<const Shape*>& shapes, const std::vector<std::size_t>& lost,
                               const std::string& message);
 
+// (mitcad#6829) The words in a failed union's detail before the inputs it
+// could not join, listed as those after kLostInputs ("…; inputs it could not
+// join: 0, 1"). The model names those bodies in its message
+// (core/model-base/src/kernel.rs, KernelError::UNION_UNJOINED_INPUTS, the
+// same words).
+inline constexpr const char* kUnjoinedInputs = "inputs it could not join: ";
+
+// The error text of a union of `shapes` that could not be made because the
+// shapes `unjoined` could not be joined to each other (mitcad#6829), as
+// lost_inputs_error's with kUnjoinedInputs.
+std::string unjoined_inputs_error(const std::vector<const Shape*>& shapes, const std::vector<std::size_t>& unjoined,
+                                  const std::string& message);
+
 // (mitcad#6112) Two of the shapes (indices, `first` the lower) that meet
 // where no other shape comes: `where` holds everything the two have in
 // common, and no face of another shape reaches it.
@@ -192,5 +207,36 @@ std::vector<LoneSeam> lone_seams(const std::vector<const Shape*>& shapes, double
 // wrong: it need not be made to know that. False where the intersection
 // fails before it can tell.
 bool acquires_self_intersection(const Shape& first, const Shape& second, double fuzzy);
+
+// (mitcad#7337) Where the sub-shapes of one shape that an acquired
+// self-intersection lists came to meet: what their boxes, each enlarged by
+// `gap`, have in common. Void for another alert, and where they have nothing
+// in common.
+Bnd_Box meeting_place(const occ::handle<Message_Alert>& alert, double gap);
+
+// (mitcad#7337) The faces of a union's shapes at places where sub-shapes of
+// one of them came to meet: for each shape with faces there a compound of
+// them (`parts`, `faces` in all), and those places (`where`).
+struct MeetingFaces {
+  std::vector<TopoDS_Shape> parts;
+  std::size_t faces = 0;
+  std::vector<Bnd_Box> where;
+};
+
+// The faces of the shapes at each of the `places` (meeting_place), by their
+// boxes enlarged by `gap`; places with the same faces are one entry. Those
+// with the most places for their faces first. A place that more than half of
+// all the faces reach is left out (asking them costs about what the union
+// does), and so is one with faces of a single shape.
+std::vector<MeetingFaces> meeting_faces(const std::vector<const Shape*>& shapes, const std::vector<Bnd_Box>& places,
+                                        double gap);
+
+// Whether OCCT's intersection of these faces alone at the fuzzy value
+// `fuzzy` makes sub-shapes of one shape meet at one of their places. Every
+// face that reaches the place is among them, so a union of the whole shapes
+// at that fuzzy value acquires the meeting too, and is wrong. What the
+// intersection says elsewhere, where faces of the shapes are missing, does
+// not count. False where the intersection fails.
+bool acquires_self_intersection(const MeetingFaces& meeting, double fuzzy);
 
 } // namespace mitcad::geometry::detail

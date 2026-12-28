@@ -56,12 +56,19 @@
 //! the mass that is left, and the stiffest result is taken. A count whose
 //! shell weighs more than the budget with the infill at the floor, or
 //! leaves no interior, is left out.
+//!
+//! The lightest print that holds a wanted safety factor is another search on
+//! the same voxels, [`lightest`] (mitcad#6645).
+
+pub mod lightest;
 
 use mitcad_vec3::Vec3;
 
+use self::lightest::{LightestPrint, LightestProgress};
 use super::design::Pipeline;
 use super::grid::{self, Role, VoxelGrid};
 use super::iso::{self, IsoSurface};
+use super::lightest::Wanted;
 use super::{DEFAULT_VOXELS, MAX_VOXELS, VOID_MODULUS, cell_energies, hex, multigrid};
 use crate::control::{Control, Stage};
 use crate::error::FeaError;
@@ -128,6 +135,9 @@ pub struct InfillSettings {
     /// The relative residual each analysis is solved to at last.
     pub solver_tolerance: f64,
     pub memory_limit: u64,
+    /// The lightest print that holds this instead of the stiffest one of
+    /// the target's mass ([`lightest`], mitcad#6645).
+    pub lightest: Option<Wanted>,
 }
 
 impl InfillSettings {
@@ -145,6 +155,7 @@ impl InfillSettings {
             max_iterations: DEFAULT_ITERATIONS,
             solver_tolerance: 1e-6,
             memory_limit: 1 << 30,
+            lightest: None,
         }
     }
 
@@ -158,7 +169,9 @@ impl InfillSettings {
                     .to_owned(),
             );
         }
-        if !(self.target >= self.floor && self.target <= self.cap) {
+        if let Some(wanted) = &self.lightest {
+            wanted.check()?;
+        } else if !(self.target >= self.floor && self.target <= self.cap) {
             return Err(format!(
                 "the target infill {} % must be from the lowest density {} % to the highest {} %",
                 percent(self.target),
@@ -201,6 +214,12 @@ pub enum TrialOutcome {
     NoInterior,
     /// Its shell weighs more than the budget with the infill at the floor.
     TooHeavy,
+    /// The lightest print is looked for: not even the highest infill holds
+    /// (mitcad#6645).
+    TooWeak,
+    /// The lightest print is looked for: with the infill at the floor it
+    /// weighs no less than another count's that holds.
+    NotLighter,
 }
 
 /// A wall count of the search.
@@ -210,7 +229,8 @@ pub struct InfillTrial {
     pub outcome: TrialOutcome,
     /// The interior's mean density in its zones (0 when left out).
     pub mean: f64,
-    /// The whole part's mass, g; left out for its weight: its least.
+    /// The whole part's mass, g; left out for its weight: its least; too
+    /// weak: its most.
     pub mass: f64,
     /// The compliance with the zones, N·mm (0 when left out).
     pub compliance: f64,
@@ -222,7 +242,8 @@ pub struct InfillTrial {
 }
 
 /// The print the zones are compared with: the same mass with the study's
-/// own wall loops and one infill density.
+/// own wall loops and one infill density; for the lightest print the
+/// lightest of one infill density that holds (mitcad#6645).
 #[derive(Clone, Debug, PartialEq)]
 pub struct UniformInfill {
     pub wall_loops: u32,
@@ -260,15 +281,18 @@ pub struct InfillResults {
     /// Every count of the range, in order.
     pub trials: Vec<InfillTrial>,
     pub uniform: UniformInfill,
-    /// The mass budget, g.
+    /// The mass budget, g; for the lightest print the uniform infill's mass.
     pub budget: f64,
     /// The smallest member and the filter's radius used, mm.
     pub member_size: f64,
     pub filter_radius: f64,
-    /// The chosen count's compliance per design iteration.
+    /// The chosen count's compliance per design iteration; for the lightest
+    /// print the whole part's mass, g.
     pub history: Vec<f64>,
     /// Whether the user stopped the search before its last count.
     pub stopped: bool,
+    /// What the search for the lightest print found besides (mitcad#6645).
+    pub lightest: Option<LightestPrint>,
 }
 
 /// A search under way, for its progress.
@@ -279,8 +303,11 @@ pub struct InfillProgress {
     /// The counts tried before it, and the counts of the range.
     pub done: usize,
     pub counts: usize,
-    /// Its compliance per design iteration so far.
+    /// Its compliance per design iteration so far (the lightest print's:
+    /// its mass, g).
     pub history: Vec<f64>,
+    /// Where the search for the lightest print is.
+    pub lightest: Option<LightestProgress>,
 }
 
 /// The infill density anywhere in a part, on voxels.
@@ -367,6 +394,7 @@ struct Part {
     supports: multigrid::NodeSupports,
     k0: hex::HexMatrix,
     youngs: f64,
+    poisson: f64,
     /// The mass of a full voxel, g: the mesh's volume over the voxels'.
     voxel_mass: f64,
 }
@@ -424,6 +452,9 @@ impl Part {
 /// volume and the interior's, in voxels.
 struct Shell {
     fraction: Vec<f64>,
+    /// The share of it that is walls, which a force across the layers
+    /// passes beside the infill.
+    walls: Vec<f64>,
     solid: f64,
     interior: f64,
 }
@@ -432,21 +463,25 @@ impl Shell {
     fn new(part: &Part, bands: &ShellBands, thickness: Thicknesses) -> Self {
         let grid = &part.grid;
         let one = |cell: usize| match part.roles[cell] {
-            Role::Void => 0.0,
+            Role::Void => (0.0, 0.0),
             _ => {
-                let f = bands.cube_fraction(
+                let shell = bands.cube_shell(
                     grid.cell_centre(grid.cell_coords(cell)),
                     grid.size,
                     thickness,
                 );
-                if f > SHELL_ABOVE { 1.0 } else { f }
+                if shell.whole > SHELL_ABOVE {
+                    (1.0, shell.wall)
+                } else {
+                    (shell.whole, shell.wall)
+                }
             }
         };
         let count = grid.cell_count();
-        let mut fraction = vec![0.0; count];
+        let mut shares = vec![(0.0, 0.0); count];
         let per = count.div_ceil(multigrid::thread_count().max(1)).max(1);
         std::thread::scope(|scope| {
-            for (t, chunk) in fraction.chunks_mut(per).enumerate() {
+            for (t, chunk) in shares.chunks_mut(per).enumerate() {
                 let one = &one;
                 scope.spawn(move || {
                     for (i, value) in chunk.iter_mut().enumerate() {
@@ -455,10 +490,12 @@ impl Shell {
                 });
             }
         });
+        let (fraction, walls): (Vec<f64>, Vec<f64>) = shares.into_iter().unzip();
         let solid: f64 = fraction.iter().sum();
         let cells = part.roles.iter().filter(|r| **r != Role::Void).count() as f64;
         Self {
             fraction,
+            walls,
             solid,
             interior: cells - solid,
         }
@@ -880,10 +917,7 @@ impl Search<'_> {
             settings.levels,
             &voxels,
         );
-        // The smallest piece: a ball of the smallest member's diameter, and
-        // no less than the eight voxels a zone's surface keeps ([`iso`]).
-        let ball = std::f64::consts::PI / 6.0 * (self.member / grid.size).powi(3);
-        let least = (ball.ceil() as usize).max(8);
+        let least = smallest_piece(self.member, grid.size);
         let mut most = vec![(densities.len() - 1) as u8; voxels.len()];
         let mut levels = assign_levels(law, &densities, &voxels, &most, volume);
         for _ in 0..8 {
@@ -938,6 +972,14 @@ impl Search<'_> {
             history,
         })
     }
+}
+
+/// The smallest piece of a level, in voxels of side `size`: a ball of the
+/// smallest member's diameter, and no less than the eight voxels a zone's
+/// surface keeps ([`iso`]).
+fn smallest_piece(member: f64, size: f64) -> usize {
+    let ball = std::f64::consts::PI / 6.0 * (member / size).powi(3);
+    (ball.ceil() as usize).max(8)
 }
 
 /// Whether the last [`SETTLE_ITERATIONS`] compliances lie within
@@ -1082,6 +1124,7 @@ fn part_of(
     Ok(Part {
         k0: hex::stiffness(size, body.solid.poisson),
         youngs: body.solid.modulus,
+        poisson: body.solid.poisson,
         // mm³ · g/cm³ = 1e-3 g.
         voxel_mass: volume * body.density * 1e-3 / cells as f64,
         grid,
@@ -1090,6 +1133,59 @@ fn part_of(
         forces,
         supports,
     })
+}
+
+/// A part ready to be optimised: on its voxels, with what every wall loop
+/// count shares.
+struct Prepared {
+    part: Part,
+    law: InfillLaw,
+    /// The smallest member and the filter's radius, mm.
+    member: f64,
+    radius: f64,
+    bands: ShellBands,
+}
+
+impl Prepared {
+    fn new(
+        problem: &StaticProblem,
+        layout: &PrintLayout,
+        body: &PrintedBody,
+        settings: &InfillSettings,
+        control: &Control,
+    ) -> Result<Self, FeaError> {
+        let setup = |text: String| FeaError::Setup(text);
+        control.report(Stage::Check, 0.0);
+        layout.check().map_err(setup)?;
+        settings.check().map_err(setup)?;
+        body.solid.check().map_err(setup)?;
+        if problem.bodies.len() != 1 {
+            return Err(FeaError::Setup(
+                "an infill optimization takes a study of one body".to_owned(),
+            ));
+        }
+        let part = part_of(problem, body, settings)?;
+        let (law, _) = infill_law(&layout.infill_pattern);
+        let h = part.grid.size;
+        let member = settings
+            .member_size
+            .unwrap_or(MEMBER_LINES * layout.line_width);
+        Ok(Self {
+            part,
+            law,
+            member,
+            // Manual §10.4.
+            radius: (member / (2.0 * h)).clamp(RADIUS.0, RADIUS.1) * h,
+            bands: ShellBands::new(&problem.mesh, layout.build, layout.thicknesses()),
+        })
+    }
+
+    /// The shell of the print `layout` with so many wall loops.
+    fn shell_of(&self, layout: &PrintLayout, wall_loops: u32) -> Shell {
+        let mut print = layout.clone();
+        print.wall_loops = wall_loops;
+        Shell::new(&self.part, &self.bands, print.thicknesses())
+    }
 }
 
 /// Optimises the wall loops and the infill of `problem`'s one body printed
@@ -1106,37 +1202,23 @@ pub fn optimise_infill(
     checker: &mut Checker,
     observer: &dyn Fn(&InfillProgress),
 ) -> Result<InfillResults, FeaError> {
-    let setup = |text: String| FeaError::Setup(text);
-    control.report(Stage::Check, 0.0);
-    layout.check().map_err(setup)?;
-    settings.check().map_err(setup)?;
-    body.solid.check().map_err(setup)?;
-    if problem.bodies.len() != 1 {
-        return Err(FeaError::Setup(
-            "an infill optimization takes a study of one body".to_owned(),
-        ));
-    }
-    let part = part_of(problem, body, settings)?;
-    let (law, _) = infill_law(&layout.infill_pattern);
-    let h = part.grid.size;
-    let member = settings
-        .member_size
-        .unwrap_or(MEMBER_LINES * layout.line_width);
-    // Manual §10.4.
-    let radius = (member / (2.0 * h)).clamp(RADIUS.0, RADIUS.1) * h;
+    let prepared = Prepared::new(problem, layout, body, settings, control)?;
+    let Prepared {
+        part,
+        law,
+        member,
+        radius,
+        ..
+    } = &prepared;
+    let (law, member, radius) = (*law, *member, *radius);
     let search = Search {
-        part: &part,
+        part,
         law,
         settings,
         member,
         radius,
     };
-    let bands = ShellBands::new(&problem.mesh, layout.build, layout.thicknesses());
-    let shell_of = |wall_loops: u32| {
-        let mut thickness = layout.thicknesses();
-        thickness.wall = f64::from(wall_loops) * layout.line_width;
-        Shell::new(&part, &bands, thickness)
-    };
+    let shell_of = |wall_loops: u32| prepared.shell_of(layout, wall_loops);
     // The budget: the study's own shell and the target density inside it.
     let own = shell_of(layout.wall_loops);
     if own.interior <= 0.0 {
@@ -1212,6 +1294,7 @@ pub fn optimise_infill(
                 done,
                 counts,
                 history: history.to_vec(),
+                lightest: None,
             });
         };
         let tried = search
@@ -1277,6 +1360,7 @@ pub fn optimise_infill(
         filter_radius: radius,
         history: design.history,
         stopped,
+        lightest: None,
     })
 }
 
@@ -1388,57 +1472,63 @@ impl InfillResults {
     /// voxels wide all over: one of four voxels encloses about half its
     /// voxels' volume. A zone's share is that of its voxels.
     pub fn zone_surfaces(&self) -> Vec<IsoSurface> {
-        let h = self.grid.size;
-        let wide = VoxelGrid {
-            origin: self.grid.origin.map(|v| v - MARGIN as f64 * h),
-            size: h,
-            cells: self.grid.cells.map(|c| c + 2 * MARGIN),
-        };
-        let source = nearest_interior(&self.grid, &self.level);
-        // Each voxel's zone: the part's, and one voxel around it.
-        let mut zone = vec![u8::MAX; wide.cell_count()];
-        let mut part = Vec::new();
-        for (cell, &k) in self.level.iter().enumerate() {
-            if k == OUTSIDE || source[cell] == u32::MAX {
-                continue;
-            }
-            let at = wide.cell_index(self.grid.cell_coords(cell).map(|c| c + MARGIN));
-            zone[at] = self.level[source[cell] as usize];
-            part.push(at);
-        }
-        for at in part {
-            let k = zone[at];
-            for other in neighbours(&wide, at) {
-                if zone[other] == u8::MAX {
-                    zone[other] = k;
-                }
-            }
-        }
-        (0..self.zones.len())
-            .map(|k| {
-                let inside = |cell: usize| {
-                    f64::from(u8::from(
-                        zone[cell] != u8::MAX && usize::from(zone[cell]) >= k,
-                    ))
-                };
-                let blurred: Vec<f64> = (0..wide.cell_count())
-                    .map(|cell| {
-                        let around: f64 = neighbours(&wide, cell).map(inside).sum();
-                        (inside(cell) + around) / 7.0
-                    })
-                    .collect();
-                let mut surface = iso::iso_surface(&wide, &blurred, 0.5, SMOOTH_FIRST);
-                iso::flatten(&mut surface, SMOOTH_FLAT, SMOOTH_REACH * h);
-                iso::taubin(&mut surface, SMOOTH_LAST);
-                surface
-            })
-            .collect()
+        surfaces_of(&self.grid, &self.level, self.zones.len())
     }
 
     /// The mean density of the zones, by their shares.
     pub fn mean_density(&self) -> f64 {
         self.zones.iter().map(|z| z.density * z.share).sum()
     }
+}
+
+/// The surfaces of the `count` zones of the voxels' levels `level`
+/// ([`InfillResults::zone_surfaces`]).
+fn surfaces_of(grid: &VoxelGrid, level: &[u8], count: usize) -> Vec<IsoSurface> {
+    let h = grid.size;
+    let wide = VoxelGrid {
+        origin: grid.origin.map(|v| v - MARGIN as f64 * h),
+        size: h,
+        cells: grid.cells.map(|c| c + 2 * MARGIN),
+    };
+    let source = nearest_interior(grid, level);
+    // Each voxel's zone: the part's, and one voxel around it.
+    let mut zone = vec![u8::MAX; wide.cell_count()];
+    let mut part = Vec::new();
+    for (cell, &k) in level.iter().enumerate() {
+        if k == OUTSIDE || source[cell] == u32::MAX {
+            continue;
+        }
+        let at = wide.cell_index(grid.cell_coords(cell).map(|c| c + MARGIN));
+        zone[at] = level[source[cell] as usize];
+        part.push(at);
+    }
+    for at in part {
+        let k = zone[at];
+        for other in neighbours(&wide, at) {
+            if zone[other] == u8::MAX {
+                zone[other] = k;
+            }
+        }
+    }
+    (0..count)
+        .map(|k| {
+            let inside = |cell: usize| {
+                f64::from(u8::from(
+                    zone[cell] != u8::MAX && usize::from(zone[cell]) >= k,
+                ))
+            };
+            let blurred: Vec<f64> = (0..wide.cell_count())
+                .map(|cell| {
+                    let around: f64 = neighbours(&wide, cell).map(inside).sum();
+                    (inside(cell) + around) / 7.0
+                })
+                .collect();
+            let mut surface = iso::iso_surface(&wide, &blurred, 0.5, SMOOTH_FIRST);
+            iso::flatten(&mut surface, SMOOTH_FLAT, SMOOTH_REACH * h);
+            iso::taubin(&mut surface, SMOOTH_LAST);
+            surface
+        })
+        .collect()
 }
 
 /// The triangles of a surface with their corners' places.

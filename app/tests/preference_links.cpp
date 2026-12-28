@@ -82,6 +82,9 @@ void tableTests() {
           page == QLatin1String("design") || page == QLatin1String("sketch"));
     CHECK(QLatin1String(link.control).size() > 0);
     CHECK(PreferenceLinks::find(QLatin1String(link.id)) == &link);
+    // Its line of the button's tooltip is a short one (docs/development.md,
+    // code conventions; mitcad#7182).
+    CHECK(QString::fromUtf8(link.when).size() <= 100);
   }
   CHECK(PreferenceLinks::find(QStringLiteral("no_such_setting")) == nullptr);
 

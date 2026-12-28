@@ -1,0 +1,17 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"A turned body cut by a section (mitcad#6956, tools/ui-section-selected-face-test.sh, tools/ui-windows-section-selected-face-test.ps1): Extrude1 (F2) a disc 300 mm across and 40 thick (Body1, F2.b0); Revolve1 (F4) turns a round groove into its top: a circle 160 across at x = 95, z = 105 on XZ about Z, so that the groove is a torus, 15 deep at a radius of 95 and from 48 to 142 at the top. Fillet1 (F5) rounds the bottom rim by 5 (mitcad#6985: a hovered fillet draws its picked edge too). Section1, shown: the XZ plane moved to y = -20, flipped, so that the half before it goes."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_circle","sketch":"F1","center":[0,0],"diameter":300},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F1","region":"r{c1}"}],
+    "extent":{"type":"distance","distance":40},"operation":"new_body"}},
+  {"cmd":"sketch.create","plane":"xz"},
+  {"cmd":"sketch.add_circle","sketch":"F3","center":[95,-105],"diameter":160},
+  {"cmd":"add_feature","def":{"type":"revolve","profiles":[{"sketch":"F3","region":"r{c1}"}],
+    "axis":"z","extent":{"type":"full"},"operation":"cut"}},
+  {"expect":{"feature":"F4","status":"ok"}},
+  {"cmd":"add_feature","def":{"type":"fillet","body":"F2.b0","edges":["E{F2:side(c1)|F2:start(r{c1})}"],"radius":5}},
+  {"expect":{"feature":"F5","status":"ok"}},
+  {"expect":{"bodies":1}},
+  {"cmd":"add_analysis","name":"Section1","def":{"type":"section","plane":"xz","offset":-20,"flip":true}}
+]

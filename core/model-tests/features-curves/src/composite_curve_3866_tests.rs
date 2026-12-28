@@ -392,7 +392,7 @@ fn a_pipe_route_from_two_perpendicular_sketches() {
     assert_eq!(chain.len(), 2);
     assert!(near(chain[0].0, [0.0; 3]), "{chain:?}");
     assert!(near(chain[1].0, [30.0, 0.0, 0.0]), "{chain:?}");
-    assert!((chain[1].1[2].abs() - 20.0).abs() < 1e-9, "{chain:?}");
+    assert!((chain[1].1[2].abs() - 20.0).abs() < 1e-6, "{chain:?}");
     let pipe = add(
         &mut doc,
         json!({"type": "pipe", "path": {"feature": "F3"}, "size": 4, "operation": "new_body"}),

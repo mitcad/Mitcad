@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/report app/cloud core/cloud core/ffi/src/cloud.rs tools/cli
 # check-all sources: tools/cli/tests/v1_boss.mitcad
+# check-all sources: tools/ui-scripts/feedback-cloud.mitcad-ui tools/ui-scripts/feedback-cloud-policy.mitcad-ui
 # Feedback and bug reports through MitCad Cloud (mitcad#1961) against the
 # stand-in for the service that mitcad-cli serves (cloud test-server), on
 # Xvfb:
@@ -10,8 +11,9 @@
 #      a similar report with Me Too; the preview masked as ever with Who
 #      Sees It preselected; Send uploads the screenshot and the design's zip
 #      privately; Report Sent; My Reports with the team's reply, answered
-#      from there. The
-#      stand-in then holds both files whole and private, and a visitor sees
+#      from there, and a file added to the sent report with Add Files…
+#      (mitcad#7096). The
+#      stand-in then holds the files whole and private, and a visitor sees
 #      the report's text and no line of the zip.
 #   2. An internal error (a kernel crash, MITCAD_TEST_OCCT_CRASH=fillet)
 #      offered and sent through MitCad Cloud with its duplicate key, twice
@@ -21,9 +23,11 @@
 #      tracker's path as before with Sign In… beside it; signed in as a
 #      member of an organisation whose policy keeps reports private, every
 #      part is private (Who Sees It shows Private only); nothing of it shows
-#      to a visitor; My Reports says "Private to Example Machines".
+#      to a visitor; My Reports says "Private to Example Machines". The
+#      policy lacks `issue_files`: no Add Files….
 #   4. With real input (xdotool): offline, the report waits; My Reports'
-#      Send Now sends it once MitCad Cloud is reachable.
+#      Send Now sends it once MitCad Cloud is reachable; the report, which
+#      nobody has replied to, has Add Files….
 #   5. --cloud-service (mitcad-cloud#36): the option over
 #      MITCAD_CLOUD_SERVICE; About and the sign-in show the address in use,
 #      which is not the default, and the sign-in goes there.
@@ -116,7 +120,7 @@ start_scripted() {
   done
   MITCAD_TEST_INPUT=$here/ui-scripts/$script \
     MITCAD_FEEDBACK_DESIGN=$DESIGN MITCAD_FEEDBACK_SHOTS=$SHOTS \
-    ui_start_app --ui=qt --no-mcp "${extra[@]}"
+    ui_start_app --ui=qt --no-mcp --no-native-dialogs "${extra[@]}"
   for _ in $(seq 1 1500); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
     sleep 0.2
@@ -160,6 +164,7 @@ ui_expect_log "My reports detail: Bug: Fillet preview flickers; Needs info; Publ
   'My Reports shows the status and the reply'
 ui_expect_log 'My reports answer sent: Bug: Fillet preview flickers' 'the answer to the team sent'
 ui_expect_log 'My reports row: Bug: Fillet preview flickers; New; Public; 2 replies' 'answered: New again, both replies'
+ui_expect_log 'My reports files sent' 'a file added to the sent report'
 ui_expect_log 'TestDriver: done' 'the shared steps'
 no_tokens
 fake identity
@@ -178,8 +183,10 @@ fake feedback
 check 'len(s["reports"]) == 3 and s["reports"][1]["submitted"] and s["reports"][2]["submitted"]' 'both reports submitted'
 check 's["reports"][1]["title"] == "Bug: Sketch snaps to the wrong point" and s["reports"][1]["visibility"] == "public"' \
   'the report without an account public by the preselection'
-check 'sorted((a["section"], a["visibility"], a["stored"]) for a in s["reports"][2]["attachments"]) == [("design", "private", True), ("screenshot", "private", True)]' \
-  'the design zip and the screenshot stored whole, private'
+check 'sorted((a["section"], a["visibility"], a["stored"]) for a in s["reports"][2]["attachments"]) == [("design", "private", True), ("file", "private", True), ("screenshot", "private", True)]' \
+  'the design zip, the screenshot and the file added later stored whole, private'
+check '[a["sha256"] for a in s["reports"][2]["attachments"] if a["section"] == "file" and a["name"] == "v1_boss.mitcad"] == ["'"$(sha256sum "$DESIGN" | cut -d ' ' -f 1)"'"]' \
+  'the added file byte for byte'
 check 's["reports"][2]["diagnostics_visibility"] == "public" and "MitCad" in s["reports"][2]["diagnostics"]' \
   'the masked diagnostics public'
 fake feedback-public
@@ -221,7 +228,7 @@ check 'all(r["key"] == "mitcad-'"$FIRST"'" for r in s["reports"])' 'grouped by t
 
 echo "--- 3. Without an account; an organisation's private policy"
 start_server
-fake feedback-policy '{"organisation": "Example Machines", "forced": true}'
+fake feedback-policy '{"organisation": "Example Machines", "forced": true, "issue_files": false}'
 start_scripted feedback-cloud-policy.mitcad-ui
 ui_expect_log "Report sent: 'Bug: Tracker path'" 'not signed in: the tracker as before'
 ui_expect_log 'Open URL (test, not opened): https://tracker.test/mitcad/issues/new?title=Bug%3A%20Tracker%20path' \
@@ -231,6 +238,7 @@ ui_expect_log 'Report to MitCad Cloud as Ada Example, private by policy: text pr
 ui_expect_log 'Cloud report sent: issue 1, private, 1 attachments, new issue; 1 occurrences' 'sent privately'
 ui_expect_log 'My reports row: Bug: Gearbox report for the organization; New; Private to Example Machines; 0 replies' \
   'My Reports: private to the organisation'
+ui_expect_log 'My reports: the service takes no files' 'the policy lacks issue_files: My Reports without Add Files…'
 ui_expect_log 'TestDriver: done' 'the policy steps'
 no_tokens
 ui_stop_app
@@ -288,6 +296,9 @@ ui_capture "$SHOTS/w37-waiting.png"
 ui_step "Send Now (Alt+N)"              ui_key alt+n
 ui_expect_new "Cloud reports that waited: 1 sent, 0 refused, 0 waiting" "sent once reachable" 60
 ui_expect_new "My reports row: Bug: Waits offline; New; Public; 0 replies" "listed in My Reports" 30
+ui_expect_new "My reports row Bug: Waits offline at " "its row" 20
+ui_step "the report's row"              ui_click_logged "My reports row Bug: Waits offline"
+ui_expect_new "My reports Add Files at " "Add Files… before the team has replied" 30
 ui_step "close (Escape)"                ui_key Escape
 ui_focus_dialog '^Send Feedback to MitCad Cloud$'
 ui_step "close the form (Escape)"       ui_key Escape

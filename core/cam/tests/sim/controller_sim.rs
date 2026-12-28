@@ -64,6 +64,7 @@ use mitcad_cam::ops::{
     self, Adaptive, ContourOp, ContourRamp, Depths, Direction, DrillOp, Entry, FaceOp, Heights,
     Lead, LeadKind, PocketOp, RestOp, Side, TabLayout, Tabs,
 };
+use mitcad_cam::pattern::{Pattern, PatternKind, PatternOrder, expand};
 use mitcad_cam::toolpath::arc_sweep;
 use mitcad_cam::{
     Contour, Coolant, Cutting, Machine, Move, PostSettings, Program, ProgramOp, Region,
@@ -643,6 +644,122 @@ fn rack() -> MacroChanger {
     }
 }
 
+const ROUND: &str = "pockets round an axis";
+
+/// A pocket entered by a helix round an island, and two holes, cut at five
+/// places round an axis (mitcad#7227), 72 degrees apart: every copy turned.
+fn round_an_axis() -> Program {
+    let t1 = Tool::flat_end_mill(1, 4.0);
+    let t2 = Tool::flat_end_mill(2, 2.5);
+    let heights = Heights {
+        clearance: 10.0,
+        retract: 2.0,
+        feed: None,
+    };
+    let depths = Depths {
+        top: 0.0,
+        bottom: -1.0,
+        step_down: 1.0,
+    };
+    let pocket = ops::pocket(
+        &PocketOp {
+            region: Region::new(
+                Contour::rectangle([20.0, -8.0], [38.0, 8.0]),
+                vec![Contour::circle([29.0, 0.0], 2.0)],
+            ),
+            stepover: None,
+            direction: Direction::Climb,
+            depths,
+            heights,
+            stock_to_leave: 0.0,
+            cutting: cutting(20000.0, 1500.0, 400.0),
+            entry: Entry::Helix {
+                radius: 1.2,
+                angle: 5.0,
+            },
+            adaptive: None,
+            finish: Default::default(),
+        },
+        &t1,
+    )
+    .unwrap();
+    let holes = ops::drill(
+        &DrillOp {
+            dwell: 0.0,
+            min_peck: 0.0,
+            peck_reduction: 0.0,
+            points: vec![[42.0, -5.0], [42.0, 5.0]],
+            depths: Depths {
+                top: 0.0,
+                bottom: -3.0,
+                step_down: 3.0,
+            },
+            heights,
+            peck: false,
+            chip_break: false,
+            canned_cycle: false,
+            cutting: cutting(12000.0, 400.0, 300.0),
+            order: Default::default(),
+            tap: None,
+            bore: None,
+        },
+        &t2,
+    )
+    .unwrap();
+    let mut p = Program::new("Round", 15.0);
+    let members = [
+        op("Pocket 1", &t1, 20000.0, Coolant::Off, pocket),
+        op("Holes", &t2, 12000.0, Coolant::Off, holes),
+    ];
+    let pattern = Pattern {
+        kind: PatternKind::Circular {
+            center: [0.0, 0.0],
+            count: 5,
+            angle: 360.0,
+            rotate: true,
+            about: [29.0, 0.0],
+        },
+        order: PatternOrder::ByOperation,
+        skipped: vec![],
+        work_offsets: false,
+    };
+    p.operations = expand(&members, &pattern, p.safe_z, 1)
+        .unwrap()
+        .into_iter()
+        .map(|o| o.op)
+        .collect();
+    p
+}
+
+/// Whether the machine goes to the end of every move of the program in turn,
+/// between them wherever its chords and the post's own moves take it; the
+/// first place it does not come to.
+fn check_places(run: &Run, c: &Case, what: &str) -> Result<(), String> {
+    let near = rounding(&c.settings) + run.resolution;
+    let mut path = run.path.iter();
+    for o in &c.program.operations {
+        for (i, m) in o.toolpath.moves.iter().enumerate() {
+            let to = m.to();
+            let there = |q: &&P3| (0..3).all(|k| (q[k] - to[k]).abs() <= near);
+            // (It may stand there already: a move that rounds to nothing is
+            // no block of the planner's.)
+            let mut ahead = path.clone();
+            if ahead.any(|q| there(&q)) {
+                path = ahead;
+                continue;
+            }
+            let before = o.toolpath.moves[..i].last().map(|m| m.to());
+            if before.is_none_or(|b| (0..3).any(|k| (b[k] - to[k]).abs() > 2.0 * near)) {
+                return Err(format!(
+                    "{what}: the machine does not go to {to:?} (move {i} of {})",
+                    o.name
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// One program posted one way.
 struct Case {
     name: &'static str,
@@ -1128,6 +1245,27 @@ pub(crate) mod grbl_sim {
                     later_changes(&c.program)
                 ));
             }
+        }
+        report(failures);
+    }
+
+    /// Copies turned about an axis (mitcad#7227): grbl goes to the end of
+    /// each move the simulation plays, in its order, in both units.
+    #[test]
+    #[ignore = "needs the grbl simulator: ctest core.cam_grbl_sim"]
+    fn grbl_cuts_the_copies_round_an_axis_where_the_simulation_does() {
+        let Some(sim) = sim() else { return };
+        let mut failures = Vec::new();
+        for units in [Units::Millimetres, Units::Inches] {
+            let mut c = case(ROUND, round_an_axis());
+            c.settings.units = units;
+            let what = format!("grbl, {}, {units:?}", c.name);
+            let text = post_case(&c, "grbl");
+            assert!(codes(&text).contains("G2") || codes(&text).contains("G3"));
+            let run = run(&sim, &what, &text);
+            failures.extend(check_lines(&run, &what).err());
+            failures.extend(check_path(&run, &c, &what).err());
+            failures.extend(check_places(&run, &c, &what).err());
         }
         report(failures);
     }
@@ -1848,6 +1986,21 @@ mod grblhal_sim {
             ])
             .collect();
         check_all(&sim, "short", all);
+    }
+
+    /// Copies turned about an axis (mitcad#7227), as on grbl.
+    #[test]
+    #[ignore = "needs the grblHAL simulator: ctest core.cam_grblhal_sim"]
+    fn grblhal_cuts_the_copies_round_an_axis_where_the_simulation_does() {
+        let Some(sim) = sim() else { return };
+        let c = case(ROUND, round_an_axis());
+        let what = format!("grblhal, {}", c.name);
+        let run = run(&sim, "round", &what, &post_case(&c, "grblhal"));
+        let mut failures = Vec::new();
+        failures.extend(check_lines(&run, &what).err());
+        failures.extend(check_path(&run, &c, &what).err());
+        failures.extend(check_places(&run, &c, &what).err());
+        report(failures);
     }
 
     #[test]

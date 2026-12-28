@@ -22,9 +22,9 @@ $env:MITCAD_TEST_CLOUD_ENABLED = '1'
 $env:MITCAD_TEST_CLOUD_BROWSER = 'curl.exe -s -L -o NUL'
 $env:MITCAD_CLOUD_SHOTS = Join-Path $work 'shots'
 $env:MITCAD_TEST_STEP_MS = '50'
-# Run-Steps scenario script name what [-DefaultChrome]: the stand-in with
-# the scenario, and the application with the script to its end.
-function Run-Steps([string]$Scenario, [string]$Script, [string]$Name, [string]$What, [switch]$DefaultChrome) {
+# Run-Steps scenario script name what: the stand-in with the scenario, and
+# the application with the script to its end.
+function Run-Steps([string]$Scenario, [string]$Script, [string]$Name, [string]$What) {
   $addressFile = Join-Path $work "address-$Scenario-$PID"
   $server = Start-Process -FilePath $Cli -ArgumentList @('cloud', 'test-server', '--address-file', "`"$addressFile`"", '--scenario', $Scenario) `
     -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $work "server-$Scenario.log")
@@ -33,7 +33,7 @@ function Run-Steps([string]$Scenario, [string]$Script, [string]$Name, [string]$W
     if (-not (Test-Path $addressFile)) { Ui-Fail 'the stand-in service did not start' }
     $env:MITCAD_CLOUD_SERVICE = (Get-Content -Raw $addressFile).Trim()
     $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot "ui-scripts/$Script"
-    Ui-StartApp $Name @('--ui=qt', '--no-mcp') -DefaultChrome:$DefaultChrome
+    Ui-StartApp $Name @('--ui=qt', '--no-mcp')
     $null = $script:UiProcess.Handle
     if (-not $script:UiProcess.WaitForExit(90000)) { Ui-Fail "$What timed out" }
     $exitCode = $script:UiProcess.ExitCode
@@ -47,12 +47,14 @@ function Run-Steps([string]$Scenario, [string]$Script, [string]$Name, [string]$W
   Ui-StopApp
 }
 $env:MITCAD_TEST_PREFERENCES_DONE = 'Escape'
+# A stored setting of this computer, the toolbar's labels: its new profile
+# sends it.
+Ui-IconsOnly
 Run-Steps 'sync' 'settings-sync.mitcad-ui' 'settings-sync' 'the settings sync steps'
 # Another computer: a settings folder and application data of its own,
-# where sync was never on, and no stored setting (in the default layout,
-# as the Docked one of the tests stores its toolbar labels).
+# where sync was never on, and no stored setting.
 $script:UiSettings = Join-Path $script:UiOut 'settings-second'
 Remove-Item -Recurse -Force $script:UiSettings -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $script:UiSettings | Out-Null
-Run-Steps 'sync-second' 'settings-sync-second.mitcad-ui' 'settings-sync-second' 'the steps of a computer that takes a profile' -DefaultChrome
+Run-Steps 'sync-second' 'settings-sync-second.mitcad-ui' 'settings-sync-second' 'the steps of a computer that takes a profile'
 Write-Host 'PASS: settings sync'

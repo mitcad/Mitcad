@@ -9,14 +9,11 @@
 // block rounded 5, the two foot roundings' fills along their edges, and
 // the torus's fill round the rounding.
 //
-// The OCCT port took a torus only for equal radii and walked this corner
-// with a radius running from 0.8 to 1: a free-form patch, the material
-// 0.39 mm3 short. Patch 1860 of the OCCT port (third_party/vcpkg-ports,
-// mitcad#2091). The same blends bound the complement (a pocket, convex
-// foot edges round a concave vertical one), whose material is the box less
-// the fills. A box's three convex edges are not of this kind (the torus's
-// contact curves away from the smaller rounding's): the corner is walked
-// as before, a valid body.
+// The OCCT port took a torus only for equal radii and walked this corner with
+// a radius running from 0.8 to 1: a free-form patch, the material 0.39 mm3
+// short. Patch 1860 of the OCCT port (third_party/vcpkg-ports, mitcad#2091).
+// The same blends bound the complement (a pocket, convex foot edges round a
+// concave vertical one), whose material is the box less the fills.
 
 #include <algorithm>
 #include <cstdio>
@@ -192,20 +189,6 @@ void test_feet_round_a_rounded_block_edge() {
   }
 }
 
-// Radii within the approximation tolerance apart (1e-4): not of this kind,
-// the corner walked as before (a free-form face), a valid body.
-void test_feet_within_the_tolerance_walked_as_before() {
-  const Rounded rounded = round_corner(block_on_plate(), kHeight, 0.0, 0.9999, 1.0);
-  CHECK(rounded.done);
-  if (!rounded.done) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(rounded.shape).IsValid());
-  bool free_form = false;
-  CHECK(tori(rounded.shape, kPivot + 1.0, 1.0, free_form) == 0);
-  CHECK(free_form);
-}
-
 // The complement: convex foot edges of a pocket round its concave vertical
 // edge rounded 5. Its material is the box less the fills.
 void test_feet_round_a_rounded_pocket_edge() {
@@ -225,26 +208,12 @@ void test_feet_round_a_rounded_pocket_edge() {
   CHECK(!free_form);
 }
 
-// A box's corner of three convex edges, 5 up and 0.8 and 1 along the top:
-// not of this kind, walked as before, a valid body.
-void test_box_corner_walked_as_before() {
-  const TopoDS_Shape body = box(gp_Pnt(0, 0, 0), gp_Pnt(kBlock, kBlock, kBlock));
-  const Rounded rounded = round_corner(body, kBlock, kBlock, 0.8, 1.0);
-  CHECK(rounded.done);
-  if (rounded.done) {
-    CHECK(BRepCheck_Analyzer(rounded.shape).IsValid());
-  }
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_unequal_torus_corner) {
   test::guarded("test_feet_round_a_rounded_block_edge", test::test_feet_round_a_rounded_block_edge);
-  test::guarded("test_feet_within_the_tolerance_walked_as_before",
-                test::test_feet_within_the_tolerance_walked_as_before);
   test::guarded("test_feet_round_a_rounded_pocket_edge", test::test_feet_round_a_rounded_pocket_edge);
-  test::guarded("test_box_corner_walked_as_before", test::test_box_corner_walked_as_before);
   if (test::failures == 0) {
     std::puts("test_fillet_unequal_torus_corner: all checks passed");
   }

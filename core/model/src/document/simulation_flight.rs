@@ -26,7 +26,7 @@ impl<K: Kernel> Document<K> {
     ) -> Result<Aircraft, ModelError> {
         if !flies(self.simulation_study(name)?.kind) {
             return Err(invalid(format!(
-                "{name} cannot fly: only an aerodynamics study gives the air forces of a flight"
+                "{name} cannot fly: only an aircraft study gives the air forces of a flight"
             )));
         }
         let words = |e: String| invalid(format!("{name}: {e}"));

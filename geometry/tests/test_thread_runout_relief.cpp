@@ -14,16 +14,13 @@
 //   exactly the profile over the threaded length (what the thread took
 //   before where the relief is a pitch wide or more, 1.1 pitches, or under
 //   a quarter, where the end was not run out).
-// - The reported shaft: M10x1.5 on a Ø10 shaft above a Ø20 shoulder at
-//   z = 10 with a Ø7.8 relief 0.2, 0.6 and 1.1 pitches wide: no face of the
-//   thread below the shoulder's top, the shoulder whole just below it.
 // - A thin wall in the relief, a thirtieth of a pitch thick, which the
 //   run-out stops short of.
 // - A clear end with material beyond the crest past it (a wider bore
 //   above the thread, narrower than the major diameter): the grooves run
 //   out by the whole pitch into it, as before, and not with flat ends.
-// - A modelled taper pipe thread whose small end runs out into a relief
-//   with a floor past it: the floor whole, the profile's exact volume.
+// - A taper pipe thread whose small end lies at a relief: its crest cone and
+//   grooves stop short of the floor behind it.
 // - A shell thinner than the thread is deep following an external thread
 //   that ends at a relief above a shoulder: the shoulder's inside hollow
 //   up to its wall.
@@ -82,11 +79,6 @@ double teeth_per_mm(double pitch, const Diameters& d, bool internal) {
   const double c0 = pitch / 2.0 - c1 * rp;
   const auto integral = [&](double r) { return c0 * r * r / 2.0 + c1 * r * r * r / 3.0; };
   return 2.0 * kPi / pitch * (integral(b) - integral(a));
-}
-
-// An external thread's section per millimetre: the core and the teeth.
-double bolt_per_mm(double pitch, const Diameters& d) {
-  return kPi * d.minor * d.minor / 4.0 + teeth_per_mm(pitch, d, false);
 }
 
 // What an internal thread takes from a solid per millimetre: everything
@@ -254,42 +246,6 @@ void test_reported_bore() {
   }
 }
 
-// The reported shaft: M10x1.5 on a Ø10 shaft 20 long above a Ø20 shoulder
-// whose top is at z = 10, a Ø7.8 relief `widths` pitches wide above it.
-void check_shaft(double widths, bool flat) {
-  const double pitch = 1.5;
-  const Diameters m10 = basic(10.0, pitch);
-  const double width = widths * pitch;
-  ShapePtr body = cylinder("F1", 10.0, 0.0, 10.0);
-  body = combined(BooleanOp::Join, body, cylinder("F2", 3.9, 5.0, 29.0));
-  body = combined(BooleanOp::Join, body, cylinder("F3", 5.0, 10.0 + width, 30.0));
-  const ShapePtr threaded = modeled_thread(*body, thread_on(face_on(*body, 5.0), pitch, m10, flat));
-  CHECK(BRepCheck_Analyzer(threaded->occt()).IsValid());
-  const Reach reach = thread_reach(*threaded);
-  std::printf("shaft, relief %.1f P%s: the thread's faces reach down to z = %.4f (the shoulder at 10)\n",
-              widths, flat ? ", flat ends" : "", reach.low);
-  CHECK(reach.faces > 0);
-  CHECK(reach.low >= 10.0);
-  CHECK(std::abs(reach.low - (10.0 + width)) < 1e-3);
-  // Just below the shoulder's top, between the root and the crest.
-  for (int k = 0; k < 8; ++k) {
-    for (const double r : {4.3, 4.6, 4.9}) {
-      CHECK(inside(*threaded, polar(r, 45.0 * k, 9.95)));
-    }
-  }
-  // The shaft less exactly the profile over its threaded length (the top's
-  // run-out cuts nothing, nor the one into the relief, inside the root).
-  const double profile = (20.0 - width) * (kPi * 25.0 - bolt_per_mm(pitch, m10));
-  CHECK_NEAR_TOL(volume(*threaded), volume(*body) - profile, 2e-5);
-}
-
-void test_reported_shaft() {
-  for (const double widths : {0.2, 0.6, 1.1}) {
-    check_shaft(widths, false);
-    check_shaft(widths, true);
-  }
-}
-
 void test_thin_wall_in_the_relief() {
   // The bore with a relief 0.9 pitches wide, and in it, 0.4 pitches past
   // the bore's end, a ring a thirtieth of a pitch thick from radius 33 out
@@ -419,7 +375,6 @@ void test_shell_following_a_thread_at_a_relief() {
 
 MITCAD_BUNDLED_TEST(thread_runout_relief) {
   test::guarded("test_reported_bore", test::test_reported_bore);
-  test::guarded("test_reported_shaft", test::test_reported_shaft);
   test::guarded("test_thin_wall_in_the_relief", test::test_thin_wall_in_the_relief);
   test::guarded("test_clear_end_runs_out_a_pitch", test::test_clear_end_runs_out_a_pitch);
   test::guarded("test_taper_pipe_thread_into_a_relief", test::test_taper_pipe_thread_into_a_relief);

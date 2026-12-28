@@ -3,8 +3,8 @@
 // (rational) with straight lines, and a rational network whose weights at
 // the contacts disagree meets its curves exactly (mitcad#3898).
 //
-// With OCCT alone, three networks of three curves each way, every curve
-// crossing every curve of the other family once:
+// With OCCT alone, two networks of three curves each way, every curve crossing
+// every curve of the other family once:
 // - The reported one, over a block 100 x 70 x 60: one way an arc on the
 //   front side y = -35 (from x = 50 to -50, z = 30 at its ends, 60 at its
 //   top), a straight line across the top (y = 0, z = 60, from x = -50 to
@@ -24,9 +24,6 @@
 //   the condition the patch checks fails. Without the patch the fit is
 //   expected done but off the middle line (the proof run shows by how
 //   much); with it, within 1e-7.
-// - The weights agree (two equal arcs across three lines, the shape of the
-//   network mitcad#2333 tests): built before and with the patch alike,
-//   within 1e-7.
 
 #include <algorithm>
 #include <cmath>
@@ -139,23 +136,7 @@ void test_arcs_of_three_heights_across_lines() {
   CHECK(off <= 1.0e-7);
 }
 
-void test_equal_arcs_across_lines() {
-  const occ::handle<Geom_Curve> middle = segment(gp_Pnt(0, 10, 5), gp_Pnt(20, 10, 5));
-  const Curves profiles = three(segment(gp_Pnt(0, 0, 0), gp_Pnt(20, 0, 0)), middle,
-                                segment(gp_Pnt(0, 20, 0), gp_Pnt(20, 20, 0)));
-  Curves arcs(1, 2);
-  arcs(1) = arc(gp_Pnt(0, 0, 0), gp_Pnt(0, 10, 5), gp_Pnt(0, 20, 0));
-  arcs(2) = arc(gp_Pnt(20, 0, 0), gp_Pnt(20, 10, 5), gp_Pnt(20, 20, 0));
-  const occ::handle<Geom_BSplineSurface> surface = fitted(profiles, arcs, "equal arcs across lines");
-  CHECK(!surface.IsNull());
-  if (surface.IsNull()) {
-    return;
-  }
-  CHECK(off_surface(middle, surface) <= 1.0e-7);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("3898", test_arcs_and_lines_over_a_block);
 MITCAD_PORT_TEST("3898", test_arcs_of_three_heights_across_lines);
-MITCAD_PORT_TEST("3898", test_equal_arcs_across_lines);

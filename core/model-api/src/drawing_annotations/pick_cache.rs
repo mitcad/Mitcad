@@ -82,6 +82,11 @@ impl LinesNear {
         edge.source.and_then(|k| self.bodies.get(k).copied())
     }
 
+    /// Whether it was projected from a triangulation.
+    pub(super) fn polygonal(&self) -> bool {
+        self.projection.polygonal
+    }
+
     /// Visits the lines within `near` (view mm) of `p` until one matches.
     pub(super) fn any_within_matching(
         &self,
@@ -307,6 +312,7 @@ fn kind_code(kind: ViewEdgeKind) -> u8 {
         ViewEdgeKind::Bend { up: false } => 5,
         ViewEdgeKind::Bend { up: true } => 6,
         ViewEdgeKind::LocalBoundary => 7,
+        ViewEdgeKind::TrailArrow => 8,
     }
 }
 
@@ -329,11 +335,15 @@ fn body_box<K: Kernel>(doc: &Document<K>, view: &ViewAt<'_>, s: &Shown) -> Optio
     let spec = &view.placed.spec;
     let mut low = [f64::INFINITY; 2];
     let mut high = [f64::NEG_INFINITY; 2];
-    for corner in bounds.corners() {
-        let p = spec.project(s.transform.apply_point(corner));
-        for k in 0..2 {
-            low[k] = low[k].min(p[k]);
-            high[k] = high[k].max(p[k]);
+    // On an angled section, the box of what every leg draws of it
+    // (mitcad#6999).
+    for placing in view.placings(s) {
+        for corner in bounds.corners() {
+            let p = spec.project(placing.transform.apply_point(corner));
+            for k in 0..2 {
+                low[k] = low[k].min(p[k]);
+                high[k] = high[k].max(p[k]);
+            }
         }
     }
     (low[0] <= high[0] && low[1] <= high[1]).then_some((low, high))

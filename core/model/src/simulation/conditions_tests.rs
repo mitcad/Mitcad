@@ -176,17 +176,17 @@ fn what_cannot_be_kept_is_refused_in_words() {
                 "point": [0, 0, 0], "mass": 1.0}]),
     );
     assert_eq!(
-        refused_by_optimization(&both, "a topology study"),
+        refused_by_optimization(&both, "a topology optimization"),
         [
-            "support R: a topology study takes no elastic support; hold the faces instead",
-            "load M: a topology study takes no point mass, as it takes no gravity and no rotation",
+            "support R: a topology optimization takes no elastic support; hold the faces instead",
+            "load M: a topology optimization takes no point mass, as it takes no gravity and no rotation",
         ]
     );
     both.kind = StudyKind::Topology;
     assert_eq!(
         topology::problems(&both)
             .iter()
-            .filter(|p| p.contains("a topology study takes no"))
+            .filter(|p| p.contains("a topology optimization takes no"))
             .count(),
         2
     );

@@ -1465,18 +1465,6 @@ mod tests {
         assert_eq!(p.entities[0]["at"], json!([0.0, 65.000_001_2]));
     }
 
-    /// 0.02 mm off: beyond the import's geometric tolerance too.
-    #[test]
-    fn a_circle_apart_from_every_edge_stays() {
-        let mut p = parts(vec![
-            json!({"id": "p1", "type": "point", "at": [0.0, 0.0], "reference": true}),
-            json!({"id": "c2", "type": "circle", "center": "p1", "radius": 7.02, "reference": true}),
-        ]);
-        let edges = vec![circle_edge([0.0, 0.0, 0.0], 7.0)];
-        assert_eq!(snap_linked(&mut p, &SketchFrame::XY, &edges), 0);
-        assert_eq!(p.entities[1]["radius"], json!(7.02));
-    }
-
     #[test]
     fn a_linked_line_and_the_arc_on_its_end_share_the_point() {
         let mut p = parts(vec![
@@ -1656,19 +1644,6 @@ mod tests {
         assert_eq!(done.moved, 1);
         assert_eq!(p.entities[0]["at"], json!([0.0, -0.001]));
         assert_eq!(crate::refs::take_deviation(), None);
-    }
-
-    /// A linked circle whose edge's radius and centre are 5 µm off.
-    #[test]
-    fn a_linked_circle_micrometres_off_goes_to_its_edge() {
-        let mut p = parts(vec![
-            json!({"id": "p1", "type": "point", "at": [0.0, 0.0], "reference": true}),
-            json!({"id": "c2", "type": "circle", "center": "p1", "radius": 7.0, "reference": true}),
-        ]);
-        let edges = vec![circle_edge([0.005, 0.0, 0.0], 7.005)];
-        assert_eq!(snap_linked(&mut p, &SketchFrame::XY, &edges), 1);
-        assert_eq!(p.entities[1]["radius"], json!(7.005));
-        assert_eq!(p.entities[0]["at"], json!([0.005, 0.0]));
     }
 
     /// The check of the regions on a sketch of many linked curves

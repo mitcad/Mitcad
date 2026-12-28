@@ -8,6 +8,7 @@
 #include <QStringList>
 
 #include "../files/ProjectStorage.hpp"
+#include "../mcp/LogNames.hpp"
 #include "ProjectsTree.hpp"
 
 namespace mitcad {
@@ -66,7 +67,8 @@ RowMarks designMarks(const ProjectDesignRow& design) {
     } else {
       marks.icon = QStringLiteral("lock");
       full << Text::tr("Locked: %1").arg(design.lockOwner);
-      words << QStringLiteral("locked by %1").arg(design.lockOwner);
+      // `words` is for log lines only: the person's name is marked there.
+      words << QStringLiteral("locked by %1").arg(logname::text(design.lockOwner));
     }
   }
   marks.full = full.join(dot());
@@ -206,6 +208,16 @@ QString elideMiddle(const QString& text, const QFontMetrics& metrics, int width)
 QString designDisplayName(const QString& path) {
   const QString file = path.mid(path.lastIndexOf(QLatin1Char('/')) + 1);
   return file.endsWith(kSuffix, Qt::CaseInsensitive) ? file.left(file.size() - kSuffix.size()) : file;
+}
+
+QString loggedRowKey(const QString& key) {
+  // What the key of a name being typed, or of a refusal's row, adds.
+  for (const QLatin1String state : {QLatin1String(" (new)"), QLatin1String(" (message)")}) {
+    if (key.endsWith(state)) {
+      return loggedRowKey(key.chopped(state.size())) + state;
+    }
+  }
+  return key.contains(QLatin1Char('/')) ? logname::file(key) : logname::project(key);
 }
 
 } // namespace mitcad

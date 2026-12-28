@@ -27,18 +27,20 @@ faces' area times the wall, and both openings clear (the faces left in each
 removed face's plane hold less than half its area: the wall's end only).
 A shell that does not build must say so in words (no names, ids or
 coordinates in the message) with the faces that stop it placed on the body
-(mitcad#5367 Wanted 4). In v5 and v6 the ball stands a fraction of a
-millimetre off the circle it is joined to, so the joined body keeps
-crescent-shaped slivers of that circle's flat face, narrower than the wall
-beside the ball: their offsets vanish in the wall, and the message paints
-them. In v4 the Rounded walls 1 and 2 mm must build (MUST_BUILD: with port
-patch 5367 the kernel's offset of that body closes up, and the edge where
-the walls of the ball and the loft meet, at the vertex where the ball meets
-the loft at 1.7 degrees, is same-parameter within that vertex's tolerance).
-Each case prints whether it built. v4, v5 and v6 are registered as ctests
-(ctests/shell-combined-joint-reported.cmake says why not v4b); v4's Rounded
-1 mm, v5's and v6's Rounded 1 mm and v4b's Rounded and Sharp 1 mm also run
-alone as timed probes (--timed, below) that dump the kernel's input.
+(mitcad#5367 Wanted 4). The Rounded walls 1 and 2 mm of all four must build
+(MUST_BUILD). In v4 the kernel's offset of the body closes up with port patch
+5367, and the edge where the walls of the ball and the loft meet, at the
+vertex where the ball meets the loft at 1.7 degrees, is same-parameter within
+that vertex's tolerance. In v4b, v5 and v6 the loft is one face whose foot on
+the plate and circle turn from an inside to an outside corner along an edge:
+the shell splits those edges there (geometry/src/changing_edges.hpp). In v5
+and v6 the ball stands a fraction of a millimetre off the circle it is joined
+to, so the joined body keeps crescent-shaped slivers of that circle's flat
+face, narrower than the wall beside the ball: their offsets vanish in the
+wall, and the tubes round their edges meet beside them (port patch 5367).
+Each case prints whether it built. All four are registered as ctests
+(ctests/shell-combined-joint-reported.cmake). A case can be run alone, by
+hand, as a timed probe that dumps the kernel's input (--timed, below).
 
 `--timed <wall> --dump <folder> [--budget <seconds>] [--sharp]` previews
 that one case (Rounded, or Sharp with --sharp) with the shell's trace and
@@ -47,16 +49,21 @@ step's time and the shapes written: for a design whose whole test runs past
 the time limit, or a case whose kernel input the OCCT lab needs. It never
 fails on the shell's outcome or time.
 
-v5's and v6's Sharp walls keep the refusal they had, words and painted faces
-(SHARP_REFUSED), however soon it comes (mitcad#6070). Their Sharp 2 mm, once
+v5's Sharp walls are built since port patch 6531 and have a test of their
+own, shell-offset-family-reported-test.py.
+
+v6's Sharp walls are refused as before, words and painted faces
+(SHARP_REFUSED), however soon it comes (mitcad#6070), and the message says
+that the Rounded shell type builds the wall, as it now does. Its Sharp 2 mm, once
 refused only after some 50 s, is previewed with the shell's trace on: each
-step of a second or more is printed, and the shell must have worked out once
-only what its Sharp wall and the question whether Rounded builds it share
-(ASKED_AGAIN).
+step of a second or more is printed, and the question whether Rounded builds
+the wall must be answered by the kernel's Rounded wall alone, without a second
+cavity (rounded_answered_at_once).
 
 The shell's trace (MITCAD_SHELL_TRACE) and the error's detail are printed
-only with `--probe` or MITCAD_SHELL_REPORTED_TRACE=1 (a probe run); `--probe`
-also never fails.
+only with `--probe` or MITCAD_SHELL_REPORTED_TRACE=1 (a probe run), but for the
+trace of v6's Sharp 2 mm (above) and of v4's, printed as it comes (ECHOED);
+`--probe` also never fails.
 
 Skipped when the folder or the design is not there.
 
@@ -72,7 +79,7 @@ import re
 import subprocess
 import sys
 
-from reported_designs import check, find_design, run, timed_run
+from reported_designs import check, check_ended, find_design, run, timed_run
 
 FOLDER = "cloud-2038"
 DESIGNS = {"v4": "304b9caa", "v4b": "9b3718c7", "v5": "0274fbc8", "v6": "edc5c150"}
@@ -94,6 +101,11 @@ CASES = [
     (1.0, False, True),
     (2.0, False, True),
 ]
+# The cases a part leaves to another test or to a timed probe by hand
+# (--timed): v4b's Sharp 2 mm runs into the shell's own limit of 300 s, with a
+# refusal that says only so; the probe prints the step it runs in. v5's Sharp
+# walls are in shell-offset-family-reported-test.py.
+PROBED_ONLY = {"v4b": {(2.0, False, True)}, "v5": {(1.0, False, True), (2.0, False, True)}}
 
 # The cases each part must build (a refusal fails them): v4's Rounded 2 mm
 # wall since port patch 5367 (the tube round the plate's side and the
@@ -106,10 +118,35 @@ CASES = [
 # loft runs on along the loft's circle takes the end edge of the tube before
 # it, whose section at their common vertex of tolerance 0.55 is not its
 # own); in the OCCT lab, on the kernel input the timed probe dumped, that
-# wall is valid, 6129.7 mm3.
-MUST_BUILD = {"v4": {(1.0, True, True), (2.0, True, True)}}
+# wall is valid, 6129.7 mm3. v4b's, v5's and v6's Rounded walls since the
+# patch's third round, on the body with the edges split where they turn from
+# an inside to an outside corner; in the lab, on the bodies the timed probes
+# dumped, 1 and 2 mm, measured on meshes: v4b 6779 and 13196 mm3, v5 6747 and
+# 13135, v6 7754 and 15091.
+ROUNDED = {(1.0, True, True), (2.0, True, True)}
+MUST_BUILD = {"v4": ROUNDED, "v4b": ROUNDED, "v5": ROUNDED, "v6": ROUNDED}
 
-# How v5's and v6's Sharp walls, 1 and 2 mm, are refused: the words, and the
+# The faces the inside of a Rounded wall runs past, each narrower than the
+# wall, which the shell's one warning names: v5's and v6's two slivers beside
+# the ball, 0.004 to 0.008 mm2, and v4b's flat lens beside the tube, 0.43 mm
+# wide. The wall is built and right; the warning says where it does not follow
+# the body.
+RUN_PAST = {
+    "v4b": ["F100:start(r{c2})"],
+    "v5": ["F99:end(r{c2})#0", "F99:end(r{c2})#1"],
+    "v6": ["F100:end(r{c2})#0", "F100:end(r{c2})#1"],
+}
+RUNS_PAST = re.compile(r"the inside of the wall runs past (?:a face|\d+ faces), which (?:is|are) too small or too "
+                       r"tightly curved for it to follow")
+
+# What a wall with faces that cannot be drawn is kept with (mitcad#6761): v4's
+# Rounded 1 mm wall is one valid solid, but the kernel can make no triangles
+# of some of its faces, which the person was not told before. A wall kept with
+# this warning alone is built.
+UNDRAWN = re.compile(r"the geometry kernel built the walls? of (a face|some faces) broken, so (it|they) cannot be "
+                     r"drawn there; try another wall thickness")
+
+# How v6's Sharp walls, 1 and 2 mm, are refused: the words, and the
 # faces painted (mitcad#6070: the same as before the refusal came sooner).
 # Where the Rounded wall as thick was built, the refusal says so too, and only
 # there (ROUNDED_BUILDS).
@@ -117,19 +154,19 @@ SHARP_REFUSED = ("shell failed; the faces that meet at a corner have inside wall
                  "thickness, so the wall cannot keep that corner sharp")
 ROUNDED_BUILDS = "; with the Rounded shell type the wall rounds that corner"
 SHARP_PLACES = {
-    "v5": ["F100:side(c2)", "F99:end(r{c2})#0",
-           "F99:side(E{F30:end(r{c5[c21,c7],c7[c5,c10],c10[c7,c12],c12[c15,c10],c15[c12,c17],c17[c20,c15],"
-           "c20[c17,c21],c21[c5,c20]})|F30:side(c10[c7,c12])})"],
     "v6": ["F100:side(c2)", "F96:side(c2)", "F100:end(r{c2})#1"],
 }
-# The shell's trace of what it kept, and how many bodies with a narrow part
-# taken away v5's and v6's Sharp 2 mm ask for a second time at least: the
-# Sharp cavity takes v5's five and v6's four parts away one by one, then all
-# at once, and the question whether Rounded builds the wall asks for all of
-# them again (mitcad#6070).
+# The shell's trace of what it kept (mitcad#6070).
 KEPT = re.compile(r"shell trace: kept in this shell: (\d+) bodies without faces \((\d+) asked for again\), "
                   r"(\d+) moved corners \((\d+) asked for again\)")
-ASKED_AGAIN = 5
+# The question whether Rounded builds a refused Sharp wall, in the trace: from
+# its first line to its last. v5's and v6's Rounded walls come from the kernel
+# on the body with the edges split where they turn from an inside to an
+# outside corner, before the cavity takes any part away (mitcad#5367), so no
+# step of a cavity stands between the two. (Before that the question took all
+# of their narrow parts away a second time.)
+QUESTION = "shell trace: step whether Rounded builds the wall: "
+CAVITY_STEP = "shell trace: step cavity: "
 # The trace's line of the body the cavity's last way starts from: the largest
 # tolerance the cavity's own offsets left its body with, and that of the body
 # as it came, which the last way starts from (mitcad#6070).
@@ -141,6 +178,12 @@ LAST_WAY = re.compile(r"shell trace: cavity: the largest tolerance of its body i
 # holds a refusal (mitcad#6070).
 OFFSET_STEPS = "; its steps by time"
 OFFSET_STEPS_WIDTH = 700  # characters of each
+# The cases previewed with the shell's trace printed line by line as it comes
+# (mitcad#7296): v4's Sharp 2 mm, refused after some 30 s in most checks, once
+# ran into the shell's limit of 300 s in its cavity, and nothing in the check's
+# log said in which step.
+ECHOED = {"v4": {(2.0, False, True)}}
+SHELL_TRACE = "shell trace: "
 
 
 def label(wall, rounded, chain):
@@ -218,11 +261,19 @@ def trace(cli, work, design, case, definition):
         print(f"   ... {len(lines) - 400} more lines")
 
 
+def rounded_answered_at_once(output):
+    """Whether the trace asks if Rounded builds the wall, and answers it with no
+    step of a cavity (QUESTION)."""
+    lines = output.splitlines()
+    asked = [i for i, line in enumerate(lines) if line.startswith(QUESTION)]
+    return len(asked) == 2 and not any(line.startswith(CAVITY_STEP) for line in lines[asked[0]:asked[1]])
+
+
 def traced_preview(cli, work, design, case, definition):
     """`definition` previewed with the shell's trace on, its steps of a second
     or more printed (timed_run) and what the kernel's offsets spent their time
-    on (OFFSET_STEPS): the preview's answer, and how many bodies with faces
-    taken away were known when asked for again (KEPT)."""
+    on (OFFSET_STEPS): the preview's answer, and whether the question about
+    Rounded was answered without a cavity (rounded_answered_at_once)."""
     asked = os.path.join(work, f"{case}-preview-preview.json")
     answer = os.path.join(work, f"{case}-preview-preview-answer.json")
     script = os.path.join(work, f"{case}-preview-script.json")
@@ -249,10 +300,30 @@ def traced_preview(cli, work, design, case, definition):
     print(f"   {case}: {kept.group(0)}")
     check(int(kept.group(4)) > 0, f"{case}: no moved corner was known when asked for again: {kept.group(0)}")
     with open(answer, encoding="utf-8") as f:
-        return json.load(f), int(kept.group(2))
+        return json.load(f), rounded_answered_at_once(done.stderr)
 
 
-def built(cli, work, design, case, definition, kept_area, wall, opened):
+def kept(answer):
+    """Whether a shell (a preview's or the feature query's answer) is built:
+    ok, or with the warning of faces that cannot be drawn alone."""
+    if not isinstance(answer, dict):
+        return False
+    if answer.get("status") == "ok":
+        return True
+    messages = [n.get("message") or "" for n in answer.get("notices") or [] if n.get("level") in ("warning", "error")]
+    return answer.get("status") == "warning" and bool(messages) and all(map(UNDRAWN.fullmatch, messages))
+
+
+def runs_past_only(feature, faces):
+    """Whether the feature's only notice is the warning that the inside of the
+    wall runs past `faces` (RUN_PAST)."""
+    notices = feature.get("notices") or []
+    return (feature.get("status") == "warning" and len(notices) == 1
+            and RUNS_PAST.fullmatch(notices[0].get("message") or "") is not None
+            and sorted(p.get("name") or "" for p in notices[0].get("places") or []) == sorted(faces))
+
+
+def built(cli, work, design, case, definition, kept_area, wall, opened, past):
     """The committed shell's checks (see the top); a list of what failed."""
     steps = [{"cmd": "add_feature", "uid": NEW, "def": definition}]
     _, answers = run(cli, work, case, design, steps,
@@ -262,7 +333,7 @@ def built(cli, work, design, case, definition, kept_area, wall, opened):
                             {"query": "faces", "body": BODY, "geometry": True}])
     feature, checked, bodies, faces = answers
     failed = []
-    if not isinstance(feature, dict) or feature.get("status") != "ok":
+    if not isinstance(feature, dict) or not (runs_past_only(feature, past) if past else kept(feature)):
         failed.append(f"the committed shell's status: {json.dumps(feature)[:600]}")
         return failed
     results = (checked.get("bodies") or []) if isinstance(checked, dict) else []
@@ -292,7 +363,9 @@ def timed_probe(cli, work, design, opened, wall, rounded, dump, budget):
     test runs past the time limit (v4b), so that a bundle check records where
     the time goes and the body for the OCCT lab; also for a case whose
     kernel input and result the lab needs (v4's, v5's and v6's Rounded 1
-    mm). Never fails on the shell's outcome or time."""
+    mm). Never fails on the shell's outcome or time, but on a run that
+    crashed (check_ended, mitcad#6761: v4b, v5 and v6 passed so with the
+    kernel's heap broken)."""
     os.makedirs(dump, exist_ok=True)
     case = slug(wall, rounded, True)
     definition = shell(wall, rounded, True, opened)
@@ -304,16 +377,19 @@ def timed_probe(cli, work, design, opened, wall, rounded, dump, budget):
         json.dump([], f)
     with open(asked, "w", encoding="utf-8") as f:
         json.dump({"cmd": "add_feature", "def": definition}, f)
+    # (No answer of an earlier run read as this one's.)
+    with open(answer, "w", encoding="utf-8") as f:
+        f.write("null\n")
     command = [cli, "run", script, "--open", design, "--preview", asked, answer]
     output = ""
-    cut = False
+    ended = None  # the exit code; None where the run was cut
     try:
         done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
                               env=env, timeout=budget)
         output = done.stdout + done.stderr
-        print(f"   {case}: the preview ended (exit {done.returncode})")
+        ended = done.returncode
+        print(f"   {case}: the preview ended (exit {ended})")
     except subprocess.TimeoutExpired as expired:
-        cut = True
         for part in (expired.stdout, expired.stderr):
             if part:
                 output += part.decode("utf-8", "replace") if isinstance(part, bytes) else part
@@ -323,7 +399,8 @@ def timed_probe(cli, work, design, opened, wall, rounded, dump, budget):
     print(f"   {case}: {len(lines)} trace lines; the steps and shapes written:")
     for line in steps[:200]:
         print(f"   {line[:400]}")
-    if not cut and os.path.exists(answer):
+    if ended is not None:
+        check_ended(case, ended, output)
         with open(answer, encoding="utf-8") as f:
             preview = json.load(f)
         notice = error_notice(preview) if isinstance(preview, dict) else {}
@@ -372,21 +449,29 @@ def main():
     outcomes = []
     rounded_built = set()  # the walls (mm) Rounded was built with
     for wall, rounded, chain in CASES:
+        if (wall, rounded, chain) in PROBED_ONLY.get(args.part, set()):
+            print(f"   {label(wall, rounded, chain)}: left to another test")
+            continue
         case = slug(wall, rounded, chain)
         what = label(wall, rounded, chain)
         definition = shell(wall, rounded, chain, opened)
         sharp_places = SHARP_PLACES.get(args.part) if not rounded else None
         if sharp_places and wall == 2.0:
-            preview, again = traced_preview(args.cli, work, design, case, definition)
-            if again < ASKED_AGAIN:
-                failures.append(f"{what}: only {again} bodies without a narrow part were known when asked for "
-                                f"again, not {ASKED_AGAIN} at least")
+            preview, at_once = traced_preview(args.cli, work, design, case, definition)
+            if not at_once:
+                failures.append(f"{what}: whether Rounded builds the wall was not answered by the kernel's Rounded "
+                                "wall alone")
         else:
+            echoed = (wall, rounded, chain) in ECHOED.get(args.part, set())
             preview, _ = run(args.cli, work, f"{case}-preview", design, [],
-                             preview={"cmd": "add_feature", "def": definition})
-        ok = isinstance(preview, dict) and preview.get("status") == "ok"
-        if ok:
-            failed = built(args.cli, work, design, case, definition, kept_area, wall, opened)
+                             preview={"cmd": "add_feature", "def": definition},
+                             env={"MITCAD_SHELL_TRACE": "1"} if echoed else None,
+                             echo=SHELL_TRACE if echoed else None)
+        if kept(preview):
+            if preview.get("status") != "ok":
+                print(f"   {what}: kept with a warning: {json.dumps(preview.get('notices'))[:900]}")
+            failed = built(args.cli, work, design, case, definition, kept_area, wall, opened,
+                           RUN_PAST.get(args.part, []) if rounded else [])
             if failed:
                 failures.append(f"{what}: " + "; ".join(failed))
             else:

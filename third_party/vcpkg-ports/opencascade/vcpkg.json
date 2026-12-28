@@ -31,6 +31,10 @@
     }
   ],
   "features": {
+    "draw": {
+      "description": "MitCad: OCCT's test program DRAWEXE as a release tool, with the system's Tcl/Tk 8.6 (MITCAD_OCCT_DRAW)",
+      "supports": "linux & !static"
+    },
     "freeimage": {
       "description": "Enable optional usage of freeimage",
       "dependencies": [

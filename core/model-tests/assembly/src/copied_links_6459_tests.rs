@@ -183,13 +183,24 @@ fn a_copied_weld_joins_the_copied_parts() {
         json!({"type": "weld", "kind": "fillet", "body": rail_body, "other": post_body, "size": 4,
                "links": {rail_body.to_string(): link(rail_at), post_body.to_string(): link(post_at)}}),
     );
+    // A second rail 2 beyond the first, two copies of one component welded
+    // across the gap (mitcad#7511).
+    let far_at = doc
+        .copy_occurrence(rail_at, Some(shift(562.0, 0.0, 0.0)))
+        .unwrap();
+    add(
+        &mut doc,
+        json!({"type": "weld", "kind": "groove", "body": rail_body, "other": rail_body, "size": 4,
+               "angle": 0, "links": {rail_body.to_string(): link(far_at)},
+               "other_link": link(rail_at)}),
+    );
     all_ok(&doc);
 
     let mut names = names_of_copies(&doc, &[assembly, post, rail]);
     paste(&mut doc, occurrence, &mut names);
     assert_copied(&doc, &names);
     let welds = query(&doc, json!({"query": "welds"}));
-    assert_eq!(welds["welds"].as_array().unwrap().len(), 2, "{welds}");
+    assert_eq!(welds["welds"].as_array().unwrap().len(), 4, "{welds}");
 }
 
 /// A round bar on XY about the origin in the active component: its

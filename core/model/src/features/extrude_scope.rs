@@ -882,6 +882,7 @@ pub const SCOPE_BODY_GONE_FAILURE: &str = "An excluded body is no longer in the 
 /// counts, wherever it is in the timeline: they say how the design moves,
 /// not what it looks like at one point. Assembly constraint sets are left
 /// out (how much they hold is the solver's to say).
+#[derive(PartialEq, Eq)]
 pub(crate) struct JointMotion {
     /// Each named occurrence's unit (an occurrence standing for it).
     unit: BTreeMap<OccurrenceUid, OccurrenceUid>,
@@ -1051,6 +1052,60 @@ pub(crate) fn assembly_key<S>(env: &Env<'_, S>) -> u128 {
     // Which occurrences earlier assembly cuts machined (mitcad#2131).
     env.machined.fingerprint(&mut key);
     key.finish()
+}
+
+/// [`assembly_key`] for a feature that asks neither for a component's name
+/// nor what moves against what through joints (mitcad#7018): only the
+/// automatic cut scope does. A joint or a rename so leaves an Envelope, a
+/// body transfer, a Flex item, a mortise and tenon, a component Move and
+/// the sheets of parts as they are. (What such a feature says when it
+/// fails or warns may name components, and so may its information:
+/// `recompute::evaluate` then reads the whole key too.)
+pub(crate) fn structure_key<S>(env: &Env<'_, S>) -> u128 {
+    let a = env.assembly;
+    let mut key = Fingerprint::new("assembly-structure-v1");
+    key.u64(a.components.len() as u64);
+    for c in &a.components {
+        component_structure(&mut key, c);
+    }
+    key.u64(a.occurrences.len() as u64);
+    for o in &a.occurrences {
+        key.u32(o.uid.0)
+            .u32(o.parent.0)
+            .u32(o.component.0)
+            .bool(env.placements.contains_key(&o.uid));
+    }
+    env.machined.fingerprint(&mut key);
+    key.finish()
+}
+
+/// What [`structure_key`] takes of a component.
+fn component_structure(key: &mut Fingerprint, c: &crate::assembly::ComponentDef) {
+    key.u32(c.uid.0)
+        .bool(c.link.is_some())
+        .option(c.created_by, |k, uid| {
+            k.u64(uid.0);
+        })
+        .bool(c.in_place);
+}
+
+/// Whether two assemblies have the same structure as [`structure_key`]
+/// tells it, but for what the timeline has placed and machined.
+pub(crate) fn same_structure(from: &Assembly, to: &Assembly) -> bool {
+    let key = |a: &Assembly| {
+        let mut key = Fingerprint::new("structure");
+        for c in &a.components {
+            component_structure(&mut key, c);
+        }
+        key.finish()
+    };
+    from.components.len() == to.components.len()
+        && from.occurrences.len() == to.occurrences.len()
+        && key(from) == key(to)
+        && from.occurrences.iter().zip(&to.occurrences).all(|(a, b)| {
+            (a.uid, a.parent, a.component) == (b.uid, b.parent, b.component)
+                && a.pattern == b.pattern
+        })
 }
 
 /// Whether an occurrence of `path` is no longer in the design: an exclusion
@@ -1884,7 +1939,7 @@ impl CutScope {
                         boolean_failed = true;
                         let detail = error.to_string();
                         if KernelError::is_out_of_memory(&detail)
-                            || detail.contains("cancelled")
+                            || detail.contains("canceled")
                             || detail.contains("canceled")
                         {
                             return Err(detail);
@@ -2150,7 +2205,7 @@ impl CutScope {
                 Err(error) => {
                     let detail = error.to_string();
                     if KernelError::is_out_of_memory(&detail)
-                        || detail.contains("cancelled")
+                        || detail.contains("canceled")
                         || detail.contains("canceled")
                     {
                         return Err(detail);

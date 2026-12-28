@@ -5,7 +5,8 @@
 # 0,0 to 8,0 in a true color, read as the drawing Plan (D2).
 #   1. Plan opened; DXF with Model and Layouts offers the DXF versions as
 #      its file types, the drawing's own (R2018) first: kept, the file is
-#      written in R2018 and reads back as R2018 (Own, D3).
+#      written in R2018 and reads back as R2018 with its layout as the
+#      sheet Sheet1 (Own, D3).
 #   2. DXF R2000 chosen: the file is written in R2000, the true color as
 #      an index color (a note in the log), and reads back as R2000 with
 #      its line (Old, D4); Plan itself stays R2018.
@@ -43,6 +44,7 @@ model-command '{"cmd":"drafting_import_dxf","path":"${MITCAD_TEST_WORK}/plan-own
 wait-log '^TestDriver model command: drafting_import_dxf'
 wait-idle
 expect-model-text '{"query":"drawing","drawing":"D3"}' 'drafting_dxf_version' '^AC1032$'
+expect-model-text '{"query":"drawing","drawing":"D3"}' 'sheets.0.name' '^Sheet1$'
 
 # 2. DXF R2000 chosen in the file types.
 mark

@@ -16,8 +16,8 @@
 # Browser, generated, saved, closed and opened again, the sketch text
 # edited and generated again, and Edit as Sketch of the typed text.
 #
-# UI_CHROME=floating runs it in the Floating layout in place of the Docked
-# one (tools/ui-cam-v-carve-small-screen-test.sh).
+# The panel and the Browser on a small screen, in both layouts:
+# tools/ui-cam-v-carve-small-screen-test.sh.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-v-carve-test.sh
@@ -37,7 +37,7 @@ cp "$ROOT/core/model/data/fonts/LiberationSans-Regular.ttf" "$WORK/fonts/"
 "$CLI" run "$here/ui-scripts/cam-v-carve.json" --save "$WORK/cam-v-carve.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; exit 1; }
 ui_start_display
-ui_start_app --ui=qt --no-mcp ${UI_CHROME:+"--chrome=$UI_CHROME"} --open "$WORK/cam-v-carve.mitcad"
+ui_start_app --ui=qt --no-mcp --open "$WORK/cam-v-carve.mitcad"
 for _ in $(seq 1 1500); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
   sleep 0.2

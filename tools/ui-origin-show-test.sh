@@ -10,7 +10,8 @@
 # folder's eye and View › Show › Origins each show the origin's planes,
 # axes and point (the other control turned on in the same undo step) and
 # hide them again, read from the view itself ("View origin drawn: ...",
-# expect-view-origin: the planes' colour in the view's frame too).
+# expect-view-origin: the planes' colour in the view's frame too); the
+# Origin folder's context menu says Show All or Hide All as its click does.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-origin-show-test.sh

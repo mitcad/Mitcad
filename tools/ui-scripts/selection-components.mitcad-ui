@@ -7,7 +7,9 @@
 #   1. Base:1 and Lid:1 selected in the Browser: the card shows the
 #      Component row with its five buttons (Copy, Move/Copy, Material,
 #      Ground, Selectable checked) and no Create row, every label whole
-#      (mitcad#5574).
+#      (mitcad#5574). The area and the volume are held (hold-model-query)
+#      until the buttons' places are logged; let go, their totals make the
+#      card higher and the places are logged again (mitcad#7271).
 #   2. Each button for both: Ground grounds both (one undo step) and the
 #      button reads Unground, which ungrounds them; Selectable turns both
 #      off and on again; Material opens Material ▸ of both components'
@@ -30,18 +32,31 @@ wait-log '^Selected: 1 component '
 wait-log '^Selection card component: Copy [|] Move/Copy [|] Material [|] Ground [|] Selectable [(]checked[)]$'
 wait-idle
 # The row's places as the two components' card has it (their text above
-# it is longer than one component's).
+# it is longer than one component's), its values still being read.
+hold-model-query true
 mark
 click-logged '^Browser Root/Lid:1 at ' left ctrl
 wait-log '^Selected: 2 components'
+wait-log '^Computing selection card started$' 20
 wait-log '^Selection card component Selectable at '
 # Every tile's label whole at the card's width (mitcad#5574: "Mo…py",
 # "Ma…al" and "Sel…ble" before): the tiles wrap onto a second row instead.
 wait-log '^Selection card component labels: whole [(][1-5] columns[)]$'
-expect-no-log '^Selection card component: '
 wait-log '^Selection card section Component: '
-expect-no-log '^Selection card create: [^n]'
+# (-now: the held read keeps the model busy.)
+expect-no-log-now '^Selection card component: '
+expect-no-log-now '^Selection card create: [^n]'
+# The values come: the totals' line moves the row down, and its buttons'
+# places are logged again (mitcad#7271: Ground was clicked where it had
+# been).
+mark
+hold-model-query false
+wait-log '^Idle card totals: Total area: '
+wait-log '^Selection card component Ground at '
+wait-log '^Selection card component Selectable at '
 wait-idle
+expect-no-log '^Selection card component: '
+expect-no-log '^Selection card create: [^n]'
 capture-undo-depth start
 
 # 2. Ground and Unground: both, one undo step each.
@@ -109,6 +124,7 @@ mark
 click-logged '^Browser Root/Lid:1 at ' left ctrl
 wait-log '^Selected: 2 components'
 wait-log '^Selection card component Copy at '
+wait-log '^Idle card totals: Total area: '
 wait-idle
 mark
 click-logged '^Selection card component Copy at '

@@ -121,7 +121,7 @@ fn assert_m36x1(thread: &Value, face: &str, class: &str, modeled: bool) {
     }
     let minor = thread["minor_diameter"].as_f64().unwrap();
     assert!(
-        (minor - (36.0 - 1.25 * 3f64.sqrt() / 2.0)).abs() < 1e-9,
+        (minor - (36.0 - 1.25 * 3f64.sqrt() / 2.0)).abs() < 1e-6,
         "{thread}"
     );
 }

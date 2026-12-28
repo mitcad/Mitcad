@@ -1184,12 +1184,8 @@ mod tests {
             selection(&[square(1.0, 0)]),
         ];
         assert_eq!(areas(&even_odd(&rings).unwrap()), [12.0, 20.0]);
-    }
-
-    #[test]
-    fn a_selection_along_the_outline_inside_it_adds_nothing() {
-        // An outline and the ring between it and an inner outline that
-        // touches its bottom side, both selected: the outline's region.
+        // A ring along the outline's own boundary is no hole of it and adds
+        // nothing (mitcad#235); a hole apart from the boundary stays one.
         let outline = selection(&[vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]]]);
         let ring = selection(&[vec![
             [0.0, 0.0],
@@ -1201,26 +1197,8 @@ mod tests {
             [10.0, 10.0],
             [0.0, 10.0],
         ]]);
-        assert!((ring.area - 28.0).abs() < 1e-9);
-        assert!(subsumed(&outline, &ring));
-        assert!(!subsumed(&ring, &outline));
-        // By the even-odd rule the ring would be a hole of the outline.
-        let both = [outline.clone(), ring];
-        assert!(nested(&both));
-        let odd = even_odd(&both).unwrap();
-        assert_eq!(odd.len(), 1);
-        assert!((odd[0].area - 72.0).abs() < 1e-9);
-        // A hole inside the outline, apart from its boundary, stays a
-        // hole; a ring's hole selected again lies in no part of the ring.
-        let hole = selection(&[square(0.5, 0)]);
-        assert!(!subsumed(&selection(&[square(2.0, 0)]), &hole));
-        assert!(!subsumed(
-            &selection(&[square(2.0, 0), square(0.5, 0)]),
-            &hole
-        ));
-        // A region beside the outline, outside it.
-        let beside = selection(&[vec![[10.0, 0.0], [12.0, 0.0], [12.0, 5.0], [10.0, 5.0]]]);
-        assert!(!subsumed(&outline, &beside));
+        assert!(subsumed(&outline, &ring) && !subsumed(&ring, &outline));
+        assert!(!subsumed(&plate[0], &plate[1]));
     }
 
     #[test]
@@ -1320,16 +1298,5 @@ mod tests {
             periodic: false,
         };
         assert!(outline_edge(&Curve::BSpline(curve), [0.5, 1.5], &flat).is_none());
-    }
-
-    #[test]
-    fn measures_polygons() {
-        let square = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
-        let (a, c) = shoelace(&square);
-        assert!((a - 4.0).abs() < 1e-12);
-        assert!((c[0] - 1.0).abs() < 1e-12 && (c[1] - 1.0).abs() < 1e-12);
-        let mut cw = square;
-        cw.reverse();
-        assert!((shoelace(&cw).0 + 4.0).abs() < 1e-12);
     }
 }

@@ -11,13 +11,13 @@
 #   4. the Box panel, Extrude start choice and Appearances dialog fit
 #      their layouts (mitcad#2746);
 #   5. Press Pull and Selection Filters fit under their toolbar icons.
-# Run by tools/ui-language-test.sh (Linux) and
+# Run by tools/ui-language-pt_BR-test.sh (Linux) and
 # tools/ui-windows-language-test.ps1 (Windows).
 expect-ever '^Language: pt_BR [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels Início Sólido Superfície Malha 'Peças de chapa' Montagem Construção Estático Modal Flambagem Térmico 'Tensão térmica' 'Não linear' Fadiga Topologia 'Resistência da impressão' Aerodinâmica Hélice Bomba 'Escoamento de ar' 'Impressão 3D' Laser CNC Gerenciar
+expect-ribbon-labels Início Sólido Superfície Malha 'Peças de chapa' Montagem Construção Estático Modal Flambagem Térmico 'Tensão térmica' 'Não linear' Fadiga 'Teste de queda' Vibração Topologia 'Resistência da impressão' tr:Aircraft Hélice Bomba 'Escoamento externo' 'Impressão 3D' Laser CNC Gerenciar
 
 # 2. The English name in the command search; Preferences opens in
 #    Brazilian Portuguese.

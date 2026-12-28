@@ -52,6 +52,29 @@ pub mod offset_loop;
 // Split lines and ribs, by their sketch and the stored faces they made
 // (mitcad#2930).
 pub mod on_faces;
+// An extrusion's second side, drafts, offset start and direction
+// (mitcad#6526).
+pub mod extents;
+// The faces an extrusion made, from its sketch (mitcad#6526).
+pub mod made_faces;
+// The moves of faces, by their own records (mitcad#6526).
+pub mod move_face;
+// Lofts, by the sketches they name (mitcad#6526).
+pub mod lofts;
+// 3D sketches as paths and guide curves (mitcad#6526).
+pub mod sketch3d;
+// Named dimensions, global variables and equations (mitcad#6526).
+pub mod equations;
+// The deletions of bodies (mitcad#6526).
+pub mod remove_bodies;
+// The bodies each feature made and took (mitcad#6526).
+pub mod bodies;
+// Cuts along an open profile, everything on one side of it (mitcad#6526).
+pub mod open_cut;
+// Surface cuts, scales, trimmed and extended surfaces, and boundary features
+// (mitcad#6547).
+pub mod boundary;
+pub mod surface_ops;
 
 #[cfg(test)]
 mod dressup_tests;
@@ -61,6 +84,9 @@ mod dressup_tests;
 pub mod testdata;
 #[cfg(test)]
 mod tests;
+// (mitcad#6547)
+#[cfg(test)]
+mod surface_ops_tests;
 
 pub use design::{Design, Feature, Kind};
 
@@ -144,9 +170,37 @@ pub fn design_of_read(
     label: &str,
     read: Option<&crate::PartBodies>,
 ) -> Option<Design> {
+    design_of_measured(part, configuration, label, read, None)
+}
+
+/// Whether the configuration's history has a scale of a body, for which
+/// [`design_of_measured`] takes the stored body's centre (mitcad#6547).
+pub fn has_scale(part: &crate::PartFile, configuration: u32) -> bool {
+    tree_stream(part, configuration)
+        .is_some_and(|stream| archive::find(stream, b"moScale_c", 0).is_some())
+}
+
+/// [`design_of_read`] of a part that stores one body whose centre of volume
+/// (`centre`, metres) the caller has measured: what a scale of it is about,
+/// so that the features before the scale find the stored faces where they
+/// lay then (mitcad#6547).
+pub fn design_of_measured(
+    part: &crate::PartFile,
+    configuration: u32,
+    label: &str,
+    read: Option<&crate::PartBodies>,
+    centre: Option<[f64; 3]>,
+) -> Option<Design> {
     let stream = tree_stream(part, configuration)?;
-    let faces = stored_faces(part, configuration, &design::feature_order(stream), read);
+    let mut faces = stored_faces(part, configuration, &design::feature_order(stream), read);
+    faces.centre = centre;
     let mut design = design::design_with(stream, label, &faces);
+    // The dimensions the user named, the global variables and the equations.
+    equations::apply(
+        &mut design.dump,
+        stream,
+        part.container.get(&model_stream_name(configuration)),
+    );
     // A text without a character format is in the document's font.
     if let Some(font) = part
         .container
@@ -343,11 +397,17 @@ fn stored_faces(
             out.moved_bodies = true;
             continue;
         }
-        let (fillets, chamfers) = edges::blend_edges_ordered(&b.body, &b.face_ids, order);
+        let (fillets, chamfers, edgeless) =
+            edges::blend_edges_and_rest(&b.body, &b.face_ids, order);
+        out.edgeless.extend(edgeless);
         out.fillets.extend(fillets);
         out.chamfers.extend(chamfers);
         out.lost
             .extend(edges::lost_sides(&b.body, &b.face_ids, order));
+        out.swallowed
+            .extend(edges::swallowed_sides(&b.body, &b.face_ids, order));
+        out.rolled_over
+            .extend(edges::rolled_over(&b.body, &b.face_ids, order));
         out.faces.extend(faces::stored_faces(&b.body, &b.face_ids));
         out.surface_points.extend(faces::surface_points(&b.body));
         let k = out.final_bodies.len();

@@ -114,6 +114,8 @@
 #include "../framework/UiSizes.hpp"
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/CommandKeyTexts.hpp"
+#include "../framework/KeyNames.hpp"
 #include "../framework/DebugLog.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/LengthUnits.hpp"
@@ -219,6 +221,7 @@
 #include "../framework/MessageBandTime.hpp"
 #include "../framework/SelectionCardFields.hpp"
 #include "../framework/ModelShapes.hpp"
+#include "../mcp/LogNames.hpp"
 
 #include <gp_Trsf.hxx>
 
@@ -246,11 +249,11 @@ const StyleEntry kStyles[] = {
     // under the pointer see-through with its hidden edges.
     {VisualStyle::ShadedHiddenEdgesOnHover, "view.style.hidden_edges_hover",
      QT_TRANSLATE_NOOP("View", "Shaded with Hidden Edges on Hover"),
-     QT_TRANSLATE_NOOP("View", "Shows the bodies shaded; the body under the pointer see-through, with its hidden edges")},
+     QT_TRANSLATE_NOOP("View", "Shows the bodies shaded, the one under the pointer see-through with hidden edges")},
     // mitcad#3256: every visible body drawn as the bodies outside the active
     // component are, without activating an empty component for it.
     {VisualStyle::Translucent, "view.style.translucent", QT_TRANSLATE_NOOP("View", "Translucent"),
-     QT_TRANSLATE_NOOP("View", "Shows the visible bodies faint in their own colors, so that what lies inside them shows")},
+     QT_TRANSLATE_NOOP("View", "Shows the visible bodies faint in their own colors, so what lies inside shows")},
     {VisualStyle::Wireframe, "view.style.wireframe", QT_TRANSLATE_NOOP("View", "Wireframe")},
     {VisualStyle::WireframeHiddenEdges, "view.style.wireframe_hidden",
      QT_TRANSLATE_NOOP("View", "Wireframe with Hidden Edges")},
@@ -370,21 +373,9 @@ const SchemeEntry& schemeEntry(NavigationScheme scheme) {
 
 // The Alt and Ctrl keys as the platform names them (Option and Command on
 // macOS, where Qt's Ctrl is the Command key).
-QString altKey() {
-#ifdef Q_OS_MACOS
-  return QStringLiteral("\u2325");
-#else
-  return QStringLiteral("Alt");
-#endif
-}
+QString altKey() { return nativeModifierText(Qt::AltModifier); }
 
-QString ctrlKey() {
-#ifdef Q_OS_MACOS
-  return QStringLiteral("\u2318");
-#else
-  return QStringLiteral("Ctrl");
-#endif
-}
+QString ctrlKey() { return nativeModifierText(Qt::ControlModifier); }
 
 // A scheme's name, with the keys as the platform names them.
 QString schemeName(NavigationScheme scheme) {
@@ -1184,7 +1175,7 @@ void ViewController::registerCommands() {
   if (m_render != nullptr) {
     add("view.rendered", tr("Rendered"), "visual-style", [this] { setRendered(!m_render->isEnabled()); },
         {QStringLiteral("render"), QStringLiteral("path tracing"), QStringLiteral("cycles"), QStringLiteral("visual style")},
-        tr("Shows the visible bodies path traced (a preview of rendering)"));
+        tr("Shows the visible bodies path traced, as a preview of rendering"));
     // The document's render settings (mitcad#47).
     add("view.render_environment", tr("Render Environment…"), "environment", [this] { showRenderEnvironment(); },
         {QStringLiteral("render"), QStringLiteral("lighting"), QStringLiteral("light"), QStringLiteral("studio"),
@@ -2109,7 +2100,7 @@ void ViewController::chooseCubeBody() {
   try {
     bodies = m_host.model().queryArray(QStringLiteral("bodies"));
   } catch (const std::exception& e) {
-    qWarning().noquote() << "Orientation cube bodies not read:" << e.what();
+    qWarning().noquote() << "Orientation cube bodies not read:" << logname::text(e.what());
     m_host.showStatus(tr("The design's bodies could not be read, so the orientation cube stays as it is. Try again."),
                       NoticeLevel::Error);
     return;
@@ -2274,7 +2265,7 @@ CubeBodyResult ViewController::drawCubeBody(const QString& uid) {
       return cubeBodyWithoutTriangles(shape->occt());
     }
   } catch (const std::exception& e) { // OCCT's copy or mesh of it failed
-    qWarning().noquote() << "Orientation cube body not drawn:" << e.what();
+    qWarning().noquote() << "Orientation cube body not drawn:" << logname::text(e.what());
     return CubeBodyResult::NotDrawn;
   }
   CubeBodyKeeper::instance().keep(KeptCubeBody{m_viewer.cubeBodyShown(), colors, uid,
@@ -2450,6 +2441,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     if (!page.isEmpty()) {
       open->showPane(wantedIndex);
     }
+    open->beforeShowAgain(); // over the design in full screen (mitcad#7289)
     showDialog(open);
 #ifdef MITCAD_MACOS_NATIVE_UI
     if (!nativeDialogsActive())
@@ -2917,7 +2909,9 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   viewClickAdds->setObjectName(QStringLiteral("viewClickAddsToSelection"));
   viewClickAdds->setChecked(viewClickAddsToSelection());
   viewClickAdds->setToolTip(
-      tr("Outside sketches, a click adds to the selection or removes from it; Esc or empty space clears it"));
+      //: %1 a key's name: "Esc or empty space clears it".
+      tr("Outside sketches, a click adds to the selection or removes from it; %1 or empty space clears it")
+          .arg(QKeySequence(Qt::Key_Escape).toString(QKeySequence::NativeText)));
   auto* pickRow = new QHBoxLayout;
   pickRow->addWidget(askActivate);
   pickRow->addSpacing(12);
@@ -3197,9 +3191,18 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     sketchButtons->setMinimumWidth(sketchButtons->sizeHint().width() + 8);
   }
   control(generalForm, sketchButtonsRow);
-  const auto enableSketchButtons = [consumeSketches, sketchButtons, sketchButtonClick] {
+  // The sketch's Show eye after each button (mitcad#7398, GitHub
+  // mitcad/Mitcad#2016), off by default: under the buttons' row and, as
+  // their click, only while they are on.
+  auto* sketchButtonEyes = new QCheckBox(tr("Show sketch &eyes on feature rows"));
+  sketchButtonEyes->setObjectName(QStringLiteral("browserSketchButtonEyes"));
+  sketchButtonEyes->setChecked(browserSketchButtonEyes());
+  sketchButtonEyes->setToolTip(tr("An eye after each sketch button shows or hides the sketch"));
+  control(generalForm, sketchButtonEyes);
+  const auto enableSketchButtons = [consumeSketches, sketchButtons, sketchButtonClick, sketchButtonEyes] {
     sketchButtons->setEnabled(consumeSketches->isChecked());
     sketchButtonClick->setEnabled(consumeSketches->isChecked() && sketchButtons->isChecked());
+    sketchButtonEyes->setEnabled(consumeSketches->isChecked() && sketchButtons->isChecked());
   };
   enableSketchButtons();
   connect(consumeSketches, &QCheckBox::toggled, sketchButtons, enableSketchButtons);
@@ -3220,12 +3223,22 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     setBrowserSketchButtonClick(click);
     qDebug().noquote() << QStringLiteral("Preferences: sketch buttons open with %1").arg(sketchButtonClickId(click));
   };
+  const auto applySketchButtonEyes = [sketchButtonEyes] {
+    const bool on = sketchButtonEyes->isChecked();
+    if (on == browserSketchButtonEyes()) {
+      return;
+    }
+    setBrowserSketchButtonEyes(on);
+    qDebug().noquote() << QStringLiteral("Preferences: sketch eyes on feature rows %1").arg(onOff(on));
+  };
   if (window != nullptr) {
     connect(sketchButtons, &QCheckBox::toggled, host, saving(applySketchButtons));
     connect(sketchButtonClick, &QComboBox::currentIndexChanged, host, saving(applySketchButtonClick));
+    connect(sketchButtonEyes, &QCheckBox::toggled, host, saving(applySketchButtonEyes));
   } else {
     connect(dialog.get(), &QDialog::accepted, sketchButtons, applySketchButtons);
     connect(dialog.get(), &QDialog::accepted, sketchButtonClick, applySketchButtonClick);
+    connect(dialog.get(), &QDialog::accepted, sketchButtonEyes, applySketchButtonEyes);
   }
 #ifdef MITCAD_MACOS_NATIVE_UI
   // The native macOS interface (mitcad#1056): Qt is the default; the AppKit
@@ -3456,7 +3469,9 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   auto* clickAdds = new QCheckBox(tr("Click &adds to the selection in sketches"));
   clickAdds->setObjectName(QStringLiteral("clickAddsToSelection"));
   clickAdds->setChecked(sketch::clickAddsToSelection());
-  clickAdds->setToolTip(tr("A click adds to the selection or removes from it; Esc or empty space clears it"));
+  //: %1 a key's name: "Esc or empty space clears it".
+  clickAdds->setToolTip(tr("A click adds to the selection or removes from it; %1 or empty space clears it")
+                            .arg(QKeySequence(Qt::Key_Escape).toString(QKeySequence::NativeText)));
   control(sketchForm, clickAdds);
   const auto applyClickAdds = [clickAdds] {
     const bool on = clickAdds->isChecked();
@@ -3480,8 +3495,8 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   auto* keepSelection = new QCheckBox(tr("Keep the selection after a constraint"));
   keepSelection->setObjectName(QStringLiteral("keepSelectionAfterConstraint"));
   keepSelection->setChecked(sketch::keepSelectionAfterConstraint());
-  keepSelection->setToolTip(
-      tr("Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)"));
+  followCommandKeys(m_registry, QStringLiteral("sketch.construction"), keepSelection,
+                    [this, keepSelection] { keepSelection->setToolTip(keepSelectionTooltip(m_registry)); });
   control(sketchForm, keepSelection);
   const auto applyKeepSelection = [keepSelection] {
     const bool on = keepSelection->isChecked();
@@ -3826,7 +3841,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   dimensionText->addItem(tr("Name"), sketch::dimensionTextId(sketch::DimensionTextChoice::Name));
   dimensionText->addItem(tr("Name = value"), sketch::dimensionTextId(sketch::DimensionTextChoice::NameValue));
   dimensionText->setCurrentIndex(std::max(0, dimensionText->findData(sketch::dimensionTextId(sketch::dimensionText()))));
-  dimensionText->setToolTip(tr("What a dimension shows: its value, its parameter's name (d3) or both"));
+  dimensionText->setToolTip(tr("What a dimension shows: its value, its parameter's name, like d3, or both"));
   // The Windows session 0 test uses the wheel to choose it because its
   // popups close at once (ui-windows-lib.ps1), as it did on the palette.
   if (qEnvironmentVariableIntValue("MITCAD_TEST_WHEEL_CHOOSES") == 1) {
@@ -4390,14 +4405,15 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
           });
   // Dark value fields on a dark view (mitcad#5162, GitHub
   // mitcad/Mitcad#1695), off by default: on, the value fields a sketch
-  // shows over the view take the dark colours while the view's background
-  // is dark (SketchFieldStyle.hpp); open sketches restyle theirs at once
+  // shows over the view and its dimensions' labels (mitcad#6956) take the
+  // dark colours while the view's background is dark (SketchFieldStyle.hpp,
+  // DimensionLabelLook.hpp); open sketches restyle theirs at once
   // (darkValueFieldsChanged). No mnemonic, as Show center points.
   auto* darkFields = new QCheckBox(tr("Dark value fields on a dark view"));
   darkFields->setObjectName(QStringLiteral("darkValueFields"));
   darkFields->setChecked(sketch::darkValueFields());
-  darkFields->setToolTip(tr("Draw the value fields of sketch tools and dimensions dark while the view's "
-                            "background is dark"));
+  darkFields->setToolTip(tr("Draw sketch value fields and dimension values dark while the view's background "
+                            "is dark"));
   control(sketchForm, darkFields);
   const auto applyDarkFields = [darkFields] {
     const bool on = darkFields->isChecked();
@@ -4721,7 +4737,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     QHash<QString, int> named;
     std::vector<const CommandDef*> listed;
     for (const auto& def : m_registry.commands()) {
-      if (shortcutContextList(m_registry.shortcutContexts(def->id)).isEmpty()) {
+      if (def->withheld || shortcutContextList(m_registry.shortcutContexts(def->id)).isEmpty()) {
         continue;
       }
       listed.push_back(def.get());
@@ -4812,8 +4828,11 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   // Every open window's view takes a change at once (put back when the
   // dialog is cancelled); saved when the dialog is accepted, at once in the
   // Settings window. MITCAD_VIEWPORT_AA decides over it when set: the row
-  // shows its value, disabled. No mnemonic: no letter of its label is free
-  // on this page (only J is).
+  // shows its value, disabled. On Windows with Intel's driver the view draws
+  // without samples whatever is saved (mitcad#7299): the row shows Off,
+  // disabled, and says why. A disabled row saves nothing, so the choice saved
+  // before is kept. No mnemonic: no letter of its label is free on this page
+  // (only J is).
   auto* antialiasing = new QComboBox;
   antialiasing->setObjectName(QStringLiteral("preferencesViewportAntialiasing"));
   const ViewportAntialiasing savedAntialiasing = savedViewportAntialiasing();
@@ -4833,12 +4852,18 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   antialiasing->setItemData(1, tr("Jagged edges, the fastest drawing"), Qt::ToolTipRole);
   const QString antialiasingVariable = qEnvironmentVariable("MITCAD_VIEWPORT_AA");
   const bool antialiasingByVariable = viewportAaVariableDecides(antialiasingVariable);
-  const ViewportAntialiasing shownAntialiasing =
-      antialiasingByVariable ? viewportAntialiasingOfVariable(antialiasingVariable) : savedAntialiasing;
+  const bool antialiasingWithheld = !antialiasingByVariable && m_viewer.samplesWithheld();
+  const ViewportAntialiasing shownAntialiasing = antialiasingByVariable
+                                                     ? viewportAntialiasingOfVariable(antialiasingVariable)
+                                                 : antialiasingWithheld ? ViewportAntialiasing::Off
+                                                                        : savedAntialiasing;
   antialiasing->setCurrentIndex(std::max(0, antialiasing->findData(viewportAntialiasingId(shownAntialiasing))));
   if (antialiasingByVariable) {
     antialiasing->setEnabled(false);
     antialiasing->setToolTip(tr("Set by the environment variable %1").arg(QStringLiteral("MITCAD_VIEWPORT_AA")));
+  } else if (antialiasingWithheld) {
+    antialiasing->setEnabled(false);
+    antialiasing->setToolTip(tr("Off with Intel graphics on Windows, where smoothing can leave the window white"));
   } else {
     antialiasing->setToolTip(tr("Smooths the 3D view's edges; more samples look smoother but draw slower"));
   }
@@ -4851,7 +4876,11 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   const auto chosenAntialiasing = [antialiasing] {
     return viewportAntialiasingFromId(antialiasing->currentData().toString()).value_or(ViewportAntialiasing::Auto);
   };
-  const auto applyAntialiasing = [chosenAntialiasing] {
+  const bool antialiasingFixed = antialiasingByVariable || antialiasingWithheld;
+  const auto applyAntialiasing = [antialiasingFixed, chosenAntialiasing] {
+    if (antialiasingFixed) {
+      return; // the row shows what decides over the saved choice
+    }
     const ViewportAntialiasing chosen = chosenAntialiasing();
     if (saveViewportAntialiasing(chosen)) {
       qDebug().noquote() << QStringLiteral("Preferences: anti-aliasing %1").arg(viewportAntialiasingId(chosen));
@@ -5633,7 +5662,8 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     // The worker's devices, or the shipped one's when a picked worker does
     // not list them (mitcad#1332). The choice shown is the saved one, or
     // what was chosen while the devices were listed.
-    const auto showDevices = [renderDevice, renderDeviceNote](const render::RenderDeviceList& listed) {
+    const auto showDevices = [renderDevice, renderDeviceNote,
+                              renderer = m_viewer.glRenderer()](const render::RenderDeviceList& listed) {
       const QSignalBlocker blocker(renderDevice); // the choice stays: no change
       const QString shownChoice = renderDevice->count() > 0 ? renderDevice->currentData().toString()
                                                             : render::renderDeviceChoice();
@@ -5655,7 +5685,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
       }
       if (devices.isEmpty()) {
         renderDevice->addItem(tr("CPU"), QStringLiteral("cpu"));
-        qWarning().noquote() << QStringLiteral("Render devices not listed: %1").arg(listed.error);
+        qWarning().noquote() << QStringLiteral("Render devices not listed: %1").arg(logname::text(listed.error));
       }
       if (renderDevice->findData(shownChoice) < 0) {
         // A device of an earlier run that is not there now: kept until
@@ -5663,11 +5693,11 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
         renderDevice->addItem(tr("Not found: %1").arg(shownChoice), shownChoice);
       }
       renderDevice->setCurrentIndex(renderDevice->findData(shownChoice));
-      const QString noGpu = listed.noGpuReason();
-      renderDevice->setToolTip(noGpu.isEmpty() ? tr("Where the rendered view and Render Image render; the CPU "
+      const QString noGpu = listed.noGpuReason(renderer);
+      renderDevice->setToolTip(noGpu.isEmpty() ? tr("Where the Rendered view and Render Image render; the CPU "
                                                     "takes over when a GPU fails")
                                                : noGpu);
-      renderDeviceNote->setText(noGpu.isEmpty() ? QString() : listed.noGpuNote());
+      renderDeviceNote->setText(noGpu.isEmpty() ? QString() : listed.noGpuNote(renderer));
       // In the form that holds the note now: composePreferencePages moves
       // the row to its page (mitcad#5812), also before a list read off the
       // UI thread arrives.
@@ -5681,7 +5711,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
       }
       qDebug().noquote() << QStringLiteral("Preferences: render devices %1").arg(labels.join(QStringLiteral(", ")));
       qDebug().noquote() << QStringLiteral("Preferences: render device automatic item \"%1\"; note \"%2\"")
-                                .arg(renderDevice->itemText(0), noGpu.isEmpty() ? QString() : listed.noGpuNote());
+                                .arg(renderDevice->itemText(0), noGpu.isEmpty() ? QString() : listed.noGpuNote(renderer));
     };
     // Listed once per run: the worker is started only the first time, off
     // the UI thread (mitcad#5518: finding the GPUs loads their drivers, and
@@ -5698,7 +5728,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
         renderDevice->addItem(tr("Looking…"), savedChoice);
       }
       renderDevice->setCurrentIndex(renderDevice->findData(savedChoice));
-      renderDevice->setToolTip(tr("Where the rendered view and Render Image render; the CPU takes over when a GPU "
+      renderDevice->setToolTip(tr("Where the Rendered view and Render Image render; the CPU takes over when a GPU "
                                   "fails"));
       runBackgroundCheck(
           renderDevice, QStringLiteral("Preferences render devices"),
@@ -5727,7 +5757,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     }
     // The last item opens a file dialog; it is never the choice itself.
     renderWorker->addItem(tr("Choose a Worker…"));
-    renderWorker->setToolTip(tr("The renderer program; a worker you built runs instead of the shipped one"));
+    renderWorker->setToolTip(tr("Renders the Rendered view and Render Image: the shipped worker, or one you built"));
     const auto shown = std::make_shared<int>(renderWorker->currentIndex());
     connect(renderWorker, &QComboBox::activated, host, [host, renderWorker, shown](int index) {
       if (index != renderWorker->count() - 1) {
@@ -5757,6 +5787,16 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
       });
     });
     display->addRow(tr("Render worker:"), renderWorker);
+    // What the two settings above are for, and what they are not (mitcad#6956:
+    // the page read as if the whole 3D view waited for a CUDA GPU).
+    auto* renderUseNote = new QLabel(tr("Render device and Render worker are for the Rendered view (View › Visual "
+                                        "Style › Rendered) and Render Image. The shaded 3D view, Section Analysis "
+                                        "and sketches do not use them."));
+    renderUseNote->setObjectName(QStringLiteral("renderUseNote"));
+    renderUseNote->setWordWrap(true);
+    setRoleStyleSheet(renderUseNote, ColorRole::TextSecondary);
+    display->addRow(QString(), renderUseNote);
+    qDebug().noquote() << QStringLiteral("Preferences: render settings note \"%1\"").arg(renderUseNote->text());
     qDebug().noquote() << QStringLiteral("Preferences: render worker shown %1")
                               .arg(picked.isEmpty() ? QStringLiteral("shipped") : picked);
   }
@@ -6641,7 +6681,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     auto* swatch = new QToolButton;
     swatch->setObjectName(QStringLiteral("componentColor%1").arg(i + 1));
     swatch->setAutoRaise(true);
-    swatch->setToolTip(tr("Component color %1: click to choose another (the palette becomes Custom)").arg(i + 1));
+    swatch->setToolTip(tr("Component color %1: click to choose another; the palette becomes Custom").arg(i + 1));
     componentSwatches->push_back(swatch);
     componentColorsRow->addWidget(swatch);
   }
@@ -6904,7 +6944,9 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   classicSelection->setObjectName(QStringLiteral("classicDraftSelection"));
   classicSelection->setChecked(drawings::classicDraftSelection());
   classicSelection->setToolTip(
-      tr("In 2D drafting a click adds to the selection, Shift+click removes, Esc clears"));
+      //: %1 a modifier's name, %2 a key's name: "Shift+click removes, Esc clears".
+      tr("In 2D drafting a click adds to the selection, %1+click removes, %2 clears")
+          .arg(nativeModifierText(Qt::ShiftModifier), nativeKeyText(Qt::Key_Escape)));
   cornerDotSizeRow->addSpacing(12);
   cornerDotSizeRow->addWidget(classicSelection);
   cornerDotSizeRow->addStretch(1);
@@ -7541,7 +7583,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
       } else if (!DebugLog::instance().running()) {
         QString error;
         if (!DebugLog::instance().start(QString(), QStringLiteral("Preferences"), &error)) {
-          qWarning().noquote() << QStringLiteral("Debug log not started: %1").arg(error);
+          qWarning().noquote() << QStringLiteral("Debug log not started: %1").arg(logname::text(error));
         }
       }
     }
@@ -8615,7 +8657,7 @@ void ViewController::showShortcutOverview() {
                                         {tr("Esc"), tr("Cancel the command, step back in a sketch tool, clear the selection")},
                                         {tr("Tab"), tr("The next value box of a sketch tool")},
                                         {deleteKeys, tr("Delete the selection")},
-                                        {tr("F2"), tr("Rename in the Browser or history; Return activates")},
+                                        {tr("F2"), tr("Rename in the Browser or history; Enter activates")},
                                         {fileKeys, tr("Open, Save, Save As")},
                                         {clipboardKeys, tr("Copy and paste the selected components and bodies")}}) {
     fixedKeys.rows.append({key, what, QStringLiteral("key.%1").arg(fixedKeys.rows.size()), QString()});
@@ -8649,7 +8691,8 @@ void ViewController::showShortcutOverview() {
     it->rows.append({tr("Shift + the click that adds a constraint"),
                      tr("Replace the one constraint or dimension that blocks it"),
                      QStringLiteral("sketch.replace.click"), QString()});
-    it->rows.append({tr("Shift+Enter in a dimension's value"),
+    //: %1 a shortcut, such as Shift+Enter.
+    it->rows.append({tr("%1 in a dimension's value").arg(nativeKeyText(Qt::SHIFT | Qt::Key_Return)),
                      tr("Add the dimension, replacing the one item that blocks it"),
                      QStringLiteral("sketch.replace.enter"), QString()});
   }
@@ -8672,6 +8715,7 @@ void ViewController::showShortcutOverview() {
     }
   }
   connect(filter, &QLineEdit::textChanged, &dialog, [tree](const QString& text) {
+    QStringList found;
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
       QTreeWidgetItem* top = tree->topLevelItem(i);
       int shown = 0;
@@ -8680,8 +8724,16 @@ void ViewController::showShortcutOverview() {
         const bool match = overviewRowMatches({row->text(0), row->text(1), QString(), QString()}, text);
         row->setHidden(!match);
         shown += match ? 1 : 0;
+        if (match) {
+          found.append(QStringLiteral("%1 = %2").arg(row->text(1), row->text(0)));
+        }
       }
       top->setHidden(shown == 0);
+    }
+    // For the UI tests: a search narrow enough to read.
+    if (found.size() <= 6) {
+      qDebug().noquote() << QStringLiteral("Shortcut overview found: %1")
+                                .arg(found.isEmpty() ? QStringLiteral("none") : found.join(QStringLiteral(" | ")));
     }
   });
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
@@ -8723,7 +8775,7 @@ void ViewController::showShortcutOverview() {
     QString error;
     int pages = 0;
     if (!build::writeListPdf(path, contents.title, contents.subtitle, contents.tables, error, layout, options, &pages)) {
-      qWarning().noquote() << QStringLiteral("Shortcut overview PDF not written: %1").arg(error);
+      qWarning().noquote() << QStringLiteral("Shortcut overview PDF not written: %1").arg(logname::text(error));
       sheetWarning(&dialog, ViewController::tr("Save as PDF"), error);
       return;
     }
@@ -8745,7 +8797,7 @@ void ViewController::showShortcutOverview() {
     const int pages = build::paintListPages(printer, contents.title, contents.subtitle, contents.tables, options);
     if (pages < 0) {
       const QString error = ViewController::tr("Could not print to %1.").arg(printing::printerTarget(printer));
-      qWarning().noquote() << QStringLiteral("Shortcut overview not printed: %1").arg(error);
+      qWarning().noquote() << QStringLiteral("Shortcut overview not printed: %1").arg(logname::text(error));
       sheetWarning(&dialog, ViewController::tr("Print"), error);
       return;
     }

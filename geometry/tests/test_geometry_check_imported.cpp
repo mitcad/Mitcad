@@ -4,8 +4,9 @@
 // as an open shell (a surface body), read as the STEP import reads it.
 //
 // The file is not committed: MITCAD_OCCT_TEST_DATA lists the folders of
-// OCCT's test data (separated by ':'; `step/` of one of them holds it);
-// skipped with a message without it. Its body has one finding: the face's
+// OCCT's test data (separated by ':'; `step/` of one of them holds it).
+// Without it the test exits 77 after a message, which ctest counts as
+// skipped, not passed. Its body has one finding: the face's
 // boundary, an opening it is expected to have (its four free edges,
 // closed, 240 mm round), and nothing else. Placed twice, the second copy
 // 70.05 mm along X, the two bodies have one gap of 0.05 mm between them,
@@ -85,12 +86,7 @@ int faces_of(const TopoDS_Shape& shape) {
   return count;
 }
 
-void test_imported_surface() {
-  const std::string path = data_file();
-  if (path.empty()) {
-    std::printf("test_imported_surface: skipped (MITCAD_OCCT_TEST_DATA has no step/%s)\n", kFile);
-    return;
-  }
+void test_imported_surface(const std::string& path) {
   // The body with faces, named as the model's import names them.
   ShapePtr body;
   for (const mitcad::io::Body& read : mitcad::io::read_step(path)) {
@@ -160,7 +156,13 @@ void test_imported_surface() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(geometry_check_imported) {
-  test::guarded("test_imported_surface", test::test_imported_surface);
+  const std::string path = test::data_file();
+  if (path.empty()) {
+    std::printf("test_imported_surface: skipped (MITCAD_OCCT_TEST_DATA has no step/%s)\n",
+                test::kFile);
+    return 77;
+  }
+  test::guarded("test_imported_surface", [&path] { test::test_imported_surface(path); });
   if (test::failures == 0) {
     std::puts("test_geometry_check_imported: all checks passed");
   }

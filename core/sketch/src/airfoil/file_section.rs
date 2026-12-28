@@ -17,6 +17,9 @@
 //!   parameters; the chord, the incidence, the pivot and the place are the
 //!   placement's as for any profile. No NACA designation is read from the
 //!   file's name or shape.
+//! - **A section between two others** ([`FileSection::from_curves`],
+//!   mitcad#7196) is stored the same way, on the stations of its own curves:
+//!   a wing's panel split where one profile blends into another.
 //! - **Trailing edge.** `standard` is the file's own: a point where its two
 //!   ends are one, else the segment between them. `sharp` and `custom` move
 //!   both surfaces by a share that grows with the eighth power of the
@@ -27,8 +30,8 @@ use serde::{Deserialize, Serialize};
 
 use super::definition::{AirfoilDef, AirfoilProfile, ResolvedAirfoil, converted};
 use super::file_fit::{SPANS, area, fit, surface_knots};
-use super::section::meet;
-use super::spline::curve;
+use super::section::{MAX_CONTROL, UnitSection, meet};
+use super::spline::{clamped_knots, curve};
 use super::surfaces::{Side, SurfacePoint, Surfaces, UnitTrailingEdge};
 use crate::bspline::DEGREE;
 use crate::geometry::{Nurbs, P2, dist};
@@ -70,8 +73,12 @@ pub struct FileSection {
     /// The largest distance of a point from its curve, a share of the
     /// chord.
     deviation: f64,
-    /// Control points from the leading edge to the trailing edge, on equal
-    /// spans of the station; the lower surface has as many.
+    /// The stations the curves have their knots at, from 0 to 1; none for
+    /// equal spans, which a file's section has.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    stations: Vec<f64>,
+    /// Control points from the leading edge to the trailing edge, on the
+    /// stations; the lower surface has as many.
     upper: Vec<P2>,
     lower: Vec<P2>,
 }
@@ -84,6 +91,7 @@ struct Input {
     name: Option<String>,
     points: Option<usize>,
     deviation: Option<f64>,
+    stations: Option<Vec<f64>>,
     upper: Option<Vec<P2>>,
     lower: Option<Vec<P2>>,
 }
@@ -98,6 +106,7 @@ impl TryFrom<Input> for FileSection {
                 name,
                 points: None,
                 deviation: None,
+                stations: None,
                 upper: None,
                 lower: None,
             } => Ok(Self::read(&text)?.section.named(name)),
@@ -106,12 +115,14 @@ impl TryFrom<Input> for FileSection {
                 name,
                 points: Some(points),
                 deviation: Some(deviation),
+                stations,
                 upper: Some(upper),
                 lower: Some(lower),
             } => Ok(Self {
                 name,
                 points,
                 deviation,
+                stations: stations.unwrap_or_default(),
                 upper,
                 lower,
             }),
@@ -175,6 +186,7 @@ impl FileSection {
             name: file.name.clone(),
             points: upper.len() + lower.len() - 1,
             deviation: fitted.deviation,
+            stations: Vec::new(),
             upper: fitted.upper,
             lower: fitted.lower,
         };
@@ -191,6 +203,34 @@ impl FileSection {
             layout: airfoil.layout,
             warnings: file.warnings,
         })
+    }
+
+    /// The section with the curves of `section`, stored as they are: the one
+    /// between two profiles ([`UnitSection::between`]), which no designation
+    /// names. A wing with it is fitted on the same stations, so its curves
+    /// are these to rounding.
+    pub fn from_curves(name: Option<String>, section: &UnitSection) -> Result<Self, String> {
+        let (stations, _) = section.upper.distinct_knots();
+        let made = Self {
+            name,
+            points: 2 * stations.len() - 1,
+            deviation: section.deviation,
+            stations,
+            upper: section.upper.control.clone(),
+            lower: section.lower.control.clone(),
+        };
+        made.check()?;
+        FileSurfaces::new(&made, UnitTrailingEdge::AsDefined)?.check()?;
+        Ok(made)
+    }
+
+    /// The knots of the stored curves.
+    fn knots(&self) -> Vec<f64> {
+        if self.stations.is_empty() {
+            surface_knots(self.upper.len())
+        } else {
+            clamped_knots(&self.stations)
+        }
     }
 
     /// The airfoil's name, for showing; it is not a designation.
@@ -217,10 +257,20 @@ impl FileSection {
         self.deviation
     }
 
-    /// Whether the stored curves are ones [`FileSection::read`] makes.
+    /// Whether the stored curves are ones [`FileSection::read`] or
+    /// [`FileSection::from_curves`] makes.
     pub fn check(&self) -> Result<(), String> {
         let sizes = SPANS.map(|spans| spans + DEGREE);
-        let whole = self.upper.len() == self.lower.len() && sizes.contains(&self.upper.len());
+        let spaced = if let [first, .., last] = &self.stations[..] {
+            *first == 0.0
+                && *last == 1.0
+                && self.stations.windows(2).all(|w| w[0] < w[1])
+                && self.upper.len() == self.stations.len() + DEGREE - 1
+                && self.upper.len() <= MAX_CONTROL
+        } else {
+            self.stations.is_empty() && sizes.contains(&self.upper.len())
+        };
+        let whole = self.upper.len() == self.lower.len() && spaced;
         let round = || {
             let (up, low) = (self.upper[1], self.lower[1]);
             self.upper[0] == [0.0; 2]
@@ -360,7 +410,7 @@ pub(super) struct FileSurfaces {
 impl FileSurfaces {
     pub(super) fn new(section: &FileSection, edge: UnitTrailingEdge) -> Result<Self, String> {
         section.check()?;
-        let surface = |control: &[P2]| curve(control.to_vec(), surface_knots(control.len()));
+        let surface = |control: &[P2]| curve(control.to_vec(), section.knots());
         let (upper, lower) = (surface(&section.upper), surface(&section.lower));
         let change = match edge {
             UnitTrailingEdge::AsDefined => [[0.0; 2]; 2],

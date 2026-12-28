@@ -9,6 +9,8 @@
 //! also when it fails. Set `MITCAD_KEEP_TEST_SCRATCH=1` to keep a failed
 //! test's folder for debugging (mitcad#5025).
 
+use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -71,6 +73,12 @@ mod left_transfers;
 mod left_tasks;
 // A library got stays in the curated groups (mitcad#6930).
 mod library_groups_6930;
+// Files added to a sent report, an imported assembly's files (mitcad#7096).
+mod feedback_files;
+// Libraries and versions for a newer MitCad (mitcad#7272).
+mod library_needs_7272;
+// The piping libraries that the account may download (mitcad#7161).
+mod piping_7161;
 
 /// Where the tests' scratch folders are made: under the build folder,
 /// never /tmp.
@@ -230,7 +238,9 @@ fn ok(command: Value) -> Value {
 }
 
 /// The browser's part of a sign-in: the authorization address followed
-/// to the loopback callback.
+/// to the loopback callback. The callback's request is sent when this
+/// returns, so the sign-in's first look finds it; its answer is read on a
+/// thread of its own.
 fn browse_to(url: &str) {
     // The test's own client needs the provider the crate's client installs.
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -240,12 +250,20 @@ fn browse_to(url: &str) {
         .expect("client");
     let answer = client.get(url).send().expect("authorize");
     assert_eq!(answer.status().as_u16(), 302);
-    let location = answer.headers()["location"]
-        .to_str()
-        .expect("location")
-        .to_owned();
+    let location = answer.headers()["location"].to_str().expect("location");
+    let (host, target) = location
+        .strip_prefix("http://")
+        .and_then(|rest| rest.split_once('/'))
+        .expect("the callback's address");
+    let mut callback = TcpStream::connect(host).expect("the sign-in listens");
+    callback
+        .write_all(
+            format!("GET /{target} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n")
+                .as_bytes(),
+        )
+        .expect("the callback's request");
     std::thread::spawn(move || {
-        let _ = reqwest::blocking::get(location);
+        let _ = callback.read_to_end(&mut Vec::new());
     });
 }
 
@@ -705,24 +723,30 @@ fn locks_requests_and_take_over() {
     assert_eq!(take_over["error"]["class"], "forbidden");
 }
 
+/// Waits until the client's event stream is open and the service has its
+/// subscription to `id`, so that it hears of every change from then on.
+fn wait_for_stream(fake: &FakeService, id: &str, deadline: Instant) {
+    let connected = || {
+        ok(json!({"cmd": "events", "service": fake.address}))["connected"]
+            .as_bool()
+            .unwrap_or(false)
+    };
+    while !connected() || !fake.world().follows(id) {
+        assert!(Instant::now() < deadline, "the event stream did not open");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 #[test]
 fn live_events_tell_of_new_versions_and_locks() {
     let fake = FakeService::start(seeded());
     sign_in(&fake);
     let root = open_gearbox(&fake, "events");
     let status = ok(json!({"cmd": "status", "root": root.to_string_lossy()}));
-    let project = status["project"]["id"].clone();
+    let project = status["project"]["id"].as_str().expect("id").to_owned();
     ok(json!({"cmd": "watch", "service": fake.address, "resource_ids": [project]}));
     let deadline = Instant::now() + Duration::from_secs(10);
-    while !ok(json!({"cmd": "events", "service": fake.address}))["connected"]
-        .as_bool()
-        .unwrap_or(false)
-    {
-        assert!(Instant::now() < deadline, "the event stream did not open");
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    // The subscription reaches the service before the change.
-    std::thread::sleep(Duration::from_millis(300));
+    wait_for_stream(&fake, &project, deadline);
     let id = file_id(&fake, "housing.mitcad");
     let ben = ben(&fake);
     fake.world()
@@ -1065,7 +1089,7 @@ fn a_moved_project_takes_its_saved_history_along() {
     assert_eq!(refused["error"]["class"], "bad_request");
     assert_eq!(
         refused["error"]["message"],
-        "MitCad Cloud does not take that licence"
+        "MitCad Cloud does not take that license"
     );
 }
 

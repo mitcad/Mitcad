@@ -22,18 +22,17 @@
 #      and the view draws its pitch line; the library's 200 mm GT2 belt,
 #      6 mm wide, fits as the pulleys are (0 mm of travel). OK makes
 #      F2.b0, which keeps the check (belt_check).
-#   4. On a shaft (mitcad#578), in a design mitcad-cli makes (an 8 mm
-#      cylinder 30 high, Cylinder1, F1.b0): Pulley with Place On the
-#      cylinder's top edge: the Bore Clearance starts as the printed-fit
-#      parameter shaft_bore_clearance (0.2 mm, mitcad#623), so the note
-#      shows the bore the shaft gives as 8.2 mm; an offset of 2 mm and a
-#      typed bore clearance of 0.3 mm make it 8.3 mm; OK makes the pulley
-#      on the shaft (F2.b0).
-#   5. Belt Drive (mitcad#656), in a design with two 8 mm shafts 60 mm
-#      apart: the shafts' top edges picked as the two axes, ratio 2, GT2
-#      2 mm: the rows list the tooth counts with their belts, the least
-#      tension travel first; the first previewed as new bodies; OK makes
-#      both pulleys.
+#   4. On a shaft (mitcad#578), in a design mitcad-cli makes (two 8 mm
+#      cylinders 30 high, 60 mm apart, F1.b0 and F2.b0): Pulley with
+#      Place On the first one's top edge: the Bore Clearance starts as
+#      the printed-fit parameter shaft_bore_clearance (0.2 mm,
+#      mitcad#623), so the note shows the bore the shaft gives as 8.2 mm;
+#      an offset of 2 mm and a typed bore clearance of 0.3 mm make it 8.3
+#      mm; OK makes the pulley on the shaft (F3.b0); Undo takes it back.
+#   5. Belt Drive (mitcad#656), in the same design: the two shafts' top
+#      edges picked as the two axes, ratio 2, GT2 2 mm: the rows list the
+#      tooth counts with their belts, the least tension travel first; the
+#      first previewed as new bodies; OK makes both pulleys.
 #   6. Check Belt with a shaft in another component's occurrence
 #      (mitcad#754), in a design with an 8 mm shaft 30 high in Motor:1
 #      (F1.b0, the occurrence 80 mm along X) and a 20-tooth pulley in the
@@ -62,13 +61,6 @@ CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 WORK=$(mktemp -d /tmp/mitcad-ui-pulley.XXXXXX)
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 
-cat > "$WORK/shaft.json" << 'EOF'
-[
-  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0],
-    "diameter": 8, "height": 30, "operation": "new_body"}}
-]
-EOF
-"$CLI" run "$WORK/shaft.json" --save "$WORK/shaft.mitcad" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 cat > "$WORK/shafts.json" << 'JSON'
 [
   {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0],
@@ -97,6 +89,8 @@ cat > "$WORK/inch.json" << 'JSON'
 JSON
 "$CLI" run "$WORK/inch.json" --save "$WORK/inch.mitcad" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
+# For ui_key_ready before the Undo of step 5.
+export MITCAD_LOG_SHORTCUTS=1
 ui_start_display
 ui_start_app
 
@@ -175,9 +169,9 @@ ui_step "Cancel (Escape)"                  ui_key Escape
 
 echo "--- A pulley on a shaft (mitcad#578)"
 ui_stop_app
-ui_start_app --open "$WORK/shaft.mitcad"
+ui_start_app --open "$WORK/shafts.mitcad"
 ui_step "fit (F6)"                         ui_key F6
-ui_expect_log "Bodies shown: F1.b0" "the shaft shown"
+ui_expect_log "Bodies shown: F1.b0, F2.b0" "the shafts shown"
 ui_mark
 ui_step "Pulley"                           ui_command "Pulley"
 ui_expect_new "Command Pulley started" "the panel opened, waiting for a pick" 30
@@ -202,14 +196,14 @@ grep "^Panel Pulley note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added pulley (Toothed), GT2 2 mm, 20 teeth" "the pulley on the shaft added" 30
-ui_expect_new "(F2.b0): volume " "its body made" 30
+ui_expect_new "(F3.b0): volume " "its body made" 30
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 echo "--- 5. Belt Drive between two shafts (mitcad#656)"
-ui_stop_app
-ui_start_app --open "$WORK/shafts.mitcad"
-ui_step "fit (F6)"                         ui_key F6
-ui_expect_log "Bodies shown: F1.b0, F2.b0" "the shafts shown"
+ui_key_ready
+ui_mark
+ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
+ui_expect_new "Undo: Add Pulley1" "the pulley on the shaft taken back" 30
 ui_mark
 ui_step "Belt Drive"                       ui_command "Belt Drive"
 ui_expect_new "Command Belt Drive started" "the panel opened" 30

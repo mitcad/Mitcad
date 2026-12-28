@@ -18,7 +18,9 @@
 # - above: a box above the view, its place negative: the same upwards;
 # - long notch: a notch of 120 px: the count follows the notch measured;
 # - inside: a box in the view is clicked at once, without the wheel;
-# - short panel: a panel without a scroll bar: no wheel.
+# - short panel: a panel without a scroll bar: no wheel;
+# - card row: a row of Place Component's options ("Placing options ..."),
+#   which names no panel, is wheeled in the panel logged last (mitcad#7356).
 #
 # Usage: tools/check-ui-panel-reveal.sh [DIR]
 #   its scratch files in DIR, overwritten by each run (default
@@ -119,6 +121,8 @@ run above 60 500 840 "$SCROLLS" "wheel 4 x1 at 1351,486" "wheel 4 x9 at 1351,486
 run "long notch" 120 1451 0 "$SCROLLS" "wheel 5 x1 at 1351,486" "wheel 5 x6 at 1351,486" "click 1 at 1276,661"
 run inside 60 600 0 "$SCROLLS" "click 1 at 1276,650"
 run "short panel" 60 670 0 "0" "click 1 at 1276,720"
+BOX="Placing options articles"
+run "card row" 60 700 0 "$SCROLLS" "wheel 5 x1 at 1351,486" "click 1 at 1276,690"
 
 if [ "$failures" != 0 ]; then
   echo "$failures check(s) failed"

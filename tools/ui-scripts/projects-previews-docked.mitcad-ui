@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# mitcad#7411: Show Previews in the Docked layout, still on from the
+# Floating one: in the dock, and in the dock floated as a window of its own
+# (the report's panel on another screen).
+wait-idle
+expect-ever '^Projects panel: previews on \(remembered\)$' 30
+expect-ever '^Projects text Shop/plate\.mitcad: "plate" [^;]*, preview; tooltip: ' 30
+expect-ever '^Projects text Shop/base\.mitcad: "base" [^;]*, no preview; tooltip: ' 30
+mark
+dock-float projectsDock 80 80 420 360
+expect-dock-float projectsDock 80 80 420 360
+wait-log '^Projects row Shop/plate\.mitcad at ' 10
+expect-no-log '^Projects text Shop/plate\.mitcad: "plate" [^;]*, no preview; tooltip: '
+expect-never 'TestDriver: FAIL'

@@ -51,5 +51,7 @@ nearest_handle() {
 }
 
 nearest_handle "Floating" --chrome=floating
-nearest_handle "Docked" --chrome=docked
+if ui_layout_part docked; then
+  nearest_handle "Docked" --chrome=docked
+fi
 ui_finish 'UI Fillet and Chamfer handles nearest the double-click'

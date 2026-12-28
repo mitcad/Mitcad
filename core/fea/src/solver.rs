@@ -8,10 +8,12 @@
 //!   a symbolic analysis gives the factor's pattern and so its exact size
 //!   before any number of it is computed, and the numeric factorisation
 //!   runs column by column or by supernodes (dense blocks), whichever faer
-//!   finds cheaper for the pattern. Factorised once, it solves every load
-//!   case of a study. It does not pivot: the stiffness is positive
-//!   definite, and a shifted matrix of an eigen analysis keeps the pivots'
-//!   signs that the Sturm sequence check counts.
+//!   finds cheaper for the pattern; a large one shares its supernodes among
+//!   the machine's cores (`supernodes.rs`, mitcad#7082), and so do the solves
+//!   with its factor (mitcad#7084). Factorised once, it solves every load
+//!   case of a study. It does not pivot: the stiffness is
+//!   positive definite, and a shifted matrix of an eigen analysis keeps the
+//!   pivots' signs that the Sturm sequence check counts.
 //! - **Iterative:** conjugate gradients preconditioned by one V-cycle of
 //!   our own smoothed aggregation algebraic multigrid ([`crate::amg`],
 //!   mitcad#3283; it replaced the diagonal preconditioner), with the
@@ -22,16 +24,18 @@
 //!   GPU in mixed precision, to the same tolerance.
 //!
 //! The iterative solver checks the cancel flag in every iteration; the
-//! direct one before and after its factorisation and each solve (faer's
-//! factorisation, once started, runs to its end).
+//! direct one before and after its factorisation and each solve, and a
+//! factorisation on several cores between its supernodes (faer's own, of a
+//! smaller matrix, runs to its end once started).
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use faer::dyn_stack::{MemBuffer, MemStack, StackReq};
 use faer::linalg::cholesky::ldlt::factor::{LdltError, LdltRegularization};
 use faer::perm::PermRef;
 use faer::sparse::linalg::amd;
-use faer::sparse::linalg::cholesky::supernodal::SupernodalLdltRef;
+use faer::sparse::linalg::cholesky::supernodal::{SupernodalLdltRef, SymbolicSupernodalCholesky};
 use faer::sparse::linalg::cholesky::{
     CholeskySymbolicParams, LdltRef, SymbolicCholesky, SymbolicCholeskyRaw, SymmetricOrdering,
     factorize_symbolic_cholesky,
@@ -40,10 +44,18 @@ use faer::sparse::{SparseColMatRef, SymbolicSparseColMatRef};
 use faer::{Conj, MatMut, Par, Side, Spec};
 
 use crate::amg::{Amg, NearNullSpace};
-use crate::compute::{self, ComputeChoice, InnerSolver, Precision};
+use crate::compute::{self, ComputeChoice, InnerSolver, Precision, Rough};
 use crate::control::{Control, Stage};
 use crate::error::FeaError;
+use crate::parallel;
 use crate::sparse::CsrMatrix;
+use crate::supernodes::Sharing;
+
+/// The multiplications from which a factorisation by supernodes is shared
+/// among the cores (mitcad#7082): some tenths of a second on one. It depends
+/// on the matrix alone, so a model's results do not change with the
+/// computer's cores.
+const SHARED_WORK: f64 = 1e9;
 
 /// Which solver to use.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -104,6 +116,25 @@ pub enum Method {
     Iterative,
 }
 
+/// How exactly the iterative solver solves one right-hand side: to the
+/// relative residual `tolerance`, or before it to a solution as `rough` as
+/// that, where its backend can tell one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Aim {
+    pub(crate) tolerance: f64,
+    pub(crate) rough: Rough,
+}
+
+impl Aim {
+    /// To the relative residual `tolerance`.
+    pub(crate) fn to(tolerance: f64) -> Self {
+        Self {
+            tolerance,
+            rough: Rough::default(),
+        }
+    }
+}
+
 /// A system ready to solve right-hand sides.
 pub enum Prepared {
     /// Factorised.
@@ -130,6 +161,15 @@ impl Prepared {
         }
     }
 
+    /// The GPU whose memory did not hold the system, so that the CPU solves
+    /// it in its place (mitcad#7295); none otherwise.
+    pub fn gpu_full(&self) -> Option<String> {
+        match self {
+            Prepared::Direct(_) => None,
+            Prepared::Iterative(pcg) => pcg.gpu_full().map(str::to_owned),
+        }
+    }
+
     /// The bytes the solver holds.
     pub fn memory(&self) -> u64 {
         match self {
@@ -144,6 +184,20 @@ impl Prepared {
         match self {
             Prepared::Direct(ldlt) => Ok((ldlt.solve(b, control)?, 0)),
             Prepared::Iterative(pcg) => pcg.solve(b, control),
+        }
+    }
+
+    /// [`Self::solve`], the iterative solver only as exactly as `aim` says
+    /// instead of its settings (mitcad#7338).
+    pub(crate) fn solve_to(
+        &self,
+        b: &[f64],
+        aim: Aim,
+        control: &Control,
+    ) -> Result<(Vec<f64>, usize), FeaError> {
+        match self {
+            Prepared::Direct(_) => self.solve(b, control),
+            Prepared::Iterative(pcg) => pcg.solve_roughly(b, aim, control),
         }
     }
 }
@@ -329,11 +383,19 @@ pub struct SymbolicLdlt {
     /// The workspaces of the numeric factorisation and of a solve.
     factor_scratch: StackReq,
     solve_scratch: StackReq,
+    /// How a large factorisation is shared among the cores.
+    sharing: Option<Sharing>,
 }
 
 impl SymbolicLdlt {
     /// Analyses the pattern of `a` (its values are not read).
     pub fn analyse(a: &CsrMatrix) -> Result<Self, FeaError> {
+        Self::analyse_shared_from(a, SHARED_WORK)
+    }
+
+    /// [`Self::analyse`], the factorisation shared among the cores from
+    /// `least` multiplications on.
+    fn analyse_shared_from(a: &CsrMatrix, least: f64) -> Result<Self, FeaError> {
         let n = a.n;
         let mut col_ptr = Vec::with_capacity(n + 1);
         let mut row_idx = Vec::with_capacity(a.nnz() / 2 + n);
@@ -371,7 +433,7 @@ impl SymbolicLdlt {
         let factor_scratch =
             symbolic.factorize_numeric_ldlt_scratch::<f64>(Par::Seq, Spec::default());
         let solve_scratch = symbolic.solve_in_place_scratch::<f64>(1, Par::Seq);
-        Ok(Self {
+        let mut analysed = Self {
             n,
             nnz: a.nnz(),
             col_ptr,
@@ -381,7 +443,15 @@ impl SymbolicLdlt {
             symbolic,
             factor_scratch,
             solve_scratch,
-        })
+            sharing: None,
+        };
+        if let SymbolicCholeskyRaw::Supernodal(raw) = analysed.symbolic.raw()
+            && analysed.factor_work() >= least
+        {
+            analysed.sharing =
+                Sharing::of(raw, &analysed.col_ptr, &analysed.row_idx, &analysed.order);
+        }
+        Ok(analysed)
     }
 
     /// Whether `a` has the analysed pattern's size (the callers factorise
@@ -421,7 +491,10 @@ impl SymbolicLdlt {
     /// The bytes the direct solver needs: the factor's values, its
     /// structure (row indices, the supernodes, the ordering), the lower
     /// triangle handed to the factorisation, and the workspaces of the
-    /// factorisation and of a solve.
+    /// factorisation and of a solve. A shared factorisation keeps the
+    /// entries' places instead of that triangle, and its panels take about
+    /// what the permuted copy in the workspace counted here does; its solves
+    /// have places and vectors of their own.
     pub fn factor_memory(&self) -> u64 {
         let words = |count: usize| count as u64 * 8;
         let structure = match self.symbolic.raw() {
@@ -438,6 +511,7 @@ impl SymbolicLdlt {
             + words(self.order.len() + self.n)
             + self.factor_scratch.size_bytes() as u64
             + self.solve_scratch.size_bytes() as u64
+            + self.sharing.as_ref().map_or(0, Sharing::solve_memory)
     }
 
     /// The pivots (D) of a factor's values, in elimination order.
@@ -603,10 +677,18 @@ impl SparseLdlt {
             "a sparse factorisation of a matrix of another pattern than the analysed one"
         );
         control.check()?;
+        let since = Instant::now();
         let n = symbolic.n;
-        let lower: Vec<f64> = symbolic.source.iter().map(|&entry| a.vals[entry]).collect();
         let mut values = vec![0.0; symbolic.factor_entries()];
-        let failed = {
+        let failed = if let (Some(sharing), SymbolicCholeskyRaw::Supernodal(raw)) =
+            (&symbolic.sharing, symbolic.symbolic.raw())
+        {
+            let stop = control.cancel_flag();
+            parallel::in_pool_of(sharing.threads(), || {
+                sharing.factor(raw, &symbolic.source, &a.vals, &mut values, stop)
+            })
+        } else {
+            let lower: Vec<f64> = symbolic.source.iter().map(|&entry| a.vals[entry]).collect();
             let mut workspace =
                 MemBuffer::try_new(symbolic.factor_scratch).map_err(|_| no_memory())?;
             let matrix = SparseColMatRef::new(
@@ -634,7 +716,9 @@ impl SparseLdlt {
                 Err(LdltError::ZeroPivot { index }) => Some(index),
             }
         };
-        drop(lower);
+        if let Some(times) = control.direct_times() {
+            times.factorised(since.elapsed());
+        }
         control.check()?;
         // The pivots before the one the factorisation stopped at are
         // final; the first that is zero within rounding (relative to the
@@ -671,12 +755,6 @@ impl SparseLdlt {
         self.symbolic.factor_memory()
     }
 
-    /// The analysis it was factorised by.
-    #[cfg(test)]
-    pub(crate) fn symbolic(&self) -> &Arc<SymbolicLdlt> {
-        &self.symbolic
-    }
-
     /// Solves `A x = b`.
     pub fn solve(&self, b: &[f64], control: &Control) -> Result<Vec<f64>, FeaError> {
         let mut x = b.to_vec();
@@ -693,6 +771,24 @@ impl SparseLdlt {
         control: &Control,
     ) -> Result<(), FeaError> {
         control.check()?;
+        let since = Instant::now();
+        let symbolic = &self.symbolic;
+        if let (Some(sharing), SymbolicCholeskyRaw::Supernodal(raw)) =
+            (&symbolic.sharing, symbolic.symbolic.raw())
+        {
+            let threads = sharing.solve_threads(raw, columns);
+            self.solve_shared(sharing, raw, threads, x, columns);
+        } else {
+            self.solve_alone(x, columns)?;
+        }
+        if let Some(times) = control.direct_times() {
+            times.solved(columns, since.elapsed());
+        }
+        control.check()
+    }
+
+    /// [`Self::solve_columns`] by the library, on the calling thread.
+    fn solve_alone(&self, x: &mut [f64], columns: usize) -> Result<(), FeaError> {
         let symbolic = &self.symbolic;
         let scratch = if columns == 1 {
             symbolic.solve_scratch
@@ -708,7 +804,31 @@ impl SparseLdlt {
             Par::Seq,
             MemStack::new(&mut workspace),
         );
-        control.check()
+        Ok(())
+    }
+
+    /// [`Self::solve_columns`] shared among so many threads.
+    fn solve_shared(
+        &self,
+        sharing: &Sharing,
+        raw: &SymbolicSupernodalCholesky<usize>,
+        threads: usize,
+        x: &mut [f64],
+        columns: usize,
+    ) {
+        let (n, order) = (self.symbolic.n, &self.symbolic.order);
+        let mut ordered = Vec::with_capacity(x.len());
+        for column in x.chunks_exact(n) {
+            ordered.extend(order.iter().map(|&old| column[old]));
+        }
+        parallel::in_pool_of(threads, || {
+            sharing.solve(raw, &self.values, &mut ordered, columns);
+        });
+        for (column, solved) in x.chunks_exact_mut(n).zip(ordered.chunks_exact(n)) {
+            for (&old, value) in order.iter().zip(solved) {
+                column[old] = *value;
+            }
+        }
     }
 }
 
@@ -722,6 +842,7 @@ pub struct AmgPcg {
     inner: Box<dyn InnerSolver>,
     precision: Precision,
     device: String,
+    gpu_full: Option<String>,
     tolerance: f64,
     max_iterations: usize,
 }
@@ -739,15 +860,15 @@ impl AmgPcg {
         let n = a.n;
         let amg = Arc::new(Amg::new(a, near, control)?);
         let max_iterations = settings.max_iterations.unwrap_or((10 * n).max(1000));
-        let (inner, precision, device) =
-            compute::prepare(n, settings.compute, control, |backend| {
-                backend.sparse(&amg, control)
-            })?;
+        let chosen = compute::prepare(n, settings.compute, control, |backend| {
+            backend.sparse(&amg, control)
+        })?;
         Ok(Self {
             amg,
-            inner,
-            precision,
-            device,
+            inner: chosen.inner,
+            precision: chosen.precision,
+            device: chosen.device,
+            gpu_full: chosen.gpu_full,
             tolerance: settings.tolerance,
             max_iterations,
         })
@@ -761,6 +882,12 @@ impl AmgPcg {
     /// The device that iterates: `CPU`, or the GPU's name.
     pub fn device(&self) -> &str {
         &self.device
+    }
+
+    /// The GPU whose memory did not hold the system, so that the CPU
+    /// iterates in its place; none otherwise.
+    pub fn gpu_full(&self) -> Option<&str> {
+        self.gpu_full.as_deref()
     }
 
     /// The precision of its iterations.
@@ -781,6 +908,41 @@ impl AmgPcg {
         start: Option<&[f64]>,
         control: &Control,
     ) -> Result<(Vec<f64>, usize), FeaError> {
+        self.solve_to(b, start, self.tolerance, control)
+    }
+
+    /// Solves `A x = b` as exactly as `aim` says. The GPU's inner solves are
+    /// steps of an outer method, which goes on to the tolerance.
+    fn solve_roughly(
+        &self,
+        b: &[f64],
+        aim: Aim,
+        control: &Control,
+    ) -> Result<(Vec<f64>, usize), FeaError> {
+        if aim.rough == Rough::default() || self.precision == Precision::Single {
+            return self.solve_to(b, None, aim.tolerance, control);
+        }
+        let most = self.max_iterations;
+        let solved = self
+            .inner
+            .solve_roughly(b, aim.tolerance, aim.rough, most, control)?;
+        if !solved.reached {
+            return Err(FeaError::NotConverged {
+                iterations: solved.iterations,
+                residual: solved.residual,
+            });
+        }
+        Ok((solved.x, solved.iterations))
+    }
+
+    /// [`Self::solve_from`] to the relative residual `tolerance`.
+    fn solve_to(
+        &self,
+        b: &[f64],
+        start: Option<&[f64]>,
+        tolerance: f64,
+        control: &Control,
+    ) -> Result<(Vec<f64>, usize), FeaError> {
         let a = self.amg.matrix();
         compute::solve(
             &|x, y| a.mul(x, y),
@@ -788,7 +950,7 @@ impl AmgPcg {
             start,
             self.inner.as_ref(),
             self.precision,
-            self.tolerance,
+            tolerance,
             self.max_iterations,
             control,
         )
@@ -955,6 +1117,7 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::control::DirectTimes;
 
     /// A `k` by `k` by `k` grid of nodes of three components, each coupled
     /// to itself and its six neighbours, the first node's first component
@@ -1038,6 +1201,204 @@ mod tests {
         for (x, wanted) in x.iter().zip(&wanted) {
             assert!((x - wanted).abs() < 1e-10, "{x} for {wanted}");
         }
+    }
+
+    /// The factor's values of `a` by its shared factorisation on so many
+    /// threads, and the pivot it failed at.
+    fn shared(
+        a: &CsrMatrix,
+        symbolic: &SymbolicLdlt,
+        threads: usize,
+        control: &Control,
+    ) -> (Vec<f64>, Option<usize>) {
+        let (Some(sharing), SymbolicCholeskyRaw::Supernodal(raw)) =
+            (&symbolic.sharing, symbolic.symbolic.raw())
+        else {
+            panic!("the factorisation is not shared");
+        };
+        let mut values = vec![0.0; symbolic.factor_entries()];
+        let stop = control.cancel_flag();
+        let failed = parallel::in_pool_of(threads, || {
+            sharing.factor(raw, &symbolic.source, &a.vals, &mut values, stop)
+        });
+        (values, failed)
+    }
+
+    /// mitcad#7082: a factorisation shared among the cores gives the
+    /// library's factor, the same to the bit on any number of threads.
+    #[test]
+    fn a_shared_factorisation_is_the_librarys_on_any_number_of_threads() {
+        let mut a = elastic_grid(12);
+        let alone = Arc::new(SymbolicLdlt::analyse_shared_from(&a, f64::INFINITY).expect("alone"));
+        let among = Arc::new(SymbolicLdlt::analyse_shared_from(&a, 0.0).expect("shared"));
+        assert!(alone.sharing.is_none());
+        let (Some(sharing), SymbolicCholeskyRaw::Supernodal(raw)) =
+            (&among.sharing, among.symbolic.raw())
+        else {
+            panic!("the factorisation is not shared");
+        };
+        // Branches side by side, and a supernode of several panels above.
+        let (branches, widest) = sharing.shape(raw);
+        assert!(
+            branches > 1 && widest > 64,
+            "{branches} branches, {widest} columns"
+        );
+
+        let control = Control::none();
+        let name = |k: usize| (k, 0);
+        let wanted: Vec<f64> = (0..a.n).map(|k| (k as f64 * 0.3).sin()).collect();
+        // Every third unknown with a negative diagonal.
+        let signed = |row: usize| if row.is_multiple_of(3) { -30.0 } else { 30.0 };
+        type Diagonal<'a> = &'a dyn Fn(usize) -> f64;
+        // Positive definite; shifted past its lowest eigenvalues; and
+        // indefinite. The others of a row add up to 20 at most: with 30 on
+        // the diagonal every pivot keeps its sign and its size in any order,
+        // so the factor's values can be compared one by one. A shifted matrix
+        // may have a pivot near zero, which magnifies the rounding of the
+        // values after it (no pivoting): there the factor is judged by what
+        // it solves.
+        let cases: [(Diagonal<'_>, bool, Option<usize>); 3] = [
+            (&|_| 30.0, true, Some(0)),
+            (&|_| 15.0, false, None),
+            (&signed, true, Some(a.n.div_ceil(3))),
+        ];
+        for (diagonal, by_value, known) in cases {
+            for row in 0..a.n {
+                let entry = a.row_start[row] + a.place(row, row);
+                a.vals[entry] = diagonal(row);
+            }
+            let (library, negative) =
+                SparseLdlt::factor_indefinite(&a, Arc::clone(&alone), &control, &name)
+                    .expect("factorised alone");
+            let (ours, ours_negative) =
+                SparseLdlt::factor_indefinite(&a, Arc::clone(&among), &control, &name)
+                    .expect("factorised shared");
+            assert_eq!(negative, ours_negative);
+            match known {
+                Some(known) => assert_eq!(negative, known),
+                None => assert!(negative > 0, "no negative pivot"),
+            }
+            if by_value {
+                let largest = library.values.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+                for (ours, library) in ours.values.iter().zip(&library.values) {
+                    assert!(
+                        (ours - library).abs() < 1e-11 * largest,
+                        "{ours} for {library}"
+                    );
+                }
+            }
+            let mut b = vec![0.0; a.n];
+            a.mul(&wanted, &mut b);
+            let x = ours.solve(&b, &control).expect("solves");
+            let mut left = vec![0.0; a.n];
+            a.mul(&x, &mut left);
+            for (left, b) in left.iter_mut().zip(&b) {
+                *left -= b;
+            }
+            let share = (dot(&left, &left) / dot(&b, &b)).sqrt();
+            let most = if by_value { 1e-12 } else { 1e-6 };
+            assert!(share < most, "{share} of the right-hand side is left");
+            for threads in [1, 2, 3, 8] {
+                let (values, failed) = shared(&a, &among, threads, &control);
+                assert_eq!(failed, None);
+                assert!(values == ours.values, "other values on {threads} threads");
+            }
+        }
+
+        // Unknowns nothing holds: the first in the order is named.
+        for free in [100, 2000, 4000] {
+            for row in 0..a.n {
+                for entry in a.row_start[row]..a.row_start[row + 1] {
+                    if row == free || a.cols[entry] == free {
+                        a.vals[entry] = 0.0;
+                    }
+                }
+            }
+        }
+        let refused = |symbolic: &Arc<SymbolicLdlt>| match SparseLdlt::factor_indefinite(
+            &a,
+            Arc::clone(symbolic),
+            &control,
+            &name,
+        ) {
+            Err(FeaError::Singular { node, .. }) => node,
+            _ => panic!("a free unknown was not refused"),
+        };
+        let node = refused(&among);
+        assert!([100, 2000, 4000].contains(&node), "unknown {node}");
+        assert_eq!(node, refused(&alone));
+        let (_, failed) = shared(&a, &among, 1, &control);
+        for threads in [2, 8] {
+            assert_eq!(shared(&a, &among, threads, &control).1, failed);
+        }
+
+        // Cancelled, it stops before the last supernode.
+        let flag = std::sync::atomic::AtomicBool::new(true);
+        let (values, failed) = shared(&a, &among, 2, &Control::none().with_cancel(&flag));
+        assert_eq!(failed, None);
+        let last = among.order[a.n - 1];
+        assert_eq!(among.pivots(&values)[a.n - 1], a.get(last, last));
+    }
+
+    /// mitcad#7084: a solve shared among the cores gives the library's
+    /// solution, the same to the bit on any number of threads, of one
+    /// right-hand side and of several together.
+    #[test]
+    fn a_shared_solve_is_the_librarys_on_any_number_of_threads() {
+        let mut a = elastic_grid(12);
+        let symbolic = Arc::new(SymbolicLdlt::analyse_shared_from(&a, 0.0).expect("shared"));
+        let (Some(sharing), SymbolicCholeskyRaw::Supernodal(raw)) =
+            (&symbolic.sharing, symbolic.symbolic.raw())
+        else {
+            panic!("the factorisation is not shared");
+        };
+        let (branches, widest) = sharing.shape(raw);
+        assert!(
+            branches > 1 && widest > 64,
+            "{branches} branches, {widest} columns"
+        );
+        let times = DirectTimes::default();
+        let control = Control::none().with_direct_times(&times).quiet();
+        // Positive definite, then with every third pivot negative. The others
+        // of a row add up to 20 at most, so that no pivot is near zero, which
+        // would magnify the two solves' rounding.
+        for third in [30.0, -30.0] {
+            for row in 0..a.n {
+                let entry = a.row_start[row] + a.place(row, row);
+                a.vals[entry] = if row.is_multiple_of(3) { third } else { 30.0 };
+            }
+            let (ldlt, negative) =
+                SparseLdlt::factor_indefinite(&a, Arc::clone(&symbolic), &control, &|k| (k, 0))
+                    .expect("factorised");
+            assert_eq!(negative > 0, third < 0.0, "{negative} negative pivots");
+            for sides in [1, 5] {
+                let given: Vec<f64> = (0..a.n * sides).map(|k| (k as f64 * 0.3).sin()).collect();
+                let mut library = given.clone();
+                ldlt.solve_alone(&mut library, sides).expect("solves");
+                let on = |threads: usize| {
+                    let mut x = given.clone();
+                    ldlt.solve_shared(sharing, raw, threads, &mut x, sides);
+                    x
+                };
+                let one = on(1);
+                let largest = library.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+                for (ours, library) in one.iter().zip(&library) {
+                    assert!(
+                        (ours - library).abs() < 1e-9 * largest,
+                        "{ours} for {library}"
+                    );
+                }
+                for threads in [2, 3, 8] {
+                    assert!(on(threads) == one, "another solution on {threads} threads");
+                }
+                // The solver takes this way by itself.
+                let mut x = given.clone();
+                ldlt.solve_columns(&mut x, sides, &control).expect("solves");
+                assert!(x == one, "another solution");
+            }
+        }
+        assert_eq!(times.factorisations().0, 2);
+        assert_eq!(times.solves().0, 2 * (1 + 5));
     }
 
     #[test]

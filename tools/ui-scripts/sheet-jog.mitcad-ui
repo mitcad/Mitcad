@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: MIT
+# Jog, a step in a sheet (mitcad#7240; app/command-notes/jog.md), the shared
+# input script of tools/ui-sheet-jog-test.sh (Linux),
+# tools/ui-windows-sheet-jog-test.ps1 (Windows) and
+# tools/ui-macos-sheet-jog-test.sh (macOS), in the Floating and the Docked
+# layout, on sheet-jog.json saved as sheet-jog.mitcad in the work folder: the
+# 100 x 40 x 2 sheet F3.b0 with the line F4/c1 across it at x = 50 (radius 3,
+# K-factor 0.4: the bends alone rise 8, a step of 8 long starts
+# 3.8 pi / 4 = 2.9845 before the line). ASCII only: the Windows runner copies
+# it as ASCII.
+#   1. Sheet Parts > Jog: the face and the line picked, the step previews
+#      with its Offset 10 and Angle 90 as dimensions in the view.
+#   2. Measured changed to Inside and Overall: the figure under it changes,
+#      in the light and the dark colours.
+#   3. An Offset of 5 is refused with the least that fits; Use 8 mm sets it.
+#   4. The Offset's arrow dragged: the panel takes its value. Offset 10, OK:
+#      80 (100 - 8 + 2) + 320 pi = 8525.309649 mm3.
+#   5. The step edited from the timeline to Offset 15: 8925.309649 mm3.
+expect-ever 'View area' 600
+wait-idle 600
+# High enough for the panel to show its figure in the pictures.
+window-resize 1280 990
+wait-idle 30
+color-scheme light
+command view.fit
+wait-idle 30
+
+# --- 1. The face, the line and the step.
+mark
+command sheet.jog
+wait-log '^Command Jog started' 30
+wait-log '^Pick places:' 30
+wait-log '^Panel Jog figure figure: outside: Offset$' 30
+wait-idle 30
+expect-no-log '^Panel Jog action least_offset_note[.]0 at '
+mark
+click-pick 'face F3[.]b0/F3:sheet_(front|back)[(]0[)] at '
+wait-log '^Jog Face: 1 face' 30
+wait-log '^Sketch entity F4/c1 at ' 30
+wait-idle 30
+mark
+click-logged '^Sketch entity F4/c1 at '
+wait-log '^Jog Bend Line: 1 sketch curve ' 30
+wait-log '^Preview Jog: ok' 60
+wait-log '^Value box Jog offset at [0-9]+,[0-9]+: 10 mm$' 30
+wait-log '^Value box Jog angle at [0-9]+,[0-9]+: 90' 30
+wait-idle 30
+capture x '^Handle world Jog offset: origin ([-0-9.]+),'
+expect-near ${x} 55.015487 0 0.001
+capture x '^Handle world Jog angle: center ([-0-9.]+),'
+expect-near ${x} 47.015487 0 0.001
+expect-widget-theme note_figure light
+screenshot-widget note_figure '${MITCAD_TEST_WORK}/sheet-jog-outside-light.png'
+screenshot '${MITCAD_TEST_WORK}/sheet-jog-preview-light.png'
+
+# --- 2. The offset measured between other surfaces.
+mark
+qt-choice input_measure 'Inside'
+wait-log '^Panel Jog figure figure: inside: Offset$' 30
+wait-log '^Preview Jog: ok' 60
+wait-idle 30
+screenshot-widget note_figure '${MITCAD_TEST_WORK}/sheet-jog-inside-light.png'
+color-scheme dark
+wait-idle 30
+expect-widget-theme note_figure dark
+screenshot-widget note_figure '${MITCAD_TEST_WORK}/sheet-jog-inside-dark.png'
+screenshot '${MITCAD_TEST_WORK}/sheet-jog-preview-dark.png'
+mark
+qt-choice input_measure 'Overall'
+wait-log '^Panel Jog figure figure: overall: Offset$' 30
+wait-log '^Preview Jog: ok' 60
+wait-idle 30
+screenshot-widget note_figure '${MITCAD_TEST_WORK}/sheet-jog-overall-dark.png'
+mark
+qt-choice input_measure 'Outside'
+wait-log '^Panel Jog figure figure: outside: Offset$' 30
+wait-idle 30
+color-scheme light
+wait-idle 30
+
+# --- 3. Too small an offset, and its offer.
+mark
+type-in '^Panel Jog input offset at ' '5 mm'
+wait-log '^Panel Jog error: .*the least that fits is 8 mm' 60
+wait-log '^Panel Jog action least_offset_note[.]0 at ' 30
+wait-idle 30
+expect-never '^Panel Jog error: .*(F[0-9]|c1)'
+screenshot '${MITCAD_TEST_WORK}/sheet-jog-too-small-light.png'
+mark
+click-logged '^Panel Jog action least_offset_note[.]0 at '
+wait-log '^Jog: the least offset 8 mm taken$' 30
+wait-log '^Preview Jog: ok' 60
+wait-idle 30
+expect-input-text offset '^8 mm$'
+wait-log '^Value box Jog offset at [0-9]+,[0-9]+: 8 mm$' 30
+
+# --- 4. The offset's arrow, and OK.
+mark
+type-in '^Panel Jog input offset at ' '20 mm'
+wait-log '^Preview Jog: ok' 60
+wait-log '^Value box Jog offset at [0-9]+,[0-9]+: 20 mm$' 30
+wait-idle 30
+expect-no-log '^Panel Jog action least_offset_note[.]0 at '
+mark
+drag-from '^Manipulator Jog offset at ' 0 15
+wait-log '^Manipulator Jog offset dragged to [0-9]' 30
+capture dragged '^Manipulator Jog offset dragged to ([0-9.]+)$'
+wait-idle 30
+capture shown '^Value box Jog offset at [0-9]+,[0-9]+: ([0-9.]+) mm$'
+expect-near ${shown} ${dragged} 0 0.05
+expect-less 0.5 ${dragged}
+mark
+type-in '^Panel Jog input offset at ' '10 mm'
+wait-log '^Preview Jog: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added jog, offset 10 mm [(]outside[)], angle 90 deg, left side fixed$' 60
+wait-log '^Added Jog as F5$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-bodies 1 8525.309649
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.measure' '^outside$'
+screenshot '${MITCAD_TEST_WORK}/sheet-jog-result-light.png'
+color-scheme dark
+wait-idle 30
+screenshot '${MITCAD_TEST_WORK}/sheet-jog-result-dark.png'
+color-scheme light
+wait-idle 30
+
+# --- 5. Edited from the timeline.
+mark
+dblclick-logged '^Timeline SheetJog1 at '
+wait-log '^Editing F5 with Jog$' 30
+wait-log '^Jog Bend Line: 1 sketch curve ' 30
+wait-log '^Preview Jog: ok' 60
+wait-idle 30
+expect-input-text offset '^10 mm$'
+expect-input-text angle '^90 deg$'
+mark
+type-in '^Panel Jog input offset at ' '15 mm'
+wait-log '^Preview Jog: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F5' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-bodies 1 8925.309649
+expect-never 'Recompute failed|TestDriver: FAIL'
+quit

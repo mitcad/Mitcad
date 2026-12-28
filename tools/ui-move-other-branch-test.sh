@@ -10,10 +10,10 @@
 # design mitcad-cli makes from tools/ui-scripts/move-other-branch.json.
 # With Cradle active, Pin:1 picked by its Browser row under a turned
 # Holder used twice moves in Holder, its parent, along the turned Holder's
-# X, in the preview as on OK; Cradle stays active and in place; one undo
-# puts it back; Pin beside Cradle (two parents) is refused in words; the
-# move made again and edited from the timeline opens in Holder and changes
-# to 25 mm.
+# X, in the preview as on OK; Cradle stays active and in place; the move
+# edited from the timeline opens in Holder and changes to 25 mm; one undo
+# gives the 40 mm back, a second one the place before; Pin beside Cradle
+# (two parents) is refused in words.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-move-other-branch-test.sh

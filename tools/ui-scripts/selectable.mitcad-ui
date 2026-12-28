@@ -32,8 +32,32 @@ wait-idle
 command view.fit
 wait-idle
 sleep 300
-expect-ever '^Browser Root/Bodies/Tower at ' 30
-expect-ever '^Browser Root/Sketches/Upper at '
+# The Browser folded by Collapse All, then the folders the steps use
+# opened: the Docked pass is a start of its own (ui-selectable-docked,
+# mitcad#5991), whose first window opens the Browser folded, as its rows
+# do not fit; the Floating start opens it unfolded.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser Root/Bodies/Tower at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/Sketches at '
+wait-log '^Browser Root/Sketches/Upper at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/Peg:1 at '
+wait-log '^Browser arrow Root/Peg:1/Bodies at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/Peg:1/Bodies at '
+wait-log '^Browser Root/Peg:1/Bodies/[^ ]+ at ' 30
+wait-idle
 expect-never '^Browser unselectable marker '
 
 # 1. Tower selectable, as every item is at first.
@@ -228,8 +252,8 @@ key Return
 wait-log '^Preferences: browser show eye right$'
 focus-main
 wait-log '^Browser controls: activate classic, eye right$'
+wait-log '^Browser unselectable marker Root/Peg:1/Bodies/Peg spans '
 wait-idle
-sleep 500
 capture markerLeft '^Browser unselectable marker Root/Peg:1/Bodies/Peg spans ([0-9]+)-'
 capture markerRight '^Browser unselectable marker Root/Peg:1/Bodies/Peg spans [0-9]+-([0-9]+), eye '
 capture eyeLeft '^Browser unselectable marker Root/Peg:1/Bodies/Peg spans [^,]+, eye ([0-9]+)-'

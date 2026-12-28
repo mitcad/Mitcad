@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: MIT
+# The small edges between the ones picked round a Boundary (app/COMMANDS.md
+# "The CNC group"), the input script of tools/ui-cam-edge-fill-test.sh, on
+# the block of tools/ui-scripts/cam-edge-fill.json (a pocket with rounded
+# corners through a rising top) and the plate beside it (one in a level top):
+#
+#   1. one long edge of the rim, then the next: the arc between comes by
+#      itself; the note says the boundary is open;
+#   2. the second edge clicked again goes, and its arc with it;
+#   3. Select Path to Here on it brings both back;
+#   4. Close Boundary brings the rest; the note says that edges nobody picked
+#      close it, and lights them;
+#   5. the whole rim by Select Chain, one edge taken out and brought back by
+#      Close Boundary: the note says one edge;
+#   6. a Pocket on the plate: its four long edges clicked one after the other
+#      bring all four corners, the last two with the last click.
+# (The count's words are "edge(s)" until English's plural forms are in.)
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Two long edges and the arc between them.
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+mark
+command make.cam_slope_finish
+wait-log '^Command Slope Finishing started'
+qt-choice input_setup 'Setup 1'
+wait-idle
+click-logged '^Panel Slope Finishing input geometry at '
+wait-idle
+click-pick 'edge F2[.]b0/E[{]F2:side.c7.c4,c10..[|]F3:side0[}] at '
+wait-log '^Slope Finishing Boundary: 1 edge '
+mark
+click-pick 'edge F2[.]b0/E[{]F2:side.c7.c4,c10..[|]F3:side1[}] at '
+wait-log '^Edges between the picks: 1$' 30
+wait-log '^Slope Finishing Boundary: 3 edges ' 30
+wait-idle
+
+# 2. A pick taken out takes out what it brought.
+mark
+click-pick 'edge F2[.]b0/E[{]F2:side.c7.c4,c10..[|]F3:side1[}] at '
+wait-log '^Slope Finishing Boundary: 1 edge ' 30
+wait-idle
+
+# 3. By the menu.
+mark
+click-logged '^Pick edge F2[.]b0/E[{]F2:side.c7.c4,c10..[|]F3:side1[}] at ' right
+wait-log '^Context menu: Select Chain [|] Select Path to Here '
+popup 'Select Path to Here'
+wait-log '^Select Path to Here: 2 edges$' 30
+wait-log '^Slope Finishing Boundary: 3 edges ' 30
+wait-idle
+
+# 4. The rest at once.
+mark
+button '^Close Boundary$' note_action_0
+wait-log '^Close Boundary: 5 edges$' 30
+wait-log '^Slope Finishing Boundary: 8 edges ' 30
+wait-idle
+expect-no-widget note_action_0
+wait-log '^Panel Slope Finishing note open_boundary: The boundary closes by 6 edge([(]s[)]|s) that you did not pick[.]$' 10
+hover-logged '^Panel Slope Finishing input open_boundary at '
+wait-log '^Panel Slope Finishing note open_boundary hovered: 0 places, 6 items$' 10
+leave-widget input_open_boundary
+wait-log '^Panel Slope Finishing note open_boundary left$' 10
+key Escape
+key Escape
+wait-log '^Command Slope Finishing cancelled'
+wait-idle
+
+# 5. One edge missing.
+mark
+command make.cam_slope_finish
+wait-log '^Command Slope Finishing started'
+qt-choice input_setup 'Setup 1'
+wait-idle
+click-logged '^Panel Slope Finishing input geometry at '
+wait-idle
+click-logged '^Pick edge F2[.]b0/E[{]F2:side.c7.c4,c10..[|]F3:side0[}] at ' right
+wait-log '^Context menu: Select Chain '
+popup 'Select Chain'
+wait-log '^Select Chain: 8 edges ' 30
+wait-log '^Slope Finishing Boundary: 8 edges ' 30
+wait-idle
+mark
+click-pick 'edge F2[.]b0/E[{]F2:side.c7.c4,c10..[|]F3:side1[}] at '
+wait-log '^Slope Finishing Boundary: 7 edges ' 30
+wait-idle
+mark
+button '^Close Boundary$' note_action_0
+wait-log '^Close Boundary: 1 edges$' 30
+wait-log '^Panel Slope Finishing note open_boundary: The boundary closes by 1 edge([(]s[)])? that you did not pick[.]$' 10
+key Escape
+key Escape
+wait-log '^Command Slope Finishing cancelled'
+wait-idle
+
+# 6. A Pocket's area.
+mark
+command make.cam_pocket
+wait-log '^Command Pocket started'
+qt-choice input_setup 'Setup 1'
+wait-idle
+click-pick 'edge F5[.]b0/E[{]F5:top[|]F6:side0[}] at '
+wait-log '^Pocket Areas: 1 edge '
+wait-idle
+mark
+click-pick 'edge F5[.]b0/E[{]F5:top[|]F6:side1[}] at '
+wait-log '^Edges between the picks: 1$' 30
+wait-log '^Pocket Areas: 3 edges ' 30
+wait-idle
+mark
+click-pick 'edge F5[.]b0/E[{]F5:top[|]F6:side2[}] at '
+wait-log '^Edges between the picks: 1$' 30
+wait-log '^Pocket Areas: 5 edges ' 30
+wait-idle
+mark
+click-pick 'edge F5[.]b0/E[{]F5:top[|]F6:side3[}] at '
+wait-log '^Edges between the picks: 2$' 30
+wait-log '^Pocket Areas: 8 edges ' 30
+key Escape
+key Escape
+wait-log '^Command Pocket cancelled'

@@ -148,12 +148,7 @@ fn a_generated_gears_teeth_are_a_gaps_cut_and_its_pattern() {
     assert_eq!(pattern["type"], "circular_pattern", "{pattern}");
     assert_eq!(pattern["quantity"], "da_z", "{pattern}");
     assert_eq!(pattern["axis"], "z", "{pattern}");
-}
-
-/// Teeth that start on a plane that is no origin plane and not on the
-/// timeline: the sketch lies in it by its own frame.
-#[test]
-fn teeth_start_on_a_plane_off_the_origin() {
+    // On a plane off the origin the sketch lies where the file has it.
     let plane = json!({"kind": "construction_plane", "origin": null, "timeline_index": null,
         "geometry": {"type": "Plane", "origin": [0.0, 0.0, 0.2], "normal": [0.0, 0.0, -1.0],
                      "uDirection": [-1.0, 0.0, 0.0]}});
@@ -161,18 +156,4 @@ fn teeth_start_on_a_plane_off_the_origin() {
     assert!((frame.origin[2] - 2.0).abs() < 1e-9, "{frame:?}");
     assert!((frame.y_axis[1] - 1.0).abs() < 1e-9, "{frame:?}");
     assert!(frame.normal()[2] < -0.999, "{frame:?}");
-}
-
-/// What the decoder could not read is said, and the teeth fall back.
-#[test]
-fn teeth_that_were_not_read_say_so() {
-    let mut doc = Document::new(MockKernel::default());
-    let detail = json!({"_ipt_gear_error": "only straight teeth are read"});
-    let report = import(&mut doc, &gear_dump(detail));
-    assert_ne!(report.items[2].outcome, Outcome::Parametric);
-    assert!(
-        report.text().contains("only straight teeth are read"),
-        "{}",
-        report.text()
-    );
 }

@@ -182,10 +182,7 @@ the same, 167 failing both ways, 1240 skipped; offset/compshape/A3 random;
 offset/shape_type_a/A1 OK both ways, its default integration's volume
 0.0709518 against 0.0709586, as section 3443 of the patch tests found). The
 port test geometry.port.3725
-([opencascade-patch-tests.md](opencascade-patch-tests.md#3725)) and the CLI
-tests cli.shell_chamfer_band_ending_at_a_seam and
-cli.shell_hole_opening_a_side_beside_its_seam (the two stress items' own
-commands, the Shell expected ok).
+([opencascade-patch-tests.md](opencascade-patch-tests.md#3725)).
 
 ### What it does not do
 
@@ -270,9 +267,7 @@ blend, chamfer and offset groups against the chain without the patch:
 nothing fixed or broken (1352 the same, 167 failing both ways, 1240
 skipped; offset/compshape/A3 random, as section 3725 found).
 The port test geometry.port.3844
-([opencascade-patch-tests.md](opencascade-patch-tests.md#3844)) and the
-CLI test cli.shell_closed_chamfer_band_at_a_seam (the body built with
-MitCad's sketch, extrude and chamfer, Shell 77 inside expected ok).
+([opencascade-patch-tests.md](opencascade-patch-tests.md#3844)).
 
 ### What 3844 does not do
 
@@ -353,7 +348,4 @@ intersection) from the body's faces. The inward offsets of
 3844-shell-offset-closed-chamfer-band-at-a-seam are as they were. The
 shared set and OCCT's groups:
 [opencascade-patch-tests.md](opencascade-patch-tests.md#3879). The port
-test geometry.port.3879 and the CLI test
-cli.shell_outside_closed_chamfer_band_at_a_seam (the body built with
-MitCad's sketch, extrude and chamfer, Shell 77 outside expected ok, eight
-faces).
+test geometry.port.3879.

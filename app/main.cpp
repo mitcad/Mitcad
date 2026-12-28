@@ -16,6 +16,7 @@
 #include <QPalette>
 #include <QScopeGuard>
 #include <QScreen>
+#include <QSet>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
@@ -63,6 +64,7 @@
 #include "framework/RibbonLabels.hpp"
 #include "framework/SessionLog.hpp"
 #include "framework/SessionEnd.hpp"
+#include "framework/EndRecord.hpp"
 #include "framework/TextFieldKeys.hpp"
 #include "framework/TrialIdentity.hpp"
 #include "framework/TrialIdentityFile.hpp"
@@ -72,6 +74,7 @@
 #include "framework/DesktopEntry.hpp"
 #include "framework/Diagnostics.hpp"
 #include "framework/DisplayMeshes.hpp"
+#include "framework/OpeningDesign.hpp"
 #include "framework/DisplayPlatform.hpp"
 #include "framework/GraphicsEnvironment.hpp"
 #if defined(__linux__) && defined(MITCAD_OCCT_EGL)
@@ -90,6 +93,7 @@
 #include "framework/TestSync.hpp"
 #include "framework/Theme.hpp"
 #include "framework/TypedTextLog.hpp"
+#include "platform/Gamepad.hpp"
 #include "mitcad/geometry/guard.hpp"
 #include "mitcad/io/step.hpp"
 #include "mitcad_bridge/lib.h"
@@ -215,6 +219,9 @@ int runApplication(int argc, char* argv[]) {
       mitcad::geometry::catch_occt_crashes();
       mitcad::crash::crashNow();
     }
+    if (const char* end = mitcad::crash::testEndRequested("import-worker")) {
+      mitcad::crash::endNow(end);
+    }
     mitcad::ReportCenter::notePanics();
     // No import with OCCT DLLs of another build (mitcad#1454); the
     // application that started the worker has said so already.
@@ -242,6 +249,9 @@ int runApplication(int argc, char* argv[]) {
   // .ipt, IFC, ...) and Locate Missing File have a guard of their own in
   // every process, the import process above too (mitcad#6464).
   mitcad::guard_command_memory(0.0);
+  // The figures of each refusal go to the log (mitcad#7468).
+  mitcad::set_memory_refusal_log(
+      [](const std::string& line) { qWarning().noquote() << QString::fromStdString(line); });
 
 #ifdef __linux__
   // Qt's platform plugin (mitcad#2031, framework/DisplayPlatform.hpp):
@@ -354,7 +364,7 @@ int runApplication(int argc, char* argv[]) {
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);
     QString error;
     if (!mitcad::mac::prepareHeadlessTestApplication(error)) {
-      qCritical().noquote() << error;
+      qCritical().noquote() << mitcad::logname::text(error);
       return 2;
     }
   }
@@ -430,7 +440,7 @@ int runApplication(int argc, char* argv[]) {
   if (mitcad::headlessUiTest()) {
     QString error;
     if (!mitcad::mac::headlessTestApplicationIsolated(error)) {
-      qCritical().noquote() << error;
+      qCritical().noquote() << mitcad::logname::text(error);
       return 2;
     }
     qInfo("Headless UI test: Qt offscreen; no viewport");
@@ -516,7 +526,8 @@ int runApplication(int argc, char* argv[]) {
   if (const QString trial = mitcad::trialReportLine(); !trial.isEmpty()) {
     qInfo().noquote() << trial;
   } else if (!mitcad::trialIdentityProblem().isEmpty()) {
-    qWarning().noquote() << QStringLiteral("Trial identity ignored: %1").arg(mitcad::trialIdentityProblem());
+    qWarning().noquote() << QStringLiteral("Trial identity ignored: %1")
+                                .arg(mitcad::logname::text(mitcad::trialIdentityProblem()));
   }
   // A mixed installation (mitcad#1454): an update that could not replace
   // files in use left OCCT DLLs of another build beside this mitcad.exe.
@@ -959,7 +970,7 @@ int runApplication(int argc, char* argv[]) {
       return 0;
     }
     if (!why.isEmpty()) {
-      qWarning().noquote() << QStringLiteral("Links: not forwarded: %1").arg(why);
+      qWarning().noquote() << QStringLiteral("Links: not forwarded: %1").arg(mitcad::logname::text(why));
     }
     startLink = startFile;
     hasStartFile = false;
@@ -975,7 +986,7 @@ int runApplication(int argc, char* argv[]) {
     QString error;
     if (!debugLogFile.start(debugLog.on ? debugLog.file : QString(),
                             debugLog.on ? debugLog.source : QStringLiteral("Preferences"), &error)) {
-      qWarning().noquote() << "Debug log not started:" << error;
+      qWarning().noquote() << "Debug log not started:" << mitcad::logname::text(error);
     }
   }
   // The session log (framework/SessionLog.hpp, mitcad#1896): every run's
@@ -983,7 +994,10 @@ int runApplication(int argc, char* argv[]) {
   if (!parser.isSet(screenshotOption) && mitcad::SessionLog::wanted()) {
     QString error;
     if (!mitcad::SessionLog::instance().start(mitcad::DebugLog::defaultFolder(), &error)) {
-      qWarning().noquote() << "Session log not started:" << error;
+      qWarning().noquote() << "Session log not started:" << mitcad::logname::text(error);
+    } else {
+      // What Windows knows of a last session that ended unexpectedly.
+      mitcad::end_record::logEndOf(mitcad::SessionLog::instance().endedUnexpectedly());
     }
   }
 
@@ -1026,7 +1040,7 @@ int runApplication(int argc, char* argv[]) {
   try {
     ownedWindow = manager.createWindow(parser.isSet(demoOption));
   } catch (const std::exception& error) {
-    qCritical().noquote() << "Could not create the application window:" << error.what();
+    qCritical().noquote() << "Could not create the application window:" << mitcad::logname::text(error.what());
     return 2;
   }
   mitcad::MainWindow& window = *ownedWindow;
@@ -1078,11 +1092,13 @@ int runApplication(int argc, char* argv[]) {
         {"view.select_parent", ""},                           {"view.select_child", ""},
         // Quick Snapshot (mitcad#5432): Ctrl+Alt+E (Cmd+Option+E).
         {"view.quick_snapshot", "Ctrl+Alt+E"},
-        // The drawing's Dimension (mitcad#5674): D in the 3D View context,
+        // The drawing's Dimension (mitcad#5674): D in the Drawing context,
         // Sketch Dimension's D in sketches.
         {"drawing.dimension", "D"},                           {"sketch.dimension", "D"},
         // Open Linked Design (mitcad#6574): no key; the user binds it.
-        {"assemble.open_linked_design", ""}};
+        {"assemble.open_linked_design", ""},
+        // Transparent of the selection (mitcad#7412): Ctrl+T (Cmd+T).
+        {"view.toggle_transparent", "Ctrl+T"}};
     bool expectedKeys = true;
     for (const auto& entry : expected) {
       const QString id = QString::fromLatin1(entry[0]);
@@ -1105,17 +1121,17 @@ int runApplication(int argc, char* argv[]) {
         qCritical().noquote() << QStringLiteral("%1 is not in the Sketch and Command Panel contexts").arg(id);
         expectedKeys = false;
       }
-      // The drawing's D outside sketches, the sketch's in sketches only
-      // (mitcad#5674): the same key in no shared context.
+      // The drawing's D in drawings only (mitcad#6800), the sketch's in
+      // sketches (mitcad#5674): the same key in no shared context.
       if ((id == QLatin1String("drawing.dimension") &&
-           (registry->shortcutContexts(id) & unsigned(mitcad::SketchShortcutContext)) != 0) ||
+           registry->shortcutContexts(id) != unsigned(mitcad::DrawingShortcutContext)) ||
           (id == QLatin1String("sketch.dimension") &&
            (registry->shortcutContexts(id) & unsigned(mitcad::ModelShortcutContext)) != 0)) {
         qCritical().noquote() << QStringLiteral("%1 has its key in another context").arg(id);
         expectedKeys = false;
       }
-      // Ctrl+R in every context, R only in the 3D view and over a
-      // command's panel, never in a sketch (mitcad#4127).
+      // Ctrl+R in every context, R only in the 3D view, a drawing and over
+      // a command's panel, never in a sketch (mitcad#4127).
       if (id == QLatin1String("tools.recent")) {
         const mitcad::CommandDef* recent = registry->find(id);
         if (registry->shortcutContexts(id) != unsigned(mitcad::AllShortcutContexts)) {
@@ -1123,12 +1139,51 @@ int runApplication(int argc, char* argv[]) {
           expectedKeys = false;
         }
         if (recent == nullptr || recent->alternates != QList<QKeySequence>{QKeySequence(Qt::Key_R)} ||
-            recent->alternateContexts != unsigned(mitcad::ModelShortcutContext | mitcad::CommandShortcutContext)) {
+            recent->alternateContexts != unsigned(mitcad::ModelShortcutContext | mitcad::CommandShortcutContext |
+                                                  mitcad::DrawingShortcutContext)) {
           qCritical().noquote()
-              << QStringLiteral("%1 has not R as its alternate in the 3D View and Command Panel contexts only").arg(id);
+              << QStringLiteral("%1 has not R as its alternate outside the Sketch context only").arg(id);
           expectedKeys = false;
         }
       }
+    }
+    // Every command of a drawing has its keys in the Drawing context alone
+    // (mitcad#6800, CommandDef::inDrawing), and Keyboard Shortcuts names it
+    // apart from every other command.
+    const auto drawingOwn = [](const mitcad::CommandDef& def) {
+      return def.id.startsWith(QLatin1String("drawing.")) || def.id.startsWith(QLatin1String("drafting.")) ||
+             def.id.startsWith(QLatin1String("cut_sheet."));
+    };
+    QSet<QString> names;
+    for (const auto& def : registry->commands()) {
+      if (!drawingOwn(*def)) names.insert(registry->shortcutName(*def));
+    }
+    for (const auto& def : registry->commands()) {
+      const bool drawingOnly = registry->shortcutContexts(def->id) == unsigned(mitcad::DrawingShortcutContext);
+      if (drawingOwn(*def) != drawingOnly) {
+        qCritical().noquote() << (drawingOnly ? QStringLiteral("%1 is no drawing's command, but has keys only there")
+                                              : QStringLiteral("%1 has a key outside drawings"))
+                                     .arg(def->id);
+        expectedKeys = false;
+      }
+      if (!drawingOnly) continue;
+      const QString name = registry->shortcutName(*def);
+      if (names.contains(name)) {
+        qCritical().noquote() << QStringLiteral("%1 has another command's name in Keyboard Shortcuts: %2")
+                                     .arg(def->id, name);
+        expectedKeys = false;
+      }
+      names.insert(name);
+    }
+    // A command that runs beside a drawing keeps clashing with the
+    // drawing's; one that would leave it does not.
+    const auto inDrawings = [registry](const char* id) {
+      return (registry->shortcutContexts(QString::fromLatin1(id)) & unsigned(mitcad::DrawingShortcutContext)) != 0;
+    };
+    if (!inDrawings("edit.undo") || !inDrawings("view.fit") || !inDrawings("solid.parameters") ||
+        inDrawings("make.dimension") || inDrawings("solid.extrude") || inDrawings("sketch.dimension")) {
+      qCritical() << "The commands that run beside an open drawing are not the ones with keys in it";
+      expectedKeys = false;
     }
     if (!expectedKeys) return 1;
     qInfo().noquote() << QStringLiteral("Default keys: tools.search %1, tools.recent %2 (R outside sketches)")
@@ -1171,7 +1226,7 @@ int runApplication(int argc, char* argv[]) {
     QString error;
     // Cancelled (error empty): the window starts with an empty document.
     if (!window.openFile(path, error) && !error.isEmpty()) {
-      qCritical().noquote() << "Could not open" << path + QLatin1Char(':') << error;
+      qCritical().noquote() << "Could not open" << mitcad::logname::file(path) + QLatin1Char(':') << mitcad::logname::text(error);
       return 2;
     }
   }
@@ -1230,7 +1285,7 @@ int runApplication(int argc, char* argv[]) {
     mitcad::mcp::setRunAgentFolders(parser.values(mcpFolderOption));
     QString error;
     if (!mcpServer.start(&error)) {
-      qWarning().noquote() << "Local MCP connection unavailable:" << error;
+      qWarning().noquote() << "Local MCP connection unavailable:" << mitcad::logname::text(error);
       // The agent indicator's menu says why, first.
       window.setMcpUnavailable(QCoreApplication::translate("main", "The listener for assistants did not start: %1").arg(error));
     }
@@ -1446,6 +1501,15 @@ int main(int argc, char* argv[]) {
       int coreArgc = 1;
       QCoreApplication core(coreArgc, argv);
       std::printf("%s\n", qPrintable(mitcad::agent::referenceFormatsLine()));
+      std::fflush(stdout);
+      return 0;
+    }
+    // Whether this installation can read gamepads (mitcad#7318): the package
+    // checks ask the installed program, which looks where Test Flight does.
+    if (std::strcmp(argv[index], "--gamepads") == 0) {
+      int coreArgc = 1;
+      QCoreApplication core(coreArgc, argv);
+      std::printf("%s\n", qPrintable(mitcad::gamepadsLine(mitcad::gamepadLibraryName())));
       std::fflush(stdout);
       return 0;
     }

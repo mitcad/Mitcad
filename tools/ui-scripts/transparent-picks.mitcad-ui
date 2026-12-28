@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: MIT
+# A click takes a Transparent body's edges and vertices, and goes through
+# its faces (mitcad#7452), on transparent-picks.json: the transparent F1 with
+# the opaque F2 inside it, the transparent F3 alone, all in the component
+# Part:1; the default style (Shaded with Visible Edges Only), the isometric
+# view, which looks along (-1, 1, -1). Run by
+# tools/ui-transparent-picks-test.sh.
+#   1. F1's front vertical edge over F2's face: the pointer highlights it and
+#      a click takes it, as a click takes F1's top corner over F2.
+#   2. A click on F2 away from F1's edges goes through F1 to F2, also where
+#      F1's bottom edge lies hidden behind F2.
+#   3. A press held still over the edge lists it, F2's face and F1's bottom
+#      face behind them.
+#   4. With only Faces selectable the click on the edge takes F2's face.
+#   5. F3's back vertical edge and back bottom corner through its top face:
+#      a click takes them; one on the top face away from edges takes it.
+#   6. Part:1 activated: the edge over F2 still comes first, though both
+#      bodies are the active component's.
+#   7. F3 opaque: a click over its back edge takes its top face.
+expect-ever 'View area' 600
+wait-idle 600
+expect-ever '^View transparent: 2 bodies$' 60
+command view.orthographic
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The front edge and the top corner over the body inside.
+move-view-point 60,0,35
+wait-idle
+expect-view-line-solid 60,0,0 60,0,40 Hover Body
+screenshot '${MITCAD_TEST_WORK}/transparent-picks-edge.png'
+mark
+click-view-point 60,0,35
+wait-log '^Selected: 1 edge \[edge E[{]F1:side0[|]F1:side1[}] of F1[.]b0' 20
+wait-idle
+mark
+click-view-point 60,0,40
+wait-log '^Selected: 1 vertex \[vertex V[{]F1:side0[|]F1:side1[|]F1:top[}] of F1[.]b0' 20
+wait-idle
+
+# 2. Through the faces to the body inside.
+mark
+click-view-point 20,20,10
+wait-log '^Selected: 1 face \[face F2:side0 of F2[.]b0' 20
+wait-idle
+mark
+click-view-point 20,30,20
+wait-log '^Selected: 1 face \[face F2:top of F2[.]b0' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+
+# 3. The held press, nearest first.
+mark
+hold-view-point 60,0,35
+wait-log '^Pick list at [0-9]+,[0-9]+: [0-9]+ items: .*edge E[{]F1:side0[|]F1:side1[}] of F1[.]b0.*; face F2:side1 of F2[.]b0.*; face F1:bottom of F1[.]b0' 20
+expect-no-log '^Selected: '
+key Escape
+wait-log '^Pick list closed: Esc$' 20
+wait-idle
+
+# 4. Only Faces.
+mark
+command view.selection_filter_only_faces
+wait-log '^Selection filters: only Faces$' 20
+click-view-point 60,0,35
+wait-log '^Selected: 1 face \[face F2:side1 of F2[.]b0' 20
+wait-idle
+mark
+command view.selection_filter_unrestricted
+wait-log '^Selection filters: unrestricted' 20
+wait-idle
+
+# 5. The lone transparent body.
+mark
+click-view-point 70,130,20
+wait-log '^Selected: 1 edge \[edge E[{]F3:side2[|]F3:side3[}] of F3[.]b0' 20
+wait-idle
+mark
+click-view-point 70,130,0
+wait-log '^Selected: 1 vertex \[vertex V[{]F3:bottom[|]F3:side2[|]F3:side3[}] of F3[.]b0' 20
+wait-idle
+mark
+click-view-point 85,85,40
+wait-log '^Selected: 1 face \[face F3:top of F3[.]b0' 20
+wait-idle
+
+# 6. The active component's own transparent body.
+mark
+model-command '{"cmd":"activate_component","component":"Part"}'
+wait-idle
+click-view-point 60,0,35
+wait-log '^Selected: 1 edge \[edge E[{]F1:side0[|]F1:side1[}] of F1[.]b0' 20
+wait-idle
+mark
+model-command '{"cmd":"activate_component","component":"Root"}'
+wait-idle
+
+# 7. An opaque body keeps its back edge behind its faces.
+mark
+model-command '{"cmd":"set_body_transparent","uid":"F3.b0","transparent":false}'
+wait-log '^View transparent: 1 body$' 20
+wait-idle
+click-view-point 70,130,20
+wait-log '^Selected: 1 face \[face F3:top of F3[.]b0' 20
+wait-idle
+expect-never 'OCCT view event failed|Recompute failed'

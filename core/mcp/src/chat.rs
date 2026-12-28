@@ -416,10 +416,10 @@ fn units_context(length: &str) -> String {
     let convert = size.map_or_else(String::new, |mm| format!(" (1 {unit} = {mm} mm)"));
     format!(
         "The design's length unit is {unit}: a length the user gives without a unit is in {unit}. \
-         JSON numbers in MitCad's commands are millimetres in every design, so convert such a \
-         length to millimetres{convert}, or give a value as text, which is read in the design's \
+         JSON numbers in MitCad's commands are millimeters in every design, so convert such a \
+         length to millimeters{convert}, or give a value as text, which is read in the design's \
          unit (\"0.875\" or \"0.875 {unit}\"); coordinates of positions (corner, center, at, \
-         start, end) are numbers in millimetres only."
+         start, end) are numbers in millimeters only."
     )
 }
 

@@ -764,6 +764,11 @@ private:
         painter.setPen(QPen(drawColour, 2.0));
         path.closed ? painter.drawPolygon(line) : painter.drawPolyline(line);
         break;
+      case Sketch3dPreview::Style::Remove:
+        // As the 2D sketch's Trim shows it (mitcad#6979).
+        painter.setPen(QPen(viewColor(ColorRole::SketchTrim, dark), 3.5, Qt::DashLine));
+        painter.drawPolyline(line);
+        break;
       }
     }
     painter.setPen(QPen(drawColour, 1.5));
@@ -981,6 +986,7 @@ void Sketch3dController::reload() {
     if (!m_filletLine.isEmpty() && m_model.curve(m_filletLine) == nullptr) {
       m_filletLine.clear();
     }
+    cutReloaded(); // mitcad#6979
     updateHover();
   }
   // The curvature comb of the curves read again (mitcad#3636).

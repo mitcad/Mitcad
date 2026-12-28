@@ -117,13 +117,33 @@ fn loopback_share(local: &Path) -> Option<String> {
     ))
 }
 
+/// Another program reading a file ([`hold`]).
+struct Holder {
+    /// Dropped, it ends the hold before its time.
+    end: mpsc::Sender<()>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+impl Holder {
+    /// Waits until the file is closed again, after the step it was held
+    /// for: on Windows, where the step waits for the file, when the hold's
+    /// time is over; elsewhere nothing waits for it, and the hold ends here.
+    fn finish(self) {
+        if !cfg!(windows) {
+            drop(self.end);
+        }
+        self.thread.join().unwrap();
+    }
+}
+
 /// Opens `path` as a sync client or a virus scanner reading it does, for
 /// `time`, on a thread of its own; returns once the file is open. On
 /// Windows others may only read it meanwhile: no write, rename or delete.
-fn hold(path: &Path, time: Duration) -> std::thread::JoinHandle<()> {
+fn hold(path: &Path, time: Duration) -> Holder {
     let (opened, open) = mpsc::channel();
+    let (end, ended) = mpsc::channel::<()>();
     let path = path.to_path_buf();
-    let holder = std::thread::spawn(move || {
+    let thread = std::thread::spawn(move || {
         let mut options = std::fs::OpenOptions::new();
         options.read(true);
         #[cfg(windows)]
@@ -136,11 +156,11 @@ fn hold(path: &Path, time: Duration) -> std::thread::JoinHandle<()> {
             .open(&path)
             .unwrap_or_else(|e| panic!("the holder cannot open {}: {e}", path.display()));
         opened.send(()).unwrap();
-        std::thread::sleep(time);
+        let _ = ended.recv_timeout(time);
         drop(file);
     });
     open.recv().expect("the holder did not open the design");
-    holder
+    Holder { end, thread }
 }
 
 /// The real file system with a shorter patience, so that a step held for
@@ -195,7 +215,7 @@ fn save_and_save_as_on_a_share_wait_while_another_program_reads_the_design() {
         .save_file_stamped(&design, FileFormat::Auto, &stamp)
         .unwrap();
     assert_waited(start, Duration::from_millis(1000), "the Save");
-    holder.join().unwrap();
+    holder.finish();
     assert_eq!(std::fs::read_to_string(&design).unwrap(), text);
 
     // Save As over the same name, held the same way.
@@ -209,7 +229,7 @@ fn save_and_save_as_on_a_share_wait_while_another_program_reads_the_design() {
         Duration::from_millis(1000),
         "the Save As over the same name",
     );
-    holder.join().unwrap();
+    holder.finish();
     assert_eq!(std::fs::read_to_string(&design).unwrap(), text);
 
     // Save As another name, then Save of that one while it is read.
@@ -228,7 +248,7 @@ fn save_and_save_as_on_a_share_wait_while_another_program_reads_the_design() {
         Duration::from_millis(1000),
         "the Save of the new name",
     );
-    holder.join().unwrap();
+    holder.finish();
     assert_eq!(std::fs::read_to_string(&other).unwrap(), text);
 
     // Whole files only: no temporary file left beside them.
@@ -277,6 +297,6 @@ fn a_save_held_too_long_on_a_share_names_its_step_and_leaves_the_design_whole() 
         written.unwrap();
         assert_eq!(std::fs::read(&design).unwrap(), b"new");
     }
-    holder.join().unwrap();
+    holder.finish();
     assert_eq!(place.files(), ["design.mitcad"]);
 }

@@ -128,7 +128,7 @@ void MainWindow::registerProjectCommands() {
                     QStringLiteral("open from cloud")};
   m_registry->add(cloud);
   CommandDef settings = def("file.project_settings", tr("Project Settings…"), "settings",
-                            tr("The project's storage (Local, Git, MitCad Cloud), sharing, locks and syncing"),
+                            tr("The project's Local, Git or MitCad Cloud storage, sharing, locks and syncing"),
                             [this] { showProjectSettings(); });
   settings.keywords = {QStringLiteral("connect"), QStringLiteral("remote"),     QStringLiteral("share"),
                        QStringLiteral("git"),     QStringLiteral("cloud"),      QStringLiteral("address"),
@@ -342,7 +342,7 @@ bool MainWindow::handleNewProject(const std::optional<NewProjectResult>& result,
   // (mitcad#3472).
   QStringList warnings;
   for (const QJsonValue& warning : result->answer.value(QStringLiteral("warnings")).toArray()) {
-    qWarning().noquote() << QStringLiteral("New project warning: %1").arg(warning.toString());
+    qWarning().noquote() << QStringLiteral("New project warning: %1").arg(logname::text(warning.toString()));
     warnings << mitcad::modelMessage(warning.toString());
   }
   if (!warnings.isEmpty()) {
@@ -566,10 +566,10 @@ bool MainWindow::startProjectHistory(const QString& root) {
                  .arg(QFileInfo(root).fileName()));
     return true;
   } catch (const std::exception& e) {
-    const QString message =
-        tr("Could not start the version history of %1:\n%2").arg(QDir::toNativeSeparators(root), errorText(e));
-    qWarning().noquote() << message;
-    sheetWarning(this, tr("Open Project"), message);
+    const QString said = tr("Could not start the version history of %1:\n%2");
+    const QString folder = QDir::toNativeSeparators(root);
+    qWarning().noquote() << said.arg(logname::file(folder), logname::text(errorText(e)));
+    sheetWarning(this, tr("Open Project"), said.arg(folder, errorText(e)));
     return false;
   }
 }
@@ -608,8 +608,10 @@ bool MainWindow::openProjectDesign(const QString& root, const QString& preferred
   // Changes made to it in place elsewhere settled first (mitcad#2527).
   if (!settleInPlaceForOpen(path, error) || !loadDesign(path, error)) {
     if (!error.isEmpty()) {
-      const QString message = tr("Could not open %1:\n%2").arg(QDir::toNativeSeparators(path), error);
-      qWarning().noquote() << message;
+      const QString file = QDir::toNativeSeparators(path);
+      const QString said = tr("Could not open %1:\n%2");
+      const QString message = said.arg(file, error);
+      qWarning().noquote() << said.arg(logname::file(file), logname::text(error));
       sheetWarning(this, tr("MitCad"), message);
     }
     return false;

@@ -27,7 +27,7 @@ impl fmt::Display for FlightError {
             | FlightError::Input(text)
             | FlightError::NoTrim(text)
             | FlightError::Modes(text) => f.write_str(text),
-            FlightError::Cancelled => f.write_str("the flight was cancelled"),
+            FlightError::Cancelled => f.write_str("the flight was canceled"),
         }
     }
 }

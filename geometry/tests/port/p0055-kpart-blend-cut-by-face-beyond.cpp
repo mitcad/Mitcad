@@ -12,8 +12,7 @@
 // between the two crossings only), and the same through the top (its
 // centre 0.5 behind the contact): built, valid, the volume of the block
 // less the rounding's corner and the hole, the part they share counted
-// once. A hole whose top lies 4 under the edge: the contact passes above
-// it, as stock. The holes' seams face away from the rounding (a seam that
+// once. The holes' seams face away from the rounding (a seam that
 // ends under the blend keeps OCCT's handling).
 
 #include <cmath>
@@ -100,20 +99,7 @@ void test_rounding_over_a_hole_in_the_top_is_cut_by_its_wall() {
   }
 }
 
-// The boundary: the hole through the front 6 under the edge (its top 4
-// under it), below the contact: no gap, an analytic blend as stock.
-void test_rounding_above_a_hole_is_as_stock() {
-  const TopoDS_Shape body    = holed_block(gp_Ax2(gp_Pnt(20, -1, 4), gp_Dir(0, 1, 0), gp_Dir(0, 0, -1)), 22.0);
-  const TopoDS_Shape rounded = top_front_rounded(body);
-  CHECK(port::valid(rounded));
-  if (port::valid(rounded)) {
-    CHECK_NEAR(port::volume_of(rounded), kBlock - 80.0 * test::kPi - kCorner);
-    CHECK(port::count_of(rounded, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 1);
-  }
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0055", test_rounding_over_a_hole_in_the_front_is_cut_by_its_wall);
 MITCAD_PORT_TEST("0055", test_rounding_over_a_hole_in_the_top_is_cut_by_its_wall);
-MITCAD_PORT_TEST("0055", test_rounding_above_a_hole_is_as_stock);

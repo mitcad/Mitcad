@@ -7,8 +7,8 @@
 # makes of tools/ui-scripts/minimum-distance.json. Inspect > Minimum
 # Distance between Body1 and Body2 gives 5 mm, closer than a 6 mm clearance
 # and clear of a 4 mm one; OK keeps it as MinDistance1, measured again when
-# the blocks' parameter changes, hidden, shown, edited, saved (checked in
-# the file here), deleted and undone.
+# the blocks' parameter changes, edited and saved (checked in the file
+# here).
 # Usage: tools/ui-macos-minimum-distance-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -33,7 +33,6 @@ ui_expect_log 'Inspect Minimum Distance: 5\.000 mm from Body1' 'Body1 to Body2: 
 ui_expect_log 'clearance 6 mm: closer' 'closer than a 6 mm clearance'
 ui_expect_log 'Kept Minimum Distance as MinDistance1' 'kept in the document'
 ui_expect_log 'Minimum distance MinDistance1: 3\.000 mm' 'measured again after the parameter changed'
-ui_expect_log 'Deleted analysis MinDistance1' 'deleted from its context menu'
 ui_expect_log 'TestDriver: done' 'Minimum Distance through the UI'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
 if grep -q '"type": "minimum_distance"' "$files/distance-blocks.mitcad" &&

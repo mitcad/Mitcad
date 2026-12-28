@@ -367,11 +367,53 @@ fn planes_on_a_renamed_face_keep_their_place() {
         assert_eq!(status(&doc, uid), FeatureStatus::Ok);
         assert_eq!(warnings(&doc, uid), [said.as_str()], "F{uid}");
     }
+    // Equal, not near: the kernel gives one plane under both names, so the
+    // places come from the same numbers by the same computation.
     assert_eq!(
         query(&doc, json!({"query": "sketch", "uid": "F3"}))["frame"],
         frame
     );
     assert_eq!(doc.datum(FeatureUid(4)), datum);
+}
+
+/// A sketch and a construction plane on an end face by the number MitCad
+/// gave it before the ends had names of their own (`turned_ends.rs`) lie on
+/// that end and say nothing: nobody changed a sketch (mitcad#7258).
+#[test]
+fn planes_on_a_former_end_name_say_nothing() {
+    let mut doc = block();
+    let (start, end) = (format!("F2:start({RECT})"), format!("F2:end({RECT})"));
+    for (now, number) in [(&end, 0), (&start, 1)] {
+        doc.kernel()
+            .face_aliases
+            .lock()
+            .unwrap()
+            .insert(now.clone(), vec![format!("F2:was_start({RECT})#{number}")]);
+    }
+    // The end by its former name (F3, F4) and by its own (F5, F6).
+    for face in [format!("{start}#0"), end] {
+        command(
+            &mut doc,
+            json!({"cmd": "add_feature", "def": {"type": "sketch",
+                   "plane": {"face": face, "body": "F2.b0"}, "entities": []}}),
+        );
+        command(
+            &mut doc,
+            json!({"cmd": "add_feature", "def": {"type": "construction_plane",
+                   "definition": {"type": "offset", "plane": {"body": "F2.b0", "face": face},
+                                  "distance": 5}}}),
+        );
+    }
+    for uid in 3..=6 {
+        assert_eq!(status(&doc, uid), FeatureStatus::Ok, "F{uid}");
+        assert_eq!(warnings(&doc, uid), Vec::<String>::new(), "F{uid}");
+    }
+    let frame = |uid: &str| query(&doc, json!({"query": "sketch", "uid": uid}))["frame"].clone();
+    assert!(frame("F3").is_object(), "{}", frame("F3"));
+    assert_eq!(frame("F3"), frame("F5"));
+    let datum = doc.datum(FeatureUid(4));
+    assert!(datum.is_some());
+    assert_eq!(datum, doc.datum(FeatureUid(6)));
 }
 
 /// An edge whose face a chamfer cut away (mitcad#1187): the fillet still

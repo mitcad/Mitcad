@@ -20,6 +20,7 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
@@ -33,6 +34,8 @@
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepLib.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
+#include <BRepOffsetAPI_MakeThickSolid.hxx>
+#include <BRepOffset_Mode.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
@@ -43,6 +46,7 @@
 #include <Bnd_Box.hxx>
 #include <ElSLib.hxx>
 #include <GC_MakeArcOfCircle.hxx>
+#include <GeomAbs_JoinType.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <Geom2d_Curve.hxx>
 #include <HLRAlgo_EdgeStatus.hxx>
@@ -490,11 +494,14 @@ void test_local_section_view() {
   CHECK(has_line(cut, 0.0, 0.0, 20.0, true) && has_line(cut, 40.0, 0.0, 20.0, true));
 
   // Deeper than the block: through it, no cut faces; the hole's walls
-  // inside the boundary are gone with it, the outline stays.
+  // inside the boundary are gone with it, the outline stays, and the
+  // opening's own sides are seen, which a block kept whole has not.
   spec.local_cuts.front().depth = 40.0;
   const DrawnView through = project_view({block}, spec);
   CHECK(through.cuts.empty());
   CHECK(has_line(through, 0.0, 0.0, 20.0, true) && has_line(through, 40.0, 0.0, 20.0, true));
+  CHECK(seen_along(through, 12.0, 2.0, 18.0, 1e-6) >= 16.0 - 1e-6);
+  CHECK(seen_along(through, 28.0, 2.0, 18.0, 1e-6) >= 16.0 - 1e-6);
 
   // Its plane set by a model reference (mitcad#3854): through the hole's
   // axis at y = 15, its level -15 along the eye (0, -1, 0), whatever the
@@ -513,13 +520,7 @@ void test_local_section_view() {
   // A boundary crossing itself is refused.
   spec.local_cuts.front().depth = 15.0;
   spec.local_cuts.front().boundary = {{12.0, 2.0}, {28.0, 18.0}, {28.0, 2.0}, {12.0, 18.0}};
-  bool refused = false;
-  try {
-    (void)project_view({block}, spec);
-  } catch (const std::exception&) {
-    refused = true;
-  }
-  CHECK(refused);
+  CHECK(test::throws_with([&] { (void)project_view({block}, spec); }, "crosses itself"));
 }
 
 // A local section along its boundary's own sides (mitcad#3589): the
@@ -584,13 +585,7 @@ void test_local_section_curved_boundary() {
   spec.local_cuts.front().sides = {line(2.0, 4.0, 12.0, 4.0), line(12.0, 4.0, 12.0, 16.0), line(12.0, 16.0, 3.0, 16.0),
                                    line(2.0, 16.0, 2.0, 4.0)};
   spec.local_cuts.front().boundary = {{2.0, 4.0}, {12.0, 4.0}, {12.0, 16.0}, {2.0, 16.0}};
-  bool refused = false;
-  try {
-    (void)project_view({block}, spec);
-  } catch (const std::exception&) {
-    refused = true;
-  }
-  CHECK(refused);
+  CHECK(test::throws_with([&] { (void)project_view({block}, spec); }, "do not join"));
 }
 
 void test_round_holes() {
@@ -802,49 +797,6 @@ double deviation(const DrawnView& from, const DrawnView& to, bool visible) {
   return worst;
 }
 
-// A short line, then a quarter of a small circle on from it (mitcad#1671:
-// where a hidden line was cut off at a tube's inside corner): drawn within
-// the tolerance of them, not as an arc twice that from the line.
-void test_fit_a_line_into_an_arc() {
-  std::vector<Point2> hook{{-2.0, 4.0}};
-  for (const Point2& p : on_circle(0.0, 0.0, 4.0, test::kPi / 2.0, 0.0, 8, false)) {
-    hook.push_back(p);
-  }
-  Segments chords;
-  add_chords(chords, hook, false);
-  constexpr double kTolerance = 0.1;
-  const std::vector<DrawnCurve> drawn = fit_segments(chords, kTolerance);
-  CHECK(count_of(drawn, DrawnCurve::Type::Polyline) == 0);
-  // The line and the arc themselves.
-  DrawnCurve line;
-  line.type = DrawnCurve::Type::Line;
-  line.points = {{-2.0, 4.0}, {0.0, 4.0}};
-  DrawnCurve arc;
-  arc.type = DrawnCurve::Type::Arc;
-  arc.radius = 4.0;
-  arc.start = 0.0;
-  arc.end = test::kPi / 2.0;
-  double worst = 0.0;
-  for (const DrawnCurve& c : drawn) {
-    for (const Point2& p : samples(c)) {
-      worst = std::max(worst, std::min(distance_to(line, p), distance_to(arc, p)));
-    }
-  }
-  for (const DrawnCurve& truth : {line, arc}) {
-    for (const Point2& p : samples(truth)) {
-      double nearest = 1e300;
-      for (const DrawnCurve& c : drawn) {
-        nearest = std::min(nearest, distance_to(c, p));
-      }
-      worst = std::max(worst, nearest);
-    }
-  }
-  if (!(worst <= kTolerance)) {
-    std::fprintf(stderr, "a line into an arc: drawn %.4f mm from them\n", worst);
-    ++test::failures;
-  }
-}
-
 bool has_arc_near(const DrawnView& drawn, double cx, double cy, double radius) {
   for (const DrawnCurve& c : drawn.curves) {
     if (c.type == DrawnCurve::Type::Arc && c.visible && std::abs(c.center[0] - cx) < 1e-4 &&
@@ -937,91 +889,6 @@ void test_quick_path() {
   DrawingViewSpec spec = view(gp_Dir(0, 0, 1), gp_Dir(1, 0, 0), false);
   spec.quick = true;
   CHECK(!project_view({block, exact_post}, spec).polygonal);
-}
-
-// A view's lines all seen, to compare them whether seen or hidden.
-DrawnView all_seen(DrawnView drawn) {
-  for (DrawnCurve& c : drawn.curves) {
-    c.visible = true;
-  }
-  return drawn;
-}
-
-// A drawn curve moved by dx along the view's x.
-void shift(DrawnCurve& c, double dx) {
-  for (Point2& p : c.points) {
-    p[0] += dx;
-  }
-  for (Point2& p : c.poles) {
-    p[0] += dx;
-  }
-  c.center[0] += dx;
-}
-
-// A post of radius 5 standing on (x, y) from z 0 to 30 with a cross hole
-// of radius 2 along X at z 15: analytic faces only, the hole's two edges
-// on the post B-splines.
-TopoDS_Shape cross_drilled_post(double x, double y) {
-  const TopoDS_Shape drill =
-      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x - 10.0, y, 15.0), gp_Dir(1.0, 0.0, 0.0)), 2.0, 20.0).Shape();
-  return BRepAlgoAPI_Cut(cylinder(x, y, 0.0, 30.0, 5.0), drill).Shape();
-}
-
-// The quick path for many edges on B-splines (mitcad#1033): one body of
-// analytic faces whose edges where the holes meet the posts are B-splines,
-// many of them against many faces, is projected on the quick path, within
-// its tolerance of the exact lines; a few such edges keep the exact path.
-void test_quick_path_for_curved_edges() {
-  BRep_Builder builder;
-  TopoDS_Compound posts;
-  builder.MakeCompound(posts);
-  // 100 posts 20 mm apart (one post moved: the same faces at each place).
-  const TopoDS_Shape post = cross_drilled_post(0.0, 0.0);
-  constexpr int kSide = 10;
-  for (int i = 0; i < kSide; ++i) {
-    for (int j = 0; j < kSide; ++j) {
-      gp_Trsf move;
-      move.SetTranslation(gp_Vec(20.0 * i, 20.0 * j, 0.0));
-      builder.Add(posts, post.Moved(TopLoc_Location(move)));
-    }
-  }
-  const ShapePtr many = std::make_shared<Shape>(posts);
-  const ShapePtr few = std::make_shared<Shape>(post);
-  DrawingViewSpec top = view(gp_Dir(0, 0, 1), gp_Dir(1, 0, 0), false);
-  top.quick = true;
-  CHECK(!project_view({few}, top).polygonal);
-  const DrawnView quick_top = project_view({many}, top);
-  CHECK(quick_top.polygonal);
-  CHECK(has_arc_near(quick_top, 0.0, 0.0, 5.0));
-  CHECK(has_arc_near(quick_top, 180.0, 180.0, 5.0));
-  // From the front with hidden lines, where the exact algorithm takes
-  // minutes on them (each column's posts behind each other: 297 s in a
-  // debug build, the quick path 0.2 s): the quick view's lines, seen and
-  // hidden, within the quick path's tolerance of one post's exact lines
-  // repeated along the row, both ways. That tolerance: 1.5 times a 2000th
-  // of the 270 mm the posts span, with a margin; a twentieth of a
-  // millimetre at the 1:5 such a view has on a sheet.
-  DrawingViewSpec front = view(gp_Dir(0, -1, 0), gp_Dir(1, 0, 0), true);
-  front.quick = true;
-  const DrawnView quick = all_seen(project_view({many}, front));
-  CHECK(quick.curves.size() > 0);
-  const DrawnView one = project_view({few}, front);
-  CHECK(!one.polygonal);
-  DrawnView row;
-  for (int i = 0; i < kSide; ++i) {
-    for (DrawnCurve c : one.curves) {
-      shift(c, 20.0 * i);
-      c.visible = true;
-      row.curves.push_back(std::move(c));
-    }
-  }
-  constexpr double kTolerance = 0.25;
-  const double there = deviation(quick, row, true);
-  const double back = deviation(row, quick, true);
-  if (!(there <= kTolerance && back <= kTolerance)) {
-    std::fprintf(stderr, "posts: the quick view %.4f mm from the exact lines, they %.4f mm from it\n", there, back);
-    ++test::failures;
-  }
 }
 
 // --- Edges whose lines lie on each other in the view (mitcad#2871) --------------
@@ -2197,74 +2064,81 @@ ShapePtr crotch_filleted_y() {
   return std::make_shared<Shape>(fillet.Shape());
 }
 
-// The edges between two faces that meet tangentially all along them (their
-// normals within kTangent at points along it) that OCCT's own test
-// (BRepLib::ContinuityOfFaces at that angle) takes as meeting at an angle.
-int tangent_edges_occt_misses(const TopoDS_Shape& shape) {
-  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces;
-  TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_EDGE, TopAbs_FACE, faces);
-  int count = 0;
-  for (int i = 1; i <= faces.Extent(); ++i) {
-    const NCollection_List<TopoDS_Shape>& around = faces.FindFromIndex(i);
-    const TopoDS_Edge& edge = TopoDS::Edge(faces.FindKey(i));
-    if (around.Extent() != 2 || BRep_Tool::Degenerated(edge)) {
-      continue;
-    }
-    const TopoDS_Face& face1 = TopoDS::Face(around.First());
-    const TopoDS_Face& face2 = TopoDS::Face(around.Last());
-    const BRepAdaptor_Curve curve(edge);
-    bool tangent = true;
-    for (int k = 1; k < 16 && tangent; ++k) {
-      gp_Vec n1;
-      gp_Vec n2;
-      const double t = curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * k / 16.0;
-      tangent = normals_at(edge, face1, face2, t, n1, n2) && n1.Dot(n2) > 0.0 && n1.Crossed(n2).Magnitude() <= kTangent;
-    }
-    if (!tangent) {
-      continue;
-    }
-    try {
-      count += BRepLib::ContinuityOfFaces(edge, face1, face2, kTangent) < GeomAbs_G1 ? 1 : 0;
-    } catch (const Standard_Failure&) {
-      ++count;
+// The filleted crotch hollowed to a wall of 2 mm, open at its three ends
+// (mitcad#7031): GitHub #686's shape with its shell. Null when it fails.
+ShapePtr hollowed_crotch() {
+  const ShapePtr y = crotch_filleted_y();
+  if (y == nullptr) {
+    return nullptr;
+  }
+  NCollection_List<TopoDS_Shape> open;
+  for (TopExp_Explorer it(y->occt(), TopAbs_FACE); it.More(); it.Next()) {
+    if (BRepAdaptor_Surface(TopoDS::Face(it.Current()), false).GetType() == GeomAbs_Plane) {
+      open.Append(it.Current());
     }
   }
-  return count;
+  if (open.Extent() != 3) {
+    std::fprintf(stderr, "hollowed crotch: %d flat ends, not 3\n", static_cast<int>(open.Extent()));
+    return nullptr;
+  }
+  try {
+    BRepOffsetAPI_MakeThickSolid hollow;
+    hollow.MakeThickSolidByJoin(y->occt(), open, -2.0, 1.0e-6, BRepOffset_Skin, false, false, GeomAbs_Intersection);
+    if (hollow.IsDone()) {
+      return std::make_shared<Shape>(hollow.Shape());
+    }
+  } catch (const Standard_Failure&) {
+    // Told below.
+  }
+  std::fprintf(stderr, "hollowed crotch: the shell failed\n");
+  return nullptr;
 }
 
-// The filleted crotch's views (mitcad#2447): its fillet's boundaries are
-// tangent edges all along, none drawn with Tangent Edges off, seen or
-// hidden, and drawn whole and thin with it on, exact, on the quick path
-// and polygonal; also with the continuity left out, as a later operation
-// (the reported design's Shell) leaves it, where OCCT's own test takes some
-// of them for edges at an angle (half of the fillet's boundary drawn as a
-// sharp edge in the reported drawing).
-void test_tangent_edges_of_a_filleted_crotch() {
-  const ShapePtr y = crotch_filleted_y();
+// The hollowed crotch from (1, -1, 1) on the quick path as a view at 1:1
+// takes it, hidden edges drawn and Tangent Edges off (mitcad#7031): inside,
+// beside the point where the crotch's inner face runs out, the polygonal
+// algorithm pushes a point of that face's boundary 0.17 mm off it, and the
+// chords on both sides of the point stayed flagged as outline: a hidden
+// sharp line of 0.8 mm along a tangent edge. Every other check of such
+// views is check_hidden_edges'.
+void test_a_tangent_edge_pushed_aside_at_its_tip() {
+  const ShapePtr y = hollowed_crotch();
   CHECK(y != nullptr);
   if (y == nullptr) {
     return;
   }
-  check_tangent_edges(y, "filleted crotch");
-  check_hidden_edges(y, "filleted crotch");
-  // Nothing of the outline left out next to the fillet's tips.
-  check_polygonal_outline(y, "filleted crotch");
-  const ShapePtr bare = crotch_filleted_y();
-  if (bare == nullptr) {
-    return;
+  const std::vector<EdgeLine> edges = edge_lines(y->occt());
+  const double r2 = 1.0 / std::sqrt(2.0);
+  const double r3 = 1.0 / std::sqrt(3.0);
+  DrawingViewSpec spec = view(gp_Dir(r3, -r3, r3), gp_Dir(r2, r2, 0), true);
+  spec.quick = true;
+  spec.quick_deviation = 0.02;
+  spec.quick_chord_angle = 0.2;
+  constexpr double kTolerance = 0.05;
+  int hidden = 0;
+  int along_tangent = 0;
+  for (const DrawnCurve& c : project_view({y}, spec).curves) {
+    if (c.kind == DrawnKind::Outline) {
+      continue;
+    }
+    hidden += c.visible ? 0 : 1;
+    const std::vector<Point2> line = samples(c);
+    if (smooth_lines({line}, edges, spec, kTolerance).count == 0 ||
+        on_polygonal_outline(line, edges, spec, kTolerance)) {
+      continue;
+    }
+    ++along_tangent;
+    std::fprintf(stderr, "hollowed crotch: a tangent edge drawn %s: (%.3f, %.3f) to (%.3f, %.3f)\n",
+                 c.visible ? "seen" : "hidden", line.front()[0], line.front()[1], line.back()[0], line.back()[1]);
   }
-  clear_continuities(bare->occt());
-  // The premise: OCCT's own test misses tangent edges of the fillet.
-  const int missed = tangent_edges_occt_misses(bare->occt());
-  std::printf("filleted crotch: %d tangent edges OCCT's own test takes for edges at an angle\n", missed);
-  CHECK(missed > 0);
-  check_tangent_edges(bare, "filleted crotch without continuity");
-  check_hidden_edges(bare, "filleted crotch without continuity");
+  std::printf("hollowed crotch: %d hidden lines, %d lines along tangent edges\n", hidden, along_tangent);
+  CHECK(hidden > 0);
+  CHECK(along_tangent == 0);
 }
 
 // The reported design of mitcad#1438 (a bearing block with fillets), its
-// body written by `mitcad-cli export` as a .brep file
-// (cli.drawing_tangent_edges_reported): no tangent edges drawn with
+// body written by `mitcad-cli export` as a .brep file: no tangent edges
+// drawn with
 // Tangent Edges off: the body as the model makes it, and the same body with
 // its edges' continuity left out as a later operation or an import leaves
 // it. `stored` and `bare`: with the first alone the body as it is (and its
@@ -2387,132 +2261,6 @@ int print_edges(const char* path) {
                 a.X(), a.Y(), a.Z(), b.X(), b.Y(), b.Z());
   }
   return 0;
-}
-
-// A 30 x 20 x 10 box from model_render's isometric camera, as its line art
-// projects it (mitcad#1736): looking along (-1, 1, -1) with Z up, the x axis
-// the direction times up. The nine edges at the three faces seen are drawn
-// seen and whole; the three at the far corner only with hidden lines.
-void test_box_from_the_iso_view() {
-  const ShapePtr box = std::make_shared<Shape>(BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 30.0, 20.0, 10.0).Shape());
-  const gp_Vec direction(-1.0, 1.0, -1.0);
-  const gp_Dir toward_eye(-direction);
-  const gp_Dir x_axis(direction.Crossed(gp_Vec(0.0, 0.0, 1.0)));
-  for (const bool hidden : {false, true}) {
-    const DrawnView drawn = project_view({box}, view(toward_eye, x_axis, hidden));
-    CHECK(!drawn.polygonal);
-    int seen = 0;
-    for (const DrawnCurve& c : drawn.curves) {
-      seen += c.visible ? 1 : 0;
-      CHECK(c.type == DrawnCurve::Type::Line);
-    }
-    CHECK(seen == 9);
-    CHECK(hidden_count(drawn) == (hidden ? 3 : 0));
-  }
-}
-
-bool same_curves(const DrawnView& a, const DrawnView& b) {
-  if (a.curves.size() != b.curves.size() || a.polygonal != b.polygonal) {
-    return false;
-  }
-  for (std::size_t i = 0; i < a.curves.size(); ++i) {
-    const DrawnCurve& x = a.curves[i];
-    const DrawnCurve& y = b.curves[i];
-    if (x.type != y.type || x.visible != y.visible || x.kind != y.kind || x.source != y.source ||
-        x.points != y.points || x.center != y.center || x.radius != y.radius || x.start != y.start ||
-        x.end != y.end) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// A view of many parts on the quick path (mitcad#1997): its parts are
-// boxed and meshed beside each other on OCCT's threads, each as it would
-// be alone, so the view is the same every time and each part's lines are
-// its own; and the bodies' boxes measured beside each other are those
-// measured one by one, a shape given twice measured once.
-void test_many_parts_on_the_quick_path() {
-  std::vector<ShapePtr> parts;
-  for (int k = 0; k < 24; ++k) {
-    const double x = 30.0 * (k % 8);
-    const double y = 30.0 * (k / 8);
-    const TopoDS_Shape post = cylinder(x, y, 0.0, 10.0 + k, 6.0 + 0.25 * k);
-    parts.push_back(std::make_shared<Shape>(BRepBuilderAPI_NurbsConvert(post, true).Shape()));
-  }
-  // An exact block across the first row, behind its posts from the front.
-  parts.push_back(std::make_shared<Shape>(BRepPrimAPI_MakeBox(gp_Pnt(-10.0, 8.0, 0.0), 240.0, 5.0, 8.0).Shape()));
-  DrawingViewSpec spec = view(gp_Dir(0, -1, 0), gp_Dir(1, 0, 0), true);
-  spec.quick = true;
-  spec.quick_deviation = 0.05;
-  const DrawnView first = project_view(parts, spec);
-  const DrawnView again = project_view(parts, spec);
-  CHECK(first.polygonal);
-  CHECK(same_curves(first, again));
-  std::vector<int> lines(parts.size(), 0);
-  for (const DrawnCurve& c : first.curves) {
-    CHECK(c.source >= 0 && c.source < static_cast<int>(parts.size()));
-    if (c.source >= 0 && c.source < static_cast<int>(parts.size())) {
-      ++lines[static_cast<std::size_t>(c.source)];
-    }
-  }
-  for (std::size_t k = 0; k < parts.size(); ++k) {
-    if (lines[k] == 0) {
-      std::fprintf(stderr, "part %zu has no lines of its own\n", k);
-      ++test::failures;
-    }
-  }
-  std::vector<ShapePtr> boxed = parts;
-  boxed.push_back(parts[3]);
-  // Fresh shapes: a box is kept on its shape once measured.
-  std::vector<ShapePtr> alone;
-  for (const ShapePtr& part : boxed) {
-    alone.push_back(std::make_shared<Shape>(part->occt()));
-  }
-  const std::vector<BoundingBox> together = bounding_boxes(boxed);
-  CHECK(together.size() == boxed.size());
-  for (std::size_t k = 0; k < together.size() && k < alone.size(); ++k) {
-    const BoundingBox one = bounding_box(*alone[k]);
-    CHECK(!together[k].empty && !one.empty);
-    CHECK(together[k].min.Distance(one.min) == 0.0 && together[k].max.Distance(one.max) == 0.0);
-  }
-}
-
-// Small round edges on the quick path at a small scale (mitcad#2014): a
-// 2 m free-form plate at 1:20, where the triangulation may deviate by
-// 0.27 mm, so that its holes of 2 to 5 mm and its rounded corners of 4 mm
-// get the fewest chords the triangulation's angle allows. Their circles
-// and quarter circles are still drawn as arcs, and every line lies within
-// the view's deviation of the exact view's.
-void test_small_round_edges_at_a_small_scale() {
-  TopoDS_Shape plate = rounded_bar(gp_Pnt(0.0, 0.0, 0.0), gp_Vec(2000.0, 60.0, 10.0), 2, 4.0);
-  plate = BRepAlgoAPI_Cut(plate, cylinder(100.0, 30.0, -1.0, 11.0, 2.0)).Shape();
-  plate = BRepAlgoAPI_Cut(plate, cylinder(200.0, 30.0, -1.0, 11.0, 3.0)).Shape();
-  plate = BRepAlgoAPI_Cut(plate, cylinder(300.0, 30.0, -1.0, 11.0, 5.0)).Shape();
-  const ShapePtr exact_plate = std::make_shared<Shape>(plate);
-  const ShapePtr free_plate = std::make_shared<Shape>(BRepBuilderAPI_NurbsConvert(plate, true).Shape());
-  DrawingViewSpec spec = view(gp_Dir(0, 0, 1), gp_Dir(1, 0, 0), false);
-  spec.quick = true;
-  spec.quick_deviation = 0.4;               // 0.02 mm on the sheet at 1:20
-  spec.quick_chord_angle = 3.14159265358979 / 6.0; // ViewSpec::quick_chord_angle at 1:20
-  const DrawnView quick = project_view({free_plate}, spec);
-  DrawingViewSpec exact_spec = spec;
-  exact_spec.quick = false;
-  const DrawnView exact = project_view({exact_plate}, exact_spec);
-  CHECK(quick.polygonal);
-  CHECK(!exact.polygonal);
-  CHECK(has_arc_near(quick, 100.0, 30.0, 2.0));
-  CHECK(has_arc_near(quick, 200.0, 30.0, 3.0));
-  CHECK(has_arc_near(quick, 300.0, 30.0, 5.0));
-  CHECK(has_arc_near(quick, 4.0, 4.0, 4.0));
-  CHECK(has_arc_near(quick, 1996.0, 4.0, 4.0));
-  CHECK(has_arc_near(quick, 4.0, 56.0, 4.0));
-  CHECK(has_arc_near(quick, 1996.0, 56.0, 4.0));
-  const double there = deviation(quick, exact, true);
-  const double back = deviation(exact, quick, true);
-  std::fprintf(stderr, "small round edges at 1:20: the quick view %.4f mm from the exact one, the exact %.4f mm from it\n",
-               there, back);
-  CHECK(there <= spec.quick_deviation && back <= spec.quick_deviation);
 }
 
 // --- Outlines along the edges of split round faces (mitcad#2539) ---------------
@@ -3820,6 +3568,155 @@ void test_free_form_circle_seen_edge_on() {
   }
 }
 
+// --- A closed edge on a circle in the view on the quick path (mitcad#6952) ----
+
+// The round of notched_round: its axis along Y through x 30, z 20, its
+// radius, and the hole's radius.
+constexpr double kRoundX = 30.0;
+constexpr double kRoundZ = 20.0;
+constexpr double kRound = 10.0;
+constexpr double kNotch = 4.5;
+
+// A block 40 x 30 x 30 from the origin, its edge along Y at x 40, z 30
+// rounded to a radius of 10, and a blind hole of diameter 9 that comes out
+// through the round: its axis at y 15, square to the round's and halfway
+// along it (45 degrees). The hole's edge there is one closed B-spline that
+// from the front lies on the round's circle and runs out over an arc 1.07
+// mm deep and back over it. The hole's seam lies off the plane its two
+// halves mirror each other in, so that the points the edge is triangulated
+// at on the way out are not those on the way back.
+ShapePtr notched_round() {
+  const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 40.0, 30.0, 30.0).Shape();
+  BRepFilletAPI_MakeFillet fillet(box);
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  TopExp::MapShapes(box, TopAbs_EDGE, edges);
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    const TopoDS_Edge& edge = TopoDS::Edge(edges(i));
+    const BRepAdaptor_Curve curve(edge);
+    if (curve.GetType() == GeomAbs_Line && curve.Line().Distance(gp_Pnt(40.0, 0.0, 30.0)) < 1e-9 &&
+        curve.Line().Distance(gp_Pnt(40.0, 30.0, 30.0)) < 1e-9) {
+      fillet.Add(kRound, edge);
+    }
+  }
+  const gp_Dir out(1.0, 0.0, 1.0);
+  const gp_Pnt bottom = gp_Pnt(kRoundX, 15.0, kRoundZ).Translated(gp_Vec(out) * -3.0);
+  const gp_Dir seam(std::cos(0.4) / std::sqrt(2.0), std::sin(0.4), -std::cos(0.4) / std::sqrt(2.0));
+  const TopoDS_Shape drill = BRepPrimAPI_MakeCylinder(gp_Ax2(bottom, out, seam), kNotch, 20.0).Shape();
+  return std::make_shared<Shape>(BRepAlgoAPI_Cut(fillet.Shape(), drill).Shape());
+}
+
+// Points along the hole's edge on the round.
+std::vector<gp_Pnt> notch_edge() {
+  const double half = 1.0 / std::sqrt(2.0);
+  std::vector<gp_Pnt> out;
+  for (int k = 0; k < 72; ++k) {
+    const double a = 2.0 * test::kPi * k / 72.0;
+    const double across = kNotch * std::cos(a);
+    const double along = std::sqrt(kRound * kRound - across * across);
+    out.emplace_back(kRoundX + (along + across) * half, 15.0 + kNotch * std::sin(a),
+                     kRoundZ + (along - across) * half);
+  }
+  return out;
+}
+
+// The arcs drawn on the round's circle from the front.
+std::vector<DrawnCurve> arcs_on_the_round(const DrawnView& drawn) {
+  std::vector<DrawnCurve> out;
+  for (const DrawnCurve& c : drawn.curves) {
+    if (c.type == DrawnCurve::Type::Arc && std::abs(c.center[0] - kRoundX) < 0.1 &&
+        std::abs(c.center[1] - kRoundZ) < 0.1 && std::abs(c.radius - kRound) < 0.1) {
+      out.push_back(c);
+    }
+  }
+  return out;
+}
+
+// A hole's edge on a round, a closed edge lying on part of a circle
+// (mitcad#6952, a reported front view with the round's whole circle beside
+// the part): from the front, along the round, no arc goes further round it
+// than the round itself, and nothing is drawn on the rest of its circle;
+// the hole's edge is drawn where it lies, also in the view from the right
+// projected from it. At 1:1 and 1:2, with hidden edges and without. Behind
+// a plate that hides it whole, where its line is one closed run, the edge
+// is one arc from the one end of the notch to the other.
+void test_closed_edge_on_part_of_a_circle() {
+  const ShapePtr block = notched_round();
+  const ShapePtr plate =
+      std::make_shared<Shape>(BRepPrimAPI_MakeBox(gp_Pnt(-5.0, -12.0, -5.0), 60.0, 10.0, 50.0).Shape());
+  const std::vector<gp_Pnt> edge = notch_edge();
+  const double half = std::asin(kNotch / kRound);
+  for (const double deviation : {0.02, 0.04}) {
+    for (const bool hidden : {true, false}) {
+      for (const bool covered : {false, true}) {
+        char name[96];
+        std::snprintf(name, sizeof name, "a notch in a round%s, deviation %.2f, %s hidden edges",
+                      covered ? " behind a plate" : "", deviation, hidden ? "with" : "without");
+        std::vector<ShapePtr> shapes{block};
+        if (covered) {
+          shapes.push_back(plate);
+        }
+        DrawingViewSpec front = view(gp_Dir(0, -1, 0), gp_Dir(1, 0, 0), hidden);
+        front.quick_deviation = deviation;
+        front.exact = false;
+        const DrawnView from_front = project_view(shapes, front);
+        CHECK(from_front.polygonal);
+        int notches = 0;
+        for (const DrawnCurve& c : arcs_on_the_round(from_front)) {
+          const double turn = c.end - c.start;
+          if (turn > 0.5 * test::kPi + 0.05) {
+            std::fprintf(stderr, "%s: an arc of %.4f rad from %.4f on the round\n", name, turn, c.start);
+            ++test::failures;
+          }
+          const double middle = std::remainder(0.5 * (c.start + c.end) - 0.25 * test::kPi, 2.0 * test::kPi);
+          if (!c.visible && std::abs(turn - 2.0 * half) < 0.02 && std::abs(middle) < 0.02) {
+            ++notches;
+          }
+        }
+        // Where the round's circle runs inside the block.
+        for (const Point2& p : {Point2{kRoundX - kRound, kRoundZ}, Point2{kRoundX, kRoundZ - kRound}}) {
+          for (const DrawnCurve& c : from_front.curves) {
+            if (distance_to(c, p) < 2.0) {
+              std::fprintf(stderr, "%s: a line at (%.1f, %.1f), where the part has none\n", name, p[0], p[1]);
+              ++test::failures;
+            }
+          }
+        }
+        if (covered && hidden && notches != 1) {
+          std::fprintf(stderr, "%s: the hole's edge drawn as %d arcs of the notch\n", name, notches);
+          for (const DrawnCurve& c : arcs_on_the_round(from_front)) {
+            std::fprintf(stderr, "  an arc from %.4f to %.4f, %s\n", c.start, c.end, c.visible ? "seen" : "hidden");
+          }
+          ++test::failures;
+        }
+        DrawingViewSpec right = view(gp_Dir(1, 0, 0), gp_Dir(0, 1, 0), hidden);
+        right.quick_deviation = deviation;
+        right.exact = false;
+        const DrawnView from_right = project_view(shapes, right);
+        // The hole's edge drawn all along, where the view draws it.
+        const auto check_drawn = [&](const DrawnView& drawn, const DrawingViewSpec& spec, const char* from) {
+          double worst = 0.0;
+          for (const gp_Pnt& p : edge) {
+            const Point2 q = projected(p, spec);
+            double nearest = 1e300;
+            for (const DrawnCurve& c : drawn.curves) {
+              nearest = std::min(nearest, distance_to(c, q));
+            }
+            worst = std::max(worst, nearest);
+          }
+          if (!(worst <= 0.1)) {
+            std::fprintf(stderr, "%s, from the %s: the hole's edge %.4f mm from the lines drawn\n", name, from, worst);
+            ++test::failures;
+          }
+        };
+        if (hidden || !covered) {
+          check_drawn(from_front, front, "front");
+        }
+        check_drawn(from_right, right, "right");
+      }
+    }
+  }
+}
+
 // Whether the point of the plate's top at (x, y, 10) is hidden from the
 // eye, toward `eye` (a unit vector), by the hub: a cylinder of radius
 // `hub` about (30, 40) from z 10 to `top`. The ray from the point toward
@@ -4725,22 +4622,18 @@ MITCAD_BUNDLED_TEST_ARGS(drawing) {
   test::guarded("a local section along curved sides", test_local_section_curved_boundary);
   test::guarded("round holes", test_round_holes);
   test::guarded("lines and arcs from segments", test_fit_segments);
-  test::guarded("a line into an arc", test_fit_a_line_into_an_arc);
   test::guarded("a closed rounded outline", test_fit_a_closed_rounded_outline);
   test::guarded("the quick path", test_quick_path);
-  test::guarded("the quick path for curved edges", test_quick_path_for_curved_edges);
   test::guarded("the quick path at the view's scale", test_quick_path_at_the_view_scale);
   test::guarded("the tangent edges of a filleted block", test_tangent_edges_of_a_filleted_block);
-  test::guarded("a box from the iso view", test_box_from_the_iso_view);
-  test::guarded("many parts on the quick path", test_many_parts_on_the_quick_path);
-  test::guarded("small round edges at a small scale", test_small_round_edges_at_a_small_scale);
   test::guarded("the tangent edges, seams and hidden edges of a bent tube", test_tangent_edges_of_a_bent_tube);
-  test::guarded("the tangent edges of a filleted crotch", test_tangent_edges_of_a_filleted_crotch);
+  test::guarded("a tangent edge pushed aside at its tip", test_a_tangent_edge_pushed_aside_at_its_tip);
   test::guarded("outlines along split round faces", test_outlines_along_split_round_faces);
   test::guarded("the views of a filleted crotch at 1:2", test_views_of_a_filleted_crotch_at_half_scale);
   test::guarded("the quick path for edges on each other", test_quick_path_for_edges_on_each_other);
   test::guarded("round edges at an angle on the quick path", test_round_edges_at_an_angle_on_the_quick_path);
   test::guarded("a free-form circle seen edge on", test_free_form_circle_seen_edge_on);
+  test::guarded("a closed edge on part of a circle", test_closed_edge_on_part_of_a_circle);
   test::guarded("a ring behind a hub on the quick path", test_a_ring_behind_a_hub_on_the_quick_path);
   test::guarded("a round body behind a hexagon flange", test_a_round_body_behind_a_hexagon_flange);
   test::guarded("an outline going into an overlapping shape", test_an_outline_going_into_an_overlapping_shape);

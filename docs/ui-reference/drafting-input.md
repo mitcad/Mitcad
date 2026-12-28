@@ -27,7 +27,10 @@ people who type commands know them:
   it ends, is one step of Undo.
 - **`U`** typed where no text is asked, or **Backspace** in an empty
   field, takes back the last value given (one polyline segment); in a
-  field with text Backspace edits the text.
+  field with text Backspace edits the text. The window's Undo and Redo
+  keys run the window's Undo and Redo while the field is empty, and edit
+  the text when it has some. While a command runs they end it first, as
+  Esc does, so that Undo takes the whole command back.
 - **Aliases**: the classic one- and two-letter ones (`L` Line, `PL`
   Polyline, `C` Circle, `A` Arc, `M` Move, `CO` Copy, `RO` Rotate, `TR`
   Trim, `EX` Extend, `O` Offset, `F` Fillet, …); the user changes and

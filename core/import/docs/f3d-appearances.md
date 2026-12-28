@@ -233,7 +233,7 @@ filled), and each document of `references` carries its own import's
 `light_bulbs`, as well as its `fallbacks` (`name: why`), its `joints`
 and how long its import took (`seconds`): the design's own items do not
 list them. Tests: `core.model.assembly` (`copy_light_bulbs_tests.rs`),
-`core.import` (`the_copies_of_a_document_show_its_sketches_as_its_import_does`)
+`core.import` (`a_sketches_folder_the_file_hides_is_hidden_in_the_import_and_its_copies`)
 and, on the reported package, the diagnosis script
 `tools/cli/f3d-reported-package-test.py` (run by hand, mitcad#2738).
 
@@ -404,8 +404,7 @@ gear sketches the previews draw are in folders with 1. Seven documents
 hide their Construction folder (each with planes in it); none hides a
 Bodies folder.
 
-Test: `core.f3d-decode` (`reads_the_light_bulb_of_a_components_folders`,
-`reads_the_light_bulb_of_a_components_sketches_folder`), `core.import`
+Test: `core.f3d-decode` (`reads_the_light_bulb_of_a_components_folders`), `core.import`
 (`a_sketches_folder_the_file_hides_is_hidden_in_the_import_and_its_copies`,
 `the_bodies_and_construction_folders_the_file_hides_are_hidden`); on the
 package, `tools/cli/f3d-reported-package-test.py` counts the components
@@ -780,7 +779,6 @@ file. It was the ctest `cli.f3d_reported_house` (and `_worker`) until
 mitcad#2845: the whole design needed about 11.5 GB, more than a node of
 the test cluster gives a test. The facts above have narrow tests:
 `mitcad-import` `a_body_comes_in_with_the_files_name_and_in_its_body_folder`,
-`a_body_the_file_took_out_of_the_design_comes_in_hidden`,
 `a_stored_solid_no_body_record_names_is_hidden`,
 `a_body_the_file_hides_comes_in_hidden`,
 `captured_positions_come_in_and_place_the_joints`; `mitcad-f3d-design`

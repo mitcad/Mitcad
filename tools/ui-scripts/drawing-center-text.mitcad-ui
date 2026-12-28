@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: MIT
+# Center Dimension Text and Center Text (mitcad#7441, GitHub
+# mitcad/Mitcad#2042) on drawing-center-text.json: two blocks in a front
+# view at 1:1 whose 5 mm grid runs through (100, 80), A from x 100 to 147
+# and y 80 to 100, B from x 160 to 170 and y 80 to 93. A horizontal
+# dimension's middle over A, x 123.5, is on no column of the grid.
+#   1. Snap to Grid and Center Dimension Text in the sheet's panel, one
+#      edit_drawing each.
+#   2. A horizontal dimension between A's sides clicked at (121, 62.2): its
+#      line on the row y 60 (30 below the sides' middle), its text in the
+#      middle: Center Text is disabled.
+#   3. A slanted one between A's and B's near top corners clicked at
+#      (162, 110): the middle of its line on y 110, 15.33 out.
+#   4. The first one dragged by (7, -6.9): on the row y 55, still in the
+#      middle. Dragged along its line by 45: its text stays beyond the
+#      extension line and Center Text is enabled.
+#   5. Center Text puts it back in one undo step.
+#   6. Re-attach to B's left side: the picks' middle is 1.75 lower and the
+#      line on the row y 55 again.
+#   7. Both dimensions' texts moved aside, both selected: Center Text puts
+#      both back in one undo step.
+# Run by tools/ui-drawing-center-text-test.sh (Linux).
+set Q '{"query":"drawing","drawing":"D1","geometry":false}'
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+
+# 1. The two switches.
+expect-widget-property drawingDefaultCenterDimensionText checked false
+mark
+focus-widget drawingDefaultSnapGrid
+key space
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing")(?=.*"snap_grid":true)'
+wait-log '^Drawing grid shown: 5 mm$'
+wait-idle
+mark
+focus-widget drawingDefaultCenterDimensionText
+key space
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing")(?=.*"center_dimension_text":true)'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-widget-property drawingDefaultCenterDimensionText checked true
+
+# 2. The horizontal dimension.
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension'
+wait-idle
+mark
+drawing-sheet-click 100 86
+wait-log '^Drawing picked line [(]1[)]'
+wait-idle
+mark
+drawing-sheet-click 147 86
+wait-log '^Drawing picked line [(]2[)]'
+wait-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 121 62.2
+wait-log '^Drawing dimension placed: line_offset -30[.]00, (.*, )?on the 5[.]00 mm grid$'
+wait-log '^Drawing annotations drawn: 1 = 47$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. The slanted one.
+mark
+drawing-sheet-click 147 100
+wait-log '^Drawing picked point [(]1[)]'
+wait-idle
+mark
+drawing-sheet-click 160 93
+wait-log '^Drawing picked point [(]2[)]'
+wait-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 162 110
+wait-log '^Drawing dimension placed: line_offset 15[.]33, (.*, )?on the 5[.]00 mm grid$'
+wait-log '^Drawing annotations drawn: 1 = 47 [|] 2 = 14[.]7'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+key Escape
+wait-log '^Drawing tool: selection$'
+wait-idle
+
+# 4. The first one dragged: across, then beyond its extension line.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected'
+wait-log '^Drawing panel Center Text: disabled$'
+wait-idle
+expect-widget-property drawingAnnotationCenterText enabled false
+mark
+drawing-sheet-drag 110 60 117 53.1
+wait-log '^Drawing dimension moved: line_offset -35[.]00, (.*, )?on the 5[.]00 mm grid$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"on_grid":true)'
+wait-log '^Drawing panel Center Text: disabled$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+drawing-sheet-drag 110 55 155 55
+wait-log '^Drawing dimension moved: line_offset -35[.]00, (.*, )?on the 5[.]00 mm grid$'
+wait-log '^Drawing panel Center Text: enabled$'
+wait-idle
+
+# 5. Center Text.
+capture-undo-depth aside
+mark
+focus-widget drawingAnnotationCenterText
+key space
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"center_text":true)'
+wait-log '^Drawing panel Center Text: disabled$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${aside} 1
+
+# 6. Re-attach: the first pick kept, the second to B's left side.
+mark
+click-logged '^Drawing panel drawingAnnotationReattach at '
+wait-log '^Drawing Re-attach asks pick 1 of 2 of annotation 1: marked$'
+wait-idle
+mark
+key Return
+wait-log '^Drawing Re-attach asks pick 2 of 2 of annotation 1: marked$'
+wait-idle
+mark
+drawing-sheet-click 160 84
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"picks")(?=.*"on_grid":true)'
+wait-log '^Drawing Re-attach done: annotation 1 linear on view 1 = 60$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-model-text ${Q} sheets.0.annotations.0.line_offset '^-33[.]2(5|49{6,}|50{6,})'
+
+# 7. Both at once.
+model-command '{"cmd":"edit_drawing_annotation","drawing":"D1","annotation":1,"text_offset":[8,0]}'
+wait-idle
+model-command '{"cmd":"edit_drawing_annotation","drawing":"D1","annotation":2,"text_offset":[3,0]}'
+wait-idle
+mark
+click-logged '^Drawing annotation 2 at '
+wait-log '^Drawing annotation 2 selected'
+wait-log '^Drawing panel Center Text: enabled$'
+wait-idle
+mark
+click-logged '^Drawing annotation 1 at ' ctrl
+wait-log '^Drawing selection: annotation [12], annotation [12]$'
+wait-log '^Drawing panel selection Center Text: enabled$'
+wait-idle
+capture-undo-depth both
+mark
+focus-widget drawingSelectionCenterText
+key space
+wait-log '^Drawing command: \[(?=.*"annotation":1[,}])(?=.*"annotation":2[,}])(?=.*"center_text":true)'
+wait-log '^Drawing panel selection Center Text: disabled$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${both} 1
+expect-never 'TestDriver: FAIL'

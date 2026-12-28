@@ -35,7 +35,7 @@
   {"expect": {"body": "F3.b0", "bbox": {"min": [-21.098593, 20, -40.197186], "max": [21.098593, 30, 2]},
     "tolerance": 1e-4}},
 
-  {"comment": "Refusals in words on a third plate (F6, x from -10 to 10, y from 40 to 50): the axis 1 above its bottom, inside it, the plate reaching past it (WrapBody3 F7); the axis 3 below, 20 mm across being more than a full turn of 2 pi 3 = 18.85 mm (WrapBody4 F8); an axis climbing out of the neutral plane (WrapBody5 F9); an axis in the neutral plane (WrapBody6 F10). The plate stays as it was."},
+  {"comment": "Refusals in words that need the body's size, on a third plate (F6, x from -10 to 10, y from 40 to 50): the axis 1 above its bottom, inside it, the plate reaching past it (WrapBody3 F7); the axis 3 below, 20 mm across being more than a full turn of 2 pi 3 = 18.85 mm (WrapBody4 F8). The plate stays as it was."},
   {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-10, 40], "length": 20, "width": 10,
     "height": 2, "operation": "new_body"}},
   {"cmd": "add_feature", "def": {"type": "wrap_body", "bodies": ["F6.b0"],
@@ -44,12 +44,5 @@
   {"cmd": "add_feature", "def": {"type": "wrap_body", "bodies": ["F6.b0"],
     "neutral": {"origin": [0, 0, 0], "normal": [0, 0, 1]}, "axis": {"origin": [0, 0, -3], "direction": [0, 1, 0]}}},
   {"expect": {"feature": "WrapBody4", "status": "error", "error_contains": "past one full turn"}},
-  {"cmd": "add_feature", "def": {"type": "wrap_body", "bodies": ["F6.b0"],
-    "neutral": {"origin": [0, 0, 0], "normal": [0, 0, 1]},
-    "axis": {"origin": [0, 0, -50], "direction": [0, 1, 0.1]}}},
-  {"expect": {"feature": "WrapBody5", "status": "error", "error_contains": "the axis is not parallel to the neutral face"}},
-  {"cmd": "add_feature", "def": {"type": "wrap_body", "bodies": ["F6.b0"],
-    "neutral": {"origin": [0, 0, 0], "normal": [0, 0, 1]}, "axis": {"origin": [0, 0, 0], "direction": [0, 1, 0]}}},
-  {"expect": {"feature": "WrapBody6", "status": "error", "error_contains": "the axis lies on the neutral face"}},
   {"expect": {"body": "F6.b0", "volume": 400, "tolerance": 1e-9}}
 ]

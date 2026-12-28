@@ -89,6 +89,15 @@ pub enum PlaneRef {
         /// axis, so the plane goes through the whole axis.
         #[serde(default)]
         through_axis: bool,
+        /// No plane was picked (format 93): the base is XY, or XZ while the
+        /// axis is square to XY.
+        #[serde(default)]
+        auto_base: bool,
+    },
+    /// The plane a sketch lies on, its origin at the middle of the
+    /// sketch's curves (format 85).
+    Sketch {
+        sketch: u64,
     },
     /// An origin datum of a component's placement (format 52): its XY, XZ
     /// or YZ, as the key `o:<occurrence ids>/origin/<item>`.
@@ -138,6 +147,10 @@ pub enum PlaneRef {
         reference: Option<Box<GeoRef>>,
         #[serde(default)]
         angle: Option<Expr>,
+        /// Touching where this point is (format 99), found again on each
+        /// evaluation.
+        #[serde(default)]
+        point: Option<Box<GeoRef>>,
     },
     /// Square to a path `t` of the way along it; with `chain` (format 80)
     /// an edge brings the edges that continue it smoothly, a sketch curve
@@ -170,6 +183,10 @@ pub enum PlaneRef {
         name: Option<String>,
         #[serde(default)]
         anchor: Option<Value>,
+        /// The plane's origin is the middle of the face as it is now
+        /// (format 85).
+        #[serde(default)]
+        centred: bool,
     },
 }
 
@@ -195,6 +212,20 @@ pub enum GeoRef {
         at: Vec3,
         #[serde(default)]
         name: Option<String>,
+        /// The body it was picked on, where several have a face of the
+        /// name (format 91).
+        #[serde(default)]
+        body: Option<String>,
+    },
+    /// An edge on one placement of its component (format 85); the body and
+    /// the point as the body's component has them.
+    PlacedEdge {
+        body: String,
+        path: Vec<u64>,
+        #[serde(default)]
+        author_path: Vec<u64>,
+        at: Vec3,
+        name: String,
     },
     Plane {
         plane: PlaneRef,
@@ -202,11 +233,12 @@ pub enum GeoRef {
     World {
         axis: String,
     },
+    /// A construction axis or point feature, by its id.
     Axis {
-        name: String,
+        feature: u64,
     },
     ConstructPoint {
-        name: String,
+        feature: u64,
     },
     SketchPoint {
         sketch: u64,
@@ -291,6 +323,10 @@ pub enum PointDef {
     EdgeAndPlane {
         edge: GeoRef,
         plane: GeoRef,
+        /// The second of the two points where a round edge crosses the
+        /// plane (format 99).
+        #[serde(default)]
+        other_side: bool,
     },
     /// `t` of the way along a path; with `chain` (format 80), along the
     /// smooth chain it starts, as a plane along a path takes it.
@@ -317,8 +353,31 @@ pub enum ProfileSel {
         indices: Vec<usize>,
     },
     /// Profiles whose outer loop is made of these curves (or their pieces).
+    /// `sides` (format 75): for each loop the side of each of its curves
+    /// the profile lay on, or empty.
     Curves {
         loops: Vec<Vec<String>>,
+        #[serde(default)]
+        sides: Vec<Vec<SidedCurve>>,
+    },
+    /// What a solid feature takes when nothing was picked (formats 96 and
+    /// 100): every drawn profile, a loop inside another its hole and a gap
+    /// between crossing loops open. `DrawnMaterialFilled` keeps what a loop
+    /// crossing itself covers twice.
+    DrawnMaterial,
+    DrawnMaterialFilled,
+    /// Every letter of these sketch texts (their links), counters left open.
+    TextRegions {
+        links: Vec<String>,
+    },
+    /// Profiles by the curves of their outer loops and the side of each the
+    /// profile lies on.
+    SidedCurves {
+        loops: Vec<Vec<SidedCurve>>,
+    },
+    /// Picks of one profile each, every one in its own form.
+    Mixed {
+        picks: Vec<ProfileSel>,
     },
     OffsetBoundaries {
         associations: Vec<String>,
@@ -337,6 +396,26 @@ pub enum ProfileSel {
     LinkedFaces {
         links: Vec<String>,
     },
+}
+
+/// A curve of a profile's outer loop and the side of it the profile lies
+/// on.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct SidedCurve {
+    pub curve: String,
+    pub side: CurveSide,
+}
+
+/// Inside or outside a circle or an arc's circle, left or right of a line
+/// along its direction, or both (a line that cuts a ring open).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CurveSide {
+    Inside,
+    Outside,
+    Left,
+    Right,
+    Both,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -505,8 +584,8 @@ pub enum AxisRef {
     Line { origin: [Expr; 3], dir: Vec3 },
     /// An edge or round face of the model, found again (format 39).
     Model { geo: GeoRef },
-    /// A construction axis feature, by name (format 31).
-    Construction { name: String },
+    /// A construction axis feature, by its id (format 31).
+    Construction { feature: u64 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
@@ -557,6 +636,16 @@ pub enum FilletStyle {
         start: Vec3,
         knots: Vec<f64>,
         radii: Vec<Expr>,
+    },
+    /// A side, the end to round and the opposite side, in the fillet's
+    /// `faces` (format 100); its radius is not used.
+    FullRound,
+    /// The fillet's radius along one face and `distance2` along the other
+    /// (format 78).
+    TwoDistance {
+        distance2: Expr,
+        #[serde(default)]
+        flip: bool,
     },
 }
 
@@ -615,7 +704,11 @@ pub struct Chamfer {
     pub tangent_chain: bool,
 }
 
-fn z_axis() -> Vec3 {
+fn z_axis() -> [Expr; 3] {
+    ["0", "0", "1"].map(|e| Expr(e.to_owned()))
+}
+
+fn z_dir() -> Vec3 {
     [0.0, 0.0, 1.0]
 }
 
@@ -630,13 +723,19 @@ pub struct BoxPrimitive {
     /// Placed by its center (format 54): `corner` is the center.
     #[serde(default)]
     pub centred: bool,
+    /// The box turned about its `corner` point by this rotation (format
+    /// 77), without a translation; none: square to the component's axes.
+    #[serde(default)]
+    pub turn: Option<crate::document::Mat>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Cylinder {
     pub base: [Expr; 3],
+    /// From the bottom to the top: unitless expressions (format 66), plain
+    /// numbers for a fixed direction.
     #[serde(default = "z_axis")]
-    pub axis: Vec3,
+    pub axis: [Expr; 3],
     pub radius: Expr,
     pub height: Expr,
     #[serde(default)]
@@ -652,21 +751,37 @@ pub struct Cylinder {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Cone {
     pub base: [Expr; 3],
+    /// As a cylinder's.
     #[serde(default = "z_axis")]
-    pub axis: Vec3,
+    pub axis: [Expr; 3],
     pub radius: Expr,
     pub top_radius: Expr,
     pub height: Expr,
     #[serde(default)]
     pub operation: Operation,
+    /// As a cylinder's (format 78).
+    #[serde(default)]
+    pub references: Vec<EdgeDistance>,
 }
 
 /// A distance from a straight edge of a face, by a point on the edge: a
-/// hole's or a cylinder's reference.
+/// hole's, a cylinder's or a cone's reference.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct EdgeDistance {
     pub edge: Vec3,
     pub distance: Expr,
+    /// The edge is a circle or an arc (format 77): the centre goes on its
+    /// centre, moved by this, and `distance` is not used.
+    #[serde(default)]
+    pub circle: Option<CircleOffset>,
+}
+
+/// How far a centre sits from its reference circle's, in the circle's
+/// frame.
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+pub struct CircleOffset {
+    pub x: Expr,
+    pub y: Expr,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -731,9 +846,11 @@ pub enum PatternKind {
         /// An edge or round face the copies turn about (format 39).
         #[serde(default)]
         axis_ref: Option<GeoRef>,
-        /// A construction axis the copies turn about, by name (format 31).
+        /// A construction axis the copies turn about (format 31), by its
+        /// feature's id (format 91; older designs' names are ids after the
+        /// upgrade).
         #[serde(default)]
-        axis_feature: Option<String>,
+        axis_feature: Option<u64>,
     },
     Path {
         path_sketch: u64,
@@ -826,7 +943,10 @@ pub struct Hole {
     pub position: Vec3,
     #[serde(default)]
     pub at: Option<[Expr; 3]>,
-    pub direction: Vec3,
+    /// Into the material: unitless expressions, plain numbers for a fixed
+    /// direction.
+    #[serde(default = "z_axis")]
+    pub direction: [Expr; 3],
     pub diameter: Expr,
     #[serde(default)]
     pub depth: Option<Expr>,
@@ -846,6 +966,18 @@ pub struct Hole {
     /// The tapped thread cut into the wall (format 49).
     #[serde(default)]
     pub modeled: bool,
+    /// Its depths are measured from `position` (`position`, format 77), not
+    /// from the face it enters (none).
+    #[serde(default)]
+    pub measure_from: Option<String>,
+    /// It starts at `position` itself, in the air (format 78), not on the
+    /// face ahead of it.
+    #[serde(default)]
+    pub from_position: bool,
+    /// A direction that leaves the face the hole starts on is mirrored into
+    /// it (designs before format 78); later ones drill the way they say.
+    #[serde(default)]
+    pub mirror_outward: bool,
     /// A modelled tapped thread's runout towards the bottom (format 49).
     #[serde(default)]
     pub ease_out: Option<ThreadRunout>,
@@ -881,10 +1013,19 @@ pub struct Thread {
     /// `{"plane": …}`.
     #[serde(default)]
     pub up_to: Option<Value>,
-    /// `metric` (none), `trapezoidal`, `acme`, `buttress`, `buttress_asme`,
-    /// `square`, `bspp`, `rp`, `bspt` or `npt`.
+    /// The thread's series (format 77, an older design's form read into
+    /// it): `iso_metric_coarse` (none), `iso_metric_fine`, `unc`, `unf`,
+    /// `unef`, `un_constant_pitch`, `uns`, `trapezoidal`, `acme`,
+    /// `buttress_metric`, `buttress_inch`, `square`, `bspp_g`, `bspt_r`,
+    /// `npt` or `custom`, and others.
     #[serde(default)]
-    pub form: Option<String>,
+    pub series: Option<String>,
+    /// How far from the end it starts at the thread starts (format 75).
+    #[serde(default)]
+    pub offset: Option<Expr>,
+    /// A modelled thread's radial clearance (format 89).
+    #[serde(default)]
+    pub clearance: Option<Expr>,
     /// `right` (none), `left` or `both`.
     #[serde(default)]
     pub hand: Option<String>,
@@ -893,7 +1034,8 @@ pub struct Thread {
     /// The runout at the end away from where it starts.
     #[serde(default)]
     pub ease_out: Option<ThreadRunout>,
-    /// The chamfered free ends: `none` (none), `start` or `both`.
+    /// The chamfered free ends: `none` (none), `start`, `both`, or `end`,
+    /// the one away from where it starts (format 99).
     #[serde(default)]
     pub tip: Option<String>,
     #[serde(default)]
@@ -931,6 +1073,14 @@ pub struct LoftSection {
     pub profiles: ProfileSel,
     #[serde(default)]
     pub point: Option<String>,
+    /// How the loft closes at `point` (format 77): `pointed` (none) or
+    /// `tangent`, in a dome.
+    #[serde(default)]
+    pub tip: Option<String>,
+    /// The curves of a flat loop of a 3D sketch in place of a profile
+    /// (format 101).
+    #[serde(default)]
+    pub loop_3d: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -950,7 +1100,8 @@ pub struct Loft {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct SweepRail {
     pub sketch: u64,
-    pub curves: Vec<String>,
+    /// Curves of `sketch`, or of other sketches (format 77).
+    pub curves: Vec<PathEntry>,
 }
 
 /// One curve of a sweep's path: a curve of the feature's `path_sketch`, by
@@ -1051,6 +1202,21 @@ pub struct Split {
     pub sketch: Option<u64>,
     #[serde(default)]
     pub line: Option<String>,
+    /// More curves of `sketch`, joined with `line` into one chain (format
+    /// 65).
+    #[serde(default)]
+    pub curves: Vec<String>,
+    /// With sketch curves: an open chain's ends run on past the body
+    /// (format 65; else the curves cut as drawn).
+    #[serde(default = "yes")]
+    pub extend: bool,
+    /// What of the tool body cuts (format 65): `extended` (none), `faces`
+    /// or `body`.
+    #[serde(default)]
+    pub tool_sheet: Option<String>,
+    /// More whole bodies that cut.
+    #[serde(default)]
+    pub tool_bodies: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -1078,6 +1244,15 @@ pub struct SplitFace {
     /// one extended past its ends.
     #[serde(default)]
     pub loops: bool,
+    /// One body per face pick (format 70).
+    #[serde(default)]
+    pub face_bodies: Vec<String>,
+    /// The sketch's 3D curves that split, each on its own.
+    #[serde(default)]
+    pub wires: Vec<String>,
+    /// The direction the sketch's curves are swept along.
+    #[serde(default)]
+    pub direction: Option<Vec3>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -1123,6 +1298,11 @@ pub struct ReplaceFace {
 pub struct Pipe {
     pub path_sketch: u64,
     pub path: Vec<String>,
+    /// The path on a body's edges (format 70), as a sweep's.
+    #[serde(default)]
+    pub path_body: Option<String>,
+    #[serde(default)]
+    pub path_edges: Vec<Vec3>,
     pub diameter: Expr,
     #[serde(default)]
     pub wall: Option<Expr>,
@@ -1135,8 +1315,9 @@ pub struct Pipe {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Coil {
     pub base: [Expr; 3],
+    /// As a cylinder's.
     #[serde(default = "z_axis")]
-    pub axis: Vec3,
+    pub axis: [Expr; 3],
     /// The sketch whose profile the coil sweeps (format 36), without
     /// `diameter` and `section_size`.
     #[serde(default)]
@@ -1149,7 +1330,8 @@ pub struct Coil {
     pub turns: Expr,
     #[serde(default)]
     pub section_size: Option<Expr>,
-    /// `circular` (default) or `square`.
+    /// `circular` (default), `square` or `triangle` (format 75: an
+    /// equilateral one, `section_size` its side, its point toward the axis).
     #[serde(default)]
     pub section: Option<String>,
     #[serde(default)]
@@ -1180,6 +1362,9 @@ pub struct Rib {
     /// The curves' open ends run on until they meet the body (format 58).
     #[serde(default)]
     pub extend: bool,
+    /// The wall grows to both sides of its curves (format 69).
+    #[serde(default)]
+    pub symmetric: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -1281,6 +1466,16 @@ pub struct SheetContour {
     pub flip: bool,
     #[serde(default)]
     pub reverse: bool,
+    /// Its bends' inside radius, in place of the rule's.
+    #[serde(default)]
+    pub radius: Option<Expr>,
+    /// Where the profile lies across the sheet's thickness: `side1` (none),
+    /// `center` or `side2`.
+    #[serde(default)]
+    pub orientation: Option<String>,
+    /// The distance goes to both sides of the sketch plane.
+    #[serde(default)]
+    pub symmetric: bool,
 }
 
 /// An edge flange's edge: a point, or a point with its own angle and
@@ -1360,6 +1555,44 @@ pub struct SheetFlange {
     /// `tangent`; none: the outer virtual sharp.
     #[serde(default)]
     pub height_from: Option<String>,
+    /// How far the flanges stop short of their edges' starts and ends.
+    #[serde(default)]
+    pub start_setback: Option<Expr>,
+    #[serde(default)]
+    pub end_setback: Option<Expr>,
+    /// The flanges' own unfolding, in place of the rule's.
+    #[serde(default)]
+    pub k_factor: Option<Expr>,
+    #[serde(default)]
+    pub bend_allowance: Option<Expr>,
+    /// The bend relief's shape, in place of the rule's.
+    #[serde(default)]
+    pub bend_relief_shape: Option<String>,
+    /// The sketch whose one closed profile is the flange's outline
+    /// (format 83).
+    #[serde(default)]
+    pub profile: Option<u64>,
+    /// The corners of its bends that meet their own way (format 72).
+    #[serde(default)]
+    pub corners: Vec<CornerJoin>,
+}
+
+/// How the walls of two bends meet at a corner (format 72): the bends by
+/// the names of the edges they were made on.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct CornerJoin {
+    /// The bend whose wall covers the other's.
+    pub covering: String,
+    pub covered: String,
+    /// `butt` (none), `partial_overlap` or `full_overlap`.
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// How much of the covered wall's thickness a partial overlap covers.
+    #[serde(default)]
+    pub overlap: Option<Expr>,
+    /// The gap between the walls; none: the rule's.
+    #[serde(default)]
+    pub gap: Option<Expr>,
 }
 
 /// A path flange (format 36): edge flanges on the sheet edge at `edge`
@@ -1403,6 +1636,10 @@ pub struct SheetFold {
     pub flip: bool,
     #[serde(default)]
     pub fixed: Option<Vec3>,
+    /// The side of the line that stays put, `left` or `right` of the line as
+    /// drawn, seen from the sheet's surface.
+    #[serde(default)]
+    pub stays: Option<String>,
     #[serde(default)]
     pub body: Option<String>,
 }
@@ -1467,23 +1704,38 @@ pub struct SheetRule {
     pub relief_depth: Option<Expr>,
     pub corner_relief: Option<Expr>,
     pub corner_relief_shape: Option<String>,
+    /// `rectangular` (none), `obround` or `tear`.
+    pub bend_relief_shape: Option<String>,
     /// The space between a hem's leg and the face it folds over (its
     /// bend's inner radius is half of it; format 62).
     pub hem_gap: Option<Expr>,
+    /// The gap between the walls that meet at a corner.
+    pub gap: Option<Expr>,
     /// The material the rule is for, a label (format 63).
     pub material: Option<String>,
+    /// Where its bends get their K-factor (format 74): `k_factor` (none),
+    /// `deduction` or `allowance`, from `unfold_value`, measured on a 90
+    /// degree bend.
+    pub unfold_method: Option<String>,
+    pub unfold_value: Option<Expr>,
+    /// The unit its numbers without one are in beside a parameter or
+    /// `Thickness` (format 92): the design's when it was typed; empty for
+    /// millimetres.
+    pub units: String,
 }
 
 impl SheetRule {
     /// SolidCraft's default `hem_gap` (`sheet.rs`, `rule_hem_gap`).
     pub const DEFAULT_HEM_GAP: &'static str = "0.01 mm";
+    /// SolidCraft's default `gap` (`sheet.rs`, `rule_gap`).
+    pub const DEFAULT_GAP: &'static str = "Thickness";
 }
 
 /// A plastic boss (mitcad#459).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Boss {
     pub position: Vec3,
-    #[serde(default = "z_axis")]
+    #[serde(default = "z_dir")]
     pub direction: Vec3,
     pub diameter: Expr,
     pub height: Expr,
@@ -1527,7 +1779,7 @@ pub struct Lip {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct SnapFit {
     pub position: Vec3,
-    #[serde(default = "z_axis")]
+    #[serde(default = "z_dir")]
     pub direction: Vec3,
     pub hook: Vec3,
     pub length: Expr,
@@ -1550,7 +1802,7 @@ pub struct SnapFit {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Rest {
     pub position: Vec3,
-    #[serde(default = "z_axis")]
+    #[serde(default = "z_dir")]
     pub direction: Vec3,
     #[serde(default)]
     pub along: Option<Vec3>,
@@ -1644,6 +1896,9 @@ pub struct BoundaryFill {
     pub operation: Operation,
     #[serde(default)]
     pub remove_tools: bool,
+    /// Planes that bound the cells too (format 75).
+    #[serde(default)]
+    pub planes: Vec<PlaneRef>,
 }
 
 /// A mesh body rebuilt as planes and cylinders within a tolerance
@@ -1685,6 +1940,15 @@ impl Default for PatchContinuity {
     }
 }
 
+/// A planar loop of a sketch's 3D curves by the curves of its boundary,
+/// saved for the loop `index` of `sketch`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Loop3d {
+    pub sketch: u64,
+    pub index: usize,
+    pub curves: Vec<String>,
+}
+
 /// A patch: regions of a sketch, a closed loop of a body's edges picked
 /// by points on them, or both.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -1696,6 +1960,10 @@ pub struct Patch {
     /// Planar loops of the sketch's 3D curves, by index (format 52).
     #[serde(default)]
     pub profiles_3d: Vec<usize>,
+    /// What each of `profiles_3d` is bounded by, in the same order (format
+    /// 102).
+    #[serde(default)]
+    pub loops_3d: Vec<Loop3d>,
     #[serde(default)]
     pub body: Option<String>,
     #[serde(default)]
@@ -1890,13 +2158,23 @@ pub struct SurfaceTrim {
     pub plane: PlaneRef,
     #[serde(default)]
     pub tool: Option<FaceAt>,
+    /// The whole cutting sheet or solid (format 69).
+    #[serde(default)]
+    pub tool_body: Option<String>,
     pub keep: Vec3,
     #[serde(default)]
     pub keep_more: Vec<Vec3>,
     #[serde(default)]
     pub curves: Option<TrimCurves>,
+    /// A second surface: the two trim each other.
     #[serde(default)]
     pub with: Option<String>,
+    /// The pieces of `with` to keep.
+    #[serde(default)]
+    pub keep_with: Vec<Vec3>,
+    /// The kept pieces are sewn into the first.
+    #[serde(default)]
+    pub stitch: bool,
 }
 
 /// A face restored towards its surface.
@@ -2049,6 +2327,14 @@ pub struct FrameMember {
     /// (format 56); before `anchor`.
     #[serde(default)]
     pub locate: Option<[f64; 2]>,
+    /// How far the profile is moved from its anchor, along its own axes
+    /// (used without `locate`).
+    #[serde(default)]
+    pub offset: Option<[f64; 2]>,
+    /// The component axis the profile's y points along as far as a line
+    /// allows (format 69): `X`, `-X`, `Y`, `-Y`, `Z` (none) or `-Z`.
+    #[serde(default)]
+    pub up: Option<String>,
     /// The profile's turn about the line.
     #[serde(default)]
     pub angle: Option<Expr>,
@@ -2076,6 +2362,38 @@ pub enum MemberProfile {
         #[serde(default)]
         profiles: ProfileSel,
     },
+}
+
+/// A living hinge (format 93; mitcad#7214): rows of staggered slots cut
+/// through a flat plate inside the profiles of a sketch.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct LivingHinge {
+    pub sketch: u64,
+    #[serde(default)]
+    pub profiles: ProfileSel,
+    pub slot_length: Expr,
+    /// The material between two slots of a row.
+    pub bridge: Expr,
+    pub row_spacing: Expr,
+    /// 0.2 mm when left out.
+    #[serde(default)]
+    pub slot_width: Option<Expr>,
+    /// The slots' direction from the sketch's x axis; 0 when left out.
+    #[serde(default)]
+    pub angle: Option<Expr>,
+    /// A point of the component a slot's middle sits on.
+    #[serde(default)]
+    pub anchor: Option<[Expr; 3]>,
+    /// `run_out` (default), `shorten` or `whole`.
+    #[serde(default)]
+    pub clip: Option<String>,
+    #[serde(default)]
+    pub margin: Option<Expr>,
+    #[serde(default)]
+    pub targets: Vec<String>,
+    /// Features whose bodies are cut too (format 97).
+    #[serde(default)]
+    pub target_features: Vec<Value>,
 }
 
 /// A cell grid (formats 56 and 57; mitcad#2238): the profiles of a sketch

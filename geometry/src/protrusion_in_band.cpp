@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <initializer_list>
+#include <map>
 #include <optional>
 #include <stdexcept>
 #include <vector>
@@ -261,6 +262,10 @@ std::optional<ProtrusionInBand> protrusion_in_band(const Shape& input, const std
     // (Whether any of the material in a band has a sharp foot or a rounded
     // one that does not touch the edge, mitcad#3944.)
     bool not_rolled_onto = false;
+    // (Each face's outer wire looked for once: with more wires than one the
+    // geometry kernel measures the box of each in the face's parameters, on
+    // a gear's side face at each of its 205 selected edges, mitcad#7266.)
+    std::map<int, TopoDS_Wire> outer_wires;
     for (int e = 0; e < input.edge_count() && e < static_cast<int>(owner.size()); ++e) {
       if (owner[static_cast<std::size_t>(e)] < 0) {
         continue;
@@ -285,7 +290,11 @@ std::optional<ProtrusionInBand> protrusion_in_band(const Shape& input, const std
         Bnd_Box band;
         BRepBndLib::Add(edge, band);
         band.Enlarge(leg + tolerance);
-        const TopoDS_Wire outer = BRepTools::OuterWire(face);
+        const auto [known, first_time] = outer_wires.try_emplace(f);
+        if (first_time) {
+          known->second = BRepTools::OuterWire(face);
+        }
+        const TopoDS_Wire& outer = known->second;
         for (TopExp_Explorer wx(face, TopAbs_WIRE); wx.More(); wx.Next()) {
           const TopoDS_Wire& wire = TopoDS::Wire(wx.Current());
           if (outer.IsNull() || wire.IsSame(outer) || holds(wire, edge)) {

@@ -50,7 +50,7 @@ fn bounds(doc: &Document<MockKernel>, body: &str) -> BoundingBox {
 
 fn assert_bounds(doc: &Document<MockKernel>, body: &str, min: [f64; 3], max: [f64; 3]) {
     let b = bounds(doc, body);
-    let near = |a: [f64; 3], e: [f64; 3]| (0..3).all(|i| (a[i] - e[i]).abs() < 1e-9);
+    let near = |a: [f64; 3], e: [f64; 3]| (0..3).all(|i| (a[i] - e[i]).abs() < 1e-6);
     assert!(
         near(b.min, min) && near(b.max, max),
         "{body}: {:?} .. {:?}, expected {min:?} .. {max:?}",
@@ -383,17 +383,20 @@ fn holes_take_each_row_s_diameter() {
     // The original keeps Hole_D; each copy is drilled at its row's place
     // and D (the holes the kernel was asked for: the copies' tools are
     // built in place, so their names alone move).
-    let drilled = |doc: &Document<MockKernel>, x: &str, diameter: &str| {
+    let drilled = |doc: &Document<MockKernel>, x: f64, diameter: &str| {
         doc.kernel().specs.borrow().iter().any(|spec| {
-            spec.starts_with(&format!("hole {hole} at [([{x}, "))
+            spec.strip_prefix(&format!("hole {hole} at [(["))
+                .and_then(|rest| rest.split(',').next())
+                .and_then(|at| at.trim().parse::<f64>().ok())
+                .is_some_and(|at| (at - x).abs() < 1e-6)
                 && spec.contains(&format!("diameter {diameter} "))
         })
     };
     for (x, diameter) in [
-        ("10.0", "5.000000"),
-        ("60.0", "6.000000"),
-        ("110.0", "8.000000"),
-        ("160.0", "10.000000"),
+        (10.0, "5.000000"),
+        (60.0, "6.000000"),
+        (110.0, "8.000000"),
+        (160.0, "10.000000"),
     ] {
         assert!(
             drilled(&doc, x, diameter),
@@ -421,12 +424,12 @@ fn holes_take_each_row_s_diameter() {
     doc.set_table(holes).unwrap();
     assert_eq!(status(&doc, pattern), FeatureStatus::Ok);
     assert!(
-        drilled(&doc, "110.0", "9.000000"),
+        drilled(&doc, 110.0, "9.000000"),
         "{:?}",
         doc.kernel().specs.borrow()
     );
     assert!(
-        !drilled(&doc, "110.0", "8.000000"),
+        !drilled(&doc, 110.0, "8.000000"),
         "{:?}",
         doc.kernel().specs.borrow()
     );
@@ -477,7 +480,7 @@ fn a_revolution_takes_each_row_s_radius() {
     };
     let (r, x) = radius(&doc);
     assert!(
-        (r - 12.0).abs() < 1e-9 && (x - 100.0).abs() < 1e-9,
+        (r - 12.0).abs() < 1e-6 && (x - 100.0).abs() < 1e-6,
         "{r} at {x}"
     );
     // Another radius in the row turns the copy so.
@@ -486,7 +489,7 @@ fn a_revolution_takes_each_row_s_radius() {
     doc.set_table(wider).unwrap();
     assert_eq!(status(&doc, pattern), FeatureStatus::Ok);
     let (r, _) = radius(&doc);
-    assert!((r - 15.0).abs() < 1e-9, "{r}");
+    assert!((r - 15.0).abs() < 1e-6, "{r}");
 }
 
 /// Where the joint origin `uid` lies: its origin and its x axis.

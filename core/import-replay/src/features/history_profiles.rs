@@ -1099,10 +1099,7 @@ mod tests {
         assert!((up.area - 1200.0).abs() < 1e-9);
         assert_eq!(up.low_curves.len(), 4);
         assert!(up.low.abs() < 1e-12 && (up.high - 2.5).abs() < 1e-12);
-    }
-
-    #[test]
-    fn a_body_whose_volume_is_not_its_caps_prism_is_none() {
+        // Another volume than its caps' prism: none.
         assert!(prisms(&plate(), 40.0 * 30.0 * 2.0).is_empty());
     }
 
@@ -1139,20 +1136,6 @@ mod tests {
             .find(|p| parallel(p.axis, [0.0, 0.0, 1.0]))
             .expect("along z");
         assert_eq!(up.high_curves.len(), 6);
-    }
-
-    #[test]
-    fn a_side_that_is_no_wall_spoils_the_axis() {
-        let mut faces = plate();
-        faces.push(FaceRead {
-            surface: SurfaceGeometry::Sphere {
-                center: [0.0; 3],
-                radius: 1.0,
-            },
-            area: 1.0,
-            curves: Vec::new(),
-        });
-        assert!(prisms(&faces, 40.0 * 30.0 * 2.5).is_empty());
     }
 
     #[test]

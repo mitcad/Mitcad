@@ -36,6 +36,7 @@
 #include <QtLogging>
 
 #include "../browser/ComponentColors.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -80,7 +81,8 @@ void MainWindow::appendNestCopies(std::vector<BodyDisplay>& bodies) {
                   .value(QStringLiteral("nests"))
                   .toArray();
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Nest copies not read: %1").arg(QString::fromUtf8(e.what()));
+      qWarning().noquote() << QStringLiteral("Nest copies not read: %1")
+                                  .arg(logname::text(QString::fromUtf8(e.what())));
     }
   }
   // The design's bodies as shown, for their copies' looks.

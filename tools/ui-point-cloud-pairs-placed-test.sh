@@ -16,17 +16,14 @@
 # them into the design and moves the scan onto the block as the view shows
 # it within 0.01 mm RMS; Align Mesh by three pairs keeps them in the
 # component's coordinates and moves the mesh onto the block within 0.01 mm
-# RMS. The view's pictures stay in the work folder
-# (build/ui-point-cloud-pairs-placed, overwritten by the next run; the
-# aligned cloud's is copied to the path given).
+# RMS.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
-# Usage: tools/ui-point-cloud-pairs-placed-test.sh [screenshot.png]
+# Usage: tools/ui-point-cloud-pairs-placed-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
-shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 work=$root/build/ui-point-cloud-pairs-placed
 mkdir -p "$work"
@@ -37,7 +34,6 @@ file=$work/point-cloud-pairs-placed.mitcad
 (cd "$work" && "$cli" run "$here/ui-scripts/point-cloud-pairs-placed.json" --save "$file") > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the placed blocks and the scan"; exit 1; }
 export MITCAD_TEST_INPUT=$here/ui-scripts/point-cloud-pairs-placed.mitcad-ui
-export MITCAD_TEST_WORK=$work
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$file"
 for _ in $(seq 1 3000); do
@@ -53,7 +49,4 @@ ui_expect_log 'Aligned point cloud Scan to Body1: RMS 0.00' 'the cloud aligned w
 ui_expect_log 'Align Mesh points: 6' 'three point pairs picked on the placed mesh and block'
 ui_expect_log 'Added mesh align of F4.b0 onto F1.b0, 3 point pairs, best fit' 'the mesh aligned'
 ui_expect_log 'TestDriver: done' 'point pairs on a placed component through the UI'
-[ -s "$work/point-cloud-pairs-placed-aligned.png" ] || ui_fail "no picture point-cloud-pairs-placed-aligned.png"
-echo "ok   pictures: $work/point-cloud-pairs-placed-aligned.png, $work/point-cloud-pairs-placed-mesh.png"
-[ -n "$shot" ] && cp "$work/point-cloud-pairs-placed-aligned.png" "$shot"
 ui_finish 'UI point cloud pairs placed test'

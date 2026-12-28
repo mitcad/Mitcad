@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: MIT
+# The selection card's values between two selected items (mitcad#6968,
+# MitCad Cloud feedback report 2527), on the design of
+# tools/cli/tests/measure_sketch_picks_6968.json: a plate 65 x 30 x 10 mm
+# (F1.b0) with two parallel 8.5 mm holes 35 mm apart (F3), and beside it
+# Sketch F4 with the line c3 and the line c6 at 45 degrees to it, 20 mm
+# away. Every pair is a click and a Ctrl + click with no command open. Run
+# in the Floating and the Docked layout by tools/ui-selection-pair-test.sh
+# (Linux), tools/ui-windows-selection-pair-test.ps1 (Windows) and
+# tools/ui-macos-selection-pair-test.sh (macOS). From the top:
+#   1. two edges: Minimum distance and Angle; Measure started on the two
+#      shows the same values;
+#   2. an edge and a vertex: Minimum distance, no Angle;
+#   3. two vertices: Distance;
+#   4. two holes' rims: Axis distance and Center distance too, as Measure;
+#   5. two faces: Between faces as before, with their Angle;
+#   6. two sketch lines, in mm and in an inch design, as Measure;
+#   7. a third pick: no values between, the totals alone.
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+# Measure logs where a click picks each sketch curve; the view stays. Its
+# end leaves the places of its own picks, without the ones its panel
+# covered: idle-pick-places after each Measure reads them again as they are
+# with no command, and every click-pick then follows the card.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+wait-log '^Sketch entity F4/c6 at '
+key Escape
+expect-log '^Command Measure cancelled$'
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick vertex F1[.]b0/V[{]F1:side0[|]F1:side1[|]F1:top[}] at ' 20
+
+# 1. Two parallel edges of the top face.
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] at '
+wait-log '^Selected: 1 edge ' 20
+click-pick 'edge F1[.]b0/E[{]F1:side2[|]F1:top[}] at ' ctrl
+wait-log '^Selected: 2 edges ' 20
+wait-log '^Idle card between: Between edges: Minimum distance: 30 mm, Angle: 0°$' 20
+expect-selection-info '(?s)Length: 65 mm.*Between edges\nMinimum distance: 30 mm\nAngle: 0°.*Total length: 130 mm'
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+wait-log '^Panel Measure result values: Minimum distance = 30 mm, .*Angle = 0°' 20
+key Escape
+expect-log '^Command Measure cancelled$'
+wait-idle
+
+# 2. An edge and a corner of the plate.
+mark
+idle-pick-places
+click-pick 'edge F1[.]b0/E[{]F1:side2[|]F1:top[}] at '
+wait-log '^Selected: 1 edge ' 20
+click-pick 'vertex F1[.]b0/V[{]F1:side0[|]F1:side1[|]F1:top[}] at ' ctrl
+wait-log '^Idle card between: Between edge and vertex: Minimum distance: 30 mm$' 20
+expect-selection-info '(?s)Between edge and vertex\nMinimum distance: 30 mm'
+
+# 3. Two corners.
+mark
+click-pick 'vertex F1[.]b0/V[{]F1:side0[|]F1:side1[|]F1:top[}] at '
+wait-log '^Selected: 1 vertex ' 20
+# In the Floating layout the first pick's card takes a part of the view, and in
+# session 0's 1024 x 768 window on Windows it lies over the other corner. A fit
+# now would frame the selected corner alone, so the plate and the sketch beside
+# it are framed in the room the cards leave, for the pairs after this too.
+view-frame-box -60,-35,0 65,50,10
+click-pick 'vertex F1[.]b0/V[{]F1:side0[|]F1:side3[|]F1:top[}] at ' ctrl
+wait-log '^Idle card between: Between vertices: Distance: 65 mm$' 20
+expect-selection-info '(?s)Between vertices\nDistance: 65 mm'
+
+# 4. The two holes' rims.
+mark
+click-pick 'edge F1[.]b0/E[{]F1:top[|]F3:side[(]c1[)][}] at '
+wait-log '^Selected: 1 edge ' 20
+click-pick 'edge F1[.]b0/E[{]F1:top[|]F3:side[(]c3[)][}] at ' ctrl
+wait-log '^Idle card between: Between edges: Minimum distance: 26[.]5 mm, Angle: 0°, Axis distance: 35 mm, Center distance: 35 mm$' 20
+expect-selection-info '(?s)Between edges\nMinimum distance: 26[.]5 mm\nAngle: 0°\nAxis distance: 35 mm\nCenter distance: 35 mm'
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+wait-log '^Panel Measure result values: Minimum distance = 26[.]5 mm, .*Angle = 0°, Axis distance = 35 mm.*Center distance = 35 mm' 20
+key Escape
+expect-log '^Command Measure cancelled$'
+wait-idle
+
+# 5. Two faces square to each other, the right one first: the card of the
+# first pick lies over it in the Floating layout.
+mark
+idle-pick-places
+click-pick 'face F1[.]b0/F1:side1 at '
+wait-log '^Selected: 1 face ' 20
+click-pick 'face F1[.]b0/F1:side0 at ' ctrl
+wait-log '^Idle card between: Between faces: Minimum distance: 0 mm, Maximum distance: 65 mm, Angle: 90°$' 20
+expect-selection-info '(?s)Between faces\nMinimum distance: 0 mm\nMaximum distance: 65 mm\nAngle: 90°'
+
+# 6. Two sketch lines.
+mark
+click-logged '^Sketch entity F4/c3 at '
+wait-log '^Selected: 1 sketch curve ' 20
+click-logged '^Sketch entity F4/c6 at ' left ctrl
+wait-log '^Idle card between: Between sketch curves: Minimum distance: 20 mm, Angle: 45°$' 20
+expect-selection-info '(?s)Between sketch curves\nMinimum distance: 20 mm\nAngle: 45°'
+mark
+model-command '{"cmd": "set_units", "length": "in"}'
+wait-log '^Idle card between: Between sketch curves: Minimum distance: 0[.]7874 in, Angle: 45°$' 20
+expect-selection-info '(?s)Between sketch curves\nMinimum distance: 0[.]7874 in\nAngle: 45°'
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+wait-log '^Panel Measure result values: Minimum distance = 0[.]7874 in, .*Angle = 45°' 20
+key Escape
+expect-log '^Command Measure cancelled$'
+model-command '{"cmd": "set_units", "length": "mm"}'
+wait-idle
+
+# 7. Two edges again, then a third pick: the totals alone.
+mark
+idle-pick-places
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] at '
+wait-log '^Selected: 1 edge ' 20
+click-pick 'edge F1[.]b0/E[{]F1:side2[|]F1:top[}] at ' ctrl
+wait-log '^Idle card between: Between edges: Minimum distance: 30 mm, Angle: 0°$' 20
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side1[|]F1:top[}] at ' ctrl
+wait-log '^Idle card between: none$' 20
+expect-selection-info '(?s)\A(?!.*Between ).*Total length: 160 mm'
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

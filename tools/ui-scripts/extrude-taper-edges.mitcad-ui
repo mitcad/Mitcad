@@ -99,7 +99,6 @@ type-in '^Panel Extrude input distance at ' '10 mm'
 wait-log '^Preview Extrude: ok' 30
 wait-idle 30
 expect-no-log '^Preview Extrude: failed|^Panel Extrude error'
-screenshot '${MITCAD_TEST_WORK}/extrude-taper-edges-picked.png'
 mark
 button '^OK$'
 wait-log '^Added extrude [(][A-Za-z ]+[)], distance 10' 30
@@ -149,7 +148,6 @@ type-in '^Panel Extrude input distance at ' '10 mm'
 wait-log '^Preview Extrude: ok' 30
 wait-idle 30
 expect-no-log '^Preview Extrude: failed|^Panel Extrude error'
-screenshot '${MITCAD_TEST_WORK}/extrude-taper-edges-thin.png'
 mark
 button '^OK$'
 wait-log '^Added thin extrude [(][A-Za-z ]+[)], distance 10' 30

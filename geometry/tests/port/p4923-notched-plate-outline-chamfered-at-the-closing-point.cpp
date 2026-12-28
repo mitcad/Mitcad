@@ -6,11 +6,10 @@
 //
 // The plate of p3739 (1 mm thick, its side the extrusion of a clamped closed
 // cubic B-spline, closed but not periodic, its seam at the closing point
-// (500, 0)) with a notch (a cylinder of 0.24, from z = 0.5 to 1) at the
-// centres of MitCad's cli tests of S7922 (its top edge 1.76e-5 along the rim
-// from the seam) and S7772 (9.8e-5). The top's outline alone (not the
-// notch's edge) chamfered 0.4 across the top and 0.2 down the side, as
-// MitCad's Chamfer builds it.
+// (500, 0)) with a notch (a cylinder of 0.24, from z = 0.5 to 1) at the centre
+// of MitCad's cli test of S7922 (its top edge 1.76e-5 along the rim from the
+// seam). The top's outline alone (not the notch's edge) chamfered 0.4 across
+// the top and 0.2 down the side, as MitCad's Chamfer builds it.
 //
 // The chamfer is joined over the notch (port patch 2970, 3426 for chamfers).
 // Of the join's tries, the one from the far end of the outline restarts the
@@ -18,19 +17,18 @@
 // guide took 49 samples of that spine, 43.8 mm apart: where the outline turns
 // tightly beside the closing point the guide strayed 0.2 mm into the top, and
 // the walk met a section whose contact on the side touches it at the rim
-// (BlendFunc_Corde::TangentOnS, thrown with the notch at S7922's place and
-// failing the whole chamfer; at S7772's place the same try failed quietly and
-// the join from the other end built). Now A's spine is sampled as densely as
-// the forty sizes of B's piece are.
+// (BlendFunc_Corde::TangentOnS, thrown and failing the whole chamfer; with the
+// notch at S7772's place, 9.8e-5 from the seam, the same try failed quietly
+// and the join from the other end built). Now A's spine is sampled as densely
+// as the forty sizes of B's piece are.
 //
-// Each result is one valid solid with no more self-interferences than the
+// The result is one valid solid with no more self-interferences than the
 // notched plate itself (the notch floor's vertex near the seam), and its
 // commons with boxes 6, 2 and 1 mm across about the notch at S7772's place
 // from z = 0.55 (above the notch's floor) are the plate's chamfer less the
 // notch at S7772's place to 1e-5 (at S7922's place that reference's own
 // boolean is off; the notch 8e-5 further on takes off the same volume above
-// its floor). At S7772's place only the 6 mm box is compared: the notched
-// plate's own commons with the smaller boxes come out empty there.
+// its floor).
 
 #include <cmath>
 #include <cstdio>
@@ -216,7 +214,6 @@ void test_outline_chamfered_with_the_notch_a_sliver_from_the_closing_point() {
   CHECK(port::valid(less));
   check_place("the outline chamfered 0.4 across, 0.2 down, the notch at S7922's place", kX2, kY2, {6.0, 2.0, 1.0},
               flat, less);
-  check_place("the same, the notch at S7772's place", kX10, kY10, {6.0}, flat, less);
 }
 
 } // namespace

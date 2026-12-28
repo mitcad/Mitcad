@@ -35,7 +35,9 @@
 //! - [`support_marks`] (mitcad#4406): the triangles faces and projected
 //!   sketch profiles mark as support enforcers or blockers;
 //! - [`relief`] (mitcad#6169): the triangles of planes and cylinders made
-//!   fine and moved outwards by a height (Print Appearance).
+//!   fine and moved outwards by a height (Print Appearance);
+//! - [`thread_crests`] (mitcad#6749): where a cylinder is the crests of a
+//!   modelled thread, cut from the plain rest.
 //!
 //! The features (`features/mesh_tools.rs`) make new mesh and surface bodies
 //! of their results; the mesh they start from stays as it was.
@@ -67,6 +69,9 @@ pub mod collapse;
 pub mod flat_pieces;
 // The relief of an appearance's height image (mitcad#6169).
 pub mod relief;
+// The crests of modelled threads, which have the name of the face the thread
+// is cut into (mitcad#6749).
+pub mod thread_crests;
 
 #[cfg(test)]
 mod shape_tests;

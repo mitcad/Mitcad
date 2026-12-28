@@ -70,7 +70,6 @@ $output = Ui-Run $cli run $motorJson --save $motor
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 Ui-StartApp 'drives' @('--open', $shafts)
-Start-Sleep -Milliseconds 800
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
 Ui-ExpectLog 'Bodies shown: F1.b0, F2.b0' 'the shafts shown'
 
@@ -78,11 +77,11 @@ Write-Host '--- 1. Gear Pair between the shafts'
 Ui-Mark
 Ui-Step 'gear pair (F7)'                 { Ui-Key 'F7' }
 Ui-ExpectNew 'Command Gear Pair started' 'the panel opened' 30
-Ui-ExpectNew 'Pick edge F1.b0/E{F1:side0|F1:top} at' "the first shaft's top edge can be picked"
+Ui-ExpectPick 'edge F1.b0/E{F1:side0|F1:top} at' "the first shaft's top edge can be picked"
 Ui-Mark
 Ui-Step 'the first shaft'                { Ui-ClickPick 'edge F1.b0/E{F1:side0|F1:top} at' }
 Ui-ExpectNew 'Gear Pair First Axis: 1 edge' 'the first axis picked'
-Ui-ExpectNew 'Pick edge F2.b0/E{F2:side0|F2:top} at' "the second shaft's top edge can be picked"
+Ui-ExpectPick 'edge F2.b0/E{F2:side0|F2:top} at' "the second shaft's top edge can be picked"
 Ui-Mark
 Ui-Step 'the second shaft'               { Ui-ClickPick 'edge F2.b0/E{F2:side0|F2:top} at' }
 Ui-ExpectNew 'Gear Pair candidates: ' "the model's candidates" 30
@@ -120,10 +119,10 @@ Ui-ExpectNew 'Bodies shown: F1.b0, F2.b0' 'the gears gone' 30
 Ui-Mark
 Ui-Step 'belt drive (F8)'                { Ui-Key 'F8' }
 Ui-ExpectNew 'Command Belt Drive started' 'the panel opened' 30
-Ui-ExpectNew 'Pick edge F1.b0/E{F1:side0|F1:top} at' "the first shaft's top edge can be picked"
+Ui-ExpectPick 'edge F1.b0/E{F1:side0|F1:top} at' "the first shaft's top edge can be picked"
 Ui-Mark
 Ui-Step 'the first shaft'                { Ui-ClickPick 'edge F1.b0/E{F1:side0|F1:top} at' }
-Ui-ExpectNew 'Pick edge F2.b0/E{F2:side0|F2:top} at' "the second shaft's top edge can be picked"
+Ui-ExpectPick 'edge F2.b0/E{F2:side0|F2:top} at' "the second shaft's top edge can be picked"
 Ui-Mark
 Ui-Step 'the second shaft'               { Ui-ClickPick 'edge F2.b0/E{F2:side0|F2:top} at' }
 Ui-ExpectNew 'Belt Drive candidates: ' "the model's candidates" 30
@@ -140,30 +139,28 @@ Ui-ExpectNew 'Added belt drive (gt2_2mm), ' 'both pulleys added' 30
 
 Write-Host "--- 3. Gear Pair with a shaft in another component's occurrence (mitcad#754)"
 Ui-StartApp 'drives-motor' @('--open', $motor)
-Start-Sleep -Milliseconds 800
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
 Ui-ExpectLog 'Body F1.b0 in O1 at ' "the motor's shaft shown in its occurrence"
 Ui-Mark
 Ui-Step 'gear pair (F7)'                 { Ui-Key 'F7' }
 Ui-ExpectNew 'Command Gear Pair started' 'the panel opened' 30
-Ui-ExpectNew 'Pick edge F2.b0/E{F2:side0|F2:top} at' "the root's shaft top edge can be picked"
+Ui-ExpectPick 'edge F2.b0/E{F2:side0|F2:top} at' "the root's shaft top edge can be picked"
 Ui-Mark
 Ui-Step "the root's shaft first"         { Ui-ClickPick 'edge F2.b0/E{F2:side0|F2:top} at' }
 Ui-ExpectNew 'Gear Pair First Axis: 1 edge' 'the first axis picked'
-Ui-ExpectNew 'Pick edge F1.b0/E{F1:side0|F1:top} at' "the motor's shaft top edge can be picked"
+Ui-ExpectPick 'edge F1.b0/E{F1:side0|F1:top} at' "the motor's shaft top edge can be picked"
 Ui-Mark
 Ui-Step "the motor's shaft second"       { Ui-ClickPick 'edge F1.b0/E{F1:side0|F1:top} at' }
 Ui-ExpectNew 'Gear Pair candidates: none: The second gear meshes with the first' "a meshing gear on another component's shaft refused with the reason" 30
 Ui-Step 'Cancel (Escape)'                { Ui-Key 'Escape' }
-Start-Sleep -Milliseconds 500
 Ui-Mark
 Ui-Step 'gear pair (F7)'                 { Ui-Key 'F7' }
 Ui-ExpectNew 'Command Gear Pair started' 'the panel opened again' 30
-Ui-ExpectNew 'Pick edge F1.b0/E{F1:side0|F1:top} at' "the motor's shaft top edge can be picked"
+Ui-ExpectPick 'edge F1.b0/E{F1:side0|F1:top} at' "the motor's shaft top edge can be picked"
 Ui-Mark
 Ui-Step "the motor's shaft first"        { Ui-ClickPick 'edge F1.b0/E{F1:side0|F1:top} at' }
 Ui-ExpectNew 'Gear Pair First Axis: 1 edge' 'the first axis picked'
-Ui-ExpectNew 'Pick edge F2.b0/E{F2:side0|F2:top} at' "the root's shaft top edge can be picked"
+Ui-ExpectPick 'edge F2.b0/E{F2:side0|F2:top} at' "the root's shaft top edge can be picked"
 Ui-Mark
 Ui-Step "the root's shaft second"        { Ui-ClickPick 'edge F2.b0/E{F2:side0|F2:top} at' }
 Ui-ExpectNew 'Gear Pair candidates: ' "the model's candidates" 30

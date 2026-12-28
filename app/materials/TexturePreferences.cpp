@@ -53,7 +53,7 @@ TexturePreferencesBox::TexturePreferencesBox(QWidget* parent)
   m_add->setToolTip(tr("Chooses a folder to add"));
   m_remove = new QPushButton(tr("Remove"));
   m_remove->setObjectName(QStringLiteral("textureFolderRemove"));
-  m_remove->setToolTip(tr("Removes the selected folders from the list (the files stay)"));
+  m_remove->setToolTip(tr("Removes the selected folders from the list; the files stay"));
   m_remove->setEnabled(false);
   for (QPushButton* button : {m_add, m_remove}) {
     button->setAutoDefault(false);

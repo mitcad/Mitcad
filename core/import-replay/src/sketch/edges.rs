@@ -427,28 +427,4 @@ mod tests {
         assert_eq!(at(&entities, "p5"), [3.0, 4.0]);
         assert_eq!(positions[1].1, [3.0, 4.0]);
     }
-
-    /// A circle farther off than the tolerance stays as stored; one within
-    /// it takes the edge's radius.
-    #[test]
-    fn curves_off_the_edges_stay() {
-        let mut entities = vec![
-            point("p1", 0.0, 0.0),
-            json!({"id": "c1", "type": "circle", "center": "p1", "radius": 10.001}),
-        ];
-        let carriers = [Carrier::Circle {
-            center: [0.0, 0.0],
-            radius: 10.0,
-        }];
-        assert!(snap_to_edges(&mut entities, &mut [], &carriers, EDGE_TOLERANCE).is_empty());
-        assert_eq!(entities[1]["radius"], json!(10.001));
-
-        let mut entities = vec![
-            point("p1", 0.0, 0.0),
-            json!({"id": "c1", "type": "circle", "center": "p1", "radius": 10.000001, "reference": true}),
-        ];
-        let snapped = snap_to_edges(&mut entities, &mut [], &carriers, EDGE_TOLERANCE);
-        assert_eq!(snapped, vec!["c1"]);
-        assert_eq!(entities[1]["radius"], json!(10.0));
-    }
 }

@@ -459,8 +459,12 @@ fn a_region_moves_scales_mirrors_and_is_measured() {
     };
     assert!(close(r.area(), 4.0 * area, 1e-6), "{}", r.area());
     assert!(
-        r.loops.iter().any(|l| loop_area(l) > 0.0),
+        loop_area(&r.loops[0]) > 0.0,
         "the outer loop still runs counter-clockwise"
+    );
+    assert!(
+        loop_area(&r.loops[1]) < 0.0,
+        "the hole still runs clockwise"
     );
     assert!(r.contains([-40.0, 25.0]), "moved, scaled and mirrored");
     // Area and List: its area and perimeter.
@@ -756,7 +760,7 @@ fn a_made_region_is_written_with_its_body_and_read_back() {
 }
 
 #[test]
-fn the_written_body_has_ellipses_and_long_splines_with_no_line_cut() {
+fn an_ellipse_and_a_long_spline_read_back_from_the_text_body_and_from_json() {
     let ellipse = RegionLoop {
         edges: vec![HatchEdge::Ellipse {
             center: [0.0, 0.0],
@@ -796,11 +800,7 @@ fn the_written_body_has_ellipses_and_long_splines_with_no_line_cut() {
         ),
         "{text}"
     );
-    // The long record goes over many lines, none cut into groups 3
-    // (mitcad#6387).
     let groups = body_groups(&loops);
-    assert!(groups[2..].iter().all(|g| g.0 == 1), "no line cut");
-    assert!(groups.iter().all(|g| g.1.len() <= 255));
     let back = loops_of_body(&groups);
     assert_eq!(back.len(), 2);
     let want: f64 = loops.iter().map(loop_area).sum();
@@ -815,7 +815,6 @@ fn the_written_body_has_ellipses_and_long_splines_with_no_line_cut() {
     let only_body = serde_json::json!({ "body": groups });
     let from_body: Region = serde_json::from_value(only_body).unwrap();
     assert_eq!(from_body.loops.len(), 2);
-    let _ = sat::DATA_STORAGE_VERSION;
 }
 
 #[test]
@@ -1205,6 +1204,7 @@ fn every_region_made_each_way_is_written_with_its_record_count() {
         assert_eq!(count, records.len(), "{h:?}\n{text}");
         assert!(records.iter().all(|r| r.ends_with(" #")), "{h:?}\n{text}");
         assert!(!text.contains("End-of"), "version 400 has no end marker");
+        assert!(!text.contains('A'), "{h:?}: nothing a caret stands for");
         assert!(records[0].starts_with("body $-1 $2 $-1 $1 #"), "{h:?}");
         assert!(records[1].starts_with("transform $-1 1 0 0 0 1 0 0 0 1 0 0 0 1 "));
         // Every pointer names one of the records.

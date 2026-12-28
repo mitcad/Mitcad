@@ -16,7 +16,9 @@
 //! A plain number (`5`, `5 mm`, `30 deg`) is no parameter: the text keeps
 //! it as before, and one typed over a formula replaces it. The place (x, y
 //! and the angle) is that of a text without a frame or a path; a text in a
-//! frame or along a path follows its frame or path instead.
+//! frame or along a path follows its frame or path instead (the angle of a
+//! text in a frame turns the frame, `SketchEdit::turn_text_frame`,
+//! mitcad#6990).
 
 use serde::{Deserialize, Serialize};
 
@@ -427,6 +429,16 @@ impl SketchEdit<'_> {
         };
         of.check(v)?;
         Ok(v)
+    }
+
+    /// Whether `value` follows parameters: a parameter's name, an
+    /// expression of parameters or `name = expression`, not a number or a
+    /// plain number typed as text.
+    pub(crate) fn follows_parameters(&self, value: &ValueInput) -> bool {
+        match value {
+            ValueInput::Number(_) => false,
+            ValueInput::Name(text) => plain_number(self.params, text, Unit::DEG).is_none(),
+        }
     }
 
     /// Stops the place of text `id` (its x, y and angle) following

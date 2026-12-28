@@ -6,6 +6,7 @@
 // sections) and a sweep's walls without its caps. None changes its inputs.
 // Lengths are millimetres, angles radians.
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -27,7 +28,8 @@ ShapePtr open_faces(const Shape& shape, const std::string& feature, const std::v
 
 // The chains (each one or more curves end to end in order, open or closed)
 // moved by `shift` and swept straight from `-two` to `one` along
-// `direction` (one + two > 0). Faces "<feature>:side(<curve>)".
+// `direction` (one + two > 0; either may be negative: 10 and -4 sweep from
+// 4 to 10). Faces "<feature>:side(<curve>)".
 ShapePtr extrude_sheet(const std::string& feature, const std::vector<Path>& chains, const gp_Vec& shift,
                        const gp_Dir& direction, double one, double two);
 
@@ -64,10 +66,32 @@ ShapePtr revolve_sheet(const std::string& feature, const std::vector<Path>& chai
 // sketch's): `extent1` of the path after that point and `extent2` of the
 // path before it (fractions; of the whole length on a closed path). The
 // perpendicular orientation keeps the chains' angle to the path, the
-// parallel one their direction. Faces "<feature>:side(<curve>)" (#k pieces
-// along the path's curves).
+// parallel one their direction. With a fixed `binormal` (mitcad#6994) the
+// chains keep their angles to it and to the path's tangent, as a solid
+// sweep's profile (SweepSpec::binormal): the perpendicular orientation only,
+// along a path without corners that never runs along the binormal; anything
+// else throws. Faces "<feature>:side(<curve>)" (#k pieces along the path's
+// curves).
 ShapePtr sweep_sheet(const std::string& feature, const std::vector<Path>& chains, const Path& path,
-                     const gp_Pln& plane, double extent1, double extent2, SweepOrientation orientation);
+                     const gp_Pln& plane, double extent1, double extent2, SweepOrientation orientation,
+                     const std::optional<gp_Dir>& binormal = std::nullopt);
+
+// The chains swept with a sweep's options (mitcad#6975): `spec`'s path,
+// extents, orientation, guide rails, guide surfaces, twist, taper and end
+// scale, by the solid sweep's laws and rules (SweepSpec); `spec.frame` is the
+// plane the chains lie in, its regions are not used, and a frame, a body face
+// and points as profiles are not taken; a fixed binormal (mitcad#6994) only
+// without the guides, twist, taper and end scale. A closed chain
+// that bounds an area gives the walls the same profile's sweep has; an open
+// one's copies are turned and sized as a profile's and lofted, one sheet per
+// chain. An open chain's taper moves it out square to itself by
+// s tan(taper) at distance s, away from the area between it and the line
+// that joins its ends (from the path, for a chain that bounds none). Round a
+// corner of the path (mitcad#7216) the taper carries on as a solid sweep's
+// and the walls end in the plane that halves the corner, joined inside it by
+// a step in that plane. Without any of the options: the sweep above. Faces
+// "<feature>:side(<curve>)" (#k pieces).
+ShapePtr sweep_sheet(const SweepSpec& spec, const std::vector<Path>& chains);
 
 // A surface through the sections in order (each one chain; all open or all
 // closed), smooth or `ruled`; `closed` runs on from the last section back

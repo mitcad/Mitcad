@@ -1,0 +1,23 @@
+{
+  "format": "solidcraft/102",
+  "name": "Corners of path flanges and hems",
+  "units": "mm",
+  "params": [{"name": "slit", "expr": "1 mm", "unit": "mm"}],
+  "sheet": {"rules": [{"name": "Plate", "thickness": "2 mm", "k_factor": "0.5", "bend_radius": "2 mm", "relief_width": "2 mm", "relief_depth": "1 mm", "gap": "slit"}], "active": "Plate"},
+  "features": [
+    {"id": 1, "name": "Tray outline", "type": "sketch", "plane": {"type": "origin", "name": "XY"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [0.0, 0.0], "fixed": true}, {"id": "p2", "pos": [100.0, 0.0], "fixed": true}, {"id": "p3", "pos": [100.0, 50.0], "fixed": true}, {"id": "p4", "pos": [0.0, 50.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}, {"id": "l2", "type": "line", "a": 2, "b": 3}, {"id": "l3", "type": "line", "a": 3, "b": 4}, {"id": "l4", "type": "line", "a": 4, "b": 1}], "constraints": []}},
+    {"id": 2, "name": "Tray base", "type": "sheet_base", "body_names": ["Tray"], "sketch": 1, "profiles": {"type": "all"}},
+    {"id": 3, "name": "Tray side", "type": "sheet_flange", "body": "Tray", "edges": [[100, 25, 2]], "height": "20", "angle": "90 deg", "position": "inside"},
+    {"id": 4, "name": "Front line", "type": "sketch", "plane": {"type": "offset", "base": {"type": "origin", "name": "YZ"}, "distance": "50 mm"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [0.0, 0.0], "fixed": true}, {"id": "p2", "pos": [0.0, 20.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}], "constraints": []}},
+    {"id": 5, "name": "Tray front", "type": "sheet_path", "body": "Tray", "edge": [50, 0, 2], "sketch": 4, "curves": ["l1"]},
+    {"id": 6, "name": "Duct outline", "type": "sketch", "plane": {"type": "origin", "name": "XY"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [200.0, 0.0], "fixed": true}, {"id": "p2", "pos": [300.0, 0.0], "fixed": true}, {"id": "p3", "pos": [300.0, 50.0], "fixed": true}, {"id": "p4", "pos": [200.0, 50.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}, {"id": "l2", "type": "line", "a": 2, "b": 3}, {"id": "l3", "type": "line", "a": 3, "b": 4}, {"id": "l4", "type": "line", "a": 4, "b": 1}], "constraints": []}},
+    {"id": 7, "name": "Duct base", "type": "sheet_base", "body_names": ["Duct"], "sketch": 6, "profiles": {"type": "all"}},
+    {"id": 8, "name": "Duct side", "type": "sheet_flange", "body": "Duct", "edges": [[300, 25, 2]], "height": "20", "angle": "90 deg", "position": "inside"},
+    {"id": 9, "name": "Rim lines", "type": "sketch", "plane": {"type": "offset", "base": {"type": "origin", "name": "YZ"}, "distance": "250 mm"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [0.0, 0.0], "fixed": true}, {"id": "p2", "pos": [0.0, 30.0], "fixed": true}, {"id": "p3", "pos": [15.0, 30.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}, {"id": "l2", "type": "line", "a": 2, "b": 3}], "constraints": []}},
+    {"id": 10, "name": "Duct rim", "type": "sheet_path", "body": "Duct", "edge": [250, 0, 2], "sketch": 9, "curves": ["l1", "l2"]},
+    {"id": 11, "name": "Lid outline", "type": "sketch", "plane": {"type": "origin", "name": "XY"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [400.0, 0.0], "fixed": true}, {"id": "p2", "pos": [500.0, 0.0], "fixed": true}, {"id": "p3", "pos": [500.0, 50.0], "fixed": true}, {"id": "p4", "pos": [400.0, 50.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}, {"id": "l2", "type": "line", "a": 2, "b": 3}, {"id": "l3", "type": "line", "a": 3, "b": 4}, {"id": "l4", "type": "line", "a": 4, "b": 1}], "constraints": []}},
+    {"id": 12, "name": "Lid base", "type": "sheet_base", "body_names": ["Lid"], "sketch": 11, "profiles": {"type": "all"}},
+    {"id": 13, "name": "Lid hems", "type": "sheet_hem", "body": "Lid", "edges": [[450, 0, 2], [500, 25, 2]], "length": "10", "gap": "3 mm"}
+  ],
+  "next_id": 14
+}

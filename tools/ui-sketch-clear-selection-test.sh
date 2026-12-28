@@ -75,6 +75,7 @@ same_row() {
 }
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== Keep Selection off, $layout"
   run "$layout" sketch-clear-selection
   ui_expect_log 'Palette: Keep selection unchecked' "$layout: unchecked on the palette"

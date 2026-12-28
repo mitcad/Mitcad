@@ -55,5 +55,7 @@ keep_visible() {
 }
 
 keep_visible "Floating" --chrome=floating
-keep_visible "Docked" --chrome=docked
+if ui_layout_part docked; then
+  keep_visible "Docked" --chrome=docked
+fi
 ui_finish 'UI Recent Commands Keep visible'

@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: MIT
+# Interference over a motion (mitcad#7238), the first shared input script of
+# tools/ui-interference-motion-test.sh (Linux),
+# tools/ui-windows-interference-motion-test.ps1 (Windows) and
+# tools/ui-macos-interference-motion-test.sh (macOS), on
+# interference-motion.json saved as interference-motion.mitcad in the work
+# folder: a door that meets a pipe at 51.373 degrees, leaves it at 64.780
+# and shares most with it at 58.090.
+# interference-motion-dark.mitcad-ui goes on with the saved design. ASCII
+# only: the Windows runner copies it as ASCII.
+#   1. The design as shown has no interference. Check: Motion starts with
+#      the newest joint, a slide without limits, and asks for its range.
+#   2. The joint Hinge picked in the Browser is checked over its limits: the
+#      door collides with the pipe, first at 51.37 degrees, and the slider
+#      marks that range.
+#   3. A click on the row shows the door where it overlaps most, the overlap
+#      drawn; the design does not move. A second click puts the view back,
+#      and another position in the field unchooses the row.
+#   4. Keep Position moves the design there, one undo step, without another
+#      check. OK keeps the check.
+#   5. The door made narrower: the kept check says that the design has
+#      changed; run again the motion is clear, with its least clearance.
+expect-ever 'View area' 600
+wait-idle 600
+expect-model-bodies 4 59679.38
+command view.fit
+wait-idle
+# Only the Joints folder open, so that its rows are in sight on every
+# platform.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-idle 60
+mark
+click-logged '^Browser arrow Root/Joints at '
+wait-log '^Browser Root/Joints/Hinge at ' 20
+wait-idle 60
+
+# --- 1. As shown: none. Motion: the newest joint needs a range.
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: none$' 60
+wait-idle 60
+mark
+qt-choice input_check 'Motion'
+wait-log '^Interference: Check = Motion$' 20
+wait-log '^Inspect Interference: asks: The joint slides without limits' 60
+wait-idle 60
+
+# --- 2. Hinge, over its limits.
+wait-log '^Panel Interference input joint at (?!.*[(]hidden[)])' 20
+click-logged '^Panel Interference input joint at '
+wait-idle 60
+mark
+click-logged '^Browser Root/Joints/Hinge at '
+wait-log '^Interference Joint: 1 ' 30
+wait-log '^Inspect Interference: 1 collide; Door x Pipe collides 51[.]37[0-9]*[.][.]64[.]7[78][0-9]*, worst 389[01][.]?[0-9]* at 5[78][.]?[0-9]*' 120
+wait-log '^Panel Interference slider at_angle from 0 to 1[.]5708, marked: 0[.]896[0-9]*[.][.]1[.]130[0-9]*$' 20
+wait-log '^Panel Interference placeholder to_angle: Auto [(]90 deg[)]$' 20
+# The slider and its mark as drawn, and the row's value whole.
+wait-log '^Panel Interference slider at_angle at [0-9]+,[0-9]+, [1-9][0-9][0-9]+ wide, [1-9][0-9]+ marked$' 20
+wait-log '^Panel Interference result: 1 rows(?!.*cut: )' 20
+wait-idle 60
+expect-no-log '^Motion position: '
+screenshot '${MITCAD_TEST_WORK}/interference-motion.png'
+
+# --- 3. The row: the door where it overlaps most, and back.
+wait-log '^Panel Interference result Door . Pipe at ' 20
+mark
+click-logged '^Panel Interference result Door . Pipe at '
+wait-log '^Panel Interference result Door . Pipe chosen: ' 20
+wait-log '^Motion position: 1 occurrence[(]s[)] moved$' 30
+wait-log '^View interference drawn over the bodies' 30
+wait-idle 60
+screenshot '${MITCAD_TEST_WORK}/interference-motion-worst.png'
+capture-model-number still '{"query":"joints","dof":false}' joints.0.values.rz
+expect-near ${still} 0 1e-9 1e-9
+mark
+click-logged '^Panel Interference result Door . Pipe at '
+wait-log '^Panel Interference result Door . Pipe unchosen$' 20
+wait-log '^Motion position: the design as it is$' 30
+wait-idle 60
+mark
+click-logged '^Panel Interference result Door . Pipe at '
+wait-log '^Motion position: 1 occurrence[(]s[)] moved$' 30
+wait-idle 60
+mark
+type-in '^Panel Interference input at_angle at ' '30'
+wait-log '^Panel Interference result Door . Pipe unchosen: at_angle changed$' 30
+wait-log '^View body highlights: none$' 30
+wait-idle 60
+
+# --- 4. Keep Position, then the check kept.
+mark
+click-logged '^Panel Interference result Door . Pipe at '
+wait-log '^Panel Interference result Door . Pipe chosen: ' 20
+wait-log '^Motion position: 1 occurrence[(]s[)] moved$' 30
+wait-idle 60
+capture-undo-depth before_keep
+mark
+button '^Keep Position$' commandResultAction2
+wait-log '^Panel Interference result action Keep Position done$' 30
+wait-log '^Inspect Interference: 1 collide; ' 60
+wait-idle 60
+expect-undo-depth ${before_keep} 1
+capture-model-number kept '{"query":"joints","dof":false}' joints.0.values.rz
+expect-near ${kept} 1.0139 0.02 0
+mark
+button '^OK$'
+wait-log '^Kept Interference as Interference1' 30
+wait-idle 60
+expect-undo-depth ${before_keep} 2
+# The joint moved by itself is no change to its check.
+model-command '{"cmd":"drive_joint","joint":"F5","values":{"rz":0}}'
+wait-idle 60
+expect-never '^Browser analysis Interference1: the design has changed since$'
+
+# --- 5. A narrower door: said in the Browser, and clear when run again.
+mark
+model-command '{"cmd":"set_parameter","name":"door","value":50}'
+wait-idle 60
+wait-log '^Browser analysis Interference1: the design has changed since$' 30
+wait-log '^Browser analysis note Root/Analysis/Interference1: warning The design has changed since this check: run it again$' 20
+# The row's place is written only when the rows move: it stands where it has
+# been since the check was kept, so its line is older than the mark.
+expect-ever '^Browser Root/Analysis/Interference1 at ' 20
+mark
+dblclick-logged '^Browser Root/Analysis/Interference1 at '
+wait-log '^Editing analysis Interference1 with Interference' 20
+wait-log '^Inspect Interference: clear; changed since kept; least Frame x Door: 2 at ' 120
+wait-idle 60
+screenshot '${MITCAD_TEST_WORK}/interference-motion-clear.png'
+key escape
+wait-log '^Command Interference cancelled' 20
+wait-idle 60
+mark
+model-command '{"cmd":"set_parameter","name":"door","value":80}'
+wait-idle 60
+mark
+command file.save
+wait-log 'Saved .*interference-motion[.]mitcad' 30
+wait-idle
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

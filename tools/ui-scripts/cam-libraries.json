@@ -1,0 +1,41 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The CNC Libraries window's UI test (mitcad#7226): My library with one item of each kind (the holder made of the cylinder F1.b0, the machine Shop Router with two tools, T2 in that holder, a tool library, the fixture Vise of the jaw F3.b0, a template and a cutting speed) and a design with a copy of the machine, whose T1 has another diameter and stick-out than the library's. Run in the library folder MITCAD_CAM_LIBRARY_DIR."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 32, "height": 60, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [100, 0], "length": 60, "width": 40, "height": 12, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [90, 40], "length": 80, "width": 8, "height": 8, "operation": "new_body"}},
+  {"cmd": "cam_holder_save", "body": "F1.b0", "name": "Shop ER16"},
+  {"cmd": "cam_library_put", "library": "user", "machine": {
+    "id": "shop-router",
+    "machine": {
+      "name": "Shop Router",
+      "controller": "linuxcnc",
+      "travel": {"min": [-600, -400, -400], "max": [0, 0, 0]},
+      "spindle": {"min_rpm": 100, "max_rpm": 24000, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": []}
+  }},
+  {"cmd": "cam_library_tool_put", "library": "user", "machine": "shop-router", "tool":
+    {"number": 1, "name": "6 mm flat", "shape": {"kind": "flat"}, "diameter": 6,
+     "flute_length": 18, "length": 30, "cutting": {"spindle_rpm": 12000, "feed": 900, "plunge_feed": 300}}},
+  {"cmd": "cam_library_tool_put", "library": "user", "machine": "shop-router", "tool":
+    {"number": 2, "name": "4 mm flat", "shape": {"kind": "flat"}, "diameter": 4,
+     "flute_length": 12, "length": 24, "holder": "Shop ER16"}},
+  {"cmd": "cam_tool_library_put", "library": "user", "id": "shop-tools", "name": "Shop Tools", "new": true},
+  {"cmd": "cam_tool_library_tool_put", "library": "user", "file": "shop-tools", "tool":
+    {"number": 1, "name": "10 mm flat", "shape": {"kind": "flat"}, "diameter": 10, "flute_length": 25, "length": 40}},
+  {"cmd": "cam_fixture_save", "bodies": ["F3.b0"], "name": "Vise"},
+  {"cmd": "cam_cutting_data_put", "expected_version": 0, "data": {
+    "mill_materials": ["brass_c360", "steel_1040"], "router_materials": ["mdf"],
+    "shop": {"brass_c360": {"carbide_drill_vc": 40}}}},
+  {"cmd": "cam_machine_from_library", "library": "user", "id": "shop-router"},
+  {"cmd": "cam_tool_put", "machine": "shop-router", "tool":
+    {"number": 1, "name": "6 mm flat", "shape": {"kind": "flat"}, "diameter": 8,
+     "flute_length": 18, "length": 45, "cutting": {"spindle_rpm": 12000, "feed": 900, "plunge_feed": 300}}},
+  {"cmd": "cam_setup_add", "setup": {"machine": "shop-router", "bodies": ["F2.b0"]}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "facing"}, "tool": 1}},
+  {"cmd": "cam_template_save", "name": "Face it", "operations": [2]}
+]

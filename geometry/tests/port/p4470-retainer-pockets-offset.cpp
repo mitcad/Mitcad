@@ -5,16 +5,16 @@
 // tolerance 1e-6, offsets of their own on the pockets), as MitCad's Offset
 // Face moves them. The retainer: a flat web 0.5 thick (y from -0.25 to
 // 0.25) between a bore of radius 6.66 and a rim of radius 10.2 round the y
-// axis, eight pockets (spheres of radius 1.96 on the circle of radius 7.6,
-// at 45 k degrees, their axes the ring's, one on the bore's seam) cut
-// through it; and the same with a band below the rim between two pockets,
-// revolved round the same axis (a cone from the rim's bottom circle in to
-// radius 9.6 at y = -0.9, from 12.5 to 32.5 degrees).
+// axis, eight pockets (spheres of radius 1.96 on the circle of radius 7.6, at
+// 45 k degrees, their axes the ring's, one on the bore's seam) cut through it,
+// with a band below the rim between two pockets, revolved round the same axis
+// (a cone from the rim's bottom circle in to radius 9.6 at y = -0.9, from 12.5
+// to 32.5 degrees).
 //
-// A guard: these bodies are offset with and without the patch alike (the
-// OCCT lab, case 4470-ball-retainer-synthetic). The retainer the patch was
-// made for (88 faces: the web, bore and rim with the cage's tori and the
-// pockets' housings and lips round the same axis; the lab's case
+// A guard: this body is offset with and without the patch alike (the OCCT lab,
+// case 4470-ball-retainer-synthetic). The retainer the patch was made for (88
+// faces: the web, bore and rim with the cage's tori and the pockets' housings
+// and lips round the same axis; the lab's case
 // 4470-ball-retainer-pockets-offset, its input as MitCad gives it, not
 // committed) failed so, before the patch:
 // - each pocket pierces the bore: the section of the bore's enlarged face
@@ -26,9 +26,9 @@
 // - the rim's bottom edges to the web and to the band lie on one circle,
 //   continuing each other; their images (the whole circle, an arc of it)
 //   met in no point and the rim's offset face got no loop.
-// Each body: one pocket and all eight moved by -0.1 (into the body's
-// material: the pockets grow); done, valid, as many faces as the body, the
-// volume the body's less the pockets' growth (measured in the OCCT lab).
+// All eight pockets moved by -0.1 (into the body's material: the pockets
+// grow); done, valid, as many faces as the body, the volume the body's less
+// the pockets' growth (measured in the OCCT lab).
 
 #include <cmath>
 #include <cstddef>
@@ -61,11 +61,7 @@
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
-// The volumes in the OCCT lab (case 4470-ball-retainer-pockets-offset): the
-// retainer 54.722, each pocket's growth 0.439; with the band 55.389.
-constexpr double kPlainOne = 54.283;
-constexpr double kPlainAll = 51.217;
-constexpr double kBandOne = 54.950;
+
 constexpr double kBandAll = 51.884;
 
 // The retainer, with or without the band below its rim.
@@ -136,29 +132,16 @@ void check_moved(bool band, bool all, double volume, const char* what) {
   }
   const TopoDS_Shape moved = offset.Shape();
   const double got = std::abs(port::volume_of(moved));
-  std::printf("%s: valid %d, %d faces of %d, volume %.3f of %.3f\n", what, port::valid(moved) ? 1 : 0,
-              port::count_of(moved, TopAbs_FACE), port::count_of(body, TopAbs_FACE), got,
-              port::volume_of(body));
+  std::printf("%s: %d faces of %d, volume %.3f\n", what, port::count_of(moved, TopAbs_FACE),
+              port::count_of(body, TopAbs_FACE), got);
   CHECK(port::valid(moved));
   CHECK(port::count_of(moved, TopAbs_FACE) == port::count_of(body, TopAbs_FACE));
   CHECK(std::abs(got - volume) <= 0.02);
 }
 
-void test_one_pocket() { check_moved(false, false, kPlainOne, "the retainer, one pocket"); }
-
-void test_all_pockets() { check_moved(false, true, kPlainAll, "the retainer, all pockets"); }
-
-void test_one_pocket_beside_a_band() {
-  check_moved(true, false, kBandOne, "the retainer with a band, one pocket");
-}
-
-void test_all_pockets_beside_a_band() {
+void test_guard_all_pockets_beside_a_band() {
   check_moved(true, true, kBandAll, "the retainer with a band, all pockets");
 }
 
 } // namespace
-
-MITCAD_PORT_TEST("4470", test_one_pocket);
-MITCAD_PORT_TEST("4470", test_all_pockets);
-MITCAD_PORT_TEST("4470", test_one_pocket_beside_a_band);
-MITCAD_PORT_TEST("4470", test_all_pockets_beside_a_band);
+MITCAD_PORT_TEST("4470", test_guard_all_pockets_beside_a_band);

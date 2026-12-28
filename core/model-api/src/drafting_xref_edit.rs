@@ -101,6 +101,11 @@ named_enum! {
             /// The design's folder; Save needs it (file IO).
             #[serde(default)]
             base: Option<String>,
+            /// Saves also when 3D content of a `.dwg` cannot be put back
+            /// into it unchanged, without it (mitcad#6601); else such a
+            /// save is refused, nothing written.
+            #[serde(default)]
+            leave_out_bodies: bool,
         },
     }
 }
@@ -258,13 +263,20 @@ pub(crate) fn run<K: Kernel>(
             drawing,
             save,
             base,
+            leave_out_bodies,
         } => {
             let old = doc.find_drawing(&drawing)?;
             let uid = old.uid;
             let mut changed = old.clone();
             let d = changed.drafting_for_commands().map_err(ApiError)?;
             let files = files(base.as_deref(), &[]);
-            let saved = edit::close_edit(d, save, files.as_ref()).map_err(ApiError)?;
+            let saved = edit::close_edit_or_ask(d, save, files.as_ref(), leave_out_bodies)
+                .map_err(|why| match why {
+                    edit::NotSaved::Refused(why) => ApiError(why),
+                    edit::NotSaved::AsksAboutBodies(why) => ApiError(format!(
+                        "{why} To save without it, give leave_out_bodies true."
+                    )),
+                })?;
             let label = match &saved {
                 Some(saved) => format!("Save the external reference {}", saved.name),
                 None => "Discard the changes of the external reference".to_owned(),

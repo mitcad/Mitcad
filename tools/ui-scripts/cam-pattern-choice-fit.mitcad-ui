@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+# New Pattern's directions in the Floating layout (mitcad#7484), the second
+# input script of tools/ui-cam-pattern-axis-test.sh on
+# tools/ui-scripts/cam-pattern-axis.json: Picked Direction chosen in
+# Direction 1, then in Direction 2, while the panel is open: each shown
+# whole, and Quantity, which has the keyboard and just its value's room beside
+# its label, too. The Docked layout's are in step 4 of
+# cam-pattern-axis.mitcad-ui.
+wait-idle
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+mark
+click-logged '^Browser Root/CAM/Setup 1/Contour 1 at '
+click-logged '^Browser Root/CAM/Setup 1/Drill 1 at ' left ctrl
+command make.cam_pattern
+wait-log '^CAM pattern panel: new in Setup 1 [(]Contour 1, Drill 1[)]$'
+wait-log '^CAM pattern preview: 2 copies, 50 mm apart along X, ' 20
+wait-idle
+mark
+qt-choice input_direction 'Picked Direction'
+wait-log '^Panel New Pattern inputs: none clipped$' 20
+wait-idle
+expect-no-log '^Panel New Pattern inputs clipped: .*choice [(]'
+reveal-widget input_second
+wait-idle
+click-logged '^Panel New Pattern input second at '
+wait-idle
+expect-widget-property input_second checked true
+mark
+qt-choice input_direction2 'Picked Direction'
+wait-log '^Panel New Pattern inputs: none clipped$' 20
+wait-idle
+expect-no-log '^Panel New Pattern inputs clipped: .*choice [(]'
+expect-choice-text direction '^Picked Direction$'
+expect-choice-text direction2 '^Picked Direction$'
+mark
+key Escape
+wait-log '^Command New Pattern cancelled'
+expect-never 'TestDriver: FAIL'

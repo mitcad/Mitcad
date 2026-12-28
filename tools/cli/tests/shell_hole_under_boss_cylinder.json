@@ -8,7 +8,10 @@
 {"cmd": "add_feature", "uid": "F4", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 1920.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 120.0, "height": 480.0, "operation": "cut", "participants": ["F1.b0"]}},
 {"cmd": "add_feature", "uid": "F5", "def": {"type": "sketch", "plane": "xy", "entities": [{"type": "point", "at": [0.0, 720.0], "fixed": true, "id": "p1"}, {"type": "point", "at": [0.0, 0.0], "fixed": true, "id": "p2"}, {"type": "point", "at": [720.0, 720.0], "fixed": true, "id": "p3"}, {"type": "arc", "center": "p1", "start": "p2", "end": "p3", "id": "c4"}], "frame": {"origin": [0.0, 0.0, 2400.0], "x_axis": [1.0, 0.0, 0.0], "y_axis": [0.0, 1.0, 0.0]}}},
 {"cmd": "add_feature", "uid": "F6", "def": {"type": "path_pattern", "objects": {"type": "features", "features": ["F4"]}, "path": {"sketch": "F5", "curve": "c4"}, "quantity": 4, "distance": 540.0, "distance_type": "extent"}},
+{"expect": {"body": "F1.b0", "keep": "holed"}},
 {"cmd": "add_feature", "uid": "F7", "def": {"type": "shell", "body": "F1.b0", "faces": [], "inside": 72.0, "outside": 0}},
 {"expect": {"bodies": 1}},
-{"expect": {"feature": "F7", "status": "warning", "error_contains": "the wall"}}
+{"expect": {"feature": "F7", "status": "warning", "error_contains": "faces; the body is left solid there"}},
+{"comment": "The shell takes away the cavity: the cylinder of radius 528 from z 72 to 2328, less the four holes grown by the wall (radius 132 from z 1848 up, overlapping; 156368.807 mm2 of them within the radius of 528): 1900805902 mm3. A body left solid, or a wall that misses a hole, is far outside the tolerance."},
+{"expect": {"body": "F1.b0", "volume_kept": "holed", "added": -1900805902, "tolerance": 1e-3}}
 ]

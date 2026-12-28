@@ -111,8 +111,21 @@ QString myLibraryFolder();
 // (mitcad#1224).
 QJsonObject libraryFetchCommand(const QString& url);
 
-// Runs a local library command; a failure is {"error": {"message"}}.
+// Runs a local library command; a failure is {"error": {"message"}}. Logs
+// its notes (logLibraryNotes). On any thread.
 QJsonObject libraryCommand(const QJsonObject& command);
+
+// The `library_show` command for one component of a library at the version
+// `rev` ("" the newest): the answer has the library's versions and that
+// component alone, and only its design is read (mitcad#7269). `component`
+// "": the versions and the library's name alone, no design. The manifest
+// comes without its list of the components.
+QJsonObject componentQuestion(const QString& url, const QString& library, const QString& rev,
+                              const QString& component);
+
+// Logs an answer's `notes` ("Library note: …"), each once per run: a
+// library whose min_mitcad is no version of MitCad (mitcad#7272).
+void logLibraryNotes(const QJsonObject& answer);
 
 // Fetches the URLs one after another with a progress dialog (Cancel ends
 // git), modal to the window of `parent`; the answers in order (a failed one

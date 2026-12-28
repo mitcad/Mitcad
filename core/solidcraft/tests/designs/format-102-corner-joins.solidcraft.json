@@ -1,0 +1,18 @@
+{
+  "format": "solidcraft/102",
+  "name": "Closed sheet corners",
+  "units": "mm",
+  "params": [{"name": "slit", "expr": "1 mm", "unit": "mm"}],
+  "sheet": {"rules": [{"name": "Plate", "thickness": "2 mm", "k_factor": "0.5", "bend_radius": "2 mm", "relief_width": "2 mm", "relief_depth": "1 mm"}], "active": "Plate"},
+  "features": [
+    {"id": 1, "name": "Outline", "type": "sketch", "plane": {"type": "origin", "name": "XY"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [0.0, 0.0], "fixed": true}, {"id": "p2", "pos": [100.0, 0.0], "fixed": true}, {"id": "p3", "pos": [100.0, 50.0], "fixed": true}, {"id": "p4", "pos": [0.0, 50.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}, {"id": "l2", "type": "line", "a": 2, "b": 3}, {"id": "l3", "type": "line", "a": 3, "b": 4}, {"id": "l4", "type": "line", "a": 4, "b": 1}], "constraints": []}},
+    {"id": 2, "name": "Tray base", "type": "sheet_base", "body_names": ["Tray"], "sketch": 1, "profiles": {"type": "all"}},
+    {"id": 3, "name": "Long wall", "type": "sheet_flange", "body": "Tray", "edges": [[50, 0, 2]], "height": "20", "angle": "90 deg", "position": "inside"},
+    {"id": 4, "name": "Short wall", "type": "sheet_flange", "body": "Tray", "edges": [[100, 25, 2]], "height": "20", "angle": "90 deg", "position": "inside"},
+    {"id": 5, "name": "Corner", "type": "sheet_corner_join", "body": "Tray", "covering": "F3:bend.inner(F2:side:l1)|F3:top(F2:side:l1)", "covered": "F4:bend.inner(F2:side:l2)|F4:top(F2:side:l2)", "gap": "slit"},
+    {"id": 6, "name": "Lid outline", "type": "sketch", "plane": {"type": "origin", "name": "XY"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [200.0, 0.0], "fixed": true}, {"id": "p2", "pos": [300.0, 0.0], "fixed": true}, {"id": "p3", "pos": [300.0, 50.0], "fixed": true}, {"id": "p4", "pos": [200.0, 50.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}, {"id": "l2", "type": "line", "a": 2, "b": 3}, {"id": "l3", "type": "line", "a": 3, "b": 4}, {"id": "l4", "type": "line", "a": 4, "b": 1}], "constraints": []}},
+    {"id": 7, "name": "Lid base", "type": "sheet_base", "body_names": ["Lid"], "sketch": 6, "profiles": {"type": "all"}},
+    {"id": 8, "name": "Lid walls", "type": "sheet_flange", "body": "Lid", "edges": [[250, 0, 2], [300, 25, 2]], "height": "20", "angle": "90 deg", "position": "inside", "edge_names": ["F7:side:l1|F7:top", "F7:side:l2|F7:top"], "corners": [{"covering": "F8:bend.inner(F7:side:l1)|F8:top(F7:side:l1)", "covered": "F8:bend.inner(F7:side:l2)|F8:top(F7:side:l2)", "kind": "full_overlap", "gap": "slit"}]}
+  ],
+  "next_id": 9
+}

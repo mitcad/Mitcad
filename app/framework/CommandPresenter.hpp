@@ -11,6 +11,7 @@
 #include <QString>
 
 #include "Command.hpp"
+#include "FeatureName.hpp"
 #include "InputPicks.hpp"
 #include "NoticeLevel.hpp"
 #include "Theme.hpp"
@@ -40,6 +41,9 @@ public:
     // Shift + click on OK (CommandDef::okAgain, mitcad#2670): OK, and once
     // it is done the same command opens again for the next one.
     std::function<void()> acceptedAgain;
+    // The third button (CommandDef::okThen, mitcad#7113): OK, and what the
+    // button adds to it once the model took it.
+    std::function<void()> acceptedThen;
     std::function<void()> rejected;
     std::function<void()> detached;
     // A value field took the keyboard or lost it (mitcad#250: the view's
@@ -106,8 +110,13 @@ public:
     std::function<void(const QString&, bool)> fieldHovered;
     // A row of an inspection's answer that has an emphasis or marks
     // (Inspection::Value, mitcad#5423: Interference's pair) was clicked:
-    // the row's key. The Qt panel's ResultRows calls it.
-    std::function<void(const QString&)> resultChosen;
+    // the row's key, and whether it is chosen beside the rows chosen before
+    // (Ctrl or Shift held, mitcad#7242). The Qt panel's ResultRows calls it.
+    std::function<void(const QString&, bool)> resultChosen;
+    // A command of the rows (Inspection::rowCommands, mitcad#7242) was
+    // chosen in a row's context menu or by its button: its id and the rows'
+    // keys. The Qt panel's ResultRows calls it.
+    std::function<void(const QString&, const QStringList&)> resultRowCommand;
     // A button under an inspection's rows was clicked (Inspection::actions,
     // mitcad#5423: Interference's Isolate): its index. The Qt panel's
     // ResultRows calls it.
@@ -117,6 +126,9 @@ public:
     // places, painted meanwhile as a notice's; empty when it left. The Qt
     // panel's CutTargetsPanel calls it.
     std::function<void(const QJsonArray&)> cutTargetPlacesHovered;
+    // Text typed into the title row's name field (setFeatureName,
+    // mitcad#6699).
+    std::function<void(const QString&)> nameTyped;
   };
 
   virtual ~CommandPresenter() {
@@ -185,6 +197,10 @@ public:
   // or a callout row of Measure's readout, by the key the rows hover by),
   // drawn as hovered; empty: none. A frontend without rows ignores it.
   virtual void setResultHighlighted(const QString& /*key*/) {}
+  // The result rows chosen by clicks (mitcad#7242), by their keys: what
+  // the rows' commands are done to, all drawn as hovered when they are
+  // several. A frontend without rows ignores it.
+  virtual void setResultsChosen(const QStringList& /*keys*/) {}
   // The input whose arrow the pointer is on in the 3D view (mitcad#3833),
   // by its scoped key ("distance", "<list>.<row>.<id>"): its row drawn as
   // hovered (docs/ui-conventions.md, "17. States": HoverFill) while the
@@ -272,6 +288,13 @@ public:
   // without labels ignores it. Not setInputHighlighted (mitcad#3833), the
   // row of the arrow the pointer is on.
   virtual void setInputEditedInView(const QString& /*key*/, bool /*on*/) {}
+  // The name of the feature the panel makes or edits, in an editable field
+  // of the title row after the command's name (mitcad#6699); no field while
+  // it is not `shown`. Typing calls Actions::nameTyped.
+  virtual void setFeatureName(const FeatureName& /*name*/) {}
+  // The edit the panel was made for goes on as a new one (mitcad#7314,
+  // CommandDef::editCopy): what the panel says of an edit goes.
+  virtual void editBecameNew() {}
 
 protected:
   void refreshInputColors(const CommandDef& def, const CommandState& state) {

@@ -84,12 +84,12 @@ EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
 # zoom_to_show x1 y1 x2 y2: zooms out (the wheel at the view's middle)
-# until the sketch rectangle from (x1, y1) to (x2, y2) mm is in the view.
+# until the sketch rectangle from (x1, y1) to (x2, y2) mm is in the view,
+# in the room no card covers (ui_free_area, mitcad#5991).
 zoom_to_show() {
-  local area vx vy vw vh ax ay bx by
+  local vx vy vw vh ax ay bx by
   for _ in $(seq 1 20); do
-    area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-    read -r _ _ vx vy vw vh <<< "$area"
+    read -r vx vy vw vh <<< "$(ui_free_area)"
     read -r ax ay <<< "$(ui_sketch_at "$1" "$2")"
     read -r bx by <<< "$(ui_sketch_at "$3" "$4")"
     if [ "$ax" -gt $((X + vx + 20)) ] && [ "$bx" -lt $((X + vx + vw - 20)) ] &&
@@ -427,13 +427,19 @@ ui_expect_new "Palette buttons clipped: none" "no button is clipped: the palette
 SKETCH4=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Palette create tools: " | tail -1)
 create_has "$SKETCH4" rectangle_center && ui_fail "the Center Rectangle is in the section before it started"
 ui_step "zoom out"                       zoom_to_show -50 -65 60 60
+# The centres and the corners on grid points of the 10 mm grid (so of the
+# finer ones too): the snap to the grid rounds the clicks to its points, and
+# in the room the Floating layout's cards leave, the zoom-out reaches the
+# 10 mm grid (mitcad#5991), which put a corner 4 mm off onto its centre's
+# grid column (a rectangle without area).
+off=10
 ui_mark
 for at in -30 0 30; do
   ui_step "center rectangle (search)"    ui_command "Center Rectangle"
   ui_expect_new "Sketch tool Center Rectangle" "the Center Rectangle tool is active"
-  ui_step "centre ($at, -55)"            ui_sketch_click "$at" -55
-  ui_step "corner"                       ui_sketch_click $((at + 4)) -51
-  ui_expect_new "Added rectangle" "a centre rectangle at ($at, -55)"
+  ui_step "centre ($at, -60)"            ui_sketch_click "$at" -60
+  ui_step "corner"                       ui_sketch_click $((at + off)) $((off - 60))
+  ui_expect_new "Added rectangle" "a centre rectangle at ($at, -60)"
   ui_step "end the tool (Esc)"           ui_key Escape
 done
 ui_sync

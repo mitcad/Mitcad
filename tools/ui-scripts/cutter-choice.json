@@ -1,0 +1,33 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The Tool choice of Dogbone and Kerf Cuts (mitcad#7226): a block 80 x 60 x 20 (F1.b0) with a pocket 40 x 20, 10 deep (88000 mm3), a board 400 x 100 x 20 beside it (F3.b0) and a router with a 6 mm end mill, a 3 mm one whose flutes are 5 mm long, and a drill; My library (MITCAD_CAM_LIBRARY_DIR) has the tool library Shop Tools with an 8 mm end mill and a V-bit."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 80, "width": 60, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box",
+    "plane": {"type": "fixed", "origin": [20, 20, 10], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "length": 40, "width": 20, "height": 15, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [150, 0], "length": 400, "width": 100, "height": 20, "operation": "new_body"}},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "router",
+    "machine": {
+      "name": "Router",
+      "controller": "linuxcnc",
+      "travel": {"min": [-600, -400, -400], "max": [0, 0, 0]},
+      "spindle": {"min_rpm": 100, "max_rpm": 24000, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "6 mm flat", "shape": {"kind": "flat"}, "diameter": 6, "flute_length": 22, "length": 40},
+      {"number": 2, "name": "3 mm short", "shape": {"kind": "flat"}, "diameter": 3, "flute_length": 5, "length": 20},
+      {"number": 3, "name": "5 mm drill", "shape": {"kind": "drill", "point_angle": 118}, "diameter": 5, "flute_length": 40, "length": 60}
+    ]}
+  }},
+  {"cmd": "cam_tool_library_put", "library": "user", "id": "shop-tools", "name": "Shop Tools", "new": true},
+  {"cmd": "cam_tool_library_tool_put", "library": "user", "file": "shop-tools", "tool":
+    {"number": 1, "name": "8 mm flat", "shape": {"kind": "flat"}, "diameter": 8, "flute_length": 30, "length": 45}},
+  {"cmd": "cam_tool_library_tool_put", "library": "user", "file": "shop-tools", "tool":
+    {"number": 1, "name": "V 60", "shape": {"kind": "engraver", "angle": 60}, "diameter": 12, "flute_length": 10, "length": 30}}
+]

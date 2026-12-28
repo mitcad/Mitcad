@@ -10,7 +10,8 @@
 # tools/ui-macos-project-storage-test.sh): New Project and Project Settings
 # offer Local and Git while MitCad Cloud is off and MitCad Cloud too once it
 # is on; New Project's MitCad Cloud opens its card; Project Settings' change
-# Local -> MitCad Cloud moves the project; the stand-in received its design.
+# Local -> MitCad Cloud opens the card's move form (the move itself:
+# tools/ui-cloud-move-project-test.sh).
 #
 # git's configuration and HOME are the test's own; the project is outside
 # the checkout (a folder inside a git repository is a project "inside" it,
@@ -30,7 +31,7 @@ stop_server() {
 }
 trap 'stop_server; ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export HOME=$work/home
-mkdir -p "$HOME" "$work/shots"
+mkdir -p "$HOME"
 export GIT_CONFIG_GLOBAL=$work/gitconfig
 export GIT_CONFIG_NOSYSTEM=1
 unset EMAIL GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_DIR GIT_WORK_TREE MITCAD_GIT
@@ -39,14 +40,13 @@ printf '[user]\n\tname = Ada Tester\n\temail = ada@example.invalid\n[init]\n\tde
 export MITCAD_PROJECTS_DIR=$work/projects
 mkdir -p "$MITCAD_PROJECTS_DIR"
 
-echo "--- The project Lamp: a design in a folder, .gitattributes and .gitignore"
+echo "--- The project Lamp: a design in a folder"
 mkdir -p "$work/Lamp/parts"
 "$CLI" run "$here/ui-scripts/panel-message-top.json" --save "$work/Lamp/parts/shade.mitcad" > "$work/setup.log" 2>&1 &&
   "$CLI" project create "$work/Lamp" --author "Ada Tester <ada@example.invalid>" >> "$work/setup.log" 2>&1 || {
   cat "$work/setup.log" >&2
   ui_fail "the project was not made"
 }
-[ -f "$work/Lamp/.gitignore" ] || printf 'build/\n' > "$work/Lamp/.gitignore"
 echo "ok   the project is made"
 
 echo "--- The stand-in service"
@@ -68,7 +68,6 @@ unset MITCAD_TEST_CLOUD_ENABLED
 export MITCAD_CLOUD_AVAILABLE=1 # MitCad Cloud available for the run whatever this computer's preference says (mitcad#2988)
 export MITCAD_TEST_KEYCHAIN=off
 export MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null"
-export MITCAD_CLOUD_SHOTS=$work/shots
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/project-storage.mitcad-ui
 ui_start_display
@@ -82,14 +81,6 @@ wait "$UI_RUNNER" || { tail -n 60 "$UI_LOG" >&2; ui_fail "the driver failed"; }
 UI_RUNNER=""
 ui_expect_log 'TestDriver: done' "the steps"
 
-# What the stand-in received of the project Lamp: the design only.
-files=$(curl -s -X POST "$SERVICE/fake/state" |
-  python3 -I -c 'import json,sys; print("\n".join(f["path"] for f in json.load(sys.stdin)["files"] if "/Lamp/" in f["path"]))')
-echo "$files" | grep -q '/Lamp/parts/shade\.mitcad$' || { echo "$files" >&2; ui_fail "the design did not reach the stand-in"; }
-echo "$files" | grep -qE '/Lamp/(\.gitignore|\.gitattributes)$' && { echo "$files" >&2; ui_fail "a file that is not a design was uploaded"; }
-echo "ok   the stand-in received the design and none of the other files"
-[ -f "$work/Lamp/.gitignore" ] || ui_fail "the local project lost its .gitignore"
-echo "ok   the local project kept its other files"
 grep -qE 'refresh_token|access_token|Bearer ' "$UI_LOG" && ui_fail 'a token is in the log'
 
 ui_finish "UI project storage test"

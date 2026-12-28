@@ -13,9 +13,8 @@
 #      (Chain Selection takes the other three), CompositeCurve1 clicked on
 #      the timeline into Guide Curves; OK adds BoundarySurface2 (F10)
 #      guided by it.
-#   3. BlendCurve1 changed to Curvature at both ends: the blend and the
-#      fill through it are made again, nothing fails. Saved for
-#      boundary-loop-feature-curves-reopened.mitcad-ui.
+#   3. Saved for boundary-loop-feature-curves-reopened.mitcad-ui. (The fill
+#      following a changed blend is cli.boundary_loop_feature_curves'.)
 # Run by tools/ui-boundary-loop-feature-curves-test.sh.
 expect-ever 'View area'
 wait-idle
@@ -100,12 +99,8 @@ expect-model-text '{"query":"feature","uid":"F10"}' 'status' '^ok$'
 expect-model-text '{"query":"feature","uid":"F10"}' 'def.boundary.0.sketch' '^F7$'
 expect-model-text '{"query":"feature","uid":"F10"}' 'def.guides.0.feature' '^F8$'
 
-# 3. An upstream blend changed: the fill follows it; saved.
+# 3. Saved.
 mark
-model-command '{"cmd":"edit_feature","uid":"F5","def":{"type":"blend_curve","first":{"curve":{"sketch":"F1","curve":"c5"},"end":"end","continuity":"curvature"},"second":{"curve":{"sketch":"F2","curve":"c5"},"end":"start","continuity":"curvature"}}}'
-wait-idle 60
-expect-model-text '{"query":"feature","uid":"F5"}' 'def.first.continuity' '^curvature$'
-expect-model-text '{"query":"feature","uid":"F9"}' 'status' '^ok$'
 command file.save
 wait-log '^Saved '
 expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

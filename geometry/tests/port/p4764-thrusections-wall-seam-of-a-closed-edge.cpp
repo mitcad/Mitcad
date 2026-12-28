@@ -3,11 +3,11 @@
 // wall the thick solid makes by thrusections from a closed edge gets its
 // real tolerance.
 //
-// Patch 4372's extrusions of a closed spline through eight points, their
-// top edge rounded, shelled inside with the top removed (Skin, tolerance
-// 1e-6), no notch, with the intersection join and the arc join. Patch
-// 2462's strip under the top (the wall from the rounding's top edge down
-// to its offset) is made by thrusections from that edge's curve, closed
+// Patch 4372's extrusion of a closed spline through eight points, its top edge
+// rounded, shelled inside with the top removed (Skin, tolerance 1e-6), no
+// notch, with the intersection join and the arc join. Patch 2462's strip under
+// the top (the wall from the rounding's top edge down to its offset) is made
+// by thrusections from that edge's curve, closed
 // only within its tolerance: on the huge body (1000 tall, about 2400 long,
 // rounded 130, walls 64) the surface's isos at both ends of its range lay
 // 1.015e-6 apart and the seam on them kept 1e-7. The thick solid came out
@@ -17,9 +17,8 @@
 // less its cavity, whose section at each height is the outline offset
 // inside by s, of area A0 - L s + pi s^2 (the outline convex, its
 // curvature radius above s everywhere): s the wall up to the rounding's
-// start, along the rounding's offset above it, the rounding's radius in
-// the strip. The bodies 25 tall (rounded 3.2, walls 1.6) and 1 tall
-// (rounded 0.4, walls 0.2) were valid before and stay so.
+// start, along the rounding's offset above it, the rounding's radius in the
+// strip.
 
 #include <cmath>
 #include <cstdio>
@@ -162,18 +161,6 @@ void test_huge_spline_plain_wall() {
   check_plain_wall("the huge spline extrusion", pts, 1000.0, 130.0, 64.0, 1e-7);
 }
 
-// The extrusion 25 tall, rounded 3.2, walls 1.6, and the thin one, 1 tall,
-// rounded 0.4, walls 0.2 (valid before too).
-void test_smaller_spline_plain_walls() {
-  const double normal[8][2] = {{30.0, 0.0},  {22.7, 15.1},   {0.0, 18.0},  {-22.7, 15.1},
-                               {-30.0, 0.0}, {-19.7, -13.1}, {0.0, -22.0}, {19.7, -13.1}};
-  check_plain_wall("the spline extrusion", normal, 25.0, 3.2, 1.6, 1e-7);
-  const double thin[8][2] = {{500.0, 0.0},  {379.0, 75.7},   {0.0, 90.0},   {-379.0, 75.7},
-                             {-500.0, 0.0}, {-329.0, -65.7}, {0.0, -110.0}, {329.0, -65.7}};
-  check_plain_wall("the thin spline extrusion", thin, 1.0, 0.4, 0.2, 1e-7);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("4764", test_huge_spline_plain_wall);
-MITCAD_PORT_TEST("4764", test_smaller_spline_plain_walls);

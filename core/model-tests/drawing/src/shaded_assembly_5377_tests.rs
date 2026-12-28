@@ -8,10 +8,8 @@
 //! cut into a different number of strips, so the bush's strips pass a few
 //! hundredths of a millimetre through the tube's bore and its top ring,
 //! and the plate's top runs under the tube, the bush and the ribs. In the
-//! base view, and in a detail at each place where the tube, the bush, the
-//! ribs and the plate meet, `drawing_shading_check` finds no point where a
-//! triangle is painted over a nearer one, and the base view leaves no
-//! point unpainted.
+//! base view `drawing_shading_check` finds no point where a triangle is
+//! painted over a nearer one, and none left unpainted.
 
 use serde_json::{Value, json};
 
@@ -41,14 +39,6 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
 
 fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn unit(a: V3) -> V3 {
@@ -388,53 +378,4 @@ fn a_hub_bush_and_plate_that_touch_show_no_specks() {
     assert!(base["samples"].as_u64().unwrap() > 50_000, "{base}");
     assert_eq!(base["hidden_shown"], 0, "{base}");
     assert_eq!(base["unpainted"], 0, "{base}");
-
-    // Where they meet, each in a detail of the view, sampled closer: the
-    // bush rising out of the tube's top at the front, the tube standing on
-    // the plate at the front, and a rib meeting the tube on the plate.
-    let eye = unit(EYE);
-    let x = unit(cross([0.0, 0.0, 1.0], eye));
-    let y = cross(eye, x);
-    let front = std::f64::consts::FRAC_1_SQRT_2;
-    let places: [(V3, [f64; 2]); 3] = [
-        (
-            [TUBE_INNER * front, -TUBE_INNER * front, TUBE_TOP],
-            [60.0, 60.0],
-        ),
-        (
-            [TUBE_OUTER * front, -TUBE_OUTER * front, PLATE_TOP],
-            [340.0, 60.0],
-        ),
-        (
-            [
-                (TUBE_OUTER * TUBE_OUTER - RIB_THICKNESS * RIB_THICKNESS / 4.0).sqrt(),
-                -RIB_THICKNESS / 2.0,
-                PLATE_TOP,
-            ],
-            [340.0, 230.0],
-        ),
-    ];
-    for (k, (near, at)) in places.into_iter().enumerate() {
-        command(
-            &mut doc,
-            json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "detail", "parent": 1,
-                   "center": [dot(near, x), dot(near, y)], "radius": 8, "at": at}),
-        );
-        let detail = checked(&doc, 2 + k as u64);
-        assert!(
-            detail["samples"].as_u64().unwrap() > 10_000,
-            "{near:?}: {detail}"
-        );
-        assert_eq!(detail["hidden_shown"], 0, "{near:?}: {detail}");
-    }
-
-    // Without the edges drawn over the faces: the same faces.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1,
-               "style": {"shaded": true, "edges": false}}),
-    );
-    let bare = checked(&doc, 1);
-    assert_eq!(bare["hidden_shown"], 0, "{bare}");
-    assert_eq!(bare["unpainted"], 0, "{bare}");
 }

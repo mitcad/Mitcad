@@ -11,7 +11,8 @@
 // dm³ or m³; cm² or m²; lengths in the design's unit; or, imperial, lb,
 // in³ or ft³, in² or ft², lb/in³ and lb in², mitcad#2905; masses, volumes
 // and areas with the design's decimals when it has them, mitcad#3189) and the text
-// Copy puts on the clipboard. Plain Qt Core, without the model or widgets.
+// Copy puts on the clipboard. Masses and densities can be shown in units of
+// their own (mitcad#7415). Plain Qt Core, without the model or widgets.
 
 #include <array>
 #include <optional>
@@ -37,14 +38,45 @@ enum class PropertiesSystem { Metric, Imperial };
 // or imperial ones whatever the design's are.
 enum class PropertiesUnitChoice { Design, Metric, Imperial };
 
+// The units masses and densities (mass per volume) can be shown in, each
+// chosen on its own (mitcad#7415), in the order the window lists them.
+enum class PropertiesMassUnit { Grams, Kilograms, Ounces, Pounds };
+enum class PropertiesDensityUnit {
+  GramsPerCubicCentimetre,
+  KilogramsPerCubicMetre,
+  PoundsPerCubicInch,
+  PoundsPerCubicFoot
+};
+inline constexpr std::array<PropertiesMassUnit, 4> kPropertiesMassUnits{
+    PropertiesMassUnit::Grams, PropertiesMassUnit::Kilograms, PropertiesMassUnit::Ounces, PropertiesMassUnit::Pounds};
+inline constexpr std::array<PropertiesDensityUnit, 4> kPropertiesDensityUnits{
+    PropertiesDensityUnit::GramsPerCubicCentimetre, PropertiesDensityUnit::KilogramsPerCubicMetre,
+    PropertiesDensityUnit::PoundsPerCubicInch, PropertiesDensityUnit::PoundsPerCubicFoot};
+
+// A system's own pair: kg and g/cm³, or lb and lb/in³.
+PropertiesMassUnit propertiesMassUnit(PropertiesSystem system);
+PropertiesDensityUnit propertiesDensityUnit(PropertiesSystem system);
+// The units as written after a value: "g", "kg", "oz", "lb"; "g/cm³",
+// "kg/m³", "lb/in³", "lb/ft³".
+QString propertiesUnitSymbol(PropertiesMassUnit unit);
+QString propertiesUnitSymbol(PropertiesDensityUnit unit);
+// The model's kg and g/cm³ in a unit, not rounded.
+double propertiesMassIn(double kilograms, PropertiesMassUnit unit);
+double propertiesDensityIn(double gramsPerCubicCentimetre, PropertiesDensityUnit unit);
+
 // The units the window shows its values in: lengths (coordinates and
-// sizes) in `length` ("mm", "in", ...), the rest in `system`'s.
+// sizes) in `length` ("mm", "in", ...), masses in `mass`, densities in
+// `density`, the rest in `system`'s.
 struct PropertiesUnits {
   QString length;
   PropertiesSystem system = PropertiesSystem::Metric;
   // The design's decimals of masses, areas and volumes (mitcad#3189);
   // none for the automatic texts.
   std::optional<int> decimals;
+  // The system's pair until the window's Mass or Density says otherwise
+  // (mitcad#7415).
+  PropertiesMassUnit mass = PropertiesMassUnit::Kilograms;
+  PropertiesDensityUnit density = PropertiesDensityUnit::GramsPerCubicCentimetre;
 };
 
 // The largest number of decimals a design's precision takes (the model's
@@ -53,7 +85,8 @@ constexpr int kPropertiesMaxDecimals = 6;
 
 // The units of a choice: the design's length unit and system for Design;
 // for Metric or Imperial, the design's length unit when its system is the
-// one chosen (a cm design stays in cm), else mm or in.
+// one chosen (a cm design stays in cm), else mm or in. Masses and densities
+// are in the pair of the choice's system.
 PropertiesUnits propertiesUnits(PropertiesUnitChoice choice, const QString& designLength,
                                 PropertiesSystem designSystem);
 
@@ -64,6 +97,8 @@ PropertiesUnits propertiesUnits(PropertiesUnitChoice choice, const QString& desi
 // A mass with three decimals, in kg ("3.672 kg") or lb ("8.095 lb").
 QString propertiesMassText(double kilograms, PropertiesSystem system = PropertiesSystem::Metric,
                            std::optional<int> decimals = std::nullopt);
+// The same in a unit of its own ("453.592 g", "16.000 oz"; mitcad#7415).
+QString propertiesMassText(double kilograms, PropertiesMassUnit unit, std::optional<int> decimals = std::nullopt);
 // A volume with at most three decimals: metric in cm³ below 1 dm³, else
 // in dm³ below 1 m³, else in m³ ("8 cm³", "5.4 dm³"); imperial in in³
 // below 1 ft³, else in ft³ ("1 in³", "2.5 ft³").
@@ -74,9 +109,11 @@ QString propertiesVolumeText(double cubicMillimetres, PropertiesSystem system = 
 // in²").
 QString propertiesAreaText(double squareMillimetres, PropertiesSystem system = PropertiesSystem::Metric,
                            std::optional<int> decimals = std::nullopt);
-// A density given in g/cm³: "7.85 g/cm³" with at most four decimals, or
-// "0.2836 lb/in³" with at most five.
-QString propertiesDensityText(double gramsPerCubicCentimetre, PropertiesSystem system = PropertiesSystem::Metric);
+// A density given in g/cm³: "7.85 g/cm³" with at most four decimals,
+// "0.2836 lb/in³" with at most five, "7850 kg/m³" or "490.059 lb/ft³" with at
+// most three.
+QString propertiesDensityText(double gramsPerCubicCentimetre,
+                              PropertiesDensityUnit unit = PropertiesDensityUnit::GramsPerCubicCentimetre);
 // Principal moments given in kg mm²: "1, 2, 3 kg mm²" with at most three
 // decimals, or in lb in² with at most five.
 QString propertiesMomentsText(const PropertiesPoint& kilogramSquareMillimetres,

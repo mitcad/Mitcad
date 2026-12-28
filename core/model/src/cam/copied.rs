@@ -9,7 +9,11 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::{CamInput, CamOperation, CamSetup, ManualCode, OperationKind, SetupRef, Stock};
+use super::{
+    CamInput, CamMachine, CamOperation, CamSetup, ManualCode, OperationKind, SetupRef, Stock,
+    StockMaterial,
+};
+use crate::material::built_in_material;
 
 /// The operations a paste makes copies of.
 #[derive(Debug, Clone, PartialEq)]
@@ -42,12 +46,39 @@ pub fn read_operations(copied: Vec<Value>) -> Result<Vec<CamOperation>, String> 
 }
 
 /// A setup as `cam_setups` gives it, read whole; what the query adds to it
-/// (its work, its patterns' copies as they are cut) is not used.
+/// (its work, its patterns' copies as they are cut) is not used, but for
+/// the directions and axes its patterns picked in its own design: they are
+/// kept in numbers, as they were worked out there.
 pub fn read_setup(mut copied: Value) -> Result<CamSetup, String> {
     let patterns = copied.get_mut("patterns").and_then(Value::as_array_mut);
     for pattern in patterns.into_iter().flatten() {
         if let Some(fields) = pattern.as_object_mut() {
-            for worked_out in ["copies", "count", "spacings", "warning", "error"] {
+            let found = |of: Option<&Value>| of.filter(|v| v.is_array()).cloned();
+            let directions = fields.get("directions");
+            let worked_out = [
+                ("direction", found(directions.and_then(|d| d.get(0)))),
+                ("direction2", found(directions.and_then(|d| d.get(1)))),
+                ("axis", found(fields.get("center"))),
+            ];
+            for (name, numbers) in worked_out {
+                if let Some(numbers) = numbers
+                    && let Some(kept) = fields.get_mut("kind").and_then(|k| k.get_mut(name))
+                    && kept.is_object()
+                {
+                    *kept = numbers;
+                }
+            }
+            for worked_out in [
+                "copies",
+                "count",
+                "counts",
+                "spacings",
+                "directions",
+                "center",
+                "angle",
+                "warning",
+                "error",
+            ] {
                 fields.remove(worked_out);
             }
         }
@@ -137,6 +168,24 @@ pub struct LeftBehind {
     pub tabs: bool,
 }
 
+/// The toolpath patterns, by name, whose picks could not be put in numbers
+/// and stayed in the design they came from.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LeftPatterns {
+    /// Their picked directions are along the work X or Y now.
+    pub directions: Vec<String>,
+    /// Left out, as they have no place without the axis they went round.
+    pub gone: Vec<String>,
+}
+
+/// What a setup left in the design it came from, by name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LeftOfSetup {
+    /// The operations left out, as they cut a Router Edge.
+    pub operations: Vec<String>,
+    pub patterns: LeftPatterns,
+}
+
 impl CamOperation {
     /// Leaves behind what was picked in the operation's own design. The
     /// stock stays: it is every setup's. Holding tabs at picked positions
@@ -181,25 +230,76 @@ impl CamOperation {
     }
 }
 
+impl CamMachine {
+    /// Leaves behind its tools' rows for the materials of its own design.
+    pub fn leave_design(&mut self) {
+        for tool in &mut self.tools.tools {
+            tool.design_cutting_data.clear();
+        }
+    }
+}
+
 impl CamSetup {
+    /// Leaves behind the material of its own design its stock was picked to
+    /// be (mitcad#7215): the bodies' takes its place. A built-in material
+    /// stays, as every design has it.
+    pub fn leave_material(&mut self) {
+        self.cut_as = None;
+        if let Some(StockMaterial::Material(id)) = &self.stock_material
+            && built_in_material(id).is_none()
+        {
+            self.stock_material = Some(StockMaterial::FromBody);
+        }
+    }
+
     /// Leaves behind what the setup names of its own design: its bodies and
-    /// fixtures, a stock body, its work zero and axes, its place on the
-    /// machine, its operations that cut a Router Edge (their names are
-    /// returned; manual G-code after one follows the operation before it).
-    pub fn leave_design(&mut self) -> Vec<String> {
+    /// fixtures, a stock body, a material of the design, its work zero and
+    /// axes, the picks of its toolpath patterns
+    /// ([`Self::leave_pattern_picks`]), its place on the machine, its
+    /// operations that cut a Router Edge (manual G-code after one follows
+    /// the operation before it).
+    pub fn leave_design(&mut self) -> LeftOfSetup {
+        self.leave_material();
         self.bodies.clear();
         self.fixtures.clear();
         if matches!(self.stock, Stock::Body { .. }) {
             self.stock = Stock::default();
         }
         self.wcs = Default::default();
+        let patterns = self.leave_pattern_picks();
         self.placement = None;
         let mut left_out = Vec::new();
         while let Some(index) = self.operations.iter().position(|o| o.cuts_router_edge()) {
             self.operation_leaves(index);
             left_out.push(self.operations.remove(index).name);
         }
-        left_out
+        LeftOfSetup {
+            operations: left_out,
+            patterns,
+        }
+    }
+
+    /// Leaves behind what its toolpath patterns still pick in the design,
+    /// the picks not put in numbers ([`read_setup`],
+    /// [`CamPatternKind::put_in_numbers`](super::pattern::CamPatternKind::put_in_numbers)): a
+    /// picked direction is a new pattern's again, along the work X or Y; a
+    /// pattern round a picked axis has no place without it and goes.
+    pub fn leave_pattern_picks(&mut self) -> LeftPatterns {
+        let mut left = LeftPatterns::default();
+        self.patterns.retain_mut(|p| {
+            if !p.kind.is_picked() {
+                return true;
+            }
+            let stays = p.kind.leave_picks();
+            let names = if stays {
+                &mut left.directions
+            } else {
+                &mut left.gone
+            };
+            names.push(p.name.clone());
+            stays
+        });
+        left
     }
 }
 
@@ -251,6 +351,40 @@ mod tests {
                 "{kind}"
             );
         }
+    }
+
+    #[test]
+    fn a_setup_leaves_what_its_patterns_pick_in_the_design() {
+        let line = json!({"at": {"sketch": "F4", "curve": "c3"}});
+        let mut own: CamSetup = serde_json::from_value(json!({
+            "id": 1, "name": "Setup 1",
+            "patterns": [
+                {"name": "Slanted", "operations": [2], "kind":
+                    {"type": "grid", "direction": line, "count": 3, "spacing": 50,
+                     "direction2": line}},
+                {"name": "Row", "operations": [3], "kind":
+                    {"type": "linear", "direction": [1, 1]}},
+                {"name": "Round a boss", "operations": [4], "kind":
+                    {"type": "circular", "axis": {"at": {"point": [60, 15, 0]}}, "count": 4}},
+                {"name": "Round a place", "operations": [5], "kind":
+                    {"type": "circular", "axis": [60, 15], "count": 4}}]
+        }))
+        .unwrap();
+        let left = own.leave_design();
+        assert_eq!(left.operations, Vec::<String>::new());
+        assert_eq!(left.patterns.directions, ["Slanted"]);
+        assert_eq!(left.patterns.gone, ["Round a boss"]);
+        let kinds: Vec<Value> = own
+            .patterns
+            .iter()
+            .map(|p| serde_json::to_value(&p.kind).unwrap())
+            .collect();
+        assert_eq!(kinds.len(), 3);
+        assert_eq!(kinds[0]["direction"], json!([1.0, 0.0]));
+        assert_eq!(kinds[0]["direction2"], json!([0.0, 1.0]));
+        assert_eq!(kinds[0]["count"], json!(3));
+        assert_eq!(kinds[1]["direction"], json!([1.0, 1.0]));
+        assert_eq!(kinds[2]["axis"], json!([60.0, 15.0]));
     }
 
     #[test]

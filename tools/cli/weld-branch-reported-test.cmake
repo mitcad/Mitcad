@@ -4,17 +4,12 @@ cmake_minimum_required(VERSION 3.24)
 # archive in `cloud-2198/` under MITCAD_MITCAD_REPORTED, found by its content
 # id (the first 8 hex digits of its SHA-256), the design in it by its own,
 # unpacked into WORK and opened by mitcad-cli run with
-# weld_branch_reported.json: a 3 mm fillet weld round a pipe branch meeting
-# the main pipe at 30 degrees, its two outer seam edges picked as reported,
-# the bead one valid solid touching both pipes without overlapping them; the
-# welded design saved and opened again with weld_branch_reported_reopen.json.
-# With -DKINDS=ON (cli.weld_branch_reported_kinds, twice a day, mitcad#6052)
-# instead opened-design/weld_branch_reported_kinds.json: the weld found (the
-# outer seam, not the bore), each seam edge picked alone, then both,
-# cosmetic, and rebuilt.
+# opened-design/weld_branch_reported_kinds.json: a 3 mm fillet weld round a
+# pipe branch meeting the main pipe at 30 degrees, found (the outer seam, not
+# the bore), each seam edge picked alone, then both, cosmetic, and rebuilt.
 # Skipped when the folder or the archive is not there.
 #
-# cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> [-DKINDS=ON] -P weld-branch-reported-test.cmake
+# cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P weld-branch-reported-test.cmake
 
 foreach(var CLI SCRIPTS WORK)
   if(NOT DEFINED ${var})
@@ -84,13 +79,5 @@ function(timed_run name)
   endif()
 endfunction()
 
-if(KINDS)
-  timed_run(weld_branch_reported_kinds "${SCRIPTS}/opened-design/weld_branch_reported_kinds.json" --open "${design}")
-  message(STATUS "ok   the fillet weld round the 30 degree branch: found, picked edge by edge, cosmetic and rebuilt")
-  return()
-endif()
-timed_run(weld_branch_reported "${SCRIPTS}/weld_branch_reported.json" --open "${design}"
-          --save "${WORK}/welded.mitcad")
-message(STATUS "ok   the fillet weld round the 30 degree branch, picked as reported")
-timed_run(weld_branch_reported_reopen "${SCRIPTS}/weld_branch_reported_reopen.json" --open "${WORK}/welded.mitcad")
-message(STATUS "ok   the welded design opened again: the same bead")
+timed_run(weld_branch_reported_kinds "${SCRIPTS}/opened-design/weld_branch_reported_kinds.json" --open "${design}")
+message(STATUS "ok   the fillet weld round the 30 degree branch: found, picked edge by edge, cosmetic and rebuilt")

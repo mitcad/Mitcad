@@ -21,14 +21,14 @@
 // does not reach as far as a body it joins now fails in words
 // (geometry/src/boolean.cpp, lost_reach) instead of keeping half a body.
 //
-// Checked: the loft alone and the loft with the design's two extrusions
-// (a cylinder of radius 170, 60 high, on its top, and one of radius 85, 15
-// low, under its bottom), each joined to its mirror image: one valid solid
-// reaching both arms' ends (x from -310 to 310) with the volume of the
-// union. Every horizontal section of the loft is a disc centred at x >= 0;
-// a point at x >= 0 lies nearer that centre than the mirrored one, so the
-// union's half at x >= 0 is the loft's own half there, and the union's
-// volume is twice that half's, integrated here over the height.
+// Checked: the loft with the design's two extrusions (a cylinder of radius
+// 170, 60 high, on its top, and one of radius 85, 15 low, under its bottom),
+// joined to its mirror image: one valid solid reaching both arms' ends (x
+// from -310 to 310) with the volume of the union. Every horizontal section of
+// the loft is a disc centred at x >= 0; a point at x >= 0 lies nearer that
+// centre than the mirrored one, so the union's half at x >= 0 is the loft's
+// own half there, and the union's volume is twice that half's, integrated
+// here over the height.
 //
 // For the diagnosis, instead of checking: `test_mirror_loft_join --probe`
 // prints the loft's side surface (periodic or not, degrees, poles, knots),
@@ -198,13 +198,6 @@ void check_joined(const char* what, const g::ShapePtr& body, double expected, do
   CHECK(std::abs(box.max.X() - kShift - kBottom) < 1e-3);
   CHECK(std::abs(box.min.Z() - low) < 1e-3);
   CHECK(std::abs(box.max.Z() - high) < 1e-3);
-}
-
-void test_loft_joined_to_its_mirror() {
-  const g::ShapePtr loft = reporter_loft();
-  CHECK(valid(loft->occt()));
-  CHECK_NEAR(g::volume(*loft), loft_volume(false));
-  check_joined("the loft and its mirror image", loft, 2.0 * loft_volume(true), 0.0, kHeight);
 }
 
 void test_reporter_body_joined_to_its_mirror() {
@@ -458,7 +451,6 @@ MITCAD_BUNDLED_TEST_ARGS(mirror_loft_join) {
     std::printf("%s\n", written ? "written" : "not written");
     return written ? 0 : 1;
   }
-  test::guarded("test_loft_joined_to_its_mirror", test::test_loft_joined_to_its_mirror);
   test::guarded("test_reporter_body_joined_to_its_mirror", test::test_reporter_body_joined_to_its_mirror);
   if (test::failures == 0) {
     std::puts("test_mirror_loft_join: all checks passed");

@@ -29,6 +29,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "DocumentHost.hpp"
 
@@ -412,7 +413,7 @@ private:
       return;
     }
     m_error->setText(modelMessage(m_host.lastError()));
-    qDebug().noquote() << QStringLiteral("Property form %1 refused: %2").arg(name, m_host.lastError());
+    qDebug().noquote() << QStringLiteral("Property form %1 refused: %2").arg(name, logname::text(m_host.lastError()));
   }
 
   DocumentHost& m_host;
@@ -691,7 +692,7 @@ void PropertyFormsDialog::apply() {
                                {QStringLiteral("values"), given}},
                               &result)) {
     m_message->setText(modelMessage(m_host.lastError()));
-    qDebug().noquote() << QStringLiteral("Property form %1 refused: %2").arg(name, m_host.lastError());
+    qDebug().noquote() << QStringLiteral("Property form %1 refused: %2").arg(name, logname::text(m_host.lastError()));
     return;
   }
   qDebug().noquote() << QStringLiteral("Property form %1 applied on %2: %3 changed")
@@ -769,7 +770,7 @@ void PropertyFormsDialog::importForms() {
                               &result)) {
     m_message->setText(
         tr("Could not import %1: %2").arg(QFileInfo(path).fileName(), modelMessage(m_host.lastError())));
-    qDebug().noquote() << QStringLiteral("Property forms import refused: %1").arg(m_host.lastError());
+    qDebug().noquote() << QStringLiteral("Property forms import refused: %1").arg(logname::text(m_host.lastError()));
     return;
   }
   const QJsonArray names = result.value(QStringLiteral("names")).toArray();

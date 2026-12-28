@@ -26,7 +26,7 @@ try {
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/cut-preview-scope.mitcad-ui'
 $env:MITCAD_TEST_STEP_MS = '100'
-Ui-StartApp 'cut-preview-scope' @('--ui=qt', '--no-mcp', '--no-recovery', '--open', (Join-Path $work 'holder.mitcad'))
+Ui-StartApp 'cut-preview-scope' @('--ui=qt', '--no-mcp', '--no-recovery', '--open', (Join-Path $work 'holder.mitcad')) -Docked
 $null = $script:UiProcess.Handle
 if (-not $script:UiProcess.WaitForExit(360000)) { Ui-Fail 'cut preview scope driver timed out' }
 $exitCode = $script:UiProcess.ExitCode

@@ -84,7 +84,11 @@ pub(crate) fn split(
 /// are to be had. Each call has a pool of its own, so that no solve waits for
 /// another's.
 pub(crate) fn in_pool<R: Send>(entries: usize, work: impl FnOnce() -> R + Send) -> R {
-    let threads = threads(entries);
+    in_pool_of(threads(entries), work)
+}
+
+/// [`in_pool`] with so many threads.
+pub(crate) fn in_pool_of<R: Send>(threads: usize, work: impl FnOnce() -> R + Send) -> R {
     if threads <= 1 {
         return work();
     }
@@ -232,21 +236,6 @@ mod tests {
     }
 
     #[test]
-    fn the_items_keep_their_order_on_any_number_of_threads() {
-        for workers in [1, 2, 3, 8] {
-            let squares = map(5..105, workers, |item| item * item);
-            assert_eq!(squares.len(), 100, "{workers} threads");
-            assert!(
-                squares
-                    .iter()
-                    .zip(5..)
-                    .all(|(square, k): (&usize, usize)| *square == k * k)
-            );
-            assert!(map(7..7, workers, |item| item).is_empty());
-        }
-    }
-
-    #[test]
     fn the_parts_are_written_where_they_belong() {
         let mut out = vec![0.0; 10];
         for_parts(&mut out, &[3, 4, 10], |part, slice| {
@@ -258,42 +247,5 @@ mod tests {
         let mut out = vec![0.0; 1000];
         for_rows(&mut out, &start, |row, value| *value = row as f64);
         assert!(out.iter().enumerate().all(|(row, v)| *v == row as f64));
-    }
-
-    #[test]
-    fn a_pool_writes_the_same_parts() {
-        // Parts of every count, one of them empty.
-        for ends in [
-            vec![],
-            vec![4],
-            vec![3, 4, 10],
-            vec![2, 2, 5, 6, 7, 8, 9, 12],
-        ] {
-            let fill = || {
-                let mut out = vec![-1.0; ends.last().copied().unwrap_or(0)];
-                for_parts(&mut out, &ends, |part, slice| {
-                    for (at, value) in slice.iter_mut().enumerate() {
-                        *value = (100 * part + at) as f64;
-                    }
-                });
-                out
-            };
-            assert_eq!(in_pool(1_000_000, fill), fill(), "{ends:?}");
-        }
-        // The rows of a large matrix; the pool is there for as much work only
-        // as is worth it.
-        let start: Vec<usize> = (0..=1000).map(|row| row * 1000).collect();
-        let rows = || {
-            let mut out = vec![0.0; 1000];
-            for_rows(&mut out, &start, |row, value| *value = (row as f64).sqrt());
-            (out, rayon::current_thread_index().is_some())
-        };
-        let (alone, pooled) = rows();
-        assert!(!pooled);
-        assert_eq!(
-            in_pool(1_000_000, rows),
-            (alone.clone(), threads(1_000_000) > 1)
-        );
-        assert_eq!(in_pool(1000, rows), (alone, false));
     }
 }

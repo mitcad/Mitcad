@@ -17,6 +17,8 @@ if(BUILD_TESTING AND NOT WIN32)
       set_tests_properties(repo.light-checks-${name} PROPERTIES ENVIRONMENT
         "PYTHONDONTWRITEBYTECODE=1;LIGHT_CHECKS_WORK=${CMAKE_CURRENT_BINARY_DIR}/self-test")
     endforeach()
+    # Three processes share the tree's C++ files (mitcad#7158).
+    set_tests_properties(repo.light-checks-cpp-slips-tree PROPERTIES PROCESSORS 3)
     # The scans the checks reuse, beside their own files.
     set_tests_properties(repo.light-checks-reference-lint PROPERTIES
       REQUIRED_FILES "${PROJECT_SOURCE_DIR}/tools/reference-move/reflib.py")

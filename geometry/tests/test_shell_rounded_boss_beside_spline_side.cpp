@@ -240,8 +240,7 @@ void test_rounded_shell_of_a_boss_beside_a_spline_side() {
   CHECK(body->edge_count() == 13);
   const double body_volume = volume_of(body->occt());
   std::printf("the body: %d faces, %d edges, %.3f mm3\n", body->face_count(), body->edge_count(), body_volume);
-  // The body as the model builds it (the CLI test of the stress item measures
-  // 3013532263.134).
+  // The body as the model builds it from the item's sketch and features.
   CHECK(std::abs(body_volume - 3013532263.134) <= 1e-6 * body_volume);
   // No edge runs along a seam's line: no seam is moved.
   CHECK(detail::seams_moved_from_lone_edges(*body) == nullptr);
@@ -260,6 +259,14 @@ void test_rounded_shell_of_a_boss_beside_a_spline_side() {
   if (!result) {
     return;
   }
+  // The boss, whose wall does not fit under its side and top, is said to be
+  // left solid.
+  bool said = false;
+  for (const std::string& note : result->notes()) {
+    std::printf("note: %s\n", note.c_str());
+    said = said || note.find("the body is left solid there") != std::string::npos;
+  }
+  CHECK(said);
   const TopoDS_Shape& shelled = result->occt();
   CHECK(BRepCheck_Analyzer(shelled).IsValid());
   CHECK(count_of(shelled, TopAbs_SOLID) == 1);

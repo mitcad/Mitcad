@@ -10,6 +10,7 @@
 #include "../MainWindow.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 #include "ModeShapes.hpp"
 #include "SimulationResults.hpp"
 
@@ -128,7 +129,7 @@ CommandDef MainWindow::simulationSettingsCommand() {
                         {QStringLiteral("name"), study},
                         {QStringLiteral("eigen"), eigen}};
     if (!runModelCommand(command)) {
-      qInfo().noquote() << QStringLiteral("Simulation settings refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Simulation settings refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     qInfo().noquote() << QStringLiteral("Simulation settings of %1: %2").arg(study, QString::fromUtf8(compactJson(eigen)));
@@ -137,16 +138,26 @@ CommandDef MainWindow::simulationSettingsCommand() {
   return def;
 }
 
-void MainWindow::animateSimulationMode(const QJsonObject& field, bool swing) {
+void MainWindow::stopSimulationAnimation() {
   if (m_simulationAnimationTimer != nullptr) {
     m_simulationAnimationTimer->stop();
   }
   const bool running = !m_simulationAnimation.empty();
   m_simulationAnimation = simulate::ModeAnimation();
-  if (field.isEmpty() || m_simulationShown.empty() || !(m_simulationShown.scale > 0.0)) {
-    if (running) {
-      qInfo().noquote() << QStringLiteral("Simulation animation: stopped");
-    }
+  if (running) {
+    qInfo().noquote() << QStringLiteral("Simulation animation: stopped");
+  }
+}
+
+void MainWindow::animateSimulationMode(const QJsonObject& field, bool swing) {
+  const bool starts = !field.isEmpty() && !m_simulationShown.empty() && m_simulationShown.scale > 0.0;
+  const bool running = !m_simulationAnimation.empty();
+  if (starts) {
+    // Another shape takes over: nothing stopped, for the log.
+    m_simulationAnimation = simulate::ModeAnimation();
+  }
+  stopSimulationAnimation();
+  if (!starts) {
     return;
   }
   // The same mesh undeformed: the animation mixes the two.
@@ -157,10 +168,21 @@ void MainWindow::animateSimulationMode(const QJsonObject& field, bool swing) {
   try {
     answer = query(rest).toObject();
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Simulation animation not started: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("Simulation animation not started: %1")
+                                .arg(logname::text(QString::fromUtf8(e.what())));
     return;
   }
-  m_simulationAnimation = simulate::ModeAnimation(simulate::ResultsMesh::of(answer), m_simulationShown, swing);
+  // From the deformed shape, or on from where it moved before the panel's
+  // change (mitcad#6728).
+  const double phase = running ? m_simulationAnimationPhase : swing ? 0.25 : 0.5;
+  startSimulationAnimation(simulate::ModeAnimation(simulate::ResultsMesh::of(answer), m_simulationShown, swing), phase);
+}
+
+void MainWindow::startSimulationAnimation(const simulate::ModeAnimation& animation, double phase) {
+  if (m_simulationAnimationTimer != nullptr) {
+    m_simulationAnimationTimer->stop();
+  }
+  m_simulationAnimation = animation;
   if (m_simulationAnimation.empty()) {
     return;
   }
@@ -177,12 +199,9 @@ void MainWindow::animateSimulationMode(const QJsonObject& field, bool swing) {
       m_viewer->setSimulationResults(m_simulationAnimation.frame(m_simulationAnimationPhase));
     });
   }
-  // From the deformed shape, or on from where it moved before the panel's
-  // change; its first picture at once, so that the still one with its marks
-  // is never seen between (mitcad#6728).
-  if (!running) {
-    m_simulationAnimationPhase = swing ? 0.25 : 0.5;
-  }
+  // Its first picture at once, so that the still one with its marks is never
+  // seen between (mitcad#6728).
+  m_simulationAnimationPhase = phase;
   qInfo().noquote() << m_simulationAnimation.log();
   m_viewer->setSimulationResults(m_simulationAnimation.frame(m_simulationAnimationPhase));
   m_simulationAnimationTimer->start();

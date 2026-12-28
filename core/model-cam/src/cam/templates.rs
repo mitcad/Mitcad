@@ -55,7 +55,7 @@ pub const MAX_DESCRIPTION: usize = 2000;
 pub struct HoleSeed {
     /// The hole's smallest step (mm).
     pub diameter: f64,
-    /// Its Hole feature's thread (`M6x1 - 6H`), if it has one.
+    /// The thread its Hole or a Thread feature gives it (`M6x1 - 6H`), if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thread: Option<String>,
     /// From its top to its bottom (mm).

@@ -16,8 +16,9 @@
 # asks the platform, which the generic platform theme ignores).
 expect-ever 'View area'
 wait-idle
+mark
 window-resize 1900 1000
-sleep 500
+wait-log '^View: resized to '
 wait-idle
 
 # 1. Insert from Library: Place Component with its hint.
@@ -44,6 +45,8 @@ wait-log '^Panel Place Component selecting at shows the accent fill: Selecting.$
 expect-no-log '^Panel Place Component inputs clipped: (.*, )?at '
 expect-widget-property select_at checked true
 wait-idle
+# The hint, the cards and the cube's corner can each move again as the panel
+# takes its height; no line says which of their places is the last.
 sleep 800
 wait-idle
 
@@ -53,7 +56,7 @@ sleep 301
 # 3. A narrow window and its checkpoint; Place On as in the wide one.
 mark
 window-resize 1000 720
-sleep 800
+wait-log '^View: resized to '
 wait-idle
 sleep 302
 wait-log '^Panel Place Component selecting at shows the accent fill: Selecting.$' 30

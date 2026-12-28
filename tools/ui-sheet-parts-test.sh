@@ -90,5 +90,7 @@ EOF
 }
 
 sheet_parts "Floating" --chrome=floating
-sheet_parts "Docked" --chrome=docked
+if ui_layout_part docked; then
+  sheet_parts "Docked" --chrome=docked
+fi
 ui_finish 'UI Insert Sheet Parts'

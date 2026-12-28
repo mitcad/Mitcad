@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-delete-linked-selection-test.sh (mitcad#7409, cloud report #2523), run in the folder of sub.mitcad (tools/ui-scripts/linked-subassembly-edit-sub.json) and common.mitcad (delete-linked-selection-common.json). sub linked with its components: its own base feature F1, Bracket's F2 (named Inner here, 1000 mm3) and Pin's F3 (8 mm3); common linked for its sketches: its base feature F4, Outline F5 and Holes F6. Then the design's own: the sketches First F7 and Second F8, and the sketch Profile F9 with the extrusion Boss F10 (1000 mm3) that uses it."},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "insert_component", "path": "sub.mitcad"},
+  {"cmd": "rename_feature", "uid": "F2", "name": "Inner"},
+  {"cmd": "insert_component", "path": "common.mitcad"},
+  {"cmd": "sketch.create"},
+  {"cmd": "rename_feature", "uid": "F7", "name": "First"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F7", "corner": [0, 60], "width": 10, "height": 10},
+  {"cmd": "sketch.create"},
+  {"cmd": "rename_feature", "uid": "F8", "name": "Second"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F8", "corner": [20, 60], "width": 10, "height": 10},
+  {"cmd": "sketch.create"},
+  {"cmd": "rename_feature", "uid": "F9", "name": "Profile"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F9", "corner": [40, 0], "width": 10, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F9", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "rename_feature", "uid": "F10", "name": "Boss"},
+  {"expect": {"bodies": 3, "world_volume": 2008}}
+]

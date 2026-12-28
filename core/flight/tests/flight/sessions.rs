@@ -86,15 +86,35 @@ fn the_ground_ends_the_flight() {
 fn the_outline_touches_the_ground_first() {
     let mut aircraft = glider(FORWARD, 12);
     aircraft.outline = vec![[0.0, 0.8, 0.0], [0.0, -0.8, 0.0], [0.0, 0.0, 0.1]];
-    let flight = FlightSession::new(aircraft, Wind::default(), start(3.0)).expect("a flight");
+    let mut flight = FlightSession::new(aircraft, Wind::default(), start(2.0)).expect("a flight");
     let level = flight.now().state;
     let pitch = level.attitude.angles()[1];
     near(
         flight.aircraft().lowest(&level),
-        3.0 - 0.1 * pitch.cos(),
+        2.0 - 0.1 * pitch.cos(),
         1e-9,
         "lowest",
     );
+    // Banked to the right, the right tip is the lowest.
+    let banked = mitcad_flight::State {
+        attitude: mitcad_flight::Quat::from_angles(0.5, 0.0, 0.0),
+        ..level
+    };
+    near(
+        flight.aircraft().lowest(&banked),
+        2.0 - 0.8 * 0.5_f64.sin(),
+        1e-9,
+        "the tip",
+    );
+    // The keel ends the flight, the centre of mass still over the ground.
+    let track = fly(&mut flight, &Script::default(), 60.0, 0.5, None, None).expect("a flight");
+    assert!(
+        matches!(track.end, Some(End::Ground { .. })),
+        "{:?}",
+        track.end
+    );
+    let height = flight.now().height;
+    assert!((0.05..=0.1).contains(&height), "{height}");
 }
 
 /// In a wind the same trimmed flight goes over the ground slower.
@@ -117,6 +137,28 @@ fn a_head_wind_slows_it_over_the_ground() {
         s.attitude.to_ground(s.velocity)[0]
     };
     near(over(&still) - over(&windy), -wind.at(50.0)[0], 1e-9, "wind");
+}
+
+/// Flown on, a steady wind carries the flight along and changes nothing
+/// else: after two seconds it is behind the one in still air by the wind's
+/// way, and as high (the wind falls by less than 1 % over the glide).
+#[test]
+fn a_steady_wind_only_carries_the_flight() {
+    let wind = Wind {
+        speed: 3.0,
+        from: 0.0,
+    };
+    let mut windy = FlightSession::new(glider(FORWARD, 12), wind, start(50.0)).expect("a flight");
+    let mut still = session(50.0);
+    for _ in 0..8 {
+        windy.advance(0.25, Controls::default());
+        still.advance(0.25, Controls::default());
+    }
+    near(windy.time(), 2.0, 1e-9, "time");
+    let behind = still.now().state.position[0] - windy.now().state.position[0];
+    let carried = -2.0 * wind.at(50.0)[0];
+    near(behind, carried, 0.02 * carried, "carried");
+    near(windy.now().height, still.now().height, 0.1, "height");
 }
 
 /// The script's inputs run straight between their times.

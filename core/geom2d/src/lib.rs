@@ -32,6 +32,8 @@ pub mod bulge;
 
 // Polygons cut into triangles, in the plane and in space (mitcad#6466).
 pub mod triangulate;
+// The same for a region with many holes, by a grid (mitcad#6759).
+pub mod region_triangles;
 
 // The cubic B-spline helpers of the least-squares fits, from the sketch
 // (mitcad#2232, mitcad#6408).

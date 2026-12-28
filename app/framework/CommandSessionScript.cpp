@@ -70,6 +70,9 @@ bool CommandSession::scriptInputs(const QJsonObject& inputs, const ItemReader& r
     error = tr("%1 has ended").arg(m_def.name);
     return false;
   }
+  // The user's press of the third button never takes what an agent fills in
+  // (mitcad#7113).
+  noteAgentChange();
   for (auto it = inputs.constBegin(); it != inputs.constEnd(); ++it) {
     const QString& key = it.key();
     const QJsonValue value = it.value();

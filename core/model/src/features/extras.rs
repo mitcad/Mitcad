@@ -10,11 +10,13 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::derived_part::{Mounts, Tilt};
+use super::wing_structure::record::{WingMark, WingStructureRecord};
 use super::{
     BendBoardOutput, FlexOutput, KerfCutsOutput, RouterRun, SpatialSketchOutput, component_pattern,
     construction, path, pocket_insert,
 };
 use crate::parameters::ParamId;
+use crate::profile::SketchFrame;
 use crate::sweeps::PathCurve;
 use crate::transform::Transform;
 
@@ -35,6 +37,9 @@ pub struct Extras {
     /// body number (mitcad#6286): a component linked with options gives
     /// them to its bodies.
     pub source_names: Vec<String>,
+    /// A derived part's bodies, by their numbers, that are a reference wing
+    /// or its structure in its source's design (mitcad#7196, mitcad#7391).
+    pub wing_bodies: BTreeMap<u32, WingMark>,
     /// A derived part's evaluated cut directions, end A then end B.
     pub end_tilts: [Option<Tilt>; 2],
     /// The values of reference parameters the feature measured (a bound
@@ -83,6 +88,24 @@ pub struct Extras {
     /// The folds between the faces of a Flatten's flat body (mitcad#6260):
     /// Export Face as DXF writes them as bend lines.
     pub folds: Vec<crate::kernel::FlattenFold>,
+    /// What became of each face of a Rebuild Surface (mitcad#6976): its
+    /// panel's readout.
+    pub rebuilt: Vec<crate::kernel::FaceRebuild>,
+    /// Where a Derive through placements put its copies, in their order: from
+    /// the coordinates of each source body into the copy's (mitcad#7247);
+    /// empty for one that copies the bodies as they lie. So a Combine's
+    /// tools, in their order, where one is read in another component
+    /// (mitcad#7251).
+    pub derived_places: Vec<Transform>,
+    /// How deep a Dogbone's or a Mortise and Tenon's cutter goes, mm
+    /// (mitcad#7226): its panel tells a shorter tool.
+    pub cut_depth: Option<f64>,
+    /// Where a Wing's root lies (mitcad#7196): a Wing Structure of it lies
+    /// there too, whatever is done after the wing to what it stands on.
+    pub wing_frame: Option<SketchFrame>,
+    /// The bodies of a Wing Structure (mitcad#7196): their names, materials
+    /// and thicknesses by its definition.
+    pub wing_structure: Option<Arc<WingStructureRecord>>,
 }
 
 impl Extras {
@@ -125,6 +148,7 @@ impl Extras {
             mounts: _,
             source_bodies,
             source_names,
+            wing_bodies,
             end_tilts,
             measured,
             curve,
@@ -139,9 +163,15 @@ impl Extras {
             pocket_joint,
             unmirrored,
             folds,
+            rebuilt: _,
+            derived_places: _,
+            cut_depth: _,
+            wing_frame: _,
+            wing_structure: _,
         } = self;
         source_bodies.is_empty()
             && source_names.is_empty()
+            && wing_bodies.is_empty()
             && end_tilts.iter().all(Option::is_none)
             && measured.is_empty()
             && curve.is_none()
@@ -160,7 +190,13 @@ impl Extras {
 
     /// Whether the feature gave none of them.
     pub(crate) fn is_empty(&self) -> bool {
-        self.mounts.is_none() && self.is_stored()
+        self.mounts.is_none()
+            && self.rebuilt.is_empty()
+            && self.derived_places.is_empty()
+            && self.cut_depth.is_none()
+            && self.wing_frame.is_none()
+            && self.wing_structure.is_none()
+            && self.is_stored()
     }
 }
 
@@ -176,6 +212,33 @@ mod tests {
         let mut frames = Extras::default();
         frames.mount("bore", Transform::IDENTITY);
         assert!(frames.is_stored() && !frames.is_empty());
+        let rebuilt = Extras {
+            rebuilt: vec![crate::kernel::FaceRebuild {
+                face: "F5:blend".to_owned(),
+                outcome: crate::kernel::RebuildOutcome::Rebuilt,
+                before: [77, 6],
+                after: [8, 6],
+                deviation: 0.01,
+                at: [0.0; 3],
+            }],
+            ..Extras::default()
+        };
+        assert!(rebuilt.is_stored() && !rebuilt.is_empty());
+        let derived = Extras {
+            derived_places: vec![Transform::translation([1.0, 2.0, 3.0])],
+            ..Extras::default()
+        };
+        assert!(derived.is_stored() && !derived.is_empty());
+        let deep = Extras {
+            cut_depth: Some(12.0),
+            ..Extras::default()
+        };
+        assert!(deep.is_stored() && !deep.is_empty());
+        let placed = Extras {
+            wing_frame: Some(SketchFrame::XY),
+            ..Extras::default()
+        };
+        assert!(placed.is_stored() && !placed.is_empty());
         let lost = [
             Extras::of_curve(Vec::new()),
             Extras {
@@ -184,6 +247,16 @@ mod tests {
             },
             Extras {
                 source_names: vec!["Body1".to_owned()],
+                ..Extras::default()
+            },
+            Extras {
+                wing_bodies: BTreeMap::from([(
+                    0,
+                    WingMark {
+                        wing: "1".to_owned(),
+                        reference: true,
+                    },
+                )]),
                 ..Extras::default()
             },
             Extras {

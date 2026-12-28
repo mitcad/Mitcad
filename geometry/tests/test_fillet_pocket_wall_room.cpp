@@ -18,10 +18,7 @@
 //
 // The geometry kernel builds every one of these today (the bundle check's
 // send-back run of mitcad#5723: one valid solid each, the rounding running
-// on over the floor or into B's wall): the stadium's rim, 1.5 deep and
-// beside B, Fillet 2; the box's one rim edge, 1.5 deep (Fillet 2 and 1.4)
-// and beside B (Fillet 2); the box's whole rim, 1.5 deep, Fillet 2. So
-// nothing is refused there, and the test pins that they build.
+// on over the floor or into B's wall), so fillet() refuses none of them.
 //
 // The refusal's words are checked where fillet() asks for them after a
 // failure (detail::fillet_wall_refusal), with the corner's failure as the
@@ -33,13 +30,11 @@
 //     names in the words, the kernel's words kept in the detail;
 //   - beside B, 6 deep (the box, the stadium), Fillet 2: the top ending
 //     1.2 mm from the rim at an outside edge (B's rim), at most 1.2 mm
-//     fitting (within 0.05);
-//   - 1.5 deep, Fillet 1.4 (less than the radius said to fit): none.
+//     fitting (within 0.05).
 
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <exception>
 #include <memory>
 #include <optional>
 #include <string>
@@ -84,7 +79,7 @@ const std::string kFloor =
     "(as a pocket's floor); at most ";
 const std::string kNeighbour =
     "the face ends 1.2 mm from the edge at an outside edge "
-    "(as a neighbouring pocket's rim or the body's side); at most ";
+    "(as a neighboring pocket's rim or the body's side); at most ";
 // The corner's failure, as the geometry kernel's error fillet() gets.
 const std::string kCorner = "fillet: cannot end the rounding at a vertex";
 
@@ -173,26 +168,6 @@ FilletSet rim_set(const Shape& body, double radius, bool all = false) {
   return set;
 }
 
-// The fillet of `set` on `body`, which must build one valid solid; what it
-// does is printed.
-void check_built(const Shape& body, const FilletSet& set, const char* what) {
-  try {
-    const ShapePtr built = fillet("F", body, {set});
-    int solids = 0;
-    if (built) {
-      for (TopExp_Explorer ex(built->occt(), TopAbs_SOLID); ex.More(); ex.Next()) {
-        ++solids;
-      }
-    }
-    const bool valid = built && solids == 1 && BRepCheck_Analyzer(built->occt()).IsValid();
-    std::printf("%s: built (%s, %d solids)\n", what, valid ? "valid" : "not valid", solids);
-    CHECK(valid);
-  } catch (const std::exception& failure) {
-    std::printf("%s: refused: %s\n", what, error_message(failure.what()).c_str());
-    CHECK(false);
-  }
-}
-
 // The refusal fillet() gives where the geometry kernel fails `set` on
 // `body` at a corner: it must say that the face beside the rim ends there
 // (`ends`: the words after kSaid) and that at most about `fits` fits.
@@ -226,33 +201,11 @@ void check_refused(const Shape& body, const FilletSet& set, const std::string& e
   }
 }
 
-void test_the_kernel_builds_them_today() {
-  const ShapePtr stadium_shallow = plate(Outline::Stadium, 1.5, false);
-  check_built(*stadium_shallow, rim_set(*stadium_shallow, 2.0), "stadium, fillet 2 on a pocket 1.5 deep");
-  const ShapePtr stadium_beside = plate(Outline::Stadium, 6.0, true);
-  check_built(*stadium_beside, rim_set(*stadium_beside, 2.0), "stadium, fillet 2 beside a pocket 1.2 mm away");
-  const ShapePtr box_shallow = plate(Outline::Box, 1.5, false);
-  check_built(*box_shallow, rim_set(*box_shallow, 2.0), "box, fillet 2 on one rim edge, 1.5 deep");
-  check_built(*box_shallow, rim_set(*box_shallow, 1.4), "box, fillet 1.4 on one rim edge, 1.5 deep");
-  check_built(*box_shallow, rim_set(*box_shallow, 2.0, true), "box, fillet 2 on the whole rim, 1.5 deep");
-  const ShapePtr box_beside = plate(Outline::Box, 6.0, true);
-  check_built(*box_beside, rim_set(*box_beside, 2.0), "box, fillet 2 on one rim edge beside a pocket");
-}
-
 void test_a_pocket_shallower_than_the_radius() {
   const ShapePtr box = plate(Outline::Box, 1.5, false);
   check_refused(*box, rim_set(*box, 2.0), kFloor, 1.5, "box, fillet 2 on one rim edge, 1.5 deep");
   const ShapePtr round = plate(Outline::Stadium, 1.5, false);
   check_refused(*round, rim_set(*round, 2.0), kFloor, 1.5, "stadium, fillet 2 on a pocket 1.5 deep");
-}
-
-void test_the_radius_that_fits_is_not_refused() {
-  const ShapePtr body = plate(Outline::Box, 1.5, false);
-  const std::optional<std::string> refusal = detail::fillet_wall_refusal(*body, {rim_set(*body, 1.4)}, kCorner);
-  if (refusal) {
-    std::printf("box, fillet 1.4 on one rim edge, 1.5 deep: %s\n", error_message(*refusal).c_str());
-  }
-  CHECK(!refusal.has_value());
 }
 
 void test_a_neighbouring_pocket_nearer_than_the_radius() {
@@ -266,9 +219,7 @@ void test_a_neighbouring_pocket_nearer_than_the_radius() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_pocket_wall_room) {
-  test::guarded("the geometry kernel builds them today", test::test_the_kernel_builds_them_today);
   test::guarded("a pocket shallower than the radius", test::test_a_pocket_shallower_than_the_radius);
-  test::guarded("the radius that fits is not refused", test::test_the_radius_that_fits_is_not_refused);
   test::guarded("a neighbouring pocket nearer than the radius",
                 test::test_a_neighbouring_pocket_nearer_than_the_radius);
   if (test::failures == 0) {

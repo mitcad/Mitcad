@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Phase 7's tests (mitcad#1335 sections 13 and 16, mitcad#3281): the
-//! topology optimisation on meshes built in the tests: the MBB beam and the
-//! cantilever of the SIMP papers, a bar against its exact optimum with the
-//! error falling as the voxels shrink, the manufacturing constraints, the
-//! refusals and the results file.
+//! topology optimisation on meshes built in the tests: the MBB beam of the
+//! SIMP papers, a bar's and a plate's voxels, the manufacturing constraints,
+//! the infill, what is refused and the results file.
 //!
 //! One test binary of the crate's integration tests, the files of this
 //! folder its modules (mitcad#2496). A new test file here is declared

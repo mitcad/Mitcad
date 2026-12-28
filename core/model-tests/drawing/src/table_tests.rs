@@ -2,8 +2,9 @@
 //! Tables on drawings' views (mitcad#707 phase 3) on the mock kernel: a
 //! hole table of a top view, its tags, origins, columns and sort, the
 //! model changed under it; a parts list of an assembly's view with its
-//! balloons, the design changed under them; undo, the file, the export
-//! and refusals.
+//! balloons, the design changed under them; undo, the file and refusals
+//! (exported tables: `table_title_5427_tests`,
+//! `template_table_formats_5676_tests`).
 
 use serde_json::{Value, json};
 
@@ -439,21 +440,6 @@ fn a_parts_list_and_its_balloons_follow_the_design() {
             .contains("no parts list on the sheet lists Pin"),
         "{unlisted}"
     );
-    command(&mut doc, json!({"cmd": "undo"}));
-
-    // The export draws them.
-    let dir = mitcad_model::testing::unique_temp_dir("parts-list");
-    let svg = dir.join("parts-list.svg");
-    command(
-        &mut doc,
-        json!({"cmd": "export_drawing", "drawing": "D1", "path": svg.to_string_lossy()}),
-    );
-    let text = std::fs::read_to_string(&svg).unwrap();
-    assert!(
-        text.contains("BILL OF MATERIALS") && text.contains("Plate"),
-        "{text}"
-    );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -884,11 +870,29 @@ fn grouping_subject_own_bodies_keeps_ancestor_material_and_placement_balloon_ide
         annotation(&doc, list)["label"],
         "1 Body1 x1; 2 OwnBodies x1"
     );
+    // A balloon on each box through its placement: its own row's number.
+    let mut balloons = Vec::new();
+    for (body, number) in [("F1.b0", "2"), ("F2.b0", "1")] {
+        let edge = edge_of(&doc, body);
+        let balloon = command(
+            &mut doc,
+            json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "balloon",
+                   "picks": [{"body": body, "occurrence": "O1/O2", "edge": edge}]}),
+        )["annotation"]
+            .as_u64()
+            .unwrap();
+        assert_eq!(annotation(&doc, balloon)["label"], number, "{body}");
+        balloons.push(balloon);
+    }
     command(
         &mut doc,
         json!({"cmd": "set_body_material", "uid": "F1.b0", "material": null}),
     );
     assert_eq!(annotation(&doc, list)["label"], "1 OwnBodies x2");
+    // One row now: both balloons its number.
+    for balloon in balloons {
+        assert_eq!(annotation(&doc, balloon)["label"], "1", "{balloon}");
+    }
 }
 
 #[test]

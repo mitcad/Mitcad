@@ -35,8 +35,12 @@ constexpr int kMostFacesBesideStrips = 16;
 // its minor one and below 2e-3 of `contact`, as the corner piece of a
 // rounding as round as its corner is, built 0.1 % smaller: the
 // defeaturing grows it into the whole torus, which its intersections do
-// not end on, mitcad#3973). `left`: the strips in groups with more faces
-// beside them or with such a torus beside them, which stay.
+// not end on, mitcad#3973), and no flat strip whose faces beside it are
+// cylinders and tori touching its plane, some from above and some from below
+// (mitcad#7245: in a cusp between a convex and a concave edge's rounding;
+// grown, they have only points in common, so no body closes without the
+// strip). `left`: the strips in groups with more faces beside them, with such
+// a torus beside them or that cannot be closed, which stay.
 struct Strips {
   std::vector<int> faces;              // the strips to remove, by face index
   std::vector<int> left;               // the strips that stay

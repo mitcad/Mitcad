@@ -10,8 +10,7 @@
 # class first, mitcad#1102), a filament's Class fixed, Make Default
 # and Remove, the Appearances window grouped by class with the filament
 # colours under FDM Plastic and the Appearance tool's picker on a PLA body,
-# mitcad#1133) on a design mitcad-cli makes. The pictures of the Materials
-# window and the picker go to the output folder.
+# mitcad#1133) on a design mitcad-cli makes.
 param(
   [string]$App,
   [string]$Cli,
@@ -24,7 +23,6 @@ $design = Join-Path $script:UiOut 'appearance.mitcad'
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'filament appearance fixture creation failed' }
 # The user's library in the test's own folder: no recent materials.
 $env:MITCAD_PRINT_LIBRARY_DIR = Join-Path $script:UiOut 'print-library'
-$env:MITCAD_TEST_WORK = $script:UiOut
 $env:MITCAD_TEST_COLOR_SCHEME = 'light'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/filament-appearance.mitcad-ui'
 $env:MITCAD_TEST_STEP_MS = '70'

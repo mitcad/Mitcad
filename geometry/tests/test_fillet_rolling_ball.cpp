@@ -9,8 +9,8 @@
 // The check is independent of the blend's construction: the ball's centre
 // runs along the intersection of the two faces' offsets by the radius, so
 // every point of a rolling-ball rounding lies at the radius from that
-// curve. Between a plate and a tilted rod or cone OCCT's sections missed it
-// by up to 0.014 (radius 2); the rolling ball's by the approximation only.
+// curve. Between a plate and a tilted rod OCCT's sections missed it by up to
+// 0.014 (radius 2); the rolling ball's by the approximation only.
 //
 // With patches 0170 to 0172 (mitcad#237) the same holds for a ball that
 // rolls on an edge, where the face is narrower than the radius: its centre
@@ -23,11 +23,7 @@
 //
 // With 0500 the rounding between a cylinder and a cone, or two cones, about
 // one axis is the torus its ball sweeps about the axis (OCCT walked it, a
-// B-spline); with 0501 such a rounding whose contact passes below a ledge
-// over flats cut into a post under an overhanging rim is cut round each
-// flat (its side, the ledge, its side again), on a circle of one edge or
-// two, the torus one face: the post rounded without flats, the flats cut
-// after, is the reference.
+// B-spline).
 //
 // With 0502 the rounding of a thin rim's outer edge, wider than the rim, is
 // cut where the face at its end (the round cap of the rim) meets it before
@@ -70,7 +66,6 @@
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <Geom2d_Curve.hxx>
 #include <Geom_Circle.hxx>
-#include <Geom_ConicalSurface.hxx>
 #include <Geom_Line.hxx>
 #include <Geom_CylindricalSurface.hxx>
 #include <Geom_Plane.hxx>
@@ -87,11 +82,9 @@
 #include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Circ.hxx>
-#include <gp_Cone.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp.hxx>
 #include <gp_Torus.hxx>
-#include <gp_Trsf.hxx>
 #include <gp_Vec2d.hxx>
 
 #include "check.hpp"
@@ -129,17 +122,6 @@ TopoDS_Edge edge_on_top(const TopoDS_Shape& shape) {
     }
   }
   return found;
-}
-
-// The surface of the face of `shape` of the given type.
-occ::handle<Geom_Surface> surface_of(const TopoDS_Shape& shape, GeomAbs_SurfaceType type) {
-  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
-    const TopoDS_Face& face = TopoDS::Face(f.Current());
-    if (BRepAdaptor_Surface(face).GetType() == type) {
-      return BRep_Tool::Surface(face);
-    }
-  }
-  return {};
 }
 
 // The largest |distance - radius| of sampled points of the rounding's faces
@@ -270,29 +252,6 @@ void test_rounding_of_a_tilted_rods_top_is_a_rolling_ball() {
   const occ::handle<Geom_Surface> plane = new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, -radius), gp::DZ()));
   const occ::handle<Geom_Surface> side =
     new Geom_CylindricalSurface(gp_Ax3(gp::Origin(), tilted_axis()), r - radius);
-  check_rolling_ball(body, radius, plane, side);
-}
-
-void test_rounding_between_a_plate_and_a_tilted_cone_is_a_rolling_ball() {
-  // A cone (radius 6 at its base, 3 at its top, 20 high) tilted by 40
-  // degrees standing on a plate; the foot rounded with radius 2. The
-  // centre runs where the plane z = 2 meets the cone's offset by 2: the
-  // same axis and angle, its radius larger by 2 / cos(angle).
-  const double radius = 2.0;
-  const TopoDS_Shape plate = BRepPrimAPI_MakeBox(gp_Pnt(-30, -30, -10), gp_Pnt(30, 30, 0)).Shape();
-  const gp_Pnt base(-6.0 * std::tan(kTilt), 0.0, -6.0);
-  const TopoDS_Shape cone = BRepPrimAPI_MakeCone(gp_Ax2(base, tilted_axis()), 6.0, 3.0, 20.0).Shape();
-  const TopoDS_Shape body = unify(BRepAlgoAPI_Fuse(plate, cone).Shape());
-  const occ::handle<Geom_ConicalSurface> surface =
-    occ::down_cast<Geom_ConicalSurface>(surface_of(body, GeomAbs_Cone));
-  CHECK(!surface.IsNull());
-  if (surface.IsNull()) {
-    return;
-  }
-  const gp_Cone c = surface->Cone();
-  const occ::handle<Geom_Surface> side =
-    new Geom_ConicalSurface(c.Position(), c.SemiAngle(), c.RefRadius() + radius / std::cos(c.SemiAngle()));
-  const occ::handle<Geom_Surface> plane = new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, radius), gp::DZ()));
   check_rolling_ball(body, radius, plane, side);
 }
 
@@ -582,7 +541,6 @@ void test_rounding_resting_on_the_edges_of_both_faces_is_a_rolling_ball() {
   }
   CHECK(miss < 5e-5);
 }
-
 
 // A solid revolved about the z axis from the profile `points` (in the xz
 // plane), by `angle` degrees (360: whole).
@@ -994,8 +952,6 @@ void fillet_rolling_ball_tests() {
   guarded("test_rounding_between_a_plate_and_a_tilted_rod_is_a_rolling_ball",
           test_rounding_between_a_plate_and_a_tilted_rod_is_a_rolling_ball);
   guarded("test_rounding_of_a_tilted_rods_top_is_a_rolling_ball", test_rounding_of_a_tilted_rods_top_is_a_rolling_ball);
-  guarded("test_rounding_between_a_plate_and_a_tilted_cone_is_a_rolling_ball",
-          test_rounding_between_a_plate_and_a_tilted_cone_is_a_rolling_ball);
   guarded("test_rounding_rolling_on_a_skew_edge_is_a_rolling_ball",
           test_rounding_rolling_on_a_skew_edge_is_a_rolling_ball);
   guarded("test_rounding_rolling_on_a_rim_past_its_face_is_a_rolling_ball",

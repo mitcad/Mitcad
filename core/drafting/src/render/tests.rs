@@ -243,12 +243,6 @@ fn colours_and_layers_resolve() {
         e.common.color = Color::Rgb([1, 2, 3])
     });
     assert_eq!(groups(&render(&d, &s))[0].color.as_deref(), Some("#010203"));
-    // A circle within half a pixel: no point off it by more.
-    let v = render(&d, &s);
-    let ring = &groups(&v)[0].lines[0];
-    for p in ring.as_chunks::<2>().0 {
-        assert!(near(p[0].hypot(p[1]), 5.0));
-    }
     // A viewport's frozen layer, and the layer frozen.
     let mut frozen = s.clone();
     frozen.frozen_layers = vec![layer];
@@ -259,6 +253,34 @@ fn colours_and_layers_resolve() {
         .unwrap()
         .off = true;
     assert!(groups(&render(&d, &s)).is_empty());
+}
+
+/// A circle is drawn within half a pixel: its points on it, and the
+/// middles of its chords, the farthest inside, no farther off it.
+#[test]
+fn a_circle_is_drawn_within_half_a_pixel() {
+    let mut d = Drafting::new();
+    let layer = layer0(&d);
+    d.add(
+        &SpaceId::Model,
+        Common::on(layer),
+        EntityKind::Circle(Circle {
+            center: [0.0, 0.0],
+            radius: 5.0,
+        }),
+    );
+    let v = render(&d, &spec(rect([-10.0, -10.0], [10.0, 10.0]), 0.01));
+    assert_eq!(line_count(&v), 1);
+    let ring = groups(&v)[0].lines[0].as_chunks::<2>().0.to_vec();
+    assert!(near(dist(ring[0], ring[ring.len() - 1]), 0.0), "closed");
+    for p in &ring {
+        assert!(near(p[0].hypot(p[1]), 5.0));
+    }
+    for w in ring.windows(2) {
+        let middle = lerp(w[0], w[1], 0.5);
+        let from_center = middle[0].hypot(middle[1]);
+        assert!(from_center >= 5.0 - 0.005 - 1e-6, "{from_center}");
+    }
 }
 
 #[test]
@@ -276,7 +298,8 @@ fn indexed_colours_have_their_rgb() {
 
 /// A locked layer's entities are drawn at half their opacity, and a
 /// block's through a reference on a locked layer too; locking a layer
-/// changes the style key, so that tiles held are drawn again.
+/// changes the style key, so that tiles held are drawn again, and so does
+/// `$LTSCALE`.
 #[test]
 fn a_locked_layers_entities_are_faded() {
     let mut d = Drafting::new();
@@ -297,7 +320,10 @@ fn a_locked_layers_entities_are_faded() {
         .get_mut(layer)
         .unwrap()
         .locked = true;
-    assert_ne!(style_key(&d), unlocked);
+    let locked = style_key(&d);
+    assert_ne!(locked, unlocked);
+    Arc::make_mut(&mut d.header).ltscale = 3.0;
+    assert_ne!(style_key(&d), locked);
     assert_eq!(groups(&render(&d, &s))[0].alpha, Some(128));
     // Its own transparency faded by half again.
     d.model.modify(d.model.handles()[0], |e| {

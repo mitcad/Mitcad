@@ -21,3 +21,4 @@ inferred: #58,#59,#60,#61,#62,#63,#64,#65
 volume tolerance: 1e-6
 check time: 175
 own test: up to 140 s in the bundle checks of 22.12.2026 (mitcad#6060)
+file size: 2145798

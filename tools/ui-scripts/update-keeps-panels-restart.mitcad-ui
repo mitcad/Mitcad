@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# The floating panels over an update (mitcad#6947), the start after the
+# updated MitCad was quit from its Start page, with the Start page at launch
+# again (MITCAD_START_PAGE=1): the page left, the Browser, the Command
+# panel, the Timeline and the Chat panel float on the right screen at the
+# places and sizes they had before the update.
+# Run by tools/ui-update-keeps-panels-test.sh (Linux).
+expect-ever '^Dock state restored: browserDock floating ' 20
+expect-ever '^Start page shown$' 30
+wait-idle
+expect-dock browserDock hidden
+mark
+command view.fit
+wait-log '^Start page hidden$' 10
+wait-idle
+expect-dock-float browserDock 1700 60 300 500
+expect-dock-float commandDock 2100 60 320 500
+expect-dock-float timelineDock 1700 700 600 160
+expect-dock-float chatDock 2500 60 300 500
+expect-never '^Dock state restored: .* docked: '
+expect-never 'TestDriver: FAIL'

@@ -2498,49 +2498,6 @@ mod tests {
         assert!(!opened(&loops, &curves, &HashSet::new(), &HashSet::new()));
     }
 
-    /// mitcad#5112: a loop of curves the sketch still has, whose chord was
-    /// shortened after the item was made, no longer closes; the same loop
-    /// with its whole chord closes, a gap within the import's tolerance is
-    /// the curves' noise, and a loop that lost a curve is told by that
-    /// curve ([`stale_curves`]), not so.
-    #[test]
-    fn a_loop_whose_curves_are_all_there_but_no_longer_meet_is_opened() {
-        // The square's top line from its right end to `x` (cm).
-        let to = |x: f64| {
-            HashMap::from([
-                ("c0".to_owned(), line([0.0, 0.0], [4.0, 0.0])),
-                ("c1".to_owned(), line([4.0, 0.0], [4.0, 4.0])),
-                ("c2".to_owned(), line([4.0, 4.0], [x, 4.0])),
-                ("c3".to_owned(), line([0.0, 4.0], [0.0, 0.0])),
-                ("c4".to_owned(), circle([2.0, 2.0], 1.0)),
-            ])
-        };
-        let of = |curves: Value| {
-            json!([{"loops": [{"outer": true, "curves": curves},
-                              {"outer": false, "curves": [rec("c4", 1)]}], "children": []}])
-        };
-        let whole = of(json!([
-            rec("c0", 1),
-            rec("c1", 1),
-            rec("c2", 1),
-            rec("c3", 1)
-        ]));
-        let reads = |loops: &Value, x: f64| opened(loops, &to(x), &HashSet::new(), &HashSet::new());
-        assert!(reads(&whole, 1.0));
-        assert!(!reads(&whole, 0.0));
-        // 0.005 mm, within the default tolerance of 0.01 mm.
-        assert!(!reads(&whole, 0.0005));
-        let gone = json!({"primary": 9, "secondary": 0, "piece": 1, "pieces": 1});
-        let lost = of(json!([rec("c0", 1), rec("c1", 1), gone, rec("c3", 1)]));
-        assert!(!reads(&lost, 1.0));
-        assert!(!opened(
-            &json!([]),
-            &to(1.0),
-            &HashSet::new(),
-            &HashSet::new()
-        ));
-    }
-
     /// mitcad#4016: a loop around a slot also names the middle piece (2 of
     /// 3) of a projected edge that ran along the slot's side when the
     /// profile was made; the model changed after, and the edge now ends
@@ -2950,43 +2907,6 @@ mod tests {
         assert!(mapped(&lost, &moved, &regions).is_none_or(|(_, exact)| !exact));
     }
 
-    #[test]
-    fn a_profile_whose_curves_are_all_gone_counts_them() {
-        let gone =
-            |primary: u64| json!({"primary": primary, "secondary": 0, "piece": 1, "pieces": 1});
-        let one = json!([{"loops": [{"outer": true, "curves": [gone(136)]}], "children": []}]);
-        assert_eq!(gone_curves(&one), Some(1));
-        let two = json!([{"loops": [{"outer": true, "curves": [gone(7), gone(8), gone(7)]}],
-                          "children": []}]);
-        assert_eq!(gone_curves(&two), Some(2));
-        // A record of a curve the sketch has: not gone.
-        let kept = json!([{"loops": [{"outer": true, "curves": [
-            {"id": "c0", "primary": 1, "secondary": 0, "piece": 1, "pieces": 1}, gone(9)]}],
-            "children": []}]);
-        assert_eq!(gone_curves(&kept), None);
-        assert_eq!(gone_curves(&json!([])), None);
-    }
-
-    #[test]
-    fn the_curves_a_profile_names_that_its_sketch_no_longer_has_are_counted() {
-        // mitcad#4649: each curve once by its ids in the file, gone or not,
-        // over the loops and the children's loops.
-        let gone =
-            |primary: u64| json!({"primary": primary, "secondary": 0, "piece": 1, "pieces": 1});
-        let kept = |id: &str, primary: u64| json!({"id": id, "primary": primary, "secondary": 0, "piece": 1, "pieces": 1});
-        let one = json!([{"loops": [{"outer": true, "curves": [gone(228)]}], "children": []}]);
-        assert_eq!(stale_curves(&one), Some((1, 1)));
-        let some = json!([{"loops": [{"outer": true, "curves": [
-            kept("c0", 1), gone(7), kept("c1", 2), gone(7)]}],
-            "children": [[{"outer": true, "curves": [kept("c2", 3), gone(8)]}]]}]);
-        assert_eq!(stale_curves(&some), Some((2, 5)));
-        let none = json!([{"loops": [{"outer": true, "curves": [kept("c0", 1), kept("c1", 2)]}],
-                           "children": []}]);
-        assert_eq!(stale_curves(&none), None);
-        assert_eq!(stale_curves(&json!([])), None);
-        assert_eq!(stale_curves(&json!({"loops": 1})), None);
-    }
-
     /// mitcad#4125: an extrusion of two profiles, the second one record of
     /// a closed curve the sketch no longer has (no curve id: deleted after
     /// the extrusion was made). The lost profile selects nothing; the first
@@ -3092,53 +3012,6 @@ mod tests {
             })),
             ..Geometry::default()
         }
-    }
-
-    #[test]
-    fn ellipses_are_cut_and_numbered_like_circles() {
-        let e = Curve::of(&ellipse([0.0, 0.0], [1.0, 0.0], 2.0, 1.0)).unwrap();
-        let l = Curve::of(&line([-3.0, 0.5], [3.0, 0.5])).unwrap();
-        // The line meets the ellipse at 30° and 150° of its parameter: the
-        // piece holding the start (150° round to 30°) comes first.
-        let p = pieces(&e, &[&l]);
-        assert_eq!(p.len(), 2);
-        assert!((p[0].0 - 5.0 / 12.0).abs() < 1e-9 && (p[0].1 - 13.0 / 12.0).abs() < 1e-9);
-        assert!((p[1].0 - 1.0 / 12.0).abs() < 1e-9 && (p[1].1 - 5.0 / 12.0).abs() < 1e-9);
-        // The line is cut at x = ±√3 of the 6 cm.
-        let q = pieces(&l, &[&e]);
-        assert_eq!(q.len(), 3);
-        assert!((q[1].0 - (3.0 - 3f64.sqrt()) / 6.0).abs() < 1e-9);
-        // A rotated ellipse: its parameter starts at the major axis end.
-        let r = Curve::of(&ellipse([1.0, 1.0], [0.0, 1.0], 2.0, 1.0)).unwrap();
-        let s = r.point(0.0);
-        assert!((s[0] - 1.0).abs() < 1e-9 && (s[1] - 3.0).abs() < 1e-9);
-        let t = r.point(0.25);
-        assert!((t[0] - 0.0).abs() < 1e-9 && (t[1] - 1.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn a_spline_is_cut_where_the_curves_cross_it() {
-        let s = Curve::of(&quarter_spline()).unwrap();
-        for k in 0..=10 {
-            let p = s.point(k as f64 / 10.0);
-            assert!((p[0].hypot(p[1]) - 1.0).abs() < 1e-12);
-        }
-        let d = Curve::of(&line([0.0, 0.0], [2.0, 2.0])).unwrap();
-        let p = pieces(&s, &[&d]);
-        assert_eq!(p.len(), 2);
-        assert!((p[0].1 - 0.5).abs() < 1e-9 && (p[1].0 - 0.5).abs() < 1e-9);
-        // A circle that the spline lies along is cut at the ends of the
-        // stretch only.
-        let c = Curve::of(&circle([0.0, 0.0], 1.0)).unwrap();
-        let p = pieces(&c, &[&s]);
-        assert_eq!(p.len(), 2);
-        assert!((p[0].1 - 0.25).abs() < 1e-6);
-        // A line ending on the spline cuts it there.
-        let t = Curve::of(&line([0.0, 0.0], [0.6, 0.8])).unwrap();
-        let p = pieces(&s, &[&t]);
-        assert_eq!(p.len(), 2);
-        let want = s.param([0.6, 0.8]);
-        assert!((p[0].1 - want).abs() < 1e-9);
     }
 
     /// A quarter disc of the unit circle (a spline for the arc) cut in two

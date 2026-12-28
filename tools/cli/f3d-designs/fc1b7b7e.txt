@@ -32,3 +32,4 @@ check time: 29
 # 15.12.2026 (mitcad#5073, 118-170 s in the bundle checks of 14.-15.12.),
 # back with 9c3751cd now that the rounding builds in its first try with
 # its fills joined to the body in one run (mitcad#5777).
+file size: 257068

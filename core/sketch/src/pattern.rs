@@ -2539,6 +2539,8 @@ impl SketchEdit<'_> {
     /// sketch geometry where they are. A copy whose original goes too goes
     /// with its original, as before.
     pub(crate) fn skip_deleted_copies(&mut self, deleting: &BTreeSet<EntityUid>) {
+        // The rest of an instance beside an open block stays the sketch's.
+        self.note_beside();
         for pattern in &mut self.def.patterns {
             let hit: Vec<[u32; 2]> = pattern
                 .copies
@@ -2619,16 +2621,55 @@ impl SketchEdit<'_> {
     /// freed.
     pub(crate) fn free_patterns_of(&mut self, curves: &[EntityUid]) -> Vec<ConstraintUid> {
         let ids = self.patterns_making(curves);
+        self.free_patterns(&ids);
+        ids
+    }
+
+    /// Frees the patterns `ids`, with a note for each.
+    fn free_patterns(&mut self, ids: &[ConstraintUid]) {
         if ids.is_empty() {
-            return ids;
+            return;
         }
         self.drop_constraints(&ids.iter().copied().collect());
-        for id in &ids {
+        for id in ids {
             self.report.notes.push(crate::said(
                 "the pattern's copies are now plain sketch geometry",
                 format!("pattern {id}'s copies are now plain sketch geometry"),
             ));
         }
-        ids
+    }
+
+    /// Frees the copies that any of `taken` belong to, which a block takes
+    /// (mitcad#6919): a pattern all of whose copies those are goes; another
+    /// one leaves out their instances, as those of deleted copies
+    /// ([`SketchEdit::skip_deleted_copies`]). The copies stay where they are.
+    pub(crate) fn free_copies_in(&mut self, taken: &BTreeSet<EntityUid>) {
+        self.note_beside();
+        let mut whole = Vec::new();
+        for pattern in &mut self.def.patterns {
+            let hit: Vec<[u32; 2]> = pattern
+                .copies
+                .iter()
+                .filter(|c| {
+                    // A point the pattern turns about can be its own copy.
+                    c.entities
+                        .iter()
+                        .any(|(original, made)| original != made && taken.contains(&made.uid()))
+                })
+                .map(|c| c.index)
+                .collect();
+            if hit.is_empty() {
+                continue;
+            }
+            if hit.len() == pattern.copies.len() {
+                whole.push(pattern.id);
+                continue;
+            }
+            pattern.copies.retain(|c| !hit.contains(&c.index));
+            pattern.skipped.extend(hit);
+            pattern.skipped.sort_unstable();
+            pattern.skipped.dedup();
+        }
+        self.free_patterns(&whole);
     }
 }

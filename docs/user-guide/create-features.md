@@ -102,7 +102,8 @@ button to see its option's name in the tooltip:
   face, plane or point that you pick), *All* (through all the bodies
   ahead) and *To Next* (up to the first face ahead, without a pick). With
   Direction *Two Sides*, **Extent 2** has the same buttons for the second
-  side.
+  side. With *All* on both sides, it does not matter when the bodies lie
+  on one side only.
 - **Direction**: *One Side*, *Two Sides* (each side its own length) and
   *Symmetric* (the same length on both sides).
 - **Start**: *Profile Plane* (on the profile's plane), *Offset* (away
@@ -139,7 +140,15 @@ On a sketch on a face, the face's area around what you drew is not part
 of it: a circle drawn inside the face starts as the circle alone, so Cut
 through the body makes a hole and Intersect keeps the cylinder. A sketch
 with only the face's outline, or with lines drawn across it, starts with
-the face's areas.
+the face's areas. The letters of a text start as one profile that follows
+the text (see *Sketch text from a parameter* in
+[Parameters](browser-timeline-and-parameters.md#parameters-and-expressions)).
+On a face of a sheet metal body, a **Cut** starts with the cutouts: when
+you draw the material to keep, such as a rectangle, and the cutouts
+inside it, Extrude with **Operation** Cut takes the cutouts, not the
+material around them, which would leave each cutout as a loose piece.
+Another **Operation** takes the outline again. Areas that you clicked
+yourself stay as they are.
 Click an area to take it out or add it, as usual. When the plate is
 used already, the next Extrude starts with one hole's area, so that you
 can extrude it on its own, for example as a boss. If closed curves of
@@ -422,6 +431,24 @@ it is longer than the way to the object. Flip matters only for an object
 that lies on both sides of the profile. An object in the profile's own
 plane is not reached either way, and the panel says so.
 
+Before MitCad 0.97 an extrusion whose **Offset** was longer than the way
+to the object could go away from the object instead. The extrusions of a
+design saved then keep the direction they had, also after you edit them,
+and Flip turns such an extrusion. A new extrusion goes toward the object.
+
+**Symmetric up to an object.** With **Direction: Symmetric** and
+**Extent: To Object** the extrusion goes up to the object and as far on
+the other side of its start. You pick one object. It can lie on either
+side of the start and can also belong to another component. For example,
+a sketch 40 mm below a face of another component gives a solid that goes
+40 mm up to that face and 40 mm down. If the object slants or is curved,
+the other end is its mirror image. **Offset** counts on both sides: an
+Offset of 5 mm ends the solid 5 mm past the object and makes the other
+side 5 mm longer too, and a negative Offset makes both sides shorter.
+When the object moves, both sides follow it. Such an extrusion cannot
+start from a curved face, and the panel says so: with **Start: Object**,
+pick a plane or a planar face as the start.
+
 **To Object in another component.** The object of To Object or of
 Start: Object can be a face or a body of another component, picked
 where an occurrence shows it. The extrusion then follows that object
@@ -515,11 +542,12 @@ the curved face, and cut 0.1 mm. The floor of every letter then lies
 0.1 mm below the face. Raised text works the same way with Join and the
 distance out of the part. **Offset** moves the face along the sketch
 normal before the extrusion starts. Join, Cut, New Body and two sides
-work as from a plane. A taper does not. The face must lie under all of
-the profiles: if a letter reaches past the face's edge, the extrusion
-fails and says so, and the face is painted when you point at the
-message. Imported `.f3d` designs that start an extrusion on a curved
-face now come in as an editable extrusion.
+work as from a plane. A taper does not, and neither does Symmetric with
+**Extent: To Object**. The face must lie under all of the profiles: if a
+letter reaches past the face's edge, the extrusion fails and says so, and
+the face is painted when you point at the message. Imported `.f3d`
+designs that start an extrusion on a curved face now come in as an
+editable extrusion.
 
 **A planar face as the profile.** Extrude also takes a planar face of a
 body as its profile, with no sketch. Select the face and press **E**.
@@ -696,7 +724,8 @@ the axis can be offset inward, which leaves a hole along the axis.
 ### Emboss and Wrap Onto
 
 **Emboss** raises sketch profiles from a face by a depth, or sinks them
-into the face. The letters of a text are profiles too. On a planar face
+into the face. The letters of a text are profiles too, and all of them
+together are one profile that follows the text. On a planar face
 the profiles go straight out of the material or into it. If you select
 no face, they go straight out from the sketch plane or into it.
 Emboss raises areas only. If you click an open curve, such as a spline,
@@ -890,6 +919,17 @@ On a closed path the sweep goes once round; Distance 1 less than 1
 covers that part of it. **Pipe** has Distance 1 only: its section is at
 the start of the path.
 
+A **Guide Rail** can end where the path ends, for example at the tip of a
+wing. Draw the airfoil. Then draw a straight line from one end of the
+airfoil to the tip, and a curve from the other end to the same tip. Select
+the line as the *Path* and the curve as the *Guide Rail*. Turn off *Chain
+Selection*, because the two curves meet. Keep *Rail Point* on Square to
+Path and *Profile Scaling* on Scale. The airfoil then stays parallel to
+itself and becomes smaller towards the tip, and its two ends follow the
+line and the curve. With *Distance 1* at 1 the wing ends in a sharp tip.
+With a smaller value it ends in a small flat face. The curve must not run
+back on its way to the tip, and must not cross the line.
+
 A point can be a profile too, to make the sweep end in a sharp tip. In
 *Profiles*, select a profile (or curves that close) and then a point at
 an end of the path: a sketch point, a vertex or a construction point. The
@@ -939,6 +979,14 @@ ask for curves of one sketch; Surface Extrude's and Surface Revolve's
 *Profiles* take one curve feature instead (see
 [Curve on Face](#curve-on-face)).
 
+With **Chain Selection** on, the path of a **Sweep** also takes the curves
+joined to the one you select. It leaves out a curve that only runs across
+the profile, in the profile's plane, such as a projected line of the end
+face that meets an arc at the rim: a profile cannot be swept along its own
+plane. If a Sweep with *Operation* Join touches no body, the message says
+why where MitCad can tell: the path ends in the profile's plane, or how far
+away the nearest body is.
+
 When the path of a **Pipe** has sharp corners, *Corners* shows. *Mitered*
 (the default) runs the sides on until they meet in the corner. *Rounded*
 turns the section about the corner, so the outside of the corner is
@@ -969,6 +1017,38 @@ chamfer, or choose *Rounded* corners. Only a pipe along its whole path
 is checked. **Sweep** builds a profile that passes through itself in
 pieces the same way.
 
+The profile of a **Sweep**, or the section of a **Pipe**, may end exactly
+at the center of an arc of the path, with a straight edge on the arc's
+axis for example. The edge then stays where it is while the rest of the
+profile turns about it, as in **Revolve**. If a Sweep or Pipe cannot be
+built because its profile reaches the center of a bend, the message says
+how far the profile reaches and the radius of the bend. Point at the
+message to see the bend. Make the arc's radius larger or the profile
+smaller on that side. With an *End Scale* above 1 the profile grows along
+the path, so it can reach the center of a bend that it clears at the start.
+A *Twist Angle* can turn a long side of it into the bend, and a *Taper Angle*
+can widen it. Once the profile reaches past the center of a bend, a Sweep
+with any of these passes through itself. If it still makes a sound solid, the
+body stays and the Sweep warns, so that a saved design keeps its body;
+otherwise it is not built, and the message says the same. Lower the value, or
+make the arc's radius larger. The same goes for a sharp corner of the path
+when the profile is too wide to turn there; round the corner with *Sketch
+Fillet*.
+Where the path crosses itself, the parts are joined into one solid.
+The same warning or message comes for a Sweep that cannot be built in pieces:
+
+- along *guide surfaces* or with a frame of its own that turns the profile out
+  of the plane of the path, past the center of a bend;
+- past the center of a tight bend of a spline or an ellipse, unless the profile
+  is a circle about the path;
+- along a helix, when the profile lies in a plane through the helix's axis and
+  reaches past that axis;
+- when the profile leans to the path instead of standing square to it. Such a
+  profile folds sooner, before it reaches the center of the bend.
+
+Make the profile smaller towards the bend's center. For a profile that leans,
+you can also put its sketch on a plane square to the path.
+
 A **Pipe** along a helix whose turns lie closer to each other than the
 section is wide is refused at once: its turns would pass through each
 other, and joined they would make a ribbed sleeve round the helix's axis
@@ -985,11 +1065,13 @@ turns and sizes the profile with the line between the two rails.
 
 ### Wing
 
-**Wing** (Create, after Pipe) makes a solid wing panel: a straight piece
-of a wing, a fin, a rudder or a strut with an airfoil at its root and one
-at its tip. You need no sketch, no plane and no loft for it. Every value is
-a parameter: you can name it, write a formula in it and use it in other
-features.
+**Wing** (Create, after Pipe) makes a solid wing, a fin, a rudder or a
+strut: one straight panel with an airfoil at its root and one at its tip, or
+[several panels](#several-sections), with a [wingtip](#wingtips) and with
+[one half or both](#both-halves-and-separate-bodies). You need no sketch, no
+plane and no loft for it. Every value is a parameter: you can name it, write
+a formula in it and use it in other features. Ribs and spars for it come
+from [Wing Structure](#wing-structure).
 
 ![A wing panel from the tip, from above and from the front, with its axes, sizes and angles](../images/wing/axes-and-signs.svg)
 
@@ -1086,8 +1168,137 @@ on XZ with Flip, and type:
 
 Now use the names in other features: `RootChord * Thick` is the thickness
 of the root, 36 mm. Change *RootChord* to 400 mm, and the wing, its taper
-and that dimension (48 mm) follow. For the other wing half, mirror the panel
-in its root's plane, or add a second Wing with `-Span`.
+and that dimension (48 mm) follow. For the other wing half, set **Halves** to
+**Both Halves**.
+
+#### Several sections
+
+**Add Section** adds a panel outside the first one. The panel of the command
+then has a **Sections** table, from the root outwards. A section is one panel
+of the wing and the **station** at its outer end; the table names it by its
+panel. The fields under the table are those of the selected section. Click a
+line of the table to select one, or click its dot in the 3D View, before the
+leading edge of its outer end, which shows the number under **Mark**.
+
+![A wing of three panels from above and from the front: the stations with their chords and profiles, the spans, the angles and the wingtip](../images/wing/sections-and-measures.svg)
+
+The buttons under the table change the list:
+
+- **Add Section** adds one outside the last.
+- **Add Section Before** adds a station in the middle of the selected
+  section, and **Split** at **Split At** percent of its span. Both leave the wing's shape
+  as it is, and a formula in **Span** stays a formula.
+- **Duplicate Section** adds a copy outside the selected one, with values of
+  its own.
+- **Remove Section** takes the section out, and those outside it move in.
+  They keep their own size and profile.
+- **Move Section Towards the Root** and **Move Section Towards the Tip**
+  change the order.
+
+| Value | What it is, and along what it is measured |
+| --- | --- |
+| **Name**, **Station Name** | the panel's and its outer end's; left empty (*Automatic*), Panel 1 and Station 1 |
+| **Span** | the section's length square to the root, not along the sweep or the dihedral. All spans have the same sign |
+| **Outer Chord** | the outer station's, from the leading to the trailing edge. **Same Chord as Before** keeps the chord of the station before |
+| **Chord Distribution** | how the chord goes from one end of the section to the other: **Linear**, evenly, or **Elliptical**, along an ellipse, as below |
+| **Sweep Angle** | seen from above, from the line square to the root. **Sweep Of** says which line has the angle: **Quarter Chord**, **Leading Edge**, **Trailing Edge**, or with **Custom Share** the one at **Share of Chord** |
+| **Dihedral Angle** | of this section, seen from the front, from the line square to the root, not from the section before |
+| **Angle Driven By** | **Twist**: **Twist Angle** is the outer station's incidence less the inner one's. **Incidence**: **Station Incidence** is the outer station's own angle to the root's plane, whatever the stations before it have |
+| **Twist Axis** | the point of the outer chord that the angle turns it about; left empty, the root's |
+| **Own Trailing Edge** | an edge for the outer station other than the wing's |
+| **Selected profile** | the outer station's: **Same as Previous Station**, **Same as Root** or **Own Profile**. **Copy Profile From** takes another station's values once; later changes there do not follow |
+
+With an **Elliptical** chord a section that narrows keeps nearly its whole
+chord at first and narrows ever faster towards its outer end. Both end chords,
+the span and the angles stay as they are typed, and so does the straight line
+that **Sweep Of** names: the leading and the trailing edge bend round it. A
+wing of one panel has the same choice under Tip Chord. An elliptical section
+that you **Split** gives two that keep the shape together. Each then shows
+**Arc at Inner End** and **Arc at Outer End**, the part of the ellipse that it
+has: 0 % is where the ellipse is widest, 100 % where it is narrowest. Choose
+**Linear** and then **Elliptical** to give a section an ellipse of its own
+again. The last section's chord never goes down to zero: for a wing that ends
+in a point, add an Elliptical wingtip.
+
+![A panel with an elliptical chord beside the same one with a linear chord, and an elliptical wingtip that ends on two lines of its panel](../images/wing/chord-and-alignment.svg)
+
+The root has its own chord, incidence, twist axis and profile under **Root
+profile**. Every station is parallel to the root, so two panels share one
+section and meet without a gap at any dihedral.
+
+#### Wingtips
+
+**Shape** under **Wingtip** chooses how the wing ends outside its last
+station: **Flat**, **Beveled**, **Rounded**, **Elliptical**, **Raked** or
+**Pointed**. A Rounded tip goes from the upper to the lower surface in a half
+ellipse at every point of the chord, an Elliptical one shrinks to a point, and
+a Raked one is a small swept panel to a smaller end.
+
+**Extension** is how far the tip goes past the last station, square to the
+root. **It is added to the span:** a half span of 1000 mm with an Extension of
+20 mm is 1020 mm long. Every value of the tip that you leave empty shows in
+gray what is used, and a Rounded tip without an Extension is a half circle
+where the section is thickest. The panel shows the **Half span** (the
+sections'), the **Half span with the tip** and the **Overall wingspan**.
+
+**When a tip has too little room.** An Elliptical, Rounded or Beveled tip goes
+on from the last section as steeply as the section narrows at its end. With an
+**Elliptical** chord that can be so steep that the chord runs out before the
+tip ends, and MitCad refuses the tip. An example is a section that narrows from
+240 mm to 24 mm over 400 mm: its chord runs out 4 mm past the last station, and
+an Elliptical tip is 6 mm long there when you leave **Extension** empty. Type a
+shorter **Extension**, such as 3 mm, make the **Outer Chord** larger, or choose
+a **Pointed** or **Raked** tip, which do not go on along the section.
+
+**Tip Alignment** puts the end of an Elliptical, Raked or Pointed tip on a line
+of the last section that goes on past it, seen from above: the **Leading
+Edge**, the **Quarter Chord**, the **Mid Chord**, the **Trailing Edge**, or with
+**Custom** the one at **Share of Chord**, which can be a formula. The view shows
+the line and the tip's end. The tip follows when you change the section.
+With **None** you place the end yourself, at **Tip Point** percent of the
+chord. With an alignment that value is not needed, and **Aft Offset** and
+**Height** move the end from the line. For a Raked tip the same share of its
+end chord lies on the line, and **Tip Sweep** is measured from the line: left
+empty it is 0° with an alignment, and 45° without.
+
+#### Both halves and separate bodies
+
+**Halves** under **Symmetry** is **Half Wing**, **Mirrored Half** (the same
+half on the other side of the root's plane) or **Both Halves**. The spans are
+always those of one half: with Both Halves the overall wingspan is twice the
+half span with the tip.
+
+**Bodies** makes **One Body**, a **Body per Half** or a **Body per Panel**,
+which have flat ends that fit each other. They are named after the wing and
+the section, such as *Wing1 Panel 2* and *Wing1 Panel 2 (mirrored)*, and are
+in a folder with the wing's name in the Browser.
+**Separate Body** under Wingtip does the same for the tip. Both need the
+operation New Body or New Component.
+
+#### Example: a wing of three panels
+
+This is the wing in the picture above. Set the root to a **Root Chord** of
+300 mm, an **Incidence Angle** of 2° and *NACA 2415*, and choose **Add
+Section** twice. Then select each section and type its values, with **Angle
+Driven By** at **Incidence** and **Shape** under Selected profile at **Own
+Profile**:
+
+| | Panel 1 | Panel 2 | Panel 3 |
+| --- | --- | --- | --- |
+| **Span** | 400 mm | 350 mm | 250 mm |
+| **Outer Chord** | 260 mm | 200 mm | 150 mm |
+| **Sweep Angle** | 0° | 10° | 25° |
+| **Dihedral Angle** | 2° | 5° | 12° |
+| **Station Incidence** | 2° | 0° | −2° |
+| **Designation** | NACA 2412 | NACA 2410 | NACA 0010 |
+
+Set **Halves** to **Both Halves**. The half span is 1000 mm and the overall
+wingspan 2000 mm. The quarter chord at the end of Panel 3 is 178.3 mm aft of
+the root's and 97.7 mm above it. Now choose a **Rounded** wingtip with an
+**Extension** of 20 mm: the overall wingspan is 2040 mm, and the sections stay
+as they were.
+
+#### Faces and accuracy
 
 **What stands on a wing stays.** The upper and lower surface, the trailing
 edge, the root and the tip keep their identity when you change a size, an
@@ -1101,6 +1312,221 @@ angle of 90° or more, a twist too large for a very short span, and an **Edge
 Thickness** too thin for the size of the wing (under about 0.002 mm on a wing
 of 1 m). The model's definition is in
 [reference/solid-features.md](../../core/model-api/src/reference/solid-features.md#wing-a-solid-panel-from-two-airfoils).
+
+### Wing Structure
+
+**Wing Structure** (Create, after Wing) makes the ribs and spars inside a
+[Wing](#wing), with the openings for the spars in the ribs. It follows the
+wing: change a chord, a profile or a span, and every rib and spar changes with
+it.
+
+![A half wing from above with eleven ribs and two spars, and its fourth rib with the holes for both spars](../images/wing/ribs-and-spars.svg)
+
+Pick the wing in **Source Wing**: its body, a face of it or its item in the
+timeline. The only wing of a design is taken by itself. **Panels** chooses
+the sections of the wing that get a structure, and **Sides** the half, when
+the wing has both. The panel starts with one group of ribs. The **View** under
+**Preview** chooses what you see while the panel is open, such as **Structure
+Only**, **Selected Rib** or **Interference**. It changes nothing that OK makes.
+
+**Show Wing** says whether the wing's own body stays shown after OK. It is off
+for a new structure, so that the wing does not cover the ribs. When you edit a
+structure, the box shows how the wing is now. The light bulb of the wing's body
+in the Browser does the same at any time. Hiding the wing changes nothing in
+the mass: that is what **Wing Is** decides, below.
+
+**The checks are of fit, not of strength.** MitCad tells whether the ribs and
+spars fit in the wing and in each other. It does not calculate whether the wing
+carries its load.
+
+#### Ribs
+
+Ribs come in groups, listed in the **Rib Groups** table. **Add Rib Group**
+adds one with a spacing, a thickness, a material and panels of its own. Click
+a group in the table, or its mark (*R1*) in the 3D View, to select it.
+
+| **Distribution** | Ribs in each panel |
+| --- | --- |
+| **Maximum Spacing** | even spaces, none wider than **Spacing** |
+| **Exact Spacing** | at that distance from the inner end; the last space is what is left |
+| **Number of Ribs** | that many, the ones at the panel's two ends among them |
+| **Chosen Places** | only at the places in the list, measured along all the group's panels |
+
+**Spacing**, the offsets and every place are measured along the span, square
+to the root, like the wing's own spans. **Thickness** is square to the rib,
+half of it on either side of the rib's place. The ribs at the root and at the
+tip lie wholly inside the wing. With both halves there is one rib at the root,
+in the middle of the wing, unless it is doubled.
+
+- **Rib ends and boundaries** has **Rib at Root**, **Rib at Tip** and **Ribs
+  Between Panels**. With the last one off, the ribs are divided over the
+  panels together. **Start Offset** and **End Offset** move the first and the
+  last rib in from the root and the tip.
+- **Doubled ribs** puts two ribs side by side where the wing comes apart, with
+  the **Gap in Pair** between them.
+- **Rib shape** has the **Shape**. **Flat** is a plate of even thickness, to
+  be cut from a sheet. On a tapered wing one edge of it stands a little out of
+  the wing's inside, ready to be sanded. **Conforming** follows the wing across
+  the rib's thickness, for printing or milling. **Orientation** turns the ribs:
+  **Parallel to Root**, **Square to Span**, **Square to Spar** or **Own
+  Angle**. **Chord Start** and **Chord End** make half ribs.
+- **Extra ribs** adds a rib at a place of its own. **Left out ribs** leaves out
+  one of the evenly placed ones.
+
+#### Single ribs
+
+**Add Single Rib** under **Single ribs** gives one rib values of its own: a
+thickness, a material, a shape, or in **Own cutouts** another cutout for a
+spar. What you leave empty is the group's.
+
+The values stay with the place in the panel, not with the rib's number. The
+rib in the middle of a panel with 6 spaces is its third. With 8 spaces it is
+the fourth, and that one gets the values. With 7 spaces no rib is in the
+middle. MitCad then gives the values to no other rib by itself: the feature
+shows a warning in the timeline, and its panel tells which rib is gone, with a
+warning sign in the table. Under **Check**, choose the rib that gets them in
+**Values Go To**, or choose **Remove Values**. If you leave it, the values are used again when the rib comes back. The same happens
+when you remove the panel, the group or the extra rib that the values belong
+to, when you split the panel, and when you turn **Ribs Between Panels** on or
+off: the rib's place is then in another part of the wing.
+
+A rib in **Left out ribs** stays with its place in the same way. When no rib is
+there any more, no other one is left out for it. The feature shows a warning,
+and you choose again which ribs are left out.
+
+#### Spars
+
+**Add Spar** adds a spar from the root to the tip at 30 % of the chord.
+**Section** is its shape: **Round Rod**, **Round Tube**, **Rectangular Bar**,
+**Square Tube**, **Rectangular Tube**, **Upper Cap** or **Lower Cap** (a flat
+strip against the inside of the skin) or **Web** (a plate between the
+surfaces).
+
+- **Start Panel** and **Start** say where along the span the spar starts, and
+  **Start on Chord** where on the chord, from the leading edge. The end has the
+  same values. Each is a share or a distance.
+- **Path** is **Straight** (one line from the start to the end, which stays
+  straight and can leave a swept wing), **One per Panel** (a straight piece in
+  every panel, each its own body), **Follow the Wing** (one body, bent at the
+  stations) or **Sketch or Edges** (curves of yours).
+- **Height From** and **Height Offset** place it between the surfaces.
+  **Middle** is halfway.
+
+**Openings.** **Cutout** is what the spar cuts in the ribs: a **Hole**, a
+**Slot from Above** or **Slot from Below**, an **Upper Recess** or **Lower
+Recess**, or **None**. **Cutout Clearance** is the room on every side: a tube
+of 12 mm with 0.15 mm gets a hole of 12.3 mm. The spar keeps its size. In a
+flat rib the opening is large enough through the whole thickness, also when
+the spar goes through at an angle.
+
+#### Skin allowance
+
+**Upper Skin** and **Lower Skin** leave room for a skin between the wing's
+surface and the ribs. The wing stays the outer shape, and the ribs and spars
+move in.
+
+![The allowance square to a leaning surface, and the larger distance in the plane of a rib](../images/wing/skin-allowance.svg)
+
+The allowance is the skin's thickness: a distance in space, square to the
+wing's surface. An outline that is moved in by the same distance in the rib's
+own plane is right only where the surface is square to the rib. With dihedral,
+taper or a rib that stands at an angle the surface leans, and the skin
+takes more of the rib's height: 2 mm of skin on a surface that leans 12°
+takes 2.04 mm. MitCad works with the distance in space, so a skin of even
+thickness lies on every rib. Do not add anything for the lean yourself, and do
+not scale the ribs down.
+
+A group or a single rib can have an **Upper Allowance** and a **Lower
+Allowance** of its own. **Clearance** under Rib shape is more room all round,
+on top of them.
+
+#### The check
+
+**Findings** after **Check** lists what does not fit, each line with its rib
+and spars first (*Rib 4, S1*): a spar that leaves the
+wing, a hole that breaks through a rib's edge, two openings or two spars that
+run into each other, a rib cut in two, a rib past the wing's end, or less than
+**Minimum Material** left beside an opening. For a spar with **One per Panel**
+it also tells when the spar passes a panel that the structure leaves out, and
+when the wing's twist turns its pieces against each other where two panels
+meet. Point at a line to see its place
+in the 3D View. These are warnings: OK makes the structure all the same, and
+its item in the timeline shows the warning.
+
+Values that make no rib or spar at all are errors, such as a tube's wall thicker than
+its radius, or a skin that leaves nothing of a rib.
+
+#### Bodies, components and the wing itself
+
+**Make** under **Output** is **Bodies**, **Components** (one for each rib and
+spar, which come and go with them) or **Joined** (what touches becomes one
+body; a spar with clearance touches nothing). The ribs are named *Rib 1*,
+*Rib 2* and so on from the root, and the spars by their name, with the
+section's when there is one per panel. Rename a body, and it keeps your name.
+In the browser they are in folders of their own, one for the ribs and one for
+the spars.
+
+**Wing Is** says what the source wing is from now on:
+
+- **Reference**: only the shape that the structure is made to. The structure
+  takes its place, so the wing's own solid is left out of the design's mass,
+  of the Bill of Materials and of exports of all bodies, whether you show or
+  hide it. Whenever MitCad writes a file without the wing, it says so. Name it
+  to get it all the same: select the wing's body and export the selected
+  bodies.
+- **Physical Body**: a part like any other, for a solid foam wing with a spar
+  in it, for example. Its volume is then counted beside the ribs in it.
+
+#### Example: eleven ribs and two spars
+
+This is the structure in the picture at the start.
+
+1. Make a **Wing** with a **Root Chord** of 300 mm and *NACA 2412*, and two
+   sections: Panel 1 with a **Span** of 600 mm and an **Outer Chord** of
+   240 mm, Panel 2 with 400 mm, 150 mm and *NACA 0012*.
+2. Choose **Wing Structure**. In the rib group set **Distribution** to
+   **Maximum Spacing**, **Spacing** to 100 mm, **Thickness** to 2 mm and
+   **Material** to Wood - Balsa. Panel 1 gets 6 spaces and Panel 2 gets 4:
+   eleven ribs with those at the ends and between the panels.
+3. Choose **Add Single Rib** with the rib at the root. Give it a **Thickness**
+   of 3 mm and the material Plywood - birch.
+4. Choose **Add Spar**. Name it *Main Spar*: a **Round Tube** with a
+   **Diameter** of 12 mm and a **Wall** of 1 mm in Carbon Fiber, at 30 % on the
+   chord at both ends, **Path** **One per Panel**, **Cutout Clearance**
+   0.15 mm.
+5. Add a second one, *Rear Spar*: a **Rectangular Bar** 3 mm wide and 6 mm high
+   in Wood - Spruce, at 65 % at both ends, **One per Panel**, with a clearance
+   of 0.1 mm.
+
+**Check** says that everything fits, and OK makes 15 bodies: eleven ribs and
+two pieces of each spar. *Rib 4* is 300 mm from the root. Its chord is
+270 mm, and it has a hole of 12.3 mm for the tube and one of 3.2 × 6.2 mm
+for the bar. Now edit the feature and set **Spacing** to 75 mm. Panel 1 has 8
+spaces and Panel 2 has 6, fifteen ribs in all, and every opening is there.
+
+#### Making the parts
+
+- **Laser or knife.** Select a flat side of a flat rib and choose **Export
+  Face as DXF…** ([Laser cutting](make.md#laser-cutting)): the file has the
+  rib's outline and its openings at 1:1. For many ribs on one sheet make a
+  [cut sheet](outputs.md#cut-sheets), one for each material and thickness.
+- **Router.** **Nest Parts…** on the CNC tab lays the ribs out on stock
+  sheets ([Nesting parts on stock
+  sheets](make.md#nesting-parts-on-stock-sheets)). One nest has parts of one
+  thickness: in the example the ribs of 2 mm, then the root rib of 3 mm.
+- **3D print.** Select the ribs and choose **Send to Slicer** with the format
+  3MF ([Sending bodies to a slicer](outputs.md#sending-bodies-to-a-slicer)).
+  Here **Conforming** ribs need no sanding.
+- **STEP.** **File › Export** writes the ribs and spars as solids
+  ([Export](import-and-export.md#export)). With **Make** at **Components** each
+  part is a component of its own in the file.
+- **Bill of Materials.** Every rib and spar has a row, as a body or as a
+  component, and a **Material** column shows what it is made of. **Group
+  identical parts** puts the two halves' equal ribs on one row ([Bill of
+  Materials](build-tab.md#output)).
+
+The model's definition is in
+[reference/solid-features.md](../../core/model-api/src/reference/solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing).
 
 ### Intersection Curve
 
@@ -1171,17 +1597,25 @@ surfaces that they make meet.
 ### Projected Curve
 
 **Projected Curve** (Create › Curves, after Intersection Curve; also in
-the Surface tab's Curves group) puts a sketch's curves onto faces as a 3D
-curve: where the curves fall on the faces when they are moved along a
-direction, as a shadow falls.
+the Surface tab's Curves group) puts curves onto faces as a 3D curve:
+where the curves fall on the faces when they are moved along a direction,
+as a shadow falls, or where the faces are nearest to them.
 
 - *Curves*: curves of one sketch or 3D sketch. With *Chain Selection* on,
-  the curves joined to the selected ones come too.
+  the curves joined to the selected ones come too. Or select one curve
+  feature, such as a Blend Curve or a Composite Curve, in the view or the
+  Browser.
 - *Faces*: the faces or bodies to project onto. Select faces in the view,
   or bodies in the Browser.
+- *Projection*: **Along Direction** moves all of the curves the same way.
+  **Normal to Faces** moves each point to the nearest point of the faces.
+  Use it on a strongly curved face, where one direction stretches the curve
+  as the face turns away, and for a curve that lies slightly off a face. The
+  result is one curve, and the rows below do not show.
 - *Direction*: by default the sketch's normal. Select an axis, a straight
   edge, a sketch line, or a plane or planar face (its normal) to project
-  along that instead. A direction in the sketch's own plane is refused.
+  along that instead. A curve feature has no sketch, so select a direction
+  for it. A direction in the sketch's own plane is refused.
 - *Both Sides*: off, the curves move only along the direction (*Flip*
   turns it the other way); on, they move both ways.
 - *Keep Point*: where the direction meets the faces twice (both sides of a
@@ -1192,10 +1626,13 @@ direction, as a shadow falls.
   features that need one continuous curve are listed under
   [Intersection Curve](#intersection-curve).
 - If the curves miss the faces, or the result divides into branches, the
-  panel says so.
+  panel says so. With Normal to Faces it also says so when a part of the
+  curves lies past the faces' edges, when the nearest point jumps from one
+  place on the faces to another, and when the curve would fold back over
+  itself.
 - A curve in one run is a path, as Intersection Curve's is: Sweep, Pipe,
   Loft, Pattern on Path, construction along a path, and Project and
-  Intersect in a later sketch take it. It follows the sketch, the faces and
+  Intersect in a later sketch take it. It follows the curves, the faces and
   the direction, and it shows in the Browser's Construction folder.
 - Its default name is ProjectedCurve1, ProjectedCurve2, and so on.
   Double-click it in the timeline to edit it with the same panel.
@@ -1363,7 +1800,7 @@ very start or end of its whole curve.
 
 1. Start **Blend Curve** and click *Curve 1* near the end to join: a
    line, an arc or an open spline of a sketch or a 3D sketch, an edge of
-   a body, an open edge of a surface too, or a curve feature. A marker labelled *End 1* shows the end that is taken as
+   a body, an open edge of a surface too, or a curve feature. A marker labeled *End 1* shows the end that is taken as
    soon as you click, before *Curve 2* is picked. While the pointer is
    over a curve or edge that can be picked, a dashed ring marks the end a
    click there would take; it moves to the other end as the pointer
@@ -1552,7 +1989,7 @@ the face's shape.
   on a point that is already there takes it out again; a click elsewhere
   on the face adds a point at the end. A click on a face of another body
   starts again on that face.
-- The curve can run over several faces of one body: click a neighbouring
+- The curve can run over several faces of one body: click a neighboring
   face of the same body and it is added to *Face* along with the point
   you clicked (the panel counts the faces and the points). The faces must
   meet at edges, each sharing an edge with another of them, like the flat
@@ -1674,6 +2111,38 @@ through space. For an offset in the plane of a sketch, use the sketch's
 - The curve is a path, as a Curve on Face's is, and shows in the Browser
   in the Construction folder, with a light bulb.
 
+### Silhouette Curve
+
+**Silhouette Curve** (Surface tab, Curves) finds the curves where the faces
+of a body turn away from a direction: the outline of the body seen along
+that direction, lying on its faces. Use it as the parting line of a part to
+be moulded, or with an angle to see and mark where the faces have a certain
+draft.
+
+1. Start **Silhouette Curve** and select the *Faces/Bodies*. A body stands
+   for all its faces.
+2. Click the *Direction*, the way the mould opens: an axis, a straight edge,
+   a sketch line, or a plane or flat face (the direction square to it).
+3. Leave the *Draft Angle* at 0 for the silhouette. With another angle the
+   curves run where the faces have that draft along the direction. **Flip**
+   measures the draft the other way.
+4. Click **OK**.
+
+- To split a body at its parting line, use **Split Face** with the curve as
+  the *Splitting Tool*. The edges it makes can be the *Parting Line* of a
+  **Draft**.
+- The curves follow the body when you change it. Edit them from the timeline
+  to pick other faces, another direction or another angle.
+- Curves that lie apart, such as the inner and the outer outline of a ring,
+  are drawn apart in one feature. A single curve is also a path for Pipe or
+  Sweep.
+- Flat faces have no such curve, and neither has a cylinder or a cone that
+  stands along the direction. A sharp edge where faces lean to opposite
+  sides is part of the parting line, but not of this curve: select that edge
+  itself in **Draft**.
+- The curve shows in the Browser in the Construction folder, with a light
+  bulb.
+
 ### Flex
 
 **Flex** (Create, after Envelope) lays a flexible item through the model:
@@ -1769,7 +2238,9 @@ of its plane, as a Direction of 0°. The loft meets the face at a right
 angle all along the section. With rails, each rail must leave the
 section at a right angle to the face. Then the loft meets the face at a
 right angle between the rails too, and it leaves the section as fast as
-the rails do, so Takeoff Weight has no effect. If a rail leaves the
+the rails do, so Takeoff Weight has no effect. This includes a side
+between two points that the sections share, as at a trailing edge that is
+curved on one profile and straight on the next. If a rail leaves the
 section at another angle, MitCad does not make the loft and tells you
 which rail it is.
 
@@ -1826,7 +2297,7 @@ Surface Loft has the same choice.
 the sections, each section's shape is stretched from rail to rail. A
 straight side through a rail moves as the rail does, so a rail at the
 widest point of the sections stays the side's outermost line. Through
-three or more sections, the shape between two neighbouring sections is
+three or more sections, the shape between two neighboring sections is
 a blend of those two alone, so the side does not bulge past a rail
 between them; it still runs on smoothly through each inner section. With
 two rails the side stays smooth along them; with three or more it can
@@ -1834,7 +2305,15 @@ turn along a rail, except where the sections run on smoothly through the
 rail (closed splines through three or more sections, each meeting four
 rails, as a fuselage drawn with top, bottom and side rails): there the
 side stays smooth along every rail, between the sections too, so Shell,
-Thicken and Offset Face meet no creases along the rails. A rail
+Thicken and Offset Face meet no creases along the rails. Where all the
+sections share an edge or a point, as a wingtip whose tip profile stands
+on the airfoil's trailing edge, the loft stays there and one rail bends
+only the rest of it. Where only some neighboring sections share it, as
+when a third profile stands further out, the loft stays there between
+those sections and moves on with the rail after the last of them. Where the
+sections share only an edge's two ends, as when the trailing edge is curved
+on one profile and straight on the next, the side between the ends runs
+smoothly through the profiles in the middle. A rail
 can be a chain of curves, such as a spline that goes on as a straight
 line. Where the curves of a rail meet with one tangent, the side stays
 smooth; where they meet at a corner, the side has a crease there, as
@@ -1872,6 +2351,22 @@ removing it.
 **Surface Loft** has the same **Guide Type** as Loft: **None**,
 **Rails**, or **Centerline**. With Centerline, select the center line
 the loft of profiles or faces runs along, for a new surface loft too.
+
+Two circles joined along a center line stay round between them, wherever
+their sketches start them: two of the same size make a tube of that size.
+
+A solid loft along a center line warns when a section, or the loft between
+two sections, reaches past the center of a bend of the line, for example in a
+bend between sections on the straight parts beside it. The warning says how
+far the section reaches and the radius of the bend. The body passes through
+itself there: make the sections smaller on that side, or the bend's radius
+larger. Where no sound body can be made, the loft fails with the same reason.
+
+Without rails and matching points, a loft finds for itself which points of
+its profiles meet. The profiles do not need the same number of edges, nor
+sketches with the same axes. Thin curved strips, such as a piece of a rim,
+meet corner to corner. If two profiles cannot be matched, the panel names
+them: add matching points, or choose profiles of a more similar shape.
 
 **Matching Points** say which point of one section meets which point of
 the next. Click **Add Match**, then pick one point on each section in
@@ -2266,6 +2761,13 @@ Editing the Hole shows its placement as **Placement Sketch**; choose
 By Pick or From Sketch there to place it otherwise. One click and OK
 still makes one hole at distances from two edges, as before.
 
+**How deep the hole goes.** **Extents** says where it ends. **Distance**
+goes as deep as **Depth**. **To** goes up to an object, **All** through
+every body the hole reaches. **To Next** goes through the first wall only
+and ends in the space behind it: in a bore that crosses the hole, or
+between two flanges, whose far one it leaves alone. A To Next hole has no
+depth, so it still ends in the bore when you move the bore.
+
 **Typing the sizes.** Tab moves from one field of the panel to the next,
 in the order the panel shows them: from *Distance 2* on to *Diameter*,
 and so on down the panel; Shift+Tab goes back. Fields that are hidden or
@@ -2387,6 +2889,10 @@ the copy's own mouth. If a pattern scales a copy with **Size per Step
 (%)**, the copy takes the thread size that suits its scaled size (M10 at
 90 % becomes M9). Change the thread on the original hole and every copy
 follows.
+
+When you join the body of a tapped hole to another one with **Combine**,
+the joined body has the thread, at the depth it had in the hole. The part
+of a straight cosmetic thread that the other body closes is left out.
 
 **Clearance holes.** With *Hole Tap Type* **Clearance** the hole is for
 a screw that passes through it: no thread is cut. Choose the *Screw
@@ -2552,7 +3058,7 @@ body of the design has a print bed face (**Set as Print Bed Face**):
 | Flat Roof | the teardrop's sides cut short by a flat roof that bridges the hole, *Roof Sag* above the circle |
 
 The roof points away from the print bed face; without one, the design's
-−Z is down and the roof points up (+Z), as the field's tooltip says. To
+−Z is down and the roof points to +Z, as the field's tooltip says. To
 print the body another way, right-click the face it lies on and choose
 **Set as Print Bed Face**. Holes whose axis is not parallel to the bed
 stay round. The
@@ -2693,6 +3199,13 @@ have no end chamfers, so the panel does not offer *Chamfer Ends*. A
 thread saved by an earlier version stays as it was, straight, until you
 check *Tapered*.
 
+If you **Scale** the body after the thread, by at most 5 % smaller or
+larger, the thread keeps its size: a body made 2 % larger for a plastic that
+shrinks still has its M6. After any other scale it has the size that a
+pattern's scaled copy has: an M6 at 150 % is an M9. Callouts, the hole list
+and Thread Milling in MAKE, **Interference** and the parts you place in the
+hole all go by that size. A hole that a scale leaves oval has no thread.
+
 *Thread Type* **ISO Metric profile** lists the pitches of the ISO 261
 general purpose series for each *Size*. Some sizes also list the fine
 pitches that lens mounts, camera adapters and filter threads use, after
@@ -2718,7 +3231,26 @@ diameter at a fine pitch that the ISO metric list does not have, such as
 the thread into the face. Both can be expressions, so the thread
 follows your parameters. It is cosmetic or modeled like a standard
 size, with the same clearances and end chamfers. The pitch must leave
-the thread a core.
+the thread a core, unless you give the profile's diameters yourself.
+
+A modeled custom thread shows **Profile diameters**, the diameters that
+the thread is cut to. They are apart from *Major Diameter* and *Pitch*,
+which are the thread's size:
+
+- *Profile Size* **From Thread Size** calculates them from the size and
+  follows it. This is the default.
+- **Custom** shows *Profile Major Diameter*, *Pitch Diameter* and *Minor
+  Diameter*, each a number or an expression. They start at the calculated
+  values. Where the pitch leaves the calculated profile no core, type
+  *Pitch Diameter* and *Minor Diameter* yourself.
+
+For example, one turn of a thread with a 30 mm pitch on a rod 20 mm across
+and 30 mm long can have a profile major diameter of 20 mm, a pitch
+diameter of 15 mm and a minor diameter of 10 mm. The diameters must grow
+from the minor to the pitch to the major one, and the flanks must reach
+both ends of the profile before they meet. *Pitch* is the distance along
+the axis from one tooth to the next; *Pitch Diameter* is the diameter
+where the teeth and the gaps between them are equally wide.
 
 *Based On* chooses the standard whose profile a custom thread takes:
 **ISO Metric profile** (the default, the 60-degree profile as before),
@@ -2908,17 +3440,27 @@ thread's root, so no flat wall is left at the thread's end. The grooves
 never cut into the groove's rounded corner. If the thread runs up to a
 shoulder or a hole's floor, they stop before the corner, so the corner
 and the shoulder or floor stay whole. An undercut in a design saved by
-an earlier version keeps the grooves as they were cut until you edit
-the thread.
+an earlier version keeps the grooves as they were cut, also when you
+edit the thread.
 
 A modeled thread in a design saved by an earlier version keeps the flat
 ends it had, so that chamfers and fillets on its ends stay as they
-were. Once you edit the thread, it gets the run-outs. The same holds
-for the modeled thread of a tapped hole: under a countersink it keeps
-its flat lip until you edit the hole. An imported
-thread can keep flat ends where the program it comes from made them so.
+were, and an imported thread can have flat ends where the program it
+comes from made them so. Editing such a thread keeps them. To give it
+the run-outs, clear *Modeled* and click OK, then edit the thread again
+and check *Modeled*. The modeled thread of a tapped hole keeps its flat
+lip under a countersink until you edit the hole.
 Earlier versions cannot open a design saved with this version that has
 a modeled thread.
+
+An edit keeps what the thread was saved with, also what the panel does
+not show: the profile diameters that an imported thread or its tolerance
+class has, its rotation about the axis, and the diameters where a taper
+pipe thread starts. When a change cannot go with them, for example
+another *Designation* or a cleared *Modeled*, OK is off and the panel
+says why. Take the change back to keep the values, or click **Clear
+Profile Diameters**, **Clear Rotation** or **Clear Diameters and
+Rotation** to go on without them.
 
 The size of the chamfer comes from the thread size. The cone is at 45
 degrees to the axis. It goes a tenth of a pitch inside the minor
@@ -2985,6 +3527,13 @@ same applies to these copies made after the thread:
 A copy of such a copy has the thread too. Each copy's thread has the
 same size, class, direction, length and offset as the original, measured
 from the copy's own end. Change the thread and every copy follows.
+
+When you join the threaded body to another one with **Combine**, the joined
+body has the thread. A cosmetic thread is then as long as what the join left
+of its face: the part that the other body closes has none. With *Full
+Length* off the thread stays where it was, also on a copy of the body. The
+same applies when an **Extrude** joins material over the end of the face or
+cuts a piece off it.
 
 A copy of the face made without the thread is a plain cylinder: the boss
 mirrored on its own, or the body mirrored, copied or derived before the
@@ -3102,7 +3651,9 @@ opens the face and a smaller boss still stands on it; a hole's copy
 keeps its depth (a hole through the plate stays through) and only its
 diameters change. A tapped hole's copy takes the thread size of the
 same series at or below its scaled size (M10 at 90 % becomes M9), and
-is left out, with a message, where no size is that small; a press fit
+is left out, with a message, where no size is that small. A Thread picked
+with the hole or shaft it is on is cut at that size too; where no size is
+that small, the copy stays without the thread and the pattern says so. A press fit
 keeps its interference, and a nut pocket keeps its depth while its
 width across the flats changes. A copy of a cut that would lie wholly inside the body
 is left out, and the pattern says so. Both fields take any number or expression,

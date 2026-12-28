@@ -375,12 +375,39 @@ impl Nurbs {
         scale([x, y], 1.0 / wsum)
     }
 
-    /// Point and first and second derivatives at `t`.
-    #[allow(clippy::needless_range_loop)]
+    /// The knot span index left of `t`: the last non-empty span that starts
+    /// before `t`, the first one at the start of the domain.
+    fn span_before(&self, t: f64) -> usize {
+        let mut i = self.span(t);
+        while i > self.degree && self.knots[i] >= t {
+            i -= 1;
+        }
+        // (Only at the start of the domain: past its empty spans.)
+        while i + 2 < self.knots.len() && self.knots[i + 1] <= self.knots[i] {
+            i += 1;
+        }
+        i
+    }
+
+    /// Point and first and second derivatives at `t`; at a knot those of
+    /// the span after it.
     pub fn eval(&self, t: f64) -> [P2; 3] {
+        self.eval_in(self.span(t), t)
+    }
+
+    /// [`Nurbs::eval`] with the derivatives of the span before `t` when `t`
+    /// is a knot (mitcad#7298): those a piece that ends at the knot has
+    /// there. Elsewhere the same as `eval`.
+    pub fn eval_before(&self, t: f64) -> [P2; 3] {
+        self.eval_in(self.span_before(t), t)
+    }
+
+    /// Point and derivatives at `t` of the polynomial (or rational) piece
+    /// over span `i`.
+    #[allow(clippy::needless_range_loop)]
+    fn eval_in(&self, i: usize, t: f64) -> [P2; 3] {
         let p = self.degree;
         let width = p + 1;
-        let i = self.span(t);
         let mut stack = [0.0; 3 * (STACK_DEGREE + 1)];
         let mut heap = Vec::new();
         let n: &mut [f64] = if p <= STACK_DEGREE {
@@ -1526,6 +1553,35 @@ mod tests {
             dist(fd, spline.eval(t)[1]) < 1e-4 * norm(fd).max(1.0),
             "{fd:?}"
         );
+    }
+
+    #[test]
+    fn the_derivatives_before_a_knot_are_those_of_the_span_before_it() {
+        // Two straight pieces that meet at a corner at 1/2 (degree 1), and
+        // splines whose derivatives go on over their knots (mitcad#7298).
+        let corner = Nurbs {
+            degree: 1,
+            control: vec![[0.0, 0.0], [2.0, 0.0], [2.0, 3.0]],
+            weights: Vec::new(),
+            knots: clamped_uniform_knots(3, 1),
+        };
+        assert_eq!(corner.eval(0.5)[1], [0.0, 6.0]);
+        assert_eq!(corner.eval_before(0.5)[1], [4.0, 0.0]);
+        assert_eq!(corner.eval_before(0.5)[0], [2.0, 0.0]);
+        // The ends of the domain and between knots: as `eval`.
+        for n in [corner, wavy(7, 3, false), wavy(7, 3, true)] {
+            for t in [0.0, 0.3, 1.0] {
+                assert_eq!(n.eval_before(t), n.eval(t), "at {t}");
+            }
+        }
+        let smooth = wavy(7, 3, false);
+        let (before, after) = (smooth.eval_before(0.25), smooth.eval(0.25));
+        for (x, y) in before.iter().zip(&after) {
+            assert!(
+                dist(*x, *y) <= 1e-9 * (1.0 + norm(*y)),
+                "{before:?} {after:?}"
+            );
+        }
     }
 
     #[test]

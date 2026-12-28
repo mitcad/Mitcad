@@ -5,7 +5,7 @@
 # mitcad/Mitcad#965) through the real UI, on a design with a body of the
 # root (Body1, F2.b0) and a component placed twice, Component1:1 (O1) and
 # Component1:2 (O2), their body F3.b0:
-#   - Docked: nothing isolated, a right-click on a face of the body in O1
+#   - Nothing isolated, a right-click on a face of the body in O1
 #     offers Isolate and no Unisolate; Isolate shows that body in O1 alone.
 #     Isolated, the menu offers both; over empty space Unisolate alone,
 #     which shows everything again.
@@ -89,18 +89,19 @@ isolated_line() {
 
 # empty_space_menu: the selection cleared, a right-click over empty space
 # (top left of the view, above the fitted model; the orientation cube is
-# in the top right corner and has a menu of its own). The view's menu
-# (Command Search) without Set Orbit Center Here, which is offered only
-# over the model.
+# in the top right corner and has a menu of its own). The point is taken
+# in the room the cards over the view leave free, where the fit put the
+# model (mitcad#5991). The view's menu (Command Search) without Set Orbit
+# Center Here, which is offered only over the model.
 empty_space_menu() {
   ui_step "Escape (clear the selection)"   ui_key Escape
   ui_mark
-  ui_step "right-click empty space"        ui_view_click 8 10 3
+  UI_VIEW_FREE=1 ui_step "right-click empty space" ui_view_click 8 10 3
   expect_menu "Command Search" yes "the view's context menu, not the orientation cube's"
   expect_menu "Set Orbit Center Here" no "the right-click is over empty space"
 }
 
-echo "=== Docked"
+echo "=== Isolate and Unisolate in the default layout"
 ui_start_display
 ui_start_app --open "$FILE"
 ui_step "fit (F6)"                         ui_key F6
@@ -154,7 +155,7 @@ echo "--- A body hidden by its light bulb stays hidden after Unisolate"
 ui_step "Escape (clear the selection)"     ui_key Escape
 ui_mark
 ui_step "right-click Body1"                ui_click_logged "Body F2.b0" 3
-ui_step "Hide > Hide Body"                 ui_menu_choose "Hide" "Hide Body"
+ui_step "Hide Body"                        ui_menu_choose "Hide Body"
 ui_expect_new "Hid body Body1" "Body1's light bulb off"
 expect_shown "F3.b0 in O1, F3.b0 in O2" "Body1 hidden"
 ui_mark

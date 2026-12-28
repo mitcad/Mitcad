@@ -521,15 +521,6 @@ std::vector<std::string> hole_rim_edges(const Shape& body) {
   return names;
 }
 
-// How many times `piece` is in `text`.
-int count_of(const std::string& text, const std::string& piece) {
-  int count = 0;
-  for (std::size_t at = text.find(piece); at != std::string::npos; at = text.find(piece, at + piece.size())) {
-    ++count;
-  }
-  return count;
-}
-
 // The point place of an error's text ("kind":"point","at":[x,y,z]), false
 // when it has none.
 bool point_of(const std::string& text, gp_Pnt& point) {
@@ -618,30 +609,28 @@ void test_far_edge_refusal_places() {
   if (!text.empty()) {
     check_far_edge_refusal("far edge refusal", *body, text, edge, rims);
   }
-  // The chamfer itself: either built as one valid closed solid, or refused
-  // with that message, its places and detail kept (the chamfer's context
-  // after them, chamfer()'s with_detail).
+  // The chamfer itself builds (mitcad#1613): one valid closed solid, the
+  // block 60 x 40 x 10 less the hole of radius 5 and the bevel's triangle of
+  // 4 by 4 along the edge.
   ChamferSet set;
   set.edges.push_back(body->edge_name(edge));
   set.spec.type = ChamferType::EqualDistance;
   set.spec.distance = 4.0;
+  ShapePtr result;
   try {
-    const ShapePtr result = chamfer("C", *body, {set});
-    std::printf("far edge chamfer: built, valid %d, volume %.4f\n",
-                BRepCheck_Analyzer(result->occt()).IsValid() ? 1 : 0, volume_of(result->occt()));
-    CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
-    CHECK(one_closed_solid(result->occt()));
+    result = chamfer("C", *body, {set});
   } catch (const std::exception& error) {
-    const std::string thrown = error.what();
-    if (thrown.find("reaches exactly to the far edge") != std::string::npos) {
-      check_far_edge_refusal("far edge chamfer refused", *body, thrown, edge, rims);
-      // (Two lines of places: the refusal's, then the chamfer's context.)
-      CHECK(count_of(thrown, kPlacedTail) >= 2);
-    } else {
-      std::fprintf(stderr, "far edge chamfer: %s\n", thrown.c_str());
-      CHECK(false);
-    }
+    std::fprintf(stderr, "far edge chamfer: %s\n", error.what());
   }
+  CHECK(result != nullptr);
+  if (!result) {
+    return;
+  }
+  const double volume = volume_of(result->occt());
+  std::printf("far edge chamfer: volume %.6f\n", volume);
+  CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
+  CHECK(one_closed_solid(result->occt()));
+  CHECK_NEAR(volume, 60.0 * 40.0 * 10.0 - 25.0 * kPi * 10.0 - 0.5 * 4.0 * 4.0 * 60.0);
 }
 
 // Whether the face lies on the surface: its vertices and the middle of its

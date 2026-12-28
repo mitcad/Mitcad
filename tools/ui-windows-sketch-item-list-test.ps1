@@ -31,30 +31,38 @@
 # (mitcad#1763). In both the icons are in the bar's middle (mitcad#1760);
 # the Floating card is a row of cells high in sketch mode, the Docked panel
 # keeps the timeline's height, and the view never changes its size.
-# Then the reach scripts on the design tools/ui-scripts/sketch-item-list-reach.json
+# The reach scripts run on the design tools/ui-scripts/sketch-item-list-reach.json
 # makes (mitcad#5801, mitcad#5878):
 # tools/ui-scripts/sketch-item-list-reach-docked.mitcad-ui (Docked, the
 # Browser left and right) and sketch-item-list-reach.mitcad-ui (Floating,
 # with the Timeline in Separate Window too): a step's list right above its
 # cell, reached through the gap, its row hovered and selected, every list's
 # logged place checked.
+# Three ctests, one for each -Run (each with a design, a folder and settings
+# of its own): docked and floating play the shared steps in that layout
+# (app.ui-windows-sketch-item-list and -floating), reach both reach scripts
+# (app.ui-windows-sketch-item-list-reach).
 #
-# Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-sketch-item-list-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
+# Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-sketch-item-list-test.ps1 -Run docked|floating|reach -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
+  [ValidateSet('docked', 'floating', 'reach')]
+  [string]$Run = 'docked',
   [string]$App,
   [string]$Cli,
-  [string]$Out = (Join-Path $env:TEMP 'mitcad-ui-windows-sketch-item-list'),
+  [string]$Out = (Join-Path $env:TEMP "mitcad-ui-windows-sketch-item-list-$Run"),
   [string]$QtBin = '')
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'items.mitcad'
-& $Cli run (Join-Path $PSScriptRoot 'ui-scripts/sketch-item-list.json') --save $design
-if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
-$reach = Join-Path $work 'reach.mitcad'
-& $Cli run (Join-Path $PSScriptRoot 'ui-scripts/sketch-item-list-reach.json') --save $reach
-if ($LASTEXITCODE -ne 0) { Ui-Fail 'the reach design was not made' }
+$made = 'sketch-item-list.json'
+if ($Run -eq 'reach') {
+  $design = Join-Path $work 'reach.mitcad'
+  $made = 'sketch-item-list-reach.json'
+}
+& $Cli run (Join-Path $PSScriptRoot "ui-scripts/$made") --save $design
+if ($LASTEXITCODE -ne 0) { Ui-Fail "the design was not made ($made)" }
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
 # The bar's places (mitcad#1760), as tools/ui-sketch-item-list-test.sh checks
@@ -107,7 +115,7 @@ function Check-View([string]$Layout) {
 # cell at x,y wxh, within x,y wxh": over the whole width of its cell (the
 # pointer goes straight up or down into it), 4 px from it on its side, and
 # inside the room it may take.
-function Check-Lists([string]$Run) {
+function Check-Lists([string]$Name) {
   $lists = 0
   $place = '^Sketch step (\S+) hover list at (-?\d+),(-?\d+) (\d+)x(\d+), (above|below) its cell at (-?\d+),(-?\d+) (\d+)x(\d+), within (-?\d+),(-?\d+) (\d+)x(\d+)$'
   foreach ($line in Ui-LogLines) {
@@ -117,23 +125,21 @@ function Check-Lists([string]$Run) {
     $cx = [int]$Matches[7]; $cy = [int]$Matches[8]; $cw = [int]$Matches[9]; $ch = [int]$Matches[10]
     $rx = [int]$Matches[11]; $ry = [int]$Matches[12]; $rw = [int]$Matches[13]; $rh = [int]$Matches[14]
     $gap = if ($Matches[6] -eq 'above') { $cy - ($ly + $lh) } else { $ly - ($cy + $ch) }
-    if ($lx -gt $cx -or $lx + $lw -lt $cx + $cw) { Ui-Fail "${Run}: ${key}: the list not over the whole cell: $line" }
-    if ($gap -lt 0 -or $gap -gt 4) { Ui-Fail "${Run}: ${key}: $gap px between the cell and the list: $line" }
+    if ($lx -gt $cx -or $lx + $lw -lt $cx + $cw) { Ui-Fail "${Name}: ${key}: the list not over the whole cell: $line" }
+    if ($gap -lt 0 -or $gap -gt 4) { Ui-Fail "${Name}: ${key}: $gap px between the cell and the list: $line" }
     if ($lx -lt $rx -or $ly -lt $ry -or $lx + $lw -gt $rx + $rw -or $ly + $lh -gt $ry + $rh) {
-      Ui-Fail "${Run}: ${key}: the list out of its room: $line"
+      Ui-Fail "${Name}: ${key}: the list out of its room: $line"
     }
     $lists++
   }
-  if ($lists -eq 0) { Ui-Fail "${Run}: no hover list places logged" }
-  Write-Host "ok   ${Run}: each hover list over the whole of its cell, right beside it, in its room"
+  if ($lists -eq 0) { Ui-Fail "${Name}: no hover list places logged" }
+  Write-Host "ok   ${Name}: each hover list over the whole of its cell, right beside it, in its room"
 }
 
-# Run-App <layout> <script> [design] [run name]: items.mitcad by default.
-function Run-App([string]$Layout, [string]$Script, [string]$Open = '', [string]$Name = '') {
-  if (-not $Open) { $Open = $design }
-  if (-not $Name) { $Name = "sketch-item-list-$Layout" }
+# Run-App <layout> <script> <run name>: the script on this run's design.
+function Run-App([string]$Layout, [string]$Script, [string]$Name) {
   $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot "ui-scripts/$Script"
-  Ui-StartApp $Name @('--ui=qt', '--no-mcp', "--chrome=$Layout", '--open', $Open)
+  Ui-StartApp $Name @('--ui=qt', '--no-mcp', "--chrome=$Layout", '--open', $design)
   $null = $script:UiProcess.Handle
   if (-not $script:UiProcess.WaitForExit(300000)) { Ui-Fail "sketch step list driver timed out ($Layout)" }
   $exitCode = $script:UiProcess.ExitCode
@@ -142,13 +148,14 @@ function Run-App([string]$Layout, [string]$Script, [string]$Open = '', [string]$
   }
 }
 
-# The whole script in each layout (mitcad#1763: in the Floating one too);
+# The whole script in this run's layout (mitcad#1763: in the Floating one too);
 # the bar at most this many px taller than an icon (mitcad#1760): the
 # Floating card a row of cells and its margins, the Docked panel the
 # timeline's height.
 $limit = @{ 'docked' = 24; 'floating' = 14 }
-foreach ($layout in @('docked', 'floating')) {
-  Run-App $layout 'sketch-item-list.mitcad-ui'
+if ($Run -ne 'reach') {
+  $layout = $Run
+  Run-App $layout 'sketch-item-list.mitcad-ui' "sketch-item-list-$layout"
   Ui-ExpectLog "Sketch item list in the timeline's place" "${layout}: the step list in the timeline's place in sketch mode"
   Ui-ExpectLog ' project x' "${layout}: the face projected as one Project step"
   Ui-ExpectLog ' rectangle x' "${layout}: the rectangle as one step"
@@ -171,6 +178,9 @@ foreach ($layout in @('docked', 'floating')) {
   Ui-ExpectLog 'TestDriver: done' "${layout}: the steps listed, hovered, selected, deleted and edited"
   Check-Bar $layout ($limit[$layout])
   Check-View $layout
+  Ui-StopApp
+  Write-Host "PASS: sketch step list ($layout)"
+  exit 0
 }
 
 # A step's list reached straight from its cell (mitcad#5801, mitcad#5878):
@@ -179,7 +189,7 @@ foreach ($layout in @('docked', 'floating')) {
 # settings.
 $reachScripts = @{ 'docked' = 'sketch-item-list-reach-docked.mitcad-ui'; 'floating' = 'sketch-item-list-reach.mitcad-ui' }
 foreach ($layout in @('docked', 'floating')) {
-  Run-App $layout ($reachScripts[$layout]) $reach "sketch-item-list-reach-$layout"
+  Run-App $layout ($reachScripts[$layout]) "sketch-item-list-reach-$layout"
   Ui-ExpectLog 's5 add_constraint x1, s6 add_dimension x1' "${layout}: the Coincident and the Sketch Dimension as steps of their own"
   Ui-ExpectLog 'Sketch step s5 hover list gap at ' "${layout}: the gap between the Coincident's cell and its list"
   Ui-ExpectLog 'Sketch step item k111 clicked' "${layout}: the Coincident selected from its row, reached through the gap"
@@ -194,4 +204,4 @@ foreach ($layout in @('docked', 'floating')) {
   Check-Lists "$layout reach"
 }
 Ui-StopApp
-Write-Host 'PASS: sketch step list'
+Write-Host 'PASS: sketch step list (reach)'

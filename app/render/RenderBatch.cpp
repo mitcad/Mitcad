@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -17,6 +16,8 @@
 #include <gp_Pnt.hxx>
 #include <gp_XYZ.hxx>
 
+#include "framework/ProgramFile.hpp"
+#include "framework/WorkerEndText.hpp"
 #include "render/RenderDevice.hpp"
 #include "render/RenderMesh.hpp"
 #include "render/RenderProtocol.hpp"
@@ -344,16 +345,8 @@ QString shippedWorkerExecutable() {
 #ifdef _WIN32
   name += QStringLiteral(".exe");
 #endif
-  QString folder = QCoreApplication::applicationDirPath();
-#ifdef __linux__
-  // Qt names the AppImage file as the application for an AppImage; the
-  // worker is next to the executable inside it.
-  const QString self = QFileInfo(QStringLiteral("/proc/self/exe")).symLinkTarget();
-  if (!self.isEmpty()) {
-    folder = QFileInfo(self).absolutePath();
-  }
-#endif
-  const QFileInfo file(QDir(folder).filePath(name));
+  // Next to the running executable: inside an AppImage's mount folder too.
+  const QFileInfo file(QDir(runningProgramFolder()).filePath(name));
   return file.isFile() && file.isExecutable() ? file.absoluteFilePath() : QString();
 }
 
@@ -556,6 +549,9 @@ void FinalRender::ended(int exitCode, bool crashed) {
   if (m_process != nullptr) {
     m_process->deleteLater();
     m_process = nullptr;
+  }
+  if (crashed || exitCode != 0) {
+    qInfo().noquote() << QStringLiteral("Render worker's process: %1").arg(workerEndText(exitCode, crashed));
   }
   if (m_done) {
     // The image was written; the worker is gone now (mitcad#4556). An end

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Laser sheet's joints (mitcad#1939; reference/sheet-metal.md "Finger Joint", "T-Nut
-//! Slot", "Flat Pack") in documents with the mock kernel: the plates keep
-//! their ids, the refusals in words, a flat pack's six plates. The
+//! Slot", "Flat Pack") in documents with the mock kernel: the plates are cut
+//! and keep their ids, the refusals in words, a flat pack's six plates. The
 //! volumes are checked with OCCT in `cli.sheet_laser_joints`
 //! (`tools/cli/tests/sheet_laser_joints.json`); the joints' plans in the
 //! features' own unit tests.
@@ -35,6 +35,18 @@ fn body(text: &str) -> BodyUid {
 
 fn has(doc: &Document<MockKernel>, uid: BodyUid) -> bool {
     doc.bodies().iter().any(|b| b.uid == uid)
+}
+
+/// Both plates, F1.b0 and F2.b0, are boxes with something cut out.
+fn assert_both_cut(doc: &Document<MockKernel>) {
+    for plate in ["F1", "F2"] {
+        let shape = doc.body_shape(body(&format!("{plate}.b0"))).unwrap();
+        assert!(
+            shape.history.starts_with(&format!("cut(box({plate}")),
+            "{}",
+            shape.history
+        );
+    }
 }
 
 fn plate(doc: &mut Document<MockKernel>, corner: [f64; 2], size: [f64; 3]) {
@@ -72,6 +84,7 @@ fn a_finger_joint_keeps_both_plates() {
     assert_eq!(doc.bodies().len(), 2);
     assert!(has(&doc, body("F1.b0")));
     assert!(has(&doc, body("F2.b0")));
+    assert_both_cut(&doc);
 }
 
 #[test]
@@ -87,8 +100,10 @@ fn finger_joint_refusals_are_in_words() {
     let one = add(
         &mut doc,
         json!({"type": "finger_joint", "bodies": ["F1.b0"]}),
-    );
-    assert!(one.is_err() || matches!(status(&doc, one.unwrap()), FeatureStatus::Failed(_)));
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(one.contains("needs at least two plates"), "{one}");
     let narrow = add(
         &mut doc,
         json!({"type": "finger_joint", "bodies": ["F1.b0", "F2.b0"], "count": 300,
@@ -136,6 +151,7 @@ fn a_t_nut_slot_cuts_the_plate_and_its_mate() {
         status(&doc, slot)
     );
     assert_eq!(doc.bodies().len(), 2);
+    assert_both_cut(&doc);
     // Sizes that make no slot are refused when the feature is added.
     let short = add(
         &mut doc,
@@ -175,5 +191,6 @@ fn a_flat_pack_turns_a_box_into_six_plates() {
         json!({"type": "flat_pack", "body": "F2.b0", "thickness": 50}),
     )
     .unwrap();
-    assert!(matches!(status(&doc, thick), FeatureStatus::Failed(_)));
+    let thick = error(&doc, thick);
+    assert!(thick.contains("too small for its plates"), "{thick}");
 }

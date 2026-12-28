@@ -3,6 +3,7 @@
   "property": "max_service_temperature",
   "unit": "C",
   "sources": {
+    "smiths-metal-centres-1": "Smiths Metal Centres - Acetal (POM-C and POM-H) data sheet, POM-C column, long-term service, https://www.smithmetal.com/pdf/plastics/acetal.pdf",
     "allegheny-ludlum-1": "Allegheny Ludlum - Altemp A286 Alloy Technical Data Blue Sheet (copy hosted by PPPL NCSX project), https://ncsx.pppl.gov/NCSX_Engineering/ModCoil_TF-Coil_VVSA_Fab/Jobs1451_1459_1408/003-Modular%20Coils/003-Type%20C%20Coil/C1/Bolts/al286.pdf",
     "austral-wright-metals-1": "Austral Wright Metals - Aluminium Alloy 5083 technical data, https://www.australwright.com.au/technical-data/advice/aluminium/aluminium-alloy-5083/",
     "azom-1": "AZoM - Stainless Steel - Grade 316L - Properties, Fabrication and Applications (UNS S31603), https://www.azom.com/article.aspx?ArticleID=2382",
@@ -86,7 +87,8 @@
     "titanium/ti-6al-4v/grade_5": {"value": 750, "unit": "F", "source": "rolled-alloys-2"},
     "panel/plywood_birch": {"value": 100, "source": "finnish-forest-industrie-1"},
     "panel/plywood_spruce": {"value": 100, "source": "finnish-forest-industrie-1"},
-    "glass": {"value": 110, "source": "corning-glass-works-1"}
+    "glass": {"value": 110, "source": "corning-glass-works-1"},
+    "pom": {"value": 100, "source": "smiths-metal-centres-1"}
   },
   "missing": [
     "aluminum/2014/t6",
@@ -168,6 +170,10 @@
     "copper",
     "brass",
     "water",
-    "resin_standard"
+    "resin_standard",
+    "carbon_fiber",
+    "wood_balsa",
+    "wood_spruce",
+    "steel_1040"
   ]
 }

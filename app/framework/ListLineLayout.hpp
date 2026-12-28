@@ -19,7 +19,8 @@ namespace mitcad {
 // Control Radii): the row's name, each value's label and field, and the
 // remove button.
 //   - One line while every field gets its readable width there
-//     (readableWidth), the fields sharing what is left.
+//     (readableWidth; its placeholder whole too, mitcad#7516), the fields
+//     sharing what is left.
 //   - Stacked where they do not: the name and the remove button on a line
 //     of their own, then each value on a line under it, the labels in a
 //     column and the fields beside them as wide as the rest of the line.
@@ -128,6 +129,12 @@ private:
 // Roughing's label), so the form puts such a field under its label too
 // rather than cutting its digits; a longer text (a formula) counts as the
 // widest text, and the field's text scrolls as before.
+// The line edit's placeholder counts whole (mitcad#7516: Manufacturing
+// Check's "Auto (3 mm)" cut beside its label), whether it shows or a text
+// stands over it, so that the field does not move as the first character is
+// typed. While the user types, the minimum stays as it was (the field's mark
+// that comes with a typed value and a wider value too) until the keyboard
+// leaves the field or its text is set from elsewhere.
 class ReadableFieldBox : public QWidget {
 public:
   explicit ReadableFieldBox(QWidget* parent = nullptr);
@@ -135,7 +142,8 @@ public:
   // The line edit, the text it shows whole and the form the box is a field
   // of (none: no spacing). A null line edit takes the minimum off. The
   // widest text, where given, is the widest of the line edit's own values
-  // the minimum follows (none: only the sample counts).
+  // the minimum follows (none: only the sample counts). An empty sample
+  // (a text field): only the placeholder counts.
   void setReadable(QLineEdit* edit, const QString& text, QFormLayout* form, const QString& widest = QString());
   QLineEdit* readableEdit() const { return m_edit; }
   // A field without a line edit (a selection's button and its ▸ and ✕,
@@ -153,15 +161,22 @@ public:
   // The widest text as measured: each of its digits the line edit's font's
   // widest digit (the widest text itself without a line edit).
   QString widestText() const;
-  // The line edit's readable width for that text (0 without a line edit or
-  // while it is hidden).
+  // The line edit's readable width for that text and its placeholder, the
+  // one before the typing while the user types (0 without a line edit,
+  // while it is hidden or with neither).
   int readableWidth() const;
 
   QSize minimumSizeHint() const override;
   QSize sizeHint() const override;
 
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
   int formSpacing() const;
+  // The user typed in the line edit: the minimum held; and let go.
+  void holdWidth(const QString& typed);
+  void releaseWidth();
   // The line edit's text changed: the minimum again where the text it is
   // measured for changed.
   void followText();
@@ -173,6 +188,10 @@ private:
   QPointer<QFormLayout> m_form;
   bool m_spacingCounted = false;
   QMetaObject::Connection m_textChanged;
+  QMetaObject::Connection m_textEdited;
+  mutable int m_laidOut = 0; // the readable width the form was last given
+  int m_held = 0;            // that width while the user types, else 0
+  QString m_typed;           // the text as last typed
   QPointer<QWidget> m_beside;
   int m_besideSpacing = 0;
 };

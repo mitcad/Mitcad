@@ -27,6 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use mitcad_vec3::dot;
 use serde_json::Value;
 
+use super::accepted_overlaps::follow_overlaps;
 use super::analysis_references::{AnalysisChange, MovedAnalysis, follow_analysis};
 use super::follow_paths::renamed;
 use super::follow_studies::StudyStanding;
@@ -205,6 +206,8 @@ impl DocState {
         for analysis in &mut self.analyses {
             follow_analysis(&mut analysis.def, &moved);
         }
+        // Accepted overlaps (mitcad#7242).
+        follow_overlaps(&mut self.accepted_overlaps, &moved);
         // Annotations, and where sketches were made (mitcad#6523).
         for annotation in &mut self.annotations {
             for pick in annotation.picks_mut() {

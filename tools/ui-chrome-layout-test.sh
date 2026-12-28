@@ -100,22 +100,6 @@ choose_layout() {
   ui_focus_main
 }
 
-# expect_exit description: the app has ended on its own, normally.
-expect_exit() {
-  for _ in $(seq 1 50); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: Mitcad did not exit"
-  if command -v gdb > /dev/null && [ "${UI_GDB:-0}" = 1 ]; then
-    grep -q "exited normally" "$UI_LOG" || ui_fail "$1: abnormal exit"
-  else
-    wait "$UI_RUNNER" || ui_fail "$1: abnormal exit"
-  fi
-  UI_RUNNER=""
-  echo "ok   $1"
-}
-
 # cards_below_bar description min max: the last "Floating cards:" line, of
 # a window min to max wide (waited for): nothing above the view, the menu
 # bar no higher than nothing (its bottom the view's top, 0; mitcad#1990:
@@ -465,9 +449,11 @@ cards_below_bar "in a wide window" 1400 1400
 ui_stop_app
 
 echo "--- 7. --chrome=docked overrides the preference"
-ui_start_app --no-native-dialogs --chrome=docked
-ui_expect_log "Chrome: docked (--chrome; the preference floating)" "--chrome decides, the preference named"
-grep -q '^Floating cards: ' "$UI_LOG" && ui_fail "Floating cards in the Docked layout"
-echo "ok   no cards"
+if ui_layout_part docked; then
+  ui_start_app --no-native-dialogs --chrome=docked
+  ui_expect_log "Chrome: docked (--chrome; the preference floating)" "--chrome decides, the preference named"
+  grep -q '^Floating cards: ' "$UI_LOG" && ui_fail "Floating cards in the Docked layout"
+  echo "ok   no cards"
+fi
 
 ui_finish "UI chrome layout test"

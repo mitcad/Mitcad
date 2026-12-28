@@ -36,7 +36,6 @@ mark
 click-visible-item profile
 wait-idle
 expect-no-log '^Selection through the bodies: '
-screenshot '${MITCAD_TEST_WORK}/selection-through-off.png'
 
 # 2. On: the buried profile drawn through.
 mark
@@ -45,7 +44,6 @@ wait-log '^View selection through bodies: on$'
 wait-log '^Selection through the bodies: profile F2/r\{c1\[c4,c2\],c2\[c1,c3\],c3\[c2,c4\],c4\[c3,c1\]\}; 1 copies, nothing meshed$'
 expect-setting view/selectionThroughBodies true
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/selection-through-profile.png'
 
 # 3. A face of the block, turned away once the view is from the back.
 mark
@@ -59,7 +57,6 @@ wait-idle
 command view.back
 wait-idle
 expect-no-log '^Selection through the bodies: none$'
-screenshot '${MITCAD_TEST_WORK}/selection-through-face.png'
 
 # 4. Off with the face turned away: no copy; on again.
 mark

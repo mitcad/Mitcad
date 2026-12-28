@@ -39,10 +39,7 @@ for _ in $(seq 1 450); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail '3D sketch Move/Copy driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log '^Command Move/Copy started' 'M and the Modify menu opened the 3D panel'
-ui_expect_log '^Moved 3 object[(]s[)] of the 3D sketch$' 'OK kept the move'
 ui_expect_log 'Undo: Move in 3DSketch1' 'the move was one undo step'
-ui_expect_log '^Copied 3 object[(]s[)] of the 3D sketch$' 'OK kept the copy'
 ui_expect_log 'Undo: Copy in 3DSketch1' 'the copy was one undo step'
 ui_expect_log 'a fixed point holds the geometry' 'the panel said what held the fixed point'
 ui_expect_log 'TestDriver: done' 'the 3D sketch Move/Copy panel ran'

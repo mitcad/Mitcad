@@ -105,6 +105,8 @@ drag-view-point 27,3,5 60 30
 wait-log '^Drag of bracket:1 started at \(.*\) to pose it$' 10
 wait-log '^Posed bracket:1 by \(' 30
 wait-log '^Browser assembly pose marker [^/]+/Component1:1/bracket:1: on$' 20
+# The arrows' tooltip says what a click on them shows (mitcad#7377).
+wait-log '^Browser isolated marker [^/]+/Component1:1/bracket:1 tooltip "Click to turn off Assembly Pose and show the component as built"$' 10
 wait-idle
 expect-no-log '^Posed Component1:1|^Drag of Component1:1|/Component1:1: on$|^Drag refused: '
 capture-model-number x '{"query":"components"}' occurrences.0.world.0.3

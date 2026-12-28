@@ -20,6 +20,11 @@ pub mod ffi {
         /// worker threads too): progress of the .f3d import that runs the
         /// recompute, for its watchdog (mitcad#82).
         fn progressed(self: &CancelCheck);
+        /// The operation has failed one way with `failure` (an error's
+        /// text, empty for none) and goes on with another: what it fails
+        /// with when it is given up at the kernel's time limit
+        /// (mitcad#7098).
+        fn failed_so_far(self: &CancelCheck, failure: &str);
     }
 
     unsafe extern "C++" {
@@ -47,6 +52,10 @@ impl CancelCheck {
         if let Some(progress) = &self.1 {
             progress.tick();
         }
+    }
+
+    fn failed_so_far(&self, failure: &str) {
+        self.0.note_failure(failure);
     }
 }
 

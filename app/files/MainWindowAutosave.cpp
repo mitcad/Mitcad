@@ -232,7 +232,7 @@ void MainWindow::holdRecoveryState() {
       m_sourceAutosave->holdState(source);
     } catch (const std::exception& e) {
       // Nothing may leave a slot; the next change tries again.
-      qWarning().noquote() << QStringLiteral("Recovery state not kept: %1").arg(errorText(e));
+      qWarning().noquote() << QStringLiteral("Recovery state not kept: %1").arg(logname::text(errorText(e)));
     }
   }
 }
@@ -284,6 +284,7 @@ void MainWindow::closeForSessionEnd(QCloseEvent* event) {
   m_cloud->windowClosing();
   m_remote->shutDown(false);
   m_live->shutDown();
+  letExportOnSaveGo(); // a save's exports are not waited for (mitcad#7241)
   event->accept();
   if (m_windowManager != nullptr) {
     m_windowManager->windowClosed(this);
@@ -411,7 +412,7 @@ bool MainWindow::restoreRecovered(RecoverableSession& session) {
         document->command(rustStr(compactJson(
             {{QStringLiteral("cmd"), QStringLiteral("keep_fields_not_read")}, {QStringLiteral("path"), path}})));
       } catch (const std::exception& e) {
-        qWarning().noquote() << QStringLiteral("Unknown fields not read: %1").arg(errorText(e));
+        qWarning().noquote() << QStringLiteral("Unknown fields not read: %1").arg(logname::text(errorText(e)));
       }
       const QByteArray links = compactJson({{QStringLiteral("cmd"), QStringLiteral("update_links")},
                                             {QStringLiteral("base"), QFileInfo(path).absolutePath()}});
@@ -435,7 +436,8 @@ bool MainWindow::restoreRecovered(RecoverableSession& session) {
   }
   if (!error.isEmpty()) {
     const QString message = tr("Could not recover %1:\n%2").arg(name, error);
-    qWarning().noquote() << QStringLiteral("Recovery of %1 failed: %2").arg(logname::design(name), error);
+    qWarning().noquote() << QStringLiteral("Recovery of %1 failed: %2")
+                                .arg(logname::design(name), logname::text(error));
     sheetWarning(this, tr("Recover Designs"), message);
     return false;
   }
@@ -446,11 +448,11 @@ bool MainWindow::restoreRecovered(RecoverableSession& session) {
   } else {
     m_recoveredDigest = session.baseDigest;
   }
-  m_autosave->recovered(session.baseDigest, session.session, std::move(session.lock));
+  m_autosave->recovered({session.baseDigest, session.baseSha256}, session.session, std::move(session.lock));
   m_autosave->saveSoon();
   updateWindowTitle();
   for (const QJsonValue& message : std::as_const(messages)) {
-    qInfo().noquote() << agentText(message.toString()); // the agents' detail (mitcad#3920)
+    qInfo().noquote() << logname::text(agentText(message.toString())); // the agents' detail (mitcad#3920)
   }
   qInfo().noquote() << QStringLiteral("Recovered %1 from autosave of %2")
                            .arg(logname::design(name), session.savedAt.toString(Qt::ISODate));
@@ -490,7 +492,7 @@ std::optional<bool> MainWindow::settleOwnFile(OverwriteConsent& consent, bool co
     const DiskLook look = lookAtDisk(m_filePath, recovered ? *m_recoveredDigest : m_autosave->baseDigest(),
                                      m_cloud->holds(m_filePath));
     if (consent.covers(look)) {
-      consent.goesOver(look);
+      consent.goesOver(look, m_autosave->baseSha256());
       return true;
     }
     const std::optional<bool> overwrite = askOverwrite(recovered, look.state == DiskState::Changed);

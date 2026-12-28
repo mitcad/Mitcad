@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
-use super::libraries::filter_parts_list;
+use super::libraries::{RowExtras, filter_parts_list};
 use super::prelude::*;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::order_list::{
@@ -54,8 +54,7 @@ pub(crate) struct OrderListQuery {
 }
 
 /// The `parts_list` query's answer without its welds: the list or the view
-/// asked for, its rows filtered; with `order` each row has its
-/// `order_parts`.
+/// asked for, its rows filtered, each with the `extras` asked for.
 pub(crate) fn parts_list_answer<K: Kernel>(
     doc: &Document<K>,
     properties: &[String],
@@ -63,14 +62,14 @@ pub(crate) fn parts_list_answer<K: Kernel>(
     kind: &[String],
     bom_structure: &[String],
     view: Option<&str>,
-    order: bool,
+    extras: RowExtras,
 ) -> Result<Value, ApiError> {
     let list = match view.map(str::trim) {
-        None | Some("") | Some("list") => doc.bom_list_with(properties, group_identical, order),
+        None | Some("") | Some("list") => doc.bom_list_with(properties, group_identical, extras),
         Some("structured") => {
-            doc.bom_view_with(properties, BomView::Structured, group_identical, order)
+            doc.bom_view_with(properties, BomView::Structured, group_identical, extras)
         }
-        Some("parts") => doc.bom_view_with(properties, BomView::Parts, group_identical, order),
+        Some("parts") => doc.bom_view_with(properties, BomView::Parts, group_identical, extras),
         Some(other) => {
             return Err(ApiError(format!(
                 "there is no view {other}; the views are list, structured and parts"
@@ -137,7 +136,10 @@ pub(crate) fn order_list_json<K: Kernel>(
         &query.kind,
         &query.bom_structure,
         query.view.as_deref(),
-        true,
+        RowExtras {
+            order: true,
+            ..RowExtras::default()
+        },
     )?;
     let rows = answer["rows"].as_array().cloned().unwrap_or_default();
     let request = OrderRequest {

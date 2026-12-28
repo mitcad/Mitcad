@@ -74,12 +74,15 @@ fn every_material_has_its_row_and_word() {
     // The shop's own carbide numbers in steel.
     assert_eq!(WorkMaterial::Steel1040.row().carbide.vc, 150.0);
     assert_eq!(WorkMaterial::Steel4140.row().carbide.vc, 130.0);
-    // HSS / HSS-Co drills: 30 soft steel, 23 4140, 10 stainless, 40 the rest.
+    // HSS / HSS-Co drills: 30 soft steel, 23 4140, 10 stainless, 8 titanium,
+    // 20 gray cast iron, 40 the rest.
     for m in WorkMaterial::ALL {
         let want = match m {
             WorkMaterial::Steel1040 => 30.0,
             WorkMaterial::Steel4140 => 23.0,
             WorkMaterial::Stainless304 | WorkMaterial::Stainless316 => 10.0,
+            WorkMaterial::Titanium6Al4V => 8.0,
+            WorkMaterial::CastIronGray => 20.0,
             _ => 40.0,
         };
         assert_eq!(m.row().hss_drill_vc, want, "{m:?}");
@@ -698,4 +701,99 @@ fn mist_and_no_coolant_slow_steel_only() {
     h.coolant = Coolant::Mist;
     let h_mist = calculate(&h).unwrap();
     assert!(near(h_mist.vc, h_flood.vc * 0.9, 1.5), "{h_mist:?}");
+}
+
+/// mitcad#7215: titanium and gray cast iron milled: their speeds and chips,
+/// titanium's stepover at 70 %, cast iron's whole, and the machine's caps
+/// said as for the others.
+#[test]
+fn titanium_and_cast_iron_mill_by_their_rows() {
+    let tool = end_mill(10.0, 4, 30.0);
+    let titanium = WorkMaterial::Titanium6Al4V;
+    let iron = WorkMaterial::CastIronGray;
+    // 40,000 / (pi x 10) = 1,273 rpm; 0.035 x 4 x 1,270 = 177.8 mm/min.
+    let slot = calculate(&ask(titanium, tool, haas(), CutKind::Slot)).unwrap();
+    assert_eq!((slot.spindle_rpm, slot.feed), (1_270.0, 177.0));
+    assert_eq!(slot.plunge_feed, 53.0);
+    // 120,000 / (pi x 10) = 3,819 rpm; 0.05 x 4 x 3,810 = 762 mm/min.
+    let slot = calculate(&ask(iron, tool, haas(), CutKind::Slot)).unwrap();
+    assert_eq!((slot.spindle_rpm, slot.feed), (3_810.0, 762.0));
+    // Tough: 70 % of the stepover. Cast iron is not.
+    let side = |m| calculate(&ask(m, tool, haas(), CutKind::SideCut)).unwrap();
+    assert_eq!(side(titanium).stepover, Some(1.4));
+    assert_eq!(side(iron).stepover, Some(2.0));
+    // HSS: 8 and 20 m/min.
+    let hss = CalcTool {
+        material: Some(CutterMaterial::Hss),
+        ..tool
+    };
+    let rpm = |m| {
+        calculate(&ask(m, hss, haas(), CutKind::Slot))
+            .unwrap()
+            .spindle_rpm
+    };
+    assert_eq!(rpm(titanium), 250.0);
+    assert_eq!(rpm(iron), 630.0);
+    // A router cannot turn a large mill so slowly: said, not hidden.
+    let wide = end_mill(12.0, 4, 30.0);
+    let r = calculate(&ask(titanium, wide, router(), CutKind::Slot)).unwrap();
+    assert_eq!(r.spindle_rpm, 6_000.0);
+    assert!(
+        r.notes[0].starts_with("6,000 rpm is the machine's slowest speed"),
+        "{:?}",
+        r.notes
+    );
+    // A small cast iron cutter meets the machine's top speed.
+    let small = end_mill(3.0, 2, 9.0);
+    let r = calculate(&ask(iron, small, haas(), CutKind::Slot)).unwrap();
+    assert_eq!(r.spindle_rpm, 10_000.0);
+    assert!(r.notes[0].starts_with("10,000 rpm is the machine's top speed"));
+}
+
+/// mitcad#7215: holes in titanium and gray cast iron: carbide and HSS
+/// drills, pecks, taps, and the refusals.
+#[test]
+fn titanium_and_cast_iron_drill_and_tap_by_their_rows() {
+    let drill = CalcTool {
+        kind: CalcToolKind::Drill,
+        diameter: 10.0,
+        flutes: 2,
+        flute_length: 40.0,
+        material: Some(CutterMaterial::Carbide),
+    };
+    let hole = |m, t| calculate(&ask(m, t, haas(), CutKind::Hole));
+    // Carbide at 70 % of the milling speed: 28 and 84 m/min.
+    let r = hole(WorkMaterial::Titanium6Al4V, drill).unwrap();
+    assert_eq!((r.spindle_rpm, r.feed), (890.0, 71.0));
+    assert_eq!(r.stepdown, Some(5.0));
+    let r = hole(WorkMaterial::CastIronGray, drill).unwrap();
+    assert_eq!((r.spindle_rpm, r.feed), (2_670.0, 534.0));
+    assert_eq!(r.stepdown, Some(10.0));
+    let hss = CalcTool {
+        material: Some(CutterMaterial::Hss),
+        ..drill
+    };
+    let r = hole(WorkMaterial::Titanium6Al4V, hss).unwrap();
+    assert_eq!((r.spindle_rpm, r.feed), (250.0, 15.0));
+    let r = hole(WorkMaterial::CastIronGray, hss).unwrap();
+    assert_eq!((r.spindle_rpm, r.feed), (630.0, 94.0));
+    // An M8 tap: 3 and 8 m/min, the feed its pitch times the speed.
+    let tap = CalcTool {
+        kind: CalcToolKind::Tap { pitch: 1.25 },
+        diameter: 8.0,
+        flutes: 3,
+        flute_length: 15.0,
+        material: Some(CutterMaterial::Hss),
+    };
+    let r = hole(WorkMaterial::Titanium6Al4V, tap).unwrap();
+    assert_eq!((r.spindle_rpm, r.feed), (110.0, 1.25 * 110.0));
+    let r = hole(WorkMaterial::CastIronGray, tap).unwrap();
+    assert_eq!((r.spindle_rpm, r.feed), (310.0, 1.25 * 310.0));
+    // Refused where the machine cannot turn a tap that slowly.
+    for m in [WorkMaterial::Titanium6Al4V, WorkMaterial::CastIronGray] {
+        let e = calculate(&ask(m, tap, router(), CutKind::Hole)).unwrap_err();
+        assert!(e.starts_with("This tap should run at "), "{e}");
+        let e = calculate(&ask(m, drill, haas(), CutKind::Slot)).unwrap_err();
+        assert!(e.starts_with("A drill, a tap or a reamer makes holes"));
+    }
 }

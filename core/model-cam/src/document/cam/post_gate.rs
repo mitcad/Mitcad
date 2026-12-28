@@ -5,7 +5,8 @@
 //! the program as posted: some operations start from what the earlier ones
 //! leave). Every problem Simulate finds holds the post: a rapid move into
 //! the stock, a cut into the part, the shank, holder or spindle into the
-//! stock, the tool into a fixture, a move past the machine's travel or
+//! stock, the tool into a fixture, a Deburr from below into the machine's
+//! table where its place is known, a move past the machine's travel or
 //! into a keep-out zone, a spindle speed or feed beyond the machine, a
 //! rapid that cuts when its operation runs on its own (LK0), and a rack
 //! changer's own moves into a fixture, a zone or the stock
@@ -65,6 +66,7 @@ impl<K: Kernel> CamPostGateOps<K> for Document<K> {
             setup: setup.clone(),
             resolution: gate.resolution,
             max_nodes: gate.max_nodes,
+            per_mm: None,
             tolerance: None,
             session: None,
             at: None,

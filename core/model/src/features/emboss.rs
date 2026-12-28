@@ -883,6 +883,7 @@ impl EmbossDef {
                 walls: None,
             },
             side2: None,
+            direction_by_offset: false,
         };
         ctx.kernel.extrude_feature(&spec).map_err(|e| e.to_string())
     }

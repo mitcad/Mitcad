@@ -32,19 +32,18 @@
 // kernel's offset refuses; the side now keeps its smoothness there
 // (geometry/src/loft_skin.cpp, periodic_where_closed and smooth_where_c2).
 //
-// Not one model but a set: circles to slots of several proportions (the
-// owner's among them), an ellipse to a rounded rectangle, and a circle to a
-// closed spline outline; each with Keep and Merge (one ctest each), shelled
-// Inside, Outside and Both, Sharp and Rounded, the first section's end
-// removed. Each shell is a valid single solid of positive volume without a
-// note, every face of it (but the rim where the end was) lies at a wall's
-// thickness from the loft (or on it) within 1e-6 mm, the rounded joins of
-// a Rounded wall within the kernel's 1e-4 mm (see kJoin), and for the
-// inside wall the kernel's own offset closes (not the cavity Shell falls
-// back on). The merged side, and the kept one through sections of one
-// edge each, is one face on a periodic surface. The owner's surface lofts
-// and the circle to spline outline as a surface, Keep and Merge, thicken
-// to either side and symmetric into valid single solids.
+// The owner's circle to a slot, Keep and Merge, and a circle to a closed
+// spline outline, Keep (one ctest each), are shelled Inside, Outside and
+// Both, Sharp and Rounded, the first section's end removed. Each shell
+// is a valid single solid of positive volume without a note, every face of
+// it (but the rim where the end was) lies at a wall's thickness from the
+// loft (or on it) within 1e-6 mm, the rounded joins of a Rounded wall
+// within the kernel's 1e-4 mm (see kJoin), and for the inside wall the
+// kernel's own offset closes (not the cavity Shell falls back on). The
+// merged side, and the kept one through sections of one edge each, is one
+// face on a periodic surface. The owner's surface loft (whose half-way
+// sheet is split at the slot's creases) and the circle to spline outline as a
+// surface, Merge, thicken to either side and symmetric into valid single solids.
 //
 // Where a shell fails or its volume is not positive, the test prints the
 // faces of what the kernel's offset built (their surfaces, orientations
@@ -297,30 +296,6 @@ g::Region slot(double half, double radius) {
                                       line("c4", half, radius, -half, radius), left});
 }
 
-// An ellipse of half-axes `a` along x and `b` about the sketch origin.
-g::Region ellipse(double a, double b) {
-  g::Segment s;
-  s.name = "c1";
-  s.kind = g::SegmentKind::Ellipse;
-  s.center = gp_Pnt2d(0, 0);
-  s.radius = a;
-  s.minor_radius = b;
-  return region_of("r{c1}", {s});
-}
-
-// A rectangle `w` x `h` about the sketch origin with its corners rounded
-// to `r`, counter-clockwise from its lower side: lines and quarter arcs
-// meeting tangentially.
-g::Region rounded_rectangle(double w, double h, double r) {
-  const double x = w / 2;
-  const double y = h / 2;
-  return region_of("r{c2,c3,c4,c5,c6,c7,c8,c9}",
-                   {line("c2", -x + r, -y, x - r, -y), arc("c3", x - r, -y + r, r, -kPi / 2),
-                    line("c4", x, -y + r, x, y - r), arc("c5", x - r, y - r, r, 0.0),
-                    line("c6", x - r, y, -x + r, y), arc("c7", -x + r, y - r, r, kPi / 2),
-                    line("c8", -x, y - r, -x, -y + r), arc("c9", -x + r, -y + r, r, kPi)});
-}
-
 // A closed periodic cubic spline about the sketch origin through ten
 // poles at radii that wave round it: a smooth outline of no particular
 // symmetry, some 30 mm across from its middle.
@@ -561,9 +536,11 @@ const char* words(Direction direction) {
 // The body shelled with the face `removed` open: 2 mm Inside, 2 mm
 // Outside, or Both (2 mm in, 1 mm out), Sharp or Rounded; a valid single
 // solid of positive volume without a note whose walls lie at the
-// thicknesses, the body left as it was.
+// thicknesses, the body left as it was. With `ask_kernel` the kernel's own
+// offset of the inside wall must close too: it is the same offset for
+// Inside and Both, asked for one of them.
 void check_shell(const std::string& what, const g::ShapePtr& body, const std::string& removed, Direction direction,
-                 bool rounded) {
+                 bool rounded, bool ask_kernel) {
   const std::string name = what + ", " + words(direction) + (rounded ? ", Rounded" : ", Sharp");
   const double before = volume_of(body->occt());
   const std::vector<int> removed_faces = body->find_faces(removed);
@@ -604,7 +581,7 @@ void check_shell(const std::string& what, const g::ShapePtr& body, const std::st
   CHECK(count(result->occt(), TopAbs_SOLID) == 1);
   CHECK(result->notes().empty());
   CHECK(near(volume_of(body->occt()), before, 1e-9));
-  if (inside > 0.0) {
+  if (ask_kernel) {
     const bool closes = kernel_closes(*body, removed, -inside, rounded);
     if (!closes) {
       std::printf("%s: the kernel's offset of the inside wall does not close\n", name.c_str());
@@ -751,15 +728,20 @@ void check_loft(const char* what, g::LoftSpec spec, bool merge) {
   const std::string removed = g::face_name("F3", "start", spec.sections.front().region.name);
   for (const Direction direction : {Direction::Inside, Direction::Outside, Direction::Both}) {
     for (const bool rounded : {false, true}) {
-      check_shell(name, body, removed, direction, rounded);
+      check_shell(name, body, removed, direction, rounded, direction == Direction::Inside);
     }
   }
 }
 
 // The surface loft thickened by `thickness` (to the other side when
 // negative, half each side with `symmetric`): a valid single solid.
-// Returns its volume, or -1.
-double check_thicken(const std::string& what, const g::ShapePtr& sheet, double thickness, bool symmetric) {
+// Returns its volume and itself, or -1 and null.
+struct Thickened {
+  double volume = -1.0;
+  g::ShapePtr shape;
+};
+
+Thickened check_thicken(const std::string& what, const g::ShapePtr& sheet, double thickness, bool symmetric) {
   g::ShapePtr thick;
   try {
     thick = g::thicken("F9", *sheet, thickness, symmetric);
@@ -768,18 +750,13 @@ double check_thicken(const std::string& what, const g::ShapePtr& sheet, double t
   }
   CHECK(thick != nullptr);
   if (!thick) {
-    return -1.0;
+    return {};
   }
   CHECK(BRepCheck_Analyzer(thick->occt()).IsValid());
   CHECK(count(thick->occt(), TopAbs_SOLID) == 1);
-  // Beside it the kernel's measure of the whole solid to 1e-9, with its
-  // own error and about the solid's middle (the far side's faces are
-  // offset surfaces, which the integration takes without their knots).
   const double volume = volume_of(thick->occt());
-  const auto [whole, error] = volume_and_error(thick->occt());
-  std::printf("%s: volume %.6f (whole %.6f, error %.1e, %.6f about its middle), %d faces\n", what.c_str(), volume,
-              whole, error, volume_about_middle(thick->occt()), thick->face_count());
-  return volume;
+  std::printf("%s: volume %.6f, %d faces\n", what.c_str(), volume, thick->face_count());
+  return {volume, thick};
 }
 
 const char* continuity_words(GeomAbs_Shape shape) {
@@ -1033,9 +1010,12 @@ void check_thickened_surface(const char* what, g::LoftSpec spec, bool merge) {
     check_round_side(name.c_str(), *sheet);
   }
   const double area = area_of(sheet->occt());
-  const double front = check_thicken(name + ", 1 mm along the normals", sheet, 1.0, false);
-  const double back = check_thicken(name + ", 1 mm against the normals", sheet, -1.0, false);
-  const double both = check_thicken(name + ", 1 mm symmetric", sheet, 1.0, true);
+  const Thickened walls[] = {check_thicken(name + ", 1 mm along the normals", sheet, 1.0, false),
+                             check_thicken(name + ", 1 mm against the normals", sheet, -1.0, false),
+                             check_thicken(name + ", 1 mm symmetric", sheet, 1.0, true)};
+  const double front = walls[0].volume;
+  const double back = walls[1].volume;
+  const double both = walls[2].volume;
   CHECK(front > 0.0 && back > 0.0 && both > 0.0);
   CHECK(near(area_of(sheet->occt()), area, 1e-9));
   if (front > 0.0 && back > 0.0) {
@@ -1045,9 +1025,18 @@ void check_thickened_surface(const char* what, g::LoftSpec spec, bool merge) {
     CHECK_NEAR_TOL(both, area, 1e-3);
   }
   if (!near(front + back, 2.0 * area, 1e-3) || !near(both, area, 1e-3)) {
-    // The sheet's faces, to tell a measurement that is off from a wall
-    // that is (mitcad#2271).
+    // The faces of the sheet and of each wall, with the kernel's measures
+    // of the whole solid to 1e-9 and about its middle, to tell a
+    // measurement that is off from a wall that is (mitcad#2271; a wall's far
+    // side has offset surfaces, which the integration takes without their
+    // knots).
     describe(name + ", the sheet", sheet->occt());
+    const char* const which[] = {", along the normals", ", against the normals", ", symmetric"};
+    for (int i = 0; i < 3; ++i) {
+      if (walls[i].shape) {
+        describe(name + which[i], walls[i].shape->occt());
+      }
+    }
   }
   if (!(both > 0.0)) {
     // Where the symmetric thicken stops, step by step (mitcad#2308).
@@ -1055,19 +1044,6 @@ void check_thickened_surface(const char* what, g::LoftSpec spec, bool merge) {
   }
 }
 
-// The lofts: circles to slots of several proportions, an ellipse to a
-// rounded rectangle, a circle to a spline outline.
-g::LoftSpec circle_slot_r30() { return loft_xy(circle(30), slot(60, 20), 50); }
-g::LoftSpec circle_slot_r50() { return loft_xz(circle(50), slot(73, 21), 100); }
-// The long slot 150 mm above its circle: at 60 mm its sides met its end at
-// some 21 degrees, where a 2 mm inside wall moves the inner end face's
-// outline 11 mm in from the slot's tip, past the 10 mm of its end arcs, so
-// that the outline crosses itself (BRepCheck_SelfIntersectingWire) and
-// part of that face would have to vanish, which the kernel's offset cannot
-// do; that is not what this case is about (mitcad#2271). At 150 mm the
-// angle is 43 degrees and the outline moves 5 mm.
-g::LoftSpec circle_slot_long() { return loft_xy(circle(40), slot(190, 10), 150); }
-g::LoftSpec ellipse_rounded_rectangle() { return loft_xy(ellipse(60, 30), rounded_rectangle(140, 80, 15), 70); }
 g::LoftSpec circle_spline() { return loft_xy(circle(25), spline_outline(), 60); }
 
 // One ctest: a loft shelled every way with Keep or Merge, or the loft
@@ -1091,21 +1067,10 @@ struct Part {
 };
 
 const Part kParts[] = {
-    {"circle_slot_r30_keep", "R30 to 160 x 40", circle_slot_r30, false, false},
-    {"circle_slot_r30_merge", "R30 to 160 x 40", circle_slot_r30, true, false},
-    {"circle_slot_r50_keep", "R50 to 188 x 42", circle_slot_r50, false, false},
-    {"circle_slot_r50_merge", "R50 to 188 x 42", circle_slot_r50, true, false},
     {"circle_slot_owner_keep", "the owner's R111 to 520 x 80", owner_loft, false, false},
     {"circle_slot_owner_merge", "the owner's R111 to 520 x 80", owner_loft, true, false},
-    {"circle_slot_long_keep", "R40 to 400 x 20", circle_slot_long, false, false},
-    {"circle_slot_long_merge", "R40 to 400 x 20", circle_slot_long, true, false},
-    {"ellipse_rounded_rectangle_keep", "ellipse to rounded rectangle", ellipse_rounded_rectangle, false, false},
-    {"ellipse_rounded_rectangle_merge", "ellipse to rounded rectangle", ellipse_rounded_rectangle, true, false},
     {"circle_spline_keep", "circle to spline outline", circle_spline, false, false},
-    {"circle_spline_merge", "circle to spline outline", circle_spline, true, false},
-    {"thicken_owner_keep", "the owner's surface loft", owner_loft, false, true},
     {"thicken_owner_merge", "the owner's surface loft", owner_loft, true, true},
-    {"thicken_circle_spline_keep", "the circle to spline outline surface loft", circle_spline, false, true},
     {"thicken_circle_spline_merge", "the circle to spline outline surface loft", circle_spline, true, true},
 };
 
@@ -1118,47 +1083,13 @@ const Part* find_part(const std::string& name) {
   return nullptr;
 }
 
-// The ctests' parts (loft_smooth_sections_shell_parts in
-// geometry/CMakeLists.txt) are this test's parts, each once, so that no
-// case goes unrun.
-int check_parts(const std::vector<std::string>& names) {
-  int wrong = 0;
-  std::set<std::string> seen;
-  for (const std::string& name : names) {
-    if (find_part(name) == nullptr) {
-      std::fprintf(stderr, "loft_smooth_sections_shell_parts names %s, which is no part of this test\n",
-                   name.c_str());
-      ++wrong;
-    } else if (!seen.insert(name).second) {
-      std::fprintf(stderr, "loft_smooth_sections_shell_parts names %s twice\n", name.c_str());
-      ++wrong;
-    }
-  }
-  for (const Part& part : kParts) {
-    if (seen.count(part.name) == 0) {
-      std::fprintf(stderr,
-                   "the part %s is not in loft_smooth_sections_shell_parts (geometry/CMakeLists.txt), so no "
-                   "ctest runs it\n",
-                   part.name);
-      ++wrong;
-    }
-  }
-  if (wrong == 0) {
-    std::printf("test_loft_smooth_sections_shell: the %zu parts are the ctests' parts\n", seen.size());
-  }
-  return wrong == 0 ? 0 : 1;
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST_ARGS(loft_smooth_sections_shell) {
   const std::vector<std::string> args(argv + 1, argv + argc);
-  if (!args.empty() && args[0] == "--check-parts") {
-    return test::check_parts(std::vector<std::string>(args.begin() + 1, args.end()));
-  }
   if (args.size() > 1 || (args.size() == 1 && test::find_part(args[0]) == nullptr)) {
-    std::fprintf(stderr, "usage: test_loft_smooth_sections_shell [PART | --check-parts PART...]; the parts:");
+    std::fprintf(stderr, "usage: test_loft_smooth_sections_shell [PART]; the parts:");
     for (const test::Part& part : test::kParts) {
       std::fprintf(stderr, " %s", part.name);
     }

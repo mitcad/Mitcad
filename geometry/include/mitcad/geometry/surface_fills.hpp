@@ -65,6 +65,10 @@ struct BoundaryCurve {
   // meet with their continuity (mitcad#4571); empty for none.
   const Shape* face_body = nullptr;
   std::string face;
+  // The plane that sketch curves of a network's outer curve or of a loop
+  // lie in and the surface leaves at right angles with G1 or G2
+  // (mitcad#6981), in place of `face` and of `plane`; none: not asked.
+  std::optional<gp_Pln> normal_to;
 };
 
 // A new surface body of one face "<feature>:boundary" filling the closed
@@ -90,7 +94,18 @@ struct BoundaryCurve {
 // misses and its gap in the detail, the guide and the farthest point
 // painted), and a guide that is not
 // sketch curves is refused.
+//
+// Sketch curves with `normal_to` and G1 or G2 lie in that plane and the
+// face leaves them at right angles to it (mitcad#6981), so that the face
+// and its mirror image in the plane join smoothly: tangent to the strip
+// swept from the curves along the plane's normal. The two continuities are
+// one here: a face square to a plane has the same curvature across it on
+// both sides of the mirror. Refused in words (placed_error): a curve more
+// than kFaceTolerance off its plane, and a face that does not leave the
+// plane at right angles (more than kSquareFill radians off half way along
+// a curve).
 inline constexpr double kGuideTolerance = 1.0e-2;
+inline constexpr double kSquareFill = 5.0e-2;
 ShapePtr boundary_fill(const std::string& feature, const std::vector<BoundaryCurve>& loop,
                        const std::vector<BoundaryCurve>& guides = {});
 
@@ -119,8 +134,23 @@ ShapePtr boundary_fill(const std::string& feature, const std::vector<BoundaryCur
 // within kFaceTolerance (the farthest point painted), a crossing curve the
 // correction would move off itself by more than the network's tolerance
 // (it does not leave the face as the continuity asks where it starts: the
-// corner painted), or a side left more than kTangentTolerance radians off
-// its face.
+// corner painted), a surface through the curves that cannot be made
+// polynomial within the network's tolerance (mitcad#7052), or a side left
+// more than kTangentTolerance radians off its face.
+//
+// An outer curve with `normal_to` leaves that plane, in which it lies, at
+// right angles instead (mitcad#6981): the same correction, with the slope
+// across the side brought onto the plane's normal (G1). The surface and its
+// mirror image in the plane then join tangent, and with the same curvature:
+// a surface square to a plane bends across it alike on both sides. With G2
+// the bending across also loses its part along the plane's normal, so that
+// the lines across the side run on into their images evenly, their second
+// derivative too; with crossing curves (`v`), which set the surface's pace
+// there, that part is theirs and stays. Refused in words (placed_error): a
+// curve more than kFaceTolerance off its plane, a crossing curve that does
+// not leave the plane at right angles, and a side left more than
+// kTangentTolerance radians off the plane's normal or on both sides of the
+// plane.
 inline constexpr double kFaceTolerance = 1.0e-2;
 inline constexpr double kTangentTolerance = 1.0e-3;
 ShapePtr boundary_network(const std::string& feature, const std::vector<BoundaryCurve>& u,

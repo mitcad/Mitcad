@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Buttons at the end of a command panel's title row (mitcad#564: Change
 // Parameters, which opens the parameter table while the panel stays open),
+// the feature's name field in that row (mitcad#6699),
 // and sections of a command's own under the result (mitcad#648,
 // mitcad#1010: Measure's actions and history), whose columns the panel's
 // rows may line up with (mitcad#5567: an options form).
@@ -33,19 +34,20 @@
 #include "Command.hpp"
 #include "CommandMessage.hpp"
 #include "Diagnostics.hpp"
+#include "FeatureNameField.hpp"
 #include "GlassCard.hpp"
 #include "TestSync.hpp"
 
 namespace mitcad {
 namespace {
 
-// Logs where a title row button is, in the main window's coordinates as the
-// panel's other places ("Panel Extrude parameters at x,y"), once it shows
-// and whenever it or what it is in moves, when that changed.
-class HeaderButtonPlace : public QObject {
+// Logs where a title row button or the name field is, in the main window's
+// coordinates as the panel's other places ("Panel Extrude parameters at
+// x,y"), once it shows and whenever it or what it is in moves, when that
+// changed.
+class HeaderPlace : public QObject {
 public:
-  HeaderButtonPlace(QToolButton* button, QString line)
-      : QObject(button), m_button(button), m_line(std::move(line)) {
+  HeaderPlace(QWidget* button, QString line) : QObject(button), m_button(button), m_line(std::move(line)) {
     button->installEventFilter(this);
   }
 
@@ -78,7 +80,7 @@ private:
     }
   }
 
-  QPointer<QToolButton> m_button;
+  QPointer<QWidget> m_button;
   QString m_line;
   QString m_logged;
   bool m_watching = false;
@@ -117,7 +119,31 @@ void CommandPanel::addHeaderStop(QToolButton* button, const QString& id) {
 void CommandPanel::addHeaderButton(QToolButton* button, const QString& id) {
   button->setObjectName(QStringLiteral("commandHeader_") + id);
   m_titleRow->addWidget(button);
-  new HeaderButtonPlace(button, QStringLiteral("Panel %1 %2").arg(m_def.name, id));
+  new HeaderPlace(button, QStringLiteral("Panel %1 %2").arg(m_def.name, id));
+}
+
+void CommandPanel::setFeatureName(const FeatureName& name) {
+  if (m_titleRow == nullptr || (m_nameField == nullptr && !name.shown)) {
+    return;
+  }
+  if (m_nameField == nullptr) {
+    m_nameField = new FeatureNameField(FeatureNameField::Keys::Panel, this);
+    m_nameField->setObjectName(QStringLiteral("commandFeatureName"));
+    connect(m_nameField, &FeatureNameField::nameTyped, this, [this](const QString& text) {
+      if (const auto call = CommandPresenter::actions().nameTyped) {
+        call(text);
+      }
+    });
+    m_nameField->installEventFilter(this); // Tab (stepFocus)
+    m_namePlace = new TitleRowField(this, m_titleRow, m_titleColumn, m_title, 1, m_nameField);
+    new HeaderPlace(m_nameField, QStringLiteral("Panel %1 name").arg(m_def.name));
+  }
+  m_nameField->showName(name);
+  m_namePlace->place();
+  if (const QString shown = name.shown ? name.name : QString(); !name.typed && shown != m_loggedName) {
+    m_loggedName = shown;
+    qDebug().noquote() << QStringLiteral("Panel %1 name: %2").arg(m_def.name, shown);
+  }
 }
 
 void CommandPanel::logTitleRow() const {
@@ -291,7 +317,8 @@ void CommandPanel::applyInputColumns() {
     }
     if (setCheckTextBeside(*m_form, *row->label, *row->field, *box, beside)) {
       row->labelBeside = beside;
-      if (!beside) {
+      // One that follows other inputs is the box's in both places (refreshRow).
+      if (!beside && !row->input->tooltipFor) {
         box->setToolTip(row->input->tooltip);
       }
       scheduleLogLayout();

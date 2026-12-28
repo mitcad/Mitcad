@@ -628,7 +628,7 @@ CommandDef replaceFaceCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Faces of one body to replace with the target"))
           .withHoverChain(SelectKind::Face, QStringLiteral("tangent_chain")),
       selectionInput(QStringLiteral("target"), QObject::tr("Target Faces"), kPlaneKinds | SelectKind::Body, 1, 1)
-          .withTooltip(QObject::tr("A plane, a face of another body (also curved) or a surface body"))
+          .withTooltip(QObject::tr("A plane, a flat or curved face of another body, or a surface body"))
           .withAccepts([&context](const SelectionItem& item) {
             return item.kind != SelectKind::Body || isSurfaceBody(item, context);
           }),
@@ -1002,7 +1002,7 @@ CommandDef splitBodyCommand(const CommandContext& context) {
   const auto choices = std::make_shared<PieceChoices>();
   InputDef pieces =
       withTool(textInput(kPieces, QObject::tr("Pieces"), QString())
-                   .withTooltip(QObject::tr("The pieces to keep, by number (1, 3): click their dots in the view"))
+                   .withTooltip(QObject::tr("The pieces to keep, by number, like 1, 3: click their dots in the view"))
                    .withVisible(keepsSelected)
                    .withToggles([choices](const CommandState& state, const CommandContext&,
                                           const QJsonObject& report) {
@@ -1014,7 +1014,7 @@ CommandDef splitBodyCommand(const CommandContext& context) {
   const InputDef keptPieces =
       onlySeparating(
           textInput(kKeptPieces, QObject::tr("Kept Pieces"), QString())
-              .withTooltip(QObject::tr("The pieces kept, by number (1, 3): click their dots in the view to keep or "
+              .withTooltip(QObject::tr("The pieces kept, by number, like 1, 3: click their dots in the view to keep or "
                                        "remove them"))
               .withToggles([choices](const CommandState& state, const CommandContext&, const QJsonObject& report) {
                 return pieceDots(state, report, choices->list, kKeptPieces);

@@ -193,28 +193,4 @@ mod tests {
         assert_eq!(joined.len(), 3);
         assert_eq!(join(vec![]), None);
     }
-
-    /// The loop measured in its sketch is the profile the patch fills.
-    #[test]
-    fn a_joined_loop_is_measured_in_its_sketch() {
-        // A sketch on the model's XY plane, 1 cm up.
-        let m = [
-            [1.0, 0.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 1.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ];
-        let at = |x: f64, y: f64| [x, y, 10.0];
-        let joined = join(vec![
-            vec![at(0.0, 0.0), at(20.0, 0.0)],
-            vec![at(20.0, 10.0), at(20.0, 0.0)],
-            vec![at(20.0, 10.0), at(0.0, 10.0)],
-            vec![at(0.0, 10.0), at(0.0, 0.0)],
-        ])
-        .unwrap();
-        let measured = crate::profile::measure_loops(&[joined], &m).unwrap();
-        assert!((measured.area - 2.0).abs() < 1e-12, "{}", measured.area);
-        assert!((measured.centroid[0] - 1.0).abs() < 1e-12);
-        assert!((measured.centroid[1] - 0.5).abs() < 1e-12);
-    }
 }

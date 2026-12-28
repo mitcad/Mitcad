@@ -7,6 +7,10 @@ use mitcad_model_api::ApiError;
 
 use crate::Document;
 
+pub fn in_place_target(holder: &Document, request: &str) -> Result<String, ApiError> {
+    mitcad_ffi_commands::in_place_target(&holder.0, request)
+}
+
 pub fn begin_edit_in_place(
     linked: &mut Document,
     holder: &Document,

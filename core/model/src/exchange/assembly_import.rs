@@ -14,12 +14,14 @@ use std::io::Read;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BaseInput, BodyKind, FileRead, ImportAssembly, ImportBody, ImportPart, Imported, ReadOptions,
-    check_unit, file_name, invalid,
+    BaseInput, BodyKind, FileAnnotations, FileRead, ImportAssembly, ImportBody, ImportPart,
+    Imported, ImportedAnnotations, ReadOptions, check_unit, file_name, invalid,
 };
 use crate::document::{Document, ModelError};
-use crate::ids::{ComponentUid, OccurrenceUid};
+use crate::features::OccurrencePath;
+use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::{Kernel, KernelError};
+use crate::step_annotations::AnnotatedFile;
 use crate::transform::Transform;
 
 /// How [`Document::import_file_structured`] brings a file's assembly in.
@@ -108,47 +110,86 @@ fn wrapper_name(path: &str) -> String {
 /// The entity of STEP files that places a part or an assembly in another.
 const ASSEMBLY_ENTITY: &[u8] = b"NEXT_ASSEMBLY_USAGE_OCCURRENCE";
 
+/// What says that a STEP file has 3D annotations as data (mitcad#7236): the
+/// entities of dimensions' values, datums and geometric tolerances
+/// (`FLATNESS_TOLERANCE(`), and the name of a note's words.
+const ANNOTATION_ENTITIES: [&[u8]; 4] = [
+    b"DIMENSIONAL_CHARACTERISTIC_REPRESENTATION",
+    b"DATUM_FEATURE",
+    b"_TOLERANCE(",
+    b"semantic text",
+];
+
+/// What a STEP file has that an import can be asked about
+/// ([`step_contents`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StepContents {
+    /// Its product structure places parts at least twice.
+    pub assembly: bool,
+    /// It has annotations as data (mitcad#7236).
+    pub annotations: bool,
+}
+
 /// Whether the file at `path` is a STEP file whose product structure
-/// places parts at least twice (two or more assembly usages), read as
-/// text without the kernel: what lets an application offer the choice of
-/// [`ImportStructure`] before the import. Other files: false.
-pub fn file_has_assembly(path: &str) -> Result<bool, ModelError> {
+/// places parts at least twice (two or more assembly usages), and whether
+/// it has annotations as data, read as text without the kernel: what lets
+/// an application offer the choice of [`ImportStructure`] and of the
+/// annotations before the import. Other files: neither.
+pub fn step_contents(path: &str) -> Result<StepContents, ModelError> {
+    let mut contents = StepContents::default();
     let step = std::path::Path::new(path)
         .extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("step") || e.eq_ignore_ascii_case("stp"));
     if !step {
-        return Ok(false);
+        return Ok(contents);
     }
     let mut file =
         std::fs::File::open(path).map_err(|e| invalid(format!("cannot read {path}: {e}")))?;
-    let keep = ASSEMBLY_ENTITY.len() - 1;
+    let longest = ANNOTATION_ENTITIES
+        .iter()
+        .map(|entity| entity.len())
+        .fold(ASSEMBLY_ENTITY.len(), usize::max);
     let mut buffer = vec![0u8; 1 << 20];
     // The end of the block before, so that a name across blocks is found.
     let mut filled = 0;
-    let mut found = 0;
+    let mut usages = 0;
     loop {
         let read = file
             .read(&mut buffer[filled..])
             .map_err(|e| invalid(format!("cannot read {path}: {e}")))?;
-        if read == 0 {
-            return Ok(false);
-        }
         let end = filled + read;
-        found += buffer[..end]
-            .windows(ASSEMBLY_ENTITY.len())
-            .filter(|w| *w == ASSEMBLY_ENTITY)
-            .count();
-        if found >= 2 {
-            return Ok(true);
-        }
-        if end > keep {
-            buffer.copy_within(end - keep..end, 0);
-            filled = keep;
+        // Every place a name starts at that lies whole in the block, or in
+        // what is left of the file; the others wait for the next block.
+        let starts = if read == 0 {
+            end
         } else {
-            filled = end;
+            end.saturating_sub(longest - 1)
+        };
+        for at in 0..starts {
+            // The names' first letters: most places start none.
+            if !matches!(buffer[at], b'N' | b'D' | b'_' | b's') {
+                continue;
+            }
+            let rest = &buffer[at..end];
+            usages += usize::from(rest.starts_with(ASSEMBLY_ENTITY));
+            contents.annotations = contents.annotations
+                || ANNOTATION_ENTITIES
+                    .iter()
+                    .any(|entity| rest.starts_with(entity));
         }
+        contents.assembly = usages >= 2;
+        if read == 0 || (contents.assembly && contents.annotations) {
+            return Ok(contents);
+        }
+        buffer.copy_within(starts..end, 0);
+        filled = end - starts;
     }
+}
+
+/// [`step_contents`]' `assembly`.
+pub fn file_has_assembly(path: &str) -> Result<bool, ModelError> {
+    step_contents(path).map(|contents| contents.assembly)
 }
 
 /// What placing the parts keeps track of.
@@ -218,8 +259,8 @@ impl<K: Kernel> Document<K> {
         name: Option<&str>,
         structure: ImportStructure,
     ) -> Result<ImportedFile, ModelError> {
-        self.import_file_in(path, options, name, structure, false)
-            .map(|(imported, _)| imported)
+        self.import_file_in(path, options, name, structure, false, false)
+            .map(|(imported, ..)| imported)
     }
 
     /// [`Document::import_file_structured`] wrapped in a new component
@@ -234,9 +275,67 @@ impl<K: Kernel> Document<K> {
         name: Option<&str>,
         structure: ImportStructure,
     ) -> Result<(ImportedFile, ImportWrapper), ModelError> {
-        let (imported, wrapper) = self.import_file_in(path, options, name, structure, true)?;
+        let (imported, wrapper, _) =
+            self.import_file_in(path, options, name, structure, true, false)?;
         let wrapper = wrapper.ok_or_else(|| invalid("the import made no component"))?;
         Ok((imported, wrapper))
+    }
+
+    /// [`Document::import_file_structured`], or with `wrap`
+    /// [`Document::import_file_wrapped`], with the 3D annotations that a
+    /// STEP AP242 file has as data (mitcad#7236): on the bodies imported,
+    /// not in the design yet. The API adds them, which measures what they
+    /// are about.
+    pub fn import_file_annotated(
+        &mut self,
+        path: &str,
+        options: &ReadOptions,
+        name: Option<&str>,
+        structure: ImportStructure,
+        wrap: bool,
+    ) -> Result<(ImportedFile, Option<ImportWrapper>, ImportedAnnotations), ModelError> {
+        self.import_file_in(path, options, name, structure, wrap, true)
+    }
+
+    /// Where a part's annotations go in the design: the bodies its base
+    /// feature made of the file's (`kept` of them, the others were
+    /// empty), and the occurrence that places them first.
+    fn annotation_host(
+        &self,
+        feature: FeatureUid,
+        kept: &[bool],
+    ) -> (Vec<Option<BodyUid>>, Option<OccurrencePath>) {
+        let mut next = 0;
+        let bodies: Vec<Option<BodyUid>> = kept
+            .iter()
+            .map(|kept| {
+                kept.then(|| {
+                    next += 1;
+                    BodyUid::new(feature, next - 1)
+                })
+            })
+            .collect();
+        let occurrence = bodies
+            .iter()
+            .flatten()
+            .next()
+            .and_then(|body| self.body_component(*body))
+            .filter(|component| *component != ComponentUid::ROOT)
+            .and_then(|component| self.assembly().paths_to(component).into_iter().next())
+            .map(OccurrencePath);
+        (bodies, occurrence)
+    }
+
+    /// Whether each body has geometry, as the import keeps them.
+    fn bodies_kept(&self, bodies: &[ImportBody<K::Shape>]) -> Vec<bool> {
+        bodies
+            .iter()
+            .map(|body| {
+                self.kernel()
+                    .body_kind(&body.shape)
+                    .is_ok_and(|kind| kind != BodyKind::Empty)
+            })
+            .collect()
     }
 
     /// Whether `import_file` wraps the file at `path` in a new component
@@ -282,7 +381,9 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The import of [`Document::import_file_structured`], with `wrap` in
-    /// a new component ([`Document::import_file_wrapped`]).
+    /// a new component ([`Document::import_file_wrapped`]), with
+    /// `annotated` the file's annotations
+    /// ([`Document::import_file_annotated`]).
     fn import_file_in(
         &mut self,
         path: &str,
@@ -290,53 +391,94 @@ impl<K: Kernel> Document<K> {
         name: Option<&str>,
         structure: ImportStructure,
         wrap: bool,
-    ) -> Result<(ImportedFile, Option<ImportWrapper>), ModelError> {
+        annotated: bool,
+    ) -> Result<(ImportedFile, Option<ImportWrapper>, ImportedAnnotations), ModelError> {
         check_unit(options)?;
+        let bare = |(imported, wrapper)| (imported, wrapper, ImportedAnnotations::default());
         // glTF files (mitcad#1826): read by the model, their node trees as
         // components whatever `structure` says (their unit is the metre).
         if super::gltf_import::is_gltf_path(path) {
-            return self.import_gltf(path, name, wrap);
+            return self.import_gltf(path, name, wrap).map(bare);
         }
         // .serp files (mitcad#1870): read by the model, their blocks as
         // components whatever `structure` says.
         if super::serp_import::is_serp_path(path) {
-            return self.import_serp(path, name, wrap);
+            return self.import_serp(path, name, wrap).map(bare);
         }
         // 3MF files (mitcad#2156): read by the model, a part placed more
         // than once as a component whatever `structure` says (their unit is
         // the file's).
         if super::threemf_import::is_3mf_path(path) {
-            return self.import_3mf(path, name, wrap);
+            return self.import_3mf(path, name, wrap).map(bare);
         }
         let keep = structure == ImportStructure::Components;
         // Stopped inside by the command's monitor (mitcad#2032): a STEP
         // file's transfer stops once the memory guard or the user cancels.
-        let read =
-            self.read_stoppable(
-                |kernel| match kernel.read_file_structure(path, options, keep) {
-                    Err(KernelError::Unsupported(_)) => {
-                        kernel.read_file(path, options).map(FileRead::Bodies)
-                    }
-                    read => read,
-                },
-            )?;
+        let AnnotatedFile {
+            read,
+            annotations,
+            pictures_only,
+            left_out,
+        } = self.read_stoppable(|kernel| {
+            let read = if annotated {
+                kernel.read_annotated_file(path, options, keep)
+            } else {
+                kernel
+                    .read_file_structure(path, options, keep)
+                    .map(AnnotatedFile::bare)
+            };
+            match read {
+                Err(KernelError::Unsupported(_)) => kernel
+                    .read_file(path, options)
+                    .map(FileRead::Bodies)
+                    .map(AnnotatedFile::bare),
+                read => read,
+            }
+        })?;
+        let annotations = FileAnnotations {
+            annotations,
+            pictures_only,
+            left_out,
+        };
         match read {
-            FileRead::Bodies(bodies) => self
-                .import_read_bodies(path, bodies, name, wrap)
-                .map(|(imported, wrapper)| (ImportedFile::Base(imported), wrapper)),
-            FileRead::Assembly(assembly) => self.import_assembly(path, assembly, wrap),
+            FileRead::Bodies(bodies) => {
+                let kept = self.bodies_kept(&bodies);
+                let (imported, wrapper) = self.import_read_bodies(path, bodies, name, wrap)?;
+                let host = self.annotation_host(imported.feature.uid, &kept);
+                let annotations = self.imported_annotations(annotations, &[host]);
+                Ok((ImportedFile::Base(imported), wrapper, annotations))
+            }
+            FileRead::Assembly(assembly) => {
+                let kept: Vec<Vec<bool>> = assembly
+                    .parts
+                    .iter()
+                    .map(|part| self.bodies_kept(&part.bodies))
+                    .collect();
+                let (imported, wrapper, made_parts) = self.import_assembly(path, assembly, wrap)?;
+                let mut hosts = vec![(Vec::new(), None); kept.len()];
+                if let ImportedFile::Components { components, .. } = &imported {
+                    for (component, part) in components.iter().zip(made_parts) {
+                        if let Some(feature) = &component.feature {
+                            hosts[part] = self.annotation_host(feature.feature.uid, &kept[part]);
+                        }
+                    }
+                }
+                let annotations = self.imported_annotations(annotations, &hosts);
+                Ok((imported, wrapper, annotations))
+            }
         }
     }
 
     /// The parts of a file's assembly as components (see
     /// [`Document::import_file_structured`]), with `wrap` placed in a new
     /// component named after the file; nothing stays of a failed import.
+    /// Also each component's part.
     fn import_assembly(
         &mut self,
         path: &str,
         assembly: ImportAssembly<K::Shape>,
         wrap: bool,
-    ) -> Result<(ImportedFile, Option<ImportWrapper>), ModelError> {
+    ) -> Result<(ImportedFile, Option<ImportWrapper>, Vec<usize>), ModelError> {
         let ImportAssembly { mut parts, roots } = assembly;
         let count = parts.len();
         let mut warnings = Vec::new();
@@ -411,6 +553,7 @@ impl<K: Kernel> Document<K> {
                 loose: None,
             },
             wrapper,
+            placing.made_parts,
         ))
     }
 

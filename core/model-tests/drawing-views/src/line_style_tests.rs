@@ -401,6 +401,7 @@ fn an_occurrences_choice_ranks_below_its_bodys_and_a_deeper_ones() {
         pattern: PenPattern::Phantom,
         shown: true,
         color: None,
+        plain: false,
     };
     let body: BodyUid = "F2.b0".parse().unwrap();
     let path: Vec<OccurrenceUid> = ["O1", "O3"].iter().map(|o| o.parse().unwrap()).collect();
@@ -536,6 +537,7 @@ fn the_exports_draw_the_chosen_lines_with_their_line_types_and_weights() {
         .count();
     assert!(on_phantom >= pens_at(&doc, 20.0, 0.0, 40.0).len());
     assert!(on_phantom > 0);
+    mitcad_model::testing::remove_temp(&dir);
 }
 
 #[test]
@@ -614,6 +616,7 @@ fn dxf_lines_at(
         json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
     );
     let text = std::fs::read_to_string(&path).unwrap();
+    mitcad_model::testing::remove_temp(&dir);
     let pairs = dxf_pairs(&text);
     let number = |e: &[(i32, String)], code: i32| -> f64 {
         field(e, code)
@@ -817,6 +820,7 @@ fn a_red_line_is_red_on_the_sheet_and_in_the_exports() {
         .filter(|e| field(e, 8) == Some("VIEW_LINES_RED_VISIBLE"))
         .count();
     assert!(on_red > 0);
+    mitcad_model::testing::remove_temp(&dir);
 }
 
 fn sheet_groups(doc: &Document<MockKernel>) -> Vec<Value> {

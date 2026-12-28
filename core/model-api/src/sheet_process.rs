@@ -42,13 +42,15 @@ pub(super) struct AddFlatPackCommand {
     finger_width: Option<Value>,
     #[serde(default)]
     clearance: Option<Value>,
-    /// The cut sheet's size, mm (the cut sheet's defaults when left out).
+    /// The cut sheet's size, lengths (the cut sheet's defaults when left
+    /// out).
     #[serde(default)]
-    width: Option<f64>,
+    width: Option<Value>,
     #[serde(default)]
-    height: Option<f64>,
+    height: Option<Value>,
+    /// The cut sheet's own kerf; From Rules when left out (mitcad#7222).
     #[serde(default)]
-    kerf: Option<f64>,
+    kerf: Option<Value>,
 }
 
 /// `add_standard_box`: a style and its options, mm.
@@ -627,7 +629,7 @@ fn flat_pack_steps<K: Kernel>(
     let mut sheet = json!({"cmd": "add_cut_sheet", "bodies": bodies, "nest": true});
     for (key, value) in [("width", c.width), ("height", c.height), ("kerf", c.kerf)] {
         if let Some(v) = value {
-            sheet[key] = json!(v);
+            sheet[key] = v;
         }
     }
     let cut = doc.run_command(sheet)?;
@@ -1668,6 +1670,14 @@ mod tests {
             (hi[0] - 1446.1).abs() < 1e-9 && lo[0] == 0.0,
             "{lo:?} {hi:?}"
         );
+        // 200 high: the band 204, the blank to 204 + 8.8 + 196 = 408.8.
+        let mut high = s;
+        high.height = 200.0;
+        let (lo, hi) = bounds(&blank(BoxStyle::Fefco0203, &high).unwrap().outline);
+        assert!(lo[0].abs() < 1e-9, "{lo:?}");
+        assert!((lo[1] + 204.8).abs() < 1e-9, "{lo:?}");
+        assert!((hi[0] - 1446.1).abs() < 1e-9, "{hi:?}");
+        assert!((hi[1] - 408.8).abs() < 1e-9, "{hi:?}");
         // A short box: the short panels' flaps half the length less the
         // thickness deep, so that they do not overlap.
         let short = blank(BoxStyle::Fefco0203, &sizes()).unwrap();
@@ -1713,6 +1723,18 @@ mod tests {
         // x2 = 206 + 400 - 1 + 5 = 610, x3 = 814, x4 = 1213.6.
         assert!((below(210.0, 606.0) + 200.4).abs() < 1e-9);
         assert!((below(818.0, 1210.0) + 204.8).abs() < 1e-9);
+        // The glue flap to 1213.6 + 32.5 = 1246.1; 300 long, the long
+        // panels 100 shorter each, to 1046.1. The band 154 high with the
+        // long panels' flaps, 204.8 out at each end.
+        for (length, far) in [(400.0, 1246.1), (300.0, 1046.1)] {
+            let mut sized = sizes();
+            sized.length = length;
+            let (lo, hi) = bounds(&blank(BoxStyle::Fefco0206, &sized).unwrap().outline);
+            assert!(lo[0].abs() < 1e-9, "{length}: {lo:?}");
+            assert!((lo[1] + 204.8).abs() < 1e-9, "{length}: {lo:?}");
+            assert!((hi[0] - far).abs() < 1e-9, "{length}: {hi:?}");
+            assert!((hi[1] - 358.8).abs() < 1e-9, "{length}: {hi:?}");
+        }
     }
 
     #[test]

@@ -33,6 +33,12 @@ pub mod datum;
 // What the kernel works out for drawings: projected views and round holes
 // (mitcad#471).
 pub mod drawing_view;
+// Which leg of an aligned section shows a point, and what lies beyond a
+// section's depth (mitcad#6983).
+mod section_depth;
+// What each leg of a section's cutting line shows, and where the view draws
+// it (mitcad#6999).
+pub mod section_legs;
 // The data of data exchange the kernel reads and writes.
 pub mod exchange;
 // Deterministic result versions (P7d).
@@ -106,3 +112,15 @@ pub mod ratio;
 // Solids given face by face with the edges their faces share: a board
 // folded along a curved line (mitcad#6787).
 pub mod exact_body;
+// What a design shows in groups that no view can show together: a few parts
+// placed absurdly far from the rest (mitcad#7093).
+pub mod far_groups;
+// What the kernel interface reads from the geometry kernel's texts.
+#[cfg(test)]
+mod kernel_tests;
+// The 3D annotations of STEP AP242 files (mitcad#7236).
+pub mod step_annotations;
+// The numbers of a tolerance stack, and ISO 2768-1 general tolerances
+// (mitcad#7237).
+pub mod iso2768;
+pub mod tolerance_stack;

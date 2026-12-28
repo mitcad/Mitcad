@@ -3,7 +3,7 @@
 # tools/ui-project-storage-test.sh against mitcad-cli's stand-in service:
 # Local and Git while MitCad Cloud is off, MitCad Cloud too once it is on, in
 # New Project and Project Settings, and the storage change Local -> MitCad
-# Cloud moving the project.
+# Cloud asking for the move.
 add_test(NAME app.ui-windows-project-storage
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-project-storage-test.ps1"

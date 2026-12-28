@@ -34,6 +34,13 @@ wait-idle
 mark
 command solid.fillet
 wait-log '^Pick places:' 30
+# The cards over the view may cover the arc's first place (mitcad#5991):
+# the view fitted into the room Fillet's cards leave, its places logged
+# again clear of them.
+mark
+command view.fit
+wait-log '^Fit: ' 30
+wait-log '^Pick places:' 30
 key Escape
 wait-idle
 wheel-logged '^Pick edge F1[.]b0/E[{]F1:bottom[|]F2:fillet[(]' 12

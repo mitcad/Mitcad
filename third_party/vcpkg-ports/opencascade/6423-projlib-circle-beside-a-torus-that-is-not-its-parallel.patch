@@ -1,0 +1,897 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ProjLib: the p-curve on a torus of a circle parallel to its plane but about
+another axis; BOPAlgo_RemoveFeatures: a tube grown to half a turn from the
+kept face it is tangent to, and its seam away from the gap (mitcad#6423).
+
+ProjLib_Torus takes every circle parallel to the torus's plane for one of its
+parallels. Port patch 6275 left it so, as the removal of a rounded wedge's
+strips ran past 100 s with these circles projected point by point. One edge
+of that removal is such a circle: 0.017 mm of the bottom's outline (radius
+110.01) beside the corner's rounding, a torus of radii 0.01 and 9.99.
+
+The projection:
+- ProjLib_ProjectedCurve compares the line along U with the circle too, and
+  gives it up where it lies farther from the circle than the torus does, at
+  any of nine points, by more than the tolerance and 1e-4 mm (1e3 times
+  Precision::Confusion(), the widest tolerance BOPTools_AlgoTools2D asks of a
+  projection). It is a comparison point by point as the line is off along the
+  torus, where the torus's own distance says nothing.
+- ProjLib_Torus takes the V of a parallel from its height and its radius.
+  asin(height / r) alone was 1e-3 mm off at the top of the tube for a height
+  1e-7 off, where a rounding meets the plane beside it; the comparison would
+  have given up such lines.
+  An arc's circle up to 1e-4 mm beside the torus's axis has a radius that is
+  off too: a rounding's contact, taken as the circle through three of its
+  points, got a line 2.4e-5 mm off its end. Its line is moved to the middle of
+  the arc's own U and V (ParallelOnArc).
+- ProjLib_ComputeApprox projects a curve that goes round a spindle torus's
+  axis without meeting it on one of the two sheets, which lie no more than
+  twice the major radius apart: the nearer one changed along an arc 0.017 mm
+  beside the torus, and its p-curve jumped half a turn (up to 14 mm off).
+- Function_D1 there takes a torus's derivatives at the curve's own point, not
+  at the torus's under it. 0.017 mm beside a torus those were 0.2 % off, and
+  the approximation, which fits points and tangents, gave 1000 pieces and 7002
+  poles; now 6 to 8 poles. (Cylinders, cones and spheres have the same
+  derivatives still.)
+
+The removal: with the right p-curve it was refused, or did not end. The wrong
+one had given that edge a tolerance of 13 mm, which joined two edges 0.005 mm
+apart, and thanks to that alone the far side of a tube was thrown out.
+- SidesToGrow: the faces beside the gap are grown by the size of what is
+  removed, tubes so all the way round. The far side of a tube was among the
+  pieces that fill the gap, tangent to the right ones: the solid was rebuilt
+  with it or not at all, and an intersection line of 95568 points along the
+  edge two such pieces share got 14821 vertices, whose sorting did not end in
+  ten minutes. A tube (a cylinder, a torus's section) with a kept face running
+  on tangentially at one side and the gap along the other is now grown at the
+  gap only, to half a turn from the kept face: there it is as far from that
+  face as it gets. Tubes half a turn wide, or that the gap meets at a slant,
+  are grown as before.
+- BRepLib::ExtendFace takes that widest range (theUMaxRange, theVMaxRange).
+  A face taken a period up (port patch 5266) gets a surface of its own where it
+  does not close: the original edges have their p-curves on the first one, a
+  period away, and the grown face was lost in the rebuild.
+- The seam of a face grown all the way round goes opposite the face also where
+  the face starts at the seam and the gap is there. The wedge's two corners
+  differed in that alone: the rounding's frame starts where the rounding does,
+  at the gap in one corner and away from it in the mirrored one. Not where the
+  face goes on in another kept one on the same surface (a sphere cut in two by
+  its seam): with the seams of the two in different places, a dent got the
+  wrong part of its sphere (OCCT's boolean/removefeatures/B7).
+
+The wedge's largest tolerances: edges 0.046 mm before, 2e-6 mm now, vertices
+0.068 and 1e-4 mm (the body's own), in seconds instead of a minute.
+
+Rebased on port patch 6436: the sides of a part of a shared extension are
+asked of SidesToGrow with the half turns too; those faces are on other than
+elementary surfaces, so no tube is among them.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6423.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+index 2fc6179..9ac1101 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -45,7 +45,9 @@
+ #include <BRepTools.hxx>
+ #include <BRepTools_ReShape.hxx>
+ #include <Geom_BSplineSurface.hxx>
++#include <Geom_CylindricalSurface.hxx>
+ #include <Geom_Surface.hxx>
++#include <Geom_ToroidalSurface.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
+ #include <Geom2d_Curve.hxx>
+ #include <TopoDS_Iterator.hxx>
+@@ -55,7 +57,11 @@
+ #include <GC_MakeArcOfCircle.hxx>
+ #include <ShapeFix_Edge.hxx>
+ #include <BRepBuilderAPI_MakeEdge.hxx>
++#include <gp_Cone.hxx>
++#include <gp_Cylinder.hxx>
+ #include <gp_Lin.hxx>
++#include <gp_Sphere.hxx>
++#include <gp_Torus.hxx>
+ 
+ #include <Precision.hxx>
+ 
+@@ -192,15 +198,28 @@ static void FindSolid(const TopoDS_Shape&
+ //          rounding of a pocket across a torus between a plate and a boss's
+ //          foot) is grown round as before, else the gap's faces miss it and
+ //          the removal deletes it.
++//          Round a tube (a cylinder, a torus's section), where only one of
++//          the two sides is such a side and the gap is along the other, the
++//          first is not grown and the other to half a turn from the first
++//          at most (<theHalfTurn>, by direction, mitcad#6423): there the
++//          tube is as far from the kept face as it gets, and past it comes
++//          back to that face from behind. Grown all the way round, the
++//          rounding of a wedge's bottom had its far side among the pieces
++//          that fill the gap: tangent to the right ones along their edges,
++//          they let the solid be rebuilt with the wrong faces or not at all,
++//          and on a torus that crosses its axis they were pieces of the
++//          other sheet. A face half a turn wide already is grown as before.
+ //=======================================================================
+ static void SidesToGrow(const TopoDS_Face&                                            theF,
+                         const NCollection_IndexedDataMap<TopoDS_Shape,
+                                                          NCollection_List<TopoDS_Shape>,
+                                                          TopTools_ShapeMapHasher>&    theEFMap,
+                         const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theRemoved,
+-                        bool                                                          theGrow[4])
++                        bool                                                          theGrow[4],
++                        bool                                                          theHalfTurn[2])
+ {
+   theGrow[0] = theGrow[1] = theGrow[2] = theGrow[3] = true;
++  theHalfTurn[0] = theHalfTurn[1] = false;
+   TopLoc_Location                  aLoc;
+   const occ::handle<Geom_Surface>& aS = BRep_Tool::Surface(theF, aLoc);
+   if (aS.IsNull())
+@@ -219,6 +238,10 @@ static void SidesToGrow(const TopoDS_Face&
+   // Whether a removed face meets the face elsewhere than at its ends across
+   // the u (0) and v (1) directions
+   bool aGapAcross[2] = {false, false};
++  // Whether a removed face meets the face along each side, and whether one
++  // meets it off its sides
++  bool aGapAlong[4] = {false, false, false, false};
++  bool isGapSlant   = false;
+   for (TopExp_Explorer anExp(theF, TopAbs_EDGE); anExp.More(); anExp.Next())
+   {
+     const TopoDS_Edge& aE = TopoDS::Edge(anExp.Current());
+@@ -262,6 +285,14 @@ static void SidesToGrow(const TopoDS_Face&
+             const bool isAtEnd = aSide < 4 && aSide / 2 != d;
+             aGapAcross[d]      = aGapAcross[d] || !isAtEnd;
+           }
++          if (aSide < 4)
++          {
++            aGapAlong[aSide] = true;
++          }
++          else
++          {
++            isGapSlant = true;
++          }
+           break;
+         }
+       }
+@@ -294,6 +325,10 @@ static void SidesToGrow(const TopoDS_Face&
+     }
+     aKept[aSide] = isTangent;
+   }
++  // The direction round a tube: U on a cylinder, V on a torus
++  const int  aTubeDir      = aS->IsKind(STANDARD_TYPE(Geom_CylindricalSurface)) ? 0
++                             : aS->IsKind(STANDARD_TYPE(Geom_ToroidalSurface))  ? 1
++                                                                                : -1;
+   const bool isPeriodic[4] = {aS->IsUPeriodic(), aS->IsUPeriodic(), aS->IsVPeriodic(), aS->IsVPeriodic()};
+   for (int i = 0; i < 4; ++i)
+   {
+@@ -304,6 +339,12 @@ static void SidesToGrow(const TopoDS_Face&
+     {
+       theGrow[i] = false;
+     }
++    else if (aHas[i] && aKept[i] && aGapAlong[anOther] && !isGapSlant
++             && i / 2 == aTubeDir && (i < 2 ? aUMax - aUMin : aVMax - aVMin) < M_PI - 1.e-6)
++    {
++      theGrow[i]         = false;
++      theHalfTurn[i / 2] = true;
++    }
+   }
+ }
+ 
+@@ -375,6 +416,85 @@ static void StartsOnTheGap(const TopoDS_Face&
+   }
+ }
+ 
++//=======================================================================
++// function : IsSameElementary
++// purpose  : Whether two faces lie on one sphere, cylinder, cone or torus
++//=======================================================================
++static bool IsSameElementary(const BRepAdaptor_Surface& theS1, const BRepAdaptor_Surface& theS2)
++{
++  if (theS1.GetType() != theS2.GetType())
++  {
++    return false;
++  }
++  constexpr double aTol     = Precision::Confusion();
++  constexpr double anAngTol = Precision::Angular();
++  switch (theS1.GetType())
++  {
++    case GeomAbs_Sphere: {
++      const gp_Sphere aS1 = theS1.Sphere(), aS2 = theS2.Sphere();
++      return std::abs(aS1.Radius() - aS2.Radius()) <= aTol
++             && aS1.Location().Distance(aS2.Location()) <= aTol;
++    }
++    case GeomAbs_Cylinder: {
++      const gp_Cylinder aC1 = theS1.Cylinder(), aC2 = theS2.Cylinder();
++      return std::abs(aC1.Radius() - aC2.Radius()) <= aTol
++             && aC1.Axis().IsParallel(aC2.Axis(), anAngTol)
++             && gp_Lin(aC1.Axis()).Distance(aC2.Location()) <= aTol;
++    }
++    case GeomAbs_Cone: {
++      const gp_Cone aC1 = theS1.Cone(), aC2 = theS2.Cone();
++      return std::abs(std::abs(aC1.SemiAngle()) - std::abs(aC2.SemiAngle())) <= anAngTol
++             && aC1.Apex().Distance(aC2.Apex()) <= aTol
++             && aC1.Axis().IsParallel(aC2.Axis(), anAngTol);
++    }
++    case GeomAbs_Torus: {
++      const gp_Torus aT1 = theS1.Torus(), aT2 = theS2.Torus();
++      return std::abs(aT1.MajorRadius() - aT2.MajorRadius()) <= aTol
++             && std::abs(aT1.MinorRadius() - aT2.MinorRadius()) <= aTol
++             && aT1.Location().Distance(aT2.Location()) <= aTol
++             && aT1.Axis().IsParallel(aT2.Axis(), anAngTol);
++    }
++    default:
++      return false;
++  }
++}
++
++//=======================================================================
++// function : GoesOnInAnother
++// purpose  : Whether a face goes on across one of its edges in another kept
++//            face on the same surface, as a sphere cut in two by its seam
++//            does. Both are grown on that surface, and their seams stay in
++//            one place: with the seam of one of them turned (mitcad#6423),
++//            a dent in a plate had the outer part of its sphere kept
++//            (OCCT's boolean/removefeatures/B7).
++//=======================================================================
++static bool GoesOnInAnother(
++  const TopoDS_Face&                                            theF,
++  const NCollection_IndexedDataMap<TopoDS_Shape,
++                                   NCollection_List<TopoDS_Shape>,
++                                   TopTools_ShapeMapHasher>&    theEFMap,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theRemoved)
++{
++  const BRepAdaptor_Surface aS(theF, false);
++  for (TopExp_Explorer anExp(theF, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    const NCollection_List<TopoDS_Shape>* pLF = theEFMap.Seek(anExp.Current());
++    if (pLF == nullptr)
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator itLF(*pLF); itLF.More(); itLF.Next())
++    {
++      if (!itLF.Value().IsSame(theF) && !theRemoved.Contains(itLF.Value())
++          && IsSameElementary(aS, BRepAdaptor_Surface(TopoDS::Face(itLF.Value()), false)))
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
+ namespace
+ {
+ //=======================================================================
+@@ -1012,8 +1132,10 @@ private: //! @name Private methods performing the operation
+         // how the gap is closed.
+         if (myTakePartsOfShared)
+         {
+-          bool aGrow[4];
+-          SidesToGrow(aF, *myEFMap, myFeatureFacesMap, aGrow);
++          // (Shared extensions are of other than elementary surfaces: no
++          // tubes, so no half turn to hold to)
++          bool aGrow[4], aHalfTurn[2];
++          SidesToGrow(aF, *myEFMap, myFeatureFacesMap, aGrow, aHalfTurn);
+           aFExt              = PartOfExtension(TopoDS::Face(*aShared), aF, anExtLength, aGrow);
+           myHasPartsOfShared = myHasPartsOfShared || !aFExt.IsNull();
+         }
+@@ -1026,8 +1148,8 @@ private: //! @name Private methods performing the operation
+       }
+       else
+       {
+-        bool aGrow[4];
+-        SidesToGrow(aF, *myEFMap, myFeatureFacesMap, aGrow);
++        bool aGrow[4], aHalfTurn[2];
++        SidesToGrow(aF, *myEFMap, myFeatureFacesMap, aGrow, aHalfTurn);
+         bool aPastBound[2];
+         StartsOnTheGap(aF, *myEFMap, myFeatureFacesMap, aPastBound);
+         BRepLib::ExtendFace(aF,
+@@ -1038,7 +1160,10 @@ private: //! @name Private methods performing the operation
+                             aGrow[3],
+                             aFExt,
+                             aPastBound[0],
+-                            aPastBound[1]);
++                            aPastBound[1],
++                            aHalfTurn[0] ? M_PI : 0.0,
++                            aHalfTurn[1] ? M_PI : 0.0,
++                            !GoesOnInAnother(aF, *myEFMap, myFeatureFacesMap));
+       }
+       theFaceExtFaceMap.Add(aF, aFExt);
+       myHistory->AddModified(aF, aFExt);
+@@ -1473,8 +1598,9 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+         continue;
+       }
+       TopoDS_Face aFExt;
+-      bool aGrow[4];
+-      SidesToGrow(TopoDS::Face(itN.Key()), anEFMap, aMAllFeatures, aGrow);
++      // (Faces on other than elementary surfaces only: no tubes)
++      bool aGrow[4], aHalfTurn[2];
++      SidesToGrow(TopoDS::Face(itN.Key()), anEFMap, aMAllFeatures, aGrow, aHalfTurn);
+       BRepLib::ExtendFace(TopoDS::Face(itN.Key()),
+                           aLength.Find(itN.Key()),
+                           aGrow[0],
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+index e7d9db9..95ae90f 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+@@ -3133,7 +3133,10 @@ void BRepLib::ExtendFace(const TopoDS_Face& theF,
+                          const bool         theExtVMax,
+                          TopoDS_Face&       theFExtended,
+                          const bool         theUMinPastBound,
+-                         const bool         theVMinPastBound)
++                         const bool         theVMinPastBound,
++                         const double       theUMaxRange,
++                         const double       theVMaxRange,
++                         const bool         theToTurnSeam)
+ {
+   // Get face bounds
+   BRepAdaptor_Surface aBAS(theF);
+@@ -3182,6 +3185,9 @@ void BRepLib::ExtendFace(const TopoDS_Face& theF,
+     // The face's own bounds, in the first period
+     const double aFaceUMin = aFUMin, aFaceUMax = aFUMax, aFaceVMin = aFVMin, aFaceVMax = aFVMax;
+ 
++    // Whether the face's range is taken a period up below, in U and in V
++    bool isUpInU = false, isUpInV = false;
++
+     // Enlarge the face
+     double anURes = 0., aVRes = 0.;
+     if (theExtUMin || theExtUMax)
+@@ -3208,6 +3214,7 @@ void BRepLib::ExtendFace(const TopoDS_Face& theF,
+     {
+       if (theUMinPastBound && isUPeriodic && aFUMin - anURes < aSUMin)
+       {
++        isUpInU = true;
+         aFUMin += anUPeriod;
+         aFUMax += anUPeriod;
+         aFUMin = std::max(aFUMax - anUPeriod, aFUMin - anURes);
+@@ -3225,6 +3232,7 @@ void BRepLib::ExtendFace(const TopoDS_Face& theF,
+     {
+       if (theVMinPastBound && isVPeriodic && aFVMin - aVRes < aSVMin)
+       {
++        isUpInV = true;
+         aFVMin += aVPeriod;
+         aFVMax += aVPeriod;
+         aFVMin = std::max(aFVMax - aVPeriod, aFVMin - aVRes);
+@@ -3239,6 +3247,31 @@ void BRepLib::ExtendFace(const TopoDS_Face& theF,
+       aFVMax = std::min(isVPeriodic ? aFVMin + aVPeriod : aSVMax, aFVMax + aVRes);
+     }
+ 
++    // Grown on one side only, the face reaches as far from its other side as
++    // the caller asks for at most (mitcad#6423)
++    if (isUPeriodic && theUMaxRange > aFaceUMax - aFaceUMin && theExtUMin != theExtUMax)
++    {
++      if (theExtUMin)
++      {
++        aFUMin = std::max(aFUMin, aFUMax - theUMaxRange);
++      }
++      else
++      {
++        aFUMax = std::min(aFUMax, aFUMin + theUMaxRange);
++      }
++    }
++    if (isVPeriodic && theVMaxRange > aFaceVMax - aFaceVMin && theExtVMin != theExtVMax)
++    {
++      if (theExtVMin)
++      {
++        aFVMin = std::max(aFVMin, aFVMax - theVMaxRange);
++      }
++      else
++      {
++        aFVMax = std::min(aFVMax, aFVMin + theVMaxRange);
++      }
++    }
++
+     // Check if the periodic surface should become closed.
+     // In this case, use the basis surface with basis bounds.
+     constexpr double anEps = Precision::PConfusion();
+@@ -3250,7 +3283,12 @@ void BRepLib::ExtendFace(const TopoDS_Face& theF,
+       // into pieces that cannot share that edge. The seam is put opposite
+       // the middle of the face instead: on a copy of the surface turned
+       // about its axis, which leaves its points where they are.
+-      if (aFaceUMax > aSUMin + anUPeriod + anEps)
++      // Likewise where the face was grown on across the bound it starts at
++      // or a little above (<theUMinPastBound>): the seam parted what the
++      // face was grown by from the face itself. Of a symmetric wedge's two
++      // corners the one whose rounding starts at the gap was filled so, and
++      // its mirror image, whose rounding ends there, was not (mitcad#6423).
++      if (aFaceUMax > aSUMin + anUPeriod + anEps || (isUpInU && theToTurnSeam))
+       {
+         occ::handle<Geom_ElementarySurface> anElem = occ::down_cast<Geom_ElementarySurface>(aSurf);
+         if (!anElem.IsNull())
+@@ -3275,16 +3313,23 @@ void BRepLib::ExtendFace(const TopoDS_Face& theF,
+           }
+         }
+       }
+-      aFUMin = aSUMin;
+-      aFUMax = aSUMax;
++      aFUMin  = aSUMin;
++      aFUMax  = aSUMax;
++      isUpInU = false;
+     }
+     if (isVPeriodic && std::abs(aFVMax - aFVMin - aVPeriod) < anEps)
+     {
+-      aFVMin = aSVMin;
+-      aFVMax = aSVMax;
++      aFVMin  = aSVMin;
++      aFVMax  = aSVMax;
++      isUpInV = false;
+     }
+ 
+-    aS = aSurf;
++    // A face a period up from the original one gets a surface of its own:
++    // the original edges have p-curves on the first one, a period away from
++    // the grown face, and a boolean that finds a p-curve there takes it as it
++    // is; the grown face's outline did not close then, and the face was lost
++    // (mitcad#6423).
++    aS = (isUpInU || isUpInV) ? occ::down_cast<Geom_Surface>(aSurf->Copy()) : aSurf;
+   }
+   else
+   {
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.hxx b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.hxx
+index 31e7d5f..4bb6ee2 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.hxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.hxx
+@@ -322,6 +322,12 @@ public:
+   //!            first U bound where it would reach it (by no more than makes
+   //!            it whole round); otherwise its growth below stops at that bound
+   //! @param[in] theVMinPastBound  The same in V
++  //! <theUMaxRange> and <theVMaxRange>, where not 0, are the widest range of
++  //! the grown face in a periodic direction in which it is grown on one side
++  //! only, counted from its other side.
++  //! @param[in] theToTurnSeam  Whether the seam of a face that comes whole
++  //!            round in U goes opposite the face also where it was taken a
++  //!            period up for <theUMinPastBound>
+   Standard_EXPORT static void ExtendFace(const TopoDS_Face& theF,
+                                          const double       theExtVal,
+                                          const bool         theExtUMin,
+@@ -330,7 +336,10 @@ public:
+                                          const bool         theExtVMax,
+                                          TopoDS_Face&       theFExtended,
+                                          const bool         theUMinPastBound = false,
+-                                         const bool         theVMinPastBound = false);
++                                         const bool         theVMinPastBound = false,
++                                         const double       theUMaxRange     = 0.0,
++                                         const double       theVMaxRange     = 0.0,
++                                         const bool         theToTurnSeam    = false);
+ };
+ 
+ #endif // _BRepLib_HeaderFile
+diff --git a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx
+index 5f822ea..0964f32 100644
+--- a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx
++++ b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx
+@@ -100,6 +100,86 @@ static inline bool IsEqual(double Check, double With, double Toler)
+ 
+ //=================================================================================================
+ 
++//=======================================================================
++// function : TorusSheet
++// purpose  : The side of the axis on which a curve beside a spindle torus
++//            (one that crosses its axis) lies on it (mitcad#6423): 0 where
++//            the tube's circle is the one of the point's own half plane, 1
++//            where it is the opposite one, -1 where each point takes the
++//            nearer of the two, as ElSLib does.
++//            The two sheets lie no more than twice the major radius apart.
++//            A curve as far from the torus is nearer now to one and now to
++//            the other, and its p-curve jumped half a turn between them: an
++//            arc 0.017 mm beside a torus of radii 0.01 and 9.99 got one up to
++//            14 mm off. A curve that goes round the axis without meeting it
++//            stays on one sheet, the one it lies closer to as a whole. One
++//            that crosses the axis goes from one sheet to the other there.
++//=======================================================================
++static int TorusSheet(const occ::handle<Adaptor3d_Curve>&   theCurve,
++                      const occ::handle<Adaptor3d_Surface>& theSurface)
++{
++  if (theSurface->GetType() != GeomAbs_Torus)
++  {
++    return -1;
++  }
++  const gp_Torus aTorus = theSurface->Torus();
++  if (aTorus.MajorRadius() >= aTorus.MinorRadius())
++  {
++    return -1;
++  }
++  const gp_Ax3& aPos        = aTorus.Position();
++  constexpr int aNbSegments = 32;
++  const double  aFirst      = theCurve->FirstParameter();
++  const double  aStep       = (theCurve->LastParameter() - aFirst) / aNbSegments;
++  double        aDist[2]    = {0., 0.};
++  gp_XY         aPrev;
++  for (int i = 0; i <= aNbSegments; ++i)
++  {
++    const gp_Vec aOP(aPos.Location(), theCurve->Value(aFirst + i * aStep));
++    const gp_XY  aDir(aOP.Dot(aPos.XDirection()), aOP.Dot(aPos.YDirection()));
++    // The axis met, or a quarter of a turn or more round it in one step
++    if (aDir.Modulus() <= Precision::Confusion() || (i > 0 && aDir.Dot(aPrev) <= 0.))
++    {
++      return -1;
++    }
++    aPrev           = aDir;
++    const double aZ = aOP.Dot(aPos.Direction());
++    for (int k = 0; k < 2; ++k)
++    {
++      const double anOut = (k == 0 ? aDir.Modulus() : -aDir.Modulus()) - aTorus.MajorRadius();
++      aDist[k] = std::max(aDist[k], std::abs(std::hypot(anOut, aZ) - aTorus.MinorRadius()));
++    }
++  }
++  return aDist[1] < aDist[0] ? 1 : 0;
++}
++
++//=======================================================================
++// function : TorusParameters
++// purpose  : The parameters on a torus of a point beside it, on the given
++//            sheet of a spindle torus (TorusSheet)
++//=======================================================================
++static void TorusParameters(const gp_Torus& theTorus,
++                            const gp_Pnt&   theP,
++                            const int       theSheet,
++                            double&         theU,
++                            double&         theV)
++{
++  if (theSheet < 0)
++  {
++    ElSLib::Parameters(theTorus, theP, theU, theV);
++    return;
++  }
++  const gp_Ax3& aPos  = theTorus.Position();
++  const gp_Vec  aOP(aPos.Location(), theP);
++  const double  aX    = aOP.Dot(aPos.XDirection());
++  const double  aY    = aOP.Dot(aPos.YDirection());
++  const double  anOut = theSheet == 0 ? std::hypot(aX, aY) : -std::hypot(aX, aY);
++  theU                = std::atan2(aY, aX) + (theSheet == 0 ? 0. : M_PI);
++  theV                = std::atan2(aOP.Dot(aPos.Direction()), anOut - theTorus.MajorRadius());
++  theU                = ElCLib::InPeriod(theU, 0., 2. * M_PI);
++  theV                = ElCLib::InPeriod(theV, 0., 2. * M_PI);
++}
++
+ static gp_Pnt2d Function_Value(const double                          U,
+                                const occ::handle<Adaptor3d_Curve>&   myCurve,
+                                const occ::handle<Adaptor3d_Surface>& mySurface,
+@@ -108,7 +188,8 @@ static gp_Pnt2d Function_Value(const double                          U,
+                                const double                          V1,
+                                const double                          V2,
+                                const bool                            UCouture,
+-                               const bool                            VCouture)
++                               const bool                            VCouture,
++                               const int                             theSheet)
+ {
+   double S = 0., T = 0.;
+ 
+@@ -159,7 +240,7 @@ static gp_Pnt2d Function_Value(const double                          U,
+     }
+     case GeomAbs_Torus: {
+       gp_Torus Torus = mySurface->Torus();
+-      ElSLib::Parameters(Torus, P3d, S, T);
++      TorusParameters(Torus, P3d, theSheet, S, T);
+       // On the axis of a torus that crosses it (a spindle torus) U is not
+       // defined: ElSLib gives the direction of a rounding error, as at a
+       // cone's apex above (mitcad#6275: an arc ending on the axis got a U a
+@@ -232,12 +313,13 @@ static bool Function_D1(const double                          U,
+                         const double                          V1,
+                         const double                          V2,
+                         const bool                            UCouture,
+-                        const bool                            VCouture)
++                        const bool                            VCouture,
++                        const int                             theSheet)
+ {
+   gp_Pnt P3d;
+   double dU, dV;
+ 
+-  P = Function_Value(U, myCurve, mySurface, U1, U2, V1, V2, UCouture, VCouture);
++  P = Function_Value(U, myCurve, mySurface, U1, U2, V1, V2, UCouture, VCouture, theSheet);
+ 
+   GeomAbs_SurfaceType Type = mySurface->GetType();
+ 
+@@ -246,8 +328,7 @@ static bool Function_D1(const double                          U,
+     case GeomAbs_Plane:
+     case GeomAbs_Cone:
+     case GeomAbs_Cylinder:
+-    case GeomAbs_Sphere:
+-    case GeomAbs_Torus: {
++    case GeomAbs_Sphere: {
+       gp_Vec D1U, D1V;
+       gp_Vec T;
+       myCurve->D1(U, P3d, T);
+@@ -269,6 +350,35 @@ static bool Function_D1(const double                          U,
+     }
+     break;
+ 
++    case GeomAbs_Torus: {
++      // The derivatives of the parameters at the curve's own point, not at
++      // the torus's under it as above: 0.017 mm beside a torus those were
++      // 0.2 % off, the approximation could not follow the points and these
++      // tangents together, and an arc got a p-curve of 1000 pieces, with
++      // 7002 poles (mitcad#6423).
++      const gp_Torus aTorus = mySurface->Torus();
++      const gp_Ax3&  aPos   = aTorus.Position();
++      gp_Vec         T;
++      myCurve->D1(U, P3d, T);
++      const gp_Vec aOP(aPos.Location(), P3d);
++      const gp_Vec aOut = std::cos(P.X()) * gp_Vec(aPos.XDirection())
++                          + std::sin(P.X()) * gp_Vec(aPos.YDirection());
++      const gp_Vec anAlong = std::cos(P.X()) * gp_Vec(aPos.YDirection())
++                             - std::sin(P.X()) * gp_Vec(aPos.XDirection());
++      const double aRho = aOP.Dot(aOut); // negative on the opposite sheet
++      const double aW   = aRho - aTorus.MajorRadius();
++      const double aZ   = aOP.Dot(aPos.Direction());
++      const double aSqV = aW * aW + aZ * aZ;
++      if (aRho * aRho < Epsilon(1.) || aSqV < Epsilon(1.))
++      {
++        return false;
++      }
++      dU = T.Dot(anAlong) / aRho;
++      dV = (aW * T.Dot(aPos.Direction()) - aZ * T.Dot(aOut)) / aSqV;
++      D  = gp_Vec2d(dU, dV);
++    }
++    break;
++
+     default:
+       return false;
+   }
+@@ -308,7 +418,8 @@ static void Function_SetUVBounds(double&                               myU1,
+                                  bool&                                 UCouture,
+                                  bool&                                 VCouture,
+                                  const occ::handle<Adaptor3d_Curve>&   myCurve,
+-                                 const occ::handle<Adaptor3d_Surface>& mySurface)
++                                 const occ::handle<Adaptor3d_Surface>& mySurface,
++                                 const int                             theSheet)
+ {
+   double W1, W2, W;
+   gp_Pnt P1, P2, P;
+@@ -932,7 +1043,7 @@ static void Function_SetUVBounds(double&                               myU1,
+     case GeomAbs_Torus: {
+       gp_Torus TR = mySurface->Torus();
+       double   U1, V1, U, V, dU, dV;
+-      ElSLib::Parameters(TR, P1, U1, V1);
++      TorusParameters(TR, P1, theSheet, U1, V1);
+       double R      = TR.MinorRadius();
+       double DeltaU = 0., DeltaV = 0., Step;
+       double eps = M_PI, dmaxU = 0., dmaxV = 0.;
+@@ -945,7 +1056,7 @@ static void Function_SetUVBounds(double&                               myU1,
+       for (double par = W1 + Step; par <= plim; par += Step)
+       {
+         P = myCurve->Value(par);
+-        ElSLib::Parameters(TR, P, U, V);
++        TorusParameters(TR, P, theSheet, U, V);
+         U += DeltaU;
+         V += DeltaV;
+         dU = U - U1;
+@@ -1075,6 +1186,7 @@ class ProjLib_Function : public AppCont_Function
+ public:
+   double myU1, myU2, myV1, myV2;
+   bool   UCouture, VCouture;
++  int    mySheet; //!< The sheet of a spindle torus the curve lies on (TorusSheet)
+ 
+   ProjLib_Function(const occ::handle<Adaptor3d_Curve>& C, const occ::handle<Adaptor3d_Surface>& S)
+       : myCurve(C),
+@@ -1084,11 +1196,12 @@ public:
+         myV1(0.0),
+         myV2(0.0),
+         UCouture(false),
+-        VCouture(false)
++        VCouture(false),
++        mySheet(TorusSheet(C, S))
+   {
+     myNbPnt   = 0;
+     myNbPnt2d = 1;
+-    Function_SetUVBounds(myU1, myU2, myV1, myV2, UCouture, VCouture, myCurve, mySurface);
++    Function_SetUVBounds(myU1, myU2, myV1, myV2, UCouture, VCouture, myCurve, mySurface, mySheet);
+     myIsPeriodic[0] = mySurface->IsUPeriodic();
+     myIsPeriodic[1] = mySurface->IsVPeriodic();
+ 
+@@ -1126,13 +1239,13 @@ public:
+              NCollection_Array1<gp_Pnt>& /*thePnt*/) const override
+   {
+     thePnt2d(1) =
+-      Function_Value(theT, myCurve, mySurface, myU1, myU2, myV1, myV2, UCouture, VCouture);
++      Function_Value(theT, myCurve, mySurface, myU1, myU2, myV1, myV2, UCouture, VCouture, mySheet);
+     return true;
+   }
+ 
+   gp_Pnt2d Value(const double theT) const
+   {
+-    return Function_Value(theT, myCurve, mySurface, myU1, myU2, myV1, myV2, UCouture, VCouture);
++    return Function_Value(theT, myCurve, mySurface, myU1, myU2, myV1, myV2, UCouture, VCouture, mySheet);
+   }
+ 
+   bool D1(const double                  theT,
+@@ -1151,7 +1264,8 @@ public:
+                             myV1,
+                             myV2,
+                             UCouture,
+-                            VCouture);
++                            VCouture,
++                            mySheet);
+     theVec2d(1)   = aVec2d;
+     return isOk;
+   }
+diff --git a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ProjectedCurve.cxx b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ProjectedCurve.cxx
+index 6209f42..9332e36 100644
+--- a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ProjectedCurve.cxx
++++ b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ProjectedCurve.cxx
+@@ -269,10 +269,74 @@ static void Project(ProjLib_Projector& P, occ::handle<Adaptor3d_Curve>& C)
+   }
+ }
+ 
++namespace
++{
++//=======================================================================
++// class   : ParallelOnArc
++// purpose : The line along U that ProjLib_Torus made of a circle whose axis
++//           lies a little beside the torus's, moved to the middle of the
++//           arc's own parameters (mitcad#6423). That line has the circle's
++//           radius for its points' distance from the axis. An arc taken as a
++//           circle through three of its points, up to some 1.e-6 off a
++//           parallel each, has its axis and its radius a few times that off
++//           (a quarter of the contact of a rounding of 1 at 9.17 from the
++//           axis: the line 2.4e-5 mm off the arc's end, where the torus is
++//           less than 1.e-5 off). Circles farther than 1.e-4 from the
++//           torus's axis stay as they are: IsLineOfCircle tells those apart
++//           that no line follows.
++//=======================================================================
++class ParallelOnArc : public ProjLib_Projector
++{
++public:
++  ParallelOnArc(const gp_Lin2d&        theLine,
++                const Adaptor3d_Curve& theCurve,
++                const gp_Torus&        theTorus)
++  {
++    myType = GeomAbs_Line;
++    myLin  = theLine;
++    isDone = true;
++
++    const gp_Ax3& aPos = theTorus.Position();
++    const gp_Vec  aZDir(aPos.Direction());
++    const gp_Vec  aOC(aPos.Location(), theCurve.Circle().Location());
++    const double  aBeside = aOC.Crossed(aZDir).Magnitude();
++    if (std::abs(theLine.Direction().X()) < 0.5 || aBeside <= Precision::Confusion()
++        || aBeside > 1.e3 * Precision::Confusion())
++    {
++      return;
++    }
++    constexpr int aNbSegments = 8;
++    const double  aFirst      = theCurve.FirstParameter();
++    const double  aStep       = (theCurve.LastParameter() - aFirst) / aNbSegments;
++    double        aMin[2]     = {0., 0.};
++    double        aMax[2]     = {0., 0.};
++    for (int i = 0; i <= aNbSegments; ++i)
++    {
++      const double   aT   = aFirst + i * aStep;
++      const gp_Vec   aOP(aPos.Location(), theCurve.Value(aT));
++      const double   aX   = aOP.Dot(gp_Vec(aPos.XDirection()));
++      const double   aY   = aOP.Dot(gp_Vec(aPos.YDirection()));
++      const gp_Pnt2d aP2d = ElCLib::Value(aT, theLine);
++      const double   aOff[2] = {
++        std::remainder(std::atan2(aY, aX) - aP2d.X(), 2. * M_PI),
++        std::remainder(std::atan2(aOP.Dot(aZDir), std::hypot(aX, aY) - theTorus.MajorRadius()) - aP2d.Y(),
++                       2. * M_PI)};
++      for (int k = 0; k < 2; ++k)
++      {
++        aMin[k] = i == 0 ? aOff[k] : std::min(aMin[k], aOff[k]);
++        aMax[k] = i == 0 ? aOff[k] : std::max(aMax[k], aOff[k]);
++      }
++    }
++    myLin.Translate(gp_Vec2d(0.5 * (aMin[0] + aMax[0]), 0.5 * (aMin[1] + aMax[1])));
++  }
++};
++} // namespace
++
+ //=======================================================================
+ // function : IsLineOfCircle
+-// purpose  : Whether the line along V that ProjLib_Torus made of a circle
+-//            follows it (mitcad#6275). ProjLib_Torus takes every circle that
++// purpose  : Whether the line that ProjLib_Torus made of a circle follows it
++//            (mitcad#6275, along U mitcad#6423).
++//            ProjLib_Torus takes every circle that
+ //            is not parallel to the torus's plane for one of its tube's
+ //            circles, and measures V from the direction in which the circle's
+ //            centre lies from the torus's. For a circle that is none of them,
+@@ -282,6 +346,12 @@ static void Project(ProjLib_Projector& P, occ::handle<Adaptor3d_Curve>& C)
+ //            of a turn off along the tube (14 mm).
+ //            The line does not follow the circle where it lies more than ten
+ //            times as far from it, over the curve's range, as the torus.
++//            A circle parallel to the torus's plane is taken for a parallel
++//            whatever axis it turns about. The line along U is off by the
++//            distance of the axes then, and mostly along the torus, so it is
++//            compared with the torus's own distance point by point: it may
++//            lie farther by the tolerance, or by 1.e-4, the widest one that
++//            BOPTools_AlgoTools2D asks of a projection.
+ //=======================================================================
+ static bool IsLineOfCircle(const gp_Lin2d&        theLine,
+                            const Adaptor3d_Curve& theCurve,
+@@ -291,16 +361,23 @@ static bool IsLineOfCircle(const gp_Lin2d&        theLine,
+   constexpr int aNbSegments = 8;
+   const double  aFirst      = theCurve.FirstParameter();
+   const double  aStep       = (theCurve.LastParameter() - aFirst) / aNbSegments;
+-  double        aSqLine = 0., aSqTorus = 0.;
++  double        aSqLine = 0., aSqTorus = 0., anExcess = 0.;
+   for (int i = 0; i <= aNbSegments; ++i)
+   {
+     const double   aT   = aFirst + i * aStep;
+     const gp_Pnt   aP   = theCurve.Value(aT);
+     const gp_Pnt2d aP2d = ElCLib::Value(aT, theLine);
+-    aSqLine = std::max(aSqLine, aP.SquareDistance(ElSLib::Value(aP2d.X(), aP2d.Y(), theTorus)));
++    const double   aSqL = aP.SquareDistance(ElSLib::Value(aP2d.X(), aP2d.Y(), theTorus));
+     double aU, aV;
+     ElSLib::Parameters(theTorus, aP, aU, aV);
+-    aSqTorus = std::max(aSqTorus, aP.SquareDistance(ElSLib::Value(aU, aV, theTorus)));
++    const double aSqT = aP.SquareDistance(ElSLib::Value(aU, aV, theTorus));
++    aSqLine           = std::max(aSqLine, aSqL);
++    aSqTorus          = std::max(aSqTorus, aSqT);
++    anExcess          = std::max(anExcess, std::sqrt(aSqL) - std::sqrt(aSqT));
++  }
++  if (std::abs(theLine.Direction().X()) > 0.5)
++  {
++    return anExcess <= std::max(theTolerance, 1.e3 * Precision::Confusion());
+   }
+   return std::sqrt(aSqLine) <= 10. * std::max(std::sqrt(aSqTorus), theTolerance);
+ }
+@@ -483,16 +560,16 @@ void ProjLib_ProjectedCurve::Perform(const occ::handle<Adaptor3d_Curve>& C)
+     case GeomAbs_Torus: {
+       ProjLib_Torus P(mySurface->Torus());
+       Project(P, myCurve);
+-      // (A line along V: the circle taken for one of the tube's)
+-      if (P.IsDone() && CType == GeomAbs_Circle && std::abs(P.Line().Direction().Y()) > 0.5
+-          && !IsLineOfCircle(P.Line(), *myCurve, mySurface->Torus(), myTolerance))
+-      {
+-        // The circle is no isoline of the torus: projected point by point below
+-        myResult = ProjLib_Projector();
+-      }
+-      else
++      myResult = P;
++      if (P.IsDone() && CType == GeomAbs_Circle)
+       {
+-        myResult = P;
++        // (The circle taken for one of the tube's, or for a parallel)
++        myResult = ParallelOnArc(P.Line(), *myCurve, mySurface->Torus());
++        if (!IsLineOfCircle(myResult.Line(), *myCurve, mySurface->Torus(), myTolerance))
++        {
++          // The circle is no isoline of the torus: projected point by point below
++          myResult = ProjLib_Projector();
++        }
+       }
+     }
+     break;
+diff --git a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_Torus.cxx b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_Torus.cxx
+index 675de5d..1b5b09d 100644
+--- a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_Torus.cxx
++++ b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_Torus.cxx
+@@ -99,29 +99,14 @@ void ProjLib_Torus::Project(const gp_Circ& C)
+     // Iso V
+     gp_Pnt2d P1 = EvalPnt2d(Xc, myTorus); // evaluate U1
+     gp_Pnt2d P2 = EvalPnt2d(Yc, myTorus); // evaluate U2
+-    double   Z  = OC.Dot(myTorus.Position().Direction());
+-    Z /= myTorus.MinorRadius();
+-
+-    double V;
+-
+-    if (Z > 1.)
+-    {
+-      V = M_PI / 2.; // simple protection
+-    } // against calculation errors
+-    else if (Z < -1.)
+-    {                // it happens that Z is slightly
+-      V = -M_PI / 2; // greater than 1.
+-    }
+-    else
+-    {
+-      V = std::asin(Z);
+-    }
+-
+-    if (C.Radius() < myTorus.MajorRadius())
+-    {
+-      V = M_PI - V;
+-    }
+-    else if (V < 0.)
++    const double Z = OC.Dot(myTorus.Position().Direction());
++
++    // V is the direction of the circle from the tube's centre, in a half
++    // plane of the axis (mitcad#6423). Taken from the height alone, as
++    // asin(Z / r), it was 1.e-3 off at the tube's top where the height was
++    // 1.e-7 of the radius off.
++    double V = std::atan2(Z, C.Radius() - myTorus.MajorRadius());
++    if (V < 0.)
+     {
+       V += 2 * M_PI;
+     }

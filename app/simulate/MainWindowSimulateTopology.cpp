@@ -3,8 +3,9 @@
 // Simulate workspace: topology studies"; core/model-api/src/reference/simulation.md
 // "Topology studies"):
 //
-// - Topology Settings: the target (a share of the volume or a mass), the
-//   voxel size, the smallest member (the filter radius), the material kept
+// - Topology Settings: the target (a share of the volume, a mass or the
+//   lightest shape that holds a safety factor and a displacement,
+//   mitcad#6645), the voxel size, the smallest member (the filter radius), the material kept
 //   around supports and loads, kept faces and bodies, obstacles, symmetry
 //   planes, extrusion, milling (from one side or both) and overhang in any
 //   direction (mitcad#4810), the iterations, the minimum safety factor and
@@ -14,7 +15,8 @@
 // - A solve's iterations shown as they go: the shape so far in the view,
 //   the iteration and the compliance in the status line and the log;
 //   Cancel Solve stops it and keeps the design reached.
-// - Optimization History: the compliance and volume per iteration, how the
+// - Optimization History: the compliance and volume per iteration (of the
+//   lightest shape the volume and highest stress, by round), how the
 //   optimisation ended and the check of its shape.
 // - Show Shape: the optimised shape in the view; Make Body: the shape made
 //   a solid body of the design (make_simulation_topology_body).
@@ -22,7 +24,12 @@
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/ModelMessages.hpp"
+#include "../mcp/LogNames.hpp"
 #include "ExperimentalNotice.hpp"
+#include "LightestInputs.hpp"
+#include "LightestResults.hpp"
+#include "OptimizedShapeText.hpp"
 #include "SimulationResults.hpp"
 #include "SimulationUnits.hpp"
 #include "SolvingText.hpp"
@@ -178,6 +185,66 @@ QString topologyEnd(const QJsonObject& topology) {
   return MainWindow::tr("ended at its %n iteration(s)", nullptr, iterations);
 }
 
+QString sayModelMessage(const QString& text) { return modelMessage(text); }
+
+// The search for the lightest shape (mitcad#6645); empty with another target.
+QJsonObject lightestOf(const QJsonObject& topology) {
+  return topology.value(QStringLiteral("lightest")).toObject();
+}
+
+double shareOf(const QJsonObject& topology) { return topology.value(QStringLiteral("volume_fraction")).toDouble(); }
+
+// What the model says of a design whose iterations ended before it settled
+// (mitcad#6645), as a sentence; empty otherwise.
+QString notSettledLine(const QJsonObject& topology) {
+  QStringList lines;
+  for (const QJsonValue& note : topology.value(QStringLiteral("notes")).toArray()) {
+    QString text = modelMessage(note.toString());
+    if (!text.isEmpty()) {
+      text.replace(0, 1, text.at(0).toUpper());
+      lines << text + QLatin1Char('.');
+    }
+  }
+  return lines.join(QLatin1Char(' '));
+}
+
+// The history of a search for the lightest shape (mitcad#6645), by round: its
+// iterations ("12: volume 35.2 %, highest stress 118 MPa"), then what the
+// check of its body found.
+QStringList lightestHistoryLines(const QJsonObject& topology, const simulate::Units& units) {
+  QStringList lines;
+  const QJsonObject lightest = lightestOf(topology);
+  const QJsonArray rounds = lightest.value(QStringLiteral("rounds")).toArray();
+  const auto ended = [&](int round) {
+    if (round >= 1 && round <= rounds.size()) {
+      lines << simulate::lightestRoundLine(lightest, rounds.at(round - 1).toObject(), units);
+    }
+  };
+  int index = 0;
+  int shown = 0;
+  for (const QJsonValue& value : topology.value(QStringLiteral("history")).toArray()) {
+    const QJsonObject step = value.toObject();
+    const int round = step.value(QStringLiteral("round")).toInt();
+    if (round != shown) {
+      ended(shown);
+      shown = round;
+    }
+    ++index;
+    //: %1 the iteration, %2 a percentage with its sign ("35.2 %"), %3 a stress with its unit ("118 MPa").
+    lines << MainWindow::tr("%1: volume %2, highest stress %3")
+                 .arg(QString::number(index),
+                      simulate::withUnit(
+                          simulate::localNumber(100.0 * step.value(QStringLiteral("volume_fraction")).toDouble(), 1),
+                          QStringLiteral("%")),
+                      simulate::withUnit(
+                          QString::number(simulate::toShown(step.value(QStringLiteral("stress")).toDouble(), units.stress),
+                                          'g', 4),
+                          units.stress.name));
+  }
+  ended(shown);
+  return lines;
+}
+
 // The history's lines: "12: compliance 1.23e+03 N·mm, volume 35.2 %"; with
 // a stress limit (a minimum safety factor, mitcad#4810) also the design's
 // largest stress in the design's unit: ", stress 118 MPa of 125 MPa".
@@ -188,18 +255,13 @@ QStringList historyLines(const QJsonObject& topology, const simulate::QuantityUn
   for (const QJsonValue& value : topology.value(QStringLiteral("history")).toArray()) {
     const QJsonObject step = value.toObject();
     ++index;
-    //: %1 the iteration's number, %2 the compliance with its unit ("1230 N·mm"), %3 the volume with its percent sign ("35.2 %").
-    QString line = MainWindow::tr("%1: compliance %2, volume %3")
-                       .arg(QString::number(index),
-                            complianceText(step.value(QStringLiteral("compliance")).toDouble()),
-                            percentText(100.0 * step.value(QStringLiteral("volume_fraction")).toDouble()));
-    if (limit.isDouble()) {
-      //: %1 the largest stress and %2 its limit, both with their unit ("118 MPa").
-      line += MainWindow::tr(", stress %1 of %2")
-                  .arg(stressText(step.value(QStringLiteral("stress")).toDouble(), stress),
-                       stressText(limit.toDouble(), stress));
-    }
-    lines << line;
+    const QString compliance = complianceText(step.value(QStringLiteral("compliance")).toDouble());
+    const QString volume = percentText(100.0 * step.value(QStringLiteral("volume_fraction")).toDouble());
+    lines << (limit.isDouble()
+                  ? simulate::topologyStressHistoryLine(
+                        index, compliance, volume, stressText(step.value(QStringLiteral("stress")).toDouble(), stress),
+                        stressText(limit.toDouble(), stress))
+                  : simulate::topologyHistoryLine(index, compliance, volume));
   }
   return lines;
 }
@@ -242,6 +304,17 @@ QString designSpaceLine(const QJsonObject& topology) {
       .arg(percentText(std::abs(percent)));
 }
 
+// What the voxels change of the bodies and of the constraints, a sentence
+// each, with every target (mitcad#6634); empty when nothing is told.
+QStringList voxelWarnings(const QJsonObject& topology, const simulate::Units& units) {
+  QStringList lines = simulate::topologyVoxelLines(topology, units);
+  const QString space = designSpaceLine(topology);
+  if (!space.isEmpty()) {
+    lines.prepend(space);
+  }
+  return lines;
+}
+
 } // namespace
 
 void MainWindow::registerSimulateTopologyCommands() {
@@ -251,7 +324,7 @@ void MainWindow::registerSimulateTopologyCommands() {
   shape.id = QStringLiteral("simulate.topology_shape");
   shape.name = tr("Show Shape");
   shape.icon = QStringLiteral("eye");
-  shape.tooltip = tr("Shows the current topology study's optimized shape");
+  shape.tooltip = tr("Shows the current topology optimization's shape");
   shape.kind = CommandDef::Kind::Action;
   shape.mode = CommandDef::Mode::Model;
   shape.keywords = {QStringLiteral("simulation"), QStringLiteral("topology"), QStringLiteral("optimization"),
@@ -276,7 +349,7 @@ void MainWindow::registerSimulateTopologyCommands() {
     // (mitcad#5924).
     m_simulationDisplays.remove(study);
     m_simulationResultsOn = true;
-    showTopologyShape(study, answer, QString());
+    showTopologyShape(study, answer, 0);
   };
   m_registry->add(shape);
   CommandDef body;
@@ -295,7 +368,7 @@ void MainWindow::registerSimulateTopologyCommands() {
     const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("make_simulation_topology_body")},
                               {QStringLiteral("name"), study}};
     if (!runModelCommand(command, &result)) {
-      qInfo().noquote() << QStringLiteral("Simulation topology body refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Simulation topology body refused: %1").arg(logname::text(m_lastError));
       return;
     }
     qInfo().noquote() << QStringLiteral("Simulation topology body of %1: %2, %3 triangles")
@@ -314,10 +387,17 @@ CommandDef MainWindow::simulationTopologyCommand() {
   def.id = QStringLiteral("simulate.topology_settings");
   def.name = tr("Topology Settings");
   def.icon = QStringLiteral("settings");
-  def.tooltip = tr("Sets the target, kept regions and constraints of a topology study");
+  def.tooltip = tr("Sets the target, kept regions and constraints of a topology optimization");
   def.keywords = {QStringLiteral("simulation"), QStringLiteral("topology"), QStringLiteral("optimization"),
                   QStringLiteral("generative"), QStringLiteral("lightweight"), QStringLiteral("volume fraction"),
-                  QStringLiteral("symmetry"), QStringLiteral("overhang"), QStringLiteral("milling")};
+                  QStringLiteral("symmetry"), QStringLiteral("overhang"), QStringLiteral("milling"),
+                  QStringLiteral("lightest")};
+  const auto lightest = [](const CommandState& state) {
+    return state.choice(QStringLiteral("target")) == simulate::lightestTarget();
+  };
+  const auto byVolume = [](const CommandState& state) {
+    return state.choice(QStringLiteral("target")) == QStringLiteral("volume");
+  };
   const auto byMass = [](const CommandState& state) {
     return state.choice(QStringLiteral("target")) == QStringLiteral("mass");
   };
@@ -325,11 +405,16 @@ CommandDef MainWindow::simulationTopologyCommand() {
   def.inputs = {
       choiceInput(QStringLiteral("target"), tr("Target"),
                   {{QStringLiteral("volume"), QStringLiteral("Volume fraction")},
-                   {QStringLiteral("mass"), QStringLiteral("Mass")}},
+                   {QStringLiteral("mass"), QStringLiteral("Mass")},
+                   simulate::lightestChoice()},
                   QStringLiteral("volume"))
-          .withTooltip(tr("Keep a share of the design space's volume, or a mass")),
+          .withTooltip(tr("Stiffest at a share of the volume or a mass, or the lightest that carries the loads")),
+  };
+  // Lightest's two rows stand right under it (mitcad#6645).
+  def.inputs << simulate::lightestInputs(lightest);
+  def.inputs << QVector<InputDef>{
       valueInput(QStringLiteral("volume_fraction"), tr("Volume (%)"), ValueKind::Unitless, QStringLiteral("30"))
-          .withVisible([byMass](const CommandState& state) { return !byMass(state); })
+          .withVisible(byVolume)
           .withTooltip(tr("The share of the design space the result keeps, kept regions included")),
       valueInput(QStringLiteral("mass"), tr("Mass (kg)"), ValueKind::Unitless, QStringLiteral("1"))
           .withVisible(byMass)
@@ -339,7 +424,7 @@ CommandDef MainWindow::simulationTopologyCommand() {
           .withTooltip(tr("The side of the optimization's voxels; empty: about 60 000 in the design space")),
       valueInput(QStringLiteral("filter_radius"), tr("Smallest Member"), ValueKind::Length, QString())
           .withAuto([](const CommandState&, const CommandContext&) { return QStringLiteral("auto"); })
-          .withTooltip(tr("The filter radius: members are at least about twice it; empty: 1.5 voxels")),
+          .withTooltip(tr("Members come out about this thick or thicker, a few thinner; empty: 1.5 voxels")),
       valueInput(QStringLiteral("keep_offset"), tr("Keep Around Loads"), ValueKind::Length, QString())
           .withAuto([](const CommandState&, const CommandContext&) { return QStringLiteral("auto"); })
           .withTooltip(tr("Material kept beyond the voxels at faces with supports and loads; empty: 0")),
@@ -398,7 +483,7 @@ CommandDef MainWindow::simulationTopologyCommand() {
                                 });
   def.inputs << valueInput(QStringLiteral("angle"), tr("Overhang Angle"), ValueKind::Angle, QStringLiteral("45 deg"))
                     .withVisible(overhang)
-                    .withTooltip(tr("The smallest angle from the build plate an overhang may have"));
+                    .withTooltip(tr("Least angle from the build plate; along X, Y or Z, over 45° gives only vertical walls"));
   def.inputs << valueInput(QStringLiteral("max_iterations"), tr("Iterations"), ValueKind::Unitless, QString())
                     .withHeading(tr("Optimization"))
                     .withAuto([](const CommandState&, const CommandContext&) { return QStringLiteral("200"); })
@@ -406,12 +491,25 @@ CommandDef MainWindow::simulationTopologyCommand() {
   def.inputs << valueInput(QStringLiteral("min_safety_factor"), tr("Minimum Safety Factor"), ValueKind::Unitless,
                            QString())
                     .withAuto([](const CommandState&, const CommandContext&) { return QStringLiteral("none"); })
+                    .withVisible([lightest](const CommandState& state) { return !lightest(state); })
                     .withTooltip(tr("Stresses held under the yield strength over it; empty: not limited"));
   def.inputs << valueInput(QStringLiteral("threshold"), tr("Shape Threshold"), ValueKind::Unitless,
                            QStringLiteral("0.5"))
                     .withTooltip(tr("The density, 0 to 1, at which the shape's surface lies"));
   def.inputs << checkInput(QStringLiteral("verify"), tr("Check the Shape"), true)
-                    .withTooltip(tr("Solves the optimized shape as a body afterwards"));
+                    .withEnabled([lightest](const CommandState& state) { return !lightest(state); })
+                    .withTooltip(tr("Solves the optimized shape as a body afterwards; Lightest always does"));
+  // Lightest always checks its shape (mitcad#6645): the row shows it on and
+  // cannot be turned off.
+  for (InputDef& input : def.inputs) {
+    if (input.id == QStringLiteral("target")) {
+      input.withOnChange([lightest](CommandState& state, const CommandContext&) {
+        if (lightest(state)) {
+          state.setChecked(QStringLiteral("verify"), true);
+        }
+      });
+    }
+  }
   def.enabled = [this] { return isTopology(m_snapshot.simulationStudy(simulationStudy())); };
   def.init = [this](CommandState& state, const CommandContext&) {
     const QJsonObject study = m_snapshot.simulationStudy(simulationStudy());
@@ -454,7 +552,10 @@ CommandDef MainWindow::simulationTopologyCommand() {
       state.setText(QStringLiteral("max_iterations"),
                     topologyNumber(topology.value(QStringLiteral("max_iterations")).toDouble()));
     }
-    if (topology.contains(QStringLiteral("min_safety_factor"))) {
+    if (simulate::isLightest(topology)) {
+      state.setChoice(QStringLiteral("target"), simulate::lightestTarget());
+      simulate::readLightest(state, topology);
+    } else if (topology.contains(QStringLiteral("min_safety_factor"))) {
       state.setText(QStringLiteral("min_safety_factor"),
                     topologyNumber(topology.value(QStringLiteral("min_safety_factor")).toDouble()));
     }
@@ -480,14 +581,21 @@ CommandDef MainWindow::simulationTopologyCommand() {
     }
     qInfo().noquote() << QStringLiteral("Simulation topology settings panel: %1").arg(str(study, "name"));
   };
-  def.build = [](const CommandState&, const CommandContext&) -> Built { return Built::of(QJsonObject()); };
-  def.accept = [this](const CommandState& state, const CommandContext&) {
+  def.build = [lightest](const CommandState& state, const CommandContext&) -> Built {
+    return lightest(state) ? simulate::checkLightest(state) : Built::of(QJsonObject());
+  };
+  def.accept = [this, lightest](const CommandState& state, const CommandContext&) {
     const QJsonObject study = state.object(QStringLiteral("study"));
     const QString name = str(study, "name");
     // Values the panel does not show (the tolerance, smoothing) stay as
     // they are.
     QJsonObject topology = study.value(QStringLiteral("topology")).toObject();
-    if (state.choice(QStringLiteral("target")) == QStringLiteral("mass")) {
+    topology.remove(QStringLiteral("target"));
+    topology.remove(QStringLiteral("max_displacement"));
+    if (lightest(state)) {
+      topology.remove(QStringLiteral("mass"));
+      topology.remove(QStringLiteral("volume_fraction"));
+    } else if (state.choice(QStringLiteral("target")) == QStringLiteral("mass")) {
       topology.insert(QStringLiteral("mass"), state.value(QStringLiteral("mass")));
     } else {
       topology.remove(QStringLiteral("mass"));
@@ -502,6 +610,9 @@ CommandDef MainWindow::simulationTopologyCommand() {
       } else {
         topology.insert(id, state.value(id));
       }
+    }
+    if (lightest(state)) {
+      simulate::writeLightest(state, topology);
     }
     QJsonArray faces;
     for (const SelectionItem& item : state.items(QStringLiteral("keep_faces"))) {
@@ -555,7 +666,7 @@ CommandDef MainWindow::simulationTopologyCommand() {
     if (typedValue(state, QStringLiteral("threshold"))) {
       topology.insert(QStringLiteral("threshold"), state.value(QStringLiteral("threshold")));
     }
-    if (state.checked(QStringLiteral("verify"))) {
+    if (state.checked(QStringLiteral("verify")) || lightest(state)) {
       topology.remove(QStringLiteral("verify"));
     } else {
       topology.insert(QStringLiteral("verify"), false);
@@ -564,7 +675,7 @@ CommandDef MainWindow::simulationTopologyCommand() {
                               {QStringLiteral("name"), name},
                               {QStringLiteral("topology"), topology}};
     if (!runModelCommand(command)) {
-      qInfo().noquote() << QStringLiteral("Simulation topology settings refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Simulation topology settings refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     qInfo().noquote()
@@ -590,9 +701,31 @@ CommandDef MainWindow::simulationTopologyHistoryCommand() {
   };
   def.inputs = {
       noteInput(QStringLiteral("summary"),
-                [topologyOf](const CommandState& state) {
+                [this, topologyOf](const CommandState& state) {
                   InputNote note;
                   const QJsonObject topology = topologyOf(state);
+                  const QJsonObject lightest = lightestOf(topology);
+                  if (!lightest.isEmpty()) {
+                    // The lightest shape (mitcad#6645): its numbers beside the
+                    // wanted ones and how the search ended.
+                    note.text = simulate::lightestLines(lightest, shareOf(topology), simulate::unitsFor(lengthUnit()))
+                                    .join(QLatin1Char('\n'));
+                    note.notice = simulate::lightestSentences(lightest, true, sayModelMessage).join(QLatin1Char('\n'));
+                    note.noticeLevel =
+                        simulate::lightestWarns(lightest) ? NoticeLevel::Warning : NoticeLevel::Information;
+                    note.places = simulate::bucklingPlaces(lightest);
+                    const QStringList warnings = voxelWarnings(topology, simulate::unitsFor(lengthUnit()));
+                    if (!warnings.isEmpty()) {
+                      // Under the end's sentences: the warning box is of the
+                      // whole notice.
+                      if (!note.notice.isEmpty()) {
+                        note.notice += QLatin1Char('\n');
+                      }
+                      note.notice += warnings.join(QLatin1Char('\n'));
+                      note.noticeLevel = NoticeLevel::Warning;
+                    }
+                    return note;
+                  }
                   if (!topology.isEmpty()) {
                     //: %1 how it ended, %2 the volume with its percent sign ("35.2 %"), %3 the check of the shape.
                     note.text = MainWindow::tr("The optimization %1; volume %2 of the design space.\n%3")
@@ -600,9 +733,12 @@ CommandDef MainWindow::simulationTopologyHistoryCommand() {
                                          percentText(100.0 *
                                                      topology.value(QStringLiteral("volume_fraction")).toDouble()),
                                          checkLine(topology));
-                    const QString space = designSpaceLine(topology);
-                    if (!space.isEmpty()) {
-                      note.text += QLatin1Char('\n') + space;
+                    for (const QString& line : voxelWarnings(topology, simulate::unitsFor(lengthUnit()))) {
+                      note.text += QLatin1Char('\n') + line;
+                      note.noticeLevel = NoticeLevel::Warning;
+                    }
+                    note.notice = notSettledLine(topology);
+                    if (!note.notice.isEmpty()) {
                       note.noticeLevel = NoticeLevel::Warning;
                     }
                   }
@@ -612,8 +748,10 @@ CommandDef MainWindow::simulationTopologyHistoryCommand() {
       noteInput(QStringLiteral("history"),
                 [this, topologyOf](const CommandState& state) {
                   InputNote note;
-                  const QStringList lines =
-                      historyLines(topologyOf(state), simulate::unitsFor(lengthUnit()).stress);
+                  const simulate::Units units = simulate::unitsFor(lengthUnit());
+                  const QJsonObject topology = topologyOf(state);
+                  const QStringList lines = lightestOf(topology).isEmpty() ? historyLines(topology, units.stress)
+                                                                           : lightestHistoryLines(topology, units);
                   note.text = lines.isEmpty() ? MainWindow::tr("No design iteration solved.")
                                               : lines.join(QLatin1Char('\n'));
                   return note;
@@ -629,7 +767,8 @@ CommandDef MainWindow::simulationTopologyHistoryCommand() {
                        {QStringLiteral("study"), simulationStudy()}})
                     .toObject();
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation results not read: %1").arg(QString::fromUtf8(e.what()));
+      qWarning().noquote() << QStringLiteral("Simulation results not read: %1")
+                                  .arg(logname::text(QString::fromUtf8(e.what())));
     }
     state.setObject(QStringLiteral("results"), results);
     const QJsonObject topology = results.value(QStringLiteral("topology")).toObject();
@@ -643,7 +782,7 @@ CommandDef MainWindow::simulationTopologyHistoryCommand() {
       return Built::failure(tr("%1 has no results yet: solve it first.").arg(simulationStudy()));
     }
     if (!results.value(QStringLiteral("topology")).isObject()) {
-      return Built::failure(tr("%1 is not a topology study.").arg(simulationStudy()));
+      return Built::failure(tr("%1 is not a topology optimization.").arg(simulationStudy()));
     }
     return Built::of(QJsonObject());
   };
@@ -654,7 +793,7 @@ CommandDef MainWindow::simulationTopologyHistoryCommand() {
 // ---------------------------------------------------------------------------
 // The shape in the view, the solve's iterations and its end
 
-void MainWindow::showTopologyShape(const QString& study, const QJsonObject& shape, const QString& iteration) {
+void MainWindow::showTopologyShape(const QString& study, const QJsonObject& shape, int iteration) {
   const QJsonArray points = shape.value(QStringLiteral("points")).toArray();
   const QJsonArray triangles = shape.value(QStringLiteral("triangles")).toArray();
   simulate::ResultsMesh mesh;
@@ -679,19 +818,27 @@ void MainWindow::showTopologyShape(const QString& study, const QJsonObject& shap
   mesh.min = 0.0;
   mesh.max = 1.0;
   mesh.study = study;
-  mesh.loadCase = iteration;
+  // The iteration in the log's words.
+  const QString reached = iteration > 0 ? QStringLiteral("iteration %1").arg(iteration) : QString();
+  mesh.loadCase = reached;
   mesh.quantity = QStringLiteral("shape");
   mesh.current = shape.value(QStringLiteral("current")).toBool(true);
-  mesh.title = iteration.isEmpty() ? tr("Optimized shape") : tr("Optimized shape, %1").arg(iteration);
+  mesh.title = simulate::topologyShapeTitle(iteration);
   m_simulationCurrent = mesh.current;
   setSimulationShown(mesh);
   qInfo().noquote() << QStringLiteral("Simulation topology shape of %1: %2 triangles%3")
                            .arg(study)
                            .arg(mesh.triangleCount())
-                           .arg(iteration.isEmpty() ? QString() : QStringLiteral(", ") + iteration);
+                           .arg(reached.isEmpty() ? QString() : QStringLiteral(", ") + reached);
 }
 
 QString MainWindow::topologyProgressText(const QString& study, const QJsonObject& topology) const {
+  // The lightest shape's rounds (mitcad#6645).
+  const QJsonObject lightest = topology.value(QStringLiteral("lightest")).toObject();
+  if (!lightest.isEmpty()) {
+    return simulate::lightestSolvingText(study, lightest, topology.value(QStringLiteral("iteration")).toInt(),
+                                         simulate::unitsFor(lengthUnit()));
+  }
   const QJsonArray compliance = topology.value(QStringLiteral("compliance")).toArray();
   if (compliance.isEmpty()) {
     return tr("Solving %1…").arg(study);
@@ -721,19 +868,32 @@ bool MainWindow::reportTopologySolve(const QString& study, const QJsonObject& re
                                        {QStringLiteral("study"), study}})
                                     .toObject();
       if (shape.value(QStringLiteral("solved")).toBool()) {
-        showTopologyShape(study, shape, QString());
+        showTopologyShape(study, shape, 0);
       }
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation topology shape not read: %1").arg(QString::fromUtf8(e.what()));
+      qWarning().noquote() << QStringLiteral("Simulation topology shape not read: %1")
+                                  .arg(logname::text(QString::fromUtf8(e.what())));
     }
+  }
+  const QStringList warnings = voxelWarnings(topology, simulate::unitsFor(lengthUnit()));
+  // The lightest shape (mitcad#6645): how the search ended and its numbers.
+  const QJsonObject lightest = lightestOf(topology);
+  if (!lightest.isEmpty()) {
+    reportLightest(study, lightest, shareOf(topology), warnings);
+    return true;
   }
   QString said = tr("%1: the optimization %2. %3. Make Body turns the shape into a body.")
                      .arg(study, topologyEnd(topology), checkLine(topology));
-  const QString space = designSpaceLine(topology);
-  if (!space.isEmpty()) {
-    said += QLatin1Char(' ') + space;
+  for (const QString& line : warnings) {
+    said += QLatin1Char(' ') + line;
   }
-  showStatus(said, !space.isEmpty() ? NoticeLevel::Warning
+  // Not a success either when the iterations ended before the design settled
+  // (mitcad#6645).
+  const QString notSettled = notSettledLine(topology);
+  if (!notSettled.isEmpty()) {
+    said += QLatin1Char(' ') + notSettled;
+  }
+  showStatus(said, !warnings.isEmpty() || !notSettled.isEmpty()           ? NoticeLevel::Warning
                    : str(topology, "status") == QStringLiteral("stopped") ? NoticeLevel::Information
                                                                           : NoticeLevel::Success);
   return true;

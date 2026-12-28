@@ -9,7 +9,8 @@
 #      Edit Sketch opens it. Its wall length (the dimension k4) is changed
 #      to 15, then Finish Sketch brings the panel back with its preview.
 #   3. OK: the flange is added with the profile, after Sketch2 in the
-#      timeline.
+#      timeline; the sheet stands 2 + 3 + 15 = 20 mm high (thickness, bend
+#      radius, the wall as changed; 15 with the wall as it was made).
 #   4. The flange edited again: its Profile row offers Remove Profile; Edit
 #      Profile opens the same sketch (nothing added: it lies on the wall),
 #      Finish Sketch leaves it unchanged and the panel comes back; Esc
@@ -59,6 +60,11 @@ wait-idle
 expect-never 'Failed features: [^n]'
 expect-ever '^Timeline Sketch2 at '
 expect-ever '^Timeline SheetFlange1 at '
+expect-model-text '{"query":"timeline"}' 'features.4.uid' '^F5$'
+expect-model-text '{"query":"timeline"}' 'features.5.uid' '^F6$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.profile' '^F5$'
+capture-model-number high '{"query":"properties","bodies":["F3.b0"]}' total.bbox.size.2
+expect-near ${high} 20 0 0.01
 
 # 4. Edited again: the profile loaded; Edit Profile opens the same sketch.
 mark

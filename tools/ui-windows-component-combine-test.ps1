@@ -6,6 +6,7 @@
 # check-all sources: core/model/src/features/moves.rs core/model/src/features/point_pattern.rs
 # check-all sources: app/commands/ExtrudeCommands.cpp app/commands/CommandSupport.cpp
 # check-all sources: core/model/src/features/extrude.rs core/model/src/features/reference.rs
+# check-all sources: tools/ui-windows-next-design-lib.ps1
 # Input-driven Windows UI test of Combine with the same body in two
 # occurrences as tools (mitcad#544) in the build VM (tools/ui-windows-lib.ps1
 # says how the input is posted), as the last part of
@@ -20,14 +21,14 @@
 #      Cut, OK: both cut away, 2000 mm3 left.
 #   2. The design file keeps a tool in each occurrence.
 #   3. Edited: the panel takes both tools back where they were picked.
-#   4. Move/Copy Point to Point between components (mitcad#699), as the
-#      last part of the Linux test, on a second design: Part:1 10 mm and
+#   4. Move/Copy Point to Point between components (mitcad#699), as
+#      tools/ui-move-point-between-copies-test.sh, on a second design: Part:1 10 mm and
 #      Part:2 50 mm along X, nothing in the root. Part:2 moved from a
 #      vertex of its block to the same vertex where Part:1 shows it: the
 #      preview puts Part:2 on Part:1, the file keeps each point's
 #      occurrence, an edit loads them back.
 #   5. Extrude To Object to a face of another component (mitcad#762), as
-#      the last part of the Linux test, on a third design: crank:1 active,
+#      tools/ui-extrude-to-other-component-test.sh, on a third design: crank:1 active,
 #      its rectangle extruded up to the top face of frame:1's block, picked
 #      where frame:1 shows it: the extrusion builds with frame inactive and
 #      the file keeps the face's link.
@@ -38,6 +39,8 @@
 #   8. Extrude To Object to a construction plane of frame, crank active
 #      (mitcad#772): refused in the panel with the reason, nothing sent to
 #      the model.
+# One start of MitCad: the designs of 4, 5, 7 and 8 are opened (Ctrl+O)
+# in the running application.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-component-combine-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -46,6 +49,7 @@ param(
   [string]$QtBin = '')
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
+. (Join-Path $PSScriptRoot 'ui-windows-next-design-lib.ps1')
 
 Ui-Init $App $Out $QtBin @{ 'solid.combine' = 'F8'; 'view.top' = 'F7'; 'solid.move' = 'F12' } -StepPause 0
 
@@ -134,7 +138,7 @@ Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Added combine (cut) of 2 tool(s)' 'the combine added' 30
 # 6000 - 2000 - 2000 mm3.
 Ui-ExpectVolume 'Body [A-Za-z0-9]* \(F4\.b0\): volume 6000\.000 -> ([0-9.]+) mm3' 2000 'both blocks cut away'
-if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
+if (Ui-DesignLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
 
 Write-Host '--- 2. The design file keeps a tool in each occurrence'
 Ui-Mark
@@ -163,7 +167,7 @@ Ui-Mark
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Edited F5' 'edited' 30
 Ui-ExpectVolume 'Body [A-Za-z0-9]* \(F4\.b0\): volume [0-9.]+ -> ([0-9.]+) mm3' 2000 'still both cuts'
-if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
+if (Ui-DesignLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
 
 Write-Host '--- 4. Move/Copy Point to Point between copies of a component (mitcad#699)'
 # Part:1 (O1, C1) 10 along X: Sketch1 (F1) 30 x 20, Extrude1 (F2) 10 up:
@@ -183,10 +187,10 @@ Set-Content -Encoding ascii $copiesJson (@'
 $copies = Join-Path $work 'copies.mitcad'
 Run-Cli $copiesJson $copies
 
-Ui-StartApp 'component-move' @('--open', $copies)
+Ui-OpenNext $copies
 Ui-Step 'top view (F7)'                  { Ui-Key 'F7' }
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
-Ui-ExpectLog 'Body F2.b0 in O2 at ' "Part:2's block shown"
+Ui-ExpectDesign 'Body F2.b0 in O2 at ' "Part:2's block shown"
 Ui-Mark
 Ui-Step 'select Part:2 in the browser'   { Ui-ClickLogged 'Browser Root/Part:2' }
 Ui-ExpectNew 'Browser selected: Root/Part:2' 'Part:2 selected'
@@ -234,7 +238,7 @@ Ui-ExpectNew 'F2.b0 in O2 at 10,0,0' 'Part:2 previewed on Part:1'
 Ui-Mark
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Moved 1 components (Point to Point)' 'Part:2 moved' 30
-if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
+if (Ui-DesignLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
 Ui-Mark
 Ui-Step 'save (Ctrl+S)'                  { Ui-Key 'ctrl+s' }
 Ui-ExpectNew 'Saved ' 'saved'
@@ -253,7 +257,7 @@ Ui-ExpectNew "Move/Copy Origin Point: 1 vertex [vertex $vertex of F2.b0 in O2]" 
 Ui-ExpectNew "Move/Copy Target Point: 1 vertex [vertex $vertex of F2.b0 in O1]" 'the target back in Part:1'
 Ui-ExpectNew 'Preview Move/Copy: ok' 'previewed again' 30
 Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
-if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
+if (Ui-DesignLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
 
 Write-Host '--- 5. Extrude To Object to a face of another component (mitcad#762)'
 # frame:1 (O1, C1) 30 up: Sketch1 (F1) 40 x 20, Extrude1 (F2) 10 up:
@@ -276,12 +280,12 @@ Set-Content -Encoding ascii $crankJson (@'
 $crank = Join-Path $work 'crank.mitcad'
 Run-Cli $crankJson $crank
 
-Ui-StartApp 'component-extrude' @('--open', $crank)
+Ui-OpenNext $crank
 Ui-Step 'top view (F7)'                  { Ui-Key 'F7' }
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
-Ui-ExpectLog 'Body F2.b0 in O1 at ' "frame's block shown"
+Ui-ExpectDesign 'Body F2.b0 in O1 at ' "frame's block shown"
 # Saved with crank active, it opens so (mitcad#1678).
-Ui-ExpectLog 'Opened with C2 active, as saved (unmodified)' 'crank is active'
+Ui-ExpectDesign 'Opened with C2 active, as saved (unmodified)' 'crank is active'
 Ui-Mark
 Ui-Step 'extrude (E)'                    { Ui-Key 'e' }
 Ui-ExpectNew "Extrude Profiles: 1 profile [profile $r of F3" "crank's rectangle taken"
@@ -298,10 +302,12 @@ Ui-FocusMain
 Ui-Mark
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Added extrude (New Body), distance to object' 'the extrusion added' 30
+# Not a line of F4.b0 of an earlier design.
+Ui-ExpectNew ' (F4.b0): volume ' 'its volume logged' 30
 # From crank's sketch up to the plane of frame's top, 40 up: 10 x 10 x 40.
 Ui-ExpectVolume 'New body [^(]* \(F4\.b0\): volume ([0-9.]+) mm3' 4000 "up to frame's top"
-if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
-if (Ui-LogLines | Where-Object { $_.Contains('belongs to frame') }) { Ui-Fail "the extrusion could not use frame's face" }
+if (Ui-DesignLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
+if (Ui-DesignLines | Where-Object { $_.Contains('belongs to frame') }) { Ui-Fail "the extrusion could not use frame's face" }
 
 # Expect-ExtrudeLink description design target: the saved extrusion links
 # frame's body where frame:1 is, seen at the target (crank:1 or crank:2).
@@ -334,7 +340,7 @@ Ui-Mark
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Edited F4' 'edited' 30
 Ui-ExpectVolume 'Body [^(]* \(F4\.b0\): volume 4000\.000 -> ([0-9.]+) mm3' 4500 "5 mm beyond frame's top"
-if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
+if (Ui-DesignLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
 Expect-ExtrudeLink 'the link kept by the edit' $crank 'O2'
 
 Write-Host "--- 7. An edit keeps a link that saw the profiles in crank's second copy (mitcad#762)"
@@ -367,9 +373,9 @@ Set-Content -Encoding ascii $twiceJson (@'
 $twice = Join-Path $work 'crank-twice.mitcad'
 Run-Cli $twiceJson $twice
 
-Ui-StartApp 'component-extrude-twice' @('--open', $twice)
+Ui-OpenNext $twice
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
-Ui-ExpectLog 'Body F2.b0 in O1 at ' "frame's block shown"
+Ui-ExpectDesign 'Body F2.b0 in O1 at ' "frame's block shown"
 Ui-Mark
 Ui-Step 'edit Extrude2 (double-click)'   { Ui-DoubleClickLogged 'Timeline Extrude2' }
 Ui-ExpectNew 'Editing F4 with Extrude' 'editing the extrusion'
@@ -384,7 +390,7 @@ Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Edited F4' 'edited' 30
 # 35 + 5 high where crank:2 sees frame's top; 40 + 5 had the link moved to crank:1.
 Ui-ExpectVolume 'Body [^(]* \(F4\.b0\): volume 3500\.000 -> ([0-9.]+) mm3' 4000 'still as crank:2 sees frame'
-if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
+if (Ui-DesignLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
 Expect-ExtrudeLink "the link's target still crank:2" $twice 'O3'
 
 Write-Host "--- 8. Another component's construction plane as To Object is refused in the panel (mitcad#772)"
@@ -408,11 +414,11 @@ $crankPlane = Join-Path $work 'crank-plane.mitcad'
 $output = Ui-Run $cli run $planeJson --save $crankPlane
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
-Ui-StartApp 'component-extrude-plane' @('--open', $crankPlane)
+Ui-OpenNext $crankPlane
 Ui-Step 'top view (F7)'                  { Ui-Key 'F7' }
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
 # Saved with crank active, it opens so (mitcad#1678).
-Ui-ExpectLog 'Opened with C2 active, as saved (unmodified)' 'crank is active'
+Ui-ExpectDesign 'Opened with C2 active, as saved (unmodified)' 'crank is active'
 Ui-Mark
 Ui-Step 'extrude (E)'                    { Ui-Key 'e' }
 Ui-ExpectNew "Extrude Profiles: 1 profile [profile $r of F2" "crank's rectangle taken"
@@ -420,7 +426,7 @@ Ui-Mark
 # One wheel step towards the user: the next extent, To Object.
 Ui-Step 'To Object (click)'              { Ui-ClickLogged 'Panel Extrude input extent=to_object' }
 Ui-ExpectNew 'Extrude: Extent = To Object' 'to object chosen' 30
-Ui-ExpectLog 'Datum F1 in O1 at' "frame's plane can be picked"
+Ui-ExpectDesign 'Datum F1 in O1 at' "frame's plane can be picked"
 Ui-Sync
 Ui-Mark
 Ui-Step "pick frame's plane"             { Ui-ClickLogged 'Datum F1 in O1' }
@@ -430,7 +436,7 @@ Ui-ExpectNew 'Preview Extrude: not built: Plane1 is in frame: pick a plane of cr
 Ui-FocusMain
 Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
 Ui-Sync
-if (Ui-LogLines | Where-Object { $_.Contains('a feature of crank cannot use it') }) { Ui-Fail "frame's plane reached the model" }
+if (Ui-DesignLines | Where-Object { $_.Contains('a feature of crank cannot use it') }) { Ui-Fail "frame's plane reached the model" }
 if (Ui-LogLines | Select-Object -Skip $script:UiMark | Where-Object { $_.Contains('Added extrude') }) {
   Ui-Fail 'an extrusion was added'
 }

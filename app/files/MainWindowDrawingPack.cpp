@@ -33,6 +33,7 @@
 #include "DrawingPack.hpp"
 #include "DrawingPackDialog.hpp"
 #include "Projects.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -137,7 +138,7 @@ void MainWindow::exportDrawingPack() {
       }
     } catch (const std::exception& e) {
       qWarning().noquote() << QStringLiteral("Export Drawing Pack: the versions of %1 could not be read: %2")
-                                  .arg(path, modelText(e));
+                                  .arg(path, logname::text(modelText(e)));
     }
     return versions;
   };

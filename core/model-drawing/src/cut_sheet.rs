@@ -2175,6 +2175,10 @@ pub fn svg(parts: &[PlacedPart], width: f64, height: f64, labels: bool) -> Strin
 #[path = "cut_sheet_tests.rs"]
 mod tests;
 
+// Slits no wider than the beam as their centre lines (mitcad#7214).
+mod slits;
+pub use slits::narrow_slits;
+
 // --- Kerf compensation and nesting (mitcad#1939) ------------------------------
 
 /// How far apart the ends of two moved pieces may lie and still meet
@@ -2478,42 +2482,6 @@ fn offset_loop(pieces: &[Piece], d: f64) -> Vec<Piece> {
     out
 }
 
-/// Where parts of these sizes (their boxes' widths and heights at no
-/// turn, mm) go on a sheet `width` wide (mitcad#1939, simple automatic
-/// nesting): each turned so that its longer side lies along the sheet's
-/// width when it fits so, then placed in rows from the sheet's lower left
-/// corner, the tallest first, `gap` apart and from the edges. A part wider
-/// than the sheet starts a row of its own. Each part's place (its box's
-/// middle) and turn (0 or 90 degrees), in the order given.
-pub fn nest(sizes: &[(f64, f64)], width: f64, gap: f64) -> Vec<(P2, f64)> {
-    let turned: Vec<(f64, f64, f64)> = sizes
-        .iter()
-        .map(|&(w, h)| {
-            if h > w && h + 2.0 * gap <= width {
-                (h, w, 90.0)
-            } else {
-                (w, h, 0.0)
-            }
-        })
-        .collect();
-    let mut order: Vec<usize> = (0..sizes.len()).collect();
-    order.sort_by(|a, b| turned[*b].1.total_cmp(&turned[*a].1).then(a.cmp(b)));
-    let mut out = vec![([0.0, 0.0], 0.0); sizes.len()];
-    let (mut x, mut y, mut row) = (gap, gap, 0.0f64);
-    for i in order {
-        let (w, h, degrees) = turned[i];
-        if x > gap && x + w + gap > width {
-            x = gap;
-            y += row + gap;
-            row = 0.0;
-        }
-        out[i] = ([x + w / 2.0, y + h / 2.0], degrees);
-        x += w + gap;
-        row = row.max(h);
-    }
-    out
-}
-
 #[cfg(test)]
 mod kerf_tests {
     use std::f64::consts::FRAC_PI_2;
@@ -2788,21 +2756,5 @@ mod kerf_tests {
                 .count(),
             1
         );
-    }
-
-    #[test]
-    fn parts_are_nested_in_rows_the_tallest_first() {
-        // A 1000 wide sheet: 300 x 200, a tall 100 x 400 turned, 500 x 50.
-        let places = nest(
-            &[(300.0, 200.0), (100.0, 400.0), (500.0, 50.0)],
-            1000.0,
-            5.0,
-        );
-        assert_eq!(places[1].1, 90.0);
-        // The tallest first: 300 x 200 at the corner, the turned 400 x 100
-        // beside it, the 500 x 50 on a row of its own above.
-        assert_eq!(places[0], ([155.0, 105.0], 0.0));
-        assert_eq!(places[1], ([510.0, 55.0], 90.0));
-        assert_eq!(places[2], ([255.0, 235.0], 0.0));
     }
 }

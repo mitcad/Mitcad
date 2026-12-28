@@ -21,7 +21,8 @@
 //! The obstacles are every body of the design at the marker where its
 //! occurrences place it, in the item's component's coordinates, but the
 //! item's own and those of features after it (as its route's obstacles,
-//! hidden ones too). Of them, a step asks the kernel only about those
+//! hidden ones too), and a wing that is only its structure's reference: a
+//! cable hangs between the ribs (mitcad#7196). Of them, a step asks the kernel only about those
 //! within the item's reach of its pinned points (all of them while none is
 //! pinned but a grabbed one): the chain cannot come nearer the others.
 //! The kernel's step simulates whole substeps; the session carries what
@@ -999,6 +1000,7 @@ impl<K: Kernel> Document<K> {
         let mut out = Vec::new();
         for instance in assembly.instances(&placement, &bodies) {
             if instance.body.feature == uid
+                || self.is_reference_body(instance.body)
                 || self
                     .state
                     .position(instance.body.feature)

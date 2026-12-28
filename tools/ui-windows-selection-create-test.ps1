@@ -102,7 +102,7 @@ function Section-Fits([string]$Name) {
   Write-Host "ok   the $Name section inside the card ($l..$r of $cl..$cr, visible to $vr)"
 }
 
-Ui-StartApp 'selection-create' @('--open', $design)
+Ui-StartApp 'selection-create' @('--open', $design) -Docked
 Ui-Step 'fit (F6)'                         { Ui-Key 'F6' }
 Ui-ExpectLog 'Bodies shown: F2.b0' 'the cylinder shown'
 

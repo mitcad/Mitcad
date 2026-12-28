@@ -10,7 +10,9 @@
 //! What the 2D read leaves: 3D entities (solids, bodies, regions out of
 //! the drawing's plane, surfaces, meshes, 3D faces) are the 3D import's
 //! (`import_dwg`), counted
-//! in [`DwgRead::three_d`]; entities lifted off the plane (an elevation, a
+//! in [`DwgRead::three_d`]; a drawing read to be saved back into its own
+//! file ([`read_with_bodies`]) has them beside it, as the file stores
+//! them; entities lifted off the plane (an elevation, a
 //! 3D polyline) are drawn flat and counted ([`DwgRead::flattened`]); an
 //! entity of a class the reader does not decode is kept as stored, drawn
 //! by its proxy graphics where it has them ([`DwgRead::proxies`]), and
@@ -21,6 +23,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use mitcad_dwg::Version;
+use mitcad_dwg::bodies::Bodies;
 
 use crate::dxf::{DxfRead, read_pairs};
 
@@ -127,6 +130,15 @@ pub fn read(bytes: &[u8]) -> Result<DwgRead, String> {
     read_converted(c)
 }
 
+/// [`read`], with the drawing's 3D entities as the file stores them
+/// ([`mitcad_dwg::bodies`], mitcad#6601), for [`write_with_bodies`] to put
+/// back into the same file: the drawing holds a record of each among its
+/// raw objects, which no other file takes.
+pub fn read_with_bodies(bytes: &[u8]) -> Result<(DwgRead, Bodies), String> {
+    let (c, bodies) = mitcad_dwg::to_dxf::convert_with_bodies(bytes).map_err(|e| e.to_string())?;
+    Ok((read_converted(c)?, bodies))
+}
+
 /// Reads a damaged `.dwg` drawing as far as it can be read (Recover,
 /// mitcad#5229; [`mitcad_dwg::recover`]): the drawing and what was found
 /// damaged. Refused when nothing of it can be found.
@@ -163,7 +175,7 @@ mod tests;
 
 // The drawing written as a `.dwg` file (mitcad#4877).
 mod write;
-pub use write::{DwgWritten, default_version, own_version, write, write_file};
+pub use write::{DwgWritten, default_version, own_version, write, write_file, write_with_bodies};
 
 #[cfg(test)]
 mod probe_file_tests;

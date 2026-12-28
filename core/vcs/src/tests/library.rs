@@ -271,6 +271,22 @@ fn libraries_are_fetched_and_read_at_their_versions() {
         search(json!({"cmd": "library_search", "text": "pin", "licenses": ["cc0-1.0"]}))[0]["id"],
         "pin"
     );
+    // The git community index is gone (mitcad#4070: MitCad Cloud's
+    // Community library took its place): the search offers no libraries to
+    // fetch, and no command makes an index entry of a library.
+    let answer = library_command(
+        &cache,
+        None,
+        json!({"cmd": "library_search", "text": "dowel"}),
+    );
+    assert!(answer.get("libraries").is_none(), "{answer}");
+    let entry = api::command(
+        &json!({"cmd": "index_entry", "dir": source, "url": url}).to_string(),
+        &cache,
+        None,
+        None,
+    );
+    assert!(entry.is_err(), "{entry:?}");
 
     // A design inserts the part at v1.0.0 through the resolver: the commit
     // is recorded and read again on open even after the library moved on.

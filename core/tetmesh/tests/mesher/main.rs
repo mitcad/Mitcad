@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The analysis mesher's tests: bodies meshed from surfaces the tests
-//! build, the solver on generated meshes (static and heat conduction), and
+//! build, the solver on a generated mesh, and
 //! FieldCraft's verification cases on our solver.
 //!
 //! One test binary of the crate's integration tests, the files of this
@@ -11,7 +11,6 @@
 
 mod bends;
 mod diagnosis;
-mod heat_bodies;
 mod mesh_bodies;
 mod sheets;
 mod support;

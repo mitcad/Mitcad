@@ -34,6 +34,7 @@
 
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CloudCommunity.hpp"
 #include "CloudController.hpp"
 #include "CommunityData.hpp"
@@ -113,7 +114,8 @@ void MainWindow::insertCommunityPart(const community::Publication& publication, 
             command.insert(QStringLiteral("copy_into_project"), true);
           }
         } catch (const std::exception& e) {
-          qWarning().noquote() << QStringLiteral("Insert from Community: the link not checked: %1").arg(errorText(e));
+          qWarning().noquote() << QStringLiteral("Insert from Community: the link not checked: %1")
+                                      .arg(logname::text(errorText(e)));
         }
       }
       const UndoSteps steps = self->undoSteps();

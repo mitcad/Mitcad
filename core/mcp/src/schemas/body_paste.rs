@@ -16,7 +16,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
         "paste_bodies" => json!({
             "description": "Paste: bodies the copy_bodies query copied (from this design or another) as the bodies of one new base feature in the active component, at the timeline marker, each placed in the active component's coordinates as it was in the copied design's, with its name, material and appearances. No link and no history. One undo step. Result: feature, feature_name, bodies, names, component.",
             "properties": {
-                "bodies": {"type": "array", "items": {"type": "object"}, "description": "The bodies as the copy_bodies query gives them (each with name, brep and what the design gave it)"},
+                "bodies": {"type": "array", "items": {"type": "object"}, "description": "The bodies as the copy_bodies query gives them (each with name, brep and what the design gave it; a wing with reference stays one only beside a body of its structure, which has the same wing number)"},
                 "source": {"type": "string", "description": "The name of the design copied from (copy_bodies' source), a label only"}
             },
             "required": ["bodies"],

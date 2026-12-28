@@ -83,6 +83,17 @@ fn near(a: &[f64], b: &[f64]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-9)
 }
 
+/// Whether the kernel moved a shape from A into B of [`siblings`], by
+/// (100, -50, 13); it keeps what it moves with `measures_selections`.
+fn moved_into_b(doc: &Document<MockKernel>) -> bool {
+    doc.kernel().moved.borrow().iter().any(|(_, _, by)| {
+        by.translation
+            .iter()
+            .zip([100.0, -50.0, 13.0])
+            .all(|(got, want)| (got - want).abs() < 1e-6)
+    })
+}
+
 #[test]
 fn a_sketch_on_a_face_of_a_sibling_component_follows_both_placements() {
     let (mut doc, body, face, b) = siblings();
@@ -237,12 +248,14 @@ fn a_sweep_takes_guide_surfaces_of_another_component_by_their_link() {
     doc.undo();
 
     let link = json!({body.to_string(): {"source": "O1"}});
+    doc.kernel().measures_selections.set(true);
     let uid: FeatureUid = command(&mut doc, sweep(link.clone()))["uid"]
         .as_str()
         .unwrap()
         .parse()
         .unwrap();
     assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
+    assert!(moved_into_b(&doc), "A's body is moved by its link");
     assert_eq!(doc.feature(uid).unwrap().component, b);
     let spec = doc
         .kernel()
@@ -397,12 +410,14 @@ fn a_split_takes_a_tool_body_of_another_component_by_its_link() {
 
     // Linked: the tool stays in A, the pieces are B's.
     let link = json!({tool.to_string(): {"source": "O1"}});
+    doc.kernel().measures_selections.set(true);
     let uid: FeatureUid = command(&mut doc, split(json!({"body": tool}), link.clone()))["uid"]
         .as_str()
         .unwrap()
         .parse()
         .unwrap();
     assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
+    assert!(moved_into_b(&doc), "A's body is moved by its link");
     assert_eq!(doc.feature(uid).unwrap().component, b);
     assert_eq!(doc.body_component(tool), Some(ComponentUid(1)));
     assert_eq!(doc.body_component(target), Some(b));
@@ -702,14 +717,17 @@ fn paste_new_preserves_links_to_external_geometry() {
     );
     doc.activate_component(ComponentUid::ROOT).unwrap();
     let (copy, occurrence) = doc.paste_new(target_occurrence, None).unwrap();
+    let (mut combines, mut linked_sketches) = (0, 0);
     for feature in doc.features().filter(|f| f.component == copy) {
         match &feature.def {
             mitcad_model::features::FeatureDef::Combine(c) => {
+                combines += 1;
                 assert_eq!(c.tools, [mitcad_model::features::CombineTool::own(tool)]);
                 assert_eq!(c.tool_links[&tool].source.0, [source_occurrence]);
                 assert_eq!(c.tool_links[&tool].target.0, [occurrence]);
             }
             mitcad_model::features::FeatureDef::Sketch(s) if s.plane_link.is_some() => {
+                linked_sketches += 1;
                 let link = s.plane_link.as_ref().unwrap();
                 assert_eq!(link.source.0, [source_occurrence]);
                 assert_eq!(link.target.0, [occurrence]);
@@ -718,6 +736,7 @@ fn paste_new_preserves_links_to_external_geometry() {
         }
         assert!(doc.status(feature.uid).unwrap().is_ok());
     }
+    assert_eq!((combines, linked_sketches), (1, 1));
     linked_copy_round_trip(&doc);
 }
 
@@ -860,7 +879,11 @@ fn an_extrusion_goes_up_to_objects_of_another_component_by_their_link() {
         .last()
         .cloned()
         .unwrap_or_default();
-    assert!(spec.contains("to body"), "{spec}");
+    // A's body, moved from A into B by (100, -50, 13).
+    assert!(
+        spec.contains("to body moved(") && spec.contains(",100,-50,13)"),
+        "{spec}"
+    );
     let def = query(&doc, json!({"query": "feature", "uid": uid.to_string()}));
     assert_eq!(def["def"]["object_links"], link, "{def}");
 

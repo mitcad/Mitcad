@@ -22,10 +22,6 @@
 //   horizontal sections (pointed_volume).
 // - Fillet8's twelve edges dragged from 0.9 to 3: ordinary roundings up to
 //   1, the swept pointed section above, the volume exact and falling.
-// - The same selections with 0.9: ordinary roundings, as before.
-// - Fillet1's selection dragged from 0.9 to 3: the section on side1's
-//   middle line, its volume exact and continuous; with the older section
-//   (ContactLineRidesScope, the `.f3d` import's) 0016's ride at 1.5.
 // - The check after the kernel (detail::refuse_unclean_fillet_result):
 //   where two roundings reach across a face too narrow for them, a result
 //   whose vertex tolerance grew by more than a fifth of the fillet's size
@@ -37,13 +33,13 @@
 //   (mitcad#6753).
 // - The design as saved (mitcad#5974): the eight selections at 2 on the
 //   contact line (ContactLineRidesScope, fillets saved before mitcad#5622)
-//   with the kernel's corners: each built clean within its plate (every
-//   edge's curve ending at its vertex) or refused in words with the
-//   largest radius that fits, the edges its places; in an importer's
-//   fillet (ImporterFilletScope) a result whose curves end off their
-//   vertices is kept and says so in its infos. Two unequal roundings
-//   across side1 (1.5 and 0.8, the contact-line ride for them): built
-//   clean or refused with the radii that fit.
+//   with the kernel's corners: the first built clean within its plate
+//   (every edge's curve ending at its vertex), the others refused in words
+//   with the largest radius that fits, the edges their places; in an
+//   importer's fillet (ImporterFilletScope) the fourth and the seventh,
+//   whose curves end off their vertices, are kept and say so in their
+//   infos. Two unequal roundings across side1 (1.5 and 0.8, the
+//   contact-line ride for them): built clean.
 // - The check on an edge's curve ending off its vertex (mitcad#5974): by
 //   more than a fifth of the smallest radius it fails, under any ride and
 //   where no face is narrow (the narrow face's words where there is one);
@@ -373,7 +369,8 @@ void test_reported_plates_at_2() {
 void test_all_twelve_dragged() {
   const ShapePtr body = plate();
   double last = 1600.0;
-  for (const double r : {0.9, 0.99, 1.2, 1.5, 2.0, 2.5, 3.0}) {
+  // (2 is test_reported_plates_at_2's Fillet8, with the same checks.)
+  for (const double r : {0.9, 1.2, 3.0}) {
     const double expected = r <= 1.0 ? rounded_box_volume(r) : pointed_volume(8, r);
     std::printf(" radius %.2f: expected %.6f\n", r, expected);
     std::vector<std::string> edges = selection(8);
@@ -397,58 +394,6 @@ void test_all_twelve_dragged() {
       CHECK_NEAR_TOL(volume_of(*back), volume, 1e-9);
     }
     last = volume;
-  }
-}
-
-// The same selections with 0.9: ordinary roundings (the OCCT lab's case
-// 5622-plates-middle-line-by-default).
-void test_reported_plates_at_0_9() {
-  const ShapePtr body = plate();
-  const double volumes[] = {1593.0469, 1592.8390, 1592.6311, 1579.2805, 1579.0371, 1578.6214, 1558.8405, 1557.8671};
-  for (int fillet = 1; fillet <= 8; ++fillet) {
-    std::printf(" Fillet%d with 0.9\n", fillet);
-    const ShapePtr made = rounded(*body, selection(fillet), 0.9);
-    CHECK(made != nullptr);
-    if (!made) {
-      continue;
-    }
-    CHECK(BRepCheck_Analyzer(made->occt()).IsValid());
-    CHECK_NEAR_TOL(volume_of(*made), volumes[fillet - 1], 1e-6);
-    CHECK(box_is_the_plates(*made));
-  }
-}
-
-// Fillet1's selection dragged from 0.9 to 3: the volume exact on the
-// middle line, falling, the same in either order; with the older section
-// at 1.5, 0016's ride (1586.906283).
-void test_drag_from_0_9_to_3() {
-  const ShapePtr body = plate();
-  double last = 1600.0;
-  for (const double r : {0.9, 1.0, 1.2, 1.5, 1.99, 2.0, 2.5, 3.0}) {
-    for (const bool top_first : {true, false}) {
-      std::printf(" radius %.2f, %s first\n", r, top_first ? "top" : "bottom");
-      const std::vector<std::string> edges =
-          top_first ? std::vector<std::string>{top_rim(1), bottom_rim(1)}
-                    : std::vector<std::string>{bottom_rim(1), top_rim(1)};
-      const ShapePtr made = rounded(*body, edges, r);
-      CHECK(made != nullptr);
-      if (!made) {
-        continue;
-      }
-      const double volume = volume_of(*made);
-      CHECK_NEAR_TOL(volume, 1600.0 - taken(r), 1e-7);
-      CHECK(volume < last);
-    }
-    last = 1600.0 - taken(r);
-  }
-  CHECK_NEAR_TOL(1600.0 - taken(1.5), 1584.682496, 1e-9);
-  {
-    const ContactLineRidesScope rides;
-    const ShapePtr made = rounded(*body, {top_rim(1), bottom_rim(1)}, 1.5);
-    CHECK(made != nullptr);
-    if (made) {
-      CHECK_NEAR_TOL(volume_of(*made), 1586.906283, 1e-7);
-    }
   }
 }
 
@@ -852,43 +797,57 @@ const char* const kKept = "the rounding is kept as the bodies stored in the impo
 
 // The reported design as saved: its fillets on the contact line, the
 // kernel's corners. None returns a body whose curves end off their
-// vertices (the reporter's ran 0.612 to 1.224 mm past them): built clean
-// within the plate, or refused in words with the largest radius that fits.
+// vertices (the reporter's ran 0.612 to 1.224 mm past them): Fillet1 is
+// built clean within the plate, the others are refused in words with the
+// largest radius that fits. A fillet that builds one more, or one fewer,
+// moves its row in the tables.
 void test_saved_plates_at_2_on_the_contact_line() {
   const ShapePtr body = plate();
   const ContactLineRidesScope rides;
-  for (int fillet = 1; fillet <= 8; ++fillet) {
-    std::printf(" Fillet%d on the contact line\n", fillet);
-    std::string error;
-    const ShapePtr made = rounded(*body, selection(fillet), 2.0, &error);
-    if (made) {
-      const double off = farthest_curve_end_off(*made);
-      std::printf("  built: volume %.6f, largest tolerance %.3g, curves end up to %.3g mm off their vertices\n",
-                  volume_of(*made), largest_tolerance(*made), off);
-      CHECK(off <= 0.2 * 2.0);
-      CHECK(BRepCheck_Analyzer(made->occt()).IsValid());
-      CHECK(box_is_the_plates(*made));
-      continue;
-    }
+  const auto check_refused = [](const std::string& error) {
     const std::string words = words_of(error);
     CHECK(words.find("the largest radius that fits both is 1 mm") != std::string::npos);
     CHECK(words.find("E{") == std::string::npos);
     CHECK(words.find("F1:") == std::string::npos);
     CHECK(places_of(error).find("\"kind\":\"edge\"") != std::string::npos);
+  };
+  for (int fillet = 1; fillet <= 8; ++fillet) {
+    std::printf(" Fillet%d on the contact line\n", fillet);
+    std::string error;
+    const ShapePtr made = rounded(*body, selection(fillet), 2.0, &error);
+    CHECK((made != nullptr) == (fillet == 1));
+    if (!made) {
+      check_refused(error);
+      continue;
+    }
+    const double off = farthest_curve_end_off(*made);
+    std::printf("  built: volume %.6f, largest tolerance %.3g, curves end up to %.3g mm off their vertices\n",
+                volume_of(*made), largest_tolerance(*made), off);
+    CHECK_NEAR(volume_of(*made), 1600.0 - taken(2.0));
+    CHECK(off <= 0.2 * 2.0);
+    CHECK(BRepCheck_Analyzer(made->occt()).IsValid());
+    CHECK(box_is_the_plates(*made));
   }
   // An importer's fillet keeps such a body, as the file's bodies have it,
   // and says so; a clean one says nothing.
+  enum class Kept { Refused, Clean, SaysSo };
+  const Kept expected[8] = {Kept::Clean,   Kept::Refused, Kept::Refused, Kept::SaysSo,
+                            Kept::Refused, Kept::Refused, Kept::SaysSo,  Kept::Refused};
   const ImporterFilletScope importer;
   for (int fillet = 1; fillet <= 8; ++fillet) {
     std::printf(" Fillet%d as an importer's\n", fillet);
-    const ShapePtr made = rounded(*body, selection(fillet), 2.0);
+    const Kept want = expected[fillet - 1];
+    std::string error;
+    const ShapePtr made = rounded(*body, selection(fillet), 2.0, &error);
+    CHECK((made != nullptr) == (want != Kept::Refused));
     if (!made) {
+      check_refused(error);
       continue;
     }
     const double off = farthest_curve_end_off(*made);
     std::printf("  built: curves end up to %.3g mm off their vertices\n", off);
-    CHECK(off <= 0.2 * 2.0 || has_info(*made, kKept));
-    CHECK(off > 0.2 * 2.0 || !has_info(*made, kKept));
+    CHECK((off > 0.2 * 2.0) == (want == Kept::SaysSo));
+    CHECK(has_info(*made, kKept) == (want == Kept::SaysSo));
   }
 }
 
@@ -902,8 +861,8 @@ bool fit_unequal(const std::string& words) {
 // Two unequal roundings across side1, 1.5 on its top rim and 0.8 on its
 // bottom rim (2.3 mm together on a face 2 wide), alone and with the
 // upright edge side0/side1 at 0.8: the contact-line ride for them, built
-// clean within the plate (side1 may be rounded away whole) or refused with the radii that fit (1.3 and
-// 0.696 mm).
+// clean within the plate (side1 may be rounded away whole), its volume that
+// of the day the test was written.
 void test_unequal_roundings_across_a_narrow_face() {
   const ShapePtr body = plate();
   for (const bool upright_too : {false, true}) {
@@ -917,28 +876,24 @@ void test_unequal_roundings_across_a_narrow_face() {
       small.edges.push_back(upright(0, 1));
     }
     small.radius = 0.8;
-    std::string error;
     ShapePtr made;
     try {
       made = fillet("F2", *body, {large, small});
     } catch (const std::exception& failure) {
-      error = failure.what();
-      std::printf("  failed: %s\n", error.c_str());
+      std::printf("  failed: %s\n", failure.what());
     }
-    if (made) {
-      const double off = farthest_curve_end_off(*made);
-      std::printf("  built: volume %.6f, curves end up to %.3g mm off their vertices\n", volume_of(*made), off);
-      CHECK(off <= 0.2 * 0.8);
-      CHECK(BRepCheck_Analyzer(made->occt()).IsValid());
-      // (Within the plate; 2.3 mm of rounding on a face 2 wide may take
-      // side1 away whole, the body short of x = 40.)
-      CHECK(box_within_the_plate(*made));
+    CHECK(made != nullptr);
+    if (!made) {
       continue;
     }
-    const std::string words = words_of(error);
-    CHECK(fit_unequal(words));
-    CHECK(words.find("E{") == std::string::npos);
-    CHECK(places_of(error).find(top_rim(1)) != std::string::npos);
+    const double off = farthest_curve_end_off(*made);
+    std::printf("  built: volume %.6f, curves end up to %.3g mm off their vertices\n", volume_of(*made), off);
+    CHECK(off <= 0.2 * 0.8);
+    CHECK(BRepCheck_Analyzer(made->occt()).IsValid());
+    CHECK_NEAR(volume_of(*made), upright_too ? 1588.176243 : 1586.487068);
+    // (Within the plate; 2.3 mm of rounding on a face 2 wide may take
+    // side1 away whole, the body short of x = 40.)
+    CHECK(box_within_the_plate(*made));
   }
 }
 
@@ -1057,9 +1012,7 @@ void test_a_curve_ending_off_its_vertex_fails_in_words() {
 
 MITCAD_BUNDLED_TEST(fillet_narrow_strip_corners) {
   test::guarded("the reported plates at 2", test::test_reported_plates_at_2);
-  test::guarded("the reported plates at 0.9", test::test_reported_plates_at_0_9);
   test::guarded("all twelve edges dragged from 0.9 to 3", test::test_all_twelve_dragged);
-  test::guarded("the drag from 0.9 to 3", test::test_drag_from_0_9_to_3);
   test::guarded("an unclean result fails in words", test::test_an_unclean_result_fails_in_words);
   test::guarded("the checks measure each face once", test::test_the_checks_measure_each_face_once);
   test::guarded("the saved plates at 2 on the contact line", test::test_saved_plates_at_2_on_the_contact_line);

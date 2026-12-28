@@ -107,6 +107,9 @@ wait-log '^Rectangular Pattern: Placement = Follow Pattern$'
 wait-idle
 # The direction rows give way to the pattern to follow; nothing picked yet,
 # OK waits for it.
+expect-no-widget input_direction1
+expect-no-widget input_quantity1
+expect-no-widget input_distance1
 expect-widget-property commandOk enabled false
 mark
 click-logged '^Panel Rectangular Pattern input follow at '

@@ -87,12 +87,14 @@ kept. On the case the run on lies on the whole spline's extrusion within
 
 ## Tests
 
-- 1310 and 1311: mitcad#1345, in `geometry/tests/test_fillet_fin_end.cpp`
-  on the cases `fin-top-chamfer-rounding` (mitcad#1341's) and
-  `fin-end-rounding` of `MITCAD_GEOMETRY_CASES`: the top's rounding about
-  the fin's end lies on the stored body within 0.002 mm both ways (0.011
-  without 1310); the end's rounding of the body MitCad builds (its end face
-  the stretch's extrusion) builds, closed, and the stored body after it lies
-  on the result within 0.01 mm round the end (0.0006; it fails without
-  1311). A synthetic body needs the profile's spline with its tangent end
-  face; the design's bodies are the cases.
+- 1310 and 1311: mitcad#1345, in
+  `geometry/tests/test_fillet_fin_top_creases.cpp` (1310) and
+  `geometry/tests/test_fillet_fin_end.cpp` (1311) on the cases
+  `fin-top-chamfer-rounding` (mitcad#1341's) and `fin-end-rounding` of
+  `MITCAD_GEOMETRY_CASES`: the top's rounding about the fin's end
+  lies on the stored body within 0.002 mm both ways (0.011 without 1310);
+  the end's rounding of the body MitCad builds (its end face the stretch's
+  extrusion) builds, closed, and the stored body after it lies on the
+  result within 0.01 mm round the end (0.0006; it fails without 1311). A
+  synthetic body needs the profile's spline with its tangent end face; the
+  design's bodies are the cases.

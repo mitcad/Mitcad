@@ -302,21 +302,12 @@ Tests on the real kernel:
   and redo of each detach and link), `cli.reference_geometry_step_read`
   (the STEP file read back: one body `BC_PORT` of two faces),
   `cli.reference_geometry_reopened` (saved linked, reopened: the shapes and
-  the link kept and following an edit; detached and saved),
-  `cli.reference_geometry_detached_reopened` (saved detached, reopened: the
-  kept shapes, not the changed source; linked again; undo and redo) and
-  `cli.reference_geometry_source_deleted` (a detached reference's source
-  block deleted, the reference and the pipe kept, Link to Source refused;
-  `mitcad-cli` prints the refusal's detail for agents, `ReferenceFaces1:
-  source 1 (body F2.b0): feature F2 does not exist`, and the message for a
-  person, "... select its geometry again", is checked in the message band
-  by the UI test).
-- `cli.reference_geometry_curves`, `cli.reference_geometry_curves_reopened`
-  and `cli.reference_geometry_curves_detached_reopened`
+  the link kept and following an edit; detached and saved).
+- `cli.reference_geometry_curves`
   (`tools/cli/ctests/reference-geometry-curves.cmake`): a sweep along a
   box's copied edge and a pipe along its linked projection follow an edit
-  of the box, undo and redo, saving and reopening; detached, they keep the
-  kept curve while the box changes, through undo and redo and reopening;
+  of the box, undo and redo; detached, they keep the kept curve while
+  the box changes, through undo and redo;
   linked again, they follow.
 
 ## Profiles
@@ -522,7 +513,15 @@ keeps all its letters.
   feature fails with `the text picked in Sketch1 has no letters`
   (`no_profile` in `core/model/src/features/extrude.rs`, also Sheet
   features' and the add-time check).
-- The `profiles` query marks the letters it means as `consumed`.
+- The `profiles` query marks the letters it means as `consumed`. With
+  `"texts": true` it says of each region which texts' letters it is
+  (`text_ink`, the regions `r{t5}` means) and in which texts' letters it is
+  an opening (`text_openings`: inside the text's contours, not ink, and
+  bounded outside by a curve of the text, so that a shape drawn inside an
+  `O` is none; `SketchOutput::text_parts`). The panels take a list that
+  holds every ink region of a text as `r{t5}`
+  (`app/command-notes/whole-text-picks.md`); the model keeps a list as it
+  is given.
 - A letter's or a counter's own key (`r{t5.g1.c0}`, `r{t5.g1.c1}`) means
   that region alone. The design file stores `r{t5}` as it is; a copy of
   the sketch keeps it (text ids are local to their sketch).
@@ -538,8 +537,16 @@ Tests: `core/model-tests/sketch-text/src/whole_text_profile_4339_tests.rs`
 (an Extrude and an Emboss of `r{t}` with the text parameter `Label` set to
 `'IO'`, `'IOX'`, `'lO'` and `'B'`, by `set_parameter` and by
 `apply_configuration`, every letter with its counters open and no warning;
+the other features of whole profiles against the letters listed one by one;
+the `profiles` query's `text_ink` and `text_openings`;
 a letter and a counter picked alone; an empty text told in words; the
-design file read again; Explode Text), the key's form in
+design file read again; Explode Text), with the real kernel and the
+letters' exact areas `cli.whole_text_profiles` (Extrude, Emboss, a Sheet
+Cut, a joined Face and a Perforate) and `cli.whole_text_profiles_reopened`;
+Living Hinge (`living_hinge_tests.rs`), Support Regions
+(`support_regions_4406_tests.rs`) and the terrain boundary
+(`survey_point_cloud_tests.rs`) each follow a text to more letters with
+their openings left out; the key's form in
 `core/model-base/src/topo.rs` and the explode rewrite in
 `sketch_explode_text.rs`.
 
@@ -743,7 +750,8 @@ curves: Sketch1 c1)`). An entry's `portions`:
 {"sketch": "F1", "curves": ["c1"], "portions": [{"curve": "c1", "at": [0, 10, 0]}]}
 ```
 
-`at` is in mm, the component's coordinates (where the curve was clicked).
+`at` is in mm, the coordinates of the sketch's component (where the curve
+was clicked).
 Refused at the check: a point that is not finite, a curve the entry does
 not list (unless `chain`), a curve twice.
 
@@ -804,12 +812,13 @@ plane), each with `chain` and `portions` as above:
   so.
 - `profile_curves` go alone: no `profiles`, `curves`, `profile_face`,
   `wrap` or thin walls along curves (`a profile of curves goes alone: …`);
-  a surface sweep of them takes no twist, taper, guide rail, guide surfaces
-  or frame, as one of `curves`.
+  a surface sweep of them takes a twist, a taper, guide rails and guide
+  surfaces, but no frame, as one of `curves` does ([Surface sweeps of curves
+  with a sweep's
+  options](sweeps-surfaces.md#surface-sweeps-of-curves-with-a-sweeps-options)).
 - A `loft` section `{"type": "profile_curves", "entries": [...]}` is the
-  area of one closed loop of such curves, without holes (`a loft section of
-  curves is one closed loop of them, without holes`), as a `profile`
-  section.
+  area of one closed profile of such curves (`a loft section of curves is
+  one closed profile of them`), as a `profile` section, its holes too.
 
 In the application (app/COMMANDS.md, "Portions of curves and profiles
 across sketches" and "Profiles of curves in Revolve, Sweep and Loft"):
@@ -865,18 +874,14 @@ Code: `core/geom2d/src/intersect.rs` (`collapse_overlaps`,
 it meet once, at their shared corner, either way round; a line and a spline
 bending away from its start; the two splines meet at the tips only; the
 three regions with one segment per curve; a line along a straight span of a
-spline still keeps the stretch's ends) and
-`cli.fillet_variable_zero_reported` (the reporter's design: each rim edge
-of the pocket a spline whole, no short edges, the fillet with Tangent Chain
-off and on, Mid Radius edits, save and reopen; with the chain on, an End
-Radius of 0.5 refused in words and 0 again). An End Radius above 0 cannot
+spline still keeps the stretch's ends). An End Radius above 0 cannot
 be built on that design: SplitFace1 splits the plate's face along the
 sketch's regions, so the piece beside each rim edge lies between the spline
 and the outline's line it leaves tangentially, and it narrows to no width
 at the oval's tips. A rounding that does not end at 0 there is wider than
 that piece and cannot meet the faces beyond it, and the fillet says so (`…
 is wider than face …, which it would take away, and cannot meet faces …
-beyond it`). The test checks those words with Tangent Chain on; with it off
+beyond it`). With Tangent Chain off
 the edit fails as well.
 
 ### The sketch's component in the profiles query
@@ -1599,7 +1604,13 @@ from another start, and one with `by_geometry` whose nearest-first pairing
 would tear its arcs from the curves they share points with, follows when
 another pairing (the order of the lists, or nearest once the old outline's
 bounds are laid over the new one's) pairs every entity with one of its
-kind, leaves none of the source's over and tears nothing. So does one whose
+kind, leaves none of the source's over and tears nothing. A pairing that
+puts an end two of its lines share in two places (a square face turned 90
+degrees about its corner) gives way the same way, also to the order of the
+lists with every curve in its listed direction; where no pairing keeps the
+shared ends together (the source's edges came apart there), the lines
+follow each their own edge, the shared end with the first of them. A
+projection also follows whose
 arcs of one circle, joined end to end, come from the source as one arc of
 their whole sweep (the kernel does not split such a rounded end): that arc
 is split as the projection's are, at the same angles from its start, and
@@ -1617,6 +1628,8 @@ carried over and one undo step; a circle that becomes two arcs and two
 lines and back; an import's projection listed from another start that
 follows on its own; an outline whose arc in two pieces comes back as one
 arc, in place and moved, follows with its offset ring),
+`core/sketch/src/project_turned_7154_tests.rs` (a square turned about its
+corner keeps its four corners, each line its own at 90 degrees),
 `tools/ui-project-again-test.sh` (Linux) and
 `tools/ui-windows-projections-test.ps1` (Windows).
 
@@ -1853,8 +1866,10 @@ and both occurrences' placements. The feature and its bodies stay in the
 feature's component (the active one for `add_feature`), the sketch in its
 own. Without `link` a profile is its own component's, and a sketch of
 another component is refused (`Sketch1 is in Support; a feature of Avant
-cannot use it`). The `feature` query and the design file keep the link as
-given.
+cannot use it`); only a Sweep's or a Loft's region beside a path linked to
+the same sketch gets the path's link ([Paths along curves of another
+component](linked-designs.md#paths-along-curves-of-another-component)). The
+`feature` query and the design file keep the link as given.
 
 - Where: `profiles` of Extrude, Revolve, Sweep, Patch, Emboss, Helix, Cell
   Grid, Sheet Face (with its panel slots), Sheet Cut and Perforate's
@@ -1921,11 +1936,18 @@ the design shows the regions:
   dimensions copied); the feature takes the copy, without a link, and the
   references list it as `{"kind": "profile", "frozen": true, …}`
   ("Extrude1: its profiles of Support:1, frozen at its current geometry").
-  A sketch on a curved face, or one without a result, cannot be copied so:
-  it is listed with `"frozen": false` and the save is refused, as other
-  references it cannot carry are. Regions bounded by the face the sketch
-  lies on are not carried by the copy. A sketch inside the saved component
-  keeps its link, by the new design's paths.
+  A Loft's sections of one sketch picked at two occurrences each take a
+  copy of their own. A sketch on a curved face, a 3D sketch, or one without
+  a result, cannot be copied so: the save is refused, as with other
+  references it cannot carry, and the refusal names the feature, the
+  occurrence and the reason ("Extrude1: its profiles of Support:1, left
+  out: a sketch on a curved face cannot be copied"). What a Sweep or a
+  Loft takes of a sketch its path runs along is copied with it ([Paths
+  along other components'
+  curves](linked-designs.md#paths-along-curves-of-another-component)).
+  Regions bounded by the face the sketch lies on are not carried by the
+  copy. A sketch inside the saved component keeps its link, by the new
+  design's paths.
 - **Replace Component** (`replace_component`): a profile reference picked
   at a replaced occurrence names the matching sketch of the replacement (by
   name and type, then by order, as the other picks), with the same link.
@@ -2248,8 +2270,7 @@ sketches](#section-curves-in-sketches)):
   the background stops at a cancel between bodies.
 
 Tests: `core/model-tests/analysis/src/plane_geometry_tests.rs`
-(`a_sketch_through_the_block_has_its_section_by_face`,
-`a_sketch_off_the_block_or_a_hidden_block_has_no_section` for the section
+(`a_sketch_through_the_block_has_its_section_by_face` for the section
 form), `cli.isolated_sketch_geometry_reported` (a reported design under
 `MITCAD_MITCAD_REPORTED`).
 

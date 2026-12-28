@@ -81,6 +81,8 @@ public:
     // Update's part for the courses from MitCad Cloud: `done` with a note in
     // words ("" none) once they are up to date. Null: the sources only.
     std::function<void(const std::function<void(const QString& note)>& done)> cloudUpdate;
+    // A card's context menu is about to open (StartPage::Host::menuShown).
+    std::function<void(const QString& kind)> menuShown;
   };
 
   explicit TutorialChoice(Host host, QWidget* parent = nullptr);

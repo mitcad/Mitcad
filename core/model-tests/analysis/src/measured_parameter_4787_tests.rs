@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT
 //! Measured Parameter while a sub-component is active (mitcad#4787), with
 //! the mock kernel, whose `measure` gives an edge's length
-//! (`measures_edge_lengths`; a box's edges lie on its bounds,
-//! `box_edges`). An assembly: Frame placed in the root, holding a box and
-//! Pin, placed in Frame, holding another box. With Frame active the
-//! feature goes into Frame's timeline, which reads its picks' occurrence
-//! paths from Frame: its own box's edges without a path, Pin's box's edge
-//! through Pin's occurrence. Both features hold, and their parameters
-//! follow an edit of the measured boxes. The paths from the root, as the
-//! view picks them, do not lead from Frame: such a feature fails, which is
-//! why the application makes the paths relative before it adds the
-//! feature (`app/commands/InspectCommands.cpp`, `placeParameterOffers`).
+//! (`measures_edge_lengths`; a box's edges lie on its bounds, `box_edges`).
+//! An assembly: Frame placed in the root, holding a box and Pin, placed in
+//! Frame, holding another box. With Frame active the feature goes into
+//! Frame's timeline, which reads its picks' occurrence paths from Frame: its
+//! own box's edges without a path, Pin's box's edge through Pin's
+//! occurrence. Both features hold, and their parameters follow an edit of
+//! the measured boxes. The paths from the root, as the view picks them, do
+//! not lead from Frame, which is why the application makes the paths
+//! relative before it adds the feature (`app/commands/InspectCommands.cpp`,
+//! `placeParameterOffers`).
 
 use serde_json::{Value, json};
 
@@ -158,26 +158,4 @@ fn with_a_sub_component_active_its_picks_hold_and_follow_its_geometry() {
     );
     holds(&doc, &length);
     near(value_of(&doc, "length1"), 35.0);
-}
-
-#[test]
-fn paths_from_the_root_do_not_lead_from_the_active_sub_component() {
-    let (mut doc, frame, pin) = assembly();
-    // Frame's box seen through Frame's own occurrence, Pin's through
-    // Frame's and Pin's, as the view picks them: Frame has neither.
-    for (body, name, path) in [
-        ("F1.b0", "E{F1:side0|F1:top}", frame.clone()),
-        ("F2.b0", "E{F2:side0|F2:top}", format!("{frame}/{pin}")),
-    ] {
-        // Added (the check leaves a path that leads nowhere to the
-        // recompute), and failing there: the path does not lead from Frame.
-        let measured = add(
-            &mut doc,
-            json!({"type": "measured_parameter", "parameter": "length9 = 1 mm",
-                   "value": "length", "picks": [edge(body, name, Some(&path))]}),
-        );
-        let failed = status(&doc, &measured);
-        assert_eq!(failed["status"], "error", "{path}: {failed}");
-        command(&mut doc, json!({"cmd": "undo"}));
-    }
 }

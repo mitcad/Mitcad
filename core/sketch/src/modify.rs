@@ -601,6 +601,13 @@ impl SketchEdit<'_> {
             }
         }
         let ids = &ids;
+        // What a pattern or an offset made beside an open block stays the
+        // sketch's without its record (mitcad#6919).
+        let freed = self.def.patterns.iter().any(|p| ids.contains(&p.id))
+            || self.def.offsets.iter().any(|o| ids.contains(&o.id));
+        if freed {
+            self.note_beside();
+        }
         for c in &self.def.constraints {
             if ids.contains(&c.id) {
                 self.report.removed.push(c.id.to_string());
@@ -752,6 +759,8 @@ impl SketchEdit<'_> {
     /// [`crate::offset_labels`]) shows the offset's distance: its value is
     /// set as Edit Offset sets the distance, so that the offset, every one
     /// of its distance dimensions and a Symmetric pair's other side follow.
+    /// So is the value of a derived offset's label, which is no dimension
+    /// and is named by the offset (mitcad#7206).
     pub fn set_dimension(&mut self, id: ConstraintUid, value: &ValueInput) -> Result<(), String> {
         if let Some(offset) = crate::offset_labels::offset_of_label(&self.def, id) {
             return self.edit_offset_sides(offset, Some(value), None, None, false);
@@ -1052,7 +1061,7 @@ impl SketchEdit<'_> {
     /// set moves rigidly unless fixed geometry or a constraint to geometry
     /// outside it holds it back.
     pub fn drag_together(&mut self, entities: &[Ref], by: P2) -> Result<(), String> {
-        self.pull_entities(entities, &Map2::translation(by))
+        self.pull_entities(entities, &Map2::translation(by), false)
     }
 
     /// The rim of an ellipse or an elliptical arc dragged from `from` (a
@@ -1381,11 +1390,27 @@ impl SketchEdit<'_> {
     pub fn move_entities(&mut self, entities: &[Ref], map: &Map2) -> Result<(), String> {
         // An airfoil is moved and turned by its values (mitcad#6184).
         self.airfoils_editable(entities)?;
-        self.pull_entities(entities, map)
+        self.pull_entities(entities, map, false)
     }
 
-    /// [`SketchEdit::move_entities`], also of what stays where it is held.
-    fn pull_entities(&mut self, entities: &[Ref], map: &Map2) -> Result<(), String> {
+    /// [`SketchEdit::move_entities`] by a rotation whose solve starts where
+    /// it puts the points also when it turned no constraint (mitcad#6990): a
+    /// driving angle whose value was just changed has two places that fit
+    /// it, one to each side of its other line, and the solve then stays at
+    /// the one the rotation goes to.
+    pub(crate) fn turn_entities(&mut self, entities: &[Ref], map: &Map2) -> Result<(), String> {
+        self.airfoils_editable(entities)?;
+        self.pull_entities(entities, map, true)
+    }
+
+    /// [`SketchEdit::move_entities`], also of what stays where it is held;
+    /// with `start_moved` the solve starts at the moved places in any case.
+    fn pull_entities(
+        &mut self,
+        entities: &[Ref],
+        map: &Map2,
+        start_moved: bool,
+    ) -> Result<(), String> {
         let mut points = BTreeSet::new();
         for r in entities {
             self.entity(r.uid())?;
@@ -1418,7 +1443,7 @@ impl SketchEdit<'_> {
                 crate::spline_tangents::map_tangents(&mut e.kind, map.m);
             }
         }
-        if turned {
+        if turned || start_moved {
             // When the turn turned what holds the geometry to the axes, the
             // solve starts where the turn puts the points: from where they
             // were, the turned directions held them and the drag settled
@@ -4362,7 +4387,8 @@ impl SketchEdit<'_> {
         ));
         self.add_constraint(ConstraintKind::tangent(a, arc));
         self.add_constraint(ConstraintKind::tangent(b, arc));
-        self.keep_corner(&corner, a, b);
+        let kept = self.keep_corner(&corner, a, b);
+        self.note_corner(a, b, &[arc, kept]);
         Ok(arc)
     }
 
@@ -4499,6 +4525,7 @@ impl SketchEdit<'_> {
             },
         ));
         self.keep_shared_corner(&sharp);
+        self.note_corner(a, b, &[arc, at, end_a, end_b]);
         Ok(arc)
     }
 
@@ -5264,6 +5291,34 @@ impl SketchEdit<'_> {
         solved: &Solved,
     ) -> Result<Vec<(EntityUid, bool)>, String> {
         Ok(self.chain(curves, solved)?.curves)
+    }
+
+    /// Whether `at` is to the right of the chain the curves make, where an
+    /// offset by a distance above zero goes (mitcad#6979): seen from the
+    /// nearest place on the chain, at a corner from both curves together.
+    pub(crate) fn offset_side_is_right(
+        &self,
+        curves: &[EntityUid],
+        at: P2,
+    ) -> Result<bool, String> {
+        let solved = self.offset_solve()?;
+        let chain = self.chain(curves, &solved)?;
+        let mut near: Vec<(f64, f64)> = Vec::new(); // the gap, how far left
+        for (id, forward) in &chain.curves {
+            let curve = solved.curves.get(id).ok_or("a curve without geometry")?;
+            let (t, gap) = curve.closest(at);
+            let [on, along, _] = curve.eval(t);
+            let along = if *forward { along } else { scale(along, -1.0) };
+            near.push((gap, cross(unit(along), sub(at, on))));
+        }
+        let nearest = near.iter().map(|(gap, _)| *gap).fold(f64::MAX, f64::min);
+        let tied = 1e-9 * sketch_size(&solved.curves).max(1.0);
+        let left: f64 = near
+            .iter()
+            .filter(|(gap, _)| *gap <= nearest + tied)
+            .map(|(_, left)| left)
+            .sum();
+        Ok(left <= 0.0)
     }
 
     /// The centre point of a circle or an arc.

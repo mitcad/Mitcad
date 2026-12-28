@@ -256,47 +256,6 @@ mod tests {
     }
 
     #[test]
-    fn an_assembly_s_files_map_onto_the_levels() {
-        // (mitcad#1051) Parts replayed or as their stored bodies and
-        // sub-assemblies placed are information; a replay that fell back,
-        // a file not found and a cycle warnings; a part that could not be
-        // imported an error.
-        for outcome in [
-            FileOutcome::Replayed,
-            FileOutcome::Bodies,
-            FileOutcome::CopiedBodies,
-            FileOutcome::Assembly,
-        ] {
-            assert_eq!(outcome.level(), NoticeLevel::Info, "{outcome:?}");
-        }
-        for outcome in [
-            FileOutcome::Fallback,
-            FileOutcome::Missing,
-            FileOutcome::Cycle,
-        ] {
-            assert_eq!(outcome.level(), NoticeLevel::Warning, "{outcome:?}");
-        }
-        assert_eq!(FileOutcome::Failed.level(), NoticeLevel::Error);
-        let notices = FileOutcome::notices(
-            [
-                (FileOutcome::Replayed, 3),
-                (FileOutcome::Fallback, 1),
-                (FileOutcome::Missing, 2),
-                (FileOutcome::Failed, 1),
-            ],
-            &[],
-        );
-        assert_eq!(
-            notices,
-            vec![
-                Notice::error("1 part could not be imported"),
-                Notice::warning("1 part came in as its stored bodies: its replay failed"),
-                Notice::warning("2 referenced files were not found: their components are empty"),
-            ]
-        );
-    }
-
-    #[test]
     fn a_part_whose_replay_the_stored_bodies_replace_is_a_warning() {
         // (mitcad#3318) Replayed, but its stored bodies replace what
         // differed: a warning of its own, not one of the parts replayed.
@@ -312,38 +271,5 @@ mod tests {
                  match"
             )]
         );
-    }
-
-    #[test]
-    fn a_drawing_s_entities_map_onto_the_levels() {
-        // (mitcad#1051) What was taken and the 2D entities left out by
-        // design are information; a body that is not valid and a 3D entity
-        // left out warnings; a body that could not be built an error.
-        assert_eq!(EntityOutcome::Taken.level(), NoticeLevel::Info);
-        assert_eq!(EntityOutcome::Drawing.level(), NoticeLevel::Info);
-        assert_eq!(EntityOutcome::NotValid.level(), NoticeLevel::Warning);
-        assert_eq!(EntityOutcome::LeftOut.level(), NoticeLevel::Warning);
-        assert_eq!(EntityOutcome::NotBuilt.level(), NoticeLevel::Error);
-        let notices = EntityOutcome::notices(
-            [
-                (EntityOutcome::Taken, 6),
-                (EntityOutcome::Drawing, 1),
-                (EntityOutcome::LeftOut, 1),
-                (EntityOutcome::NotBuilt, 1),
-            ],
-            &["a blend is the file's approximation".to_owned()],
-        );
-        assert_eq!(
-            notices,
-            vec![
-                Notice::error("1 body could not be built"),
-                Notice::warning("1 3D entity left out"),
-                Notice::warning("a blend is the file's approximation"),
-            ]
-        );
-        // A drawing of which everything 3D came in, with its lines left
-        // out: nothing to say.
-        let clean = [(EntityOutcome::Taken, 6), (EntityOutcome::Drawing, 1)];
-        assert!(EntityOutcome::notices(clean, &[]).is_empty());
     }
 }

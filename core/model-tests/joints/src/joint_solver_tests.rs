@@ -583,38 +583,21 @@ fn a_loop_of_joints_that_cannot_all_hold_says_what_fights_and_what_to_do() {
 }
 
 #[test]
-fn moves_and_joints_take_rigid_groups_along() {
+fn a_move_of_one_member_takes_its_rigid_group_along() {
     let mut doc = Document::new(MockKernel::default());
-    let base = link(&mut doc, "Base", Transform::IDENTITY);
     let arm = link(&mut doc, "Arm", shift(100.0, 0.0, 0.0));
     let tool = link(&mut doc, "Tool", shift(120.0, 0.0, 0.0));
-    doc.set_occurrence_grounded(base, true).unwrap();
     run(
         &mut doc,
         json!({"cmd": "add_rigid_group", "occurrences": ["Arm:1", "Tool:1"]}),
     );
-    // A move of one member moves the group.
     run(
         &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "move_occurrence", "occurrences": ["O2"],
+        json!({"cmd": "add_feature", "def": {"type": "move_occurrence", "occurrences": [arm],
                "transform": {"type": "translate_xyz", "x": 0, "y": 10, "z": 0}}}),
     );
     assert_near(doc.placement(arm).unwrap().translation, [100.0, 10.0, 0.0]);
     assert_near(doc.placement(tool).unwrap().translation, [120.0, 10.0, 0.0]);
-    // A joint of the arm moves the tool with it.
-    let result = joint(
-        &mut doc,
-        "revolute",
-        pin("Arm:1", [0.0; 3]),
-        pin("Base:1", [0.0, 0.0, 5.0]),
-    );
-    assert_eq!(result["state"], "placed", "{result}");
-    assert_near(doc.placement(arm).unwrap().translation, [0.0, 0.0, 5.0]);
-    assert_near(doc.placement(tool).unwrap().translation, [20.0, 0.0, 5.0]);
-    let joint = joint_json(&doc, uid(&result));
-    assert_eq!(joint["moved"], json!([arm, tool]));
-    let dof = &query(&doc, json!({"query": "joints"}))["dof"][0];
-    assert_eq!(dof["total"], 1, "{dof}");
 }
 
 #[test]

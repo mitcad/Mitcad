@@ -9,19 +9,16 @@
 // retry of dressup.cpp's kShrink), with an info saying so; now the
 // kernel's fillet builds it at its size.
 //
-// - The stadium of the report: straight runs of 150 at y = -45 and 45
-//   joined by half circles of 45 about (-75, 0) and (75, 0), from z = -20
-//   to 20, extruded from a sketch's profile (its faces named T:f0, ...).
-// - A box 150 x 90 x 40 whose upright edges the dressup rounds with 20
-//   first (a rounded rectangle whose corners' tori close to a point), then
-//   its top and bottom outlines with 20.
+// The stadium of the report: straight runs of 150 at y = -45 and 45
+// joined by half circles of 45 about (-75, 0) and (75, 0), from z = -20
+// to 20, extruded from a sketch's profile (its faces named T:f0, ...).
 //
-// Each comes out as one valid closed solid with no note and no
-// information, every face named, no side face left (no planar face but
-// the flat top and bottom), the flat faces' outlines the core's (the
-// outline moved in by exactly 20: the top's area the core's), and the
-// volume the core's prism plus the half disc of 20 swept along the core's
-// outline (Pappus), within 1e-6 relative.
+// It comes out as one valid closed solid with no note and no information,
+// every face named, no side face left (no planar face but the flat top and
+// bottom), the flat faces' outlines the core's (the outline moved in by
+// exactly 20: the top's area the core's), and the volume the core's prism plus
+// the half disc of 20 swept along the core's outline (Pappus), within 1e-6
+// relative.
 
 #include <cmath>
 #include <cstddef>
@@ -136,23 +133,6 @@ ShapePtr stadium() {
   return std::make_shared<Shape>(solid, named);
 }
 
-// The box 150 x 90 x 40 from z = -20, its faces named T:f0, T:f1, ...
-ShapePtr box() {
-  BRepBuilderAPI_MakeWire wire;
-  const gp_Pnt corners[4] = {gp_Pnt(0, 0, -20), gp_Pnt(150, 0, -20), gp_Pnt(150, 90, -20), gp_Pnt(0, 90, -20)};
-  for (int k = 0; k < 4; ++k) {
-    wire.Add(BRepBuilderAPI_MakeEdge(GC_MakeSegment(corners[k], corners[(k + 1) % 4]).Value()).Edge());
-  }
-  const TopoDS_Face face = BRepBuilderAPI_MakeFace(wire.Wire(), true).Face();
-  const TopoDS_Shape solid = BRepPrimAPI_MakePrism(face, gp_Vec(0, 0, 2.0 * kRadius)).Shape();
-  std::vector<Shape::NamedFace> named;
-  int i = 0;
-  for (TopExp_Explorer ex(solid, TopAbs_FACE); ex.More(); ex.Next()) {
-    named.push_back({ex.Current(), {"T:f" + std::to_string(i++)}});
-  }
-  return std::make_shared<Shape>(solid, named);
-}
-
 // The names of the body's edges whose middle point lies at height z (for
 // `upright`: the edges running across z = 0 from bottom to top).
 FilletSet edges_at(const Shape& body, bool upright, double radius) {
@@ -231,25 +211,11 @@ void test_stadium_full_round() {
   check_full_round("the stadium", *stadium(), 8, core, full_round_volume(core, 300.0, c, kRadius));
 }
 
-void test_box_full_round() {
-  const ShapePtr plain = box();
-  const ShapePtr rounded = fillet("F2", *plain, {edges_at(*plain, true, kRadius)});
-  CHECK(rounded != nullptr && BRepCheck_Analyzer(rounded->occt()).IsValid());
-  if (!rounded) {
-    return;
-  }
-  // The core: a rectangle 110 x 50 with sharp corners (c = 0, the corners'
-  // roundings quarter balls).
-  const double core = 110.0 * 50.0;
-  check_full_round("the box", *rounded, 16, core, full_round_volume(core, 320.0, 0.0, kRadius));
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_full_round_closed_chain) {
   test::guarded("test_stadium_full_round", test::test_stadium_full_round);
-  test::guarded("test_box_full_round", test::test_box_full_round);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

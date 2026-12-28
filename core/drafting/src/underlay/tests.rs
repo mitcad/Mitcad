@@ -27,12 +27,16 @@ fn near_p(a: P2, b: P2) -> bool {
     (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6
 }
 
-/// A folder of its own for a test's files.
+/// An empty folder of its own for a test's files.
 fn folder(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "mitcad-underlay-5219-{name}-{}",
         std::process::id()
     ));
+    // Left by an earlier run with the same process id.
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -420,6 +424,13 @@ fn a_pdf_underlay_is_drawn_its_layers_turned_off_clipped_and_faded() {
     assert!(underlay_of(&d, h).flags & INVERTED != 0);
     let points = line_points(&view(&d, window));
     assert!(points.iter().all(|p| p[1] >= 100.0 - 1e-6), "{points:?}");
+    // The Notes square's upper corner is drawn.
+    assert!(
+        points
+            .iter()
+            .any(|p| (p[0] - 120.0).abs() < 0.01 && (p[1] - 150.0).abs() < 0.01),
+        "{points:?}"
+    );
     // Faded: drawn see-through; monochrome: in the pen's color.
     let a = Adjust {
         fade: Some(50),
@@ -428,6 +439,7 @@ fn a_pdf_underlay_is_drawn_its_layers_turned_off_clipped_and_faded() {
     };
     adjust(&mut d, &SpaceId::Model, &[h], &a).unwrap();
     let v = view(&d, window);
+    assert!(groups(&v).iter().any(|g| !g.lines.is_empty()));
     assert!(
         groups(&v)
             .iter()

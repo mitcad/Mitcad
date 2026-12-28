@@ -2,12 +2,14 @@
 #include "SaveAsMesh.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 #include <QJsonValue>
 #include <QObject>
 #include <QtMath>
 
+#include "LeftOutWings.hpp"
 #include "Print3d.hpp"
 
 namespace mitcad {
@@ -21,13 +23,18 @@ namespace {
 // (by the `instances`' `visible`: its body's light bulb, or an occurrence
 // on its path, off) is left out and goes to `hide` (the body), unless
 // nothing in the component is shown, when every placement in it is added.
-// A body picked is added even when it is hidden.
-template <typename Add, typename Hide>
-QVector<MeshItem> walkPlacedItems(const QVector<MeshItem>& items, const QJsonArray& instances, Add add, Hide hide) {
+// A body picked is added even when it is hidden. A wing that is only its
+// structure's reference (mitcad#7196) is left out of a component that has
+// other bodies and goes to `leave` (its row of `instances`), unless it is
+// left out as hidden anyway.
+template <typename Add, typename Hide, typename Leave>
+QVector<MeshItem> walkPlacedItems(const QVector<MeshItem>& items, const QJsonArray& instances, Add add, Hide hide,
+                                  Leave leave) {
   struct Placed {
     QString body;
     QString path;
     bool shown = true;
+    QJsonObject reference; // its row, of such a wing
   };
   QVector<MeshItem> distinct;
   for (const MeshItem& item : items) {
@@ -45,7 +52,6 @@ QVector<MeshItem> walkPlacedItems(const QVector<MeshItem>& items, const QJsonArr
     // A component's bodies: those placed in its occurrence and in the
     // occurrences in it; the root's, every body.
     QVector<Placed> inside;
-    bool anyShown = false;
     for (const QJsonValue& value : instances) {
       const QJsonObject instance = value.toObject();
       QStringList path;
@@ -56,10 +62,18 @@ QVector<MeshItem> walkPlacedItems(const QVector<MeshItem>& items, const QJsonArr
       if (item.occurrence.isEmpty() || placed == item.occurrence ||
           placed.startsWith(item.occurrence + QLatin1Char('/'))) {
         const bool shown = instance.value(QStringLiteral("visible")).toBool(true);
-        anyShown = anyShown || shown;
-        inside.append(Placed{instance.value(QStringLiteral("body")).toString(), placed, shown});
+        inside.append(Placed{instance.value(QStringLiteral("body")).toString(), placed, shown,
+                             instance.value(QStringLiteral("reference")).toBool() ? instance : QJsonObject()});
       }
     }
+    const auto isReference = [](const Placed& placed) { return !placed.reference.isEmpty(); };
+    QVector<Placed> references;
+    if (!std::all_of(inside.cbegin(), inside.cend(), isReference)) {
+      std::copy_if(inside.cbegin(), inside.cend(), std::back_inserter(references), isReference);
+      inside.erase(std::remove_if(inside.begin(), inside.end(), isReference), inside.end());
+    }
+    const bool anyShown =
+        std::any_of(inside.cbegin(), inside.cend(), [](const Placed& placed) { return placed.shown; });
     for (const Placed& placed : std::as_const(inside)) {
       if (placed.shown || !anyShown) {
         add(placed.body, item.occurrence, placed.path, placed.shown);
@@ -67,9 +81,17 @@ QVector<MeshItem> walkPlacedItems(const QVector<MeshItem>& items, const QJsonArr
         hide(placed.body);
       }
     }
+    for (const Placed& placed : std::as_const(references)) {
+      if (placed.shown || !anyShown) {
+        leave(placed.reference);
+      }
+    }
   }
   return distinct;
 }
+
+// No use for the wings left out as references.
+void ignoreReference(const QJsonObject& /*instance*/) {}
 
 // walkPlacedItems for the bodies and the items' occurrences alone.
 template <typename Add, typename Hide>
@@ -79,7 +101,7 @@ QVector<MeshItem> walkMeshItems(const QVector<MeshItem>& items, const QJsonArray
       [&add](const QString& body, const QString& occurrence, const QString& /*placed*/, bool /*shown*/) {
         add(body, occurrence);
       },
-      hide);
+      hide, ignoreReference);
 }
 
 // No use for the bodies left out as hidden.
@@ -98,6 +120,15 @@ QStringList meshItemsBodies(const QVector<MeshItem>& items, const QJsonArray& in
       },
       ignoreHidden);
   return found;
+}
+
+QStringList meshItemsReferences(const QVector<MeshItem>& items, const QJsonArray& instances) {
+  QJsonArray left;
+  walkPlacedItems(
+      items, instances,
+      [](const QString& /*body*/, const QString& /*occurrence*/, const QString& /*placed*/, bool /*shown*/) {},
+      ignoreHidden, [&left](const QJsonObject& instance) { left.append(instance); });
+  return leftOutWings(left, meshItemsBodies(items, instances));
 }
 
 QJsonObject meshItemsOccurrences(const QVector<MeshItem>& items, const QJsonArray& instances) {
@@ -132,7 +163,7 @@ QJsonObject meshItemsOccurrences(const QVector<MeshItem>& items, const QJsonArra
                       pick->shown << placed;
                     }
                   },
-                  ignoreHidden);
+                  ignoreHidden, ignoreReference);
   QJsonObject out;
   for (const QString& body : std::as_const(order)) {
     QStringList paths;
@@ -208,6 +239,7 @@ MeshPlan planSaveAsMesh(const QVector<MeshItem>& items, const QJsonArray& instan
       plan.hidden << body->name;
     }
   }
+  plan.references = meshItemsReferences(distinct, instances);
   QStringList paths;
   for (const MeshItem& item : std::as_const(distinct)) {
     if (!paths.contains(item.occurrence)) {

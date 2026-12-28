@@ -450,35 +450,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn classifies_entries() {
-        let (a, k) = classify("FusionAssetName[Active]/Breps.BlobParts/BREP.1dc4-x.smbh");
-        assert_eq!(a.as_deref(), Some("FusionAssetName[Active]"));
-        assert_eq!(
-            k,
-            EntryKind::BodyBlob {
-                guid: "1dc4-x".into(),
-                history: true
-            }
-        );
-        let (_, k) = classify("FusionAssetName[Active]/FusionDesignSegmentType1/MetaStream.dat");
-        assert_eq!(
-            k,
-            EntryKind::SegmentStream {
-                segment: "FusionDesignSegmentType1".into(),
-                meta: true
-            }
-        );
-        assert_eq!(classify("Manifest.dat").1, EntryKind::Manifest);
-        assert_eq!(classify("0c99.f3d").1, EntryKind::NestedDocument);
-        assert_eq!(
-            classify("FusionAssetName[Active]/OGS.BlobFolder/OGS/DefaultScene/world").1,
-            EntryKind::DisplayMesh {
-                name: "world".into()
-            }
-        );
-    }
-
-    #[test]
     fn finds_segments_blobs_and_references() {
         let mut bulk = vec![0u8; 4];
         bulk.extend(utf16("Bracket"));

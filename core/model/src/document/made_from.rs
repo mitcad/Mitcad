@@ -91,13 +91,15 @@ impl<K: Kernel> Document<K> {
             .find(|b| self.named_material(*b).is_some())
     }
 
-    /// The material a body names itself, when it exists.
+    /// The material a body names itself, when it exists, else the one the
+    /// Wing Structure that made it gives it (mitcad#7196).
     fn named_material(&self, uid: BodyUid) -> Option<&Material> {
         self.state
             .body_attributes
             .get(&uid)
             .and_then(|a| a.material.as_deref())
             .and_then(|id| self.material(id))
+            .or_else(|| self.structure_material(uid))
     }
 
     /// The material a body takes from the bodies it was made from, its own
@@ -134,8 +136,8 @@ impl<K: Kernel> Document<K> {
         let mut attributes = self.body_attributes(uid);
         if attributes.material.is_none() {
             attributes.material = self
-                .material_holder(uid)
-                .and_then(|holder| self.body_attributes(holder).material);
+                .body_own_or_made_material(uid)
+                .map(|material| material.id.clone());
         }
         if attributes.appearance.is_none() {
             attributes.appearance = self.body_appearance(uid).map(str::to_owned);

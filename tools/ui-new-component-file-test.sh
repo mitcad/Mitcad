@@ -104,7 +104,9 @@ policy = find(json.load(open(sys.argv[1], encoding="utf-8")))
 sys.exit(0 if policy is not None and policy.get("components") is False and policy.get("features") is True else 1)
 EOF
 echo "ok   the new file's root has the Component policy"
-ui_expect_new "Browser Root/Component1:1 at" "the browser lists Component1:1"
+# Its row by its colour: Edit in Place shows the component's own rows before
+# the browser's card has grown for this one and logged its place.
+ui_expect_new ", Root/Component1:1 #" "the browser lists Component1:1"
 ui_expect_new "New Component in Its Own File: Edit in Place of C" "Edit in Place is asked for"
 ui_expect_new ": Component1.mitcad read, " "Edit in Place of Component1.mitcad started" 30
 
@@ -118,6 +120,10 @@ ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
 ui_expect_new "Undo: New Component Component1 in Its Own File" "one Undo takes the new component back"
 [ -f "$WORK/Component1.mitcad" ] || ui_fail "Undo removed Component1.mitcad"
 echo "ok   the file stays"
+# Its inode, time and content: an empty component written once more may give
+# the same bytes.
+file_state() { stat -c '%i %y' "$WORK/Component1.mitcad" && sha256sum < "$WORK/Component1.mitcad"; }
+KEPT=$(file_state)
 
 echo "--- 2. In Its Own File cleared: a component inside the design"
 ui_mark
@@ -130,8 +136,8 @@ ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Done New Component" "the panel closed without a file" 20
 ui_expect_new "Browser Root/Component1:1 at" "the browser lists Component1:1"
 no_file_asked "no file asked for, nothing written"
-[ "$(find "$WORK" -maxdepth 1 -name 'Component1_*.mitcad' | wc -l)" = 0 ] ||
-  ui_fail "a second file was written"
+[ "$(file_state)" = "$KEPT" ] || ui_fail "Component1.mitcad was written again: '$(file_state)', before '$KEPT'"
+echo "ok   Component1.mitcad is as part 1 left it"
 
 echo "--- 3. A Hybrid design: In Its Own File off by default"
 ui_stop_app

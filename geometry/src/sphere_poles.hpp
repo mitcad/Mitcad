@@ -15,6 +15,8 @@
 // with its axis turned has neither: its pole and seam lie off the face,
 // and its boundary is its cut edges only.
 
+#include <vector>
+
 #include "mitcad/geometry/shape.hpp"
 
 namespace mitcad::geometry::detail {
@@ -28,5 +30,31 @@ namespace mitcad::geometry::detail {
 // names, the shape's notes kept. Null where no face is such, or a face or
 // the body does not rebuild valid with the same area.
 ShapePtr spheres_turned_off_poles(const Shape& body);
+
+// (mitcad#7156) The shapes of one boolean with the faces that lie on one
+// sphere, coincident but closed along different lines, put on one
+// parametrization of it. A ball a circular pattern turns about an axis
+// through its centre, together with the rods on it, lands on itself: the
+// copies' ball faces are one sphere, each with its poles and its seam round
+// its own rod. The kernel's boolean of them cuts each face along the seams
+// of all, and where such a seam runs through another copy's rod the joined
+// sphere kept pieces of them: a joint of the rod and the ball in two edges,
+// and a fillet round a joint that did not close.
+//
+// Where the seam of a face runs inside such a face of another shape, every
+// face on that sphere that holds a pole or a piece of a seam is rebuilt on
+// the same sphere about one common axis, its two poles and its whole seam
+// inside each of those faces and at least three degrees off every edge on
+// the sphere: one of the faces' own axes where that is at least half as far
+// off as the best one, so that a shape already right stays as it is. The
+// kernel then finds one seam and one sphere, trimmed by the rods alone. The
+// faces are the same sets of points, their other edges and the names kept.
+//
+// The result has a place for each shape, null for one that stays as it is;
+// it is empty where nothing is to be done, or where no common axis suits
+// every such face (a half ball holds no whole seam), one of them does not
+// rebuild valid with the same area or belongs to a surface body whose open
+// edges have names.
+std::vector<ShapePtr> coincident_spheres_on_one_axis(const std::vector<const Shape*>& shapes);
 
 } // namespace mitcad::geometry::detail

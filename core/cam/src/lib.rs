@@ -12,12 +12,15 @@
 //! a post-processor writes inches when asked.
 
 pub mod clamp;
+pub mod containment;
 pub mod geom;
 pub mod machine;
 pub mod ops;
 pub mod pattern;
 #[cfg(test)]
 mod pattern_tests;
+#[cfg(test)]
+mod pattern_turn_tests;
 pub mod post;
 pub mod program;
 // Sort by tool (PT3).
@@ -100,6 +103,9 @@ pub struct CamError {
     pub message: String,
     pub at: Option<[f64; 3]>,
     pub detail: Option<String>,
+    /// There is only nothing to cut where the operation was asked to: of
+    /// several areas the others can still be cut.
+    pub nothing: bool,
 }
 
 /// What an operation that was made tells about a place in it (mitcad#6644):
@@ -122,6 +128,15 @@ impl CamError {
             message: message.into(),
             at: None,
             detail: None,
+            nothing: false,
+        }
+    }
+
+    /// The refusal of an area with nothing to cut in it.
+    pub fn nothing(message: impl Into<String>) -> Self {
+        CamError {
+            nothing: true,
+            ..CamError::new(message)
         }
     }
 

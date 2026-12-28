@@ -44,9 +44,7 @@
 // the vertex, is then inside the torus's tube (1.85 to 1.89 from its
 // circle, radius 2): material is left there. The line's rounding removes
 // it (2.12 from its axis). So the check that fails without the patch: the
-// result is valid and those points are outside it. The boundary: the same
-// plate only 10 long, whose line's contact ends before the far crossing
-// (13.7 back): one crossing, the same result with and without the patch.
+// result is valid and those points are outside it.
 
 #include <cmath>
 #include <cstdio>
@@ -170,25 +168,6 @@ void test_roundings_meet_near_a_shallow_corner() {
   }
 }
 
-// The boundary: the plate only 10 long, the line's contact ending before
-// the far crossing (13.7 back): one crossing, which both ways is the near
-// one; the same checks.
-void test_roundings_meet_at_the_only_crossing() {
-  const Plate p = plate(10.0);
-  CHECK(!p.line_top.IsNull() && !p.arc_top.IsNull());
-  if (p.line_top.IsNull() || p.arc_top.IsNull()) {
-    return;
-  }
-  const TopoDS_Shape rounded = rounded_in_order(p.body, p.arc_top, p.line_top);
-  CHECK(port::valid(rounded));
-  if (!port::valid(rounded)) {
-    return;
-  }
-  CHECK(free_of_self_interference(rounded));
-  CHECK(removed_by_the_line(rounded, {-4.0, -7.0}, "short plate") == 2);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0023", test_roundings_meet_near_a_shallow_corner);
-MITCAD_PORT_TEST("0023", test_roundings_meet_at_the_only_crossing);

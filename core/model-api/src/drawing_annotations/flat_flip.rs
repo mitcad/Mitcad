@@ -293,12 +293,16 @@ fn blank_moved(
 
 /// The views of `sheet` whose coordinates are view `id`'s: it and its
 /// details, theirs too.
+///
+/// On another sheet than the view's (mitcad#6961), its details there: the
+/// view, and any between that is on another sheet, are listed too.
 fn with_details(sheet: &DrawingSheet, id: u32) -> Vec<u32> {
     let mut ids = vec![id];
     loop {
         let more: Vec<u32> = sheet
             .views
             .iter()
+            .chain(sheet.elsewhere.iter().map(|e| &e.view))
             .filter(|v| !ids.contains(&v.id))
             .filter(|v| matches!(&v.kind, ViewKind::Detail { parent, .. } if ids.contains(parent)))
             .map(|v| v.id)
@@ -426,6 +430,17 @@ pub(crate) trait FlatFlipOps<K: Kernel> {
         id: u32,
     ) -> Result<(), ApiError>;
 
+    /// [`FlatFlipOps::follow_flat_flip`] for what of it is on sheet `si`:
+    /// the view and the views from it there, or, on another sheet than the
+    /// view's, its details there (mitcad#6961).
+    fn follow_flat_flip_on(
+        &self,
+        before: &Drawing,
+        after: &mut Drawing,
+        si: usize,
+        id: u32,
+    ) -> Result<(), ApiError>;
+
     /// The drawings whose Flat Pattern views of `body` turn to the other
     /// side when the body's Seen From becomes `side` (mitcad#4781), each
     /// with its views' details, breaks and annotations carried over as a
@@ -466,6 +481,25 @@ impl<K: Kernel> FlatFlipOps<K> for Document<K> {
         si: usize,
         id: u32,
     ) -> Result<(), ApiError> {
+        // The views from it on its sheet, then its details on other sheets
+        // (mitcad#6961), each sheet with the view as it is there.
+        after.link_sheets();
+        for k in 0..after.sheets.len() {
+            if k == si || !after.sheets[k].dependents(id).is_empty() {
+                self.follow_flat_flip_on(before, after, k, id)?;
+                after.link_sheets();
+            }
+        }
+        Ok(())
+    }
+
+    fn follow_flat_flip_on(
+        &self,
+        before: &Drawing,
+        after: &mut Drawing,
+        si: usize,
+        id: u32,
+    ) -> Result<(), ApiError> {
         // The mirror from the view's axes before and after, as it is drawn;
         // its kind as drawn now; it and the views from it.
         let found = {
@@ -482,7 +516,7 @@ impl<K: Kernel> FlatFlipOps<K> for Document<K> {
                         [dot(x, new_x), dot(y, new_x)],
                         [dot(x, new_y), dot(y, new_y)],
                     ];
-                    let mut ids = vec![id];
+                    let mut ids: Vec<u32> = now.view(id).map(|v| v.id).into_iter().collect();
                     ids.extend(now.dependents(id));
                     Some((m, now.view(id).map(|v| v.kind.clone()), ids))
                 }
@@ -513,9 +547,7 @@ impl<K: Kernel> FlatFlipOps<K> for Document<K> {
         // only, so the mirror is along an axis of the view).
         let along_axes = m[0][1].abs() < 1e-9 && m[1][0].abs() < 1e-9;
         for view in sheet.views.iter_mut().filter(|v| ids.contains(&v.id)) {
-            if let ViewKind::Detail { parent, center, .. } = &mut view.kind
-                && ids.contains(parent)
-            {
+            if let ViewKind::Detail { center, .. } = &mut view.kind {
                 *center = mirrored(m, *center);
             }
             if along_axes {
@@ -614,6 +646,7 @@ impl<K: Kernel> FlatFlipOps<K> for Document<K> {
                         {
                             *flipped = !*flipped;
                         }
+                        d.link_sheets();
                     };
                     toggle(&mut changed);
                     self.follow_flat_flip(&before, &mut changed, si, id)?;
@@ -726,7 +759,13 @@ impl<K: Kernel> FlatFlipOps<K> for Document<K> {
                         continue;
                     };
                     let letters = letters_of(&changed);
-                    follow_blank(&mut changed.sheets[si], id, moved, letters, eye, x)?;
+                    // Its details on other sheets too (mitcad#6961).
+                    for k in 0..changed.sheets.len() {
+                        if k == si || !changed.sheets[k].dependents(id).is_empty() {
+                            follow_blank(&mut changed.sheets[k], id, moved, letters, eye, x)?;
+                        }
+                    }
+                    changed.link_sheets();
                 }
             }
             if changed != base {

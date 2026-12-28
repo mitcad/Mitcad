@@ -19,6 +19,7 @@
 //   browser/cardCollapsed, timeline/listCardCollapsed
 
 #include <QHash>
+#include <QSet>
 #include <QString>
 
 class QSettings;
@@ -37,9 +38,19 @@ struct DesignFolds {
 
   QHash<QString, bool> rows;   // the Browser's rows by key: open or folded
   QHash<QString, bool> groups; // timeline groups by groupKey: folded or open
+  // The timeline's trees of mounts (mitcad#7328), folded at first: the
+  // operations open, by their first mount's component, and in the History
+  // list the mounts open under them, by theirs.
+  QSet<QString> openMountSets;
+  QSet<QString> openMounts;
 
-  bool isEmpty() const { return rows.isEmpty() && groups.isEmpty(); }
-  bool operator==(const DesignFolds& other) const { return rows == other.rows && groups == other.groups; }
+  bool isEmpty() const {
+    return rows.isEmpty() && groups.isEmpty() && openMountSets.isEmpty() && openMounts.isEmpty();
+  }
+  bool operator==(const DesignFolds& other) const {
+    return rows == other.rows && groups == other.groups && openMountSets == other.openMountSets &&
+           openMounts == other.openMounts;
+  }
 
   // A timeline group's key: its name and its first feature.
   static QString groupKey(const QString& name, const QString& firstFeature);

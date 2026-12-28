@@ -242,9 +242,18 @@ fn an_angled_section_bends_and_its_second_arrow_is_square_to_its_leg() {
     let h = std::f64::consts::FRAC_1_SQRT_2;
     // The second leg's plane cuts on the first's side of the line; its
     // part is turned about the bend into the first's plane.
-    assert!(near(cut.second[0], h) && near(cut.second[2], h), "{cut:?}");
-    assert!(near(cut.normal[0], -h) && near(cut.normal[2], h), "{cut:?}");
-    assert!(cut.before.is_infinite() && cut.after.is_infinite());
+    let [first, second] = cut.legs.as_slice() else {
+        panic!("two legs: {cut:?}");
+    };
+    assert!(
+        near(second.along[0], h) && near(second.along[2], h),
+        "{cut:?}"
+    );
+    assert!(
+        near(second.normal[0], -h) && near(second.normal[2], h),
+        "{cut:?}"
+    );
+    assert!(first.from.is_infinite() && second.to.is_infinite());
     // The mark: two legs, thick at its ends and its bend; the second
     // arrow's end along the second leg.
     let m = mark(&doc);

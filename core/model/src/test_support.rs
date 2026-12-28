@@ -2,19 +2,23 @@
 //! Fixtures the model's tests share (mitcad#777): values and feature
 //! definitions, the names of an extruded rectangle's faces and edges, the
 //! block document most tests start from, a policy that lets every owner
-//! attach to every other, and the check that a command that fails after its
-//! first step leaves the design, Undo and Redo as they were. Public under
+//! attach to every other, the check that a command that fails after its
+//! first step leaves the design, Undo and Redo as they were, and the folder
+//! of a test whose point clouds keep their points in files. Public under
 //! the `testing` feature, so that test crates above the model use them too.
 
 use std::fmt::Display;
-use std::sync::Arc;
+use std::ops::Deref;
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::json;
 
 use crate::features::{FeatureDef, SketchPlane, ValueInput};
 use crate::ids::{BodyUid, ComponentUid, EntityUid, FeatureUid};
+use crate::point_cloud_store;
 use crate::policy::Policy;
-use crate::testing::MockKernel;
+use crate::testing::{MockKernel, TempFolder};
 use crate::topo::{EdgeName, FaceName, RegionKey, SegmentKey};
 use crate::{Document, FeatureStatus, RecomputeMonitor, Transform};
 
@@ -318,4 +322,48 @@ pub fn cancelled_leaves_redo<T, E: Display>(
         late > 0,
         "no cancel after its first step ({evaluated} evaluations, cancelled after {places:?})"
     );
+}
+
+/// The point data folder is the process's: one test sets it at a time.
+static POINT_DATA_TURN: Mutex<()> = Mutex::new(());
+
+/// A folder of the test's own, with `point-data` in it as the process's
+/// point data folder ([`point_cloud_store::set_data_dir`]) for as long as
+/// it lives; then the setting is back and the folder removed. Every test
+/// that inserts a point cloud with All Points holds one, else its points go
+/// into the folder of a test beside it, which removes them (mitcad#7271).
+/// Declared before the document, which lets go of its files first.
+pub struct PointDataFolder {
+    // Dropped in this order, after the setting is back: the folder is gone
+    // before the next test has its turn.
+    folder: TempFolder,
+    _turn: MutexGuard<'static, ()>,
+}
+
+impl PointDataFolder {
+    pub fn new(test: &str) -> Self {
+        let turn = POINT_DATA_TURN
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let folder = TempFolder::new(test);
+        point_cloud_store::set_data_dir(Some(folder.join("point-data")));
+        Self {
+            folder,
+            _turn: turn,
+        }
+    }
+}
+
+impl Deref for PointDataFolder {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.folder
+    }
+}
+
+impl Drop for PointDataFolder {
+    fn drop(&mut self) {
+        point_cloud_store::set_data_dir(None);
+    }
 }

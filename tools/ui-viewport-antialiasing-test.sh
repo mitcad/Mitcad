@@ -5,7 +5,7 @@
 # check-all sources: app/view/ViewportAntialiasingPreference.hpp
 # check-all sources: tools/ui-scripts/viewport-antialiasing.mitcad-ui
 # check-all sources: tools/ui-scripts/viewport-antialiasing-variable.mitcad-ui
-# Preferences > Display > Anti-aliasing (mitcad#5002, GitHub
+# Preferences > Graphics > Anti-aliasing (mitcad#5002, GitHub
 # mitcad/Mitcad#1649) through the real UI, in the Floating layout: Off drawn
 # at once and put back by Cancel, 2x drawn at once and saved with OK, Auto
 # again (tools/ui-scripts/viewport-antialiasing.mitcad-ui); then a start

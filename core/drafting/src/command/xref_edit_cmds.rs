@@ -554,11 +554,14 @@ impl Command for EditXrefCommand {
     }
 }
 
-/// Close Reference.
+/// Close Reference: Save or Discard; Save asks before it leaves out a 3D
+/// body of a `.dwg` that cannot go back unchanged (mitcad#6601).
 #[derive(Default)]
 pub struct CloseXrefCommand {
     files: Option<Arc<XrefFiles>>,
     note: Option<String>,
+    /// Save asked about 3D bodies: what it said.
+    asks: Option<String>,
 }
 
 pub fn make_close_xref() -> Box<dyn Command> {
@@ -584,7 +587,7 @@ pub(crate) fn saved_note(saved: &edit::Saved) -> String {
             format!("{n} {many}")
         }
     };
-    format!(
+    let mut note = format!(
         "Saved {} into {file}: {} changed, {} added, {} erased; {} loaded again. Its previous \
          content is kept as {backup}.",
         saved.name,
@@ -592,11 +595,24 @@ pub(crate) fn saved_note(saved: &edit::Saved) -> String {
         count(saved.added, "entity", "entities"),
         count(saved.erased, "entity", "entities"),
         count(saved.reloaded, "reference", "references"),
-    )
+    );
+    if saved.bodies_left_out > 0 {
+        note.push_str(&format!(
+            " 3D items left out, as they could not be put back unchanged: {}.",
+            saved.bodies_left_out
+        ));
+    }
+    note
 }
 
 impl Command for CloseXrefCommand {
     fn request(&self, _drafting: &Drafting, _space: &SpaceId) -> Request {
+        if self.asks.is_some() {
+            return Request::new(Ask::Choice, "Save without this 3D content")
+                .option("yes", "Yes")
+                .option("no", "No")
+                .default(Value::Option("no".to_string()));
+        }
         Request::new(Ask::Choice, "The reference's changes")
             .option("save", "Save")
             .option("discard", "Discard")
@@ -604,12 +620,30 @@ impl Command for CloseXrefCommand {
     }
 
     fn take(&mut self, value: Value, cx: &mut Context<'_>) -> Result<Step, String> {
-        let save = match value {
-            Value::Option(id) if id == "save" => true,
-            Value::Option(id) if id == "discard" => false,
+        let (save, leave_out) = match (value, self.asks.is_some()) {
+            (Value::Option(id), true) if id == "yes" => (true, true),
+            (Value::Option(id), true) if id == "no" => {
+                self.note = Some(
+                    "The reference was not saved: nothing was written and its edit stays open."
+                        .to_string(),
+                );
+                return Ok(Step::Done);
+            }
+            (_, true) => return Err("Choose Yes or No.".to_string()),
+            (Value::Option(id), false) if id == "save" => (true, false),
+            (Value::Option(id), false) if id == "discard" => (false, false),
             _ => return Err("Choose Save or Discard.".to_string()),
         };
-        let saved = edit::close_edit(cx.drafting, save, self.files.as_deref())?;
+        let files = self.files.as_deref();
+        let saved = match edit::close_edit_or_ask(cx.drafting, save, files, leave_out) {
+            Ok(saved) => saved,
+            Err(edit::NotSaved::AsksAboutBodies(which)) => {
+                self.note = Some(which.clone());
+                self.asks = Some(which);
+                return Ok(Step::Next);
+            }
+            Err(edit::NotSaved::Refused(why)) => return Err(why),
+        };
         self.note = Some(match saved {
             Some(saved) => saved_note(&saved),
             None => "Discarded the reference's changes: its file was not written.".to_string(),

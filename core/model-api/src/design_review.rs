@@ -10,6 +10,9 @@ use serde_json::{Value, json};
 
 use super::ApiError;
 use super::prelude::*;
+use super::print_checks::{
+    Printed, asked, has_overhang, has_thin_wall, printed_wall, wall_request,
+};
 use mitcad_model::Document;
 use mitcad_model::expr::{Dims, ParamKind};
 use mitcad_model::features::construction::PlaneDefinition;
@@ -21,7 +24,7 @@ use mitcad_model::notice::NoticeLevel;
 use mitcad_model::parameters::ParamId;
 use mitcad_model::print_plates::PlateTarget;
 use mitcad_model::topo::TopoName;
-use mitcad_model::{DocState, InstanceView, PrintOrientation, PrintTarget};
+use mitcad_model::{DocState, InstanceView};
 
 pub(super) const RULES: &[&str] = &[
     "failed-feature",
@@ -662,7 +665,9 @@ fn printing<K: Kernel>(
         }
     }
     let visible: BTreeSet<_> = doc.bodies().into_iter().map(|body| body.uid).collect();
-    bodies.retain(|body| visible.contains(body));
+    // (Without the wings that a structure stands in the place of, unless one
+    // is put on a plate: mitcad#7196.)
+    bodies.retain(|body| visible.contains(body) && !doc.left_off_plates(*body));
     for body in bodies {
         if doc.body_shape(body).is_none_or(|shape| {
             doc.kernel().body_kind(shape).is_ok_and(|kind| {
@@ -675,32 +680,18 @@ fn printing<K: Kernel>(
         }) {
             continue;
         }
-        // Use the same first shown placement (else first, else identity)
-        // as print_placements and the existing print queries. Occurrence
-        // settings and occurrence-assigned plates belong to that path.
-        let first = instances.iter().find(|instance| instance.body == body);
-        let path = instances
-            .iter()
-            .find(|instance| instance.body == body && instance.visible)
-            .or(first)
-            .map_or(&[][..], |instance| instance.path.as_slice());
-        let settings = doc.effective_print(&PrintTarget::Body(body, Some(path.to_vec())));
-        // Its print orientation: a print bed face, or a direction
-        // (mitcad#2910).
-        let bed = doc.print_orientation(body);
-        if !forced
-            && bed.is_none()
-            && doc.plate_of_body(body, Some(path)).is_none()
-            && settings.printer.is_none()
+        // As it is printed, the same as the print queries and the
+        // Manufacturing Check take it.
+        let printed = Printed::of(doc, &instances, body);
+        let path = printed.path.as_slice();
+        let settings = &printed.settings;
+        if !forced && printed.bed.is_none() && printed.plate.is_none() && settings.printer.is_none()
         {
             continue;
         }
         checked += 1;
-        by_plate
-            .entry(doc.plate_of_body(body, Some(path)))
-            .or_default()
-            .push(body);
-        if let Some(plate) = doc.plate_of_body(body, Some(path)) {
+        by_plate.entry(printed.plate).or_default().push(body);
+        if let Some(plate) = printed.plate {
             if settings.printer.is_none() {
                 unprofiled.entry(plate).or_insert(body);
             }
@@ -708,59 +699,31 @@ fn printing<K: Kernel>(
                 no_bed_face(doc, body, path, plate, &instances, &mut bedless, findings);
             }
         }
-        let number = |key: &str, default| {
-            settings
-                .value(key)
-                .and_then(|value| match value {
-                    mitcad_model::print_keys::Value::Number(value) => Some(value),
-                    _ => None,
-                })
-                .filter(|value| *value > 0.0)
-                .unwrap_or(default)
-        };
-        let nozzle = number("nozzle_diameter", 0.4);
+        let nozzle = printed.nozzle();
         contexts.push(json!({"body":body,
             "occurrence":path.iter().map(ToString::to_string).collect::<Vec<_>>().join("/"),
-            "plate":doc.plate_of_body(body, Some(path)).map(|index| &doc.print_plates()[index].id),
+            "plate":printed.plate.map(|index| &doc.print_plates()[index].id),
             "printer":settings.printer.as_ref().map(|(id, _)| id),
-            "nozzle_diameter":nozzle,"layer_height":number("layer_height", 0.2)}));
-        for (rule, name) in [
-            ("overhang", "print_overhangs"),
-            ("thin-wall", "print_thickness"),
-        ] {
+            "nozzle_diameter":nozzle,
+            "layer_height":printed.number("layer_height").unwrap_or(0.2)}));
+        for rule in ["overhang", "thin-wall"] {
             if !enabled(rule) {
                 continue;
             }
-            let mut request = json!({"query":name,"bodies":[body]});
-            if rule == "overhang" {
-                match &bed {
-                    Some(PrintOrientation::Face(face)) => {
-                        request["bed_face"] = json!({"body":body,"face":face});
-                    }
-                    // A direction, where the body is analysed from (its
-                    // first shown placement).
-                    Some(PrintOrientation::Down(down)) => {
-                        let placement = doc.print_placements(&[body])[0];
-                        request["down"] = json!(placement.apply_vector(*down));
-                    }
-                    None => {}
-                }
+            let request = if rule == "overhang" {
+                printed.overhang_request(doc, body, None)
             } else {
-                request["minimum"] = json!(2.0 * nozzle);
-                request["triangles"] = json!(false);
-            }
-            let answer: Value = serde_json::from_str(&doc.query(&request.to_string())?)
-                .map_err(|e| ApiError(e.to_string()))?;
+                wall_request(body, printed_wall(nozzle), false)
+            };
+            let answer = asked(doc, &request)?;
             if let Some(error) = answer.get("error") {
                 errors.push(json!({"rule":rule,"target":body,"message":error}));
                 continue;
             }
             let failed = if rule == "overhang" {
-                answer["overhang_area"]
-                    .as_f64()
-                    .is_some_and(|area| area > 1e-6)
+                has_overhang(&answer)
             } else {
-                answer["thin_triangles"].as_u64().is_some_and(|n| n > 0)
+                has_thin_wall(&answer)
             };
             if failed {
                 let (message, advice) = if rule == "overhang" {
@@ -777,7 +740,7 @@ fn printing<K: Kernel>(
                         format!(
                             "{} has walls thinner than {} mm",
                             doc.body_name(body),
-                            2.0 * nozzle
+                            printed_wall(nozzle)
                         ),
                         "Increase the thin walls or select a manufacturing process that can resolve them.",
                     )

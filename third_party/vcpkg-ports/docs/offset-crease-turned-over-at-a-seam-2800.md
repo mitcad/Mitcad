@@ -86,7 +86,7 @@ and after (3540.77). That is a fault of the outward offset that patch 2631
 did not cover, not this one's. 8 degrees out did not finish within the
 lab's 15 minutes (not tried further).
 
-Not covered, its cause: the rib at 8 degrees (352 mirrored). Its side
+Not covered by this patch, its cause: the rib at 8 degrees (352 mirrored). Its side
 crosses the seam 2.58 above the plate in the original body, so the seam's
 lower end lies on the rib's side; shrunk, the side meets the seam only
 9.2 above the plate, above the rib's top (7). The image of the rib top's
@@ -100,6 +100,10 @@ top. What would be needed: where the run of arcs over an edge crosses the
 curve's origin without a vertex there, a vertex at the origin, put on the
 seam's image too, and the seam's image trimmed there (its original lower
 end left the face).
+
+Port patch 6643 makes that end
+([opencascade-patch-tests.md, section 6643](opencascade-patch-tests.md#6643)):
+8 and 352 degrees give 3375.83, valid, and 6 degrees outward 3582.43, valid.
 
 ## Reports and tests
 

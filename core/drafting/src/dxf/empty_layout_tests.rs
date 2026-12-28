@@ -233,6 +233,7 @@ fn a_layout_made_in_mitcad_comes_after_the_file_s() {
 const CORPUS_FILES: [&str; 2] = ["sample-bracket.dxf", "sample-floorplan.dxf"];
 
 #[test]
+#[ignore = "needs the drawings of MITCAD_DXF2D_CORPUS (the ctest core.drafting-dxf2d)"]
 fn the_corpus_files_open_with_their_layouts() {
     let Some(root) = std::env::var_os("MITCAD_DXF2D_CORPUS") else {
         eprintln!("MITCAD_DXF2D_CORPUS is not set: the 2D DXF corpus is skipped");
@@ -241,10 +242,7 @@ fn the_corpus_files_open_with_their_layouts() {
     let root = PathBuf::from(root);
     for name in CORPUS_FILES {
         let path = root.join(name);
-        if !path.is_file() {
-            eprintln!("{name} is not in the corpus: skipped");
-            continue;
-        }
+        assert!(path.is_file(), "{name} is not in MITCAD_DXF2D_CORPUS");
         let first = read_file(&path).unwrap();
         let names: Vec<(&str, i64)> = first
             .layouts

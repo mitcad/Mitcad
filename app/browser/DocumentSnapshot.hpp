@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <memory>
 #include <optional>
 
 #include <QByteArray>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QPair>
 #include <QSet>
 #include <QString>
@@ -142,8 +144,8 @@ struct DocumentSnapshot {
     // (mitcad#1777), an Isoparametric Curve (mitcad#2522), a Blend Curve
     // (mitcad#3116), a Reference Edges (mitcad#3200), a 3D Equation
     // Curve (mitcad#3222), a Curve on Face or an Offset Curve (mitcad#3532,
-    // mitcad#5358), a Composite Curve (mitcad#3866) or a Curve Through
-    // Points (mitcad#4130). The types for the places that have only a type;
+    // mitcad#5358), a Composite Curve (mitcad#3866), a Curve Through
+    // Points (mitcad#4130) or a Silhouette Curve (mitcad#7003). The types for the places that have only a type;
     // the model's FeatureDef::CURVE_FEATURE_TYPES are the list, and its
     // test the_application_lists_every_curve_feature_type reads this one.
     static bool makesCurve(const QString& featureType) {
@@ -151,7 +153,8 @@ struct DocumentSnapshot {
              featureType == QStringLiteral("isoparametric_curve") || featureType == QStringLiteral("blend_curve") ||
              featureType == QStringLiteral("reference_edges") || featureType == QStringLiteral("equation_curve") ||
              featureType == QStringLiteral("curve_on_face") || featureType == QStringLiteral("offset_curve") ||
-             featureType == QStringLiteral("composite_curve") || featureType == QStringLiteral("curve_through_points");
+             featureType == QStringLiteral("composite_curve") || featureType == QStringLiteral("curve_through_points") ||
+             featureType == QStringLiteral("silhouette_curve");
     }
     // A curve feature: the model's mark (the timeline's `curve_feature`),
     // or its type.
@@ -172,6 +175,15 @@ struct DocumentSnapshot {
     }
     // Motion links (mitcad#466): the browser's Motion Links folder.
     bool isMotionLink() const { return type == QStringLiteral("motion_link"); }
+    // The name as the Browser, the timeline and the cards show it
+    // (mitcad#7050): a mount frame's joint origin ("mount:end_a") by the
+    // frame's name in words ("End A", mountOriginWords), any other as it
+    // is. Commands, a rename and the logs take `name`.
+    static QString shownName(const QString& featureType, const QString& name);
+    QString shownName() const { return shownName(type, name); }
+    // "End A: the face is gone": the name and what it has to say, for a
+    // tooltip, a menu and the message band.
+    QString noticeLine() const { return QStringLiteral("%1: %2").arg(shownName(), error); }
     // Evaluated without an error (perhaps with warnings).
     bool succeeded() const { return status == QStringLiteral("ok") || status == QStringLiteral("warning"); }
     // Built with a warning the user has not acknowledged (mitcad#1935):
@@ -307,6 +319,9 @@ struct DocumentSnapshot {
     bool visible = true;
     bool transparent = false; // drawn see-through (mitcad#1093)
     bool mesh = false; // triangles without surfaces (mitcad#399)
+    // A wing that only shows where its structure is (mitcad#7196, the
+    // `bodies` query's `reference`).
+    bool reference = false;
     // What it is made of (mitcad#4534, the `bodies` query's `kind`):
     // "solid", "sheet" (a surface body: faces and no solid), "mesh" or
     // "empty"; empty when the model did not say.
@@ -425,6 +440,9 @@ struct DocumentSnapshot {
   QVector<Occurrence> occurrences; // placed in the root
   QHash<QString, Body> bodies;
   QString lengthUnit = QStringLiteral("mm");
+  // The formats each save writes besides the design (mitcad#7241): "step",
+  // "stl", "3mf".
+  QStringList exportOnSave;
   // How the design shows lengths (mitcad#3252).
   LengthDisplay lengthDisplay = LengthDisplay::Decimal;
   // The decimal places sketch lengths are shown with in `lengthUnit`, and
@@ -722,11 +740,31 @@ struct DocumentSnapshot {
   QStringList conditionParts(const QString& condition) const;
   // The answers the snapshot was made from: equal keys, equal snapshots.
   QByteArray key;
+  // What of them the Timeline shows (mitcad#7018): the features without
+  // their light bulbs, the entries, groups and marker, the components'
+  // names and colors, which occurrences there are, what each joint joins
+  // and the mounts. Equal keys, the same cells: a moved component or a
+  // light bulb changes `key` alone. Empty in a snapshot not read.
+  QByteArray timelineKey;
+
+  // What some of those queries answered, by name (`components`, `bodies`,
+  // `joints`, `sheet_bodies`), and `instances`, which the view asks next:
+  // for the refresh that takes the snapshot (MainWindow::refreshScene,
+  // mitcad#7018), which moves them out. The bodies with their last
+  // features, one member more than the plain query's.
+  QHash<QString, QJsonValue> answers;
 
   static DocumentSnapshot read(const CommandContext& model);
 
   const Feature* feature(const QString& uid) const;
   const Component* component(const QString& uid) const;
+  // A component's features and the Infill Zones of a body (mitcad#6068),
+  // in timeline order (mitcad#7018).
+  QVector<const Feature*> featuresOf(const QString& component) const;
+  QVector<const Feature*> infillsOf(const QString& body) const;
+  // How often the tables of the lookups were made since the program
+  // started, for the unit tests: once per snapshot read.
+  static int lookupsMade();
   QString componentName(const QString& uid) const;
   // The first occurrence of a component ("" for the root), depth first:
   // the first one shown (with every occurrence above it), else the first.
@@ -778,6 +816,16 @@ struct DocumentSnapshot {
   // that made it) and under its `lastFeature` when that is another one;
   // each list in the bodies' uid order.
   QHash<QString, QStringList> bodiesByFeature() const;
+
+private:
+  // The tables component(), featuresOf(), joint(), jointDof(),
+  // occurrenceDof() and occurrencePath() look things up in, made once for
+  // the lists they were made from (mitcad#7018): read() makes them, and a
+  // snapshot whose lists were changed since (a test's) makes them again.
+  // Never changed once made, so copies of a snapshot share them.
+  struct Lookups;
+  const Lookups& lookups() const;
+  mutable std::shared_ptr<const Lookups> m_lookups;
 };
 
 // The icon (app/icons) of a feature type in the timeline and the browser.

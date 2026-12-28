@@ -22,8 +22,8 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/placement-marks.mitcad-ui
 "$cli" run "$here/ui-scripts/placement-marks.json" --save "$work/placement-marks.mitcad" || exit 1
 ui_start_display
 for chrome in docked floating; do
+  ui_layout_pass "$chrome" || continue
   echo "--- $chrome"
-  export MITCAD_TEST_CHROME=$chrome
   ui_start_app --ui=qt --no-mcp --chrome="$chrome" --open "$work/placement-marks.mitcad"
   for _ in $(seq 1 1500); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break

@@ -219,7 +219,9 @@ wait-log '^Boundary Surface Boundary Curves: 2 sketch curves' 30
 wait-log '^Preview Boundary Surface: failed: .*more than one way' 60
 wait-idle
 mark
-click-logged '^Panel Boundary Surface input portions at '
+# By its name, not at its logged place: the floating card moves its rows when
+# the hint's message band fades, at any time here.
+button '.*' select_portions
 wait-idle
 click-view-point 70,15,0
 wait-log '^Boundary Surface Portions to Keep: 1 sketch curve' 30

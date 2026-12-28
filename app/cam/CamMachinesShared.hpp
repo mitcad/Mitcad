@@ -47,6 +47,16 @@ QString lengthRefusal(const QString& what, const QString& unit);
 const QStringList& shapeKinds();
 const QStringList& latheKinds();
 QString shapeName(const QString& kind);
+// What `diameter`, `flute_length` and `length` are called for tools of
+// `kinds`, as Edit Tool names them: a lathe tool's are its holder's size (a
+// boring bar's diameter), its depth of cut and its overhang. For a list
+// with lathe tools and others, words that say both.
+struct SizeNames {
+  QString diameter;
+  QString fluteLength;
+  QString length;
+};
+SizeNames sizeNames(const QStringList& kinds);
 // Whether a machine (`cam_machines`' `machine`) is a lathe, and one whose
 // C axis and live tools mill (mitcad#2067).
 bool isLathe(const QJsonObject& body);

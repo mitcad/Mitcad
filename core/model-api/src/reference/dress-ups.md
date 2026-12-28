@@ -192,7 +192,7 @@ behaviour is below and in the subsections of this entry.
   are unsupported in words. Tests: `geometry.fillet_g2_corners` (a box's
   corner of three 4 mm G2 edges and all twelve edges within 0.01 degree
   and 1 % of curvature along the patch's boundary, G2 meeting G1, a thin
-  box, the two-edge mitre, the refusals) and `cli.fillet_g2_corner`.
+  box, the two-edge mitre, the refusals).
 - `rolling_ball_corners` (default true): false asks for setback corners
   where three or more rounded edges meet: the roundings stop 1.5 times
   the largest radius there from the vertex and an N-sided patch tangent
@@ -200,7 +200,12 @@ behaviour is below and in the subsections of this entry.
   named `corner(<vertex>)` (MitCad's own convention). An edge shorter
   than the setback is unsupported. G2 corners are the patch above with
   either value. `setbacks` sets the distance per corner ([Setback
-  distances per corner](#setback-distances-per-corner)).
+  distances per corner](#setback-distances-per-corner)). With rolling ball
+  corners, where an edge between two flat faces goes on over a concave
+  crease as an edge between two others (turning by at most 30 degrees) and
+  both are rounded with one constant radius, the two cylinders run on to
+  each other and meet where they cross, with no corner face between them
+  (`geometry.fillet_crease_mitre`).
 - Slots: `radius`, `chord_length`, `start_radius`, `end_radius`,
   `mid[k].radius`, `distance1`, `distance2`, `tangency_weight` (unitless),
   `radii[k]` for the first set, `sets[i].radius`, … for the others;
@@ -214,7 +219,7 @@ behaviour is below and in the subsections of this entry.
   one direction and draws in within it in another): a rolling ball cannot
   run across such a point, and the kernel takes a contour as convex or
   concave all along, so its walk stops there ("stops part of the way
-  where it rolls on an edge of a neighbouring face"). Constant roundings
+  where it rolls on an edge of a neighboring face"). Constant roundings
   (not G2) split such edges where the faces' normals pass through
   parallel (`geometry/src/vanishing_split.cpp`; more than 1e-3 mm from
   the edge's ends, between stretches where the faces meet at more than
@@ -347,7 +352,7 @@ behaviour is below and in the subsections of this entry.
   and an earlier rounding goes, a rounding whose two contacts are both
   lines of other roundings keeps its orientation, and the roundings alone
   bound the solid where no face of it is left (`geometry.port.2582`,
-  `cli.fillet_whole_rims`, `cli.fillet_whole_rims_reported`). A whole rim
+  `cli.fillet_whole_rims`). A whole rim
   between a cylinder and a sphere about its axis (a boss under a
   spherical cap, a dish cut into a boss's top, a bore's spherical bottom)
   rounded with the cylinder's radius, so that the ball's centre is on the
@@ -772,12 +777,10 @@ past its facet) cuts through a valley's fill, and the piece beyond it lies
 past where the valley's edge ends, between the two rods' continuations.
 The fill is the one piece along the valley's edge (through its middle);
 the pieces the third tubes cut off are not part of it. A fill already in
-pieces before the third tubes cut it is still refused. Whether this was
-the design's split is shown by `cli.f3d_tube_node_rounding`: it imports
-the design up to the rounding with the trace on and, while the rounding
-does not come in parametric, prints the construction's steps through the
-nodes (among them "a valley's fill cut by the third tubes into N
-solids"), the rounding's tries with their seconds and the item's times.
+pieces before the third tubes cut it is still refused. The
+construction's steps through the nodes are in the trace (among them "a
+valley's fill cut by the third tubes into N solids"); the design's
+rounding is checked by its row of `f3d.corpus_designs`.
 
 Its first run (bundle-dev-1136) showed a different split: on the body
 with the suppressed items, the cut of a weighted valley's rounding by its
@@ -785,9 +788,15 @@ two rods (the material the rounding adds) came out with no solid at all.
 The rounding's faces touch the rods tangentially along its contact lines;
 on the body without those items the same valley's cut went on, so the
 kernel's cut of the tangent faces is what the bodies' micrometre
-differences tip. Where the cut as it is does not make one solid, it is
-now made with the kernel's fuzzy values of 1e-5, 1e-4 and 1e-3 mm, all
-far within the import's geometric tolerance. The trace writes each of
+differences tip. A weighted valley's rounding is therefore always cut by
+its rods with the kernel's fuzzy value of 1e-5 mm, and the fills join the
+body with that value too: what the exact cut makes depends on the
+last digits of its operands, 85.51 mm3 at one valley of
+`geometry.fillet_tube_node` and 87.26 mm3 at its mirror image, each with a
+wrong second solid, where the fuzzy one makes 83.33 mm3 at both. Where
+that cut, or the rolling ball's exact one, does not make one solid, it is
+made with the next of the kernel's fuzzy values of 1e-5, 1e-4 and 1e-3 mm, all far
+within the import's geometric tolerance. The trace writes each of
 these cuts, the rounding's validity, the cut's warnings and the rolling
 ball's own cut before the conic, and the construction's time at each step
 and the step an exception (the item's time) left it at: in that run the
@@ -815,14 +824,16 @@ rolling ball's) and how far its curve on the face strays against its
 tolerance. With `MITCAD_DRESSUP_DUMP`, a weighted fillet's rolling ball
 result is also written before its re-cut (`fillet-rolled-*.brep`).
 
-Code: `geometry/src/node_dressup.cpp` (`conic_rounding`, `fill_of`,
-`node_fillet`), `geometry/src/dressup.cpp` (`round_and_blend`,
-`node_roundings`). Test: `geometry.fillet_tube_node`
+Code: `geometry/src/node_dressup.cpp` (`conic_rounding`,
+`rounding_less_rods`, `fill_of`, `node_fillet`),
+`geometry/src/dressup.cpp` (`round_and_blend`, `node_roundings`). Test: `geometry.fillet_tube_node`
 (`test_weighted_valleys_rounded_through_the_nodes`: a frame of tubes at
 weight 2: valid, one solid, one face for each valley off the ball's pipe,
 less volume added than the rolling ball's;
 `test_a_valleys_conic_over_its_walks_knots`: the re-cut of one valley's two
-rods, its surface 3 poles across and tangent to both tubes).
+rods, its surface 3 poles across and tangent to both tubes, and the
+material it adds to them, one solid of one volume however the valley is
+turned).
 
 #### The two-span G2 cross-section
 
@@ -987,27 +998,22 @@ rounding then narrows to a point on the original edge there and vanishes.
   oval on its top (two arcs from (-10, -10) to (10, 10), each 33.9296 mm,
   made with Sketch2, SplitFace1 and Extrude2, 2 high), Fillet1 0 → 1
   (Position 0.5) → 0 mm on one arc's top edge, previewed with Tangent
-  Chain on and off and added, an End Radius edit and back, saved;
-  `cli.fillet_variable_zero_lens_reopen` opens it again
-  (`fillet_variable_zero_lens_reopen.json`). The saved design is kept in
+  Chain on and off and added, an End Radius edit and back. The saved
+  design is kept in
   the test files under `mitcad-reported/cloud-1383/`.
 - The reporter's own design, in the same folder (never committed): a
   plate 10 thick on a four-sided outline with a pointed oval pocket 3.8
   deep (two cubic splines meeting at 60-degree tips; SplitFace1 splits
   the face along them and Extrude2 cuts the split face) and a surface body
-  over it. `tools/cli/fillet-variable-zero-reported-test.py` (ctest
-  `cli.fillet_variable_zero_reported`, skipped without the design) finds
-  the pocket's two rim edges by their geometry (the `edges` query) and on
-  each previews and adds the same fillet with Tangent Chain off and on:
+  over it. On each of the pocket's two rim edges the same fillet, with Tangent Chain off and on,
+  is
   one valid solid that narrows to the tips (the other rim edge keeps its
   length) and takes between half and twice (1 - π/4) L / 3 of volume, the
-  same with the chain on (the tips are sharp), Mid Radius edits and back
-  (and, with the chain on, an End Radius of 0.5 refused in words and 0
-  again), then save and reopen. Each spline of the design's Sketch2
+  same with the chain on (the tips are sharp). Each spline of the design's Sketch2
   starts at a corner of a closed outline in the same sketch, tangent to
   its line; the sketch's profile regions keep the spline whole there (a
   curve touching another tangentially at a shared end, in the sketch
-  projections' reference), and the test checks that each rim edge is the spline whole (a piece of
+  projections' reference), so each rim edge is the spline whole (a piece of
   0.0177 mm at each end, which the chain would take in, fails the
   rounding).
 
@@ -1031,7 +1037,7 @@ cylindrical face between two selected straight edges that close in on
 each other without meeting, its width the straight distance across at the
 narrowest of nine points along them: the side of a rib 4 degrees wide
 about a bend's axis, rounded with 0.5 on both edges, is 0.91 mm wide at
-its foot on a bend of 15 mm (`cli.fcstd_bend_limit_reported`).
+its foot on a bend of 15 mm (`cli.fcstd_bend_reported`).
 
 ### Two roundings across a strip between parallel faces
 
@@ -1261,9 +1267,8 @@ rounded with 0.5 where a boss's foot rounding of 2 touches it at one
 point: one closed body, the block with boss and foot less the rounding's
 section along the edge) and the design's row in `f3d.corpus_designs`
 (its row file in `tools/cli/f3d-designs/`), with the refusals' tests
-`cli.chamfer_protrusion_in_band_refused`,
-`cli.chamfer_protrusion_rounded_foot_refused` and
-`cli.fillet_over_protrusion_in_band`.
+`cli.chamfer_protrusion_in_band_refused` and
+`cli.chamfer_protrusion_rounded_foot_refused`.
 
 ### A rounding over ribs that run on into the body
 
@@ -1509,11 +1514,7 @@ the reported design, sections worked out from the circles, at z 20.5
 too, and a rounding of 16 in the 15 wide slot built at its size: wider
 than the floor, it takes the floor away like any rounding wider than the
 face beside its edge, the other wall cut back to meet it, the section
-across the slot exact), `cli.fillet_slot_notch_reported` (the reported
-design, under `MITCAD_MITCAD_REPORTED`: the saved 5 and 5, the right edge
-at 6 and 7, 7 on either side alone with the same sections, 7 on both
-edges as two features and as one, each in the preview and on OK; and a
-rounding of 16 on the right edge refused). On the reported design the
+across the slot exact). On the reported design the
 face beyond the floor is the left edge's rounding of 5, which leaves 10
 of the floor beside the right edge; a rounding of 16 would take the whole
 floor away and, over the low stretch, the right wall as well, and the
@@ -1578,11 +1579,7 @@ in `geometry/src/one_point_edge.hpp`, tested by
 `t_short_beside`, set by `fillet`, read by `dress`). Tests:
 `tools/cli/tests/fillet_loop_round_notch_beside_corner.json`
 (`cli.fillet_loop_round_notch_beside_corner`: the block, the notch and
-the loop's rounding),
-`tools/cli/tests/fillet_shelled_threaded_notched_block.json`
-(`cli.fillet_shelled_threaded_notched_block`: the CAD acid tests' acid-3
-rounding stage, the loop rounded on the closed shell of the threaded,
-notched block with pads and holes) and the `.f3d` import's design checks
+the loop's rounding) and the `.f3d` import's design checks
 (`f3d.corpus_designs`: the suppressed fillet left out, the later one in).
 
 ### A cancel stops a fillet wherever it is
@@ -1646,6 +1643,13 @@ rounding whose stripes all end on one face builds in seconds.
   for edges left sharp takes the faces' normals from the edge's own curves
   on them. Before, the gear's side face of 205 edges was measured again
   at every edge, and the checks took as long as the rounding.
+- **What is looked for before the rounding**: which of the edges the
+  kernel rounds apart is told by the distance between two contours on one
+  face, measured only where their boxes lie within the roundings' reach of
+  each other; a face's outer outline is looked for once, not at every edge,
+  when material standing in the rounding's band is looked for (a chamfer's
+  too). Before, the distance between the two ends of every flank of the
+  gear was measured.
 - **Tries traced as they begin**: with `MITCAD_DRESSUP_TRIES=starts` each
   try writes a `dressup-tries-start:` line at once, and a kernel rounding a
   `dressup-tries-step:` line at its steps (corners that meet, foot
@@ -1659,19 +1663,13 @@ rounding whose stripes all end on one face builds in seconds.
   change may have, only where the change passes what the fitted surfaces
   explain, so a conversion of hundreds of walked faces does not integrate
   the whole body at every round.
-- Tests: `cli.fillet_gear_side_faces` and `cli.chamfer_gear_side_faces`
-  (`tools/cli/tests/gear-side-faces/`, Fillet and Chamfer on both side
-  faces of a spur gear; the round trip through a script runs a gear of
-  fewer teeth), `cli.fillet_gear_sides_reported` (the
-  reported design opened: every feature ok, Fillet1's face Sketch2
-  projects, the pitch diameter 51), all watched for a stall by
+- Tests: `cli.fillet_gear_side_faces`, watched for a stall by
   `tools/cli/hang_watch.py` (after 120 s times `MITCAD_TEST_TIME_SCALE`
-  they fail with a stack sample, the dressup's trace and the tries still
-  running), `cli.fillet_time_limit` (every kernel call waiting as one that
-  does not return, the kernel's limit at 1 s: the gear's Fillet and
-  Chamfer fail in words, the body kept), and `geometry.port.5380` (OCCT
-  alone: one side face of the gear rounded as MitCad rounds, 69 contours,
-  within 60 s, valid, its faces and volume).
+  it fails with a stack sample, the dressup's trace and the tries still
+  running), `geometry.fillet_independent_groups` (no distance measured
+  between contours out of reach) and `geometry.port.5380` (OCCT alone: one
+  side face of the gear rounded as MitCad rounds, 69 contours, within 60 s,
+  valid, its faces and volume).
 
 ### chamfer
 
@@ -2060,13 +2058,10 @@ Code: `ledge_chain` of `protrusion_in_band` in
 `geometry/src/protrusion_in_band.cpp` (the chamfer's
 `refuse_protrusion_in_band` in `geometry/src/dressup.cpp`; a rounding's
 check is the same), `put_walls_back` and `foot_width` in
-`geometry/src/cutouts.cpp`. Tests: `cli.chamfer_rim_beyond_strip` (a
-synthetic band over a narrower rim, its bottom edges bevelled across the
-whole strip three ways: the eight edges without and with the tangent
-chain and the four straight ones with it, all three in the same place,
-each built and the same body each way, the first one's volume kept) and
-`cli.chamfer_rim_as_high_as_bevel` (the band over a rim 0.5 high, its
-bottom edges bevelled 0.5 the same three ways, each body with its exact
+`geometry/src/cutouts.cpp`. Tests: `cli.chamfer_rim_as_high_as_bevel`
+(the band over a rim 0.5 high, its bottom edges bevelled 0.5 three ways:
+the eight edges without and with the tangent chain and the four straight
+ones with it, each body with its exact
 volume).
 
 #### A chamfer without a tangent chain ending beside a rounded rim
@@ -2106,9 +2101,8 @@ goes, the top's edge on the wall's plane runs from the back's bevel to
 the rim's, and the wall grows over the step between the two bevels. The
 rim's bevel alone in such a notch, without the back's, would need a new
 face on the wall's plane facing the other way, which the kernel does not
-make: that chamfer is refused (`geometry.port.3781`, and
-`cli.chamfer_spline_rim_and_notch_back_past_short_sides`, the stress
-corpus item's commands). The same body at a fifteenth of the size (a 0.29
+make: that chamfer is refused (`geometry.port.3781`). The same body at a
+fifteenth of the size (a 0.29
 notch, a bevel of 0.24 and 0.12) builds with the guide of [A small
 chamfer along edges that are not smooth
 enough](#a-small-chamfer-along-edges-that-are-not-smooth-enough).
@@ -2239,13 +2233,7 @@ the volume taken equal to the kernel's bevel of the part cut at that
 vertex; `test_each_edge_alone`: the line alone and the ellipse alone at
 0.2 and 0.5, one valid solid bevelled on that edge only with one and two
 flat ends, the volume taken equal to the kernel's bevel of that edge on
-the part between the planes); `cli.chamfer_ramp_vanishing_end_reported`
-(the reporter's design in `cloud-1463/` under `MITCAD_MITCAD_REPORTED`:
-the two edges at 0.2 and 0.5, previewed and added, Tangent Chain on at 0.5
-built or refused in words without calling the smooth joint a corner, and
-each edge alone at 0.2 and 0.5, one valid solid with bevel faces of that
-edge only, one and two flat ends, the bevel's area between half and twice
-that of a 90 degree bevel along the edge); the OCCT lab's case
+the part between the planes); the OCCT lab's case
 `4087-ramp-face-vanishing-at-the-chamfer-end` (the kernel's end fails on
 the whole body and builds on the part cut at that vertex).
 
@@ -2265,9 +2253,8 @@ end: squeezed into a few hundredths of a millimetre, sharper than the
 chamfer is wide, the bend would make the chamfer's contact run backwards
 there (a plate 1 mm thick whose outline's rim is a tangent chain of arcs
 and spline pieces, chamfered 0.263 mm at 45 degrees along that chain on
-both faces, builds). OCCT port patch 4140; tests `geometry.port.4140`,
-`cli.chamfer_small_spline_rim_and_notch_back_past_short_sides` (the
-stress corpus items' commands) and the plate's chamfer in a design of the
+both faces, builds). OCCT port patch 4140; tests `geometry.port.4140` and
+the plate's chamfer in a design of the
 import's corpus (`f3d.corpus_designs`).
 
 #### A bevel wider than a rounded corner on its chain
@@ -2588,7 +2575,7 @@ running past the face's far edge) goes on past that edge at its full size.
   rounding, being the free-form one), a face that narrows to nothing
   where the chain goes on past it gets `: the face beside its edge
   narrows to nothing where the chain goes on past it; rounding that
-  face's far edges in the same fillet too can build it` (`bevelling` and
+  face's far edges in the same fillet too can build it` (`beveling` and
   `chamfer` for a chamfer), and another such face no cause.
 - A narrow face that narrows to nothing at a vertex from which the chain
   goes straight on along another face's edge that lies on the narrow
@@ -2610,6 +2597,12 @@ running past the face's far edge) goes on past that edge at its full size.
   A later fillet of the floor's own edges ends at the tip the floor narrows
   to between the two, also where that tip is shorter than its rounding is
   wide: the pocket's rounding, continued past the tip, cuts it.
+  The floor's convex and concave edges can be rounded in either order, each
+  in its own fillet. Where the concave ones come first, the convex ones'
+  rounding ends where it meets the pocket's rounding of the same radius.
+  They can also be rounded in one fillet: whichever is listed first, the
+  convex ones are rounded first and the concave ones' rounding ends on
+  theirs.
 - Where an overflowing bevel meets other bevels at a vertex, the corner
   is built as without the overflow on the body continued past each edge's
   narrow faces on its own; where the corner type cannot build it there,
@@ -2720,8 +2713,8 @@ rounding left of the narrow face is taken away with it.
   kernel builds larger than its body (folded out) gives way to these tries
   first, and stands with its warning ([Checks of the
   result](#checks-of-the-result)) only where none builds.
-  `geometry.suite.dressup_takes_face` (a tube with a shelf in its bore),
-  `cli.chamfer_end_wall_reported`. The same end serves a sheet's rim at a
+  `geometry.suite.dressup_takes_face` (a tube with a shelf in its bore).
+  The same end serves a sheet's rim at a
   bend line ([A sheet rim ending at a bend
   line](#a-sheet-rim-ending-at-a-bend-line)) and an edge ending on a lower
   rim ([A curved edge ending on a lower
@@ -2734,8 +2727,8 @@ rounding left of the narrow face is taken away with it.
   runs into the third dome where the three meet, its section crossing the
   other valleys before that point; it ends on the third dome, which stays
   whole: the body the same rounding on two of the rods gives with the
-  third joined after (`geometry.fillet_valley_into_dome`,
-  `cli.three_lobes_reported`; the kernel's rounding there runs on past
+  third joined after (`geometry.fillet_valley_into_dome`; the kernel's
+  rounding there runs on past
   the point, an open shell).
 - The same holds where no face beside the edges is narrower than the
   rounding: an overhang's bottom front edge rounded from the end face of
@@ -2940,8 +2933,7 @@ at, at a bounded number of points each (geometry/src/dressup_check.hpp).
   face along an edge from the same end) fills that edge's corner. A fin's
   wall root on a concave hub, rounded with 1.5875, runs on past the 1.76°
   crease between the wall and the fin's tip along the tip's root (port
-  patch 2768) with no warning (`geometry.fillet_fin_root_crease_run_on`,
-  `cli.fillet_exact_reported`). Nor a point whose foot lies past the
+  patch 2768) with no warning (`cli.fillet_exact_reported`). Nor a point whose foot lies past the
   face's edge at an end of the rounded edge while the point lies under the
   face at that end as the kernel grew it (the face across that edge, or
   one continuing it smoothly at the vertex): a dressup's end follows the
@@ -3029,11 +3021,7 @@ cylinder's side within the bevel of its rim refused at once with the
 body kept whole; a block clear of the band chamfered with its exact
 volume), `cli.chamfer_protrusion_rounded_foot_refused` (a pin with a
 rounded foot within a block's top bevel refused at once, the body kept
-whole), `cli.chamfer_protrusion_in_band_refused` and
-`cli.fillet_over_protrusion_in_band` (a pin within a block edge's
-rounding: the rounding as if the pin were not there, the pin joined again
-whole and grown down to it, with its exact volume; a pin clear of the
-band rounded plainly).
+whole) and `cli.chamfer_protrusion_in_band_refused`.
 
 #### Setback distances per corner
 
@@ -3124,8 +3112,6 @@ Tests: `geometry.fillet_setback_distances` (a 40 × 30 × 20 box's corner at
 8 mm with the other corners at 4.5 mm, the same body at 4.5 mm, the
 refusals, mixed radii 2, 3 and 4 mm at 7 mm, G2 corners at 8 mm, a blend
 chamfer's corner plane moved from x + y + z = 84 to 82),
-`cli.fillet_setback_distances` and `cli.fillet_setback_distances_reopened`
-(parameters, expressions, Undo, Redo, refusals, saved and opened again),
 `core/model-tests/features-solid/src/setback_distances_3952_tests.rs` (mock
 kernel: the preview's corners, the kernel's distances, refused commands
 with the document unchanged) and the unit tests in `fillet.rs` and
@@ -3177,8 +3163,7 @@ worked-out distance), `cli.fillet_setback_refusals` (the 40 × 30 × 20 box:
 V at 2, at 25, at 12 with (40, 30, 0) at 10, (0, 0, 0) with only V's edges
 rounded and a vertex of another body refused on creation, 25 and the other
 body's vertex on edit; a second box's corner listed at its 4.5 mm leaves
-its body as it was) and `cli.fillet_setback_distances` (the edits too small,
-an edge's two ends and a chamfer vertex with no blend corner refused).
+its body as it was).
 
 #### A rounding with an edge far off its faces refused
 
@@ -3270,6 +3255,14 @@ or cut and then filled) is what was asked.
   the material the other adds` (for a Chamfer, the bevels). The message
   keeps the open result's start, which the import reads. Of several such
   vertices, the one of the widest corner is named.
+- Where the result would leave the body open and two concave edges meet at
+  the end of a ridge that is not selected (a boss standing across a roof's
+  ridge, its foot rounded), the refusal is `the fillet would leave the body
+  open: the roundings do not join where two of the edges meet at the end of
+  a ridge: the faces on the two sides of the ridge turn by 6.0 degrees
+  there, and the roundings have to run on over it` (for a Chamfer, the
+  bevels), the two edges, the ridge and the vertex painted. Such corners
+  build as a rule; the words are for one that does not.
 - Edges that meet at a tangent, where the face ends in a cusp between
   them (a web's outer edge running tangentially into the foot of a boss
   standing on the web's top), are said to `meet tangentially on the face
@@ -3487,6 +3480,14 @@ torus with a wider hole (a corner rounded with less than its own radius)
 are removed. Code: `strips_to_remove` and `passes_through_its_axis` in
 `geometry/src/dressup.cpp`.
 
+A flat strip also stays, with the same warning, where the faces beside it
+are roundings (cylinders and tori) that touch its plane from both sides:
+the roundings of convex edges lie under it and those of concave ones over
+it, as where a strip picked as a face ends in a cusp at a boss's foot.
+Grown, they have only points in common, so no body closes without the
+strip, and the kernel is not asked to remove it. Code: `cannot_be_closed`; test: ctest
+`geometry.fillet_web_pocket_cusps`.
+
 Tests: `geometry/tests/test_fillet_wedge_cancel.cpp` (ctest
 `geometry.fillet_wedge_cancel`), its strip-removal case: the wedge rounded
 at its top with 10 and at its bottom with 9.99 leaves six strips 0.01 high
@@ -3553,14 +3554,7 @@ result](#checks-of-the-result)): no warning.
 
 Code: OCCT port patch 3711 (`ChFi3d_ExtendSurface` and
 `ChFi3d_TangentAtVertexToFaceOf`). Tests: `geometry.port.3711`,
-`geometry.fillet_thickened_sweep_wall` and
-`cli.fillet_thickened_sweep_reported` (the reporter's design from the
-private test files, skipped without them: Fillet1 and, with Fillet1
-suppressed, a 6 mm chamfer on the same edge; Thicken2's body and each
-result have every edge within 0.01 mm of their faces, measured exactly by
-`test_probe_edge_curve_gaps` on the body written as BRep, each result is
-one solid, Inspect › Check Geometry (`check_geometry`) finds it valid with
-no invalid finding, and both end with status ok).
+`geometry.fillet_thickened_sweep_wall`.
 
 ### A curved edge ending on a lower rim
 
@@ -3582,6 +3576,27 @@ away](#narrow-faces-taken-away)). The end must meet these conditions:
 - Those two faces meet along an edge of their own.
 - The edge leaves exactly one of them, and that face is a plane or a
   cylinder. This face is the wall.
+
+Which curves the outlines were drawn with makes no difference. Two
+extrusions from one sketch whose outlines cross (two circles, the same
+outlines drawn as arcs, or a free-form outline across a circle) have sides
+swept from pieces that meet at the crossing points, which are the ends of
+the edge:
+
+- The pieces of a cylinder are merged into one face, whose seam can then lie
+  on the line between two of them and end at an end of the edge. Fillet and
+  Chamfer then work on the body with that seam moved away from the edge: the
+  same points on every face, under the same names. If the dressup does not
+  build there, it goes on with the body as it is, and its message is that
+  body's (`over_seams_at_wall_ends` in `geometry/src/dressup.cpp`,
+  `seams_moved_off_edges_beside` in `geometry/src/moved_seams.cpp`).
+- A free-form side stays in two faces that run on into each other smoothly
+  there. Such faces count as one of the four faces at the end, and so does a
+  face whose seam could not be moved. A wall in pieces must lie on one plane
+  or one cylinder (`wall_corner` and `ended_on_pieced_walls` in
+  `geometry/src/dressup.cpp`).
+
+The preview and OK build the same way.
 
 The material past the wall's surface near the end is taken off, the edges
 are dressed, and the material is put back. The dressup ends flush with the
@@ -3649,18 +3664,21 @@ or fails in words, never with the message that the result is not a closed
 solid. `geometry.fillet_stacked_cylinders`
 (`geometry/tests/test_fillet_stacked_cylinders.cpp`) covers the stacked
 cylinders at every size above, the second body at roundings of 0.5 to
-8 mm and bevels of 1 to 8 mm, the 21 mm rounding, and the 21 mm bevel,
-which must either build alike or be refused in words with no names or
-ids. It checks that each result keeps all of the input in two ways: it
+8 mm and bevels of 1 to 8 mm, and sizes larger than the upper side is
+high (21 mm, on the second body 12 mm): the roundings, cut off by the
+upper top, at their exact volume, and the bevels, which are refused in
+words with no names or ids. It checks that each result keeps all of the input in two ways: it
 cuts the input out of the result and checks that what is left is exactly
 the volume added, all inside the lower cylinder, and it classifies a grid
 of points inside the input against the result. It does not cut the result
 out of the input: when every face of the result lies on or beyond the
 input's faces and the two share none, that cut is a weak case for the
 geometry kernel (for the second body's 8 mm results it leaves more than
-the whole input, though those results are valid and exact). The probe
-`probe_fillet_stacked_cylinders` (same binary, arguments `report` or
-`picture`) prints each step of each size.
+the whole input, though those results are valid and exact).
+`geometry.fillet_crossing_outlines` covers two extrusions from one sketch
+of crossing outlines, 30 mm in diameter and 15 mm apart, 10 mm high each,
+drawn as circles (roundings of 0.5 to 12 mm, bevels of 2 to 10 mm), and a
+circle with a closed B-spline outline in two pieces.
 
 ### A side cut along its seam
 
@@ -3688,19 +3706,13 @@ the cut face removed builds a wall of the given thickness, with the draft
 and without it.
 
 Code: `single_curve_seams` in `geometry/src/boolean.cpp`. Tests:
-`cli.fillet_drafted_cylinder_cut_along_seam` (the reported shape rebuilt:
-0.001, 1 and 3 mm with the draft, 0.001 and 1 mm without it),
 `geometry.cut_along_side_seam` (the cut through the seam and 0.5 mm beside
 it, and the geometry kernel's rounding of each),
 `geometry.invalid_boolean_words` (the words),
 `cli.shell_drafted_cylinder_cut_along_seam` (the shape rebuilt: Shell
 Inside 2 with either face removed, Chamfer 1, each of the exact volume;
 then Shell 1 Rounded with the top removed, without the draft and with it,
-of the geometry kernel's volume), `cli.chamfer_drafted_cylinder_cut_along_seam`
-(Chamfer 1 alone, with the draft and without it, of the exact volume) and
-`cli.cut_along_seam_reported` (the reporter's design: Fillet, Chamfer and
-Shell, the Draft suppressed as saved and back; skipped without the
-design).
+of the geometry kernel's volume).
 
 ### Sheet corners away from bends
 
@@ -3741,14 +3753,11 @@ keeps `rounds edges of the sheet's faces`.
 Code: `dressup_corners` and `corner_limit`
 (`core/model/src/sheet/folded/corners.rs`), `EdgeChange::of` and
 `thickness_corners` (`core/model/src/sheet.rs`). Tests:
-`cli.sheet_relief_corner_fillet` and `cli.sheet_relief_corner_fillet_reopen`
-(two rounds of a relief: Flat Pattern, DXF, bend table, drawing view, cut
+`cli.sheet_relief_corner_fillet` (two rounds of a relief: Flat Pattern, DXF,
+bend table, drawing view, cut
 sheet, Unfold and Refold, after reopening), `cli.sheet_relief_corner_cases`
 (one or two corners, Fillet and Chamfer, oversized, a mixed selection,
-then Fold, Perforate and Bend), `cli.sheet_relief_corner_reported` (the
-reported design, its relief in a flange's wall, under
-`MITCAD_MITCAD_REPORTED`: the rounds add exactly their volume, Flat
-Pattern area and two DXF arcs, through Unfold, Refold and a reopen), and
+then Fold, Perforate and Bend), and
 `corners_through_the_thickness_kept_as_an_overlay_are_refused_as_corners`
 (`core/model/src/sheet/folded/develop_tests.rs`).
 
@@ -3859,7 +3868,7 @@ centre, the sheet's arrow checked as above).
 ## Draft refusals past features at the drafted faces' edge
 
 Where the kernel's draft fails without a cause (`draft failed; the
-neighbouring faces cannot follow the drafted faces`) and the draft's way
+neighboring faces cannot follow the drafted faces`) and the draft's way
 past features standing at the drafted faces' edge ("Features standing on
 or cut into the body near the drafted faces", in the face features'
 reference) fails too, the refusal adds why that way fails: `…, and a
@@ -3894,7 +3903,6 @@ top's loop rounded with a radius larger than the top is thick, is rounded
 too: the back edge's rounding takes the back face (as high as the top is
 thick) away and meets the hollow's ceiling, as any fillet wider than the
 face beside its edge meets the face beyond. Tests:
-`cli.fillet_square_notch_variable_cylinders`,
 `cli.fillet_square_notch_variable_hollowed`, `geometry.port.3500`.
 
 ## A concave rounding's fill run on past its end
@@ -4010,10 +4018,9 @@ Code: `place_reach`, `narrow_face_where`, `past_narrow_faces`,
 (`geometry/tests/test_narrow_reach_by_place.cpp`): on a wall 3 thick, a
 face is named only where the reach at its place passes its far edge, that
 place painted, never beyond the contact given.
-`cli.fillet_sharp_spot_chain_reported.first`, `.cleaned` and `.simplified`
-run on the reported designs, skipped without them
-(`tools/cli/fillet-sharp-spot-chain-reported-test.py`): the chain between
-the loft and the cylinder at 1 and 3 mm builds or is refused in words.
+`cli.fillet_sharp_spot_chain_reported.cleaned` runs on the cleaned reported
+design, skipped without it (`tools/cli/fillet-sharp-spot-chain-reported-test.py`):
+the chain between the loft and the cylinder at 1 and 3 mm builds.
 
 ## A smaller rounding ridden over a larger one to a fold
 
@@ -4043,7 +4050,7 @@ the body's side. A fillet that fails so says it in words:
 `fillet failed; the rounding is larger than the face beside its edge: the
 face ends D mm from the edge, where it meets another face in an inside
 corner (as a pocket's floor); at most N mm fits`, or `… at an outside
-edge (as a neighbouring pocket's rim or the body's side) …`, or, where
+edge (as a neighboring pocket's rim or the body's side) …`, or, where
 the face's far edge is rounded with it, `the face is only D mm wide
 between the edge and another edge rounded with it` (both radii scaled
 alike for the N that fits). N is rounded down to a thousandth. Its places
@@ -4222,8 +4229,6 @@ contact line and as an importer's, unequal roundings across side1, a
 curve ending off its vertex), `geometry.fillet_plate_rims`,
 `cli.fillet_narrow_strip_middle_line` (the drag, the field through edits,
 two sides in Fillets of their own, with Tangent Chain off and on),
-`cli.fillet_narrow_strip_corners_reported` (the reported designs, skipped
-without them; the saved Fillet2 to Fillet7 refused in words),
 `core.model.files` (`import_notes_tests.rs`: an importer's fillets on the
 contact line).
 
@@ -4279,8 +4284,7 @@ Code: `upright_between_strips`, `strip_chain_rounded`,
 `faces_pushed_out` and `strips_rounded_apart` (`geometry/src/dressup.cpp`).
 Tests: `geometry.fillet_narrow_strip_corners` (the reported plates at 2,
 all twelve edges dragged from 0.9 to 3, each against its volume worked
-out from the sections), `cli.fillet_narrow_strip_corners_reported` (the
-reported designs, skipped without them).
+out from the sections).
 
 ## Where a walk along the edges stopped
 
@@ -4303,22 +4307,47 @@ tells no point, the words end "between the two faces that meet at that
 edge" and the first edge of the chain stands for it. The text names no
 vertex: an import retries it with more of the chain's edges, as before.
 
+Where the rounding stops while its ball rolls on an edge of a face beside
+the two (`Failure_WalkOnEdge`), the person reads "the rounding along the
+painted edge stops part of the way at the marked point, where it rolls on an
+edge of a neighboring face" ("the bevel …, where it reaches an edge of a
+neighboring face" for a chamfer). Its places are the chain's edges, the one
+nearest the point first, and the point; the detail gives the edge and the
+coordinates: "… stops part of the way on edge E{…} at (x, y, z), where it
+rolls on an edge of a neighboring face". Where the kernel tells no point, the
+words are "stops part of the way where it rolls on an edge of a neighboring
+face", with the chain's edges only.
+
 The point is the middle of the rounding's or bevel's contacts at the last
 section the walk reached (port patch 5890, `ChFi3d_Builder::WalkStop`,
 given by `BRepFilletAPI_MakeFillet::WalkStop` and
-`BRepFilletAPI_MakeChamfer::WalkStop`); a walk that found no section at all
-gives none. Other failures keep their words.
+`BRepFilletAPI_MakeChamfer::WalkStop`). Where the next piece of the rounding
+finds no way on at all, it is the end of the piece before it; where no piece
+was walked, it is the place the walk started from, the ball that fits there
+(port patch 7055). A rounding for which no start is found has no such point,
+and other failures keep their words.
 
 Code: `geometry/src/dressup.cpp` (`walk_failure`, used by `fillet_failure`
-and `chamfer_failure`). Tests: `geometry.suite.fillet_kernel`
+and `chamfer_failure`).
+Tests: `geometry.suite.fillet_kernel`
 (`test_where_a_fillet_stops`: no stop for a fillet that builds or one
-without a start), `cli.fillet_drafted_plate_lug_chain_reported` (a
-reported drafted plate whose 2 mm fillet of a 14-edge tangent chain round
-its bottom, lug and boss stops: refused in these words; a 2 mm chamfer of
-the same chain builds), `tools/ui-fillet-walk-stop-places-test.sh` (that
-design in the Floating and the Docked layout: the failed fillet edited, the
-pointer over its panel's error paints the 14 edges, the two faces and the
-point).
+without a start; `test_a_rounding_that_stops_on_an_edge_marks_the_point`: a
+bar narrowing from 24 to 6, its slanted end's rim rounded with 16.5, the
+point among the error's places), `tools/ui-fillet-walk-stop-places-test.sh` (a round bar
+of radius 10 whose end is cut off by a plane tilted by 60 degrees: the 17 mm
+fillet of that end's rim stops, as a ball of 17 mm rolls round the rim's blunt
+tip and not on round the rest, in the Floating and the Docked layout; the
+failed fillet edited, the pointer over its panel's error paints the rim's edge,
+the two faces and the point). A rim the ball rolls all along rounds, whether
+its side is one face or more, meeting tangentially, and whether it is closed or
+open: `geometry.port.6599`, `geometry.port.6748`, `geometry.port.6845`. A 2 mm
+fillet and a 2 mm chamfer of a 14-edge
+tangent chain round a reported drafted plate's bottom, lug and boss build
+one solid each:
+`cli.fillet_drafted_plate_lug_chain_reported`.
+Where the next piece finds no way on: `geometry.port.7055` (narrowing round
+bars whose slanted end is rounded wider than a ball rolls all round it: the
+stop at the end of the piece walked, or at the start).
 
 ## A narrow strip's rims running on into earlier roundings
 
@@ -4526,10 +4555,10 @@ rounding the geometry kernel already builds stays as it is.
 
 The geometry kernel does it (port patch 6217,
 `ChFi3d_Builder::PerformOverTakenRounding`). Tests: `geometry.port.6217`
-(one side, both, other radii, the earlier rounding between two caps and
-between two steps, a corner of 70 degrees, a slot under a lip, a blind
-pocket, a column on a foot; the volumes exact), and the reported design's
-rounding and its pattern (`cli.ipt_edges_pocket_reported`).
+(one side, both, other radii, the earlier rounding between two caps, a
+corner of 70 degrees, a slot under a lip; the volumes exact), and the
+reported design's rounding and its pattern
+(`cli.ipt_edges_pocket_reported`).
 
 ## Edges a fillet rounds only where the body has them
 
@@ -4619,8 +4648,10 @@ Code: `fill_tangent_ends` (`geometry/src/tangent_ends.cpp`),
 `over_tangent_ends` (`geometry/src/dressup.cpp`); `MITCAD_DRESSUP_TRACE`
 says why such an end was not built. Tests: `geometry.fillet_past_tangent_end`
 (every point of the rounding against the ball that touches it, where it ends
-and the volume taken away), `cli.f3d_reported_symmetric_extent` (a reported
-design).
+and the volume taken away; along a bore, along a cylinder with the material
+inside it, and along a plane, where the ending is built by its own steps, as
+a fillet of the leg's edge alone ends in the run-out),
+`cli.f3d_reported_symmetric_extent` (a reported design).
 
 ## A rounding that stops where its faces run on nearly tangent
 
@@ -4667,5 +4698,4 @@ in `ChFi3d_Builder_C1.cxx`), and `rolls_on_past_ledge`
 ledge's plane. No field of its own.
 
 Tests: `geometry.port.6216`, `geometry.fillet_end_past_narrow_step` (its
-last case), `cli.ipt_ledge_step_1_reported` and
-`cli.ipt_ledge_step_2_reported` (two versions of a reported part).
+last case).

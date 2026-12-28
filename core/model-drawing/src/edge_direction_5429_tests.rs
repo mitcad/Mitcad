@@ -71,6 +71,7 @@ fn pick(edge: &str) -> ViewPick {
         bend: None,
         crossing: None,
         along: None,
+        leg: None,
     }
 }
 

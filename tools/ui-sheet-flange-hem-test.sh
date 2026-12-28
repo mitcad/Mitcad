@@ -6,21 +6,19 @@
 # middle (`width`, mitcad#242), a bend past 180 degrees with a length of 0
 # (a rolled hem) is taken, and Flange's Hem makes a teardrop hem
 # (`hem`, mitcad#1378). A flange with a hem then opens in Hem
-# (mitcad#2112), which keeps the teardrop, rope and double hems and changes
-# one into another.
-# Design (mitcad-cli, as cli.sheet_flange_hem_past and
-# cli.sheet_flange_overhang): t = 2, r = 3, K = 0.3, back reference; the
+# (mitcad#2112), which keeps the teardrop and rope hems and changes one into
+# the other (the double hem is tools/ui-sheet-hem-test.sh's).
+# Design (mitcad-cli, as cli.sheet_hem_forms and
+# cli.sheet_flange_hem): t = 2, r = 3, K = 0.3, back reference; the
 # 35 x 20 panel spans x = -30..5, the flange on its edge x = 5 at Tangent to
-# Side. The volumes are those fixtures':
+# Side. The volumes:
 #   - no hem, 90 degrees, outer tangent length 15, width from the middle
 #     12 and 12 past the 20 mm edge, overhang root 0: 1931.3274122871834;
 #     root 3: 1907.3274122871834;
 #   - rolled: 270 degrees, tangent length 0, the whole edge:
 #     1953.9822368615503;
 #   - teardrop, gap 2, length 25: 2510.920187986527;
-#   - rope, the same: 2560.6299117462577;
-#   - double, gap 2, setback 1, length 25, own bend radius 1:
-#     3462.654824574367.
+#   - rope, the same: 2560.6299117462577.
 # Each form and the width are loaded by an edit and kept by its OK (the
 # volume does not change), and the saved definitions are read back.
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -76,7 +74,6 @@ ok_edited() {
   ui_expect_new "Edited F4" "the flange edited" 30
   ui_sync
   grep -q "Recompute failed" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "a recompute failed"
-  grep -q "F4.*error" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "the edited flange failed"
   return 0
 }
 
@@ -187,31 +184,5 @@ edit_hem
 panel_input_shown Hem gap || ui_fail "Gap is hidden: the rope hem did not load as a hem"
 panel_input_shown Hem setback && ui_fail "Setback is shown for a rope hem"
 kept "the rope hem kept"
-
-echo "--- Form: Double, with its own bend radius"
-edit_hem
-ui_step "Form: Double"                     ui_choose_text "Panel Hem input form" "Double"
-ui_sync
-panel_input_shown Hem setback || ui_fail "Setback is hidden for a double hem"
-# The mark before Own Bend Radius: the field already shows the radius typed,
-# so typing it changes nothing and the preview counted is the one Own Bend
-# Radius starts, which may end before the typing (mitcad#2444 made it fast).
-ui_mark
-ui_step "Own Bend Radius"                  ui_click_logged "Panel Hem input custom_radius"
-ui_sync
-ui_step "Bend Radius 1"                    ui_type_in "Panel Hem input radius" "1"
-ui_expect_new "Preview Hem: ok" "the double hem previewed"
-ok_edited
-ui_expect_volume "$VOLUME" 3462.654824574367 "a double hem of gap 2 and setback 1"
-
-echo "--- The double hem loads and is kept"
-edit_hem
-panel_input_shown Hem setback || ui_fail "Setback is hidden: the double hem did not load as one"
-panel_input_shown Hem radius || ui_fail "Bend Radius is hidden: the own radius did not load"
-kept "the double hem kept"
-check "the saved double hem" \
-  '{"expect":{"query":{"query":"feature","uid":"F4"},"result":{"status":"ok","def":{"hem":{"form":"double"},"length":{"mode":"outer_tangent"},"position":"side_tangent"}}}}' \
-  '{"expect":{"body":"F3.b0","volume":3462.654824574367}}' \
-  '{"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid","bends":[{"signed_angle":1.5707963267948966},{"signed_angle":1.5707963267948966},{"signed_angle":3.141592653589793}]}}}'
 
 ui_finish "UI sheet flange hem test"

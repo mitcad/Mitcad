@@ -5,7 +5,8 @@
 //! rename outside Mitcad, P12d).
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use gix::ObjectId;
 use gix::bstr::ByteSlice;
@@ -79,6 +80,40 @@ pub struct FileStatus {
     pub renamed_from: Option<String>,
 }
 
+/// The versions of a file as [`ProjectRepo::history`] found them from the
+/// commit `head` back.
+struct KeptVersions {
+    head: ObjectId,
+    versions: Arc<Vec<Version>>,
+}
+
+/// The histories read in this process, by the repository's folder and the
+/// file's path in `head` (mitcad#7379): every save asks for its design's
+/// history, and only the commits made since the last read are walked then.
+/// The commits before one never change; a shallow clone's, which grow under
+/// the same commit, are not kept.
+static KEPT: LazyLock<Mutex<HashMap<(PathBuf, String), KeptVersions>>> =
+    LazyLock::new(Mutex::default);
+
+/// How many files' histories are kept; one more starts over.
+const MOST_KEPT: usize = 64;
+
+fn kept() -> MutexGuard<'static, HashMap<(PathBuf, String), KeptVersions>> {
+    KEPT.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The commits `history` walked on this thread.
+    pub(crate) static COMMITS_WALKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Forgets the kept histories of the repository in `git_dir`.
+#[cfg(test)]
+pub(crate) fn forget_histories(git_dir: &Path) {
+    kept().retain(|(dir, _), _| dir != git_dir);
+}
+
 impl ProjectRepo {
     /// The project's id on an MQTT broker (live updates, mitcad#89): the
     /// first commit of HEAD's first-parent chain, the same in every clone;
@@ -97,11 +132,16 @@ impl ProjectRepo {
     /// The versions of `file`, newest first: the commits on HEAD's
     /// first-parent chain that changed it (`git log --first-parent --
     /// <path>`), following recorded moves and renames that kept its content.
+    /// What an earlier read in this process found is taken from it: only the
+    /// commits since are walked (mitcad#7379).
     pub fn history(&self, file: &Path) -> Result<Vec<Version>, VcsError> {
         let mut path = self.relative(file)?;
         let Some(head) = self.head_commit()? else {
             return Ok(Vec::new());
         };
+        let asked = path.clone();
+        let keeps = !self.repo.is_shallow();
+        let folder = self.repo.git_dir().to_path_buf();
         let mut out = Vec::new();
         // The file in the commit about to be visited, found as the parent
         // of the one before.
@@ -109,6 +149,20 @@ impl ProjectRepo {
         for info in self.repo.rev_walk([head]).first_parent_only().all()? {
             let info = info?;
             let id = info.id;
+            // The file under this path as an earlier read found it from this
+            // very commit: the rest of the walk would find the same.
+            if keeps {
+                let known = kept()
+                    .get(&(folder.clone(), path.clone()))
+                    .filter(|known| known.head == id)
+                    .map(|known| Arc::clone(&known.versions));
+                if let Some(known) = known {
+                    out.extend(known.iter().cloned());
+                    break;
+                }
+            }
+            #[cfg(test)]
+            COMMITS_WALKED.set(COMMITS_WALKED.get() + 1);
             let parent = info.parent_ids().next().map(|p| p.detach());
             let here = match next.take() {
                 Some(here) => here,
@@ -134,6 +188,20 @@ impl ProjectRepo {
                 path = old;
             }
             next = Some(before);
+        }
+        if keeps {
+            let key = (folder, asked);
+            let mut kept = kept();
+            if kept.len() >= MOST_KEPT && !kept.contains_key(&key) {
+                kept.clear();
+            }
+            kept.insert(
+                key,
+                KeptVersions {
+                    head,
+                    versions: Arc::new(out.clone()),
+                },
+            );
         }
         Ok(out)
     }

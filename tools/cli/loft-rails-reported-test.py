@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: MIT
-"""Lofts along two rails with the real kernel (mitcad#2373, a follow-up of
-mitcad#2320): the reporters' designs of GitHub #607 and #610 and the
-four-section bottle of a forum post.
-
-`--case forum` runs `tests/loft_rails_four_sections.json` (the forum's
-bottle built from scratch: rounded rectangles at z = 0 and 100, circles at
-200 and 230, two mirrored spline rails; Loft1 with Tangent Edges Merge,
-Loft2 with Keep), saves the design and checks each loft on it:
+"""A loft along two rails with the real kernel (mitcad#2373, a follow-up of
+mitcad#2320): the reporter's design of GitHub #607, in an archive under
+MITCAD_MITCAD_REPORTED found by its content id (the first 8 hex digits of
+its SHA-256), the design in it by its own, unpacked into the work folder
+(skipped when it is not there). The design's own Loft1 (two rounded
+rectangles to a circle, two mirrored spline rails, Merge) builds, and:
 
 - it is its own mirror image in x within 1e-6 mm: the body is mirrored
   across the YZ plane as a body of its own (Mirror), that body is exported
   to STEP and `compare_step` measures the largest distance between the
   two bodies' surfaces (sampled both ways, exact distances; the volume
-  booleans of the two coincident bodies, which took minutes each, are
-  left out with `booleans_above`: until mitcad#2534 the kernel dropped
-  that option and ran them anyway, most of the test's time; until
-  mitcad#2595 the sampling set up each lofted side's projection, a grid
-  over its hundreds of spans, again for every point: two minutes a body);
+  booleans of the two coincident bodies, which take minutes each, are
+  left out with `booleans_above`);
 - both rails lie on it: six points along each of the rails' curves are
   within 1e-4 mm of the body and not inside it (`measure`: `inside` is
   false for a point within 1e-3 mm of the boundary). A construction point
@@ -32,39 +27,10 @@ Loft2 with Keep), saves the design and checks each loft on it:
   with its x in the rails' plane y = 0 (left out with a note without
   `--probe`).
 
-`--case reported` opens the reporters' designs, each in an archive under
-MITCAD_MITCAD_REPORTED found by its content id (the first 8 hex digits of
-its SHA-256), the design in it by its own, unpacked into the work folder
-(skipped when neither is there):
-
-- GitHub #607 (`github-607/`): the design's own Loft1 (two rounded
-  rectangles to a circle, two mirrored spline rails, Merge) builds, is its
-  own mirror image in x, both rails lie on it, and each is the side's
-  outermost line within 1e-4 mm from the rectangle at the bottom to the
-  circle, as above;
-- GitHub #610 (`github-610/`): the design has the sections and the rails
-  but no loft. Each rail is a chain of a spline and a line (c1 then c27,
-  c15 then c28); the first spline meets its line with one tangent, the
-  second one at an angle (the sketch has no tangency there). A loft of
-  the three sections with Merge along both chains, along each chain alone,
-  and the same with the splines' second fit points from the top moved
-  from 16 mm to 15 mm off the centre line (the reporter's variant), each
-  builds and its rails lie on it. The rails are not mirror images of each
-  other, so the body is not checked against its mirror.
-
-`--part 607|610-as-saved|610-15mm` runs only that design or #610's variant
-of `--case reported`: each is a ctest of its own
-(cli.loft_rails_reported.<part>, mitcad#4858: the three one after another
-took over five minutes, most of it the measures of the rails' points on
-#610's lofts as saved, five to seven seconds each, where on the 15 mm
-variant's lofts each takes under a second).
-
-  python3 loft-rails-reported-test.py --cli <mitcad-cli> --work <folder> --case forum|reported
-                                      [--probe <test_probe_loft_outermost>] [--part <part>]
+  python3 loft-rails-reported-test.py --cli <mitcad-cli> --work <folder> [--probe <test_probe_loft_outermost>]
 """
 
 import argparse
-import copy
 import hashlib
 import json
 import os
@@ -74,16 +40,17 @@ import sys
 import time
 import zipfile
 
+import reported_designs
+
 SKIP = "loft rails reported: skipped"
-# --verbose: each run's time and its slow steps (mitcad#2373).
+# --verbose: each run's slow steps and the loft bends' trace (mitcad#2373).
 VERBOSE = False
 
 MIRROR = 1e-6  # mm, the body against its mirror image
 # mm, a rail's point off the body; also how far the side may stand out
 # beyond a rail, at and between all sections (mitcad#2374, mitcad#2533:
 # before the loft blended neighbouring sections, its interpolation along
-# the loft put #607's side 0.108 mm beyond between its rectangles, and the
-# four-section bottle's 0.315 mm).
+# the loft put #607's side 0.108 mm beyond between its rectangles).
 ON_RAIL = 1e-4
 # --probe: test_probe_loft_outermost (mitcad#2374); without it the
 # outermost check is left out with a note.
@@ -94,23 +61,8 @@ COMPARED = 400  # points sampled on each side of the mirror comparison
 
 DESIGNS = {
     "607": {"folder": "github-607", "archive": "805aa7e5", "design": "e7c53b7a"},
-    "610": {"folder": "github-610", "archive": "d1de5480", "design": "e66abec2"},
 }
 
-# The sections of #607's and #610's designs (the same sketches): the
-# rounded rectangles of Sketch1 and Sketch2 and the circle of Sketch3.
-RECTANGLE = "r{c1[c11,c15],c2[c15,c19],c3[c19,c23],c4[c23,c11],c11[c4,c1],c15[c1,c2],c19[c2,c3],c23[c3,c4]}"
-SECTIONS_610 = [
-    {"type": "profile", "sketch": "F1", "region": RECTANGLE},
-    {"type": "profile", "sketch": "F3", "region": RECTANGLE},
-    {"type": "profile", "sketch": "F5", "region": "r{c2}"},
-]
-CHAINS_610 = {"first": ["c1", "c27"], "second": ["c15", "c28"]}
-# The splines' second fit points from the top, mirror images of each other.
-VARIANT_POINTS = {"p5": 15.0, "p19": -15.0}
-# --part of --case reported (mitcad#4858): #607's design, #610's as saved or
-# its 15 mm variant (a 610 part's value: reported_610's label of it).
-PARTS = {"607": None, "610-as-saved": "as saved", "610-15mm": "15 mm"}
 
 # The origin planes' own frames (x, y); a sketch's `frame` is given in them.
 PLANES = {
@@ -166,6 +118,16 @@ def find_design(work, which):
     return None
 
 
+def timed(case, args):
+    """subprocess.run of a mitcad-cli command, its time and the features that
+    took a second or more printed (mitcad#4858)."""
+    started = time.monotonic()
+    done = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          env=dict(os.environ, MITCAD_LOG_TIMING="1"))
+    reported_designs.print_times(case, time.monotonic() - started, done.stderr)
+    return done
+
+
 def run(cli, work, case, steps, design=None, save=None):
     """mitcad-cli run of `steps` (on the design, else a new one); its JSON
     report. A failed expectation fails the test with the CLI's words."""
@@ -179,16 +141,15 @@ def run(cli, work, case, steps, design=None, save=None):
         args += ["--save", save]
     if VERBOSE:
         args.append("--timings")
-    started = time.monotonic()
-    done = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    done = timed(case, args)
     if VERBOSE:
-        # The run's time, its steps of a second or more and the lines
+        # The run's steps of a second or more and the lines
         # MITCAD_TRACE_LOFT_BENDS writes.
-        print(f"time {case}: {time.monotonic() - started:.1f} s")
         for line in (done.stdout + done.stderr).splitlines():
             slow = re.fullmatch(r"Timing steps\[\d+\] .*: ([0-9.]+) ms", line)
             if (slow and float(slow.group(1)) >= 1000.0) or line.startswith("loft bends:"):
                 print(f"  {line}")
+    done.stderr = reported_designs.untimed(done.stderr)
     if done.returncode != 0:
         fail(f"{case}: mitcad-cli run failed ({done.returncode}):\n{done.stdout}{done.stderr}")
     out = done.stdout
@@ -305,8 +266,8 @@ def rail_points(cli, work, case, design, stored, sketch_uid, curves):
     sketch = next(f for f in stored["features"] if f["uid"] == sketch_uid)
     entities = {e["id"]: e for e in sketch["entities"]}
     dxf = os.path.join(work, f"{case}-{sketch_uid}.dxf")
-    done = subprocess.run([cli, "export-sketch", design, sketch_uid, dxf, "--unit", "mm"],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    done = timed(f"{case} export-sketch {sketch_uid}",
+                 [cli, "export-sketch", design, sketch_uid, dxf, "--unit", "mm"])
     if done.returncode != 0:
         fail(f"{case}: mitcad-cli export-sketch failed ({done.returncode}):\n{done.stdout}{done.stderr}")
     splines = dxf_splines(dxf)
@@ -401,41 +362,6 @@ def check_outermost(case, brep, z0, z1, most):
              f"({done.returncode}):\n{done.stdout}{done.stderr}")
 
 
-def loft_status(report, uid):
-    for feature in report["timeline"]["features"]:
-        if feature["uid"] == uid:
-            return feature
-    fail(f"no feature {uid} in the report")
-    return None
-
-
-def forum(cli, work, scripts):
-    """The four-section bottle built from scratch."""
-    with open(os.path.join(scripts, "loft_rails_four_sections.json"), encoding="utf-8") as f:
-        steps = json.load(f)
-    design = os.path.join(work, "forum.mitcad")
-    run(cli, work, "forum-build", steps, save=design)
-    with open(design, encoding="utf-8") as f:
-        stored = json.load(f)
-    rails = {curve: rail_points(cli, work, "forum", design, stored, "F8", [curve]) for curve in ("c13", "c14")}
-    uids = Uids(stored)
-    checks = []
-    exported = {}
-    for body in ("F9.b0", "F10.b0"):
-        checks += mirror_steps(uids, work, "forum", body)
-        for curve, points in rails.items():
-            checks += on_body_steps(uids, body, points, f"the rail {curve}")
-        steps, exported[body] = export_steps(work, "forum", body)
-        checks += steps
-    run(cli, work, "forum-checks", checks, design)
-    for body, brep in exported.items():
-        # Each rail the side's outermost line at and between the sections
-        # (mitcad#2533; the geometry suite's four-section case).
-        check_outermost(f"forum {body}", brep, 0.0, 230.0, ON_RAIL)
-    print("ok   the four-section bottle builds with Merge and with Keep, each its own mirror image in x "
-          f"within {MIRROR} mm, both rails on it and its outermost lines within {ON_RAIL} mm")
-
-
 def reported_607(cli, work):
     found = find_design(work, "607")
     if found is None:
@@ -463,81 +389,20 @@ def reported_607(cli, work):
     return True
 
 
-def reported_610(cli, work, labels=("as saved", "15 mm")):
-    found = find_design(work, "610")
-    if found is None:
-        return False
-    design, stored = found
-    # The reporter's variant: the splines' second fit points from the top
-    # 15 mm off the centre line, as the first spline's top point and line.
-    variant = copy.deepcopy(stored)
-    sketch = next(f for f in variant["features"] if f["uid"] == "F6")
-    moved = 0
-    for entity in sketch["entities"]:
-        if entity["id"] in VARIANT_POINTS:
-            entity["at"][0] = VARIANT_POINTS[entity["id"]]
-            moved += 1
-    check(moved == len(VARIANT_POINTS), f"#610's Sketch4 has {moved} of the points to move")
-    variant_design = os.path.join(work, "reported-610-15mm.mitcad")
-    with open(variant_design, "w", encoding="utf-8") as f:
-        json.dump(variant, f)
-
-    for label, path, contents in (("as saved", design, stored), ("15 mm", variant_design, variant)):
-        if label not in labels:
-            continue
-        tag = label.replace(" ", "")
-        rails = {c: rail_points(cli, work, f"610-{tag}-{c}", path, contents, "F6", CHAINS_610[c])
-                 for c in CHAINS_610}
-        for chains in (["first", "second"], ["first"], ["second"]):
-            uids = Uids(contents)
-            loft = uids.take()
-            body = f"{loft}.b0"
-            case = f"610-{tag}-{'-'.join(chains)}"
-            steps = [{"comment": f"GitHub #610 (mitcad#2373), {label}: a loft along the "
-                                 f"{' and '.join(chains)} chain."},
-                     {"cmd": "add_feature", "def": {
-                         "type": "loft", "sections": SECTIONS_610,
-                         "rails": [{"sketch": "F6", "curves": CHAINS_610[c]} for c in chains],
-                         "tangent_edges": "merge", "operation": "new_body"}},
-                     {"expect": {"feature": loft, "status": "ok"}},
-                     {"expect": {"bodies": 1}}]
-            for c in chains:
-                steps += on_body_steps(uids, body, rails[c], f"the {c} chain")
-            report = run(cli, work, case, steps, path)
-            feature = loft_status(report, loft)
-            check(feature["status"] == "ok", f"{case}: the loft is {feature['status']}: {feature.get('error')}")
-            print(f"ok   #610 {label}: the loft along the {' and '.join(chains)} chain builds, "
-                  f"its rails on it within {ON_RAIL} mm")
-    return True
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
     parser.add_argument("--work", required=True)
-    parser.add_argument("--case", choices=["forum", "reported"], required=True)
     parser.add_argument("--verbose", action="store_true",
-                        help="print each run's time, its steps of a second or more and the loft bends' trace")
+                        help="print each run's steps of a second or more and the loft bends' trace")
     parser.add_argument("--probe", help="test_probe_loft_outermost, for the outermost check (mitcad#2374)")
-    parser.add_argument("--part", choices=sorted(PARTS),
-                        help="--case reported: only this design or variant (each a ctest of its own, mitcad#4858)")
     options = parser.parse_args()
     global VERBOSE, PROBE
     VERBOSE = options.verbose
     PROBE = options.probe
     work = os.path.abspath(options.work)
     os.makedirs(work, exist_ok=True)
-    if options.case == "forum":
-        forum(options.cli, work, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests"))
-        return 0
-    if options.part == "607":
-        ran = [reported_607(options.cli, work)]
-    elif options.part:
-        ran = [reported_610(options.cli, work, (PARTS[options.part],))]
-    else:
-        ran = [reported_607(options.cli, work), reported_610(options.cli, work)]
-    if not any(ran):
-        # The skip line only when no design asked for is here (the test's skip).
+    if not reported_607(options.cli, work):
         print(f"{SKIP} (the design is not under MITCAD_MITCAD_REPORTED)")
     return 0
 

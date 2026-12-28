@@ -82,6 +82,29 @@ fn a_profile_on_a_face_joins_going_out_and_cuts_going_in() {
     assert_eq!(again["auto_operation"]["operation"], "join", "{again}");
 }
 
+/// A Cut that chooses its walls in sheet metal (mitcad#7363), as the
+/// application's Cut does in a design with sheet metal: its tool is tried
+/// as a new body, which takes no such choice, and the cut is previewed.
+#[test]
+fn a_cut_that_chooses_its_sheet_metal_walls_gets_a_suggestion() {
+    let mut doc = Document::new(MockKernel::default());
+    let body = block(&mut doc);
+    let (sketch, region) = square(&mut doc, [2.0, 2.0]);
+    for walls in ["square", "cutter"] {
+        let def = extrude(sketch, &[&region], -5.0, "cut", &[]);
+        let mut command = json!({"cmd": "add_feature", "auto_operation": true, "def": def});
+        command["def"]["sheet_walls"] = json!(walls);
+        let report: Value =
+            serde_json::from_str(&doc.preview(&command.to_string()).unwrap()).unwrap();
+        assert_eq!(report["status"], "ok", "{report}");
+        assert_eq!(
+            report["auto_operation"],
+            json!({"operation": "cut", "objects": [body.to_string()]}),
+            "{report}"
+        );
+    }
+}
+
 #[test]
 fn the_report_is_the_definitions_own() {
     let mut doc = Document::new(MockKernel::default());

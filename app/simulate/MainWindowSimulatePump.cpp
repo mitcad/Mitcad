@@ -12,8 +12,10 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
+#include "../mcp/LogNames.hpp"
 #include "FlowStudyPanels.hpp"
 #include "SimulationResults.hpp"
+#include "KeptInUnit.hpp"
 #include "SimulationUnits.hpp"
 
 #include <algorithm>
@@ -216,6 +218,11 @@ CommandDef MainWindow::pumpPointCommand() {
       return tr("%1 (%2)").arg(text, simulate::flowUnit(modelUnit, simulate::unitsFor(lengthUnit())).name);
     };
   };
+  // Its text as Repeat takes it to another design (mitcad#7325).
+  const auto kept = [this](const QString& unit) {
+    return simulate::keptIn(
+        [this, unit](const CommandState&) { return simulate::flowUnit(unit, simulate::unitsFor(lengthUnit())); });
+  };
   const auto water = [](const CommandState& state) {
     return state.choice(QStringLiteral("liquid")) != QLatin1String("other");
   };
@@ -233,6 +240,7 @@ CommandDef MainWindow::pumpPointCommand() {
       valueInput(QStringLiteral("temperature"), tr("Temperature (°C)"), ValueKind::Unitless, QStringLiteral("20"))
           .withVisible(water)
           .withLabel(unitLabel(tr("Temperature"), QStringLiteral("°C")))
+          .withKept(kept(QStringLiteral("°C")))
           .withTooltip(tr("The water's temperature")),
       valueInput(QStringLiteral("density"), tr("Density (g/cm³)"), ValueKind::Unitless, QStringLiteral("0.88"))
           .withVisible(other)
@@ -252,6 +260,7 @@ CommandDef MainWindow::pumpPointCommand() {
       valueInput(QStringLiteral("throat_area"), tr("Throat Area (mm²)"), ValueKind::Unitless, QString())
           .withAuto([](const CommandState&, const CommandContext&) { return tr("suits the impeller"); })
           .withLabel(unitLabel(tr("Throat Area"), QStringLiteral("mm²")))
+          .withKept(kept(QStringLiteral("mm²")))
           .withTooltip(tr("The casing's smallest section, where its volute ends; empty: a casing that suits the impeller")),
       noteInput(QStringLiteral("impeller"),
                 [this](const CommandState& state) {
@@ -315,7 +324,7 @@ CommandDef MainWindow::pumpPointCommand() {
     state.setObject(QStringLiteral("impeller"), found);
     state.setObject(QStringLiteral("impeller_problem"), problem);
     qInfo().noquote() << (found.isEmpty()
-                              ? QStringLiteral("Pump impeller of %1 not read: %2").arg(study, str(problem, "text"))
+                              ? QStringLiteral("Pump impeller of %1 not read: %2").arg(study, logname::text(str(problem, "text")))
                               : QStringLiteral("Pump impeller of %1: %2 blades, %3, %4 shroud")
                                     .arg(study)
                                     .arg(found.value(QStringLiteral("blades")).toInt())
@@ -390,7 +399,7 @@ CommandDef MainWindow::pumpPointCommand() {
     if (!runModelCommand({{QStringLiteral("cmd"), QStringLiteral("edit_simulation_study")},
                           {QStringLiteral("name"), study},
                           {kPump, point}})) {
-      qInfo().noquote() << QStringLiteral("Pump operating point refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Pump operating point refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     qInfo().noquote() << QStringLiteral("Pump operating point of %1: %2")

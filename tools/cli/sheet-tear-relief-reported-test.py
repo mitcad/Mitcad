@@ -11,8 +11,11 @@ Round bend relief 1 wide and 2 deep. The report: Relief Width and Relief
 Depth of 0 were refused ("None" wished for: a relief that removes no
 material), and the offsets were not shown in the view.
 
-mitcad-cli run opens the design (the timeline marker after the contour
-flange, so that only it and what comes before are evaluated):
+mitcad-cli run opens the design three times: for the contour flange's
+definition, for one script of all the changes, each taken back with
+`undo` but the Tear, which is saved, and for the saved design. After the
+previews the script sets the timeline marker after the contour flange, so
+that only it and what comes before are evaluated:
 
 - the preview of its edit reports Start Offset and End Offset along the
   edge and the relief's Width and Depth, no Angle or Length (the
@@ -39,8 +42,7 @@ import math
 import os
 import sys
 
-from reported_designs import (along, check, fail, feature, find_design, load, off_line, run,
-                              value)
+from reported_designs import along, check, feature, find_design, load, off_line, run, value
 
 FOLDER = "cloud-1507"
 DESIGN = "aafb6dbc"  # the design
@@ -62,14 +64,11 @@ def with_relief(d, relief):
 
 
 TEAR = {"type": "slit", "width": 0, "depth": 0}
+UNFOLDED, REFOLDED = "F901", "F902"  # the uids the script gives them
 
 
-def sizes(cli, work, case, design, uid, definition):
+def sizes(preview, case):
     """The contour flange's sizes in the preview of its edit."""
-    preview, _ = run(cli, work, case, design, [],
-                     preview={"cmd": "edit_feature", "uid": uid, "def": definition})
-    check(preview.get("status") == "ok",
-          f"{case}: the preview is {preview.get('status')}: {preview.get('error')}")
     found = preview.get("flange_sizes")
     check(isinstance(found, dict), f"{case}: the preview reports no sizes")
     for size in ("angle", "length"):
@@ -81,21 +80,6 @@ def volume(answer, case):
     bodies = [b for b in answer if b.get("uid") == BODY]
     check(len(bodies) == 1 and "volume" in bodies[0], f"{case}: no volume of {BODY}: {answer}")
     return float(bodies[0]["volume"])
-
-
-def find_uid(answer, kind):
-    """The uid of the feature of type `kind` in a timeline answer."""
-    stack = [answer]
-    while stack:
-        item = stack.pop()
-        if isinstance(item, dict):
-            if item.get("type") == kind and isinstance(item.get("uid"), str):
-                return item["uid"]
-            stack.extend(item.values())
-        elif isinstance(item, list):
-            stack.extend(item)
-    fail(f"no {kind} in the timeline: {answer}")
-    return None
 
 
 def main():
@@ -137,9 +121,67 @@ def main():
     check(abs(start_offset - 35.0) <= 1e-9 and abs(end_offset - 50.0) <= 1e-9,
           f"the offsets are {start_offset} and {end_offset}")
 
+    # All the changes in one opening of the design: `ask` adds a step whose
+    # answer is read below.
+    bodies = {"query": "bodies", "volumes": True}
+    steps, asked = [], {}
+
+    def ask(name, step):
+        asked[name] = len(steps)
+        steps.append(step)
+
+    ask("sizes-as-saved", {"preview": {"cmd": "edit_feature", "uid": uid, "def": d}})
+    tear = {"cmd": "edit_feature", "uid": uid, "def": with_relief(d, TEAR)}
+    ask("sizes-tear", {"preview": tear})
+    steps += [marker, {"expect": {"feature": uid, "status": "ok"}}]
+    ask("round", {"query": bodies})
+    # Rectangular and Round of size 0: refused in words.
+    for shape, words in (
+            ("rectangular", "A Rectangular bend relief needs a width and a depth above 0"),
+            ("round", "A Round bend relief needs a width and a depth above 0")):
+        steps += [
+            {"cmd": "edit_feature", "uid": uid, "def": with_relief(
+                d, {"type": shape, "width": 0, "depth": 0})},
+            {"expect": {"feature": uid, "status": "error", "error_contains": words}},
+            {"expect": {"feature": uid, "status": "error", "error_contains": "choose Tear"}},
+            {"cmd": "undo"},
+        ]
+    steps += [
+        {"expect": {"feature": uid, "status": "ok"}},
+        tear,
+        {"expect": {"feature": uid, "status": "ok"}},
+        {"expect": {"query": {"query": "sheet_state", "body": BODY},
+                    "result": {"status": "valid"}}},
+    ]
+    ask("tear", {"query": bodies})
+    ask("flat", {"query": {"query": "flat_pattern", "body": BODY}})
+    # Unfold of the contour flange's two bends holding the base, and
+    # Refold: the same body.
+    steps += [
+        {"expect": {"body": BODY, "keep": "tear"}},
+        {"cmd": "add_feature", "uid": UNFOLDED, "def": {
+            "type": "sheet_unfold", "body": BODY, "stationary": {"feature": "F3", "slot": 0},
+            "bends": [{"feature": uid, "slot": 0}, {"feature": uid, "slot": 1}]}},
+        {"expect": {"feature": UNFOLDED, "status": "ok"}},
+        {"cmd": "add_feature", "uid": REFOLDED, "def": {
+            "type": "sheet_refold", "body": BODY, "unfold": UNFOLDED}},
+        {"expect": {"body": BODY, "volume_kept": "tear", "tolerance": 1e-10}},
+        {"expect": {"query": {"query": "sheet_state", "body": BODY},
+                    "result": {"status": "valid", "opened": []}}},
+        {"expect": {"query": {"query": "flat_pattern", "body": BODY},
+                    "result": {"status": "valid", "tears": [{}, {}]}}},
+        {"cmd": "undo"},
+        {"cmd": "undo"},
+    ]
+    saved = os.path.join(work, "tear.mitcad")
+    _, _, answers = run(cli, work, "changes", design, steps, save=saved, answers=True)
+    answers = {name: answers[at] for name, at in asked.items()}
+    print("ok   Rectangular and Round of size 0: refused, naming the size and Tear")
+    print("ok   Unfold and Refold: the same body, both tears")
+
     # 1. The sizes in the view: the offsets along the edge from its ends
     # and the rules' relief; no Angle or Length.
-    found = sizes(cli, work, "sizes-as-saved", design, uid, d)
+    found = sizes(answers["sizes-as-saved"], "sizes-as-saved")
     for size in ("start", "end", "relief_width", "relief_depth"):
         check(isinstance(found.get(size), dict), f"as saved: {size} is missing: {sorted(found)}")
     edge = found["start"]
@@ -154,7 +196,7 @@ def main():
     check(0.0 < setback < 10.0, f"the bend starts {setback} mm inside the edge")
     print(f"ok   Start Offset {start_offset:g} and End Offset {end_offset:g} mm along the edge, "
           f"the relief from the bend's start line {setback:.6f} mm inside it; no Angle or Length")
-    found = sizes(cli, work, "sizes-tear", design, uid, with_relief(d, TEAR))
+    found = sizes(answers["sizes-tear"], "sizes-tear")
     check(isinstance(found.get("start"), dict) and isinstance(found.get("end"), dict),
           f"with a Tear: the offsets are missing: {sorted(found)}")
     check("relief_width" not in found and "relief_depth" not in found,
@@ -163,19 +205,8 @@ def main():
 
     # 2. The volume: the Round relief's, plus what the Round takes, less
     # what the Tear takes.
-    bodies = {"query": "bodies", "volumes": True}
-    _, answer = run(cli, work, "round", design,
-                    [marker, {"expect": {"feature": uid, "status": "ok"}}], query=bodies)
-    round_volume = volume(answer, "round")
-    tear_steps = [
-        marker,
-        {"cmd": "edit_feature", "uid": uid, "def": with_relief(d, TEAR)},
-        {"expect": {"feature": uid, "status": "ok"}},
-        {"expect": {"query": {"query": "sheet_state", "body": BODY},
-                    "result": {"status": "valid"}}},
-    ]
-    _, answer = run(cli, work, "tear", design, tear_steps, query=bodies)
-    tear_volume = volume(answer, "tear")
+    round_volume = volume(answers["round"], "round")
+    tear_volume = volume(answers["tear"], "tear")
     round_area = width * (depth - width / 2.0 + setback) + math.pi * width * width / 8.0
     tear_area = CLEARANCE * (CLEARANCE + setback)
     expected = round_volume + 2.0 * thickness * (round_area - tear_area)
@@ -186,65 +217,25 @@ def main():
           f"the clearance's {2.0 * thickness * tear_area:.9f} mm3")
 
     # 3. The Flat Pattern: two tears, each one cut line.
-    _, answer = run(cli, work, "flat", design, tear_steps,
-                    query={"query": "flat_pattern", "body": BODY})
+    answer = answers["flat"]
     check(answer.get("status") == "valid", f"the Flat Pattern is {answer.get('status')}: "
                                            f"{answer.get('diagnostics')}")
     tears = answer.get("tears")
     check(isinstance(tears, list) and len(tears) == 2, f"the Flat Pattern's tears: {tears}")
-    for tear in tears:
-        check(abs(tear["length"] - (setback + CLEARANCE)) <= AT,
-              f"a tear is {tear['length']} long, not {setback + CLEARANCE}")
+    for cut in tears:
+        check(abs(cut["length"] - (setback + CLEARANCE)) <= AT,
+              f"a tear is {cut['length']} long, not {setback + CLEARANCE}")
     print(f"ok   the Flat Pattern: two tears, each one cut line {setback + CLEARANCE:.6f} long")
 
-    # 4. Unfold of the contour flange's two bends holding the base, and
-    # Refold: the same body.
-    unfold = {"cmd": "add_feature", "def": {
-        "type": "sheet_unfold", "body": BODY, "stationary": {"feature": "F3", "slot": 0},
-        "bends": [{"feature": uid, "slot": 0}, {"feature": uid, "slot": 1}]}}
-    _, answer = run(cli, work, "unfold", design, tear_steps + [unfold],
-                    query={"query": "timeline"})
-    unfolded = find_uid(answer, "sheet_unfold")
-    steps = tear_steps + [
-        {"expect": {"body": BODY, "keep": "tear"}},
-        unfold,
-        {"expect": {"feature": unfolded, "status": "ok"}},
-        {"cmd": "add_feature", "def": {"type": "sheet_refold", "body": BODY, "unfold": unfolded}},
-        {"expect": {"body": BODY, "volume_kept": "tear", "tolerance": 1e-10}},
-        {"expect": {"query": {"query": "sheet_state", "body": BODY},
-                    "result": {"status": "valid", "opened": []}}},
-        {"expect": {"query": {"query": "flat_pattern", "body": BODY},
-                    "result": {"status": "valid", "tears": [{}, {}]}}},
-    ]
-    run(cli, work, "refold", design, steps)
-    print("ok   Unfold and Refold: the same body, both tears")
-
-    # 5. Saved and opened again: the Tear stays.
-    saved = os.path.join(work, "tear.mitcad")
-    run(cli, work, "save", design, tear_steps, save=saved)
-    _, answer = run(cli, work, "reopened", saved, [{"expect": {"feature": uid, "status": "ok"}}],
-                    query={"query": "feature", "uid": uid})
+    # 4. The saved design opened again: the Tear stays, its body computed
+    # anew.
+    _, (answer, again) = run(cli, work, "reopened", saved,
+                             [{"expect": {"feature": uid, "status": "ok"}}],
+                             query=[{"query": "feature", "uid": uid}, bodies])
     kept = (answer.get("def") or {}).get("relief") or {}
     check(kept.get("type") == "slit", f"reopened: the relief is {kept}")
-    _, answer = run(cli, work, "reopened-volume", saved, [], query=bodies)
-    check(abs(volume(answer, "reopened") - tear_volume) <= AT, "reopened: another volume")
+    check(abs(volume(again, "reopened") - tear_volume) <= AT, "reopened: another volume")
     print("ok   saved and opened again: the Tear and its body")
-
-    # 6. Rectangular and Round of size 0: refused in words.
-    refused = [marker]
-    for shape, words, sized in (
-            ("rectangular", "A Rectangular bend relief needs a width and a depth above 0", (0, 0)),
-            ("round", "A Round bend relief needs a width and a depth above 0", (0, 0))):
-        refused += [
-            {"cmd": "edit_feature", "uid": uid, "def": with_relief(
-                d, {"type": shape, "width": sized[0], "depth": sized[1]})},
-            {"expect": {"feature": uid, "status": "error", "error_contains": words}},
-            {"expect": {"feature": uid, "status": "error", "error_contains": "choose Tear"}},
-            {"cmd": "undo"},
-        ]
-    refused.append({"expect": {"feature": uid, "status": "ok"}})
-    run(cli, work, "refused", design, refused)
-    print("ok   Rectangular and Round of size 0: refused, naming the size and Tear")
     return 0
 
 

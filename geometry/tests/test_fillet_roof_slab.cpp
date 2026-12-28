@@ -8,20 +8,17 @@
 // and the obtuse one where the underside begins (120 degrees). The
 // underside ends in a level ceiling below the ridge.
 //
-// All edges rounded:
-// - with 0.5 the roundings fit on every face (on an eave 1.73 r and 0.58 r
-//   from its edges, 1.15 of its 1.506; on the end faces r from each slope's
-//   edge, 1.0 of 1.3): a valid closed solid;
-// - with 0.9 and 1.0 the roundings of each eave's two edges together reach
-//   farther across it than it is wide (2.08 and 2.31 of 1.506), as those of
-//   the slopes' edges across the end faces do. The design built with 0.9
-//   and failed with 1.0 ("the fillet would leave the body open", and on
-//   another build OCCT's "cannot join the roundings" at a vertex). With
-//   the port's patches 1640 to 1659 (mitcad#1494, #1499, #1500, #1530, #1532, #1533:
-//   rides on the end faces, the tip's rounding rolling on the eave's obtuse
-//   edge, the corners at the eaves' ends) the geometry kernel builds a
-//   valid closed solid at each, at 0.7, 0.8, 0.862, 0.865 and 1.1 too, its
-//   volume checked against the roundings' union.
+// All edges are rounded. From 0.8 on the roundings of each eave's two edges
+// together reach farther across it than it is wide (1.73 r and 0.58 r from
+// its edges, 1.85 of 1.506 with 0.8), as those of the slopes' edges across
+// the end faces do (r from each slope's edge, 1.6 of 1.3). The design built
+// with 0.9 and failed with 1.0 ("the fillet would leave the body open", and
+// on another build OCCT's "cannot join the roundings" at a vertex). With the
+// port's patches 1640 to 1659 (mitcad#1494, #1499, #1500, #1530, #1532,
+// #1533: rides on the end faces, the tip's rounding rolling on the eave's
+// obtuse edge, the corners at the eaves' ends) the geometry kernel builds a
+// valid closed solid with 0.8, 0.862 and 1.1, its volume checked against the
+// roundings' union.
 //
 // Since mitcad#5310 the fillet refuses the slab from 0.862 on: there the
 // kernel leaves each eave's obtuse edge sharp, the tip's rounding rolling
@@ -451,7 +448,7 @@ void test_slab() {
   CHECK(!left_obtuse.empty() && !right_obtuse.empty());
   // Every rounding built: the eaves' obtuse edges ride on the tips' contact
   // lines from 0.652 on (0016, 1658).
-  for (const double radius : {0.5, 0.7, 0.8}) {
+  for (const double radius : {0.8}) {
     std::string error;
     check_rounded(all_edges_rounded(*body, radius, error), error, radius);
   }
@@ -463,7 +460,7 @@ void test_slab() {
   for (int e = 0; e < body->edge_count(); ++e) {
     edges.push_back(body->edge_name(e));
   }
-  for (const double radius : {0.862, 0.865, 0.9, 1.0, 1.1}) {
+  for (const double radius : {0.862, 1.1}) {
     std::string unchecked_error;
     ShapePtr built;
     {

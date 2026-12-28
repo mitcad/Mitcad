@@ -3,10 +3,11 @@
 // surface (mitcad#3992): the builder makes that face last, as a plate
 // through its edges, its normal turned the way the faces beside it run. The
 // body here is a sphere of radius 1 stored as its eight octants, one of
-// them the vertex blend: a valid solid of about the sphere's volume, of the
-// 8 faces stored, its plate through the octant's edges, whichever sense the
-// blend's face has against its surface; a blend face one of whose edges
-// cannot be built is left out.
+// them the vertex blend: a valid solid of the sphere's volume but for what
+// the plate may take off or add in its octant, of the 8 faces stored, its
+// plate through the octant's edges, whichever sense the blend's face has
+// against its surface; a blend face one of whose edges cannot be built is
+// left out.
 
 #include <algorithm>
 #include <cmath>
@@ -165,10 +166,16 @@ void test_a_vertex_blend_is_made_from_its_edges() {
     CHECK(BRepCheck_Analyzer(built.shape).IsValid());
     CHECK(built.report.faces == 8);
     CHECK(built.report.faces_failed == 0);
-    // Material inside: about the sphere's volume (the plate meets the
-    // octant's edges, not its curvature inside them).
+    // Material inside: the sphere's volume but for the octant's cap, as the
+    // plate meets the octant's edges, not its curvature inside them. The cap
+    // is the octant less the corner its three outer vertices cut off flat,
+    // pi / 6 - 1 / 6; a plate folding in through the middle takes more.
     CHECK(built.report.raw_volume > 0.0);
-    CHECK_NEAR_TOL(built.report.volume, 4.0 / 3.0 * kPi, 0.5);
+    const double sphere = 4.0 / 3.0 * kPi;
+    const double cap = kPi / 6.0 - 1.0 / 6.0;
+    std::printf("  volume %.9f, the sphere's %.9f\n", built.report.volume, sphere);
+    CHECK(built.report.volume > sphere - cap);
+    CHECK(built.report.volume < sphere + cap);
     const double off = blend_off_its_edges(built.shape);
     std::printf("  the blend's plate is %.2e off its edges\n", off);
     CHECK(off >= 0.0);

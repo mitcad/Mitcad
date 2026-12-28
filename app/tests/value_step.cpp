@@ -72,6 +72,39 @@ void factorTests() {
         QString::fromUtf8("Steps the value; Shift ×10, Option ×0.1; hold to repeat"));
 }
 
+// An angle with steps of its own (mitcad#7161: a pipe fitting's by 45°,
+// finely by 5°; a flange's by its bolt holes): to the next multiple, from a
+// typed angle too; Shift is a plain step.
+void ownStepTests() {
+  ValueStepLimit fitting;
+  fitting.step = 45.0;
+  fitting.fine = 5.0;
+  EXPECT_LIMITED("0 deg", ParameterKind::Angle, 1.0, fitting, "45 deg");
+  EXPECT_LIMITED("0 deg", ParameterKind::Angle, -1.0, fitting, "-45 deg");
+  EXPECT_LIMITED("0 deg", ParameterKind::Angle, 0.1, fitting, "5 deg");
+  EXPECT_LIMITED("45 deg", ParameterKind::Angle, 10.0, fitting, "90 deg");
+  EXPECT_LIMITED("12 deg", ParameterKind::Angle, 1.0, fitting, "45 deg");
+  EXPECT_LIMITED("12 deg", ParameterKind::Angle, -1.0, fitting, "0 deg");
+  EXPECT_LIMITED("12.5", ParameterKind::Angle, 0.1, fitting, "15");
+  EXPECT_LIMITED("90 deg", ParameterKind::Angle, -0.1, fitting, "85 deg");
+  EXPECT_LIMITED("d1", ParameterKind::Angle, 1.0, fitting, "-");
+  ValueStepLimit flange; // sixteen bolts, no finer step
+  flange.step = 22.5;
+  flange.fine = 22.5;
+  EXPECT_LIMITED("0 deg", ParameterKind::Angle, 1.0, flange, "22.5 deg");
+  EXPECT_LIMITED("22.5 deg", ParameterKind::Angle, 0.1, flange, "45 deg");
+  ValueStepLimit odd; // twenty-eight bolts
+  odd.step = 360.0 / 28.0;
+  EXPECT_LIMITED("0 deg", ParameterKind::Angle, 1.0, odd, "12.857143 deg");
+  EXPECT_LIMITED("12.857143 deg", ParameterKind::Angle, 1.0, odd, "25.714286 deg");
+  EXPECT_LIMITED("12.857143 deg", ParameterKind::Angle, -1.0, odd, "0 deg");
+  CHECK(mitcad::valueStepHint(false, fitting) == QString::fromUtf8("Up/Down steps by 45°; Ctrl by 5°"));
+  CHECK(mitcad::valueStepHint(true, fitting) == QString::fromUtf8("Up/Down steps by 45°; Option by 5°"));
+  CHECK(mitcad::valueStepHint(false, flange) == QString::fromUtf8("Up/Down steps by 22.5°"));
+  CHECK(mitcad::valueStepButtonHint(false, fitting) ==
+        QString::fromUtf8("Steps by 45°; Ctrl by 5°; hold to repeat"));
+}
+
 // The step buttons are enabled for a plain value of the field's kind only
 // (mitcad#2327): an expression, a parameter's name, an empty field or a
 // unit of another kind shows them disabled.
@@ -230,6 +263,7 @@ void leftAloneTests() {
 int valueStepTests() {
   factorTests();
   steppableTests();
+  ownStepTests();
   unitTests();
   minimumTests();
   leftAloneTests();

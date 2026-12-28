@@ -51,5 +51,7 @@ order() {
 }
 
 order "Floating" --chrome=floating
-order "Docked" --chrome=docked
+if ui_layout_part docked; then
+  order "Docked" --chrome=docked
+fi
 ui_finish 'UI Sheet Walls below Operation'

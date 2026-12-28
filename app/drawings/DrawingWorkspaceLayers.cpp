@@ -59,6 +59,7 @@
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../mcp/LogNames.hpp"
 #include "DraftChoices.hpp"
 #include "DraftLayerList.hpp"
 #include "DrawingSheetView.hpp"
@@ -391,6 +392,8 @@ void DrawingWorkspace::runDraftCommand(const QJsonObject& command) {
       // highlight and grips on the changed entities, mitcad#5347).
       if (m_modelShown) {
         refreshDraftSelection();
+      } else if (sheetSelectionShown()) {
+        refreshSheetSelection(); // a sheet's likewise (mitcad#7453)
       }
       fillPanel();
     }
@@ -410,7 +413,8 @@ void DrawingWorkspace::addDraftLayersSection(int view) {
   try {
     answer = readModel().queryObject(query);
   } catch (const std::exception& error) {
-    qDebug().noquote() << QStringLiteral("Drafting layers not read: %1").arg(QString::fromUtf8(error.what()));
+    qDebug().noquote() << QStringLiteral("Drafting layers not read: %1")
+                              .arg(logname::text(QString::fromUtf8(error.what())));
     return;
   }
   const QJsonArray layers = answer.value(QStringLiteral("layers")).toArray();
@@ -704,7 +708,7 @@ void DrawingWorkspace::addDraftLayersSection(int view) {
   // Its entities' Transparency by layer, a percent (mitcad#5217).
   auto* transparency = new QLineEdit;
   transparency->setObjectName(QStringLiteral("draftLayerTransparency"));
-  transparency->setToolTip(tr("A percent from 0 (opaque) to 90"));
+  transparency->setToolTip(tr("A percent from 0 for opaque to 90"));
   addFittedRow(tr("Transparency"), transparency);
   // Whether it is printed (mitcad#5543: the compact list has no Plot
   // column).
@@ -947,7 +951,8 @@ bool DrawingWorkspace::addDraftProperties(const QJsonObject& query, std::optiona
                                   {QStringLiteral("drawing"), drawing}};
     table = readModel().queryObject(layersQuery);
   } catch (const std::exception& error) {
-    qDebug().noquote() << QStringLiteral("Drafting properties not read: %1").arg(QString::fromUtf8(error.what()));
+    qDebug().noquote() << QStringLiteral("Drafting properties not read: %1")
+                              .arg(logname::text(QString::fromUtf8(error.what())));
     return false;
   }
   const QString logged = compactJson(answer);
@@ -957,21 +962,26 @@ bool DrawingWorkspace::addDraftProperties(const QJsonObject& query, std::optiona
   }
   const QJsonArray handles = answer.value(QStringLiteral("handles")).toArray();
   const int count = answer.value(QStringLiteral("count")).toInt();
-  // Every entity listed: a larger selection of the model space is changed
-  // through the selection and offers no Match Properties.
+  // The space's own selection (the Model tab's, or a sheet's with no item
+  // of the sheet selected, mitcad#7453): it has the panel to itself.
+  const bool selection = query.value(QStringLiteral("selected")).toBool();
+  // Every entity listed: a larger selection of a space is changed through
+  // the selection and offers no Match Properties.
   const bool listed = handles.size() == count;
-  if (!sheet) {
+  if (selection) {
     m_panelTitle->setText(count == 1 ? tr("1 Entity Selected") : tr("%1 Entities Selected").arg(count));
   }
-  // A command on the entities: a sheet's by their handles, the model
-  // space's by its selection.
-  const auto named = [drawing, sheet, handles](const QString& cmd) {
+  // A command on the entities: a sheet's items by their handles, a space's
+  // selection as such.
+  const auto named = [drawing, sheet, selection, handles](const QString& cmd) {
     QJsonObject command{{QStringLiteral("cmd"), cmd}, {QStringLiteral("drawing"), drawing}};
     if (sheet) {
       command.insert(QStringLiteral("sheet"), *sheet);
-      command.insert(QStringLiteral("handles"), handles);
-    } else {
+    }
+    if (selection) {
       command.insert(QStringLiteral("selected"), true);
+    } else {
+      command.insert(QStringLiteral("handles"), handles);
     }
     return command;
   };
@@ -1064,7 +1074,7 @@ bool DrawingWorkspace::addDraftProperties(const QJsonObject& query, std::optiona
   transparency->setObjectName(QStringLiteral("draftPropertiesTransparency"));
   transparency->setEditable(true);
   transparency->setInsertPolicy(QComboBox::NoInsert);
-  transparency->setToolTip(tr("ByLayer, ByBlock or a percent from 0 (opaque) to 90"));
+  transparency->setToolTip(tr("ByLayer, ByBlock or a percent from 0 for opaque to 90"));
   transparency->addItem(draftLinetypeName(QStringLiteral("ByLayer")), QStringLiteral("ByLayer"));
   transparency->addItem(draftLinetypeName(QStringLiteral("ByBlock")), QStringLiteral("ByBlock"));
   const QString transparencyShown = answer.value(QStringLiteral("transparency_name")).toString();
@@ -1154,9 +1164,9 @@ bool DrawingWorkspace::addDraftProperties(const QJsonObject& query, std::optiona
     });
   }
 
-  // Image Adjust… and PDF Adjust… for the Model tab's images and PDF
+  // Image Adjust… and PDF Adjust… for the selection's images and PDF
   // underlays (mitcad#5453, DrawingWorkspaceSelectDialogs.cpp).
-  if (!sheet) {
+  if (selection) {
     addDraftAdjustButtons(answer);
   }
 
@@ -1198,17 +1208,17 @@ bool DrawingWorkspace::addDraftProperties(const QJsonObject& query, std::optiona
   // Match Properties and Match Layer: one of the selected entities'
   // properties, or its layer, copied onto the others; a model space
   // selection of a few only, each named by its handle.
-  if (count > 1 && listed && (sheet || count <= kMatchSources)) {
-    const auto sources = [this, &handles, locked, sheet]() {
+  if (count > 1 && listed && (!selection || count <= kMatchSources)) {
+    const auto sources = [this, &handles, locked, selection]() {
       auto* combo = new QComboBox;
-      // What a choice says: a model space entity by its place in the
-      // selection, never its handle (UI conventions, no ids in text a
-      // person reads; mitcad#5347).
+      // What a choice says: an entity of a space's selection by its place
+      // in it, never its handle (UI conventions, no ids in text a person
+      // reads; mitcad#5347).
       int place = 0;
       for (const QJsonValue& value : handles) {
         const QString handle = value.toString();
         ++place;
-        if (!sheet) {
+        if (selection) {
           combo->addItem(tr("Selected Entity %1").arg(place), handle);
           continue;
         }

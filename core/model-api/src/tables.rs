@@ -71,7 +71,13 @@ pub(super) fn table_dependencies(parameter: &Parameter) -> Vec<String> {
 
 /// What is worth saying about a table: first cells that more than one row
 /// has, as lookups by them find the first of those rows.
-fn problems(table: &Table) -> Vec<String> {
+///
+/// A table whose rows flow data pick by a key (`by_key`, mitcad#7193) has a
+/// row for each point of a curve: they are meant to repeat it.
+fn problems(table: &Table, by_key: bool) -> Vec<String> {
+    if by_key {
+        return Vec::new();
+    }
     let Some(first) = table.columns.first() else {
         return Vec::new();
     };
@@ -158,6 +164,7 @@ impl<K: Kernel> TablesOps<K> for Document<K> {
         {
             return Err(ModelError::Invalid(format!("the design has no table {name}")).into());
         }
+        let by_key = self.flow_keyed_tables();
         let tables: Vec<Value> = self
             .tables()
             .iter()
@@ -169,7 +176,7 @@ impl<K: Kernel> TablesOps<K> for Document<K> {
                     "columns": t.columns,
                     "rows": t.rows,
                     "used_by": self.table_users(&t.name),
-                    "problems": problems(t),
+                    "problems": problems(t, by_key.contains(&t.name)),
                 })
             })
             .collect();
@@ -206,10 +213,12 @@ mod tests {
                 .push(vec![TableCell::Text(size.to_owned()), TableCell::Number(d)]);
         }
         assert_eq!(
-            problems(&table),
+            problems(&table, false),
             ["rows 1, 3 have the same Size M3: lookups find the first"]
         );
+        // A curve's points repeat their key.
+        assert!(problems(&table, true).is_empty());
         table.rows.pop();
-        assert!(problems(&table).is_empty());
+        assert!(problems(&table, false).is_empty());
     }
 }

@@ -1257,7 +1257,7 @@ bool sound_solid(const BRepOffset_MakeOffset& maker, const char* what) {
                            (width > 0.0 ? " " + wide : std::string()) +
                            ": the walls on either side of it meet or cross over it";
   const std::string why =
-      (width > 0.0 ? ": it is " + wide + ", and its neighbours' walls meet across it" : std::string()) +
+      (width > 0.0 ? ": it is " + wide + ", and its neighbors' walls meet across it" : std::string()) +
       " (its far side has no face in the thickened solid)";
   std::vector<ErrorPlace> places;
   if (!face.empty()) {
@@ -1332,6 +1332,8 @@ int closing_face(const Shape& sheet, double wall) {
   if (!search) {
     throw std::runtime_error(why);
   }
+  // (mitcad#7098) Said where the search is given up at the time limit.
+  const detail::FailureSoFar so_far(why);
   const int closed = closing_face(sheet, wall);
   if (closed >= 0) {
     refuse_closed_wall(sheet, closed, wall);
@@ -1554,6 +1556,16 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
       // The checker's finding, unless the thickness closes a face.
       if (search) {
         const ThickenStep step("the search for a face the thickness closes");
+        // (mitcad#7098) As refuse_wall.
+        std::exception_ptr invalid;
+        try {
+          detail::require_valid(thick->occt(), "thicken");
+        } catch (const Cancelled&) {
+          throw;
+        } catch (const std::exception&) {
+          invalid = std::current_exception();
+        }
+        const detail::FailureSoFar so_far(invalid);
         const int closed = closing_face(sheet, wall);
         if (closed >= 0) {
           refuse_closed_wall(sheet, closed, wall);

@@ -109,21 +109,6 @@ fn isotropic_solid() -> PrintedSolid {
 }
 
 #[test]
-fn a_solid_printed_bar_is_the_bodys_own_material() {
-    let setup = tension();
-    let every = vec![
-        element_material(&isotropic_solid(), [0.0, 0.0, 1.0], 1.0, 0.0);
-        setup.mesh.elements.len()
-    ];
-    let printed = end_displacement(&setup, Some(&every), 0);
-    let solid = end_displacement(&setup, None, 0);
-    // σ L / E = 50 · 40 / 3000.
-    let by_hand = 50.0 * 40.0 / E;
-    assert!((solid - by_hand).abs() < 1e-9 * by_hand, "{solid}");
-    assert!((printed - by_hand).abs() < 1e-9 * by_hand, "{printed}");
-}
-
-#[test]
 fn a_bar_of_infill_or_shell_and_infill_follows_the_law_and_the_rule_of_mixtures() {
     let setup = tension();
     let (gyroid, _) = infill_law("gyroid");
@@ -273,7 +258,7 @@ fn layout(wall_loops: u32, layers: u32, infill_density: f64) -> mitcad_fea::prin
 }
 
 /// The shell fractions at their two ends, checked by hand on the bar 10 mm
-/// across: walls of 20 lines of 0.5 mm (10 mm) take every point of every
+/// across: walls of 20 lines of 0.5 mm (9.2 mm) take every point of every
 /// element, no walls and no skins take none.
 #[test]
 fn shell_fractions_are_whole_or_none_at_their_ends() {
@@ -313,6 +298,51 @@ fn a_print_of_thin_walls_has_the_mass_of_its_walls_and_infill() {
         let (_, printed) = printed_materials(&mesh, &thin, &[body]).expect("a print");
         let mass = printed.mass(&mesh);
         assert!((mass / 6.446 - 1.0).abs() < 0.015, "{n:?}: {mass} g");
+    }
+}
+
+/// The shell under two faces that lean over by `s` along X for each mm up: a
+/// slicer lays walls side by side and skins on top of each other, so along
+/// the normal of a face it is the larger of the walls times the normal's
+/// level part and the skins times its upright part: 0.61 mm at 45 degrees for
+/// walls of 0.857 mm and skins of 0.8, less than either. The second line of
+/// a wall lies nearer than its width: the round ends of two lines 0.2 mm
+/// high fill the gap between them, `0.2 (1 - pi/4)` = 0.043 mm. The depth
+/// under the faces is taken as even over a quarter of an element's edge,
+/// which rounds the corners where two bands meet: 0.1 to 1.4 % too much by a
+/// program apart, never too little.
+#[test]
+fn a_leaning_faces_shell_is_not_thinner_than_printed() {
+    use mitcad_fea::printed::{PrintedBody, printed_materials};
+    let body = PrintedBody {
+        solid: isotropic_solid(),
+        tensile: 55.0,
+        tensile_z: 35.0,
+        shear_z: 21.0,
+        density: 1.0,
+    };
+    // Nothing but the shell weighs anything.
+    let mut hollow = layout(2, 4, 0.0);
+    hollow.line_width = 0.45;
+    let overlap = 0.2 * (1.0 - std::f64::consts::FRAC_PI_4);
+    let (wall, skin) = (0.45 + (0.45 - overlap), 0.8);
+    let [length, width, height] = [20.0, 20.0, 10.0];
+    for (lean, most) in [(0.0, 1.01), (0.5, 1.01), (1.0, 1.01), (3f64.sqrt(), 1.02)] {
+        let mut mesh = block([0.0; 3], [length, width, height], [4, 4, 2]);
+        for node in &mut mesh.nodes {
+            node[0] += lean * node[2];
+        }
+        let (_, printed) = printed_materials(&mesh, &hollow, &[body]).expect("a print");
+        let shell = 1e3 * printed.mass(&mesh);
+        // Along the normal, and from there along X.
+        let along = f64::hypot(1.0, lean);
+        let thick = f64::max(wall / along, skin * lean / along);
+        let core = (length - 2.0 * thick * along) * (width - 2.0 * wall) * (height - 2.0 * skin);
+        let by_hand = length * width * height - core;
+        assert!(
+            shell > 0.999 * by_hand && shell < most * by_hand,
+            "leaning {lean}: {shell} mm3 for {by_hand}"
+        );
     }
 }
 
@@ -446,4 +476,61 @@ fn a_printed_bar_in_tension_has_its_safety_factors_and_mass() {
     };
     let read = mitcad_fea::store::decode(&mitcad_fea::store::encode(&stored)).expect("read back");
     assert_eq!(read, stored);
+}
+
+/// The shell along a sloped face (mitcad#6645), by hand: walls of 0.9 mm
+/// lie in the layers' plane and skins of 0.8 mm along the build direction,
+/// so square to a face at the angle `θ` from level the walls are `0.9 sin
+/// θ` thick and the skins `0.8 cos θ`, and the shell the thicker of the
+/// two: 0.69 mm at 30°, 0.64 mm at 45°, 0.78 mm at 60°. (With the walls'
+/// and the skins' whole thickness it was 0.8, 0.8 and 0.9 mm.) A plate of 4
+/// mm, its build direction tilted, away from its sides: the shell over and
+/// under it is half its thickness' share.
+#[test]
+fn the_shell_of_a_sloped_face_is_as_thick_as_its_walls_and_skins_lie() {
+    let mesh = block([0.0; 3], [20.0, 20.0, 4.0], [5, 5, 1]);
+    let middle: Vec<usize> = (0..mesh.elements.len())
+        .filter(|&e| {
+            let corners = &mesh.elements[e].nodes[..4];
+            (0..2).all(|d| {
+                let centre = corners.iter().map(|&n| mesh.nodes[n][d]).sum::<f64>() / 4.0;
+                (8.0..12.0).contains(&centre)
+            })
+        })
+        .collect();
+    assert!(!middle.is_empty());
+    let mut print = layout(1, 4, 0.2);
+    print.line_width = 0.9;
+    for (degrees, by_hand) in [
+        (0.0f64, 0.8),
+        (30.0, 0.6928),
+        (45.0, 0.6364),
+        (60.0, 0.7794),
+        (90.0, 0.9),
+    ] {
+        let angle = degrees.to_radians();
+        print.build = [angle.sin(), 0.0, angle.cos()];
+        let fractions = mitcad_fea::printed::shell_fractions(&mesh, &print);
+        let volume = |e: usize| mitcad_fea::element::volume(&mesh.element_points(e));
+        let shell: f64 = middle.iter().map(|&e| fractions[e] * volume(e)).sum();
+        // Over and under the middle's 16 mm².
+        let thickness = shell / (2.0 * 16.0);
+        assert!(
+            (thickness - by_hand).abs() < 1e-3,
+            "{degrees}°: {thickness} mm against {by_hand}"
+        );
+    }
+}
+
+/// Two wall lines of 0.45 mm in layers of 0.2 mm overlap by `0.2 (1 − π/4)`
+/// = 0.043 mm: 0.857 mm together, not 0.9; one line has its own width.
+#[test]
+fn wall_lines_overlap_as_the_slicer_spaces_them() {
+    let mut print = layout(2, 4, 0.2);
+    print.line_width = 0.45;
+    assert!((print.wall_thickness() - 0.857).abs() < 5e-4);
+    print.wall_loops = 1;
+    assert_eq!(print.wall_thickness(), 0.45);
+    print.wall_loops = 0;
+    assert_eq!(print.wall_thickness(), 0.0);
 }

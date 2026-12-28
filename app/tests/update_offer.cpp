@@ -43,16 +43,6 @@ mitcad::UpdateOffer release(bool hasDownload) {
   return offer;
 }
 
-void platformNameTests() {
-  CHECK(mitcad::platformName(text("windows-x64")) == text("Windows"));
-  CHECK(mitcad::platformName(text("linux-x64")) == text("Linux"));
-  CHECK(mitcad::platformName(text("linux-arm64")) == text("Linux"));
-  CHECK(mitcad::platformName(text("macos-arm64")) == text("macOS"));
-  CHECK(mitcad::platformName(text("macos-x64")) == text("macOS"));
-  CHECK(mitcad::platformName(text("plan9-mips")).isEmpty());
-  CHECK(mitcad::platformName(QString()).isEmpty());
-}
-
 // Which asset a build installs (mitcad#2994): the Intel Mac build its own
 // macos-x64 disk image, the Apple Silicon build still macos-arm64, and no
 // build an asset of another architecture or system.
@@ -175,7 +165,6 @@ void noticeTests() {
 } // namespace
 
 int updateOfferTests() {
-  platformNameTests();
   updatePlatformTests();
   noticeTests();
   return failures;

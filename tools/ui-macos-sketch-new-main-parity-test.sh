@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/sketch app/commands/SketchCommands app/commands/InspectCommands app/framework/TestDriver app/commands/MeasureHistory app/MainWindowMeasureHistory.cpp app/MainWindowMeasurements.cpp app/platform/NativeForms app/platform/macos/NativeForms.mm app/platform/macos/NativeDialogs.mm
 # check-all sources: app/MainWindow.cpp app/MainWindow.hpp app/MainWindowNative.cpp
-# Small current-main canvas regressions, paired Qt/AppKit and light/dark.
+# Small current-main canvas regressions, paired Qt (light) and AppKit (light and dark).
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"
@@ -13,7 +13,10 @@ fi
 cli=$2
 frontend=$4
 ui_init "$1" "$3"
-for scheme in light dark; do
+# Nothing in the Qt steps looks at the theme: qt runs light, native both.
+schemes=light
+[ "$frontend" = qt ] || schemes='light dark'
+for scheme in $schemes; do
   for scenario in rounded fillet symmetry first-dimension measure; do
     export MITCAD_TEST_WORK=$UI_OUT/$scenario-$scheme/files
     export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$scenario-$scheme

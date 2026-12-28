@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # 2D drafting dimensions (mitcad#4745): Linear typed by its alias, clicks
-# on a line's ends and above them making a dimension of 100, Dimension
-# Override setting three decimals on it, each as one undo step.
+# on a line's ends and above them making a dimension of 100, and Aligned on
+# the line clicked away from its ends, each as one undo step.
 add_test(NAME app.ui-windows-drafting-dimensions
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-drafting-dimensions-test.ps1"

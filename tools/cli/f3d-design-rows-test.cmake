@@ -9,6 +9,9 @@
 # - in a folder of good and broken row files, the good rows read exactly
 #   and each broken file is one problem naming it, the others unaffected;
 #   one design's row alone reads as in the whole folder;
+# - every row gives its design's `file size:`, by which alone and its
+#   content f3d_design_files_find finds it, reading no other file and none
+#   after the last design (mitcad#7556);
 # - the designs are dealt into parts by their check times (mitcad#4782):
 #   the longest first into the part with the least time, every design in
 #   exactly one part, a row without a check time counted at the default;
@@ -82,8 +85,9 @@
 #   one design checks that design (its import is tried, with a mitcad-cli
 #   that is not there) and fails with the broken files named; as part 1 of
 #   two it does the same, named by its part, and as part 2 it has no design
-#   and passes; a diagnosed design (`diagnosis:`, mitcad#5112) whose
-#   import fails prints that as a line and passes, and one imported by a
+#   and passes; told to check one design at a time it still gives it to the
+#   parallel runner (mitcad#7462); a diagnosed design (`diagnosis:`,
+#   mitcad#5112) whose import fails prints that as a line and passes, and one imported by a
 #   stand-in for mitcad-cli prints the item that falls back with its
 #   deviation on one line, the decoder's line about it and its own part
 #   of the trace (not the item's before it); a design that fails keeps
@@ -384,8 +388,19 @@ file(WRITE "${rows}/0000002a.txt"
      "parametric: #0\n"
      "check script: f3d-relationship-contexts-test.cmake\n"
      "check traces: PATTERN_TRACE=1\n")
+# Every row above with its design's size, then one without it and one that
+# is not whole bytes (mitcad#7556).
+file(GLOB sized_rows "${rows}/*.txt")
+foreach(path IN LISTS sized_rows)
+  file(APPEND "${path}" "file size: 4711\n")
+endforeach()
+file(WRITE "${rows}/00000032.txt" "parametric: #0\n")
+file(WRITE "${rows}/00000033.txt" "parametric: #0\nfile size: 12 kB\n")
 
 f3d_design_rows_read("${rows}")
+if(NOT f3d_file_sizes STREQUAL "0000000a:4711;0000000f:4711;00000016:4711;00000021:4711;00000026:4711")
+  list(APPEND failures "the designs' file sizes read as \"${f3d_file_sizes}\", not 4711 for each good row")
+endif()
 if(NOT f3d_departure_fails STREQUAL "0000000a:Fillet2,Fillet3")
   list(APPEND failures "the designs whose departure fails read as \"${f3d_departure_fails}\", not 0000000a:Fillet2,Fillet3")
 endif()
@@ -437,14 +452,14 @@ if(NOT f3d_broken_in_design STREQUAL "0000000a:#5")
   list(APPEND failures "the designs' broken items read as \"${f3d_broken_in_design}\", not 0000000a:#5")
 endif()
 list(LENGTH f3d_row_problems problem_count)
-if(NOT problem_count EQUAL 30)
-  list(APPEND failures "${problem_count} problems, not 30 (one per broken file): ${f3d_row_problems}")
+if(NOT problem_count EQUAL 32)
+  list(APPEND failures "${problem_count} problems, not 32 (one per broken file): ${f3d_row_problems}")
 endif()
 foreach(broken IN ITEMS "0000000b.txt line 3" "0000000d.txt line 2" 0000000e.txt "00000010.txt line 1" "00000011.txt line 3"
                         "00000012.txt line 3" "00000013.txt line 3" "00000014.txt line 3" "00000015.txt line 3"
                         "00000017.txt line 3" 00000018.txt 00000019.txt "0000001a.txt line 3" "0000001b.txt line 3"
                         "0000001c.txt line 3" 0000001d.txt "0000001e.txt line 3" 0000001f.txt "00000020.txt line 3"
-                        00000030.txt 00000031.txt
+                        00000030.txt 00000031.txt 00000032.txt "00000033.txt line 2"
                         00000022.txt 00000023.txt "00000024.txt line 4" "00000025.txt line 4"
                         "00000027.txt line 3" "00000028.txt line 3" 00000029.txt "0000002a.txt line 4"
                         notarow.cmake)
@@ -596,9 +611,9 @@ endif()
 # in the folder and alone; with `reference folder: yes` it is a problem.
 set(outside "${WORK}/outside")
 file(MAKE_DIRECTORY "${outside}")
-file(WRITE "${outside}/0000000a.txt" "parametric: #0\nreference folder: yes\n")
-file(WRITE "${outside}/0000000a-outside.txt" "# The copy outside the folder.\nparametric: #0\n")
-file(WRITE "${outside}/0000000b-outside.txt" "parametric: #0\nreference folder: yes\n")
+file(WRITE "${outside}/0000000a.txt" "parametric: #0\nreference folder: yes\nfile size: 9\n")
+file(WRITE "${outside}/0000000a-outside.txt" "# The copy outside the folder.\nparametric: #0\nfile size: 9\n")
+file(WRITE "${outside}/0000000b-outside.txt" "parametric: #0\nreference folder: yes\nfile size: 9\n")
 f3d_design_rows_read("${outside}")
 if(NOT f3d_designs STREQUAL "0000000a-outside|#0|||||||||;0000000a|#0|||||||||"
    OR NOT f3d_in_reference_folder STREQUAL "0000000a"
@@ -609,6 +624,33 @@ endif()
 f3d_design_rows_read("${outside}" 0000000a-outside)
 if(NOT f3d_designs STREQUAL "0000000a-outside|#0|||||||||" OR f3d_row_problems)
   list(APPEND failures "0000000a-outside alone read as \"${f3d_designs}\" with \"${f3d_row_problems}\"")
+endif()
+
+# The designs' files found by their sizes and contents (mitcad#7556): the
+# reference folder's copy and the one outside it each for its own entry,
+# only files of a size still looked for read, none after the last is found
+# (the files read: another content of the size, then the two copies).
+set(find "${WORK}/find")
+file(WRITE "${find}/one/a.f3d" "design B")
+file(WRITE "${find}/one/b.refs/d.f3d" "design A")
+file(WRITE "${find}/one/c.f3d" "design A")
+file(WRITE "${find}/one/d.f3d" "a longer design")
+file(WRITE "${find}/one/e.f3d" "design C")
+file(WRITE "${find}/two/a.f3d" "design D")
+file(SHA256 "${find}/one/c.f3d" sum)
+string(SUBSTRING "${sum}" 0 8 id)
+f3d_design_files_find(FOLDERS "${find}/one" "${find}/two" WANTED "${id}-outside:8" "${id}:8" REFERENCE "${id}")
+if(NOT f3d_found STREQUAL "${id};${id}-outside" OR NOT f3d_files_hashed EQUAL 3
+   OR NOT f3d_found_path_${id} STREQUAL "${find}/one/b.refs/d.f3d"
+   OR NOT f3d_found_path_${id}-outside STREQUAL "${find}/one/c.f3d")
+  list(APPEND failures "a design and its copy outside were found as \"${f3d_found}\" with ${f3d_files_hashed} files read, not 3")
+endif()
+# (Any copy where no rule asks for one, and one that is not there: past the
+# first found only the files of the other's size are read.)
+f3d_design_files_find(FOLDERS "${find}/one" "${find}/two" WANTED "00000000:15" "${id}:8")
+if(NOT f3d_found STREQUAL "${id}" OR NOT f3d_files_hashed EQUAL 3
+   OR NOT f3d_found_path_${id} STREQUAL "${find}/one/b.refs/d.f3d")
+  list(APPEND failures "a design beside one not there was found as \"${f3d_found}\" with ${f3d_files_hashed} files read, not 3")
 endif()
 
 # The designs dealt into parts by their check times (mitcad#4782): the
@@ -874,7 +916,7 @@ endif()
 # the row's twelfth field only where given.
 set(least_rows "${WORK}/least")
 file(MAKE_DIRECTORY "${least_rows}")
-file(WRITE "${least_rows}/000000a1.txt" "parametric: #0\nsurface deviation: 0.07\nsurface deviation at least: 0.05\n")
+file(WRITE "${least_rows}/000000a1.txt" "parametric: #0\nsurface deviation: 0.07\nsurface deviation at least: 0.05\nfile size: 9\n")
 file(WRITE "${least_rows}/000000a2.txt" "parametric: #0\nsurface deviation at least: 0.05\n")
 file(WRITE "${least_rows}/000000a3.txt" "parametric: #0\nsurface deviation: 0.07\nsurface deviation at least: 0.08\n")
 file(WRITE "${least_rows}/000000a4.txt" "parametric: #0\nsurface deviation: 0.07\nsurface deviation at least: some\n")
@@ -1145,9 +1187,10 @@ else()
   file(WRITE "${corpus}/design.f3d" "not a design, only its content id counts here\n")
   file(SHA256 "${corpus}/design.f3d" sum)
   string(SUBSTRING "${sum}" 0 8 good)
+  file(SIZE "${corpus}/design.f3d" good_size)
   set(run_rows "${WORK}/run-rows")
   file(MAKE_DIRECTORY "${run_rows}")
-  file(WRITE "${run_rows}/${good}.txt" "# The design in the corpus folder.\nparametric: #0\n")
+  file(WRITE "${run_rows}/${good}.txt" "# The design in the corpus folder.\nparametric: #0\nfile size: ${good_size}\n")
   file(WRITE "${run_rows}/0000000b.txt" "parametric: #0\ntime limit: soon\n")
   set(script "${CMAKE_CURRENT_LIST_DIR}/f3d-designs.cmake")
   set(no_cli "${WORK}/no-mitcad-cli")
@@ -1197,12 +1240,29 @@ else()
     list(APPEND failures "part 2 of 2, without a design, did not pass by itself (exit ${status}):\n${out}")
   endif()
 
+  # A part told to check one design at a time (MITCAD_CORPUS_JOBS=1,
+  # mitcad#7462) gives its designs to the parallel runner all the same, here
+  # a stand-in that shows its list: checked in the part's own process they
+  # left the test runner without their times, and the part without its
+  # deadline.
+  file(WRITE "${WORK}/runner" "#!/bin/sh\nfor last; do :; done\nsed 's/^/one job: /' \"$last\"\n")
+  file(CHMOD "${WORK}/runner" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env --unset=MITCAD_F3D_BACKUP --unset=MITCAD_TEST_TIME_SCALE
+            "MITCAD_F3D_CORPUS=${corpus}" MITCAD_CORPUS_JOBS=1
+            "${CMAKE_COMMAND}" "-DCLI=${no_cli}" "-DWORK=${WORK}/run-one-job" "-DROWS=${run_rows}"
+            "-DRUNNER=${WORK}/runner" -DPART=1 -DPARTS=2 -P "${script}"
+    RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE out)
+  if(NOT out MATCHES "one job: ${good}\t" OR out MATCHES "${good}: import-f3d failed")
+    list(APPEND failures "a part told to check one design at a time did not give it to the runner (exit ${status}):\n${out}")
+  endif()
+
   # A design with a test of its own (mitcad#6060): its own run (OWN) checks
   # it and fails with it named, the broken row file beside it not read; a
   # part has no design left to check.
   set(own_rows "${WORK}/own-rows")
   file(MAKE_DIRECTORY "${own_rows}")
-  file(WRITE "${own_rows}/${good}.txt" "parametric: #0\nown test: its import is long\n")
+  file(WRITE "${own_rows}/${good}.txt" "parametric: #0\nown test: its import is long\nfile size: ${good_size}\n")
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env --unset=MITCAD_F3D_BACKUP --unset=MITCAD_TEST_TIME_SCALE
             "MITCAD_F3D_CORPUS=${corpus}"
@@ -1229,7 +1289,7 @@ else()
   # failure, and the test passes.
   set(diagnosed_rows "${WORK}/diagnosed-rows")
   file(MAKE_DIRECTORY "${diagnosed_rows}")
-  file(WRITE "${diagnosed_rows}/${good}.txt" "parametric: #0\ndiagnosis: its causes are not known\n")
+  file(WRITE "${diagnosed_rows}/${good}.txt" "parametric: #0\ndiagnosis: its causes are not known\nfile size: ${good_size}\n")
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env --unset=MITCAD_F3D_BACKUP --unset=MITCAD_TEST_TIME_SCALE
             "MITCAD_F3D_CORPUS=${corpus}"
@@ -1272,6 +1332,12 @@ else()
        "face-copy: pattern F4 body F2.b0: the features' changes found in 0.125 s\n"
        "face-copy: pattern F4 removed piece 0 place 0 element 1: [6.5] mm3\n"
        "import: [0.50] Revolve1: the material it changes is centred elsewhere\n")
+  # (More lines than are shown, then a shape as BREP text, shown whole.)
+  foreach(filler RANGE 1 260)
+    file(APPEND "${fake}/trace.txt" "import: filler ${filler} of the item\n")
+  endforeach()
+  file(APPEND "${fake}/trace.txt" "boolean-trace: operand 1 of 2 of a boolean\n"
+       "boolean-trace: brep| CASCADE Topology V3\n" "boolean-trace: brep| +1 0\n")
   file(WRITE "${fake}/mitcad-cli"
        "#!/bin/sh\n"
        "# A stand-in for mitcad-cli import-f3d <design> --report <report>.\n"
@@ -1314,6 +1380,10 @@ else()
      OR NOT out MATCHES "#1 own: 2 more lines of the sketch's curves, regions and profile loops left out")
     list(APPEND shown_problems "the sketch's curves are not cut to the first 10")
   endif()
+  if(out MATCHES "import: filler 260 " OR NOT out MATCHES "#1 own: [.][.][.] about [0-9]+ more lines"
+     OR NOT out MATCHES "#1 own: boolean-trace: operand 1 of 2" OR NOT out MATCHES "#1 own: boolean-trace: brep[|] [+]1 0")
+    list(APPEND shown_problems "a long trace is not cut, or a shape's BREP text with it")
+  endif()
   if(shown_problems)
     list(APPEND failures "a diagnosed design that imports was not shown as expected (${shown_problems}; exit ${status}):\n${out}")
   endif()
@@ -1323,7 +1393,7 @@ else()
   # item's place, never its name), a copy's line without a time left out,
   # and the test passing (the diagnosis takes the fallback).
   file(WRITE "${diagnosed_rows}/${good}.txt"
-       "parametric: #0\ndiagnosis: its causes are not known\nprobe: MITCAD_THREAD_WHOLE=0\n")
+       "parametric: #0\ndiagnosis: its causes are not known\nprobe: MITCAD_THREAD_WHOLE=0\nfile size: ${good_size}\n")
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env --unset=MITCAD_F3D_BACKUP --unset=MITCAD_TEST_TIME_SCALE
             "MITCAD_F3D_CORPUS=${corpus}"
@@ -1374,7 +1444,7 @@ else()
   file(WRITE "${diagnosed_rows}/${good}.txt"
        "parametric: #0\ndiagnosis: its causes are not known\nsurface deviation: 0.03\n"
        "accepted deviation: 0.025 mm on the stored body of 229 faces: a known cause\n"
-       "probe: MITCAD_THREAD_WHOLE=0\n")
+       "probe: MITCAD_THREAD_WHOLE=0\nfile size: ${good_size}\n")
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env --unset=MITCAD_F3D_BACKUP --unset=MITCAD_TEST_TIME_SCALE
             --unset=MITCAD_IMPORT_ACCEPTED_DEVIATION "MITCAD_F3D_CORPUS=${corpus}"
@@ -1394,7 +1464,7 @@ else()
   file(WRITE "${failing_cli}" "#!/bin/sh\necho \"the failing run's trace ${run_mark}\" >&2\n"
                               "echo \"the failing run's output ${run_mark}\"\nexit 2\n")
   file(CHMOD "${failing_cli}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
-  file(WRITE "${diagnosed_rows}/${good}.txt" "parametric: #0\n")
+  file(WRITE "${diagnosed_rows}/${good}.txt" "parametric: #0\nfile size: ${good_size}\n")
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env --unset=MITCAD_F3D_BACKUP --unset=MITCAD_TEST_TIME_SCALE
             "MITCAD_F3D_CORPUS=${corpus}"
@@ -1440,7 +1510,7 @@ else()
        "cp \"${low_fake}/report.json\" \"$4\"\n"
        "cat \"${low_fake}/trace.txt\" >&2\n")
   file(CHMOD "${low_fake}/mitcad-cli" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE)
-  file(WRITE "${diagnosed_rows}/${good}.txt" "parametric: #0\n")
+  file(WRITE "${diagnosed_rows}/${good}.txt" "parametric: #0\nfile size: ${good_size}\n")
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env --unset=MITCAD_F3D_BACKUP --unset=MITCAD_TEST_TIME_SCALE
             "MITCAD_F3D_CORPUS=${corpus}"
@@ -1514,7 +1584,7 @@ else()
        "cp \"${departure_fake}/report.json\" \"$4\"\n"
        "cat \"${departure_fake}/trace.txt\" >&2\n")
   file(CHMOD "${departure_fake}/mitcad-cli" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE)
-  file(WRITE "${diagnosed_rows}/${good}.txt" "parametric: #0,#1,#2\ndeviation trace: yes\n")
+  file(WRITE "${diagnosed_rows}/${good}.txt" "parametric: #0,#1,#2\ndeviation trace: yes\nfile size: ${good_size}\n")
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env --unset=MITCAD_F3D_BACKUP --unset=MITCAD_TEST_TIME_SCALE
             "MITCAD_F3D_CORPUS=${corpus}"
@@ -1634,7 +1704,7 @@ else()
     else()
       file(WRITE "${fallback_fake}/report.json" "${fallback_report}")
     endif()
-    file(WRITE "${diagnosed_rows}/${good}.txt" "${row}")
+    file(WRITE "${diagnosed_rows}/${good}.txt" "${row}file size: ${good_size}\n")
     execute_process(
       COMMAND "${CMAKE_COMMAND}" -E env --unset=MITCAD_F3D_BACKUP --unset=MITCAD_TEST_TIME_SCALE
               "MITCAD_F3D_CORPUS=${corpus}"
@@ -1648,7 +1718,7 @@ else()
       list(APPEND failures "the fallback row \"${shown_row}\" (${expected}) did not fail with its line (exit ${status}):\n${out}")
     endif()
   endforeach()
-  file(WRITE "${diagnosed_rows}/${good}.txt" "parametric: #0\n")
+  file(WRITE "${diagnosed_rows}/${good}.txt" "parametric: #0\nfile size: ${good_size}\n")
 
   # None of the designs found: the broken row still fails the test.
   file(RENAME "${run_rows}/${good}.txt" "${run_rows}/0000000a.txt")

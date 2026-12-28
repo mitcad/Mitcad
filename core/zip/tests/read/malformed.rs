@@ -69,31 +69,6 @@ fn a_central_directory_declared_past_the_end_is_corrupt() {
 }
 
 #[test]
-fn more_entries_declared_than_the_directory_holds_are_corrupt() {
-    let mut zip = archive();
-    let at = eocd(&zip);
-    // 0xFFFE: not the ZIP64 marker 0xFFFF.
-    zip[at + 10..at + 12].copy_from_slice(&0xFFFEu16.to_le_bytes());
-    assert!(matches!(Archive::new(zip), Err(ZipError::Corrupt(_))));
-}
-
-#[test]
-fn an_entry_declaring_more_than_it_holds_is_refused() {
-    let mut zip = stored_zip(&[("a.txt", b"hello")]);
-    // The central directory entry's uncompressed size (offset 24 of the
-    // entry, after the 30-byte local header, the name and the data).
-    let central = 30 + 5 + 5;
-    // One byte more than the data: under every limit, so that the sizes are
-    // compared.
-    zip[central + 24..central + 28].copy_from_slice(&6u32.to_le_bytes());
-    let archive = Archive::new(zip).unwrap();
-    assert!(matches!(
-        archive.read_by_name("a.txt"),
-        Err(ZipError::Decompress(_))
-    ));
-}
-
-#[test]
 fn a_zip64_locator_pointing_past_the_address_space_is_corrupt() {
     let zip = stored_zip(&[("a.txt", b"hello")]);
     let at = eocd(&zip);

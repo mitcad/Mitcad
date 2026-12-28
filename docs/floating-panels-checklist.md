@@ -166,6 +166,16 @@ with their design`, `Floating panels covered by the active design's: …`.
       disconnect it, start: only the panels on that monitor are docked
       (`<panel> docked: screen gone`); a panel captured on the first
       monitor stays floating.
+- [ ] An update with floating panels on the second monitor (mitcad#6947,
+      GitHub mitcad/Mitcad#1972; GNOME on Wayland, MitCad on XWayland, and
+      an X11 session): the Browser and the Command panel floated onto the
+      monitor with the top bar, their title bars just below it, the design
+      window on the other. Quit and start again; then quit from the Start
+      page and start again; then install an update from the Start page, and
+      one with two designs open. Each time both panels float at the same
+      place and size once a design is open, and `Dock state restored: …`
+      has no `docked:`. Where it has one, the line after it (`Dock state:
+      the screens …; the kept places …`) says why.
 - [ ] The default layout with a floating panel near a top bar on the
       second monitor (mitcad#4334, GitHub mitcad/Mitcad#1495; Linux:
       GNOME on Wayland, MitCad on XWayland): the design window full screen

@@ -105,6 +105,7 @@ impl<K: Kernel> Document<K> {
                 }))
             }
             AnalysisDef::Draft(draft) => direction(&draft.pull, draft.occurrence.as_ref()),
+            AnalysisDef::Manufacturing(check) => direction(&check.pull, check.occurrence.as_ref()),
             AnalysisDef::Accessibility(access) => {
                 direction(&access.direction, access.occurrence.as_ref())
             }
@@ -153,6 +154,9 @@ impl<K: Kernel> Document<K> {
                 }
                 (AnalysisDef::Draft(draft), Held::Direction(was), Held::Direction(now)) => {
                     draft.flip ^= dot(*was, *now) < 0.0;
+                }
+                (AnalysisDef::Manufacturing(check), Held::Direction(was), Held::Direction(now)) => {
+                    check.flip ^= dot(*was, *now) < 0.0;
                 }
                 (
                     AnalysisDef::Accessibility(access),

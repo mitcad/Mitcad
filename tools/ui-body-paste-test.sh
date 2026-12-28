@@ -54,5 +54,7 @@ body_paste() {
 }
 
 body_paste "Floating" --chrome=floating
-body_paste "Docked" --chrome=docked
+if ui_layout_part docked; then
+  body_paste "Docked" --chrome=docked
+fi
 ui_finish 'UI Copy and Paste of bodies between designs'

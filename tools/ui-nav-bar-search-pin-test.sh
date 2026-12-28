@@ -62,6 +62,7 @@ run_script() {
 }
 
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   echo "=== Turntable pinned from the command search ($chrome)"
   # Settings of the round's own, with saved pins that leave Turntable out.
   export XDG_CONFIG_HOME=$settings_root/$chrome

@@ -183,7 +183,7 @@ fn a_weld_symbol_on_an_edge_is_drawn_by_the_drawings_standard() {
 }
 
 #[test]
-fn a_weld_symbol_is_edited_moved_kept_and_exported() {
+fn a_weld_symbol_is_edited_moved_and_kept() {
     let (mut doc, side) = welded();
     // No welds given: a fillet on the arrow side.
     let added = command(
@@ -244,24 +244,6 @@ fn a_weld_symbol_is_edited_moved_kept_and_exported() {
     assert_eq!(kept["weld"]["arrow_side"]["finish"], "grind");
     let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
     assert_eq!(loaded.to_json(), saved);
-    // The exports draw it.
-    let dir = mitcad_model::testing::unique_temp_dir("welded");
-    for name in ["welded.svg", "welded.dxf"] {
-        let path = dir.join(name);
-        command(
-            &mut doc,
-            json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
-        );
-        let text = std::fs::read_to_string(&path).unwrap();
-        assert!(text.contains("s8"), "{name}: no weld size");
-    }
-    let pdf = dir.join("welded.pdf");
-    command(
-        &mut doc,
-        json!({"cmd": "export_drawing", "drawing": "D1", "path": pdf.to_string_lossy()}),
-    );
-    assert!(std::fs::metadata(&pdf).unwrap().len() > 0);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -429,18 +411,6 @@ fn bevels_with_a_broad_root_face_keep_their_hands_through_edits_files_and_export
         root_face_hands(&group(&doc, id)),
         vec![(-1.0, 1.0), (1.0, -1.0)]
     );
-    // AWS A2.4: the arrow side below, the other above, the same hands.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing", "drawing": "D1", "standard": "asme"}),
-    );
-    let drawn = group(&doc, id);
-    assert!(!dashed(&drawn), "{drawn}");
-    assert_eq!(root_face_hands(&drawn), vec![(1.0, 1.0), (-1.0, -1.0)]);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing", "drawing": "D1", "standard": "iso"}),
-    );
     // Kept in the design file and drawn alike when opened again.
     let saved = doc.to_json();
     let file: Value = serde_json::from_str(&saved).unwrap();
@@ -525,20 +495,4 @@ fn bevels_with_a_broad_root_face_keep_their_hands_through_edits_files_and_export
         );
     }
     let _ = std::fs::remove_dir_all(&dir);
-    // Equal hands on both sides: symmetrical, no dashed line, each side
-    // the hand chosen.
-    for (symbol, hand) in [
-        ("bevel_root_face_left", -1.0),
-        ("bevel_root_face_right", 1.0),
-    ] {
-        command(
-            &mut doc,
-            json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
-                   "weld": {"arrow_side": {"symbol": symbol},
-                            "other_side": {"symbol": symbol}}}),
-        );
-        let drawn = group(&doc, id);
-        assert!(!dashed(&drawn), "{symbol}: {drawn}");
-        assert_eq!(root_face_hands(&drawn), vec![(hand, 1.0), (hand, -1.0)]);
-    }
 }

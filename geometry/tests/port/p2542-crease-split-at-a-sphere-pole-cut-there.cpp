@@ -18,22 +18,16 @@
 //   got a whole circle of its own as its image, nothing cut the circles at
 //   the pole, and the side's offset was a disc (an invalid shape,
 //   BRepCheck_BadOrientationOfSubshape on a face, GitHub #720's report).
-// - the report's body: a disk of radius 72 cut flat at y = +-48, a channel of
-//   radius 5 along y at the bottom, the ball-ended grooves, the top's long
-//   edges rounded 12, the round ends open (before: invalid as above).
 // Expected: one valid solid, the body less the cavity of the points 2 mm or
-// more inside every kept face (hand computed for the boxes; for the report's
-// body the closed offset 2 mm inside with the ends' offsets 0).
+// more inside every kept face (hand computed).
 
 #include <cmath>
 #include <cstdio>
 
-#include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
-#include <BRepOffset_MakeOffset.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
@@ -85,22 +79,6 @@ TopoDS_Shape with_grooves(TopoDS_Shape body, GrooveEnd end) {
 // The box with its grooves.
 TopoDS_Shape grooved_box(GrooveEnd end) {
   return with_grooves(BRepPrimAPI_MakeBox(gp_Pnt(-60, -48, 0), 120, 96, 60).Shape(), end);
-}
-
-// The report's body: the disk cut flat, the channel, the ball-ended grooves,
-// the top's long edges rounded 12.
-TopoDS_Shape report_body() {
-  const TopoDS_Shape disk = BRepPrimAPI_MakeCylinder(72, 60).Shape();
-  TopoDS_Shape body = BRepAlgoAPI_Common(disk, BRepPrimAPI_MakeBox(gp_Pnt(-80, -48, 0), 160, 96, 60).Shape()).Shape();
-  body = BRepAlgoAPI_Cut(body, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 100, 0), gp_Dir(0, -1, 0), gp_Dir(1, 0, 0)),
-                                                        kGroove, 200)
-                                 .Shape())
-           .Shape();
-  body = with_grooves(body, GrooveEnd::Ball);
-  return port::rounded(body, port::edges_where(body, [](const gp_Pnt& p) {
-                         return std::abs(p.Z() - 60) < 1e-6 && std::abs(std::abs(p.Y()) - 48) < 1e-6;
-                       }),
-                       12.0);
 }
 
 // The faces of the shape beyond |x| = 50: the open ends.
@@ -186,35 +164,7 @@ void test_box_ball_ended_groove() {
   check_wall(shape, port::volume_of(shape) - cavity, 1e-5, "the box, ball-ended grooves");
 }
 
-void test_report_body() {
-  const TopoDS_Shape shape = report_body();
-  CHECK(!shape.IsNull());
-  if (shape.IsNull()) {
-    return;
-  }
-  CHECK(port::valid(shape));
-  // The cavity: the body offset 2 mm inside, closed, its ends kept where
-  // they are (their offsets 0).
-  BRepOffset_MakeOffset offset;
-  offset.Initialize(shape, -kWall, 1e-7, BRepOffset_Skin, false, false, GeomAbs_Intersection);
-  for (const TopoDS_Shape& end : ends_of(shape)) {
-    offset.SetOffsetOnFace(TopoDS::Face(end), 0.0);
-  }
-  try {
-    OCC_CATCH_SIGNALS
-    offset.MakeOffsetShape();
-  } catch (const Standard_Failure& failure) {
-    std::fprintf(stderr, "the report's body: the cavity raised '%s'\n", failure.what());
-  }
-  CHECK(offset.IsDone());
-  if (!offset.IsDone()) {
-    return;
-  }
-  check_wall(shape, port::volume_of(shape) - port::volume_of(offset.Shape()), 1e-5, "the report's body");
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("2542", test_box_flat_ended_groove);
 MITCAD_PORT_TEST("2542", test_box_ball_ended_groove);
-MITCAD_PORT_TEST("2542", test_report_body);

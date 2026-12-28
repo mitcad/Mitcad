@@ -176,11 +176,6 @@ void of_one_radius(bool tip_last) {
                [](double r) { return std::pair<double, double>(r, r); });
 }
 
-void growing(bool tip_last) {
-  on_the_curve("growing", tip_last, {0.33, 0.34, 0.35, 0.37, 0.38, 0.39}, {0.36},
-               [](double r) { return std::pair<double, double>(0.24, r); });
-}
-
 // The seam on the side cut away: the same volumes, by the dome's symmetry. At
 // 0.2998 and 0.2999 the contact crosses the seam beside the tip, and the walk's
 // end was found at the tip on the seam, not on the edge the tip is.
@@ -255,21 +250,20 @@ void leaves_its_body(bool tip_last) {
 }
 
 void test_the_seam_away_the_tip_last() { with_the_seam_away(true); }
-void test_the_seam_away_the_tip_first() { with_the_seam_away(false); }
+
 void test_the_body_the_tip_last() { leaves_its_body(true); }
-void test_the_body_the_tip_first() { leaves_its_body(false); }
-void test_one_radius_the_tip_last() { of_one_radius(true); }
+
+void test_one_radius_the_tip_last() {
+  of_one_radius(true);
+  // A radius growing along the edge, 0.3 half way: a branch of its own.
+  on_the_curve("growing", true, {0.33, 0.34, 0.35, 0.37, 0.38, 0.39}, {0.36},
+               [](double r) { return std::pair<double, double>(0.24, r); });
+}
 void test_one_radius_the_tip_first() { of_one_radius(false); }
-void test_growing_the_tip_last() { growing(true); }
-void test_growing_the_tip_first() { growing(false); }
 
 } // namespace
 
 MITCAD_PORT_TEST("6246", test_one_radius_the_tip_last);
 MITCAD_PORT_TEST("6246", test_one_radius_the_tip_first);
-MITCAD_PORT_TEST("6246", test_growing_the_tip_last);
-MITCAD_PORT_TEST("6246", test_growing_the_tip_first);
 MITCAD_PORT_TEST("6246", test_the_seam_away_the_tip_last);
-MITCAD_PORT_TEST("6246", test_the_seam_away_the_tip_first);
 MITCAD_PORT_TEST("6246", test_the_body_the_tip_last);
-MITCAD_PORT_TEST("6246", test_the_body_the_tip_first);

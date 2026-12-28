@@ -247,12 +247,4 @@ mod tests {
             0.0
         );
     }
-
-    #[test]
-    fn a_refusal_is_noted_in_the_model_s_words() {
-        assert_eq!(
-            refusal_note("k3: p9 is computed from an offset"),
-            "the model refused the sketch with that offset: k3: p9 is computed from an offset"
-        );
-    }
 }

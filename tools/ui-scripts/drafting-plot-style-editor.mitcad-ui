@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: MIT
 # The Plot Style Table editor (mitcad#5328) on drafting-page-setup.json:
-# Drawing1 with one blank A3 sheet holding a red line.
-#   1. Plot Style Table chosen as monochrome.ctb in the sheet's panel and
-#      the drawing exported as PDF (before.pdf): the line in black. Edit… of
-#      the same choice opens the editor on monochrome.ctb, its 255 colors
+# Drawing1 with one blank A3 sheet holding a red line, plotted without a
+# plot style table.
+#   1. Page setup (mitcad#5225): the sheet's panel (nothing selected) shows
+#      its plot settings: no table, plot styles and line weights on. The
+#      drawing exported as PDF (red.pdf): the line's red ink. Plot Style
+#      Table chosen as monochrome.ctb in the panel: one drafting_page_setup,
+#      one undo step; exported again (before.pdf): the line in black. Edit…
+#      of the same choice opens the editor on monochrome.ctb, its 255 colors
 #      listed.
 #   2. Color 1's Color chosen as Blue: one drafting_plot_style_table, one
 #      undo step, in the drawing's copy of the table. Color 2's Screening
@@ -24,15 +28,26 @@ wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '
 wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
-wait-log '^Drawing plot settings: sheet 1, table none, '
+wait-log '^Drawing plot settings: sheet 1, table none, plot styles on, line weights on, scaled off, display off, page setup none, mode color$'
+look-picture page-setup-panel
 wait-idle
 
-# 1. The sheet plotted with monochrome.ctb, then the editor.
+# 1. The sheet plotted in its own red without a table, then with
+#    monochrome.ctb chosen in its panel, then the editor.
+mark
+model-command '{"cmd":"export_drawing","drawing":"D1","path":"${MITCAD_TEST_WORK}/red.pdf"}'
+wait-log '^TestDriver model command: export_drawing'
+expect-file "${MITCAD_TEST_WORK}/red.pdf"
+wait-idle
 mark
 reveal-widget drawingPlotStyleTable
 qt-choice drawingPlotStyleTable monochrome.ctb
+wait-log '^Drawing command: (?=.*"cmd":"drafting_page_setup")(?=.*"sheet":0)(?=.*"style_table":"monochrome[.]ctb")'
 wait-log '^Drawing plot settings: sheet 1, table monochrome[.]ctb, plot styles on, '
+look-picture page-setup-monochrome
 wait-idle
+expect-no-log '^Drawing command refused'
+expect-model-text '{"query":"document"}' 'undo' '^Page Setup of Drawing1$'
 model-command '{"cmd":"export_drawing","drawing":"D1","path":"${MITCAD_TEST_WORK}/before.pdf"}'
 wait-log '^TestDriver model command: export_drawing'
 expect-file "${MITCAD_TEST_WORK}/before.pdf"

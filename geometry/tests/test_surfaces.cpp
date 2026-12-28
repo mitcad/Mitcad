@@ -6,8 +6,7 @@
 // within the tolerance (and refused where nothing is sewn and a solid is
 // among the bodies, mitcad#4246), and surfaces thickened to one side, the other and
 // both, with the names of every face; the opening also as its free edges;
-// a surface of two parts no edge joins thickened part by part (mitcad#2600),
-// a plate's hole patched at G0, G1 and G2 (mitcad#4172).
+// a surface of two parts no edge joins thickened part by part (mitcad#2600).
 // Every operation leaves its inputs as they are (the input check is on).
 
 #include <cmath>
@@ -341,12 +340,16 @@ void test_surfaces_are_thickened() {
       CHECK(std::abs(props.CentreOfMass().Z() - c.high) < 1e-6);
     }
   }
-  // The open box's surface (five faces) thickened outwards... or inwards:
-  // its faces' normals are their sketches', so only the volume is fixed.
+  // The open box's surface (five faces) thickened half to each side, so
+  // whichever way its faces' normals point: 21 x 21 x 20.5 outside less
+  // 19 x 19 x 19.5 inside, its corners sharp and its walls level with the
+  // sheet's rim.
   const g::ShapePtr tray = g::stitch(pointers(open_box()), 0.0);
   const g::ShapePtr walls = g::thicken("F4", *tray, 1.0, true);
   CHECK(solid(*walls));
-  CHECK(shape_volume(*walls) > 5 * 400.0 * 0.9);
+  CHECK_NEAR(shape_volume(*walls), 2001.0);
+  const auto [bottom, rim] = z_range(*walls);
+  CHECK(std::abs(bottom + 0.5) < 1e-6 && std::abs(rim - 20.0) < 1e-6);
   CHECK(throws_with([&] { g::thicken("F3", *plate, 0.0, false); }, "must not be zero"));
 }
 

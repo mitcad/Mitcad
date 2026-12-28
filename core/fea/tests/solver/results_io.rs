@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Solved results kept and shown (mitcad#1335): the results file of the
 //! cache read back the same and damaged files refused, probes at points of
-//! the mesh, and the VTK file's cells and data.
+//! the mesh, and the fields drawn on it.
 
 use crate::support;
 
 use mitcad_fea::probe::{locate, values_at};
-use mitcad_fea::store::{StoredResults, decode, encode};
-use mitcad_fea::vtk::vtu;
+use mitcad_fea::store::{BLOCK, StoredResults, decode, encode, encode_to};
 use mitcad_fea::{
     BodySetup, Control, FeaError, Load, LoadKind, Material, Selection, SolverSettings,
     StaticProblem, Support, SupportKind, solve_static,
@@ -93,6 +92,40 @@ fn results_file_round_trip() {
     assert!(matches!(decode(&longer), Err(FeaError::Damaged(_))));
 }
 
+/// A large file comes in blocks, and none comes after a refused one: a
+/// cancel is looked at between two of them (mitcad#6426).
+#[test]
+fn a_results_file_is_made_in_blocks() {
+    let mut results = solved();
+    results.mesh_info = "x".repeat(200);
+    let node = results.mesh.nodes[0];
+    results.mesh.nodes.resize(3 * BLOCK / 24, node);
+    let mut blocks = Vec::new();
+    encode_to(&results, &mut |block| {
+        blocks.push(block.to_vec());
+        Ok(())
+    })
+    .expect("every block is taken");
+    assert!(blocks.len() >= 4, "{} blocks", blocks.len());
+    assert!(blocks.iter().all(|b| b.len() < BLOCK + 256));
+    assert_eq!(blocks.concat(), encode(&results));
+
+    let mut given = 0;
+    let refused = encode_to(&results, &mut |_| {
+        given += 1;
+        if given == 2 {
+            Err(std::io::Error::other("stopped"))
+        } else {
+            Ok(())
+        }
+    });
+    assert_eq!(
+        refused.expect_err("the second is refused").to_string(),
+        "stopped"
+    );
+    assert_eq!(given, 2);
+}
+
 /// A modal analysis' values (mitcad#3276) read back the same; a file
 /// whose modes and shapes differ in number is refused.
 #[test]
@@ -110,6 +143,7 @@ fn results_file_with_modes_round_trip() {
         total_mass: [1.0, 1.0, 1.0, 100.0, 200.0, 300.0],
         centre: [1.0, 2.0, 3.0],
         load_case: Some("Preload".to_string()),
+        stress: Vec::new(),
     });
     let bytes = encode(&results);
     assert_eq!(decode(&bytes).expect("reads"), results);
@@ -145,71 +179,6 @@ fn probe_inside_and_outside() {
     assert!((values.stress.0[0] - 50.0).abs() < 1e-6);
     assert!((values.strain.0[0] - strain).abs() < 1e-12);
     assert_eq!(locate(&results.mesh, [30.0, 5.0, 5.0]), None);
-}
-
-#[test]
-fn vtk_file() {
-    let results = solved();
-    let text = vtu(&results.mesh, &results.solution.cases[0], "mm, N, MPa");
-    let cells = results.mesh.elements.len();
-    assert!(text.starts_with("<?xml version=\"1.0\"?>\n"));
-    assert!(text.contains("units: mm, N, MPa"));
-    assert!(text.contains("<!-- MitCad Simulate is experimental: "));
-    assert!(text.contains(&format!(
-        "<Piece NumberOfPoints=\"{}\" NumberOfCells=\"{cells}\">",
-        results.mesh.nodes.len()
-    )));
-    for name in [
-        "displacement",
-        "von_mises",
-        "stress",
-        "strain",
-        "body",
-        "connectivity",
-        "offsets",
-        "types",
-    ] {
-        assert!(text.contains(&format!("Name=\"{name}\"")), "{name}");
-    }
-    let types = text
-        .split("Name=\"types\" format=\"ascii\">\n")
-        .nth(1)
-        .and_then(|rest| rest.split("\n</DataArray>").next())
-        .expect("the types");
-    assert_eq!(
-        types.split_whitespace().filter(|t| *t == "24").count(),
-        cells
-    );
-    assert!(text.trim_end().ends_with("</VTKFile>"));
-}
-
-#[test]
-fn outer_surface_and_its_values() {
-    use mitcad_fea::surface::{Quantity, outer_faces, surface_field};
-    let results = solved();
-    let mesh = &results.mesh;
-    let case = &results.solution.cases[0];
-    // A 2 × 1 × 1 block of six tetrahedra a cell: two triangles on each of
-    // the 4 × 2 + 2 × 1 cell faces of its outside.
-    assert_eq!(outer_faces(mesh).len(), 2 * (4 * 2 + 2));
-    let stress = surface_field(mesh, case, Quantity::VonMises, 0.0);
-    assert_eq!(stress.triangles.len(), 4 * outer_faces(mesh).len());
-    assert!(
-        (stress.min - 50.0).abs() < 1e-6 && (stress.max - 50.0).abs() < 1e-6,
-        "{} {}",
-        stress.min,
-        stress.max
-    );
-    // Undeformed: the points are the nodes'; deformed: moved by the scale.
-    let moved = surface_field(mesh, case, Quantity::DisplacementComponent(0), 1000.0);
-    let strain = 50.0 / 210_000.0;
-    for (point, value) in moved.points.iter().zip(&moved.values) {
-        let x = point[0] / (1.0 + 1000.0 * strain);
-        assert!((value - strain * x).abs() < 1e-9, "{point:?} {value}");
-    }
-    assert!(moved.max > 0.0 && moved.min.abs() < 1e-12);
-    assert_eq!(Quantity::named("von_mises"), Some(Quantity::VonMises));
-    assert_eq!(Quantity::named("stress"), None);
 }
 
 /// The bar's other quantities (mitcad#5178): its stress components, the

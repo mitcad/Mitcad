@@ -113,10 +113,7 @@ function Expect-Ring([string]$Path, [string]$What) {
 function Save-Path([string]$Path) {
   Ui-Step "type $Path" {
     Ui-FocusDialog 'Export Face as DXF'
-    Ui-Key 'ctrl+a'
-    Ui-Type $Path
-    Start-Sleep -Milliseconds 300
-    Ui-Key 'Return'
+    Ui-TypePath $Path
     Ui-FocusMain
   }
 }
@@ -148,10 +145,7 @@ Ui-ExpectNew "$name Face: 1 face" 'the top picked'
 Ui-Step 'Export (Enter)'                 { Ui-Key 'Return' }
 Ui-Step "type $dxf" {
   Ui-FocusDialog 'Export Face as DXF'
-  Ui-Key 'ctrl+a'
-  Ui-Type $dxf
-  Start-Sleep -Milliseconds 300
-  Ui-Key 'Return'
+  Ui-TypePath $dxf
   Ui-FocusMain
 }
 Ui-ExpectNew ': dxf outline of Body1 along F1:top' 'the plate''s outline written' 30

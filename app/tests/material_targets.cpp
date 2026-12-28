@@ -4,7 +4,7 @@
 // or a binding; the question lists what the bodies are made of, each
 // material once, and what the pick replaces, hidden bodies included; a
 // linked design's bodies under the Assembly policy go to the source, with
-// what it gives each once; the Material tool's material is kept once;
+// what it gives each once and the component edited there (mitcad#7209); the Material tool's material is kept once;
 // several components' question and their bodies named (mitcad#4398).
 #include "UnitTests.hpp"
 #include "print/MaterialTargets.hpp"
@@ -145,6 +145,23 @@ void linkedTests() {
   CHECK(assembly.routesToSource());
   CHECK(assembly.sourceLink == QStringLiteral("C2"));
   CHECK(mitcad::sourceMaterialNames(assembly) == QStringList{QStringLiteral("Nylon")});
+  // Edit in Place and Open Linked Design take the bodies' component
+  // (mitcad#7209): here one inside the linked design C2.
+  CHECK(assembly.sourceComponent() == QStringLiteral("C1"));
+  // Bodies of several components, in either order: the linked design.
+  second.insert(QStringLiteral("component"), QStringLiteral("C3"));
+  value.insert(QStringLiteral("bodies"), QJsonArray{first, second});
+  CHECK(mitcad::readMaterialTargets(value).sourceComponent() == QStringLiteral("C2"));
+  value.insert(QStringLiteral("bodies"), QJsonArray{second, first});
+  CHECK(mitcad::readMaterialTargets(value).sourceComponent() == QStringLiteral("C2"));
+  // The bodies of a plain linked design: that component.
+  first.insert(QStringLiteral("component"), QStringLiteral("C2"));
+  value.insert(QStringLiteral("bodies"), QJsonArray{first});
+  CHECK(mitcad::readMaterialTargets(value).sourceComponent() == QStringLiteral("C2"));
+  // A body whose component is not known: the linked design.
+  first.insert(QStringLiteral("component"), QJsonValue());
+  value.insert(QStringLiteral("bodies"), QJsonArray{first});
+  CHECK(mitcad::readMaterialTargets(value).sourceComponent() == QStringLiteral("C2"));
   // A local component under the Assembly policy: edited here.
   QJsonObject local = answer({body("F2.b0", "pla", "PLA")}, false, "pla", 0);
   local.insert(QStringLiteral("source_edits"), true);

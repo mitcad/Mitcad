@@ -127,7 +127,7 @@ fn face_ref(cage: &Cage, id: i64) -> Result<(u32, bool), String> {
 
 /// An edge's stored ends and whether it is the mirror image (an edge with
 /// a mirrored end, or two ends on the plane, which is its own).
-fn edge_ref(cage: &Cage, edge: [i64; 2]) -> Result<([u32; 2], bool), String> {
+pub(crate) fn edge_ref(cage: &Cage, edge: [i64; 2]) -> Result<([u32; 2], bool), String> {
     let (a, ma) = vertex_ref(cage, edge[0])?;
     let (b, mb) = vertex_ref(cage, edge[1])?;
     if !cage.edges().contains_key(&edge_key(a, b)) {
@@ -319,15 +319,15 @@ pub fn set_positions(cage: &mut Cage, positions: &[(i64, Vec3)]) -> Result<(), S
 /// A symmetric cage made whole: the mirrored half added with ids of its
 /// own, and the maps from a stored element to its mirror image (a vertex on
 /// the plane to itself) and back.
-struct Expanded {
-    cage: Cage,
-    plane: SymmetryPlane,
-    mirror_vertex: BTreeMap<u32, u32>,
+pub(crate) struct Expanded {
+    pub(crate) cage: Cage,
+    pub(crate) plane: SymmetryPlane,
+    pub(crate) mirror_vertex: BTreeMap<u32, u32>,
     mirror_face: BTreeMap<u32, u32>,
 }
 
 impl Expanded {
-    fn of(cage: &Cage) -> Option<Expanded> {
+    pub(crate) fn of(cage: &Cage) -> Option<Expanded> {
         let plane = cage.symmetry?;
         let mut whole = cage.clone();
         whole.symmetry = None;
@@ -386,7 +386,7 @@ impl Expanded {
     }
 
     /// A vertex of the whole cage by its id in the whole cage.
-    fn vertex(&self, stored_cage: &Cage, id: i64) -> Result<u32, String> {
+    pub(crate) fn vertex(&self, stored_cage: &Cage, id: i64) -> Result<u32, String> {
         let (v, mirrored) = vertex_ref(stored_cage, id)?;
         Ok(if mirrored { self.mirror_vertex[&v] } else { v })
     }

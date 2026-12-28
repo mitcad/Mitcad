@@ -573,6 +573,22 @@ std::vector<ItemName> add_tree(const occ::handle<TDocStd_Document>& document, co
   return std::move(writer.names);
 }
 
+std::vector<TopoDS_Shape> written_shapes(const StepTree& tree, std::size_t definition, TopLoc_Location& moved) {
+  moved = TopLoc_Location();
+  std::vector<TopoDS_Shape> shapes;
+  const StepTree::Definition& of = tree.definitions.at(definition);
+  const bool in_part = definition == 0 && TreeWriter::is_top_part(of);
+  for (const Body& body : of.bodies) {
+    if (in_part && !unplaced(body)) {
+      moved = location(body.placements.front());
+      shapes.push_back(body.shape.Moved(moved));
+    } else {
+      shapes.push_back(body.shape);
+    }
+  }
+  return shapes;
+}
+
 namespace {
 
 std::optional<std::string> name_of(const TDF_Label& label) {
@@ -905,7 +921,7 @@ struct StructureBuilder {
   }
 
   std::size_t new_node(std::string name) {
-    assembly.nodes.push_back(StepAssembly::Node{std::move(name), {}, {}});
+    assembly.nodes.push_back(StepAssembly::Node{std::move(name), {}, {}, {}});
     own_colors.emplace_back();
     path_colors.emplace_back();
     return assembly.nodes.size() - 1;

@@ -1,0 +1,412 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The end tangents of a spline through all its points, and a least-squares
+solve that says when it failed (mitcad#7485, found with mitcad#7413).
+
+Where an approximation of points would need more poles than there are points,
+Approx_BSplComputeLine::Interpol puts a cubic through all of them. It takes
+the tangent at each end from a Bezier curve of degree 8 at most through the
+nine points nearest to that end.
+
+- The nine points kept their parameters on the whole curve: of 101 even points
+  they take 0 to 0.08 of the Bezier curve's 0 to 1. The last pivots of its
+  normal equations are then next to nothing. The Bezier curve now runs over its
+  own points' range and its derivative is scaled back. With nine points or
+  fewer the two ranges are one, and nothing changes.
+  GeomAPI_PointsToBSplineSurface has a copy of this for the tangents of a
+  periodic surface (BuildPeriodicTangent), mended the same way.
+- AppParCurves_LeastSquare::Perform did not read the status of
+  DACTCL_Decompose, which stops at a pivot of 1e-20 or less, and solved with a
+  matrix reduced halfway. Now such a solve is !IsDone(), as is one that
+  DACTCL_Solve gives up.
+
+Who meets a solve that is not done:
+- Interpol, for an end's tangent (nine points so uneven that the solve fails
+  over their own range too): the tangent as Interpol finds it for three and
+  four points, the line's own or a parabola's through the three end points, as
+  long as the first step asks. For the spline itself: BSplineValue raises
+  StdFail_NotDone, as it did.
+- Approx_BSplComputeLine::Compute and Approx_ComputeLine go on as for any
+  approximation that is not done: another degree, more knots or a shorter piece.
+- AppParCurves_Gradient and AppParCurves_BSpGradient are not done. Their
+  functions' Gradient and Values return false instead of the values of the solve
+  before. After the iterations the curve of the last solve is asked for, which
+  raises StdFail_NotDone when that solve failed; the one handler added there
+  catches that class at that call and ends the gradient as not done.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7485.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/GeomAPI/GeomAPI_PointsToBSplineSurface.cxx b/src/ModelingAlgorithms/TKGeomAlgo/GeomAPI/GeomAPI_PointsToBSplineSurface.cxx
+--- a/src/ModelingAlgorithms/TKGeomAlgo/GeomAPI/GeomAPI_PointsToBSplineSurface.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/GeomAPI/GeomAPI_PointsToBSplineSurface.cxx
+@@ -133,9 +133,12 @@ static void BuildPeriodicTangent(const AppDef_MultiLine&           theLine,
+   math_Vector V1(1, nbP), V2(1, nbP);
+   math_Vector P1(firstpt, lastp);
+   //
++  // (mitcad#7485) Each Bezier curve runs over the range of its own points, as in
++  // Approx_BSplComputeLine::Interpol, and its derivative is scaled back.
++  const double aRange1 = thePars(lastp) - thePars(firstpt);
+   for (i = firstpt; i <= lastp; i++)
+   {
+-    P1(i) = thePars(i);
++    P1(i) = (thePars(i) - thePars(firstpt)) / aRange1;
+   }
+ 
+   AppDef_BSpParLeastSquareOfMyBSplGradientOfBSplineCompute SQ1(theLine,
+@@ -161,6 +164,8 @@ static void BuildPeriodicTangent(const AppDef_MultiLine&           theLine,
+     j += 3;
+   }
+ 
++  V1 /= aRange1;
++
+   int firstp = std::max(firstpt, lastpt - nnp + 1);
+ 
+   if (firstp == firstpt && lastp == lastpt)
+@@ -175,6 +180,7 @@ static void BuildPeriodicTangent(const AppDef_MultiLine&           theLine,
+       V2(j + 2) = aV.Z();
+       j += 3;
+     }
++    V2 /= aRange1;
+   }
+   else
+   {
+@@ -185,10 +191,11 @@ static void BuildPeriodicTangent(const AppDef_MultiLine&           theLine,
+                                                                  Cons,
+                                                                  nnpol);
+ 
+-    math_Vector P2(firstp, lastpt);
++    math_Vector  P2(firstp, lastpt);
++    const double aRange2 = thePars(lastpt) - thePars(firstp);
+     for (i = firstp; i <= lastpt; i++)
+     {
+-      P2(i) = thePars(i);
++      P2(i) = (thePars(i) - thePars(firstp)) / aRange2;
+     }
+     SQ2.Perform(P2);
+ 
+@@ -203,6 +210,7 @@ static void BuildPeriodicTangent(const AppDef_MultiLine&           theLine,
+       V2(j + 2) = aV.Z();
+       j += 3;
+     }
++    V2 /= aRange2;
+   }
+ 
+   theTang = 0.5 * (V1 + V2);
+diff --git a/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_BSpFunction.gxx b/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_BSpFunction.gxx
+--- a/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_BSpFunction.gxx
++++ b/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_BSpFunction.gxx
+@@ -258,6 +258,8 @@ bool AppParCurves_BSpFunction::Gradient(const math_Vector& X, math_Vector& G)
+ {
+ 
+   Perform(X);
++  if (!MyLeastSquare.IsDone())
++    return false;
+   G = ValGrad_F;
+ 
+   return true;
+@@ -267,6 +269,8 @@ bool AppParCurves_BSpFunction::Values(const math_Vector& X, double& F, math_Vect
+ {
+ 
+   Perform(X);
++  if (!MyLeastSquare.IsDone())
++    return false;
+   F = FVal;
+   G = ValGrad_F;
+ 
+diff --git a/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_BSpGradient.gxx b/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_BSpGradient.gxx
+--- a/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_BSpGradient.gxx
++++ b/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_BSpGradient.gxx
+@@ -208,6 +208,8 @@ void AppParCurves_BSpGradient::Perform(
+     {
+       AppParCurves_BSpParLeastSquare
+         thefitt(SSP, Knots, Mults, FirstPoint, LastPoint, FirstCons, LastCons, Parameters, nbpoles);
++      if (!thefitt.IsDone())
++        return;
+       if (FirstCons >= AppParCurves_TangencyPoint)
+       {
+         mylambda1 = thefitt.FirstLambda();
+@@ -226,7 +228,9 @@ void AppParCurves_BSpGradient::Perform(
+     }
+   }
+ 
+-  MyF.Value(Parameters, Fval);
++  // (mitcad#7485) A solve that failed has no curve.
++  if (!MyF.Value(Parameters, Fval))
++    return;
+   MError3d = MyF.MaxError3d();
+   MError2d = MyF.MaxError2d();
+   SCU      = MyF.CurveValue();
+@@ -341,7 +345,8 @@ void AppParCurves_BSpGradient::Perform(
+       }
+     }
+ 
+-    MyF.Value(Parameters, Fval);
++    if (!MyF.Value(Parameters, Fval))
++      return;
+     MError3d = MyF.MaxError3d();
+     MError2d = MyF.MaxError2d();
+   }
+@@ -358,7 +363,15 @@ void AppParCurves_BSpGradient::Perform(
+     AppParCurves_BSpGradient_BFGS FResol(MyF, Parameters, Tol3d, Tol2d, Eps, NbIterations);
+   }
+ 
+-  SCU = MyF.CurveValue();
++  try
++  {
++    SCU = MyF.CurveValue();
++  }
++  catch (const StdFail_NotDone&)
++  {
++    // (mitcad#7485) The last solve of the iterations failed: no curve.
++    return;
++  }
+ 
+   AvError = 0.;
+   for (j = FirstPoint; j <= LastPoint; j++)
+diff --git a/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_Function.gxx b/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_Function.gxx
+--- a/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_Function.gxx
++++ b/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_Function.gxx
+@@ -654,6 +654,8 @@ bool AppParCurves_Function::Gradient(const math_Vector& X, math_Vector& G)
+ {
+ 
+   Perform(X);
++  if (!MyLeastSquare.IsDone())
++    return false;
+   G = ValGrad_F;
+ 
+   return true;
+@@ -663,6 +665,8 @@ bool AppParCurves_Function::Values(const math_Vector& X, double& F, math_Vector&
+ {
+ 
+   Perform(X);
++  if (!MyLeastSquare.IsDone())
++    return false;
+   F = FVal;
+   G = ValGrad_F;
+   return true;
+diff --git a/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_Gradient.gxx b/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_Gradient.gxx
+--- a/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_Gradient.gxx
++++ b/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_Gradient.gxx
+@@ -195,7 +195,16 @@ AppParCurves_Gradient::AppParCurves_Gradient(
+     double                     Eps = 1.e-07;
+     AppParCurves_Gradient_BFGS FResol(MyF, Parameters, Tol3d, Tol2d, Eps, NbIterations);
+     Parameters = MyF.NewParameters();
+-    SCU        = MyF.CurveValue();
++    try
++    {
++      SCU = MyF.CurveValue();
++    }
++    catch (const StdFail_NotDone&)
++    {
++      // (mitcad#7485) The last solve of the iterations failed: no curve.
++      SCU = AppParCurves_MultiCurve();
++      return;
++    }
+   }
+ 
+   AvError = 0.;
+diff --git a/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_LeastSquare.gxx b/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_LeastSquare.gxx
+--- a/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_LeastSquare.gxx
++++ b/src/ModelingData/TKGeomBase/AppParCurves/AppParCurves_LeastSquare.gxx
+@@ -596,7 +596,9 @@ void AppParCurves_LeastSquare::Perform(const math_Vector& Parameters)
+     math_Vector myTABB(1, Nincx, 0.0);
+ 
+     MakeTAA(TheAA, mytab);
+-    DACTCL_Decompose(TheAA, Index);
++    // (mitcad#7485) A matrix given up at a pivot leaves nothing to solve with.
++    if (DACTCL_Decompose(TheAA, Index) != math_Status_OK)
++      return;
+ 
+     int kk2;
+     for (j = 1; j <= B2.ColNumber(); j++)
+@@ -607,7 +609,8 @@ void AppParCurves_LeastSquare::Perform(const math_Vector& Parameters)
+         myTABB(kk2) = mytab(i, j);
+         kk2++;
+       }
+-      DACTCL_Solve(TheAA, myTABB, Index);
++      if (DACTCL_Solve(TheAA, myTABB, Index) != math_Status_OK)
++        return;
+ 
+       i2 = 1;
+       for (k = resinit; k <= resfin; k++)
+@@ -660,11 +663,11 @@ void AppParCurves_LeastSquare::Perform(const math_Vector& Parameters)
+ 
+   MakeTAA(TheA, myTAB);
+ 
+-  int Error = DACTCL_Decompose(TheA, Index);
+-  Error     = DACTCL_Solve(TheA, myTAB, Index);
+-
+-  if (!Error)
+-    done = true;
++  // (mitcad#7485) The status of the decomposition was written over by the solve's.
++  done = DACTCL_Decompose(TheA, Index) == math_Status_OK
++         && DACTCL_Solve(TheA, myTAB, Index) == math_Status_OK;
++  if (!done)
++    return;
+ 
+   if (FirstConstraint >= AppParCurves_TangencyPoint && LastConstraint >= AppParCurves_TangencyPoint)
+   {
+@@ -1029,7 +1032,8 @@ void AppParCurves_LeastSquare::Perform(const math_Vector& Parameters,
+ 
+   math_Vector myTABB(1, Nincx, 0.0);
+ 
+-  DACTCL_Decompose(AA, Index);
++  if (DACTCL_Decompose(AA, Index) != math_Status_OK)
++    return;
+ 
+   int kk2;
+   for (j = 1; j <= B2.ColNumber(); j++)
+@@ -1041,7 +1045,8 @@ void AppParCurves_LeastSquare::Perform(const math_Vector& Parameters,
+       kk2++;
+     }
+ 
+-    DACTCL_Solve(AA, myTABB, Index);
++    if (DACTCL_Solve(AA, myTABB, Index) != math_Status_OK)
++      return;
+ 
+     i2 = 1;
+     for (k = resinit; k <= resfin; k++)
+diff --git a/src/ModelingData/TKGeomBase/Approx/Approx_BSplComputeLine.gxx b/src/ModelingData/TKGeomBase/Approx/Approx_BSplComputeLine.gxx
+--- a/src/ModelingData/TKGeomBase/Approx/Approx_BSplComputeLine.gxx
++++ b/src/ModelingData/TKGeomBase/Approx/Approx_BSplComputeLine.gxx
+@@ -16,6 +16,7 @@
+ 
+ #include <Approx_ParametrizationType.hxx>
+ #include <NCollection_Array1.hxx>
++#include <gp.hxx>
+ #include <gp_Pnt.hxx>
+ #include <gp_Pnt2d.hxx>
+ #include <gp_Vec.hxx>
+@@ -982,6 +983,9 @@ bool Approx_BSplComputeLine::Compute(const MultiLine&                  Line,
+         {
+           Approx_BSpParLeastSquareOfMyBSplGradient
+             thefitt(Line, Knots, Mults, fpt, lpt, realfirstC, reallastC, aParams, nbpoles);
++          // (mitcad#7485) Without this solve no degree has its tangents' lengths.
++          if (!thefitt.IsDone())
++            return false;
+           mylambda1 = thefitt.FirstLambda() * deg;
+           mylambda2 = thefitt.LastLambda() * deg;
+         }
+@@ -1365,32 +1369,78 @@ void Approx_BSplComputeLine::Interpol(const MultiLine& Line)
+       double                                   U;
+       Approx_BSpParLeastSquareOfMyBSplGradient SQ1(Line, Thefirstpt, lastp, Cons, Cons, nnpol);
+ 
+-      math_Vector P1(Thefirstpt, lastp);
+-      for (i = Thefirstpt; i <= lastp; i++)
+-        P1(i) = TheParam(i);
+-      SQ1.Perform(P1);
+-      const AppParCurves_MultiCurve& C1 = SQ1.BezierValue();
+-      U                                 = 0.0;
+-      TangencyVector(Line, C1, U, V1);
++      // (mitcad#7485) The Bezier curve runs over the range of its own points. With their
++      // parameters on the whole curve they take a small part of 0 to 1, and the normal
++      // equations have next to no pivots. Returns the range, 0 when the solve failed.
++      const auto aSolveOverOwnRange = [&TheParam](Approx_BSpParLeastSquareOfMyBSplGradient& theSQ,
++                                                  const int theFrom,
++                                                  const int theTo) -> double {
++        const double aStart = TheParam(theFrom);
++        const double aRange = TheParam(theTo) - aStart;
++        if (aRange <= gp::Resolution())
++          return 0.0;
++        math_Vector aPar(theFrom, theTo);
++        for (int anI = theFrom; anI <= theTo; anI++)
++          aPar(anI) = (TheParam(anI) - aStart) / aRange;
++        theSQ.Perform(aPar);
++        return theSQ.IsDone() ? aRange : 0.0;
++      };
++      // Where the points lie too unevenly for that solve, the tangent is found as for three
++      // and four points: the line's own or a parabola's, as long as the first step asks.
++      const double aWhole    = Theknots(nbknots) - Theknots(1);
++      const auto   aFirstOwn = [&]() {
++        FirstTangencyVector(Line, Thefirstpt, V1);
++        V1 *= SearchFirstLambda(Line, TheParam, Theknots, V1, Thefirstpt) * aWhole
++              / (Theknots(2) - Theknots(1));
++      };
++      const auto aLastOwn = [&]() {
++        LastTangencyVector(Line, Thelastpt, V2);
++        V2 *= SearchLastLambda(Line, TheParam, Theknots, V2, Thelastpt) * aWhole
++              / (Theknots(nbknots) - Theknots(nbknots - 1));
++      };
++
++      const double aRange1 = aSolveOverOwnRange(SQ1, Thefirstpt, lastp);
++      if (aRange1 > 0.0)
++      {
++        U = 0.0;
++        TangencyVector(Line, SQ1.BezierValue(), U, V1);
++        V1 /= aRange1;
++      }
++      else
++      {
++        aFirstOwn();
++      }
+ 
+       int firstp = std::max(Thefirstpt, Thelastpt - nnp + 1);
+ 
+       if (firstp == Thefirstpt && lastp == Thelastpt)
+       {
+-        U = 1.0;
+-        TangencyVector(Line, C1, U, V2);
++        if (aRange1 > 0.0)
++        {
++          U = 1.0;
++          TangencyVector(Line, SQ1.BezierValue(), U, V2);
++          V2 /= aRange1;
++        }
++        else
++        {
++          aLastOwn();
++        }
+       }
+       else
+       {
+         Approx_BSpParLeastSquareOfMyBSplGradient SQ2(Line, firstp, Thelastpt, Cons, Cons, nnpol);
+ 
+-        math_Vector P2(firstp, Thelastpt);
+-        for (i = firstp; i <= Thelastpt; i++)
+-          P2(i) = TheParam(i);
+-        SQ2.Perform(P2);
+-        const AppParCurves_MultiCurve& C2 = SQ2.BezierValue();
+-        U                                 = 1.0;
+-        TangencyVector(Line, C2, U, V2);
++        const double aRange2 = aSolveOverOwnRange(SQ2, firstp, Thelastpt);
++        if (aRange2 > 0.0)
++        {
++          U = 1.0;
++          TangencyVector(Line, SQ2.BezierValue(), U, V2);
++          V2 /= aRange2;
++        }
++        else
++        {
++          aLastOwn();
++        }
+       }
+ 
+       lambda1 = 1. / deg;
+diff --git a/src/ModelingData/TKGeomBase/Approx/Approx_ComputeLine.gxx b/src/ModelingData/TKGeomBase/Approx/Approx_ComputeLine.gxx
+--- a/src/ModelingData/TKGeomBase/Approx/Approx_ComputeLine.gxx
++++ b/src/ModelingData/TKGeomBase/Approx/Approx_ComputeLine.gxx
+@@ -1358,7 +1358,9 @@ bool Approx_ComputeLine::Compute(const MultiLine& Line,
+     {
+       Approx_ParLeastSquareOfMyGradient SQ(Line, fpt, lpt, myfirstC, mylastC, Para, deg + 1);
+       mydone = SQ.IsDone();
+-      mySCU  = SQ.BezierValue();
++      if (!mydone)
++        continue;
++      mySCU = SQ.BezierValue();
+       SQ.Error(Fv, TheTol3d, TheTol2d);
+     }
+     else
+@@ -1661,10 +1663,10 @@ bool Approx_ComputeLine::ComputeCurve(const MultiLine& Line, const int firstpt,
+   lambda2 = lambda2 / deg;
+   LSQ.Perform(Para, V1, V2, lambda1, lambda2);
+   mydone = LSQ.IsDone();
+-  mySCU  = LSQ.BezierValue();
+ 
+   if (mydone)
+   {
++    mySCU = LSQ.BezierValue();
+     double Fv, TheTol3d, TheTol2d;
+     LSQ.Error(Fv, TheTol3d, TheTol2d);
+ 

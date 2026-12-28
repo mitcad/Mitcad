@@ -20,7 +20,7 @@ ui_init "$1" "${3:-ui-macos-projects-open}"
 UI_TIMEOUT=180
 # Outside any git checkout (mitcad#1574).
 work=$(mktemp -d "${TMPDIR:-/tmp}/mitcad-ui-projects-open.XXXXXX")
-trap 'rm -rf -- "${work:?}"' EXIT
+trap 'rm -rf -- "${work:?}"; ui_cleanup' EXIT
 export GIT_CONFIG_GLOBAL=$work/gitconfig
 export GIT_CONFIG_NOSYSTEM=1
 unset EMAIL GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_DIR GIT_WORK_TREE MITCAD_GIT

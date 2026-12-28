@@ -1,0 +1,310 @@
+# SPDX-License-Identifier: MIT
+# A reopened Mount Component copied to another profile with Shift + click
+# on Mount (mitcad#7314), on build-mount-copy.json with the profile library
+# the runner makes: Upright (F1) and Post (F2) standing 300 long at y = 0
+# and y = 120; Bracket mounted on Upright's x- side 200 from End A (2
+# across, turned 90 degrees, flipped, open holes that come out of the x+
+# side); Plate mounted on Upright's x+ side, a set of three 50 apart from
+# 10 on, each with two screws. Seen from the home view (x+, y- and top).
+#   1. Bracket's mount opened by one of its holes (a double-click on the
+#      hole's wall): OK's tooltip tells of the copy. Shift + click on Mount
+#      asks for a side with nothing changed and Upright's bracket in sight
+#      again; Enter without a side and a click or a Shift + click on Post's
+#      end face make nothing, though a side out of sight lies behind it;
+#      Esc closes, no mount and no undo step more.
+#   2. The same mount opened by its joint in the Browser: Shift + click on
+#      Mount, a click on Post's x+ side previews the copy at the card's
+#      Offset, another Shift + click on Mount mounts it and asks for the
+#      next side; Offset 250 and the side again, Enter mounts the second
+#      copy and closes. Across, Rotate and Flip are the source's.
+#   3. Plate's set opened by the component (a double-click on the plate):
+#      Shift + click on Mount, Esc: nothing changed.
+#   4. The set opened by its Timeline cell: Shift + click on Mount and
+#      Post's side copy all three with their spacing, turn, holes, joints,
+#      screws and Timeline cells.
+#   5. The copied set edited with a plain Mount, then undone, and the copy
+#      undone: Upright and its mounts stay as they were all along.
+# Run in the Docked and the Floating layout by
+# tools/ui-build-mount-copy-test.sh and its Windows and macOS twins.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.home
+wait-idle
+command view.fit
+wait-idle 30
+# The Browser folded, then its Joints folder opened: the mounts' joints.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-model-text '{"query": "build_mounts"}' 'count' '^4$'
+capture-model-text joint '{"query": "build_mounts"}' 'mounts.name=Bracket.joint'
+capture-model-text jointname '{"query": "timeline"}' 'features.uid=${joint}.name'
+capture-model-text hole '{"query": "build_mounts"}' 'mounts.name=Bracket.features.2'
+capture-model-text screw '{"query": "build_mounts"}' 'mounts.name=Plate.hardware.0.name'
+capture-model-text plate '{"query": "components"}' 'components.name=Plate.bodies.0'
+capture-model-number upright0 '{"query": "properties", "bodies": ["F1.b0"]}' total.volume
+capture-model-number post0 '{"query": "properties", "bodies": ["F2.b0"]}' total.volume
+capture-undo-depth start
+
+# 1. By a hole: the tooltip, no side yet, the end refused, Esc. The view
+# first looks into the holes from near: in the fitted view a hole is 20
+# pixels high, and a click on its wall takes its rim.
+view-look -1,0.35,-0.35
+view-frame-box 10,-20,195 10,25,245
+wait-idle
+idle-pick-places
+mark
+dblclick-pick 'face F1[.]b0/${hole}:hole0[.]wall at '
+wait-log '^Mount Component: editing the mount of .* [(]200( mm)? from a, drill hole[(]s[)], no screws[)]$' 30
+wait-log '^Editing ${hole} with Mount Component$' 30
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 200: drill M12, drill M12$' 30
+wait-log '^Occurrences left out for the preview: O3$' 30
+wait-idle
+# Both profiles from x+, y- and top, beside the command's card.
+view-look -1,1,-1
+view-frame-box -15,-20,0 15,200,300
+wait-idle
+expect-widget-property commandOk toolTip "Mount (Enter; Shift-click: leave it as it is and mount a copy on another side)"
+mark
+click-logged '^Panel Mount Component OK at ' shift
+wait-log '^Panel Mount Component OK Shift-clicked$' 20
+wait-log '^Mount Component: a copy of C[0-9]+ next, 1 along the side$' 30
+wait-log '^Occurrences shown again after the preview$' 30
+wait-idle
+expect-widget-property commandOk toolTip "Mount (Enter; Shift-click: Mount and keep the panel for the next one)"
+expect-widget-property commandOk enabled false
+expect-undo-depth ${start} 0
+mark
+key Return
+wait-log '^Mount Component: OK refused: ' 30
+wait-idle
+mark
+click-view-point 0,120,300
+wait-log '^Mount Component Profile Side: face .*:end_b of F2[.]b0.* not taken: ' 30
+wait-idle
+expect-no-log '^Mount Component Profile Side: 1 face '
+expect-no-log '^Inspect Mount Component: mount '
+sleep 800
+mark
+click-view-point 0,120,300 left shift
+wait-log '^Mount Component Profile Side: face .*:end_b of F2[.]b0.* not taken: ' 30
+wait-idle
+expect-no-log '^Mount Component Profile Side: 1 face '
+expect-no-log '^Inspect Mount Component: mount '
+expect-widget-property commandOk enabled false
+expect-model-text '{"query": "build_mounts"}' 'count' '^4$'
+mark
+key Escape
+wait-log '^Command Mount Component cancelled$' 30
+wait-idle 30
+expect-undo-depth ${start} 0
+expect-model-text '{"query": "build_mounts"}' 'count' '^4$'
+
+# 2. By the joint: a copy on Post, kept open for a second one.
+sleep 800
+mark
+click-logged '^Browser arrow Root/Joints at '
+wait-log '^Browser Root/Joints/${jointname:re} at ' 30
+wait-idle
+mark
+dblclick-logged '^Browser Root/Joints/${jointname:re} at '
+wait-log '^Editing ${joint} with Mount Component$' 30
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 200: drill M12, drill M12$' 30
+wait-idle
+mark
+click-logged '^Panel Mount Component OK at ' shift
+wait-log '^Mount Component: a copy of C[0-9]+ next, 1 along the side$' 30
+wait-log '^Occurrences shown again after the preview$' 30
+wait-idle
+mark
+click-view-point 10,120,30
+wait-log '^Mount Component: from a, the end nearest the click$' 30
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 200: drill M12, drill M12$' 30
+wait-idle
+# The source stays where it is, drawn beside its copy's ghost.
+expect-no-log '^Occurrences left out for the preview'
+expect-undo-depth ${start} 0
+mark
+click-logged '^Panel Mount Component OK at ' shift
+wait-log '^Mount Component: C[0-9]+ mounted, 2 hole[(]s[)], 0 hardware$' 60
+wait-log '^Applied Mount Component [(]1[)]$' 30
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^5$'
+mark
+type-in '^Panel Mount Component input offset at ' '250'
+wait-idle
+mark
+click-view-point 10,120,30
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 250: drill M12, drill M12$' 30
+wait-idle
+mark
+key Return
+wait-log '^Mount Component: C[0-9]+ mounted, 2 hole[(]s[)], 0 hardware$' 60
+wait-log '^Done Mount Component$' 30
+wait-idle 30
+# A cell each, or one for the two that the panel mounted.
+wait-log '^Timeline mounts: .*(?:Bracket [(]1[)] x2 [(][0-9]+ features[)]|Bracket [(]1[)] [(][0-9]+ features[)].*Bracket [(]2[)] [(][0-9]+ features[)])' 30
+expect-undo-depth ${start} 2
+expect-model-text '{"query": "build_mounts"}' 'count' '^6$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Bracket (1).mount.at.occurrence' '^O2$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Bracket (1).mount.across' '^2( mm)?$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Bracket (1).mount.rotate' '^90 deg$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Bracket (1).mount.flip' '^true$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Bracket (1).joint' '^F[0-9]+$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Bracket (1).features' '^\["F[0-9]+"(?:,"F[0-9]+"){3}\]$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Bracket (1).set' '^null$'
+capture-model-number x '{"query": "components"}' 'occurrences.name=Bracket (1):1.world.0.3'
+expect-near ${x} 10
+capture-model-number z '{"query": "components"}' 'occurrences.name=Bracket (1):1.world.2.3'
+expect-near ${z} 220
+capture-model-number z '{"query": "components"}' 'occurrences.name=Bracket (2):1.world.2.3'
+expect-near ${z} 270
+# Post has the copies' holes, Upright and its bracket are untouched.
+capture-model-number post1 '{"query": "properties", "bodies": ["F2.b0"]}' total.volume
+expect-less ${post1} ${post0}
+capture-model-number upright1 '{"query": "properties", "bodies": ["F1.b0"]}' total.volume
+expect-near ${upright1} ${upright0}
+capture-model-number x '{"query": "components"}' 'occurrences.name=Bracket:1.world.0.3'
+expect-near ${x} -10
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Bracket.joint' '^${joint}$'
+
+# 3. By the component, a set: Shift + click on Mount, then Esc. The view
+# looks at the set's first plate from near: with both profiles in a view 480
+# pixels high (Docked in session 0's 1024 x 768 window on Windows) the plate
+# is 35 pixels across, two screw heads and its own edges leave no place where
+# a click takes its face.
+sleep 800
+view-look -1,1,-1
+view-frame-box 5,-25,0 20,25,60
+wait-idle
+idle-pick-places
+mark
+dblclick-pick 'face ${plate}/'
+wait-log '^Double-click on a mounted component opens the edit of its mount' 30
+wait-log '^Mount Component: the set of C[0-9]+, 3 mount[(]s[)], repeated along its profile$' 30
+wait-log '^Inspect Mount Component: mount Plate on .* from a 10: .*; copies at 60, 110$' 30
+wait-idle
+mark
+click-logged '^Panel Mount Component OK at ' shift
+wait-log '^Mount Component: a copy of C[0-9]+ next, 3 along the side$' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Mount Component cancelled$' 30
+wait-idle 30
+expect-undo-depth ${start} 2
+expect-model-text '{"query": "build_mounts"}' 'count' '^6$'
+
+# 4. By its Timeline cell (the set's, or its first mount's where each mount
+# has its own): the whole set on Post, both profiles in the view again.
+view-frame-box -15,-20,0 15,200,300
+timeline-leave
+wait-idle
+sleep 800
+mark
+click-logged '^Timeline mount Plate(?: x3)? at '
+wait-log '^Mount Component: the set of C[0-9]+, 3 mount[(]s[)], repeated along its profile$' 30
+wait-log '^Mount Component: editing the mount of .* [(]10( mm)? from a, drill hole[(]s[)], screws[)]$' 30
+wait-log '^Inspect Mount Component: mount Plate on .* from a 10: .*; copies at 60, 110$' 30
+wait-idle
+mark
+click-logged '^Panel Mount Component OK at ' shift
+wait-log '^Mount Component: a copy of C[0-9]+ next, 3 along the side$' 30
+wait-idle
+mark
+click-view-point 10,120,30
+wait-log '^Mount Component: from a, the end nearest the click$' 30
+wait-log '^Inspect Mount Component: mount Plate on .* from a 10: .*; copies at 60, 110$' 30
+wait-idle
+mark
+key Return
+wait-log '^Mount Component: C[0-9]+ mounted, 2 hole[(]s[)], 0 hardware$' 60
+wait-log '^Mount Component: screws in, [1-9][0-9]* hardware$' 60
+wait-log '^Mount Component: repeated, 3 mount[(]s[)] in the set of C[0-9]+$' 60
+wait-log '^Done Mount Component$' 30
+wait-idle 30
+wait-log '^Timeline mounts: .*(?:Plate [(]3[)] x3 [(][0-9]+ features[)]|Plate [(]3[)] [(][0-9]+ features[)].*Plate [(]3[)] [(]1[)] [(][0-9]+ features[)].*Plate [(]3[)] [(]2[)] [(][0-9]+ features[)])' 30
+expect-undo-depth ${start} 4
+expect-model-text '{"query": "build_mounts"}' 'count' '^9$'
+capture-model-text lead '{"query": "build_mounts"}' 'mounts.name=Plate (3).component'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Plate (3).mount.at.occurrence' '^O2$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Plate (3).mount.repeat.count' '^3$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Plate (3).mount.hardware.screw_part' '^[{].+[}]$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Plate (3).hardware.0.name' '^${screw:re}'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Plate (3).hardware.1.component' '^C[0-9]+$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Plate (3) (1).set' '^${lead}$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Plate (3) (2).set' '^${lead}$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Plate (3) (2).joint' '^F[0-9]+$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Plate (3) (2).features' '^\["F[0-9]+"(?:,"F[0-9]+"){3}\]$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Plate (3) (2).hardware.1.component' '^C[0-9]+$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.name=Plate (3) (2).hardware.2' '^null$'
+# Placed as the source's three: the same turn, 120 further along y, 50 apart.
+capture-model-number from '{"query": "components"}' 'occurrences.name=Plate:1.world.2.0'
+capture-model-number to '{"query": "components"}' 'occurrences.name=Plate (3):1.world.2.0'
+expect-near ${to} ${from}
+capture-model-number from '{"query": "components"}' 'occurrences.name=Plate:1.world.1.1'
+capture-model-number to '{"query": "components"}' 'occurrences.name=Plate (3):1.world.1.1'
+expect-near ${to} ${from}
+capture-model-number from '{"query": "components"}' 'occurrences.name=Plate:1.world.0.2'
+capture-model-number to '{"query": "components"}' 'occurrences.name=Plate (3):1.world.0.2'
+expect-near ${to} ${from}
+capture-model-number to '{"query": "components"}' 'occurrences.name=Plate (3):1.world.1.3'
+expect-near ${to} 120
+capture-model-number to '{"query": "components"}' 'occurrences.name=Plate (3):1.world.2.3'
+expect-near ${to} 30
+capture-model-number to '{"query": "components"}' 'occurrences.name=Plate (3) (1):1.world.2.3'
+expect-near ${to} 80
+capture-model-number to '{"query": "components"}' 'occurrences.name=Plate (3) (2):1.world.2.3'
+expect-near ${to} 130
+
+# 5. The copy edited with a plain Mount, then both undone.
+timeline-leave
+wait-idle
+sleep 800
+mark
+click-logged '^Timeline mount Plate [(]3[)](?: x3)? at '
+wait-log '^Editing F[0-9]+ with Mount Component$' 30
+wait-idle
+mark
+type-in '^Panel Mount Component input offset at ' '20'
+wait-log '^Inspect Mount Component: mount Plate [(]3[)] on .* from a 20: .*; copies at 70, 120$' 30
+wait-idle
+mark
+key Return
+wait-log '^Mount Component: the set of ${lead} edited, 3 mount[(]s[)]$' 60
+wait-idle 30
+expect-undo-depth ${start} 5
+capture-model-number to '{"query": "components"}' 'occurrences.name=Plate (3):1.world.2.3'
+expect-near ${to} 40
+capture-model-number from '{"query": "components"}' 'occurrences.name=Plate:1.world.2.3'
+expect-near ${from} 30
+capture-model-number from '{"query": "components"}' 'occurrences.name=Plate (2):1.world.2.3'
+expect-near ${from} 130
+capture-model-number upright1 '{"query": "properties", "bodies": ["F1.b0"]}' total.volume
+expect-near ${upright1} ${upright0}
+command edit.undo
+wait-idle 30
+command edit.undo
+wait-idle 30
+command edit.undo
+wait-idle 30
+expect-undo-depth ${start} 2
+expect-model-text '{"query": "build_mounts"}' 'count' '^6$'
+capture-model-number post2 '{"query": "properties", "bodies": ["F2.b0"]}' total.volume
+expect-near ${post2} ${post1}
+command edit.undo
+wait-idle 30
+command edit.undo
+wait-idle 30
+expect-undo-depth ${start} 0
+expect-model-text '{"query": "build_mounts"}' 'count' '^4$'
+capture-model-number post2 '{"query": "properties", "bodies": ["F2.b0"]}' total.volume
+expect-near ${post2} ${post0}
+capture-model-number upright1 '{"query": "properties", "bodies": ["F1.b0"]}' total.volume
+expect-near ${upright1} ${upright0}
+expect-never 'TestDriver: FAIL'

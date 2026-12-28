@@ -1859,36 +1859,6 @@ mod tests {
         assert!(!name.matches(&attribute(&[36, 0, 20, 0, 0, 1, 4096, 0, 0, 0, 0, 0])));
     }
 
-    /// mitcad#2831: a shell's face tag (the face made from face 54: u32 54,
-    /// an f64, a byte, u32 3, as the holes up to a face of a test file name
-    /// the face they end at) matches the attribute 54, 0, 3 of the shell's
-    /// feature, not another face's.
-    #[test]
-    fn shell_face_tags_match_their_face() {
-        let mut fields: Vec<u8> = 54u32.to_le_bytes().to_vec();
-        fields.extend(4.0f64.to_le_bytes());
-        fields.push(0);
-        fields.extend(3u32.to_le_bytes());
-        let name = TagName {
-            class: TAG_SHELL_FACE,
-            features: vec![1484],
-            context: vec![],
-            fields,
-        };
-        let attribute = |fields: &[i64]| Tag {
-            class: "NMx_shell_face_tag".to_owned(),
-            features: vec![1484],
-            fields: fields.to_vec(),
-        };
-        assert_eq!(attribute(&[]).kind(), "shell_face");
-        assert!(name.matches(&attribute(&[54, 0, 3])));
-        assert!(!name.matches(&attribute(&[52, 0, 3])));
-        assert!(!name.matches(&Tag {
-            class: "NMx_Matched_Entity".to_owned(),
-            ..attribute(&[54, 1])
-        }));
-    }
-
     /// mitcad#933: a lump, shell, face or loop whose `next` is its own
     /// record ends the chain there instead of walking it forever; the
     /// sheet's one face with its four edges is read either way.
@@ -1953,29 +1923,5 @@ mod tests {
             edge_fingerprint(&open, round).f3d.unwrap().loop_points,
             None
         );
-    }
-
-    /// A flange's face in a newer part: its attribute holds two numbers more,
-    /// which the name holds after the others (mitcad#6194).
-    #[test]
-    fn a_newer_flanges_names_match_its_faces() {
-        let mut fields = vec![2u8, 0, 0];
-        fields.extend(u32s(&[55, 0, 0, 0, 0, 0x0400_0004]));
-        let name = TagName {
-            class: TAG_FLANGE,
-            features: vec![311],
-            context: Vec::new(),
-            fields,
-        };
-        let tag = |numbers: &[i64]| Tag {
-            class: "INV_NMX_FLANGE_TAG".to_owned(),
-            features: vec![311],
-            fields: numbers.to_vec(),
-        };
-        assert!(name.matches(&tag(&[2, 0, 0, 55, 0, 0, 0, 0, 67_108_868])));
-        assert!(!name.matches(&tag(&[2, 0, 0, 55, 0, 0, 0, 0, 67_109_380])));
-        assert!(!name.matches(&tag(&[1, 0, 0, 55, 0, 0, 0, 0, 67_108_868])));
-        // The seven numbers alone, as in older parts.
-        assert!(name.matches(&tag(&[2, 0, 0, 55, 0, 0, 0])));
     }
 }

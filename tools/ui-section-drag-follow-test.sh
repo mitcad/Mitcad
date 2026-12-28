@@ -29,7 +29,8 @@
 #   - The handoff when the handle is let go (mitcad#4530): no frame of a
 #     plane the drag had passed is drawn after the drag ended (its round
 #     gives way to the plane dragged to, or its result is not drawn, also
-#     when it lands before the panel's answer for that plane, mitcad#5028), and
+#     when it lands before the panel's answer for that plane, mitcad#5028;
+#     each such order on its own: ui-section-drag-release-test.sh), and
 #     no frame of a section round makes the view mesh a face itself on the
 #     UI thread ("0 faces meshed on the UI thread").
 #   - Many bodies (48 blocks in 6 columns along X and 8 rows along Y, cut
@@ -121,7 +122,10 @@ after_release() {
   local ended
   ended=$(since | grep -nF "Panel Section Analysis: the section's drag ended" | tail -1 | cut -d: -f1)
   [ -n "$ended" ] || ui_fail "$1: the end of the drag was not logged"
-  if since | tail -n +"$ended" | sed -n 's/^Section view ready at \({"plane":.*}\): .*/\1/p' | grep -vqF "$PLANE"; then
+  # Neither taken for the view nor drawn: a frame that landed before the
+  # release may have waited for the model until after it (mitcad#7137).
+  if since | tail -n +"$ended" | sed -nE 's/^Section (view ready|round view drawn) at (\{"plane":.*\}): .*/\2/p' |
+    grep -vqF "$PLANE"; then
     ui_fail "$1: a plane the drag had passed was drawn after the drag ended"
   fi
   since | grep -qE '^Section round view drawn at .*: [1-9][0-9]* faces meshed on the UI thread$' &&
@@ -310,12 +314,9 @@ follow() {
     ui_fail "$name: the drag of the ring was not taken as the section's"
   let_go
   ui_expect_new "Manipulator Section Analysis angle dragged to" "$name: the ring let go"
-  if since | grep -q '^Section analysis at '; then
-    ends_at_dragged_plane "$name, Angle"
-    after_release "$name, Angle"
-  else
-    echo "note: $name: the ring's drag left the angle as it was"
-  fi
+  # It fails when no new plane came: a ring that turns nothing.
+  ends_at_dragged_plane "$name, Angle"
+  after_release "$name, Angle"
 
   echo "--- $name: Escape while the drag's last round runs"
   ui_wait_idle
@@ -340,6 +341,8 @@ follow() {
 
 ui_start_display
 follow "Floating" --chrome=floating
-follow "Docked" --chrome=docked
+if ui_layout_part docked; then
+  follow "Docked" --chrome=docked
+fi
 many_bodies
 ui_finish "UI Section Analysis follows a drag"

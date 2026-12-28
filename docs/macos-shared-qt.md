@@ -42,7 +42,10 @@ Native, because the system or the keyboard needs them:
 - **Settings window:** Settings… (⌘,) opens a window without OK and
   Cancel; a change applies as it is made and ⌘W closes the window, as in
   macOS applications (the shared `SettingsWindow` with the page list; Linux
-  and Windows keep the Preferences dialog).
+  and Windows keep the Preferences dialog). While its design is in the
+  system's full screen it is an auxiliary window attached above the design,
+  still modeless, so that it opens in the same Space
+  (`app/framework/SettingsFullScreen`, mitcad#7289).
 - **Keyboard:** Backspace deletes (browser, timeline, projects, sketch);
   ⌘0 fits the view (F keys are media keys); Option is the fine step;
   ⌘ and ⌥ in key names; ⌘, opens Settings; ⌘W closes a tool window.

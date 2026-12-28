@@ -184,10 +184,14 @@ int pack(const std::vector<std::string>& args) {
     if (!output.error.isEmpty()) {
       entry.insert(QStringLiteral("error"), output.error);
     }
+    if (!output.note.isEmpty()) {
+      entry.insert(QStringLiteral("note"), output.note);
+    }
     files.append(entry);
     if (!a.flag("--json")) {
       if (output.state == pack::Output::State::Written) {
-        std::cout << "Written: " << out(output.name) << " (" << out(output.from) << ")\n";
+        std::cout << "Written: " << out(output.name) << " (" << out(output.from) << ")"
+                  << (output.note.isEmpty() ? std::string() : ". " + out(output.note)) << "\n";
       } else if (output.state == pack::Output::State::Failed) {
         // The agents' text of the refusal: its detail with the names.
         std::cout << "Failed: " << out(output.name) << " (" << out(output.from) << "): "

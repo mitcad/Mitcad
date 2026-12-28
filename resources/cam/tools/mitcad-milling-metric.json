@@ -5,7 +5,7 @@
   "tools": [
     {
       "id": "t-mm-em3a-2",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "2 mm 3F aluminium end mill",
@@ -71,6 +71,18 @@
             "spindle_rpm": 10000,
             "feed": 480,
             "plunge_feed": 144
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 6360,
+            "feed": 133,
+            "plunge_feed": 39
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 10000,
+            "feed": 300,
+            "plunge_feed": 90
           }
         ],
         "cutting": {
@@ -82,7 +94,7 @@
     },
     {
       "id": "t-mm-em3a-3",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "3 mm 3F aluminium end mill",
@@ -148,6 +160,18 @@
             "spindle_rpm": 10000,
             "feed": 720,
             "plunge_feed": 216
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 4240,
+            "feed": 133,
+            "plunge_feed": 39
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 10000,
+            "feed": 450,
+            "plunge_feed": 135
           }
         ],
         "cutting": {
@@ -159,7 +183,7 @@
     },
     {
       "id": "t-mm-em3a-4",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "4 mm 3F aluminium end mill",
@@ -225,6 +249,18 @@
             "spindle_rpm": 10000,
             "feed": 960,
             "plunge_feed": 288
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 3180,
+            "feed": 133,
+            "plunge_feed": 39
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 9540,
+            "feed": 572,
+            "plunge_feed": 171
           }
         ],
         "cutting": {
@@ -236,7 +272,7 @@
     },
     {
       "id": "t-mm-em3a-5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "5 mm 3F aluminium end mill",
@@ -302,6 +338,18 @@
             "spindle_rpm": 10000,
             "feed": 1200,
             "plunge_feed": 360
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 2540,
+            "feed": 133,
+            "plunge_feed": 39
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 7630,
+            "feed": 572,
+            "plunge_feed": 171
           }
         ],
         "cutting": {
@@ -313,7 +361,7 @@
     },
     {
       "id": "t-mm-em3a-6",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "6 mm 3F aluminium end mill",
@@ -379,6 +427,18 @@
             "spindle_rpm": 10000,
             "feed": 1440,
             "plunge_feed": 432
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 2120,
+            "feed": 133,
+            "plunge_feed": 39
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 6360,
+            "feed": 572,
+            "plunge_feed": 171
           }
         ],
         "cutting": {
@@ -390,7 +450,7 @@
     },
     {
       "id": "t-mm-em3a-8",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "8 mm 3F aluminium end mill",
@@ -456,6 +516,18 @@
             "spindle_rpm": 9940,
             "feed": 1908,
             "plunge_feed": 572
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1590,
+            "feed": 133,
+            "plunge_feed": 39
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 4770,
+            "feed": 572,
+            "plunge_feed": 171
           }
         ],
         "cutting": {
@@ -467,7 +539,7 @@
     },
     {
       "id": "t-mm-em3a-10",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "10 mm 3F aluminium end mill",
@@ -533,6 +605,18 @@
             "spindle_rpm": 7950,
             "feed": 1908,
             "plunge_feed": 572
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1270,
+            "feed": 133,
+            "plunge_feed": 39
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3810,
+            "feed": 571,
+            "plunge_feed": 171
           }
         ],
         "cutting": {
@@ -544,7 +628,7 @@
     },
     {
       "id": "t-mm-em3a-12",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "12 mm 3F aluminium end mill",
@@ -610,6 +694,18 @@
             "spindle_rpm": 6630,
             "feed": 1591,
             "plunge_feed": 477
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1060,
+            "feed": 111,
+            "plunge_feed": 33
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3180,
+            "feed": 477,
+            "plunge_feed": 143
           }
         ],
         "cutting": {
@@ -621,7 +717,7 @@
     },
     {
       "id": "t-mm-em3a-16",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "16 mm 3F aluminium end mill",
@@ -687,6 +783,18 @@
             "spindle_rpm": 4970,
             "feed": 1431,
             "plunge_feed": 429
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 790,
+            "feed": 99,
+            "plunge_feed": 29
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 2380,
+            "feed": 428,
+            "plunge_feed": 128
           }
         ],
         "cutting": {
@@ -698,7 +806,7 @@
     },
     {
       "id": "t-mm-em3a-20",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "20 mm 3F aluminium end mill",
@@ -764,6 +872,18 @@
             "spindle_rpm": 3970,
             "feed": 1333,
             "plunge_feed": 399
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 630,
+            "feed": 92,
+            "plunge_feed": 27
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1900,
+            "feed": 399,
+            "plunge_feed": 119
           }
         ],
         "cutting": {
@@ -775,7 +895,7 @@
     },
     {
       "id": "t-mm-em4-2",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "2 mm 4F end mill",
@@ -841,6 +961,18 @@
             "spindle_rpm": 10000,
             "feed": 640,
             "plunge_feed": 192
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 6360,
+            "feed": 178,
+            "plunge_feed": 53
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 10000,
+            "feed": 400,
+            "plunge_feed": 120
           }
         ],
         "cutting": {
@@ -852,7 +984,7 @@
     },
     {
       "id": "t-mm-em4-3",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "3 mm 4F end mill",
@@ -918,6 +1050,18 @@
             "spindle_rpm": 10000,
             "feed": 960,
             "plunge_feed": 288
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 4240,
+            "feed": 178,
+            "plunge_feed": 53
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 10000,
+            "feed": 600,
+            "plunge_feed": 180
           }
         ],
         "cutting": {
@@ -929,7 +1073,7 @@
     },
     {
       "id": "t-mm-em4-4",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "4 mm 4F end mill",
@@ -995,6 +1139,18 @@
             "spindle_rpm": 10000,
             "feed": 1280,
             "plunge_feed": 384
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 3180,
+            "feed": 178,
+            "plunge_feed": 53
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 9540,
+            "feed": 763,
+            "plunge_feed": 228
           }
         ],
         "cutting": {
@@ -1006,7 +1162,7 @@
     },
     {
       "id": "t-mm-em4-5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "5 mm 4F end mill",
@@ -1072,6 +1228,18 @@
             "spindle_rpm": 10000,
             "feed": 1600,
             "plunge_feed": 480
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 2540,
+            "feed": 177,
+            "plunge_feed": 53
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 7630,
+            "feed": 763,
+            "plunge_feed": 228
           }
         ],
         "cutting": {
@@ -1083,7 +1251,7 @@
     },
     {
       "id": "t-mm-em4-6",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "6 mm 4F end mill",
@@ -1149,6 +1317,18 @@
             "spindle_rpm": 10000,
             "feed": 1920,
             "plunge_feed": 576
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 2120,
+            "feed": 178,
+            "plunge_feed": 53
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 6360,
+            "feed": 763,
+            "plunge_feed": 228
           }
         ],
         "cutting": {
@@ -1160,7 +1340,7 @@
     },
     {
       "id": "t-mm-em4-8",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "8 mm 4F end mill",
@@ -1226,6 +1406,18 @@
             "spindle_rpm": 9940,
             "feed": 2544,
             "plunge_feed": 763
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1590,
+            "feed": 178,
+            "plunge_feed": 53
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 4770,
+            "feed": 763,
+            "plunge_feed": 228
           }
         ],
         "cutting": {
@@ -1237,7 +1429,7 @@
     },
     {
       "id": "t-mm-em4-10",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "10 mm 4F end mill",
@@ -1303,6 +1495,18 @@
             "spindle_rpm": 7950,
             "feed": 2544,
             "plunge_feed": 763
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1270,
+            "feed": 177,
+            "plunge_feed": 53
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3810,
+            "feed": 762,
+            "plunge_feed": 228
           }
         ],
         "cutting": {
@@ -1314,7 +1518,7 @@
     },
     {
       "id": "t-mm-em4-12",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "12 mm 4F end mill",
@@ -1380,6 +1584,18 @@
             "spindle_rpm": 6630,
             "feed": 2121,
             "plunge_feed": 636
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1060,
+            "feed": 148,
+            "plunge_feed": 44
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3180,
+            "feed": 636,
+            "plunge_feed": 190
           }
         ],
         "cutting": {
@@ -1391,7 +1607,7 @@
     },
     {
       "id": "t-mm-em4-16",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "16 mm 4F end mill",
@@ -1457,6 +1673,18 @@
             "spindle_rpm": 4970,
             "feed": 1908,
             "plunge_feed": 572
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 790,
+            "feed": 132,
+            "plunge_feed": 39
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 2380,
+            "feed": 571,
+            "plunge_feed": 171
           }
         ],
         "cutting": {
@@ -1468,7 +1696,7 @@
     },
     {
       "id": "t-mm-em4-20",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "20 mm 4F end mill",
@@ -1534,6 +1762,18 @@
             "spindle_rpm": 3970,
             "feed": 1778,
             "plunge_feed": 533
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 630,
+            "feed": 123,
+            "plunge_feed": 36
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1900,
+            "feed": 532,
+            "plunge_feed": 159
           }
         ],
         "cutting": {
@@ -1545,7 +1785,7 @@
     },
     {
       "id": "t-mm-em2m-0p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "0.5 mm 2F micro end mill",
@@ -1611,6 +1851,18 @@
             "spindle_rpm": 10000,
             "feed": 80,
             "plunge_feed": 24
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 10000,
+            "feed": 35,
+            "plunge_feed": 10
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 10000,
+            "feed": 50,
+            "plunge_feed": 15
           }
         ],
         "cutting": {
@@ -1622,7 +1874,7 @@
     },
     {
       "id": "t-mm-em2m-1",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "1 mm 2F micro end mill",
@@ -1688,6 +1940,18 @@
             "spindle_rpm": 10000,
             "feed": 160,
             "plunge_feed": 48
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 10000,
+            "feed": 70,
+            "plunge_feed": 21
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 10000,
+            "feed": 100,
+            "plunge_feed": 30
           }
         ],
         "cutting": {
@@ -1699,7 +1963,7 @@
     },
     {
       "id": "t-mm-em2m-1p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "1.5 mm 2F micro end mill",
@@ -1765,6 +2029,18 @@
             "spindle_rpm": 10000,
             "feed": 240,
             "plunge_feed": 72
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 8480,
+            "feed": 89,
+            "plunge_feed": 26
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 10000,
+            "feed": 150,
+            "plunge_feed": 45
           }
         ],
         "cutting": {
@@ -1776,7 +2052,7 @@
     },
     {
       "id": "t-mm-bull-6-r0p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "6 mm R0.5 4F bull nose",
@@ -1843,6 +2119,18 @@
             "spindle_rpm": 10000,
             "feed": 1920,
             "plunge_feed": 576
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 2120,
+            "feed": 178,
+            "plunge_feed": 53
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 6360,
+            "feed": 763,
+            "plunge_feed": 228
           }
         ],
         "cutting": {
@@ -1854,7 +2142,7 @@
     },
     {
       "id": "t-mm-bull-8-r0p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "8 mm R0.5 4F bull nose",
@@ -1921,6 +2209,18 @@
             "spindle_rpm": 9940,
             "feed": 2544,
             "plunge_feed": 763
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1590,
+            "feed": 178,
+            "plunge_feed": 53
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 4770,
+            "feed": 763,
+            "plunge_feed": 228
           }
         ],
         "cutting": {
@@ -1932,7 +2232,7 @@
     },
     {
       "id": "t-mm-bull-10-r0p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "10 mm R0.5 4F bull nose",
@@ -1999,6 +2299,18 @@
             "spindle_rpm": 7950,
             "feed": 2544,
             "plunge_feed": 763
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1270,
+            "feed": 177,
+            "plunge_feed": 53
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3810,
+            "feed": 762,
+            "plunge_feed": 228
           }
         ],
         "cutting": {
@@ -2010,7 +2322,7 @@
     },
     {
       "id": "t-mm-bull-10-r1",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "10 mm R1 4F bull nose",
@@ -2077,6 +2389,18 @@
             "spindle_rpm": 7950,
             "feed": 2544,
             "plunge_feed": 763
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1270,
+            "feed": 177,
+            "plunge_feed": 53
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3810,
+            "feed": 762,
+            "plunge_feed": 228
           }
         ],
         "cutting": {
@@ -2088,7 +2412,7 @@
     },
     {
       "id": "t-mm-bull-12-r1",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "12 mm R1 4F bull nose",
@@ -2155,6 +2479,18 @@
             "spindle_rpm": 6630,
             "feed": 2121,
             "plunge_feed": 636
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1060,
+            "feed": 148,
+            "plunge_feed": 44
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3180,
+            "feed": 636,
+            "plunge_feed": 190
           }
         ],
         "cutting": {
@@ -2166,7 +2502,7 @@
     },
     {
       "id": "t-mm-bull-16-r1",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "16 mm R1 4F bull nose",
@@ -2233,6 +2569,18 @@
             "spindle_rpm": 4970,
             "feed": 1908,
             "plunge_feed": 572
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 790,
+            "feed": 132,
+            "plunge_feed": 39
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 2380,
+            "feed": 571,
+            "plunge_feed": 171
           }
         ],
         "cutting": {
@@ -2244,7 +2592,7 @@
     },
     {
       "id": "t-mm-ball-1",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "1 mm 2F ball end mill",
@@ -2310,6 +2658,18 @@
             "spindle_rpm": 10000,
             "feed": 160,
             "plunge_feed": 48
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 10000,
+            "feed": 70,
+            "plunge_feed": 21
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 10000,
+            "feed": 100,
+            "plunge_feed": 30
           }
         ],
         "cutting": {
@@ -2321,7 +2681,7 @@
     },
     {
       "id": "t-mm-ball-2",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "2 mm 2F ball end mill",
@@ -2387,6 +2747,18 @@
             "spindle_rpm": 10000,
             "feed": 320,
             "plunge_feed": 96
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 6360,
+            "feed": 89,
+            "plunge_feed": 26
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 10000,
+            "feed": 200,
+            "plunge_feed": 60
           }
         ],
         "cutting": {
@@ -2398,7 +2770,7 @@
     },
     {
       "id": "t-mm-ball-3",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "3 mm 2F ball end mill",
@@ -2464,6 +2836,18 @@
             "spindle_rpm": 10000,
             "feed": 480,
             "plunge_feed": 144
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 4240,
+            "feed": 89,
+            "plunge_feed": 26
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 10000,
+            "feed": 300,
+            "plunge_feed": 90
           }
         ],
         "cutting": {
@@ -2475,7 +2859,7 @@
     },
     {
       "id": "t-mm-ball-4",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "4 mm 2F ball end mill",
@@ -2541,6 +2925,18 @@
             "spindle_rpm": 10000,
             "feed": 640,
             "plunge_feed": 192
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 3180,
+            "feed": 89,
+            "plunge_feed": 26
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 9540,
+            "feed": 381,
+            "plunge_feed": 114
           }
         ],
         "cutting": {
@@ -2552,7 +2948,7 @@
     },
     {
       "id": "t-mm-ball-6",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "6 mm 2F ball end mill",
@@ -2618,6 +3014,18 @@
             "spindle_rpm": 10000,
             "feed": 960,
             "plunge_feed": 288
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 2120,
+            "feed": 89,
+            "plunge_feed": 26
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 6360,
+            "feed": 381,
+            "plunge_feed": 114
           }
         ],
         "cutting": {
@@ -2629,7 +3037,7 @@
     },
     {
       "id": "t-mm-ball-8",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "8 mm 2F ball end mill",
@@ -2695,6 +3103,18 @@
             "spindle_rpm": 9940,
             "feed": 1272,
             "plunge_feed": 381
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1590,
+            "feed": 89,
+            "plunge_feed": 26
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 4770,
+            "feed": 381,
+            "plunge_feed": 114
           }
         ],
         "cutting": {
@@ -2706,7 +3126,7 @@
     },
     {
       "id": "t-mm-ball-10",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "10 mm 2F ball end mill",
@@ -2772,6 +3192,18 @@
             "spindle_rpm": 7950,
             "feed": 1272,
             "plunge_feed": 381
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1270,
+            "feed": 88,
+            "plunge_feed": 26
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3810,
+            "feed": 381,
+            "plunge_feed": 114
           }
         ],
         "cutting": {
@@ -2783,7 +3215,7 @@
     },
     {
       "id": "t-mm-ball-12",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "12 mm 2F ball end mill",
@@ -2849,6 +3281,18 @@
             "spindle_rpm": 6630,
             "feed": 1060,
             "plunge_feed": 318
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1060,
+            "feed": 74,
+            "plunge_feed": 22
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3180,
+            "feed": 318,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -2860,7 +3304,7 @@
     },
     {
       "id": "t-mm-spot-6",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "6 mm 90° spot drill",
@@ -2927,6 +3371,18 @@
             "spindle_rpm": 9280,
             "feed": 696,
             "plunge_feed": 696
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1480,
+            "feed": 35,
+            "plunge_feed": 35
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 4450,
+            "feed": 267,
+            "plunge_feed": 267
           }
         ],
         "cutting": {
@@ -2938,7 +3394,7 @@
     },
     {
       "id": "t-mm-spot-8",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "8 mm 90° spot drill",
@@ -3005,6 +3461,18 @@
             "spindle_rpm": 6960,
             "feed": 696,
             "plunge_feed": 696
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1110,
+            "feed": 35,
+            "plunge_feed": 35
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3340,
+            "feed": 267,
+            "plunge_feed": 267
           }
         ],
         "cutting": {
@@ -3016,7 +3484,7 @@
     },
     {
       "id": "t-mm-spot-10",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "10 mm 90° spot drill",
@@ -3083,6 +3551,18 @@
             "spindle_rpm": 5570,
             "feed": 696,
             "plunge_feed": 696
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 890,
+            "feed": 35,
+            "plunge_feed": 35
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 2670,
+            "feed": 267,
+            "plunge_feed": 267
           }
         ],
         "cutting": {
@@ -3094,7 +3574,7 @@
     },
     {
       "id": "t-mm-spot-12",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "12 mm 90° spot drill",
@@ -3161,6 +3641,18 @@
             "spindle_rpm": 4640,
             "feed": 696,
             "plunge_feed": 696
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 740,
+            "feed": 35,
+            "plunge_feed": 35
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 2220,
+            "feed": 266,
+            "plunge_feed": 266
           }
         ],
         "cutting": {
@@ -3172,7 +3664,7 @@
     },
     {
       "id": "t-mm-tap-sp-M3",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M3x0.5 spiral point tap",
@@ -3240,6 +3732,18 @@
             "spindle_rpm": 1590,
             "feed": 795,
             "plunge_feed": 795
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 310,
+            "feed": 155,
+            "plunge_feed": 155
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 840,
+            "feed": 420,
+            "plunge_feed": 420
           }
         ],
         "cutting": {
@@ -3251,7 +3755,7 @@
     },
     {
       "id": "t-mm-tap-sp-M4",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M4x0.7 spiral point tap",
@@ -3319,6 +3823,18 @@
             "spindle_rpm": 1190,
             "feed": 833,
             "plunge_feed": 833
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 230,
+            "feed": 161,
+            "plunge_feed": 161
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 630,
+            "feed": 441,
+            "plunge_feed": 441
           }
         ],
         "cutting": {
@@ -3330,7 +3846,7 @@
     },
     {
       "id": "t-mm-tap-sp-M5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M5x0.8 spiral point tap",
@@ -3398,6 +3914,18 @@
             "spindle_rpm": 950,
             "feed": 760,
             "plunge_feed": 760
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 190,
+            "feed": 152,
+            "plunge_feed": 152
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 500,
+            "feed": 400,
+            "plunge_feed": 400
           }
         ],
         "cutting": {
@@ -3409,7 +3937,7 @@
     },
     {
       "id": "t-mm-tap-sp-M6",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M6x1.0 spiral point tap",
@@ -3477,6 +4005,18 @@
             "spindle_rpm": 790,
             "feed": 790,
             "plunge_feed": 790
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 150,
+            "feed": 150,
+            "plunge_feed": 150
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 420,
+            "feed": 420,
+            "plunge_feed": 420
           }
         ],
         "cutting": {
@@ -3488,7 +4028,7 @@
     },
     {
       "id": "t-mm-tap-sp-M8",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M8x1.25 spiral point tap",
@@ -3556,6 +4096,18 @@
             "spindle_rpm": 590,
             "feed": 738,
             "plunge_feed": 738
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 110,
+            "feed": 138,
+            "plunge_feed": 138
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 310,
+            "feed": 388,
+            "plunge_feed": 388
           }
         ],
         "cutting": {
@@ -3567,7 +4119,7 @@
     },
     {
       "id": "t-mm-tap-sp-M10",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M10x1.5 spiral point tap",
@@ -3635,6 +4187,18 @@
             "spindle_rpm": 470,
             "feed": 705,
             "plunge_feed": 705
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 90,
+            "feed": 135,
+            "plunge_feed": 135
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 250,
+            "feed": 375,
+            "plunge_feed": 375
           }
         ],
         "cutting": {
@@ -3646,7 +4210,7 @@
     },
     {
       "id": "t-mm-tap-sp-M12",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M12x1.75 spiral point tap",
@@ -3714,6 +4278,18 @@
             "spindle_rpm": 390,
             "feed": 682,
             "plunge_feed": 682
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 70,
+            "feed": 122,
+            "plunge_feed": 122
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 210,
+            "feed": 368,
+            "plunge_feed": 368
           }
         ],
         "cutting": {
@@ -3725,7 +4301,7 @@
     },
     {
       "id": "t-mm-tap-sf-M3",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M3x0.5 spiral flute tap",
@@ -3793,6 +4369,18 @@
             "spindle_rpm": 1590,
             "feed": 795,
             "plunge_feed": 795
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 310,
+            "feed": 155,
+            "plunge_feed": 155
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 840,
+            "feed": 420,
+            "plunge_feed": 420
           }
         ],
         "cutting": {
@@ -3804,7 +4392,7 @@
     },
     {
       "id": "t-mm-tap-sf-M4",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M4x0.7 spiral flute tap",
@@ -3872,6 +4460,18 @@
             "spindle_rpm": 1190,
             "feed": 833,
             "plunge_feed": 833
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 230,
+            "feed": 161,
+            "plunge_feed": 161
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 630,
+            "feed": 441,
+            "plunge_feed": 441
           }
         ],
         "cutting": {
@@ -3883,7 +4483,7 @@
     },
     {
       "id": "t-mm-tap-sf-M5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M5x0.8 spiral flute tap",
@@ -3951,6 +4551,18 @@
             "spindle_rpm": 950,
             "feed": 760,
             "plunge_feed": 760
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 190,
+            "feed": 152,
+            "plunge_feed": 152
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 500,
+            "feed": 400,
+            "plunge_feed": 400
           }
         ],
         "cutting": {
@@ -3962,7 +4574,7 @@
     },
     {
       "id": "t-mm-tap-sf-M6",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M6x1.0 spiral flute tap",
@@ -4030,6 +4642,18 @@
             "spindle_rpm": 790,
             "feed": 790,
             "plunge_feed": 790
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 150,
+            "feed": 150,
+            "plunge_feed": 150
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 420,
+            "feed": 420,
+            "plunge_feed": 420
           }
         ],
         "cutting": {
@@ -4041,7 +4665,7 @@
     },
     {
       "id": "t-mm-tap-sf-M8",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M8x1.25 spiral flute tap",
@@ -4109,6 +4733,18 @@
             "spindle_rpm": 590,
             "feed": 738,
             "plunge_feed": 738
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 110,
+            "feed": 138,
+            "plunge_feed": 138
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 310,
+            "feed": 388,
+            "plunge_feed": 388
           }
         ],
         "cutting": {
@@ -4120,7 +4756,7 @@
     },
     {
       "id": "t-mm-tap-sf-M10",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M10x1.5 spiral flute tap",
@@ -4188,6 +4824,18 @@
             "spindle_rpm": 470,
             "feed": 705,
             "plunge_feed": 705
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 90,
+            "feed": 135,
+            "plunge_feed": 135
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 250,
+            "feed": 375,
+            "plunge_feed": 375
           }
         ],
         "cutting": {
@@ -4199,7 +4847,7 @@
     },
     {
       "id": "t-mm-tap-sf-M12",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M12x1.75 spiral flute tap",
@@ -4267,6 +4915,18 @@
             "spindle_rpm": 390,
             "feed": 682,
             "plunge_feed": 682
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 70,
+            "feed": 122,
+            "plunge_feed": 122
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 210,
+            "feed": 368,
+            "plunge_feed": 368
           }
         ],
         "cutting": {
@@ -4278,7 +4938,7 @@
     },
     {
       "id": "t-mm-tap-fm-M3",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M3x0.5 forming tap",
@@ -4346,6 +5006,18 @@
             "spindle_rpm": 1590,
             "feed": 795,
             "plunge_feed": 795
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 310,
+            "feed": 155,
+            "plunge_feed": 155
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 840,
+            "feed": 420,
+            "plunge_feed": 420
           }
         ],
         "cutting": {
@@ -4357,7 +5029,7 @@
     },
     {
       "id": "t-mm-tap-fm-M4",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M4x0.7 forming tap",
@@ -4425,6 +5097,18 @@
             "spindle_rpm": 1190,
             "feed": 833,
             "plunge_feed": 833
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 230,
+            "feed": 161,
+            "plunge_feed": 161
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 630,
+            "feed": 441,
+            "plunge_feed": 441
           }
         ],
         "cutting": {
@@ -4436,7 +5120,7 @@
     },
     {
       "id": "t-mm-tap-fm-M5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M5x0.8 forming tap",
@@ -4504,6 +5188,18 @@
             "spindle_rpm": 950,
             "feed": 760,
             "plunge_feed": 760
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 190,
+            "feed": 152,
+            "plunge_feed": 152
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 500,
+            "feed": 400,
+            "plunge_feed": 400
           }
         ],
         "cutting": {
@@ -4515,7 +5211,7 @@
     },
     {
       "id": "t-mm-tap-fm-M6",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M6x1.0 forming tap",
@@ -4583,6 +5279,18 @@
             "spindle_rpm": 790,
             "feed": 790,
             "plunge_feed": 790
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 150,
+            "feed": 150,
+            "plunge_feed": 150
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 420,
+            "feed": 420,
+            "plunge_feed": 420
           }
         ],
         "cutting": {
@@ -4594,7 +5302,7 @@
     },
     {
       "id": "t-mm-tap-fm-M8",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "M8x1.25 forming tap",
@@ -4662,6 +5370,18 @@
             "spindle_rpm": 590,
             "feed": 738,
             "plunge_feed": 738
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 110,
+            "feed": 138,
+            "plunge_feed": 138
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 310,
+            "feed": 388,
+            "plunge_feed": 388
           }
         ],
         "cutting": {
@@ -4673,7 +5393,7 @@
     },
     {
       "id": "t-mm-ream-3",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "3 mm H7 reamer",
@@ -4739,6 +5459,18 @@
             "spindle_rpm": 9280,
             "feed": 1740,
             "plunge_feed": 1740
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1480,
+            "feed": 88,
+            "plunge_feed": 88
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 4450,
+            "feed": 667,
+            "plunge_feed": 667
           }
         ],
         "cutting": {
@@ -4750,7 +5482,7 @@
     },
     {
       "id": "t-mm-ream-4",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "4 mm H7 reamer",
@@ -4816,6 +5548,18 @@
             "spindle_rpm": 6960,
             "feed": 1740,
             "plunge_feed": 1740
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1110,
+            "feed": 88,
+            "plunge_feed": 88
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3340,
+            "feed": 668,
+            "plunge_feed": 668
           }
         ],
         "cutting": {
@@ -4827,7 +5571,7 @@
     },
     {
       "id": "t-mm-ream-5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "5 mm H7 reamer",
@@ -4893,6 +5637,18 @@
             "spindle_rpm": 5570,
             "feed": 1740,
             "plunge_feed": 1740
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 890,
+            "feed": 89,
+            "plunge_feed": 89
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 2670,
+            "feed": 667,
+            "plunge_feed": 667
           }
         ],
         "cutting": {
@@ -4904,7 +5660,7 @@
     },
     {
       "id": "t-mm-ream-6",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "6 mm H7 reamer",
@@ -4970,6 +5726,18 @@
             "spindle_rpm": 4640,
             "feed": 1740,
             "plunge_feed": 1740
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 740,
+            "feed": 88,
+            "plunge_feed": 88
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 2220,
+            "feed": 666,
+            "plunge_feed": 666
           }
         ],
         "cutting": {
@@ -4981,7 +5749,7 @@
     },
     {
       "id": "t-mm-ream-8",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "8 mm H7 reamer",
@@ -5047,6 +5815,18 @@
             "spindle_rpm": 3480,
             "feed": 1740,
             "plunge_feed": 1740
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 550,
+            "feed": 88,
+            "plunge_feed": 88
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1670,
+            "feed": 668,
+            "plunge_feed": 668
           }
         ],
         "cutting": {
@@ -5058,7 +5838,7 @@
     },
     {
       "id": "t-mm-ream-10",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "10 mm H7 reamer",
@@ -5124,6 +5904,18 @@
             "spindle_rpm": 2780,
             "feed": 1737,
             "plunge_feed": 1737
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 440,
+            "feed": 88,
+            "plunge_feed": 88
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1330,
+            "feed": 665,
+            "plunge_feed": 665
           }
         ],
         "cutting": {
@@ -5135,7 +5927,7 @@
     },
     {
       "id": "t-mm-ream-12",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "12 mm H7 reamer",
@@ -5201,6 +5993,18 @@
             "spindle_rpm": 2320,
             "feed": 1740,
             "plunge_feed": 1740
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 370,
+            "feed": 88,
+            "plunge_feed": 88
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1110,
+            "feed": 666,
+            "plunge_feed": 666
           }
         ],
         "cutting": {
@@ -5212,7 +6016,7 @@
     },
     {
       "id": "t-mm-csk-6p3",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "6.3 mm 90° countersink",
@@ -5280,6 +6084,18 @@
             "spindle_rpm": 7570,
             "feed": 300,
             "plunge_feed": 90
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 400,
+            "feed": 6,
+            "plunge_feed": 1
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1010,
+            "feed": 26,
+            "plunge_feed": 7
           }
         ],
         "cutting": {
@@ -5291,7 +6107,7 @@
     },
     {
       "id": "t-mm-csk-10p4",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "10.4 mm 90° countersink",
@@ -5359,6 +6175,18 @@
             "spindle_rpm": 4590,
             "feed": 289,
             "plunge_feed": 86
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 240,
+            "feed": 6,
+            "plunge_feed": 1
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 610,
+            "feed": 25,
+            "plunge_feed": 7
           }
         ],
         "cutting": {
@@ -5370,7 +6198,7 @@
     },
     {
       "id": "t-mm-csk-16p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "16.5 mm 90° countersink",
@@ -5438,6 +6266,18 @@
             "spindle_rpm": 2890,
             "feed": 223,
             "plunge_feed": 66
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 150,
+            "feed": 4,
+            "plunge_feed": 1
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 380,
+            "feed": 19,
+            "plunge_feed": 5
           }
         ],
         "cutting": {
@@ -5449,7 +6289,7 @@
     },
     {
       "id": "t-mm-csk-20p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "20.5 mm 90° countersink",
@@ -5517,6 +6357,18 @@
             "spindle_rpm": 2320,
             "feed": 206,
             "plunge_feed": 61
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 120,
+            "feed": 4,
+            "plunge_feed": 1
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 310,
+            "feed": 18,
+            "plunge_feed": 5
           }
         ],
         "cutting": {
@@ -5765,7 +6617,7 @@
     },
     {
       "id": "t-mm-cham-6",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "6 mm 90° chamfer mill",
@@ -5833,6 +6685,18 @@
             "spindle_rpm": 10000,
             "feed": 504,
             "plunge_feed": 151
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 2120,
+            "feed": 46,
+            "plunge_feed": 13
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 6360,
+            "feed": 200,
+            "plunge_feed": 60
           }
         ],
         "cutting": {
@@ -5844,7 +6708,7 @@
     },
     {
       "id": "t-mm-cham-10",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "10 mm 90° chamfer mill",
@@ -5912,6 +6776,18 @@
             "spindle_rpm": 7950,
             "feed": 667,
             "plunge_feed": 200
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1270,
+            "feed": 46,
+            "plunge_feed": 13
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3810,
+            "feed": 200,
+            "plunge_feed": 60
           }
         ],
         "cutting": {
@@ -5923,7 +6799,7 @@
     },
     {
       "id": "t-mm-cham-12",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "12 mm 90° chamfer mill",
@@ -5991,6 +6867,18 @@
             "spindle_rpm": 6630,
             "feed": 556,
             "plunge_feed": 166
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1060,
+            "feed": 38,
+            "plunge_feed": 11
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3180,
+            "feed": 166,
+            "plunge_feed": 49
           }
         ],
         "cutting": {
@@ -6002,7 +6890,7 @@
     },
     {
       "id": "t-mm-face-50",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "50 mm 45° face mill",
@@ -6068,6 +6956,18 @@
             "spindle_rpm": 1590,
             "feed": 1081,
             "plunge_feed": 324
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 250,
+            "feed": 74,
+            "plunge_feed": 22
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 760,
+            "feed": 323,
+            "plunge_feed": 96
           }
         ],
         "cutting": {
@@ -6079,7 +6979,7 @@
     },
     {
       "id": "t-mm-face-63",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "63 mm 45° face mill",
@@ -6145,6 +7045,18 @@
             "spindle_rpm": 1260,
             "feed": 1028,
             "plunge_feed": 308
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 200,
+            "feed": 71,
+            "plunge_feed": 21
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 600,
+            "feed": 306,
+            "plunge_feed": 91
           }
         ],
         "cutting": {
@@ -6156,7 +7068,7 @@
     },
     {
       "id": "t-mm-shoulder-16",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "16 mm 90° shoulder mill",
@@ -6222,6 +7134,18 @@
             "spindle_rpm": 4970,
             "feed": 954,
             "plunge_feed": 286
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 790,
+            "feed": 66,
+            "plunge_feed": 19
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 2380,
+            "feed": 285,
+            "plunge_feed": 85
           }
         ],
         "cutting": {
@@ -6233,7 +7157,7 @@
     },
     {
       "id": "t-mm-shoulder-25",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "25 mm 90° shoulder mill",
@@ -6299,6 +7223,18 @@
             "spindle_rpm": 3180,
             "feed": 1163,
             "plunge_feed": 348
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 500,
+            "feed": 80,
+            "plunge_feed": 24
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1520,
+            "feed": 347,
+            "plunge_feed": 104
           }
         ],
         "cutting": {
@@ -6376,7 +7312,7 @@
     },
     {
       "id": "t-mm-engr-60",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "60° engraver 0.2 tip",
@@ -6444,6 +7380,18 @@
             "spindle_rpm": 10000,
             "feed": 168,
             "plunge_feed": 50
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 2120,
+            "feed": 15,
+            "plunge_feed": 4
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 6360,
+            "feed": 66,
+            "plunge_feed": 19
           }
         ],
         "cutting": {
@@ -6455,7 +7403,7 @@
     },
     {
       "id": "t-mm-engr-90",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "90° engraver 0.2 tip",
@@ -6523,6 +7471,18 @@
             "spindle_rpm": 10000,
             "feed": 168,
             "plunge_feed": 50
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 2120,
+            "feed": 15,
+            "plunge_feed": 4
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 6360,
+            "feed": 66,
+            "plunge_feed": 19
           }
         ],
         "cutting": {

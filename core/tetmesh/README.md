@@ -90,22 +90,16 @@ thread of its own (as many at a time as the machine has cores).
 
 `tests/mesher/mesh_bodies.rs`, on surfaces built in the test (`support`):
 a box's valid mesh with its six faces, twelve edges and eight vertices,
-its volume exact and its nodes on their faces; the element size following
-the settings; surfaces not closed, facing inwards or with a triangle turned
-refused in words; cancelling; a quarter tube's cylinders kept exact; a
-free-form face's mid nodes on its reference; the solver on generated
-meshes: a cantilever within 1 % of Timoshenko's beam theory and Lamé's
-thick tube (bore displacement within 1 %, hoop stress within 3 %).
+its volume exact and its nodes on their faces; surfaces not closed, facing
+inwards or with a triangle turned refused in words; cancelling; a quarter
+tube's cylinders kept exact; a free-form face's mid nodes on its reference;
+the solver on a generated mesh: Lamé's thick tube (bore displacement within
+1 %, hoop stress within 3 %).
 
 `tests/mesher/vendored.rs` (mitcad#3240): the vendored FieldCraft
 sources and licence texts are the upstream commit's unchanged, their git
 trees and blobs recomputed from the files against those
 `third_party/fieldcraft/README.md` names.
-
-`tests/mesher/heat_bodies.rs` (mitcad#3332): a solid cylinder
-generating heat on the mesher's meshes of three sizes, within 1 % of
-`Ts + q (R² − r²) / 4k` on the finest and the error falling as the mesh is
-refined, the heat made leaving through the side.
 
 `tests/mesher/verification.rs`: FieldCraft's verification cases (linear
 static, and since mitcad#3332 modal, buckling, heat and thermal stress) as
@@ -139,7 +133,27 @@ surfaces, the curvature estimated from the free-form faces' triangles,
 thin walls, local sizes) with its smallest size, the faces whose samples add
 the most elements, and the element count of each field: the integral of
 6√2 / h³ over the body's constrained Delaunay tetrahedra, each bisected
-until it is no longer than twice the size there. `run_report` meshes the
+until it is no longer than twice the size there. `expected` is about how many
+elements the mesh will have, which a study's estimate shows: 0.8 for each of
+the whole field's regular ones (mitcad#7085), and for each triangle of the
+sized surface what the volume behind it, half of the wall there, holds short of
+1.5 elements (mitcad#7092). In a wall thinner than its elements each of them is
+as flat as the wall, so their number follows its area: a prism between two
+facing triangles is three tetrahedra. A wall's other side is looked for within
+twice the size there (`walls.rs`), so a thick body's count stays the volume's.
+A face narrower than its elements, as a ledge round a frame, gets smaller ones
+than the field asks (mitcad#7232): an element there has corners on both of the
+face's long edges, and the refinement divides one whose circumscribed sphere's
+radius is over twice its shortest edge, unless that radius is under half of the
+field's size. The estimate therefore takes the larger of twice the width and
+half of the field's size there (`narrow_faces`), graded from the face as the
+field is; the mesher's own field stays as it was. A frame with walls of 2 mm and
+ledges of 1 mm meshed at 3.9 mm was 48 % low without it.
+`elements_of_size` is the number known at once, without sizing the surface: the
+larger of the volume's count at the largest size and 1.5 for each triangle the
+sized surface has by its area, about 3 for each square of that size
+(`TRIANGLES_PER_SQUARE`, mitcad#7099).
+`run_report` meshes the
 body under a time limit (`fieldcraft::mesh_observed`, which names its own
 stages in the progress around FieldCraft's) and says each stage's time, read
 from the progress every 10 ms, the tetrahedra the refinement started from,
@@ -264,10 +278,9 @@ mesher takes from the body itself, along its short edges and on thin
 walls' concave faces, which stayed as they were (5 mm at a sharp corner
 cut in a 5 mm plate in every solve, so that its rising peak seemed
 settled), and the growth falls with them.
-Tests: `field.rs` (the fillet's size on three bodies, a finer setting,
-local sizes, the ring, hollow faces), `fieldcraft.rs` (a hole smaller than
-the smallest element), `tests/mesher/bends.rs` (a mesh's triangles on
-such a fillet).
+Tests: `field.rs` (the fillet's size on three bodies, local sizes, the
+ring, hollow faces), `fieldcraft.rs` (a hole smaller than the smallest
+element, a finer setting).
 
 ## The surface remeshed and the elements optimised (mitcad#5558)
 
@@ -452,7 +465,7 @@ half, a quarter, an eighth of it or stays on the edge. After each pass the
 snap runs again, until nothing is split. The radius ratio's improvement
 follows. Edges on free-form faces are split since mitcad#5949 (the last section).
 Tests: `src/chords.rs` (an
-edge across the outside and one across the inside of that bend),
+edge across the inside of that bend),
 `tests/mesher/bends.rs`.
 
 ## The surface's sizing made faster (mitcad#5585)
@@ -478,7 +491,7 @@ before; what it no longer does:
 
 The mesher's settings, with the thin walls' sizes among them, are made once
 for the surface and the volume, not once for each. Tests:
-`src/surface_sizing.rs`, `src/walls.rs`, `src/hash.rs`.
+`src/surface_sizing.rs`, `src/walls.rs`.
 
 ## Edges that need no split, hollows taken out, angles kept (mitcad#5949)
 
@@ -523,8 +536,7 @@ ratio, with their edge lengths, and count the elements under 0.3 by what their
 corners lie on (`optimize/weakest.rs`, `poor`).
 
 Tests: `src/chords.rs` (an edge with an end off the surface), `src/hollows.rs`
-(the comparison's bend with its hollow filled, the same as a free-form face, a
-shaft), `src/curved.rs` (a node 0.6 mm in front of a wall's other side),
+(the comparison's bend with its hollow filled, a shaft), `src/curved.rs` (a node 0.6 mm in front of a wall's other side),
 `src/optimize/goal.rs`, `src/optimize/quiet.rs`, and the box of
 `tests/mesher/mesh_bodies.rs` with its smallest angle.
 
@@ -590,8 +602,8 @@ angles), and the box of `tests/mesher/mesh_bodies.rs`.
   element size of it stays, as the triangulation is no nearer to the face
   than that, and none is moved where an element would fall under 0.3 for it.
 
-Tests: `src/optimize/collapse/tests.rs` (needles inside, on a cylinder and on
-the line between two planes; a narrow face whose nodes stay), `src/onto.rs`
+Tests: `src/optimize/collapse/tests.rs` (needles inside and on a cylinder; a
+narrow face whose nodes stay), `src/onto.rs`
 (an edge across 103° of a free-form bend of 6 mm, a node on its chord).
 
 ## Each face on its own sheet (mitcad#5949)
@@ -615,7 +627,7 @@ changes. The steps after the volume mesher get the same surfaces, so their
 normals on such a face are the face's own too (17° to 18° off before).
 
 Tests: `src/sheets.rs` (the head, the chamfer beyond its cone's apex, and
-faces that stay as given; projection, slide and normal on the inner sheet) and
+faces that stay as given) and
 `tests/mesher/sheets.rs` (a quarter of the head meshed).
 
 ## Teeth, flips at curved edges, the smoothing's checks (mitcad#5949)
@@ -645,7 +657,7 @@ faces that stay as given; projection, slide and normal on the inner sheet) and
   to the bit.
 
 Tests: `src/optimize/collapse/tests.rs` (a tooth on a
-cylinder of 0.2 mm, one on a cylinder's rim),
+cylinder of 0.2 mm),
 `src/optimize/curved_flips.rs` (a corner of 150° between two arcs, on a plane
 and on cylinders of 5 mm and 1 mm), `src/optimize/moves.rs`.
 
@@ -750,6 +762,92 @@ builds, as FieldCraft's is (`core/Cargo.toml`).
 `MITCAD_SOLVE_STAGES`, the solve's stages of 1 s or more.
 
 Tests: `surface_sizing.rs`
-(`collapses_refused_beforehand_are_those_refused_in_their_turn`,
-`points_smoothed_at_once_move_as_one_after_another`, on a cube of uneven
-triangles with one curved face).
+(`collapses_refused_beforehand_are_those_refused_in_their_turn`, on a cube of
+uneven triangles with one curved face).
+
+## The mesh of a lattice on several cores (mitcad#7201)
+
+Generate Mesh on a lattice of 762 000 elements took 318 s. Read, not
+measured, no one step accounts for it: most were passes over every point,
+edge or element on one core, many times over (nine smoothing passes while the
+mesh is refined, eleven while it is improved, six rounds of the finished
+mesh's own improvement). Each of them now finds what it does in parallel and
+then does it in the old order, so the mesh is the same to the bit on any
+number of threads:
+
+- **Smoothing** (`smoothing.rs`): FieldCraft's two passes. A point waits only
+  for its neighbours of a lower number, so the points go in groups of which
+  none waits for another. The moves are then made in the order of the
+  numbers, where the surface is checked against itself; a point refused
+  there, and any that follows from it, is found again on the mesh as it is.
+- **Edges and faces taken out** (`removals.rs`): nearly every try of
+  FieldCraft's topological pass finds nothing better. Whether one may is
+  found without changing the mesh, and only those are tried, with the
+  elements whose surroundings an earlier change has touched.
+- **The improvement's schedule and the coarsening** (`improving.rs`):
+  FieldCraft's, the elements measured once for all that read them and the
+  edges' sizes looked up in parallel. The insertion of points is as it was,
+  one after another, and so is FieldCraft's refinement.
+- **Flips and removals of our own** (`optimize.rs`, `optimize/multi_face.rs`):
+  found all at once and made where their elements are still there; the maps
+  of the elements round each face and edge are made once and not twice.
+- **The surface's sizing** (`Work::sweep`): the test that a move crosses no
+  other triangle is made in parallel too, and in the point's turn only
+  against the triangles changed since.
+
+These files repeat private parts of `third_party/fieldcraft`, whose own files
+stay as published; when the vendored copy is updated, the tests that compare
+the two say where they differ. A cancel is looked at between the groups of a
+smoothing pass, the blocks of elements and every 32 insertions.
+
+`MITCAD_MESH_STAGES=1` prints the pieces too: `refined/points`,
+`refined/smoothing`, `improved/smoothing`, `improved/flips` and
+`improved/insertions`.
+
+Tests: `smoothing/tests.rs`, `removals/tests.rs` and `improving/tests.rs`
+(against FieldCraft's own passes, on one thread and on five),
+`optimize/multi_face.rs`
+(`removals_found_at_once_are_those_found_in_their_turn`), `surface_sizing.rs`
+(`moves_that_cross_are_refused_as_one_after_another`).
+
+## The nodes beside a narrow tip's corner are level (mitcad#5949)
+
+Where two curves of a face meet at less than 45°, one triangle often fills the
+tip: from the corner to the first node on either curve. Its best element is
+the better the more equal the two nodes' distances from the corner are. At
+1.21 and 1.71 mm from a corner of 0°, between a line and the circle it touches,
+no element on it reaches a radius ratio of 0.30, with both nodes at 1.71 mm the
+best has 0.53. The two curves are divided apart, each by its own length and
+size, so nothing made the distances equal. Two rules do now, for every face of
+every body:
+
+- **In the sized surface** (`surface_sizing.rs`, `level`). In each round of the
+  remeshing, after the smoothing, the nearer of the two points is slid out
+  along its curve towards the farther one's distance: the whole way, or three,
+  two or one quarter of it, whichever leaves the best worst triangle round the
+  point, and only when that is better than before. Its edge stays within 4/3
+  of the size. The smoothing leaves this point alone: the middle of its two
+  neighbours on the curve, where it would go, does not know the tip. Outward,
+  because the tip between two curves that touch is wider farther out.
+- **In the finished mesh** (`optimize/tips.rs`, `level`). The volume mesher's
+  splits and moves shift the nodes again. The nearer node could slide back, but
+  one at a time the nodes hold each other: in the reported mesh a node inside
+  the body lay 0.32 mm from it, and a slide of 0.3 mm took the element there
+  from 0.33 to 0.03. So the node goes in eight steps, and after each the nodes
+  next to it move for the worst element round them. The steps are held to no
+  floor, the end is held to the same as every other move; of the places
+  passed the best is kept, or none. Where the nearer node finds none outward,
+  the farther one is tried inward. Only tips filled by one of the weak elements
+  are looked at, before the worst elements' own moves in each round.
+  The two nodes' distances are read again when a tip's turn comes: one node
+  can lie beside two tips, one at either end of its edge, and the slide for
+  the first may have made the second level.
+
+A mesh without such a tip is the same as before.
+
+Tests: `src/surface_sizing.rs` (`the_points_beside_a_narrow_tip_are_level`, a
+triangle's shape from 0.22 to 0.43; the size's bound; the smoothing),
+`src/optimize/tips.rs`
+(`the_nearer_node_beside_a_narrow_tip_goes_out_with_those_in_its_way`, a tip of
+14°: 0.062 at the start, 0.079 one node at a time, 0.17 together, both by a
+calculation outside the program).

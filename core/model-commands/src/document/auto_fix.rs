@@ -23,6 +23,10 @@
 //!   and the warning stays with the reason. A reference that is gone or is
 //!   ambiguous (the feature fails) cannot be fixed: it is reported with
 //!   what to do ("pick it again").
+//! - A name of a coil's face that may have been saved for another
+//!   (mitcad#7056): what the computation used is kept, and the feature is
+//!   taken off the coil's list of unsure names
+//!   ([`crate::features::FeatureDef::Coil`]'s `unsure_names`).
 //! - The whole Auto Fix is one undo step, `Auto Fix <feature>`, `Auto Fix
 //!   <group>` for a timeline group's features, or `Auto Fix <n> Features`.
 //! - A thread whose face does not fit it (mitcad#1632) has that face fitted
@@ -40,9 +44,11 @@ use serde_json::Value;
 use super::thread_fit::{AutoFixFit, NoFit, SharedChoice, misses_in, plan_fit};
 use super::{DocState, Document, ModelError};
 use crate::def_json::{edit_def, walk_references};
+use crate::features::coil::is_unsure_name;
 use crate::features::{FeatureDef, FeatureEntry};
 use crate::ids::FeatureUid;
 use crate::kernel::Kernel;
+use crate::notice::{AMBIGUOUS_AFTER, FoundAfter, found_after};
 use crate::recompute::{FeatureResult, FeatureStatus, Recomputed};
 use crate::topo::{RegionKey, TopoName};
 
@@ -53,7 +59,8 @@ use crate::topo::{RegionKey, TopoName};
 #[allow(clippy::large_enum_variant)]
 pub enum Repair {
     /// A face, edge or vertex found under another name (mitcad#272):
-    /// `edge E{…} found as E{…} after a change in Sketch1`.
+    /// `edge E{…} found as E{…} after a change in Sketch1`, or for another
+    /// reason (`notice::found_after`, mitcad#7261).
     Name { stored: TopoName, found: TopoName },
     /// A region of the sketch named `sketch` found as other regions, the
     /// main one first (mitcad#407): `region r{…} found as r{…} + r{…} after
@@ -66,18 +73,20 @@ pub enum Repair {
 }
 
 const FOUND_AS: &str = " found as ";
-const AFTER: &str = " after a change in ";
 
 impl Repair {
     /// The repair a warning names; None for any other warning. A prefix
     /// before the reference (`section 2: `) is allowed.
     pub fn parse(warning: &str) -> Option<Self> {
         let (head, rest) = warning.split_once(FOUND_AS)?;
-        let (found, sketch) = rest.split_once(AFTER)?;
+        let (found, after) = found_after(rest)?;
         let mut words = head.rsplitn(3, ' ');
         let stored = words.next()?;
         match words.next()? {
             "region" => {
+                let FoundAfter::Change(sketch) = after else {
+                    return None;
+                };
                 let stored: RegionKey = stored.parse().ok()?;
                 let found = found
                     .split(" + ")
@@ -284,12 +293,30 @@ fn held_once(
     .then_some(fixed)
 }
 
+/// Takes the names `uid` holds off the coils' lists of unsure names
+/// (mitcad#7056); the positions of the coils that had some.
+fn keep_names(state: &mut DocState, uid: FeatureUid) -> Vec<usize> {
+    let mut coils = Vec::new();
+    for (position, entry) in state.features.iter_mut().enumerate() {
+        let listed = matches!(&entry.def, FeatureDef::Coil(coil)
+            if coil.unsure_names.iter().any(|unsure| unsure.feature == uid));
+        if listed
+            && let FeatureDef::Coil(coil) = &mut Arc::make_mut(entry).def
+            && coil.keep_names(uid)
+        {
+            coils.push(position);
+        }
+    }
+    coils
+}
+
 /// What a warning or an error says about a reference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Problem {
     /// Found under another name: Auto Fix writes it.
     Renamed,
-    /// Like several (`… is ambiguous after a sketch change: …`).
+    /// Like several (`… is ambiguous after a sketch change: …`, or `after
+    /// an earlier change`).
     Tie,
     /// Not there (`the body has no edge E{…}`, `… no longer exists …`,
     /// `Sketch1 has no profile r{…}`).
@@ -297,11 +324,17 @@ pub(crate) enum Problem {
     /// A sketch's Symmetries that a Mirror wrote before mitcad#3491 and
     /// that hold some points twice: Auto Fix holds each once.
     Repeated,
+    /// It may have been saved for another face or edge than it finds
+    /// (mitcad#7056): Auto Fix keeps what it finds.
+    Unsure,
 }
 
 fn problem(message: &str) -> Option<Problem> {
     if is_repeats(message) {
         return Some(Problem::Repeated);
+    }
+    if is_unsure_name(message) {
+        return Some(Problem::Unsure);
     }
     const GONE: [&str; 7] = [
         "has no face ",
@@ -315,7 +348,7 @@ fn problem(message: &str) -> Option<Problem> {
     ];
     if Repair::parse(message).is_some() {
         Some(Problem::Renamed)
-    } else if message.contains(" is ambiguous after a sketch change") {
+    } else if message.contains(AMBIGUOUS_AFTER) {
         Some(Problem::Tie)
     } else {
         GONE.iter()
@@ -544,6 +577,14 @@ impl<K: Kernel> AutoFixCommands<K> for Document<K> {
                 }
                 _ => 0,
             };
+        // Names that may have been saved for others, kept (mitcad#7056).
+        let fits = fits
+            + if self.state.editable(entry.component).is_ok() {
+                let warnings = self.warnings(uid);
+                warnings.iter().filter(|w| is_unsure_name(w)).count()
+            } else {
+                0
+            };
         let repairs: Vec<Repair> = self
             .warnings(uid)
             .iter()
@@ -622,6 +663,10 @@ impl<K: Kernel> AutoFixCommands<K> for Document<K> {
             asked.iter().map(|&p| (p, None)).collect();
         let mut refused: BTreeMap<(FeatureUid, String), String> = BTreeMap::new();
         let mut changed: Vec<usize> = Vec::new();
+        // The other features a fix changed: those a fit gave a parameter of
+        // their own (mitcad#1632), the coils whose names one keeps
+        // (mitcad#7056).
+        let mut others: Vec<usize> = Vec::new();
         while let Some((position, only)) = work.pop_first() {
             let entry = next.features[position].clone();
             let uid = entry.uid;
@@ -644,12 +689,25 @@ impl<K: Kernel> AutoFixCommands<K> for Document<K> {
                     .collect(),
                 _ => Vec::new(),
             };
-            if repairs.is_empty() && repeats.is_empty() {
+            // Names that may have been saved for others (mitcad#7056).
+            let unsure: Vec<String> = result_at(last, position, uid)
+                .map_or(&[][..], |r| r.warnings())
+                .iter()
+                .filter(|w| only.as_ref().is_none_or(|set| set.contains(*w)))
+                .filter(|w| is_unsure_name(w))
+                .cloned()
+                .collect();
+            if repairs.is_empty() && repeats.is_empty() && unsure.is_empty() {
                 continue;
             }
             let warnings: Vec<&String> = repairs.iter().map(|(w, _)| w).collect();
             if let Err(error) = next.editable(entry.component) {
-                let all: Vec<&String> = warnings.iter().copied().chain(&repeats).collect();
+                let all: Vec<&String> = warnings
+                    .iter()
+                    .copied()
+                    .chain(&repeats)
+                    .chain(&unsure)
+                    .collect();
                 refuse(&mut refused, uid, &all, &error.to_string());
                 continue;
             }
@@ -688,11 +746,17 @@ impl<K: Kernel> AutoFixCommands<K> for Document<K> {
                     None => refuse(&mut refused, uid, &repeated, NOT_ONCE),
                 }
             }
+            fixing.extend(&unsure);
             if fixing.is_empty() {
                 continue;
             }
             let mut candidate = next.clone();
             Arc::make_mut(&mut candidate.features[position]).def = def;
+            let coils = if unsure.is_empty() {
+                Vec::new()
+            } else {
+                keep_names(&mut candidate, uid)
+            };
             let fixed_entry = candidate.features[position].clone();
             if let Err(error) = candidate.check_feature(position, &fixed_entry) {
                 refuse(&mut refused, uid, &fixing, &error);
@@ -756,14 +820,13 @@ impl<K: Kernel> AutoFixCommands<K> for Document<K> {
             next = candidate;
             computed = Some(result);
             changed.push(position);
+            others.extend(coils);
         }
 
         // The threads' faces that do not fit them (mitcad#1632), each on
         // the state the fixes before it made.
         let mut fitted: Vec<AutoFixFit> = Vec::new();
         let mut fitted_positions: Vec<usize> = Vec::new();
-        // The features a fit gave a parameter of their own (mitcad#1632).
-        let mut owned: Vec<usize> = Vec::new();
         let mut choices: Vec<(FeatureUid, String, usize)> = Vec::new();
         for &position in &asked {
             let entry = next.features[position].clone();
@@ -798,9 +861,9 @@ impl<K: Kernel> AutoFixCommands<K> for Document<K> {
                         computed = Some(result);
                         if let Some(own) = &plan.own
                             && let Some(p) = next.position(own.feature)
-                            && !owned.contains(&p)
+                            && !others.contains(&p)
                         {
-                            owned.push(p);
+                            others.push(p);
                         }
                         fitted.push(plan.fit);
                         if !fitted_positions.contains(&position) {
@@ -836,7 +899,7 @@ impl<K: Kernel> AutoFixCommands<K> for Document<K> {
         if let Some(label) = &label {
             let entries: Vec<(usize, Arc<FeatureEntry>)> = changed
                 .iter()
-                .chain(&owned)
+                .chain(&others)
                 .map(|&p| (p, next.features[p].clone()))
                 .collect();
             let label = label.clone();
@@ -1002,6 +1065,30 @@ mod tests {
                 found: "E{F2:a|F2:c}".parse().unwrap(),
             })
         );
+        // The reasons that name no sketch (mitcad#7261).
+        for (warning, stored, found) in [
+            (
+                "face F2:side(c1)#0 found as F2:side(c1) after an earlier change joined its pieces",
+                "F2:side(c1)#0",
+                "F2:side(c1)",
+            ),
+            (
+                "edge E{F2:a|F2:b#0} found as E{F2:a|F2:b#1} after an earlier change renumbered \
+                 the pieces of its face",
+                "E{F2:a|F2:b#0}",
+                "E{F2:a|F2:b#1}",
+            ),
+        ] {
+            assert_eq!(
+                Repair::parse(warning),
+                Some(Repair::Name {
+                    stored: stored.parse().unwrap(),
+                    found: found.parse().unwrap(),
+                }),
+                "{warning}"
+            );
+            assert_eq!(problem(warning), Some(Problem::Renamed), "{warning}");
+        }
         for other in [
             "a loft section is one region; of the pieces of r{c1} the first is used",
             "fillet built as rings",
@@ -1022,6 +1109,10 @@ mod tests {
             Some(Problem::Tie)
         );
         assert_eq!(
+            problem("F5:chamfer(F3:a#2) is ambiguous after an earlier change: F2:x, F2:y"),
+            Some(Problem::Tie)
+        );
+        assert_eq!(
             problem("the body has no edge E{F2:a|F2:b}"),
             Some(Problem::Gone)
         );
@@ -1033,6 +1124,13 @@ mod tests {
             Some(Problem::Gone)
         );
         assert_eq!(problem("fillet built as rings"), None);
+        assert_eq!(
+            problem(
+                "edge E{F1:a|F2:side0_whole}#1 may be another than the one picked, as the coil's \
+                 faces are built in pieces now: keep it with Auto Fix, or pick the right one"
+            ),
+            Some(Problem::Unsure)
+        );
         assert_eq!(
             short("the body has no edge E{x}; existing edges of body F2.b0 that share …"),
             "the body has no edge E{x}"

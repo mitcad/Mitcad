@@ -21,9 +21,10 @@ started where the rounding's arc had ended, about 0.3 mm short of the
 corner on the line beside it: a gap at the corner. At 1:5 the roundings
 (1.6 mm) are drawn and each tangent line starts at the end of its arc.
 
-Each case is the design with the front view's scale and both views'
-styles set by edit_drawing_view (the projected view takes its parent's
-scale), written as SVG (with `MITCAD_DRAWING_TRACE=strokes`) and as PDF.
+Each case is one `mitcad-cli run` on the design: the front view's scale and
+both views' styles set by edit_drawing_view (the projected view takes its
+parent's scale), the drawing written as SVG and as PDF by export_drawing,
+with `MITCAD_DRAWING_TRACE=strokes`.
 The test reads the lines the sheet draws of each view from the trace
 (`stroke sheet`, view millimetres, times the scale for the sheet's), the
 view groups of the SVG (the groups the `drawing` query gives the
@@ -61,6 +62,7 @@ import shutil
 import subprocess
 import sys
 
+import drawing_trace
 import test_time_scale
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -110,28 +112,22 @@ def cli(args, env=None):
     return r
 
 
-def styled(cli_path, work, design, index, scale, tangent):
-    """A copy of the design with the case's scale and styles."""
+def run_case(cli_path, work, design, index, scale, tangent):
+    """One run on the design: the case's scale and styles set, the drawing
+    written as SVG and as PDF. The run's stroke trace, the SVG's text and
+    the PDF's."""
+    svg = os.path.join(work, f"case{index}.svg")
+    pdf = os.path.join(work, f"case{index}.pdf")
     commands = [{"cmd": "edit_drawing_view", "drawing": DRAWING, "view": FRONT, "scale": scale,
                  "style": {"hidden_lines": False, "tangent_edges": tangent, "shaded": False}},
                 {"cmd": "edit_drawing_view", "drawing": DRAWING, "view": CORNER,
                  "style": {"hidden_lines": False, "tangent_edges": tangent, "shaded": True}}]
+    commands += [{"cmd": "export_drawing", "path": os.path.abspath(path), "drawing": DRAWING,
+                  "title": f"case{index}"} for path in (svg, pdf)]
     script = os.path.join(work, f"case{index}.json")
     with open(script, "w", encoding="utf-8") as f:
         json.dump(commands, f)
-    saved = os.path.join(work, f"case{index}.mitcad")
-    cli([cli_path, "run", script, "--open", design, "--save", saved])
-    return saved
-
-
-def export(cli_path, work, design, index):
-    """The drawing written as SVG (with the stroke trace) and as PDF: the
-    trace, the SVG's text and the PDF's."""
-    env = dict(os.environ, MITCAD_DRAWING_TRACE="strokes")
-    svg = os.path.join(work, f"case{index}.svg")
-    trace = cli([cli_path, "export-drawing", design, svg, "--drawing", DRAWING], env).stderr
-    pdf = os.path.join(work, f"case{index}.pdf")
-    cli([cli_path, "export-drawing", design, pdf, "--drawing", DRAWING])
+    trace = cli([cli_path, "run", script, "--open", design], dict(os.environ, MITCAD_DRAWING_TRACE="strokes")).stderr
     with open(svg, encoding="utf-8") as f:
         svg_text = f.read()
     with open(pdf, "rb") as f:
@@ -141,25 +137,16 @@ def export(cli_path, work, design, index):
 
 def traced(trace):
     """Each stage's lines of each view, {(stage, view): [(seen, kind,
-    points)]}, from the first pass that traced them (a sheet laid out again
-    traces them again)."""
+    points)]}, as the last file has them (the run traces them at each edit
+    too)."""
     blocks = {}
-    done = set()
-    current = None
-    for line in trace.splitlines():
+    for line in drawing_trace.last_views(trace).splitlines():
         m = STROKE.match(line.strip())
         if not m:
             continue
-        key = (m.group(1), int(m.group(2)))
-        if key != current:
-            if current is not None:
-                done.add(current)
-            current = key
-        if key in done:
-            continue
         points = [tuple(float(v) for v in p.split(",")) for p in m.group(5).split(";") if p]
         if len(points) >= 2:
-            blocks.setdefault(key, []).append((m.group(3) == "1", m.group(4), points))
+            blocks.setdefault((m.group(1), int(m.group(2))), []).append((m.group(3) == "1", m.group(4), points))
     return blocks
 
 
@@ -484,8 +471,7 @@ def main():
     cli([args.cli, "run", SCRIPT, "--open", parts, "--save", design])
     failures = []
     for index, (name, scale_text, scale, tangent) in enumerate(CASES, start=1):
-        path = styled(args.cli, args.work, design, index, scale_text, tangent)
-        trace, svg, pdf = export(args.cli, args.work, path, index)
+        trace, svg, pdf = run_case(args.cli, args.work, design, index, scale_text, tangent)
         found, summary = check(name, scale, tangent, traced(trace), svg, pdf)
         failures += found
         if not found:

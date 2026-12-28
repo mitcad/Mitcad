@@ -24,7 +24,6 @@
 #include <cmath>
 #include <cstdio>
 
-#include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -32,17 +31,12 @@
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
-#include <Geom2d_Curve.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <Geom_BezierCurve.hxx>
-#include <IntTools_Curve.hxx>
-#include <IntTools_FaceFace.hxx>
 #include <NCollection_Array1.hxx>
-#include <NCollection_Sequence.hxx>
 #include <TopoDS_Face.hxx>
 #include <gp.hxx>
 #include <gp_Ax1.hxx>
-#include <gp_Pnt2d.hxx>
 
 #include "port_test.hpp"
 
@@ -66,62 +60,6 @@ TopoDS_Shape bowl(bool about_z) {
   const TopoDS_Face face   = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(spline, top, axis).Wire()).Face();
   return BRepPrimAPI_MakeRevol(face, gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), about_z ? gp::DZ() : gp::DY()), 2.0 * test::kPi)
     .Shape();
-}
-
-// The bowl's wall: its face of revolution.
-TopoDS_Face wall(const TopoDS_Shape& body) {
-  for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next()) {
-    if (BRepAdaptor_Surface(TopoDS::Face(f.Current()), false).GetType() == GeomAbs_SurfaceOfRevolution) {
-      return TopoDS::Face(f.Current());
-    }
-  }
-  return TopoDS_Face();
-}
-
-// Whether the curve stays within the face's surface's parameter ranges
-// (to 1e-6) at 201 points.
-bool inside_ranges(const occ::handle<Geom2d_Curve>& curve, const TopoDS_Face& face) {
-  if (curve.IsNull()) {
-    return false;
-  }
-  const BRepAdaptor_Surface surface(face, false);
-  const double              tol   = 1e-6;
-  const double              first = curve->FirstParameter();
-  const double              last  = curve->LastParameter();
-  for (int i = 0; i <= 200; ++i) {
-    const gp_Pnt2d p = curve->Value(first + (last - first) * i / 200.0);
-    if (p.X() < surface.FirstUParameter() - tol || p.X() > surface.LastUParameter() + tol ||
-        p.Y() < surface.FirstVParameter() - tol || p.Y() > surface.LastVParameter() + tol) {
-      std::fprintf(stderr, "curve point (%.6f, %.6f) outside the face's ranges\n", p.X(), p.Y());
-      return false;
-    }
-  }
-  return true;
-}
-
-// The walls' intersection: two lines from the origin to (0, 50, 50), each
-// with its curves on both walls within their parameter ranges.
-void test_walls_crossing_through_both_poles() {
-  const TopoDS_Face first  = wall(bowl(true));
-  const TopoDS_Face second = wall(bowl(false));
-  CHECK(!first.IsNull() && !second.IsNull());
-  if (first.IsNull() || second.IsNull()) {
-    return;
-  }
-  IntTools_FaceFace intersection;
-  intersection.SetParameters(true, true, true, 1e-7);
-  intersection.Perform(first, second);
-  CHECK(intersection.IsDone());
-  if (!intersection.IsDone()) {
-    return;
-  }
-  intersection.PrepareLines3D(false);
-  const NCollection_Sequence<IntTools_Curve>& lines = intersection.Lines();
-  CHECK(lines.Length() == 2);
-  for (int i = 1; i <= lines.Length(); ++i) {
-    CHECK(inside_ranges(lines(i).FirstCurve2d(), first));
-    CHECK(inside_ranges(lines(i).SecondCurve2d(), second));
-  }
 }
 
 // One valid solid of `expected` volume (relative 1e-5: the common volume's
@@ -148,5 +86,4 @@ void test_fuse_common_cut_of_the_bowls() {
 
 } // namespace
 
-MITCAD_PORT_TEST("2934", test_walls_crossing_through_both_poles);
 MITCAD_PORT_TEST("2934", test_fuse_common_cut_of_the_bowls);

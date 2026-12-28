@@ -29,6 +29,7 @@ fi
 ui_start_display
 for scheme in light dark; do
   for chrome in floating docked; do
+    ui_layout_pass "$chrome" || continue
     MITCAD_TEST_COLOR_SCHEME=$scheme MITCAD_TEST_INPUT=$here/ui-scripts/accent-highlight.mitcad-ui \
       ui_start_app --ui=qt --no-mcp --demo --chrome=$chrome
     for _ in $(seq 1 600); do

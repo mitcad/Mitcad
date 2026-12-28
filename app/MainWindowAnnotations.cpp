@@ -47,6 +47,7 @@
 #include "framework/Dialogs.hpp"
 #include "framework/Icons.hpp"
 #include "framework/IdleCall.hpp"
+#include "mcp/LogNames.hpp"
 #include "view/AnnotationDialogs.hpp"
 #include "view/AnnotationsWindow.hpp"
 #include "view/MeasurementDrawing.hpp"
@@ -184,12 +185,12 @@ bool MainWindow::runAnnotationCommand(const QJsonObject& command, const QString&
   const bool inSketch = m_mode == Mode::Sketch && !keepsNoChange();
   if (!visibilityOnly && !inPanel && !inSketch && !canChangeModel(true)) {
     showHint(changeBlockedReason());
-    qDebug().noquote() << QStringLiteral("Annotation command refused: %1").arg(changeBlockedReason());
+    qDebug().noquote() << QStringLiteral("Annotation command refused: %1").arg(logname::text(changeBlockedReason()));
     return false;
   }
   qDebug().noquote() << QStringLiteral("Annotation command: %1").arg(compactJson(command));
   if (!runVisibilityCommands(QJsonArray{command}, what)) {
-    qDebug().noquote() << QStringLiteral("Annotation command refused: %1").arg(lastError());
+    qDebug().noquote() << QStringLiteral("Annotation command refused: %1").arg(logname::text(lastError()));
     return false;
   }
   return true;
@@ -228,7 +229,8 @@ void MainWindow::openAnnotations() {
         try {
           current = query({{QStringLiteral("query"), QStringLiteral("annotation_text_height")}}).toObject();
         } catch (const std::exception& error) {
-          qDebug().noquote() << QStringLiteral("Annotation command refused: %1").arg(QString::fromUtf8(error.what()));
+          qDebug().noquote() << QStringLiteral("Annotation command refused: %1")
+                                    .arg(logname::text(QString::fromUtf8(error.what())));
           return;
         }
         QWidget* parent = m_annotationsWindow && m_annotationsWindow->isVisible() ? m_annotationsWindow.data()
@@ -381,7 +383,7 @@ bool MainWindow::deleteActiveAnnotation() {
   // selected before them.
   if (!canChangeModel(false)) {
     showStatus(changeBlockedReason(), NoticeLevel::Error);
-    qDebug().noquote() << QStringLiteral("Annotation command refused: %1").arg(changeBlockedReason());
+    qDebug().noquote() << QStringLiteral("Annotation command refused: %1").arg(logname::text(changeBlockedReason()));
     return true;
   }
   if (names.size() == 1) {
@@ -468,7 +470,8 @@ QJsonArray MainWindow::measuredAnnotations() const {
     return query({{QStringLiteral("query"), QStringLiteral("annotations")}, {QStringLiteral("measure_hidden"), true}})
         .toArray();
   } catch (const std::exception& error) {
-    qDebug().noquote() << QStringLiteral("Annotations not measured: %1").arg(QString::fromUtf8(error.what()));
+    qDebug().noquote() << QStringLiteral("Annotations not measured: %1")
+                              .arg(logname::text(QString::fromUtf8(error.what())));
     return m_snapshot.measurements;
   }
 }

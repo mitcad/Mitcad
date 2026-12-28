@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/OcctViewer.cpp app/framework/CommandSession.cpp app/framework/DocumentSession.cpp app/framework/DisplayMeshes.cpp app/MainWindowJobs.cpp app/view/ViewEdges.cpp app/commands/ExtrudeCommands.cpp app/framework/PreviewBodies.cpp
+# check-all sources: app/OcctViewer.cpp app/MainWindowVisibility.cpp app/framework/CommandSession.cpp app/framework/DocumentSession.cpp app/framework/DisplayMeshes.cpp app/MainWindowJobs.cpp app/view/ViewEdges.cpp app/commands/ExtrudeCommands.cpp app/framework/PreviewBodies.cpp
 # A feature's edit draws its first preview's body once (mitcad#5492): the
 # edit's first preview meshes its bodies in the final tier at once, so the
 # view draws them once and no refinement follows (through the interactive
@@ -12,6 +12,10 @@
 # preview's body was drawn in between. Every body is set aside however
 # quickly it was drawn (MITCAD_TEST_PARK_MIN_DRAW_MS=0). The edit's bodies
 # drawn anew take the edge copies the model's jobs made (mitcad#5609).
+# Then the last feature, Extrude3, is edited (mitcad#5397): the roll-back's
+# refresh drew its sketch, and the edit's start does not read and draw it
+# again; its unchanged preview is the body at the end itself, and after Esc
+# no body is drawn anew.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-edit-first-preview-test.sh
@@ -101,5 +105,25 @@ DRAWN=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E '^Timing display: .*, [1-9
 [ -z "$DRAWN" ] || ui_fail "a body was drawn anew after Esc: $DRAWN"
 echo "ok   no body drawn anew after Esc"
 ui_expect_log "Body F2.b0 at " "the body shown"
+
+echo "--- Extrude3, the last feature, edited: its sketch not drawn again, the body at the end kept"
+ui_double_click_expect "Timeline Extrude3" "Editing F6 with Extrude" "Extrude3 edited"
+ui_expect_new "Panel Extrude input distance at" "the panel shown"
+ui_expect_new "Preview Extrude: ok" "the unchanged preview shown"
+ui_wait_idle
+ui_sync
+# The roll-back's refresh drew the sketches the edit shows; its start drew
+# them once, not again.
+ui_expect_new "Sketches for the edit of Extrude3 drawn by its roll-back" "the sketch not drawn again at the start"
+ui_mark
+ui_key Escape
+ui_expect_new "Command Extrude cancelled" "the edit left"
+ui_wait_idle
+ui_sync
+# The unchanged preview is the body at the end itself, shown by the preview
+# or by Esc from what the view set aside: either way none is drawn anew.
+DRAWN=$(grep -E '^Timing display: .*, [1-9][0-9]* new' < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") || true)
+[ -z "$DRAWN" ] || ui_fail "a body was drawn anew after the last feature's edit: $DRAWN"
+echo "ok   no body drawn anew after Esc"
 ui_crashed && ui_fail "crashed"
 ui_finish "a feature's edit draws its first preview once and shows the body at the end again after Esc"

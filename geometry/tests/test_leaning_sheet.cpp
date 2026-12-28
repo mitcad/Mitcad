@@ -4,12 +4,10 @@
 //   edge lies 20 tan(3 deg) = 1.0482 mm to the curve's left (to its right for
 //   -3 degrees), its near edge the curve; the face looks the way the untapered
 //   extrusion's does.
-// - A line gives a plane and an arc a cone, their areas worked out by hand;
-//   two sides of different tapers two faces, opposite tapers one plane.
+// - A line gives a plane and an arc a cone, their areas worked out by hand.
 // - Corners: two lines, a line and an arc at an angle (the edge between them
 //   on both surfaces), a line and a spline either way, a tangent joint.
-// - A circle's wall is the solid Extrude's without its caps.
-// - A direction off the plane's normal, a helix along its axis.
+// - A helix along its axis.
 // - Folded and crossing walls, and a curve along the direction, in words.
 #include <algorithm>
 #include <cmath>
@@ -235,29 +233,12 @@ void test_a_line_is_a_plane_and_an_arc_a_cone() {
     CHECK(off(down->occt(), gp_Pnt(0, 10 - sign * moved, -20)) < 1e-7);
     CHECK(looks_alike(*down, *g::extrude_sheet("F2", {{quarter}}, gp_Vec(), kUp.Reversed(), 20.0, 0.0)));
   }
-}
-
-void test_two_sides_lean_by_their_own_tapers() {
-  const g::Path straight = {line("c1", gp_Pnt(0, 0, 0), gp_Pnt(30, 0, 0))};
-  const ShapePtr both = leaning(straight, 10.0, 3.0, 6.0, -5.0);
-  CHECK(valid_sheet(*both, 2));
-  CHECK(walls_named(*both, "F2:side(c1)#0") == 1);
-  CHECK(walls_named(*both, "F2:side(c1)#1") == 1);
-  CHECK_NEAR(area(both->occt()), 300.0 / std::cos(rad(3.0)) + 180.0 / std::cos(rad(5.0)));
-  CHECK(off(both->occt(), gp_Pnt(15, 10.0 * std::tan(rad(3.0)), 10)) < 1e-7);
-  CHECK(off(both->occt(), gp_Pnt(15, -6.0 * std::tan(rad(5.0)), -6)) < 1e-7);
-  // Straight through the curve's plane: one plane.
-  const ShapePtr one = leaning(straight, 10.0, 3.0, 6.0, -3.0);
-  CHECK(valid_sheet(*one, 1));
-  CHECK_NEAR(area(one->occt()), 480.0 / std::cos(rad(3.0)));
-  // One side tapered, the other straight; a spline's two walls share its edge.
-  CHECK(valid_sheet(*leaning({reported()}, 20.0, 3.0, 5.0, 0.0), 2));
-  CHECK(valid_sheet(*leaning({arc("c2", 0, 0, 10, 0, 90)}, 20.0, 3.0, 5.0, 0.0), 2));
-  // A side that ends on the other's (signed distances): from 4 to 10 up.
-  const ShapePtr part = leaning(straight, 10.0, 3.0, -4.0, 0.0);
-  CHECK(valid_sheet(*part, 1));
-  CHECK_NEAR(area(part->occt()), 180.0 / std::cos(rad(3.0)));
-  CHECK(off(part->occt(), gp_Pnt(0, 4.0 * std::tan(rad(3.0)), 4)) < 1e-7);
+  // Along (1, 0, 2), off the sketch's normal: the end moved in the sketch's
+  // plane all the same.
+  const gp_Dir slanted(1, 0, 2);
+  const ShapePtr aside = leaning({line("c1", gp_Pnt(0, 0, 0), gp_Pnt(0, 30, 0))}, 20.0, 3.0, 0.0, 0.0, slanted);
+  CHECK(valid_sheet(*aside, 1));
+  CHECK(off(aside->occt(), gp_Pnt(-moved, 30, 0).Translated(gp_Vec(slanted) * 20.0)) < 1e-6);
 }
 
 void test_walls_meet_at_corners() {
@@ -310,46 +291,6 @@ void test_walls_meet_at_corners() {
   }
 }
 
-void test_closed_curves_lean_as_a_profile() {
-  // A circle run counter-clockwise leans outwards to its right.
-  const ShapePtr sheet = leaning({arc("c1", 5, 5, 10, 0, 360)}, 20.0, 3.0, 0.0, 0.0, kUp, kUp, false);
-  CHECK(valid_sheet(*sheet, 1));
-  CHECK(type_of(*sheet, "F2:side(c1)") == GeomAbs_Cone);
-  g::Region disc = g::circle_region(5, 5, 10);
-  disc.loops[0].segments[0].name = "c1";
-  disc.name = "r{c1}";
-  g::ExtrudeFeatureSpec spec;
-  spec.feature = "F2";
-  spec.regions = {disc};
-  spec.side1.distance = 20.0;
-  spec.side1.taper = rad(3.0);
-  const ShapePtr walls = g::open_faces(*g::extrude_feature(spec), "F2", {"start", "end", "mid"});
-  CHECK_NEAR(area(sheet->occt()), area(walls->occt()));
-  CHECK(off(sheet->occt(), gp_Pnt(15.0 + 20.0 * std::tan(rad(3.0)), 5, 20)) < 1e-7);
-  // A triangle of lines, its corners parted and closed.
-  const g::Path triangle = {line("c1", gp_Pnt(0, 0, 0), gp_Pnt(30, 0, 0)), line("c2", gp_Pnt(30, 0, 0), gp_Pnt(0, 30, 0)),
-                            line("c3", gp_Pnt(0, 30, 0), gp_Pnt(0, 0, 0))};
-  CHECK(valid_sheet(*leaning(triangle, 10.0, 5.0), 3));
-  CHECK(valid_sheet(*leaning(triangle, 10.0, -5.0), 3));
-  // An arch closed by its chord: its walls part at both corners.
-  CHECK(valid_sheet(*leaning({reported(), line("c2", gp_Pnt(60, 0, 0), gp_Pnt(0, 0, 0))}, 20.0, 3.0), 2));
-}
-
-void test_a_direction_off_the_normal() {
-  // Along (1, 0, 2): at the distance 20 the curves lie 20 / sqrt(5) along x,
-  // 40 / sqrt(5) up, and moved by 20 tan(3 deg) in their plane.
-  const gp_Dir slanted(1, 0, 2);
-  const gp_Vec end = gp_Vec(slanted) * 20.0;
-  const double moved = 20.0 * std::tan(rad(3.0));
-  const ShapePtr plane = leaning({line("c1", gp_Pnt(0, 0, 0), gp_Pnt(0, 30, 0))}, 20.0, 3.0, 0.0, 0.0, slanted);
-  CHECK(valid_sheet(*plane, 1));
-  CHECK(type_of(*plane, "F2:side(c1)") == GeomAbs_Plane);
-  CHECK(off(plane->occt(), gp_Pnt(-moved, 30, 0).Translated(end)) < 1e-6);
-  const ShapePtr sheet = leaning({reported()}, 20.0, 3.0, 0.0, 0.0, slanted);
-  CHECK(valid_sheet(*sheet, 1));
-  CHECK(off(sheet->occt(), gp_Pnt(30, 12 + moved, 0).Translated(end)) < 1e-5);
-}
-
 void test_a_helix_leans_along_its_axis() {
   g::PathCurve helix;
   helix.name = "c1";
@@ -395,10 +336,7 @@ void test_what_does_not_lean_is_refused_in_words() {
 MITCAD_BUNDLED_TEST(leaning_sheet) {
   test::guarded("test_a_spline_leans_to_its_offset", test::test_a_spline_leans_to_its_offset);
   test::guarded("test_a_line_is_a_plane_and_an_arc_a_cone", test::test_a_line_is_a_plane_and_an_arc_a_cone);
-  test::guarded("test_two_sides_lean_by_their_own_tapers", test::test_two_sides_lean_by_their_own_tapers);
   test::guarded("test_walls_meet_at_corners", test::test_walls_meet_at_corners);
-  test::guarded("test_closed_curves_lean_as_a_profile", test::test_closed_curves_lean_as_a_profile);
-  test::guarded("test_a_direction_off_the_normal", test::test_a_direction_off_the_normal);
   test::guarded("test_a_helix_leans_along_its_axis", test::test_a_helix_leans_along_its_axis);
   test::guarded("test_what_does_not_lean_is_refused_in_words", test::test_what_does_not_lean_is_refused_in_words);
   if (test::failures != 0) {

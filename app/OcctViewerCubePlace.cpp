@@ -26,6 +26,7 @@
 #include <QEvent>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPaintEvent>
@@ -132,7 +133,9 @@ void OcctViewer::setupCubeMove() {
   m_cubeHandle->setFocusPolicy(Qt::TabFocus);
   m_cubeHandle->setCursor(Qt::OpenHandCursor);
   m_cubeHandle->setToolTip(
-      tr("Drag to move the orientation cube; when focused, the arrow keys move it and Delete resets it"));
+      //: %1 a key's name: "… and Del resets it".
+      tr("Drag to move the orientation cube; when focused, the arrow keys move it and %1 resets it")
+          .arg(QKeySequence(Qt::Key_Delete).toString(QKeySequence::NativeText)));
   m_cubeHandle->setAccessibleName(tr("Move the orientation cube"));
   m_cubeHandle->hide();
   m_cubeSnapLines = new CubeSnapLines(this);

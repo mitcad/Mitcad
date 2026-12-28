@@ -5,13 +5,16 @@
 // error) starts both on; one without errors leaves both off; a file no
 // longer there is offered disabled with its reason; a design not made by
 // an import has no such toggle. The preview offers the file checked and
-// hands it to the delivery while it stays checked. On Qt's offscreen
-// platform.
+// hands it to the delivery while it stays checked. An assembly's import
+// read other files too (mitcad#7096): to MitCad Cloud the tile is "The
+// imported files" with their number and size, and the preview says they are
+// packed when sent. On Qt's offscreen platform.
 #include "UnitTests.hpp"
 #include "report/ReportDialogs.hpp"
 #include "report/ReportText.hpp"
 
 #include <QAbstractButton>
+#include <QByteArray>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -222,7 +225,75 @@ void previewWithoutAnAccountUsesThePolicyLimit(const QString& source) {
   checkPreview(QJsonObject{{QStringLiteral("policy"), QJsonObject{{QStringLiteral("max_report_bytes"), 16}}}}, 16,
                true);
   checkPreview(QJsonObject{{QStringLiteral("error"), QJsonObject{{QStringLiteral("class"), QStringLiteral("network")}}}},
-               209715200, false);
+               536870912, false);
+}
+
+// An assembly and the files its import read (mitcad#7096): two on the disk
+// beside `source`, one gone since, one never found.
+void assemblyWithItsFiles(const QString& source, const QTemporaryDir& dir) {
+  const QDir folder(dir.path());
+  for (const char* name : {"base.ipt", "cap.ipt"}) {
+    QFile file(folder.filePath(QString::fromLatin1(name)));
+    CHECK(file.open(QIODevice::WriteOnly) && file.write(QByteArray(1000, 'x')) == 1000);
+  }
+  const auto entry = [&](const char* name) {
+    return QJsonObject{{QStringLiteral("path"), folder.filePath(QString::fromLatin1(name))},
+                       {QStringLiteral("saved"), QStringLiteral("C:\\Elsewhere\\") + QString::fromLatin1(name)}};
+  };
+  const QJsonObject result{
+      {QStringLiteral("report"),
+       QJsonObject{{QStringLiteral("files"),
+                    QJsonArray{entry("base.ipt"), entry("cap.ipt"), entry("base.ipt"), entry("gone.ipt"),
+                               QJsonObject{{QStringLiteral("path"), QString()},
+                                           {QStringLiteral("saved"), QStringLiteral("C:\\Elsewhere\\lost.ipt")}}}}}}};
+  report::ImportedFile assembly{source, false};
+  report::setImportedFiles(assembly, result);
+  CHECK(assembly.files.size() == 4 && assembly.missing == 1);
+  CHECK(assembly.files.at(0).saved == QLatin1String("C:\\Elsewhere\\base.ipt"));
+  const report::ImportedFilesNow now = report::importedFilesNow(assembly);
+  CHECK(now.files == 3 && now.leftOut == 2);
+  CHECK(now.bytes == 2000 + QFile(source).size());
+  const QString said = report::importedFilesText(now);
+  CHECK(said.contains(QStringLiteral("3 file")) && said.contains(QStringLiteral("2 missing")));
+  // An import of one file has none.
+  report::ImportedFile one{source, false};
+  report::setImportedFiles(one, QJsonObject{{QStringLiteral("report"), QJsonObject()}});
+  CHECK(one.files.isEmpty() && one.missing == 0);
+
+  const auto tileText = [&](const report::FeedbackCloud& cloud, bool errors) {
+    report::FeedbackDialog dialog(picture(), true, [](const report::Feedback&) { return false; }, nullptr, cloud);
+    report::ImportedFile imported = assembly;
+    imported.errors = errors;
+    dialog.setImportedFile(imported);
+    dialog.show();
+    QAbstractButton* button = tile(&dialog, "feedbackImported");
+    CHECK(button != nullptr && !button->isHidden() && button->isEnabled());
+    CHECK(button != nullptr && button->isChecked() == errors);
+    CHECK(dialog.feedback().includeImported == errors);
+    return button != nullptr ? QString(button->text()).remove(QLatin1Char('&')) : QString();
+  };
+  report::FeedbackCloud cloud;
+  cloud.account = QStringLiteral("Ada Example");
+  CHECK(tileText(cloud, false) == QLatin1String("The imported files"));
+  CHECK(tileText(cloud, true) == QLatin1String("The imported files"));
+  // The issue list takes the assembly's own file, as before.
+  CHECK(tileText(report::FeedbackCloud(), false) == QLatin1String("The imported file"));
+
+  report::Report sent;
+  sent.title = QStringLiteral("Bug: Import broke the assembly");
+  report::CloudPreview preview;
+  preview.account = QStringLiteral("Ada Example");
+  preview.imported = assembly;
+  // Far below the files' size: known only once they are packed.
+  preview.maxBytes = 16;
+  report::ReportPreviewDialog dialog(sent, QImage(), QStringLiteral("cloud.test"), nullptr, QString(),
+                                     report::DesignZip(), QStringList(), preview, source);
+  const auto* note = dialog.findChild<QLabel*>(QStringLiteral("reportImportedNote"));
+  CHECK(note != nullptr && note->text().contains(QStringLiteral("packed when sent")));
+  CHECK(note != nullptr && !note->text().contains(QStringLiteral("larger than")));
+  CHECK(note != nullptr && !note->text().contains(dir.path()));
+  CHECK(dialog.findChild<QWidget*>(QStringLiteral("reportVisibility_imported")) != nullptr);
+  CHECK(dialog.importedFile() == source);
 }
 
 } // namespace
@@ -240,6 +311,7 @@ int feedbackImportedTests() {
   importedFileGone(dir);
   previewOffersIt(source, dir);
   previewWithoutAnAccountUsesThePolicyLimit(source);
+  assemblyWithItsFiles(source, dir);
   return failures;
 }
 

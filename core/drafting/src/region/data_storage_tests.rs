@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Regions' bodies in the data storage section of R2013 and later
-//! (mitcad#5251): the section's schemas and data records, a made region
-//! with a hole written as R2013 and R2018 and read back with its loops, a
-//! file's region kept through a save (DXF in its own version and R2013,
-//! the saved form) and written from its loops once changed or saved as
-//! R2010. The binary body's tokens (mitcad#5369): `tests.rs`.
+//! (mitcad#5251): the section's data records, a made region with a hole
+//! written as R2013 and R2018 and read back with its loops, and as R2010
+//! with its body in the entity, a file's region kept through a save (DXF
+//! in its own version and R2013, the saved form) and written from its
+//! loops once changed or saved as R2010. The section's head and schemas:
+//! `strict_layout_6288_tests.rs`. The binary body's tokens (mitcad#5369):
+//! `tests.rs`.
 
 use std::f64::consts::TAU;
 
@@ -116,18 +118,8 @@ fn a_made_region_is_written_as_r2013_and_r2018_and_read_back_with_its_loops() {
         let objects = text.find("\nOBJECTS\n").unwrap();
         let storage = text.find("\nACDSDATA\n").expect("the data storage section");
         assert!(objects < storage && storage < text.find("\nEOF\n").unwrap());
-        assert_eq!(text.matches("\nACDSSCHEMA\n").count(), 6);
+        assert!(text.ends_with("  0\nENDSEC\n  0\nEOF\n"), "{version:?}");
         assert_eq!(text.matches("  0\nACDSRECORD\n").count(), 1);
-        // The section's version and its writer's number after its name.
-        let all = pairs(&text);
-        let at = all
-            .iter()
-            .position(|p| *p == (2, "ACDSDATA".to_string()))
-            .unwrap();
-        assert_eq!(
-            all[at + 1..at + 3],
-            [(70, "2".to_string()), (71, "8".to_string())]
-        );
         let record = first_record(&text, "ACDSRECORD");
         assert_eq!(
             record[..6],
@@ -162,26 +154,17 @@ fn a_made_region_is_written_as_r2013_and_r2018_and_read_back_with_its_loops() {
         assert!(close(r.area(), area, 1e-9), "{version:?}");
         assert_eq!(r.stored, data);
     }
-    // The schemas: the bodies' and the thumbnails' data, then the four
-    // the attributes name.
-    let text = write(&d, &options(DxfVersion::R2018));
-    let all = pairs(&text);
-    let names: Vec<&str> = all
-        .windows(4)
-        .filter(|w| w[0] == (0, "ACDSSCHEMA".to_string()) && w[2].0 == 1)
-        .map(|w| w[2].1.as_str())
-        .collect();
-    assert_eq!(
-        names,
-        [
-            "AcDb3DSolid_ASM_Data",
-            "AcDb_Thumbnail_Schema",
-            "AcDbDs::TreatedAsObjectDataSchema",
-            "AcDbDs::LegacySchema",
-            "AcDbDs::IndexedPropertySchema",
-            "AcDbDs::HandleAttributeSchema",
-        ]
-    );
+    // Up to R2010 the body is in the entity: after its marker the version
+    // 1, then the text.
+    let older = write(&d, &options(DxfVersion::R2010));
+    assert!(!older.contains("ACDSDATA"));
+    let entity = first_record(&older, "REGION");
+    let marker = entity
+        .iter()
+        .position(|g| *g == (100, "AcDbModelerGeometry".to_string()))
+        .unwrap_or_else(|| panic!("no AcDbModelerGeometry: {entity:?}"));
+    assert_eq!(entity[marker + 1], (70, "1".to_string()));
+    assert_eq!(entity[marker + 2].0, 1, "{entity:?}");
     // Without a region nothing of it is written.
     let plain = write(&Drafting::new(), &options(DxfVersion::R2018));
     assert!(!plain.contains("ACDSDATA"));

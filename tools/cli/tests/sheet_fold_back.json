@@ -16,5 +16,5 @@
   {"comment":"A line off both surfaces is refused."},
   {"cmd":"edit_feature","uid":"F4","def":{"type":"construction_plane","definition":{"type":"offset","plane":"xy","distance":0.5}}},
   {"cmd":"edit_feature","uid":"F7","def":{"type":"sheet_fold","body":"F3.b0","panel":{"feature":"F3","slot":0},"line":{"sketch":"F5","curve":"c1"},"stationary_side":"left","angle":1.5707963267948966,"position":"edge"}},
-  {"expect":{"feature":"F7","status":"error"}}
+  {"expect":{"feature":"F7","status":"error","error_contains":"fold line is not on a surface of the selected panel"}}
 ]

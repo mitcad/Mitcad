@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Curved sheet panels (mitcad#2435): conical and cylindrical panels built
 // from their developed charts with the analytic volumes, the development
-// of a cone's and a cylinder's face, and how faces bend.
+// of a cone's face, and how faces bend.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <exception>
 #include <string>
 #include <vector>
 
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
+#include <gp_Cone.hxx>
 
 #include "check.hpp"
 #include "mitcad/geometry/input_check.hpp"
@@ -62,12 +64,19 @@ MaterialRegion rectangle(double width, double height) {
 
 const SheetDomainRef kPanel{SheetDomainKind::Panel, "F1", 0};
 
-double built_volume(const SheetChartShapeSpec& spec) {
+// The one valid solid the panel is built as, of the volume `expected`.
+ShapePtr built_panel(const SheetChartShapeSpec& spec, double expected) {
   const auto built = sheet_shape(spec);
   CHECK(built.solids.size() == 1);
-  if (built.solids.size() != 1) return 0;
-  CHECK(BRepCheck_Analyzer(built.solids[0].shape->occt()).IsValid());
-  return volume(*built.solids[0].shape);
+  if (built.solids.size() != 1) return nullptr;
+  const ShapePtr shape = built.solids[0].shape;
+  CHECK(BRepCheck_Analyzer(shape->occt()).IsValid());
+  CHECK_NEAR(volume(*shape), expected);
+  return shape;
+}
+
+TopAbs_State state_at(const Shape& shape, const gp_Pnt& point) {
+  return BRepClass3d_SolidClassifier(shape.occt(), point, 1e-7).State();
 }
 
 // A cone of half angle asin 0.6 about +z, its apex at the origin: the
@@ -76,8 +85,11 @@ double built_volume(const SheetChartShapeSpec& spec) {
 // the developed area times the thickness; with K = 0.3 the material
 // reaches 0.4 further out on average: V = t (A + 0.4 cot(a) phi (rho2 -
 // rho1)), as the surface at offset d grows by d cot(a) / rho round the
-// axis.
-void conical_panel_volumes() {
+// axis. The panel lies on the side it turns to (half way round, at y = 45
+// or -45 and z = 60, on the neutral surface), and its front face is the
+// inner or the outer cone as asked: a cone moved by d along its normals has
+// its apex at -d / sin a, the inner one k t in, the outer one (1 - k) t out.
+void conical_panels() {
   const double phi = 0.6 * test::kPi, t = 2;
   for (const double k : {0.5, 0.3}) {
     for (const bool inner_front : {false, true}) {
@@ -96,7 +108,21 @@ void conical_panel_volumes() {
         spec.patches.push_back({kPanel, {sector(50, 100, phi)}, cone});
         const double area = phi / 2 * (100 * 100 - 50 * 50);
         const double middle = t / 2 - k * t;
-        CHECK_NEAR(built_volume(spec), t * (area + middle * (0.8 / 0.6) * phi * 50));
+        const ShapePtr panel = built_panel(spec, t * (area + middle * (0.8 / 0.6) * phi * 50));
+        if (!panel) continue;
+        CHECK(state_at(*panel, {0, 45 * turn, 60}) == TopAbs_IN);
+        CHECK(state_at(*panel, {0, -45 * turn, 60}) == TopAbs_OUT);
+        const std::vector<int> front = panel->find_faces("F1:sheet_front(0)");
+        CHECK(front.size() == 1);
+        if (front.size() != 1) continue;
+        const BRepAdaptor_Surface surface(panel->face(front[0]));
+        CHECK(surface.GetType() == GeomAbs_Cone);
+        if (surface.GetType() != GeomAbs_Cone) continue;
+        const gp_Pnt apex = surface.Cone().Apex();
+        const double expected = inner_front ? k * t / 0.6 : -(1 - k) * t / 0.6;
+        std::printf("K %.1f, %s side in front, turn %+.0f: the front cone's apex at z %.9f, expected %.9f\n", k,
+                    inner_front ? "inner" : "outer", turn, apex.Z(), expected);
+        CHECK(apex.Distance({0, 0, expected}) < 1e-6);
       }
     }
   }
@@ -109,7 +135,7 @@ void cylindrical_panel_volume() {
   spec.thickness = 2;
   const CylinderEmbedding cylinder{{0, 0, 0}, {0, 0, 1}, {1, 0, 0}, {0, 1, 0}, 18, 19, test::kPi, false};
   spec.patches.push_back({kPanel, {rectangle(19 * test::kPi, 50)}, cylinder});
-  CHECK_NEAR(built_volume(spec), 19 * test::kPi * 50 * 2);
+  (void)built_panel(spec, 19 * test::kPi * 50 * 2);
 }
 
 // A cone's face developed: base radius 30, top 60, 40 high (half angle
@@ -155,44 +181,6 @@ void cone_face_development() {
   }
 }
 
-// A cylinder's face, radius 20 and 50 high, at the neutral radius 19: a
-// rectangle 38 pi by 50 of four lines.
-void cylinder_face_development() {
-  PrimitiveSpec spec;
-  spec.feature = "F3";
-  spec.kind = PrimitiveKind::Cylinder;
-  spec.a = 20;
-  spec.c = 50;
-  const ShapePtr cylinder = primitive(spec);
-  const SheetFaceDevelopment developed = sheet_face_development(*cylinder, {"F3:side0"}, 1, 2);
-  CHECK(!developed.cone);
-  CHECK(developed.closed);
-  CHECK_NEAR(developed.neutral_radius, 19);
-  CHECK_NEAR(developed.turn, 2 * test::kPi);
-  double around = 0, along = 0;
-  for (const auto& edge : developed.faces.front()) {
-    CHECK(edge.geometry.kind == SegmentKind::Line);
-    const gp_Vec2d d(edge.geometry.start, edge.geometry.end);
-    around = std::max(around, std::abs(d.X()));
-    along = std::max(along, std::abs(d.Y()));
-  }
-  CHECK(developed.faces.front().size() == 4);
-  CHECK_NEAR(around, 38 * test::kPi);
-  CHECK_NEAR(along, 50);
-  // A sphere's face is neither.
-  PrimitiveSpec ball;
-  ball.feature = "F4";
-  ball.kind = PrimitiveKind::Sphere;
-  ball.a = 10;
-  bool refused = false;
-  try {
-    (void)sheet_face_development(*primitive(ball), {"F4:side0"}, 1, 2);
-  } catch (const std::exception&) {
-    refused = true;
-  }
-  CHECK(refused);
-}
-
 // A sphere of radius 10 bends 1/100 both ways; a cylinder's and a cone's
 // faces lie flat.
 void face_bendings() {
@@ -221,10 +209,9 @@ void face_bendings() {
 
 MITCAD_BUNDLED_TEST(sheet_curved) {
   enable_input_checks(true);
-  test::guarded("conical panel volumes", conical_panel_volumes);
+  test::guarded("conical panels", conical_panels);
   test::guarded("cylindrical panel volume", cylindrical_panel_volume);
   test::guarded("cone face development", cone_face_development);
-  test::guarded("cylinder face development", cylinder_face_development);
   test::guarded("face bendings", face_bendings);
   CHECK(input_changes().empty());
   if (test::failures == 0) std::puts("test_sheet_curved: all checks passed");

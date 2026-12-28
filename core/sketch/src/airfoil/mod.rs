@@ -42,7 +42,8 @@ mod preset;
 mod section;
 mod six_a_series;
 mod six_series;
-mod spline;
+/// The splines sections are fitted with, for others that fit curves.
+pub mod spline;
 mod surfaces;
 #[cfg(test)]
 mod tests;
@@ -63,4 +64,5 @@ pub use section::{
 };
 pub use six_a_series::{NacaSixASeries, SixASeries};
 pub use six_series::{NacaSixSeries, SixSeries};
+pub use spline::{clamped_knots, interpolate};
 pub use surfaces::{Offsets, Side, SurfacePoint, Surfaces, ThicknessOnMeanLine, UnitTrailingEdge};

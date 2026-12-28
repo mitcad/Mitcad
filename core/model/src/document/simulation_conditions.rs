@@ -122,9 +122,11 @@ fn polygon(outline: &[SegmentGeometry]) -> Vec<[f64; 2]> {
 
 /// Makes a body's mesh finer on the areas of the loads that lie on it,
 /// unless the study gives the faces a size of their own.
-/// So it is where a drop study's ball hits it (mitcad#6432).
+/// So it is where a drop study's ball hits it (mitcad#6432) and under the
+/// heads of bolt connectors (mitcad#6634).
 pub(super) fn finer_on_areas(study: &SimulationStudy, body: &mut AnalysisBody) {
     crate::simulation::drop::finer_where_hit(study, body);
+    crate::simulation::bolt_mesh::finer_under_heads(study, body);
     for load in &study.loads {
         let Some(area) = load.area.as_ref().and_then(|a| a.applied.as_ref()) else {
             continue;
@@ -339,10 +341,11 @@ impl<K: Kernel> Document<K> {
 
     /// `study` with its loads' areas in the design and the faces they lie
     /// on, for a mesh made finer there ([`finer_on_areas`]); none when no
-    /// load has an area and no ball hits the bodies.
+    /// load has an area, no ball hits the bodies and no head presses them.
     pub(super) fn study_on_areas(&self, study: &SimulationStudy) -> Option<SimulationStudy> {
         let struck = study.kind == StudyKind::Drop && study.drop.ball.is_some();
-        if !struck && study.loads.iter().all(|load| load.area.is_none()) {
+        let bolted = crate::simulation::bolt_mesh::has_heads(study);
+        if !struck && !bolted && study.loads.iter().all(|load| load.area.is_none()) {
             return None;
         }
         let mut placed = study.clone();

@@ -66,7 +66,7 @@
   {"cmd": "set_flat_pattern", "body": "F9.b0"},
   {"expect": {"query": {"query": "flat_pattern", "body": "F9.b0"}, "result": {"status": "valid", "area": 2909.3031579091376}, "tolerance": 1e-5}},
 
-  {"comment": "Faces that cannot be laid flat: a sphere's (F13) bends two ways; a solid cylinder's side (F15) has no back. (The reported transition, a loft from a rectangle to a circle, is sheet_convert_curved_reported.)"},
+  {"comment": "Faces that cannot be laid flat: a sphere's (F13) bends two ways; a solid cylinder's side (F15) has no back."},
   {"cmd": "add_feature", "def": {"type": "sphere", "plane": "xy", "center": [200, 0], "diameter": 20, "operation": "new_body"}},
   {"cmd": "add_feature", "def": {"type": "sheet_convert", "rules": "F1", "body": "F13.b0", "face": "F13:side0"}},
   {"expect": {"feature": "F14", "status": "error", "error_contains": "the face cannot be laid flat: it is a spherical surface curved in two directions"}},

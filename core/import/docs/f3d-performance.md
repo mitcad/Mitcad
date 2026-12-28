@@ -5,6 +5,15 @@ in parallel and the work beside the replay. Part of the [.f3d
 import](f3d.md) notes; the [import documents](../README.md#documents) list
 the other topics.
 
+Tests named below that no longer run (taken out on 27.12.2026, their reasons
+in that change's commit): `cli.f3d_compare_booleans_probe`,
+`cli.f3d_reported_context_texts`, `cli.f3d_reported_context_texts_more`,
+`cli.f3d_reported_spring_generator`,
+`cli.f3d_reported_spring_generator_sizes`, `cli.f3d_stored_profile_face`,
+`cli.f3d_trace_cut_probe`, `cli.f3d_tube_valley_end_rounding`,
+`cli.import_f3d_last_item_refused`,
+`cli.import_f3d_package_time_limit_retry`.
+
 ## Time limit, stop and hangs
 
 **Time limit.** `time_limit` (`--time-limit`) seconds after the start, the
@@ -29,7 +38,8 @@ with `--time-limit 900` ran for more than two hours and ended without a
 result. The limit, a stop and the hang limit also end the reading of the
 file (mitcad#6090, *The reading of a large package*).
 
-**Item time.** An item's definitions are tried for `item_seconds` (60 s;
+**Item time.** An item's definitions are tried for `item_seconds` (60 s, or
+the seconds of `mitcad-cli import-f3d --item-time`, mitcad#7056;
 the part of it on bodies brought to the state before it exactly gets half
 again). The first route, an item's state from its own start, has half
 of it; `own_start_time_scale` (`mitcad-cli import-f3d
@@ -394,7 +404,15 @@ or not.
   measurements is not growth to go on with: a new thread's allocator
   arena, one large buffer or another import of the same process moves a
   data limit's reading by hundreds of MiB at once, and looking ahead at
-  such a jump cut an ordinary extrusion short at 40 % of the limit. The
+  such a jump cut an ordinary extrusion short at 40 % of the limit.
+  Growth is memory the process holds: an address-space or data limit
+  counts a thread's stack whole when it is reserved, so there the guard
+  takes the slower of the reading's growth and the resident memory's
+  (`MemoryGrowth`, `MemoryUse::held_share`; mitcad#7110: seven definitions
+  started ahead at once reserved 0.8 GiB of stacks, 64 MiB for each worker
+  and as much for its boolean's thread, with less than 1 GiB held; when
+  their start fell across three measurements the item took the file's
+  body, else it was parametric). The
   definition being evaluated is cut short as on a stop and its item
   takes its history state (note "the import ran low on memory"), as do
   the modelling
@@ -1724,7 +1742,7 @@ of its change and its loose distance), as one evaluated in the document
 always was. The faces are then measured on the result, the first
 definition is settled by its faces, and the trace says "no closer
 definition looked for". Test:
-`geometric::tests::a_result_evaluated_ahead_goes_in_where_its_faces_are_asked`;
+`geometric::tests::a_result_evaluated_ahead_is_in_the_document_before_its_faces_are_asked`;
 the design's row in `tools/cli/f3d-designs/` keeps its expectations
 (every item parametric, the replay matching, the file's faces) with a
 time limit of about ten times its new time.
@@ -2714,7 +2732,8 @@ The trace kept by the check slot shows where they went:
   import up", "the import ran low on memory (... when last measured)",
   or "the memory in use reached 60 % of the import's limit, where the
   work done ahead stops too (... when last measured)". Test:
-  `refs::trace_cut_tests::a_stopped_cut_names_its_stop`.
+  `refs::trace_cut_tests::large_bodies_and_stopped_imports_are_not_cut`
+  (the stop, not its words).
 
 The bundle check reads its new time after the replay
 (`after the replay: 15` in its row).
@@ -3270,8 +3289,7 @@ bodies (the replay's 106 faces against the file's 106):
   Six of the file's vertices, where its tapped bores meet the round wall,
   lie 0.00014 mm outside the replay's body. OCCT's solid classifier, even
   with a tolerance of 0.01 mm, put them outside. `detail::lies_within`
-  now measures a point the classifier puts outside to the tool's faces
-  (test `test_cut_away_round_body_proud_of_the_tool_by_a_micrometre_film`).
+  now measures a point the classifier puts outside to the tool's faces.
 
 ## 3282222f's trace cuts of F2.b0: inside-out pieces, section curves and memory (mitcad#5583)
 
@@ -4417,9 +4435,9 @@ a reported design with the same rounding spent 17 to 25 s there too
 A closed edge has no end in that search either: the search counted it as a
 chain ending at its own vertex, at both of its ends.
 
-Tests: `geometry.fillet_end_face_runs_on_smoothly` (a slanted edge ending on
+Test: `geometry.fillet_end_face_runs_on_smoothly` (a slanted edge ending on
 a strip that runs on into a hollow, the volume removed exact, no build
-ended on a plane) and `geometry.fillet_closed_rims`.
+ended on a plane).
 
 ### The kernel's offset of the body in the OCCT lab (third round)
 
@@ -4893,7 +4911,6 @@ Tests: `core.model` (`copy_source_tests`: a copy that takes the results has
 the bodies, versions and names of one that evaluates every feature; a feature
 whose input differs is evaluated, and what differs is said), `core.import`
 (`fill_workers_5920_tests`, `ahead_tests`, `watchdog_tests`),
-`geometry` (`test_carried_names_of_a_copy`),
 `cli.import_f3d_package_references_kept_for_copies` and
 `f3d-relationship-contexts-test.cmake` (the design above: no copy evaluates
 for 10 s or more). The import's new time is read from the bundle check that
@@ -5389,8 +5406,7 @@ such cut and is as before.
 | the final comparison: the trace's cut | about 14 s |
 | the final comparison: the bodies measured | 7 s |
 
-Tests: `bodies_that_lie_on_each_other_are_not_cut` (mitcad-import-replay) and
-`cli.f3d_rounded_shell_wall`, which asks for the trace's words. That a cut
+Tests: `cli.f3d_rounded_shell_wall`, which asks for the trace's words. That a cut
 stops at its time stays tested by `cli.f3d_rounded_shell_wall_cut`,
 `core.bridge` and the other tests of `trace_cut_tests`.
 
@@ -5706,11 +5722,72 @@ The definitions tried, their order, the bodies built and the errors stay the
 same; nothing is searched for more coarsely. At most 256 searches and bodies
 of 20000 faces together are kept, the least recently used dropped first.
 
-Not mended: the 25 s of Fillet1. Twice, 12 s pass between the fillet built on
-the filled body and the finished one, where the regions are cut out again, the
-faces merged and checked, and named. The trace now has a line for it, with the
-seconds of each of those steps, and the test prints the processor time and the
-searches made and taken.
+The trace has a line for the regions cut out again, with the seconds of each
+of its steps, and the test prints the processor time and the searches made and
+taken.
 
 Tests: `geometry.shared_overflow`, `geometry.fillet_failed_build_left_out`
 (the same fillet on a copy of the body).
+
+In the next check the test took 185 s with 309 s of processor time (220 and
+457 s before), 34 searches made and 34 taken from them.
+
+- **Where it runs.** All three runs since the test was split were on the check
+  machine, the passing ones before all on cluster nodes: the split had made the import
+  the setup of a fixture, which the test runner never gives to a node
+  (`TestDef::keeps_here`). Beside the check machine's other work imports of
+  this kind take 2.3 to 3.1 times their time on a node. The test that opens
+  the saved design now comes after the import by `DEPENDS`, and makes the
+  import itself where no finished one is there.
+- **The faces of a result cut out again, named.** 13.6 s of Fillet1's 48 s in
+  that check, by the trace; which measure took them it does not say, the code
+  does. A face on none of the known surfaces takes the name of the input face
+  that holds most of its points, and for that its full distance to every such
+  face was measured: all pairs of edges and faces whose boxes touch, and the
+  first rounding, cut by a row of countersinks, has many spline edges. Now
+  each face is asked only whether it touches (`within_distance`, which stops at
+  the first pair), and a distance is measured only where two faces hold as many
+  points. The names are chosen by the same rule.
+  `FaceNamer::carry_by_containment` sets the measure of each face up once.
+
+The trace now also says how the naming's time parts, and what the way over the
+holes beside the edges spends (12 s of Fillet1 stood in no line there).
+
+Test: `geometry.suite.naming` (faces named by the face they lie in).
+
+## The floor-loop design imported whole: linked curves on edges (mitcad#7459)
+
+`cli.f3d_floor_loop_design_whole.a9e82a9a` took 200 to 210 s in the bundle
+checks. It was taken out on 27.12.2026 as a repeat of the design's other
+version, whose test `cli.f3d_floor_loop_design_whole.de7b8b9d` runs twice a day
+and took 220 to 237 s. In the kept trace of one such run (217 s) the time is:
+
+| Part of the import | Seconds |
+|---|---|
+| Fillet34, whose definitions fail | 17 |
+| the three largest circular patterns | 27 |
+| Fillet7 | 8 |
+| the search for the edges under linked curves, 25 sketches | 23 |
+| the final bodies compared, 8 s of it the trace's cuts | 36 |
+| the rest, no step over 7 s | 106 |
+
+The search for the edges under a sketch's linked curves (`linked::chains`) had
+two slow steps, both mended with the same edges found:
+
+- **A spline measured against a spline.** Two sketches of a linked gear, each
+  with 40 tooth flanks, took 6.6 and 8.1 s. By the code, each of some 500
+  points of one spline was looked for along the whole of the other, about four
+  times a flank. Now each point is looked for from where the one before it
+  lies, and along the whole curve only where that finds none within 1e-6 mm
+  (`linked::off_curve`).
+- **Every edge's curve found by its name.** A sketch with one to four linked
+  curves left, on bodies of 8000 to 11600 edges, took 0.6 to 1.6 s. Now a
+  body's curves are read at once (`Kernel::named_edge_curves`,
+  `Importer::edge_curves_of_bodies`).
+
+No run has measured the gain yet. The two steps are at most 23 s of the
+import, so they do not bring the whole import to 100 s.
+
+Test: `the_distance_of_a_spline_that_turns_back_is_the_whole_curve_s`
+(`mitcad-import-replay`); the edges found are checked by the existing tests of
+`linked::chains` and by the designs' tests.

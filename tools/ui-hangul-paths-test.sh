@@ -51,47 +51,49 @@ echo "ok   the design saved in a folder and a file named in Hangul"
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=10 MITCAD_TEST_SETTLE_MS=60
 export MITCAD_TEST_INPUT=$here/ui-scripts/hangul-paths.mitcad-ui
 ui_start_display
-ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome=docked --open "$design"
-for _ in $(seq 1 3600); do
-  kill -0 "$UI_RUNNER" 2> /dev/null || break
-  sleep 0.05
-done
-kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail 'the Hangul paths driver timed out'
-wait "$UI_RUNNER" || ui_fail "the Hangul paths driver failed: $(grep -E 'TestDriver' "$UI_LOG" | tail -8)"
-UI_RUNNER=""
-ui_expect_log 'TestDriver: done' 'opened, edited, exported, saved, saved as and opened again by Hangul paths'
+if ui_layout_part docked; then
+  ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome=docked --open "$design"
+  for _ in $(seq 1 3600); do
+    kill -0 "$UI_RUNNER" 2> /dev/null || break
+    sleep 0.05
+  done
+  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail 'the Hangul paths driver timed out'
+  wait "$UI_RUNNER" || ui_fail "the Hangul paths driver failed: $(grep -E 'TestDriver' "$UI_LOG" | tail -8)"
+  UI_RUNNER=""
+  ui_expect_log 'TestDriver: done' 'opened, edited, exported, saved, saved as and opened again by Hangul paths'
 
-for name in "$HP_NAME" "$HP_COPY" "$HP_EXPORT.pdf" "$HP_EXPORT.svg" "$HP_EXPORT.dxf"; do
-  [ -s "$HP_FOLDER/$name" ] || ui_fail "the Hangul folder lacks $name"
-done
-# A name that went through another encoding (UTF-8 read as Latin-1, or a
-# replacement character) would show as letters of U+0080 to U+00FF.
-stray=$(find "$files" -mindepth 1 | LC_ALL=C.UTF-8 grep -P '[\x{80}-\x{FF}\x{FFFD}]')
-[ -z "$stray" ] || ui_fail "a name written in another encoding: $stray"
-echo "ok   the design, its copy and the three exports in the Hangul folder, under their Hangul names"
+  for name in "$HP_NAME" "$HP_COPY" "$HP_EXPORT.pdf" "$HP_EXPORT.svg" "$HP_EXPORT.dxf"; do
+    [ -s "$HP_FOLDER/$name" ] || ui_fail "the Hangul folder lacks $name"
+  done
+  # A name that went through another encoding (UTF-8 read as Latin-1, or a
+  # replacement character) would show as letters of U+0080 to U+00FF.
+  stray=$(find "$files" -mindepth 1 | LC_ALL=C.UTF-8 grep -P '[\x{80}-\x{FF}\x{FFFD}]')
+  [ -z "$stray" ] || ui_fail "a name written in another encoding: $stray"
+  echo "ok   the design, its copy and the three exports in the Hangul folder, under their Hangul names"
 
-for file in "$design" "$HP_FOLDER/$HP_COPY"; do
-  "$cli" run "$here/ui-scripts/hangul-paths-check.json" --open "$file" > "$work/check.log" 2>&1 || {
-    cat "$work/check.log" >&2
-    ui_fail "$(basename "$file") does not have the title and the note typed"
-  }
-done
-echo "ok   both saved files have the title and the note as typed"
+  for file in "$design" "$HP_FOLDER/$HP_COPY"; do
+    "$cli" run "$here/ui-scripts/hangul-paths-check.json" --open "$file" > "$work/check.log" 2>&1 || {
+      cat "$work/check.log" >&2
+      ui_fail "$(basename "$file") does not have the title and the note typed"
+    }
+  done
+  echo "ok   both saved files have the title and the note as typed"
 
-out=$(cat -v "$HP_FOLDER/$HP_EXPORT.pdf")
-# 볼트 and 확인 (the note), 조립 (the title) in UTF-16.
-for run in '<BCFCD2B8> Tj' '<D655C778> Tj' '<C870B9BD> Tj' '/Encoding /UniKS-UCS2-H'; do
-  grep -qF -- "$run" <<< "$out" || ui_fail "the PDF lacks '$run'"
-done
-grep -qF -- '(?' <<< "$out" && ui_fail "the PDF wrote a character as '?'"
-echo "ok   the PDF writes the note's and the title's Hangul in its Korean font"
-for text in 'M12 볼트 체결 확인' '브래킷 조립 Bracket'; do
-  grep -qF -- "$text" "$HP_FOLDER/$HP_EXPORT.svg" || ui_fail "the SVG lacks \"$text\""
-done
-echo "ok   the SVG keeps the note and the title as typed"
-for text in '\U+BCFC\U+D2B8' '\U+D655\U+C778'; do
-  grep -qF -- "$text" "$HP_FOLDER/$HP_EXPORT.dxf" || ui_fail "the DXF lacks the note's Hangul ($text)"
-done
-echo "ok   the DXF keeps the note's Hangul"
+  out=$(cat -v "$HP_FOLDER/$HP_EXPORT.pdf")
+  # 볼트 and 확인 (the note), 조립 (the title) in UTF-16.
+  for run in '<BCFCD2B8> Tj' '<D655C778> Tj' '<C870B9BD> Tj' '/Encoding /UniKS-UCS2-H'; do
+    grep -qF -- "$run" <<< "$out" || ui_fail "the PDF lacks '$run'"
+  done
+  grep -qF -- '(?' <<< "$out" && ui_fail "the PDF wrote a character as '?'"
+  echo "ok   the PDF writes the note's and the title's Hangul in its Korean font"
+  for text in 'M12 볼트 체결 확인' '브래킷 조립 Bracket'; do
+    grep -qF -- "$text" "$HP_FOLDER/$HP_EXPORT.svg" || ui_fail "the SVG lacks \"$text\""
+  done
+  echo "ok   the SVG keeps the note and the title as typed"
+  for text in '\U+BCFC\U+D2B8' '\U+D655\U+C778'; do
+    grep -qF -- "$text" "$HP_FOLDER/$HP_EXPORT.dxf" || ui_fail "the DXF lacks the note's Hangul ($text)"
+  done
+  echo "ok   the DXF keeps the note's Hangul"
+fi
 
 ui_finish 'UI Hangul paths test'

@@ -30,7 +30,7 @@ qt-choice input_direction 'Symmetric'
 wait-log '^Extrude: Direction = Symmetric'
 mark
 qt-choice input_extent 'To Next'
-wait-log '^Preview Extrude: not built: A symmetric extrusion goes a distance or through all[.]' 30
+wait-log '^Preview Extrude: not built: A symmetric extrusion does not take To Next[.] Set Extent to To Object to stop at a face[.]$' 30
 mark
 qt-choice input_extent 'To Object'
 wait-log '^Extrude: Extent = To Object'

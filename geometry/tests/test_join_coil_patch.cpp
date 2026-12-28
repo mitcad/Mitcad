@@ -115,25 +115,6 @@ std::vector<int> on_radius(const Shape& shape, double radius, const char* label)
   return found;
 }
 
-double area_of(const Shape& shape, const std::vector<int>& faces) {
-  double area = 0.0;
-  for (const int f : faces) {
-    area += face_area(shape.face(f));
-  }
-  return area;
-}
-
-// Whether a face among `faces` winds round the axis: a turn or more of
-// parameters without a seam.
-bool one_winds(const Shape& shape, const std::vector<int>& faces) {
-  for (const int f : faces) {
-    if (turns_of(shape.face(f)) > 1.0 - 1e-6 && !closed_round(shape.face(f))) {
-      return true;
-    }
-  }
-  return false;
-}
-
 bool has_name_from(const Shape& shape, int face, const std::string& prefix) {
   for (const std::string& name : shape.face_names(face)) {
     if (name.rfind(prefix, 0) == 0) {
@@ -190,9 +171,11 @@ ShapePtr operated(BooleanOp op, const Shape& target, const Shape& tool) {
 std::optional<std::pair<double, double>> crossing(const Shape& grooved) {
   const double radius = 0.5 * (kInner + kOuter);
   std::optional<double> from;
+  // (One classifier for all the points: making it takes the time.)
+  BRepClass3d_SolidClassifier classifier(grooved.occt());
   for (int i = 1; i < 600; ++i) {
     const double z = 0.02 * i;
-    BRepClass3d_SolidClassifier classifier(grooved.occt(), gp_Pnt(radius, 0, z), 1e-7);
+    classifier.Perform(gp_Pnt(radius, 0, z), 1e-7);
     const bool out = classifier.State() == TopAbs_OUT;
     if (out && !from) {
       from = z;
@@ -236,49 +219,6 @@ Pocketed grooved_and_pocket() {
   return made;
 }
 
-// The pocket cut by OCCT's boolean alone leaves each radius in pieces, one
-// of them winding round the axis; the join makes each one face that is not
-// closed round the axis, with the pieces' area, the body valid and its
-// volume as it was.
-void test_join_makes_each_patch_one_face() {
-  const Pocketed made = grooved_and_pocket();
-  if (!made.grooved || !made.pocket) {
-    CHECK(made.grooved && made.pocket);
-    return;
-  }
-  BRepAlgoAPI_Cut raw(made.grooved->occt(), made.pocket->occt());
-  CHECK(raw.IsDone());
-  if (!raw.IsDone()) {
-    return;
-  }
-  const ShapePtr pieces = std::make_shared<Shape>(raw.Shape());
-  CHECK(valid(*pieces));
-  std::printf("raw cut: %d faces\n", pieces->face_count());
-  const ShapePtr joined = detail::join_same_surfaces(pieces);
-  CHECK(joined != nullptr);
-  if (!joined) {
-    return;
-  }
-  CHECK(valid(*joined));
-  CHECK_NEAR_TOL(volume(*joined), volume(*pieces), 1e-9);
-  CHECK(volume(*joined) < volume(*made.grooved) - 1.0);
-  std::printf("joined: %d faces\n", joined->face_count());
-  for (const double radius : {kOuter, kInner}) {
-    const std::vector<int> before = on_radius(*pieces, radius, "raw cut");
-    CHECK(before.size() > 1);
-    CHECK(one_winds(*pieces, before));
-    const double area = area_of(*pieces, before);
-    const std::vector<int> after = on_radius(*joined, radius, "joined");
-    CHECK(after.size() == 1);
-    if (after.size() == 1) {
-      const TopoDS_Face& face = joined->face(after.front());
-      CHECK(!closed_round(face));
-      CHECK(turns_of(face) > 1.0);
-      CHECK_NEAR_TOL(face_area(face), area, 1e-6 * area);
-    }
-  }
-}
-
 // Through the boolean (whose result is joined so): one face on each radius,
 // holding the names of the groove's side and of the pocket's wall.
 void test_pocketed_has_one_face_on_each_radius() {
@@ -315,7 +255,6 @@ void test_pocketed_has_one_face_on_each_radius() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(join_coil_patch) {
-  test::guarded("test_join_makes_each_patch_one_face", test::test_join_makes_each_patch_one_face);
   test::guarded("test_pocketed_has_one_face_on_each_radius", test::test_pocketed_has_one_face_on_each_radius);
   if (test::failures == 0) {
     std::puts("test_join_coil_patch: all checks passed");

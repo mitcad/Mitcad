@@ -8,6 +8,7 @@
 #include <utility>
 
 #include <QAction>
+#include <QChar>
 #include <QCollator>
 #include <QEvent>
 #include <QLatin1String>
@@ -39,7 +40,7 @@ constexpr const char* kMenuHeadingActionProperty = "mitcadMenuHeadingAction";
 
 // The interface language's collator, made once per language: case is
 // folded before the comparison, so that every platform's collation sorts
-// "apple" before "Banana".
+// "apple" before "Banana", and numbers are written out (collationKeys).
 const QCollator& collatorFor(const QLocale& locale) {
   static std::unique_ptr<QCollator> collator;
   static QString name;
@@ -48,6 +49,115 @@ const QCollator& collatorFor(const QLocale& locale) {
     name = locale.name();
   }
   return *collator;
+}
+
+// A piece of a label: text, or a number (its digits without leading zeros,
+// and those of its fraction).
+struct LabelPiece {
+  QString text;
+  QString fraction;
+  bool number = false;
+};
+
+qsizetype digitsEnd(const QString& text, qsizetype from) {
+  while (from < text.size() && text.at(from).isDigit()) {
+    ++from;
+  }
+  return from;
+}
+
+// The digits text[from, end) as 0 to 9, whatever script they are in.
+QString plainDigits(const QString& text, qsizetype from, qsizetype end) {
+  QString digits;
+  digits.reserve(end - from);
+  for (qsizetype i = from; i < end; ++i) {
+    digits += QLatin1Char(static_cast<char>('0' + text.at(i).digitValue()));
+  }
+  return digits;
+}
+
+LabelPiece numberPiece(const QString& digits, const QString& fraction) {
+  qsizetype zeros = 0;
+  while (zeros < digits.size() && digits.at(zeros) == QLatin1Char('0')) {
+    ++zeros;
+  }
+  return {digits.mid(zeros), fraction, true};
+}
+
+// The label's texts and numbers in their order. Digits, a dot and digits are
+// one number with a fraction; more dots with digits make a chain (1.2.10),
+// whose parts are numbers each.
+std::vector<LabelPiece> labelPieces(const QString& label) {
+  std::vector<LabelPiece> pieces;
+  qsizetype at = 0;
+  while (at < label.size()) {
+    qsizetype end = digitsEnd(label, at);
+    if (end == at) {
+      while (end < label.size() && !label.at(end).isDigit()) {
+        ++end;
+      }
+      pieces.push_back({label.mid(at, end - at), QString(), false});
+      at = end;
+      continue;
+    }
+    QStringList parts;
+    parts.append(plainDigits(label, at, end));
+    while (end + 1 < label.size() && label.at(end) == QLatin1Char('.') && label.at(end + 1).isDigit()) {
+      const qsizetype start = end + 1;
+      end = digitsEnd(label, start);
+      parts.append(plainDigits(label, start, end));
+    }
+    if (parts.size() == 2) {
+      pieces.push_back(numberPiece(parts.at(0), parts.at(1)));
+    } else {
+      for (qsizetype i = 0; i < parts.size(); ++i) {
+        if (i > 0) {
+          pieces.push_back({QStringLiteral("."), QString(), false});
+        }
+        pieces.push_back(numberPiece(parts.at(i), QString()));
+      }
+    }
+    at = end;
+  }
+  return pieces;
+}
+
+// What the collator compares for each entry: its label with the case folded
+// and every number written as wide as the widest of them, zeros before it
+// and after its fraction, so that any collation, which compares digit by
+// digit, orders them by their value.
+std::vector<QString> collationKeys(const std::vector<MenuSortEntry>& entries) {
+  std::vector<std::vector<LabelPiece>> labels;
+  labels.reserve(entries.size());
+  qsizetype whole = 1;
+  qsizetype fraction = 0;
+  for (const MenuSortEntry& entry : entries) {
+    labels.push_back(labelPieces(entry.label.toCaseFolded()));
+    for (const LabelPiece& piece : labels.back()) {
+      if (piece.number) {
+        whole = std::max(whole, piece.text.size());
+        fraction = std::max(fraction, piece.fraction.size());
+      }
+    }
+  }
+  std::vector<QString> keys;
+  keys.reserve(entries.size());
+  for (const std::vector<LabelPiece>& label : labels) {
+    QString key;
+    for (const LabelPiece& piece : label) {
+      if (!piece.number) {
+        key += piece.text;
+        continue;
+      }
+      key += piece.text.rightJustified(whole, QLatin1Char('0'));
+      if (fraction > 0) {
+        key += QLatin1Char('.');
+        key += piece.fraction.leftJustified(fraction, QLatin1Char('0'));
+      }
+    }
+    keys.push_back(key);
+  }
+  return keys;
 }
 
 // Whether the menu and its submenus show their entries in the sorted order.
@@ -273,11 +383,7 @@ MenuSortNotifier& MenuSortNotifier::instance() {
 
 std::vector<int> menuSortOrder(const std::vector<MenuSortEntry>& entries, const QLocale& locale) {
   const QCollator& collator = collatorFor(locale);
-  std::vector<QString> keys;
-  keys.reserve(entries.size());
-  for (const MenuSortEntry& entry : entries) {
-    keys.push_back(entry.label.toCaseFolded());
-  }
+  const std::vector<QString> keys = collationKeys(entries);
   std::vector<int> order(entries.size());
   std::iota(order.begin(), order.end(), 0);
   std::size_t start = 0;

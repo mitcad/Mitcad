@@ -384,6 +384,20 @@ TopoDS_Shape section_clip(const TopoDS_Shape& shape, const DrawingSection& secti
                : analysis::clip(shape, analysis_plane(section));
 }
 
+// What of a shape lies no more than `depth` behind the section's plane
+// (mitcad#6983), within the bound when it has one: the rest of a section
+// view with a depth goes.
+TopoDS_Shape depth_clip(const TopoDS_Shape& shape, const DrawingSection& section,
+                        const std::optional<DrawingSectionBound>& bound, double depth) {
+  if (shape.IsNull() || !TopExp_Explorer(shape, TopAbs_FACE).More()) {
+    return shape;
+  }
+  // The far side of the plane `depth` behind goes, as section_clip takes
+  // the near side of the cutting plane.
+  const DrawingSection behind{section.origin.Translated(gp_Vec(section.normal) * -depth), section.normal.Reversed()};
+  return section_clip(shape, behind, bound);
+}
+
 // Whether a shape the section leaves whole lies wholly where the section
 // takes material away, so that nothing of it is left to see (mitcad#3228):
 // a ball not sectioned in one view of a sheet that lies in front of another
@@ -494,6 +508,10 @@ std::vector<gp_Pnt> sample_checked(const Adaptor3d_Curve& curve, double first, d
   return points;
 }
 
+// A curve approximated as a B-spline lies within this of it (mm), ten times
+// what the approximation is asked for: one that misses more is not used.
+constexpr double kSplineError = 1.0e-5;
+
 // A projected curve other than a line or a circle as a B-spline (mitcad#853):
 // a B-spline or a Bézier curve as itself, cut to the edge's range, any other
 // (an ellipse, an offset curve, ...) approximated within 1e-6 mm. Null when
@@ -507,7 +525,9 @@ occ::handle<Geom_BSplineCurve> as_bspline(const BRepAdaptor_Curve& curve, double
       spline = GeomConvert::CurveToBSplineCurve(curve.Bezier());
     } else {
       GeomConvert_ApproxCurve approx(curve.Trim(first, last, 1e-9), 1e-6, GeomAbs_C2, 64, 9);
-      return approx.HasResult() ? approx.Curve() : occ::handle<Geom_BSplineCurve>();
+      // (A result that misses the tolerance is one too, mitcad#7052.)
+      const bool usable = approx.HasResult() && approx.MaxError() <= kSplineError;
+      return usable ? approx.Curve() : occ::handle<Geom_BSplineCurve>();
     }
     if (spline.IsNull()) {
       return spline;
@@ -2365,9 +2385,12 @@ double EdgeCurves::nearest(const Edge& e, const Point2& p, double& distance) con
 
 // A run of a circle in the view as an arc of it: from the angle of its first
 // point round to that of its last (each at the circle's point on the line
-// from the centre through it), the way the run turns; a closed run that goes
-// round the circle whole, one that turns back over itself (two copies of the
-// arc in the view, mitcad#6790), closed or open, as the arc it covers.
+// from the centre through it), the way the run turns; a closed run whole
+// when it goes round the circle. A run that turns back over itself, closed or
+// open, once over the angle its points cover, from the least to the greatest:
+// two copies of the arc in the view (mitcad#6790), or a closed edge lying on
+// part of the circle (mitcad#6952: a hole's edge where it leaves through a
+// round, seen along the round, runs out over an arc and back over it).
 // An open run of an edge only near a circle on the circle through its ends.
 bool EdgeCurves::add_arc(const Edge& e, const std::vector<Point2>& points, bool closed, double reach,
                          DrawnCurve drawn, std::vector<DrawnCurve>& out, std::vector<Moved>& ends) const {
@@ -2418,6 +2441,7 @@ bool EdgeCurves::add_arc(const Edge& e, const std::vector<Point2>& points, bool 
   double low = 0.0;
   double high = 0.0;
   std::size_t lowest = 0;
+  std::size_t highest = 0;
   for (std::size_t k = 0; k + 1 < points.size(); ++k) {
     const Point2 a = minus2(points[k], c.center);
     const Point2 b = minus2(points[k + 1], c.center);
@@ -2425,14 +2449,26 @@ bool EdgeCurves::add_arc(const Edge& e, const std::vector<Point2>& points, bool 
     if (at < low) {
       low = at;
       lowest = k + 1;
+    } else if (at > high) {
+      high = at;
+      highest = k + 1;
     }
-    high = std::max(high, at);
   }
   const double sweep = high - low;
   if (!(sweep > 0.0)) {
     return false;
   }
-  if (closed && sweep >= kTurn - 1e-6) {
+  // An end on the circle (already there when the circle passes through it).
+  const auto end_at = [&](const Point2& p) {
+    const Point2 v = minus2(p, c.center);
+    const double length = std::hypot(v[0], v[1]);
+    if (!through_ends && length > 0.0) {
+      ends.push_back({p, {c.center[0] + c.radius * v[0] / length, c.center[1] + c.radius * v[1] / length}});
+    }
+  };
+  // Back at its first point a closed run has turned a whole number of times:
+  // once round the centre, or not at all.
+  if (closed && (std::abs(at) > 0.5 * kTurn || sweep >= kTurn - 1e-6)) {
     drawn.start = 0.0;
     drawn.end = kTurn;
   } else {
@@ -2442,16 +2478,16 @@ bool EdgeCurves::add_arc(const Edge& e, const std::vector<Point2>& points, bool 
     const Point2 from = minus2(points[lowest], c.center);
     drawn.start = normalized_angle(std::atan2(from[1], from[0]));
     drawn.end = drawn.start + std::min(sweep, kTurn);
+    if (closed) {
+      // The lines that end where the edge turns back (a hole's outlines) end
+      // on the arc's ends.
+      end_at(points[lowest]);
+      end_at(points[highest]);
+    }
   }
   if (!closed) {
-    // Its ends on the circle (already there when it passes through them).
-    for (const Point2* p : {&points.front(), &points.back()}) {
-      const Point2 v = minus2(*p, c.center);
-      const double length = std::hypot(v[0], v[1]);
-      if (!through_ends && length > 0.0) {
-        ends.push_back({*p, {c.center[0] + c.radius * v[0] / length, c.center[1] + c.radius * v[1] / length}});
-      }
-    }
+    end_at(points.front());
+    end_at(points.back());
   }
   out.push_back(std::move(drawn));
   return true;
@@ -2572,7 +2608,7 @@ bool EdgeCurves::add_curve(const Edge& e, int index, const std::vector<Point2>& 
     if (spline.IsNull()) {
       // An offset curve or another that converts only within a tolerance.
       GeomConvert_ApproxCurve approx(trimmed, 1e-6, GeomAbs_C2, 64, 9);
-      if (approx.HasResult()) {
+      if (approx.HasResult() && approx.MaxError() <= kSplineError) {
         spline = approx.Curve();
       }
     }
@@ -4997,8 +5033,18 @@ constexpr int kChordPoints = 4;
 // The chords are the algorithm's segments on edges (HLRAlgo_BiPoint, their
 // points in the model's coordinates), found before it hides them; an edge
 // is known by its index among the edges of the shapes as loaded, in a
-// compound in the order loaded (HLRBRep_PolyAlgo::Update). A chord whose
-// points do not lie on its edge keeps its flag, or stays without one.
+// compound in the order loaded (HLRBRep_PolyAlgo::Update).
+//
+// A flagged chord is told by its own edge's normal however far from the edge
+// its points lie (mitcad#7031). To turn over a triangle that faces another
+// way than its corners' normals, the algorithm pushes a corner across the
+// view, one on an edge too (HLRBRep_PolyAlgo::CheckFrBackTriangles); beside
+// a tip, whose slivers give the corners normals the wrong way round, it
+// pushed an edge's points 0.17 mm off it, and the chords there, taken for
+// ones of no edge, kept the flag the same slivers had given them: a line of
+// 0.8 mm in a hollowed Y tube's view. A chord without the flag gets it only
+// where its points lie on the edge: pushed off it, it is no line along the
+// outline.
 struct OutlineFlags {
   int cleared = 0;
   int set = 0;
@@ -5082,8 +5128,8 @@ OutlineFlags keep_true_polygonal_outlines(HLRBRep_PolyAlgo& algo, const std::vec
       if (mesh) {
         continue;
       }
-      // The chord's points lie on the edge within the triangulation's
-      // deviation (its ends on it).
+      // The points of a chord the algorithm has not pushed off its edge lie
+      // on it within the triangulation's deviation (its ends on it).
       const double reach = 10.0 * deflection + 2.0 * BRep_Tool::Tolerance(edge) + 1e-6;
       // Chords without the flag: only on an edge whose faces come near
       // square to the view somewhere along it.
@@ -5121,12 +5167,8 @@ OutlineFlags keep_true_polygonal_outlines(HLRBRep_PolyAlgo& algo, const std::vec
         bool keep = false;
         for (int k = 0; k <= kChordPoints && !keep; ++k) {
           const gp_Pnt p(a + (b - a) * (static_cast<double>(k) / kChordPoints));
-          double distance = 0.0;
+          double distance = 0.0; // any: the chord may be pushed off its edge
           const double t = nearest_parameter(curve, p, distance);
-          if (distance > reach) {
-            keep = true; // not on the edge: left as the algorithm flagged it
-            break;
-          }
           // No normal found (the two faces' normals opposite all the way to
           // the edge's middle, as on a face the modelling left the wrong way
           // round, mitcad#2583): the flag stays as the algorithm set it.
@@ -5386,7 +5428,7 @@ std::pair<analysis::Plane, analysis::Region> local_cut(const DrawingLocalCut& lo
     analysis::RegionSide made;
     if (side.kind == DrawingBoundarySide::Kind::Arc) {
       if (x.size() != 5) {
-        throw std::invalid_argument("a local section's arc needs its centre, radius and angles");
+        throw std::invalid_argument("a local section's arc needs its center, radius and angles");
       }
       made.kind = analysis::RegionSide::Kind::Arc;
       made.center = {x[0], x[1]};
@@ -5707,7 +5749,7 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
         // cut go below (drop_transition_lines), on a shape left whole too
         // (mitcad#4032): its faces' loops are kept aside for that.
         const section_path::PathCut cut =
-            section_path::cut(part, *spec.section, *spec.section_path, true, false);
+            section_path::cut(part, *spec.section, *spec.section_path, std::nullopt, true, false);
         for (const analysis::Section& faces : cut.cuts) {
           add_cross_section_cut(faces, axes, frame, spec.deflection, static_cast<int>(i), !uncut, view);
           if (uncut) {
@@ -5728,24 +5770,39 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
       }
       if (spec.section && spec.section_path && !uncut) {
         // A cutting line of more than one leg (mitcad#3954): each leg's
-        // cut, an aligned section's second turned into the first's plane.
-        section_path::PathCut cut = section_path::cut(part, *spec.section, *spec.section_path, true);
+        // cut, an aligned section's others turned into the first's plane.
+        section_path::PathCut cut =
+            section_path::cut(part, *spec.section, *spec.section_path, spec.section_depth, true);
         part = cut.kept;
         for (const analysis::Section& faces : cut.cuts) {
           add_cut_faces(faces, frame, spec.deflection, static_cast<int>(i), view);
         }
       } else if (spec.section && spec.section_path) {
         // Left whole, unless nothing of it is left where the path cuts.
-        const TopoDS_Shape left = section_path::cut(part, *spec.section, *spec.section_path, false).kept;
+        const TopoDS_Shape left =
+            section_path::cut(part, *spec.section, *spec.section_path, std::nullopt, false).kept;
         if (left.IsNull() || !TopExp_Explorer(left, TopAbs_EDGE).More()) {
           continue;
         }
+        if (spec.section_depth) {
+          part = section_path::within_depth(part, *spec.section, *spec.section_path, *spec.section_depth);
+        }
       } else if (spec.section && !uncut) {
         part = section_clip(part, *spec.section, spec.section_bound);
+        if (spec.section_depth) {
+          part = depth_clip(part, *spec.section, spec.section_bound, *spec.section_depth);
+        }
         add_cuts(shape->occt(), *spec.section, spec.section_bound, frame, spec.deflection, static_cast<int>(i),
                  view);
-      } else if (spec.section && wholly_taken_away(part, *spec.section, spec.section_bound)) {
-        continue;
+      } else if (spec.section) {
+        // Left whole, unless it lies wholly in front; what lies beyond the
+        // section's depth goes of it too (mitcad#6983).
+        if (wholly_taken_away(part, *spec.section, spec.section_bound)) {
+          continue;
+        }
+        if (spec.section_depth) {
+          part = depth_clip(part, *spec.section, spec.section_bound, *spec.section_depth);
+        }
       } else if (!locals.empty() && !uncut && !detail::has_mesh_faces(part)) {
         // Each local section cuts what lies inside its boundary in front
         // of its plane, and its plane's faces there are cut faces. Their

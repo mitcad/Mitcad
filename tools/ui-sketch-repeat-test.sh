@@ -15,9 +15,11 @@
 #   4. Finish Sketch: the model's menu has no Repeat of a sketch tool.
 #      Extrude (E) with the circles, OK: the model's menu repeats Extrude.
 #   5. Sketch1 edited again: Repeat Line, not Extrude; Trim (T), ended by a
-#      right-click: Repeat Trim.
-#   6. A new 3D sketch on XZ: Trim draws no 3D sketch, so no Repeat; Line
-#      (L) and Esc: Repeat Line, which starts the 3D sketch's Line.
+#      right-click: Repeat Trim; then Center to Center Slot the same way.
+#   6. A new 3D sketch on XZ: a slot is no 3D sketch's, so no Repeat; Trim
+#      (T), a 3D sketch's tool too (mitcad#6979), and Esc: Repeat Trim,
+#      which starts the 3D sketch's Trim; Line (L) and Esc: Repeat Line,
+#      which starts the 3D sketch's Line.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-repeat-test.sh
@@ -149,7 +151,7 @@ repeat_steps() {
   close_menu
   ui_step "Escape (clear the selection)"  ui_key Escape
 
-  echo "--- 5. Sketch1 again: Repeat Line, then Trim"
+  echo "--- 5. Sketch1 again: Repeat Line, then Trim, then a slot"
   ui_double_click_expect "Timeline Sketch1" "Editing sketch F1 (Sketch1)" "$layout: Sketch1 is edited again"
   ui_expect_new "Sketch view " "$layout: the sketch view is logged"
   right_click 40 40
@@ -165,10 +167,19 @@ repeat_steps() {
   first_entry "Repeat Trim" "$layout: Repeat Trim comes first"
   close_menu
   ui_mark
+  ui_step "slot (search)"                 ui_command "Center to Center Slot"
+  ui_expect_new "Sketch tool Center to Center Slot" "$layout: the slot tool started"
+  ui_mark
+  ui_step "right-click (the tool's Esc)"  ui_sketch_click 40 40 3
+  ui_expect_new "Sketch tool ended: Center to Center Slot" "$layout: the slot tool ended"
+  right_click 40 40
+  first_entry "Repeat Center to Center Slot" "$layout: Repeat Center to Center Slot comes first"
+  close_menu
+  ui_mark
   ui_step "finish sketch (Ctrl+Enter)"    ui_key ctrl+Return
   ui_expect_new "Sketch finished" "$layout: Sketch1 finished again"
 
-  echo "--- 6. A 3D sketch: Trim is not offered, its Line is"
+  echo "--- 6. A 3D sketch: the slot is not offered, its Trim and Line are"
   ui_mark
   ui_step "create sketch (search)"        ui_command "Create Sketch"
   ui_expect_new "Create Sketch kind 3D at" "$layout: the 3D choice is on the card"
@@ -184,8 +195,26 @@ repeat_steps() {
   # click there (no view menu).
   ui_step "right-click in the view"       ui_view_click 45 30 3
   ui_expect_new "Context menu: " "$layout: the 3D sketch's menu"
-  no_repeat "$layout: Trim, a 2D sketch tool, is not repeated in a 3D sketch"
+  no_repeat "$layout: a slot, a 2D sketch tool, is not repeated in a 3D sketch"
   close_menu
+  ui_mark
+  ui_step "Trim (T)"                      ui_key t
+  ui_expect_new "3D sketch tool Trim: started" "$layout: the 3D sketch's Trim started"
+  ui_mark
+  ui_step "Esc (leave the tool)"          ui_key Escape
+  ui_expect_new "3D sketch tool Trim: stopped" "$layout: the 3D Trim ended"
+  ui_sync
+  ui_mark
+  ui_step "right-click in the view"       ui_view_click 45 30 3
+  ui_expect_new "Context menu: " "$layout: the 3D sketch's menu"
+  first_entry "Repeat Trim" "$layout: Repeat Trim in the 3D sketch"
+  ui_mark
+  ui_step "choose Repeat Trim"            ui_menu_choose "Repeat Trim"
+  ui_expect_new "Repeat Trim (sketch)" "$layout: Repeat chosen"
+  ui_expect_new "3D sketch tool Trim: started" "$layout: the 3D sketch's Trim started again"
+  ui_mark
+  ui_step "Esc (leave the tool)"          ui_key Escape
+  ui_expect_new "3D sketch tool Trim: stopped" "$layout: the 3D Trim ended again"
   ui_mark
   ui_step "Line (L)"                      ui_key l
   ui_expect_new "3D sketch tool Line: started" "$layout: the 3D sketch's Line started"
@@ -212,5 +241,7 @@ repeat_steps() {
 
 ui_start_display
 repeat_steps floating
-repeat_steps docked
+if ui_layout_part docked; then
+  repeat_steps docked
+fi
 ui_finish "Repeat in the sketch's context menu"

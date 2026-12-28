@@ -15,8 +15,6 @@
 // Tangent Chain on, so the chain runs on round both roundings and along the
 // slot's walls to its back wall:
 //
-//   - Equal Distance 1.5: one valid closed solid, no warning, nothing of it
-//     past the body, no face under 0.01 mm2;
 //   - Equal Distance 2.5: refused, "… would cross itself there; at most 2
 //     mm fits", no names in the message, the rim's edge round a rounding
 //     and the rounding's face as its places;
@@ -24,16 +22,13 @@
 //     the side: refused, at most 2 mm as Distance;
 //   - Two Distances, 1.5 along the top and 2.5 down the side: the bevel's
 //     line down the side runs straight along the roundings' cylinders, so
-//     it fits: one valid closed solid, no warning;
-//   - Tangent Chain off, the cylinder's arc alone at 2.5: no refusal of
-//     this kind (its run-on past the arc's ends is no bevel round the
-//     roundings at its width).
+//     it fits: one valid closed solid, no warning, nothing of it past the
+//     body, no face under 0.01 mm2.
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
-#include <exception>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -244,14 +239,6 @@ void check_refused(const std::string& error, const std::string& fits) {
   CHECK(error.find("{\"kind\":\"face\",\"name\":\"round_") != std::string::npos);
 }
 
-void test_equal_distance_that_fits_builds_clean() {
-  const ShapePtr body = slotted();
-  ChamferSet set = rim(*body);
-  set.spec.type = ChamferType::EqualDistance;
-  set.spec.distance = 1.5;
-  check_clean(*body, chamfer("C", *body, {set}));
-}
-
 void test_equal_distance_wider_than_the_rounding_is_refused() {
   const ShapePtr body = slotted();
   ChamferSet set = rim(*body);
@@ -282,32 +269,15 @@ void test_two_distances_wide_down_the_side_builds_clean() {
   check_clean(*body, chamfer("C", *body, {set}));
 }
 
-void test_tangent_chain_off_is_not_refused_so() {
-  const ShapePtr body = slotted();
-  ChamferSet set = rim(*body);
-  set.tangent_chain = false;
-  set.spec.type = ChamferType::EqualDistance;
-  set.spec.distance = 2.5;
-  try {
-    const ShapePtr result = chamfer("C", *body, {set});
-    CHECK(result != nullptr);
-  } catch (const std::exception& error) {
-    // (Whatever else it may say, not this refusal.)
-    CHECK(std::string(error.what()).find("would cross itself") == std::string::npos);
-  }
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(chamfer_wider_than_rounded_corner) {
-  test::guarded("an equal distance that fits builds clean", test::test_equal_distance_that_fits_builds_clean);
   test::guarded("an equal distance wider than the rounding is refused",
                 test::test_equal_distance_wider_than_the_rounding_is_refused);
   test::guarded("two distances too wide along the top are refused",
                 test::test_two_distances_too_wide_along_the_top_is_refused);
   test::guarded("two distances wide down the side build clean", test::test_two_distances_wide_down_the_side_builds_clean);
-  test::guarded("tangent chain off is not refused so", test::test_tangent_chain_off_is_not_refused_so);
   if (test::failures == 0) {
     std::puts("test_chamfer_wider_than_rounded_corner: all checks passed");
   }

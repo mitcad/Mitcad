@@ -286,6 +286,10 @@ pub mod ffi {
             shapes: &ShapeList,
             planes: &[AnalysisPlane],
         ) -> Result<UniquePtr<AnalysisClips>>;
+        /// Copies that share no sub-shape with the shapes, for an export on
+        /// another thread (mitcad#7241); what the shapes share among
+        /// themselves the copies share alike.
+        fn analysis_independent_copies(shapes: &ShapeList) -> Result<UniquePtr<ShapeList>>;
 
         /// The bodies together against a STEP file's bodies: all of them
         /// with an empty `step_body`, else the one with that name, or that

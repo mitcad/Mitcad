@@ -1097,18 +1097,23 @@ mod tests {
             seed
         };
         let table = b"{}[]\":,0123456789-e.tfn x/";
+        // Texts both mutated and read as JSON: a cut one is almost never
+        // read, so only one round in eight is cut.
         let mut read = 0;
-        for _ in 0..5000 {
+        for round in 0..5000 {
             let mut bytes = sample.to_vec();
             for _ in 0..(next() % 6) {
                 let at = (next() as usize) % bytes.len();
                 bytes[at] = table[(next() as usize) % table.len()];
             }
-            let cut = (next() as usize) % (bytes.len() + 1);
-            let Ok(value) = serde_json::from_slice::<Value>(&bytes[..cut.max(1)]) else {
+            if round % 8 == 0 {
+                let cut = (next() as usize) % (bytes.len() + 1);
+                bytes.truncate(cut.max(1));
+            }
+            let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
                 continue;
             };
-            read += 1;
+            read += usize::from(bytes != sample);
             if let Ok((shared, _)) = SharedSettings::from_json(&value, false) {
                 let locks = shared.edit_locks;
                 assert!((IDLE_MINUTES.0..=IDLE_MINUTES.1).contains(&locks.idle_minutes));
@@ -1121,6 +1126,8 @@ mod tests {
             let _ = LocalSettings::from_json(&value, false);
             let _ = LocalSettings::from_json(&value, true);
         }
-        assert!(read > 0);
+        // A sixth of the whole rounds has one mutation (some 730), about half
+        // of them inside a text, where the JSON stays whole.
+        assert!(read > 200, "{read} mutated texts were read");
     }
 }

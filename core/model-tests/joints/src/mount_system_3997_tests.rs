@@ -1050,6 +1050,34 @@ fn a_library_components_origins_are_hidden_for_it_alone_unless_asked() {
     }
 }
 
+/// Asked for the frame that fits (mitcad#7310), the target still chooses: the
+/// edge frame of a board, a foot on a grid, and the first frame on a front.
+#[test]
+fn boards_and_feet_go_by_the_same_frames_when_the_fitting_one_is_asked_for() {
+    let b = bench(Transform::IDENTITY);
+    for (component, role, point, frame) in [
+        (
+            "board-lite",
+            "side2",
+            [127.0, 56.0, -HEAVY / 2.0],
+            "BottomEdge",
+        ),
+        ("board-lite", "top", [70.0, 14.0, 0.0], "openGrid"),
+        ("snap-full", "top", [70.0, 14.0, 0.0], "Snap"),
+        ("snap-full", "side2", [127.0, 56.0, -HEAVY / 2.0], "Snap"),
+    ] {
+        let mount = b.at(role, point);
+        let mut fitting = mount.clone();
+        fitting["frame_choice"] = json!("fit");
+        let before = b.preview(component, mount);
+        let mut asked = b.preview(component, fitting);
+        assert_eq!(asked["frame"], frame, "{component} on {role}: {asked}");
+        assert_eq!(asked["frame_choice"], json!({"by": "kind"}), "{asked}");
+        asked.as_object_mut().unwrap().remove("frame_choice");
+        assert_eq!(asked, before, "{component} on {role}");
+    }
+}
+
 #[test]
 fn a_foot_takes_the_cell_its_pick_looks_at_on_the_grids_plane() {
     // A snap aimed through the Heavy board (a click on its back face, as

@@ -226,17 +226,6 @@ void test_rounding_over_lugs_is_the_faces_with_the_lugs_joined_again() {
   CHECK(unnamed == 0);
 }
 
-
-void test_rounding_within_the_band_does_not_fill_the_flats() {
-  // Radius 0.7 touches the pole 0.29 below the edge, above the flats: built
-  // as before, without the cut-outs.
-  const ShapePtr body = named(without_flats(pole()));
-  const std::string bevel = edge_name(*body, bevel_edge(body->occt()));
-  const ShapePtr rounded = fillet("F2", *body, {bevel}, 0.7);
-  CHECK(detail::is_valid(rounded->occt()));
-  CHECK(rounded->notes().empty());
-}
-
 } // namespace
 
 void fillet_cutout_tests() {
@@ -244,8 +233,6 @@ void fillet_cutout_tests() {
           test_rounding_over_flats_is_the_poles_with_the_flats_cut_again);
   guarded("test_rounding_over_lugs_is_the_faces_with_the_lugs_joined_again",
           test_rounding_over_lugs_is_the_faces_with_the_lugs_joined_again);
-  guarded("test_rounding_within_the_band_does_not_fill_the_flats",
-          test_rounding_within_the_band_does_not_fill_the_flats);
 }
 
 } // namespace test

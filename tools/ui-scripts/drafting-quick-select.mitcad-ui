@@ -2,19 +2,17 @@
 # 2D drafting Quick Select and Select Similar (mitcad#5216) on
 # drafting-quick-select.json: Drawing1 whose model space has circles of
 # radius 3 on the layer Holes at 10,10 and 30,10 and on layer 0 at 50,10,
-# and two lines, 10,50 to 18,50 and 30,50 to 36,50. Everything is typed at
+# two references of the block Bolt (a line 8 long, at 10,30 and 30,30) and
+# one of the block Nut (a line 6 long, at 50,30). Everything is typed at
 # the command line on the Model tab.
-#   0. The lines made the blocks Bolt (base 10,50) and Nut (base 30,50) by
-#      Block, its entities by a typed window (W); two references of Bolt
-#      (10,30 and 30,30) and one of Nut (50,30) inserted.
 #   1. Quick Select: the circles on Holes (Entire Drawing, Circle, Layer,
 #      =, Holes, Include): two selected; Erase takes them at once
 #      (noun-verb), the circle on layer 0 stays.
 #   2. Select Similar: one Bolt reference clicked, Select Similar selects
 #      both Bolt references (the same type, layer and block), not the Nut;
 #      Erase takes them, the Nut stays.
-# The Model tab shows the extents and 5 % round them (4.7 to 55.3 across,
-# 4.85 to 52.15 up): the click is there.
+# The Model tab shows the extents and 5 % round them (4.55 to 58.45 across,
+# 5.85 to 31.15 up): the click is there.
 # Run by tools/ui-windows-drafting-quick-select-test.ps1 (Windows),
 # tools/ui-drafting-quick-select-test.sh (Linux, hidden Xvfb) and
 # tools/ui-macos-drafting-quick-select-test.sh (macOS).
@@ -43,67 +41,7 @@ wait-log '^Drafting commands: '
 look-picture quick-select-qselect-start
 wait-idle
 
-# 0. The blocks Bolt and Nut, their lines taken away; three references.
-mark
-type block
-key Return
-wait-log '^Drafting command line: (?=.*"command":"block")(?=.*"prompt":"Block name")'
-type Bolt
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Base point")'
-type 10,50
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Select the block.s entities")'
-type w
-key Return
-type 9,49
-key Return
-type 19,51
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Select the block.s entities")(?=.*"selected":1)'
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"The selected entities")'
-type delete
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")'
-expect-no-log '^Drawing command refused'
-wait-idle
-mark
-type block
-key Return
-wait-log '^Drafting command line: (?=.*"command":"block")(?=.*"prompt":"Block name")'
-type Nut
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Base point")'
-type 30,50
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Select the block.s entities")'
-type w
-key Return
-type 29,49
-key Return
-type 37,51
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Select the block.s entities")(?=.*"selected":1)'
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"The selected entities")'
-type delete
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")'
-expect-no-log '^Drawing command refused'
-wait-idle
-mark
-model-command '{"cmd":"drafting_insert_block","drawing":"D1","block":"Bolt","at":[10,30]}'
-wait-log '^TestDriver model command: drafting_insert_block'
-wait-idle
-mark
-model-command '{"cmd":"drafting_insert_block","drawing":"D1","block":"Bolt","at":[30,30]}'
-wait-log '^TestDriver model command: drafting_insert_block'
-wait-idle
-mark
-model-command '{"cmd":"drafting_insert_block","drawing":"D1","block":"Nut","at":[50,30]}'
-wait-log '^TestDriver model command: drafting_insert_block'
-wait-idle
+# The design's references are there, the lines the blocks were made of gone.
 expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[14,30],"tolerance":0.5}' 'entity.type' '^INSERT$'
 expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[14,50],"tolerance":0.5}' 'entity' '^null$'
 

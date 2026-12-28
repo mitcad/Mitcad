@@ -2,6 +2,71 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="et" sourcelanguage="en">
 <context>
+    <name>AcceptOverlapDialog</name>
+    <message>
+        <source>Edit Accepted Overlap</source>
+        <translation>Muuda lubatud kattumist</translation>
+    </message>
+    <message>
+        <source>Accept Overlap</source>
+        <translation>Luba kattumine</translation>
+    </message>
+    <message>
+        <source>Why the overlap is meant, shown with it in the check: a press fit, a squeezed seal</source>
+        <translation>Miks kattumine on taotluslik; kuvatakse kontrollis selle juures: pressliide, kokkusurutud tihend</translation>
+    </message>
+    <message>
+        <source>H7/p6 press fit</source>
+        <comment>an example of a note</comment>
+        <translation>H7/p6 pressliide</translation>
+    </message>
+    <message>
+        <source>Note</source>
+        <translation>Märkus</translation>
+    </message>
+    <message>
+        <source>This Placement</source>
+        <translation>See paigutus</translation>
+    </message>
+    <message>
+        <source>Only the two bodies where they are placed now</source>
+        <translation>Ainult need kaks keha seal, kuhu need praegu on paigutatud</translation>
+    </message>
+    <message>
+        <source>Every Placement of Both</source>
+        <translation>Mõlema kõik paigutused</translation>
+    </message>
+    <message>
+        <source>The two bodies wherever they are placed, also in placements added later</source>
+        <translation>Need kaks keha kõikjal, kuhu need on paigutatud, ka hiljem lisatud paigutustes</translation>
+    </message>
+    <message>
+        <source>Applies to</source>
+        <translation>Kehtib</translation>
+    </message>
+    <message>
+        <source>The overlap is listed again when its volume grows more than this</source>
+        <translation>Kattumine kuvatakse loendis uuesti, kui selle maht kasvab sellest rohkem</translation>
+    </message>
+    <message>
+        <source>Volume may grow by</source>
+        <translation>Maht võib kasvada</translation>
+    </message>
+    <message>
+        <source>The overlap is listed again when its depth grows more than this</source>
+        <translation>Kattumine kuvatakse loendis uuesti, kui selle sügavus kasvab sellest rohkem</translation>
+    </message>
+    <message>
+        <source>Depth may grow by</source>
+        <translation>Sügavus võib kasvada</translation>
+    </message>
+    <message>
+        <source>Accept</source>
+        <comment>an overlap</comment>
+        <translation>Luba</translation>
+    </message>
+</context>
+<context>
     <name>AirflowStudy</name>
     <message>
         <source>GB</source>
@@ -12,24 +77,76 @@
         <translation>MB</translation>
     </message>
     <message>
-        <source>%1 million cells</source>
-        <translation>%1 miljonit rakku</translation>
-    </message>
-    <message>
-        <source>%1 cells</source>
-        <translation>%1 rakku</translation>
-    </message>
-    <message>
-        <source>%1 of %2, %3 of memory</source>
-        <translation>%1 / %2, mälu %3</translation>
-    </message>
-    <message>
         <source>At most %1 on %2</source>
+        <extracomment>%1 a time with its unit (&quot;5 min&quot;), %2 the processor or the graphics card.</extracomment>
         <translation>Kuni %1 seadmel %2</translation>
     </message>
     <message>
         <source>Solved on %1; the time is known after the first solve</source>
         <translation>Lahendatakse seadmel %1; aeg selgub pärast esimest lahendamist</translation>
+    </message>
+    <message>
+        <source>Flow %1</source>
+        <extracomment>Beside the arrow of a fluid given by its density and viscosity; %1 its speed with its unit (&quot;2 m/s&quot;).</extracomment>
+        <translation>Vool %1</translation>
+    </message>
+    <message>
+        <source>Water %1</source>
+        <extracomment>Beside the arrow of the water flowing in; %1 its speed with its unit (&quot;2 m/s&quot;).</extracomment>
+        <translation>Vesi %1</translation>
+    </message>
+    <message>
+        <source>Air %1</source>
+        <extracomment>Beside the arrow of the air flowing in; %1 its speed with its unit (&quot;10 m/s&quot;).</extracomment>
+        <translation>Õhk %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the flow has traveled %Ln body length(s), less than a second left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the flow has gone.</extracomment>
+        <translation>
+            <numerusform>Uuringu %1 lahendamine: vool on läbinud %Ln kehapikkuse, jäänud on alla sekundi</numerusform>
+            <numerusform>Uuringu %1 lahendamine: vool on läbinud %Ln kehapikkust, jäänud on alla sekundi</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the flow has traveled %Ln body length(s)</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the flow has gone.</extracomment>
+        <translation>
+            <numerusform>Uuringu %1 lahendamine: vool on läbinud %Ln kehapikkuse</numerusform>
+            <numerusform>Uuringu %1 lahendamine: vool on läbinud %Ln kehapikkust</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the flow has traveled %Ln body length(s), at most %2 left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the flow has gone, %2 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <translation>
+            <numerusform>Uuringu %1 lahendamine: vool on läbinud %Ln kehapikkuse, jäänud on kuni %2</numerusform>
+            <numerusform>Uuringu %1 lahendamine: vool on läbinud %Ln kehapikkust, jäänud on kuni %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the flow has traveled %Ln body length(s), drag %2, less than a second left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the flow has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
+        <translation>
+            <numerusform>Uuringu %1 lahendamine: vool on läbinud %Ln kehapikkuse, takistus %2, jäänud on alla sekundi</numerusform>
+            <numerusform>Uuringu %1 lahendamine: vool on läbinud %Ln kehapikkust, takistus %2, jäänud on alla sekundi</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the flow has traveled %Ln body length(s), drag %2</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the flow has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
+        <translation>
+            <numerusform>Uuringu %1 lahendamine: vool on läbinud %Ln kehapikkuse, takistus %2</numerusform>
+            <numerusform>Uuringu %1 lahendamine: vool on läbinud %Ln kehapikkust, takistus %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the flow has traveled %Ln body length(s), drag %2, at most %3 left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the flow has gone, %2 the drag with its unit (&quot;0.42 N&quot;), %3 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <translation>
+            <numerusform>Uuringu %1 lahendamine: vool on läbinud %Ln kehapikkuse, takistus %2, jäänud on kuni %3</numerusform>
+            <numerusform>Uuringu %1 lahendamine: vool on läbinud %Ln kehapikkust, takistus %2, jäänud on kuni %3</numerusform>
+        </translation>
     </message>
     <message>
         <source>The flow so far: the study is still being solved.</source>
@@ -52,60 +169,33 @@
         <translation>Takistus ei olnud lahendamise lõpuks stabiliseerunud: viimased keskmised erinevad %1.</translation>
     </message>
     <message>
+        <source>%1: in a body or outside the flow solved</source>
+        <translation>%1: keha sees või väljaspool lahendatud voolu</translation>
+    </message>
+    <message>
         <source>The drag had not settled when the solve ended.</source>
         <translation>Takistus ei olnud lahendamise lõpuks stabiliseerunud.</translation>
     </message>
     <message numerus="yes">
-        <source>Solving %1: the wind has traveled %Ln body length(s), less than a second left</source>
-        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone.</extracomment>
+        <source>More than %Ln cell(s) of %1, %2 of memory</source>
+        <extracomment>%Ln the cells the fluid is divided into, %1 a cell&apos;s size and %2 the memory, both with their unit (&quot;0.31 mm&quot;).</extracomment>
         <translation>
-            <numerusform>Uuringu %1 lahendamine: tuul on läbinud %Ln keha pikkuse, jäänud on alla sekundi</numerusform>
-            <numerusform>Uuringu %1 lahendamine: tuul on läbinud %Ln keha pikkust, jäänud on alla sekundi</numerusform>
+            <numerusform>Üle %Ln raku suurusega %1, %2 mälu</numerusform>
+            <numerusform>Üle %Ln raku suurusega %1, %2 mälu</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>Solving %1: the wind has traveled %Ln body length(s)</source>
-        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone.</extracomment>
+        <source>%Ln cell(s) of %1, %2 of memory</source>
+        <extracomment>%Ln the cells the fluid is divided into, %1 a cell&apos;s size and %2 the memory, both with their unit (&quot;0.31 mm&quot;).</extracomment>
         <translation>
-            <numerusform>Uuringu %1 lahendamine: tuul on läbinud %Ln keha pikkuse</numerusform>
-            <numerusform>Uuringu %1 lahendamine: tuul on läbinud %Ln keha pikkust</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>Solving %1: the wind has traveled %Ln body length(s), at most %2 left</source>
-        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 a time with its unit (&quot;3 min&quot;).</extracomment>
-        <translation>
-            <numerusform>Uuringu %1 lahendamine: tuul on läbinud %Ln keha pikkuse, jäänud on kuni %2</numerusform>
-            <numerusform>Uuringu %1 lahendamine: tuul on läbinud %Ln keha pikkust, jäänud on kuni %2</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2, less than a second left</source>
-        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
-        <translation>
-            <numerusform>Uuringu %1 lahendamine: tuul on läbinud %Ln keha pikkuse, takistus %2, jäänud on alla sekundi</numerusform>
-            <numerusform>Uuringu %1 lahendamine: tuul on läbinud %Ln keha pikkust, takistus %2, jäänud on alla sekundi</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2</source>
-        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
-        <translation>
-            <numerusform>Uuringu %1 lahendamine: tuul on läbinud %Ln keha pikkuse, takistus %2</numerusform>
-            <numerusform>Uuringu %1 lahendamine: tuul on läbinud %Ln keha pikkust, takistus %2</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2, at most %3 left</source>
-        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;), %3 a time with its unit (&quot;3 min&quot;).</extracomment>
-        <translation>
-            <numerusform>Uuringu %1 lahendamine: tuul on läbinud %Ln keha pikkuse, takistus %2, jäänud on kuni %3</numerusform>
-            <numerusform>Uuringu %1 lahendamine: tuul on läbinud %Ln keha pikkust, takistus %2, jäänud on kuni %3</numerusform>
+            <numerusform>%Ln rakk suurusega %1, %2 mälu</numerusform>
+            <numerusform>%Ln rakku suurusega %1, %2 mälu</numerusform>
         </translation>
     </message>
     <message>
-        <source>%1: in a body or outside the air solved</source>
-        <translation>%1: keha sees või väljaspool lahendatavat õhuruumi</translation>
+        <source>Less than a second on %1</source>
+        <extracomment>%1 the processor or the graphics card.</extracomment>
+        <translation>Alla sekundi seadmel %1</translation>
     </message>
 </context>
 <context>
@@ -221,6 +311,49 @@
     <message>
         <source>Under %1</source>
         <translation>alla %1</translation>
+    </message>
+</context>
+<context>
+    <name>AssemblyInstructions</name>
+    <message>
+        <source>Step {n}</source>
+        <translation>Samm {n}</translation>
+    </message>
+    <message>
+        <source>Parts needed</source>
+        <translation>Vajalikud osad</translation>
+    </message>
+    <message>
+        <source>Page {n}</source>
+        <translation>Lehekülg {n}</translation>
+    </message>
+    <message>
+        <source>{n} x</source>
+        <translation>{n} x</translation>
+    </message>
+    <message>
+        <source>No. {n}</source>
+        <translation>Nr {n}</translation>
+    </message>
+    <message>
+        <source>Fasteners are drawn at actual size (1:1): lay yours on the page to tell them apart</source>
+        <translation>Kinnitusdetailid on joonistatud tegelikus suuruses (1:1): aseta enda omad lehele, et neid eristada</translation>
+    </message>
+    <message>
+        <source>Scale {n}</source>
+        <translation>Mõõtkava {n}</translation>
+    </message>
+    <message>
+        <source>Cover</source>
+        <translation>Kaas</translation>
+    </message>
+    <message>
+        <source>%1 Instructions</source>
+        <translation>%1 – juhend</translation>
+    </message>
+    <message>
+        <source>All Steps</source>
+        <translation>Kõik sammud</translation>
     </message>
 </context>
 <context>
@@ -603,8 +736,8 @@ m/min</source>
 m/min</translation>
     </message>
     <message>
-        <source>An HSS end mill&apos;s cutting speed (HSS-Co: 1.15 times)</source>
-        <translation>HSS-otsafreesi lõikekiirus (HSS-Co: 1,15 korda)</translation>
+        <source>An HSS end mill&apos;s cutting speed; an HSS-Co one&apos;s is 1.15 times it</source>
+        <translation>HSS-otsafreesi lõikekiirus; HSS-Co-freesi oma on sellest 1.15 korda suurem</translation>
     </message>
     <message>
         <source>A 10 mm HSS end mill&apos;s chip load per tooth (mm)</source>
@@ -651,8 +784,33 @@ m/min</source>
 m/min</translation>
     </message>
     <message>
-        <source>An HSS tap&apos;s cutting speed (its feed is its pitch)</source>
-        <translation>HSS-keermekraani lõikekiirus (selle ettenihe on selle samm)</translation>
+        <source>An HSS tap&apos;s cutting speed; its feed is its pitch</source>
+        <translation>HSS-keermepuuri lõikekiirus; selle ettenihe võrdub keermesammuga</translation>
+    </message>
+</context>
+<context>
+    <name>CamEdgeFill</name>
+    <message>
+        <source>The boundary is open.</source>
+        <translation>Piir on avatud.</translation>
+    </message>
+    <message>
+        <source>Close Boundary</source>
+        <translation>Sulge piir</translation>
+    </message>
+    <message numerus="yes">
+        <source>The boundary closes by %n edge(s) that you did not pick.</source>
+        <translation>
+            <numerusform>Piiri sulgeb %n serv, mida sa ei valinud.</numerusform>
+            <numerusform>Piiri sulgevad %n serva, mida sa ei valinud.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The way leads down a wall and straight across on %n added edge(s), where other edges go round. To go round, take out the edge you picked last and pick an edge of the way round first.</source>
+        <translation>
+            <numerusform>Tee läheb mööda seina alla ja otse üle %n lisatud serva, kuigi teised servad lähevad ringi. Ringi minemiseks eemalda viimati valitud serv ja vali enne üks ringi mineva tee serv.</numerusform>
+            <numerusform>Tee läheb mööda seina alla ja otse üle %n lisatud serva, kuigi teised servad lähevad ringi. Ringi minemiseks eemalda viimati valitud serv ja vali enne üks ringi mineva tee serv.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -1129,56 +1287,12 @@ m/min</translation>
         <translation>Määramata</translation>
     </message>
     <message>
-        <source>Mild steel 1040</source>
-        <translation>Süsinikteras 1040</translation>
-    </message>
-    <message>
-        <source>Alloy steel 4140</source>
-        <translation>Legeerteras 4140</translation>
-    </message>
-    <message>
-        <source>Stainless 304</source>
-        <translation>Roostevaba teras 304</translation>
-    </message>
-    <message>
-        <source>Stainless 316</source>
-        <translation>Roostevaba teras 316</translation>
-    </message>
-    <message>
-        <source>Aluminum 6061</source>
-        <translation>Alumiinium 6061</translation>
-    </message>
-    <message>
         <source>Aluminum 7075</source>
         <translation>Alumiinium 7075</translation>
     </message>
     <message>
-        <source>Brass C360</source>
-        <translation>Brass C360</translation>
-    </message>
-    <message>
-        <source>Copper C110</source>
-        <translation>Vask C110</translation>
-    </message>
-    <message>
-        <source>Plastic (POM, nylon, PE)</source>
-        <translation>Plastik (POM, nailon, PE)</translation>
-    </message>
-    <message>
-        <source>Softwood</source>
-        <translation>Okaspuit</translation>
-    </message>
-    <message>
-        <source>Hardwood</source>
-        <translation>Lehtpuit</translation>
-    </message>
-    <message>
         <source>MDF</source>
         <translation>MDF</translation>
-    </message>
-    <message>
-        <source>Plywood</source>
-        <translation>Vineer</translation>
     </message>
     <message>
         <source>Selected Holes</source>
@@ -1267,6 +1381,46 @@ m/min</translation>
     <message>
         <source>Outside In</source>
         <translation>Väljast sisse</translation>
+    </message>
+    <message>
+        <source>Steep and Shallow</source>
+        <translation>Järsk ja lauge</translation>
+    </message>
+    <message>
+        <source>Steep Only</source>
+        <translation>Ainult järsk</translation>
+    </message>
+    <message>
+        <source>Shallow Only</source>
+        <translation>Ainult lauge</translation>
+    </message>
+    <message>
+        <source>Top First</source>
+        <translation>Ülemine enne</translation>
+    </message>
+    <message>
+        <source>Steep First</source>
+        <translation>Järsk enne</translation>
+    </message>
+    <message>
+        <source>Shallow First</source>
+        <translation>Lauge enne</translation>
+    </message>
+    <message>
+        <source>Scallop</source>
+        <translation>Võrdvahega</translation>
+    </message>
+    <message>
+        <source>Tool Inside Boundary</source>
+        <translation>Tööriist piiri sees</translation>
+    </message>
+    <message>
+        <source>Tool Center on Boundary</source>
+        <translation>Tööriista keskpunkt piiril</translation>
+    </message>
+    <message>
+        <source>Tool Outside Boundary</source>
+        <translation>Tööriist piirist väljas</translation>
     </message>
     <message>
         <source>From Tool Library…</source>
@@ -2281,6 +2435,14 @@ m/min</translation>
         <translation>Joondatud</translation>
     </message>
     <message>
+        <source>Own Values</source>
+        <translation>Oma väärtused</translation>
+    </message>
+    <message>
+        <source>Overall</source>
+        <translation>Kogukõrgus</translation>
+    </message>
+    <message>
         <source>Projected</source>
         <translation>Projitseeritud</translation>
     </message>
@@ -2797,6 +2959,34 @@ m/min</translation>
         <translation>Vaik - standardne</translation>
     </message>
     <message>
+        <source>Steel 1040</source>
+        <translation>Teras 1040</translation>
+    </message>
+    <message>
+        <source>Alloy Steel 4140</source>
+        <translation>Legeerteras 4140</translation>
+    </message>
+    <message>
+        <source>Stainless Steel 316</source>
+        <translation>Roostevaba teras 316</translation>
+    </message>
+    <message>
+        <source>POM</source>
+        <translation>POM</translation>
+    </message>
+    <message>
+        <source>Carbon Fiber</source>
+        <translation>Süsinikkiud</translation>
+    </message>
+    <message>
+        <source>Wood - Balsa</source>
+        <translation>Puit - balsa</translation>
+    </message>
+    <message>
+        <source>Wood - Spruce</source>
+        <translation>Puit - kuusk</translation>
+    </message>
+    <message>
         <source>Wood - Pine</source>
         <translation>Puit - mänd</translation>
     </message>
@@ -3051,6 +3241,10 @@ m/min</translation>
     <message>
         <source>Order by Tool</source>
         <translation>Sorteeri lõikevahendi järgi</translation>
+    </message>
+    <message>
+        <source>Picked Direction</source>
+        <translation>Valitud suund</translation>
     </message>
     <message>
         <source>Along Z (standing)</source>
@@ -3801,6 +3995,18 @@ m/min</translation>
         <translation>Klõpsliide</translation>
     </message>
     <message>
+        <source>Square to a Face</source>
+        <translation>Tahuga risti</translation>
+    </message>
+    <message>
+        <source>As Deep as the Catch</source>
+        <translation>Haagi sügavune</translation>
+    </message>
+    <message>
+        <source>Through the Wall</source>
+        <translation>Läbi seina</translation>
+    </message>
+    <message>
         <source>At Its Length</source>
         <translation>Kogu selle pikkuses</translation>
     </message>
@@ -3933,6 +4139,14 @@ m/min</translation>
         <translation>Q (25 %)</translation>
     </message>
     <message>
+        <source>Along Face</source>
+        <translation>Piki tahku</translation>
+    </message>
+    <message>
+        <source>Normal to Plane</source>
+        <translation>Tasandiga risti</translation>
+    </message>
+    <message>
         <source>Fill a Loop</source>
         <translation>Täida suletud kontuur</translation>
     </message>
@@ -3957,8 +4171,88 @@ m/min</translation>
         <translation>Võrk</translation>
     </message>
     <message>
+        <source>Two Picks</source>
+        <translation>Kaks valikut</translation>
+    </message>
+    <message>
+        <source>Annotation</source>
+        <translation>Märgend</translation>
+    </message>
+    <message>
+        <source>Dimension</source>
+        <translation>Mõõt</translation>
+    </message>
+    <message>
+        <source>Typed Value</source>
+        <translation>Sisestatud väärtus</translation>
+    </message>
+    <message>
+        <source>Coating</source>
+        <translation>Pinnakate</translation>
+    </message>
+    <message>
+        <source>Opens the Gap</source>
+        <translation>Suurendab vahet</translation>
+    </message>
+    <message>
+        <source>Closes the Gap</source>
+        <translation>Vähendab vahet</translation>
+    </message>
+    <message>
+        <source>On One Side</source>
+        <translation>Ühel küljel</translation>
+    </message>
+    <message>
+        <source>On Both Sides</source>
+        <translation>Mõlemal küljel</translation>
+    </message>
+    <message>
+        <source>General Tolerance</source>
+        <translation>Üldtolerants</translation>
+    </message>
+    <message>
+        <source>The Annotation&apos;s</source>
+        <translation>Märgendi oma</translation>
+    </message>
+    <message>
+        <source>Plus and Minus</source>
+        <translation>Pluss ja miinus</translation>
+    </message>
+    <message>
+        <source>Upper and Lower Deviation</source>
+        <translation>Ülemine ja alumine kõrvalekalle</translation>
+    </message>
+    <message>
+        <source>ISO 286 Fit</source>
+        <translation>ISO 286 ist</translation>
+    </message>
+    <message>
         <source>Normal</source>
         <translation>Normaal</translation>
+    </message>
+    <message>
+        <source>Even</source>
+        <translation>Ühtlane</translation>
+    </message>
+    <message>
+        <source>None: Each Has Its Own</source>
+        <translation>Puudub: igal on oma</translation>
+    </message>
+    <message>
+        <source>ISO 2768-1 Fine (f)</source>
+        <translation>ISO 2768-1 peen (f)</translation>
+    </message>
+    <message>
+        <source>ISO 2768-1 Medium (m)</source>
+        <translation>ISO 2768-1 keskmine (m)</translation>
+    </message>
+    <message>
+        <source>ISO 2768-1 Coarse (c)</source>
+        <translation>ISO 2768-1 jäme (c)</translation>
+    </message>
+    <message>
+        <source>ISO 2768-1 Very Coarse (v)</source>
+        <translation>ISO 2768-1 väga jäme (v)</translation>
     </message>
     <message>
         <source>Centerline</source>
@@ -4111,6 +4405,10 @@ m/min</translation>
     <message>
         <source>Bridge</source>
         <translation>Sild</translation>
+    </message>
+    <message>
+        <source>Slide Edge</source>
+        <translation>Nihuta serva</translation>
     </message>
     <message>
         <source>Along the Walls (Face Turns)</source>
@@ -4457,6 +4755,14 @@ m/min</translation>
         <translation>Servalahtritena</translation>
     </message>
     <message>
+        <source>Run Out</source>
+        <translation>Üle serva</translation>
+    </message>
+    <message>
+        <source>Shortened</source>
+        <translation>Lühendatud</translation>
+    </message>
+    <message>
         <source>Picked Geometry</source>
         <translation>Valitud geomeetria</translation>
     </message>
@@ -4571,6 +4877,22 @@ m/min</translation>
     <message>
         <source>Decreasing</source>
         <translation>Kahanev</translation>
+    </message>
+    <message>
+        <source>Along Direction</source>
+        <translation>Piki suunda</translation>
+    </message>
+    <message>
+        <source>Normal to Faces</source>
+        <translation>Tahkudega risti</translation>
+    </message>
+    <message>
+        <source>Virtual Sharp</source>
+        <translation>Virtuaalne nurk</translation>
+    </message>
+    <message>
+        <source>Section Start</source>
+        <translation>Ristlõike algus</translation>
     </message>
     <message>
         <source>Whole Mesh</source>
@@ -5117,6 +5439,18 @@ m/min</translation>
         <translation>Nõtke</translation>
     </message>
     <message>
+        <source>Topology Optimization</source>
+        <translation>Topoloogia optimeerimine</translation>
+    </message>
+    <message>
+        <source>Aircraft</source>
+        <translation>Õhusõiduk</translation>
+    </message>
+    <message>
+        <source>External Flow</source>
+        <translation>Välisvool</translation>
+    </message>
+    <message>
         <source>Thermal</source>
         <translation>Soojuslik</translation>
     </message>
@@ -5133,16 +5467,8 @@ m/min</translation>
         <translation>Mittelineaarne</translation>
     </message>
     <message>
-        <source>Topology</source>
-        <translation>Topoloogia</translation>
-    </message>
-    <message>
         <source>Print Strength</source>
         <translation>Prindi tugevus</translation>
-    </message>
-    <message>
-        <source>Aerodynamics</source>
-        <translation>Aerodünaamika</translation>
     </message>
     <message>
         <source>Propeller</source>
@@ -5153,16 +5479,16 @@ m/min</translation>
         <translation>Pump</translation>
     </message>
     <message>
-        <source>Airflow</source>
-        <translation>Õhuvool</translation>
-    </message>
-    <message>
         <source>Fatigue</source>
         <translation>Väsimus</translation>
     </message>
     <message>
         <source>Vibration</source>
         <translation>Vibratsioon</translation>
+    </message>
+    <message>
+        <source>Drop Test</source>
+        <translation>Kukkumiskatse</translation>
     </message>
     <message>
         <source>Down Z</source>
@@ -5297,8 +5623,8 @@ m/min</translation>
         <translation>Rõhk</translation>
     </message>
     <message>
-        <source>Air speed</source>
-        <translation>Õhu kiirus</translation>
+        <source>Flow speed</source>
+        <translation>Voolu kiirus</translation>
     </message>
     <message>
         <source>Beam</source>
@@ -5658,12 +5984,88 @@ m/min</translation>
         <translation>NACA 6A-seeria</translation>
     </message>
     <message>
+        <source>Same as Previous Station</source>
+        <translation>Sama mis eelmisel ristlõikel</translation>
+    </message>
+    <message>
         <source>Same as Root</source>
         <translation>Sama mis juurel</translation>
     </message>
     <message>
         <source>Own Profile</source>
         <translation>Oma profiil</translation>
+    </message>
+    <message>
+        <source>Choose a Station…</source>
+        <translation>Vali ristlõige…</translation>
+    </message>
+    <message>
+        <source>Quarter Chord</source>
+        <translation>Veerandkõõl</translation>
+    </message>
+    <message>
+        <source>Leading Edge</source>
+        <translation>Esiserv</translation>
+    </message>
+    <message>
+        <source>Mid Chord</source>
+        <translation>Kõõlu keskkoht</translation>
+    </message>
+    <message>
+        <source>Trailing Edge</source>
+        <translation>Tagaserv</translation>
+    </message>
+    <message>
+        <source>Custom Share</source>
+        <translation>Kohandatud osa</translation>
+    </message>
+    <message>
+        <source>Linear</source>
+        <translation>Lineaarne</translation>
+    </message>
+    <message>
+        <source>Twist</source>
+        <translation>Vääne</translation>
+    </message>
+    <message>
+        <source>Incidence</source>
+        <translation>Seadenurk</translation>
+    </message>
+    <message>
+        <source>Beveled</source>
+        <translation>Kaldu lõigatud</translation>
+    </message>
+    <message>
+        <source>Elliptical</source>
+        <translation>Elliptiline</translation>
+    </message>
+    <message>
+        <source>Raked</source>
+        <translation>Noolne</translation>
+    </message>
+    <message>
+        <source>Pointed</source>
+        <translation>Teravnev</translation>
+    </message>
+    <message>
+        <source>Half Wing</source>
+        <translation>Pool tiiba</translation>
+    </message>
+    <message>
+        <source>Mirrored Half</source>
+        <translation>Peegeldatud pool</translation>
+    </message>
+    <message>
+        <source>Both Halves</source>
+        <translation>Mõlemad pooled</translation>
+    </message>
+    <message>
+        <source>Body per Half</source>
+        <translation>Keha iga poole kohta</translation>
+    </message>
+    <message>
+        <source>Body per Panel</source>
+        <translation>Keha iga paneeli kohta</translation>
     </message>
     <message>
         <source>By Diameter</source>
@@ -5708,6 +6110,474 @@ m/min</translation>
     <message>
         <source>Other End</source>
         <translation>Teine ots</translation>
+    </message>
+    <message>
+        <source>Degree and Spans</source>
+        <translation>Aste ja lõigud</translation>
+    </message>
+    <message>
+        <source>Lightest</source>
+        <translation>Kergeim</translation>
+    </message>
+    <message>
+        <source>Stiffest</source>
+        <translation>Jäigim</translation>
+    </message>
+    <message>
+        <source>Fall</source>
+        <translation>Kukkumine</translation>
+    </message>
+    <message>
+        <source>Knock</source>
+        <translation>Löök</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>Kiirus</translation>
+    </message>
+    <message>
+        <source>What Hits First</source>
+        <translation>Mis tabab esimesena</translation>
+    </message>
+    <message>
+        <source>Square into the Surface</source>
+        <translation>Risti pinnaga</translation>
+    </message>
+    <message>
+        <source>Highest stress of the whole time</source>
+        <translation>Suurim pinge kogu aja jooksul</translation>
+    </message>
+    <message>
+        <source>Permanent deformation</source>
+        <translation>Jäävdeformatsioon</translation>
+    </message>
+    <message>
+        <source>Stress at the moment</source>
+        <translation>Pinge valitud hetkel</translation>
+    </message>
+    <message>
+        <source>Displacement at the moment</source>
+        <translation>Siire valitud hetkel</translation>
+    </message>
+    <message>
+        <source>Plastic strain at the moment</source>
+        <translation>Plastne deformatsioon valitud hetkel</translation>
+    </message>
+    <message>
+        <source>Loads</source>
+        <translation>Koormused</translation>
+    </message>
+    <message>
+        <source>Supports</source>
+        <translation>Toed</translation>
+    </message>
+    <message>
+        <source>Supports at Random</source>
+        <translation>Toed juhuslikult</translation>
+    </message>
+    <message>
+        <source>Acceleration</source>
+        <translation>Kiirendus</translation>
+    </message>
+    <message>
+        <source>Choose a load</source>
+        <translation>Vali koormus</translation>
+    </message>
+    <message>
+        <source>Largest stress</source>
+        <translation>Suurim pinge</translation>
+    </message>
+    <message>
+        <source>Frequency of the largest stress</source>
+        <translation>Suurima pinge sagedus</translation>
+    </message>
+    <message>
+        <source>Largest acceleration</source>
+        <translation>Suurim kiirendus</translation>
+    </message>
+    <message>
+        <source>Stress at the frequency</source>
+        <translation>Pinge sellel sagedusel</translation>
+    </message>
+    <message>
+        <source>Displacement at the frequency</source>
+        <translation>Siire sellel sagedusel</translation>
+    </message>
+    <message>
+        <source>Acceleration at the frequency</source>
+        <translation>Kiirendus sellel sagedusel</translation>
+    </message>
+    <message>
+        <source>Three times the RMS stress</source>
+        <translation>Kolmekordne RMS-pinge</translation>
+    </message>
+    <message>
+        <source>Three times the RMS displacement</source>
+        <translation>Kolmekordne RMS-siire</translation>
+    </message>
+    <message>
+        <source>Three times the RMS acceleration</source>
+        <translation>Kolmekordne RMS-kiirendus</translation>
+    </message>
+    <message>
+        <source>RMS stress</source>
+        <translation>RMS-pinge</translation>
+    </message>
+    <message>
+        <source>RMS displacement</source>
+        <translation>RMS-siire</translation>
+    </message>
+    <message>
+        <source>RMS acceleration</source>
+        <translation>RMS-kiirendus</translation>
+    </message>
+    <message>
+        <source>Another Frequency</source>
+        <translation>Muu sagedus</translation>
+    </message>
+    <message>
+        <source>All Bodies</source>
+        <translation>Kõik kehad</translation>
+    </message>
+    <message>
+        <source>Stress</source>
+        <translation>Pinge</translation>
+    </message>
+    <message>
+        <source>Displacement density</source>
+        <translation>Siirde tihedus</translation>
+    </message>
+    <message>
+        <source>Acceleration density</source>
+        <translation>Kiirenduse tihedus</translation>
+    </message>
+    <message>
+        <source>From Body</source>
+        <translation>Kehalt</translation>
+    </message>
+    <message>
+        <source>Shown Position</source>
+        <translation>Kuvatud asend</translation>
+    </message>
+    <message>
+        <source>Motion</source>
+        <translation>Liikumine</translation>
+    </message>
+    <message>
+        <source>Joint</source>
+        <translation>Liigend</translation>
+    </message>
+    <message>
+        <source>Motion Study</source>
+        <translation>Liikumisuuring</translation>
+    </message>
+    <message>
+        <source>Its Component</source>
+        <translation>Selle komponent</translation>
+    </message>
+    <message>
+        <source>All Panels</source>
+        <translation>Kõik paneelid</translation>
+    </message>
+    <message>
+        <source>Chosen Panels</source>
+        <translation>Valitud paneelid</translation>
+    </message>
+    <message>
+        <source>First Half</source>
+        <translation>Esimene pool</translation>
+    </message>
+    <message>
+        <source>Maximum Spacing</source>
+        <translation>Suurim vahe</translation>
+    </message>
+    <message>
+        <source>Exact Spacing</source>
+        <translation>Täpne vahe</translation>
+    </message>
+    <message>
+        <source>Number of Ribs</source>
+        <translation>Ribide arv</translation>
+    </message>
+    <message>
+        <source>Chosen Places</source>
+        <translation>Valitud kohad</translation>
+    </message>
+    <message>
+        <source>Share of Length</source>
+        <translation>Osa pikkusest</translation>
+    </message>
+    <message>
+        <source>Share of Panel</source>
+        <translation>Osa paneelist</translation>
+    </message>
+    <message>
+        <source>Share of Chord</source>
+        <translation>Osa kõõlust</translation>
+    </message>
+    <message>
+        <source>Conforming</source>
+        <translation>Pinda järgiv</translation>
+    </message>
+    <message>
+        <source>Parallel to Root</source>
+        <translation>Paralleelne juurega</translation>
+    </message>
+    <message>
+        <source>Square to Span</source>
+        <translation>Risti siruulatusega</translation>
+    </message>
+    <message>
+        <source>Square to Spar</source>
+        <translation>Risti lonžeroniga</translation>
+    </message>
+    <message>
+        <source>Own Angle</source>
+        <translation>Oma nurk</translation>
+    </message>
+    <message>
+        <source>As the Group</source>
+        <translation>Nagu rühmal</translation>
+    </message>
+    <message>
+        <source>As the Spar</source>
+        <translation>Nagu lonžeronil</translation>
+    </message>
+    <message>
+        <source>Round Rod</source>
+        <translation>Ümarvarras</translation>
+    </message>
+    <message>
+        <source>Round Tube</source>
+        <translation>Ümartoru</translation>
+    </message>
+    <message>
+        <source>Rectangular Bar</source>
+        <translation>Nelikantlatt</translation>
+    </message>
+    <message>
+        <source>Square Tube</source>
+        <translation>Ruuttoru</translation>
+    </message>
+    <message>
+        <source>Rectangular Tube</source>
+        <translation>Nelikanttoru</translation>
+    </message>
+    <message>
+        <source>Upper Cap</source>
+        <translation>Ülemine vöö</translation>
+    </message>
+    <message>
+        <source>Lower Cap</source>
+        <translation>Alumine vöö</translation>
+    </message>
+    <message>
+        <source>Web</source>
+        <translation>Seinake</translation>
+    </message>
+    <message>
+        <source>Chord Line</source>
+        <translation>Kõõlujoon</translation>
+    </message>
+    <message>
+        <source>Camber Line</source>
+        <translation>Kumerusjoon</translation>
+    </message>
+    <message>
+        <source>Upper Surface</source>
+        <translation>Ülemine pind</translation>
+    </message>
+    <message>
+        <source>Lower Surface</source>
+        <translation>Alumine pind</translation>
+    </message>
+    <message>
+        <source>One per Panel</source>
+        <translation>Üks paneeli kohta</translation>
+    </message>
+    <message>
+        <source>Follow the Wing</source>
+        <translation>Järgi tiiba</translation>
+    </message>
+    <message>
+        <source>Sketch or Edges</source>
+        <translation>Eskiis või servad</translation>
+    </message>
+    <message>
+        <source>Hole</source>
+        <translation>Ava</translation>
+    </message>
+    <message>
+        <source>Slot from Above</source>
+        <translation>Pilu ülalt</translation>
+    </message>
+    <message>
+        <source>Slot from Below</source>
+        <translation>Pilu alt</translation>
+    </message>
+    <message>
+        <source>Upper Recess</source>
+        <translation>Ülemine süvend</translation>
+    </message>
+    <message>
+        <source>Lower Recess</source>
+        <translation>Alumine süvend</translation>
+    </message>
+    <message>
+        <source>Joined</source>
+        <translation>Ühendatud</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>Võrdlus</translation>
+    </message>
+    <message>
+        <source>Physical Body</source>
+        <translation>Füüsiline keha</translation>
+    </message>
+    <message>
+        <source>Outer Shape</source>
+        <translation>Väliskuju</translation>
+    </message>
+    <message>
+        <source>Transparent Outer Shape</source>
+        <translation>Läbipaistev väliskuju</translation>
+    </message>
+    <message>
+        <source>Structure Only</source>
+        <translation>Ainult struktuur</translation>
+    </message>
+    <message>
+        <source>Ribs Only</source>
+        <translation>Ainult ribid</translation>
+    </message>
+    <message>
+        <source>Spars Only</source>
+        <translation>Ainult lonžeronid</translation>
+    </message>
+    <message>
+        <source>Selected Panel</source>
+        <translation>Valitud paneel</translation>
+    </message>
+    <message>
+        <source>Selected Rib</source>
+        <translation>Valitud ribi</translation>
+    </message>
+    <message>
+        <source>Interference</source>
+        <translation>Kattuvus</translation>
+    </message>
+    <message>
+        <source>Threaded</source>
+        <translation>Keermesliide</translation>
+    </message>
+    <message>
+        <source>Press</source>
+        <translation>Pressliide</translation>
+    </message>
+    <message>
+        <source>Welded</source>
+        <translation>Keevisliide</translation>
+    </message>
+    <message>
+        <source>Flanged</source>
+        <translation>Äärikliide</translation>
+    </message>
+    <message>
+        <source>Soldered</source>
+        <translation>Jooteliide</translation>
+    </message>
+    <message>
+        <source>Compression</source>
+        <translation>Surveliide</translation>
+    </message>
+    <message>
+        <source>Push-fit</source>
+        <translation>Pistikliide</translation>
+    </message>
+    <message>
+        <source>Glued</source>
+        <translation>Liimliide</translation>
+    </message>
+    <message>
+        <source>Grooved</source>
+        <translation>Soonliide</translation>
+    </message>
+    <message>
+        <source>Pipe</source>
+        <translation>Toru</translation>
+    </message>
+    <message>
+        <source>Elbow 90</source>
+        <translation>Põlv 90</translation>
+    </message>
+    <message>
+        <source>Elbow 45</source>
+        <translation>Põlv 45</translation>
+    </message>
+    <message>
+        <source>Tee</source>
+        <translation>Kolmik</translation>
+    </message>
+    <message>
+        <source>Cross</source>
+        <translation>Nelik</translation>
+    </message>
+    <message>
+        <source>Reducer</source>
+        <translation>Üleminek</translation>
+    </message>
+    <message>
+        <source>Coupling</source>
+        <translation>Muhv</translation>
+    </message>
+    <message>
+        <source>Nipple</source>
+        <translation>Nippel</translation>
+    </message>
+    <message>
+        <source>Union</source>
+        <translation>Keermesühendus</translation>
+    </message>
+    <message>
+        <source>Cap</source>
+        <translation>Otsakork</translation>
+    </message>
+    <message>
+        <source>Flange</source>
+        <translation>Äärik</translation>
+    </message>
+    <message>
+        <source>Sheet Metal</source>
+        <translation>Lehtmetall</translation>
+    </message>
+    <message>
+        <source>Milling</source>
+        <translation>Freesimine</translation>
+    </message>
+    <message>
+        <source>Turning</source>
+        <translation>Treimine</translation>
+    </message>
+    <message>
+        <source>3D Printing</source>
+        <translation>3D-printimine</translation>
+    </message>
+    <message>
+        <source>Injection Molding</source>
+        <translation>Survevalu</translation>
+    </message>
+    <message>
+        <source>Cut to Length</source>
+        <translation>Pikkusesse lõigatud</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>Muu</translation>
+    </message>
+    <message>
+        <source>Times the Thickness</source>
+        <translation>Paksuse kordne</translation>
     </message>
 </context>
 <context>
@@ -6229,6 +7099,13 @@ m/min</translation>
     <message>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
+    </message>
+</context>
+<context>
+    <name>CommandSession</name>
+    <message>
+        <source>Sketch</source>
+        <translation>Eskiis</translation>
     </message>
 </context>
 <context>
@@ -7539,6 +8416,46 @@ m/min</translation>
         <translation>Joonistab joone lehele või vaatesse, mida see siis järgib</translation>
     </message>
     <message>
+        <source>Inspection Balloon</source>
+        <translation>Kontrollitähis</translation>
+    </message>
+    <message>
+        <source>Numbers dimensions and annotations for an inspection report</source>
+        <translation>Nummerdab mõõdud ja märgendid kontrolliaruande jaoks</translation>
+    </message>
+    <message>
+        <source>Click a dimension or an annotation to number (Esc: done)</source>
+        <translation>Klõpsa nummerdamiseks mõõtu või märgendit (Esc: valmis)</translation>
+    </message>
+    <message>
+        <source>Inspection Table</source>
+        <translation>Kontrolltabel</translation>
+    </message>
+    <message>
+        <source>Lists the drawing&apos;s inspection balloons with cells to fill in</source>
+        <translation>Loetleb joonise kontrollitähised koos täidetavate lahtritega</translation>
+    </message>
+    <message>
+        <source>Fiducial</source>
+        <translation>Viitemärk</translation>
+    </message>
+    <message>
+        <source>Marks a place with an inspection item&apos;s number in a triangle</source>
+        <translation>Märgib koha kolmnurgaga, milles on kontrolliüksuse number</translation>
+    </message>
+    <message>
+        <source>Click an inspection balloon or its row in the inspection table</source>
+        <translation>Klõpsa kontrollitähist või selle rida kontrolltabelis</translation>
+    </message>
+    <message>
+        <source>Item</source>
+        <translation>Üksus</translation>
+    </message>
+    <message>
+        <source>Click on the Sheet</source>
+        <translation>Klõpsa lehel</translation>
+    </message>
+    <message>
         <source>Draws an arc on the sheet, or in a view that it then follows</source>
         <translation>Joonistab kaare lehele või vaatesse, mida see siis järgib</translation>
     </message>
@@ -7911,6 +8828,14 @@ m/min</translation>
         <translation>Kokku pandud</translation>
     </message>
     <message>
+        <source>Step</source>
+        <translation>Samm</translation>
+    </message>
+    <message>
+        <source>All Steps</source>
+        <translation>Kõik sammud</translation>
+    </message>
+    <message>
         <source>Hidden Edges</source>
         <translation>Peidetud servad</translation>
     </message>
@@ -8035,6 +8960,10 @@ m/min</translation>
         <translation>Poollõige</translation>
     </message>
     <message>
+        <source>Section Depth (mm)</source>
+        <translation>Lõike sügavus (mm)</translation>
+    </message>
+    <message>
         <source>Local Section</source>
         <translation>Kohalik lõige</translation>
     </message>
@@ -8157,6 +9086,10 @@ m/min</translation>
         <translation>%1 Joonistus</translation>
     </message>
     <message>
+        <source>The Sheet&apos;s (%1)</source>
+        <translation>Lehe (%1)</translation>
+    </message>
+    <message>
         <source>Fit the Sheet</source>
         <translation>Sobita leht</translation>
     </message>
@@ -8249,8 +9182,32 @@ m/min</translation>
         <translation>135°</translation>
     </message>
     <message>
+        <source>Curve</source>
+        <translation>Kõver</translation>
+    </message>
+    <message>
+        <source>Line %1</source>
+        <translation>Joon %1</translation>
+    </message>
+    <message>
+        <source>Circle %1</source>
+        <translation>Ring %1</translation>
+    </message>
+    <message>
+        <source>Arc %1</source>
+        <translation>Kaar %1</translation>
+    </message>
+    <message>
         <source>No Weld</source>
         <translation>Keevitus puudub</translation>
+    </message>
+    <message>
+        <source>Convert to Base View</source>
+        <translation>Teisenda põhivaateks</translation>
+    </message>
+    <message>
+        <source>Convert to Projected View…</source>
+        <translation>Teisenda projektsioonivaateks…</translation>
     </message>
     <message>
         <source>Fillet</source>
@@ -8405,6 +9362,14 @@ m/min</translation>
     <message>
         <source>Adds the sheet and zone of the circle or section line, on a sheet with zones</source>
         <translation>Lisab ringi või lõikejoone lehe ja tsooni, kui lehel on tsoonid</translation>
+    </message>
+    <message>
+        <source>A cross-section shows nothing behind its plane</source>
+        <translation>Ristlõige ei näita midagi oma tasandi taga</translation>
+    </message>
+    <message>
+        <source>How far behind the cut the view shows; empty for everything behind it</source>
+        <translation>Kui kaugele lõike taha vaade näitab; tühi: kõik, mis on selle taga</translation>
     </message>
     <message>
         <source>Start</source>
@@ -8899,6 +9864,117 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>ExportOnSave</name>
+    <message>
+        <source>no folder is chosen for it on this computer</source>
+        <translation>selle jaoks pole selles arvutis kausta valitud</translation>
+    </message>
+    <message>
+        <source>its folder is in a project, and the design is in none now</source>
+        <translation>selle kaust on projektis, aga mudel pole praegu üheski projektis</translation>
+    </message>
+    <message>
+        <source>the folder the design names is not inside its own folder or its project</source>
+        <translation>mudelis nimetatud kaust ei asu mudeli enda kaustas ega selle projektis</translation>
+    </message>
+    <message>
+        <source>its folder is not there</source>
+        <translation>selle kausta pole olemas</translation>
+    </message>
+    <message>
+        <source>its folder could not be made</source>
+        <translation>selle kausta ei saanud luua</translation>
+    </message>
+    <message>
+        <source>this user may not write there</source>
+        <translation>sellel kasutajal pole sinna kirjutamise õigust</translation>
+    </message>
+    <message>
+        <source>the disk is full</source>
+        <translation>ketas on täis</translation>
+    </message>
+    <message>
+        <source>another program has the file open</source>
+        <translation>fail on avatud teises programmis</translation>
+    </message>
+    <message>
+        <source>a folder has its name</source>
+        <translation>kaustal on sama nimi</translation>
+    </message>
+    <message>
+        <source>the file is write-protected</source>
+        <translation>fail on kirjutuskaitstud</translation>
+    </message>
+    <message>
+        <source>the file did not come out whole</source>
+        <translation>faili ei kirjutatud täielikult</translation>
+    </message>
+    <message>
+        <source>the system refused it</source>
+        <translation>süsteem keeldus sellest</translation>
+    </message>
+    <message>
+        <source>%1, in the design&apos;s folder</source>
+        <translation>%1, mudeli kaustas</translation>
+    </message>
+    <message>
+        <source>The project&apos;s folder</source>
+        <translation>Projekti kaust</translation>
+    </message>
+    <message>
+        <source>%1, in the project&apos;s folder</source>
+        <translation>%1, projekti kaustas</translation>
+    </message>
+    <message>
+        <source>Not chosen on this computer</source>
+        <translation>Selles arvutis valimata</translation>
+    </message>
+    <message>
+        <source>Beside the design</source>
+        <translation>Mudeli kõrval</translation>
+    </message>
+    <message>
+        <source>%1: MitCad did not write the file that is there for this design.</source>
+        <translation>%1: seal olevat faili ei kirjutanud MitCad selle mudeli jaoks.</translation>
+    </message>
+    <message>
+        <source>The system says: %1</source>
+        <translation>Süsteemi teade: %1</translation>
+    </message>
+    <message>
+        <source>%1 was there before and is not from this design. Replace it on each save?</source>
+        <translation>%1 oli seal juba varem ega pärine sellest mudelist. Kas asendada see igal salvestamisel?</translation>
+    </message>
+    <message>
+        <source>%1 were there before and are not from this design. Replace them on each save?</source>
+        <translation>%1 olid seal juba varem ega pärine sellest mudelist. Kas asendada need igal salvestamisel?</translation>
+    </message>
+    <message>
+        <source>Could not export %1: %2</source>
+        <translation>Ei saanud eksportida: %1: %2</translation>
+    </message>
+    <message>
+        <source>Could not export %1.</source>
+        <translation>Ei saanud eksportida: %1.</translation>
+    </message>
+    <message>
+        <source>Exported %1.</source>
+        <translation>Eksporditud: %1.</translation>
+    </message>
+    <message>
+        <source>The timeline is rolled back: the export has only what the design shows now.</source>
+        <translation>Ajajoon on tagasi keritud: eksport sisaldab ainult seda, mida mudel praegu näitab.</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Väljas</translation>
+    </message>
+    <message>
+        <source>Export on Save: %1</source>
+        <translation>Eksport salvestamisel: %1</translation>
+    </message>
+</context>
+<context>
     <name>FileCommands</name>
     <message>
         <source>Open…</source>
@@ -9140,10 +10216,6 @@ m/min</translation>
         <translation>Külgjõud</translation>
     </message>
     <message>
-        <source>Largest force across the wind</source>
-        <translation>Suurim jõud risti tuulega</translation>
-    </message>
-    <message>
         <source>Drag coefficient</source>
         <translation>Takistustegur</translation>
     </message>
@@ -9176,8 +10248,12 @@ m/min</translation>
         <translation>Aeg</translation>
     </message>
     <message>
-        <source>Wind direction</source>
-        <translation>Tuule suund</translation>
+        <source>Largest force across the flow</source>
+        <translation>Suurim jõud risti vooluga</translation>
+    </message>
+    <message>
+        <source>Flow direction</source>
+        <translation>Voolu suund</translation>
     </message>
     <message>
         <source>Detail</source>
@@ -9334,17 +10410,84 @@ m/min</translation>
             <numerusform>%n sammu</numerusform>
         </translation>
     </message>
-    <message>
-        <source>%1, about %2</source>
-        <translation>%1, umbes %2</translation>
+    <message numerus="yes">
+        <source>%n step(s), less than a second</source>
+        <translation>
+            <numerusform>%n samm, alla sekundi</numerusform>
+            <numerusform>%n sammu, alla sekundi</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n step(s), about %1</source>
+        <extracomment>%n the steps of a range, %1 the time they take with its unit (&quot;12 s&quot;).</extracomment>
+        <translation>
+            <numerusform>%n samm, umbes %1</numerusform>
+            <numerusform>%n sammu, umbes %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n step(s). Solve Range also adds %1 to the study&apos;s design parameters.</source>
+        <extracomment>%n the steps of a range, %1 the names of the parameters that are added.</extracomment>
+        <translation>
+            <numerusform>%n samm. Lahenda vahemik lisab ka %1 uuringu mudeliparameetrite hulka.</numerusform>
+            <numerusform>%n sammu. Lahenda vahemik lisab ka %1 uuringu mudeliparameetrite hulka.</numerusform>
+        </translation>
     </message>
     <message>
-        <source>step %1 of %2</source>
-        <translation>samm %1 / %2</translation>
+        <source>Solving %1&apos;s range: step %2 of %3</source>
+        <extracomment>%1 the study, %2 the number of the step solved now, %3 how many there are.</extracomment>
+        <translation>Uuringu %1 vahemiku lahendamine: samm %2/%3</translation>
     </message>
     <message>
-        <source>%1, about %2 left</source>
-        <translation>%1, jäänud umbes %2</translation>
+        <source>Solving %1&apos;s range: step %2 of %3, less than a second left</source>
+        <extracomment>%1 the study, %2 the number of the step solved now, %3 how many there are.</extracomment>
+        <translation>Uuringu %1 vahemiku lahendamine: samm %2/%3, jäänud on alla sekundi</translation>
+    </message>
+    <message>
+        <source>Solving %1&apos;s range: step %2 of %3, about %4 left</source>
+        <extracomment>%1 the study, %2 the number of the step solved now, %3 how many there are, %4 a time with its unit (&quot;12 s&quot;).</extracomment>
+        <translation>Uuringu %1 vahemiku lahendamine: samm %2/%3, jäänud on umbes %4</translation>
+    </message>
+</context>
+<context>
+    <name>Folding</name>
+    <message>
+        <source>All folds at once</source>
+        <translation>Kõik voldid korraga</translation>
+    </message>
+    <message>
+        <source>Rolled and formed faces</source>
+        <translation>Valtsitud ja vormitud tahud</translation>
+    </message>
+    <message>
+        <source>Bend without a number: %1 of %2</source>
+        <translation>Numbrita painutus: %1 / %2</translation>
+    </message>
+    <message>
+        <source>Fold %1 of %2: %3 of %4</source>
+        <extracomment>%1 the fold&apos;s number, %2 how many folds there are, %3 its angle now and %4 in the finished part, both with their unit (&quot;45.0°&quot;).</extracomment>
+        <translation>Volt %1/%2: %3 / %4</translation>
+    </message>
+    <message>
+        <source>Folds %1 of %2: %3 of %4</source>
+        <extracomment>%1 the numbers of the folds that turn together (&quot;2 and 3&quot;), %2 how many folds there are, %3 their angle now and %4 in the finished part, both with their unit (&quot;45.0°&quot;).</extracomment>
+        <translation>Voldid %1 (kokku %2): %3 / %4</translation>
+    </message>
+    <message>
+        <source>The sheet does not run into itself on its way.</source>
+        <translation>Leht ei põrku oma teel iseendaga kokku.</translation>
+    </message>
+    <message>
+        <source>The sheet runs into itself at fold %1, at %2: %3 meets %4.</source>
+        <translation>Leht põrkub iseendaga kokku voldis %1 nurga %2 juures: %3 ja %4 puutuvad kokku.</translation>
+    </message>
+    <message>
+        <source>The sheet runs into itself at folds %1, at %2: %3 meets %4.</source>
+        <translation>Leht põrkub iseendaga kokku voltides %1 nurga %2 juures: %3 ja %4 puutuvad kokku.</translation>
+    </message>
+    <message>
+        <source>The sheet runs into itself at %1 of the way: %2 meets %3.</source>
+        <translation>Leht põrkub iseendaga kokku, kui teest on läbitud %1: %2 ja %3 puutuvad kokku.</translation>
     </message>
 </context>
 <context>
@@ -9436,6 +10579,23 @@ m/min</translation>
     <message>
         <source>Component %1 of %2: %3, item %4 of its timeline: %5</source>
         <translation>Komponent %1 %2-st: %3, selle ajajoone üksus %4: %5</translation>
+    </message>
+</context>
+<context>
+    <name>ImportedFiles</name>
+    <message numerus="yes">
+        <source>%n files</source>
+        <translation>
+            <numerusform>%n fail</numerusform>
+            <numerusform>%n faili</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n missing</source>
+        <translation>
+            <numerusform>%n puudu</numerusform>
+            <numerusform>%n puudu</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -9926,6 +11086,10 @@ m/min</translation>
         <translation>Välja jäetud, sest need lõikavad teise mudeli freesitud serva: %1.</translation>
     </message>
     <message>
+        <source>Left out, as the axis they go round was not found in the other design: %1.</source>
+        <translation>Välja jäetud, sest telge, mille ümber need paiknevad, ei leitud teisest mudelist: %1.</translation>
+    </message>
+    <message>
         <source>Choose the operation to follow in: %1.</source>
         <translation>Vali järgitav operatsioon: %1.</translation>
     </message>
@@ -10018,6 +11182,38 @@ m/min</translation>
     <message>
         <source>Resin - Standard</source>
         <translation>Vaik - standardne</translation>
+    </message>
+    <message>
+        <source>Steel 1040</source>
+        <translation>Teras 1040</translation>
+    </message>
+    <message>
+        <source>Alloy Steel 4140</source>
+        <translation>Legeerteras 4140</translation>
+    </message>
+    <message>
+        <source>Stainless Steel 316</source>
+        <translation>Roostevaba teras 316</translation>
+    </message>
+    <message>
+        <source>Aluminum 7075</source>
+        <translation>Alumiinium 7075</translation>
+    </message>
+    <message>
+        <source>POM</source>
+        <translation>POM</translation>
+    </message>
+    <message>
+        <source>Carbon Fiber</source>
+        <translation>Süsinikkiud</translation>
+    </message>
+    <message>
+        <source>Wood - Balsa</source>
+        <translation>Puit - balsa</translation>
+    </message>
+    <message>
+        <source>Wood - Spruce</source>
+        <translation>Puit - kuusk</translation>
     </message>
     <message>
         <source>Wood - Pine</source>
@@ -10303,8 +11499,8 @@ m/min</translation>
         <translation>Paiguta laotused</translation>
     </message>
     <message>
-        <source>The sheet-metal components&apos; Flat Patterns are laid out on a cut sheet, as many copies as chosen, where they can be moved and turned and their plasma cutting program written.</source>
-        <translation>Lehtmetallkomponentide Flat Musterid on paigutatud lõigatud leheküljele, nii palju koopiaid kui valitud, kus neid saab liigutada ja pöörata ning nende plasmalõikeprogramm kirjutada.</translation>
+        <source>The sheet-metal components&apos; Flat Patterns are laid out on a cut sheet, as many copies as chosen, where they can be moved and turned and their plasma cutting program written. Those that do not fit go on to further cut sheets of the same size.</source>
+        <translation>Lehtmetallist komponentide laotused paigutatakse lõikelehele valitud arvul koopiatena; seal saab neid nihutada ja pöörata ning kirjutada nende plasmalõikuse programmi. Need, mis ära ei mahu, lähevad järgmistele sama suurusega lõikelehtedele.</translation>
     </message>
     <message>
         <source>Component</source>
@@ -10323,12 +11519,24 @@ m/min</translation>
         <translation>Koopiad</translation>
     </message>
     <message>
+        <source>Grain</source>
+        <translation>Kiu suund</translation>
+    </message>
+    <message>
         <source>How many of this component the cut sheet holds</source>
         <translation>Kui palju seda komponenti lõigatud leht mahutab</translation>
     </message>
     <message>
-        <source>%1 mm</source>
-        <translation>%1 mm</translation>
+        <source>No kerf is set in the Sheet Rules of a component: choose Own Value, or set it in the rules.</source>
+        <translation>Komponendi Lehe reeglites pole lõikepilu määratud: vali Oma väärtus või määra see reeglites.</translation>
+    </message>
+    <message>
+        <source>%1 in the components&apos; Sheet Rules</source>
+        <translation>%1 komponentide Lehe reeglites</translation>
+    </message>
+    <message>
+        <source>The components&apos; Sheet Rules have different kerfs: each is cut with its own.</source>
+        <translation>Komponentide Lehe reeglites on erinevad lõikepilud: igaüks lõigatakse enda omaga.</translation>
     </message>
     <message>
         <source>The cut sheet the Flat Patterns go onto: a new one or one of the design&apos;s</source>
@@ -10339,40 +11547,8 @@ m/min</translation>
         <translation>Uus lõikeleht</translation>
     </message>
     <message>
-        <source>The material&apos;s width, along X</source>
-        <translation>Materjali laius, mööda X</translation>
-    </message>
-    <message>
-        <source>The material&apos;s height, along Y</source>
-        <translation>Materjali kõrgus, mööda Y</translation>
-    </message>
-    <message>
-        <source>The room between the components and from the sheet&apos;s edges</source>
-        <translation>Ruum komponentide vahel ja lehe servades</translation>
-    </message>
-    <message>
-        <source>The width the cut takes away, moved half off each component</source>
-        <translation>Laius, mille lõikamine võtab ära, liigutatud poole võrra iga komponendi kohta</translation>
-    </message>
-    <message>
         <source>Cut &amp;sheet</source>
         <translation>&amp;Lõikeleht</translation>
-    </message>
-    <message>
-        <source>&amp;Width</source>
-        <translation>&amp;Laius</translation>
-    </message>
-    <message>
-        <source>&amp;Height</source>
-        <translation>&amp;Kõrgus</translation>
-    </message>
-    <message>
-        <source>S&amp;pacing</source>
-        <translation>&amp;Vahed</translation>
-    </message>
-    <message>
-        <source>&amp;Kerf</source>
-        <translation>&amp;Kerf</translation>
     </message>
     <message>
         <source>Nest</source>
@@ -10382,88 +11558,36 @@ m/min</translation>
 <context>
     <name>NestParts</name>
     <message>
-        <source>Along the width</source>
-        <translation>Pikk laius</translation>
-    </message>
-    <message>
-        <source>Along the height</source>
-        <translation>Pikemalt kõrgusest</translation>
-    </message>
-    <message>
         <source>Nest Parts</source>
         <translation>Paiguta osad</translation>
     </message>
     <message>
-        <source>The parts are laid out on stock sheets of one thickness for the CNC router, each lying on its largest flat face. Each sheet gets a milling setup of its own, and Export Nest PDF… writes a page per sheet.</source>
-        <translation>Detailid paigutatakse ühe paksusega toorikulehtedele CNC-freesimiseks, iga detail oma suurimal tasasel tahul. Iga lehe jaoks luuakse eraldi freesimisseadistus ja käsk „Ekspordi paigutus PDF-ina…” loob iga lehe kohta ühe lehekülje.</translation>
+        <source>The components are laid out on stock sheets of one thickness for the CNC router, each lying on its largest flat face. Each sheet gets a milling setup of its own, and Export Nest PDF… writes a page per sheet.</source>
+        <translation>Komponendid paigutatakse ühe paksusega toorikulehtedele CNC-freesimiseks, iga komponent oma suurimal tasasel tahul. Iga lehe jaoks luuakse eraldi freesimisseadistus ja käsk „Ekspordi paigutus PDF-ina…” loob iga lehe kohta ühe lehekülje.</translation>
     </message>
     <message>
-        <source>Part</source>
-        <translation>Osa</translation>
+        <source>Component</source>
+        <translation>Komponent</translation>
     </message>
     <message>
         <source>Copies</source>
         <translation>Koopiad</translation>
     </message>
     <message>
-        <source>Grain</source>
-        <translation>Kiud</translation>
+        <source>Offcut grain</source>
+        <translation>Jäägi kiu suund</translation>
     </message>
     <message>
-        <source>As set on the part</source>
-        <translation>Nagu seatud osa</translation>
+        <source>Thickness</source>
+        <translation>Paksus</translation>
     </message>
     <message>
-        <source>Along its length</source>
-        <translation>Kogu oma pikkuses</translation>
+        <source>The stock&apos;s thickness; components of another thickness are listed and not nested. Left empty it is the components&apos; own, also when they change</source>
+        <translation>Tooriku paksus; muu paksusega komponendid loetletakse, kuid neid ei paigutata. Tühjana kasutatakse komponentide paksust, ka selle muutumisel</translation>
     </message>
     <message>
-        <source>Along its width</source>
-        <translation>Pikemalt selle laius</translation>
-    </message>
-    <message>
-        <source>None: free to turn</source>
-        <translation>Pole: vabalt pöörata</translation>
-    </message>
-    <message>
-        <source>How many of this part are cut</source>
-        <translation>Kui palju sellest osast lõigatakse</translation>
-    </message>
-    <message>
-        <source>Which way the part&apos;s grain runs: a panel&apos;s own, or free to turn when none is set</source>
-        <translation>Millises suunas osa tera jookseb: paneeli enda või vabalt pöörata, kui see pole seatud</translation>
-    </message>
-    <message>
-        <source>Width</source>
-        <translation>Laius</translation>
-    </message>
-    <message>
-        <source>Height</source>
-        <translation>Kõrgus</translation>
-    </message>
-    <message>
-        <source>Sheets</source>
-        <translation>Lehed</translation>
-    </message>
-    <message>
-        <source>The stock sheet&apos;s width, along X</source>
-        <translation>Toorikulehe laius, piki X-i</translation>
-    </message>
-    <message>
-        <source>The stock sheet&apos;s height, along Y</source>
-        <translation>Toorikulehe kõrgus, piki Y-t</translation>
-    </message>
-    <message>
-        <source>As needed</source>
-        <translation>Vajadusel</translation>
-    </message>
-    <message>
-        <source>How many sheets of this size there are</source>
-        <translation>Kui palju selle suurusega lehti on olemas?</translation>
-    </message>
-    <message>
-        <source>Which way the sheet&apos;s grain runs</source>
-        <translation>Millises suunas lehe tera jookseb</translation>
+        <source>How many of this component are cut</source>
+        <translation>Mitu tükki seda komponenti lõigatakse</translation>
     </message>
     <message>
         <source>Stock sheets of the job&apos;s thickness:</source>
@@ -10478,10 +11602,6 @@ m/min</translation>
         <translation>Lisab teise sama paksusega lehe suuruse</translation>
     </message>
     <message>
-        <source>A closed sketch profile drawn round an offcut: it is filled before new sheets</source>
-        <translation>Suletud eskiisiprofiil, mis on joonistatud ümber lõike: see täidetakse enne uute lehtede lisamist</translation>
-    </message>
-    <message>
         <source>None</source>
         <translation>Puudub</translation>
     </message>
@@ -10490,44 +11610,12 @@ m/min</translation>
         <translation>Millises suunas lõigatud tera jookseb</translation>
     </message>
     <message>
-        <source>The room between parts: at least the cutter&apos;s diameter</source>
-        <translation>Osade vaheline ruum: vähemalt lõiketera läbimõõt</translation>
-    </message>
-    <message>
-        <source>The room between the parts and the stock&apos;s edges</source>
-        <translation>Vahe detailide ja tooriku servade vahel</translation>
-    </message>
-    <message>
-        <source>The stock&apos;s thickness; parts of another thickness are listed and not nested</source>
-        <translation>Tooriku paksus; teise paksusega detailid loetletakse, kuid neid ei paigutata</translation>
-    </message>
-    <message>
-        <source>The parts&apos; most common</source>
-        <translation>Kõige levinumad osad</translation>
+        <source>The components&apos; most common</source>
+        <translation>Komponentide kõige levinum</translation>
     </message>
     <message>
         <source>A setup whose machine and operations each sheet&apos;s new setup copies</source>
         <translation>Seadistus, mille masin ja toimingud on iga lehe uue seadistuse koopiad</translation>
-    </message>
-    <message>
-        <source>&amp;Offcut</source>
-        <translation>&amp;Välja lõigatud</translation>
-    </message>
-    <message>
-        <source>Offcut &amp;grain</source>
-        <translation>Lõi&amp;gatud tera</translation>
-    </message>
-    <message>
-        <source>S&amp;pacing</source>
-        <translation>&amp;Vahed</translation>
-    </message>
-    <message>
-        <source>&amp;Edge clearance</source>
-        <translation>S&amp;erva vahekaugus</translation>
-    </message>
-    <message>
-        <source>&amp;Thickness</source>
-        <translation>&amp;Paksus</translation>
     </message>
     <message>
         <source>&amp;Copy setup from</source>
@@ -11392,8 +12480,9 @@ m/min</translation>
         <translation>Versioonidega projekte pole loetletud.</translation>
     </message>
     <message>
-        <source>Choose a design, or several with Ctrl+click and Shift+click.</source>
-        <translation>Valige mudel või mitu mudelit klahvidega Ctrl+klõps ja Shift+klõps.</translation>
+        <source>Choose a design, or several with %1+click and %2+click.</source>
+        <extracomment>%1 and %2 modifiers&apos; names: &quot;Ctrl+click and Shift+click&quot;.</extracomment>
+        <translation>Valige mudel või mitu mudelit: %1+klõps ja %2+klõps.</translation>
     </message>
     <message>
         <source>Choose a design.</source>
@@ -12301,6 +13390,11 @@ m/min</translation>
         <translation>Kinnitatud hoiatus: %1</translation>
     </message>
     <message>
+        <source>Show Warning Again: %1: %2</source>
+        <extracomment>A menu entry; %1 is a feature, %2 its warning: Show Warning Again: Fillet1: 2 edges are lost</extracomment>
+        <translation>Näita hoiatust uuesti: %1: %2</translation>
+    </message>
+    <message>
         <source>Click for Auto Fix, which can fix 1 of these warnings</source>
         <translation>Klõpsa automaatsel parandusel, et kõrvaldada üks neist hoiatustest</translation>
     </message>
@@ -12493,10 +13587,6 @@ m/min</translation>
         <translation>Suurus</translation>
     </message>
     <message>
-        <source>Stock Lengths (mm)</source>
-        <translation>Toorikute pikkused (mm)</translation>
-    </message>
-    <message>
         <source>yes</source>
         <translation>jah</translation>
     </message>
@@ -12653,6 +13743,14 @@ m/min</translation>
         <translation>Kaetud pindala (ft²)</translation>
     </message>
     <message>
+        <source>Maximum Stock Length (mm)</source>
+        <translation>Tooriku suurim pikkus (mm)</translation>
+    </message>
+    <message>
+        <source>Maximum Stock Length (%1)</source>
+        <translation>Tooriku suurim pikkus (%1)</translation>
+    </message>
+    <message>
         <source>Stock Length (%1)</source>
         <translation>Tooriku pikkus (%1)</translation>
     </message>
@@ -12669,8 +13767,12 @@ m/min</translation>
         <translation>Toorikule liiga pikk (%1)</translation>
     </message>
     <message>
-        <source>Stock Lengths (%1)</source>
-        <translation>Toorikute pikkused (%1)</translation>
+        <source>Stock Lengths Used (mm)</source>
+        <translation>Kasutatud toorikute pikkused (mm)</translation>
+    </message>
+    <message>
+        <source>Stock Lengths Used (%1)</source>
+        <translation>Kasutatud toorikute pikkused (%1)</translation>
     </message>
     <message>
         <source>Width (%1)</source>
@@ -12977,10 +14079,6 @@ m/min</translation>
         <translation>Tööriistad</translation>
     </message>
     <message>
-        <source>Your machine library has no machines yet: make one in Libraries › Machines (New Machine…, or Save to My Library from a design).</source>
-        <translation>Teie masinateegisse pole veel masinaid lisatud: looge üks teegis Teegid › Masinad (Uus masin… või Salvesta kujunduse kaudu minu teeki).</translation>
-    </message>
-    <message>
         <source>Add to Design</source>
         <translation>Lisa mudelisse</translation>
     </message>
@@ -13021,8 +14119,12 @@ m/min</translation>
         <translation>Lõikesoone pikkus</translation>
     </message>
     <message>
-        <source>Your standard libraries have no tool this operation cuts with: add one in Libraries › Tools.</source>
-        <translation>Teie standardteegid ei sisalda selle toimingu lõikamiseks vajalikku tööriista: lisage see jaotises Teegid › Tööriistad.</translation>
+        <source>Your machine library has no machines yet: make one in CNC Libraries › Machines (New Machine…, or Save to My Library from a design).</source>
+        <translation>Sinu masinateegis pole veel masinaid: loo mõni kohas CNC-teegid › Masinad (Uus masin… või mudelist Salvesta minu teeki).</translation>
+    </message>
+    <message>
+        <source>Your standard libraries have no tool this operation cuts with: add one in CNC Libraries › Tools.</source>
+        <translation>Sinu standardteekides pole tööriista, millega see operatsioon lõikab: lisa mõni kohas CNC-teegid › Tööriistad.</translation>
     </message>
     <message>
         <source>Tool number:</source>
@@ -13272,6 +14374,11 @@ m/min</translation>
     </message>
     <message>
         <source>Flange</source>
+        <comment>bearing</comment>
+        <translation>Äärik</translation>
+    </message>
+    <message>
+        <source>Flange</source>
         <translation>Äärik</translation>
     </message>
     <message>
@@ -13443,8 +14550,8 @@ m/min</translation>
         <translation>Lahtrid</translation>
     </message>
     <message>
-        <source>The closed regions to fill, by number (1, 3): click their dots in the view</source>
-        <translation>Täidetavad suletud piirkonnad arvu järgi (1, 3): klõpsake nende punktide vaates</translation>
+        <source>The closed regions to fill, by number, like 1, 3: click their dots in the view</source>
+        <translation>Täidetavad suletud piirkonnad numbrite järgi, nt 1, 3: klõpsa vaates nende punkte</translation>
     </message>
     <message>
         <source>Solids, surfaces and planes that close off the space; surfaces may overlap</source>
@@ -13525,10 +14632,6 @@ m/min</translation>
     <message>
         <source>System</source>
         <translation>Süsteem</translation>
-    </message>
-    <message>
-        <source>The profile system: type, slot width and grid (B8 30: B-type slot 8, 30 mm)</source>
-        <translation>Profiili süsteem: tüüp, pesa laius ja võrk (B8 30: B-tüüpi pesa 8, 30 mm)</translation>
     </message>
     <message>
         <source>The component chosen; a click (or Enter) opens the component picker</source>
@@ -13697,18 +14800,6 @@ m/min</translation>
     <message>
         <source>Adds to: %1</source>
         <translation>Lisab: %1</translation>
-    </message>
-    <message>
-        <source>Click a plane or a face for the next one; Shift+click places at once</source>
-        <translation>Järgmise jaoks klõpsa tasandil või tahul. Tõstuklahviga klõps paigutab selle kohe</translation>
-    </message>
-    <message>
-        <source>Click a plane or a face, or press Enter; Shift+click places at once</source>
-        <translation>Klõpsake tasandil või tahk, või vajutage Enter; Shift+click kohad korraga</translation>
-    </message>
-    <message>
-        <source>Click a %1&apos;s side or end; Shift+click places at once</source>
-        <translation>Vajuta %1 küljel või lõpus; Shift+click kohad korraga</translation>
     </message>
     <message>
         <source>Click where on the plane it goes, or press Enter for the plane&apos;s origin; Esc picks another plane</source>
@@ -14003,6 +15094,25 @@ m/min</translation>
         <translation>Suletud eskiisipiirkond koos selle aukudega, mis on profiili ristlõige</translation>
     </message>
     <message>
+        <source>The profile system: type, slot width and grid, so B8 30 is B-type slot 8 on a 30 mm grid</source>
+        <translation>Profiilisüsteem: tüüp, soone laius ja ruudustik; B8 30 on B-tüüpi soon 8 ruudustikul 30 mm</translation>
+    </message>
+    <message>
+        <source>Click a plane or a face for the next one; %1+click places at once</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click places at once&quot;.</extracomment>
+        <translation>Järgmise jaoks klõpsake tasandil või tahul; %1+klõps paigutab kohe</translation>
+    </message>
+    <message>
+        <source>Click a plane or a face, or press Enter; %1+click places at once</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click places at once&quot;.</extracomment>
+        <translation>Klõpsake tasandil või tahul või vajutage Enter; %1+klõps paigutab kohe</translation>
+    </message>
+    <message>
+        <source>Click a %1&apos;s side or end; %2+click places at once</source>
+        <extracomment>%1 a component&apos;s kind, %2 a modifier&apos;s name: &quot;Click a profile&apos;s side or end; Shift+click places at once&quot;.</extracomment>
+        <translation>Klõpsake küljel või otsal (%1); %2+klõps paigutab kohe</translation>
+    </message>
+    <message>
         <source>Method</source>
         <translation>Meetod</translation>
     </message>
@@ -14085,10 +15195,6 @@ m/min</translation>
     <message>
         <source>Click where the member starts: a plane, a face or a member</source>
         <translation>Klõpsake kohta, kus element algab: tasand, tahk või element</translation>
-    </message>
-    <message>
-        <source>Click where it ends; Shift+click places at once</source>
-        <translation>Klõpsake, kus see lõpeb; Shift + klõpsake kohti korraga</translation>
     </message>
     <message>
         <source>start</source>
@@ -14540,16 +15646,32 @@ m/min</translation>
         <translation>Kus seina keskjoon algab: tasand, pind või mõni muu seina element</translation>
     </message>
     <message>
-        <source>Where the wall&apos;s center line ends, level with its start (Shift+click places)</source>
-        <translation>Kus seina keskjoon lõpeb, tasanda selle algusega (Shift+klõpsa kohti)</translation>
+        <source>Near the end to cut: the ends show A and B; %1+click applies at once</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click applies at once&quot;.</extracomment>
+        <translation>Lõigatava otsa lähedal: otstel on näha A ja B; %1+klõps rakendab kohe</translation>
     </message>
     <message>
-        <source>Without an end clicked: to the wall its run meets (else Length), or Length as typed</source>
-        <translation>Ilma lõpu klõpsamiseta: seina, millega selle joon kohtub (muidu Pikkus) või Pikkus nagu sisestatud</translation>
+        <source>Click a component near the end to cut: A or B; %1+click applies at once</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click applies at once&quot;.</extracomment>
+        <translation>Klõpsake komponendil lõigatava otsa lähedal: A või B; %1+klõps rakendab kohe</translation>
+    </message>
+    <message>
+        <source>A bore in the chosen end, tapped when a thread is given; None takes the end machining away</source>
+        <translation>Ava valitud otsas, keermega, kui keere on antud; Puudub eemaldab otsatöötluse</translation>
     </message>
     <message>
         <source>Without an end clicked: how far it runs from its start along Direction, or square to a wall clicked</source>
         <translation>Ilma lõpu klõpsamata: kui kaugele see jookseb algusest mööda Suunda või ruutu seina juurde klõpsates</translation>
+    </message>
+    <message>
+        <source>Click where it ends; %1+click places at once</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click places at once&quot;.</extracomment>
+        <translation>Klõpsake kohas, kus see lõpeb; %1+klõps paigutab kohe</translation>
+    </message>
+    <message>
+        <source>Where the wall&apos;s center line ends, level with its start (%1+click places)</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;(Shift+click places)&quot;.</extracomment>
+        <translation>Koht, kus seina keskjoon lõpeb, algusega samal kõrgusel (%1+klõps paigutab)</translation>
     </message>
     <message>
         <source>Without an end clicked: the way the wall runs from its start</source>
@@ -14622,10 +15744,6 @@ m/min</translation>
     <message>
         <source>A corner of the floor: a plane, a face or a point</source>
         <translation>Põranda nurk: tasand, tahk või punkt</translation>
-    </message>
-    <message>
-        <source>The opposite corner, level with the first (Shift+click places)</source>
-        <translation>Vastupidine nurk, esimesega võrdne (Shift+klõpsu kohta)</translation>
     </message>
     <message>
         <source>Without an end clicked: the floor&apos;s size along Direction</source>
@@ -14704,10 +15822,6 @@ m/min</translation>
         <translation>Kus element algab: tasand või pind, millel see asub, või teine element</translation>
     </message>
     <message>
-        <source>Where the member ends, moved onto the start&apos;s plane (Shift+click places)</source>
-        <translation>Kus element lõpeb, liigutatud alguse tasandile (Shift+klõpsa kohad)</translation>
-    </message>
-    <message>
         <source>Edge</source>
         <translation>Serv</translation>
     </message>
@@ -14770,10 +15884,6 @@ m/min</translation>
     <message>
         <source>Flat: the thinner side across the plane it lies on; on edge: the wider (Tab turns it)</source>
         <translation>Flat: õhem külg üle tasandi, millel see asub; serval: laiem (Tab muudab selle)</translation>
-    </message>
-    <message>
-        <source>A center distance (studs, joists, rafters), or a gap between boards (a deck, a fence, cladding)</source>
-        <translation>Keskkaugus (naastud, talad, sarikad) või vahe laudade vahel (tekk, tara, vooderdus)</translation>
     </message>
     <message>
         <source>Distance</source>
@@ -14867,10 +15977,6 @@ m/min</translation>
         <translation>Raami element</translation>
     </message>
     <message>
-        <source>A wall&apos;s length from its start (its end moves along it); a floor&apos;s first side</source>
-        <translation>Seina pikkus selle algusest (selle lõpp liigub mööda seda); põranda esimene külg</translation>
-    </message>
-    <message>
         <source>A rectangular floor&apos;s second side, square to its first</source>
         <translation>Ristkülikukujulise põranda teine külg, esimesega täisnurga all</translation>
     </message>
@@ -14889,10 +15995,6 @@ m/min</translation>
     <message>
         <source>The roof&apos;s slope from the horizontal</source>
         <translation>Katuse kalle horisontaaltasandist</translation>
-    </message>
-    <message>
-        <source>The members&apos; size (studs, joists, rafters)</source>
-        <translation>Elementide suurus (naastud, talad, sarikad)</translation>
     </message>
     <message>
         <source>Pick a member of a timber frame.</source>
@@ -14918,12 +16020,52 @@ m/min</translation>
         <translation>Raami profiilid on juba selle komponendi, suuruse ja nurkadega: vali muu.</translation>
     </message>
     <message>
+        <source>A click on a profile near a junction chooses that junction; %1+click connects it at once</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click connects it at once&quot;.</extracomment>
+        <translation>Klõps profiilil sõlme lähedal valib selle sõlme; %1+klõps ühendab selle kohe</translation>
+    </message>
+    <message>
+        <source>Off: the joint&apos;s default depth, half and half for a half-lap, a third for a housing</source>
+        <translation>Väljas: liite vaikesügavus, pooleks poolpuitliitel, kolmandik soonliitel</translation>
+    </message>
+    <message>
+        <source>Click a profile near a junction; %1+click connects at once</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click connects at once&quot;.</extracomment>
+        <translation>Klõpsake profiilil sõlme lähedal; %1+klõps ühendab kohe</translation>
+    </message>
+    <message>
         <source>Off: they are taken off. On for a connector without them: they are put into it again</source>
         <translation>Väljas: need eemaldatakse. Sees konnektori puhul, millel neid pole: need pannakse sinna tagasi</translation>
     </message>
     <message>
         <source>The component every profile of the frame is made of; a click (or Enter) opens the component picker</source>
         <translation>Komponent, millest raami iga profiil on tehtud; klõps (või Enter) avab komponendivaliku</translation>
+    </message>
+    <message>
+        <source>Without an end clicked: to the wall its run meets, or else Length; or always Length as typed</source>
+        <translation>Kui otsa pole klõpsatud: seinani, millega see kokku puutub, muidu Pikkus; või alati sisestatud Pikkus</translation>
+    </message>
+    <message>
+        <source>The opposite corner, level with the first (%1+click places)</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;(Shift+click places)&quot;.</extracomment>
+        <translation>Vastasnurk, esimesega samal kõrgusel (%1+klõps paigutab)</translation>
+    </message>
+    <message>
+        <source>Where the member ends, moved onto the start&apos;s plane (%1+click places)</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;(Shift+click places)&quot;.</extracomment>
+        <translation>Koht, kus element lõpeb, viidud alguse tasandile (%1+klõps paigutab)</translation>
+    </message>
+    <message>
+        <source>A center distance of studs, joists or rafters, or a gap between boards of a deck, fence or cladding</source>
+        <translation>Postide, talade või sarikate keskkaugus või terrassi-, aia- või voodrilaudade vahe</translation>
+    </message>
+    <message>
+        <source>A wall&apos;s length from its start, which moves its end; a floor&apos;s first side</source>
+        <translation>Seina pikkus selle algusest, mis nihutab seina lõppu; põranda esimene külg</translation>
+    </message>
+    <message>
+        <source>The size of the studs, joists or rafters</source>
+        <translation>Postide, talade või sarikate mõõt</translation>
     </message>
     <message>
         <source>A profile of the frame along sketch lines</source>
@@ -15066,10 +16208,6 @@ m/min</translation>
         <translation>Lähedal</translation>
     </message>
     <message>
-        <source>A click on a profile near a junction chooses that junction; Shift+click connects it at once</source>
-        <translation>Klõpsates profiilil ristmiku lähedal, valitakse see ristmik; Shift+klõps ühendab selle koheselt</translation>
-    </message>
-    <message>
         <source>Junction</source>
         <translation>Ristmik</translation>
     </message>
@@ -15096,10 +16234,6 @@ m/min</translation>
     <message>
         <source>Own Depth</source>
         <translation>Oma sügavus</translation>
-    </message>
-    <message>
-        <source>Off: the joint&apos;s default depth (a half-lap half and half, a housing a third)</source>
-        <translation>Väljas: liitmiku vaikesügavus (pool ringi pool ja pool, korpuse kolmandik)</translation>
     </message>
     <message>
         <source>Depth</source>
@@ -15144,10 +16278,6 @@ m/min</translation>
     <message>
         <source>Off: a profile&apos;s junctions show while the mouse is over it</source>
         <translation>Väljas: profiili ristmikud kuvatakse, kui hiir on selle peal</translation>
-    </message>
-    <message>
-        <source>Click a profile near a junction; Shift+click connects at once</source>
-        <translation>Klõpsake profiili ristmiku lähedal; Shift+klõps ühendab korraga</translation>
     </message>
     <message>
         <source> (connected)</source>
@@ -15416,10 +16546,6 @@ m/min</translation>
         <translation>Komponendi otsa lõikamine: kaldlõike nurk ja telg, mille ümber see pöörleb</translation>
     </message>
     <message>
-        <source>Near the end to cut: the ends show A and B; Shift + click applies at once</source>
-        <translation>Otsa lähedal lõigata: otsad näitavad A ja B; Shift + klõps kehtib korraga</translation>
-    </message>
-    <message>
         <source>The component&apos;s end the cut and the machining are for; the click chooses it</source>
         <translation>Komponendi ots, mille jaoks lõige ja töötlus on; klõps valib selle</translation>
     </message>
@@ -15472,10 +16598,6 @@ m/min</translation>
         <translation>Lõpptöötlus</translation>
     </message>
     <message>
-        <source>A bore (tapped when a thread is given) in the chosen end; None takes the end machining away</source>
-        <translation>Valitud otsas on auk (koputades, kui keere on antud); Ükski ei võta otsa töötlemist ära</translation>
-    </message>
-    <message>
         <source>The bore&apos;s diameter; for a thread, its tap drill&apos;s</source>
         <translation>Ava läbimõõt; keerme puhul selle keermepuuri läbimõõt</translation>
     </message>
@@ -15490,10 +16612,6 @@ m/min</translation>
     <message>
         <source>Empty: a plain bore</source>
         <translation>Tühi: tavaline ava</translation>
-    </message>
-    <message>
-        <source>Click a component near the end to cut: A or B; Shift+click applies at once</source>
-        <translation>Klõpsake lõikamiseks komponenti selle lõpu lähedal: A või B; Shift+klõps rakendub kohe</translation>
     </message>
     <message>
         <source>Pick a component of the Build tab, near the end to cut.</source>
@@ -15926,49 +17044,6 @@ m/min</translation>
         <translation>Kui palju planeete, ühtlaselt paigutatud ümber päikese</translation>
     </message>
     <message>
-        <source>bent %1 of %2 turns</source>
-        <translation>painutatud %1 pööret %2-st</translation>
-    </message>
-    <message>
-        <source>bent %1 turns</source>
-        <translation>painutatud %1 pööret</translation>
-    </message>
-    <message>
-        <source>bent %1° of %2° the other way</source>
-        <translation>painutatud %1° %2°-st teises suunas</translation>
-    </message>
-    <message>
-        <source>bent %1° of %2°</source>
-        <translation>painutatud %1° %2°-st</translation>
-    </message>
-    <message>
-        <source>bent %1° the other way</source>
-        <translation>painutatud %1° teises suunas</translation>
-    </message>
-    <message>
-        <source>bent %1°</source>
-        <translation>painutatud %1°</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n hinge(s) at %1°</source>
-        <translation>
-            <numerusform>%n hing, nurk %1°</numerusform>
-            <numerusform>%n hinge, igaühe nurk %1°</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>kerfs %1 open</source>
-        <translation>pilud avatud %1</translation>
-    </message>
-    <message>
-        <source>kerfs closed</source>
-        <translation>pilud suletud</translation>
-    </message>
-    <message>
-        <source>radius %1</source>
-        <translation>raadius %1</translation>
-    </message>
-    <message>
         <source>Bend Board</source>
         <translation>Painuta laud</translation>
     </message>
@@ -15985,7 +17060,7 @@ m/min</translation>
         <translation>Kas see toiming Painuta laud painutab neid lõikepilusid</translation>
     </message>
     <message>
-        <source>How far this Kerf Cuts&apos; bend is made, in per cent: 0 is flat, 100 the Kerf Cuts&apos; angle</source>
+        <source>How far this Kerf Cuts&apos; bend is made, in percent: 0 is flat, 100 the Kerf Cuts&apos; angle</source>
         <translation>Kui kaugele nende lõikepilude painutus tehakse, protsentides: 0 on sirge, 100 lõikepilude nurk</translation>
     </message>
     <message>
@@ -16425,8 +17500,196 @@ m/min</translation>
         <translation>Välja tasandi profiilid, mis jäetakse vabaks sellisena, nagu need on joonistatud</translation>
     </message>
     <message>
+        <source>No component is chosen.</source>
+        <translation>Komponenti pole valitud.</translation>
+    </message>
+    <message>
+        <source>Click a free pipe end, a round end, a hole or a flat face; Enter places %1 at the origin</source>
+        <translation>Klõpsa toru vaba otsa, ümarat otsa, ava või tasast tahku; Enter paigutab %1 alguspunkti</translation>
+    </message>
+    <message>
+        <source>Its library is not on this computer. Place gets it from MitCad Cloud first.</source>
+        <translation>Selle teeki pole selles arvutis. Paiguta hangib selle esmalt MitCad Cloudist.</translation>
+    </message>
+    <message>
+        <source>The library of this component is not on this computer. Sign in to MitCad Cloud to get it.</source>
+        <translation>Selle komponendi teeki pole selles arvutis. Selle hankimiseks logi MitCad Cloudi sisse.</translation>
+    </message>
+    <message>
+        <source>Get Library</source>
+        <translation>Hangi teek</translation>
+    </message>
+    <message>
+        <source>Get the library %1 from the MitCad Cloud Community library?
+
+%2 is in it and is placed when it is here.</source>
+        <translation>Kas hankida teek %1 MitCad Cloudi kogukonna teegist?
+
+%2 kuulub sellesse ja paigutatakse, kui teek on kohal.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>%1: hankimine MitCad Cloudist…</translation>
+    </message>
+    <message>
+        <source>Could not get %1: %2</source>
+        <translation>%1: hankimine ebaõnnestus: %2</translation>
+    </message>
+    <message>
+        <source>Changed %1.</source>
+        <translation>Muudetud: %1.</translation>
+    </message>
+    <message>
+        <source>Placed %1.</source>
+        <translation>Paigutatud: %1.</translation>
+    </message>
+    <message>
+        <source>Connect To</source>
+        <translation>Ühenda kohaga</translation>
+    </message>
+    <message>
+        <source>A free pipe end, a round end, a hole or a flat face; none places it at the origin</source>
+        <translation>Toru vaba ots, ümar ots, ava või tasane tahk; kui valik puudub, paigutatakse alguspunkti</translation>
+    </message>
+    <message>
+        <source>The free end or flat face on its axis that the pipe runs to and follows</source>
+        <translation>Samal teljel asuv vaba ots või tasane tahk, milleni toru ulatub ja mida see järgib</translation>
+    </message>
+    <message>
+        <source>Insertion Depth</source>
+        <translation>Sisestussügavus</translation>
+    </message>
+    <message>
+        <source>Root Gap</source>
+        <translation>Juurepilu</translation>
+    </message>
+    <message>
+        <source>Gasket</source>
+        <translation>Tihend</translation>
+    </message>
+    <message>
+        <source>How far the pipe goes into the fitting; empty: the fitting&apos;s own depth</source>
+        <translation>Kui sügavale toru liitmikku läheb; tühi: liitmiku enda sügavus</translation>
+    </message>
+    <message>
+        <source>The gap the weld fills; empty: the component&apos;s own</source>
+        <translation>Pilu, mille keevisõmblus täidab; tühi: komponendi enda oma</translation>
+    </message>
+    <message>
+        <source>The gasket&apos;s thickness between the flanges; empty: the component&apos;s own</source>
+        <translation>Äärikutevahelise tihendi paksus; tühi: komponendi enda oma</translation>
+    </message>
+    <message>
+        <source>The gap between the threaded ends; empty: as far as the threads go</source>
+        <translation>Keermestatud otste vaheline pilu; tühi: nii kaugele, kui keermed ulatuvad</translation>
+    </message>
+    <message>
+        <source>The materials of the piping components in the libraries</source>
+        <translation>Teekides olevate torustikukomponentide materjalid</translation>
+    </message>
+    <message>
+        <source>The libraries have no component of %1 that is joined this way.</source>
+        <translation>Teekides pole komponenti %1, mis ühendatakse sel viisil.</translation>
+    </message>
+    <message>
+        <source>How the connected end is joined</source>
+        <translation>Kuidas ühendatav ots ühendatakse</translation>
+    </message>
+    <message>
         <source>Shape</source>
         <translation>Kujund</translation>
+    </message>
+    <message>
+        <source>The libraries have no component of %1 with this joint in this shape.</source>
+        <translation>Teekides pole selle liitega komponenti %1, millel oleks see kuju.</translation>
+    </message>
+    <message>
+        <source>The next component of the line</source>
+        <translation>Torujoone järgmine komponent</translation>
+    </message>
+    <message>
+        <source>Other End</source>
+        <translation>Teine ots</translation>
+    </message>
+    <message>
+        <source>Whether the end across from the connected one takes the next component inside it or goes into it</source>
+        <translation>Kas ühendatud otsa vastasots võtab järgmise komponendi enda sisse või läheb ise selle sisse</translation>
+    </message>
+    <message>
+        <source>By the end it connects to, until it is chosen here</source>
+        <translation>Määrab ots, millega ühendatakse, kuni see siin valitakse</translation>
+    </message>
+    <message>
+        <source>The components that fit all the choices</source>
+        <translation>Kõigi valikutega sobivad komponendid</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Kõik</translation>
+    </message>
+    <message>
+        <source>Only the components of this supplier</source>
+        <translation>Ainult selle tarnija komponendid</translation>
+    </message>
+    <message>
+        <source>Only the components of this standard</source>
+        <translation>Ainult selle standardi komponendid</translation>
+    </message>
+    <message>
+        <source>Connected End</source>
+        <translation>Ühendatav ots</translation>
+    </message>
+    <message>
+        <source>The component&apos;s end that is joined; F over the view takes the next one</source>
+        <translation>Komponendi ots, mis ühendatakse; F vaate kohal võtab järgmise</translation>
+    </message>
+    <message>
+        <source>The turn about the line; 0 is up, or along X on an upright line</source>
+        <translation>Pööre torujoone ümber; 0 on üles või püstisel torujoonel piki X-i</translation>
+    </message>
+    <message>
+        <source>From end to end; empty with To: up to there</source>
+        <translation>Otsast otsani; tühi, kui Kuni on valitud: kuni selle kohani</translation>
+    </message>
+    <message>
+        <source>Option</source>
+        <translation>Valik</translation>
+    </message>
+    <message>
+        <source>An option of the component, by its library</source>
+        <translation>Komponendi valik selle teegi järgi</translation>
+    </message>
+    <message>
+        <source>Matching Flange, Gasket and Bolts</source>
+        <translation>Vastasäärik, tihend ja poldid</translation>
+    </message>
+    <message>
+        <source>Places the flange it is bolted to, the gasket between them and the bolts with their nuts</source>
+        <translation>Paigutab ääriku, mille külge see poltidega kinnitatakse, nendevahelise tihendi ning poldid koos mutritega</translation>
+    </message>
+    <message>
+        <source>Weld Seam</source>
+        <translation>Keevisõmblus</translation>
+    </message>
+    <message>
+        <source>Makes the weld at the joint: round a butt weld&apos;s gap or a socket&apos;s rim</source>
+        <translation>Teeb liitekohta keevisõmbluse: ümber põkk-keevituse pilu või muhvi serva</translation>
+    </message>
+    <message>
+        <source>Edit Piping</source>
+        <translation>Muuda torustikku</translation>
+    </message>
+    <message>
+        <source>Piping</source>
+        <translation>Torustik</translation>
+    </message>
+    <message>
+        <source>Changes a placed pipe or fitting; what is joined to it stays joined</source>
+        <translation>Muudab paigutatud toru või liitmikku; sellega ühendatu jääb ühendatuks</translation>
+    </message>
+    <message>
+        <source>Joins pipes and fittings end by end, the size by the clicked end</source>
+        <translation>Ühendab torusid ja liitmikke ots otsa haaval, suurus klõpsatud otsa järgi</translation>
     </message>
     <message>
         <source>The shape of every cell; Polygon: as many sides as Sides</source>
@@ -16684,7 +17947,8 @@ m/min</translation>
     </message>
     <message>
         <source>%1 round</source>
-        <translation>%1 ringi</translation>
+        <extracomment>%1 the length around a closed opening, its perimeter; not a diameter, not a round shape.</extracomment>
+        <translation>Perimeeter %1</translation>
     </message>
     <message>
         <source>%1 long, not closed</source>
@@ -16738,12 +18002,28 @@ m/min</translation>
         <translation>Valige ühe keha servad ja küljed.</translation>
     </message>
     <message>
+        <source>The selected profile lies out of the sketch plane of %1, a sketch of another component: activate that component to use it.</source>
+        <translation>Valitud profiil asub väljaspool eskiisi %1 tasandit ja see eskiis kuulub teisele komponendile: profiili kasutamiseks aktiveerige see komponent.</translation>
+    </message>
+    <message>
+        <source>The selected profiles of %1 lie in different planes: select profiles of one plane.</source>
+        <translation>Eskiisi %1 valitud profiilid asuvad eri tasanditel: valige ühe tasandi profiilid.</translation>
+    </message>
+    <message>
+        <source>The selected profiles of %1 share a curve: select profiles that have no curve in common.</source>
+        <translation>Eskiisi %1 valitud profiilidel on ühine kõver: valige profiilid, millel ei ole ühist kõverat.</translation>
+    </message>
+    <message>
         <source>Whether the shape makes a new body or joins, cuts or intersects the bodies under Objects</source>
         <translation>Kas kujund teeb uue keha või ühendab, lõikab või ristab kehi, mis on väljal Objektid</translation>
     </message>
     <message>
         <source>The bodies the shape joins, cuts or intersects; none picked: all eligible bodies</source>
         <translation>Kehad, mida kujund ühendab, lõikab või ristab; valimata: kõik sobivad kehad</translation>
+    </message>
+    <message>
+        <source>A plane, face, body, sketch or construction point, vertex or straight line the extent ends at</source>
+        <translation>Tasand, tahk, keha, eskiisi- või abipunkt, tipp või sirge, mille juures ulatus lõpeb</translation>
     </message>
     <message>
         <source>Select body edges alone, without profiles or curves.</source>
@@ -16764,10 +18044,6 @@ m/min</translation>
     <message>
         <source>Object</source>
         <translation>Objekt</translation>
-    </message>
-    <message>
-        <source>A plane, face, body, point (sketch, vertex, construction) or straight line the extent ends at</source>
-        <translation>Tasand, tahk, keha, punkt (visandus, tipp, ehitus) või sirgjoon, milles ulatus lõpeb</translation>
     </message>
     <message>
         <source>A plane, a face or a body the extent ends at</source>
@@ -16918,6 +18194,10 @@ m/min</translation>
         <translation>See kõver %1 ei asu oma visanditasandil: seinad ja pinnad kasvavad välja 3D-visandi kõvertest selle visanditasand.</translation>
     </message>
     <message>
+        <source>This curve of %1 bounds a profile out of its sketch plane: click inside the profile.</source>
+        <translation>See eskiisi %1 kõver piirab profiili, mis asub väljaspool eskiisitasandit: klõpsake profiili sees.</translation>
+    </message>
+    <message>
         <source>Affected components</source>
         <translation>Mõjutatud komponendid</translation>
     </message>
@@ -17054,10 +18334,6 @@ m/min</translation>
         <translation>Tasand, mis on risti tahuga punktis</translation>
     </message>
     <message>
-        <source>A plane square to a face where it is nearest to a point, turned about the face&apos;s normal</source>
-        <translation>Tahuga risti olev tasand punktile lähimas kohas, pööratud ümber tahu normaali</translation>
-    </message>
-    <message>
         <source>Reference</source>
         <translation>Viide</translation>
     </message>
@@ -17166,10 +18442,6 @@ m/min</translation>
         <translation>Punkt läbi kahe serva</translation>
     </message>
     <message>
-        <source>Where two lines (extended) meet</source>
-        <translation>Kus kaks (pikendatud) joont kohtuvad</translation>
-    </message>
-    <message>
         <source>Point Through Three Planes</source>
         <translation>Punkt kolme tasandi lõikumiskohas</translation>
     </message>
@@ -17260,6 +18532,14 @@ m/min</translation>
     <message>
         <source>An axis, a straight edge or a sketch line</source>
         <translation>Telg, sirge serv või visandijoon</translation>
+    </message>
+    <message>
+        <source>A plane square to a face where it is nearest to a point, turned about its normal</source>
+        <translation>Tahuga risti olev tasand kohas, kus tahk on punktile lähim, pööratud ümber tahu normaali</translation>
+    </message>
+    <message>
+        <source>Where two lines or their extensions meet</source>
+        <translation>Kus kaks joont või nende pikendused kohtuvad</translation>
     </message>
     <message>
         <source>A vertex, a sketch point or a construction point</source>
@@ -17592,15 +18872,15 @@ m/min</translation>
         <translation>Tolerants</translation>
     </message>
     <message>
-        <source>Corners closer than this become one (Analytic: the faces&apos; distance from the mesh)</source>
-        <translation>Nurgad, mis on sellest lähemal, muutuvad üheks (analüütiline: tahkude kaugus võrgust)</translation>
+        <source>Corners closer than this become one; for Analytic, the faces&apos; distance from the mesh</source>
+        <translation>Nurgad, mis on sellest lähemal, liidetakse üheks; Analüütilise puhul tahkude kaugus võrgust</translation>
     </message>
     <message>
         <source>Merge Angle</source>
         <translation>Ühenda nurk</translation>
     </message>
     <message>
-        <source>Neighbouring triangles whose normals lie within this angle become one flat face</source>
+        <source>Neighboring triangles whose normals lie within this angle become one flat face</source>
         <translation>Külgnevad kolmnurgad, mille normaalid jäävad selle nurga piiresse, muutuvad üheks tasapinnaks</translation>
     </message>
     <message>
@@ -18350,8 +19630,8 @@ m/min</translation>
         <translation>Vali aktiivsesse komponenti paigutatud komponent või kehad.</translation>
     </message>
     <message>
-        <source>Points, circles and arcs (their centers) and lines (their midpoints): three or more, in order</source>
-        <translation>Punktid, ringid ja kaardid (nende keskused) ja jooned (nende keskpunktid): kolm või rohkem, järjestuses</translation>
+        <source>Points, circles and arcs by their centers, lines by their midpoints: three or more, in order</source>
+        <translation>Punktid, ringid ja kaared keskpunktide järgi, sirged keskkohtade järgi: kolm või rohkem, järjekorras</translation>
     </message>
     <message>
         <source>Measure</source>
@@ -18502,6 +19782,10 @@ m/min</translation>
         <translation>Sammu sekundid animatsioonis</translation>
     </message>
     <message>
+        <source>Shown on the step&apos;s page in assembly instructions, such as what to watch out for; empty: none</source>
+        <translation>Näidatakse koostejuhendis sammu leheküljel, näiteks millele tähelepanu pöörata; tühi: märkust pole</translation>
+    </message>
+    <message>
         <source>Select the components the step moves.</source>
         <translation>Valige komponendid, mida samm teisaldab.</translation>
     </message>
@@ -18552,6 +19836,10 @@ m/min</translation>
     <message>
         <source>The profile offset must not be negative: choose Inward under Offset Direction to shrink the profiles.</source>
         <translation>Profiili nihe ei tohi olla negatiivne: profiilide vähendamiseks valige jaotises Nihutamise suund käsk Sisse.</translation>
+    </message>
+    <message>
+        <source>A profile out of its sketch plane takes no Profile Offset: set it to 0.</source>
+        <translation>Väljaspool eskiisitasandit asuva profiili puhul ei saa kasutada välja Profiili nihe: määrake selle väärtuseks 0.</translation>
     </message>
     <message>
         <source>Saved direction</source>
@@ -18654,10 +19942,6 @@ m/min</translation>
         <translation>Nihutamine %1</translation>
     </message>
     <message>
-        <source>Beyond the object (negative: short of it)</source>
-        <translation>Objektist kaugemal (negatiivne: sellest lühem)</translation>
-    </message>
-    <message>
         <source>Positive widens the profile away from the start</source>
         <translation>Positiivne laiendab profiili algusest eemale</translation>
     </message>
@@ -18700,6 +19984,10 @@ m/min</translation>
     <message>
         <source>Along takes a straight edge, an axis, a sketch line or a plane: the profiles travel along it.</source>
         <translation>Piki võtab sirge serva, telje, eskiisijoone või tasandi: profiilid liiguvad mööda seda.</translation>
+    </message>
+    <message>
+        <source>A symmetric extrusion does not take To Next. Set Extent to To Object to stop at a face.</source>
+        <translation>Sümmeetriline ekstrusioon ei toeta valikut Järgmiseni. Tahu juures peatumiseks määrake Ulatus väärtuseks Objektile.</translation>
     </message>
     <message>
         <source>The faces of the bodies joined into the first keep their appearances; off: the first&apos;s</source>
@@ -18806,6 +20094,10 @@ m/min</translation>
         <translation>Kohalikud kehad</translation>
     </message>
     <message>
+        <source>How far beyond the object; negative: short of it</source>
+        <translation>Kui kaugele objektist edasi; negatiivne: enne objekti</translation>
+    </message>
+    <message>
         <source>Bodies in the feature&apos;s component. Older cuts retain this local scope.</source>
         <translation>Vanemad lõiked säilitavad selle kohaliku ulatuse.</translation>
     </message>
@@ -18850,10 +20142,6 @@ m/min</translation>
         <translation>Kaks külge kattuvad: Kaugus ja Kaugus 2 peavad liitma rohkem kui null (negatiivne kaugus lõpeb teisel pool)</translation>
     </message>
     <message>
-        <source>A symmetric extrusion goes a distance or through all.</source>
-        <translation>Sümmeetriline ekstrusioon läheb kaugusele või läbi kõik.</translation>
-    </message>
-    <message>
         <source>Pick both objects in the same occurrence of %1.</source>
         <translation>Mõlemad objektid valitakse samast %1 esinemisest.</translation>
     </message>
@@ -18868,6 +20156,10 @@ m/min</translation>
     <message>
         <source>Select the plane the extrusion starts at.</source>
         <translation>Valige tasand, millelt ekstrusioon algab.</translation>
+    </message>
+    <message>
+        <source>A profile out of its sketch plane is not wrapped onto a face: clear Wrap Onto.</source>
+        <translation>Väljaspool eskiisitasandit asuvat profiili ei saa tahule mähkida: tühjendage Mähi pinnale.</translation>
     </message>
     <message>
         <source>A wrapped extrusion goes a distance, without a taper.</source>
@@ -19182,8 +20474,12 @@ m/min</translation>
         <translation>Sihttahud</translation>
     </message>
     <message>
-        <source>A plane, a face of another body (also curved) or a surface body</source>
-        <translation>Tasand, teise keha (ka kõverdatud) või pinna keha tahk</translation>
+        <source>The pieces to keep, by number, like 1, 3: click their dots in the view</source>
+        <translation>Alles jäetavad tükid numbrite järgi, nt 1, 3: klõpsa vaates nende punkte</translation>
+    </message>
+    <message>
+        <source>The pieces kept, by number, like 1, 3: click their dots in the view to keep or remove them</source>
+        <translation>Alles jäetud tükid numbrite järgi, nt 1, 3: klõpsa vaates nende punkte, et tükke alles jätta või eemaldada</translation>
     </message>
     <message>
         <source>Moves a plane target along its normal</source>
@@ -19216,6 +20512,10 @@ m/min</translation>
     <message>
         <source>Draft the faces on the other side of the parting line, unless Faces names them</source>
         <translation>Anna kalle lahutusjoone teisel poolel olevatele tahkudele, kui Tahud neid ei nimeta</translation>
+    </message>
+    <message>
+        <source>A plane, a flat or curved face of another body, or a surface body</source>
+        <translation>Tasand, teise keha tasane või kumer tahk või pinnakeha</translation>
     </message>
     <message>
         <source>Faces of one body the splitting tool cuts</source>
@@ -19278,16 +20578,8 @@ m/min</translation>
         <translation>Pakendeid</translation>
     </message>
     <message>
-        <source>The pieces to keep, by number (1, 3): click their dots in the view</source>
-        <translation>Tükid, mida hoida, arvu järgi (1, 3): klõpsake nende punktid vaates</translation>
-    </message>
-    <message>
         <source>Kept Pieces</source>
         <translation>Säilitatud tükid</translation>
-    </message>
-    <message>
-        <source>The pieces kept, by number (1, 3): click their dots in the view to keep or remove them</source>
-        <translation>Hoitud tükid, numbri järgi (1, 3): klõpsa nende punktid vaates hoida või eemaldada neid</translation>
     </message>
     <message>
         <source>Split Body</source>
@@ -19632,10 +20924,6 @@ m/min</translation>
         <translation>Komplekt</translation>
     </message>
     <message>
-        <source>The variable set (1, 2, …) the radius is on</source>
-        <translation>Muutuja seatud (1, 2, …) raadius on sisse lülitatud</translation>
-    </message>
-    <message>
         <source>Position</source>
         <translation>Positsioon</translation>
     </message>
@@ -19660,8 +20948,12 @@ m/min</translation>
         <translation>Juhtraadiused</translation>
     </message>
     <message>
-        <source>The spline set (1, 2, …) the control radius is of</source>
-        <translation>Spline komplekt (1, 2, …) kontrolli raadius on</translation>
+        <source>The number of the variable set the radius is on</source>
+        <translation>Muutuva raadiusega komplekti number, millel raadius asub</translation>
+    </message>
+    <message>
+        <source>The number of the spline set the control radius is of</source>
+        <translation>Splainikomplekti number, kuhu kontrollraadius kuulub</translation>
     </message>
     <message>
         <source>A control radius between the set&apos;s Radius and End Radius, in order along the chain</source>
@@ -19788,11 +21080,11 @@ m/min</translation>
         <translation>Faasi ka servad, mis valituid sujuvalt jätkavad</translation>
     </message>
     <message>
-        <source>How three bevelled edges meet: a corner face, a miter or a smooth blend</source>
+        <source>How three beveled edges meet: a corner face, a miter or a smooth blend</source>
         <translation>Kuidas kohtuvad kolm kaldusserva: nurga-, kald- või sujuv ühendus</translation>
     </message>
     <message>
-        <source>A blend corner of the chamfer, where three or more bevelled edges meet</source>
+        <source>A blend corner of the chamfer, where three or more beveled edges meet</source>
         <translation>Kaldusnurk Kaldusnurk on nurk, kus kohtuvad kolm või enam kaldusserva.</translation>
     </message>
     <message>
@@ -19824,7 +21116,7 @@ m/min</translation>
         <translation>D1</translation>
     </message>
     <message>
-        <source>Along the edge labelled D1 in the view</source>
+        <source>Along the edge labeled D1 in the view</source>
         <translation>Vaates märgistatud D1 servaga</translation>
     </message>
     <message>
@@ -19832,7 +21124,7 @@ m/min</translation>
         <translation>D2</translation>
     </message>
     <message>
-        <source>Along the edge labelled D2 in the view</source>
+        <source>Along the edge labeled D2 in the view</source>
         <translation>Vaates märgitud D2 serva järgi</translation>
     </message>
     <message>
@@ -19840,7 +21132,7 @@ m/min</translation>
         <translation>D3</translation>
     </message>
     <message>
-        <source>Along the edge labelled D3 in the view</source>
+        <source>Along the edge labeled D3 in the view</source>
         <translation>Vaates märgitud D3 serva järgi</translation>
     </message>
     <message>
@@ -20007,10 +21299,6 @@ m/min</translation>
         <translation>Vabad sõlmed</translation>
     </message>
     <message>
-        <source>The plane, through the last node, that clicks beside the model land on (Tab)</source>
-        <translation>Tasand, läbi viimase sõlme, mis klõpsab mudeli kõrval maandumisel (Tab)</translation>
-    </message>
-    <message>
         <source>Twist</source>
         <translation>Vääne</translation>
     </message>
@@ -20029,6 +21317,11 @@ m/min</translation>
     <message>
         <source>Click where the item goes next: a face, an edge or a point. Alt places a node in space.</source>
         <translation>Klõpsa kohta, kuhu ese edasi läheb: tahul, serval või punktil. Alt paigutab sõlme ruumi.</translation>
+    </message>
+    <message>
+        <source>The plane, through the last node, that clicks beside the model land on (%1)</source>
+        <extracomment>%1 a key&apos;s name: &quot;… that clicks beside the model land on (Tab)&quot;.</extracomment>
+        <translation>Viimast sõlme läbiv tasand, millele langevad mudelist kõrvale tehtud klõpsud (%1)</translation>
     </message>
     <message>
         <source>The item&apos;s cross-section: round, rectangular, or the outline its type gives</source>
@@ -20161,6 +21454,14 @@ m/min</translation>
     <message>
         <source>Pick one edge of the loop to delete.</source>
         <translation>Valige kustutatava silmuse üks serv.</translation>
+    </message>
+    <message>
+        <source>Pick an edge or an edge loop of the cage to slide.</source>
+        <translation>Vali nihutamiseks puuri serv või servasilmus.</translation>
+    </message>
+    <message>
+        <source>Slide goes from -0.99 to 0.99: short of the next edge on either side.</source>
+        <translation>Nihe on vahemikus -0.99 kuni 0.99: kummalgi pool jääb see järgmisest servast veidi eemale.</translation>
     </message>
     <message>
         <source>Pick edges or vertices of the cage.</source>
@@ -20335,12 +21636,18 @@ m/min</translation>
         <translation>Vali</translation>
     </message>
     <message>
-        <source>What a click on the cage picks</source>
-        <translation>Mis klõps puuri valikuid</translation>
+        <source>What a click on the cage or a box dragged over it picks; double-click an edge for its loop</source>
+        <translation>Mida valib klõps puuril või üle selle lohistatud kast; silmuse valimiseks topeltklõpsa serval</translation>
     </message>
     <message>
-        <source>Click the cage in the view to pick; Ctrl+click adds.</source>
-        <translation>Klõpsake vaates puuri, et valida; Ctrl + klõps lisab.</translation>
+        <source>Box shows the cage&apos;s faces without the smooth body; Smooth shows the body (%1)</source>
+        <extracomment>%1 a key&apos;s name: &quot;… shows the body (Tab)&quot;.</extracomment>
+        <translation>Karp näitab puuri tahke ilma sileda kehata; Sile näitab keha (%1)</translation>
+    </message>
+    <message>
+        <source>Click the cage in the view to pick; %1+click adds.</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Ctrl+click adds.&quot;</extracomment>
+        <translation>Klõpsake vaates puuril, et valida; %1+klõps lisab.</translation>
     </message>
     <message>
         <source>Picked: %1</source>
@@ -20407,6 +21714,14 @@ m/min</translation>
         <translation>Koos tahkude normaalidega; negatiivne läheb sissepoole</translation>
     </message>
     <message>
+        <source>Slide</source>
+        <translation>Nihe</translation>
+    </message>
+    <message>
+        <source>How far of the way to the next edge the picks go: up to 0.99, negative to the other side</source>
+        <translation>Kui suure osa teest järgmise servani valik liigub: kuni 0.99, negatiivne teisele poole</translation>
+    </message>
+    <message>
         <source>Where the loop crosses the picked edge: 0 at one end, 1 at the other</source>
         <translation>Kui silmus ületab valitud serva: 0 ühes otsas, 1 teises otsas</translation>
     </message>
@@ -20461,10 +21776,6 @@ m/min</translation>
     <message>
         <source>Display</source>
         <translation>Kuva</translation>
-    </message>
-    <message>
-        <source>Box shows the cage&apos;s faces without the smooth body; Smooth shows the body</source>
-        <translation>Kast näitab puuri tahke ilma siledata kehata; Sile näitab keha</translation>
     </message>
     <message numerus="yes">
         <source>%n edit(s) applied in this panel</source>
@@ -21214,6 +22525,74 @@ m/min</translation>
         <translation>Ümardab harjad ja põhjad nagu Whitworthi profiil; ilma lisavabata</translation>
     </message>
     <message>
+        <source>Profile Size</source>
+        <translation>Profiili suurus</translation>
+    </message>
+    <message>
+        <source>Profile diameters</source>
+        <translation>Profiili läbimõõdud</translation>
+    </message>
+    <message>
+        <source>The diameters the thread is cut to: from its size, following it, or your own</source>
+        <translation>Läbimõõdud, mille järgi keere lõigatakse: suuruse järgi, seda järgides, või enda määratud</translation>
+    </message>
+    <message>
+        <source>Profile Major Diameter</source>
+        <translation>Profiili välisläbimõõt</translation>
+    </message>
+    <message>
+        <source>The profile&apos;s outer diameter: a shaft&apos;s crests, a hole&apos;s roots</source>
+        <translation>Profiili välisläbimõõt: võlli keermeharjad, ava keermepõhjad</translation>
+    </message>
+    <message>
+        <source>Pitch Diameter</source>
+        <translation>Keskläbimõõt</translation>
+    </message>
+    <message>
+        <source>The diameter where the teeth and the gaps between them are equally wide</source>
+        <translation>Läbimõõt, mille juures hambad ja nende vahed on võrdse laiusega</translation>
+    </message>
+    <message>
+        <source>Minor Diameter</source>
+        <translation>Siseläbimõõt</translation>
+    </message>
+    <message>
+        <source>The profile&apos;s inner diameter: a shaft&apos;s core, a hole&apos;s crests</source>
+        <translation>Profiili siseläbimõõt: võlli südamik, ava keermeharjad</translation>
+    </message>
+    <message>
+        <source>This thread keeps its own profile diameters, which belong to the size and class it was saved with. Clear them to use the new size, or choose the saved one again.</source>
+        <translation>Sellel keermel on oma profiililäbimõõdud, mis kuuluvad salvestamisel kasutatud suuruse ja klassi juurde. Uue suuruse kasutamiseks tühjenda need või vali uuesti salvestatud suurus.</translation>
+    </message>
+    <message>
+        <source>This thread keeps its own diameters where its taper starts, which a straight thread does not have. Clear them, or check Tapered.</source>
+        <translation>Sellel keermel on koonuse alguses oma läbimõõdud, mida silindrilisel keermel ei ole. Tühjenda need või märgi Koonusekujuline.</translation>
+    </message>
+    <message>
+        <source>This thread keeps its own profile diameters and its rotation about the axis, which a cosmetic thread does not have. Clear them, or check Modeled.</source>
+        <translation>Sellel keermel on oma profiililäbimõõdud ja pööre ümber telje, mida kosmeetilisel keermel ei ole. Tühjenda need või märgi Mudeldatud.</translation>
+    </message>
+    <message>
+        <source>This thread keeps its own profile diameters, which a cosmetic thread does not have. Clear them, or check Modeled.</source>
+        <translation>Sellel keermel on oma profiililäbimõõdud, mida kosmeetilisel keermel ei ole. Tühjenda need või märgi Mudeldatud.</translation>
+    </message>
+    <message>
+        <source>This thread keeps its rotation about the axis, which a cosmetic thread does not have. Clear it, or check Modeled.</source>
+        <translation>Sellel keermel on oma pööre ümber telje, mida kosmeetilisel keermel ei ole. Tühjenda see või märgi Mudeldatud.</translation>
+    </message>
+    <message>
+        <source>Clear Diameters and Rotation</source>
+        <translation>Tühjenda läbimõõdud ja pööre</translation>
+    </message>
+    <message>
+        <source>Clear Rotation</source>
+        <translation>Tühjenda pööre</translation>
+    </message>
+    <message>
+        <source>Clear Profile Diameters</source>
+        <translation>Tühjenda profiili läbimõõdud</translation>
+    </message>
+    <message>
         <source>Chamfer Ends</source>
         <translation>Faasitud otsad</translation>
     </message>
@@ -21442,8 +22821,16 @@ m/min</translation>
         <translation>Prindi kujund</translation>
     </message>
     <message>
-        <source>The roof points away from the print bed face, or up (+Z) if none is set; see Set as Print Bed Face</source>
-        <translation>Katus näitab printimise pinnast eemale või üles (+Z), kui seda pole määratud; vt Määra prinditava pinnana</translation>
+        <source>The roof points away from the print bed face, or to +Z if none is set; see Set as Print Bed Face</source>
+        <translation>Katus on suunatud prindialuse tahust eemale või +Z suunas, kui seda pole määratud; vt Määra prindialuse tahuks</translation>
+    </message>
+    <message>
+        <source>Hole diameter; a tapered pipe thread&apos;s tap drill; the screw&apos;s for Clearance, the pin&apos;s for Press Fit</source>
+        <translation>Augu läbimõõt; koonilise torukeerme puhul keermepuuri ava; Lõtku puhul kruvi, Pressliite puhul tihvti oma</translation>
+    </message>
+    <message>
+        <source>Cylindrical faces, either all of holes or all outside</source>
+        <translation>Silindrilised tahud, kas kõik aukude omad või kõik välised</translation>
     </message>
     <message>
         <source>Roof Sag</source>
@@ -21482,12 +22869,24 @@ m/min</translation>
         <translation>Nimeta eelseadistus ümber</translation>
     </message>
     <message>
+        <source>Sketch points, or circles and arcs by their centers</source>
+        <translation>Eskiisi punktid või ringid ja kaared keskpunktide järgi</translation>
+    </message>
+    <message>
         <source>Start the holes on the sketch&apos;s plane, or on a face or plane the points are carried to</source>
         <translation>Alusta auke eskiisi tasandilt või tahult või tasandilt, millele punktid üle kantakse</translation>
     </message>
     <message>
         <source>The flat face or plane the holes start on; a face&apos;s body goes into Objects to Cut</source>
         <translation>Tasapinnaline tahk või tasand, millelt augud algavad; tahu keha läheb lõigatavate objektide hulka</translation>
+    </message>
+    <message>
+        <source>Distance: to Depth. To: to an object. All: through all bodies. To Next: through the first wall</source>
+        <translation>Kaugus: väärtuseni Sügavus. Kuni: valitud objektini. Kõik: läbi kõigi kehade. Järgmiseni: läbi esimese seina</translation>
+    </message>
+    <message>
+        <source>Simple, Tapped, Clearance for a screw, Press Fit for a pin, Heat-Set Insert or Rivet Nut</source>
+        <translation>Lihtne, Keermestatud, Lõtk kruvile, Pressliide tihvtile, Kuumutatav keermesisu või Neetmutter</translation>
     </message>
     <message>
         <source>The nut the pocket holds; with Screw Size it fills the pocket&apos;s width and depth</source>
@@ -21569,16 +22968,8 @@ m/min</translation>
         <translation>Eskiisipunktid</translation>
     </message>
     <message>
-        <source>Sketch points, or circles and arcs (their centers)</source>
-        <translation>Sketch punktid või ringid ja kaardid (nende keskused)</translation>
-    </message>
-    <message>
         <source>Extents</source>
         <translation>Ulatused</translation>
-    </message>
-    <message>
-        <source>Distance: as deep as Depth. To: up to an object. All: through every body it reaches</source>
-        <translation>Kaugus: sama sügav kui Sügavus. Kuni: kuni objektini. Kõik: läbi iga keha, milleni jõuab</translation>
     </message>
     <message>
         <source>How far beyond the object the hole ends; negative: short of it</source>
@@ -21595,10 +22986,6 @@ m/min</translation>
     <message>
         <source>Hole Tap Type</source>
         <translation>Ava keermestuse tüüp</translation>
-    </message>
-    <message>
-        <source>Simple, Tapped, Clearance (for a screw), Press Fit (grips a pin), Heat-Set Insert or Rivet Nut</source>
-        <translation>Lihtne, Keermestatud, Lõtk (kruvi jaoks), Pressliide (hoiab tihvti), Kuumutatav keermesisu või Neetmutter</translation>
     </message>
     <message>
         <source>Drill Point</source>
@@ -21675,6 +23062,16 @@ m/min</translation>
     <message>
         <source>Mount Holes</source>
         <translation>Kinnitusavad</translation>
+    </message>
+    <message>
+        <source>Click a side of a profile; %1+click mounts at once</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click mounts at once&quot;.</extracomment>
+        <translation>Klõpsake profiili küljel; %1+klõps kinnitab kohe</translation>
+    </message>
+    <message>
+        <source>Mount (%1; %2-click: leave it as it is and mount a copy on another side)</source>
+        <extracomment>%1 a key&apos;s name, such as Enter, %2 a modifier&apos;s name, such as Shift.</extracomment>
+        <translation>Kinnita (%1; %2+klõps: jäta see nii, nagu on, ja kinnita koopia teisele küljele)</translation>
     </message>
     <message>
         <source>Its holes on that face: a rim or a hole&apos;s wall; the holes of its size are marked</source>
@@ -21767,10 +23164,6 @@ m/min</translation>
     <message>
         <source>Click a side of the profile, not its end.</source>
         <translation>Klõpsa profiili küljel, mitte otsal.</translation>
-    </message>
-    <message>
-        <source>Click a side of a profile; Shift+click mounts at once</source>
-        <translation>Klõpsa profiili küljel; Shift+klõps kinnitab kohe</translation>
     </message>
     <message>
         <source>The end the Offset is measured from; a click on the side takes the nearest</source>
@@ -21982,10 +23375,6 @@ m/min</translation>
         <translation>Kruvi ISO 273 või ASME vahed; sisetüki ava, mis on tihedam või lahti</translation>
     </message>
     <message>
-        <source>Hole diameter; a tapered pipe thread&apos;s tap drill; the screw&apos;s (Clearance) or pin&apos;s (Press Fit)</source>
-        <translation>Aukude läbimõõt; koonusekujulise toru keerme kraani puur; kruvi (vaba ruum) või pin (Press Fit)</translation>
-    </message>
-    <message>
         <source>The wall&apos;s angle to the axis; positive narrows the hole as it goes deeper</source>
         <translation>Seina nurk telje suhtes; positiivne kitsendab auku, kui see läheb sügavamale</translation>
     </message>
@@ -22112,10 +23501,6 @@ m/min</translation>
     <message>
         <source>Threads on cylindrical faces: cosmetic, or modeled into the geometry</source>
         <translation>Keermed silindrilistel pindadel: kosmeetilised või geomeetriasse modelleeritud</translation>
-    </message>
-    <message>
-        <source>Cylindrical faces, all inside (holes) or all outside</source>
-        <translation>Silindrilised pinnad, kõik sees (avad) või kõik väljas</translation>
     </message>
     <message>
         <source>Cut the thread into the geometry; otherwise only listed</source>
@@ -22529,6 +23914,11 @@ m/min</translation>
         <translation>Keha 2</translation>
     </message>
     <message>
+        <source>The sketch curve or point measured; %1+click adds curves</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Ctrl+click adds curves&quot;.</extracomment>
+        <translation>Mõõdetav eskiisikõver või punkt; %1+klõps lisab kõveraid</translation>
+    </message>
+    <message>
         <source>Coordinates</source>
         <translation>Koordinaadid</translation>
     </message>
@@ -22563,10 +23953,6 @@ m/min</translation>
     <message>
         <source>, cosmetic</source>
         <translation>, kosmeetiline</translation>
-    </message>
-    <message>
-        <source>The thread on this face: its size and pitch, drawn as rings (cosmetic) or modeled</source>
-        <translation>Keere sellel tahul: selle suurus ja samm, joonistatud rõngastena (kosmeetiline) või modelleeritud</translation>
     </message>
     <message>
         <source>The length of a picked edge or curve could not be measured.</source>
@@ -22649,10 +24035,6 @@ m/min</translation>
         <translation>Keha %1: Laotus</translation>
     </message>
     <message>
-        <source>The item measured: a face, edge, vertex, datum or sketch item; Ctrl+click adds faces and edges</source>
-        <translation>Mõõdetav üksus: tahk, serv, tipp, baas või eskiisiüksus; Ctrl+klõps lisab tahke ja servi</translation>
-    </message>
-    <message>
         <source>A face picked takes the faces that continue it smoothly, up to sharp edges</source>
         <translation>Valitud tahk võtab kaasa tahud, mis jätkavad seda sujuvalt, kuni teravate servadeni</translation>
     </message>
@@ -22697,6 +24079,10 @@ m/min</translation>
         <translation>Silindrilise tahu raadius, mille ümber see serv kulgeb</translation>
     </message>
     <message>
+        <source>The thread on this face: its size and pitch, modeled, or cosmetic and drawn as rings</source>
+        <translation>Keere sellel tahul: selle mõõt ja samm, modelleeritud või kosmeetiline ja rõngastena joonistatud</translation>
+    </message>
+    <message>
         <source>%1 (open)</source>
         <translation>%1 (avatud)</translation>
     </message>
@@ -22721,6 +24107,11 @@ m/min</translation>
         <translation>Mida klõps valib: tahke, servi ja tippe, terveid kehasid, eskiisigeomeetriat või punkte tahkudel</translation>
     </message>
     <message>
+        <source>The item measured: a face, edge, vertex, datum or sketch item; %1+click adds faces and edges</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Ctrl+click adds faces and edges&quot;.</extracomment>
+        <translation>Mõõdetav üksus: tahk, serv, tipp, baas või eskiisiüksus; %1+klõps lisab tahke ja servi</translation>
+    </message>
+    <message>
         <source>A second item: the distance and angle between the two; empty: the first alone</source>
         <translation>Teine üksus: kaugus ja nurk nende kahe vahel; tühi: ainult esimene</translation>
     </message>
@@ -22735,10 +24126,6 @@ m/min</translation>
     <message>
         <source>A second body: the distance between the two; empty: the first alone</source>
         <translation>Teine keha: kaugus nende kahe vahel; tühi: ainult esimene</translation>
-    </message>
-    <message>
-        <source>The sketch curve or point measured; Ctrl+click adds curves</source>
-        <translation>Mõõdetav eskiisikõver või punkt; Ctrl+klõps lisab kõveraid</translation>
     </message>
     <message>
         <source>A second sketch curve or point: the distance and angle between the two</source>
@@ -22779,6 +24166,25 @@ m/min</translation>
     <message>
         <source>Some bodies of %1 are gone: remove them from the list</source>
         <translation>Mõned %1. aasta kehad on kadunud: eemaldage need nimekirjast</translation>
+    </message>
+    <message>
+        <source>Keep Position</source>
+        <translation>Säilita asend</translation>
+    </message>
+    <message>
+        <source>Moves the design to the shown position: one step to undo</source>
+        <translation>Viib mudeli kuvatud asendisse: üks tagasivõetav samm</translation>
+    </message>
+    <message>
+        <source>The motion has not been checked.</source>
+        <translation>Liikumist pole kontrollitud.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n overlap(s)</source>
+        <translation>
+            <numerusform>%n kattumine</numerusform>
+            <numerusform>%n kattumist</numerusform>
+        </translation>
     </message>
     <message>
         <source>Where bodies overlap, and by how much; OK keeps the check to run again</source>
@@ -22838,6 +24244,56 @@ m/min</translation>
         <translation>%1 keermes %2: %3</translation>
     </message>
     <message>
+        <source>No longer overlaps</source>
+        <comment>an accepted pair</comment>
+        <translation>Ei kattu enam</translation>
+    </message>
+    <message>
+        <source>Only its threads overlap</source>
+        <comment>an accepted pair</comment>
+        <translation>Kattuvad ainult keermed</translation>
+    </message>
+    <message>
+        <source>Not computed</source>
+        <comment>an accepted pair</comment>
+        <translation>Arvutamata</translation>
+    </message>
+    <message>
+        <source>Broken: a body is gone</source>
+        <comment>an accepted pair</comment>
+        <translation>Kehtetu: keha pole enam olemas</translation>
+    </message>
+    <message>
+        <source>may grow by %1 % and %2 in depth</source>
+        <comment>an accepted overlap: percent of the volume, a length</comment>
+        <translation>võib kasvada %1 % ja sügavuselt %2</translation>
+    </message>
+    <message>
+        <source>every placement of both</source>
+        <comment>an accepted overlap</comment>
+        <translation>mõlema kõik paigutused</translation>
+    </message>
+    <message>
+        <source>accepted in the design of %1</source>
+        <comment>a linked component</comment>
+        <translation>lubatud komponendi %1 mudelis</translation>
+    </message>
+    <message>
+        <source>Grown: accepted %1, now %2</source>
+        <comment>an overlap&apos;s volumes</comment>
+        <translation>Kasvanud: lubatud %1, nüüd %2</translation>
+    </message>
+    <message>
+        <source>accepted %1 deep, now %2</source>
+        <comment>an overlap&apos;s depths</comment>
+        <translation>lubatud sügavus %1, nüüd %2</translation>
+    </message>
+    <message>
+        <source>at another place</source>
+        <comment>an overlap that grew</comment>
+        <translation>teises kohas</translation>
+    </message>
+    <message>
         <source>Thread Mismatches</source>
         <translation>Sobimatud keermed</translation>
     </message>
@@ -22850,6 +24306,25 @@ m/min</translation>
         <translation>Keermed %1 kattuvad oma kuju tõttu veel %2 võrra</translation>
     </message>
     <message>
+        <source>%1 deep; accepted at %2 and %3 deep</source>
+        <comment>an overlap: depth, volume, depth</comment>
+        <translation>sügavus %1; lubatud %2 ja sügavusega %3</translation>
+    </message>
+    <message numerus="yes">
+        <source>No interference. %n overlap(s) accepted.</source>
+        <translation>
+            <numerusform>Kokkupõrkeid pole. %n kattumine on lubatud.</numerusform>
+            <numerusform>Kokkupõrkeid pole. %n kattumist on lubatud.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n overlap(s) accepted, no other found.</source>
+        <translation>
+            <numerusform>%n kattumine on lubatud, teisi ei leitud.</numerusform>
+            <numerusform>%n kattumist on lubatud, teisi ei leitud.</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Pair</source>
         <translation>Paar</translation>
     </message>
@@ -22858,12 +24333,184 @@ m/min</translation>
         <translation>Isoleeri</translation>
     </message>
     <message>
+        <source>at %1</source>
+        <comment>a position of a motion</comment>
+        <translation>asendis %1</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <comment>positions of a motion</comment>
+        <translation>%1 kuni %2</translation>
+    </message>
+    <message>
         <source>Shows only the bodies of the listed pairs until Unisolate</source>
         <translation>Näitab ainult loetletud paaride kehasid, kuni isoleerimine tühistatakse</translation>
     </message>
     <message>
+        <source>step %1</source>
+        <comment>of a motion study</comment>
+        <translation>samm %1</translation>
+    </message>
+    <message>
+        <source>Closer Than Wanted</source>
+        <translation>Lähemal kui soovitud</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 and %n more</source>
+        <comment>positions of a motion</comment>
+        <translation>
+            <numerusform>%1 ja veel %n</numerusform>
+            <numerusform>%1 ja veel %n</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 at %2</source>
+        <comment>the largest overlap or least clearance, its position in a motion</comment>
+        <translation>%1 asendis %2</translation>
+    </message>
+    <message>
+        <source>First contact at %1. Overlaps: %2</source>
+        <translation>Esimene kokkupuude asendis %1. Kattumised: %2</translation>
+    </message>
+    <message>
+        <source>First closer at %1. Closer: %2</source>
+        <translation>Esmakordselt lähemal asendis %1. Lähemal: %2</translation>
+    </message>
+    <message>
+        <source>The two overlap by %1 from the start, and more on the way</source>
+        <translation>Need kaks kattuvad algusest peale %1 võrra ja liikumisel rohkem</translation>
+    </message>
+    <message>
+        <source>Overlapping From the Start</source>
+        <translation>Kattuvad algusest peale</translation>
+    </message>
+    <message>
+        <source>The overlap does not grow over the motion</source>
+        <translation>Kattumine liikumise jooksul ei kasva</translation>
+    </message>
+    <message>
+        <source>Not Checked</source>
+        <translation>Kontrollimata</translation>
+    </message>
+    <message>
+        <source>All Pairs</source>
+        <translation>Kõik paarid</translation>
+    </message>
+    <message>
+        <source>The motion cannot be made there</source>
+        <translation>Liikumist ei saa seal teha</translation>
+    </message>
+    <message>
+        <source>The two are too close to each other there to rule a collision out</source>
+        <translation>Need kaks on seal teineteisele liiga lähedal, et kokkupõrget välistada</translation>
+    </message>
+    <message numerus="yes">
+        <source>Accepted (%n)</source>
+        <comment>overlaps</comment>
+        <extracomment>%n: how many overlaps the design accepts as meant (the Interference panel&apos;s group)</extracomment>
+        <translation>
+            <numerusform>Lubatud (%n)</numerusform>
+            <numerusform>Lubatud (%n)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Not checked between %1 and %2.</source>
+        <comment>positions of a motion</comment>
+        <translation>Kontrollimata vahemikus %1 kuni %2.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n span(s) of the motion could not be checked: see Not Checked.</source>
+        <translation>
+            <numerusform>%n liikumise lõiku ei saanud kontrollida: vaata jaotist Kontrollimata.</numerusform>
+            <numerusform>%n liikumise lõiku ei saanud kontrollida: vaata jaotist Kontrollimata.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The check stopped before every pair was checked: %1 of %2 pairs are done. What was found is listed.</source>
+        <translation>Kontroll peatus enne, kui kõik paarid olid kontrollitud: valmis on %1 paari %2-st. Leitu on loetletud.</translation>
+    </message>
+    <message>
+        <source>The design has changed since this check was kept. This is the result now.</source>
+        <translation>Mudel on pärast selle kontrolli salvestamist muutunud. See on praegune tulemus.</translation>
+    </message>
+    <message>
+        <source>Least Clearance</source>
+        <translation>Väikseim vahe</translation>
+    </message>
+    <message>
+        <source>%1 at %2</source>
+        <comment>a distance, its position in a motion</comment>
+        <translation>%1 asendis %2</translation>
+    </message>
+    <message>
+        <source>The pair that comes closest over the whole motion</source>
+        <translation>Paar, mis tuleb kogu liikumise jooksul teineteisele kõige lähemale</translation>
+    </message>
+    <message>
+        <source>Collisions</source>
+        <translation>Kokkupõrked</translation>
+    </message>
+    <message>
+        <source>None over the whole motion</source>
+        <translation>Kogu liikumise jooksul mitte ühtegi</translation>
+    </message>
+    <message>
+        <source>None where it was checked</source>
+        <translation>Kontrollitud osas mitte ühtegi</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n overlap(s) accepted</source>
+        <translation>
+            <numerusform>%n kattumine on lubatud</numerusform>
+            <numerusform>%n kattumist on lubatud</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Collides</source>
+        <translation>Põrkub</translation>
+    </message>
+    <message>
+        <source>Touching From the Start</source>
+        <translation>Puutuvad algusest peale kokku</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n pair(s)</source>
+        <translation>
+            <numerusform>%n paar</numerusform>
+            <numerusform>%n paari</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Pairs that touch where the motion begins; an overlap that grows is a collision</source>
+        <translation>Paarid, mis liikumise alguses kokku puutuvad; kasvav kattumine on kokkupõrge</translation>
+    </message>
+    <message>
         <source>The other pairs of the %1 bodies do not overlap.</source>
         <translation>Ülejäänud paarid %1 kehast ei kattu.</translation>
+    </message>
+    <message>
+        <source>Accept Overlap…</source>
+        <translation>Luba kattumine…</translation>
+    </message>
+    <message>
+        <source>Lists the chosen pairs as meant until their overlap grows</source>
+        <translation>Loetleb valitud paarid taotluslikena, kuni nende kattumine kasvab</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>Muuda…</translation>
+    </message>
+    <message>
+        <source>Changes the accepted overlap&apos;s note and limits</source>
+        <translation>Muudab lubatud kattumise märkust ja piire</translation>
+    </message>
+    <message>
+        <source>Stop Accepting</source>
+        <translation>Lõpeta lubamine</translation>
+    </message>
+    <message>
+        <source>Lists the chosen pairs as interferences again</source>
+        <translation>Loetleb valitud paarid uuesti kokkupõrgetena</translation>
     </message>
     <message numerus="yes">
         <source>%n threaded joint(s) hidden.</source>
@@ -23142,7 +24789,7 @@ m/min</translation>
         <translation>Täitmine %</translation>
     </message>
     <message>
-        <source>How much of the inside is filled, in per cent</source>
+        <source>How much of the inside is filled, in percent</source>
         <translation>Kui suur osa seest on täidetud, protsentides</translation>
     </message>
     <message>
@@ -23168,6 +24815,10 @@ m/min</translation>
     <message>
         <source>Faces colored by their draft from a pull direction, before molding</source>
         <translation>Tahud värvitud valukalde järgi tõmbesuuna suhtes, enne vormimist</translation>
+    </message>
+    <message>
+        <source>The normal of a plane or planar face, an axis, a straight edge or a sketch line; none: +Z</source>
+        <translation>Tasandi või tasase tahu normaal, telg, sirge serv või eskiisijoon; puudub: +Z</translation>
     </message>
     <message>
         <source>Faces colored by the type of their surface</source>
@@ -23274,8 +24925,16 @@ m/min</translation>
         <translation>Loetleb paarid, mis kattuvad ainult seal, kus nende keermed omavahel sobivad</translation>
     </message>
     <message>
-        <source>A plane or planar face (its normal), an axis, a straight edge or a sketch line; none: +Z</source>
-        <translation>Tasand või tasapinnaline pind (normaalne), telg, sirge serv või visandijoon; puudub: +Z</translation>
+        <source>Accept Overlap</source>
+        <translation>Luba kattumine</translation>
+    </message>
+    <message>
+        <source>Edit Accepted Overlap</source>
+        <translation>Muuda lubatud kattumist</translation>
+    </message>
+    <message>
+        <source>Stop Accepting Overlap</source>
+        <translation>Lõpeta kattumise lubamine</translation>
     </message>
     <message>
         <source>Pull the other way</source>
@@ -23454,11 +25113,11 @@ m/min</translation>
         <translation>Tahkude väikseim kõverusraadius ja tahud, mille raadius on antud väärtusest väiksem</translation>
     </message>
     <message>
-        <source>Bodies whose every face is analysed: a click on a body adds or removes it</source>
+        <source>Bodies whose every face is analyzed: a click on a body adds or removes it</source>
         <translation>Kehad, mille iga tahk analüüsitakse: kehal klõpsates saab selle lisada või eemaldada</translation>
     </message>
     <message>
-        <source>Faces analysed besides the bodies&apos; faces</source>
+        <source>Faces analyzed besides the bodies&apos; faces</source>
         <translation>Tahke analüüsiti lisaks kehade tahkudele</translation>
     </message>
     <message>
@@ -23674,12 +25333,24 @@ m/min</translation>
         <translation>Ühikud</translation>
     </message>
     <message>
+        <source>Show masses in grams, kilograms, ounces or pounds</source>
+        <translation>Näita massi grammides, kilogrammides, untsides või naelades</translation>
+    </message>
+    <message>
+        <source>Show the density, the mass per volume, in this unit</source>
+        <translation>Näita tihedust ehk massi ruumalaühiku kohta selles ühikus</translation>
+    </message>
+    <message>
         <source>Thousands separator</source>
         <translation>Tuhandete eraldaja</translation>
     </message>
     <message>
         <source>Group the digits of property values from 1000 up in title blocks and bills of materials</source>
         <translation>Rühmitab omaduste väärtuste numbrid alates 1000-st tiitliplokkides ja materjaliloendites</translation>
+    </message>
+    <message>
+        <source>The normal of a plane or face, an axis, an edge or a sketch line towards the tool; none: +Z</source>
+        <translation>Tasandi või tahu normaal, telg, serv või eskiisijoon tööriista suunas; puudub: +Z</translation>
     </message>
     <message>
         <source>Decimals</source>
@@ -23780,10 +25451,6 @@ m/min</translation>
     <message>
         <source>Whether the tool comes from far away along a direction or from a plane</source>
         <translation>Kas tööriist tuleb kaugelt mööda suunda või tasandilt</translation>
-    </message>
-    <message>
-        <source>A plane or face (its normal), an axis, an edge or a sketch line towards the tool; none: +Z</source>
-        <translation>Tasand või pind (see on normaalne), telg, serv või visandijoon tööriista suunas; puudub: +Z</translation>
     </message>
     <message>
         <source>The tool comes from the other way</source>
@@ -24286,8 +25953,20 @@ m/min</translation>
         <translation>Liikumise alguspunkt</translation>
     </message>
     <message>
-        <source>Where the free motions turn and slide (B&apos;s coordinates when none)</source>
-        <translation>Kus vabad liikumised pöörduvad ja libisevad (B koordinaadid, kui neid pole)</translation>
+        <source>The joint that drives; a cam turns on a revolute joint</source>
+        <translation>Vedav liigend; nukk pöörleb pöördliigendil</translation>
+    </message>
+    <message>
+        <source>Its pitch radius, or any size in proportion, like its tooth count</source>
+        <translation>Selle jaotusraadius või mis tahes võrdeline mõõt, näiteks hammaste arv</translation>
+    </message>
+    <message>
+        <source>The follower&apos;s value per the driver&apos;s, each in mm or radians</source>
+        <translation>Veetava väärtus vedava väärtuse kohta, kumbki mm-des või radiaanides</translation>
+    </message>
+    <message>
+        <source>The follower the other way; a cam&apos;s follower from the cam&apos;s other side</source>
+        <translation>Veetav vastassuunas; nuki puhul veetav nuki teiselt poolelt</translation>
     </message>
     <message>
         <source>An edge, axis or flat face of the Motion Origin&apos;s component that its Z axis points along</source>
@@ -24450,14 +26129,6 @@ m/min</translation>
         <translation>Komponendi kõrgus jalast, kui selle suurus annab vale tulemuse; 0: alates komponenti suurus</translation>
     </message>
     <message>
-        <source>The grid&apos;s system: a name (openGrid Lite) or a design&apos;s text parameter; empty: any foot fits</source>
-        <translation>Ruudustiku süsteem: nimi (openGrid Lite) või mudeli tekstiparameeter. Tühja väärtuse korral sobib iga jalg</translation>
-    </message>
-    <message>
-        <source>The grid systems the foot fits, separated by commas (openGrid, openGrid Heavy); empty: any grid</source>
-        <translation>Ruudustikusüsteemid, millele jalg sobib, komadega eraldatult (openGrid, openGrid Heavy). Tühja väärtuse korral sobib iga ruudustik</translation>
-    </message>
-    <message>
         <source>Systems</source>
         <translation>Süsteemid</translation>
     </message>
@@ -24498,6 +26169,18 @@ m/min</translation>
         <translation>Alguspunkti B komponendi serv, telg või tasane tahk, mille suunas selle Z-telg osutab</translation>
     </message>
     <message>
+        <source>Where the free motions turn and slide; none: B&apos;s coordinates</source>
+        <translation>Kus vabad liikumised pöörlevad ja libisevad; puudub: B koordinaadid</translation>
+    </message>
+    <message>
+        <source>The grid&apos;s system: a name, like openGrid Lite, or a design&apos;s text parameter; empty: any foot fits</source>
+        <translation>Ruudustiku süsteem: nimi, nt openGrid Lite, või mudeli tekstiparameeter; tühi: sobib iga jalg</translation>
+    </message>
+    <message>
+        <source>The grid systems the foot fits, with commas, like openGrid, openGrid Heavy; empty: any grid</source>
+        <translation>Ruudustikusüsteemid, millega jalg sobib, komadega eraldatult, nt openGrid, openGrid Heavy; tühi: iga ruudustik</translation>
+    </message>
+    <message>
         <source>Rigid Group</source>
         <translation>Jäik rühm</translation>
     </message>
@@ -24522,12 +26205,84 @@ m/min</translation>
         <translation>Viib liigendi vaba liikumise väärtuseni: komponendid järgivad</translation>
     </message>
     <message>
+        <source>a whole turn</source>
+        <translation>täispööre</translation>
+    </message>
+    <message>
+        <source>no limit: give it</source>
+        <translation>piiri pole: anna see</translation>
+    </message>
+    <message>
+        <source>Where in the motion the view shows the bodies; the design does not move</source>
+        <translation>Millises liikumise punktis vaade kehi näitab; mudel ei liigu</translation>
+    </message>
+    <message>
+        <source>as designed</source>
+        <translation>nagu mudelis</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Kontrolli</translation>
+    </message>
+    <message>
+        <source>The design as it is now, or every position of a joint&apos;s motion or a motion study</source>
+        <translation>Mudel sellisena, nagu see praegu on, või liigendi liikumise või liikumisuuringu iga asend</translation>
+    </message>
+    <message>
+        <source>Motion Of</source>
+        <translation>Liikumise allikas</translation>
+    </message>
+    <message>
+        <source>One joint over its range, or a motion study over all its steps</source>
+        <translation>Üks liigend kogu selle vahemikus või liikumisuuring kõigi selle sammudega</translation>
+    </message>
+    <message>
+        <source>The motion study whose steps are checked</source>
+        <translation>Liikumisuuring, mille samme kontrollitakse</translation>
+    </message>
+    <message>
         <source>A joint with free motions, in the timeline or the browser</source>
         <translation>Vabade liigutustega liigend, ajajoonel või brauseris</translation>
     </message>
     <message>
         <source>Motion</source>
         <translation>Liikumine</translation>
+    </message>
+    <message>
+        <source>Which of the joint&apos;s free motions is checked: a turn or a slide</source>
+        <translation>Milline liigendi vabadest liikumistest kontrollitakse: pööre või libisemine</translation>
+    </message>
+    <message>
+        <source>Moves In</source>
+        <translation>Liigub</translation>
+    </message>
+    <message>
+        <source>The joint&apos;s component wherever it is placed, or one flexible occurrence alone</source>
+        <translation>Liigendi komponent kõikjal, kuhu see on paigutatud, või ainult üks paindlik eksemplar</translation>
+    </message>
+    <message>
+        <source>Where the check begins; empty: the joint&apos;s lower limit</source>
+        <translation>Kust kontroll algab; tühi: liigendi alumine piir</translation>
+    </message>
+    <message>
+        <source>Where the check ends; empty: the joint&apos;s upper limit</source>
+        <translation>Kus kontroll lõpeb; tühi: liigendi ülemine piir</translation>
+    </message>
+    <message>
+        <source>Pairs that come closer than this are listed too; 0: collisions only</source>
+        <translation>Loetletakse ka paarid, mis tulevad sellest lähemale; 0: ainult kokkupõrked</translation>
+    </message>
+    <message>
+        <source>The motion study is not in the design any more: choose another one.</source>
+        <translation>Liikumisuuringut pole enam mudelis: vali mõni teine.</translation>
+    </message>
+    <message>
+        <source>Select a joint with a free motion.</source>
+        <translation>Vali vaba liikumisega liigend.</translation>
+    </message>
+    <message>
+        <source>The joint slides without limits: give the range to check, From and To.</source>
+        <translation>Liigend libiseb piirideta: anna kontrollitav vahemik, Alates ja Kuni.</translation>
     </message>
     <message>
         <source>Which of the joint&apos;s free motions is driven: a turn or a slide</source>
@@ -24810,10 +26565,6 @@ m/min</translation>
         <translation>Vedav</translation>
     </message>
     <message>
-        <source>The joint that drives (a cam turns on a revolute joint)</source>
-        <translation>Liit, mis sõidab (nukk pöörleb revolutsioonilisel liigesel)</translation>
-    </message>
-    <message>
         <source>Driver Motion</source>
         <translation>Vedava liikumine</translation>
     </message>
@@ -24832,10 +26583,6 @@ m/min</translation>
     <message>
         <source>Driver Gear</source>
         <translation>Vedav hammasratas</translation>
-    </message>
-    <message>
-        <source>Its pitch radius, or any size in proportion (its tooth count)</source>
-        <translation>Selle sammu raadius või mis tahes suurus proportsionaalselt (selle hammaste arv)</translation>
     </message>
     <message>
         <source>Follower Gear</source>
@@ -24866,10 +26613,6 @@ m/min</translation>
         <translation>Reisimine ühe pöörde kohta</translation>
     </message>
     <message>
-        <source>The follower&apos;s value per the driver&apos;s (mm or radians each)</source>
-        <translation>Järgija väärtus juhtimise kohta (mm või radiaane igaüks)</translation>
-    </message>
-    <message>
         <source>What touches the cam: a knife&apos;s point, a roller or a flat face</source>
         <translation>Mis nukki puudutab: noa serv, rull või tasane tahk</translation>
     </message>
@@ -24880,10 +26623,6 @@ m/min</translation>
     <message>
         <source>The roller&apos;s radius</source>
         <translation>Rulli raadius</translation>
-    </message>
-    <message>
-        <source>The follower the other way (a cam&apos;s: from its other side)</source>
-        <translation>Järgija teises suunas (kaameraga: oma teisel poolel)</translation>
     </message>
     <message>
         <source>Keep Where They Are</source>
@@ -24912,6 +26651,96 @@ m/min</translation>
     <message>
         <source>Select the cam&apos;s profile.</source>
         <translation>Valige kaamera profiil.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: turns bent: %2 of %3 · %n hinge(s) at %4° · kerfs closed</source>
+        <translation>
+            <numerusform>%1: painutatud pöörded: %2 / %3 · %n hing, nurk %4° · pilud suletud</numerusform>
+            <numerusform>%1: painutatud pöörded: %2 / %3 · %n hinge, igaühe nurk %4° · pilud suletud</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: turns bent: %2 of %3 · %n hinge(s) at %4° · kerfs %5 open</source>
+        <translation>
+            <numerusform>%1: painutatud pöörded: %2 / %3 · %n hing, nurk %4° · pilud avatud %5</numerusform>
+            <numerusform>%1: painutatud pöörded: %2 / %3 · %n hinge, igaühe nurk %4° · pilud avatud %5</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1: turns bent: %2 · kerfs closed</source>
+        <translation>%1: painutatud pöörded: %2 · pilud suletud</translation>
+    </message>
+    <message>
+        <source>%1: turns bent: %2 · kerfs %3 open</source>
+        <translation>%1: painutatud pöörded: %2 · pilud avatud %3</translation>
+    </message>
+    <message>
+        <source>%1: turns bent: %2 · kerfs closed · radius %3</source>
+        <translation>%1: painutatud pöörded: %2 · pilud suletud · raadius %3</translation>
+    </message>
+    <message>
+        <source>%1: turns bent: %2 · kerfs %3 open · radius %4</source>
+        <translation>%1: painutatud pöörded: %2 · pilud avatud %3 · raadius %4</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: bent %2° of %3° the other way · %n hinge(s) at %4° · kerfs closed</source>
+        <translation>
+            <numerusform>%1: painutatud %2° %3°-st teises suunas · %n hing, nurk %4° · pilud suletud</numerusform>
+            <numerusform>%1: painutatud %2° %3°-st teises suunas · %n hinge, igaühe nurk %4° · pilud suletud</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: bent %2° of %3° the other way · %n hinge(s) at %4° · kerfs %5 open</source>
+        <translation>
+            <numerusform>%1: painutatud %2° %3°-st teises suunas · %n hing, nurk %4° · pilud avatud %5</numerusform>
+            <numerusform>%1: painutatud %2° %3°-st teises suunas · %n hinge, igaühe nurk %4° · pilud avatud %5</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: bent %2° of %3° · %n hinge(s) at %4° · kerfs closed</source>
+        <translation>
+            <numerusform>%1: painutatud %2° %3°-st · %n hing, nurk %4° · pilud suletud</numerusform>
+            <numerusform>%1: painutatud %2° %3°-st · %n hinge, igaühe nurk %4° · pilud suletud</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: bent %2° of %3° · %n hinge(s) at %4° · kerfs %5 open</source>
+        <translation>
+            <numerusform>%1: painutatud %2° %3°-st · %n hing, nurk %4° · pilud avatud %5</numerusform>
+            <numerusform>%1: painutatud %2° %3°-st · %n hinge, igaühe nurk %4° · pilud avatud %5</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1: bent %2° the other way · kerfs closed</source>
+        <translation>%1: painutatud %2° teises suunas · pilud suletud</translation>
+    </message>
+    <message>
+        <source>%1: bent %2° the other way · kerfs %3 open</source>
+        <translation>%1: painutatud %2° teises suunas · pilud avatud %3</translation>
+    </message>
+    <message>
+        <source>%1: bent %2° the other way · kerfs closed · radius %3</source>
+        <translation>%1: painutatud %2° teises suunas · pilud suletud · raadius %3</translation>
+    </message>
+    <message>
+        <source>%1: bent %2° the other way · kerfs %3 open · radius %4</source>
+        <translation>%1: painutatud %2° teises suunas · pilud avatud %3 · raadius %4</translation>
+    </message>
+    <message>
+        <source>%1: bent %2° · kerfs closed</source>
+        <translation>%1: painutatud %2° · pilud suletud</translation>
+    </message>
+    <message>
+        <source>%1: bent %2° · kerfs %3 open</source>
+        <translation>%1: painutatud %2° · pilud avatud %3</translation>
+    </message>
+    <message>
+        <source>%1: bent %2° · kerfs closed · radius %3</source>
+        <translation>%1: painutatud %2° · pilud suletud · raadius %3</translation>
+    </message>
+    <message>
+        <source>%1: bent %2° · kerfs %3 open · radius %4</source>
+        <translation>%1: painutatud %2° · pilud avatud %3 · raadius %4</translation>
     </message>
     <message>
         <source>1 cut of %1, %2 open at %3°</source>
@@ -24944,12 +26773,16 @@ m/min</translation>
         <translation>Ots %1° kaasas (%2° külje kohta)</translation>
     </message>
     <message>
-        <source>Helix: kerfs at %1° · rises %2 a turn · %3 between turns · %4 turns · %5 high · uses %6 of board</source>
-        <translation>Kruvijoon: pilude nurk %1° · tõus %2 pöörde kohta · pöörete vahe %3 · %4 pööret · kõrgus %5 · lauda kulub %6</translation>
+        <source>Helix: kerfs at %1° · rises %2 a turn · %3 between turns · turns: %4 · %5 high · uses %6 of board</source>
+        <translation>Kruvijoon: pilude nurk %1° · tõus %2 pöörde kohta · pöörete vahe %3 · pöördeid: %4 · kõrgus %5 · lauda kulub %6</translation>
     </message>
     <message>
-        <source>Kerfs at %1° from square, %2 hand</source>
-        <translation>Pilud ristsuunast %1° kaldu, keeru suund: %2</translation>
+        <source>Kerfs at %1° from square, left hand</source>
+        <translation>Pilud ristsuunast %1° kaldu, vasakkeeruga</translation>
+    </message>
+    <message>
+        <source>Kerfs at %1° from square, right hand</source>
+        <translation>Pilud ristsuunast %1° kaldu, paremkeeruga</translation>
     </message>
     <message>
         <source>Centers on the center line, from the end (%1): %2 · ± %3 at the edges</source>
@@ -25072,20 +26905,72 @@ m/min</translation>
         <translation>Kas raadius, laius ja kõrgus on painutatud väljaspool või sees</translation>
     </message>
     <message>
+        <source>Tool Type</source>
+        <translation>Tööriista tüüp</translation>
+    </message>
+    <message>
+        <source>diameter</source>
+        <translation>läbimõõt</translation>
+    </message>
+    <message>
+        <source>flute length</source>
+        <translation>lõikesoone pikkus</translation>
+    </message>
+    <message>
+        <source>radius</source>
+        <translation>raadius</translation>
+    </message>
+    <message>
+        <source>tip diameter</source>
+        <translation>tipu läbimõõt</translation>
+    </message>
+    <message>
+        <source>bearing diameter</source>
+        <translation>laagri läbimõõt</translation>
+    </message>
+    <message>
+        <source>%1 %2 (was %3)</source>
+        <translation>%1 %2 (oli %3)</translation>
+    </message>
+    <message>
+        <source>other sizes</source>
+        <translation>muud suurused</translation>
+    </message>
+    <message>
+        <source>%1 (shorter than the cut)</source>
+        <translation>%1 (lühem kui lõige)</translation>
+    </message>
+    <message>
+        <source>Shorter than the cut</source>
+        <translation>Lühem kui lõige</translation>
+    </message>
+    <message>
+        <source>%1 is not among the tools here. The sizes stay as they are.</source>
+        <translation>%1 ei ole siinsete tööriistade hulgas. Suurused jäävad endiseks.</translation>
+    </message>
+    <message>
+        <source>%1 now has %2. This feature keeps the sizes it was made with.</source>
+        <translation>%1, nüüd: %2. See toiming säilitab suurused, millega see loodi.</translation>
+    </message>
+    <message>
+        <source>Take the New Sizes</source>
+        <translation>Võta uued suurused</translation>
+    </message>
+    <message>
+        <source>%1 is shorter than the cut: its flutes are %2 long, the cut is %3 deep.</source>
+        <translation>%1 on lühem kui lõige: selle lõikesooned on %2 pikad, lõike sügavus on %3.</translation>
+    </message>
+    <message>
         <source>Tool</source>
         <translation>Tööriist</translation>
     </message>
     <message>
+        <source>Copies the sizes of a tool of the design&apos;s machines or of your tool libraries</source>
+        <translation>Kopeerib suurused mudeli masinate või sinu tööriistateekide tööriistalt</translation>
+    </message>
+    <message>
         <source>The blade or bit that cuts the kerfs, which gives their section</source>
         <translation>Saeketas või freesipea, mis lõikepilud lõikab ja annab nende ristlõike</translation>
-    </message>
-    <message>
-        <source>From Library</source>
-        <translation>Teegist</translation>
-    </message>
-    <message>
-        <source>Fills the tool&apos;s sizes from a tool of your CAM machine library (copied, not linked)</source>
-        <translation>Täidab tööriista suurused teie CAM-masinate teegi tööriistast (kopeeritud, mitte lingitud)</translation>
     </message>
     <message>
         <source>Kerf Width</source>
@@ -25188,8 +27073,335 @@ m/min</translation>
         <translation>Ei mingit materjali enda kohta</translation>
     </message>
     <message>
+        <source>From the Sheet Rules %1</source>
+        <translation>Lehe reeglitest %1</translation>
+    </message>
+    <message>
+        <source>From the Sheet Rules</source>
+        <translation>Lehe reeglitest</translation>
+    </message>
+    <message>
+        <source>From the Plastic Rule %1</source>
+        <translation>Plastireeglist %1</translation>
+    </message>
+    <message>
+        <source>From the Plastic Rule</source>
+        <translation>Plastireeglist</translation>
+    </message>
+    <message>
+        <source>From the printer %1</source>
+        <translation>Printerist %1</translation>
+    </message>
+    <message>
+        <source>From the printer</source>
+        <translation>Printerist</translation>
+    </message>
+    <message>
+        <source>From the machine %1</source>
+        <translation>Masinast %1</translation>
+    </message>
+    <message>
+        <source>From the machine</source>
+        <translation>Masinast</translation>
+    </message>
+    <message>
+        <source>For the material %1</source>
+        <translation>Materjali %1 jaoks</translation>
+    </message>
+    <message>
+        <source>For the material</source>
+        <translation>Materjali jaoks</translation>
+    </message>
+    <message>
+        <source>From the tool libraries</source>
+        <translation>Tööriistateekidest</translation>
+    </message>
+    <message>
+        <source>From the nozzle&apos;s diameter</source>
+        <translation>Otsiku läbimõõdust</translation>
+    </message>
+    <message>
+        <source>From the design&apos;s parameters</source>
+        <translation>Mudeli parameetritest</translation>
+    </message>
+    <message>
         <source>Default</source>
         <translation>Vaikimisi</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n problem(s)</source>
+        <translation>
+            <numerusform>%n probleem</numerusform>
+            <numerusform>%n probleemi</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No problems</source>
+        <translation>Probleeme pole</translation>
+    </message>
+    <message>
+        <source>%1 (automatic)</source>
+        <translation>%1 (automaatne)</translation>
+    </message>
+    <message>
+        <source>Hole to Edge</source>
+        <translation>Auk servani</translation>
+    </message>
+    <message>
+        <source>The least material between a hole and the sheet&apos;s edge</source>
+        <translation>Vähim materjal augu ja lehe serva vahel</translation>
+    </message>
+    <message>
+        <source>Hole to Bend</source>
+        <translation>Auk painutuseni</translation>
+    </message>
+    <message>
+        <source>The least distance from a hole to where a bend starts</source>
+        <translation>Vähim kaugus august painutuse alguseni</translation>
+    </message>
+    <message>
+        <source>Smallest Hole</source>
+        <translation>Väikseim auk</translation>
+    </message>
+    <message>
+        <source>The smallest hole or slot the machine cuts, across it</source>
+        <translation>Väikseima augu või pilu laius, mida masin lõikab</translation>
+    </message>
+    <message>
+        <source>Smallest Web</source>
+        <translation>Väikseim seinake</translation>
+    </message>
+    <message>
+        <source>The least material left between two holes</source>
+        <translation>Vähim materjal, mis jääb kahe augu vahele</translation>
+    </message>
+    <message>
+        <source>Smallest Bend Radius</source>
+        <translation>Väikseim painutusraadius</translation>
+    </message>
+    <message>
+        <source>The smallest inside radius of a bend</source>
+        <translation>Painutuse väikseim siseraadius</translation>
+    </message>
+    <message>
+        <source>Shortest Flange</source>
+        <translation>Lühim äärik</translation>
+    </message>
+    <message>
+        <source>How many thicknesses a flange is high beyond its bend&apos;s radius, at least</source>
+        <translation>Mitme paksuse võrra peab äärik vähemalt painutusraadiusest kõrgemale ulatuma</translation>
+    </message>
+    <message>
+        <source>Largest Blank Width</source>
+        <translation>Tooriku suurim laius</translation>
+    </message>
+    <message>
+        <source>The width of the largest sheet the machine takes</source>
+        <translation>Suurima lehe laius, mis masinasse mahub</translation>
+    </message>
+    <message>
+        <source>Largest Blank Length</source>
+        <translation>Tooriku suurim pikkus</translation>
+    </message>
+    <message>
+        <source>The length of the largest sheet the machine takes</source>
+        <translation>Suurima lehe pikkus, mis masinasse mahub</translation>
+    </message>
+    <message>
+        <source>Longest Bend</source>
+        <translation>Pikim painutus</translation>
+    </message>
+    <message>
+        <source>The longest bend the press makes</source>
+        <translation>Pikim painutus, mille press teeb</translation>
+    </message>
+    <message>
+        <source>Smallest Cutter</source>
+        <translation>Väikseim frees</translation>
+    </message>
+    <message>
+        <source>The diameter of the smallest end mill to work with</source>
+        <translation>Väikseima kasutatava otsfreesi läbimõõt</translation>
+    </message>
+    <message>
+        <source>Depth to Diameter</source>
+        <translation>Sügavus läbimõõdu suhtes</translation>
+    </message>
+    <message>
+        <source>How many times its diameter an end mill reaches down</source>
+        <translation>Mitme oma läbimõõdu sügavusele otsfrees ulatub</translation>
+    </message>
+    <message>
+        <source>Hole Depth to Diameter</source>
+        <translation>Augu sügavus läbimõõdu suhtes</translation>
+    </message>
+    <message>
+        <source>How many times its diameter a hole is deep, at most</source>
+        <translation>Mitu oma läbimõõtu on auk kõige rohkem sügav</translation>
+    </message>
+    <message>
+        <source>Thinnest Wall</source>
+        <translation>Õhim sein</translation>
+    </message>
+    <message>
+        <source>The thinnest wall that stands the milling</source>
+        <translation>Õhim sein, mis freesimisele vastu peab</translation>
+    </message>
+    <message>
+        <source>Most Setups</source>
+        <translation>Seadistusi enim</translation>
+    </message>
+    <message>
+        <source>How many times the part may be clamped again before it is a warning</source>
+        <translation>Mitu korda võib detaili uuesti kinnitada, enne kui tuleb hoiatus</translation>
+    </message>
+    <message>
+        <source>Nozzle Diameter</source>
+        <translation>Otsiku läbimõõt</translation>
+    </message>
+    <message>
+        <source>The diameter of the printer&apos;s nozzle</source>
+        <translation>Printeri otsiku läbimõõt</translation>
+    </message>
+    <message>
+        <source>Overhang Angle</source>
+        <translation>Üleulatuse nurk</translation>
+    </message>
+    <message>
+        <source>The steepest overhang from vertical that prints without support</source>
+        <translation>Suurim üleulatuse nurk vertikaalist, mis prinditakse ilma toeta</translation>
+    </message>
+    <message>
+        <source>The thinnest wall that prints</source>
+        <translation>Õhim sein, mida saab printida</translation>
+    </message>
+    <message>
+        <source>Narrowest Gap</source>
+        <translation>Kitsaim vahe</translation>
+    </message>
+    <message>
+        <source>The narrowest gap between two bodies that prints open</source>
+        <translation>Kitsaim vahe kahe keha vahel, mis jääb printimisel avatuks</translation>
+    </message>
+    <message>
+        <source>Smallest Hole or Slot</source>
+        <translation>Väikseim auk või pilu</translation>
+    </message>
+    <message>
+        <source>The smallest hole or slot that prints open, across it</source>
+        <translation>Väikseima augu või pilu laius, mis jääb printimisel avatuks</translation>
+    </message>
+    <message>
+        <source>Height to Bed Contact</source>
+        <translation>Kõrgus alusega kokkupuute suhtes</translation>
+    </message>
+    <message>
+        <source>How many times the width of its contact with the bed a body is high, at most</source>
+        <translation>Mitu korda on keha kõige rohkem kõrgem kui selle kokkupuude prindialusega</translation>
+    </message>
+    <message>
+        <source>The least angle of a face from the pull direction</source>
+        <translation>Tahu väikseim nurk tõmbesuuna suhtes</translation>
+    </message>
+    <message>
+        <source>The thinnest wall the plastic fills</source>
+        <translation>Õhim sein, mille plast täidab</translation>
+    </message>
+    <message>
+        <source>The thickest wall that cools in good time</source>
+        <translation>Paksim sein, mis jahtub mõistliku ajaga</translation>
+    </message>
+    <message>
+        <source>The part&apos;s usual wall, which thick places are compared with</source>
+        <translation>Detaili tavaline sein, millega võrreldakse pakse kohti</translation>
+    </message>
+    <message>
+        <source>Thick Place to Wall</source>
+        <translation>Paks koht seina suhtes</translation>
+    </message>
+    <message>
+        <source>How many times the walls round it a place is thick before it sinks</source>
+        <translation>Mitu korda on koht ümbritsevatest seintest paksem, enne kui see vajub</translation>
+    </message>
+    <message>
+        <source>by component</source>
+        <translation>komponendi järgi</translation>
+    </message>
+    <message>
+        <source>by tool</source>
+        <translation>tööriista järgi</translation>
+    </message>
+    <message>
+        <source>measured</source>
+        <translation>mõõdetud</translation>
+    </message>
+    <message>
+        <source>not checked</source>
+        <translation>ei kontrollita</translation>
+    </message>
+    <message>
+        <source>Each component&apos;s own</source>
+        <translation>Iga komponendi oma</translation>
+    </message>
+    <message>
+        <source>Undercuts</source>
+        <translation>Vastukalded</translation>
+    </message>
+    <message>
+        <source>Choose a method</source>
+        <translation>Vali viis</translation>
+    </message>
+    <message>
+        <source>Not checked: MitCad has no check for this method yet</source>
+        <translation>Kontrollimata: MitCadis pole selle viisi jaoks veel kontrolli</translation>
+    </message>
+    <message>
+        <source>Waiting…</source>
+        <translation>Ootamine…</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Kontrollimine…</translation>
+    </message>
+    <message>
+        <source>Not checked: the check was canceled</source>
+        <translation>Kontrollimata: kontroll tühistati</translation>
+    </message>
+    <message>
+        <source>Could not check: %1</source>
+        <translation>Kontrollida ei saanud: %1</translation>
+    </message>
+    <message>
+        <source>There is nothing to check.</source>
+        <translation>Pole midagi kontrollida.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n component(s) checked: %1</source>
+        <translation>
+            <numerusform>%n komponent kontrollitud: %1</numerusform>
+            <numerusform>%n komponenti kontrollitud: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n component(s) need a method</source>
+        <translation>
+            <numerusform>%n komponent vajab valmistusviisi</numerusform>
+            <numerusform>%n komponenti vajavad valmistusviisi</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n purchased or reference component(s) left out</source>
+        <translation>
+            <numerusform>%n ostetud või viitekomponent välja jäetud</numerusform>
+            <numerusform>%n ostetud või viitekomponenti välja jäetud</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n body(ies) left out: only solid bodies are checked</source>
+        <translation>
+            <numerusform>%n keha välja jäetud: kontrollitakse ainult tahkeid kehi</numerusform>
+            <numerusform>%n keha välja jäetud: kontrollitakse ainult tahkeid kehi</numerusform>
+        </translation>
     </message>
     <message>
         <source>Recent</source>
@@ -25899,7 +28111,7 @@ m/min</translation>
         <translation>Väikseim raadius: &lt;b&gt;%1&lt;/b&gt; on %2</translation>
     </message>
     <message>
-        <source>No face bends: every face analysed is flat.</source>
+        <source>No face bends: every face analyzed is flat.</source>
         <translation>Tahk ei paindu: iga analüüsitud tahk on lapik.</translation>
     </message>
     <message>
@@ -26095,8 +28307,24 @@ m/min</translation>
         <translation>Ühtegi ruutu pole valitud. Klõpsa ruudustiku vabadel ruutudel, lohista üle ruuduala või vali Täida vabad ruudud.</translation>
     </message>
     <message>
+        <source>Size by the round end&apos;s thread: %1</source>
+        <translation>Suurus ümara otsa keerme järgi: %1</translation>
+    </message>
+    <message>
+        <source>Size by the round end&apos;s diameter: %1</source>
+        <translation>Suurus ümara otsa läbimõõdu järgi: %1</translation>
+    </message>
+    <message>
         <source>Size by the hole&apos;s thread: %1</source>
         <translation>Suurus ava keerme järgi: %1</translation>
+    </message>
+    <message>
+        <source>By its frame %1, %2: its thread fits %3</source>
+        <translation>Raami järgi %1, %2: selle keere sobib: %3</translation>
+    </message>
+    <message>
+        <source>By its frame %1, %2: its diameter fits</source>
+        <translation>Raami järgi %1, %2: selle läbimõõt sobib</translation>
     </message>
     <message>
         <source>The component cannot be placed on these cells.</source>
@@ -26153,8 +28381,13 @@ m/min</translation>
         <translation>Sellele ruudule paigutamiseks klõpsa</translation>
     </message>
     <message>
-        <source>Click to choose these cells; Shift + click places it at once</source>
-        <translation>Nende ruutude valimiseks klõpsa. Shift+klõps paigutab kohe</translation>
+        <source>Click to choose this place; Shift + click places it at once</source>
+        <translation>Selle koha valimiseks klõpsa. Shift+klõps paigutab kohe</translation>
+    </message>
+    <message>
+        <source>Click to choose these cells; %1+click places it at once</source>
+        <extracomment>%1 a modifier&apos;s name: &quot;Shift+click places it at once&quot;.</extracomment>
+        <translation>Nende lahtrite valimiseks klõpsake; %1+klõps paigutab kohe</translation>
     </message>
     <message>
         <source>Click more free cells to place several at once, or drag over a block of them</source>
@@ -26224,6 +28457,10 @@ m/min</translation>
         <translation>Täida vabad ruudud valib kõik vabad ruudud, kuhu komponent sobib. Tühjenda ruuduvalik tühjendab valiku</translation>
     </message>
     <message>
+        <source>Automatic: the end that fits the pick; By Diameter: its size by the hole&apos;s thread, else its diameter</source>
+        <translation>Automaatne: valikuga sobiv ots; Läbimõõdu järgi: suurus ava keerme järgi, muidu ava läbimõõdu järgi</translation>
+    </message>
+    <message>
         <source>Shows the component&apos;s origin and mount frames; hidden, they still work for placing and joints</source>
         <translation>Kuvab komponendi alguspunkti ja kinnituskoordinaadistikud. Peidetuna toimivad need paigutamisel ja liigendites</translation>
     </message>
@@ -26242,10 +28479,6 @@ m/min</translation>
     <message>
         <source>Places a library component on a face, plane, hole or grid, or at the origin</source>
         <translation>Paigutab teegi komponendi tahule, tasandile, avale või võrgustikule või alguspunkti</translation>
-    </message>
-    <message>
-        <source>The component&apos;s frame on the pick; By Diameter: its size by the hole&apos;s thread, else its diameter</source>
-        <translation>Komponendi raam valitud kohas; Läbimõõdu järgi: suurus ava keerme järgi, muidu ava läbimõõdu järgi</translation>
     </message>
     <message>
         <source>About the frame&apos;s Z; on a grid in quarter turns</source>
@@ -26788,6 +29021,14 @@ m/min</translation>
         <translation>Eemaldab kehast selle, mis on pärast seda etappi alles jäänud</translation>
     </message>
     <message>
+        <source>Split Remainder</source>
+        <translation>Tükelda ülejääk</translation>
+    </message>
+    <message>
+        <source>Makes each loose piece left of the body a body of its own</source>
+        <translation>Teeb igast kehast järele jäänud lahtisest tükist omaette keha</translation>
+    </message>
+    <message>
         <source>Makes each panel a sheet part with its flat size, for the sheet list and nesting</source>
         <translation>Muudab iga paneeli lehe osaks oma ühtlase suurusega, lehtede loendi ja pesastamise jaoks</translation>
     </message>
@@ -26872,10 +29113,6 @@ m/min</translation>
         <translation>Valige komponentide järgitav muster.</translation>
     </message>
     <message>
-        <source>Copies left out, by number (2, 5): click the dots in the view</source>
-        <translation>Väljajäetud eksemplaride arv (2, 5): klõpsake vaates punkte</translation>
-    </message>
-    <message>
         <source>Angle Step</source>
         <translation>Nurga samm</translation>
     </message>
@@ -26926,10 +29163,6 @@ m/min</translation>
     <message>
         <source>Click a dot</source>
         <translation>Klõpsake punkti</translation>
-    </message>
-    <message>
-        <source>The copy&apos;s steps along the directions (2, 1): click its dot in the view</source>
-        <translation>Koopia sammud piki suundi (2, 1): klõpsake vaates selle punkti</translation>
     </message>
     <message>
         <source>Turns the copy about its place</source>
@@ -27160,6 +29393,14 @@ m/min</translation>
         <translation>Ühendage koopiad oma algse kehaga seal, kus nad puudutavad</translation>
     </message>
     <message>
+        <source>Copies left out, by number, like 2, 5: click the dots in the view</source>
+        <translation>Välja jäetud koopiad numbrite järgi, nt 2, 5: klõpsa vaates punkte</translation>
+    </message>
+    <message>
+        <source>The copy&apos;s steps along the directions, like 2, 1: click its dot in the view</source>
+        <translation>Koopia sammud piki suundi, nt 2, 1: klõpsa vaates selle punkti</translation>
+    </message>
+    <message>
         <source>The angle the copies spread over; a full turn spaces them evenly; 0: Parameter Steps place them</source>
         <translation>Nurk, millele koopiad jaotuvad; täispööre paigutab need ühtlaselt; 0: parameetri sammud paigutavad need</translation>
     </message>
@@ -27348,8 +29589,8 @@ m/min</translation>
         <translation>Tahule lisatav toiming või Plasti reegel: mudeli väärtused, mida toimingud võtavad</translation>
     </message>
     <message>
-        <source>The face it stands on (a click places it); for a lip or groove the rim face round the opening</source>
-        <translation>Pind, millel see seisab (klõps paigutab selle); huule või soone puhul äärise pind ümber ava</translation>
+        <source>The face it stands on, placed by the click; for a lip or groove the rim face round the opening</source>
+        <translation>Tahk, millel see seisab, klõpsuga määratud; huule või soone puhul ava ümbritsev äärise tahk</translation>
     </message>
     <message>
         <source>Point X</source>
@@ -27568,12 +29809,119 @@ m/min</translation>
         <translation>Riivi pikkus piki haru, selle jalast tipuni; lühem kui haru</translation>
     </message>
     <message>
+        <source>The gap between parts that fit together; a groove&apos;s Gap or a window&apos;s Clearance of 0 takes it</source>
+        <translation>Kokkusobivate osade vahe; soone Vahe või akna Lõtk väärtusega 0 võtab selle</translation>
+    </message>
+    <message>
+        <source>A boss&apos;s or a hollow rest&apos;s wall or a snap fit&apos;s arm thinner than it gets a warning</source>
+        <translation>Eendi või õõnsa toe sein või klõpsliite haru, mis on sellest õhem, saab hoiatuse</translation>
+    </message>
+    <message>
+        <source>A boss&apos;s or a hollow rest&apos;s wall or a snap fit&apos;s arm thicker than it gets a warning</source>
+        <translation>Eendi või õõnsa toe sein või klõpsliite haru, mis on sellest paksem, saab hoiatuse</translation>
+    </message>
+    <message>
+        <source>Click where each snap fit stands, or a vertex or point to move the last one there</source>
+        <translation>Klõpsa iga klõpsliite asukohta või tippu või punkti, et viimane sinna viia</translation>
+    </message>
+    <message>
+        <source>Snap fits added together stand on one body. Clear Faces to start on another body.</source>
+        <translation>Koos lisatud klõpsliited asuvad ühel kehal. Teisel kehal alustamiseks vali Tühjenda tahud.</translation>
+    </message>
+    <message>
+        <source>Drag to slide the snap fit over its face</source>
+        <translation>Lohista, et klõpsliidet mööda tahku nihutada</translation>
+    </message>
+    <message>
         <source>Catch Toward</source>
         <translation>Haak suunas</translation>
     </message>
     <message>
-        <source>The direction the catch points in, across the arm</source>
-        <translation>Suund, kuhu riiv osutab, risti haruga</translation>
+        <source>The direction the catch points in, across the arm: along an axis, or square to a wall</source>
+        <translation>Suund, kuhu haak osutab, risti haruga: piki telge või seinaga risti</translation>
+    </message>
+    <message>
+        <source>Square To</source>
+        <translation>Risti objektiga</translation>
+    </message>
+    <message>
+        <source>The wall beside the arm, or another face: the catch points square out of it</source>
+        <translation>Haru kõrval olev sein või muu tahk: haak osutab sellest risti välja</translation>
+    </message>
+    <message>
+        <source>The catch points the other way</source>
+        <translation>Haak osutab teises suunas</translation>
+    </message>
+    <message>
+        <source>The arm stands on the other side of the wall and grows away from it</source>
+        <translation>Haru asub seina teisel küljel ja kasvab sellest eemale</translation>
+    </message>
+    <message>
+        <source>Mating Face</source>
+        <translation>Vastastahk</translation>
+    </message>
+    <message>
+        <source>The flat face of the mating body that the catch points at; the window is cut into it</source>
+        <translation>Vastaskeha tasane tahk, millele haak osutab; aken lõigatakse sellesse</translation>
+    </message>
+    <message>
+        <source>Click a flat face of the mating body, across from the catch.</source>
+        <translation>Klõpsa vastaskeha tasast tahku haagi vastas.</translation>
+    </message>
+    <message>
+        <source>The body the snap fits hold: it gets a window for each catch; empty: none</source>
+        <translation>Keha, mida klõpsliited hoiavad: see saab iga haagi jaoks akna; tühi: puudub</translation>
+    </message>
+    <message>
+        <source>No window</source>
+        <translation>Aken puudub</translation>
+    </message>
+    <message>
+        <source>The mating body must be in the same component as the snap fits.</source>
+        <translation>Vastaskeha peab olema klõpsliidetega samas komponendis.</translation>
+    </message>
+    <message>
+        <source>The mating body is another body than the one the snap fits stand on.</source>
+        <translation>Vastaskeha on muu keha kui see, millel klõpsliited asuvad.</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Aken</translation>
+    </message>
+    <message>
+        <source>How deep the window goes: the catch and the clearance, or through the wall</source>
+        <translation>Kui sügavale aken ulatub: haak ja lõtk või läbi seina</translation>
+    </message>
+    <message>
+        <source>The gap round the catch in its window, on every side; 0: the plastic rule&apos;s clearance</source>
+        <translation>Vahe haagi ümber selle aknas, igal küljel; 0: plastireegli lõtk</translation>
+    </message>
+    <message>
+        <source>Click the face the snap fit stands on.</source>
+        <translation>Klõpsa tahku, millel klõpsliide asub.</translation>
+    </message>
+    <message>
+        <source>The point needs its X, Y and Z.</source>
+        <translation>Punkt vajab X-, Y- ja Z-väärtust.</translation>
+    </message>
+    <message>
+        <source>Click the wall the catch is square to.</source>
+        <translation>Klõpsa seina, millega haak on risti.</translation>
+    </message>
+    <message>
+        <source>Click the flat face of the mating body that the catch points at.</source>
+        <translation>Klõpsa vastaskeha tasast tahku, millele haak osutab.</translation>
+    </message>
+    <message>
+        <source>Snap Fit %1</source>
+        <translation>Klõpsliide %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>OK adds %n snap fits, a Timeline feature each.</source>
+        <translation>
+            <numerusform>OK lisab %n klõpsliite, ühe ajajoone toimingu.</numerusform>
+            <numerusform>OK lisab %n klõpsliidet, igaühe oma ajajoone toiminguna.</numerusform>
+        </translation>
     </message>
     <message>
         <source>Draft Angle</source>
@@ -27612,10 +29960,6 @@ m/min</translation>
         <translation>Raadius, millega osa ümardatud servad ja nurgad on projekteeritud</translation>
     </message>
     <message>
-        <source>The gap between parts that fit together; a groove&apos;s Gap of 0 takes it</source>
-        <translation>Vahe kokku sobivate osade vahel; soone Vahe 0 võtab selle</translation>
-    </message>
-    <message>
         <source>The draft a boss, rest or side draft takes where its own angle is 0</source>
         <translation>Valukalle, mille eend, tugi või külgkalle võtab seal, kus nende enda nurk on 0</translation>
     </message>
@@ -27628,16 +29972,8 @@ m/min</translation>
         <translation>Toiming, mille valukalle on sellest väiksem, saab hoiatuse</translation>
     </message>
     <message>
-        <source>A boss&apos;s wall round its hole or a hollow rest&apos;s wall thinner than it gets a warning</source>
-        <translation>Eendi ava ümber olev sein või õõnsa toe sein, mis on sellest õhem, saab hoiatuse</translation>
-    </message>
-    <message>
         <source>Largest Wall</source>
         <translation>Suurim sein</translation>
-    </message>
-    <message>
-        <source>A boss&apos;s wall round its hole or a hollow rest&apos;s wall thicker than it gets a warning</source>
-        <translation>Eendi ava ümber olev sein või õõnsa toe sein, mis on sellest paksem, saab hoiatuse</translation>
     </message>
     <message>
         <source>Knife Edge</source>
@@ -28050,6 +30386,10 @@ m/min</translation>
         <translation>Kus ristkülik algab mööda seda kujunduse telge</translation>
     </message>
     <message>
+        <source>The file&apos;s colors, or without them the theme&apos;s gray; always the theme&apos;s gray; or one color</source>
+        <translation>Faili värvid või nende puudumisel teema hall; alati teema hall; või üks värv</translation>
+    </message>
+    <message>
         <source>Boundary</source>
         <translation>Piir</translation>
     </message>
@@ -28210,10 +30550,6 @@ m/min</translation>
     <message>
         <source>Colors</source>
         <translation>Värvid</translation>
-    </message>
-    <message>
-        <source>The file&apos;s colors (the theme&apos;s gray without them), the theme&apos;s gray, or one color</source>
-        <translation>Faili värvid (kujundus on ilma nendeta hall), kujunduse hall või üks värv</translation>
     </message>
     <message>
         <source>Color</source>
@@ -28807,8 +31143,8 @@ m/min</translation>
         <translation>Kataloogi rihm ei sobi</translation>
     </message>
     <message>
-        <source>A timing belt pulley (GT2, HTD, T5, XL), a smooth idler or a toothed idler</source>
-        <translation>Hammasrihmaratas (GT2, HTD, T5, XL), sile või hammastatud vabarull</translation>
+        <source>A GT2, HTD, T5 or XL timing belt pulley, a smooth idler or a toothed idler</source>
+        <translation>GT2-, HTD-, T5- või XL-hammasrihma ratas, sile vabarull või hammastega vabarull</translation>
     </message>
     <message>
         <source>Check Belt</source>
@@ -28971,14 +31307,6 @@ m/min</translation>
         <translation>Joonte ja kaardude joonistamine tasapinnal, mis on paralleelne tahuga</translation>
     </message>
     <message>
-        <source>Bit</source>
-        <translation>Otsak</translation>
-    </message>
-    <message>
-        <source>A router bit of the design&apos;s machines fills the profile and its sizes</source>
-        <translation>Mudeli masinate freesiotsak määrab profiili ja selle mõõdud</translation>
-    </message>
-    <message>
         <source>The shape the bit cuts; Custom: sketch lines of its half profile</source>
         <translation>Kuju, mille frees lõikab; Kohandatud: selle poolprofiili eskiisijooned</translation>
     </message>
@@ -29047,6 +31375,10 @@ m/min</translation>
         <translation>Läbi: lõik kulgeb korpusest välja. Peatatud: see lõpeb otsaku ümmarguse otsaga</translation>
     </message>
     <message>
+        <source>Select the sketch lines of the bit&apos;s profile, or a custom bit of the tool library as the Tool.</source>
+        <translation>Vali otsaku profiili eskiisijooned või määra tööriistaks tööriistateegi kohandatud otsak.</translation>
+    </message>
+    <message>
         <source>Select the sketch curves the bit follows.</source>
         <translation>Vali eskiisi kõverad, mida otsak järgib.</translation>
     </message>
@@ -29057,10 +31389,6 @@ m/min</translation>
     <message>
         <source>Select edges of the face&apos;s body.</source>
         <translation>Valige tahu keha servad.</translation>
-    </message>
-    <message>
-        <source>Select the sketch lines of the bit&apos;s profile, or a custom bit of the tool library as the Bit.</source>
-        <translation>Valige otsaku profiili visandijooned või kohandatud ots tööriistateegist.</translation>
     </message>
     <message>
         <source>Shaft Spline</source>
@@ -29355,10 +31683,6 @@ m/min</translation>
         <translation>Ekspordi painutustabel</translation>
     </message>
     <message>
-        <source>The bend table cannot be exported: %1</source>
-        <translation>Painutabelit ei saa eksportida: %1</translation>
-    </message>
-    <message>
         <source>CSV files (*.csv)</source>
         <translation>CSV failid (*.csv)</translation>
     </message>
@@ -29387,10 +31711,6 @@ m/min</translation>
         <translation>K-faktor</translation>
     </message>
     <message>
-        <source>Where the neutral surface lies in the thickness, from the inside (0 to 1)</source>
-        <translation>Kui neutraalne pind asub paksuses, seestpoolt (0 kuni 1)</translation>
-    </message>
-    <message>
         <source>Allowance per 90°</source>
         <translation>Tolerants 90° kohta</translation>
     </message>
@@ -29401,10 +31721,6 @@ m/min</translation>
     <message>
         <source>Deduction per 90°</source>
         <translation>Mahaarvamine 90° kohta</translation>
-    </message>
-    <message>
-        <source>The measured bend deduction of a 90° fold (may be close to 0 for a sharp crease)</source>
-        <translation>90° voldi mõõdetud painutuse mahaarvamine. Terava voldi korral võib see olla nullilähedane</translation>
     </message>
     <message>
         <source>Flute</source>
@@ -29459,12 +31775,72 @@ m/min</translation>
         <translation>Voldi lameda pikkus paksuse, raadiuse ja nurga osas</translation>
     </message>
     <message>
+        <source>Living Hinge</source>
+        <translation>Painduv hing</translation>
+    </message>
+    <message>
+        <source>Cuts staggered slits into a flat plate so that it bends there</source>
+        <translation>Lõikab tasasesse plaati nihutatud pilud, et see sealt painduks</translation>
+    </message>
+    <message>
+        <source>The area that bends: profiles of one sketch; a loop inside one is kept clear</source>
+        <translation>Painduv ala: ühe eskiisi profiilid; profiili sees olev silmus jääb vabaks</translation>
+    </message>
+    <message>
         <source>Slit Length</source>
         <translation>Pilu pikkus</translation>
     </message>
     <message>
+        <source>How long each slit is, from end to end</source>
+        <translation>Iga pilu pikkus otsast otsani</translation>
+    </message>
+    <message>
         <source>Slit Gap</source>
         <translation>Pilu vahe</translation>
+    </message>
+    <message>
+        <source>The uncut material between two slits of a row</source>
+        <translation>Lõikamata materjal rea kahe pilu vahel</translation>
+    </message>
+    <message>
+        <source>The distance between the centers of two rows of slits</source>
+        <translation>Kahe pilurea keskjoonte vahekaugus</translation>
+    </message>
+    <message>
+        <source>How wide each slit is: the laser&apos;s kerf, or wider for a 3D print</source>
+        <translation>Iga pilu laius: laseri lõikepilu või 3D-printimisel laiem</translation>
+    </message>
+    <message>
+        <source>Through All: through the plate. Distance: the slits cut as deep as Depth</source>
+        <translation>Läbi kõige: läbi plaadi. Kaugus: pilud lõigatakse sügavuseni Sügavus</translation>
+    </message>
+    <message>
+        <source>How deep the slits cut from the sketch plane; Symmetric: to each side</source>
+        <translation>Kui sügavale pilud eskiisitasandist lõikavad; Sümmeetriline: kummalegi poole</translation>
+    </message>
+    <message>
+        <source>The slits&apos; direction from the sketch&apos;s X axis; the plate bends across it</source>
+        <translation>Pilude suund eskiisi X-telje suhtes; plaat paindub sellega risti</translation>
+    </message>
+    <message>
+        <source>A slit&apos;s middle sits here; none: the slits are centered on the area</source>
+        <translation>Siin asub pilu keskkoht; puudub: pilud on alale tsentreeritud</translation>
+    </message>
+    <message>
+        <source>Edge Slits</source>
+        <translation>Servapilud</translation>
+    </message>
+    <message>
+        <source>Slits at the plate&apos;s edge: cut out through it, shortened to stay inside, or left out</source>
+        <translation>Pilud plaadi servas: lõigatud läbi serva, lühendatud, et jääda sisse, või välja jäetud</translation>
+    </message>
+    <message>
+        <source>The least material between a slit&apos;s end and the edges</source>
+        <translation>Vähim materjal pilu otsa ja servade vahel</translation>
+    </message>
+    <message>
+        <source>The bodies cut; none: every body the slits reach</source>
+        <translation>Lõigatavad kehad; puudub: kõik kehad, milleni pilud ulatuvad</translation>
     </message>
     <message>
         <source>The material left between two slits of a row</source>
@@ -29559,10 +31935,6 @@ m/min</translation>
         <translation>Reeglid</translation>
     </message>
     <message>
-        <source>New Rules: rules of its own, made with the face; or rules the design has</source>
-        <translation>Uued reeglid: reeglid ise, tehtud tahuga; või reeglid mudel on</translation>
-    </message>
-    <message>
         <source>Thickness Side</source>
         <translation>Paksuse külg</translation>
     </message>
@@ -29609,14 +31981,6 @@ m/min</translation>
     <message>
         <source>Length To</source>
         <translation>Pikkus kuni</translation>
-    </message>
-    <message>
-        <source>The vertex, edge or plane the wall&apos;s outer surface ends on (inner surface for Inner Length)</source>
-        <translation>Vertikaal, serv või tasand, kus seina välispind lõpeb (sisemine pind sisemise pikkuse jaoks)</translation>
-    </message>
-    <message>
-        <source>0 with no hem: the bend alone, without a wall (a rolled hem)</source>
-        <translation>0 ilma ääreta: üksnes painutamine, ilma seina (valtsitud ääreta)</translation>
     </message>
     <message>
         <source>Where the length is measured from: tangent line, virtual sharp or outer surface</source>
@@ -29823,10 +32187,6 @@ m/min</translation>
         <translation>Voldib lehe serva enda peale: lapik, avatud, pisarakujuline, rull, köis või topelt</translation>
     </message>
     <message>
-        <source>A straight edge or side face of the sheet</source>
-        <translation>Lehe sirge serv või külgpind</translation>
-    </message>
-    <message>
         <source>How the edge folds back: flat on the face, open with a gap, teardrop, rolled, rope or double</source>
         <translation>Kuidas serv tagasi pöördub: lameda tahuga, avatud vahega, pisaraga, valtsitud, köis või topelt</translation>
     </message>
@@ -29935,10 +32295,6 @@ m/min</translation>
         <translation>Läbimõõt, millega lehest läbiv kooniline süvisega auk lõigatakse</translation>
     </message>
     <message>
-        <source>New Rules: rules of its own, made with the sheet; or rules the design has</source>
-        <translation>Uued reeglid: lehega tehtud oma reeglid või reeglid, mis kujundusel on</translation>
-    </message>
-    <message>
         <source>Select the face that stays where it is.</source>
         <translation>Valige tahk, mis jääb oma kohale.</translation>
     </message>
@@ -30019,12 +32375,52 @@ m/min</translation>
         <translation>Painutusjoon</translation>
     </message>
     <message>
+        <source>Where the roll&apos;s neutral line lies across the section, from 0 inside to 1 outside</source>
+        <translation>Kus rulli neutraaljoon ristlõikes asub, 0-st seespool kuni 1-ni väljaspool</translation>
+    </message>
+    <message>
+        <source>Sketch points on a flat face, centers of circles and arcs, or vertices on it</source>
+        <translation>Eskiisi punktid tasapinnalisel tahul, ringide ja kaarte keskpunktid või tahu tipud</translation>
+    </message>
+    <message>
+        <source>The form&apos;s length turned from the sketch&apos;s or the face&apos;s x axis</source>
+        <translation>Kuju pikisuund, pööratud eskiisi või tahu x-telje suhtes</translation>
+    </message>
+    <message>
         <source>A sketch line on the face</source>
         <translation>Sketch joon tahul</translation>
     </message>
     <message>
         <source>Fixed Side</source>
         <translation>Fikseeritud külg</translation>
+    </message>
+    <message>
+        <source>Could not export the bend table: %1</source>
+        <translation>Painutustabelit ei saanud eksportida: %1</translation>
+    </message>
+    <message>
+        <source>Where the neutral surface lies in the thickness, from 0 inside to 1 outside</source>
+        <translation>Kus neutraalpind paksuses asub, 0-st seespool kuni 1-ni väljaspool</translation>
+    </message>
+    <message>
+        <source>The measured bend deduction of a 90° fold; may be close to 0 for a sharp crease</source>
+        <translation>90° voldi mõõdetud painutuse mahaarvamine; terava voldi korral võib see olla nullilähedane</translation>
+    </message>
+    <message>
+        <source>Use the Changes</source>
+        <translation>Kasuta muudatusi</translation>
+    </message>
+    <message>
+        <source>Keep This Design&apos;s Settings</source>
+        <translation>Säilita selle mudeli sätted</translation>
+    </message>
+    <message>
+        <source>The vertex, edge or plane the wall&apos;s outer surface ends on, or its inner surface for Inner Length</source>
+        <translation>Tipp, serv või tasand, mille juures seina välispind lõpeb, valiku Sisepikkus puhul selle sisepind</translation>
+    </message>
+    <message>
+        <source>0 with no hem: the bend alone, without a wall, as a rolled hem</source>
+        <translation>0 ilma äärevoldita: ainult painutus, ilma seinata, nagu valtsitud äärevolt</translation>
     </message>
     <message>
         <source>The side of the line, seen along its direction, that stays; the other side folds</source>
@@ -30567,8 +32963,60 @@ m/min</translation>
         <translation>Helme painde sisemine raadius</translation>
     </message>
     <message>
+        <source>Where the neutral line of the bends along the flange lies, from 0 inside to 1 outside</source>
+        <translation>Kus piki äärikut kulgevate painete neutraaljoon asub, 0-st seespool kuni 1-ni väljaspool</translation>
+    </message>
+    <message>
+        <source>Where the neutral line lies where the path turns, from 0 inside to 1 outside</source>
+        <translation>Kus neutraaljoon raja pööretes asub, 0-st seespool kuni 1-ni väljaspool</translation>
+    </message>
+    <message>
         <source>Select lines and arcs of one sketch.</source>
         <translation>Valige ühe eskiisi jooned ja kaardid.</translation>
+    </message>
+    <message>
+        <source>New Rules: made with the sheet; or rules of the design, or of a library, copied to it</source>
+        <translation>Uued reeglid: luuakse koos lehega; või mudeli reeglid või sellesse kopeeritavad teegi reeglid</translation>
+    </message>
+    <message>
+        <source>From %1 of %2, version %3.</source>
+        <translation>Allikas: %1, %2, versioon %3.</translation>
+    </message>
+    <message>
+        <source>Changed here: the design&apos;s own rules, with no link to the library.</source>
+        <translation>Siin muudetud: mudeli oma reeglid, ilma lingita teegiga.</translation>
+    </message>
+    <message>
+        <source>These values detach the rules from the library; Undo takes it back.</source>
+        <translation>Need väärtused ühendavad reeglid teegist lahti; Võta tagasi taastab lingi.</translation>
+    </message>
+    <message>
+        <source>The library has version %1. Use the changes or keep this design&apos;s settings?</source>
+        <translation>Teegis on versioon %1. Kas kasutada muudatusi või säilitada selle mudeli sätted?</translation>
+    </message>
+    <message>
+        <source>Fills the fields from library rules; unchanged, they stay linked to the library</source>
+        <translation>Täidab väljad teegi reeglitest; muutmata kujul jäävad need teegiga lingituks</translation>
+    </message>
+    <message>
+        <source>Straight edges or side faces of the sheet; hems on edges that meet are mitered</source>
+        <translation>Lehe sirged servad või külgtahud; kokku puutuvate servade äärevoldid liituvad eerungiga</translation>
+    </message>
+    <message>
+        <source>Off: the gap between two hems at a corner is the sheet&apos;s thickness</source>
+        <translation>Välja lülitatud: kahe äärevoldi vahe nurgas on lehe paksus</translation>
+    </message>
+    <message>
+        <source>The gap between two hems that meet at a corner</source>
+        <translation>Kahe nurgas kohtuva äärevoldi vahe</translation>
+    </message>
+    <message>
+        <source>Select edges of one sheet for one hem.</source>
+        <translation>Valige ühe äärevoldi jaoks ühe lehe servad.</translation>
+    </message>
+    <message>
+        <source>On several edges a hem is Flat or Open; make a hem of this form for each edge.</source>
+        <translation>Mitmel serval on äärevolt Tasane või Avatud; sellise kujuga äärevolt tehke iga serva jaoks eraldi.</translation>
     </message>
     <message>
         <source>A sketch line on the face; on board also a smooth chain of lines and arcs</source>
@@ -30577,6 +33025,70 @@ m/min</translation>
     <message>
         <source>A bend line is made of straight lines and arcs, open at both ends.</source>
         <translation>Painutusjoon koosneb sirgjoontest ja kaartest ning on mõlemast otsast avatud.</translation>
+    </message>
+    <message>
+        <source>Use %1</source>
+        <translation>Kasuta %1</translation>
+    </message>
+    <message>
+        <source>Own Allowance</source>
+        <translation>Oma painutusvaru</translation>
+    </message>
+    <message>
+        <source>Off: the rules&apos; allowance</source>
+        <translation>Väljas: reeglite painutusvaru</translation>
+    </message>
+    <message>
+        <source>Jog</source>
+        <translation>Z-painutus</translation>
+    </message>
+    <message>
+        <source>Steps a flat face along a sketch line on it: two bends and a wall between them</source>
+        <translation>Teeb tasasesse tahku eskiisijoont mööda astme: kaks painutust ja sein nende vahel</translation>
+    </message>
+    <message>
+        <source>The flat face of the sheet to step</source>
+        <translation>Lehe tasane tahk, millesse aste tehakse</translation>
+    </message>
+    <message>
+        <source>A straight sketch line on the face: the first bend&apos;s</source>
+        <translation>Sirge eskiisijoon tahul: esimese painutuse joon</translation>
+    </message>
+    <message>
+        <source>A Jog&apos;s bend line is one straight line.</source>
+        <translation>Z-painutuse painutusjoon on üks sirgjoon.</translation>
+    </message>
+    <message>
+        <source>The side of the line, seen along its direction, that stays; the other side moves</source>
+        <translation>Joone külg, vaadatuna mööda selle suunda, mis jääb paigale; teine külg liigub</translation>
+    </message>
+    <message>
+        <source>How far the moved part steps from the fixed one, measured as Measured says</source>
+        <translation>Kui kaugele liigutatud osa fikseeritud osast astub, mõõdetuna välja Mõõdetud järgi</translation>
+    </message>
+    <message>
+        <source>Outside: outer side to outer side; Inside: the clear step; Overall: both thicknesses too</source>
+        <translation>Väljaspool: välisküljest välisküljeni; Seespool: astme vaba kõrgus; Kogukõrgus: ka mõlemad paksused</translation>
+    </message>
+    <message>
+        <source>Both bends&apos; angle, up to 90°, a square step</source>
+        <translation>Mõlema painutuse nurk, kuni 90°, mis annab täisnurkse astme</translation>
+    </message>
+    <message>
+        <source>Keep Length</source>
+        <translation>Säilita pikkus</translation>
+    </message>
+    <message>
+        <source>On: the sheet gets material for the step and keeps its length; off: it gets shorter</source>
+        <translation>Sees: leht saab astme jaoks materjali juurde ja säilitab pikkuse; väljas: leht jääb lühemaks</translation>
+    </message>
+    <message>
+        <source>Bend Position</source>
+        <translation>Painutuse asend</translation>
+    </message>
+    <message>
+        <source>Where the first bend lies against the line; At Edge: the bend starts at the line</source>
+        <translation>Kus esimene painutus joone suhtes asub; Serval: painutus algab joonest</translation>
     </message>
     <message>
         <source>Contour Roll</source>
@@ -30645,10 +33157,6 @@ m/min</translation>
     <message>
         <source>Section K-Factor</source>
         <translation>Ristlõike K-faktor</translation>
-    </message>
-    <message>
-        <source>Where the roll&apos;s neutral line lies across the section, from the inside (0 to 1)</source>
-        <translation>Kus valtsi neutraalkiht asub ristlõikes, seestpoolt arvates (0 kuni 1)</translation>
     </message>
     <message>
         <source>Developed Length</source>
@@ -30729,10 +33237,6 @@ m/min</translation>
     <message>
         <source>Places louvers, dimples, knockouts and other forms at sketch points on a face</source>
         <translation>Paigutab tahu eskiisipunktidesse tuulutusavad, süvendid, väljalöögid ja muud vormid</translation>
-    </message>
-    <message>
-        <source>Sketch points on a flat face, circles and arcs (their centers), or vertices on it</source>
-        <translation>Sketch punktid tasasel pinnal, ringid ja kaardid (nende keskused) või selle tippkohad</translation>
     </message>
     <message>
         <source>The form placed at every point</source>
@@ -30827,10 +33331,6 @@ m/min</translation>
         <translation>Vorm tõuseb välja eskiisi tahust või teisest küljest</translation>
     </message>
     <message>
-        <source>The form&apos;s length turned from the sketch&apos;s x axis (or the face&apos;s)</source>
-        <translation>Kuju pikkus, mis on pööratud eskiisi x-teljest (või tahust)</translation>
-    </message>
-    <message>
         <source>Off: the dimple&apos;s bends have the rules&apos; bend radius</source>
         <translation>Välja lülitatud: süvendi painutused on reeglite painderaadius</translation>
     </message>
@@ -30855,6 +33355,34 @@ m/min</translation>
         <translation>Lisage komponent, mille esimene keha on vorm.</translation>
     </message>
     <message>
+        <source>A line of the section</source>
+        <translation>Ristlõike joon</translation>
+    </message>
+    <message>
+        <source>What this line&apos;s length is, in place of the section&apos;s Measured</source>
+        <translation>Mida selle joone pikkus tähendab, ristlõike välja Mõõdetud asemel</translation>
+    </message>
+    <message>
+        <source>Add Line</source>
+        <translation>Lisa joon</translation>
+    </message>
+    <message>
+        <source>Line %1</source>
+        <translation>Joon %1</translation>
+    </message>
+    <message>
+        <source>Lines of the section measured otherwise than Measured says</source>
+        <translation>Ristlõike jooned, mida mõõdetakse teisiti, kui ütleb Mõõdetud</translation>
+    </message>
+    <message>
+        <source>Pick a line that is in the Section.</source>
+        <translation>Vali joon, mis kuulub ristlõikesse.</translation>
+    </message>
+    <message>
+        <source>This line is in the Lines list already.</source>
+        <translation>See joon on juba loendis Jooned.</translation>
+    </message>
+    <message>
         <source>Contour Flange</source>
         <translation>Kontuuräärik</translation>
     </message>
@@ -30869,6 +33397,14 @@ m/min</translation>
     <message>
         <source>Straight edges of a sheet; the section starts on the first, at right angles to it</source>
         <translation>Sirged servad lehel; lõik algab esimesest, mis on selle suhtes täisnurga all</translation>
+    </message>
+    <message>
+        <source>What a line&apos;s length is: between virtual sharps, or its finished straight</source>
+        <translation>Mida joone pikkus tähendab: virtuaalsete nurkade vahet või valmis sirget osa</translation>
+    </message>
+    <message>
+        <source>Where the first bend lies on the edge; Section Start: its virtual sharp there</source>
+        <translation>Kus esimene painde asub serva suhtes; Ristlõike algus: seal on selle virtuaalne nurk</translation>
     </message>
     <message>
         <source>How much of the edge the section runs along</source>
@@ -31199,10 +33735,6 @@ m/min</translation>
         <translation>Piki-K-faktor</translation>
     </message>
     <message>
-        <source>Where the neutral line of the bends along the flange lies, from the inside (0 to 1)</source>
-        <translation>Kus asub piki äärikut kulgevate painete neutraalkiht, seestpoolt arvates (0 kuni 1)</translation>
-    </message>
-    <message>
         <source>Own Transverse Radius</source>
         <translation>Oma põikraadius</translation>
     </message>
@@ -31229,10 +33761,6 @@ m/min</translation>
     <message>
         <source>Transverse K-Factor</source>
         <translation>Põiki-K-faktor</translation>
-    </message>
-    <message>
-        <source>Where the neutral line lies where the path turns, from the inside (0 to 1)</source>
-        <translation>Kus asub neutraalkiht raja pööretes, seestpoolt arvates (0 kuni 1)</translation>
     </message>
     <message>
         <source>Select edges of one sheet for one swept flange.</source>
@@ -31299,8 +33827,8 @@ m/min</translation>
         <translation>Paarimisplaat</translation>
     </message>
     <message>
-        <source>The plate that gets the screw&apos;s hole (optional)</source>
-        <translation>Plaat, mis saab kruvi auk (valikuline)</translation>
+        <source>Optional: the plate that gets the screw&apos;s hole</source>
+        <translation>Valikuline: plaat, mis saab kruviaugu</translation>
     </message>
     <message>
         <source>Screw Diameter</source>
@@ -31683,6 +34211,10 @@ m/min</translation>
         <translation>Eskiisi enda koordinaatsüsteemi tasand, mille suhtes koopiad peegeldatakse</translation>
     </message>
     <message>
+        <source>Copies on both sides of the original, an odd quantity</source>
+        <translation>Koopiad originaali mõlemal küljel, paaritu arv</translation>
+    </message>
+    <message>
         <source>Copies of 3D sketch geometry along up to three directions</source>
         <translation>3D-eskiisi geomeetria koopiad kuni kolmes suunas</translation>
     </message>
@@ -31741,10 +34273,6 @@ m/min</translation>
     <message>
         <source>Symmetric %1</source>
         <translation>Sümmeetriline %1</translation>
-    </message>
-    <message>
-        <source>Copies on both sides of the original (an odd quantity)</source>
-        <translation>Koopiad originaali mõlemal küljel (paaritu kogus)</translation>
     </message>
     <message>
         <source>Copies the other way along the direction</source>
@@ -31843,16 +34371,8 @@ m/min</translation>
         <translation>Sümmeetriline suund vajab paaritut kogust.</translation>
     </message>
     <message>
-        <source>Copies around a center point (the origin when none is picked)</source>
-        <translation>Kopeerib keskpunkti ümber (alguspunkti ümber, kui midagi pole valitud)</translation>
-    </message>
-    <message>
         <source>Center Point</source>
         <translation>Keskpunkt</translation>
-    </message>
-    <message>
-        <source>One Direction: copies along the direction; Symmetric: on both sides (an odd quantity)</source>
-        <translation>Üks suund: koopiad mööda suunda; Sümmeetriline: mõlemal küljel (paaritu kogus)</translation>
     </message>
     <message>
         <source>Spacing: copy to copy; Extent: first copy to last; Fit to Extent: as many copies as the extent holds</source>
@@ -31911,10 +34431,6 @@ m/min</translation>
         <translation>Juhtkõveraga mustril on üks rida: seadke väärtuseks Kogus 2 1.</translation>
     </message>
     <message>
-        <source>Copies in rows and columns along a line (the sketch x axis when none is picked)</source>
-        <translation>Koopiad ridades ja veergudes mööda joont (eskiisi x-telg, kui ükski pole valitud)</translation>
-    </message>
-    <message>
         <source>A line, or the sketch&apos;s x or y axis; the x axis when none is picked</source>
         <translation>Joon või eskiisi x- või y-telg; x-telg, kui ühtegi ei ole valitud</translation>
     </message>
@@ -31925,10 +34441,6 @@ m/min</translation>
     <message>
         <source>A line or a sketch axis; at right angles to Direction when none is picked</source>
         <translation>Joon või eskiisi telg; täisnurga all suunale, kui pole valitud ühtegi suunda</translation>
-    </message>
-    <message>
-        <source>Copies along the second direction; Symmetric: on both sides (an odd quantity)</source>
-        <translation>Koopiad teises suunas; Sümmeetriline: mõlemal küljel (paaritu kogus)</translation>
     </message>
     <message>
         <source>Distance Type 2</source>
@@ -31973,14 +34485,6 @@ m/min</translation>
     <message>
         <source>The type of the next picks and of a new face sketch&apos;s outline; Construction bounds no profile</source>
         <translation>Järgmiste valikute ja uue tahuvisandi kontuuri tüüp; Abigeomeetria ei piira ühtegi profiili</translation>
-    </message>
-    <message>
-        <source>Project: the next picks are construction geometry (X).</source>
-        <translation>Projitseeri: järgmised valikud on abigeomeetria (X).</translation>
-    </message>
-    <message>
-        <source>Project: the next picks are normal geometry (X).</source>
-        <translation>Projitseeri: järgmised valikud on tavaline geomeetria (X).</translation>
     </message>
     <message>
         <source>Project with Options…</source>
@@ -32259,6 +34763,59 @@ m/min</translation>
         <translation>Liigutab või kopeerib eskiisi geomeetria ja tekstid; liikumine säilitab oma piirangud</translation>
     </message>
     <message>
+        <source>The text; Enter starts a new line, %1 is OK</source>
+        <extracomment>%1 a shortcut: &quot;Ctrl+Enter is OK&quot;.</extracomment>
+        <translation>Tekst; Enter alustab uut rida, %1 on OK</translation>
+    </message>
+    <message>
+        <source>Lines end to end, with tangent or normal arcs between them</source>
+        <translation>Jooned otsast otsani, nende vahel puutuja- või normaalisuunalised kaared</translation>
+    </message>
+    <message>
+        <source>A conic curve from its start, its end and its shoulder, shaped by Rho</source>
+        <translation>Koonuslõige alguse, lõpu ja õla järgi; kuju annab Rho</translation>
+    </message>
+    <message>
+        <source>A smooth curve through points, open or closed</source>
+        <translation>Sujuv kõver läbi punktide, avatud või suletud</translation>
+    </message>
+    <message>
+        <source>Adds a text at a point or in a frame, with its font, size and other settings</source>
+        <translation>Lisab teksti punkti või raami, koos fondi, suuruse ja muude sätetega</translation>
+    </message>
+    <message>
+        <source>Extends or shortens two lines or arcs to one corner where they meet</source>
+        <translation>Pikendab või lühendab kahte joont või kaart ühe nurgani, kus need kohtuvad</translation>
+    </message>
+    <message>
+        <source>Splits a curve at the crossings and points around the click, keeping every piece</source>
+        <translation>Jaotab kõvera klõpsu ümber olevates lõikumistes ja punktides, säilitades kõik tükid</translation>
+    </message>
+    <message>
+        <source>Turns the selected curves or new geometry into construction geometry and back</source>
+        <translation>Muudab valitud kõverad või uue geomeetria abigeomeetriaks ja tagasi</translation>
+    </message>
+    <message>
+        <source>Makes the selected geometry a named block of the design and its first instance</source>
+        <translation>Teeb valitud geomeetriast mudeli nimelise ploki ja selle esimese eksemplari</translation>
+    </message>
+    <message>
+        <source>Places an instance of a block of the design, which follows the block&apos;s edits</source>
+        <translation>Paigutab mudeli ploki eksemplari, mis järgib ploki muudatusi</translation>
+    </message>
+    <message>
+        <source>Turns the selected block instance into plain geometry, keeping its constraints</source>
+        <translation>Muudab valitud ploki eksemplari tavaliseks geomeetriaks, säilitades selle piirangud</translation>
+    </message>
+    <message>
+        <source>Opens the selected instance&apos;s block for editing, which updates every instance</source>
+        <translation>Avab valitud eksemplari ploki muutmiseks, mis uuendab kõiki eksemplare</translation>
+    </message>
+    <message>
+        <source>Turns the selected text or QR code into plain lines and splines</source>
+        <translation>Muudab valitud teksti või QR-koodi tavalisteks joonteks ja splainideks</translation>
+    </message>
+    <message>
         <source>Where the objects move from: a point, an end, a middle or a center the pointer snaps to</source>
         <translation>Kus objektid liiguvad: punkt, lõpp, keskel või keskmes, kuhu kursor kinnitub</translation>
     </message>
@@ -32399,8 +34956,8 @@ m/min</translation>
         <translation>Fail…</translation>
     </message>
     <message>
-        <source>Chooses a font file (.ttf, .otf, .woff, .woff2); its outlines are kept in the design</source>
-        <translation>Valib fondifaili (.ttf, .otf, .woff, .woff2). Selle kontuurid säilitatakse mudelis</translation>
+        <source>Chooses a .ttf, .otf, .woff or .woff2 font file; its outlines are kept in the design</source>
+        <translation>Valib fondifaili .ttf, .otf, .woff või .woff2; selle kontuurid jäävad mudelisse</translation>
     </message>
     <message>
         <source>Font File</source>
@@ -32651,8 +35208,20 @@ m/min</translation>
         <translation>Tekst</translation>
     </message>
     <message>
-        <source>The text; Enter starts a new line, Ctrl+Enter is OK</source>
-        <translation>Tekst; Enter alustab uut rida, Ctrl + Enter on OK</translation>
+        <source>Copies around a center point, or the origin when none is picked</source>
+        <translation>Koopiad ümber keskpunkti või lähtepunkti, kui keskpunkti pole valitud</translation>
+    </message>
+    <message>
+        <source>One Direction: copies along the direction; Symmetric: on both sides, an odd quantity</source>
+        <translation>Üks suund: koopiad piki suunda; Sümmeetriline: mõlemal küljel, paaritu arv</translation>
+    </message>
+    <message>
+        <source>Copies in rows and columns along a line, or else along the sketch x axis</source>
+        <translation>Koopiad ridade ja veergudena piki joont, muidu piki eskiisi X-telge</translation>
+    </message>
+    <message>
+        <source>Copies along the second direction; Symmetric: on both sides, an odd quantity</source>
+        <translation>Koopiad piki teist suunda; Sümmeetriline: mõlemal küljel, paaritu arv</translation>
     </message>
     <message>
         <source>Text Parameter</source>
@@ -32661,6 +35230,10 @@ m/min</translation>
     <message>
         <source>A text parameter or text expression, such as &apos;Box &apos; &amp; Width, for the text; empty for the text above</source>
         <translation>Teksti parameeter või tekstiavaldis, näiteks &apos;Box &apos; &amp; Width, teksti jaoks; tühi ülaltoodud teksti jaoks</translation>
+    </message>
+    <message>
+        <source>The text&apos;s turn from the sketch&apos;s x axis, about its anchor; a text in a frame turns with its frame</source>
+        <translation>Teksti pööre eskiisi x-telje suhtes ümber selle ankru; raamis olev tekst pöördub koos raamiga</translation>
     </message>
     <message>
         <source>Bold</source>
@@ -32717,6 +35290,18 @@ m/min</translation>
     <message>
         <source>The text is empty.</source>
         <translation>Tekst on tühi.</translation>
+    </message>
+    <message>
+        <source>The settings of the text that the Text tool places</source>
+        <translation>Tööriista Tekst paigutatava teksti sätted</translation>
+    </message>
+    <message>
+        <source>The text has no place.</source>
+        <translation>Tekstil pole asukohta.</translation>
+    </message>
+    <message>
+        <source>Type the text.</source>
+        <translation>Sisesta tekst.</translation>
     </message>
     <message>
         <source>%1 (Auto)</source>
@@ -32947,10 +35532,6 @@ m/min</translation>
         <translation>Kui kõrged tähed on</translation>
     </message>
     <message>
-        <source>How far the text turns about its anchor from the sketch&apos;s x axis</source>
-        <translation>Kui palju tekst ümber oma ankru eskiisi x-teljest pöördub</translation>
-    </message>
-    <message>
         <source>How the lines line up at the anchor or in the frame; on a path, placed from the curve&apos;s start</source>
         <translation>Kuidas read ankrus või raamis joonduvad; rajal paigutatud kõvera algusest</translation>
     </message>
@@ -33069,9 +35650,96 @@ m/min</translation>
         <source>Points: %1 before, %2 after</source>
         <translation>Punkte: %1 enne, %2 pärast</translation>
     </message>
+    <message numerus="yes">
+        <source>Nothing to rebuild: %n face(s) picked, none of them a B-spline face with control points.</source>
+        <translation>
+            <numerusform>Pole midagi uuesti luua: valitud on %n tahk, mis ei ole juhtpunktidega B-splaini tahk.</numerusform>
+            <numerusform>Pole midagi uuesti luua: valitud on %n tahku, millest ükski ei ole juhtpunktidega B-splaini tahk.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Control points: %1 × %2 before, %3 × %4 after</source>
+        <translation>Juhtpunkte: enne %1 × %2, pärast %3 × %4</translation>
+    </message>
+    <message numerus="yes">
+        <source>Control points of %n face(s): %1 before, %2 after</source>
+        <translation>
+            <numerusform>%n tahu juhtpunkte: enne %1, pärast %2</numerusform>
+            <numerusform>%n tahu juhtpunkte: enne %1, pärast %2</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Deviation %1 of tolerance %2</source>
         <translation>Kõrvalekalle %1, tolerants %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>Nothing to reduce on %n face(s): no face has fewer control points.</source>
+        <translation>
+            <numerusform>%n tahul pole midagi vähendada: juhtpunkte ei jääks vähemaks.</numerusform>
+            <numerusform>%n tahul pole midagi vähendada: ühelgi tahul ei jääks juhtpunkte vähemaks.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Kept as before: %n face(s) that fewer control points do not fit within the tolerance.</source>
+        <translation>
+            <numerusform>Jäeti endiseks: %n tahk, millega vähem juhtpunkte tolerantsi piires ei sobi.</numerusform>
+            <numerusform>Jäeti endiseks: %n tahku, millega vähem juhtpunkte tolerantsi piires ei sobi.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Kept as before: %n face(s) that are not B-spline faces.</source>
+        <translation>
+            <numerusform>Jäeti endiseks: %n tahk, mis ei ole B-splaini tahk.</numerusform>
+            <numerusform>Jäeti endiseks: %n tahku, mis ei ole B-splaini tahud.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Rebuild Surface</source>
+        <translation>Loo pind uuesti</translation>
+    </message>
+    <message>
+        <source>Fits B-spline faces again with fewer control points within a tolerance</source>
+        <translation>Sobitab B-splaini tahud tolerantsi piires uuesti, vähemate juhtpunktidega</translation>
+    </message>
+    <message>
+        <source>The farthest a rebuilt face may lie from the original</source>
+        <translation>Kui kaugel võib uuesti loodud tahk algsest kõige rohkem olla</translation>
+    </message>
+    <message>
+        <source>Automatic: the fewest control points within the tolerance; Degree and Spans: as chosen</source>
+        <translation>Automaatne: vähim juhtpunktide arv tolerantsi piires; Aste ja lõigud: nagu valitud</translation>
+    </message>
+    <message>
+        <source>The degree in both directions, from 2 to 7</source>
+        <translation>Aste mõlemas suunas, 2 kuni 7</translation>
+    </message>
+    <message>
+        <source>Spans U</source>
+        <translation>Lõigud U</translation>
+    </message>
+    <message>
+        <source>The number of spans in the face&apos;s U direction, from 1 to 200</source>
+        <translation>Lõikude arv tahu U-suunas, 1 kuni 200</translation>
+    </message>
+    <message>
+        <source>Spans V</source>
+        <translation>Lõigud V</translation>
+    </message>
+    <message>
+        <source>The number of spans in the face&apos;s V direction, from 1 to 200</source>
+        <translation>Lõikude arv tahu V-suunas, 1 kuni 200</translation>
+    </message>
+    <message>
+        <source>What the face keeps at its edges, so that it meets the faces beside it as before</source>
+        <translation>Mida tahk oma servadel säilitab, et kohtuda kõrvalolevate tahkudega nagu enne</translation>
+    </message>
+    <message>
+        <source>The degree is a whole number from 2 to 7.</source>
+        <translation>Aste on täisarv vahemikus 2 kuni 7.</translation>
+    </message>
+    <message>
+        <source>The spans are a whole number from 1 to 200.</source>
+        <translation>Lõikude arv on täisarv vahemikus 1 kuni 200.</translation>
     </message>
     <message>
         <source>Nothing to remove: the spline has the fewest points it can have.</source>
@@ -33451,10 +36119,6 @@ m/min</translation>
         <translation>Korista: %1</translation>
     </message>
     <message>
-        <source>Lines end to end; drag from an end for an arc, tangent along the curve or normal across it</source>
-        <translation>Jooned otsast otsani; lohista otsast kaare jaoks, puutujana mööda kõverat või normaalina risti sellega</translation>
-    </message>
-    <message>
         <source>Midpoint Line</source>
         <translation>Keskjoon</translation>
     </message>
@@ -33591,10 +36255,6 @@ m/min</translation>
         <translation>Koonuskõver</translation>
     </message>
     <message>
-        <source>A conic: its start, its end and the shoulder where its end tangents meet, shaped by Rho</source>
-        <translation>Koonuslõige: algus, lõpp ja õlg, kus otste puutujad lõikuvad; kuju annab Rho</translation>
-    </message>
-    <message>
         <source>Circumscribed Polygon</source>
         <translation>Ümberjoonestatud hulknurk</translation>
     </message>
@@ -33663,20 +36323,12 @@ m/min</translation>
         <translation>Sobituspunktidega splain</translation>
     </message>
     <message>
-        <source>A smooth curve through points; Enter or a double-click ends it, a click on its first point closes it</source>
-        <translation>Sujuv kõver läbi punktide; Enter või topeltklõps lõpetab selle, klõps esimesel punktil sulgeb selle</translation>
-    </message>
-    <message>
         <source>Control Point Spline</source>
         <translation>Juhtpunktidega splain</translation>
     </message>
     <message>
         <source>A smooth curve shaped by control points; Enter or a double-click ends it</source>
         <translation>Juhtpunktidega määratud sujuv kõver; Enter või topeltklõps lõpetab selle</translation>
-    </message>
-    <message>
-        <source>Text: click where it starts, type it and its height</source>
-        <translation>Tekst: klõpsake, kus see algab, sisestage see ja selle kõrgus</translation>
     </message>
     <message>
         <source>Sketch Dimension</source>
@@ -33703,16 +36355,8 @@ m/min</translation>
         <translation>Laienda kokku</translation>
     </message>
     <message>
-        <source>Extends or shortens two lines or arcs to the point where they meet, ending in one corner</source>
-        <translation>Pikendab või lühendab kahte joont või kaart nende lõikumispunktini, moodustades ühe nurga</translation>
-    </message>
-    <message>
         <source>Break</source>
         <translation>Katkesta</translation>
-    </message>
-    <message>
-        <source>Splits a curve where the curves around the click cross it or points lie on it, keeping every piece</source>
-        <translation>Jaotab kõvera kohtades, kus klõpsu ümbruse kõverad seda lõikavad või punktid sellel asuvad, säilitades kõik tükid</translation>
     </message>
     <message>
         <source>Split at Point</source>
@@ -33721,10 +36365,6 @@ m/min</translation>
     <message>
         <source>Splits a curve at a point, keeping both pieces</source>
         <translation>Jaotab kõvera punktis, säilitades mõlemad tükid</translation>
-    </message>
-    <message>
-        <source>Turns the selected curves into construction geometry and back; with nothing selected, new geometry is construction geometry</source>
-        <translation>Muudab valitud kõverad abigeomeetriaks ja tagasi; kui midagi pole valitud, on uus geomeetria abigeomeetria</translation>
     </message>
     <message>
         <source>Centerline</source>
@@ -33767,32 +36407,16 @@ m/min</translation>
         <translation>Loo plokk</translation>
     </message>
     <message>
-        <source>Saves the selected geometry as a named block of the design; the selection becomes an instance of it</source>
-        <translation>Salvestab valitud geomeetria mudeli nimelise plokina; valik muutub selle eksemplariks</translation>
-    </message>
-    <message>
         <source>Insert Block</source>
         <translation>Lisa plokk</translation>
-    </message>
-    <message>
-        <source>Places an instance of one of the design&apos;s blocks, which follows every edit of the block</source>
-        <translation>Paigutab mudeli ühe ploki eksemplari, mis järgib ploki iga muudatust</translation>
     </message>
     <message>
         <source>Explode Block</source>
         <translation>Lahuta plokk</translation>
     </message>
     <message>
-        <source>Turns the selected block instance into plain sketch geometry with its block&apos;s constraints</source>
-        <translation>Muudab valitud ploki eksemplari lihtsaks eskiisi geomeetriaks koos selle ploki piirangutega</translation>
-    </message>
-    <message>
         <source>Edit Block</source>
         <translation>Muuda plokki</translation>
-    </message>
-    <message>
-        <source>Opens the selected instance&apos;s block here to change it; Finish Block updates every instance</source>
-        <translation>Avab valitud eksemplari ploki siin muutmiseks; „Lõpeta plokk“ uuendab kõiki eksemplare</translation>
     </message>
     <message>
         <source>Finish Block</source>
@@ -33813,10 +36437,6 @@ m/min</translation>
     <message>
         <source>Explode Text</source>
         <translation>Lahuta tekst</translation>
-    </message>
-    <message>
-        <source>Turns the selected text or QR code into plain lines and splines, which Trim and the other sketch tools take</source>
-        <translation>Muudab valitud teksti või QR-koodi lihtsateks joonteks ja splainideks, mida „Kärbi“ ja teised eskiisitööriistad töötlevad</translation>
     </message>
     <message>
         <source>A line horizontal or vertical, or two points level or plumb</source>
@@ -34237,10 +36857,6 @@ m/min</translation>
         <translation>Profiilide piirid ja eskiisi kõverad, avatud või suletud; üksikud kõverad võivad olla mitmest eskiisist</translation>
     </message>
     <message>
-        <source>Profiles (their boundaries) and sketch curves, open or closed, of one sketch</source>
-        <translation>Ühe joonise profiilid (nende piirid) ja eskiisi kõverad, avatud või suletud</translation>
-    </message>
-    <message>
         <source>Profiles holds profiles or sketch curves, which body edges do not join: clear Profiles first.</source>
         <translation>Profiilid sisaldab profiile või visandikõveraid, millega keha servad ei ühine: tühjendage esmalt Profiilid.</translation>
     </message>
@@ -34345,6 +36961,14 @@ m/min</translation>
         <translation>Risti pöörab profiili rajaga; Paralleelne hoiab selle suuna</translation>
     </message>
     <message>
+        <source>Select the guide rail.</source>
+        <translation>Valige juhtrööbas.</translation>
+    </message>
+    <message>
+        <source>Select the guide surface.</source>
+        <translation>Valige juhtpind.</translation>
+    </message>
+    <message>
         <source>Surface Loft</source>
         <translation>Pind ristlõigetest</translation>
     </message>
@@ -34355,10 +36979,6 @@ m/min</translation>
     <message>
         <source>Join the sections&apos; other ends, to untwist the loft</source>
         <translation>Ühendage ristlõigete teised otsad, et ristlõigetest loodud keha lahti keerata</translation>
-    </message>
-    <message>
-        <source>None, Rails the sections follow, or a Centerline the loft runs along (profiles and faces)</source>
-        <translation>Puudub, juhtkõverad, mida ristlõiked järgivad, või keskjoon, mida mööda loft kulgeb (profiilid ja tahud)</translation>
     </message>
     <message>
         <source>Rails</source>
@@ -34701,6 +37321,14 @@ m/min</translation>
         <translation>Ühe keha tahud või üks keha kõigi oma tahkude jaoks</translation>
     </message>
     <message>
+        <source>How the surface meets the face along this curve; G1 and G2 both leave a plane at right angles</source>
+        <translation>Kuidas pind kohtub tahuga piki seda kõverat; nii G1 kui ka G2 lähtuvad tasandist täisnurga all</translation>
+    </message>
+    <message>
+        <source>Outer curves that meet a face smoothly or a plane at right angles</source>
+        <translation>Välimised kõverad, mis kohtuvad tahuga sujuvalt või tasandiga täisnurga all</translation>
+    </message>
+    <message>
         <source>Flatten</source>
         <translation>Laota lahti</translation>
     </message>
@@ -34909,6 +37537,10 @@ m/min</translation>
         <translation>Profiilide piirjooned, ühe või mitme eskiisi kõverad või kõvera toimingu kõver</translation>
     </message>
     <message>
+        <source>Profiles&apos; boundaries and sketch curves, open or closed, of one sketch</source>
+        <translation>Ühe eskiisi profiilide piirid ja kõverad, avatud või suletud</translation>
+    </message>
+    <message>
         <source>This feature makes no curve: pick sketch curves, profiles or a curve feature&apos;s curve.</source>
         <translation>See toiming ei loo kõverat: vali eskiisikõverad, profiilid või kõvera toimingu kõver.</translation>
     </message>
@@ -34945,6 +37577,10 @@ m/min</translation>
         <translation>Ristlõiked järjekorras: eskiisikõverad, kõvera toimingud, servaahelad, profiilid, tahud; punktid alguses või lõpus</translation>
     </message>
     <message>
+        <source>None, Rails the sections follow, or a Centerline a loft of profiles and faces runs along</source>
+        <translation>Puudub, Juhtkõverad, mida ristlõiked järgivad, või Keskjoon, mida mööda profiilide ja tahkude üleminek kulgeb</translation>
+    </message>
+    <message>
         <source>Select sketch curves and edges as sections, or profiles and faces; not both kinds. A point can be first or last with either.</source>
         <translation>Vali eskiisi kõverad ja servad lõigetena või profiilid ja tahud; mitte mõlemat liiki korraga. Punkt võib olla mõlemal juhul esimene või viimane.</translation>
     </message>
@@ -34961,12 +37597,24 @@ m/min</translation>
         <translation>Laiendab tahku, eskiisikõveraid või pinnal olevat kõverat nii, et need lõikavad pinna läbi</translation>
     </message>
     <message>
+        <source>The plane or planar face the curve lies in: the surface leaves it at right angles</source>
+        <translation>Tasand või tasane tahk, millel kõver asub: pind lähtub sellest täisnurga all</translation>
+    </message>
+    <message>
         <source>Pick a curve of Curves One Way or Crossing Curves in each Own Continuity row.</source>
         <translation>Valige igas reas Oma pidevus kõver rühmast Kõverad ühes suunas või Kõverate ületamine.</translation>
     </message>
     <message>
         <source>Give each curve its own continuity in one row only.</source>
         <translation>Andke igale kõverale oma pidevus ainult ühes reas.</translation>
+    </message>
+    <message>
+        <source>Pick a sketch curve or a curve feature to leave a plane at right angles. An edge meets the face beside it.</source>
+        <translation>Vali eskiisikõver või kõvera toiming, mis lähtub tasandist täisnurga all. Serv kohtub kõrvaloleva tahuga.</translation>
+    </message>
+    <message>
+        <source>Pick the plane that the surface leaves at right angles.</source>
+        <translation>Vali tasand, millest pind lähtub täisnurga all.</translation>
     </message>
     <message>
         <source>Pick a face beside the edge, of the edge&apos;s body.</source>
@@ -34977,12 +37625,36 @@ m/min</translation>
         <translation>Valige tahk, millega kõver kohtub.</translation>
     </message>
     <message>
+        <source>Pick one of the Boundary Curves in each Normal to Plane row.</source>
+        <translation>Vali igas reas Tasandiga risti üks Piirikõveratest.</translation>
+    </message>
+    <message>
+        <source>Give the curves of each sketch their plane in one row only.</source>
+        <translation>Anna iga eskiisi kõveratele nende tasand ainult ühes reas.</translation>
+    </message>
+    <message>
         <source>Fill a Loop: a face inside a closed loop. Network: through curves and curves crossing them</source>
         <translation>Täida suletud kontuur: tahk suletud kontuuri sees. Võrk: läbi kõverate ja neid ristuvate kõverate</translation>
     </message>
     <message>
         <source>Sketch curves round the loop, 3D sketches too, or whole curve features such as blend curves</source>
         <translation>Eskiisikõverad suletud kontuuri ümber, ka 3D-eskiisid, või tervikuna kõveratoimingud, näiteks ühendamise kõverad</translation>
+    </message>
+    <message>
+        <source>Normal to Plane</source>
+        <translation>Tasandiga risti</translation>
+    </message>
+    <message>
+        <source>One of the Boundary Curves: the row is for all curves of its sketch in the loop</source>
+        <translation>Üks Piirikõveratest: rida kehtib kõigi selle eskiisi kõverate kohta silmuses</translation>
+    </message>
+    <message>
+        <source>In a loop both leave the plane at right angles, which mirrors the curvature too</source>
+        <translation>Silmuses lähtuvad mõlemad tasandist täisnurga all, mis peegeldab ka kõveruse</translation>
+    </message>
+    <message>
+        <source>Curves in a mirror plane: the surface leaves it squarely and joins its image smoothly</source>
+        <translation>Peegeldustasandil olevad kõverad: pind lähtub sellest risti ja ühineb oma peegelpildiga sujuvalt</translation>
     </message>
     <message>
         <source>Sketch curves or curve features inside the loop that the surface runs through, not bounding it</source>
@@ -35033,12 +37705,16 @@ m/min</translation>
         <translation>Esimene või viimane kõver rühmast Kõverad ühes suunas või Kõverate ületamine</translation>
     </message>
     <message>
-        <source>The face the curve meets: beside an edge, or along a sketch curve or curve feature</source>
-        <translation>Tahk, millega kõver kohtub: serva kõrval või piki eskiisikõverat või kõveratoimingut</translation>
+        <source>Meets</source>
+        <translation>Kohtub</translation>
     </message>
     <message>
-        <source>How the surface meets the face along this curve</source>
-        <translation>Kuidas pind kohtub tahuga piki seda kõverat</translation>
+        <source>Along Face: smoothly on from a face. Normal to Plane: at right angles to a mirror plane</source>
+        <translation>Piki tahku: jätkub tahust sujuvalt. Tasandiga risti: peegeldustasandiga täisnurga all</translation>
+    </message>
+    <message>
+        <source>The face the curve meets: beside an edge, or along a sketch curve or curve feature</source>
+        <translation>Tahk, millega kõver kohtub: serva kõrval või piki eskiisikõverat või kõveratoimingut</translation>
     </message>
     <message>
         <source>Add Curve</source>
@@ -35047,10 +37723,6 @@ m/min</translation>
     <message>
         <source>Curve %1</source>
         <translation>Kõver %1</translation>
-    </message>
-    <message>
-        <source>Outer curves that meet a face tangent or with curvature</source>
-        <translation>Välised kõverad, mis kohtuvad tahuga puutujaliselt või kõverusega</translation>
     </message>
     <message>
         <source>Select two curves or more one way.</source>
@@ -35221,10 +37893,6 @@ m/min</translation>
         <translation>Väändenurk</translation>
     </message>
     <message>
-        <source>The profile&apos;s size at the end of the sweep, reached evenly along the path (0.01 to 100)</source>
-        <translation>Profiili suurus pühkimise lõpus, mis on saavutatud ühtlaselt mööda teed (0.01 kuni 100)</translation>
-    </message>
-    <message>
         <source>Profile Scaling</source>
         <translation>Profiili skaleerimine</translation>
     </message>
@@ -35271,10 +37939,6 @@ m/min</translation>
     <message>
         <source>Takeoff Weight</source>
         <translation>Väljumiskaal</translation>
-    </message>
-    <message>
-        <source>How far the takeoff reaches: 1 leaves at about the pace the sections are apart (0 to 10)</source>
-        <translation>Kui kaugele õhkutõus ulatub: 1 väljub umbes sama kiirusega kui sektsioonid on üksteisest kaugel (0 kuni 10)</translation>
     </message>
     <message>
         <source>A closed loft takes no start or end condition: choose Free, or clear Closed.</source>
@@ -35649,14 +38313,6 @@ m/min</translation>
         <translation>Projekteeritud kõver</translation>
     </message>
     <message>
-        <source>A 3D curve where a sketch&apos;s curves fall onto faces, projected along a direction</source>
-        <translation>3D-kõver, kus eskiisi kõverad mööda suunda projitseerituna tahkudele langevad</translation>
-    </message>
-    <message>
-        <source>Curves of one sketch or 3D sketch, joined end to end</source>
-        <translation>Ühe visandi või 3D-visandi kõverad, ühendatud otsast otsani</translation>
-    </message>
-    <message>
         <source>The faces or bodies the curves are projected onto</source>
         <translation>Tahud või kehad, millele kõverad projekteeritakse</translation>
     </message>
@@ -35677,12 +38333,40 @@ m/min</translation>
         <translation>Projekteeri suunale vastupidi</translation>
     </message>
     <message>
-        <source>Select the sketch curves to project.</source>
-        <translation>Valige projekteeritavad visandikõverad.</translation>
+        <source>Curves of one sketch or 3D sketch, joined end to end, or a curve feature&apos;s curve</source>
+        <translation>Ühe eskiisi või 3D-eskiisi kõverad, otsapidi ühendatud, või kõvera toimingu kõver</translation>
+    </message>
+    <message>
+        <source>The profile&apos;s size at the end of the sweep, from 0.01 to 100, reached evenly along the path</source>
+        <translation>Profiili suurus raja lõpus, 0,01 kuni 100, saavutatakse ühtlaselt piki rada</translation>
+    </message>
+    <message>
+        <source>How far the takeoff reaches, from 0 to 10; 1 leaves at about the pace the sections are apart</source>
+        <translation>Kui kaugele väljumine ulatub, 0 kuni 10; 1 väljub umbes ristlõigete vahekauguse ulatuses</translation>
+    </message>
+    <message>
+        <source>A 3D curve where curves fall onto faces, along a direction or normal to them</source>
+        <translation>3D-kõver seal, kus kõverad langevad tahkudele, mööda suunda või tahkudega risti</translation>
+    </message>
+    <message>
+        <source>This feature makes no curve: pick sketch curves or a curve feature&apos;s curve.</source>
+        <translation>See toiming ei loo kõverat: vali eskiisikõverad või kõvera toimingu kõver.</translation>
+    </message>
+    <message>
+        <source>Move the curves along one direction, or each point to the nearest point of the faces</source>
+        <translation>Vii kõverad ühes suunas või iga punkt tahkude lähimasse punkti</translation>
+    </message>
+    <message>
+        <source>Select the curves to project.</source>
+        <translation>Vali projitseeritavad kõverad.</translation>
     </message>
     <message>
         <source>Select the faces or bodies to project onto.</source>
         <translation>Valige tahud või kehad, millele projekteerida.</translation>
+    </message>
+    <message>
+        <source>Select the direction to project the curve along.</source>
+        <translation>Vali suund, mida mööda kõver projitseerida.</translation>
     </message>
     <message>
         <source>Helix Curve</source>
@@ -36052,8 +38736,8 @@ m/min</translation>
         <translation>Üks koopia selle tabeli iga rea kohta</translation>
     </message>
     <message>
-        <source>Rows left out, by number (2, 5): click the dots in the view</source>
-        <translation>Ridade väljajätmine arvu järgi (2, 5): klõpsake vaates punkte</translation>
+        <source>Rows left out, by number, like 2, 5: click the dots in the view</source>
+        <translation>Välja jäetud read numbrite järgi, nt 2, 5: klõpsa vaates punkte</translation>
     </message>
     <message>
         <source>None (click a dot)</source>
@@ -36298,8 +38982,8 @@ m/min</translation>
         <translation>Tindi tase</translation>
     </message>
     <message>
-        <source>The brightness from 0 (black) to 1 (white) where the ink ends</source>
-        <translation>Heledus alates 0 (must) kuni 1 (valge), kus tint lõpeb</translation>
+        <source>The brightness where the ink ends, from 0 for black to 1 for white</source>
+        <translation>Heledus, mille juures tint lõpeb, 0 (must) kuni 1 (valge)</translation>
     </message>
     <message>
         <source>Straightness</source>
@@ -36498,6 +39182,10 @@ m/min</translation>
         <translation>Kui kaugele õmblus liitekoha servast detaili alla ulatub; tahkisena loodud õmblus eemaldab selle osa detailist</translation>
     </message>
     <message>
+        <source>The widest even gap between the parts that the bead is laid across; 0: only where they touch</source>
+        <translation>Laiem ühtlane vahe detailide vahel, millest õmblus üle pannakse; 0: ainult seal, kus need puutuvad kokku</translation>
+    </message>
+    <message>
         <source>Bevel Angle Beta1</source>
         <translation>Kaldenurk Beta1</translation>
     </message>
@@ -36576,10 +39264,6 @@ m/min</translation>
     <message>
         <source>Pick the joint edges on the first part.</source>
         <translation>Korja esimese osa ühendusservad.</translation>
-    </message>
-    <message>
-        <source>Pick each part once.</source>
-        <translation>Vali iga osa üks kord.</translation>
     </message>
     <message>
         <source>How far the joint goes into the other part</source>
@@ -36859,12 +39543,32 @@ m/min</translation>
         <translation>Lõikeleht</translation>
     </message>
     <message>
+        <source>Assembly Instructions</source>
+        <translation>Koostejuhend</translation>
+    </message>
+    <message>
+        <source>Views, a cut sheet at 1:1 for cutting, or a page for each step of an exploded view</source>
+        <translation>Vaated, lõikeleht mõõtkavas 1:1 lõikamiseks või lehekülg lahutusvaate iga sammu jaoks</translation>
+    </message>
+    <message>
         <source>A drawing of views, or a cut sheet of flat components at 1:1 for cutting</source>
         <translation>Vaadete joonis või lamedate komponentide lõigatud leht 1: 1 lõikamiseks</translation>
     </message>
     <message>
         <source>&amp;Kind</source>
         <translation>&amp;Laps</translation>
+    </message>
+    <message>
+        <source>The instructions go through its steps from the last to the first</source>
+        <translation>Juhend läbib selle sammud viimasest esimeseni</translation>
+    </message>
+    <message>
+        <source>&amp;Auto Explode</source>
+        <translation>&amp;Automaatne lahutamine</translation>
+    </message>
+    <message>
+        <source>Moves each component out from the assembly&apos;s center: one step for each</source>
+        <translation>Liigutab iga komponendi koostu keskmest eemale: igaühe jaoks üks samm</translation>
     </message>
     <message>
         <source>&amp;Template</source>
@@ -36903,12 +39607,44 @@ m/min</translation>
         <translation>ISO: väärtused mööda joont. ASME: horisontaalne katkestusega, tolli ilma eesmise nulliga</translation>
     </message>
     <message>
-        <source>&amp;Width</source>
-        <translation>&amp;Laius</translation>
+        <source>How many steps share a page</source>
+        <translation>Mitu sammu on ühel leheküljel</translation>
     </message>
     <message>
-        <source>&amp;Height</source>
-        <translation>&amp;Kõrgus</translation>
+        <source>&amp;Exploded view</source>
+        <translation>Lah&amp;utusvaade</translation>
+    </message>
+    <message>
+        <source>Steps per page</source>
+        <translation>Samme leheküljel</translation>
+    </message>
+    <message>
+        <source>Parts page</source>
+        <translation>Osade lehekülg</translation>
+    </message>
+    <message>
+        <source>Each different component once, with its picture, name, number and count</source>
+        <translation>Iga erinev komponent üks kord koos pildi, nime, numbri ja kogusega</translation>
+    </message>
+    <message>
+        <source>Cover</source>
+        <translation>Kaas</translation>
+    </message>
+    <message>
+        <source>A first page with the assembled design and its name</source>
+        <translation>Esimene lehekülg kokkupandud mudeli ja selle nimega</translation>
+    </message>
+    <message>
+        <source>This exploded view has no steps yet. Each step is a page of the instructions.</source>
+        <translation>Sellel lahutusvaatel pole veel samme. Iga samm on juhendi lehekülg.</translation>
+    </message>
+    <message>
+        <source>There is no exploded view yet. Each of its steps is a page of the instructions.</source>
+        <translation>Lahutusvaadet veel pole. Selle iga samm on juhendi lehekülg.</translation>
+    </message>
+    <message>
+        <source>Auto Explode made no steps. Add them with Explode… in the Assemble group.</source>
+        <translation>Automaatne lahutamine ei loonud ühtegi sammu. Lisa need käsuga Lahuta… rühmas Koosta.</translation>
     </message>
     <message>
         <source>Insert Drawing View</source>
@@ -36951,8 +39687,1262 @@ m/min</translation>
         <translation>Oma joonise</translation>
     </message>
     <message>
+        <source>A section of the wing by its name</source>
+        <translation>Tiiva sektsioon nime järgi</translation>
+    </message>
+    <message>
+        <source>Add Panel</source>
+        <translation>Lisa paneel</translation>
+    </message>
+    <message>
+        <source>The rib at the root</source>
+        <translation>Ribi juurel</translation>
+    </message>
+    <message>
+        <source>The rib at the tip</source>
+        <translation>Ribi otsal</translation>
+    </message>
+    <message>
+        <source>An extra rib</source>
+        <translation>Lisaribi</translation>
+    </message>
+    <message>
+        <source>The rib at the end of %1</source>
+        <translation>Ribi sektsiooni %1 lõpus</translation>
+    </message>
+    <message>
+        <source>The rib at place %1 inside %2</source>
+        <translation>Ribi kohal %1 sektsioonis %2</translation>
+    </message>
+    <message>
+        <source>Rib at the root</source>
+        <translation>Ribi juurel</translation>
+    </message>
+    <message>
+        <source>Rib at the tip</source>
+        <translation>Ribi otsal</translation>
+    </message>
+    <message>
+        <source>Extra rib</source>
+        <translation>Lisaribi</translation>
+    </message>
+    <message>
+        <source>End of %1</source>
+        <translation>%1 lõpp</translation>
+    </message>
+    <message>
+        <source>Place %1 in %2</source>
+        <comment>a rib&apos;s place in a panel</comment>
+        <translation>Koht %1, %2</translation>
+    </message>
+    <message>
+        <source>extra</source>
+        <translation>lisa</translation>
+    </message>
+    <message>
+        <source>root</source>
+        <translation>juur</translation>
+    </message>
+    <message>
+        <source>tip</source>
+        <translation>ots</translation>
+    </message>
+    <message>
+        <source>end of %1</source>
+        <translation>%1 lõpp</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <comment>a rib&apos;s name and where it is</comment>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>No rib yet</source>
+        <translation>Ribisid veel pole</translation>
+    </message>
+    <message>
+        <source>%1 selected, %2 in all</source>
+        <comment>a row&apos;s name and how many there are</comment>
+        <translation>%1 valitud, kokku %2</translation>
+    </message>
+    <message>
+        <source>Chord Start</source>
+        <translation>Algus kõõlul</translation>
+    </message>
+    <message>
+        <source>Where on the chord the rib starts, 0&#xa0;% the leading edge</source>
+        <translation>Kust ribi kõõlul algab; 0&#xa0;% on esiserv</translation>
+    </message>
+    <message>
+        <source>Chord End</source>
+        <translation>Lõpp kõõlul</translation>
+    </message>
+    <message>
+        <source>Where on the chord the rib ends, 100&#xa0;% the trailing edge</source>
+        <translation>Kus ribi kõõlul lõpeb; 100&#xa0;% on tagaserv</translation>
+    </message>
+    <message>
+        <source>Leading Edge Setback</source>
+        <translation>Tagasiaste esiservast</translation>
+    </message>
+    <message>
+        <source>How far behind the leading edge the rib starts</source>
+        <translation>Kui kaugel esiserva taga ribi algab</translation>
+    </message>
+    <message>
+        <source>Trailing Edge Setback</source>
+        <translation>Tagasiaste tagaservast</translation>
+    </message>
+    <message>
+        <source>How far in front of the trailing edge the rib ends</source>
+        <translation>Kui kaugel tagaserva ees ribi lõpeb</translation>
+    </message>
+    <message>
+        <source>Room all round between the rib and the inside of the skin</source>
+        <translation>Vahe kõikjal ribi ja katte sisepinna vahel</translation>
+    </message>
+    <message>
+        <source>Missing material</source>
+        <translation>Puuduv materjal</translation>
+    </message>
+    <message>
+        <source>Removed spar</source>
+        <translation>Eemaldatud lonžeron</translation>
+    </message>
+    <message>
+        <source>The section of the wing the rib is in</source>
+        <translation>Tiiva sektsioon, milles ribi asub</translation>
+    </message>
+    <message>
+        <source>Place By</source>
+        <translation>Koha alus</translation>
+    </message>
+    <message>
+        <source>How the place is given, from the inner end</source>
+        <translation>Kuidas koht antakse, sisemisest otsast alates</translation>
+    </message>
+    <message>
+        <source>Share</source>
+        <translation>Osa</translation>
+    </message>
+    <message>
+        <source>0&#xa0;% the inner end, 100&#xa0;% the outer one</source>
+        <translation>0&#xa0;% on sisemine ots, 100&#xa0;% välimine</translation>
+    </message>
+    <message>
+        <source>Along the span from the inner end</source>
+        <translation>Piki siruulatust sisemisest otsast</translation>
+    </message>
+    <message>
+        <source>Tip</source>
+        <translation>Ots</translation>
+    </message>
+    <message>
+        <source>%1, gone</source>
+        <comment>a rib&apos;s place, Place 3 in Panel 1</comment>
+        <translation>%1, puudub nüüd</translation>
+    </message>
+    <message>
+        <source>Rod</source>
+        <comment>a spar&apos;s section, short</comment>
+        <translation>Varras</translation>
+    </message>
+    <message>
+        <source>Tube</source>
+        <comment>a spar&apos;s section, short</comment>
+        <translation>Toru</translation>
+    </message>
+    <message>
+        <source>Bar</source>
+        <comment>a spar&apos;s section, short</comment>
+        <translation>Latt</translation>
+    </message>
+    <message>
+        <source>Rect. Tube</source>
+        <comment>a spar&apos;s section, short</comment>
+        <translation>Nelik.toru</translation>
+    </message>
+    <message>
+        <source>%1 per panel</source>
+        <comment>a number of ribs</comment>
+        <translation>%1 paneeli kohta</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n place(s)</source>
+        <translation>
+            <numerusform>%n koht</numerusform>
+            <numerusform>%n kohta</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Every %1</source>
+        <translation>Iga %1 järel</translation>
+    </message>
+    <message>
+        <source>Upper Allowance</source>
+        <translation>Ülemine varu</translation>
+    </message>
+    <message>
+        <source>Lower Allowance</source>
+        <translation>Alumine varu</translation>
+    </message>
+    <message>
+        <source>Cutouts</source>
+        <translation>Väljalõiked</translation>
+    </message>
+    <message>
+        <source>None yet</source>
+        <translation>Pole veel</translation>
+    </message>
+    <message>
+        <source>Spar</source>
+        <translation>Lonžeron</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <comment>a row&apos;s mark, R2, and its name</comment>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Start Panel</source>
+        <translation>Alguspaneel</translation>
+    </message>
+    <message>
+        <source>End Panel</source>
+        <translation>Lõpupaneel</translation>
+    </message>
+    <message>
+        <source>The section of the wing the spar starts in</source>
+        <translation>Tiiva sektsioon, milles lonžeron algab</translation>
+    </message>
+    <message>
+        <source>The section of the wing the spar ends in</source>
+        <translation>Tiiva sektsioon, milles lonžeron lõpeb</translation>
+    </message>
+    <message>
+        <source>Spar start and end</source>
+        <translation>Lonžeroni algus ja lõpp</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <comment>the panels a spar starts and ends in</comment>
+        <translation>%1 kuni %2</translation>
+    </message>
+    <message>
+        <source>Start By</source>
+        <translation>Alguse alus</translation>
+    </message>
+    <message>
+        <source>End By</source>
+        <translation>Lõpu alus</translation>
+    </message>
+    <message>
+        <source>How the place along the panel is given, from its inner end</source>
+        <translation>Kuidas koht piki paneeli antakse, selle sisemisest otsast alates</translation>
+    </message>
+    <message>
+        <source>Along the panel: 0&#xa0;% its inner end, 100&#xa0;% its outer one</source>
+        <translation>Piki paneeli: 0&#xa0;% on selle sisemine ots, 100&#xa0;% välimine</translation>
+    </message>
+    <message>
+        <source>Along the span from the panel&apos;s inner end</source>
+        <translation>Piki siruulatust paneeli sisemisest otsast</translation>
+    </message>
+    <message>
+        <source>Start on Chord By</source>
+        <translation>Alguse alus kõõlul</translation>
+    </message>
+    <message>
+        <source>End on Chord By</source>
+        <translation>Lõpu alus kõõlul</translation>
+    </message>
+    <message>
+        <source>How the place on the chord is given, from the leading edge</source>
+        <translation>Kuidas koht kõõlul antakse, esiservast alates</translation>
+    </message>
+    <message>
+        <source>Start on Chord</source>
+        <translation>Algus kõõlul</translation>
+    </message>
+    <message>
+        <source>End on Chord</source>
+        <translation>Lõpp kõõlul</translation>
+    </message>
+    <message>
+        <source>On the chord: 0&#xa0;% the leading edge, 100&#xa0;% the trailing edge</source>
+        <translation>Kõõlul: 0&#xa0;% on esiserv, 100&#xa0;% tagaserv</translation>
+    </message>
+    <message>
+        <source>From the leading edge along the chord</source>
+        <translation>Esiservast piki kõõlu</translation>
+    </message>
+    <message>
+        <source>The spar&apos;s name in the table and in its body&apos;s name</source>
+        <translation>Lonžeroni nimi tabelis ja selle keha nimes</translation>
+    </message>
+    <message>
+        <source>The shape the spar has across its length</source>
+        <translation>Lonžeroni ristlõike kuju</translation>
+    </message>
+    <message>
+        <source>The outside</source>
+        <translation>Välismõõt</translation>
+    </message>
+    <message>
+        <source>Along the chord, the outside</source>
+        <translation>Piki kõõlu, välismõõt</translation>
+    </message>
+    <message>
+        <source>Across the chord, the outside</source>
+        <translation>Risti kõõluga, välismõõt</translation>
+    </message>
+    <message>
+        <source>The thickness of the tube&apos;s wall</source>
+        <translation>Toru seina paksus</translation>
+    </message>
+    <message>
+        <source>A cap&apos;s across the chord, a web&apos;s along it</source>
+        <translation>Vööl risti kõõluga, seinakesel piki kõõlu</translation>
+    </message>
+    <message>
+        <source>Lower Margin</source>
+        <translation>Alumine veeris</translation>
+    </message>
+    <message>
+        <source>From the web&apos;s lower edge to the inside of the skin</source>
+        <translation>Seinakese alumisest servast katte sisepinnani</translation>
+    </message>
+    <message>
+        <source>Upper Margin</source>
+        <translation>Ülemine veeris</translation>
+    </message>
+    <message>
+        <source>From the web&apos;s upper edge to the inside of the skin</source>
+        <translation>Seinakese ülemisest servast katte sisepinnani</translation>
+    </message>
+    <message>
+        <source>The spar&apos;s; None: the one any new body has</source>
+        <translation>Lonžeroni materjal; Puudub: see, mis igal uuel kehal</translation>
+    </message>
+    <message>
+        <source>Spar path and cutout</source>
+        <translation>Lonžeroni rada ja väljalõige</translation>
+    </message>
+    <message>
+        <source>One straight line, a line in every panel, along the wing, or a curve of yours</source>
+        <translation>Üks sirge, igas paneelis oma joon, tiiba järgiv joon või sinu enda kõver</translation>
+    </message>
+    <message>
+        <source>Sketch curves or edges that make the spar&apos;s axis</source>
+        <translation>Eskiisi kõverad või servad, mis moodustavad lonžeroni telje</translation>
+    </message>
+    <message>
+        <source>Take the curves joined to the picked ones too</source>
+        <translation>Võta ka valitutega ühendatud kõverad</translation>
+    </message>
+    <message>
+        <source>Follow Sweep</source>
+        <translation>Järgi noolsust</translation>
+    </message>
+    <message>
+        <source>Off: the spar goes straight on along the chord</source>
+        <translation>Väljas: lonžeron läheb kõõlu suunas otse edasi</translation>
+    </message>
+    <message>
+        <source>Follow Dihedral</source>
+        <translation>Järgi V-nurka</translation>
+    </message>
+    <message>
+        <source>Off: the spar goes straight on in height</source>
+        <translation>Väljas: lonžeron läheb kõrguse suunas otse edasi</translation>
+    </message>
+    <message>
+        <source>Follow Twist</source>
+        <translation>Järgi väänet</translation>
+    </message>
+    <message>
+        <source>Off: the spar&apos;s section keeps its angle</source>
+        <translation>Väljas: lonžeroni ristlõige säilitab oma nurga</translation>
+    </message>
+    <message>
+        <source>Height From</source>
+        <translation>Kõrguse alus</translation>
+    </message>
+    <message>
+        <source>What the spar&apos;s height is measured from; Middle: halfway between the surfaces</source>
+        <translation>Millest lonžeroni kõrgust mõõdetakse; Keskmine: pindade vahel poolel teel</translation>
+    </message>
+    <message>
+        <source>Height Offset</source>
+        <translation>Kõrguse nihe</translation>
+    </message>
+    <message>
+        <source>Up from there; negative: down</source>
+        <translation>Sealt üles; negatiivne: alla</translation>
+    </message>
+    <message>
+        <source>Rotation Angle</source>
+        <translation>Pöördenurk</translation>
+    </message>
+    <message>
+        <source>Of the spar&apos;s section about its axis</source>
+        <translation>Lonžeroni ristlõike pööre ümber selle telje</translation>
+    </message>
+    <message>
+        <source>Cutout</source>
+        <translation>Väljalõige</translation>
+    </message>
+    <message>
+        <source>What the spar cuts in the ribs: a hole, a slot from an edge, a recess, or nothing</source>
+        <translation>Mida lonžeron ribidesse lõikab: ava, servast algava pilu, süvendi või mitte midagi</translation>
+    </message>
+    <message>
+        <source>Cutout Clearance</source>
+        <translation>Väljalõike lõtk</translation>
+    </message>
+    <message>
+        <source>Room all round the spar in the ribs; the spar keeps its size</source>
+        <translation>Vahe kõikjal ribides oleva lonžeroni ümber; lonžeron säilitab oma suuruse</translation>
+    </message>
+    <message>
+        <source>Group panels</source>
+        <translation>Rühma paneelid</translation>
+    </message>
+    <message>
+        <source>The panels this group&apos;s ribs are in</source>
+        <translation>Paneelid, milles selle rühma ribid asuvad</translation>
+    </message>
+    <message>
+        <source>The group&apos;s name in the table and, with a number, its ribs&apos; names</source>
+        <translation>Rühma nimi tabelis ja koos numbriga selle ribide nimedes</translation>
+    </message>
+    <message>
+        <source>Group Panels</source>
+        <translation>Rühma paneelid</translation>
+    </message>
+    <message>
+        <source>The panels this group&apos;s ribs are in; All Panels: all of the structure&apos;s</source>
+        <translation>Paneelid, milles selle rühma ribid asuvad; Kõik paneelid: kõik struktuuri paneelid</translation>
+    </message>
+    <message>
+        <source>%1: what it was picked from is gone. Pick it again.</source>
+        <translation>%1: objekt, millelt see valiti, on kadunud. Vali see uuesti.</translation>
+    </message>
+    <message>
+        <source>%1: select its two ends, faces, edges or axes.</source>
+        <translation>%1: vali selle kaks otsa, tahku, serva või telge.</translation>
+    </message>
+    <message>
+        <source>%1: the annotation it was picked from is gone. Choose another.</source>
+        <translation>%1: märgend, millelt see valiti, on kadunud. Vali teine.</translation>
+    </message>
+    <message>
+        <source>%1: choose its annotation.</source>
+        <translation>%1: vali selle märgend.</translation>
+    </message>
+    <message>
+        <source>%1: choose a dimension of a sketch or a value of a feature.</source>
+        <translation>%1: vali eskiisi mõõt või toimingu väärtus.</translation>
+    </message>
+    <message>
+        <source>%1: the dimension it was picked from is gone. Choose another.</source>
+        <translation>%1: mõõt, millelt see valiti, on kadunud. Vali teine.</translation>
+    </message>
+    <message>
+        <source>%1: Dimension takes the name of one dimension. Choose Typed Value for a number or an expression.</source>
+        <translation>%1: väljale Mõõt sobib ühe mõõdu nimi. Arvu või avaldise jaoks vali Sisestatud väärtus.</translation>
+    </message>
+    <message>
+        <source>%1: type its ISO 286 code, such as H7 or g6.</source>
+        <translation>%1: sisesta selle ISO 286 kood, näiteks H7 või g6.</translation>
+    </message>
+    <message>
+        <source>No annotation in the design</source>
+        <translation>Mudelis pole ühtegi märgendit</translation>
+    </message>
+    <message>
+        <source>Choose an annotation</source>
+        <translation>Vali märgend</translation>
+    </message>
+    <message>
+        <source>%1 (gone)</source>
+        <comment>an annotation</comment>
+        <translation>%1 (kadunud)</translation>
+    </message>
+    <message>
+        <source>Save Tolerance Stack as CSV</source>
+        <translation>Salvesta tolerantsiahel CSV-na</translation>
+    </message>
+    <message>
+        <source>Save as CSV</source>
+        <translation>Salvesta CSV-na</translation>
+    </message>
+    <message>
+        <source>Copy as CSV</source>
+        <translation>Kopeeri CSV-na</translation>
+    </message>
+    <message>
+        <source>Save as CSV…</source>
+        <translation>Salvesta CSV-na…</translation>
+    </message>
+    <message>
+        <source>Print…</source>
+        <translation>Prindi…</translation>
+    </message>
+    <message>
+        <source>Tolerance Stack</source>
+        <translation>Tolerantsiahel</translation>
+    </message>
+    <message>
+        <source>Where the size is from: picks in the model, a dimension, a typed value or a coating</source>
+        <translation>Kust suurus pärineb: valikud mudelis, mõõt, sisestatud väärtus või pinnakate</translation>
+    </message>
+    <message>
+        <source>What the results call the dimension; empty: what it is picked from</source>
+        <translation>Kuidas tulemused mõõtu nimetavad; tühi: objekt, millelt see valiti</translation>
+    </message>
+    <message>
+        <source>Effect</source>
+        <translation>Mõju</translation>
+    </message>
+    <message>
+        <source>Opens: the gap grows when the dimension is larger. Closes: the gap shrinks.</source>
+        <translation>Suurendab: vahe kasvab, kui mõõt on suurem. Vähendab: vahe kahaneb.</translation>
+    </message>
+    <message>
+        <source>Picks</source>
+        <translation>Valikud</translation>
+    </message>
+    <message>
+        <source>Two ends: faces, edges, vertices, planes or axes, measured along the stack</source>
+        <translation>Kaks otsa: tahud, servad, tipud, tasandid või teljed, mõõdetuna piki ahelat</translation>
+    </message>
+    <message>
+        <source>A length kept in the design; its own tolerance is used unless the row has one</source>
+        <translation>Mudelis hoitav pikkus; kasutatakse selle enda tolerantsi, kui real pole oma</translation>
+    </message>
+    <message>
+        <source>The name of a sketch&apos;s dimension or a feature&apos;s value: type it, or choose it with fx</source>
+        <translation>Eskiisi mõõdu või toimingu väärtuse nimi: sisesta see või vali nupuga fx</translation>
+    </message>
+    <message>
+        <source>A dimension&apos;s name</source>
+        <translation>Mõõdu nimi</translation>
+    </message>
+    <message>
+        <source>The dimension&apos;s size: a number or an expression with the design&apos;s parameters</source>
+        <translation>Mõõdu suurus: arv või avaldis mudeli parameetritega</translation>
+    </message>
+    <message>
+        <source>The coating&apos;s thickness on one side</source>
+        <translation>Pinnakatte paksus ühel küljel</translation>
+    </message>
+    <message>
+        <source>Coated</source>
+        <translation>Kaetud</translation>
+    </message>
+    <message>
+        <source>On both sides the same thickness counts twice, off by the same amount</source>
+        <translation>Mõlemal küljel arvestatakse sama paksust kaks korda, sama suure hälbega</translation>
+    </message>
+    <message>
+        <source>The dimension&apos;s own tolerance, or the General Tolerance below</source>
+        <translation>Mõõdu enda tolerants või allpool olev üldtolerants</translation>
+    </message>
+    <message>
+        <source>±</source>
+        <translation>±</translation>
+    </message>
+    <message>
+        <source>How much larger or smaller the dimension may be</source>
+        <translation>Kui palju suurem või väiksem võib mõõt olla</translation>
+    </message>
+    <message>
+        <source>Upper Deviation</source>
+        <translation>Ülemine kõrvalekalle</translation>
+    </message>
+    <message>
+        <source>The largest size less the nominal one; negative when the largest is smaller</source>
+        <translation>Suurim mõõde miinus nimimõõde; negatiivne, kui suurim on väiksem</translation>
+    </message>
+    <message>
+        <source>Lower Deviation</source>
+        <translation>Alumine kõrvalekalle</translation>
+    </message>
+    <message>
+        <source>The smallest size less the nominal one, usually negative</source>
+        <translation>Vähim mõõde miinus nimimõõde, tavaliselt negatiivne</translation>
+    </message>
+    <message>
+        <source>An ISO 286 code at the dimension&apos;s size: H7 for a hole, g6 for a shaft</source>
+        <translation>ISO 286 kood mõõdu suurusel: H7 augule, g6 võllile</translation>
+    </message>
+    <message>
+        <source>Distribution</source>
+        <translation>Jaotus</translation>
+    </message>
+    <message>
+        <source>How the simulation spreads the sizes: most near the middle, or all alike</source>
+        <translation>Kuidas simulatsioon suurused jaotab: enamik keskkoha lähedal või kõik võrdselt</translation>
+    </message>
+    <message>
+        <source>One direction only: turning parts and slanted dimensions are not calculated.</source>
+        <translation>Ainult üks suund: pöörduvaid detaile ja kaldus mõõte ei arvutata.</translation>
+    </message>
+    <message>
+        <source>The two faces of the gap; the dimensions must add up to their distance</source>
+        <translation>Vahe kaks tahku; mõõtude summa peab võrduma nende kaugusega</translation>
+    </message>
+    <message>
+        <source>Not compared</source>
+        <translation>Ei võrrelda</translation>
+    </message>
+    <message>
+        <source>Add Dimension</source>
+        <translation>Lisa mõõt</translation>
+    </message>
+    <message>
+        <source>Dimension %1</source>
+        <translation>Mõõt %1</translation>
+    </message>
+    <message>
+        <source>The chain from one side of the gap round to the other</source>
+        <translation>Ahel vahe ühelt küljelt ringiga teisele</translation>
+    </message>
+    <message>
+        <source>An axis, a straight edge or a face&apos;s normal; none: the direction between the picks</source>
+        <translation>Telg, sirge serv või tahu normaal; puudub: valikute vaheline suund</translation>
+    </message>
+    <message>
+        <source>Between the picks</source>
+        <translation>Valikute vahel</translation>
+    </message>
+    <message>
+        <source>General Tolerance</source>
+        <translation>Üldtolerants</translation>
+    </message>
+    <message>
+        <source>Tolerance and target</source>
+        <translation>Tolerants ja siht</translation>
+    </message>
+    <message>
+        <source>The tolerance of the dimensions without one of their own, by their size or typed</source>
+        <translation>Oma tolerantsita mõõtude tolerants, suuruse järgi või sisestatud</translation>
+    </message>
+    <message>
+        <source>General ±</source>
+        <translation>Üldine ±</translation>
+    </message>
+    <message>
+        <source>How much larger or smaller every dimension without its own tolerance may be</source>
+        <translation>Kui palju suurem või väiksem võib olla iga oma tolerantsita mõõt</translation>
+    </message>
+    <message>
+        <source>Least Gap</source>
+        <translation>Väikseim vahe</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>Piiranguta</translation>
+    </message>
+    <message>
+        <source>The least gap allowed; empty: no limit</source>
+        <translation>Väikseim lubatud vahe; tühi: piiranguta</translation>
+    </message>
+    <message>
+        <source>Largest Gap</source>
+        <translation>Suurim vahe</translation>
+    </message>
+    <message>
+        <source>The largest gap allowed; empty: no limit</source>
+        <translation>Suurim lubatud vahe; tühi: piiranguta</translation>
+    </message>
+    <message>
+        <source>Cpk</source>
+        <translation>Cpk</translation>
+    </message>
+    <message>
+        <source>Statistics</source>
+        <translation>Statistika</translation>
+    </message>
+    <message>
+        <source>Cpk %1, %2 assemblies</source>
+        <translation>Cpk %1, %2 koostu</translation>
+    </message>
+    <message>
+        <source>Process capability: at 1 a tolerance is three standard deviations, at 1.33 four</source>
+        <translation>Protsessivõimekus: väärtusel 1 on tolerants kolm standardhälvet, väärtusel 1.33 neli</translation>
+    </message>
+    <message>
+        <source>Assemblies</source>
+        <translation>Koostud</translation>
+    </message>
+    <message>
+        <source>Random assemblies in the simulation, 1000 to 1000000</source>
+        <translation>Juhuslike koostude arv simulatsioonis, 1000 kuni 1000000</translation>
+    </message>
+    <message>
+        <source>Distribution by Dimension</source>
+        <translation>Jaotus mõõdu järgi</translation>
+    </message>
+    <message>
+        <source>Shows how the simulation spreads each dimension over its tolerance</source>
+        <translation>Näitab, kuidas simulatsioon iga mõõdu selle tolerantsi piires jaotab</translation>
+    </message>
+    <message>
+        <source>Gap: what it was picked from is gone. Pick it again.</source>
+        <translation>Vahe: objekt, millelt see valiti, on kadunud. Vali see uuesti.</translation>
+    </message>
+    <message>
+        <source>Select the other face of the gap.</source>
+        <translation>Vali vahe teine tahk.</translation>
+    </message>
+    <message>
+        <source>Add the first dimension of the stack.</source>
+        <translation>Lisa ahela esimene mõõt.</translation>
+    </message>
+    <message>
+        <source>Cpk: more than 0, at most 10.</source>
+        <translation>Cpk: suurem kui 0, kuni 10.</translation>
+    </message>
+    <message>
+        <source>Assemblies: a whole number from 1000 to 1000000.</source>
+        <translation>Koostud: täisarv vahemikus 1000 kuni 1000000.</translation>
+    </message>
+    <message>
+        <source>Whether parts still go together when every dimension is off within its tolerance</source>
+        <translation>Kas detailid sobivad kokku ka siis, kui iga mõõt oma tolerantsi piires kõrvale kaldub</translation>
+    </message>
+    <message>
+        <source>Maximum Spacing: even spaces, none wider; Exact Spacing: what is left at the end</source>
+        <translation>Suurim vahe: ühtlased vahed, ükski pole laiem; Täpne vahe: ülejääk jääb lõppu</translation>
+    </message>
+    <message>
+        <source>From one rib&apos;s middle to the next one&apos;s along the span</source>
+        <translation>Ühe ribi keskelt järgmise keskele piki siruulatust</translation>
+    </message>
+    <message>
+        <source>In each panel, the ones at its two ends among them</source>
+        <translation>Igas paneelis, kaasa arvatud ribid selle kahes otsas</translation>
+    </message>
+    <message>
+        <source>Of each rib, half on either side of its place</source>
+        <translation>Iga ribi paksus, pool kummalgi pool selle kohta</translation>
+    </message>
+    <message>
+        <source>The ribs&apos;; None: the one any new body has</source>
+        <translation>Ribide materjal; Puudub: see, mis igal uuel kehal</translation>
+    </message>
+    <message>
+        <source>Places</source>
+        <translation>Kohad</translation>
+    </message>
+    <message>
+        <source>Add Place</source>
+        <translation>Lisa koht</translation>
+    </message>
+    <message>
+        <source>Rib places</source>
+        <translation>Ribide kohad</translation>
+    </message>
+    <message>
+        <source>A rib at each place, along the panels that are divided</source>
+        <translation>Ribi igal kohal, piki jaotatavaid paneele</translation>
+    </message>
+    <message>
+        <source>Rib at Root</source>
+        <translation>Ribi juurel</translation>
+    </message>
+    <message>
+        <source>Rib ends and boundaries</source>
+        <translation>Ribid otstes ja piiridel</translation>
+    </message>
+    <message>
+        <source>no rib at the root</source>
+        <translation>juurel ribi pole</translation>
+    </message>
+    <message>
+        <source>no rib at the tip</source>
+        <translation>otsal ribi pole</translation>
+    </message>
+    <message>
+        <source>with an offset</source>
+        <translation>nihkega</translation>
+    </message>
+    <message>
+        <source>a rib at each end</source>
+        <translation>ribi kummaski otsas</translation>
+    </message>
+    <message>
+        <source>Whether the wing&apos;s root has a rib</source>
+        <translation>Kas tiiva juurel on ribi</translation>
+    </message>
+    <message>
+        <source>Rib at Tip</source>
+        <translation>Ribi otsal</translation>
+    </message>
+    <message>
+        <source>Whether the last panel&apos;s outer end has a rib</source>
+        <translation>Kas viimase paneeli välimisel otsal on ribi</translation>
+    </message>
+    <message>
+        <source>Ribs Between Panels</source>
+        <translation>Ribid paneelide vahel</translation>
+    </message>
+    <message>
+        <source>A rib where two panels meet; off: the ribs are divided over the panels together</source>
+        <translation>Ribi seal, kus kaks paneeli kohtuvad; väljas: ribid jaotatakse paneelidele ühiselt</translation>
+    </message>
+    <message>
+        <source>How far from the root the first rib is</source>
+        <translation>Kui kaugel juurest on esimene ribi</translation>
+    </message>
+    <message>
+        <source>How far from the tip the last rib is</source>
+        <translation>Kui kaugel otsast on viimane ribi</translation>
+    </message>
+    <message>
+        <source>Doubled Ribs</source>
+        <translation>Topeltribid</translation>
+    </message>
+    <message>
+        <source>Where</source>
+        <translation>Kus</translation>
+    </message>
+    <message>
+        <source>The end that has two ribs side by side</source>
+        <translation>Ots, kus kaks ribi on kõrvuti</translation>
+    </message>
+    <message>
+        <source>Add Doubled Rib</source>
+        <translation>Lisa topeltribi</translation>
+    </message>
+    <message>
+        <source>Pair %1</source>
+        <translation>Paar %1</translation>
+    </message>
+    <message>
+        <source>Doubled ribs</source>
+        <translation>Topeltribid</translation>
+    </message>
+    <message>
+        <source>Ends with two ribs, one on each side, for a wing that comes apart there</source>
+        <translation>Otsad kahe ribiga, üks kummalgi pool, kui tiib käib sealt lahti</translation>
+    </message>
+    <message>
+        <source>Gap in Pair</source>
+        <translation>Vahe paaris</translation>
+    </message>
+    <message>
+        <source>Between the two ribs of a pair</source>
+        <translation>Paari kahe ribi vahel</translation>
+    </message>
+    <message>
+        <source>Rib shape</source>
+        <translation>Ribi kuju</translation>
+    </message>
+    <message>
+        <source>Flat: a plate of even thickness; Conforming: its edge follows the skin</source>
+        <translation>Tasane: ühtlase paksusega plaat; Pinda järgiv: selle serv järgib katet</translation>
+    </message>
+    <message>
+        <source>The plane of the ribs: from the root, the span, a spar or by an angle</source>
+        <translation>Ribide tasand: juure, siruulatuse, lonžeroni või nurga järgi</translation>
+    </message>
+    <message>
+        <source>The straight spar the ribs are square to</source>
+        <translation>Sirge lonžeron, millega ribid on risti</translation>
+    </message>
+    <message>
+        <source>From the root&apos;s plane; positive: the trailing edge goes outwards</source>
+        <translation>Juure tasandist; positiivne: tagaserv liigub väljapoole</translation>
+    </message>
+    <message>
+        <source>Under the upper surface; empty: the skin&apos;s</source>
+        <translation>Ülemise pinna all; tühi: katte varu</translation>
+    </message>
+    <message>
+        <source>Above the lower surface; empty: the skin&apos;s</source>
+        <translation>Alumise pinna kohal; tühi: katte varu</translation>
+    </message>
+    <message>
+        <source>Extra Ribs</source>
+        <translation>Lisaribid</translation>
+    </message>
+    <message>
+        <source>Add Extra Rib</source>
+        <translation>Lisa lisaribi</translation>
+    </message>
+    <message>
+        <source>Extra rib %1</source>
+        <translation>Lisaribi %1</translation>
+    </message>
+    <message>
+        <source>Extra ribs</source>
+        <translation>Lisaribid</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n rib(s)</source>
+        <translation>
+            <numerusform>%n ribi</numerusform>
+            <numerusform>%n ribi</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Ribs beside the evenly placed ones</source>
+        <translation>Ribid lisaks ühtlaselt paigutatutele</translation>
+    </message>
+    <message>
+        <source>Left Out Ribs</source>
+        <translation>Välja jäetud ribid</translation>
+    </message>
+    <message>
+        <source>Counted from the panel&apos;s inner end, that end&apos;s own rib not counted</source>
+        <translation>Loetakse paneeli sisemisest otsast, selle otsa enda ribi arvestamata</translation>
+    </message>
+    <message>
+        <source>Leave Out Rib</source>
+        <translation>Jäta ribi välja</translation>
+    </message>
+    <message>
+        <source>Left out rib %1</source>
+        <translation>Välja jäetud ribi %1</translation>
+    </message>
+    <message>
+        <source>Left out ribs</source>
+        <translation>Välja jäetud ribid</translation>
+    </message>
+    <message>
+        <source>Evenly placed ribs that are not made</source>
+        <translation>Ühtlaselt paigutatud ribid, mida ei tehta</translation>
+    </message>
+    <message>
+        <source>The rib with values of its own; it keeps them while others come and go</source>
+        <translation>Oma väärtustega ribi; väärtused jäävad sellele, kui teisi ribisid lisandub või kaob</translation>
+    </message>
+    <message>
+        <source>This rib&apos;s; empty: the group&apos;s</source>
+        <translation>Selle ribi väärtus; tühi: rühma oma</translation>
+    </message>
+    <message>
+        <source>This rib&apos;s material</source>
+        <translation>Selle ribi materjal</translation>
+    </message>
+    <message>
+        <source>This rib&apos;s plane</source>
+        <translation>Selle ribi tasand</translation>
+    </message>
+    <message>
+        <source>The straight spar the rib is square to</source>
+        <translation>Sirge lonžeron, millega ribi on risti</translation>
+    </message>
+    <message>
+        <source>Under the upper surface; empty: the group&apos;s or the skin&apos;s</source>
+        <translation>Ülemise pinna all; tühi: rühma või katte varu</translation>
+    </message>
+    <message>
+        <source>Above the lower surface; empty: the group&apos;s or the skin&apos;s</source>
+        <translation>Alumise pinna kohal; tühi: rühma või katte varu</translation>
+    </message>
+    <message>
+        <source>Own Cutouts</source>
+        <translation>Oma väljalõiked</translation>
+    </message>
+    <message>
+        <source>The spar whose cutout is another one in this rib</source>
+        <translation>Lonžeron, mille väljalõige on selles ribis teistsugune</translation>
+    </message>
+    <message>
+        <source>What the spar cuts in this rib</source>
+        <translation>Mida lonžeron sellesse ribisse lõikab</translation>
+    </message>
+    <message>
+        <source>Room round the spar in this rib; empty: the spar&apos;s</source>
+        <translation>Vahe lonžeroni ümber selles ribis; tühi: lonžeroni oma</translation>
+    </message>
+    <message>
+        <source>Add Cutout</source>
+        <translation>Lisa väljalõige</translation>
+    </message>
+    <message>
+        <source>Cutout %1</source>
+        <translation>Väljalõige %1</translation>
+    </message>
+    <message>
+        <source>Own cutouts</source>
+        <translation>Oma väljalõiked</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cutout(s)</source>
+        <translation>
+            <numerusform>%n väljalõige</numerusform>
+            <numerusform>%n väljalõiget</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Cutouts of this rib that are not as the spars say</source>
+        <translation>Selle ribi väljalõiked, mis erinevad lonžeronide omadest</translation>
+    </message>
+    <message>
+        <source>Rib group</source>
+        <translation>Ribirühm</translation>
+    </message>
+    <message>
+        <source>Single rib</source>
+        <translation>Üksikribi</translation>
+    </message>
+    <message>
+        <source>Spars</source>
+        <translation>Lonžeronid</translation>
+    </message>
+    <message>
+        <source>The spars; a click on a spar&apos;s mark in the view selects it too</source>
+        <translation>Lonžeronid; ka klõps lonžeroni tähisel vaates valib selle</translation>
+    </message>
+    <message>
+        <source>No spars</source>
+        <translation>Lonžerone pole</translation>
+    </message>
+    <message>
+        <source>Add Spar</source>
+        <translation>Lisa lonžeron</translation>
+    </message>
+    <message>
+        <source>Duplicate Spar</source>
+        <translation>Dubleeri lonžeron</translation>
+    </message>
+    <message>
+        <source>Remove Spar</source>
+        <translation>Eemalda lonžeron</translation>
+    </message>
+    <message>
+        <source>A new spar goes from the root to the tip at 30&#xa0;% of the chord</source>
+        <translation>Uus lonžeron kulgeb juurest otsani 30&#xa0;% kohal kõõlust</translation>
+    </message>
+    <message>
+        <source>Rib Groups</source>
+        <translation>Ribirühmad</translation>
+    </message>
+    <message>
+        <source>Ribs placed together; a click on a group&apos;s mark in the view selects it too</source>
+        <translation>Koos paigutatud ribid; ka klõps rühma tähisel vaates valib selle</translation>
+    </message>
+    <message>
+        <source>No ribs</source>
+        <translation>Ribisid pole</translation>
+    </message>
+    <message>
+        <source>Add Rib Group</source>
+        <translation>Lisa ribirühm</translation>
+    </message>
+    <message>
+        <source>Duplicate Rib Group</source>
+        <translation>Dubleeri ribirühm</translation>
+    </message>
+    <message>
+        <source>Remove Rib Group</source>
+        <translation>Eemalda ribirühm</translation>
+    </message>
+    <message>
+        <source>Another group has a spacing, a thickness and panels of its own</source>
+        <translation>Teisel rühmal on oma vahe, paksus ja paneelid</translation>
+    </message>
+    <message>
+        <source>Single Ribs</source>
+        <translation>Üksikribid</translation>
+    </message>
+    <message>
+        <source>Own Values</source>
+        <translation>Oma väärtused</translation>
+    </message>
+    <message>
+        <source>Single ribs</source>
+        <translation>Üksikribid</translation>
+    </message>
+    <message>
+        <source>none with values of its own</source>
+        <translation>oma väärtustega ribisid pole</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n with values of its own</source>
+        <translation>
+            <numerusform>%n oma väärtustega</numerusform>
+            <numerusform>%n oma väärtustega</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Ribs with values of their own; a click on one&apos;s mark in the view selects it too</source>
+        <translation>Oma väärtustega ribid; ka klõps ribi tähisel vaates valib selle</translation>
+    </message>
+    <message>
+        <source>Every rib is as its group</source>
+        <translation>Iga ribi on nagu selle rühm</translation>
+    </message>
+    <message>
+        <source>Add Single Rib</source>
+        <translation>Lisa üksikribi</translation>
+    </message>
+    <message>
+        <source>Remove Single Rib</source>
+        <translation>Eemalda üksikribi</translation>
+    </message>
+    <message>
+        <source>Gives one rib a thickness, a material or a shape of its own</source>
+        <translation>Annab ühele ribile oma paksuse, materjali või kuju</translation>
+    </message>
+    <message>
+        <source>This checks how the ribs and spars fit, not how strong the wing is.</source>
+        <translation>See kontrollib, kuidas ribid ja lonžeronid kokku sobivad, mitte tiiva tugevust.</translation>
+    </message>
+    <message>
+        <source>The fit was not checked: %1</source>
+        <translation>Sobivust ei kontrollitud: %1</translation>
+    </message>
+    <message>
+        <source>Everything fits. This checks how the ribs and spars fit, not how strong the wing is.</source>
+        <translation>Kõik sobib. See kontrollib, kuidas ribid ja lonžeronid kokku sobivad, mitte tiiva tugevust.</translation>
+    </message>
+    <message>
+        <source>Point at a line to see its place. This checks how the ribs and spars fit, not how strong the wing is.</source>
+        <translation>Koha nägemiseks osuta reale. See kontrollib, kuidas ribid ja lonžeronid kokku sobivad, mitte tiiva tugevust.</translation>
+    </message>
+    <message>
+        <source>%1 has values of its own, but the ribs are divided otherwise now and it is not there any more. Choose a rib for the values, or remove them.</source>
+        <translation>Ribil %1 on oma väärtused, kuid ribid on nüüd teisiti jaotatud ja seda ribi enam pole. Vali väärtustele ribi või eemalda need.</translation>
+    </message>
+    <message>
+        <source>Remove Values</source>
+        <translation>Eemalda väärtused</translation>
+    </message>
+    <message>
+        <source>Takes the single rib&apos;s values out of the structure</source>
+        <translation>Võtab üksikribi väärtused struktuurist välja</translation>
+    </message>
+    <message>
+        <source>Values Go To</source>
+        <translation>Väärtuste saaja</translation>
+    </message>
+    <message>
+        <source>Choose a rib</source>
+        <translation>Vali ribi</translation>
+    </message>
+    <message>
+        <source>The rib that gets the values of the one that is gone</source>
+        <translation>Ribi, mis saab puuduva ribi väärtused</translation>
+    </message>
+    <message>
+        <source>Findings</source>
+        <translation>Leiud</translation>
+    </message>
+    <message>
+        <source>Finding</source>
+        <translation>Leid</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <comment>a rib and spars, Rib 4, S1, and what is wrong</comment>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Places that do not fit; the pointer on a line shows where</source>
+        <translation>Kohad, mis ei sobi; osuti real näitab, kus</translation>
+    </message>
+    <message>
         <source>View</source>
         <translation>Vaade</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Eelvaade</translation>
+    </message>
+    <message>
+        <source>What is shown while this panel is open; it changes nothing that OK makes</source>
+        <translation>Mida näidatakse, kuni see paneel on avatud; see ei muuda midagi, mida OK teeb</translation>
+    </message>
+    <message>
+        <source>Shown Panel</source>
+        <translation>Näidatav paneel</translation>
+    </message>
+    <message>
+        <source>The section of the wing whose ribs and spars are shown</source>
+        <translation>Tiiva sektsioon, mille ribisid ja lonžerone näidatakse</translation>
+    </message>
+    <message>
+        <source>Shown Rib</source>
+        <translation>Näidatav ribi</translation>
+    </message>
+    <message>
+        <source>The rib that is shown alone</source>
+        <translation>Ribi, mida näidatakse üksi</translation>
+    </message>
+    <message>
+        <source>Chosen panels</source>
+        <translation>Valitud paneelid</translation>
+    </message>
+    <message>
+        <source>The sections of the wing that get ribs and spars</source>
+        <translation>Tiiva sektsioonid, mis saavad ribid ja lonžeronid</translation>
+    </message>
+    <message>
+        <source>The sections of the wing the structure reaches over</source>
+        <translation>Tiiva sektsioonid, mida struktuur hõlmab</translation>
+    </message>
+    <message>
+        <source>Which half of the wing the structure is made in</source>
+        <translation>Kummasse tiivapoolde struktuur tehakse</translation>
+    </message>
+    <message>
+        <source>Upper Skin</source>
+        <translation>Ülemine kate</translation>
+    </message>
+    <message>
+        <source>Skin allowance</source>
+        <translation>Katte varu</translation>
+    </message>
+    <message>
+        <source>Room for a skin between the upper surface and the ribs, square to the surface</source>
+        <translation>Ruum kattele ülemise pinna ja ribide vahel, pinnaga risti</translation>
+    </message>
+    <message>
+        <source>Lower Skin</source>
+        <translation>Alumine kate</translation>
+    </message>
+    <message>
+        <source>Room for a skin between the lower surface and the ribs, square to the surface</source>
+        <translation>Ruum kattele alumise pinna ja ribide vahel, pinnaga risti</translation>
+    </message>
+    <message>
+        <source>Make</source>
+        <translation>Loo</translation>
+    </message>
+    <message>
+        <source>Output</source>
+        <translation>Väljund</translation>
+    </message>
+    <message>
+        <source>A body or a component for each rib and spar, or one body of all that touch</source>
+        <translation>Keha või komponent iga ribi ja lonžeroni kohta või üks keha kõigist, mis kokku puutuvad</translation>
+    </message>
+    <message>
+        <source>Wing Is</source>
+        <translation>Tiib on</translation>
+    </message>
+    <message>
+        <source>Reference: the wing&apos;s body is left out of the mass, the Bill of Materials and exports</source>
+        <translation>Võrdlus: tiiva keha jäetakse massist, tükitabelist ja ekspordist välja</translation>
+    </message>
+    <message>
+        <source>Minimum Material</source>
+        <translation>Vähim materjal</translation>
+    </message>
+    <message>
+        <source>Less than this between a cutout and an edge is told in the check</source>
+        <translation>Kui väljalõike ja serva vahel on sellest vähem, annab kontroll sellest teada</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <comment>a spar, S2 (Main), and what is wrong with it</comment>
+        <translation>%1: %2</translation>
     </message>
     <message>
         <source>The view stays linked: its geometry, dimensions and annotations are edited in its own drawing, and saved edits show here.</source>
@@ -37282,6 +41272,14 @@ m/min</translation>
     <message>
         <source>DXF unit:</source>
         <translation>DXF ühikut:</translation>
+    </message>
+    <message>
+        <source>Fillable inspection fields</source>
+        <translation>Täidetavad kontrolliväljad</translation>
+    </message>
+    <message>
+        <source>Writes the inspection table&apos;s blank cells as fields to fill in the PDF file</source>
+        <translation>Kirjutab kontrolltabeli tühjad lahtrid PDF-faili täidetavate väljadena</translation>
     </message>
     <message>
         <source>%1 (laid out last)</source>
@@ -38074,6 +42072,34 @@ m/min</translation>
         <translation>Projekti koopiad lingitakse ja neid jälgitakse mudeli avamisel</translation>
     </message>
     <message>
+        <source>%1 Options</source>
+        <translation>Valikud: %1</translation>
+    </message>
+    <message>
+        <source>Include annotations</source>
+        <translation>Kaasa märgendid</translation>
+    </message>
+    <message>
+        <source>Include hidden annotations</source>
+        <translation>Kaasa peidetud märgendid</translation>
+    </message>
+    <message>
+        <source>Also write the annotations the design hides</source>
+        <translation>Kirjuta ka märgendid, mille mudel peidab</translation>
+    </message>
+    <message>
+        <source>Dimensions, tolerances, datums and notes as data and as pictures</source>
+        <translation>Mõõdud, tolerantsid, baasid ja märkused andmetena ja piltidena</translation>
+    </message>
+    <message>
+        <source>STEP AP214 has no place for annotations; choose STEP AP242</source>
+        <translation>STEP AP214-s pole märgendite jaoks kohta; vali STEP AP242</translation>
+    </message>
+    <message>
+        <source>UltiMaker Cura has one build plate: choose one plate, or the bodies without plates.</source>
+        <translation>UltiMaker Cura-l on üks ehitusplaat: vali üks plaat või kehad ilma plaatideta.</translation>
+    </message>
+    <message>
         <source>Insert as &amp;Copies</source>
         <translation>Lisa &amp;koopiatena</translation>
     </message>
@@ -38381,6 +42407,10 @@ m/min</translation>
         <translation>&lt;b&gt;%1&lt;/b&gt; (projekt)&lt;br&gt;Salvestatud versiooniga %2 (järk %3).&lt;br&gt;%4 keha, üks komponent taseme kohta: %5.&lt;br&gt;Loeti %6 elementi (%7 osaliselt). %8 paigutati kõrguse järgi tasemele.&lt;br&gt;Välja jäetud: %9.</translation>
     </message>
     <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (assembly)&lt;br&gt;%2; %3 sub-assemblies.&lt;br&gt;Files found: %4.&lt;br&gt;Checked against the file: the placements could not be compared, as the file does not keep where it displayed them; %5 of %6 components&apos; bodies lie within their range boxes.&lt;br&gt;Units: %7. Saved by release %8.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (koost)&lt;br&gt;%2, %3 alamkoostu.&lt;br&gt;Leitud faile: %4.&lt;br&gt;Kontroll failiga: paigutusi ei saanud võrrelda, sest fail ei säilita, kus see neid kuvas; %5 komponendi kehad %6-st asuvad oma piirdekastides.&lt;br&gt;Ühikud: %7. Salvestatud versiooniga %8.</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (assembly)&lt;br&gt;%2; %3 sub-assemblies.&lt;br&gt;Files found: %4.&lt;br&gt;Checked against the file: %5 of %6 placements agree with the displayed ones, %7 of %8 parts&apos; bodies lie within their range boxes.&lt;br&gt;Units: %9. Saved by release %10.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (koost)&lt;br&gt;%2, %3 alamkoostu.&lt;br&gt;Leitud faile: %4.&lt;br&gt;Kontroll failiga: %5 paigutust %6-st vastab kuvatule, %7 detaili kehad %8-st asuvad oma piirdekastides.&lt;br&gt;Ühikud: %9. Salvestatud versiooniga %10.</translation>
     </message>
@@ -38657,8 +42687,281 @@ m/min</translation>
         <translation>Faili muutus (mm³)</translation>
     </message>
     <message>
+        <source>%1 to %2</source>
+        <comment>the least and the largest gap</comment>
+        <translation>%1 kuni %2</translation>
+    </message>
+    <message>
+        <source>Does not pass: the dimensions do not add up to the gap</source>
+        <translation>Ei sobi: mõõtude summa ei võrdu vahega</translation>
+    </message>
+    <message>
+        <source>Does not pass: up to %1 too small and up to %2 too large</source>
+        <translation>Ei sobi: kuni %1 liiga väike ja kuni %2 liiga suur</translation>
+    </message>
+    <message>
+        <source>Does not pass: up to %1 too small</source>
+        <translation>Ei sobi: kuni %1 liiga väike</translation>
+    </message>
+    <message>
+        <source>Does not pass: up to %1 too large</source>
+        <translation>Ei sobi: kuni %1 liiga suur</translation>
+    </message>
+    <message>
+        <source>Its own</source>
+        <comment>where a dimension&apos;s tolerance is from</comment>
+        <translation>Oma</translation>
+    </message>
+    <message>
+        <source>Annotation</source>
+        <comment>where a dimension&apos;s tolerance is from</comment>
+        <translation>Märgend</translation>
+    </message>
+    <message>
+        <source>General tolerance</source>
+        <comment>where a dimension&apos;s tolerance is from</comment>
+        <translation>Üldtolerants</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <comment>where a dimension&apos;s tolerance is from</comment>
+        <translation>Puudub</translation>
+    </message>
+    <message>
+        <source>Does not pass</source>
+        <translation>Ei sobi</translation>
+    </message>
+    <message>
+        <source>Reason</source>
+        <translation>Põhjus</translation>
+    </message>
+    <message>
+        <source>Does not add up</source>
+        <translation>Summa ei klapi</translation>
+    </message>
+    <message>
+        <source>The dimensions do not add up to the gap in the model</source>
+        <translation>Mõõtude summa ei võrdu mudelis oleva vahega</translation>
+    </message>
+    <message>
+        <source>Too small</source>
+        <translation>Liiga väike</translation>
+    </message>
+    <message>
+        <source>up to %1</source>
+        <comment>a length</comment>
+        <translation>kuni %1</translation>
+    </message>
+    <message>
+        <source>How far the least gap is under the least gap allowed</source>
+        <translation>Kui palju on väikseim vahe väiksem kui väikseim lubatud vahe</translation>
+    </message>
+    <message>
+        <source>Too large</source>
+        <translation>Liiga suur</translation>
+    </message>
+    <message>
+        <source>How far the largest gap is over the largest gap allowed</source>
+        <translation>Kui palju on suurim vahe suurem kui suurim lubatud vahe</translation>
+    </message>
+    <message>
+        <source>Assumes</source>
+        <translation>Eeldab</translation>
+    </message>
+    <message>
+        <source>Independent dimensions</source>
+        <translation>Sõltumatud mõõdud</translation>
+    </message>
+    <message>
+        <source>The size of one part says nothing about the size of another</source>
+        <translation>Ühe detaili suurus ei ütle midagi teise suuruse kohta</translation>
+    </message>
+    <message>
+        <source>Also assumes</source>
+        <translation>Eeldab ka</translation>
+    </message>
+    <message>
+        <source>Centered processes</source>
+        <translation>Tsentreeritud protsessid</translation>
+    </message>
+    <message>
+        <source>The parts are on average in the middle of their tolerance</source>
+        <translation>Detailid on keskmiselt oma tolerantsi keskel</translation>
+    </message>
+    <message>
+        <source>Outside target</source>
+        <translation>Väljaspool sihti</translation>
+    </message>
+    <message>
+        <source>The share of assemblies whose gap is not within the target</source>
+        <translation>Nende koostude osakaal, mille vahe pole sihi piires</translation>
+    </message>
+    <message numerus="yes">
+        <source>Simulated (%n assemblies)</source>
+        <translation>
+            <numerusform>Simuleeritud (%n koost)</numerusform>
+            <numerusform>Simuleeritud (%n koostu)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Statistical (Cpk %1)</source>
+        <translation>Statistiline (Cpk %1)</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <comment>a percentage</comment>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>less than %1 %</source>
+        <comment>a percentage</comment>
+        <translation>alla %1 %</translation>
+    </message>
+    <message>
+        <source>Gap: %1</source>
+        <translation>Vahe: %1</translation>
+    </message>
+    <message>
+        <source>Not calculated: no tolerance on %1. Give each one, or choose a General Tolerance.</source>
+        <translation>Pole arvutatud: tolerants puudub: %1. Anna igaühele oma või vali üldtolerants.</translation>
+    </message>
+    <message>
+        <source>Nominal gap</source>
+        <translation>Nimivahe</translation>
+    </message>
+    <message>
+        <source>What the dimensions add up to</source>
+        <translation>Mõõtude summa</translation>
+    </message>
+    <message>
+        <source>Gap in the model</source>
+        <translation>Vahe mudelis</translation>
+    </message>
+    <message>
+        <source>The distance of the two picks of Gap</source>
+        <translation>Välja Vahe kahe valiku kaugus</translation>
+    </message>
+    <message>
         <source>Difference</source>
         <translation>Erinevus</translation>
+    </message>
+    <message>
+        <source>The dimensions add up to %1, %2 more than the gap in the model (%3). A dimension is missing, counted twice or on the wrong side.</source>
+        <translation>Mõõtude summa on %1, %2 rohkem kui vahe mudelis (%3). Mõni mõõt puudub, on arvestatud kaks korda või on valel poolel.</translation>
+    </message>
+    <message>
+        <source>The dimensions add up to %1, %2 less than the gap in the model (%3). A dimension is missing, counted twice or on the wrong side.</source>
+        <translation>Mõõtude summa on %1, %2 vähem kui vahe mudelis (%3). Mõni mõõt puudub, on arvestatud kaks korda või on valel poolel.</translation>
+    </message>
+    <message>
+        <source>Calculated for</source>
+        <translation>Arvutatud valikutele</translation>
+    </message>
+    <message>
+        <source>The options the design shows now: other options give other gaps</source>
+        <translation>Valikud, mida mudel praegu näitab: teised valikud annavad teised vahed</translation>
+    </message>
+    <message>
+        <source>Worst case</source>
+        <translation>Halvim juht</translation>
+    </message>
+    <message>
+        <source>Every dimension at the end of its tolerance that is worst</source>
+        <translation>Iga mõõt oma tolerantsi halvimas otsas</translation>
+    </message>
+    <message>
+        <source>99.73 % of the assemblies, for independent dimensions and centered processes</source>
+        <translation>99.73 % koostudest, sõltumatute mõõtude ja tsentreeritud protsesside korral</translation>
+    </message>
+    <message>
+        <source>99.73 % of random assemblies; the least gap seen was %1, the largest %2</source>
+        <translation>99.73 % juhuslikest koostudest; väikseim leitud vahe oli %1, suurim %2</translation>
+    </message>
+    <message>
+        <source>%1, no tolerance</source>
+        <translation>%1, tolerantsita</translation>
+    </message>
+    <message>
+        <source>%1 (general)</source>
+        <comment>a dimension with the general tolerance</comment>
+        <translation>%1 (üldine)</translation>
+    </message>
+    <message>
+        <source>Opens the gap</source>
+        <translation>Suurendab vahet</translation>
+    </message>
+    <message>
+        <source>Closes the gap</source>
+        <translation>Vähendab vahet</translation>
+    </message>
+    <message>
+        <source>MitCad does not know which way this value runs: check that it runs along the stack</source>
+        <translation>MitCad ei tea, mis suunas see väärtus kulgeb: kontrolli, et see kulgeks piki ahelat</translation>
+    </message>
+    <message>
+        <source>Matters most in the worst case</source>
+        <translation>Halvimal juhul kõige olulisem</translation>
+    </message>
+    <message>
+        <source>%1 (%2 of variance)</source>
+        <comment>shares of the worst case and of the variance</comment>
+        <translation>%1 (%2 dispersioonist)</translation>
+    </message>
+    <message>
+        <source>Its share of the worst case, and of the variance the statistics add up</source>
+        <translation>Selle osa halvimas juhus ja statistikas liidetavas dispersioonis</translation>
+    </message>
+    <message>
+        <source>Effect on Gap</source>
+        <translation>Mõju vahele</translation>
+    </message>
+    <message>
+        <source>Tolerance From</source>
+        <translation>Tolerantsi allikas</translation>
+    </message>
+    <message>
+        <source>Worst Case (%)</source>
+        <translation>Halvim juht (%)</translation>
+    </message>
+    <message>
+        <source>Variance (%)</source>
+        <translation>Dispersioon (%)</translation>
+    </message>
+    <message>
+        <source>Opens</source>
+        <translation>Suurendab</translation>
+    </message>
+    <message>
+        <source>Closes</source>
+        <translation>Vähendab</translation>
+    </message>
+    <message>
+        <source>Outside Target (%)</source>
+        <translation>Väljaspool sihti (%)</translation>
+    </message>
+    <message>
+        <source>Calculated From</source>
+        <translation>Arvutuse alus</translation>
+    </message>
+    <message>
+        <source>Setting</source>
+        <translation>Säte</translation>
+    </message>
+    <message>
+        <source>Least gap allowed</source>
+        <translation>Väikseim lubatud vahe</translation>
+    </message>
+    <message>
+        <source>Largest gap allowed</source>
+        <translation>Suurim lubatud vahe</translation>
+    </message>
+    <message>
+        <source>Independent dimensions, centered processes</source>
+        <translation>Sõltumatud mõõdud, tsentreeritud protsessid</translation>
+    </message>
+    <message>
+        <source>Not calculated</source>
+        <translation>Pole arvutatud</translation>
     </message>
     <message>
         <source>Faces Off (mm)</source>
@@ -38731,8 +43034,8 @@ m/min</translation>
         <translation>Kas&amp;utage salvestatud kõigile</translation>
     </message>
     <message>
-        <source>The file&apos;s stored geometry stands in for every item listed (as imported)</source>
-        <translation>Faili salvestatud geomeetria asendab iga loetletud üksuse (importimisel)</translation>
+        <source>The file&apos;s stored geometry stands in for every item listed, as imported</source>
+        <translation>Iga loetletud elementi asendab faili salvestatud geomeetria, nagu see imporditi</translation>
     </message>
     <message>
         <source>&amp;Apply</source>
@@ -39614,10 +43917,6 @@ Kas logida kohe sisse?</translation>
         <translation>%1 valitud</translation>
     </message>
     <message>
-        <source>Create the feature (Enter; Shift-click: create it and start another)</source>
-        <translation>Loo funktsioon (Enter; Shift-click: loo see ja alustada teise)</translation>
-    </message>
-    <message>
         <source>A face of %1 is gone: pick it again</source>
         <translation>Tahk %1 on kadunud: vali see uuesti</translation>
     </message>
@@ -39810,8 +44109,67 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Ebaõnnestunud</translation>
     </message>
     <message>
+        <source>Import Annotations</source>
+        <translation>Impordi märgendid</translation>
+    </message>
+    <message>
+        <source>%1 has annotations as data. Import them on the bodies&apos; faces and edges, or the bodies only?</source>
+        <translation>%1 sisaldab märgendeid andmetena. Kas importida need kehade tahkudele ja servadele või importida ainult kehad?</translation>
+    </message>
+    <message>
+        <source>Include &amp;Annotations</source>
+        <translation>Kaasa &amp;märgendid</translation>
+    </message>
+    <message>
+        <source>Dimensions, tolerances, datums and notes become annotations of the design</source>
+        <translation>Mõõtudest, tolerantsidest, baasidest ja märkustest saavad mudeli märgendid</translation>
+    </message>
+    <message>
+        <source>&amp;Bodies Only</source>
+        <translation>&amp;Ainult kehad</translation>
+    </message>
+    <message>
+        <source>Leave the file&apos;s annotations out</source>
+        <translation>Jäta faili märgendid välja</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n annotation(s) of the file came in.</source>
+        <translation>
+            <numerusform>Failist imporditi %n märgend.</numerusform>
+            <numerusform>Failist imporditi %n märgendit.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>As notes: %1.</source>
+        <translation>Märkustena: %1.</translation>
+    </message>
+    <message>
+        <source>With a value the geometry does not have: %1.</source>
+        <translation>Väärtusega, mida geomeetrial pole: %1.</translation>
+    </message>
+    <message>
+        <source>Left out: %1.</source>
+        <translation>Välja jäetud: %1.</translation>
+    </message>
+    <message>
+        <source>Annotations with a remark</source>
+        <translation>Märkusega märgendid</translation>
+    </message>
+    <message>
+        <source>Annotation</source>
+        <translation>Märgend</translation>
+    </message>
+    <message>
+        <source>Problem</source>
+        <translation>Probleem</translation>
+    </message>
+    <message>
         <source>Warning</source>
         <translation>Hoiatus</translation>
+    </message>
+    <message>
+        <source>Information</source>
+        <translation>Teave</translation>
     </message>
     <message>
         <source>Failed: %1</source>
@@ -39874,6 +44232,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Kui käsupaneel on avatud</translation>
     </message>
     <message>
+        <source>in a drawing</source>
+        <translation>joonisel</translation>
+    </message>
+    <message>
         <source>while a 3D sketch&apos;s drawing tool is active</source>
         <translation>Kui 3D-eskiisi joonistusriist on aktiivne</translation>
     </message>
@@ -39912,6 +44274,10 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>OK</source>
         <translation>OK</translation>
+    </message>
+    <message>
+        <source>OK and Share with AI</source>
+        <translation>OK ja jaga AI-ga</translation>
     </message>
     <message>
         <source>Minimize</source>
@@ -40118,6 +44484,50 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Wood</source>
         <translation>Puit</translation>
+    </message>
+    <message>
+        <source>minimum</source>
+        <translation>minimaalne</translation>
+    </message>
+    <message>
+        <source>typical</source>
+        <translation>tüüpiline</translation>
+    </message>
+    <message>
+        <source>characteristic</source>
+        <translation>normväärtus</translation>
+    </message>
+    <message>
+        <source>diameter %1 mm</source>
+        <translation>läbimõõt %1 mm</translation>
+    </message>
+    <message>
+        <source>%1 mm thick</source>
+        <translation>paksus %1 mm</translation>
+    </message>
+    <message>
+        <source>diameter %1 to %2 mm</source>
+        <translation>läbimõõt %1 kuni %2 mm</translation>
+    </message>
+    <message>
+        <source>%1 to %2 mm thick</source>
+        <translation>paksus %1 kuni %2 mm</translation>
+    </message>
+    <message>
+        <source>diameter up to %1 mm</source>
+        <translation>läbimõõt kuni %1 mm</translation>
+    </message>
+    <message>
+        <source>up to %1 mm thick</source>
+        <translation>paksus kuni %1 mm</translation>
+    </message>
+    <message>
+        <source>diameter over %1 mm</source>
+        <translation>läbimõõt üle %1 mm</translation>
+    </message>
+    <message>
+        <source>over %1 mm thick</source>
+        <translation>paksus üle %1 mm</translation>
     </message>
     <message>
         <source>%1 (%2 times)</source>
@@ -40365,6 +44775,17 @@ Koos hoides saavad komponendid: %2</translation>
         <source>%1 then use %2.</source>
         <translation>%1 siis kasutage %2.</translation>
     </message>
+    <message numerus="yes">
+        <source>Used by %1 and %n more.</source>
+        <translation>
+            <numerusform>Kasutusel: %1 ja veel %n.</numerusform>
+            <numerusform>Kasutusel: %1 ja veel %n.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Used by %1.</source>
+        <translation>Kasutusel: %1.</translation>
+    </message>
     <message>
         <source>&amp;Delete</source>
         <translation>&amp;Kustuta</translation>
@@ -40378,12 +44799,12 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Muudetud teises mudelis</translation>
     </message>
     <message>
-        <source>&amp;Use the changes</source>
-        <translation>M&amp;uudatuste kasutamine</translation>
+        <source>&amp;Use the Changes</source>
+        <translation>Kas&amp;uta muudatusi</translation>
     </message>
     <message>
-        <source>&amp;Keep this design&apos;s settings</source>
-        <translation>Säilita selle &amp;kujunduse seaded</translation>
+        <source>&amp;Keep This Design&apos;s Settings</source>
+        <translation>Säilita selle &amp;mudeli sätted</translation>
     </message>
     <message>
         <source>the project&apos;s library</source>
@@ -40982,16 +45403,20 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Punkt: koht, kus eskiisitasand lõikab keha; selle paigutamine lisab tahu sektsiooni kõverad eskiisile (seotud).</translation>
     </message>
     <message>
-        <source>Text: click where the text starts, or drag its frame.</source>
-        <translation>Tekst: klõpsake teksti alguses või lohistage selle raamistikku.</translation>
-    </message>
-    <message>
         <source>Text: type the text (Tab: height) and press Enter.</source>
         <translation>Tekst: sisestage tekst (Tab: kõrgus) ja vajutage Enter.</translation>
     </message>
     <message>
         <source>Text: type the text first.</source>
         <translation>Tekst: tippige tekst kõigepealt.</translation>
+    </message>
+    <message>
+        <source>Text: click where the text starts, or drag its frame. Its settings then open in the panel.</source>
+        <translation>Tekst: klõpsa teksti alguskohta või lohista selle raam. Seejärel avanevad selle sätted paneelil.</translation>
+    </message>
+    <message>
+        <source>Text: type the text (Tab: height), choose its settings in the panel, and press Enter.</source>
+        <translation>Tekst: sisesta tekst (Tab: kõrgus), vali paneelil selle sätted ja vajuta Enter.</translation>
     </message>
     <message>
         <source>Text: click where the next text starts, or drag its frame.</source>
@@ -42184,16 +46609,8 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Keskmised panoraamid, Shift + keskmised orbiidid, Ctrl + Shift + keskmised suumid; keskmine topeltklõps sobib</translation>
     </message>
     <message>
-        <source>Middle pans; middle + right (not left) orbits; the wheel zooms; middle click centers the view</source>
-        <translation>Keskmine panoraamimine; keskmine + parem (mitte vasak) orbiidid; ratas suumib; keskmine klõps tsentraliseerib vaadet</translation>
-    </message>
-    <message>
         <source>Middle orbits, Shift + middle pans, Ctrl + middle zooms</source>
         <translation>Keskmised orbiidid, Shift + keskmine panoraam, Ctrl + keskmine suumimine</translation>
-    </message>
-    <message>
-        <source>Middle pans; middle + right (not left) orbits; a right tap, then drag, zooms; middle click centers</source>
-        <translation>Keskmine panoraamimine; keskmine + parem (mitte vasak) orbiidid; parem klõps, seejärel lohistage, suumid; keskmise klõpsa keskused</translation>
     </message>
     <message>
         <source>SW (middle orbits, Ctrl pans, Shift zooms)</source>
@@ -42246,6 +46663,14 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Orbit: turn with Z upright</source>
         <translation>Orbiit: pööra Z-ga püsti</translation>
+    </message>
+    <message>
+        <source>Middle pans; middle + right, not left, orbits; the wheel zooms; middle click centers the view</source>
+        <translation>Keskmine nihutab; keskmine + parem, mitte vasak, pöörab; ratas suumib; keskmise klõps tsentreerib vaate</translation>
+    </message>
+    <message>
+        <source>Middle pans; middle + right, not left, orbits; a right tap, then drag, zooms; middle click centers</source>
+        <translation>Keskmine nihutab; keskmine + parem, mitte vasak, pöörab; parema puudutus ja lohistamine suumib; keskmise klõps tsentreerib</translation>
     </message>
     <message>
         <source>Orbit: turn around the design</source>
@@ -42320,8 +46745,8 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Läbipais&amp;tev taust</translation>
     </message>
     <message>
-        <source>Only the bodies and the annotations: the background left out (PNG)</source>
-        <translation>Ainult kehad ja märkused: taust on välja jäetud (PNG)</translation>
+        <source>Only the bodies and the annotations, without the background, as a PNG</source>
+        <translation>Ainult kehad ja märgendid, ilma taustata, PNG-failina</translation>
     </message>
     <message>
         <source>All shown (%1)</source>
@@ -42588,10 +47013,6 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>&amp;Eelvaade</translation>
     </message>
     <message>
-        <source>Plays the frames once in the 3D view in its visual style; Esc stops it</source>
-        <translation>Esitab kaadrid ühe korra 3D-vaates selle visuaalses stiilis; Esc peatab selle</translation>
-    </message>
-    <message>
         <source>Motion st&amp;udy:</source>
         <translation>Liik&amp;umise uuring:</translation>
     </message>
@@ -42658,6 +47079,11 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Choose the motion study to play.</source>
         <translation>Valige liikumise uuring mängida.</translation>
+    </message>
+    <message>
+        <source>Plays the frames once in the 3D view in its visual style; %1 stops it</source>
+        <extracomment>%1 a key&apos;s name: &quot;…; Esc stops it&quot;.</extracomment>
+        <translation>Esitab kaadrid ühe korra 3D-vaates selle visuaalses stiilis; %1 peatab esituse</translation>
     </message>
     <message>
         <source>Choose the exploded view to play.</source>
@@ -43424,16 +47850,181 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Tiib</translation>
     </message>
     <message>
-        <source>A solid wing panel from a root and a tip airfoil</source>
-        <translation>Tahke tiivapaneel juure- ja otsaprofiili vahel</translation>
+        <source>A solid wing of one or more panels between airfoils, with a wingtip</source>
+        <translation>Tahkisest tiib ühest või mitmest tiivaprofiilide vahelisest paneelist koos tiivaotsaga</translation>
+    </message>
+    <message>
+        <source>Tip Point</source>
+        <translation>Otsapunkt</translation>
+    </message>
+    <message>
+        <source>Half span: %1</source>
+        <translation>Poolsiruulatus: %1</translation>
+    </message>
+    <message>
+        <source>Half span with the tip: %1</source>
+        <translation>Poolsiruulatus koos otsaga: %1</translation>
+    </message>
+    <message>
+        <source>Overall wingspan: %1</source>
+        <translation>Kogu tiivaulatus: %1</translation>
+    </message>
+    <message>
+        <source>Panel %1</source>
+        <translation>Paneel %1</translation>
+    </message>
+    <message>
+        <source>Station %1</source>
+        <translation>Ristlõige %1</translation>
+    </message>
+    <message>
+        <source>How far the tip goes past the last station, on top of the spans</source>
+        <translation>Kui kaugele tiivaots viimasest ristlõikest edasi ulatub, lisaks siruulatustele</translation>
+    </message>
+    <message>
+        <source>Tip Sweep</source>
+        <translation>Otsa noolsus</translation>
+    </message>
+    <message>
+        <source>Of the tip&apos;s quarter chord line; positive goes towards the trailing edge</source>
+        <translation>Otsa veerandkõõlujoone nurk; positiivne läheb tagaserva poole</translation>
+    </message>
+    <message>
+        <source>End Chord</source>
+        <translation>Lõpukõõl</translation>
+    </message>
+    <message>
+        <source>The tip&apos;s outer chord in percent of the last station&apos;s</source>
+        <translation>Otsa väliskõõl protsentides viimase ristlõike kõõlust</translation>
+    </message>
+    <message>
+        <source>Where on the chord the tip ends: 0&#xa0;% the leading, 100&#xa0;% the trailing edge</source>
+        <translation>Kus kõõlul ots lõpeb: 0&#xa0;% on esiserv, 100&#xa0;% tagaserv</translation>
+    </message>
+    <message>
+        <source>Aft Offset</source>
+        <translation>Nihe tahapoole</translation>
+    </message>
+    <message>
+        <source>Moves the end of the tip towards the trailing edge</source>
+        <translation>Nihutab otsa lõppu tagaserva poole</translation>
+    </message>
+    <message>
+        <source>Moves the end of the tip up; negative: down</source>
+        <translation>Nihutab otsa lõppu üles; negatiivne: alla</translation>
+    </message>
+    <message>
+        <source>End Angle</source>
+        <translation>Lõppnurk</translation>
+    </message>
+    <message>
+        <source>Beveled: positive leaves the upper edge longer; Raked: the end&apos;s twist</source>
+        <translation>Kaldu lõigatud: positiivne jätab ülemise serva pikemaks; Noolne: lõpu vääne</translation>
+    </message>
+    <message>
+        <source>Leading Radius</source>
+        <translation>Esiraadius</translation>
+    </message>
+    <message>
+        <source>Rounds the end&apos;s corner at the leading edge, seen from above</source>
+        <translation>Ümardab lõpu nurga esiserva juures, ülalt vaadatuna</translation>
+    </message>
+    <message>
+        <source>Trailing Radius</source>
+        <translation>Tagaraadius</translation>
+    </message>
+    <message>
+        <source>Rounds the end&apos;s corner at the trailing edge, seen from above</source>
+        <translation>Ümardab lõpu nurga tagaserva juures, ülalt vaadatuna</translation>
+    </message>
+    <message>
+        <source>%1, %2 of %3</source>
+        <comment>a row&apos;s name, its place in the list and how many rows there are</comment>
+        <translation>%1, %2 / %3</translation>
+    </message>
+    <message>
+        <source>Add Section</source>
+        <translation>Lisa sektsioon</translation>
+    </message>
+    <message>
+        <source>Add Section Before</source>
+        <translation>Lisa sektsioon ette</translation>
+    </message>
+    <message>
+        <source>Split</source>
+        <translation>Poolita</translation>
+    </message>
+    <message>
+        <source>Duplicate Section</source>
+        <translation>Dubleeri sektsioon</translation>
+    </message>
+    <message>
+        <source>Remove Section</source>
+        <translation>Eemalda sektsioon</translation>
+    </message>
+    <message>
+        <source>Move Section Towards the Root</source>
+        <translation>Nihuta sektsiooni juure poole</translation>
+    </message>
+    <message>
+        <source>Move Section Towards the Tip</source>
+        <translation>Nihuta sektsiooni otsa poole</translation>
     </message>
     <message>
         <source>Span</source>
         <translation>Siruulatus</translation>
     </message>
     <message>
+        <source>Mark</source>
+        <translation>Tähis</translation>
+    </message>
+    <message>
+        <source>Chord</source>
+        <translation>Kõõl</translation>
+    </message>
+    <message>
+        <source>As before</source>
+        <translation>Nagu eelmisel</translation>
+    </message>
+    <message>
+        <source>From the root outwards; a click on a section&apos;s mark in the view selects it too</source>
+        <translation>Juurest väljapoole; ka klõps sektsiooni tähisel vaates valib selle</translation>
+    </message>
+    <message>
+        <source>Add Section: outside the last; Add Section Before: halves the selected one; Split: at Split At</source>
+        <translation>Lisa sektsioon: viimasest väljapoole; Lisa sektsioon ette: poolitab valitu; Poolita: kohal Poolituskoht</translation>
+    </message>
+    <message>
+        <source>Split At</source>
+        <translation>Poolituskoht</translation>
+    </message>
+    <message>
+        <source>Where Split parts the selected section, in percent of its span from the root</source>
+        <translation>Kust Poolita valitud sektsiooni jagab, protsentides selle siruulatusest juure poolt</translation>
+    </message>
+    <message>
+        <source>Selected section</source>
+        <translation>Valitud sektsioon</translation>
+    </message>
+    <message>
+        <source>The panel&apos;s name in the table and in its body&apos;s name</source>
+        <translation>Paneeli nimi tabelis ja selle keha nimes</translation>
+    </message>
+    <message>
+        <source>Station Name</source>
+        <translation>Ristlõike nimi</translation>
+    </message>
+    <message>
+        <source>The name of the section&apos;s outer end</source>
+        <translation>Sektsiooni välimise otsa nimi</translation>
+    </message>
+    <message>
         <source>From the root to the tip, square to the root; negative: the other way</source>
         <translation>Juurest otsani, juurega risti; negatiivne: teises suunas</translation>
+    </message>
+    <message>
+        <source>The section&apos;s length, square to the root; negative in all: the other way</source>
+        <translation>Sektsiooni pikkus juurega risti; kõigis negatiivne: teises suunas</translation>
     </message>
     <message>
         <source>Root Chord</source>
@@ -43444,12 +48035,56 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Juure pikkus; selle veerandkõõlu punkt asub seal, kuhu tiib paigutatakse</translation>
     </message>
     <message>
+        <source>Same Chord as Before</source>
+        <translation>Kõõl nagu eelmisel</translation>
+    </message>
+    <message>
+        <source>The outer end keeps the chord of the station before</source>
+        <translation>Välimine ots säilitab eelmise ristlõike kõõlu</translation>
+    </message>
+    <message>
         <source>Tip Chord</source>
         <translation>Otsakõõl</translation>
     </message>
     <message>
+        <source>Outer Chord</source>
+        <translation>Väliskõõl</translation>
+    </message>
+    <message>
         <source>The tip&apos;s length from the leading to the trailing edge; a formula of the root chord keeps the taper</source>
         <translation>Otsa pikkus esiservast tagaservani; juurekõõlu kasutav valem säilitab ahenemise</translation>
+    </message>
+    <message>
+        <source>Chord Distribution</source>
+        <translation>Kõõlu jaotus</translation>
+    </message>
+    <message>
+        <source>How the chord goes from one end to the other: evenly, or along an ellipse</source>
+        <translation>Kuidas kõõl ühest otsast teiseni muutub: ühtlaselt või mööda ellipsit</translation>
+    </message>
+    <message>
+        <source>Arc at Inner End</source>
+        <translation>Kaar sisemisel otsal</translation>
+    </message>
+    <message>
+        <source>The inner end&apos;s place on the ellipse: 0&#xa0;% its widest, 100&#xa0;% its narrowest; from a split</source>
+        <translation>Sisemise otsa koht ellipsil: 0&#xa0;% on kõige laiem, 100&#xa0;% kõige kitsam; tekib poolitamisel</translation>
+    </message>
+    <message>
+        <source>Arc at Outer End</source>
+        <translation>Kaar välimisel otsal</translation>
+    </message>
+    <message>
+        <source>The outer end&apos;s place on the ellipse: 0&#xa0;% its widest, 100&#xa0;% its narrowest; from a split</source>
+        <translation>Välimise otsa koht ellipsil: 0&#xa0;% on kõige laiem, 100&#xa0;% kõige kitsam; tekib poolitamisel</translation>
+    </message>
+    <message>
+        <source>Own Trailing Edge</source>
+        <translation>Oma tagaserv</translation>
+    </message>
+    <message>
+        <source>The outer end has a trailing edge of its own instead of the wing&apos;s</source>
+        <translation>Välimisel otsal on tiiva tagaserva asemel oma tagaserv</translation>
     </message>
     <message>
         <source>Sweep Angle</source>
@@ -43464,6 +48099,26 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Veerandkõõlu punkte läbiva joone nurk; positiivne nihutab otsa tagaserva suunas</translation>
     </message>
     <message>
+        <source>Of the line that Sweep Of names; positive goes towards the trailing edge</source>
+        <translation>Väljal Noolsuse joon valitud joone nurk; positiivne läheb tagaserva poole</translation>
+    </message>
+    <message>
+        <source>Sweep Of</source>
+        <translation>Noolsuse joon</translation>
+    </message>
+    <message>
+        <source>The line along the span that has the sweep angle</source>
+        <translation>Piki siruulatust kulgev joon, millel on noolsusnurk</translation>
+    </message>
+    <message>
+        <source>Share of Chord</source>
+        <translation>Osa kõõlust</translation>
+    </message>
+    <message>
+        <source>The line&apos;s place: 0&#xa0;% the leading edge, 100&#xa0;% the trailing edge</source>
+        <translation>Joone koht: 0&#xa0;% on esiserv, 100&#xa0;% tagaserv</translation>
+    </message>
+    <message>
         <source>Dihedral Angle</source>
         <translation>V-nurk</translation>
     </message>
@@ -43476,8 +48131,28 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Juure seadenurk; positiivne tõstab esiserva</translation>
     </message>
     <message>
+        <source>Angle Driven By</source>
+        <translation>Nurga määrab</translation>
+    </message>
+    <message>
+        <source>Twist: from the station before; Incidence: the outer end&apos;s own angle</source>
+        <translation>Vääne: eelmise ristlõike suhtes; Seadenurk: välimise otsa enda nurk</translation>
+    </message>
+    <message>
         <source>The tip&apos;s incidence less the root&apos;s; negative, the leading edge down, is washout</source>
         <translation>Otsa seadenurk miinus juure seadenurk; negatiivne, esiserv allapoole, on negatiivne vääne (washout)</translation>
+    </message>
+    <message>
+        <source>The outer end&apos;s incidence less the inner one&apos;s; negative is washout</source>
+        <translation>Välimise otsa seadenurk miinus sisemise oma; negatiivne on negatiivne vääne (washout)</translation>
+    </message>
+    <message>
+        <source>Station Incidence</source>
+        <translation>Ristlõike seadenurk</translation>
+    </message>
+    <message>
+        <source>The outer end&apos;s angle to the root&apos;s plane; positive raises the leading edge</source>
+        <translation>Välimise otsa nurk juure tasandi suhtes; positiivne tõstab esiserva</translation>
     </message>
     <message>
         <source>Twist Axis</source>
@@ -43488,16 +48163,159 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Iga kõõlu punkt, mille ümber see pöördub: 0&#xa0;% on esiserv, 100&#xa0;% tagaserv</translation>
     </message>
     <message>
+        <source>The point of the outer chord it turns about; empty: the root&apos;s Twist Axis</source>
+        <translation>Väliskõõlu punkt, mille ümber see pöördub; tühi: juure Väände telg</translation>
+    </message>
+    <message>
         <source>Root profile</source>
         <translation>Juureprofiil</translation>
+    </message>
+    <message>
+        <source>The name of the root&apos;s station</source>
+        <translation>Juure ristlõike nimi</translation>
+    </message>
+    <message>
+        <source>The point of each chord it turns about, in sections without their own</source>
+        <translation>Iga kõõlu punkt, mille ümber see pöördub, sektsioonides, kus oma punkti pole</translation>
     </message>
     <message>
         <source>Tip profile</source>
         <translation>Otsaprofiil</translation>
     </message>
     <message>
+        <source>Selected profile</source>
+        <translation>Valitud profiil</translation>
+    </message>
+    <message>
         <source>Same as Root: the tip follows the root&apos;s profile; Own Profile: values of its own</source>
         <translation>Sama mis juurel: ots järgib juure profiili; Oma profiil: otsal on oma väärtused</translation>
+    </message>
+    <message>
+        <source>The outer end&apos;s: another station&apos;s, which it follows, or values of its own</source>
+        <translation>Välimise otsa profiil: teise ristlõike oma, mida see järgib, või oma väärtused</translation>
+    </message>
+    <message>
+        <source>Copy Profile From</source>
+        <translation>Kopeeri profiil ristlõikest</translation>
+    </message>
+    <message>
+        <source>Takes the values of another station&apos;s profile, which then change on their own</source>
+        <translation>Võtab teise ristlõike profiili väärtused, mida saab seejärel eraldi muuta</translation>
+    </message>
+    <message>
+        <source>Another panel outside this one, with a span, chord and angles of its own</source>
+        <translation>Veel üks paneel sellest väljapool, oma siruulatuse, kõõlu ja nurkadega</translation>
+    </message>
+    <message>
+        <source>Wingtip</source>
+        <translation>Tiivaots</translation>
+    </message>
+    <message>
+        <source>How the wing ends outside its last station</source>
+        <translation>Kuidas tiib viimasest ristlõikest väljapool lõpeb</translation>
+    </message>
+    <message>
+        <source>From the line of Tip Alignment, seen from above; positive goes towards the trailing edge</source>
+        <translation>Otsa joonduse joonest, ülalt vaadatuna; positiivne läheb tagaserva poole</translation>
+    </message>
+    <message>
+        <source>Tip Alignment</source>
+        <translation>Otsa joondus</translation>
+    </message>
+    <message>
+        <source>The line of the last panel that the tip&apos;s end lies on, gone on past it</source>
+        <translation>Viimase paneeli joon, mille pikendusel otsa lõpp asub</translation>
+    </message>
+    <message>
+        <source>Separate Body</source>
+        <translation>Eraldi keha</translation>
+    </message>
+    <message>
+        <source>The wingtip is a body of its own, with a flat inner end</source>
+        <translation>Tiivaots on omaette keha, mille sisemine ots on tasane</translation>
+    </message>
+    <message>
+        <source>Halves</source>
+        <translation>Pooled</translation>
+    </message>
+    <message>
+        <source>The half built above, its mirror image about the root, or both</source>
+        <translation>Ülal koostatud pool, selle peegelpilt juure suhtes või mõlemad</translation>
+    </message>
+    <message>
+        <source>One joined body, or one for each half or panel</source>
+        <translation>Üks ühendatud keha või eraldi keha iga poole või paneeli kohta</translation>
+    </message>
+    <message>
+        <source>%1, %2: check the value.</source>
+        <translation>%1, %2: kontrolli väärtust.</translation>
+    </message>
+    <message>
+        <source>Limits of sheet metal</source>
+        <translation>Lehtmetalli piirid</translation>
+    </message>
+    <message>
+        <source>Limits of milling</source>
+        <translation>Freesimise piirid</translation>
+    </message>
+    <message>
+        <source>Limits of 3D printing</source>
+        <translation>3D-printimise piirid</translation>
+    </message>
+    <message>
+        <source>Limits of injection molding</source>
+        <translation>Survevalu piirid</translation>
+    </message>
+    <message>
+        <source>Set for this check, in place of %1</source>
+        <translation>Määratud selle kontrolli jaoks, asendab: %1</translation>
+    </message>
+    <message>
+        <source>Back to the default</source>
+        <translation>Tagasi vaikeväärtusele</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Lähtesta</translation>
+    </message>
+    <message>
+        <source>the defaults</source>
+        <translation>vaikeväärtused</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n set for this check</source>
+        <translation>
+            <numerusform>%n määratud selle kontrolli jaoks</numerusform>
+            <numerusform>%n määratud selle kontrolli jaoks</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1: check the value.</source>
+        <translation>%1: kontrolli väärtust.</translation>
+    </message>
+    <message>
+        <source>Checking %1</source>
+        <translation>Kontrollimine: %1</translation>
+    </message>
+    <message>
+        <source>Checking %1 (%2 of %3)</source>
+        <translation>Kontrollimine: %1 (%2/%3)</translation>
+    </message>
+    <message>
+        <source>Manufacturing Check</source>
+        <translation>Valmistatavuse kontroll</translation>
+    </message>
+    <message>
+        <source>Whether each component can be made by its method, and what to change</source>
+        <translation>Kas iga komponenti saab selle valmistusviisiga teha ja mida muuta</translation>
+    </message>
+    <message>
+        <source>The bodies whose components to check; none: every visible solid body</source>
+        <translation>Kehad, mille komponente kontrollida; puudub: iga nähtav tahke keha</translation>
+    </message>
+    <message>
+        <source>A plane&apos;s normal, an axis or a straight edge; none: the axis with the fewest undercuts</source>
+        <translation>Tasandi normaal, telg või sirge serv; puudub: kõige vähemate vastukalletega telg</translation>
     </message>
     <message>
         <source>nozzle %1</source>
@@ -43555,6 +48373,329 @@ Koos hoides saavad komponendid: %2</translation>
         <source>Bends the flattened board back to the shape Bend Board gave it</source>
         <translation>Painutab sirgestatud laua tagasi kujusse, mille andis sellele Painuta laud</translation>
     </message>
+    <message>
+        <source>Side and front of a snap fit with its sizes</source>
+        <translation>Klõpsliide mõõtudega küljelt ja eest</translation>
+    </message>
+    <message>
+        <source>Section of a snap fit&apos;s catch in its window with the clearance</source>
+        <translation>Lõige klõpsliite haagist selle aknas koos lõtkuga</translation>
+    </message>
+    <message>
+        <source>Window Length</source>
+        <translation>Akna pikkus</translation>
+    </message>
+    <message>
+        <source>Window Depth</source>
+        <translation>Akna sügavus</translation>
+    </message>
+    <message>
+        <source>Mating Body</source>
+        <translation>Vastaskeha</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) from My library&apos;s %1</source>
+        <translation>
+            <numerusform>%n muudatus võrreldes Minu teegi üksusega %1</numerusform>
+            <numerusform>%n muudatust võrreldes Minu teegi üksusega %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) from this project&apos;s %1</source>
+        <translation>
+            <numerusform>%n muudatus võrreldes selle projekti üksusega %1</numerusform>
+            <numerusform>%n muudatust võrreldes selle projekti üksusega %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) from the built-in %1</source>
+        <translation>
+            <numerusform>%n muudatus võrreldes sisseehitatud üksusega %1</numerusform>
+            <numerusform>%n muudatust võrreldes sisseehitatud üksusega %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Back to My library&apos;s value: %1</source>
+        <translation>Tagasi Minu teegi väärtuse juurde: %1</translation>
+    </message>
+    <message>
+        <source>Back to this project&apos;s value: %1</source>
+        <translation>Tagasi selle projekti väärtuse juurde: %1</translation>
+    </message>
+    <message>
+        <source>Back to the built-in value: %1</source>
+        <translation>Tagasi sisseehitatud väärtuse juurde: %1</translation>
+    </message>
+    <message>
+        <source>My library: %1</source>
+        <translation>Minu teek: %1</translation>
+    </message>
+    <message>
+        <source>This project: %1</source>
+        <translation>See projekt: %1</translation>
+    </message>
+    <message>
+        <source>Built-in: %1</source>
+        <translation>Sisseehitatud: %1</translation>
+    </message>
+    <message>
+        <source>K %1</source>
+        <translation>K %1</translation>
+    </message>
+    <message>
+        <source>Silhouette Curve</source>
+        <translation>Siluettkõver</translation>
+    </message>
+    <message>
+        <source>Curves where faces turn away from a direction or have a draft angle along it</source>
+        <translation>Kõverad, kus tahud pöörduvad suunast eemale või on selle suhtes kindla valukalde nurgaga</translation>
+    </message>
+    <message>
+        <source>Faces/Bodies</source>
+        <translation>Tahud/kehad</translation>
+    </message>
+    <message>
+        <source>The faces the curves are found on; a body stands for all its faces</source>
+        <translation>Tahud, millelt kõveraid otsitakse; keha tähendab kõiki selle tahke</translation>
+    </message>
+    <message>
+        <source>An axis, a straight edge, a sketch line or a plane&apos;s normal</source>
+        <translation>Telg, sirge serv, eskiisijoon või tasandi normaal</translation>
+    </message>
+    <message>
+        <source>The draft the faces have on the curves; 0 for the silhouette</source>
+        <translation>Tahkude valukalle kõverate kohal; 0 annab silueti</translation>
+    </message>
+    <message>
+        <source>Measure the draft against the direction</source>
+        <translation>Mõõda valukallet suunale vastupidi</translation>
+    </message>
+    <message>
+        <source>Select the faces or bodies to find the curves on.</source>
+        <translation>Vali tahud või kehad, millelt kõveraid otsida.</translation>
+    </message>
+    <message>
+        <source>Select the direction the faces turn away from.</source>
+        <translation>Vali suund, millest tahud eemale pöörduvad.</translation>
+    </message>
+    <message>
+        <source>Tool Cribs</source>
+        <translation>Tööriistamagasinid</translation>
+    </message>
+    <message>
+        <source>Tool Libraries</source>
+        <translation>Tööriistateegid</translation>
+    </message>
+    <message>
+        <source>This project: everyone who has the project gets it with it</source>
+        <translation>See projekt: igaüks, kellel on projekt, saab selle projektiga kaasa</translation>
+    </message>
+    <message>
+        <source>Save In</source>
+        <translation>Salvestuskoht</translation>
+    </message>
+    <message>
+        <source>in this project&apos;s library</source>
+        <translation>selle projekti teegis</translation>
+    </message>
+    <message>
+        <source>in your library</source>
+        <translation>sinu teegis</translation>
+    </message>
+    <message>
+        <source>The step from the side: the offset is the clear step between the faces</source>
+        <translation>Aste küljelt: nihe on tahkude vaheline vaba kõrgus</translation>
+    </message>
+    <message>
+        <source>The step from the side: the offset is the whole height with both thicknesses</source>
+        <translation>Aste küljelt: nihe on kogu kõrgus koos mõlema paksusega</translation>
+    </message>
+    <message>
+        <source>The step from the side: the offset is from outer side to outer side</source>
+        <translation>Aste küljelt: nihe on välisküljest välisküljeni</translation>
+    </message>
+    <message>
+        <source>Moved</source>
+        <translation>Liigutatud</translation>
+    </message>
+    <message>
+        <source>Wing Structure</source>
+        <translation>Tiiva struktuur</translation>
+    </message>
+    <message>
+        <source>Ribs and spars that fit inside a wing</source>
+        <translation>Ribid ja lonžeronid, mis mahuvad tiiva sisse</translation>
+    </message>
+    <message>
+        <source>Source Wing</source>
+        <translation>Lähtetiib</translation>
+    </message>
+    <message>
+        <source>Pick a wing made with the Wing command.</source>
+        <translation>Vali käsuga Tiib tehtud tiib.</translation>
+    </message>
+    <message>
+        <source>A wing by its body, a face of it, or its item in the timeline</source>
+        <translation>Tiib selle keha, keha tahu või ajajoone üksuse järgi</translation>
+    </message>
+    <message>
+        <source>Show Wing</source>
+        <translation>Näita tiiba</translation>
+    </message>
+    <message>
+        <source>Whether OK leaves the wing&apos;s own body shown; hidden, it does not cover the ribs</source>
+        <translation>Kas OK jätab tiiva enda keha nähtavaks; peidetuna ei kata see ribisid</translation>
+    </message>
+    <message>
+        <source>Pick the wing.</source>
+        <translation>Vali tiib.</translation>
+    </message>
+    <message>
+        <source>The path of one of its spars cannot be shown in the panel.</source>
+        <translation>Ühe selle lonžeroni rada ei saa paneelil näidata.</translation>
+    </message>
+    <message>
+        <source>Removed panel</source>
+        <translation>Eemaldatud paneel</translation>
+    </message>
+    <message>
+        <source>Choose at least one panel of the wing.</source>
+        <translation>Vali vähemalt üks tiiva paneel.</translation>
+    </message>
+    <message>
+        <source>Add a rib group or a spar.</source>
+        <translation>Lisa ribirühm või lonžeron.</translation>
+    </message>
+    <message>
+        <source>Pick the path of %1.</source>
+        <translation>Vali üksuse %1 rada.</translation>
+    </message>
+    <message>
+        <source>Choose at least one panel for %1.</source>
+        <translation>Vali üksusele %1 vähemalt üks paneel.</translation>
+    </message>
+    <message>
+        <source>Add at least one place for the ribs of %1.</source>
+        <translation>Lisa rühma %1 ribidele vähemalt üks koht.</translation>
+    </message>
+    <message>
+        <source>Choose the spar that %1 is square to.</source>
+        <translation>Vali lonžeron, millega %1 on risti.</translation>
+    </message>
+    <message>
+        <source>Choose the rib that has values of its own.</source>
+        <translation>Vali ribi, millel on oma väärtused.</translation>
+    </message>
+    <message>
+        <source>Two entries under Single ribs are about the same rib. Remove one of them.</source>
+        <translation>Kaks kirjet jaotises Üksikribid käivad sama ribi kohta. Eemalda üks neist.</translation>
+    </message>
+    <message>
+        <source>Choose the spar that the single rib is square to.</source>
+        <translation>Vali lonžeron, millega üksikribi on risti.</translation>
+    </message>
+    <message>
+        <source>Choose the spar of each cutout of the single rib.</source>
+        <translation>Vali üksikribi iga väljalõike lonžeron.</translation>
+    </message>
+    <message>
+        <source>The single rib has two cutouts for the same spar. Remove one of them.</source>
+        <translation>Üksikribil on sama lonžeroni jaoks kaks väljalõiget. Eemalda üks neist.</translation>
+    </message>
+    <message>
+        <source>Left out: &quot;%1&quot;, the reference of its wing structure.</source>
+        <translation>Välja jäetud: &quot;%1&quot;, selle tiiva struktuuri võrdlus.</translation>
+    </message>
+    <message>
+        <source>Left out: &quot;%1&quot;, the reference of &quot;%2&quot;.</source>
+        <extracomment>%1 a wing, %2 the Wing Structure made in it.</extracomment>
+        <translation>Välja jäetud: &quot;%1&quot;, üksuse &quot;%2&quot; võrdlus.</translation>
+    </message>
+    <message>
+        <source>%1 a profile, or create another sketch.</source>
+        <extracomment>%1 the command Extrude with its key, if it has one: &quot;Extrude (E)&quot;.</extracomment>
+        <translation>Rakendage profiilile käsk %1 või looge uus eskiis.</translation>
+    </message>
+    <message>
+        <source>Inserted %1. %2 a profile of it.</source>
+        <extracomment>%1 a file&apos;s name, %2 the command Extrude with its key, if it has one: &quot;Extrude (E)&quot;.</extracomment>
+        <translation>%1 on lisatud. Rakendage selle profiilile käsk %2.</translation>
+    </message>
+    <message>
+        <source>Inserted %1 into a sketch of its layer. %2 a profile of it.</source>
+        <extracomment>%1 a file&apos;s name, %2 the command Extrude with its key, if it has one: &quot;Extrude (E)&quot;.</extracomment>
+        <translation>%1 on lisatud oma kihi eskiisi. Rakendage selle profiilile käsk %2.</translation>
+    </message>
+    <message>
+        <source>Inserted %1 into %2 sketches, one per layer. %3 a profile of them.</source>
+        <extracomment>%1 a file&apos;s name, %2 a number, %3 the command Extrude with its key, if it has one: &quot;Extrude (E)&quot;.</extracomment>
+        <translation>%1 on lisatud eskiisidesse (%2), üks kihi kohta. Rakendage nende profiilile käsk %3.</translation>
+    </message>
+    <message>
+        <source>Inserted %1: its filled regions are selected. %2 them.</source>
+        <extracomment>%1 a file&apos;s name, %2 the command Extrude with its key, if it has one: &quot;Extrude (E)&quot;.</extracomment>
+        <translation>%1 on lisatud ja selle täidetud alad on valitud. Rakendage neile käsk %2.</translation>
+    </message>
+    <message>
+        <source>Inserted %1: its profile is selected. %2 it.</source>
+        <extracomment>%1 a file&apos;s name, %2 the command Extrude with its key, if it has one: &quot;Extrude (E)&quot;.</extracomment>
+        <translation>%1 on lisatud ja selle profiil on valitud. Rakendage sellele käsk %2.</translation>
+    </message>
+    <message>
+        <source>New geometry is construction geometry%1.</source>
+        <extracomment>%1 a space and the command&apos;s key, &quot; (X)&quot;, or nothing when it has none.</extracomment>
+        <translation>Uus geomeetria on abigeomeetria%1.</translation>
+    </message>
+    <message>
+        <source>New geometry is normal geometry%1.</source>
+        <translation>Uus geomeetria on tavaline geomeetria%1.</translation>
+    </message>
+    <message>
+        <source>Project: the next picks are construction geometry%1.</source>
+        <extracomment>%1 a space and the command&apos;s key, &quot; (X)&quot;, or nothing when it has none.</extracomment>
+        <translation>Projitseeri: järgmised valikud on abigeomeetria%1.</translation>
+    </message>
+    <message>
+        <source>Project: the next picks are normal geometry%1.</source>
+        <translation>Projitseeri: järgmised valikud on tavaline geomeetria%1.</translation>
+    </message>
+    <message>
+        <source>Keep the selected geometry selected after a constraint, for the next constraint or %1</source>
+        <extracomment>%1 the command Construction with its key in parentheses, such as (X), if it has one.</extracomment>
+        <translation>Hoiab valitud geomeetria pärast piirangut valituna järgmise piirangu või käsu %1 jaoks</translation>
+    </message>
+    <message>
+        <source>Material Dataset</source>
+        <translation>Materjali andmekogu</translation>
+    </message>
+    <message>
+        <source>Whether the size follows the sheet&apos;s thickness or is a length of its own</source>
+        <translation>Kas suurus järgib lehe paksust või on eraldi pikkus</translation>
+    </message>
+    <message>
+        <source>Manufacturing limits</source>
+        <translation>Valmistamise piirid</translation>
+    </message>
+    <message>
+        <source>For the Manufacturing Check</source>
+        <translation>Valmistatavuse kontrolli jaoks</translation>
+    </message>
+    <message>
+        <source>Thicknesses</source>
+        <translation>Paksused</translation>
+    </message>
+    <message>
+        <source>The width of the largest sheet the machine takes; empty: not checked</source>
+        <translation>Suurima lehe laius, mis masinasse mahub; tühi: ei kontrollita</translation>
+    </message>
+    <message>
+        <source>The length of the largest sheet the machine takes; empty: not checked</source>
+        <translation>Suurima lehe pikkus, mis masinasse mahub; tühi: ei kontrollita</translation>
+    </message>
+    <message>
+        <source>The longest bend the press makes; empty: not checked</source>
+        <translation>Pikim painutus, mille press teeb; tühi: ei kontrollita</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -43568,6 +48709,13 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Cancel</source>
         <translation>Loobu</translation>
+    </message>
+</context>
+<context>
+    <name>QShortcut</name>
+    <message>
+        <source>Enter</source>
+        <translation>Enter</translation>
     </message>
 </context>
 <context>
@@ -43754,6 +48902,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>%1, kuid sellest paigaldusest puuduvad programmid, mis nendel renderdavad</translation>
     </message>
     <message>
+        <source>%1, but has no programs for this computer&apos;s</source>
+        <translation>%1, kuid sel pole programme selle arvuti GPU jaoks</translation>
+    </message>
+    <message>
         <source>%1, and none was found</source>
         <translation>%1 ja ühtegi ei leitud</translation>
     </message>
@@ -43770,8 +48922,20 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Renderdamiseks pole GPU-d: see MitCad renderdab ainult CPU-l</translation>
     </message>
     <message>
+        <source>The Rendered view and Render Image use the CPU: this MitCad renders on %1 only, and this computer&apos;s GPU (%2) is not one</source>
+        <translation>Renderdatud vaade ja Pildi renderdamine kasutavad CPU-d: see MitCad renderdab ainult seadmetel %1 ja selle arvuti GPU (%2) nende hulka ei kuulu</translation>
+    </message>
+    <message>
+        <source>The Rendered view and Render Image use the CPU: this MitCad renders on %1, but has no programs for this computer&apos;s GPU (%2)</source>
+        <translation>Renderdatud vaade ja Pildi renderdamine kasutavad CPU-d: see MitCad renderdab seadmetel %1, kuid sel pole programme selle arvuti GPU jaoks (%2)</translation>
+    </message>
+    <message>
         <source>No GPU for rendering: this MitCad renders on %1</source>
         <translation>Renderdamiseks pole GPU-d: see MitCad renderdab seadmetel: %1</translation>
+    </message>
+    <message>
+        <source>%1. The 3D view still draws on it.</source>
+        <translation>%1. 3D-vaade joonistab sellel endiselt.</translation>
     </message>
     <message>
         <source>%1. Rendering uses the CPU.</source>
@@ -44317,10 +49481,6 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Haldur</translation>
     </message>
     <message>
-        <source>Libraries</source>
-        <translation>Teegid</translation>
-    </message>
-    <message>
         <source>Cloud</source>
         <translation>Pilv</translation>
     </message>
@@ -44371,6 +49531,16 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Intersect</source>
         <translation>Ühisosa</translation>
+    </message>
+    <message>
+        <source>Inspection</source>
+        <extracomment>The caption of Inspection Balloon under its toolbar icon, beside Balloon: not the same word as Balloon&apos;s.</extracomment>
+        <translation>Kontroll</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <extracomment>The caption of Inspection Table under its toolbar icon, beside Hole Table, Bend Table and Custom Table.</extracomment>
+        <translation>Tabel</translation>
     </message>
     <message>
         <source>Round</source>
@@ -45378,6 +50548,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Sebra</translation>
     </message>
     <message>
+        <source>CNC Libraries</source>
+        <translation>CNC-teegid</translation>
+    </message>
+    <message>
         <source>JLCCNC</source>
         <translation>JLCCNC</translation>
     </message>
@@ -45438,8 +50612,36 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>S-N-kõver</translation>
     </message>
     <message>
+        <source>Damping</source>
+        <translation>Summutus</translation>
+    </message>
+    <message>
         <source>Bolt</source>
         <translation>Polt</translation>
+    </message>
+    <message>
+        <source>Silhouette</source>
+        <translation>Siluett</translation>
+    </message>
+    <message>
+        <source>On Save</source>
+        <translation>Salvestamisel</translation>
+    </message>
+    <message>
+        <source>Piping</source>
+        <translation>Torustik</translation>
+    </message>
+    <message>
+        <source>Edit Piping</source>
+        <translation>Muuda</translation>
+    </message>
+    <message>
+        <source>Fiducial</source>
+        <translation>Viitemärk</translation>
+    </message>
+    <message>
+        <source>Make Check</source>
+        <translation>Valmistus</translation>
     </message>
     <message>
         <source>Deburr</source>
@@ -45452,6 +50654,10 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Thread Mill</source>
         <translation>Keermefrees.</translation>
+    </message>
+    <message>
+        <source>Slope Finish</source>
+        <translation>Kaldeviimist.</translation>
     </message>
     <message>
         <source>Turn Drill</source>
@@ -45470,8 +50676,16 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Rajaäärik</translation>
     </message>
     <message>
+        <source>Folding</source>
+        <translation>Voltimine</translation>
+    </message>
+    <message>
         <source>Sheet Parts</source>
         <translation>Lehtdetailid</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Tekst</translation>
     </message>
     <message>
         <source>Bend Again</source>
@@ -45486,12 +50700,24 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Sirgesta laud</translation>
     </message>
     <message>
+        <source>Living Hinge</source>
+        <translation>Painduv hing</translation>
+    </message>
+    <message>
         <source>Shaft Groove</source>
         <translation>Võllisoon</translation>
     </message>
     <message>
         <source>Flatten</source>
         <translation>Laota lahti</translation>
+    </message>
+    <message>
+        <source>Rebuild Surface</source>
+        <translation>Loo pind uuesti</translation>
+    </message>
+    <message>
+        <source>Rules Library</source>
+        <translation>Reeglite teek</translation>
     </message>
     <message>
         <source>Wrap Body</source>
@@ -45664,6 +50890,10 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Open Linked</source>
         <translation>Ava lingitud</translation>
+    </message>
+    <message>
+        <source>Transparent</source>
+        <translation>Läbipaistev</translation>
     </message>
     <message>
         <source>Capture Position</source>
@@ -45858,6 +51088,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Kiirgus</translation>
     </message>
     <message>
+        <source>Drop Test</source>
+        <translation>Kukkumine</translation>
+    </message>
+    <message>
         <source>Airfoil</source>
         <translation>Tiivaprofiil</translation>
     </message>
@@ -45916,6 +51150,10 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Symbol</source>
         <translation>Sümbol</translation>
+    </message>
+    <message>
+        <source>Hide Mesh</source>
+        <translation>Peida võrk</translation>
     </message>
 </context>
 <context>
@@ -46027,6 +51265,10 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Output</source>
         <translation>Väljund</translation>
+    </message>
+    <message>
+        <source>Piping</source>
+        <translation>Torustik</translation>
     </message>
     <message>
         <source>Close Drawing</source>
@@ -46277,8 +51519,13 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Prindi tugevus</translation>
     </message>
     <message>
-        <source>Aerodynamics</source>
-        <translation>Aerodünaamika</translation>
+        <source>Aircraft</source>
+        <extracomment>The Simulate workspace&apos;s tab of studies of how a fixed-wing aircraft flies: the aircraft, one or in general.</extracomment>
+        <translation>Õhusõiduk</translation>
+    </message>
+    <message>
+        <source>External Flow</source>
+        <translation>Välisvool</translation>
     </message>
     <message>
         <source>Propeller</source>
@@ -46289,16 +51536,21 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Pump</translation>
     </message>
     <message>
-        <source>Airflow</source>
-        <translation>Õhuvool</translation>
-    </message>
-    <message>
         <source>Flight</source>
         <translation>Lend</translation>
     </message>
     <message>
         <source>Fatigue</source>
         <translation>Väsimus</translation>
+    </message>
+    <message>
+        <source>Drop Test</source>
+        <extracomment>The Simulate workspace&apos;s tab: a design&apos;s drop test, a fall on a floor or a knock.</extracomment>
+        <translation>Kukkumiskatse</translation>
+    </message>
+    <message>
+        <source>Vibration</source>
+        <translation>Vibratsioon</translation>
     </message>
     <message>
         <source>Drafting</source>
@@ -46647,6 +51899,66 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Total mass</source>
         <translation>Kogumass</translation>
+    </message>
+    <message>
+        <source>Between faces</source>
+        <translation>Tahkude vahel</translation>
+    </message>
+    <message>
+        <source>Between edges</source>
+        <translation>Servade vahel</translation>
+    </message>
+    <message>
+        <source>Between vertices</source>
+        <translation>Tippude vahel</translation>
+    </message>
+    <message>
+        <source>Between edge and vertex</source>
+        <translation>Serva ja tipu vahel</translation>
+    </message>
+    <message>
+        <source>Between face and edge</source>
+        <translation>Tahu ja serva vahel</translation>
+    </message>
+    <message>
+        <source>Between face and vertex</source>
+        <translation>Tahu ja tipu vahel</translation>
+    </message>
+    <message>
+        <source>Between sketch curves</source>
+        <translation>Eskiisikõverate vahel</translation>
+    </message>
+    <message>
+        <source>Between sketch points</source>
+        <translation>Eskiisipunktide vahel</translation>
+    </message>
+    <message>
+        <source>Between sketch curve and point</source>
+        <translation>Eskiisikõvera ja punkti vahel</translation>
+    </message>
+    <message>
+        <source>Between picks</source>
+        <translation>Valikute vahel</translation>
+    </message>
+    <message>
+        <source>Angle</source>
+        <translation>Nurk</translation>
+    </message>
+    <message>
+        <source>Axis distance</source>
+        <translation>Telgede vahekaugus</translation>
+    </message>
+    <message>
+        <source>Center distance</source>
+        <translation>Tsentrite vahekaugus</translation>
+    </message>
+    <message>
+        <source>Distance</source>
+        <translation>Kaugus</translation>
+    </message>
+    <message>
+        <source>Minimum distance</source>
+        <translation>Minimaalne kaugus</translation>
     </message>
 </context>
 <context>
@@ -47347,6 +52659,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Eskiisinupu klõps</translation>
     </message>
     <message>
+        <source>Sketch eyes on feature rows</source>
+        <translation>Eskiisisilmad toimingute ridadel</translation>
+    </message>
+    <message>
         <source>Activate button&apos;s place</source>
         <translation>Aktiveerimisnupu asukoht</translation>
     </message>
@@ -47923,6 +53239,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Projektide paneel ülaribal</translation>
     </message>
     <message>
+        <source>Projects panel previews</source>
+        <translation>Projektide paneeli eelvaated</translation>
+    </message>
+    <message>
         <source>Drawing panel width</source>
         <translation>Joonisepaneeli laius</translation>
     </message>
@@ -48066,6 +53386,175 @@ Koos hoides saavad komponendid: %2</translation>
     </message>
 </context>
 <context>
+    <name>SheetStock</name>
+    <message>
+        <source>Width</source>
+        <translation>Laius</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Kõrgus</translation>
+    </message>
+    <message>
+        <source>Sheets</source>
+        <translation>Lehed</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Vahekaugus</translation>
+    </message>
+    <message>
+        <source>Edge clearance</source>
+        <translation>Kaugus servast</translation>
+    </message>
+    <message>
+        <source>Grain</source>
+        <translation>Kiu suund</translation>
+    </message>
+    <message>
+        <source>Offcut</source>
+        <translation>Jääk</translation>
+    </message>
+    <message>
+        <source>Kerf</source>
+        <translation>Lõikepilu</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s width, along X</source>
+        <translation>Lehe laius piki X-telge</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s height, along Y</source>
+        <translation>Lehe kõrgus piki Y-telge</translation>
+    </message>
+    <message>
+        <source>The room between components: at least the cutter&apos;s diameter</source>
+        <translation>Komponentide vahe: vähemalt lõiketera läbimõõt</translation>
+    </message>
+    <message>
+        <source>The material left between two cuts</source>
+        <translation>Kahe lõike vahele jääv materjal</translation>
+    </message>
+    <message>
+        <source>The room from the sheet&apos;s edges</source>
+        <translation>Kaugus lehe servadest</translation>
+    </message>
+    <message>
+        <source>As needed</source>
+        <translation>Vajaduse järgi</translation>
+    </message>
+    <message>
+        <source>How many sheets of this size there are</source>
+        <translation>Mitu sellise suurusega lehte on olemas</translation>
+    </message>
+    <message>
+        <source>Which way the sheet&apos;s grain runs</source>
+        <translation>Lehe kiu suund</translation>
+    </message>
+    <message>
+        <source>Along the width</source>
+        <translation>Piki laiust</translation>
+    </message>
+    <message>
+        <source>Along the height</source>
+        <translation>Piki kõrgust</translation>
+    </message>
+    <message>
+        <source>Which way the component&apos;s grain runs: a panel&apos;s own, or free to turn when none is set</source>
+        <translation>Komponendi kiu suund: paneeli enda oma või vabalt pööratav, kui see on määramata</translation>
+    </message>
+    <message>
+        <source>As set on the component</source>
+        <translation>Nagu komponendil määratud</translation>
+    </message>
+    <message>
+        <source>Along its length</source>
+        <translation>Piki selle pikkust</translation>
+    </message>
+    <message>
+        <source>Along its width</source>
+        <translation>Piki selle laiust</translation>
+    </message>
+    <message>
+        <source>None: free to turn</source>
+        <translation>Puudub: vabalt pööratav</translation>
+    </message>
+    <message>
+        <source>%1, profile %2</source>
+        <translation>%1, profiil %2</translation>
+    </message>
+    <message>
+        <source>A closed sketch profile drawn round an offcut: it is filled before new sheets</source>
+        <translation>Jäägi ümber joonistatud suletud eskiisiprofiil: see täidetakse enne uusi lehti</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Puudub</translation>
+    </message>
+    <message>
+        <source>The kerf of each component&apos;s own Sheet Rules, or one value for every component</source>
+        <translation>Iga komponendi enda Lehe reeglite lõikepilu või üks väärtus kõigile komponentidele</translation>
+    </message>
+    <message>
+        <source>From Rules</source>
+        <translation>Reeglitest</translation>
+    </message>
+    <message>
+        <source>Own Value</source>
+        <translation>Oma väärtus</translation>
+    </message>
+    <message>
+        <source>The width the cut takes away: the paths are moved half of it off the components</source>
+        <translation>Laius, mille lõige eemaldab: rajad nihutatakse komponentidest poole selle võrra eemale</translation>
+    </message>
+    <message>
+        <source>%1 %2 % used</source>
+        <translation>%1, kasutatud %2 %</translation>
+    </message>
+</context>
+<context>
+    <name>ShortcutSetNameDialog</name>
+    <message>
+        <source>Save Shortcut Set As</source>
+        <translation>Salvesta kiirklahvikomplekt nimega</translation>
+    </message>
+    <message>
+        <source>The name that Keyboard Shortcuts lists the set by</source>
+        <translation>Nimi, mille all komplekt on kiirklahvide loendis</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nimi</translation>
+    </message>
+    <message>
+        <source>There is a shortcut set with this name already. Type another name.</source>
+        <translation>Sellise nimega kiirklahvikomplekt on juba olemas. Sisesta teine nimi.</translation>
+    </message>
+    <message>
+        <source>Type a name for the shortcut set.</source>
+        <translation>Sisesta kiirklahvikomplekti nimi.</translation>
+    </message>
+</context>
+<context>
+    <name>ShortcutSets</name>
+    <message>
+        <source>MitCad Default</source>
+        <translation>MitCadi vaikekomplekt</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Kohandatud</translation>
+    </message>
+    <message>
+        <source>Imported</source>
+        <translation>Imporditud</translation>
+    </message>
+    <message>
+        <source>Synced</source>
+        <translation>Sünkroonitud</translation>
+    </message>
+</context>
+<context>
     <name>SimulationAero</name>
     <message>
         <source>The balance is not known: give the bodies materials or type a mass.</source>
@@ -48154,6 +53643,207 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>%1, %2: chord %3, twist %4°</source>
         <translation>%1, %2: kõõl %3, väänd %4°</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationDrop</name>
+    <message>
+        <source>%1 (%2)</source>
+        <extracomment>A chart&apos;s axis: %1 a quantity, %2 its unit (&quot;Force (N)&quot;).</extracomment>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Aeg</translation>
+    </message>
+    <message>
+        <source>Motion</source>
+        <translation>Liikumine</translation>
+    </message>
+    <message>
+        <source>Held in the bodies</source>
+        <translation>Kehadesse salvestunud</translation>
+    </message>
+    <message>
+        <source>Taken by yielding</source>
+        <translation>Voolamisele kulunud</translation>
+    </message>
+    <message>
+        <source>Taken by damping the waves</source>
+        <translation>Lainete summutamisele kulunud</translation>
+    </message>
+    <message>
+        <source>Taken by the floor and the supports</source>
+        <translation>Põranda ja tugede võetud</translation>
+    </message>
+    <message>
+        <source>Taken by friction</source>
+        <translation>Hõõrdumisele kulunud</translation>
+    </message>
+    <message>
+        <source>Held in the contacts</source>
+        <translation>Kontaktidesse salvestunud</translation>
+    </message>
+    <message>
+        <source>Given by gravity</source>
+        <translation>Raskusjõult saadud</translation>
+    </message>
+    <message>
+        <source>Missing</source>
+        <translation>Puudu</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <extracomment>%1 a moment without its unit, %2 the end with it: &quot;0.42 of 1.3 ms&quot;.</extracomment>
+        <translation>%1 / %2</translation>
+    </message>
+    <message>
+        <source>Solving takes less than a second: %1 of the impact in %2 steps.</source>
+        <extracomment>%1 the time of the impact that is solved (&quot;1.3 ms&quot;), %2 a number of steps.</extracomment>
+        <translation>Lahendamine võtab alla sekundi: põrkest %1, samme %2.</translation>
+    </message>
+    <message>
+        <source>Solving takes about %1: %2 of the impact in %3 steps.</source>
+        <extracomment>%1 a time of the clock (&quot;12 min&quot;), %2 the time of the impact that is solved (&quot;1.3 ms&quot;), %3 a number of steps.</extracomment>
+        <translation>Lahendamine võtab umbes %1: põrkest %2, samme %3.</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2%</source>
+        <extracomment>%1 the study, %2 the percent of the solve done.</extracomment>
+        <translation>Uuringu %1 lahendamine: %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2%, less than a second left</source>
+        <extracomment>%1 the study, %2 the percent of the solve done.</extracomment>
+        <translation>Uuringu %1 lahendamine: %2%, jäänud on alla sekundi</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2%, about %3 left</source>
+        <extracomment>%1 the study, %2 the percent of the solve done, %3 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <translation>Uuringu %1 lahendamine: %2%, jäänud on umbes %3</translation>
+    </message>
+    <message>
+        <source>The bodies are not stressed.</source>
+        <translation>Kehad ei ole pingestatud.</translation>
+    </message>
+    <message>
+        <source>The highest stress is %1 in %2, after %3.</source>
+        <extracomment>%1 a stress, %2 a body, %3 a time: &quot;The highest stress is 52.3 MPa in Body1, after 0.42 ms.&quot;</extracomment>
+        <translation>Suurim pinge on %1 kehas %2, %3 pärast algust.</translation>
+    </message>
+    <message>
+        <source>%1 has yielded by %2.</source>
+        <extracomment>%1 a body, %2 a time (&quot;0.3 ms&quot;).</extracomment>
+        <translation>%1 on hakanud voolama hiljemalt %2 pärast algust.</translation>
+    </message>
+    <message>
+        <source>%1 passes its yield strength.</source>
+        <translation>%1 ületab oma voolavuspiiri.</translation>
+    </message>
+    <message>
+        <source>The stress passes the tensile strength of %1.</source>
+        <translation>Pinge ületab tõmbetugevuse: %1.</translation>
+    </message>
+    <message>
+        <source>Broken: %1.</source>
+        <translation>Purunenud: %1.</translation>
+    </message>
+    <message>
+        <source>No body passes its yield strength.</source>
+        <translation>Ükski keha ei ületa oma voolavuspiiri.</translation>
+    </message>
+    <message>
+        <source>Largest</source>
+        <translation>Suurim</translation>
+    </message>
+    <message>
+        <source>After</source>
+        <translation>Pärast</translation>
+    </message>
+    <message>
+        <source>Force on the floor</source>
+        <translation>Jõud põrandale</translation>
+    </message>
+    <message>
+        <source>Force on the ball</source>
+        <translation>Jõud kuulile</translation>
+    </message>
+    <message>
+        <source>Displacement</source>
+        <translation>Siire</translation>
+    </message>
+    <message>
+        <source>Highest stress</source>
+        <translation>Suurim pinge</translation>
+    </message>
+    <message>
+        <source>Highest stress after</source>
+        <translation>Suurima pinge aeg</translation>
+    </message>
+    <message>
+        <source>Yield strength</source>
+        <translation>Voolavuspiir</translation>
+    </message>
+    <message>
+        <source>Tensile strength</source>
+        <translation>Tõmbetugevus</translation>
+    </message>
+    <message>
+        <source>Yielded by</source>
+        <translation>Voolamine algas hiljemalt</translation>
+    </message>
+    <message>
+        <source>Plastic strain</source>
+        <translation>Plastne deformatsioon</translation>
+    </message>
+    <message>
+        <source>Permanent deformation</source>
+        <translation>Jäävdeformatsioon</translation>
+    </message>
+    <message>
+        <source>Broken elements</source>
+        <translation>Purunenud elemendid</translation>
+    </message>
+    <message>
+        <source>Deceleration</source>
+        <translation>Aeglustus</translation>
+    </message>
+    <message>
+        <source>Deceleration after</source>
+        <translation>Suurima aeglustuse aeg</translation>
+    </message>
+    <message>
+        <source>Mass scaling added %1, %2 of the bodies&apos; own %3.</source>
+        <extracomment>%1 and %3 masses with their unit, %2 a share (&quot;0.6 %&quot;).</extracomment>
+        <translation>Massi skaleerimine lisas %1, mis on %2 kehade oma massist %3.</translation>
+    </message>
+    <message>
+        <source>Force</source>
+        <translation>Jõud</translation>
+    </message>
+    <message>
+        <source>Supports</source>
+        <translation>Toed</translation>
+    </message>
+    <message>
+        <source>Ball</source>
+        <translation>Kuul</translation>
+    </message>
+    <message>
+        <source>Floor</source>
+        <translation>Põrand</translation>
+    </message>
+    <message>
+        <source>At the End</source>
+        <translation>Lõpus</translation>
+    </message>
+    <message>
+        <source>Energy</source>
+        <translation>Energia</translation>
+    </message>
+    <message>
+        <source>at most %1 missing</source>
+        <translation>puudu on kuni %1</translation>
     </message>
 </context>
 <context>
@@ -48288,38 +53978,72 @@ Koos hoides saavad komponendid: %2</translation>
 </context>
 <context>
     <name>SimulationInfill</name>
-    <message numerus="yes">
-        <source>%n wall loop(s)</source>
-        <translation>
-            <numerusform>%n seinaring</numerusform>
-            <numerusform>%n seinaringi</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>none</source>
-        <translation>puudub</translation>
-    </message>
-    <message>
-        <source>%1: no interior left</source>
-        <translation>%1: siseruumi ei jää</translation>
-    </message>
-    <message>
-        <source>%1: heavier than the budget</source>
-        <translation>%1: eelarvest raskem</translation>
-    </message>
-    <message>
-        <source>%1 (chosen)</source>
-        <translation>%1 (valitud)</translation>
-    </message>
     <message>
         <source>%1: %2 of the infill</source>
         <extracomment>%1 a zone&apos;s infill density, %2 its share of the infill&apos;s volume, both with their percent sign (&quot;15 %&quot;).</extracomment>
         <translation>%1: %2 täitest</translation>
     </message>
-    <message>
-        <source>%1: infill %2, stiffness %3, safety %4 material, %5 layers</source>
-        <extracomment>%1 the wall loops, %2 the mean infill density with its percent sign, %3 the stiffness beside the uniform infill&apos;s (1), %4 and %5 the lowest safety factors.</extracomment>
-        <translation>%1: täide %2, jäikus %3, varu: materjal %4, kihid %5</translation>
+    <message numerus="yes">
+        <source>%n wall loop(s): no interior left</source>
+        <translation>
+            <numerusform>%n seinaring: siseruumi ei jää</numerusform>
+            <numerusform>%n seinaringi: siseruumi ei jää</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n wall loop(s): heavier than the budget</source>
+        <translation>
+            <numerusform>%n seinaring: eelarvest raskem</numerusform>
+            <numerusform>%n seinaringi: eelarvest raskem</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n wall loop(s): not lighter, %1 even at the lowest infill</source>
+        <extracomment>%1 a mass with its unit (&quot;14.2 g&quot;).</extracomment>
+        <translation>
+            <numerusform>%n seinaring: ei ole kergem, %1 isegi vähima täite korral</numerusform>
+            <numerusform>%n seinaringi: ei ole kergem, %1 isegi vähima täite korral</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n wall loop(s): does not hold even at the highest infill, %1, safety %2 material, %3 layers</source>
+        <extracomment>%1 a mass with its unit (&quot;14.2 g&quot;), %2 and %3 the lowest safety factors.</extracomment>
+        <translation>
+            <numerusform>%n seinaring: ei pea vastu isegi suurima täite korral, %1, varu: materjal %2, kihid %3</numerusform>
+            <numerusform>%n seinaringi: ei pea vastu isegi suurima täite korral, %1, varu: materjal %2, kihid %3</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n wall loop(s) (chosen): holds, %1, infill %2, safety %3 material, %4 layers</source>
+        <extracomment>%1 the mass with its unit, %2 the mean infill density with its percent sign, %3 and %4 the lowest safety factors.</extracomment>
+        <translation>
+            <numerusform>%n seinaring (valitud): peab vastu, %1, täide %2, varu: materjal %3, kihid %4</numerusform>
+            <numerusform>%n seinaringi (valitud): peab vastu, %1, täide %2, varu: materjal %3, kihid %4</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n wall loop(s): holds, %1, infill %2, safety %3 material, %4 layers</source>
+        <extracomment>%1 the mass with its unit, %2 the mean infill density with its percent sign, %3 and %4 the lowest safety factors.</extracomment>
+        <translation>
+            <numerusform>%n seinaring: peab vastu, %1, täide %2, varu: materjal %3, kihid %4</numerusform>
+            <numerusform>%n seinaringi: peab vastu, %1, täide %2, varu: materjal %3, kihid %4</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n wall loop(s) (chosen): infill %1, stiffness %2, safety %3 material, %4 layers</source>
+        <extracomment>%1 the mean infill density with its percent sign, %2 the stiffness beside the uniform infill&apos;s (1), %3 and %4 the lowest safety factors.</extracomment>
+        <translation>
+            <numerusform>%n seinaring (valitud): täide %1, jäikus %2, varutegur %3 materjal, %4 kihid</numerusform>
+            <numerusform>%n seinaringi (valitud): täide %1, jäikus %2, varutegur %3 materjal, %4 kihid</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n wall loop(s): infill %1, stiffness %2, safety %3 material, %4 layers</source>
+        <extracomment>%1 the mean infill density with its percent sign, %2 the stiffness beside the uniform infill&apos;s (1), %3 and %4 the lowest safety factors.</extracomment>
+        <translation>
+            <numerusform>%n seinaring: täide %1, jäikus %2, varutegur %3 materjal, %4 kihid</numerusform>
+            <numerusform>%n seinaringi: täide %1, jäikus %2, varutegur %3 materjal, %4 kihid</numerusform>
+        </translation>
     </message>
     <message>
         <source>%1 stiffer than uniform %2 infill of the same mass</source>
@@ -48352,9 +54076,19 @@ Koos hoides saavad komponendid: %2</translation>
         <extracomment>%1 the mass with its unit (&quot;12.3 g&quot;), %2 the filament&apos;s length with its unit (&quot;4.1 m&quot;).</extracomment>
         <translation>Hinnanguline mass %1, filament %2</translation>
     </message>
-    <message>
-        <source>Optimized infill: %1</source>
-        <translation>Optimeeritud täide: %1</translation>
+    <message numerus="yes">
+        <source>Lightest print: %n wall loop(s)</source>
+        <translation>
+            <numerusform>Kergeim prinditud detail: %n seinaring</numerusform>
+            <numerusform>Kergeim prinditud detail: %n seinaringi</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Optimized infill: %n wall loop(s)</source>
+        <translation>
+            <numerusform>Optimeeritud täide: %n seinaring</numerusform>
+            <numerusform>Optimeeritud täide: %n seinaringi</numerusform>
+        </translation>
     </message>
     <message>
         <source>Wall loops tried:</source>
@@ -48363,6 +54097,38 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Stopped before the last count: Solve tries them all</source>
         <translation>Peatati enne viimast arvu: Lahenda proovib need kõik läbi</translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: infill with %n wall loop(s) (%2 of %3), prints of one infill density</source>
+        <extracomment>%1 the study, %n the wall loops tried now, %2 the number of this try among the %3 counts.</extracomment>
+        <translation>
+            <numerusform>Uuringu %1 lahendamine: täide %n seinaringiga (%2/%3), ühe täitetihedusega prindid</numerusform>
+            <numerusform>Uuringu %1 lahendamine: täide %n seinaringiga (%2/%3), ühe täitetihedusega prindid</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: infill with %n wall loop(s) (%2 of %3), round %4 of %5, iteration %6</source>
+        <extracomment>%1 the study, %n the wall loops tried now, %2 the number of this try among the %3 counts, %4 of %5 the rounds, %6 the design iteration.</extracomment>
+        <translation>
+            <numerusform>Uuringu %1 lahendamine: täide %n seinaringiga (%2/%3), voor %4/%5, iteratsioon %6</numerusform>
+            <numerusform>Uuringu %1 lahendamine: täide %n seinaringiga (%2/%3), voor %4/%5, iteratsioon %6</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: infill with %n wall loop(s) (%2 of %3), prints of one infill density, %4 so far, safety factor %5</source>
+        <extracomment>%1 the study, %n the wall loops tried now, %2 the number of this try among the %3 counts, %4 the mass with its unit (&quot;23.4 g&quot;).</extracomment>
+        <translation>
+            <numerusform>Uuringu %1 lahendamine: täide %n seinaringiga (%2/%3), ühe täitetihedusega prindid, seni %4, varutegur %5</numerusform>
+            <numerusform>Uuringu %1 lahendamine: täide %n seinaringiga (%2/%3), ühe täitetihedusega prindid, seni %4, varutegur %5</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: infill with %n wall loop(s) (%2 of %3), round %4 of %5, iteration %6, %7 so far, safety factor %8</source>
+        <extracomment>%1 the study, %n the wall loops tried now, %2 the number of this try among the %3 counts, %4 of %5 the rounds, %6 the design iteration, %7 the mass with its unit (&quot;23.4 g&quot;).</extracomment>
+        <translation>
+            <numerusform>Uuringu %1 lahendamine: täide %n seinaringiga (%2/%3), voor %4/%5, iteratsioon %6, seni %7, varutegur %8</numerusform>
+            <numerusform>Uuringu %1 lahendamine: täide %n seinaringiga (%2/%3), voor %4/%5, iteratsioon %6, seni %7, varutegur %8</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>Solving %1: infill with %n wall loop(s) (%2 of %3), iteration %4</source>
@@ -48436,8 +54202,107 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>%1 tsüklit</translation>
     </message>
     <message>
+        <source>Red to Green</source>
+        <translation>Punasest roheliseni</translation>
+    </message>
+    <message>
+        <source>%1 (magnitude)</source>
+        <extracomment>%1 the shown result and its load case (&quot;Displacement Z, Step 15&quot;); its colors do not tell the sign.</extracomment>
+        <translation>%1 (absoluutväärtus)</translation>
+    </message>
+    <message>
         <source>%1; beside: %2</source>
         <translation>%1; kõrval: %2</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (red) to highest %2 (green)</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;).</extracomment>
+        <translation>Väikseimast %1 (punane) suurimani %2 (roheline)</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (green) to highest %2 (red)</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;).</extracomment>
+        <translation>Väikseimast %1 (roheline) suurimani %2 (punane)</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (dark) to highest %2 (bright)</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;).</extracomment>
+        <translation>Väikseimast %1 (tume) suurimani %2 (hele)</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (blue) to highest %2 (violet)</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;).</extracomment>
+        <translation>Väikseimast %1 (sinine) suurimani %2 (violetne)</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (red) to highest %2 (green); deformation ×%3</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;), %3 the deformation&apos;s scale (&quot;12.5&quot;).</extracomment>
+        <translation>Väikseimast %1 (punane) suurimani %2 (roheline); deformatsioon ×%3</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (green) to highest %2 (red); deformation ×%3</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;), %3 the deformation&apos;s scale (&quot;12.5&quot;).</extracomment>
+        <translation>Väikseimast %1 (roheline) suurimani %2 (punane); deformatsioon ×%3</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (dark) to highest %2 (bright); deformation ×%3</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;), %3 the deformation&apos;s scale (&quot;12.5&quot;).</extracomment>
+        <translation>Väikseimast %1 (tume) suurimani %2 (hele); deformatsioon ×%3</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (blue) to highest %2 (violet); deformation ×%3</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;61.8 MPa&quot;), %3 the deformation&apos;s scale (&quot;12.5&quot;).</extracomment>
+        <translation>Väikseimast %1 (sinine) suurimani %2 (violetne); deformatsioon ×%3</translation>
+    </message>
+    <message>
+        <source>Every value is %1 (green)</source>
+        <extracomment>%1 zero with its unit (&quot;0 mm&quot;).</extracomment>
+        <translation>Kõik väärtused on %1 (roheline)</translation>
+    </message>
+    <message>
+        <source>Magnitude %1 (green) to %2 (red); deformation ×%3</source>
+        <extracomment>%1 the smallest magnitude, %2 the largest, both with their unit (&quot;0.75 mm&quot;), %3 the deformation&apos;s scale (&quot;12.5&quot;).</extracomment>
+        <translation>Absoluutväärtus %1 (roheline) kuni %2 (punane); deformatsioon ×%3</translation>
+    </message>
+    <message>
+        <source>Magnitude %1 (green) to %2 (red)</source>
+        <extracomment>%1 the smallest magnitude, %2 the largest, both with their unit (&quot;0.75 mm&quot;).</extracomment>
+        <translation>Absoluutväärtus %1 (roheline) kuni %2 (punane)</translation>
+    </message>
+    <message>
+        <source>Lowest value %1, highest %2</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their sign and unit (&quot;-0.75 mm&quot;).</extracomment>
+        <translation>Väikseim väärtus %1, suurim %2</translation>
+    </message>
+    <message>
+        <source>The section does not show the lowest value, %1, or the highest, %2. Move it to see them.</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;70 MPa&quot;).</extracomment>
+        <translation>Lõige ei näita väikseimat väärtust %1 ega suurimat %2. Nende nägemiseks nihuta lõiget.</translation>
+    </message>
+    <message>
+        <source>The surface does not show the lowest value inside, %1, or the highest, %2. Turn on Section to see them.</source>
+        <extracomment>%1 the lowest value, %2 the highest, both with their unit (&quot;70 MPa&quot;). Section is the panel&apos;s check.</extracomment>
+        <translation>Pind ei näita sees olevat väikseimat väärtust %1 ega suurimat %2. Nende nägemiseks lülita Lõige sisse.</translation>
+    </message>
+    <message>
+        <source>The section does not show the lowest value, %1. Move it to see the value.</source>
+        <extracomment>%1 the value with its unit (&quot;20 °C&quot;).</extracomment>
+        <translation>Lõige ei näita väikseimat väärtust %1. Väärtuse nägemiseks nihuta lõiget.</translation>
+    </message>
+    <message>
+        <source>The surface does not show the lowest value inside, %1. Turn on Section to see it.</source>
+        <extracomment>%1 the value with its unit (&quot;20 °C&quot;). Section is the panel&apos;s check.</extracomment>
+        <translation>Pind ei näita sees olevat väikseimat väärtust %1. Selle nägemiseks lülita Lõige sisse.</translation>
+    </message>
+    <message>
+        <source>The section does not show the highest value, %1. Move it to see the value.</source>
+        <extracomment>%1 the value with its unit (&quot;70 MPa&quot;).</extracomment>
+        <translation>Lõige ei näita suurimat väärtust %1. Väärtuse nägemiseks nihuta lõiget.</translation>
+    </message>
+    <message>
+        <source>The surface does not show the highest value inside, %1. Turn on Section to see it.</source>
+        <extracomment>%1 the value with its unit (&quot;70 MPa&quot;). Section is the panel&apos;s check.</extracomment>
+        <translation>Pind ei näita sees olevat suurimat väärtust %1. Selle nägemiseks lülita Lõige sisse.</translation>
     </message>
     <message>
         <source>Out of date: the design changed</source>
@@ -48481,12 +54346,196 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>; aegunud: mudel muutus</translation>
     </message>
     <message>
+        <source>; %1 out of date: the design changed</source>
+        <translation>; %1 aegunud: mudel muutus</translation>
+    </message>
+    <message>
         <source>%1 to %2</source>
         <translation>%1 kuni %2</translation>
     </message>
     <message>
         <source>%1 to %2; %3</source>
         <translation>%1 kuni %2; %3</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationLightest</name>
+    <message>
+        <source>Minimum Safety Factor</source>
+        <translation>Vähim varutegur</translation>
+    </message>
+    <message>
+        <source>How many times the loads it has to carry before the material gives way</source>
+        <translation>Mitmekordseid koormusi peab see kandma, enne kui materjal järele annab</translation>
+    </message>
+    <message>
+        <source>Largest Displacement</source>
+        <translation>Suurim siire</translation>
+    </message>
+    <message>
+        <source>not limited</source>
+        <translation>ei ole piiratud</translation>
+    </message>
+    <message>
+        <source>How far the loaded faces may move in any load case; empty: not limited</source>
+        <translation>Kui palju võivad koormatud tahud üheski koormusjuhtumis liikuda; tühi: ei ole piiratud</translation>
+    </message>
+    <message>
+        <source>Type the safety factor it has to have, above 0.</source>
+        <translation>Sisesta nõutav varutegur, mis on suurem kui 0.</translation>
+    </message>
+    <message>
+        <source>The largest displacement must be above 0, or left empty.</source>
+        <translation>Suurim siire peab olema suurem kui 0 või tühi.</translation>
+    </message>
+    <message>
+        <source>Mass %1, mean infill %2</source>
+        <extracomment>%1 the mass with its unit (&quot;12.3 g&quot;), %2 a percentage with its sign (&quot;21.4 %&quot;).</extracomment>
+        <translation>Mass %1, keskmine täide %2</translation>
+    </message>
+    <message>
+        <source>Mass %1, %2 of the design space</source>
+        <translation>Mass %1, %2 projekteerimisruumist</translation>
+    </message>
+    <message>
+        <source>%1 of the design space</source>
+        <extracomment>%1 a percentage with its sign (&quot;21.4 %&quot;).</extracomment>
+        <translation>%1 projekteerimisruumist</translation>
+    </message>
+    <message>
+        <source>Material safety factor %1, at least %2 wanted</source>
+        <translation>Materjali varutegur %1, nõutav vähemalt %2</translation>
+    </message>
+    <message>
+        <source>Layer adhesion safety factor %1, at least %2 wanted</source>
+        <translation>Kihtide nakke varutegur %1, nõutav vähemalt %2</translation>
+    </message>
+    <message>
+        <source>Lowest safety factor %1, at least %2 wanted</source>
+        <translation>Vähim varutegur %1, nõutav vähemalt %2</translation>
+    </message>
+    <message>
+        <source>Lowest safety factor in the kept regions %1</source>
+        <translation>Vähim varutegur säilitatavates piirkondades %1</translation>
+    </message>
+    <message>
+        <source>Largest displacement of the loaded faces %1, at most %2 allowed</source>
+        <extracomment>Both with their unit (&quot;0.12 mm&quot;).</extracomment>
+        <translation>Koormatud tahkude suurim siire %1, lubatud kuni %2</translation>
+    </message>
+    <message>
+        <source>Largest displacement of the loaded faces %1, not limited</source>
+        <extracomment>%1 with its unit (&quot;0.12 mm&quot;).</extracomment>
+        <translation>Koormatud tahkude suurim siire %1, ei ole piiratud</translation>
+    </message>
+    <message>
+        <source>Buckling multiplier in %1: %2, at least %3 wanted</source>
+        <extracomment>%1 the load case, %2 how many times its loads buckle the shape, %3 the wanted safety factor.</extracomment>
+        <translation>Nõtkekordaja juhtumis %1: %2, nõutav vähemalt %3</translation>
+    </message>
+    <message>
+        <source>Buckling multiplier in %1: over %2</source>
+        <extracomment>%1 the load case, %2 a multiplier of its loads.</extracomment>
+        <translation>Nõtkekordaja juhtumis %1: üle %2</translation>
+    </message>
+    <message>
+        <source>Round %1 (chosen): the shape could not be checked</source>
+        <extracomment>%1 the round&apos;s number; chosen: this round&apos;s shape is the result.</extracomment>
+        <translation>Voor %1 (valitud): kuju ei saanud kontrollida</translation>
+    </message>
+    <message>
+        <source>Round %1: the shape could not be checked</source>
+        <extracomment>%1 the round&apos;s number.</extracomment>
+        <translation>Voor %1: kuju ei saanud kontrollida</translation>
+    </message>
+    <message>
+        <source>Round %1 (chosen): %2, lowest safety factor %3, holds</source>
+        <extracomment>%1 the round&apos;s number, %2 the mass with its unit (&quot;0.12 kg&quot;) or the share of the design space (&quot;21.4 %&quot;), %3 the lowest safety factor; chosen: this round&apos;s shape is the result.</extracomment>
+        <translation>Voor %1 (valitud): %2, vähim varutegur %3, peab vastu</translation>
+    </message>
+    <message>
+        <source>Round %1: %2, lowest safety factor %3, holds</source>
+        <extracomment>%1 the round&apos;s number, %2 the mass with its unit (&quot;0.12 kg&quot;) or the share of the design space (&quot;21.4 %&quot;), %3 the lowest safety factor.</extracomment>
+        <translation>Voor %1: %2, vähim varutegur %3, peab vastu</translation>
+    </message>
+    <message>
+        <source>Round %1 (chosen): %2, lowest safety factor %3, does not hold</source>
+        <extracomment>%1 the round&apos;s number, %2 the mass with its unit (&quot;0.12 kg&quot;) or the share of the design space (&quot;21.4 %&quot;), %3 the lowest safety factor; chosen: this round&apos;s shape is the result.</extracomment>
+        <translation>Voor %1 (valitud): %2, vähim varutegur %3, ei pea vastu</translation>
+    </message>
+    <message>
+        <source>Round %1: %2, lowest safety factor %3, does not hold</source>
+        <extracomment>%1 the round&apos;s number, %2 the mass with its unit (&quot;0.12 kg&quot;) or the share of the design space (&quot;21.4 %&quot;), %3 the lowest safety factor.</extracomment>
+        <translation>Voor %1: %2, vähim varutegur %3, ei pea vastu</translation>
+    </message>
+    <message>
+        <source>%1: %2 %3.</source>
+        <extracomment>%1 the study, %2 how the search ended, as a sentence, %3 its numbers, separated by semicolons.</extracomment>
+        <translation>%1: %2 %3.</translation>
+    </message>
+    <message>
+        <source>%1 less plastic than the study&apos;s own print settings, whose lowest safety factor is %2</source>
+        <extracomment>%1 a percentage with its sign, %2 the lowest safety factor of the study&apos;s own print.</extracomment>
+        <translation>%1 vähem plasti kui uuringu enda prindisätetega, mille vähim varutegur on %2</translation>
+    </message>
+    <message>
+        <source>%1 more plastic than the study&apos;s own print settings, whose lowest safety factor is %2</source>
+        <translation>%1 rohkem plasti kui uuringu enda prindisätetega, mille vähim varutegur on %2</translation>
+    </message>
+    <message>
+        <source>%1 less plastic than the lightest uniform infill that holds, %2</source>
+        <extracomment>%1 how much less plastic and %2 the uniform infill&apos;s density, both with their percent sign.</extracomment>
+        <translation>%1 vähem plasti kui kergeima vastupidava ühtlase täitega, %2</translation>
+    </message>
+    <message>
+        <source>Solving %1: analyzing the whole design space</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>Uuringu %1 lahendamine: kogu projekteerimisruumi analüüsimine</translation>
+    </message>
+    <message>
+        <source>Solving %1: round %2 of %3, checking the shape as a body</source>
+        <extracomment>%1 the study, %2 of %3 the rounds.</extracomment>
+        <translation>Uuringu %1 lahendamine: voor %2/%3, kuju kontrollimine kehana</translation>
+    </message>
+    <message>
+        <source>Solving %1: round %2 of %3, checking for buckling</source>
+        <extracomment>%1 the study, %2 of %3 the rounds.</extracomment>
+        <translation>Uuringu %1 lahendamine: voor %2/%3, nõtke kontrollimine</translation>
+    </message>
+    <message>
+        <source>Solving %1: round %2 of %3, iteration %4</source>
+        <extracomment>%1 the study, %2 of %3 the rounds, %4 the design iteration.</extracomment>
+        <translation>Uuringu %1 lahendamine: voor %2/%3, iteratsioon %4</translation>
+    </message>
+    <message>
+        <source>Solving %1: round %2 of %3, checking the shape as a body, safety factor %4</source>
+        <extracomment>%1 the study, %2 of %3 the rounds.</extracomment>
+        <translation>Uuringu %1 lahendamine: voor %2/%3, kuju kontrollimine kehana, varutegur %4</translation>
+    </message>
+    <message>
+        <source>Solving %1: round %2 of %3, checking for buckling, safety factor %4</source>
+        <extracomment>%1 the study, %2 of %3 the rounds.</extracomment>
+        <translation>Uuringu %1 lahendamine: voor %2/%3, nõtke kontrollimine, varutegur %4</translation>
+    </message>
+    <message>
+        <source>Solving %1: round %2 of %3, iteration %4, safety factor %5</source>
+        <extracomment>%1 the study, %2 of %3 the rounds, %4 the design iteration.</extracomment>
+        <translation>Uuringu %1 lahendamine: voor %2/%3, iteratsioon %4, varutegur %5</translation>
+    </message>
+    <message>
+        <source>Solving %1: round %2 of %3, checking the shape as a body, %4 so far, safety factor %5</source>
+        <extracomment>%1 the study, %2 of %3 the rounds, %4 the mass with its unit (&quot;0.12 kg&quot;).</extracomment>
+        <translation>Uuringu %1 lahendamine: voor %2/%3, kuju kontrollimine kehana, seni %4, varutegur %5</translation>
+    </message>
+    <message>
+        <source>Solving %1: round %2 of %3, checking for buckling, %4 so far, safety factor %5</source>
+        <extracomment>%1 the study, %2 of %3 the rounds, %4 the mass with its unit (&quot;0.12 kg&quot;).</extracomment>
+        <translation>Uuringu %1 lahendamine: voor %2/%3, nõtke kontrollimine, seni %4, varutegur %5</translation>
+    </message>
+    <message>
+        <source>Solving %1: round %2 of %3, iteration %4, %5 so far, safety factor %6</source>
+        <extracomment>%1 the study, %2 of %3 the rounds, %4 the design iteration, %5 the mass with its unit (&quot;0.12 kg&quot;).</extracomment>
+        <translation>Uuringu %1 lahendamine: voor %2/%3, iteratsioon %4, seni %5, varutegur %6</translation>
     </message>
 </context>
 <context>
@@ -48543,6 +54592,11 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>The mesh did not become finer where the result is read. Give the faces there a local size in Mesh Settings.</source>
         <translation>Võrk ei muutunud tihedamaks seal, kust tulemust loetakse. Anna sealsetele tahkudele kohalik suurus aknas Võrgu sätted.</translation>
+    </message>
+    <message>
+        <source>The study did not fit in the memory of %1, so the CPU solved it.</source>
+        <extracomment>%1 the graphics card with its graphics interface (&quot;NVIDIA GeForce RTX 3060 (Vulkan)&quot;).</extracomment>
+        <translation>Uuring ei mahtunud seadme %1 mällu, seega lahendas selle CPU.</translation>
     </message>
     <message>
         <source>Meshing %1…</source>
@@ -49259,6 +55313,11 @@ Koos hoides saavad komponendid: %2</translation>
         <source>The multipliers are upper bounds, for a perfect shape that does not yield. Thin shells often buckle at a third of them.</source>
         <translation>Kordajad on ülempiirid täiusliku kuju jaoks, mis ei hakka voolama. Õhukesed koorikud nõtkuvad sageli juba kolmandiku juures.</translation>
     </message>
+    <message>
+        <source>%1 yields first, at its most stressed place from about ×%2.</source>
+        <extracomment>%1 a body, %2 how many times the loads.</extracomment>
+        <translation>Esimesena hakkab voolama %1, kõige pingestatumas kohas alates umbes ×%2.</translation>
+    </message>
 </context>
 <context>
     <name>SimulationNotice</name>
@@ -49384,6 +55443,16 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>%1 kuni %2: ei koondunud, jäägid %3</translation>
     </message>
     <message>
+        <source>%1; halved: %2</source>
+        <extracomment>%1 the load step that did not converge, tried again at half its size; %2 why it did not.</extracomment>
+        <translation>%1; poolitatud: %2</translation>
+    </message>
+    <message>
+        <source>%1; stopped: %2</source>
+        <extracomment>%1 the load step that did not converge, after which the solve stopped; %2 why it did not.</extracomment>
+        <translation>%1; peatatud: %2</translation>
+    </message>
+    <message>
         <source>Largest stretch %1 in %2 (1 is the undeformed length)</source>
         <extracomment>%1 how many times its length the rubber is stretched, %2 the body.</extracomment>
         <translation>Suurim venitus %1 kehas %2 (1 on deformeerimata pikkus)</translation>
@@ -49400,6 +55469,10 @@ Koos hoides saavad komponendid: %2</translation>
         <source>Largest von Mises stress %1: %2 of the tensile strength there (%3)</source>
         <extracomment>%1 the stress and %3 the strength with their unit (&quot;264.7 MPa&quot;), %2 their ratio with its percent sign (&quot;66.2 %&quot;).</extracomment>
         <translation>Suurim von Misese pinge %1: %2 sealsest tõmbetugevusest (%3)</translation>
+    </message>
+    <message>
+        <source>A ductile metal can pass 100 % before it breaks, as its section gets smaller.</source>
+        <translation>Plastne metall võib enne purunemist ületada 100 %, sest selle ristlõige väheneb.</translation>
     </message>
     <message>
         <source>Solving %1: step %2 of %3, %4% of the load, iteration %5 of %6</source>
@@ -49439,6 +55512,154 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Lowest tensile strength over the stress: %1</source>
         <translation>Tõmbetugevuse ja pinge vähim suhe: %1</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationTopology</name>
+    <message>
+        <source>The bodies have holes or gaps thinner than a voxel, and the shape fills them. Choose a smaller Voxel Size, or cut them again into the shape.</source>
+        <translation>Kehades on vokselist õhemaid auke või pilusid ja kuju täidab need. Vali väiksem Vokseli suurus või lõika need uuesti kujusse.</translation>
+    </message>
+    <message>
+        <source>A wall %1 thick is lost between the voxels. Choose a smaller Voxel Size.</source>
+        <extracomment>%1 a wall&apos;s thickness with its unit (&quot;0.8 mm&quot;).</extracomment>
+        <translation>Sein paksusega %1 kaob vokselite vahele. Vali väiksem Vokseli suurus.</translation>
+    </message>
+    <message>
+        <source>A wall %1 thick counts as %2, so it comes out too stiff in bending. Choose a Voxel Size that divides the walls evenly.</source>
+        <translation>Sein paksusega %1 arvestatakse kui %2, seega tuleb see paindel liiga jäik. Vali Vokseli suurus, mis jagab seinad täpselt.</translation>
+    </message>
+    <message>
+        <source>A wall %1 thick counts as %2, so it comes out too soft in bending. Choose a Voxel Size that divides the walls evenly.</source>
+        <translation>Sein paksusega %1 arvestatakse kui %2, seega tuleb see paindel liiga järeleandlik. Vali Vokseli suurus, mis jagab seinad täpselt.</translation>
+    </message>
+    <message>
+        <source>The shape has only vertical walls: on voxels, an Overhang Angle of %1 allows no overhang.</source>
+        <extracomment>%1 the Overhang Angle asked, with its degree sign (&quot;50°&quot;).</extracomment>
+        <translation>Kujul on ainult püstseinad: vokselitega ei luba Üleulatuse nurk %1 ühtegi üleulatust.</translation>
+    </message>
+    <message>
+        <source>The shape&apos;s overhangs are %1 or steeper instead of the Overhang Angle of %2, as the voxels hold only some angles.</source>
+        <extracomment>%1 the flattest overhang and %2 the Overhang Angle asked, both with their degree sign (&quot;45°&quot;).</extracomment>
+        <translation>Kuju üleulatused on %1 või järsemad, mitte Üleulatuse nurgaga %2, sest vokselid võimaldavad ainult mõnda nurka.</translation>
+    </message>
+    <message>
+        <source>Optimized shape</source>
+        <translation>Optimeeritud kuju</translation>
+    </message>
+    <message>
+        <source>Optimized shape, iteration %1</source>
+        <translation>Optimeeritud kuju, iteratsioon %1</translation>
+    </message>
+    <message>
+        <source>%1: compliance %2, volume %3</source>
+        <extracomment>%1 the iteration&apos;s number, %2 the compliance with its unit (&quot;1230 N·mm&quot;), %3 the volume with its percent sign (&quot;35.2 %&quot;).</extracomment>
+        <translation>%1: järeleandlikkus %2, ruumala %3</translation>
+    </message>
+    <message>
+        <source>%1: compliance %2, volume %3, stress %4 of %5</source>
+        <extracomment>%1 the iteration&apos;s number, %2 the compliance with its unit (&quot;1230 N·mm&quot;), %3 the volume with its percent sign (&quot;35.2 %&quot;), %4 the largest stress and %5 its limit, both with their unit (&quot;118 MPa&quot;).</extracomment>
+        <translation>%1: järeleandlikkus %2, ruumala %3, pinge %4, piir %5</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationVibration</name>
+    <message>
+        <source>Von Mises stress</source>
+        <translation>Von Misese pinge</translation>
+    </message>
+    <message>
+        <source>Displacement</source>
+        <translation>Siire</translation>
+    </message>
+    <message>
+        <source>Acceleration</source>
+        <translation>Kiirendus</translation>
+    </message>
+    <message>
+        <source>Frequency</source>
+        <translation>Sagedus</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Displacement density</source>
+        <translation>Siirde tihedus</translation>
+    </message>
+    <message>
+        <source>Acceleration density</source>
+        <translation>Kiirenduse tihedus</translation>
+    </message>
+    <message>
+        <source>Mode %1</source>
+        <translation>Võnkevorm %1</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <extracomment>%1 the mode (&quot;Mode 1&quot;), %2 its frequency with its unit (&quot;209 Hz&quot;).</extracomment>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>RMS</source>
+        <translation>RMS</translation>
+    </message>
+    <message>
+        <source>Three Times the RMS</source>
+        <translation>Kolmekordne RMS</translation>
+    </message>
+    <message>
+        <source>Largest</source>
+        <translation>Suurim</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>Võnkevorm</translation>
+    </message>
+    <message>
+        <source>Body</source>
+        <translation>Keha</translation>
+    </message>
+    <message>
+        <source>Three Times the RMS Stress</source>
+        <translation>Kolmekordne RMS-pinge</translation>
+    </message>
+    <message>
+        <source>Largest Stress</source>
+        <translation>Suurim pinge</translation>
+    </message>
+    <message>
+        <source>Safety Factor</source>
+        <translation>Varutegur</translation>
+    </message>
+    <message>
+        <source>Stress</source>
+        <translation>Pinge</translation>
+    </message>
+    <message>
+        <source>No mode</source>
+        <translation>Võnkevorm puudub</translation>
+    </message>
+    <message>
+        <source>Frequency (Hz)</source>
+        <translation>Sagedus (Hz)</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 kuni %2</translation>
+    </message>
+    <message>
+        <source>One piece of metal</source>
+        <translation>Üks metallitükk</translation>
+    </message>
+    <message>
+        <source>Bolted or riveted metal</source>
+        <translation>Poltidega või needitud metall</translation>
+    </message>
+    <message>
+        <source>Printed or molded plastic</source>
+        <translation>Prinditud või survevalatud plast</translation>
     </message>
 </context>
 <context>
@@ -51249,12 +57470,36 @@ Koos hoides saavad komponendid: %2</translation>
 <context>
     <name>ValueStep</name>
     <message>
+        <source>Up/Down steps by %1</source>
+        <translation>Üles/alla muudab sammuga %1</translation>
+    </message>
+    <message>
+        <source>Up/Down steps by %1; Option by %2</source>
+        <translation>Üles/alla muudab sammuga %1; Option sammuga %2</translation>
+    </message>
+    <message>
+        <source>Up/Down steps by %1; Ctrl by %2</source>
+        <translation>Üles/alla muudab sammuga %1; Ctrl sammuga %2</translation>
+    </message>
+    <message>
         <source>Up/Down steps the value; Shift ×10, Option ×0.1</source>
         <translation>Üles / alla sammud väärtus; Shift ×10, Option ×0.1</translation>
     </message>
     <message>
         <source>Up/Down steps the value; Shift ×10, Ctrl ×0.1</source>
         <translation>Üles / alla sammud väärtus; Shift ×10, Ctrl ×0.1</translation>
+    </message>
+    <message>
+        <source>Steps by %1; hold to repeat</source>
+        <translation>Muudab sammuga %1; kordamiseks hoia all</translation>
+    </message>
+    <message>
+        <source>Steps by %1; Option by %2; hold to repeat</source>
+        <translation>Muudab sammuga %1; Option sammuga %2; kordamiseks hoia all</translation>
+    </message>
+    <message>
+        <source>Steps by %1; Ctrl by %2; hold to repeat</source>
+        <translation>Muudab sammuga %1; Ctrl sammuga %2; kordamiseks hoia all</translation>
     </message>
     <message>
         <source>Steps the value; Shift ×10, Option ×0.1; hold to repeat</source>
@@ -51316,6 +57561,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Materjalid:</translation>
     </message>
     <message>
+        <source>Accepted overlaps:</source>
+        <translation>Lubatud kattumised:</translation>
+    </message>
+    <message>
         <source>Print profiles:</source>
         <translation>Prindi profiilid:</translation>
     </message>
@@ -51330,6 +57579,10 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Tables:</source>
         <translation>Tabelid:</translation>
+    </message>
+    <message>
+        <source>CNC:</source>
+        <translation>CNC:</translation>
     </message>
     <message>
         <source>Geometry:</source>
@@ -51448,6 +57701,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Liiguta pärast %1</translation>
     </message>
     <message>
+        <source>moved from %1</source>
+        <translation>teisaldatud, varem: %1</translation>
+    </message>
+    <message>
         <source>renamed from %1</source>
         <translation>ümbernimetatud alates %1</translation>
     </message>
@@ -51498,6 +57755,26 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>%1 deleted</source>
         <translation>%1 välja jäetud</translation>
+    </message>
+    <message>
+        <source>%1 (toolpath pattern)</source>
+        <translation>%1 (tööriistaradade muster)</translation>
+    </message>
+    <message>
+        <source>%1 (machine)</source>
+        <translation>%1 (masin)</translation>
+    </message>
+    <message>
+        <source>%1 (nest)</source>
+        <translation>%1 (paigutus)</translation>
+    </message>
+    <message>
+        <source>%1 (post)</source>
+        <translation>%1 (postprotsessor)</translation>
+    </message>
+    <message>
+        <source>%1 (tool holder)</source>
+        <translation>%1 (tööriistahoidik)</translation>
     </message>
     <message>
         <source>Total: %1</source>
@@ -51551,16 +57828,16 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Varjustatud peidetud servadega kursori all</translation>
     </message>
     <message>
-        <source>Shows the bodies shaded; the body under the pointer see-through, with its hidden edges</source>
-        <translation>Näitab kehasid varjustatuna; kursori all olev keha on poolläbipaistev ja näitab oma peidetud servi</translation>
-    </message>
-    <message>
         <source>Translucent</source>
         <translation>Poolläbipaistev</translation>
     </message>
     <message>
-        <source>Shows the visible bodies faint in their own colors, so that what lies inside them shows</source>
-        <translation>Näitab nähtavaid kehasid oma värvides hägusena, nii et nende sees olev näitab</translation>
+        <source>Shows the bodies shaded, the one under the pointer see-through with hidden edges</source>
+        <translation>Näitab kehi varjustatult, kursori all olevat läbipaistvana koos peidetud servadega</translation>
+    </message>
+    <message>
+        <source>Shows the visible bodies faint in their own colors, so what lies inside shows</source>
+        <translation>Näitab nähtavaid kehi kahvatult nende oma värvides, nii et sees olev paistab välja</translation>
     </message>
     <message>
         <source>Wireframe</source>
@@ -51715,6 +57992,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Vahemälu</translation>
     </message>
     <message>
+        <source>This computer&apos;s graphics: the device for the Rendered view and Render Image, and the smoothing of edges</source>
+        <translation>Selle arvuti graafika: Renderdatud vaate ja Pildi renderdamise seade ning servade silumine</translation>
+    </message>
+    <message>
         <source>Git</source>
         <translation>Git</translation>
     </message>
@@ -51809,10 +58090,6 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Graphics</source>
         <translation>Graafika</translation>
-    </message>
-    <message>
-        <source>This computer&apos;s graphics: the render device and the smoothing of edges</source>
-        <translation>Selle arvuti graafika: renderdamisseade ja servade silumine</translation>
     </message>
     <message>
         <source>The language, what MitCad does when it starts, and how designs open</source>
@@ -52281,6 +58558,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Ümber nurga</translation>
     </message>
     <message>
+        <source>Place on Panel</source>
+        <translation>Koht paneelil</translation>
+    </message>
+    <message>
         <source>Bed X</source>
         <translation>Prindialus X</translation>
     </message>
@@ -52345,8 +58626,20 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Faasi läbimõõt</translation>
     </message>
     <message>
+        <source>Place on Chord</source>
+        <translation>Koht kõõlul</translation>
+    </message>
+    <message>
+        <source>Chord End</source>
+        <translation>Lõpp kõõlul</translation>
+    </message>
+    <message>
         <source>Chord Length</source>
         <translation>Kõõlu pikkus</translation>
+    </message>
+    <message>
+        <source>Chord Start</source>
+        <translation>Algus kõõlul</translation>
     </message>
     <message>
         <source>Chord Tolerance</source>
@@ -52403,6 +58696,10 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Distance 2</source>
         <translation>Kaugus 2</translation>
+    </message>
+    <message>
+        <source>Gap in Pair</source>
+        <translation>Vahe paaris</translation>
     </message>
     <message>
         <source>Draft</source>
@@ -52565,6 +58862,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Teraserv</translation>
     </message>
     <message>
+        <source>Leading Edge Setback</source>
+        <translation>Tagasiaste esiservast</translation>
+    </message>
+    <message>
         <source>Leg z2</source>
         <translation>Kaatet z2</translation>
     </message>
@@ -52575,6 +58876,14 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Lift</source>
         <translation>Tõste</translation>
+    </message>
+    <message>
+        <source>Lower Allowance</source>
+        <translation>Alumine varu</translation>
+    </message>
+    <message>
+        <source>Lower Margin</source>
+        <translation>Alumine veeris</translation>
     </message>
     <message>
         <source>Major Diameter</source>
@@ -52615,6 +58924,10 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Minimum Thickness</source>
         <translation>Minimaalne paksus</translation>
+    </message>
+    <message>
+        <source>Minimum Material</source>
+        <translation>Vähim materjal</translation>
     </message>
     <message>
         <source>Minor Diameter</source>
@@ -52869,6 +59182,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Pilu pikkus</translation>
     </message>
     <message>
+        <source>Spacing</source>
+        <translation>Vahekaugus</translation>
+    </message>
+    <message>
         <source>Span</source>
         <translation>Siruulatus</translation>
     </message>
@@ -52953,6 +59270,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Ülemine raadius</translation>
     </message>
     <message>
+        <source>Trailing Edge Setback</source>
+        <translation>Tagasiaste tagaservast</translation>
+    </message>
+    <message>
         <source>Transition Angle</source>
         <translation>Üleminekunurk</translation>
     </message>
@@ -52969,8 +59290,20 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Väände telg</translation>
     </message>
     <message>
+        <source>Upper Allowance</source>
+        <translation>Ülemine varu</translation>
+    </message>
+    <message>
+        <source>Upper Margin</source>
+        <translation>Ülemine veeris</translation>
+    </message>
+    <message>
         <source>Value</source>
         <translation>Väärtus</translation>
+    </message>
+    <message>
+        <source>Wall</source>
+        <translation>Sein</translation>
     </message>
     <message>
         <source>Web</source>
@@ -53063,6 +59396,22 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Edge Thickness</source>
         <translation>Serva paksus</translation>
+    </message>
+    <message>
+        <source>Arc at Inner End</source>
+        <translation>Kaar sisemisel otsal</translation>
+    </message>
+    <message>
+        <source>Arc at Outer End</source>
+        <translation>Kaar välimisel otsal</translation>
+    </message>
+    <message>
+        <source>Tip Alignment</source>
+        <translation>Otsa joondus</translation>
+    </message>
+    <message>
+        <source>End Chord</source>
+        <translation>Lõpukõõl</translation>
     </message>
     <message>
         <source>Pivot</source>
@@ -53243,6 +59592,14 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Number</translation>
     </message>
     <message>
+        <source>For example MGEHR 2020-3 or 16ER AG60</source>
+        <translation>Näiteks MGEHR 2020-3 või 16ER AG60</translation>
+    </message>
+    <message>
+        <source>The holder&apos;s or the insert&apos;s code, or both with a semicolon between: fills in the values</source>
+        <translation>Hoidja või terikuplaadi kood või mõlemad semikooloniga eraldatult: täidab väärtused</translation>
+    </message>
+    <message>
         <source>Empty: from the kind and size</source>
         <translation>Tühi: liigist ja suurusest</translation>
     </message>
@@ -53263,6 +59620,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Profiil</translation>
     </message>
     <message>
+        <source>Code</source>
+        <translation>Kood</translation>
+    </message>
+    <message>
         <source>Name</source>
         <translation>Nimi</translation>
     </message>
@@ -53271,12 +59632,24 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Lõikesooned</translation>
     </message>
     <message>
+        <source>Empty: not checked, but for the bar&apos;s size</source>
+        <translation>Tühi: ei kontrollita, välja arvatud varda suurus</translation>
+    </message>
+    <message>
+        <source>The smallest bore the tool goes into, from the maker&apos;s table</source>
+        <translation>Vähim ava, millesse tööriist mahub, tootja tabelist</translation>
+    </message>
+    <message>
         <source>Flat</source>
         <translation>Tasane</translation>
     </message>
     <message>
         <source>Ball</source>
         <translation>Kuul</translation>
+    </message>
+    <message>
+        <source>Smallest Bore</source>
+        <translation>Vähim ava</translation>
     </message>
     <message>
         <source>Cutter</source>
@@ -53391,20 +59764,12 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Näiteks BT40-ER32-70 või mis tahes nimi</translation>
     </message>
     <message>
-        <source>Taper, system, gauge length in mm (BT40-ER32-70): drawn in Simulate; any other name is kept</source>
-        <translation>Koonus, süsteem, pikkus mm-tes (BT40-ER32-70): joonistatud Simulate&apos;is; mis tahes muu nimi jääb alles</translation>
-    </message>
-    <message>
         <source>Library</source>
         <translation>Teek</translation>
     </message>
     <message>
         <source>Pick one of your holders or a common holder of the holder library</source>
         <translation>Vali üks oma hoidjatest või hoidjateegi ühine hoidja</translation>
-    </message>
-    <message>
-        <source>My Holders</source>
-        <translation>Minu hoidja</translation>
     </message>
     <message>
         <source>%1 (gauge length %2, Ø%3)</source>
@@ -53431,6 +59796,14 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Sukeldumisettenihe (%1)</translation>
     </message>
     <message>
+        <source>Cutting Group</source>
+        <translation>Töödeldavusrühm</translation>
+    </message>
+    <message>
+        <source>Speeds per Cutting Group</source>
+        <translation>Kiirused töödeldavusrühma järgi</translation>
+    </message>
+    <message>
         <source>Empty: %1, grooving %2, parting %3</source>
         <translation>Tühi: %1, soonetreimine %2, mahalõikamine %3</translation>
     </message>
@@ -53443,12 +59816,68 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Tühi: lõikesoone pikkus ja %1</translation>
     </message>
     <message>
+        <source>Width</source>
+        <translation>Laius</translation>
+    </message>
+    <message>
+        <source>measure the insert&apos;s width</source>
+        <translation>mõõda terikuplaadi laius</translation>
+    </message>
+    <message>
+        <source>Nose Radius</source>
+        <translation>Tipuraadius</translation>
+    </message>
+    <message>
+        <source>Thread Angle</source>
+        <translation>Keermenurk</translation>
+    </message>
+    <message>
+        <source>cuts in a bore</source>
+        <translation>lõikab avas</translation>
+    </message>
+    <message>
+        <source>cuts outside</source>
+        <translation>lõikab väljastpoolt</translation>
+    </message>
+    <message>
+        <source>full profile for a pitch of %1</source>
+        <translation>täisprofiil sammule %1</translation>
+    </message>
+    <message>
+        <source>full profile</source>
+        <translation>täisprofiil</translation>
+    </message>
+    <message>
+        <source>partial profile: give its tip radius</source>
+        <translation>osaprofiil: anna selle tipuraadius</translation>
+    </message>
+    <message>
+        <source>left hand</source>
+        <translation>vasakukäeline</translation>
+    </message>
+    <message>
+        <source>right hand</source>
+        <translation>paremakäeline</translation>
+    </message>
+    <message>
+        <source>MitCad does not know this code: fill in the values below.</source>
+        <translation>MitCad ei tunne seda koodi: täida allpool olevad väärtused.</translation>
+    </message>
+    <message>
+        <source>From the code: %1.</source>
+        <translation>Koodist: %1.</translation>
+    </message>
+    <message>
         <source>%1 from the insert code</source>
         <translation>%1 lõikeplaadi koodist</translation>
     </message>
     <message>
         <source>None yet: right-click a holder body and choose Save as Holder…</source>
         <translation>Veel mitte: paremklõpsake hoidja kehal ja valige Salvesta hoidjana…</translation>
+    </message>
+    <message>
+        <source>Taper, system, gauge length in mm, as BT40-ER32-70, drawn in Simulate; any other name is kept</source>
+        <translation>Koonus, süsteem, pikkus mm-des, nt BT40-ER32-70, näidatakse simulatsioonis; muu nimi jäetakse alles</translation>
     </message>
     <message>
         <source>Open Holders Folder</source>
@@ -53475,10 +59904,6 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Kõik kolm või mitte ükski: tooriku materjalita seadistuse kiirused või sellise seadistuse kiirused, mille jaoks sellel tööriistal rida pole.</translation>
     </message>
     <message>
-        <source>Stock Material</source>
-        <translation>Tooriku materjal</translation>
-    </message>
-    <message>
         <source>Calculate…</source>
         <translation>Arvuta…</translation>
     </message>
@@ -53489,10 +59914,6 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Remove Row</source>
         <translation>Eemalda rida</translation>
-    </message>
-    <message>
-        <source>Speeds per Stock Material</source>
-        <translation>Kiirused tooriku materjali kohta</translation>
     </message>
     <message>
         <source>Cutting Data</source>
@@ -53753,8 +60174,8 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Kasutaja parameeter, mis ei ole suvand; või uus parameeter</translation>
     </message>
     <message>
-        <source>The parameter&apos;s value, which every row then has: a number (with its unit) or a text</source>
-        <translation>Parameetri väärtus, mis on siis igal real: arv (koos ühikuga) või tekst</translation>
+        <source>The parameter&apos;s value, which every row then has: a number with its unit, or a text</source>
+        <translation>Parameetri väärtus, mille saab iga rida: ühikuga arv või tekst</translation>
     </message>
     <message>
         <source>Parameter:</source>
@@ -53800,8 +60221,8 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Kasutaja parameeter muutub valikuks või uueks parameetriks</translation>
     </message>
     <message>
-        <source>The option&apos;s value: a number (with its unit) or a text</source>
-        <translation>Suvandi väärtus: arv (koos ühikuga) või tekst</translation>
+        <source>The option&apos;s value: a number with its unit, or a text</source>
+        <translation>Valiku väärtus: ühikuga arv või tekst</translation>
     </message>
     <message>
         <source>Parameter:</source>
@@ -54721,14 +61142,6 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Otsi kategoorias Mudel: komponendid ja korpused nime järgi</translation>
     </message>
     <message>
-        <source>%1: %2 (acknowledged)</source>
-        <translation>%1: %2 (kinnitatud)</translation>
-    </message>
-    <message>
-        <source>Show Again</source>
-        <translation>Näita uuesti</translation>
-    </message>
-    <message>
         <source>Acknowledge Warning</source>
         <translation>Hoiatuse kinnitamine</translation>
     </message>
@@ -54798,6 +61211,10 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Hide All</source>
         <translation>Peida kõik</translation>
+    </message>
+    <message>
+        <source>Show All, Including Nested</source>
+        <translation>Kuva kõik, ka pesastatud</translation>
     </message>
     <message>
         <source>Show When of %1 removed – Undo brings it back</source>
@@ -55190,6 +61607,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Teisalda/ kopeeri</translation>
     </message>
     <message>
+        <source>Move to New Folder</source>
+        <translation>Teisalda uude kausta</translation>
+    </message>
+    <message>
         <source>Move to Folder</source>
         <translation>Teisalda kausta</translation>
     </message>
@@ -55216,6 +61637,11 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Create Selection Set</source>
         <translation>Valikukomplekti loomine</translation>
+    </message>
+    <message>
+        <source>Move to %1</source>
+        <extracomment>A menu entry; %1 is the name of a construction set: Move to Guides</extracomment>
+        <translation>Teisalda komplekti %1</translation>
     </message>
     <message>
         <source>Move to Construction Set</source>
@@ -55310,6 +61736,11 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>See on viimane komponent</translation>
     </message>
     <message>
+        <source>Order</source>
+        <comment>a component&apos;s context menu: its place among the components beside it</comment>
+        <translation>Järjekord</translation>
+    </message>
+    <message>
         <source>Unground</source>
         <translation>Vabasta</translation>
     </message>
@@ -55337,6 +61768,11 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Show Origins</source>
         <translation>Kuva alguspunktid</translation>
+    </message>
+    <message>
+        <source>In the View</source>
+        <comment>a component&apos;s context menu: how the view draws and picks it</comment>
+        <translation>Vaates</translation>
     </message>
     <message>
         <source>Flexible</source>
@@ -55371,6 +61807,10 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Property Sets…</source>
         <translation>Atribuutide komplektid…</translation>
+    </message>
+    <message>
+        <source>Edit Piping…</source>
+        <translation>Muuda torustikku…</translation>
     </message>
     <message>
         <source>Edit Options…</source>
@@ -55424,6 +61864,109 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Reorient Design…</source>
         <translation>Orienteeri mudel ümber…</translation>
+    </message>
+    <message>
+        <source>Export on Save…</source>
+        <translation>Eksport salvestamisel…</translation>
+    </message>
+    <message>
+        <source>New Manufacturing Check</source>
+        <translation>Uus valmistatavuse kontroll</translation>
+    </message>
+    <message>
+        <source>New Tolerance Stack</source>
+        <translation>Uus tolerantsiahel</translation>
+    </message>
+    <message>
+        <source>Run Manufacturing Check</source>
+        <translation>Käivita valmistatavuse kontroll</translation>
+    </message>
+    <message>
+        <source>Edit Tolerance Stack</source>
+        <translation>Muuda tolerantsiahelat</translation>
+    </message>
+    <message>
+        <source>%1 and %2 more</source>
+        <translation>%1 ja veel %2</translation>
+    </message>
+    <message>
+        <source>%1 belongs to %2, the assembly around the design edited in place</source>
+        <translation>%1 kuulub koostu %2, mis ümbritseb kohapeal muudetavat mudelit</translation>
+    </message>
+    <message>
+        <source>%1 belong to %2, the assembly around the design edited in place</source>
+        <translation>%1 kuuluvad koostu %2, mis ümbritseb kohapeal muudetavat mudelit</translation>
+    </message>
+    <message>
+        <source>%1 belongs to %2 in %3, which is linked from %4</source>
+        <translation>%1 kuulub objektile %2 asukohas %3, mis on lingitud failist %4</translation>
+    </message>
+    <message>
+        <source>%1 belong to %2 in %3, which is linked from %4</source>
+        <translation>%1 kuuluvad objektile %2 asukohas %3, mis on lingitud failist %4</translation>
+    </message>
+    <message>
+        <source>%1 belongs to %2, which is linked from %3</source>
+        <translation>%1 kuulub objektile %2, mis on lingitud failist %3</translation>
+    </message>
+    <message>
+        <source>%1 belong to %2, which is linked from %3</source>
+        <translation>%1 kuuluvad objektile %2, mis on lingitud failist %3</translation>
+    </message>
+    <message>
+        <source>%1 is used by %2. %3</source>
+        <translation>%1 on kasutusel objektis %2. %3</translation>
+    </message>
+    <message>
+        <source>%1 are used by %2. %3</source>
+        <translation>%1 on kasutusel objektis %2. %3</translation>
+    </message>
+    <message>
+        <source>Others stay too</source>
+        <translation>Ka teised jäävad alles</translation>
+    </message>
+    <message>
+        <source>The other items were not deleted.</source>
+        <translation>Teisi üksusi ei kustutatud.</translation>
+    </message>
+    <message>
+        <source>Nothing was deleted.</source>
+        <translation>Midagi ei kustutatud.</translation>
+    </message>
+    <message>
+        <source>These will be deleted:
+%1</source>
+        <translation>Need kustutatakse:
+%1</translation>
+    </message>
+    <message>
+        <source>These will stay:
+%1</source>
+        <translation>Need jäävad alles:
+%1</translation>
+    </message>
+    <message>
+        <source>%1 could not be deleted:</source>
+        <translation>%1: kustutada ei saanud:</translation>
+    </message>
+    <message numerus="yes">
+        <source>Separate the %n mount(s) of %1 into features?</source>
+        <translation>
+            <numerusform>Kas eraldada komponendi %1 %n kinnitus toiminguteks?</numerusform>
+            <numerusform>Kas eraldada komponendi %1 %n kinnitust toiminguteks?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 is suppressed while the condition holds (gives a number that is not 0), as Color == &apos;Black&apos; or Length &gt; 1 m. The features after it recompute when it changes.</source>
+        <translation>%1 on maha surutud, kuni tingimus kehtib (annab arvu, mis ei ole 0), näiteks Color == &apos;Black&apos; või Length &gt; 1 m. Selle muutumisel arvutatakse järgnevad toimingud uuesti.</translation>
+    </message>
+    <message>
+        <source>%1 is shown while the condition holds (gives a number that is not 0), as Color == &apos;Black&apos; or Length &gt; 1 m.</source>
+        <translation>%1 on nähtav, kuni tingimus kehtib (annab arvu, mis ei ole 0), näiteks Color == &apos;Black&apos; või Length &gt; 1 m.</translation>
+    </message>
+    <message>
+        <source>%1 and what it contains are shown while the condition holds (gives a number that is not 0), as Color == &apos;Black&apos; or Length &gt; 1 m.</source>
+        <translation>%1 ja selle sisu on nähtavad, kuni tingimus kehtib (annab arvu, mis ei ole 0), näiteks Color == &apos;Black&apos; või Length &gt; 1 m.</translation>
     </message>
     <message>
         <source>Add Comment…</source>
@@ -55836,6 +62379,18 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Eemalda ostetud toode</translation>
     </message>
     <message>
+        <source>The sheet rules were copied to %1.</source>
+        <translation>Lehe reeglid kopeeriti asukohta %1.</translation>
+    </message>
+    <message>
+        <source>Copy to</source>
+        <translation>Kopeeri asukohta</translation>
+    </message>
+    <message>
+        <source>Detach from Library</source>
+        <translation>Ühenda teegist lahti</translation>
+    </message>
+    <message>
         <source>Edit Flat Pattern</source>
         <translation>Muuda laotust</translation>
     </message>
@@ -56219,6 +62774,10 @@ Koos hoides saavad komponendid: %2</translation>
         <translation>Muuda toimingut</translation>
     </message>
     <message>
+        <source>Show Each Mount</source>
+        <translation>Näita iga kinnitust</translation>
+    </message>
+    <message>
         <source>Edit Hole Positions</source>
         <translation>Muuda aukude asukohti</translation>
     </message>
@@ -56273,6 +62832,34 @@ Koos hoides saavad komponendid: %2</translation>
     <message>
         <source>Roll Timeline Marker Here</source>
         <translation>Vii ajajoone marker siia</translation>
+    </message>
+    <message>
+        <source>Copy to My Library</source>
+        <translation>Kopeeri minu teeki</translation>
+    </message>
+    <message>
+        <source>Edit Nest…</source>
+        <translation>Muuda paigutust…</translation>
+    </message>
+    <message>
+        <source>Nest Again</source>
+        <translation>Paiguta uuesti</translation>
+    </message>
+    <message>
+        <source>These use it in CAM and stay, without what they picked:
+%1</source>
+        <translation>Need kasutavad seda CAM-is ja jäävad alles, kuid ilma oma valikuteta:
+%1</translation>
+    </message>
+    <message>
+        <source>These use them in CAM and stay, without what they picked:
+%1</source>
+        <translation>Need kasutavad neid CAM-is ja jäävad alles, kuid ilma oma valikuteta:
+%1</translation>
+    </message>
+    <message>
+        <source>&amp;Delete</source>
+        <translation>&amp;Kustuta</translation>
     </message>
     <message>
         <source>Expand Group</source>
@@ -56449,8 +63036,56 @@ Undo takes back the edit and the separation together.</source>
 Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
     </message>
     <message>
+        <source>Fold the Mounts</source>
+        <translation>Koonda kinnitused</translation>
+    </message>
+    <message>
+        <source>Take Out of Set</source>
+        <translation>Võta komplektist välja</translation>
+    </message>
+    <message>
+        <source>Separate into Features</source>
+        <translation>Eralda toiminguteks</translation>
+    </message>
+    <message>
+        <source>The joint, points, holes and fasteners become features, each edited on its own</source>
+        <translation>Liigendist, punktidest, avadest ja kinnitusvahenditest saavad toimingud, millest igaüht muudetakse eraldi</translation>
+    </message>
+    <message>
+        <source>%1 is between the first and the last of an evenly spaced set. Without it the others keep their places and stay together, but they are no longer edited as one with Count and Spacing: each has its own place.</source>
+        <translation>%1 on ühtlase vahega komplekti esimese ja viimase vahel. Ilma selleta jäävad teised oma kohale ja kokku, kuid neid ei muudeta enam ühiselt väljadega Arv ja Vahekaugus: igaühel on oma koht.</translation>
+    </message>
+    <message>
         <source>Continue</source>
         <translation>Jätka</translation>
+    </message>
+    <message>
+        <source>Take %1 out of its set?</source>
+        <translation>Kas võtta %1 komplektist välja?</translation>
+    </message>
+    <message>
+        <source>Undo puts it back.</source>
+        <translation>Võta tagasi paneb selle tagasi.</translation>
+    </message>
+    <message>
+        <source>The mounts become separate features: their joints, points, holes and fasteners stay as they are, but Mount Component no longer edits them, and a change is then made to each of them on its own.</source>
+        <translation>Kinnitustest saavad eraldi toimingud: nende liigendid, punktid, avad ja kinnitusvahendid jäävad nii, nagu need on, kuid Kinnita komponent neid enam ei muuda ning muudatus tehakse seejärel igaühes neist eraldi.</translation>
+    </message>
+    <message>
+        <source>The mount becomes separate features: its joint, points, holes and fasteners stay as they are, but Mount Component no longer edits them, and a change is then made to each of them on its own.</source>
+        <translation>Kinnitusest saavad eraldi toimingud: selle liigend, punktid, avad ja kinnitusvahendid jäävad nii, nagu need on, kuid Kinnita komponent neid enam ei muuda ning muudatus tehakse seejärel igaühes neist eraldi.</translation>
+    </message>
+    <message>
+        <source>They cannot be put together again but by Undo.</source>
+        <translation>Uuesti saab need kokku panna ainult käsuga Võta tagasi.</translation>
+    </message>
+    <message>
+        <source>Separate the mount of %1 into features?</source>
+        <translation>Kas eraldada komponendi %1 kinnitus toiminguteks?</translation>
+    </message>
+    <message>
+        <source>The other mounts of its set stay as they are.</source>
+        <translation>Selle komplekti teised kinnitused jäävad nii, nagu need on.</translation>
     </message>
     <message>
         <source>The mount of %1 is now separate features: Undo takes that back as a step of its own.</source>
@@ -56523,20 +63158,8 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Lülita %1 välja, kui</translation>
     </message>
     <message>
-        <source>%1 is suppressed while the condition holds (gives a number that is not 0), as Color = &apos;Black&apos; or Length &gt; 1 m. The features after it recompute when it changes.</source>
-        <translation>%1 on alla surutud, kui tingimus kehtib (annab arvu, mis ei ole 0), kui värv = &apos;must&apos; või pikkus &gt; 1 m.</translation>
-    </message>
-    <message>
         <source>Show %1 When</source>
         <translation>Näita %1 millal</translation>
-    </message>
-    <message>
-        <source>%1 is shown while the condition holds (gives a number that is not 0), as Color = &apos;Black&apos; or Length &gt; 1 m.</source>
-        <translation>Kui tingimus on täidetud (tagastab arvu, mis ei ole 0), kuvatakse väärtus %1 kui Värv = &quot;Must&quot; või Pikkus &gt; 1 m.</translation>
-    </message>
-    <message>
-        <source>%1 and what it contains are shown while the condition holds (gives a number that is not 0), as Color = &apos;Black&apos; or Length &gt; 1 m.</source>
-        <translation>Objekt %1 ja selle sisu on nähtavad, kui tingimuse väärtus on nullist erinev, näiteks Color = &apos;Black&apos; või Length &gt; 1 m.</translation>
     </message>
     <message>
         <source>Show as Envelope</source>
@@ -56674,10 +63297,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Peidetud %1: kliki, et seda näidata</translation>
     </message>
     <message>
-        <source>Assembly Pose on: drag it in the view to pose it. Click to turn it off</source>
-        <translation>Assembly Pose on: lohistage seda vaates, et panna see positsioonile. Klõpsake selle väljalülitamiseks</translation>
-    </message>
-    <message>
         <source>Assembly Pose off: shown where it is built. Click to turn it on</source>
         <translation>Assembly Pose off: näitab, kus see on ehitatud. Klõpsa selle sisselülitamiseks</translation>
     </message>
@@ -56716,6 +63335,10 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
     <message>
         <source>Activate</source>
         <translation>Aktiveeri</translation>
+    </message>
+    <message>
+        <source>Click to turn off Assembly Pose and show the component as built</source>
+        <translation>Klõpsa, et koostu asend välja lülitada ja näidata komponenti nii, nagu see on ehitatud</translation>
     </message>
     <message>
         <source>Edit Options</source>
@@ -57078,6 +63701,10 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Topeltklõpsake kujunduse ühiku muutmiseks</translation>
     </message>
     <message>
+        <source>Double-click to choose the files each save of the design writes</source>
+        <translation>Topeltklõpsa, et valida failid, mis mudeli igal salvestamisel kirjutatakse</translation>
+    </message>
+    <message>
         <source>Named Views</source>
         <translation>Nimega vaated</translation>
     </message>
@@ -57133,6 +63760,14 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>%1: maha surutud, tagasi pööratud või kadunud</translation>
     </message>
     <message>
+        <source>The machine&apos;s crib has other values for %1; Update Tools from Crib… in its menu shows them</source>
+        <translation>Masina tööriistamagasinis on %1 jaoks teised väärtused; neid näitab masina menüü käsk „Uuenda tööriistu magasinist…“</translation>
+    </message>
+    <message>
+        <source>%1 Nest Again in its menu lays the components out anew.</source>
+        <translation>%1 Menüükäsk Paiguta uuesti laotab komponendid uuesti.</translation>
+    </message>
+    <message>
         <source>Simulation Studies</source>
         <translation>Simulatsiooniuuringud</translation>
     </message>
@@ -57172,13 +63807,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <source>%1: aerodynamics of an aircraft of %n body(s)</source>
-        <translation>
-            <numerusform>%1: %n kehaga õhusõiduki aerodünaamika</numerusform>
-            <numerusform>%1: %n kehaga õhusõiduki aerodünaamika</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>%1: propeller performance of %n body(s)</source>
         <translation>
             <numerusform>%1: %n keha propelleri jõudlus</numerusform>
@@ -57193,10 +63821,10 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <source>%1: airflow past %n body(s)</source>
+        <source>%1: cooling of %n body(s) by air</source>
         <translation>
-            <numerusform>%1: õhuvool %n keha ümber</numerusform>
-            <numerusform>%1: õhuvool %n keha ümber</numerusform>
+            <numerusform>%1: %n keha õhkjahutus</numerusform>
+            <numerusform>%1: %n keha õhkjahutus</numerusform>
         </translation>
     </message>
     <message>
@@ -57208,13 +63836,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>
             <numerusform>%1: %n keha vibratsioon</numerusform>
             <numerusform>%1: %n keha vibratsioon</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%1: fall or knock of %n body(s)</source>
-        <translation>
-            <numerusform>%1: %n keha kukkumine või löök</numerusform>
-            <numerusform>%1: %n keha kukkumine või löök</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -57437,6 +64058,18 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Pinnatüübi analüüs</translation>
     </message>
     <message>
+        <source>Tolerance Stack</source>
+        <translation>Tolerantsiahel</translation>
+    </message>
+    <message>
+        <source>Manufacturing Check</source>
+        <translation>Valmistatavuse kontroll</translation>
+    </message>
+    <message>
+        <source>The design has changed since this check: run it again</source>
+        <translation>Mudel on pärast seda kontrolli muutunud: käivita see uuesti</translation>
+    </message>
+    <message>
         <source>%1 of the root&apos;s origin: activate %2 to pick it</source>
         <translation>%1 root päritolu: aktiveerida %2, et valida see</translation>
     </message>
@@ -57548,10 +64181,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         </translation>
     </message>
     <message>
-        <source>The machine&apos;s crib has other values for %1: Update Tools from Crib… in its menu shows them; the toolpaths change only then.</source>
-        <translation>Masina tööriistamagasinis on %1 jaoks teised väärtused: menüü käsk „Uuenda tööriistu magasinist…“ näitab neid; tööriistarajad muutuvad alles siis.</translation>
-    </message>
-    <message>
         <source>Manual G-code</source>
         <translation>Manuaalne G-kood</translation>
     </message>
@@ -57625,6 +64254,27 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>
             <numerusform>, %n tagasi keritud</numerusform>
             <numerusform>, %n tagasi keritud</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: aircraft of %n body(s)</source>
+        <translation>
+            <numerusform>%1: %n kehast koosnev õhusõiduk</numerusform>
+            <numerusform>%1: %n kehast koosnev õhusõiduk</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: external flow around %n body(s)</source>
+        <translation>
+            <numerusform>%1: välisvool %n keha ümber</numerusform>
+            <numerusform>%1: välisvool %n keha ümber</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: drop test of %n body(s)</source>
+        <translation>
+            <numerusform>%1: %n keha kukkumiskatse</numerusform>
+            <numerusform>%1: %n keha kukkumiskatse</numerusform>
         </translation>
     </message>
     <message>
@@ -57993,10 +64643,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
 <context>
     <name>mitcad::CamCuttingDataPage</name>
     <message>
-        <source>Materials for:</source>
-        <translation>Materjalid masinale:</translation>
-    </message>
-    <message>
         <source>Milling</source>
         <translation>Freesimine</translation>
     </message>
@@ -58005,24 +64651,40 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Freespink</translation>
     </message>
     <message>
-        <source>The materials a mill offers, or a router (a machine whose rigidity is Router)</source>
-        <translation>Materjalid, mida pakub freesimismasin või freespink (masin, mille jäikus on Freespink)</translation>
-    </message>
-    <message>
         <source>Add Material…</source>
         <translation>Lisa materjal…</translation>
     </message>
     <message>
-        <source>Type your shop&apos;s numbers over MitCad&apos;s (gray). An empty cell uses MitCad&apos;s number. Shared by every machine; Calculate… uses them.</source>
-        <translation>Sisesta oma töökoja arvud MitCadi arvude (hall) asemele. Tühi lahter kasutab MitCadi arvu. Ühine kõigile masinatele; Arvuta… kasutab neid.</translation>
-    </message>
-    <message>
-        <source>Material</source>
-        <translation>Materjal</translation>
+        <source>Cutting Group</source>
+        <translation>Töödeldavusrühm</translation>
     </message>
     <message>
         <source>Save</source>
         <translation>Salvesta</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s Numbers</source>
+        <translation>MitCadi arvud</translation>
+    </message>
+    <message>
+        <source>Cutting Data</source>
+        <translation>Lõikeandmed</translation>
+    </message>
+    <message>
+        <source>Save the numbers you changed in %1?</source>
+        <translation>Kas salvestada muudetud arvud asukohta %1?</translation>
+    </message>
+    <message>
+        <source>This project&apos;s numbers for each cutting group: every material that cuts like it uses them. Type them over My library&apos;s (italic) and MitCad&apos;s (gray). An empty cell uses My library&apos;s number, else MitCad&apos;s. Shared by every machine; Calculate… uses them.</source>
+        <translation>Selle projekti arvud iga töödeldavusrühma jaoks: neid kasutab iga materjal, mida töödeldakse samamoodi. Sisesta need Minu teegi (kaldkirjas) ja MitCadi (hallid) arvude asemele. Tühi lahter kasutab Minu teegi arvu, selle puudumisel MitCadi oma. Kõigile masinatele ühised; neid kasutab Arvuta….</translation>
+    </message>
+    <message>
+        <source>Your shop&apos;s numbers for each cutting group: every material that cuts like it uses them. Type them over MitCad&apos;s (gray). An empty cell uses MitCad&apos;s number. Shared by every machine; Calculate… uses them.</source>
+        <translation>Sinu töökoja arvud iga töödeldavusrühma jaoks: neid kasutab iga materjal, mida töödeldakse samamoodi. Sisesta need MitCadi arvude (hallid) asemele. Tühi lahter kasutab MitCadi arvu. Kõigile masinatele ühised; neid kasutab Arvuta….</translation>
+    </message>
+    <message>
+        <source>Used where neither the project nor My library has a number of its own.</source>
+        <translation>Kasutatakse siis, kui ei projektil ega minu teegil pole oma arvu.</translation>
     </message>
     <message>
         <source>There is no user library folder: the numbers cannot be saved.</source>
@@ -58033,8 +64695,44 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Salvestatud: %1 (versioon %2)</translation>
     </message>
     <message>
+        <source>No numbers here yet: type one and Save.</source>
+        <translation>Siin pole veel arve: sisesta mõni ja vali Salvesta.</translation>
+    </message>
+    <message>
+        <source>No number</source>
+        <translation>Arv puudub</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s number</source>
+        <translation>MitCadi arv</translation>
+    </message>
+    <message>
+        <source>From %1</source>
+        <translation>Allikas: %1</translation>
+    </message>
+    <message>
+        <source>Bold: this project&apos;s numbers. Italic: My library&apos;s. Gray: MitCad&apos;s.</source>
+        <translation>Paks kiri: selle projekti arvud. Kaldkiri: minu teegi arvud. Hall: MitCadi arvud.</translation>
+    </message>
+    <message>
+        <source>Bold: your numbers. Gray: MitCad&apos;s.</source>
+        <translation>Paks kiri: sinu arvud. Hall: MitCadi arvud.</translation>
+    </message>
+    <message>
+        <source>%1: MitCad&apos;s number %2. %3.</source>
+        <translation>%1: MitCadi arv %2. %3.</translation>
+    </message>
+    <message>
+        <source>%1: %2, from %3. %4.</source>
+        <translation>%1: %2, allikas: %3. %4.</translation>
+    </message>
+    <message>
         <source>Every material is on the list</source>
         <translation>Kõik materjalid on nimekirjas</translation>
+    </message>
+    <message>
+        <source>Reset to My Library&apos;s Numbers</source>
+        <translation>Lähtesta minu teegi arvudele</translation>
     </message>
     <message>
         <source>Reset to MitCad&apos;s Numbers</source>
@@ -58043,6 +64741,10 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
     <message>
         <source>Remove from List</source>
         <translation>Eemalda nimekirjast</translation>
+    </message>
+    <message>
+        <source>%1 has cutting data already. Replace its %2 list and the numbers of the materials on it?</source>
+        <translation>Asukohas %1 on lõikeandmed juba olemas. Kas asendada selle loend %2 ja selles olevate materjalide arvud?</translation>
     </message>
 </context>
 <context>
@@ -58080,8 +64782,8 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Tsentreeri esmalt</translation>
     </message>
     <message>
-        <source>One Spot for all the holes, to start the drills (not a chamfer)</source>
-        <translation>Üks tsentreerimine kõigile aukudele puuride alustamiseks (mitte faas)</translation>
+        <source>One Spot for all the holes, to start the drills, not to chamfer the holes</source>
+        <translation>Üks tsentreerimine kõigile aukudele, et puure alustada, mitte auke faasida</translation>
     </message>
     <message>
         <source>Spot Diameter</source>
@@ -58183,48 +64885,16 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
 <context>
     <name>mitcad::CamLibrariesDialog</name>
     <message>
-        <source>Libraries</source>
-        <translation>Teegid</translation>
-    </message>
-    <message>
         <source>Tools</source>
         <translation>Tööriistad</translation>
-    </message>
-    <message>
-        <source>Machines in:</source>
-        <translation>Masinad asukohas:</translation>
-    </message>
-    <message>
-        <source>Your machine library, the project&apos;s, or the machines copied into this design</source>
-        <translation>Teie masinakogu, projekti või sellesse kujundusse kopeeritud masinad</translation>
-    </message>
-    <message>
-        <source>This design</source>
-        <translation>See mudel</translation>
-    </message>
-    <message>
-        <source>My library</source>
-        <translation>Minu teek</translation>
-    </message>
-    <message>
-        <source>This project</source>
-        <translation>See projekt</translation>
     </message>
     <message>
         <source>Machines</source>
         <translation>Masinad</translation>
     </message>
     <message>
-        <source>To add a holder of your own, right-click a holder body in a design and choose Save as Holder…. A tool&apos;s holder is picked in its Edit Tool.</source>
-        <translation>Oma hoidiku lisamiseks paremklõpsake kujunduses hoidikuga korpusel ja valige Salvesta hoidikuna.... Tööriista hoidik valitakse selle redigeerimistööriistas.</translation>
-    </message>
-    <message>
         <source>Open Holders Folder</source>
         <translation>Ava hoidjate kaust</translation>
-    </message>
-    <message>
-        <source>Your holders&apos; files, in your library</source>
-        <translation>Teie omanike failid teie teegis</translation>
     </message>
     <message>
         <source>Holders</source>
@@ -58239,24 +64909,12 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Lõikeandmed</translation>
     </message>
     <message>
-        <source>The holder library cannot be read.</source>
-        <translation>Hoidja teeki ei saa lugeda.</translation>
-    </message>
-    <message>
-        <source>My Holders</source>
-        <translation>Minu hoidja</translation>
-    </message>
-    <message>
-        <source>None yet</source>
-        <translation>Pole veel</translation>
-    </message>
-    <message>
-        <source>Choose a holder to see its sizes.</source>
-        <translation>Valige hoidja, et näha selle suurusi.</translation>
-    </message>
-    <message>
         <source>in this design</source>
         <translation>Selles kujunduses</translation>
+    </message>
+    <message>
+        <source>in this project</source>
+        <translation>selles projektis</translation>
     </message>
     <message>
         <source>in your library</source>
@@ -58269,6 +64927,74 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
     <message>
         <source>collet chuck</source>
         <translation>tsangpadrun</translation>
+    </message>
+    <message>
+        <source>CNC Libraries</source>
+        <translation>CNC-teegid</translation>
+    </message>
+    <message>
+        <source>Templates</source>
+        <translation>Mallid</translation>
+    </message>
+    <message>
+        <source>The folder of the selected item&apos;s file</source>
+        <translation>Valitud üksuse faili kaust</translation>
+    </message>
+    <message>
+        <source>Search machines</source>
+        <translation>Otsi masinaid</translation>
+    </message>
+    <message>
+        <source>Machines by place</source>
+        <translation>Masinad asukoha järgi</translation>
+    </message>
+    <message>
+        <source>No machine selected</source>
+        <translation>Masinat pole valitud</translation>
+    </message>
+    <message>
+        <source>New Machine…</source>
+        <translation>Uus masin…</translation>
+    </message>
+    <message>
+        <source>Makes a milling machine or a lathe</source>
+        <translation>Loob freespingi või treipingi</translation>
+    </message>
+    <message>
+        <source>Import from File…</source>
+        <translation>Impordi failist…</translation>
+    </message>
+    <message>
+        <source>Reads a machine with its tools from a file</source>
+        <translation>Loeb failist masina koos selle tööriistadega</translation>
+    </message>
+    <message>
+        <source>Drag tools onto a machine to copy them there; hold Shift to move them</source>
+        <translation>Lohista tööriistu masinale, et neid sinna kopeerida; hoia Shift all, et neid teisaldada</translation>
+    </message>
+    <message>
+        <source>Save as Holder… in the right-click menu of a holder body in a design adds a holder of your own. A tool&apos;s holder is picked in its Edit Tool.</source>
+        <translation>Salvesta hoidjana… mudelis oleva hoidja keha paremklõpsumenüüs lisab sinu oma hoidja. Tööriista hoidja valitakse aknas Muuda tööriista.</translation>
+    </message>
+    <message>
+        <source>Search holders</source>
+        <translation>Otsi hoidjaid</translation>
+    </message>
+    <message>
+        <source>Holders by place</source>
+        <translation>Hoidjad asukoha järgi</translation>
+    </message>
+    <message>
+        <source>No holder selected</source>
+        <translation>Hoidjat pole valitud</translation>
+    </message>
+    <message>
+        <source>The design keeps this holder while a tool of it names it: give that tool another holder.</source>
+        <translation>Mudel säilitab selle hoidja seni, kuni mõni selle tööriist seda kasutab: anna sellele tööriistale teine hoidja.</translation>
+    </message>
+    <message>
+        <source>Its shape differs from the %1 of %2.</source>
+        <translation>Selle kuju erineb hoidjast %1 (%2).</translation>
     </message>
     <message>
         <source>Insert for:</source>
@@ -58291,24 +65017,84 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Kopeerib kinnitusseadme sellesse mudelisse omaette komponendina</translation>
     </message>
     <message>
-        <source>To add a fixture of your own, right-click its bodies or its component in a design and choose Save as Fixture…. Its file is an ordinary design: open it to change it.</source>
-        <translation>Oma kinnitusseadme lisamiseks tee paremklõps selle kehadel või komponendil mudelis ja vali Salvesta kinnitusseadmena…. Selle fail on tavaline mudel: ava see muutmiseks.</translation>
+        <source>Save as Fixture… in the right-click menu of its bodies or its component in a design adds a fixture of your own. Its file is an ordinary design: open it to change it.</source>
+        <translation>Salvesta kinnitusseadmena… selle kehade või komponendi paremklõpsumenüüs mudelis lisab sinu oma kinnitusseadme. Selle fail on tavaline mudel: muutmiseks ava see.</translation>
+    </message>
+    <message>
+        <source>Search fixtures</source>
+        <translation>Otsi kinnitusseadmeid</translation>
+    </message>
+    <message>
+        <source>Fixtures by place</source>
+        <translation>Kinnitusseadmed asukoha järgi</translation>
+    </message>
+    <message>
+        <source>No fixture selected</source>
+        <translation>Kinnitusseadet pole valitud</translation>
+    </message>
+    <message>
+        <source>Save as Template… in the right-click menu of operations or a setup adds a template. Insert Template… in a setup&apos;s menu or Insert Setup Template… in the CAM folder&apos;s menu uses one.</source>
+        <translation>Salvesta mallina… toimingute või seadistuse paremklõpsumenüüs lisab malli. Seda kasutab Lisa mall… seadistuse menüüs või Lisa seadistuse mall… CAM-kausta menüüs.</translation>
+    </message>
+    <message>
+        <source>Search templates</source>
+        <translation>Otsi malle</translation>
+    </message>
+    <message>
+        <source>Templates by place</source>
+        <translation>Mallid asukoha järgi</translation>
+    </message>
+    <message>
+        <source>No template selected</source>
+        <translation>Malli pole valitud</translation>
+    </message>
+    <message>
+        <source>Open Templates Folder</source>
+        <translation>Ava mallide kaust</translation>
+    </message>
+    <message>
+        <source>A whole setup, %1, with its operations.</source>
+        <translation>Terve seadistus %1 koos oma operatsioonidega.</translation>
+    </message>
+    <message>
+        <source>Operations for any setup.</source>
+        <translation>Operatsioonid mis tahes seadistusele.</translation>
+    </message>
+    <message>
+        <source>Made on %1.</source>
+        <translation>Loodud masinale %1.</translation>
+    </message>
+    <message>
+        <source>%1, with T%2</source>
+        <translation>%1, tööriist T%2</translation>
+    </message>
+    <message>
+        <source>%1; its geometry is picked again</source>
+        <translation>%1; selle geomeetria valitakse uuesti</translation>
+    </message>
+    <message>
+        <source>Operations</source>
+        <translation>Operatsioonid</translation>
+    </message>
+    <message>
+        <source>Search cutting data</source>
+        <translation>Otsi lõikeandmeid</translation>
+    </message>
+    <message>
+        <source>Cutting data by place</source>
+        <translation>Lõikeandmed asukoha järgi</translation>
+    </message>
+    <message>
+        <source>No cutting data selected</source>
+        <translation>Lõikeandmeid pole valitud</translation>
+    </message>
+    <message>
+        <source>Copied %1 to %2.</source>
+        <translation>%1 kopeeriti asukohta %2.</translation>
     </message>
     <message>
         <source>Open Fixtures Folder</source>
         <translation>Ava kinnitusseadmete kaust</translation>
-    </message>
-    <message>
-        <source>Your fixtures&apos; design files, in your library</source>
-        <translation>Sinu kinnitusseadmete mudelifailid sinu teegis</translation>
-    </message>
-    <message>
-        <source>Your fixture library is empty.</source>
-        <translation>Sinu kinnitusseadmete teek on tühi.</translation>
-    </message>
-    <message>
-        <source>Choose a fixture to see it.</source>
-        <translation>Vali kinnitusseade, et seda näha.</translation>
     </message>
     <message numerus="yes">
         <source>%n body(ies)</source>
@@ -58328,6 +65114,53 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
     <message>
         <source>%1 names no bodies, so it now machines the fixture too. Edit it and pick its Bodies.</source>
         <translation>%1 ei nimeta ühtegi keha, seega töötleb see nüüd ka kinnitusseadet. Muuda seda ja vali selle Kehad.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CamLibraryPanel</name>
+    <message>
+        <source>Duplicate</source>
+        <translation>Dubleeri</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Kustuta</translation>
+    </message>
+    <message>
+        <source>%1: this project has one of the name, which its designs use</source>
+        <translation>%1: selles projektis on samanimeline, mida kasutavad selle mudelid</translation>
+    </message>
+    <message>
+        <source>Built-in: read only.</source>
+        <translation>Sisseehitatud: ainult lugemiseks.</translation>
+    </message>
+    <message>
+        <source>This project&apos;s own of the name is the one its designs use.</source>
+        <translation>Projekti mudelid kasutavad selle projekti enda samanimelist.</translation>
+    </message>
+    <message>
+        <source>Copied with it: %1.</source>
+        <translation>Koos sellega kopeeritud: %1.</translation>
+    </message>
+    <message>
+        <source>Copy to %1</source>
+        <translation>Kopeeri asukohta %1</translation>
+    </message>
+    <message>
+        <source>%1 has %2 already. Replace it?</source>
+        <translation>Asukohas %1 on %2 juba olemas. Kas asendada see?</translation>
+    </message>
+    <message>
+        <source>Made %1.</source>
+        <translation>%1 on loodud.</translation>
+    </message>
+    <message>
+        <source>Copied %1 to %2.</source>
+        <translation>%1 kopeeriti asukohta %2.</translation>
+    </message>
+    <message>
+        <source>Deleted %1 from %2.</source>
+        <translation>%1 kustutati asukohast %2.</translation>
     </message>
 </context>
 <context>
@@ -58648,14 +65481,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Masinad ja tööriistad</translation>
     </message>
     <message>
-        <source>Library:</source>
-        <translation>Teek:</translation>
-    </message>
-    <message>
-        <source>The machine library this window edits</source>
-        <translation>Arvutiteek, mida see aken redigeerib</translation>
-    </message>
-    <message>
         <source>This project</source>
         <translation>See projekt</translation>
     </message>
@@ -58728,14 +65553,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Kirjutab masina koos selle tööriistade ja tsoonidega teie või projekti teeki</translation>
     </message>
     <message>
-        <source>Library…</source>
-        <translation>Teek…</translation>
-    </message>
-    <message>
-        <source>Edits the machines and tools of your or the project&apos;s library</source>
-        <translation>Muudab sinu või projekti teegi masinaid ja tööriistu</translation>
-    </message>
-    <message>
         <source>Default for new setups</source>
         <translation>Vaikimisi uute seadistuste jaoks</translation>
     </message>
@@ -58750,10 +65567,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
     <message>
         <source>Search tools: number, name, holder, size…</source>
         <translation>Otsinguvahendid: number, nimi, omanik, suurus…</translation>
-    </message>
-    <message>
-        <source>Shows the tools with all these words in their number, name, shape, sizes or holder (Ctrl+F)</source>
-        <translation>Näitab tööriistu, millel on kõik need sõnad arvu, nime, kuju, suuruse või hoidja järgi (Ctrl+F)</translation>
     </message>
     <message>
         <source>Shows the tools of one shape only</source>
@@ -58865,22 +65678,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
             <numerusform>%n tööriist</numerusform>
             <numerusform>%n tööriista</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Open in Tool Library</source>
-        <translation>Ava tööriistakogus</translation>
-    </message>
-    <message>
-        <source>Shows the machine&apos;s tool crib in the Tools tab</source>
-        <translation>Näitab vahekaardil Tööriistad masina tööriistamagasini</translation>
-    </message>
-    <message>
-        <source>Shows the tools of the design&apos;s machine in the Tools tab</source>
-        <translation>Näitab mudeli masina tööriistu vahekaardil Tööriistad</translation>
-    </message>
-    <message>
-        <source>No machine in this library yet: New Machine…, or Save to Library in a design&apos;s Machines and Tools…</source>
-        <translation>Selles kogus pole veel masinaid. Kasuta käsku „Uus masin…” või vali mudeli aknas „Masinad ja tööriistad…” käsk „Salvesta kogusse”</translation>
     </message>
     <message>
         <source>No machine yet: New Machine… or Import from Library…</source>
@@ -59229,6 +66026,35 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
     <message>
         <source>Acceleration (mm/s²)</source>
         <translation>Kiirendus (mm/s²)</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Suurus</translation>
+    </message>
+    <message>
+        <source>Bar Diameter</source>
+        <translation>Varda läbimõõt</translation>
+    </message>
+    <message>
+        <source>Shows the tools with all these words in their number, name, shape, sizes or holder (%1)</source>
+        <extracomment>%1 a shortcut: &quot;… sizes or holder (Ctrl+F)&quot;.</extracomment>
+        <translation>Näitab tööriistu, mille numbris, nimes, kujus, mõõtmetes või hoidikus on kõik need sõnad (%1)</translation>
+    </message>
+    <message>
+        <source>Open in Tools Tab</source>
+        <translation>Ava vahekaardil Tööriistad</translation>
+    </message>
+    <message>
+        <source>Shows the machine&apos;s tools in the Tools tab, compared with the library they came from</source>
+        <translation>Näitab masina tööriistu vahekaardil Tööriistad, võrrelduna teegiga, millest need pärinevad</translation>
+    </message>
+    <message>
+        <source>Could not rename the machine</source>
+        <translation>Masinat ei saanud ümber nimetada</translation>
+    </message>
+    <message>
+        <source>No machine in this library yet: New Machine…, or Save to Library on a design&apos;s machine</source>
+        <translation>Selles teegis pole veel masinaid: Uus masin… või mudeli masinal Salvesta teeki</translation>
     </message>
     <message>
         <source>Corner Tolerance</source>
@@ -59896,8 +66722,8 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Sisestage tööriista vaatamiseks vahetüki kood, hoidiku kood või nurgad</translation>
     </message>
     <message>
-        <source>Mild steel 1040</source>
-        <translation>Kerge teras 1040</translation>
+        <source>Steel 1040</source>
+        <translation>Teras 1040</translation>
     </message>
     <message>
         <source>Alloy steel 4140</source>
@@ -59948,6 +66774,14 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Vineer</translation>
     </message>
     <message>
+        <source>Titanium 6Al-4V</source>
+        <translation>Titaan 6Al-4V</translation>
+    </message>
+    <message>
+        <source>Gray cast iron</source>
+        <translation>Hallmalm</translation>
+    </message>
+    <message>
         <source>Spindle Speed: %1 rpm</source>
         <translation>Spindli kiirus: %1 p/min</translation>
     </message>
@@ -59980,8 +66814,12 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Konservatiivsed lähteväärtused märglõikamiseks (üleujutus või udu), mis on välja töötatud täislaiusega lõike jaoks, et neid saaks kasutada iga selle tööriistaga tehtava toimingu puhul.Toimingu enda Arvuta… annab ülemineku ja allamineku.</translation>
     </message>
     <message>
-        <source>Work Material</source>
-        <translation>Töömaterjal</translation>
+        <source>Cutting Group</source>
+        <translation>Töödeldavusrühm</translation>
+    </message>
+    <message>
+        <source>What the stock&apos;s material cuts like: the row holds for every material of the group</source>
+        <translation>Kuidas tooriku materjali töödeldakse: rida kehtib rühma kõigi materjalide kohta</translation>
     </message>
     <message>
         <source>Use</source>
@@ -60023,6 +66861,53 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Kleebi</translation>
     </message>
     <message>
+        <source>Copy to %1</source>
+        <extracomment>A menu entry; %1 is a machine: Copy to Router 2 (grbl)</extracomment>
+        <translation>Kopeeri masinasse %1</translation>
+    </message>
+    <message>
+        <source>Copy to %1 in This Design</source>
+        <translation>Kopeeri selle mudeli masinasse %1</translation>
+    </message>
+    <message>
+        <source>Copy to %1 in My Library</source>
+        <translation>Kopeeri minu teegi masinasse %1</translation>
+    </message>
+    <message>
+        <source>Copy to %1 in This Project&apos;s Library</source>
+        <translation>Kopeeri selle projekti teegi masinasse %1</translation>
+    </message>
+    <message>
+        <source>Move to %1</source>
+        <extracomment>A menu entry; %1 is a machine: Move to Router 2 (grbl)</extracomment>
+        <translation>Teisalda masinasse %1</translation>
+    </message>
+    <message>
+        <source>Move to %1 in This Design</source>
+        <translation>Teisalda selle mudeli masinasse %1</translation>
+    </message>
+    <message>
+        <source>Move to %1 in My Library</source>
+        <translation>Teisalda minu teegi masinasse %1</translation>
+    </message>
+    <message>
+        <source>Move to %1 in This Project&apos;s Library</source>
+        <translation>Teisalda selle projekti teegi masinasse %1</translation>
+    </message>
+    <message>
+        <source>%1 in This Design</source>
+        <extracomment>A machine in a menu&apos;s list; %1 is its name: Router 2 (grbl) in This Design</extracomment>
+        <translation>%1 (selles mudelis)</translation>
+    </message>
+    <message>
+        <source>%1 in My Library</source>
+        <translation>%1 (minu teegis)</translation>
+    </message>
+    <message>
+        <source>%1 in This Project&apos;s Library</source>
+        <translation>%1 (selle projekti teegis)</translation>
+    </message>
+    <message>
         <source>Move to Machine</source>
         <translation>Teisalda masinasse</translation>
     </message>
@@ -60031,12 +66916,17 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Kopeeri masinasse</translation>
     </message>
     <message>
+        <source>There is no other machine for the tools</source>
+        <translation>Tööriistade jaoks pole teist masinat</translation>
+    </message>
+    <message>
         <source>No other machine here</source>
+        <extracomment>A disabled line in a menu&apos;s list of machines; %1 is a library: My library: no machine</extracomment>
         <translation>Ükski teine masin siin</translation>
     </message>
     <message>
-        <source>No machine</source>
-        <translation>Masinat pole</translation>
+        <source>%1: no machine</source>
+        <translation>%1: masinat pole</translation>
     </message>
     <message>
         <source>Renumber…</source>
@@ -60095,17 +66985,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
     <message>
         <source>Not added:</source>
         <translation>Lisamata:</translation>
-    </message>
-    <message numerus="yes">
-        <source>Copied %n tool(s): Paste (Ctrl+V) in another machine, here or in a library.</source>
-        <translation>
-            <numerusform>Kopeeriti %n tööriist. Kleebi see (Ctrl+V) teise masinasse, siia või teeki.</numerusform>
-            <numerusform>Kopeeriti %n tööriista. Kleebi need (Ctrl+V) teise masinasse, siia või teeki.</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>The clipboard holds no tools: select tools and Copy (Ctrl+C) first.</source>
-        <translation>Lõikelaud ei sisalda tööriistu: vali tööriistad ja Kopeeri (Ctrl+C) esmalt.</translation>
     </message>
     <message>
         <source>Pasted</source>
@@ -60274,6 +67153,19 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
     <message>
         <source>%1 needs a length, such as %2.</source>
         <translation>%1 vajab pikkust, näiteks %2.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n tool(s): Paste (%1) in another machine, here or in a library.</source>
+        <extracomment>%1 a shortcut: &quot;Paste (Ctrl+V)&quot;.</extracomment>
+        <translation>
+            <numerusform>Kopeeriti %n tööriist. Kleebi see (%1) teise masinasse, siia või teeki.</numerusform>
+            <numerusform>Kopeeriti %n tööriista. Kleebi need (%1) teise masinasse, siia või teeki.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The clipboard holds no tools: select tools and Copy (%1) first.</source>
+        <extracomment>%1 a shortcut: &quot;Copy (Ctrl+C)&quot;.</extracomment>
+        <translation>Lõikelaual pole tööriistu: vali tööriistad ja kasuta enne käsku Kopeeri (%1).</translation>
     </message>
     <message>
         <source>Flutes needs a whole number from 1 to 16.</source>
@@ -60464,40 +67356,12 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Simuleeri</translation>
     </message>
     <message>
-        <source>To the start (Home)</source>
-        <translation>Tagasi algusesse (Home)</translation>
-    </message>
-    <message>
         <source>To the tool change before</source>
         <translation>Tööriista vahetamine enne</translation>
     </message>
     <message>
-        <source>To the operation&apos;s start, or the one before (Page Up)</source>
-        <translation>Toimingu algusesse või eelneva toiminguni liikumine (Page Up)</translation>
-    </message>
-    <message>
-        <source>To the move&apos;s start, or the one before (Left)</source>
-        <translation>Käigu algusesse või eelneva käigu juurde (vasakule)</translation>
-    </message>
-    <message>
-        <source>Plays the program, or stops it (Space)</source>
-        <translation>Esitab programmi või peatab selle (tühikuklahv)</translation>
-    </message>
-    <message>
-        <source>To the next move (Right)</source>
-        <translation>Järgmise käigu juurde (paremale)</translation>
-    </message>
-    <message>
-        <source>To the next operation (Page Down)</source>
-        <translation>Järgmise toimingu juurde liikumine (Page Down)</translation>
-    </message>
-    <message>
         <source>To the next tool change</source>
         <translation>Järgmise tööriistavahetuse juurde</translation>
-    </message>
-    <message>
-        <source>To the end (End)</source>
-        <translation>Lõpuni (End)</translation>
     </message>
     <message>
         <source>To the problem before</source>
@@ -60684,8 +67548,84 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Osale jääva materjali eeldatav paksus, näiteks tolerants, mis on määratletud jämemehaaniliste tööde jaoks</translation>
     </message>
     <message>
+        <source>Point at the stock: the shortest distance from there to the part, negative where it is cut into</source>
+        <translation>Osuta toorikule: lühim kaugus sealt detailini, negatiivne seal, kus sellesse on sisse lõigatud</translation>
+    </message>
+    <message>
         <source>The tool tip in the work coordinates (%1)</source>
         <translation>Tööriista ots töö koordinaatides (%1)</translation>
+    </message>
+    <message>
+        <source>To the Start</source>
+        <translation>Algusesse</translation>
+    </message>
+    <message>
+        <source>To the start (%1)</source>
+        <translation>Algusesse (%1)</translation>
+    </message>
+    <message>
+        <source>Previous Tool Change</source>
+        <translation>Eelmine tööriistavahetus</translation>
+    </message>
+    <message>
+        <source>Previous Operation</source>
+        <translation>Eelmine toiming</translation>
+    </message>
+    <message>
+        <source>To the operation&apos;s start, or the one before (%1)</source>
+        <translation>Toimingu algusesse või eelmise toimingu juurde (%1)</translation>
+    </message>
+    <message>
+        <source>Previous Move</source>
+        <translation>Eelmine käik</translation>
+    </message>
+    <message>
+        <source>To the move&apos;s start, or the one before (%1)</source>
+        <translation>Käigu algusesse või eelneva käigu juurde (%1)</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Esita</translation>
+    </message>
+    <message>
+        <source>Plays the program, or stops it (%1)</source>
+        <translation>Esitab programmi või peatab selle (%1)</translation>
+    </message>
+    <message>
+        <source>Next Move</source>
+        <translation>Järgmine käik</translation>
+    </message>
+    <message>
+        <source>To the next move (%1)</source>
+        <translation>Järgmise käigu juurde (%1)</translation>
+    </message>
+    <message>
+        <source>Next Operation</source>
+        <translation>Järgmine toiming</translation>
+    </message>
+    <message>
+        <source>To the next operation (%1)</source>
+        <translation>Järgmise toimingu juurde (%1)</translation>
+    </message>
+    <message>
+        <source>Next Tool Change</source>
+        <translation>Järgmine tööriistavahetus</translation>
+    </message>
+    <message>
+        <source>To the End</source>
+        <translation>Lõppu</translation>
+    </message>
+    <message>
+        <source>To the end (%1)</source>
+        <translation>Lõppu (%1)</translation>
+    </message>
+    <message>
+        <source>Previous Problem</source>
+        <translation>Eelmine probleem</translation>
+    </message>
+    <message>
+        <source>Next Problem</source>
+        <translation>Järgmine probleem</translation>
     </message>
     <message>
         <source>The tool tip in the machine&apos;s coordinates (%1)</source>
@@ -60706,10 +67646,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
     <message>
         <source>Stock to Model</source>
         <translation>Kaugus toorikust mudelini</translation>
-    </message>
-    <message>
-        <source>Point at the stock: the shortest distance from there to the part (- cut into it)</source>
-        <translation>Osuta toorikule: lühim kaugus sealt detailini (- detaili sisse lõigatud)</translation>
     </message>
     <message>
         <source>point at the stock</source>
@@ -60826,6 +67762,10 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
     <message>
         <source>(the operations leave different stock: type what you expect)</source>
         <translation>(toimingutel on erinevad mehaanilised tolerantsid: sisestage eeldatav väärtus)</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Paus</translation>
     </message>
 </context>
 <context>
@@ -61116,8 +68056,8 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Kustuta mall</translation>
     </message>
     <message>
-        <source>Delete the template %1 from your library? Jobs made with it keep their operations.</source>
-        <translation>Kas kustutada mall %1 sinu teegist? Sellega tehtud tööd säilitavad oma operatsioonid.</translation>
+        <source>Delete the template %1 from %2? Jobs made with it keep their operations.</source>
+        <translation>Kas kustutada mall %1 asukohast %2? Sellega tehtud tööd säilitavad oma operatsioonid.</translation>
     </message>
 </context>
 <context>
@@ -61175,6 +68115,10 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Lõikeplaat</translation>
     </message>
     <message>
+        <source>Smallest Bore</source>
+        <translation>Vähim ava</translation>
+    </message>
+    <message>
         <source>Other Values</source>
         <translation>Muud väärtused</translation>
     </message>
@@ -61185,22 +68129,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
     <message>
         <source>New Library…</source>
         <translation>Uus teek…</translation>
-    </message>
-    <message>
-        <source>Makes an empty standard library in your library folder or the project&apos;s</source>
-        <translation>Muudab teie teegi kausta või projekti kataloogi tühjaks standardteegi.</translation>
-    </message>
-    <message>
-        <source>Rename…</source>
-        <translation>Muuda nime…</translation>
-    </message>
-    <message>
-        <source>Delete</source>
-        <translation>Kustuta</translation>
-    </message>
-    <message>
-        <source>Deletes the standard library; tool cribs keep the tools they took from it</source>
-        <translation>Kustutab standardse teegi; tööriistamagasinid säilitavad sealt võetud tööriistad</translation>
     </message>
     <message>
         <source>Build from Cribs…</source>
@@ -61215,8 +68143,8 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Impordi tööriistad…</translation>
     </message>
     <message>
-        <source>Adds a file&apos;s tools (JSON, a .tools file, a tools or machine file) to the library shown</source>
-        <translation>Lisab faili tööriistad (JSON, .tools fail, tools või machine fail) kuvatud teeki</translation>
+        <source>Shows MitCad&apos;s default tools this library does not have yet, and adds those you tick</source>
+        <translation>Näitab MitCadi vaiketööriistu, mida selles teegis veel pole, ja lisab need, mille märgid</translation>
     </message>
     <message>
         <source>Search</source>
@@ -61291,14 +68219,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Näitab, mis teegi tööriistades muutus, ja uuendab magasini, kui oled nõus</translation>
     </message>
     <message>
-        <source>Back to Library Value</source>
-        <translation>Tagasi teegi väärtusele</translation>
-    </message>
-    <message>
-        <source>Gives a value the tool keeps as its own back to its library tool</source>
-        <translation>Annab väärtuse, mida tööriist hoiab endana tagasi oma teegi tööriistale</translation>
-    </message>
-    <message>
         <source>Remove from Crib</source>
         <translation>Eemalda magasinist</translation>
     </message>
@@ -61327,44 +68247,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Selle projekti kohta</translation>
     </message>
     <message>
-        <source>Standard Libraries</source>
-        <translation>Standardteegid</translation>
-    </message>
-    <message>
-        <source>%1 tools, version %2
-%3</source>
-        <translation>%1 tools, versioon %2
-%3</translation>
-    </message>
-    <message>
-        <source>Tool Cribs</source>
-        <translation>Tööriistamagasinid</translation>
-    </message>
-    <message>
-        <source>This Design</source>
-        <translation>See mudel</translation>
-    </message>
-    <message>
-        <source>The design&apos;s copy of the machine and its tools</source>
-        <translation>Masina ja selle tööriistade mudeli koopia</translation>
-    </message>
-    <message>
-        <source>%1: a standard library, %2 tools</source>
-        <translation>%1: standardteek, %2 tööriista</translation>
-    </message>
-    <message>
-        <source>%1: the machine&apos;s tool crib, %2 tools</source>
-        <translation>%1: masina tööriistamagasin, %2 tööriista</translation>
-    </message>
-    <message>
-        <source>%1: this design&apos;s own tools (Edit Tool changes them here only); its library machine is not there to compare with</source>
-        <translation>%1: selle kujunduse enda tööriistad (Muuda tööriista muudab neid ainult siin); selle teegi masin ei ole võrreldav</translation>
-    </message>
-    <message>
-        <source>%1: this design&apos;s own tools (Edit Tool changes them here only), compared with the crib %2</source>
-        <translation>%1: selle mudeli enda tööriistad („Muuda tööriista“ muudab neid ainult siin), võrreldes magasiniga %2</translation>
-    </message>
-    <message>
         <source>Choose a standard library, a tool crib or a machine of the design.</source>
         <translation>Vali standardne teek, tööriistamagasin või mudeli masin.</translation>
     </message>
@@ -61373,12 +68255,24 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Versioon</translation>
     </message>
     <message>
-        <source>%1, own values</source>
-        <translation>%1, omaväärtused</translation>
-    </message>
-    <message>
         <source>All kinds</source>
         <translation>Kõik liigid</translation>
+    </message>
+    <message>
+        <source>Add Default Tools (%1)…</source>
+        <translation>Lisa vaiketööriistad (%1)…</translation>
+    </message>
+    <message>
+        <source>A lathe tool&apos;s holder size or bar diameter, another tool&apos;s diameter</source>
+        <translation>Treitööriista hoidja suurus või varda läbimõõt, muu tööriista läbimõõt</translation>
+    </message>
+    <message>
+        <source>A lathe tool&apos;s deepest cut in one pass, another tool&apos;s flute length</source>
+        <translation>Treitööriista sügavaim lõige ühe käiguga, muu tööriista lõikeosa pikkus</translation>
+    </message>
+    <message>
+        <source>How far the tool reaches out of its holder, a lathe tool out of the turret</source>
+        <translation>Kui kaugele tööriist hoidjast välja ulatub, treitööriist revolverpeast</translation>
     </message>
     <message numerus="yes">
         <source>%n tool(s)</source>
@@ -61408,10 +68302,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Allikas %1, versioon %2 (teegis on %3).</translation>
     </message>
     <message>
-        <source>Its own values: %1</source>
-        <translation>Oma väärtused: %1</translation>
-    </message>
-    <message>
         <source>Changed in the library: %1</source>
         <translation>Muudetud teegis: %1</translation>
     </message>
@@ -61436,10 +68326,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Uus teek</translation>
     </message>
     <message>
-        <source>Where the library is kept:</source>
-        <translation>Kus teek asub:</translation>
-    </message>
-    <message>
         <source>Name:</source>
         <translation>Nimi:</translation>
     </message>
@@ -61456,35 +68342,12 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Standardteek %1 on loodud.</translation>
     </message>
     <message>
-        <source>Rename Library</source>
-        <translation>Teegi ümbernimetamine</translation>
-    </message>
-    <message>
         <source>Could not rename the library</source>
         <translation>Teegi ümbernimetamine nurjus</translation>
     </message>
     <message>
         <source>Renamed the library %1.</source>
         <translation>Tööriistakogu %1 nimetati ümber.</translation>
-    </message>
-    <message>
-        <source>Delete Library</source>
-        <translation>Kustuta teek</translation>
-    </message>
-    <message numerus="yes">
-        <source>Delete the standard library %1 and its %n tool(s)? Tool cribs that took tools from it keep them, marked “Library tool gone”.</source>
-        <translation>
-            <numerusform>Kas kustutada standardteek %1 ja selle tööriist (%n)? Seda kasutanud tööriistamagasinides jääb tööriist alles märkega „Teegitööriist puudub“.</numerusform>
-            <numerusform>Kas kustutada standardteek %1 ja selle %n tööriista? Neid kasutanud tööriistamagasinides jäävad tööriistad alles märkega „Teegitööriist puudub“.</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Could not delete the library</source>
-        <translation>Teegi kustutamine nurjus</translation>
-    </message>
-    <message>
-        <source>Deleted the standard library %1.</source>
-        <translation>Standardteek %1 on kustutatud.</translation>
     </message>
     <message>
         <source>%1 (this design)</source>
@@ -61620,17 +68483,6 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <source>Not added: %1.</source>
         <translation>Ei lisatud: %1.</translation>
     </message>
-    <message numerus="yes">
-        <source>Copied %n tool(s): choose a machine under This Design and Paste (Ctrl+V).</source>
-        <translation>
-            <numerusform>Kopeeriti %n tööriist. Vali jaotisest See mudel masin ja kleebi see (Ctrl+V).</numerusform>
-            <numerusform>Kopeeriti %n tööriista. Vali jaotisest See mudel masin ja kleebi need (Ctrl+V).</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Copy tools first (Ctrl+C), then Paste them into a machine under This Design.</source>
-        <translation>Kopeerige esmalt tööriistad (Ctrl+C) ja seejärel kleepige need masinasse selle kujunduse all.</translation>
-    </message>
     <message>
         <source>Paste puts tools into a machine under This Design; choose one first. A crib takes library tools by Add to Crib.</source>
         <translation>Kleepimine paneb tööriistad masinasse jaotises „See mudel“; vali kõigepealt masin. Magasin võtab teegi tööriistu käsuga „Lisa magasini“.</translation>
@@ -61696,12 +68548,36 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Teegist uuendatud: %1.</translation>
     </message>
     <message>
-        <source>%1: %2 → %3</source>
-        <translation>%1: %2 → %3</translation>
+        <source>New: %1</source>
+        <translation>Uus: %1</translation>
     </message>
     <message>
-        <source>Could not give the value back to the library</source>
-        <translation>Väärtust ei õnnestunud teegile tagasi anda</translation>
+        <source>%1 (you changed this tool)</source>
+        <translation>%1 (muutsid seda tööriista)</translation>
+    </message>
+    <message>
+        <source>Add Default Tools</source>
+        <translation>Lisa vaiketööriistad</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s own library has these tools, or a newer version of them. Untick those you don&apos;t want, such as a tool you deleted. A tool that you changed is not ticked: MitCad&apos;s version would replace your changes. Every other tool of %1 stays as it is.</source>
+        <translation>MitCadi enda teegis on need tööriistad või nende uuem versioon. Eemalda märge neilt, mida sa ei soovi, näiteks tööriistalt, mille kustutasid. Tööriist, mida muutsid, ei ole märgitud: MitCadi versioon asendaks sinu muudatused. Kõik muud tööriistad kohas %1 jäävad nii, nagu on.</translation>
+    </message>
+    <message>
+        <source>Your Library</source>
+        <translation>Sinu teek</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s</source>
+        <translation>MitCadi oma</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lisa</translation>
+    </message>
+    <message>
+        <source>Could not add the default tools</source>
+        <translation>Vaiketööriistu ei õnnestunud lisada</translation>
     </message>
     <message>
         <source>%1 takes its library tool&apos;s %2 again.</source>
@@ -61803,8 +68679,99 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Mitmes masinas kasutatavast samast tööriistast saab üks kogutööriist. Iga masina tööriista väärtused säilivad. Kui üleulatus, hoidik, kiirus või muu väärtus kogutööriistast erineb, jääb kehtima masina tööriista väärtus. Lõikamine ja järeltöötlus ei muutu.</translation>
     </message>
     <message>
+        <source>Adds the tools of a JSON, .tools, tools or machine file to the library shown</source>
+        <translation>Lisab JSON-, .tools-, tööriista- või masinafaili tööriistad näidatud teeki</translation>
+    </message>
+    <message>
+        <source>Shows only the tools and the values that differ from what they follow</source>
+        <translation>Näitab ainult neid tööriistu ja väärtusi, mis erinevad oma allikast</translation>
+    </message>
+    <message>
+        <source>Gives every changed value of the tool back</source>
+        <translation>Taastab kõik tööriista muudetud väärtused</translation>
+    </message>
+    <message>
+        <source>Search libraries and machines</source>
+        <translation>Otsi teeke ja masinaid</translation>
+    </message>
+    <message>
+        <source>Tool libraries and tool cribs by place</source>
+        <translation>Tööriistateegid ja tööriistamagasinid asukoha järgi</translation>
+    </message>
+    <message>
+        <source>Makes an empty standard library in your library or the project&apos;s</source>
+        <translation>Loob tühja standardteegi sinu või projekti teeki</translation>
+    </message>
+    <message>
+        <source>A standard library: tools without numbers, for any machine&apos;s crib.</source>
+        <translation>Standardteek: numbriteta tööriistad mis tahes masina magasini jaoks.</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s tool crib: its numbered tools, compared with the standard libraries they came from.</source>
+        <translation>Masina tööriistamagasin: selle nummerdatud tööriistad, võrrelduna standardteekidega, millest need pärinevad.</translation>
+    </message>
+    <message>
+        <source>This design&apos;s own tools (Edit Tool changes them here only); the machine they came from is not there to compare with.</source>
+        <translation>Selle mudeli enda tööriistad (Muuda tööriista muudab neid ainult siin); masinat, millest need pärinevad, ei ole siin võrdlemiseks.</translation>
+    </message>
+    <message>
+        <source>This design&apos;s own tools (Edit Tool changes them here only), compared with the crib of %1.</source>
+        <translation>Selle mudeli enda tööriistad (Muuda tööriista muudab neid ainult siin), võrrelduna masina %1 magasiniga.</translation>
+    </message>
+    <message>
+        <source>differ</source>
+        <translation>erinevad</translation>
+    </message>
+    <message>
+        <source>Back to the values of %1</source>
+        <translation>Tagasi väärtustele: %1</translation>
+    </message>
+    <message>
         <source>%1 rpm, feed %2, plunge %3</source>
         <translation>%1 p/min, ettenihe %2, sukeldumine %3</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n tool(s): choose a machine under This Design and Paste (%1).</source>
+        <extracomment>%1 a shortcut: &quot;Paste (Ctrl+V)&quot;.</extracomment>
+        <translation>
+            <numerusform>Kopeeriti %n tööriist. Vali jaotisest See mudel masin ja kleebi see (%1).</numerusform>
+            <numerusform>Kopeeriti %n tööriista. Vali jaotisest See mudel masin ja kleebi need (%1).</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Copy tools first (%1), then Paste them into a machine under This Design.</source>
+        <extracomment>%1 a shortcut: &quot;Copy tools first (Ctrl+C)&quot;.</extracomment>
+        <translation>Kopeeri esmalt tööriistad (%1), seejärel kleebi need jaotises See mudel olevasse masinasse.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Added %n default tool(s).</source>
+        <translation>
+            <numerusform>Lisati %n vaiketööriist.</numerusform>
+            <numerusform>Lisati %n vaiketööriista.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Updated %n default tool(s).</source>
+        <translation>
+            <numerusform>Uuendati %n vaiketööriist.</numerusform>
+            <numerusform>Uuendati %n vaiketööriista.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Could not give the value back</source>
+        <translation>Väärtust ei saanud taastada</translation>
+    </message>
+    <message>
+        <source>%1 takes its library tool&apos;s values again.</source>
+        <translation>%1 võtab taas oma teegi tööriista väärtused.</translation>
+    </message>
+    <message>
+        <source>%1 takes the crib&apos;s values again.</source>
+        <translation>%1 võtab taas magasini väärtused.</translation>
+    </message>
+    <message>
+        <source>%1 takes the crib&apos;s %2 again.</source>
+        <translation>%1 võtab taas magasini väärtuse: %2.</translation>
     </message>
     <message>
         <source>Library Tool</source>
@@ -61911,6 +68878,15 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
     <message>
         <source>The design&apos;s tools are as the crib has them.</source>
         <translation>Mudeli tööriistad on samad mis magasinis.</translation>
+    </message>
+    <message>
+        <source>This design has no other machine</source>
+        <translation>Sellel mudelil pole teist masinat</translation>
+    </message>
+    <message>
+        <source>Add to %1 in This Design</source>
+        <extracomment>A menu entry; %1 is a machine: Add to Router 2 in This Design</extracomment>
+        <translation>Lisa selle mudeli masinasse %1</translation>
     </message>
 </context>
 <context>
@@ -62575,40 +69551,12 @@ Võta tagasi võtab muutmise ja eraldamise koos tagasi.</translation>
         <translation>Sulge</translation>
     </message>
     <message>
-        <source>Close (Enter, Esc)</source>
-        <translation>Sulge (Enter, Esc)</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
     <message>
         <source>Cancel</source>
         <translation>Loobu</translation>
-    </message>
-    <message>
-        <source>%1 (Enter; Shift-click: %1 and keep the panel for the next one)</source>
-        <translation>%1 (Enter; Shift-klõps: %1 ja jäta paneel järgmise jaoks avatuks)</translation>
-    </message>
-    <message>
-        <source>%1 (Enter)</source>
-        <translation>%1 (Enter)</translation>
-    </message>
-    <message>
-        <source>Close (Enter)</source>
-        <translation>Sulge (Enter)</translation>
-    </message>
-    <message>
-        <source>Create the feature (Enter)</source>
-        <translation>Loo funktsioon (Enter)</translation>
-    </message>
-    <message>
-        <source>Close; what was placed stays (Esc)</source>
-        <translation>Sulge; mis oli paigutatud jääb (Esc)</translation>
-    </message>
-    <message>
-        <source>Close without changes (Esc)</source>
-        <translation>Sulge ilma muudatusteta (Esc)</translation>
     </message>
     <message>
         <source>Click to pick %1</source>
@@ -62705,6 +69653,16 @@ Click: %2</translation>
         <translation>Valimine…</translation>
     </message>
     <message>
+        <source>Close; what was placed stays (%1)</source>
+        <extracomment>%1 a key&apos;s name, such as Esc.</extracomment>
+        <translation>Sulge; paigutatu jääb alles (%1)</translation>
+    </message>
+    <message>
+        <source>Close without changes (%1)</source>
+        <extracomment>%1 a key&apos;s name, such as Esc.</extracomment>
+        <translation>Sulge muudatusteta (%1)</translation>
+    </message>
+    <message>
         <source>Selecting… (%1)</source>
         <translation>Valimine… (%1)</translation>
     </message>
@@ -62715,6 +69673,31 @@ Click: %2</translation>
     <message>
         <source>Shows or hides %1</source>
         <translation>Näitab või peidab %1</translation>
+    </message>
+    <message>
+        <source>%1 (%2; %3-click: %1 and keep the panel for the next one)</source>
+        <extracomment>%1 a button&apos;s label, %2 a key&apos;s name, %3 a modifier&apos;s name: &quot;Place (Enter; Shift-click: Place and keep …)&quot;.</extracomment>
+        <translation>%1 (%2; %3-klõps: %1 ja jäta paneel järgmise jaoks avatuks)</translation>
+    </message>
+    <message>
+        <source>Close (%1)</source>
+        <extracomment>%1 a key&apos;s name, such as Enter.</extracomment>
+        <translation>Sulge (%1)</translation>
+    </message>
+    <message>
+        <source>Create the feature (%1; %2-click: create it and start another)</source>
+        <extracomment>%1 a key&apos;s name, such as Enter, %2 a modifier&apos;s name, such as Shift.</extracomment>
+        <translation>Loo element (%1; %2+klõps: loo see ja alusta järgmist)</translation>
+    </message>
+    <message>
+        <source>Create the feature (%1)</source>
+        <extracomment>%1 a key&apos;s name, such as Enter.</extracomment>
+        <translation>Loo element (%1)</translation>
+    </message>
+    <message>
+        <source>Close (%1, %2)</source>
+        <extracomment>%1 and %2 keys&apos; names, such as Enter and Esc.</extracomment>
+        <translation>Sulge (%1, %2)</translation>
     </message>
     <message>
         <source>Make Default</source>
@@ -62734,6 +69717,14 @@ Click: %2</translation>
 </context>
 <context>
     <name>mitcad::CommandRegistry</name>
+    <message>
+        <source>%1 (Drafting)</source>
+        <translation>%1 (Joonestamine)</translation>
+    </message>
+    <message>
+        <source>%1 (Drawing)</source>
+        <translation>%1 (Joonis)</translation>
+    </message>
     <message>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
@@ -62940,6 +69931,15 @@ Click: %2</translation>
         <translation>%1: kontrollige väärtust.</translation>
     </message>
     <message>
+        <source>%1 %2, %3: check the value.</source>
+        <translation>%1 %2, %3: kontrolli väärtust.</translation>
+    </message>
+    <message>
+        <source>%1, %2: check the value.</source>
+        <comment>a row&apos;s name and its field</comment>
+        <translation>%1, %2: kontrolli väärtust.</translation>
+    </message>
+    <message>
         <source>Computing inspection…</source>
         <translation>Arvutustehnika inspektsioon…</translation>
     </message>
@@ -62971,6 +69971,14 @@ Click: %2</translation>
         <source>Auto (%1)</source>
         <translation>Auto (%1)</translation>
     </message>
+    <message>
+        <source>The motion stopped before this position: the design&apos;s contact sets hold it there.</source>
+        <translation>Liikumine peatus enne seda asendit: mudeli kontaktide komplektid hoiavad seda seal.</translation>
+    </message>
+    <message>
+        <source>%1 is computing: try again when it is done.</source>
+        <translation>%1 on arvutamisel: proovi uuesti, kui see on valmis.</translation>
+    </message>
     <message numerus="yes">
         <source>%n profile(s) deleted from %1 left out.</source>
         <translation>
@@ -62991,8 +69999,9 @@ Click: %2</translation>
         <translation>Käsu tagasivõtmise olekut ei saa taastada.</translation>
     </message>
     <message>
-        <source>%1: type a value; Enter confirms, Esc closes</source>
-        <translation>%1: tippige väärtus; Enter kinnitab, Esc sulgeb</translation>
+        <source>%1: type a value; Enter confirms, %2 closes</source>
+        <extracomment>%1 a field&apos;s label, %2 a key&apos;s name: &quot;Distance: type a value; Enter confirms, Esc closes&quot;.</extracomment>
+        <translation>%1: sisesta väärtus; Enter kinnitab, %2 sulgeb</translation>
     </message>
     <message>
         <source>Edit Parameters</source>
@@ -63959,8 +70968,8 @@ Kas logida nüüd sisse?</translation>
 <context>
     <name>mitcad::ConditionDialog</name>
     <message>
-        <source>Color = &apos;Black&apos;</source>
-        <translation>Värv = &apos;must&apos;</translation>
+        <source>Color == &apos;Black&apos;</source>
+        <translation>Color == &apos;Black&apos;</translation>
     </message>
     <message>
         <source>Formula Editor…</source>
@@ -64272,8 +71281,8 @@ Kas logida nüüd sisse?</translation>
         <translation>Praeguse lahtri parameetriveeru tabelist väljavõtmine; parameeter jääb alles</translation>
     </message>
     <message>
-        <source>The design has no tables (Edit Parameters, Tables)</source>
-        <translation>Mudelis pole tabeleid (Redigeeri parameetreid, Tabelid)</translation>
+        <source>The design has no tables: add one in Edit Parameters, Tables</source>
+        <translation>Mudelis pole tabeleid: lisa tabel aknas Muuda parameetreid, Tabelid</translation>
     </message>
     <message>
         <source>the rows&apos; values (%1)</source>
@@ -64813,8 +71822,20 @@ Kas logida nüüd sisse?</translation>
         <translation>Näita sõltuvusi</translation>
     </message>
     <message>
+        <source>no object is chosen</source>
+        <translation>ühtegi objekti pole valitud</translation>
+    </message>
+    <message>
+        <source>the design no longer has the chosen feature</source>
+        <translation>mudelis pole enam valitud toimingut</translation>
+    </message>
+    <message>
         <source>Show what the chosen object is made from and what is made from it</source>
         <translation>Näita, millest valitud objekt on tehtud ja mida sellest on tehtud</translation>
+    </message>
+    <message>
+        <source>Fit</source>
+        <translation>Mahuta vaatesse</translation>
     </message>
     <message>
         <source>Find in Browser</source>
@@ -64912,12 +71933,76 @@ Kas logida nüüd sisse?</translation>
         <translation>Kas need endiselt õnnestuvad, selgub alles pärast muudatuse tegemist.</translation>
     </message>
     <message>
+        <source>Fit the view to the chosen object</source>
+        <translation>Mahutab valitud objekti vaatesse</translation>
+    </message>
+    <message>
+        <source>Fit the view to the chosen object (%1)</source>
+        <translation>Mahutab valitud objekti vaatesse (%1)</translation>
+    </message>
+    <message>
+        <source>a drawing covers the 3D view</source>
+        <translation>joonis katab 3D-vaate</translation>
+    </message>
+    <message>
+        <source>the chosen object has nothing in the view</source>
+        <translation>valitud objektil pole vaates midagi</translation>
+    </message>
+    <message>
+        <source>the chosen object is not a feature or a component</source>
+        <translation>valitud objekt pole toiming ega komponent</translation>
+    </message>
+    <message>
+        <source>the chosen object is not a feature</source>
+        <translation>valitud objekt pole toiming</translation>
+    </message>
+    <message>
+        <source>Close this window and edit the chosen setup</source>
+        <translation>Sulge see aken ja muuda valitud seadistust</translation>
+    </message>
+    <message>
+        <source>Close this window and edit the chosen operation</source>
+        <translation>Sulge see aken ja muuda valitud operatsiooni</translation>
+    </message>
+    <message>
         <source>%1 has nothing in the Browser.</source>
         <translation>Objektil %1 pole mudelipuus kirjet.</translation>
     </message>
     <message>
         <source>%1 has nothing in the Timeline.</source>
         <translation>Objektil %1 pole ajajoonel kirjet.</translation>
+    </message>
+    <message>
+        <source>%1 has nothing in the view.</source>
+        <translation>Objektil %1 pole vaates midagi näidata.</translation>
+    </message>
+    <message>
+        <source>Stock</source>
+        <translation>Toorik</translation>
+    </message>
+    <message>
+        <source>Fixture</source>
+        <translation>Kinnitusseade</translation>
+    </message>
+    <message>
+        <source>Work zero</source>
+        <translation>Töönullpunkt</translation>
+    </message>
+    <message>
+        <source>Setup</source>
+        <translation>Seadistus</translation>
+    </message>
+    <message>
+        <source>Operation</source>
+        <translation>Operatsioon</translation>
+    </message>
+    <message>
+        <source>Nest</source>
+        <translation>Paigutus</translation>
+    </message>
+    <message>
+        <source>Toolpath pattern</source>
+        <translation>Tööriistaradade muster</translation>
     </message>
 </context>
 <context>
@@ -65657,6 +72742,10 @@ Kas logida nüüd sisse?</translation>
         <translation>Kirjutatud</translation>
     </message>
     <message>
+        <source>Written. %1</source>
+        <translation>Kirjutatud. %1</translation>
+    </message>
+    <message>
         <source>Failed: %1</source>
         <translation>Ebaõnnestunud: %1</translation>
     </message>
@@ -65737,6 +72826,62 @@ Kas logida nüüd sisse?</translation>
             <numerusform>%n faili kirjutamine nurjus. Uuesti kirjutamiseks vali Proovi nurjunuid uuesti.</numerusform>
             <numerusform>%n faili kirjutamine nurjus. Uuesti kirjutamiseks vali Proovi nurjunuid uuesti.</numerusform>
         </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::DropPlayerDock</name>
+    <message>
+        <source>Motion</source>
+        <translation>Liikumine</translation>
+    </message>
+    <message>
+        <source>To the start (%1)</source>
+        <extracomment>%1 a key&apos;s name, such as Home.</extracomment>
+        <translation>Algusesse (%1)</translation>
+    </message>
+    <message>
+        <source>To the start</source>
+        <translation>Tagasi algusesse</translation>
+    </message>
+    <message>
+        <source>Plays the motion slowed down, or pauses it (%1)</source>
+        <extracomment>%1 a key&apos;s name, such as Space.</extracomment>
+        <translation>Esitab liikumist aeglustatult või peatab selle ajutiselt (%1)</translation>
+    </message>
+    <message>
+        <source>To the end (%1)</source>
+        <extracomment>%1 a key&apos;s name, such as End.</extracomment>
+        <translation>Lõppu (%1)</translation>
+    </message>
+    <message>
+        <source>The moment shown; %1 and %2 go to the one before and after</source>
+        <extracomment>%1 and %2 keys&apos; names: &quot;Left&quot; and &quot;Right&quot;.</extracomment>
+        <translation>Näidatav hetk; %1 ja %2 liiguvad eelmisele ja järgmisele</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Esita</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Paus</translation>
+    </message>
+    <message>
+        <source>To the end</source>
+        <translation>Lõpuni</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Aeg</translation>
+    </message>
+    <message>
+        <source>The time since the start of the impact</source>
+        <translation>Aeg põrke algusest</translation>
+    </message>
+    <message>
+        <source>Motion of %1</source>
+        <extracomment>%1 a study&apos;s name: &quot;Motion of DropTest1&quot;.</extracomment>
+        <translation>Liikumine: %1</translation>
     </message>
 </context>
 <context>
@@ -65936,6 +73081,10 @@ Kas logida nüüd sisse?</translation>
         <translation>Liigutab iga komponendi koostu keskpunktist väljapoole, vaate sammude asemel või nende järel</translation>
     </message>
     <message>
+        <source>Create &amp;Instructions…</source>
+        <translation>Loo &amp;juhend…</translation>
+    </message>
+    <message>
         <source>&amp;Factor</source>
         <translation>&amp;Tegur</translation>
     </message>
@@ -65976,8 +73125,119 @@ Kas logida nüüd sisse?</translation>
         <translation>Rajajooned puuduvad</translation>
     </message>
     <message>
+        <source>Makes a drawing of assembly instructions: a parts page and a page for each step</source>
+        <translation>Loob koostejuhendi joonise: osade lehekülje ja lehekülje iga sammu jaoks</translation>
+    </message>
+    <message>
+        <source>Add a step or use Auto Explode first: each step is a page of the instructions</source>
+        <translation>Lisa esmalt samm või kasuta automaatset lahutamist: iga samm on juhendi lehekülg</translation>
+    </message>
+    <message>
         <source>&amp;Pause</source>
         <translation>&amp;Paus</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::ExportOnSaveDialog</name>
+    <message>
+        <source>Low refinement</source>
+        <translation>Madal peensus</translation>
+    </message>
+    <message>
+        <source>High refinement</source>
+        <translation>Kõrge peensus</translation>
+    </message>
+    <message>
+        <source>Medium refinement</source>
+        <translation>Keskmine peensus</translation>
+    </message>
+    <message>
+        <source>text</source>
+        <translation>tekst</translation>
+    </message>
+    <message>
+        <source>binary</source>
+        <translation>binaarne</translation>
+    </message>
+    <message>
+        <source>all plates</source>
+        <translation>kõik plaadid</translation>
+    </message>
+    <message>
+        <source>one plate</source>
+        <translation>üks plaat</translation>
+    </message>
+    <message>
+        <source>on the print bed</source>
+        <translation>trükialusel</translation>
+    </message>
+    <message>
+        <source>in a coordinate system</source>
+        <translation>koordinaadisüsteemis</translation>
+    </message>
+    <message>
+        <source>in component coordinates</source>
+        <translation>komponendi koordinaatides</translation>
+    </message>
+    <message>
+        <source>Export on Save</source>
+        <translation>Eksport salvestamisel</translation>
+    </message>
+    <message>
+        <source>Each save of the design also writes the visible bodies as:</source>
+        <translation>Mudeli igal salvestamisel kirjutatakse ka nähtavad kehad järgmiselt:</translation>
+    </message>
+    <message>
+        <source>Writes a %1 file named after the design on each save</source>
+        <translation>Kirjutab igal salvestamisel mudeli nimega %1-faili</translation>
+    </message>
+    <message>
+        <source>Options…</source>
+        <translation>Valikud…</translation>
+    </message>
+    <message>
+        <source>%1 options</source>
+        <translation>Valikud: %1</translation>
+    </message>
+    <message>
+        <source>The options File › Export has for a %1 file</source>
+        <translation>Valikud, mis on käsul Fail › Ekspordi %1-faili jaoks</translation>
+    </message>
+    <message>
+        <source>Folder:</source>
+        <translation>Kaust:</translation>
+    </message>
+    <message>
+        <source>&amp;Folder…</source>
+        <translation>&amp;Kaust…</translation>
+    </message>
+    <message>
+        <source>Chooses the folder the files go to</source>
+        <translation>Valib kausta, kuhu failid lähevad</translation>
+    </message>
+    <message>
+        <source>&amp;Beside the Design</source>
+        <translation>&amp;Mudeli kõrvale</translation>
+    </message>
+    <message>
+        <source>Writes the files into the design&apos;s own folder</source>
+        <translation>Kirjutab failid mudeli enda kausta</translation>
+    </message>
+    <message>
+        <source>Choose a folder: the design is in MitCad Cloud and has none of its own to show.</source>
+        <translation>Vali kaust: mudel on MitCad Cloudis ja sellel pole oma kausta, mida näidata.</translation>
+    </message>
+    <message>
+        <source>Choose a folder: the one this design uses is kept on each computer.</source>
+        <translation>Vali kaust: selle mudeli kasutatav kaust salvestatakse igas arvutis eraldi.</translation>
+    </message>
+    <message>
+        <source>This folder is kept on this computer only, not in the design.</source>
+        <translation>See kaust salvestatakse ainult selles arvutis, mitte mudelis.</translation>
+    </message>
+    <message>
+        <source>Files with the design&apos;s name, written in the background after each save.</source>
+        <translation>Mudeli nimega failid, mis kirjutatakse taustal pärast iga salvestamist.</translation>
     </message>
 </context>
 <context>
@@ -66124,6 +73384,33 @@ Kas logida nüüd sisse?</translation>
     <message>
         <source>Opens the Parameters window, whose ★ column publishes parameters</source>
         <translation>Avab akna Parameetrid, mille ★ veerg avaldab parameetreid</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::FeatureNameField</name>
+    <message>
+        <source>Default names</source>
+        <translation>Vaikenimed</translation>
+    </message>
+    <message>
+        <source>No single feature to name: each new one gets its default name</source>
+        <translation>Pole üht kindlat toimingut, millele nimi anda: iga uus saab oma vaikenime</translation>
+    </message>
+    <message>
+        <source>The sketch&apos;s name in the Browser and on the timeline. Empty: its default name</source>
+        <translation>Eskiisi nimi mudelipuus ja ajajoonel. Tühi: selle vaikenimi</translation>
+    </message>
+    <message>
+        <source>The feature&apos;s name in the Browser and on the timeline. Empty: its default name</source>
+        <translation>Toimingu nimi mudelipuus ja ajajoonel. Tühi: selle vaikenimi</translation>
+    </message>
+    <message>
+        <source>The sketch&apos;s name in the Browser and on the timeline. Empty: %1</source>
+        <translation>Eskiisi nimi mudelipuus ja ajajoonel. Tühi: %1</translation>
+    </message>
+    <message>
+        <source>The feature&apos;s name in the Browser and on the timeline. Empty: %1</source>
+        <translation>Toimingu nimi mudelipuus ja ajajoonel. Tühi: %1</translation>
     </message>
 </context>
 <context>
@@ -66379,11 +73666,26 @@ Kas logida nüüd sisse?</translation>
     </message>
     <message>
         <source>Play</source>
+        <extracomment>%1 a key&apos;s name, such as Space.</extracomment>
         <translation>Käivita</translation>
     </message>
     <message>
-        <source>Flies on, or pauses the flight (Space)</source>
-        <translation>Jätkab lendu või peatab selle (tühikuklahv)</translation>
+        <source>Flies on, or pauses the flight (%1)</source>
+        <translation>Jätkab lendu või peatab selle ajutiselt (%1)</translation>
+    </message>
+    <message>
+        <source>Ends the flight (%1)</source>
+        <translation>Lõpetab lennu (%1)</translation>
+    </message>
+    <message>
+        <source>%1: play or pause</source>
+        <extracomment>%1 a key&apos;s name, such as Space.</extracomment>
+        <translation>%1: esita või peata</translation>
+    </message>
+    <message>
+        <source>%1: close</source>
+        <extracomment>%1 a key&apos;s name, such as Esc.</extracomment>
+        <translation>%1: sulge</translation>
     </message>
     <message>
         <source>Reset</source>
@@ -66443,11 +73745,8 @@ Kas logida nüüd sisse?</translation>
     </message>
     <message>
         <source>Close</source>
+        <extracomment>%1 a key&apos;s name, such as Esc.</extracomment>
         <translation>Sulge</translation>
-    </message>
-    <message>
-        <source>Ends the flight (Esc)</source>
-        <translation>Lõpetab lennu (Esc)</translation>
     </message>
     <message>
         <source>Test Flight: %1</source>
@@ -66498,12 +73797,28 @@ Kas logida nüüd sisse?</translation>
         <translation>W ja S: gaas</translation>
     </message>
     <message>
-        <source>Space: play or pause</source>
-        <translation>Tühikuklahv: käivita või peata</translation>
+        <source>Right stick: nose and roll</source>
+        <translation>Parem hoob: nina ja kalle</translation>
     </message>
     <message>
-        <source>Esc: close</source>
-        <translation>Esc: sulge</translation>
+        <source>Left stick: rudder</source>
+        <translation>Vasak hoob: pöördetüür</translation>
+    </message>
+    <message>
+        <source>Left stick: rudder and throttle</source>
+        <translation>Vasak hoob: pöördetüür ja gaas</translation>
+    </message>
+    <message>
+        <source>Start: play or pause</source>
+        <translation>Start: käivita või peata</translation>
+    </message>
+    <message>
+        <source>Gamepad: %1</source>
+        <translation>Mängupult: %1</translation>
+    </message>
+    <message>
+        <source>Unnamed</source>
+        <translation>Nimetu</translation>
     </message>
 </context>
 <context>
@@ -66535,6 +73850,89 @@ Kas logida nüüd sisse?</translation>
     <message>
         <source>Local Folders</source>
         <translation>Kohalik kataloog</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::FoldingDock</name>
+    <message>
+        <source>Folding</source>
+        <translation>Voltimine</translation>
+    </message>
+    <message>
+        <source>Flat Pattern</source>
+        <translation>Laotus</translation>
+    </message>
+    <message>
+        <source>Previous Fold</source>
+        <translation>Eelmine volt</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Esita</translation>
+    </message>
+    <message>
+        <source>Next Fold</source>
+        <translation>Järgmine volt</translation>
+    </message>
+    <message>
+        <source>Finished Part</source>
+        <translation>Valmis detail</translation>
+    </message>
+    <message>
+        <source>To the flat pattern (%1)</source>
+        <translation>Laotuse juurde (%1)</translation>
+    </message>
+    <message>
+        <source>To the fold&apos;s start, or the one before (%1)</source>
+        <translation>Voldi algusesse või eelmise voldi juurde (%1)</translation>
+    </message>
+    <message>
+        <source>Folds the sheet, or pauses it (%1)</source>
+        <translation>Voldib lehte või peatab voltimise (%1)</translation>
+    </message>
+    <message>
+        <source>To the fold&apos;s end (%1)</source>
+        <translation>Voldi lõppu (%1)</translation>
+    </message>
+    <message>
+        <source>To the finished part (%1)</source>
+        <translation>Valmis detaili juurde (%1)</translation>
+    </message>
+    <message>
+        <source>How far the sheet is folded: from the flat pattern to the finished part</source>
+        <translation>Kui kaugele on leht volditud: laotusest valmis detailini</translation>
+    </message>
+    <message>
+        <source>0&#xa0;% is the flat pattern, 100&#xa0;% the finished part</source>
+        <translation>0&#xa0;% on laotus, 100&#xa0;% valmis detail</translation>
+    </message>
+    <message>
+        <source>Fold all at once</source>
+        <translation>Voldi kõik korraga</translation>
+    </message>
+    <message>
+        <source>Turns every fold together instead of one after the other in the Bend Order</source>
+        <translation>Pöörab kõiki volte koos, mitte ükshaaval järjekorras Painutusjärjekord</translation>
+    </message>
+    <message>
+        <source>The fold under way by its number in the Bend Order, and its angle now</source>
+        <translation>Pooleliolev volt oma numbriga järjekorras Painutusjärjekord ja selle praegune nurk</translation>
+    </message>
+    <message>
+        <source>Find Collision</source>
+        <translation>Leia kokkupõrge</translation>
+    </message>
+    <message>
+        <source>Looks for the first stage where the sheet runs into itself; tools and dies are not looked at</source>
+        <translation>Otsib esimest etappi, kus leht iseendaga kokku põrkub; tööriistu ja matriitse ei vaadelda</translation>
+    </message>
+    <message>
+        <source>Folding: %1</source>
+        <translation>Voltimine: %1</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Paus</translation>
     </message>
 </context>
 <context>
@@ -66940,8 +74338,8 @@ Kas logida nüüd sisse?</translation>
         <translation>Sees</translation>
     </message>
     <message>
-        <source>The group&apos;s name; nested groups with / (Cabinet/Doors)</source>
-        <translation>Rühma nimi; pesastatud rühmad koos /-ga (kapp/uksed)</translation>
+        <source>The group&apos;s name; a / nests groups, as in Cabinet/Doors</source>
+        <translation>Rühma nimi; / pesastab rühmad, nt Kapp/Uksed</translation>
     </message>
     <message>
         <source>Name</source>
@@ -67157,6 +74555,17 @@ Kas logida nüüd sisse?</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::LengthField</name>
+    <message>
+        <source>%1: enter a length.</source>
+        <translation>%1: sisesta pikkus.</translation>
+    </message>
+    <message>
+        <source>%1: enter a length from %2 to %3.</source>
+        <translation>%1: sisesta pikkus vahemikus %2 kuni %3.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::LibrariesDialog</name>
     <message>
         <source>Library Sources</source>
@@ -67219,8 +74628,8 @@ Kas logida nüüd sisse?</translation>
         <translation>Kasuta pai&amp;galdatud git programmi</translation>
     </message>
     <message>
-        <source>Fetch every library with git (SSH addresses, sign-ins)</source>
-        <translation>Too iga teek git (SSH aadressid, logins)</translation>
+        <source>Fetch every library with git, for SSH addresses and sign-ins</source>
+        <translation>Hangi iga teek giti abil, SSH-aadresside ja sisselogimiste jaoks</translation>
     </message>
     <message>
         <source>A library&apos;s git URL (https:// or ssh://):</source>
@@ -67272,7 +74681,11 @@ Kas logida nüüd sisse?</translation>
     </message>
     <message>
         <source>Search: name, standard, size, tag (e.g. 4762, washer, M5)</source>
-        <translation>Otsing: nimi, standard, suurus, silt (nt 4762, seib, M5)</translation>
+        <translation>Otsing: nimi, standard, suurus, silt (nt 4762, M5)</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Reading the component…&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Komponendi lugemine…&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Accepted licenses</source>
@@ -67309,10 +74722,6 @@ Kas logida nüüd sisse?</translation>
     <message>
         <source>Show Pro and &amp;Enterprise libraries</source>
         <translation>Kuva Pro ja &amp;Enterprise’i teegid</translation>
-    </message>
-    <message>
-        <source>Also list MitCad&apos;s libraries that need a subscription</source>
-        <translation>Loetle ka MitCadi teegid, mis vajavad tellimust</translation>
     </message>
     <message>
         <source>The component keeps this version; it changes only with Components in This Design › Update</source>
@@ -67391,8 +74800,13 @@ Kas logida nüüd sisse?</translation>
         <translation>Laadi MitCad Cloudist alla teek %1 %2</translation>
     </message>
     <message>
-        <source>Community · Verified</source>
-        <translation>Kogukond · Kontrollitud</translation>
+        <source>&lt;p&gt;Looking for a component with this part number…&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Otsin selle detaili numbriga komponenti…&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;No favorites here. Star a component (the star on its tile, or %1) to list it in &lt;b&gt;Favorites&lt;/b&gt;.&lt;/p&gt;</source>
+        <extracomment>%1 a shortcut: &quot;(the star on its tile, or Ctrl+D)&quot;.</extracomment>
+        <translation>&lt;p&gt;Siin pole lemmikuid. Märgi komponent tärniga (tärn selle paanil või %1), et see ilmuks loendisse &lt;b&gt;Lemmikud&lt;/b&gt;.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>&lt;p&gt;Reading the components from MitCad Cloud…&lt;/p&gt;</source>
@@ -67413,6 +74827,10 @@ Kas logida nüüd sisse?</translation>
     <message>
         <source>&lt;p&gt;Nothing found. Fetch newer versions with &lt;b&gt;Update&lt;/b&gt; or add sources in &lt;b&gt;Library Sources…&lt;/b&gt;; items without an accepted license are hidden unless asked for.&lt;/p&gt;</source>
         <translation>&lt;p&gt;Midagi ei leitud. Hangi uuemad versioonid nupuga &lt;b&gt;Uuenda&lt;/b&gt; või lisa allikaid jaotises &lt;b&gt;Teegiallikad…&lt;/b&gt;. Nõustumata litsentsiga üksused on vaikimisi peidetud.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;This component could not be read from its library. Press &lt;b&gt;Update&lt;/b&gt; to download the library again.&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Seda komponenti ei saanud selle teegist lugeda. Teegi uuesti allalaadimiseks vajuta &lt;b&gt;Uuenda&lt;/b&gt;.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Verified</source>
@@ -67514,6 +74932,10 @@ Kas logida nüüd sisse?</translation>
         <translation>Lisa teegist</translation>
     </message>
     <message>
+        <source>List MitCad&apos;s libraries that need a subscription, also those on this computer</source>
+        <translation>Loetleb MitCadi tellimust nõudvad teegid, ka selles arvutis olevad</translation>
+    </message>
+    <message>
         <source>The component libraries to use; fetch them</source>
         <translation>Kasutatavad komponenditeegid; too need</translation>
     </message>
@@ -67524,10 +74946,6 @@ Kas logida nüüd sisse?</translation>
     <message>
         <source>Download the newer versions of the enabled library sources</source>
         <translation>Laadi alla lubatud teegiallikate uuemad versioonid</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;No favorites here. Star a component (the star on its tile, or Ctrl+D) to list it in &lt;b&gt;Favorites&lt;/b&gt;.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Siin pole lemmikuid. Märgi komponent tärniga (tärn selle paanil või Ctrl+D), et see ilmuks loendisse &lt;b&gt;Lemmikud&lt;/b&gt;.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %1, version %2 in the MitCad Cloud Community library&lt;br&gt;&lt;b&gt;Group:&lt;/b&gt; %3&lt;/p&gt;</source>
@@ -67600,6 +75018,10 @@ Kas logida nüüd sisse?</translation>
     <message>
         <source>%1 %2</source>
         <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>%1 %2 does not have %3.</source>
+        <translation>Teegis %1 %2 ei ole komponenti %3.</translation>
     </message>
     <message>
         <source>Update</source>
@@ -67932,10 +75354,6 @@ Kas logida nüüd sisse?</translation>
         <translation>Toote lehed</translation>
     </message>
     <message>
-        <source>%1 (double-click or Return opens it)</source>
-        <translation>%1 (topeltklõps või sisestusklahv avab selle)</translation>
-    </message>
-    <message>
         <source>&amp;Copy as CSV</source>
         <translation>Kopeeri &amp;CSV-na</translation>
     </message>
@@ -67964,6 +75382,10 @@ Kas logida nüüd sisse?</translation>
         <translation>selle versiooni ei ole selles arvutis (komponent säilitab oma salvestatud kehad)</translation>
     </message>
     <message>
+        <source>%1 The component keeps its saved bodies.</source>
+        <translation>%1 Komponent säilitab oma salvestatud kehad.</translation>
+    </message>
+    <message>
         <source>a newer version in the Community library: %1</source>
         <translation>uuem versioon kogukonna teegis: %1</translation>
     </message>
@@ -67978,6 +75400,10 @@ Kas logida nüüd sisse?</translation>
     <message>
         <source>a newer version is fetched</source>
         <translation>Uuem versioon on toodud</translation>
+    </message>
+    <message>
+        <source>%1 (double-click or Enter opens it)</source>
+        <translation>%1 (topeltklõps või Enter avab selle)</translation>
     </message>
     <message>
         <source>%1 (recorded)</source>
@@ -68874,6 +76300,113 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     </message>
 </context>
 <context>
+    <name>mitcad::MachiningBox</name>
+    <message>
+        <source>Carbide mill speed</source>
+        <translation>Kõvasulamfreesi kiirus</translation>
+    </message>
+    <message>
+        <source>A carbide end mill&apos;s cutting speed</source>
+        <translation>Kõvasulam-otsafreesi lõikekiirus</translation>
+    </message>
+    <message>
+        <source>Carbide mill chip load</source>
+        <translation>Kõvasulamfreesi ettenihe hamba kohta</translation>
+    </message>
+    <message>
+        <source>The feed per tooth of a 10 mm carbide end mill; other sizes are scaled from it</source>
+        <translation>10 mm kõvasulam-otsafreesi ettenihe hamba kohta; teised suurused skaleeritakse sellest</translation>
+    </message>
+    <message>
+        <source>HSS mill speed</source>
+        <translation>HSS-freesi kiirus</translation>
+    </message>
+    <message>
+        <source>An HSS end mill&apos;s cutting speed</source>
+        <translation>HSS-otsafreesi lõikekiirus</translation>
+    </message>
+    <message>
+        <source>HSS mill chip load</source>
+        <translation>HSS-freesi ettenihe hamba kohta</translation>
+    </message>
+    <message>
+        <source>The feed per tooth of a 10 mm HSS end mill; other sizes are scaled from it</source>
+        <translation>10 mm HSS-otsafreesi ettenihe hamba kohta; teised suurused skaleeritakse sellest</translation>
+    </message>
+    <message>
+        <source>Carbide drill speed</source>
+        <translation>Kõvasulampuuri kiirus</translation>
+    </message>
+    <message>
+        <source>A carbide drill&apos;s cutting speed</source>
+        <translation>Kõvasulampuuri lõikekiirus</translation>
+    </message>
+    <message>
+        <source>Carbide drill feed</source>
+        <translation>Kõvasulampuuri ettenihe</translation>
+    </message>
+    <message>
+        <source>The feed per revolution of a 10 mm carbide drill; other sizes are scaled from it</source>
+        <translation>10 mm kõvasulampuuri ettenihe pöörde kohta; teised suurused skaleeritakse sellest</translation>
+    </message>
+    <message>
+        <source>HSS drill speed</source>
+        <translation>HSS-puuri kiirus</translation>
+    </message>
+    <message>
+        <source>An HSS drill&apos;s cutting speed</source>
+        <translation>HSS-puuri lõikekiirus</translation>
+    </message>
+    <message>
+        <source>HSS drill feed</source>
+        <translation>HSS-puuri ettenihe</translation>
+    </message>
+    <message>
+        <source>The feed per revolution of a 10 mm HSS drill; other sizes are scaled from it</source>
+        <translation>10 mm HSS-puuri ettenihe pöörde kohta; teised suurused skaleeritakse sellest</translation>
+    </message>
+    <message>
+        <source>Tap speed</source>
+        <translation>Keermepuuri kiirus</translation>
+    </message>
+    <message>
+        <source>An HSS tap&apos;s cutting speed; its feed is its pitch</source>
+        <translation>HSS-keermepuuri lõikekiirus; selle ettenihe võrdub keermesammuga</translation>
+    </message>
+    <message>
+        <source>Machining</source>
+        <translation>Töötlemine</translation>
+    </message>
+    <message>
+        <source>Not Set</source>
+        <translation>Määramata</translation>
+    </message>
+    <message>
+        <source>Cuts Like</source>
+        <translation>Töödeldakse nagu</translation>
+    </message>
+    <message>
+        <source>Whose speeds and feeds it takes in CAM; Not Set: it has no cutting values</source>
+        <translation>Kelle kiirusi ja ettenihkeid see CAM-is kasutab; Määramata: lõikeväärtused puuduvad</translation>
+    </message>
+    <message>
+        <source>Not given</source>
+        <translation>Pole antud</translation>
+    </message>
+    <message>
+        <source>%1 from your shop</source>
+        <translation>%1 sinu töökojast</translation>
+    </message>
+    <message>
+        <source>%1 from MitCad</source>
+        <translation>%1 MitCadist</translation>
+    </message>
+    <message>
+        <source>%1: use a number above zero, or leave it empty for the one shown.</source>
+        <translation>%1: kasuta nullist suuremat arvu või jäta tühjaks, et kasutada näidatut.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::MainWindow</name>
     <message>
         <source>That feature is no longer in the design.</source>
@@ -69370,6 +76903,7 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     </message>
     <message>
         <source>%1: %2</source>
+        <extracomment>%1 a body&apos;s name, %2 its settings, separated by commas.</extracomment>
         <translation>%1: %2</translation>
     </message>
     <message>
@@ -69559,6 +77093,10 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Vali ahel</translation>
     </message>
     <message>
+        <source>Select Path to Here</source>
+        <translation>Vali rada siiani</translation>
+    </message>
+    <message>
         <source>Fill Hole</source>
         <translation>Täida ava</translation>
     </message>
@@ -69701,10 +77239,6 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     <message>
         <source>3D sketch finished; create another sketch, or edit it again from the timeline.</source>
         <translation>3D-eskiis on lõpetatud. Loo uus eskiis või muuda olemasolevat ajajoonel.</translation>
-    </message>
-    <message>
-        <source>Extrude (E) a profile, or create another sketch.</source>
-        <translation>Tõmmake välja (E) profiil või looge uus eskiis.</translation>
     </message>
     <message>
         <source>Finish Sketch (or %1 to undo) to leave the sketch.</source>
@@ -70020,8 +77554,8 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Cycle Bodies tõmbab keha omakorda läbipaistvaks</translation>
     </message>
     <message>
-        <source>Cycle Bodies draws every other shown body see-through and the body in turn opaque</source>
-        <translation>Cycle Bodies joonistab iga teise näidatud keha läbipaistvaks ja keha omakorda läbipaistmatuks</translation>
+        <source>Cycle Bodies draws every other shown body see-through, the body in turn opaque</source>
+        <translation>Vaheta keha joonistab kõik teised kuvatud kehad läbipaistvana ja järjekorras oleva keha läbipaistmatuna</translation>
     </message>
     <message>
         <source>No bodies are shown to cycle through.</source>
@@ -70111,6 +77645,18 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Pildid</translation>
     </message>
     <message>
+        <source>OK and Share with AI</source>
+        <translation>OK ja jaga AI-ga</translation>
+    </message>
+    <message>
+        <source>Lets the AI assistants on this computer read this comment and its images</source>
+        <translation>Lubab selle arvuti AI assistentidel lugeda seda kommentaari ja selle pilte</translation>
+    </message>
+    <message>
+        <source>An AI assistant just changed this panel. Look at the comment, then press the button again.</source>
+        <translation>AI assistent muutis just seda paneeli. Vaata kommentaar üle ja vajuta siis nuppu uuesti.</translation>
+    </message>
+    <message>
         <source>Write the comment: what should change in the design.</source>
         <translation>Kirjutage kommentaar: mis peaks muutuma mudeli.</translation>
     </message>
@@ -70141,6 +77687,10 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     <message>
         <source>Shows or hides the comments&apos; pins in the view</source>
         <translation>Kuvab või peidab kommentaaride nööpnõelad vaates</translation>
+    </message>
+    <message>
+        <source>The comment was added but not shared with AI assistants. It waits for your review.</source>
+        <translation>Kommentaar lisati, kuid seda ei jagatud AI assistentidega. See ootab sinu ülevaatust.</translation>
     </message>
     <message>
         <source>The picture cannot go on a comment: %1.</source>
@@ -70205,6 +77755,10 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     <message>
         <source>Edit Options opens once the open panel is closed.</source>
         <translation>Redigeerimissuvandid avatakse pärast avatud paani sulgemist.</translation>
+    </message>
+    <message>
+        <source>Piping opens once the open panel is closed.</source>
+        <translation>Torustik avaneb, kui avatud paneel suletakse.</translation>
     </message>
     <message>
         <source>New Construction Set</source>
@@ -70429,6 +77983,10 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     <message>
         <source>Board Options…</source>
         <translation>Laua valikud…</translation>
+    </message>
+    <message>
+        <source>Edit Piping…</source>
+        <translation>Muuda torustikku…</translation>
     </message>
     <message>
         <source>Edit Options…</source>
@@ -70657,6 +78215,10 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     <message>
         <source>Joins the two openings of the picked edges of the Form&apos;s cage</source>
         <translation>Ühendab vormi juhtpuuri valitud servade kaks ava</translation>
+    </message>
+    <message>
+        <source>This edit takes one edge of the cage: click it.</source>
+        <translation>See muudatus vajab puuri üht serva: klõpsa sellel.</translation>
     </message>
     <message>
         <source>The Form was added, but its surface could not be made: the timeline shows why.</source>
@@ -70919,10 +78481,6 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Peatatud kokkupuutel: %1</translation>
     </message>
     <message>
-        <source>Assembly Pose</source>
-        <translation>Koostu asend</translation>
-    </message>
-    <message>
         <source>%1 turned %2 from where they were</source>
         <translation>%1 pöördusid algasendist %2 võrra</translation>
     </message>
@@ -71176,6 +78734,24 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Kirjutab tasase tahu, keha kontuuri selle sihis või ümara tahu lamedaks laotatuna DXF-ina</translation>
     </message>
     <message>
+        <source>%1 nested on %2: %3.</source>
+        <translation>%1 paigutatud: %2: %3.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n Flat Pattern(s)</source>
+        <translation>
+            <numerusform>%n laotus</numerusform>
+            <numerusform>%n laotust</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cut sheet(s)</source>
+        <translation>
+            <numerusform>%n lõikeleht</numerusform>
+            <numerusform>%n lõikelehte</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Exported only the selected face of %1 to %2 (in %3).</source>
         <translation>Eksporditi ainult %1 valitud tahk faili %2 (%3 jooksul).</translation>
     </message>
@@ -71255,13 +78831,6 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <source>Nest Flat Patterns</source>
         <translation>Paiguta laotused</translation>
     </message>
-    <message numerus="yes">
-        <source>%n Flat Pattern(s) nested on %1.</source>
-        <translation>
-            <numerusform>%1 peale paigutati %n laotus.</numerusform>
-            <numerusform>%1 peale paigutati %n laotust.</numerusform>
-        </translation>
-    </message>
     <message>
         <source>Export Face as DXF</source>
         <translation>Ekspordi tahk DXF-ina</translation>
@@ -71317,6 +78886,10 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Kehade kontrollimine häirete suhtes</translation>
     </message>
     <message>
+        <source>Checking whether the components can be made</source>
+        <translation>Kontrollitakse, kas komponente saab valmistada</translation>
+    </message>
+    <message>
         <source>Checking the path of the body</source>
         <translation>Keha teekonna kontrollimine</translation>
     </message>
@@ -71325,7 +78898,7 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Liigeste kontaktide kontrollimine</translation>
     </message>
     <message>
-        <source>Analysing the design</source>
+        <source>Analyzing the design</source>
         <translation>Mudeli analüüsimine</translation>
     </message>
     <message>
@@ -72210,6 +79783,14 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Kustutab mudeli iga eskiisi pirni</translation>
     </message>
     <message>
+        <source>Show All, Including Nested</source>
+        <translation>Kuva kõik, ka pesastatud</translation>
+    </message>
+    <message>
+        <source>Shows every hidden body and component, also those inside components</source>
+        <translation>Kuvab kõik peidetud kehad ja komponendid, ka komponentide sees olevad</translation>
+    </message>
+    <message>
         <source>Hide/Show</source>
         <translation>Peida / Näita</translation>
     </message>
@@ -72220,6 +79801,14 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     <message>
         <source>Select a body, component, sketch or construction geometry to hide or show it</source>
         <translation>Valige korpus, komponent, joonis või konstruktsioonigeomeetria selle peitmiseks või kuvamiseks</translation>
+    </message>
+    <message>
+        <source>Makes the selected bodies and components transparent, or opaque again</source>
+        <translation>Teeb valitud kehad ja komponendid läbipaistvaks või uuesti läbipaistmatuks</translation>
+    </message>
+    <message>
+        <source>Select a body or component to make it transparent or opaque</source>
+        <translation>Vali keha või komponent, et muuta see läbipaistvaks või läbipaistmatuks</translation>
     </message>
     <message>
         <source>Isolate</source>
@@ -72898,20 +80487,12 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Nüristab faasifreesiga kehade teravad servad, nii rõhtsad kui kaldus</translation>
     </message>
     <message>
-        <source>The setup&apos;s machine has no chamfer mill, engraving cutter or ball end mill for a Deburr: add one with Machines and Tools….</source>
-        <translation>Seadistuse masinal ei ole Kraadieemalduse jaoks faasifreesi, graveerimislõikurit ega sfäärotsfreesi: lisa üks käsuga Masinad ja tööriistad….</translation>
-    </message>
-    <message>
         <source>The setup&apos;s machine has no thread mill for Thread Milling: add one with Machines and Tools….</source>
         <translation>Seadistuse masinal ei ole Keermefreesimise jaoks keermefreesi: lisa üks käsuga Masinad ja tööriistad….</translation>
     </message>
     <message>
         <source>The setup&apos;s machine has no end mill, engraving cutter or chamfer mill for a Trace: add one with Machines and Tools….</source>
         <translation>Seadistuse masinal ei ole Joonlõike jaoks otsafreesi, graveerimislõikurit ega faasifreesi: lisa üks käsuga Masinad ja tööriistad….</translation>
-    </message>
-    <message>
-        <source>A Deburr cuts with a chamfer mill, an engraving cutter or a ball end mill: choose one as the Tool.</source>
-        <translation>Kraadieemaldus lõikab faasifreesi, graveerimislõikuri või sfäärotsfreesiga: vali üks neist tööriistaks.</translation>
     </message>
     <message>
         <source>Thread Milling cuts with a thread mill: choose one as the Tool.</source>
@@ -73026,58 +80607,6 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>B nurk</translation>
     </message>
     <message>
-        <source>Mild steel 1040</source>
-        <translation>Kerge teras 1040</translation>
-    </message>
-    <message>
-        <source>Alloy steel 4140</source>
-        <translation>Legeeritud terasest 4140</translation>
-    </message>
-    <message>
-        <source>Stainless 304</source>
-        <translation>Roostevabast terasest 304</translation>
-    </message>
-    <message>
-        <source>Stainless 316</source>
-        <translation>Roostevabast terasest 316</translation>
-    </message>
-    <message>
-        <source>Aluminum 6061</source>
-        <translation>Alumiinium 6061</translation>
-    </message>
-    <message>
-        <source>Aluminum 7075</source>
-        <translation>Alumiinium 7075</translation>
-    </message>
-    <message>
-        <source>Brass C360</source>
-        <translation>Brass C360</translation>
-    </message>
-    <message>
-        <source>Copper C110</source>
-        <translation>Vask C110</translation>
-    </message>
-    <message>
-        <source>Plastic (POM, nylon, PE)</source>
-        <translation>Plastik (POM, nailon, PE)</translation>
-    </message>
-    <message>
-        <source>Softwood</source>
-        <translation>Pehme puit</translation>
-    </message>
-    <message>
-        <source>Hardwood</source>
-        <translation>Lehtpuit</translation>
-    </message>
-    <message>
-        <source>MDF</source>
-        <translation>MDF</translation>
-    </message>
-    <message>
-        <source>Plywood</source>
-        <translation>Vineer</translation>
-    </message>
-    <message>
         <source>Choose the operation&apos;s tool first.</source>
         <translation>Valige operatsiooni tööriist kõigepealt.</translation>
     </message>
@@ -73114,8 +80643,20 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Vabakõrgus on tagasitõmbamise kõrgusest allpool.</translation>
     </message>
     <message>
+        <source>The Clearance Height is not above the stock.</source>
+        <translation>Vabakõrgus ei ole toorikust kõrgemal.</translation>
+    </message>
+    <message>
+        <source>The Clearance Height is below the Top.</source>
+        <translation>Vabakõrgus on ülaosast allpool.</translation>
+    </message>
+    <message>
         <source>Use Clearance %1</source>
         <translation>Kasuta vabakõrgust %1</translation>
+    </message>
+    <message>
+        <source>Use Clearance Auto (%1)</source>
+        <translation>Kasuta automaatset vabakõrgust (%1)</translation>
     </message>
     <message>
         <source>The Feed Height is above the Retract Height.</source>
@@ -73800,32 +81341,60 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Salvesta hoidjana</translation>
     </message>
     <message>
-        <source>Your library has a holder named %1. Replace it?</source>
-        <translation>Teie teegis on hoidja nimega %1.</translation>
+        <source>From Body</source>
+        <translation>Kehalt</translation>
     </message>
     <message>
-        <source>Holder %1 saved in your CAM library.</source>
-        <translation>Hoidja %1 salvestati sinu CAM-teeki.</translation>
+        <source>Set Cutting Values…</source>
+        <translation>Määra lõikeväärtused…</translation>
+    </message>
+    <message>
+        <source>Surfaces to Cut</source>
+        <translation>Töödeldavad pinnad</translation>
+    </message>
+    <message>
+        <source>The setup whose toolpaths are played back</source>
+        <translation>Seadistus, mille tööriistaradu esitatakse</translation>
+    </message>
+    <message>
+        <source>The setup and everything in it, saved in a library: right-click the CAM folder › Insert Setup Template… to make it a new setup in any job. No geometry of this part is kept.
+
+Name:</source>
+        <translation>Seadistus ja kõik selles olev, salvestatuna teeki: et teha sellest uus seadistus mis tahes töös, tee CAM-i kaustal paremklõps › Lisa seadistuse mall…. Selle detaili geomeetriat ei säilitata.
+
+Nimi:</translation>
+    </message>
+    <message>
+        <source>The operations, saved in a library: right-click a setup or an operation › Insert Template… to put them into any job. Picks that are rules (the stock, Hole Selection) are kept; other picks are made again.
+
+Name:</source>
+        <translation>Operatsioonid, salvestatuna teeki: et lisada need mis tahes töösse, tee seadistusel või operatsioonil paremklõps › Lisa mall…. Reeglitega valikud (toorik, aukude valik) säilivad; muud valikud tehakse uuesti.
+
+Nimi:</translation>
+    </message>
+    <message>
+        <source>There is a template named %1 %2. Replace it?</source>
+        <translation>Mall nimega %1 on %2 juba olemas. Kas asendada see?</translation>
+    </message>
+    <message>
+        <source>Template %1 saved %2.</source>
+        <translation>Mall %1 on nüüd salvestatud ja asub %2.</translation>
+    </message>
+    <message>
+        <source>Template %1 saved %2. Picked geometry is not kept for: %3.</source>
+        <translation>Mall %1 on nüüd salvestatud ja asub %2. Valitud geomeetriat ei säilitata nende jaoks: %3.</translation>
     </message>
     <message>
         <source>Save as Fixture</source>
         <translation>Salvesta kinnitusseadmena</translation>
     </message>
     <message>
-        <source>Saved in your fixture library as a design of its own: insert it into a job from a setup&apos;s Insert Fixture…, or from Libraries › Fixtures.
-
-Name:</source>
-        <translation>Salvestatud sinu kinnitusseadmete teeki omaette mudelina: lisa see tööle seadistuse käsuga Lisa kinnitusseade… või kaudu Teegid › Kinnitusseadmed.
-
-Nimi:</translation>
+        <source>Boundary Edges</source>
+        <translation>Piiriservad</translation>
     </message>
     <message>
-        <source>Your library has a fixture named %1. Replace it?</source>
-        <translation>Sinu teegis on kinnitusseade nimega %1. Kas asendada see?</translation>
-    </message>
-    <message>
-        <source>Fixture %1 saved in your fixture library.</source>
-        <translation>Kinnitusseade %1 salvestati sinu kinnitusseadmete teeki.</translation>
+        <source>Looking for the edges between the picks</source>
+        <translation>Valitute vaheliste servade otsimine</translation>
     </message>
     <message>
         <source>Generate</source>
@@ -73856,24 +81425,24 @@ Nimi:</translation>
         <translation>Masinad ja tööriistad…</translation>
     </message>
     <message>
-        <source>Edits the design&apos;s CNC machines and their tool libraries</source>
-        <translation>Muudab mudeli CNC-masinaid ja nende tööriistateeke</translation>
-    </message>
-    <message>
         <source>Machine Library…</source>
         <translation>Masinateek…</translation>
-    </message>
-    <message>
-        <source>Your own CNC machines and their tools: create, edit, import and delete them</source>
-        <translation>Oma CNC-masinad ja nende tööriistad: loo, muuda, impordi ja kustuta neid</translation>
     </message>
     <message>
         <source>Tool Library…</source>
         <translation>Tööriistateek…</translation>
     </message>
     <message>
+        <source>Edits tools, machines, holders, fixtures, templates and cutting data</source>
+        <translation>Muudab tööriistu, masinaid, hoidjaid, kinnitusseadmeid, malle ja lõikeandmeid</translation>
+    </message>
+    <message>
         <source>Around the bodies: their box and margins. Fixed size: a box sized below. A body: a design body</source>
         <translation>Kehade ümber: nende kast ja veerised. Fikseeritud suurus: allpool mõõdetud kast. Keha: kavandi keha</translation>
+    </message>
+    <message>
+        <source>The dots shown: the stock&apos;s box with its margins, the model&apos;s own box, or both</source>
+        <translation>Näidatavad punktid: tooriku kast koos varudega, mudeli enda kast või mõlemad</translation>
     </message>
     <message>
         <source>Moves across that don&apos;t cut stay at or above this height, clear of clamps and screws</source>
@@ -73920,12 +81489,24 @@ Nimi:</translation>
         <translation>Aukude või ümarate eendite tahud, ringikujulised servad või eskiisi ringid, kõik ühe keermega</translation>
     </message>
     <message>
-        <source>Faces or sketch profiles the tool&apos;s center stays within, seen from above; none: the stock</source>
-        <translation>Tahud või eskiisiprofiilid, mille sisse tööriista keskpunkt jääb, ülalt vaadates; puudub: toorik</translation>
-    </message>
-    <message>
         <source>The bodies whose edges are broken; none: the setup&apos;s bodies</source>
         <translation>Kehad, mille servad nüristatakse; valimata: seadistuse kehad</translation>
+    </message>
+    <message>
+        <source>The smallest hole taken, by its narrowest step; empty: no smallest</source>
+        <translation>Väikseim arvestatav auk selle kitsaima astme järgi; tühi: alampiirita</translation>
+    </message>
+    <message>
+        <source>The largest hole taken, by its narrowest step; empty: no largest</source>
+        <translation>Suurim arvestatav auk selle kitsaima astme järgi; tühi: ülempiirita</translation>
+    </message>
+    <message>
+        <source>Also holes cut open at an edge</source>
+        <translation>Ka servas avatud augud</translation>
+    </message>
+    <message>
+        <source>Without a drill that fits, one this much larger is suggested and flagged; never for tapped holes</source>
+        <translation>Kui sobivat puuri pole, soovitatakse ja märgistatakse selle võrra suurem; mitte kunagi keermestatud aukudele</translation>
     </message>
     <message>
         <source>Also clears round bosses out to the stock; open pockets are always cleared from outside it</source>
@@ -73934,6 +81515,10 @@ Nimi:</translation>
     <message>
         <source>Starts outside the stock and cuts inwards; only closed areas are entered by a ramp or a helix</source>
         <translation>Alustab väljastpoolt toorikut ja lõikab sissepoole; ainult suletud aladesse siseneb kald- või kruviliikumisega</translation>
+    </message>
+    <message>
+        <source>The drill larger than the holes is meant, as for clearance: Post Process no longer warns of it</source>
+        <translation>Aukudest suurem puur on tahtlik, nt lõtku jaoks: järeltöötlus selle eest enam ei hoiata</translation>
     </message>
     <message>
         <source>Clears only what the operations before this one left, as with a smaller tool after a bigger one</source>
@@ -74052,6 +81637,10 @@ Nimi:</translation>
         <translation>Punkt, serv või eskiisikõver, mida mööda tekst kulgeb, või tasapinnaline tahk: selle keskpaik</translation>
     </message>
     <message>
+        <source>Where the cut starts, in work Z or on the live-tool diameter; empty: the stock&apos;s top</source>
+        <translation>Kus lõige algab, tooriku Z-is või pöörleva tööriista läbimõõdul; tühi: tooriku ülapind</translation>
+    </message>
+    <message>
         <source>Level areas below it are not cut; empty: the stock&apos;s bottom</source>
         <translation>Sellest allpool olevaid horisontaalseid alasid ei töödelda; tühi: tooriku põhi</translation>
     </message>
@@ -74066,6 +81655,10 @@ Nimi:</translation>
     <message>
         <source>One depth for every line, in the work&apos;s Z; empty: from each line&apos;s own height</source>
         <translation>Üks sügavus kõigi joonte jaoks, töö Z-teljel; tühi: iga joone enda kõrguse järgi</translation>
+    </message>
+    <message>
+        <source>The height between the level passes; empty: from the Cusp Height</source>
+        <translation>Horisontaalkäikude vaheline kõrgus; tühi: harja kõrgusest</translation>
     </message>
     <message>
         <source>Descent</source>
@@ -74108,6 +81701,10 @@ Nimi:</translation>
         <translation>Jäetakse keerme sügavusele; alla 0 lõikab sügavamale, et keere oleks lõdvem</translation>
     </message>
     <message>
+        <source>Where the tool lifts between cuts, and rapids end without a Feed Height; empty: just above the top</source>
+        <translation>Kuhu tööriist lõigete vahel tõuseb ja kus kiirkäigud lõpevad, kui Ettenihke alguskõrgust pole; tühi: veidi ülapinnast kõrgemal</translation>
+    </message>
+    <message>
         <source>How wide the cut on the tool is expected to be, for Calculate…; Full Slot: the whole tool</source>
         <translation>Kui laia lõiget tööriistalt oodatakse, käsu Arvuta… jaoks; Täissoon: kogu tööriista laius</translation>
     </message>
@@ -74140,6 +81737,10 @@ Nimi:</translation>
         <translation>Kui palju laiem on laias augus iga järgmine spiraal; tühi: osa läbimõõdust</translation>
     </message>
     <message>
+        <source>The distance between the parallel passes; empty: from the Cusp Height</source>
+        <translation>Paralleelkäikude vahekaugus; tühi: harja kõrgusest</translation>
+    </message>
+    <message>
         <source>The feed of the moves between cuts that cut nothing; empty: the machine&apos;s maximum feed</source>
         <translation>Lõigete vaheliste, midagi mitte lõikavate liikumiste ettenihe; tühi: masina suurim ettenihe</translation>
     </message>
@@ -74150,6 +81751,10 @@ Nimi:</translation>
     <message>
         <source>Material left on the floors; empty: none</source>
         <translation>Põhjadele jäetav materjal; tühi: mitte midagi</translation>
+    </message>
+    <message>
+        <source>Climb or conventional milling along the walls; Both Ways cuts open passes to and fro</source>
+        <translation>Päri- või vastufreesimine piki seinu; Mõlemas suunas lõikab avatud käigud edasi-tagasi</translation>
     </message>
     <message>
         <source>Which way the spindle turns while the operation cuts</source>
@@ -74236,20 +81841,16 @@ Nimi:</translation>
         <translation>Kui kõrgel sakid lõike põhjast kõrgemal seisavad</translation>
     </message>
     <message>
+        <source>Runs the last pass round the wall twice, the second as a spring pass</source>
+        <translation>Teeb viimase käigu ümber seina kaks korda, teise järelkäiguna</translation>
+    </message>
+    <message>
         <source>Rigid Tapping</source>
         <translation>Jäik keermestamine</translation>
     </message>
     <message>
-        <source>The feed locked to the spindle (an encoder needed); off: a floating tapping holder</source>
-        <translation>Ettenihe on seotud spindli pöörlemisega (vajab koodrit); väljas: ujuv keermestushoidja</translation>
-    </message>
-    <message>
         <source>Already Drilled</source>
         <translation>Juba puuritud</translation>
-    </message>
-    <message>
-        <source>The holes are drilled elsewhere (another setup, by hand): no check that this setup drilled them</source>
-        <translation>Augud puuritakse mujal (teises seadistuses, käsitsi): ei kontrollita, kas see seadistus need puuris</translation>
     </message>
     <message>
         <source>Seconds at the bottom of each hole; needed for Counterboring</source>
@@ -74330,6 +81931,10 @@ Nimi:</translation>
         <source>Paste: give the setup a machine first; the operations&apos; tools go into it.</source>
         <translation>Kleepimine: anna seadistusele esmalt masin; operatsioonide tööriistad lähevad sinna.</translation>
     </message>
+    <message>
+        <source>Only these copies of the patterns, as Skipped Copies counts them, like 3 or 3, 4; empty: all</source>
+        <translation>Ainult need mustrite koopiad, loetud nagu väljal Vahelejäetud koopiad, nt 3 või 3, 4; tühi: kõik</translation>
+    </message>
     <message numerus="yes">
         <source>Pasted %n operation(s) from another design. </source>
         <translation>
@@ -74368,34 +81973,6 @@ Nimi:</translation>
     <message>
         <source>Save as Template</source>
         <translation>Salvesta mallina</translation>
-    </message>
-    <message>
-        <source>The setup and everything in it, saved in your library: right-click the CAM folder › Insert Setup Template… to make it a new setup in any job. No geometry of this part is kept.
-
-Name:</source>
-        <translation>Seadistus koos kõige selles olevaga, salvestatud sinu teeki: tee CAM-kaustal paremklõps › Lisa seadistuse mall…, et luua sellest mis tahes töös uus seadistus. Selle detaili geomeetriat ei säilitata.
-
-Nimi:</translation>
-    </message>
-    <message>
-        <source>The operations, saved in your library: right-click a setup or an operation › Insert Template… to put them into any job. Picks that are rules (the stock, Hole Selection) are kept; other picks are made again.
-
-Name:</source>
-        <translation>Operatsioonid, salvestatud sinu teeki: tee seadistusel või operatsioonil paremklõps › Lisa mall…, et lisada need mis tahes töösse. Reeglina antud valikud (toorik, aukude valik) säilivad; muud valikud tehakse uuesti.
-
-Nimi:</translation>
-    </message>
-    <message>
-        <source>Your library has a template named %1. Replace it?</source>
-        <translation>Sinu teegis on juba mall nimega %1. Kas asendada see?</translation>
-    </message>
-    <message>
-        <source>Template %1 saved in your library.</source>
-        <translation>Mall %1 salvestati sinu teeki.</translation>
-    </message>
-    <message>
-        <source>Template %1 saved in your library. Picked geometry is not kept for: %2.</source>
-        <translation>Mall %1 salvestati sinu teeki. Valitud geomeetriat ei säilitata järgmistel: %2.</translation>
     </message>
     <message>
         <source>Tools added to the machine: %1.</source>
@@ -74617,10 +82194,6 @@ Nimi:</translation>
         <translation>Muuda masinat…</translation>
     </message>
     <message>
-        <source>Opens the machine of this design in Libraries › Machines</source>
-        <translation>Avab selle kujundusega masina menüüs Teegid › Masinad</translation>
-    </message>
-    <message>
         <source>Set the Work Zero&apos;s Machine Position</source>
         <translation>Määra töönullpunkti masina asend</translation>
     </message>
@@ -74745,10 +82318,6 @@ Nimi:</translation>
         <translation>Millised augud: valitud augud või valitud auguga sarnased läbimõõdu, läbimõõdu vahemiku või keerme järgi</translation>
     </message>
     <message>
-        <source>Where the tool lifts between cuts (rapids end here without a Feed Height); empty: just above the top</source>
-        <translation>Kõrgus, milleni tööriist lõikude vahel tagasi tõmbub. Kiire liikumine lõpeb siin, kui söötekõrgus ei ole määratud. Jätke tühjaks, et tõmmata tööriist veidi üle pealispinna</translation>
-    </message>
-    <message>
         <source>Rapids end here, then the tool feeds; between the top and the Retract Height; empty: Retract Height</source>
         <translation>Kõrgus, kus kiire liikumine lõpeb ja tööriist alustab etteandmist. Seadistage see ülemise pinna ja tagasitõmbekõrguse vahele. Jätke tühjaks, et kasutada tagasitõmbe kõrgust</translation>
     </message>
@@ -74793,6 +82362,10 @@ Nimi:</translation>
         <translation>V-graveeringu põhja freesimine</translation>
     </message>
     <message>
+        <source>Slope Finishing</source>
+        <translation>Kaldeviimistlus</translation>
+    </message>
+    <message>
         <source>Adds a V-bit cut along the middle of closed outlines, as deep as they are wide</source>
         <translation>Lisab V-freesiga lõike suletud kontuuride keskjoont mööda, nii sügava, kui laiad need on</translation>
     </message>
@@ -74801,12 +82374,24 @@ Nimi:</translation>
         <translation>Freesib V-graveeringu tasase põhja otsafreesiga puhtaks enne V-freesi</translation>
     </message>
     <message>
+        <source>Adds level passes round the steep surfaces and loops over the shallow ones, in one operation</source>
+        <translation>Lisab ühes operatsioonis horisontaalkäigud järskude pindade ümber ja silmused laugete kohale</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no chamfer mill, engraving cutter, ball end mill, lollipop mill or dovetail mill for a Deburr: add one with Machines and Tools….</source>
+        <translation>Seadistuse masinal pole kraadieemalduseks faasifreesi, graveerimislõikurit, sfäärotsfreesi, kerafreesi ega kalasabafreesi: lisa mõni käsuga Masinad ja tööriistad….</translation>
+    </message>
+    <message>
         <source>The setup&apos;s machine has no engraving cutter or chamfer mill for a V-Carve: add one with Machines and Tools….</source>
         <translation>Seadistuse masinal ei ole V-graveeringu jaoks graveerimislõikurit ega faasifreesi: lisa üks käsuga Masinad ja tööriistad….</translation>
     </message>
     <message>
         <source>The setup&apos;s machine has no flat end mill for a V-Carve Clearance: add one with Machines and Tools….</source>
         <translation>Seadistuse masinal ei ole V-graveeringu põhja freesimiseks lameotsfreesi: lisa see käsuga „Masinad ja tööriistad…”.</translation>
+    </message>
+    <message>
+        <source>A Deburr cuts with a chamfer mill, an engraving cutter or a ball end mill, and from below with a lollipop or a dovetail mill: choose one as the Tool.</source>
+        <translation>Kraadieemaldus lõikab faasifreesi, graveerimislõikuri või sfäärotsfreesiga ning altpoolt kerafreesi või kalasabafreesiga: vali üks neist tööriistaks.</translation>
     </message>
     <message>
         <source>A V-Carve cuts with an engraving cutter or a chamfer mill: choose one as the Tool.</source>
@@ -74845,16 +82430,40 @@ Nimi:</translation>
         <translation>Varu</translation>
     </message>
     <message>
+        <source>Additional Offset</source>
+        <translation>Lisanihe</translation>
+    </message>
+    <message>
+        <source>Cusp Height</source>
+        <translation>Harja kõrgus</translation>
+    </message>
+    <message>
+        <source>Overlap</source>
+        <translation>Kattumine</translation>
+    </message>
+    <message>
+        <source>Slope From</source>
+        <translation>Kalle alates</translation>
+    </message>
+    <message>
+        <source>Slope To</source>
+        <translation>Kalle kuni</translation>
+    </message>
+    <message>
+        <source>Avoid Clearance</source>
+        <translation>Vältimiskaugus</translation>
+    </message>
+    <message>
+        <source>Split Angle</source>
+        <translation>Jaotusnurk</translation>
+    </message>
+    <message>
         <source>Tab Spacing</source>
         <translation>Kinnitussakkide vahekaugus</translation>
     </message>
     <message>
         <source>A pause of {seconds} or {milliseconds} for the spindle&apos;s spin-up; empty: no dwell</source>
         <translation>Paus {seconds} või {milliseconds} spindli käivitumiseks; tühi: viidet pole</translation>
-    </message>
-    <message>
-        <source>The Libraries window: tools and cribs, machines, holders and fixtures</source>
-        <translation>Teekide aken: tööriistad ja magasinid, masinad, hoidikud ja kinnitusseadmed</translation>
     </message>
     <message>
         <source>Fixtures</source>
@@ -74897,10 +82506,6 @@ Nimi:</translation>
         <translation>Näita punkte</translation>
     </message>
     <message>
-        <source>The dots shown: the stock&apos;s box (with its margins), the model&apos;s own box, or both</source>
-        <translation>Näidatavad punktid: tooriku kast (koos varudega), mudeli enda kast või mõlemad</translation>
-    </message>
-    <message>
         <source>Box Point</source>
         <translation>Kastipunkt</translation>
     </message>
@@ -74911,6 +82516,10 @@ Nimi:</translation>
     <message>
         <source>Stock box: %1</source>
         <translation>Tooriku kast: %1</translation>
+    </message>
+    <message>
+        <source>Opens the machine of this design in CNC Libraries › Machines</source>
+        <translation>Avab selle mudeli masina kohas CNC-teegid › Masinad</translation>
     </message>
     <message>
         <source>Your default machine for new setups is no longer in your library, so none was added. Machines and Tools… sets another.</source>
@@ -74969,6 +82578,10 @@ Nimi:</translation>
         <translation>Piir</translation>
     </message>
     <message>
+        <source>Edges round an area, faces or profiles the tool stays within, seen from above; none: the stock</source>
+        <translation>Ala ümbritsevad servad, tahud või profiilid, mille sisse tööriist jääb, ülalt vaadates; puudub: toorik</translation>
+    </message>
+    <message>
         <source>Setup</source>
         <translation>Seadistus</translation>
     </message>
@@ -75025,14 +82638,6 @@ Nimi:</translation>
         <translation>Valiku režiim</translation>
     </message>
     <message>
-        <source>The smallest hole taken (its narrowest step); empty: no smallest</source>
-        <translation>Minimaalne ava läbimõõt, mõõdetuna kõige kitsamal astmel. Jätke tühjaks, kui alumine piir puudub</translation>
-    </message>
-    <message>
-        <source>The largest hole taken (its narrowest step); empty: no largest</source>
-        <translation>Maksimaalne ava läbimõõt, mõõdetuna kõige kitsamal astmel. Jätke tühjaks, kui ülempiir puudub</translation>
-    </message>
-    <message>
         <source>Only Same Hole Depth</source>
         <translation>Ainult sama augu sügavus</translation>
     </message>
@@ -75051,10 +82656,6 @@ Nimi:</translation>
     <message>
         <source>Include Partial Holes</source>
         <translation>Kaasa osalised augud</translation>
-    </message>
-    <message>
-        <source>Also holes cut open at an edge (not a whole circle)</source>
-        <translation>Kaasatakse serval avatud augud, mille ringikujuline ristlõige ei ole täielik</translation>
     </message>
     <message>
         <source>Suggest Tool from Holes</source>
@@ -75077,10 +82678,6 @@ Nimi:</translation>
         <translation>Suurem kuni</translation>
     </message>
     <message>
-        <source>Without a drill that fits, one this much larger is suggested and flagged (never for tapped holes)</source>
-        <translation>Kui sobivat puuri pole, soovitatakse nii palju suuremat ja märgitakse see (keermestatud aukude puhul mitte kunagi)</translation>
-    </message>
-    <message>
         <source>Stock Contours</source>
         <translation>Tooriku kontuurid</translation>
     </message>
@@ -75099,6 +82696,18 @@ Nimi:</translation>
     <message>
         <source>How much farther outside the stock the tool comes down and the cuts start</source>
         <translation>Kui palju kaugemal väljaspool toorikut tööriist laskub ja lõiked algavad</translation>
+    </message>
+    <message>
+        <source>Tool Containment</source>
+        <translation>Tööriista piiramine</translation>
+    </message>
+    <message>
+        <source>Whether the tool stays inside the Boundary, centers on it or goes past it by its radius</source>
+        <translation>Kas tööriist jääb piiri sisse, liigub keskpunktiga piiril või läheb oma raadiuse võrra üle selle</translation>
+    </message>
+    <message>
+        <source>Moves the Boundary outward, or inward with the tool inside it; a value below 0 the other way</source>
+        <translation>Nihutab piiri väljapoole või, kui tööriist on selle sees, sissepoole; väärtus alla 0 teises suunas</translation>
     </message>
     <message>
         <source>The selected sketch text was left out. %1</source>
@@ -75135,10 +82744,6 @@ Nimi:</translation>
     <message>
         <source>Accept Oversize</source>
         <translation>Nõustu ülemõõduga</translation>
-    </message>
-    <message>
-        <source>The drill larger than the holes is meant (clearance holes): Post Process no longer warns of it</source>
-        <translation>Aukudest suurem puur on tahtlik (läbipääsuaugud): Järeltöötle ei hoiata enam selle eest</translation>
     </message>
     <message>
         <source>Rest From</source>
@@ -75183,6 +82788,110 @@ Nimi:</translation>
     <message>
         <source>Cuts only where the surface is at most this steep; empty: every slope</source>
         <translation>Lõikab ainult seal, kus pind on maksimaalselt nii järsk; tühi: iga kalle</translation>
+    </message>
+    <message>
+        <source>Steep surfaces get level passes, shallow ones loops or parallel passes</source>
+        <translation>Järsud pinnad saavad horisontaalkäigud, lauged silmused või paralleelkäigud</translation>
+    </message>
+    <message>
+        <source>30°</source>
+        <translation>30°</translation>
+    </message>
+    <message>
+        <source>Surfaces steeper than this from the horizontal are steep, the rest shallow; empty: 30°</source>
+        <translation>Sellest järsemad pinnad horisontaali suhtes on järsud, ülejäänud lauged; tühi: 30°</translation>
+    </message>
+    <message>
+        <source>How far each kind of pass runs on past the border between them; empty: 3 stepovers</source>
+        <translation>Kui kaugele kumbki käiguliik üle nendevahelise piiri jätkub; tühi: 3 külgsammu</translation>
+    </message>
+    <message>
+        <source>Exclude Flat Areas</source>
+        <translation>Jäta tasased alad välja</translation>
+    </message>
+    <message>
+        <source>Leaves out the level floors, for Horizontal Finishing or a flat end mill; off: they are cut too</source>
+        <translation>Jätab horisontaalsed põhjad välja, horisontaalviimistluse või lameotsfreesi jaoks; väljas: ka neid lõigatakse</translation>
+    </message>
+    <message>
+        <source>0°</source>
+        <translation>0°</translation>
+    </message>
+    <message>
+        <source>Leaves out the surfaces shallower than this; empty: none</source>
+        <translation>Jätab välja sellest laugemad pinnad; tühi: mitte ühtegi</translation>
+    </message>
+    <message>
+        <source>90°</source>
+        <translation>90°</translation>
+    </message>
+    <message>
+        <source>Leaves out the surfaces steeper than this; empty: none</source>
+        <translation>Jätab välja sellest järsemad pinnad; tühi: mitte ühtegi</translation>
+    </message>
+    <message>
+        <source>Avoid Faces</source>
+        <translation>Välditavad tahud</translation>
+    </message>
+    <message>
+        <source>Faces the tool keeps away from: nothing is cut nearer to them than the Avoid Clearance</source>
+        <translation>Tahud, millest tööriist eemale hoiab: midagi ei lõigata neile lähemal kui Vältimiskaugus</translation>
+    </message>
+    <message>
+        <source>How far the tool stays from the faces to avoid, at least the stock to leave</source>
+        <translation>Kui kaugele tööriist välditavatest tahkudest jääb, vähemalt jäetava varu võrra</translation>
+    </message>
+    <message>
+        <source>How high the ridges between the passes may be; it gives the Stepover and the Step Down</source>
+        <translation>Kui kõrged võivad käikude vahelised harjad olla; sellest tulenevad külgsamm ja lõikesügavus</translation>
+    </message>
+    <message>
+        <source>Priority</source>
+        <translation>Järjekord</translation>
+    </message>
+    <message>
+        <source>What is cut first: the highest areas, the steep or the shallow ones</source>
+        <translation>Mida lõigatakse esimesena: kõrgeimad alad, järsud või lauged</translation>
+    </message>
+    <message>
+        <source>Cuts all the walls level by level; off: each wall to its bottom before the next</source>
+        <translation>Lõikab kõiki seinu tase taseme haaval; väljas: iga sein põhjani enne järgmist</translation>
+    </message>
+    <message>
+        <source>Steep: Spiral</source>
+        <translation>Järsk: spiraal</translation>
+    </message>
+    <message>
+        <source>Goes down round closed walls in one spiral; off: a short step down between the levels</source>
+        <translation>Läheb suletud seinte ümber alla ühe spiraalina; väljas: lühike samm alla tasemete vahel</translation>
+    </message>
+    <message>
+        <source>Shallow Passes</source>
+        <translation>Lauged käigud</translation>
+    </message>
+    <message>
+        <source>Loops that follow the area&apos;s outline, evenly apart on the surface, or straight passes side by side</source>
+        <translation>Ala kontuuri järgivad silmused, pinnal ühtlaste vahedega, või sirged käigud kõrvuti</translation>
+    </message>
+    <message>
+        <source>Shallow: Spiral</source>
+        <translation>Lauge: spiraal</translation>
+    </message>
+    <message>
+        <source>Goes from loop to loop in one spiral; off: a short step over between the loops</source>
+        <translation>Läheb silmuselt silmusele ühe spiraalina; väljas: lühike külgsamm silmuste vahel</translation>
+    </message>
+    <message>
+        <source>The parallel passes&apos; direction from the work&apos;s X axis</source>
+        <translation>Paralleelkäikude suund töödeldava detaili X-teljest</translation>
+    </message>
+    <message>
+        <source>cutting feed</source>
+        <translation>lõikeettenihe</translation>
+    </message>
+    <message>
+        <source>The feed back over a pass just cut, where that is quicker than lifting</source>
+        <translation>Tagasiliikumise ettenihe üle äsja lõigatud käigu, kus see on kiirem kui tõstmine</translation>
     </message>
     <message>
         <source>Cuts only where the surface is at least this steep; empty: every slope</source>
@@ -75288,16 +82997,44 @@ Nimi:</translation>
         <translation>Sügavus</translation>
     </message>
     <message>
+        <source>There is a holder named %1 %2. Replace it?</source>
+        <translation>Hoidja nimega %1 on %2 juba olemas. Kas asendada see?</translation>
+    </message>
+    <message>
+        <source>Holder %1 saved %2.</source>
+        <translation>Hoidja %1 on nüüd salvestatud ja asub %2.</translation>
+    </message>
+    <message>
+        <source>Saved as a design of its own: insert it into a job from a setup&apos;s Insert Fixture…, or from CNC Libraries › Fixtures.
+
+Name:</source>
+        <translation>Salvestatakse omaette mudelina: lisa see töösse seadistuse käsuga Lisa kinnitusseade… või kohast CNC-teegid › Kinnitusseadmed.
+
+Nimi:</translation>
+    </message>
+    <message>
+        <source>There is a fixture named %1 %2. Replace it?</source>
+        <translation>Kinnitusseade nimega %1 on %2 juba olemas. Kas asendada see?</translation>
+    </message>
+    <message>
+        <source>Fixture %1 saved %2.</source>
+        <translation>Kinnitusseade %1 on nüüd salvestatud ja asub %2.</translation>
+    </message>
+    <message>
+        <source>The CNC Libraries window on the design&apos;s machines and their tools</source>
+        <translation>Aken CNC-teegid: mudeli masinad ja nende tööriistad</translation>
+    </message>
+    <message>
+        <source>The CNC Libraries window on your own machines and their tools</source>
+        <translation>Aken CNC-teegid: sinu enda masinad ja nende tööriistad</translation>
+    </message>
+    <message>
         <source>Each area&apos;s own</source>
         <translation>Iga ala oma</translation>
     </message>
     <message>
         <source>Where the carving starts, in the work&apos;s Z; empty: each area&apos;s own height</source>
         <translation>Kus graveerimine algab, töö Z-teljel; tühi: iga ala oma kõrgus</translation>
-    </message>
-    <message>
-        <source>Where the cut starts, in the work&apos;s Z (a diameter on the diameter); empty: the stock&apos;s top</source>
-        <translation>Kus lõige algab, töö Z-teljel (läbimõõdu teljel läbimõõduna); tühi: tooriku ülapind</translation>
     </message>
     <message>
         <source>Cut depth in work Z or on the live-tool diameter, with Auto from the picks</source>
@@ -75664,10 +83401,6 @@ Nimi:</translation>
         <translation>Korda viimistluskäiku</translation>
     </message>
     <message>
-        <source>Runs the last pass round the wall twice (a spring pass)</source>
-        <translation>Jookseb viimase läbisõidu ümber seina kaks korda (vedru läbisõit)</translation>
-    </message>
-    <message>
         <source>How far the last pass runs on past its start round the wall; empty: none</source>
         <translation>Kui kaugele viimane läbimine läheb pärast selle algust ümber seina; tühi: pole</translation>
     </message>
@@ -75752,12 +83485,20 @@ Nimi:</translation>
         <translation>Loo taustal</translation>
     </message>
     <message>
-        <source>Finish leaves the toolpath to compute later (Generate) instead of at once</source>
-        <translation>Lõpeta jätab tööriistatee hiljem arvutada (Loo) selle asemel, et kohe</translation>
-    </message>
-    <message>
         <source>Notes</source>
         <translation>Märkused</translation>
+    </message>
+    <message>
+        <source>The feed locked to the spindle, which needs an encoder; off: a floating tapping holder</source>
+        <translation>Ettenihe on spindliga sünkroonis, milleks on vaja enkoodrit; väljas: ujuv keermepuurihoidik</translation>
+    </message>
+    <message>
+        <source>The holes are drilled in another setup or by hand: no check that this setup drilled them</source>
+        <translation>Augud puuritakse teises seadistuses või käsitsi: ei kontrollita, kas see seadistus need puuris</translation>
+    </message>
+    <message>
+        <source>Finish leaves the toolpath for Generate to compute later instead of at once</source>
+        <translation>Lõpetamine jätab tööriistaraja hiljem käsuga Loo arvutamiseks, mitte kohe</translation>
     </message>
     <message>
         <source>Your notes: written in the program as comments after the operation&apos;s name</source>
@@ -76049,10 +83790,6 @@ Nimi:</translation>
         <translation>Kõik</translation>
     </message>
     <message>
-        <source>Only these copies of the patterns, as Skipped Copies counts them (like 3, or 3, 4); empty: all</source>
-        <translation>Ainult mustrite need koopiad, nagu Vahelejäetud koopiad neid loeb (nt 3 või 3, 4); tühi: kõik</translation>
-    </message>
-    <message>
         <source>Pattern Copies</source>
         <translation>Mustrikoopiad</translation>
     </message>
@@ -76158,30 +83895,30 @@ Nimi:</translation>
         <translation>Paiguta osad…</translation>
     </message>
     <message>
-        <source>Lays parts out on stock sheets for the router, a setup per sheet</source>
-        <translation>Paigutab detailid portaalfreespingi jaoks toorikulehtedele, iga lehe jaoks oma seadistus</translation>
+        <source>Lays components out on stock sheets for the router, a setup per sheet</source>
+        <translation>Paigutab komponendid portaalfreespingi jaoks toorikulehtedele, iga lehe jaoks oma seadistus</translation>
     </message>
     <message>
         <source>Export Nest PDF…</source>
         <translation>Ekspordi paigutus PDF-ina…</translation>
     </message>
     <message>
-        <source>Writes a nest&apos;s sheets as one PDF, a page per sheet with every part named</source>
-        <translation>Kirjutab paigutuse lehed ühte PDF-faili, iga leht oma leheküljel koos detailide nimedega</translation>
-    </message>
-    <message>
-        <source>%1, profile %2</source>
-        <translation>%1, profiil %2</translation>
+        <source>Writes a nest&apos;s sheets as one PDF, a page per sheet with every component named</source>
+        <translation>Kirjutab paigutuse lehed ühte PDF-faili, iga leht oma leheküljel koos komponentide nimedega</translation>
     </message>
     <message>
         <source>The design has no body to nest.</source>
         <translation>Sellel kujundusel ei ole keha, kuhu pesa ehitada.</translation>
     </message>
+    <message>
+        <source>Components nested: %1, on %2, each with a setup of its own: %3.</source>
+        <translation>Paigutatud komponente: %1, %2, igaühel oma seadistus: %3.</translation>
+    </message>
     <message numerus="yes">
-        <source>%n sheet(s) used, each with a setup of its own; parts nested: %1.</source>
+        <source>%n sheet(s)</source>
         <translation>
-            <numerusform>Kasutati %n lehte, millel on oma seadistus. Paigutatud detailid: %1.</numerusform>
-            <numerusform>Kasutati %n lehte, igaühel oma seadistus. Paigutatud detailid: %1.</numerusform>
+            <numerusform>%n leht</numerusform>
+            <numerusform>%n lehte</numerusform>
         </translation>
     </message>
     <message>
@@ -76189,18 +83926,18 @@ Nimi:</translation>
         <translation>Paiguta osad</translation>
     </message>
     <message numerus="yes">
-        <source>%n sheet(s) used; parts nested: %1. Not nested:
+        <source>%n sheet(s) used; components nested: %1. Not nested:
 %2</source>
         <translation>
-            <numerusform>Kasutati %n lehte. Paigutatud detailid: %1. Paigutamata:
+            <numerusform>Kasutati %n lehte. Paigutatud komponendid: %1. Paigutamata:
 %2</numerusform>
-            <numerusform>Kasutati %n lehte. Paigutatud detailid: %1. Paigutamata:
+            <numerusform>Kasutati %n lehte. Paigutatud komponendid: %1. Paigutamata:
 %2</numerusform>
         </translation>
     </message>
     <message>
-        <source>The design has no nest: lay its parts out with Nest Parts… first.</source>
-        <translation>Kujundusel pole pesa: paiguta selle osad välja Nest Parts’iga… kõigepealt.</translation>
+        <source>The design has no nest: lay its components out with Nest Parts… first.</source>
+        <translation>Kujundusel pole paigutust: paiguta selle komponendid esmalt käsuga Nest Parts</translation>
     </message>
     <message>
         <source>Export Nest PDF</source>
@@ -76438,8 +84175,8 @@ Nimi:</translation>
         <translation>Seadistuse masina freesiotsak Freesitud serva profiili ja mõõtudega</translation>
     </message>
     <message>
-        <source>The deepest pass; empty: the whole depth at once (a dovetail bit always in one pass)</source>
-        <translation>Sügavaim läbisõit; tühi: kogu sügavus korraga (hobune saba bit alati ühe läbisõiduga)</translation>
+        <source>The deepest pass; empty: the whole depth at once, as a dovetail bit always cuts it</source>
+        <translation>Sügavaim käik; tühi: kogu sügavus korraga, nagu kalasabafrees alati lõikab</translation>
     </message>
     <message>
         <source>Where the bit travels between cuts</source>
@@ -76748,6 +84485,22 @@ Nimi:</translation>
         <translation>Tühi: Profiil ja number</translation>
     </message>
     <message>
+        <source>This point&apos;s corner: a radius, like R2 or 2, or a chamfer, like C1; empty: a sharp corner</source>
+        <translation>Nurk selles punktis: raadius, nt R2 või 2, või faas, nt C1; tühi: terav nurk</translation>
+    </message>
+    <message>
+        <source>The threaded face: it fills Z Start, Z End and X1, and the thread the design has on it</source>
+        <translation>Keermestatud tahk: see täidab väljad Z algus, Z lõpp ja X1 ning keerme, mis mudelis sellel on</translation>
+    </message>
+    <message>
+        <source>The end of the cut on the Z+ side, towards the face, in the work&apos;s Z</source>
+        <translation>Lõike lõpp Z+ poolel, otsapinna suunas, tooriku Z-is</translation>
+    </message>
+    <message>
+        <source>The end of the cut on the Z- side, towards the chuck, in the work&apos;s Z</source>
+        <translation>Lõike lõpp Z- poolel, padruni suunas, tooriku Z-is</translation>
+    </message>
+    <message>
         <source>Points</source>
         <translation>Punktid</translation>
     </message>
@@ -76774,10 +84527,6 @@ Nimi:</translation>
     <message>
         <source>Corner</source>
         <translation>Nurk</translation>
-    </message>
-    <message>
-        <source>A radius (R2, or 2) or a chamfer (C1) at this point&apos;s corner; empty: a sharp corner</source>
-        <translation>Selle punkti nurgas olev raadius (R2 või 2) või kaldjoon (C1); tühi: terav nurk</translation>
     </message>
     <message>
         <source>Add Point</source>
@@ -76860,10 +84609,6 @@ Nimi:</translation>
         <translation>Soone alumine pind; või andke selle Z alates ja kuni</translation>
     </message>
     <message>
-        <source>The threaded face: it fills Z Start, Z End and X1</source>
-        <translation>Keermestatud tahk: see täidab Z Start, Z End ja X1</translation>
-    </message>
-    <message>
         <source>Cycle</source>
         <translation>Tsükkel</translation>
     </message>
@@ -76884,16 +84629,8 @@ Nimi:</translation>
         <translation>Tahk.</translation>
     </message>
     <message>
-        <source>The end of the cut towards the face (the Z+ side), in the work&apos;s Z</source>
-        <translation>Lõikamise lõpp külje suunas (Z+ pool), töö Z-s</translation>
-    </message>
-    <message>
         <source>The part&apos;s end</source>
         <translation>Osa lõpp</translation>
-    </message>
-    <message>
-        <source>The end of the cut towards the chuck (the Z- side), in the work&apos;s Z</source>
-        <translation>Lõike lõpp patroni suunas (Z-pool), töödeldava detaili Z-suunas</translation>
     </message>
     <message>
         <source>The diameter not cut past: the tool runs along it where the part goes past it</source>
@@ -77456,6 +85193,26 @@ Nimi:</translation>
         <translation>Kirjutab aegunud vaadete hoiatusmärgid eksportitud failidesse</translation>
     </message>
     <message>
+        <source>Fillable Inspection Fields</source>
+        <translation>Täidetavad kontrolliväljad</translation>
+    </message>
+    <message>
+        <source>Writes the inspection table&apos;s blank cells as fields to fill in the PDF file</source>
+        <translation>Kirjutab kontrolltabeli tühjad lahtrid PDF-faili täidetavate väljadena</translation>
+    </message>
+    <message>
+        <source>Renumber Inspection Balloons</source>
+        <translation>Nummerda kontrollitähised uuesti</translation>
+    </message>
+    <message>
+        <source>Numbers the inspection balloons again without gaps</source>
+        <translation>Nummerdab kontrollitähised uuesti ilma lünkadeta</translation>
+    </message>
+    <message>
+        <source>the drawing has no inspection balloons</source>
+        <translation>joonisel pole kontrollitähiseid</translation>
+    </message>
+    <message>
         <source>Snap to Grid</source>
         <translation>Ruudustikule kinnitamine</translation>
     </message>
@@ -77925,6 +85682,10 @@ Valige selle fail, et parandada prognoose?</translation>
         <translation>%1 ei võtnud tehtud muudatusi kohale: %2</translation>
     </message>
     <message>
+        <source>Finish Edit in Place was canceled before %1 took the saved changes; Update Link brings them in.</source>
+        <translation>Redigeerimise lõpetamine kohapeal tühistati enne, kui %1 salvestatud muudatused üle võttis; need toob sisse Linki uuendamine.</translation>
+    </message>
+    <message>
         <source>Edit in Place of %1 finished.</source>
         <translation>Redigeerimine asemel %1 lõpetatud.</translation>
     </message>
@@ -78197,6 +85958,14 @@ Valige selle fail, et parandada prognoose?</translation>
         <translation>Määrab mudeli pikkusühiku</translation>
     </message>
     <message>
+        <source>Export on Save…</source>
+        <translation>Eksport salvestamisel…</translation>
+    </message>
+    <message>
+        <source>Chooses the STEP, STL and 3MF files each save of the design writes</source>
+        <translation>Valib STEP-, STL- ja 3MF-failid, mis mudeli igal salvestamisel kirjutatakse</translation>
+    </message>
+    <message>
         <source>Plastic Rules</source>
         <translation>Plastireeglid</translation>
     </message>
@@ -78373,10 +86142,6 @@ Valige selle fail, et parandada prognoose?</translation>
         <translation>Lisa %1</translation>
     </message>
     <message>
-        <source>Inserted %1. Extrude (E) a profile of it.</source>
-        <translation>Sisesta %1. Tõmmake (E) selle profiil välja.</translation>
-    </message>
-    <message>
         <source>%1 is this design: a design cannot be a component of itself.</source>
         <translation>%1 on selline mudel: mudel ei saa olla omaette komponent.</translation>
     </message>
@@ -78433,18 +86198,6 @@ Valige selle fail, et parandada prognoose?</translation>
         <source>YZ plane</source>
         <translation>YZ-tasand</translation>
     </message>
-    <message>
-        <source>Inserted %1 into a sketch of its layer. Extrude (E) a profile of it.</source>
-        <translation>%1 lisati oma kihi eskiisi. Ekstrudeeri (E) selle profiil.</translation>
-    </message>
-    <message>
-        <source>Inserted %1 into %2 sketches, one per layer. Extrude (E) a profile of them.</source>
-        <translation>%1 lisati %2 eskiisi, üks kihi kohta. Ekstrudeeri (E) nende profiil.</translation>
-    </message>
-    <message>
-        <source>Inserted %1: its filled regions are selected. Extrude (E) them.</source>
-        <translation>Lisatud %1: selle täidetud alad on valitud. Ekstrudeeri (E) neid.</translation>
-    </message>
     <message numerus="yes">
         <source>Inserted %1: %n of its outline(s) do not close. Edit the sketch and use Clean Up… in its Modify group to join their ends.</source>
         <translation>
@@ -78463,10 +86216,6 @@ Valige selle fail, et parandada prognoose?</translation>
     <message>
         <source>Inserted %1: %2</source>
         <translation>Lisatud %1: %2</translation>
-    </message>
-    <message>
-        <source>Inserted %1: its profile is selected. Extrude (E) it.</source>
-        <translation>Sisestatud %1: selle profiil on valitud. Ekstruudeerige (E) see.</translation>
     </message>
     <message>
         <source>Inserted %1.</source>
@@ -78626,6 +86375,13 @@ Valige selle fail, et parandada prognoose?</translation>
         <translation>
             <numerusform>%n keha</numerusform>
             <numerusform>%n keha</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>, %n annotation(s)</source>
+        <translation>
+            <numerusform>, %n märgend</numerusform>
+            <numerusform>, %n märgendit</numerusform>
         </translation>
     </message>
     <message>
@@ -78820,6 +86576,14 @@ Valige selle fail, et parandada prognoose?</translation>
         <translation>Sinu enda keermesuurused: loo, muuda, impordi, ekspordi ja uuenda neid</translation>
     </message>
     <message>
+        <source>Sheet Rules Library…</source>
+        <translation>Lehe reeglite teek…</translation>
+    </message>
+    <message>
+        <source>Your own sheet rules: create, edit, import, export and update them</source>
+        <translation>Sinu enda lehe reeglid: loo, muuda, impordi, ekspordi ja uuenda neid</translation>
+    </message>
+    <message>
         <source>&amp;Insert from Library…</source>
         <translation>&amp;Lisa teegist…</translation>
     </message>
@@ -78846,6 +86610,10 @@ Valige selle fail, et parandada prognoose?</translation>
     <message>
         <source>Thr&amp;ead Library…</source>
         <translation>Keerme&amp;teek…</translation>
+    </message>
+    <message>
+        <source>Sheet Rules &amp;Library…</source>
+        <translation>Lehe reeglite &amp;teek…</translation>
     </message>
     <message>
         <source>S&amp;ymbol Library…</source>
@@ -79774,8 +87542,8 @@ Lisab salvestatud mudeli.</translation>
         <translation>Projekti seaded…</translation>
     </message>
     <message>
-        <source>The project&apos;s storage (Local, Git, MitCad Cloud), sharing, locks and syncing</source>
-        <translation>Projekti hoidla (kohalik, Git, MitCad Cloud), jagamine, lukud ja sünkroonimine</translation>
+        <source>The project&apos;s Local, Git or MitCad Cloud storage, sharing, locks and syncing</source>
+        <translation>Projekti salvestuskoht: kohalik, Git või MitCad Cloud, jagamine, lukud ja sünkroonimine</translation>
     </message>
     <message>
         <source>Save to Project…</source>
@@ -80584,6 +88352,10 @@ Lisab salvestatud mudeli.</translation>
     <message>
         <source>This design</source>
         <translation>See mudel</translation>
+    </message>
+    <message>
+        <source>Not shared with AI assistants. It waits for your review.</source>
+        <translation>Pole AI assistentidega jagatud. Ootab sinu ülevaatust.</translation>
     </message>
     <message>
         <source>Could not keep the instructions from AI assistants: %1</source>
@@ -81723,12 +89495,28 @@ Kustutada kõik siiski? Need muudatused lähevad kaduma.</translation>
         <translation>%1: andke täisarv koopiaid, 1 või rohkem.</translation>
     </message>
     <message>
+        <source>Axis: pick a round edge, a cylinder&apos;s face, an axis or a point.</source>
+        <translation>Telg: vali ümar serv, silindri tahk, telg või punkt.</translation>
+    </message>
+    <message>
         <source>Quantity</source>
         <translation>Kogus</translation>
     </message>
     <message>
+        <source>Total Angle: give an angle, 360° for a full circle.</source>
+        <translation>Kogunurk: anna nurk, täisringi puhul 360°.</translation>
+    </message>
+    <message>
+        <source>Direction 1: pick a straight edge, a sketch line, an axis or a flat face.</source>
+        <translation>Suund 1: vali sirge serv, eskiisijoon, telg või tasane tahk.</translation>
+    </message>
+    <message>
         <source>Spacing</source>
         <translation>Koopiate vaheline kaugus</translation>
+    </message>
+    <message>
+        <source>Direction 2: pick a straight edge, a sketch line, an axis or a flat face.</source>
+        <translation>Suund 2: vali sirge serv, eskiisijoon, telg või tasane tahk.</translation>
     </message>
     <message>
         <source>Quantity 2</source>
@@ -81747,6 +89535,14 @@ Kustutada kõik siiski? Need muudatused lähevad kaduma.</translation>
         <translation>Lõikab operatsioone veel mitmes kohas: mitu detaili ühest programmist</translation>
     </message>
     <message>
+        <source>A straight edge, a sketch line, an axis or a flat face&apos;s normal, across the work Z</source>
+        <translation>Sirge serv, eskiisijoon, telg või tasase tahu normaal, risti töö Z-iga</translation>
+    </message>
+    <message>
+        <source>Copies against the direction</source>
+        <translation>Koopiad vastassuunas</translation>
+    </message>
+    <message>
         <source>Operations outside the pattern cut the first part only.</source>
         <translation>Operatsioonid väljaspool tööriistatee mustri masina ainult esimene osa.</translation>
     </message>
@@ -81755,16 +89551,64 @@ Kustutada kõik siiski? Need muudatused lähevad kaduma.</translation>
         <translation>Vaikimisi nimi: Pattern</translation>
     </message>
     <message>
+        <source>Placement</source>
+        <translation>Paigutus</translation>
+    </message>
+    <message>
+        <source>Directions: a row or a grid of copies; Axis: copies round an axis</source>
+        <translation>Suunad: koopiate rida või ruudustik; Telg: koopiad ümber telje</translation>
+    </message>
+    <message>
         <source>Direction 1</source>
         <translation>Suund 1</translation>
     </message>
     <message>
-        <source>Along the setup&apos;s work X or Y</source>
-        <translation>Töökoordinaatide süsteemi X- või Y-telje suunas</translation>
+        <source>Along the setup&apos;s work X or Y, or a direction you pick</source>
+        <translation>Piki seadistuse töö X-i või Y-i või valitud suunas</translation>
+    </message>
+    <message>
+        <source>A round edge, a cylinder&apos;s face or an axis along the work Z, or a point it goes through</source>
+        <translation>Ümar serv, silindri tahk või telg piki töö Z-i või punkt, mida see läbib</translation>
+    </message>
+    <message>
+        <source>The second direction: along the setup&apos;s work X or Y, or one you pick</source>
+        <translation>Teine suund: piki seadistuse töö X-i või Y-i või valitud suunas</translation>
+    </message>
+    <message>
+        <source>Reference 2</source>
+        <translation>Viide 2</translation>
+    </message>
+    <message>
+        <source>Flip 2</source>
+        <translation>Pööra ümber 2</translation>
+    </message>
+    <message>
+        <source>Not with Rotate Copies: a work offset moves a copy but does not turn it</source>
+        <translation>Ei saa kasutada koos valikuga Pööra koopiaid: töönullpunkti nihe nihutab koopiat, kuid ei pööra seda</translation>
     </message>
     <message>
         <source>How many copies along it, the operations where they are counted as the first</source>
         <translation>Selles suunas koopiate arv. Algsed mehaanilised toimingud loetakse esimeseks koopiaks</translation>
+    </message>
+    <message>
+        <source>How many about the axis, the operations where they are counted as the first</source>
+        <translation>Mitu ümber telje; praeguses kohas olevad operatsioonid loetakse esimeseks</translation>
+    </message>
+    <message>
+        <source>Total Angle</source>
+        <translation>Kogunurk</translation>
+    </message>
+    <message>
+        <source>The angle the copies spread over; a full turn spaces them evenly; below 0: clockwise</source>
+        <translation>Nurk, millele koopiad jaotuvad; täispöörde korral on vahed võrdsed; alla 0: päripäeva</translation>
+    </message>
+    <message>
+        <source>Rotate Copies</source>
+        <translation>Pööra koopiaid</translation>
+    </message>
+    <message>
+        <source>Each copy turned about the axis; off: only moved, as parts all clamped the same way</source>
+        <translation>Iga koopia pööratakse ümber telje; väljas: ainult nihutatakse, kui kõik detailid on kinnitatud ühtepidi</translation>
     </message>
     <message>
         <source>Second Direction</source>
@@ -81777,10 +89621,6 @@ Kustutada kõik siiski? Need muudatused lähevad kaduma.</translation>
     <message>
         <source>Direction 2</source>
         <translation>Suund 2</translation>
-    </message>
-    <message>
-        <source>The second direction: along the setup&apos;s work X or Y</source>
-        <translation>Teine suund: piki seadistuse töö X- või Y-telge</translation>
     </message>
     <message>
         <source>How many rows along the second direction, the first row counted</source>
@@ -81811,16 +89651,20 @@ Kustutada kõik siiski? Need muudatused lähevad kaduma.</translation>
         <translation>Vahelejäetud koopiad</translation>
     </message>
     <message>
-        <source>Copies not cut, by number (like 3, 5): numbered along Direction 1, row by row along Direction 2</source>
-        <translation>Jätkatavate eksemplaride arv (nt 3, 5) – eksemplarid nummerdatakse suunas 1 ja rea kaupa suunas 2.</translation>
+        <source>Copies not cut, by number, like 3, 5: numbered along Direction 1, row by row along Direction 2</source>
+        <translation>Lõikamata koopiad numbrite järgi, nt 3, 5: nummerdatud piki Suunda 1, rida-realt piki Suunda 2</translation>
+    </message>
+    <message>
+        <source>Copies not cut, by number, like 3, 5: numbered round the axis the way the angle goes</source>
+        <translation>Koopiad, mida ei töödelda, numbritega, nt 3, 5: nummerdatud ümber telje nurga suunas</translation>
+    </message>
+    <message>
+        <source>Each copy in its own work offset, G55, G56 and so on, with the first copy&apos;s coordinates</source>
+        <translation>Igal koopial oma töönullpunkti nihe, G55, G56 jne, esimese koopia koordinaatidega</translation>
     </message>
     <message>
         <source>Work Offset per Copy</source>
         <translation>Töö koordinaatide nihe koopia kohta</translation>
-    </message>
-    <message>
-        <source>Each copy in its own work offset (G55, G56 …) with the first copy&apos;s coordinates</source>
-        <translation>Kasutage iga koopia jaoks eraldi töönihet (G55, G56 jne) ja säilitage esimese koopia koordinaadid</translation>
     </message>
     <message>
         <source>Create</source>
@@ -82621,16 +90465,8 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Lahendab kahe parameetri väärtuste iga paari</translation>
     </message>
     <message>
-        <source>Solving %1&apos;s range: %2</source>
-        <translation>Parameetri %1 vahemiku lahendamine: %2</translation>
-    </message>
-    <message>
         <source>Cancel Range</source>
         <translation>Peata vahemik</translation>
-    </message>
-    <message>
-        <source>%1. Solve Range also adds %2 to the study&apos;s design parameters.</source>
-        <translation>%1. Lahenda vahemik lisab ka parameetri %2 uuringu mudeliparameetrite hulka.</translation>
     </message>
     <message>
         <source>Solve Range</source>
@@ -82679,6 +90515,10 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
     <message>
         <source>The chart shows the last %1 steps.</source>
         <translation>Diagramm näitab viimast %1 sammu.</translation>
+    </message>
+    <message>
+        <source>%1: Cancel Solve stops it.</source>
+        <translation>%1: Tühista lahendamine peatab selle.</translation>
     </message>
     <message numerus="yes">
         <source>%1&apos;s range was canceled: its %n finished step(s) are kept.</source>
@@ -82835,6 +90675,10 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <source>no parameter range is being solved</source>
         <translation>ühtegi parameetrivahemikku ei lahendata</translation>
     </message>
+    <message>
+        <source>the parameter range is being stopped</source>
+        <translation>parameetrivahemikku peatatakse</translation>
+    </message>
     <message numerus="yes">
         <source>%n whole body(ies)</source>
         <translation>
@@ -82952,14 +90796,6 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>voolu-uuring ei kasuta tugesid ega koormusi</translation>
     </message>
     <message>
-        <source>a fatigue study takes its supports and loads from its static study</source>
-        <translation>väsimusuuring võtab toed ja koormused oma staatilisest uuringust</translation>
-    </message>
-    <message>
-        <source>a topology study takes no gravity</source>
-        <translation>topoloogiauuring ei kasuta raskusjõudu</translation>
-    </message>
-    <message>
         <source>make a static study first with New Study</source>
         <translation>loo kõigepealt staatiline uuring käsuga Uus uuring</translation>
     </message>
@@ -82976,24 +90812,12 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>loo kõigepealt mittelineaarne uuring käsuga Uus uuring</translation>
     </message>
     <message>
-        <source>make a topology study first with New Study</source>
-        <translation>loo kõigepealt topoloogiauuring käsuga Uus uuring</translation>
-    </message>
-    <message>
         <source>make a print strength study first with New Study</source>
         <translation>loo kõigepealt prindi tugevuse uuring käsuga Uus uuring</translation>
     </message>
     <message>
         <source>the study needs two bodies</source>
         <translation>uuring vajab kahte keha</translation>
-    </message>
-    <message>
-        <source>the study is being solved</source>
-        <translation>uuringut lahendatakse</translation>
-    </message>
-    <message>
-        <source>a study is being meshed</source>
-        <translation>uuringut võrgustatakse</translation>
     </message>
     <message>
         <source>generate the mesh or solve the study first</source>
@@ -83012,32 +90836,8 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>voolu-uuringul ei ole elementide võrku</translation>
     </message>
     <message>
-        <source>a fatigue study has its static study&apos;s bodies, materials and mesh</source>
-        <translation>väsimusuuringul on selle staatilise uuringu kehad, materjalid ja võrk</translation>
-    </message>
-    <message>
-        <source>a topology study takes no loads of a turning body</source>
-        <translation>topoloogiauuring ei kasuta pöörleva keha koormusi</translation>
-    </message>
-    <message>
-        <source>a topology study takes no elastic support</source>
-        <translation>topoloogiauuring ei kasuta elastset tuge</translation>
-    </message>
-    <message>
-        <source>a topology study takes no point mass</source>
-        <translation>topoloogiauuring ei kasuta punktmassi</translation>
-    </message>
-    <message>
-        <source>make an aerodynamics, propeller, pump or airflow study first with New Study</source>
-        <translation>loo kõigepealt aerodünaamika-, propelleri-, pumba- või õhuvoolu-uuring käsuga Uus uuring</translation>
-    </message>
-    <message>
         <source>keep a result first with Keep Result</source>
         <translation>säilita kõigepealt tulemus käsuga Säilita tulemus</translation>
-    </message>
-    <message>
-        <source>make an aerodynamics study first with New Study</source>
-        <translation>loo kõigepealt aerodünaamikauuring käsuga Uus uuring</translation>
     </message>
     <message>
         <source>make a propeller study first with New Study</source>
@@ -83046,10 +90846,6 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
     <message>
         <source>make a pump study first with New Study</source>
         <translation>loo kõigepealt pumbauuring käsuga Uus uuring</translation>
-    </message>
-    <message>
-        <source>make an airflow study first with New Study</source>
-        <translation>loo kõigepealt õhuvoolu-uuring käsuga Uus uuring</translation>
     </message>
     <message>
         <source>make a fatigue study first with New Study</source>
@@ -83086,10 +90882,6 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
     <message>
         <source>Static Study</source>
         <translation>Staatiline uuring</translation>
-    </message>
-    <message>
-        <source>The study whose loads repeat; its stresses are counted</source>
-        <translation>Uuring, mille koormused korduvad; loendatakse selle pingeid</translation>
     </message>
     <message>
         <source>Temperatures</source>
@@ -83138,10 +90930,6 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
     <message>
         <source>The temperature at which the bodies have no thermal strain</source>
         <translation>Temperatuur, mille juures kehadel soojusdeformatsiooni ei ole</translation>
-    </message>
-    <message>
-        <source>Make a static study first: a fatigue study repeats its loads.</source>
-        <translation>Loo kõigepealt staatiline uuring: väsimusuuring kordab selle koormusi.</translation>
     </message>
     <message>
         <source>Body&apos;s own (%1)</source>
@@ -83414,8 +91202,145 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Laseb tahkudel libiseda, kuid mitte eemalduda ega sisse vajuda: sümmeetriatasandid</translation>
     </message>
     <message>
+        <source>the solve is being stopped</source>
+        <translation>lahendamist peatatakse</translation>
+    </message>
+    <message>
+        <source>a fatigue study takes its supports and loads from the study it repeats</source>
+        <translation>väsimusuuring võtab toed ja koormused uuringust, mida see kordab</translation>
+    </message>
+    <message>
+        <source>a topology optimization takes no gravity</source>
+        <translation>topoloogia optimeerimine ei kasuta raskusjõudu</translation>
+    </message>
+    <message>
+        <source>make a topology optimization first with New Study</source>
+        <translation>loo kõigepealt topoloogia optimeerimine käsuga Uus uuring</translation>
+    </message>
+    <message>
+        <source>a fatigue study has the bodies, materials and mesh of the study it repeats</source>
+        <translation>väsimusuuringul on kordatava uuringu kehad, materjalid ja võrk</translation>
+    </message>
+    <message>
+        <source>a topology optimization takes no loads of a turning body</source>
+        <translation>topoloogia optimeerimine ei kasuta pöörleva keha koormusi</translation>
+    </message>
+    <message>
+        <source>a topology optimization takes no elastic support</source>
+        <translation>topoloogia optimeerimine ei kasuta elastset tuge</translation>
+    </message>
+    <message>
+        <source>a drop test takes no elastic support</source>
+        <translation>kukkumiskatse ei kasuta elastset tuge</translation>
+    </message>
+    <message>
+        <source>a topology optimization takes no point mass</source>
+        <translation>topoloogia optimeerimine ei kasuta punktmassi</translation>
+    </message>
+    <message>
+        <source>make an aircraft, propeller, pump or external flow study first with New Study</source>
+        <translation>loo kõigepealt õhusõiduki, propelleri, pumba või välisvoolu uuring käsuga Uus uuring</translation>
+    </message>
+    <message>
+        <source>make an aircraft study first with New Study</source>
+        <translation>loo kõigepealt õhusõiduki uuring käsuga Uus uuring</translation>
+    </message>
+    <message>
+        <source>make an external flow study first with New Study</source>
+        <translation>loo kõigepealt välisvoolu uuring käsuga Uus uuring</translation>
+    </message>
+    <message>
+        <source>make a drop test first with New Study</source>
+        <translation>loo kõigepealt kukkumiskatse käsuga Uus uuring</translation>
+    </message>
+    <message>
+        <source>a drop test takes no loads: Drop Test sets the fall or the knock</source>
+        <translation>kukkumiskatse ei kasuta koormusi: kukkumise või löögi määrab käsk Kukkumiskatse</translation>
+    </message>
+    <message>
+        <source>bodies that fall are not held: choose Knock in Drop Test first</source>
+        <translation>kukkuvaid kehi ei hoita: vali enne käsus Kukkumiskatse Löök</translation>
+    </message>
+    <message>
+        <source>make a vibration study first with New Study</source>
+        <translation>loo kõigepealt vibratsiooniuuring käsuga Uus uuring</translation>
+    </message>
+    <message>
+        <source>study material</source>
+        <translation>uuringu materjal</translation>
+    </message>
+    <message>
+        <source>mesh size</source>
+        <translation>võrgu suurus</translation>
+    </message>
+    <message>
+        <source>plasticity</source>
+        <translation>plastsus</translation>
+    </message>
+    <message>
+        <source>how it yields and breaks</source>
+        <extracomment>What a body does past its elastic limit in a drop test.</extracomment>
+        <translation>kuidas see voolab ja puruneb</translation>
+    </message>
+    <message>
+        <source>made a beam</source>
+        <translation>määratud talaks</translation>
+    </message>
+    <message>
+        <source>made a shell</source>
+        <translation>määratud koorikuks</translation>
+    </message>
+    <message>
+        <source>kept whole</source>
+        <extracomment>A topology optimization keeps the body as it is.</extracomment>
+        <translation>säilitatud tervikuna</translation>
+    </message>
+    <message>
+        <source>fuselage</source>
+        <translation>kere</translation>
+    </message>
+    <message>
+        <source>OK also takes these settings off the study:</source>
+        <translation>OK eemaldab uuringust ka need seaded:</translation>
+    </message>
+    <message numerus="yes">
+        <source>and those of %n more body(s)</source>
+        <translation>
+            <numerusform>ja veel %n keha omad</numerusform>
+            <numerusform>ja veel %n keha omad</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>The bodies it analyzes, at first those of the current study; none: every body</source>
         <translation>Analüüsitavad kehad, alguses praeguse uuringu omad; ükski: kõik kehad</translation>
+    </message>
+    <message>
+        <source>Vibration Study</source>
+        <translation>Vibratsiooniuuring</translation>
+    </message>
+    <message>
+        <source>The study whose loads repeat, a static or a vibration study; its stresses are counted</source>
+        <translation>Uuring, mille koormused korduvad: staatiline või vibratsiooniuuring; arvestatakse selle pingeid</translation>
+    </message>
+    <message>
+        <source>Frequency (Hz)</source>
+        <translation>Sagedus (Hz)</translation>
+    </message>
+    <message>
+        <source>largest stress</source>
+        <translation>suurim pinge</translation>
+    </message>
+    <message>
+        <source>The frequency the part shakes at; empty: that of the vibration study&apos;s largest stress</source>
+        <translation>Sagedus, millel detail väriseb; tühi: vibratsiooniuuringu suurima pinge sagedus</translation>
+    </message>
+    <message>
+        <source>Make a static or a vibration study first: a fatigue study repeats its loads.</source>
+        <translation>Loo kõigepealt staatiline või vibratsiooniuuring: väsimusuuring kordab selle koormusi.</translation>
+    </message>
+    <message>
+        <source>Choose a frequency from %1 to %2, the range of the vibration study.</source>
+        <translation>Vali sagedus vahemikust %1 kuni %2, mis on vibratsiooniuuringu vahemik.</translation>
     </message>
     <message>
         <source>Holds a whole hole or shaft about its axis: it pulls as well as it pushes</source>
@@ -83667,16 +91592,8 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Madalaim</translation>
     </message>
     <message>
-        <source>The value shown blue, in the legend&apos;s unit</source>
-        <translation>Sinisena näidatav väärtus legendi ühikus</translation>
-    </message>
-    <message>
         <source>Highest</source>
         <translation>Kõrgeim</translation>
-    </message>
-    <message>
-        <source>The value shown violet, in the legend&apos;s unit</source>
-        <translation>Violetsena näidatav väärtus legendi ühikus</translation>
     </message>
     <message>
         <source>Bands</source>
@@ -83725,6 +91642,18 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
     <message>
         <source>Draws the study&apos;s supports and loads over the results, on the deformed shape</source>
         <translation>Joonistab uuringu toed ja koormused tulemuste peale, deformeerunud kujule</translation>
+    </message>
+    <message>
+        <source>The colors of the values; Green to Red shows a signed displacement or stress by its magnitude</source>
+        <translation>Väärtuste värvid; valik Rohelisest punaseni näitab märgiga siiret või pinget absoluutväärtuse järgi</translation>
+    </message>
+    <message>
+        <source>%1 is being meshed: Cancel Solve stops it.</source>
+        <translation>Uuringut %1 võrgustatakse: Tühista lahendamine peatab selle.</translation>
+    </message>
+    <message>
+        <source>%1&apos;s parameter range is being solved: Cancel Range stops it.</source>
+        <translation>Uuringu %1 parameetrivahemikku lahendatakse: Peata vahemik peatab selle.</translation>
     </message>
     <message>
         <source>Mesh Edges</source>
@@ -83826,42 +91755,6 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Tulemusi ei näidata.</translation>
     </message>
     <message>
-        <source>; out of date: the design changed</source>
-        <translation>; aegunud: mudel muutus</translation>
-    </message>
-    <message>
-        <source>Lowest %1 (blue) to highest %2 (violet); deformation ×%3%4</source>
-        <translation>Madalaim %1 (sinine) kuni kõrgeim %2 (violetne); deformatsioon ×%3%4</translation>
-    </message>
-    <message>
-        <source>Lowest %1 (blue) to highest %2 (violet)%3</source>
-        <translation>Madalaim %1 (sinine) kuni kõrgeim %2 (violetne)%3</translation>
-    </message>
-    <message>
-        <source>Lowest %1 (green) to highest %2 (red); deformation ×%3%4</source>
-        <translation>Madalaim %1 (roheline) kuni kõrgeim %2 (punane); deformatsioon ×%3%4</translation>
-    </message>
-    <message>
-        <source>Lowest %1 (green) to highest %2 (red)%3</source>
-        <translation>Madalaim %1 (roheline) kuni kõrgeim %2 (punane)%3</translation>
-    </message>
-    <message>
-        <source>Lowest %1 (dark) to highest %2 (bright); deformation ×%3%4</source>
-        <translation>Madalaim %1 (tume) kuni kõrgeim %2 (hele); deformatsioon ×%3%4</translation>
-    </message>
-    <message>
-        <source>Lowest %1 (dark) to highest %2 (bright)%3</source>
-        <translation>Madalaim %1 (tume) kuni kõrgeim %2 (hele)%3</translation>
-    </message>
-    <message>
-        <source>The section does not show every value: %1. Move it to see them.</source>
-        <translation>Lõige ei näita kõiki väärtusi: %1. Nihuta seda, et neid näha.</translation>
-    </message>
-    <message>
-        <source>The surface does not show every value: %1. Turn on Section to see them.</source>
-        <translation>Pind ei näita kõiki väärtusi: %1. Lülita Lõige sisse, et neid näha.</translation>
-    </message>
-    <message>
         <source>Force over the movement</source>
         <translation>Jõud sõltuvalt liikumisest</translation>
     </message>
@@ -83892,10 +91785,6 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
     <message>
         <source>Color Scale</source>
         <translation>Värviskaala</translation>
-    </message>
-    <message>
-        <source>The colors from the lowest value to the highest, in the view, its legend and the report</source>
-        <translation>Värvid madalaimast väärtusest kõrgeimani vaates, selle legendis ja aruandes</translation>
     </message>
     <message>
         <source>%1 was canceled before its end: solve it to export it.</source>
@@ -83948,20 +91837,8 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Uuringut %1 lahendatakse: Tühista lahendamine peatab selle.</translation>
     </message>
     <message>
-        <source>A study is being meshed: Cancel Solve stops it.</source>
-        <translation>Uuringut võrgustatakse: Tühista lahendamine peatab selle.</translation>
-    </message>
-    <message>
         <source>Solving %1…</source>
         <translation>Uuringu %1 lahendamine…</translation>
-    </message>
-    <message>
-        <source>iteration %1</source>
-        <translation>iteratsioon %1</translation>
-    </message>
-    <message>
-        <source>Solving %1 was canceled.</source>
-        <translation>Uuringu %1 lahendamine tühistati.</translation>
     </message>
     <message>
         <source>%1 solved: Results shows it on the bodies.</source>
@@ -84376,8 +92253,8 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Jooned tiiva kohal: tõstejõud laiusühiku kohta</translation>
     </message>
     <message>
-        <source>Aerodynamics Results</source>
-        <translation>Aerodünaamika tulemused</translation>
+        <source>Aircraft Results</source>
+        <translation>Õhusõiduki tulemused</translation>
     </message>
     <message>
         <source>Shows how close the wing is to stalling, the balance and the performance</source>
@@ -84508,16 +92385,8 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Sellel liikumisel pole pilti.</translation>
     </message>
     <message>
-        <source>Wind %1</source>
-        <translation>Tuul %1</translation>
-    </message>
-    <message>
         <source>The picked geometry has no direction: pick a flat or a cylindrical face, a straight or a circular edge, or an axis.</source>
         <translation>Valitud geomeetrial pole suunda: vali tasane või silindriline tahk, sirge või ringikujuline serv või telg.</translation>
-    </message>
-    <message>
-        <source>The wind needs a direction: give at least one component.</source>
-        <translation>Tuul vajab suunda: anna vähemalt üks komponent.</translation>
     </message>
     <message>
         <source>The density must be above 0.</source>
@@ -84532,36 +92401,16 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Vahe maapinnani peab olema suurem kui 0.</translation>
     </message>
     <message>
-        <source>Wind</source>
-        <translation>Tuul</translation>
-    </message>
-    <message>
-        <source>Sets the current airflow study&apos;s wind and how finely it is solved</source>
-        <translation>Määrab praeguse õhuvoolu-uuringu tuule ja lahendamise täpsuse</translation>
-    </message>
-    <message>
         <source>A component of the direction; its length does not matter</source>
         <translation>Suuna komponent; selle pikkus ei ole oluline</translation>
-    </message>
-    <message>
-        <source>Where the wind blows to; the arrow in the view shows it</source>
-        <translation>Kuhu tuul puhub; seda näitab nool vaates</translation>
     </message>
     <message>
         <source>Along</source>
         <translation>Piki</translation>
     </message>
     <message>
-        <source>A flat face the wind blows onto, or a round face, an edge or an axis it blows along</source>
-        <translation>Tasane tahk, millele tuul puhub, või ümar tahk, serv või telg, mida mööda see puhub</translation>
-    </message>
-    <message>
         <source>Reverse</source>
         <translation>Vastupidi</translation>
-    </message>
-    <message>
-        <source>The wind blows the other way</source>
-        <translation>Tuul puhub vastassuunas</translation>
     </message>
     <message>
         <source>Direction X</source>
@@ -84578,10 +92427,6 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
     <message>
         <source>Speed</source>
         <translation>Kiirus</translation>
-    </message>
-    <message>
-        <source>How fast the air comes toward the bodies</source>
-        <translation>Kui kiiresti õhk kehade poole liigub</translation>
     </message>
     <message>
         <source>Fluid</source>
@@ -84602,6 +92447,34 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
     <message>
         <source>Height above Sea (m)</source>
         <translation>Kõrgus merepinnast (m)</translation>
+    </message>
+    <message>
+        <source>The flow needs a direction: give at least one component.</source>
+        <translation>Vool vajab suunda: sisesta vähemalt üks komponent.</translation>
+    </message>
+    <message>
+        <source>Incoming Flow</source>
+        <translation>Pealevool</translation>
+    </message>
+    <message>
+        <source>Sets the flow toward the bodies and how finely it is solved</source>
+        <translation>Määrab kehade poole suunduva voolu ja selle, kui peenelt see lahendatakse</translation>
+    </message>
+    <message>
+        <source>Where the flow goes to; the arrow in the view shows it</source>
+        <translation>Kuhu vool suundub; seda näitab vaates olev nool</translation>
+    </message>
+    <message>
+        <source>A flat face the flow comes onto, or a round face, an edge or an axis it goes along</source>
+        <translation>Tasane tahk, millele vool peale tuleb, või ümar tahk, serv või telg, mida mööda see liigub</translation>
+    </message>
+    <message>
+        <source>The flow goes the other way</source>
+        <translation>Vool liigub vastassuunas</translation>
+    </message>
+    <message>
+        <source>How fast the fluid comes toward the bodies</source>
+        <translation>Kui kiiresti vedelik või gaas kehade poole tuleb</translation>
     </message>
     <message>
         <source>Height above Sea</source>
@@ -84632,8 +92505,56 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Tunnel</translation>
     </message>
     <message>
-        <source>A ground under the bodies that moves with the wind, as a road under a car</source>
-        <translation>Kehade all olev maapind, mis liigub tuulega kaasa nagu tee auto all</translation>
+        <source>A ground under the bodies that moves with the flow, as a road under a car</source>
+        <translation>Kehade all olev maapind, mis liigub koos vooluga nagu tee auto all</translation>
+    </message>
+    <message>
+        <source>External Flow Results</source>
+        <translation>Välisvoolu tulemused</translation>
+    </message>
+    <message>
+        <source>Shows the pressure, the streamlines and the drag of the current external flow study</source>
+        <translation>Näitab praeguse välisvoolu uuringu rõhku, voolujooni ja takistust</translation>
+    </message>
+    <message>
+        <source>Pressure colors the bodies; Flow speed colors the streamlines and the section</source>
+        <translation>Rõhk värvib kehad; Voolu kiirus värvib voolujooned ja lõike</translation>
+    </message>
+    <message>
+        <source>Draws the paths the fluid takes past the bodies</source>
+        <translation>Joonistab teed, mida mööda vool kehadest möödub</translation>
+    </message>
+    <message>
+        <source>Moves dots along the streamlines as fast as the fluid, slowed down alike</source>
+        <translation>Liigutab täppe mööda voolujooni voolu kiirusega, kõikjal ühtviisi aeglustatult</translation>
+    </message>
+    <message>
+        <source>Draws surfaces around the places where the flow turns, at the solve&apos;s last moment</source>
+        <translation>Joonistab pinnad ümber kohtade, kus vool keerleb, lahenduse viimasel hetkel</translation>
+    </message>
+    <message>
+        <source>How strongly the flow turns at the surfaces; a lower value shows weaker vortices</source>
+        <translation>Kui tugevalt vool pindadel keerleb; väiksem väärtus näitab nõrgemaid keeriseid</translation>
+    </message>
+    <message>
+        <source>Colors a plane through the flow beside the bodies</source>
+        <translation>Värvib kehade kõrval voolu läbiva tasandi</translation>
+    </message>
+    <message>
+        <source>Click the bodies where the flow is to be read: each click adds a probe off the surface</source>
+        <translation>Klõpsa kehadel seal, kus voolu lugeda: iga klõps lisab pinna kohale mõõtepunkti</translation>
+    </message>
+    <message>
+        <source>How far off the surface the next probe stands; empty: one cell of the flow</source>
+        <translation>Kui kaugel pinnast järgmine mõõtepunkt asub; tühi: üks voolu rakk</translation>
+    </message>
+    <message>
+        <source>Flow speed</source>
+        <translation>Voolu kiirus</translation>
+    </message>
+    <message>
+        <source>Pressure over the still fluid&apos;s</source>
+        <translation>Rõhk üle liikumatu keskkonna rõhu</translation>
     </message>
     <message>
         <source>Gap</source>
@@ -84712,24 +92633,8 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Mitu rakku kehade laiusele jääb; kaks korda rohkem võtab kuusteist korda kauem aega</translation>
     </message>
     <message>
-        <source>Airflow Results</source>
-        <translation>Õhuvoolu tulemused</translation>
-    </message>
-    <message>
-        <source>Shows the pressure, the streamlines and the drag of the current airflow study</source>
-        <translation>Näitab praeguse õhuvoolu-uuringu rõhku, voolujooni ja takistust</translation>
-    </message>
-    <message>
-        <source>Pressure colors the bodies; Air speed colors the streamlines and the section</source>
-        <translation>Rõhk värvib kehad; Õhu kiirus värvib voolujooned ja lõike</translation>
-    </message>
-    <message>
         <source>Streamlines</source>
         <translation>Voolujooned</translation>
-    </message>
-    <message>
-        <source>Draws the paths the air takes past the bodies</source>
-        <translation>Joonistab teed, mida mööda õhk kehadest möödub</translation>
     </message>
     <message>
         <source>Lines</source>
@@ -84740,32 +92645,12 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Mitu voolujoont algab kehade eest</translation>
     </message>
     <message>
-        <source>Moves dots along the streamlines as fast as the air, slowed down alike</source>
-        <translation>Liigutab punkte mööda voolujooni õhu kiirusega, kõiki ühtviisi aeglustades</translation>
-    </message>
-    <message>
         <source>Vortices</source>
         <translation>Keerised</translation>
     </message>
     <message>
-        <source>Draws surfaces around the places where the air turns, at the solve&apos;s last moment</source>
-        <translation>Joonistab pinnad kohtade ümber, kus õhk keerleb, lahendamise viimasel hetkel</translation>
-    </message>
-    <message>
         <source>Strength</source>
         <translation>Tugevus</translation>
-    </message>
-    <message>
-        <source>How strongly the air turns at the surfaces; a lower value shows weaker vortices</source>
-        <translation>Kui tugevalt õhk pindadel keerleb; väiksem väärtus näitab nõrgemaid keeriseid</translation>
-    </message>
-    <message>
-        <source>Colors a plane through the air beside the bodies</source>
-        <translation>Värvib kehade kõrval õhku läbiva tasandi</translation>
-    </message>
-    <message>
-        <source>Click the bodies where the air is to be read: each click adds a probe off the surface</source>
-        <translation>Klõpsa kehadel kohti, kus õhku mõõta: iga klõps lisab mõõtepunkti pinnast eemale</translation>
     </message>
     <message>
         <source>Probe Distance</source>
@@ -84776,24 +92661,12 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Üks rakk</translation>
     </message>
     <message>
-        <source>How far off the surface the next probe stands; empty: one cell of the air</source>
-        <translation>Kui kaugel pinnast järgmine mõõtepunkt asub; tühi: üks õhu rakk</translation>
-    </message>
-    <message>
         <source>Drag so far: %1</source>
         <translation>Takistus seni: %1</translation>
     </message>
     <message>
         <source>No vortex is this strong. Lower the Strength to see weaker ones.</source>
         <translation>Ükski keeris pole nii tugev. Nõrgemate nägemiseks vähenda tugevust.</translation>
-    </message>
-    <message>
-        <source>Air speed</source>
-        <translation>Õhu kiirus</translation>
-    </message>
-    <message>
-        <source>Pressure over the still air&apos;s</source>
-        <translation>Rõhk võrreldes seisva õhuga</translation>
     </message>
     <message>
         <source>%1, the flow so far</source>
@@ -84896,7 +92769,7 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Rõhk pinnal</translation>
     </message>
     <message>
-        <source>The gas pressure in a closed tank, on all of the picked faces, also above the liquid; 0: an open tank</source>
+        <source>The gas pressure in a closed tank, on all the picked faces, also above the liquid; 0: an open tank</source>
         <translation>Gaasi rõhk suletud mahutis kõigil valitud tahkudel, ka vedeliku kohal; 0: avatud mahuti</translation>
     </message>
     <message>
@@ -85000,8 +92873,8 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Annab järele</translation>
     </message>
     <message>
-        <source>Along the Normal leaves the faces free to slide; In Every Direction holds them sideways too</source>
-        <translation>Piki normaali laseb tahkudel vabalt libiseda; Igas suunas hoiab neid ka külgsuunas</translation>
+        <source>Along the Normal lets faces slide, half as stiff sideways in a hole; In Every Direction holds</source>
+        <translation>Piki normaali laseb tahkudel libiseda, augus poole väiksema külgjäikusega; Igas suunas hoiab neid paigal</translation>
     </message>
     <message>
         <source>Set a stiffness above 0.</source>
@@ -85066,6 +92939,10 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
     <message>
         <source>A moment of inertia is not negative.</source>
         <translation>Inertsimoment ei saa olla negatiivne.</translation>
+    </message>
+    <message>
+        <source>Type the center instead of picking it: the moments of inertia are about the axes of a coordinate system.</source>
+        <translation>Sisesta kese, ära vali seda: inertsimomendid on koordinaatsüsteemi telgede suhtes.</translation>
     </message>
     <message>
         <source>The picked point has no place in the design; pick another or type the point.</source>
@@ -85323,10 +93200,6 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Koormustsüklid</translation>
     </message>
     <message>
-        <source>Sets how the static study&apos;s loads repeat and how many times</source>
-        <translation>Määrab, kuidas ja mitu korda staatilise uuringu koormused korduvad</translation>
-    </message>
-    <message>
         <source>The loads of %1 repeat.</source>
         <translation>Korduvad uuringu %1 koormused.</translation>
     </message>
@@ -85397,6 +93270,22 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
     <message>
         <source>The static study&apos;s load case that repeats, with every load in it</source>
         <translation>Staatilise uuringu korduv koormusjuhtum koos kõigi selle koormustega</translation>
+    </message>
+    <message>
+        <source>Sets how the loads repeat and how many times</source>
+        <translation>Määrab, kuidas ja mitu korda koormused korduvad</translation>
+    </message>
+    <message>
+        <source>The stress of %1 at %2 swings one way and the other.</source>
+        <translation>Uuringu %1 pinge sagedusel %2 võngub mõlemas suunas.</translation>
+    </message>
+    <message>
+        <source>The largest stress of %1 swings one way and the other.</source>
+        <translation>Uuringu %1 suurim pinge võngub mõlemas suunas.</translation>
+    </message>
+    <message>
+        <source>An hour at 100 Hz is 360 000 cycles.</source>
+        <translation>Tund sagedusel 100 Hz on 360 000 tsüklit.</translation>
     </message>
     <message>
         <source>What the part has to stand; several rows count as if they took turns</source>
@@ -85475,24 +93364,29 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>ei arvestata</translation>
     </message>
     <message>
-        <source>The diameter of the loaded section, for the size&apos;s effect; empty: not counted</source>
-        <translation>Koormatud ristlõike läbimõõt suuruse mõju jaoks; tühi: ei arvestata</translation>
+        <source>The diameter of a bent or twisted section, for the size&apos;s effect; empty: not counted</source>
+        <translation>Painutatud või väänatud ristlõike läbimõõt suuruse mõju jaoks; tühi: ei arvestata</translation>
+    </message>
+    <message>
+        <source>What the loads mostly do to the part; over %1 thick a bent section is the weaker one</source>
+        <extracomment>%1 a thickness with its unit (&quot;34 mm&quot;).</extracomment>
+        <translation>Mida koormused detailiga peamiselt teevad; üle %1 paksusena on painutatud ristlõige nõrgem</translation>
+    </message>
+    <message>
+        <source>What the loads mostly do to the part</source>
+        <translation>Mida koormused detailiga peamiselt teevad</translation>
+    </message>
+    <message>
+        <source>How many parts of a hundred stand the endurance limit; short lives are less sure</source>
+        <translation>Mitu detaili sajast peab vastu väsimuspiirile; lühikesed eluead on ebakindlamad</translation>
     </message>
     <message>
         <source>Kind of Loading</source>
         <translation>Koormamise liik</translation>
     </message>
     <message>
-        <source>What the loads mostly do to the part: one pulled all over cracks sooner than one bent</source>
-        <translation>Mida koormused detailiga peamiselt teevad: üleni tõmmatud detail praguneb varem kui painutatud</translation>
-    </message>
-    <message>
         <source>Reliability</source>
         <translation>Töökindlus</translation>
-    </message>
-    <message>
-        <source>How many parts of a hundred live at least as long</source>
-        <translation>Mitu detaili sajast peab vähemalt nii kaua vastu</translation>
     </message>
     <message>
         <source>Notch Factor</source>
@@ -85539,6 +93433,10 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Mida kehade värvid näitavad</translation>
     </message>
     <message>
+        <source>The design or the vibration study changed since these results were solved.</source>
+        <translation>Mudel või vibratsiooniuuring on pärast nende tulemuste lahendamist muutunud.</translation>
+    </message>
+    <message>
         <source>The design or the static study changed since these results were solved.</source>
         <translation>Mudel või staatiline uuring on pärast nende tulemuste lahendamist muutunud.</translation>
     </message>
@@ -85575,16 +93473,16 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Proovilend</translation>
     </message>
     <message>
-        <source>Flies the study&apos;s aircraft with the keyboard in the 3D view</source>
-        <translation>Lennutab uuringu õhusõidukit 3D-vaates klaviatuuriga</translation>
+        <source>Flies the study&apos;s aircraft with the keyboard or a gamepad in the 3D view</source>
+        <translation>Lennutab uuringu õhusõidukit 3D-vaates klaviatuuri või mängupuldiga</translation>
     </message>
     <message>
         <source>Optimize Infill</source>
         <translation>Optimeeri täidet</translation>
     </message>
     <message>
-        <source>Finds the wall loops and infill zones that make the printed body stiffest</source>
-        <translation>Leiab seinaringid ja täitetsoonid, millega prinditud keha on jäigim</translation>
+        <source>Finds the wall loops and infill zones of the stiffest or lightest print</source>
+        <translation>Leiab jäigima või kergeima prinditud detaili seinaringid ja täitetsoonid</translation>
     </message>
     <message>
         <source>Optimize When Solving</source>
@@ -85593,6 +93491,10 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
     <message>
         <source>Solve looks for the infill; off: it analyzes the print as set</source>
         <translation>Lahenda otsib täite; väljas: analüüsib printi seatud kujul</translation>
+    </message>
+    <message>
+        <source>The stiffest print of a mass, or the lightest that carries the loads</source>
+        <translation>Kindla massiga jäigim prinditud detail või kergeim, mis kannab koormused</translation>
     </message>
     <message>
         <source>Mean Infill (%)</source>
@@ -85802,8 +93704,12 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Võrgustab praeguse uuringu kehad ilma lahendamata ja näitab võrku</translation>
     </message>
     <message>
-        <source>Meshing %1 was canceled.</source>
-        <translation>Uuringu %1 võrgustamine tühistati.</translation>
+        <source>Meshing %1 was canceled: no new mesh is kept.</source>
+        <translation>Uuringu %1 võrgustamine tühistati: uut võrku ei säilitata.</translation>
+    </message>
+    <message>
+        <source>%1 was deleted meanwhile: Undo brings it back with its mesh.</source>
+        <translation>%1 kustutati vahepeal: Võta tagasi toob selle koos võrguga tagasi.</translation>
     </message>
     <message>
         <source>Estimating the number of elements…</source>
@@ -85818,9 +93724,288 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>%1: ei saanud hinnata: %2</translation>
     </message>
     <message>
+        <source>Von Mises stress at %1</source>
+        <translation>Von Misese pinge hetkel %1</translation>
+    </message>
+    <message>
+        <source>Displacement at %1</source>
+        <translation>Siire sagedusel %1</translation>
+    </message>
+    <message>
+        <source>Plastic strain at %1</source>
+        <translation>Plastne deformatsioon hetkel %1</translation>
+    </message>
+    <message>
+        <source>%1 solved. %2</source>
+        <extracomment>%1 a study, %2 sentences of what happened.</extracomment>
+        <translation>%1 on lahendatud. %2</translation>
+    </message>
+    <message>
+        <source>%1 is ready to solve. Estimating how long it takes…</source>
+        <translation>%1 on lahendamiseks valmis. Hinnatakse, kui kaua see võtab…</translation>
+    </message>
+    <message>
+        <source>How long it takes is not known before its mesh is made.</source>
+        <translation>Kestus ei ole teada enne, kui võrk on loodud.</translation>
+    </message>
+    <message>
+        <source>How long it takes could not be estimated: %1</source>
+        <translation>Kestust ei saanud hinnata: %1</translation>
+    </message>
+    <message>
         <source>Solving it needs about %1 of memory, more than the %2 the solver may use. A larger element size needs less.</source>
         <extracomment>%1 and %2 amounts of memory with their unit (&quot;2.7 GB&quot;).</extracomment>
         <translation>Lahendamine vajab umbes %1 mälu, rohkem kui %2, mida lahendaja tohib kasutada. Suurem elemendi suurus vajab vähem.</translation>
+    </message>
+    <message>
+        <source>Note: %1</source>
+        <translation>Märkus: %1</translation>
+    </message>
+    <message>
+        <source>Solving then takes about %1.</source>
+        <extracomment>After the line of the meshing; %1 a time of the clock (&quot;12 min&quot;).</extracomment>
+        <translation>Seejärel võtab lahendamine umbes %1.</translation>
+    </message>
+    <message>
+        <source>Drop Test</source>
+        <translation>Kukkumiskatse</translation>
+    </message>
+    <message>
+        <source>Sets how the bodies fall on a hard floor, or how a hard ball knocks them</source>
+        <translation>Määrab, kuidas kehad kõvale põrandale kukuvad või kuidas kõva kuul neid lööb</translation>
+    </message>
+    <message>
+        <source>Impact</source>
+        <translation>Põrge</translation>
+    </message>
+    <message>
+        <source>Fall: the bodies land on a hard floor. Knock: a hard ball hits the bodies, which rest</source>
+        <translation>Kukkumine: kehad kukuvad kõvale põrandale. Löök: kõva kuul tabab paigal seisvaid kehi</translation>
+    </message>
+    <message>
+        <source>Given As</source>
+        <translation>Antud suurus</translation>
+    </message>
+    <message>
+        <source>How hard it hits: by the height it falls from, or by its speed at the impact</source>
+        <translation>Kui tugev on põrge: kukkumiskõrguse või põrkehetke kiiruse järgi</translation>
+    </message>
+    <message>
+        <source>How far the bodies, or the ball, have fallen when they hit</source>
+        <translation>Kui kõrgelt on kehad või kuul põrke hetkeks kukkunud</translation>
+    </message>
+    <message>
+        <source>The speed at the moment of the impact</source>
+        <translation>Kiirus põrke hetkel</translation>
+    </message>
+    <message>
+        <source>Hits at %1.</source>
+        <translation>Põrkub kiirusel %1.</translation>
+    </message>
+    <message>
+        <source>The study has supports: a body that is held does not fall. Take them off, or choose Knock.</source>
+        <translation>Uuringul on toed: keha, mida hoitakse, ei kuku. Eemalda toed või vali Löök.</translation>
+    </message>
+    <message>
+        <source>Ball</source>
+        <translation>Kuul</translation>
+    </message>
+    <message>
+        <source>The mass of the ball that hits the bodies</source>
+        <translation>Kehi tabava kuuli mass</translation>
+    </message>
+    <message>
+        <source>steel</source>
+        <translation>teras</translation>
+    </message>
+    <message>
+        <source>steel: %1</source>
+        <extracomment>The diameter of a steel ball, with its unit (&quot;50 mm&quot;).</extracomment>
+        <translation>teras: %1</translation>
+    </message>
+    <message>
+        <source>The ball&apos;s diameter; empty: that of a steel ball of its mass</source>
+        <translation>Kuuli läbimõõt; tühi: sama massiga teraskuuli läbimõõt</translation>
+    </message>
+    <message>
+        <source>Hits</source>
+        <translation>Löögikoht</translation>
+    </message>
+    <message>
+        <source>The face, edge or corner the ball hits, in its middle</source>
+        <translation>Tahk, serv või nurk, mille keskkohta kuul tabab</translation>
+    </message>
+    <message>
+        <source>Flies</source>
+        <translation>Lennusuund</translation>
+    </message>
+    <message>
+        <source>The way the ball flies</source>
+        <translation>Suund, milles kuul lendab</translation>
+    </message>
+    <message>
+        <source>Floor under the Bodies</source>
+        <translation>Põrand kehade all</translation>
+    </message>
+    <message>
+        <source>Floor</source>
+        <translation>Põrand</translation>
+    </message>
+    <message>
+        <source>On: the bodies stand on a hard floor. Off: only the study&apos;s supports hold them</source>
+        <translation>Sees: kehad seisavad kõval põrandal. Väljas: neid hoiavad ainult uuringu toed</translation>
+    </message>
+    <message>
+        <source>Way Down</source>
+        <translation>Suund alla</translation>
+    </message>
+    <message>
+        <source>How the bodies meet the floor: the face, edge or corner that hits first, or a direction</source>
+        <translation>Kuidas kehad põrandaga kohtuvad: tahk, serv või nurk, mis tabab esimesena, või suund</translation>
+    </message>
+    <message>
+        <source>Hits First</source>
+        <translation>Tabab esimesena</translation>
+    </message>
+    <message>
+        <source>Stands On</source>
+        <translation>Seisab</translation>
+    </message>
+    <message>
+        <source>A face lands flat; over an edge or a corner the center of mass is straight above it</source>
+        <translation>Tahk maandub lapiti; serva või nurga korral on massikese otse selle kohal</translation>
+    </message>
+    <message>
+        <source>Which way is down in the design</source>
+        <translation>Milline suund on mudelis alla</translation>
+    </message>
+    <message>
+        <source>Friction</source>
+        <translation>Hõõrdumine</translation>
+    </message>
+    <message>
+        <source>The coefficient of friction on the floor and between bodies that have no contact</source>
+        <translation>Hõõrdetegur põrandal ja kehade vahel, millel pole kontakti</translation>
+    </message>
+    <message>
+        <source>Time (ms)</source>
+        <translation>Aeg (ms)</translation>
+    </message>
+    <message>
+        <source>until it is over</source>
+        <translation>kuni põrge on läbi</translation>
+    </message>
+    <message>
+        <source>Solving</source>
+        <translation>Lahendamine</translation>
+    </message>
+    <message>
+        <source>How long the impact is followed; empty: found from the size, the speed and the materials</source>
+        <translation>Kui kaua põrget jälgitakse; tühi: leitakse suuruse, kiiruse ja materjalide järgi</translation>
+    </message>
+    <message>
+        <source>Moments Kept</source>
+        <translation>Säilitatavad hetked</translation>
+    </message>
+    <message>
+        <source>How many pictures the motion has, 1 to 400; empty: 40</source>
+        <translation>Mitu pilti on liikumises, 1 kuni 400; tühi: 40</translation>
+    </message>
+    <message>
+        <source>Mass Scaling</source>
+        <translation>Massi skaleerimine</translation>
+    </message>
+    <message>
+        <source>Makes the smallest elements heavier, so that the solve takes fewer steps</source>
+        <translation>Muudab väikseimad elemendid raskemaks, et lahendamine vajaks vähem samme</translation>
+    </message>
+    <message>
+        <source>Time Step (µs)</source>
+        <translation>Ajasamm (µs)</translation>
+    </message>
+    <message>
+        <source>Elements that need a shorter step than this get more mass</source>
+        <translation>Elemendid, mis vajavad sellest lühemat sammu, saavad massi juurde</translation>
+    </message>
+    <message>
+        <source>The last solve added no mass: no element needed a shorter step.</source>
+        <translation>Viimane lahendamine ei lisanud massi: ükski element ei vajanud lühemat sammu.</translation>
+    </message>
+    <message>
+        <source>The height must be above 0.</source>
+        <translation>Kõrgus peab olema suurem kui 0.</translation>
+    </message>
+    <message>
+        <source>The impact is faster than %1.</source>
+        <translation>Põrge on kiirem kui %1.</translation>
+    </message>
+    <message>
+        <source>The ball&apos;s mass must be above 0.</source>
+        <translation>Kuuli mass peab olema suurem kui 0.</translation>
+    </message>
+    <message>
+        <source>The ball&apos;s diameter must be above 0, or left empty.</source>
+        <translation>Kuuli läbimõõt peab olema suurem kui 0 või tühi.</translation>
+    </message>
+    <message>
+        <source>Pick the face, edge or corner the ball hits.</source>
+        <translation>Vali tahk, serv või nurk, mida kuul tabab.</translation>
+    </message>
+    <message>
+        <source>The direction must not be zero.</source>
+        <translation>Suund ei tohi olla null.</translation>
+    </message>
+    <message>
+        <source>Pick the face, edge or corner the bodies stand on.</source>
+        <translation>Vali tahk, serv või nurk, millel kehad seisavad.</translation>
+    </message>
+    <message>
+        <source>Pick the face, edge or corner that hits first.</source>
+        <translation>Vali tahk, serv või nurk, mis tabab esimesena.</translation>
+    </message>
+    <message>
+        <source>The friction must be 0 or more.</source>
+        <translation>Hõõrdetegur peab olema 0 või suurem.</translation>
+    </message>
+    <message>
+        <source>The time must be above 0, or left empty.</source>
+        <translation>Aeg peab olema suurem kui 0 või tühi.</translation>
+    </message>
+    <message>
+        <source>Between 1 and 400 moments are kept.</source>
+        <translation>Säilitatakse 1 kuni 400 hetke.</translation>
+    </message>
+    <message>
+        <source>The time step must be above 0.</source>
+        <translation>Ajasamm peab olema suurem kui 0.</translation>
+    </message>
+    <message>
+        <source>Drop Test Results</source>
+        <translation>Kukkumiskatse tulemused</translation>
+    </message>
+    <message>
+        <source>Shows where the impact stresses the bodies, and how hard it stops them</source>
+        <translation>Näitab, kus põrge kehi pingestab ja kui järsult see need peatab</translation>
+    </message>
+    <message>
+        <source>What the bodies&apos; colors show; the time under the view sets the moment</source>
+        <translation>Mida näitavad kehade värvid; hetke määrab vaate all olev aeg</translation>
+    </message>
+    <message>
+        <source>Largest values</source>
+        <translation>Suurimad väärtused</translation>
+    </message>
+    <message>
+        <source>Over the time</source>
+        <translation>Aja jooksul</translation>
+    </message>
+    <message>
+        <source>The solve&apos;s own check: no energy may go missing. It is good while less than 5&#xa0;% does.</source>
+        <translation>Lahenduse enda kontroll: energiat ei tohi kaduma minna. Tulemus on hea, kui puudu on alla 5&#xa0;%.</translation>
+    </message>
+    <message>
+        <source>Energies</source>
+        <translation>Energiad</translation>
     </message>
     <message>
         <source>How many elements these sizes give, estimated before any mesh is made</source>
@@ -85994,6 +94179,10 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Peatus enne täiskoormust: %1</translation>
     </message>
     <message>
+        <source>No load step has ended yet.</source>
+        <translation>Ükski koormussamm pole veel lõppenud.</translation>
+    </message>
+    <message>
         <source>No load steps solved.</source>
         <translation>Koormussamme pole lahendatud.</translation>
     </message>
@@ -86132,12 +94321,12 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Kihtide nihketugevus (MPa)</translation>
     </message>
     <message>
-        <source>0.6 times the material&apos;s tensile strength across the layers</source>
-        <translation>0,6 korda materjali tõmbetugevus risti kihtidega</translation>
+        <source>an estimate: 0.6 times the material&apos;s tensile strength across the layers</source>
+        <translation>hinnang: 0,6 korda materjali tõmbetugevus risti kihtidega</translation>
     </message>
     <message>
-        <source>The shear strength along the layers; empty: 0.6 times the tensile strength across them</source>
-        <translation>Nihketugevus piki kihte; tühi: 0,6 korda tõmbetugevus risti kihtidega</translation>
+        <source>The shear strength along the layers; empty: an estimate, 0.6 times the tensile strength across them</source>
+        <translation>Nihketugevus piki kihte; tühi: hinnang, 0,6 korda tõmbetugevus nendega risti</translation>
     </message>
     <message>
         <source>Use in Print Settings</source>
@@ -86684,7 +94873,7 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Värvi kvaliteedi järgi</translation>
     </message>
     <message>
-        <source>Colors each element by its radius ratio, from blue (poor) to violet (regular)</source>
+        <source>Colors each element by its radius ratio, from blue for poor to violet for regular</source>
         <translation>Värvib iga elemendi selle raadiuste suhte järgi, sinisest (halb) violetseni (korrapärane)</translation>
     </message>
     <message>
@@ -86696,12 +94885,20 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Mitu kehvimat elementi vaates märgitakse ja loetletakse</translation>
     </message>
     <message>
-        <source>OK keeps it in the view; Hide Results takes it off.</source>
-        <translation>OK jätab selle vaatesse; Peida eemaldab selle.</translation>
+        <source>OK keeps it in the view; Hide Mesh takes it off.</source>
+        <translation>OK jätab selle vaatesse; Peida võrk eemaldab selle.</translation>
     </message>
     <message>
         <source>%1 has no mesh yet: generate it or solve the study first.</source>
         <translation>Uuringul %1 pole veel võrku: loo see või lahenda kõigepealt uuring.</translation>
+    </message>
+    <message>
+        <source>Hide Mesh</source>
+        <translation>Peida võrk</translation>
+    </message>
+    <message>
+        <source>Takes the mesh off the view</source>
+        <translation>Eemaldab võrgu vaatest</translation>
     </message>
     <message>
         <source>Element quality (radius ratio)</source>
@@ -86904,22 +95101,17 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         </translation>
     </message>
     <message>
+        <source>%1: volume %2, highest stress %3</source>
+        <extracomment>%1 the iteration, %2 a percentage with its sign (&quot;35.2 %&quot;), %3 a stress with its unit (&quot;118 MPa&quot;).</extracomment>
+        <translation>%1: ruumala %2, suurim pinge %3</translation>
+    </message>
+    <message>
         <source>The shape was not checked</source>
         <translation>Kuju ei kontrollitud</translation>
     </message>
     <message>
         <source>The shape could not be checked: %1</source>
         <translation>Kuju ei saanud kontrollida: %1</translation>
-    </message>
-    <message>
-        <source>%1: compliance %2, volume %3</source>
-        <extracomment>%1 the iteration&apos;s number, %2 the compliance with its unit (&quot;1230 N·mm&quot;), %3 the volume with its percent sign (&quot;35.2 %&quot;).</extracomment>
-        <translation>%1: järeleandlikkus %2, ruumala %3</translation>
-    </message>
-    <message>
-        <source>, stress %1 of %2</source>
-        <extracomment>%1 the largest stress and %2 its limit, both with their unit (&quot;118 MPa&quot;).</extracomment>
-        <translation>, pinge %1 / %2</translation>
     </message>
     <message>
         <source>Checked as a body: compliance %1, %2 from the voxels&apos;</source>
@@ -86939,10 +95131,6 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Näita kuju</translation>
     </message>
     <message>
-        <source>Shows the current topology study&apos;s optimized shape</source>
-        <translation>Näitab praeguse topoloogiauuringu optimeeritud kuju</translation>
-    </message>
-    <message>
         <source>Make Body</source>
         <translation>Loo keha</translation>
     </message>
@@ -86959,16 +95147,12 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Topoloogia sätted</translation>
     </message>
     <message>
-        <source>Sets the target, kept regions and constraints of a topology study</source>
-        <translation>Määrab topoloogiauuringu sihi, säilitatavad piirkonnad ja piirangud</translation>
-    </message>
-    <message>
         <source>Target</source>
         <translation>Siht</translation>
     </message>
     <message>
-        <source>Keep a share of the design space&apos;s volume, or a mass</source>
-        <translation>Säilita osa projekteerimisruumi ruumalast või kindel mass</translation>
+        <source>Stiffest at a share of the volume or a mass, or the lightest that carries the loads</source>
+        <translation>Jäigim kindla ruumalaosa või massi juures või kergeim, mis kannab koormused</translation>
     </message>
     <message>
         <source>Volume (%)</source>
@@ -86987,8 +95171,16 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Optimeerimise vokselite küljepikkus; tühi: umbes 60 000 vokselit projekteerimisruumis</translation>
     </message>
     <message>
-        <source>The filter radius: members are at least about twice it; empty: 1.5 voxels</source>
-        <translation>Filtri raadius: vardad on vähemalt umbes kaks korda paksemad; tühi: 1,5 vokselit</translation>
+        <source>Shows the current topology optimization&apos;s shape</source>
+        <translation>Näitab praeguse topoloogia optimeerimise kuju</translation>
+    </message>
+    <message>
+        <source>Sets the target, kept regions and constraints of a topology optimization</source>
+        <translation>Määrab topoloogia optimeerimise eesmärgi, säilitatavad piirkonnad ja piirangud</translation>
+    </message>
+    <message>
+        <source>Members come out about this thick or thicker, a few thinner; empty: 1.5 voxels</source>
+        <translation>Vardad tulevad umbes nii paksud või paksemad, mõni õhem; tühi: 1,5 vokselit</translation>
     </message>
     <message>
         <source>Keep Around Loads</source>
@@ -87155,8 +95347,12 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Üleulatuse nurk</translation>
     </message>
     <message>
-        <source>The smallest angle from the build plate an overhang may have</source>
-        <translation>Vähim nurk, mis üleulatuval osal võib ehitusaluse suhtes olla</translation>
+        <source>Least angle from the build plate; along X, Y or Z, over 45° gives only vertical walls</source>
+        <translation>Vähim nurk ehitusalusest; piki X, Y või Z annab üle 45° ainult püstseinad</translation>
+    </message>
+    <message>
+        <source>%1 is not a topology optimization.</source>
+        <translation>%1 ei ole topoloogia optimeerimine.</translation>
     </message>
     <message>
         <source>The most design iterations</source>
@@ -87183,8 +95379,8 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Kontrolli kuju</translation>
     </message>
     <message>
-        <source>Solves the optimized shape as a body afterwards</source>
-        <translation>Lahendab optimeeritud kuju pärast kehana</translation>
+        <source>Solves the optimized shape as a body afterwards; Lightest always does</source>
+        <translation>Lahendab optimeeritud kuju pärast kehana; Kergeim teeb seda alati</translation>
     </message>
     <message>
         <source>Optimization History</source>
@@ -87204,18 +95400,6 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
     <message>
         <source>No design iteration solved.</source>
         <translation>Ühtegi kujunduse iteratsiooni pole lahendatud.</translation>
-    </message>
-    <message>
-        <source>%1 is not a topology study.</source>
-        <translation>%1 ei ole topoloogiauuring.</translation>
-    </message>
-    <message>
-        <source>Optimized shape</source>
-        <translation>Optimeeritud kuju</translation>
-    </message>
-    <message>
-        <source>Optimized shape, %1</source>
-        <translation>Optimeeritud kuju, %1</translation>
     </message>
     <message>
         <source>%1: the optimization %2. %3. Make Body turns the shape into a body.</source>
@@ -87413,6 +95597,496 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <source>%1 is steady: choose Over Time in Thermal Settings and solve it again.</source>
         <translation>%1 on statsionaarne: vali Soojuse sätetes Ajas muutuv ja lahenda uuesti.</translation>
     </message>
+    <message>
+        <source>Folding</source>
+        <translation>Voltimine</translation>
+    </message>
+    <message>
+        <source>Shows the selected sheet between its flat pattern and its finished shape</source>
+        <translation>Näitab valitud lehte laotuse ja valmis kuju vahel</translation>
+    </message>
+    <message>
+        <source>Close the command to open Folding.</source>
+        <translation>Voltimise avamiseks sulge käsk.</translation>
+    </message>
+    <message>
+        <source>Folding: select a sheet-metal body first.</source>
+        <translation>Voltimine: vali kõigepealt lehtmetallist keha.</translation>
+    </message>
+    <message>
+        <source>Folding: %1 is hidden. Show it first.</source>
+        <translation>Voltimine: %1 on peidetud. Näita seda esmalt.</translation>
+    </message>
+    <message>
+        <source>Folding: the sheet could not be drawn.</source>
+        <translation>Voltimine: lehte ei saanud joonistada.</translation>
+    </message>
+    <message>
+        <source>Folding: %1</source>
+        <translation>Voltimine: %1</translation>
+    </message>
+    <message>
+        <source>Folding closed: %1</source>
+        <translation>Voltimine suleti: %1</translation>
+    </message>
+    <message>
+        <source>Looking for collisions</source>
+        <translation>Kokkupõrgete otsimine</translation>
+    </message>
+    <message>
+        <source>3D Sketch</source>
+        <translation>3D-eskiis</translation>
+    </message>
+    <message>
+        <source>%1 is being solved</source>
+        <translation>Uuringut %1 lahendatakse</translation>
+    </message>
+    <message>
+        <source>%1 is being meshed</source>
+        <translation>Uuringut %1 võrgustatakse</translation>
+    </message>
+    <message>
+        <source>%1&apos;s parameter range is being solved</source>
+        <translation>Uuringu %1 parameetrivahemikku lahendatakse</translation>
+    </message>
+    <message>
+        <source>Canceling %1: it stops once the present stage, the factorization, has ended…</source>
+        <translation>Uuringu %1 tühistamine: see peatub, kui praegune etapp, faktoriseerimine, on lõppenud…</translation>
+    </message>
+    <message>
+        <source>Canceling %1…</source>
+        <translation>Uuringu %1 tühistamine…</translation>
+    </message>
+    <message>
+        <source>Canceling the meshing of %1…</source>
+        <translation>Uuringu %1 võrgustamise tühistamine…</translation>
+    </message>
+    <message>
+        <source>Canceling %1&apos;s parameter range…</source>
+        <translation>Uuringu %1 parameetrivahemiku tühistamine…</translation>
+    </message>
+    <message>
+        <source>Stops the parameter range and keeps its finished steps</source>
+        <translation>Peatab parameetrivahemiku ja säilitab selle valmis sammud</translation>
+    </message>
+    <message>
+        <source>Solving %1 was canceled: nothing of this solve is kept, and its earlier results stay.</source>
+        <translation>Uuringu %1 lahendamine tühistati: sellest lahendamisest ei säilitata midagi ja varasemad tulemused jäävad alles.</translation>
+    </message>
+    <message>
+        <source>Solving %1 was canceled: nothing of it is kept.</source>
+        <translation>Uuringu %1 lahendamine tühistati: sellest ei säilitata midagi.</translation>
+    </message>
+    <message>
+        <source>Stress at %1</source>
+        <translation>Pinge sagedusel %1</translation>
+    </message>
+    <message>
+        <source>Acceleration at %1</source>
+        <translation>Kiirendus sagedusel %1</translation>
+    </message>
+    <message>
+        <source>Shaking</source>
+        <translation>Väristamine</translation>
+    </message>
+    <message>
+        <source>Sets what shakes the bodies: their loads, or their supports</source>
+        <translation>Määrab, mis kehi väristab: nende koormused või toed</translation>
+    </message>
+    <message>
+        <source>Shaken By</source>
+        <translation>Väristaja</translation>
+    </message>
+    <message>
+        <source>Loads that swing, as a motor&apos;s; supports that shake, as on a shaker; or transport</source>
+        <translation>Võnkuvad koormused, nagu mootoril; värisevad toed, nagu vibrostendil; või transport</translation>
+    </message>
+    <message>
+        <source>The study has no load that swings: add a force, a pressure or a moment.</source>
+        <translation>Uuringus pole võnkuvat koormust: lisa jõud, rõhk või moment.</translation>
+    </message>
+    <message>
+        <source>Every load swings between its size and its opposite, all at the same frequency.</source>
+        <translation>Iga koormus võngub oma suuruse ja selle vastandväärtuse vahel, kõik samal sagedusel.</translation>
+    </message>
+    <message>
+        <source>Phases</source>
+        <translation>Faasid</translation>
+    </message>
+    <message>
+        <source>The load that swings ahead of the others or behind them</source>
+        <translation>Koormus, mis võngub teistest ees või taga</translation>
+    </message>
+    <message>
+        <source>Ahead By (°)</source>
+        <translation>Ees (°)</translation>
+    </message>
+    <message>
+        <source>How far ahead of a load without a phase; two loads of one turning shaft: 90</source>
+        <translation>Kui palju on see ees faasita koormusest; ühe pöörleva võlli kaks koormust: 90</translation>
+    </message>
+    <message>
+        <source>Add Phase</source>
+        <translation>Lisa faas</translation>
+    </message>
+    <message>
+        <source>Phase %1</source>
+        <translation>Faas %1</translation>
+    </message>
+    <message>
+        <source>Loads that do not swing in step with the others</source>
+        <translation>Koormused, mis ei võngu teistega samas taktis</translation>
+    </message>
+    <message>
+        <source>Where the supports shake to and fro, all together</source>
+        <translation>Suund, milles toed edasi-tagasi värisevad, kõik koos</translation>
+    </message>
+    <message>
+        <source>What stays the same at every frequency of the range</source>
+        <translation>Mis jääb vahemiku igal sagedusel samaks</translation>
+    </message>
+    <message>
+        <source>Acceleration (g)</source>
+        <translation>Kiirendus (g)</translation>
+    </message>
+    <message>
+        <source>From the middle to the end of the swing, not from end to end</source>
+        <translation>Võnke keskkohast äärmise asendini, mitte ühest äärmisest asendist teiseni</translation>
+    </message>
+    <message>
+        <source>Speed (mm/s)</source>
+        <translation>Kiirus (mm/s)</translation>
+    </message>
+    <message>
+        <source>Speed (%1/s)</source>
+        <translation>Kiirus (%1/s)</translation>
+    </message>
+    <message>
+        <source>The largest speed of the swing</source>
+        <translation>Võnke suurim kiirus</translation>
+    </message>
+    <message>
+        <source>Spectrum</source>
+        <translation>Spekter</translation>
+    </message>
+    <message>
+        <source>The points in the order of their frequencies</source>
+        <translation>Punktid sageduste järjekorras</translation>
+    </message>
+    <message>
+        <source>Density (g²/Hz)</source>
+        <translation>Tihedus (g²/Hz)</translation>
+    </message>
+    <message>
+        <source>The acceleration&apos;s power spectral density at the frequency</source>
+        <translation>Kiirenduse võimsusspektri tihedus sellel sagedusel</translation>
+    </message>
+    <message>
+        <source>The acceleration&apos;s power spectrum, straight between its points on logarithmic scales</source>
+        <translation>Kiirenduse võimsusspekter, punktide vahel logaritmilistel skaaladel sirge</translation>
+    </message>
+    <message>
+        <source>Phase %1: choose the load.</source>
+        <translation>Faas %1: vali koormus.</translation>
+    </message>
+    <message>
+        <source>Phase %1: this load has a phase already.</source>
+        <translation>Faas %1: sellel koormusel on juba faas.</translation>
+    </message>
+    <message>
+        <source>Phase %1: give the angle in degrees.</source>
+        <translation>Faas %1: anna nurk kraadides.</translation>
+    </message>
+    <message>
+        <source>Pick the edge, axis or face the supports shake along.</source>
+        <translation>Vali serv, telg või tahk, mille suunas toed värisevad.</translation>
+    </message>
+    <message>
+        <source>The size of the shaking must be above 0.</source>
+        <translation>Väristamise suurus peab olema üle 0.</translation>
+    </message>
+    <message>
+        <source>The spectrum&apos;s frequencies must be above 0.</source>
+        <translation>Spektri sagedused peavad olema üle 0.</translation>
+    </message>
+    <message>
+        <source>Point %1: its frequency must be above the one before it.</source>
+        <translation>Punkt %1: selle sagedus peab olema suurem kui eelmisel punktil.</translation>
+    </message>
+    <message>
+        <source>Point %1: its density must be above 0.</source>
+        <translation>Punkt %1: selle tihedus peab olema üle 0.</translation>
+    </message>
+    <message>
+        <source>Frequencies and Damping</source>
+        <translation>Sagedused ja summutus</translation>
+    </message>
+    <message>
+        <source>Sets the range of frequencies and how fast a swing dies out by itself</source>
+        <translation>Määrab sagedusvahemiku ja selle, kui kiiresti võnkumine ise sumbub</translation>
+    </message>
+    <message>
+        <source>The highest frequency; the solve looks closer around each natural frequency</source>
+        <translation>Kõrgeim sagedus; lahendamine vaatleb iga omavõnkesageduse ümbrust tihedamalt</translation>
+    </message>
+    <message>
+        <source>The range is the spectrum&apos;s: %1 to %2.</source>
+        <translation>Vahemik on spektri oma: %1 kuni %2.</translation>
+    </message>
+    <message>
+        <source>Damping (%)</source>
+        <translation>Summutus (%)</translation>
+    </message>
+    <message>
+        <source>Damping</source>
+        <translation>Summutus</translation>
+    </message>
+    <message>
+        <source>The share of the damping at which the part no longer swings at all (critical damping)</source>
+        <translation>Osa summutusest, mille juures detail enam üldse ei võngu (kriitiline summutus)</translation>
+    </message>
+    <message>
+        <source>At a natural frequency half the damping doubles the movement and the stress. Take the low end of what is usual when you do not know it.</source>
+        <translation>Omavõnkesagedusel kahekordistab poole väiksem summutus liikumise ja pinge. Kui sa summutust ei tea, võta tavapärase vahemiku alumine ots.</translation>
+    </message>
+    <message>
+        <source>Own Damping</source>
+        <translation>Oma summutus</translation>
+    </message>
+    <message>
+        <source>The mode&apos;s number; 1 is the lowest natural frequency</source>
+        <translation>Võnkevormi number; 1 on madalaim omavõnkesagedus</translation>
+    </message>
+    <message>
+        <source>This mode&apos;s own share of critical damping, as measured</source>
+        <translation>Selle võnkevormi oma osa kriitilisest summutusest, mõõdetud</translation>
+    </message>
+    <message>
+        <source>Add Mode</source>
+        <translation>Lisa võnkevorm</translation>
+    </message>
+    <message>
+        <source>Mode Damping %1</source>
+        <translation>Vormi summutus %1</translation>
+    </message>
+    <message>
+        <source>Modes with a damping of their own</source>
+        <translation>Oma summutusega võnkevormid</translation>
+    </message>
+    <message>
+        <source>Modes whose damping is not that of the others</source>
+        <translation>Võnkevormid, mille summutus erineb teiste omast</translation>
+    </message>
+    <message>
+        <source>The lowest frequency must be above 0.</source>
+        <translation>Madalaim sagedus peab olema üle 0.</translation>
+    </message>
+    <message>
+        <source>The highest frequency must be above the lowest.</source>
+        <translation>Kõrgeim sagedus peab olema madalaimast suurem.</translation>
+    </message>
+    <message>
+        <source>The damping must be from 0.01 to 50 %.</source>
+        <translation>Summutus peab olema vahemikus 0,01 kuni 50 %.</translation>
+    </message>
+    <message>
+        <source>Mode Damping %1: the modes are counted 1, 2, 3 from the lowest.</source>
+        <translation>Vormi summutus %1: võnkevorme loendatakse 1, 2, 3 alates madalaimast.</translation>
+    </message>
+    <message>
+        <source>Mode Damping %1: this mode has a damping already.</source>
+        <translation>Vormi summutus %1: sellel võnkevormil on juba summutus.</translation>
+    </message>
+    <message>
+        <source>Mode Damping %1: the damping must be from 0.01 to 50 %.</source>
+        <translation>Vormi summutus %1: summutus peab olema vahemikus 0,01 kuni 50 %.</translation>
+    </message>
+    <message>
+        <source>Vibration Results</source>
+        <translation>Vibratsiooni tulemused</translation>
+    </message>
+    <message>
+        <source>Shows how strongly the bodies shake and how large their stress gets</source>
+        <translation>Näitab, kui tugevalt kehad värisevad ja kui suureks nende pinge läheb</translation>
+    </message>
+    <message>
+        <source>Shape At</source>
+        <translation>Kuju sagedusel</translation>
+    </message>
+    <message>
+        <source>The frequency whose shape is drawn, and of the values at the frequency</source>
+        <translation>Sagedus, mille kuju joonistatakse ja mille kohta käivad sageduse väärtused</translation>
+    </message>
+    <message>
+        <source>A frequency within the range that was solved</source>
+        <translation>Sagedus lahendatud vahemikust</translation>
+    </message>
+    <message>
+        <source>How the shape is drawn: scaled up to be seen, or as large as it is</source>
+        <translation>Kuidas kuju joonistatakse: nähtavuseks võimendatult või tegelikus suuruses</translation>
+    </message>
+    <message>
+        <source>Plays the swing at the frequency, each place with its own phase, slowed down</source>
+        <translation>Esitab võnkumise sellel sagedusel aeglustatult, iga koht oma faasiga</translation>
+    </message>
+    <message>
+        <source>Curve over the frequencies</source>
+        <translation>Kõver üle sageduste</translation>
+    </message>
+    <message>
+        <source>Click the bodies where the movement is to be read: each click adds a probe</source>
+        <translation>Klõpsa kehadel kohti, kus liikumist lugeda: iga klõps lisab mõõtepunkti</translation>
+    </message>
+    <message>
+        <source>Curve Of</source>
+        <translation>Mille kõver</translation>
+    </message>
+    <message>
+        <source>The largest values of all bodies, or a probe&apos;s own</source>
+        <translation>Kõigi kehade suurimad väärtused või mõõtepunkti enda omad</translation>
+    </message>
+    <message>
+        <source>The value drawn over the frequencies, a ring at each peak with its mode</source>
+        <translation>Üle sageduste joonistatav väärtus; rõngas tähistab iga tippu koos selle võnkevormiga</translation>
+    </message>
+    <message>
+        <source>Click a point on the bodies to see how it shakes at each frequency.</source>
+        <translation>Klõpsa kehade punktil, et näha, kuidas see igal sagedusel väriseb.</translation>
+    </message>
+    <message>
+        <source>The bodies do not move.</source>
+        <translation>Kehad ei liigu.</translation>
+    </message>
+    <message>
+        <source>%1 does not move, or is outside the bodies.</source>
+        <translation>%1 ei liigu või on väljaspool kehi.</translation>
+    </message>
+    <message>
+        <source>What the analysis leaves out</source>
+        <translation>Mida analüüs arvesse ei võta</translation>
+    </message>
+    <message>
+        <source>Choose a frequency from %1 to %2, the range that was solved.</source>
+        <translation>Vali sagedus vahemikust %1 kuni %2, mis lahendati.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Problems in Simulate lists %n more piece(s) cut free.</source>
+        <translation>
+            <numerusform>Simuleerimise loendis Probleemid on veel %n lahti lõigatud tükk.</numerusform>
+            <numerusform>Simuleerimise loendis Probleemid on veel %n lahti lõigatud tükki.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Your shop&apos;s materials for routers</source>
+        <translation>Sinu töökoja materjalid portaalfreespinkidele</translation>
+    </message>
+    <message>
+        <source>Your shop&apos;s materials for mills</source>
+        <translation>Sinu töökoja materjalid freespinkidele</translation>
+    </message>
+    <message>
+        <source>From Body (%1)</source>
+        <translation>Kehalt (%1)</translation>
+    </message>
+    <message>
+        <source>%1, the material of the design</source>
+        <translation>%1, mudeli materjal</translation>
+    </message>
+    <message>
+        <source>%1 from the component %2</source>
+        <translation>%1 komponendist %2</translation>
+    </message>
+    <message>
+        <source>%1 from %2</source>
+        <translation>%1 allikast %2</translation>
+    </message>
+    <message>
+        <source>%1, picked by hand</source>
+        <translation>%1, käsitsi valitud</translation>
+    </message>
+    <message>
+        <source>%1, cut as %2</source>
+        <translation>%1, töödeldakse nagu %2</translation>
+    </message>
+    <message>
+        <source>%1, with cutting values of its own</source>
+        <translation>%1, oma lõikeväärtustega</translation>
+    </message>
+    <message>
+        <source>%1 (deleted)</source>
+        <extracomment>A simulation study that was deleted while it is solved; %1 its name.</extracomment>
+        <translation>%1 (kustutatud)</translation>
+    </message>
+    <message>
+        <source>%1 was deleted meanwhile: Undo brings it back with its results.</source>
+        <translation>%1 kustutati vahepeal: Võta tagasi toob selle koos tulemustega tagasi.</translation>
+    </message>
+    <message>
+        <source>Finish Edit in Place first: Export on Save is set in the design&apos;s own tab.</source>
+        <translation>Lõpeta esmalt kohapeal redigeerimine: Eksport salvestamisel määratakse mudeli enda vahekaardil.</translation>
+    </message>
+    <message>
+        <source>Folder for Export on Save</source>
+        <translation>Kaust: Eksport salvestamisel</translation>
+    </message>
+    <message>
+        <source>The next save writes the files.</source>
+        <translation>Failid kirjutatakse järgmisel salvestamisel.</translation>
+    </message>
+    <message>
+        <source>The design is saved. Its exports were not written: %1</source>
+        <translation>Mudel on salvestatud. Selle eksporte ei kirjutatud: %1</translation>
+    </message>
+    <message>
+        <source>Folder…</source>
+        <translation>Kaust…</translation>
+    </message>
+    <message>
+        <source>Opens Export on Save, where the folder is chosen</source>
+        <translation>Avab akna Eksport salvestamisel, kus valitakse kaust</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Asenda</translation>
+    </message>
+    <message>
+        <source>Replaces what is there now and on each later save</source>
+        <translation>Asendab seal praegu oleva, ka igal järgmisel salvestamisel</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Üksikasjad</translation>
+    </message>
+    <message>
+        <source>Shows each file that was not written, and why</source>
+        <translation>Näitab iga faili, mida ei kirjutatud, ja põhjust</translation>
+    </message>
+    <message>
+        <source>Export on Save</source>
+        <translation>Eksport salvestamisel</translation>
+    </message>
+    <message>
+        <source>Writing the exports of %1 before it closes…
+Skip leaves the files of the save before this one.</source>
+        <translation>%1: eksporte kirjutatakse enne sulgemist…
+Jäta vahele säilitab eelmise salvestamise failid.</translation>
+    </message>
+    <message>
+        <source>&amp;Skip</source>
+        <translation>&amp;Jäta vahele</translation>
+    </message>
+    <message>
+        <source>The design is saved either way.</source>
+        <translation>Mudel salvestatakse igal juhul.</translation>
+    </message>
+    <message>
+        <source>&amp;Replace</source>
+        <translation>&amp;Asenda</translation>
+    </message>
+    <message>
+        <source>&amp;Keep</source>
+        <translation>&amp;Jäta alles</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -87600,12 +96274,55 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
 <context>
     <name>mitcad::ManipulatorOverlay</name>
     <message>
+        <source>%1: drag it, or click to type a value</source>
+        <translation>%1: lohista või klõpsa väärtuse sisestamiseks</translation>
+    </message>
+    <message>
+        <source>%1: click to type a value</source>
+        <translation>%1: klõpsa väärtuse sisestamiseks</translation>
+    </message>
+    <message>
         <source>%1: click to type a value; Enter keeps it, Esc cancels</source>
         <translation>%1: klõpsake väärtuse sisestamiseks; Enter säilitab selle, Esc tühistab</translation>
     </message>
     <message>
         <source>Snapped</source>
         <translation>Kleepitud</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::ManufacturingCheckView</name>
+    <message>
+        <source>Components</source>
+        <translation>Komponendid</translation>
+    </message>
+    <message>
+        <source>Manufacturing Method of %1</source>
+        <translation>Valmistusviis: %1</translation>
+    </message>
+    <message>
+        <source>How the component is made; kept as its Manufacturing Method property</source>
+        <translation>Kuidas komponent valmistatakse; hoitakse selle atribuudina Valmistusviis</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Hides the single findings</source>
+        <translation>Peidab üksikud leiud</translation>
+    </message>
+    <message>
+        <source>Shows the single findings</source>
+        <translation>Näitab üksikuid leide</translation>
+    </message>
+    <message>
+        <source>Zooms to it</source>
+        <translation>Suumib selle juurde</translation>
     </message>
 </context>
 <context>
@@ -87623,6 +96340,26 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>Otsi</translation>
     </message>
     <message>
+        <source>All</source>
+        <translation>Kõik</translation>
+    </message>
+    <message>
+        <source>European</source>
+        <translation>Euroopa</translation>
+    </message>
+    <message>
+        <source>American</source>
+        <translation>Ameerika</translation>
+    </message>
+    <message>
+        <source>Grades</source>
+        <translation>Margid</translation>
+    </message>
+    <message>
+        <source>List every material, or only the European or the American grades</source>
+        <translation>Loetle kõik materjalid või ainult Euroopa või Ameerika margid</translation>
+    </message>
+    <message>
         <source>Materials of the dataset</source>
         <translation>Andmekogumi materjalid</translation>
     </message>
@@ -87633,6 +96370,10 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
     <message>
         <source>Class</source>
         <translation>Klass</translation>
+    </message>
+    <message>
+        <source>Sources of the values</source>
+        <translation>Väärtuste allikad</translation>
     </message>
     <message>
         <source>Create</source>
@@ -87659,8 +96400,8 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
         <translation>%1 ja %2</translation>
     </message>
     <message>
-        <source>Values from %1, converted into the design&apos;s units. Values are typical: check them against the supplier&apos;s data.</source>
-        <translation>Väärtused alates %1, teisendatud disaini ühikuteks. Väärtused on tüüpilised: kontrollige neid tarnija andmetega.</translation>
+        <source>Values from %1, converted into the design&apos;s units. Check them against the supplier&apos;s data.</source>
+        <translation>Väärtused allikast %1, teisendatud mudeli ühikutesse. Kontrolli neid tarnija andmete järgi.</translation>
     </message>
     <message>
         <source>Pick a material and grade to see its values.</source>
@@ -87682,8 +96423,8 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
 <context>
     <name>mitcad::MaterialPropertiesBox</name>
     <message>
-        <source>Values are typical: check them against the supplier&apos;s data.</source>
-        <translation>Väärtused on tüüpilised: kontrollige neid tarnija andmetega.</translation>
+        <source>Check the values against the supplier&apos;s data.</source>
+        <translation>Kontrolli väärtusi tarnija andmete järgi.</translation>
     </message>
     <message>
         <source>Not given</source>
@@ -87872,6 +96613,10 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
     <message>
         <source>Materials by place and class</source>
         <translation>Materjalid koha ja klassi järgi</translation>
+    </message>
+    <message>
+        <source>Browse what the search finds in the material dataset, and make materials of it</source>
+        <translation>Sirvi otsingu tulemusi materjali andmekogus ja loo neist materjale</translation>
     </message>
     <message>
         <source>★ Used for new designs</source>
@@ -88096,6 +96841,13 @@ Taastamine loeb failist välja kõik loetava uude mudelisse ja parandab vead, mi
     <message>
         <source>Browse Material Dataset…</source>
         <translation>Sirvi materjali andmekogu…</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n in the Material Dataset…</source>
+        <translation>
+            <numerusform>%n materjali andmekogus…</numerusform>
+            <numerusform>%n materjali andmekogus…</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n material(s) made from the dataset.</source>
@@ -88409,8 +97161,8 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
         <translation>kus liigend on</translation>
     </message>
     <message>
-        <source>The value to key (30 deg, 12 mm); empty: where the joint is in the design</source>
-        <translation>Väärtus võtmele (30 kraadi, 12 mm); tühi: kus liigend on projekteerimisel</translation>
+        <source>The value to key, like 30 deg or 12 mm; empty: where the joint is in the design</source>
+        <translation>Võtmekaadri väärtus, nt 30 deg või 12 mm; tühi: liigendi asend mudelis</translation>
     </message>
     <message>
         <source>Add &amp;Key</source>
@@ -89209,8 +97961,8 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
         <translation>Lenda</translation>
     </message>
     <message>
-        <source>What follows the cap: the model (Object) or the camera (Camera, Fly)</source>
-        <translation>Mis järgneb korki: mudel (Object) või kaamera (Camera, Fly)</translation>
+        <source>What follows the cap: the model for Object, the camera for Camera and Fly</source>
+        <translation>Mis juhtnuppu järgib: Objekti puhul mudel, Kaamera ja Lennu puhul kaamera</translation>
     </message>
     <message>
         <source>Selection</source>
@@ -89553,8 +98305,9 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
         <translation>%1: tõmmake üles, et suumida sisse, alla, et vähendada</translation>
     </message>
     <message>
-        <source>Drag to move the orientation cube; when focused, the arrow keys move it and Delete resets it</source>
-        <translation>Orientatsioonikuubi teisaldamiseks lohistage; kui see on fookuses, liigutavad nooleklahvid seda ja kustutusklahv lähtestab selle</translation>
+        <source>Drag to move the orientation cube; when focused, the arrow keys move it and %1 resets it</source>
+        <extracomment>%1 a key&apos;s name: &quot;… and Del resets it&quot;.</extracomment>
+        <translation>Orientatsioonikuubi teisaldamiseks lohista; kui see on fookuses, liigutavad seda nooleklahvid ja %1 lähtestab selle</translation>
     </message>
     <message>
         <source>Move the orientation cube</source>
@@ -89990,8 +98743,8 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
         <translation>Sulge</translation>
     </message>
     <message>
-        <source>Close the panel (View menu shows it again)</source>
-        <translation>Paneeli sulgemine (menüü Vaade kuvab selle uuesti)</translation>
+        <source>Close the panel; the View menu shows it again</source>
+        <translation>Sulgeb paneeli; menüü Vaade näitab seda uuesti</translation>
     </message>
     <message>
         <source>Dock the panel</source>
@@ -90157,12 +98910,19 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
         <translation>Otsingu tulemused: %1</translation>
     </message>
     <message>
-        <source>Type to search; Enter puts the name in; Esc closes the list.</source>
-        <translation>Otsimiseks tippige; Enter lisab nime; Esc sulgeb loendi.</translation>
+        <source>Type to search; Enter puts the name in; %1 closes the list.</source>
+        <extracomment>%1 a key&apos;s name: &quot;Esc closes the list.&quot;</extracomment>
+        <translation>Otsimiseks tipi; Enter lisab nime; %1 sulgeb loendi.</translation>
     </message>
     <message>
-        <source>Enter puts the name in; Esc closes the list.</source>
-        <translation>Enter paneb nime sisse; Esc sulgeb loendi.</translation>
+        <source>Enter puts the name in; %1 closes the list.</source>
+        <extracomment>%1 a key&apos;s name: &quot;Esc closes the list.&quot;</extracomment>
+        <translation>Enter lisab nime; %1 sulgeb loendi.</translation>
+    </message>
+    <message>
+        <source>%1 on an empty value removes the name</source>
+        <extracomment>%1 a key&apos;s name: &quot;Backspace on an empty value …&quot;.</extracomment>
+        <translation>%1 tühjal väärtusel eemaldab nime</translation>
     </message>
     <message>
         <source>name = value names this field&apos;s own parameter.</source>
@@ -90175,10 +98935,6 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
     <message>
         <source>The design has no such parameter now.</source>
         <translation>Mudelil pole sellist parameetrit praegu.</translation>
-    </message>
-    <message>
-        <source>Backspace on an empty value removes the name</source>
-        <translation>Tühja väärtuse korral eemaldab tagasilükkeklahv nime</translation>
     </message>
     <message>
         <source>Insert Parameter…</source>
@@ -90286,6 +99042,14 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
         <source>Number</source>
         <translation>Number</translation>
     </message>
+    <message>
+        <source>Text in quotes, such as &quot;Front&quot;</source>
+        <translation>Tekst jutumärkides, näiteks &quot;Front&quot;</translation>
+    </message>
+    <message>
+        <source>Put text in quotes, such as &quot;Front&quot;; a name without quotes refers to another parameter</source>
+        <translation>Pane tekst jutumärkidesse, näiteks &quot;Front&quot;; jutumärkideta nimi viitab teisele parameetrile</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::ParametersDialog</name>
@@ -90312,10 +99076,6 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
     <message>
         <source>New Group…</source>
         <translation>Uus rühm…</translation>
-    </message>
-    <message>
-        <source>Make a group of user parameters (in the selected group)</source>
-        <translation>Kasutajaparameetrite rühma loomine (valitud rühmas)</translation>
     </message>
     <message>
         <source>Import…</source>
@@ -90410,6 +99170,10 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
         <translation>Liugur</translation>
     </message>
     <message>
+        <source>Delete a user parameter; dimmed while something uses it, as its tooltip says</source>
+        <translation>Kustutab kasutaja parameetri; pole saadaval, kuni miski seda kasutab, nagu ütleb selle kohtspikker</translation>
+    </message>
+    <message>
         <source>Number for a number without a unit; Text for a text</source>
         <translation>Arv arvu jaoks ilma ühikuta; Tekst teksti jaoks</translation>
     </message>
@@ -90436,6 +99200,19 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
     <message>
         <source>No published parameters yet. Click a parameter&apos;s ★ in the User Parameters tab to put it on the form. A model parameter is moved to User Parameters first.</source>
         <translation>Avaldatud parameetreid veel pole. Klõpsa parameetri ★ vahekaardil Kasutaja parameetrid, et see vormile panna. Mudeli parameeter viiakse enne üle kasutaja parameetrite hulka.</translation>
+    </message>
+    <message>
+        <source>Update &amp;on each change</source>
+        <translation>Uuenda &amp;iga muudatuse järel</translation>
+    </message>
+    <message>
+        <source>Only user parameters are published: its context menu moves it to User Parameters</source>
+        <translation>Avaldatakse ainult kasutaja parameetreid: selle kontekstimenüü teisaldab selle kasutaja parameetrite hulka</translation>
+    </message>
+    <message>
+        <source>Group %1: double-click or %2 renames it</source>
+        <extracomment>%1 a group&apos;s name, %2 a key&apos;s: &quot;Group Size: double-click or F2 renames it&quot;.</extracomment>
+        <translation>Rühm %1: topeltklõps või %2 nimetab selle ümber</translation>
     </message>
     <message>
         <source>Not applied: %1</source>
@@ -90509,20 +99286,12 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
         <translation>Standardvaade näitab salvestatud rühmi ja omanikke; ülejäänud kaks näitavad, kus parameetreid kasutatakse</translation>
     </message>
     <message>
-        <source>Delete a user parameter; dimmed while something uses it (its tooltip says what)</source>
-        <translation>Kustuta kasutaja parameeter; hägustatud, kuni miski seda kasutab (selle vihje ütleb, mis)</translation>
-    </message>
-    <message>
         <source>&amp;Edit Formula…</source>
         <translation>&amp;Muuda valemit…</translation>
     </message>
     <message>
         <source>Edit the selected parameter&apos;s formula and limits</source>
         <translation>Valitud parameetri valemi ja piirangute redigeerimine</translation>
-    </message>
-    <message>
-        <source>Update at &amp;once</source>
-        <translation>&amp;Uuenda kohe</translation>
     </message>
     <message>
         <source>Compute the design after each change; off, change several and apply them together</source>
@@ -90559,10 +99328,6 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
     <message>
         <source>%1 measures %2 of the linked component %3</source>
         <translation>%1 mõõdab lingitud komponendi %3 suurust %2</translation>
-    </message>
-    <message>
-        <source>Only user parameters are published: move it to User Parameters first (its context menu)</source>
-        <translation>Avaldatakse ainult kasutaja parameetreid: vii see enne üle kasutaja parameetrite hulka (selle kontekstimenüü)</translation>
     </message>
     <message>
         <source>Only user parameters are published</source>
@@ -90623,10 +99388,6 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
     <message>
         <source>Model Parameters</source>
         <translation>Mudeli parameetrid</translation>
-    </message>
-    <message>
-        <source>Group %1: double-click or F2 renames it</source>
-        <translation>Grupi %1: topeltklõps või F2 ümber nimetada</translation>
     </message>
     <message>
         <source>Parameters of the linked component %1, read-only: change them in its design, then update the link</source>
@@ -90805,6 +99566,10 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
         <translation>Kustuta</translation>
     </message>
     <message>
+        <source>Make a group of user parameters, inside the selected group if there is one</source>
+        <translation>Loob kasutaja parameetrite rühma, valitud rühma sisse, kui see on olemas</translation>
+    </message>
+    <message>
         <source>Published: on the design&apos;s form and listed first. Other designs do not see it.</source>
         <translation>Avaldatud: mudeli vormil ja loetletud esimesena. Teised mudelid ei näe seda.</translation>
     </message>
@@ -90902,6 +99667,16 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
     <message>
         <source>Find in Timeline</source>
         <translation>Otsi ajajoonel</translation>
+    </message>
+    <message>
+        <source>Find %1 in Browser</source>
+        <extracomment>A menu entry; %1 is the name of a component, body, sketch or feature: Find Peg:1 in Browser</extracomment>
+        <translation>Otsi mudelipuust: %1</translation>
+    </message>
+    <message>
+        <source>Find %1 in Timeline</source>
+        <extracomment>A menu entry; %1 is the name of a component, body, sketch or feature: Find Peg:1 in Timeline</extracomment>
+        <translation>Otsi ajajoonelt: %1</translation>
     </message>
 </context>
 <context>
@@ -91565,10 +100340,6 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
         <translation>Iga visandus avaneb sellega; siin olev kast muudab ainult avatud visandust.</translation>
     </message>
     <message>
-        <source>The next sketch on a planar face starts with the face&apos;s outline; the box here changes the setting itself.</source>
-        <translation>Järgmine visand tasasel tahul algab tahu kontuuriga; siinne ruut muudab ise seadistust.</translation>
-    </message>
-    <message>
         <source>The operation a new extrusion starts with; the open card keeps its own choices.</source>
         <translation>Toiming, millega uus ekstrusioon algab; avatud kaart säilitab oma valikud.</translation>
     </message>
@@ -91577,8 +100348,12 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
         <translation>Kaugus, millega uus toiming algab, kui see pole Väljas; avatud kaart säilitab oma väärtused.</translation>
     </message>
     <message>
-        <source>Whether the next sketch on a planar face starts with the face&apos;s outline; the card&apos;s box changes the same setting.</source>
-        <translation>Kas järgmine eskiis tasapinnalisel tahul algab tahu kontuuriga; kaardi märkeruut muudab sama sätet.</translation>
+        <source>The next sketch on a planar face starts with the face&apos;s outline; the box here sets it too.</source>
+        <translation>Järgmine eskiis tasapinnalisel tahul algab tahu kontuuriga; ka siinne märkeruut määrab selle.</translation>
+    </message>
+    <message>
+        <source>Whether the next sketch on a planar face starts with the face&apos;s outline; the card&apos;s box sets it.</source>
+        <translation>Kas järgmine eskiis tasapinnalisel tahul algab tahu kontuuriga; selle määrab kaardi märkeruut.</translation>
     </message>
     <message>
         <source>Which lines the card shows of the selected items, and their totals; a change shows at once.</source>
@@ -92013,8 +100788,9 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
         <translation>Kustuta</translation>
     </message>
     <message>
-        <source>Deletes the selected design, file or folder as a new version: the history keeps it (Del)</source>
-        <translation>Kustutab valitud kujunduse, faili või kausta uue versioonina: ajalugu säilitab selle (Del)</translation>
+        <source>Deletes the selected design, file or folder as a new version: the history keeps it (%1)</source>
+        <extracomment>%1 a key&apos;s name: &quot;… the history keeps it (Del)&quot;.</extracomment>
+        <translation>Kustutab valitud mudeli, faili või kausta uue versioonina: ajalugu säilitab selle (%1)</translation>
     </message>
     <message>
         <source>Version History</source>
@@ -92069,12 +100845,16 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
         <translation>Eemalda projekt…</translation>
     </message>
     <message>
+        <source>Show Previews</source>
+        <translation>Näita eelvaateid</translation>
+    </message>
+    <message>
         <source>Projects</source>
         <translation>Projektid</translation>
     </message>
     <message>
-        <source>New, open or add a project; Add Files, Record Changes, Show in Folder, Remove Project</source>
-        <translation>Projekti loomine, avamine või lisamine; failide lisamine, muudatuste salvestamine, kausta kuvamine, projekti eemaldamine</translation>
+        <source>New, open or add a project; Add Files, Record Changes, Show in Folder, Remove Project, Show Previews</source>
+        <translation>Loo, ava või lisa projekt; Lisa failid, Salvesta muudatused, Näita kaustas, Eemalda projekt, Näita eelvaateid</translation>
     </message>
     <message>
         <source>No project is open. Open a project&apos;s design, or a project with Open Project or from the Start page, and it is listed here.</source>
@@ -92197,6 +100977,13 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
     <message>
         <source>Decimals of %1</source>
         <translation>%1 komakohad</translation>
+    </message>
+    <message numerus="yes">
+        <source>Decimals of %n Properties</source>
+        <translation>
+            <numerusform>%n atribuudi kümnendkohad</numerusform>
+            <numerusform>%n atribuudi kümnendkohad</numerusform>
+        </translation>
     </message>
     <message>
         <source>Automatic: the design&apos;s Decimals when it has them, else as many as the value has</source>
@@ -92744,8 +101531,16 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
         <translation>%1 on välja töötatud mudelist; seda ei saa seada.</translation>
     </message>
     <message>
+        <source>The change was canceled.</source>
+        <translation>Muudatus tühistati.</translation>
+    </message>
+    <message>
         <source>Another part of the project has the number %1: give this part another one.</source>
         <translation>Projekti teisel osal on number %1: andke sellele osale veel üks.</translation>
+    </message>
+    <message>
+        <source>Set Properties</source>
+        <translation>Määra atribuudid</translation>
     </message>
     <message>
         <source>Decimals…</source>
@@ -92754,6 +101549,84 @@ Selle seansi sõnumite vaatamiseks klõpsa.</translation>
     <message>
         <source>Only a number, quantity or text stored on this level has decimals of its own</source>
         <translation>Ainult sellel tasemel salvestatud arvul, suurusel või tekstil on oma komakohad</translation>
+    </message>
+    <message>
+        <source>Type…</source>
+        <translation>Tüüp…</translation>
+    </message>
+    <message>
+        <source>Only a property stored on this level can be given another type</source>
+        <translation>Teise tüübi saab anda ainult sellel tasemel salvestatud atribuudile</translation>
+    </message>
+    <message>
+        <source>Only a property stored on this level can be removed</source>
+        <translation>Eemaldada saab ainult sellel tasemel salvestatud atribuuti</translation>
+    </message>
+    <message>
+        <source>Set Decimals</source>
+        <translation>Määra komakohad</translation>
+    </message>
+    <message>
+        <source>Set Types</source>
+        <translation>Määra tüübid</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n worked out from the design</source>
+        <translation>
+            <numerusform>%n arvutatud mudelist</numerusform>
+            <numerusform>%n arvutatud mudelist</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n inherited from the component</source>
+        <translation>
+            <numerusform>%n päritud komponendilt</numerusform>
+            <numerusform>%n päritud komponendilt</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n from a library</source>
+        <translation>
+            <numerusform>%n teegist</numerusform>
+            <numerusform>%n teegist</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n with no value stored</source>
+        <translation>
+            <numerusform>%n salvestatud väärtuseta</numerusform>
+            <numerusform>%n salvestatud väärtuseta</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Remove Properties</source>
+        <translation>Eemalda atribuudid</translation>
+    </message>
+    <message>
+        <source>Not removed: %1.</source>
+        <translation>Eemaldamata: %1.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PropertyTypeDialog</name>
+    <message>
+        <source>Type of %1</source>
+        <translation>Atribuudi %1 tüüp</translation>
+    </message>
+    <message numerus="yes">
+        <source>Type of %n Properties</source>
+        <translation>
+            <numerusform>%n atribuudi tüüp</numerusform>
+            <numerusform>%n atribuudi tüüp</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Tüüp</translation>
+    </message>
+    <message>
+        <source>The values are kept: a value has to fit the type</source>
+        <translation>Väärtused säilivad: väärtus peab tüübiga sobima</translation>
     </message>
 </context>
 <context>
@@ -94143,10 +103016,6 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Laius</translation>
     </message>
     <message>
-        <source>The image&apos;s height in pixels (with a fixed aspect)</source>
-        <translation>Pildi kõrgus pikslites (fikseeritud proportsioonidega)</translation>
-    </message>
-    <message>
         <source>Height</source>
         <translation>Kõrgus</translation>
     </message>
@@ -94237,10 +103106,6 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     <message>
         <source>Transparent background</source>
         <translation>Läbipaistev taust</translation>
-    </message>
-    <message>
-        <source>Only the bodies and their shadows, with an alpha channel (not JPEG)</source>
-        <translation>Ainult kehad ja nende varjud, alfakanaliga (mitte JPEG)</translation>
     </message>
     <message>
         <source>Annotations</source>
@@ -94397,6 +103262,14 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     <message>
         <source>A texture image is not drawn (%1).</source>
         <translation>Tekstuuripilti ei joonistata (%1).</translation>
+    </message>
+    <message>
+        <source>The image&apos;s height in pixels, for a fixed aspect</source>
+        <translation>Pildi kõrgus pikslites, kindla külgsuhte jaoks</translation>
+    </message>
+    <message>
+        <source>Only the bodies and their shadows, with an alpha channel; not for JPEG</source>
+        <translation>Ainult kehad ja nende varjud, alfakanaliga; mitte JPEG-i jaoks</translation>
     </message>
     <message>
         <source>The shot&apos;s Display State was deleted: the image shows what the design shows.</source>
@@ -94789,6 +103662,10 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Renderdab iga märgitud võtte või vaate üksteise järel ja salvestab selle pildi kausta</translation>
     </message>
     <message>
+        <source>On: click to turn the light off and keep it</source>
+        <translation>Sees: klõpsa, et valgus välja lülitada ja alles jätta</translation>
+    </message>
+    <message>
         <source>The bodies a render through the shot shows, without applying the state</source>
         <translation>Kehad, mida võtte kaudu renderdamine näitab, olekut rakendamata</translation>
     </message>
@@ -94958,10 +103835,6 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     <message>
         <source>A %1: its place, power and color</source>
         <translation>A %1: tema koht, jõud ja värv</translation>
-    </message>
-    <message>
-        <source>On: click to turn the light off (it is kept)</source>
-        <translation>On: kliki, et valgus välja lülitada (see jääb alles)</translation>
     </message>
     <message>
         <source>Off: click to turn the light on</source>
@@ -95376,6 +104249,10 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Teatab probleemist MitCadi osas, mille üle ekraanipildiks lohistad</translation>
     </message>
     <message>
+        <source>A report is being sent. Send another one when it is done.</source>
+        <translation>Aruannet juba saadetakse. Saada järgmine, kui see on valmis.</translation>
+    </message>
+    <message>
         <source>Feedback</source>
         <translation>Tagasiside</translation>
     </message>
@@ -95545,6 +104422,22 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Aruanne ei ole saadetud.</translation>
     </message>
     <message>
+        <source>The imported files are %1 packed. With them the report is larger than the %2 a report takes, so nothing was sent.</source>
+        <translation>Imporditud failid on pakituna %1. Koos nendega on aruanne suurem kui lubatud %2, seega ei saadetud midagi.</translation>
+    </message>
+    <message>
+        <source>Send the report without the files, or go back to it to change what it holds.</source>
+        <translation>Saada aruanne ilma failideta või mine selle juurde tagasi, et sisu muuta.</translation>
+    </message>
+    <message>
+        <source>Send &amp;Without the Files</source>
+        <translation>Saada &amp;ilma failideta</translation>
+    </message>
+    <message>
+        <source>&amp;Back to the Report</source>
+        <translation>&amp;Tagasi aruande juurde</translation>
+    </message>
+    <message>
         <source>Could not send the report: this kind of report is not open to you yet.</source>
         <translation>Raporti saatmine ebaõnnestus: seda tüüpi aruanne ei ole veel teie jaoks avatud.</translation>
     </message>
@@ -95571,6 +104464,10 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     <message>
         <source>Could not send the report: %1</source>
         <translation>Aruande saatmine nurjus: %1</translation>
+    </message>
+    <message>
+        <source>Packing the imported files…</source>
+        <translation>Imporditud failide pakkimine…</translation>
     </message>
     <message>
         <source>Report Sent</source>
@@ -95722,8 +104619,20 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Suurim eespool; klõpsake, et väikseim oleks eespool</translation>
     </message>
     <message>
+        <source>Choose the rows first; Ctrl-click chooses several.</source>
+        <translation>Vali esmalt read; Ctrl+klõps valib mitu.</translation>
+    </message>
+    <message>
+        <source>Choose one row first.</source>
+        <translation>Vali esmalt üks rida.</translation>
+    </message>
+    <message>
         <source>Copy</source>
         <translation>Kopeeri</translation>
+    </message>
+    <message>
+        <source>Copy All</source>
+        <translation>Kopeeri kõik</translation>
     </message>
     <message>
         <source>Make Parameter…</source>
@@ -95825,16 +104734,16 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Väsimus: kehade eluiga korduva koormuse all</translation>
     </message>
     <message>
-        <source>Topology: the material that carries the loads most stiffly</source>
-        <translation>Topoloogia: materjal, mis kannab koormusi kõige jäigemalt</translation>
+        <source>Drop Test: what a fall on a hard floor or a knock by a ball does to the bodies</source>
+        <translation>Kukkumiskatse: mida teeb kehadega kukkumine kõvale põrandale või kuuli löök</translation>
+    </message>
+    <message>
+        <source>Vibration: how strongly the bodies shake and their stress (harmonic response, random vibration)</source>
+        <translation>Vibratsioon: kui tugevalt kehad võnguvad ja nende pinge (harmooniline kostvus, juhuslik vibratsioon)</translation>
     </message>
     <message>
         <source>Print Strength: a 3D printed part&apos;s stresses and safety factors as printed from its print settings</source>
         <translation>Prindi tugevus: 3D-prinditud detaili pinged ja varutegurid selle prindisätete järgi prindituna</translation>
-    </message>
-    <message>
-        <source>Aerodynamics: an aircraft&apos;s lift, drag and stability, and a test flight</source>
-        <translation>Aerodünaamika: õhusõiduki tõstejõud, takistus ja püsivus ning proovilend</translation>
     </message>
     <message>
         <source>Propeller: a propeller&apos;s thrust, torque and power, standing still and in flight</source>
@@ -95843,10 +104752,6 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     <message>
         <source>Pump: a centrifugal pump impeller&apos;s best flow, head, power and suction head</source>
         <translation>Pump: tsentrifugaalpumba tiiviku parim vooluhulk, tõstekõrgus, võimsus ja imikõrgus</translation>
-    </message>
-    <message>
-        <source>Airflow: the air or water flowing past the bodies, their drag and lift</source>
-        <translation>Õhuvool: kehadest mööda voolav õhk või vesi, nende takistus ja tõstejõud</translation>
     </message>
     <message>
         <source>Solid modeling</source>
@@ -95987,6 +104892,23 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     <message>
         <source>Workspace: switches the toolbar between Design, Simulate, Make, Render and Drawing</source>
         <translation>Tööruum: vahetab tööriistariba tööruumide Mudel, Simuleerimine, Tootmine, Renderdamine ja Joonis vahel</translation>
+    </message>
+    <message>
+        <source>Topology Optimization: the material that carries the loads most stiffly</source>
+        <translation>Topoloogia optimeerimine: materjal, mis kannab koormusi kõige jäigemalt</translation>
+    </message>
+    <message>
+        <source>Aircraft: how a fixed-wing aircraft flies; the drag of other shapes is on the %1 tab</source>
+        <translation>Õhusõiduk: kuidas püsitiivaga õhusõiduk lendab; teiste kujude takistus on vahekaardil %1</translation>
+    </message>
+    <message>
+        <source>External Flow: a fluid flowing past the bodies, their drag and lift; not the flow in a pipe</source>
+        <translation>Välisvool: kehadest mööduv vool, kehade takistus ja tõstejõud; mitte vool torus</translation>
+    </message>
+    <message>
+        <source>Show %1 on Toolbar</source>
+        <extracomment>A menu entry; %1 is a command whose button the user removed: Show Revolve on Toolbar</extracomment>
+        <translation>Näita tööriistaribal: %1</translation>
     </message>
     <message>
         <source>Move Button Left</source>
@@ -96351,8 +105273,20 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Täpsem</translation>
     </message>
     <message>
+        <source>Changed only</source>
+        <translation>Ainult muudetud</translation>
+    </message>
+    <message>
         <source>Print settings category</source>
         <translation>Prindi seadete kategooria</translation>
+    </message>
+    <message>
+        <source>No changed settings</source>
+        <translation>Muudetud sätteid pole</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Puudub</translation>
     </message>
     <message>
         <source>%1 on %2</source>
@@ -96361,6 +105295,10 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     <message>
         <source>Slicer default</source>
         <translation>Tükeldi vaikimisi</translation>
+    </message>
+    <message>
+        <source>Reset All</source>
+        <translation>Lähtesta kõik</translation>
     </message>
     <message>
         <source>Newer: %1</source>
@@ -96405,6 +105343,644 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     </message>
 </context>
 <context>
+    <name>mitcad::SheetRulesForm</name>
+    <message>
+        <source>The rules&apos; name, unique in their library</source>
+        <translation>Reeglite nimi, teegis kordumatu</translation>
+    </message>
+    <message>
+        <source>Free text the list groups the rules by, such as a process, a press or a customer</source>
+        <translation>Vaba tekst, mille järgi loend reeglid rühmitab, näiteks protsess, press või klient</translation>
+    </message>
+    <message>
+        <source>Rules for a sheet&apos;s material are offered first; they never set a material</source>
+        <translation>Lehe materjalile mõeldud reegleid pakutakse esimesena; need ei määra kunagi materjali</translation>
+    </message>
+    <message>
+        <source>Any material</source>
+        <translation>Mis tahes materjal</translation>
+    </message>
+    <message>
+        <source>From the part&apos;s material, else metal; metal folds, board creases, laser sheet joins</source>
+        <translation>Osa materjalist, muidu metall; metall volditakse, papile pressitakse voltimisjooned, laserleht ühendatakse</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s thickness, for every face and flange of these rules</source>
+        <translation>Lehe paksus nende reeglite kõigi tahkude ja äärikute jaoks</translation>
+    </message>
+    <message>
+        <source>The default inside radius of bends</source>
+        <translation>Painutuste vaikimisi siseraadius</translation>
+    </message>
+    <message>
+        <source>How a fold&apos;s flat length is worked out</source>
+        <translation>Kuidas voldi laotuse pikkus arvutatakse</translation>
+    </message>
+    <message>
+        <source>The measured flat length of a 90° fold; other angles in proportion</source>
+        <translation>90° voldi mõõdetud laotuse pikkus; muud nurgad proportsionaalselt</translation>
+    </message>
+    <message>
+        <source>Where the neutral surface lies in the thickness, from 0 inside to 1 outside</source>
+        <translation>Kus neutraalpind paksuses asub, 0-st seespool kuni 1-ni väljaspool</translation>
+    </message>
+    <message>
+        <source>The measured bend deduction of a 90° fold; may be close to 0 for a sharp crease</source>
+        <translation>90° voldi mõõdetud painutuse mahaarvamine; terava voldi korral võib see olla nullilähedane</translation>
+    </message>
+    <message>
+        <source>The board&apos;s flute, which the crease table&apos;s rows match</source>
+        <translation>Papi laine, millele voltimistabeli read vastavad</translation>
+    </message>
+    <message>
+        <source>Thickness</source>
+        <translation>Paksus</translation>
+    </message>
+    <message>
+        <source>Flute</source>
+        <translation>Laine</translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation>Suund</translation>
+    </message>
+    <message>
+        <source>Front</source>
+        <translation>Esikülg</translation>
+    </message>
+    <message>
+        <source>Measured</source>
+        <translation>Mõõdetud</translation>
+    </message>
+    <message>
+        <source>Value per 90°</source>
+        <translation>Väärtus 90° kohta</translation>
+    </message>
+    <message>
+        <source>Add Row</source>
+        <translation>Lisa rida</translation>
+    </message>
+    <message>
+        <source>Another measured crease; a fold takes the matching row of the nearest thickness</source>
+        <translation>Veel üks mõõdetud voltimisjoon; volt võtab lähima paksuse vastava rea</translation>
+    </message>
+    <message>
+        <source>Bend allowances by thickness, radius and angle</source>
+        <translation>Painutusvarud paksuse, raadiuse ja nurga järgi</translation>
+    </message>
+    <message>
+        <source>Import CSV…</source>
+        <translation>Impordi CSV…</translation>
+    </message>
+    <message>
+        <source>Reads a table&apos;s rows from a CSV file; the rules keep the rows, not the file</source>
+        <translation>Loeb tabeli read CSV-failist; reeglid säilitavad read, mitte faili</translation>
+    </message>
+    <message>
+        <source>Export CSV…</source>
+        <translation>Ekspordi CSV…</translation>
+    </message>
+    <message>
+        <source>Writes the table to a CSV file, to be changed and read again</source>
+        <translation>Kirjutab tabeli CSV-faili, et seda muuta ja uuesti lugeda</translation>
+    </message>
+    <message>
+        <source>The flat length of a fold in terms of thickness, radius and angle</source>
+        <translation>Voldi laotuse pikkus paksuse (thickness), raadiuse (radius) ja nurga (angle) kaudu</translation>
+    </message>
+    <message>
+        <source>How long each slit of the kerf bend&apos;s lattice is, along the bend line</source>
+        <translation>Kui pikk on sisselõigetega painutuse pilumustri iga pilu, piki painutusjoont</translation>
+    </message>
+    <message>
+        <source>The material left between two slits of a row</source>
+        <translation>Materjal, mis jääb rea kahe pilu vahele</translation>
+    </message>
+    <message>
+        <source>How far apart the rows of slits are across the bend</source>
+        <translation>Kui kaugel üksteisest on pilude read risti painutusega</translation>
+    </message>
+    <message>
+        <source>How wide each slit is; 0: the kerf</source>
+        <translation>Kui lai on iga pilu; 0: lõikepilu laius</translation>
+    </message>
+    <message>
+        <source>The width the cutting beam takes away: kerf compensation and a kerf bend&apos;s slit width</source>
+        <translation>Laius, mille lõikekiir ära võtab: lõikepilu kompenseerimine ja sisselõigetega painutuse pilu laius</translation>
+    </message>
+    <message>
+        <source>Front: the material lies above the sketch; Back: below it</source>
+        <translation>Esikülg: materjal asub eskiisi kohal; Tagakülg: selle all</translation>
+    </message>
+    <message>
+        <source>Used where a flange, bend or fold ends inside the sheet</source>
+        <translation>Kasutatakse seal, kus äärik, painutus või volt lõpeb lehe sees</translation>
+    </message>
+    <message>
+        <source>How wide a bend relief cuts into the face</source>
+        <translation>Kui laialt painutuse väljalõige tahku lõikab</translation>
+    </message>
+    <message>
+        <source>From where the bend starts on the face to the relief&apos;s tip, a Round relief&apos;s half circle included</source>
+        <translation>Kohast, kus painutus tahul algab, kuni väljalõike tipuni, ümmarguse väljalõike poolring kaasa arvatud</translation>
+    </message>
+    <message>
+        <source>Used where two bends meet: at Flange corners and by Corner Relief</source>
+        <translation>Kasutatakse kahe painutuse kohtumiskohas: toimingu Äärik nurkades ja toimingus Nurga väljalõige</translation>
+    </message>
+    <message>
+        <source>The width of the relief cut where two bends meet</source>
+        <translation>Väljalõike laius kahe painutuse kohtumiskohas</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nimi</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Kategooria</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Materjal</translation>
+    </message>
+    <message>
+        <source>Process</source>
+        <translation>Protsess</translation>
+    </message>
+    <message>
+        <source>Bend radius</source>
+        <translation>Painutusraadius</translation>
+    </message>
+    <message>
+        <source>Allowance</source>
+        <translation>Varu</translation>
+    </message>
+    <message>
+        <source>K-factor</source>
+        <translation>K-faktor</translation>
+    </message>
+    <message>
+        <source>Allowance per 90°</source>
+        <translation>Painutusvaru 90° kohta</translation>
+    </message>
+    <message>
+        <source>Deduction per 90°</source>
+        <translation>Mahaarvamine 90° kohta</translation>
+    </message>
+    <message>
+        <source>Crease table</source>
+        <translation>Voltimistabel</translation>
+    </message>
+    <message>
+        <source>Bend table</source>
+        <translation>Painutustabel</translation>
+    </message>
+    <message>
+        <source>Equation</source>
+        <translation>Võrrand</translation>
+    </message>
+    <message>
+        <source>Slit length</source>
+        <translation>Pilu pikkus</translation>
+    </message>
+    <message>
+        <source>Slit gap</source>
+        <translation>Pilu vahe</translation>
+    </message>
+    <message>
+        <source>Row pitch</source>
+        <translation>Ridade vahe</translation>
+    </message>
+    <message>
+        <source>Slit width</source>
+        <translation>Pilu laius</translation>
+    </message>
+    <message>
+        <source>Kerf</source>
+        <translation>Lõikepilu</translation>
+    </message>
+    <message>
+        <source>Sketch side</source>
+        <translation>Eskiisi pool</translation>
+    </message>
+    <message>
+        <source>Bend relief</source>
+        <translation>Painutuse väljalõige</translation>
+    </message>
+    <message>
+        <source>Bend relief width</source>
+        <translation>Painutuse väljalõike laius</translation>
+    </message>
+    <message>
+        <source>Bend relief depth</source>
+        <translation>Painutuse väljalõike sügavus</translation>
+    </message>
+    <message>
+        <source>Corner relief</source>
+        <translation>Nurga väljalõige</translation>
+    </message>
+    <message>
+        <source>Corner relief width</source>
+        <translation>Nurga väljalõike laius</translation>
+    </message>
+    <message>
+        <source>Manufacturing limits</source>
+        <translation>Valmistamise piirid</translation>
+    </message>
+    <message>
+        <source>Whether the size follows the sheet&apos;s thickness or is a length of its own</source>
+        <translation>Kas suurus järgib lehe paksust või on eraldi pikkus</translation>
+    </message>
+    <message>
+        <source>Not checked</source>
+        <translation>Ei kontrollita</translation>
+    </message>
+    <message>
+        <source>Largest blank width</source>
+        <translation>Tooriku suurim laius</translation>
+    </message>
+    <message>
+        <source>The width of the largest sheet the machine takes; 0: not checked</source>
+        <translation>Suurima lehe laius, mis masinasse mahub; 0: ei kontrollita</translation>
+    </message>
+    <message>
+        <source>Largest blank length</source>
+        <translation>Tooriku suurim pikkus</translation>
+    </message>
+    <message>
+        <source>The length of the largest sheet the machine takes; 0: not checked</source>
+        <translation>Suurima lehe pikkus, mis masinasse mahub; 0: ei kontrollita</translation>
+    </message>
+    <message>
+        <source>Longest bend</source>
+        <translation>Pikim painutus</translation>
+    </message>
+    <message>
+        <source>The longest bend the press makes; 0: not checked</source>
+        <translation>Pikim painutus, mille press teeb; 0: ei kontrollita</translation>
+    </message>
+    <message>
+        <source>The board&apos;s thickness; a fold takes the matching row of the nearest thickness</source>
+        <translation>Papi paksus; volt võtab lähima paksuse vastava rea</translation>
+    </message>
+    <message>
+        <source>The flute this row is for; Any: every flute</source>
+        <translation>Laine, mille jaoks see rida on; Igasugune: iga laine</translation>
+    </message>
+    <message>
+        <source>For creases along the flutes, across them, or either</source>
+        <translation>Voltimisjoonte jaoks piki laineid, nendega risti või mõlemat pidi</translation>
+    </message>
+    <message>
+        <source>For folds with the sheet&apos;s front inside the fold, outside it, or either</source>
+        <translation>Voltide jaoks, kus lehe esikülg on voldi sees, väljas või mõlemat pidi</translation>
+    </message>
+    <message>
+        <source>Whether the value is a measured deduction or a flat length</source>
+        <translation>Kas väärtus on mõõdetud mahaarvamine või laotuse pikkus</translation>
+    </message>
+    <message>
+        <source>The measured deduction or flat length of a 90° crease</source>
+        <translation>90° voltimisjoone mõõdetud mahaarvamine või laotuse pikkus</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Eemalda</translation>
+    </message>
+    <message>
+        <source>Removes this row</source>
+        <translation>Eemaldab selle rea</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n row(s). Values between rows are interpolated; a fold outside the table is refused.</source>
+        <translation>
+            <numerusform>%n rida. Ridadevahelised väärtused interpoleeritakse; tabelist välja jääv volt lükatakse tagasi.</numerusform>
+            <numerusform>%n rida. Ridadevahelised väärtused interpoleeritakse; tabelist välja jääv volt lükatakse tagasi.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Bend Table</source>
+        <translation>Painutustabel</translation>
+    </message>
+    <message>
+        <source>CSV files (*.csv *.txt);;All files (*)</source>
+        <translation>CSV-failid (*.csv *.txt);;Kõik failid (*)</translation>
+    </message>
+    <message>
+        <source>%1 could not be read.</source>
+        <translation>Faili %1 ei saanud lugeda.</translation>
+    </message>
+    <message>
+        <source>%1 is no bend table: %2</source>
+        <translation>%1 ei ole painutustabel: %2</translation>
+    </message>
+    <message>
+        <source>Export Bend Table</source>
+        <translation>Ekspordi painutustabel</translation>
+    </message>
+    <message>
+        <source>Could not export the bend table: %1</source>
+        <translation>Painutustabelit ei saanud eksportida: %1</translation>
+    </message>
+    <message>
+        <source>CSV files (*.csv)</source>
+        <translation>CSV-failid (*.csv)</translation>
+    </message>
+    <message>
+        <source>The bend table could not be written to %1.</source>
+        <translation>Painutustabelit ei saanud kirjutada faili %1.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::SheetRulesLibraryDialog</name>
+    <message>
+        <source>Sheet Rules Library</source>
+        <translation>Lehe reeglite teek</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Otsi</translation>
+    </message>
+    <message>
+        <source>Search sheet rules</source>
+        <translation>Otsi lehe reegleid</translation>
+    </message>
+    <message>
+        <source>Sheet rules by place and category</source>
+        <translation>Lehe reeglid asukoha ja kategooria järgi</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nimi</translation>
+    </message>
+    <message>
+        <source>Thickness</source>
+        <translation>Paksus</translation>
+    </message>
+    <message>
+        <source>Bend Radius</source>
+        <translation>Painutusraadius</translation>
+    </message>
+    <message>
+        <source>Allowance</source>
+        <translation>Varu</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Materjal</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Versioon</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Olek</translation>
+    </message>
+    <message>
+        <source>New…</source>
+        <translation>Uus…</translation>
+    </message>
+    <message>
+        <source>New sheet rules in My library or This project</source>
+        <translation>Uued lehe reeglid teeki Minu teek või projekti See projekt</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>Muuda…</translation>
+    </message>
+    <message>
+        <source>Changes the selected rules; designs keep their copies until they take the change</source>
+        <translation>Muudab valitud reegleid; mudelid säilitavad oma koopiad, kuni nad muudatuse vastu võtavad</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Muuda nime…</translation>
+    </message>
+    <message>
+        <source>Gives the selected library rules another name</source>
+        <translation>Annab valitud teegi reeglitele teise nime</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Dubleeri</translation>
+    </message>
+    <message>
+        <source>A copy of the selected rules to edit, also of built-in ones</source>
+        <translation>Muudetav koopia valitud reeglitest, ka sisseehitatutest</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Kustuta</translation>
+    </message>
+    <message>
+        <source>Deletes the selected library rules; designs keep their copies</source>
+        <translation>Kustutab valitud teegi reeglid; mudelid säilitavad oma koopiad</translation>
+    </message>
+    <message>
+        <source>Copy to ▾</source>
+        <translation>Kopeeri asukohta ▾</translation>
+    </message>
+    <message>
+        <source>Copies the selected rules to a library, a design&apos;s with the values they have now</source>
+        <translation>Kopeerib valitud reeglid teeki, mudeli reeglid nende praeguste väärtustega</translation>
+    </message>
+    <message>
+        <source>Detach from Library</source>
+        <translation>Ühenda teegist lahti</translation>
+    </message>
+    <message>
+        <source>The design&apos;s rules keep their values and are never offered the library&apos;s changes</source>
+        <translation>Mudeli reeglid säilitavad oma väärtused ja neile ei pakuta enam teegi muudatusi</translation>
+    </message>
+    <message>
+        <source>Import…</source>
+        <translation>Impordi…</translation>
+    </message>
+    <message>
+        <source>Reads a file of sheet rules into My library or This project</source>
+        <translation>Loeb lehe reeglite faili teeki Minu teek või projekti See projekt</translation>
+    </message>
+    <message>
+        <source>Export…</source>
+        <translation>Ekspordi…</translation>
+    </message>
+    <message>
+        <source>Writes the selected rules, or all of the selected place or category, to a file</source>
+        <translation>Kirjutab faili valitud reeglid või kõik valitud asukoha või kategooria reeglid</translation>
+    </message>
+    <message>
+        <source>Show Folder</source>
+        <translation>Näita kausta</translation>
+    </message>
+    <message>
+        <source>Opens the folder of the selected place&apos;s rules</source>
+        <translation>Avab valitud asukoha reeglite kausta</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Värskenda</translation>
+    </message>
+    <message>
+        <source>Reads the rules again, also those put in the folder by hand</source>
+        <translation>Loeb reeglid uuesti, ka need, mis on kausta käsitsi pandud</translation>
+    </message>
+    <message>
+        <source>Sheet Rules</source>
+        <translation>Lehe reeglid</translation>
+    </message>
+    <message>
+        <source>Library Rules</source>
+        <translation>Teegi reeglid</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Uuenda</translation>
+    </message>
+    <message>
+        <source>The selected rules take the library&apos;s newer values</source>
+        <translation>Valitud reeglid võtavad teegi uuemad väärtused</translation>
+    </message>
+    <message>
+        <source>Update All</source>
+        <translation>Uuenda kõik</translation>
+    </message>
+    <message>
+        <source>Every listed rule takes the library&apos;s newer values</source>
+        <translation>Kõik loetletud reeglid võtavad teegi uuemad väärtused</translation>
+    </message>
+    <message>
+        <source>Keep These</source>
+        <translation>Säilita need</translation>
+    </message>
+    <message>
+        <source>The selected rules keep their own values; this version is not offered again</source>
+        <translation>Valitud reeglid säilitavad oma väärtused; seda versiooni enam ei pakuta</translation>
+    </message>
+    <message>
+        <source>Newer library rules for this design</source>
+        <translation>Selle mudeli jaoks on teegis uuemad reeglid</translation>
+    </message>
+    <message>
+        <source>%1: %2 was not loaded: %3</source>
+        <translation>%1: %2 jäi laadimata: %3</translation>
+    </message>
+    <message>
+        <source>Newer version in %1</source>
+        <translation>Uuem versioon asukohas %1</translation>
+    </message>
+    <message>
+        <source>From %1 of %2</source>
+        <translation>Allikas: %1, %2</translation>
+    </message>
+    <message>
+        <source>Read only</source>
+        <translation>Kirjutuskaitstud</translation>
+    </message>
+    <message>
+        <source>Built-in rules cannot be changed: duplicate them to edit a copy</source>
+        <translation>Sisseehitatud reegleid ei saa muuta: koopia muutmiseks dubleeri need</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 → %2</translation>
+    </message>
+    <message>
+        <source>Changed in the Library</source>
+        <translation>Muudetud teegis</translation>
+    </message>
+    <message>
+        <source>%1 was changed in %2. Use the changes or keep this design&apos;s settings?</source>
+        <translation>%1 muudeti asukohas %2. Kas kasutada muudatusi või säilitada selle mudeli sätted?</translation>
+    </message>
+    <message>
+        <source>&amp;Use the Changes</source>
+        <translation>Kas&amp;uta muudatusi</translation>
+    </message>
+    <message>
+        <source>&amp;Keep This Design&apos;s Settings</source>
+        <translation>Säilita selle &amp;mudeli sätted</translation>
+    </message>
+    <message>
+        <source>The rules were not saved.</source>
+        <translation>Reegleid ei salvestatud.</translation>
+    </message>
+    <message>
+        <source>New Sheet Rules</source>
+        <translation>Uued lehe reeglid</translation>
+    </message>
+    <message>
+        <source>Edit Sheet Rules</source>
+        <translation>Muuda lehe reegleid</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Muuda nime</translation>
+    </message>
+    <message>
+        <source>Delete %1 from %2? Designs that use the rules keep their copies.</source>
+        <translation>Kas kustutada %1 asukohast %2? Reegleid kasutavad mudelid säilitavad oma koopiad.</translation>
+    </message>
+    <message>
+        <source>Copied %1 to %2.</source>
+        <translation>%1 kopeeriti asukohta %2.</translation>
+    </message>
+    <message>
+        <source>Export Sheet Rules</source>
+        <translation>Ekspordi lehe reeglid</translation>
+    </message>
+    <message>
+        <source>Sheet rules (*.json)</source>
+        <translation>Lehe reeglid (*.json)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %n sheet rule set(s).</source>
+        <translation>
+            <numerusform>Eksporditi %n lehe reeglite komplekt.</numerusform>
+            <numerusform>Eksporditi %n lehe reeglite komplekti.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Import Sheet Rules</source>
+        <translation>Impordi lehe reeglid</translation>
+    </message>
+    <message>
+        <source>Nothing was imported: %1</source>
+        <translation>Midagi ei imporditud: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 already has %n of the file&apos;s sheet rules with other values. Keep the existing ones, replace them with the file&apos;s, or keep both?</source>
+        <translation>
+            <numerusform>Asukohas %1 on juba %n faili lehe reeglite komplekt teiste väärtustega. Kas säilitada olemasolev, asendada see faili omaga või hoida mõlemad?</numerusform>
+            <numerusform>Asukohas %1 on juba %n faili lehe reeglite komplekti teiste väärtustega. Kas säilitada olemasolevad, asendada need faili omadega või hoida mõlemad?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Keep Existing</source>
+        <translation>Hoia olemasolevad</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Asenda</translation>
+    </message>
+    <message>
+        <source>Keep Both</source>
+        <translation>Hoia mõlemad</translation>
+    </message>
+    <message numerus="yes">
+        <source>Imported %n sheet rule set(s).</source>
+        <translation>
+            <numerusform>Imporditi %n lehe reeglite komplekt.</numerusform>
+            <numerusform>Imporditi %n lehe reeglite komplekti.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ShortcutDialog</name>
     <message>
         <source>All</source>
@@ -96415,12 +105991,52 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Klaviatuuri otseteed</translation>
     </message>
     <message>
+        <source>Shortcut set</source>
+        <translation>Kiirklahvikomplekt</translation>
+    </message>
+    <message>
+        <source>The keyboard shortcuts that OK puts to use</source>
+        <translation>Kiirklahvid, mille OK võtab kasutusele</translation>
+    </message>
+    <message>
+        <source>Save As…</source>
+        <translation>Salvesta nimega…</translation>
+    </message>
+    <message>
+        <source>Saves the shortcuts shown as a new set</source>
+        <translation>Salvestab näidatud kiirklahvid uue komplektina</translation>
+    </message>
+    <message>
         <source>Search commands or shortcuts</source>
         <translation>Käskude või otseteede otsimine</translation>
     </message>
     <message>
+        <source>Context of the shortcuts shown</source>
+        <translation>Kuvatavate otseteede kontekst</translation>
+    </message>
+    <message>
         <source>All Contexts</source>
         <translation>Kõik kontekstid</translation>
+    </message>
+    <message>
+        <source>Commands shown, by shortcut</source>
+        <translation>Kuvatavad käsud otsetee järgi</translation>
+    </message>
+    <message>
+        <source>Shows all commands, or only those with or without a shortcut</source>
+        <translation>Näitab kõiki käske või ainult kiirklahviga või kiirklahvita käske</translation>
+    </message>
+    <message>
+        <source>All Commands</source>
+        <translation>Kõik käsud</translation>
+    </message>
+    <message>
+        <source>With Shortcuts</source>
+        <translation>Kiirklahviga</translation>
+    </message>
+    <message>
+        <source>Without Shortcuts</source>
+        <translation>Kiirklahvita</translation>
     </message>
     <message>
         <source>Only conflicting shortcuts</source>
@@ -96429,6 +106045,18 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     <message>
         <source>Shows only the shortcuts that conflict with another shortcut</source>
         <translation>Kuvatakse ainult need otseteed, mis on teise otseteega vastuolus</translation>
+    </message>
+    <message>
+        <source>Group by toolbar</source>
+        <translation>Rühmita tööriistariba järgi</translation>
+    </message>
+    <message>
+        <source>Lists the commands under the toolbar&apos;s tabs and groups</source>
+        <translation>Loetleb käsud tööriistariba vahekaartide ja rühmade all</translation>
+    </message>
+    <message>
+        <source>Sort by Command</source>
+        <translation>Sorteeri käsu järgi</translation>
     </message>
     <message>
         <source>Command</source>
@@ -96443,12 +106071,20 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Kiirklahv</translation>
     </message>
     <message>
+        <source>Sorts by command: A to Z, then Z to A, then not sorted (%1)</source>
+        <translation>Sorteerib käsu järgi: A–Z, seejärel Z–A, seejärel sorteerimata (%1)</translation>
+    </message>
+    <message>
         <source>Clear Shortcut</source>
         <translation>Otsetee kustutamine</translation>
     </message>
     <message>
         <source>Reset to Default</source>
         <translation>Lähtesta vaikimisi</translation>
+    </message>
+    <message>
+        <source>General</source>
+        <translation>Üldine</translation>
     </message>
     <message>
         <source>%1 is reserved for %2.</source>
@@ -96471,6 +106107,22 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Varieerub</translation>
     </message>
     <message>
+        <source>(locked)</source>
+        <translation>(lukustatud)</translation>
+    </message>
+    <message>
+        <source>%1 (locked)</source>
+        <translation>%1 (lukustatud)</translation>
+    </message>
+    <message>
+        <source>MitCad Default always keeps its own shortcuts. To change one, save them as a set of yours.</source>
+        <translation>MitCadi vaikekomplekt säilitab alati oma kiirklahvid. Mõne muutmiseks salvesta need oma komplektina.</translation>
+    </message>
+    <message>
+        <source>Set by the organization&apos;s profile</source>
+        <translation>Määratud organisatsiooni profiiliga</translation>
+    </message>
+    <message>
         <source>Conflict: %1</source>
         <translation>Konflikt: %1</translation>
     </message>
@@ -96485,6 +106137,10 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
 %1</source>
         <translation>Need otseteed on konfliktis. Muutke iga konflikti üks otsetee enne nupu OK klõpsamist: 
 %1</translation>
+    </message>
+    <message>
+        <source>The shortcut set “%1” has a conflict. %2</source>
+        <translation>Kiirklahvikomplektis „%1“ on konflikt. %2</translation>
     </message>
 </context>
 <context>
@@ -96760,6 +106416,21 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
     <message>
         <source>%1 variants</source>
         <translation>%1 variant</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::SortHeader</name>
+    <message>
+        <source>Not sorted</source>
+        <translation>Sorteerimata</translation>
+    </message>
+    <message>
+        <source>Sorted A to Z</source>
+        <translation>Sorteeritud A–Z</translation>
+    </message>
+    <message>
+        <source>Sorted Z to A</source>
+        <translation>Sorteeritud Z–A</translation>
     </message>
 </context>
 <context>
@@ -97686,6 +107357,10 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>“%1” ei sobi nimeks: see ei tohi olla tühi, algada ega lõppeda punktiga ega sisaldada märke / \ &lt; &gt; : &quot; | ? *.</translation>
     </message>
     <message>
+        <source>Nothing was moved: the design or the folder is no longer in the project.</source>
+        <translation>Midagi ei teisaldatud: mudelit või kausta ei ole enam projektis.</translation>
+    </message>
+    <message>
         <source>New Folder…</source>
         <translation>Uus kaust…</translation>
     </message>
@@ -97912,8 +107587,9 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Mis see on, milleks see on, kuidas seda teha</translation>
     </message>
     <message>
-        <source>Shown on the project&apos;s page in the Community; Ctrl+Enter saves it</source>
-        <translation>Näidatud projekti lehel kogukonnas; Ctrl+Enter salvestab selle</translation>
+        <source>Shown on the project&apos;s page in the Community; %1 saves it</source>
+        <extracomment>%1 a shortcut: &quot;…; Ctrl+Enter saves it&quot;.</extracomment>
+        <translation>Kuvatakse projekti lehel kogukonnas; %1 salvestab selle</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -98193,12 +107869,12 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Linki värvis tootenumber avab selle toote lehe.</translation>
     </message>
     <message>
-        <source>%1 in %2 (double-click, Return or Open Link)</source>
-        <translation>%1 ja %2 (topeltklõps, sisestusklahv või linki avamine)</translation>
+        <source>%1 in %2 (double-click, Enter or Open Link)</source>
+        <translation>%1, %2 (topeltklõps, Enter või Ava link)</translation>
     </message>
     <message>
-        <source>%1 (double-click, Return or Open Link)</source>
-        <translation>%1 (topeltklõps, sisestusklahv või linki avamine)</translation>
+        <source>%1 (double-click, Enter or Open Link)</source>
+        <translation>%1 (topeltklõps, Enter või Ava link)</translation>
     </message>
     <message>
         <source>Copy</source>
@@ -98571,8 +108247,9 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Loo</translation>
     </message>
     <message>
-        <source>Copy to My Profiles…</source>
-        <translation>Kopeeri minu profiilidesse…</translation>
+        <source>Copy %1 to My Profiles…</source>
+        <extracomment>A menu entry; %1 is an organization&apos;s settings profile: Copy Workshop to My Profiles…</extracomment>
+        <translation>Kopeeri %1 minu profiilidesse…</translation>
     </message>
     <message>
         <source>Copy Settings Profile</source>
@@ -98841,10 +108518,6 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>&amp;Kustuta</translation>
     </message>
     <message>
-        <source>Delete the table (when no parameter uses it)</source>
-        <translation>Tabeli kustutamine (kui seda ei kasuta ükski parameeter)</translation>
-    </message>
-    <message>
         <source>&amp;Import CSV…</source>
         <translation>&amp;Impordi CSV…</translation>
     </message>
@@ -98913,8 +108586,12 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>&amp;Eemalda veerg</translation>
     </message>
     <message>
-        <source>Remove the current column (when no parameter uses it)</source>
-        <translation>Praeguse veeru eemaldamine (kui seda ei kasuta ükski parameeter)</translation>
+        <source>Delete the table, unless a parameter uses it</source>
+        <translation>Kustutab tabeli, kui ükski parameeter seda ei kasuta</translation>
+    </message>
+    <message>
+        <source>Remove the current column, unless a parameter uses it</source>
+        <translation>Eemaldab praeguse veeru, kui ükski parameeter seda ei kasuta</translation>
     </message>
     <message>
         <source>Move the current column left</source>
@@ -99128,8 +108805,8 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Eemalda</translation>
     </message>
     <message>
-        <source>Removes the selected folders from the list (the files stay)</source>
-        <translation>Eemaldab valitud kaustad loendist (failid jäävad alles)</translation>
+        <source>Removes the selected folders from the list; the files stay</source>
+        <translation>Eemaldab valitud kaustad loendist, failid jäävad alles</translation>
     </message>
     <message>
         <source>Allow texture sources on the &amp;internet</source>
@@ -99398,6 +109075,14 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Ajaloo nimekiri</translation>
     </message>
     <message numerus="yes">
+        <source>%1 (%n rolled back)</source>
+        <extracomment>%1 the cell&apos;s name (&quot;Mount Bracket × 5&quot;), %n how many of its mounts are after the timeline marker.</extracomment>
+        <translation>
+            <numerusform>%1 (%n tagasi keritud)</numerusform>
+            <numerusform>%1 (%n tagasi keritud)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Hide its bodies (%n)</source>
         <translation>
             <numerusform>Peida selle keha (%n)</numerusform>
@@ -99436,6 +109121,10 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
 </context>
 <context>
     <name>mitcad::TimelineStrip</name>
+    <message>
+        <source>Mount %1 × %2</source>
+        <translation>Kinnitus %1 × %2</translation>
+    </message>
     <message>
         <source>Mount %1</source>
         <translation>Kinnitus %1</translation>
@@ -99476,6 +109165,28 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Tehke sellel paremklõps ja valige Võta augud kaasa.</translation>
     </message>
     <message numerus="yes">
+        <source>&lt;br&gt;%n feature(s); click to edit the set</source>
+        <translation>
+            <numerusform>&lt;br&gt;%n toiming; klõpsa komplekti muutmiseks</numerusform>
+            <numerusform>&lt;br&gt;%n toimingut; klõpsa komplekti muutmiseks</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>&lt;br&gt;%n feature(s); click to show each mount</source>
+        <translation>
+            <numerusform>&lt;br&gt;%n toiming; klõpsa iga kinnituse näitamiseks</numerusform>
+            <numerusform>&lt;br&gt;%n toimingut; klõpsa iga kinnituse näitamiseks</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>&lt;br&gt;%n of its %1 mounts rolled back</source>
+        <extracomment>%n of the cell&apos;s %1 mounts are after the timeline marker; %1 is 2 or more.</extracomment>
+        <translation>
+            <numerusform>&lt;br&gt;Tagasi keritud kinnitusi: %n / %1</numerusform>
+            <numerusform>&lt;br&gt;Tagasi keritud kinnitusi: %n / %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>&lt;br&gt;%n feature(s); click to edit the mount</source>
         <translation>
             <numerusform>&lt;br&gt;%n toiming; klõpsa kinnituse muutmiseks</numerusform>
@@ -99508,6 +109219,14 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
             <numerusform>Ajajoone marker: peidetud komponendi %n toiming on tagasi keritud</numerusform>
             <numerusform>Ajajoone marker: peidetud komponentide %n toimingut on tagasi keritud</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Fold the Mounts</source>
+        <translation>Koonda kinnitused</translation>
+    </message>
+    <message>
+        <source>Show Each Mount</source>
+        <translation>Näita iga kinnitust</translation>
     </message>
 </context>
 <context>
@@ -99549,12 +109268,14 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Filtrid: komponent ja staatus</translation>
     </message>
     <message>
-        <source>Previous Match (Shift+Enter)</source>
-        <translation>Eelmine vaste (Shift+Enter)</translation>
+        <source>Previous Match (%1)</source>
+        <extracomment>%1 a shortcut, such as Shift+Enter.</extracomment>
+        <translation>Eelmine vaste (%1)</translation>
     </message>
     <message>
-        <source>Next Match (Enter)</source>
-        <translation>Järgmine vaste (Enter)</translation>
+        <source>Next Match (%1)</source>
+        <extracomment>%1 a key&apos;s name, such as Enter.</extracomment>
+        <translation>Järgmine vaste (%1)</translation>
     </message>
     <message>
         <source>All Components</source>
@@ -99922,8 +109643,8 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Otsi värskendusi…</translation>
     </message>
     <message>
-        <source>Asks whether a newer MitCad is out (Tools › Preferences: automatic checks)</source>
-        <translation>Küsib, kas uuem MitCad on välja antud (Tööriistad › Sätted: automaatne kontroll)</translation>
+        <source>Asks whether a newer MitCad is out; Tools › Preferences has automatic checks</source>
+        <translation>Küsib, kas uuem MitCad on väljas; automaatsed kontrollid on menüüs Tööriistad › Sätted</translation>
     </message>
     <message>
         <source>MitCad was updated to %1.</source>
@@ -100325,6 +110046,10 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Release %1, märgitud %2 poolt %3</translation>
     </message>
     <message>
+        <source>%1 is not in the open design.</source>
+        <translation>%1 ei ole avatud mudelis.</translation>
+    </message>
+    <message>
         <source>%1 deleted %2: there is no design to compare.</source>
         <translation>%1 kustutatud %2: võrreldavaid kujundusi ei ole.</translation>
     </message>
@@ -100676,10 +110401,6 @@ See, mida %n sekundiga ei saadeta, saadetakse projekti järgmisel avamisel.</num
         <translation>Renderdatud</translation>
     </message>
     <message>
-        <source>Shows the visible bodies path traced (a preview of rendering)</source>
-        <translation>Näitab nähtavaid kehi kiirtejälitusega (renderduse eelvaade)</translation>
-    </message>
-    <message>
         <source>Render Environment…</source>
         <translation>Renderdamise keskkond…</translation>
     </message>
@@ -100947,6 +110668,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Sätted</translation>
     </message>
     <message>
+        <source>Shows the visible bodies path traced, as a preview of rendering</source>
+        <translation>Näitab nähtavaid kehi kiirtejälitusega, renderduse eelvaatena</translation>
+    </message>
+    <message>
         <source>The design&apos;s bodies could not be read, so the orientation cube stays as it is. Try again.</source>
         <translation>Mudeli kehi ei õnnestunud lugeda, seega jääb orientatsioonikuup samaks. Proovige uuesti.</translation>
     </message>
@@ -101140,10 +110865,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>&amp;Klõps lisab valiku 3D-vaatesse</translation>
     </message>
     <message>
-        <source>Outside sketches, a click adds to the selection or removes from it; Esc or empty space clears it</source>
-        <translation>Väljaspool eskiise lisab või eemaldab klõpsamine valiku; Esc või tühi ruum kustutab selle</translation>
-    </message>
-    <message>
         <source>Sort &amp;menus alphabetically</source>
         <translation>Sorteeri &amp;menüüd tähestikulises järjekorras</translation>
     </message>
@@ -101266,10 +110987,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Click &amp;adds to the selection in sketches</source>
         <translation>Klõps&amp;amine lisab valiku visandites</translation>
-    </message>
-    <message>
-        <source>A click adds to the selection or removes from it; Esc or empty space clears it</source>
-        <translation>Klõps lisab valikule või eemaldab selle; Esc või tühik kustutab valiku</translation>
     </message>
     <message>
         <source>Esc &amp;leaves an unchanged sketch</source>
@@ -101528,6 +111245,11 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Kiirtõmmise vorming:</translation>
     </message>
     <message>
+        <source>Outside sketches, a click adds to the selection or removes from it; %1 or empty space clears it</source>
+        <extracomment>%1 a key&apos;s name: &quot;Esc or empty space clears it&quot;.</extracomment>
+        <translation>Väljaspool eskiise lisab klõps valikusse või eemaldab sealt; %1 või tühi koht tühjendab valiku</translation>
+    </message>
+    <message>
         <source>Show the version in the vie&amp;w</source>
         <translation>Näita &amp;versiooni vaates</translation>
     </message>
@@ -101564,16 +111286,25 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Näita e&amp;skiisinuppe toimingute ridadel</translation>
     </message>
     <message>
+        <source>Show sketch &amp;eyes on feature rows</source>
+        <translation>Näita eskiisi&amp;silmi toimingute ridadel</translation>
+    </message>
+    <message>
+        <source>An eye after each sketch button shows or hides the sketch</source>
+        <translation>Iga eskiisinupu järel olev silm kuvab või peidab eskiisi</translation>
+    </message>
+    <message>
         <source>Native macOS interfac&amp;e (experimental)</source>
         <translation>macOS-i oma kasutaja&amp;liides (katseline)</translation>
     </message>
     <message>
-        <source>Keep the selection after a constraint</source>
-        <translation>Hoia valik pärast piirangut</translation>
+        <source>A click adds to the selection or removes from it; %1 or empty space clears it</source>
+        <extracomment>%1 a key&apos;s name: &quot;Esc or empty space clears it&quot;.</extracomment>
+        <translation>Klõps lisab valikusse või eemaldab sealt; %1 või tühi koht tühjendab valiku</translation>
     </message>
     <message>
-        <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
-        <translation>Hoiab valitud geomeetria valituna pärast piirangut, järgmise piirangu või Ehitus ja ehitusmaterjalid (X) jaoks</translation>
+        <source>Keep the selection after a constraint</source>
+        <translation>Hoia valik pärast piirangut</translation>
     </message>
     <message>
         <source>The color every sketch&apos;s closed regions are filled with in the view</source>
@@ -101646,10 +111377,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Name = value</source>
         <translation>Nimi = väärtus</translation>
-    </message>
-    <message>
-        <source>What a dimension shows: its value, its parameter&apos;s name (d3) or both</source>
-        <translation>Mida mõõt näitab: oma väärtust, parameetri nime (d3) või mõlemat</translation>
     </message>
     <message>
         <source>Dimension text:</source>
@@ -101856,10 +111583,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Tumedad väärtusväljad tumedas vaates</translation>
     </message>
     <message>
-        <source>Draw the value fields of sketch tools and dimensions dark while the view&apos;s background is dark</source>
-        <translation>Joonista eskiisitööriistade ja mõõtude väärtusväljad tumedana, kui vaate taust on tume</translation>
-    </message>
-    <message>
         <source>Assembly</source>
         <translation>Koost</translation>
     </message>
@@ -101993,6 +111716,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Set by the environment variable %1</source>
         <translation>Määratud keskkonnamuutujaga %1</translation>
+    </message>
+    <message>
+        <source>Off with Intel graphics on Windows, where smoothing can leave the window white</source>
+        <translation>Väljas Inteli graafikaga Windowsis, kus silumine võib jätta akna valgeks</translation>
     </message>
     <message>
         <source>Smooths the 3D view&apos;s edges; more samples look smoother but draw slower</source>
@@ -102281,8 +112008,13 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Lehekülge ei leitud: %1</translation>
     </message>
     <message>
-        <source>Where the rendered view and Render Image render; the CPU takes over when a GPU fails</source>
-        <translation>Kus renderdatud vaade ja Render Image renderdavad; CPU võtab üle, kui GPU ei tööta</translation>
+        <source>Rename in the Browser or history; Enter activates</source>
+        <translation>Nime muutmine mudelipuus või ajaloos; Enter aktiveerib</translation>
+    </message>
+    <message>
+        <source>%1 in a dimension&apos;s value</source>
+        <extracomment>%1 a shortcut, such as Shift+Enter.</extracomment>
+        <translation>%1 mõõtme väärtuses</translation>
     </message>
     <message>
         <source>Render device:</source>
@@ -102301,12 +112033,24 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Keha asendab orientatsioonikuupi igas mudelis, kuni valite Taasta orientatsioonikuup. Selle muudatused paistavad nurgas, kuni selle mudel on avatud; mudel ise ei muutu.</translation>
     </message>
     <message>
+        <source>What a dimension shows: its value, its parameter&apos;s name, like d3, or both</source>
+        <translation>Mida mõõt näitab: oma väärtust, parameetri nime, nt d3, või mõlemat</translation>
+    </message>
+    <message>
         <source>The key that pauses Line Extensions and Point Alignment while a sketch tool draws</source>
         <translation>Klahv, mis peatab valikud Joonte pikendused ja Punktijoondus, kuni eskiisitööriist joonistab</translation>
     </message>
     <message>
         <source>Point Alignment&apos;s guides move the cursor and add constraints; off, they are only shown</source>
         <translation>Punktijoonduse abijooned liigutavad kursorit ja lisavad piiranguid; kui see on väljas, neid ainult näidatakse</translation>
+    </message>
+    <message>
+        <source>Draw sketch value fields and dimension values dark while the view&apos;s background is dark</source>
+        <translation>Joonista eskiisi väärtusväljad ja mõõtude väärtused tumedana, kui vaate taust on tume</translation>
+    </message>
+    <message>
+        <source>Where the Rendered view and Render Image render; the CPU takes over when a GPU fails</source>
+        <translation>Kus Renderdatud vaade ja Pildi renderdamine arvutatakse; kui GPU tõrgub, võtab töö üle CPU</translation>
     </message>
     <message>
         <source>Looking…</source>
@@ -102321,16 +112065,16 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Vali töötaja…</translation>
     </message>
     <message>
-        <source>The renderer program; a worker you built runs instead of the shipped one</source>
-        <translation>Renderdamise programm; sinu loodud worker töötab selle asemel, mis saadeti</translation>
-    </message>
-    <message>
         <source>Render Worker</source>
         <translation>Renderdusprotsess</translation>
     </message>
     <message>
         <source>Render worker:</source>
         <translation>Render worker:</translation>
+    </message>
+    <message>
+        <source>Render device and Render worker are for the Rendered view (View › Visual Style › Rendered) and Render Image. The shaded 3D view, Section Analysis and sketches do not use them.</source>
+        <translation>Renderdamisseade ja renderdusprogramm on Renderdatud vaate (Vaade › Visuaalne stiil › Renderdatud) ja Pildi renderdamise jaoks. Varjutatud 3D-vaade, Lõikeanalüüs ja eskiisid neid ei kasuta.</translation>
     </message>
     <message>
         <source>System</source>
@@ -102717,10 +112461,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Komponentide värvid:</translation>
     </message>
     <message>
-        <source>Component color %1: click to choose another (the palette becomes Custom)</source>
-        <translation>Komponendi värv %1: vajuta, et valida teine (palett muutub Custom)</translation>
-    </message>
-    <message>
         <source>How see-through the bodies and components marked Transparent are drawn</source>
         <translation>Kuidas läbipaistvad korpused ja komponendid märgistatud Läbipaistev joonistatakse</translation>
     </message>
@@ -102793,10 +112533,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Klassikaline joonestusvalik</translation>
     </message>
     <message>
-        <source>In 2D drafting a click adds to the selection, Shift+click removes, Esc clears</source>
-        <translation>2D-joonestuses klõps lisab valikusse, Shift+klõps eemaldab, Esc tühjendab</translation>
-    </message>
-    <message>
         <source>Extrude&apos;s Type, Start, Direction and Extent show their options in lists instead of icon buttons</source>
         <translation>Ekstrudeerimise Tüüp, Algus, Suund ja Ulatus näitavad oma valikuid loenditena, mitte ikooninuppudena</translation>
     </message>
@@ -102867,6 +112603,19 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Use drop-down lists for Extrude options</source>
         <translation>Kasuta Ekstrudeerimise valikute jaoks ripploendeid</translation>
+    </message>
+    <message>
+        <source>Renders the Rendered view and Render Image: the shipped worker, or one you built</source>
+        <translation>Renderdab Renderdatud vaate ja Pildi renderdamise: kaasasolev programm või enda ehitatud programm</translation>
+    </message>
+    <message>
+        <source>Component color %1: click to choose another; the palette becomes Custom</source>
+        <translation>Komponendi värv %1: klõpsake, et valida teine; paletiks saab Kohandatud</translation>
+    </message>
+    <message>
+        <source>In 2D drafting a click adds to the selection, %1+click removes, %2 clears</source>
+        <extracomment>%1 a modifier&apos;s name, %2 a key&apos;s name: &quot;Shift+click removes, Esc clears&quot;.</extracomment>
+        <translation>2D-joonestuses klõps lisab valikusse, %1+klõps eemaldab, %2 tühjendab</translation>
     </message>
     <message>
         <source>Warnings at cursor</source>
@@ -103342,10 +113091,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>F2</translation>
     </message>
     <message>
-        <source>Rename in the Browser or history; Return activates</source>
-        <translation>Nime muutmine brauseris või ajaloos; Return aktiveerib</translation>
-    </message>
-    <message>
         <source>Open, Save, Save As</source>
         <translation>Avamine, salvestamine, salvestamine nimega</translation>
     </message>
@@ -103360,10 +113105,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Replace the one constraint or dimension that blocks it</source>
         <translation>Asendage üks piirang või dimensioon, mis blokeerib selle</translation>
-    </message>
-    <message>
-        <source>Shift+Enter in a dimension&apos;s value</source>
-        <translation>Shift+Enter dimensiooni väärtuses</translation>
     </message>
     <message>
         <source>Add the dimension, replacing the one item that blocks it</source>
@@ -105735,6 +115476,13 @@ Väljalogimine lõpetab ka selle arvuti teiste sama sisselogimist kasutavate Cod
             <numerusform>Rida sisaldab %n detaili. Nende eraldi seadistamiseks lülita välja Rühmita identsed detailid</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>This row combines %n equal part(s): set the value in the Property Sets of each</source>
+        <translation>
+            <numerusform>See rida ühendab %n võrdse detaili: määra väärtus selle atribuudikomplektides</numerusform>
+            <numerusform>See rida ühendab %n võrdset detaili: määra väärtus igaühe atribuudikomplektides</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Worked out from the design or given by a library: it cannot be set here</source>
         <translation>Välja töötatud kujunduse põhjal või antud teegi poolt: seda ei saa siin määrata</translation>
@@ -106355,8 +116103,24 @@ Väljalogimine lõpetab ka selle arvuti teiste sama sisselogimist kasutavate Cod
         <translation>1 koopia</translation>
     </message>
     <message>
+        <source>the picked direction</source>
+        <translation>valitud suund</translation>
+    </message>
+    <message>
         <source>%1 copies</source>
         <translation>%1 eksemplari</translation>
+    </message>
+    <message>
+        <source>%1 round an axis over %2°</source>
+        <translation>%1 ümber telje %2° ulatuses</translation>
+    </message>
+    <message>
+        <source>%1 round an axis</source>
+        <translation>%1 ümber telje</translation>
+    </message>
+    <message>
+        <source>not turned</source>
+        <translation>pööramata</translation>
     </message>
     <message>
         <source>%1 apart along %2</source>
@@ -106567,10 +116331,6 @@ Väljalogimine lõpetab ka selle arvuti teiste sama sisselogimist kasutavate Cod
         <translation>%1 läbimõõdul %2</translation>
     </message>
     <message>
-        <source>The thread a Hole feature gives the picked holes, a standard&apos;s size, or a diameter and pitch</source>
-        <translation>Keere, mille toiming Auk valitud aukudele annab, standardi suurus või läbimõõt ja samm</translation>
-    </message>
-    <message>
         <source>Size</source>
         <translation>Suurus</translation>
     </message>
@@ -106615,8 +116375,16 @@ Väljalogimine lõpetab ka selle arvuti teiste sama sisselogimist kasutavate Cod
         <translation>Keerme suund</translation>
     </message>
     <message>
-        <source>Which way the thread winds; Auto: the hole&apos;s own, else right</source>
-        <translation>Kummale poole keere keerdub; Automaatne: nagu augu enda keere, muidu parem</translation>
+        <source>Use the Model&apos;s Thread</source>
+        <translation>Kasuta mudeli keeret</translation>
+    </message>
+    <message>
+        <source>The thread the design has on the picked holes or bosses, a standard&apos;s size, or a diameter and pitch</source>
+        <translation>Keere, mis mudelis valitud aukudel või eenditel on, standardi suurus või läbimõõt ja samm</translation>
+    </message>
+    <message>
+        <source>Which way the thread winds; Auto: the design&apos;s own, else right</source>
+        <translation>Kummas suunas keere keerdub; Automaatne: mudeli oma suund, muidu parem</translation>
     </message>
     <message>
         <source>Insert Tip Radius</source>
@@ -106627,8 +116395,8 @@ Väljalogimine lõpetab ka selle arvuti teiste sama sisselogimist kasutavate Cod
         <translation>Tööriista oma</translation>
     </message>
     <message>
-        <source>The tip radius of a cutter for many pitches (partial profile), which goes deeper; empty: the tool&apos;s</source>
-        <translation>Mitme sammu jaoks mõeldud (osalise profiiliga) lõikuri otsa raadius, mis läheb sügavamale; tühi: tööriista oma</translation>
+        <source>The tip radius of a partial-profile cutter for many pitches, which goes deeper; empty: the tool&apos;s</source>
+        <translation>Mitmele sammule sobiva osalise profiiliga plaadi otsa raadius, mis lõikab sügavamalt; tühi: tööriista oma</translation>
     </message>
     <message>
         <source>Thread Depth</source>
@@ -106835,8 +116603,8 @@ Väljalogimine lõpetab ka selle arvuti teiste sama sisselogimist kasutavate Cod
         <translation>%1 puur</translation>
     </message>
     <message>
-        <source>Made T%1, a %2 drill with %3 of flute and a 118° point: check its lengths and holder in the Libraries window.</source>
-        <translation>Loodi T%1, %2 puur %3 lõikesoone pikkuse ja 118° tipuga: kontrolli selle pikkusi ja hoidikut aknas Teegid.</translation>
+        <source>Made T%1, a %2 drill with %3 of flute and a 118° point: check its lengths and holder in the CNC Libraries window.</source>
+        <translation>Loodud T%1: %2-puur, mille lõikesoone pikkus on %3 ja teravik 118°: kontrolli selle pikkusi ja hoidjat aknas CNC-teegid.</translation>
     </message>
     <message>
         <source>Gauge length %1, largest diameter %2; its picture is the body (%3 triangles). Saved in your CAM library: a tool whose holder has this name uses it.
@@ -107086,6 +116854,10 @@ Nimi:</translation>
         <translation>Kinnita, et aruanne on õige ja täielik.</translation>
     </message>
     <message>
+        <source>%1 (needs MitCad %2)</source>
+        <translation>%1 (vajab MitCad %2)</translation>
+    </message>
+    <message>
         <source>%1 (needs Enterprise)</source>
         <translation>%1 (vajab Enterprise&apos;i)</translation>
     </message>
@@ -107154,6 +116926,10 @@ Nimi:</translation>
     <message>
         <source>Components already in a design keep their versions.</source>
         <translation>Mudelis juba olevad komponendid säilitavad oma versiooni.</translation>
+    </message>
+    <message>
+        <source>A newer version of %1 needs MitCad %2 or newer.</source>
+        <translation>Teegi %1 uuem versioon vajab MitCad %2 või uuemat.</translation>
     </message>
 </context>
 <context>
@@ -107464,8 +117240,9 @@ Nimi:</translation>
         <translation>Joonestustekst</translation>
     </message>
     <message>
-        <source>Enter starts a new line; %1 gives the text; Esc closes</source>
-        <translation>Enter alustab uut rida; %1 annab teksti; Esc sulgeb</translation>
+        <source>Enter starts a new line; %1 gives the text; %2 closes</source>
+        <extracomment>%1 a shortcut, %2 a key&apos;s name: &quot;Ctrl+Enter gives the text; Esc closes&quot;.</extracomment>
+        <translation>Enter alustab uut rida; %1 kinnitab teksti; %2 sulgeb</translation>
     </message>
 </context>
 <context>
@@ -107776,8 +117553,9 @@ Nimi:</translation>
 <context>
     <name>mitcad::drawings::DrawingSheetView</name>
     <message>
-        <source>The cell&apos;s text: Enter keeps it, Esc leaves the cell as it was</source>
-        <translation>Lahtri tekst: Enter jätab selle alles, Esc jätab lahtri endiseks</translation>
+        <source>The cell&apos;s text: Enter keeps it, %1 leaves the cell as it was</source>
+        <extracomment>%1 a key&apos;s name: &quot;Esc leaves the cell as it was&quot;.</extracomment>
+        <translation>Lahtri tekst: Enter jätab selle alles, %1 jätab lahtri endiseks</translation>
     </message>
     <message>
         <source>Updating…</source>
@@ -107790,10 +117568,6 @@ Nimi:</translation>
 </context>
 <context>
     <name>mitcad::drawings::DrawingWorkspace</name>
-    <message>
-        <source>Ready to cut: %1 (%2), %3 mm cut, the arc on for %4 s.</source>
-        <translation>Lõikamisvalmis: %1 (%2), lõigatud %3 mm, kaare juures %4 s.</translation>
-    </message>
     <message numerus="yes">
         <source>%n loop(s)</source>
         <translation>
@@ -107813,32 +117587,8 @@ Nimi:</translation>
         <translation>Paiguta komponendid</translation>
     </message>
     <message>
-        <source>The room between the components and from the sheet&apos;s edges</source>
-        <translation>Ruum komponentide vahel ja lehe servades</translation>
-    </message>
-    <message>
-        <source>&amp;Spacing</source>
-        <translation>&amp;Vahed</translation>
-    </message>
-    <message>
-        <source>Each component is turned so that its longer side lies along the sheet&apos;s width, then placed in rows from the lower left corner, the tallest first.</source>
-        <translation>Iga komponent on pööratud nii, et selle pikem külg asub lehe laiuses, seejärel asetatakse need ridadesse alates alumisest vasakpoolsest nurgast, kõige kõrgemad esimesena.</translation>
-    </message>
-    <message>
         <source>Nest</source>
         <translation>Paiguta</translation>
-    </message>
-    <message>
-        <source>Components nested %1 mm apart.</source>
-        <translation>Komponendid on pesastatud %1 mm kaugusele.</translation>
-    </message>
-    <message>
-        <source>Kerf</source>
-        <translation>Lõikepilu</translation>
-    </message>
-    <message>
-        <source>%1 mm</source>
-        <translation>%1 mm</translation>
     </message>
     <message>
         <source>Nest Components…</source>
@@ -107855,10 +117605,6 @@ Nimi:</translation>
     <message>
         <source>A plasma torch on a grbl 1.1 controller: the torch on M3, off M5, its height on Z. The work zero is the sheet&apos;s lower left corner on its top surface. Bend lines and marks are not cut.</source>
         <translation>Plasmapõleti grbl 1.1 kontrolleril: põleti M3, väljas M5, kõrgus Z. Töö null on lehe ülemise pinna alumine vasak nurk. Paindejooned ja märgid ei ole lõigatud.</translation>
-    </message>
-    <message>
-        <source>The width the arc takes away: the paths are moved half of it off the components</source>
-        <translation>Laius, mille kaar ära võtab: teed liiguvad komponentidest poole võrra kaugemale</translation>
     </message>
     <message>
         <source>How fast the torch cuts</source>
@@ -107897,8 +117643,35 @@ Nimi:</translation>
         <translation>Programmi numbrite ühikud</translation>
     </message>
     <message>
-        <source>&amp;Kerf</source>
-        <translation>&amp;Kerf</translation>
+        <source>Ready to cut: %1 (%2), %3 cut, the arc on for %4 s.</source>
+        <translation>Lõikamiseks valmis: %1 (%2), lõiget %3, kaar sees %4 s.</translation>
+    </message>
+    <message>
+        <source>The components are laid out by their outlines, the largest first, also in the holes of others where they fit. Those that do not fit go on to further cut sheets of the same size.</source>
+        <translation>Komponendid paigutatakse kontuuride järgi, suurimad esimesena, ka teiste aukudesse, kuhu need mahuvad. Need, mis ära ei mahu, lähevad järgmistele sama suurusega lõikelehtedele.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Components nested on %n cut sheet(s): %1.</source>
+        <translation>
+            <numerusform>Komponendid paigutatud %n lõikelehele: %1.</numerusform>
+            <numerusform>Komponendid paigutatud %n lõikelehele: %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Use the Rules&apos; Kerf</source>
+        <translation>Kasuta reeglite lõikepilu</translation>
+    </message>
+    <message>
+        <source>Cuts each component with the kerf of its own Sheet Rules</source>
+        <translation>Lõikab iga komponendi selle enda Lehe reeglite lõikepiluga</translation>
+    </message>
+    <message>
+        <source>Nest Again</source>
+        <translation>Paiguta uuesti</translation>
+    </message>
+    <message>
+        <source>Nests the components again with the sheet&apos;s spacing and size as they are now</source>
+        <translation>Paigutab komponendid uuesti lehe praeguse vahekauguse ja suurusega</translation>
     </message>
     <message>
         <source>&amp;Feed</source>
@@ -108064,6 +117837,14 @@ Nimi:</translation>
         <translation>Tangent serva %1</translation>
     </message>
     <message>
+        <source>Point of %1, not shown</source>
+        <translation>%1: punkt, ei kuvata</translation>
+    </message>
+    <message>
+        <source>Edge of %1, not shown</source>
+        <translation>%1: serv, ei kuvata</translation>
+    </message>
+    <message>
         <source>Extreme point of %1</source>
         <translation>Äärmuslik punkt %1</translation>
     </message>
@@ -108101,6 +117882,14 @@ Nimi:</translation>
             <numerusform>%1 (%n kord)</numerusform>
             <numerusform>%1 (%n korda)</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>One step as the design is put together: what it adds in color, the rest light</source>
+        <translation>Üks samm mudeli kokkupanekul: lisatav on värviline, ülejäänu hele</translation>
+    </message>
+    <message>
+        <source>Choose an Exploded View to show one of its steps</source>
+        <translation>Vali lahutusvaade, et näidata üht selle sammudest</translation>
     </message>
     <message>
         <source>Close Drawing</source>
@@ -108169,6 +117958,14 @@ Nimi:</translation>
     <message>
         <source>Writes the out-of-date views&apos; warning markers into the exported files</source>
         <translation>Kirjutab aegunud vaadete hoiatusmärgid eksportitud failidesse</translation>
+    </message>
+    <message>
+        <source>Fillable Inspection Fields</source>
+        <translation>Täidetavad kontrolliväljad</translation>
+    </message>
+    <message>
+        <source>Writes the inspection table&apos;s blank cells as fields to fill in the PDF file</source>
+        <translation>Kirjutab kontrolltabeli tühjad lahtrid PDF-faili täidetavate väljadena</translation>
     </message>
     <message>
         <source>Export</source>
@@ -108258,6 +118055,10 @@ Nimi:</translation>
         <translation>Lisa komponendid… lisab kehad; lohistage komponent selle teisaldamiseks, selle menüü muudab selle</translation>
     </message>
     <message>
+        <source>Click the view it is to be projected from (Esc: cancel)</source>
+        <translation>Klõpsa vaadet, millest see projekteeritakse (Esc: tühista)</translation>
+    </message>
+    <message>
         <source>Local section depth: click an edge, axis or hole center on a view across it</source>
         <translation>Kohaliku sektsiooni sügavus: klõpsake serva, telge või ava keskpunkti vaates selle üle</translation>
     </message>
@@ -108282,12 +118083,12 @@ Nimi:</translation>
         <translation>Nihutatud sektsioon: klõpsake vaates selle joone nurki, seejärel uuesti viimast nurka (Shift: ei ole kinnitust)</translation>
     </message>
     <message>
-        <source>Angled section: click the start of its line on a view, its bend and its end (Shift: no snap)</source>
-        <translation>Nurga all olev sektsioon: klõpsake vaates selle joone algust, selle painutust ja lõppu (Shift: ei kinnitu)</translation>
-    </message>
-    <message>
         <source>Half section: click an outside edge of a view, then its symmetry axis (Shift: no snap)</source>
         <translation>Poollõik: klõpsake vaate välisserva, seejärel selle sümmeetriatelge (Shift: ei ole kinnitatud)</translation>
+    </message>
+    <message>
+        <source>Click where the mark of item %1 goes, on any sheet (Esc: another item)</source>
+        <translation>Klõpsa mis tahes lehel kohta, kuhu läheb üksuse %1 märk (Esc: teine üksus)</translation>
     </message>
     <message>
         <source>Click a point to dimension from the origin (Esc: pick another origin)</source>
@@ -108362,6 +118163,10 @@ Nimi:</translation>
         <translation>Komakohad</translation>
     </message>
     <message>
+        <source>The drawing&apos;s numbers written with a decimal point, like 12.5, or a comma, like 12,5</source>
+        <translation>Joonise arvud kirjutatuna kümnendpunktiga, nt 12.5, või komaga, nt 12,5</translation>
+    </message>
+    <message>
         <source>How lengths read on inch and foot sheets; metric sheets show decimals</source>
         <translation>Kuidas pikkused loetakse tolli- ja jalalehtedel; meetrilistel lehtedel on kümnendmurrud</translation>
     </message>
@@ -108390,12 +118195,44 @@ Nimi:</translation>
         <translation>Joonise ruudustiku samm on %1 kuni %2.</translation>
     </message>
     <message>
+        <source>With Snap to Grid, linear dimensions keep their text centered and their line on the grid</source>
+        <translation>Ruudustikule kinnitamise korral jääb lineaarmõõtude tekst keskele ja joon ruudustikule</translation>
+    </message>
+    <message>
+        <source>Center Dimension Text</source>
+        <translation>Keskenda mõõdu tekst</translation>
+    </message>
+    <message>
         <source>The color new dimensions start with; those already placed keep theirs</source>
         <translation>Värv, millega uued mõõdud algavad; juba paigutatud säilitavad oma värvi</translation>
     </message>
     <message>
         <source>New Dimension Color</source>
         <translation>Uue mõõdu värv</translation>
+    </message>
+    <message>
+        <source>Out of date: it shows what Base View %1 on %2 shows, which is out of date.</source>
+        <translation>Aegunud: see näitab sama mis põhivaade %1 lehel %2, mis on aegunud.</translation>
+    </message>
+    <message>
+        <source>Removed Step</source>
+        <translation>Eemaldatud samm</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>Samm</translation>
+    </message>
+    <message>
+        <source>Revolved only on the sheet of the view it is cut in: move it there first</source>
+        <translation>Pööratud ainult selle vaate lehel, milles see on lõigatud: teisalda see esmalt sinna</translation>
+    </message>
+    <message>
+        <source>A section&apos;s depth is a length in millimeters more than 0, not %1.</source>
+        <translation>Lõike sügavus on nullist suurem pikkus millimeetrites, mitte %1.</translation>
+    </message>
+    <message>
+        <source>Section Depth (mm)</source>
+        <translation>Lõike sügavus (mm)</translation>
     </message>
     <message>
         <source>Show Zone in Label</source>
@@ -108413,6 +118250,10 @@ Nimi:</translation>
         </translation>
     </message>
     <message>
+        <source>Lists the edges hidden one by one in this view, to draw one of them again</source>
+        <translation>Loetleb selles vaates ükshaaval peidetud servad, et mõni neist uuesti joonistada</translation>
+    </message>
+    <message>
         <source>Show All Center Marks (%1)</source>
         <translation>Kuva kõik keskmärgid (%1)</translation>
     </message>
@@ -108423,6 +118264,10 @@ Nimi:</translation>
     <message>
         <source>The section line would have no length there: click its next point elsewhere.</source>
         <translation>Lõikejoonel poleks seal pikkust: klõpsa selle järgmist punkti mujal.</translation>
+    </message>
+    <message>
+        <source>A view of the drafting cannot be the parent of this view: use Plot to Sheet for another area or scale.</source>
+        <translation>Joonestamise vaade ei saa olla selle vaate emavaade: kasuta muu ala või mõõtkava jaoks käsku Plotti lehele.</translation>
     </message>
     <message>
         <source>Click on a view, or on a line or a circle drawn on the sheet.</source>
@@ -108437,8 +118282,16 @@ Nimi:</translation>
         <translation>Painutustabel</translation>
     </message>
     <message>
+        <source>Inspection Table</source>
+        <translation>Kontrolltabel</translation>
+    </message>
+    <message>
         <source>Bill of Materials</source>
         <translation>Tükitabel</translation>
+    </message>
+    <message>
+        <source>This sheet&apos;s template keeps no format for an Inspection Table: use Save Format to Template on one first.</source>
+        <translation>Selle lehe mall ei sisalda kontrolltabeli vormingut: kasuta kõigepealt mõnel kontrolltabelil käsku Salvesta vorming malli.</translation>
     </message>
     <message>
         <source>This sheet&apos;s template keeps no format for a %1: use Save Format to Template on one first.</source>
@@ -108509,12 +118362,64 @@ Nimi:</translation>
         <translation>Otsad</translation>
     </message>
     <message>
+        <source>Center Text</source>
+        <translation>Keskenda tekst</translation>
+    </message>
+    <message>
+        <source>Puts the text back in the middle between the extension lines</source>
+        <translation>Viib teksti tagasi abijoonte vahele keskele</translation>
+    </message>
+    <message>
+        <source>The text is already in the middle</source>
+        <translation>Tekst on juba keskel</translation>
+    </message>
+    <message>
         <source>A text height is a size in millimeters, not %1.</source>
         <translation>Teksti kõrgus on suurus millimeetrites, mitte %1.</translation>
     </message>
     <message>
         <source>Text Height (mm)</source>
         <translation>Teksti kõrgus (mm)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n view(s) made from it on other sheets deleted too</source>
+        <translation>
+            <numerusform>Kustutati ka %n sellest tehtud vaade teistel lehtedel</numerusform>
+            <numerusform>Kustutati ka %n sellest tehtud vaadet teistel lehtedel</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n view(s) moved to another sheet</source>
+        <translation>
+            <numerusform>%n vaade teisaldati teisele lehele</numerusform>
+            <numerusform>%n vaadet teisaldati teisele lehele</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n leader(s) and offset(s) to views left behind removed</source>
+        <translation>
+            <numerusform>Eemaldati %n juhtjoon või nihe mahajäänud vaadeteni</numerusform>
+            <numerusform>Eemaldati %n juhtjoont ja nihet mahajäänud vaadeteni</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Puts their texts back in the middle between the extension lines</source>
+        <translation>Viib nende tekstid tagasi abijoonte vahele keskele</translation>
+    </message>
+    <message>
+        <source>Their texts are already in the middle</source>
+        <translation>Nende tekstid on juba keskel</translation>
+    </message>
+    <message numerus="yes">
+        <source>Hide Edges (%n)</source>
+        <translation>
+            <numerusform>Peida servad (%n)</numerusform>
+            <numerusform>Peida servad (%n)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Hide Edge</source>
+        <translation>Peida serv</translation>
     </message>
     <message>
         <source>Picked Edges (%1)</source>
@@ -108729,6 +118634,10 @@ Nimi:</translation>
         <translation>Otsitakse, mida saab vaadetes valida…</translation>
     </message>
     <message>
+        <source>Angled section: click the start of its line on a view, its bends and its end, then the end again (Shift: no snap)</source>
+        <translation>Kaldlõige: klõpsa vaates selle joone algust, murdekohti ja lõppu ning siis uuesti lõppu (Shift: haaramiseta)</translation>
+    </message>
+    <message>
         <source>Click the edge that sets the direction (Esc: start again)</source>
         <translation>Klõpsa servale, mis määrab suuna (Esc: alusta otsast peale)</translation>
     </message>
@@ -108769,10 +118678,6 @@ Nimi:</translation>
         <translation>Koma</translation>
     </message>
     <message>
-        <source>The drawing&apos;s numbers written with a decimal point (12.5) or comma (12,5)</source>
-        <translation>Joonise arvud kirjutatud kümnendpunkti (12.5) või komaga (12,5)</translation>
-    </message>
-    <message>
         <source>Decimal Separator</source>
         <translation>Kümnenderaldaja</translation>
     </message>
@@ -108783,6 +118688,10 @@ Nimi:</translation>
     <message>
         <source>Next free</source>
         <translation>Järgmine tasuta</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>Piirangut pole</translation>
     </message>
     <message>
         <source>Component keeps the view&apos;s orientation when the assembly moves or turns the component</source>
@@ -109317,8 +119226,52 @@ Nimi:</translation>
         <translation>Nimega vaatel pole suunda, mida võtta.</translation>
     </message>
     <message>
+        <source>This annotation is the model&apos;s, not the drawing&apos;s own. To number it, first select its view and click Keep Model Annotations.</source>
+        <translation>See märkus kuulub mudelile, mitte joonisele endale. Selle nummerdamiseks vali esmalt selle vaade ja klõpsa nuppu „Mudeli märkused“.</translation>
+    </message>
+    <message>
+        <source>Click a dimension or another annotation: there is none there.</source>
+        <translation>Klõpsa mõõtu või muud märgendit: seal pole ühtegi.</translation>
+    </message>
+    <message>
+        <source>Click an inspection balloon or its row in the inspection table: there is none there.</source>
+        <translation>Klõpsa kontrollitähist või selle rida kontrolltabelis: seal pole ühtegi.</translation>
+    </message>
+    <message>
+        <source>The inspection balloons are already numbered without gaps.</source>
+        <translation>Kontrollitähised on juba ilma lünkadeta nummerdatud.</translation>
+    </message>
+    <message>
+        <source>The item&apos;s name in the inspection table</source>
+        <translation>Üksuse nimi kontrolltabelis</translation>
+    </message>
+    <message>
         <source>Name</source>
         <translation>Nimi</translation>
+    </message>
+    <message>
+        <source>Renumber Inspection Balloons</source>
+        <translation>Nummerda kontrollitähised uuesti</translation>
+    </message>
+    <message>
+        <source>Numbers the drawing&apos;s items again without gaps, those of deleted dimensions taken away</source>
+        <translation>Nummerdab joonise üksused uuesti ilma lünkadeta; kustutatud mõõtude üksused jäetakse välja</translation>
+    </message>
+    <message>
+        <source>Column names</source>
+        <translation>Veergude nimed</translation>
+    </message>
+    <message>
+        <source>Columns of your own, separated by commas</source>
+        <translation>Oma veerud, eraldatud komadega</translation>
+    </message>
+    <message>
+        <source>Final Sign-off Row</source>
+        <translation>Lõpu allkirjarida</translation>
+    </message>
+    <message>
+        <source>A last row to sign: Serial Number, Purchase Order, Company Name, Signatory, Date-Time and Signature</source>
+        <translation>Viimane allkirjastatav rida: seerianumber, ostutellimus, ettevõtte nimi, allkirjastaja, kuupäev ja kellaaeg ning allkiri</translation>
     </message>
     <message>
         <source>Hidden</source>
@@ -110365,6 +120318,20 @@ Nimi:</translation>
         <source>Repeat Header</source>
         <translation>Korda päist</translation>
     </message>
+    <message numerus="yes">
+        <source>Show Edges (%n)…</source>
+        <translation>
+            <numerusform>Kuva servad (%n)…</numerusform>
+            <numerusform>Kuva servad (%n)…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Show Edge (%n)…</source>
+        <translation>
+            <numerusform>Kuva serv (%n)…</numerusform>
+            <numerusform>Kuva serv (%n)…</numerusform>
+        </translation>
+    </message>
     <message>
         <source>The side each next block goes, from the block before it</source>
         <translation>Külg, kuhu iga järgmine plokk läheb, eelmise ploki suhtes</translation>
@@ -110478,6 +120445,13 @@ Nimi:</translation>
     <message>
         <source>Import Template…</source>
         <translation>Impordi mall…</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n view(s) on other sheets made from the sheet&apos;s views deleted too</source>
+        <translation>
+            <numerusform>Kustutati ka %n selle lehe vaadetest tehtud vaade teistel lehtedel</numerusform>
+            <numerusform>Kustutati ka %n selle lehe vaadetest tehtud vaadet teistel lehtedel</numerusform>
+        </translation>
     </message>
     <message>
         <source>The sheet names already follow the sheets&apos; order</source>
@@ -111050,20 +121024,20 @@ Nimi:</translation>
         <translation>Lõikeleht</translation>
     </message>
     <message>
-        <source>&amp;Width</source>
-        <translation>&amp;Laius</translation>
-    </message>
-    <message>
-        <source>&amp;Height</source>
-        <translation>&amp;Kõrgus</translation>
-    </message>
-    <message>
         <source>Material</source>
         <translation>Materjal</translation>
     </message>
     <message>
         <source>Components</source>
         <translation>Komponendid</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <translation>Kasutatud</translation>
     </message>
     <message>
         <source>Component %1</source>
@@ -111076,10 +121050,6 @@ Nimi:</translation>
     <message>
         <source>Largest Planar Face</source>
         <translation>Suurim tasapinnaline tahk</translation>
-    </message>
-    <message>
-        <source>%1 (%2 mm²)</source>
-        <translation>%1 (%2 mm²)</translation>
     </message>
     <message>
         <source>The planar face the component is seen along</source>
@@ -111186,8 +121156,8 @@ Nimi:</translation>
         <translation>Joonepaksus</translation>
     </message>
     <message>
-        <source>ByLayer, ByBlock or a percent from 0 (opaque) to 90</source>
-        <translation>Kihi järgi, ploki järgi või protsent vahemikus 0 (läbipaistmatu) kuni 90</translation>
+        <source>ByLayer, ByBlock or a percent from 0 for opaque to 90</source>
+        <translation>Kihi järgi, Ploki järgi või protsent vahemikus 0 (läbipaistmatu) kuni 90</translation>
     </message>
     <message>
         <source>Transparency</source>
@@ -111390,7 +121360,7 @@ Nimi:</translation>
         <translation>Annab kihtidele tagasi olekud enne viimast muudatust</translation>
     </message>
     <message>
-        <source>A percent from 0 (opaque) to 90</source>
+        <source>A percent from 0 for opaque to 90</source>
         <translation>Protsent vahemikus 0 (läbipaistmatu) kuni 90</translation>
     </message>
     <message>
@@ -111666,6 +121636,10 @@ Nimi:</translation>
         <translation>Sobita</translation>
     </message>
     <message>
+        <source>Sheet&apos;s Scale</source>
+        <translation>Lehe mõõtkava</translation>
+    </message>
+    <message>
         <source>Point on the sheet for the base point, fitted at %1</source>
         <translation>Lehe punkt aluspunkti jaoks, sobitatud mõõtkavas %1</translation>
     </message>
@@ -111764,6 +121738,10 @@ Nimi:</translation>
     <message>
         <source>The drawing has no such sheet.</source>
         <translation>Joonisel pole sellist lehte.</translation>
+    </message>
+    <message>
+        <source>The sheet has no base view yet, whose scale the view could follow.</source>
+        <translation>Lehel pole veel põhivaadet, mille mõõtkava vaade saaks järgida.</translation>
     </message>
     <message>
         <source>Choose one of the options.</source>
@@ -111928,6 +121906,10 @@ Esc tühistab.</translation>
     <message>
         <source>Draw the view&apos;s frame on the sheet, in prints and in exported files</source>
         <translation>Joonista vaate raam lehele, väljatrükkidesse ja eksporditud failidesse</translation>
+    </message>
+    <message>
+        <source>Display Locked: the model in it stays as it is; its scale is the sheet&apos;s.</source>
+        <translation>Kuva lukus: selles olev mudel jääb nii nagu on; mõõtkava on lehe oma.</translation>
     </message>
     <message>
         <source>Drag its handles to resize the frame; double-click inside it to pan and zoom the model, and double-click again to edit it on the Model tab.</source>
@@ -112168,6 +122150,10 @@ Esc tühistab.</translation>
         <source>This line comes from the 3D model: the drafting commands change only what is drawn on the paper.</source>
         <translation>See joon pärineb 3D-mudelist: joonestuskäsud muudavad ainult paberile joonistatut.</translation>
     </message>
+    <message>
+        <source>The view to convert is gone from the sheet.</source>
+        <translation>Teisendatavat vaadet pole enam lehel.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::drawings::DrawingsPanel</name>
@@ -112282,6 +122268,10 @@ Esc tühistab.</translation>
         <translation>%1: aegunud, nagu vaade see on tehtud</translation>
     </message>
     <message>
+        <source>%1; made from a view on %2</source>
+        <translation>%1; tehtud lehel %2 olevast vaatest</translation>
+    </message>
+    <message>
         <source>%1: its Display State was deleted, it shows what the 3D view shows</source>
         <translation>%1: selle kuvaolek on kustutatud, see näitab seda, mida 3D-vaade näitab</translation>
     </message>
@@ -112320,6 +122310,22 @@ Esc tühistab.</translation>
     <message>
         <source>Hide</source>
         <translation>Peida</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Kustuta</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::drawings::MoveToSheet</name>
+    <message>
+        <source>Move to %1</source>
+        <extracomment>A menu entry; %1 is the name of the drawing&apos;s other sheet: Move to Sheet2</extracomment>
+        <translation>Teisalda lehele %1</translation>
+    </message>
+    <message>
+        <source>Move to Sheet</source>
+        <translation>Teisalda lehele</translation>
     </message>
 </context>
 <context>
@@ -113280,8 +123286,8 @@ Esc tühistab.</translation>
         <translation>Eemalda</translation>
     </message>
     <message>
-        <source>Removes the selected folders from the list (the files stay)</source>
-        <translation>Eemaldab valitud kaustad loendist (failid jäävad alles)</translation>
+        <source>Removes the selected folders from the list; the files stay</source>
+        <translation>Eemaldab valitud kaustad loendist, failid jäävad alles</translation>
     </message>
     <message>
         <source>Folder for Designs</source>
@@ -113515,8 +123521,8 @@ Esc tühistab.</translation>
         <translation>Lõpetab ühenduse ja blokeerib selle, kuni lubate seda; säilitab teie abilise seadistuse</translation>
     </message>
     <message>
-        <source>Lets %1 connect to MitCad again (its checkmark in the assistant menu)</source>
-        <translation>Laseb %1-l uuesti MitCad-ga ühenduse luua (selle märkemärk abimenüüs)</translation>
+        <source>Lets %1 connect to MitCad again, as its checkmark in the assistant menu does</source>
+        <translation>Lubab rakendusel %1 taas MitCadiga ühenduda, nagu ka selle linnuke assistentide menüüs</translation>
     </message>
     <message numerus="yes">
         <source>%n MitCad windows are open</source>
@@ -114077,6 +124083,10 @@ Esc tühistab.</translation>
         <translation>Aruande sisu vaatamine ja redigeerimine enne selle saatmist</translation>
     </message>
     <message>
+        <source>Waiting for MitCad Cloud…</source>
+        <translation>MitCad Cloudi ootamine…</translation>
+    </message>
+    <message>
         <source>What would &amp;help</source>
         <translation>&amp;Mis aitaks</translation>
     </message>
@@ -114185,6 +124195,14 @@ Esc tühistab.</translation>
         <translation>See seanss ja viimane</translation>
     </message>
     <message>
+        <source>The i&amp;mported files</source>
+        <translation>&amp;Imporditud failid</translation>
+    </message>
+    <message>
+        <source>The assembly and the files its import read, in one zip, private: only MitCad&apos;s team</source>
+        <translation>Koost ja failid, mida selle import luges, ühes zipis, privaatne: ainult MitCadi meeskond</translation>
+    </message>
+    <message>
         <source>Not found</source>
         <translation>Lehte ei leitud</translation>
     </message>
@@ -114199,6 +124217,10 @@ Esc tühistab.</translation>
     <message>
         <source>The file the design came from</source>
         <translation>Fail, millest mudel pärineb</translation>
+    </message>
+    <message>
+        <source>The assembly file alone. Through MitCad Cloud the files it uses go with it</source>
+        <translation>Ainult koostu fail. MitCad Cloudi kaudu lähevad kaasa ka failid, mida see kasutab</translation>
     </message>
     <message>
         <source>The file the design was imported from, in the design&apos;s zip or beside it</source>
@@ -114318,9 +124340,29 @@ Esc tühistab.</translation>
         <source>Not open to you yet: it needs more karma from your earlier reports</source>
         <translation>Ei ole veel avatud: see vajab rohkem karma oma varasematest aruannetest</translation>
     </message>
+    <message>
+        <source>This report&apos;s preview is under way; there is one at a time</source>
+        <translation>Selle aruande eelvaadet koostatakse; korraga tehakse ainult üks</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::report::MyReportsDialog</name>
+    <message>
+        <source>The files were not sent. Send them again to go on from where it stopped.</source>
+        <translation>Faile ei saadetud. Saada need uuesti, et jätkata sealt, kus saatmine katkes.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now; your files and text are kept here. Send them again in a moment to go on from where it stopped.</source>
+        <translation>MitCad Cloud ei ole hetkel kättesaadav; sinu failid ja tekst jäävad siia. Saada need hetke pärast uuesti, et jätkata sealt, kus saatmine katkes.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again to send the files.</source>
+        <translation>Sinu MitCad Cloudi sisselogimine on lõppenud. Logi failide saatmiseks uuesti sisse.</translation>
+    </message>
+    <message>
+        <source>Could not send the files: %1</source>
+        <translation>Failide saatmine nurjus: %1</translation>
+    </message>
     <message>
         <source>My Reports</source>
         <translation>Minu aruanded</translation>
@@ -114366,6 +124408,22 @@ Esc tühistab.</translation>
         <translation>Saadab sinu vastuse MitCad meeskonnale; seda nähakse kui aruanne on</translation>
     </message>
     <message>
+        <source>Add &amp;Files…</source>
+        <translation>Lisa &amp;failid…</translation>
+    </message>
+    <message>
+        <source>Add files to this report: the design or assembly that shows the problem, a picture</source>
+        <translation>Lisa sellele aruandele faile: mudel või koost, milles probleem ilmneb, või pilt</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Loobu</translation>
+    </message>
+    <message>
+        <source>Stop sending; the files and the text stay here</source>
+        <translation>Peata saatmine; failid ja tekst jäävad siia</translation>
+    </message>
+    <message>
         <source>&amp;Open in Browser</source>
         <translation>&amp;Ava brauseris</translation>
     </message>
@@ -114382,8 +124440,8 @@ Esc tühistab.</translation>
         <translation>&amp;Ava MitCad pilves</translation>
     </message>
     <message>
-        <source>Opens the report (or your account) in MitCad Cloud in your browser, signed in</source>
-        <translation>Avab aruande (või teie konto) MitCad Cloudis teie brauseris, kui olete sisse logitud</translation>
+        <source>Opens the report, or your account, in MitCad Cloud in your browser, signed in</source>
+        <translation>Avab aruande või sinu konto MitCad Cloudis brauseris, sisselogituna</translation>
     </message>
     <message>
         <source>Sign in to MitCad Cloud, or send a report without an account (Help › Send Feedback…), to see the reports you sent, their status and MitCad&apos;s replies here.</source>
@@ -114473,6 +124531,34 @@ Esc tühistab.</translation>
     <message>
         <source>%1, MitCad&apos;s team</source>
         <translation>%1, MitCad meeskond</translation>
+    </message>
+    <message>
+        <source>Write to MitCad&apos;s team</source>
+        <translation>Kirjuta MitCadi meeskonnale</translation>
+    </message>
+    <message>
+        <source>Add Files to the Report</source>
+        <translation>Failide lisamine aruandele</translation>
+    </message>
+    <message>
+        <source>Files are sent as they are, not masked.</source>
+        <translation>Failid saadetakse sellistena, nagu need on, maskeerimata.</translation>
+    </message>
+    <message>
+        <source>Sending the files…</source>
+        <translation>Failide saatmine…</translation>
+    </message>
+    <message>
+        <source>Sending your files to MitCad Cloud…</source>
+        <translation>Sinu failide saatmine MitCad Cloudi…</translation>
+    </message>
+    <message>
+        <source>Your files are sent to MitCad&apos;s team.</source>
+        <translation>Sinu failid on saadetud MitCadi meeskonnale.</translation>
+    </message>
+    <message>
+        <source>Sending %1…</source>
+        <translation>%1 saatmine…</translation>
     </message>
     <message>
         <source>MitCad Cloud is not reachable just now; your answer is kept here. Send it again in a moment.</source>
@@ -114575,6 +124661,22 @@ Esc tühistab.</translation>
     <message>
         <source>It is larger than the 25 MB an issue takes: e-mail it to %1 and write its name in the issue.</source>
         <translation>See on suurem kui 25 MB, mida teema võtab: saatke see e-posti aadressile %1 ja kirjutage selle nimi teemasse.</translation>
+    </message>
+    <message>
+        <source>Imported files (the assembly the design came from and the files it uses)</source>
+        <translation>Imporditud failid (koost, millest mudel pärineb, ja failid, mida see kasutab)</translation>
+    </message>
+    <message>
+        <source>%1: %2, packed when sent. They go in one zip as they are; names in them are not masked. The folders above them are not named.</source>
+        <translation>%1: %2, pakitakse saatmisel. Need saadetakse ühes zipis sellistena, nagu need on; neis olevaid nimesid ei maskeerita. Nende ülemkaustu ei nimetata.</translation>
+    </message>
+    <message>
+        <source>Files that were not found are left out.</source>
+        <translation>Failid, mida ei leitud, jäetakse välja.</translation>
+    </message>
+    <message>
+        <source>The imported files are always private, as the design</source>
+        <translation>Imporditud failid on alati privaatsed, nagu mudel</translation>
     </message>
     <message>
         <source>Imported file (the file the design came from)</source>
@@ -114743,8 +124845,8 @@ Esc tühistab.</translation>
         <translation>Eemalda</translation>
     </message>
     <message>
-        <source>Removes the selected folders from the list (the files stay)</source>
-        <translation>Eemaldab valitud kaustad loendist (failid jäävad alles)</translation>
+        <source>Removes the selected folders from the list; the files stay</source>
+        <translation>Eemaldab valitud kaustad loendist, failid jäävad alles</translation>
     </message>
     <message>
         <source>Font Folder</source>
@@ -115159,6 +125261,26 @@ Esc tühistab.</translation>
         <translation>Tekst</translation>
     </message>
     <message>
+        <source>Trim</source>
+        <translation>Kärbi</translation>
+    </message>
+    <message>
+        <source>Extend</source>
+        <translation>Pikenda</translation>
+    </message>
+    <message>
+        <source>Break</source>
+        <translation>Katkesta</translation>
+    </message>
+    <message>
+        <source>Split at Point</source>
+        <translation>Poolita punktis</translation>
+    </message>
+    <message>
+        <source>Offset</source>
+        <translation>Nihe</translation>
+    </message>
+    <message>
         <source>Delta X</source>
         <translation>Delta X</translation>
     </message>
@@ -115213,6 +125335,10 @@ Esc tühistab.</translation>
     <message>
         <source>Text Height</source>
         <translation>Teksti kõrgus</translation>
+    </message>
+    <message>
+        <source>Distance</source>
+        <translation>Kaugus</translation>
     </message>
     <message>
         <source>%1 or %2 changes the plane</source>
@@ -115363,6 +125489,14 @@ Esc tühistab.</translation>
         <translation>Valitud rea eemaldamine</translation>
     </message>
     <message>
+        <source>drops the picked end</source>
+        <translation>loobub valitud otsast</translation>
+    </message>
+    <message>
+        <source>drops the picked curves</source>
+        <translation>loobub valitud kõveratest</translation>
+    </message>
+    <message>
         <source>ends the chain and the tool waits for a new start</source>
         <translation>Lõpetab kett ja tööriist ootab uue alguse</translation>
     </message>
@@ -115414,6 +125548,50 @@ Esc tühistab.</translation>
         <source>Nothing to snap to there: click a point, an end, a middle, a center, an edge or the origin.</source>
         <translation>Seal pole midagi, mille külge haakuda: klõpsa punkti, otsa, keskkohta, keskpunkti, serva või alguspunkti.</translation>
     </message>
+    <message>
+        <source>Distance: %1</source>
+        <translation>Kaugus: %1</translation>
+    </message>
+    <message>
+        <source>Move the pointer to the side the copy goes to, or type the Distance.</source>
+        <translation>Vii kursor sellele poolele, kuhu koopia läheb, või sisesta Kaugus.</translation>
+    </message>
+    <message>
+        <source>Trim: click the part of a curve to remove, or drag across the parts to remove.</source>
+        <translation>Kärbi: klõpsa kõvera eemaldatavat osa või lohista üle eemaldatavate osade.</translation>
+    </message>
+    <message>
+        <source>Extend: click the construction plane, the face or the sketch to extend %1 to.</source>
+        <translation>Pikenda: klõpsa abitasandit, tahku või eskiisi, milleni %1 pikendada.</translation>
+    </message>
+    <message>
+        <source>Extend: click a line, an arc or a spline near the end to extend.</source>
+        <translation>Pikenda: klõpsa joont, kaart või splaini pikendatava otsa lähedal.</translation>
+    </message>
+    <message>
+        <source>Extend: click near the end of a line, an arc or a spline to extend it to the next curve it meets.</source>
+        <translation>Pikenda: klõpsa joone, kaare või splaini otsa lähedal, et pikendada see järgmise kõverani, millega see kohtub.</translation>
+    </message>
+    <message>
+        <source>Break: click a curve to split it where the curves around the click cross it or points lie on it.</source>
+        <translation>Katkesta: klõpsa kõverat, et jagada see seal, kus klõpsu ümber olevad kõverad seda lõikavad või punktid sellel asuvad.</translation>
+    </message>
+    <message>
+        <source>Split at Point: click a curve where it is to be split.</source>
+        <translation>Poolita punktis: klõpsa kõverat kohas, kus see tuleb jagada.</translation>
+    </message>
+    <message>
+        <source>Offset: move the pointer to the side and distance of the copy and click, or type the Distance and press Enter.</source>
+        <translation>Nihe: vii kursor koopia poolele ja kaugusele ning klõpsa või sisesta Kaugus ja vajuta Enter.</translation>
+    </message>
+    <message>
+        <source>Offset: click a chain of curves that lies in one plane.</source>
+        <translation>Nihe: klõpsa kõverate ahelat, mis asub ühel tasandil.</translation>
+    </message>
+    <message>
+        <source>Offset: click a curve that lies in one plane.</source>
+        <translation>Nihe: klõpsa kõverat, mis asub ühel tasandil.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::sketch::Sketch3dPalette</name>
@@ -115422,8 +125600,8 @@ Esc tühistab.</translation>
         <translation>3D-eskiis</translation>
     </message>
     <message>
-        <source>Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, Align lines along sets lines along X, Y or Z of the sketch&apos;s or the design&apos;s axes, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); Mirror, Rectangular Pattern and Circular Pattern copy the selection across a plane, along directions or around axes; the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.</source>
-        <translation>Punkt, Joon, kaared ja splainid SKETCH-vahekaardil joonistavad ruumis ning Ümarda eskiis ümardab joonte nurki; Kattuv, Puutuja, Võrdne, Fikseeri, Keskpunkt ja Eskiisi mõõde mõjuvad valikule, Joonda jooned mööda seab jooned mööda eskiisi või mudeli X-, Y- või Z-telge, nagu ka ülaltoodud seosed ja mõõdud (nende hulgas Paralleelne, Risti, Nurk, Sümmeetriline, Kontsentriline, Kõverus, Tasandil); Peegelda, Ristkülikukujuline muster ja Ringmuster kopeerivad valiku üle tasandi, suundade mööda või ümber telgede; teised 2D-eskiisi tööriistad 3D-eskiisil ei toimi. Lohista punkti, kõverat või puutujakäepidet, et seda liigutada.</translation>
+        <source>Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Trim, Extend, Break, Split at Point and Offset work on its curves; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, Align lines along sets lines along X, Y or Z of the sketch&apos;s or the design&apos;s axes, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); Mirror, Rectangular Pattern and Circular Pattern copy the selection across a plane, along directions or around axes; the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.</source>
+        <translation>Vahekaardi ESKIIS Punkt, Joon, kaared ja splainid joonestavad ruumis ning Ümarda eskiis ümardab joonte nurki; Kärbi, Pikenda, Katkesta, Poolita punktis ja Nihe töötavad selle kõveratega; Kokkulangev, Puutuja, Võrdne, Fikseeri, Keskpunkt ja Eskiisi mõõt rakenduvad valikule, jooni saab joondada piki eskiisi või mudeli telgede X-, Y- või Z-suunda ning kehtivad ülalolevad suhted ja mõõdud (nende seas Paralleelne, Risti, Nurk, Sümmeetriline, Kontsentriline, Kõverus ja Tasandil); Peegelda, Ristkülikukujuline muster ja Ringmuster kopeerivad valiku üle tasandi, piki suundi või ümber telgede; muud 2D-eskiisi tööriistad 3D-eskiisis ei tööta. Lohista punkti, kõverat või puutuja pidet, et seda teisaldada.</translation>
     </message>
     <message>
         <source>Plane</source>
@@ -115530,6 +125708,54 @@ Esc tühistab.</translation>
         <translation>Kaare normaal on aktiivse tasandi</translation>
     </message>
     <message>
+        <source>Extend To</source>
+        <translation>Pikenda kuni</translation>
+    </message>
+    <message>
+        <source>Next Curve</source>
+        <translation>Järgmine kõver</translation>
+    </message>
+    <message>
+        <source>The next curve of the sketch it meets</source>
+        <translation>Eskiisi järgmine kõver, millega see kohtub</translation>
+    </message>
+    <message>
+        <source>Plane or Face</source>
+        <translation>Tasand või tahk</translation>
+    </message>
+    <message>
+        <source>A construction plane, a face or another sketch&apos;s plane, clicked after the end; it holds the new end</source>
+        <translation>Abitasand, tahk või teise eskiisi tasand, mida klõpsatakse pärast otsa; see hoiab uut otsa</translation>
+    </message>
+    <message>
+        <source>Corners</source>
+        <translation>Nurgad</translation>
+    </message>
+    <message>
+        <source>Sharp</source>
+        <translation>Terav</translation>
+    </message>
+    <message>
+        <source>The curves run on to where they meet</source>
+        <translation>Kõverad jätkuvad kuni kohtumispunktini</translation>
+    </message>
+    <message>
+        <source>Round</source>
+        <translation>Ümar</translation>
+    </message>
+    <message>
+        <source>Round: an arc about each outer corner, as far from it as the offset</source>
+        <translation>Ümar: kaar iga välisnurga ümber, nihke kaugusel nurgast</translation>
+    </message>
+    <message>
+        <source>Chain Selection</source>
+        <translation>Ahelvalik</translation>
+    </message>
+    <message>
+        <source>A pick takes the whole chain of curves joined end to end</source>
+        <translation>Valik võtab kogu otsapidi ühendatud kõverate ahela</translation>
+    </message>
+    <message>
         <source>Keep Axis</source>
         <translation>Säilita telg</translation>
     </message>
@@ -115618,6 +125844,15 @@ Esc tühistab.</translation>
         <translation>%1 (%2)</translation>
     </message>
     <message>
+        <source>Ends picking a source (%1)</source>
+        <extracomment>%1 a key&apos;s name, such as Esc.</extracomment>
+        <translation>Lõpetab allika valimise (%1)</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;3D Sketch&lt;/b&gt;</source>
+        <translation>&lt;b&gt;3D-eskiis&lt;/b&gt;</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;3D Sketch&lt;/b&gt; %1</source>
         <translation>&lt;b&gt;3D-eskiis&lt;/b&gt; %1</translation>
     </message>
@@ -115666,10 +125901,6 @@ Esc tühistab.</translation>
     <message>
         <source>End Pick</source>
         <translation>Valiku lõpetamine</translation>
-    </message>
-    <message>
-        <source>Ends picking a source (Esc)</source>
-        <translation>Allikas (Esc)</translation>
     </message>
     <message>
         <source>The sketch&apos;s %1 plane through its origin</source>
@@ -115895,6 +126126,10 @@ Esc tühistab.</translation>
         <translation>Midagi ei kustutatud: valik muutus mudeli arvutamisel. Valige uuesti ja kustutage.</translation>
     </message>
     <message>
+        <source>The distance of this offset cannot be deleted on its own. Double-click it to change the distance, or select all of the offset&apos;s curves to delete the offset.</source>
+        <translation>Selle nihke kaugust ei saa eraldi kustutada. Kauguse muutmiseks topeltklõpsa sellel või vali nihke kustutamiseks kõik selle kõverad.</translation>
+    </message>
+    <message>
         <source>Select sketch geometry, constraints or dimensions to delete.</source>
         <translation>Valige kustutatav eskiisi geomeetria, piirangud või mõõtmed.</translation>
     </message>
@@ -115905,14 +126140,6 @@ Esc tühistab.</translation>
     <message>
         <source>Delete: %1</source>
         <translation>Kustuta: %1</translation>
-    </message>
-    <message>
-        <source>New geometry is construction geometry (X).</source>
-        <translation>Uus geomeetria on ehitusgeomeetria (X).</translation>
-    </message>
-    <message>
-        <source>New geometry is normal geometry (X).</source>
-        <translation>Uus geomeetria on normaalgeomeetria (X).</translation>
     </message>
     <message>
         <source>Centerline: select sketch lines first.</source>
@@ -116574,8 +126801,8 @@ Accept hoiab %1 ilma nendeta; Cancel võtab selle tagasi.</translation>
 <context>
     <name>mitcad::sketch::SketchOverlay</name>
     <message>
-        <source>Not applied: inactive (Activate applies it)</source>
-        <translation>Ei rakendata: inaktiivne (Aktiveeri rakendab selle)</translation>
+        <source>Not applied: inactive; Activate applies it</source>
+        <translation>Pole rakendatud: mitteaktiivne; Aktiveeri rakendab selle</translation>
     </message>
     <message>
         <source>Not applied: %1</source>
@@ -116702,18 +126929,6 @@ Accept hoiab %1 ilma nendeta; Cancel võtab selle tagasi.</translation>
     <message>
         <source>Settings</source>
         <translation>Seadistused</translation>
-    </message>
-    <message>
-        <source>Construction (X)</source>
-        <translation>Abigeomeetria (X)</translation>
-    </message>
-    <message>
-        <source>Selected curves become construction geometry, as X does; else new geometry does</source>
-        <translation>Valitud kõverad muutuvad ehitusgeomeetriaks, nagu X teeb; vastasel juhul uue geomeetria</translation>
-    </message>
-    <message>
-        <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
-        <translation>Hoiab valitud geomeetria valituna pärast piirangut, järgmise piirangu või Ehitus ja ehitusmaterjalid (X) jaoks</translation>
     </message>
     <message>
         <source>Grid</source>
@@ -116852,10 +127067,6 @@ Accept hoiab %1 ilma nendeta; Cancel võtab selle tagasi.</translation>
         <translation>Suletud piirkondade varjutamine, mida Extrude ja Revolve võtavad</translation>
     </message>
     <message>
-        <source>Mark the ends of profile curves that meet no other curve, which keep a region from closing</source>
-        <translation>Märgista profiilikõverate otsad, mis ei kohtu ühegi teise kõveraga ja takistavad piirkonna sulgumist</translation>
-    </message>
-    <message>
         <source>3D Sketch</source>
         <translation>3D-eskiis</translation>
     </message>
@@ -116880,6 +127091,10 @@ Accept hoiab %1 ilma nendeta; Cancel võtab selle tagasi.</translation>
         <translation>Piirangud</translation>
     </message>
     <message>
+        <source>Selected curves become construction geometry; with none selected, new geometry does</source>
+        <translation>Valitud kõveratest saab abigeomeetria; kui midagi pole valitud, saab selleks uus geomeetria</translation>
+    </message>
+    <message>
         <source>Keep Selection</source>
         <translation>Säilita valik</translation>
     </message>
@@ -116890,6 +127105,10 @@ Accept hoiab %1 ilma nendeta; Cancel võtab selle tagasi.</translation>
     <message>
         <source>Open Ends</source>
         <translation>Lahtised otsad</translation>
+    </message>
+    <message>
+        <source>Mark curve ends that meet no other curve and joins where a closed outline breaks</source>
+        <translation>Märgi kõverate otsad, mis ei kohtu ühegi teise kõveraga, ja ühenduskohad, kus suletud kontuur katkeb</translation>
     </message>
     <message>
         <source>Above Sketch</source>
@@ -116938,6 +127157,10 @@ Accept hoiab %1 ilma nendeta; Cancel võtab selle tagasi.</translation>
     <message>
         <source>More Create commands</source>
         <translation>Rohkem käske Loo</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Sketch Palette&lt;/b&gt;</source>
+        <translation>&lt;b&gt;Eskiisipalett&lt;/b&gt;</translation>
     </message>
     <message>
         <source>&lt;b&gt;Sketch Palette&lt;/b&gt; &lt;span style=&apos;color:%2&apos;&gt;%1&lt;/span&gt;</source>

@@ -273,9 +273,9 @@ pub(crate) fn failure(response: Response) -> CloudError {
         ErrorClass::TooManyRequests => "too many attempts; try again later",
         ErrorClass::BadRequest if code == "design_private" => "a design is always sent privately",
         ErrorClass::BadRequest if code == "unknown_licence" => {
-            "MitCad Cloud does not take that licence"
+            "MitCad Cloud does not take that license"
         }
-        ErrorClass::BadRequest if code == "licence_required" => "a public project needs a licence",
+        ErrorClass::BadRequest if code == "licence_required" => "a public project needs a license",
         ErrorClass::BadRequest => "MitCad Cloud refused the request",
         ErrorClass::Network => "MitCad Cloud is not available just now",
         _ => "MitCad Cloud answered with an error",
@@ -955,6 +955,17 @@ impl Api {
             Err(error) if error.class == ErrorClass::NotFound => Ok(None),
             Err(error) => Err(error),
         }
+    }
+
+    /// Records files added to the caller's own sent report
+    /// (mitcad-cloud#194), as [`Api::create_report`] does a report:
+    /// uploaded and submitted the same way.
+    pub fn add_issue_files(&self, issue: &str, body: &Value) -> Result<FeedbackReport> {
+        self.call(
+            Method::POST,
+            &format!("feedback/issues/{}/files", segment(issue)?),
+            Some(body.clone()),
+        )
     }
 
     /// The reporter's answer to MitCad's team on an issue.

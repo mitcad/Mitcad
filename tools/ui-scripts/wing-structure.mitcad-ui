@@ -1,0 +1,293 @@
+# SPDX-License-Identifier: MIT
+# Wing Structure built in its panel (mitcad#7196;
+# app/command-notes/wing-structure.md), in the Floating layout, on a half
+# wing of two panels, 600 and 400 mm:
+#   1. The design's only wing is taken by itself, with one rib group a
+#      quarter of the root chord apart, 2 mm thick, and no spar. Cancel
+#      leaves the wing alone. A folded section hides all of its rows, its
+#      list too.
+#   2. 100 mm at most: eleven ribs. The root rib gets 3 mm of its own.
+#   3. Two spars, a tube at 30 % and a bar at 65 % of the chord. The second
+#      one starts where the first is: the check tells it, its line
+#      highlights the member, and the view Interference shows it.
+#   4. Every view, the marks of a rib and of a spar clicked in the view, each
+#      where no other one is, and the camera at rest through all of it.
+#   5. OK: the wing, eleven ribs and four spar pieces, with the volumes of
+#      tools/wing-structure-reference.py, and the wing hidden in the same
+#      undo step. An edit shows it through all the same.
+# Run by tools/ui-wing-structure-test.sh (Linux),
+# tools/ui-windows-wing-structure-test.ps1 (Windows) and
+# tools/ui-macos-wing-structure-test.sh (macOS).
+expect-ever 'Browser arrow Root/Origin at' 30
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"wing","plane":"xy","root_chord":"300 mm","root_profile":{"type":"naca_four_digit","camber_ratio":"2 %","camber_position_ratio":"40 %","thickness_ratio":"12 %"},"sections":[{"id":"p1","span":"600 mm","chord":"240 mm"},{"id":"p2","span":"400 mm","chord":"150 mm","profile":{"type":"naca_four_digit","camber_ratio":"0 %","camber_position_ratio":"0 %","thickness_ratio":"12 %"}}],"operation":"new_body"}}'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The first structure is one OK away, and Cancel leaves nothing of it.
+mark
+command solid.wing_structure
+wait-log '^Command Wing Structure started' 30
+wait-log '^Wing Structure Source Wing listed: Wing1$' 30
+wait-log '^Preview Wing Structure: ok' 60
+wait-log '^Wing Structure check: 15 ribs, 0 spars, 0 findings, 0 unresolved$' 30
+expect-log '^Preview Wing Structure shows: Transparent Outer Shape$' 10
+wait-log '^Wing Structure highlighted group:r1: 15 lines$' 10
+wait-idle
+expect-input-text rib_spacing '^75([.]0+)? ?mm$'
+expect-input-text rib_thickness '^2([.]0+)? ?mm$'
+expect-choice-text rib_distribution '^Maximum Spacing$'
+expect-choice-text view '^Transparent Outer Shape$'
+expect-no-log '^Panel Wing Structure input (spar_type|own_thickness|sides|rib_mode) at [0-9]+,[0-9]+$'
+# What is folded is hidden, the lists and the fields after them too.
+expect-log '^Panel Wing Structure input rib_start_offset at -?[0-9]+,-?[0-9]+ [(]hidden[)]$' 10
+expect-log '^Panel Wing Structure input rib_end_offset at -?[0-9]+,-?[0-9]+ [(]hidden[)]$' 10
+expect-log '^Panel Wing Structure input rib_doubled at -?[0-9]+,-?[0-9]+ [(]hidden[)]$' 10
+expect-log '^Panel Wing Structure input rib_extra at -?[0-9]+,-?[0-9]+ [(]hidden[)]$' 10
+expect-log '^Panel Wing Structure input rib_exclude at -?[0-9]+,-?[0-9]+ [(]hidden[)]$' 10
+expect-no-log '^Panel Wing Structure input rib_(start_offset|end_offset|doubled|extra|exclude) at -?[0-9]+,-?[0-9]+$'
+screenshot '${MITCAD_TEST_WORK}/wing-structure-first.png'
+mark
+button '^Extra ribs$' headingButton_rib_extra
+wait-log '^Panel Wing Structure section Extra ribs shown$' 10
+wait-log '^Panel Wing Structure input rib_extra at -?[0-9]+,-?[0-9]+$' 10
+wait-idle
+expect-no-log '^Panel Wing Structure input rib_(doubled|exclude) at -?[0-9]+,-?[0-9]+$'
+mark
+button '^Extra ribs$' headingButton_rib_extra
+wait-log '^Panel Wing Structure section Extra ribs folded$' 10
+wait-log '^Panel Wing Structure input rib_extra at -?[0-9]+,-?[0-9]+ [(]hidden[)]$' 10
+wait-idle
+mark
+button '^Cancel$'
+wait-log '^Command Wing Structure cancelled' 30
+wait-idle
+expect-model-text '{"query":"bodies"}' '1' '^null$'
+expect-model-text '{"query":"parameters"}' 'owner=F2' '^null$'
+
+# 2. The wing chosen first; eleven ribs, the root's thicker.
+click-logged '^Timeline Wing1 at '
+wait-idle
+capture-view-height height
+capture-view-target target
+mark
+command solid.wing_structure
+wait-log '^Wing Structure Source Wing listed: Wing1$' 30
+wait-log '^Wing Structure check: 15 ribs' 60
+wait-idle
+mark
+type-in '^Panel Wing Structure input rib_spacing at ' '100 mm'
+wait-log '^Wing Structure check: 11 ribs, 0 spars, 0 findings, 0 unresolved$' 60
+wait-idle
+expect-ever '^Panel Wing Structure options ribs: .*R1, Rib, . 100 mm, 2 mm' 10
+mark
+button '^Single ribs$' headingButton_overrides
+wait-log '^Panel Wing Structure section Single ribs shown$' 10
+wait-idle
+mark
+click-logged '^Panel Wing Structure action overrides_actions[.]0 at '
+wait-log '^Wing Structure: overrides row 1 of 1$' 30
+wait-log '^Wing Structure highlighted rib:r1:root: 1 lines$' 30
+wait-idle
+expect-choice-text own_rib '^Rib 1 [(]root[)]$'
+mark
+type-in '^Panel Wing Structure input own_thickness at ' '3 mm'
+wait-log '^Panel Wing Structure options overrides: .*Rib 1 [(]root[)], Thickness' 30
+wait-log '^Preview Wing Structure: ok' 60
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/wing-structure-single-rib.png'
+
+# A skin that leaves nothing of the ribs: the check says that it checked
+# nothing, not what it found before.
+mark
+type-in '^Panel Wing Structure input skin_upper at ' '60 mm'
+wait-log '^Wing Structure not checked: ' 60
+wait-log '^Panel Wing Structure note check: .*The fit was not checked: ' 10
+wait-idle
+mark
+type-in '^Panel Wing Structure input skin_upper at ' '0 mm'
+wait-log '^Wing Structure check: 11 ribs, 0 spars, 0 findings, 0 unresolved$' 60
+wait-idle
+
+# 3. The spars. A row's fields are filled from the last one up.
+mark
+click-logged '^Panel Wing Structure action spars_actions[.]0 at '
+wait-log '^Wing Structure: spars row 1 of 1$' 30
+wait-log '^Wing Structure highlighted spar:s1: 1 lines$' 60
+wait-idle
+mark
+button '^Spar path and cutout$' headingButton_spar_path
+wait-log '^Panel Wing Structure section Spar path and cutout shown$' 10
+wait-idle
+type-in '^Panel Wing Structure input spar_clearance at ' '0.15 mm'
+qt-choice input_spar_path 'One per Panel'
+wait-idle
+type-in '^Panel Wing Structure input spar_diameter at ' '12 mm'
+mark
+type-in '^Panel Wing Structure input spar_name at ' 'Tube'
+wait-log '^Panel Wing Structure options spars: .*S1, Tube, Tube, 12 . 1 mm' 30
+wait-log '^Preview Wing Structure: ok' 60
+wait-idle
+# The second one where the first is: told, and shown.
+mark
+click-logged '^Panel Wing Structure action spars_actions[.]0 at '
+wait-log '^Wing Structure: spars row 2 of 2$' 30
+wait-log '^Wing Structure check: 11 ribs, 2 spars, [1-9][0-9]* findings, 0 unresolved$' 60
+expect-log '^Wing Structure highlighted spar:s2: 1 lines$' 30
+# Each line starts with what it is about.
+expect-log '^Panel Wing Structure options findings: .*Rib [0-9]+, S1, S2: ' 10
+wait-idle
+mark
+click-logged '^Panel Wing Structure input findings=1 at '
+wait-log '^Wing Structure highlighted (rib|spar):[^ ]+: [1-9][0-9]* lines$' 10
+wait-idle
+mark
+qt-choice input_view 'Interference'
+wait-log '^Preview Wing Structure shows: Interference: [0-9]' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/wing-structure-interference.png'
+type-in '^Panel Wing Structure input spar_clearance at ' '0.1 mm'
+qt-choice input_spar_path 'One per Panel'
+wait-idle
+mark
+button '^Spar start and end$' headingButton_spar_start_panel
+wait-log '^Panel Wing Structure section Spar start and end shown$' 10
+wait-idle
+expect-choice-text spar_start_panel '^Panel 1$'
+expect-choice-text spar_end_panel '^Panel 2$'
+type-in '^Panel Wing Structure input spar_end_chord_ratio at ' '65 %'
+type-in '^Panel Wing Structure input spar_start_chord_ratio at ' '65 %'
+mark
+qt-choice input_spar_type 'Rectangular Bar'
+wait-log '^Panel Wing Structure input spar_height at -?[0-9]+,-?[0-9]+$' 10
+type-in '^Panel Wing Structure input spar_height at ' '6 mm'
+type-in '^Panel Wing Structure input spar_width at ' '3 mm'
+wait-log '^Wing Structure check: 11 ribs, 2 spars, 0 findings, 0 unresolved$' 60
+wait-log '^Preview Wing Structure shows: Interference: none$' 10
+# The finding is gone: the spar selected in the list is highlighted again,
+# without a line while Interference shows nothing.
+expect-log '^Wing Structure highlighted spar:s2: 0 lines$' 10
+wait-idle
+mark
+type-in '^Panel Wing Structure input spar_name at ' 'Rear Spar'
+wait-log '^Panel Wing Structure options spars: .*S2, Rear Spar, Bar, 3 . 6 mm' 30
+# The name's own preview and check, so that the views below are seen to ask for none.
+wait-log '^Preview Wing Structure: ok' 60
+wait-log '^Wing Structure check: 11 ribs, 2 spars, 0 findings, 0 unresolved$' 60
+wait-idle
+
+# 4. The views change what is shown only.
+mark
+qt-choice input_view 'Ribs Only'
+wait-log '^Preview Wing Structure shows: Ribs Only$' 10
+wait-idle
+expect-no-log '^Wing Structure highlighted spar:s2: [1-9]'
+screenshot '${MITCAD_TEST_WORK}/wing-structure-ribs.png'
+qt-choice input_view 'Spars Only'
+wait-log '^Preview Wing Structure shows: Spars Only$' 10
+expect-log '^Wing Structure highlighted spar:s2: 2 lines$' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/wing-structure-spars.png'
+qt-choice input_view 'Structure Only'
+wait-log '^Preview Wing Structure shows: Structure Only$' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/wing-structure-structure.png'
+qt-choice input_view 'Outer Shape'
+wait-log '^Preview Wing Structure shows: Outer Shape$' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/wing-structure-outer.png'
+qt-choice input_view 'All'
+wait-log '^Preview Wing Structure shows: All$' 10
+wait-idle
+qt-choice input_view 'Selected Panel'
+wait-log '^Preview Wing Structure shows: Selected Panel: Panel 1$' 10
+wait-idle
+qt-choice input_view_panel 'Panel 2'
+wait-log '^Preview Wing Structure shows: Selected Panel: Panel 2$' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/wing-structure-panel.png'
+qt-choice input_view 'Selected Rib'
+wait-log '^Preview Wing Structure shows: Selected Rib: Rib ' 10
+wait-idle
+qt-choice input_view_rib 'Rib 4 (Panel 1)'
+wait-log '^Preview Wing Structure shows: Selected Rib: Rib 4 [(]Panel 1[)]$' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/wing-structure-rib.png'
+qt-choice input_view 'Transparent Outer Shape'
+wait-log '^Preview Wing Structure shows: Transparent Outer Shape$' 10
+wait-idle
+# None of them asked the model for another check, and the selected spar stayed
+# the one highlighted.
+expect-no-log '^Wing Structure check'
+expect-no-log '^Wing Structure highlighted (rib|group|spar:s1)'
+expect-view-zoom ${height} unchanged
+expect-view-pan ${target} unchanged
+# A click on a mark in the view selects the rib or the spar of it.
+mark
+click-logged '^Manipulator Wing Structure overrides[.]1 "1" at '
+wait-log '^Manipulator Wing Structure overrides[.]1 toggled$' 10
+expect-log '^Wing Structure highlighted rib:r1:root: 1 lines$' 30
+wait-idle
+mark
+click-logged '^Manipulator Wing Structure spars[.]1 [(]off[)] "S1" at '
+wait-log '^Manipulator Wing Structure spars[.]1 toggled$' 10
+wait-log '^Wing Structure: spars row 1 of 2$' 10
+expect-log '^Wing Structure highlighted spar:s1: 2 lines$' 30
+wait-idle
+expect-input-text spar_name '^Tube$'
+expect-input-text spar_diameter '^12([.]0+)? ?mm$'
+# A spar's mark is off its outer end, here the wing's tip, above the ribs'
+# at the middle: S1 on past it, S2 behind it. (tools/ui-wing-structure-test.sh measures all of them.)
+capture front '^Manipulator Wing Structure spars[.]1 "S1" at -?[0-9]+,(-?[0-9]+)$'
+capture rear '^Manipulator Wing Structure spars[.]2 [(]off[)] "S2" at -?[0-9]+,(-?[0-9]+)$'
+capture middle '^Manipulator Wing Structure ribs[.]1 "R1" at -?[0-9]+,(-?[0-9]+)$'
+expect-less ${front} ${middle}
+expect-less ${rear} ${middle}
+mark
+click-logged '^Manipulator Wing Structure ribs[.]1 "R1" at '
+expect-log '^Wing Structure highlighted group:r1: 11 lines$' 30
+wait-idle
+expect-view-zoom ${height} unchanged
+expect-view-pan ${target} unchanged
+screenshot '${MITCAD_TEST_WORK}/wing-structure-marks.png'
+
+# 5. The structure, whatever the view was.
+qt-choice input_view 'Spars Only'
+wait-idle
+expect-widget-property input_show_wing checked false
+mark
+button '^OK$'
+wait-log '^Added wing structure, 1 rib groups, 1 single ribs, 2 spars$' 60
+wait-idle
+expect-model-text '{"query":"wing_structure_info","uid":"F2"}' 'counts.ribs' '^11$'
+expect-model-text '{"query":"wing_structure_info","uid":"F2"}' 'counts.spars' '^4$'
+expect-model-text '{"query":"wing_structure_info","uid":"F2"}' 'findings.0' '^null$'
+expect-model-text '{"query":"bodies"}' '16' '^null$'
+capture-model-number root '{"query":"properties","bodies":["F2.b1000000"]}' total.volume
+expect-near ${root} 21775.03 5e-5 0
+capture-model-number middle '{"query":"properties","bodies":["F2.b1001000"]}' total.volume
+expect-near ${middle} 9199.25 5e-5 0
+expect-model-text '{"query":"bodies"}' '0.uid' '^F1[.]b0$'
+expect-model-text '{"query":"bodies"}' '0.visible' '^false$'
+screenshot '${MITCAD_TEST_WORK}/wing-structure-made.png'
+# The hidden wing is seen through in the panel, and stays hidden after it.
+mark
+dblclick-logged '^Timeline Wing Structure1 at '
+wait-log '^Editing F2 with Wing Structure$' 30
+wait-log '^Preview Wing Structure: ok' 60
+wait-log '^Preview bodies: .*F1[.]b0' 30
+wait-idle
+expect-widget-property input_show_wing checked false
+screenshot '${MITCAD_TEST_WORK}/wing-structure-hidden-wing.png'
+mark
+button '^Cancel$'
+wait-log '^Command Wing Structure cancelled' 30
+wait-idle
+expect-model-text '{"query":"bodies"}' '0.visible' '^false$'
+# The structure and the hidden wing are one undo step.
+command edit.undo
+wait-idle
+expect-model-text '{"query":"bodies"}' '0.visible' '^null$'
+expect-model-text '{"query":"bodies"}' '1' '^null$'
+expect-never 'OCCT view event failed|TestDriver: FAIL|Failed features: [^n]'

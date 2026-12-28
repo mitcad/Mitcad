@@ -134,3 +134,4 @@ check time: 335
 check script: f3d-pattern-fin-rounding-test.cmake
 check traces: MITCAD_DRESSUP_TRIES=1 MITCAD_LOG_TIMING=1
 own test: up to 150 s in the bundle checks of 22.12.2026 (mitcad#6060)
+file size: 3333802

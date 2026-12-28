@@ -43,10 +43,7 @@ $importWait = 1200
 # A path typed into a file dialog's focused field, then Enter.
 function Type-Into-Dialog([string]$Title, [string]$Path) {
   Ui-FocusDialog $Title
-  Ui-Key 'ctrl+a'
-  Ui-Type $Path
-  Start-Sleep -Milliseconds 300
-  Ui-Key 'Return'
+  Ui-TypePath $Path
 }
 
 # A new app, File > Open (Ctrl+O) of the assembly; the mark set.

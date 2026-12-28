@@ -13,8 +13,11 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -397,6 +400,22 @@ bool on_surface(const std::vector<gp_Pnt>& points, const occ::handle<Geom_Surfac
 double distance(const TopoDS_Shape& a, const TopoDS_Shape& b) {
   BRepExtrema_DistShapeShape d(a, b);
   return d.IsDone() && d.NbSolution() > 0 ? d.Value() : Precision::Infinite();
+}
+
+// Whether a vertex of one lies exactly at a vertex of the other: `distance`
+// is 0 then. It would still measure every pair of edges and faces whose
+// boxes touch, seconds between two faces with many spline edges
+// (mitcad#6804).
+bool share_a_corner(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+  for (TopExp_Explorer ax(a, TopAbs_VERTEX); ax.More(); ax.Next()) {
+    const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(ax.Current()));
+    for (TopExp_Explorer bx(b, TopAbs_VERTEX); bx.More(); bx.Next()) {
+      if (p.Distance(BRep_Tool::Pnt(TopoDS::Vertex(bx.Current()))) == 0.0) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // How many rims nearest_places has measured (rim_measures).
@@ -928,7 +947,7 @@ std::vector<Region> regions_at(const Shape& body, int n, const ShapeSet& selecte
       }
       if (protrusion) {
         const TopoDS_Shape kept = boolean<BRepAlgoAPI_Common>(*tool, solid);
-        if (absolute_volume_of(boolean<BRepAlgoAPI_Common>(kept, *side)) > volume + eps) {
+        if (std::abs(closed_volume_of(boolean<BRepAlgoAPI_Common>(kept, *side))) > volume + eps) {
           return std::nullopt;
         }
         tool = kept;
@@ -952,7 +971,7 @@ std::vector<Region> regions_at(const Shape& body, int n, const ShapeSet& selecte
         // (A copy: the region's faces are the body's, which the booleans
         // below would write into.)
         const TopoDS_Shape region = BRepBuilderAPI_Copy(cx.Current()).Shape();
-        const double region_volume = absolute_volume_of(region);
+        const double region_volume = std::abs(closed_volume_of(region));
         if (region_volume <= 1.0e-9 * std::max(1.0, body_volume)) {
           continue;
         }
@@ -1015,7 +1034,7 @@ std::vector<Region> regions_at(const Shape& body, int n, const ShapeSet& selecte
         const TopoDS_Shape parts = boolean<BRepAlgoAPI_Common>(region, *behind);
         for (TopExp_Explorer px(parts, TopAbs_SOLID); px.More(); px.Next()) {
           const TopoDS_Shape part = BRepBuilderAPI_Copy(px.Current()).Shape();
-          const double part_volume = absolute_volume_of(part);
+          const double part_volume = std::abs(closed_volume_of(part));
           if (part_volume <= 1.0e-9 * std::max(1.0, body_volume) ||
               !within_distance(part, edges, contact + tolerance)) {
             continue;
@@ -1792,6 +1811,33 @@ std::optional<gp_Pnt> inner_point(const TopoDS_Face& face) {
   return std::nullopt;
 }
 
+// `objects` split by `tools`, all at once; none where the geometry kernel
+// fails, `why` then being its errors on one line.
+std::optional<TopoDS_Shape> split_by(const ShapeList& objects, const ShapeList& tools, std::string& why) {
+  try {
+    OCC_CATCH_SIGNALS
+    BRepAlgoAPI_Splitter splitter;
+    splitter.SetArguments(objects);
+    splitter.SetTools(tools);
+    splitter.SetNonDestructive(true);
+    splitter.SetRunParallel(true);
+    splitter.Build();
+    if (splitter.IsDone() && !splitter.HasErrors()) {
+      return splitter.Shape();
+    }
+    std::ostringstream said;
+    splitter.DumpErrors(said);
+    why = said.str();
+    std::replace(why.begin(), why.end(), '\n', ' ');
+  } catch (const Standard_Failure& failure) {
+    why = failure.what();
+  }
+  if (why.empty()) {
+    why = "no error named";
+  }
+  return std::nullopt;
+}
+
 // A wall rising from face `face` (a region of the body on the face's
 // outer side) continued into the material along its own faces
 // (mitcad#1238): the body's material within `depth` under the wall's
@@ -1801,8 +1847,12 @@ std::optional<gp_Pnt> inner_point(const TopoDS_Face& face) {
 // surface lie on the foot joined to the wall. The wall alone where it has
 // no foot; throws where the pieces do not cover the foot (the continued
 // faces not parting the material under it from that under the face).
+// `operands`: what was split, the material first and then the continued faces
+// (OverflowFound::WallDropped, mitcad#6423); as it was where nothing is split.
+// `in_turn`: the kernel's error where it did not split by all the faces at
+// once and they split one after the other; as it was where it did.
 TopoDS_Shape continued_into(const TopoDS_Shape& wall, const TopoDS_Face& face, const TopoDS_Shape& solid,
-                            double depth, double tolerance) {
+                            double depth, double tolerance, TopoDS_Shape& operands, std::string& in_turn) {
   const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
   BRep_Builder builder;
   TopoDS_Compound foot;
@@ -1842,18 +1892,41 @@ TopoDS_Shape continued_into(const TopoDS_Shape& wall, const TopoDS_Face& face, c
   }
   TopoDS_Shape pieces = slab;
   if (!tools.IsEmpty()) {
-    BRepAlgoAPI_Splitter splitter;
-    ShapeList arguments;
-    arguments.Append(slab);
-    splitter.SetArguments(arguments);
-    splitter.SetTools(tools);
-    splitter.SetNonDestructive(true);
-    splitter.SetRunParallel(true);
-    splitter.Build();
-    if (!splitter.IsDone() || splitter.HasErrors()) {
-      throw Standard_Failure("splitting a wall's continuation failed");
+    TopoDS_Compound split;
+    builder.MakeCompound(split);
+    builder.Add(split, slab);
+    for (const TopoDS_Shape& tool : tools) {
+      builder.Add(split, tool);
     }
-    pieces = splitter.Shape();
+    operands = split;
+    ShapeList objects;
+    objects.Append(slab);
+    std::optional<TopoDS_Shape> parted = split_by(objects, tools, in_turn);
+    if (!parted) {
+      // One face after the other (mitcad#6423): the same pieces, without the
+      // continued faces' sections with each other outside the material, where
+      // a rounding's face and its neighbours touch all along. What comes of
+      // it is checked below as before.
+      int number = 0;
+      for (const TopoDS_Shape& tool : tools) {
+        ++number;
+        ShapeList one;
+        one.Append(tool);
+        std::string error;
+        parted = split_by(objects, one, error);
+        if (!parted) {
+          throw Standard_Failure(("splitting a wall's continuation failed, all at once: " + in_turn +
+                                  "; in turn, at step " + std::to_string(number) + " of " +
+                                  std::to_string(tools.Extent()) + ": " + error)
+                                     .c_str());
+        }
+        objects.Clear();
+        for (TopExp_Explorer px(*parted, TopAbs_SOLID); px.More(); px.Next()) {
+          objects.Append(px.Current());
+        }
+      }
+    }
+    pieces = *parted;
   }
   // The pieces under the foot: each of their faces on the surface lies on
   // the wall, inside and on its boundary.
@@ -1893,7 +1966,13 @@ TopoDS_Shape continued_into(const TopoDS_Shape& wall, const TopoDS_Face& face, c
   // it from that under the face (a continuation not long enough).
   const double whole = area_of(foot);
   if (under_foot.IsEmpty() || std::abs(covered - whole) > 1.0e-6 * std::max(1.0, whole)) {
-    throw Standard_Failure("a wall past a narrow face's far edge cannot be continued along its faces");
+    // (With what was found, for the trace: OverflowFound::walls_dropped.)
+    char text[224];
+    std::snprintf(text, sizeof text,
+                  "a wall past a narrow face's far edge cannot be continued along its faces (%d faces continued, "
+                  "%d pieces under its foot cover %.9g of %.9g mm2)",
+                  tools.Extent(), under_foot.Extent(), covered, whole);
+    throw Standard_Failure(text);
   }
   BRepAlgoAPI_Fuse fuse;
   return boolean(wall, under_foot, fuse);
@@ -3508,9 +3587,16 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
           int looked_at = 0;
           int out_of_reach = 0;
           int candidate_number = -1;
+          const auto wall_dropped = [&](const std::string& why, const TopoDS_Shape& operands) {
+            if (protrusion && report != nullptr) {
+              report->walls_dropped.push_back({n, way, candidate_number, why, operands});
+            }
+          };
           for (TopExp_Explorer cx(*candidates, TopAbs_SOLID); cx.More(); cx.Next()) {
             ++looked_at;
             ++candidate_number;
+            TopoDS_Shape operands;
+            std::string in_turn;
             try {
               OCC_CATCH_SIGNALS
               // Past a far edge of the face, near the edges, not at them.
@@ -3523,6 +3609,7 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
               }
               if (!touches_only_at(cx.Current(), single.IsNull() ? TopoDS_Shape(edges) : single, tips_here,
                                    tolerance)) {
+                wall_dropped("touches the edges", operands);
                 continue;
               }
               // (By edge: a region another edge's try found already.)
@@ -3576,8 +3663,11 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
                       holds_box(body_parts.parts[*near_part].within, grown(bounds_of(found), depth + 20.0 * tolerance))
                           ? part
                           : solid;
-                  wall.continued =
-                      boolean<BRepAlgoAPI_Common>(continued_into(found, face, under, depth, tolerance), under);
+                  wall.continued = boolean<BRepAlgoAPI_Common>(
+                      continued_into(found, face, under, depth, tolerance, operands, in_turn), under);
+                  if (!in_turn.empty() && report != nullptr) {
+                    report->walls_split_in_turn.push_back({n, way, candidate_number, in_turn, operands});
+                  }
                   if (region_at && !wall.continued.IsNull()) {
                     body_parts.regions[*region_at].continued.push_back(
                         {candidate_number, depth, BRepBuilderAPI_Copy(wall.continued).Shape()});
@@ -3610,8 +3700,13 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
               any = true;
               any_together = any_together || !attempt.by_edge;
               taken_regions.emplace_back(found, n);
-            } catch (const Standard_Failure&) {
+            } catch (const Standard_Failure& failure) {
               // (A candidate the geometry kernel fails on is not taken.)
+              std::string text = failure.what();
+              if (!in_turn.empty() && text.find(in_turn) == std::string::npos) {
+                text += " (after a split by one face after the other: " + in_turn + ")";
+              }
+              wall_dropped(text, operands);
             }
           }
           open_out_of_reach = open_out_of_reach || (attempt.open && out_of_reach == looked_at);
@@ -4176,7 +4271,7 @@ std::string overflow_failure(const Shape& body, const std::vector<int>& owner, d
           const bool rounding = std::strcmp(role, "fillet") == 0;
           why = named_narrows ? std::string(": the face beside its edge narrows to nothing where the chain goes on "
                                             "past it; ") +
-                                    (rounding ? "rounding" : "bevelling") + " that face's far edges in the same " +
+                                    (rounding ? "rounding" : "beveling") + " that face's far edges in the same " +
                                     role + " too can build it"
                               : std::string();
         }
@@ -4499,7 +4594,7 @@ bool put_walls_back(Cutouts& cutouts, const Shape& chamfered, const std::string&
         // (How much of the wall lies on the open side.)
         double open_volume = 0.0;
         for (TopExp_Explorer px(parts, TopAbs_SOLID); px.More(); px.Next()) {
-          open_volume += absolute_volume_of(px.Current());
+          open_volume += std::abs(closed_volume_of(px.Current()));
         }
         for (TopExp_Explorer px(parts, TopAbs_SOLID); px.More(); px.Next()) {
           if (!within_distance(px.Current(), input.face(wall.face), tolerance)) {
@@ -4538,7 +4633,7 @@ bool put_walls_back(Cutouts& cutouts, const Shape& chamfered, const std::string&
         // roundings of the block's top edges rise above the slopes' planes;
         // the rounding's surface curves away under them past its contacts,
         // and the earlier roundings, cut away whole, were lost).
-        const bool passes_through = open_volume < (1.0 - 1.0e-6) * absolute_volume_of(wall.solid);
+        const bool passes_through = open_volume < (1.0 - 1.0e-6) * std::abs(closed_volume_of(wall.solid));
         // (Where every such part is met at the far edge only, the wall is
         // put back as it stood, as where parts are cut: the dressup ends on
         // its foot, mitcad#4440.)
@@ -4659,6 +4754,21 @@ ShapePtr regions_put_back(const ShapePtr& rounded, const Cutouts& cutouts, const
       }
       return probe->second.holds(points, tolerance);
     };
+    // (The faces themselves, each taken apart once for the measures of all.)
+    std::map<int, std::unique_ptr<Proximity>> faces_near;
+    const auto face_near = [&](int f) -> const Proximity& {
+      std::unique_ptr<Proximity>& kept = faces_near[f];
+      if (!kept) {
+        kept = std::make_unique<Proximity>(input.face(f));
+      }
+      return *kept;
+    };
+    // (The seconds since `from` added to a part of the naming's.)
+    const auto part_ended = [&](double CutAgainTimes::*part, std::chrono::steady_clock::time_point from) {
+      if (times != nullptr) {
+        times->*part += std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count();
+      }
+    };
     // The result named by its history.
     const auto name = [&](const TopoDS_Shape& result, const BRepTools_History& made) {
       FaceNamer namer(result);
@@ -4688,7 +4798,9 @@ ShapePtr regions_put_back(const ShapePtr& rounded, const Cutouts& cutouts, const
       }
       namer.carry(made, *rounded, merged_faces);
       if (!merged_faces.empty()) {
+        const auto from = std::chrono::steady_clock::now();
         namer.carry_by_containment(input, tolerance);
+        part_ended(&CutAgainTimes::named_within, from);
       }
       // A face the cut or the join made lies on a wall of a region: it is
       // that face of the input (grown out or back to the rounding), named
@@ -4697,7 +4809,10 @@ ShapePtr regions_put_back(const ShapePtr& rounded, const Cutouts& cutouts, const
         if (namer.named(ex.Current())) {
           continue;
         }
+        throw_if_cancelled();
+        const auto by_surface = std::chrono::steady_clock::now();
         const std::vector<gp_Pnt> points = samples(TopoDS::Face(ex.Current()));
+        const Proximity piece(ex.Current());
         int best = -1;
         double nearest = Precision::Infinite();
         std::vector<int> on_surfaces;
@@ -4721,46 +4836,75 @@ ShapePtr regions_put_back(const ShapePtr& rounded, const Cutouts& cutouts, const
         // (The one face on its surface is the nearest wherever it is: not
         // measured how far.)
         if (on_surfaces.size() == 1) {
-          if (within_distance(ex.Current(), input.face(on_surfaces.front()), Precision::Infinite())) {
+          if (within_distance(piece, face_near(on_surfaces.front()), Precision::Infinite())) {
             best = on_surfaces.front();
           }
           on_surfaces.clear();
         }
         for (const int f : on_surfaces) {
-          // (Only a nearer face is taken: one not within the nearest so far
-          // is not measured.)
-          if (best >= 0 && !within_distance(ex.Current(), input.face(f), nearest)) {
+          // (Only a nearer face is taken: none after one it touches, and one
+          // not within the nearest so far is not measured.)
+          if (nearest <= 0.0) {
+            break;
+          }
+          if (best >= 0 && !within_distance(piece, face_near(f), nearest)) {
             continue;
           }
-          const double d = distance(ex.Current(), input.face(f));
+          const double d =
+              share_a_corner(ex.Current(), input.face(f)) ? 0.0 : distance(ex.Current(), input.face(f));
           if (d < nearest) {
             nearest = d;
             best = f;
           }
         }
+        part_ended(&CutAgainTimes::named_by_surface, by_surface);
         // (A wall continued straight down: the nearest of the faces.)
         // (Of those it meets, the one holding most of its points: the
         // wall's foot is its top edge.)
+        // (How far a face is from the piece is measured only where two of them
+        // hold as many of its points: a wall beside a rounding that many
+        // holes cut into took seconds for each face, mitcad#6804.)
         if (best < 0 && cutouts.nearest_names) {
+          const auto by_distance = std::chrono::steady_clock::now();
+          std::vector<std::unique_ptr<Proximity>> points_near;
+          for (const gp_Pnt& p : points) {
+            points_near.push_back(std::make_unique<Proximity>(BRepBuilderAPI_MakeVertex(p).Vertex()));
+          }
+          const auto how_far = [&](int f) {
+            return share_a_corner(ex.Current(), input.face(f)) ? 0.0 : distance(ex.Current(), input.face(f));
+          };
+          std::optional<double> best_distance; // (once it is asked for)
           int most = -1;
           for (const int f : cutouts.faces) {
             if (std::find(cutouts.spine.begin(), cutouts.spine.end(), f) != cutouts.spine.end()) {
               continue;
             }
-            const double d = distance(ex.Current(), input.face(f));
-            if (d > tolerance && best >= 0) {
+            if (best >= 0 && !within_distance(piece, face_near(f), tolerance)) {
               continue;
             }
             int held = 0;
-            for (const gp_Pnt& p : points) {
-              held += distance(BRepBuilderAPI_MakeVertex(p).Vertex(), input.face(f)) <= 10.0 * tolerance ? 1 : 0;
+            for (const std::unique_ptr<Proximity>& p : points_near) {
+              held += within_distance(*p, face_near(f), 10.0 * tolerance) ? 1 : 0;
             }
-            if (held > most || (held == most && d < nearest)) {
+            std::optional<double> d;
+            bool taken = held > most;
+            if (held == most) {
+              if (!best_distance) {
+                best_distance = how_far(best);
+              }
+              // (Nothing is nearer than a face it touches.)
+              if (*best_distance > 0.0) {
+                d = how_far(f);
+                taken = *d < *best_distance;
+              }
+            }
+            if (taken) {
               most = held;
-              nearest = d;
+              best_distance = d;
               best = f;
             }
           }
+          part_ended(&CutAgainTimes::named_by_distance, by_distance);
         }
         if (best >= 0) {
           namer.add(ex.Current(), input.face_names(best), -1);

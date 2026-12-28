@@ -62,5 +62,7 @@ profile_fill() {
 }
 
 profile_fill "Floating" --chrome=floating
-profile_fill "Docked" --chrome=docked
+if ui_layout_part docked; then
+  profile_fill "Docked" --chrome=docked
+fi
 ui_finish 'UI profile fill'

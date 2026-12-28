@@ -80,6 +80,9 @@ ui_step "fit (F6)"                        ui_key F6
 echo "--- Hover and pick"
 ui_mark
 ui_step "hover over the dome"             xdotool mousemove $(ui_logged_at "Body F2.b0")
+# In the whole log, not since the mark: the pointer may have rested on the
+# same face before. The dome is the only body shown.
+ui_expect_log "Idle hover: face " "a face of the dome hovered"
 ui_step "click the dome"                  ui_click_logged "Body F2.b0"
 ui_expect_new "Selected: 1 " "a click on the dome selects it"
 

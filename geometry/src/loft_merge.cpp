@@ -657,7 +657,7 @@ struct Ring {
 
 } // namespace
 
-bool align_closed_sections(std::vector<TopoDS_Wire>& wires) {
+bool align_closed_sections(std::vector<TopoDS_Wire>& wires, bool parallel_too) {
   if (wires.size() < 2) {
     return false;
   }
@@ -684,7 +684,7 @@ bool align_closed_sections(std::vector<TopoDS_Wire>& wires) {
     rings.push_back(std::move(ring));
   }
   // Sections side by side stay OCCT's to match, as before.
-  bool angled = false;
+  bool angled = parallel_too;
   for (std::size_t i = 1; i < rings.size(); ++i) {
     angled = angled || gp_Vec(rings[i - 1].normal).Crossed(gp_Vec(rings[i].normal)).Magnitude() > kAngledPlanes;
   }

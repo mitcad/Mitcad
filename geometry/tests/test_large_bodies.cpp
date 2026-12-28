@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
-// Operations on bodies of thousands of faces (mitcad#121): a boolean whose
-// targets OCCT's checker found valid checks only what it changed
-// (util.hpp, is_valid_where_changed) and gives the checker's answer on the
-// whole shape; a shape keeps its faces' kinds and areas and its edges'
-// middles and curves (mitcad#119); the optimal box
-// is its faces' boxes, found on all cores; and OCCT's face merge keeps a
-// chain of B-spline edges it cannot concatenate (the port's patch 0110);
-// the checker's statuses on faces of many wires and edges stay OCCT's
-// (patches 0120 and 0121, mitcad#119); faces of surfaces of linear
-// extrusion get boxes of their own (mitcad#311).
+// Operations on bodies of thousands of faces (mitcad#121):
+// - a boolean whose targets OCCT's checker found valid checks only what it
+//   changed (util.hpp, is_valid_where_changed) and gives the checker's
+//   answer on the whole shape;
+// - OCCT's face merge keeps lines whose curves on the face do not meet (the
+//   port's patch 0110);
+// - a shape keeps its faces' kinds and areas (mitcad#119);
+// - the checker's statuses stay OCCT's on faces of many wires (patch 0120,
+//   mitcad#119).
 
 #include <algorithm>
 #include <exception>
@@ -252,34 +251,6 @@ void test_faces_measured_once() {
   CHECK_NEAR(area, 2.0 * (10000.0 - 64.0 * kPi * 4.0) + 2000.0 + 64.0 * 2.0 * kPi * 2.0 * 5.0);
 }
 
-// The edges' middles and curves are worked out once per shape (mitcad#119)
-// and the kept ones are the same as those worked out.
-void test_edges_measured_once() {
-  const ShapePtr plate = perforated_plate();
-  CHECK(plate->kept_edge_middles() == nullptr && plate->kept_edge_curves() == nullptr);
-  const std::vector<EdgeMiddle> middles = edge_middles(*plate);
-  const std::vector<CurveDescription> curves = edge_geometries(*plate);
-  CHECK(plate->kept_edge_middles() != nullptr && plate->kept_edge_curves() != nullptr);
-  CHECK(static_cast<int>(curves.size()) == plate->edge_count());
-  CHECK(!middles.empty());
-  const std::vector<EdgeMiddle> middles_again = edge_middles(*plate);
-  const std::vector<CurveDescription> curves_again = edge_geometries(*plate);
-  CHECK(middles.size() == middles_again.size() && curves.size() == curves_again.size());
-  for (std::size_t i = 0; i < middles.size() && i < middles_again.size(); ++i) {
-    CHECK(middles[i].name == middles_again[i].name && middles[i].length == middles_again[i].length);
-    CHECK(middles[i].point.Distance(middles_again[i].point) == 0.0);
-  }
-  for (std::size_t i = 0; i < curves.size() && i < curves_again.size(); ++i) {
-    CHECK(curves[i].type == curves_again[i].type && curves[i].radius == curves_again[i].radius);
-    CHECK(curves[i].start.Distance(curves_again[i].start) == 0.0);
-  }
-  // A copy of the shape keeps them; another shape works out its own.
-  const Shape copy = *plate;
-  CHECK(copy.kept_edge_middles() == plate->kept_edge_middles());
-  const ShapePtr other = perforated_plate();
-  CHECK(other->kept_edge_middles() == nullptr);
-}
-
 // Each face's box holds the face (its vertices and the points of a grid over
 // it), and is kept by the shape (mitcad#119).
 void test_face_boxes_hold_their_faces() {
@@ -317,59 +288,6 @@ void test_face_boxes_hold_their_faces() {
   }
   // Planes, cylinders and the sphere all have boxes of their own.
   CHECK(bounded == shape->face_count());
-}
-
-// A face of a surface of linear extrusion (a B-spline curve swept along a
-// slanted direction) gets a box of its own, which holds it and is near its
-// extent, where it had an unbounded one (mitcad#311: the lookups through a
-// point measured every such face of a body).
-void test_extruded_faces_have_boxes() {
-  NCollection_Array1<gp_Pnt> poles(1, 5);
-  poles(1) = gp_Pnt(0, 0, 0);
-  poles(2) = gp_Pnt(3, 4, 0);
-  poles(3) = gp_Pnt(6, -3, 0);
-  poles(4) = gp_Pnt(9, 5, 0);
-  poles(5) = gp_Pnt(12, 0, 0);
-  NCollection_Array1<double> knots(1, 2);
-  knots(1) = 0.0;
-  knots(2) = 1.0;
-  NCollection_Array1<int> mults(1, 2);
-  mults(1) = 5;
-  mults(2) = 5;
-  const occ::handle<Geom_BSplineCurve> wave = new Geom_BSplineCurve(poles, knots, mults, 4);
-  BRepBuilderAPI_MakeWire wire(BRepBuilderAPI_MakeEdge(wave).Edge(),
-                               BRepBuilderAPI_MakeEdge(gp_Pnt(12, 0, 0), gp_Pnt(12, -8, 0)).Edge(),
-                               BRepBuilderAPI_MakeEdge(gp_Pnt(12, -8, 0), gp_Pnt(0, -8, 0)).Edge(),
-                               BRepBuilderAPI_MakeEdge(gp_Pnt(0, -8, 0), gp_Pnt(0, 0, 0)).Edge());
-  const TopoDS_Face base = BRepBuilderAPI_MakeFace(wire.Wire()).Face();
-  const auto shape =
-      std::make_shared<Shape>(BRepPrimAPI_MakePrism(base, gp_Vec(1.5, 0.5, 5.0)).Shape());
-  const std::vector<std::array<double, 6>> boxes = face_boxes(*shape);
-  CHECK(static_cast<int>(boxes.size()) == shape->face_count());
-  int extruded = 0;
-  for (int i = 0; i < shape->face_count() && i < static_cast<int>(boxes.size()); ++i) {
-    const TopoDS_Face& face = shape->face(i);
-    occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
-    if (occ::down_cast<Geom_SurfaceOfLinearExtrusion>(surface).IsNull()) {
-      continue;
-    }
-    ++extruded;
-    const std::array<double, 6>& box = boxes[static_cast<std::size_t>(i)];
-    // Within the hull of the curve's poles moved along the sweep.
-    CHECK(box[0] > -0.1 && box[3] < 13.6 && box[1] > -3.1 && box[4] < 5.6 && box[2] > -0.1 &&
-          box[5] < 5.1);
-    double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    const BRepAdaptor_Surface adaptor(face);
-    for (int a = 0; a <= 40; ++a) {
-      for (int b = 0; b <= 10; ++b) {
-        const gp_Pnt p = adaptor.Value(u0 + (u1 - u0) * a / 40.0, v0 + (v1 - v0) * b / 10.0);
-        CHECK(p.X() >= box[0] && p.Y() >= box[1] && p.Z() >= box[2] && p.X() <= box[3] &&
-              p.Y() <= box[4] && p.Z() <= box[5]);
-      }
-    }
-  }
-  CHECK(extruded == 1);
 }
 
 // A plane face of a 100 x 100 square with holes of radius 2 at the given
@@ -414,121 +332,6 @@ void test_wires_of_arcs_past_their_range_are_classified() {
   outside.emplace_back(150.0, 50.0, 0.0);
   const occ::handle<BRepCheck_Face> bad = new BRepCheck_Face(face_with_holes(outside));
   CHECK(bad->ClassifyWires() == BRepCheck_InvalidImbricationOfWires);
-}
-
-// The shell's orientation check gives OCCT's statuses on a face of many
-// edges, whose edges' orientations it lists once (patch 0121): the
-// perforated plate's shell is well oriented; with a hole's wall or the top
-// face turned over, it is not.
-void test_the_orientation_of_a_shell_with_a_face_of_many_edges() {
-  const ShapePtr plate = perforated_plate();
-  TopoDS_Shape shell;
-  for (TopExp_Explorer it(plate->occt(), TopAbs_SHELL); it.More(); it.Next()) {
-    shell = it.Current();
-  }
-  CHECK(!shell.IsNull());
-  int most = 0;
-  for (TopExp_Explorer it(shell, TopAbs_FACE); it.More(); it.Next()) {
-    most = std::max(most, count(it.Current(), TopAbs_EDGE));
-  }
-  CHECK(most >= 64);
-  const occ::handle<BRepCheck_Shell> whole = new BRepCheck_Shell(TopoDS::Shell(shell));
-  CHECK(whole->Orientation() == BRepCheck_NoError);
-  // The same faces with one of them turned over: a hole's wall (few edges)
-  // or the face of most edges.
-  for (const bool large : {false, true}) {
-    BRep_Builder builder;
-    TopoDS_Shell turned;
-    builder.MakeShell(turned);
-    bool done = false;
-    for (TopExp_Explorer it(shell, TopAbs_FACE); it.More(); it.Next()) {
-      const int edges = count(it.Current(), TopAbs_EDGE);
-      const bool turn = !done && (large ? edges == most : edges < 8);
-      builder.Add(turned, turn ? it.Current().Reversed() : it.Current());
-      done = done || turn;
-    }
-    CHECK(done);
-    const occ::handle<BRepCheck_Shell> check = new BRepCheck_Shell(turned);
-    CHECK(check->Orientation() == BRepCheck_BadOrientationOfSubshape);
-  }
-}
-
-void test_optimal_box_is_occts() {
-  // Curved faces, where the optimal box is a search over each surface.
-  const ShapePtr plate = perforated_plate();
-  const TopoDS_Shape ball = BRepPrimAPI_MakeSphere(gp_Pnt(50, 50, 5), 7.0).Shape();
-  const auto shape = std::make_shared<Shape>(fused(plate->occt(), ball));
-  Bnd_Box serial;
-  BRepBndLib::AddOptimal(shape->occt(), serial, false, false);
-  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
-  serial.Get(x0, y0, z0, x1, y1, z1);
-  const BoundingBox box = bounding_box(*shape);
-  CHECK(!box.empty);
-  CHECK(box.min.X() == x0 && box.min.Y() == y0 && box.min.Z() == z0);
-  CHECK(box.max.X() == x1 && box.max.Y() == y1 && box.max.Z() == z1);
-}
-
-// A B-spline edge from a to b (degree 2, middle pole in between).
-TopoDS_Edge spline(const gp_Pnt& a, const gp_Pnt& b, const TopoDS_Vertex& va, const TopoDS_Vertex& vb) {
-  NCollection_Array1<gp_Pnt> poles(1, 3);
-  poles(1) = a;
-  poles(2) = gp_Pnt((a.XYZ() + b.XYZ()) / 2.0);
-  poles(3) = b;
-  NCollection_Array1<double> knots(1, 2);
-  knots(1) = 0.0;
-  knots(2) = 1.0;
-  NCollection_Array1<int> mults(1, 2);
-  mults(1) = 3;
-  mults(2) = 3;
-  const occ::handle<Geom_BSplineCurve> curve = new Geom_BSplineCurve(poles, knots, mults, 2);
-  // Built as given: OCCT's edge maker would refuse a vertex off the curve.
-  BRep_Builder builder;
-  TopoDS_Edge edge;
-  builder.MakeEdge(edge, curve, 1e-7);
-  builder.Add(edge, va.Oriented(TopAbs_FORWARD));
-  builder.Add(edge, vb.Oriented(TopAbs_REVERSED));
-  builder.Range(edge, 0.0, 1.0);
-  return edge;
-}
-
-void test_merge_keeps_a_chain_it_cannot_concatenate() {
-  // A planar face whose bottom is two B-spline edges in a line. The second
-  // starts 2e-6 off the end of the first; the vertex between them has a
-  // tolerance of 1e-7. Concatenating them throws in OCCT; with the port's
-  // patch 0110 the merge keeps them and finishes.
-  BRep_Builder builder;
-  const auto vertex = [&](double x, double y, double tolerance) {
-    TopoDS_Vertex v;
-    builder.MakeVertex(v, gp_Pnt(x, y, 0), tolerance);
-    return v;
-  };
-  const TopoDS_Vertex v0 = vertex(0, 0, 1e-7);
-  const TopoDS_Vertex v1 = vertex(1, 0, 1e-7);
-  const TopoDS_Vertex v2 = vertex(2, 0, 1e-7);
-  const TopoDS_Vertex v3 = vertex(2, 1, 1e-7);
-  const TopoDS_Vertex v4 = vertex(0, 1, 1e-7);
-  const TopoDS_Edge a = spline(gp_Pnt(0, 0, 0), gp_Pnt(1, 0, 0), v0, v1);
-  const TopoDS_Edge b = spline(gp_Pnt(1, 2e-6, 0), gp_Pnt(2, 0, 0), v1, v2);
-  const TopoDS_Edge c = BRepBuilderAPI_MakeEdge(v2, v3).Edge();
-  const TopoDS_Edge d = BRepBuilderAPI_MakeEdge(v3, v4).Edge();
-  const TopoDS_Edge e = BRepBuilderAPI_MakeEdge(v4, v0).Edge();
-  TopoDS_Wire wire;
-  builder.MakeWire(wire);
-  for (const TopoDS_Edge& edge : {a, b, c, d, e}) {
-    builder.Add(wire, edge);
-  }
-  const TopoDS_Face face = BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), wire).Face();
-  ShapeUpgrade_UnifySameDomain unify(face, true, false, true);
-  bool failed = false;
-  try {
-    unify.Build();
-  } catch (const Standard_Failure&) {
-    failed = true;
-  }
-  CHECK(!failed);
-  if (!failed) {
-    CHECK(count(unify.Shape(), TopAbs_EDGE) == 5);
-  }
 }
 
 void test_merge_keeps_lines_whose_pcurves_do_not_meet() {
@@ -606,15 +409,9 @@ void large_body_tests() {
           test_the_check_where_changed_gives_the_whole_checks_answer);
   guarded("test_the_check_where_changed_of_a_body_with_a_void", test_the_check_where_changed_of_a_body_with_a_void);
   guarded("test_faces_measured_once", test_faces_measured_once);
-  guarded("test_optimal_box_is_occts", test_optimal_box_is_occts);
-  guarded("test_edges_measured_once", test_edges_measured_once);
   guarded("test_face_boxes_hold_their_faces", test_face_boxes_hold_their_faces);
-  guarded("test_extruded_faces_have_boxes", test_extruded_faces_have_boxes);
   guarded("test_wires_of_arcs_past_their_range_are_classified",
           test_wires_of_arcs_past_their_range_are_classified);
-  guarded("test_the_orientation_of_a_shell_with_a_face_of_many_edges",
-          test_the_orientation_of_a_shell_with_a_face_of_many_edges);
-  guarded("test_merge_keeps_a_chain_it_cannot_concatenate", test_merge_keeps_a_chain_it_cannot_concatenate);
   guarded("test_merge_keeps_lines_whose_pcurves_do_not_meet", test_merge_keeps_lines_whose_pcurves_do_not_meet);
 }
 

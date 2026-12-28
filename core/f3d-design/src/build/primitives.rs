@@ -326,17 +326,12 @@ mod tests {
         assert_eq!(f.placement, Some(m));
         // After the 16 doubles.
         assert_eq!(f.after, d.len() - 4);
-    }
-
-    #[test]
-    fn a_placement_flag_of_one_is_the_identity() {
+        // The placement flag 1 is the identity, without a matrix.
         let seg = doc(record(4, &[1])).segment();
         let d = seg.data_of(50);
-        let root = seg.root_part(d).unwrap();
         let f = fields(&seg, d, root.end, d.len()).unwrap();
         assert_eq!(f.operation, Some("NewBodyFeatureOperation"));
-        assert_eq!(f.placement, None);
-        assert_eq!(f.after, d.len() - 4);
+        assert_eq!((f.placement, f.after), (None, d.len() - 4));
     }
 
     #[test]

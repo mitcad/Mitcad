@@ -28,8 +28,8 @@ struct ExportChoice {
   QString refinement; // STL, OBJ, 3MF, USDZ, web page: low, medium, high
   bool ascii = false; // STL
   bool selectedOnly = false;
-  // STL and 3MF without plates (mitcad#3191): only the bodies the design
-  // shows (the model's `visible`), not the hidden ones.
+  // STL, 3MF without plates (mitcad#3191) and STEP (mitcad#7494): only the
+  // bodies the design shows (the model's `visible`), not the hidden ones.
   bool visibleOnly = false;
   // With visibleOnly (mitcad#5547): the Display State whose bodies are
   // written, without applying it (the model's `display_state`); empty: the
@@ -68,6 +68,10 @@ struct ExportChoice {
   bool onBed = false;
   bool center = true;
   bool drop = true;
+  // STEP AP242 (mitcad#7236): the design's annotations as data and
+  // pictures, and the hidden ones too.
+  bool annotations = false;
+  bool hiddenAnnotations = false;
   // Another kind of file Export… hands over to its own command
   // (mitcad#2628: "view.export_snapshot", "file.export_script",
   // "drawing.export_pdf", …); the other fields are empty then.
@@ -114,13 +118,21 @@ QString exportStartPlates(bool hasPlates, const QString& dialect);
 // ends with ExportChoice::other and the command asks the rest. `startOther`:
 // the one to start with (the open drawing's PDF), else the usual type.
 // `visibleBodies` (mitcad#3191): how many bodies the design shows; an STL
-// file and a 3MF file without plates offer Visible bodies (n) beside All
-// bodies, and start with it when nothing selected supplies bodies; with
-// none shown the dialog says so instead of exporting the hidden ones.
+// file, a 3MF file without plates and a STEP file (mitcad#7494) offer
+// Visible bodies (n) beside All bodies. When nothing selected supplies
+// bodies, STL and 3MF start with it, STEP with All bodies; with none shown
+// the dialog says so instead of exporting the hidden ones.
 // `displayStates` (mitcad#5547): the design's Display States, each with how
 // many bodies it shows; with Visible bodies a Display State row offers
 // them (ExportChoice::displayState, the model's `display_state`), and a
 // state that shows none is said, not exported.
+// `annotations` (mitcad#7236): how many annotations the design shows and
+// hides; a STEP file then offers Include annotations, on for AP242 and
+// not available for AP214.
+struct ExportAnnotations {
+  int shown = 0;
+  int hidden = 0;
+};
 std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int selectedBodies, int visibleBodies,
                                       const QVector<QPair<QString, QString>>& sketches,
                                       const QString& sketch, bool occurrences, const QString& designUnit,
@@ -128,7 +140,21 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
                                       const QVector<QPair<QString, QString>>& frames = {},
                                       const QVector<QPair<QString, QString>>& others = {},
                                       const QString& startOther = QString(),
-                                      const QVector<QPair<QString, int>>& displayStates = {});
+                                      const QVector<QPair<QString, int>>& displayStates = {},
+                                      const ExportAnnotations& annotations = {});
+
+// What the model's `export` takes of a STEP, STL or 3MF file's choices
+// beside the path, the format, the bodies and the colors.
+QJsonObject exportOptions(const ExportChoice& choice);
+// Export on Save (mitcad#7241): the options a format starts with there, as
+// the export dialog remembers them; and Options…, the export dialog's rows
+// of a STEP, STL or 3MF file alone (no file, no bodies, no file per plate),
+// starting from `options` and answering them as exportOptions does, nothing
+// remembered for the next export; none when cancelled.
+QJsonObject exportStartOptions(const QString& format);
+std::optional<QJsonObject> askExportOptions(QWidget* parent, const QString& format, const QJsonObject& options,
+                                            bool occurrences, const ExportPlates& plates,
+                                            const QVector<QPair<QString, QString>>& frames);
 
 bool confirmExportOverwrite(QWidget* parent, const QStringList& files);
 

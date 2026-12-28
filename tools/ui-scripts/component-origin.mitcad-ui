@@ -30,8 +30,7 @@ mark
 command sketch.create
 wait-log '^Create Sketch: select a plane$'
 wait-idle
-sleep 500
-expect-ever '^Origin drawn: A.s at O1, the root.s pale; .*xz origin [(]0[.]000000, 0[.]000000, 4[.]000000[)], normal [(]-0[.]707107, 0[.]707107, 0[.]000000[)]'
+expect-ever '^Origin drawn: A.s at O1, the root.s pale; .*xz origin [(]0[.]000000, 0[.]000000, 4[.]000000[)], normal [(]-0[.]707107, 0[.]707107, 0[.]000000[)]' 30
 expect-ever '^Datum xz in O1 at '
 expect-no-log '^Datum xz at '
 mark

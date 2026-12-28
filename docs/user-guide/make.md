@@ -21,7 +21,7 @@ machine.
 |---|---|
 | **3D Print** | **Slice**: **Send to Slicer** ([Sending bodies to a slicer](outputs.md#sending-bodies-to-a-slicer)), first on the tab. **Printers**: **Printers…**, **Processes…** ([Print settings](appearances-and-rendering.md#print-settings)) and **Plates…** ([Print plates](outputs.md#print-plates)). **Prepare**: **Print Analysis** ([Print Analysis](outputs.md#print-analysis)), **Print Appearance** ([Print Appearance](outputs.md#print-appearance-textures-as-relief-in-the-print)). Every one a button of its own |
 | **Laser** | **Export**: **Export Flat Pattern…**, **Export Bend Table…** ([Sheet metal](more-features.md#sheet-metal)) and **Export Face as DXF…** ([Laser cutting](#laser-cutting)), each a button |
-| **CNC** | **Setup**: **New Setup**, **Machines and Tools…**, **Send to JLCCNC…** ([Sending parts to a machining service](#sending-parts-to-a-machining-service)). **2D Milling**: **Facing**, **Contour**, **Trace**, **Pocket**, **Adaptive Clearing**, **Rest Machining**, **Drill**, **Helical Bore**, **Thread Milling**. **3D Milling**: **3D Adaptive Clearing**, **3D Roughing**, **Raster Finishing**, **Waterline Finishing**, **Horizontal Finishing**, **Round Finishing**, **Deburr**. **Turning**: **Turn Facing**, **Turn Roughing**, **Turn Finishing**, **Turn Drill**, **Grooving**, **Parting Off**, **Threading**, **Points Profile**. **Toolpath**: **Generate**, **Simulate**, **Post Process…** ([CNC machining](#cnc-machining)) |
+| **CNC** | **Setup**: **New Setup**, **Machines and Tools…**, **Send to JLCCNC…** ([Sending parts to a machining service](#sending-parts-to-a-machining-service)). **2D Milling**: **Facing**, **Contour**, **Trace**, **Pocket**, **Adaptive Clearing**, **Rest Machining**, **Drill**, **Helical Bore**, **Thread Milling**. **3D Milling**: **3D Adaptive Clearing**, **3D Roughing**, **Raster Finishing**, **Waterline Finishing**, **Horizontal Finishing**, **Round Finishing**, **Slope Finishing**, **Deburr**. **Turning**: **Turn Facing**, **Turn Roughing**, **Turn Finishing**, **Turn Drill**, **Grooving**, **Parting Off**, **Threading**, **Points Profile**. **Toolpath**: **Generate**, **Simulate**, **Post Process…** ([CNC machining](#cnc-machining)) |
 
 On every Make tab, after the method's groups:
 
@@ -29,7 +29,7 @@ On every Make tab, after the method's groups:
 |---|---|
 | **Materials** | **Material**: the Material tool, as in Solid › Modify ([Materials](appearances-and-rendering.md#materials)) |
 | **Annotate** | **Dimension**, **Add Annotation…**, **Datum Label**, **Feature Control Frame**, **Hole Callout**, **Material Note**, **Process Note**, then **Annotations…** ([Annotate](#annotate)) |
-| **Inspect** | the Solid tab's Inspect group: **Measure**, **Interference**, **Section Analysis**, **Physical Properties**, **Center of Mass**, **Add Comment** |
+| **Inspect** | the Solid tab's Inspect group: **Measure**, **Interference**, **Tolerance Stack**, **Manufacturing Check**, **Section Analysis**, **Physical Properties**, **Center of Mass**, **Add Comment** |
 
 A group's caption opens a menu of all its commands, the ones without a
 button too. Print Analysis is also in the Solid tab's Inspect group, and
@@ -199,14 +199,16 @@ that two plates overlap at a corner, or let one plate's end touch the
 other's face. **T-Nut Slot** cuts a slot with a pocket for the nut from a
 plate's end face and the screw's hole in the plate it meets. A cut sheet
 can compensate for the laser's kerf (its **Kerf**: outer outlines move out,
-holes in, by half of it) and can lay its parts out by itself (nesting).
+holes in, by half of it) and can lay its components out by itself (nesting).
 
 **Kerf Bend** makes a living hinge in laser sheet: draw a line across the
 plate, choose the slit lattice (slit length, the gap between slits, the
 distance between rows, the slit width, which is the laser's kerf) and the
 angle. MitCad bends the plate with its neutral surface in the middle and
 at least the radius the lattice allows, and its Flat Pattern carries the
-slits to cut across the bend.
+slits to cut across the bend. For a plate that stays flat in the model with
+the slits in it, such as one to 3D print, use [Living
+Hinge](modify-features.md#living-hinge).
 
 **Flat Pack** turns a box into a laser-cut box: pick the box, give the
 sheet's thickness and the finger width, and MitCad makes its six plates
@@ -339,18 +341,18 @@ file, and every program starts with the same notice as comments.
    uses X, Y and Z. A lathe uses X as a radius from the spindle axis and
    Z along the spindle. Use **OK** in **Edit Machine** to save the
    changes.
-   **Library…** (My library, This project) opens the same window on the
-   library itself, titled *Machine Library*; **Tools › Libraries ›
-   Machine Library…** opens it on your library, also with no design open.
-   Add, edit and delete the library's machines and their tools there:
-   changes are written to the library's files at once and cannot be
-   undone, so deleting asks first. Designs that copied a machine keep
-   their own copy with its tools and zones. **Duplicate Machine** adds a
-   copy under a new name, **Add to Design** copies the machine into the
-   design, and in your library **Default for new setups** makes the
-   entry itself the default. The **Library** choice at the top switches
-   to the project's library when there is a project.
-   The tool table (in both windows) finds and sorts tools in a long
+   The window is **CNC Libraries**, on its **Machines** tab. Its list has
+   the design's machines under *This design* and the libraries' under
+   *This project*, *My library* and *Built-in* (refer to
+   [Where CNC items live](appearances-and-rendering.md#where-cnc-items-live)).
+   Select a library's machine to edit it and its tools there: changes are
+   written to the library's files at once and cannot be undone, so
+   deleting asks first. Designs that copied a machine keep their own copy
+   with its tools and zones. **Copy to ▾** copies the machine to another
+   place, *This design* too; in your library **Default for new setups**
+   makes the entry itself the default. **Tools › Libraries › Machine
+   Library…** opens the window on your library, also with no design open.
+   The tool table finds and sorts tools in a long
    list. Type in **Search tools** (Ctrl+F) to show only the tools with
    all those words in their number, name, shape, sizes or holder, or pick
    one shape beside it. Click a column heading to sort by it (diameters
@@ -361,7 +363,8 @@ file, and every program starts with the same notice as comments.
    them, **Delete Tools** removes them. The **Tools** button and the
    right-click menu have **Duplicate** (Ctrl+D), **Copy** (Ctrl+C),
    **Paste** (Ctrl+V), **Copy to Machine** and **Move to Machine** (to
-   another machine here, in the design or in a library), **Renumber…**
+   another machine here, in the design or in a library; when there is only
+   one, the entry names it: **Copy to Router 2 (grbl)**), **Renumber…**
    (a first number and a step, with a preview that refuses a number
    another tool has) and **Select All**. You can also drag tools onto a
    machine in the list to copy them there; hold Shift to move them. A
@@ -410,6 +413,22 @@ file, and every program starts with the same notice as comments.
    Flip X turns it half round Z. The stock corners of the Work Zero
    follow the axes: with Flip X, the stock's top front left corner is
    the design's corner at the highest X and Y.
+   On a mill, **Stock Material** says what the stock is made of; the
+   operations take their tools' speeds and feeds for it. It starts **From
+   Body**: the material you gave the body in the design, with its name
+   beside it, and it follows the body when you change that. The line under
+   it says whose material it is and, when that has another name, what it is
+   cut as (*Steel from Body1, cut as Steel 1040*). When the bodies have no
+   material, or not all the same, the setup asks you to choose one; until
+   you do, the operations run at the tools' plain speeds. Click the field to
+   pick another material, for example stock of another alloy: your shop's
+   materials for the machine come first, then the rest of the design's and
+   your libraries'. The setup warns when it differs from the body's;
+   **From Body** under the warning goes back. For a material without cutting
+   values, **Set Cutting Values…** opens it in Material Library
+   ([Machining](appearances-and-rendering.md#mechanical-and-thermal-properties)).
+   When you change the material, only the operations whose speeds change
+   have to be generated again.
    Choose the **Work Offset** (G54 to G59), the **Safe Height**, the
    **Machine**, the **Controller** (the machine's by default) and the
    **Program Units** (millimeters or inches). A new setup starts with
@@ -434,7 +453,7 @@ file, and every program starts with the same notice as comments.
    with its outline: a mill setup's block in its work coordinates, a
    lathe setup's bar (a tube when it has a bore) on the spindle axis. It
    follows the setup as you change its margins, stock or work zero.
-   The setup's work zero is marked with labelled arrows: X, Y and Z on a
+   The setup's work zero is marked with labeled arrows: X, Y and Z on a
    mill, X and Z on a lathe. They are drawn over the part and the stock
    at the same size at any zoom, and clicks go through them to the
    model. While New Setup is open they move with its inputs; when the
@@ -459,8 +478,13 @@ file, and every program starts with the same notice as comments.
    choose **Select Chain**: every edge round the flat face beside it that
    is level with the setup's work plane is added (on a floor edge, the
    floor's outline at the floor's height), only the loop
-   that holds the edge, and what you picked before stays. A click still
-   picks or drops one edge. While these picks are open, an edge wins up
+   that holds the edge, and what you picked before stays. **Select Path to
+   Here** in the same menu adds the edges between your picks and this one.
+   For Pocket and Adaptive Clearing it is enough to click the larger edges
+   one after another: the smaller ones between them are added by
+   themselves, in a lighter color, the last corners with the last of
+   them. A click still picks or drops one edge;
+   dropping an edge drops the ones it brought. While these picks are open, an edge wins up
    to 12 pixels from the pointer (6 elsewhere), so a click near an edge
    on a face takes the edge; the face is picked where no edge is near.
    The picked edges are drawn bolder and brighter than elsewhere, over a
@@ -550,6 +574,14 @@ file, and every program starts with the same notice as comments.
    own stock and feed. The tool must be narrower than every hole. In a
    setup's **Make Hole Operations…** choose an end mill for holes no drill
    fits, and they are milled this way.
+   For tapped holes **Make Hole Operations…** and the Drill panel choose
+   the tap drill of the thread: for a straight thread its diameter less its
+   pitch, for a tapered pipe thread (NPT, Rc) the drill the Hole panel
+   fills in, such as 17.47 mm for 1/2-14 NPT. When a Drill operation's
+   drill is too large for its holes, its row in the Browser is in the
+   warning color and says so in its tooltip, and **Generate** and **Post
+   Process** tell you. The operation stays as you made it: choose another
+   tool, or tick **Accept Oversize** when the size is meant.
    **Trace** runs the tool along lines, open or closed: engraved lines,
    text, narrow slots. Pick sketch curves, edges, a sketch text or a whole
    sketch, or type a **Text**: it starts in a single-line font, one cut a
@@ -558,9 +590,12 @@ file, and every program starts with the same notice as comments.
    Offset** or **Bottom**. **Sideways Compensation** cuts beside the line
    instead of on it.
    **Thread Milling** cuts threads in drilled holes or on round bosses with
-   a thread mill. Pick the holes' or bosses' faces: a hole made with the
-   Hole feature brings its own thread, for others choose the **Thread** and
-   its **Size**, or give a diameter and a pitch. The depth comes from the
+   a thread mill. Pick the holes' or bosses' faces: a hole or a boss with a
+   thread in the model (made with **Hole** or **Thread**, here or in a
+   linked design or library part) brings its own thread, for others choose
+   the **Thread** and its **Size**, or give a diameter and a pitch. When you
+   choose another thread than the model has, the panel says so, and **Use
+   the Model's Thread** takes the model's. The depth comes from the
    thread and the insert's **Tip Radius**, as in Turn Threading. Drill the
    holes in an operation before it, or tick **Already Drilled**.
    **Deburr** breaks the part's sharp edges with a chamfer mill or a ball
@@ -576,6 +611,14 @@ file, and every program starts with the same notice as comments.
    of the part beside an edge, of the setup's fixtures and of the holder,
    and Generate says which edges it left and why: upright corners, for one,
    and a slope too steep for the tool's angle, with the angle that would do.
+   With a **lollipop mill** or a **dovetail mill** as its Tool it breaks the
+   edges **underneath** instead, without turning the part over: the tool goes
+   down the middle of a through hole, out under the edge, once round and up
+   again, or down beside the part. Give the tool its **Neck** in the tool
+   library, drill the holes to size in an operation before it (or pick the
+   finished part as the Stock; stock left on a wall is in the head's way), and
+   keep the table and the vise clear below the part: Generate says how far
+   down the tool goes.
    Choose the **Tool** of the setup's machine: it offers the cutters the
    operation takes (flat and bull nose end mills; on a contour's line
    also engraving cutters and chamfer mills; for the finishing also ball
@@ -592,6 +635,10 @@ file, and every program starts with the same notice as comments.
    that cannot be worked out yet, such as Bottom before anything is
    picked, says *Auto*. Values take units: a feed of `40 in` is 40
    inches per minute, a depth of `-0.125 in` an eighth of an inch down.
+   The heights are planes in the view, each with its name: drag the name
+   to move the height, or click it to type the value (seen from straight
+   above, only the click). The **Clearance Height** must be above the top
+   of the setup's stock, also after a Facing has taken that top off.
    **Stepover** spaces the rows of Facing and the loops of Pocket.
    Adaptive Clearing has **Maximum Engagement** instead: the largest arc
    of the tool's edge in the material (empty: 45°). When a pocket cannot
@@ -657,6 +704,12 @@ file, and every program starts with the same notice as comments.
    **Finishing Overlap** runs it on past its start so the start leaves no
    mark. Left empty, they change nothing.
 
+   A Pocket on a picked face cuts straight over the holes in that face
+   and goes round what stands up on it. When a clamping screw or anything
+   else stands in a hole, pick a sketch profile that leaves the hole out
+   instead of the face; a screw that is a body among the setup's fixtures
+   is found by the check before **Post Process**.
+
    A Pocket has the same **Passes**: with **Multiple Finishing Passes**
    the walls are cut with the side of the tool in passes of their own
    after the roughing, the last at the wall. **Order by Step** cuts the
@@ -709,9 +762,16 @@ file, and every program starts with the same notice as comments.
    deleted, placed after it, in another setup, or fails itself.
 
    For freeform parts, these operations machine the bodies' surfaces
-   (pick **Bodies**, none: the setup's, and a **Boundary** of faces or
-   sketch profiles the tool's center stays within, seen from above, none:
-   the stock): **3D Roughing** clears the stock level by level with a flat or
+   (pick **Bodies**, none: the setup's, and a **Boundary** of edges,
+   faces or sketch profiles the tool stays within, seen from above, none:
+   the stock; click the larger edges round the area, and the smaller ones
+   between them are added in a lighter color; **Close Boundary** adds what
+   is still missing. A note says when the area is closed by edges you did not
+   pick, and warns when they run down a wall and straight across a bay; point
+   at it to see them. Right-click an edge and choose **Select Chain** for
+   all the edges round it; set with **Tool Containment** whether the whole
+   tool stays inside the boundary, its center goes up to it or the tool
+   goes past it): **3D Roughing** clears the stock level by level with a flat or
    bull nose end mill, leaving the **Radial (wall) Stock to Leave** on
    the walls and the **Axial (floor) Stock to Leave** on the floors
    (empty: as much as on the walls; **Adaptive Clearing** keeps the
@@ -727,6 +787,25 @@ file, and every program starts with the same notice as comments.
    suits the finishing. Give Raster Finishing a **Steepest Slope** and
    Waterline Finishing the same angle as its **Shallowest Slope** to
    finish the flatter areas by passes and the steep walls by waterlines.
+   **Slope Finishing** does both in one operation: level passes round the
+   surfaces steeper than the **Split Angle** (30° when empty), and on the
+   flatter ones loops that follow their outline (**Shallow Passes**:
+   **Scallop**) or straight passes (**Parallel**). The **Cusp Height**,
+   how high the ridges between the passes may be, gives both spacings. The
+   tool stays down between passes where it can, and lifts no higher
+   than it has to over ground it has already cut. **Exclude Flat Areas**
+   leaves the level floors to Horizontal Finishing. **Surfaces to
+   Cut** takes only the steep or only the shallow ones, **Slope From** and
+   **Slope To** only the slopes between them, and **Priority** says
+   what comes first. **Avoid Faces** are faces the tool stays away
+   from, by the **Avoid Clearance**; the Retract Height must be above
+   them, and of a clamp pick the top and the sides, as only the picked
+   faces are avoided. It cuts everywhere, whatever the
+   roughing before it left: Generate and Post Process say when more
+   stock than half the tool's diameter stands in its way, and where the
+   most is. Rough again there (in a pattern, with a roughing in the same
+   pattern), and watch it in Simulate first. **Steep: Spiral** goes down
+   round the walls in one spiral instead of level by level.
    Waterline Finishing's **Descent** says how it goes down the walls:
    **Constant Z** (the default) cuts one level after another, and
    **Ramp** goes round and round each wall going down steadily, so that
@@ -780,11 +859,21 @@ file, and every program starts with the same notice as comments.
    checks. Generate tells you when travel and keep-out checks were skipped
    because the work zero's machine position is missing.
 5. **Simulate** plays a setup's toolpaths back: drag the slider or click
-   **Play**; the tool is drawn where it is. While it shows the stock as
-   cut, the uncut stock steps aside; it comes back when Simulate closes.
+   **Play**; the tool is drawn where it is. It plays the setup selected in
+   the Browser. In a design with several setups it asks which **Setup** to
+   play when none, or more than one, is selected. While it shows the stock
+   as cut, the uncut stock steps aside; it comes back when Simulate closes.
    Simulate belongs to its design: opening another design in the same
    window, or closing the design, closes it, and the next design opens
    without it.
+   - Simulate warns when a mill cuts a piece all the way round and
+     through with nothing holding it, with the piece's size, its place and
+     the operation that frees it. It checks the whole setup, so it also
+     finds tabs that a later operation cuts away. Add **Holding Tabs**, or
+     leave a thin skin under the piece. You can go on without either when
+     a vacuum table, tape or screws hold it. A tab narrower than the
+     simulated stock's detail can be missed: choose a finer **Stock
+     Detail** under **Display**.
    - **Next Move** takes the tool to the end of the move it is on, or of
      the next move when it is at an end. It pauses Play, goes on into
      the next operation and stops at the last move. An arc is one move,
@@ -824,6 +913,22 @@ file, and every program starts with the same notice as comments.
    OPERATIONS)`). A lathe finish posted without its roughing is written
    as moves. A lathe setup that hands the part over to the sub-spindle is
    posted whole.
+
+**The setup sheet.** Right-click a setup in the Browser and choose
+**Setup Sheet…** for a page to print for the operator; **Setup Sheet (All
+Setups)…** on the CAM folder's right-click makes one of the whole job, and
+**Post Process…** writes it beside the program while **Write the Setup
+Sheet** is ticked. The sheet is in the setup's **Program Units** and says
+so at its top, so its numbers are the ones on the control; a tool named
+in the other unit keeps its name. It names the part by what you have
+written in its **Property Sets** and the design's properties: part number,
+revision, description, quantity, project and author, whatever of them there
+is, with the material the setup cuts. When that is another than the part's
+own material, the sheet says so. A setup of several components, or a
+nest's sheet, lists each part with its number and how many of it there
+are. Every page has the design's version, or **Design not saved**, beside
+the program's code: save the design first and an old print is easy to tell
+from a new one.
 
 **A post of your own.** A MitCad update can change what a controller's
 post writes. To keep a post you have proven on your machine, choose its
@@ -966,6 +1071,47 @@ machined where that placement puts them. A component placed twice is
 picked in the placement you want: the same face picked in each placement
 is two outlines.
 
+#### Several parts from one program
+
+A **toolpath pattern** cuts operations again at more places: clamp several
+blanks, and one program makes a part from each. The toolpaths are generated
+once; change an operation and every copy changes.
+
+1. Select the operations in the Browser, right-click and choose **Add to New
+   Pattern** (or **New Pattern** on the CNC tab). They must be of one milling
+   setup and stand together in it. Operations outside the pattern cut the
+   first part only.
+2. Choose the **Placement**:
+   - **Directions**: a row of copies along **Direction 1**, the setup's work X
+     or Y or a **Picked Direction**: a straight edge, a sketch line, an axis,
+     or a flat face, whose normal it goes along. **Flip** turns it round. Give
+     the **Quantity** and the **Spacing**; an empty spacing is the stock's size
+     plus 10 mm. **Second Direction** makes a grid.
+   - **Axis**: copies round a round edge, a cylinder's face, an axis or a
+     point. Give the **Quantity** and the **Total Angle**, 360° for a full
+     circle. With **Rotate Copies** each copy is turned about the axis; without
+     it the copies only move, for blanks all clamped the same way round.
+3. The view shows every copy with its stock's outline while you change the
+   values. A warning says when the stocks overlap. Click **OK**.
+
+The operations as they are count as the first copy. Copies follow the model:
+when the picked edge turns or the picked axis moves, they go along, and only
+the program is out of date, not the toolpaths. When the picked geometry is
+gone, the pattern says so and its operations are not generated until you pick
+again. A direction lies across the work Z and an axis along it; a slanted one
+is refused.
+
+A quantity takes a parameter or an expression as a spacing does, such as
+`plates` or `plates / 2`; it must come to a whole number. Under **More**,
+**Skipped Copies** leaves copies out by their numbers, such as `3, 5` where a
+clamp stands, **Operation Order** says whether each operation is cut on every
+copy before the next one, and **Work Offset per Copy** gives each copy a work
+offset of its own, for copies that are not turned.
+
+**Simulate** shows every copy cut, **Post Process…** writes them all or the
+ones you choose. Double-click the pattern in the Browser to change it;
+**Delete** takes the pattern away and leaves its operations, cut once.
+
 #### Turning on a lathe
 
 A setup whose machine is a lathe turns its bodies about the spindle
@@ -1071,11 +1217,20 @@ one, the design's Z through the middle of the bodies).
    that nothing in the chuck's bore is in its way. A solid bar can be drilled and then bored:
    **Turn Roughing** and **Turn Finishing** on the **Bore** side start in
    the drilled hole.
+   In a milling setup **Drill** and **Make Hole Operations…** know the
+   threads of the model's holes, also in linked designs, library parts,
+   mirrored parts and scaled copies, and tap them. **Same Thread** in Drill
+   takes every hole with the picked one's thread. A design saved with an
+   earlier version may find more holes that way: the operation then says how
+   many it finds now and found before, so check them before you generate.
    With **Cycle** on **Tapping** (or a tap chosen as the tool) it taps
    the drilled hole: type the **Depth** of the tap's end and, if you
    like, the **Spindle Speed**; the feed and the way the spindle turns
    come from the tap. Generate warns when no hole was drilled before it,
-   or one too narrow or not deep enough, and makes it all the same. Leave
+   or one too narrow or not deep enough, and makes it all the same. For a
+   hole with a tapered pipe thread (NPT, Rc) on the part's axis it goes by
+   the drill the Hole panel fills in, such as 17.47 mm for 1/2-14 NPT,
+   unless the tap has a **Tap Drill** of its own. Leave
    room below the thread: the spindle, and the tap with it, runs on a
    little as it stops. Tapping is written for LinuxCNC lathes (`G33.1`),
    which need a spindle encoder with an index; other lathe controllers
@@ -1084,7 +1239,13 @@ one, the design's Z through the middle of the bodies).
    End** and **X1 Start Diameter** from it, and choose a **Standard** and
    a **Size** under **Thread** to fill **Pitch** and **X1** from the
    thread table; either order works, each keeps what the other filled,
-   and every value can still be changed before OK. Right-click
+   and every value can still be changed before OK. A face with a thread in
+   the model fills the thread too: **Standard**, **Size**, **Pitch**,
+   **Side** and the **Spindle** direction for a right- or left-hand thread;
+   what you typed before the pick stays. When the operation's thread is not
+   the model's, the panel and the operation in the Browser warn you, and
+   **Use the Model's Thread** takes the model's. If the thread changes in
+   the model later, the operation is out of date. Right-click
    **Standard** and click **Make Default** to start each new Threading
    with it, at its first **Size** or the **Size** you make default the
    same way, with **Pitch** and **X1** filled. **X2 End Diameter**
@@ -1372,12 +1533,12 @@ A mill-turn lathe may also move its turret in Y, tilt a milling head
 #### Nesting parts on stock sheets
 
 For panels cut from sheets on a router, **Nest Parts…** in the CNC tab's
-Setup group lays parts out on stock sheets and makes a setup for each
-sheet. Collect the parts of a job in one design first (**Insert
+Setup group lays components out on stock sheets and makes a setup for each
+sheet. Collect the components of a job in one design first (**Insert
 Component**, **Choose Linked Parts…**).
 
-1. Select the parts (or none for all) and choose **Nest Parts…**. For
-   each part set how many copies and its grain: **As set on the part**
+1. Select the components (or none for all) and choose **Nest Parts…**. For
+   each component set how many copies and its grain: **As set on the component**
    keeps a BUILD panel's grain (its own, else along its longer side) and
    leaves other bodies free to turn; **Along its length** or **Along its
    width** fixes it; **None: free to turn** frees a panel.
@@ -1386,27 +1547,31 @@ Component**, **Choose Linked Parts…**).
    runs. **Offcut** takes a closed sketch profile drawn round an offcut:
    it is filled before new sheets. Set the **Spacing** (at least the
    cutter's diameter) and the **Edge clearance**; **Thickness** is the
-   parts' most common unless you give one. **Copy setup from** gives
+   components' most common unless you give one. These lengths take expressions of
+   your parameters too. **Copy setup from** gives
    each new sheet's setup the machine and operations of a setup you made.
-3. **Nest**. Each part lies on its largest flat face with its outline
-   packed; pockets and blind holes are machined later. Parts of another
-   thickness, parts without a flat top and underside and parts larger
+3. **Nest**. Each component lies on its largest flat face with its outline
+   packed; pockets and blind holes are machined later. Components of another
+   thickness, components without a flat top and underside and components larger
    than every stock are listed and left out. Each sheet (`S01`, `S02`, …)
    has a setup named by the nest and the sheet, such as **Nest 1 S03**.
 4. Add operations to a sheet's setup by picking faces, edges or sketches
-   on the parts where the design has them, or on their copies, which the
+   on the components where the design has them, or on their copies, which the
    view shows on the sheet of each setup whose eye is on: each operation
-   machines every copy of that part on the sheet. Hide the parts to pick
+   machines every copy of that component on the sheet. Hide the components to pick
    on the copies alone: what you select is then highlighted on the copies
    only. The copies stay on their sheets while a joint, a motion study or
-   an explode view moves the parts. **Router Edge milling**
-   cuts its Router Edge on every copy of its part there. Then
+   an explode view moves the components. **Router Edge milling**
+   cuts its Router Edge on every copy of its component there. Then
    **Generate**, **Simulate** and **Post Process…** as for any setup; the
    work zero is the sheet's top front left corner.
-5. **Export Nest PDF…** writes the job as one PDF, a page per sheet: the
-   parts where they lie with their key (`S03-7`), name and cut size, and
+5. When a parameter or a component changes later, the nest's setups turn to the
+   warning color in the Browser: right-click one and choose **Nest Again**, or
+   **Edit Nest…** to change the components and the stock. Nothing moves by itself.
+6. **Export Nest PDF…** writes the job as one PDF, a page per sheet: the
+   components where they lie with their key (`S03-7`), name and cut size, and
    a list of every key on the page, so that the machinist can tell copies
-   of one name and small parts apart.
+   of one name and small components apart.
 
 #### Sending parts to a machining service
 

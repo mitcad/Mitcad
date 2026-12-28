@@ -9,10 +9,12 @@
 //! undone; a split's pieces keep their ids in the replay (mitcad#2268).
 //! Every CLI script's design (`tools/cli/tests`) is exported and
 //! replayed into an equal design on the mock kernel; with the geometry
-//! kernel the ctests `cli.script_round_trip.<script>` do the same.
+//! kernel the ctests `cli.script_round_trip.<script>` do the same for one
+//! script of each feature type.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
 
@@ -476,7 +478,7 @@ fn cli_scripts() -> Vec<PathBuf> {
 /// to the first one the mock kernel refuses. Expectations (the geometry
 /// kernel's numbers) and commands that read or write files are passed
 /// over. None for a file that is no script.
-fn mock_design(path: &PathBuf) -> Option<Document<MockKernel>> {
+fn mock_design(path: &Path) -> Option<Document<MockKernel>> {
     let text = std::fs::read_to_string(path).ok()?;
     let Ok(Value::Array(steps)) = serde_json::from_str::<Value>(&text) else {
         return None;
@@ -496,28 +498,73 @@ fn mock_design(path: &PathBuf) -> Option<Document<MockKernel>> {
     Some(doc)
 }
 
+/// What became of a CLI script's design.
+enum Replay {
+    Equal,
+    /// Equal, with imported bodies left out.
+    Skipped,
+    /// Refused in words.
+    Refused,
+    Failed(String),
+}
+
+/// None for a file that is no script.
+fn replay(path: &Path) -> Option<Replay> {
+    let doc = mock_design(path)?;
+    let mut fresh = Document::new(kernel());
+    Some(match round_trip(&doc, &mut fresh) {
+        Ok(found) if found.skipped.is_some() => Replay::Skipped,
+        Ok(_) => Replay::Equal,
+        Err(e)
+            if e.to_string()
+                .starts_with("cannot export the timeline as a script: ") =>
+        {
+            Replay::Refused
+        }
+        Err(e) => {
+            let name = path.file_name().unwrap().to_string_lossy();
+            Replay::Failed(format!("{name}: {e}"))
+        }
+    })
+}
+
 #[test]
 fn every_cli_scripts_design_is_exported_and_replayed_into_an_equal_design() {
+    // Several at once (mitcad#7469): one after the other, the hundreds of
+    // scripts took longer than all the crate's other tests together, and
+    // `core.model.api` waited for this one alone.
+    const AT_ONCE: usize = 4;
+    let scripts = cli_scripts();
+    let next = AtomicUsize::new(0);
+    let (running, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let work = || {
+        let mut found = Vec::new();
+        while let Some(path) = scripts.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let now = running.fetch_add(1, Ordering::Relaxed) + 1;
+            most.fetch_max(now, Ordering::Relaxed);
+            found.extend(replay(path));
+            running.fetch_sub(1, Ordering::Relaxed);
+        }
+        found
+    };
+    let found: Vec<Replay> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..AT_ONCE).map(|_| scope.spawn(work)).collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().unwrap())
+            .collect()
+    });
     let (mut replayed, mut skipped, mut refused) = (0, 0, 0);
     let mut failures = Vec::new();
-    for path in cli_scripts() {
-        let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        let Some(doc) = mock_design(&path) else {
-            continue;
-        };
-        let mut fresh = Document::new(kernel());
-        match round_trip(&doc, &mut fresh) {
-            Ok(found) if found.skipped.is_some() => skipped += 1,
-            Ok(_) => replayed += 1,
-            Err(e)
-                if e.to_string()
-                    .starts_with("cannot export the timeline as a script: ") =>
-            {
-                refused += 1;
-            }
-            Err(e) => failures.push(format!("{name}: {e}")),
+    for one in found {
+        match one {
+            Replay::Equal => replayed += 1,
+            Replay::Skipped => skipped += 1,
+            Replay::Refused => refused += 1,
+            Replay::Failed(why) => failures.push(why),
         }
     }
+    failures.sort();
     // The counts for the change's notes: `cargo test -- --nocapture`.
     println!(
         "CLI scripts' designs: {replayed} replayed equal, {skipped} with imported bodies left \
@@ -525,6 +572,7 @@ fn every_cli_scripts_design_is_exported_and_replayed_into_an_equal_design() {
     );
     assert!(replayed > 100, "only {replayed} replayed");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert!(most.into_inner() > 1, "one script after the other");
 }
 
 /// The cut's pieces of the block as the mock leaves them (bounding boxes
@@ -662,14 +710,14 @@ fn a_script_is_built_for_its_round_trip_without_its_solves() {
         {"comment": "a bar in the wind"},
         block,
         study,
-        {"cmd": "solve_simulation_study", "name": "Airflow1", "gpu": false},
-        {"cmd": "keep_simulation_result", "name": "Airflow1", "result": "Thin"},
-        {"expect": {"query": {"query": "simulation_results", "study": "Airflow1"}, "result": {"solved": true}}},
-        {"cmd": "solve_simulation_range", "name": "Airflow1", "parameters": []},
-        {"cmd": "use_simulation_values", "name": "Airflow1", "step": 2},
+        {"cmd": "solve_simulation_study", "name": "ExternalFlow1", "gpu": false},
+        {"cmd": "keep_simulation_result", "name": "ExternalFlow1", "result": "Thin"},
+        {"expect": {"query": {"query": "simulation_results", "study": "ExternalFlow1"}, "result": {"solved": true}}},
+        {"cmd": "solve_simulation_range", "name": "ExternalFlow1", "parameters": []},
+        {"cmd": "use_simulation_values", "name": "ExternalFlow1", "step": 2},
         {"cmd": "use_simulation_cooling", "name": "Cooling1", "thermal": "Heat"},
         {"query": {"query": "report"}},
-        {"cmd": "use_simulation_infill", "name": "Airflow1"},
+        {"cmd": "use_simulation_infill", "name": "ExternalFlow1"},
     ]);
     let built = unsolved_script(&script.to_string()).unwrap().unwrap();
     assert_eq!(
@@ -678,7 +726,7 @@ fn a_script_is_built_for_its_round_trip_without_its_solves() {
             {"comment": "a bar in the wind"},
             block,
             study,
-            {"cmd": "use_simulation_infill", "name": "Airflow1"},
+            {"cmd": "use_simulation_infill", "name": "ExternalFlow1"},
         ])
     );
     // Nothing to leave out: the script runs as it is.

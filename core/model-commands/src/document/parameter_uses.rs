@@ -279,7 +279,8 @@ pub(crate) trait ParameterUsesStateOps {
     /// and operations, the form, the formulas of names, Equation Curves,
     /// linked designs' options, the explode views, the drawing sketches'
     /// dimensions (mitcad#6734), the drawings' dimensional constraints
-    /// (mitcad#6738), the configurations' rules, options and columns.
+    /// (mitcad#6738), the cut sheets' lengths (mitcad#7222), the
+    /// configurations' rules, options and columns.
     fn other_parameter_users(&self, name: &str) -> Vec<String>;
 }
 
@@ -289,9 +290,16 @@ impl ParameterUsesStateOps for DocState {
         users.extend(self.cam.parameter_users(name));
         users.extend(self.form_users(name));
         users.extend(self.stored_parameter_users(name));
+        // The tolerance stacks with a row picked from it (mitcad#7237).
+        for user in self.tolerance_stack_picks_of(name) {
+            if !users.contains(&user) {
+                users.push(user);
+            }
+        }
         users.extend(self.explode_users(name));
         users.extend(self.drawing_sketch_parameter_users(name));
         users.extend(self.drafting_parameter_users(name));
+        users.extend(self.cut_sheet_parameter_users(name));
         users.extend(
             self.configurations
                 .rules_using(name)

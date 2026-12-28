@@ -1658,6 +1658,13 @@ void TestDriver::testPointerMoveNavigation(const QString& mode) {
                         reveal.keepsHidden(window->menuBar()) ? QStringLiteral("yes") : QStringLiteral("no"));
     alt(false);
   });
+  // A turn of the event loop between Alt's release and the look at the
+  // menus (mitcad#5991): the opener opens them in a 0 ms timer after the
+  // release (MenuBarReveal), and on a loaded machine, where the tap's own
+  // step outlasted the driver's interval, the driver's next step came
+  // before that timer and saw no menu. After this empty step the timer,
+  // already due, fires before the driver's timer started again.
+  queue([] {});
   queue([state, sameCamera, held, gesture, check, altMenus, openMenu, closeMenus, tapSeen] {
     const bool opened = openMenu() != nullptr;
     closeMenus();
@@ -1685,6 +1692,7 @@ void TestDriver::testPointerMoveNavigation(const QString& mode) {
     key(QEvent::KeyRelease, Qt::Key_F, Qt::AltModifier);
     alt(false);
   });
+  queue([] {}); // The opener's timer first, as after Alt alone.
   queue([check, altMenus, openMenu, closeMenus] {
     if (!altMenus) {
       return;
@@ -1714,6 +1722,7 @@ void TestDriver::testPointerMoveNavigation(const QString& mode) {
     }
     alt(false);
   });
+  queue([] {}); // A menu opened by mistake has opened by the look.
   queue([held, gesture, check, noMenu] {
     if (noMenu(QStringLiteral("an Alt pointer move orbit"))) {
       check(held(Aspect_VKeyMouse_NONE) && gesture() == NavigationAction::None,
@@ -1739,6 +1748,7 @@ void TestDriver::testPointerMoveNavigation(const QString& mode) {
     }
     alt(false);
   });
+  queue([] {});
   queue([noMenu] { noMenu(QStringLiteral("an Alt orbit that ended as the pointer left the view")); });
   // A Custom scheme whose Alt + Pointer move row pans.
   queue([state, moveTo, alt, frame, sameCamera, turned, gesture, check, closeMenus] {
@@ -1776,6 +1786,7 @@ void TestDriver::testPointerMoveNavigation(const QString& mode) {
     }
     alt(false);
   });
+  queue([] {});
   queue([noMenu] { noMenu(QStringLiteral("a Custom Alt pointer move pan")); });
   queue([state] {
     QObject::disconnect(state->picked);

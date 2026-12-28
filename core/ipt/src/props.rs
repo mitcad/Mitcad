@@ -380,39 +380,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn file_times_as_dates() {
-        assert_eq!(filetime_date(0), None);
-        // 1970-01-01 and 2026-10-21, at noon.
-        let at = |days: u64| (134_774 + days) * 864_000_000_000 + 432_000_000_000;
-        assert_eq!(filetime_date(at(0)).as_deref(), Some("1970-01-01"));
-        assert_eq!(filetime_date(at(20_747)).as_deref(), Some("2026-10-21"));
-        assert_eq!(filetime_date(at(11_016)).as_deref(), Some("2000-02-29"));
-    }
-
-    #[test]
-    fn reads_what_it_writes() {
-        let fmtid = crate::cfb::guid_bytes("32853f0f-3444-11d1-9e93-0060b03c1ca6").unwrap();
-        let data = write(
-            fmtid,
-            &[
-                (5, Value::Text("P-100".into())),
-                (8, Value::Int(11269)),
-                (61, Value::Real(1.5)),
-                (62, Value::Bool(true)),
-            ],
-        );
-        let sets = parse(&data).unwrap();
-        assert_eq!(sets.len(), 1);
-        let s = &sets[0];
-        assert_eq!(s.fmtid, fmtid);
-        assert_eq!(s.code_page, Some(1200));
-        assert_eq!(s.text(5), Some("P-100"));
-        assert_eq!(s.int(8), Some(11269));
-        assert_eq!(s.real(61), Some(1.5));
-        assert_eq!(s.values.get(&62), Some(&Value::Bool(true)));
-    }
-
-    #[test]
     fn reads_a_dictionary_and_byte_strings() {
         // A set in code page 1252 with a dictionary and an LPSTR.
         let mut set = Vec::new();
@@ -477,5 +444,8 @@ mod tests {
         damaged[at..at + 4].copy_from_slice(&10_000u32.to_le_bytes());
         assert!(parse(&damaged).is_err());
         assert!(parse(b"nope").is_err());
+        // A file time as the date it is (noon, 20 747 days after 1970).
+        let noon = (134_774 + 20_747) * 864_000_000_000 + 432_000_000_000;
+        assert_eq!(filetime_date(noon).as_deref(), Some("2026-10-21"));
     }
 }

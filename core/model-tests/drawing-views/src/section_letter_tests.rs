@@ -316,6 +316,17 @@ fn a_half_section_cuts_along_its_line_from_an_outside_edge_to_the_middle() {
         .unwrap_or_else(|| panic!("{items:?}"));
     let (a, b) = (point(&chain["line"][0]), point(&chain["line"][1]));
     assert!(near((b[0] - a[0]).hypot(b[1] - a[1]), 37.0), "{a:?} {b:?}");
+    // The kernel is given that half to cut: the strip from the line's start,
+    // the model's x -5, to the block's middle, x 20.
+    let planes = doc.kernel().projected_sections.borrow();
+    let (plane, bound) = planes
+        .iter()
+        .flatten()
+        .find_map(|plane| plane.bound.map(|bound| (plane, bound)))
+        .expect("a limited section plane");
+    let mut ends = [bound.from, bound.to].map(|t| plane.origin[0] + bound.along[0] * t);
+    ends.sort_by(f64::total_cmp);
+    assert!(near(ends[0], -5.0) && near(ends[1], 20.0), "{plane:?}");
 }
 
 #[test]

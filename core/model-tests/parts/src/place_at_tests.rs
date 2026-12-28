@@ -174,9 +174,19 @@ fn a_hole_by_at_goes_into_the_shaft_along_its_axis() {
         .iter()
         .find(|s| s.starts_with(&format!("hole {hole} at")))
         .expect("the hole's call");
-    // From the top end, down the shaft.
+    // From the middle of the top end, down the shaft: the numbers of
+    // `at [([x, y, z], [dx, dy, dz])] diameter`.
+    let (_, at) = line.split_once(" at ").unwrap();
+    let (at, _) = at.split_once(" diameter").unwrap();
+    let numbers: Vec<f64> = at
+        .split(|c: char| "[](), ".contains(c))
+        .filter(|s| !s.is_empty())
+        .map(|s| s.parse().unwrap())
+        .collect();
+    assert_eq!(numbers.len(), 6, "{line}");
     assert!(
-        line.contains("30.0], [") && line.contains("-1.0])]"),
+        near3([numbers[0], numbers[1], numbers[2]], [0.0, 0.0, 30.0])
+            && near3([numbers[3], numbers[4], numbers[5]], [0.0, 0.0, -1.0]),
         "{line}"
     );
 }

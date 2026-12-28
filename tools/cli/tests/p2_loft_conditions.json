@@ -136,5 +136,13 @@
     {"type": "face", "body": "F28.b0", "face": "F28:start(r{c1})"}],
     "start_condition": {"type": "tangent", "weight": 1}, "end_condition": {"type": "smooth", "weight": 1},
     "operation": "new_body"}},
-  {"expect": {"feature": "Loft8", "status": "ok", "body": "F31.b0"}}
+  {"expect": {"feature": "Loft8", "status": "ok", "body": "F31.b0"}},
+  {"comment": "The loft's first millimetre leaves the square along its walls, 1600 mm3 (a straight loft: 1575), and its last one runs into the circle along its wall, 144 pi (a straight loft: 466): the loft cut down to each."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-30, -30], "length": 60, "width": 60, "height": 22,
+    "symmetric": true, "operation": "intersect", "participants": ["F31.b0"]}},
+  {"expect": {"body": "F31.b0", "volume": 1599, "tolerance": 4e-3}},
+  {"cmd": "undo"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "F14", "corner": [-30, -30], "length": 60, "width": 60, "height": 2,
+    "symmetric": true, "operation": "intersect", "participants": ["F31.b0"]}},
+  {"expect": {"body": "F31.b0", "volume": 452.4, "tolerance": 5e-3}}
 ]

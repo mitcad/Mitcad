@@ -27,6 +27,7 @@
 #include <QtLogging>
 
 #include "framework/Json.hpp"
+#include "mcp/LogNames.hpp"
 #include "motion/ConstraintBreakQuestion.hpp"
 
 namespace mitcad {
@@ -37,7 +38,7 @@ void MainWindow::tellConstraintQuestions() {
     qDebug().noquote() << QStringLiteral("Constraint questions: on");
   } catch (const std::exception& e) {
     qWarning().noquote() << QStringLiteral("Constraint questions: the model was not told: %1")
-                                .arg(QString::fromUtf8(e.what()));
+                                .arg(logname::text(QString::fromUtf8(e.what())));
   }
 }
 

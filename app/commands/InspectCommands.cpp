@@ -32,6 +32,7 @@
 #include <utility>
 #include <vector>
 
+#include <QApplication>
 #include <QByteArray>
 #include <QCheckBox>
 #include <QClipboard>
@@ -59,6 +60,8 @@
 #include <QScrollArea>
 #include <QSet>
 #include <QSettings>
+#include <QSignalBlocker>
+#include <QSizePolicy>
 #include <QStringList>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -97,6 +100,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/ExpressionCheck.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/KeyNames.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../framework/MeasureCurves.hpp"
 #include "../framework/ModelMessages.hpp"
@@ -106,15 +110,20 @@
 #include "../framework/PanelTree.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../sketch/SketchChains.hpp"
 #include "../sketch/SketchModel.hpp"
 #include "../view/OriginPlaneNames.hpp"
 #include "AccessibilityAnalysis.hpp"
 #include "CheckGeometry.hpp"
+#include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "ContinuityAnalysis.hpp"
 #include "CurvatureCombCommand.hpp"
 #include "DraftAnalysis.hpp"
+#include "AcceptOverlapDialog.hpp"
+#include "InterferenceMotion.hpp"
+#include "InterferenceMotionInputs.hpp"
 #include "InterferenceResult.hpp"
 #include "MinRadiusAnalysis.hpp"
 #include "MinimumDistance.hpp"
@@ -126,6 +135,7 @@
 #include "SurfaceTypeAnalysis.hpp"
 #include "ThicknessAnalysis.hpp"
 #include "ThreadOfFace.hpp"
+#include "ToleranceStack.hpp"
 #include "MeasureSets.hpp"
 #include "MeasuredParameterCommand.hpp"
 #include "../view/MeasurementWire.hpp"
@@ -412,7 +422,7 @@ void addThreadRow(std::vector<Inspection::Value>& values, const SelectionItem& i
     }
     text += thread.value(QStringLiteral("modeled")).toBool() ? QObject::tr(", modeled") : QObject::tr(", cosmetic");
     Inspection::Value row = valueRow(QObject::tr("Thread"), text);
-    row.tip = QObject::tr("The thread on this face: its size and pitch, drawn as rings (cosmetic) or modeled");
+    row.tip = QObject::tr("The thread on this face: its size and pitch, modeled, or cosmetic and drawn as rings");
     values.push_back(row);
   }
 }
@@ -2526,7 +2536,7 @@ void addTangentChain(const QString& key, const SelectionItem& item, CommandState
                  .toArray();
   } catch (const std::exception& error) {
     qWarning().noquote() << QStringLiteral("Measure: the tangent chain of %1 could not be read: %2")
-                                .arg(item.logDescription(), QString::fromUtf8(error.what()));
+                                .arg(item.logDescription(), logname::text(QString::fromUtf8(error.what())));
     return;
   }
   for (const QJsonValue& value : chains) {
@@ -3072,8 +3082,10 @@ CommandDef measureCommand() {
       // loop. A surface body's open edges are edges of their own too, one
       // per click (mitcad#6374).
       selectionInput(QStringLiteral("a"), QObject::tr("Selection 1"), kinds, 1, 1)
+          //: %1 a modifier's name: "Ctrl+click adds faces and edges".
           .withTooltip(QObject::tr("The item measured: a face, edge, vertex, datum or sketch item; "
-                                   "Ctrl+click adds faces and edges"))
+                                   "%1+click adds faces and edges")
+                           .arg(nativeModifierText(Qt::ControlModifier)))
           .withVisible(geometry)
           .withSketchesBehind()
           .withFreeEdges()
@@ -3137,7 +3149,9 @@ CommandDef measureCommand() {
           .withVisible(bodies)
           .withActiveAfterPreselection(),
       selectionInput(QStringLiteral("sketch_a"), QObject::tr("Selection 1"), sketchKinds, 1, 1)
-          .withTooltip(QObject::tr("The sketch curve or point measured; Ctrl+click adds curves"))
+          //: %1 a modifier's name: "Ctrl+click adds curves".
+          .withTooltip(QObject::tr("The sketch curve or point measured; %1+click adds curves")
+                           .arg(nativeModifierText(Qt::ControlModifier)))
           .withVisible(sketches)
           .withCtrlAdds(SelectKind::SketchCurve)
           .withOnChange(onePickBeside(QStringLiteral("sketch_a"), QStringLiteral("sketch_b"))),
@@ -3616,26 +3630,6 @@ const QString kInterferenceBodies = QStringLiteral("bodies");
 const QString kInterferenceThreads = QStringLiteral("threads");
 const QString kInterferenceJoints = QStringLiteral("joints");
 
-// The panel's last answer: Show Threaded Joints lists it again without
-// another check, which takes minutes over many bodies. For one opening of
-// the panel, one request and one revision of the design. (Locked: an
-// inspection of the native window runs on the model's worker.)
-struct InterferenceAnswer {
-  std::mutex mutex;
-  bool known = false;
-  QJsonObject request;
-  QJsonValue revision;
-  QJsonObject answer;
-  std::map<QByteArray, TopoDS_Shape> overlaps; // by their requests
-
-  void forget() {
-    const std::lock_guard<std::mutex> lock(mutex);
-    known = false;
-    answer = QJsonObject();
-    overlaps.clear();
-  }
-};
-
 // The design's body placements, "F2.b0@O1/O4" each (mitcad#2685): the
 // `instances` query's, hidden ones too.
 QStringList placedBodies(const CommandContext& context) {
@@ -3730,9 +3724,86 @@ Selection interferenceItems(const QJsonArray& bodies) {
   return items;
 }
 
+// The query over a motion (mitcad#7238).
+QJsonObject motionRequest(const CommandState& state, const QJsonObject& motion) {
+  QJsonObject request{{QStringLiteral("query"), QStringLiteral("interference")}, {QStringLiteral("motion"), motion}};
+  if (!state.checked(kInterferenceThreads)) {
+    request.insert(QStringLiteral("threads"), false);
+  }
+  if (const Selection& bodies = state.items(kInterferenceBodies); !bodies.isEmpty()) {
+    request.insert(QStringLiteral("bodies"), interferenceBodies(bodies));
+  }
+  if (const QJsonValue clearance = wantedClearance(state); clearance.isDouble()) {
+    request.insert(QStringLiteral("clearance"), clearance);
+  }
+  return request;
+}
+
+// What the panel shows over a motion (mitcad#7238): the answer's rows, the
+// bodies at the position asked for, what is there drawn, and Keep Position.
+Inspection motionInspection(const QJsonObject& answer, const CommandState& state, const CommandContext& model,
+                            const std::shared_ptr<InterferenceAnswer>& last,
+                            const std::function<TopoDS_Shape(const QJsonObject&)>& overlapOf) {
+  const QJsonObject motion = answer.value(QStringLiteral("motion")).toObject();
+  InterferenceMotionView view;
+  view.lengthUnit = model.lengthUnit();
+  view.positionInput = positionInputOf(motion);
+  view.at = shownPosition(state, motion);
+  view.overlapOf = overlapOf;
+  // The range the answer is of: a turn without limits begins where the
+  // joint is, which Keep Position changes.
+  view.motion = askedMotion(state).motion;
+  if (!motion.contains(QStringLiteral("study"))) {
+    view.motion.insert(QStringLiteral("from"), motion.value(QStringLiteral("from")));
+    view.motion.insert(QStringLiteral("to"), motion.value(QStringLiteral("to")));
+  }
+  {
+    const std::lock_guard<std::mutex> lock(last->mutex);
+    const QString now =
+        answer.value(QStringLiteral("check")).toObject().value(QStringLiteral("checked")).toString();
+    view.changed = !last->keptState.isEmpty() && last->keptRequest == last->request && last->keptState != now;
+  }
+  Inspection result = interferenceMotionInspection(answer, view);
+  if (!view.at) {
+    return result;
+  }
+  try {
+    result.pose = model
+                      .queryObject({{QStringLiteral("query"), QStringLiteral("motion_pose")},
+                                    {QStringLiteral("motion"), view.motion},
+                                    {QStringLiteral("at"), *view.at}})
+                      .value(QStringLiteral("placements"))
+                      .toArray();
+  } catch (const std::exception& e) {
+    // The motion cannot be made there: the design as it is, and why.
+    result.notices.append(QJsonObject{{QStringLiteral("level"), QStringLiteral("warning")},
+                                      {QStringLiteral("message"), errorText(e)},
+                                      {QStringLiteral("places"), QJsonArray()}});
+    return result;
+  }
+  Inspection::Action keep;
+  keep.label = QObject::tr("Keep Position");
+  keep.tooltip = QObject::tr("Moves the design to the shown position: one step to undo");
+  keep.command = keepPositionCommand(motion, *view.at);
+  // The motion passes through this position whatever the design's own is:
+  // the check holds, and is not made again.
+  keep.ran = [last](const CommandContext& design) {
+    const QJsonValue revision =
+        design.queryObject({{QStringLiteral("query"), QStringLiteral("document")}}).value(QStringLiteral("revision"));
+    const std::lock_guard<std::mutex> lock(last->mutex);
+    last->revision = revision;
+    last->overlaps.clear();
+  };
+  result.actions.push_back(std::move(keep));
+  return result;
+}
+
 // The panel's bodies as a kept check's definition (each placement once,
-// interferenceBodies; none: every body), or what is wrong.
-Built interferenceDefinition(const CommandState& state, const CommandContext& context) {
+// interferenceBodies; none: every body), or what is wrong. A check over a
+// motion (mitcad#7238) with its motion and its least
+// clearance as the last check of the same request read them, and what the
+// design was then (`check` of its answer).
+Built interferenceDefinition(const CommandState& state, const CommandContext& context, InterferenceAnswer& last) {
   const Selection& items = state.items(kInterferenceBodies);
   const QList<int> gone = goneBodies(items, context);
   if (!gone.isEmpty()) {
@@ -3747,7 +3818,173 @@ Built interferenceDefinition(const CommandState& state, const CommandContext& co
   if (!state.checked(kInterferenceThreads)) {
     definition.insert(QStringLiteral("threads"), false);
   }
+  if (checksMotion(state)) {
+    const AskedMotion asked = askedMotion(state);
+    if (!asked.error.isEmpty()) {
+      return Built::failure(asked.error);
+    }
+    const std::lock_guard<std::mutex> lock(last.mutex);
+    const QJsonObject check = last.answer.value(QStringLiteral("check")).toObject();
+    if (!last.known || check.isEmpty() || last.request != motionRequest(state, asked.motion)) {
+      return Built::failure(QObject::tr("The motion has not been checked."));
+    }
+    for (const QString& key : {QStringLiteral("motion"), QStringLiteral("clearance"), QStringLiteral("checked")}) {
+      if (check.contains(key)) {
+        definition.insert(key, check.value(key));
+      }
+    }
+  }
   return Built::of(definition);
+}
+
+// The revision of the design the window shows.
+QJsonValue designRevision(const CommandContext& context) {
+  return context.queryObject({{QStringLiteral("query"), QStringLiteral("document")}})
+      .value(QStringLiteral("revision"));
+}
+
+// Whether a component places one of the rows' bodies: its other placements
+// may be meant too (mitcad#7242).
+bool overlapPlaced(const QJsonArray& rows) {
+  return std::any_of(rows.begin(), rows.end(), [](const QJsonValue& row) {
+    const QJsonArray occurrences = row.toObject().value(QStringLiteral("occurrences")).toArray();
+    return std::any_of(occurrences.begin(), occurrences.end(),
+                       [](const QJsonValue& path) { return !path.toString().isEmpty(); });
+  });
+}
+
+// What Accept Overlap… and Edit… say of the rows (mitcad#7242): the bodies
+// and the volume of one, else how many.
+QString overlapsText(const QJsonArray& rows, const QString& unit) {
+  if (rows.size() != 1) {
+    return QObject::tr("%n overlap(s)", nullptr, static_cast<int>(rows.size()));
+  }
+  const QJsonObject row = rows.first().toObject();
+  const QJsonArray names = row.value(QStringLiteral("names")).toArray();
+  const QString bodies = QStringLiteral("%1 × %2").arg(names.at(0).toString(), names.at(1).toString());
+  const double volume = row.value(QStringLiteral("remaining_volume")).toDouble(row.value(QStringLiteral("volume")).toDouble());
+  return volume > 0.0 ? QStringLiteral("%1: %2").arg(bodies, volumeInUnit(volume, unit)) : bodies;
+}
+
+// The model's command for a row command of Interference (mitcad#7242), as
+// the user answers its dialog; nothing when they cancel it.
+std::optional<QJsonObject> overlapCommand(const QString& id, const QJsonArray& rows, bool threads,
+                                          const QString& unit) {
+  QJsonObject command{{QStringLiteral("cmd"), id}};
+  const auto accepted = [](const QJsonValue& row) { return acceptedOf(row.toObject()); };
+  if (id == QLatin1String(kStopAcceptingOverlap)) {
+    // An overlap accepted for every placement has a row for each.
+    QJsonArray ids;
+    for (const QJsonValue& row : rows) {
+      const QJsonValue number = accepted(row).value(QStringLiteral("id"));
+      if (!number.isUndefined() && !ids.contains(number)) {
+        ids.append(number);
+      }
+    }
+    command.insert(QStringLiteral("ids"), ids);
+    return command;
+  }
+  const bool edited = id == QLatin1String(kEditAcceptedOverlap);
+  // Its own values, also of one that has grown and is accepted anew.
+  AcceptedOverlapChoice now;
+  if (const QJsonObject known = accepted(rows.first()); rows.size() == 1 && !known.isEmpty()) {
+    now.note = known.value(QStringLiteral("note")).toString();
+    now.every = known.value(QStringLiteral("every")).toBool();
+    now.volumeLimit = known.value(QStringLiteral("volume_limit")).toDouble(now.volumeLimit);
+    now.depthLimit = known.value(QStringLiteral("depth_limit")).toDouble(now.depthLimit);
+  }
+  AcceptOverlapDialog dialog(overlapsText(rows, unit), now, overlapPlaced(rows), edited, unit,
+                             QApplication::activeWindow());
+  if (execDialog(&dialog) != QDialog::Accepted) {
+    qDebug().noquote() << QStringLiteral("Accept overlap dialog: cancelled");
+    return std::nullopt;
+  }
+  const AcceptedOverlapChoice chosen = dialog.choice();
+  command.insert(QStringLiteral("note"), chosen.note);
+  command.insert(QStringLiteral("volume_limit"), chosen.volumeLimit);
+  command.insert(QStringLiteral("depth_limit"), chosen.depthLimit);
+  if (edited) {
+    command.insert(QStringLiteral("id"), accepted(rows.first()).value(QStringLiteral("id")));
+    return command;
+  }
+  QJsonArray pairs;
+  for (const QJsonValue& row : rows) {
+    pairs.append(overlapPair(row.toObject()));
+  }
+  command.insert(QStringLiteral("pairs"), pairs);
+  command.insert(QStringLiteral("every"), chosen.every);
+  if (!threads) {
+    command.insert(QStringLiteral("threads"), false);
+  }
+  return command;
+}
+
+// After a row command changed what is accepted of the rows' bodies: the
+// panel's last answer with these bodies checked again, not every pair of the
+// design, which takes minutes over many. Only while the answer was the
+// design's (`before`: its revision before the command) and the bodies can be
+// asked for alone; else it is forgotten, and the whole check runs again.
+void checkRowsAgain(InterferenceAnswer& last, const QJsonArray& rows, const QJsonValue& before, CommandHost& host) {
+  QJsonObject request;
+  QJsonObject answer;
+  {
+    const std::lock_guard<std::mutex> lock(last.mutex);
+    if (!last.known || last.revision != before) {
+      last.known = false;
+      return;
+    }
+    request = last.request;
+    answer = last.answer;
+    last.known = false; // until it is whole again
+  }
+  QStringList present;
+  for (const QJsonValue& value : host.queryArray(QStringLiteral("bodies"))) {
+    present << value.toObject().value(QStringLiteral("uid")).toString();
+  }
+  const QJsonArray asked = request.value(QStringLiteral("bodies")).toArray();
+  QStringList done;
+  for (const QJsonValue& value : rows) {
+    const QJsonObject row = value.toObject();
+    const QString a = row.value(QStringLiteral("a")).toString();
+    const QString b = row.value(QStringLiteral("b")).toString();
+    // A body that is gone, or a piece an assembly cut shows in its place.
+    if (!present.contains(a) || !present.contains(b) ||
+        row.value(QStringLiteral("state")).toString() == QStringLiteral("broken")) {
+      return;
+    }
+    const QString key = a < b ? a + QLatin1Char(' ') + b : b + QLatin1Char(' ') + a;
+    if (done.contains(key)) {
+      continue;
+    }
+    done << key;
+    QJsonArray bodies;
+    if (asked.isEmpty()) {
+      bodies.append(a);
+      if (b != a) {
+        bodies.append(b);
+      }
+    }
+    for (const QJsonValue& body : asked) {
+      const QString uid =
+          body.isObject() ? body.toObject().value(QStringLiteral("body")).toString() : body.toString();
+      if (uid == a || uid == b) {
+        bodies.append(body);
+      }
+    }
+    QJsonObject alone = request;
+    alone.insert(QStringLiteral("bodies"), bodies);
+    try {
+      answer = withPairChecked(answer, a, b, interferenceQuery(host, alone));
+    } catch (const std::exception&) {
+      return; // canceled or refused: the whole check says it
+    }
+  }
+  const QJsonValue revision = designRevision(host);
+  qDebug().noquote() << QStringLiteral("Interference: %1 pair(s) of bodies checked again").arg(done.size());
+  const std::lock_guard<std::mutex> lock(last.mutex);
+  last.known = true;
+  last.revision = revision;
+  last.answer = answer;
 }
 
 CommandDef interferenceCommand(const CommandContext& context) {
@@ -3756,12 +3993,18 @@ CommandDef interferenceCommand(const CommandContext& context) {
   def.name = QObject::tr("Interference");
   def.icon = QStringLiteral("interference");
   def.tooltip = QObject::tr("Where bodies overlap, and by how much; OK keeps the check to run again");
-  def.keywords = {QStringLiteral("clash"), QStringLiteral("overlap"), QStringLiteral("collision")};
+  def.keywords = {QStringLiteral("clash"), QStringLiteral("overlap"), QStringLiteral("collision"),
+                  QStringLiteral("clearance"), QStringLiteral("motion")};
   def.changesNoDesign = true; // mitcad#2281
   // OK keeps the check in the Analysis folder, not drawn; opened from
   // there it runs again on its bodies (mitcad#2664).
   def.keepsAnalysis = true;
-  def.inputs = {
+  // The placeholders of a motion's range say the joint's limits
+  // (mitcad#7238).
+  def.autoTextsFollowInputs = true;
+  const auto last = std::make_shared<InterferenceAnswer>();
+  def.inputs = interferenceMotionInputs(context);
+  def.inputs << QVector<InputDef>{
       selectionInput(kInterferenceBodies, QObject::tr("Bodies"), SelectKind::Body, 0, 0)
           .withTooltip(QObject::tr("The bodies to check; none: all"))
           // A kept check's gone bodies stay marked in the list until they
@@ -3769,22 +4012,32 @@ CommandDef interferenceCommand(const CommandContext& context) {
           .withOnChange([](CommandState& state, const CommandContext& context) {
             state.setMissingItems(kInterferenceBodies, goneBodies(state.items(kInterferenceBodies), context));
           }),
+      interferenceClearanceInput(),
       checkInput(kInterferenceThreads, QObject::tr("Recognize Threads"), true)
           .withTooltip(QObject::tr("Leaves out the overlap of threads that fit each other and tells which do not")),
       checkInput(kInterferenceJoints, QObject::tr("Show Threaded Joints"), false)
-          .withVisible([](const CommandState& state) { return state.checked(kInterferenceThreads); })
+          .withVisible(
+              [](const CommandState& state) { return state.checked(kInterferenceThreads) && !checksMotion(state); })
           .withTooltip(QObject::tr("Lists the pairs that only overlap where their threads fit each other")),
   };
-  const auto last = std::make_shared<InterferenceAnswer>();
-  def.init = [last](CommandState&, const CommandContext&) { last->forget(); };
+  def.inputs << interferencePositionInputs(context, last);
+  def.init = [last](CommandState& state, const CommandContext& model) {
+    last->forget();
+    startInterferenceMotion(state, model);
+  };
+  // The position's slider comes with an answer (mitcad#7238).
+  def.inspected = [last](const Inspection&) {
+    const std::lock_guard<std::mutex> lock(last->mutex);
+    return std::exchange(last->fresh, false);
+  };
   // Two bodies, or one body placed twice (mitcad#2685: its placements can
   // overlap each other).
   def.enabled = [&context] {
     const qsizetype bodies = context.queryArray(QStringLiteral("bodies")).size();
     return bodies > 1 || (bodies == 1 && placedBodies(context).size() > 1);
   };
-  def.build = [](const CommandState& state, const CommandContext& context) {
-    return interferenceDefinition(state, context);
+  def.build = [last](const CommandState& state, const CommandContext& context) {
+    return interferenceDefinition(state, context, *last);
   };
   // A kept check opened from the Analysis folder: its bodies, those gone
   // since marked (CommandState::missingItems), or none for every body.
@@ -3797,6 +4050,13 @@ CommandDef interferenceCommand(const CommandContext& context) {
     state.setMissingItems(kInterferenceBodies, gone);
     if (!gone.isEmpty()) {
       qDebug().noquote() << QStringLiteral("Interference Bodies: %1 of %2 pick(s) gone").arg(gone.size()).arg(items.size());
+    }
+    loadInterferenceMotion(analysis, state, context);
+    if (checksMotion(state)) {
+      const QJsonObject request = motionRequest(state, askedMotion(state).motion);
+      const std::lock_guard<std::mutex> lock(last->mutex);
+      last->keptState = analysis.value(QStringLiteral("checked")).toString();
+      last->keptRequest = request;
     }
   };
   def.inspect = [last](const CommandState& state, const CommandContext& model) {
@@ -3814,8 +4074,20 @@ CommandDef interferenceCommand(const CommandContext& context) {
     if (!bodies.isEmpty()) {
       request.insert(QStringLiteral("bodies"), interferenceBodies(bodies));
     }
-    const QJsonValue revision = model.queryObject({{QStringLiteral("query"), QStringLiteral("document")}})
-                                    .value(QStringLiteral("revision"));
+    // Over a motion (mitcad#7238).
+    const bool motion = checksMotion(state);
+    std::optional<double> resting;
+    if (motion) {
+      const AskedMotion asked = askedMotion(state);
+      if (!asked.error.isEmpty()) {
+        result.error = asked.error;
+        result.asks = asked.asks;
+        return result;
+      }
+      request = motionRequest(state, asked.motion);
+      resting = restingPosition(asked.motion, model);
+    }
+    const QJsonValue revision = designRevision(model);
     QJsonObject answer;
     bool known = false;
     {
@@ -3831,6 +4103,12 @@ CommandDef interferenceCommand(const CommandContext& context) {
       last->revision = revision;
       last->answer = answer;
       last->overlaps.clear();
+      last->fresh = true;
+    }
+    {
+      const std::lock_guard<std::mutex> lock(last->mutex);
+      last->fresh = last->fresh || last->resting != resting;
+      last->resting = resting;
     }
     const auto overlapOf = [&model, &last](const QJsonObject& shape) {
       const QByteArray key = QJsonDocument(shape).toJson(QJsonDocument::Compact);
@@ -3845,10 +4123,37 @@ CommandDef interferenceCommand(const CommandContext& context) {
       last->overlaps[key] = overlap;
       return overlap;
     };
+    if (motion) {
+      return motionInspection(answer, state, model, last, overlapOf);
+    }
     // The pairs as rows, those whose overlap could not be computed as a
     // warning (mitcad#6392), and the threads' joints and mismatches
     // (mitcad#6575).
+    // The overlaps accepted as meant (mitcad#7242) apart from the pairs.
     return interferenceInspection(answer, model.lengthUnit(), overlapOf, state.checked(kInterferenceJoints));
+  };
+  // Accept Overlap…, Edit… and Stop Accepting of the rows (mitcad#7242): an
+  // undo step of its own each, kept when the check is canceled.
+  def.rowCommand = [last](const QString& id, const QJsonArray& rows, const CommandState& state, CommandHost& host,
+                          const CommandDef::RunRowCommands& run) {
+    const std::optional<QJsonObject> command =
+        overlapCommand(id, rows, state.checked(kInterferenceThreads), host.lengthUnit());
+    if (!command) {
+      return false;
+    }
+    const QJsonValue before = designRevision(host);
+    const QString label = id == QLatin1String(kAcceptOverlap)         ? QObject::tr("Accept Overlap")
+                          : id == QLatin1String(kEditAcceptedOverlap) ? QObject::tr("Edit Accepted Overlap")
+                                                                      : QObject::tr("Stop Accepting Overlap");
+    if (!run(QJsonArray{*command}, label)) {
+      return false;
+    }
+    if (host.asynchronousCommands()) {
+      last->forget(); // the command runs yet
+    } else {
+      checkRowsAgain(*last, rows, before, host);
+    }
+    return true;
   };
   return def;
 }
@@ -4139,7 +4444,7 @@ CommandDef sectionCommand() {
         } catch (const std::exception& refused) {
           resolved = false;
           qInfo().noquote() << QStringLiteral("Section Analysis: the saved plane left unpicked: %1")
-                                   .arg(QString::fromUtf8(refused.what()));
+                                   .arg(logname::text(QString::fromUtf8(refused.what())));
         }
       }
       if (resolved) {
@@ -4492,7 +4797,7 @@ CommandDef printAnalysisCommand(const CommandContext& model) {
           .withTooltip(QObject::tr("How many solid layers close the print at the top and at the bottom")),
       valueInput(QStringLiteral("infill"), QObject::tr("Infill %"), ValueKind::Unitless, QStringLiteral("15"))
           .withVisible(estimate)
-          .withTooltip(QObject::tr("How much of the inside is filled, in per cent")),
+          .withTooltip(QObject::tr("How much of the inside is filled, in percent")),
       valueInput(QStringLiteral("filament_diameter"), QObject::tr("Filament diameter"), ValueKind::Length,
                  QStringLiteral("1.75 mm")).withStepMinimum(0.0, true)
           .withExactDefault()
@@ -4646,7 +4951,7 @@ CommandDef draftAnalysisCommand(const CommandContext& model) {
           .withTooltip(QObject::tr("The bodies to check: a click on a body adds or removes it")),
       selectionInput(QStringLiteral("pull"), QObject::tr("Pull Direction"), kPlaneKinds | kAxisKinds, 0, 1)
           .withAccepts(givesPull)
-          .withTooltip(QObject::tr("A plane or planar face (its normal), an axis, a straight edge or a sketch line; "
+          .withTooltip(QObject::tr("The normal of a plane or planar face, an axis, a straight edge or a sketch line; "
                                    "none: +Z")),
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withTooltip(QObject::tr("Pull the other way")),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("1 deg"))
@@ -5146,9 +5451,9 @@ CommandDef minRadiusCommand(const CommandContext& model) {
   def.inputs = {
       selectionInput(QStringLiteral("bodies"), QObject::tr("Bodies"), SelectKind::Body, 0, 0)
           .withAccepts([&model](const SelectionItem& item) { return model.bodyShape(item.owner) != nullptr; })
-          .withTooltip(QObject::tr("Bodies whose every face is analysed: a click on a body adds or removes it")),
+          .withTooltip(QObject::tr("Bodies whose every face is analyzed: a click on a body adds or removes it")),
       selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face, 0, 0)
-          .withTooltip(QObject::tr("Faces analysed besides the bodies' faces")),
+          .withTooltip(QObject::tr("Faces analyzed besides the bodies' faces")),
       valueInput(QStringLiteral("limit"), QObject::tr("Radius Limit"), ValueKind::Length, QStringLiteral("0 mm"))
           .withStepMinimum(0.0, false)
           .withTooltip(QObject::tr("Mark the faces whose smallest radius is under this, e.g. a milling tool's "
@@ -5945,6 +6250,30 @@ QComboBox* propertiesUnitsChoice(PropertiesSystem designSystem) {
   return choice;
 }
 
+// The Properties window's Mass and Density choices (mitcad#7415): the unit
+// of each on its own, for the open window alone.
+QComboBox* propertiesMassChoice() {
+  auto* choice = new QComboBox;
+  choice->setObjectName(QStringLiteral("propertiesMassUnit"));
+  for (const PropertiesMassUnit unit : kPropertiesMassUnits) {
+    choice->addItem(propertiesUnitSymbol(unit), static_cast<int>(unit));
+  }
+  choice->setToolTip(QObject::tr("Show masses in grams, kilograms, ounces or pounds"));
+  choice->setAccessibleName(QObject::tr("Mass"));
+  return choice;
+}
+
+QComboBox* propertiesDensityChoice() {
+  auto* choice = new QComboBox;
+  choice->setObjectName(QStringLiteral("propertiesDensityUnit"));
+  for (const PropertiesDensityUnit unit : kPropertiesDensityUnits) {
+    choice->addItem(propertiesUnitSymbol(unit), static_cast<int>(unit));
+  }
+  choice->setToolTip(QObject::tr("Show the density, the mass per volume, in this unit"));
+  choice->setAccessibleName(QObject::tr("Density"));
+  return choice;
+}
+
 // The Properties window's Decimals choice (mitcad#3189): the design's
 // decimals of masses, volumes and areas, Automatic (-1) or 0 to 6.
 QComboBox* propertiesDecimalsChoice(std::optional<int> decimals) {
@@ -6351,7 +6680,7 @@ bool overrideMassDialog(QWidget* parent, CommandHost* host, const MassTargets& t
                               .arg(found, ok->isEnabled() ? QStringLiteral("enabled") : QStringLiteral("disabled"));
     if (state != logged) {
       logged = state;
-      qDebug().noquote() << QStringLiteral("Override Mass Properties problem: %1").arg(state);
+      qDebug().noquote() << QStringLiteral("Override Mass Properties problem: %1").arg(logname::text(state));
     }
   };
   check();
@@ -6437,24 +6766,62 @@ void presentProperties(const Inspection& result, QWidget* window, CommandHost* h
   dialog.setObjectName(QStringLiteral("physicalPropertiesDialog"));
   dialog.setWindowTitle(title);
   auto* layout = new QVBoxLayout(&dialog);
-  auto* unitsRow = new QHBoxLayout;
+  // Units, Decimals and Thousands separator in one row; Mass and Density
+  // (mitcad#7415) under Units and Decimals.
+  auto* choices = new QWidget;
+  choices->setObjectName(QStringLiteral("propertiesChoices"));
+  choices->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+  auto* choicesGrid = new QGridLayout(choices);
+  choicesGrid->setContentsMargins(0, 0, 0, 0);
+  choicesGrid->setColumnStretch(4, 1);
   auto* unitsLabel = new QLabel(QObject::tr("Units"));
   QComboBox* unitsBox = propertiesUnitsChoice(report->designSystem);
   unitsLabel->setBuddy(unitsBox);
-  unitsRow->addWidget(unitsLabel);
-  unitsRow->addWidget(unitsBox);
+  choicesGrid->addWidget(unitsLabel, 0, 0);
+  choicesGrid->addWidget(unitsBox, 0, 1);
   auto* decimalsLabel = new QLabel(QObject::tr("Decimals"));
   QComboBox* decimalsBox = propertiesDecimalsChoice(report->decimals);
   decimalsLabel->setBuddy(decimalsBox);
-  unitsRow->addSpacing(12);
-  unitsRow->addWidget(decimalsLabel);
-  unitsRow->addWidget(decimalsBox);
+  decimalsLabel->setContentsMargins(12, 0, 0, 0);
+  choicesGrid->addWidget(decimalsLabel, 0, 2);
+  choicesGrid->addWidget(decimalsBox, 0, 3);
   QCheckBox* thousandsBox = propertiesThousandsCheck(report->thousandsSeparator);
-  unitsRow->addSpacing(12);
-  unitsRow->addWidget(thousandsBox);
-  unitsRow->addStretch(1);
-  layout->addLayout(unitsRow);
+  auto* thousandsRow = new QHBoxLayout;
+  thousandsRow->addSpacing(12);
+  thousandsRow->addWidget(thousandsBox);
+  thousandsRow->addStretch(1);
+  choicesGrid->addLayout(thousandsRow, 0, 4);
+  auto* massLabel = new QLabel(QObject::tr("Mass"));
+  QComboBox* massBox = propertiesMassChoice();
+  massLabel->setBuddy(massBox);
+  choicesGrid->addWidget(massLabel, 1, 0);
+  choicesGrid->addWidget(massBox, 1, 1);
+  auto* densityLabel = new QLabel(QObject::tr("Density"));
+  QComboBox* densityBox = propertiesDensityChoice();
+  densityLabel->setBuddy(densityBox);
+  densityLabel->setContentsMargins(12, 0, 0, 0);
+  choicesGrid->addWidget(densityLabel, 1, 2);
+  choicesGrid->addWidget(densityBox, 1, 3);
+  layout->addWidget(choices);
+  const auto logMassUnit = [massBox] {
+    qDebug().noquote() << QStringLiteral("Properties mass unit: %1").arg(massBox->currentText());
+  };
+  const auto logDensityUnit = [densityBox] {
+    qDebug().noquote() << QStringLiteral("Properties density unit: %1")
+                              .arg(propertiesLogText(densityBox->currentText()));
+  };
+  // Both at the pair of `units`: when the window opens and after a Units
+  // choice, which shows the values again itself.
+  const auto showUnitPair = [massBox, densityBox, units, logMassUnit, logDensityUnit] {
+    const QSignalBlocker massBlocked(massBox);
+    const QSignalBlocker densityBlocked(densityBox);
+    massBox->setCurrentIndex(massBox->findData(static_cast<int>(units->mass)));
+    densityBox->setCurrentIndex(densityBox->findData(static_cast<int>(units->density)));
+    logMassUnit();
+    logDensityUnit();
+  };
   qDebug().noquote() << QStringLiteral("Properties units: %1").arg(unitsBox->currentText());
+  showUnitPair();
   qDebug().noquote() << QStringLiteral("Properties decimals: %1").arg(decimalsBox->currentText());
   qDebug().noquote() << QStringLiteral("Properties thousands separator: %1")
                             .arg(thousandsBox->isChecked() ? QStringLiteral("on") : QStringLiteral("off"));
@@ -6582,12 +6949,27 @@ void presentProperties(const Inspection& result, QWidget* window, CommandHost* h
     layout->addWidget(content);
     dialog.resize(680, 520);
   }
-  QObject::connect(unitsBox, &QComboBox::currentIndexChanged, &dialog, [unitsBox, units, report, unit, refresh] {
+  // Units sets everything to its preset, Mass and Density too; those two
+  // each change their own unit alone (mitcad#7415).
+  QObject::connect(unitsBox, &QComboBox::currentIndexChanged, &dialog,
+                   [unitsBox, units, report, unit, refresh, showUnitPair] {
     const std::optional<int> decimals = units->decimals;
     *units = propertiesUnits(static_cast<PropertiesUnitChoice>(unitsBox->currentData().toInt()), unit,
                              report->designSystem);
     units->decimals = decimals;
     qDebug().noquote() << QStringLiteral("Properties units: %1").arg(unitsBox->currentText());
+    showUnitPair();
+    refresh();
+  });
+  QObject::connect(massBox, &QComboBox::currentIndexChanged, &dialog, [massBox, units, refresh, logMassUnit] {
+    units->mass = static_cast<PropertiesMassUnit>(massBox->currentData().toInt());
+    logMassUnit();
+    refresh();
+  });
+  QObject::connect(densityBox, &QComboBox::currentIndexChanged, &dialog,
+                   [densityBox, units, refresh, logDensityUnit] {
+    units->density = static_cast<PropertiesDensityUnit>(densityBox->currentData().toInt());
+    logDensityUnit();
     refresh();
   });
   // Decimals is the design's (mitcad#3189): the values are shown with
@@ -6703,7 +7085,7 @@ void inspectProperties(const CommandContext& context, QWidget* window, const QJs
           if (outcome.succeeded()) {
             presentProperties(result, window, host, unit, request, reopen);
           } else if (!outcome.cancelled) {
-            qWarning().noquote() << "Physical properties:" << outcome.error;
+            qWarning().noquote() << "Physical properties:" << logname::text(outcome.error);
           }
         });
     return;
@@ -6711,7 +7093,7 @@ void inspectProperties(const CommandContext& context, QWidget* window, const QJs
   try {
     presentProperties(propertiesInspection(context.queryObject(request)), window, host, unit, request, reopen);
   } catch (const std::exception& e) {
-    qWarning().noquote() << "Physical properties:" << e.what();
+    qWarning().noquote() << "Physical properties:" << logname::text(e.what());
   }
 }
 
@@ -6997,7 +7379,7 @@ CommandDef accessibilityAnalysisCommand(const CommandContext& model) {
       selectionInput(kAccessDirection, QObject::tr("Direction"), kPlaneKinds | kAxisKinds, 0, 1)
           .withAccepts(givesPull)
           .withVisible(byDirection)
-          .withTooltip(QObject::tr("A plane or face (its normal), an axis, an edge or a sketch line towards the tool; "
+          .withTooltip(QObject::tr("The normal of a plane or face, an axis, an edge or a sketch line towards the tool; "
                                    "none: +Z")),
       flipInput(QStringLiteral("flip"), QObject::tr("Flip"))
           .withVisible(byDirection)
@@ -7153,7 +7535,7 @@ CommandDef thicknessAnalysisCommand(const CommandContext& model) {
   def.inputs = {
       selectionInput(QStringLiteral("bodies"), QObject::tr("Bodies"), SelectKind::Body, 0, 0)
           .withAccepts([&model](const SelectionItem& item) { return model.bodyShape(item.owner) != nullptr; })
-          .withTooltip(QObject::tr("Bodies whose every face is analysed: a click on a body adds or removes it")),
+          .withTooltip(QObject::tr("Bodies whose every face is analyzed: a click on a body adds or removes it")),
       checkInput(QStringLiteral("rules"), QObject::tr("Limits from Plastic Rules"), true)
           .withTooltip(QObject::tr("The design's Plastic Rules give the limits; else 0.8 mm and no maximum")),
       valueInput(QStringLiteral("minimum"), QObject::tr("Minimum"), ValueKind::Length,
@@ -7334,6 +7716,8 @@ void registerInspectCommands(CommandRegistry& registry, const CommandContext& co
                              QWidget* window, std::function<Selection()> selection) {
   registry.add(measureCommand());
   registry.add(interferenceCommand(context));
+  registry.add(toleranceStackCommand(context)); // mitcad#7237
+  registry.add(manufacturingCheckCommand(context)); // mitcad#7292
   registry.add(sectionCommand());
   registry.add(printAnalysisCommand(context));
   registry.add(draftAnalysisCommand(context)); // mitcad#2166

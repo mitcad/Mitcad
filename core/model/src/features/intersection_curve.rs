@@ -50,6 +50,13 @@
 //! shadow on the faces along the direction, joined into a curve that
 //! runs from its end nearer to where the chain starts. Its default name is
 //! `ProjectedCurve<n>` ([`IntersectionCurveDef::PROJECTED_BASE_NAME`]).
+//!
+//! Since mitcad#6977 the curves projected may also be a curve feature's
+//! curve ([`CurveSide::Feature`]: a Blend Curve's, a Composite Curve's),
+//! which has no sketch normal and so takes a `direction`; and with `normal`
+//! nothing is swept: each point of the curves goes to the point of the
+//! faces and bodies nearest to it ([`Kernel::nearest_curves`]), one curve
+//! in one run.
 
 use std::marker::PhantomData;
 
@@ -59,6 +66,7 @@ use serde_json::Value;
 use super::geom_ref::{GeomRef, Resolver, Want};
 use super::mapping::map_params;
 use super::path::{SketchCurves, chain_within};
+use super::sheet_curves::{FeatureCurveRef, first_point, frame_across};
 use super::{
     ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureDef, FeatureInfo,
     FeatureOutput, References, is_false,
@@ -101,8 +109,9 @@ pub struct IntersectionCurveDef<P = ParamId> {
     pub second: CurveSide,
     /// A Projected Curve's direction (mitcad#4962): an axis, a straight
     /// edge or a sketch line, or a plane or a planar face (its normal);
-    /// absent: the sketch's normal. Only with one input sketch curves and
-    /// the other faces or bodies.
+    /// absent: the sketch's normal (a curve feature's curve has none and
+    /// needs a direction). Only with one input curves and the other faces
+    /// or bodies, and not with `normal`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<GeomRef>,
     /// A Projected Curve's curves swept both ways along the direction
@@ -113,6 +122,11 @@ pub struct IntersectionCurveDef<P = ParamId> {
     /// A Projected Curve's direction reversed (mitcad#4962).
     #[serde(default, skip_serializing_if = "is_false")]
     pub flip: bool,
+    /// A Projected Curve normal to the faces (mitcad#6977): each point of
+    /// the curves goes to the faces' point nearest to it, not along one
+    /// direction.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub normal: bool,
     /// A point (mm, the component's coordinates) that chooses one run of a
     /// curve that comes in several (mitcad#6788): the one nearest to it;
     /// absent: every run.
@@ -134,6 +148,16 @@ fn is_true(value: &bool) -> bool {
 /// plane sweep a planar sketch's curves along themselves: refused.
 const IN_PLANE: f64 = 1e-6;
 
+/// A curve feature's curve beside anything but faces and bodies
+/// (mitcad#6977).
+const FEATURE_ONLY_PROJECTED: &str = "a curve feature's curve is only projected onto faces or \
+                                      bodies: pick the faces or bodies as the other input";
+
+/// A curve feature's curve projected without a direction (mitcad#6977).
+const FEATURE_NEEDS_DIRECTION: &str = "a curve feature's curve has no sketch whose normal it \
+                                       could be projected along: pick a direction, or project \
+                                       it normal to the faces";
+
 /// One input of an Intersection Curve.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
@@ -141,6 +165,9 @@ pub enum CurveSide {
     /// A chain of one sketch's curves (`{"sketch", "curves", "chain"}`),
     /// swept along the sketch's normal.
     Sketch(SketchCurves),
+    /// The whole curve of a curve feature (`{"feature": "F7"}`), only to be
+    /// projected onto faces and bodies (mitcad#6977).
+    Feature(FeatureCurveRef),
     /// Faces of bodies, surface bodies and solid bodies, as they are
     /// (mitcad#1777): `{"geometry": [{"body": "F2.b0", "face": "F2:side0"},
     /// {"body": "F3.b0"}]}`.
@@ -172,6 +199,11 @@ impl<'de> Deserialize<'de> for CurveSide {
                     .map_err(D::Error::custom)?;
                 Ok(Self::Geometry { geometry })
             }
+            Value::Object(map) if map.contains_key("feature") => {
+                serde_json::from_value(Value::Object(map))
+                    .map(Self::Feature)
+                    .map_err(D::Error::custom)
+            }
             other => serde_json::from_value(other)
                 .map(Self::Sketch)
                 .map_err(D::Error::custom),
@@ -184,13 +216,16 @@ impl CurveSide {
     pub fn sketch(&self) -> Option<FeatureUid> {
         match self {
             Self::Sketch(curves) => Some(curves.sketch),
-            Self::Geometry { .. } => None,
+            Self::Feature(_) | Self::Geometry { .. } => None,
         }
     }
 
     fn add_references(&self, references: &mut References) {
         match self {
             Self::Sketch(curves) => curves.add_references(references),
+            Self::Feature(curve) => {
+                references.features.insert(curve.feature);
+            }
             Self::Geometry { geometry } => {
                 for item in geometry {
                     item.add_to(references);
@@ -203,6 +238,7 @@ impl CurveSide {
         match self {
             // Curves of a planar or a 3D sketch (mitcad#1550).
             Self::Sketch(curves) => curves.check_any(ctx),
+            Self::Feature(curve) => curve.check(ctx),
             Self::Geometry { geometry } => {
                 if geometry.is_empty() {
                     return Err("no faces or bodies are picked".to_owned());
@@ -313,19 +349,27 @@ impl<P> IntersectionCurveDef<P> {
             direction: None,
             both_sides: true,
             flip: false,
+            normal: false,
             keep: None,
             values: PhantomData,
         }
     }
 
     /// Whether it is a Projected Curve (mitcad#4962): one input sketch
-    /// curves, the other faces or bodies.
+    /// curves or a curve feature's curve (mitcad#6977), the other faces or
+    /// bodies.
     pub fn projects(&self) -> bool {
-        matches!(
-            (&self.first, &self.second),
-            (CurveSide::Sketch(_), CurveSide::Geometry { .. })
-                | (CurveSide::Geometry { .. }, CurveSide::Sketch(_))
-        )
+        self.projection().is_some()
+    }
+
+    /// A Projected Curve's curves and what they are projected onto.
+    fn projection(&self) -> Option<(&CurveSide, &CurveSide)> {
+        use CurveSide::{Feature, Geometry, Sketch};
+        match (&self.first, &self.second) {
+            (curves @ (Sketch(_) | Feature(_)), onto @ Geometry { .. })
+            | (onto @ Geometry { .. }, curves @ (Sketch(_) | Feature(_))) => Some((curves, onto)),
+            _ => None,
+        }
     }
 
     /// The base of its default name: `ProjectedCurve` for a Projected
@@ -353,6 +397,7 @@ impl<P> IntersectionCurveDef<P> {
             direction: clone,
             both_sides: clone,
             flip: clone,
+            normal: clone,
             keep: copy,
             values: phantom,
         }
@@ -389,6 +434,22 @@ impl FeatureInfo for IntersectionCurveDef {
                     .to_owned(),
             );
         }
+        // Normal to the faces (mitcad#6977): of a projection too, and
+        // without what a direction takes.
+        if self.normal && !self.projects() {
+            return Err(
+                "normal to the faces is taken only when curves are projected onto \
+                        faces or bodies"
+                    .to_owned(),
+            );
+        }
+        if self.normal && (self.direction.is_some() || !self.both_sides || self.flip) {
+            return Err(
+                "curves projected normal to the faces take no direction, one side \
+                        only or flip"
+                    .to_owned(),
+            );
+        }
         if let Some(direction) = &self.direction {
             direction
                 .check(ctx, Want::Axis)
@@ -408,8 +469,14 @@ impl FeatureInfo for IntersectionCurveDef {
             }
             // A Projected Curve (mitcad#4962): the curves projected onto
             // faces and bodies; a plane has no faces to section.
-            (CurveSide::Sketch(_), onto @ CurveSide::Geometry { .. })
-            | (onto @ CurveSide::Geometry { .. }, CurveSide::Sketch(_)) => {
+            (
+                curves @ (CurveSide::Sketch(_) | CurveSide::Feature(_)),
+                onto @ CurveSide::Geometry { .. },
+            )
+            | (
+                onto @ CurveSide::Geometry { .. },
+                curves @ (CurveSide::Sketch(_) | CurveSide::Feature(_)),
+            ) => {
                 if onto.plane().is_some() {
                     return Err(
                         "sketch curves are projected onto faces or bodies, not onto a \
@@ -417,7 +484,16 @@ impl FeatureInfo for IntersectionCurveDef {
                             .to_owned(),
                     );
                 }
+                if matches!(curves, CurveSide::Feature(_))
+                    && self.direction.is_none()
+                    && !self.normal
+                {
+                    return Err(FEATURE_NEEDS_DIRECTION.to_owned());
+                }
                 Ok(())
+            }
+            (CurveSide::Feature(_), _) | (_, CurveSide::Feature(_)) => {
+                Err(FEATURE_ONLY_PROJECTED.to_owned())
             }
             // A plane cuts faces and bodies (mitcad#3532); two planes meet
             // in a straight line, which a construction axis gives.
@@ -540,34 +616,62 @@ impl IntersectionCurveDef {
     /// the direction (one way or both ways) far enough to pass through
     /// the faces and bodies of `onto`, the swept surface sectioned with
     /// them ([`Kernel::shape_section`]), the pieces joined into a curve
-    /// from its end nearer to where the chain starts.
+    /// from its end nearer to where the chain starts. With `normal`
+    /// (mitcad#6977) the chain taken to its nearest points instead
+    /// ([`Self::nearest`]).
     fn projected<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
-        curves: &SketchCurves,
+        curves: &CurveSide,
         onto: &CurveSide,
     ) -> Result<FeatureOutput<K::Shape>, String> {
-        let (frame, pieces) = curves.curves(ctx)?;
+        // The sketch's frame, none for a curve feature's curve.
+        let (frame, pieces) = match curves {
+            CurveSide::Sketch(curves) => {
+                let (frame, pieces) = curves.curves(ctx)?;
+                (Some(frame), pieces)
+            }
+            CurveSide::Feature(curve) => {
+                let pieces = curve.pieces(ctx)?;
+                check_continuous(&pieces, &ctx.feature_name(curve.feature))?;
+                (None, pieces)
+            }
+            CurveSide::Geometry { .. } => return Err(FEATURE_ONLY_PROJECTED.to_owned()),
+        };
         let near = join_tolerance(&pieces);
         let chain = chain_within(pieces, near).map_err(|e| format!("the curves: {e}"))?;
-        let normal = unit(frame.normal()).ok_or("the sketch has no normal")?;
-        let along = match &self.direction {
-            Some(reference) => projection_direction(ctx, reference)?,
-            None => normal,
+        if self.normal {
+            return self.nearest(ctx, &chain, onto);
+        }
+        let normal = match &frame {
+            Some(frame) => Some(unit(frame.normal()).ok_or("the sketch has no normal")?),
+            None => None,
+        };
+        let along = match (&self.direction, normal) {
+            (Some(reference), _) => projection_direction(ctx, reference)?,
+            (None, Some(normal)) => normal,
+            (None, None) => return Err(FEATURE_NEEDS_DIRECTION.to_owned()),
         };
         // A planar sketch's curves swept along its own plane make no
-        // surface; a 3D sketch's lie in space and take any direction.
-        let spatial = matches!(
-            ctx.env.feature(curves.sketch).map(|f| &f.def),
-            Some(FeatureDef::SpatialSketch(_))
-        );
-        if !spatial && dot(along, normal).abs() <= IN_PLANE {
+        // surface; a 3D sketch's and a curve feature's lie in space and take
+        // any direction.
+        let spatial = curves.sketch().is_none_or(|sketch| {
+            matches!(
+                ctx.env.feature(sketch).map(|f| &f.def),
+                Some(FeatureDef::SpatialSketch(_))
+            )
+        });
+        if !spatial && normal.is_some_and(|normal| dot(along, normal).abs() <= IN_PLANE) {
             return Err(
                 "the projection direction lies in the sketch's plane: the curves would \
                         sweep along themselves; pick a direction across the sketch's plane"
                     .to_owned(),
             );
         }
+        let frame = match frame {
+            Some(frame) => frame,
+            None => frame_across(first_point(&chain), along)?,
+        };
         let along = if self.flip { scale(along, -1.0) } else { along };
         let parts = onto.parts(ctx)?;
         let around: Vec<&K::Shape> = parts.iter().map(|(shape, _)| shape).collect();
@@ -625,6 +729,45 @@ impl IntersectionCurveDef {
         })?;
         Ok(named_curve(ctx.uid, joined))
     }
+
+    /// A Projected Curve normal to the faces (mitcad#6977): each point of
+    /// `chain` taken to the point of the faces and bodies of `onto` nearest
+    /// to it ([`Kernel::nearest_curves`]), one curve that runs as the chain
+    /// does.
+    fn nearest<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        chain: &[PathCurve],
+        onto: &CurveSide,
+    ) -> Result<FeatureOutput<K::Shape>, String> {
+        let parts = onto.parts(ctx)?;
+        let targets: Vec<SectionPart<'_, K::Shape>> = parts
+            .iter()
+            .map(|(shape, faces)| SectionPart { shape, faces })
+            .collect();
+        let pieces: Vec<PathCurve> = ctx
+            .kernel
+            .nearest_curves(chain, &targets)
+            .map_err(|e| format!("projected curve: {e}"))?
+            .into_iter()
+            .map(|curve| PathCurve {
+                name: String::new(),
+                curve,
+            })
+            .collect();
+        let start = first_point(chain);
+        let joined = join(pieces, start, self.keep).map_err(|unjoined| match unjoined {
+            Unjoined::Nothing => "normal to the faces, the curves come to no curve: pick curves \
+                                  that run along the faces"
+                .to_owned(),
+            Unjoined::Forks(_) => "normal to the faces, the curves give a curve that branches: \
+                                   it must be one curve without forks; pick fewer curves or \
+                                   faces"
+                .to_owned(),
+            Unjoined::Other(text) => text,
+        })?;
+        Ok(named_curve(ctx.uid, joined))
+    }
 }
 
 /// The unit direction of a Projected Curve (mitcad#4962) as Emboss takes
@@ -664,12 +807,14 @@ fn named_curve<S>(uid: FeatureUid, curve: Vec<PathCurve>) -> FeatureOutput<S> {
 
 impl<K: Kernel> Evaluate<K> for IntersectionCurveDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        // A Projected Curve (mitcad#4962).
+        if let Some((curves, onto)) = self.projection() {
+            return self.projected(ctx, curves, onto);
+        }
         let (first_curves, second_curves) = match (&self.first, &self.second) {
             (CurveSide::Sketch(first), CurveSide::Sketch(second)) => (first, second),
-            // A Projected Curve (mitcad#4962).
-            (CurveSide::Sketch(curves), onto @ CurveSide::Geometry { .. })
-            | (onto @ CurveSide::Geometry { .. }, CurveSide::Sketch(curves)) => {
-                return self.projected(ctx, curves, onto);
+            (CurveSide::Feature(_), _) | (_, CurveSide::Feature(_)) => {
+                return Err(FEATURE_ONLY_PROJECTED.to_owned());
             }
             _ => return self.of_geometry(ctx),
         };

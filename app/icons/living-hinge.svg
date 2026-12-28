@@ -1,0 +1,12 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. Living Hinge: a plate with rows of staggered slits. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M2.5 4 H21.5 V20 H2.5 Z" fill="#9cc0ec"/>
+  <g stroke="#e07b1a" stroke-width="1.4">
+    <path d="M6 6.5 V10.5 M6 13.5 V17.5"/>
+    <path d="M9 4 V7 M9 10 V14 M9 17 V20"/>
+    <path d="M12 6.5 V10.5 M12 13.5 V17.5"/>
+    <path d="M15 4 V7 M15 10 V14 M15 17 V20"/>
+    <path d="M18 6.5 V10.5 M18 13.5 V17.5"/>
+  </g>
+</svg>

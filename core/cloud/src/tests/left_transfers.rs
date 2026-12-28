@@ -4,7 +4,8 @@
 //! answer, MitCad ends before the answer comes, an update stops half-way,
 //! the design is saved again while a choice about its held save is carried
 //! out (mitcad#6838), its file is written while an update or a choice is
-//! about to replace it (mitcad#6889) or just after one did (mitcad#6895).
+//! about to replace it (mitcad#6889) or just after one did (mitcad#6895),
+//! also where the file was missing before (mitcad#7035).
 //! The working copy is whole after each.
 
 use std::path::Path;
@@ -452,6 +453,69 @@ fn a_save_over_a_file_a_choice_or_a_removal_just_took_asks() {
     assert_eq!(answer["pulled"]["removed"], json!([DESIGN]), "{answer}");
     std::fs::write(root.join(DESIGN), written).expect("the window's write");
     asks_when_saved_over(&root, &opened, "gone");
+}
+
+/// Removes the design's file outside MitCad; what it held, which the window
+/// opened or last saved.
+fn remove_file(root: &Path) -> Vec<u8> {
+    let design = std::fs::read(root.join(DESIGN)).expect("design");
+    std::fs::remove_file(root.join(DESIGN)).expect("removed");
+    design
+}
+
+/// The window found no file; an update puts Ben's version there before its
+/// write. The window tells the content it knew: its upload asks.
+fn asks_after_an_update_over_no_file(fake: &FakeService, root: &Path) {
+    let design = remove_file(root);
+    put_theirs(fake, DESIGN);
+    let answer = ok(pull(root));
+    assert_eq!(answer["pulled"]["updated"], json!([DESIGN]), "{answer}");
+    let stored = versions_of(fake, DESIGN);
+    std::fs::write(root.join(DESIGN), &design).expect("the window's design");
+    asks_when_saved_over(root, &sha256_hex(&design), "conflict");
+    assert_eq!(versions_of(fake, DESIGN), stored);
+}
+
+#[test]
+fn a_save_over_a_missing_file_asks_when_an_update_brought_a_newer_version() {
+    let fake = FakeService::start(seeded());
+    sign_in(&fake);
+    let root = open_gearbox(&fake, "missing-opened");
+    asks_after_an_update_over_no_file(&fake, &root);
+}
+
+#[test]
+fn a_save_over_a_missing_file_goes_on_the_version_last_saved() {
+    let fake = FakeService::start(seeded());
+    sign_in(&fake);
+    let root = open_gearbox(&fake, "missing-saved");
+    let opened = content_of(&root);
+    edit(&root, DESIGN, "one");
+    ok(save_over(&root, &opened));
+    let sent = upload(&root);
+    assert_eq!(sent["uploaded"]["sent"], json!([DESIGN]), "{sent}");
+    asks_after_an_update_over_no_file(&fake, &root);
+}
+
+#[test]
+fn a_save_over_a_missing_file_goes_when_no_newer_version_came() {
+    let fake = FakeService::start(seeded());
+    sign_in(&fake);
+    let root = open_gearbox(&fake, "missing-alone");
+    let design = remove_file(&root);
+    let stored = versions_of(&fake, DESIGN);
+    // The update finds nothing newer.
+    let answer = ok(pull(&root));
+    assert_eq!(answer["pulled"]["updated"], json!([]), "{answer}");
+    std::fs::write(root.join(DESIGN), &design).expect("the window's design");
+    write_later(&root.join(DESIGN));
+    let saved = ok(save_over(&root, &sha256_hex(&design)));
+    assert_eq!(saved["queued"], json!([DESIGN]), "{saved}");
+    let sent = upload(&root);
+    assert_eq!(sent["uploaded"]["sent"], json!([DESIGN]), "{sent}");
+    assert_eq!(sent["status"]["waiting_files"], 0, "{sent}");
+    assert_eq!(sent["status"]["needs_choice"], 0, "{sent}");
+    assert_eq!(versions_of(&fake, DESIGN), stored + 1);
 }
 
 #[test]

@@ -15,7 +15,9 @@
 # Edges Only within 40 of the plate's colour beside them; in Shaded with
 # Hidden Edges and Wireframe with Hidden Edges, which draw those edges
 # dashed in the lighter Hidden Edge colour, within 120 (a dark edge in
-# sight is off by about 300). The plate's own front edges are still drawn
+# sight is off by about 300), and in step 7's Wireframe with Hidden Edges,
+# where a probe can fall on a whole dash (161 from the paper), by the
+# pixel's hue. The plate's own front edges are still drawn
 # solid in the Edge colour (its own faces' offset, orthographic and
 # perspective): at this zoom its top and bottom front edges are 0.4 of a
 # pixel apart, one dark band about one and a half pixels tall, probed
@@ -318,7 +320,11 @@ expect-colors-near '${edgeHiddenPaper}' '${edgeHiddenPaperRight}' 120
 # #7c97e1, 50 from it and 140 from the face's colour, which only just
 # misses "nearer Select"; a hidden highlight leaves the face's colour);
 # then in the isometric view the pixels on the stiffener's top face under
-# the plate are the plate's face, in the four styles as above.
+# the plate are the plate's face, in the four styles as above. Fit comes
+# while the view still turns from Front, with the face selected: the turn
+# ends in the isometric view before the fit (mitcad#7103; it stopped part
+# of the way, at another angle in each run, and the probes below fell now
+# and then on a whole dash).
 focus-main
 mark
 key Escape
@@ -349,11 +355,14 @@ wait-idle
 view-scale 10
 wait-idle
 expect-view-point-pixel 1000,700,-50 nearer '#5a96f0' '${faceFront}'
+mark
 command view.iso
 wait-idle
 command view.fit
+wait-log '^Fit: the selection$' 10
 wait-idle
 view-scale 10
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up -0[.]408 0[.]408 0[.]816 ' 20
 wait-idle
 capture-view-point-pixel facePlate 1000,400,5
 capture-view-point-pixel faceLeft 600,705,0
@@ -408,13 +417,13 @@ mark
 command view.style.wireframe_hidden
 wait-log '^Visual style Wireframe with Hidden Edges$' 10
 wait-idle
-capture-view-point-pixel faceHiddenPaper 1000,400,5
-capture-view-point-pixel faceHiddenPaperLeft 600,705,0
-capture-view-point-pixel faceHiddenPaperMiddle 1000,705,0
-capture-view-point-pixel faceHiddenPaperRight 1400,705,0
-expect-colors-near '${faceHiddenPaper}' '${faceHiddenPaperLeft}' 120
-expect-colors-near '${faceHiddenPaper}' '${faceHiddenPaperMiddle}' 120
-expect-colors-near '${faceHiddenPaper}' '${faceHiddenPaperRight}' 120
+# On the line from a whole dash as drawn, #b1b6c0, to the selected fill's
+# blend over the paper (#99aeee) the dash is at 0 and the paper
+# #eaedf1 at 0.16, every blend of the two between them; a dark edge in
+# sight is at -0.47, the selection's blend at 1 and its own colour at 2.5.
+expect-view-point-pixel 600,705,0 share '#b1b6c0' '#99aeee' -0.1 0.3
+expect-view-point-pixel 1000,705,0 share '#b1b6c0' '#99aeee' -0.1 0.3
+expect-view-point-pixel 1400,705,0 share '#b1b6c0' '#99aeee' -0.1 0.3
 
 # 8. The timeline's hover (mitcad#5399, mitcad#5486): Extrude2's faces
 # drawn in the hover's look take part on the stiffener as a selected face

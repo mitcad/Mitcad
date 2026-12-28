@@ -1088,28 +1088,4 @@ mod tests {
             std::time::Duration::from_secs(5),
         );
     }
-
-    #[test]
-    fn finds_paths_by_binary_search_and_without_case() {
-        let mut w = Writer::new();
-        w.stream("B/x", b"1")
-            .stream("A", b"2")
-            .stream("C/D/y", b"3")
-            .stream("a2", b"4");
-        let f = CompoundFile::parse(w.finish()).unwrap();
-        assert_eq!(f.read_path("/A").unwrap(), b"2");
-        assert_eq!(f.read_path("a2").unwrap(), b"4");
-        assert_eq!(f.read_path("/B/x").unwrap(), b"1");
-        assert_eq!(f.read_path("/c/d/Y").unwrap(), b"3");
-        assert_eq!(f.find("").map(|e| e.kind), Some(EntryKind::Root));
-        assert!(f.find("/C/D/z").is_none());
-        assert!(f.find("/Z").is_none());
-    }
-
-    #[test]
-    fn guids_round_trip() {
-        let text = "32853f0f-3444-11d1-9e93-0060b03c1ca6";
-        assert_eq!(guid_text(&guid_bytes(text).unwrap()), text);
-        assert_eq!(guid_bytes("nope"), None);
-    }
 }

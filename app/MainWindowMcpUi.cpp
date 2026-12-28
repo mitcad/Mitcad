@@ -70,6 +70,7 @@
 #include "mcp/AgentFolders.hpp"
 #include "mcp/EndpointLimits.hpp"
 #include "mcp/LiveErrors.hpp"
+#include "mcp/LogNames.hpp"
 #include "mcp/LogRing.hpp"
 #include "mcp/ModalGuard.hpp"
 #include "mcp/ScreenshotBudget.hpp"
@@ -207,12 +208,12 @@ QString modeName(DocumentSession::Mode mode) {
 [[noreturn]] void refuse(const QString& reason) {
   // A refusal can repeat a client's text: its log line keeps the start
   // (mitcad#935).
-  qInfo().noquote() << QStringLiteral("MCP refused: %1").arg(mcp::echoed(reason, mcp::kRefusalLogChars));
+  qInfo().noquote() << QStringLiteral("MCP refused: %1").arg(logname::text(mcp::echoed(reason, mcp::kRefusalLogChars)));
   throw std::runtime_error(reason.toStdString());
 }
 
 [[noreturn]] void refuseWith(const QString& reason, const QJsonObject& fields) {
-  qInfo().noquote() << QStringLiteral("MCP refused: %1").arg(mcp::echoed(reason, mcp::kRefusalLogChars));
+  qInfo().noquote() << QStringLiteral("MCP refused: %1").arg(logname::text(mcp::echoed(reason, mcp::kRefusalLogChars)));
   throw mcp::Refusal(reason, fields);
 }
 
@@ -693,7 +694,7 @@ QJsonObject MainWindow::mcpCloseMessage() {
   const bool closing = full != nullptr;
   if (closing) {
     qInfo().noquote() << QStringLiteral("Message band closed by an agent: %1 %2")
-                             .arg(noticeLevelName(full->level), full->text);
+                             .arg(noticeLevelName(full->level), logname::text(full->text));
     m_messages->close(); // as the band's close button: the stub, or nothing
   }
   return {{QStringLiteral("closed"), closing}, {QStringLiteral("message_band"), mcpMessageBand()}};
@@ -1479,7 +1480,7 @@ QJsonObject MainWindow::mcpUiCommand(const QJsonObject& arguments) {
   // also while the model computes.
   const auto listing = [this](const QString& search, const QString& note) {
     QJsonObject listed = mcp::commandListing(*m_registry, search, [this](const CommandDef& def) {
-      return isAvailable(def) && (!keepsNoChange() || readOnlyCommand(def));
+      return isAvailable(def) && (!keepsNoChange() || changesNothing(def));
     });
     listed.insert(QStringLiteral("document"), m_mcpDocumentId);
     listed.insert(QStringLiteral("mode"), modeName(m_mode));
@@ -1664,7 +1665,7 @@ QJsonObject MainWindow::mcpUiCommand(const QJsonObject& arguments) {
                  .arg(def->name, viewable ? QStringLiteral("ui_dialog with open shows it for viewing.")
                                           : QStringLiteral("run it in the application.")));
     }
-    if (keepsNoChange() && !readOnlyCommand(*def)) {
+    if (keepsNoChange() && !changesNothing(*def)) {
       refuse(keepsNoChangeReason());
     }
     if (!isAvailable(*def)) {

@@ -28,8 +28,9 @@ refused and the stored body came in alone.
 
 The third part (mitcad#6212), a sheet metal plate 1.5 mm thick with a
 sketched bend of 90 degrees, is imported and checked the same way: its base
-flange and its bend translated, the replayed body the stored one, the bend's
-angle edited to 60 degrees and the edit undone, and saved and reopened.
+flange and its bend translated, the replayed body the stored one, the
+K-factor of its sheet metal rules the file's, the bend's angle edited to 60
+degrees and the edit undone, and saved and reopened.
 
 Skipped when the variable is not set or the folder holds no such archive.
 
@@ -46,7 +47,7 @@ import sys
 import zipfile
 
 from parameter_changes import run_changes
-from reported_designs import check, load, run
+from reported_designs import check, load, run, value
 
 FOLDER = "github-1840"
 ARCHIVE = "2ca894ca"  # the reporter's archive
@@ -192,6 +193,13 @@ def part_case(cli, work, part, label, edits, counts, stored=None):
         check(shell.get("type") == "shell" and len(shell.get("faces", [])) == 1
               and shell["faces"][0].startswith("F2:start("),
               f"{label}: {SHELL} is no shell open at the back: {json.dumps(shell, ensure_ascii=False)}")
+    if "sketched bend" in counts:
+        # The sheet metal node's K-factor, which no body shows (0.5 is taken
+        # where it is not read).
+        rules = next((f for f in design.get("features", []) if f.get("type") == "sheet_rules"), {})
+        k = (rules.get("allowance") or {}).get("k")
+        check(k is not None and abs(value(design, k) - 0.78) < 1e-9,
+              f"{label}: the sheet's K-factor is {k}, not 0.78")
     # The parameter of each edit, from one query of the design as imported.
     _, answer = run(cli, work, f"{label}-parameters", imported, [], query={"query": "parameters"})
     parameters = answer.get("parameters", answer) if isinstance(answer, dict) else answer

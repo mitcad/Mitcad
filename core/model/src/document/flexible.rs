@@ -226,6 +226,20 @@ impl<K: Kernel> Document<K> {
         if pairs.is_empty() {
             return Ok((1.0, None));
         }
+        self.beside_the_cache(|doc| {
+            doc.sweep_flexible_pairs(&base, &pairs, (occurrence, joint), from, to)
+        })
+    }
+
+    /// [`Document::sweep_flexible`] of `pairs` in `base`, the design.
+    fn sweep_flexible_pairs(
+        &mut self,
+        base: &DocState,
+        pairs: &ContactPairs<K::Shape>,
+        (occurrence, joint): (OccurrenceUid, FeatureUid),
+        from: &BTreeMap<Motion, f64>,
+        to: &BTreeMap<Motion, f64>,
+    ) -> Result<(f64, Option<ContactHit>), ModelError> {
         // The design with the occurrence's own position of the motions
         // at `t` along the way.
         let at = |t: f64| -> DocState {
@@ -249,7 +263,7 @@ impl<K: Kernel> Document<K> {
             state
         };
         let failed = |e: crate::kernel::KernelError| invalid(format!("contact check: {e}"));
-        let at_start = self.compute(&at(0.0))?;
+        let at_start = self.compute_after(&at(0.0))?;
         let skip: BTreeSet<usize> = pairs
             .overlapping(
                 &self.kernel,
@@ -268,7 +282,7 @@ impl<K: Kernel> Document<K> {
         let stop = sweep(
             samples,
             |t| -> Result<((), Option<ContactHit>), ModelError> {
-                let result = self.compute(&at(t))?;
+                let result = self.compute_after(&at(t))?;
                 let deepest = pairs
                     .overlapping(
                         &self.kernel,

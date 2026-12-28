@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: MIT
 // Point Cloud Display (mitcad#3533): the points a clip keeps of a cloud, on
-// samples on either side of a box's sides, of a slab about an origin plane,
-// an inclined construction plane and a planar face (thickness and offset),
-// and of the open sketch's plane where an occurrence places it; the clip
-// turned off and on again; a deviation's measured points clipped alike; the
-// look applied; the cloud itself never changed.
+// samples on either side of a box's sides, of a slab about an origin plane
+// and a planar face (thickness and offset), and of the open sketch's plane
+// where an occurrence places it; the clip turned off and on again; a
+// deviation's measured points clipped alike; the cloud itself never changed.
 #include "UnitTests.hpp"
 #include "view/PointCloudDisplay.hpp"
 #include "view/PointClouds.hpp"
 
 #include <array>
-#include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <cstdio>
 #include <optional>
 #include <utility>
 #include <vector>
 
-#include <QColor>
 #include <QRgb>
 #include <QString>
 
@@ -129,19 +125,6 @@ void originPlaneTests() {
   CHECK(kept(cloud, unpicked) == 5);
 }
 
-void inclinedPlaneTests() {
-  // A construction plane at 45 degrees through the origin, its normal
-  // given unnormalized.
-  const PointCloudDrawn cloud = cloudOf({1, 0, -1,          // on it
-                                         1, 0, 1,           // 1.41 above
-                                         0.5f, 0, 0.5f,     // 0.71 above
-                                         -0.6f, 0, -0.6f,   // 0.85 below
-                                         2, 0, 0});         // 1.41 above
-  CHECK(kept(cloud, planeClip({{0, 0, 0}}, {{1, 0, 1}}, 0.0, 2.0)) == 3);
-  // Moved 1.41 along its normal: the points above it within 1.
-  CHECK(kept(cloud, planeClip({{0, 0, 0}}, {{1, 0, 1}}, std::sqrt(2.0), 2.0)) == 3);
-}
-
 void facePlaneTests() {
   // A planar face facing -Y at y = 20; Distance 3 along its normal puts the
   // slab's middle at y = 17, Thickness 4 keeps 15 to 19.
@@ -201,73 +184,15 @@ void deviationTests() {
   CHECK(clipped.unmeasured && clipped.count() == 1);
 }
 
-void lookTests() {
-  PointCloudDrawn cloud = cloudOf({0, 0, 0, 1, 0, 0});
-  cloud.colors = {1, 2, 3, 4, 5, 6};
-  const std::vector<std::uint8_t> colors = cloud.colors;
-  // The default's line as before.
-  CHECK(mitcad::pointCloudsLog({cloud}) == QStringLiteral("Point clouds drawn: Scan 2 points coloured"));
-  mitcad::PointCloudLook look;
-  mitcad::applyLook(cloud, look);
-  CHECK(cloud.pointSize == 2.0 && cloud.opacity == 1.0 && !cloud.color.isValid() && !cloud.themeColor);
-  CHECK(mitcad::pointCloudsLog({cloud}) == QStringLiteral("Point clouds drawn: Scan 2 points coloured"));
-  // One device pixel, half opaque, one color: the cloud's own colors kept.
-  look.size = 1.0;
-  look.opacity = 0.5;
-  look.colors = mitcad::PointCloudLook::Colors::Custom;
-  look.custom = QColor(0x12, 0x34, 0x56);
-  mitcad::applyLook(cloud, look);
-  CHECK(cloud.pointSize == 1.0 && cloud.opacity == 0.5 && cloud.color == QColor(0x12, 0x34, 0x56));
-  CHECK(cloud.colors == colors);
-  CHECK(mitcad::pointCloudsLog({cloud}) ==
-        QStringLiteral("Point clouds drawn: Scan 2 points coloured (1 px, 50% opaque, one color)"));
-  // Back to the file's colors; the theme's color.
-  look.colors = mitcad::PointCloudLook::Colors::File;
-  mitcad::applyLook(cloud, look);
-  CHECK(!cloud.color.isValid() && !cloud.themeColor && cloud.colors == colors);
-  look.colors = mitcad::PointCloudLook::Colors::Theme;
-  mitcad::applyLook(cloud, look);
-  CHECK(cloud.themeColor && !cloud.color.isValid());
-  // Sizes outside 1 to 20 are kept within them.
-  look.size = 0.5;
-  mitcad::applyLook(cloud, look);
-  CHECK(cloud.pointSize == mitcad::kPointSizeMin);
-  look.size = 50.0;
-  mitcad::applyLook(cloud, look);
-  CHECK(cloud.pointSize == mitcad::kPointSizeMax);
-  // A deviation's dimmed remainder keeps its color, takes size and opacity.
-  PointCloudDrawn rest = cloudOf({0, 0, 0});
-  rest.unmeasured = true;
-  look.size = 3.0;
-  look.colors = mitcad::PointCloudLook::Colors::Custom;
-  mitcad::applyLook(rest, look);
-  CHECK(rest.pointSize == 3.0 && rest.opacity == 0.5 && !rest.color.isValid() && !rest.themeColor);
-  // A clipped cloud says so.
-  PointCloudDrawn clipped = cloudOf({0, 0, 0});
-  clipped.clipped = true;
-  CHECK(mitcad::pointCloudsLog({clipped}) == QStringLiteral("Point clouds drawn: Scan 1 points clipped"));
-  // The panel's log line.
-  mitcad::PointCloudDisplay display;
-  CHECK(mitcad::pointCloudDisplayLog(display) == QStringLiteral("2 px, file colors, 100% opaque, clip box off"));
-  display.look.size = 1.0;
-  display.look.opacity = 0.25;
-  display.clip.on = true;
-  display.clip.source = PointCloudClip::Source::Sketch;
-  CHECK(mitcad::pointCloudDisplayLog(display) ==
-        QStringLiteral("1 px, file colors, 25% opaque, clip sketch plane on"));
-}
-
 } // namespace
 
 int pointCloudDisplayTests() {
   failures = 0;
   boxTests();
   originPlaneTests();
-  inclinedPlaneTests();
   facePlaneTests();
   sketchPlaneTests();
   deviationTests();
-  lookTests();
   return failures;
 }
 

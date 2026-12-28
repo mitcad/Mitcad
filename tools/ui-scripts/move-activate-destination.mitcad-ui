@@ -48,13 +48,10 @@ expect-no-log '^Activated '
 expect-no-log '^Browser active component: '
 expect-model-text '{"query":"components"}' active '^C0$'
 expect-undo-depth ${start} 1
-sleep 500
-expect-ever '^Datum xz at '
 mark
 command construct.offset_plane
 wait-log '^Command Offset Plane started' 30
 wait-idle
-sleep 500
 expect-ever '^Datum xz at '
 click-logged '^Datum xz at '
 wait-log '^Offset Plane Plane: 1 plane [[]plane xz[]]$' 30
@@ -96,12 +93,10 @@ wait-log '^Origin drawn: Child.s at O1, the root.s pale' 30
 wait-idle
 expect-model-text '{"query":"components"}' active '^C1$'
 expect-undo-depth ${start} 2
-sleep 500
 mark
 command construct.offset_plane
 wait-log '^Command Offset Plane started' 30
 wait-idle
-sleep 500
 expect-ever '^Datum xz in O1 at '
 click-logged '^Datum xz in O1 at '
 wait-log '^Offset Plane Plane: 1 plane [[]plane xz in O1[]]$' 30
@@ -156,12 +151,10 @@ wait-idle
 expect-no-log '^Activated Child after the move$'
 expect-model-text '{"query":"components"}' active '^C([2-9]|[1-9][0-9]+)$'
 expect-undo-depth ${start} 2
-sleep 500
 mark
 command construct.offset_plane
 wait-log '^Command Offset Plane started' 30
 wait-idle
-sleep 500
 expect-ever '^Datum xz at '
 click-logged '^Datum xz at '
 wait-log '^Offset Plane Plane: 1 plane [[]plane xz[]]$' 30

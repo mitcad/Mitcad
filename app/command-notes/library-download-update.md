@@ -15,6 +15,8 @@ button says what a press does, and Update downloads them.
     version chosen in Version is not. Its tooltip names the library, the
     version and, once `library_info` has told it, the size.
   - **Insert** otherwise.
+  - Either is off, with the reason as its tooltip, for a version that needs a
+    newer MitCad ([Libraries for a newer MitCad](library-needs-mitcad.md)).
 - It follows the selection and Version at once. A double-click or Return on
   a tile does what the button says.
 - **No question before the download**: the button, the tooltip and the
@@ -71,7 +73,7 @@ fetches git sources only and gets no Community library.
 
 ## Logs
 
-`Library browser button: Download|Insert[ (off)]`; `Library browser update:
+`Library browser button: Download|Insert[ (off)[: <reason>]]`; `Library browser update:
 Community libraries to check: <n>`, `… <id> has a newer version <version> in
 the Community library`, `… a newer version needs a sign-in`, `… getting|got
 <id> <version> from the Community library`, `… getting <id> <version> failed:

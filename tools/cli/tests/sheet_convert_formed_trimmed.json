@@ -12,7 +12,7 @@
   {"cmd":"sketch.add_line","sketch":"F4","start":[5,10],"end":[55,10]},
   {"cmd":"add_feature","def":{"type":"sheet_fold","body":"F3.b0","panel":{"feature":"F3","slot":0},"line":{"sketch":"F4","curve":"c1"},"stationary_side":"left","angle":1.5707963267948966,"position":"bend_line"}},
   {"expect":{"feature":"F5","status":"ok","bodies":1,"body":"F3.b0","volume":2062.8318530717956,"tolerance":1e-9}},
-  {"comment":"Converted again from the narrow side's front with no Bend Edges: the bend is formed in the body, its strip runs along each tangent line as far as the flat face there does. Before mitcad#3830 it was refused, the flat faces not both running the bend's whole length. The sheet is the body (its volume and centre of mass checked), one bend of the body's radius 3, and the Flat Pattern the trapezoid again."},
+  {"comment":"Converted again from the narrow side's front with no Bend Edges: the bend is formed in the body, its strip runs along each tangent line as far as the flat face there does. Before mitcad#3830 it was refused, the flat faces not both running the bend's whole length. The sheet is the body (its volume checked), one bend of the body's radius 3, and the Flat Pattern the trapezoid again."},
   {"cmd":"add_feature","def":{"type":"sheet_convert","rules":"F1","body":"F3.b0","face":"F3:sheet_front(0)"}},
   {"expect":{"feature":"F6","status":"ok","bodies":1,"body":"F3.b0","volume":2062.8318530717956,"tolerance":1e-6}},
   {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid","bends":[{"id":{"feature":"F6","slot":0},"radius":3}]}}},

@@ -3,10 +3,15 @@
 # mitcad#1335 section 15), the ctest core.fea_gpu:
 #
 #   cmake -DLIST=<file> -DRUNNER=<core/cargo-tests.cmake> [-DRECORD=<file>]
-#         [-DROOT=<folder>] -P gpu-check.cmake
+#         [-DPACKAGE=<crate>,<crate>] [-DROOT=<folder>] -P gpu-check.cmake
 #
 # (ROOT stands before the system's paths looked at below; only the rules'
 # own test, core.fea_gpu_rules in gpu-check-test.cmake, gives it.)
+#
+# PACKAGE names the crates whose tests run here. The check script reads it in
+# the ctest's command to know which crates' changes run the test again
+# (tools/ctest-fingerprints.py, mitcad#7063), so a crate compared here that a
+# given PACKAGE leaves out fails the check.
 #
 # core.fea's gpu_backend tests and core.tetmesh's comparison on the phase 1
 # cases run with MITCAD_FEA_REQUIRE_GPU set, so a machine that has an
@@ -40,9 +45,9 @@
 # for the ticket.
 #
 # core.flow_gpu asks the same of a machine for the airflow solver's
-# comparison (mitcad#6076), with -DTEST_NAME=<ctest>,
-# -DPACKAGE=<crate> and -DFILTER=<tests>: it steps in single precision, so it has a
-# limit of its own in its test, and neither the record nor criterion 4.
+# comparison (mitcad#6076), with -DTEST_NAME=<ctest>, one crate as PACKAGE
+# and -DFILTER=<tests>: it steps in single precision, so it has a limit of
+# its own in its test, and neither the record nor criterion 4.
 #
 # The variable is set by hand, or found here (mitcad#5694): on Linux, the
 # Vulkan loader (libvulkan.so.1) with a Vulkan driver that has something
@@ -231,7 +236,7 @@ elseif(requirement STREQUAL "")
 endif()
 set(ENV{MITCAD_FEA_REQUIRE_GPU} "${requirement}")
 
-if(DEFINED PACKAGE)
+if(DEFINED FILTER)
   execute_process(
     COMMAND "${CMAKE_COMMAND}" "-DLIST=${LIST}" "-DTEST_NAME=${TEST_NAME}" -P "${RUNNER}"
             -- run ${PACKAGE} ${FILTER} --nocapture --test-threads=1
@@ -276,7 +281,12 @@ function(count_rows out)
   list(LENGTH rows count)
   set(${out} ${count} PARENT_SCOPE)
 endfunction()
+string(REPLACE "," ";" named "${PACKAGE}")
 function(compare package filter)
+  if(DEFINED PACKAGE AND NOT package IN_LIST named)
+    set(failed "${failed}${package} is compared but not named in PACKAGE; " PARENT_SCOPE)
+    return()
+  endif()
   count_rows(before)
   execute_process(
     COMMAND "${CMAKE_COMMAND}" "-DLIST=${LIST}" "-DTEST_NAME=core.fea_gpu" -P "${RUNNER}"

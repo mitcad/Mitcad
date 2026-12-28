@@ -232,11 +232,11 @@ void inchDesignTests() {
   }
   if (inch.size() == 4 && inch[1].rows.size() == 1 && inch[1].columns.size() == 8) {
     const ListTable& stock = inch[1];
-    CHECK(stock.columns[1] == s("Stock Length (in)"));
+    CHECK(stock.columns[1] == s("Maximum Stock Length (in)"));
     CHECK(stock.columns[2] == s("Pieces (in, in cutting order; | between stock pieces)"));
     CHECK(stock.columns[4] == s("Offcut (in)"));
     CHECK(stock.columns[5] == s("Too Long for the Stock (in)"));
-    CHECK(stock.columns[7] == s("Stock Lengths (in)"));
+    CHECK(stock.columns[7] == s("Stock Lengths Used (in)"));
     const QStringList& row = stock.rows[0];
     CHECK(row[1] == s("96"));
     CHECK(row[2] == s("96 | 96 | 96 | 96"));
@@ -322,7 +322,8 @@ void inchDesignTests() {
       CHECK(mm[0].rows[0][14] == s("38.1x88.9"));
       CHECK(mm[0].rows[0][15] == s("9.754"));
       CHECK(mm[0].rows[0][16] == s("0.0330"));
-      CHECK(mm[1].columns[1] == s("Stock Length (mm)"));
+      CHECK(mm[1].columns[1] == s("Maximum Stock Length (mm)"));
+      CHECK(mm[1].columns[7] == s("Stock Lengths Used (mm)"));
       CHECK(mm[1].columns[2] == s("Pieces (mm, in cutting order; | between stock pieces)"));
       CHECK(mm[1].rows[0][1] == s("2438.4"));
       CHECK(mm[1].rows[0][4] == s("0.0"));
@@ -336,6 +337,85 @@ void inchDesignTests() {
       CHECK(mm[3].rows[0][9] == s("609.6 x 761.5"));
       CHECK(mm[3].rows[0][10] == s("0.465"));
       CHECK(mm[3].rows[0][11] == s("0.0059"));
+    } else {
+      CHECK(false);
+    }
+  }
+}
+
+// The reported cut list (mitcad#7302): a 48 x 98 member 1200 long at a
+// kerf of 6 mm from the standard lengths (2700 to 5400) and from 5400 alone,
+// beside a profile cut from 6000: the answer as build_cut_list gives it.
+QJsonObject offcutAnswer(bool timber) {
+  const auto entry = [](const char* name, double longest, double piece, double offcut) {
+    return QJsonObject{{s("designation"), s(name)},  {s("stock_length"), longest}, {s("pieces"), QJsonArray{piece}},
+                       {s("bars"), QJsonArray{1}},   {s("needed"), 1},             {s("offcut"), offcut},
+                       {s("too_long"), QJsonArray()}};
+  };
+  QJsonObject standard = entry("Timber 48x98", 5400.0, 1200.0, 1494.0);
+  standard.insert(s("stock_lengths"), QJsonArray{2700.0});
+  QJsonObject longest = entry("Timber 48x98 long", 5400.0, 1200.0, 4194.0);
+  longest.insert(s("stock_lengths"), QJsonArray{5400.0});
+  const QJsonObject profile = entry("Profile 30", 6000.0, 1000.0, 4994.0);
+  QJsonObject answer{{s("rows"), QJsonArray()}, {s("other"), QJsonArray()}};
+  if (timber) {
+    answer.insert(s("timber"), true);
+    answer.insert(s("stock"), QJsonArray{standard, longest, profile});
+  } else {
+    answer.insert(s("stock"), QJsonArray{profile});
+  }
+  return answer;
+}
+
+// The longest stock length and the lengths used told apart in a list with
+// timber (mitcad#7302), a profile's row among them, in the table, the CSV
+// and the text; a list of profiles alone as before.
+void stockLengthTests() {
+  using mitcad::LengthDisplay;
+  using mitcad::LengthFormat;
+  using mitcad::build::cutListTables;
+  const QVector<ListTable> mm = cutListTables(offcutAnswer(true), LengthFormat());
+  if (mm.size() >= 2 && mm[1].rows.size() == 3) {
+    const ListTable& stock = mm[1];
+    CHECK(stock.columns == (QStringList{s("Component"), s("Maximum Stock Length (mm)"),
+                                        s("Pieces (mm, in cutting order; | between stock pieces)"), s("Stock Pieces"),
+                                        s("Offcut (mm)"), s("Too Long for the Stock (mm)"), s("Size"),
+                                        s("Stock Lengths Used (mm)")}));
+    CHECK(stock.rows[0] == (QStringList{s("Timber 48x98"), s("5400.0"), s("1200.0"), s("1"), s("1494.0"), QString(),
+                                        QString(), s("2700.0")}));
+    CHECK(stock.rows[1] == (QStringList{s("Timber 48x98 long"), s("5400.0"), s("1200.0"), s("1"), s("4194.0"),
+                                        QString(), QString(), s("5400.0")}));
+    // The profile among them: its one stock length, no lengths used.
+    CHECK(stock.rows[2] == (QStringList{s("Profile 30"), s("6000.0"), s("1000.0"), s("1"), s("4994.0"), QString(),
+                                        QString(), QString()}));
+    CHECK(mitcad::build::csvOf({stock}) ==
+          s("Component,Maximum Stock Length (mm),\"Pieces (mm, in cutting order; | between stock pieces)\",Stock "
+            "Pieces,Offcut (mm),Too Long for the Stock (mm),Size,Stock Lengths Used (mm)\r\n"
+            "Timber 48x98,5400.0,1200.0,1,1494.0,,,2700.0\r\n"
+            "Timber 48x98 long,5400.0,1200.0,1,4194.0,,,5400.0\r\n"
+            "Profile 30,6000.0,1000.0,1,4994.0,,,\r\n"));
+    const QString text = mitcad::build::textTableOf({stock});
+    CHECK(text.startsWith(s("Component          Maximum Stock Length (mm)  Pieces (mm, ")));
+    CHECK(text.contains(s("  Stock Lengths Used (mm)\r\n")));
+    CHECK(text.contains(s("1494.0")) && text.contains(s("4194.0")));
+  } else {
+    CHECK(false);
+  }
+  // Every other unit names both columns the same way.
+  const QVector<ListTable> feet = cutListTables(offcutAnswer(true), LengthFormat{s("in"), LengthDisplay::FeetInches});
+  if (feet.size() >= 2 && feet[1].columns.size() == 8) {
+    CHECK(feet[1].columns[1] == s("Maximum Stock Length (ft, in)"));
+    CHECK(feet[1].columns[7] == s("Stock Lengths Used (ft, in)"));
+  } else {
+    CHECK(false);
+  }
+  // Profiles alone: the headings as before.
+  for (const char* unit : {"mm", "in"}) {
+    const QVector<ListTable> profiles =
+        cutListTables(offcutAnswer(false), LengthFormat{s(unit), LengthDisplay::Decimal});
+    if (profiles.size() >= 2 && profiles[1].columns.size() == 6) {
+      CHECK(profiles[1].columns[1] == s("Stock Length (%1)").arg(s(unit)));
+      CHECK(!profiles[1].columns.join(QLatin1Char(' ')).contains(s("Used")));
     } else {
       CHECK(false);
     }
@@ -366,6 +446,7 @@ int listTablesTests() {
   csvTests();
   textTests();
   inchDesignTests();
+  stockLengthTests();
   kerfTests();
   return failures;
 }

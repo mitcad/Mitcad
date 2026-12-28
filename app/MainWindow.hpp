@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <array>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -36,8 +37,8 @@
 #include <gp.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
-#include <gp_XYZ.hxx>
 
+#include "DragPreviewTurn.hpp"
 #include "OcctViewer.hpp"
 #include "browser/BrowserPanel.hpp"
 #include "browser/DocumentHost.hpp"
@@ -60,6 +61,7 @@
 #include "framework/DocumentSession.hpp"
 #include "framework/RollReads.hpp"
 #include "framework/GroupSeeThrough.hpp"
+#include "framework/ItemProfileFaces.hpp"
 #include "framework/MessageButton.hpp"
 #include "framework/MessageLog.hpp"
 #include "framework/ModelWorker.hpp"
@@ -74,6 +76,7 @@
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad_bridge/lib.h"
 #include "projects/ProjectPicker.hpp"
+#include "report/ReportText.hpp"
 #include "rust/cxx.h"
 #include "sketch/SketchController.hpp"
 #include "tutorials/TutorialPlace.hpp"
@@ -85,6 +88,7 @@
 #include "view/PointClouds.hpp"
 #include "view/PointCloudDisplay.hpp"
 #include "view/OriginPreference.hpp"
+#include "view/PickFaceView.hpp"
 #include "view/ThreadRings.hpp"
 // The Simulate workspace's results shown (mitcad#1335).
 #include "simulate/SimulationResults.hpp"
@@ -114,12 +118,16 @@ class QPrinter;
 class QResizeEvent;
 class QStackedWidget;
 class QTextDocument;
+class QThread;
 class QTimer;
 class QToolButton;
 class QUrl;
 
 namespace mitcad {
 
+namespace cam {
+struct EdgeFill;
+}
 namespace simulate {
 struct ReportInclude;
 struct ReportPicture;
@@ -221,7 +229,12 @@ class StartPage;
 class PaintWatch; // whether the widgets over the view reach the screen (mitcad#2031)
 class CamSimulateDialog;
 class CamPlayerDock;
+class FoldingDock;   // sheet/FoldingDock.hpp (mitcad#6759)
+class ExportOnSaveWriter; // files/ExportOnSaveWriter.hpp (mitcad#7241)
+struct ExportPlates;      // files/FileDialogs.hpp
+struct SheetFolding; // sheet/MainWindowFolding.cpp (mitcad#6759)
 class FlightDock; // simulate/FlightDock.hpp (mitcad#6077)
+class DropPlayerDock; // simulate/DropPlayerDock.hpp (mitcad#7011)
 class FormCageOverlay; // a Form's cage over the view (mitcad#1757)
 class PlaneNormalMarkers; // a selected or hovered construction plane's normal (mitcad#6564)
 class RenderWorkspace; // the Render tab's workspace (mitcad#2013)
@@ -244,10 +257,12 @@ class WebDownloadFolders;
 struct BrowserComponentInfo;
 struct JointHighlight;
 struct FileVersion;
+struct VersionComparisonAnswer; // files/VersionHistory.hpp
 struct VersionReleaseResult; // Mark as Release's outcome (mitcad#3548)
 struct MountPart;
 struct EditOptionsCard; // Edit Options as a tool card (mitcad#2778)
 struct RecoverableSession;
+struct FileContent; // files/Autosave.hpp
 class ToolbarPanelReveal; // the hidden toolbar panel's reveal (mitcad#2426)
 class TimelineWindow;     // the Floating Timeline in a window of its own (mitcad#3663)
 
@@ -450,6 +465,10 @@ public:
   // input becomes the active one, and again by a test step that moves the
   // camera under it (view-frame-box, mitcad#6351).
   void logSketchEntityPlaces();
+  // Settle the camera (a fit can wait for the next paint) and log the
+  // bodies' and the sketch entities' places again where it moved them, for
+  // a UI test's click at one (mitcad#7356).
+  void refreshLoggedViewPlaces();
   // For UI tests (MITCAD_LOG_PICKS): where a click with no command picks
   // each face, edge and vertex the selection filters take, logged as a
   // command's input logs them (mitcad#1955: a surface body's free edges);
@@ -491,6 +510,7 @@ public:
   // mcp::Refusal (busy, with when to retry) or another std::exception with
   // the reason when it is refused.
   QJsonObject mcpTool(const QString& name, const QJsonObject& arguments);
+  QJsonObject runMcpTool(const QString& name, const QJsonObject& arguments); // mcpTool's own part
   // The MCP connection whose call runs now (the live server sets it around
   // mcpTool, mitcad#3224): ui_camera's poses are that connection's, and the
   // camera resource names it as what moved the camera.
@@ -710,6 +730,9 @@ public:
 
   // CommandHost
   QJsonValue query(const QJsonObject& query) const override;
+  // Off the UI thread, then the running command's inputs shown again
+  // (mitcad#7226; files/MainWindowPrint.cpp).
+  void readAside(const QJsonObject& request, std::function<void(const QJsonValue& answer)> done) const override;
   // With the model's own text (mitcad#6624): the snapshot's reads, which no
   // answer kept for a refresh or for updateActions stands for, except the
   // profiles' (DocumentSession::profilesRead).
@@ -742,10 +765,12 @@ public:
   bool runCommand(const QJsonObject& command, QJsonObject* result = nullptr) override;
   bool runCommandStep(const QJsonObject& command, QJsonObject* result = nullptr) override;
   bool runCommands(const QJsonArray& commands, const QString& label) override;
+  bool runCommandsAnswered(const QJsonArray& commands, const QString& label, QJsonObject& last) override;
   void refreshScene() override;
   void inputActivated(SelectFilter filter) override;
   void setConstructionHidden(bool hidden) override;
   void setOccurrencesHidden(const QStringList& occurrences) override;
+  void showMotionPose(const QJsonArray& placements) override; // MainWindowMotion.cpp (mitcad#7238)
   void showHint(const QString& message) override;
   // A warning on the status line: the warning colour (mitcad#655); a
   // command's too (CommandHost, mitcad#5983).
@@ -777,6 +802,7 @@ public:
   void showDraggedSection(const QJsonValue& plane) override;
   // The handle of that drag let go (mitcad#5028, MainWindowSection.cpp).
   void endSectionDrag() override;
+  void keepDraggedSection() override;
   QJsonValue section() const override { return m_section; }
   // A feature preview cut at the view's plane (mitcad#943;
   // MainWindowSection.cpp).
@@ -849,17 +875,27 @@ public:
   SketchPointerAnswer sketchPointerEvent(const SketchPointerEvent& event) override; // mitcad#2674
   std::vector<SketchGuide> sketchGuides() const override;                        // mitcad#2674
   void deliverPendingPicks() override;                                           // mitcad#488
+  quint64 settleClicks() override;                                               // mitcad#7012
+  bool picksWaiting() const override;                                            // mitcad#7012
+  bool openToolPanel(const QString& id, std::function<void(bool committed)> finished) override; // mitcad#6990
+  void setToolPanelInput(const QString& input, const QString& text) override;    // mitcad#6990
 
   // DocumentHost (the browser, the timeline and the parameters dialog)
   const CommandContext& model() const override { return *this; }
   bool runModelCommand(const QJsonObject& command, QJsonObject* result = nullptr) override;
   bool runModelCommands(const QJsonArray& commands, const QString& label) override;
+  int refusedCommand() const override { return m_refusedCommand; } // mitcad#7004
   bool runNamedModelCommands(const QJsonArray& commands, const QString& label) override;
+  bool runModelCommandsTelling(const QJsonArray& commands, const QString& label, bool named,
+                               const std::function<QString(int)>& lead) override; // mitcad#7409
   // Refused ones left out, the rest one step (mitcad#5471; MainWindowDrawings.cpp).
   bool runEachModelCommand(const QJsonArray& commands, const QString& label, QList<int>* refused) override;
   void beforeCountedSteps() override; // MainWindowDrawingSketch.cpp
-  // Both: `nameSingle` names a single undo step `label` too (mitcad#1287).
-  bool runModelCommandSteps(const QJsonArray& commands, const QString& label, bool nameSingle);
+  // Both: `nameSingle` names a single undo step `label` too (mitcad#1287);
+  // `last` takes the answer to the last command (mitcad#7113); `lead` says
+  // what stands before a refusal's reason (runModelCommandsTelling).
+  bool runModelCommandSteps(const QJsonArray& commands, const QString& label, bool nameSingle,
+                            QJsonObject* last = nullptr, const std::function<QString(int)>& lead = {});
   // A dialog's preview, and its OK (mitcad#3715).
   bool runPreviewCommand(const QJsonObject& command, QJsonObject* result = nullptr) override;
   void commandApplied(const QJsonObject& command) override;
@@ -875,6 +911,7 @@ public:
   // How long it has been open and worked on (mitcad#6378).
   DesignTimes designTimes() const override;
   void showStatus(const QString& message, NoticeLevel level) override;
+  void showLinkedStatus(const QString& message, const QString& component) override; // files/MainWindowLinks.cpp
   // Says once that the default material for new designs was not found
   // (mitcad#6570, takeNewDesignMaterialNotice), in this window when it
   // shows.
@@ -896,6 +933,8 @@ public:
   QString insertLibraryCopyForMount() override;
   void openComponentWebForMount() override;
   void endMountIsolation() override;
+  void showForMount(const QString& occurrence, const std::function<TopoDS_Shape()>& bodies) override;
+  void endMountView() override;
   bool takesFeatures() const override;
   bool takesFeature(const SelectionItem& item) const override;
   void lookAt(const SelectionItem& item) override;
@@ -918,6 +957,12 @@ public:
   void animatePanelMotion(const PanelMotion& motion) override; // mitcad#1790
   void previewJoint(const QString& uid, const QString& occurrence) override;
   void previewBodies(const QString& row, const QString& body, const QString& occurrence) override;
+  void previewOccurrences(const QStringList& occurrences) override;
+  // What a feature uses of another, drawn and framed for the Dependencies
+  // window (mitcad#7005; MainWindowUsedGeometry.cpp).
+  ShownGeometry showUsedGeometry(const QString& feature, const QJsonArray& geometry) override;
+  ShownGeometry shownResult(const SelectionItem& item) override;
+  QString frameShownGeometry() override;
   void previewDatum(const BrowserNode& node) override;
   // The places a notice names, painted while the pointer is over it
   // (mitcad#1327; MainWindowNoticeHover.cpp): from the command panel's
@@ -925,6 +970,7 @@ public:
   // message band and the Docked status line (empty uid: left).
   void hoverNoticePlaces(const QString& source, const QJsonArray& places,
                          const std::vector<BodyDisplay>& preview) override;
+  // With what a feature uses of another (mitcad#7005, showUsedGeometry).
   std::vector<HighlightDisplay> noticeHighlights() const override;
   // An inspection's Isolate (mitcad#5423, CommandHost::isolateFromCommand):
   // the Browser's Isolate on its items (MainWindowVisibility.cpp).
@@ -1038,7 +1084,16 @@ public:
   // `flatBody` (Create Drawing of Flat Pattern, mitcad#2446): the drawing
   // is named for that sheet-metal body's Flat Pattern, which is placed on
   // it at once (a cut sheet: of that body).
-  void createDrawingOf(const QString& component, bool fromSelection, const QString& flatBody = QString());
+  // `explode` (Create Instructions… of the Explode panel, mitcad#7285): the
+  // dialog opens at the kind Assembly Instructions with that exploded view.
+  void createDrawingOf(const QString& component, bool fromSelection, const QString& flatBody = QString(),
+                       const QString& explode = QString());
+  // The drawing of assembly instructions the dialog chose (mitcad#7285),
+  // opened at once.
+  void createInstructions(const QString& component, const QJsonObject& chosen);
+  // Create Instructions… (mitcad#7285): Create Drawing for an exploded view
+  // of its component.
+  void createInstructionsOf(const QString& explode);
   // Create Drawing of Flat Pattern (mitcad#2446; the Flat Pattern row's
   // menu, the Sheet Parts tab): a new drawing of the root, asked for as
   // Create Drawing asks, with `body`'s Flat Pattern placed at Fit the Sheet.
@@ -1065,6 +1120,7 @@ public:
   bool joinVisibilitySteps(int mark, const QString& label) override;
   void takeBackVisibilitySteps(int mark) override;
   bool chooseInCommand(const QString& command, const QString& input, const QString& value) override;
+  bool confirmCommand(const QString& command) override;
   void chooseFileInCommand(const QString& input, const QString& title, const QString& filter) override;
   // The print windows beside 3D Print (mitcad#655; files/MainWindowPrint.cpp).
   void commandInputsChanged() override;
@@ -1270,6 +1326,11 @@ private:
   // selected outside commands and sketches, the shown bodies when the
   // design isolates some, otherwise everything shown.
   void fitView();
+  // The same framing on given items (mitcad#6964, DocumentHost), and the
+  // box of what they show; void for nothing.
+  bool canFrameItems(const Selection& items) const override;
+  bool frameItems(const Selection& items) override;
+  Bnd_Box itemsBox(const Selection& items) const;
 
   void registerCommands();
   // The menu bar from the command layout (mitcad#1951,
@@ -1563,6 +1624,11 @@ private:
   // mitcad#879; MainWindowDisplayMeshes.cpp).
   void remeshDisplay();
   void showProfiles();
+  // Whether a command's active input takes the 3D sketches' closed flat
+  // loops out of their sketch planes (InputDef::spatialLoops, mitcad#7383):
+  // showProfiles draws them among the profiles for that time.
+  void followSpatialLoops(bool takes);
+  bool hasSpatialSketch() const;
   void refreshAutoselect();
   void showSketches();
   // Show Dimensions of a sketch's row (mitcad#1772): the dimensions of the
@@ -1607,6 +1673,9 @@ private:
   gp_Pnt originPlace() const;
   // Where the shown bodies are in the window, for UI tests (when changed).
   void logBodyPlaces();
+  // The sketch entities' places again when the camera or the view has moved
+  // since they were logged for the active input (mitcad#7356).
+  void logMovedSketchEntityPlaces();
   // Whether an instance of a body is shown while something is isolated.
   bool isIsolated(const QString& body, const QString& occurrence) const;
   // Where an occurrence path places what is in it; null for the root.
@@ -1668,7 +1737,7 @@ private:
     OccurrenceDragStart start = OccurrenceDragStart::Select;
     QString path;
     // An unjoined occurrence whose Assembly Pose is on (mitcad#3494): the
-    // drag poses it for the session (`pose_occurrence`), no joint moves it.
+    // drag poses it for the session (`pose_occurrences`), no joint moves it.
     bool pose = false;
     QString text;
     // A joint drag in Play or a read-only window (mitcad#5279): shown
@@ -1693,8 +1762,8 @@ private:
   // and why. With one component selected, or a body outside the selected
   // ones, dragAnswer's own.
   DragAnswer selectionDragAnswer(const SelectionItem& item) const;
-  // The pointer over `item` in the view: the move cursor and the hint
-  // when a drag would move it.
+  // The pointer over `item` in the view: the hint when a drag would move
+  // it. The pointer stays the picking one until a drag starts (mitcad#7378).
   void showDragHint(const SelectionItem& item);
   void occurrenceDragStarted(const SelectionItem& item, const gp_Pnt& grabbed);
   void occurrenceDragged(const OccurrencePointer& pointer);
@@ -1782,6 +1851,10 @@ private:
   // room, the first saying Measuring… once the busy mark shows.
   // `say` false: the room alone (the block says Measuring… already).
   QString pendingCardLines(int count, bool say = true) const;
+  // Whether one of the two picks lies on a sheet shown as its Flat Pattern
+  // (mitcad#6968): the card then has no values between them, as Measure
+  // measures none. None while the sheets are still being read (cardRead).
+  std::optional<bool> pairShownFlat();
   // A mass in kg as the design shows masses (the properties answers' units
   // and decimals, kept from the last one read).
   QString idleMassText(double kilograms) const;
@@ -1802,11 +1875,30 @@ private:
   // runs a button's.
   bool updateSelectionComponent(bool shown);
   void selectionComponentChosen(const QString& id);
+  // Where the buttons of the card's two rows are, for the UI tests:
+  // "Selection card create Extrude at x,y", "Selection card component Copy
+  // at x,y", each when its place is another than the one logged last.
+  // updateSelectionCreate logs them all 300 ms after a new selection or new
+  // buttons; watchSelectionCardButtons logs those that move later: the area
+  // and the volume read off the UI thread make the card higher, and the rows
+  // go down with it (mitcad#7271).
+  void logSelectionCardButtons();
+  void watchSelectionCardButtons();
+  // The rows with their names in the log.
+  std::array<std::pair<const char*, const SelectionCreatePanel*>, 2> selectionCardRows() const;
   // The selection card's sections against the card, for the UI tests
   // (mitcad#1178): "Selection card section Make: <left>..<right> of card
   // <left>..<right>, visible to <right>" (", scrolled" with the page's
   // scroll bar shown), in the main window's coordinates.
   void logSelectionCardSections();
+  // Where each of the card's row buttons is, for UI tests, once the card
+  // has laid it out (300 ms on, TestSync): "Selection card component Copy
+  // at x,y", then the labels and the sections. From updateSelectionCreate,
+  // and with buttonsOnly from updateIdleCard when the measurements or
+  // totals read off the UI thread came in and moved the rows (mitcad#5991):
+  // only the buttons' places then, so that a test that switched the tab in
+  // the 300 ms finds no section line it did not cause.
+  void logSelectionCardPlaces(bool buttonsOnly = false);
   SelectFilter idleFilter() const;
   void showContextMenu(const QPoint& globalPosition, const SelectionItem& item);
   // The menu outside sketches and commands (mitcad#494,
@@ -1876,6 +1968,11 @@ private:
   // placed in the item's occurrence; null when it kept none. `edges` gets
   // how many.
   TopoDS_Shape featureInputLines(const SelectionItem& item, int* edges = nullptr) const;
+  // The highlights of a notice's places alone (mitcad#1327,
+  // noticeHighlights), and of the geometry `feature` uses, as the
+  // `dependencies` query lists it (mitcad#7005, showUsedGeometry).
+  std::vector<HighlightDisplay> noticePlaceHighlights() const;
+  std::vector<HighlightDisplay> usedGeometryHighlights(const QString& feature, const QJsonArray& geometry);
 
   // Sketches: Create Sketch picks the plane, then sketch mode until Finish
   // Sketch. Editing a sketch rolls the timeline back to it.
@@ -2221,17 +2318,29 @@ private:
   // `keepRedo` false: the step is dropped, not kept for Redo.
   void undo(bool keepRedo = true);
   void redo();
+  // The drags that posed components are taken back and made again in the
+  // order they were made in among the design's steps (mitcad#7378,
+  // MainWindowJoints.cpp; the model's `undo_pose` and `redo_pose`): whether
+  // Undo (`back`) or Redo takes one next. Only in the 3D view with nothing
+  // open: a sketch, a command, a drawing and its sketches keep their own.
+  bool poseStepNext(bool back) const;
+  // Takes it; false when a step of the design is next.
+  bool stepPose(bool back);
   void openCommandSearch();
   // Recent Commands (R, mitcad#3492): the command search's dialog with the
   // commands started last.
   void openRecentCommands();
-  // Tools > Keyboard Shortcuts; at a command's row when `id` is given (a
+  // Tools > Keyboard Shortcuts, at the context the window is in and its
+  // toolbar tab (mitcad#7315); at a command's row when `id` is given (a
   // group menu row's Change Keyboard Shortcut…, mitcad#1001).
   void editShortcuts(const QString& id = QString());
   // Tools > Keyboard Shortcuts on a key's conflicts (mitcad#3804: the
   // message band's Open Keyboard Shortcuts after a disabled shortcut was
   // pressed; ShortcutDialog::showConflicts).
   void editShortcutConflicts(const QKeySequence& key, unsigned context);
+  // Keyboard Shortcuts closed with OK: this window's menus and actions, and
+  // every other window's, have the keys saved (mitcad#7316).
+  void shortcutsSaved();
   // Look At (U5): the sketch plane in sketch mode, else the selected plane,
   // planar face, profile or sketch.
   void lookAtSelection();
@@ -2361,7 +2470,14 @@ private:
   // (showDraggedSection, mitcad#3662); `roundPlane`: the plane of the View
   // round started last; `lastFrame`: since the drag's last frame was shown;
   // `dragEnded`: the handle was let go (endSectionDrag, mitcad#5028) and the
-  // panel's answer for the plane dragged to has not come yet (showSection).
+  // panel's answer for the plane dragged to has not come yet (showSection,
+  // keepDraggedSection); `held`: the frame of the section's plane that
+  // landed in between (mitcad#7137), drawn if the answer leaves the plane
+  // as it is and dropped if it moves it.
+  struct HeldSectionFrame {
+    QJsonValue plane;
+    std::function<void()> show;
+  };
   struct SectionState {
     QJsonValue plane;
     QHash<QString, SectionClip> clips;
@@ -2376,6 +2492,7 @@ private:
     QJsonValue roundPlane;
     QElapsedTimer lastFrame;
     bool dragEnded = false;
+    std::optional<HeldSectionFrame> held;
   };
   // The warning of the shown section's failed clips (mitcad#1230), once
   // per section and set of failed bodies: posted (the message band, the
@@ -2426,7 +2543,20 @@ private:
   // A round's clips, on the UI thread once it is done: kept, and shown
   // while the plane is still the section's.
   struct SectionRound;
-  void showSectionRound(const SectionRound& round, const QJsonValue& plane, const QString& error);
+  void showSectionRound(const std::shared_ptr<const SectionRound>& landed, const QJsonValue& plane,
+                        const QString& error);
+  // Whether a frame at `plane` is not drawn now that the handle was let go
+  // (mitcad#4530, mitcad#7137): one of a plane the drag passed never is (the
+  // section's plane is cut instead), one of the section's plane waits for
+  // the panel's answer (SectionState::held), which draws it with `show` or
+  // drops it.
+  bool holdSectionFrame(const QJsonValue& plane, std::function<void()> show);
+  // Draws a landed frame at `plane` once the model is idle, unless
+  // holdSectionFrame keeps it back then.
+  void drawSectionFrame(const QJsonValue& plane, const std::function<void()>& draw);
+  // The panel's answer after a drag came: the frame held for it is drawn
+  // when the section stays at its plane, else dropped.
+  void settleHeldSectionFrame(const QJsonValue& answered);
   // The round's bodies kept at `plane` as clips that failed with `error`:
   // shown whole with the warning (mitcad#1230), not clipped on the UI
   // thread instead (mitcad#3086).
@@ -2526,10 +2656,12 @@ private:
   // What follows writing the document's design file (`content`) to path:
   // the document is that file's now (mark_saved) and its autosave goes.
   // `preview`: the 3D view as the save wrote it into the file, for the
-  // Start tab's preview too (null: none). `status`: what the status bar
-  // says (empty: "Saved <path>"), red when `problem`.
-  void afterSaved(const QString& path, QByteArrayView content, const QImage& preview,
-                  const QString& status = QString(), bool problem = false);
+  // Start tab's preview too (null: none), and `previewPng` its file's
+  // bytes. `status`: what the status bar says (empty: "Saved <path>"), red
+  // when `problem`. Returns how long storing the results took (ms), for the
+  // save's own line of its times (writeFile).
+  qint64 afterSaved(const QString& path, QByteArrayView content, const QImage& preview, const QByteArray& previewPng,
+                    const QString& status = QString(), bool problem = false);
 
   // Versions (P12d, files/MainWindowVersions.cpp): Save in a project with
   // version history (a folder with .mitcad/project.json at the root of a
@@ -2870,12 +3002,13 @@ private:
   // The window's comparisons: a version with the open design (nothing
   // computed), and with the geometry (the versions computed as a job;
   // nothing when cancelled).
-  QString compareWithOpenDesign(const QString& file, const FileVersion& version);
-  std::optional<QString> compareVersionGeometry(const QString& file, const FileVersion* before,
-                                                const FileVersion& version);
+  VersionComparisonAnswer compareWithOpenDesign(const QString& file, const FileVersion& version);
+  std::optional<VersionComparisonAnswer> compareVersionGeometry(const QString& file, const FileVersion* before,
+                                                                const FileVersion& version);
   // A version's preview, when it has none: the view as it is, kept by the
-  // design file's blob id (versionThumbnailPath).
-  void saveVersionThumbnail(const QString& blob);
+  // design file's blob id (versionThumbnailPath). `shown`: the view as a
+  // save drew it already (designPreviewImage), else it is drawn here.
+  void saveVersionThumbnail(const QString& blob, const QImage& shown = {});
   // Releases (mitcad#3548): Version History's Mark as Release of a version
   // (the author asked as Save asks; recorded as a version of its own and
   // sent as Save's are), and the release the open design's saved state is,
@@ -2912,6 +3045,9 @@ private:
   // Whether a command is available in a read-only window: viewing,
   // inspecting, exporting, files, projects and versions.
   static bool readOnlyCommand(const CommandDef& def);
+  // The same as things are now: also Undo and Redo while a drag's pose is
+  // what they take next (mitcad#7378), as a pose changes no design.
+  bool changesNothing(const CommandDef& def) const;
   // Whether a model command changes nothing of the design (allowed in a
   // read-only window).
   static bool readOnlyModelCommand(const QString& name);
@@ -2945,7 +3081,8 @@ private:
   void movementLevelChanged(MovementLevel before, const QString& why);
   // The Mode button's menu of the three levels at the pointer.
   void showMovementMenu();
-  // Joints refuses posing (pose_occurrence, pose_by_move, Pose Component…):
+  // Joints refuses posing (pose_occurrence, pose_occurrences, pose_by_move,
+  // redo_pose, Pose Component…):
   // the reason, or empty when allowed.
   QString posingRefusal() const;
   // Play's view-only joint motion (mitcad#5279): components shown moved
@@ -3219,6 +3356,10 @@ private:
   // row, standard and values and the preview follows, the pick kept).
   void editComponentOptions(const QJsonObject& target) override;
   void addComponentOptions(CommandPanel& panel, const CommandDef& def);
+  // Piping's panel on a placed pipe or fitting (mitcad#7161): whether the
+  // occurrence (a path from the root) is one it can edit now, and its edit.
+  bool editsPiping(const QString& occurrence) const override;
+  void editPiping(const QString& occurrence) override;
   std::shared_ptr<EditOptionsCard> m_optionsCard;
 
   // Files (U6, MainWindowFiles.cpp): the File menu, import and export.
@@ -3244,7 +3385,7 @@ private:
   // them (`touching`, notices; mitcad#6316), unknown fields. A model error
   // out of them is loadDesign's to say (mitcad#4335).
   void finishLoadDesign(const std::optional<rust::Box<Project>>& project, const QString& renamedFrom,
-                        const QString& digest, const QJsonArray& messages, const QStringList& layersLeftOut,
+                        const FileContent& content, const QJsonArray& messages, const QStringList& layersLeftOut,
                         int upgraded, const QJsonArray& touching, bool mcpOpen);
   // Imports an exchange file into a temporary document, then installs it.
   bool startImportedDocument(const QString& path, QString& error);
@@ -3253,7 +3394,8 @@ private:
   bool importPath(const QString& path, bool interactive, QString* error = nullptr);
   bool importCad(const QString& path, double unitMillimetres, QString* error,
                  QJsonObject* imported = nullptr, const QString& structure = QString(),
-                 bool repeatedParts = false, std::optional<bool> wrap = std::nullopt, bool toOrigin = false);
+                 bool repeatedParts = false, std::optional<bool> wrap = std::nullopt, bool toOrigin = false,
+                 bool annotations = true);
   // Insert Mesh's Move to origin (mitcad#5435): logs the import_file reply's
   // `to_origin` and the box of the imported bodies after it.
   void logMovedToOrigin(const QString& path, const QJsonObject& imported);
@@ -3262,9 +3404,10 @@ private:
   // file, no assembly), nothing when cancelled; `repeatedParts` its Find
   // repeated parts box (mitcad#1277); `wrapByDefault` whether import_file
   // would wrap the file in a component of its own (the file_structure
-  // query's `wrap`, mitcad#1629).
+  // query's `wrap`, mitcad#1629); `annotated` whether a STEP file has
+  // annotations as data (mitcad#7236), which askStepAnnotations asks about.
   std::optional<QString> askImportStructure(const QString& path, bool* repeatedParts = nullptr,
-                                            bool* wrapByDefault = nullptr);
+                                            bool* wrapByDefault = nullptr, bool* annotated = nullptr);
   // Insert Mesh's Convert to solid (mitcad#1082): each mesh body of the
   // import result made a faceted solid; one undo step with the import
   // (`depth`: the undo depth before it) when any converts, and a refused
@@ -3423,6 +3566,22 @@ private:
   // setup (m_mountIsolated: endMountIsolation shows the rest again).
   void arriveForMount(const QString& component, const QString& occurrence, const QString& path);
   bool m_mountIsolated = false;
+  // The occurrence isolated for its mount setup, and what was isolated
+  // before (the user's own isolation, which comes back; mitcad#7326). Another
+  // component asked for takes its place.
+  void isolateForMount(const QString& component, const QString& path);
+  QString m_mountIsolatedPath;
+  Selection m_mountIsolationBefore;
+  // The view for the mount face (mitcad#7326, build/MainWindowMountView.cpp):
+  // the occurrence it shows (empty: none) and the camera it goes back to.
+  // logMountView says once, when the view has come to rest, what it shows,
+  // measured from the camera, for UI tests.
+  void logMountView();
+  QString m_mountShown;
+  std::optional<CameraState> m_mountViewBefore;
+  std::optional<PickFaceView> m_mountPickView;
+  Bnd_Box m_mountPickBox;
+  bool m_mountViewToLog = false;
   // Says in the message band why the rest of the design is hidden and until
   // when (mitcad#6698), after the panel's own prompt, which the panel keeps;
   // nothing while the mount isolates nothing. `path`: the component's
@@ -4103,8 +4262,10 @@ private:
   // (mitcad#857): a piece not chosen for yet is asked about (the panel's
   // `bed_face` input and its marks), and the send waits for the choice
   // (false).
+  // `references`: the rows of the wings that the panel's bodies started
+  // without (printStartReferences), told with the export's warnings.
   bool sendToSlicer(const CommandState& state, const QStringList& whole = {},
-                    PrintBedChoices* bedFaces = nullptr);
+                    PrintBedChoices* bedFaces = nullptr, const QJsonArray& references = {});
   // Send to Slicer's Filament changes (mitcad#1643,
   // files/MainWindowFilamentChanges.cpp): the section's inputs (shown with
   // 3MF, `threeMf`); the design's schedule as the `filament_changes` query
@@ -4201,6 +4362,9 @@ private:
   // files/MainWindowSaveAsMesh.cpp): `export`'s `occurrences`, the
   // occurrences the items were picked in (meshItemsOccurrences).
   QJsonObject selectionExportOccurrences(const Selection& items) const;
+  // What such an export says of the wings it leaves out as their structures'
+  // references (mitcad#7196, meshItemsReferences).
+  QStringList selectionLeftOut(const Selection& items) const;
   // The bodies and faces the context menu's Appearance… gives the
   // Appearance tool (mitcad#1059): those the selection stands for (bodies,
   // faces, and the bodies of edges and vertices), each once.
@@ -4241,6 +4405,7 @@ private:
     QString hash;
     gp_Trsf placement;
     TopoDS_Shape face;
+    TopoDS_Shape unplaced; // the same face before the placement
   };
 
   // Model and workflow state belong to the presentation-independent
@@ -4260,25 +4425,25 @@ private:
   ModelWorker* m_worker = &m_documentSession->worker();
   bool m_closePending = false; // the window closes when the job is back
   QHash<QString, ProfileFace> m_profileFaces; // by "<sketch>|<region>"
-  // The faces itemShape gave for selected profiles, unplaced (laid onto a
-  // sketch's curved face where it has one), by "<sketch>|<region>", each
-  // with what it was built from: the model's stamp of the region's pieces
-  // (Document::profile_stamp) and the sketch surface's signature. Kept
-  // while those stay the same (mitcad#2719: a command's arrow, highlights
-  // and Cut Targets asked for a detailed profile's face about five times
-  // per typed distance, and each built and checked it anew). Like
-  // m_profileFaces, built from the region's numbers on the UI thread and
-  // read there (itemShape cannot run while a job computes the model).
-  struct ItemProfileFace {
-    std::string stamp;
-    QString surface;
-    TopoDS_Shape face;
-  };
-  mutable QHash<QString, ItemProfileFace> m_itemProfileFaces;
+  // The faces itemShape gave for selected profiles, unplaced, kept while
+  // the regions stay the same (mitcad#2719, mitcad#6402). Like
+  // m_profileFaces, whose faces it takes where the view shows the profile,
+  // built from the region's numbers and read on the UI thread (itemShape
+  // cannot run while a job computes the model).
+  mutable ItemProfileFaces m_itemProfileFaces;
   QJsonArray m_currentProfiles; // exact region keys, including hidden profiles
   bool m_actionRefreshPending = false;
   // Answers of queries while the actions are updated (updateActions).
   QHash<QString, QJsonValue>* m_queryMemo = nullptr;
+  // What the snapshot of the running refresh read (DocumentSnapshot::answers,
+  // mitcad#7018) and the model's state then: the view's bodies and the
+  // commands' availability take them instead of asking the model again,
+  // while nothing may have changed it. None outside a refresh.
+  struct RefreshAnswers {
+    std::optional<CommandContext::ModelState> state;
+    QHash<QString, QJsonValue> byName;
+  };
+  std::optional<RefreshAnswers> m_refreshAnswers;
   // While the commands' availability is worked out (updateActions): says so
   // in the log of a `joints` query (mitcad#6427).
   bool m_updatingAvailability = false;
@@ -4384,12 +4549,14 @@ private:
   QString m_deviationsPath;
   QHash<qint64, bool> m_deviationsDeclined;
   qint64 m_deviationsRerunFrom = -1;
-  // The file the open design was imported from, and whether that import
-  // had errors (mitcad#4670): Send Feedback offers it. Set once an import
-  // opened as the document is installed, kept through its saves in this
-  // window, cleared when another design is installed.
+  // The file the open design was imported from (mitcad#4670): Send
+  // Feedback offers it. Set once an import opened as the document is
+  // installed, kept through its saves in this window, cleared when another
+  // design is installed.
   QString m_importedFrom;
-  bool m_importedFromErrors = false;
+  // The same file as Send Feedback takes it: whether that import had
+  // errors, and the other files it read (an assembly's, mitcad#7096).
+  report::ImportedFile m_importedFiles;
   OcctViewer* m_viewer = nullptr;
   CommandRegistry* m_registry = nullptr;
   Ribbon* m_ribbon = nullptr;
@@ -4426,6 +4593,7 @@ private:
   // are not drawn over them meanwhile; the rows' setting is not changed
   // (GitHub mitcad/Mitcad#1844, mitcad#5900).
   bool m_profilePick = false;
+  bool m_spatialLoops = false; // followSpatialLoops()
   sketch::SketchPalette* m_palette = nullptr;
   QStackedWidget* m_timelinePlace = nullptr;   // the timeline or the sketch's items
   sketch::SketchItemList* m_sketchItems = nullptr; // (mitcad#1492)
@@ -4489,6 +4657,7 @@ private:
   QString& m_lastModelError = m_documentSession->state().lastModelError; // with its tail, for the MCP (mitcad#1897)
   QString& m_lastErrorSubject = m_documentSession->state().lastErrorSubject; // mitcad#3715
   bool& m_lastCancelled = m_documentSession->state().lastCancelled;
+  int m_refusedCommand = -1; // of the last runModelCommandSteps (mitcad#7004)
   // A dialog's preview runs (mitcad#3715, runPreviewCommand): a refusal is
   // the dialog's to show, and a success puts no refusal right.
   bool m_previewCommand = false;
@@ -4564,6 +4733,11 @@ private:
   QString m_noticeHoverSource;
   QJsonArray m_noticeHover;
   std::vector<BodyDisplay> m_noticeHoverBodies;
+  // What showUsedGeometry draws, the selection there was then, which it is
+  // drawn without, and the points frameShownGeometry frames (mitcad#7005).
+  std::vector<HighlightDisplay> m_usedGeometry;
+  Selection m_usedGeometrySelection;
+  std::vector<gp_Pnt> m_framedCorners;
   QString m_loggedNoticeHover = QStringLiteral("none");
   // Hovered while a job computed the model: drawn when it ends (mitcad#1600).
   bool m_noticeHoverWaits = false;
@@ -4592,6 +4766,8 @@ private:
   SelectionCreatePanel* m_selectionComponent = nullptr; // the card's Component row (mitcad#4355)
   QString m_loggedSelectionComponent = QStringLiteral("none"); // its log line last logged (UI tests)
   Selection m_selectionCardPlacesOf; // the selection the rows' button places were last logged for (UI tests)
+  int m_selectionCardPlacesDue = 0; // how many timers are still to log all the rows' button places (UI tests)
+  QHash<QString, QPoint> m_loggedSelectionCardButtons; // "component Copy": its place last logged (UI tests)
   QString m_loggedCardLevel; // the selection card's level last logged (mitcad#1040, UI tests)
   MakeBodyCard* m_makeCard = nullptr; // the selected body on the Make tab (mitcad#1049)
   QString m_loggedMakeCard = QStringLiteral("none"); // its log line last logged (UI tests)
@@ -4624,6 +4800,10 @@ private:
   // The subject the next status message takes whatever its text
   // (mitcad#5381, showSubjectStatus).
   QString m_nextStatusOwnSubject;
+  // What stands before the next status message (mitcad#7409: "Nothing was
+  // deleted." before a refusal, whose own text still tells what it is
+  // about).
+  QString m_nextStatusLead;
   QLabel* m_statusIcon = nullptr;
   // What the status shows is a hint (showHint), not a warning or an error:
   // an open drawing clears it (mitcad#1008, updateDrawingChrome).
@@ -4677,7 +4857,8 @@ private:
                         const QString& tooltip = QString(), MessageButton lead = MessageButton());
   // An edit refused because the component is linked: the notice with Open
   // Linked Design instead of the bare failure; false for any other error.
-  bool showLinkedRefusal(const QString& message);
+  // `lead` stands before the notice (m_nextStatusLead).
+  bool showLinkedRefusal(const QString& message, const QString& lead = QString());
   // The notice itself: `component` (its name) is linked from `path`;
   // `owner`, the linked design's uid when the caller knows it (the feature
   // editor's), else the refusal resolved against the snapshot
@@ -4690,10 +4871,16 @@ private:
   // (empty: the linked design is edited as a whole).
   // `more`: the model's sentence after its refusal (mitcad#4005: Pose
   // Component on a part of a linked design points to Flexible), added to
-  // the notice.
+  // the notice. `lead` stands before it (m_nextStatusLead).
   void showLinkedNotice(const QString& component, const QString& path, const QString& owner = QString(),
                         const QString& part = QString(), const QString& target = QString(),
-                        const QString& more = QString());
+                        const QString& more = QString(), const QString& lead = QString());
+  // `message` with the actions of the design linked from `path`: Edit in
+  // Place where it is available for `owner`, and Open Linked Design; `owner`
+  // and `target` as showLinkedNotice has them. `refused` names what was
+  // refused in the log.
+  void showLinkedActions(const QString& message, const QString& path, const QString& owner, const QString& target,
+                         const QString& refused);
   // Opens the file a link's path names (relative to this design's folder)
   // in a tab of its own, or brings its tab forward.
   void openLinkedFile(const QString& path);
@@ -4710,6 +4897,8 @@ private:
   // Insert Drawing View… (mitcad#3661): a linked design, its drawing and a
   // view of it chosen, and placed on the sheet shown.
   void insertDrawingView();
+  // Fillable Inspection Fields checked or not on the ribbon (mitcad#6963).
+  void showFillableFields(bool on);
   // What reading the linked files again on opening said: a line naming the
   // file for each component that took its changed file, a warning for one
   // that could not.
@@ -4811,6 +5000,13 @@ private:
   // design selected it says so in the status line.
   void registerLinkedDesignCommands();
   void openSelectedLinkedDesign();
+  // The file of the design that owns `component`, a component inside the
+  // linked design at `link` (mitcad#7205): that design's own, or, where it
+  // links the component in turn, the file it is linked from, through as many
+  // designs as it takes. Their files are read, as a job. `open`: to open it,
+  // else to edit it in place. Empty when it was refused, which is said, or
+  // canceled.
+  QString owningDesignFile(const QString& component, const QString& link, bool open);
   bool saveInPlaceDesign(bool withDescription = false);
   bool finishInPlace(bool discard, bool keepPending = false);
   // The edit lock of `file` that this window took for Edit in Place without
@@ -4882,6 +5078,7 @@ private:
 
   Mode& m_mode = m_documentSession->state().mode;
   bool& m_commandInSketch = m_documentSession->state().commandInSketch;
+  bool m_openingToolPanel = false; // openToolPanel starts its command (mitcad#6990)
   QPointer<CommandSession>& m_session = m_documentSession->state().activeCommand;
   QString& m_lastCommand = m_documentSession->state().lastCommand;
   QString& m_lastSketchCommand = m_documentSession->state().lastSketchCommand; // mitcad#2659
@@ -4929,6 +5126,9 @@ private:
   QString m_loggedIdleMeasurements;
   // Its totals as last logged ("Idle card totals: …", mitcad#4624).
   QString m_loggedIdleTotals;
+  // Its values between two picks as last logged ("Idle card between: …",
+  // mitcad#6968).
+  QString m_loggedIdleBetween;
   // Preferences › Display › Selection card (mitcad#4624): the lines the
   // card shows, followed at once (SelectionCardFieldsNotifier); and how the
   // last properties answer writes masses (idleMassText).
@@ -4958,6 +5158,13 @@ private:
   // Occurrences an inspection draws elsewhere, left out of the view
   // (Inspection::hides, mitcad#4533; setOccurrencesHidden).
   QStringList m_occurrencesHidden;
+  // Where an inspection's motion has the occurrences, by their paths
+  // (showMotionPose, mitcad#7238), and the view's bodies without it: the
+  // view shows the design as it is while the first is empty. placeAtPose
+  // puts bodies there.
+  QHash<QString, gp_Trsf> m_motionPose;
+  std::vector<BodyDisplay> m_motionPoseBase;
+  void placeAtPose(std::vector<BodyDisplay>& bodies) const;
   std::vector<SketchEntityDisplay> m_sketchDisplay;
   // The sketches whose entities m_sketchDisplay has all of (the Sketch
   // Palette's filter left none out), each with the occurrence that places
@@ -5061,6 +5268,9 @@ private:
   // of them (a sketch tool's preview) works out no places.
   quint64 m_bodyCentersChanges = 0;
   std::optional<std::tuple<quint64, quint64, QPoint, QSize>> m_bodyPlacesFor;
+  // The camera's change, the view's place and its size the sketch entities'
+  // places were logged for; none while no input takes sketch entities.
+  std::optional<std::tuple<quint64, QPoint, QSize>> m_sketchPlacesFor;
 
   // A component being dragged (mitcad#55).
   struct OccurrenceDragState {
@@ -5069,16 +5279,15 @@ private:
     gp_Trsf parent;  // where its parent component is in the design
     gp_Pnt grabbed;  // the point dragged, in the parent's coordinates
     gp_Pnt target;   // where it was dragged to, in the parent's coordinates
-    std::vector<BodyDisplay> bodies; // as shown when the drag began
+    OcctViewer::BodyPoses bodies; // as shown when the drag began
     QString contact; // the contact that stops it now (mitcad#454), if any
     // Contact-checked drags (mitcad#3048): where the last preview pulled
     // the grabbed point to (its `reached`, parent's coordinates), from
-    // which the next preview and the release check the contact sets; a
-    // mouse move not previewed yet; a preview's query running in a job;
-    // which drag this is, for a preview's answer that comes after it.
+    // which the next preview and the release check the contact sets; when
+    // the next preview is asked for; which drag this is, for a preview's
+    // answer that comes after it.
     gp_Pnt reached;
-    bool pending = false;
-    bool querying = false;
+    DragPreviewTurn preview;
     quint64 serial = 0;
     // The model's refusal of the last preview (mitcad#3345), shown once.
     QString refused;
@@ -5121,7 +5330,7 @@ private:
     QString undo;          // a kept drag: its undo step's label
     QStringList paths;     // a pose: the occurrences posed
     QStringList wasPosed;  // a pose: those of them posed before the drag
-    gp_XYZ by;             // a pose: the drag's translation
+    qint64 step = -1;      // a pose: the drag's step in the poses' history
     QHash<QString, gp_Trsf> after; // a pose: where the drag left them
     QString text;          // the message with the button
     QString tooltip;       // its button's, which tells the Docked status bar's button is this one
@@ -5178,8 +5387,17 @@ private:
     bool contactSaid = false; // the status bar said where a contact holds it
     QStringList selection; // the timeline's selection when it began
     qint64 revision = -1;  // the document's revision when it began
-    std::vector<BodyDisplay> bodies; // as shown when it began
+    OcctViewer::BodyPoses bodies; // as shown when it began
     QJsonArray poses; // per frame its `placements`; empty: previews
+    // Its frames' poses are being solved in a job (mitcad#7018,
+    // askAnimationPoses): no frame yet. Which animation that is, for an
+    // answer that comes after it; where it moves for the user (`in`: a
+    // flexible occurrence's name) and between what, for the log.
+    bool posing = false;
+    quint64 serial = 0;
+    QString in;
+    double low = 0.0;
+    double high = 0.0;
     QElapsedTimer clock; // since it began
     int shown = 0;       // frames shown (those behind the clock skipped)
     int previews = 0;    // frames computed as previews
@@ -5194,18 +5412,23 @@ private:
     QString focused;
   };
   std::optional<JointAnimation> m_animation;
+  quint64 m_animationSerial = 0;
+  void askAnimationPoses();
+  void animationPosesAnswered(const QJsonObject& answer, const QString& error);
+  static QString animationPosesJob(); // its label
   QTimer* m_animationTimer = nullptr; // the next frame (not the tests' sync)
   // A motion preview's placements (Animate Joint, a study's playback;
   // mitcad#454) shown on `bodies`, the bodies as shown before it. A
   // playback's frame is a PlaybackPose (View › Turntable turns on,
   // mitcad#3568); a component's drag passes Design and ends it as before.
   // A nested copy among them stays on its sheet (mitcad#3758).
-  void showPreviewPlacements(const QJsonObject& report, const std::vector<BodyDisplay>& bodies,
+  // The view gets only the bodies that moved (mitcad#7018).
+  void showPreviewPlacements(const QJsonObject& report, const OcctViewer::BodyPoses& shown,
                              OcctViewer::BodiesUpdate update);
   // The Motion Study panel (mitcad#454), while it is open, and the bodies
   // as shown when it opened.
   QPointer<QDialog> m_motionStudy;
-  std::vector<BodyDisplay> m_motionBodies;
+  OcctViewer::BodyPoses m_motionBodies;
   // The text of a contact that stopped a motion (the model's `contact`):
   // "Body2 (Pin:1) and Body3 (Wall:1) in Contact1".
   static QString contactText(const QJsonObject& contact);
@@ -5346,6 +5569,24 @@ private:
   // A new sketch's creation step (mitcad#2225, mergeSketchSteps).
   QString& m_sketchCreation = m_documentSession->state().sketchCreation;
 
+  // The open sketch's name in the Sketch Palettes' title row (mitcad#6699,
+  // MainWindowSketchName.cpp): what the field shows, the name typed kept
+  // until Finish Sketch, which gives it in the edit's one undo step
+  // (giveSketchName: the name given, else empty), and Cancel Sketch, which
+  // drops it. dropSketchName: Undo with nothing else done in the sketch
+  // takes the typed name back; false without one. The keyboard is the
+  // view's as a sketch opens (keepKeyboardInView), not the field's.
+  void setUpSketchName();
+  FeatureName openSketchName() const;
+  void refreshSketchName();
+  QString giveSketchName(const QString& uid);
+  bool dropSketchName();
+  void keepKeyboardInView(const QWidget* palette);
+  std::optional<QString>& m_sketchNameTyped = m_documentSession->state().sketchNameTyped;
+  // The default name last asked, and what for.
+  mutable QString m_sketchDefaultName;
+  mutable QString m_sketchDefaultNameKey;
+
   // Sketch selection filters (mitcad#217, MainWindowSelection.cpp): the
   // three-state filter of sketch mode, Project's context while it runs, the
   // SKETCH tab's Selection Filter control, and what they do to picks. The
@@ -5461,7 +5702,13 @@ private:
   QJsonObject agentInstructionsView();
   // A comment or a reply the user just wrote with Share with AI
   // assistants: approved as written (`item`: comment:C3, reply:C3/2).
-  void shareOwnComment(const QString& item);
+  // Whether it is approved now; when not, the user was told.
+  bool shareOwnComment(const QString& item);
+  // Add Comment's OK and Share with AI (mitcad#7113): the comment that
+  // `command` (add_comment) added, by the id in the model's `answer`,
+  // approved as it was sent, text and images; one that reads otherwise now
+  // is not, and waits for the review as any other.
+  void shareAddedComment(const QJsonObject& command, const QJsonObject& answer);
   // The comments query's answer for every status; empty while busy.
   QJsonObject agentCommentsAnswer();
   // An image of a comment or of its replies, from the design only (the
@@ -5536,8 +5783,10 @@ private:
   // in a project whose web viewer is on and updated on each Save, the
   // design's page from the open document, its thumbnail and the index
   // written; returns those files (and those removed) for the version. None
-  // when the file did not change (unless `renamed`).
-  QStringList webViewerOnSave(const Project& project, const QString& path, const QString& author, bool renamed);
+  // when the file did not change (unless `renamed`). `shown`: the view as
+  // the save drew it, for the thumbnail.
+  QStringList webViewerOnSave(const Project& project, const QString& path, const QString& author, bool renamed,
+                              const QImage& shown);
 
   // Measure's history (mitcad#648, MainWindowMeasureHistory.cpp): the
   // measurements taken while the design is open (cleared when another
@@ -5928,7 +6177,7 @@ private:
   CommandDef commentTargetCommand(bool retarget);
   void followComments();
   void openComments();
-  void addCommentOn(const QJsonObject& target, const QString& label) override;
+  void addCommentOn(const QJsonObject& target, const QString& label, const QString& logged = QString()) override;
   // A comment command, one undo step, as an annotation's
   // (runAnnotationCommand); false with the reason logged when refused.
   bool runCommentCommand(const QJsonObject& command, const QString& what);
@@ -5993,7 +6242,8 @@ private:
   QImage designPreviewImage() const;
   // Its PNG file; empty for a null image.
   static QByteArray designPreviewPng(const QImage& image);
-  void saveDesignPreview(const QString& path, const QImage& image);
+  // `png`: the image's file, when it was made already.
+  void saveDesignPreview(const QString& path, const QImage& image, const QByteArray& png = {});
   // Dropped files, on the window or the Start page: a design opens, the
   // other files come in (an import while no command runs). Design files
   // of other formats dropped on the 3D view of a design with content
@@ -6040,6 +6290,15 @@ private:
   void saveAsFixture(const Selection& items) override;
   bool camChainOffered(const SelectionItem& item) const;
   void selectCamEdgeChain(const SelectionItem& item);
+  // Select Path to Here: the edges from the picked ones to this one too.
+  bool camPathOffered(const SelectionItem& item) const;
+  void selectCamEdgePath(const SelectionItem& item);
+  // Adds the edges `find` gives to a CAM operation's picks; what it
+  // refuses in the status bar, a Cancel changes nothing.
+  void addCamEdges(const QString& what, const std::function<Selection()>& find);
+  // How the operations' panels ask for them (cam/CamEdgeFill.hpp).
+  const std::shared_ptr<cam::EdgeFill>& camEdgeFill();
+  std::shared_ptr<cam::EdgeFill> m_camEdgeFill;
   CommandDef camSetupCommand();
   CommandDef camOperationCommand(const QString& type);
   CommandDef camAdaptive3dCommand();
@@ -6065,18 +6324,38 @@ private:
   // Toolpath patterns (PT2, cam/MainWindowCamPattern.cpp).
   CommandDef camPatternCommand();
   bool acceptCamPattern(const CommandState& state);
-  // A new pattern's setup and operations for the Pattern panel's init
-  // (patternCamOperations), taken and cleared there.
+  // The open panel's pattern as the model places it (mitcad#7227): what
+  // `asked` (its setup, place and fields) comes to, its copies and their
+  // stock drawn; empty: taken away. Why the model refuses it, in words.
+  QString previewCamPattern(const QJsonObject& asked);
+  // The patterns' copies of the toolpaths drawn (m_camLines) into
+  // m_camCopyLines, the open panel's pattern as previewed; how many copies
+  // of operations.
+  int placeCamCopies();
+  struct CamPatternPreview {
+    int setup = 0;
+    int index = -1;            // its place in the setup's patterns, -1 for a new one
+    QJsonObject row;           // as cam_setups' `patterns` have it, worked out
+    bool overlapSaid = false;  // the panel's note says that the copies overlap
+  };
+  std::optional<CamPatternPreview> m_camPatternPreview;
+  // A new pattern's setup and operations for the Pattern panel's init, taken
+  // and cleared there: patternCamOperations' or, read by startFeatureCommand
+  // before it lets the selection go, camPatternSelection's.
   QJsonObject m_camPatternStart;
   // The same from the CAM operations selected in the Browser (New Pattern
   // on the toolbar); empty when none can go in a new pattern.
   QJsonObject camPatternSelection() const;
   QVector<QPair<QString, QString>> camRouterEdges() const;
   // Nest Parts… and Export Nest PDF… (mitcad#3362, cam/MainWindowCamNest.cpp,
-  // app/COMMANDS.md "Nest Parts"): the parts laid out on stock sheets with
-  // a setup per sheet, and the job's PDF with a page per sheet.
+  // app/command-notes/sheet-cutting.md): the parts laid out on stock sheets
+  // with a setup per sheet, and the job's PDF with a page per sheet.
+  // `edited`: a nest of the `cam_nests` query to nest again (Edit Nest…).
   void registerCamNestCommands();
-  void nestParts();
+  void nestParts(const QJsonObject& edited = {});
+  // The nest a setup's sheet is of: Edit Nest…, or `again` as it stands.
+  void nestPartsOf(int setup, bool again);
+  void runNestParts(const QJsonObject& command, int asked);
   void exportNestPdf();
   // Send to a manufacturing service (mitcad#2043,
   // files/MainWindowSendToService.cpp, app/COMMANDS.md "Send to a
@@ -6085,7 +6364,9 @@ private:
   // service's quote page; the design's sheet-metal bodies.
   void registerSendToServiceCommands();
   void sendToService(const ManufacturingService& service);
-  QStringList bodiesForService(const ManufacturingService& service) const;
+  // `leftOut`: what the wing left out as its structure's reference says,
+  // when nothing was selected (mitcad#7196).
+  QStringList bodiesForService(const ManufacturingService& service, QStringList* leftOut) const;
   QStringList sheetBodyUids() const;
   // The parts nested on the sheets of the visible nest setups in the 3D
   // view (mitcad#3698, cam/MainWindowCamNestView.cpp): each copy drawn
@@ -6208,6 +6489,17 @@ private:
   // m_camPanelSetupProblem, the panel's warning (mitcad#2837).
   void previewCamSetupWorkZero(const QJsonObject& fields);
   void drawCamScene();
+  // A frame of Simulate's player: only what moves with the tool, when the
+  // lines are those of the operation it is at (else drawCamScene). The
+  // lines of a long program are tens of megabytes to gather and compare.
+  void drawCamSceneTool();
+  // Simulate's tool, holder and zones into a scene.
+  void addCamSceneTool(cam::ToolpathScene& scene) const;
+  // The setup the Simulate command plays (mitcad#7376): the design's only
+  // one, the one selected in the Browser, else the one chosen in a dialog
+  // ("CAM simulate asks which setup: …"); none when that is canceled, 0
+  // without setups. A Browser row's menu gives simulateCam its own setup.
+  std::optional<int> camSimulateSetup();
   // Simulate: a setup's toolpaths played back in CamSimulateDialog, the
   // tool drawn at the place its slider gives.
   // Simulate of a setup, or of some of its operations (`operations`, from
@@ -6296,6 +6588,8 @@ private:
     // the end, 2 compared) and the last report logged.
     std::vector<unsigned char> classes;
     int colouring = 0;
+    // The dock says what the colours are (set with the first frame).
+    bool described = false;
     QString compareLogged;
     // What the player's sentences were written from, in mm, to write them
     // again in another unit (mitcad#6636): the comparison shown, the last
@@ -6433,8 +6727,15 @@ private:
   void saveCamSetupSheet(int setup);
   // The sheet's page (SS5: `setup` 0 the whole job; `current` the setup
   // just posted); empty with `why` when the model makes none, `warning`
-  // when pictures were left out.
-  QString camSheetHtml(int setup, int current, QString* title, QString& why, QString& warning);
+  // when pictures were left out. `version`: savedVersion() of the design
+  // the sheet is of.
+  QString camSheetHtml(int setup, int current, const QJsonObject& version, QString* title, QString& why,
+                       QString& warning);
+  // The design's version as a sheet names it (mitcad#7224): `{number,
+  // date}` of its newest version while the file and the design are that
+  // version, the file's `{date}` for one saved without a version, `{}`
+  // for a design with changes saved nowhere.
+  QJsonObject savedVersion() const;
   // The setups' pictures (setup sheets SS4) put into `html`; the places of
   // those that cannot be made taken out, `why` (in words, lower case) said.
   void fillCamSheetPictures(const QList<int>& setups, QString& html, QString& why);
@@ -6502,7 +6803,8 @@ private:
   // (Look::Profile, mitcad#2767; updateCamToolpaths).
   std::vector<float> m_camProfileLines;
   // The toolpath patterns' copies (PT2): their operations' cuts again at
-  // each copy but the first, drawn faint as the points profiles.
+  // each copy but the first, turned with it, and while the Pattern panel is
+  // open its copies' stock; drawn faint as the points profiles.
   std::vector<float> m_camCopyLines;
   std::vector<cam::PlaybackPoint> m_camPlayback;
   std::vector<CamPlaybackOperation> m_camPlaybackOperations;
@@ -6524,6 +6826,9 @@ private:
   QString m_camPanelSetupProblem; // the model's words, untranslated
   int m_camCurrentOperation = 0;  // its Browser row selected, or Simulate's
   int m_camEditedOperation = 0;   // its panel open
+  // The two as the view's toolpath lines were last drawn (drawCamScene);
+  // none after the lines changed.
+  std::optional<std::pair<int, int>> m_camSceneDrawn;
   // New Operation After (idea C9): the operation it follows, its setup, the
   // new one's place there, and the tool, kind and picks it starts from.
   struct CamNextOperation {
@@ -7074,18 +7379,86 @@ private:
   void exportSimulationVtk(const QString& study);
   void runSimulationAction(const QString& action, const QString& study, const QString& kind = QString(),
                            const QString& item = QString()) override;
+  QString simulationCancelName(const QString& study) const override; // mitcad#6426
   // The axis of a pick (the measure query's), and a panel's put into its
   // item with the geometry it follows: the one picked, else the edited
   // item's, else its first round face's; false when none has one.
   QJsonObject itemAxis(const SelectionItem& item) const;
   bool putSimulationAxis(const CommandState& state, QJsonObject& item) const;
-  // Solve: prepared on this thread (the check, the cache, the meshing),
-  // run on a worker thread with its stage in the status line ("Simulation
+  // Solve: prepared on this thread (the check, the cache, the shapes'
+  // copies), run on a worker thread with its stage in the status line ("Simulation
   // solve Simulation1 progress: assembly") and Cancel Solve; one at a time.
   void solveSimulationInBackground(const QString& study);
   struct SimulationSolveRun;
   std::shared_ptr<SimulationSolveRun> m_simulationSolve;
-  QString m_simulationSolveStudy; // the study it solves; empty when none runs
+  // The study it solves; empty when none runs, and while its study is deleted
+  // (mitcad#7414).
+  QString m_simulationSolveStudy;
+  // What a worker's study is (simulate/MainWindowSimulateStudies.cpp): its
+  // name last, and its identity, which finds it under another name and
+  // after Undo.
+  struct SimulationWorkOf {
+    QString name;
+    qint64 identity = 0;
+  };
+  SimulationWorkOf m_simulationSolveOf;
+  SimulationWorkOf m_simulationMeshOf;
+  SimulationWorkOf m_flowRangeOf;
+  // A study's `identity` in the snapshot; 0 when there is none of the name.
+  qint64 simulationIdentity(const QString& study) const;
+  // A worker's study for the user: `study` (one of the three), or
+  // "Static1 (deleted)" while it is empty.
+  QString simulationWorkName(const QString& study, const SimulationWorkOf& work) const;
+  // Said at the end of work whose study is deleted.
+  QString simulationGoneText(const QString& study) const;
+  // After every change of the design: what is kept by a study's name goes
+  // with the study, and the running work's study is found again.
+  void followSimulationStudies();
+  void setSimulationStudyAside(const QString& study, qint64 identity);
+  void takeSimulationStudyBack(const QString& study, qint64 identity);
+  // Stopping it where the user sees it (mitcad#6426,
+  // MainWindowSimulateCancel.cpp): the solve, the meshing or the parameter
+  // range that runs, whichever study's tab or workspace is shown. Its
+  // progress has Cancel beside it (showSimulationProgress); the cancel says
+  // "Canceling …" at once and keeps Cancel Solve disabled until the worker
+  // has stopped (m_simulation*Canceling); closing the design or MitCad
+  // stops it and waits for it no longer than it takes to stop
+  // (stopSimulationWork).
+  // Which work a Cancel stops: the solve and the meshing (Cancel Solve),
+  // the parameter range (Cancel Range), or all of it (closing).
+  enum class SimulationWork { Solve, Range, All };
+  void cancelSimulationWork(SimulationWork work);
+  // The progress line of `work`, with Cancel beside it; while that work is
+  // being stopped, its "Canceling …" instead.
+  void showSimulationProgress(const QString& text, SimulationWork work);
+  QString simulationCancelingText(SimulationWork work) const;
+  // The study whose work runs: the solve's, the meshing's, the range's;
+  // empty when none runs. Its kind of work in words for Solve's tooltip.
+  QString simulationWorkStudy() const;
+  QString simulationWorkText() const;
+  // A solve stopped without results of its own: what is kept, in words.
+  QString simulationCanceledText(const QString& study);
+  // Closing the design or MitCad: every simulation worker stopped and
+  // waited for; false when one did not stop in time (it then ends alone).
+  // `settle`: their ends handled at once (not while the window goes).
+  bool stopSimulationWork(const char* why, bool settle = true);
+  // The work that did not stop in time is no longer the window's: another
+  // design can be solved, and its late end changes nothing here.
+  void detachSimulationWork();
+  void keepSimulationThread(QThread* thread);
+  bool cancelSimulationSolve(); // MainWindowSimulate.cpp
+  bool stopFlowRange();         // FlowStudyCompare.cpp, nothing shown
+  bool m_simulationSolveCanceling = false;
+  bool m_simulationMeshCanceling = false;
+  bool m_flowRangeCanceling = false;
+  QString m_simulationSolveStage; // its stage shown last ("factorisation")
+  // The study being meshed, and the one whose range is solved; as
+  // m_simulationSolveStudy.
+  QString m_simulationMeshStudy;
+  QString m_flowRangeStudy;
+  // The workers that run (the solve's, the meshing's, the range's): waited
+  // for when the window closes.
+  QList<QPointer<QThread>> m_simulationThreads;
   QString m_simulationStudy;
   simulate::ResultsMesh m_simulationShown; // in the view
   bool m_simulationCurrent = false;         // of the design as it is
@@ -7095,10 +7468,11 @@ private:
   // "Simulation results: a Show eye on each study"). One study's results at
   // a time: its eye on in the Browser (BrowserPanel::setSimulationResultsShown,
   // told by setSimulationShown). m_simulationResultsOn is the session's
-  // switch: on by an eye turned on, Results' OK, Show Mesh and Show Shape;
-  // off by Hide Results and the shown study's eye turned off; while it is
-  // on, followSimulationResults shows the current study's results whenever
-  // the current study changes (a tab change, a row picked, a new, copied or
+  // switch: on by an eye turned on, Results' OK, Show Mesh, Show Shape, an
+  // airflow's and a drop study's Solve and the end of a vibration's
+  // (mitcad#6852); off by Hide Results and the shown study's eye turned off;
+  // while it is on, followSimulationResults shows the current study's results
+  // whenever the current study changes (a tab change, a row picked, a new, copied or
   // edited study), none for a study without results. View state, not
   // model commands: no undo step.
   bool m_simulationResultsOn = false;
@@ -7175,6 +7549,11 @@ private:
     Masses,  // a study that takes a point mass
     Fatigue, // a fatigue study (mitcad#6150)
     ToShow,  // solved, or being solved with load steps kept (mitcad#6969)
+    Vibration, // a vibration study (mitcad#6852)
+    SolvedOrSolving, // that study solved, or being solved (Convergence, mitcad#7002)
+    Drop,    // a drop study (mitcad#7011)
+    Loaded,  // a study that takes loads (not a drop one)
+    Held,    // a study whose bodies can be held (not one that falls)
   };
   QString simulationMissing(const std::vector<SimulationNeed>& needs);
   void applySimulationNeeds();
@@ -7188,6 +7567,10 @@ private:
   // `swing`: a mode shape moved to both sides; false: a static deformed
   // shape moved from rest to its places and back (mitcad#3352).
   void animateSimulationMode(const QJsonObject& field, bool swing = true);
+  // An animation played from `phase` (0 to 1 a full swing); a vibration
+  // study's shape with its phase too (mitcad#6852).
+  void startSimulationAnimation(const simulate::ModeAnimation& animation, double phase);
+  void stopSimulationAnimation();
   QTimer* m_simulationAnimationTimer = nullptr;
   simulate::ModeAnimation m_simulationAnimation;
   double m_simulationAnimationPhase = 0.0;
@@ -7208,6 +7591,23 @@ private:
   // Logs a solve's steps; true when it stopped short of the full load and
   // said so in the message band.
   bool reportNonlinearSolve(const QString& study, const QJsonObject& result);
+  // Convergence during a solve (mitcad#7002). m_convergenceLive is the
+  // running (or last cancelled or failed) nonlinear solve as the panel shows
+  // it: its `study`, the increments ended so far as the `history`, the
+  // `running` step's line and whether it is `solving`; empty for another
+  // study's solve and once one has results. beginNonlinearSolve starts it,
+  // followNonlinearSolve (the solve's progress timer) adds the increments
+  // `ended` since the last call, endNonlinearSolve leaves the results in its
+  // place, or the increments that ended; each shows it in an open
+  // Convergence panel.
+  void beginNonlinearSolve(const QString& study);
+  void followNonlinearSolve(const QString& study, const QJsonArray& ended, const QString& running);
+  void endNonlinearSolve(const QString& study, bool solved);
+  void refreshConvergence();
+  // The panel's state: the live solve's, else the results' history, with
+  // the log lines of what is new in it.
+  void fillConvergence(CommandState& state, const QString& study);
+  QJsonObject m_convergenceLive;
   void animateSimulationSteps(const QJsonObject& field);
   // The load steps a nonlinear study has kept while it is solved
   // (mitcad#6969, app/command-notes/simulation-steps-so-far.md): how many the
@@ -7242,6 +7642,13 @@ private:
   // as HTML or PDF, Print Report… prints it.
   void registerSimulateReportCommands();
   CommandDef simulationShowMeshCommand();
+  // Whether Show Mesh is Hide Mesh now (mitcad#6725): the current study's
+  // mesh is in the view and no panel is open; its name, tooltip and label.
+  bool showMeshHides() const;
+  void syncShowMeshAction();
+  // The results or the mesh taken off the view, the study's eye and the
+  // session's switch off; `by` for the log ("Hide Results").
+  void hideSimulationResults(const QString& by);
   void saveSimulationReport(const QString& study);
   void printSimulationReport(const QString& study);
   // The views chosen for the report (mitcad#5179; Add View to Report,
@@ -7260,6 +7667,17 @@ private:
     std::shared_ptr<const simulate::ReportPicture> picture;
   };
   std::vector<SimulationReportView> m_simulationReportViews;
+  // The identity each study's name had last, and what a study that is gone
+  // had, by its identity: what it showed last, its report views and a drop's
+  // moment (mitcad#7414).
+  struct AsideStudy {
+    QString name;
+    QJsonObject display;
+    std::vector<SimulationReportView> views;
+    std::optional<double> moment;
+  };
+  QHash<QString, qint64> m_simulationIdentities;
+  QHash<qint64, AsideStudy> m_simulationAside;
   // The study's report pictures: its chosen views, or the current view
   // when none was chosen and the view shows the study's results or mesh.
   std::vector<SimulationReportView> simulationReportPictures(const QString& study);
@@ -7298,11 +7716,16 @@ private:
   // They alone, with the open panel's support or load (mitcad#6728).
   void showSimulationGlyphs();
   QJsonArray simulationProbeAt(const SelectionItem& item) const;
+  // The probes a Results panel picked or cleared kept with the current study
+  // (simulate/PickedProbes.hpp), one undo step that leaves its results as they
+  // are; false when refused.
+  bool keepSimulationProbes(const CommandState& state);
   // Topology studies (mitcad#3281; simulate/MainWindowSimulateTopology.cpp,
   // app/COMMANDS.md "The Simulate workspace: topology studies"): Topology
   // Settings (the target, kept regions, obstacles and manufacturing
   // constraints), Optimization History, Show Shape and Make Body; a solve's
-  // shape shown as it goes (showTopologyShape with the iteration) and its
+  // shape shown as it goes (showTopologyShape with the iteration, 0 for the
+  // final shape) and its
   // end reported (true when the study is a topology study and it said so).
   void registerSimulateTopologyCommands();
   CommandDef simulationTopologyCommand();
@@ -7317,8 +7740,14 @@ private:
   // the study does, whether the model took it or refused it).
   CommandDef simulationInfillCommand();
   bool reportInfillSolve(const QString& study, const QJsonObject& result);
+  // The end of a search for the lightest shape or print (mitcad#6645) in
+  // the log and the message band; `share` of the design space or the mean
+  // infill, 0 to 1. `warnings`: sentences said after it, which make it a
+  // warning (what the voxels change of a shape, mitcad#6634).
+  void reportLightest(const QString& study, const QJsonObject& lightest, double share,
+                      const QStringList& warnings = {});
   bool useSimulationInfill(const QJsonObject& study);
-  void showTopologyShape(const QString& study, const QJsonObject& shape, const QString& iteration);
+  void showTopologyShape(const QString& study, const QJsonObject& shape, int iteration);
   // The status line of a running topology study.
   QString topologyProgressText(const QString& study, const QJsonObject& topology) const;
   bool reportTopologySolve(const QString& study, const QJsonObject& result);
@@ -7416,12 +7845,12 @@ private:
   QString showPumpResults(const QString& study);
   CommandDef pumpPointCommand();
   // Airflow studies (mitcad#6076, simulate/MainWindowSimulateAirflow.cpp,
-  // app/COMMANDS.md "The Simulate workspace: Airflow"): Wind with the arrow
-  // in the view and what a solve will take, and Airflow Results.
+  // app/COMMANDS.md "The Simulate workspace: External Flow"): Incoming Flow with the arrow
+  // in the view and what a solve will take, and External Flow Results.
   void registerSimulateAirflowCommands();
   CommandDef airflowWindCommand();
   CommandDef airflowResultsCommand();
-  // The study's `airflow` part from the Wind panel; `why` and `input` when
+  // The study's `airflow` part from the Incoming Flow panel; `why` and `input` when
   // it is not complete.
   QJsonObject airflowWindOf(const CommandState& state, QString* why, QString* input) const;
   // The way a picked face, edge or axis gives the wind, in the design;
@@ -7463,13 +7892,13 @@ private:
     double travel = -1.0;
   };
   AirflowSolve m_airflowSolve;
-  // The Wind panel's estimate and warning, and whether it took the study's
+  // The Incoming Flow panel's estimate and warning, and whether it took the study's
   // results off the view.
   QString m_airflowEstimate;
   QString m_airflowWarning;
   bool m_airflowWindHidResults = false;
   // Aerodynamics studies (mitcad#6073, mitcad#6077, app/COMMANDS.md "The
-  // Simulate workspace: Aerodynamics"). MainWindowSimulateAero.cpp: the
+  // Simulate workspace: Aircraft"). MainWindowSimulateAero.cpp: the
   // aircraft as read off its bodies (`why` in words when it cannot be), its
   // `aerodynamics` object written back whole, the lines that say what was
   // read, the set-up panels and the Browser's rows ("surface:Wing").
@@ -7524,6 +7953,7 @@ private:
   void playTestFlight(bool on);
   void showTestFlight(double seconds);
   void testFlightKey(int key, bool pressed);
+  void readTestFlightGamepad();
   void endTestFlight(const QString& why, bool keepDock = false);
   struct TestFlight;
   std::shared_ptr<TestFlight> m_testFlight;
@@ -7567,9 +7997,11 @@ private:
   void dropSimulationMeshEstimate();
   void countSimulationMesh();
   // A `simulation_mesh_estimate` request counted on a worker thread: `done`
-  // is called on this one with the answer, or with why there is none.
-  void countSimulationElements(const QByteArray& request,
-                               const std::function<void(const QJsonObject& answer, const QString& refused)>& done);
+  // is called on this one with the answer, or with why there is none. What
+  // comes back asks the count to stop (mitcad#6426); empty when none runs.
+  std::function<void()>
+  countSimulationElements(const QByteArray& request,
+                          const std::function<void(const QJsonObject& answer, const QString& refused)>& done);
   struct SimulationMeshEstimateRun;
   std::shared_ptr<SimulationMeshEstimateRun> m_simulationMeshEstimate;
   // Thermal studies over time (mitcad#6152;
@@ -7618,6 +8050,68 @@ private:
   QJsonObject fatigueValues(const QString& study) const;
   bool putFatigue(const QString& study, const QJsonObject& values);
   QString showFatigueResults(const QString& study, const QJsonObject& display);
+  // Drop studies (mitcad#7011, simulate/MainWindowSimulateDrop.cpp,
+  // app/command-notes/drop.md): Drop Test and Drop Test Results, and the
+  // study's `drop` part.
+  void registerSimulateDropCommands();
+  CommandDef dropCommand();
+  CommandDef dropResultsCommand();
+  QJsonObject dropValues(const QString& study) const;
+  // Check's line of a study that is ready: how long it takes to solve,
+  // counted on a worker thread, with the check's `notes`. Counted beside a
+  // solve's meshing too (beginDropSolve), and what is left of it told while
+  // it runs (dropSolving, the kind's `solving`).
+  void tellDropEstimate(const QString& study, const QStringList& notes);
+  void beginDropSolve(const QString& study);
+  bool dropSolving(const QString& study, const QJsonObject& progress);
+  struct DropSolve {
+    int run = 0; // counts the solves, so that an old one's answer says nothing
+    QString study;
+    QString stage;
+    double seconds = 0.0; // the solve's estimated time; 0: not known
+    QElapsedTimer clock;  // since the stage began
+  };
+  DropSolve m_dropSolve;
+  int m_dropEstimateAsked = 0;
+  // A solve's end: its new results start with their highest stress.
+  void forgetDropDisplay(const QString& study, const QJsonObject& result);
+  // The results in the view by `display` (Drop Test Results' `flow`); why not in
+  // words. A picture at a moment, or of the whole time (-1).
+  QString showDropResults(const QString& study, const QJsonObject& display);
+  simulate::ResultsMesh dropPicture(int moment);
+  // The results the pictures and the player read (none: not solved), the
+  // place of the study's moment among those kept, and another moment chosen
+  // in the player.
+  struct DropMotion;
+  std::shared_ptr<DropMotion> m_dropMotion;
+  bool readDropMotion(const QString& study);
+  int dropMomentOf(const QString& study) const;
+  void goToDropMoment(int moment);
+  QHash<QString, double> m_dropMoments; // each study's moment, s
+  bool m_dropMomentWaits = false;       // for the model, which a job has
+  // The player under the view, shown with a drop study's results only:
+  // setSimulationShown hides it for any other picture (m_dropDrawing: this
+  // one is a drop study's). Closed by hand it stays so until the results are
+  // shown anew.
+  void showDropPlayer(int moment);
+  void hideDropPlayer();
+  QPointer<DropPlayerDock> m_dropPlayer;
+  bool m_dropPlayerClosed = false;
+  bool m_dropDrawing = false;
+  // Vibration studies (mitcad#6852, simulate/MainWindowSimulateVibration.cpp,
+  // app/COMMANDS.md "The Simulate workspace: vibration studies"): Shaking,
+  // Frequencies and Damping, and Vibration Results; the study's `vibration`
+  // part, and it written back whole; what the last picture asked for that a
+  // new solve no longer has taken off it; its results on the bodies, played
+  // with their phases when the display says "animate", why not in words.
+  void registerSimulateVibrationCommands();
+  CommandDef vibrationShakingCommand();
+  CommandDef vibrationDampingCommand();
+  CommandDef vibrationResultsCommand();
+  QJsonObject vibrationValues(const QString& study) const;
+  bool putVibration(const QString& study, const QJsonObject& values);
+  void forgetVibrationDisplay(const QString& study, const QJsonObject& vibration);
+  QString showVibrationResults(const QString& study, const QJsonObject& display);
   // The Library Manager and Submit to Community Library (mitcad#2776,
   // files/MainWindowLibraryManager.cpp): Library Manager… on Manage ›
   // Libraries and in Tools › Libraries, Submit to Community Library… in
@@ -7947,15 +8441,100 @@ private:
 
   // Esc that clears the selection (mitcad#5721) drops the picks not taken
   // yet: a window released whose pick the view has not made (the next
-  // frame's), a pick the view made that is still queued to onPicked (Esc's
-  // key came first), and a pick that waits for a job to end (onPicked),
-  // which would otherwise bring back what Esc cleared.
+  // frame's), the clicks the view keeps for a job's end, a pick the view
+  // made that is still queued to onPicked (Esc's key came first), and a
+  // pick that waits for a job to end (onPicked), which would otherwise
+  // bring back what Esc cleared. Esc that cancels a command drops the
+  // command's likewise (mitcad#7012).
   void dropPendingPicks();
   quint64 m_escapedPicks = 0; // onPicked's waiting picks check it
+  // The picks the view made that onPicked has not taken yet, queued or
+  // waiting for a job's end; an OK pressed after them waits (mitcad#7012,
+  // picksWaiting). pickTaken: one of them was taken or dropped.
+  int m_picksWaiting = 0;
+  void pickTaken();
+  // The command's OK waits and was pressed before this pick (its click's
+  // number, 0 for a pick made now): not the command's any more.
+  bool pickAfterOk(quint64 click) const;
 
   // A trial version's channel (mitcad#5973, cloud/MainWindowTrial.cpp):
   // its commands through the active design window's MitCad Cloud sign-in.
   static TrialCloud trialCloud();
+
+  // Folding (mitcad#6759, sheet/MainWindowFolding.cpp,
+  // app/command-notes/folding.md): a sheet part between its flat pattern and
+  // its finished shape. openFolding shows the panel under the view for the selected
+  // sheet (or the design's only one) and its stage in place of the body;
+  // foldingMoved draws the place the panel says, after a job that holds the
+  // design. Nothing in the design changes.
+  void registerFoldingCommand();
+  void openFolding();
+  void foldingMoved();
+  // The stage at the panel's place: its points, or the whole drawing.
+  // False when it closed the panel instead (the sheet is gone).
+  bool drawFolding(bool whole);
+  void findFoldingCollision();
+  // The folding sheet's body taken out of the bodies to show, its stage
+  // drawn where they had it.
+  void foldBodies(std::vector<BodyDisplay>& bodies);
+  // After a refresh (Undo, any change): the stage of the sheet as it is now.
+  void followFolding();
+  // The panel closed (`why` for the log), the body as it is back: a
+  // command, a sketch or a motion study starts.
+  void closeFolding(const QString& why);
+  void endFolding();
+  // The window's design replaced (resetCommandState).
+  void dropFolding();
+  QPointer<FoldingDock> m_foldingDock;
+  std::shared_ptr<SheetFolding> m_folding; // while the panel is open
+
+  // Manufacturing Check (mitcad#7292, MainWindowManufacturingCheck.cpp,
+  // app/command-notes/manufacturing-check.md): its list of components and
+  // findings in the command's panel, a method chosen there, and the check
+  // again after a change of the design (each refresh).
+  void addManufacturingCheck(CommandPanel& panel, const CommandDef& def);
+  void showManufacturingCheck(const QJsonObject& answer) override;
+  void chooseManufacturingMethod(const QString& component, const QString& method);
+  void followManufacturingCheck();
+  void endManufacturingCheck();
+  QPointer<QWidget> m_manufacturingView;
+  qint64 m_manufacturingRevision = -1; // the design's when it was listed last
+
+  // Export on Save (mitcad#7241, files/MainWindowExportOnSave.cpp,
+  // app/command-notes/export-on-save.md): the window that sets it, from the
+  // Browser's row, its menu and Manage › Design. `writeNow`: opened from a
+  // file that could not be written, which is tried again after OK while the
+  // design is as it was saved.
+  void editExportOnSave() override;
+  void showExportOnSave(bool writeNow);
+  // The design's print plates and coordinate systems File › Export offers.
+  ExportPlates exportPlates() const;
+  QVector<QPair<QString, QString>> exportFrames() const;
+  // After a save wrote the design's file at `path` (writeFile), which was at
+  // `previous` before it ("" for a first save): the files the design writes
+  // on save, in the background. Not for an agent's save.
+  void exportAfterSave(const QString& path, const QString& previous);
+  // `write_export_on_save`'s request without the design and what is known of
+  // the files; `folderWanted`: this computer has no folder for them.
+  QJsonObject exportOnSaveRequest(const QString& path, const QStringList& formats, bool& folderWanted) const;
+  void exportOnSaveEnded(const QString& design, const QJsonObject& answer);
+  // The status bar's word of it.
+  void tellExportOnSave(const QString& design, const QJsonObject& answer);
+  // Replace: the files that were there before are written over, now and on
+  // later saves. True when they are being written.
+  bool replaceForeignExports(const QString& design, const QJsonObject& answer);
+  // Closing the window waits for the files, with Skip, and says what went
+  // wrong.
+  void finishExportOnSave();
+  // The window goes: its files are given up without waiting.
+  void letExportOnSaveGo();
+  // document_save's `export_on_save`: written at once, in the folders the
+  // agent may write to; the answer, or {"error"}.
+  QJsonObject exportSavedForAgent(bool overwrite);
+  ExportOnSaveWriter* m_exportOnSave = nullptr; // from the first save that needs it
+  QString m_exportFolderUnsaved;                // chosen before the design has a file
+  QJsonObject m_exportOnSaveAnswer;             // the last save's
+  bool m_exportOnSaveClosing = false;
 };
 
 } // namespace mitcad

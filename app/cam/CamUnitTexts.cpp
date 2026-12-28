@@ -96,8 +96,8 @@ QString bottomFieldText(double bottom, const QString& unit) { return heightField
 QString madeDrillName(double diameter, const QString& unit) { return tr("%1 drill").arg(sizeText(diameter, unit, 6)); }
 
 QString madeDrillStatus(int number, double diameter, double fluteLength, const QString& unit) {
-  return tr("Made T%1, a %2 drill with %3 of flute and a 118° point: check its lengths and holder in the Libraries "
-            "window.")
+  return tr("Made T%1, a %2 drill with %3 of flute and a 118° point: check its lengths and holder in the CNC "
+            "Libraries window.")
       .arg(QString::number(number), sizeText(diameter, unit, 6), sizeText(fluteLength, unit, 6));
 }
 
@@ -116,6 +116,8 @@ QString ownHolderText(const QJsonObject& holder, const QString& unit) {
       .arg(textIn(holder, "name").toHtmlEscaped(),
            textIn(holder, "library") == QStringLiteral("design")
                ? QCoreApplication::translate("mitcad::CamLibrariesDialog", "in this design")
+           : textIn(holder, "library") == QStringLiteral("project")
+               ? QCoreApplication::translate("mitcad::CamLibrariesDialog", "in this project")
                : QCoreApplication::translate("mitcad::CamLibrariesDialog", "in your library"),
            fieldLengthInUnit(numberIn(holder, "gauge_length"), unit),
            fieldLengthInUnit(numberIn(holder, "diameter"), unit));

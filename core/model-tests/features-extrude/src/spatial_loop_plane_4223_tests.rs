@@ -124,6 +124,57 @@ fn the_loop_s_faces_keep_their_names_when_the_sketch_is_edited() {
     assert_eq!(faces(&doc, extrude), before);
 }
 
+/// The loop is offered (mitcad#7383) with the profile of curves that
+/// Extrude takes it by, along the plane it is offered in; the feature's
+/// profile is found among those offered, also when the sketch is edited.
+/// An outline that needs a construction or a reference curve to close is
+/// offered to nothing.
+#[test]
+fn the_loop_is_offered_as_the_extrusion_takes_it() {
+    let mut doc = Document::new(MockKernel::default());
+    let sketch = add(&mut doc, side(TOP));
+    let offered = doc.spatial_loops(sketch);
+    let [offer] = offered.as_slice() else {
+        panic!("one loop: {offered:?}");
+    };
+    let mut value = extrusion();
+    value["profile_curves"] = json!([offer.curves]);
+    let extrude = add(&mut doc, value);
+    let status = doc.status(extrude).cloned().expect("recomputed");
+    assert!(status.is_ok(), "{status:?}");
+    let (along, normal) = (direction(&last_extrusion(&doc)), offer.frame.normal());
+    assert!(
+        (0..3).all(|k| (along[k] - normal[k]).abs() < 1e-6),
+        "{along:?} against {normal:?}"
+    );
+    let entries = std::slice::from_ref(&offer.curves);
+    assert_eq!(doc.spatial_loops_taken(entries), [offer.clone()]);
+    doc.edit_feature(sketch, &def(side(TOP + 20.0))).unwrap();
+    let taken = doc.spatial_loops_taken(entries);
+    assert_eq!(taken.len(), 1, "{taken:?}");
+    assert_eq!(taken[0].key, offer.key);
+    assert_ne!(taken[0].region, offer.region);
+
+    let mut construction = side(TOP);
+    construction["curves"][2]["construction"] = json!(true);
+    let construction = add(&mut doc, construction);
+    let base = add(
+        &mut doc,
+        json!({"type": "sketch", "plane": "xy", "entities": [
+            {"id": "p1", "type": "point", "at": [60, -60]},
+            {"id": "p2", "type": "point", "at": [60, 60]},
+            {"id": "c3", "type": "line", "start": "p1", "end": "p2"}]}),
+    );
+    let mut reference = side(TOP);
+    reference["curves"][0] = json!({"id": "c5", "type": "reference",
+        "source": {"sketch": base.to_string(), "curve": "c3"}});
+    let reference = add(&mut doc, reference);
+    for uid in [construction, reference] {
+        assert_eq!(doc.status(uid).cloned(), Some(FeatureStatus::Ok));
+        assert!(doc.spatial_loops(uid).is_empty(), "{uid}");
+    }
+}
+
 /// Curves of a 3D sketch that lie in no one plane are still refused in
 /// words.
 #[test]

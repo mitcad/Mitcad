@@ -33,8 +33,10 @@ use mitcad_vec3::Vec3;
 use mitcad_voxel::VoxelGrid;
 
 use crate::backend::Macro;
+use crate::cpu::eight;
 use crate::cuts::{Links, cells_of, mend, shut_in};
 use crate::error::FlowError;
+use crate::lanes::{Eight, LANES, Lanes};
 use crate::lattice::{Q, index_of};
 use crate::openings::Place;
 use crate::tank::{Cuts, Layout, Level, SKIP, Tank, WALL};
@@ -203,8 +205,17 @@ pub(crate) struct Shape {
 }
 
 impl Shape {
-    fn of(grid: &VoxelGrid, bodies: &[Vec<[Vec3; 3]>], places: &[Place]) -> Self {
-        let (mut owners, mut links) = cells_of(grid, bodies);
+    /// None once `stop` says so.
+    fn of(
+        grid: &VoxelGrid,
+        bodies: &[Vec<[Vec3; 3]>],
+        places: &[Place],
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Self> {
+        let (mut owners, mut links) = cells_of(grid, bodies, stop);
+        if stop() {
+            return None;
+        }
         let mut zones: Vec<Vec<u32>> = Vec::with_capacity(places.len());
         for place in places {
             let mut cells = place.open(grid, &mut owners, &mut links);
@@ -220,13 +231,13 @@ impl Shape {
             }
         }
         let solid: Vec<bool> = owners.iter().map(|owner| *owner > 0).collect();
-        mend(grid, &solid, &mut links);
-        Self {
+        mend(grid, &solid, &mut links, stop);
+        (!stop()).then_some(Self {
             grid: *grid,
             owners,
             links,
             zones,
-        }
+        })
     }
 
     fn cuts(&self) -> Cuts {
@@ -309,6 +320,14 @@ pub struct WarmTank {
 
 impl WarmTank {
     pub fn new(warm: WarmLayout<'_>) -> Result<Self, FlowError> {
+        Self::new_until(warm, &|| false)
+    }
+
+    /// [`WarmTank::new`] that ends with [`FlowError::Cancelled`] soon after
+    /// `stop` says so (mitcad#7063): it looks where [`Tank::new_until`] does,
+    /// while it finds the bodies in each box's cells, and at each plane of the
+    /// cells' heat.
+    pub fn new_until(warm: WarmLayout<'_>, stop: &dyn Fn() -> bool) -> Result<Self, FlowError> {
         let WarmLayout {
             layout,
             bodies,
@@ -323,15 +342,23 @@ impl WarmTank {
         let tank = {
             // The boxes are laid from the outermost, so the last is the finest.
             let cut = |grid: &VoxelGrid| {
-                let shape = Shape::of(grid, bodies, &places);
-                let cuts = shape.cuts();
-                *kept.borrow_mut() = Some(shape);
+                let shape = Shape::of(grid, bodies, &places, stop);
+                // Stopped, the tank ends before it reads them.
+                let cuts = shape.as_ref().map_or_else(
+                    || Cuts {
+                        solid: Vec::new(),
+                        links: Links::new(),
+                    },
+                    Shape::cuts,
+                );
+                *kept.borrow_mut() = shape;
                 cuts
             };
-            Tank::new(&Layout {
+            let layout = Layout {
                 bodies: &cut,
                 ..layout
-            })?
+            };
+            Tank::new_until(&layout, stop)?
         };
         let Some(shape) = kept.into_inner() else {
             return Err(FlowError::Setup("there is no box of cells".to_owned()));
@@ -360,7 +387,7 @@ impl WarmTank {
                     counts: &counts,
                     alpha: alpha / steps,
                 }
-                .heat(lift.map(|v| (v * steps) as f32), ambient as f32),
+                .heat(lift.map(|v| (v * steps) as f32), ambient as f32, stop)?,
             );
         }
         for inner in 1..heat.len() {
@@ -445,15 +472,27 @@ impl WarmTank {
     }
 
     /// The first air of a box from its first populations: the velocity, and
-    /// the number of the zone it is in from 1.
-    pub fn first_air(&self, index: usize, first: &[f32]) -> Vec<Macro> {
+    /// the number of the zone it is in from 1. It asks `stopped` at each plane
+    /// of cells (mitcad#7126); none once it says so.
+    pub fn first_air_until(
+        &self,
+        index: usize,
+        first: &[f32],
+        stopped: &dyn Fn() -> bool,
+    ) -> Option<Vec<Macro>> {
         let level = &self.tank.levels[index];
+        let plane = level.places.cells[0] * level.places.cells[1];
         let mut air = vec![[0.0f32; 4]; level.places.count()];
-        for (cell, value) in air.iter_mut().enumerate() {
-            if level.kinds[cell] != SKIP {
-                let f = std::array::from_fn(|i| first[level.places.leaving(false, cell, i)]);
-                let [_, u, v, w] = crate::cpu::macros_of(&f);
-                *value = [u, v, w, 0.0];
+        for (z, cells) in air.chunks_mut(plane).enumerate() {
+            if stopped() {
+                return None;
+            }
+            for (cell, value) in (z * plane..).zip(cells) {
+                if level.kinds[cell] != SKIP {
+                    let f = std::array::from_fn(|i| first[level.places.leaving(false, cell, i)]);
+                    let [_, u, v, w] = crate::cpu::macros_of(&f);
+                    *value = [u, v, w, 0.0];
+                }
             }
         }
         if index + 1 == self.tank.levels.len() {
@@ -463,7 +502,7 @@ impl WarmTank {
                 }
             }
         }
-        air
+        Some(air)
     }
 
     /// The balance of every body from what its cells exchange
@@ -608,7 +647,12 @@ impl Making<'_> {
         self.parts[owner as usize - 1].ratio
     }
 
-    fn heat(&self, lift: [f32; 3], ambient: f32) -> HeatLevel {
+    fn heat(
+        &self,
+        lift: [f32; 3],
+        ambient: f32,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<HeatLevel, FlowError> {
         let level = self.level;
         let count = level.places.count();
         let mut kinds = vec![DEAD; count];
@@ -618,6 +662,9 @@ impl Making<'_> {
         let [nx, ny, nz] = level.places.cells;
         let margin = level.margin;
         for z in margin..nz - margin {
+            if stop() {
+                return Err(FlowError::Cancelled);
+            }
             for y in margin..ny - margin {
                 for x in margin..nx - margin {
                     let here = [x, y, z];
@@ -644,7 +691,7 @@ impl Making<'_> {
         for (number, own) in cells.iter().enumerate() {
             kinds[own.cell as usize] = OWN + number as u32;
         }
-        HeatLevel {
+        Ok(HeatLevel {
             kinds,
             cells,
             solids: first,
@@ -653,7 +700,7 @@ impl Making<'_> {
             alpha: self.alpha as f32,
             lift,
             ambient,
-        }
+        })
     }
 
     /// A cell's record; its places around the outermost box go to `edges`.
@@ -873,7 +920,157 @@ fn carried(
     out * value
 }
 
+/// Eight cells' temperatures from `at` on.
+#[inline(always)]
+fn warm_at<V: Eight>(t: &[f32], at: usize) -> Lanes<V> {
+    Lanes::load(eight(&t[at..at + LANES]))
+}
+
+/// The speeds along axis `d` in eight cells from `at` on.
+#[inline(always)]
+fn speed_at<V: Eight>(air: &[Macro], at: usize, d: usize) -> Lanes<V> {
+    let air = &air[at..at + LANES];
+    let mut speeds = [0.0f32; LANES];
+    for lane in 0..LANES {
+        speeds[lane] = air[lane][d];
+    }
+    Lanes::load(&speeds)
+}
+
+/// [`limited`] of eight cells; `readable` is above 0 where the place behind can
+/// be read, none where all can.
+#[inline(always)]
+fn limited_eight<V: Eight>(
+    from: Lanes<V>,
+    to: Lanes<V>,
+    far: Lanes<V>,
+    readable: Option<Lanes<V>>,
+) -> Lanes<V> {
+    let zero = Lanes::<V>::zero();
+    let ahead = to - from;
+    let behind = from - far;
+    let (a, b) = (behind.size(), ahead.size());
+    let twice: Lanes<V> = 2.0 * a;
+    let step = twice
+        .least((b + twice).over(Lanes::all(3.0)))
+        .least(2.0 * b);
+    let half: Lanes<V> = 0.5 * step;
+    let moved = ahead.up_to(zero, from - half, from + half);
+    let value = (ahead * behind).up_to(zero, from, moved);
+    match readable {
+        None => value,
+        Some(readable) => readable.up_to(zero, from + 0.5 * ahead, value),
+    }
+}
+
+/// The records of eight air cells side by side, for [`HeatLevel::next_eight`].
+pub(crate) struct Records<V> {
+    through: [Lanes<V>; 6],
+    /// 1 where a record has the face's [`FLOWS`] and [`FAR`], else 0.
+    flows: [Lanes<V>; 6],
+    far: [Lanes<V>; 6],
+    /// Every record's bits together.
+    any: u32,
+    capacity: Lanes<V>,
+}
+
 impl HeatLevel {
+    /// The records of eight cells of these kinds; none when one has no record,
+    /// or one of a body or beside a finer box.
+    #[inline(always)]
+    pub(crate) fn records<V: Eight>(&self, kinds: &[u32]) -> Option<Records<V>> {
+        const OTHERS: u32 = (63 << SEAM) | SOLID | HELD;
+        let kinds = &kinds[..LANES];
+        let mut through = [[0.0f32; LANES]; 6];
+        let mut flows = [[0.0f32; LANES]; 6];
+        let mut far = [[0.0f32; LANES]; 6];
+        let mut capacity = [0.0f32; LANES];
+        let mut any = 0;
+        for lane in 0..LANES {
+            if kinds[lane] < OWN {
+                return None;
+            }
+            let own = &self.cells[(kinds[lane] - OWN) as usize];
+            if own.bits & OTHERS != 0 {
+                return None;
+            }
+            any |= own.bits;
+            capacity[lane] = own.capacity;
+            for face in 0..6 {
+                let has = |from: u32| ((own.bits >> (from + face as u32)) & 1) as f32;
+                through[face][lane] = own.through[face];
+                flows[face][lane] = has(FLOWS);
+                far[face][lane] = has(FAR);
+            }
+        }
+        let mut out = Records {
+            through: [Lanes::zero(); 6],
+            flows: [Lanes::zero(); 6],
+            far: [Lanes::zero(); 6],
+            any,
+            capacity: Lanes::load(&capacity),
+        };
+        for face in 0..6 {
+            out.through[face] = Lanes::load(&through[face]);
+            out.flows[face] = Lanes::load(&flows[face]);
+            out.far[face] = Lanes::load(&far[face]);
+        }
+        Some(out)
+    }
+
+    /// [`Self::next`] of eight cells from `cell` on (mitcad#7178): air among air,
+    /// or air of these records. The sums are taken in the same order, so the
+    /// temperatures are the same.
+    #[inline(always)]
+    pub(crate) fn next_eight<V: Eight>(
+        &self,
+        cell: usize,
+        strides: &[isize; 6],
+        t: &[f32],
+        air: &[Macro],
+        records: Option<&Records<V>>,
+    ) -> Lanes<V> {
+        let zero = Lanes::<V>::zero();
+        let here = warm_at::<V>(t, cell);
+        let mut gained = zero;
+        for face in 0..6 {
+            let d = face / 2;
+            let there = cell.wrapping_add_signed(strides[face]);
+            let next = warm_at::<V>(t, there);
+            let along: Lanes<V> =
+                0.5 * (speed_at::<V>(air, cell, d) + speed_at::<V>(air, there, d));
+            let out = if face % 2 == 1 { along } else { -along };
+            // Against the way out: the place behind the cell where the air
+            // leaves it, behind the neighbour where it comes in.
+            let behind = warm_at::<V>(t, cell.wrapping_add_signed(strides[face ^ 1]));
+            // The last layer of the outermost box has no place behind it.
+            let beyond = if records.is_none_or(|own| (own.any >> (FAR + face as u32)) & 1 == 1) {
+                warm_at::<V>(t, there.wrapping_add_signed(strides[face]))
+            } else {
+                zero
+            };
+            let from = out.up_to(zero, next, here);
+            let to = out.up_to(zero, here, next);
+            let far = out.up_to(zero, beyond, behind);
+            match records {
+                None => {
+                    let carried = out * limited_eight(from, to, far, None);
+                    gained = gained + (self.alpha * (next - here) - carried);
+                }
+                Some(own) => {
+                    let readable = out.up_to(zero, own.far[face], own.flows[face ^ 1]);
+                    let carried = out * limited_eight(from, to, far, Some(readable));
+                    gained = gained + own.through[face] * (next - here);
+                    gained = gained - own.flows[face].up_to(zero, zero, carried);
+                }
+            }
+        }
+        match records {
+            None => here + gained,
+            Some(own) => here + gained.over(own.capacity),
+        }
+    }
+
     /// The heat that leaves the four fine cells of a piece of this box's side in a
     /// step, in the outer cells' (one holds eight fine ones).
     pub(crate) fn seam(&self, seam: &Seam, strides: &[isize; 6], t: &[f32], air: &[Macro]) -> f32 {

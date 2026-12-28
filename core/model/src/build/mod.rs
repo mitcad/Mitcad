@@ -158,7 +158,9 @@ pub struct BuildRecord {
     /// A member of a spacing set: the set's lead (its first member).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub set: Option<ComponentUid>,
-    /// The lead's: the set's definition (`spacing.rs`).
+    /// The lead's: the set's definition (`spacing.rs`). A mounted
+    /// component's: the series of mounts it is in, `{"series": "C5"}`
+    /// (mitcad#7328, `mount_sets.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spacing: Option<serde_json::Value>,
     /// A member by two points: the placement it was made with (`build_place`'s
@@ -186,7 +188,7 @@ pub struct BuildRecord {
     pub rule: Option<u32>,
     // The middle of a free stretch (mitcad#1401).
     /// A part on a side placed from the middle of the free stretch it
-    /// stands in (`from` `gap`): the profiles on the same slot it is
+    /// stands in (`from` `gap`): the profiles on the same side it is
     /// centred between, towards end A and towards end B; None for the
     /// side's end.
     #[serde(default, skip_serializing_if = "Option::is_none")]

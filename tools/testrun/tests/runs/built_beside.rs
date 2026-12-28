@@ -23,34 +23,11 @@
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-fn program(variable: &str, default: &str) -> String {
-    std::env::var(variable)
-        .ok()
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| default.to_owned())
-}
-
-/// A path as a CMake bracket argument.
-fn bracket(path: &Path) -> String {
-    format!("[==[{}]==]", path.display())
-}
-
-/// The scratch folder of a test, empty.
-fn scratch(test: &str) -> PathBuf {
-    let root =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{test}-{}", std::process::id()));
-    if root.exists() {
-        fs::remove_dir_all(&root).unwrap();
-    }
-    fs::create_dir_all(root.join("build")).unwrap();
-    fs::create_dir_all(root.join("fake")).unwrap();
-    fs::create_dir_all(root.join("messages")).unwrap();
-    root
-}
+use crate::tree::{bracket, program, scratch};
 
 /// The fake `core/cargo-tests.cmake`: `build` lists the crate's binary and
 /// notes the state of the build beside it saw in `seen-build`; `run
@@ -199,7 +176,10 @@ fn seen(root: &Path, what: &str) -> String {
 
 #[test]
 fn the_build_starts_only_after_the_build_beside_has_ended() {
-    let root = scratch("the_build_waits_for_the_build_beside");
+    let root = scratch(
+        "the_build_waits_for_the_build_beside",
+        &["build", "fake", "messages"],
+    );
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     build_tree(&root, &cmake, "ok");
     let (said, code) = run(&root);
@@ -220,7 +200,10 @@ fn a_failed_build_beside_is_not_built_again() {
     // One owner per build (2.12.2026, check pipeline plan G3): after the
     // build beside failed, the runner does not build it again in the same
     // run; its row is not run and says why.
-    let root = scratch("a_failed_build_beside_is_not_built_again");
+    let root = scratch(
+        "a_failed_build_beside_is_not_built_again",
+        &["build", "fake", "messages"],
+    );
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     build_tree(&root, &cmake, "failed");
     let (said, _) = run(&root);
@@ -234,7 +217,10 @@ fn a_killed_build_beside_is_not_waited_for() {
     // The group beside was killed before it wrote its end: its state still
     // says it builds, with a process that is gone. The run neither waits for
     // ever nor builds it again.
-    let root = scratch("a_killed_build_beside_is_not_waited_for");
+    let root = scratch(
+        "a_killed_build_beside_is_not_waited_for",
+        &["build", "fake", "messages"],
+    );
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     build_tree(&root, &cmake, "running");
     let mut child = Command::new("true").spawn().unwrap();

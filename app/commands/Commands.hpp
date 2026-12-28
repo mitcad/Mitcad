@@ -22,6 +22,7 @@ namespace mitcad {
 
 class CommandContext;
 class CommandState;
+class CloudCommunity;
 class CommandRegistry;
 class DocumentHost;
 struct CommandDef;
@@ -81,10 +82,13 @@ void registerSheetMetalCommands(CommandRegistry& registry, const CommandContext&
 // Casework, Linear Component, Gear Drive, Mount Component; mitcad#4609),
 // TIMBER (Timber, Wall, Floor / Roof; mitcad#520), CONNECT (Connector,
 // Fasteners, Wood Joint, Weld, Swap Fastener), MODIFY (Length, Ends, Flip, Rotate
-// 90 deg, Spacing Set, Timber Frame), OUTPUT (Cut List, Parts List). `host` runs their model
+// 90 deg, Spacing Set, Timber Frame), OUTPUT (Cut List, Parts List), PIPING
+// (Piping; mitcad#7161). `host` runs their model
 // commands; the lists' dialogs open over `window` with the design's name.
+// `community`: the window's MitCad Cloud, for Piping's libraries.
 void registerBuildCommands(CommandRegistry& registry, const CommandContext& context, DocumentHost& host,
-                           QWidget* window, std::function<QString()> designName);
+                           QWidget* window, std::function<QString()> designName,
+                           std::function<CloudCommunity*()> community);
 
 // Derived Component (mitcad#1812, DerivedPartCommands.cpp): the edit panel
 // of a derived part (a BUILD part, a library part or a linked design
@@ -118,8 +122,9 @@ void registerAutoConstrainCommands(CommandRegistry& registry, sketch::SketchCont
 // SURFACE (mitcad#455, SurfaceCommands.cpp), in the menu's sections
 // (mitcad#1778): Surface Extrude, Surface Revolve, Surface Sweep, Surface
 // Loft; Patch, Ruled Surface, Boundary Surface, Blend Surface; Extend,
-// Trim, Untrim, Offset Surface; Match Surface, Fair Surface, Reverse
-// Normal; Stitch, Unstitch, Flatten (FlattenCommands.cpp), Thicken.
+// Trim, Untrim, Offset Surface; Match Surface, Fair Surface, Rebuild
+// Surface (RebuildSurfaceCommand.cpp), Reverse Normal; Stitch, Unstitch,
+// Flatten (FlattenCommands.cpp), Thicken.
 void registerSurfaceCommands(CommandRegistry& registry, const CommandContext& context);
 
 // Redefine Sketch Plane (mitcad#787, SketchPlaneCommands.cpp): a sketch
@@ -143,8 +148,10 @@ struct FormEditHooks {
   std::function<std::optional<gp_Trsf>()> placement;
   // The cage drawn and picked over the view (the `form_cage` answer), the
   // picks (FormCage.hpp's pickedText), the kind a click picks ("faces",
-  // "edges", "vertices") and whether clicks pick at all.
-  std::function<void(const QJsonObject& cage, const QString& picked, const QString& kind, bool picking)> show;
+  // "edges", "vertices"), whether clicks pick at all, and whether the edit
+  // takes one edge alone (forms::takesOneEdge).
+  std::function<void(const QJsonObject& cage, const QString& picked, const QString& kind, bool picking, bool oneEdge)>
+      show;
   // The panel ended: the cage is no longer drawn.
   std::function<void()> ended;
   // The panel's Display (mitcad#5525), as it starts and as it changes: Box
@@ -152,6 +159,10 @@ struct FormEditHooks {
   // faces; Smooth (false) draws the body and the cage's lines. A view
   // setting only: no light bulb, no undo step.
   std::function<void(bool box)> display;
+  // The panel says again what Apply would do, once the model is idle: Undo
+  // Last Edit and Undo All Edits changed the cage under its inputs
+  // (mitcad#7574).
+  std::function<void()> inspectAgain;
 };
 // Edit Form's id: the main window opens it for a Form feature
 // (MainWindow::editForm) and passes the view's picks to its hidden input

@@ -60,9 +60,8 @@ if [ -z "$part" ] && [ -n "$(find "$reported" -maxdepth 1 -type f -name '*.zip' 
   ui_fail "the test files' folder of the report holds no archive b23338f9 with the part f073f544"
 fi
 if [ -z "$part" ]; then
-  echo "skip the reported project of the private test files (MITCAD_MITCAD_REPORTED/cloud-2206)"
-  echo "PASS: Edit Parameters names the linked parameter in the reported project (skipped)"
-  exit 0
+  echo "skipped: the reported project of the private test files is not here (MITCAD_MITCAD_REPORTED/cloud-2206)"
+  exit 77
 fi
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/parameter-linked-source-reported.mitcad-ui
@@ -87,5 +86,7 @@ names() {
 }
 
 names "Floating" "$part" --chrome=floating
-names "Docked" "$(unpack "$work/docked")" --chrome=docked
+if ui_layout_part docked; then
+  names "Docked" "$(unpack "$work/docked")" --chrome=docked
+fi
 ui_finish 'UI Edit Parameters: the linked parameter beside a driven dimension (reported project)'

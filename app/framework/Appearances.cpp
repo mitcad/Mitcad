@@ -505,6 +505,13 @@ constexpr OwnMaterialName kBuiltInMaterials[] = {
     {"glass", QT_TRANSLATE_NOOP("MaterialName", "Glass")},
     {"water", QT_TRANSLATE_NOOP("MaterialName", "Water")},
     {"resin_standard", QT_TRANSLATE_NOOP("MaterialName", "Resin - Standard")},
+    // The alloys and the plastic CAM's cutting values are for (mitcad#7215).
+    {"steel_1040", QT_TRANSLATE_NOOP("MaterialName", "Steel 1040")},
+    {"steel_4140", QT_TRANSLATE_NOOP("MaterialName", "Alloy Steel 4140")},
+    {"stainless_316", QT_TRANSLATE_NOOP("MaterialName", "Stainless Steel 316")},
+    {"aluminum_7075", QT_TRANSLATE_NOOP("MaterialName", "Aluminum 7075")},
+    {"pom", QT_TRANSLATE_NOOP("MaterialName", "POM")},
+    {"carbon_fiber", QT_TRANSLATE_NOOP("MaterialName", "Carbon Fiber")},
 };
 
 // The same names as a command's choices give them (physicalMaterialSources,
@@ -518,12 +525,18 @@ constexpr OwnMaterialName kBuiltInMaterials[] = {
     QT_TRANSLATE_NOOP("Choice", "PLA Plastic"),   QT_TRANSLATE_NOOP("Choice", "Nylon"),
     QT_TRANSLATE_NOOP("Choice", "Polycarbonate"), QT_TRANSLATE_NOOP("Choice", "Glass"),
     QT_TRANSLATE_NOOP("Choice", "Water"),         QT_TRANSLATE_NOOP("Choice", "Resin - Standard"),
+    QT_TRANSLATE_NOOP("Choice", "Steel 1040"),    QT_TRANSLATE_NOOP("Choice", "Alloy Steel 4140"),
+    QT_TRANSLATE_NOOP("Choice", "Aluminum 7075"), QT_TRANSLATE_NOOP("Choice", "Stainless Steel 316"),
+    QT_TRANSLATE_NOOP("Choice", "POM"),           QT_TRANSLATE_NOOP("Choice", "Carbon Fiber"),
 };
 
-// The built-in woods and panels after them (mitcad#1706,
-// core/model-leaves/src/material.rs, BUILT_IN_WOODS): not printed, so not among
+// The built-in woods and panels after them (mitcad#1706; the last two of
+// MATERIALS, mitcad#7196, and core/model-leaves/src/material.rs,
+// BUILT_IN_WOODS): not printed, so not among
 // the print analysis' materials.
 constexpr OwnMaterialName kBuiltInWoods[] = {
+    {"wood_balsa", QT_TRANSLATE_NOOP("MaterialName", "Wood - Balsa")},
+    {"wood_spruce", QT_TRANSLATE_NOOP("MaterialName", "Wood - Spruce")},
     {"wood_pine", QT_TRANSLATE_NOOP("MaterialName", "Wood - Pine")},
     {"wood_oak", QT_TRANSLATE_NOOP("MaterialName", "Wood - Oak")},
     {"wood_birch", QT_TRANSLATE_NOOP("MaterialName", "Wood - Birch")},
@@ -533,6 +546,7 @@ constexpr OwnMaterialName kBuiltInWoods[] = {
 
 // Their names as choices give them (physicalMaterialSources, mitcad#2737).
 [[maybe_unused]] const char* const kBuiltInWoodChoices[] = {
+    QT_TRANSLATE_NOOP("Choice", "Wood - Balsa"),   QT_TRANSLATE_NOOP("Choice", "Wood - Spruce"),
     QT_TRANSLATE_NOOP("Choice", "Wood - Pine"),    QT_TRANSLATE_NOOP("Choice", "Wood - Oak"),
     QT_TRANSLATE_NOOP("Choice", "Wood - Birch"),   QT_TRANSLATE_NOOP("Choice", "Plywood - birch"),
     QT_TRANSLATE_NOOP("Choice", "MDF - raw"),

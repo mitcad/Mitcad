@@ -19,7 +19,8 @@
 #      under it); OK keeps `belt_with`.
 #   3. Gear2 edited: placed where its mesh had it (the centre distance 40
 #      mm at 90 degrees: (0, -40) on XY), Mesh With Gear1; OK keeps
-#      `mesh_with.angle`.
+#      `mesh_with.angle`. Saved: the file has all three in their earlier
+#      form, without an `at`.
 #   4. Box on the block's top face: the click measured from the two nearest
 #      edges, its x along Reference 1; another top edge clicked becomes a
 #      reference; the distances typed 10 and 12; More opened, Angle 10 in
@@ -79,7 +80,7 @@ ui_step "height 25"                        ui_type_in "Panel Cylinder input heig
 ui_expect_new "Preview Cylinder: ok" "25 high previewed" 30
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Edited F3" "Cylinder1 edited, its plane and centre kept" 30
+ui_expect_new "Edited F3" "Cylinder1 edited" 30
 ui_expect_volume "Body [^ ]* (F3\.b0): volume [0-9.]* -> \([0-9.]*\) mm3" \
   "$(awk 'BEGIN { printf "%.6f", 3.14159265358979 * 25 * 25 }')" "25 high, where it was"
 
@@ -92,7 +93,7 @@ ui_expect_new "Pulley Check Belt: 1 feature" "Pulley1 checks the belt"
 ui_expect_new "Pulley belt check with F4: Belt length 200 mm (100 teeth)" "the belt round both" 30
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Edited F5" "Pulley2 saved as it was (belt_with)" 30
+ui_expect_new "Edited F5" "Pulley2 edited" 30
 
 echo "--- 3. A gear written meshing another at an angle (mesh_with.angle)"
 ui_mark
@@ -103,8 +104,19 @@ ui_expect_new "Gear Mesh With: 1 feature" "still meshing Gear1"
 ui_expect_new "Preview Gear: ok" "previewed where it was" 30
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Edited F7" "Gear2 saved as it was (mesh_with.angle)" 30
+ui_expect_new "Edited F7" "Gear2 edited" 30
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+# What the three keep, as the file has it: their earlier form, no `at`.
+ui_focus_main
+ui_mark
+ui_key ctrl+s
+ui_expect_new "Saved $WORK/earlier.mitcad" "saved" 30
+KEPT=$(jq -c '[([.features[] | select(.type == "cylinder")][0] | (has("plane") and has("center")), has("at")),
+  ([.features[] | select(.type == "pulley")][1] | has("belt_with"), has("at")),
+  ([.features[] | select(.type == "gear")][1] | ((.mesh_with // {}) | has("angle")), has("at"))]' "$WORK/earlier.mitcad")
+[ "$KEPT" = '[true,false,true,false,true,false]' ] ||
+  ui_fail "not saved in their earlier form (plane and center, at; belt_with, at; mesh_with.angle, at): $KEPT"
+echo "ok   saved in their earlier form: plane and centre, belt_with, mesh_with.angle, no at"
 
 echo "--- 4. A box on the block's top face, measured from its edges"
 ui_mark

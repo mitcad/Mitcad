@@ -19,7 +19,6 @@ expect-ever 'View area' 30
 wait-idle
 window-resize 1000 800
 window-move 10 10
-sleep 300
 wait-idle
 
 # 1. The Browser and the Command panel floated.

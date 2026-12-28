@@ -23,4 +23,10 @@ rust::Vec<OutlineCurve> face_outline(const geometry::Shape& shape, rust::Str fac
 rust::Vec<OutlineCurve> face_silhouettes(const geometry::Shape& shape, rust::Str face,
                                          std::array<double, 3> direction);
 
+// The curves where the draft along `direction` is `angle` (radians) on the
+// faces the names resolve to, on every face for no names
+// (geometry::isoclines; mitcad#7003: Silhouette Curve).
+rust::Vec<OutlineCurve> isoclines(const geometry::Shape& shape, rust::Slice<const rust::String> faces,
+                                  std::array<double, 3> direction, double angle);
+
 } // namespace mitcad::bridge

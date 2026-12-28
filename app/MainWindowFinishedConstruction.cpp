@@ -52,9 +52,10 @@ std::vector<SketchEntityDisplay> MainWindow::allShownSketchEntities() const {
 void MainWindow::setShownSketchEntities(std::vector<SketchEntityDisplay> entities) {
   QMap<QString, int> leftOut; // by sketch
   if (!sketch::hideFinishedConstruction()) {
-    m_sketchDisplayFull.clear();
     m_viewer->setSketchEntities(entities);
-    m_sketchDisplay = std::move(entities);
+    // The lists before are freed later (mitcad#6402).
+    m_viewer->releaseLater(std::exchange(m_sketchDisplayFull, {}),
+                           std::exchange(m_sketchDisplay, std::move(entities)));
   } else {
     // The edited sketch, 2D or 3D, keeps all of its construction geometry.
     const QString edited = editingSketchUid();
@@ -71,8 +72,8 @@ void MainWindow::setShownSketchEntities(std::vector<SketchEntityDisplay> entitie
       }
     }
     m_viewer->setSketchEntities(shown);
-    m_sketchDisplay = std::move(shown);
-    m_sketchDisplayFull = std::move(entities);
+    m_viewer->releaseLater(std::exchange(m_sketchDisplayFull, std::move(entities)),
+                           std::exchange(m_sketchDisplay, std::move(shown)));
   }
   // For UI tests: whose construction curves the view leaves out, when that
   // changes ("Construction curves hidden: F1 (1), F4 (2)").

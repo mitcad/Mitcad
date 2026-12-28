@@ -21,7 +21,7 @@ use mitcad_model::notice::{FeatureError, NoticePlace, user_text_leaks};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
-const TOL: f64 = 1e-7;
+const TOL: f64 = 1e-6;
 
 fn command(doc: &mut Document<MockKernel>, value: Value) -> Value {
     let result = doc

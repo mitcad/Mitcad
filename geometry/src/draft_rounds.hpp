@@ -63,6 +63,10 @@ struct DraftRounds {
     // for one between such a face and a rounding of a layer below k, made
     // again after it (mitcad#4531).
     int layer = 0;
+    // The rounding's face in the input body (mitcad#5411): where two of its
+    // sides meet along several edges that roundings of different layers
+    // round, each edge is made again by the rounding that lies along it.
+    TopoDS_Face face;
   };
   std::vector<Round> rounds;
 };

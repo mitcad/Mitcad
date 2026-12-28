@@ -21,7 +21,7 @@
 //!   with their attributes and attribute definitions, texts, multiline
 //!   texts, leaders, tolerances, dimensions of every kind and arc length
 //!   dimensions, hatches, viewports, multilines, images and wipeouts,
-//!   tables in R2007 ([`table`]); regions with their body's text form up
+//!   tables from R2004 on ([`table`]); regions with their body's text form up
 //!   to R2010 and its binary form, in the data storage, from R2013 on
 //!   ([`region`]);
 //! - the objects the reader decodes ([`objects`]): dictionaries (with a
@@ -35,19 +35,21 @@
 //!   multiline texts, aligned and radial dimensions, block references
 //!   and hatches ([`context`]), the draw order of a block's entities, the
 //!   raster variables and named page setups (mitcad#6406);
-//! - multileader styles from R2007 on, and in R2007 multileaders and their
-//!   annotative context data ([`mleader`]); a file of R2000 or R2004 has
-//!   none of them, so they are left out of it and counted (the drafting
-//!   crate's `.dxf` and `.dwg` give the multileaders there as leaders with
-//!   their texts or block references);
+//! - from R2007 on multileaders, their styles and their annotative
+//!   context data ([`mleader`]); a file of R2000 or R2004 has none of them,
+//!   so they are left out of it and counted (the drafting crate's `.dxf`
+//!   and `.dwg` give the multileaders there as leaders with their texts or
+//!   block references);
 //! - an object or entity kept as stored (`{MITCAD_DWG`, the reader's
 //!   [`crate::to_dxf`] keeps the objects it does not decode so: proxies, the
 //!   associative framework's constraint groups, variables, dependencies and
 //!   networks), its stored bytes as they were, under its own type, when the
 //!   file is written in the version they were stored in (the group's own,
-//!   else [`Options::kept_version`]); an object stored in R2007 or R2010
-//!   goes into a file of R2013 as a proxy object of its class, its data,
-//!   strings and handles as they were ([`proxy`]);
+//!   else [`Options::kept_version`]); in a file of another version from
+//!   R2004 on it is a proxy of its class, its data, strings and handles as
+//!   they were ([`proxy`]);
+//! - the 3D entities of the file the drawing came from, back into it as
+//!   they were stored ([`write_with_bodies`], mitcad#6601);
 //! - each object's extended data, reactors and extension dictionary.
 //!
 //! What only a left-out entity or object owned (its extension dictionary
@@ -70,11 +72,11 @@
 //! data in R2000 and R2004); a region without its body in the version's
 //! form; the context data of other kinds (a hatch's per view, a multiline
 //! text's with columns, the other dimensions'); what is kept as stored and
-//! does not go into the version as a proxy ([`proxy::NOT_WRITTEN`]); any
-//! other object or entity without a layout here; and the kinds whose
-//! layout in the version could not be checked against another program's
-//! drawing ([`refused`]): tables in R2004 and from R2010 on, multileaders
-//! and their context data from R2010 on.
+//! does not go into the version as a proxy ([`proxy::NOT_WRITTEN`]); and
+//! any other object or entity without a layout here. No kind is left out
+//! for want of a check: a strict reader opened the files with tables of
+//! R2004 and later and with multileaders of R2010 and later (mitcad#6601),
+//! which were left out until then.
 //!
 //! The file: R2000 ([`COMPLETE`]) is written whole, as
 //! [`crate::write::drawing`] writes it (the header variables in full, the
@@ -90,6 +92,7 @@
 //! checksums and the CRCs of its pages, its maps and its file header).
 
 mod belongings;
+mod bodies;
 mod common;
 mod context;
 mod entities;
@@ -125,12 +128,16 @@ mod hatch_tests;
 // What a left-out entity owned and what names it (mitcad#6524).
 #[cfg(test)]
 mod belongings_tests;
+// The 3D entities back as they were stored (mitcad#6601).
+#[cfg(test)]
+mod bodies_tests;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use mitcad_dxf::{Pair, records, sections};
 
 use crate::bits::{BitReader, BitWriter, write_modular_char, write_modular_short};
+use crate::bodies::{Bodies, RECORD};
 use crate::classes::Class;
 use crate::fixture::ObjectWriter;
 use crate::write::{Fnv, HeaderHandles, HeaderR2000, guid, julian};
@@ -185,67 +192,39 @@ pub struct Written {
     /// What was left out, by DXF type (an object kept as stored by its
     /// type, with ` (stored in <version>)`).
     pub left_out: BTreeMap<String, usize>,
+    /// The 3D entities of the file the drawing came from that could not go
+    /// back unchanged and were left out, by DXF type ([`crate::bodies`]).
+    pub bodies_left_out: BTreeMap<String, usize>,
     /// Notes of the writing, each once.
     pub warnings: Vec<String>,
 }
 
-/// The kinds left out of a file of `v` though laid out here
-/// (mitcad#4877): no drawing of the format's own of that version was
-/// there to check the layout against, and one wrong record makes a
-/// strict reader refuse the whole file. Two wrong records were found
-/// against the specification and the format's drawings and mended
-/// (mitcad#6406): a text cell of R2004 lacked its field's handle, and the
-/// class records of tables and multileaders their flags, version, object
-/// count and application. Whether that was all, a strict reader's opening
-/// of the `layout-*` probe files tells, each of which has one unchecked
-/// kind only ([`Beyond`], mitcad#6522). A table is checked in R2007 only
-/// (none read is of R2004 or of R2010 or later, nor is any table content
-/// kept beside one of R2007), a multileader likewise (its data of its own
-/// scale has neither the scale's handle nor the flags the specification
-/// gives it: `core/dwg/README.md`). Their layouts stay, for their tests
-/// ([`write_beyond`]) and the work on them. Kept as stored, in the
-/// version they came in, they go back as they were. A version that has
-/// no such kind at all is not this list's
-/// ([`mleader::needs_r2007`], [`table::needs_r2004`]).
-pub fn refused(kind: &str, v: Version) -> bool {
-    match kind {
-        "ACAD_TABLE" => v == Version::R2004 || v >= Version::R2010,
-        "MULTILEADER" | "ACDB_MLEADEROBJECTCONTEXTDATA_CLASS" => v >= Version::R2010,
-        _ => false,
-    }
-}
-
-/// Why a kind [`refused`] is left out.
-pub const REFUSED: &str =
-    "its layout in this version is not checked against another program's drawing";
-
 /// Writes a drawing's DXF groups as a `.dwg` file.
 pub fn write(pairs: &[Pair], options: &Options) -> Result<Written, DwgError> {
-    write_with(pairs, options, Beyond::default())
+    write_with(pairs, options, Beyond::default(), &Bodies::default())
+}
+
+/// [`write`], the 3D entities of the file the drawing came from back in it
+/// as they were stored ([`crate::bodies`], mitcad#6601): `pairs` and
+/// `bodies` are those of [`crate::to_dxf::convert_with_bodies`], the
+/// groups edited since. Each goes back unchanged, at its place in its
+/// block's order, or is left out and counted
+/// ([`Written::bodies_left_out`]).
+pub fn write_with_bodies(
+    pairs: &[Pair],
+    options: &Options,
+    bodies: &Bodies,
+) -> Result<Written, DwgError> {
+    write_with(pairs, options, Beyond::default(), bodies)
 }
 
 /// What a layout's test writes beyond a drawing's file, nothing by default
-/// (mitcad#6522). Each unchecked layout is turned on by itself: a strict
-/// reader's refusal of a file kept for it is then about that layout, not
-/// about another one beside it.
+/// (mitcad#6522): what a strict reader refused, kept for its tests and for
+/// the work on it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Beyond {
-    /// Tables in the versions [`refused`] leaves them out of.
-    pub tables: bool,
-    /// Multileaders and their context data in the versions [`refused`]
-    /// leaves them out of.
-    pub multileaders: bool,
-    /// Objects kept as stored as proxies in every pair of versions
-    /// ([`proxy`]).
-    pub kept_objects: bool,
-    /// Entities kept as stored likewise.
-    pub kept_entities: bool,
-    /// A table cell's override of its alignment as the specification has
-    /// it (a raw short), not as R2007's drawings do (a bit short).
-    pub raw_alignment: bool,
-    /// From R2010 on a table without its block reference's part, which the
-    /// specification does not list there (up to R2007 it does).
-    pub no_reference: bool,
+    /// What is kept as stored as proxies in R2000 too ([`proxy`]).
+    pub kept: bool,
 }
 
 /// [`write`] with what `beyond` turns on: for the layouts' tests.
@@ -255,10 +234,15 @@ pub(crate) fn write_beyond(
     options: &Options,
     beyond: Beyond,
 ) -> Result<Written, DwgError> {
-    write_with(pairs, options, beyond)
+    write_with(pairs, options, beyond, &Bodies::default())
 }
 
-fn write_with(pairs: &[Pair], options: &Options, beyond: Beyond) -> Result<Written, DwgError> {
+fn write_with(
+    pairs: &[Pair],
+    options: &Options,
+    beyond: Beyond,
+    bodies: &Bodies,
+) -> Result<Written, DwgError> {
     let v = options.version;
     if !VERSIONS.contains(&v) {
         return Err(DwgError::Unsupported(format!(
@@ -266,13 +250,25 @@ fn write_with(pairs: &[Pair], options: &Options, beyond: Beyond) -> Result<Writt
             v.name()
         )));
     }
-    let mut doc = Doc::parse(pairs)?;
-    let mut cx = Cx::new(v, options.kept_version.unwrap_or(v), &doc);
-    cx.beyond = beyond;
-    cx.bodies = std::mem::take(&mut doc.bodies);
-    cx.plan(&doc);
-    cx.write_all(&doc);
-    belongings::settle(&mut cx, &doc);
+    let doc = Doc::parse(pairs)?;
+    // The 3D entities that need an object the file turned out not to have:
+    // known only when all is written, which is done again without them.
+    let mut without: HashSet<u64> = HashSet::new();
+    let mut cx = loop {
+        let mut cx = Cx::new(v, options.kept_version.unwrap_or(v), &doc);
+        cx.beyond = beyond;
+        cx.bodies = doc.bodies.clone();
+        cx.plan(&doc);
+        let placed = bodies::plan(&mut cx, &doc, bodies, &without);
+        cx.write_all(&doc);
+        bodies::write(&mut cx, bodies, &placed);
+        belongings::settle(&mut cx, &doc);
+        let unfounded = bodies::unfounded(&cx, bodies, &placed);
+        if unfounded.is_empty() {
+            break cx;
+        }
+        without.extend(unfounded);
+    };
     let time = options.time.unwrap_or_else(|| {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -309,6 +305,7 @@ fn write_with(pairs: &[Pair], options: &Options, beyond: Beyond) -> Result<Writt
         bytes,
         objects: objects.len(),
         left_out: cx.left_out,
+        bodies_left_out: cx.bodies_left_out,
         warnings: cx.warnings,
     })
 }
@@ -651,6 +648,8 @@ pub(crate) struct Doc {
     pub blocks: Vec<Block>,
     pub entities: Vec<Ent>,
     pub objects: Vec<Rec>,
+    /// The records of the 3D entities carried ([`crate::bodies`]).
+    pub carried: Vec<Rec>,
     /// The bodies of the data section (`ACDSDATA`, R2013 on), by their
     /// entities' handles.
     pub bodies: BTreeMap<u64, Vec<u8>>,
@@ -785,10 +784,10 @@ impl Doc {
                     doc.entities = group_entities(recs);
                 }
                 "OBJECTS" => {
-                    doc.objects = records(sec.pairs)
+                    (doc.carried, doc.objects) = records(sec.pairs)
                         .into_iter()
                         .map(|r| Rec::parse(&r.kind, r.pairs))
-                        .collect();
+                        .partition(|r| r.kind == RECORD);
                 }
                 // Each record's entity (320) and its body's bytes (310).
                 "ACDSDATA" => {
@@ -971,6 +970,8 @@ pub(crate) struct Cx {
     /// The objects written, by handle.
     pub out: BTreeMap<u64, Vec<u8>>,
     pub left_out: BTreeMap<String, usize>,
+    /// The 3D entities left out ([`crate::bodies`]).
+    pub bodies_left_out: BTreeMap<String, usize>,
     pub warnings: Vec<String>,
     /// The next free handle.
     pub seed: u64,
@@ -1083,7 +1084,7 @@ impl Cx {
                 see(s.handle);
             }
         }
-        for o in &doc.objects {
+        for o in doc.objects.iter().chain(&doc.carried) {
             see(o.handle);
         }
         let seed = doc.var("$HANDSEED").s(5).map_or(0, hex_handle).max(max + 1);
@@ -1095,6 +1096,7 @@ impl Cx {
             names: HashMap::new(),
             out: BTreeMap::new(),
             left_out: BTreeMap::new(),
+            bodies_left_out: BTreeMap::new(),
             warnings: Vec::new(),
             seed,
             controls: HashMap::new(),
@@ -1139,15 +1141,6 @@ impl Cx {
         if !why.is_empty() && !self.warnings.iter().any(|w| w.starts_with(&first)) {
             self.warnings.push(format!("{first}{why}"));
         }
-    }
-
-    /// Whether a kind is left out of the file as [`refused`].
-    pub fn refuses(&self, kind: &str) -> bool {
-        let written = match kind {
-            "ACAD_TABLE" => self.beyond.tables,
-            _ => self.beyond.multileaders,
-        };
-        refused(kind, self.v) && !written
     }
 
     /// An object's type: its fixed one, else its class's number.

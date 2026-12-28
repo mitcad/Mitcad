@@ -267,7 +267,7 @@ RenderImagePanel::RenderImagePanel(DocumentHost& host, OcctViewer& viewer, QWidg
   m_width = spin(QStringLiteral("width"), 16, 16384, QStringLiteral(" px"), tr("The image's width in pixels"));
   image->addRow(tr("Width"), m_width);
   m_height = spin(QStringLiteral("height"), 16, 16384, QStringLiteral(" px"),
-                  tr("The image's height in pixels (with a fixed aspect)"));
+                  tr("The image's height in pixels, for a fixed aspect"));
   image->addRow(tr("Height"), m_height);
   m_aspect = choice(QStringLiteral("aspect"),
                     {{QStringLiteral("view"), tr("From the View")}, {QStringLiteral("fixed"), tr("Fixed")}});
@@ -305,7 +305,7 @@ RenderImagePanel::RenderImagePanel(DocumentHost& host, OcctViewer& viewer, QWidg
   m_quality = spin(QStringLiteral("quality"), 1, 100, QString(), tr("JPEG's quality: higher is larger and finer"));
   file->addRow(tr("JPEG quality"), m_quality);
   m_transparent = check(QStringLiteral("transparent"), tr("Transparent background"),
-                        tr("Only the bodies and their shadows, with an alpha channel (not JPEG)"));
+                        tr("Only the bodies and their shadows, with an alpha channel; not for JPEG"));
   file->addRow(m_transparent);
   // The shown annotations drawn over the saved image (mitcad#649,
   // mitcad#702); the application's choice, not the design's.
@@ -404,7 +404,7 @@ RenderImagePanel::RenderImagePanel(DocumentHost& host, OcctViewer& viewer, QWidg
             showPreview(path);
           });
   connect(m_job, &render::FinalRender::warning, this, [this](const QString& text) {
-    qWarning().noquote() << QStringLiteral("Render image warning: %1").arg(text);
+    qWarning().noquote() << QStringLiteral("Render image warning: %1").arg(logname::text(text));
     m_message->setText(text);
   });
   connect(m_job, &render::FinalRender::finished, this,
@@ -447,7 +447,8 @@ RenderImagePanel::RenderImagePanel(DocumentHost& host, OcctViewer& viewer, QWidg
                 m_batchWritten << target; // finishShot logs "<id> saved as <path>"
                 finishShot(tr("saved as %1").arg(QDir::toNativeSeparators(target)));
               } else {
-                qWarning().noquote() << QStringLiteral("Render all shots: %1 not saved: %2").arg(m_batchItem.id, error);
+                qWarning().noquote() << QStringLiteral("Render all shots: %1 not saved: %2")
+                                            .arg(m_batchItem.id, logname::text(error));
                 finishShot(tr("not saved: the folder cannot be written"));
               }
             }
@@ -476,7 +477,7 @@ RenderImagePanel::RenderImagePanel(DocumentHost& host, OcctViewer& viewer, QWidg
     noImage(tr("No image."));
     m_status->clear();
     m_message->setText(tr("The render failed: %1.").arg(reason));
-    qWarning().noquote() << QStringLiteral("Render image failed: %1").arg(reason);
+    qWarning().noquote() << QStringLiteral("Render image failed: %1").arg(logname::text(reason));
     if (m_batchActive) {
       finishShot(tr("failed"));
     }
@@ -715,7 +716,8 @@ void RenderImagePanel::change(const QString& field, const QJsonValue& value) {
     qDebug().noquote() << QStringLiteral("Render setting %1 = %2").arg(key, text);
   } else {
     m_message->setText(mitcad::modelMessage(m_host.lastError()));
-    qDebug().noquote() << QStringLiteral("Render setting %1 = %2 refused: %3").arg(key, text, m_host.lastError());
+    qDebug().noquote() << QStringLiteral("Render setting %1 = %2 refused: %3")
+                              .arg(key, text, logname::text(m_host.lastError()));
   }
   refresh();
 }
@@ -930,7 +932,7 @@ void RenderImagePanel::renderScene() {
   }
   if (!written.missingTextures.isEmpty()) {
     const QString text = written.missingTextures.join(QStringLiteral("; "));
-    qWarning().noquote() << QStringLiteral("Render image textures not drawn: %1").arg(text);
+    qWarning().noquote() << QStringLiteral("Render image textures not drawn: %1").arg(logname::text(text));
     notes << tr("A texture image is not drawn (%1).").arg(text);
   }
   if (!notes.isEmpty()) {
@@ -955,7 +957,8 @@ bool RenderImagePanel::hasDisplayState(const QString& name) const {
       }
     }
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Render image: the display states were not read: %1").arg(e.what());
+    qWarning().noquote() << QStringLiteral("Render image: the display states were not read: %1")
+                                .arg(logname::text(e.what()));
   }
   return false;
 }
@@ -1211,7 +1214,7 @@ void RenderImagePanel::save() {
   QString error;
   if (!writeImage(rendered, path, error)) {
     m_message->setText(tr("The image cannot be saved as %1.").arg(QDir::toNativeSeparators(path)));
-    qWarning().noquote() << QStringLiteral("Render image not saved: %1: %2").arg(path, error);
+    qWarning().noquote() << QStringLiteral("Render image not saved: %1: %2").arg(path, logname::text(error));
     return;
   }
   m_message->clear();
@@ -1418,7 +1421,7 @@ void RenderImagePanel::startBatch() {
   }
   if (!missing.isEmpty()) {
     const QString text = missing.join(QStringLiteral("; "));
-    qWarning().noquote() << QStringLiteral("Render image textures not drawn: %1").arg(text);
+    qWarning().noquote() << QStringLiteral("Render image textures not drawn: %1").arg(logname::text(text));
     notes << tr("A texture image is not drawn (%1).").arg(text);
   }
   notes.removeDuplicates();
@@ -1501,7 +1504,7 @@ void RenderImagePanel::writeSheet() {
   if (!problem.isEmpty()) {
     m_results->addItem(tr("2 × 2 image: not saved"));
     m_results->show();
-    qWarning().noquote() << QStringLiteral("Render all shots: 2 x 2 image not saved: %1").arg(problem);
+    qWarning().noquote() << QStringLiteral("Render all shots: 2 x 2 image not saved: %1").arg(logname::text(problem));
     return;
   }
   const QSize cell = parts.first().size();

@@ -22,7 +22,8 @@
 //!   `end(<region>)`; fillets and chamfers `fillet(<edge>)`, `chamfer(<edge>)`
 //!   and `corner(<vertex>)`. New features add roles; the grammar takes any
 //!   lowercase role with an optional key (a segment, region, edge, vertex,
-//!   face or number).
+//!   face or number, or a wing's panel: `upper(p2)`, `upper(p2,m)`,
+//!   `tip(m)`, docs/wings.md).
 //! - An edge that bounds no face (a Reference Geometry body's copy of an
 //!   edge, mitcad#3441) has no faces to be named by: the feature that
 //!   makes it gives it a name of its own in a face's form, which
@@ -406,6 +407,17 @@ pub enum RoleKey {
     Vertex(Box<VertexName>),
     Face(Box<FaceName>),
     Index(u32),
+    Panel(PanelKey),
+}
+
+/// A panel of a wing and its half (mitcad#7196): `p2` of the first half,
+/// `p2,m` of the mirrored one, and `m` for what the mirrored half has once
+/// or of its first panel, whose name on the first half has no key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PanelKey {
+    Panel(u32),
+    MirroredPanel(u32),
+    Mirrored,
 }
 
 /// The name of a face.
@@ -652,6 +664,17 @@ impl fmt::Display for RoleKey {
             Self::Vertex(vertex) => vertex.fmt(f),
             Self::Face(face) => face.fmt(f),
             Self::Index(i) => write!(f, "{i}"),
+            Self::Panel(panel) => panel.fmt(f),
+        }
+    }
+}
+
+impl fmt::Display for PanelKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Panel(number) => write!(f, "p{number}"),
+            Self::MirroredPanel(number) => write!(f, "p{number},m"),
+            Self::Mirrored => f.write_str("m"),
         }
     }
 }
@@ -1030,6 +1053,15 @@ impl<'a> Parser<'a> {
             Ok(RoleKey::Face(Box::new(self.face()?)))
         } else if rest.starts_with(|c: char| c.is_ascii_digit()) {
             Ok(RoleKey::Index(self.number("", "a number")?))
+        } else if rest.starts_with('p') && second_is_digit {
+            let number = self.number("p", "a wing's panel 'p<number>'")?;
+            Ok(RoleKey::Panel(if self.eat(",m") {
+                PanelKey::MirroredPanel(number)
+            } else {
+                PanelKey::Panel(number)
+            }))
+        } else if self.eat("m") {
+            Ok(RoleKey::Panel(PanelKey::Mirrored))
         } else {
             self.error("a segment, region, edge, vertex, face or number")
         }
@@ -1228,6 +1260,37 @@ mod tests {
         assert_eq!(side.to_string(), "F6:side(s4.c3[c1,c1])");
         assert!("s4.c03".parse::<SegmentKey>().is_err());
         assert!("s4".parse::<SegmentKey>().is_err());
+    }
+
+    /// A wing's faces (mitcad#7196): the key is a panel, a panel of the
+    /// mirrored half, or the mirrored half.
+    #[test]
+    fn a_wings_panels_are_keys() {
+        for (text, key) in [
+            ("F3:upper(p2)", PanelKey::Panel(2)),
+            ("F3:upper(p2,m)", PanelKey::MirroredPanel(2)),
+            ("F3:tip(m)", PanelKey::Mirrored),
+        ] {
+            let face = FaceName::new(
+                FeatureUid(3),
+                &text[3..text.find('(').unwrap()],
+                Some(RoleKey::Panel(key)),
+            );
+            assert_eq!(face.to_string(), text);
+            round_trip::<FaceName>(text);
+        }
+        round_trip::<FaceName>("F3:upper(p2,m)#1");
+        round_trip::<EdgeName>("E{F3:upper(p2)|F3:upper(p3)}");
+        for bad in [
+            "F3:upper(p)",
+            "F3:upper(p02)",
+            "F3:upper(p2,)",
+            "F3:upper(p2,n)",
+            "F3:upper(mm)",
+            "F3:upper(m,p2)",
+        ] {
+            assert!(bad.parse::<FaceName>().is_err(), "accepted {bad:?}");
+        }
     }
 
     #[test]

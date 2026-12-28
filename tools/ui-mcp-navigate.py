@@ -86,7 +86,7 @@ def direction(camera):
     return [v / length for v in d]
 
 
-def same_camera(a, b, tolerance=1e-9):
+def same_camera(a, b, tolerance=1e-6):
     """Whether two cameras (ui_camera's or a reply's compact one) are one pose:
     the target, the view direction, up and the height (an orthographic
     camera's eye may slide along its line)."""

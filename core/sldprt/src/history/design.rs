@@ -17,11 +17,13 @@
 //! translated: the import replays the history only then, and keeps it
 //! only when its result is the stored bodies.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
 use super::archive::{self, Node};
+use super::bodies::{self, Bodies};
+use super::extents;
 use super::mirror;
 use super::pattern;
 use super::sketch::{self, Curve, Sketch};
@@ -157,7 +159,7 @@ impl Design {
 
 /// Classes of tree nodes that change no body: folders, the origin and its
 /// planes, reference geometry, annotations, attributes, cosmetic threads,
-/// sketch pictures and 3D sketches (no feature here uses them), equations
+/// sketch pictures and 3D sketches (read where a feature names one), equations
 /// and materials, and the dimensions and parameters inside features.
 fn passive(class: &str) -> bool {
     super::sheet::passive(class)
@@ -192,7 +194,7 @@ fn passive(class: &str) -> bool {
 /// The dump's type of a modelling class that is not translated yet.
 fn other_kind(class: &str) -> &'static str {
     match class {
-        "Fillet_c" => "fillet",
+        "Fillet_c" | "VarFillet_c" => "fillet",
         "Chamfer_c" => "chamfer",
         "moHoleWzd_c" => "hole",
         "moShell_c" => "shell",
@@ -216,6 +218,13 @@ fn other_kind(class: &str) -> &'static str {
         "moSavedExtBody_c" => "body of another part",
         // A sketched bend of sheet metal (mitcad#5923).
         "moSM3dBend_c" => "sketched bend",
+        // (mitcad#6547)
+        "moSurfCut_c" => "surface cut",
+        "moScale_c" => "scale",
+        "moTrimRefSurface_c" => "surface trim",
+        "moExtendRefSurface_c" => "surface extension",
+        "moExtruRefSurface_c" => "surface extrusion",
+        "moNetBlend_c" | "moNetBlendCut_c" => "boundary",
         _ => "other feature",
     }
 }
@@ -224,6 +233,36 @@ const CM: f64 = 100.0;
 
 fn cm2(p: sketch::Point) -> [f64; 3] {
     [p.x * CM, p.y * CM, 0.0]
+}
+
+/// An ellipse, or the arc of one from the point `start` counter-clockwise to
+/// `end`, in the dump's form: exactly, not as the spline the reader follows
+/// it with (mitcad#6526).
+fn ellipse_curve(s: &Sketch, e: &sketch::Ellipse, id: &str, start: usize, end: usize) -> Value {
+    let mut geometry = json!({"type": "Ellipse3D", "center": cm2(s.points[e.center]),
+        "normal": [0.0, 0.0, 1.0], "majorAxis": [e.major[0], e.major[1], 0.0],
+        "majorRadius": e.radii[0] * CM, "minorRadius": e.radii[1] * CM});
+    let center = format!("p{}", e.center);
+    if e.whole {
+        return json!({"id": id, "type": "SketchEllipse", "centerSketchPoint": center,
+            "geometry": geometry});
+    }
+    let c = s.points[e.center];
+    let angle = |k: usize| {
+        let (x, y) = (s.points[k].x - c.x, s.points[k].y - c.y);
+        ((y * e.major[0] - x * e.major[1]) / e.radii[1])
+            .atan2((x * e.major[0] + y * e.major[1]) / e.radii[0])
+    };
+    let (from, mut to) = (angle(start), angle(end));
+    while to <= from {
+        to += std::f64::consts::TAU;
+    }
+    geometry["type"] = json!("EllipticalArc3D");
+    geometry["startAngle"] = json!(from);
+    geometry["endAngle"] = json!(to);
+    json!({"id": id, "type": "SketchEllipticalArc", "centerSketchPoint": center,
+        "startSketchPoint": format!("p{start}"), "endSketchPoint": format!("p{end}"),
+        "geometry": geometry})
 }
 
 /// A sketch's detail in the dump's form (`SCHEMA.md` §5.3).
@@ -256,13 +295,19 @@ fn sketch_detail(name: &str, s: &Sketch, frame: &sketch::Frame) -> Value {
                                      "normal": [0.0, 0.0, 1.0], "radius": r}})
                 }
                 Curve::Spline { start, end, index } => {
-                    let sp = &s.splines[index];
-                    let poles: Vec<[f64; 3]> = sp.poles.iter().map(|p| cm2(*p)).collect();
-                    json!({"id": id, "type": "SketchFittedSpline",
-                        "startSketchPoint": pid(start), "endSketchPoint": pid(end),
-                        "geometry": {"type": "NurbsCurve3D", "nurbs": {
-                            "degree": sp.degree, "controlPoints": poles, "knots": sp.knots,
-                            "isRational": false, "isPeriodic": false}}})
+                    match s.ellipses.iter().find(|e| e.spline == index) {
+                        Some(e) => ellipse_curve(s, e, &id, start, end),
+                        None => {
+                            let sp = &s.splines[index];
+                            let poles: Vec<[f64; 3]> = sp.poles.iter().map(|p| cm2(*p)).collect();
+                            json!({"id": id, "type": "SketchFittedSpline",
+                                "startSketchPoint": pid(start), "endSketchPoint": pid(end),
+                                "geometry": {"type": "NurbsCurve3D", "nurbs": {
+                                    "degree": sp.degree, "controlPoints": poles,
+                                    "knots": sp.knots,
+                                    "isRational": false, "isPeriodic": false}}})
+                        }
+                    }
                 }
                 Curve::Arc { start, end, center } => {
                     let c = s.points[center];
@@ -346,12 +391,33 @@ fn text_id(k: usize) -> String {
     format!("text{k}")
 }
 
+/// The values an outline's piece goes farthest to along one axis, from its
+/// control points' `ys`: its ends', and a quadratic's where it turns. Its
+/// control point can lie off the curve *(NIST's FTC 7: 2.2 µm below its `D`,
+/// mitcad#6526)*.
+fn reach(ys: &[f64]) -> Vec<f64> {
+    let &[a, c, b] = ys else {
+        return ys.to_vec();
+    };
+    let mut out = vec![a, b];
+    let bend = a - 2.0 * c + b;
+    if bend != 0.0 {
+        let t = (a - c) / bend;
+        if 0.0 < t && t < 1.0 {
+            out.push(a + t * (c - a));
+        }
+    }
+    out
+}
+
 /// A sketch text as the dump's (cm): its string, font, height, the first
 /// pen as its position, the angle its characters follow on, and the
 /// outlines the file keeps as its glyphs, each character's from its pen
 /// with its advance to the next pen (mitcad#2930), laid out from the pens
 /// (`penAligned`). The height is the character format's capitals' height,
-/// else the tallest outline's top.
+/// else the tallest outline's top, or, where the pens stand at the letters'
+/// tops, the tallest outline from its foot to its top (NIST's FTC 7: a `D`
+/// 18.45 mm high, its outline 2.9 to 21.3 mm below its pen; mitcad#6526).
 fn text_detail(k: usize, t: &super::text::Text) -> Value {
     // The outlines are offsets in the sketch's axes from each pen: in the
     // text's frame (along the pens, and that turned a quarter
@@ -369,13 +435,29 @@ fn text_detail(k: usize, t: &super::text::Text) -> Value {
         ]
     };
     let height = t.height.unwrap_or_else(|| {
-        t.glyphs
+        // Each character's outline from its foot to its top.
+        let spans: Vec<(f64, f64)> = t
+            .glyphs
             .iter()
-            .flatten()
-            .flatten()
-            .flatten()
-            .map(|p| framed(*p)[1] / CM)
-            .fold(0.0_f64, f64::max)
+            .map(|contours| {
+                contours
+                    .iter()
+                    .flatten()
+                    .flat_map(|piece| {
+                        let ys: Vec<f64> = piece.iter().map(|p| framed(*p)[1] / CM).collect();
+                        reach(&ys)
+                    })
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), y| {
+                        (lo.min(y), hi.max(y))
+                    })
+            })
+            .collect();
+        let top = spans.iter().fold(0.0_f64, |h, &(_, hi)| h.max(hi));
+        if top > 1e-6 {
+            top
+        } else {
+            spans.iter().fold(0.0_f64, |h, &(lo, hi)| h.max(hi - lo))
+        }
     });
     let glyphs: Vec<Value> = t
         .glyphs
@@ -683,8 +765,8 @@ fn sketch_point_ref(stream: &[u8], at: usize, end: usize, known: &[u32]) -> Opti
 }
 
 /// Whether an addition (feature id `feature`) made a body of its own in
-/// the file rather than joining the bodies before it (its "merge result"
-/// off, which the reader does not read): every stored body holding a face
+/// the file rather than joining the bodies before it, for one whose lists
+/// of bodies are not read ([`super::bodies`]): every stored body holding a face
 /// it made (a face's id attribute names its feature second) holds no face
 /// of the additions before it (`earlier`), while some stored body holds
 /// one of theirs *(the private corpus: a welder frame's two bodies, a
@@ -698,11 +780,75 @@ fn own_body(feature: u32, earlier: &[u32], bodies: &[StoredBody]) -> bool {
         && mine.iter().all(|b| !earlier.iter().any(|&e| names(b, e)))
 }
 
+/// The lists of bodies the features of the items made and took
+/// ([`super::bodies`]), by the items' places; none for a suppressed one,
+/// which changes no body.
+fn body_lists(stream: &[u8], nodes: &[Node], items: &[usize]) -> Bodies {
+    let of = |(k, &i): (usize, &usize)| {
+        let node = nodes.get(i)?;
+        if archive::suppressed(stream, node) {
+            return None;
+        }
+        let end = items
+            .get(k + 1)
+            .and_then(|&n| nodes.get(n))
+            .map_or(stream.len(), |n| n.start);
+        let kind = match node.class.as_deref() {
+            Some("moBaseBody_c") => bodies::Kind::Other,
+            Some("moMirrorSolid_c") => bodies::Kind::Mirror,
+            Some("moCombineBodies_c") => bodies::Kind::Combine,
+            _ => bodies::Kind::Shape,
+        };
+        Some((kind, bodies::read(stream, node.end, end)?))
+    };
+    Bodies::new(items.iter().enumerate().map(of).collect())
+}
+
+/// Bodies as the dump's references, by the items that began them (`placed`:
+/// the items' timeline indices by their places). None where the timeline has
+/// one of them in another body: its item does not make bodies of its own.
+fn bodies_began(
+    began: &[bodies::Began],
+    placed: &[(usize, Option<i64>)],
+    timeline: &[Value],
+) -> Option<Vec<Value>> {
+    let mut found: Vec<(i64, usize)> = began
+        .iter()
+        .map(|&(place, which)| {
+            let index = placed.iter().find(|(p, _)| *p == place)?.1?;
+            let item = timeline
+                .iter()
+                .find(|t| t["index"].as_i64() == Some(index))?;
+            let detail = &item["detail"];
+            let own = detail["operation"] == "NewBodyFeatureOperation"
+                || (item["objectType"] == "MirrorFeature"
+                    && detail["patternEntityType"] == "BodiesPatternType"
+                    && detail["isCombine"] == false);
+            own.then_some((index, which))
+        })
+        .collect::<Option<_>>()?;
+    let mut seen = Vec::new();
+    found.retain(|b| {
+        let new = !seen.contains(b);
+        seen.push(*b);
+        new
+    });
+    Some(
+        found
+            .into_iter()
+            .map(|(producer, which)| {
+                json!({"kind": "body", "objectType": "BRepBody",
+                       "_f3d": {"producer": producer, "body_index": which}})
+            })
+            .collect(),
+    )
+}
+
 /// An addition that joins the bodies before it makes a body of its own
 /// where it touches none of them: so the file does, and a later addition
-/// that touches both makes them one *(NIST's FTC 6: a ball turned above
-/// the plate, then a rod from the plate up to the ball)*. Which of the two
-/// it is only the replay sees (`_join_or_new_body`).
+/// that touches both makes them one. Which of the two it is only the replay
+/// sees (`_join_or_new_body`), where the addition's lists of bodies are not
+/// read ([`super::bodies`]); those say it of the file's own sizes.
 fn body_of_its_own_apart(detail: &mut Value) {
     if detail["operation"] == "JoinFeatureOperation" {
         detail["_join_or_new_body"] = json!(true);
@@ -747,8 +893,16 @@ pub(crate) const FAILED_IN_FILE: &str = "ErrorFeatureHealthState";
 /// face record after the end condition (at `at`) names (its first entry),
 /// as the dump's face fingerprint (cm): a point inside the stored planar
 /// face and its plane *(the private corpus: the record after a type-4 end
-/// condition names a face of an earlier feature)*.
-fn target_face(stream: &[u8], at: usize, end: usize, stored: &StoredFaces) -> Option<Value> {
+/// condition names a face of an earlier feature)*. A face later features
+/// took away whole: where one of the extrusions before it (`extruded`) made
+/// it, by its sketch ([`super::made_faces`], mitcad#6526).
+fn target_face(
+    stream: &[u8],
+    at: usize,
+    end: usize,
+    stored: &StoredFaces,
+    extruded: &[super::made_faces::Extruded],
+) -> Option<Value> {
     let (faces, surface_points) = (&stored.faces[..], &stored.surface_points[..]);
     let (imported, imported_points) = (&stored.imported_faces[..], &stored.imported_points[..]);
     let (imported_at, imported_bodies) = (&stored.imported_at[..], &stored.imported_bodies[..]);
@@ -800,6 +954,14 @@ fn target_face(stream: &[u8], at: usize, end: usize, stored: &StoredFaces) -> Op
         return Some(
             json!({"kind": "face", "objectType": "BRepFace", "point_on_face": cm(point),
             "geometry": {"type": "Plane", "origin": cm(origin), "normal": normal}}),
+        );
+    }
+    if named.is_empty()
+        && let Some(face) = super::made_faces::made_face(&key, extruded, faces)
+    {
+        return Some(
+            json!({"kind": "face", "objectType": "BRepFace", "point_on_face": cm(face.point),
+            "geometry": {"type": "Plane", "origin": cm(face.point), "normal": face.normal}}),
         );
     }
     // A curved face (a revolution's sphere, torus or cone): a point inside
@@ -1000,20 +1162,6 @@ pub(super) fn end_condition(
         .filter(|&q| class_tag(d, q) && zero(q - 12, q - 2))
         .find_map(matches)
         .or_else(|| range.clone().find_map(matches))
-}
-
-/// Whether the end condition at `at` ([`end_condition`]'s place) is blind
-/// on both sides of the sketch: its byte 2 is 0 (1 on an extrusion with one
-/// direction) and the types of its first (u16 at 16) and its second side
-/// (u32 at 20) are blind *(NIST's FTC 6 and CTC 2: their one extrusion each
-/// with a `D1` and a `D2`, its two end faces stored that far from its
-/// sketch on either side; 727 parts, these among them: byte 2 is 0 on 5
-/// of the 9 blind extrusions with both dimensions, and also on 74 with a
-/// `D1` alone, so the second side needs its `D2`)*.
-fn blind_both_ways(d: &[u8], at: usize) -> bool {
-    d.get(at + 2) == Some(&0)
-        && archive::u16_at(d, at + 16) == Some(BLIND)
-        && archive::u32_at(d, at + 20) == Some(u32::from(BLIND))
 }
 
 /// The first object in `d[start..end]` laid out as an end condition (a
@@ -1359,13 +1507,99 @@ pub struct Plane {
     pub normal: [f64; 3],
 }
 
+/// Whether a sketch drawn on a face lies beside every stored planar face in
+/// its plane when it is placed by `turned`, not one end of its profile
+/// curves (a circle's centre) over one, while by `unturned` every one lies
+/// over one, within its outline or on it (mitcad#7117: a half disc drawn on a
+/// wall of an imported body, on whose walls no curve of it lies either way;
+/// the turn put it 90 mm off, past the wall's end).
+fn beside_its_face(
+    s: &Sketch,
+    turned: &sketch::Frame,
+    unturned: &sketch::Frame,
+    stored: &StoredFaces,
+) -> bool {
+    let ends: Vec<sketch::Point> = s
+        .curves
+        .iter()
+        .enumerate()
+        .filter(|(k, _)| s.construction.get(*k) != Some(&true))
+        .flat_map(|(_, c)| match *c {
+            Curve::Line { start, end }
+            | Curve::Arc { start, end, .. }
+            | Curve::Spline { start, end, .. } => vec![start, end],
+            Curve::Circle { center, .. } => vec![center],
+        })
+        .filter_map(|p| s.points.get(p).copied())
+        .collect();
+    let over = |frame: &sketch::Frame| -> usize {
+        let outlines = outlines_in_plane(frame, &stored.faces);
+        ends.iter()
+            .filter(|p| outlines.iter().any(|o| within_or_on(o, [p.x, p.y])))
+            .count()
+    };
+    !ends.is_empty() && over(turned) == 0 && over(unturned) == ends.len()
+}
+
+/// The loops of the stored planar faces that lie in the plane of `frame`, in
+/// its coordinates (metres).
+fn outlines_in_plane(
+    frame: &sketch::Frame,
+    faces: &[super::faces::StoredFace],
+) -> Vec<Vec<[f64; 2]>> {
+    let (x, y, normal) = (frame.axis(0), frame.axis(1), frame.axis(2));
+    let from = |p: [f64; 3]| -> [f64; 3] { std::array::from_fn(|i| p[i] - frame.origin[i]) };
+    faces
+        .iter()
+        .filter(|f| {
+            f.plane.is_some_and(|(p, n)| {
+                dot3(n, normal).abs() > 1.0 - 1e-9 && dot3(from(p), normal).abs() < ON_FACE
+            })
+        })
+        .flat_map(|f| &f.loops)
+        .map(|l| {
+            l.iter()
+                .map(|&p| [dot3(from(p), x), dot3(from(p), y)])
+                .collect()
+        })
+        .collect()
+}
+
+/// How near a sketch's plane and points lie to a stored face's to be on it
+/// (metres): the import's 0.01 mm.
+const ON_FACE: f64 = 1e-5;
+
+/// Whether `p` lies inside the closed polygon `outline` or on its border
+/// ([`ON_FACE`]).
+fn within_or_on(outline: &[[f64; 2]], p: [f64; 2]) -> bool {
+    let mut inside = false;
+    for (i, &a) in outline.iter().enumerate() {
+        let b = outline[(i + 1) % outline.len()];
+        let (d, w) = ([b[0] - a[0], b[1] - a[1]], [p[0] - a[0], p[1] - a[1]]);
+        let length = d[0] * d[0] + d[1] * d[1];
+        let t = if length > 0.0 {
+            ((w[0] * d[0] + w[1] * d[1]) / length).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        if (w[0] - t * d[0]).hypot(w[1] - t * d[1]) <= ON_FACE {
+            return true;
+        }
+        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) / d[1] * d[0] {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
 /// How many of a sketch's profile curves lie on the stored bodies when it
 /// is placed by `frame`: a line whose ends lie on a planar face's plane
 /// square to the sketch (a wall it made), an arc or circle whose circle a
 /// cylinder about an axis along the sketch's normal has (within the
 /// import's 0.01 mm); a line or circle on an edge a stored fillet or
 /// chamfer was made on too (a blend that took the wall away whole leaves
-/// no wall to lie on). A sketch on a face whose axes are turned in its plane
+/// no wall to lie on), and a line on an edge a split line made between two
+/// flat pieces (NIST's FTC 8, mitcad#6526). A sketch on a face whose axes are turned in its plane
 /// (`sketch::Sketch::unturned`) lies where more of them do: the turn half
 /// a turn about the normal that the face's own frame contradicts *(the
 /// private corpus: split collars' and chainsaw bars' cuts whose regions
@@ -1433,13 +1667,20 @@ fn fit_on_stored(s: &Sketch, frame: &sketch::Frame, stored: &StoredFaces) -> usi
             .filter_map(|(_, _, arc)| arc.as_ref())
             .any(|arc| circle_over(&circle, arc))
     };
+    // The edges a split line made: its sketch makes no wall.
+    let splits = super::on_faces::split_steps(&stored.faces);
+    let on_split = |a: [f64; 3], b: [f64; 3]| {
+        splits
+            .iter()
+            .any(|&step| super::on_faces::step_over(a, b, normal, step))
+    };
     s.curves
         .iter()
         .enumerate()
         .filter(|(k, _)| s.construction.get(*k) != Some(&true))
         .filter(|(_, c)| match **c {
             Curve::Line { start, end } => match (at(start), at(end)) {
-                (Some(a), Some(b)) => on_wall(a, b) || on_blend_line(a, b),
+                (Some(a), Some(b)) => on_wall(a, b) || on_blend_line(a, b) || on_split(a, b),
                 _ => false,
             },
             Curve::Arc { start, center, .. }
@@ -1473,12 +1714,22 @@ pub struct StoredFaces {
     /// (`flat`, `cylindrical between flat and flat …`), for a blend whose
     /// edges are not found ([`super::edges::face_descriptions`]).
     pub face_kinds: Vec<(u32, String)>,
+    /// Per feature id, its faces that give no fillet's or chamfer's edge, by
+    /// kind ([`super::edges::blend_edges_and_rest`]).
+    pub edgeless: Vec<(u32, &'static str)>,
     /// The imported bodies' faces a mirror of bodies may have been about,
     /// best first ([`super::mirror::mirror_faces`]).
     pub mirror_faces: Vec<super::mirror::MirrorFace>,
     /// Fillets whose side face a later fillet took away whole, whose edges
     /// the sketches' lines give ([`super::edges::Lost`]).
     pub lost: Vec<super::edges::Lost>,
+    /// Fillets that may have rolled over a wall narrower than their radius,
+    /// whose edges the sketches' lines give ([`super::edges::Swallowed`]).
+    pub swallowed: Vec<super::edges::Swallowed>,
+    /// Fillets that rolled over such a wall onto an extruded curve, whose
+    /// faces give no edge: the sketches' lines give it
+    /// ([`super::edges::RolledOver`]).
+    pub rolled_over: Vec<super::edges::RolledOver>,
     /// Whether a stored body is placed by a transform: its faces are left
     /// out of the lists above (mitcad#2930).
     pub moved_bodies: bool,
@@ -1503,6 +1754,61 @@ pub struct StoredFaces {
     /// place there.
     pub final_at: Vec<(usize, usize)>,
     pub final_bodies: Vec<mitcad_asm::brep::Body>,
+    /// The centre of volume of the part's one stored body, where the caller
+    /// has measured it: what a scale of it is about (mitcad#6547).
+    pub centre: Option<[f64; 3]>,
+}
+
+impl StoredFaces {
+    /// The surface (as the dump names it) and a point inside one of `faces`
+    /// or `imported_faces` (mitcad#6526: a curved face too, where before
+    /// only flat ones were named). None where no such point was found.
+    pub fn face_point(&self, face: &super::faces::StoredFace) -> Option<(&'static str, [f64; 3])> {
+        if face.plane.is_some() {
+            return Some(("Plane", super::faces::inner_point(face)?));
+        }
+        let of = |list: &[super::faces::StoredFace],
+                  points: &[(&'static str, Option<[f64; 3]>)],
+                  at: &[(usize, usize)],
+                  bodies: &[mitcad_asm::brep::Body]| {
+            let k = list.iter().position(|f| std::ptr::eq(f, face))?;
+            let (kind, point) = *points.get(k)?;
+            let point = point.or_else(|| {
+                let &(body, place) = at.get(k)?;
+                super::faces::spline_point(bodies.get(body)?, place)
+            })?;
+            Some((kind, point))
+        };
+        let (kind, point) = of(
+            &self.faces,
+            &self.surface_points,
+            &self.final_at,
+            &self.final_bodies,
+        )
+        .or_else(|| {
+            of(
+                &self.imported_faces,
+                &self.imported_points,
+                &self.imported_at,
+                &self.imported_bodies,
+            )
+        })?;
+        let surface = match kind {
+            "cylinder" => "Cylinder",
+            "cone" => "Cone",
+            "sphere" => "Sphere",
+            "torus" => "Torus",
+            "bspline" => "BSplineSurface",
+            _ => return None,
+        };
+        Some((surface, point))
+    }
+
+    /// The same as the dump's reference to a face.
+    pub fn face_reference(&self, face: &super::faces::StoredFace) -> Option<Value> {
+        let (surface, point) = self.face_point(face)?;
+        Some(super::dressup::face_ref(point, surface))
+    }
 }
 
 /// A stored body as the moves of bodies see it (metres): its faces' ids,
@@ -1583,10 +1889,31 @@ fn edge_fingerprint(e: &super::edges::BlendEdge) -> Value {
     // A curved edge (a rolling-ball blend's between curved faces): its
     // ends, its middle along it and its length.
     if let Some(along) = e.along {
+        // A closed one also its curve: the replay's may start elsewhere, so
+        // that its middle is another point of it.
+        let own = along
+            .round
+            .as_ref()
+            .and_then(super::edges::round_curve)
+            .map_or_else(
+                || json!({}),
+                |(poles, _)| {
+                    let pieces = super::edges::ROUND;
+                    let knots: Vec<f64> = (0..=pieces)
+                        .flat_map(|k| {
+                            let times = if k == 0 || k == pieces { 4 } else { 3 };
+                            std::iter::repeat_n(k as f64, times)
+                        })
+                        .collect();
+                    json!({"closed_curve": {"type": "NurbsCurve3D", "nurbs": {
+                        "degree": 3, "knots": knots, "range": [0.0, pieces as f64],
+                        "controlPoints": poles.into_iter().map(cm).collect::<Vec<_>>()}}})
+                },
+            );
         return json!({"kind": "edge", "objectType": "BRepEdge",
             "geometry": {"type": "NurbsCurve3D"},
             "start_point": cm(e.start), "end_point": cm(e.end), "mid_point": cm(along.mid),
-            "length": along.length * CM, "_f3d": {}});
+            "length": along.length * CM, "_f3d": own});
     }
     if let Some(a) = e.arc {
         let closed = (0..3).all(|i| (e.start[i] - e.end[i]).abs() < 1e-12);
@@ -1911,6 +2238,127 @@ fn blend_edges_of(
     Ok(edges)
 }
 
+/// The faces that give no edge (`edgeless`, as [`StoredFaces::edgeless`])
+/// less those whose edges the sketches' lines gave (`rolled`, each of one
+/// cylindrical face; mitcad#7117).
+fn still_edgeless(
+    edgeless: &[(u32, &'static str)],
+    rolled: &[super::edges::BlendEdge],
+) -> Vec<(u32, &'static str)> {
+    let mut left = edgeless.to_vec();
+    for edge in rolled {
+        if let Some(k) = left
+            .iter()
+            .position(|&(f, kind)| kind == "cylindrical" && edge.named_by(f))
+        {
+            left.remove(k);
+        }
+    }
+    left
+}
+
+/// What a fillet or chamfer says of its own faces on the stored bodies that
+/// give no edge (mitcad#6526): it rounded something there that its edges do
+/// not have.
+fn faces_without_edges_note(feature: u32, edgeless: &[(u32, &'static str)]) -> Option<String> {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for (_, kind) in edgeless.iter().filter(|(f, _)| *f == feature) {
+        match counts.iter_mut().find(|(k, _)| k == kind) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((kind, 1)),
+        }
+    }
+    let all: usize = counts.iter().map(|(_, n)| n).sum();
+    let list: Vec<String> = counts.iter().map(|(k, n)| format!("{n} {k}")).collect();
+    match all {
+        0 => None,
+        1 => Some(format!(
+            "one of its faces gives no edge ({}): the edge it worked on there may be missing",
+            list.join(", ")
+        )),
+        _ => Some(format!(
+            "{all} of its faces give no edge ({}): the edges it worked on there may be missing",
+            list.join(", ")
+        )),
+    }
+}
+
+/// The edge sets of a fillet whose radius runs along its edges
+/// ([`super::edges::variable`]), one per edge: `radii` its dimensions (m) in
+/// their order, `feature` its own id, `order` the features in the history's
+/// order.
+fn variable_sets(
+    radii: &[f64],
+    feature: u32,
+    order: &[u32],
+    stored: &StoredFaces,
+) -> Result<Vec<Value>, String> {
+    use super::edges::variable::{self, Law};
+    if radii.is_empty() || !radii.len().is_multiple_of(2) || radii.iter().any(|r| *r <= 0.0) {
+        return Err("its radii were not read".into());
+    }
+    let mut edges = Vec::new();
+    for (b, body) in stored.final_bodies.iter().enumerate() {
+        let ids: Vec<Vec<Vec<i64>>> = stored
+            .faces
+            .iter()
+            .zip(&stored.final_at)
+            .filter(|(_, at)| at.0 == b)
+            .map(|(f, _)| f.ids.clone())
+            .collect();
+        edges.extend(variable::variable_edges(body, &ids, order, feature));
+    }
+    let length = |v: f64| json!({"kind": "parameter", "value": v * CM, "unit": "cm"});
+    let mut sets = Vec::new();
+    for (k, pair) in radii.as_chunks::<2>().0.iter().enumerate() {
+        let mine: Vec<&variable::VariableEdge> = edges
+            .iter()
+            .filter(|e| usize::try_from(e.place) == Ok(k + 1))
+            .collect();
+        // (Its face in pieces: each gives the one edge.)
+        let Some(edge) = mine.first() else {
+            return Err("one of its edges was not found on the stored bodies".into());
+        };
+        let apart = |p: [f64; 3], q: [f64; 3]| (0..3).any(|i| (p[i] - q[i]).abs() > 1e-5);
+        if mine.iter().any(|e| {
+            (apart(e.start, edge.start) || apart(e.end, edge.end))
+                && (apart(e.start, edge.end) || apart(e.end, edge.start))
+        }) {
+            return Err("the stored faces give one of its edges two lengths".into());
+        }
+        let (turned, law) = edge.run([pair[0], pair[1]]).ok_or(
+            "the radius along its stored faces does not run between its radii: not translated yet",
+        )?;
+        let (start, end) = if turned {
+            (edge.end, edge.start)
+        } else {
+            (edge.start, edge.end)
+        };
+        let line = super::edges::BlendEdge {
+            size: pair[0],
+            size2: pair[0],
+            start,
+            end,
+            axis: None,
+            arc: None,
+            features: [None; 4],
+            step: None,
+            size_on_left: false,
+            foot: None,
+            along: None,
+        };
+        let mut set = json!({"_type": "VariableRadiusFilletEdgeSet",
+            "continuity": "TangentSurfaceContinuityType", "isTangentChain": false,
+            "startRadius": length(pair[0]), "endRadius": length(pair[1]),
+            "edges": [edge_fingerprint(&line)]});
+        if law == Law::Smooth {
+            set["radiusLaw"] = json!("level");
+        }
+        sets.push(set);
+    }
+    Ok(sets)
+}
+
 /// The edges of a chamfer that took a step's ring away whole, its faces
 /// named by `feature` ([`super::edges::Step`]): its distance on the
 /// remaining cylinder from its sizes, where its slope agrees (a distance
@@ -2084,13 +2532,19 @@ fn walls_over(s: &Sketch, frame: &sketch::Frame, walls: &[[f64; 3]]) -> usize {
         .count()
 }
 
-/// The outward normal of the stored planar faces that lie in a sketch's
-/// plane around the sketch (its points' middle inside one of the face's
-/// loops), metres; when there are some and they agree.
-fn outward_in_plane(
+/// The normal a cut (feature id `cut`) runs against, by the stored planar
+/// faces that lie in its sketch's plane around the sketch (its points' middle
+/// inside one of the face's loops), metres; when there are some and they
+/// agree. Such a face's outward normal: only the other side holds material.
+/// But a face the cut itself named is where it started, on the material it
+/// left: it ran the other way, out of that face *(NIST's CTC 2: pads before a
+/// base's face, cut from the face's plane 40 mm outwards, the base whole;
+/// mitcad#6526)*.
+fn runs_against(
     s: &Sketch,
     frame: &sketch::Frame,
     faces: &[super::faces::StoredFace],
+    cut: u32,
 ) -> Option<[f64; 3]> {
     let n = frame.axis(2);
     if s.points.is_empty() {
@@ -2120,7 +2574,8 @@ fn outward_in_plane(
         }
         odd
     };
-    let mut out: Option<[f64; 3]> = None;
+    // The faces' common normal: of those the cut named, and of the others.
+    let (mut own, mut others): (Vec<[f64; 3]>, Vec<[f64; 3]>) = (Vec::new(), Vec::new());
     for f in faces {
         let Some((p, normal)) = f.plane else {
             continue;
@@ -2132,13 +2587,18 @@ fn outward_in_plane(
         if !f.loops.iter().any(|l| l.len() >= 3 && inside(l)) {
             continue;
         }
-        match out {
-            Some(o) if dot3(o, normal) < 0.0 => return None,
-            Some(_) => {}
-            None => out = Some(normal),
+        if f.ids.iter().any(|id| id.get(1) == Some(&i64::from(cut))) {
+            own.push(normal.map(|v| -v));
+        } else {
+            others.push(normal);
         }
     }
-    out
+    let found = if own.is_empty() { others } else { own };
+    let &first = found.first()?;
+    found
+        .iter()
+        .all(|&other| dot3(first, other) > 0.0)
+        .then_some(first)
 }
 
 /// Whether every point lies on a stored planar face's plane whose normal
@@ -2151,6 +2611,54 @@ fn on_stored_plane(points: &[[f64; 3]], normal: [f64; 3], planes: &[Plane]) -> b
                 dot3(w, p.normal).abs() < 1e-5
             })
     })
+}
+
+/// The ids of the nodes from `end` on that no node before it has: the
+/// features after an item whose data ends there.
+fn ids_after(nodes: &[Node], end: usize) -> BTreeSet<i64> {
+    let end = end.min(nodes.len());
+    let before: BTreeSet<u32> = nodes[..end].iter().map(|n| n.id).collect();
+    nodes[end..]
+        .iter()
+        .map(|n| n.id)
+        .filter(|id| !before.contains(id))
+        .map(i64::from)
+        .collect()
+}
+
+/// Whether the stored planar faces on the plane of `points` and `normal`
+/// (as [`on_stored_plane`]) were all made by features after the item
+/// (`later`, their ids): none of them was there when the item came, so a
+/// hole on that plane started inside the body or in the air, not on a face
+/// *(mitcad#7117: two parts whose hole starts on the plane of a cut's floor
+/// that a later cut makes at that place)*. A face's own feature is the first
+/// of its names; one without a name may have been there. False where no
+/// such face is stored.
+fn only_later_faces_on_plane(
+    points: &[[f64; 3]],
+    normal: [f64; 3],
+    faces: &[super::faces::StoredFace],
+    later: &BTreeSet<i64>,
+) -> bool {
+    let mut there = faces
+        .iter()
+        .filter(|f| {
+            f.plane.is_some_and(|(origin, normal_of)| {
+                let plane = Plane {
+                    origin,
+                    normal: normal_of,
+                };
+                on_stored_plane(points, normal, &[plane])
+            })
+        })
+        .peekable();
+    there.peek().is_some()
+        && there.all(|f| {
+            f.ids
+                .first()
+                .and_then(|n| n.get(1))
+                .is_some_and(|id| later.contains(id))
+        })
 }
 
 /// The stored cylinder a hole's plane (`origin`, `normal`, metres) touches
@@ -2195,6 +2703,32 @@ fn tangent_cylinder(
 fn untaken_sketch(last: Option<i64>, unused: &[i64]) -> Option<usize> {
     let taken = last.is_some_and(|l| !unused.contains(&l));
     taken.then(|| unused.len().checked_sub(1)).flatten()
+}
+
+/// Of the sketches no extrusion took yet (their names, in the order read),
+/// the one an extrusion must have taken by the items after it (`later`: each
+/// one's class and the sketch it has an instance of, [`shared_instance`]): an
+/// instance is of a sketch taken before, so where the next item that takes a
+/// sketch has an instance of one still untaken, this extrusion took it
+/// *(NIST's CTC 2: a boss after a circle's sketch and an ellipse's, its walls
+/// drafted later; the next boss has `Sketch2<3>`; mitcad#6526)*. None where
+/// an item that may have taken a sketch itself comes first.
+fn owed_sketch<'a>(
+    later: impl IntoIterator<Item = (&'a str, Option<&'a str>)>,
+    unused: &[&str],
+) -> Option<usize> {
+    for (class, instance) in later {
+        match instance {
+            Some(base) => {
+                if let Some(k) = unused.iter().rposition(|name| *name == base) {
+                    return Some(k);
+                }
+            }
+            None if class == "moProfileFeature_c" => {}
+            None => return None,
+        }
+    }
+    None
 }
 
 /// Whether a pattern's copied features (`inputs`, timeline references)
@@ -2244,7 +2778,7 @@ fn flat_pattern_sketch(nodes: &[Node], i: usize) -> bool {
 }
 
 /// Whether a node is a hole wizard's hole.
-fn is_hole(node: &Node) -> bool {
+pub(super) fn is_hole(node: &Node) -> bool {
     match node.class.as_deref() {
         Some(c) => c == "moHoleWzd_c",
         // A hole wizard's default names: `… Hole<n>`, and for counterbores
@@ -2569,6 +3103,46 @@ fn hole_walls(
     (!walls.is_empty() && each).then(|| walls.iter().map(|p| p.map(|v| v * 1000.0)).collect())
 }
 
+/// Whether a hole wizard's hole (`feature`) was drilled along its sketch's
+/// normal (`along`) and not against it, as its walls on the stored bodies
+/// show: every cylinder of its own has its axis against the normal, and
+/// every wall of its own lies on the side the normal points to, seen from
+/// the sketch's plane (`origin`, metres). The stored axis runs against the
+/// drilling, also where a later move shifted the walls *(NIST's models: the
+/// axis runs along the normal on 58 of the 59 holes read, drilled against
+/// it; on FTC 7's second clearance hole it runs against the normal and the
+/// walls lie on the normal's side, a hole from the plate's middle plane into
+/// the wall opposite the first one's, mitcad#6526)*. False where no such wall is stored or they disagree.
+fn drilled_along_normal(
+    faces: &[super::faces::StoredFace],
+    feature: u32,
+    origin: [f64; 3],
+    along: [f64; 3],
+) -> bool {
+    /// How far past the plane a wall may lie, metres: the import's
+    /// geometric tolerance, 0.01 mm (mitcad#224).
+    const PAST: f64 = 1e-5;
+    let mut walls = faces
+        .iter()
+        .filter(|f| f.ids.iter().any(|n| n.get(1) == Some(&i64::from(feature))))
+        .filter_map(|f| {
+            f.cone
+                .filter(|c| c.half_angle == 0.0)
+                .map(|c| (c.axis, &f.loops))
+        })
+        .peekable();
+    walls.peek().is_some()
+        && walls.all(|(axis, loops)| {
+            let mut points = loops.iter().flatten().peekable();
+            dot3(axis, along) < 0.0
+                && points.peek().is_some()
+                && points.all(|p| {
+                    let from_plane: [f64; 3] = std::array::from_fn(|i| p[i] - origin[i]);
+                    dot3(from_plane, along) > -PAST
+                })
+        })
+}
+
 /// A sketch's points no curve of it uses (a hole wizard's placement
 /// points), each once.
 fn standalone_points(s: &Sketch) -> impl Iterator<Item = &sketch::Point> {
@@ -2594,22 +3168,30 @@ fn standalone_points(s: &Sketch) -> impl Iterator<Item = &sketch::Point> {
 /// "Holes"): its kind and sizes from its parameters, its centres the
 /// points of its placement sketch that lie on the axis of a cylindrical
 /// face of the stored bodies with the hole's radius, drilled into the
-/// face the sketch lies on (against the sketch's normal), blind to its
-/// depth. One that changed nothing in the stored bodies (`failed`: it
-/// failed in the file, no hole of its sizes there, or it is suppressed
+/// face the sketch lies on (against the sketch's normal, or along it where
+/// `along_normal` tells so, [`drilled_along_normal`]), blind to its depth.
+/// One that changed nothing in the stored bodies (`failed`: it failed in the file, no hole of its sizes there, or it is suppressed
 /// there) has no hole to place it by: its centres are the sketch's own
 /// points, those no curve of it uses (mitcad#2929). A through hole (its
-/// depth a `Thru …` size) has no drill point, and is as deep as it was cut
-/// (`cut`, [`archive::hole_depths`]) where that is more than its size: the
-/// size of one that leaves by a round face is the depth where its axis
-/// meets it, short of the rest of the hole's rim (mitcad#2930).
+/// depth a `Thru …` size) has no drill point. Where it was cut deeper than
+/// its size (`cut`, [`archive::hole_depths`]) it leaves by a round face: its
+/// size is the depth where its axis meets it, short of the rest of the
+/// hole's rim (mitcad#2930). Such a one comes in To Next, following the
+/// bore it ends in (mitcad#6526). A blind one cut deeper than its size, no
+/// drill point of it left in the stored bodies (`pointed`), was cut through:
+/// it ends flat at the depth it was cut to (mitcad#6526: NIST's FTC 9's
+/// twenty holes sized 1 µm short of their plate's thickness, cut to all of
+/// it; a drill point there left a ring 1 µm wide round each).
+#[allow(clippy::too_many_arguments)]
 fn hole_detail(
     params: &[(String, f64)],
     cut: Option<&[f64]>,
+    pointed: bool,
     placement: Option<(&Sketch, &sketch::Frame)>,
     cylinders: &[Cylinder],
     own: Option<u32>,
     failed: bool,
+    along_normal: bool,
 ) -> Result<(Value, Vec<[f64; 3]>, sketch::Frame), String> {
     let get = |name: &str| params.iter().find(|(n, _)| n == name).map(|(_, v)| *v);
     let find = |pred: &dyn Fn(&str) -> bool| params.iter().find(|(n, _)| pred(n)).map(|(_, v)| *v);
@@ -2674,22 +3256,29 @@ fn hole_detail(
     let through = ["Thru Hole Depth", "Thru Tap Drill Depth"]
         .iter()
         .any(|name| depth.is_some() && get(name) == depth);
-    if let Some(tip) = get("Drill Angle").filter(|v| *v > 0.0) {
+    let cut_through = cut.filter(|_| !through && !pointed).and_then(|cut| {
+        let (first, size) = (*cut.first()?, depth?);
+        cut.iter()
+            .all(|c| c - size > 1e-8 && (c - first).abs() < 1e-8)
+            .then_some(first)
+    });
+    let depth = cut_through.or(depth);
+    if cut_through.is_some() {
+        d["tipAngle"] = angle(std::f64::consts::PI);
+    } else if let Some(tip) = get("Drill Angle").filter(|v| *v > 0.0) {
         d["tipAngle"] = angle(tip);
     } else if through {
         d["tipAngle"] = angle(std::f64::consts::PI);
     }
-    let depth = match (depth, cut.filter(|_| through)) {
-        (Some(size), Some(cut)) => {
-            // (One depth for all its points: the deepest, where they agree
-            // within the import's tolerance.)
-            let most = cut.iter().copied().fold(size, f64::max);
-            let least = cut.iter().copied().fold(f64::INFINITY, f64::min);
-            Some(if most - least <= 1e-5 { most } else { size })
-        }
-        (depth, _) => depth,
-    };
+    // A through hole cut deeper than its size leaves by a round or an open
+    // face, a bore across it: it ends where the whole of it is out of the
+    // material there (MitCad's hole To Next, mitcad#6526).
+    let into_bore = through
+        && depth
+            .zip(cut)
+            .is_some_and(|(size, cut)| cut.iter().any(|c| c - size > 1e-5));
     d["extentDefinition"] = match depth.filter(|v| *v > 0.0) {
+        Some(_) if into_bore => json!({"_type": "ToNextExtentDefinition"}),
         Some(v) => json!({"_type": "DistanceExtentDefinition", "distance": length(v)}),
         None => json!({"_type": "ThroughAllExtentDefinition"}),
     };
@@ -2747,8 +3336,14 @@ fn hole_detail(
     let cm3 = |v: [f64; 3]| v.map(|x| x * CM);
     d["position"] = json!(cm3(centres[0]));
     d["_f3d_positions"] = json!(centres.iter().map(|c| cm3(*c)).collect::<Vec<_>>());
-    // The outward normal of the face it is drilled into.
-    d["_ipt_direction"] = json!(normal);
+    // The outward normal of the face it is drilled into: against the
+    // drilling.
+    let outward = if along_normal {
+        normal.map(|v| 0.0 - v)
+    } else {
+        normal
+    };
+    d["_ipt_direction"] = json!(outward);
     Ok((d, centres, *frame))
 }
 
@@ -2893,7 +3488,18 @@ fn thicken_fills(stream: &[u8], from: usize, to: usize) -> Option<bool> {
 /// timeline items that made them), those are its bodies, the first the
 /// target. Operation 2 is a join (the stored bodies check it); the others
 /// are not translated.
-fn combine_detail(stream: &[u8], from: usize, to: usize, made: &[i64]) -> Result<Value, String> {
+///
+/// Where the history made another number of new bodies (copies of a pattern,
+/// a mirror's), the record's last face records name them, one each, in the
+/// list's order (mitcad#6526): the bodies by the items that made those faces
+/// (`remove_bodies::makers_of`), `maker` the item of a feature's id.
+fn combine_detail(
+    stream: &[u8],
+    from: usize,
+    to: usize,
+    made: &[i64],
+    maker: &dyn Fn(u32) -> Option<i64>,
+) -> Result<Value, String> {
     let (operation, count) = combine_lists(stream, from, to).ok_or("its bodies were not read")?;
     if operation != Some(2) {
         return Err(format!(
@@ -2902,10 +3508,26 @@ fn combine_detail(stream: &[u8], from: usize, to: usize, made: &[i64]) -> Result
         ));
     }
     if made.len() != count {
-        return Err(format!(
-            "it combines {count} bodies of the {} the history made",
-            made.len()
-        ));
+        let named = super::faces::faces_of_records(stream, from, to);
+        let bodies: Vec<Vec<i64>> = named
+            .len()
+            .checked_sub(count)
+            .and_then(|skip| {
+                named[skip..]
+                    .iter()
+                    .map(|key| super::remove_bodies::makers_of(key, maker))
+                    .collect()
+            })
+            .ok_or_else(|| {
+                format!(
+                    "it combines {count} bodies, not all of which the history made: a feature that made one is not translated"
+                )
+            })?;
+        return Ok(json!({
+            "_bodies_by_makers": bodies,
+            "operation": "JoinFeatureOperation",
+            "isKeepToolBodies": false,
+        }));
     }
     let body = |producer: i64| json!({"kind": "body", "objectType": "BRepBody", "_f3d": {"producer": producer}});
     Ok(json!({
@@ -2914,6 +3536,162 @@ fn combine_detail(stream: &[u8], from: usize, to: usize, made: &[i64]) -> Result
         "operation": "JoinFeatureOperation",
         "isKeepToolBodies": false,
     }))
+}
+
+/// The drawn curves of the sketch at the timeline item `index`, as a path.
+fn path_entities(index: i64, s: &Sketch) -> Vec<Value> {
+    (0..s.curves.len())
+        .filter(|k| s.construction.get(*k) != Some(&true))
+        .map(|k| {
+            json!({"kind": "sketch_entity", "sketch_timeline_index": index,
+                   "id": format!("c{k}")})
+        })
+        .collect()
+}
+
+/// Who made a face, by its feature's id ([`super::surface_ops::Maker`]).
+type FaceMaker<'a> = &'a dyn Fn(u32) -> Option<super::surface_ops::Maker>;
+
+/// A point in millimetres, as the replay takes the points it compares.
+fn mm3(p: [f64; 3]) -> [f64; 3] {
+    p.map(|v| v * 1000.0)
+}
+
+/// The detail of the surface cut `own` whose record is `from..to`
+/// (`surface_ops::cut`, mitcad#6547): the solid and the surface by the items
+/// that made a face of each, and points in the material it left.
+fn surface_cut_detail(
+    stream: &[u8],
+    (from, to): (usize, usize),
+    own: u32,
+    stored: &StoredFaces,
+    maker: FaceMaker<'_>,
+) -> Result<Value, String> {
+    use super::surface_ops::{cut, kept_points, makers};
+    let cut = cut(stream, from, to)?;
+    let kept = kept_points(stored, own);
+    if kept.is_empty() {
+        return Err(
+            "which side it takes away is not told: its record does not keep it, and no face it made is left on the stored bodies"
+                .to_owned(),
+        );
+    }
+    Ok(
+        json!({"_solid": makers(&cut.solid, maker), "_surface": makers(&cut.surface, maker),
+        "_keep_points": kept.into_iter().map(mm3).collect::<Vec<_>>()}),
+    )
+}
+
+/// The detail of a scale whose record is `from..to` (`surface_ops::scale`,
+/// mitcad#6547), about its body's centre of volume; `centre` (metres) where
+/// that is known to lie, for the replay to take the stored body back.
+fn scale_detail(
+    stream: &[u8],
+    (from, to): (usize, usize),
+    centre: Option<[f64; 3]>,
+    maker: FaceMaker<'_>,
+) -> Result<Value, String> {
+    let scale = super::surface_ops::scale(stream, from, to)?;
+    let factor = |v: f64| json!({"kind": "parameter", "value": v, "unit": ""});
+    let mut detail = json!({"_about_centre": true, "isUniform": scale.uniform});
+    if scale.uniform {
+        detail["scaleFactor"] = factor(scale.factors[0]);
+    } else {
+        for (key, v) in ["xScale", "yScale", "zScale"].iter().zip(scale.factors) {
+            detail[*key] = factor(v);
+        }
+    }
+    if let Some(body) = &scale.body {
+        detail["_body"] = json!(super::surface_ops::makers(body, maker));
+        detail["_surface_body"] = json!(body.surface);
+    }
+    if let Some(c) = centre {
+        detail["_whole_centre"] = json!(mm3(c));
+    }
+    Ok(detail)
+}
+
+/// The detail of a trim whose record is `from..to` (`surface_ops::trim`,
+/// mitcad#6547): the surface it trims with, and each trimmed one with the
+/// box of the piece of it that stays.
+fn trim_detail(
+    stream: &[u8],
+    (from, to): (usize, usize),
+    maker: FaceMaker<'_>,
+) -> Result<Value, String> {
+    use super::surface_ops::{makers, trim};
+    let trim = trim(stream, from, to)?;
+    let trimmed: Vec<Value> = trim
+        .trimmed
+        .iter()
+        .map(|(body, piece)| {
+            json!({"body": makers(body, maker), "centre": mm3(piece.centre),
+                   "diagonal": piece.diagonal * 1000.0})
+        })
+        .collect();
+    Ok(json!({"_tool": makers(&trim.tool, maker), "_trimmed": trimmed}))
+}
+
+/// The detail of an extension whose record is `from..to`
+/// (`surface_ops::extension`, mitcad#6547): its body, how many of its edges
+/// it extends, and how far, the first of its dimensions (`dims`; the others,
+/// one per edge, are 0).
+fn extension_detail(
+    stream: &[u8],
+    (from, to): (usize, usize),
+    dims: &[Option<f64>],
+    maker: FaceMaker<'_>,
+) -> Result<Value, String> {
+    let extension = super::surface_ops::extension(stream, from, to)?;
+    let distance = dims
+        .first()
+        .copied()
+        .flatten()
+        .filter(|d| *d > 0.0)
+        .ok_or("how far it goes was not read")?;
+    if dims[1..].iter().any(|d| *d != Some(0.0)) {
+        return Err(
+            "it extends its edges by distances of their own: not translated yet".to_owned(),
+        );
+    }
+    Ok(
+        json!({"_body": super::surface_ops::makers(&extension.body, maker),
+        "edges": extension.edges,
+        "distance": {"kind": "parameter", "value": distance * CM, "unit": "cm"}}),
+    )
+}
+
+/// The extent of a surface extrusion whose record is `from..to`, in the
+/// dump's form, and whether it goes along its sketch's normal (mitcad#6547):
+/// one way by its depth, or half of it each way.
+fn surface_extent(
+    stream: &[u8],
+    (from, to): (usize, usize),
+    end_tag: Option<u16>,
+    value_of: &dyn Fn(&str) -> Option<f64>,
+) -> Result<(Value, bool), String> {
+    if extents::along_direction(stream, from, to, end_tag).is_some() {
+        return Err("it runs along a direction of its own: not translated yet".to_owned());
+    }
+    let (kind, reversed, at) =
+        end_condition(stream, from, to, end_tag).ok_or("its end condition was not read")?;
+    if value_of("D3").is_some() || value_of("D4").is_some() {
+        return Err("it leans by a draft: not translated yet".to_owned());
+    }
+    let depth = value_of("D1").ok_or("its depth was not read")?;
+    let distance = json!({"kind": "parameter", "value": depth * CM, "unit": "cm"});
+    let both = extents::second_type(stream, at)
+        .is_some_and(|second| extents::both_read(kind.into(), second, value_of("D2")));
+    let extent = match kind {
+        BLIND if both => return Err("it goes both ways: not translated yet".to_owned()),
+        BLIND => json!({"extentType": "OneSideFeatureExtentType",
+            "extentOne": {"_type": "DistanceExtentDefinition", "distance": distance}}),
+        MID_PLANE => json!({"extentType": "SymmetricFeatureExtentType",
+            "symmetricExtent": {"_type": "SymmetricExtentDefinition",
+                "distance": distance, "isFullLength": true}}),
+        _ => return Err("it does not end by a depth: not translated yet".to_owned()),
+    };
+    Ok((extent, !reversed))
 }
 
 /// A mirror's detail in the dump's form ([`mirror`]): the timeline items of
@@ -2985,7 +3763,8 @@ fn mirror_detail(
 /// The design of a configuration's feature stream, with the stored
 /// bodies' faces for the holes' centres and starts.
 pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
-    let nodes = archive::nodes(stream);
+    // (The dimensions users named by their numbers, mitcad#6526.)
+    let (nodes, _) = super::equations::numbered(archive::nodes(stream));
     // The nodes that are tree items: not dimensions or parameters.
     let items: Vec<usize> = (0..nodes.len())
         .filter(|&i| !subordinate(&nodes[i]))
@@ -3005,7 +3784,10 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
     let mut last_sketch: Option<LastSketch> = None;
     let mut last_modelling = None;
     let mut solid_made = false;
-    // The feature ids of the additions so far (`own_body`).
+    // Which bodies each feature made and took (`super::bodies`).
+    let body_lists = body_lists(stream, &nodes, &items);
+    // The feature ids of the additions so far (`own_body`), for the
+    // additions whose lists are not read.
     let mut added_ids: Vec<u32> = Vec::new();
     // Sketches a hole owns (its placement): not items of their own.
     let mut owned: Vec<usize> = Vec::new();
@@ -3016,6 +3798,8 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
     let mut lines: Vec<super::edges::SketchLine> = Vec::new();
     // The modelling features by id, for the patterns.
     let mut made: MadeById = BTreeMap::new();
+    // The extrusions so far, for a face of theirs a later one goes up to.
+    let mut extruded: Vec<super::made_faces::Extruded> = Vec::new();
     // The ids of the feature nodes suppressed in the configuration
     // (`archive::suppressed`): their items come in suppressed.
     let mut suppressed_ids: Vec<u32> = Vec::new();
@@ -3073,12 +3857,95 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
         .filter_map(|n| shared_instance(&n.name))
         .collect();
     let mut curve_paths: Vec<(u32, Result<Value, String>)> = Vec::new();
+    // The moves of the part's one body as a whole, and the stored faces as
+    // they lay before each, for the items up to it (`moves::taken_back`,
+    // mitcad#6526).
+    let mut before_moves: Vec<(usize, StoredFaces)> = Vec::new();
+    // The body's centre of volume where it lay after the item looked at, as
+    // long as only moves and scales of it as a whole follow; and per scale
+    // about it, that centre (mitcad#6547).
+    let mut centre = stored.centre.filter(|_| stored.bodies.len() == 1);
+    let mut scale_centres: Vec<(usize, [f64; 3])> = Vec::new();
+    for (k, &i) in items.iter().enumerate().rev() {
+        let node = &nodes[i];
+        if archive::suppressed(stream, node) {
+            continue;
+        }
+        let end = items
+            .get(k + 1)
+            .and_then(|&n| nodes.get(n))
+            .map_or(stream.len(), |n| n.start);
+        match node.class.as_deref().unwrap_or("") {
+            "moMoveCopyBody_c" => {
+                let moved =
+                    super::moves::whole_move(stream, node.end, end, &stored.bodies, node.id);
+                centre = moved
+                    .zip(centre)
+                    .map(|(m, c)| super::moves::point_back(&m, c));
+                if let Some(moved) = moved {
+                    let after = before_moves.last().map_or(stored, |(_, s)| s);
+                    let before = super::moves::taken_back(after, &moved);
+                    before_moves.push((k, before));
+                }
+            }
+            "moScale_c" => {
+                // (One with factors of its own along each axis turns the
+                // faces into others: those before it are not taken back.)
+                let factor = super::surface_ops::scale(stream, node.end, end)
+                    .ok()
+                    .filter(|s| s.uniform)
+                    .map(|s| s.factors[0]);
+                centre = centre.filter(|_| factor.is_some());
+                if let (Some(factor), Some(c)) = (factor, centre) {
+                    let after = before_moves.last().map_or(stored, |(_, s)| s);
+                    let before = super::moves::scaled_back(after, c, factor);
+                    before_moves.push((k, before));
+                    scale_centres.push((k, c));
+                }
+            }
+            "moProfileFeature_c" => {}
+            class if passive(class) || (class.is_empty() && archive::passive_name(&node.name)) => {}
+            // It changes the body: its centre before it is not known.
+            _ => centre = None,
+        }
+    }
+    let final_faces = stored;
+    // The moves of faces, each by its record: a face is named where it lay
+    // before its move, back from where the later ones left it (mitcad#6526).
+    let face_moves: Vec<(usize, Result<super::move_face::Moved, String>)> = items
+        .iter()
+        .enumerate()
+        .filter(|&(_, &i)| nodes[i].class.as_deref() == Some("moMoveFace_c"))
+        .map(|(k, &i)| {
+            let next = items.get(k + 1).copied().unwrap_or(nodes.len());
+            let end = nodes.get(next).map_or(stream.len(), |n| n.start);
+            let first = dimensions(&nodes, i, next).first().and_then(|d| {
+                let points = archive::measured_offset(stream, d)?;
+                Some((points, archive::dimension_value(stream, d)?))
+            });
+            let moved = super::move_face::read(stream, nodes[i].end, end, first).map(|mut m| {
+                m.suppressed = archive::suppressed(stream, &nodes[i]);
+                m
+            });
+            (k, moved)
+        })
+        .collect();
     for (k, &i) in items.iter().enumerate() {
+        // (The moves run from the last one back: the last of those after
+        // this item is the first one it stands before.)
+        let stored = before_moves
+            .iter()
+            .rfind(|(m, _)| k < *m)
+            .map_or(final_faces, |(_, s)| s);
         let node = &nodes[i];
         let next = items.get(k + 1).copied().unwrap_or(nodes.len());
         let span_end = nodes.get(next).map_or(stream.len(), |n| n.start);
         let class = node.class.as_deref().unwrap_or("");
         let index = timeline.len() as i64;
+        // The bodies a cut cuts, where it leaves others alone.
+        let scope_of = |placed: &[(usize, Option<i64>)], timeline: &[Value]| {
+            bodies_began(&body_lists.scope(k)?, placed, timeline)
+        };
         if owned.contains(&i) {
             continue;
         }
@@ -3237,13 +4104,34 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
                 eprintln!("sldprt: {} cut to {cut:?} at its points", node.name);
             }
+            // Whether the stored bodies keep the cone of its drill point.
+            let pointed =
+                params
+                    .iter()
+                    .find(|(n, _)| n == "Drill Angle")
+                    .is_some_and(|(_, tip)| {
+                        stored.faces.iter().any(|f| {
+                            f.ids.iter().any(|n| n.get(1) == Some(&i64::from(node.id)))
+                                && f.cone
+                                    .is_some_and(|c| (c.half_angle.abs() - tip / 2.0).abs() < 1e-6)
+                        })
+                    });
+            let along_normal = placement.as_ref().is_some_and(|(_, f)| {
+                node.id != u32::MAX
+                    && drilled_along_normal(&stored.faces, node.id, f.origin, f.axis(2))
+            });
+            if along_normal && std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+                eprintln!("sldprt: {} drilled along its sketch's normal", node.name);
+            }
             let detail = hole_detail(
                 &params,
                 cut.as_deref(),
+                pointed,
                 placement.as_ref().map(|(s, f)| (s, f)),
                 &stored.cylinders,
                 Some(node.id).filter(|&i| i != u32::MAX),
                 absent || suppressed_here,
+                along_normal,
             );
             // A slot made with the hole wizard: MitCad's hole has no slot
             // (`features::hole`) *(the private corpus: `… Diameter Slot1`,
@@ -3323,7 +4211,10 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                     // A hole that does not start on a planar face (one
                     // drilled into a cylinder from a tangent plane) starts
                     // on its sketch's plane, as a construction plane.
-                    if !on_stored_plane(&centres, frame.axis(2), &stored.planes) {
+                    let later = ids_after(&nodes, region_end);
+                    if !on_stored_plane(&centres, frame.axis(2), &stored.planes)
+                        || only_later_faces_on_plane(&centres, frame.axis(2), &stored.faces, &later)
+                    {
                         // Where the hole was placed on a face a later
                         // feature took away (a counterbore on a block's top
                         // that a later cut lowered), the plane lies on that
@@ -3439,10 +4330,17 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             // A sketch on a face whose axes are turned: the face's own frame
             // where more of its curves lie on the stored bodies so
             // (`fit_on_stored`).
-            if let (Some(turned), Some(unturned)) = (s.frame, s.unturned)
-                && fit_on_stored(&s, &unturned, stored) > fit_on_stored(&s, &turned, stored)
-            {
-                s.frame = Some(unturned);
+            // Where as many lie on them either way, the face's own frame if
+            // the sketch lies over the stored face so and beside it with the
+            // turn ([`beside_its_face`]).
+            if let (Some(turned), Some(unturned)) = (s.frame, s.unturned) {
+                let (own, with) = (
+                    fit_on_stored(&s, &unturned, stored),
+                    fit_on_stored(&s, &turned, stored),
+                );
+                if own > with || own == with && beside_its_face(&s, &turned, &unturned, stored) {
+                    s.frame = Some(unturned);
+                }
             }
             let mut notes = Vec::new();
             if s.unread > 0 {
@@ -3601,6 +4499,24 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             // second sketch: the next cut took that sketch again and cut
             // into its hole, the first sketch left unused)*.
             let unused_indices: Vec<i64> = unused.iter().map(|(u, _)| u.0).collect();
+            // Before that, the one the next extrusion has an instance of
+            // ([`owed_sketch`]).
+            let over = over.or_else(|| {
+                if shared.is_some() || unused.len() < 2 {
+                    return None;
+                }
+                let names: Vec<&str> = unused.iter().map(|(u, _)| u.1.as_str()).collect();
+                let later = (k + 1..items.len()).map(|m| {
+                    let end = items.get(m + 1).copied().unwrap_or(nodes.len());
+                    (
+                        nodes[items[m]].class.as_deref().unwrap_or(""),
+                        nodes[items[m] + 1..end]
+                            .iter()
+                            .find_map(|n| shared_instance(&n.name)),
+                    )
+                });
+                owed_sketch(later, &names)
+            });
             let over = over.or_else(|| {
                 shared
                     .is_none()
@@ -3669,13 +4585,15 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             // A first use's last list where it holds the first's regions and
             // more: the replay takes it instead of the first where the
             // stored bodies agree with both (`_profile_listed_fuller`,
-            // mitcad#2930).
-            let fuller_list: Option<super::contours::Taken> = listed_span
+            // mitcad#2930). Where it lists others, the replay takes it where
+            // they agree with it and not with the first
+            // (`_profile_listed_last`, mitcad#6526).
+            let last_list: Option<(super::contours::Taken, super::contours::Last)> = listed_span
                 .filter(|_| shared.is_none())
                 .and_then(|(from, to, id)| {
                     let (s, _) = used_profile.as_ref()?;
-                    let last = super::contours::fuller(stream, from, to, id)?;
-                    super::contours::taken(s, &last).ok()
+                    let (last, how) = super::contours::last_list(stream, from, to, id)?;
+                    Some((super::contours::taken(s, &last).ok()?, how))
                 });
             // Taken as the file's own choice as it is only where a later use
             // of a shared sketch lists regions that read by their edges
@@ -3683,7 +4601,7 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             // list of contours, regions read by points or boxes) go to the
             // replay, which takes them where the stored bodies agree
             // (`_profile_listed_check`, mitcad#5499; taken unchecked, they
-            // lost 16 of the 41 parts of `sldprt.history_files`, mitcad#5200:
+            // lost 16 of 41 corpus parts that replayed, mitcad#5200:
             // stale boxes, contours whose regions the stored bodies do not
             // show emptied, and the stored bodies' choices they turned off).
             let listed_taken =
@@ -3713,10 +4631,15 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                                 let own: Vec<String> =
                                     r.edges.iter().map(|e| e.own.to_string()).collect();
                                 format!(
-                                    "[{} edges: {}{}]",
+                                    "[{} edges: {}{}{}]",
                                     r.edges.len(),
                                     own.join(" "),
-                                    if r.bounds.is_some() { "; a box" } else { "" }
+                                    if r.bounds.is_some() { "; a box" } else { "" },
+                                    if r.on_face {
+                                        "; edges of the face under the sketch"
+                                    } else {
+                                        ""
+                                    }
                                 )
                             })
                             .collect();
@@ -3799,11 +4722,18 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                     .filter(|v| *v > 0.0)
             };
             let depth = value_of("D1");
-            let mut end_at = end_condition(stream, end_from, end_to, end_tag);
+            // An end condition along a direction of its own first (its
+            // direction lies where the others keep a zero), then as usual.
+            let along = extents::along_direction(stream, end_from, end_to, end_tag);
+            let mut end_at = match along {
+                Some(a) => Some((a.kind, a.reversed, a.at)),
+                None => end_condition(stream, end_from, end_to, end_tag),
+            };
             // Blind and mid-plane need a depth: without one the object read
             // is a look-alike of the stream's end condition class; the end
             // condition that is neither (`end_condition_not_blind`).
             if depth.is_none()
+                && along.is_none()
                 && matches!(end_at, Some((BLIND | MID_PLANE, ..)))
                 && let Some(other) = end_condition_not_blind(stream, end_from, end_to)
             {
@@ -3829,17 +4759,19 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                 );
             }
             let end = end_at.map(|(kind, reversed, _)| (kind, reversed));
-            // The depth of its second side, where it has one
-            // (`blind_both_ways`, mitcad#2930).
-            let second_depth = end_at
-                .filter(|&(.., at)| !thin && blind_both_ways(stream, at))
-                .and_then(|_| value_of("D2"));
+            // Its second side, where it goes both ways: the type and, blind,
+            // the depth (`extents`, mitcad#2930, mitcad#6526).
+            let second = end_at
+                .and_then(|(kind, _, at)| Some((kind, extents::second_type(stream, at)?)))
+                .map(|(kind, second)| (kind, second, value_of("D2")))
+                .filter(|&(kind, second, depth)| extents::both_read(kind.into(), second, depth))
+                .map(|(_, second, depth)| (second, depth));
             // Up to a surface or an offset from it: the face the first face
             // record after the end condition names, a point inside it and
             // its plane.
             let surface = end_at
                 .filter(|(kind, ..)| matches!(*kind, UP_TO_SURFACE | OFFSET_FROM_SURFACE))
-                .and_then(|(_, _, at)| target_face(stream, at, end_to, stored));
+                .and_then(|(_, _, at)| target_face(stream, at, end_to, stored, &extruded));
             // Up to a vertex that is a sketch's point: that point of the
             // decoded sketch (`sketch_point_ref`); else a vertex of the
             // bodies, where the faces its record names meet on the stored
@@ -3891,26 +4823,151 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             }
             // A cut whose sketch lies in the plane of a stored face goes
             // into the material, against that face's outward normal, as
-            // only that side holds material there.
+            // only that side holds material there; out of a face it named
+            // itself, where it started (`runs_against`).
             let into = used_profile
                 .as_ref()
                 .filter(|_| cut)
-                .and_then(|(s, f)| outward_in_plane(s, f, &stored.faces));
+                .and_then(|(s, f)| runs_against(s, f, &stored.faces, node.id))
+                // (Started off its sketch, or along a direction it names,
+                // the faces in the sketch's plane tell nothing.)
+                .filter(|_| value_of("D19").is_none() && along.is_none());
             let mut notes = Vec::new();
+            // How far from its sketch it starts, along the sketch's normal
+            // (`extents::starts_along_normal`).
+            let start_offset = value_of("D19").map(|v| {
+                extents::starts_along_normal(stream, end_to).map(|a| if a { v } else { -v })
+            });
+            // The direction it names, along the sketch's normal or not, and
+            // the direction itself, on the normal's side, where it is not
+            // square to the sketch (MitCad's extrusion along a direction).
+            type OwnDirection = (bool, Option<[f64; 3]>);
+            let own_direction: Option<Result<OwnDirection, &str>> = along.map(|a| {
+                let v = a
+                    .direction
+                    .ok_or("the direction it runs along was not read")?;
+                let (_, f) = used_profile
+                    .as_ref()
+                    .ok_or("the sketch it uses was not read")?;
+                let c = dot3(v, f.axis(2));
+                if c.abs() < 1e-6 {
+                    return Err("the direction it runs along lies in its sketch");
+                }
+                let slanted = c.abs() < 1.0 - 1e-9;
+                Ok((
+                    c > 0.0,
+                    slanted.then(|| if c > 0.0 { v } else { v.map(|x| -x) }),
+                ))
+            });
+            let slanted = match own_direction {
+                Some(Ok((_, d))) => d,
+                _ => None,
+            };
+            // Whether its first side goes along the sketch's normal.
+            let first_along = match (into, &used_profile, end) {
+                (Some(o), Some((_, f)), _) => dot3(o, f.axis(2)) < 0.0,
+                (_, _, end) => {
+                    let reversed = end.is_some_and(|(_, r)| r);
+                    match own_direction {
+                        Some(Ok((positive, _))) => positive != reversed,
+                        _ => reversed == cut,
+                    }
+                }
+            };
+            // Its drafts (`D3`, `D4`): the angle, and which way it leans by
+            // its own walls on the stored bodies.
+            let draft = |name: &str, first: bool| -> Result<Option<f64>, String> {
+                let Some(a) = value_of(name) else {
+                    return Ok(None);
+                };
+                if slanted.is_some() {
+                    return Err(
+                        "it has a draft along a direction that is not square to its sketch: not translated yet"
+                            .to_owned(),
+                    );
+                }
+                let (_, f) = used_profile
+                    .as_ref()
+                    .ok_or("the sketch it uses was not read")?;
+                let n = f.axis(2);
+                let off = start_offset.flatten().unwrap_or(0.0);
+                let start: [f64; 3] = std::array::from_fn(|i| f.origin[i] + off * n[i]);
+                let way = if first == first_along {
+                    n
+                } else {
+                    n.map(|v| -v)
+                };
+                extents::leans_out(&stored.faces, node.id, way, start, a, cut)
+                    .or_else(|| {
+                        // No wall of its own left there: its dimension's points.
+                        let (s, f) = used_profile.as_ref()?;
+                        let node = dims.iter().find(|d| d.name == name)?;
+                        let at = archive::measured_offset(stream, node)?;
+                        let points = super::move_face::points::<3>(stream, at, stream.len())?;
+                        extents::leans_by_its_dimension(&points, s, f, way)
+                    })
+                    .map(|out| Some(if out { a } else { -a }))
+                    .ok_or_else(|| {
+                        "which way its draft leans is not told by the stored bodies".to_owned()
+                    })
+            };
+            let drafts = draft("D3", true).and_then(|a| {
+                let b = if second.is_some() {
+                    draft("D4", false)?
+                } else {
+                    None
+                };
+                Ok((a, b))
+            });
             if linked.is_some() {
                 notes.push("its depth is the sheet's thickness, which it is linked to".to_owned());
             }
-            // A thin extrusion's walls are D5 and D6 (`super::thin`).
+            // What it keeps besides its sides, drafts and start: a thin
+            // extrusion's walls are D5 and D6, its D7 the radius of
+            // roundings it does not have (`super::thin`, `extents`); a
+            // value of 0 is not used.
             if dims.iter().any(|d| {
-                d.name != "D1"
-                    && !(thin && matches!(d.name.as_str(), "D5" | "D6"))
-                    && !(second_depth.is_some() && d.name == "D2")
+                let read = match d.name.as_str() {
+                    "D1" | "D3" | "D19" => true,
+                    "D2" | "D4" => second.is_some(),
+                    "D5" | "D6" | "D7" => thin,
+                    _ => false,
+                };
+                !read && value_of(&d.name).is_some()
             }) {
-                notes.push(
-                    "its second direction or taper is not read: only its first side is taken"
-                        .to_owned(),
-                );
+                notes.push("a dimension of it is not read".to_owned());
             }
+            // Both ways, its second side of a type not read.
+            if second.is_none()
+                && let Some((kind, _, at)) = end_at
+                && !matches!(kind, MID_PLANE | THROUGH_ALL_BOTH)
+                && extents::second_type(stream, at).is_some_and(|k| k != u32::from(BLIND))
+            {
+                notes.push("its second side is not read: only its first side is taken".to_owned());
+            }
+            // A thin extrusion's wall along its profile: the curves of its
+            // sketch the contours it lists name (mitcad#6526: NIST's FTC 7,
+            // two cuts along the lines of one sketch).
+            let thin_curves: Option<Vec<usize>> = thin
+                .then(|| {
+                    let (from, to, id) = listed_span?;
+                    let chosen = super::contours::chooser(stream, from, to, id)
+                        // (Regions besides them have walls round them too:
+                        // the whole sketch's.)
+                        .filter(|c| c.regions.is_empty())?;
+                    let (s, _) = used_profile.as_ref()?;
+                    let ids: Vec<u32> = chosen.contours.into_iter().flatten().collect();
+                    let curves: Vec<usize> = (0..s.curves.len())
+                        .filter(|&k| {
+                            s.construction.get(k) != Some(&true)
+                                && s.segment_ids
+                                    .get(k)
+                                    .is_some_and(|own| own.iter().any(|i| ids.contains(i)))
+                        })
+                        .collect();
+                    (!curves.is_empty()).then_some(curves)
+                })
+                .flatten();
             // An instance node (`Sketch3<3>`) after it: it uses a sketch an
             // earlier feature uses too, likely other contours of it *(the
             // private corpus: lab parts whose second cut of a shared sketch
@@ -3924,6 +4981,9 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                 };
                 match why {
                     _ if listed_taken => {}
+                    // (A thin wall runs along the curves it lists, closed or
+                    // not.)
+                    _ if thin_curves.is_some() => {}
                     Some(why) => notes.push(format!(
                         "it uses a sketch an earlier feature uses too: the regions it takes are not read ({why}), it is given the whole sketch"
                     )),
@@ -3937,7 +4997,7 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             // it, or elsewhere, which is not read yet (`contours`).
             let on_sketch_plane =
                 super::contours::starts_on_sketch_plane(stream, node.end, span_end, start_tag);
-            if on_sketch_plane == Some(false) {
+            if on_sketch_plane == Some(false) && start_offset.is_none() {
                 notes.push(
                     "its start condition is not read: it starts on its sketch's plane".to_owned(),
                 );
@@ -3945,25 +5005,6 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             let distance = |v: f64| json!({"kind": "parameter", "value": v * CM, "unit": "cm"});
             let extent = match (end, depth) {
                 (None, _) => Err("its end condition was not read"),
-                // Both ways: MitCad's first side goes along the sketch's
-                // normal, the file's first side the way its flag says.
-                (Some((BLIND, reversed)), Some(depth)) if second_depth.is_some() => {
-                    let second = second_depth.unwrap_or(depth);
-                    let along = match (into, &used_profile) {
-                        (Some(o), Some((_, f))) => dot3(o, f.axis(2)) < 0.0,
-                        _ => reversed == cut,
-                    };
-                    let (one, two) = if along {
-                        (depth, second)
-                    } else {
-                        (second, depth)
-                    };
-                    Ok(json!({
-                        "extentType": "TwoSidesFeatureExtentType",
-                        "hasTwoExtents": true,
-                        "extentOne": {"_type": "DistanceExtentDefinition", "distance": distance(one)},
-                        "extentTwo": {"_type": "DistanceExtentDefinition", "distance": distance(two)}}))
-                }
                 (Some((BLIND, _)), Some(depth)) => Ok(json!({
                     "extentType": "OneSideFeatureExtentType",
                     "extentOne": {"_type": "DistanceExtentDefinition", "distance": distance(depth)}})),
@@ -3972,13 +5013,10 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                     "symmetricExtent": {"_type": "SymmetricExtentDefinition",
                         "distance": distance(depth), "isFullLength": true}})),
                 (Some((BLIND | MID_PLANE, _)), None) => Err("its depth was not read"),
-                (Some((THROUGH_ALL, reversed)), _) => Ok(json!({
+                (Some((THROUGH_ALL, _)), _) => Ok(json!({
                 "extentType": "OneSideFeatureExtentType",
                 "extentOne": {"_type": "ThroughAllExtentDefinition",
-                              "isPositiveDirection": match (into, &used_profile) {
-                                  (Some(o), Some((_, f))) => dot3(o, f.axis(2)) < 0.0,
-                                  _ => reversed == cut,
-                              }}})),
+                              "isPositiveDirection": first_along}})),
                 (Some((UP_TO_SURFACE, _)), _) => match &surface {
                     Some(face) => Ok(json!({
                         "extentType": "OneSideFeatureExtentType",
@@ -4004,13 +5042,10 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                     "hasTwoExtents": true,
                     "extentOne": {"_type": "ThroughAllExtentDefinition"},
                     "extentTwo": {"_type": "ThroughAllExtentDefinition"}})),
-                (Some((UP_TO_NEXT, reversed)), _) => Ok(json!({
+                (Some((UP_TO_NEXT, _)), _) => Ok(json!({
                 "extentType": "OneSideFeatureExtentType",
                 "extentOne": {"_type": "ToNextExtentDefinition",
-                              "isPositiveDirection": match (into, &used_profile) {
-                                  (Some(o), Some((_, f))) => dot3(o, f.axis(2)) < 0.0,
-                                  _ => reversed == cut,
-                              }}})),
+                              "isPositiveDirection": first_along}})),
                 (Some((UP_TO_VERTEX, _)), _) => match &vertex {
                     Some(point) => Ok(json!({
                         "extentType": "OneSideFeatureExtentType",
@@ -4021,13 +5056,74 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                     "its end condition (up to a face, a vertex or the next face) is not translated yet",
                 ),
             };
-            // A thin extrusion's wall along its profile.
-            let extent = extent.map_err(str::to_owned).and_then(|mut e| {
+            // Both ways: each side with its draft; one way, its first's.
+            let extent = drafts.clone().and_then(|(d1, d2)| match (second, end) {
+                (Some((kind, second_depth)), Some((first, _))) => extents::two_sides(
+                    extents::Side {
+                        kind: first.into(),
+                        depth,
+                        draft: d1,
+                    },
+                    extents::Side {
+                        kind,
+                        depth: second_depth,
+                        draft: d2,
+                    },
+                    first_along,
+                    surface.as_ref(),
+                ),
+                _ => extent.map_err(str::to_owned).map(|mut e| {
+                    if let Some(a) = d1 {
+                        e["taperAngleOne"] = extents::angle(a);
+                    }
+                    e
+                }),
+            });
+            let extent = match own_direction {
+                Some(Err(why)) => Err(why.to_owned()),
+                _ => extent,
+            };
+            // Where it starts off its sketch.
+            let extent = extent.and_then(|mut e| {
+                if let Some(offset) = start_offset {
+                    let offset = offset.ok_or("which way it starts off its sketch was not read")?;
+                    e["startExtent"] =
+                        json!({"_type": "OffsetStartDefinition", "offset": distance(offset)});
+                }
+                Ok(e)
+            });
+            let extent = extent.and_then(|mut e: Value| {
                 if thin {
                     let t = value_of("D5").ok_or("its wall thickness was not read")?;
-                    let (s, frame) = used_profile
+                    let (whole, frame) = used_profile
                         .as_ref()
                         .ok_or("the sketch it uses was not read")?;
+                    // The curves it lists of its sketch; an open profile's
+                    // are named (its sketch need not bound a region).
+                    let kept = match &thin_curves {
+                        Some(k) => super::thin::only(whole, k),
+                        None => whole.clone(),
+                    };
+                    let s = &kept;
+                    let drawn = |s: &Sketch| {
+                        (0..s.curves.len())
+                            .filter(|&k| s.construction.get(k) != Some(&true))
+                            .count()
+                    };
+                    let part = drawn(s) < drawn(whole);
+                    if part || !super::thin::closed(s) {
+                        let entity = |k: usize| {
+                            json!({"_type": "PathEntity", "entity": {"kind": "sketch_entity",
+                                "sketch_timeline_index": used_sketch.as_ref().map(|u| u.0),
+                                "id": format!("c{k}")}})
+                        };
+                        e["profile"] = Value::Array(
+                            (0..s.curves.len())
+                                .filter(|&k| s.construction.get(k) != Some(&true))
+                                .map(entity)
+                                .collect(),
+                        );
+                    }
                     let wall = super::thin::wall(
                         s,
                         frame,
@@ -4035,6 +5131,12 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                         value_of("D6"),
                         &stored.cylinders,
                         &stored.planes,
+                        slanted,
+                        super::thin::Own {
+                            faces: &stored.faces,
+                            feature: node.id,
+                            cut,
+                        },
                     )?;
                     e["isThinExtrude"] = json!(true);
                     e["thinExtrudeWallLocationOne"] = json!(wall.location());
@@ -4051,11 +5153,15 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             let translated = match (&used_sketch, extent) {
                 (Some((sketch_index, sketch_name, normal, _)), Ok(extent)) => {
                     let own = archive::u32_at(stream, node.end + 8);
+                    // An addition that took no body made one of its own (its
+                    // "merge result" off, or it touched none).
+                    let apart = match body_lists.of(k) {
+                        Some(lists) => lists.took.is_empty(),
+                        None => own.is_some_and(|f| own_body(f, &added_ids, &stored.bodies)),
+                    };
                     let operation = if cut {
                         "CutFeatureOperation"
-                    } else if solid_made
-                        && !own.is_some_and(|f| own_body(f, &added_ids, &stored.bodies))
-                    {
+                    } else if solid_made && !apart {
                         "JoinFeatureOperation"
                     } else {
                         "NewBodyFeatureOperation"
@@ -4067,19 +5173,30 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                     // A cut goes into the material, against its sketch's
                     // normal (a face's outward one); adding material goes
                     // along it; the reverse flag turns either round.
-                    let reversed = end.is_some_and(|(_, r)| r) != cut;
+                    let normal = slanted.unwrap_or(*normal);
                     let direction = match into {
                         Some(o) => o.map(|v| -v),
-                        None if reversed => normal.map(|v| -v),
-                        None => *normal,
+                        None if first_along => normal,
+                        None => normal.map(|v| -v),
                     };
+                    // Both ways, MitCad's first side goes along the normal
+                    // whichever of the file's it is (`extents::two_sides`):
+                    // the replay takes the first side's way from it.
+                    let first_way = if second.is_some() { normal } else { direction };
                     let mut detail = json!({"operation": operation, "isSolid": true,
                         "profile": [{"kind": "profile", "sketch": sketch_name,
                                      "sketch_timeline_index": sketch_index}]});
                     body_of_its_own_apart(&mut detail);
+                    if cut && let Some(scope) = scope_of(&placed, &timeline) {
+                        detail["participantBodies"] = json!(scope);
+                    }
                     for (k, v) in extent.as_object().into_iter().flatten() {
                         detail[k] = v.clone();
                     }
+                    if let Some(d) = slanted {
+                        detail["_direction"] = json!(d);
+                    }
+                    let along_curves = detail["profile"][0]["_type"] == "PathEntity";
                     // Its sketch's own area: the regions inside the
                     // sketch's curves, not one its curves bound with the
                     // edges of the face it lies on. Not when two of its
@@ -4097,7 +5214,9 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                     // A cut's own walls on the stored bodies: points in
                     // the space it emptied, beside each (mm), whose sketch
                     // regions are the cut's (`faces::wall_points`).
-                    let walls = if cut {
+                    // (Square to the sketch: along another direction a wall
+                    // lies over other regions the farther it goes.)
+                    let walls = if cut && slanted.is_none() {
                         super::faces::wall_points(&stored.faces, node.id, direction)
                     } else {
                         Vec::new()
@@ -4179,20 +5298,90 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                     if listed_taken && let Some(loops) = &contours_besides_loops {
                         detail["_profile_listed_contours"] = loops.clone();
                     }
-                    if !listed_taken
+                    // A cut of bodies it names along an open profile: all
+                    // on one side of it, closed beyond everything the part
+                    // has (`open_cut`), as the outline of the face its
+                    // sketch lies on may be another body's (mitcad#6526:
+                    // NIST's FTC 7's pad, cut apart from the plate it stands
+                    // on). The closing lines join the sketch, which no other
+                    // feature uses.
+                    let beyond = (cut
+                        && !thin
+                        && !later_use
+                        && !listed_taken
+                        && !along_curves
+                        && slanted.is_none()
+                        && detail["participantBodies"].is_array()
+                        && !shared_sketches.contains(&sketch_name.as_str()))
+                    .then_some(used_profile.as_ref())
+                    .flatten()
+                    .and_then(|(s, f)| {
+                        let drawn = lines.iter().flat_map(|l| [l.start, l.end]);
+                        let round = arcs.iter().flat_map(|a| {
+                            [a.radius, -a.radius].map(|r| a.centre.map(|v| v + r))
+                        });
+                        let bodies = stored.bodies.iter().flat_map(|b| b.points.iter().copied());
+                        let extent = drawn.chain(round).chain(bodies);
+                        let closed =
+                            super::open_cut::closed(s, f, &stored.faces, node.id, extent)?;
+                        let item = timeline
+                            .iter_mut()
+                            .find(|it| it["index"] == json!(sketch_index))?;
+                        if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+                            eprintln!(
+                                "sldprt: {}: its open profile of {} lines closed by {} beyond the part",
+                                node.name,
+                                closed.profile.len() + s.curves.len() - closed.sketch.curves.len(),
+                                closed.sketch.curves.len() - s.curves.len()
+                            );
+                        }
+                        let with = sketch_detail(sketch_name, &closed.sketch, f);
+                        for key in ["points", "curves"] {
+                            item["detail"][key] = with[key].clone();
+                            item["detail"]["counts"][key] = with["counts"][key].clone();
+                        }
+                        Some(profile_loops(&super::thin::only(
+                            &closed.sketch,
+                            &closed.profile,
+                        )))
+                    });
+                    if beyond.is_none()
+                        && !listed_taken
                         && (later_use || by_walls || first_of_shared || crossing || along)
                     {
                         detail["_profile_among_all"] = json!(true);
                     }
-                    if let Some((s, _)) = &used_profile
+                    if let Some(loops) = beyond {
+                        detail["_f3d_profile_loops"] = loops;
+                    } else if let Some((s, _)) = &used_profile
                         && !listed_taken
+                        && !along_curves
                         && (later_use
                             || by_walls
                             || crossing
                             || along
                             || !super::thin::curves_run_along(s))
                     {
-                        detail["_f3d_profile_loops"] = profile_loops(s);
+                        // A cut's without the drawn curves that bound no
+                        // area, which the even-odd rule would count; its
+                        // regions are then still chosen by the stored
+                        // bodies, as the loop is no longer every curve
+                        // (mitcad#6526: NIST's CTC 2's Cut-Extrude8 took the
+                        // whole end face besides its slot).
+                        let loose = if cut {
+                            super::thin::loose_curves(s)
+                        } else {
+                            Vec::new()
+                        };
+                        if loose.is_empty() {
+                            detail["_f3d_profile_loops"] = profile_loops(s);
+                        } else {
+                            let kept: Vec<usize> =
+                                (0..s.curves.len()).filter(|k| !loose.contains(k)).collect();
+                            detail["_f3d_profile_loops"] =
+                                profile_loops(&super::thin::only(s, &kept));
+                            detail["_profile_among_all"] = json!(true);
+                        }
                         // The loop's even-odd regions need not be the
                         // file's (a curve ending inside another, a sketch
                         // another feature uses too, a curve with an open
@@ -4220,15 +5409,18 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                         if let Some(Ok(t)) = &listed_regions {
                             detail["_profile_listed_check"] =
                                 json!({"kind": t.kind, "value": t.value});
-                            if let Some(t) = &fuller_list {
-                                detail["_profile_listed_fuller"] =
-                                    json!({"kind": t.kind, "value": t.value});
+                            if let Some((t, how)) = &last_list {
+                                let key = match how {
+                                    super::contours::Last::Fuller => "_profile_listed_fuller",
+                                    super::contours::Last::Other => "_profile_listed_last",
+                                };
+                                detail[key] = json!({"kind": t.kind, "value": t.value});
                             }
                         }
                     }
                     let mut item = json!({"index": index, "name": node.name,
                         "objectType": "ExtrudeFeature", "detail": detail,
-                        "_f3d": {"extrude": {"direction_vector": direction}}});
+                        "_f3d": {"extrude": {"direction_vector": first_way}}});
                     // Its start read as on its sketch's plane: the stream
                     // decoder's start 0 (`ExtrudeF3d::start`).
                     if on_sketch_plane == Some(true) {
@@ -4266,6 +5458,37 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                     false
                 }
             };
+            // One way by a depth: its faces are known by its sketch.
+            if translated
+                && !thin
+                && slanted.is_none()
+                && second.is_none()
+                && let (Some((BLIND, _)), Some(depth), Some((s, frame))) =
+                    (end, depth, &used_profile)
+                && let Ok((draft, _)) = &drafts
+            {
+                let n = frame.axis(2);
+                let (direction, sign) = if first_along {
+                    (n, 1.0)
+                } else {
+                    (n.map(|v| -v), -1.0)
+                };
+                let taken = match &listed_regions {
+                    Some(Ok(t)) => Some(Some(t)),
+                    Some(Err(_)) => None,
+                    None => Some(None),
+                };
+                extruded.push(super::made_faces::Extruded {
+                    feature: node.id,
+                    sketch: s.clone(),
+                    frame: *frame,
+                    direction,
+                    start: sign * start_offset.flatten().unwrap_or(0.0),
+                    depth,
+                    draft: draft.unwrap_or(0.0),
+                    outlines: taken.map_or_else(Vec::new, |t| super::contours::outlines(s, t)),
+                });
+            }
             remember(
                 &mut made,
                 node,
@@ -4326,11 +5549,15 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             let translated = match (&last_sketch, angle) {
                 (Some((sketch_index, sketch_name, _, line_ids)), Some(angle)) => {
                     let own = archive::u32_at(stream, node.end + 8);
+                    // An addition that took no body made one of its own (its
+                    // "merge result" off, or it touched none).
+                    let apart = match body_lists.of(k) {
+                        Some(lists) => lists.took.is_empty(),
+                        None => own.is_some_and(|f| own_body(f, &added_ids, &stored.bodies)),
+                    };
                     let operation = if class == "moRevCut_c" {
                         "CutFeatureOperation"
-                    } else if solid_made
-                        && !own.is_some_and(|f| own_body(f, &added_ids, &stored.bodies))
-                    {
+                    } else if solid_made && !apart {
                         "JoinFeatureOperation"
                     } else {
                         "NewBodyFeatureOperation"
@@ -4348,7 +5575,24 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                         // read: those the stored bodies fill (a ring drawn
                         // as a rectangle on the outline's edge, mitcad#2930).
                         "_profile_by_stored_bodies": true});
+                    // Points in its material beside its own stored walls
+                    // (mm): where a later item adds material, they tell its
+                    // regions (mitcad#7117).
+                    let own_walls = super::faces::inner_wall_points(&stored.faces, node.id);
+                    if class != "moRevCut_c" && !own_walls.is_empty() {
+                        detail["_own_wall_points"] = json!(
+                            own_walls
+                                .iter()
+                                .map(|p| p.map(|v| v * 1000.0))
+                                .collect::<Vec<_>>()
+                        );
+                    }
                     body_of_its_own_apart(&mut detail);
+                    if class == "moRevCut_c"
+                        && let Some(scope) = scope_of(&placed, &timeline)
+                    {
+                        detail["participantBodies"] = json!(scope);
+                    }
                     // One direction or mid-plane; other types left open.
                     // The file's mid-plane angle is the whole turn, split
                     // evenly; the dump's symmetric angle is each side's.
@@ -4434,6 +5678,53 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             });
             continue;
         }
+        // A fillet whose radius runs along its edges (mitcad#6526).
+        if class == "VarFillet_c" {
+            let radii: Option<Vec<f64>> = dimensions(&nodes, i, next)
+                .iter()
+                .enumerate()
+                .map(|(n, d)| {
+                    // `D0`, then `D01`, `D02`, … in their order.
+                    let name = if n == 0 {
+                        "D0".to_owned()
+                    } else {
+                        format!("D0{n}")
+                    };
+                    (d.name == name).then_some(())?;
+                    archive::dimension_value(stream, d)
+                })
+                .collect();
+            let order: Vec<u32> = items.iter().map(|&n| nodes[n].id).collect();
+            let sets = radii
+                .ok_or_else(|| "its radii were not read".to_owned())
+                .and_then(|r| variable_sets(&r, node.id, &order, stored))
+                .and_then(|s| {
+                    if solid_made {
+                        Ok(s)
+                    } else {
+                        Err("there is no body to round".to_owned())
+                    }
+                });
+            let done = match sets {
+                Ok(sets) => {
+                    timeline.push(json!({"index": index, "name": node.name,
+                        "objectType": "FilletFeature",
+                        "detail": {"edgeSets": sets, "isTangentChain": false}}));
+                    last_modelling = Some(index);
+                    Ok((index, "FilletFeature"))
+                }
+                Err(e) => Err(e),
+            };
+            remember(&mut made, node, done.as_ref().ok().copied());
+            placed.push((k, last_modelling.filter(|_| done.is_ok())));
+            features.push(Feature {
+                name: node.name.clone(),
+                kind: Kind::Other("fillet"),
+                translated: done.is_ok(),
+                notes: done.err().into_iter().collect(),
+            });
+            continue;
+        }
         if matches!(class, "Fillet_c" | "Chamfer_c") {
             let fillet = class == "Fillet_c";
             let size_of = |n: usize, to: usize| {
@@ -4472,12 +5763,25 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                 .iter()
                 .filter_map(|l| Some((l, l.edges(&lines)?)))
                 .collect();
+            let rolled: Vec<super::edges::BlendEdge> = stored
+                .rolled_over
+                .iter()
+                .filter_map(|r| r.edge(&lines))
+                .collect();
             let fillets: Vec<super::edges::BlendEdge> = stored
                 .fillets
                 .iter()
                 .filter(|e| !resolved.iter().any(|(l, _)| l.stored().any(|s| s == *e)))
-                .copied()
+                .map(|e| {
+                    stored
+                        .swallowed
+                        .iter()
+                        .filter(|w| w.stored() == e)
+                        .find_map(|w| w.edge(&lines))
+                        .unwrap_or(*e)
+                })
                 .chain(resolved.iter().flat_map(|(_, edges)| edges.iter().copied()))
+                .chain(rolled.iter().copied())
                 .collect();
             // Its own stored fillet faces all of its first radius: one
             // radius whatever other values it keeps *(the private corpus:
@@ -4644,7 +5948,12 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                 translated: translated.is_ok(),
                 notes: match translated {
                     Ok(_) if failed_in_file => vec![UNCHANGED.to_owned()],
-                    Ok(_) => Vec::new(),
+                    Ok(_) => faces_without_edges_note(
+                        node.id,
+                        &still_edgeless(&stored.edgeless, &rolled),
+                    )
+                    .into_iter()
+                    .collect(),
                     Err(e) => vec![e],
                 },
             });
@@ -4698,20 +6007,35 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                     .iter()
                     .filter(|t| {
                         t["objectType"] == "BaseFeature"
-                            || t["detail"]["operation"] == "NewBodyFeatureOperation"
+                            || (t["detail"]["operation"] == "NewBodyFeatureOperation"
+                                // (A surface is no body to combine, mitcad#6547.)
+                                && t["detail"]["isSolid"] != false)
                     })
                     .filter_map(|t| t["index"].as_i64())
                     .collect()
             };
             // A join of more bodies than the history made: the additions it
-            // unites joined the first body already (the file's "merge
-            // result" is not read, a boss beside an imported body is
-            // translated as joining it), so the history holds the combine's
+            // unites joined the first body already (their lists of bodies
+            // not read, a boss beside an imported body is translated as
+            // joining it), so the history holds the combine's
             // result and it adds nothing *(the private corpus: two rudders
             // whose boss beside an imported body is combined with it)*.
-            let made = made_so_far(&timeline);
-            let joined_already = combine_lists(stream, node.end, span_end)
-                .is_some_and(|(op, n)| op == Some(2) && n > made.len())
+            // Not where its own lists tell each of its bodies, all of them
+            // bodies of the timeline: a join of those, the earliest the
+            // target (`bodies::Bodies::taken`).
+            let maker = |id: u32| made.get(&id).and_then(|m| m.as_ref()).map(|m| m.index);
+            let new_bodies = made_so_far(&timeline);
+            let lists = combine_lists(stream, node.end, span_end);
+            let told = lists
+                .filter(|&(op, _)| op == Some(2))
+                .and_then(|_| {
+                    let mut began = body_lists.taken(k)?;
+                    began.sort_unstable();
+                    bodies_began(&began, &placed, &timeline)
+                })
+                .filter(|told| told.len() > 1);
+            let joined_already = told.is_none()
+                && lists.is_some_and(|(op, n)| op == Some(2) && n > new_bodies.len())
                 && timeline.iter().any(|t| {
                     t["objectType"] == "ExtrudeFeature"
                         && t["detail"]["operation"] == "JoinFeatureOperation"
@@ -4729,9 +6053,18 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                 });
                 continue;
             }
-            let translated = combine_detail(stream, node.end, span_end, &made).map(|detail| {
+            let translated = match told {
+                Some(told) => Ok(json!({
+                    "targetBody": told[0],
+                    "toolBodies": told[1..],
+                    "operation": "JoinFeatureOperation",
+                    "isKeepToolBodies": false,
+                })),
+                None => combine_detail(stream, node.end, span_end, &new_bodies, &maker),
+            }
+            .map(|detail| {
                 timeline.push(json!({"index": index, "name": node.name,
-                        "objectType": "CombineFeature", "detail": detail}));
+                    "objectType": "CombineFeature", "detail": detail}));
                 last_modelling = Some(index);
             });
             placed.push((k, last_modelling.filter(|_| translated.is_ok())));
@@ -4863,6 +6196,7 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                         d,
                         &stored.faces,
                         &later,
+                        &|f| stored.face_reference(f),
                     )
                 })
                 .map(|detail| {
@@ -4870,10 +6204,157 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                         "objectType": "SurfaceOffsetFeature", "detail": detail}));
                     last_modelling = Some(index);
                 });
+            // (Its body is named by it: a surface cut's, mitcad#6547.)
+            remember(
+                &mut made,
+                node,
+                translated
+                    .is_ok()
+                    .then_some((index, "SurfaceOffsetFeature")),
+            );
             placed.push((k, last_modelling.filter(|_| translated.is_ok())));
             features.push(Feature {
                 name: node.name.clone(),
                 kind: Kind::Other("surface offset"),
+                translated: translated.is_ok(),
+                notes: translated.err().into_iter().collect(),
+            });
+            continue;
+        }
+        // Surface cuts, scales, trimmed and extended surfaces: the bodies
+        // their records name (`super::surface_ops`, mitcad#6547).
+        if matches!(
+            class,
+            "moSurfCut_c" | "moScale_c" | "moTrimRefSurface_c" | "moExtendRefSurface_c"
+        ) {
+            let dims: Vec<Option<f64>> = dimensions(&nodes, i, next)
+                .iter()
+                .map(|d| archive::dimension_value(stream, d))
+                .collect();
+            let centre = scale_centres.iter().find(|(at, _)| *at == k).map(|c| c.1);
+            let maker = |id: u32| {
+                let m = made.get(&id)?.as_ref()?;
+                Some(match m.object_type {
+                    "SurfaceTrimFeature" | "SurfaceExtendFeature" => {
+                        super::surface_ops::Maker::Kept
+                    }
+                    _ => super::surface_ops::Maker::Item(m.index),
+                })
+            };
+            let record = (node.end, span_end);
+            let translated = match class {
+                "moSurfCut_c" if !solid_made => Err("there is no body to cut".to_owned()),
+                "moSurfCut_c" => surface_cut_detail(stream, record, node.id, stored, &maker)
+                    .map(|d| ("SurfaceCutFeature", d)),
+                "moScale_c" => {
+                    scale_detail(stream, record, centre, &maker).map(|d| ("ScaleFeature", d))
+                }
+                "moTrimRefSurface_c" => {
+                    trim_detail(stream, record, &maker).map(|d| ("SurfaceTrimFeature", d))
+                }
+                _ => extension_detail(stream, record, &dims, &maker)
+                    .map(|d| ("SurfaceExtendFeature", d)),
+            };
+            let translated = translated.map(|(object, detail)| {
+                timeline.push(json!({"index": index, "name": node.name,
+                    "objectType": object, "detail": detail}));
+                last_modelling = Some(index);
+                object
+            });
+            // The faces the extrusions before a scale made are elsewhere now.
+            if class == "moScale_c" && !archive::suppressed(stream, node) {
+                extruded.clear();
+            }
+            remember(
+                &mut made,
+                node,
+                translated.as_ref().ok().map(|&object| (index, object)),
+            );
+            placed.push((k, last_modelling.filter(|_| translated.is_ok())));
+            features.push(Feature {
+                name: node.name.clone(),
+                kind: Kind::Other(other_kind(class)),
+                translated: translated.is_ok(),
+                notes: match translated {
+                    Ok("SurfaceExtendFeature") => vec![
+                        "extended past its edges along the surface's own shape: whether the file does so was not read"
+                            .to_owned(),
+                    ],
+                    Ok(_) => Vec::new(),
+                    Err(e) => vec![e],
+                },
+            });
+            continue;
+        }
+        // A surface extrusion: the walls along its sketch's drawn curves, a
+        // surface body (mitcad#6547: what most surface cuts cut by).
+        if class == "moExtruRefSurface_c" {
+            let own_sketch = last_sketch
+                .as_ref()
+                .zip(unused.last())
+                .filter(|(last, (l, _))| last.0 == l.0)
+                .map(|(_, u)| u.clone());
+            let dims = dimensions(&nodes, i, next);
+            let value_of = |name: &str| {
+                dims.iter()
+                    .find(|d| d.name == name)
+                    .and_then(|d| archive::dimension_value(stream, d))
+                    .filter(|v| *v > 0.0)
+            };
+            let shared = nodes[i + 1..next].iter().any(|n| instance_name(&n.name));
+            let translated = match own_sketch {
+                Some(((sketch, _, normal, _), (s, _))) if !shared => {
+                    surface_extent(stream, (node.end, span_end), end_tag, &value_of).and_then(
+                        |(mut detail, along)| {
+                            let curves: Vec<Value> = path_entities(sketch, &s)
+                                .into_iter()
+                                .map(|entity| json!({"_type": "PathEntity", "entity": entity}))
+                                .collect();
+                            if curves.is_empty() {
+                                return Err("its sketch has no drawn curves".to_owned());
+                            }
+                            detail["isSolid"] = json!(false);
+                            detail["operation"] = json!("NewBodyFeatureOperation");
+                            detail["profile"] = Value::Array(curves);
+                            let direction = if along { normal } else { normal.map(|v| -v) };
+                            let mut item = json!({"index": index, "name": node.name,
+                        "objectType": "ExtrudeFeature", "detail": detail,
+                        "_f3d": {"extrude": {"direction_vector": direction}}});
+                            match super::contours::starts_on_sketch_plane(
+                                stream, node.end, span_end, start_tag,
+                            ) {
+                                Some(false) => {
+                                    return Err(
+                                        "it starts off its sketch's plane: not translated yet"
+                                            .to_owned(),
+                                    );
+                                }
+                                Some(true) => item["_f3d"]["extrude"]["start"] = json!(0),
+                                None => {}
+                            }
+                            timeline.push(item);
+                            last_modelling = Some(index);
+                            Ok(())
+                        },
+                    )
+                }
+                Some(_) => Err(
+                    "it uses a sketch an earlier feature uses too: not translated yet".to_owned(),
+                ),
+                None => Err("the sketch it uses was not read".to_owned()),
+            };
+            if translated.is_ok() {
+                unused.pop();
+            }
+            remember(
+                &mut made,
+                node,
+                translated.is_ok().then_some((index, "ExtrudeFeature")),
+            );
+            placed.push((k, last_modelling.filter(|_| translated.is_ok())));
+            features.push(Feature {
+                name: node.name.clone(),
+                kind: Kind::Other(other_kind(class)),
                 translated: translated.is_ok(),
                 notes: translated.err().into_iter().collect(),
             });
@@ -4946,11 +6427,50 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             let maker = |id: u32| made.get(&id).and_then(|m| m.as_ref()).map(|m| m.index);
             let translated =
                 super::moves::move_detail(stream, node.end, span_end, &stored.bodies, own, &maker)
-                    .map(|detail| {
+                    .map(|mut detail| {
+                        // It moved the part's one body as a whole: the
+                        // replay looks at the stored body as it lay before
+                        // it for the items before it (mitcad#6526).
+                        if before_moves.iter().any(|(m, _)| *m == k) {
+                            detail["_whole"] = json!(true);
+                        }
+                        // The faces the extrusions before it made moved
+                        // away from their sketches.
+                        let suppressed = suppressed_ids.contains(&node.id);
+                        if !suppressed {
+                            extruded.clear();
+                        }
                         timeline.push(json!({"index": index, "name": node.name,
-                    "objectType": "MoveFeature", "detail": detail}));
+                            "objectType": "MoveFeature", "isSuppressed": suppressed,
+                            "detail": detail}));
                         last_modelling = Some(index);
                     });
+            placed.push((k, last_modelling.filter(|_| translated.is_ok())));
+            features.push(Feature {
+                name: node.name.clone(),
+                kind: Kind::Other("body operation"),
+                translated: translated.is_ok(),
+                notes: translated.err().into_iter().collect(),
+            });
+            continue;
+        }
+        // A deletion of bodies: those its record names go, or stay alone
+        // (`remove_bodies`, mitcad#6526).
+        if class == "moDeleteBody_c" {
+            let maker = |id: u32| made.get(&id).and_then(|m| m.as_ref()).map(|m| m.index);
+            let translated = super::remove_bodies::read(stream, node.end, span_end)
+                .ok_or_else(|| "the bodies it deletes were not read".to_owned())
+                .and_then(|deletion| super::remove_bodies::detail(&deletion, &maker))
+                .map(|detail| {
+                    timeline.push(json!({"index": index, "name": node.name,
+                        "objectType": "RemoveFeature", "detail": detail}));
+                    last_modelling = Some(index);
+                });
+            remember(
+                &mut made,
+                node,
+                translated.is_ok().then_some((index, "RemoveFeature")),
+            );
             placed.push((k, last_modelling.filter(|_| translated.is_ok())));
             features.push(Feature {
                 name: node.name.clone(),
@@ -5046,12 +6566,22 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                         .to_owned(),
                 ),
                 (Some(producer), Some(plane)) => {
+                    // The bodies its record pairs with their copies, which
+                    // stay apart where it took none (`super::bodies`); else
+                    // the first body, with its copy in it.
+                    let told = body_lists
+                        .originals(k)
+                        .and_then(|b| bodies_began(&b, &placed, &timeline));
+                    let combine =
+                        told.is_none() || body_lists.of(k).is_none_or(|l| !l.took.is_empty());
                     let mut detail = json!({
-                        "inputEntities": [{"kind": "body", "objectType": "BRepBody",
-                                           "_f3d": {"producer": producer}}],
+                        "inputEntities": told.unwrap_or_else(|| {
+                            vec![json!({"kind": "body", "objectType": "BRepBody",
+                                        "_f3d": {"producer": producer}})]
+                        }),
                         "patternEntityType": "BodiesPatternType",
                         "mirrorPlane": plane,
-                        "isCombine": true,
+                        "isCombine": combine,
                     });
                     if by_symmetry {
                         detail[SYMMETRY_PLANE] = json!(true);
@@ -5203,23 +6733,36 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                         detail["inputEntities"] = json!(inputs);
                         detail["patternEntityType"] = json!("FeaturesPatternType");
                         // A pattern of some of a hole's cylinders copies those
-                        // faces (`pattern::copied_cylinders`).
-                        let hole = match &inputs[..] {
+                        // faces (`pattern::copied_cylinders`), as does one of
+                        // the holes drawn in an extrusion's outline
+                        // (`pattern::copied_holes`, mitcad#7117).
+                        let (only, hole) = match &inputs[..] {
                             [only] if only["objectType"] == "HoleFeature" => {
-                                only["timeline_index"].as_i64()
+                                (only["timeline_index"].as_i64(), true)
                             }
-                            _ => None,
+                            [only] if only["objectType"] == "ExtrudeFeature" => {
+                                (only["timeline_index"].as_i64(), false)
+                            }
+                            _ => (None, false),
                         };
-                        let seed = hole.and_then(|index| {
+                        let seed = only.and_then(|index| {
                             made.iter().find_map(|(id, m)| {
                                 m.as_ref().filter(|m| m.index == index).map(|_| *id)
                             })
                         });
-                        if let Some(faces) =
-                            seed.and_then(|s| pattern::copied_cylinders(node.id, s, &stored.faces))
-                        {
+                        if let Some(faces) = seed.and_then(|s| {
+                            if hole {
+                                pattern::copied_cylinders(node.id, s, &stored.faces)
+                            } else {
+                                pattern::copied_holes(node.id, s, &stored.faces)
+                            }
+                        }) {
                             detail["inputEntities"] = json!(faces);
                             detail["patternEntityType"] = json!("FacesPatternType");
+                            // (Copies of faces change the body they are of.)
+                            if let Some(d) = detail.as_object_mut() {
+                                d.remove("_combine_copies");
+                            }
                         }
                         Ok(detail)
                     },
@@ -5348,14 +6891,20 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             });
             continue;
         }
-        if matches!(class, "moHelix_c" | "moCompositeCurve_c") {
+        if matches!(
+            class,
+            "moHelix_c" | "moCompositeCurve_c" | "moRefCurve_c" | "mo3DProfileFeature_c"
+        ) {
             // Curves a sweep runs along (`super::curves`): they make no
             // body, their paths are kept for the sweeps.
-            let wires = super::curves::wires(stream, node.end, span_end);
-            let path = if class == "moHelix_c" {
-                super::curves::helix_path(&wires)
-            } else {
-                super::curves::composite_path(&wires)
+            let wires = || super::curves::wires(stream, node.end, span_end);
+            let path = match class {
+                "moHelix_c" => super::curves::helix_path(&wires()),
+                // A 3D sketch's own curves (`super::sketch3d`).
+                "mo3DProfileFeature_c" => {
+                    super::sketch3d::path(&sketch::segments_3d(stream, node.end, span_end))
+                }
+                _ => super::curves::composite_path(&wires()),
             };
             if let Some(id) = archive::u32_at(stream, node.end + 8) {
                 curve_paths.push((id, path));
@@ -5373,7 +6922,33 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                 .collect();
             let named = super::curves::named_features(stream, node.end, span_end, &ids);
             let sketch_of = |id: u32| sketches_by_id.iter().find(|s| s.0 == id);
+            // A sweep of a circle about its path (no profile sketch): the
+            // path and the circle's diameter, its dimension `D3`
+            // (mitcad#6526; the private corpus: two rounds along curves).
+            let diameter = dimensions(&nodes, i, next)
+                .into_iter()
+                .find(|d| d.name == "D3")
+                .and_then(|d| archive::dimension_value(stream, d))
+                .filter(|v| *v > 0.0);
+            let round = match (&named[..], diameter) {
+                (&[path], Some(diameter)) => curve_paths
+                    .iter()
+                    .find(|c| c.0 == path)
+                    .map(|(_, p)| (p.clone(), diameter)),
+                _ => None,
+            };
+            let object = if round.is_some() {
+                "PipeFeature"
+            } else {
+                "SweepFeature"
+            };
             let detail = (|| -> Result<Value, String> {
+                if let Some((path, diameter)) = &round {
+                    return Ok(json!({"path": {"_fixed_path": path.clone()?},
+                        "sectionType": "CircularPipeSectionType", "isHollow": false,
+                        "sectionSize": {"kind": "parameter", "value": diameter * CM,
+                                        "unit": "cm"}}));
+                }
                 let at = named
                     .iter()
                     .position(|id| sketch_of(*id).is_some())
@@ -5384,13 +6959,7 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                 let path = if let Some((_, p)) = curve_paths.iter().find(|c| c.0 == path_id) {
                     json!({"_fixed_path": p.clone()?})
                 } else if let Some((_, index, _, s)) = sketch_of(path_id) {
-                    let curves: Vec<Value> = (0..s.curves.len())
-                        .filter(|k| s.construction.get(*k) != Some(&true))
-                        .map(|k| {
-                            json!({"kind": "sketch_entity", "sketch_timeline_index": index,
-                                   "id": format!("c{k}")})
-                        })
-                        .collect();
+                    let curves = path_entities(*index, s);
                     if curves.is_empty() {
                         return Err("its path's sketch has no curves".into());
                     }
@@ -5414,23 +6983,121 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                     });
                     solid_made = true;
                     timeline.push(json!({"index": index, "name": node.name,
-                        "objectType": "SweepFeature", "detail": d}));
+                        "objectType": object, "detail": d}));
                     last_modelling = Some(index);
                     Ok(())
                 }
                 Err(e) => Err(e),
             };
-            remember(
-                &mut made,
-                node,
-                notes.is_ok().then_some((index, "SweepFeature")),
-            );
+            remember(&mut made, node, notes.is_ok().then_some((index, object)));
             placed.push((k, last_modelling.filter(|_| notes.is_ok())));
             features.push(Feature {
                 name: node.name.clone(),
                 kind: Kind::Other("sweep"),
                 translated: notes.is_ok(),
                 notes: notes.err().into_iter().collect(),
+            });
+            continue;
+        }
+        if matches!(
+            class,
+            "moBlend_c" | "moBlendCut_c" | "moNetBlend_c" | "moNetBlendCut_c"
+        ) {
+            // A loft through the sketches its record names, along the curves
+            // of its guides' (`super::lofts`, mitcad#6526); a boundary
+            // feature between two sections, both free, is one too
+            // (`super::boundary`, mitcad#6547).
+            let boundary = class.starts_with("moNet");
+            let cut = class.ends_with("Cut_c");
+            let ids: Vec<u32> = sketches_by_id
+                .iter()
+                .map(|s| s.0)
+                .chain(curve_paths.iter().map(|c| c.0))
+                .collect();
+            let sketch_of = |id: &u32| sketches_by_id.iter().find(|s| s.0 == *id);
+            let read = if boundary {
+                super::boundary::read(stream, node.end, span_end, &ids)
+            } else {
+                super::lofts::read(stream, node.end, span_end, &ids)
+            };
+            let detail = read.and_then(|loft| {
+                let sections = loft
+                    .sections
+                    .iter()
+                    .enumerate()
+                    .map(|(k, id)| {
+                        let (_, index, name, _) =
+                            sketch_of(id).ok_or("a section of it is a 3D sketch")?;
+                        Ok(
+                            json!({"index": k, "entity": {"kind": "profile", "sketch": name,
+                                  "sketch_timeline_index": index}}),
+                        )
+                    })
+                    .collect::<Result<Vec<Value>, String>>()?;
+                let guides = loft
+                    .guides
+                    .iter()
+                    .map(
+                        |id| match (sketch_of(id), curve_paths.iter().find(|c| c.0 == *id)) {
+                            (Some((_, index, _, s)), _) => Ok(json!(path_entities(*index, s))),
+                            (None, Some((_, path))) => Ok(json!({"_fixed_path": path.clone()?})),
+                            _ => Err("a guide curve of it is not a sketch read".to_owned()),
+                        },
+                    )
+                    .collect::<Result<Vec<Value>, String>>()?;
+                let mut detail = json!({"isSolid": true, "isClosed": false,
+                    "loftSections": sections});
+                if !guides.is_empty() {
+                    detail["centerLineOrRails"] = json!(guides);
+                    detail["centerLineOrRails.isCenterLine"] = json!(false);
+                }
+                Ok((detail, loft))
+            });
+            let mut used: Vec<i64> = Vec::new();
+            let notes = match detail {
+                Ok(_) if cut && !solid_made => Err("there is no body to cut".to_owned()),
+                Ok((mut d, loft)) => {
+                    d["operation"] = json!(if cut {
+                        "CutFeatureOperation"
+                    } else if solid_made {
+                        "JoinFeatureOperation"
+                    } else {
+                        "NewBodyFeatureOperation"
+                    });
+                    solid_made = true;
+                    used.extend(
+                        loft.sections
+                            .iter()
+                            .chain(&loft.guides)
+                            .filter_map(|id| Some(sketch_of(id)?.1)),
+                    );
+                    timeline.push(json!({"index": index, "name": node.name,
+                        "objectType": "LoftFeature", "detail": d}));
+                    last_modelling = Some(index);
+                    Ok(if loft.connectors {
+                        vec![
+                            "the points of its sections it joins are not read: their corners are joined in order"
+                                .to_owned(),
+                        ]
+                    } else {
+                        Vec::new()
+                    })
+                }
+                Err(e) => Err(e),
+            };
+            // The sketches it takes are taken.
+            unused.retain(|((u, ..), _)| !used.contains(u));
+            remember(
+                &mut made,
+                node,
+                notes.is_ok().then_some((index, "LoftFeature")),
+            );
+            placed.push((k, last_modelling.filter(|_| notes.is_ok())));
+            features.push(Feature {
+                name: node.name.clone(),
+                kind: Kind::Other(other_kind(class)),
+                translated: notes.is_ok(),
+                notes: notes.unwrap_or_else(|e| vec![e]),
             });
             continue;
         }
@@ -5448,8 +7115,21 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                 .filter_map(|n| archive::u32_at(stream, n.end + 8))
                 .collect();
             let result = if draft {
-                super::dressup::draft(stream, node.end, span_end, value, &stored.faces, &later)
-                    .map(|d| (d, Vec::new()))
+                let free_form = |face: &super::faces::StoredFace| {
+                    let k = stored.faces.iter().position(|f| std::ptr::eq(f, face))?;
+                    let &(body, place) = stored.final_at.get(k)?;
+                    super::faces::free_form(stored.final_bodies.get(body)?, place)
+                };
+                super::dressup::draft(
+                    stream,
+                    node.end,
+                    span_end,
+                    value,
+                    &stored.faces,
+                    &later,
+                    &free_form,
+                )
+                .map(|d| (d, Vec::new()))
             } else {
                 // Its removed faces' records lie before its thickness.
                 let records_end = dims.first().map_or(span_end, |d| d.start);
@@ -5942,53 +7622,54 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             continue;
         }
         if class == "moMoveFace_c" {
-            // A Move Face of the imported body's faces, nothing modelled
-            // since it (`super::dressup::move_faces`), or of walls the
-            // sketches before it made (`super::dressup::move_walls`).
-            let dims = dimensions(&nodes, i, next);
-            let value = dims
-                .iter()
-                .find(|d| d.name == "D1")
-                .and_then(|d| archive::dimension_value(stream, d));
-            let later: Vec<u32> = nodes[i + 1..]
-                .iter()
-                .filter_map(|n| archive::u32_at(stream, n.end + 8))
-                .collect();
-            let records_end = dims.first().map_or(span_end, |d| d.start);
-            let records = (node.end, records_end);
-            let moved = if base_item.is_some() && last_modelling == base_item {
-                super::dressup::move_faces(
-                    stream,
-                    records,
-                    value,
-                    &stored.imported_faces,
-                    &stored.faces,
-                    &later,
-                )
-            } else if !solid_made {
+            // A Move Face, by its own record (`super::move_face`): faces
+            // offset, moved along a direction or turned about an axis.
+            let moved = if !solid_made {
                 Err("there is no body to change".to_owned())
             } else if stored.moved_bodies {
                 Err("a body of the part is placed by a move: not translated yet".to_owned())
             } else {
-                super::dressup::move_walls(stream, records, value, &stored.faces, &lines, &later)
+                match face_moves.iter().position(|(m, _)| *m == k) {
+                    Some(at) => face_moves[at]
+                        .1
+                        .as_ref()
+                        .map_err(Clone::clone)
+                        .and_then(|m| {
+                            let read =
+                                |moves: &[(usize, Result<super::move_face::Moved, String>)]| {
+                                    moves
+                                        .iter()
+                                        .filter_map(|(_, m)| m.as_ref().ok().cloned())
+                                        .collect::<Vec<_>>()
+                                };
+                            super::move_face::detail(
+                                m,
+                                &read(&face_moves[..at]),
+                                &read(&face_moves[at + 1..]),
+                                stored,
+                                &extruded,
+                            )
+                        }),
+                    None => Err("its record was not read".to_owned()),
+                }
             };
-            let notes = moved.map(|detail| {
+            let notes = moved.map(|(object, detail)| {
                 timeline.push(json!({"index": index, "name": node.name,
-                    "objectType": "MoveFaceFeature", "detail": detail}));
+                    "objectType": object, "detail": detail}));
                 last_modelling = Some(index);
-                Vec::new()
+                object
             });
             remember(
                 &mut made,
                 node,
-                notes.is_ok().then_some((index, "MoveFaceFeature")),
+                notes.as_ref().ok().map(|&object| (index, object)),
             );
             placed.push((k, last_modelling.filter(|_| notes.is_ok())));
             features.push(Feature {
                 name: node.name.clone(),
                 kind: Kind::Other(other_kind(class)),
                 translated: notes.is_ok(),
-                notes: notes.unwrap_or_else(|e| vec![e]),
+                notes: notes.err().into_iter().collect(),
             });
             continue;
         }
@@ -6013,7 +7694,9 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             } else if !solid_made {
                 Err("there is no body to change".to_owned())
             } else if split {
-                super::on_faces::split_line(node.id, &stored.faces, &sketches)
+                super::on_faces::split_line(node.id, &stored.faces, &sketches, &|f| {
+                    stored.face_reference(f)
+                })
             } else {
                 sketches
                     .last()
@@ -6222,20 +7905,6 @@ mod own_body_tests {
 mod vertex_tests {
     use super::{sketch_curve_ref, sketch_point_ref};
 
-    /// A curve reference to a sketch (feature id 122): its id, a stamp,
-    /// eight zero bytes and `65 00 00 00`. Only a decoded sketch is taken.
-    #[test]
-    fn a_curve_reference_to_a_sketch() {
-        let mut d: Vec<u8> = vec![0; 12];
-        d.extend_from_slice(&122u32.to_le_bytes());
-        d.extend_from_slice(&[0x78, 0xd1, 0x98, 0x60]);
-        d.extend_from_slice(&[0; 8]);
-        d.extend_from_slice(&0x65u32.to_le_bytes());
-        d.extend_from_slice(&[0; 24]);
-        assert_eq!(sketch_curve_ref(&d, 0, d.len(), &[25, 122]), Some(122));
-        assert_eq!(sketch_curve_ref(&d, 0, d.len(), &[25]), None);
-    }
-
     /// An end condition up to a sketch's point: the sketch's feature id
     /// (49), a stamp, the point's class tag and number (2), `ff ff ff ff`
     /// and a u32 0. Only a decoded sketch's feature id is taken.
@@ -6250,32 +7919,22 @@ mod vertex_tests {
         d.extend_from_slice(&[0; 24]);
         assert_eq!(sketch_point_ref(&d, 0, d.len(), &[12, 49]), Some((49, 2)));
         assert_eq!(sketch_point_ref(&d, 0, d.len(), &[12]), None);
+        // A curve reference to a sketch (a split's tool): its feature id
+        // (122), a stamp, eight zero bytes and a u32 0x65.
+        let mut d: Vec<u8> = vec![0; 12];
+        d.extend_from_slice(&122u32.to_le_bytes());
+        d.extend_from_slice(&[0x78, 0xd1, 0x98, 0x60]);
+        d.extend_from_slice(&[0; 8]);
+        d.extend_from_slice(&0x65u32.to_le_bytes());
+        d.extend_from_slice(&[0; 24]);
+        assert_eq!(sketch_curve_ref(&d, 0, d.len(), &[25, 122]), Some(122));
+        assert_eq!(sketch_curve_ref(&d, 0, d.len(), &[25]), None);
     }
 }
 
 #[cfg(test)]
 mod combine_tests {
     use super::combine_lists;
-
-    /// A combine's span (as the rudders' combine of two bodies lays it
-    /// out): a stamp, operation 2, eight zero bytes, the list of one object
-    /// (index 0x97), then the list of two bodies (0x96, 0x94).
-    #[test]
-    fn a_combine_s_operation_and_its_bodies() {
-        let mut span: Vec<u8> = vec![0; 16];
-        span.extend_from_slice(&[0xff, 0xff, 0xff, 0xff, 0x85, 0x58, 0xd9, 0x01]);
-        span.extend_from_slice(&[0xd2, 0x2e, 0x99, 0x21]);
-        span.extend_from_slice(&2u32.to_le_bytes());
-        span.extend_from_slice(&[0; 8]);
-        span.extend_from_slice(&1u32.to_le_bytes());
-        span.extend_from_slice(&[0x01, 0x00, 0x97, 0x00]);
-        span.extend_from_slice(&1u32.to_le_bytes());
-        span.extend_from_slice(&[0x02, 0x00, 0x96, 0x00, 0x94, 0x00, 0x00, 0x00]);
-        span.extend_from_slice(&[0; 16]);
-        assert_eq!(combine_lists(&span, 0, span.len()), Some((Some(2), 2)));
-        // No lists: nothing.
-        assert_eq!(combine_lists(&[0; 64], 0, 64), None);
-    }
 
     /// A thicken's record after its stamp: its lists, then the flag that
     /// it fills the enclosed volume (1), or not (0).
@@ -6322,13 +7981,18 @@ mod combine_tests {
         span.extend_from_slice(&[0x03, 0x00, 0x3b, 0x00, 0x3a, 0x00, 0x39, 0x00]);
         span.extend_from_slice(&[0; 16]);
         assert_eq!(combine_lists(&span, 0, span.len()), Some((Some(2), 3)));
+        // The older layout keeps the operation in the u32 that is 0 here.
+        span[28..36].fill(0);
+        span[36..40].copy_from_slice(&2u32.to_le_bytes());
+        assert_eq!(combine_lists(&span, 0, span.len()), Some((Some(2), 3)));
     }
 }
 
 #[cfg(test)]
 mod fit_tests {
-    use super::{Cylinder, Plane, StoredFaces, by_sketch_wall, fit_on_stored};
+    use super::{Cylinder, Plane, StoredFaces, beside_its_face, by_sketch_wall, fit_on_stored};
     use crate::history::edges::{Arc, BlendEdge, Foot, SketchLine};
+    use crate::history::faces::StoredFace;
     use crate::history::sketch::{Curve, Frame, Point, Sketch};
 
     /// A slot sketch on a bottom face (normal -y): a line 2 mm off its x
@@ -6477,51 +8141,59 @@ mod fit_tests {
         assert_eq!(by_sketch_wall(&edge, &[line(0.0193)], &[]), edge);
         assert_eq!(by_sketch_wall(&edge, &[], &[]), edge);
     }
-}
 
-#[cfg(test)]
-mod walls_over_tests {
-    use super::walls_over;
-    use crate::history::sketch::{Curve, Frame, Point, Sketch};
-
-    /// A cut's wall points beside a sketch's 10 mm square (seen along its
-    /// normal, within half a millimetre of a side) count; those inside it
-    /// or away from it do not, nor those beside a construction line.
+    /// A half disc drawn on a wall (y = 0, x from -60 to -20 mm, 40 mm high)
+    /// whose frame is kept with half a turn in its plane: over the wall in
+    /// the wall's own frame, past its end with the turn (mitcad#7117). Not
+    /// told where a wall lies there too, or where no wall is stored.
     #[test]
-    fn wall_points_over_a_sketchs_curves() {
-        let p = |x: f64, y: f64| Point { x, y };
+    fn a_sketch_beside_its_face_lies_in_the_face_s_own_frame() {
+        let at = |x: f64, y: f64| Point { x, y };
         let s = Sketch {
-            points: vec![
-                p(0.0, 0.0),
-                p(0.01, 0.0),
-                p(0.01, 0.01),
-                p(0.0, 0.01),
-                p(0.1, 0.0),
-            ],
+            points: vec![at(-0.043, 0.0), at(-0.037, 0.0), at(-0.04, 0.0)],
             curves: vec![
                 Curve::Line { start: 0, end: 1 },
-                Curve::Line { start: 1, end: 2 },
-                Curve::Line { start: 2, end: 3 },
-                Curve::Line { start: 3, end: 0 },
-                Curve::Line { start: 1, end: 4 },
+                Curve::Arc {
+                    start: 1,
+                    end: 0,
+                    center: 2,
+                },
             ],
-            construction: vec![false, false, false, false, true],
+            construction: vec![false, false],
             ..Sketch::default()
         };
-        // The sketch on a plane 5 mm up, its axes the model's.
-        let frame = Frame {
-            rotation: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-            origin: [0.0, 0.0, 0.005],
+        let own = Frame {
+            rotation: [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]],
+            origin: [0.0; 3],
         };
-        let walls = [
-            [0.0001, 0.005, 0.0],
-            [0.0104, 0.005, 0.002],
-            [0.05, 0.0001, 0.0],
-            [0.005, 0.005, 0.0],
-            [0.005, -0.002, 0.0],
-        ];
-        assert_eq!(walls_over(&s, &frame, &walls), 2);
-        assert_eq!(walls_over(&Sketch::default(), &frame, &walls), 0);
+        let turned = Frame {
+            rotation: [[-1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, -1.0, 0.0]],
+            origin: [0.0; 3],
+        };
+        // (On its foot, z = 0.)
+        let wall = |from: f64, to: f64| StoredFace {
+            plane: Some(([from, 0.0, 0.0], [0.0, -1.0, 0.0])),
+            loops: vec![vec![
+                [from, 0.0, 0.0],
+                [to, 0.0, 0.0],
+                [to, 0.0, 0.04],
+                [from, 0.0, 0.04],
+            ]],
+            ..StoredFace::default()
+        };
+        let stored = |faces| StoredFaces {
+            faces,
+            ..StoredFaces::default()
+        };
+        let one = stored(vec![wall(-0.06, -0.02)]);
+        assert!(beside_its_face(&s, &turned, &own, &one));
+        assert!(!beside_its_face(&s, &own, &turned, &one));
+        let two = stored(vec![wall(-0.06, -0.02), wall(0.02, 0.06)]);
+        assert!(!beside_its_face(&s, &turned, &own, &two));
+        assert!(!beside_its_face(&s, &turned, &own, &stored(Vec::new())));
+        // Partly past the wall's end in its own frame.
+        let short = stored(vec![wall(-0.04, -0.02)]);
+        assert!(!beside_its_face(&s, &turned, &own, &short));
     }
 }
 
@@ -6656,95 +8328,14 @@ mod text_detail_tests {
             serde_json::json!([[1, 2]]),
             "{detail}"
         );
-    }
-}
-
-#[cfg(test)]
-mod flat_pattern_tests {
-    use super::flat_pattern_sketch;
-    use crate::history::archive::Node;
-
-    fn node(name: &str, class: &str) -> Node {
-        Node {
-            name: name.to_string(),
-            class: Some(class.to_string()),
-            reference: None,
-            start: 0,
-            end: 0,
-            code: 0,
-            id: 0,
-        }
-    }
-
-    /// The sketches after a flat pattern, past its bends and other
-    /// sketches, are its own; a sketch after a feature is not, nor one
-    /// after a flat pattern with a feature between.
-    #[test]
-    fn a_flat_pattern_s_own_sketches() {
-        let nodes = [
-            node("Sketch1", "moProfileFeature_c"),
-            node("Boss-Extrude1", "moExtrusion_c"),
-            node("Sketch2", "moProfileFeature_c"),
-            node("Flat-Pattern1", "moFlatPattern_c"),
-            node("Flatten-Edge-Flange1", "moUiBend_c"),
-            node("D1", "moLengthDim_c"),
-            node("Bend-Lines1", "moProfileFeature_c"),
-            node("Bounding-Box1", "moProfileFeature_c"),
-            node("Cut-Extrude1", "moExtrusion_c"),
-            node("Sketch3", "moProfileFeature_c"),
-        ];
-        assert!(!flat_pattern_sketch(&nodes, 0));
-        assert!(!flat_pattern_sketch(&nodes, 2));
-        assert!(flat_pattern_sketch(&nodes, 6));
-        assert!(flat_pattern_sketch(&nodes, 7));
-        assert!(!flat_pattern_sketch(&nodes, 9));
-    }
-}
-
-#[cfg(test)]
-mod untaken_sketch_tests {
-    use super::untaken_sketch;
-
-    /// Two sketches (indices 2 and 3), the first cut took the second (its
-    /// walls lay over it): the next cut takes the first. Where the last
-    /// sketch read is untaken, or no sketch is, none is chosen here.
-    #[test]
-    fn the_next_cut_takes_the_sketch_left() {
-        assert_eq!(untaken_sketch(Some(3), &[2]), Some(0));
-        assert_eq!(untaken_sketch(Some(3), &[1, 2]), Some(1));
-        assert_eq!(untaken_sketch(Some(3), &[2, 3]), None);
-        assert_eq!(untaken_sketch(Some(3), &[]), None);
-        assert_eq!(untaken_sketch(None, &[2]), None);
-    }
-}
-
-#[cfg(test)]
-mod copies_first_body_tests {
-    use super::copies_first_body;
-    use serde_json::json;
-
-    /// A pattern of the first extrusion (a new body) copies the part's
-    /// first body; one of a later cut does not, nor one of an extrusion
-    /// after an imported body.
-    #[test]
-    fn a_pattern_of_the_first_body_s_feature() {
-        let timeline = vec![
-            json!({"index": 0, "objectType": "Sketch"}),
-            json!({"index": 1, "objectType": "ExtrudeFeature",
-                   "detail": {"operation": "NewBodyFeatureOperation"}}),
-            json!({"index": 2, "objectType": "ExtrudeFeature",
-                   "detail": {"operation": "CutFeatureOperation"}}),
-        ];
-        let input = |i: i64| json!({"kind": "feature", "timeline_index": i});
-        assert!(copies_first_body(&timeline, &[input(1)]));
-        assert!(copies_first_body(&timeline, &[input(2), input(1)]));
-        assert!(!copies_first_body(&timeline, &[input(2)]));
-        let imported = vec![
-            json!({"index": 0, "objectType": "BaseFeature"}),
-            json!({"index": 1, "objectType": "ExtrudeFeature",
-                   "detail": {"operation": "NewBodyFeatureOperation"}}),
-        ];
-        assert!(!copies_first_body(&imported, &[input(1)]));
+        // No height in the format, the letter hung below its pen: as high as
+        // its curve reaches, not its control point (mitcad#6526).
+        let mut hung = text(vec![[0.0, 0.0]]);
+        hung.height = None;
+        let curve = vec![[0.0, -0.002], [0.003, -0.006], [0.006, -0.002]];
+        hung.glyphs = vec![vec![vec![curve]]];
+        let height = text_detail(0, &hung)["height"].as_f64().unwrap();
+        assert!((height - 0.2).abs() < 1e-12, "{height}");
     }
 }
 
@@ -6772,84 +8363,6 @@ mod standalone_points_tests {
         };
         let points: Vec<&Point> = standalone_points(&s).collect();
         assert_eq!(points, vec![&p(0.01, 0.0), &p(0.02, 0.01)]);
-    }
-}
-
-#[cfg(test)]
-mod sketches_only_tests {
-    use super::{Design, Feature, Kind};
-    use serde_json::json;
-
-    fn layout(curves: usize, notes: Vec<String>, pictures: usize, extra: Option<Kind>) -> Design {
-        let curves: Vec<_> = (0..curves)
-            .map(|k| json!({"id": format!("c{k}")}))
-            .collect();
-        let mut items =
-            vec![json!({"index": 0, "objectType": "Sketch", "detail": {"curves": curves}})];
-        let mut features = vec![Feature {
-            name: "Sketch1".to_owned(),
-            kind: Kind::Sketch,
-            translated: true,
-            notes,
-        }];
-        if let Some(kind) = extra {
-            items.push(json!({"index": 1, "objectType": "ExtrudeFeature"}));
-            features.push(Feature {
-                name: "Boss-Extrude1".to_owned(),
-                kind,
-                translated: true,
-                notes: Vec::new(),
-            });
-        }
-        Design {
-            dump: json!({"timeline": {"items": items}}),
-            features,
-            last_modelling_item: None,
-            base_item: None,
-            suppressed: Vec::new(),
-            pictures,
-        }
-    }
-
-    /// A part whose history is one sketch read whole is a layout part; not
-    /// with a sketch's entities left out, an empty sketch, a picture or a
-    /// feature that makes a body.
-    #[test]
-    fn a_history_of_whole_sketches_only() {
-        assert!(layout(3, Vec::new(), 0, None).sketches_only());
-        assert!(
-            !layout(
-                3,
-                vec!["2 of its entities are not read".to_owned()],
-                0,
-                None
-            )
-            .sketches_only()
-        );
-        assert!(!layout(0, Vec::new(), 0, None).sketches_only());
-        assert!(!layout(3, Vec::new(), 1, None).sketches_only());
-        assert!(!layout(3, Vec::new(), 0, Some(Kind::Extrude)).sketches_only());
-    }
-}
-
-#[cfg(test)]
-mod slot_pairs_tests {
-    use super::slot_pairs;
-
-    /// Two slots from -53 to -47 and from 47 to 53 (their centres at
-    /// -+50) and the sketch's origin, midway between the far ends and
-    /// between the near ends too: each slot once, by its own ends.
-    #[test]
-    fn each_slot_by_its_own_ends() {
-        let points = [(0.0, 0.0), (-50.0, 0.0), (50.0, 0.0)];
-        let axes = [(-53.0, 0.0), (-47.0, 0.0), (47.0, 0.0), (53.0, 0.0)];
-        let pairs = slot_pairs(&points, &axes);
-        assert_eq!(
-            pairs,
-            vec![((-53.0, 0.0), (-47.0, 0.0)), ((47.0, 0.0), (53.0, 0.0))]
-        );
-        // A point at no slot's middle: none.
-        assert!(slot_pairs(&[(10.0, 0.0)], &axes).is_empty());
     }
 }
 
@@ -6896,51 +8409,32 @@ mod hole_walls_tests {
 }
 
 #[cfg(test)]
-mod tangent_cylinder_tests {
-    use super::{Cylinder, tangent_cylinder};
+mod hole_plane_tests {
+    use super::{BTreeSet, only_later_faces_on_plane};
+    use crate::history::faces::StoredFace;
 
-    fn bar(radius: f64) -> Cylinder {
-        Cylinder {
-            origin: [0.0; 3],
-            axis: [0.0, 1.0, 0.0],
-            radius,
-            features: [None; 4],
-        }
-    }
-
-    /// A round bar of radius 22.5 mm along y, holes from the plane
-    /// z = 22.5 mm on its top: the bar, touching at x = 0 beside the first
-    /// centre, the plane's normal that of the XY plane (angle 0). A
-    /// smaller cylinder (a hole's) does not touch it; a plane 1 mm higher,
-    /// or under the bar facing up, touches none.
+    /// A hole on the plane z = -25 mm: the only stored face there is a later
+    /// cut's floor, so nothing was there when the hole came; with a face of
+    /// an earlier feature, or one without a name, on that plane something
+    /// was, and with no face on it nothing is told (mitcad#7117).
     #[test]
-    fn a_hole_plane_on_a_bars_top() {
-        let up = [0.0, 0.0, 1.0];
-        let cylinders = [bar(0.003), bar(0.0225)];
-        let (c, touch, angle) = tangent_cylinder(
-            &cylinders,
-            [0.0, 0.0, 0.0225],
-            up,
-            [-0.0175, 0.0075, 0.0225],
-        )
-        .expect("touches");
-        assert_eq!(c.radius, 0.0225);
-        assert!(
-            touch
-                .iter()
-                .zip([0.0, 0.0075, 0.0225])
-                .all(|(a, b)| (a - b).abs() < 1e-12)
-        );
-        assert!(angle.abs() < 1e-12);
-        assert!(tangent_cylinder(&cylinders, [0.0, 0.0, 0.0235], up, [0.0; 3]).is_none());
-        assert!(tangent_cylinder(&cylinders, [0.0, 0.0, -0.0225], up, [0.0; 3]).is_none());
-        // A plane turned 30 degrees about the bar's axis: 30 degrees from
-        // the XY plane's normal.
-        let (s, c30) = (0.5_f64, 0.75_f64.sqrt());
-        let n = [s, 0.0, c30];
-        let at = n.map(|v| v * 0.0225);
-        let (_, _, angle) = tangent_cylinder(&cylinders, at, n, at).expect("touches");
-        assert!((angle - std::f64::consts::FRAC_PI_6).abs() < 1e-9);
+    fn a_hole_plane_only_a_later_cut_made() {
+        let face = |feature: Option<i64>, z: f64| StoredFace {
+            ids: feature.map(|f| vec![1, f, 7]).into_iter().collect(),
+            plane: Some(([0.05, 0.1, z], [0.0, 0.0, 1.0])),
+            ..StoredFace::default()
+        };
+        let later = BTreeSet::from([93]);
+        let only = |faces: &[StoredFace]| {
+            only_later_faces_on_plane(&[[0.0, 0.0, -0.025]], [0.0, 0.0, -1.0], faces, &later)
+        };
+        let floor = face(Some(93), -0.025);
+        let top = face(Some(32), 0.0);
+        assert!(only(&[top.clone(), floor.clone()]));
+        assert!(!only(&[floor.clone(), face(Some(32), -0.025)]));
+        assert!(!only(&[floor, face(None, -0.025)]));
+        assert!(!only(&[top]));
+        assert!(!only(&[]));
     }
 }
 

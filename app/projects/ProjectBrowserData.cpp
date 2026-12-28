@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QSet>
 
+#include "../mcp/LogNames.hpp"
 #include "ProjectRowText.hpp"
 
 namespace mitcad {
@@ -223,12 +224,12 @@ BrowserPlace placeUp(const BrowserPlace& place) { return {place.root, dirOf(plac
 
 QString entryWords(const BrowserEntry& entry) {
   if (entry.kind == BrowserEntry::Kind::Folder) {
-    return entry.name + QLatin1Char('/');
+    return logname::file(entry.name) + QLatin1Char('/');
   }
   if (entry.kind == BrowserEntry::Kind::File) {
-    return QStringLiteral("%1 file, %2").arg(entry.name, fileMarks(entry.file).words);
+    return QStringLiteral("%1 file, %2").arg(logname::file(entry.name), fileMarks(entry.file).words);
   }
-  return QStringLiteral("%1 %2").arg(lastPart(entry.path), designMarks(entry.design).words);
+  return QStringLiteral("%1 %2").arg(logname::file(lastPart(entry.path)), designMarks(entry.design).words);
 }
 
 } // namespace mitcad

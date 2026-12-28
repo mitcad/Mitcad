@@ -26,8 +26,7 @@ UI_TIMEOUT=240
 # Outside any git checkout (mitcad#1574).
 work=$(mktemp -d "${TMPDIR:-/tmp}/mitcad-ui-cloud-move-project.XXXXXX")
 server=""
-trap '[ -n "$server" ] && kill "$server" 2> /dev/null; rm -rf -- "${work:?}"' EXIT
-mkdir -p "$work/shots"
+trap '[ -n "$server" ] && kill "$server" 2> /dev/null; rm -rf -- "${work:?}"; ui_cleanup' EXIT
 export GIT_CONFIG_GLOBAL=$work/gitconfig
 export GIT_CONFIG_NOSYSTEM=1
 unset EMAIL GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_DIR GIT_WORK_TREE MITCAD_GIT
@@ -60,7 +59,6 @@ export MITCAD_CLOUD_SERVICE
 MITCAD_CLOUD_SERVICE=$(cat "$work/address")
 
 export MITCAD_TEST_KEYCHAIN=off MITCAD_TEST_CLOUD_ENABLED=1 MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null"
-export MITCAD_CLOUD_SHOTS=$work/shots
 MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=70 \
   MITCAD_TEST_INPUT=$here/ui-scripts/cloud-move-project.mitcad-ui \
   ui_run_app cloud-move-project --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$work/Lamp/parts/shade.mitcad"

@@ -13,6 +13,9 @@ pub(super) const COMMANDS: &[&str] = &[
     "pose_occurrence",
     "reset_assembly_pose",
     "pose_by_move",
+    "pose_occurrences",
+    "undo_pose",
+    "redo_pose",
 ];
 
 const OCCURRENCE: &str =
@@ -57,6 +60,29 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["def"],
             "examples": [{"cmd": "pose_by_move", "def": {"type": "move_occurrence", "occurrences": ["O1"], "transform": {"type": "translate_xyz", "x": 0, "y": 40, "z": 0}}}]
+        }),
+        "pose_occurrences" => json!({
+            "description": "Moves occurrences that no joint, constraint or rigid group holds together from where they are shown, for this session only: a drag's release, as pose_occurrence for each, all or none. One step of the poses' history: undo_pose takes it back, and so does the application's Undo while it is the newest change. No step of the design's undo, not saved. Result: step (its number; null when by moves nothing, and nothing is posed then), occurrences (each with occurrence and assembly_pose).",
+            "properties": {
+                "occurrences": {"type": "array", "items": {"type": "string", "description": OCCURRENCE}, "minItems": 1, "description": "The occurrences moved together"},
+                "by": super::assembly::transform("The motion in the design's coordinates")
+            },
+            "required": ["occurrences", "by"],
+            "examples": [{"cmd": "pose_occurrences", "occurrences": ["Arm:1", "Cover:1"], "by": {"translation": [0, 40, 0]}}]
+        }),
+        "undo_pose" => json!({
+            "description": "Takes the newest pose_occurrences back, unless a step of the design came after it (undo takes that one): each occurrence posed as it was before, or not posed. An occurrence posed otherwise since, or held by a joint now, is left as it is. Result: label, step, occurrences (uids); label and step null when there was nothing to take back.",
+            "properties": {
+                "step": {"type": "integer", "minimum": 1, "description": "The step to take back, also when it is not the newest; it is then not kept for redo_pose. The newest when left out"}
+            },
+            "required": [],
+            "examples": [{"cmd": "undo_pose"}]
+        }),
+        "redo_pose" => json!({
+            "description": "Makes the pose that undo_pose took back last again, unless a step of the design comes first (redo). Result: as undo_pose.",
+            "properties": {},
+            "required": [],
+            "examples": [{"cmd": "redo_pose"}]
         }),
         _ => return None,
     };

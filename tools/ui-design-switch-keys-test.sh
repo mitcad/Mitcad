@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/DocumentFrame.cpp app/DocumentFrame.hpp app/OpenDesignsPopup.cpp app/main.cpp
 # check-all sources: app/framework/DesignSwitch.cpp app/framework/DesignSwitch.hpp app/files/MainWindowDesignSwitch.cpp
+# check-all sources: app/WindowManager.cpp
 # check-all sources: tools/cli tools/ui-scripts/design-switch-keys.mitcad-ui tools/ui-scripts/open-designs-list.json
 # Next Design and Previous Design by real keys (mitcad#4515, GitHub
 # mitcad/Mitcad#1557), xdotool on the test's own Xvfb display, with three
@@ -15,7 +16,8 @@
 #   2. Keys changed: Ctrl+Tab removed from Next Design and Alt+Q given, F8
 #      for Previous Design: Ctrl+Tab does nothing, Alt+Q with Alt held opens
 #      the list, Alt+Q again moves on, Alt let go shows the selection; F8
-#      switches at once; both kept after a restart.
+#      switches at once; Ctrl+W closes the shown design, and again the next
+#      one shown (mitcad#4641); both keys kept after a restart.
 #   3. A profile of an earlier version (settings without the choice) is
 #      given tab order: Ctrl+Tab steps one tab on; kept after a restart.
 #
@@ -75,6 +77,23 @@ one_switch() {
   echo "ok   $what: $(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E '^Design switch (committed|at once): ' | tail -1)"
 }
 
+# closes_shown <shown> <next> <left>: Ctrl+W closes the shown design; only
+# <left> have tabs then, in the tabs' order, and the window shows <next>.
+# (Not read from "Recently shown designs:": it is logged when another design
+# comes first in that order. B closed, the order is C, A; C closed, A is
+# first already.)
+closes_shown() {
+  ui_mark
+  xdotool key ctrl+w
+  ui_expect_new "Document tabs shown: $3" "Ctrl+W closes the shown design, Switch test $1"
+  ui_sync
+  ui_wait_idle
+  [ "$(since "^Document tabs shown: $3\$")" = 1 ] || ui_fail "Ctrl+W did not leave just $3 open"
+  local title
+  title=$(ui_window_title)
+  [ "$title" = "Switch test $2.mitcad - MitCad" ] || ui_fail "after Ctrl+W the window shows '$title', not Switch test $2"
+}
+
 # 1. A new profile: recently used order.
 start 'a new profile'
 ui_expect_log 'Ctrl+Tab switches: new profile: recent' 'a new profile starts with recently used order'
@@ -107,7 +126,7 @@ ui_mark
 xdotool key ctrl+Tab
 ui_sync
 ui_wait_idle
-[ "$(since '^Design switch ')" = 0 ] || ui_fail 'Ctrl+Tab switched with its key removed'
+[ "$(since '^(Design switch|Document tab stepped) ')" = 0 ] || ui_fail 'Ctrl+Tab switched with its key removed'
 echo 'ok   Ctrl+Tab does nothing without its key'
 ui_mark
 xdotool keydown alt key q
@@ -118,7 +137,10 @@ ui_expect_new 'Design switch selected: ' 'Alt+Q again moves on'
 xdotool keyup alt
 ui_expect_new 'Design switch committed: ' 'Alt let go shows the selection'
 one_switch 'F8 switches at once' key F8
-ui_expect_new 'Design switch at once: ' 'F8, a key without Ctrl or Alt, switches at once'
+ui_expect_new "Design switch at once: 'Switch test B'" 'F8, a key without Ctrl or Alt, switches at once'
+# Ctrl+W: B closed and C shown, then C closed and A shown.
+closes_shown B C "'Switch test A' 'Switch test C'"
+closes_shown C A "'Switch test A'"
 ui_stop_app
 grep -q '^window.next_design=Alt+Q$' "$conf" || ui_fail 'the assigned key was not kept'
 start 'keys changed, restarted'

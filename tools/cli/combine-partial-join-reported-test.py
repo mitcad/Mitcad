@@ -42,21 +42,22 @@ What the test records and checks:
 
 Skipped when the folder or the design is not there.
 
-Before the checks it prints a trace (mitcad#5717): the features of the
-opened design that are not ok or say something, the Combine always, every
-body with its volume and centre, and for each edge a sketch projects
-whether its body still has it after each feature from the one that makes
-the body to the sketch, with the edges on its faces where it is first lost.
-Where the geometry kernel refused a feature (on Linux the opened design's
-Extrude1, the spout's join onto the loft's start face: a corner stretched
-far beyond the bodies' sizes), the design is opened once more with the
-boolean trace on: each boolean's line, its retries and the stretched
-vertex's place and tolerance, and the operands kept as BREP files in the
-work folder's `boolean-dump/`. A saved piece that is not there fails with
-the Combine's status. The design is then opened with the boolean trace on
-once more, and Extrude1's join must be the exact join, not made again by
+Three mitcad-cli runs: the opened design, with the boolean trace on; every
+case on one opening, each taken back with `undo` (the replayed selection
+last, saved after its Recompute All); the saved copy opened again.
+
+Of the opened design it prints (mitcad#5717) the features that are not ok
+or say something, the Combine always, and every body with its volume and
+centre. Its Extrude1's join must be the exact join, not made again by
 gluing (mitcad#5788: port patch 5788 keeps the section of the loft's side
-and the spout's side on the circle where they meet).
+and the spout's side on the circle where they meet). Where the geometry
+kernel refused a feature, the design is opened once more with the operands
+of each boolean kept as BREP files in the work folder's `boolean-dump/`,
+each boolean's trace line printed, its retries and the stretched vertex's
+place and tolerance. A saved piece that is not there fails with the
+Combine's status, after a trace of each edge a sketch projects: whether its
+body still has it after each feature from the one that makes the body to
+the sketch, with the edges on its faces where it is first lost.
 
   python3 combine-partial-join-reported-test.py --cli <mitcad-cli> --work <folder>
 """
@@ -67,7 +68,7 @@ import math
 import os
 import sys
 
-from reported_designs import check, find_design, load, run, timed_run
+from reported_designs import check, fail, find_design, load, run, run_cases, timed_run
 
 FOLDER = "github-1786"
 IDS = ("56d3b61d", "a66d31a1")  # the design, the reporter's archive
@@ -113,6 +114,7 @@ def join(tools):
 
 
 BODIES = {"query": "bodies", "properties": True}
+TIMELINE = {"query": "timeline"}
 
 
 def bodies_of(case, answer):
@@ -234,16 +236,31 @@ def edge_faces(name):
     return parts
 
 
-def trace_timeline(cli, work, design):
+def opened(cli, work, design):
+    """The opened design, with MITCAD_BOOLEAN_TRACE on: the answers of its
+    timeline and its bodies, its bodies without the Combine, and the trace
+    lines."""
+    steps = [{"comment": "mitcad#5717: the opened design."}, {"query": TIMELINE}, {"query": BODIES},
+             {"cmd": "delete_feature", "uid": COMBINE}, {"query": BODIES}]
+    script = os.path.join(work, "opened-script.json")
+    with open(script, "w", encoding="utf-8") as f:
+        json.dump(steps, f, indent=1)
+    answers = os.path.join(work, "opened-answers.json")
+    env = dict(os.environ, MITCAD_BOOLEAN_TRACE="1")
+    done = timed_run("opened", [cli, "run", script, "--open", design, "--answers", answers], env=env)
+    traced = [line.strip() for line in (done.stderr or "").splitlines() if line.startswith("boolean-trace:")]
+    if done.returncode != 0:
+        said = [line for line in (done.stdout + done.stderr).splitlines() if not line.startswith("boolean-trace:")]
+        fail(f"opened: mitcad-cli run failed ({done.returncode}):\n" + "\n".join(said[-20:]))
+    _, timeline, saved, _, before = load(answers)
+    return timeline, saved, before, traced
+
+
+def print_opened(timeline, found):
     """What the opened design's features say and the bodies they leave
-    (mitcad#5717: the saved Combine's piece was not there and only
-    Sketch5's lost projection was printed): each feature that is not ok,
-    says something or is the Combine, and every body with its volume and
-    centre. Its features by uid (None when the run failed)."""
-    answers = ask(cli, work, "trace-timeline", design, [], [{"query": "timeline"}, BODIES])
-    if answers is None:
-        return None
-    timeline, found = answers
+    (mitcad#5717): each feature that is not ok, says something or is the
+    Combine, and every body with its volume and centre. Its features by
+    uid."""
     features = timeline.get("features", []) if isinstance(timeline, dict) else timeline
     by_uid = {}
     for feature in features or []:
@@ -254,7 +271,7 @@ def trace_timeline(cli, work, design):
         print(f"trace timeline: {feature.get('uid')} {feature.get('name')}: {feature.get('status')}"
               f"{', error ' + str(feature.get('error')) if feature.get('error') else ''}"
               f"{'; ' + ' | '.join(str(s) for s in said) if said else ''}")
-    for uid, body in sorted(bodies_of("trace-timeline", found).items()):
+    for uid, body in sorted(bodies_of("opened", found).items()):
         volume, centre = body.get("volume"), body.get("center")
         where = ", ".join(f"{c:.3f}" for c in centre) if isinstance(centre, list) else centre
         print(f"trace bodies: {uid} {volume if volume is None else round(volume, 4)} mm3 at ({where})")
@@ -322,8 +339,6 @@ def trace_kernel_refusal(cli, work, design, timeline):
     stretched vertex's tolerance and place, and MITCAD_BOOLEAN_DUMP, which
     keeps each boolean's operands and result as BREP files in the work
     folder to run the same operation again in the OCCT lab."""
-    if not timeline:
-        return
     refused = [f for f in timeline.values() if "geometry kernel" in str(f.get("error") or "")]
     if not refused:
         return
@@ -337,23 +352,16 @@ def trace_kernel_refusal(cli, work, design, timeline):
     print(f"trace refused: {len(dumped)} BREP files in {dump}; the first boolean's: {', '.join(first) or 'none'}")
 
 
-def check_spout_join_exact(cli, work, design):
+def check_spout_join_exact(traced):
     """Which route built Extrude1, the spout's join onto the loft's start
-    face (mitcad#5788): the design opened with MITCAD_BOOLEAN_TRACE, its
-    first whole join's trace line (Extrude1's join is the design's first
+    face (mitcad#5788): the first whole join's line of the opened design's
+    boolean trace (Extrude1's join is the design's first
     boolean) printed and checked to be the exact join. Before port patch
     5788 the exact join's section of the loft's side and the spout's side
     ran across the circle where they meet (18 mm off it), a corner grew to
     13.9 mm, and the join was made again by gluing (mitcad#5717), its line
     saying `stretched exact join: glued`."""
-    script = os.path.join(work, "spout-join-script.json")
-    with open(script, "w", encoding="utf-8") as f:
-        json.dump([{"comment": "mitcad#5788: the spout's join traced."}], f, indent=1)
-    env = dict(os.environ, MITCAD_BOOLEAN_TRACE="1")
-    done = timed_run("spout-join", [cli, "run", script, "--open", design], env=env)
-    traced = [line.strip() for line in (done.stderr or "").splitlines()
-              if line.startswith("boolean-trace: whole-join")]
-    check(done.returncode == 0, f"spout join: the traced opening failed ({done.returncode})")
+    traced = [line for line in traced if line.startswith("boolean-trace: whole-join")]
     check(traced, "spout join: no join traced on opening")
     first = traced[0]
     print(f"spout join: {first[:600]}")
@@ -377,136 +385,31 @@ def main():
     if design is None:
         return
 
-    # What the opened design's features say, its bodies, and where the
-    # edges Sketch5 projects are lost (mitcad#5717), before anything that
-    # needs the Combine's pieces.
-    timeline = trace_timeline(cli, work, design)
+    # What the opened design's features say and its bodies, before anything
+    # that needs the Combine's pieces; where the edges Sketch5 projects are
+    # lost when one is missing (mitcad#5717).
+    timeline, listed, before_listed, traced = opened(cli, work, design)
+    timeline = print_opened(timeline, listed)
     trace_kernel_refusal(cli, work, design, timeline)
-    trace_projections(cli, work, design)
-    check_spout_join_exact(cli, work, design)
-
-    # The design as saved.
     saved = [TARGET, UNPICKED] + PIECES
-    if timeline is not None:
+    bodies = bodies_of("saved", listed)
+    missing = [uid for uid in saved if uid not in bodies]
+    if missing:
+        trace_projections(cli, work, design)
         combine = timeline.get(COMBINE) or {}
-        _, listed = run(cli, work, "saved-bodies", design, [], query=BODIES)
-        missing = [uid for uid in saved if uid not in bodies_of("saved-bodies", listed)]
         error = f", error {combine.get('error')}" if combine.get("error") else ""
         failed = [f for f in timeline.values() if f.get("status") == "error"]
         first = (f"; the first feature that failed: {failed[0].get('uid')} {failed[0].get('name')}: "
                  f"{failed[0].get('error')}") if failed else ""
-        check(not missing, f"saved: no body {', '.join(missing)} after opening: the Combine is "
-                           f"{combine.get('status')}{error}, remarks {combine.get('remarks')}{first}")
-    _, answers = run(cli, work, "saved", design, [],
-                     query=[BODIES, geometry(saved), interference(saved)]
-                     + [measure(p, TARGET) for p in PIECES + [UNPICKED]])
-    bodies, checked, common = answers[0], answers[1], answers[2]
-    bodies = bodies_of("saved", bodies)
-    for uid in saved:
-        check(uid in bodies, f"saved: no body {uid}: {sorted(bodies)}")
-    check_closed("saved", checked, saved)
-    for uid in PIECES:
-        check_volume("saved", bodies, uid, RIB)
-    check(not (common or {}).get("pairs"), f"saved: bodies share material: {common}")
-    for uid, answer in zip(PIECES + [UNPICKED], answers[3:]):
-        gap, inside = distance_of(f"saved {uid}", answer)
-        check(gap <= CONTACT and not inside, f"saved: {uid} is {gap:.6f} mm from {TARGET} (inside {inside})")
-        print(f"ok   saved: {uid} holds {bodies[uid]['volume']:.4f} mm3, touches {TARGET} ({gap:.2e} mm), "
-              f"shares no material")
-    print(f"ok   saved: {TARGET} {bodies[TARGET]['volume']:.4f} mm3; {len(saved)} valid closed solids")
+        fail(f"saved: no body {', '.join(missing)} after opening: the Combine is "
+             f"{combine.get('status')}{error}, remarks {combine.get('remarks')}{first}")
+    check_spout_join_exact(traced)
 
-    # Before the combine.
-    before = [TARGET, UNPICKED] + SAVED_TOOLS
-    undo_combine = [{"cmd": "delete_feature", "uid": COMBINE}]
-    _, answers = run(cli, work, "before", design, undo_combine,
-                     query=[BODIES, geometry(before), interference(before)]
-                     + [measure(t, TARGET) for t in [UNPICKED] + RIBS])
-    first = bodies_of("before", answers[0])
-    check(sorted(u for u in first if u in before) == sorted(before), f"before: bodies {sorted(first)}")
-    check_closed("before", answers[1], before)
-    shared = common_of(answers[2], TARGET, TAB)
-    check(shared > COMMON, f"before: the tab shares no material with the funnel: {answers[2]}")
-    for rib in [UNPICKED] + RIBS:
-        check(common_of(answers[2], TARGET, rib) == 0.0, f"before: {rib} shares material with {TARGET}")
-    for rib, answer in zip([UNPICKED] + RIBS, answers[3:]):
-        gap, _ = distance_of(f"before {rib}", answer)
-        check(gap <= CONTACT, f"before: {rib} is {gap:.6f} mm from {TARGET}")
-    for rib in RIBS:
-        check_volume("before", first, rib, RIB)
-    check_volume("before", first, UNPICKED, UNPICKED_RIB, 0.05)
-    joined_volume = first[TARGET]["volume"] + first[TAB]["volume"] - shared
-    print(f"ok   before: {TARGET} {first[TARGET]['volume']:.4f}, {TAB} {first[TAB]['volume']:.4f} mm3, "
-          f"{shared:.4f} mm3 in common; the ribs share none and touch along a line")
-
-    # The saved selection replayed: preview, apply, recompute, reopen, undo.
-    add = undo_combine + [{"cmd": "add_feature", "uid": NEW, "def": join(SAVED_TOOLS)}]
-    preview, _ = run(cli, work, "replay-preview", design, undo_combine,
-                     preview={"cmd": "add_feature", "def": join(SAVED_TOOLS)})
-    check(preview.get("status") == "ok", f"replay: the preview is {str(preview)[:600]}")
-    check(preview.get("remarks") == [touching_message(3)], f"replay: the preview says {preview.get('remarks')}")
-    places = remark_places(preview, touching_message(3))
-    check(len(places) == 3, f"replay: the remark paints {len(places)} places, not 3: {places}")
-    print("ok   replay: the preview says 3 tool bodies touch only along an edge, a line or at a point, 3 places")
-
-    pieces = [f"{NEW}.b{k}" for k in range(3)]
-    saved_copy = os.path.join(work, "replayed.mitcad")
-    _, answers = run(cli, work, "replay", design, add,
-                     query=[BODIES, geometry([TARGET] + pieces)], save=saved_copy)
-    after = bodies_of("replay", answers[0])
-    check(sorted(after) == sorted([TARGET, UNPICKED] + pieces), f"replay: bodies {sorted(after)}")
-    check_closed("replay", answers[1], [TARGET] + pieces)
-    for uid in pieces:
-        check_volume("replay", after, uid, RIB)
-    lost = abs(after[TARGET]["volume"] - joined_volume)
-    check(lost <= NOTHING_LOST * joined_volume,
-          f"replay: {TARGET} holds {after[TARGET]['volume']:.4f} mm3, not {joined_volume:.4f}")
-    print(f"ok   replay: {TARGET} {after[TARGET]['volume']:.4f} mm3 (the funnel and the tab), three pieces of "
-          f"{RIB:g} mm3, all valid and closed")
-
-    _, answer = run(cli, work, "recompute", design, add + [{"cmd": "recompute", "all": True}], query=BODIES)
-    again = bodies_of("recompute", answer)
-    check(sorted(again) == sorted(after), f"recompute: bodies {sorted(again)}")
-    for uid in after:
-        check_volume("recompute", again, uid, after[uid]["volume"])
-    _, answer = run(cli, work, "reopen", saved_copy, [], query=BODIES)
-    reopened = bodies_of("reopen", answer)
-    check(sorted(reopened) == sorted(after), f"reopen: bodies {sorted(reopened)}")
-    for uid in after:
-        check_volume("reopen", reopened, uid, after[uid]["volume"])
-    _, answer = run(cli, work, "undo", design, add + [{"cmd": "undo"}], query=BODIES)
-    undone = bodies_of("undo", answer)
-    check(sorted(undone) == sorted(first), f"undo: bodies {sorted(undone)}, not {sorted(first)}")
-    print("ok   replay: recompute and reopening keep the bodies, Undo brings the tools back")
-
-    # Five tools (the rib not picked before among them).
-    preview, _ = run(cli, work, "five-preview", design, undo_combine,
-                     preview={"cmd": "add_feature", "def": join([UNPICKED] + SAVED_TOOLS)})
-    check(preview.get("status") == "ok", f"five: the preview is {str(preview)[:600]}")
-    check(preview.get("remarks") == [touching_message(4)], f"five: the preview says {preview.get('remarks')}")
-    check(len(remark_places(preview, touching_message(4))) == 4, "five: not 4 places")
-    print("ok   five tools: 4 tool bodies said, 4 places")
-
-    # The ribs alone: nothing fuses, said as touching.
-    preview, _ = run(cli, work, "ribs-preview", design, undo_combine,
-                     preview={"cmd": "add_feature", "def": join([UNPICKED] + RIBS)})
-    check(preview.get("status") == "ok", f"ribs: the preview is {str(preview)[:600]}")
-    check(preview.get("remarks") == [touching_message(4)], f"ribs: the preview says {preview.get('remarks')}")
-    print("ok   the ribs alone: 4 tool bodies said to touch only along an edge, a line or at a point")
-
-    # The tab alone: fully joined.
-    steps = undo_combine + [{"cmd": "add_feature", "uid": NEW, "def": join([TAB])}]
-    preview, _ = run(cli, work, "tab-preview", design, undo_combine,
-                     preview={"cmd": "add_feature", "def": join([TAB])})
-    check(preview.get("status") == "ok" and not preview.get("remarks"), f"tab: the preview {str(preview)[:600]}")
-    _, answers = run(cli, work, "tab", design, steps, query=[BODIES, geometry([TARGET])])
-    tab = bodies_of("tab", answers[0])
-    check(TAB not in tab and not any(u.startswith(f"{NEW}.") for u in tab), f"tab: bodies {sorted(tab)}")
-    check_closed("tab", answers[1], [TARGET])
-    check_volume("tab", tab, TARGET, joined_volume, NOTHING_LOST * joined_volume)
-    print("ok   the tab alone: one valid closed solid, nothing said")
-
-    # Overlapping and disjoint controls: F12.b0 moved along its centre's
+    # Every case on one opening. The controls move F12.b0 along its centre's
     # direction from the axis.
+    before = [TARGET, UNPICKED] + SAVED_TOOLS
+    first = bodies_of("before", before_listed)
+    check(sorted(u for u in first if u in before) == sorted(before), f"before: bodies {sorted(first)}")
     centre = first["F12.b0"]["center"]
     check(isinstance(centre, list) and len(centre) == 3, f"no centre of F12.b0: {first['F12.b0']}")
     radial = math.hypot(centre[0], centre[1])
@@ -519,25 +422,134 @@ def main():
                         "transform": {"type": "translate_xyz", "x": distance * unit[0],
                                       "y": distance * unit[1], "z": 0.0}}}
 
-    inward = undo_combine + [moved(-0.3)]
-    preview, _ = run(cli, work, "overlap-preview", design, inward,
-                     preview={"cmd": "add_feature", "def": join(["F12.b0"])})
+    def previewed(tools):
+        return {"preview": {"cmd": "add_feature", "def": join(tools)}}
+
+    def added(tools):
+        return {"cmd": "add_feature", "uid": NEW, "def": join(tools)}
+
+    def asked(*queries):
+        return [{"query": query} for query in queries]
+
+    undo = {"cmd": "undo"}
+    pieces = [f"{NEW}.b{k}" for k in range(3)]
+    saved_copy = os.path.join(work, "replayed.mitcad")
+    # (The tab is joined before its preview, so that one commit computes by
+    # itself: one sent right after its preview takes the preview's result.)
+    (saved_answers, before_answers, five_answers, ribs_answers, tab_answers, overlap_answers, apart_answers,
+     replay_answers) = run_cases(cli, work, "cases", design, [
+         ("saved", asked(geometry(saved), interference(saved),
+                         *[measure(p, TARGET) for p in PIECES + [UNPICKED]])),
+         ("before, the Combine deleted for the cases after it too",
+          [{"cmd": "delete_feature", "uid": COMBINE}]
+          + asked(geometry(before), interference(before), *[measure(t, TARGET) for t in [UNPICKED] + RIBS])),
+         ("five", [previewed([UNPICKED] + SAVED_TOOLS)]),
+         ("ribs", [previewed([UNPICKED] + RIBS)]),
+         ("tab", [added([TAB])] + asked(BODIES, geometry([TARGET])) + [undo, previewed([TAB])]),
+         ("overlap", [moved(-0.3), previewed(["F12.b0"]), added(["F12.b0"])]
+          + asked(BODIES, geometry([TARGET])) + [undo, undo]),
+         ("apart", [moved(20.0), previewed(["F12.b0", TAB]), undo]),
+         ("replay", [previewed(SAVED_TOOLS), added(SAVED_TOOLS)] + asked(BODIES, geometry([TARGET] + pieces))
+          + [undo] + asked(BODIES) + [{"cmd": "redo"}, {"cmd": "recompute", "all": True}] + asked(BODIES)),
+     ], save=saved_copy)
+
+    # The design as saved.
+    checked, common, *gaps = saved_answers
+    check_closed("saved", checked, saved)
+    for uid in PIECES:
+        check_volume("saved", bodies, uid, RIB)
+    check(not (common or {}).get("pairs"), f"saved: bodies share material: {common}")
+    for uid, answer in zip(PIECES + [UNPICKED], gaps):
+        gap, inside = distance_of(f"saved {uid}", answer)
+        check(gap <= CONTACT and not inside, f"saved: {uid} is {gap:.6f} mm from {TARGET} (inside {inside})")
+        print(f"ok   saved: {uid} holds {bodies[uid]['volume']:.4f} mm3, touches {TARGET} ({gap:.2e} mm), "
+              f"shares no material")
+    print(f"ok   saved: {TARGET} {bodies[TARGET]['volume']:.4f} mm3; {len(saved)} valid closed solids")
+
+    # Before the combine.
+    checked, common, *gaps = before_answers
+    check_closed("before", checked, before)
+    shared = common_of(common, TARGET, TAB)
+    check(shared > COMMON, f"before: the tab shares no material with the funnel: {common}")
+    for rib in [UNPICKED] + RIBS:
+        check(common_of(common, TARGET, rib) == 0.0, f"before: {rib} shares material with {TARGET}")
+    for rib, answer in zip([UNPICKED] + RIBS, gaps):
+        gap, _ = distance_of(f"before {rib}", answer)
+        check(gap <= CONTACT, f"before: {rib} is {gap:.6f} mm from {TARGET}")
+    for rib in RIBS:
+        check_volume("before", first, rib, RIB)
+    check_volume("before", first, UNPICKED, UNPICKED_RIB, 0.05)
+    joined_volume = first[TARGET]["volume"] + first[TAB]["volume"] - shared
+    print(f"ok   before: {TARGET} {first[TARGET]['volume']:.4f}, {TAB} {first[TAB]['volume']:.4f} mm3, "
+          f"{shared:.4f} mm3 in common; the ribs share none and touch along a line")
+
+    # The saved selection replayed: preview, apply, recompute, reopen, undo.
+    preview, listed, checked, undone, again = replay_answers
+    check(preview.get("status") == "ok", f"replay: the preview is {str(preview)[:600]}")
+    check(preview.get("remarks") == [touching_message(3)], f"replay: the preview says {preview.get('remarks')}")
+    places = remark_places(preview, touching_message(3))
+    check(len(places) == 3, f"replay: the remark paints {len(places)} places, not 3: {places}")
+    print("ok   replay: the preview says 3 tool bodies touch only along an edge, a line or at a point, 3 places")
+
+    after = bodies_of("replay", listed)
+    check(sorted(after) == sorted([TARGET, UNPICKED] + pieces), f"replay: bodies {sorted(after)}")
+    check_closed("replay", checked, [TARGET] + pieces)
+    for uid in pieces:
+        check_volume("replay", after, uid, RIB)
+    lost = abs(after[TARGET]["volume"] - joined_volume)
+    check(lost <= NOTHING_LOST * joined_volume,
+          f"replay: {TARGET} holds {after[TARGET]['volume']:.4f} mm3, not {joined_volume:.4f}")
+    print(f"ok   replay: {TARGET} {after[TARGET]['volume']:.4f} mm3 (the funnel and the tab), three pieces of "
+          f"{RIB:g} mm3, all valid and closed")
+
+    again = bodies_of("recompute", again)
+    check(sorted(again) == sorted(after), f"recompute: bodies {sorted(again)}")
+    for uid in after:
+        check_volume("recompute", again, uid, after[uid]["volume"])
+    _, answer = run(cli, work, "reopen", saved_copy, [], query=BODIES)
+    reopened = bodies_of("reopen", answer)
+    check(sorted(reopened) == sorted(after), f"reopen: bodies {sorted(reopened)}")
+    for uid in after:
+        check_volume("reopen", reopened, uid, after[uid]["volume"])
+    undone = bodies_of("undo", undone)
+    check(sorted(undone) == sorted(first), f"undo: bodies {sorted(undone)}, not {sorted(first)}")
+    print("ok   replay: recompute and reopening keep the bodies, Undo brings the tools back")
+
+    # Five tools (the rib not picked before among them).
+    preview, = five_answers
+    check(preview.get("status") == "ok", f"five: the preview is {str(preview)[:600]}")
+    check(preview.get("remarks") == [touching_message(4)], f"five: the preview says {preview.get('remarks')}")
+    check(len(remark_places(preview, touching_message(4))) == 4, "five: not 4 places")
+    print("ok   five tools: 4 tool bodies said, 4 places")
+
+    # The ribs alone: nothing fuses, said as touching.
+    preview, = ribs_answers
+    check(preview.get("status") == "ok", f"ribs: the preview is {str(preview)[:600]}")
+    check(preview.get("remarks") == [touching_message(4)], f"ribs: the preview says {preview.get('remarks')}")
+    print("ok   the ribs alone: 4 tool bodies said to touch only along an edge, a line or at a point")
+
+    # The tab alone: fully joined.
+    listed, checked, preview = tab_answers
+    check(preview.get("status") == "ok" and not preview.get("remarks"), f"tab: the preview {str(preview)[:600]}")
+    tab = bodies_of("tab", listed)
+    check(TAB not in tab and not any(u.startswith(f"{NEW}.") for u in tab), f"tab: bodies {sorted(tab)}")
+    check_closed("tab", checked, [TARGET])
+    check_volume("tab", tab, TARGET, joined_volume, NOTHING_LOST * joined_volume)
+    print("ok   the tab alone: one valid closed solid, nothing said")
+
+    # Overlapping and disjoint controls.
+    preview, listed, checked = overlap_answers
     check(preview.get("status") == "ok" and not preview.get("remarks"),
           f"overlap: the preview {str(preview)[:600]}")
-    _, answers = run(cli, work, "overlap", design,
-                     inward + [{"cmd": "add_feature", "uid": NEW, "def": join(["F12.b0"])}],
-                     query=[BODIES, geometry([TARGET])])
-    overlap = bodies_of("overlap", answers[0])
+    overlap = bodies_of("overlap", listed)
     check("F12.b0" not in overlap and not any(u.startswith(f"{NEW}.") for u in overlap),
           f"overlap: bodies {sorted(overlap)}")
-    check_closed("overlap", answers[1], [TARGET])
+    check_closed("overlap", checked, [TARGET])
     grown = overlap[TARGET]["volume"] - first[TARGET]["volume"]
     check(0.0 < grown < RIB, f"overlap: {TARGET} grew by {grown:.4f} mm3")
     print(f"ok   overlapping control: the rib 0.3 mm into the wall fuses ({grown:.4f} mm3 more), valid and closed")
 
-    outward = undo_combine + [moved(20.0)]
-    preview, _ = run(cli, work, "apart-preview", design, outward,
-                     preview={"cmd": "add_feature", "def": join(["F12.b0", TAB])})
+    preview, = apart_answers
     check(preview.get("status") == "ok", f"apart: the preview is {str(preview)[:600]}")
     check(preview.get("remarks") == [NOT_TOUCHING_ONE], f"apart: the preview says {preview.get('remarks')}")
     print("ok   disjoint control: the rib 20 mm away is said not to touch")

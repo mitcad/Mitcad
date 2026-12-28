@@ -19,7 +19,7 @@ namespace mitcad {
 // never makes its panel wider nor gives the panel a sideways scroll bar.
 // Hidden items take no room. The Render workspace's library filter chips
 // and the drawing panel's layer tools (mitcad#5543: "wrap only when they do
-// not fit"). A command panel's choice of icons has its own
+// not fit"), and a note row's buttons (NoteRow, mitcad#7196). A command panel's choice of icons has its own
 // (IconFlowLayout, CommandPanel.cpp), which keeps the row beside its label
 // while it fits in one line.
 class FlowLayout : public QLayout {

@@ -1028,8 +1028,10 @@ def changed_files(root, base):
             raise RuntimeError("git %s failed: %s" % (" ".join(args), done.stderr.decode("utf-8", "replace").strip()))
         return done.stdout.decode("utf-8", "replace").splitlines()
 
-    merge_base = git("merge-base", base, "HEAD")[0].strip()
-    names = set(git("diff", "--name-only", "--diff-filter=d", merge_base))
+    # The light checks' own: a branch of another line that merged dev, a merge not committed yet.
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "light-checks"))
+    import lclib
+    names = set(git("diff", "--name-only", "--diff-filter=d", lclib.merge_base(root, base)))
     names.update(git("ls-files", "--others", "--exclude-standard", "--", "app"))
     chosen = set()
     for name in names:

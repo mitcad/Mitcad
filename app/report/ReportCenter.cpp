@@ -20,6 +20,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QEvent>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
@@ -377,6 +378,12 @@ void ReportCenter::startUp() {
       qInfo().noquote() << QStringLiteral("Crashing the model's worker thread for a test (MITCAD_TEST_CRASH=model-worker)");
       m_host.onModelWorker([] { crash::crashNow(); });
     });
+  } else if (const char* end = crash::testEndRequested("app")) {
+    // An end that no handler of MitCad's is called for (mitcad#7060).
+    QTimer::singleShot(500, this, [end] {
+      qInfo().noquote() << QStringLiteral("Ending for a test (MITCAD_TEST_CRASH=app-%1)").arg(QLatin1String(end));
+      crash::endNow(end);
+    });
   }
 }
 
@@ -425,7 +432,7 @@ QString ReportCenter::diagnostics(const report::CrashReport* crash) const {
   const render::RenderDeviceList listed = render::RenderClient::deviceList(crash == nullptr);
   lines << QStringLiteral("Rendered view: render device setting %1, %2, %3 render worker")
                .arg(listed.settingDiagnostics(render::renderDeviceChoice()),
-                    listed.gpuTypesDiagnostics(),
+                    listed.gpuTypesDiagnostics(m_renderer),
                     render::pickedWorker().isEmpty() ? QStringLiteral("the shipped") : QStringLiteral("an own"));
   // The worker's renderer thread that failed last in this run (mitcad#2686):
   // why, the render device, the stage it reached and the memory figures.
@@ -464,6 +471,11 @@ QString ReportCenter::diagnostics(const report::CrashReport* crash) const {
 // Help > Send Feedback
 
 void ReportCenter::sendFeedback() {
+  if (m_sendingFiles) {
+    qInfo().noquote() << QStringLiteral("Send Feedback: a report is being sent");
+    m_host.showHint(tr("A report is being sent. Send another one when it is done."));
+    return;
+  }
   // One form at a time (mitcad#2626): it does not block the window, so a
   // second Send Feedback brings the open one to the front. When the
   // account changed since it opened, the form follows it in place with
@@ -545,11 +557,20 @@ void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackSt
     // only what the form holds for it; the form follows a sign-in in the
     // preview once that is cancelled.
     m_feedbackPreviewing = true;
+    m_feedbackClosed = false;
     const bool sent = previewAndSend(report, feedback.screenshot, m_feedbackForm.data(), feedback.includeDesign,
                                      feedback.includeLogs, feedback.files, feedback.screenshotPrivate,
-                                     feedback.includeImported ? imported.path : QString());
+                                     feedback.includeImported ? imported : report::ImportedFile());
     m_feedbackPreviewing = false;
+    m_feedbackClosed = false;
     if (!sent) {
+      if (!m_feedbackForm.isNull() && m_feedbackForm->isHidden()) {
+        // Hidden while its files were packed (mitcad#7096): with its draft.
+        showDialog(m_feedbackForm.data());
+        m_feedbackForm->raise();
+        m_feedbackForm->activateWindow();
+        qInfo().noquote() << QStringLiteral("Send Feedback: the form shows again with its draft");
+      }
       refreshFeedbackForm();
     }
     return sent;
@@ -574,12 +595,23 @@ void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackSt
   }
   connect(dialog, &report::FeedbackDialog::regionAgain, this, [this, dialog] { pickRegionAgain(dialog); });
   connect(dialog, &QDialog::finished, this, [this, dialog](int result) {
-    // Deleted later (WA_DeleteOnClose); done now.
+    // Deleted later (WA_DeleteOnClose; once its preview has returned,
+    // FeedbackDialog::preview); done now.
     if (m_feedbackForm == dialog) {
       m_feedbackForm.clear();
+      if (m_feedbackPreviewing) {
+        // Closed while its preview waited for MitCad Cloud's policy: the
+        // wait ends now (mitcad#7095).
+        m_feedbackClosed = true;
+        if (m_cloudWait != nullptr) {
+          m_cloudWait->quit();
+        }
+      }
     }
     if (result != QDialog::Accepted) {
       qInfo().noquote() << QStringLiteral("Send Feedback cancelled");
+    } else {
+      qInfo().noquote() << QStringLiteral("Send Feedback: the form closed after Send");
     }
     m_withoutAccount = false;
     // A chat Refine with AI showed goes with the form.
@@ -715,6 +747,11 @@ void ReportCenter::sendFeedbackOnRegion() {
     // Already picking: the key held repeats, or the menu chose it again.
     return;
   }
+  if (m_sendingFiles) {
+    qInfo().noquote() << QStringLiteral("Feedback region: a report is being sent");
+    m_host.showHint(tr("A report is being sent. Send another one when it is done."));
+    return;
+  }
   if (QApplication::activeModalWidget() != nullptr) {
     qInfo().noquote() << QStringLiteral("Feedback region: not while a dialog is open");
     restoreRegionForm();
@@ -815,7 +852,7 @@ void ReportCenter::regionPicked(const QRect& region) {
       if (!picture.image.isNull() && picture.image.save(path, "PNG")) {
         qInfo().noquote() << QStringLiteral("Feedback region image written: %1").arg(path);
       } else {
-        qInfo().noquote() << QStringLiteral("Feedback region image not written: %1").arg(path);
+        qInfo().noquote() << QStringLiteral("Feedback region image not written: %1").arg(logname::file(path));
       }
     }
     if (picture.blank) {
@@ -868,7 +905,8 @@ QString ReportCenter::reportsFolder() {
 
 bool ReportCenter::previewAndSend(const report::Report& report, const QImage& screenshot, QWidget* parent,
                                   bool includeDesign, bool includeLogs, const QStringList& files,
-                                  bool screenshotPrivate, const QString& importedFile) {
+                                  bool screenshotPrivate, const report::ImportedFile& imported) {
+  const QString importedFile = imported.path;
   // Signed in to MitCad Cloud (mitcad#1961), or without an account
   // (mitcad-cloud#36): the report goes there.
   const bool toCloud = cloudRoute();
@@ -932,10 +970,15 @@ bool ReportCenter::previewAndSend(const report::Report& report, const QImage& sc
                                       shotFile, sessionLogs, true, importedFile);
   }
   report::CloudPreview cloud = toCloud ? cloudPreview(files) : report::CloudPreview();
-  if (m_windowClosed) {
-    // Closed while the policy was read (mitcad#6498): nothing is asked.
+  cloud.imported = imported;
+  if (m_windowClosed || m_feedbackClosed) {
+    // The window (mitcad#6498) or the form (mitcad#7095) closed while the
+    // policy was read: nothing is asked.
     if (!design.path.isEmpty() && design.error.isEmpty()) {
       QFile::remove(design.path);
+    }
+    if (m_feedbackClosed) {
+      qInfo().noquote() << QStringLiteral("Report not sent: the form closed before its preview");
     }
     return false;
   }
@@ -962,10 +1005,9 @@ bool ReportCenter::previewAndSend(const report::Report& report, const QImage& sc
     return false;
   }
   if (toCloud) {
-    deliverToCloud(dialog.report(), dialog.screenshot(), parent, dialog.logFile(),
-                   withDesign ? design.path : QString(), dialog.sessionLogs(), dialog.addedFiles(), dialog,
-                   withImported);
-    return true;
+    return deliverToCloud(dialog.report(), dialog.screenshot(), parent, dialog.logFile(),
+                          withDesign ? design.path : QString(), dialog.sessionLogs(), dialog.addedFiles(), dialog,
+                          withImported.isEmpty() ? report::ImportedFile() : imported);
   }
   deliver(dialog.report(), dialog.screenshot(), parent, dialog.logFile(), withDesign ? design.path : QString(),
           dialog.sessionLogs(), withImported);
@@ -1049,7 +1091,7 @@ report::DesignZip ReportCenter::writeDesignZip(const QString& path, const QStrin
     }
   } catch (const std::exception& e) {
     zip.error = QString::fromUtf8(e.what());
-    qWarning().noquote() << QStringLiteral("Report design zip not made: %1").arg(zip.error);
+    qWarning().noquote() << QStringLiteral("Report design zip not made: %1").arg(logname::text(zip.error));
   }
   return zip;
 }
@@ -1397,7 +1439,8 @@ void ReportCenter::queue(const Offer& offer) {
   // The notice of an unexpected end is no report: Don't Offer Again does
   // not turn it off.
   if (offer.kind != QStringLiteral("ended") && !offersOn()) {
-    qInfo().noquote() << QStringLiteral("Error report not offered (turned off): %1").arg(oneLine(offer.message));
+    qInfo().noquote() << QStringLiteral("Error report not offered (turned off): %1")
+                             .arg(logname::text(oneLine(offer.message)));
     markOffered(offer.files);
     return;
   }
@@ -1479,7 +1522,7 @@ bool ReportCenter::showOffer(const Offer& offer) {
     report::logPlace(QStringLiteral("Error report no more offers"), never, never->rect());
   });
   qInfo().noquote() << QStringLiteral("Error report offered (%1): %2; key mitcad-%3")
-                           .arg(offer.kind, oneLine(offer.message), offer.report.key);
+                           .arg(offer.kind, logname::text(oneLine(offer.message)), offer.report.key);
   if (look != nullptr) {
     TestSync::singleShot(100, &box, [look] { report::logPlace(QStringLiteral("Error report Look at Report"), look, look->rect()); });
   }
@@ -1523,7 +1566,7 @@ void ReportCenter::showEndedNotice(const Offer& offer) {
   box.setEscapeButton(close);
   prepareModal(&box);
   qInfo().noquote() << QStringLiteral("Unexpected end notice shown: %1; %2")
-                           .arg(offer.report.key, oneLine(offer.message));
+                           .arg(offer.report.key, logname::text(oneLine(offer.message)));
   execDialog(&box);
   if (open != nullptr && box.clickedButton() == open) {
     qInfo().noquote() << QStringLiteral("Unexpected end notice: Open Log Folder");

@@ -14,14 +14,19 @@ use serde_json::{Value, json};
 use super::ApiError;
 use super::dispatch::named_enum;
 use mitcad_model::Document;
+use mitcad_model::ModelError;
 use mitcad_model::cam::copied::{self, CopiedOperations, CopiedSetup};
 use mitcad_model::cam::engine::{self, Units};
 use mitcad_model::cam::library::{CamLibrary, EXAMPLES};
+use mitcad_model::cam::places::CamItemKind;
 use mitcad_model::cam::tool_library::{CribToolRef, LibraryToolRef};
 use mitcad_model::cam::{
-    CamInput, CamMachine, CamOperationInput, CamSetupInput, CamTool, CamToolInput, SetupRef,
+    CamInput, CamMachine, CamOperationInput, CamSetupInput, CamTool, CamToolInput, EdgeWay,
+    SetupRef, StockMaterial,
 };
+use mitcad_model::internal::document::library_kind;
 use mitcad_model::kernel::Kernel;
+use mitcad_model::print_library::ItemKind;
 use mitcad_model_cam::cam::simulate::PostGate;
 use mitcad_model_cam::cam::templates::{TemplateSource, TemplateToolAnswer};
 use mitcad_model_cam::cam::tool_files::ToolRenumber;
@@ -34,11 +39,23 @@ named_enum! {
             /// The setup's fields; every one has a default.
             #[serde(default)]
             setup: Box<CamSetupInput>,
+            /// `base`, `user` or `project`: the setup's `stock_material` is
+            /// that library's item, copied in (or the design's copy reused)
+            /// in the same undo step (mitcad#7215).
+            #[serde(default)]
+            library: Option<String>,
+            #[serde(default)]
+            project: Option<String>,
         },
         "cam_setup_edit" => SetupEdit {
             /// The setup's id or name.
             setup: SetupRef,
             changes: Box<CamSetupInput>,
+            /// As `cam_setup_add`'s.
+            #[serde(default)]
+            library: Option<String>,
+            #[serde(default)]
+            project: Option<String>,
         },
         "cam_setup_delete" => SetupDelete {
             setup: SetupRef,
@@ -194,6 +211,15 @@ named_enum! {
             deviation: Option<f64>,
             #[serde(default)]
             replace: bool,
+            /// The `revision` read of the file it replaces: refused when it
+            /// changed since.
+            #[serde(default)]
+            expected_revision: Option<String>,
+            /// `user` or `project`; the user's when left out (mitcad#7226).
+            #[serde(default)]
+            library: Option<String>,
+            #[serde(default)]
+            project: Option<String>,
         },
         // Bodies saved as a fixture of the user's library (FX2); the design
         // is unchanged.
@@ -208,13 +234,28 @@ named_enum! {
             name: String,
             #[serde(default)]
             replace: bool,
+            /// The `revision` read of the file it replaces: refused when it
+            /// changed since.
+            #[serde(default)]
+            expected_revision: Option<String>,
+            /// `user` or `project`; the user's when left out (mitcad#7226).
+            #[serde(default)]
+            library: Option<String>,
+            #[serde(default)]
+            project: Option<String>,
         },
-        // A fixture of the user's library copied into the design and added
+        // A library's fixture copied into the design and added
         // to a setup's fixtures (FX2).
         "cam_fixture_insert" => FixtureInsert {
             name: String,
             #[serde(default)]
             setup: Option<SetupRef>,
+            /// `user` or `project`; when left out the project's of the name,
+            /// else the user's (mitcad#7226).
+            #[serde(default)]
+            library: Option<String>,
+            #[serde(default)]
+            project: Option<String>,
         },
         // CAM templates (idea C1): operations or a whole setup saved in the
         // user's library and put into a job.
@@ -234,6 +275,11 @@ named_enum! {
             replace: Option<String>,
             #[serde(default)]
             version: Option<u32>,
+            /// `user` or `project`; the user's when left out (mitcad#7226).
+            #[serde(default)]
+            library: Option<String>,
+            #[serde(default)]
+            project: Option<String>,
         },
         "cam_template_insert" => TemplateInsert {
             template: String,
@@ -248,9 +294,20 @@ named_enum! {
             /// make it, use another, or leave its operations out.
             #[serde(default)]
             tools: Vec<TemplateToolAnswer>,
+            /// `user` or `project`; when left out the project's of the name,
+            /// else the user's (mitcad#7226).
+            #[serde(default)]
+            library: Option<String>,
+            #[serde(default)]
+            project: Option<String>,
         },
         "cam_template_delete" => TemplateDelete {
             template: String,
+            /// `user` or `project`; the user's when left out (mitcad#7226).
+            #[serde(default)]
+            library: Option<String>,
+            #[serde(default)]
+            project: Option<String>,
         },
         "cam_my_post_to_library" => MyPostToLibrary {
             id: String,
@@ -276,12 +333,20 @@ named_enum! {
             /// Refused when the library has a machine of its id.
             #[serde(default)]
             new: bool,
+            /// The machine's `version` read: refused when it changed since
+            /// (mitcad#7226).
+            #[serde(default)]
+            expected_version: Option<u32>,
         },
         "cam_library_delete" => LibraryDelete {
             library: String,
             #[serde(default)]
             project: Option<String>,
             id: String,
+            /// The machine's `version` read: refused when it changed since
+            /// (mitcad#7226).
+            #[serde(default)]
+            expected_version: Option<u32>,
         },
         "cam_library_tool_put" => LibraryToolPut {
             library: String,
@@ -290,6 +355,10 @@ named_enum! {
             /// The library machine's id.
             machine: String,
             tool: Box<CamToolInput>,
+            /// The machine's `version` read: refused when it changed since
+            /// (mitcad#7226).
+            #[serde(default)]
+            expected_version: Option<u32>,
         },
         "cam_library_tool_delete" => LibraryToolDelete {
             library: String,
@@ -297,6 +366,10 @@ named_enum! {
             project: Option<String>,
             machine: String,
             number: u32,
+            /// The machine's `version` read: refused when it changed since
+            /// (mitcad#7226).
+            #[serde(default)]
+            expected_version: Option<u32>,
         },
         // Standard tool libraries and tool cribs: their files written, the
         // design not changed (no undo step); a save may name the version
@@ -324,6 +397,11 @@ named_enum! {
             data: Box<mitcad_model_cam::cam::cutting_data_file::CuttingData>,
             #[serde(default)]
             expected_version: Option<u32>,
+            /// `user` or `project`; the user's when left out (mitcad#7226).
+            #[serde(default)]
+            library: Option<String>,
+            #[serde(default)]
+            project: Option<String>,
         },
         "cam_tool_library_delete" => ToolLibraryDelete {
             library: String,
@@ -351,6 +429,18 @@ named_enum! {
             project: Option<String>,
             file: String,
             tool_id: String,
+            #[serde(default)]
+            expected_version: Option<u32>,
+        },
+        "cam_default_tools_add" => DefaultToolsAdd {
+            library: String,
+            #[serde(default)]
+            project: Option<String>,
+            file: String,
+            /// Left out: every tool `cam_default_tools` gives but those
+            /// `edited`.
+            #[serde(default)]
+            tools: Option<Vec<String>>,
             #[serde(default)]
             expected_version: Option<u32>,
         },
@@ -386,8 +476,10 @@ named_enum! {
             project: Option<String>,
             machine: String,
             number: u32,
-            /// A tool field (`length`, `holder`, `cutting`...).
-            field: String,
+            /// A tool field (`length`, `holder`, `cutting`...); every
+            /// field that differs from the library tool when left out.
+            #[serde(default)]
+            field: Option<String>,
             #[serde(default)]
             expected_version: Option<u32>,
         },
@@ -418,6 +510,10 @@ named_enum! {
             /// The design's machine.
             machine: String,
             numbers: Vec<u32>,
+            /// This field of the tools alone (`cam_design_tool_changes`'
+            /// `changes`); the whole tools when left out.
+            #[serde(default)]
+            field: Option<String>,
             #[serde(default)]
             project: Option<String>,
         },
@@ -436,6 +532,52 @@ named_enum! {
         "cam_operation_text_to_sketch" => OperationTextToSketch {
             operation: u32,
         },
+        // Library items of any kind where they live (mitcad#7226): copied
+        // to the other place or beside themselves, renamed, deleted; their
+        // files written, the design not changed (no undo step).
+        "cam_item_copy" => ItemCopy {
+            kind: CamItemKind,
+            /// The item's id; a fixture's name.
+            id: String,
+            /// The library it is in: `user` or `project`; a holder also
+            /// `design`, one the design keeps; a machine also `examples`,
+            /// one of MitCad's.
+            library: String,
+            /// The library it is copied to; the same: a duplicate.
+            to: String,
+            #[serde(default)]
+            project: Option<String>,
+            /// The copy's name; its own when left out, "Name (2)" beside
+            /// itself.
+            #[serde(default)]
+            name: Option<String>,
+            /// Replaces the item of that name there.
+            #[serde(default)]
+            replace: bool,
+            /// The `revision` read of the one replaced.
+            #[serde(default)]
+            expected_revision: Option<String>,
+        },
+        "cam_item_rename" => ItemRename {
+            /// `holder`, `fixture` or `template`.
+            kind: CamItemKind,
+            id: String,
+            library: String,
+            #[serde(default)]
+            project: Option<String>,
+            name: String,
+            #[serde(default)]
+            expected_revision: Option<String>,
+        },
+        "cam_item_delete" => ItemDelete {
+            kind: CamItemKind,
+            id: String,
+            library: String,
+            #[serde(default)]
+            project: Option<String>,
+            #[serde(default)]
+            expected_revision: Option<String>,
+        },
     }
 }
 
@@ -449,6 +591,12 @@ pub(super) struct SetupWorkQuery {
     /// Its fields as `cam_setup_add` or `cam_setup_edit` takes them.
     #[serde(default)]
     changes: Box<CamSetupInput>,
+    /// `base`, `user` or `project`: the `stock_material` given is that
+    /// library's item, as the commands take it.
+    #[serde(default)]
+    library: Option<String>,
+    #[serde(default)]
+    project: Option<String>,
 }
 
 /// The `cam_height_of` query: the work Z of a point, a level edge or a
@@ -626,6 +774,10 @@ pub(super) struct SetupSheetQuery {
     /// The design's name, to head the page.
     #[serde(default)]
     design: Option<String>,
+    /// The design's version `{number, date}`, named on every page
+    /// (mitcad#7224); left out, the day the design was last saved.
+    #[serde(default)]
+    version: Option<mitcad_model_cam::cam::sheet_version::SheetVersion>,
     /// The sheet's words translated: English → shown (SS0).
     #[serde(default)]
     labels: Option<serde_json::Map<String, Value>>,
@@ -655,6 +807,7 @@ pub(super) fn setup_sheet<K: Kernel>(
     Ok(doc.cam_setup_sheet_json(
         &setups,
         query.design.as_deref(),
+        query.version.as_ref(),
         query.labels.as_ref(),
         query.pictures,
         query.current.as_ref(),
@@ -711,9 +864,72 @@ pub(super) struct LibraryQuery {
     project: Option<String>,
 }
 
+/// A command's place (mitcad#7226); None when it names none.
+fn place(text: Option<&str>) -> Result<Option<CamLibrary>, ApiError> {
+    text.map(library).transpose()
+}
+
+/// The answer of a command that wrote a machine or a tool library, with
+/// what came along into a project's library (`brought`, mitcad#7226).
+fn with_brought<K: Kernel>(
+    doc: &Document<K>,
+    mut answer: Value,
+    to: &str,
+    kind: CamItemKind,
+    id: &str,
+    project: Option<&str>,
+) -> Result<Value, ApiError> {
+    if to == CamLibrary::Project.id() {
+        let brought = doc.bring_cam_items(kind, id, project.map(Path::new))?;
+        if !brought.is_empty() {
+            answer["brought"] = json!(brought);
+        }
+    }
+    Ok(answer)
+}
+
 fn library(text: &str) -> Result<CamLibrary, ApiError> {
     CamLibrary::parse(text)
         .ok_or_else(|| ApiError(format!("“{text}” is no machine library: user or project")))
+}
+
+/// A command's answer after saving in a tool or machine library: with a
+/// `note` when speeds for the design's own materials stayed in the design
+/// (mitcad#7215: another design has no such material).
+fn library_saved(mut answer: Value, dropped: bool) -> Value {
+    if dropped {
+        answer["note"] = json!(
+            "The speeds for this design's own materials are not saved in the library: they stay in this design."
+        );
+    }
+    answer
+}
+
+/// Runs a setup's edit whose Stock Material may be a library's item: that one
+/// is copied into the design first (or its copy there is taken), in the same
+/// undo step, as `set_component_material` does.
+fn with_library_stock<K: Kernel, T>(
+    doc: &mut Document<K>,
+    mut setup: CamSetupInput,
+    library: Option<String>,
+    project: Option<String>,
+    edit: impl FnOnce(&mut Document<K>, CamSetupInput) -> Result<T, ModelError>,
+) -> Result<T, ApiError> {
+    let Some(library) = library else {
+        return Ok(edit(doc, setup)?);
+    };
+    let library = library_kind(&library)?;
+    let Some(Some(StockMaterial::Material(item))) = setup.stock_material.take() else {
+        return Err(ApiError(
+            "a library is given with the stock material it has".to_owned(),
+        ));
+    };
+    let libraries = doc.print_libraries(project.as_deref().map(Path::new));
+    Ok(doc.as_one_step(|doc| {
+        let id = doc.library_item_in_design(&libraries, library, ItemKind::Material, &item)?;
+        setup.stock_material = Some(Some(StockMaterial::Material(id)));
+        edit(doc, setup)
+    })?)
 }
 
 /// Runs a CAM command.
@@ -722,9 +938,25 @@ pub(super) fn run_cam_command<K: Kernel>(
     command: CamCommand,
 ) -> Result<Value, ApiError> {
     Ok(match command {
-        CamCommand::SetupAdd { setup } => json!({"setup": doc.add_cam_setup(*setup)?}),
-        CamCommand::SetupEdit { setup, changes } => {
-            doc.edit_cam_setup(&setup, *changes)?;
+        CamCommand::SetupAdd {
+            setup,
+            library,
+            project,
+        } => {
+            let id = with_library_stock(doc, *setup, library, project, |doc, setup| {
+                doc.add_cam_setup(setup)
+            })?;
+            json!({"setup": id})
+        }
+        CamCommand::SetupEdit {
+            setup,
+            changes,
+            library,
+            project,
+        } => {
+            with_library_stock(doc, *changes, library, project, |doc, changes| {
+                doc.edit_cam_setup(&setup, changes)
+            })?;
             json!({})
         }
         CamCommand::SetupDelete { setup } => {
@@ -853,7 +1085,24 @@ pub(super) fn run_cam_command<K: Kernel>(
                 project.as_deref().map(Path::new),
                 as_id.as_deref(),
             )?;
-            json!({"path": path.display().to_string(), "version": version})
+            let dropped = doc.state().cam.machines.iter().any(|m| {
+                m.id == machine
+                    && m.tools
+                        .tools
+                        .iter()
+                        .any(|tool| !tool.design_cutting_data.is_empty())
+            });
+            with_brought(
+                doc,
+                library_saved(
+                    json!({"path": path.display().to_string(), "version": version}),
+                    dropped,
+                ),
+                &to,
+                CamItemKind::Machine,
+                as_id.as_deref().unwrap_or(&machine),
+                project.as_deref(),
+            )?
         }
         CamCommand::MyPostPut { id, post } => {
             let (controller, version) = doc.put_cam_my_post(&id, &post)?;
@@ -880,12 +1129,28 @@ pub(super) fn run_cam_command<K: Kernel>(
             name,
             deviation,
             replace,
-        } => doc.save_cam_holder(body, &name, deviation, replace)?,
+            expected_revision,
+            library: to,
+            project,
+        } => doc.save_cam_holder(
+            body,
+            &name,
+            deviation,
+            LibrarySaveTo {
+                library: place(to.as_deref())?.unwrap_or(CamLibrary::User),
+                project: project.as_deref().map(Path::new),
+                replace,
+                expected: expected_revision.as_deref(),
+            },
+        )?,
         CamCommand::FixtureSave {
             bodies,
             occurrences,
             name,
             replace,
+            expected_revision,
+            library: to,
+            project,
         } => {
             let components = occurrences
                 .iter()
@@ -895,11 +1160,25 @@ pub(super) fn run_cam_command<K: Kernel>(
                         .ok_or_else(|| ApiError(format!("no occurrence path {o}")))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            doc.save_cam_fixture(&bodies, &components, &name, replace)?
+            let to = LibrarySaveTo {
+                library: place(to.as_deref())?.unwrap_or(CamLibrary::User),
+                project: project.as_deref().map(Path::new),
+                replace,
+                expected: expected_revision.as_deref(),
+            };
+            doc.save_cam_fixture(&bodies, &components, &name, to)?
         }
-        CamCommand::FixtureInsert { name, setup } => {
-            doc.insert_cam_fixture(&name, setup.as_ref())?
-        }
+        CamCommand::FixtureInsert {
+            name,
+            setup,
+            library: from,
+            project,
+        } => doc.insert_cam_fixture(
+            &name,
+            setup.as_ref(),
+            place(from.as_deref())?,
+            project.as_deref().map(Path::new),
+        )?,
         CamCommand::TemplateSave {
             name,
             description,
@@ -907,6 +1186,8 @@ pub(super) fn run_cam_command<K: Kernel>(
             operations,
             replace,
             version,
+            library: to,
+            project,
         } => {
             let source = match setup {
                 Some(setup) if operations.is_empty() => TemplateSource::Setup(setup),
@@ -915,16 +1196,41 @@ pub(super) fn run_cam_command<K: Kernel>(
                     return Err(ApiError("give a setup or operations, not both".to_owned()));
                 }
             };
-            doc.save_cam_template(&source, &name, &description, replace.as_deref(), version)?
+            doc.save_cam_template(
+                &source,
+                &name,
+                &description,
+                replace.as_deref(),
+                version,
+                place(to.as_deref())?.unwrap_or(CamLibrary::User),
+                project.as_deref().map(Path::new),
+            )?
         }
         CamCommand::TemplateInsert {
             template,
             setup,
             index,
             tools,
-        } => doc.insert_cam_template(&template, setup.as_ref(), index, &tools)?,
-        CamCommand::TemplateDelete { template } => {
-            doc.delete_cam_template(&template)?;
+            library: from,
+            project,
+        } => doc.insert_cam_template(
+            &template,
+            setup.as_ref(),
+            index,
+            &tools,
+            place(from.as_deref())?,
+            project.as_deref().map(Path::new),
+        )?,
+        CamCommand::TemplateDelete {
+            template,
+            library: from,
+            project,
+        } => {
+            doc.delete_cam_template(
+                &template,
+                place(from.as_deref())?.unwrap_or(CamLibrary::User),
+                project.as_deref().map(Path::new),
+            )?;
             json!({})
         }
         CamCommand::MyPostToLibrary {
@@ -948,20 +1254,41 @@ pub(super) fn run_cam_command<K: Kernel>(
             project,
             machine,
             new,
+            expected_version,
         } => {
+            doc.check_cam_library_version(
+                library(&to)?,
+                project.as_deref().map(Path::new),
+                &machine.id,
+                expected_version,
+            )?;
             let (path, version) = doc.put_cam_library_machine(
                 library(&to)?,
                 project.as_deref().map(Path::new),
                 &machine,
                 new,
             )?;
-            json!({"path": path.display().to_string(), "version": version})
+            with_brought(
+                doc,
+                json!({"path": path.display().to_string(), "version": version}),
+                &to,
+                CamItemKind::Machine,
+                &machine.id,
+                project.as_deref(),
+            )?
         }
         CamCommand::LibraryDelete {
             library: from,
             project,
             id,
+            expected_version,
         } => {
+            doc.check_cam_library_version(
+                library(&from)?,
+                project.as_deref().map(Path::new),
+                &id,
+                expected_version,
+            )?;
             doc.delete_cam_library_machine(
                 library(&from)?,
                 project.as_deref().map(Path::new),
@@ -974,21 +1301,43 @@ pub(super) fn run_cam_command<K: Kernel>(
             project,
             machine,
             tool,
+            expected_version,
         } => {
+            doc.check_cam_library_version(
+                library(&to)?,
+                project.as_deref().map(Path::new),
+                &machine,
+                expected_version,
+            )?;
+            let dropped = tool.has_design_rows();
             let (tool, version) = doc.put_cam_library_tool(
                 library(&to)?,
                 project.as_deref().map(Path::new),
                 &machine,
                 &tool,
             )?;
-            json!({"tool": tool, "version": version})
+            with_brought(
+                doc,
+                library_saved(json!({"tool": tool, "version": version}), dropped),
+                &to,
+                CamItemKind::Machine,
+                &machine,
+                project.as_deref(),
+            )?
         }
         CamCommand::LibraryToolDelete {
             library: from,
             project,
             machine,
             number,
+            expected_version,
         } => {
+            doc.check_cam_library_version(
+                library(&from)?,
+                project.as_deref().map(Path::new),
+                &machine,
+                expected_version,
+            )?;
             let version = doc.delete_cam_library_tool(
                 library(&from)?,
                 project.as_deref().map(Path::new),
@@ -1018,7 +1367,14 @@ pub(super) fn run_cam_command<K: Kernel>(
         CamCommand::CuttingDataPut {
             data,
             expected_version,
-        } => doc.put_cam_cutting_data(&data, expected_version)?,
+            library: to,
+            project,
+        } => doc.put_cam_cutting_data(
+            &data,
+            expected_version,
+            place(to.as_deref())?.unwrap_or(CamLibrary::User),
+            project.as_deref().map(Path::new),
+        )?,
         CamCommand::ToolLibraryDelete {
             library: from,
             project,
@@ -1035,6 +1391,7 @@ pub(super) fn run_cam_command<K: Kernel>(
             tool,
             expected_version,
         } => {
+            let dropped = tool.has_design_rows();
             let (tool, version) = doc.put_cam_tool_library_tool(
                 library(&to)?,
                 project.as_deref().map(Path::new),
@@ -1043,7 +1400,14 @@ pub(super) fn run_cam_command<K: Kernel>(
                 &tool,
                 expected_version,
             )?;
-            json!({"tool": tool, "version": version})
+            with_brought(
+                doc,
+                library_saved(json!({"tool": tool, "version": version}), dropped),
+                &to,
+                CamItemKind::ToolLibrary,
+                &file,
+                project.as_deref(),
+            )?
         }
         CamCommand::ToolLibraryToolDelete {
             library: from,
@@ -1061,6 +1425,22 @@ pub(super) fn run_cam_command<K: Kernel>(
             )?;
             json!({"version": version})
         }
+        CamCommand::DefaultToolsAdd {
+            library: to,
+            project,
+            file,
+            tools,
+            expected_version,
+        } => {
+            let (added, changed, version) = doc.add_cam_default_tools(
+                library(&to)?,
+                project.as_deref().map(Path::new),
+                &file,
+                tools.as_deref(),
+                expected_version,
+            )?;
+            json!({"added": added, "changed": changed, "version": version})
+        }
         CamCommand::CribAdd {
             library: to,
             project,
@@ -1077,7 +1457,14 @@ pub(super) fn run_cam_command<K: Kernel>(
                 number,
                 expected_version,
             )?;
-            json!({"number": number, "version": version})
+            with_brought(
+                doc,
+                json!({"number": number, "version": version}),
+                &to,
+                CamItemKind::Machine,
+                &machine,
+                project.as_deref(),
+            )?
         }
         CamCommand::CribUpdate {
             library: of,
@@ -1093,7 +1480,14 @@ pub(super) fn run_cam_command<K: Kernel>(
                 numbers.as_deref(),
                 expected_version,
             )?;
-            json!({"updated": updated, "version": version})
+            with_brought(
+                doc,
+                json!({"updated": updated, "version": version}),
+                &of,
+                CamItemKind::Machine,
+                &machine,
+                project.as_deref(),
+            )?
         }
         CamCommand::CribBackToLibrary {
             library: of,
@@ -1108,7 +1502,7 @@ pub(super) fn run_cam_command<K: Kernel>(
                 project.as_deref().map(Path::new),
                 &machine,
                 number,
-                &field,
+                field.as_deref(),
                 expected_version,
             )?;
             json!({"version": version})
@@ -1133,10 +1527,15 @@ pub(super) fn run_cam_command<K: Kernel>(
         CamCommand::DesignToolUpdate {
             machine,
             numbers,
+            field,
             project,
         } => {
-            let updated =
-                doc.update_cam_design_tools(&machine, &numbers, project.as_deref().map(Path::new))?;
+            let updated = doc.update_cam_design_tools(
+                &machine,
+                &numbers,
+                field.as_deref(),
+                project.as_deref().map(Path::new),
+            )?;
             json!({"updated": updated})
         }
         CamCommand::MachinesPut {
@@ -1151,6 +1550,62 @@ pub(super) fn run_cam_command<K: Kernel>(
         CamCommand::OperationTextToSketch { operation } => {
             let (sketch, text) = doc.cam_operation_text_to_sketch(operation)?;
             json!({"sketch": sketch.to_string(), "text": format!("t{}", text.0)})
+        }
+        CamCommand::ItemCopy {
+            kind,
+            id,
+            library: from,
+            to,
+            project,
+            name,
+            replace,
+            expected_revision,
+        } => {
+            let to = CopyTo {
+                library: library(&to)?,
+                name: name.as_deref(),
+                replace,
+                expected: expected_revision.as_deref(),
+            };
+            let project = project.as_deref().map(Path::new);
+            if from == "design" && kind == CamItemKind::Holder {
+                doc.copy_cam_design_holder(&id, to, project)?
+            } else if from == EXAMPLES && kind == CamItemKind::Machine {
+                doc.copy_cam_example_machine_to(&id, to, project)?
+            } else {
+                doc.copy_cam_library_item(kind, library(&from)?, &id, to, project)?
+            }
+        }
+        CamCommand::ItemRename {
+            kind,
+            id,
+            library: of,
+            project,
+            name,
+            expected_revision,
+        } => doc.rename_cam_library_item(
+            kind,
+            library(&of)?,
+            &id,
+            &name,
+            project.as_deref().map(Path::new),
+            expected_revision.as_deref(),
+        )?,
+        CamCommand::ItemDelete {
+            kind,
+            id,
+            library: of,
+            project,
+            expected_revision,
+        } => {
+            doc.delete_cam_library_item(
+                kind,
+                library(&of)?,
+                &id,
+                project.as_deref().map(Path::new),
+                expected_revision.as_deref(),
+            )?;
+            json!({})
         }
     })
 }
@@ -1181,9 +1636,83 @@ pub(super) fn library_machine<K: Kernel>(
     )?)
 }
 
+/// The `cam_cutting_data` query.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct CuttingDataQuery {
+    /// `user` or `project`; the user's when left out (mitcad#7226).
+    #[serde(default)]
+    library: Option<String>,
+    #[serde(default)]
+    project: Option<String>,
+}
+
 /// The `cam_cutting_data` query: the shop's cutting data (calculator C1).
-pub(super) fn cutting_data<K: Kernel>(doc: &Document<K>) -> Result<Value, ApiError> {
-    Ok(doc.cam_cutting_data_json()?)
+pub(super) fn cutting_data<K: Kernel>(
+    doc: &Document<K>,
+    query: &CuttingDataQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_cutting_data_json(
+        place(query.library.as_deref())?.unwrap_or(CamLibrary::User),
+        query.project.as_deref().map(Path::new),
+    )?)
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// The `cam_cutters` query (mitcad#7226): the tools a design command's
+/// cutter can be taken from.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct CuttersQuery {
+    /// `router_edge`, `kerf_cuts`, `dogbone` or `mortise_tenon`.
+    #[serde(rename = "for")]
+    command: CutterFor,
+    #[serde(default)]
+    project: Option<String>,
+    /// The design's machines too; false: the libraries alone.
+    #[serde(default = "yes")]
+    design: bool,
+    /// The libraries too; false: the design's machines alone, no file read.
+    #[serde(default = "yes")]
+    libraries: bool,
+}
+
+/// The `cam_cutters` query.
+pub(super) fn cutters<K: Kernel>(doc: &Document<K>, query: &CuttersQuery) -> Value {
+    doc.cam_cutters_json(
+        query.command,
+        query.project.as_deref().map(Path::new),
+        query.design,
+        query.libraries,
+    )
+}
+
+/// The `cam_item_uses` query (mitcad#7226): who uses a library's item.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ItemUsesQuery {
+    kind: CamItemKind,
+    id: String,
+    /// `user` or `project`.
+    library: String,
+    #[serde(default)]
+    project: Option<String>,
+}
+
+/// The `cam_item_uses` query.
+pub(super) fn item_uses<K: Kernel>(
+    doc: &Document<K>,
+    query: &ItemUsesQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_item_uses_json(
+        query.kind,
+        library(&query.library)?,
+        &query.id,
+        query.project.as_deref().map(Path::new),
+    )?)
 }
 
 /// The `cam_tool_libraries` query.
@@ -1197,6 +1726,42 @@ pub(super) struct ToolLibrariesQuery {
 /// The `cam_tool_libraries` query: the standard libraries.
 pub(super) fn tool_libraries<K: Kernel>(doc: &Document<K>, query: &ToolLibrariesQuery) -> Value {
     doc.cam_tool_libraries_json(query.project.as_deref().map(Path::new))
+}
+
+/// The `cam_lathe_code` query.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct LatheCodeQuery {
+    code: String,
+}
+
+/// The `cam_lathe_code` query: what the code of a grooving, parting or
+/// threading tool says; null for a text that is none.
+pub(super) fn lathe_code(query: &LatheCodeQuery) -> Value {
+    json!({"code": engine::turning::parse_lathe_code(&query.code)})
+}
+
+/// The `cam_default_tools` query.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct DefaultToolsQuery {
+    /// The copy's library: `user` or `project`.
+    library: String,
+    #[serde(default)]
+    project: Option<String>,
+    file: String,
+}
+
+/// The `cam_default_tools` query: what a default library's copy lacks.
+pub(super) fn default_tools<K: Kernel>(
+    doc: &Document<K>,
+    query: &DefaultToolsQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_default_tools_json(
+        library(&query.library)?,
+        query.project.as_deref().map(Path::new),
+        &query.file,
+    )?)
 }
 
 /// The `cam_crib_groups` query.
@@ -1352,7 +1917,21 @@ pub(super) fn setup_work<K: Kernel>(
     doc: &Document<K>,
     query: SetupWorkQuery,
 ) -> Result<Value, ApiError> {
-    Ok(doc.cam_setup_work_json(query.setup.as_ref(), *query.changes)?)
+    let stock = match (&query.library, &query.changes.stock_material) {
+        (Some(library), Some(Some(StockMaterial::Material(id)))) => Some((
+            library_kind(library)?,
+            doc.print_libraries(query.project.as_deref().map(Path::new)),
+            id.clone(),
+        )),
+        _ => None,
+    };
+    Ok(doc.cam_setup_work_json(
+        query.setup.as_ref(),
+        *query.changes,
+        stock
+            .as_ref()
+            .map(|(library, libraries, id)| (*library, libraries, id.as_str())),
+    )?)
 }
 
 /// The `cam_operation_auto` query: what an operation's empty fields work
@@ -1550,11 +2129,16 @@ pub(super) fn simulate<K: Kernel>(
 /// The `cam_tool_shape` query (mitcad#2502): a tool as `cam_tool_put`
 /// would keep it, resolved by the same rules, with a turning tool's or
 /// boring bar's insert and holder: the back angle, the codes as read and
-/// the outline from the controlled point. Nothing is kept.
+/// the outline from the controlled point; the outline of the other lathe
+/// tools too. Nothing is kept.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ToolShapeQuery {
     tool: Box<CamToolInput>,
+    /// The project's folder, whose holders come before the user's
+    /// (mitcad#7226).
+    #[serde(default)]
+    project: Option<String>,
 }
 
 /// The `cam_tool_shape` query.
@@ -1567,11 +2151,16 @@ pub(super) fn tool_shape<K: Kernel>(
     let (nose_radius, inside) = match tool.shape {
         ToolKind::Turning { nose_radius } => (nose_radius, false),
         ToolKind::Boring { nose_radius } => (nose_radius, true),
+        // A grooving, parting or threading tool's insert and holder.
+        _ if tool.shape.is_turning() => {
+            return Ok(json!({"tool": tool, "outline": tool.groove_or_thread_outline()}));
+        }
         // A milling tool's revolved outline, from the tip up, and its
         // holder of the holder library above it (TL6a): its picture.
         _ => {
             // A holder of the user's own first (TL6b).
-            let (holder, note) = doc.cam_tool_holder(&tool, false);
+            let (holder, note) =
+                doc.cam_tool_holder(&tool, false, query.project.as_deref().map(Path::new));
             return Ok(json!({
                 "tool": tool,
                 "profile": tool.profile(),
@@ -1645,6 +2234,24 @@ pub(super) struct FixturesQuery {
 pub(super) struct FixtureLibraryQuery {
     #[serde(default)]
     pub(super) name: Option<String>,
+    /// `user` or `project`; both when left out, the project's first
+    /// (mitcad#7226).
+    #[serde(default)]
+    pub(super) library: Option<String>,
+    #[serde(default)]
+    pub(super) project: Option<String>,
+}
+
+/// The `cam_fixture_library` query.
+pub(super) fn fixture_library<K: Kernel>(
+    doc: &Document<K>,
+    query: &FixtureLibraryQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_fixture_library_json(
+        query.name.as_deref(),
+        place(query.library.as_deref())?,
+        query.project.as_deref().map(Path::new),
+    )?)
 }
 
 /// The `cam_templates` query (idea C1): the user's templates, and with
@@ -1654,6 +2261,24 @@ pub(super) struct FixtureLibraryQuery {
 pub(super) struct TemplatesQuery {
     #[serde(default)]
     pub(super) template: Option<String>,
+    /// `user` or `project`; both when left out, the project's first
+    /// (mitcad#7226).
+    #[serde(default)]
+    pub(super) library: Option<String>,
+    #[serde(default)]
+    pub(super) project: Option<String>,
+}
+
+/// The `cam_templates` query.
+pub(super) fn templates<K: Kernel>(
+    doc: &Document<K>,
+    query: &TemplatesQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_templates_json(
+        query.template.as_deref(),
+        place(query.library.as_deref())?,
+        query.project.as_deref().map(Path::new),
+    )?)
 }
 
 /// The `cam_template_plan` query (idea C1): what inserting a template into
@@ -1664,6 +2289,25 @@ pub(super) struct TemplatePlanQuery {
     pub(super) template: String,
     #[serde(default)]
     pub(super) setup: Option<SetupRef>,
+    /// `user` or `project`; both when left out, the project's first
+    /// (mitcad#7226).
+    #[serde(default)]
+    pub(super) library: Option<String>,
+    #[serde(default)]
+    pub(super) project: Option<String>,
+}
+
+/// The `cam_template_plan` query.
+pub(super) fn template_plan<K: Kernel>(
+    doc: &Document<K>,
+    query: &TemplatePlanQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_template_plan_json(
+        &query.template,
+        query.setup.as_ref(),
+        place(query.library.as_deref())?,
+        query.project.as_deref().map(Path::new),
+    )?)
 }
 
 /// The `cam_holders` query (TL6a): the holder library's common holders,
@@ -1674,6 +2318,14 @@ pub(super) struct TemplatePlanQuery {
 pub(super) struct HoldersQuery {
     #[serde(default)]
     name: Option<String>,
+    /// The project's folder, whose holders come before the user's
+    /// (mitcad#7226).
+    #[serde(default)]
+    project: Option<String>,
+    /// Lists the holders of a name a nearer place has too (`shadowed`),
+    /// each library's with its outline and `revision`.
+    #[serde(default)]
+    all: bool,
 }
 
 /// The `cam_holders` query.
@@ -1682,8 +2334,9 @@ pub(super) fn holders<K: Kernel>(
     query: &HoldersQuery,
 ) -> Result<Value, ApiError> {
     use engine::holder;
+    let given = query.project.as_deref().map(Path::new);
     if let Some(name) = &query.name {
-        if let Some(own) = doc.cam_own_holder(name) {
+        if let Some(own) = doc.cam_own_holder(name, given) {
             return Ok(json!({"holder": {"name": own.name, "profile": own.outline,
                                         "gauge_length": own.gauge_length, "own": true}}));
         }
@@ -1711,17 +2364,21 @@ pub(super) fn holders<K: Kernel>(
         })
         .collect();
     // The folder the user's own holders are saved in (Edit Tool's Open
-    // Holders Folder); null without a user library.
-    let own_folder = mitcad_model::cam::library::library_folder(CamLibrary::User, None)
-        .ok()
-        .map(|f| {
-            f.join(mitcad_model::cam::library::HOLDERS_DIR)
-                .display()
-                .to_string()
-        });
+    // Holders Folder), and the project's; null without one.
+    let project = doc.cam_project(given);
+    let folder = |library| {
+        mitcad_model::cam::library::library_folder(library, project.as_deref())
+            .ok()
+            .map(|f| {
+                f.join(mitcad_model::cam::library::HOLDERS_DIR)
+                    .display()
+                    .to_string()
+            })
+    };
     Ok(json!({
-        "own": doc.cam_own_holders_json(),
-        "own_folder": own_folder,
+        "own": doc.cam_own_holders_json(given, query.all),
+        "own_folder": folder(CamLibrary::User),
+        "project_folder": folder(CamLibrary::Project),
         "holders": holder::standard_holders(),
         "tapers": tapers,
         "systems": holder::SYSTEMS,
@@ -1751,6 +2408,57 @@ pub(super) struct EdgeChainQuery {
     edge: mitcad_model::EdgeName,
     #[serde(default)]
     occurrence: mitcad_model::features::OccurrencePath,
+    /// The closed way round the edge at any height when no level face is
+    /// beside it: a 3D operation's Boundary.
+    #[serde(default)]
+    any_height: bool,
+}
+
+/// The `cam_edge_path` query: the small edges between the picked ones.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct EdgePathQuery {
+    setup: SetupRef,
+    body: mitcad_model::ids::BodyUid,
+    /// The edges picked so far.
+    picked: Vec<mitcad_model::EdgeName>,
+    /// Those of them that nobody clicked: earlier answers' edges.
+    #[serde(default)]
+    brought: Vec<mitcad_model::EdgeName>,
+    /// The edge clicked; left out: the way that closes the picked ones.
+    #[serde(default)]
+    to: Option<mitcad_model::EdgeName>,
+    /// Only the small edges a click brings, not a way of any length;
+    /// without `to` none, only whether the picked ones close.
+    #[serde(default)]
+    small: bool,
+    #[serde(default)]
+    occurrence: mitcad_model::features::OccurrencePath,
+    /// Edges at any height: a 3D operation's Boundary.
+    #[serde(default)]
+    any_height: bool,
+}
+
+/// The `cam_edge_path` query.
+pub(super) fn edge_path<K: Kernel>(
+    doc: &Document<K>,
+    query: &EdgePathQuery,
+) -> Result<Value, ApiError> {
+    let how = match (&query.to, query.small) {
+        (None, false) => EdgeWay::Close,
+        (_, true) => EdgeWay::Between,
+        (Some(_), false) => EdgeWay::To,
+    };
+    Ok(doc.cam_edge_path_json(
+        &query.setup,
+        query.body,
+        &query.occurrence,
+        &query.picked,
+        &query.brought,
+        query.to.as_ref(),
+        how,
+        query.any_height,
+    )?)
 }
 
 /// The `cam_edge_chain` query.
@@ -1758,5 +2466,11 @@ pub(super) fn edge_chain<K: Kernel>(
     doc: &Document<K>,
     query: &EdgeChainQuery,
 ) -> Result<Value, ApiError> {
-    Ok(doc.cam_edge_chain_json(&query.setup, query.body, &query.edge, &query.occurrence)?)
+    Ok(doc.cam_edge_chain_json(
+        &query.setup,
+        query.body,
+        &query.edge,
+        &query.occurrence,
+        query.any_height,
+    )?)
 }

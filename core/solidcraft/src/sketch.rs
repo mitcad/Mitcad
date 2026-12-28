@@ -51,6 +51,10 @@ pub struct Sketch {
     /// place, with their formulas.
     #[serde(default)]
     pub equations: Vec<Value>,
+    /// How far a pasted sketch lies from its plane, in the component's
+    /// coordinates (format 102).
+    #[serde(default)]
+    pub plane_translation: Option<[f64; 3]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -316,30 +320,43 @@ pub enum ConstraintKind {
         reverse: bool,
     },
     /// From line `l` to the edge of circle or arc `c` (format 28); with
-    /// `inside`, how far the edge reaches past the line.
+    /// `inside`, how far the edge reaches past the line; with `far`, to the
+    /// edge away from the line (format 88).
     LineCircleDistance {
         l: usize,
         c: usize,
         value: f64,
         #[serde(default)]
         inside: bool,
+        #[serde(default)]
+        far: bool,
     },
-    /// From point `p` to the edge of circle or arc `c` (format 36).
+    /// From point `p` to the edge of circle or arc `c` (format 36); with
+    /// `far`, to the edge across the centre, and with an `axis`
+    /// (`horizontal`, `vertical`) along it (format 90).
     PointCircleDistance {
         p: usize,
         c: usize,
         value: f64,
         #[serde(default)]
         inside: bool,
+        #[serde(default)]
+        far: bool,
+        #[serde(default)]
+        axis: Option<String>,
     },
     /// Between the edges of circles or arcs `a` and `b` (format 36):
-    /// `circles` apart (none), `crossing` or `nested`.
+    /// `circles` apart (none), `crossing` or `nested`, or to the edges away
+    /// from each other (format 88): `overall`, `far_a` or `far_b`; with an
+    /// `axis` along it (format 90).
     CircleCircleDistance {
         a: usize,
         b: usize,
         value: f64,
         #[serde(default)]
         circles: Option<String>,
+        #[serde(default)]
+        axis: Option<String>,
     },
     /// Point `p` at the share `at` (0 to 1) of curve `c`'s length (format
     /// 51).
@@ -347,6 +364,13 @@ pub enum ConstraintKind {
         p: usize,
         c: usize,
         at: f64,
+    },
+    /// The lines through `a` and `b` mirror about `l`; their ends may
+    /// slide (format 76).
+    SymmetricLines {
+        a: usize,
+        b: usize,
+        l: usize,
     },
     /// A kind of a later format than this reader knows: left out of the
     /// sketch, which keeps the rest.
@@ -432,6 +456,7 @@ impl ConstraintKind {
             PointCircleDistance { .. } => "point_circle_distance",
             CircleCircleDistance { .. } => "circle_circle_distance",
             PointAlong { .. } => "point_along",
+            SymmetricLines { .. } => "symmetric_lines",
             Other => "a constraint of a later format",
         }
     }
@@ -448,6 +473,16 @@ pub struct Constraint {
     /// A driven (reference) dimension.
     #[serde(default)]
     pub driven: bool,
+    /// The parameter a driven dimension's measured value has (format 75).
+    #[serde(default)]
+    pub driven_param: Option<String>,
+}
+
+impl Constraint {
+    /// The parameter that reads a driven dimension.
+    pub fn reference(&self) -> Option<&str> {
+        self.driven_param.as_deref().or(self.param.as_deref())
+    }
 }
 
 /// An associative offset (SolidCraft's `OffsetChain`, `crates/sketch/src/
@@ -838,9 +873,17 @@ pub struct WireConstraint {
     pub param: Option<String>,
     #[serde(default)]
     pub driven: bool,
+    /// The parameter a driven dimension's measured value has (format 75).
+    #[serde(default)]
+    pub driven_param: Option<String>,
 }
 
 impl WireConstraint {
+    /// The parameter that reads a driven dimension.
+    pub fn reference(&self) -> Option<&str> {
+        self.driven_param.as_deref().or(self.param.as_deref())
+    }
+
     /// A 3D relation as the file stores it.
     pub fn read(v: &Value) -> Result<WireConstraint, String> {
         WireConstraint::deserialize(v).map_err(|e| format!("a 3D relation that does not read: {e}"))

@@ -565,6 +565,7 @@ mod tests {
                 origin: None,
                 properties: Default::default(),
                 reference: None,
+                machining: None,
             },
             appearances: Vec::new(),
         }

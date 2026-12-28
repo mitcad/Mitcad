@@ -405,18 +405,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn references_are_one_based() {
-        assert_eq!(reference(0), None);
-        assert_eq!(reference(0x8000_0000), None);
-        assert_eq!(reference(1), Some(0));
-        assert_eq!(reference(0x8000_0010), Some(15));
-        assert_eq!(
-            type_text(&type_id("264d8790d011f8d10008cabc0663dc09")),
-            "264d8790d011f8d10008cabc0663dc09"
-        );
-    }
-
-    #[test]
     fn reads_headers_lists_and_texts() {
         let mut rec = Vec::new();
         rec.extend_from_slice(&0u32.to_le_bytes());

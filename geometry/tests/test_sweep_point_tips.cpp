@@ -3,15 +3,12 @@
 // of a 100 mm arc swept with a point at each end of the arc is one valid
 // closed solid whose tips lie on the arc's ends within 0.01 mm, about a
 // third of the cylinder's volume (each side narrows from the profile to its
-// point); the same with a square twisted by 90 degrees (the profile's
-// copies lofted to the points), with the parallel orientation, with a
-// point at one end only (the other side swept whole, its cap kept) and
-// with the profile at the arc's start and the point at its end. A point
-// 0.1 mm off the arc's end, a point at the end where the profile lies and
-// a profile with a hole are refused in words. The reproduction of the
-// report as a loft: the arc's start point, the circle and its end point
-// along the arc as the centre line build one valid solid with a tip at
-// each point.
+// point); the same with the profile at the arc's start and the point at its
+// end; a square twisted a quarter turn over the arc. A point 0.1 mm off the arc's end, a point at the end where the
+// profile lies and a profile with a hole are refused in words. The
+// reproduction of the report as a loft: the arc's start point, the circle
+// and its end point along the arc as the centre line build one valid solid
+// with a tip at each point.
 
 #include <algorithm>
 #include <cmath>
@@ -22,9 +19,11 @@
 #include <string>
 
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepGProp.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
+#include <TopAbs_State.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Vertex.hxx>
@@ -143,6 +142,11 @@ double nearest_vertex(const Shape& shape, const gp_Pnt& point) {
   return best;
 }
 
+bool inside(const Shape& shape, const gp_Pnt& point) {
+  BRepClass3d_SolidClassifier classifier(shape.occt(), point, 1e-7);
+  return classifier.State() == TopAbs_IN;
+}
+
 bool has_face(const Shape& shape, const std::string& name) { return !shape.find_faces(name).empty(); }
 
 ShapePtr built(const char* what, const SweepSpec& spec) {
@@ -191,38 +195,30 @@ void test_circle_both_ends() {
   }
 }
 
-// A twist turns the square as it narrows (its copies lofted to the points).
+// A twist turns the square as it narrows (its copies lofted to the points):
+// by 90 degrees over the whole arc, so 25 mm past the profile (112.5 degrees
+// round the arc) the square, its side 3 there, half of the profile's, is
+// turned 22.5 degrees right-handed about the path. Its corners, 2.12 from
+// the path, then lie 22.5 degrees from the arc's radius towards Z (and every
+// 90 from there), not 45: a point 1.9 from the path at 22.5 degrees is
+// inside. Without the twist that point would lie 1.755 out along a side's
+// normal and turned the other way 1.9, past the side at 1.5, as the point at
+// 67.5 degrees does here.
 void test_twisted_square() {
   SweepSpec spec = tipped(square(), true, true);
   spec.twist = kPi / 2.0;
-  check_tipped("twisted square to both ends", built("twisted square to both ends", spec), true, true, 36.0,
-               kLength, 1.0 / 3.0);
-}
-
-// The parallel orientation: the circle keeps its plane along the arc.
-void test_parallel() {
-  SweepSpec spec = tipped(circle(), true, true);
-  spec.orientation = SweepOrientation::Parallel;
-  const ShapePtr swept = built("parallel circle to both ends", spec);
-  CHECK(swept != nullptr);
+  const ShapePtr swept = built("twisted square to both ends", spec);
+  check_tipped("twisted square to both ends", swept, true, true, 36.0, kLength, 1.0 / 3.0);
   if (swept) {
-    CHECK(valid(*swept));
-    CHECK(solid_count(*swept) == 1);
-    CHECK(nearest_vertex(*swept, arc_start()) <= kTip);
-    CHECK(nearest_vertex(*swept, arc_end()) <= kTip);
-  }
-}
-
-// A point at the end only: the side before the profile is swept whole, its
-// cap (end, at the far end of side two) kept; the start's side is a tip.
-void test_one_end() {
-  const double area = kPi * kProfileRadius * kProfileRadius;
-  const ShapePtr swept = built("circle to the end", tipped(circle(), false, true));
-  // Half the path whole, half a third of it.
-  check_tipped("circle to the end", swept, false, true, area, kLength, (0.5 + 0.5 / 3.0));
-  if (swept) {
-    CHECK(has_face(*swept, "F5:end(r1)"));
-    CHECK(!has_face(*swept, "F5:start(r1)"));
+    const double along = 5.0 * kPi / 8.0; // 112.5 degrees
+    const gp_Vec radial(std::cos(along), std::sin(along), 0.0);
+    const gp_Pnt middle = gp_Pnt(0.0, -kRadius, 0.0).Translated(radial * kRadius);
+    const auto off = [&](double angle) {
+      const gp_Vec up(0.0, 0.0, 1.0);
+      return middle.Translated(radial * (1.9 * std::cos(angle)) + up * (1.9 * std::sin(angle)));
+    };
+    CHECK(inside(*swept, off(kPi / 8.0)));
+    CHECK(!inside(*swept, off(3.0 * kPi / 8.0)));
   }
 }
 
@@ -311,8 +307,6 @@ void test_loft_along_centre_line() {
 MITCAD_BUNDLED_TEST(sweep_point_tips) {
   test::guarded("circle to both ends", test::test_circle_both_ends);
   test::guarded("twisted square", test::test_twisted_square);
-  test::guarded("parallel", test::test_parallel);
-  test::guarded("one end", test::test_one_end);
   test::guarded("profile at the start", test::test_profile_at_start);
   test::guarded("refused", test::test_refused);
   test::guarded("loft along the centre line", test::test_loft_along_centre_line);

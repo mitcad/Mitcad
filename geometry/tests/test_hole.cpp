@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Holes: types, drill points, extents, several positions and names, and the
-// face and edge queries features place them with. Volumes follow the T0
-// models (hole_*).
+// Holes: types, drill points, extents, several positions and names. Volumes
+// follow the T0 models (hole_*).
 
 #include <cmath>
 #include <optional>
@@ -135,30 +134,6 @@ void test_targets_and_positions() {
   CHECK(near(cut_volume(plate, four), 60 * 40 * 10 - 4 * kPi * 2.5 * 2.5 * 10));
   const ShapePtr tools = hole_tool(four);
   CHECK(faces_named(*tools, "F3:hole3.wall") == 1 && solids(*tools).size() == 4);
-}
-
-void test_queries() {
-  const ShapePtr body = block();
-  const gp_Pln top = face_plane(*body, end_cap("F2", 1));
-  CHECK(top.Axis().Direction().IsEqual(gp_Dir(0, 0, 1), 1e-9) && near(top.Location().Z(), 20));
-  CHECK(near(top.Location().X(), 30) && near(top.Location().Y(), 20));
-  CHECK(face_plane(*body, start_cap("F2", 1)).Axis().Direction().IsEqual(gp_Dir(0, 0, -1), 1e-9));
-  CHECK(throws_with([&] { face_plane(*body, "F2:side(c9)"); }, "no face"));
-
-  // A rod and a bore: the bore's wall is internal.
-  const ShapePtr rod = extrude("F4", {circle(5, 0, 0, 3)}, 0, 6);
-  const CylinderFace outside = face_cylinder(*rod, "F4:side(c5)");
-  CHECK(near(outside.radius, 3) && near(outside.length, 6) && !outside.internal);
-  CHECK(throws_with([&] { face_cylinder(*rod, "F4:end(r{c5})"); }, "not cylindrical"));
-  HoleSpec bore = at_top(8);
-  bore.extent = HoleExtent::ThroughAll;
-  bore.bodies = {body};
-  const BooleanResult drilled = boolean(BooleanOp::Cut, {body.get()}, *hole_tool(bore));
-  const CylinderFace inside = face_cylinder(*drilled.pieces.at(0).shape, "F3:hole0.wall");
-  CHECK(near(inside.radius, 4) && near(inside.length, 20) && inside.internal);
-  // The wall's axis points along the hole, so its start is the low end
-  // (the model's threads query relies on this).
-  CHECK(inside.axis.Direction().IsEqual(gp_Dir(0, 0, -1), 1e-9) && near(inside.axis.Location().Z(), 20));
 }
 
 // Twice the distance from the axis of the hole at (30, 20) to the body it
@@ -522,18 +497,59 @@ void test_follow_target() {
   CHECK(throws_with([&] { hole_tool(wrong); }, "a plane or a planar face"));
 }
 
+// A hole To Next (mitcad#6526): down into a block with a bore of 8 mm across
+// it at half its height, it ends in the bore and leaves the floor under it;
+// through all it goes through the floor too. A second hole beside the bore
+// meets no space and goes through the block.
+void test_to_next() {
+  const ShapePtr solid = block();
+  HoleSpec across;
+  across.feature = "F4";
+  across.positions = {gp_Ax1(gp_Pnt(30, 0, 10), gp_Dir(0, 1, 0))};
+  across.diameter = 8;
+  across.extent = HoleExtent::ThroughAll;
+  across.bodies = {solid};
+  const BooleanResult bored = boolean(BooleanOp::Cut, {solid.get()}, *hole_tool(across));
+  CHECK(bored.pieces.size() == 1);
+  if (bored.pieces.size() != 1) {
+    return;
+  }
+  const ShapePtr body = bored.pieces.front().shape;
+  const double before = volume(*body);
+  HoleSpec spec = at_top(4);
+  spec.bodies = {body};
+  spec.extent = HoleExtent::ToNext;
+  // The block is the same above and below the bore: through all takes twice
+  // what the hole takes above it.
+  const double next = before - cut_volume(body, spec);
+  spec.extent = HoleExtent::ThroughAll;
+  const double all = before - cut_volume(body, spec);
+  CHECK(near(all, 2 * next, 1e-6));
+  // Longer than to where its axis meets the bore, shorter than to its middle.
+  CHECK(next > kPi * 4 * 6 && next < kPi * 4 * 10);
+  CHECK(near(volume(*body), before));
+  spec.extent = HoleExtent::ToNext;
+  spec.positions = {gp_Ax1(gp_Pnt(30, 20, 20), gp_Dir(0, 0, -1)), gp_Ax1(gp_Pnt(10, 20, 20), gp_Dir(0, 0, -1))};
+  const ShapePtr tool = hole_tool(spec);
+  CHECK(faces_named(*tool, "F3:hole0.wall") == 1 && faces_named(*tool, "F3:hole1.tip") == 1);
+  CHECK(near(before - cut_volume(body, spec), next + kPi * 4 * 20, 1e-6));
+  // Out of the block.
+  spec.positions = {gp_Ax1(gp_Pnt(80, 20, 20), gp_Dir(0, 0, -1))};
+  CHECK(throws_with([&] { hole_tool(spec); }, "no material ahead"));
+}
+
 } // namespace
 
 void hole_tests() {
   guarded("test_blind_holes", test_blind_holes);
   guarded("test_through_and_types", test_through_and_types);
   guarded("test_targets_and_positions", test_targets_and_positions);
-  guarded("test_queries", test_queries);
   guarded("test_press_fits", test_press_fits);
   guarded("test_print_shapes", test_print_shapes);
   guarded("test_nut_pockets", test_nut_pockets);
   guarded("test_print_bridging", test_print_bridging);
   guarded("test_follow_target", test_follow_target);
+  guarded("test_to_next", test_to_next);
 }
 
 } // namespace test

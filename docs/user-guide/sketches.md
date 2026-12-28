@@ -325,6 +325,14 @@ view. The options are in three sections:
 - **Snap to**: *Grid*, *Line Extensions* and *Point Alignment* (refer to
   [Snaps and auto constraints](#snaps-and-auto-constraints)).
 
+The title row of the palette also has a field with the sketch's name.
+Type another name there while you draw: **Finish Sketch** gives it to the
+sketch, in the Browser and in the timeline, as part of the same undo step.
+**Cancel Sketch** keeps the earlier name. If you empty the field, the
+sketch gets its default name, such as *Sketch1*. Press Enter to go back to
+the view with the name you typed, or Esc to put back the name that was
+there. The 3D Sketch Palette has the same field.
+
 The gear at the right end of the palette's title row opens
 **Preferences › Sketch** (on macOS, **MitCad › Settings › Sketch**),
 where the settings each sketch starts from are, among them *Dimension
@@ -633,7 +641,9 @@ and the squares follow every change, Undo and Redo too. The ends are
 found as the regions are: an end that touches another curve, a line that
 ends on the middle of another (a T) and, in a sketch on a face, a line
 that ends on the face's edge are joined; a point, a construction curve
-and a closed curve such as a circle have no ends to show. It works
+and a closed curve such as a circle have no ends to show. Should an
+outline ever bound no region although all its ends meet, the joins where
+it breaks are marked and counted too. It works
 whatever *Points* and *Profiles* say, and changes nothing in the sketch:
 joining is up to you. The box is off at first and then stays as you last
 set it: for the next sketch you edit, in every open design and after you
@@ -976,6 +986,12 @@ You can type values while you draw. Fields show next to the cursor. Tab
 moves between the fields. Enter accepts them. Typed values become
 dimensions. This also applies to expressions.
 
+**Undo** (Ctrl+Z) works in the middle of a drawing too: it drops the part
+you have not finished, for example the next line of a chain, and takes the
+last step back. The tool stays on. **Redo** brings the step back. After
+you type into a value field, these keys undo and redo your typing in that
+field instead.
+
 The fields stay clear of the pointer, so a click always places the next
 point where the pointer is. They also stay off the geometry that you
 draw: when a field would lie over the lines or points of a small or turned
@@ -1306,7 +1322,7 @@ drag. A longer drag makes the curve follow that direction for longer.
   every Fit Point Spline shows its handles. A point's tangent then
   follows its dimensions: change a value and the curve updates, still
   through all its fit points, and a handle's length holds when a
-  neighbouring point moves. The two sides of a point share one tangent,
+  neighboring point moves. The two sides of a point share one tangent,
   so they cannot be constrained to each other. Where a Tangent
   constraint holds an end, its direction is already set, and only the
   length takes a dimension.
@@ -1788,7 +1804,7 @@ the first changes them all, and each can still be edited on its own.
 Undo takes back all the corners in one step. As with Sketch Fillet, the
 sharp corner stays as a point on both lines, a length dimension becomes
 the distance to it, and Midpoint constraints and Equal lengths of the
-bevelled lines are kept on a construction line along the whole side, so
+beveled lines are kept on a construction line along the whole side, so
 nothing else in the sketch moves. MitCad checks every corner
 before anything changes: a corner of a line and an arc, a point where
 three lines end, parallel lines, or distances that take all of a line
@@ -1796,7 +1812,7 @@ three lines end, parallel lines, or distances that take all of a line
 
 **Blend Curve** (Modify) joins the ends of two curves with a smooth
 spline. Pick Curve 1 and Curve 2, each near the end to join: a marker
-in the input's color, labelled End 1 or End 2, shows the end that is
+in the input's color, labeled End 1 or End 2, shows the end that is
 taken as soon as that curve is picked, and a dashed ring shows the end a
 click on the curve under the pointer would take. What to pick next is
 written under the panel's title. Choose the Continuity:
@@ -2080,13 +2096,26 @@ line across the gap at each arc or circle. The sketch shows one sketch
 dimension label of them for each distance: one for One Side and
 Symmetric, two for Two Sides (one per side). The label is on a line
 where the chain has one, else across an arc or circle. It is drawn
-in sketch mode and with Show Dimensions on the finished sketch.
+in sketch mode, with Show Dimensions on the finished sketch and on the
+printed sketch, and it is the label you click to use the distance in
+another command's value field.
 Double-click it to type a new distance: the whole offset follows, as
 Offset Position in Edit Offset changes it (both sides of a Symmetric
 offset). The other dimensions of the offset stay in the sketch and keep
 it solved; they are not drawn. Dimensions you add yourself are drawn
 each with its own label, also when they use the same value or
 parameter.
+
+An offset of an ellipse, an elliptical arc or a spline, of a chain with
+one of them, or of the copy of such an offset has the same labels: one
+for One Side and Symmetric, two for Two Sides. MitCad computes its curves
+from the source, so its label is not a dimension of the sketch. It stands
+across the gap between the source and the copy and shows the offset's own
+distance: an offset of 5 mm from a copy that is 7 mm outside an ellipse
+shows 5, not 12. Double-click the label, or the Offset's step in the list
+of work steps, to type a new distance; one Undo takes the change back. You
+cannot move or delete this label, or make it driven. To delete the offset,
+select all of its curves.
 
 When the offset goes toward the inside of a bend, some curves of the
 copy can vanish: an arc whose radius is smaller than the distance, or a
@@ -2788,7 +2817,8 @@ polygon, a tangent arc).
 
 Sketch Dimension (D) makes a dimension of the selected geometry. The
 value fields that show while you draw also make dimensions (refer to
-[Sketch mode](#sketch-mode)).
+[Sketch mode](#sketch-mode)). Near a panel over the view or the edge of the
+view, a value field moves aside so that you see all of it.
 
 **The second entity stays visible:** while you place a value, the point
 or the curve under the pointer that your next click would select as the
@@ -3088,6 +3118,15 @@ MitCad renames the parameter as it sets it. A click on another
 dimension while the editor is open inserts that dimension's name. The
 *Dimension text* in Preferences › Sketch (the palette's gear opens it) shows each dimension's value, its
 name, or both (`d3 = 20`).
+
+**fx: before a value:** `fx: 20` tells that the value is not a number typed
+for this dimension: it is a formula (`d1 / 2`), a parameter (`width`) or
+another dimension (`d10`). When you give a dimension the name of another
+dimension of the same sketch, the two share one value, and both show
+*fx:*. The two dimensions of a chamfer with equal distances share their
+value in the same way. A number that you typed has no *fx:*, also when you
+gave it a name. A driven dimension has parentheses only. Point at a
+dimension to see the name of its parameter.
 
 A feature panel's value field shows the name of its own parameter after
 the label (`Distance (d5)`). Its tooltip says what the parameter is, as
@@ -3909,8 +3948,19 @@ patterns follow their originals. Edit
 Text, Edit Pattern and Edit Offset change texts, patterns and offsets
 later.
 
-**Text in a frame:** a click with the **Text** tool places a text that
-starts there. A drag draws a frame. A text in a frame breaks its lines
+**Placing a text:** a click with the **Text** tool places a text that
+starts there. A drag draws a frame for the text. The Text tool's panel
+then opens with the same settings as Edit Text: the font and its style,
+the height, the angle, the alignment, the spacing and the rest. Type the
+text in the field in the view or in **Text** in the panel, and the height
+in the view or in **Height**: both show the same. The view shows the text
+with the settings as you change them. **OK**, or Enter in the view, adds
+the text, and one Undo takes it away with all of its settings. **Cancel**
+or Esc adds nothing. The tool then waits for the next text; Esc ends it.
+For a text with the default settings, type it in the view and press
+Enter.
+
+**Text in a frame:** a text in a frame breaks its lines
 at spaces to fit the frame's width, so a long text that you type fits
 the frame. A word wider than the frame stays whole on a line of its
 own. The lines follow the height, the font, the alignment and the
@@ -3942,9 +3992,16 @@ frame. Turn it off to keep each line of the text on one line.
   says the height that it uses.
 
 Line Spacing, Width Scale (%) and Frame Margin take a parameter or a
-formula, as Height does. To turn a text in a frame to an exact angle,
-put an angle dimension on a side of its frame: the frame and the text
-turn, and the frame keeps its square corners.
+formula, as Height does.
+
+**Angle** turns a text about its anchor. For a text in a frame it turns
+the frame with the text, about the corner where the frame starts, and the
+frame keeps its size and its square corners. An angle dimension on a side
+of the frame holds the frame's direction: Angle then changes the value of
+that dimension, also to a parameter or a formula. Without such a
+dimension, a formula typed into the Angle of a text in a frame turns the
+frame once and is not kept. If other constraints hold the frame, MitCad
+says that it cannot turn and leaves it as it is.
 
 **Text on a path:** pick a sketch curve in **Path** of Edit Text and the
 text runs along it. **Vertical Alignment** then says which height of
@@ -3970,7 +4027,9 @@ configuration changes it (see "Sketch text from a parameter"). A click
 inside a letter still selects that letter alone, or inside an opening
 that opening alone, also close to the outline. A click
 inside a letter of a text that Profiles hold as a whole removes that
-letter; the other letters stay, each as a profile of its own.
+letter; the other letters stay, each as a profile of its own. When you
+select the last missing letter, Profiles hold the whole text again. A
+frame around the text selects it without the openings of its letters.
 
 **Fonts** (Edit Text, and the typed text of a V-Carve or a Trace): the font chooser lists the bundled
 Droid Sans and Relief SingleLine CAD (single lines, for engraving: refer to the note below),
@@ -4204,6 +4263,12 @@ sketch: it keeps the shape it has, and a changed parameter no longer changes
 it. The same goes for one that you draw while a block is open, when you
 choose **Finish Block**.
 
+Copies of a pattern that you select become plain curves of the block, and
+the pattern no longer makes them. An offset that you select together with
+its source keeps its distance in the block as a dimension; without its
+source it is no longer linked to it. MitCad says so when this ends a
+pattern or unlinks an offset.
+
 **Insert Block** (Sketch › Create › Blocks): when the design has more
 than one block, a list shows them, each with a small picture; choose
 one. The block follows the pointer by its base point and snaps as the
@@ -4257,8 +4322,22 @@ You can also change the rest of the sketch while a block is open in place.
 **Finish Block** and **Cancel Block** both keep such a change to a curve
 that the sketch had before: a line that you trimmed stays trimmed, and both
 pieces of a line that you trimmed in its middle stay in the sketch and do
-not go into the block. **Cancel Block** removes the curves, patterns and
+not go into the block. A fillet or chamfer between two such lines stays in
+the sketch too. **Cancel Block** removes the curves, patterns and
 texts that you added while the block was open.
+
+You can also use Create Block while another block is open. When the
+selection has a curve that the sketch had before, the new instance stays in
+the sketch with all of its curves, after Finish Block and after Cancel
+Block. When you drew all of the selection in the open block, the instance
+becomes part of that block.
+
+A pattern or an offset that you make while the block is open goes into the
+block as plain curves with **Finish Block**, and you can no longer edit it
+as a pattern or an offset. An offset of a curve of the block keeps its
+distance there as a dimension, also when the curve uses a point outside the
+block, such as a circle about the end of a line of the sketch. An offset of
+a spline or an ellipse becomes plain curves without a dimension.
 
 **Explode Block** (context menu of an instance, or Sketch › Modify ›
 Blocks) makes an instance plain sketch geometry with its block's
@@ -4548,7 +4627,9 @@ Timeline back to it until you finish. While you edit a 3D sketch:
   ellipse, the rectangles, the polygons and **Text** draw on a plane of
   the sketch (see *Draw a shape on a plane* below), and **Sketch
   Fillet** rounds corners of lines (see *Round the corners of a route*
-  below). **Copy**, **Cut** and **Paste** work between 3D sketches, and
+  below). **Trim**, **Extend**, **Break**, **Split at Point** and
+  **Offset** change its curves (see *Trim, extend, break and offset in a
+  3D sketch* below). **Copy**, **Cut** and **Paste** work between 3D sketches, and
   bring a 2D sketch's geometry into a 3D sketch (see *Copy, Cut and Paste
   in a 3D sketch* below). **Mirror** and the patterns copy the selection
   in space (see *Mirror and patterns in a 3D sketch* below), and
@@ -4697,6 +4778,35 @@ for one of the lines, and two lines that do not meet or that are in
 line, and says why. A pipe or a sweep along the route goes through the
 arcs. Esc first takes back the typed value, then the corner you
 clicked, then ends the tool.
+
+**Trim, extend, break and offset in a 3D sketch.** The SKETCH tab's
+**Trim** (T), **Extend**, **Break**, **Split at Point** and **Offset** (O)
+work on the lines, arcs, circles, ellipses and splines of a 3D sketch.
+Before you click, the view shows what the click does. Each click or drag is
+one undo step.
+
+- **Trim** removes the piece under the pointer, shown in red, up to the
+  nearest curves that cross it, or points on it. Drag across several pieces
+  to remove them together. Curves cross only where they really meet in
+  space, not where they only seem to cross in the view. A curve that nothing
+  crosses is removed whole.
+- **Extend** lengthens the end you click near. A line goes on straight, an
+  arc along its circle, and a spline straight on from its end. **Extend To**
+  in the palette chooses where: **Next Curve** is the next curve it meets.
+  With **Plane or Face**, click the end, then a construction plane, a face
+  or another sketch. The end then stays on that plane or face when it moves.
+- **Break** splits a curve where the curves around your click cross it, and
+  **Split at Point** where you click. All the pieces stay.
+- **Offset** copies a chain of curves that lies in one plane, in that plane.
+  Click the chain, move the pointer to the side you want and click, or type
+  the **Distance** and press Enter. **Corners** makes the outer corners
+  sharp or round. Turn **Chain Selection** off to copy only the curve you
+  click. MitCad refuses curves that do not lie in one plane: for a curve on
+  a face use **Offset Curve**. The copy does not follow its source.
+
+A pipe, loft or boundary surface that uses a trimmed, extended or broken
+curve goes on working with it. Relations and dimensions of a removed piece
+go with it. Esc drops what you have picked, then ends the tool.
 
 **Draw a shape on a plane.** In a 3D sketch the SKETCH tab's **Center
 Diameter Circle** (C), **2-Point Circle**, **3-Point Circle**,
@@ -4957,7 +5067,31 @@ no longer bound to their originals; MitCad says so.
 **Profiles of a 3D sketch.** Closed loops that a 3D sketch draws in its
 sketch plane are profiles: **Extrude**, **Revolve** and the other profile
 features take them as they take a 2D sketch's, and the 3D Sketch Palette
-says how many there are. Loops out of the plane are no profiles.
+says how many there are.
+
+A closed loop that lies flat in any other plane, such as a triangle that
+leans up from the sketch plane, is a profile too in **Extrude**,
+**Revolve**, **Sweep** and **Loft**. While **Profiles** takes your clicks,
+such loops are filled in the view: click inside the loop.
+
+- The solid uses the loop where it is, with its holes: Extrude goes at
+  right angles to the loop, not to the sketch plane, and **Thin Extrude**
+  builds the wall along its boundary.
+- In Loft, each loop you click is a section of its own, in the order of
+  your clicks, also when several loops belong to one 3D sketch.
+- The commands never choose such a loop by themselves. Where areas lie one
+  behind the other, the pointer finds the nearest one; hold the mouse
+  button still to choose from a list.
+- In Extrude, Revolve and Sweep, profiles selected together lie in one
+  plane.
+- **Profile Offset**, **Taper Edges** and **Wrap Onto** do not work with a
+  loop out of the sketch plane, and the loop's sketch has to be in the
+  active component.
+
+The loop must close and be flat. Curves that leave a gap, that wind out of
+one plane, or that need a construction or reference curve to close are no
+profile. An open or bent route of curves is a path instead, as described
+next.
 
 **Pipe and Sweep along a 3D sketch.** A route of lines, arcs and splines
 in a 3D sketch is a path for **Pipe** and **Sweep** (its Path and Guide
@@ -5008,7 +5142,7 @@ Rail) in the same component:
   joins give a smooth pipe. At a sharp corner, Pipe's **Corners** choose a
   mitered or a rounded joint; no bend is added for you.
 - The profiles of a Sweep come from a 2D sketch, or from a 3D sketch's
-  closed loops in its sketch plane.
+  closed flat loops (see *Profiles of a 3D sketch* above).
 - The other inputs that take a path take a 3D sketch's route the same
   way, by clicks in the view or its row in the Browser: a Loft's
   **Centerline** and **Rails**, **Pattern on Path**, **Plane Along Path**,

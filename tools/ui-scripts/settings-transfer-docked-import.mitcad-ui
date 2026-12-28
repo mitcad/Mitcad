@@ -38,7 +38,6 @@ button '^Import Settings$' preferencesImportSettings
 focus-dialog '^Choose a Settings File$'
 key ctrl+a
 type '${MITCAD_TEST_WORK}/docked.mitcad-settings'
-sleep 300
 key Return
 wait-log '^Preferences import settings asked: .*docked[.]mitcad-settings: .*\bpins [(][0-9]+[)].*\blayout [(][0-9]+[)]'
 focus-dialog '^Import Settings$'

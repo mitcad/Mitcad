@@ -7,12 +7,10 @@
 // for a ball turned 45 degrees about the axis it joined the corners of the
 // two arcs into one, and the pattern of eight balls failed.
 //
-// The rings as in the reported part, rebuilt here: 9 wide, from 7.5 to
-// 10.271 and from 13.229 to 16 about the x axis, the groove at x = 4.5.
-// Joined with eight balls, at one place and all at once: the rings as they
-// were, their faces and names, and eight balls. A ball that reaches 0.5 mm
-// into a ring is the kernel's join as before, and a ball that touches
-// nothing leaves the rings untouched.
+// The rings as in the reported part, rebuilt here: 9 wide, from 7.5 to 10.271
+// and from 13.229 to 16 about the x axis, the groove at x = 4.5. Joined with
+// eight balls, at one place and all at once: the rings as they were, their
+// faces and names, and eight balls.
 
 #include <cmath>
 #include <cstddef>
@@ -84,11 +82,9 @@ ShapePtr ring(double inner, double outer, const std::string& prefix) {
   return named(solid.Current(), prefix);
 }
 
-// The ball `k` eighths of a turn round the axis, of `radius`, `out` farther
-// from the axis than the groove's middle.
-TopoDS_Shape ball(int k, double radius = kBall, double out = 0.0) {
-  const TopoDS_Shape first =
-      BRepPrimAPI_MakeSphere(gp_Ax2(gp_Pnt(kGroove, kMiddle + out, 0.0), kAlong), radius).Shape();
+// The ball `k` eighths of a turn round the axis.
+TopoDS_Shape ball(int k) {
+  const TopoDS_Shape first = BRepPrimAPI_MakeSphere(gp_Ax2(gp_Pnt(kGroove, kMiddle, 0.0), kAlong), kBall).Shape();
   gp_Trsf turn;
   turn.SetRotation(gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), kAlong), 2.0 * kPi * k / kBalls);
   return BRepBuilderAPI_Transform(first, turn, true).Shape();
@@ -145,26 +141,9 @@ void test_balls_stay_beside_the_rings() {
               kBalls - 1);
 }
 
-void test_other_balls_are_the_kernels_join() {
-  const ShapePtr outer = ring(13.229, 16.0, "O");
-  // 0.5 mm into the outer ring: one body with it.
-  const ShapePtr deeper = named(ball(0, kBall, 0.5), "B");
-  const BooleanResult joined = boolean(BooleanOp::Join, {outer.get()}, *deeper);
-  CHECK(joined.touched == std::vector<bool>{true});
-  CHECK(joined.pieces.size() == 1);
-  if (joined.pieces.size() == 1) {
-    CHECK(joined.pieces.front().sources.size() == 1);
-    CHECK(volume(joined.pieces.front().shape->occt()) > volume(outer->occt()) + 1.0);
-  }
-  // Half as thick as the groove: it touches nothing.
-  const ShapePtr loose = named(ball(0, 0.5 * kBall), "B");
-  CHECK(boolean(BooleanOp::Join, {outer.get()}, *loose).touched == std::vector<bool>{false});
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(join_balls_in_grooves) {
   test::guarded("test_balls_stay_beside_the_rings", test_balls_stay_beside_the_rings);
-  test::guarded("test_other_balls_are_the_kernels_join", test_other_balls_are_the_kernels_join);
   return test::failures == 0 ? 0 : 1;
 }

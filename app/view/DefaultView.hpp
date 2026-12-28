@@ -15,7 +15,7 @@
 // apart pairwise. Azimuth 41° and elevation 30° give (0.568, 0.654, 0.5):
 // the planes' parallel edges at least 9 % of the half side apart, every
 // plane seen at least half open (|n·d| ≥ 0.5), the axes 53° or more apart
-// on the screen. tests/default_view.cpp checks it.
+// on the screen.
 #pragma once
 
 #include <cmath>

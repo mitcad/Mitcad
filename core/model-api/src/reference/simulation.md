@@ -84,9 +84,15 @@ Which device solved a study, on the compute backends of
   with its shape checked names the check's device. The results file
   keeps it (format version 10); results of an older version are solved
   again.
+- **The CPU in the GPU's place:** when the GPU's memory did not hold the
+  study, the CPU solves it: `device` is `"CPU"` and `solver` has `fallback`,
+  `{"device": <the GPU's name>, "reason": "memory"}`, which is left out
+  otherwise. The results file keeps it (format version 19).
 - **Where it is shown:** Show Mesh's note ("Solved on CPU by the direct
   solver, 3600 unknowns") and the report's mesh paragraph ("…; the
-  solver's unknowns: 3600, solved on CPU.").
+  solver's unknowns: 3600, solved on CPU."). With `fallback` both, the
+  message after a solve and Results' note add "The study did not fit in the
+  memory of …, so the CPU solved it."
 - **The GPU check:** the ctest `core.fea_gpu`
   (`core/fea/gpu-check.cmake`) runs core.fea's `gpu_backend` tests and
   core.tetmesh's `gpu_backend_matches_the_cpu_on_the_phase_1_cases` with
@@ -102,7 +108,8 @@ Tests: `core.fea` (`solver::gpu_backend`: each solution names its device;
 `thermal::conduction`: the direct solver's `CPU`; the results file round
 trip with a device), `core.model_api` (the report's mesh paragraph),
 `cli.simulation_glyphs_sections` (the bracket's `solver.device` in
-`simulation_results` and `simulation_mesh`).
+`simulation_results` and `simulation_mesh`), `cli.simulation_gpu_full`
+(`fallback`, and the refusals).
 
 ## Simulation studies: copies, contours, iso-surfaces, views side by side and coordinate systems
 
@@ -112,8 +119,8 @@ More of the views of a solved study and of its conditions.
   with the same type, bodies, settings, materials, supports, loads,
   contacts and probes, named `new_name` or `<name> Copy` (`<name> Copy 2`
   and on when taken); its mesh and results are not copied (the session's
-  results are kept by study name; a results folder may still serve the
-  same inputs to its solve). Answers `name`; one undo step (`Add Bracket
+  results are [the study's own](#simulation-studies-whose-results-they-are);
+  a results folder may still serve the same inputs to its solve). Answers `name`; one undo step (`Add Bracket
   Copy`); a name in use is refused (`a simulation study Stiffer exists`).
 - **More contours:** `simulation_field`'s `quantity` also takes
   `stress_xx`, `stress_yy`, `stress_zz`, `stress_xy`, `stress_yz`,
@@ -121,7 +128,9 @@ More of the views of a solved study and of its conditions.
   (no unit; the shear ones engineering shear strains γ, twice the
   tensor's), `equivalent_strain` (√(⅔ e′ᵢⱼ e′ᵢⱼ), no unit) and
   `safety_factor` (each node's body's yield strength over its averaged
-  von Mises stress, at most 100, no unit; `null` in `values` and at a probe
+  von Mises stress, at most 100, no unit, and `or_more` says so: that value
+  stands for itself and everything over it, as 10 does in a print's
+  `print_safety`, `material_safety` and `layer_safety`; `null` in `values` and at a probe
   on a body whose material gives no yield strength, which `min` and `max`
   leave out; refused for mode shapes and when
   no body's material gives a yield strength). Strains and the safety
@@ -139,7 +148,8 @@ More of the views of a solved study and of its conditions.
   shows the other load case or study beside: its points moved along X past
   the first's with a gap of a fifth of its width, the same deformation
   scale, one `min` and `max` over both, iso-surfaces and outlines of both;
-  `beside` in the answer (`study`, `load_case`, `offset`,
+  `beside` in the answer (`study`, `load_case`, `current`: whether the
+  other's results are of the design as it is now, `offset`,
   `from_triangle`). Refused with a section, and when the other has no
   results.
 - **Legend range and bands:** the view's own (the app's Results panel:
@@ -221,7 +231,8 @@ The tools of the solver's and the mesher's checks (`core/model/src/simulation/re
   reference mesh, `<name>.mesh.json`: `nodes` in mm and `tets`, each four
   corners and optionally six mid-edge nodes, 0-based) and answers
   `reference_results`: the agreed study solved on that mesh with MitCad's
-  solver (`study`: the held side's `axis`, `side`, `at` and the `gravity`;
+  solver, beside `body` alone, as the body itself is not meshed then
+  (`study`: the held side's `axis`, `side`, `at` and the `gravity`;
   `max_size`, `bounds`, `nodes`, `elements`, `max_displacement` in mm and
   `points`, each `at`, `displacement` in mm and `von_mises` in MPa), for
   the tool to store as `<name>.results.json`. Given `reference_results`
@@ -255,7 +266,9 @@ Tests: `core.model` (`simulation::reference_results`: a stored mesh read as
 oriented quadratic tetrahedra with shared mid-edge nodes and its boundary,
 the agreed study's held side and gravity, the agreed points inside a bar,
 the same mesh within the tolerances, results made a tenth larger named, a
-body of another box refused), `cli.mesher_reference` (with
+body of another box refused), `core.model.analysis`
+(`simulation_reference_mesh_7318_tests`: the study on a stored mesh answered
+without meshing the body, and a round one's refusal), `cli.mesher_reference` (with
 `MITCAD_MESHER_REFERENCE`: each body's stored results compared when its
 index entry names them; the bodies without results named in a line of
 their own).
@@ -297,9 +310,13 @@ they are the defaults) say what it computes:
 mass matrix, solved by shift-invert block Lanczos with the Sturm sequence
 check (no mode below the last one found is missed). A modal study needs no
 supports and no loads: a free body's rigid motions come out as modes of
-about 0 Hz, marked `rigid`. Every body's material needs a density. A
+about 0 Hz, marked `rigid` (only as many as the supports leave free: a
+part that bounces on an elastic support without bending is not). Every body's material needs a density. A
 prestressed study needs supports and loads; a prestress at or past the
-model's buckling load is refused in words. **Buckling:** `(K + λ K_G) φ =
+model's buckling load, or a rotation at or past its critical speed, is
+refused in words. A `rotation` in the prestress stiffens the model by its
+stress and softens it across the axis (`− ω² M`); the frequencies are those
+in the turning part's own frame, without the Coriolis force. **Buckling:** `(K + λ K_G) φ =
 0` with the geometric stiffness of the load case's static state, in which
 its pressures (a liquid's too) stay square to the walls as these move, so
 do a prestress' pressures; a pressed area that ends at a free edge leaves
@@ -308,13 +325,17 @@ multipliers smallest in size and their shapes; a negative multiplier means
 the model buckles under the load reversed (`reversed`). When all the ones
 asked for are reversed, the lowest one in the direction of the loads up to
 100 is added as one more mode; when there is none either, the answer has
-`"no_multiplier_up_to": 100`. It needs supports
+`"no_multiplier_up_to": 100`. A body that yields before the lowest
+multiplier in the direction of the loads is named in `yields_first`
+(`{"body", "multiplier"}`, its yield strength over its largest von Mises
+stress under the load case). It needs supports
 and loads like a static study. In both, bonded contacts tie their bodies as
 in a static study (the bodies bonded together have six rigid motions as
 one, and one held only by its contact is held); contacts that open and
 slide are refused. Both use the direct solver (a study forced
-onto the iterative one is refused) and refuse a model whose factor does
-not fit in memory.
+onto the iterative one is refused) and refuse a model whose factor, or
+whose modes' strains and stresses, do not fit in memory (a frequency
+range's once its modes are counted).
 
 `simulation_check` of a modal study does not ask for supports or loads
 unless it is prestressed (`a prestressed study needs supports`); a buckling
@@ -357,8 +378,7 @@ frequencies against Euler–Bernoulli, a simply supported thick plate's modes
 against the exact 3D solution, Euler's column, each within 1 % with a
 convergence test; the rigid modes, the effective masses, a frequency range,
 the prestress, the refusals), `core.model`
-(`core/model/src/simulation/eigen.rs`), `cli.simulation_modal_study`
-(`tools/cli/tests/simulation_modal_study.json`).
+(`core/model/src/simulation/eigen.rs`).
 
 ## Simulation studies: contacts between bodies
 
@@ -487,7 +507,7 @@ Mesh convergence and the mortar tie
   place against theirs in the solve before; null for the first, a
   displacement and `local`) and `error` (the estimated relative error in
   the energy norm: of the energy of the whole mesh, not of a stress, and
-  often about a third too low). The mesh's checks in `mesh` are the last mesh's. A study of
+  often a third to two thirds too low). The mesh's checks in `mesh` are the last mesh's. A study of
   bodies given already meshed cannot converge (`Bracket: mesh convergence
   needs the geometry of body Bracket to mesh it again`).
 - **The mortar tie** of bonded contacts: the slave side equals the master
@@ -520,10 +540,10 @@ finer side covered in part growing without stress and keeping the moment;
 (`simulation/convergence_tests.rs`: the setting's file form and refusals,
 a box meshed and refined everywhere and where the error is large until its
 tip deflection settles, the history; `simulation/speed_tests.rs` on
-request), `core.tetmesh` (`tests/mesher/verification.rs`: NAFEMS LE10 and
-the MacNeal–Harder straight and curved cantilevers refined as
-`status.json`'s `converged.refine` lists, within 1 % (displacements) and
-3 % (stresses) on the finest mesh, the error falling; the curved
+request), `core.tetmesh` (`tests/mesher/verification.rs`: the
+MacNeal–Harder straight and curved cantilevers refined as
+`status.json`'s `converged.refine` lists, within 1 % on the finest mesh,
+the error falling; the curved
 cantilever, whose reference is a thin beam's theory, against the solid's
 own converged value extrapolated from its meshes).
 
@@ -573,10 +593,8 @@ two materials in series, a contact conductance's series resistance and
 jump, a body determined through its contact, the refusals), `core.model`
 (`core/model/src/simulation/thermal_tests.rs`: a thermal study of two
 bonded bodies in W with and without a conductance, the conductance's
-checks, the key), `core.tetmesh` (`tests/mesher/heat_bodies.rs`: a solid
-cylinder generating heat on the mesher's meshes within 1 % of
-`Ts + q (R² − r²) / 4k`, the error falling with the mesh;
-`tests/mesher/verification.rs`: FieldCraft's modal, buckling and heat
+checks, the key), `core.tetmesh`
+(`tests/mesher/verification.rs`: FieldCraft's modal, buckling and heat
 cases, `tests/fieldcraft-cases/README.md`), `app.unit`
 (`app/tests/simulation_units.cpp`: the thermal units and the results in
 °F and BTU/(h·ft²)).
@@ -635,8 +653,9 @@ solver as a static study's, and its `nonlinear` part:
   iteration's step when it goes too far; a step that does not converge
   (its out-of-balance forces do not fall below the tolerance, an element
   turns inside out, the stiffness turns singular) is halved and tried
-  again, and once two steps converge easily the step grows back. A step
-  still not solved after `max_bisections` halvings stops the study: the
+  again, and once two steps converge easily the step grows back (with
+  plastic bodies, after more of them when the larger one has just failed).
+  A step still not solved after `max_bisections` halvings stops the study: the
   steps solved so far are kept and `stopped` says in words how far the
   load was carried (`the load was carried only to 80 % of its full value:
   the step from 80 % to 82.5 % did not converge, even halved 3 times (the
@@ -659,7 +678,9 @@ solver as a static study's, and its `nonlinear` part:
   with the displacements, the total strain (Green–Lagrange with large
   displacements), the Cauchy stress and the reactions (their moments about
   the origin from the deformed places with large displacements), and the
-  equivalent plastic strain of each step. `simulation_results` answers
+  equivalent plastic strain of each step. On the surface of a body that has
+  yielded the stresses, carried there from inside the elements, can read up to
+  18 % over what its law allows. `simulation_results` answers
   `"analysis": "nonlinear"` and `nonlinear`: `large_displacements`,
   `load_case`, `plastic` (whether a body yields), `completed`, `stopped`
   (null or the text above), `steps` (`name`, `factor` 0 to 1, `iterations`,
@@ -688,7 +709,7 @@ solver as a static study's, and its `nonlinear` part:
   and `edit_simulation_study` refuse the settings out of range, a load
   case the study does not have, a plastic body that is not one of the
   study's or is listed twice, one with both a tangent modulus and a curve
-  (`Bar: plastic body F1.b0 takes a tangent modulus or a stress–strain
+  (`Bar: plastic body Body1 takes a tangent modulus or a stress–strain
   curve, not both`), a curve with a yield strength, and a yield strength
   without a tangent modulus.
 
@@ -710,8 +731,7 @@ the return mapping's consistent tangent against differences in
 the file form, the checks in words, a bar solved past yield, the key), the
 CLI test `cli.simulation_nonlinear_study` (a bar meshed and solved past
 yield on the real kernel, its last step on the bilinear law, out of date
-after an edit; a curve in percent noted), `cli.simulation_nonlinear_reported`
-(the first load steps of a reported lattice, none halved), the UI tests
+after an edit; a curve in percent noted), the UI tests
 `ui-simulate-nonlinear` and
 `app.ui-windows-simulate-nonlinear`.
 
@@ -769,8 +789,14 @@ bolt, is solved by the contact analysis.
   the ring of the part's flat face around the hole's outer end that a head
   1.5 diameters across covers, and the bolt reaches from the one ring to
   the other; one hole cut through every part has one name and is given at
-  both ends. A hole that does not come out on a flat face (a blind one)
-  takes the force on its wall. Other faces are pressed evenly all over, the
+  both ends. In a countersink the head presses on the countersink, two
+  diameters across at most, and where a hole comes out on a round or
+  slanted face on that face under the head; where those are too steep, the
+  bolt is refused (`…; pick the face under the head or the nut instead of
+  the hole's wall`). A blind hole takes the force on its wall. The
+  mesh is finer round the hole's open ends (two elements across the ring), and on
+  picked faces no larger than a washer, unless the study gives those faces a
+  local size. Other faces are pressed evenly all over, the
   bolt reaching from their middle: `simulation_check` notes flat faces of a
   larger area than a washer three diameters across (`bolt Bolt1 presses
   evenly on a whole face much larger than its head, …; pick its hole's wall
@@ -812,8 +838,9 @@ bolt, is solved by the contact analysis.
   of a study with contacts that open and slide or bolts adds `contacts`
   (per contact that is not bonded: `normal_force` and `friction_force` in
   N, `max_pressure` in MPa, `max_penetration` in mm, `touching_area` and
-  `sliding_area` in mm²), `bolts` (per bolt: `force`, its tension in N, and
-  `shortening` in mm), `load_steps` and `contact_iterations`.
+  `sliding_area` in mm²), `bolts` (per bolt: `force`, its tension in N,
+  `shortening` in mm, and of a connector `length`, the free length in mm its
+  stiffness `E A / L` was calculated with, and `material` by name), `load_steps` and `contact_iterations`.
   `simulation_field` takes `contact_pressure` (MPa), `contact_gap` (mm,
   negative: overlap), `contact_sliding` (mm, how far the sides moved along
   each other) and `contact_status` (0 open, 1 sticking, 2 sliding) at the
@@ -869,8 +896,18 @@ as a contact found by `find_simulation_contacts`.
     never bolts; or
   - a body with a modelled external thread (a `thread` feature with
     `modeled`, at the marker, that worked): its size the thread's (a
-    custom thread's of its values), its shank the threaded face as it was
-    before the thread. A cosmetic thread alone makes no bolt.
+    custom thread's of its values), in a body scaled after it [the one it has
+    there](core.md#the-thread-of-a-body-scaled-after-it), its shank the
+    threaded face as it was before the thread, moved and scaled with the body
+    since. The thread may have been cut on another body that a `combine` or
+    another feature joined to this one since (a threaded shank joined to its
+    head), a tool of another component then where the join read it, or the
+    body or the shank may be a copy (a pattern's, a mirror's, a copying
+    `move`'s, a `derive`'s): the shank has the moves and scales of each body
+    while it was on it. Of a body with several threads, the first whose
+    shank passes through two bodies makes the bolt. A body that a threaded
+    shank was cut out of is none. A cosmetic
+    thread alone makes no bolt.
   A library fastener is taken before a thread on the same body.
 - **Through two bodies.** The shank must pass through holes of at least
   two other study bodies: the parts it clamps, a nut or a tapped body
@@ -928,11 +965,15 @@ a found bolt's edits, the rows' file form and check),
 a bolt body with a modelled M8 thread through two plates with a clearance
 hole and a third plate beside them, one bolt found with its section in the
 upper plate's middle and its preload 16401 N; its name and preload kept
-when found again; none through one plate), `cli.simulation_bolts_library`
-(`tools/cli/simulation-bolts-library-test.cmake`: an ISO 4762 M5x20 of a
-fastener library made by the generator, inserted through two plates, one
-bolt `M5x20` found with its section at z = −4 and its preload 6354 N), and
-the UI test `tools/ui-simulate-bolts-test.sh` (the same screw: New Study,
+when found again; none through one plate; found again where the bolt and
+the plates were moved to and scaled after the thread, there as an M16; a
+shank threaded as a body of its own, moved under its head, joined to it and
+scaled, found as an M12 on the head's body), `core.model.joints`
+(`core/model-tests/joints/src/joined_bolts_7252_tests.rs`: that shank and
+its copy, either body scaled before the join, a shank of another component,
+a leg that a pattern built again, and a pin that a shank was cut out of), and
+the UI test `tools/ui-simulate-bolts-test.sh` (an ISO 4762 M5x20 of a
+fastener library made by the generator, through two plates: New Study,
 Find Bolts, the bolt kept by its panel, suppressed and back on Undo).
 
 ## Simulation studies: plasticity from the material, tensile strength, plastic bodies
@@ -952,7 +993,7 @@ materials' `tensile_strength` and `stress_strain_curve` are those of
   study's replaces the material's, and a `tangent_modulus` makes the
   hardening bilinear from the study's `yield_strength`, else the
   material's. A `yield_strength` without a `tangent_modulus` is refused
-  (`Bar: plastic body F1.b0: a yield strength of its own goes with a
+  (`Bar: plastic body Body1: a yield strength of its own goes with a
   tangent modulus; without one it takes its material's stress–strain
   curve`): a curve starts at its own yield point.
 
@@ -1035,8 +1076,13 @@ The views and the report of a solved study
   for a value the material lacks; the supports, loads and thermal
   conditions with their type, what they are applied to as counts — `2
   faces`, `every body` for gravity, never the entities' names — and their
-  values with units; the load cases with their factors; the contacts and
-  the contact tolerance; the mesh and solver settings with the local sizes
+  values with units; a thermal stress study's temperatures and strain-free
+  temperature; the bodies counted as beams and shells, with the thickness;
+  the bolts with their preload; a nonlinear study's displacements (large or
+  small) and plastic bodies with their law; a print strength study's print
+  settings with where each comes from; the load cases with their factors and
+  the one a modal, buckling or nonlinear study is of; the contacts with their
+  friction or conductance and the contact tolerance; the mesh and solver settings with the local sizes
   and the mesh convergence); with results the mesh (nodes, elements, the
   solver's unknowns, per body its element size, volume against the body's,
   node distance, dihedral angles, radius ratios, slivers and faces left
@@ -1051,7 +1097,9 @@ The views and the report of a solved study
   caller gives: a data URL, or a name its viewer resolves) at the end.
   `units`: `metric` (mm, N, MPa, N·mm, mm/s², g/cm³; the default) or
   `inch` (in, lbf, psi, lbf·in, in/s², lb/in³); temperatures in °C and the
-  heat's values in the model's units in both. A study without results in
+  heat results in the model's units in both; a thermal condition's flux,
+  heat generation and coefficient in BTU, h, ft and °F in an inch report, as
+  its panel takes them. A study without results in
   the session gets its set-up alone and says it has not been solved; one
   whose results are of another design says they are out of date.
 - **`solve_simulation_study` with `report`** writes the report of the
@@ -1085,10 +1133,11 @@ Mesh and the report on a solved cantilever, out of date after an edit),
 cantilever of `cli.simulation_study` solved by `mitcad-cli simulate
 --report`, its page read), `cli.simulate_owner_design`
 (`tools/cli/simulate-owner-design-test.cmake` with
-`tools/cli/tests/simulation_owner_design.json`: one of the owner's designs
-of `MITCAD_DESIGN_CORPUS`, found by its content id and copied, a static
-study of one of its bodies set up, meshed, solved, its results, mesh and
-report read; then the saved study given to `mitcad-cli simulate --report`
+`tools/cli/tests/opened-design/simulation_owner_design.json`: one of the
+owner's designs of `MITCAD_DESIGN_CORPUS`, found by its content id and
+copied, a static study of one of its bodies set up, meshed, solved, its
+results, mesh and report read; then the saved study given to
+`mitcad-cli simulate --report`
 with the same results folder, which takes the kept results as current
 without solving again: every face meshed, the volume within 1 %, the
 support carrying the load within 1 %, the report's sections; skipped
@@ -1100,7 +1149,8 @@ Topology optimisation (the study's
 part in `core/model/src/simulation/topology.rs`, Make Body in
 `core/model/src/document/simulation_topology.rs`, the optimiser in
 `mitcad-fea`'s `topology/`). One more `kind` of the studies above,
-`topology`, with the same commands, queries, results folder and undo: the
+`topology`, called **Topology Optimization** in the app (its tab is
+**Topology**), with the same commands, queries, results folder and undo: the
 study's bodies are the design space; its supports, loads, load cases,
 materials and mesh are a static study's; its `topology` part says how
 much material the result keeps and how it may be made. The result is the
@@ -1123,14 +1173,20 @@ design space's volume.
 - **`topology`** (left out when every value is its default):
   `volume_fraction` (above 0 and below 1, default 0.3: the share of the
   design space's volume the result keeps, the kept regions included) or
+  `target` `lightest` ("Simulation studies: the lightest shape and the
+  lightest print" below), or
   `mass` (kg: the share from the first body's material's density and the
   volume of the design space's voxels, obstacles taken out; refused when it
   is not less than the design space weighs); `voxel_size` (mm; left out: the
   design space's box in about 60 000 voxels, a whole number of them across
   its thinnest side, or across the longer part of it beside a symmetry
   plane; a given size is kept, and a side that is not a whole number of
-  voxels is then thicker or thinner on them, see `design_space`); `filter_radius` (mm; left out: 1.5 voxels: the
-  smallest member is about twice it); `keep_offset` (mm, 0 or more; left
+  voxels is then thicker or thinner on them, see `design_space`; bodies the
+  voxels would join though no bonded contact does are refused: `Lower and
+  Upper have no bonded contact, but voxels of 1.5 mm would join them into
+  one piece: …`); `filter_radius` (mm; left out: 1.5 voxels: the
+  thinnest members come out about as thick, some down to half of it: no
+  limit on the member size is held); `keep_offset` (mm, 0 or more; left
   out: 0: the voxels the faces of the supports and loads pass through are
   kept, and those within this offset beyond them; a frictionless support's faces, most often a symmetry
   plane's, are not kept), `keep_faces` (more faces kept, by their
@@ -1149,9 +1205,14 @@ design space's volume.
   `overhang` (3D printing: `build`, the build direction by name or as a
   vector, and `angle`, 0° to 90° exclusive, default 45°: the smallest
   angle from the build plate an overhang may have; every voxel rests on
-  the voxels below it within that cone, as the print analysis
-  judges overhangs); `max_iterations` (1 to 2000, default 200),
-  `tolerance` (default 0.01: the largest change of a density at which the
+  the voxels of the layer below it within that cone, so built along an axis
+  36° to 45° holds 45° and over 45° only vertical walls are made, see
+  `overhang` in the results; kept voxels may overhang). Constraints that
+  undo each other are problems in `simulation_check` and when solving:
+  `symmetry` across an axis the `milling` has a part along (but along the
+  axis itself with `two_sided_milling`) or the `build` direction has a part
+  along, and `milling` not along the `build` direction;
+  `max_iterations` (1 to 2000, default 200), `tolerance` (default 0.01: the largest change of a density at which the
   design is done); `threshold` (above 0 and below 1, default 0.5: the
   density at which the shape's surface lies), `smoothing` (0 to 200,
   default 10 steps), `verify` (default true: the shape checked by a static
@@ -1184,8 +1245,10 @@ design space's volume.
   belongs to the bodies' face nearest to it (within one and a half voxels,
   facing the same way) and takes that face's supports and loads (a frictionless
   support holds along the original face's normal, not along the rounded
-  rim's own; a pressure keeps the force it has on the original faces), and it is solved as
-  a linear static study; its compliance is compared with the voxels' of
+  rim's own; a force on faces, and a pressure that pushes one way, keep their
+  force and act through the original faces' centre, whichever facets carry
+  them; a pressure that pushes several ways, as in a hole, keeps the force it
+  has on the original faces), and it is solved as a linear static study; its compliance is compared with the voxels' of
   the same design cut at `threshold` (`check.voxel_compliance`; the grey
   design the optimisation ended on is `topology.compliance`). A
   support or load on edges or vertices does not carry onto the shape: the
@@ -1205,9 +1268,17 @@ design space's volume.
   `penalty`, `iterations`, `compliance` (N·mm), `volume_fraction`,
   `target`, `design_volume` (mm³, of the voxels, obstacles taken out),
   `design_space` (`volume`: the bodies' mm³, `voxel_volume`: their voxels';
-  the app warns when they are more than 2 % apart, since the shape is then
-  thicker or thinner than the bodies; null in results of an earlier
-  version), `grid` (`origin`, `size`, `cells`),
+  the app warns, as of the rest here and with every target, `lightest` too,
+  when they are more than 2 % apart, since the shape is then thicker or
+  thinner than the bodies; `filled_faces`: how many of the bodies'
+  faces are walls of holes or gaps thinner than a voxel, which the shape
+  fills, and the app says so; `wall`: the flat wall across an axis whose
+  thickness the voxels round the most, `thickness` and `on_voxels` (mm; 0: no
+  voxel is in it), when that is more than 5 % off, else null; the app names
+  it; null in results of an earlier
+  version), `overhang` (`asked` and `held`, degrees: the flattest overhang
+  the voxels allow for the angle asked; the app warns when they differ;
+  null without the constraint), `grid` (`origin`, `size`, `cells`),
   `voxels` (`design`, `kept`, `empty`), `history` (per iteration
   `compliance`, `volume_fraction`, `change`, `beta`, `solver_iterations`,
   `stress`: the design voxels' largest von Mises stress, MPa),
@@ -1223,7 +1294,7 @@ design space's volume.
   The results key also follows the obstacles' shapes.
 - **Check** (`simulation_check`), besides a static study's entities and
   the kept faces: no supports, no loads, gravity (`load Weight: a topology
-  study takes no gravity, as its weight changes with its shape`), a
+  optimization takes no gravity, as its weight changes with its shape`), a
   displacement other than 0, mesh convergence, bodies of different
   materials, an obstacle that is gone. `add_simulation_study` and
   `edit_simulation_study` refuse values out of range (`Arm: the volume
@@ -1264,11 +1335,9 @@ voxels shrink, the
 manufacturing constraints, an obstacle and a kept face, the refusals, the
 results file), `core.model` (`core/model/src/simulation/topology_tests.rs`:
 the file form, the checks in words, a cantilever optimised and its shape
-checked, a stop keeping its design, the job's live design, the key), the
-CLI test `cli.simulation_topology_study` (a block optimised on the real
-kernel, its shape checked and made a body in one undo step, out of date
-after an edit), the UI tests `ui-simulate-topology` and
-`app.ui-windows-simulate-topology`.
+checked, a stop keeping its design, the job's live design, the key), the UI
+tests `ui-simulate-topology` (a block optimised on the real kernel, its shape
+checked and made a body) and `app.ui-windows-simulate-topology`.
 
 ## Simulation studies: beams, shells and mixed models
 
@@ -1405,16 +1474,17 @@ inside the CPU's double-precision outer iterations, to the same tolerance
 the iterative solver solves with at least 200 000 unknowns when the
 computer has a GPU that computes and the solve allows it; smaller models,
 the direct solver, meshing and assembly stay on the CPU, and so does a
-model larger than the GPU's buffers or memory. The results and their key
-do not depend on where they were computed.
+model larger than the GPU's buffers or free memory, which the answer's
+`solver.fallback` says ("Simulation studies: the solving device"). The
+results and their key do not depend on where they were computed.
 
 | Extends | Fields | Result |
 |---|---|---|
-| `solve_simulation_study` | also `gpu` (default true; false: the iterative solver stays on the CPU; the app passes Preferences' *Use the GPU for large simulations*) | as before; a GPU that stops while solving refuses the solve in words (`the GPU stopped while solving: turn off the GPU for simulation in Preferences to solve on the CPU`) |
+| `solve_simulation_study` | also `gpu` (default true; false: the iterative solver stays on the CPU; the app passes Preferences' *Use the GPU for large simulations*) | as before; a GPU that stops while solving refuses the solve in words (`the GPU stopped while solving: turn off the GPU for simulation in Preferences to solve on the CPU`); a model that fits neither in the GPU's memory nor, solved on the CPU in its place, in the computer's is refused too (`the model fits neither in the GPU's memory nor in the computer's free memory; a larger Element Size in Mesh Settings needs less`) |
 
-`mitcad-cli simulate … --cpu` sends `"gpu": false`. Why the GPU stopped,
-in the device's own words, is written on standard error (`GPU stopped: …`)
-and in the app's log.
+`mitcad-cli simulate … --cpu` sends `"gpu": false`. Why the GPU stopped, or
+that its memory was full, in the device's own words, is written on standard
+error (`GPU stopped: …`, `GPU memory full: …`) and in the app's log.
 
 Tests: `core.fea` (`core/fea/tests/solver/gpu_backend.rs`),
 `core.tetmesh` (`gpu_backend_matches_the_cpu_on_the_phase_1_cases`: the
@@ -1464,9 +1534,7 @@ a bolt body with a modelled M8 thread in an occurrence moved to
 section at (100, 0, 16); a cantilever in an occurrence moved to
 (0, 100, 50) solved, a probe in its placed middle inside the mesh and the
 same point in its component's coordinates outside; the occurrence moved
-again, the results out of date), and `cli.simulation_bolts_library` (also
-the ISO 4762 M5x20 inserted at (40, 0, 10) through two plates there, its
-section found at (40, 0, 6)).
+again, the results out of date).
 
 ## Simulation studies: a component placed more than once
 
@@ -1529,7 +1597,11 @@ puts it.
   keep the study from being solved: `support Head names faces of body
   Body1, which the study has in 2 placements: it applies in each of
   them` (a load other than a pressure adds `, its total shared among
-  them`). Contacts need no note: a contact ties only the faces that come
+  them`). It says the same of a name that two of the study's bodies have, as
+  the two pieces of a split body both have the cut face's: `load Force1
+  names faces that the bodies Body1 and Body2 both have, as pieces of one
+  body do: it applies on both of them, its total shared among them`.
+  Contacts need no note: a contact ties only the faces that come
   within its tolerance of each other, so each placement's faces are tied
   where they touch (`find_simulation_contacts` finds a row per pair of
   study bodies, each placement on its own). A local mesh size applies in
@@ -1595,7 +1667,8 @@ More of [Simulation studies: Show Mesh, markers and the report](#simulation-stud
   left out) and answers `probes`: each one's `name`, `at`, the `body` it
   lies in (null outside the bodies), its `value` of the shown quantity
   there (interpolated in its element: a displacement's size or component,
-  a stress from the element's own field, a plastic strain, a temperature
+  a stress or a strain between the averages at the element's nodes, which
+  the colors show too, a plastic strain, a temperature
   or heat flux in W/m²; null outside the bodies and for contact results)
   and `drawn`, where the view shows it (moved by its displacement times
   the field's scale).
@@ -1778,11 +1851,9 @@ moment diagram), `core.model`
 pinning or holding a member's end, a sliding joint refused, moments,
 remote loads and a frictionless end on a beam, a moment on a shell,
 bonded solids beside a beam, a shell from the sheet metal model),
-`cli.simulation_build_frame` (a verification case:
-two synthetic BUILD tubes in line as a cantilever, the beams
-listed with their rigid joint and against Timoshenko's beam, the same
-frame as bonded solids refined until its largest displacement settles,
-within 1 % of the beams' deflection and 3 % of their stress), and the UI
+`cli.simulation_build_frame` (two synthetic BUILD tubes in line as a
+cantilever, the beams listed with their rigid joint and against
+Timoshenko's beam), and the UI
 tests `ui-simulate-beam-test.sh` and `app.ui-windows-simulate-beam` (the
 beam's Browser row, its glyph, its axial force diagram).
 
@@ -1804,9 +1875,18 @@ fingerprint of the study, the bodies' shape versions, the materials'
 values and the sources of the analysis mesher and the solver the build was
 made of): a changed input or a changed mesher or solver gives another key,
 so results of other inputs are
-out of date (`current: false`) and never shown as current. Tests:
+out of date (`current: false`) and never shown as current. What is not solved
+is not in the key: the study's name, its probes, contacts and bolts that are
+`suppressed`, whether the others are `automatic`, and the name of a thermal or
+propeller study that it takes temperatures or loads from (that study's own key
+counts). So a renamed study finds its results in the folder, and
+`solve_simulation_study` of a copy takes them (`from_cache: true`). Results
+that an earlier version of MitCad kept with another mesher, solver or form of
+the key are not looked for: such a study is out of date once and is solved
+again. Tests:
 `core.model` (`core/model/src/simulation/tests.rs`), `core.fea`,
-`tools/cli/tests/simulation_study.json`, `simulation_study_reopened.json`,
+`tools/cli/tests/simulation_study.json`,
+`tools/cli/tests/opened-design/simulation_study_reopened.json`,
 `cli.simulate_refuses_without_mesher`.
 
 ```json
@@ -1833,7 +1913,7 @@ out of date (`current: false`) and never shown as current. Tests:
   the body's own, through its occurrence path), `supports`, `loads`,
   `load_cases` (none: one case of every load with factor 1), `mesh`,
   `solver`, `contact_tolerance` (mm, default 0.1: faces of different bodies
-  this close are bonded).
+  this close count as touching).
 - **Supports** (`name`, `faces`/`edges`/`vertices`, `type`): `fixed`;
   `displacement` with `x`, `y`, `z` (any of them, mm) along `axes` (three
   orthonormal right-handed directions; the global ones when left out);
@@ -1893,18 +1973,18 @@ out of date (`current: false`) and never shown as current. Tests:
 
 | Command | Fields | Result |
 |---|---|---|
-| `add_simulation_study` | `name` (when left out, the next free name of its `kind`: `Static1`, `Modal1`, `Buckling1`, `Thermal1`, `ThermalStress1`, `Nonlinear1`, `Topology1`; `Thermal2` when `Thermal1` exists), `kind`, `bodies` (uids or names, or `{body, occurrence}`: the body in a placement, [a component placed more than once](#simulation-studies-a-component-placed-more-than-once)), `materials` (`{body, material}`, the body by uid or name), `supports`, `loads`, `load_cases`, `mesh`, `solver`, `contact_tolerance` (each in the file form above) | `name`; undo step `Add Bracket` |
-| `edit_simulation_study` | `name`, `new_name`, and any of the parts of `add_simulation_study`: each one given replaces the study's | `name`; undo step `Edit Bracket` (none when nothing changes) |
+| `add_simulation_study` | `name` (when left out, the next free name of its `kind`: `Static1`, `Modal1`, `Buckling1`, `Thermal1`, `ThermalStress1`, `Nonlinear1`, `Topology1`, `Aircraft1` for `aerodynamics`, `DropTest1` for `drop`; `Thermal2` when `Thermal1` exists), `kind`, `bodies` (uids or names, or `{body, occurrence}`: the body in a placement, [a component placed more than once](#simulation-studies-a-component-placed-more-than-once)), `materials` (`{body, material}`, the body by uid or name), `supports`, `loads`, `load_cases`, `mesh`, `solver`, `contact_tolerance` (each in the file form above) | `name`; undo step `Add Bracket` |
+| `edit_simulation_study` | `name`, `new_name`, and any of the parts of `add_simulation_study`: each one given replaces the study's | `name`, and `settings_off` when [bodies taken off](#simulation-studies-bodies-taken-off-a-study) had settings; undo step `Edit Bracket` (none when nothing changes) |
 | `delete_simulation_study` | `name` | undo step `Delete Bracket` |
 | `copy_simulation_study` | `name`, `new_name` (`<name> Copy`, numbered when taken, when left out) | `name`; the study's type, bodies, settings, materials, supports, loads, contacts and probes, without its mesh and results; undo step `Add Bracket Copy` |
-| `solve_simulation_study` | `name`, `cache` (a results folder: current results are taken from it, new ones written to it), `vtk` (a `.vtu` file of one load case: the mesh with the displacement, von Mises, stress and strain averaged at the nodes, the body per cell), `load_case` (the VTK file's; the first when left out) | `study`, `from_cache`, `file` (the results file written), `vtk`, and the results in brief as `simulation_results` gives them; refused in words while the check finds problems |
+| `solve_simulation_study` | `name`, `cache` (a results folder: current results are taken from it, new ones written to it), `vtk` (a `.vtu` file of one load case: the mesh with the displacement, von Mises, stress and strain averaged at the nodes, the shear strains the tensor's components, half of the engineering ones, the body per cell), `load_case` (the VTK file's; the first when left out) | `study`, `from_cache`, `file` (the results file written), `vtk`, and the results in brief as `simulation_results` gives them; refused in words while the check finds problems |
 | `clear_simulation_cache` | `cache` (the folder) | `removed`: the results files removed |
 
 | Query | Fields | Result |
 |---|---|---|
 | `simulation_studies` | | each study in its file form, with `body_names` |
 | `simulation_check` | `study` | `study`, `ready`, `problems` (in words), `notes` (in words, not problems) |
-| `simulation_results` | `study`, `load_case` (one; all when left out), `at` (a point to probe, mm) | `solved` (false when the session has no results of the study), `current` (whether they are of the design as it is now), `key`, `bodies`, `mesh` (`nodes`, `elements`, and `bodies`: per meshed body the checks after meshing: `body`, `nodes`, `elements`, `size` (the largest element, mm), `volume` and `body_volume` (mm³) with `volume_difference` (the mesh's over the body's, minus 1), `node_distance` (the largest distance of a boundary node from its face's surface, mm), `missing_faces` (faces left without a boundary triangle), `straightened` (curved edges kept straight, or curved part of the way, to keep their elements valid and not nearly flat), `unsnapped` (boundary nodes left short of their surface for the same reason), `quality` (`min_dihedral`, `max_dihedral` in degrees, `min_radius_ratio`, `mean_radius_ratio`, `min_scaled_jacobian`, `min_jacobian_ratio` (the curved elements' smallest Jacobian over their straight-sided shape's: 1 when all are straight, near 0 for one folded nearly flat; the mesher keeps at least 0.1), `slivers`, `radius_ratios`: the elements counted by radius ratio in tenths, 0 to 1), `coarse_curves` (rounded faces with fewer elements than the `curvature` asks for, the smallest element being too large for them), `notes` (the mesher's stages that stopped early); and `warnings`: what the mesh makes less sure in the results, in words: elements too large for how a thermal stress study's temperature curves through them, a volume more than 1 % off, faces left out, a mesh that ran out of elements, too few elements on small rounded faces, a nearly flat element at a body's largest stress, which may then read too high; and, only when there is such an element, `flat_at_peak`: per load case and body its most stressed node's place `at` (mm), `body`, `load_case` and its `jacobian_ratio`), `solver` (`method`, `dofs`, `memory` in bytes, `device`: what the solves ran on), `units`, `cases` (each `name`, `max_displacement` and `max_von_mises` with their `value` and the node's place `at`, `min_safety_factor` (yield strength over von Mises, bodies with a yield strength only), `reactions` per support (`force`, `moment` about the origin), `iterations`), `probe` (with `at`: the `body` and per case the `displacement`, `von_mises`, `principal`, `stress` and `strain` of the element's own field there, or `outside`) |
+| `simulation_results` | `study`, `load_case` (one; all when left out), `at` (a point to probe, mm) | `solved` (false when the session has no results of the study), `current` (whether they are of the design as it is now), `key`, `bodies`, `mesh` (`nodes`, `elements`, and `bodies`: per meshed body the checks after meshing: `body`, `nodes`, `elements`, `size` (the largest element, mm), `volume` and `body_volume` (mm³) with `volume_difference` (the mesh's over the body's, minus 1), `node_distance` (the largest distance of a boundary node from its face's surface, mm), `missing_faces` (faces left without a boundary triangle), `straightened` (curved edges kept straight, or curved part of the way, to keep their elements valid and not nearly flat), `unsnapped` (boundary nodes left short of their surface for the same reason), `quality` (`min_dihedral`, `max_dihedral` in degrees, `min_radius_ratio`, `mean_radius_ratio`, `min_scaled_jacobian`, `min_jacobian_ratio` (the curved elements' smallest Jacobian over their straight-sided shape's: 1 when all are straight, near 0 for one folded nearly flat; the mesher keeps at least 0.1), `slivers`, `radius_ratios`: the elements counted by radius ratio in tenths, 0 to 1), `coarse_curves` (rounded faces with fewer elements than the `curvature` asks for, the smallest element being too large for them), `notes` (the mesher's stages that stopped early); and `warnings`: what the mesh makes less sure in the results, in words: elements too large for how a thermal stress study's temperature curves through them, a volume more than 1 % off, faces left out, a mesh that ran out of elements, too few elements on small rounded faces, a nearly flat element at a body's largest stress, which may then read too high, and in a modal or buckling study elements more than 8 times as long as a body's walls are thick, which make its frequencies or multipliers read too high; and, only when there is such an element, `flat_at_peak`: per load case and body its most stressed node's place `at` (mm), `body`, `load_case` and its `jacobian_ratio`), `solver` (`method`, `dofs`, `memory` in bytes, `device`: what the solves ran on), `units`, `cases` (each `name`, `max_displacement` and `max_von_mises` with their `value` and the node's place `at`, `min_safety_factor` (yield strength over von Mises, bodies with a yield strength only), `reactions` per support (`force`, `moment` about the origin), `iterations`), `probe` (with `at`: the `body` and per case the `displacement`, `von_mises`, `principal`, `stress` and `strain` there, as the colors show them, or `outside`; both lists are xx, yy, zz, xy, yz, zx, and a shear strain in it is the tensor's component, half of the engineering shear strain `simulation_field` gives: G is the shear stress over twice it) |
 | `simulation_cache` | `cache` (the folder) | `files`, `bytes` |
 | `simulation_field` | `study`, `load_case` (the first when left out), `quantity` (`displacement` by default, `displacement_x`, `displacement_y`, `displacement_z`, `von_mises`, `max_principal`, `min_principal`, `tresca`), `scale` (the deformed shape's displacement scale; 0: undeformed; left out: the largest displacement a twentieth of the mesh's size) | `solved`, `current`, `load_case`, `quantity`, `unit` (`mm` or `MPa`), `scale`, `min`, `max`, and the outside of the mesh as `points` (x, y, z after each other), `values` (one per point, stresses averaged at the nodes) and `triangles` (three point indices each, counter-clockwise from outside): the results view's colour contours |
 
@@ -2063,7 +2143,9 @@ or takes long (`core/tetmesh/src/diagnosis.rs`,
   index), `name`, `kind`, `radius`, `area`, `samples`, the `smallest` size
   asked and its `source`, and the elements its samples alone `adds`. An
   element count is the volume integral of 6√2 / h³, regular tetrahedra of
-  the field's size h.
+  the field's size h. `expected` is about how many elements the mesh will
+  have: 0.8 of the whole field's, and what walls thinner than their elements
+  have over that.
 - `run` (left out with `"seconds": 0`): the body meshed as a study meshes
   it, stopped after `seconds` of meshing (none: no limit; the Diagnosis
   stage's own time is not counted, so a body stops where a study's mesh
@@ -2126,16 +2208,21 @@ field read (`<body> cannot be diagnosed: …`). Nothing changes.
 | With variants | Fields | Result |
 |---|---|---|
 | `simulation_mesh_body` | also `diagnose` (`seconds`, `surface`) | `body`, `surface_seconds`, `size_field`, `run`, `surface` |
+| `simulation_mesh_body` | also `estimate` (true) | also `estimated_elements` |
+
+`"estimate": true` adds what `simulation_mesh_estimate` would say of the body
+at these sizes before meshing it, beside the finished mesh's `elements`;
+`cli.mesher_reference` lists the two for each body it meshes and holds each
+estimate to how far off it may be (`tools/mesher-reference/estimates.txt`).
 
 Tests: `core.tetmesh` (`tests/mesher/diagnosis.rs`: a box asks for nothing
 below the largest size and its count is its volume over regular
-tetrahedra of that size; a thin plate asks for nothing smaller either; a
+tetrahedra of that size; a
 tube's bore curvature named as the source and face asking for smaller
-elements; a meshing run's
-stages, counts and size ratios; a tube's run naming its Steiner points by
+elements; a tube's run naming its Steiner points by
 face, its worst quality by stage and its worst elements;
 `tests/mesher/surface_sizing.rs`: a thin
-plate's tetrahedralisation needs few points beyond its sized surface).
+cylinder's tetrahedralisation needs few points beyond its sized surface).
 
 Every study mesh now starts from the surface sized to the field
 (`core/tetmesh/README.md`, "The surface sized to the field"): the kernel's
@@ -2160,7 +2247,9 @@ body.
 `solve_simulation_study` takes it): when the session has no current
 results of the study, current ones the folder holds are read and kept in
 the session, as Solve takes them, without solving; with neither the
-answer is `solved: false` as before. A study's eye in the Browser reads
+answer is `solved: false` as before, and so it is for a study added in this
+session [before its first solve](#simulation-studies-whose-results-they-are).
+A study's eye in the Browser reads
 a design's results this way after the design is opened again. With
 `cache` the query reads files (file IO, as
 `simulation_cache`).
@@ -2284,7 +2373,8 @@ study's own `print` part sets any of them instead:
 `top_layers` and `bottom_layers` (whole numbers), `infill_density` (%,
 0 to 100), `infill_pattern` (a print settings name), `build_direction`
 (any length) and `shear_strength_z` (MPa, the shear strength along the
-layers; left out, 0.6 times the tensile strength across them). In
+layers; left out, an uncalibrated estimate of 0.6 times the tensile strength
+across them). In
 `edit_simulation_study` the whole object replaces the study's, and `{}`
 takes every value from the print settings again. Another kind refuses
 it ("only a print strength study takes print values"). The material is
@@ -2335,11 +2425,14 @@ The method follows the filaSim theory manual (CNC Kitchen,
 code), `mitcad_fea::printed` naming each section:
 
 - each element's covered fraction of the shell: the share of its volume
-  within the walls' thickness (`wall_loops × line_width`) of a
-  side face, `f_w`, and within the skins' thickness (`layers ×
-  layer_height`) of a top or bottom face, `f_s`, joined as `1 − (1 −
-  f_w)(1 − f_s)` in each of 64 pieces of it (§4.4); a boundary face within 45° of the build
-  direction is a top or bottom face;
+  within the walls' thickness of the faces they make the shell of, `f_w`,
+  and within the skins' of the others, `f_s`, joined as `1 − (1 −
+  f_w)(1 − f_s)` in each of 64 pieces of it (§4.4). The walls are `line_width +
+  (wall_loops − 1) (line_width − layer_height (1 − π/4))` thick in the
+  layers' plane, their lines overlapped as a slicer spaces them, and the
+  skins `layers × layer_height` along the build direction, so that on a face
+  at the angle `θ` from level the shell is the thicker of `walls · sin θ` and
+  `skins · cos θ`;
 - the shell is the solid material, transversely isotropic about the
   build direction (Young's modulus along and across the layers, the
   shear modulus across them by Saint-Venant's approximation); the infill
@@ -2378,7 +2471,9 @@ pattern has laws of its own (`infill_pattern_calibrated`; else it is
 counted as grid), and `coarse_mesh`, true when less than half of the
 shell's volume is in elements that lie wholly in it: the deflection and the
 stresses beside the shell are then rough. `notes` says in words what the
-numbers assume: a short load at room temperature, and the coarse mesh.
+numbers assume: a short load at room temperature, an infill as stiff and
+strong as the literature's laws say, layers as strong as one maker's good
+prints, and the coarse mesh.
 `simulation_studies` gives a solved study's `printed_results` (the same
 minima, `current`). The results cache keeps the printed part (formats
 11, 12 and 15).
@@ -2406,7 +2501,7 @@ density as printable zones.
 
 | `infill` field | Value | Left out |
 |---|---|---|
-| `target` | the interior's mean density with the study's own wall loops, %; with the shell it is the mass budget | the study's infill density |
+| `target` | the interior's mean density with the study's own wall loops, %; with the shell it is the mass budget; or `lightest` ("Simulation studies: the lightest shape and the lightest print" below) | the study's infill density |
 | `levels` | the densities the zones are printed in, 2 to 5 | 3 |
 | `floor`, `cap` | the lowest and highest density, % | 10 and 70 |
 | `member_size` | the smallest member, mm: the filter's radius and the smallest zone follow it | twice the line width |
@@ -2519,7 +2614,7 @@ its `share` (one of four voxels about half), so the slicer prints less of it.
 Tests: `core/fea/src/topology/infill_tests.rs` and
 `core/fea/tests/topology/infill.rs` (the method),
 `core/model-tests/print/src/infill_zones_6068_tests.rs` (results, use,
-refusals), `cli.simulation_infill_zones` (the real kernel).
+refusals), `ui-simulate-optimize-infill` (the real kernel).
 
 ## Simulation studies: propeller performance
 
@@ -2652,23 +2747,24 @@ descent into the propeller's own wake, noise or water. Blade tips faster than
 
 ## Simulation studies: airflow
 
-The kind `airflow` puts the study's bodies in a steady wind and
-gives the drag, the lift, the side force and the flow around them. It needs no
-material, support, load or mesh; `mitcad-flow` solves the air in cells
-([its README](../../../flow/README.md)). Without a name it is `Airflow1`,
-`Airflow2`, ….
+The kind `airflow` is **External Flow** in the app;
+the kind, its queries and fields say `airflow` and `air` for every fluid. It puts
+the study's bodies in a steady flow of air, water or another fluid and gives the drag, the lift, the side force and the flow around them. It needs no
+material, support, load or mesh; `mitcad-flow` solves the fluid in cells
+([its README](../../../flow/README.md)). Without a name it is `ExternalFlow1`,
+`ExternalFlow2`, …; a design's `Airflow1` keeps its name.
 
-`add_simulation_study` and `edit_simulation_study` take `airflow`, the wind;
-the whole object replaces the study's, and a value left out takes its default:
+`add_simulation_study` and `edit_simulation_study` take `airflow`, the incoming
+flow; the whole object replaces the study's, and a value left out takes its default:
 
 | Field | Meaning | Default |
 |---|---|---|
-| `direction` | where the wind blows to, in the design; any length | `[1, 0, 0]` |
+| `direction` | where the flow goes to, in the design; any length | `[1, 0, 0]` |
 | `speed` | m/s; at most 0.3 times the speed of sound | 10 |
 | `fluid` | `"air"`, `"water"` or `{"density", "viscosity"}` (kg/m³, Pa·s) | `"air"` |
 | `temperature` | °C, at `height`; it does not follow the height (the standard atmosphere has −4.5 °C at 3000 m) | 15 |
 | `height` | above the sea, m; thins the air | 0 |
-| `ground` | the gap from the bodies down to a ground that moves with the wind, mm | none |
+| `ground` | the gap from the bodies down to a ground that moves with the flow, mm | none |
 | `detail` | `quick`, `normal`, `fine`: 40, 64 or 100 cells across the bodies' middle dimension | `normal` |
 | `cell_size` | the cells at the bodies, mm, in place of `detail` | none |
 
@@ -2677,27 +2773,27 @@ the whole object replaces the study's, and a value left out takes its default:
  "airflow": {"direction": [1, 0, 0], "speed": 15, "ground": 40}}
 ```
 
-A wind on another kind of study is refused, and changing the kind drops it. A
+An incoming flow on another kind of study is refused, and changing the kind drops it. A
 fluid given by its numbers takes the speed of sound of air (under 50 kg/m³) or
 of water.
 
 **What it will take.** `simulation_airflow_estimate` `{study, gpu, airflow}`
-lays the cells out without solving, with `airflow` for that wind in place of
+lays the cells out without solving, with `airflow` for that flow in place of
 the study's (the study stays as it is): `cells`, `cell_size` (mm), `cells_across`, `memory`
 (bytes), `reynolds`, `mach`, `frontal_area` (mm²), `reference_length` (mm, the
 bodies' middle dimension), `device`, `seconds` (the longest solve, from the
 last one on the same kind of device since MitCad was started; null before
-one), `checked`, `warning` and `limits` (what every airflow leaves out, in
+one), `checked`, `warning` and `limits` (what every such study leaves out, in
 words). It refuses in words what the solver cannot take:
 a body that does not enclose a volume, cells too large or too small, a gap to
 the ground under two cells.
 
 **Solving.** `solve_simulation_study` as for the other kinds, without
 `load_case`. `gpu` false keeps it on the CPU. The first 30 body lengths of the
-wind's travel are dropped, then the force is averaged over windows of 10; the
+flow's travel are dropped, then the force is averaged over windows of 10; the
 solve ends when two windows agree within 1 %, at the latest after 60 lengths, or
 90 when the wake swings too slowly to tell how often or still grows.
-Stopping it keeps what there is once the wind has travelled 5 lengths; the
+Stopping it keeps what there is once the flow has travelled 5 lengths; the
 study is then solved again on the next Solve. While a prepared solve runs, the
 queries below answer with the flow so far (`ended` `running`), and its progress
 has `airflow`: `travel` (body lengths), `seconds_left` (at most) and `drag`.
@@ -2708,10 +2804,10 @@ keeps `<key>.airflow` files, which `simulation_cache` and
 
 **Results.** `simulation_results` has `analysis` `airflow` and `airflow`:
 
-- `drag`, `lift`, `side` (N; along the wind, up and to its side), `force` (N)
+- `drag`, `lift`, `side` (N; along the flow, up and to its side), `force` (N)
   and `moment` (N·mm, about `moment_at`) in the design's axes, `axes` (the
-  wind's, the side's and up), all means over time;
-- `largest_across` (N): the largest force across the wind at a moment of the same
+  flow's, the side's and up), all means over time;
+- `largest_across` (N): the largest force across the flow at a moment of the same
   time. A wake that sheds vortices swings it about a mean that can be zero;
 - `drag_coefficient`, `lift_coefficient`, `side_coefficient` on `frontal_area`,
   `reynolds` on `reference_length`, `mach`, `speed`, `density`, `viscosity`;
@@ -2725,50 +2821,53 @@ keeps `<key>.airflow` files, which `simulation_cache` and
   the last two, over the mean), `settled`, `ended`
   (`settled`, `longest`, `stopped`, `running`), `travel`;
 - `shedding_frequency` (Hz) and `strouhal` when the wake sheds vortices;
-  `swings` when the force across the wind swings and the solve could not tell
+  `swings` when the force across the flow swings and the solve could not tell
   how often (then a warning says so);
 - `history` (`time` in s, `drag`, `side`, `lift`), `cells`, `cell_size`,
-  `device`, `seconds`, and `limits`, what every airflow leaves out, in words.
+  `device`, `seconds`, and `limits`, what every such study leaves out, in words.
 
 Beside `airflow`, `warnings` (the `warning`, when there is one, and that the
 wake swings too slowly to tell how often) and `limits` as the other flow
 studies give them.
 
-With `at`, `probe` has the air's `velocity` (m/s), `air_speed`, `pressure` (Pa
-over the still air's) and `pressure_coefficient`, or `outside` in a body.
+With `at`, `probe` has the flow's `velocity` (m/s), `air_speed`, `pressure` (Pa
+over the still fluid's) and `pressure_coefficient`, or `outside` in a body.
 
 **Pictures.** `simulation_field` takes the quantities `pressure` (Pa, the
 default), `pressure_coefficient` and `air_speed` (m/s): the bodies' surface,
-each point valued by the air one cell off it (`unresolved` counts the points in
+each point valued by the flow one cell off it (`unresolved` counts the points in
 gaps the cells do not see, valued by those around them). `section` adds a plane
-through the air after the surface, from the triangle `section.from_triangle`
-on. `probes` lie in the air. `moment` is `mean` (the default) or `last`, the
+through the flow after the surface, from the triangle `section.from_triangle`
+on. `probes` lie in the fluid. `moment` is `mean` (the default) or `last`, the
 solve's last moment.
 
 `simulation_flow_lines` `{study, count, from, moment}` gives `lines`, each with
 `points` (three numbers each), `speeds` (m/s) and `times` (s, from its first
 point). They start spread ahead of the bodies, or with `from` around that point,
-up and down the wind; `count` is 60 unless given, at most 2000.
+up and down the flow; `count` is 60 unless given, at most 2000.
 
 `simulation_vortices` `{study, strength, moment}` gives the surfaces around the
-vortices (`points`, `triangles`, `values`: the air's speed), where the Q
+vortices (`points`, `triangles`, `values`: the flow's speed), where the Q
 criterion times the reference length squared over the speed squared is at least
 `strength` (1 unless given; `moment` `last` unless given).
 
 ```json
-{"query": "simulation_flow_lines", "study": "Airflow1", "count": 40}
+{"query": "simulation_flow_lines", "study": "ExternalFlow1", "count": 40}
 ```
 
-**Limits**, also in the results and the report: the air has one density; the
-bodies stand still and stiff in a steady wind; the forces are means over time,
+**Limits**, also in the results and the report: the fluid has one density; the
+bodies stand still and stiff in a steady flow; the forces are means over time,
 about which they can swing; the surfaces are smooth and the
-oncoming air has no turbulence; walls and gaps thinner than two or three cells
+oncoming flow has no turbulence; walls and gaps thinner than two or three cells
 are not seen as they are; the drag is compared with published values only for a
-ball and round bars at Reynolds numbers from 20 to 100; a wing's lift and stall at flying speeds belong to an aircraft study.
+ball and round bars at Reynolds numbers from 20 to 100; a wing's lift and stall at flying speeds belong to an aircraft study; the flow
+inside a pipe, a valve or a manifold (there is no inlet or outlet) and a water
+surface with its waves (a boat's hull) are not solved.
 
 Tests: `core.flow` (exact flows and published cases), `core.flow_gpu` (the GPU
 against the CPU), `core.model` (`simulation::airflow_tests`),
-`core.model.analysis` (`airflow_study_tests`), `cli.simulation_airflow`.
+`core.model.analysis` (`airflow_study_tests`), `cli.simulation_airflow`,
+`cli.simulation_airflow_sheds` (a short bar whose wake sheds, a whole study).
 
 ## Simulation studies: pump performance
 
@@ -2865,8 +2964,8 @@ the deviations found are in `core/pump/README.md`. Code: `core/pump/`,
 
 ## Simulation studies: aerodynamics of an aircraft
 
-A study of the kind `aerodynamics` tells how a modelled fixed-wing model
-aircraft flies: the stall speed and where the wing stalls first, level
+A study of the kind `aerodynamics`, called **Aircraft** in the app, tells how a
+modelled fixed-wing model aircraft flies: the stall speed and where the wing stalls first, level
 flight and the glide by speed, the neutral point and the stability margin,
 the curves by angle of attack, the control surfaces' effect, and the lift
 along the span. MitCad reads the wing, the tail and the fin off the study's
@@ -2916,8 +3015,8 @@ kind refuses it.
 `simulation_surfaces` gives the aircraft as read, before any solve:
 
 ```json
-{"query": "simulation_surfaces", "study": "Aerodynamics1"}
-→ {"study": "Aerodynamics1",
+{"query": "simulation_surfaces", "study": "Aircraft1"}
+→ {"study": "Aircraft1",
    "axes": {"forward": [-1, 0, 0], "right": [0, 1, 0], "up": [0, 0, 1], "origin": [0, 0, 0]},
    "surfaces": [{"name": "Wing", "role": "wing", "span": 1600, "area": 297131, "aspect_ratio": 8.62,
                  "mean_chord": 187.0, "sweep": 1.1, "dihedral": 5, "mirrored": true, "section_data": "model",
@@ -3015,7 +3114,8 @@ their densities and the study's values, not its name.
 then corrected until it carries the lift its own section has at its angle
 and its Reynolds number, so that the drag of the sections, the stall, the
 balance and the stability come out of one calculation. The fuselage adds its
-friction and what it takes from the stability. Each section's lift, drag and
+friction, the suction behind its end where that is cut off, and what it takes
+from the stability. Each section's lift, drag and
 moment over every angle come from its own outline or the table given. On a
 swept wing the outline, cut along the flight, is taken as the air across the
 sweep meets it: thicker and more bent by 1/cos of the sweep, at most as for
@@ -3044,7 +3144,12 @@ puts the drag about 30 % too high and the highest lift about 0.14 too low.
 Below a Reynolds number of 60,000 (the estimate: 100,000) the drag and the
 stall are uncertain, below 20,000 there is no result. A wing swept by more than
 15 degrees without a tailplane balances at less lift in reality than told, up to
-about 30 % faster; `notes` say so. Left out: the propeller's stream, the ground, the flow where wing
+about 30 % faster; `warnings` say so. The control surfaces count as sealed
+at the hinge: with an open gap of 1 % of the chord about 76 % of their effect
+is left (Sears, NACA, 1941). The fuselage counts as smooth, and as
+laminar below a Reynolds number of 500,000 unless `rough_surface` is on: wing
+joints, hatches and a rough skin can make its friction up to 2.5 times as
+large. Left out: the propeller's stream, the ground, the flow where wing
 and fuselage meet, flutter.
 
 ## Simulation studies: test flight
@@ -3057,13 +3162,13 @@ aircraft is the study's ("Simulation studies: aerodynamics of an aircraft"):
 its model is worked out from the bodies as they are, so a flight needs no
 solve before it. A flight changes nothing: not the design, not the study's
 results, not the undo history. A study of any other kind is refused
-(`Bracket cannot fly: only an aerodynamics study gives the air forces of a
+(`Bracket cannot fly: only an aircraft study gives the air forces of a
 flight`).
 
 A study keeps how its flight starts in `flight`, given to
 `add_simulation_study` and `edit_simulation_study` (the whole object
 replaces the study's; changing it keeps the results current; a study of
-another kind refuses it: `Bracket: only an aerodynamics study takes flight
+another kind refuses it: `Bracket: only an aircraft study takes flight
 settings`):
 
 | Field | Meaning | When left out |
@@ -3123,7 +3228,7 @@ settings`):
   speed to start from`). With a `speed` it flies all the same.
 
 ```json
-{"query": "simulation_flight", "study": "Aerodynamics1", "seconds": 20, "every": 0.5,
+{"query": "simulation_flight", "study": "Aircraft1", "seconds": 20, "every": 0.5,
  "controls": [{"t": 0}, {"t": 2, "elevator": 0.3}, {"t": 3}],
  "start": {"height": 50, "wind_speed": 3}}
 ```
@@ -3149,9 +3254,9 @@ farther off. Results that came from the results folder work their matrix out
 once, with the first query.
 
 ```json
-{"query": "simulation_air_forces", "study": "Aerodynamics1", "speed": 10, "angle": 4,
+{"query": "simulation_air_forces", "study": "Aircraft1", "speed": 10, "angle": 4,
  "sideslip": 0, "controls": {"Elevator": -3}}
-→ {"study": "Aerodynamics1", "speed": 10, "angle": 4, "sideslip": 0,
+→ {"study": "Aircraft1", "speed": 10, "angle": 4, "sideslip": 0,
    "controls": {"Elevator": -3, "Ailerons": 0, "Rudder": 0},
    "coefficients": {"lift": 0.78, "drag": 0.047, "induced_drag": 0.023, "profile_drag": 0.024,
                     "body_drag": 0, "side": 0, "roll": 0, "pitch": 0.02, "yaw": 0},
@@ -3178,13 +3283,13 @@ once, with the first query.
 - `range` is where the method holds for this aircraft, for a slider's ends:
   `angle` from a little lift downward to just past the highest lift, `speed`
   from a Reynolds number of 20,000 to 0.3 times the speed of sound. Beyond it
-  the query is refused in words, as before the solve (`Aerodynamics1: solve it
-  first`) and after a change (`Aerodynamics1: it changed since it was solved:
+  the query is refused in words, as before the solve (`Aircraft1: solve it
+  first`) and after a change (`Aircraft1: it changed since it was solved:
   solve it again first`).
 
 ## Simulation studies: parameters, kept results and ranges
 
-A flow study (propeller, pump, airflow or aerodynamics) lists the design's
+A flow study (propeller, pump, external flow or aerodynamics) lists the design's
 parameters its user chose, changes them, keeps its results under names to
 compare, and solves a range of one or two of them. The same commands serve
 the four kinds; a study of any other kind is refused.
@@ -3336,7 +3441,20 @@ range of a saved design whose study lists the parameter.
   `meshed` and `solved` true. With `"brief": true` it answers what the mesh is
   without its surface, edges and worst elements.
 - **The estimate** counts the elements the mesh sizes give on each body's
-  surface and inside it, without meshing. `at_least`: counting stopped there.
+  surface and inside it, without meshing. `elements` is about how many the mesh
+  will have, not a lower bound: the finished mesh may have fewer or more. Where
+  the largest size alone makes the mesh it is mostly within a few percent, and
+  was up to 28 % low on a small cube. A wall thinner than its elements has a
+  number that follows its area, not its volume, and is counted so: about 1.5
+  elements for each triangle of its surface. Along a face narrower than its
+  elements, such as a ledge, the mesher makes smaller ones, about twice as large
+  as the face is wide, and they are counted too. The number is within about 25 %
+  for a plate or a frame of such walls. It is less sure where a wall is between
+  one and two elements thick, and for a body with many small curved faces or
+  short edges, whose finished mesh can have up to about twice as many elements.
+  `at_least`: counting stopped
+  there, as the sizes ask for more elements than a mesh can have; `elements`
+  is then about the fewest they ask for.
   `refused`: why a body's sizes could not be read. `memory.needed` is about what
   the study's analysis takes for so many elements, null for a topology study,
   which solves on a grid of its own; `fits` is false when that is more than
@@ -3484,7 +3602,7 @@ temperatures in °C.
   `at`), `stored` (J, what the bodies hold more than at the start), `brought`
   (J by condition, their sum is `stored`) and `probes` (the study's, each with
   its `temperatures` at the kept times, null outside the bodies) and
-  `warnings` (typed steps far too long, in words). A probe
+  `warnings` (typed steps too long, in words). A probe
   (`at`) adds `over_time`, rows of `time` and `temperature`.
 - **Field** (`simulation_field`): `time` for a temperature or a heat flux (the
   last one when left out), given back as `time` with the study's `end`. The quantity `time_to_reach`
@@ -3537,12 +3655,12 @@ out of date.
 | `study` | the static study, or a vibration study whose stress swings; renaming it is followed |
 | `frequency` | of a vibration study only: the frequency its stress is taken at, Hz; left out, that of its largest stress ([vibration](#simulation-studies-vibration)) |
 | `events` | the load cycles, at most 50; the damage of all of them adds up (Miner's rule), counted as if they took turns |
-| `criterion` | `signed_von_mises` (the default): the von Mises stress, tension where the mean of the normal stresses pulls; `largest_principal`: the principal stress largest in size |
+| `criterion` | `signed_von_mises` (the default): the von Mises stress; as a mean stress it counts whole where the mean of the normal stresses pulls and in a pure twist, less with pressure beside the twist, and not at all where nothing pulls; `largest_principal`: the highest and the lowest principal stress, each with its own mean stress, of which the more harmful counts |
 | `mean_stress` | `goodman` (the default), `gerber`, `soderberg` or `none`; a mean compression is never counted as a help |
 | `finish` | `polished`, `ground`, `machined` (the default), `hot_rolled`, `as_forged` |
-| `diameter` | the diameter of the loaded section, mm, at most 254; left out, the size is not counted |
-| `loading` | `bending`, `axial` (the default, the careful choice), `torsion` |
-| `reliability` | the share of parts that live as long: 50, 90, 95, 99 (the default), 99.9 or 99.99 % |
+| `diameter` | the diameter of the loaded section, mm, at most 254; left out, the size is not counted, nor is it with `axial` |
+| `loading` | `bending`, `axial` (the default: 0.85 of the limit, less than a bent section up to 34 mm keeps by its size; a thicker one is the weaker with `bending` and its `diameter`), `torsion`: with `largest_principal` the curve and the mean stress then count by the strengths in shear |
+| `reliability` | the share of parts that stand the endurance limit: 50, 90, 95, 99 (the default), 99.9 or 99.99 %. It fades out towards 1000 cycles: of 99 % about 95 are left at 100 000 cycles, 80 at 10 000 and 50 at 1000. It counts from a mean curve: 50 for an `sn_curve` that already has a margin |
 | `notch` | the fatigue notch factor of a notch that is not modelled, 1 (none) to 10; it divides the curve |
 
 Each of `events` has `cycles`, a `name` if wanted, and a `type`:
@@ -3645,8 +3763,9 @@ With `at`, `probe` has `life`, `damage`, `fatigue_safety_factor` and
 `equivalent_alternating_stress` at the surface nearest to the point.
 `simulation_field` colors the bodies by the same four quantities (`life` when
 left out), undeformed, with `scale_type` (`logarithmic` for the life), `or_more`
-(the value that stands for everything over it: 1e9 cycles, a factor of 100) and
-`worst_at`, where the first crack starts. Only the surface is calculated: a
+(the value that stands for everything over it: 1e9 cycles, a factor of 100, for
+the equivalent alternating stress the tensile strength where the mean stress
+alone breaks a place, else null) and `worst_at`, where the first crack starts. Only the surface is calculated: a
 section and iso-surfaces are refused, as are a load case, a VTK file and
 `simulation_mesh`. `simulation_studies` gives a solved study's
 `fatigue_results` (`verdict`, `life`, `repeats`, `damage`, `safety_factor`,
@@ -3656,7 +3775,8 @@ does and the limits.
 
 The results are kept in the session, not in the results folder: they follow from
 the static study's stored results in a moment, and `simulation_results` works
-them out again when it finds those. A solve's progress gives the static study's
+them out again when it finds those (for a study added in this session from its
+first solve on). A solve's progress gives the static study's
 stages, then `fatigue`.
 
 A static study with bolts or with contacts that open and slide is refused,
@@ -3735,7 +3855,8 @@ themselves:
 - **`warnings`** of `simulation_results` and `solve_simulation_study` is a
   list of sentences, empty when there is nothing to say: the bodies the safety
   factor does not cover; a plastic body stretched past its material's
-  `elongation` or past the end of its stress–strain curve; a body hotter than
+  `elongation` or past the end of its stress–strain curve, or by more than 2 %
+  when it gives neither; a body hotter than
   its material's `max_service_temperature`, or hotter than 100 °C (the
   strengths are those at room temperature). The Results panel and the report
   show them. The report also says at which share of the load a nonlinear study
@@ -3828,9 +3949,10 @@ Code: `core/model/src/document/follow_studies.rs`,
 
 ## Simulation studies: vibration
 
-A study of `kind` `vibration` tells how strongly its bodies shake and how large
-their stress gets while loads swing, or while the supports shake, over a range
-of frequencies; or what a random shaking of the supports does. The bodies,
+A study of `kind` `vibration`, **Vibration** in the app, tells how strongly its
+bodies shake and how large their stress gets while loads swing, or while the
+supports shake, over a range of frequencies (a harmonic response); or what a
+random shaking of the supports does (a random vibration). The bodies,
 materials (with a density), supports, bonded contacts, point masses and mesh are
 the study's own, as a modal study's are.
 
@@ -3970,8 +4092,11 @@ linear solver's runs inside the loop report no stages of their own.
 
   The prepared solve's `nonlinear_increments(from)` lists the increments that
   have ended, without the first `from`: `[{"step", "from", "to",
-  "iterations", "converged", "reason", "halved"}]`, `reason` in words when it
-  did not converge, `halved` when it is tried again at half its size.
+  "iterations", "residuals", "converged", "reason", "halved"}]`, `residuals`
+  the relative residual of each iteration, the first before any correction, as
+  in the results' `nonlinear.history` (null for one that grew without bound),
+  `reason` in words when it did not converge, `halved` when it is tried again
+  at half its size.
 - **Contacts that open, close or slide, and preloaded bolts** (a static or a
   thermal stress study) have `contact` while their steps are solved:
   `{"load_case", "step", "steps", "iteration"}`, `load_case` null for the
@@ -3983,7 +4108,9 @@ A solve without such a loop has none of them, and its stages are as before.
 
 Tests: `core.fea` (`nonlinear/steps.rs`, `contact/friction.rs`,
 `thermal/conduction.rs`: every step, iteration and increment told),
-`core.model_api` (`a_halved_load_step_shows_in_the_progress`).
+`core.model_api` (`a_halved_load_step_shows_in_the_progress`),
+`cli.simulation_nonlinear_whole_steps_reported` (the first load steps of a
+reported lattice, each taken whole).
 
 ## Rubber in nonlinear studies
 
@@ -4067,10 +4194,11 @@ their own, `core/fea/tests/nonlinear/`, `simulation_rubber_tests` and
 
 ## Simulation studies: drop
 
-A study of the kind `drop` lets its bodies fall on a hard floor,
-or strikes them with a hard ball, and solves what happens in time with their
-inertia. `add_simulation_study` and `edit_simulation_study` take its settings
-as `drop`; the whole object replaces the study's:
+A study of the kind `drop`, **Drop Test** in the app and named `DropTest1` when
+no name is given, lets its bodies fall on a hard floor, or strikes them with a
+hard ball, and solves what happens in time with their inertia.
+`add_simulation_study` and `edit_simulation_study` take its settings as `drop`;
+the whole object replaces the study's:
 
 ```json
 {"cmd": "add_simulation_study", "kind": "drop", "bodies": ["Case"],
@@ -4119,9 +4247,12 @@ a problem of the check, since a held body does not fall.
   around it. A chosen moment shows the mean of those elements, which is lower;
 - `bodies`: for each `name`, `mass` (kg), `highest_stress`, `yield_strength`,
   `tensile_strength`, `passes_yield_strength`, `passes_tensile_strength`,
-  `plastic_strain`, `permanent_displacement`, `deceleration` (g, of its center
-  of mass), `broken_elements`, and how it was calculated (`elastic`, `breaks`,
-  `follows_strain_rate`);
+  `plastic_strain`, `yielded_by` (the first moment kept at which it has
+  yielded, null for one that has not), `permanent_displacement`,
+  `deceleration` (g, of its center of mass), `broken_elements`, and how it was
+  calculated (`elastic`, `breaks`, `follows_strain_rate`);
+- `largest_displacement`: the largest of the moments kept, `value` (mm) and
+  `time`, null when nothing moves;
 - `floor_force`, `ball_force` (N): the highest with its `time`, null for none;
 - `curves`: `times` with `floor_force`, `ball_force`, `support_force`,
   `decelerations` (by body) and `energies`;
@@ -4159,7 +4290,7 @@ Sections and iso-surfaces still show broken elements. The method, its limits
 and its measured cases: [core/fea](../../../fea/README.md), "Impact". Code:
 `core/fea/src/impact/`, `core/model/src/simulation/drop.rs`,
 `core/model-api/src/simulation_drop.rs`. Tests: `core/fea/tests/impact/`,
-`drop_tests.rs`, `simulation_drop_6432_tests` and `cli.simulation_drop`.
+`drop_tests.rs`, `simulation_drop_6432_tests`, `cli.simulation_drop` and `ui-simulate-drop`.
 
 ## Simulation studies: what is drawn over the results
 
@@ -4212,6 +4343,49 @@ and its measured cases: [core/fea](../../../fea/README.md), "Impact". Code:
 Code: `core/model/src/simulation/glyph_places.rs`,
 `core/fea/src/surface_lines.rs`, `simulation_overlays.rs`. Tests: the
 modules' own, and `cli.simulation_glyphs_sections`.
+
+## Simulation studies: materials that nearly keep their volume
+
+A static, thermal stress, nonlinear, vibration or drop study with a body
+whose material has a Poisson's ratio of 0.45 or more has a note in Check
+(`simulation_check`'s `notes`) and in the results' `material_notes`: its
+principal stresses and stress components are not reliable. At four elements
+to a quarter turn the largest principal stress reads 5 % too high at 0.45,
+33 % at 0.49 and 71 % at 0.495, and with a rubber's ratio of 0.4995 and more
+many times too high. The von Mises stress (within 1 %) and the displacements
+(within 0.2 %) are reliable. A linear study's rubber has the note beside the
+one that its stiffness is that of a small stretch: the one is about the size
+of the strain, the other about which stresses to read. A beam or a shell has
+no such note, and neither has a nonlinear study's rubber. Code:
+`core/model/src/simulation/incompressible.rs`. Tests: its own and
+`simulation_wood_tests`.
+
+## Simulation studies: what the numbers leave out
+
+`method_notes` (an array of texts, empty for none) in the answers of
+`solve_simulation_study` and `simulation_results` says what a study's
+supports, bolts and thermal conditions leave out of its numbers, where the
+numbers are read: the Results panel and the report show it with
+`material_notes`, and a fatigue study has its static study's among its
+`warnings`.
+
+- A `pin` that holds radially also pulls on its faces, where a real pin only
+  presses: beside it the largest stress of a lug was 70 % too low (static,
+  thermal stress and nonlinear studies).
+- A `connector` on a whole face much larger than its head, and the thread's
+  higher stress of a library fastener: as Check's `notes`.
+- The modes that move across a `frictionless` support (modal, buckling and
+  vibration studies): as Check's `notes`.
+- `radiation`: each face sees only the surroundings, so fins, channels and
+  cavities get warmer than shown, their rise up to about twice as large
+  (thermal and thermal stress studies).
+- A `temperature` held at edges or vertices only: the heat through it has no
+  area, and the bodies get the hotter the finer the mesh is. Also a note of
+  Check.
+
+Code: `core/model/src/simulation/left_out.rs`, `simulation_method_notes` in
+`core/model/src/document/simulation.rs`. Tests: its own and
+`simulation_wood_tests`.
 
 ## Simulation studies: cooling
 
@@ -4267,7 +4441,8 @@ device since MitCad was started; null before one), `power` (W), `area` (mm²),
 on the CPU. It ends when the temperatures have settled (the last two changes under
 0.5 % of the warmth, what may still come under 1 %, the heat given within 1 % of
 the heat made), at the latest after the air has had time to pass the bodies 160
-times. Stopped, it keeps what there is once the air has passed 8 times. A
+times. Stopped, it keeps what there is once the air has passed 8 times, and
+nothing before that; a stop while the cells are laid out ends it there. A
 prepared solve's progress has `cooling`: `travel`, `seconds_left` (at most) and
 `highest` (°C so far). `vtk` names a `.vtm` file; the cells' boxes and the
 surface, with `temperature`, are written beside it. The results folder keeps
@@ -4363,3 +4538,215 @@ are asked for them with `so_far`:
 Code: `core/fea/src/kept_steps.rs`, `core/model/src/simulation/live_steps.rs`.
 Tests: `core.model` (`the_kept_steps_are_seen_while_it_is_solved`),
 `core.model.analysis` (`a_study_being_solved_answers_with_its_kept_steps`).
+
+## Simulation studies: bodies taken off a study
+
+`edit_simulation_study` with `bodies` takes the settings of each body the study
+has no more off it in the same undo step, unless the command gives that part of
+the study itself. Its answer names them in `settings_off`, which is left out
+when none went:
+
+```json
+{"cmd": "edit_simulation_study", "name": "Bracket", "bodies": ["F1.b0"]}
+```
+
+```json
+{"name": "Bracket", "settings_off": [
+  {"body": "F2.b0", "body_name": "Lid", "setting": "material"},
+  {"body": "F2.b0", "body_name": "Lid", "setting": "bolt", "name": "Bolt1"}]}
+```
+
+| Query | Fields | Answer |
+|---|---|---|
+| `simulation_bodies_off` | `study`, `bodies` as `edit_simulation_study` takes them | `settings`, the same rows for what would go; nothing changes |
+
+| `setting` | What goes |
+|---|---|
+| `material` | the body's row in `materials` |
+| `mesh_size` | the body in the `bodies` of `mesh.local`, and the whole size when it names nothing else |
+| `plastic` | the body's row in `nonlinear.plastic` |
+| `drop_law` | the body's row in `drop.bodies` |
+| `beam`, `shell` | the body's row in `idealisations` |
+| `thermal_condition` | the body in the condition's `bodies`, and the condition when it names nothing else; `name` is the condition's |
+| `kept_body` | the body in `topology.keep_bodies` |
+| `bolt` | the bolt whose body it is; `name` is the bolt's |
+| `aircraft_part` | the body in a surface, a control surface (`name`) or the fuselage (no `name`); a control surface without its ends and its hinge goes with its last body |
+
+A body the study has in several placements keeps what names the body alone until
+the last placement goes; a kept body, a bolt or an aircraft's part that names a
+placement goes with that placement, and its row has the `occurrence`. Supports,
+loads, contacts and sizes on faces, edges and vertices stay, and
+`simulation_check` says what they no longer find.
+
+A setting that a command gives for a body the study does not have is refused,
+with the body's name: `Bracket: body Lid has a material but is not in the
+study`.
+
+Code: `core/model/src/simulation/bodies_off.rs`, `simulation_bodies_off.rs`.
+Tests: `bodies_off_tests.rs` and `simulation_bodies_off_7014_tests`.
+
+## Simulation studies: the lightest shape and the lightest print
+
+Both optimizations also take the target `lightest`: the least material that
+carries the loads with a wanted safety factor, instead of the stiffest shape
+or print of a given volume or mass.
+
+```json
+{"cmd": "edit_simulation_study", "name": "Arm",
+ "topology": {"target": "lightest", "min_safety_factor": 2, "max_displacement": 0.5}}
+{"cmd": "edit_simulation_study", "name": "PrintStrength1",
+ "infill": {"target": "lightest", "min_safety_factor": 2, "wall_loops": [2, 4]}}
+```
+
+| Field | Value | Left out |
+|---|---|---|
+| `target` | `"lightest"` in `topology`; in `infill` `"lightest"` or a mean infill density in % | the share of the volume or the mass; the study's infill density |
+| `min_safety_factor` | above 0: the lowest safety factor of every load case; a print's material and layer adhesion both | 2 with `lightest` |
+| `max_displacement` | above 0, mm: how far the loaded faces may move in any load case; only with `lightest` | not limited |
+
+A study without `target` means what it meant before, and an old design opens
+and solves the same. Refused in words: `lightest` in `topology` with a
+`volume_fraction` or a `mass` ("the target Lightest finds the volume itself")
+or with `verify` false ("always checks the shape"); `max_displacement`
+without `lightest`; in `infill` `min_safety_factor` without it. Check names
+supports and loads on edges and vertices: the shape is checked as a body,
+which is held and loaded on faces. The other settings are those of "Topology
+studies" and "Simulation studies: an optimized infill".
+
+**The method** (`core/fea/README.md`, "The lightest shape and the lightest
+print"):
+
+- the volume is made least with the highest stress of every load case under
+  the yield strength over the factor, and the loaded faces' movement under
+  its limit, by the method of moving asymptotes;
+- **the body decides**: after each optimization the shape is meshed and
+  analysed as a body, and the print as it is printed, with its zones' surfaces
+  on the study's mesh. When that misses what is wanted, the limits are
+  tightened by the ratio, when it has clearly too much they are loosened, and
+  the optimization goes on from the design it has. In each round a print's
+  zones are also made evenly denser or lighter and analysed again, at most
+  four times, until its factor is between the wanted one and 5 % over it; a
+  shape's surface grows where the body's own stress is over the limit and
+  shrinks where it is under it, in at most eleven steps with an analysis each,
+  and is made evenly thicker when it still does not hold. A shape's factor can
+  jump where a thin member gives way: when one less than 3 % lighter does not
+  hold, the search ends with the lightest that does, also with more than 5 %
+  to spare. At most five rounds;
+  done when the lightest that held has that factor (and a print was nearly
+  right as it was optimized), or when a round found nothing lighter. The lightest design that held is the result;
+- a shape's factor is judged outside the kept regions, whose material the
+  optimization cannot change; the lowest inside them is given beside it;
+- a print is looked for with every wall loop count of the range: with the
+  least infill that holds, its zones never weaker than their places need. The
+  lightest whole part is taken, its shell included;
+- the shape's body is then analysed for buckling on the check's mesh, in each
+  load case.
+
+`max_iterations` is of the first round; a later one takes at most half as
+many.
+
+**When nothing holds** the solve stops with an error: `the whole design space
+does not carry the loads: its lowest safety factor is 1.4 of the 2 wanted; …`
+or `the densest print allowed does not carry the loads: …`, and with a
+displacement that decides `… moves too far under the loads: 0.8 mm of the
+0.5 mm allowed; …`.
+
+**Results.** `simulation_results` has `lightest` in `topology`, and in
+`printed.optimised` for a print; it is null for the other targets:
+
+```json
+{"holds": true, "end": "found", "mass": 0.042,
+ "safety_factor": 2.04, "material_safety": null, "layer_safety": null,
+ "kept_safety_factor": 1.6, "displacement": 0.11,
+ "wanted": {"safety_factor": 2, "max_displacement": 0.5},
+ "rounds": [{"round": 1, "iterations": 96, "settled": true, "share": 0.23, "even": false,
+             "chosen": false, "holds": false, "mass": 0.04, "safety_factor": 1.9, "…": "…"}],
+ "buckling": [{"load_case": "Load case 1", "multiplier": 14.2, "no_multiplier_up_to": null,
+               "at": [30, 4, 12], "below_wanted": false, "error": null}],
+ "messages": [{"id": "end", "level": "success", "text": "the shape holds: …"}]}
+```
+
+(The numbers show the form only.)
+
+- `holds`: whether the result's own body or print holds what is wanted. A
+  result that does not is kept and usable, but its message says so and never
+  calls it the lightest.
+- `end`: `found`; `rounds` (it holds with more than 5 % to spare after the
+  last round); `least` (the lowest infill with the fewest wall loops already
+  holds, so the print settings decide and not the loads); `not_held`;
+  `stopped` (cancelled).
+- `mass`: a shape's in kg (null with bodies of different or unknown
+  densities), a print's in g. `safety_factor` is the lowest, for a print the
+  lower of `material_safety` and `layer_safety`.
+- `rounds`: each round's design; `share` is that of the design space, or the
+  mean infill (0 to 1); `even` marks a print of one infill density everywhere,
+  which a print's search starts from; `error` instead of the numbers when a
+  shape could not be analysed.
+- `buckling` (a shape's): how many times its loads each load case can take
+  before a member gives way sideways, and where that mode moves the most;
+  `no_multiplier_up_to` when none was found up to there. A multiplier below
+  the wanted factor is a warning in `messages`: a larger smallest member makes
+  thicker members. Buckling is not a limit of the optimization.
+- `messages`: `id` `end`, `not_settled`, `buckling` or `estimate` (a print's
+  infill strength is an estimate), each with its `level` (`success`,
+  `information`, `warning`), its `text` and, for buckling, the `load_case` and
+  `at`.
+- `topology.history` has each iteration's `round`, null with other targets.
+  `topology.notes` says with every target when the iterations ended before the
+  design settled (`status` `iteration_limit`): more iterations may find a
+  better one.
+- For a print besides: `own` (the study's own print settings, in the form of
+  `uniform`, which is the lightest print of one infill density that holds),
+  `less_than_own` and `less_than_uniform` (how much less plastic, 0 to 1).
+  `tried` has two more outcomes: `too_weak` (does not hold even at the highest
+  infill; its mass there and its factors) and `not_lighter` (even with the
+  lowest infill no lighter than a count that holds).
+
+**Progress and cancel.** While it runs, the solve's progress has `lightest` in
+`topology`: `{"round", "rounds", "step", "mass", "safety_factor",
+"checked_safety_factor"}`, `step` being `optimise`, `check` or `buckling`; and
+in `infill`: `{"round", "rounds", "mass", "safety_factor"}`, round 0 being the
+prints of one infill density. A cancelled search keeps the best design it
+analysed, and the design it was at when none was.
+
+The report has a part on the lightest shape or print with its numbers beside
+the wanted ones, the rounds, the buckling and, for a print, every wall loop
+count tried, in metric and inch units. Results format 18.
+
+Limits: it finds a light structure, not a proven least one; the analysis is
+linear; the loads and the factor are only as good as what is given. A shape
+made a body with `make_simulation_topology_body` can then be given a print
+strength study.
+
+Code: `core/fea/src/topology/lightest.rs`, `lightest_shape.rs`,
+`infill/lightest.rs`, `core/model/src/simulation/lightest.rs`,
+`core/model-api/src/simulation_lightest.rs`. Tests: `core.fea.lightest`
+(`core/model-tests/lightest`: closed solutions), `core.model`
+(`lightest_tests.rs`: the file form, refusals, buckling), `core.fea.rest` (the
+search's steps, the results file), `ui-simulate-lightest`,
+`app.ui-windows-simulate-lightest`, `app.ui-macos-simulate-lightest`.
+
+## Simulation studies: whose results they are
+
+The session keeps results by the study they were solved for, not by its
+name: the results of every kind of study, the load steps of a nonlinear
+study while it is solved, the mesh of `mesh_simulation_study` and
+the range of `solve_simulation_range`. `simulation_studies` gives each study's
+`identity`, a whole number:
+
+- It is given when the study is added, copied or read from a file, stays
+  through `edit_simulation_study` (`new_name` too), `undo` and `redo`, and is
+  given to no other study of the session. No file has it: a design opened
+  again has other numbers.
+- A study added under a deleted study's name has another `identity` and none
+  of the deleted one's results; `undo` brings those back with their study. A
+  solve that ends after its study was deleted leaves its results to that one.
+- A study added or copied in this session is `solved: false` before its first
+  solve, also with `cache` and results of the same inputs in the folder:
+  `solve_simulation_study` with `cache` takes those (`from_cache: true`). The
+  studies of an opened design read theirs with `cache` as above.
+
+Code: `core/model/src/simulation/study_identity.rs`,
+`Document::readable_results`. Tests: `core.model.analysis`
+(`a_study_made_again_or_copied_starts_without_results`,
+`a_study_made_again_starts_without_the_deleted_ones_results`).

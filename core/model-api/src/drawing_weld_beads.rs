@@ -20,6 +20,15 @@
 //! towards the eye crosses a shown body's faces (a face it only touches is
 //! not crossed, so a toe lying on a part's face facing the eye is
 //! visible). Bodies whose box the segment misses are not asked.
+//!
+//! A section view cuts the lines to what it shows of the bead's body
+//! ([`Places`]), on a line of any number of legs: each leg, a straight
+//! section's its plane, draws the pieces of the lines it shows, cut exactly
+//! where it cuts them (mitcad#7142), an angled one's turned about its bends
+//! (mitcad#6999), and a bead on a body the section leaves whole is drawn
+//! whole with it, in front of the planes too (mitcad#7008). What hides them
+//! is looked for where the view draws it, a body left whole on both sides of
+//! the planes; one the section takes all away has no bead and hides none.
 
 use mitcad_model::Document;
 use mitcad_model::FeatureStatus;
@@ -27,12 +36,12 @@ use mitcad_model::assembly::inverse;
 use mitcad_model::datum::Vec3;
 use mitcad_model::drawing::{ViewCurve, ViewEdge, ViewEdgeKind};
 use mitcad_model::features::{FeatureDef, WeldBead};
-use mitcad_model::ids::OccurrenceUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::transform::Transform;
-use mitcad_model_drawing::{ViewProjection, ViewSpec};
-use mitcad_vec3::{add, distance, dot, scale, sub};
+use mitcad_model_drawing::{LegPart, ViewProjection, ViewSpec, segment_pieces};
+use mitcad_vec3::{add, distance, scale, sub};
 
+use super::drawing_annotations::leaves_some;
 use super::drawings::Shown;
 
 /// The longest piece (mm on the sheet) whose visibility is judged by its
@@ -46,8 +55,11 @@ const OFF: f64 = 1e-3;
 
 /// The outlines of the cosmetic beads of the welds built whose first part
 /// the view shows (`shown`, without Flat Patterns' blanks), polylines in
-/// the drawing's coordinates.
-pub(super) fn placed_beads<K: Kernel>(doc: &Document<K>, shown: &[Shown]) -> Vec<Vec<Vec3>> {
+/// the drawing's coordinates, each with that part's index among `shown`.
+pub(super) fn placed_beads<K: Kernel>(
+    doc: &Document<K>,
+    shown: &[Shown],
+) -> Vec<(usize, Vec<Vec3>)> {
     let mut out = Vec::new();
     for entry in doc.features() {
         let FeatureDef::Weld(def) = &entry.def else {
@@ -66,18 +78,17 @@ pub(super) fn placed_beads<K: Kernel>(doc: &Document<K>, shown: &[Shown]) -> Vec
         }
         // A part of another component: where it is seen below the weld's
         // component.
-        let below: Option<&[OccurrenceUid]> = def.links.get(&def.body).map(|link| {
-            let (source, target) = (&link.source.0, &link.target.0);
-            source
-                .strip_prefix(target.as_slice())
-                .unwrap_or(source.as_slice())
-        });
-        for s in shown.iter().filter(|s| !s.flat && s.body == def.body) {
+        let below = def.first_below();
+        for (index, s) in shown.iter().enumerate() {
+            if s.flat || s.body != def.body {
+                continue;
+            }
             if below.is_some_and(|below| !s.path.ends_with(below)) {
                 continue;
             }
             for line in &runs.bead {
-                out.push(line.iter().map(|p| s.transform.apply_point(*p)).collect());
+                let placed = line.iter().map(|p| s.transform.apply_point(*p));
+                out.push((index, placed.collect()));
             }
         }
     }
@@ -91,6 +102,88 @@ struct Blocker<'a, S> {
     into: Transform,
     low: Vec3,
     high: Vec3,
+    /// Whether the section leaves it whole.
+    whole: bool,
+}
+
+/// A place a view draws bodies in: a leg of an angled section
+/// (mitcad#6999), the one place of any other view.
+struct Place {
+    /// From where the model lies to where the view draws it, and back.
+    turn: Transform,
+    back: Transform,
+    /// What the view shows there, where the model lies.
+    parts: Vec<LegPart>,
+}
+
+impl Place {
+    fn new(turn: Transform, parts: Vec<LegPart>) -> Self {
+        Self {
+            back: inverse(&turn),
+            turn,
+            parts,
+        }
+    }
+}
+
+/// The places of a view: its section's legs', and that of the bodies the
+/// section leaves whole; a view without a section shows all of both.
+struct Places {
+    cut: Vec<Place>,
+    whole: [Place; 1],
+}
+
+impl Places {
+    fn of(spec: &ViewSpec) -> Self {
+        Self {
+            cut: (0..spec.turned_legs())
+                .map(|leg| Place::new(spec.leg_turn(leg), spec.leg_parts(leg, true)))
+                .collect(),
+            whole: [Place::new(Transform::IDENTITY, spec.whole_parts())],
+        }
+    }
+
+    /// Those of a body.
+    fn of_body(&self, whole: bool) -> &[Place] {
+        if whole { &self.whole } else { &self.cut }
+    }
+
+    /// Whether a body hides the point drawn at `drawn`: the segment from
+    /// there towards the eye crosses its faces in what a place shows of it.
+    fn hidden<K: Kernel>(
+        &self,
+        kernel: &K,
+        body: &Blocker<'_, K::Shape>,
+        eye: Vec3,
+        drawn: Vec3,
+    ) -> bool {
+        self.of_body(body.whole).iter().any(|place| {
+            let from = place.back.apply_point(add(drawn, scale(eye, OFF)));
+            let way = place.back.apply_vector(eye);
+            // Beyond the body's box.
+            let centre = scale(add(body.low, body.high), 0.5);
+            let far = distance(body.into.apply_point(from), centre)
+                + distance(body.low, body.high) / 2.0
+                + 1.0;
+            let to = add(from, scale(way, far));
+            segment_pieces(&place.parts, from, to)
+                .into_iter()
+                .any(|(start, end)| {
+                    // As far as the piece's end: a face on the cut hides
+                    // nothing.
+                    let (start, end) = (start * far, end * far - OFF);
+                    if end <= start {
+                        return false;
+                    }
+                    let a = body.into.apply_point(add(from, scale(way, start)));
+                    let b = body.into.apply_point(add(from, scale(way, end)));
+                    meets_box(a, b, body.low, body.high)
+                        && kernel
+                            .segment_crossings(body.shape, a, b)
+                            .is_ok_and(|crossings| !crossings.is_empty())
+                })
+        })
+    }
 }
 
 /// What becomes of a piece of a bead's outline in the view.
@@ -98,24 +191,34 @@ struct Blocker<'a, S> {
 enum Seen {
     Visible,
     Hidden,
-    /// Cut away by the section.
-    Gone,
 }
 
 /// The view's projection with the beads' outlines (`beads`, the drawing's
-/// coordinates) drawn: before a detail's circle or a break cuts the lines.
+/// coordinates, [`placed_beads`]) drawn: before a detail's circle or a break
+/// cuts the lines. `whole` tells which of `shown` the section leaves whole.
 pub(super) fn with_beads<K: Kernel>(
     doc: &Document<K>,
     projection: &ViewProjection,
     spec: &ViewSpec,
     shown: &[Shown],
-    beads: &[Vec<Vec3>],
+    whole: &[bool],
+    beads: &[(usize, Vec<Vec3>)],
 ) -> ViewProjection {
     let kernel = doc.kernel();
+    let left_whole = |index: usize| whole.get(index).copied().unwrap_or_default();
+    // Those left whole that lie wholly where the section takes the model
+    // away: not drawn (mitcad#7008).
+    let left = spec.left_parts();
+    let gone: Vec<bool> = shown
+        .iter()
+        .enumerate()
+        .map(|(index, s)| left_whole(index) && !leaves_some(doc, &left, s))
+        .collect();
     let blockers: Vec<Blocker<'_, K::Shape>> = shown
         .iter()
-        .filter(|s| !s.flat)
-        .filter_map(|s| {
+        .enumerate()
+        .filter(|(index, s)| !s.flat && !gone[*index])
+        .filter_map(|(index, s)| {
             let shape = doc.body_shape(s.body)?;
             let found = kernel.bounding_box(shape).ok().flatten()?;
             Some(Blocker {
@@ -123,46 +226,10 @@ pub(super) fn with_beads<K: Kernel>(
                 into: inverse(&s.transform),
                 low: found.min,
                 high: found.max,
+                whole: left_whole(index),
             })
         })
         .collect();
-    let seen = |p: Vec3| -> Seen {
-        let mut reach = f64::INFINITY;
-        if let Some(cut) = &spec.section {
-            let ahead = dot(sub(p, cut.origin), cut.normal);
-            let within = cut.bound.is_none_or(|b| {
-                let along = dot(sub(p, cut.origin), b.along);
-                (b.from..=b.to).contains(&along)
-            });
-            if within {
-                if ahead > OFF {
-                    return Seen::Gone;
-                }
-                // Towards the eye only as far as the cut: what lies
-                // beyond it is gone.
-                reach = -ahead;
-            }
-        }
-        let hidden = blockers.iter().any(|b| {
-            let from = b.into.apply_point(add(p, scale(spec.toward_eye, OFF)));
-            let way = b.into.apply_vector(spec.toward_eye);
-            // Beyond the body's box.
-            let centre = scale(add(b.low, b.high), 0.5);
-            let far = distance(from, centre) + distance(b.low, b.high) / 2.0 + 1.0;
-            let length = far.min(reach - OFF);
-            if length <= 0.0 {
-                return false;
-            }
-            let to = add(from, scale(way, length));
-            if !meets_box(from, to, b.low, b.high) {
-                return false;
-            }
-            kernel
-                .segment_crossings(b.shape, from, to)
-                .is_ok_and(|crossings| !crossings.is_empty())
-        });
-        if hidden { Seen::Hidden } else { Seen::Visible }
-    };
     let step = spec
         .scale
         .filter(|s| s.is_finite() && *s > 0.0)
@@ -172,7 +239,7 @@ pub(super) fn with_beads<K: Kernel>(
         let visible = match state {
             Seen::Visible => true,
             Seen::Hidden if spec.hidden => false,
-            _ => return,
+            Seen::Hidden => return,
         };
         let (pa, pb) = (spec.project(a), spec.project(b));
         if (pa[0] - pb[0]).hypot(pa[1] - pb[1]) < 1e-9 {
@@ -185,34 +252,62 @@ pub(super) fn with_beads<K: Kernel>(
             source: None,
         });
     };
-    for line in beads {
+    let places = Places::of(spec);
+    let state = |p: Vec3| {
+        let hides = |b: &Blocker<'_, K::Shape>| places.hidden(kernel, b, spec.toward_eye, p);
+        if blockers.iter().any(hides) {
+            Seen::Hidden
+        } else {
+            Seen::Visible
+        }
+    };
+    for (index, line) in beads {
+        if gone.get(*index).copied().unwrap_or_default() {
+            continue;
+        }
         for pair in line.windows(2) {
             let (a, b) = (pair[0], pair[1]);
-            let length = distance(a, b);
-            if length < 1e-9 {
-                continue;
-            }
-            let pieces = match step {
-                Some(step) => ((length / step).ceil() as usize).clamp(1, MOST_PIECES),
-                None => 16,
-            };
-            let at = |t: f64| add(a, scale(sub(b, a), t));
-            // Runs of pieces seen alike, each drawn as one line.
-            let mut run_start = 0.0;
-            let mut run_state = seen(at(0.5 / pieces as f64));
-            for i in 1..pieces {
-                let state = seen(at((i as f64 + 0.5) / pieces as f64));
-                if state != run_state {
-                    let t = i as f64 / pieces as f64;
-                    push(at(run_start), at(t), run_state);
-                    run_start = t;
-                    run_state = state;
+            for place in places.of_body(left_whole(*index)) {
+                for (from, to) in segment_pieces(&place.parts, a, b) {
+                    let drawn = |t: f64| place.turn.apply_point(add(a, scale(sub(b, a), t)));
+                    push_runs(drawn(from), drawn(to), step, state, &mut push);
                 }
             }
-            push(at(run_start), b, run_state);
         }
     }
     out
+}
+
+/// The segment from `a` to `b` in runs of pieces (of at most `step`) that
+/// `seen` tells alike, each pushed as one line.
+fn push_runs(
+    a: Vec3,
+    b: Vec3,
+    step: Option<f64>,
+    seen: impl Fn(Vec3) -> Seen,
+    push: &mut impl FnMut(Vec3, Vec3, Seen),
+) {
+    let length = distance(a, b);
+    if length < 1e-9 {
+        return;
+    }
+    let pieces = match step {
+        Some(step) => ((length / step).ceil() as usize).clamp(1, MOST_PIECES),
+        None => 16,
+    };
+    let at = |t: f64| add(a, scale(sub(b, a), t));
+    let mut run_start = 0.0;
+    let mut run_state = seen(at(0.5 / pieces as f64));
+    for i in 1..pieces {
+        let state = seen(at((i as f64 + 0.5) / pieces as f64));
+        if state != run_state {
+            let t = i as f64 / pieces as f64;
+            push(at(run_start), at(t), run_state);
+            run_start = t;
+            run_state = state;
+        }
+    }
+    push(at(run_start), b, run_state);
 }
 
 /// Whether the segment from `from` to `to` meets the box from `low` to

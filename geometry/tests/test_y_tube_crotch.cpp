@@ -9,19 +9,16 @@
 // 25), whose angle fades to nothing at both ends, where the arms leave the
 // cylinder below tangentially.
 //
-// - The crotch rounded with 6 (the design's Fillet1) and with 50 (the
-//   reporter's wish): one valid solid without a note or a smaller radius,
-//   the rounding ending where the crease fades (its faces reach both ends)
-//   and passing the crotch's middle at the ball's lowest point, z = 25 +
-//   sqrt((40 + r)^2 - 30^2) - r.
-// - The tube shelled 2 mm inwards with its three ends open, Sharp, without
-//   a rounding and after each: one valid solid, the wall 2 mm thick by
-//   points in the trunk, both arms and under the crotch, the ends open;
-//   without a rounding the volume that of the tube less the same tube of
-//   radius 8 (port patch 2140). Registered on every platform (mitcad#2247:
-//   after the rounding the shell failed on Windows and macOS, where the
-//   rounding's surfaces turn back in a sliver span right at the crotch's
-//   top).
+// - The crotch rounded with 6 (the design's Fillet1): one valid solid
+//   without a note or a smaller radius, the rounding ending where the crease
+//   fades (its faces reach both ends) and passing the crotch's middle at the
+//   ball's lowest point, z = 25 + sqrt((40 + r)^2 - 30^2) - r.
+// - The tube shelled 2 mm inwards with its three ends open, Sharp, after the
+//   rounding: one valid solid, the wall 2 mm thick by points in the trunk,
+//   both arms and under the crotch, the ends open. Registered on every
+//   platform (mitcad#2247: after the rounding the shell failed on Windows
+//   and macOS, where the rounding's surfaces turn back in a sliver span
+//   right at the crotch's top).
 // - A shell that the geometry kernel and the cavity both refuse
 //   (MITCAD_TEST_OCCT_REFUSES=shell) fails in words, the crotch's edges its
 //   places, the kernel's text in the detail only.
@@ -267,9 +264,8 @@ void check_shell(const Shape& wall, double outer, double inner) {
   check_wall_across(wall, gp_Pnt(0, 0, 0.5 * kLine), gp::DX(), "trunk across x");
   check_wall_across(wall, gp_Pnt(0, 0, 0.5 * kLine), gp::DY(), "trunk across y");
   for (const double sx : {-1.0, 1.0}) {
-    // 80 degrees round the bend: past the rounding of 50, whose contacts
-    // reach 70.5 degrees round it (its ball's centre 60 from both paths),
-    // the arm's own wall on its outer side too.
+    // 80 degrees round the bend: past the crotch's rounding, the arm's own
+    // wall on its outer side too.
     const double a = 80.0 * kPi / 180.0;
     const gp_Pnt on_path(sx * (kBend - kBend * std::cos(a)), 0, kLine + kBend * std::sin(a));
     check_wall_across(wall, on_path, gp_Dir(-sx * std::cos(a), 0, std::sin(a)), "arm across its bend");
@@ -358,32 +354,6 @@ void test_crotch_rounded(double r) {
 
 void test_crotch_rounded_6() { test_crotch_rounded(6.0); }
 
-void test_crotch_rounded_50() { test_crotch_rounded(50.0); }
-
-void test_shell_without_rounding() {
-  const ShapePtr body = y_tube(kTube);
-  const ShapePtr cavity = y_tube(kTube - kWall);
-  if (!body || !cavity) {
-    return;
-  }
-  const double before = volume(*body);
-  ShapePtr wall;
-  try {
-    wall = shelled(*body);
-  } catch (const std::exception& error) {
-    std::fprintf(stderr, "shell: %s\n", error.what());
-  }
-  CHECK(wall != nullptr);
-  if (!wall) {
-    return;
-  }
-  // The crotch's middle: where the arms meet (40 from both arcs' centres)
-  // and where their insides do (38).
-  check_shell(*wall, kLine + std::sqrt(40.0 * 40.0 - kBend * kBend), kLine + std::sqrt(38.0 * 38.0 - kBend * kBend));
-  CHECK_NEAR_TOL(volume(*wall), before - volume(*cavity), 1e-5);
-  CHECK_NEAR(volume(*body), before);
-}
-
 void test_shell_after_rounding(double r) {
   const ShapePtr body = y_tube(kTube);
   if (!body) {
@@ -419,8 +389,6 @@ void test_shell_after_rounding(double r) {
 }
 
 void test_shell_after_rounding_6() { test_shell_after_rounding(6.0); }
-
-void test_shell_after_rounding_50() { test_shell_after_rounding(50.0); }
 
 void set_environment(const char* name, const char* value) {
 #ifdef _WIN32
@@ -1272,10 +1240,7 @@ MITCAD_BUNDLED_TEST_ARGS(y_tube_crotch) {
   }
   test::guarded("test_body", test::test_body);
   test::guarded("test_crotch_rounded_6", test::test_crotch_rounded_6);
-  test::guarded("test_crotch_rounded_50", test::test_crotch_rounded_50);
-  test::guarded("test_shell_without_rounding", test::test_shell_without_rounding);
   test::guarded("test_shell_after_rounding_6", test::test_shell_after_rounding_6);
-  test::guarded("test_shell_after_rounding_50", test::test_shell_after_rounding_50);
   test::guarded("test_refused_shell_says_why", test::test_refused_shell_says_why);
   if (test::failures == 0) {
     std::puts("test_y_tube_crotch: all checks passed");

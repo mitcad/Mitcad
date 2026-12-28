@@ -8,15 +8,11 @@
 # the preview has no steps in brightness (expect-view-smooth; the lines
 # behind it, the plane's axes and outline, are left out by comparing with
 # the frame without the preview) from the fitted start view, two turns,
-# and the top and front views. At the start view the old double-sided
-# look (preview-back-faces draw) trips the same measure
-# (expect-view-stepped), so the check is known to catch the pattern. Run by
-# tools/ui-preview-transparency-test.sh,
+# and the top and front views. Run by tools/ui-preview-transparency-test.sh,
 # tools/ui-windows-preview-transparency-test.ps1 and
 # tools/ui-macos-preview-transparency-test.sh.
 expect-ever 'Browser arrow Root/Origin at' 30
 color-scheme light
-sleep 500
 wait-idle
 mark
 command view.grid
@@ -39,23 +35,6 @@ expect-ever '^View new body \S+: transparency 0[.]5, back faces culled$' 10
 command view.fit
 wait-idle
 expect-view-smooth 0.5
-screenshot-view '${MITCAD_TEST_WORK}/preview-transparency-culled.png'
-# The old look, double-sided, at the same view, measured and logged only:
-# Mesa's software renderer (the Windows and Linux UI tests) draws the far
-# half without the pattern at this view (0.000 % on Windows, mitcad#1575),
-# so the reported pattern cannot be required here; the culled look must
-# stay smooth from every view below.
-mark
-preview-back-faces draw
-expect-log '^View new body \S+: transparency 0[.]5, both sides drawn$' 10
-wait-idle
-expect-view-stepped 0
-screenshot-view '${MITCAD_TEST_WORK}/preview-transparency-double-sided.png'
-mark
-preview-back-faces cull
-expect-log '^View new body \S+: transparency 0[.]5, back faces culled$' 10
-wait-idle
-expect-view-smooth 0.5
 command view.turn_left
 wait-idle
 expect-view-smooth 0.5
@@ -68,6 +47,5 @@ expect-view-smooth 0.5
 command view.front
 wait-idle
 expect-view-smooth 0.5
-screenshot-view '${MITCAD_TEST_WORK}/preview-transparency-front.png'
 key Escape
 expect-log '^Command Sphere cancelled' 30

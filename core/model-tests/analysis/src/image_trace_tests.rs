@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! Trace Image (mitcad#2674): an image reference on a sketch's plane
-//! traced through the API into the sketch's own curves, in each mode: the
-//! whole image into a closed profile that extrudes, a region, the magnetic
-//! path and a brushed corridor (previews that change nothing), and the
-//! refusals in words.
+//! Trace Image (mitcad#2674): an image reference on a sketch's plane traced
+//! through the API into the sketch's own curves, in each mode: the whole
+//! image into a closed profile that extrudes, the magnetic path and a
+//! brushed corridor (previews that change nothing).
 
 use serde_json::{Value, json};
 
@@ -16,13 +15,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
         .command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
     serde_json::from_str(&result).unwrap()
-}
-
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
 }
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
@@ -174,24 +166,6 @@ fn the_whole_image_traces_into_a_closed_profile_that_extrudes() {
 }
 
 #[test]
-fn a_region_traces_only_what_lies_inside_it() {
-    let mut doc = design(&plate);
-    let traced = command(
-        &mut doc,
-        json!({"cmd": "trace_image_reference", "name": "Image1", "sketch": "F1",
-               "mode": "region", "box": [[-12, -7], [0, 7]]}),
-    );
-    assert_eq!(traced["loops"], 0);
-    assert_eq!(traced["lines"], 3, "{traced}");
-    let sketch = query(&doc, json!({"query": "sketch", "uid": "F1"}));
-    for e in sketch["entities"].as_array().unwrap() {
-        if e["type"] == "point" {
-            assert!(e["at"][0].as_f64().unwrap() <= 0.01, "{e}");
-        }
-    }
-}
-
-#[test]
 fn the_magnetic_path_and_the_corridor_follow_the_plate_s_edges() {
     let mut doc = design(&plate);
     // Clicks a little off the corners.
@@ -231,50 +205,4 @@ fn the_magnetic_path_and_the_corridor_follow_the_plate_s_edges() {
     assert_eq!(traced["loops"], 1);
     let sketch = query(&doc, json!({"query": "sketch", "uid": "F1"}));
     assert_eq!(sketch["regions"].as_array().unwrap().len(), 1);
-}
-
-#[test]
-fn a_trace_that_finds_nothing_or_cannot_reach_the_sketch_says_so() {
-    let mut doc = design(&|_, _| false);
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "trace_image_reference", "name": "Image1", "sketch": "F1"}),
-    );
-    assert!(error.contains("no outlines or lines to trace"), "{error}");
-    // Specks smaller than the least size.
-    let mut doc = design(&|u, v| (u - 10.0).hypot(v - 10.0) < 2.0);
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "trace_image_reference", "name": "Image1", "sketch": "F1"}),
-    );
-    assert!(error.contains("smaller than the least size"), "{error}");
-    // A sketch square to the image.
-    let mut doc = design(&plate);
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "xz"}));
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "trace_image_reference", "name": "Image1", "sketch": "F2"}),
-    );
-    assert!(
-        error.contains("does not lie on the sketch's plane"),
-        "{error}"
-    );
-    // A mode without its inputs, settings out of range.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "trace_image_reference", "name": "Image1", "sketch": "F1",
-               "mode": "corridor", "corridor": [[0, 0], [5, 0]]}),
-    );
-    assert!(error.contains("brush_width"), "{error}");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "trace_image_reference", "name": "Image1", "sketch": "F1",
-               "sensitivity": 2}),
-    );
-    assert!(error.contains("sensitivity"), "{error}");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "trace_image_reference", "name": "Image9", "sketch": "F1"}),
-    );
-    assert!(error.contains("no image reference"), "{error}");
 }

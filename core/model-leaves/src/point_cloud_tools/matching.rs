@@ -511,7 +511,7 @@ impl std::fmt::Display for FitError {
                  first or pick point pairs"
             ),
             Self::Target(why) => write!(f, "the target's nearest points: {why}"),
-            Self::Cancelled => write!(f, "cancelled"),
+            Self::Cancelled => write!(f, "canceled"),
         }
     }
 }

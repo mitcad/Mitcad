@@ -43,6 +43,7 @@ icon_at() {
 }
 
 for layout in docked floating; do
+  ui_layout_pass "$layout" || continue
   echo "--- The $layout layout"
   ui_start_app --ui=qt --no-mcp --open "$work/block.mitcad" --chrome=$layout
   for _ in $(seq 1 900); do

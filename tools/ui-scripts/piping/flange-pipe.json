@@ -1,0 +1,20 @@
+[
+{"comment": "Flanged pipe, of the test library of Piping (mitcad#7161)."},
+{"cmd": "add_parameter", "name": "L", "expression": "500 mm"},
+{"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": "L"}}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 60.3, "height": "L", "operation": "new_body"}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": "F1", "center": [0, 0], "diameter": 165, "height": -18, "operation": "join", "participants": ["F2.b0"]}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": "F1", "center": [44.194174, 44.194174], "diameter": 18, "height": -22, "operation": "cut", "participants": ["F2.b0"]}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": "F1", "center": [-44.194174, 44.194174], "diameter": 18, "height": -22, "operation": "cut", "participants": ["F2.b0"]}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": "F1", "center": [-44.194174, -44.194174], "diameter": 18, "height": -22, "operation": "cut", "participants": ["F2.b0"]}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": "F1", "center": [44.194174, -44.194174], "diameter": 18, "height": -22, "operation": "cut", "participants": ["F2.b0"]}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "center": [0, 0], "diameter": 165, "height": -18, "operation": "join", "participants": ["F2.b0"]}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "center": [44.194174, 44.194174], "diameter": 18, "height": -22, "operation": "cut", "participants": ["F2.b0"]}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "center": [-44.194174, 44.194174], "diameter": 18, "height": -22, "operation": "cut", "participants": ["F2.b0"]}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "center": [-44.194174, -44.194174], "diameter": 18, "height": -22, "operation": "cut", "participants": ["F2.b0"]}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "center": [44.194174, -44.194174], "diameter": 18, "height": -22, "operation": "cut", "participants": ["F2.b0"]}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "mount": {"name": "end_a", "kind": "face", "port": {"joint": "flange", "size": "DN 50", "class": "PN 16", "standard": "EN 1092-1", "gap": 2, "bolts": {"count": 4, "circle": 125, "size": "M16", "hole": 18, "thickness": 18}}}}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "offset": "L", "mount": {"name": "end_b", "kind": "face", "port": {"joint": "flange", "size": "DN 50", "class": "PN 16", "standard": "EN 1092-1", "gap": 2, "bolts": {"count": 4, "circle": 125, "size": "M16", "hole": 18, "thickness": 18}}}}},
+{"cmd": "set_configurations", "configurations": {"options": ["L"], "rows": []}},
+{"expect": {"bodies": 1}}
+]

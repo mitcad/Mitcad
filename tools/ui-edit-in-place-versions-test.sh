@@ -35,7 +35,7 @@ root=$(cd "$here/.." && pwd)
 command -v git > /dev/null || { echo "git is required (apt-get install git)" >&2; exit 2; }
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-edit-in-place-versions.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-edit-in-place-versions.XXXXXX") || exit 2
 trap 'chmod -R u+w -- "${work:?}" 2> /dev/null; ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export HOME=$work/home
 mkdir -p "$HOME"

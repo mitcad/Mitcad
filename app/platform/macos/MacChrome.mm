@@ -905,6 +905,8 @@ bool screenCaptureAllowed() {
 // View › Full Screen (mitcad#3150): the NSWindow of the top-level window
 // that shows `widget`, nil before it has one.
 static NSWindow* systemWindowOf(QWidget* widget) {
+  // Offscreen Qt window ids are opaque integers, not Cocoa objects.
+  if (QGuiApplication::platformName() != QStringLiteral("cocoa")) return nil;
   QWidget* top = widget != nullptr ? widget->window() : nullptr;
   const WId handle = top != nullptr ? top->internalWinId() : 0;
   if (handle == 0) return nil;
@@ -952,6 +954,109 @@ bool toggleSystemFullScreen(QWidget* widget, QString& error) {
   }
   [window toggleFullScreen:nil];
   return true;
+}
+
+bool inSystemFullScreen(QWidget* widget) {
+  NSWindow* window = systemWindowOf(widget);
+  return window != nil && (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
+}
+
+bool shownTogether(QWidget* window, QWidget* other) {
+  NSWindow* one = systemWindowOf(window);
+  NSWindow* two = systemWindowOf(other);
+  return one != nil && two != nil && one.visible && two.visible && one.onActiveSpace && two.onActiveSpace &&
+         one.screen != nil && [one.screen isEqual:two.screen];
+}
+
+// The collection behaviour a window had before setFullScreenAuxiliary.
+static const char kBehaviorBefore = 0;
+
+void setFullScreenAuxiliary(QWidget* widget, bool on) {
+  NSWindow* window = systemWindowOf(widget);
+  if (window == nil) return;
+  NSNumber* before = objc_getAssociatedObject(window, &kBehaviorBefore);
+  if (on == (before != nil)) return;
+  if (!on) {
+    window.collectionBehavior = before.unsignedIntegerValue;
+    objc_setAssociatedObject(window, &kBehaviorBefore, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return;
+  }
+  objc_setAssociatedObject(window, &kBehaviorBefore, @(window.collectionBehavior), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  NSWindowCollectionBehavior behavior = window.collectionBehavior;
+  behavior &= ~(NSWindowCollectionBehaviorFullScreenPrimary | NSWindowCollectionBehaviorFullScreenNone |
+                NSWindowCollectionBehaviorCanJoinAllSpaces);
+  behavior |= NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorMoveToActiveSpace;
+  window.collectionBehavior = behavior;
+}
+
+void attachAbove(QWidget* widget, QWidget* parentWidget) {
+  NSWindow* window = systemWindowOf(widget);
+  NSWindow* parent = systemWindowOf(parentWidget);
+  if (window == nil || parent == nil || window == parent || window.parentWindow == parent) return;
+  if (window.parentWindow != nil) [window.parentWindow removeChildWindow:window];
+  [parent addChildWindow:window ordered:NSWindowAbove];
+}
+
+void detachFromParent(QWidget* widget) {
+  NSWindow* window = systemWindowOf(widget);
+  if (window.parentWindow != nil) [window.parentWindow removeChildWindow:window];
+}
+
+bool settingsPlaced(QWidget* widget, QWidget* design, bool over, QString& detail) {
+  NSWindow* window = systemWindowOf(widget);
+  NSWindow* host = systemWindowOf(design);
+  if (window == nil || host == nil) {
+    detail = QStringLiteral("no system window");
+    return false;
+  }
+  const auto yes = [](bool value) { return value ? QStringLiteral("yes") : QStringLiteral("no"); };
+  const bool hostFull = (host.styleMask & NSWindowStyleMaskFullScreen) != 0;
+  const bool ownFull = (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
+  const bool auxiliary = (window.collectionBehavior & NSWindowCollectionBehaviorFullScreenAuxiliary) != 0;
+  const bool attached = window.parentWindow == host;
+  detail = QStringLiteral("design: shown %1, active Space %2, full screen %3; window: shown %4, active Space %5, "
+                          "full screen %6, auxiliary %7, attached %8, has a parent %9")
+               .arg(yes(host.visible), yes(host.onActiveSpace), yes(hostFull), yes(window.visible),
+                    yes(window.onActiveSpace), yes(ownFull), yes(auxiliary), yes(attached),
+                    yes(window.parentWindow != nil));
+  if (!host.visible || !host.onActiveSpace || !window.visible || !window.onActiveSpace || ownFull) return false;
+  return over ? hostFull && auxiliary && attached : !hostFull && !auxiliary && window.parentWindow == nil;
+}
+
+void followActiveSpace(QObject* context, std::function<void()> changed) {
+  if (context == nullptr || !changed) return;
+  NSNotificationCenter* center = NSWorkspace.sharedWorkspace.notificationCenter;
+  id observer = [center addObserverForName:NSWorkspaceActiveSpaceDidChangeNotification object:nil queue:nil
+                                usingBlock:^(NSNotification*) { changed(); }];
+  QObject::connect(context, &QObject::destroyed,
+                   [observer] { [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:observer]; });
+}
+
+bool chooseSystemMenuItem(const QString& title, QString& error) {
+  if (qEnvironmentVariableIsEmpty("MITCAD_TEST_INPUT")) {
+    error = QStringLiteral("only a UI script chooses an item of the system's menu bar");
+    return false;
+  }
+  const QRegularExpression pattern(title);
+  if (!pattern.isValid()) {
+    error = QStringLiteral("not a regular expression: %1").arg(title);
+    return false;
+  }
+  std::function<bool(NSMenu*)> choose = [&](NSMenu* menu) -> bool {
+    [menu update];
+    for (NSMenuItem* item in menu.itemArray) {
+      if (item.submenu != nil) {
+        if (choose(item.submenu)) return true;
+      } else if (!item.hidden && item.enabled && pattern.match(QString::fromNSString(item.title)).hasMatch()) {
+        [menu performActionForItemAtIndex:[menu indexOfItem:item]];
+        return true;
+      }
+    }
+    return false;
+  };
+  if (NSApp.mainMenu != nil && choose(NSApp.mainMenu)) return true;
+  error = QStringLiteral("no enabled item of the system's menu bar matches '%1'").arg(title);
+  return false;
 }
 
 #ifdef MITCAD_MAC_UI

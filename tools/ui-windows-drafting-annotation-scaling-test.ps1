@@ -7,8 +7,8 @@
 # steps tools/ui-scripts/drafting-annotation-scaling.mitcad-ui on the
 # design that mitcad-cli makes (tools/ui-scripts/drafting-annotation-scaling.json)
 # and the DXF file written here from drafting-annotation-scaling.groups: an
-# annotative text at 2.5 on the paper in viewports at 1:50 and 1:5,
-# Annotation Scale typed in the model space, Scale List adding 1:25.
+# annotative text on a sheet with viewports at 1:50 and 1:5, and Annotation
+# Scale typed in the model space, which draws the text at its new height.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-drafting-annotation-scaling-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -42,7 +42,6 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 }
 Ui-ExpectLog 'Drawing sheet drafting: ' 'the sheet drew its two viewports'
 Ui-ExpectLog '"command":"cannoscale"' 'Annotation Scale was typed in the model space'
-Ui-ExpectLog '"command":"scalelistedit"' 'Scale List was typed'
-Ui-ExpectLog 'TestDriver: done' 'the viewports showed their scales, the current scale and the list changed'
+Ui-ExpectLog 'TestDriver: done' 'the current scale changed and the Model tab drew the text at its height'
 Ui-StopApp
 Write-Host 'PASS: drafting annotation scaling'

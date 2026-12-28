@@ -129,12 +129,21 @@ fn a_multiline_text_takes_its_styles_look_and_follows_the_style() {
             oblique: 15f64.to_radians(),
         }
     );
-    // Its box is wider at the top than the upright one in the sheets'
-    // font would be: its lines' letters lean right.
+    // Its box ends at the wider line's width in the shape font at width
+    // factor 0.7, and past it by the lean of that line's letters.
     let e = d.model.get(m).unwrap().clone();
     let slanted = e.outline().extent().rect().unwrap();
-    let upright = e.kind.outline().extent().rect().unwrap();
-    assert!(slanted.max[0] != upright.max[0], "{slanted:?} {upright:?}");
+    let found = shape_metrics(FontLibrary::shared(), BUILTIN_FILE, "", None);
+    let metrics = found.expect("a shape font");
+    let w = f64::max(
+        measure("TWO", &*metrics, 5.0, 0.7),
+        measure("LINES", &*metrics, 5.0, 0.7),
+    );
+    let right = w + 5.0 * 15f64.to_radians().tan();
+    assert!(
+        (slanted.max[0] - right).abs() < 1e-6,
+        "{slanted:?}, not {right}"
+    );
 
     // What is kept goes through a save.
     let saved = save_inline(&d);

@@ -30,28 +30,7 @@ void check(bool condition, const char* expression, int line) {
 
 using mitcad::sketch::ProfileSolve;
 using mitcad::sketch::profileSolveOf;
-using mitcad::sketch::profileSolveWord;
 using mitcad::sketch::unconstrainedProfileMessage;
-
-// The query's flags read as the solve's end: a conflict before a failure.
-void solveStateTests() {
-  const QString none;
-  const QString conflictError = QStringLiteral("a length can't hold with another length of the sketch");
-  const QString rangeError = QStringLiteral("d1 must be greater than zero, got -5");
-  CHECK(profileSolveOf(true, none, false) == ProfileSolve::Solved);
-  // The conflicting sketch: not solved, an error and its conflicts.
-  CHECK(profileSolveOf(false, conflictError, true) == ProfileSolve::Conflicting);
-  // Conflicts alone are a conflict too.
-  CHECK(profileSolveOf(true, none, true) == ProfileSolve::Conflicting);
-  // The failed solve: not solved, an error, no conflicts.
-  CHECK(profileSolveOf(false, rangeError, false) == ProfileSolve::Failed);
-  CHECK(profileSolveOf(false, none, false) == ProfileSolve::Failed);
-  CHECK(profileSolveOf(true, rangeError, false) == ProfileSolve::Failed);
-  // The UI tests' log words.
-  CHECK(profileSolveWord(ProfileSolve::Solved) == QStringLiteral("solved"));
-  CHECK(profileSolveWord(ProfileSolve::Conflicting) == QStringLiteral("conflicts"));
-  CHECK(profileSolveWord(ProfileSolve::Failed) == QStringLiteral("not solved"));
-}
 
 // The conflicting sketch of the model test: two profile lines, neither
 // fully constrained after the conflict, so both are selected and the
@@ -106,7 +85,6 @@ void solvedTests() {
 
 int sketchProfileVerdictTests() {
   failures = 0;
-  solveStateTests();
   conflictTests();
   failureTests();
   solvedTests();

@@ -4,7 +4,8 @@
 //! as the `.f3d` and `.ipt` body records, in its binary form (in the
 //! entity, or from R2013 on in the data storage) or its text form (up to
 //! R2010, in blocks whose printable characters are mirrored: c becomes
-//! 0x9F - c). Both are parsed by the `.f3d` reader's ASM code
+//! 0x9F - c, a space and a line's end stay). Both are parsed by the
+//! `.f3d` reader's ASM code
 //! (`mitcad_asm::asm`), the text form through its text tokeniser.
 
 #[cfg(feature = "solids")]
@@ -35,15 +36,29 @@ pub fn unmask(data: &[u8]) -> Vec<u8> {
         .collect()
 }
 
-/// Masks text as the entity stores it (the test files).
+/// Masks text as the entity stores it: its printable characters mirrored,
+/// its spaces and line ends as they are. The specification's example of a
+/// region has it so; a strict reader refused the files with regions that
+/// had 0x7F there (mitcad#6601).
 pub fn mask(text: &[u8]) -> Vec<u8> {
-    text.iter()
-        .map(|&b| match b {
-            0x21..=0x7e => 0x9f - b,
-            b' ' => 0x7f,
-            _ => b,
-        })
-        .collect()
+    text.iter().map(|&b| dxf_mask_byte(b)).collect()
+}
+
+/// The text form (unmasked, its lines ending in a line feed) as an entity
+/// stores it: each line ends in a carriage return and a line feed, as in
+/// the specification's example of a region (mitcad#6601), masked
+/// ([`mask`]).
+pub fn stored_text(text: &[u8]) -> Vec<u8> {
+    let mut lines = Vec::with_capacity(text.len() + text.len() / 32);
+    let mut last = 0;
+    for &b in text {
+        if b == b'\n' && last != b'\r' {
+            lines.push(b'\r');
+        }
+        lines.push(b);
+        last = b;
+    }
+    mask(&lines)
 }
 
 /// Where an entity's B-rep record came from.
@@ -88,7 +103,7 @@ pub fn parse(form: Form, bytes: &[u8]) -> Result<AsmFile, String> {
 
 /// A byte of the text form as DXF's groups hold it (mitcad#4877): a
 /// printable character c mirrored to 0x9F - c as in the entity, the space
-/// kept (the entity stores it as 0x7F). Its own inverse.
+/// kept. Its own inverse.
 pub fn dxf_mask_byte(b: u8) -> u8 {
     match b {
         0x21..=0x7e => 0x9f - b,
@@ -373,5 +388,20 @@ mod tests {
         assert_eq!(unmask(&masked), expected);
         // The specification's rule: printable c is stored as 0x9F - c.
         assert_eq!(mask(b"A"), [0x9f - b'A']);
+    }
+
+    /// The specification's example of a region begins so (mitcad#6601): a
+    /// space is stored as a space, a line ends in a carriage return and a
+    /// line feed; both come back.
+    #[test]
+    fn the_stored_text_keeps_its_spaces_and_ends_its_lines() {
+        let text = b"106 11 1 0\nbody $1 $2 #\n";
+        let stored = stored_text(text);
+        assert_eq!(&stored[..12], b"\x6e\x6f\x69 \x6e\x6e \x6e \x6f\r\n");
+        assert!(!stored.contains(&0x7f));
+        assert!(stored.ends_with(b" \x7c\r\n"));
+        // Lines that end so already stay.
+        assert_eq!(stored_text(b"1\r\n2\r\n"), mask(b"1\r\n2\r\n"));
+        assert_eq!(dxf_lines(&unmask(&stored)), dxf_lines(text));
     }
 }

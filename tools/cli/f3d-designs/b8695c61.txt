@@ -351,3 +351,4 @@ own test: up to 104 s in the bundle checks of 22.12.2026 (mitcad#6060)
 # The five faces are Extrude8's alone, so the main body is to end with the
 # file's 729 (core/import/docs/f3d-history.md, "The last faces of the report
 # #1997 design").
+file size: 1350576

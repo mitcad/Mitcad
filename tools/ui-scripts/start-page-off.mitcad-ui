@@ -2,7 +2,9 @@
 # A kept Show start page at launch "off" (start/showAtLaunch false, written
 # by start-page.mitcad-ui as an earlier version kept it) is not read
 # (mitcad#2344, owner 23.11.2026): MitCad starts on the Start tab all the
-# same, and leaving the page shows the Solid tab. Run with MITCAD_START_PAGE=1 by
+# same, the quick actions' tiles read as their commands (mitcad#5913, as in
+# start-page-actions.mitcad-ui, here Docked on Linux), and leaving the page
+# shows the Solid tab. Run with MITCAD_START_PAGE=1 by
 # tools/ui-start-page-test.sh (Linux) and tools/ui-windows-start-page-test.ps1
 # (Windows). For AppKit, tools/ui-macos-start-page-test.sh replaces the
 # step that reads Ribbon tab START's place and the steps from "mark" to the
@@ -16,6 +18,15 @@ sleep 500
 expect-ever '^Ribbon tab shown: START$'
 expect-never '^Start page at launch: off'
 expect-ever '^Ribbon tab START at ' 10
+expect-ever '^Start page action New Design at ' 10
+expect-ever '^Start page action Open at ' 10
+expect-ever '^Start page action Open Project at ' 10
+expect-ever '^Start page action Import at ' 10
+expect-never '^Start page action (Open Design|Import File) at '
+expect-widget-property startPageAction_file.new_design text 'New Design'
+expect-widget-property startPageAction_file.open text 'Open…'
+expect-widget-property startPageAction_file.open_project text 'Open Project…'
+expect-widget-property startPageAction_file.import text 'Import…'
 # Over the page the toolbar panel with the workspace tabs is hidden (the
 # Start page has no workspace, mitcad#2082). A view command brings the
 # underlying untitled design into view and shows the Solid tab.

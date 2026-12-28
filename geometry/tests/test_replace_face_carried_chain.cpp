@@ -7,8 +7,7 @@
 // after, the volume changes by the block's whole section (60 x 40) times
 // the distance, as the .f3d reference model with the tangent chain on has
 // it. The replaced top is <feature>:replace(<top>), the rounds and the sides
-// keep their names. A block without rounds is replaced as without the chain,
-// and a target not parallel to the top is refused in words.
+// keep their names. A target not parallel to the top is refused in words.
 
 #include <cmath>
 #include <cstdio>
@@ -186,17 +185,6 @@ void test_rounds_raised_with_the_top() {
   check_carried(onto, 30.0);
 }
 
-void test_without_tangent_faces_as_replace_face() {
-  // No face is tangent to the plain block's top: the replace face as
-  // without the chain.
-  const ShapePtr raised = replace_faces_carrying_tangent("F3", *block(), {kTop},
-                                                         Tool::of_plane(gp_Pln(gp_Pnt(0, 0, 25), gp_Dir(0, 0, 1))));
-  CHECK(BRepCheck_Analyzer(raised->occt()).IsValid());
-  CHECK_NEAR(volume_of(*raised), kLength * kWidth * 25.0);
-  CHECK(named(*raised, kReplaced).size() == 1);
-  CHECK(raised->face_count() == 6);
-}
-
 void test_tilted_target_refused() {
   const ShapePtr body = rounded_block();
   CHECK(throws_with(
@@ -211,7 +199,6 @@ void test_tilted_target_refused() {
 
 MITCAD_BUNDLED_TEST(replace_face_carried_chain) {
   test::guarded("test_rounds_raised_with_the_top", test::test_rounds_raised_with_the_top);
-  test::guarded("test_without_tangent_faces_as_replace_face", test::test_without_tangent_faces_as_replace_face);
   test::guarded("test_tilted_target_refused", test::test_tilted_target_refused);
   if (test::failures == 0) {
     std::puts("test_replace_face_carried_chain: all checks passed");

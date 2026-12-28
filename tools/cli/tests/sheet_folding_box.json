@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The stages of a board carton (mitcad#6759): the FEFCO 0201 slotted box of sheet_board_box.json, twelve creases that develop by the crease deduction, folded one after the other. Finished, its volume is the body's as the kernel measures it; the last fold at its whole angle is the finished box, half way through the sixth fold is 5.5 of 12."},
+  {"cmd": "add_standard_box", "style": "fefco_0201", "length": 300, "width": 200, "height": 150, "board": "c_flute", "radius": 0.5},
+  {"expect": {"feature": "F16", "status": "ok", "bodies": 1}},
+  {"expect": {"query": {"query": "properties", "bodies": ["F4.b0"]}, "at": "bodies.0.volume", "keep": "carton"}},
+  {"expect": {"query": {"query": "sheet_folding", "body": "F4.b0", "percent": 100}, "at": "volume", "value_kept": "carton"}},
+  {"expect": {"query": {"query": "sheet_folding", "body": "F4.b0", "fold": 12}, "result": {"percent": 100, "steps": 12, "fold": {"step": 12, "numbers": [12]}}}},
+  {"expect": {"query": {"query": "sheet_folding", "body": "F4.b0", "percent": 45.833333333333336}, "result": {"fold": {"step": 6, "numbers": [6]}}}},
+  {"expect": {"query": {"query": "sheet_folding", "body": "F4.b0", "percent": 0}, "result": {"percent": 0, "together": false, "steps": 12, "fold": {"step": 1, "numbers": [1], "degrees": 0}}}}
+]

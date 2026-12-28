@@ -983,7 +983,8 @@ impl WorkingCopy {
 
     /// Records a save of `path` as [`WorkingCopy::save`] does, written over
     /// the content whose SHA-256 is `from`: what the window's design
-    /// started from, or what the user agreed to overwrite. When an update
+    /// started from (also where its file was missing, mitcad#7035), or what
+    /// the user agreed to overwrite. When an update
     /// or a choice replaced that content before the write, the save goes on
     /// the version it was, not on the one recorded since, so that its
     /// upload asks (mitcad#6895).

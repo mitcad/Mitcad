@@ -53,7 +53,10 @@ mitcad#1335 section 3; mitcad#3331).
   support and load selecting something, and every body held against
   rigid-body motion, the free motions named: "body Block can move along Y,
   move along Z and rotate about X" (the null space of the supports'
-  conditions on the six rigid motions).
+  conditions on the six rigid motions). A frictionless round face
+  (`quadric.rs`: a cylinder, a cone, a sphere through the face's nodes) has the
+  surface's own normals, so that a round part free to turn is named, not held
+  by the elements' normals, 0.02° to 0.2° off.
 - **Solvers** behind one interface (`solver::prepare`), chosen by memory:
   direct (faer's sparse LDLᵀ after an approximate minimum degree
   ordering, mitcad#3331) when its factor fits in
@@ -103,7 +106,9 @@ mitcad#1335 section 3; mitcad#3331).
   in words.
 - **Probes** (`probe`): the element a point lies in (Newton's method on
   the element's map; a point a little outside a curved face's facets is
-  taken in the nearest element) and the results there.
+  taken in the nearest element) and the results there: stresses, strains,
+  plastic strains and heat fluxes between the averages at the element's
+  nodes, which the colors show.
 - **VTK file** (`vtk`): the mesh and one load case as a `.vtu` file
   (quadratic tetrahedra, cell type 24; displacement, von Mises, stress and
   strain at the nodes, the body per cell; the units in a comment).
@@ -146,13 +151,17 @@ method), Ericsson and Ruhe (the spectral transformation), Wu and Simon
   inertia, whatever the ordering). An analysis makes one symbolic
   analysis and factorises every shifted matrix with it (they share the
   stiffness' pattern); its memory estimate counts two factors (the
-  shift-invert one stays while the Sturm check factorises another).
+  shift-invert one stays while the Sturm check factorises another; one for
+  a range, whose modes are counted first and checked then) or, when it is
+  more, every mode's strain and stress (960 bytes an element).
 - **Modal analysis** (`modal::solve_modal`): `K φ = ω² M φ`, the N lowest
   modes (verified by the Sturm check: when it counts more below the last
   one found, more are asked for) or every mode in a frequency range (the
   count from two Sturm checks, the shift in the range's middle). Free
   bodies are allowed (the shift then a little below 0); a mode whose
-  mass-norm lies in its bodies' rigid motions is marked rigid. An optional
+  mass-norm lies in its bodies' rigid motions is marked rigid when it is
+  among the lowest as many as the motions nothing holds (a block that
+  bounces on an elastic support is not). An optional
   prestress adds the geometric stiffness of a load case's static state.
   Participation factors and effective masses along and about the axes
   through the centre of mass.
@@ -175,19 +184,14 @@ method), Ericsson and Ruhe (the spectral transformation), Wu and Simon
   iterative solver, a load case that loads nothing, a prestress at the
   buckling load, a free body in a buckling study, too many modes.
 
-`tests/solver/eigen_analysis.rs`: a cantilever's two lowest bending pairs and a
-free–free beam's first (Euler–Bernoulli), a simply supported thick
-plate's modes (1, 1), (1, 2) and (2, 1) against the exact 3D solution
-(the flexural Rayleigh–Lamb equation), Euler's column (pulled: the
-multipliers negative), a tube under outside pressure (`3 E'I/R³`, within
-1.5 %), the others within 1 % on the finest mesh and closer
-than on a coarse one (the free–free beam: its frequency falling with the
-mesh, since its exact 3D value lies a little below the beam theory's); the six rigid modes carrying the whole mass, the
-first bending pair's effective mass (61.3 %), a frequency range against
+`tests/solver/eigen_analysis.rs`: a cantilever's two lowest bending pairs
+(Euler–Bernoulli) within 1 % on the finest mesh and closer than on a coarse
+one, the first pair's effective mass (61.3 %); Euler's column pressed on its
+free end, a bar's reversed multipliers before a strut's own, a tube under
+outside pressure (`3 E'I/R³`, within 1.5 %); a frequency range against
 the lowest modes, the prestress raising and lowering the frequency and
-refused past buckling, two bodies bonded end to end and side by side
-against the whole beam's frequency, rigid modes and buckling load, and the
-refusals.
+refused past buckling, two bodies bonded end to end against the whole beam:
+free, with six rigid modes, and buckling.
 
 ## Phase 3: steady-state heat and thermal stress (mitcad#3277)
 
@@ -238,7 +242,10 @@ refusals.
   `ρ c ∂T/∂t = ∇·(k ∇T) + q` from a starting temperature per node to an end
   time, on the same conduction matrices, conditions and contacts, each
   condition with an optional `TimeTable` of factors. The heat capacity is
-  lumped by the consistent matrix' diagonal (every node's positive). The
+  lumped by the consistent matrix' diagonal (every node's positive); the
+  warming that heat fluxes and heat generation drive is solved beside it with
+  the consistent capacity, and what the lumped one misses of it is added as a
+  load, so an insulated body making heat warms evenly on every mesh. The
   scheme is Alexander's two-stage, second-order, L-stable diagonally implicit
   Runge–Kutta method: one matrix for both stages, so a fixed step factorises
   once per stretch of constant conditions; the automatic step halves and
@@ -255,50 +262,43 @@ refusals.
   starts at least at the lumped temperature at which the radiating faces
   give off the heat the fluxes and the generation bring in (mitcad#3332).
 
-`tests/thermal` (one test binary): a wall with convection and one with
-heat generation (exact on every mesh, both solvers, the heat balance), a
-quarter tube generating heat with an insulated bore against
-`T(r) = Ts + q (b² − r²) / 4k − q a² ln(b/r) / 2k` (the error falling with
-refinement, below 1 % of the rise on the finest mesh), a wall radiating
-against the surface temperature where conduction meets radiation, the
-refusals, the results file, field, probe and VTK file; a free bar heated
-(`α ΔT x`, no stress), one held at both ends (`σ = −E α ΔT`, its
-reaction `σ A`), the temperatures of a heat conduction linear along a
-free bar held at one corner and on two planes, so that its cross-sections
-bend freely (no stress), and heat combined with a pull; heat through
-bonded contacts (`contacts.rs`, mitcad#3332: two bodies conducting as one
-on matching and non-matching meshes with both solvers, two materials in
-series, a contact conductance's series resistance and jump, a body
-determined through its contact, the refusals). The solid cylinder
-generating heat on generated meshes and FieldCraft's modal, buckling and
-heat cases are `core/tetmesh`'s tests.
+`tests/thermal` (one test binary): a wall with convection (exact on every mesh,
+both solvers, the heat balance), a quarter tube generating heat with an
+insulated bore against `T(r) = Ts + q (b² − r²) / 4k − q a² ln(b/r) / 2k` (the
+error falling with refinement, below 1 % of the rise on the finest mesh), a wall
+radiating against the surface temperature where conduction meets radiation, the
+refusals, the results file, field, probe and VTK file; the temperatures of a
+heat conduction linear along a free bar held at one corner and on two planes, so
+that its cross-sections bend freely (no stress), and heat combined with a pull;
+heat through bonded contacts (`contacts.rs`, mitcad#3332: two materials in
+series, on matching and non-matching meshes with both solvers, a contact
+conductance's series resistance and jump, a body determined through its
+contact). The solid cylinder generating heat on generated meshes and
+FieldCraft's modal, buckling and heat cases are `core/tetmesh`'s tests.
 
 ## Not yet here
 
-Brought up to date by mitcad#5179. Every phase of mitcad#1335 is on the
-`simulation` branch: the solver core with bonded contacts, the error
+Brought up to date by mitcad#6634. Every phase of mitcad#1335 is here and
+released since 0.96.0: the solver core with bonded contacts, the error
 estimate, mesh convergence, the multigrid and the sparse direct solver
 (phase 1, below), modal analysis and buckling (phase 2), heat and thermal
 stress (phase 3), contacts that open and slide with bolt preload (phase
 4), large displacements and plasticity (phase 5), beams, shells and mixed
 models (phase 6), topology optimisation with its stress constraint (phase
-7) and the GPU backend (phase 8), each in its section below. The SIMULATE
+7) and the GPU backend (phase 8), each in its section below. The Simulate
 workspace, the studies in the model, their commands, the results cache, the
 report and `mitcad-cli simulate` use this crate (`core/model/src/simulation`,
 `reference/simulation.md`, "Simulation studies"), on meshes the analysis mesher makes
 (`core/tetmesh`, mitcad#2630). Its reference tests run FieldCraft's
 verification cases (static, modal, buckling, heat) on this solver
-(`core/tetmesh/tests/fieldcraft-cases`).
+(`core/tetmesh/tests/fieldcraft-cases`). The GPU was compared with the CPU on
+a Vulkan adapter (mitcad#5694; the check is `core.fea_gpu`).
 
-What is still to come is measured, not written: the GPU comparisons on
-real Vulkan and DirectX 12 adapters (criterion 4, mitcad#3882 and
-mitcad#5694; the check `core.fea_gpu`, its record and the commands of each
-platform are there), the reference meshes' data with the finite
-element results on them (criterion 2, mitcad#4811; the tools are in
-`tools/mesher-reference/`, mitcad#5180), and the speed limits timed on the
-reference machine (criterion 3, the ignored tests of
-`core/model/src/simulation/speed_tests.rs`). The branch is released as one
-whole when those are in (mitcad#1335 section 16).
+What is still to come is measured, not written: the reference meshes' data
+with the finite element results on them (criterion 2, mitcad#4811; the tools
+are in `tools/mesher-reference/`, mitcad#5180), and the speed limits timed on
+the reference machine (criterion 3, the ignored tests of
+`core/model/src/simulation/speed_tests.rs`).
 
 ## Tests
 
@@ -311,14 +311,13 @@ falling with refinement, Lamé's thick tube (radial displacement within 1 %,
 hoop stress within 3 % at the bore), the reactions balancing face, edge,
 vertex, gravity, remote and bearing loads, load cases by superposition,
 the pin support, the direct and iterative solvers agreeing, and the
-pre-check's messages (free motions, missing values, conflicting supports
-by the names of those that conflict, a support selecting nothing),
-cancellation and the memory limit.
+pre-check's messages (free motions, conflicting supports
+by the names of those that conflict), cancellation and the memory limit.
 
 `tests/solver/results_io.rs`: the results file read back the same and damaged,
 cut, other-version and longer files refused; a probe inside the mesh
 (exact displacement, stress and strain of a uniform tension) and one
-outside; the VTK file's pieces, data arrays and cell types.
+outside.
 
 ## Contacts (mitcad#3283)
 
@@ -356,9 +355,9 @@ them (mitcad#1335 section 7.4).
   its first body with the bodies bonded to it.
 
 Tests: `tests/analysis/bonded.rs` (the touching faces found, not edges;
-the tolerance; a bar in tension exact on matching and non-matching meshes
-with both solvers; a bar of two bonded bodies within 1 % of one body; a body held through
-its contact; the refusals; the tie points' gaps and normals).
+a bar in tension exact on matching and non-matching meshes
+with both solvers, its second body held through its contact; a finer side
+covered in part; a contact that does not touch refused).
 
 ## The mortar tie (mitcad#3330)
 
@@ -426,14 +425,13 @@ every admissible displacement.
   solve. `converge_model` does the same for bodies expanded by their
   temperatures (thermal stress), solved again on each mesh.
 
-Tests: `tests/analysis` (`multigrid`: a Poisson system over several levels
-in few iterations, a cantilever large enough for several levels as the
-direct solver solves it, iterations that hardly grow with the mesh;
-`convergence`: no error in a uniform stress, the error falling as a
-cantilever's mesh is refined, local refinement where the error is large,
-the driver refining until the tip deflection settles within 3 % of beam
-theory, in every load case, never on a mesh that stayed as it was;
-`thermal/thermal_stress`: a heated plate refined until its stress settles).
+Tests: `tests/analysis` (`multigrid`: a Poisson system in few iterations,
+iterations that hardly grow with a cantilever's mesh, a bent plate as the direct
+solver solves it; `convergence`: the error falling as a cantilever's mesh is
+refined, local refinement where the error is large, the driver refining until
+every load case settles, the bent one within 1 % of beam theory, never on a mesh
+that stayed as it was; `thermal/thermal_stress`: a heated plate refined until
+its stress settles).
 
 ## Nonlinear analysis: large displacements and plasticity (mitcad#3279)
 
@@ -456,9 +454,12 @@ material in `plasticity`:
   `−p n` on the deformed faces (their normal and area at the current
   displacement, `follower_pressure_forces`); forces, gravity and the
   centrifugal force are dead.
-  The pressure's own stiffness (unsymmetric) is not in the tangent, so
-  both linear solvers keep a symmetric matrix; where pressures turn far
-  the iterations converge linearly instead of quadratically.
+  The pressure's own stiffness, made symmetric (`pressure_stiffness.rs`; it
+  is so by itself where the pressed area's edges are held or end at a
+  symmetry plane), is in the tangent with rubber or contacts that open, whose
+  solver takes a tangent that is not positive definite (mitcad#7034).
+  Elsewhere it is left out; where pressures turn far those iterations
+  converge linearly instead of quadratically.
 - **Moments and loads at a point** (`carried.rs`): with large
   displacements a Moment, a Remote load and the pull on a point mass are
   put on the displaced faces at every iteration, so a moment keeps its size
@@ -532,13 +533,75 @@ material in `plasticity`:
   longer positive definite; the linear solver refused it, and the increment
   was halved. A state in balance that has no positive tangent (a limit load,
   a post that buckles) still ends the analysis as before.
+- **The iterations of plastic bodies** (`nonlinear/yielding.rs`,
+  mitcad#6954), in a study without rubber and without contacts that open or
+  slide:
+  - An increment starts where the last one was heading. The stiffness of a
+    converged state is the elastic one, as nothing flows until the load moves
+    on, and Newton's first correction with it goes far off once a section has
+    yielded through.
+  - A correction that goes too far is shortened by the line search above; the
+    place it ends at is the next iteration's, not calculated again.
+  - A stiffness is kept for the next correction (modified Newton) when at the
+    rate the last one converged three more reach the tolerance.
+  - The iterative solver solves a correction as exactly as its iteration can
+    use (an inexact Newton method, Eisenstat and Walker 1996; mitcad#7338).
+    What may be left of it is a tenth of the square of what the last correction
+    left of the residual: a tenth at most, while a section yields through and a
+    correction takes a tenth off the residual. Conjugate gradients stop when no
+    more than that is left both of the linear residual and of the correction in
+    the energy norm, which their last ten steps tell (`compute::Rough`): the
+    residual alone does not tell a rough correction from a poor one, as a small
+    force left on a yielded section is a large part of it. They stop at the
+    same share of the residual alone from 1e-3 down, and at 1e-7 in any case;
+    the GPU's go on to that. The increment still ends by the elements' own
+    residual. The first correction of an increment that moves the supports, and
+    one with loads that turn with their faces, are solved to 1e-7.
+  - The reported lattice's first two load steps on its own 1 mm mesh (343 853
+    unknowns, iterative on the CPU) took 706 s with the meshing when every
+    correction was solved to 1e-7, in 38 iterations, and 396 s with 1e-3 as the
+    widest residual, in 32: 33 s of meshing, 42 s of elements, 66 s to prepare
+    29 stiffnesses and 251 s in 1870 iterations of conjugate gradients, some 58
+    a correction. The energy came after that run. By hand:
+    `tools/cli/simulation-nonlinear-whole-steps-reported-test.py --cli
+    <mitcad-cli> --work <folder> --reported-mesh`.
+  - A stiffness that is not positive definite is not used: the last one that
+    was goes on, when the memory holds both, until the residual has halved;
+    the increment fails when it does not. So no state is reached that would
+    not stand on its own. The direct solver tells by its pivots. Conjugate
+    gradients stopped early may not have met it, so once the residual is within
+    `1e4` times the tolerance a stiffness must have solved one correction to
+    1e-7 before it is kept.
+  - An increment has all of its `max_iterations`: while a section yields
+    through, the residual hardly falls for ten iterations and then falls at
+    once (the reported lattice's first load step is at 0.75 after eight and
+    converged after fifteen), so its rate does not tell whether it converges.
+  - The size grows back after two increments with at most a third of
+    `max_iterations` new stiffnesses. When an increment of the larger size
+    fails, twice as many come before the next try (at most 16); one that
+    converges sets it back to two. In the reported lattice (GitHub
+    mitcad/Mitcad#1989) every third increment had been such a try, and failed.
+  - The residual, its tolerance and the law are those of every study, so a
+    step of the same size ends in the same state: `src/nonlinear_tests.rs`
+    solves a pressed strut's load steps with these iterations and with whole
+    Newton iterations, and the force, the largest stress, the largest plastic
+    strain and the nodes' places agree within 1 % (mitcad#7147).
+  - The reported lattice to its whole load on its own 1 mm mesh takes hours and
+    is run by hand:
+    `tools/cli/simulation-nonlinear-whole-steps-reported-test.py --steps 100
+    --reported-mesh`, with `--before` to compare with another version's solve.
+    Two versions are compared on one mesh only: the largest stress and plastic
+    strain are those of one point, and two 1 mm meshes of the lattice gave
+    0.116 and 0.078 with forces within 0.03 % of each other.
 - **Results** (`NonlinearSolution`): a `StaticResult` per kept step (the
   end of each planned step, and the last converged state when it stopped
   early), named `Step 1`, …; the stresses are Cauchy stresses
   `F S Fᵀ / J`, the strains Green–Lagrange (or small), both and the
   equivalent plastic strain extrapolated from the integration points to
   the corners (the linear field through the four points) and averaged to
-  the mid-edge nodes; reactions from the out-of-balance forces at the
+  the mid-edge nodes, and not brought back to the hardening curve there: in a
+  perfectly plastic beam bent to five times its yield curvature the nodes read
+  up to 18 % over the yield strength, the integration points have it exactly; reactions from the out-of-balance forces at the
   held nodes, their moments from the deformed places. The summary has
   each kept step's load factor, every increment tried with its residual
   per iteration (`Increment`, the convergence history) and `stopped`, the
@@ -554,29 +617,28 @@ Verification (mitcad#1335 section 16, criterion 5), `tests/nonlinear`:
   law within 1e-5, with small displacements and with large ones (the
   logarithmic strain, the reaction `s A₀ / l`); the uniform field is exact on any mesh, so its
   convergence test is two meshes and two step sizes giving the same
-  values. A curve of two points gives the bilinear result.
+  values.
 - **A cantilever with a large tip rotation** (length 50 depths, a dead
   tip force with `P L² / E I = 2`, the tip turned about 45°) against the
   elastica integrated in the test: every step's tip deflection within
   1 %, at the full load the deflection and rotation within 1 % and the
   shortening within 2 %; a coarser mesh is further off.
-- **Limit loads** with large displacements: a perfectly plastic bar pulled
-  by 1.5 times what it carries stops at 66.7 %, and a bar of
-  `s = 500 ε^0.15` MPa at Considère's largest force, 323.8 MPa on its first
+- **A largest force** with large displacements: a bar of
+  `s = 500 ε^0.15` MPa stops at Considère's, 323.8 MPa on its first
   section.
 - **An end moment** with `M L / E I = 1` against the circle it bends a bar
   to, the moment whole at the wall; **a post with its load on an arm** of
   half its length against `k L tan k L = L / a` (Timoshenko and Gere).
 - **A ring turned by 5° on a pin** has no stress (with the first tangents
   kept it had more than 1000 MPa at the hole).
-- **A leaning strut pressed far past yield** along points of a reported
-  curve (47.6 MPa, a slope of 30 MPa): its three load steps are taken whole
-  and end within 1 % of twelve steps' force (two were halved without the line
-  search).
-- The steps: a whole load in one step too large for four iterations is
-  halved until it converges, to the eight-step result; a perfectly
-  plastic bar pulled past its limit load stops at 80 % with its message;
-  a pressure turned with its face; the results file.
+- The steps: a perfectly plastic bar pulled past its limit load stops at 80 %
+  with its message; the results file.
+- **A strut pressed far past yield** (`growing.rs`, mitcad#6954), leaning at
+  45°, by 0.1 mm a load step along points of a reported curve, with six
+  iterations at most: the first step is halved and the last ones are whole
+  again. The iterations of a plastic body end where whole Newton iterations
+  do (`src/nonlinear_tests.rs`, mitcad#7147): the same strut's force, stress,
+  strain and places within 1 %.
 
 ### Rubber and contacts that slide far (mitcad#6434)
 
@@ -620,17 +682,38 @@ displacements are large (`sliding.rs`).
 - **Rounds that swing** (`rounds.rs`, mitcad#7034): a round's pairing stands
   still while the bodies move, so the next one answers what the last one moved.
   Between bodies that yield easily (two thin arms that press each other) the
-  answer can be larger than the change and point the other way: paired where the last round ended, the rounds move
-  apart at any load step. Once a round moves the bodies back by more than half
-  of what the last one moved them, the next is paired a share of the way, the
-  multipliers too (Aitken's relaxation; Irons and Tuck 1969). A step still ends
-  only when a fresh pairing of the bodies as they are leaves it in balance.
-  `Control::with_rounds` tells every round with the corners that press.
+  answer can be larger than the change and point the other way: paired where the
+  last round ended, the rounds move apart at any load step. Once a round moves
+  the bodies back by more than half of what the last one moved them, the next is
+  paired a share of the way, the multipliers too (Aitken's relaxation; Irons and
+  Tuck 1969). A step still ends only when a fresh pairing of the bodies as they
+  are leaves it in balance.
+  `Control::with_rounds` tells every round with the corners that press and
+  its iterations.
+- **A gap follows both surfaces** within a round, to the second order of what
+  they have moved since the pairing (`moving_gap.rs`, mitcad#7034): how the
+  place met slides over the other face, how that face leans, and its curvature.
+  With the places and the direction kept, two arms that lie on each other and
+  lean together seem to come nearer by their thickness times the angle's
+  square, and the pressure on them would gain work from it: a load along the
+  pair that is not there, under which soft arms give way to the side. A fresh
+  pairing starts without any movement, so the balance a step ends in is as it
+  was.
+- **The help for free bodies** (`help.rs`, mitcad#7034): a body its contacts
+  leave free has a tangent that cannot be solved, so 1e-8 of the diagonal is
+  added to it while there are contacts. Rubber's diagonal is that of its bulk
+  modulus, and over a thin arm's nodes the help is about as stiff as the arm
+  against bending: the corrections came out short by the same share each time.
+  The helped tangent now only leads conjugate gradients on the bodies' own;
+  along a direction in which they have no stiffness, or a negative one, the help
+  stays.
 - **Newton's iterations** with either: they start where the last step was
   heading, a correction that goes past the balance along it (the work the
   forces out of balance do changes its sign) is shortened to it, and the
   factorisation takes a tangent that is not positive definite, so only the
-  direct solver is taken.
+  direct solver is taken. The tangent has the stiffness of the pressures that
+  turn with the walls: without it the bend's iterations fell by a fifth each at
+  37 % of its load, slower the larger the load (mitcad#7034).
 - **Rolling**: a round section between contacts without friction is free to
   roll, and on a mesh it rolls from corner to corner in jumps no step is
   small enough for. Such a study may stop on its way; its message says to
@@ -642,15 +725,24 @@ Decided on the ticket: our own code of the same published methods on this
 solver, not another crate beside it (one mesh, one material and one results
 path).
 
-Verification, `tests/nonlinear/rubber.rs` and `sliding.rs`, two meshes each:
-a bar at twice its length and a sheet at 1.5 both ways for each law; a tube
-under inner pressure (Rivlin 1949); a strip glued between plates (Gent and
-Lindley 1959) within 2 %, its two meshes within 1 %; an O-ring's section
-squeezed by 5 % against Hertz's line contact within 2 %, by 25 % on two
-meshes within 2 % and with the forces in balance, and by 25 % held by its two
-plates' friction alone, also with the nodes numbered the other way round and
-the load a relative 1e-12 larger (mitcad#6897); a block dragged three
-elements far with friction; a bend that closes on itself.
+Verification, `tests/nonlinear/rubber.rs` and `sliding.rs`: a bar at twice its
+length for each law; a tube under inner pressure (Rivlin 1949); a strip glued
+between plates (Gent and Lindley 1959) within 2 %, its two meshes within 1 %; an
+O-ring's section squeezed by 5 % against Hertz's line contact within 2 %, and by
+25 % held by its two plates' friction alone, its forces in balance
+(mitcad#6897); a block dragged three elements far with friction; a bend that
+closes on itself. The gap's second order and a contact's stiffness are held to
+differences, and the solve without the help to a soft and a free chain of
+springs (the unit tests of `moving_gap.rs`, `nonlinear.rs` and `help.rs`).
+
+The bend's two arms sway together some ten times more easily than they move in
+any other way (by a calculation outside MitCad), so what is uneven in its mesh
+shows. With all its cells cut the same way along the U the arms meet 0.024 mm
+beside the middle at the full load, and as far on the other side with every
+cell cut the other way. The tests' mesh is therefore cut from the middle of the
+turn: the arms are each other's mirror image and do not lean at any step. When a
+wall goes past the test's limit, the test prints each step's lean and both
+walls (mitcad#7034).
 
 Not here: creep and relaxation, the softening of the first stretches
 (Mullins), heat in rubber, bolts in a nonlinear analysis.
@@ -774,25 +866,24 @@ Lagrangian friction), Johnson, "Contact Mechanics" (Hertz).
   shortening; `contact_surface_field` colours the outside by them
   (`ContactQuantity`). The results file (version 5) keeps them.
 
-Tests: `tests/contact` (one test binary): Hertz's cylinder on a plane (a
-quarter section graded towards the contact, one layer in plane strain on a
-stiff block: the pressure at the touching point and the inner half's mean
-within 3 % on the fine mesh, the touching width closer than on a coarse one,
-the normal force), a block
-sliding with friction (the push μ N exactly on two meshes, a small push
-sticking, frictionless and separating contacts), a bolted joint (bolt
-and member side by side under a stiff plate, Poisson's ratio 0: the
-preload, the bolt force rising by `k_b / (k_b + k_j)` of the pull, the
-joint opening past the separation load, by force and by shortening, with
-a bolt body and with a connector, exact on two meshes), the refusals,
-`solve_static` taking such contacts, the results file and the contact
-field, the results of the one factorisation beside those of each
-iteration's own matrix, and the factorisations' number (a work cap).
+Tests: `tests/contact` (one test binary): Hertz's cylinder on a plane (a quarter
+section graded towards the contact, one layer in plane strain on a stiff block:
+the pressure at the touching point and the inner half's mean within 3 % on the
+fine mesh, the touching width closer than on a coarse one, the normal force), a
+block sliding with friction (the push μ N exactly on two meshes, a small push
+sticking, frictionless and separating contacts), a bolted joint (bolt and member
+side by side under a stiff plate, Poisson's ratio 0: the preload, the bolt force
+rising by `k_b / (k_b + k_j)` of the pull, the joint opening past the separation
+load, by force and by shortening, with a bolt body and with a connector), what
+the contacts refuse, the results file and the contact field, and the
+factorisations' number (a work cap). The one factorisation's results are held to
+the changed system's own equations (`src/contact_reduction.rs`).
 
 ## The sparse direct solver (mitcad#3331)
 
 The direct solver is faer's sparse LDLᵀ factorisation (faer 0.24, MIT;
-sequential, without its threads), in place of the envelope (skyline)
+without its threads, a large one shared among the cores by our own code, see
+below), in place of the envelope (skyline)
 factorisation after a reverse Cuthill–McKee ordering it had before.
 
 - **When it is used:** by the static and thermal analyses whenever its
@@ -813,15 +904,47 @@ factorisation after a reverse Cuthill–McKee ordering it had before.
   positive definite stiffness; zero, for a shifted matrix) is refused as
   singular at the equation's node and component, in elimination order as
   before; the negative pivots of a shifted matrix are the Sturm count.
-- **Cancel:** faer's factorisation does not check the cancel flag; the
-  solver checks it before and after the factorisation and each solve.
+- **Several cores** (`supernodes.rs`, mitcad#7082): a supernodal
+  factorisation of at least `1e9` multiplications (some tenths of a second)
+  uses faer's analysis, its layout of the values and its dense kernels, but
+  shares the supernodes itself, among at most eight threads (`parallel`'s
+  pool). The branches of the elimination tree, each with at most a 32nd of
+  the work, are calculated side by side; the few large supernodes above them
+  one after another, in panels of 64 columns side by side. How the work is
+  cut depends on the pattern alone and each panel takes its shares in one
+  order, so the factor is the same to the bit on any number of threads. faer's
+  own threads were not taken: they work inside one dense block at a time, not
+  on the branches, and wait by spinning, which a busy computer pays for. A
+  pattern whose branches are not on their own is left to faer.
+- **Solves on several cores** (`supernodes/solve.rs`, mitcad#7084): a factor
+  shared so is also solved with so, by one or several right-hand sides at a
+  time. Forwards, each group of branches is solved on a vector of its own,
+  side by side; what they take from the rows above is added up in the groups'
+  order, and the large supernodes follow one after another, 256 columns at a
+  time, the rows below those cut into parts of `2^16` values side by side.
+  Backwards it is the other way round, the parts cut by columns. A thread is
+  started for each million values read. The parts depend on the pattern
+  alone, so a solution too is the same to the bit on any number of threads. An
+  eigen analysis solves some 30 times or more with one factor, each solve
+  reading the whole factor twice; `MITCAD_SOLVE_STAGES=1` tells how long the
+  factorisations and the solves of a study took (`DirectTimes`), and
+  `cli.simulation_modal_large` prints it for a large modal study: in its first
+  bundle check, solved this way, 30 solves took 0.95 s and 2 factorisations
+  1.22 s of the 4.6 s after the meshing.
+- **Cancel:** the solver checks the flag before and after the factorisation
+  and each solve, a factorisation on several cores also before each
+  supernode. faer's own does not check it.
 
-Tests: `tests/solver/sparse_direct.rs` (grids of 27 to 2744 unknowns
-solved to a relative residual below `1e-12` with a fill far below the
-dense triangle, the negative pivots of shifted grids against their known
-eigenvalues, a free part of a matrix named as singular, the solver choice
-and the refusal following the factor's size), and the existing static,
-eigen, bonded and thermal tests, which run the direct solver unchanged.
+Tests: `tests/solver/sparse_direct.rs` (grids of 27 to 2744 unknowns solved to a
+relative residual below `1e-12` with a fill far below the dense triangle, the
+negative pivots of shifted grids against their known eigenvalues, the solver
+choice and the refusal following the factor's size), `src/solver.rs` (a shared
+factorisation against faer's: the values, the negative pivots, the singular
+unknown, the same to the bit on one, two, three and eight threads, stopped by
+Cancel; a shared solve against faer's in the same way, of one right-hand side
+and of five), `src/supernodes/solve.rs` (a supernode wider than one part
+against its equations), and the existing static, eigen, bonded and thermal
+tests, which run the direct solver unchanged.
 
 ## Nearly flat curved elements (mitcad#6764)
 
@@ -885,8 +1008,13 @@ triangle). No code of other optimisers is read.
   voxels within the offset (plus half a voxel's diagonal) of the faces of
   the supports (not frictionless ones, most often symmetry planes) and
   loads and of the faces and points the settings name, and whole bodies;
-  empty (`Role::Void`): outside the design space and inside obstacles (a
-  kept voxel stays kept).
+  empty (`Role::Void`): outside the design space, and every voxel an obstacle
+  is in or passes through (`grid::touched`; a kept voxel stays kept).
+  `filled_faces` counts the bodies' faces lost to their own voxels: the walls
+  of holes and gaps thinner than a voxel. `rounded_wall` (`topology/walls.rs`)
+  measures the flat walls across the axes one by one, along rays through the
+  voxels' centres, as walls rounded up and down hide each other in the
+  volume.
 - **Loads and supports:** a load on faces as forces at points over its
   faces, the tractions of its consistent nodal forces integrated over the
   faces cut into curved triangles no longer than a voxel
@@ -970,30 +1098,20 @@ joined by their faces, links to a supported voxel (`anchors`, kept in the
 results file): it floats, carries nothing, and a body made of it could
 move freely; the model's shape and its check use the load path only.
 
-Tests: `src/topology/tests.rs` (the voxel element: symmetric, no work in
-rigid motions, a uniform stretch's energy; the multigrid solver against a
-dense direct solve with moduli from solid to nearly void, nodes held in
-all directions and in one oblique direction, within 1e-7, a warm start
-taking no iteration; the sensitivities through the filter, the
-projection, symmetry, extrusion, milling and the overhang filter against
-central differences; milled densities growing along the tool, printed
-voxels no denser than their supports; the voxels inside a box surface,
-none when it faces in; the grid's symmetric placement and padding; a ball
-of voxels as a closed surface of genus 0 within 8 % of its volume, a
-speck dropped; stopping after the third iteration with its design; a
-small cantilever converging to its volume, mostly solid or void; the
-settled-compliance stop) and
-`tests/topology/` (the MBB beam with the projection: volume within 0.5 %, compliance in the
-range of the papers' designs, the top chord over the load and the bottom chord to the
-roller, a third of the design void; the 3D cantilever: exactly symmetric
-about its plane, stiffer than a beam six voxels deep of more volume, its
-compliance analysed again the same; the voxel analysis of a solid bent
-bar against a fine tet10 mesh's, closer on 0.5 mm voxels than on 1 mm and
-within 5 % there (the convergence test; a pulled bar does not suit SIMP:
-every voxel's sensitivity is the same, so nothing places the fibres); an extruded
-design constant along its axis, a milled one growing along the tool, a
-printed one with no voxel hanging over less than half density, an
-obstacle empty and a kept face full; the refusals; the results file).
+Tests: `src/topology/tests.rs` (the voxel element: symmetric, no work in rigid
+motions, a uniform stretch's energy; the multigrid solver against a dense direct
+solve with moduli from solid to nearly void, nodes held in all directions and in
+one oblique direction, within 1e-7, a warm start taking no iteration; the
+sensitivities through the filter, the projection, symmetry, extrusion, milling
+and the overhang filter against central differences; milled densities growing
+along the tool, printed voxels no denser than their supports; the grid's
+symmetric placement and padding; stopping after the third iteration with its
+design; a small cantilever converging to its volume, mostly solid or void),
+`core/voxel` (`src/iso.rs`: a ball of voxels as a closed surface of genus 0
+within 6 % of its volume, a speck dropped) and `tests/topology/` (the MBB beam
+of the papers; a bent bar's supports and load on every voxel of a coarse mesh's
+faces, a plate's thickness; a cantilever milled from both sides, an obstacle
+empty and a kept face full; what is refused; the results file).
 
 ## Phase 6: beams, shells and mixed models (mitcad#3280)
 
@@ -1064,19 +1182,15 @@ triangle rules, Ericson's point–triangle distance.
 
 `tests/structure/`: sections (a rectangle's torsion constant within 1 % of
 Saint-Venant's series and converging, its shear areas 5/6, a round tube's
-`J = I_p`, a thin channel's shear centre `3b²/(6b + h)` outside its web, a
-turned rectangle's principal axes, the refusals); frames (a cantilever's
-tip under a force and an even load exact on one element and on ten, a
-propped cantilever by a pinned end, a portal frame with fixed and hinged
-bases against the slope-deflection method within 1 %, a member held by
-nothing refused); plates (a thin simply supported plate against
-Kirchhoff's Navier series, a thick one against Mindlin's, a thin clamped
-one against 0.00126532 q a⁴/D, each within 1 % on 16 × 16 elements and
-converging, the bending stress on both faces within 3 %, a plate turned in
-space); mixed models (half solid, half beam against Timoshenko's
-cantilever, a solid bar's twist against its beam model from the section
-solver's torsion constant, a shell strip carrying a beam, a coupling of
-held nodes refused).
+`J = I_p`, a thin channel's shear centre `3b²/(6b + h)` outside its web, a turned
+rectangle's principal axes); frames (a cantilever's tip under a force and an
+even load exact on one element and on ten, a propped cantilever by a pinned end,
+a portal frame with fixed bases against the slope-deflection method within 1 %);
+plates (a thin simply supported plate against Kirchhoff's Navier series, a thick
+one against Mindlin's, each within 1 % on 16 × 16 elements and converging, the
+bending stress on both faces within 3 %, a plate turned in space); mixed models
+(half solid, half beam against Timoshenko's cantilever, a shell strip carrying a
+beam).
 
 The rest of phase 6 (mitcad#4809):
 
@@ -1106,8 +1220,7 @@ The rest of phase 6 (mitcad#4809):
 
 `tests/structure/held.rs`: rows along axes turned 30° hold as a support
 along the axes does and node forces load as a load on the nodes, against
-beam theory within 1 %; a member on a frictionless plane; a node held two
-ways refused; two bonded solid halves carrying a beam as one bar does
+beam theory within 1 %; two bonded solid halves carrying a beam as one bar does
 (within 1e-6), unbonded refused as held by no support; a plate held on one edge
 and a bar on a frictionless face beside a held beam refused with the motions
 left, and a bar swinging on a pinned member.
@@ -1162,13 +1275,25 @@ multigrid hierarchy and for topology optimisation's voxel system.
   CPU; `Gpu` the GPU whatever the size, a software adapter (Mesa's
   lavapipe) when there is no hardware one (comparisons, tests). A system
   larger than the device's buffers or memory is solved on the CPU by
-  `Auto` (a choice by size, as direct or iterative); `Gpu` refuses it. A
+  `Auto` (a choice by size, as direct or iterative); `Gpu` refuses it. That
+  is known while the system is copied, before the first step: each buffer's
+  error is looked at before its memory is touched, and the copies are
+  carried out before the system counts as ready (`mitcad-gpu`'s
+  `Device::buffer`, `filled` and `uploading`, mitcad#7295). The copies are
+  carried out whenever about 256 MiB of them wait (mitcad#7313): wgpu keeps a
+  second copy of each filled buffer until then, and all of them at once would
+  need the system's memory twice. What was made is
+  freed first, and the solution names the GPU that was too small
+  (`gpu_full`; `solver.fallback` in the API). Where the computer has no
+  memory for the CPU's vectors either, the solve is refused
+  (`GpuFailure::NeitherFits`). A device that stopped is opened again for the
+  next solve (`Kept`). Tests plan the faults (`mitcad_gpu::testing`). A
   device that fails while solving stops the solve with that reason in
   words, which name the preference that solves on the CPU; the solve is
   not started again on the CPU by itself. The device's own error (wgpu's
   words, or why the device was lost, and the seconds waited) is in
   `GpuFailure::Stopped`, on standard error and in the app's log
-  (`Simulation GPU stopped in …`). Meshing, assembly and the direct factorisation stay on the CPU.
+  (`Simulation GPU fault in …`). Meshing, assembly and the direct factorisation stay on the CPU.
 - **Voxel system** (`voxel`, for phase 7's topology optimisation): a
   structured grid of cubic trilinear hexahedra, each voxel's stiffness the
   element matrix times its factor (SIMP), never assembled: the product is
@@ -1179,23 +1304,21 @@ multigrid hierarchy and for topology optimisation's voxel system.
   (mitcad#3281) is not part of this: its levels would go through the same
   backend when they come.
 
-Tests: `tests/solver/gpu_backend.rs` (a cantilever, a thick tube, a
-Poisson system over several levels and a voxel cantilever with a warm
-start solved on the CPU and the GPU at `1e-12`: the displacements within
-1e-6 of the largest; the device named, cancel, the preference and the
-size keeping the CPU; several solves at once on one device),
-`core/tetmesh`'s
-`gpu_backend_matches_the_cpu_on_the_phase_1_cases` (FieldCraft's linear
-static cases: cantilever, patch, Lamé, Kirsch, NAFEMS LE1 and LE10, the
-same 1e-6), and the unit tests of the hexahedron, the matrix-free product
-and the Chebyshev polynomial. A machine without any GPU adapter skips the
-comparisons and says so (`MITCAD_FEA_REQUIRE_GPU` makes that a failure); a
-GPU the backend cannot use fails them, also beside a software adapter.
-`test_gpu.rs`'s unit tests check the requirement's rules (each value
-against a hardware GPU, an emulated one only, none, a failed one), the
-difference (a value that is not finite, a missing node or a solution that
-does not move is never within the limit) and the record's rows without a
-GPU; the ctest `core.fea_gpu_rules` (`gpu-check-test.cmake`) checks what
+Tests: `tests/solver/gpu_backend.rs` (a cantilever, a Poisson system over
+several levels and a voxel cantilever with a warm start solved on the CPU and
+the GPU at `1e-12`: the displacements within 1e-6 of the largest; the device
+named, cancel, the preference and the size keeping the CPU; several solves at
+once on one device), `core/tetmesh`'s
+`gpu_backend_matches_the_cpu_on_the_phase_1_cases` (FieldCraft's linear static
+cases: cantilever, patch, Lamé, Kirsch, NAFEMS LE1 and LE10, the same 1e-6), and
+the unit tests of the hexahedron, the matrix-free product and the Chebyshev
+polynomial. A machine without any GPU adapter skips the comparisons and says so
+(`MITCAD_FEA_REQUIRE_GPU` makes that a failure); a GPU the backend cannot use
+fails them, also beside a software adapter. `test_gpu.rs`'s unit tests check
+without a GPU that a requirement which is not met fails (an emulated adapter
+only, none, a failed one) and that a solution which cannot be compared (a value
+that is not finite, a missing node, nothing that moves) is never within the
+limit; the ctest `core.fea_gpu_rules` (`gpu-check-test.cmake`) checks what
 `gpu-check.cmake` finds on machines made of files, and its verdicts.
 
 **The solving device and the GPU check (mitcad#3882):** every solution
@@ -1296,7 +1419,8 @@ read.
   every void opens to one end.
 - **Stress constraint** (`stress`, with `TopologySettings::min_safety_factor`
   and the material's yield strength, else refused in words): each design
-  voxel's von Mises stress at its centre from the solid material's strain,
+  voxel's von Mises stress at its corners, where a bent member's surface
+  lies (mitcad#6645), from the solid material's strain,
   times `ρ^½` (the relaxed stress, so a void carries none); their P-norm
   over the load cases (P = 8), scaled by the largest stress over it
   (adaptively: half the new ratio and half the last), held under the yield
@@ -1324,7 +1448,7 @@ read.
   thick no longer runs the filter over offsets across it; the weights are
   unchanged).
 
-**The benchmarks against the published values** (`tests/topology/benchmarks.rs`,
+**The benchmark against the published value** (`tests/topology/benchmarks.rs`,
 mitcad#1335 section 16): the MBB beam of Andreassen et al. (2011, their
 figure 3: the density filter of radius 0.04 times the width, volume
 fraction 0.5, penalty 3, the optimality criteria with a move limit of 0.2,
@@ -1333,35 +1457,27 @@ voxels, every node held across it, which makes the trilinear brick their
 bilinear square in plane strain, with the material that turns plane strain
 into their plane stress (`E′ = E (1 + 2ν) / (1 + ν)²`, `ν′ = ν / (1 + ν)`).
 Optimised with the projection off (the paper's density filter variant), its
-compliance is held within 1 % of the published 233.71 on 60 × 20 elements
-and 235.73 on 150 × 50, rising with the mesh as the paper's does (the
-convergence test), with the same shape (the chords, the holes). The
+compliance is held within 1 % of the published 233.71 on 60 × 20 elements,
+with the same shape (the chords, the holes). The
 paper's Heaviside variant uses another projection (Guest's, β to 512) than
-ours (`tanh`, β to 16), so the default method on the meshed slab keeps the
-range of the papers' designs. The cantilever of Liu and Tovar (2014) has no
-published compliance (the paper shows its design only); its test checks
-the symmetry and the couple at the wall and that it beats a beam of more
-volume. The benchmarks and the manufacturing constraints'
-tests (`tests/topology/constraints.rs`) run whole optimisations, so they
+ours (`tanh`, β to 16) and is not compared. The benchmark and the
+manufacturing constraints' tests (`tests/topology/constraints.rs`; few
+iterations, as each constraint holds in every design)
 are ctests of their own with a longer timeout and a budget of 100 s each in
 a bundle check (mitcad#6549), `core.fea.topology_benchmarks` and
 `core.fea.topology_constraints`, beside `core.fea.rest` (and
 `core.fea.parts`, which checks that the three hold each test once).
 
 Tests: `src/topology/tests.rs` (sensitivities through an oblique extrusion,
-two-sided and oblique milling and an oblique build direction against
-central differences; an oblique extrusion's densities equal along its
-lines, two-sided milled columns rising and then falling, an oblique tool's
-densities growing along it, a tilted build resting on the lowest voxels
-and dropping what hangs; the stress measure's sensitivities against
-differences; a stress-limited cantilever held near its limit, below the
-free design's stress, by the method of moving asymptotes, refused without
-a yield strength), `src/topology/stress.rs` (the centre stress is the
-element's; von Mises' derivatives), `src/topology/mma.rs` (a constrained
-quadratic reaching its optimum and multiplier; an inactive constraint
-keeping a zero multiplier), `tests/topology/` (the MBB beam against its
-published compliances on two meshes; a cantilever milled from both sides
-with no closed void; the safety factor's refusal and method; the results
+two-sided and oblique milling and an oblique build direction against central
+differences; an oblique extrusion's densities equal along its lines, a tilted
+build resting on the lowest voxels and dropping what hangs; the stress measure's
+sensitivities against differences; a stress-limited cantilever held near its
+limit, below the free design's stress, by the method of moving asymptotes),
+`src/topology/stress.rs` (the stress at a voxel's centre is the element's; von
+Mises' derivatives), `src/topology/mma.rs` (a constrained quadratic reaching its
+optimum and multiplier), `tests/topology/` (the MBB beam against its published
+compliance; a cantilever milled from both sides with no closed void; the results
 file with the method, the limit and the stresses).
 
 ## The results viewer's quantities, iso-surfaces and outline (mitcad#5178)
@@ -1383,8 +1499,8 @@ file with the method, the limit and the stresses).
 Tests: `tests/solver/results_io.rs` (a bar pulled by 50 MPa: its
 components, strains and equivalent strain; the iso-surface of the
 displacement across it, of the cross-section's area; the block's twelve
-edges as its outline), `iso`'s unit tests (a linear field's flat cut of
-the right area; the eight pieces filling the element).
+edges as its outline), `iso`'s unit test (a linear field's flat cut of
+the right area).
 
 ## A printed part's infill and wall loops optimised (mitcad#6068)
 
@@ -1410,12 +1526,10 @@ section.
 - Cancel after the first count keeps the best count so far (`stopped`).
 - The store keeps the results (`VERSION` 12).
 
-Tests: `src/topology/infill_tests.rs` (the levels, their assignment within
-the budget, the update's limits, small pieces, closed nested zones, the
-settings' refusals) and `tests/topology/infill.rs` (a bar in series against
-its closed value, a cantilever denser at its root and stiffer than with
-uniform infill, more walls for bending sideways, refusals, the results
-file).
+Tests: `src/topology/infill_tests.rs` (the levels, their assignment within the
+budget, closed nested zones) and `tests/topology/infill.rs` (a cantilever denser
+at its root and stiffer than with uniform infill, more walls for bending
+sideways, refusals, the results file).
 
 ## Rotation and loads along blades and wings (mitcad#6074)
 
@@ -1423,8 +1537,13 @@ file).
   axis, the centrifugal force `ρ ω² r` of its mass integrated over the
   elements with the 14-point rule (exact on straight-sided elements). It
   needs the materials' densities, as gravity does. The radii are those of
-  the shape as given; in a prestressed modal analysis it stiffens the
-  body, and the softening a turning frame adds is left out.
+  the shape as given. In a prestressed modal analysis it stiffens the body by
+  the stress it makes, and takes `ω² M` across the axis from the stiffness, as
+  a mass that moves off its circle is pulled out by that much more (Carnegie,
+  1959; `point_mass::Turning`, also for point masses, without their own
+  inertia). So a blade is softer in the plane of rotation than out of it, and
+  a shaft past its critical speed is refused. The Coriolis force, which ties
+  motions across and along the radius, is left out.
 - **Along lines** (`LoadKind::Along`, `LoadLine`): what the air does to a
   blade or a wing, strip by strip along its length: a force at a place and
   a moment per strip. The faces' integration points are given to the line
@@ -1438,10 +1557,9 @@ file).
 
 A topology optimisation refuses both in words.
 
-Tests: `tests/solver/loads_along.rs` (a spinning bar's stress, tip and held
-force; a spinning disk's hoop stress and growth at its hole after
-Timoshenko and Goodier; the strips' resultants on three meshes and three
-strip counts; the refusals).
+Tests: `tests/solver/loads_along.rs` (a spinning disk's hoop stress and growth
+at its hole after Timoshenko and Goodier; the strips' resultants on three meshes
+and three strip counts).
 
 ## The loads' sum and a solve's memory in advance (mitcad#6149)
 
@@ -1492,10 +1610,9 @@ words. Beams and shells take point masses (the model shares them out as
 remote forces) and refuse the rest.
 
 Tests: `tests/solver/conditions.rs` (a block on an elastic support on two
-meshes, a bar vibrating and a column buckling on one, a cantilever with a
-mass at its tip and a free block with one against closed formulas, a mass on
-a turning body, a tank's wall, a force on a round area on three meshes, the
-refusals) and `tests/structure/conditions.rs`.
+meshes, a cantilever with a mass at its tip and a free block with one against
+closed formulas, a mass on a turning body, a tank's wall, a force on a round
+area on three meshes) and `tests/structure/conditions.rs`.
 
 ## Fatigue (mitcad#6150)
 
@@ -1505,9 +1622,9 @@ repeat, by the stress life method, at every surface node.
 | Step | Method | Source |
 |---|---|---|
 | Smooth specimen's curve | the material's own points, straight in log cycles and log stress; a steel's estimated from its tensile strength `Sut`: `f Sut` at 10³ cycles, the endurance limit `0.5 Sut` (at most 700 MPa) at 10⁶ | Shigley's Mechanical Engineering Design, 11th edition, Eqs. 6-10 to 6-15 and Fig. 6-23 |
-| Part's curve | the endurance limit times the factors for the surface finish (Eq. 6-18, Table 6-2), the size (Eqs. 6-19, 6-20), the kind of loading (Eq. 6-25) and the reliability (`1 - 0.08 z`); the line to 10³ cycles drawn again (Eq. 6-17) | the same, chapter 6 |
+| Part's curve | the endurance limit times the factors for the surface finish (Eq. 6-18, Table 6-2), the size (Eqs. 6-19, 6-20), the kind of loading (Eq. 6-25) and the reliability (`1 - 0.08 z`); the line to 10³ cycles drawn again (Eq. 6-17). A twist read by its principal stress starts from 0.67 `Sut` (Eq. 6-58), and its mean counts against that | the same, chapter 6 |
 | Notch that is not modelled | divides the whole curve, and raises the mean stress | more careful than dividing the endurance limit alone |
-| Stress counted | the von Mises stress with the sign of the mean normal stress, or the principal stress largest in size; between two load cases half the difference and half the sum of the tensors | |
+| Stress counted | the von Mises stress, or the highest and the lowest principal stress, the more harmful of them; between two load cases half the difference and half the sum of the tensors. A mean von Mises stress counts whole where the mean normal stress pulls and in a pure twist, by the pull's share of the pressure where it presses | problem 6-20 for the twist; between twist and pressure our own line |
 | Mean stress | Goodman (Eq. 6-41), Gerber (Eq. 6-48), Soderberg, or none; a mean compression is no help | the same, chapter 6 |
 | Load history | rainflow counting: section 5.4.4 for one pass, 5.4.5 for a history that repeats | ASTM E1049-85 |
 | Several loads | the shares of the life add up (Miner's rule) | Miner 1945 |
@@ -1515,6 +1632,10 @@ repeat, by the stress life method, at every surface node.
 | Loads that take turns | the highest stress of one with the lowest of another is a cycle, as often as both come, and takes the place of the two's own; the furthest apart first | ASME III NB-3222.4(e)(5) |
 | Cycles under the endurance limit | harmless where every cycle of the node is under it; where one is over it the line goes on under the limit, from `N ~ S^-k` over it to `N ~ S^-(2k-1)` | Haibach, *Betriebsfestigkeit*; Zenner and Poeting, ICF10 paper 717 |
 
+- Textbooks differ on a part that is pulled and pushed. Shigley, followed here,
+  has the bent part's strength at 10³ cycles and 0.85 of its endurance limit;
+  Iowa State University's ME 325 (lecture 24) has 0.75 `Sut` and 0.70, about
+  17 % less over the whole line. The results of such a study say so.
 - The 10th and the 11th edition give different constants for the finish
   factor. The lower of the two factors is taken.
 - `evaluate(mesh, solution, bodies, events, settings, cancel)` gives the
@@ -1532,8 +1653,8 @@ repeat, by the stress life method, at every surface node.
   stress peak at a sharp inner corner grows with the mesh and is not real.
 
 Tests: `src/fatigue/tests.rs` (the book's worked examples, each mean stress
-line by hand, the standard's own rainflow examples, events added up, the notch,
-stresses that turn between two cases, the refusals).
+line by hand, the standard's own rainflow examples, small cycles beside large
+ones, events that take turns, the notch, stresses that turn between two cases).
 
 ## The voxel solver's speed (mitcad#6549, mitcad#6868)
 
@@ -1594,18 +1715,16 @@ iterations the solver needs to its tolerance.
 - **Debug builds** compile this crate at `opt-level = 3`
   (`core/Cargo.toml`), with its overflow checks and debug assertions.
 
-Tests: `src/topology/operator.rs` (both products and the energies against
-the voxels' sums written out; the same bits with one thread and with
-several, on a flat grid and a deep one), `src/topology/multigrid.rs` (each
-coarse level is the finer one between the interpolation and its transpose,
-with four kinds of supports side by side; the V-cycle is symmetric and
-positive; the estimates carried from design to design; the first guess
-nearer than the last solution; how far a grid is halved, and the band's
-width), `src/topology/band.rs` (a banded system with an unknown nothing
-holds), both that and the products the same to the bit in plain and in wide
-registers, `src/topology/tests.rs`
-(the filter against each voxel's weighted mean, void and preserved voxels
-among them, and the same with several threads; the linear volume).
+Tests: `src/topology/operator.rs` (both products and the energies against the
+voxels' sums written out; the same bits with one thread and with several, on a
+flat grid and a deep one), `src/topology/multigrid.rs` (each coarse level is the
+finer one between the interpolation and its transpose, with four kinds of
+supports side by side; the V-cycle is symmetric and positive; the first guess
+nearer than the last solution), `src/topology/band.rs` (a banded system with an
+unknown nothing holds), both that and the products the same to the bit in plain
+and in wide registers, `src/topology/tests.rs` (the filter against each voxel's
+weighted mean, void and preserved voxels among them, and the same with several
+threads; the linear volume).
 
 ## Vibration (mitcad#6433)
 
@@ -1639,10 +1758,9 @@ shaking of the supports.
   steady state of each frequency; damping by mode, not by material or place.
 
 Tests: `tests/solver/vibration.rs` (an oscillator's size and phase, its shaken
-support, a cantilever driven at its tip and shaken at its wall against
-Euler-Bernoulli's beam, Miles' equation, the results file, the refusals,
-Cancel), `src/modal/vibration/tests.rs` (the modes against the direct solve with
-Rayleigh damping).
+support, a cantilever shaken at its wall against Euler-Bernoulli's beam, Miles'
+equation, the results file), `src/modal/vibration/tests.rs` (the modes against
+the direct solve with Rayleigh damping).
 
 ## A large study on several cores (mitcad#6544)
 
@@ -1713,14 +1831,19 @@ of every increment, and one core did all of it.
   them each iteration still makes its own.
 - **Where the time goes:** each increment tells how long its elements and its
   linear solver took (`IncrementEnd::elements`, `solver`), which
-  `MITCAD_SOLVE_STAGES=1` prints.
+  `MITCAD_SOLVE_STAGES=1` prints, with the reason when it was given up.
 
-The factorisation itself still runs on one core. Tests:
-`src/nonlinear_tests.rs` (the forces, the tangent and the states with one, two,
-three and eight threads; the pattern analysed once), `src/parallel.rs`.
+The factorisation shares its supernodes among the cores since mitcad#7082
+([The sparse direct solver](#the-sparse-direct-solver-mitcad3331)): it had been most
+of the time of a plastic lattice's load steps. A kept step's strains, stresses
+and plastic strains are calculated side by side too (`Run::fields`), as are the
+products of a large matrix (`CsrMatrix::mul`) and the contact rows' answers
+(`contact_reduction`), each the same to the bit on any number of threads. Tests:
+`src/nonlinear_tests.rs` (the forces and the tangent with one, two, three and
+eight threads), `src/parallel.rs`.
 
-Tests: `src/smoother.rs`, `src/parallel.rs`, `src/solver.rs` (the blocks
-found, their ordering), `tests/analysis/multigrid.rs` (a bent plate solved the
+Tests: `src/smoother.rs`, `src/parallel.rs`, `src/solver.rs` (the blocks'
+ordering), `tests/analysis/multigrid.rs` (a bent plate solved the
 same every time, and as the direct solver solves it; a solve in its pool
 stopped by Cancel).
 
@@ -1766,10 +1889,9 @@ hundredths of the energy there was; the tests hold it at 1 to 2 %.
 
 | Case | Against | Limit |
 |---|---|---|
-| Bar hits a wall, whole and of two bonded halves whose meshes do not fit | stress `rho c v`; force on the wall; time `2 L / c`; speed back | 3 %; 2 %; 3 %; 4 % |
+| Bar of two bonded halves, whose meshes do not fit, hits a wall | stress `rho c v`; force on the wall; time `2 L / c`; speed back | 3 %; 2 %; 3 %; 4 % |
 | Two alike bars collide | force `rho c v A / 2`; time `2 L / c`; speeds exchanged | 3 %; 5 %; 4 % |
 | Taylor's copper bar, 227 m/s | length 21.47 mm, foot 7.13 mm in radius (published, see `taylor.rs`) | 2 %; 6 % |
-| Elastic ball bounces | Hertz's time; its speed; energy of motion and ringing | 15 %; 5 %; 5 % |
 | Block stopped by friction | the way `v^2 / (2 mu g)`; the energy friction took | 3 %; 4 % |
 | Any number of threads | the same numbers, bit for bit | none |
 
@@ -1795,3 +1917,162 @@ box off the surface stays where it is. With a section the lines keep the part
 behind its plane.
 
 Tests: `src/surface_lines.rs`.
+
+## The lightest shape and the lightest print (mitcad#6645)
+
+The least material that carries the loads with a wanted safety factor and,
+when given, within a wanted displacement of the loaded faces:
+`topology/lightest.rs` (what the two share: `Wanted`, `Found`, the rounds, the
+messages), `topology/growth.rs` (a shape's surface moved by its body's stress),
+`topology/stiffen.rs` (what such a step adds to keep the displacement),
+`topology/lightest_shape.rs` (`optimise_lightest`, a topology
+study's target Lightest) and `topology/infill/lightest.rs`
+(`optimise_lightest_infill`, an infill optimisation's).
+
+The least volume under stress limits is Michell's problem ("The limits of
+economy of material in frame-structures", Phil. Mag. 8, 1904); its numerical
+form with relaxed stresses is Duysinx and Bendsøe's ("Topology optimization of
+continuum structures with local stress constraints", Int. J. Numer. Meth.
+Engng. 43, 1998). No code of other optimisers is read.
+
+- **A shape's limits** (`topology/local_limits.rs`): the volume of the design
+  voxels is the objective, and every voxel corner has a limit of its own in
+  every load case, `g = ρ (Λ³ + Λ) ≤ 0` with `Λ` the stress over the allowed
+  one less 1. An augmented Lagrangian holds them all with one adjoint solve
+  per load case (Senhora, Giraldo-Londoño, Menezes and Paulino, "Topology
+  optimization with local stress constraints: a stress aggregation-free
+  approach", Struct. Multidisc. Optim. 62, 2020); the method of moving
+  asymptotes takes its steps. The loaded nodes' movement is a constraint of
+  that method, by its logarithm, with one more adjoint solve per load case. One
+  norm of all the stresses, as a minimum safety factor with a target volume has, settles for a pulled bar a quarter to a third too
+  heavy: many voxels at four fifths of the limit weigh in it as much as a few
+  at all of it. The voxels beside a kept region are held by the stress at
+  their centre only, as the body's factor is judged outside them.
+- **A print's limits**: the P-norm (P = 8) of how much of their strength the
+  voxels use in every load case, and that of the loaded nodes' movements: one
+  adjoint solve per load case each. Both are scaled by the largest value over
+  the norm. The method of moving asymptotes takes the logarithm of each
+  constraint, whose slope does not grow with how far it is passed. A step that
+  passes a limit shortens the next ones (`Pace`).
+- **Stress** (`stress`): at the voxels' eight corners, where a bent member's
+  surface lies. The trilinear brick cannot bend, only shear and stretch, so
+  the part of its stress that changes through the voxel is raised by what that
+  costs a member of `n` voxels (`corner_stress_matrices`): a bent bar's
+  highest stress is `M c / I` within a few percent from two voxels on.
+- **The body decides** (`search`, `Steering`): after each optimisation the
+  caller analyses the design's body. The logarithms of what the voxels and
+  the body use of a limit make a point; the next limits lie on the line
+  between the nearest design that held and the nearest that did not, or move
+  by the ratio while there is one side only, by a factor of 2 at the most. The
+  design a search starts from, full or the same everywhere, gives the first
+  limits and is no side (`Steering::start`).
+- **Onto the limits** (`onto_the_limits`): what a body has over what is wanted
+  differs from design to design, so each round's design is made evenly
+  thicker or thinner until its body has enough and not too much, by at most
+  five analyses: a print between what is wanted and 5 % more (`OVER`), a shape
+  so much that it has not fallen apart (one with less than a third of what is
+  wanted has, and is taken for a fifth too weak, not made as much thicker at once). A shape's surface is cut from the
+  filtered densities at another level (`Pipeline::at_level`; the dilated and
+  eroded designs of Wang, Lazarov and Sigmund, "On projection methods,
+  convergence and robust formulations in topology optimization", Struct.
+  Multidisc. Optim. 43, 2011), which moves it without the voxels' steps; a
+  print's zones keep their shapes and take other densities.
+- **The surface grows by its own stress** (`growth`): a body has a tenth to a
+  third more stress than its voxels where a member meets what holds or loads
+  it and along rounded edges. A lower limit for all voxels makes the whole
+  shape heavier and leaves such a place as it is, so the shape's surface moves
+  place by place instead: outwards where the body's own stress is over the
+  limit, inwards where it is under it (Mattheck and Burkhardt, "A new method of
+  structural shape optimization based on biological growth", Int. J. Fatigue
+  12, 1990). Each step goes by the logarithm of what is used, averaged over
+  twice the smallest member's radius so that no mesh's noise makes the surface
+  wavy, and changes only the voxels about the surface. What the largest use
+  beside a place is still off adds to every later step there, so that a member
+  grows where it is weak and not over its whole length; from the first step on
+  that brings the body no nearer to its limits, what the whole body is off adds
+  everywhere (a place at the design space's edge cannot grow, and a bent member
+  gets stronger by its whole depth). At most eleven steps, an analysis each; a
+  step after which the body falls apart, or has a fifth less than the best
+  before it, is halved. The steps end with a body on the limits that is hardly lighter than
+  the last, or with one that holds and one that does not on either side of
+  them; then up to three bodies between the two are tried. Thin members give
+  way all at once, so there need not be a body just at the limits: when one
+  less than 3 % lighter (`AS_LIGHT`) than the lightest that holds does not
+  hold, that one is the result, with more than 5 % to spare; but not with 10 %
+  or more (`FAR_OVER`), when the lighter one only had an unlucky mesh. Else a
+  body still off its limits is made evenly thicker or thinner.
+- **A displacement** (`stiffen`) is a matter of the whole shape: a bar bent by
+  a twentieth of its thickness has nearly a straight one's stresses, and its
+  pulled end moves sideways too. So each step of the surface gets the least
+  more with which the loaded faces keep their limit. How they move is measured
+  on the body, a vector per load case; how that changes with each voxel comes
+  from the voxels, as full as the body fills them (`Pipeline::filled`), by
+  three adjoint solves per load case. The step is the one nearest to what the
+  stresses ask for, nowhere under it, after which no vector is longer than its
+  limit: a convex problem, solved by Newton's method on its dual (Boyd and
+  Vandenberghe, "Convex Optimization", 2004). By the vectors and not their
+  lengths, as a sideways movement adds by its square and a step by the length's
+  slope bends the bar the other way. The stresses take away wherever little is
+  used and this gives back where it helps the most, which ends in the same use
+  everywhere, as the least material for a stiffness has (Prager and Taylor,
+  "Problems of optimal structural design", J. Appl. Mech. 35, 1968).
+- **The end:** at most five rounds (`MAX_ROUNDS`). Done when the lightest that
+  held has that factor and a print's design had been within a tenth of it as it
+  was optimised (`NEAR`), or when a round found nothing lighter than one before
+  it. A shape's search also ends, once a design holds, when one hardly lighter
+  does not or after 24 bodies (`MOST_BODIES`), whose meshing and analysis take
+  nearly all of its time. The lightest design that held is the result
+  (`Lightest::best`), else the one nearest to holding, which never says that it holds.
+- **A shape** starts from the full design space, whose own body is asked when
+  the voxels say that it does not hold: when that does not either, the search
+  stops with the factor or the displacement it reaches (`too_weak`). A round
+  after the first goes on from its design and its multipliers, from half the
+  largest β.
+- **A print** is looked for with each wall loop count of the range. The print
+  of the lowest infill that already holds is its lightest; when the highest
+  does not hold, the count does not. Between them the lightest infill of one
+  density is found by a few analyses, the logarithms of the density and of
+  the factor taken as a line. From there the zones: at every voxel's
+  corners, the shell's too, the study's own formulas (`printed`) say how much
+  of the material's, a level section's and the layer adhesion's strength is
+  used, with their slopes by the infill's density. The levels are those that
+  add the least mass while every voxel takes the level at or above what it
+  needs, by dynamic programming (R. Bellman, "On the approximation of curves
+  by line segments using dynamic programming", Comm. ACM 4, 1961); a piece
+  smaller than the smallest member grows instead of being left out. Then the
+  zones are analysed as printed on the part's mesh, and the same rounds
+  decide. The voxels are wrong by another ratio at every place (at a clamped
+  edge they show nearly twice the print's stress, between its ends about the
+  same), so after each analysis every voxel's use of its strength is
+  multiplied by the print's own there over the voxel's (`Count::fit`), after
+  the first time by the mean of the new ratio and the last one. The count with the lightest whole part is taken, its shell included;
+  one that is no lighter even with the lowest infill is not tried.
+- **Buckling** is the caller's: the model runs `solve_buckling` on the body
+  that became the result. It is not a constraint of the optimisation.
+- **A design that has not settled** when its iterations end says so
+  (`NOT_SETTLED`), with every target. A shape with 5 % or more to spare of
+  every limit has not (`SLACK`), however little it changes.
+- **Cancel** is asked for between the solves and inside them. A design that
+  held stays the result, marked `LightestEnd::Stopped`.
+- **What it is not:** a proof. It follows the slopes and finds a light
+  structure, not the lightest there is, on a linear analysis.
+- **Results file** version 18: the search at the end of the topology's and of
+  the infill optimisation's part.
+
+Tests: the ctest `core.fea.lightest`
+([`core/model-tests/lightest`](../model-tests/README.md), a crate above the
+model, whose solve makes the bodies): a pulled bar takes `F L / σ`, within 3 %
+under and 15 % over, and twice that for twice the load; a force beside a wall at
+most 1.8 times Michell's `2 F L / σ` (his bars are thin and pinned; those of a
+grid that is solved in seconds are two voxels thick, clamped and joined, and
+bend); a displacement `F L² / (E δ)`; the bodies of a cantilever, an L-shaped
+bracket and a part with two load cases have the wanted factor and at most a
+tenth more; a space too weak, a cancelled search and one out of rounds say so;
+bent bars 2, 3, 4 and 8 voxels thick show `M c / I`; a bent print is no heavier
+than the lightest uniform infill that holds, found by halving, and denser at its
+root; a pull across the layers is decided by their adhesion. In `src/topology/`
+the local limits' derivatives against differences, the bringing onto the limits,
+the surface's growth, the least more that keeps a displacement and its
+derivatives against differences, the steering, the choice of the result, the
+levels, the voxels' fit to the print, and the strengths' slopes against
+differences.

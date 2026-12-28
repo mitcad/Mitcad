@@ -250,47 +250,30 @@ fn turned(p: [f64; 3], axis: &Axis, angle: f64) -> [f64; 3] {
     )
 }
 
-/// The distance from `p` to a polyline.
-fn to_polyline(p: [f64; 3], polyline: &[[f64; 3]]) -> f64 {
-    polyline
-        .windows(2)
-        .map(|w| {
-            let d = sub(w[1], w[0]);
-            let l = dot(d, d);
-            let k = if l > 0.0 {
-                (dot(sub(p, w[0]), d) / l).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            let q = add(w[0], scale(d, k));
-            let e = sub(p, q);
-            dot(e, e).sqrt()
-        })
-        .fold(f64::INFINITY, f64::min)
-}
-
 /// The section placed by `place` (its point for a section point): each
 /// point of the face's curve lies at its depth from the bead's face and
 /// its place across the bead (`chart`: a face's chart coordinates and
-/// depth of a model point), and the face's curve stays the sheet's
-/// thickness from the other surface's within 0.000001 mm.
+/// depth of a model point), and the sheet's thickness from the point of
+/// the other surface's curve across the sheet from it, within
+/// 0.000001 mm. (The other curve is the face's, offset piece by piece, so
+/// samples of one index are across from each other; that no other point
+/// is nearer is `bead_tests`' in the plane.)
 fn keeps_thickness(
     section: &Section,
     place: &dyn Fn([f64; 2]) -> [f64; 3],
     chart: &dyn Fn([f64; 3]) -> ([f64; 2], f64),
 ) {
     let face = samples(&section.face, 40);
-    let other: Vec<[f64; 3]> = samples(&section.other, 8000)
-        .into_iter()
-        .map(place)
-        .collect();
-    for p in &face {
+    let other = samples(&section.other, 40);
+    assert_eq!(face.len(), other.len());
+    for (p, across) in face.iter().zip(&other) {
         let q = place(*p);
         let (at, depth) = chart(q);
         // Standing out of the front: above the front by its height.
         assert!(near(depth, -p[1], 1e-9), "{p:?}: depth {depth}");
         assert!(near((at[1] - V).abs(), p[0].abs(), 1e-9), "{p:?}: {at:?}");
-        let gap = to_polyline(q, &other);
+        let through = sub(q, place(*across));
+        let gap = dot(through, through).sqrt();
         assert!(near(gap, T, 1e-6), "{p:?}: {gap} apart");
     }
 }

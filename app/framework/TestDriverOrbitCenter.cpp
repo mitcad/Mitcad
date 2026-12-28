@@ -624,7 +624,13 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
     return true;
   }
   view->settleCamera();
-  const QPointF place = view->toWidgetF(*point) + (offset ? QPointF(dx, dy) : QPointF());
+  QPointF place = view->toWidgetF(*point) + (offset ? QPointF(dx, dy) : QPointF());
+  // Under a command's card that came after the fit, the press reached the
+  // card (the Floating layout, mitcad#7356).
+  if (view->isUnderCard(place) && fitBesideCards(QStringLiteral("the point lies under a card"))) {
+    view->settleCamera();
+    place = view->toWidgetF(*point) + (offset ? QPointF(dx, dy) : QPointF());
+  }
   if (!QRectF(view->rect()).contains(place)) {
     fail(line, QStringLiteral("%1 is outside the view (at %2)").arg(a.at(0), placeText(place)));
     return true;

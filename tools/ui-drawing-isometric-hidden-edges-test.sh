@@ -47,6 +47,8 @@ run() {
   UI_RUNNER=""
 }
 
-run Docked
+if ui_layout_part docked; then
+  run Docked
+fi
 run Floating --chrome=floating
 ui_finish 'UI drawing isometric hidden edges'

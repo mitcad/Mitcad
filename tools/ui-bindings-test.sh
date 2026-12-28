@@ -242,6 +242,11 @@ save
 expect_file '[.bodies[] | .appearance_expr]' "[\"$SWITCH_1\",null,null]" "undo restores each body's state"
 
 echo "--- Box2: Suppress When... Holes == 'No'"
+# The three bodies picked above still select their boxes in the timeline, and
+# the menu on several has no entry for one alone (mitcad#7409): Box2 first.
+ui_mark
+ui_step "click Box2 alone"                 ui_click_logged "Timeline Box2"
+ui_expect_new "Selected: 1 body [body F2.b0]" "only Box2 selected"
 ui_mark
 ui_step "right-click Box2"                 ui_click_logged "Timeline Box2" 3
 ui_step "choose Suppress When..."          ui_menu_choose "Suppress When..."

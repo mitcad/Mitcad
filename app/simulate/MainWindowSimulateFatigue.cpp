@@ -15,7 +15,9 @@
 //
 // The study is one of m_flowKinds, whose hooks (its picture, its Results
 // panel, the end of a solve) are not only a flow study's; it is no flow study
-// (simulate::isFlowKind). Its words and tables are in FatigueResults.cpp.
+// (simulate::isFlowKind). It may count a vibration study's stress instead of a
+// static study's (mitcad#6852): that swings, so its cycles are fully reversed.
+// Its words and tables are in FatigueResults.cpp.
 #include "../MainWindow.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
@@ -27,6 +29,8 @@
 #include "FlowStudyPanels.hpp"
 #include "SimulationResults.hpp"
 #include "SimulationUnits.hpp"
+#include "VibrationResults.hpp"
+#include "mcp/LogNames.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -125,6 +129,11 @@ QString rowKey(int row, const QString& input) { return CommandState::rowKey(kEve
 // Whether a row is of a type ("history").
 bool rowIs(const CommandState& row, const char* type) { return row.choice(kType) == QLatin1String(type); }
 
+// Whether the stress is a vibration study's, as the panel read it.
+bool swings(const CommandState& state) {
+  return state.whole().object(kCurve).value(QStringLiteral("swings")).toBool();
+}
+
 // The static study's load cases, as the panel read them.
 QStringList loadCases(const CommandState& state) {
   QStringList names;
@@ -222,7 +231,7 @@ bool MainWindow::putFatigue(const QString& study, const QJsonObject& values) {
   if (!runModelCommand({{QStringLiteral("cmd"), QStringLiteral("edit_simulation_study")},
                         {QStringLiteral("name"), study},
                         {kFatigue, values}})) {
-    qInfo().noquote() << QStringLiteral("Fatigue study %1 refused: %2").arg(study, m_lastError);
+    qInfo().noquote() << QStringLiteral("Fatigue study %1 refused: %2").arg(study, logname::text(m_lastError));
     return false;
   }
   // Counted again at once where the static study's results are at hand: the
@@ -269,7 +278,7 @@ CommandDef MainWindow::fatigueCyclesCommand() {
   def.id = QStringLiteral("simulate.fatigue_cycles");
   def.name = tr("Load Cycles");
   def.icon = QStringLiteral("simulate-cycles");
-  def.tooltip = tr("Sets how the static study's loads repeat and how many times");
+  def.tooltip = tr("Sets how the loads repeat and how many times");
   def.keywords = {QStringLiteral("simulation"), QStringLiteral("fatigue"),   QStringLiteral("cycles"),
                   QStringLiteral("repeating"),  QStringLiteral("load case"), QStringLiteral("history"),
                   QStringLiteral("rainflow")};
@@ -280,6 +289,15 @@ CommandDef MainWindow::fatigueCyclesCommand() {
     return [input](const CommandState& row) {
       return loadCaseChoices(row, input).size() > 1 && (input == kLoadCase || rowIs(row, "between"));
     };
+  };
+  // The study it counts and its load cases, marked when it is a vibration
+  // study (mitcad#6852).
+  const auto readSource = [this](CommandState& state) {
+    QJsonObject curve = flowQuery("simulation_fatigue_curve", simulationStudy());
+    curve.insert(QStringLiteral("swings"),
+                 str(m_snapshot.simulationStudy(str(curve, "source")), "kind") == QLatin1String("vibration"));
+    curve.insert(QStringLiteral("frequency"), fatigueValues(simulationStudy()).value(QStringLiteral("frequency")));
+    state.setObject(kCurve, curve);
   };
   // The file chosen in a row, read once the row's own event is over
   // (modelChanged): a note's action takes no part of the panel's values.
@@ -312,7 +330,8 @@ CommandDef MainWindow::fatigueCyclesCommand() {
                                .arg(answer.value(QStringLiteral("factors")).toArray().size());
     } catch (const std::exception& e) {
       history.insert(QStringLiteral("problem"), errorText(e));
-      qInfo().noquote() << QStringLiteral("Load history of row %1 refused: %2").arg(row + 1).arg(modelText(e));
+      qInfo().noquote() << QStringLiteral("Load history of row %1 refused: %2")
+                               .arg(row + 1).arg(logname::text(modelText(e)));
     }
     state.setObject(rowKey(row, kHistory), history);
     state.setChoice(rowKey(row, kColumn), str(history, "column"));
@@ -323,7 +342,15 @@ CommandDef MainWindow::fatigueCyclesCommand() {
                   InputNote note;
                   const QJsonObject curve = state.object(kCurve);
                   const QString problem = str(curve, "problem");
-                  if (problem.isEmpty()) {
+                  if (problem.isEmpty() && swings(state)) {
+                    const QJsonValue frequency = curve.value(QStringLiteral("frequency"));
+                    note.text = (frequency.isDouble()
+                                     ? tr("The stress of %1 at %2 swings one way and the other.")
+                                           .arg(str(curve, "source"), simulate::frequencyText(frequency.toDouble()))
+                                     : tr("The largest stress of %1 swings one way and the other.")
+                                           .arg(str(curve, "source"))) +
+                                QLatin1Char(' ') + tr("An hour at 100 Hz is 360 000 cycles.");
+                  } else if (problem.isEmpty()) {
                     note.text = tr("The loads of %1 repeat.").arg(str(curve, "source"));
                   } else {
                     note.notice = modelMessage(problem);
@@ -342,6 +369,7 @@ CommandDef MainWindow::fatigueCyclesCommand() {
                               {QStringLiteral("between"), QStringLiteral("Between Two Load Cases")},
                               {QStringLiteral("history"), QStringLiteral("History from a File")}},
                              QStringLiteral("reversed"))
+                     .withVisible([](const CommandState& row) { return !swings(row); })
                      .withTooltip(tr("How the load goes in one cycle: one way and the other, on and off, or as told")),
                  choiceInput(kLoadCase, tr("Load Case"), {}, QString())
                      .withChoices([](const CommandState& row) { return loadCaseChoices(row, kLoadCase); })
@@ -417,13 +445,14 @@ CommandDef MainWindow::fatigueCyclesCommand() {
                                  "Between Two Load Cases: one with all the loads, one with only those that stay on.");
                   return note;
                 },
-                nullptr),
+                nullptr)
+          .withVisible([](const CommandState& state) { return !swings(state); }),
   };
   def.enabled = [this] { return str(m_snapshot.simulationStudy(simulationStudy()), "kind") == kFatigue; };
-  def.init = [this, chosen](CommandState& state, const CommandContext&) {
+  def.init = [this, chosen, readSource](CommandState& state, const CommandContext&) {
     *chosen = QJsonObject();
     const QString study = simulationStudy();
-    state.setObject(kCurve, flowQuery("simulation_fatigue_curve", study));
+    readSource(state);
     const QStringList cases = loadCases(state);
     const QJsonArray events = fatigueValues(study).value(kEvents).toArray();
     if (!events.isEmpty()) {
@@ -440,6 +469,12 @@ CommandDef MainWindow::fatigueCyclesCommand() {
       };
       state.setChoice(rowKey(row, kLoadCase), named(str(event, "load_case")));
       state.setChoice(rowKey(row, kOther), named(str(event, "other")));
+      if (swings(state)) {
+        // The one way a vibration's stress repeats, whatever the rows were
+        // for the study counted before.
+        state.setChoice(rowKey(row, kType), QStringLiteral("reversed"));
+        state.setChoice(rowKey(row, kLoadCase), QString());
+      }
       if (event.contains(QStringLiteral("factors"))) {
         state.setObject(rowKey(row, kHistory), {{QStringLiteral("file"), event.value(QStringLiteral("file"))},
                                                 {QStringLiteral("factors"), event.value(QStringLiteral("factors"))}});
@@ -450,8 +485,8 @@ CommandDef MainWindow::fatigueCyclesCommand() {
                              .arg(events.size())
                              .arg(cases.size());
   };
-  def.modelChanged = [this, chosen, read](CommandState& state, const CommandContext&) {
-    state.setObject(kCurve, flowQuery("simulation_fatigue_curve", simulationStudy()));
+  def.modelChanged = [chosen, read, readSource](CommandState& state, const CommandContext&) {
+    readSource(state);
     if (!chosen->isEmpty()) {
       const QJsonObject file = *chosen;
       *chosen = QJsonObject();
@@ -610,13 +645,19 @@ CommandDef MainWindow::fatigueSettingsCommand() {
           .withTooltip(tr("How the surface was made: a crack starts sooner on a rough one")),
       valueInput(QStringLiteral("diameter"), tr("Section Diameter"), ValueKind::Length, QString())
           .withAuto([](const CommandState&, const CommandContext&) { return tr("not counted"); })
-          .withTooltip(tr("The diameter of the loaded section, for the size's effect; empty: not counted")),
+          .withTooltip(tr("The diameter of a bent or twisted section, for the size's effect; empty: not counted")),
       choiceInput(QStringLiteral("loading"), tr("Kind of Loading"),
                   {{QStringLiteral("bending"), QStringLiteral("Bending")},
                    {QStringLiteral("axial"), QStringLiteral("Pull and Push")},
                    {QStringLiteral("torsion"), QStringLiteral("Twisting")}},
                   QStringLiteral("axial"))
-          .withTooltip(tr("What the loads mostly do to the part: one pulled all over cracks sooner than one bent")),
+          .withTooltipFor([this](const CommandState&) {
+            const simulate::QuantityUnit unit = simulate::unitsFor(lengthUnit()).length;
+            //: %1 a thickness with its unit ("34 mm").
+            return tr("What the loads mostly do to the part; over %1 thick a bent section is the weaker one")
+                .arg(simulate::withUnit(simulate::threeDigits(simulate::toShown(34.0, unit)), unit.name));
+          })
+          .withTooltip(tr("What the loads mostly do to the part")),
       choiceInput(QStringLiteral("reliability"), tr("Reliability"),
                   {{QStringLiteral("50"), QStringLiteral("50\u00a0%")},
                    {QStringLiteral("90"), QStringLiteral("90\u00a0%")},
@@ -625,7 +666,7 @@ CommandDef MainWindow::fatigueSettingsCommand() {
                    {QStringLiteral("99.9"), QStringLiteral("99.9\u00a0%")},
                    {QStringLiteral("99.99"), QStringLiteral("99.99\u00a0%")}},
                   QStringLiteral("99"))
-          .withTooltip(tr("How many parts of a hundred live at least as long")),
+          .withTooltip(tr("How many parts of a hundred stand the endurance limit; short lives are less sure")),
       valueInput(QStringLiteral("notch"), tr("Notch Factor"), ValueKind::Unitless, QStringLiteral("1"))
           .withStepMinimum(1.0)
           .withTooltip(tr("The fatigue notch factor of a groove or a thread that is not modeled; 1: none")),
@@ -747,8 +788,13 @@ CommandDef MainWindow::fatigueResultsCommand() {
                 [this](const CommandState&) {
                   InputNote note;
                   const bool solving = m_simulationSolve && m_simulationSolveStudy == simulationStudy();
+                  const QString source = str(fatigueValues(simulationStudy()), "study");
+                  const bool swinging =
+                      str(m_snapshot.simulationStudy(source), "kind") == QLatin1String("vibration");
                   note.notice = solving ? tr("The design changed: solving it again.")
-                                        : tr("The design or the static study changed since these results were solved.");
+                                 : swinging
+                                     ? tr("The design or the vibration study changed since these results were solved.")
+                                     : tr("The design or the static study changed since these results were solved.");
                   note.noticeLevel = solving ? NoticeLevel::Information : NoticeLevel::Warning;
                   if (!solving) {
                     note.actions = {tr("Solve")};

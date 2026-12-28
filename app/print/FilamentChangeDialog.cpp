@@ -21,6 +21,7 @@
 #include "../framework/DesignWindows.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -229,7 +230,7 @@ bool FilamentChangeDialog::isPause() const { return m_change->currentIndex() == 
 void FilamentChangeDialog::showRefusal(const QString& why) {
   m_refusal->setText(why);
   m_refusal->show();
-  qInfo().noquote() << QStringLiteral("Filament change dialog refused: %1").arg(why);
+  qInfo().noquote() << QStringLiteral("Filament change dialog refused: %1").arg(logname::text(why));
 }
 
 void FilamentChangeDialog::moveToRow(int row) {

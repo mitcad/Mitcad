@@ -20,6 +20,8 @@ pub mod overlay;
 pub use args::{Background, Fit, RenderArgs, Selection};
 pub use camera::{Aabb, Camera, Frame, Projection, SavedView, View, resolve_camera};
 pub use overlay::{Overlay, OverlayKind, OverlayMesh};
+// Image references and decals drawn in a picture (mitcad#7204).
+pub use raster::{ImageMesh, Texture};
 
 // The inspection options and several views in one call (mitcad#1487).
 pub mod inspect;

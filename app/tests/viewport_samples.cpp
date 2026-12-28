@@ -3,9 +3,11 @@
 // samples by default, none on Windows with Intel's OpenGL driver (GitHub
 // mitcad/Mitcad#924: the window froze on a resize or maximize with them,
 // never without), and MITCAD_VIEWPORT_AA deciding over both. Preferences ›
-// Display › Anti-aliasing (mitcad#5002): Auto keeps those choices, Off, 2x,
-// 4x and 8x win over the Intel default, the variable over the setting, and
-// a number above the driver's GL_MAX_SAMPLES is lowered to what it allows.
+// Graphics › Anti-aliasing (mitcad#5002): Auto keeps those choices, Off, 2x,
+// 4x and 8x win over the default except on Windows with Intel's driver
+// (mitcad#7299: a saved 4x left the window white there), the variable wins
+// over the setting, and a number above the driver's GL_MAX_SAMPLES is lowered
+// to what it allows.
 #include "UnitTests.hpp"
 #include "view/ViewportSamples.hpp"
 
@@ -79,7 +81,7 @@ int viewportSamplesTests() {
   const ViewportSamples unknownIntel = viewportSamples(QStringLiteral("msaa8"), intelVendor, intelRenderer, true);
   CHECK(!unknownIntel.knownValue && unknownIntel.samples == 0);
 
-  // Preferences › Display › Anti-aliasing (mitcad#5002, GitHub
+  // Preferences › Graphics › Anti-aliasing (mitcad#5002, GitHub
   // mitcad/Mitcad#1649).
   using AA = ViewportAntialiasing;
   // The ids kept in the settings, both ways.
@@ -104,14 +106,30 @@ int viewportSamplesTests() {
         QStringLiteral("Viewport MSAA 4 samples (default)"));
   CHECK(viewportSamples(QString(), intelVendor, intelRenderer, false, AA::Auto, 16).samples == 4);
 
-  // Each explicit choice wins over the Intel driver's default, and is
-  // logged as Preferences' choice.
-  const ViewportSamples intel4 = viewportSamples(QString(), intelVendor, intelRenderer, true, AA::Samples4, 16);
-  CHECK(intel4.samples == 4 && !intel4.lowered && intel4.knownValue);
-  CHECK(intel4.line == QStringLiteral("Viewport MSAA 4 samples (Preferences)"));
-  CHECK(viewportSamples(QString(), intelVendor, intelRenderer, true, AA::Samples2, 16).samples == 2);
-  CHECK(viewportSamples(QString(), intelVendor, intelRenderer, true, AA::Samples8, 16).samples == 8);
-  CHECK(viewportSamples(QString(), intelVendor, intelRenderer, true, AA::Samples8, 16).line ==
+  // Windows with Intel's driver: a saved 2x, 4x or 8x draws without samples,
+  // and the log says so (mitcad#7299, Intel HD Graphics 620 with 4x saved).
+  const ViewportSamples intel4 = viewportSamples(QString(), intelVendor, QStringLiteral("Intel(R) HD Graphics 620"),
+                                                 true, AA::Samples4, 16);
+  CHECK(intel4.samples == 0 && !intel4.lowered && intel4.knownValue);
+  CHECK(intel4.line == QStringLiteral("Viewport MSAA off on Intel GPU (mitcad#2874), Preferences' 4x is not used; "
+                                      "MITCAD_VIEWPORT_AA=msaa4 turns it on"));
+  CHECK(viewportSamples(QString(), intelVendor, intelRenderer, true, AA::Samples2, 16).samples == 0);
+  CHECK(viewportSamples(QString(), intelVendor, intelRenderer, true, AA::Samples8, 16).samples == 0);
+  CHECK(viewportSamples(QString(), intelVendor, intelRenderer, true, AA::Off, 16).line ==
+        QStringLiteral("Viewport MSAA off (Preferences)"));
+  // The variable still brings them back there.
+  CHECK(viewportSamples(QStringLiteral("msaa4"), intelVendor, intelRenderer, true, AA::Samples4, 16).samples == 4);
+  // Which drivers, as Preferences' row asks (disabled there).
+  CHECK(viewportSamplesWithheld(intelVendor, intelRenderer, true));
+  CHECK(!viewportSamplesWithheld(intelVendor, intelRenderer, false));
+  CHECK(!viewportSamplesWithheld(nvidiaVendor, nvidiaRenderer, true));
+  CHECK(!viewportSamplesWithheld(mesaVendor, mesaRenderer, true));
+  // Elsewhere each explicit choice is drawn, and logged as Preferences'.
+  CHECK(viewportSamples(QString(), intelVendor, intelRenderer, false, AA::Samples4, 16).line ==
+        QStringLiteral("Viewport MSAA 4 samples (Preferences)"));
+  CHECK(viewportSamples(QString(), nvidiaVendor, nvidiaRenderer, true, AA::Samples2, 32).samples == 2);
+  CHECK(viewportSamples(QString(), nvidiaVendor, nvidiaRenderer, true, AA::Samples4, 32).samples == 4);
+  CHECK(viewportSamples(QString(), nvidiaVendor, nvidiaRenderer, true, AA::Samples8, 32).line ==
         QStringLiteral("Viewport MSAA 8 samples (Preferences)"));
   // Off elsewhere: none, without the ray tracer's flag.
   const ViewportSamples prefOff = viewportSamples(QString(), nvidiaVendor, nvidiaRenderer, false, AA::Off, 32);
@@ -126,10 +144,14 @@ int viewportSamplesTests() {
   CHECK(viewportSamples(QStringLiteral("msaa2"), mesaVendor, mesaRenderer, false, AA::Samples4, 8).samples == 2);
   CHECK(viewportSamples(QStringLiteral("msaa4"), intelVendor, intelRenderer, true, AA::Off, 8).line ==
         QStringLiteral("Viewport MSAA 4 samples (MITCAD_VIEWPORT_AA=msaa4)"));
-  // An unknown value: reported, the setting decides.
+  // An unknown value: reported, the setting decides (not on Windows with
+  // Intel's driver).
   const ViewportSamples unknownPref =
+      viewportSamples(QStringLiteral("msaa8"), nvidiaVendor, nvidiaRenderer, true, AA::Samples2, 8);
+  CHECK(!unknownPref.knownValue && unknownPref.samples == 2);
+  const ViewportSamples unknownIntelPref =
       viewportSamples(QStringLiteral("msaa8"), intelVendor, intelRenderer, true, AA::Samples4, 8);
-  CHECK(!unknownPref.knownValue && unknownPref.samples == 4);
+  CHECK(!unknownIntelPref.knownValue && unknownIntelPref.samples == 0);
   // Which values decide, and what the row shows for them.
   CHECK(viewportAaVariableDecides(QStringLiteral(" MSAA4 ")));
   CHECK(viewportAaVariableDecides(QStringLiteral("ray-aa")));

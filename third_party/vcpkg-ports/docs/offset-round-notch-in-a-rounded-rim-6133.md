@@ -100,9 +100,8 @@ What went wrong before, each found with the lab's traces:
   6133-round-notch-in-a-rounded-rim and
   6133-round-notch-split-along-its-seam; see
   [opencascade-patch-tests.md](opencascade-patch-tests.md#6133).
-- MitCad: `geometry.shell_notch_in_rounded_rim` (the tray, Sharp, Rounded
-  and with a face's own thickness) and `cli.shell_notched_tray_reported`
-  (the reporter's design).
+- MitCad: `cli.shell_notched_tray_reported` (the reporter's design, Sharp
+  and Rounded).
 - MitCad refuses a wall whose inside runs through a face of the body
   (`geometry/src/shell_cavity.cpp#wall_through_faces_error`) and tries its
   cavity instead, for bodies the kernel still builds so.

@@ -15,6 +15,8 @@ pub mod templates;
 pub mod threading;
 // Tools placed on machines, read from and written to files (mitcad#2839).
 pub mod tool_files;
+// The design's version a setup sheet names (mitcad#7224).
+pub mod sheet_version;
 
 pub use mitcad_model::cam::*;
 pub(crate) mod part_table {

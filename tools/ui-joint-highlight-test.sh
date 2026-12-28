@@ -40,7 +40,7 @@ export MITCAD_LOG_PICKS=1
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-joint-highlight.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-joint-highlight.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 export MITCAD_LIBRARIES_DIR=$WORK/cache
 LIB=$WORK/test-timber

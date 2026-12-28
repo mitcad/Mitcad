@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Thread Milling in the document (docs/cam.md, "Thread Milling"): the
-//! thread, from the picked holes' own (a Hole feature's), from the thread
-//! table, or of a diameter and pitch typed; where it goes on each hole or
+//! thread, from the picks' own (the design's, `model_threads.rs`), from the
+//! thread table, or of a diameter and pitch typed; where it goes on each hole or
 //! boss; and how deep, in how many passes.
 //!
 //! The crest it starts from and its depth are Turn Threading's
@@ -39,7 +39,8 @@ const NO_PLACES: &str =
 const NO_THREAD: &str =
     "A picked hole has no thread of its own: choose the Thread, or type its Diameter and Pitch.";
 const NO_BOSS_THREAD: &str =
-    "A boss does not tell its thread: choose the Thread, or type its Diameter and Pitch.";
+    "A picked boss has no thread of its own: choose the Thread, or type its Diameter and Pitch.";
+const NO_COPY_THREAD: &str = "A picked hole is a copy at another size, which no size of its thread's series suits: choose the Thread, or type its Diameter and Pitch.";
 const BOTH: &str = "Diameter and Pitch go together: give both, or neither.";
 const MIXED: &str = "The picks have holes and bosses: thread them in two operations.";
 const TAPERED: &str =
@@ -170,10 +171,15 @@ fn mm(v: f64) -> String {
 }
 
 /// How deep a pass goes in by default, of the mill's diameter.
-fn pass_share(material: Option<WorkMaterial>) -> f64 {
+pub(super) fn pass_share(material: Option<WorkMaterial>) -> f64 {
     match material {
-        None | Some(WorkMaterial::Steel1040 | WorkMaterial::Steel4140) => STEEL_SHARE,
-        Some(WorkMaterial::Stainless304 | WorkMaterial::Stainless316) => 0.035,
+        None
+        | Some(WorkMaterial::Steel1040 | WorkMaterial::Steel4140 | WorkMaterial::CastIronGray) => {
+            STEEL_SHARE
+        }
+        Some(
+            WorkMaterial::Stainless304 | WorkMaterial::Stainless316 | WorkMaterial::Titanium6Al4V,
+        ) => 0.035,
         Some(_) => 0.08,
     }
 }
@@ -225,10 +231,12 @@ pub(crate) trait CamThreadMillOps<K: Kernel> {
         top: f64,
     ) -> Result<ThreadPlaces, String>;
 
-    /// A Hole feature's thread as the lathe's numbers have it.
+    /// The design's own thread, in a hole (`inside`) or on a boss, as the
+    /// lathe's numbers have it.
     fn cam_own_thread(
         &self,
         own: &FoundThread,
+        inside: bool,
         left_hand: Option<bool>,
     ) -> Result<ThreadSpec, String>;
 
@@ -370,9 +378,13 @@ impl<K: Kernel> CamThreadMillOps<K> for Document<K> {
         else {
             return Ok(None);
         };
+        // (A groove of a modelled thread is its shaft, mitcad#7221.)
         let Some(wall) = self
-            .body_shape(*body)
-            .and_then(|shape| self.kernel().face_cylinder(shape, face).ok())
+            .cam_grooved_wall(*body, face)
+            .or_else(|| {
+                let shape = self.body_shape(*body)?;
+                self.kernel().face_cylinder(shape, face).ok()
+            })
             .filter(|c| !c.internal && c.radius > 0.0 && c.length > 0.0)
         else {
             return Ok(None);
@@ -484,21 +496,34 @@ impl<K: Kernel> CamThreadMillOps<K> for Document<K> {
                 })?;
                 same_axis(h.center, c.center).then_some((h, k))
             });
-            let own = step.and_then(|(h, _)| h.thread.as_ref());
+            let own = step.and_then(|(h, k)| h.step_threads[k].as_ref());
             if given.is_none() {
                 let own = match own {
-                    Some(own) if inside => self.cam_own_thread(own, *left_hand)?,
-                    _ => {
-                        return refuse(top, if inside { NO_THREAD } else { NO_BOSS_THREAD });
+                    Some(own) => self.cam_own_thread(own, inside, *left_hand)?,
+                    None => {
+                        let resized = step.is_some_and(|(h, _)| h.thread_problem.is_some());
+                        let words = match (inside, resized) {
+                            (_, true) => NO_COPY_THREAD,
+                            (true, _) => NO_THREAD,
+                            (false, _) => NO_BOSS_THREAD,
+                        };
+                        return refuse(top, words);
                     }
                 };
                 match &thread {
                     None => thread = Some((own, Told::Model)),
                     Some((first, _)) if *first != own => {
-                        return Err(format!(
-                            "The picked holes have different threads ({} and {}): mill each thread in an operation of its own.",
-                            first.name, own.name
-                        ));
+                        return Err(if inside {
+                            format!(
+                                "The picked holes have different threads ({} and {}): mill each thread in an operation of its own.",
+                                first.name, own.name
+                            )
+                        } else {
+                            format!(
+                                "The picked bosses have different threads ({} and {}): mill each thread in an operation of its own.",
+                                first.name, own.name
+                            )
+                        });
                     }
                     Some(_) => {}
                 }
@@ -529,12 +554,13 @@ impl<K: Kernel> CamThreadMillOps<K> for Document<K> {
     fn cam_own_thread(
         &self,
         own: &FoundThread,
+        inside: bool,
         left_hand: Option<bool>,
     ) -> Result<ThreadSpec, String> {
         if own.tapers {
             return Err(TAPERED.to_owned());
         }
-        let mut spec = spec_of(&own.data, true, left_hand.unwrap_or(!own.right_handed))?;
+        let mut spec = spec_of(&own.data, inside, left_hand.unwrap_or(!own.right_handed))?;
         spec.name.clone_from(&own.designation);
         Ok(spec)
     }
@@ -562,7 +588,10 @@ impl<K: Kernel> CamThreadMillOps<K> for Document<K> {
             if h.hole && h.steps[..k].iter().any(|s| s.diameter < wide - SAME) {
                 return refuse(h.top, NARROWER);
             }
-            // As deep as the Hole feature threads it, from the hole's start.
+            // From where to where the design has the thread.
+            if let Some(from) = own.and_then(|t| t.from) {
+                top = h.top - from;
+            }
             let whole = h.steps[k].bottom;
             let end = own
                 .and_then(|t| t.depth)
@@ -663,7 +692,7 @@ impl<K: Kernel> CamThreadMillOps<K> for Document<K> {
                 Err(_) => auto_depth(thread.form, thread.pitch, inside, *angle, None)?,
             },
         };
-        let share = pass_share(setup.stock_material) * tool.diameter;
+        let share = pass_share(self.stock_cut(setup).group) * tool.diameter;
         let auto = (depth / share - 1e-6).ceil().clamp(1.0, 50.0) as u32;
         Ok(ThreadDepth {
             depth,
@@ -841,7 +870,10 @@ impl<K: Kernel> CamThreadMillOps<K> for Document<K> {
         if mill.inside {
             let holes: Vec<_> = mill.places.iter().map(|p| (p.center, low(p))).collect();
             // The tap drill, or for a flat form its own hole.
-            let drill = mill.crest.min(mill.crest + 2.0 * mill.depth - mill.pitch);
+            let major = mill.crest + 2.0 * mill.depth;
+            let drill = mill
+                .crest
+                .min(thread_table::straight_tap_drill(major, mill.pitch));
             return self.cam_check_room(
                 setup,
                 sf,

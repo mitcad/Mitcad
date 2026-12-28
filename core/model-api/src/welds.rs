@@ -57,12 +57,14 @@ pub(crate) fn with_welds<K: Kernel>(doc: &Document<K>, asked: bool, mut list: Va
 }
 
 /// One weld: its uid and name, its kind, side, bead and process, its
-/// values (mm, the angles in degrees; a fillet's two legs and penetration,
+/// values (mm, the angles in degrees; a fillet's two legs, penetration and,
+/// where it is given, root gap,
 /// a groove's two bevels and two root gaps and their sums, also where the
 /// definition leaves them out, mitcad#6571, mitcad#6702), its parts by name
 /// (one for a seam of one part), its status (and error), the joint edges and
 /// welds (spots) it has, all around or not, its total length (mm), filler
-/// volume (mm³), the material and the filler's mass (kg).
+/// volume (mm³), the material and the filler's mass (kg), and the gaps it
+/// leaves along its joint where it leaves some (mitcad#7373).
 fn weld_row<K: Kernel>(
     doc: &Document<K>,
     uid: mitcad_model::ids::FeatureUid,
@@ -87,7 +89,7 @@ fn weld_row<K: Kernel>(
     let mass = runs.volume * material.density * KG_PER_MM3;
     // A seam of one part (mitcad#6562) names it once.
     let mut parts = vec![body_name(def.body)];
-    if def.other != def.body {
+    if !def.one_part() {
         parts.push(body_name(def.other));
     }
     let mut row = json!({
@@ -116,9 +118,16 @@ fn weld_row<K: Kernel>(
     if let Some(error) = error {
         row["error"] = json!(error);
     }
+    // What a fillet leaves out of its joint (mitcad#7373), in no total.
+    if !runs.gaps.is_empty() {
+        row["gaps"] = json!(runs.gaps);
+    }
     if def.kind == mitcad_model::features::WeldType::Fillet {
         row["leg2"] = json!(value(def.leg2.or(Some(def.size))));
         row["penetration"] = json!(value(def.penetration).unwrap_or(0.0));
+        if let Some(gap) = value(def.root_gap) {
+            row["root_gap"] = json!(gap);
+        }
         if let Some(corner) = runs.corner {
             row["corner"] = json!(corner.to_degrees());
         }

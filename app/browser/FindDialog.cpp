@@ -29,6 +29,7 @@
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/TestSync.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "../framework/InputTurn.hpp"
 
@@ -245,7 +246,7 @@ void FindDialog::search() {
     std::optional<QSet<QString>> owners = m_propertySearch(options.text.trimmed(), &error);
     options.propertyOwners = owners ? *owners : QSet<QString>();
     if (!owners) {
-      qDebug().noquote() << QStringLiteral("Find in Design property search: %1").arg(error);
+      qDebug().noquote() << QStringLiteral("Find in Design property search: %1").arg(logname::text(error));
     }
   }
   QVector<FindResult> found = findInDesign(m_snapshot, options);

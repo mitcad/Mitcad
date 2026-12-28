@@ -421,7 +421,7 @@ fn too_many(count: usize, estimated: bool) -> String {
 }
 
 /// A length for messages: at most 4 decimals, no trailing zeros.
-fn short(value: f64) -> String {
+pub(crate) fn short(value: f64) -> String {
     let text = format!("{value:.4}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
     if text == "-0" {
@@ -606,11 +606,11 @@ struct Field {
 /// it is.
 type FlatLoop<'a> = (Vec<[f64; 2]>, Vec<f64>, &'a ProfileLoop);
 
-/// The distinct loops of `loops` (a loop listed again by the same segments
-/// is one), flattened.
-fn distinct_loops<'a>(
+/// `loops` without those listed again by the same segments (a region's hole
+/// and the region filling it are one loop).
+pub(crate) fn once_each<'a>(
     loops: impl IntoIterator<Item = &'a ProfileLoop>,
-) -> Result<Vec<FlatLoop<'a>>, String> {
+) -> Vec<&'a ProfileLoop> {
     let mut seen: Vec<BTreeSet<String>> = Vec::new();
     let mut out = Vec::new();
     for profile_loop in loops {
@@ -619,10 +619,21 @@ fn distinct_loops<'a>(
             .iter()
             .map(|s| s.key.to_string())
             .collect();
-        if seen.contains(&keys) {
-            continue;
+        if !seen.contains(&keys) {
+            seen.push(keys);
+            out.push(profile_loop);
         }
-        seen.push(keys);
+    }
+    out
+}
+
+/// The distinct loops of `loops` (a loop listed again by the same segments
+/// is one), flattened.
+fn distinct_loops<'a>(
+    loops: impl IntoIterator<Item = &'a ProfileLoop>,
+) -> Result<Vec<FlatLoop<'a>>, String> {
+    let mut out = Vec::new();
+    for profile_loop in once_each(loops) {
         let (points, bulges) = flatten_loop(profile_loop)?;
         if points.len() < 3 {
             continue;
@@ -1076,7 +1087,7 @@ fn flatten_loop(profile_loop: &ProfileLoop) -> Result<(Vec<[f64; 2]>, Vec<f64>),
 
 /// Points along a curve, its ends included, and how far the curve bulges
 /// past each chord.
-fn flatten(geometry: &SegmentGeometry) -> (Vec<[f64; 2]>, f64) {
+pub(crate) fn flatten(geometry: &SegmentGeometry) -> (Vec<[f64; 2]>, f64) {
     let arc = |center: [f64; 2], radius: f64, start: f64, sweep: f64| {
         let step = if radius > FLATTEN {
             2.0 * (1.0 - FLATTEN / radius).acos()

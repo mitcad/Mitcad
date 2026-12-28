@@ -13,6 +13,7 @@
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 
+#include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/user_error.hpp"
 #include "mitcad/io/mesh.hpp"
 #include "mitcad_bridge/kernel/mesh.h"
@@ -37,14 +38,21 @@ std::string untriangulated_face_message(const geometry::Shape& shape, int index,
 }
 
 TriangleMesh triangle_mesh(const geometry::Shape& shape, double deviation, double angle,
-                           std::uint64_t face_triangles) {
+                           std::uint64_t face_triangles, bool measured) {
   io::MeshOptions options;
   options.linear_deflection = deviation;
   options.angular_deflection = angle;
   options.face_triangles = static_cast<std::size_t>(face_triangles);
+  options.measured = measured;
+  // A cancelled job ends within a second (mitcad#7292: a flat face with
+  // hundreds of holes is triangulated for seconds).
+  options.abandon_seconds = 0.25;
   io::IndexedMesh mesh;
+  // Stopped by what stops this thread's operations (mitcad#6426: an airflow
+  // solve cancelled while it reads its bodies).
+  geometry::CancelRange stop;
   try {
-    mesh = io::indexed_mesh(shape.occt(), options);
+    mesh = io::indexed_mesh(shape.occt(), options, stop.range());
   } catch (const io::FaceError& error) {
     throw std::runtime_error(untriangulated_face_message(shape, error.index(), error.surface()));
   }

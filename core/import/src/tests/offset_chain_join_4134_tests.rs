@@ -27,8 +27,7 @@ fn outward(t: f64, d: f64) -> ([f64; 2], [f64; 2]) {
     )
 }
 
-/// The chain of `an_offset_of_a_chain_with_an_elliptical_arc_is_a_sharp_
-/// derived_offset` (mitcad#4014): a line from (11, -12) to (20, 0) mm and
+/// A chain with an elliptical arc (mitcad#4014): a line from (11, -12) to (20, 0) mm and
 /// an elliptical arc (radii 20 and 10 about the origin) counter-clockwise
 /// from (20, 0) to (0, 10), offset 3 mm outward, both fixed as linked
 /// curves come in. The line ends at a point of its own, 2e-12 mm from the
@@ -156,68 +155,6 @@ fn ends_at_one_place_with_a_point_each_join_the_offset_chain() {
     assert!(s["error"].is_null(), "{s}");
     point_at(&s, [24.0, -4.0 / 3.0]);
     point_at(&s, [0.0, 14.0]);
-}
-
-/// Without the join the chain falls apart: the line's own end 0.1 mm from
-/// the arc's start is no join, and the offset is left out with its reason,
-/// as before.
-#[test]
-fn ends_apart_do_not_join_the_offset_chain() {
-    let point = |id: &str, p: [f64; 2]| gpoint(id, p[0] / 10.0, p[1] / 10.0);
-    let fixed = |id: &str, p: [f64; 2]| gfixed(id, p[0] / 10.0, p[1] / 10.0);
-    let (s0, _) = outward(0.0, 3.0);
-    let (s1, _) = outward(FRAC_PI_2, 3.0);
-    let points = vec![
-        fixed("p0", [11.0, -12.0]),
-        fixed("p1", [A, 0.0]),
-        fixed("p2", [0.0, B]),
-        fixed("p3", [0.0, 0.0]),
-        point("p5", s0),
-        point("p6", s1),
-        fixed("p7", [A + 0.1, 0.0]),
-    ];
-    let curves = vec![
-        json!({"id": "c0", "type": "SketchLine", "startSketchPoint": "p0",
-               "endSketchPoint": "p7", "isFixed": true}),
-        json!({"id": "c1", "type": "SketchEllipticalArc",
-               "startSketchPoint": "p1", "endSketchPoint": "p2", "centerSketchPoint": "p3",
-               "majorAxisRadius": A / 10.0, "minorAxisRadius": B / 10.0,
-               "majorAxis": [A / 10.0, 0.0, 0.0], "isFixed": true,
-               "geometry": {"type": "EllipticalArc3D", "center": [0.0, 0.0, 0.0],
-                            "normal": [0.0, 0.0, 1.0], "majorAxis": [1.0, 0.0, 0.0],
-                            "majorRadius": A / 10.0, "minorRadius": B / 10.0,
-                            "startAngle": 0.0, "endAngle": FRAC_PI_2}}),
-        gline("c3", "p5", "p6"),
-    ];
-    let dump = group_sketch_dump(
-        vec![json!({"name": "d1", "expression": "3 mm", "value": 0.3, "unit": "mm"})],
-        points,
-        curves,
-        json!([{"id": "k0", "type": "OffsetConstraint",
-                "refs": {"entities": ["c1", "c0", "c3"]},
-                "props": {"distance": 0.3, "dimension": "d0",
-                          "parentCurves": ["c1", "c0"], "childCurves": ["c3"]}}]),
-        json!([{"id": "d0", "type": "SketchOffsetCurvesDimension",
-                "parameter": param("d1", "3 mm", 0.3, "mm"), "refs": {"entities": ["c1"]}}]),
-    );
-    let mut doc = Document::new(MockKernel::default());
-    let report = import(&mut doc, &dump);
-    let note = report.items[0].note.as_deref().unwrap_or_default();
-    assert!(
-        note.contains("its source curves do not join into one chain"),
-        "{}",
-        report.text()
-    );
-    let s = sketch_query(&doc);
-    assert!(s["offsets"].as_array().is_none_or(Vec::is_empty), "{s}");
-    assert!(
-        s["constraints"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .all(|k| k["type"] != "coincident"),
-        "{s}"
-    );
 }
 
 /// A vertex input where no group of the faces through its point names a

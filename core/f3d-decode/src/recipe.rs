@@ -279,21 +279,6 @@ fn edge_program_after_type(d: &[u8]) -> Option<Vec<i32>> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn reads_an_edge_program_after_its_type() {
-        // Names that do not decode, then the type and two words.
-        let mut d = vec![1, 2, 3, 0xff, 0xff];
-        d.extend(16u32.to_le_bytes());
-        d.extend(b"edge_recipe_data");
-        d.extend((-1i32).to_le_bytes());
-        d.extend(2i32.to_le_bytes());
-        assert_eq!(edge_program_after_type(&d), Some(vec![-1, 2]));
-        // Not whole words, no type.
-        d.push(0);
-        assert_eq!(edge_program_after_type(&d), None);
-        assert_eq!(edge_program_after_type(b"face_recipe_data"), None);
-    }
-
     fn name(tag: &str, ops: &[i32]) -> Vec<u8> {
         let mut b = Vec::new();
         b.extend((tag.len() as u32).to_le_bytes());
@@ -330,32 +315,6 @@ mod tests {
         d.extend(t.as_bytes());
         d.extend([0xff; 8]);
         d
-    }
-
-    #[test]
-    fn parses_an_edge_recipe() {
-        let d = recipe_data(
-            7,
-            "edge",
-            &[
-                &[("3", &[301])],
-                &[("4", &[301]), ("2", &[303, -308])],
-                &[("1", &[301])],
-                &[("2", &[301])],
-            ],
-        );
-        let r = parse_after(&d, 21).unwrap();
-        assert_eq!(r.kind, "edge");
-        assert_eq!(r.entities.len(), 4);
-        assert_eq!(r.entities[1].len(), 2);
-        assert_eq!(r.entities[1][1].tag, "2");
-        assert_eq!(r.entities[1][1].ops, vec![303, -308]);
-        assert_eq!(r.entities[3][0].kind, 0);
-        let details = details_after(&d, 21).unwrap();
-        assert_eq!(details.recipe, r);
-        assert!(details.secondary_entities.is_empty());
-        assert_eq!(details.tail, vec![0xff; 8]);
-        assert_eq!(&d[details.tail_offset..], details.tail);
     }
 
     #[test]

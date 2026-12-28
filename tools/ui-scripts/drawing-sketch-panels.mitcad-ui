@@ -109,10 +109,11 @@ wait-idle
 expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.9.id' '^c[0-9]+$'
 screenshot '${MITCAD_TEST_WORK}/panels-2.png'
 
-# 5. Another sheet with a panel and the sketch open. The left side of the
-# offset curves: the symbols the fillet moved lie over the first side.
+# 5. Another sheet with a panel and the sketch open. The rectangle's top
+# side, right of its middle: the constraint symbols lie over the other
+# sides, more of each the smaller the sheet is shown.
 mark
-drawing-sheet-click 116 218
+drawing-sheet-click 165 240
 wait-log '^Drawing sketch editor picked c[0-9]+$'
 focus-widget drawingSheet
 mark

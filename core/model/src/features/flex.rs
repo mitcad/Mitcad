@@ -27,7 +27,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::extrude::{ProfileRef, check_profiles, profile_references, profile_regions};
-use super::extrude_scope::assembly_key;
+use super::extrude_scope::structure_key;
 use super::geom_ref::{GeomRef, PathRef, Resolver, Want};
 use super::mapping::map_params;
 use super::{
@@ -47,7 +47,7 @@ use crate::notice::NoticePlace;
 use crate::parameters::{ParamId, Parameters};
 use crate::recompute::Read;
 use crate::sweeps::PathCurve;
-use crate::topo::FaceName;
+use crate::topo::{FaceName, REPLACED_ROLE};
 use crate::transform::Transform;
 
 fn is_false(value: &bool) -> bool {
@@ -713,16 +713,26 @@ fn not_a_port(port: &GeomRef) -> String {
     port.error(|what| format!("{what} is not an end of a pipe or of a flex item"))
 }
 
+/// Whether `face`, which the feature `maker` made, is the cap of a pipe or
+/// of a Flex item, so that a node can be on it.
+pub(crate) fn is_end(face: &FaceName, maker: &FeatureDef) -> bool {
+    matches!(face.role.as_str(), "start" | "end")
+        && matches!(maker, FeatureDef::Pipe(_) | FeatureDef::Flex(_))
+}
+
 /// Checks a node's port: the cap face of a pipe or of a Flex item before
-/// the feature.
+/// the feature, or the face Replace Component marked one with that the
+/// replacement does not have (mitcad#7068) or has no end at (mitcad#7250):
+/// the node then stays where it was, its port lost.
 fn check_port(ctx: &CheckContext<'_>, port: &GeomRef) -> Result<(), String> {
     let GeomRef::Face { face, .. } = port else {
         return Err(not_a_port(port));
     };
     port.check(ctx, Want::Face)?;
-    let maker = ctx.feature(face.feature)?;
-    let cap = matches!(face.role.as_str(), "start" | "end");
-    if cap && matches!(maker.def, FeatureDef::Pipe(_) | FeatureDef::Flex(_)) {
+    if face.role == REPLACED_ROLE {
+        return Ok(());
+    }
+    if is_end(face, &ctx.feature(face.feature)?.def) {
         Ok(())
     } else {
         Err(not_a_port(port))
@@ -983,8 +993,8 @@ fn add_other_components<K: Kernel>(
 ) {
     // The occurrences there are and what they place: a new or a removed
     // one routes the item again.
-    let key = assembly_key(&ctx.env);
-    ctx.reads.push(Read::Assembly(key));
+    let key = structure_key(&ctx.env);
+    ctx.reads.push(Read::Structure(key));
     let assembly = ctx.env.assembly;
     let own = ctx.component();
     let Ok(own_path) = crate::links::first_path(assembly, own, None) else {

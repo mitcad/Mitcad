@@ -400,6 +400,7 @@ fn nothing_of_the_computers_own_or_secret_is_synced() {
         "Installation/Scope",
         "updates/lastCheck",
         "recentCommandCounts/sketch.line",
+        "shortcutSets/state",
         "chat/api/codex/url",
         "chat/always/codex",
         "chat/agent",

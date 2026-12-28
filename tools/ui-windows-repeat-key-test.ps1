@@ -6,7 +6,7 @@
 # the shared steps tools/ui-scripts/repeat-key.mitcad-ui on the design that
 # mitcad-cli makes (tools/ui-scripts/repeat-key.json): with no key bound
 # Space does nothing; Keyboard Shortcuts' search "last command" finds
-# Repeat, whose row (3D View, Sketch) has no key and takes Space; after an
+# Repeat, whose row (3D View, Sketch, Drawing) has no key and takes Space; after an
 # Extrude, Space in the 3D view repeats it (`Repeat Extrude (Space)`), not
 # while its panel is open; in a sketch it repeats Line once Line ended;
 # after Create Sketch and Finish Sketch it starts Create Sketch; not with
@@ -37,7 +37,7 @@ $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "Repeat key driver failed (exit code $exitCode)"
 }
-Ui-ExpectLog 'Keyboard Shortcuts key: Repeat | 3D View, Sketch = Space' 'Space given to Repeat in Keyboard Shortcuts'
+Ui-ExpectLog 'Keyboard Shortcuts key: Repeat | 3D View, Sketch, Drawing = Space' 'Space given to Repeat in Keyboard Shortcuts'
 Ui-ExpectLog 'Repeat Extrude (Space)' 'Space in the 3D view repeats Extrude'
 Ui-ExpectLog 'Repeat Line (Space)' 'Space in a sketch repeats Line'
 Ui-ExpectLog 'Repeat Create Sketch (Space)' 'Space in the 3D view repeats Create Sketch'

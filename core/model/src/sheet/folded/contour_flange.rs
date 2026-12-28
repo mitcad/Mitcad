@@ -22,6 +22,12 @@
 //! first bend's tangent line lies its setback inside the panel (Flange's
 //! position Inside for the outer setback, Outside for the inner).
 //!
+//! mitcad#7307: a line measured by its Tangent Length is as long as its
+//! wall, no setback taken off, so the virtual sharps after it follow from
+//! the walls and the bends. A position of its own ([`SheetPosition`], as a
+//! flange's) puts the first bend against the edge in place of the section's
+//! start; the walls are the same.
+//!
 //! A section of one line is a flange of that angle and wall, Flange's
 //! every way (several edges with mitred corners among them); a longer one
 //! is a flange with a bend and a wall for each line: on one edge
@@ -36,8 +42,11 @@ use mitcad_vec3::{add, cross, dot, norm, scale, sub};
 
 use super::bends::{BendMetrics, FlangeStep, PortFrame, port_frame};
 use super::*;
+use crate::datum::Datum;
+use crate::features::bearing_sizes::short_number;
 use crate::features::geom_ref::{GeomRef, resolve_plane, resolve_point};
 use crate::features::sheet::SheetRulesDef;
+use crate::features::sheet_contour::{SheetContourLength, line_length};
 use crate::features::sheet_contour_flange::{SheetContourExtent, SheetContourFlangeDef};
 use crate::features::sheet_folded::{
     SheetFlangeDef, SheetLength, SheetLengthMode, SheetOffsets, SheetPosition,
@@ -65,8 +74,10 @@ pub(super) struct Section {
     /// One bend and the wall after it for each line.
     pub(super) steps: Vec<FlangeStep>,
     /// Where the first bend's tangent line lies: its setback inside the
-    /// panel.
+    /// panel, or where the feature's own position puts it.
     pub(super) position: SheetPosition,
+    /// Some line is measured by its Tangent Length.
+    pub(super) finished: bool,
     /// Where the section's plane crosses the edge: the distance along it
     /// from its start.
     pub(super) at: f64,
@@ -113,8 +124,12 @@ fn lines(
 }
 
 /// The chain's corner points in order from `start` (an end of one of the
-/// lines): every line used once, joined end to end, the chain open.
-pub(super) fn ordered(lines: &[Line2], start: [f64; 2]) -> Result<Vec<[f64; 2]>, String> {
+/// lines), and each of its lines' place in `lines`: every line used once,
+/// joined end to end, the chain open.
+pub(super) fn ordered(
+    lines: &[Line2],
+    start: [f64; 2],
+) -> Result<(Vec<[f64; 2]>, Vec<usize>), String> {
     let near = |p: [f64; 2], q: [f64; 2]| g2::dist(p, q) <= JOINED;
     // A closed chain: every end of its lines meets exactly one other (its
     // start too, so it would otherwise read as a branch there).
@@ -132,6 +147,7 @@ pub(super) fn ordered(lines: &[Line2], start: [f64; 2]) -> Result<Vec<[f64; 2]>,
     }
     let mut used = vec![false; lines.len()];
     let mut points = vec![start];
+    let mut order = Vec::with_capacity(lines.len());
     loop {
         let end = *points.last().expect("the chain has its start");
         let next: Vec<(usize, [f64; 2])> = lines
@@ -152,6 +168,7 @@ pub(super) fn ordered(lines: &[Line2], start: [f64; 2]) -> Result<Vec<[f64; 2]>,
             [] => break,
             [(i, far)] => {
                 used[*i] = true;
+                order.push(*i);
                 points.push(*far);
             }
             _ => {
@@ -183,7 +200,7 @@ pub(super) fn ordered(lines: &[Line2], start: [f64; 2]) -> Result<Vec<[f64; 2]>,
                 .into(),
         );
     }
-    Ok(points)
+    Ok((points, order))
 }
 
 /// `a` turned into `(-pi, pi]`.
@@ -199,10 +216,12 @@ fn wrapped(mut a: f64) -> f64 {
 
 /// The bends and walls of a chain whose lines run at `phi` (from the
 /// panel's outward direction towards its back) and are `lengths` long, on
-/// the panel's front surface or (`back`) its back.
+/// the panel's front surface or (`back`) its back. A line that is `finished`
+/// is as long as its wall (mitcad#7307).
 pub(super) fn steps(
     phi: &[f64],
     lengths: &[f64],
+    finished: &[bool],
     back: bool,
     radius: Option<f64>,
     rules: &SheetRulesDef<f64>,
@@ -255,11 +274,21 @@ pub(super) fn steps(
     for (k, (m, &length)) in metrics.iter().zip(lengths).enumerate() {
         let before = setbacks[k];
         let after = setbacks.get(k + 1).copied().unwrap_or(0.0);
-        let wall = length - before - after;
+        let wall = if finished[k] {
+            length
+        } else {
+            length - before - after
+        };
         if !wall.is_finite() || wall <= TOLERANCE {
             return Err(refusal(
-                "A line of the cross-section is too short for the bends at its ends: make it \
-                 longer, or the bend radius smaller.",
+                &format!(
+                    "Line {} of the cross-section, {} mm long, is too short for the bends at its \
+                     ends, which take {} mm of it: make it longer or the bend radius smaller, or \
+                     measure it by its Tangent Length.",
+                    k + 1,
+                    short_number(length),
+                    short_number(before + after)
+                ),
                 format!(
                     "a line of the cross-section is too short for its bends: line {} of the chain ({length:.4} mm) is not longer than the setbacks of \
                      its bends ({:.4} mm)",
@@ -352,7 +381,11 @@ fn section<K: Kernel>(
             );
         }
     };
-    let points = ordered(&lines, start)?;
+    let (points, order) = ordered(&lines, start)?;
+    let finished: Vec<bool> = order
+        .iter()
+        .map(|&i| line_length(d.length, &d.lines, d.curves[i]) == SheetContourLength::Tangent)
+        .collect();
     let mut phi = Vec::with_capacity(points.len() - 1);
     let mut lengths = Vec::with_capacity(points.len() - 1);
     for pair in points.windows(2) {
@@ -366,21 +399,53 @@ fn section<K: Kernel>(
         phi.push(dot(world, frame.n).atan2(dot(world, frame.m)));
         lengths.push(length);
     }
-    let (steps, position) = steps(&phi, &lengths, on_back, d.radius, rules)?;
+    let (steps, position) = steps(&phi, &lengths, &finished, on_back, d.radius, rules)?;
     Ok(Section {
         steps,
-        position,
+        position: d.position.unwrap_or(position),
+        finished: finished.contains(&true),
         at,
     })
 }
 
+/// A face no deeper behind the edge than the first bend starts inside it
+/// has nothing left to bend from: refused with both sizes (mitcad#7307).
+fn holds(
+    state: &SheetState,
+    boundary: &BoundaryRef,
+    frame: &PortFrame,
+    metrics: &BendMetrics,
+    position: SheetPosition,
+) -> Result<(), String> {
+    let inside = -metrics.offset(position)?;
+    let (min, _) = super::bends::extent(chart(state, boundary.panel)?, frame.to_operation)?;
+    if inside < -min[0] - TOLERANCE {
+        return Ok(());
+    }
+    Err(format!(
+        "The bend of the section's first line would start {} mm inside the edge, but the face is \
+         only {} mm deep there: choose another Position, or make the bend radius smaller.",
+        short_number(inside),
+        short_number(-min[0])
+    ))
+}
+
 /// Where a limit of the width meets the edge: its distance along the edge
-/// from the edge's start (a point by its foot on the edge's line).
+/// from the edge's start (a point by its foot on the edge's line). A joint
+/// origin is its plane, or with `as_point` a point, its origin
+/// (mitcad#6945).
 fn along<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     limit: &GeomRef,
+    as_point: bool,
     frame: &PortFrame,
 ) -> Result<f64, String> {
+    if as_point
+        && let GeomRef::Datum(uid) = limit
+        && let Datum::Plane(plane) = ctx.datum(*uid)?
+    {
+        return Ok(dot(sub(plane.origin, frame.origin), frame.e));
+    }
     let point = matches!(
         limit,
         GeomRef::Vertex { .. }
@@ -468,13 +533,14 @@ fn span<K: Kernel>(
         Some(SheetContourExtent::Width {
             width,
             from,
+            from_point,
             reverse,
         }) => {
             if !width.is_finite() || *width <= TOLERANCE {
                 return Err("The contour flange's width must be above zero.".into());
             }
             let p = match from {
-                Some(limit) => along(ctx, limit, frame)?,
+                Some(limit) => along(ctx, limit, *from_point, frame)?,
                 None => at,
             };
             // Towards the edge's farther end from the point (the other way
@@ -487,9 +553,14 @@ fn span<K: Kernel>(
             };
             offsets_between(lo, hi, edge)?
         }
-        Some(SheetContourExtent::Between { from, to }) => {
-            let a = along(ctx, from, frame)?;
-            let b = along(ctx, to, frame)?;
+        Some(SheetContourExtent::Between {
+            from,
+            to,
+            from_point,
+            to_point,
+        }) => {
+            let a = along(ctx, from, *from_point, frame)?;
+            let b = along(ctx, to, *to_point, frame)?;
             offsets_between(a.min(b), a.max(b), edge)?
         }
     };
@@ -525,6 +596,13 @@ pub(crate) fn contour_flange<K: Kernel>(
     }
     let offsets = span(ctx, d.extent.as_ref(), &frame, section.at)?;
     let first = section.steps[0];
+    let metrics = BendMetrics::new(first.angle, Some(first.radius), &rules)?;
+    for edge in d.edges() {
+        // (An edge that is no straight one is refused below in its words.)
+        if let Ok(frame) = port_frame(&state, edge) {
+            holds(&state, edge, &frame, &metrics, section.position)?;
+        }
+    }
     let flange = SheetFlangeDef {
         body: d.body,
         boundary: d.boundary.clone(),
@@ -533,6 +611,7 @@ pub(crate) fn contour_flange<K: Kernel>(
             mode: SheetLengthMode::Tangent,
             value: first.wall,
             to: None,
+            to_point: false,
         },
         position: section.position,
         offsets,
@@ -553,7 +632,8 @@ pub(crate) fn contour_flange<K: Kernel>(
         corner_shape: None,
         keep_width: false,
     };
-    if section.steps.len() == 1 {
+    let walls: Vec<f64> = section.steps.iter().map(|step| step.wall).collect();
+    let built = if section.steps.len() == 1 {
         let built = super::bends::flange(&flange, ctx);
         // Its sizes in the view (mitcad#4052): the offsets and the relief;
         // the line's angle and length are the sketch's dimensions.
@@ -567,7 +647,22 @@ pub(crate) fn contour_flange<K: Kernel>(
         super::flange_edges::flange_edges_section(&flange, ctx, section.steps)
     } else {
         super::bends::flange_section(&flange, ctx, section.steps)
+    };
+    // Bend and wall `k + n s` are line `s`'s on edge `k` of `n`.
+    let edges = 1 + d.boundaries.len();
+    let own = ctx.feature_name(ctx.uid);
+    let built = built.map_err(|e| {
+        let line_of = |_: bool, slot: u32| slot as usize / edges;
+        super::contour_lines::meeting(e, &own, &walls, &line_of, "")
+    })?;
+    // Each line's finished straight in the view, on the section's own edge
+    // (mitcad#7307).
+    if section.finished {
+        let walls: Vec<(u32, f64)> = (0..).step_by(edges).zip(walls.iter().copied()).collect();
+        ctx.flange_sizes.get_or_insert_default().lines =
+            super::contour_lines::spans(&built, ctx.uid, &walls, several);
     }
+    Ok(built)
 }
 
 #[cfg(test)]

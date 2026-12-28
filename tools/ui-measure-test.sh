@@ -19,14 +19,12 @@
 #     distance.
 #   - Two top rims: the axes' and the centres' distance.
 # The panel's layout (mitcad#1010), in the Docked and the Floating layout
-# at the default width: top to bottom the picks, the result, Keep as
-# Dimension and Annotate on one row, the history, Close; no control's text
-# clipped, every result row on one line, the numbers of the pair and both
-# groups on one decimal axis with one units' column (mitcad#4540); the
-# pair's values first (the
-# distance, then Δx, Δy and Δz as rows under it, mitcad#1167), then a
-# group per pick titled by its kind; a value copied from its context
-# menu; Close and Esc close it.
+# at the default width: top to bottom the picks, the result, the history,
+# Close; no control's text clipped, every result row on one line, the
+# numbers of the pair and both groups on one decimal axis with one units'
+# column (mitcad#4540); the pair's values first (the distance, then Δx, Δy
+# and Δz as rows under it, mitcad#1167), then a group per pick titled by
+# its kind; a value copied from its context menu; Close and Esc close it.
 # The history (mitcad#648): folded, unfolded from its header; the three
 # measurements as three rows, newest first, in the next panel; the first
 # shown again (its picks back, its lines drawn, no new row); one row copied
@@ -40,12 +38,10 @@
 # The picks' preference (mitcad#869), on a block extruded to both sides of
 # its shown sketch, from the top: the two corners where the sketch's points
 # lie give the body's vertices; with Sketch Curves and Points the two
-# sketch points. The panel has no Keep as Dimension or Annotate: keeping
-# is the Make tab's (mitcad#1049). Each distance's line has two end marks;
-# a sketch corner against the line that ends there is a zero distance with
-# one end mark and no line (mitcad#2989). Two vertices' and two sketch
-# points' distance is named Distance, a point and a line's Minimum
-# distance (mitcad#3611).
+# sketch points. Each distance's line has two end marks; a sketch corner
+# against the line that ends there is a zero distance with one end mark and
+# no line (mitcad#2989). Two vertices' and two sketch points' distance is
+# named Distance, a point and a line's Minimum distance (mitcad#3611).
 #
 # At the Floating card's default width, two top discs: their Total boundary
 # length, the longest name, wrapped inside the name column or on one line,
@@ -78,7 +74,9 @@
 # faces in the dark theme (<name>-dark.png) and there the history
 # unfolded, its first row shown again and the pointer on the second, so
 # that the selected and the hovered row's bands show in the dark theme
-# (<name>-dark-history.png, mitcad#5724; mitcad#5668's bands).
+# (<name>-dark-history.png, mitcad#5724; mitcad#5668's bands). With
+# MITCAD_MEASURE_PICTURES_ONLY=1 too, the pictures' part alone
+# (tools/ui-measure-pictures-test.sh).
 # Usage: tools/ui-measure-test.sh [screenshot.png]
 
 source "$(dirname "$0")/ui-test-lib.sh"
@@ -115,6 +113,20 @@ EOF
 
 # logged_y "text": the y of the last "<text> at x,y".
 logged_y() { grep -F "$1 at " "$UI_LOG" | tail -1 | sed -n 's/.* at [0-9]*,\([0-9]*\).*/\1/p'; }
+
+# refit_beside_card: with Measure open, the view fitted (F6) into the room
+# its card leaves over the view (mitcad#5991), and the pick places it logs
+# again waited for (a view that the fit did not change may log none).
+refit_beside_card() {
+  local lines
+  lines=$(wc -l < "$UI_LOG")
+  ui_step "fit (F6) beside Measure's card" ui_key F6
+  for _ in $(seq 1 25); do
+    grep -q "^Pick places:" < <(tail -n +$((lines + 1)) "$UI_LOG") && break
+    sleep 0.2
+  done
+  ui_sync
+}
 
 # row_gaps: ROW_GAPS set to the distances from Show Δx Δy Δz in the View
 # to Also show in inches and from it to the History's header,
@@ -253,9 +265,11 @@ body2_left_of_card() {
   for _ in $(seq 1 12); do
     read -r b2x _ <<< "$(ui_logged_at 'Body F4.b0')"
     [ $((b2x - X)) -lt $((960 * UI_SCALE)) ] && break
+    ui_mark
     xdotool mousemove "$b1x" "$b1y" click 5
+    # The notch's glide ended (mitcad#3367), then the places logged anew.
+    ui_expect_new "View wheel zoom " "zoomed out a notch"
     ui_sync
-    sleep 0.3
   done
   read -r b2x b2y <<< "$(ui_logged_at 'Body F4.b0')"
   [ $((b2x - X)) -lt $((960 * UI_SCALE)) ] || ui_fail "Body2 stays under the command card at $b2x,$b2y"
@@ -284,8 +298,6 @@ expect_layout() {
   [ -n "$view" ] && bottom=$view
   [ "$close" -gt "$bottom" ] || ui_fail "Close is not at the bottom: Close $close, the panel's view or the history ending at $bottom"
   echo "ok   top to bottom: picks $pick, result $result, history $history, Close $close (under $bottom)"
-  grep -qE "Measure (Keep as Dimension|Annotate) at" "$UI_LOG" && ui_fail "the panel still has Keep as Dimension or Annotate"
-  echo "ok   no Keep as Dimension or Annotate: Measure measures"
   width=$(grep -o "Panel Measure width [0-9]* of" "$UI_LOG" | tail -1 | sed 's/[^0-9]//g')
   [ -n "$width" ] && [ "$width" -le 300 ] || ui_fail "the panel is '$width' wide, not within the default 300"
   grep -F "Measure controls" "$UI_LOG" | tail -1 | grep -qF "Measure controls: none clipped" ||
@@ -306,7 +318,12 @@ expect_layout() {
   echo "ok   the pair's values and both groups on one decimal axis (${axis#Panel Measure result decimal axis })"
 }
 
+# The wheel's zoom glides whatever the desktop asks for: body2_left_of_card
+# waits for the glide's end.
+export MITCAD_REDUCED_MOTION=0
 ui_start_display
+# Everything up to the pictures; not indented, for its here-documents.
+if [ -z "$SHOT" ] || [ "${MITCAD_MEASURE_PICTURES_ONLY:-}" != 1 ]; then
 ui_start_app --open "$WORK/axes.mitcad"
 ui_step "fit (F6)"                         ui_key F6
 
@@ -314,6 +331,11 @@ echo "--- A round face's axis"
 ui_mark
 ui_step "measure (I)"                      ui_key i
 ui_expect_new "Command Measure started" "measure started"
+# Measure's card lies over the view's right side (mitcad#5991): the bodies
+# fitted again into the room it leaves, as a user would, so that the
+# picks' callouts find room beside them there.
+refit_beside_card
+ui_mark
 ui_step "pick Body1's round face"          ui_click_pick "face F2.b0/F2:side(c1)"
 ui_expect_new "Inspect Measure: area 628.319, radius 5, diameter 10, axis (0, 0, 10) along (0, 0, " \
   "its axis through its centre"
@@ -356,7 +378,7 @@ ui_expect_new "Panel Measure result 2 Axis direction at" "its rows laid out"
 # never ran them).
 ui_expect_new "Panel Measure selecting b shows the accent fill: Selecting…" \
   "Selection 2 takes the picks: the accent fill, Selecting… (Docked)"
-ui_expect_new "Measure history at" "the history under the actions"
+ui_expect_new "Measure history at" "the history under the result"
 grep -F "Measure history at " "$UI_LOG" | tail -1 | grep -q "(folded)$" || ui_fail "the history is not folded"
 echo "ok   the history folded"
 expect_layout
@@ -569,6 +591,16 @@ ui_stop_app
 ui_start_app --open "$WORK/middle.mitcad"
 ui_step "top view (search)"                ui_command "Top View"
 ui_step "fit (F6)"                         ui_key F6
+# Measure's card lies over the block's right corners after that fit
+# (mitcad#5991): the block fitted again into the room the card leaves, and
+# Measure started afresh, so that the sketch's points are logged where the
+# view shows them now.
+ui_mark
+ui_step "measure (I)"                      ui_key i
+ui_expect_new "Command Measure started" "measure started"
+refit_beside_card
+ui_step "close (Esc)"                      ui_key Escape
+ui_expect_new "Command Measure cancelled" "measure closed"
 ui_mark
 ui_step "measure (I)"                      ui_key i
 ui_expect_new "Command Measure started" "measure started"
@@ -650,13 +682,19 @@ ui_expect_new "Panel Measure result values: Minimum distance = 0 mm" "the zero d
 ui_step "close (Enter)"                    ui_key Return
 ui_expect_new "Closed Measure" "measure closed"
 
+fi # not the pictures alone
+
 if [ -n "$SHOT" ]; then
   echo "--- The pictures in a tall window (mitcad#5504)"
   # Each in a window high enough for Measure's whole page unscrolled: both
   # picks' groups with every row and the history under them in sight, and
   # every callout in the view clear of the view's controls.
   ui_stop_app
-  ui_start_app --open "$WORK/axes.mitcad"
+  # Docked, as tools/ui-measure-pictures-test.sh describes this picture and
+  # the dark ones: a start that names no layout is Floating (mitcad#7356).
+  # The toolbar's icons only, as in a Docked run's own starts.
+  ui_icons_only
+  ui_start_app --open "$WORK/axes.mitcad" --chrome=docked
   tall_window
   ui_step "fit (F6)"                       ui_key F6
   ui_mark
@@ -759,7 +797,8 @@ if [ -n "$SHOT" ]; then
   ui_stop_app
   mkdir -p "$UI_CONFIG/Mitcad"
   printf '[appearance]\ntheme=dark\n\n' > "$UI_CONFIG/Mitcad/Mitcad.conf"
-  ui_start_app --open "$WORK/axes.mitcad"
+  ui_icons_only
+  ui_start_app --open "$WORK/axes.mitcad" --chrome=docked
   ui_expect_log "Theme: dark (preference" "the dark theme is taken"
   tall_window
   ui_step "fit (F6)"                       ui_key F6

@@ -79,14 +79,17 @@
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/KeyNames.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../framework/NoticePlaces.hpp"
 #include "../library/PartFavourites.hpp"
 #include "../library/PartPicker.hpp"
 #include "../library/UsedParts.hpp"
+#include "../mcp/LogNames.hpp"
 #include "BuildEndCapCommand.hpp"
 #include "BuildMountCommand.hpp"
+#include "BuildPipingCommand.hpp"
 #include "BuildGearDriveCommand.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
@@ -107,6 +110,9 @@
 
 namespace mitcad {
 namespace {
+
+// The key a Shift + click is made with, as the system names it.
+QString shiftKey() { return nativeModifierText(Qt::ShiftModifier); }
 
 using build::BuildPart;
 using build::Part;
@@ -784,7 +790,8 @@ QVector<InputDef> pickerInputs(const SharedPtr& shared, const RoleOf& roleOf, co
             shared->lastSystem.insert(role, state.choice(kSystem));
             syncPicker(*shared, role, state, true, command);
           })
-          .withTooltip(QObject::tr("The profile system: type, slot width and grid (B8 30: B-type slot 8, 30 mm)")),
+          .withTooltip(QObject::tr("The profile system: type, slot width and grid, so B8 30 is B-type slot 8 on a 30 "
+                                   "mm grid")),
       // The part as a tile (mitcad#427): a click on it, or Enter or Space,
       // opens the part picker, whose choice sets it. Every part of the
       // role is a choice (live MCP's `part`).
@@ -2009,10 +2016,15 @@ Inspection inspectPlacement(const SharedPtr& shared, const QString& role, const 
     // The first part: a click or Enter (mitcad#394); Shift + click places
     // it at once (mitcad#451). After Place only a click (mitcad#513).
     result.viewHint = state.checked(kPlacedOne)
-                          ? QObject::tr("Click a plane or a face for the next one; Shift+click places at once")
-                          : QObject::tr("Click a plane or a face, or press Enter; Shift+click places at once");
+                          //: %1 a modifier's name: "Shift+click places at once".
+                          ? QObject::tr("Click a plane or a face for the next one; %1+click places at once")
+                                .arg(shiftKey())
+                          //: %1 a modifier's name: "Shift+click places at once".
+                          : QObject::tr("Click a plane or a face, or press Enter; %1+click places at once")
+                                .arg(shiftKey());
   } else if (placed.how == Against::Pick) {
-    result.viewHint = QObject::tr("Click a %1's side or end; Shift+click places at once").arg(partWord(role));
+    //: %1 a component's kind, %2 a modifier's name: "Click a profile's side or end; Shift+click places at once".
+    result.viewHint = QObject::tr("Click a %1's side or end; %2+click places at once").arg(partWord(role), shiftKey());
   } else if (awaitsPoint(state)) {
     // A chosen plane (mitcad#1196): the preview follows the mouse on it.
     result.viewHint =
@@ -2024,7 +2036,8 @@ Inspection inspectPlacement(const SharedPtr& shared, const QString& role, const 
     // A pick still to come is guidance, not a failure (mitcad#2819); a
     // target the placement cannot use stays an error.
     result.asks = placed.asks;
-    result.log = QStringLiteral("waiting: %1; adds to %2; part %3").arg(placed.problem, host.name, part.name);
+    result.log = QStringLiteral("waiting: %1; adds to %2; part %3")
+                     .arg(logname::text(placed.problem), host.name, part.name);
     shared->clearPreview(); // nothing shown: no handles where the last part was
     return result;
   }
@@ -2366,7 +2379,7 @@ void fillFromClick(const Shared& shared, const QString& role, bool profile, Comm
   try {
     answer = context.queryObject(request);
   } catch (const std::exception& error) {
-    qInfo().noquote() << QStringLiteral("BUILD click not placed: %1").arg(errorText(error));
+    qInfo().noquote() << QStringLiteral("BUILD click not placed: %1").arg(logname::text(errorText(error)));
     return;
   }
   if (how == Against::Side) {
@@ -2764,7 +2777,7 @@ bool placeNow(Shared& shared, DocumentHost& host, const QString& role, const Par
   }
   qInfo().noquote() << QStringLiteral("Placed %1 as %2 (%3), length %4%5%6")
                            .arg(part.name, str(result, "name"), str(result, "occurrence"), lengthNote, set,
-                                warnings.isEmpty() ? QString() : QStringLiteral("; ") + warnings.join(QStringLiteral("; ")));
+                                warnings.isEmpty() ? QString() : QStringLiteral("; ") + logname::text(warnings.join(QStringLiteral("; "))));
   if (!warnings.isEmpty()) {
     host.showStatus(warnings.join(QLatin1Char(' ')), NoticeLevel::Warning);
   }
@@ -3556,7 +3569,8 @@ Inspection inspectTimber(const SharedPtr& shared, const CommandState& state, con
     if (state.items(kStart).isEmpty()) {
       result.viewHint = QObject::tr("Click where the member starts: a plane, a face or a member");
     } else if (state.items(kEndPoint).isEmpty()) {
-      result.viewHint = QObject::tr("Click where it ends; Shift+click places at once");
+      //: %1 a modifier's name: "Shift+click places at once".
+      result.viewHint = QObject::tr("Click where it ends; %1+click places at once").arg(shiftKey());
     }
     if (!problem.isEmpty() && !state.items(kStart).isEmpty()) {
       // The start alone: its snap.
@@ -3574,7 +3588,7 @@ Inspection inspectTimber(const SharedPtr& shared, const CommandState& state, con
     result.error = problem;
     // A click still to come is guidance, not a failure (mitcad#2854).
     result.asks = asks;
-    result.log = QStringLiteral("waiting: %1; adds to %2; part %3").arg(problem, host.name, part.name);
+    result.log = QStringLiteral("waiting: %1; adds to %2; part %3").arg(logname::text(problem), host.name, part.name);
     return result;
   }
   const Previewed preview = previewOf(fields, context);
@@ -3770,7 +3784,8 @@ Inspection inspectAlong(const SharedPtr& shared, const CommandState& state, cons
     // A pick still to come is guidance, not a failure (mitcad#2854); an
     // edge and a face that do not go together stay an error.
     result.asks = placed.asks;
-    result.log = QStringLiteral("waiting: %1; adds to %2; part %3").arg(placed.problem, host.name, part.name);
+    result.log = QStringLiteral("waiting: %1; adds to %2; part %3")
+                     .arg(logname::text(placed.problem), host.name, part.name);
     return result;
   }
   const Previewed preview = previewOf(placed.fields, context);
@@ -3778,7 +3793,8 @@ Inspection inspectAlong(const SharedPtr& shared, const CommandState& state, cons
   if (!refused.isEmpty()) {
     result.text = lines.join(QStringLiteral("<br>"));
     result.error = refused;
-    result.log = QStringLiteral("along an edge refused: %1; adds to %2; part %3").arg(refused, host.name, part.name);
+    result.log = QStringLiteral("along an edge refused: %1; adds to %2; part %3")
+                     .arg(logname::text(refused), host.name, part.name);
     return result;
   }
   result.shape = preview.shape;
@@ -3886,7 +3902,8 @@ Inspection inspectLines(const SharedPtr& shared, const CommandState& state, cons
     result.text = lines.join(QStringLiteral("<br>"));
     result.error = placed.problem;
     result.asks = placed.asks; // a wait for the lines, not a failure (mitcad#2854)
-    result.log = QStringLiteral("along sketch lines waiting: %1; adds to %2; part %3").arg(placed.problem, host.name, part.name);
+    result.log = QStringLiteral("along sketch lines waiting: %1; adds to %2; part %3")
+                     .arg(logname::text(placed.problem), host.name, part.name);
     return result;
   }
   const Previewed preview = previewOf(placed.fields, context);
@@ -3894,7 +3911,8 @@ Inspection inspectLines(const SharedPtr& shared, const CommandState& state, cons
   if (!refused.isEmpty()) {
     result.text = lines.join(QStringLiteral("<br>"));
     result.error = refused;
-    result.log = QStringLiteral("along sketch lines refused: %1; adds to %2; part %3").arg(refused, host.name, part.name);
+    result.log = QStringLiteral("along sketch lines refused: %1; adds to %2; part %3")
+                     .arg(logname::text(refused), host.name, part.name);
     return result;
   }
   result.shape = preview.shape;
@@ -5054,7 +5072,8 @@ Inspection inspectFrame(const SharedPtr& shared, const CommandState& state, cons
     // part that is no timber, openings that do not fit or a wall of no
     // length stay errors.
     result.asks = placed.asks;
-    result.log = QStringLiteral("frame %1 waiting: %2; adds to %3; part %4").arg(kind, placed.problem, host.name, part.name);
+    result.log = QStringLiteral("frame %1 waiting: %2; adds to %3; part %4")
+                     .arg(kind, logname::text(placed.problem), host.name, part.name);
     return result;
   }
   const FramePreview preview = previewFrame(placed.fields, QString(), context);
@@ -5155,7 +5174,7 @@ Inspection inspectFrame(const SharedPtr& shared, const CommandState& state, cons
                    .arg(kind, name, what)
                    .arg(count)
                    .arg(preview.counts, fastened ? QStringLiteral("yes") : QStringLiteral("no"),
-                        warnings.isEmpty() ? QString() : QStringLiteral("; warnings: ") + warnings.join(QStringLiteral(" / ")),
+                        warnings.isEmpty() ? QString() : QStringLiteral("; warnings: ") + logname::text(warnings.join(QStringLiteral(" / "))),
                         addsTo, part.name);
   if (!joined.isEmpty()) {
     result.log += QStringLiteral("; %1").arg(joined);
@@ -5186,7 +5205,8 @@ Inspection inspectFrame(const SharedPtr& shared, const CommandState& state, cons
   if (!result.error.isEmpty()) {
     // A refused preview's inspection logs only its reason: what it still
     // names, for UI tests (mitcad#536).
-    qInfo().noquote() << QStringLiteral("Frame preview refused: %1; reason: %2").arg(result.log, result.error);
+    qInfo().noquote() << QStringLiteral("Frame preview refused: %1; reason: %2")
+                             .arg(result.log, logname::text(result.error));
   }
   if (fastened) {
     result.log += QStringLiteral("; fastener %1").arg(fastening); // mitcad#497
@@ -5278,7 +5298,7 @@ bool applyFrame(Shared& shared, DocumentHost& host, CommandState& state, const C
     qInfo().noquote() << QStringLiteral("Frame junction: %1").arg(joined);
   }
   for (const QJsonValue& warning : result.value(QStringLiteral("warnings")).toArray()) {
-    qInfo().noquote() << QStringLiteral("Frame warning: %1").arg(warning.toString());
+    qInfo().noquote() << QStringLiteral("Frame warning: %1").arg(logname::text(warning.toString()));
   }
   // Its plates made of pieces over studs (mitcad#536).
   QString splicesLogged;
@@ -5336,7 +5356,7 @@ void fillFrameStart(const Shared& shared, CommandState& state, const CommandCont
   const QJsonValue offset = junction.value(QStringLiteral("offset"));
   if (str(junction, "from").isEmpty() || !offset.isDouble()) {
     qInfo().noquote() << QStringLiteral("BUILD frame start click: %1")
-                             .arg(preview.error.isEmpty() ? str(junction, "kind") : preview.error);
+                             .arg(preview.error.isEmpty() ? str(junction, "kind") : logname::text(preview.error));
     return;
   }
   state.setChoice(kFrameFrom, str(junction, "from"));
@@ -5459,15 +5479,18 @@ CommandDef wallCommand(const SharedPtr& shared, DocumentHost& host) {
   def.inputs.append(frameStartInput(
       shared, QObject::tr("Where the wall's center line starts: a plane, a face or another wall's member"), {}));
   def.inputs.append(
-      frameEndInput(QObject::tr("Where the wall's center line ends, level with its start (Shift+click places)"), {}));
+      //: %1 a modifier's name: "(Shift+click places)".
+      frameEndInput(QObject::tr("Where the wall's center line ends, level with its start (%1+click places)")
+                        .arg(shiftKey()),
+                    {}));
   def.inputs.append(choiceInput(kFrameLengthMode, QObject::tr("Length"), kFrameLengthModes, kAuto)
                         .withVisible([onWall, noEnd](const CommandState& state) { return onWall(state) && noEnd(state); })
                         .withOnChange([](CommandState& state, const CommandContext&) {
                           qInfo().noquote() << QStringLiteral("BUILD frame length: %1")
                                                    .arg(cmd::label(kFrameLengthModes, state.choice(kFrameLengthMode)));
                         })
-                        .withTooltip(QObject::tr("Without an end clicked: to the wall its run meets (else Length), "
-                                                 "or Length as typed")));
+                        .withTooltip(QObject::tr("Without an end clicked: to the wall its run meets, or else Length; "
+                                                 "or always Length as typed")));
   def.inputs.append(valueInput(kFrameLength, QObject::tr("Length"), ValueKind::Length, defaultFrameLength(kWall))
                         .withVisible(noEnd)
                         .withOnChange([](CommandState& state, const CommandContext&) {
@@ -5622,7 +5645,8 @@ CommandDef floorRoofCommand(const SharedPtr& shared, DocumentHost& host) {
                         .withTooltip(QObject::tr("A member of each of the two wall frames the roof stands on")));
   def.inputs.append(frameStartInput(shared, QObject::tr("A corner of the floor: a plane, a face or a point"),
                                     kindIs(kFloor)));
-  def.inputs.append(frameEndInput(QObject::tr("The opposite corner, level with the first (Shift+click places)"),
+  //: %1 a modifier's name: "(Shift+click places)".
+  def.inputs.append(frameEndInput(QObject::tr("The opposite corner, level with the first (%1+click places)").arg(shiftKey()),
                                   kindIs(kFloor)));
   def.inputs.append(valueInput(kFrameLength, QObject::tr("Length"), ValueKind::Length, defaultFrameLength(kFloor))
                         .withVisible(floorNoEnd)
@@ -5761,8 +5785,9 @@ CommandDef timberCommand(const SharedPtr& shared, DocumentHost& host) {
                         },
                                     false)
                         .withShiftClickApplies()
-                        .withTooltip(QObject::tr("Where the member ends, moved onto the start's plane (Shift+click "
-                                                 "places)")));
+                        //: %1 a modifier's name: "(Shift+click places)".
+                        .withTooltip(QObject::tr("Where the member ends, moved onto the start's plane (%1+click places)")
+                                         .arg(shiftKey())));
   // Along an edge (mitcad#1814): the edge, the face beside it (a face
   // clicked first goes to Face and offers its edge nearest to the click),
   // and the four offsets.
@@ -5836,8 +5861,8 @@ CommandDef timberCommand(const SharedPtr& shared, DocumentHost& host) {
                             state.setValue(kDistance, kNaN);
                           }
                         })
-                        .withTooltip(QObject::tr("A center distance (studs, joists, rafters), or a gap between "
-                                                 "boards (a deck, a fence, cladding)")));
+                        .withTooltip(QObject::tr("A center distance of studs, joists or rafters, or a gap between "
+                                                 "boards of a deck, fence or cladding")));
   def.inputs.append(valueInput(kDistance, QObject::tr("Distance"), ValueKind::Length, QStringLiteral("400 mm"))
                         .withVisible(how(kSpacing))
                         .withTooltip(QObject::tr("The center distance, or the gap between boards")));
@@ -6408,7 +6433,7 @@ CommandDef frameCommand(const SharedPtr& shared, DocumentHost& host, const Comma
             return state.choice(kFrameKind) == kWall ||
                    (state.choice(kFrameKind) == kFloor && !state.choice(kRectangle).isEmpty());
           })
-          .withTooltip(QObject::tr("A wall's length from its start (its end moves along it); a floor's first side")),
+          .withTooltip(QObject::tr("A wall's length from its start, which moves its end; a floor's first side")),
       valueInput(kFrameWidth, QObject::tr("Width"), ValueKind::Length, QStringLiteral("3000 mm"))
           .withVisible([kRectangle](const CommandState& state) {
             return state.choice(kFrameKind) == kFloor && !state.choice(kRectangle).isEmpty();
@@ -6455,7 +6480,7 @@ CommandDef frameCommand(const SharedPtr& shared, DocumentHost& host, const Comma
             return sizes;
           })
           .withVisible([](const CommandState& state) { return !state.choice(kFrameKind).isEmpty(); })
-          .withTooltip(QObject::tr("The members' size (studs, joists, rafters)")),
+          .withTooltip(QObject::tr("The size of the studs, joists or rafters")),
   };
   // A wall's or a floor's Openings, the tile that opens the Openings window
   // as Wall's and Floor / Roof's do (mitcad#519), before Blocking.
@@ -6492,7 +6517,7 @@ CommandDef frameCommand(const SharedPtr& shared, DocumentHost& host, const Comma
     const QJsonObject frame = frameEditFields(*lead, state, problem);
     if (!problem.isEmpty()) {
       result.error = problem;
-      result.log = QStringLiteral("frame %1 waiting: %2").arg(name, problem);
+      result.log = QStringLiteral("frame %1 waiting: %2").arg(name, logname::text(problem));
       return result;
     }
     const FramePreview preview = previewFrame(frame, lead->component, model);
@@ -6705,7 +6730,7 @@ void followLineFrame(const Shared& shared, CommandState& state, const CommandCon
                                      {QStringLiteral("component"), lead->component}});
   } catch (const std::exception& error) {
     qWarning().noquote() << QStringLiteral("BUILD profile frame %1: its rows not read: %2")
-                               .arg(lead->component, errorText(error));
+                               .arg(lead->component, logname::text(errorText(error)));
   }
   const QString size = lead->config.isEmpty() ? str(configure, "default_row") : lead->config;
   // How its joints are treated now (mitcad#5893): `custom` when mixed or
@@ -7410,8 +7435,10 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
                       false)
           // Shift + click: the junction chosen and Connect in one (mitcad#451).
           .withShiftClickApplies()
-          .withTooltip(QObject::tr("A click on a profile near a junction chooses that junction; Shift+click "
-                                   "connects it at once")),
+          //: %1 a modifier's name: "Shift+click connects it at once".
+          .withTooltip(QObject::tr("A click on a profile near a junction chooses that junction; %1+click "
+                                   "connects it at once")
+                           .arg(shiftKey())),
       choiceInput(kJunction, QObject::tr("Junction"), {}, QString())
           .withChoices([shared](const CommandState&) { return shared->junctionOptions(); })
           .withTooltip(QObject::tr("Where two profiles meet, to connect; a click near one in the view chooses it"))
@@ -7481,7 +7508,8 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
           .withTooltip(QObject::tr("The fastener's size, or Auto: sized from the members it joins")),
       checkInput(QStringLiteral("own_depth"), QObject::tr("Own Depth"), false)
           .withVisible([](const CommandState& state) { return isJoint(state.choice(kPart)); })
-          .withTooltip(QObject::tr("Off: the joint's default depth (a half-lap half and half, a housing a third)")),
+          .withTooltip(QObject::tr("Off: the joint's default depth, half and half for a half-lap, a third for a "
+                                   "housing")),
       valueInput(QStringLiteral("depth"), QObject::tr("Depth"), ValueKind::Length, QStringLiteral("10 mm"))
           .withVisible([](const CommandState& state) {
             return isJoint(state.choice(kPart)) && state.checked(QStringLiteral("own_depth"));
@@ -7539,7 +7567,8 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
   def.inspect = [shared](const CommandState& state, const CommandContext& model) {
     Inspection result;
     if (state.items(QStringLiteral("at")).isEmpty()) {
-      result.viewHint = QObject::tr("Click a profile near a junction; Shift+click connects at once"); // mitcad#451
+      //: %1 a modifier's name: "Shift+click connects at once".
+      result.viewHint = QObject::tr("Click a profile near a junction; %1+click connects at once").arg(shiftKey());
     }
     const QJsonObject junction = shared->junction(state.choice(kJunction));
     // The junctions with their parts, for the markers of the hover
@@ -7813,14 +7842,14 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
                                .arg(state.choice(kPart).mid(kJointPrefix.size()), str(junction, "id"),
                                     str(junction, "kind"))
                                .arg(result.value(QStringLiteral("cuts")).toArray().size())
-                               .arg(warnings.isEmpty() ? QString() : QStringLiteral("; ") + warnings.join(QStringLiteral("; ")));
+                               .arg(warnings.isEmpty() ? QString() : QStringLiteral("; ") + logname::text(warnings.join(QStringLiteral("; "))));
     } else {
       const int count = result.value(QStringLiteral("count")).toInt(1);
       qInfo().noquote() << QStringLiteral("Connected %1 at junction %2 (%3) as %4: %5 added%6%7")
                                .arg(part.name, str(junction, "id"), str(junction, "kind"), str(result, "component"))
                                .arg(result.value(QStringLiteral("adds")).toArray().size())
                                .arg(sideText(command, count))
-                               .arg(warnings.isEmpty() ? QString() : QStringLiteral("; ") + warnings.join(QStringLiteral("; ")));
+                               .arg(warnings.isEmpty() ? QString() : QStringLiteral("; ") + logname::text(warnings.join(QStringLiteral("; "))));
     }
     if (!warnings.isEmpty()) {
       host.showPlacedStatus(warnings.join(QLatin1Char(' ')), NoticeLevel::Warning, noticePlaces(clashes));
@@ -7893,9 +7922,8 @@ Choices rowsOfSource(Shared& shared, const QString& source, const CommandContext
         continue;
       }
       const QJsonObject record = entry.value(QStringLiteral("library")).toObject();
-      const QJsonObject shown = libraryCommand({{QStringLiteral("cmd"), QStringLiteral("library_show")},
-                                                {QStringLiteral("url"), str(record, "url")},
-                                                {QStringLiteral("rev"), str(record, "rev")}});
+      const QJsonObject shown =
+          libraryCommand(componentQuestion(str(record, "url"), {}, str(record, "rev"), str(record, "component")));
       for (const QJsonValue& component : shown.value(QStringLiteral("components")).toArray()) {
         if (str(component.toObject(), "id") != str(record, "component")) {
           continue;
@@ -8338,7 +8366,7 @@ CommandDef swapFastenerCommand(const SharedPtr& shared, DocumentHost& host, cons
                              .arg(result.value(QStringLiteral("count")).toInt())
                              .arg(str(result, "designation"),
                                   sizes.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(sizes.join(QStringLiteral(", "))),
-                                  warnings.isEmpty() ? QString() : QStringLiteral("; ") + warnings.join(QStringLiteral("; ")));
+                                  warnings.isEmpty() ? QString() : QStringLiteral("; ") + logname::text(warnings.join(QStringLiteral("; "))));
     if (!warnings.isEmpty()) {
       host.showPlacedStatus(warnings.join(QLatin1Char(' ')), NoticeLevel::Warning,
                             noticePlaces(build::clashNotices(result)));
@@ -8798,7 +8826,9 @@ CommandDef endsCommand(DocumentHost& host, const CommandContext& context) {
           // Shift + click applies the panel's values to the end at once
           // (mitcad#2200, as BUILD's placements, mitcad#451).
           .withShiftClickApplies()
-          .withTooltip(QObject::tr("Near the end to cut: the ends show A and B; Shift + click applies at once")),
+          //: %1 a modifier's name: "Shift+click applies at once".
+          .withTooltip(
+              QObject::tr("Near the end to cut: the ends show A and B; %1+click applies at once").arg(shiftKey())),
       choiceInput(QStringLiteral("end"), QObject::tr("End"), kEnds, QStringLiteral("a"))
           .withTooltip(QObject::tr("The component's end the cut and the machining are for; the click chooses it"))
           .withOnChange([](CommandState& state, const CommandContext& model) {
@@ -8833,8 +8863,8 @@ CommandDef endsCommand(DocumentHost& host, const CommandContext& context) {
       // End machining (build_edit's `machining`): a bore in this end.
       choiceInput(QStringLiteral("machining"), QObject::tr("End Machining"), kMachining, QStringLiteral("keep"))
           .withHeading(QObject::tr("End machining"))
-          .withTooltip(QObject::tr("A bore (tapped when a thread is given) in the chosen end; None takes the "
-                                   "end machining away")),
+          .withTooltip(QObject::tr("A bore in the chosen end, tapped when a thread is given; None takes the end "
+                                   "machining away")),
       valueInput(QStringLiteral("bore_diameter"), QObject::tr("Diameter"), ValueKind::Length, QStringLiteral("6.8 mm"))
           .withVisible(bore)
           .withTooltip(QObject::tr("The bore's diameter; for a thread, its tap drill's")),
@@ -8873,7 +8903,9 @@ CommandDef endsCommand(DocumentHost& host, const CommandContext& context) {
     }
     result.report = {{QStringLiteral("markers"), markers}};
     if (parts.isEmpty()) {
-      result.viewHint = QObject::tr("Click a component near the end to cut: A or B; Shift+click applies at once");
+      //: %1 a modifier's name: "Shift+click applies at once".
+      result.viewHint =
+          QObject::tr("Click a component near the end to cut: A or B; %1+click applies at once").arg(shiftKey());
       result.error = QObject::tr("Pick a component of the Build tab, near the end to cut.");
       // Its pick is optional (0 to 1), so this inspection runs before the
       // first click: nothing picked yet is a wait, not a failure
@@ -9558,7 +9590,8 @@ CommandDef weldsListCommand(const CommandContext& context, QWidget* window, std:
 } // namespace
 
 void registerBuildCommands(CommandRegistry& registry, const CommandContext& context, DocumentHost& host,
-                           QWidget* window, std::function<QString()> designName) {
+                           QWidget* window, std::function<QString()> designName,
+                           std::function<CloudCommunity*()> community) {
   const auto shared = std::make_shared<Shared>();
   // The part picker's window and the host its choices go through (mitcad#418).
   shared->window = window;
@@ -9623,6 +9656,25 @@ void registerBuildCommands(CommandRegistry& registry, const CommandContext& cont
   // MODIFY: Profile Frame, every profile of a frame along sketch lines made
   // of another component or size (mitcad#5579).
   registry.add(lineFrameCommand(shared, context));
+  // PIPING: Piping, pipe lines of library components joined end by end, and
+  // its panel for a placed one (mitcad#7161).
+  PipingHooks piping;
+  piping.window = window;
+  piping.ask = [shared](const QString& command, const QVector<Part>& parts, const QString& current) {
+    if (PartPicker* picker = partPicker(*shared, true)) {
+      PickerRequest request;
+      request.command = command;
+      request.title = QObject::tr("Component");
+      request.parts = pickerParts(parts);
+      request.current = current;
+      request.input = QStringLiteral("component");
+      picker->ask(request);
+    }
+  };
+  piping.ended = [shared](const QString& command) { pickerEnded(shared, command)(true); };
+  piping.thumbnail = [shared](const Part& part) { return shared->thumbnail(part); };
+  piping.community = std::move(community);
+  registerPipingCommands(registry, host, piping);
 }
 
 } // namespace mitcad

@@ -399,7 +399,9 @@ QString readTimesText(const QJsonObject& answer) {
   QStringList parts;
   for (const QJsonValue& value : answer.value(QStringLiteral("projects")).toArray()) {
     const QJsonObject entry = value.toObject();
-    const QString name = entry.value(QStringLiteral("root")).toString().section(QLatin1Char('/'), -1);
+    // For log lines only: marked for a report's masker.
+    const QString name =
+        logname::project(entry.value(QStringLiteral("root")).toString().section(QLatin1Char('/'), -1));
     const QJsonObject times = entry.value(QStringLiteral("read_ms")).toObject();
     if (times.isEmpty()) {
       parts << QStringLiteral("%1 not read as a project").arg(name);

@@ -8,16 +8,17 @@
 # (no network). A part of tools/ui-project-test.sh until mitcad#6064.
 #   Open Project (mitcad#176: the project picker lists the projects, also
 #      one without versions; Another Folder... the folder dialog) of each
-#      kind of folder: a Cloud project and a Local one shown on the Start
-#      page with their designs, none opened until its card is chosen
-#      (mitcad#5750), an older one without versions (its history starts,
-#      then the page), a folder inside a project (the page at that folder),
-#      a git repository and a folder of designs and an empty folder (New
-#      Project with the folder fixed; a project made opens the newest
-#      design, mitcad#145), a project inside another git repository (no
-#      versions: opened as before); a project chosen in the picker shows on
-#      the Start page, its design chosen there; Open... and Open Recent of
-#      a design in a project; New Design (Ctrl+N) there names a design in
+#      kind of folder: a Cloud project shown on the Start page with its
+#      designs, none opened until its card is chosen (mitcad#5750), an
+#      older one without versions (its history starts, then the page), a
+#      folder inside a project (the page at that folder), a git repository
+#      and a folder of designs and an empty folder (New Project with the
+#      folder fixed; a project made opens the newest design, mitcad#145), a
+#      project inside another git repository (no versions: opened as
+#      before); a Local project chosen in the picker shows on the Start
+#      page, its design chosen there (at a start with no project open,
+#      which the Projects panel says, mitcad#2469); Open... and Open Recent
+#      of a design in a project; New Design (Ctrl+N) there names a design in
 #      the Projects panel (mitcad#175: New and New Design are one command).
 #
 # git's configuration and HOME are the test's own. Runs headless on Xvfb
@@ -65,11 +66,6 @@ choose_on_start "gear/gear.mitcad"
 opened "$GEAR/gear.mitcad" "its design opened once chosen" 20
 ui_expect_new "Remote check: ahead 0, behind 0" "its remote checked" 20
 ui_expect_new "Project indicator: gear, cloud, synced" "Cloud"
-open_project "$ROBOT" project "a Local project"
-browsed "$ROBOT"
-choose_on_start "Robot arm/Robot arm.mitcad"
-opened "$ROBOT/Robot arm.mitcad" "its design opened once chosen" 20
-ui_expect_new "Project indicator: Robot arm, local, v1" "Local"
 open_project "$OLD" project "an older project without versions"
 ui_expect_new "Version history started in $OLD: version " "its history starts"
 browsed "$OLD"
@@ -121,6 +117,9 @@ expect_exit "exited"
 
 echo "--- Open Project: chosen in the project picker; its designs on the Start page, one chosen there"
 ui_start_app --no-native-dialogs
+# The projects are remembered for the picker; the panel lists the open ones
+# only (mitcad#2469), none yet, and says so.
+ui_expect_log "Projects panel: no project open: " "no project open at the start" 20
 ui_mark
 ui_step "open project (search)"          ui_command "Open Project"
 ui_expect_new "Project picker Open a Project: a project, reading the projects" "the project picker (mitcad#176)"
@@ -149,6 +148,7 @@ ui_step "a design of a project"          type_path "Open" "$ROBOT/Robot arm.mitc
 ui_focus_main
 opened "$ROBOT/Robot arm.mitcad" "opened" 20
 ui_expect_new "Project: local Robot arm at $ROBOT" "its project is the current one"
+ui_expect_new "Project indicator: Robot arm, local, v1" "Local"
 ui_mark
 ui_step "file menu (Alt+F)"              ui_key alt+f
 ui_step "open recent (R)"                ui_key r

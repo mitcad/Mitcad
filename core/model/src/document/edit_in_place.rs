@@ -38,7 +38,10 @@
 //! edited is the linked design's own file, with the assembly around the
 //! linked design as its context and that component active in it
 //! ([`InPlaceContext::inner`]); when the mode ends, the linked design takes
-//! the edit as a whole.
+//! the edit as a whole. A component that the linked design links in turn
+//! from another file is edited in that file (mitcad#7205,
+//! `in_place_chain.rs`), with the assembly around the component as its
+//! context, and the holder takes the edit through the linked design.
 //!
 //! When the mode ends, the holder takes the design's bodies as Update Link
 //! does, in one undo step `Edit in Place <name>`
@@ -51,11 +54,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::assembly_projection_cycles::HolderDesign;
-use super::components::{digest, followed_link};
-use super::link_updates::{LinkRead, LinksUpdated};
+use super::components::{file_label, followed_link};
+use super::in_place_chain::Follow;
+use super::link_updates::LinksUpdated;
 use super::save_component::{CutKind, CutReference};
 use super::{DocState, Document, ModelError, invalid};
-use crate::assembly::{ExternalLink, inverse};
+use crate::assembly::inverse;
 use crate::exchange::ImportBody;
 use crate::features::extrude_scope::CutScope;
 use crate::features::{BaseDef, FeatureDef, FeatureEntry, PatternObjects};
@@ -66,7 +70,8 @@ use crate::transform::Transform;
 /// The assembly around a linked component, as the holder gives it to the
 /// linked design edited in place.
 pub struct InPlaceContext<S> {
-    /// The linked component in the holder.
+    /// The linked component in the holder; for a design that a linked
+    /// design links in turn (mitcad#7205), the component that stands for it.
     pub component: ComponentUid,
     /// Its name in the holder.
     pub name: String,
@@ -143,99 +148,45 @@ pub struct InPlaceMode {
     /// The revision as the mode began: the same revision when it ends
     /// means nothing was changed (or every change undone).
     pub revision: u64,
+    /// The design had unsaved edits as the mode began (a tab's, or those
+    /// kept from an earlier edit in place): saving them in the mode changes
+    /// its file, though the revision stays (mitcad#6946).
+    pub unsaved: bool,
 }
 
 impl<K: Kernel> Document<K> {
-    /// The link of a component that may be edited in place (mitcad#2321): a
-    /// design linked from a file, shown in full; for a component inside a
-    /// design linked with its components (mitcad#2209), that design's link
-    /// (mitcad#3657). Refused with the reason in words for anything else: a
-    /// library part, a design linked with options (its options are its own)
-    /// and one shown by its envelope.
-    fn in_place_link(&self, component: ComponentUid) -> Result<&ExternalLink, ModelError> {
-        let a = &self.state.assembly;
-        if !a.exists(component) || component.is_root() {
-            return Err(invalid(format!(
-                "{} is not a linked design; only a design linked from a file is edited in place",
-                a.name(component)
-            )));
-        }
-        let name = a.name(component);
-        // A component inside a design linked with its components: that
-        // design is edited, with the component active (mitcad#3657).
-        if let Some(linked) = a.linked_in(component).filter(|l| *l != component) {
-            let gone = a
-                .component(linked)
-                .and_then(|c| c.link.as_ref())
-                .and_then(|l| l.tree.as_ref())
-                .is_some_and(|tree| {
-                    tree.components
-                        .iter()
-                        .filter(|c| c.component == component)
-                        .all(|c| c.gone)
-                });
-            if gone {
-                return Err(invalid(format!(
-                    "{name} is no longer in the design of {}; Update Link reads it again",
-                    a.name(linked)
-                )));
-            }
-            return self.in_place_link(linked);
-        }
-        let def = a.component(component).expect("exists");
-        let Some(link) = def.link.as_ref() else {
-            return Err(invalid(format!(
-                "{name} is not a linked design; only a design linked from a file is edited in place"
-            )));
-        };
-        if def.library.is_some() {
-            return Err(invalid(format!(
-                "{name} is a library part; it changes only in its library"
-            )));
-        }
-        // A board changes in its own file (mitcad#2648).
-        if link.board.is_some() {
-            return Err(invalid(format!(
-                "{name} is a linked circuit board; it changes in its board file, and Update Link \
-                 reads it again"
-            )));
-        }
-        if self.state.options_part(component).is_some()
-            || link
-                .tree
-                .as_ref()
-                .is_some_and(|tree| tree.options.is_some())
-        {
-            return Err(invalid(format!(
-                "{name} is linked with options; change the placement options, or open the shared source design"
-            )));
-        }
-        if link.envelope.is_some() {
-            return Err(invalid(format!(
-                "{name} is shown by its envelope; show it in full first"
-            )));
-        }
-        Ok(link)
-    }
-
     /// The assembly around a linked component, to edit its design in place
     /// (mitcad#2321): the holder's other visible bodies as they are placed
     /// now, in the coordinates of the component where its first occurrence
     /// places it (of the design's root, where the component stands for
     /// the design's one component, mitcad#2429). The bodies of the component's own occurrences are left
     /// out. Refused for a component that is not edited in place
-    /// ([`Document::in_place_link`]).
+    /// ([`DocState::in_place_link`]).
     pub fn in_place_context(
         &self,
         component: ComponentUid,
     ) -> Result<InPlaceContext<K::Shape>, ModelError> {
-        let link = self.in_place_link(component)?;
+        self.in_place_context_from(component, None)
+    }
+
+    /// [`Document::in_place_context`] of a design whose folder is `folder`
+    /// when it was not read from one: the files of the linked designs a
+    /// component is inside of are found from there (mitcad#7205).
+    pub fn in_place_context_from(
+        &self,
+        component: ComponentUid,
+        folder: Option<&Path>,
+    ) -> Result<InPlaceContext<K::Shape>, ModelError> {
+        let base = self.source_directory();
         // A component inside a design linked with its components
         // (mitcad#3657): the assembly around that design, which is edited
-        // with the component active.
+        // with the component active; around the component when that design
+        // links it in turn (mitcad#7205).
         let clicked = component;
-        let inner = self.in_place_inner(clicked);
-        let component = self.in_place_holder(clicked);
+        let chain = self.in_place_chain(clicked, base.as_deref().or(folder), Follow::Edit)?;
+        let component = chain.edited(&self.state);
+        let last = chain.last();
+        let link = &last.link;
         // A component that stands for its design's one component
         // (mitcad#2429) lies where the design's root places that one.
         let top = link
@@ -244,18 +195,29 @@ impl<K: Kernel> Document<K> {
             .and_then(|t| t.top)
             .map_or(Transform::IDENTITY, |t| t.placement);
         let a = &self.state.assembly;
-        let path = crate::links::first_path(a, component, None).map_err(invalid)?;
+        let path = match &chain.nested {
+            Some(path) => path.clone(),
+            None => crate::links::first_path(a, component, None).map_err(invalid)?,
+        };
         let into = top.after(&inverse(&self.path_transform(&path)));
-        let own = |o: &OccurrenceUid| a.occurrence(*o).is_some_and(|o| o.component == component);
+        // The linked design may have come in with more than one component
+        // for the same one of its own (mitcad#7205).
+        let same = self.tree_components_like(component);
+        let own = |o: &OccurrenceUid| {
+            a.occurrence(*o)
+                .is_some_and(|o| o.component == component || same.contains(&o.component))
+        };
         // Another component linked from the design's own file (mitcad#3496):
         // what is in it is the design itself.
-        let base = self.source_directory();
         let file_of = |path: &str| {
             followed_link(path, base.as_deref())
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_else(|_| path.to_owned())
         };
-        let own_file = file_of(&link.path);
+        let own_file = match (&last.file, chain.nested.is_some()) {
+            (Ok(file), true) => file.to_string_lossy().into_owned(),
+            _ => file_of(&link.path),
+        };
         let same_design = |o: &OccurrenceUid| {
             a.occurrence(*o)
                 .and_then(|o| a.component(o.component))
@@ -295,7 +257,10 @@ impl<K: Kernel> Document<K> {
             });
         }
         // The design's file as the holder follows its link (mitcad#3557).
-        let design = followed_link(&link.path, base.as_deref()).ok();
+        let design = match chain.nested {
+            Some(_) => last.file.as_ref().ok().cloned(),
+            None => followed_link(&link.path, base.as_deref()).ok(),
+        };
         Ok(InPlaceContext {
             component,
             name: a.name(clicked),
@@ -309,40 +274,33 @@ impl<K: Kernel> Document<K> {
                 base,
                 design,
             })),
-            inner,
+            inner: chain.inner,
         })
     }
 
-    /// The linked component whose design is edited in place for
-    /// `component`: itself, or the design linked with its components that
-    /// holds it (mitcad#3657).
-    fn in_place_holder(&self, component: ComponentUid) -> ComponentUid {
+    /// The components made here for the same component of a linked design as
+    /// `component`, itself among them (a design's flexible placements have
+    /// components of their own); none for a component of no link tree.
+    fn tree_components_like(&self, component: ComponentUid) -> BTreeSet<ComponentUid> {
         let a = &self.state.assembly;
-        let mut at = component;
-        // A tree never holds its own component; bounded all the same.
-        for _ in 0..64 {
-            match a.linked_in(at) {
-                Some(linked) if linked != at => at = linked,
-                _ => break,
-            }
-        }
-        at
-    }
-
-    /// The design's own component that a component inside a design linked
-    /// with its components stands for (mitcad#3657), when that design is the
-    /// one edited; None for a linked design itself.
-    fn in_place_inner(&self, component: ComponentUid) -> Option<ComponentUid> {
-        let a = &self.state.assembly;
-        let linked = a.linked_in(component).filter(|l| *l != component)?;
-        if self.in_place_holder(component) != linked {
-            return None;
-        }
-        let tree = a.component(linked)?.link.as_ref()?.tree.as_ref()?;
+        let tree = a
+            .linked_in(component)
+            .and_then(|linked| a.component(linked))
+            .and_then(|c| c.link.as_ref())
+            .and_then(|l| l.tree.as_ref());
+        let Some(tree) = tree else {
+            return BTreeSet::new();
+        };
+        let source = tree
+            .components
+            .iter()
+            .find(|c| c.component == component)
+            .map(|c| c.source);
         tree.components
             .iter()
-            .find(|c| c.component == component && !c.gone)
-            .map(|c| c.source)
+            .filter(|c| Some(c.source) == source)
+            .map(|c| c.component)
+            .collect()
     }
 
     /// Starts editing this design in place in `holder` (its name as the
@@ -415,6 +373,7 @@ impl<K: Kernel> Document<K> {
             occurrence,
             feature,
             revision: self.revision,
+            unsaved: self.is_modified(),
         };
         self.in_place_checkpoint = Some(self.checkpoint(String::new()));
         self.in_place = Some(mode.clone());
@@ -537,19 +496,21 @@ impl<K: Kernel> Document<K> {
             return Err(invalid("no source edit is active"));
         };
         let state = checkpoint.state.clone();
-        let result = self.compute(&state)?;
+        let result = self.results_to_go_back(&state)?;
         let checkpoint = self
             .in_place_checkpoint
             .as_ref()
             .expect("retained checkpoint");
-        self.state = state;
+        let before = std::mem::replace(&mut self.state, state);
         self.revision = checkpoint.revision;
         self.saved_revision = checkpoint.saved_revision;
         self.undo = checkpoint.undo.clone();
         self.redo = checkpoint.redo.clone();
+        self.pose_history
+            .go_back_to(checkpoint.pose_history.clone());
         self.keep_saved_numbers();
-        self.preview = None;
-        self.set_result(result);
+        self.clear_preview();
+        self.take_results_gone_back(result, &before);
         Ok(())
     }
 
@@ -557,17 +518,18 @@ impl<K: Kernel> Document<K> {
     /// around it goes from the state and from every undo and redo step,
     /// without an undo step; a design that was saved stays so. Returns
     /// whether the design changed in the mode (false also when every
-    /// change was undone); false outside it.
+    /// change was undone), or its file did: edits made before the mode and
+    /// saved in it (mitcad#6946); false outside it.
     pub fn end_in_place(&mut self) -> Result<bool, ModelError> {
         let Some(mode) = self.in_place.clone() else {
             return Ok(false);
         };
-        let changed = self.revision != mode.revision;
+        let changed = self.revision != mode.revision || (mode.unsaved && !self.is_modified());
         let state = without_context(&self.state, &mode);
         self.replace_quietly(state)?;
         for step in self.undo.iter_mut().chain(self.redo.iter_mut()) {
             if step.state.assembly.component(mode.component).is_some() {
-                step.state = without_context(&step.state, &mode);
+                step.state = Arc::new(without_context(&step.state, &mode));
             }
         }
         self.in_place = None;
@@ -605,99 +567,85 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Read the saved source into the holder in one undo step. Use the
-    /// same file contents for the geometry and the link's digest.
+    /// same file contents for the geometry and the link's digest. A design
+    /// that a linked design links in turn (mitcad#7205) is taken through
+    /// that one, which is read as its own Update Link would leave it; its
+    /// file is not written and takes the edit when it is next opened or its
+    /// link updated, said in a line for each such file.
     pub fn take_in_place_edit(
         &mut self,
         component: ComponentUid,
         base: Option<&Path>,
     ) -> Result<LinksUpdated, ModelError> {
-        let link = self.in_place_link(component)?.clone();
+        let mut chain = self.in_place_chain(component, base, Follow::Take)?;
+        // The design edited, by its name here.
+        let edited = self.state.assembly.name(chain.edited(&self.state));
         // A component inside a design linked with its components: that
         // design takes the edit as a whole (mitcad#3657).
-        let component = self.in_place_holder(component);
+        let component = chain.links[0].component;
+        let path = chain.links[0].link.path.clone();
         let name = self.state.assembly.name(component);
-        let base = base
-            .map(Path::to_path_buf)
-            .or_else(|| self.source_directory());
-        let resolved = followed_link(&link.path, base.as_deref())
+        let resolved = chain.links[0]
+            .file
+            .clone()
             .map_err(|why| invalid(format!("{name}: {}", why.problem())))?;
-        let text = std::fs::read_to_string(&resolved)
-            .map_err(|e| invalid(format!("{name}: cannot read {} ({e})", link.path)))?;
-        let updated_from = format!("{name} is updated from {}", link.path);
-        let source = crate::file::load_state_at(&text, &resolved)
-            .map(|(state, _)| state)
-            .map_err(|e| invalid(e.to_string()));
-        // The design's properties as edited (mitcad#4504): its root's, or
-        // its one component's.
-        let linked = match &source {
-            Ok(design) if link.board.is_none() && link.parts.is_none() => {
-                let top = super::link_tree::single_component(design)
-                    .map_or(crate::ids::ComponentUid::ROOT, |top| top.component);
-                vec![(
-                    component,
-                    super::linked_properties::design_properties(design, top),
-                )]
-            }
-            _ => Vec::new(),
-        };
-        let digest = digest(&text);
-        // And its design policy (mitcad#6600).
-        let policy = source.as_ref().ok().and_then(|design| {
-            super::linked_policy::policy_to_take(design, component, &link, digest != link.digest)
-        });
-        // And its user parameters, linked as a skeleton (mitcad#6566).
-        let given = match &source {
-            Ok(design) => vec![(
-                component,
-                super::linked_parameters::design_parameters(design, &text),
-            )],
-            Err(_) => Vec::new(),
-        };
-        let read = LinkRead {
-            component,
-            source,
-            resolved: &resolved,
-            digest,
-            once: false,
-        };
         let mut messages = Vec::new();
-        let mut trees = Vec::new();
-        let mut updates = Vec::new();
-        self.read_linked_design(link, read, &mut messages, &mut trees, &mut updates)?;
-        for line in &mut messages {
-            if *line == updated_from {
-                *line = format!("{name} takes the edits made in place");
-            }
-        }
-        if updates.is_empty() && trees.is_empty() {
+        // The files that take the edit later, the nearest to it first.
+        let mut later: Vec<String> = chain
+            .links
+            .iter()
+            .rev()
+            .skip(1)
+            .map(|l| file_label(&l.link.path))
+            .collect();
+        let (text, source) = if chain.links.len() > 1 {
+            let Some((text, state)) = self.outer_design_with_edit(chain.links, &mut messages)?
+            else {
+                return Ok(LinksUpdated {
+                    messages,
+                    ..LinksUpdated::default()
+                });
+            };
+            (text, Ok(state))
+        } else if let Some(design) = chain.links[0].design.take() {
+            (design.text, Ok(design.state))
+        } else {
+            let text = std::fs::read_to_string(&resolved)
+                .map_err(|e| invalid(format!("{name}: cannot read {path} ({e})")))?;
+            let source = crate::file::load_state_at(&text, &resolved)
+                .map(|(state, _)| state)
+                .map_err(|e| invalid(e.to_string()));
+            (text, source)
+        };
+        let taken = self.plan_taken_design(
+            &[component],
+            &resolved,
+            &text,
+            source,
+            &mut messages,
+            &|_| Some(format!("{edited} takes the edits made in place")),
+        )?;
+        let Some((next, more)) = taken else {
             return Ok(LinksUpdated {
-                updated: Vec::new(),
                 messages,
-                layers_left_out: Vec::new(),
                 ..LinksUpdated::default()
             });
-        }
-        let label = format!("Edit in Place {name}");
-        let before = self.state.clone();
-        let mut next = self.state_to_edit();
-        super::link_updates::apply_link_updates(&mut next, updates)?;
-        let mut more = super::link_tree::apply_tree_updates(&mut next, trees)?;
-        next.take_linked_properties(linked);
-        next.take_linked_policies(policy);
-        next = next.with_linked_parameters(given, &mut more);
-        next.prune_library_sources(&before);
-        // The references to the linked bodies' faces stay on their faces
-        // (mitcad#3087).
-        more.extend(self.follow_linked_faces(&before, &mut next)?);
+        };
+        let label = format!("Edit in Place {edited}");
         let more = self.apply(|state| {
             *state = next;
             Ok((label, more))
         })?;
         messages.extend(more);
+        later.dedup();
+        messages.extend(
+            later
+                .into_iter()
+                .map(|file| format!("{file} takes the change when it is next opened or updated")),
+        );
         Ok(LinksUpdated {
             updated: vec![component],
             messages,
-            layers_left_out: Vec::new(),
             ..LinksUpdated::default()
         })
     }
@@ -705,12 +653,12 @@ impl<K: Kernel> Document<K> {
     /// Makes `state` the state without an undo step, computed first; a
     /// design that matched its saved file still does (the change is the
     /// assembly shown while it is edited in place, which a save leaves out).
-    fn replace_quietly(&mut self, state: DocState) -> Result<(), ModelError> {
+    pub(super) fn replace_quietly(&mut self, state: DocState) -> Result<(), ModelError> {
         let result = self.compute(&state)?;
         let saved = self.saved_revision == Some(self.revision);
         self.state = state;
         self.revision = self.new_revision();
-        self.preview = None;
+        self.clear_preview();
         if saved {
             self.saved_revision = Some(self.revision);
         }

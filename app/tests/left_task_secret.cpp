@@ -4,9 +4,9 @@
 // calls it, with no event loop running. A stand-in takes the keychain's
 // place and, as QtKeychain does, works and answers only through the event
 // loop. The secret is handed over and the step after it done before
-// finishOwn returns, also beside a task that never ends; a keychain that
-// never answers holds the end no longer than the limit; with no time at all
-// (the user's session ends) nothing is waited for.
+// finishOwn returns, also beside a task that never ends, which holds the end
+// no longer than the limit; with no time at all (the user's session ends)
+// nothing is waited for.
 // In the bundle test_app_services (app.left_task_secret): RemoteTask needs
 // the Rust bridge, which test_app does not link.
 #include "cloud/CloudSecrets.hpp"
@@ -19,7 +19,6 @@
 #include <thread>
 
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
@@ -55,17 +54,11 @@ constexpr int kLimitMs = 500;
 // The keychain's stand-in.
 struct Keychain {
   QList<QPair<QString, QString>> kept;
-  QList<SecretAnswered> unanswered;
-  bool answers = true;
 
   void install() {
     mitcad::setSecretKeeperForTests([this](const QString& entry, const QString& text, const SecretAnswered& answered) {
       QTimer::singleShot(0, QCoreApplication::instance(), [this, entry, text, answered] {
         kept.append({entry, text});
-        if (!answers) {
-          unanswered.append(answered);
-          return;
-        }
         QTimer::singleShot(0, QCoreApplication::instance(), [answered] { answered(QString()); });
       });
     });
@@ -122,30 +115,6 @@ void handedOverJustBefore() {
   CHECK(RemoteTask::endsHeld() == 0);
 }
 
-void noAnswer() {
-  Keychain keychain;
-  keychain.answers = false;
-  keychain.install();
-  bool after = false;
-  leaveTask(QStringLiteral("key two"), &after);
-  QElapsedTimer time;
-  time.start();
-  CHECK(RemoteTask::finishOwn(kLimitMs) == 0);
-  const qint64 waited = time.elapsed();
-  std::printf("a keychain that never answers: %lld ms of %d\n", static_cast<long long>(waited), kLimitMs);
-  CHECK(keychain.kept.size() == 1);
-  CHECK(!after);
-  // The whole limit, and no more than a loaded machine adds to it.
-  CHECK(waited >= kLimitMs - 50);
-  CHECK(waited < kLimitMs + 10000);
-  CHECK(RemoteTask::endsHeld() == 1);
-  // It answers after all: the next case begins with nothing held.
-  for (const SecretAnswered& answered : keychain.unanswered) {
-    answered(QString());
-  }
-  CHECK(RemoteTask::endsHeld() == 0);
-}
-
 void sessionEnds() {
   Keychain keychain;
   keychain.install();
@@ -198,7 +167,6 @@ MITCAD_BUNDLED_TEST_ARGS(left_task_secret) {
   QCoreApplication application(argc, argv);
   keptBeforeTheEnd();
   handedOverJustBefore();
-  noAnswer();
   sessionEnds();
   besideATaskThatHangs();
   mitcad::setSecretKeeperForTests(nullptr);

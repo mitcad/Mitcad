@@ -311,3 +311,9 @@ pub use symbols::{Symbol, SymbolLabel, SymbolLibrary, SymbolMark, SymbolSize};
 pub mod drafted_curves;
 
 pub use drafted_curves::{CurveView, DraftedItem, ReferenceCopy};
+
+// How far a sheet's view of the model space is turned, quarter turns exact
+// (mitcad#6837).
+pub mod turn;
+
+pub use turn::Turn;

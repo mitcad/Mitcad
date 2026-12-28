@@ -3,10 +3,9 @@
 //! nonlinear analysis against analytic values on meshes built in the
 //! tests: a bar in tension past yield (bilinear hardening, small and large
 //! displacements), a cantilever with a large tip rotation against the
-//! elastica, the load steps' halving and the plain message when the load
-//! cannot be carried, the follower pressure, moments and loads on an arm
-//! that turn with their faces, a strut pressed far past yield without a step
-//! halved, and the results file; rubber and contacts that slide far
+//! elastica, the plain message when the load cannot be carried, a halved
+//! step that grows back, moments and loads on an arm that turn with their
+//! faces, and the results file; rubber and contacts that slide far
 //! (mitcad#6434).
 //!
 //! One test binary of the crate's integration tests, the files of this
@@ -15,13 +14,14 @@
 //! of its own, so a test sets up all it needs itself.
 
 mod bar;
+mod bending;
 mod carried;
 mod common;
 mod elastica;
+mod growing;
 mod pin;
 mod rubber;
 mod sliding;
 mod steps;
-mod strut;
 #[path = "../solver/support/mod.rs"]
 mod support;

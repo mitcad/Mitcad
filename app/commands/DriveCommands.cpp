@@ -33,6 +33,7 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "Commands.hpp"
@@ -295,7 +296,8 @@ void findCandidates(CommandState& state, const CommandContext& context, const QS
       kept.insert(QStringLiteral("pinion_axis_height"), answer.value(QStringLiteral("pinion_axis_height")));
     }
     if (!warnings.isEmpty()) {
-      qDebug().noquote() << QStringLiteral("%1 warning: %2").arg(command, warnings.join(QStringLiteral("; ")));
+      qDebug().noquote() << QStringLiteral("%1 warning: %2")
+                                .arg(command, logname::text(warnings.join(QStringLiteral("; "))));
     }
     qDebug().noquote() << QStringLiteral("%1 candidates: %2, center distance %3")
                               .arg(command)
@@ -303,7 +305,8 @@ void findCandidates(CommandState& state, const CommandContext& context, const QS
                               .arg(lengthText(answer.value(QStringLiteral("center_distance")).toDouble(), context));
   } catch (const std::exception& e) {
     kept = {{QStringLiteral("error"), mitcad::modelMessage(e.what())}};
-    qDebug().noquote() << QStringLiteral("%1 candidates: none: %2").arg(command, QString::fromUtf8(e.what()));
+    qDebug().noquote() << QStringLiteral("%1 candidates: none: %2")
+                              .arg(command, logname::text(QString::fromUtf8(e.what())));
   }
   state.setObject(kCandidates, kept);
   const QJsonArray rows = rowsOf(state);

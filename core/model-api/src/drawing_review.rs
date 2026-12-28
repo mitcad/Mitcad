@@ -207,7 +207,9 @@ pub(super) fn stale_source(
 
 /// Adds the review of each view to a sheet's views as the drawing query
 /// lists them (`id` each): a view of recorded bodies its own fields, a view
-/// from an out-of-date one `out_of_date_from` (its base view's id).
+/// from an out-of-date one `out_of_date_from` (its base view's id) and,
+/// when that is on another sheet (mitcad#6961), `out_of_date_from_sheet`
+/// (the sheet's place, from 0).
 pub(super) fn add_review(
     views: &mut [Value],
     sheet: &DrawingSheet,
@@ -226,18 +228,43 @@ pub(super) fn add_review(
             review_fields(value, review);
         } else if let Some(source) = stale_source(sheet, id, reviews) {
             value["out_of_date_from"] = json!(source);
+            if let Some(elsewhere) = sheet.view_elsewhere(source) {
+                value["out_of_date_from_sheet"] = json!(elsewhere.sheet);
+            }
         }
     }
 }
 
+/// The review a view of the sheet is marked with: its own, or that of its
+/// base view when its parent is on another sheet (mitcad#6961), where no
+/// mark on this sheet says so. None for one that is not marked: its warning
+/// off, hidden, up to date, or marked at a view of the sheet it comes from.
+fn marked_with<'a>(
+    sheet: &DrawingSheet,
+    view: &DrawingView,
+    reviews: &'a BTreeMap<u32, ViewReview>,
+) -> Option<&'a ViewReview> {
+    if let Some(review) = reviews.get(&view.id) {
+        return review.marked().then_some(review);
+    }
+    if view.hidden {
+        return None;
+    }
+    sheet.parent_elsewhere(view.id)?;
+    let source = sheet.subject_view(view.id)?;
+    sheet.view_elsewhere(source)?;
+    reviews.get(&source).filter(|r| r.warn && r.out_of_date())
+}
+
 /// A sheet's summary for its tab: the views on it marked out of date
-/// (their warning on, not hidden), in sheet order.
+/// (their warning on, not hidden), in sheet order; a view whose
+/// out-of-date base view is on another sheet too (mitcad#6961).
 pub(super) fn sheet_summary(sheet: &DrawingSheet, reviews: &BTreeMap<u32, ViewReview>) -> Value {
     json!(
         sheet
             .views
             .iter()
-            .filter(|v| reviews.get(&v.id).is_some_and(ViewReview::marked))
+            .filter(|v| marked_with(sheet, v, reviews).is_some())
             .map(|v| v.id)
             .collect::<Vec<_>>()
     )
@@ -335,7 +362,7 @@ pub(super) fn draw_review_marks(
     let mut taken: Vec<Bounds> = Vec::new();
     let mut groups: Vec<Group> = Vec::new();
     for view in &drawing_sheet.views {
-        let Some(review) = reviews.get(&view.id).filter(|r| r.marked()) else {
+        let Some(review) = marked_with(drawing_sheet, view, reviews) else {
             continue;
         };
         let Some(i) = evaluated.index_of.get(&view.id) else {

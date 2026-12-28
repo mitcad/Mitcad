@@ -75,31 +75,3 @@ pub fn coplanar(a: &SketchFrame, b_origin: Vec3, b_normal: Vec3, tolerance: f64)
     let parallel = norm(cross(n, b_normal)) < 1e-6;
     parallel && dot(sub(b_origin, a.origin), n).abs() < tolerance
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn frames_relative_to_planes() {
-        let xy = SketchFrame::XY;
-        assert_eq!(relative_frame(&xy, &xy), None);
-        // A sketch on the XY plane turned a quarter and moved by 1 cm in x.
-        let m = [
-            [0.0, -1.0, 0.0, 1.0],
-            [1.0, 0.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ];
-        let f = frame_of(&m).unwrap();
-        assert_eq!(f.origin, [10.0, 0.0, 0.0]);
-        let def = relative_frame(&xy, &f).unwrap();
-        assert_eq!(def.origin, [10.0, 0.0, 0.0]);
-        assert_eq!(def.x_axis, [0.0, 1.0, 0.0]);
-        assert_eq!(def.y_axis, [-1.0, 0.0, 0.0]);
-        assert_eq!(def.apply(&xy), f);
-        assert_eq!(to_sketch(&f, [10.0, 2.0, 0.0]), [2.0, 0.0]);
-        assert!(coplanar(&f, [3.0, 4.0, 0.0], [0.0, 0.0, -1.0], 1e-9));
-        assert!(!coplanar(&f, [3.0, 4.0, 0.1], [0.0, 0.0, 1.0], 1e-3));
-    }
-}

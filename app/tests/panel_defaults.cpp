@@ -2,11 +2,13 @@
 // Make Default (D16, framework/PanelDefaults.hpp): an input's made default
 // is kept under panel-defaults/<command>/<input>, read back trimmed,
 // cleared by an empty text or Back to Built-in Default, and kept apart
-// from the remembered values (commands/<command>/<input>).
+// from the remembered values (commands/<command>/<input>); a length typed
+// without a unit kept with the design's.
 #include "UnitTests.hpp"
 #include "framework/PanelDefaults.hpp"
 
 #include <cstdio>
+#include <limits>
 
 #include <QCoreApplication>
 #include <QSettings>
@@ -50,6 +52,25 @@ void storeTests() {
   CHECK(mitcad::madeDefault(drill, QStringLiteral("tip_through")).isEmpty());
 }
 
+// A length typed without a unit is kept with the design's (mitcad#7325): a
+// default made in one design is the same length in another.
+void lengthTests() {
+  using mitcad::lengthDefaultText;
+  const QString mm = QStringLiteral("mm");
+  const QString inch = QStringLiteral("in");
+  CHECK(lengthDefaultText(QStringLiteral("10"), 10.0, mm) == QStringLiteral("10 mm"));
+  CHECK(lengthDefaultText(QStringLiteral("-2.5"), -2.5, mm) == QStringLiteral("-2.5 mm"));
+  CHECK(lengthDefaultText(QStringLiteral("1/2"), 12.7, inch) == QStringLiteral("0.5 in"));
+  CHECK(lengthDefaultText(QStringLiteral("(1 + 2) * 2"), 6.0, mm) == QStringLiteral("6 mm"));
+  // With a unit or a parameter: as typed.
+  CHECK(lengthDefaultText(QStringLiteral("8 mm"), 8.0, inch) == QStringLiteral("8 mm"));
+  CHECK(lengthDefaultText(QStringLiteral("tool_d*0.4"), 2.4, mm) == QStringLiteral("tool_d*0.4"));
+  // Nothing typed, or nothing it evaluates to.
+  CHECK(lengthDefaultText(QString(), std::numeric_limits<double>::quiet_NaN(), mm).isEmpty());
+  CHECK(lengthDefaultText(QStringLiteral("1/0"), std::numeric_limits<double>::quiet_NaN(), mm) ==
+        QStringLiteral("1/0"));
+}
+
 void switchTests() {
   const QByteArray before = qgetenv("MITCAD_PANEL_DEFAULTS");
   qputenv("MITCAD_PANEL_DEFAULTS", "0");
@@ -67,6 +88,7 @@ void switchTests() {
 
 int panelDefaultsTests() {
   switchTests();
+  lengthTests();
   // The settings in a folder of the test's own, never the user's.
   QTemporaryDir directory;
   CHECK(directory.isValid());

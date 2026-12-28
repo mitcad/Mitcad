@@ -24,6 +24,7 @@
 //!   items' own objects keep among them (mitcad#3976).
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use mitcad_f3d::design::{self, ir};
 
@@ -53,6 +54,38 @@ fn models(dir: &std::path::Path) -> Vec<(String, PathBuf, PathBuf)> {
     out
 }
 
+/// A model with its dump and what the decoder reads of its design.
+struct Model {
+    id: String,
+    json: PathBuf,
+    reference: ir::Dump,
+    decoded: ir::Dump,
+}
+
+/// The models, each read and decoded once for all the tests of this file.
+fn decoded_models(dir: &std::path::Path) -> &'static [Model] {
+    static MODELS: OnceLock<Vec<Model>> = OnceLock::new();
+    MODELS.get_or_init(|| {
+        models(dir)
+            .into_iter()
+            .map(|(id, f3d, json)| {
+                let text = std::fs::read_to_string(&json).unwrap();
+                let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
+                let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
+                let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
+                    panic!("{id}: no design decoded");
+                };
+                Model {
+                    id,
+                    json,
+                    reference,
+                    decoded,
+                }
+            })
+            .collect()
+    })
+}
+
 /// A dump's timeline items of a type, in timeline order.
 fn of_kind<'a>(dump: &'a ir::Dump, kind: &str) -> Vec<&'a ir::TimelineItem> {
     dump.timeline_items()
@@ -69,16 +102,11 @@ fn light_bulbs_match_the_reference_dumps() {
     };
     let (mut agree, mut unknown) = (0usize, 0usize);
     let mut differ = Vec::new();
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
         for kind in ["Sketch", "ConstructionPlane"] {
-            let twins = of_kind(&decoded, kind);
-            for (k, item) in of_kind(&reference, kind).into_iter().enumerate() {
+            let twins = of_kind(decoded, kind);
+            for (k, item) in of_kind(reference, kind).into_iter().enumerate() {
                 let Some(expected) = item.light_bulb() else {
                     continue;
                 };
@@ -132,14 +160,9 @@ fn item_components_match_the_reference_dumps() {
     };
     let owned = |t: &str| t == "Sketch" || t.starts_with("Construction") || t.ends_with("Feature");
     let (mut agree, mut differ) = (0usize, Vec::new());
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
-        let (ref_root, dec_root) = (root_of(&reference), root_of(&decoded));
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
+        let (ref_root, dec_root) = (root_of(reference), root_of(decoded));
         for item in reference.timeline_items() {
             let (Some(t), Some(index)) = (item.object_type(), item.index) else {
                 continue;
@@ -185,15 +208,10 @@ fn construction_curves_match_the_reference_dumps() {
     };
     let (mut agree, mut normal) = (0usize, 0usize);
     let mut differ = Vec::new();
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
-        let twins = of_kind(&decoded, "Sketch");
-        for item in of_kind(&reference, "Sketch") {
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
+        let twins = of_kind(decoded, "Sketch");
+        for item in of_kind(reference, "Sketch") {
             let Some(twin) = twins
                 .iter()
                 .find(|d| d.index == item.index && d.index.is_some())
@@ -255,15 +273,10 @@ fn splines_and_ellipses_match_the_reference_dumps() {
         a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-9)
     };
     let (mut agree, mut differ) = (0usize, Vec::new());
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
-        let twins = of_kind(&decoded, "Sketch");
-        for item in of_kind(&reference, "Sketch") {
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
+        let twins = of_kind(decoded, "Sketch");
+        for item in of_kind(reference, "Sketch") {
             let Some(twin) = twins
                 .iter()
                 .find(|d| d.index == item.index && d.index.is_some())
@@ -390,13 +403,8 @@ fn fillet_and_chamfer_options_match_the_reference_dumps() {
     };
     let (mut agree, mut differ) = (0usize, Vec::new());
     let (mut fillets, mut chamfers, mut without_sets) = (0usize, 0usize, 0usize);
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
         for item in reference.timeline_items() {
             let Some(twin) = decoded
                 .timeline_items()
@@ -520,15 +528,10 @@ fn moves_match_the_reference_dumps() {
         return;
     };
     let (mut agree, mut differ) = (0usize, Vec::new());
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
-        let twins = of_kind(&decoded, "MoveFeature");
-        for (k, item) in of_kind(&reference, "MoveFeature").into_iter().enumerate() {
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
+        let twins = of_kind(decoded, "MoveFeature");
+        for (k, item) in of_kind(reference, "MoveFeature").into_iter().enumerate() {
             let map = |i: &ir::TimelineItem| match &i.detail {
                 Some(ir::Detail::Other(m)) => m.clone(),
                 _ => Default::default(),
@@ -597,16 +600,11 @@ fn stored_edge_curves_match_the_reference_dumps() {
     let (mut agree, mut without) = (0usize, 0usize);
     let mut differ = Vec::new();
     let near = |a: [f64; 3], b: [f64; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-6);
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
         for kind in ["FilletFeature", "ChamferFeature"] {
-            let twins = of_kind(&decoded, kind);
-            for (k, item) in of_kind(&reference, kind).into_iter().enumerate() {
+            let twins = of_kind(decoded, kind);
+            for (k, item) in of_kind(reference, kind).into_iter().enumerate() {
                 let Some(twin) = twins.get(k) else { continue };
                 let (sets, ours) = (edge_sets(item), edge_sets(twin));
                 for (theirs, mine) in sets.iter().zip(&ours) {
@@ -697,16 +695,11 @@ fn dressup_edges_match_the_reference_dumps() {
     };
     let (mut found, mut missing) = (0usize, 0usize);
     let mut differ = Vec::new();
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
         for kind in ["FilletFeature", "ChamferFeature"] {
-            let twins = of_kind(&decoded, kind);
-            for (k, item) in of_kind(&reference, kind).into_iter().enumerate() {
+            let twins = of_kind(decoded, kind);
+            for (k, item) in of_kind(reference, kind).into_iter().enumerate() {
                 let Some(twin) = twins.get(k) else { continue };
                 let what = format!("{id}: {}", item.name().unwrap_or("?"));
                 let (sets, ours) = (edge_sets(item), edge_sets(twin));
@@ -807,13 +800,8 @@ fn suppressed_items_match_the_reference_dumps() {
         _ => a.name().is_some() && a.name() == b.name(),
     };
     let (mut agree, mut indirect, mut differ) = (0usize, 0usize, Vec::new());
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
         let mut first = None;
         for mine in decoded.timeline_items() {
             let Some(how) = mine.suppression() else {
@@ -898,13 +886,8 @@ fn rolled_back_items_match_the_reference_dumps() {
         return;
     };
     let (mut agree, mut rolled, mut differ) = (0usize, 0usize, Vec::new());
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
         // By timeline index; the items of a timeline group have none in
         // the dump, so by name.
         let same = |a: &ir::TimelineItem, b: &ir::TimelineItem| match (a.index, b.index) {
@@ -934,11 +917,11 @@ fn rolled_back_items_match_the_reference_dumps() {
             .timeline_items()
             .iter()
             .any(|t| t.is_rolled_back == Some(true));
-        if rolled_back && marker(&decoded).flatten() != marker(&reference).flatten() {
+        if rolled_back && marker(decoded).flatten() != marker(reference).flatten() {
             differ.push(format!(
                 "{id}: marker {:?}, dump {:?}",
-                marker(&decoded),
-                marker(&reference)
+                marker(decoded),
+                marker(reference)
             ));
         }
     }
@@ -972,15 +955,10 @@ fn threads_match_the_reference_dumps() {
         }
         _ => false,
     };
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
-        let twins = of_kind(&decoded, "ThreadFeature");
-        for (k, item) in of_kind(&reference, "ThreadFeature").into_iter().enumerate() {
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
+        let twins = of_kind(decoded, "ThreadFeature");
+        for (k, item) in of_kind(reference, "ThreadFeature").into_iter().enumerate() {
             let what = format!("{id}: {}", item.name().unwrap_or("?"));
             let (Some(ir::Detail::Thread(theirs)), Some(ir::Detail::Thread(mine))) =
                 (&item.detail, twins.get(k).and_then(|t| t.detail.as_ref()))
@@ -1052,8 +1030,8 @@ fn threads_match_the_reference_dumps() {
                 differ.push(format!("{what}: faces {mine:?}, dump {theirs:?}"));
             }
         }
-        let holes = of_kind(&decoded, "HoleFeature");
-        for (k, item) in of_kind(&reference, "HoleFeature").into_iter().enumerate() {
+        let holes = of_kind(decoded, "HoleFeature");
+        for (k, item) in of_kind(reference, "HoleFeature").into_iter().enumerate() {
             let (Some(ir::Detail::Hole(theirs)), Some(ir::Detail::Hole(mine))) =
                 (&item.detail, holes.get(k).and_then(|t| t.detail.as_ref()))
             else {
@@ -1185,16 +1163,11 @@ fn sweeps_and_lofts_match_the_reference_dumps() {
         return;
     };
     let (mut agree, mut differ) = (0usize, Vec::new());
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
         for kind in ["SweepFeature", "PipeFeature", "LoftFeature"] {
-            let twins = of_kind(&decoded, kind);
-            for (k, item) in of_kind(&reference, kind).into_iter().enumerate() {
+            let twins = of_kind(decoded, kind);
+            for (k, item) in of_kind(reference, kind).into_iter().enumerate() {
                 let what = format!("{id}: {}", item.name().unwrap_or("?"));
                 let theirs = sweep_inputs(item);
                 let mine = twins.get(k).map(|t| sweep_inputs(t));
@@ -1255,13 +1228,8 @@ fn parameters_match_the_reference_dumps() {
     };
     let mut differ = Vec::new();
     let mut agree = 0usize;
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
         // Text parameters have no value.
         for p in reference.all_parameters().filter(|p| p.value.is_some()) {
             let name = p.name.clone().unwrap_or_default();
@@ -1323,13 +1291,8 @@ fn selections_match_the_reference_dumps() {
         return;
     };
     let (mut agree, mut differ) = (0usize, Vec::new());
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
         for kind in [
             "CombineFeature",
             "SplitBodyFeature",
@@ -1339,8 +1302,8 @@ fn selections_match_the_reference_dumps() {
             "HoleFeature",
             "PathPatternFeature",
         ] {
-            let twins = of_kind(&decoded, kind);
-            for (k, item) in of_kind(&reference, kind).into_iter().enumerate() {
+            let twins = of_kind(decoded, kind);
+            for (k, item) in of_kind(reference, kind).into_iter().enumerate() {
                 let detail = |i: &ir::TimelineItem| {
                     serde_json::to_value(i.detail.as_ref()).unwrap_or_default()
                 };
@@ -1485,13 +1448,8 @@ fn placements_joints_and_rigid_groups_match_the_reference_dumps() {
     };
     let (mut agree, mut differ) = (0usize, Vec::new());
     let (mut placed, mut unplaced) = (0usize, 0usize);
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
         // Top-level occurrences by component, in order.
         let mut taken = vec![false; decoded.occurrences.as_ref().map_or(0, Vec::len)];
         for o in reference.occurrences.iter().flatten() {
@@ -1545,7 +1503,7 @@ fn placements_joints_and_rigid_groups_match_the_reference_dumps() {
                 .find(|d| d.index == index)
                 .cloned()
         };
-        for item in of_kind(&reference, "Joint") {
+        for item in of_kind(reference, "Joint") {
             let expected = detail(item)["jointMotion"]["_type"].clone();
             let got = twin(item.index).map(|t| detail(&t)["jointMotion"]["_type"].clone());
             if got.as_ref() == Some(&expected) {
@@ -1557,7 +1515,7 @@ fn placements_joints_and_rigid_groups_match_the_reference_dumps() {
                 ));
             }
         }
-        for item in of_kind(&reference, "RigidGroup") {
+        for item in of_kind(reference, "RigidGroup") {
             let names = |v: &serde_json::Value| {
                 let mut n: Vec<String> = v["occurrences"]
                     .as_array()
@@ -1606,18 +1564,10 @@ fn extrusion_extents_match_the_reference_dumps() {
         return;
     };
     let (mut agree, mut differ) = (0usize, Vec::new());
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
-        let twins = of_kind(&decoded, "ExtrudeFeature");
-        for (k, item) in of_kind(&reference, "ExtrudeFeature")
-            .into_iter()
-            .enumerate()
-        {
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
+        let twins = of_kind(decoded, "ExtrudeFeature");
+        for (k, item) in of_kind(reference, "ExtrudeFeature").into_iter().enumerate() {
             let theirs = serde_json::to_value(item.detail.as_ref()).unwrap_or_default();
             let Some(twin) = twins.get(k) else {
                 differ.push(format!("{id}: {}: not decoded", item.name().unwrap_or("?")));
@@ -1675,15 +1625,10 @@ fn extrusion_solids_match_the_reference_dumps() {
     };
     let (mut agree, mut surfaces, mut undecoded) = (0usize, 0usize, 0usize);
     let mut differ = Vec::new();
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
-        let twins = of_kind(&decoded, "ExtrudeFeature");
-        for item in of_kind(&reference, "ExtrudeFeature") {
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
+        let twins = of_kind(decoded, "ExtrudeFeature");
+        for item in of_kind(reference, "ExtrudeFeature") {
             let solid = |i: &ir::TimelineItem| match &i.detail {
                 Some(ir::Detail::Extrude(x)) => x.is_solid,
                 _ => None,
@@ -1728,15 +1673,10 @@ fn extrusion_options_match_the_reference_dumps() {
     };
     let (mut agree, mut thin, mut differ) = (0usize, 0usize, Vec::new());
     let (mut sided, mut undecoded) = (0usize, 0usize);
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
-        let twins = of_kind(&decoded, "ExtrudeFeature");
-        for item in of_kind(&reference, "ExtrudeFeature") {
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
+        let twins = of_kind(decoded, "ExtrudeFeature");
+        for item in of_kind(reference, "ExtrudeFeature") {
             let Some(twin) = twins
                 .iter()
                 .find(|d| d.index == item.index && d.index.is_some())
@@ -1830,15 +1770,10 @@ fn construction_axes_match_the_reference_dumps() {
         ))
     };
     let (mut agree, mut differ) = (0usize, Vec::new());
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
-        let twins = of_kind(&decoded, "ConstructionAxis");
-        for item in of_kind(&reference, "ConstructionAxis") {
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
+        let twins = of_kind(decoded, "ConstructionAxis");
+        for item in of_kind(reference, "ConstructionAxis") {
             let Some((o, d)) = line(&item.detail) else {
                 continue;
             };
@@ -1931,16 +1866,11 @@ fn pattern_settings_match_the_reference_dumps() {
     let (mut agree, mut differ) = (0usize, Vec::new());
     // The settings decoded for one pattern at least.
     let mut decoded_keys = std::collections::BTreeSet::new();
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
         for kind in kinds {
-            let twins = of_kind(&decoded, kind);
-            for item in of_kind(&reference, kind) {
+            let twins = of_kind(decoded, kind);
+            for item in of_kind(reference, kind) {
                 let Some(twin) = twins
                     .iter()
                     .find(|t| t.index == item.index && t.index.is_some())
@@ -2039,16 +1969,12 @@ fn construction_definitions_match_the_reference_dumps() {
         }
     };
     let (mut agree, mut undecoded, mut differ) = (0usize, 0usize, Vec::new());
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
+    let mut kinds = std::collections::BTreeSet::new();
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
         for kind in ["ConstructionPlane", "ConstructionAxis", "ConstructionPoint"] {
-            let twins = of_kind(&decoded, kind);
-            for item in of_kind(&reference, kind) {
+            let twins = of_kind(decoded, kind);
+            for item in of_kind(reference, kind) {
                 let Some(theirs) = definition(item) else {
                     continue;
                 };
@@ -2082,6 +2008,7 @@ fn construction_definitions_match_the_reference_dumps() {
                     .collect();
                 if bad.is_empty() {
                     agree += 1;
+                    kinds.extend(theirs["_type"].as_str().map(str::to_owned));
                 } else {
                     differ.push(format!("{what}: {}", bad.join(", ")));
                 }
@@ -2097,6 +2024,16 @@ fn construction_definitions_match_the_reference_dumps() {
     }
     assert!(differ.is_empty(), "{differ:#?}");
     assert!(agree > 0, "no definition compared: {undecoded} not decoded");
+    // Those by vertices, a tangent face and a round face are decoded too.
+    for kind in [
+        "ConstructionPointPointDefinition",
+        "ConstructionPlaneThreePointsDefinition",
+        "ConstructionPlaneTangentAtPointDefinition",
+        "ConstructionAxisCircularFaceDefinition",
+        "ConstructionAxisTwoPointDefinition",
+    ] {
+        assert!(kinds.contains(kind), "no {kind} agrees: {kinds:?}");
+    }
 }
 
 /// Sketch dimensions' and constraints' types (mitcad#186): for every sketch
@@ -2120,14 +2057,11 @@ fn sketch_dimension_and_constraint_types_match_the_reference_dumps() {
         t
     };
     let (mut agree, mut differ) = (0usize, Vec::new());
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
+    for model in decoded_models(&dir) {
+        let (id, decoded) = (&model.id, &model.decoded);
+        let text = std::fs::read_to_string(&model.json).unwrap();
         let reference: serde_json::Value = serde_json::from_str(&text).unwrap();
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
-        let mine = serde_json::to_value(&decoded).unwrap();
+        let mine = serde_json::to_value(decoded).unwrap();
         let sketches = |v: &serde_json::Value| -> Vec<(i64, serde_json::Value)> {
             v["timeline"]["items"]
                 .as_array()
@@ -2182,14 +2116,11 @@ fn sketch_texts_match_the_reference_dumps() {
             .collect()
     };
     let mut seen = 0;
-    for (id, f3d, json) in models(&dir) {
-        let reference: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&json).unwrap()).unwrap();
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
-        let mine = texts(&serde_json::to_value(&decoded).unwrap());
+    for model in decoded_models(&dir) {
+        let (id, decoded) = (&model.id, &model.decoded);
+        let text = std::fs::read_to_string(&model.json).unwrap();
+        let reference: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let mine = texts(&serde_json::to_value(decoded).unwrap());
         let theirs = texts(&reference);
         assert_eq!(
             mine.iter().map(|(i, t)| (*i, t.len())).collect::<Vec<_>>(),
@@ -2230,15 +2161,10 @@ fn hole_directions_match_the_reference_dumps() {
         return;
     };
     let (mut agree, mut differ) = (0usize, Vec::new());
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
-        let holes = of_kind(&decoded, "HoleFeature");
-        for (k, item) in of_kind(&reference, "HoleFeature").into_iter().enumerate() {
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
+        let holes = of_kind(decoded, "HoleFeature");
+        for (k, item) in of_kind(reference, "HoleFeature").into_iter().enumerate() {
             let (Some(ir::Detail::Hole(theirs)), Some(ir::Detail::Hole(mine))) =
                 (&item.detail, holes.get(k).and_then(|t| t.detail.as_ref()))
             else {
@@ -2277,20 +2203,15 @@ fn construction_item_names_match_the_reference_dumps() {
         return;
     };
     let (mut agree, mut renamed, mut differ) = (0usize, 0usize, Vec::new());
-    for (id, f3d, json) in models(&dir) {
-        let text = std::fs::read_to_string(&json).unwrap();
-        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
-            panic!("{id}: no design decoded");
-        };
+    for model in decoded_models(&dir) {
+        let (id, reference, decoded) = (&model.id, &model.reference, &model.decoded);
         for (kind, default) in [
             ("ConstructionPlane", "Plane"),
             ("ConstructionAxis", "Axis"),
             ("ConstructionPoint", "Point"),
         ] {
-            let twins = of_kind(&decoded, kind);
-            for (k, item) in of_kind(&reference, kind).into_iter().enumerate() {
+            let twins = of_kind(decoded, kind);
+            for (k, item) in of_kind(reference, kind).into_iter().enumerate() {
                 let Some(expected) = item.name() else {
                     continue;
                 };

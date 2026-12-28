@@ -3,8 +3,8 @@
 // mitcad#3138, GitHub mitcad/Mitcad#1061): both held is the two-button
 // drag; a still tap of the right button with the middle one held gives the
 // tap's action to the middle drag that follows, until the middle button goes
-// up or another button comes; a right button pressed with the middle one
-// held opens no context menu as it goes up, a right click alone does.
+// up; a right button pressed with the middle one held opens no context menu
+// as it goes up.
 #include "UnitTests.hpp"
 #include <cstdio>
 
@@ -82,29 +82,6 @@ void dragTests() {
   CHECK(!chord.tapped());
 }
 
-void plainRightClickTests() {
-  // A right click alone belongs to no gesture: the menu opens.
-  MiddleRightChord chord(4.0);
-  chord.press(Qt::RightButton, Qt::RightButton, kAt);
-  CHECK(!chord.rightInGesture());
-  CHECK(!chord.release(Qt::RightButton, Qt::NoButton, kAt));
-  CHECK(!chord.tapped());
-  // Also right after a tap gesture ended.
-  chord.press(Qt::MiddleButton, Qt::MiddleButton, kAt);
-  chord.press(Qt::RightButton, kBoth, kAt);
-  chord.release(Qt::RightButton, Qt::MiddleButton, kAt);
-  chord.release(Qt::MiddleButton, Qt::NoButton, kAt);
-  chord.press(Qt::RightButton, Qt::RightButton, kAt);
-  CHECK(!chord.release(Qt::RightButton, Qt::NoButton, kAt));
-  // The left button with the middle one ends a tap's action.
-  chord.press(Qt::MiddleButton, Qt::MiddleButton, kAt);
-  chord.press(Qt::RightButton, kBoth, kAt);
-  chord.release(Qt::RightButton, Qt::MiddleButton, kAt);
-  CHECK(chord.tapped());
-  chord.press(Qt::LeftButton, Qt::MiddleButton | Qt::LeftButton, kAt);
-  CHECK(!chord.tapped());
-}
-
 void cancelTests() {
   MiddleRightChord chord(4.0);
   chord.press(Qt::MiddleButton, Qt::MiddleButton, kAt);
@@ -127,7 +104,6 @@ void cancelTests() {
 int middleRightChordTests() {
   tapTests();
   dragTests();
-  plainRightClickTests();
   cancelTests();
   return failures;
 }

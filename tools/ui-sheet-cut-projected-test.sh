@@ -33,7 +33,6 @@ projected() {
   echo "=== Sheet Cut projected, $name"
   local files=$work/$name
   mkdir -p "$files"
-  export MITCAD_TEST_WORK=$files
   "$cli" run "$here/ui-scripts/sheet-cut-projected.json" --save "$files/sheet-cut-projected.mitcad" || exit 1
   ui_start_app --ui=qt --no-mcp "$@" --open "$files/sheet-cut-projected.mitcad"
   for _ in $(seq 1 1200); do
@@ -49,5 +48,7 @@ projected() {
 }
 
 projected "Floating" --chrome=floating
-projected "Docked" --chrome=docked
+if ui_layout_part docked; then
+  projected "Docked" --chrome=docked
+fi
 ui_finish 'UI sheet cut projected'

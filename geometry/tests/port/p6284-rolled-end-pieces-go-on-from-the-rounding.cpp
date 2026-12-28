@@ -4,7 +4,7 @@
 // made with the rounding's form of sections, each starting with the
 // rounding's last row, and the rounding's surface ending there.
 //
-// The handle of port patches 4776's and 4895's tests: a cylinder of radius
+// The handle of port patch 4776's test: a cylinder of radius
 // 8 (z 1..30) with a crescent groove cut down to z = 5 (the inside of a
 // circle of radius 5.5 whose centre lies 12 from the axis), its floor a lens
 // at most 1.5 wide. The floor's edge with the groove's wall rounded with 2:
@@ -134,8 +134,7 @@ void check_one_surface(const char* what, bool downwards) {
   std::printf("%s: %d faces, joined %d (expected 5)\n", what, shape->face_count(), joined->face_count());
   CHECK(joined->face_count() == 5);
   CHECK(port::valid(joined->occt()));
-  // (The integration over a piece's pinched tip, where the ball touches the
-  // side, is good to about 1e-3 mm3 of the 5681.)
+  // (Both have the exact volume, 5680.955452: geometry.port.4776.)
   CHECK_NEAR_TOL(port::volume_of(joined->occt()), port::volume_of(result), 1e-6);
 }
 

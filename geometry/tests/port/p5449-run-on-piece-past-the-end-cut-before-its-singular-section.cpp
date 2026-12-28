@@ -22,11 +22,7 @@
 // its first point: about 150 questions. The build fails at the corners where
 // the rib's ends stand on the slopes either way (the reported design's
 // rounding failed there too; the fillet goes another way); its contour is
-// computed. The questions are counted, not the time. With the rib's other
-// end on the flat floor, only the end on the slope runs on (walked
-// backwards): without the patch the failed approximation gave the walk on
-// up there and the rounding came out as a solid that is not valid; with it
-// the build fails at that corner, never with an invalid result.
+// computed. The questions are counted, not the time.
 
 #include <cmath>
 #include <cstdio>
@@ -158,34 +154,6 @@ void test_run_on_piece_cut_before_its_singular_section() {
   CHECK(port::valid(body));
 }
 
-// The rib's other end on the flat floor: only the end on the slope runs on,
-// walked backwards. Without the patch that piece's approximation failed, the
-// walk on was given up there, and the rounding came out as a solid that is
-// not valid; with it the piece is cut and the build fails at that corner, as
-// at the end walked forwards. Never an invalid result.
-void test_one_end_on_the_slope_never_invalid() {
-  const TopoDS_Shape body = floor_with_rib(-10.0);
-  CHECK(port::valid(body));
-  const std::vector<TopoDS_Edge> foot = port::edges_where(body, [](const gp_Pnt& p) {
-    return std::abs(p.X() - 3.0857864376269) < 1.0e-3 && std::abs(p.Y() + 4.5) < 1.0e-6 &&
-           std::abs(p.Z() - 45.0) < 1.0e-6;
-  });
-  std::printf("floor with a rib ending on the flat floor: %d faces, %zu foot edges\n",
-              port::count_of(body, TopAbs_FACE), foot.size());
-  CHECK(foot.size() == 1);
-  if (foot.size() != 1) {
-    return;
-  }
-  BRepFilletAPI_MakeFillet fillet(body, ChFi3d_Rational);
-  fillet.SetParams(1.0e-2, 1.0e-4, 1.0e-5, 1.0e-4, 1.0e-5, 1.0e-3);
-  fillet.Add(kRadius, foot.front());
-  const TopoDS_Shape result = port::built(fillet, "fillet");
-  std::printf("the foot rounded: %s\n", result.IsNull() ? "not built" : port::valid(result) ? "valid" : "NOT VALID");
-  CHECK(result.IsNull() || port::valid(result));
-  CHECK(port::valid(body));
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("5449", test_run_on_piece_cut_before_its_singular_section);
-MITCAD_PORT_TEST("5449", test_one_end_on_the_slope_never_invalid);

@@ -32,6 +32,12 @@ use mitcad_model::kernel::Kernel;
 use mitcad_model::thread_seat::ThreadSeat;
 use mitcad_model::transform::Transform;
 
+/// The `joint_dof` query's refusals (mitcad#7018).
+const DOF_NOT_PLACED: &str = "the component is not placed at this point of the timeline: \
+                              the pattern that places it comes later or has no result";
+const DOF_NOT_ANALYZED: &str = "the joints of the assembly could not be analyzed, so the \
+                                component's degrees of freedom are not known";
+
 /// A joint origin in a command: the occurrence by a path from the joint's
 /// component (uids or names; empty: the component's own geometry).
 #[derive(Debug, Deserialize)]
@@ -427,12 +433,17 @@ fn frame_json(frame: &Transform) -> Value {
     json!({"origin": origin, "x_axis": x_axis, "y_axis": y_axis, "z_axis": z_axis})
 }
 
+/// A joint's frames where it is, as the `joints` query gives them.
+pub(crate) fn frames_json(joint: &JointResult) -> Value {
+    json!({"a": frame_json(&joint.frame_a), "b": frame_json(&joint.frame_b)})
+}
+
 fn motions_json(motions: &[Motion]) -> Value {
     json!(motions.iter().map(|m| m.as_str()).collect::<Vec<_>>())
 }
 
 /// Values per motion, null for none.
-fn values_json(values: Option<&BTreeMap<Motion, f64>>) -> Value {
+pub(crate) fn values_json(values: Option<&BTreeMap<Motion, f64>>) -> Value {
     match values {
         Some(values) => Value::Object(
             values
@@ -1090,12 +1101,17 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
         let uid = self.occurrence_ref(&query.occurrence)?;
         let a = self.assembly();
         let parent = a.occurrence(uid).expect("found").parent;
+        // A pattern's copy before the pattern has placed it is no part of
+        // the joints' analysis (mitcad#7018).
+        if self.placement(uid).is_none() {
+            return Err(ApiError(DOF_NOT_PLACED.to_owned()));
+        }
         let report = self.joint_dof(parent);
         let unit = report
             .units
             .iter()
-            .find(|u| u.occurrences.contains(&uid))
-            .expect("every top-level occurrence has a unit");
+            .find(|u| u.under.is_empty() && u.occurrences.contains(&uid))
+            .ok_or_else(|| ApiError(DOF_NOT_ANALYZED.to_owned()))?;
         let joints: Vec<Value> = unit
             .joints
             .iter()
@@ -1698,7 +1714,7 @@ impl<K: Kernel> JointsLocal<K> for Document<K> {
                 if !r.beyond_limits.is_empty() {
                     value["beyond_limits"] = motions_json(&r.beyond_limits);
                 }
-                value["frames"] = json!({"a": frame_json(&r.frame_a), "b": frame_json(&r.frame_b)});
+                value["frames"] = frames_json(r);
             }
             None => {
                 let state = match status_text(status, warnings) {

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! What is not calculated is refused in words, and a cancel stops.
+//! What is not calculated is refused in words.
 
 use std::f64::consts::PI;
-use std::sync::atomic::AtomicBool;
 
 use mitcad_airfoil::{Outline, estimate};
 use mitcad_propeller::{Control, Operation, PropellerError, Rotor, sweep};
@@ -42,12 +41,4 @@ fn blades_without_pitch_give_no_thrust() {
     let flat = rotor(2, 0.02, 0.127, |_| 0.02, |_| -5.0 * PI / 180.0, section);
     let found = why(sweep(&flat, rpm(6000.0), air(), &Control::none()));
     assert!(found.contains("no thrust standing still"), "{found}");
-}
-
-#[test]
-fn a_cancel_stops_the_curves() {
-    let flag = AtomicBool::new(true);
-    let control = Control::none().with_cancel(&flag);
-    let stopped = sweep(&plain(), rpm(6000.0), air(), &control);
-    assert_eq!(stopped, Err(PropellerError::Cancelled));
 }

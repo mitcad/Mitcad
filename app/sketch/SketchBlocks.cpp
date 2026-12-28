@@ -176,6 +176,13 @@ private:
                               .arg(block, m_items.join(QStringLiteral(", ")), m_c.model().name,
                                    result.value(QStringLiteral("instance")).toString(), text(base));
     m_c.notice(QObject::tr("Block %1 created: the selection is an instance of it.").arg(block));
+    // What the model says besides, in words: a pattern whose copies went
+    // into the block is gone, an offset is unlinked (mitcad#6921).
+    const QStringList notes =
+        mitcad::modelMessages(shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages")));
+    if (!notes.isEmpty()) {
+      m_c.notice(QObject::tr("%1: %2").arg(name(), notes.join(QStringLiteral("; "))), NoticeLevel::Information);
+    }
     return true;
   }
 

@@ -189,6 +189,9 @@ mod tests {
         let features: Vec<_> = entries()[..4].to_vec();
         check(&index, &features);
         index.clear();
+        // It holds nothing (an undo step's keeps no positions).
+        assert!(index.lock().positions.is_empty());
+        assert_eq!(index.lock().indexed, 0);
         check(&index, &features);
         let third = features[2].uid;
         assert_eq!(index.find(&features, third).map(|f| f.uid), Some(third));

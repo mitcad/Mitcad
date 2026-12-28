@@ -25,6 +25,7 @@
 #include "mitcad/geometry/tool.hpp"
 
 #include "carried_past.hpp"
+#include "util.hpp"
 
 namespace mitcad::geometry::detail {
 
@@ -70,6 +71,14 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
 // target ("the target does not meet the body where the faces are"), for a
 // caller that tries again another way (mitcad#6385).
 struct NoRegion : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
+// replace_by_slab's error where the region between the faces and the target
+// is the whole body, so that nothing is left of it ("the target removes the
+// whole body"): Move Face, which has no target, says it in words of its own
+// (mitcad#7151).
+struct WholeBodyRemoved : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
@@ -261,6 +270,10 @@ ShapePtr first_of(A&& a, B&& b, int reported) {
     failures[0] = std::current_exception();
   }
   try {
+    // (mitcad#7098) Said where the operation is given up in `b`: `a`'s
+    // failure stands where `b` fails too.
+    const FailureSoFar so_far(reported == 0 || is_carried_past(failures[0]) ? failures[0]
+                                                                                : std::exception_ptr());
     return b();
   } catch (const Cancelled&) {
     throw;

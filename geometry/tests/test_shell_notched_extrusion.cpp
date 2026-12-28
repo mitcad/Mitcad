@@ -14,12 +14,9 @@
 // notch 150 wide (x -75..75, y 645..795, z 500..1000) cut from the top
 // (flush with it). Each shelled by MitCad's shell 10 mm inside, Sharp, the
 // top removed:
-// - one valid solid, the same as the wall by construction, the body less
-//   the cavity (the outline offset 10 inside in its plane, extruded from
-//   z 10 to the top, less the notch grown by 10): every face of either
-//   within 0.01 mm of the other's faces (compared by points: the volumes
-//   integrated over these faces scatter with the integration's precision,
-//   and booleans of the two coincident spline walls fail);
+// - one valid solid of 13 faces without a note: the kernel's own wall. That
+//   it is the wall by construction within 0.01 mm is the port test's proof
+//   (geometry.port.4257), on the ellipse and with the same kernel call;
 // - the inside of every kept face's wall named offset(<face>), the notch's
 //   four faces among them;
 // - the cavity (0, 0, 500), under the removed top (0, 0, 995) and the notch
@@ -28,11 +25,8 @@
 // The check that refuses a wall closed over a removed face's opening
 // (detail::closed_opening_error): a block 100 x 80 x 50, its top removed,
 // against the block itself as the wall: refused in words; against its
-// right wall 5 thick: no refusal; the elliptic body against its wall: no
-// refusal.
+// right wall 5 thick: no refusal; each body against its wall: no refusal.
 
-#include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <set>
@@ -41,34 +35,23 @@
 
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBndLib.hxx>
-#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
-#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
-#include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
-#include <BRepExtrema_DistShapeShape.hxx>
-#include <BRepMesh_IncrementalMesh.hxx>
-#include <BRepOffsetAPI_MakeOffset.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
-#include <BRep_Builder.hxx>
-#include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <NCollection_Array1.hxx>
-#include <Poly_Triangulation.hxx>
 #include <TopExp_Explorer.hxx>
-#include <TopLoc_Location.hxx>
-#include <TopoDS.hxx>
-#include <TopoDS_Compound.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Elips.hxx>
 #include <gp_Pnt.hxx>
-#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
 #include "../src/shell_cavity.hpp"
@@ -76,6 +59,7 @@
 #include "check.hpp"
 #include "mitcad/geometry/faceops.hpp"
 #include "mitcad/geometry/shape.hpp"
+#include "mitcad/geometry/user_error.hpp"
 
 namespace test {
 namespace {
@@ -128,80 +112,6 @@ ShapePtr notched(const TopoDS_Edge& outline) {
   return named(cut.Shape());
 }
 
-// The body less the cavity (see the header); null where it cannot be built.
-TopoDS_Shape wall_by_construction(const TopoDS_Edge& outline, const TopoDS_Shape& body) {
-  BRepOffsetAPI_MakeOffset inner(face_of(outline), GeomAbs_Arc);
-  inner.Perform(-kWall);
-  CHECK(inner.IsDone());
-  if (!inner.IsDone()) {
-    return TopoDS_Shape();
-  }
-  gp_Trsf up;
-  up.SetTranslation(gp_Vec(0, 0, kWall));
-  const TopoDS_Shape floor =
-      BRepBuilderAPI_Transform(BRepBuilderAPI_MakeFace(TopoDS::Wire(inner.Shape()), true).Face(), up, true).Shape();
-  const TopoDS_Shape hollow = BRepPrimAPI_MakePrism(floor, gp_Vec(0, 0, kHeight - kWall)).Shape();
-  const TopoDS_Shape grown = BRepPrimAPI_MakeBox(gp_Pnt(-85.0, 635.0, 490.0), 170.0, 300.0, 600.0).Shape();
-  BRepAlgoAPI_Cut cavity(hollow, grown);
-  CHECK(cavity.IsDone() && !cavity.HasErrors());
-  if (!cavity.IsDone() || cavity.HasErrors()) {
-    return TopoDS_Shape();
-  }
-  BRepAlgoAPI_Cut wall(body, cavity.Shape());
-  CHECK(wall.IsDone() && !wall.HasErrors());
-  if (!wall.IsDone() || wall.HasErrors()) {
-    return TopoDS_Shape();
-  }
-  return wall.Shape();
-}
-
-// Whether every face of `a` lies on the faces of `b`: points of each face of
-// `a` (the nodes of a mesh of a copy, at most about 40 a face) all within
-// the import's geometric tolerance, 0.01 mm, of `b`'s faces. Checked both
-// ways it compares the two solids' boundaries. Not by booleans: the wall's
-// offset surfaces and the construction's extruded offset curves coincide
-// only within their approximation, and the cuts of the spline's wall
-// against its construction failed or left the whole wall in the bundle
-// checks of mitcad#4257, with or without a fuzzy value.
-bool on_faces_of(const TopoDS_Shape& a, const TopoDS_Shape& b, const char* what) {
-  constexpr double kTolerance = 0.01;
-  TopoDS_Compound faces;
-  BRep_Builder builder;
-  builder.MakeCompound(faces);
-  for (TopExp_Explorer it(b, TopAbs_FACE); it.More(); it.Next()) {
-    builder.Add(faces, it.Current());
-  }
-  const TopoDS_Shape copy = BRepBuilderAPI_Copy(a, true, false).Shape();
-  const BRepMesh_IncrementalMesh mesher(copy, 2.0, false, 0.3, false);
-  double farthest = 0.0;
-  int points = 0;
-  for (TopExp_Explorer it(copy, TopAbs_FACE); it.More(); it.Next()) {
-    TopLoc_Location location;
-    const occ::handle<Poly_Triangulation> mesh = BRep_Tool::Triangulation(TopoDS::Face(it.Current()), location);
-    if (mesh.IsNull()) {
-      std::printf("%s: a face without a mesh\n", what);
-      return false;
-    }
-    const int nodes = mesh->NbNodes();
-    const int step = std::max(1, nodes / 40);
-    for (int i = 1; i <= nodes; i += step) {
-      const gp_Pnt p = mesh->Node(i).Transformed(location.Transformation());
-      BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Vertex(), faces);
-      if (!distance.IsDone()) {
-        std::printf("%s: no distance at (%.3f, %.3f, %.3f)\n", what, p.X(), p.Y(), p.Z());
-        return false;
-      }
-      if (distance.Value() > kTolerance) {
-        std::printf("%s: (%.3f, %.3f, %.3f) is %.4g mm off\n", what, p.X(), p.Y(), p.Z(), distance.Value());
-      }
-      farthest = std::max(farthest, distance.Value());
-      ++points;
-    }
-  }
-  std::printf("%s: %d points, the farthest %.3g mm off\n", what, points, farthest);
-  return points > 0 && farthest <= kTolerance;
-}
-
 // The index of the body's face lying at z = `z` (its box within 1e-3 of it).
 int face_at_height(const Shape& body, double z) {
   for (int i = 0; i < body.face_count(); ++i) {
@@ -250,13 +160,20 @@ void check_shelled(const TopoDS_Edge& outline, const char* what) {
     ++solids;
   }
   CHECK(solids == 1);
-  // The wall is the construction's: nothing left either way.
-  const TopoDS_Shape expected = wall_by_construction(outline, body->occt());
-  CHECK(!expected.IsNull());
-  if (!expected.IsNull()) {
-    CHECK(on_faces_of(wall->occt(), expected, "the wall on the construction"));
-    CHECK(on_faces_of(expected, wall->occt(), "the construction on the wall"));
+  // The kernel's wall, as the port's test measures it: its 13 faces, and no
+  // note of a part left solid.
+  int faces = 0;
+  for (TopExp_Explorer it(wall->occt(), TopAbs_FACE); it.More(); it.Next()) {
+    ++faces;
   }
+  std::printf("%s: %d faces\n", what, faces);
+  CHECK(faces == 13);
+  for (const std::string& note : wall->notes()) {
+    std::printf("%s: note: %s\n", what, note.c_str());
+  }
+  CHECK(wall->notes().empty());
+  // Open at the removed top, by the check that refuses a closed one.
+  CHECK(detail::closed_opening_error(*body, {top}, kWall, wall->occt()).empty());
   for (int i = 0; i < body->face_count(); ++i) {
     const std::string& name = body->face_names(i).front();
     if (name == removed) {
@@ -293,7 +210,10 @@ void test_closed_opening_refused() {
   const std::string closed = detail::closed_opening_error(*block, removed, 5.0, block->occt());
   std::printf("the block as its own wall: '%s'\n", closed.c_str());
   CHECK(!closed.empty());
-  CHECK(closed.find("closed over the opening") != std::string::npos);
+  CHECK(error_message(closed) == detail::kClosedOverOpening);
+  // The opening is painted, and named in the detail alone (mitcad#6761).
+  CHECK(!block->face_names(top).empty());
+  CHECK(closed.find(places_json({face_place(block->face_names(top).front())})) != std::string::npos);
   // Its right wall: the block less its inside (5..95, 5..75, 5..51).
   const TopoDS_Shape inside = BRepPrimAPI_MakeBox(gp_Pnt(5, 5, 5), 90.0, 70.0, 46.0).Shape();
   BRepAlgoAPI_Cut cut(block->occt(), inside);

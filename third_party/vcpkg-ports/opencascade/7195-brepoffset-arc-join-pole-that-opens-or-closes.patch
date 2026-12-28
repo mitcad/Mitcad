@@ -1,0 +1,590 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offsets at a pole: a cap of a sphere where the offset opens, a cut where it
+closes, along U as along V (mitcad#7195, follow-up of patches 5056 and 7152).
+
+The offset of a face that ends in a pole across which it is not smooth (a
+cone's tip, a dimple on the axis of a turned top) either opens there, ending
+in a circle round the axis, or closes, running over the axis. It opens
+outwards at a tip and inwards at a dimple, and closes the other way round.
+BRepOffset_Offset::Init took every offset outwards for one that opens and
+every one inwards for one that closes.
+
+- Init tells the two apart by the side of the pole on which the offset meets
+  the axis (a cone's offset by where its apex lies). One that closes is cut
+  where it crosses the axis, with any joins. One that opens is left to the
+  sphere with arc joins, and run on to the axis with the others.
+- BRepOffset_MakeOffset::CorrectConicalFaces, the sphere about the pole: its
+  radius is the offset's size (inwards the offset is negative, and the thick
+  solid raised Standard_ConstructionError), inwards its normals run towards
+  the pole, and a whole circle's axis is taken from the point a quarter round
+  it, not from the last digits of its two ends.
+- A pole along U: Init moves the ends of the edges there in U, as it moved
+  them in V, and cuts where the iso-curve itself meets the axis (ApexOnIso of
+  patch 7152). BRepOffset_Tool::EnLargeFace (CutsAtPolesInU new) keeps the
+  enlarged face within the cut, and MakeFace makes that side a degenerated
+  edge.
+
+- A pole at both ends of a face: at the second one Init read the surface that
+  the first had cut as the offset it was (a null pointer), and trimmed it back
+  over the first cut. The basis is now taken before the cuts, and the second
+  keeps the first.
+
+Patch 5056's limit, below which a pole's offset is a point, is where it was.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7195.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 5709aba6..ceba5171 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -9363,6 +9363,16 @@ void BRepOffset_MakeOffset::CorrectConicalFaces()
+       BRep_Tool::Range(CurEdge, f, l);
+       if (isFirstFace)
+       {
++        // (mitcad#7195) A whole circle ends where it starts: its axis is
++        // taken from the point a quarter of it on, not from the last digits
++        // of its two ends.
++        if (fPnt.Distance(lPnt) <= Precision::Confusion())
++        {
++          BRepAdaptor_Curve2d aC2d(CurEdge, aFace);
++          const gp_Pnt2d      aQ2d = aC2d.Value(0.75 * f + 0.25 * l);
++          lPnt                     = mPnt;
++          mPnt                     = BRep_Tool::Surface(aFace)->Value(aQ2d.X(), aQ2d.Y());
++        }
+         gp_Vec aVec1(fPnt, mPnt);
+         gp_Vec aVec2(fPnt, lPnt);
+         gp_Vec aNorm   = aVec1.Crossed(aVec2);
+@@ -9372,10 +9382,13 @@ void BRepOffset_MakeOffset::CorrectConicalFaces()
+         gp_Vec Xdir = Ydir ^ aNorm;
+         // Xdir.Rotate(gp_Ax1(theApex, aNorm), -f);
+         gp_Ax2 anAx2(theApex, gp_Dir(aNorm), gp_Dir(Xdir));
+-        theSphere.SetRadius(myOffset);
++        // (mitcad#7195) Inwards the offset is negative, the sphere's radius
++        // is not.
++        theSphere.SetRadius(std::abs(myOffset));
+         theSphere.SetPosition(gp_Ax3(anAx2) /*gp_Ax3(theApex, gp_Dir(aNorm))*/);
+         aSphSurf       = new Geom_SphericalSurface(theSphere);
+         FirstPoint     = fPnt;
++        GetEdgePoints(CurEdge, aFace, fPnt, mPnt, lPnt);
+         theFirstVertex = BRepLib_MakeVertex(fPnt);
+         CurFirstVertex = theFirstVertex;
+       }
+@@ -9600,6 +9613,9 @@ void BRepOffset_MakeOffset::CorrectConicalFaces()
+     Explo.Init(myOffsetShape, TopAbs_SHELL);
+     TopoDS_Shape theShell = Explo.Current();
+     theShell.Free(true);
++    // (mitcad#7195) Its normals run from the pole outwards; those of an
++    // offset inwards run towards the shape, so towards the pole.
++    NewSphericalFace.Orientation(myOffset < 0. ? TopAbs_REVERSED : TopAbs_FORWARD);
+     BB.Add(theShell, NewSphericalFace);
+     IsModified = true;
+     if (!theShell.Closed())
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx
+index 162a5d65..649a2288 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx
+@@ -648,7 +648,7 @@ void BRepOffset_Offset::Init(
+   const TopoDS_Face&                                                              Face,
+   const double                                                                    Offset,
+   const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& Created,
+-  const bool                                                                      OffsetOutside,
++  const bool                                                                      /*OffsetOutside*/,
+   const GeomAbs_JoinType                                                          JoinType)
+ {
+   myShape         = Face;
+@@ -773,9 +773,15 @@ void BRepOffset_Offset::Init(
+   bool   HasSingularity = false;
+   double uf1, uf2, vf1, vf2, fpar, lpar;
+   BRepTools::UVBounds(Face, uf1, uf2, vf1, vf2);
+-  if ((!OffsetOutside || JoinType != GeomAbs_Arc)
+-      && (TheSurf->DynamicType() == STANDARD_TYPE(Geom_ConicalSurface)
+-          || TheSurf->DynamicType() == STANDARD_TYPE(Geom_OffsetSurface)))
++  // (mitcad#7195) At a pole the offset either closes, running over the axis,
++  // and is cut where it crosses it, or it opens, ending in a circle round the
++  // axis: arc joins close that with a sphere about the pole
++  // (BRepOffset_MakeOffset::CorrectConicalFaces), the others run the face on
++  // to the axis. Which of the two follows from the surface, not from the side
++  // the offset goes to: outwards it opens at a tip and closes at a dimple,
++  // inwards the other way round.
++  if (TheSurf->DynamicType() == STANDARD_TYPE(Geom_ConicalSurface)
++      || TheSurf->DynamicType() == STANDARD_TYPE(Geom_OffsetSurface))
+   {
+     NCollection_Sequence<TopoDS_Shape> DegEdges;
+     TopExp_Explorer                    Explo(Face, TopAbs_EDGE);
+@@ -866,7 +872,11 @@ void BRepOffset_Offset::Init(
+         gp_Pnt  apex    = theCone.Apex();
+         double  Uapex, Vapex;
+         ElSLib::Parameters(theCone, apex, Uapex, Vapex);
+-        if (VminDegen)
++        // (mitcad#7195: opened with arc joins, the sphere's)
++        if (JoinType == GeomAbs_Arc && (VminDegen ? Vapex < vf1 : Vapex > vf2))
++        {
++        }
++        else if (VminDegen)
+         {
+           TheSurf        = new Geom_RectangularTrimmedSurface(TheSurf, uf1, uf2, Vapex, vf2);
+           MinApex        = apex;
+@@ -881,6 +891,12 @@ void BRepOffset_Offset::Init(
+       }
+       else // TheSurf->DynamicType() == STANDARD_TYPE(Geom_OffsetSurface)
+       {
++        // (mitcad#7195) With a pole at both ends the surface is no longer the
++        // offset itself at the second one but the offset cut at the first: its
++        // basis is taken here, and what the second cut keeps begins at
++        // <aLow>, the first one's.
++        const occ::handle<Geom_Surface> BasisSurf =
++          occ::down_cast<Geom_OffsetSurface>(TheSurf)->BasisSurface();
+         if (UminDegen)
+         {
+           occ::handle<Geom_Curve> uiso = TheSurf->UIso(uf1);
+@@ -891,8 +907,6 @@ void BRepOffset_Offset::Init(
+           }
+           if (BRepOffset_Tool::Gabarit(uiso) > anApexIso)
+           {
+-            occ::handle<Geom_Surface> BasisSurf =
+-              occ::down_cast<Geom_OffsetSurface>(TheSurf)->BasisSurface();
+             gp_Pnt Papex, Pfirst, Pquart, Pmid;
+             Papex                                   = BasisSurf->Value(uf1, vf1);
+             Pfirst                                  = TheSurf->Value(uf1, vf1);
+@@ -910,15 +924,21 @@ void BRepOffset_Offset::Init(
+             // and its offset iso is nearly a point, mitcad#2140.)
+             bool aApexCut = theExtrema.NbExtrema() > 0;
+             double length = 0.;
++            bool   aOpens = false; // (mitcad#7195) the crossing lies beyond the pole
+             if (aApexCut)
+             {
+               theExtrema.NearestPoints(Pint1, Pint2);
+               length = Pfirst.Distance(Pint1);
++              aOpens = gp_Vec(Pfirst, Pint1).Dot(DirGeneratrix) < 0.;
++              if (aOpens && JoinType == GeomAbs_Arc)
++              {
++                aApexCut = false;
++              }
+             }
+             if (!aApexCut)
+             {
+             }
+-            else if (OffsetOutside)
++            else if (aOpens)
+             {
+               occ::handle<Geom_BoundedSurface> aSurf =
+                 new Geom_RectangularTrimmedSurface(TheSurf, uf1, uf2, vf1, vf2);
+@@ -935,7 +955,8 @@ void BRepOffset_Offset::Init(
+               aApexCut = Projector.NbPoints() > 0;
+               if (aApexCut)
+               {
+-                double                      NewFirstU = Projector.LowerDistanceParameter();
++                const double NewFirstU =
++                  ApexOnIso(viso, LineApex, Projector.LowerDistanceParameter(), uf1, uf2);
+                 TheSurf = new Geom_RectangularTrimmedSurface(TheSurf, NewFirstU, uf2, vf1, vf2);
+                 MinApex = TheSurf->Value(NewFirstU, vf1);
+               }
+@@ -948,6 +969,12 @@ void BRepOffset_Offset::Init(
+         } // end of if (UminDegen)
+         if (UmaxDegen)
+         {
++          double aLow = uf1;
++          if (HasSingularity)
++          {
++            double aB1, aB2, aB3;
++            TheSurf->Bounds(aLow, aB1, aB2, aB3);
++          }
+           occ::handle<Geom_Curve> uiso = TheSurf->UIso(uf2);
+           if (aTraceApex)
+           {
+@@ -956,8 +983,6 @@ void BRepOffset_Offset::Init(
+           }
+           if (BRepOffset_Tool::Gabarit(uiso) > anApexIso)
+           {
+-            occ::handle<Geom_Surface> BasisSurf =
+-              occ::down_cast<Geom_OffsetSurface>(TheSurf)->BasisSurface();
+             gp_Pnt Papex, Pfirst, Pquart, Pmid;
+             Papex                                   = BasisSurf->Value(uf2, vf1);
+             Pfirst                                  = TheSurf->Value(uf2, vf1);
+@@ -975,18 +1000,24 @@ void BRepOffset_Offset::Init(
+             // and its offset iso is nearly a point, mitcad#2140.)
+             bool aApexCut = theExtrema.NbExtrema() > 0;
+             double length = 0.;
++            bool   aOpens = false; // (mitcad#7195) the crossing lies beyond the pole
+             if (aApexCut)
+             {
+               theExtrema.NearestPoints(Pint1, Pint2);
+               length = Pfirst.Distance(Pint1);
++              aOpens = gp_Vec(Pfirst, Pint1).Dot(DirGeneratrix) > 0.;
++              if (aOpens && JoinType == GeomAbs_Arc)
++              {
++                aApexCut = false;
++              }
+             }
+             if (!aApexCut)
+             {
+             }
+-            else if (OffsetOutside)
++            else if (aOpens)
+             {
+               occ::handle<Geom_BoundedSurface> aSurf =
+-                new Geom_RectangularTrimmedSurface(TheSurf, uf1, uf2, vf1, vf2);
++                new Geom_RectangularTrimmedSurface(TheSurf, aLow, uf2, vf1, vf2);
+               GeomLib::ExtendSurfByLength(aSurf, length, 1, true, true);
+               TheSurf = aSurf;
+               double u1, u2, v1, v2;
+@@ -1000,8 +1031,9 @@ void BRepOffset_Offset::Init(
+               aApexCut = Projector.NbPoints() > 0;
+               if (aApexCut)
+               {
+-                double                      NewLastU = Projector.LowerDistanceParameter();
+-                TheSurf = new Geom_RectangularTrimmedSurface(TheSurf, uf1, NewLastU, vf1, vf2);
++                const double NewLastU =
++                  ApexOnIso(viso, LineApex, Projector.LowerDistanceParameter(), aLow, uf2);
++                TheSurf = new Geom_RectangularTrimmedSurface(TheSurf, aLow, NewLastU, vf1, vf2);
+                 MaxApex = TheSurf->Value(NewLastU, vf1);
+               }
+             }
+@@ -1021,8 +1053,6 @@ void BRepOffset_Offset::Init(
+           }
+           if (BRepOffset_Tool::Gabarit(viso) > anApexIso)
+           {
+-            occ::handle<Geom_Surface> BasisSurf =
+-              occ::down_cast<Geom_OffsetSurface>(TheSurf)->BasisSurface();
+             gp_Pnt Papex, Pfirst, Pquart, Pmid;
+             Papex                                   = BasisSurf->Value(uf1, vf1);
+             Pfirst                                  = TheSurf->Value(uf1, vf1);
+@@ -1040,15 +1070,21 @@ void BRepOffset_Offset::Init(
+             // and its offset iso is nearly a point, mitcad#2140.)
+             bool aApexCut = theExtrema.NbExtrema() > 0;
+             double length = 0.;
++            bool   aOpens = false; // (mitcad#7195) the crossing lies beyond the pole
+             if (aApexCut)
+             {
+               theExtrema.NearestPoints(Pint1, Pint2);
+               length = Pfirst.Distance(Pint1);
++              aOpens = gp_Vec(Pfirst, Pint1).Dot(DirGeneratrix) < 0.;
++              if (aOpens && JoinType == GeomAbs_Arc)
++              {
++                aApexCut = false;
++              }
+             }
+             if (!aApexCut)
+             {
+             }
+-            else if (OffsetOutside)
++            else if (aOpens)
+             {
+               occ::handle<Geom_BoundedSurface> aSurf =
+                 new Geom_RectangularTrimmedSurface(TheSurf, uf1, uf2, vf1, vf2);
+@@ -1081,6 +1117,12 @@ void BRepOffset_Offset::Init(
+         } // end of if (VminDegen)
+         if (VmaxDegen)
+         {
++          double aLow = vf1;
++          if (HasSingularity)
++          {
++            double aB1, aB2, aB3;
++            TheSurf->Bounds(aB1, aB2, aLow, aB3);
++          }
+           occ::handle<Geom_Curve> viso = TheSurf->VIso(vf2);
+           if (aTraceApex)
+           {
+@@ -1089,8 +1131,6 @@ void BRepOffset_Offset::Init(
+           }
+           if (BRepOffset_Tool::Gabarit(viso) > anApexIso)
+           {
+-            occ::handle<Geom_Surface> BasisSurf =
+-              occ::down_cast<Geom_OffsetSurface>(TheSurf)->BasisSurface();
+             gp_Pnt Papex, Pfirst, Pquart, Pmid;
+             Papex                                   = BasisSurf->Value(uf1, vf2);
+             Pfirst                                  = TheSurf->Value(uf1, vf2);
+@@ -1108,18 +1148,24 @@ void BRepOffset_Offset::Init(
+             // and its offset iso is nearly a point, mitcad#2140.)
+             bool aApexCut = theExtrema.NbExtrema() > 0;
+             double length = 0.;
++            bool   aOpens = false; // (mitcad#7195) the crossing lies beyond the pole
+             if (aApexCut)
+             {
+               theExtrema.NearestPoints(Pint1, Pint2);
+               length = Pfirst.Distance(Pint1);
++              aOpens = gp_Vec(Pfirst, Pint1).Dot(DirGeneratrix) > 0.;
++              if (aOpens && JoinType == GeomAbs_Arc)
++              {
++                aApexCut = false;
++              }
+             }
+             if (!aApexCut)
+             {
+             }
+-            else if (OffsetOutside)
++            else if (aOpens)
+             {
+               occ::handle<Geom_BoundedSurface> aSurf =
+-                new Geom_RectangularTrimmedSurface(TheSurf, uf1, uf2, vf1, vf2);
++                new Geom_RectangularTrimmedSurface(TheSurf, uf1, uf2, aLow, vf2);
+               GeomLib::ExtendSurfByLength(aSurf, length, 1, false, true);
+               TheSurf = aSurf;
+               double u1, u2, v1, v2;
+@@ -1134,8 +1180,8 @@ void BRepOffset_Offset::Init(
+               if (aApexCut)
+               {
+                 const double NewLastV =
+-                  ApexOnIso(uiso, LineApex, Projector.LowerDistanceParameter(), vf1, vf2);
+-                TheSurf = new Geom_RectangularTrimmedSurface(TheSurf, uf1, uf2, vf1, NewLastV);
++                  ApexOnIso(uiso, LineApex, Projector.LowerDistanceParameter(), aLow, vf2);
++                TheSurf = new Geom_RectangularTrimmedSurface(TheSurf, uf1, uf2, aLow, NewLastV);
+                 MaxApex = TheSurf->Value(uf1, NewLastV);
+                 // TheSurf = new Geom_RectangularTrimmedSurface(TheSurf, uf1, uf2, vf1, vf2-length);
+                 // MaxApex = TheSurf->Value( uf1, vf2-length );
+@@ -1214,6 +1260,15 @@ void BRepOffset_Offset::Init(
+     }
+   }
+ 
++  // (mitcad#7195) The end of an edge at a pole, <theP2d> on the face, moved
++  // to the side its offset is cut or extended to: along U where the pole is
++  // an iso in U, else along V. <theP> is the pole's point there.
++  const auto aPoleEnd = [&](const gp_Pnt2d& theP2d, gp_Pnt& theP) {
++    const bool isFirst = std::abs(UisoDegen ? theP2d.X() - uf1 : theP2d.Y() - vf1) <= Precision::Confusion();
++    theP               = isFirst ? MinApex : MaxApex;
++    return UisoDegen ? gp_Pnt2d(isFirst ? u1 : u2, theP2d.Y()) : gp_Pnt2d(theP2d.X(), isFirst ? v1 : v2);
++  };
++
+   TopExp_Explorer expw(CurFace, TopAbs_WIRE);
+   for (; expw.More(); expw.Next())
+   {
+@@ -1228,7 +1283,7 @@ void BRepOffset_Offset::Init(
+       TopExp::Vertices(E, V1, V2);
+       gp_Pnt2d                  P2d1, P2d2;
+       gp_Pnt                    P1, P2;
+-      double                    vstart, vend;
++      gp_Pnt2d                  aStart2d, aEnd2d;
+       double                    f, l;
+       occ::handle<Geom2d_Curve> C2d = BRep_Tool::CurveOnSurface(E, CurFace, f, l);
+       TopoDS_Edge               OE;
+@@ -1258,16 +1313,7 @@ void BRepOffset_Offset::Init(
+         P2d2                     = C2d->Value(BRep_Tool::Parameter(V2, Eforward, CurFace));
+         if (VonDegen.Contains(V1))
+         {
+-          if (std::abs(P2d1.Y() - vf1) <= Precision::Confusion())
+-          {
+-            P1     = MinApex;
+-            vstart = v1;
+-          }
+-          else
+-          {
+-            P1     = MaxApex;
+-            vstart = v2;
+-          }
++          aStart2d = aPoleEnd(P2d1, P1);
+         }
+         else
+         {
+@@ -1276,20 +1322,11 @@ void BRepOffset_Offset::Init(
+           {
+             P1.Transform(L.Transformation());
+           }
+-          vstart = P2d1.Y();
++          aStart2d = P2d1;
+         }
+         if (VonDegen.Contains(V2))
+         {
+-          if (std::abs(P2d2.Y() - vf1) <= Precision::Confusion())
+-          {
+-            P2   = MinApex;
+-            vend = v1;
+-          }
+-          else
+-          {
+-            P2   = MaxApex;
+-            vend = v2;
+-          }
++          aEnd2d = aPoleEnd(P2d2, P2);
+         }
+         else
+         {
+@@ -1298,7 +1335,7 @@ void BRepOffset_Offset::Init(
+           {
+             P2.Transform(L.Transformation());
+           }
+-          vend = P2d2.Y();
++          aEnd2d = P2d2;
+         }
+         // (mitcad#4663) A vertex whose image an earlier face made (the
+         // offset of a tangential edge, or of a vertex of tangential edges
+@@ -1377,11 +1414,11 @@ void BRepOffset_Offset::Init(
+         {
+           if (VonDegen.Contains(V1))
+           {
+-            P2d1.SetY(vstart);
++            P2d1 = aStart2d;
+           }
+           if (VonDegen.Contains(V2))
+           {
+-            P2d2.SetY(vend);
++            P2d2 = aEnd2d;
+           }
+           C2d = new Geom2d_Line(P2d1, gp_Vec2d(P2d1, P2d2));
+           f   = 0.;
+@@ -1414,11 +1451,11 @@ void BRepOffset_Offset::Init(
+             P2d2 = C2d_1->Value(BRep_Tool::Parameter(V2, E, CurFace));
+             if (VonDegen.Contains(V1))
+             {
+-              P2d1.SetY(vstart);
++              P2d1 = aPoleEnd(P2d1, P1);
+             }
+             if (VonDegen.Contains(V2))
+             {
+-              P2d2.SetY(vend);
++              P2d2 = aPoleEnd(P2d2, P2);
+             }
+             C2d_1 = new Geom2d_Line(P2d1, gp_Vec2d(P2d1, P2d2));
+             if (E.Orientation() == TopAbs_FORWARD)
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index 4b2e2789..f8e36c6e 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -5545,6 +5545,8 @@ static void MakeFace(const occ::handle<Geom_Surface>& S,
+                      const bool                       vclosed,
+                      const bool                       isVminDegen,
+                      const bool                       isVmaxDegen,
++                     const bool                       isUminDegen,
++                     const bool                       isUmaxDegen,
+                      TopoDS_Face&                     F)
+ {
+   double UMin = Um;
+@@ -5646,6 +5648,15 @@ static void MakeFace(const occ::handle<Geom_Surface>& S,
+   {
+     V11 = V01;
+   }
++  // (mitcad#7195) an offset cut at a pole along U (EnLargeFace)
++  if (isUminDegen)
++  {
++    V01 = V00;
++  }
++  if (isUmaxDegen)
++  {
++    V11 = V10;
++  }
+ 
+   // make the lines
+   occ::handle<Geom2d_Line> Lumin, Lumax, Lvmin, Lvmax;
+@@ -5733,6 +5744,10 @@ static void MakeFace(const occ::handle<Geom_Surface>& S,
+       B.Add(eumin, V01);
+     }
+     B.Range(eumin, VMin, VMax);
++    if (isUminDegen)
++    {
++      B.Degenerated(eumin, true);
++    }
+   }
+ 
+   if (!umaxinf)
+@@ -5763,6 +5778,10 @@ static void MakeFace(const occ::handle<Geom_Surface>& S,
+         B.Add(eumax, V11);
+       }
+       B.Range(eumax, VMin, VMax);
++      if (isUmaxDegen)
++      {
++        B.Degenerated(eumax, true);
++      }
+     }
+   }
+ 
+@@ -6479,6 +6498,60 @@ static bool StaysClosed(const TopoDS_Face&               theF,
+   return true;
+ }
+ 
++//=======================================================================
++// function : CutsAtPolesInU
++// purpose  : (mitcad#7195) Whether the offset face <theF> is cut at a pole
++//            along U: its surface <theS>, <theU1> to <theU2> in U, is an
++//            offset trimmed short of its own end there
++//            (BRepOffset_Offset::Init), and a degenerated edge of the face
++//            lies along the cut. (The sides in V: CheckBounds and
++//            EnlargeGeometry.)
++//=======================================================================
++static void CutsAtPolesInU(const TopoDS_Face&               theF,
++                           const occ::handle<Geom_Surface>& theS,
++                           const double                     theU1,
++                           const double                     theU2,
++                           bool&                            theFirst,
++                           bool&                            theLast)
++{
++  theFirst = theLast = false;
++  occ::handle<Geom_RectangularTrimmedSurface> aTrimmed = occ::down_cast<Geom_RectangularTrimmedSurface>(theS);
++  if (aTrimmed.IsNull() || !aTrimmed->BasisSurface()->IsKind(STANDARD_TYPE(Geom_OffsetSurface)))
++  {
++    return;
++  }
++  double aU1, aU2, aV1, aV2;
++  aTrimmed->BasisSurface()->Bounds(aU1, aU2, aV1, aV2);
++  const bool isShortFirst = theU1 > aU1 + Precision::PConfusion();
++  const bool isShortLast  = theU2 < aU2 - Precision::PConfusion();
++  if (!isShortFirst && !isShortLast)
++  {
++    return;
++  }
++  for (TopExp_Explorer anExp(theF, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    const TopoDS_Edge& anE = TopoDS::Edge(anExp.Current());
++    if (!BRep_Tool::Degenerated(anE))
++    {
++      continue;
++    }
++    double                          aF, aL;
++    const occ::handle<Geom2d_Curve> aC = BRep_Tool::CurveOnSurface(anE, theF, aF, aL);
++    if (aC.IsNull())
++    {
++      continue;
++    }
++    const double anX1 = aC->Value(aF).X();
++    const double anX2 = aC->Value(aL).X();
++    if (std::abs(anX1 - anX2) > Precision::PConfusion())
++    {
++      continue;
++    }
++    theFirst = theFirst || (isShortFirst && std::abs(anX1 - theU1) <= Precision::PConfusion());
++    theLast  = theLast || (isShortLast && std::abs(anX1 - theU2) <= Precision::PConfusion());
++  }
++}
++
+ //=================================================================================================
+ 
+ bool BRepOffset_Tool::EnLargeFace(const TopoDS_Face& F,
+@@ -6520,6 +6593,8 @@ bool BRepOffset_Tool::EnLargeFace(const TopoDS_Face& F,
+   }
+ 
+   S->Bounds(US1, US2, VS1, VS2);
++  bool isUU1cut = false, isUU2cut = false;
++  CutsAtPolesInU(F, S, US1, US2, isUU1cut, isUU2cut);
+   double coeff;
+   if (theExtensionMode == 1)
+   {
+@@ -6570,6 +6645,19 @@ bool BRepOffset_Tool::EnLargeFace(const TopoDS_Face& F,
+     VV1 = std::max(VS1, VV1);
+     VV2 = std::min(VS2, VV2);
+   }
++  // (mitcad#7195) The surface goes on past the cut to its pole, the face
++  // does not; the surface stays trimmed there, so that the face enlarged
++  // once more ends there too.
++  if (isUU1cut || isUU2cut)
++  {
++    UU1 = isUU1cut ? US1 : UU1;
++    UU2 = isUU2cut ? US2 : UU2;
++    if (SurfaceChange)
++    {
++      occ::handle<Geom_RectangularTrimmedSurface> aTrimmed = occ::down_cast<Geom_RectangularTrimmedSurface>(S);
++      S = new Geom_RectangularTrimmedSurface(aTrimmed.IsNull() ? S : aTrimmed->BasisSurface(), UU1, UU2, VV1, VV2);
++    }
++  }
+ 
+   if (S->IsUPeriodic())
+   {
+@@ -6705,7 +6793,7 @@ bool BRepOffset_Tool::EnLargeFace(const TopoDS_Face& F,
+   }
+   aSeamGap = std::max(aSeamGap, aGapV);
+ 
+-  MakeFace(S, UU1, UU2, VV1, VV2, uclosed, vclosed, isVV1degen, isVV2degen, BF);
++  MakeFace(S, UU1, UU2, VV1, VV2, uclosed, vclosed, isVV1degen, isVV2degen, isUU1cut, isUU2cut, BF);
+   if (aSeamGap > Precision::Confusion())
+   {
+     // (mitcad#3844) the seam of a face closed within aSeamGap

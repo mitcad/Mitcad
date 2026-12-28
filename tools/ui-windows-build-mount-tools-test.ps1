@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BuildMountCommand.cpp app/browser/BrowserController.cpp app/browser/TimelineWidget.cpp app/browser/DocumentSnapshot.cpp app/browser/ReplaceComponentDialog.cpp app/files/LibraryDialogs.cpp app/MainWindow.cpp app/framework/TestDriver.cpp core/model-build core/model-api/src/build.rs tools/cli tools/ui-scripts/build-mount-tools.mitcad-ui tools/ui-scripts/build-mount-tools.json tools/ui-scripts/build-mount-tools-bracket.json tools/ui-scripts/build-side-middle-profile.json tools/ui-scripts/build-side-middle-library.json
+# check-all sources: app/commands/BuildMountCommand.cpp app/build/MainWindowMountView.cpp app/view/PickFaceView.cpp app/view/PickFaceView.hpp app/view/PickFaceGlide.cpp app/framework/CommandSession.cpp app/framework/TestDriverViewCamera.cpp app/browser/BrowserController.cpp app/browser/TimelineWidget.cpp app/browser/DocumentSnapshot.cpp app/browser/ReplaceComponentDialog.cpp app/files/LibraryDialogs.cpp app/MainWindow.cpp app/framework/TestDriver.cpp core/model-build core/model-api/src/build.rs tools/cli tools/ui-scripts/build-mount-tools.mitcad-ui tools/ui-scripts/build-mount-tools.json tools/ui-scripts/build-mount-tools-bracket.json tools/ui-scripts/build-side-middle-profile.json tools/ui-scripts/build-side-middle-library.json
 # Mount Component's tools (mitcad#4374) in the build VM, as
 # tools/ui-build-mount-tools-test.sh on Linux: the shared steps
 # tools/ui-scripts/build-mount-tools.mitcad-ui, with a test library made
@@ -8,7 +8,8 @@
 # Source From Library... inserts the bracket and it is mounted; a mount out
 # of date is marked in the Browser and the timeline and Bring the Holes
 # Along fixes it; Replace Component with a plate without a mount setup
-# opens Mount Setup, which replaces.
+# opens Mount Setup, which replaces; the view goes to the plate for its
+# mount face and back (mitcad#7326).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-build-mount-tools-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

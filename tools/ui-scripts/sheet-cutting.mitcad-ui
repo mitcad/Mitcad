@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: MIT
+# The three windows of sheet cutting (mitcad#7222,
+# app/command-notes/sheet-cutting.md) on sheet-cutting.json: Nest Flat
+# Patterns, the cut sheet's panel with its dialogs and Nest Parts, in a
+# millimetre design and then in an inch one.
+#   1. Nest Flat Patterns: a width that is an expression, a spacing that is
+#      a parameter, a height of 0 refused in words, the kerf From Rules.
+#   2. The panel: the rules' kerf, an own one and back with Use the Rules'
+#      Kerf; the spacing's parameter changed marks the layout out of date,
+#      and Nest Again nests it.
+#   3. In inches: Nest Components, the Cut Sheet dialog, Cutting Program.
+#   4. In inches: Nest Flat Patterns, new and for the sheet there is; Nest
+#      Parts, whose nest goes out of date with the parameter and is nested
+#      again from the Browser; back in millimetres, Edit Nest….
+# Run by tools/ui-sheet-cutting-test.sh (Linux), tools/ui-windows-sheet-
+# cutting-test.ps1 and tools/ui-macos-sheet-cutting-test.sh, Floating and
+# Docked each; tools/ui-sheet-cutting-look.sh saves the pictures.
+expect-ever 'View area'
+wait-idle
+
+# 1. Nest Flat Patterns in millimetres.
+mark
+command make.nest_flat_patterns
+focus-dialog '^Nest Flat Patterns$'
+expect-log '^Nest Flat Patterns dialog opened: 2 part\(s\)$'
+expect-widget-property nestKerfSource currentText 'From Rules'
+expect-widget-property nestKerf enabled false
+expect-widget-property nestKerfNote visible true
+focus-widget nestWidth
+key Ctrl+a
+type 'SheetWide'
+key Tab
+focus-widget nestHeight
+key Ctrl+a
+type '0'
+key Tab
+expect-widget-property nestProblem visible true
+expect-widget-property nestFlatPatternsOk enabled false
+focus-widget nestHeight
+key Ctrl+a
+type '100'
+key Tab
+expect-widget-property nestHeight text '100 mm'
+expect-widget-property nestFlatPatternsOk enabled true
+focus-widget nestGap
+key Ctrl+a
+type 'PartGap'
+key Tab
+focus-widget nestEdge
+key Ctrl+a
+type '6'
+key Tab
+expect-widget-property nestWidth text 'SheetWide'
+expect-widget-property nestGap text 'PartGap'
+expect-widget-property nestEdge text '6 mm'
+look-picture nest-flat-patterns-mm dialog
+mark
+button '.*' nestFlatPatternsOk
+wait-log '^Nest Flat Patterns: 3 part\(s\) on CutSheet1, 0 warning\(s\)$' 60
+expect-dialog-gone '^Nest Flat Patterns$'
+focus-main
+wait-log '^Drawing sheet drawn: 3 views,' 60
+wait-idle
+
+# 2. The panel.
+expect-widget-property cutSheetKerfSource currentText 'From Rules'
+expect-widget-property cutSheetUsed visible true
+expect-no-widget cutSheetOutOfDate
+look-picture cut-sheet-mm
+qt-choice cutSheetKerfSource 'Own Value'
+focus-widget cutSheetKerf
+key Ctrl+a
+type '1.5'
+key Tab
+wait-idle
+expect-widget-property cutSheetKerf text '1.5 mm'
+expect-widget-property cutSheetUseRulesKerf visible true
+reveal-widget cutSheetUseRulesKerf
+button '.*' cutSheetUseRulesKerf
+wait-idle
+expect-widget-property cutSheetKerfSource currentText 'From Rules'
+expect-no-widget cutSheetUseRulesKerf
+model-command '{"cmd":"set_parameter","name":"PartGap","value":8}'
+wait-idle
+expect-widget-property cutSheetOutOfDate visible true
+look-picture cut-sheet-out-of-date
+mark
+reveal-widget cutSheetNestAgain
+button '.*' cutSheetNestAgain
+wait-log '^Cut sheet nested: 1 sheet\(s\), 0 warning\(s\)$' 60
+wait-idle
+expect-no-widget cutSheetOutOfDate
+
+# 3. The cut sheet's dialogs in inches.
+model-command '{"cmd":"set_units","length":"in"}'
+wait-idle
+look-picture cut-sheet-in
+mark
+command cut_sheet.nest
+focus-dialog '^Nest Components$'
+expect-widget-property cutSheetNestGap text 'PartGap'
+expect-widget-property cutSheetNestEdge text '0.2362 in'
+look-picture nest-components-in dialog
+key Escape
+expect-dialog-gone '^Nest Components$'
+focus-main
+click-logged '^Drawing Sheet at '
+focus-dialog '^Cut Sheet$'
+expect-widget-property cutSheetWidth text 'SheetWide'
+expect-widget-property cutSheetHeight text '3.937 in'
+key Escape
+expect-dialog-gone '^Cut Sheet$'
+focus-main
+mark
+command cut_sheet.post
+focus-dialog '^Cutting Program$'
+expect-log '^Cutting program check: ready$'
+expect-widget-property cutKerfSource currentText 'From Rules'
+expect-widget-property cutFeed suffix ' in/min'
+look-picture cutting-program-in dialog
+key Escape
+expect-dialog-gone '^Cutting Program$'
+focus-main
+command drawing.close
+wait-idle
+
+# 4. Nest Flat Patterns and Nest Parts in inches.
+mark
+command make.nest_flat_patterns
+focus-dialog '^Nest Flat Patterns$'
+expect-widget-property nestWidth text '98.4252 in'
+expect-widget-property nestEdge text '0.2362 in'
+look-picture nest-flat-patterns-in dialog
+qt-choice nestCutSheet 'CutSheet1'
+expect-widget-property nestWidth text 'SheetWide'
+expect-widget-property nestHeight text '3.937 in'
+expect-widget-property nestGap text 'PartGap'
+key Escape
+expect-dialog-gone '^Nest Flat Patterns$'
+focus-main
+mark
+command make.cam_nest_parts
+focus-dialog '^Nest Parts$'
+expect-log '^Nest Parts dialog opened: 3 part\(s\)$'
+focus-widget nestPartsStockWidth1
+key Ctrl+a
+type '16'
+key Tab
+expect-widget-property nestPartsStockWidth1 text '16 in'
+focus-widget nestPartsSpacing
+key Ctrl+a
+type 'PartGap'
+key Tab
+expect-widget-property nestPartsSpacing text 'PartGap'
+expect-widget-property nestPartsThickness text ''
+look-picture nest-parts-in dialog
+mark
+button '.*' nestPartsOk
+wait-log '^Nest Parts: 3 of 3 copies on 1 sheet\(s\), 0 issue\(s\)$' 60
+expect-dialog-gone '^Nest Parts$'
+focus-main
+wait-idle
+mark
+model-command '{"cmd":"set_parameter","name":"PartGap","value":9}'
+wait-log '^Browser CAM nest out of date: Nest 1 S01$' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM/Nest 1 S01 at ' 'Nest Again'
+wait-log '^Nest Parts: 3 of 3 copies on 1 sheet\(s\), 0 issue\(s\)$' 60
+wait-log '^Browser CAM nest out of date: none$' 30
+wait-idle
+model-command '{"cmd":"set_units","length":"mm"}'
+wait-idle
+context-menu-logged '^Browser Root/CAM/Nest 1 S01 at ' 'Edit Nest…'
+focus-dialog '^Nest Parts$'
+expect-widget-property nestPartsStockWidth1 text '406.4 mm'
+expect-widget-property nestPartsSpacing text 'PartGap'
+expect-widget-property nestPartsPart3 checked true
+look-picture nest-parts-mm dialog
+key Escape
+expect-dialog-gone '^Nest Parts$'
+focus-main
+expect-never 'Recompute failed|TestDriver: FAIL'

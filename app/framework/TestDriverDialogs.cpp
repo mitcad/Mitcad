@@ -68,8 +68,7 @@ void TestDriver::showDialogStyleFixture(const QString& kind) {
     picker->ask(request);
     dialog = picker;
   } else if (kind == QStringLiteral("parts")) {
-    const QJsonObject shown = libraryCommand({{QStringLiteral("cmd"), QStringLiteral("library_show")},
-                                              {QStringLiteral("url"), url}});
+    const QJsonObject shown = libraryCommand(componentQuestion(url, {}, {}, {}));
     const QJsonArray versions = shown.value(QStringLiteral("versions")).toArray();
     if (versions.isEmpty()) { fail(m_line, QStringLiteral("synthetic library has no version")); return; }
     const QString rev = versions.first().toObject().value(QStringLiteral("rev")).toString();
@@ -131,6 +130,8 @@ void TestDriver::testDialogControls(const QString& kind) {
     check(defaults == 1, QStringLiteral("expected one visible dialog default, found %1").arg(defaults));
   }
   for (QTableView* table : window->findChildren<QTableView*>()) {
+    // A NoteRow data table uses its vertical header for the names of its rows.
+    if (table->objectName() == QStringLiteral("note_table")) { continue; }
     check(!table->showGrid() && table->verticalHeader()->isHidden(), QStringLiteral("table still has grid or row numbers"));
   }
 #ifdef MITCAD_MAC_UI

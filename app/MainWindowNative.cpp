@@ -152,6 +152,7 @@ QString symbolForNode(const BrowserNode& node) {
   case BrowserNode::Type::Sketch: return QStringLiteral("pencil.and.outline");
   case BrowserNode::Type::Settings:
   case BrowserNode::Type::Units: return QStringLiteral("gearshape");
+  case BrowserNode::Type::ExportOnSave: return QStringLiteral("square.and.arrow.up");
   case BrowserNode::Type::NamedView: return QStringLiteral("viewfinder");
   case BrowserNode::Type::Joint: return QStringLiteral("link");
   default: return node.isFolder() ? QStringLiteral("folder") : QStringLiteral("square.dashed");
@@ -688,7 +689,7 @@ void MainWindow::createNativeWindow() {
       if (feature != items.cend()) {
         mac::NativeMacHistoryItem item;
         item.id = uid;
-        item.title = feature->name;
+        item.title = feature->shownName();
         item.detail = m_snapshot.componentName(feature->component);
         item.icon = themeIcon(featureIcon(feature->type));
         // The failed ones in the error colour, the state in the tooltip
@@ -1122,7 +1123,7 @@ void MainWindow::refreshNativeWindow() {
       mac::NativeMacTreeItem item;
       item.id = row.key;
       item.parentId = row.parent;
-      item.title = row.node.name;
+      item.title = row.node.shownName();
       item.detail = row.tooltip;
       item.symbol = symbolForNode(row.node);
       item.icon = row.icon;
@@ -1167,8 +1168,8 @@ void MainWindow::refreshNativeWindow() {
     for (const auto& feature : items) {
       mac::NativeMacHistoryItem item;
       item.id = feature.uid;
-      item.title = feature.name;
-      QStringList detail = {feature.name, feature.type};
+      item.title = feature.shownName();
+      QStringList detail = {feature.shownName(), feature.type};
       if (!feature.error.isEmpty()) detail.append(feature.error);
       if (feature.suppressed) detail.append(tr("Suppressed"));
       else if (feature.isEntry() ? feature.status == QStringLiteral("rolled_back")

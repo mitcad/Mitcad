@@ -130,8 +130,8 @@ fn the_machine_keeps_its_power_and_rigidity_and_old_ones_have_none() {
 #[test]
 fn the_stock_material_chooses_the_tools_row() {
     let mut doc = part();
-    // No stock material: the tool's plain speeds, as before.
-    assert!(setup(&doc).get("stock_material").is_none());
+    // From Body, and the body has no material: the tool's plain speeds.
+    assert_eq!(setup(&doc)["stock_material"], json!({"from": "body"}));
     let rpm = auto(&doc, "spindle_rpm");
     assert_eq!(
         rpm,
@@ -142,11 +142,16 @@ fn the_stock_material_chooses_the_tools_row() {
         &mut doc,
         json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"stock_material": "aluminium_6061"}}),
     );
-    assert_eq!(setup(&doc)["stock_material"], json!("aluminium_6061"));
+    // A cutting group's word means its built-in material (mitcad#7215).
+    assert_eq!(
+        setup(&doc)["stock_material"],
+        json!({"material": "aluminum"})
+    );
     let rpm = auto(&doc, "spindle_rpm");
     assert_eq!(rpm["value"], json!(9540.0), "{rpm}");
     assert_eq!(rpm["of"], json!("cutting_data"));
-    assert_eq!(rpm["material"], json!("aluminium_6061"));
+    assert_eq!(rpm["material"], json!("aluminum"));
+    assert_eq!(rpm["material_name"], json!("Aluminum"));
     assert_eq!(auto(&doc, "feed")["value"], json!(2003.0));
     // The program runs the row's speed.
     command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
@@ -164,6 +169,7 @@ fn the_stock_material_chooses_the_tools_row() {
     assert_eq!(rpm["value"], json!(5000.0));
     assert_eq!(rpm["of"], json!("cutting"));
     assert_eq!(rpm["missing_material"], json!("steel_4140"));
+    assert_eq!(rpm["missing_material_name"], json!("Alloy Steel 4140"));
     // Null clears it.
     command(
         &mut doc,
@@ -209,16 +215,13 @@ fn an_edit_without_the_rows_keeps_them() {
         {"material": "steel_1040", "spindle_rpm": 3810, "feed": 571, "plunge_feed": 171},
         {"material": "steel_1040", "spindle_rpm": 3000, "feed": 500, "plunge_feed": 150}]);
     let e = doc.command(&twice.to_string()).unwrap_err().to_string();
-    assert!(
-        e.contains("Tool 1 has speeds for Mild steel 1040 twice."),
-        "{e}"
-    );
+    assert!(e.contains("Tool 1 has speeds for Steel 1040 twice."), "{e}");
     let mut bad = rows;
     bad["tool"]["cutting_data"] = json!([
         {"material": "steel_1040", "spindle_rpm": 3810, "feed": 0, "plunge_feed": 171}]);
     let e = doc.command(&bad.to_string()).unwrap_err().to_string();
     assert!(
-        e.contains("Tool 1 in Mild steel 1040: The feed must be more than zero."),
+        e.contains("Tool 1 in Steel 1040: The feed must be more than zero."),
         "{e}"
     );
 }
@@ -415,7 +418,7 @@ fn the_shops_cutting_data_file_and_the_calculator() {
     assert_eq!(data["mill_materials"].as_array().unwrap().len(), 8);
     assert_eq!(data["router_materials"].as_array().unwrap().len(), 6);
     assert_eq!(data["shop"], json!({}));
-    assert_eq!(data["materials"].as_array().unwrap().len(), 13);
+    assert_eq!(data["materials"].as_array().unwrap().len(), 15);
     let brass = data["materials"]
         .as_array()
         .unwrap()

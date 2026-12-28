@@ -16,7 +16,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::analysis::Ring;
 use crate::datum::Vec3;
-use crate::features::{NominalThread, ThreadStandard, thread_table};
+use crate::features::hole::scaled_thread_size;
+use crate::features::thread::CustomSize;
+use crate::features::thread_table::ThreadBasis;
+use crate::features::{NominalThread, ThreadData, ThreadStandard, thread_table};
+use crate::kernel::{Axis, Cylinder};
 use crate::topo::FaceName;
 use crate::transform::Transform;
 use mitcad_vec3::{add_scaled, cross, distance, dot, norm, sub, unit};
@@ -53,6 +57,76 @@ pub struct ModeledProfile {
     pub adds_material: bool,
 }
 
+/// The size a thread was given, from which a scaled copy of its body takes
+/// its own (mitcad#7033, [`scaled_thread_size`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GivenSize {
+    /// Its designation in the table of the standard it follows; None for a
+    /// custom size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub designation: Option<String>,
+    /// Its major diameter, mm.
+    pub major: f64,
+    /// What copies have scaled it by since, multiplied.
+    #[serde(default = "as_given", skip_serializing_if = "is_as_given")]
+    pub factor: f64,
+}
+
+fn as_given() -> f64 {
+    1.0
+}
+
+fn is_as_given(factor: &f64) -> bool {
+    *factor == as_given()
+}
+
+impl GivenSize {
+    /// Of a thread of `standard` with the dimensions `data`, not scaled.
+    pub(crate) fn of(standard: ThreadStandard, data: &ThreadData) -> Self {
+        Self {
+            designation: (standard != ThreadStandard::Custom).then(|| data.designation.clone()),
+            major: data.major,
+            factor: as_given(),
+        }
+    }
+
+    /// Of a copy scaled by `factor`.
+    pub(crate) fn scaled(&self, factor: f64) -> Self {
+        Self {
+            factor: self.factor * factor,
+            ..self.clone()
+        }
+    }
+
+    /// The size a body scaled so has of a thread that follows `basis`, a
+    /// custom one's at `pitch`; None where no size is that small.
+    pub(crate) fn size(&self, basis: ThreadStandard, pitch: f64) -> Option<ThreadData> {
+        let (standard, custom, data) = match &self.designation {
+            Some(designation) => (basis, None, thread_table::lookup(basis, designation).ok()?),
+            None => {
+                let basis = ThreadBasis::ALL
+                    .into_iter()
+                    .find(|own| own.standard() == basis)?;
+                let custom = CustomSize {
+                    major: self.major,
+                    pitch,
+                    basis,
+                    designation: String::new(),
+                    origin: None,
+                };
+                let data = ThreadData::custom_on(basis, self.major, pitch, "").ok()?;
+                (ThreadStandard::Custom, Some(custom), data)
+            }
+        };
+        scaled_thread_size(standard, custom.as_ref(), &data, self.factor).ok()
+    }
+}
+
+fn has_none(ends: &[bool; 2]) -> bool {
+    *ends == [false; 2]
+}
+
 /// A thread resolved on a body, in the body's coordinates (a
 /// placed one in the design's).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -84,6 +158,15 @@ pub struct ResolvedThread {
     /// what counts of other cones at its ends (`document/thread_ends.rs`).
     pub reach_start: Vec3,
     pub reach_end: Vec3,
+    /// Whether its Thread feature made an end chamfer at its `start` and at
+    /// its `end`: all of it is in the reach, of any other cone only what
+    /// lies within a pitch.
+    #[serde(default, skip_serializing_if = "has_none")]
+    pub own_chamfers: [bool; 2],
+    /// The size it was given (mitcad#7033); None in a linked design's record
+    /// made before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub given: Option<GivenSize>,
     /// The diameter of the face it is on.
     #[serde(default)]
     pub face_diameter: f64,
@@ -109,6 +192,13 @@ pub struct ResolvedThread {
     /// The names of its grooves' faces there; not kept.
     #[serde(skip)]
     pub on_grooves: Vec<FaceName>,
+    /// The two ends of the bore or the shaft a modelled thread was cut
+    /// into, on its axis, as that was before the thread (mitcad#7221, CAM's
+    /// holes): as wide as `face_diameter`. None for a cosmetic thread, whose
+    /// face is on the body, and in a linked design's record made before it
+    /// was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wall: Option<[Vec3; 2]>,
 }
 
 // Its numbers are a design's, all finite.
@@ -122,21 +212,153 @@ impl ResolvedThread {
         if !transform.is_orthogonal() {
             return None;
         }
-        let mut placed = self.clone();
-        for point in placed.points_mut() {
+        Some(self.moved(transform, 1.0))
+    }
+
+    /// The thread with its points moved by `transform` and its face `wider`
+    /// times as wide; its size stays ([`ResolvedThread::resized`]).
+    pub(crate) fn moved(&self, transform: &Transform, wider: f64) -> Self {
+        let mut moved = self.clone();
+        for point in moved.points_mut() {
             *point = transform.apply_point(*point);
         }
-        Some(placed)
+        moved.face_diameter *= wider;
+        moved
+    }
+
+    /// The cosmetic thread at the size it has on a copy of its body scaled
+    /// by `factor` (mitcad#7033), the one the design's own thread has on
+    /// such a copy, where it is still to be placed. What counts of cones at
+    /// its ends that are no chamfers of its own goes by its pitch, so it is
+    /// left to be read on the copy. The problem where no size of its series
+    /// is that small, or its record does not tell the size it was given.
+    pub(crate) fn resized(&self, factor: f64) -> Result<Self, ThreadProblem> {
+        let given = self.given.as_ref().ok_or(ThreadProblem::NotRead)?;
+        let given = given.scaled(factor);
+        let size = given
+            .size(self.basis, self.pitch)
+            .ok_or(ThreadProblem::Scaled)?;
+        let mut sized = self.clone();
+        sized.designation = if given.designation.is_some() {
+            size.designation
+        } else {
+            thread_table::custom_name(self.basis, size.major, size.pitch, &size.designation)
+        };
+        sized.major = size.major;
+        sized.minor = size.minor;
+        sized.pitch = size.pitch;
+        sized.given = Some(given);
+        sized.end_unknown = false;
+        let [at_start, at_end] = self.own_chamfers;
+        if !at_start {
+            sized.reach_start = sized.start;
+        }
+        if !at_end {
+            sized.reach_end = sized.end;
+        }
+        Ok(sized)
+    }
+
+    /// It and `other` as one: two pieces of one straight thread that meet end
+    /// to end on one line, as a hole tapped through two bodies has when they
+    /// are joined (mitcad#7416). None for any other two.
+    pub(crate) fn joined(&self, other: &Self) -> Option<Self> {
+        /// Places nearer than this (mm) are one.
+        const ONE: f64 = 1e-6;
+        let alike = !self.tapers
+            && self.internal == other.internal
+            && self.designation == other.designation
+            && self.right_handed == other.right_handed
+            && self.on == other.on
+            && self.on_grooves == other.on_grooves
+            && (self.face_diameter - other.face_diameter).abs() <= ONE;
+        let axis = unit(sub(self.end, self.start)).filter(|_| alike)?;
+        let along = |point: Vec3| dot(sub(point, self.start), axis);
+        let off = |point: Vec3| distance(point, add_scaled(self.start, axis, along(point)));
+        if off(other.start).max(off(other.end)) > ONE {
+            return None;
+        }
+        // The ends of the other, the one lower on this one's axis first: the
+        // thread's, how far it reaches there and whether its chamfer is.
+        let mut ends = [
+            (other.start, other.reach_start, other.own_chamfers[0]),
+            (other.end, other.reach_end, other.own_chamfers[1]),
+        ];
+        if along(ends[1].0) < along(ends[0].0) {
+            ends.swap(0, 1);
+        }
+        let [low, high] = ends;
+        let length = along(self.end);
+        if along(low.0) > length + ONE || along(high.0) < -ONE {
+            return None;
+        }
+        let mut whole = self.clone();
+        if along(low.0) < 0.0 {
+            (whole.start, whole.reach_start, whole.own_chamfers[0]) = low;
+        }
+        if along(high.0) > length {
+            (whole.end, whole.reach_end, whole.own_chamfers[1]) = high;
+        }
+        if let (Some(wall), Some(its)) = (&mut whole.wall, other.wall) {
+            let up = along(wall[1]) >= along(wall[0]);
+            for point in its {
+                let (low, high) = if up { (0, 1) } else { (1, 0) };
+                if along(point) < along(wall[low]) {
+                    wall[low] = point;
+                }
+                if along(point) > along(wall[high]) {
+                    wall[high] = point;
+                }
+            }
+        }
+        Some(whole)
     }
 
     /// Its points, to move them.
-    pub(crate) fn points_mut(&mut self) -> [&mut Vec3; 4] {
+    pub(crate) fn points_mut(&mut self) -> impl Iterator<Item = &mut Vec3> {
         [
             &mut self.start,
             &mut self.end,
             &mut self.reach_start,
             &mut self.reach_end,
         ]
+        .into_iter()
+        .chain(self.wall.iter_mut().flatten())
+    }
+
+    /// The bore or the shaft a modelled thread was cut into, as it was
+    /// before the thread (mitcad#7221); None for a cosmetic one, whose face
+    /// is on the body.
+    pub fn wall_cylinder(&self) -> Option<Cylinder> {
+        let [from, to] = self.wall?;
+        Some(Cylinder {
+            axis: Axis {
+                origin: from,
+                direction: unit(sub(to, from))?,
+            },
+            radius: self.face_diameter / 2.0,
+            length: distance(from, to),
+            internal: self.internal,
+        })
+    }
+
+    /// The dimensions of its size: the thread table's, or a custom size's of
+    /// its basis, major diameter and pitch (mitcad#7221); with its own
+    /// number of starts. None where neither gives them.
+    pub fn data(&self) -> Option<ThreadData> {
+        let table = || thread_table::lookup(self.basis, &self.designation).ok();
+        let custom = || {
+            let basis = ThreadBasis::ALL
+                .into_iter()
+                .find(|own| own.standard() == self.basis)?;
+            ThreadData::custom_on(basis, self.major, self.pitch, "").ok()
+        };
+        let mut data = match &self.given {
+            Some(given) if given.designation.is_none() => custom()?,
+            _ => table().or_else(custom)?,
+        };
+        data.starts = self.starts;
+        Some(data)
     }
 
     /// Whether its nominal parameters can be compared: the standard whose
@@ -253,7 +475,8 @@ pub enum ThreadProblem {
     /// The design of a part made with options could not be read for its
     /// threads.
     PartNotRead,
-    /// Its body is placed scaled.
+    /// Its body is placed scaled, or is a pattern's scaled copy that no size
+    /// of the thread's series suits (mitcad#7033).
     Scaled,
     /// A modelled thread that is there and cannot be measured, or is no
     /// longer where it was made.
@@ -482,6 +705,12 @@ mod tests {
             end: [0.0, 0.0, to],
             reach_start: [0.0, 0.0, from],
             reach_end: [0.0, 0.0, to],
+            own_chamfers: [false; 2],
+            given: Some(GivenSize {
+                designation: Some("M10x1.5".to_owned()),
+                major: 10.0,
+                factor: 1.0,
+            }),
             face_diameter: if internal { 8.3762 } else { 10.0 },
             modeled: None,
             end_unknown: false,
@@ -489,7 +718,48 @@ mod tests {
             grooves: Vec::new(),
             on: Vec::new(),
             on_grooves: Vec::new(),
+            wall: None,
         }
+    }
+
+    #[test]
+    fn a_thread_tells_its_sizes_dimensions_and_the_bore_it_was_cut_into() {
+        let hole = m10(true, 0.0, 5.0);
+        let data = hole.data().unwrap();
+        assert_eq!(data.designation, "M10x1.5");
+        assert!((data.pitch - 1.5).abs() < 1e-9 && data.starts == 1);
+        assert!(hole.wall_cylinder().is_none());
+        // A size of its own, two starts, on its basis.
+        let own = ResolvedThread {
+            designation: "ROD-A".to_owned(),
+            major: 11.3,
+            pitch: 1.1,
+            starts: 2,
+            given: Some(GivenSize {
+                designation: None,
+                major: 11.3,
+                factor: 1.0,
+            }),
+            ..hole.clone()
+        };
+        let data = own.data().unwrap();
+        assert_eq!(
+            (data.major, data.pitch, data.starts, data.family),
+            (11.3, 1.1, 2, ThreadStandard::IsoMetric)
+        );
+        // The bore goes with the thread.
+        let bored = ResolvedThread {
+            wall: Some([[0.0, 0.0, 9.0], [0.0; 3]]),
+            ..hole
+        };
+        let there = bored
+            .placed(&Transform::translation([7.0, 0.0, 1.0]))
+            .unwrap();
+        let bore = there.wall_cylinder().unwrap();
+        assert_eq!(bore.axis.origin, [7.0, 0.0, 10.0]);
+        assert_eq!(bore.axis.direction, [0.0, 0.0, -1.0]);
+        assert!((bore.length - 9.0).abs() < 1e-9 && bore.internal);
+        assert!((bore.radius - 4.1881).abs() < 1e-9);
     }
 
     fn ring(status: Option<MateStatus>) -> Ring {
@@ -504,6 +774,26 @@ mod tests {
             Some(MateStatus::Mismatching(differs)) => differs,
             other => panic!("not mismatching: {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_threads_pieces_that_meet_are_one() {
+        let piece = |from: f64, to: f64| ResolvedThread {
+            wall: Some([[0.0, 0.0, from], [0.0, 0.0, to]]),
+            ..m10(true, from, to)
+        };
+        // The second counted from its other end.
+        let whole = piece(0.0, 5.0).joined(&piece(12.0, 5.0)).unwrap();
+        assert_eq!((whole.start, whole.end), ([0.0; 3], [0.0, 0.0, 12.0]));
+        assert_eq!(whole.reach_end, whole.end);
+        assert_eq!(whole.wall, Some([[0.0; 3], [0.0, 0.0, 12.0]]));
+        // Apart, and beside it.
+        assert_eq!(piece(0.0, 5.0).joined(&piece(6.0, 12.0)), None);
+        let mut beside = piece(5.0, 12.0);
+        for point in beside.points_mut() {
+            point[0] += 1.0;
+        }
+        assert_eq!(piece(0.0, 5.0).joined(&beside), None);
     }
 
     #[test]
@@ -667,6 +957,49 @@ mod tests {
         assert!((found.inner - 4.188_101_2).abs() < 1e-12);
     }
 
+    #[test]
+    fn a_scaled_copys_thread_takes_the_size_of_its_series() {
+        let rod = m10(false, 0.0, 20.0);
+        let sizes = |thread: &ResolvedThread| {
+            let designation = thread.designation.clone();
+            (designation, thread.major, thread.pitch)
+        };
+        let ninety = rod.resized(0.9).unwrap();
+        assert_eq!(sizes(&ninety), ("M9x1.25".to_owned(), 9.0, 1.25));
+        // A copy of the copy goes by the size given, as a body with its
+        // features does: 9.025 is M9, 0.95 of the first copy's M9 is not.
+        let twice = rod.resized(0.95).unwrap().resized(0.95).unwrap();
+        assert_eq!(twice.designation, "M9x1.25");
+        // A custom one at its pitch, by the standard's name where it has one.
+        let mut custom = ResolvedThread {
+            designation: "ROD-A".to_owned(),
+            ..rod.clone()
+        };
+        if let Some(given) = &mut custom.given {
+            given.designation = None;
+        }
+        let small = custom.resized(0.9).unwrap();
+        assert_eq!(sizes(&small), ("9x1.5".to_owned(), 9.0, 1.5));
+        custom.pitch = 1.25;
+        assert_eq!(custom.resized(0.8).unwrap().designation, "M8x1.25");
+        // No size that small; a record without the size given.
+        assert_eq!(rod.resized(0.05), Err(ThreadProblem::Scaled));
+        let mut old = rod.clone();
+        old.given = None;
+        assert_eq!(old.resized(0.9), Err(ThreadProblem::NotRead));
+    }
+
+    #[test]
+    fn a_scaled_copy_keeps_its_own_chamfers_and_reads_other_cones_again() {
+        let mut rod = m10(false, 1.0, 18.5);
+        rod.reach_start = [0.0; 3];
+        rod.reach_end = [0.0, 0.0, 20.0];
+        rod.own_chamfers = [true, false];
+        let sized = rod.resized(0.9).unwrap();
+        assert_eq!(sized.reach_start, rod.reach_start);
+        assert_eq!(sized.reach_end, rod.end);
+    }
+
     /// A pipe thread of 1/2 in (mitcad#6756).
     fn half_inch(basis: ThreadStandard, internal: bool, from: f64, to: f64) -> ResolvedThread {
         let letter = match basis {
@@ -682,6 +1015,7 @@ mod tests {
             major: data.major,
             minor: data.minor,
             pitch: data.pitch,
+            given: Some(GivenSize::of(basis, &data)),
             ..m10(internal, from, to)
         }
     }

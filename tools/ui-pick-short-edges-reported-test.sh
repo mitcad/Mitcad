@@ -32,9 +32,8 @@ for candidate in "${MITCAD_MITCAD_REPORTED:-/nonexistent}"/cloud-2085/*.zip; do
   [ -f "$candidate" ] && [ "$(content_id "$candidate")" = c14c9b5d ] && { archive=$candidate; break; }
 done
 if [ -z "$archive" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/cloud-2085)"
-  echo "PASS: UI thickness edges of a sheet picked into one set (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files is not here (MITCAD_MITCAD_REPORTED/cloud-2085)"
+  exit 77
 fi
 
 # The reporter's device pixel ratio, on a screen 1.5 times as large in

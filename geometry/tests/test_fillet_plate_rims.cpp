@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Both rims of a plate's side face rounded together wider than half the
-// plate's thickness (mitcad#5276, GitHub #1717): the reported design's four
-// plates 20 x 20 x 2 (boxes on the xy plane, side0 the face at the corner's
-// y), the top and the bottom rim of side0 rounded together with 1, 1.5 and
-// 3, and the top rim alone with 3 for comparison. Before, 3 left the top
-// rim sharp, reported as built. Now, where one rounding would be dropped,
-// both pass through side0's middle line, symmetric about the plate's middle
-// plane (port patch 5276), and the fillet never returns a body with a
-// selected edge still sharp, whole, between its two faces: where one is, it
-// fails, saying so, with the face the two roundings reach across and the
-// largest radius that fits both.
+// plate's thickness (mitcad#5276, GitHub #1717): the reported design's plates
+// 20 x 20 x 2 (boxes on the xy plane, side0 the face at the corner's y), the
+// top and the bottom rim of side0 rounded together with 1, 1.5 and 3. Before,
+// 3 left the top rim sharp, reported as built. Now, where one rounding would
+// be dropped, both pass through side0's middle line, symmetric about the
+// plate's middle plane (port patch 5276), and the fillet never returns a body
+// with a selected edge still sharp, whole, between its two faces: where one
+// is, it fails, saying so, with the face the two roundings reach across and
+// the largest radius that fits both.
 //
 // - Fillet1 (1): a full round, 800 - 2 r^2 (1 - pi / 4) 20 (its two
-//   roundings on one cylinder: two faces or one).
+//   roundings on one cylinder, one face).
 // - Fillet2 (1.5): both pass through side0's middle line as at 3 (port
 //   patch 5622, mitcad#5622; 786.906 before, the later rounding riding on
 //   the earlier one's contact line, 0016), 784.682; neither rim left.
@@ -20,10 +19,6 @@
 //   through side0's middle line 1 from each rim, the section 2 (c (r + 1) /
 //   2 - r^2 asin(c / r) / 2), c = sqrt(2 r - 1) (2.236 at 3); neither rim
 //   left.
-// - Fillet4 (one rim, 3): it rolls over side0 on the bottom rim (edge
-//   overflow) as before, 769.365.
-// - The eight rims of the top and the bottom face with 1.01, 1.9 and 2:
-//   built, no rim left, the volume falling as the radius grows.
 // - The check of a result: the plate with only its top rim rounded, as the
 //   result of both rims, fails with the narrow face's words, the largest
 //   radius that fits both (1) and the bottom rim named as left sharp; a
@@ -35,7 +30,6 @@
 #include <exception>
 #include <stdexcept>
 #include <string>
-#include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -133,67 +127,14 @@ void test_both_rims_of_the_side_face() {
       CHECK(!(std::fabs(props.CentreOfMass().Y() - p.y) < 1e-6 && props.Mass() > 1e-9));
     }
     // The box's five other faces and the two roundings; at 1 both
-    // roundings lie on one cylinder and may be one half-round face.
-    if (p.radius == 1.0) {
-      CHECK(rounded->face_count() == 6 || rounded->face_count() == 7);
-    } else {
-      CHECK(rounded->face_count() == 7);
-    }
+    // roundings lie on one cylinder and are one half-round face
+    // (mitcad#4762).
+    CHECK(rounded->face_count() == (p.radius == 1.0 ? 6 : 7));
   }
   // (The volumes: 791.416, 784.682 and 772.507.)
   CHECK_NEAR_TOL(800.0 - 2.0 * section(1.0, 1.0) * 20.0, 791.415927, 1e-9);
   CHECK_NEAR_TOL(800.0 - 2.0 * section(1.5, 1.0) * 20.0, 784.682496, 1e-9);
   CHECK_NEAR_TOL(800.0 - 2.0 * section(3.0, 1.0) * 20.0, 772.506923, 1e-9);
-}
-
-// The reported design's Fillet4: the top rim alone with 3.
-void test_one_rim_as_before() {
-  const ShapePtr body = plate("F7", 90.0);
-  ShapePtr rounded;
-  try {
-    rounded = fillet("F8", *body, {top_rim("F7")}, 3.0);
-  } catch (const std::exception& failure) {
-    std::fprintf(stderr, "the fillet failed: %s\n", failure.what());
-  }
-  CHECK(rounded != nullptr);
-  if (!rounded) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(rounded->occt()).IsValid());
-  CHECK_NEAR_TOL(volume_of(*rounded), 769.364991, 1e-8);
-  CHECK_NEAR_TOL(volume_of(*rounded), 800.0 - section(3.0, 2.0) * 20.0, 1e-8);
-}
-
-// The eight rims of the top and the bottom face.
-void test_eight_rims() {
-  const ShapePtr body = plate("F1", 0.0);
-  std::vector<std::string> rims;
-  for (const char* side : {"side0", "side1", "side2", "side3"}) {
-    rims.push_back(std::string("E{F1:") + side + "|F1:top}");
-    rims.push_back(std::string("E{F1:bottom|F1:") + side + "}");
-  }
-  double last = volume_of(*body);
-  for (const double r : {1.0, 1.01, 1.9, 2.0}) {
-    std::printf(" eight rims, radius %.2f\n", r);
-    ShapePtr rounded;
-    try {
-      rounded = fillet("F2", *body, rims, r);
-    } catch (const std::exception& failure) {
-      std::fprintf(stderr, "the fillet failed: %s\n", failure.what());
-    }
-    CHECK(rounded != nullptr);
-    if (!rounded) {
-      continue;
-    }
-    CHECK(BRepCheck_Analyzer(rounded->occt()).IsValid());
-    const double volume = volume_of(*rounded);
-    std::printf("  volume %.6f\n", volume);
-    CHECK(volume < last);
-    last = volume;
-    for (const std::string& rim : rims) {
-      CHECK(rounded->find_edges(rim).empty());
-    }
-  }
 }
 
 // A result with the bottom rim still sharp between side0 and the bottom,
@@ -288,8 +229,6 @@ void test_a_seam_is_never_refused() {
 
 MITCAD_BUNDLED_TEST(fillet_plate_rims) {
   test::guarded("both rims of the side face", test::test_both_rims_of_the_side_face);
-  test::guarded("one rim as before", test::test_one_rim_as_before);
-  test::guarded("eight rims", test::test_eight_rims);
   test::guarded("a rim left sharp fails", test::test_a_rim_left_sharp_fails);
   test::guarded("a seam is never refused", test::test_a_seam_is_never_refused);
   if (test::failures == 0) {

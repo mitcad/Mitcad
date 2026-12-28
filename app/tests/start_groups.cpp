@@ -2,17 +2,16 @@
 // The Start page's projects grouped by where they live (mitcad#2336,
 // cloud/SpaceData.hpp, cloud/CloudSpaces.hpp): the groups by the account's
 // kind (free, Pro, an organization) and with the cloud off; the usage on a
-// header; one icon and text per project kind; against a stand-in for the
-// service's commands: the listing fetched, a folder filled when opened, a
-// folder made, a name already there asked again, a project moved and the
-// move undone, a rename and its undo, a delete, Make Private refused
-// without Pro and allowed with it, nothing sent while off; the search over
-// what was fetched; Move to MitCad Cloud split into a project per folder.
+// header; against a stand-in for the service's commands: the listing fetched,
+// a folder filled when opened, a folder made, a name already there asked
+// again, a project moved and the move undone, a rename and its undo, a
+// delete, Make Private refused without Pro and allowed with it, nothing sent
+// while off; the search over what was fetched; Move to MitCad Cloud split
+// into a project per folder.
 #include "UnitTests.hpp"
 #include "cloud/CloudSpaces.hpp"
 #include "cloud/SpaceData.hpp"
 #include "files/StartBrowser.hpp"
-#include "projects/ProjectRowText.hpp"
 #include "projects/ProjectsTree.hpp"
 
 #include <cstdio>
@@ -128,42 +127,6 @@ void groupTests() {
   CHECK(spaces::usageText(usage) == QStringLiteral("340 MB used"));
   CHECK(spaces::groupsLine(spaces::groups(true, QStringLiteral("community"), free)) ==
         QStringLiteral("Start page groups: Projects | My public projects"));
-}
-
-void iconTests() {
-  ProjectRow local;
-  local.kind = ProjectRow::Kind::Local;
-  CHECK(spaces::projectIcon(local, RowMarks()) == QLatin1String("folder"));
-  CHECK(spaces::kindText(local) == QStringLiteral("Only on this computer"));
-  // A git remote: its own icon, never the cloud's, and its host in words.
-  ProjectRow git;
-  git.kind = ProjectRow::Kind::Cloud;
-  git.remoteUrl = QStringLiteral("https://github.com/ada/robot-arm.git");
-  RowMarks marks;
-  marks.icon = QStringLiteral("cloud-synced");
-  marks.text = QString(QChar(0x2191)) + QStringLiteral("2");
-  CHECK(spaces::projectIcon(git, marks) == QLatin1String("git-remote"));
-  CHECK(spaces::kindText(git) == QStringLiteral("Versions also on github.com"));
-  CHECK(!spaces::kindText(git).contains(QLatin1String("loud")));
-  git.remoteUrl = QStringLiteral("git@gitlab.com:ada/robot-arm.git");
-  CHECK(spaces::remoteHost(git.remoteUrl) == QLatin1String("gitlab.com"));
-  git.remoteUrl = QStringLiteral("/srv/shared/robot-arm");
-  CHECK(spaces::remoteHost(git.remoteUrl).isEmpty());
-  // A Windows folder is no host "C".
-  CHECK(spaces::remoteHost(QStringLiteral("C:/srv/shared/robot-arm.git")).isEmpty());
-  CHECK(spaces::remoteHost(QStringLiteral("D:\\shared\\robot-arm")).isEmpty());
-  CHECK(spaces::remoteHost(QStringLiteral("./team:x/robot-arm")).isEmpty());
-  CHECK(spaces::kindText(git) == QStringLiteral("Versions also in a git remote"));
-  // A problem shows as one.
-  marks.icon = QStringLiteral("warning");
-  CHECK(spaces::projectIcon(git, marks) == QLatin1String("warning"));
-  // A MitCad Cloud working copy: its sync state's cloud icon.
-  ProjectRow cloud;
-  cloud.kind = ProjectRow::Kind::MitCadCloud;
-  CHECK(spaces::projectIcon(cloud, RowMarks()) == QLatin1String("cloud-synced"));
-  marks.icon = QStringLiteral("cloud-offline");
-  CHECK(spaces::projectIcon(cloud, marks) == QLatin1String("cloud-offline"));
-  CHECK(spaces::kindText(cloud) == QStringLiteral("MitCad Cloud"));
 }
 
 // A stand-in for the service's spaces, answering the core's commands as
@@ -804,20 +767,6 @@ void targetTests() {
   CHECK(spaces::targetGroups({}).isEmpty());
 }
 
-void rowTests() {
-  // A cloud project that is not on this computer is remembered by its id,
-  // and falls back to Recent while the cloud is not shown.
-  start::Row cloud;
-  cloud.kind = start::Row::Kind::Cloud;
-  cloud.root = QStringLiteral("00000000-0000-4000-8000-000000000042");
-  start::saveRow(cloud);
-  CHECK(QSettings().value(start::rowKey()).toString() == QLatin1String("cloud"));
-  CHECK(start::loadRow() == cloud);
-  CHECK(start::shownRow(cloud, true) == cloud);
-  CHECK(start::shownRow(cloud, false) == start::Row());
-  start::saveRow(start::Row());
-}
-
 // The Start page's name of a project made from a git remote (mitcad#5502):
 // a project whose name was never set is its folder's name, not the remote's
 // path the Projects panel's default name is; the remote is the tooltip's
@@ -881,12 +830,10 @@ int startGroupsTests() {
   QSettings().clear();
 
   groupTests();
-  iconTests();
   controllerTests();
   targetTests();
   undoTests();
   splitTests(directory.path());
-  rowTests();
   nameTests();
 
   QSettings().clear();

@@ -119,22 +119,6 @@ type_path() {
   ui_focus_main
 }
 
-# expect_exit description: waits for the app to quit normally.
-expect_exit() {
-  for _ in $(seq 1 50); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: Mitcad did not exit"
-  if command -v gdb > /dev/null && [ "${UI_GDB:-0}" = 1 ]; then
-    grep -q "exited normally" "$UI_LOG" || ui_fail "$1: abnormal exit"
-  else
-    wait "$UI_RUNNER" || ui_fail "$1: exit code $?"
-  fi
-  UI_RUNNER=""
-  echo "ok   $1"
-}
-
 d3_of() { echo "[p['value'] for p in doc['parameters'] if p['name'] == 'd3']"; }
 
 # file_d3 project [value]: prints d3 of a project file, or sets it (as

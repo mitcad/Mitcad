@@ -48,5 +48,7 @@ points() {
 }
 
 points "Floating" --chrome=floating
-points "Docked" --chrome=docked
+if ui_layout_part docked; then
+  points "Docked" --chrome=docked
+fi
 ui_finish 'UI Measure Points on Faces'

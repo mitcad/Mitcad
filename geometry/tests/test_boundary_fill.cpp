@@ -151,18 +151,6 @@ void test_a_cell_of_two_solids() {
   CHECK(all_faces_named(*cells[0].shape));
 }
 
-// One tool: its cell is all of it.
-void test_one_tool() {
-  const ShapePtr a = box("F1", gp_Pnt(0, 0, 0), 20, 10, 5);
-  const std::vector<BoundaryCell> cells = mitcad::geometry::boundary_cells({a.get()}, {gp_Pnt(1, 1, 1)});
-  CHECK(cells.size() == 1);
-  if (cells.size() == 1) {
-    CHECK_NEAR(mitcad::geometry::volume(*cells[0].shape), 1000.0);
-    CHECK(cells[0].shape->face_count() == 6);
-    CHECK(has_face(*cells[0].shape, "F1:top"));
-  }
-}
-
 void test_points_outside_or_on_a_boundary_fail() {
   const ShapePtr a = box("F1", gp_Pnt(0, 0, 0), 20, 20, 20);
   const ShapePtr b = box("F2", gp_Pnt(10, 10, 10), 20, 20, 20);
@@ -243,6 +231,17 @@ void test_surfaces_and_planes_close_off_one_box() {
       mitcad::geometry::boundary_regions(pointers(walls), {plane_z(0), plane_z(20)}, {"a", "b"}, {});
   CHECK(listed.regions.size() == 1);
   CHECK(listed.places.empty());
+
+  // Planes alone, without a surface that says how far they reach.
+  const BoundaryRegions alone = mitcad::geometry::boundary_regions(
+      {},
+      {gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), gp_Pln(gp_Pnt(10, 0, 0), gp_Dir(1, 0, 0)),
+       gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0)), gp_Pln(gp_Pnt(0, 10, 0), gp_Dir(0, 1, 0)), plane_z(0), plane_z(10)},
+      {"a", "b", "c", "d", "e", "f"}, {gp_Pnt(5, 5, 5)});
+  CHECK(alone.regions.size() == 1);
+  if (alone.regions.size() == 1) {
+    CHECK_NEAR(mitcad::geometry::volume(*alone.regions[0].shape), 1000.0);
+  }
 }
 
 // A surface across a solid divides it into two regions; the chosen one is
@@ -305,24 +304,6 @@ void test_a_region_open_on_one_side() {
   CHECK(on.places.size() == 1 && on.places[0].kind == BoundaryPointPlace::Kind::OnFace);
 }
 
-// Six planes alone close off a box.
-void test_planes_alone() {
-  const std::vector<gp_Pln> planes = {
-      gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)),  gp_Pln(gp_Pnt(10, 0, 0), gp_Dir(1, 0, 0)),
-      gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0)),  gp_Pln(gp_Pnt(0, 10, 0), gp_Dir(0, 1, 0)),
-      gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)),  gp_Pln(gp_Pnt(0, 0, 10), gp_Dir(0, 0, 1))};
-  const BoundaryRegions found = mitcad::geometry::boundary_regions(
-      {}, planes, {"F7:plane1", "F7:plane2", "F7:plane3", "F7:plane4", "F7:plane5", "F7:plane6"},
-      {gp_Pnt(5, 5, 5)});
-  CHECK(found.regions.size() == 1);
-  CHECK(found.places.size() == 1 && found.places[0].kind == BoundaryPointPlace::Kind::Region);
-  if (found.regions.size() == 1) {
-    CHECK_NEAR(mitcad::geometry::volume(*found.regions[0].shape), 1000.0);
-    CHECK(found.regions[0].shape->face_count() == 6);
-    CHECK(all_faces_named(*found.regions[0].shape));
-  }
-}
-
 } // namespace
 } // namespace test
 
@@ -331,13 +312,11 @@ MITCAD_BUNDLED_TEST(boundary_fill) {
   mitcad::geometry::enable_input_checks(true);
   test::guarded("test_cells_of_two_overlapping_boxes", test::test_cells_of_two_overlapping_boxes);
   test::guarded("test_a_cell_of_two_solids", test::test_a_cell_of_two_solids);
-  test::guarded("test_one_tool", test::test_one_tool);
   test::guarded("test_points_outside_or_on_a_boundary_fail", test::test_points_outside_or_on_a_boundary_fail);
   test::guarded("test_surfaces_and_planes_close_off_one_box", test::test_surfaces_and_planes_close_off_one_box);
   test::guarded("test_a_surface_across_a_solid_cuts_the_chosen_cell",
                 test::test_a_surface_across_a_solid_cuts_the_chosen_cell);
   test::guarded("test_a_region_open_on_one_side", test::test_a_region_open_on_one_side);
-  test::guarded("test_planes_alone", test::test_planes_alone);
   const std::vector<std::string> changes = mitcad::geometry::input_changes();
   for (const std::string& change : changes) {
     std::fprintf(stderr, "input changed: %s\n", change.c_str());

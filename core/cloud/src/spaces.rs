@@ -145,7 +145,7 @@ pub fn command(name: &str, command: &Value) -> Result<Value> {
                 body["licence"] = json!(licence);
             } else if !private {
                 return Err(CloudError::invalid(
-                    "a project made public needs its licence",
+                    "a project made public needs its license",
                 ));
             }
             let resource =

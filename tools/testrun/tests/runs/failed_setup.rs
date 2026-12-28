@@ -50,7 +50,7 @@ fn build_tree(root: &Path, cmake: &str) {
          \x20  |\n\
          \n\
          error: could not compile `fake-pkg` (lib test) due to 1 previous error]==])\n\
-         message(FATAL_ERROR \"cargo test --no-run failed (101)\")\n",
+         message(FATAL_ERROR \"cargo build --tests failed (101)\")\n",
     )
     .unwrap();
     fs::write(
@@ -115,7 +115,7 @@ fn a_failed_build_is_quoted_and_the_test_waiting_for_it_names_it() {
              initializer of `A`",
             "fake.build\tfailed\terror: could not compile `fake-pkg` (lib test) due to 1 \
              previous error",
-            "fake.build\tfailed\tcargo test --no-run failed (101)",
+            "fake.build\tfailed\tcargo build --tests failed (101)",
         ],
         "{said}"
     );

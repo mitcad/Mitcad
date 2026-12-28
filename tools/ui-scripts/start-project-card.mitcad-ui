@@ -21,7 +21,8 @@
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
 wait-idle
-sleep 500
+# No fixed sleeps below: a click at a logged place waits until the page has
+# logged the places that moved, and reads the place again before the press.
 
 # 1. Turned on: the sign-in, then the cloud groups.
 expect-ever '^Start page cloud turn on at ' 10
@@ -38,7 +39,6 @@ wait-log '^Start page cloud project Terrace at ' 10
 
 # 2. Terrace shown: its card, a draft.
 wait-idle
-sleep 300
 mark
 context-menu-logged '^Start page cloud project Terrace at ' 'Open'
 wait-log '^Start page cloud project: Terrace$' 10
@@ -50,12 +50,16 @@ expect-never '^Start page project card: Terrace; tags none; published$'
 
 # 3. The tags' pencil: typed in place, Enter keeps them.
 wait-idle
-sleep 300
 mark
 click-logged '^Start page project card tags edit at '
 wait-log '^Start page project card tags field: shown$' 10
+# The field takes the keyboard before the page logs its place. The text
+# goes to the widget that has it, so the tags saved below show that it
+# was the field. (expect-focus-widget cannot ask: a display without a
+# window manager activates no window after the sign-in's dialog, and Qt
+# names a widget with the keyboard in an active window only.)
+wait-log '^Start page project card tags field at ' 10
 wait-idle
-sleep 300
 type 'garden, deck'
 key Return
 wait-log '^Cloud spaces: tags of Terrace: garden \| deck$' 30
@@ -64,13 +68,13 @@ wait-log '^Start page project card: Terrace; tags garden \| deck; draft$' 10
 
 # 4. The description's pencil: typed in place, Save keeps it.
 wait-idle
-sleep 300
 mark
 click-logged '^Start page project card description edit at '
 wait-log '^Start page project card description field: shown$' 10
+# As the tags' field: the description saved below shows that it had the
+# keyboard.
 wait-log '^Start page project card description save at ' 10
 wait-idle
-sleep 300
 type 'A deck for the garden.'
 mark
 click-logged '^Start page project card description save at '
@@ -81,7 +85,6 @@ wait-log '^Start page project card description field: closed$' 10
 # 5. Publish…: the fields in the card, starting with the project's
 #    description; Publish makes the publication.
 wait-idle
-sleep 300
 mark
 click-logged '^Start page project card publish at '
 wait-log '^Start page publish: shown$' 10
@@ -92,7 +95,6 @@ wait-log '^Start page publish description: A deck for the garden\.$' 10
 wait-log '^Start page publish categories: Mechanical \| Household \| Tools \| Enclosures$' 30
 wait-log '^Start page project card publish send at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page project card publish send at '
 wait-log '^Start page publish: 3D view of 0 designs$' 30

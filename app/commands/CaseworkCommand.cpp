@@ -101,6 +101,9 @@ QJsonObject hardwareParts(const CommandContext& context) {
   }
   for (const QJsonValue& value : answer.value(QStringLiteral("libraries")).toArray()) {
     const QJsonObject library = value.toObject();
+    if (library.value(QStringLiteral("needs_mitcad")).isObject()) {
+      continue; // for a newer MitCad (mitcad#7272): nothing of it is placed
+    }
     for (const QJsonValue& entry : library.value(QStringLiteral("components")).toArray()) {
       const QJsonObject part = entry.toObject();
       const QString id = part.value(QStringLiteral("id")).toString();

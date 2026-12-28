@@ -21,6 +21,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "Dialogs.hpp"
 #include "ModelBusy.hpp"
 #include "ModelMessages.hpp"
@@ -70,6 +71,8 @@ constexpr FieldLabel kFieldLabels[] = {
     {"angle1", QT_TRANSLATE_NOOP("WhereUsedField", "Angle 1")},
     {"angle2", QT_TRANSLATE_NOOP("WhereUsedField", "Angle 2")},
     {"around_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Around Angle")},
+    {"at_distance", QT_TRANSLATE_NOOP("WhereUsedField", "Place on Panel")},
+    {"at_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Place on Panel")},
     {"bed_x", QT_TRANSLATE_NOOP("WhereUsedField", "Bed X")},
     {"bed_y", QT_TRANSLATE_NOOP("WhereUsedField", "Bed Y")},
     {"bed_z", QT_TRANSLATE_NOOP("WhereUsedField", "Bed Z")},
@@ -86,7 +89,11 @@ constexpr FieldLabel kFieldLabels[] = {
     {"chamfer", QT_TRANSLATE_NOOP("WhereUsedField", "Chamfer")},
     {"chamfer_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Chamfer Angle")},
     {"chamfer_diameter", QT_TRANSLATE_NOOP("WhereUsedField", "Chamfer Diameter")},
+    {"chord_distance", QT_TRANSLATE_NOOP("WhereUsedField", "Place on Chord")},
+    {"chord_end_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Chord End")},
     {"chord_length", QT_TRANSLATE_NOOP("WhereUsedField", "Chord Length")},
+    {"chord_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Place on Chord")},
+    {"chord_start_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Chord Start")},
     {"chord_tolerance", QT_TRANSLATE_NOOP("WhereUsedField", "Chord Tolerance")},
     {"clearance", QT_TRANSLATE_NOOP("WhereUsedField", "Clearance")},
     {"copies", QT_TRANSLATE_NOOP("WhereUsedField", "Copies")},
@@ -101,6 +108,7 @@ constexpr FieldLabel kFieldLabels[] = {
     {"distance", QT_TRANSLATE_NOOP("WhereUsedField", "Distance")},
     {"distance1", QT_TRANSLATE_NOOP("WhereUsedField", "Distance 1")},
     {"distance2", QT_TRANSLATE_NOOP("WhereUsedField", "Distance 2")},
+    {"double_gap", QT_TRANSLATE_NOOP("WhereUsedField", "Gap in Pair")},
     {"draft", QT_TRANSLATE_NOOP("WhereUsedField", "Draft")},
     {"draft_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Draft Angle")},
     {"end", QT_TRANSLATE_NOOP("WhereUsedField", "End")},
@@ -141,9 +149,12 @@ constexpr FieldLabel kFieldLabels[] = {
     {"kerf", QT_TRANSLATE_NOOP("WhereUsedField", "Kerf")},
     {"kerf_width", QT_TRANSLATE_NOOP("WhereUsedField", "Kerf Width")},
     {"knife_edge", QT_TRANSLATE_NOOP("WhereUsedField", "Knife Edge")},
+    {"leading_edge_setback", QT_TRANSLATE_NOOP("WhereUsedField", "Leading Edge Setback")},
     {"leg2", QT_TRANSLATE_NOOP("WhereUsedField", "Leg z2")},
     {"length", QT_TRANSLATE_NOOP("WhereUsedField", "Length")},
     {"lift", QT_TRANSLATE_NOOP("WhereUsedField", "Lift")},
+    {"lower_allowance", QT_TRANSLATE_NOOP("WhereUsedField", "Lower Allowance")},
+    {"lower_margin", QT_TRANSLATE_NOOP("WhereUsedField", "Lower Margin")},
     {"major", QT_TRANSLATE_NOOP("WhereUsedField", "Major Diameter")},
     {"margin", QT_TRANSLATE_NOOP("WhereUsedField", "Margin")},
     {"max", QT_TRANSLATE_NOOP("WhereUsedField", "Maximum")},
@@ -154,6 +165,7 @@ constexpr FieldLabel kFieldLabels[] = {
     {"min_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Minimum Angle")},
     {"min_draft_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Minimum Draft Angle")},
     {"min_thickness", QT_TRANSLATE_NOOP("WhereUsedField", "Minimum Thickness")},
+    {"minimum_material", QT_TRANSLATE_NOOP("WhereUsedField", "Minimum Material")},
     {"minor", QT_TRANSLATE_NOOP("WhereUsedField", "Minor Diameter")},
     {"module", QT_TRANSLATE_NOOP("WhereUsedField", "Module")},
     {"neutral_radius", QT_TRANSLATE_NOOP("WhereUsedField", "Neutral Radius")},
@@ -218,6 +230,7 @@ constexpr FieldLabel kFieldLabels[] = {
     {"slit_width", QT_TRANSLATE_NOOP("WhereUsedField", "Slit Width")},
     {"slot", QT_TRANSLATE_NOOP("WhereUsedField", "Slot")},
     {"slot_length", QT_TRANSLATE_NOOP("WhereUsedField", "Slot Length")},
+    {"spacing", QT_TRANSLATE_NOOP("WhereUsedField", "Spacing")},
     {"span", QT_TRANSLATE_NOOP("WhereUsedField", "Span")},
     {"start", QT_TRANSLATE_NOOP("WhereUsedField", "Start")},
     {"start_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Start Angle")},
@@ -240,11 +253,15 @@ constexpr FieldLabel kFieldLabels[] = {
     {"tolerance", QT_TRANSLATE_NOOP("WhereUsedField", "Tolerance")},
     {"tool_diameter", QT_TRANSLATE_NOOP("WhereUsedField", "Tool Diameter")},
     {"top_radius", QT_TRANSLATE_NOOP("WhereUsedField", "Top Radius")},
+    {"trailing_edge_setback", QT_TRANSLATE_NOOP("WhereUsedField", "Trailing Edge Setback")},
     {"transition_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Transition Angle")},
     {"triangles", QT_TRANSLATE_NOOP("WhereUsedField", "Triangles")},
     {"twist_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Twist Angle")},
     {"twist_axis_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Twist Axis")},
+    {"upper_allowance", QT_TRANSLATE_NOOP("WhereUsedField", "Upper Allowance")},
+    {"upper_margin", QT_TRANSLATE_NOOP("WhereUsedField", "Upper Margin")},
     {"value", QT_TRANSLATE_NOOP("WhereUsedField", "Value")},
+    {"wall", QT_TRANSLATE_NOOP("WhereUsedField", "Wall")},
     {"web", QT_TRANSLATE_NOOP("WhereUsedField", "Web")},
     {"weight", QT_TRANSLATE_NOOP("WhereUsedField", "Weight")},
     {"width", QT_TRANSLATE_NOOP("WhereUsedField", "Width")},
@@ -274,6 +291,11 @@ constexpr FieldLabel kSketchValueLabels[] = {
     {"tip_profile.camber_position_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Tip Camber Position")},
     {"tip_profile.thickness_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Tip Thickness")},
     {"trailing_edge.thickness", QT_TRANSLATE_NOOP("WhereUsedField", "Edge Thickness")},
+    // A wing's section with an elliptical chord and its tip (mitcad#7196).
+    {"chord_distribution.start_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Arc at Inner End")},
+    {"chord_distribution.end_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Arc at Outer End")},
+    {"alignment.chord_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Tip Alignment")},
+    {"wingtip.chord_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "End Chord")},
     // A sketch airfoil's (mitcad#6184), as its panel names them; the last
     // two parts of `airfoils[k1].profile.camber_ratio`.
     {"placement.chord", QT_TRANSLATE_NOOP("WhereUsedField", "Chord Length")},
@@ -573,7 +595,8 @@ void WhereUsedDialog::refresh() {
   } catch (const std::exception& error) {
     m_empty->setText(tr("Could not list the uses of %1: %2").arg(name, modelMessage(error.what())));
     m_empty->show();
-    qDebug().noquote() << QStringLiteral("Where used %1 failed: %2").arg(name, QString::fromUtf8(error.what()));
+    qDebug().noquote() << QStringLiteral("Where used %1 failed: %2")
+                              .arg(name, logname::text(QString::fromUtf8(error.what())));
     return;
   }
   const QString kind = text(answer, "kind");

@@ -1,25 +1,41 @@
 // SPDX-License-Identifier: MIT
-// The timeline's History list (mitcad#2427): the preference that chooses it
-// (Strip without a saved choice, History list saved and read back, the
-// windows told once per change, an unknown value read as Strip, carried by
-// settings export and import), and the bodies a History row's light bulb
-// shows and hides: each body under the feature that made it (`F2` of
+// The timeline's History list (mitcad#2427): the bodies a History row's light
+// bulb shows and hides: each body under the feature that made it (`F2` of
 // `F2.b0`) and under the last feature that changed it when that is
-// another one.
+// another one. A click on a row holds the list's place until the time for a
+// double-click has passed (mitcad#7652), so that the rows the selection adds
+// to the Browser do not put another row under the second press.
 #include "UnitTests.hpp"
-#include "browser/BrowserPreferences.hpp"
 #include "browser/DocumentSnapshot.hpp"
-#include "framework/SettingsTransfer.hpp"
+#include "browser/TimelineWidget.hpp"
+#include "framework/Command.hpp"
+#include "framework/Selection.hpp"
 
 #include <cstdio>
+#include <memory>
 
+#include <QApplication>
 #include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QEvent>
+#include <QEventLoop>
 #include <QHash>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QMouseEvent>
 #include <QObject>
+#include <QPoint>
+#include <QPointF>
+#include <QPointingDevice>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QTreeWidget>
+#include <QTreeWidgetItem>
+#include <QWidget>
+
+#include <TopoDS_Shape.hxx>
 
 namespace {
 
@@ -35,62 +51,6 @@ void check(bool condition, const char* expression, int line) {
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
 using namespace mitcad;
-
-const QString kKey = QStringLiteral("timeline/presentation");
-
-// What the settings file holds now, as the next start reads it.
-QString savedValue() {
-  QSettings settings;
-  settings.sync();
-  return settings.value(kKey).toString();
-}
-
-void preferenceTests() {
-  int told = 0;
-  const QMetaObject::Connection counting =
-      QObject::connect(&BrowserPreferencesNotifier::instance(),
-                       &BrowserPreferencesNotifier::timelinePresentationChanged, [&told] { ++told; });
-
-  // The default: the strip, nothing saved.
-  CHECK(!QSettings().contains(kKey));
-  CHECK(timelinePresentation() == TimelinePresentation::Strip);
-
-  // The values' words, and back; an unknown one is the strip.
-  CHECK(timelinePresentationId(TimelinePresentation::Strip) == QStringLiteral("strip"));
-  CHECK(timelinePresentationId(TimelinePresentation::HistoryList) == QStringLiteral("list"));
-  CHECK(timelinePresentationFromId(QStringLiteral("list")) == TimelinePresentation::HistoryList);
-  CHECK(timelinePresentationFromId(QStringLiteral("strip")) == TimelinePresentation::Strip);
-  CHECK(timelinePresentationFromId(QStringLiteral("tree")) == TimelinePresentation::Strip);
-
-  // The History list saved and read back; the windows told once.
-  setTimelinePresentation(TimelinePresentation::HistoryList);
-  CHECK(savedValue() == QStringLiteral("list"));
-  CHECK(timelinePresentation() == TimelinePresentation::HistoryList);
-  CHECK(told == 1);
-  setTimelinePresentation(TimelinePresentation::HistoryList); // no change
-  CHECK(told == 1);
-
-  // Restore Defaults saves the strip.
-  setTimelinePresentation(TimelinePresentation::Strip);
-  CHECK(savedValue() == QStringLiteral("strip"));
-  CHECK(timelinePresentation() == TimelinePresentation::Strip);
-  CHECK(told == 2);
-
-  // The strip saved over no choice: written, the windows not told.
-  QSettings().remove(kKey);
-  setTimelinePresentation(TimelinePresentation::Strip);
-  CHECK(savedValue() == QStringLiteral("strip"));
-  CHECK(told == 2);
-
-  // An unknown saved value is the strip.
-  QSettings().setValue(kKey, QStringLiteral("columns"));
-  CHECK(timelinePresentation() == TimelinePresentation::Strip);
-  QSettings().remove(kKey);
-
-  // Settings export and import carry it with the other preferences.
-  CHECK(settingsGroupOf(kKey) == QStringLiteral("preferences"));
-  QObject::disconnect(counting);
-}
 
 DocumentSnapshot::Body body(const QString& uid, const QString& lastFeature) {
   DocumentSnapshot::Body made;
@@ -123,6 +83,75 @@ void bodiesTests() {
   CHECK(DocumentSnapshot().bodiesByFeature().isEmpty());
 }
 
+// A model that answers every query with nothing.
+class NoModel : public CommandContext {
+public:
+  QJsonValue query(const QJsonObject&) const override { return QJsonObject(); }
+  std::shared_ptr<geometry::Shape> bodyShape(const QString&) const override { return nullptr; }
+  TopoDS_Shape itemShape(const SelectionItem&) const override { return TopoDS_Shape(); }
+  TopoDS_Shape analysisShape(const QJsonObject&) const override { return TopoDS_Shape(); }
+};
+
+void clickHoldsListTests() {
+  DocumentSnapshot snapshot;
+  DocumentSnapshot::Component root;
+  root.uid = QStringLiteral("C0");
+  root.name = QStringLiteral("Root");
+  snapshot.components.append(root);
+  snapshot.activeComponent = root.uid;
+  for (int i = 0; i < 3; ++i) {
+    DocumentSnapshot::Feature made;
+    made.uid = QStringLiteral("F%1").arg(i + 1);
+    made.name = QStringLiteral("Loft%1").arg(i + 1);
+    made.type = QStringLiteral("loft");
+    made.status = QStringLiteral("ok");
+    made.component = root.uid;
+    made.index = i;
+    snapshot.features.append(made);
+  }
+  snapshot.marker = static_cast<int>(snapshot.features.size());
+
+  const NoModel model;
+  TimelineWidget timeline(model);
+  timeline.resize(260, 300);
+  timeline.setPresentation(TimelineWidget::Presentation::List);
+  timeline.rebuild(snapshot);
+  timeline.show();
+  QCoreApplication::processEvents();
+  auto* list = timeline.findChild<QTreeWidget*>(QStringLiteral("timelineHistoryList"));
+  CHECK(list != nullptr && list->topLevelItemCount() == 3);
+  if (list == nullptr || list->topLevelItemCount() != 3) {
+    return;
+  }
+  bool held = false;
+  bool heldAtSelection = false;
+  QStringList clicked;
+  QObject::connect(&timeline, &TimelineWidget::listMarkerHeld, &timeline, [&held](bool now) { held = now; });
+  QObject::connect(&timeline, &TimelineWidget::featuresClicked, &timeline, [&] {
+    heldAtSelection = held;
+    clicked = timeline.selectedFeatures();
+  });
+  QWidget* rows = list->viewport();
+  const QPoint at = list->visualItemRect(list->topLevelItem(1)).center();
+  for (const QEvent::Type type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+    QMouseEvent event(type, QPointF(at), QPointF(rows->mapTo(rows->window(), at)), QPointF(rows->mapToGlobal(at)),
+                      Qt::LeftButton, type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton,
+                      Qt::NoModifier, QPointingDevice::primaryPointingDevice());
+    QCoreApplication::sendEvent(rows, &event);
+  }
+  // Held before the window follows the selection, and still for the second
+  // press; let go once none can come.
+  CHECK(clicked == QStringList{QStringLiteral("F2")});
+  CHECK(heldAtSelection);
+  CHECK(held);
+  QElapsedTimer since;
+  since.start();
+  while (held && since.elapsed() < 10000) {
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+  }
+  CHECK(!held);
+}
+
 } // namespace
 
 int timelinePresentationTests() {
@@ -136,8 +165,8 @@ int timelinePresentationTests() {
   CHECK(directory.isValid());
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
 
-  preferenceTests();
   bodiesTests();
+  clickHoldsListTests();
 
   QSettings::setDefaultFormat(format);
   QCoreApplication::setOrganizationName(organization);

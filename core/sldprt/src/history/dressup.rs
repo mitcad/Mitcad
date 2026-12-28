@@ -24,7 +24,11 @@
 //!   ways), so the stored faces tell. The face before the draft turned
 //!   about the line where the drafted face meets the neutral plane, parallel
 //!   to the pull direction: a point inside the drafted face, put on that
-//!   plane, lies on the face drafted.
+//!   plane, lies on the face drafted. A drafted free-form face (an ellipse's
+//!   side) leans by the angle everywhere: at each height over the neutral
+//!   plane it is the undrafted face's outline moved in by the height times
+//!   the angle's tangent, so its point goes back by that along its normal
+//!   *(NIST's CTC 2: its two elliptical walls, mitcad#6526)*.
 
 use serde_json::{Value, json};
 
@@ -121,15 +125,16 @@ pub fn shell(
 /// A surface offset's detail (`SurfaceOffsetFeature`, `moOffsetRefSurface_c`,
 /// mitcad#2930): the faces its records in `records` name (of features
 /// before it), each by a point inside it on the stored bodies, and its
-/// distance (metres; 0 copies the faces). Only planar faces are taken: a
-/// face of another surface, or one a later feature changed, leaves it
-/// untranslated.
+/// distance (metres; 0 copies the faces). A face is named by `reference`
+/// whatever its surface (mitcad#6526); one a later feature changed leaves
+/// the offset untranslated.
 pub fn surface_offset(
     stream: &[u8],
     records: (usize, usize),
     distance: f64,
     stored: &[StoredFace],
     later: &[u32],
+    reference: &dyn Fn(&StoredFace) -> Option<Value>,
 ) -> Result<Value, String> {
     let keys = inputs(stream, records.0, records.1, later);
     if keys.is_empty() {
@@ -137,9 +142,8 @@ pub fn surface_offset(
     }
     let mut faces = Vec::new();
     for key in &keys {
-        for face in planar(key, stored)? {
-            let point = faces::inner_point(face).ok_or("a face it offsets has no inside point")?;
-            faces.push(face_ref(point, "Plane"));
+        for face in named(key, stored)? {
+            faces.push(reference(face).ok_or("a face it offsets has no inside point")?);
         }
     }
     Ok(json!({"faces": faces,
@@ -199,7 +203,9 @@ pub fn neutral_plane(d: &[u8], from: usize, to: usize) -> Option<(V, V, usize)> 
 }
 
 /// A draft's detail (`DraftFeature`) from its span `from..to` and its
-/// angle (radians).
+/// angle (radians). `free_form` gives a stored face on a B-spline surface
+/// ([`faces::free_form`]).
+#[allow(clippy::too_many_arguments)]
 pub fn draft(
     stream: &[u8],
     from: usize,
@@ -207,6 +213,7 @@ pub fn draft(
     angle: Option<f64>,
     stored: &[StoredFace],
     later: &[u32],
+    free_form: &dyn Fn(&StoredFace) -> Option<faces::FreeForm>,
 ) -> Result<Value, String> {
     let angle = angle
         .filter(|a| *a > 0.0 && *a < std::f64::consts::FRAC_PI_2)
@@ -245,8 +252,26 @@ pub fn draft(
                 let side = if cone.material_inside { 1.0 } else { -1.0 };
                 let lean = -side * cone.half_angle.sin() * dot(cone.axis, normal);
                 drafted.push((Drafted::Cone { cone, face }, lean));
+            } else if let Some(f) = free_form(face) {
+                // It leans the same everywhere (a B-spline of the file
+                // follows the drafted face to its own tolerance).
+                let lean = dot(f.normal, normal);
+                let same = |n: &V| (dot(*n, normal) - lean).abs() < 1e-4;
+                if (lean.abs() - sin).abs() > 1e-4 || !f.others.iter().all(same) {
+                    return Err(no_angle.into());
+                }
+                drafted.push((
+                    Drafted::Free {
+                        inside: f.inside,
+                        n: f.normal,
+                    },
+                    lean,
+                ));
             } else {
-                return Err("a drafted face is neither flat nor round: not translated yet".into());
+                return Err(
+                    "a drafted face is neither flat, round nor free-form: not translated yet"
+                        .into(),
+                );
             }
         }
     }
@@ -273,6 +298,17 @@ pub fn draft(
                 let off = dot([0, 1, 2].map(|i| inside[i] - line[i]), n0);
                 face_ref([0, 1, 2].map(|i| inside[i] - off * n0[i]), "Plane")
             }
+            Drafted::Free { inside, n } => {
+                let along = dot(n, pull);
+                let n0 = unit([0, 1, 2].map(|i| n[i] - along * pull[i]))
+                    .ok_or("a drafted face lies in the neutral plane")?;
+                let height = dot([0, 1, 2].map(|i| inside[i] - origin[i]), pull);
+                let back = height * angle.tan();
+                face_ref(
+                    [0, 1, 2].map(|i| inside[i] + back * n0[i]),
+                    "BSplineSurface",
+                )
+            }
             Drafted::Cone { cone, face } => face_ref(
                 cylinder_point(&cone, face, origin).ok_or("a drafted face has no inside point")?,
                 "Cylinder",
@@ -291,6 +327,8 @@ pub fn draft(
 enum Drafted<'a> {
     /// Its plane (a point and the outward normal) and a point inside it.
     Plane { p: V, n: V, inside: V },
+    /// A free-form face: a point inside it and its outward normal there.
+    Free { inside: V, n: V },
     /// A drafted cylinder.
     Cone {
         cone: faces::Cone,
@@ -339,304 +377,4 @@ fn meet(a: (V, V), b: (V, V)) -> Option<V> {
     }
     let (k1, k2) = ((h1 - h2 * c) / det, (h2 - h1 * c) / det);
     Some([0, 1, 2].map(|i| k1 * n1[i] + k2 * n2[i]))
-}
-
-/// A Move Face's detail (`MoveFaceFeature`, mitcad#2930) where it moves
-/// planar faces of the imported body the history starts from by its
-/// distance (`distance`, m, its first dimension) along their normal: the
-/// records in `records` name the faces; each one's stored face (on the
-/// history's result, which keeps the face's id) lies on its imported
-/// face's plane moved by the distance along the imported face's normal,
-/// one way or the other, which the stored face tells, and every face moved
-/// the same *(the owner's assemblies of 7.12.2026: two imported parts with
-/// one face moved 1 mm and 30 mm along its normal)*. The faces are named
-/// by points inside the imported faces, the motion is a translation (cm).
-/// A turning move or one along another direction is not read: an error.
-pub fn move_faces(
-    stream: &[u8],
-    records: (usize, usize),
-    distance: Option<f64>,
-    imported: &[StoredFace],
-    stored: &[StoredFace],
-    later: &[u32],
-) -> Result<Value, String> {
-    let distance = distance
-        .filter(|d| *d > 0.0)
-        .ok_or("its distance was not read")?;
-    let keys = inputs(stream, records.0, records.1, later);
-    if keys.is_empty() {
-        return Err("its faces were not read".into());
-    }
-    // How far apart (m) the stored face's plane and the moved imported
-    // one may lie: the import's geometric tolerance (mitcad#224).
-    const TOLERANCE: f64 = 1e-5;
-    let mut moved = Vec::new();
-    let mut shift: Option<V> = None;
-    for key in &keys {
-        let (before, after) = (faces::named(key, imported), faces::named(key, stored));
-        let ([before], [after]) = (&before[..], &after[..]) else {
-            return Err(
-                "a face it moves is not one face of the imported body and one stored face".into(),
-            );
-        };
-        let (Some((p0, n0)), Some((p1, n1))) = (before.plane, after.plane) else {
-            return Err("a face it moves is not planar: not translated yet".into());
-        };
-        if dot(n0, n1) < 1.0 - 1e-9 {
-            return Err("a face it moves turned: its motion is not read".into());
-        }
-        let along = dot([p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]], n0);
-        if (along.abs() - distance).abs() > TOLERANCE {
-            return Err("a face it moves did not move by its distance along its normal: its motion is not read".into());
-        }
-        let t = n0.map(|x| x * along);
-        match shift {
-            Some(s) if (0..3).any(|i| (s[i] - t[i]).abs() > TOLERANCE) => {
-                return Err("its faces moved differently: its motion is not read".into());
-            }
-            Some(_) => {}
-            None => shift = Some(t),
-        }
-        let point = faces::inner_point(before).ok_or("a moved face has no inside point")?;
-        moved.push(face_ref(point, "Plane"));
-    }
-    let t = shift.unwrap_or_default().map(|x| x * CM);
-    Ok(json!({"faces": moved, "transform": [
-        [1.0, 0.0, 0.0, t[0]],
-        [0.0, 1.0, 0.0, t[1]],
-        [0.0, 0.0, 1.0, t[2]],
-        [0.0, 0.0, 0.0, 1.0],
-    ]}))
-}
-
-/// A Move Face's detail where it moves flat walls features of the history
-/// made from their sketches (mitcad#2930): a wall stands on the plane of a
-/// line of a sketch before the move (`lines`), extruded along the sketch's
-/// normal, and its stored face lies `distance` from there along its normal.
-/// Every face its records name moved the same way; the first record may
-/// name the edge the move's direction runs along instead, whose face still
-/// lies on its own sketch line. The faces are named by points inside the
-/// stored ones moved back. *(NIST's CTC 3: two walls of a cut moved
-/// 5.08 mm.)* A turning move, one along another direction and one of other
-/// faces are not read: an error.
-pub fn move_walls(
-    stream: &[u8],
-    records: (usize, usize),
-    distance: Option<f64>,
-    stored: &[StoredFace],
-    lines: &[super::edges::SketchLine],
-    later: &[u32],
-) -> Result<Value, String> {
-    const TOLERANCE: f64 = 1e-6;
-    let distance = distance
-        .filter(|d| *d > 0.0)
-        .ok_or("its distance was not read")?;
-    let keys = inputs(stream, records.0, records.1, later);
-    // Whether a sketch line made a wall on the plane `n·p = d`.
-    let made = |n: V, d: f64| {
-        lines.iter().any(|l| {
-            dot(l.normal, n).abs() < 1e-9
-                && (dot(l.start, n) - d).abs() < TOLERANCE
-                && (dot(l.end, n) - d).abs() < TOLERANCE
-        })
-    };
-    let mut moved = Vec::new();
-    let mut shift: Option<V> = None;
-    for (i, key) in keys.iter().enumerate() {
-        let pieces = planar(key, stored)?;
-        let (p, n) = pieces
-            .first()
-            .and_then(|f| f.plane)
-            .ok_or("a face it moves is not planar: not translated yet")?;
-        let at = dot(p, n);
-        let along = match (made(n, at - distance), made(n, at + distance)) {
-            (true, false) => distance,
-            (false, true) => -distance,
-            (false, false) if i == 0 && keys.len() > 1 && made(n, at) => continue,
-            _ => {
-                return Err(
-                    "where a face it moves stood before is not told by a sketch: its motion is not read"
-                        .into(),
-                );
-            }
-        };
-        let t = n.map(|x| x * along);
-        match shift {
-            Some(s) if (0..3).any(|i| (s[i] - t[i]).abs() > TOLERANCE) => {
-                return Err("its faces moved differently: its motion is not read".into());
-            }
-            Some(_) => {}
-            None => shift = Some(t),
-        }
-        for piece in pieces {
-            let q = faces::inner_point(piece).ok_or("a moved face has no inside point")?;
-            moved.push(face_ref([0, 1, 2].map(|i| q[i] - t[i]), "Plane"));
-        }
-    }
-    let t = shift.ok_or("its faces were not read")?.map(|x| x * CM);
-    Ok(json!({"faces": moved, "transform": [
-        [1.0, 0.0, 0.0, t[0]],
-        [0.0, 1.0, 0.0, t[1]],
-        [0.0, 0.0, 1.0, t[2]],
-        [0.0, 0.0, 0.0, 1.0],
-    ]}))
-}
-
-#[cfg(test)]
-mod move_faces_tests {
-    use super::super::edges::SketchLine;
-    use super::super::faces::{MARKER, StoredFace};
-    use super::{move_faces, move_walls};
-
-    /// A record naming the wall of place `place` (a side of an extrusion:
-    /// the place, -1, 0) of feature 135.
-    fn wall_record(place: u32) -> Vec<u8> {
-        let mut d: Vec<u8> = vec![0; 8];
-        d.extend_from_slice(&MARKER);
-        d.extend_from_slice(&[0, 0]);
-        d.extend_from_slice(&[0x80, 0x80, 0x00, 0x00, 0x82, 0x80, 0x85, 0x00]);
-        for v in [135, 0x512d_84c4, place, u32::MAX, 0] {
-            d.extend_from_slice(&v.to_le_bytes());
-        }
-        d.extend_from_slice(&[0; 32]);
-        d
-    }
-
-    /// Two walls of a cut on z = 11 mm, from lines of its sketch on
-    /// z = 6 mm: moved 5 mm along z. The first record's wall, on its own
-    /// line, tells the direction only; alone it is no moved face. A wall
-    /// whose sketch line lies elsewhere is not read.
-    #[test]
-    fn a_cut_s_walls_moved_from_their_sketch_lines() {
-        let wall = |place: i64, x: f64, z: f64| StoredFace {
-            ids: vec![vec![83, 135, 0x512d_84c4, 0, place, -1, 0]],
-            plane: Some(([0.0, 0.0, z], [0.0, 0.0, 1.0])),
-            loops: vec![vec![
-                [x, 0.0, z],
-                [x + 0.01, 0.0, z],
-                [x + 0.01, 0.01, z],
-                [x, 0.01, z],
-            ]],
-            ..StoredFace::default()
-        };
-        let stored = [
-            wall(3, 0.0, 0.02),
-            wall(10, 0.02, 0.011),
-            wall(14, 0.04, 0.011),
-        ];
-        let line = |x: f64, z: f64| SketchLine {
-            start: [x, 0.0, z],
-            end: [x + 0.01, 0.0, z],
-            normal: [0.0, 1.0, 0.0],
-        };
-        let lines = [line(0.0, 0.02), line(0.02, 0.006), line(0.04, 0.006)];
-        let d = [wall_record(3), wall_record(10), wall_record(14)].concat();
-        let read = |d: &[u8], lines: &[SketchLine]| {
-            move_walls(d, (0, d.len()), Some(0.005), &stored, lines, &[])
-        };
-        let detail = read(&d, &lines).expect("the move");
-        let faces = detail["faces"].as_array().unwrap();
-        assert_eq!(faces.len(), 2, "{detail}");
-        for f in faces {
-            let z = f["point_on_face"][2].as_f64().unwrap();
-            assert!((z - 0.6).abs() < 1e-9, "{detail}");
-        }
-        let t = &detail["transform"];
-        assert!((t[2][3].as_f64().unwrap() - 0.5).abs() < 1e-9, "{t}");
-        assert!(read(&wall_record(3), &lines).is_err());
-        assert!(read(&d, &lines[..2]).is_ok(), "one line made both");
-        assert!(read(&d, &lines[..1]).is_err());
-    }
-
-    fn square(z: f64, id: i64) -> StoredFace {
-        let s = 0.01;
-        StoredFace {
-            ids: vec![vec![52, 22, 0x668c_e529, 0, id]],
-            plane: Some(([0.0, 0.0, z], [0.0, 0.0, 1.0])),
-            loops: vec![vec![[0.0, 0.0, z], [s, 0.0, z], [s, s, z], [0.0, s, z]]],
-            ..StoredFace::default()
-        }
-    }
-
-    /// A record naming face 3 of the imported feature 22, whose stored
-    /// face lies 1 mm below the imported one: the face named inside the
-    /// imported face, moved by −1 mm along z (−0.1 cm); a stored face
-    /// 2 mm away or no distance: not read.
-    #[test]
-    fn a_face_moved_along_its_normal() {
-        let mut d: Vec<u8> = vec![0; 8];
-        d.extend_from_slice(&MARKER);
-        d.extend_from_slice(&[0, 0]);
-        d.extend_from_slice(&[0x82, 0x80, 0x00, 0x00, 0x84, 0x80, 0x6c, 0x0b]);
-        d.extend_from_slice(&22u32.to_le_bytes());
-        d.extend_from_slice(&0x668c_e529u32.to_le_bytes());
-        d.extend_from_slice(&3u32.to_le_bytes());
-        d.extend_from_slice(&[0; 32]);
-        let imported = [square(0.02, 3), square(0.0, 4)];
-        let stored = [square(0.019, 3), square(0.0, 4)];
-        let detail = move_faces(&d, (0, d.len()), Some(0.001), &imported, &stored, &[]).unwrap();
-        let faces = detail["faces"].as_array().unwrap();
-        assert_eq!(faces.len(), 1);
-        let p = faces[0]["point_on_face"].as_array().unwrap();
-        assert!((p[2].as_f64().unwrap() - 2.0).abs() < 1e-9, "{p:?}");
-        let t = &detail["transform"];
-        assert!((t[2][3].as_f64().unwrap() + 0.1).abs() < 1e-9, "{t}");
-        assert_eq!(t[0][3], 0.0);
-        assert_eq!(t[1][3], 0.0);
-        let far = [square(0.018, 3)];
-        assert!(move_faces(&d, (0, d.len()), Some(0.001), &imported, &far, &[]).is_err());
-        assert!(move_faces(&d, (0, d.len()), None, &imported, &stored, &[]).is_err());
-    }
-}
-
-#[cfg(test)]
-mod surface_offset_tests {
-    use super::super::faces::{MARKER, StoredFace};
-    use super::surface_offset;
-
-    /// A record naming face 3 of feature 22 and a planar stored face of
-    /// that name: one face reference, inside the face, and the distance
-    /// (0 m copies it); no record: not read.
-    #[test]
-    fn a_surface_offset_of_a_planar_face() {
-        let mut d: Vec<u8> = vec![0; 8];
-        d.extend_from_slice(&MARKER);
-        d.extend_from_slice(&[0, 0]);
-        d.extend_from_slice(&[0x82, 0x80, 0x00, 0x00, 0x84, 0x80, 0x6c, 0x0b]);
-        d.extend_from_slice(&22u32.to_le_bytes());
-        d.extend_from_slice(&0x668c_e529u32.to_le_bytes());
-        d.extend_from_slice(&3u32.to_le_bytes());
-        d.extend_from_slice(&[0; 32]);
-        let s = 0.01;
-        let face = StoredFace {
-            ids: vec![vec![52, 22, 0x668c_e529, 0, 3]],
-            plane: Some(([0.0, 0.0, 0.0], [0.0, 0.0, 1.0])),
-            loops: vec![vec![
-                [0.0, 0.0, 0.0],
-                [s, 0.0, 0.0],
-                [s, s, 0.0],
-                [0.0, s, 0.0],
-            ]],
-            ..StoredFace::default()
-        };
-        let stored = [face];
-        // 3 mm in the file's metres, in centimetres.
-        let detail = surface_offset(&d, (0, d.len()), 0.003, &stored, &[]).unwrap();
-        let faces = detail["faces"].as_array().unwrap();
-        assert_eq!(faces.len(), 1);
-        assert_eq!(faces[0]["geometry"]["type"], "Plane");
-        let p: Vec<f64> = faces[0]["point_on_face"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|v| v.as_f64().unwrap())
-            .collect();
-        assert!(p[2].abs() < 1e-7, "{p:?}");
-        assert!(p[..2].iter().all(|x| *x > 0.0 && *x < 1.0), "{p:?}");
-        let distance = detail["distance"]["value"].as_f64().unwrap();
-        assert!((distance - 0.3).abs() < 1e-7, "{distance}");
-        let copy = surface_offset(&d, (0, d.len()), 0.0, &stored, &[]).unwrap();
-        assert_eq!(copy["distance"]["value"], 0.0);
-        assert!(surface_offset(&[0; 64], (0, 64), 0.0, &[], &[]).is_err());
-    }
 }

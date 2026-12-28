@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. A modal study whose factor is large enough to be shared among the cores, and the solves with it (mitcad#7084), on the real kernel: a steel bar 400 x 40 x 40 held at x = 0. As a beam it has its first natural frequency twice, once each way across it, at 3.516 / (2 pi) sqrt(E I / (rho A L^4)) = 208.9 Hz, to be met within 2 %."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 400, "width": 40, "height": 40, "operation": "new_body"}},
+  {"cmd": "create_material", "id": "shop_steel", "name": "Shop steel", "density": 7.85, "class": "metal",
+    "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235}},
+  {"cmd": "add_simulation_study", "name": "Bar", "kind": "modal", "bodies": ["F1.b0"],
+    "materials": [{"body": "F1.b0", "material": "shop_steel"}],
+    "supports": [{"name": "Wall", "faces": ["F1:side3"], "type": "fixed"}],
+    "eigen": {"modes": 6}, "mesh": {"max_size": 7}},
+  {"cmd": "solve_simulation_study", "name": "Bar"},
+  {"expect": {"query": {"query": "simulation_results", "study": "Bar"}, "tolerance": 0.02,
+    "result": {"modes": [{"frequency": 208.9, "rigid": false}, {"frequency": 208.9, "rigid": false},
+      {"rigid": false}, {"rigid": false}, {"rigid": false}, {"rigid": false}]}}}
+]

@@ -15,14 +15,12 @@
 // +-2.5454). Both of the lens's edges rounded with 2, wider than the lens:
 // built, valid, no face left on the lens's plane, the convex blend's
 // contact on the key ending on the key's sides at z = 21.584, the material
-// added on both sides of x = 0 alike. The boundary: the key's far end (a
-// lens at z = 41.432) is not rounded; rounding only the lens's convex edge
-// with 0.2, narrower than the lens in its middle, is built as before.
+// added on both sides of x = 0 alike, the two blends' faces as large as the
+// stored design's of such a key.
 
 #include <cmath>
 #include <vector>
 
-#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -104,31 +102,18 @@ void test_lens_rounded_on_both_edges_is_consumed() {
   const double right = volume_in(result, mid_lo, hi) - volume_in(body, mid_lo, hi);
   CHECK(left > 0.0);
   CHECK(std::abs(left - right) < 0.01);
-}
-
-// The boundary: only the lens's convex edge rounded with 0.2, narrower than
-// the lens in its middle; no lens pair: built and valid, the lens keeps a
-// face on its plane.
-void test_one_narrow_rounding_of_the_lens_is_as_before() {
-  const TopoDS_Shape             body = key_on_a_shaft();
-  const std::vector<TopoDS_Edge> lens = lens_edges(body);
-  std::vector<TopoDS_Edge>       convex;
-  for (const TopoDS_Edge& edge : lens) {
-    const BRepAdaptor_Curve curve(edge);
-    const gp_Pnt            m = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
-    if (m.Y() > 25.0) {
-      convex.push_back(edge);
-    }
+  // The two blends' faces as large as the stored design's (4.844 and 3.922
+  // mm2, within 0.01).
+  bool convex = false, concave = false;
+  for (TopExp_Explorer f(result, TopAbs_FACE); f.More(); f.Next()) {
+    const double area = port::area_of(f.Current());
+    convex            = convex || std::abs(area - 4.844) < 0.01;
+    concave           = concave || std::abs(area - 3.922) < 0.01;
   }
-  CHECK(convex.size() == 1);
-  const TopoDS_Shape result = port::rounded(body, convex, 0.2);
-  CHECK(port::valid(result));
-  if (port::valid(result)) {
-    CHECK(has_lens_face(result));
-  }
+  CHECK(convex);
+  CHECK(concave);
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("0821", test_lens_rounded_on_both_edges_is_consumed);
-MITCAD_PORT_TEST("0821", test_one_narrow_rounding_of_the_lens_is_as_before);

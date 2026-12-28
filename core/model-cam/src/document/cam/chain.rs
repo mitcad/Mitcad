@@ -10,20 +10,29 @@
 //! corner, a loop that does not close or has an edge without a lasting
 //! name) is refused in words, so that nothing is added that the user did
 //! not mean.
+//!
+//! For the Boundary of a 3-axis operation (`any_height`) an edge beside no
+//! level face stands for the closed way round it, whatever its heights:
+//! the edges that go on from it without a corner, or else the outline of
+//! the face beside it that encloses by far the larger area seen from above
+//! (the ground a pocket's rim is cut out of, not the piece of its wall).
 
 #[allow(unused_imports)]
 use crate::ops::*;
 
+use std::collections::HashMap;
+
 use mitcad_vec3::{cross, norm, sub};
 use serde_json::{Value, json};
 
-use super::{Document, ModelError, invalid};
+use super::{Document, ModelError, SetupFrame, invalid};
 use crate::cam::outline::{self, Seg};
-use crate::cam::{CamInput, SetupRef};
+use crate::cam::{CamInput, SetupRef, engine};
 use crate::features::OccurrencePath;
 use crate::ids::BodyUid;
-use crate::kernel::Kernel;
-use crate::topo::{EdgeName, FaceBoundaryRef, FaceName};
+use crate::kernel::{Curve3, Kernel};
+use crate::topo::{EdgeName, FaceBoundaryRef, FaceName, TopoName};
+use crate::transform::Transform;
 
 /// The refusal of an edge beside no level face (the ticket's words).
 const NO_LEVEL_FACE: &str =
@@ -35,17 +44,26 @@ const NOT_IN_BOUNDARY: &str =
 const LOOPS_MEET: &str =
     "The outline round the edge meets another outline at a corner: pick its edges one by one.";
 const OPEN_LOOP: &str = "The outline round the edge does not close: pick its edges one by one.";
+const TWO_WAYS: &str =
+    "The edge lies between two faces with an outline each: pick the edges of the area one by one.";
 const UNNAMED_EDGE: &str =
     "The outline round the edge has an edge that cannot be picked: pick its edges one by one.";
 
-/// A boundary edge of the level face in the work plane: its name (none for
+/// As many edges are read one by one by their names.
+const ONE_BY_ONE: usize = 8;
+
+/// How many times larger seen from above the outline of the face on one
+/// side of an edge must be than the other's to be the one meant.
+const FAR_LARGER: f64 = 4.0;
+
+/// A boundary edge of a face in the work plane: its name (none for
 /// an open edge without a lasting name), its segments in the work frame
 /// and their two ends.
-struct BoundaryEdge {
-    name: Option<EdgeName>,
-    segs: Vec<Seg>,
-    start: [f64; 3],
-    end: [f64; 3],
+pub(crate) struct BoundaryEdge {
+    pub(super) name: Option<EdgeName>,
+    pub(super) segs: Vec<Seg>,
+    pub(super) start: [f64; 3],
+    pub(super) end: [f64; 3],
 }
 
 /// Commands and queries of this file, on a document.
@@ -54,12 +72,17 @@ pub trait CamChainCommands<K: Kernel> {
     /// `edge` that is level with `setup`'s work plane and the edges of its
     /// boundary loop that holds `edge`, starting at `edge` and going round
     /// the loop counterclockwise seen from above the work plane.
+    ///
+    /// With `any_height`, an edge beside no level face gives the closed way
+    /// round it at any height (the module's documentation), `face` the face
+    /// whose outline it is, null for edges that go on without a corner.
     fn cam_edge_chain_json(
         &self,
         setup: &SetupRef,
         body: BodyUid,
         edge: &EdgeName,
         occurrence: &OccurrencePath,
+        any_height: bool,
     ) -> Result<Value, ModelError>;
 }
 
@@ -70,15 +93,40 @@ impl<K: Kernel> CamChainCommands<K> for Document<K> {
         body: BodyUid,
         edge: &EdgeName,
         occurrence: &OccurrencePath,
+        any_height: bool,
     ) -> Result<Value, ModelError> {
-        let (face, edges) = self.cam_edge_chain(setup, body, edge, occurrence)?;
+        let (face, edges) = match self.cam_edge_chain(setup, body, edge, occurrence) {
+            Ok((face, edges)) => (Some(face), edges),
+            Err(level) if any_height => {
+                let sf = self.cam_setup_index(setup).and_then(|i| {
+                    self.cam_setup_frame(&self.state().cam.setups[i])
+                        .map_err(invalid)
+                });
+                // What is wrong with the setup or the body, not the edge.
+                let (Ok(sf), true) = (sf, self.body_shape(body).is_some()) else {
+                    return Err(level);
+                };
+                self.cam_edge_round(&sf, body, edge, occurrence)?
+            }
+            Err(e) => return Err(e),
+        };
         let edges: Vec<String> = edges.iter().map(ToString::to_string).collect();
-        Ok(json!({"face": face.to_string(), "edges": edges}))
+        Ok(json!({"face": face.map(|f| f.to_string()), "edges": edges}))
     }
 }
 
 /// What this crate alone calls of this file, on a document.
 pub(crate) trait CamChainOps<K: Kernel> {
+    /// The edges `names` of `shape` where `placement` puts them, in the
+    /// work frame; not all of them once Cancel was pressed.
+    fn cam_boundary_edges(
+        &self,
+        shape: &K::Shape,
+        names: Vec<EdgeName>,
+        placement: &Transform,
+        sf: &SetupFrame,
+    ) -> Vec<BoundaryEdge>;
+
     /// The level face beside `edge` and its loop that holds `edge`, in
     /// order (see [`Self::cam_edge_chain_json`]).
     fn cam_edge_chain(
@@ -88,9 +136,62 @@ pub(crate) trait CamChainOps<K: Kernel> {
         edge: &EdgeName,
         occurrence: &OccurrencePath,
     ) -> Result<(FaceName, Vec<EdgeName>), ModelError>;
+
+    /// The closed way round `edge` at any height: see
+    /// [`CamChainCommands::cam_edge_chain_json`].
+    fn cam_edge_round(
+        &self,
+        sf: &SetupFrame,
+        body: BodyUid,
+        edge: &EdgeName,
+        occurrence: &OccurrencePath,
+    ) -> Result<(Option<FaceName>, Vec<EdgeName>), ModelError>;
 }
 
 impl<K: Kernel> CamChainOps<K> for Document<K> {
+    fn cam_boundary_edges(
+        &self,
+        shape: &K::Shape,
+        names: Vec<EdgeName>,
+        placement: &Transform,
+        sf: &SetupFrame,
+    ) -> Vec<BoundaryEdge> {
+        // Many at once where the kernel can: one name is a look at every edge
+        // of the body. A name with several curves is asked for alone.
+        let mut known: HashMap<EdgeName, Curve3> = HashMap::new();
+        if names.len() > ONE_BY_ONE {
+            let all = self.kernel().named_edge_curves(shape).unwrap_or_default();
+            known.extend(all.into_iter().filter_map(|(name, curve)| match name {
+                TopoName::Edge(name) => Some((name, curve)),
+                _ => None,
+            }));
+        }
+        let mut out = Vec::new();
+        for name in names {
+            if engine::stop::asked() {
+                break;
+            }
+            let curves = match known.get(&name) {
+                Some(curve) => vec![curve.clone()],
+                None => self
+                    .kernel()
+                    .curves_of(shape, &TopoName::Edge(name.clone()))
+                    .unwrap_or_default(),
+            };
+            out.extend(curves.into_iter().filter_map(|curve| {
+                let segs = Self::cam_curve_segments(&[curve], placement, &sf.frame);
+                let (start, end) = (segs.first()?.a, segs.last()?.b);
+                Some(BoundaryEdge {
+                    name: Some(name.clone()),
+                    segs,
+                    start,
+                    end,
+                })
+            }));
+        }
+        out
+    }
+
     fn cam_edge_chain(
         &self,
         setup: &SetupRef,
@@ -171,6 +272,90 @@ impl<K: Kernel> CamChainOps<K> for Document<K> {
             .collect();
         Ok((face, names))
     }
+
+    fn cam_edge_round(
+        &self,
+        sf: &SetupFrame,
+        body: BodyUid,
+        edge: &EdgeName,
+        occurrence: &OccurrencePath,
+    ) -> Result<(Option<FaceName>, Vec<EdgeName>), ModelError> {
+        let shape = self
+            .body_shape(body)
+            .ok_or_else(|| invalid("The body is not in the design at the timeline marker."))?;
+        let input = CamInput::Edges {
+            body,
+            edges: vec![edge.clone()],
+            occurrence: occurrence.clone(),
+        };
+        let placement = self.cam_nest_placement(sf, &input).map_err(invalid)?;
+        let listed: Vec<EdgeName> = self
+            .kernel()
+            .edges(shape)
+            .map_err(|_| invalid(NOT_IN_BOUNDARY))?
+            .into_iter()
+            .filter_map(|e| e.name?.parse().ok())
+            .collect();
+        let read = |names| self.cam_boundary_edges(shape, names, &placement, sf);
+        // The loop that holds the edge, and the area it closes.
+        let closed = |edges: &[BoundaryEdge]| -> Result<(Vec<EdgeName>, f64), ModelError> {
+            let first = edges
+                .iter()
+                .position(|e| e.name.as_ref() == Some(edge))
+                .ok_or_else(|| invalid(NOT_IN_BOUNDARY))?;
+            let order = counterclockwise(edges, loop_from(edges, first)?);
+            let area = signed_area(&run_of(edges, &order)).abs();
+            let names = order
+                .iter()
+                .filter_map(|&i| edges[i].name.clone())
+                .collect();
+            Ok((names, area))
+        };
+        // The edges that go on from it without a corner.
+        let smooth = self
+            .kernel()
+            .tangent_chains(shape, false)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|group| {
+                group
+                    .iter()
+                    .filter_map(|name| name.parse().ok())
+                    .collect::<Vec<EdgeName>>()
+            })
+            .find(|group| group.contains(edge))
+            .unwrap_or_else(|| vec![edge.clone()]);
+        if let Ok((names, area)) = closed(&read(smooth))
+            && area > 0.0
+        {
+            return Ok((None, names));
+        }
+        let [a, b] = edge.faces();
+        let sides: Vec<&FaceName> = if a == b { vec![a] } else { vec![a, b] };
+        let mut found: Vec<(FaceName, Vec<EdgeName>, f64)> = Vec::new();
+        let mut why = invalid(NOT_IN_BOUNDARY);
+        for face in sides {
+            let round = listed
+                .iter()
+                .filter(|e| e.faces().contains(face))
+                .cloned()
+                .collect();
+            match closed(&read(round)) {
+                Ok((names, area)) => found.push((face.clone(), names, area)),
+                Err(e) => why = e,
+            }
+        }
+        found.sort_by(|p, q| q.2.total_cmp(&p.2));
+        match found.as_slice() {
+            [] => Err(why),
+            [(_, one, large), (_, other, small), ..]
+                if *large < small * FAR_LARGER && !same_edges(one, other) =>
+            {
+                Err(invalid(TWO_WAYS))
+            }
+            [(face, names, _), ..] => Ok((Some(face.clone()), names.clone())),
+        }
+    }
 }
 
 /// The boundary edges round the loop that holds `first`, starting with it
@@ -208,18 +393,32 @@ fn loop_from(edges: &[BoundaryEdge], first: usize) -> Result<Vec<usize>, ModelEr
     Ok(order)
 }
 
+/// Whether two loops are of the same edges.
+fn same_edges(a: &[EdgeName], b: &[EdgeName]) -> bool {
+    a.len() == b.len() && a.iter().all(|e| b.contains(e))
+}
+
 /// `order` (a closed loop from its first edge) turned so that it goes
 /// round counterclockwise in the work plane, still starting at its first
 /// edge.
 fn counterclockwise(edges: &[BoundaryEdge], order: Vec<usize>) -> Vec<usize> {
-    if order.len() < 2 {
+    if order.len() < 2 || signed_area(&run_of(edges, &order)) >= 0.0 {
         return order;
     }
-    // The loop's segments in the way the order goes: an edge met at its
-    // end is gone along backwards.
+    let mut turned = vec![order[0]];
+    turned.extend(order[1..].iter().rev());
+    turned
+}
+
+/// The segments of the loop `order` in the way it goes: an edge met at its
+/// end is gone along backwards.
+fn run_of(edges: &[BoundaryEdge], order: &[usize]) -> Vec<Seg> {
     let mut segs: Vec<Seg> = Vec::new();
-    let mut at = edges[order[0]].start;
-    for &i in &order {
+    let Some(&first) = order.first() else {
+        return segs;
+    };
+    let mut at = edges[first].start;
+    for &i in order {
         let e = &edges[i];
         if norm(sub(e.start, at)) <= norm(sub(e.end, at)) {
             segs.extend(e.segs.iter().copied());
@@ -233,19 +432,14 @@ fn counterclockwise(edges: &[BoundaryEdge], order: Vec<usize>) -> Vec<usize> {
             at = e.start;
         }
     }
-    if signed_area(&segs) >= 0.0 {
-        return order;
-    }
-    let mut turned = vec![order[0]];
-    turned.extend(order[1..].iter().rev());
-    turned
+    segs
 }
 
 /// The signed area a closed run of segments encloses in the work plane,
 /// positive counterclockwise: the polygon of their ends and, for each arc,
 /// the circular segment between it and its chord (a bulge is the tangent of
 /// a quarter of the arc's angle, positive counterclockwise).
-fn signed_area(segs: &[Seg]) -> f64 {
+pub(super) fn signed_area(segs: &[Seg]) -> f64 {
     segs.iter()
         .map(|s| {
             let polygon = (s.a[0] * s.b[1] - s.b[0] * s.a[1]) / 2.0;

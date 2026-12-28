@@ -107,13 +107,12 @@ geometry::ShapePtr body_at(const ShapeList& bodies, std::size_t index) {
 // A path curve of the geometry library (thin extrusions along curves, mitcad#463).
 geometry::PathCurve path_curve_of(const SweepCurve& input) { return path_curve(input); }
 
-std::shared_ptr<geometry::Shape> sweep_solid(rust::Str feature, const Frame& frame,
-                                             rust::Slice<const Region> regions, const SweepInput& input,
-                                             const ShapeList& bodies) {
+// The geometry's sweep spec of the bridge's input, without regions.
+geometry::SweepSpec sweep_spec_of(rust::Str feature, const Frame& frame, const SweepInput& input,
+                                  const ShapeList& bodies) {
   geometry::SweepSpec spec;
   spec.feature = std::string(feature);
   spec.frame = to_geometry(frame);
-  spec.regions = to_geometry(regions);
   spec.path = path(input.path);
   spec.extent1 = input.extent1;
   spec.extent2 = input.extent2;
@@ -176,6 +175,14 @@ std::shared_ptr<geometry::Shape> sweep_solid(rust::Str feature, const Frame& fra
   if (input.has_end_tip) {
     spec.end_tip = gp_Pnt(input.end_tip[0], input.end_tip[1], input.end_tip[2]);
   }
+  return spec;
+}
+
+std::shared_ptr<geometry::Shape> sweep_solid(rust::Str feature, const Frame& frame,
+                                             rust::Slice<const Region> regions, const SweepInput& input,
+                                             const ShapeList& bodies) {
+  geometry::SweepSpec spec = sweep_spec_of(feature, frame, input, bodies);
+  spec.regions = to_geometry(regions);
   return geometry::sweep(spec);
 }
 
@@ -361,6 +368,7 @@ std::shared_ptr<geometry::Shape> coil_solid(rust::Str feature, const Frame& fram
   spec.start_transition = input.ends[1];
   spec.end_transition = input.ends[2];
   spec.end_flat = input.ends[3];
+  spec.whole_names = input.whole_names;
   return geometry::coil(spec);
 }
 

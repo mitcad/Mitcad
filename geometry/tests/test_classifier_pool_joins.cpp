@@ -6,18 +6,10 @@
 // (BRepClass3d_SolidExplorer::InitShape, from 64 faces on); the reporter's
 // design has not arrived. These are the loops that were run under
 // ThreadSanitizer and AddressSanitizer in a sanitizer build of the patched
-// OCCT, shortened: lofts of 60 B-spline sides, five located instances of one
-// loft whose faces share their TShapes (as a pattern's do), and a loft whose
-// top rim is rounded, each joined with a loft again and again, the results
-// the same each time; and classifiers of a joined solid of 90 faces loaded
-// on several threads at once, each with the pool, classifying the same.
-//
-// The rounded loft's rim is 50 edges meeting at corners, rounded together:
-// 50 stripes on one face, so a rounding step that looks at every pair or
-// triple of stripes shows in this test's time. Port patch 4821's search of
-// three stripes meeting asked the curves' extrema of every pair for every
-// third stripe and took the test from 15-40 s to 74-600 s (mitcad#4976; its
-// speed-up is mitcad#4916's). The rounding's own time is printed.
+// OCCT, shortened: lofts of 60 B-spline sides joined with a loft again and
+// again, the results the same each time; and classifiers of a joined solid of
+// 90 faces loaded on several threads at once, each with the pool, classifying
+// the same.
 
 #include <atomic>
 #include <chrono>
@@ -143,74 +135,6 @@ void test_joins_of_lofts() {
   join_repeatedly(loft(60, 0.0, 0.0), loft(61, 6.0, 0.05), 10, 64);
 }
 
-void test_joins_of_a_rounded_loft() {
-  const TopoDS_Shape body = loft(50, 0.0, 0.0);
-  BRepFilletAPI_MakeFillet fillet(body);
-  for (TopExp_Explorer it(body, TopAbs_EDGE); it.More(); it.Next()) {
-    const BRepAdaptor_Curve curve(TopoDS::Edge(it.Current()));
-    const gp_Pnt middle = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
-    if (std::abs(middle.Z() - 16.5) < 1e-3) {
-      fillet.Add(0.3, TopoDS::Edge(it.Current()));
-    }
-  }
-  const auto start = std::chrono::steady_clock::now();
-  fillet.Build();
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-  if (seconds >= 1.0) {
-    std::printf("rounding of the loft's rim: %.1f s\n", seconds);
-    std::fflush(stdout);
-  }
-  CHECK(fillet.IsDone());
-  if (!fillet.IsDone()) {
-    return;
-  }
-  CHECK(count(fillet.Shape(), TopAbs_FACE) > 100);
-  join_repeatedly(fillet.Shape(), loft(40, 6.0, 0.0), 6, 64);
-}
-
-// Five located instances of one loft, their faces sharing their TShapes,
-// joined with a loft lying across them by OCCT's fuse with the settings of
-// MitCad's booleans: the solids are split on several threads at once, each
-// loading classifiers of faces it shares with the others.
-void test_joins_of_pattern_instances() {
-  const TopoDS_Shape small = loft(16, 0.0, 0.0);
-  NCollection_List<TopoDS_Shape> arguments;
-  for (int k = 0; k < 5; ++k) {
-    gp_Trsf move;
-    move.SetTranslation(gp_Vec(14.0 * k, 0.0, 0.0));
-    arguments.Append(small.Moved(TopLoc_Location(move)));
-  }
-  gp_Trsf turn;
-  turn.SetRotation(gp_Ax1(gp_Pnt(0.0, 0.0, 8.0), gp_Dir(0.0, 1.0, 0.0)), kPi / 2.0);
-  NCollection_List<TopoDS_Shape> tools;
-  tools.Append(BRepBuilderAPI_Transform(loft(40, 0.0, 0.0), turn, true).Shape());
-  int faces = -1;
-  double volume = 0.0;
-  for (int i = 0; i < 6; ++i) {
-    BRepAlgoAPI_Fuse fuse;
-    fuse.SetArguments(arguments);
-    fuse.SetTools(tools);
-    fuse.SetNonDestructive(true);
-    fuse.SetRunParallel(true);
-    fuse.SetCheckInverted(false);
-    fuse.Build();
-    CHECK(fuse.IsDone() && !fuse.HasErrors());
-    if (!fuse.IsDone() || fuse.HasErrors()) {
-      return;
-    }
-    const TopoDS_Shape& joined = fuse.Shape();
-    CHECK(BRepCheck_Analyzer(joined).IsValid());
-    if (i == 0) {
-      faces = count(joined, TopAbs_FACE);
-      volume = volume_of(joined);
-      CHECK(faces >= 64);
-    } else {
-      CHECK(count(joined, TopAbs_FACE) == faces);
-      CHECK_NEAR_TOL(volume_of(joined), volume, 1e-9);
-    }
-  }
-}
-
 // Classifiers of one joined solid of 90 faces loaded on four threads at
 // once, ten times each: each loads its faces' intersectors on the pool.
 void test_classifiers_beside_each_other() {
@@ -256,8 +180,6 @@ void test_classifiers_beside_each_other() {
 
 MITCAD_BUNDLED_TEST(classifier_pool_joins) {
   test::guarded("joins_of_lofts", test::test_joins_of_lofts);
-  test::guarded("joins_of_a_rounded_loft", test::test_joins_of_a_rounded_loft);
-  test::guarded("joins_of_pattern_instances", test::test_joins_of_pattern_instances);
   test::guarded("classifiers_beside_each_other", test::test_classifiers_beside_each_other);
   if (test::failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);

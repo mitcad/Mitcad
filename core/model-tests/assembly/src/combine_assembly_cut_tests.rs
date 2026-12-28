@@ -14,6 +14,7 @@
 
 use serde_json::{Value, json};
 
+use mitcad_model::features::combine::{NO_TARGET, SCOPE_AND_TARGET, SCOPE_CUT_ONLY};
 use mitcad_model::features::extrude_scope::TargetScope;
 use mitcad_model::features::{FeatureDef, SketchPlane};
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
@@ -176,13 +177,16 @@ fn a_scope_is_for_a_cut_without_a_target_body() {
     let mut join = combine(tool, &[(plate, first)], "square");
     join["operation"] = json!("join");
     join.as_object_mut().unwrap().remove("sheet_walls");
-    assert!(doc.add_feature(&def(join), None).is_err());
+    let error = doc.add_feature(&def(join), None).unwrap_err();
+    assert!(error.to_string().contains(SCOPE_CUT_ONLY), "{error}");
     let mut both = combine(tool, &[(plate, first)], "square");
     both["target"] = json!(plate_body);
-    assert!(doc.add_feature(&def(both), None).is_err());
+    let error = doc.add_feature(&def(both), None).unwrap_err();
+    assert!(error.to_string().contains(SCOPE_AND_TARGET), "{error}");
     let mut neither = combine(tool, &[(plate, first)], "square");
     neither.as_object_mut().unwrap().remove("cut_scope");
-    assert!(doc.add_feature(&def(neither), None).is_err());
+    let error = doc.add_feature(&def(neither), None).unwrap_err();
+    assert!(error.to_string().contains(NO_TARGET), "{error}");
 }
 
 fn rules() -> Value {

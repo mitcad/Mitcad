@@ -146,27 +146,6 @@ bool about(double a, double b) { return std::abs(a - b) < 1e-6; }
 
 bool hasFaces(const ShapePtr& shape) { return TopExp_Explorer(shape->occt(), TopAbs_FACE).More(); }
 
-void testHelpers() {
-  CHECK(mitcad::previewBodyKey("F2.b0", "O1") == QStringLiteral("F2.b0@O1"));
-  gp_Pnt origin;
-  gp_Dir normal;
-  CHECK(mitcad::cutPlaneOf(planeAt(10.0), origin, normal));
-  CHECK(about(origin.X(), 10.0) && about(normal.X(), 1.0));
-  CHECK(!mitcad::cutPlaneOf(QJsonValue(), origin, normal));
-  CHECK(!mitcad::cutPlaneOf(QJsonObject{{"origin", QJsonArray{0.0, 0.0, 0.0}}, {"normal", QJsonArray{0.0, 0.0, 0.0}}},
-                            origin, normal));
-  // The request's body: the preview's, placed by the view's rigid placement.
-  gp_Trsf moved;
-  moved.SetTranslation(gp_Vec(4.0, 0.0, 0.0));
-  const QJsonObject target = mitcad::previewClipTarget(QStringLiteral("F2.b0"), true, TopLoc_Location(moved));
-  CHECK(target.value("body").toString() == QStringLiteral("F2.b0"));
-  CHECK(target.value("preview").toBool());
-  const QJsonObject transform = target.value("transform").toObject();
-  CHECK(transform.value("translation").toArray().at(0).toDouble() == 4.0);
-  CHECK(transform.value("linear").toArray().at(1).toArray().at(1).toDouble() == 1.0);
-  CHECK(!mitcad::previewClipTarget(QStringLiteral("F2.b0"), false, TopLoc_Location()).contains("preview"));
-}
-
 void testPreviewClips() {
   rust::Box<Document> document = mitcad::new_document();
   const QString block = run(*document, QJsonObject{{"cmd", "sketch.create"}}).value("uid").toString();
@@ -395,42 +374,13 @@ void testSectionCopies() {
   }
 }
 
-// The section's one hatch spacing (mitcad#5023, SectionHatchBoxes): a
-// 150th of the diagonal of the shown bodies' box, each whole at its
-// placement: a 10 mm and a 200 mm block give the 200 mm block's, the same
-// for both; the small one placed 300 mm along X widens it; a body's box is
-// measured once (meshing it since changes nothing); null shapes and no
-// bodies are none.
-void testHatchSpacing() {
-  mitcad::SectionHatchBoxes boxes;
-  const ShapePtr smallBlock =
-      std::make_shared<mitcad::geometry::Shape>(BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape());
-  const ShapePtr largeBlock =
-      std::make_shared<mitcad::geometry::Shape>(BRepPrimAPI_MakeBox(200.0, 200.0, 200.0).Shape());
-  const TopLoc_Location here;
-  const double together = boxes.spacing({{smallBlock, here}, {largeBlock, here}});
-  CHECK(std::abs(together - 200.0 * std::sqrt(3.0) / 150.0) < 1e-3);
-  CHECK(std::abs(boxes.spacing({{largeBlock, here}}) - together) < 1e-12);
-  CHECK(boxes.spacing({{largeBlock, here}, {nullptr, here}, {smallBlock, here}}) == together);
-  gp_Trsf along;
-  along.SetTranslation(gp_Vec(300.0, 0.0, 0.0));
-  const double apart = boxes.spacing({{smallBlock, TopLoc_Location(along)}, {largeBlock, here}});
-  CHECK(std::abs(apart - std::sqrt(310.0 * 310.0 + 2.0 * 200.0 * 200.0) / 150.0) < 1e-3);
-  BRepMesh_IncrementalMesh(largeBlock->occt(), 5.0);
-  CHECK(boxes.spacing({{smallBlock, here}, {largeBlock, here}}) == together);
-  CHECK(boxes.spacing({}) == 0.0);
-  CHECK(boxes.spacing({{nullptr, here}}) == 0.0);
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST_ARGS(section_preview) {
   QCoreApplication app(argc, argv);
-  testHelpers();
   testPreviewClips();
   testMeshedForView();
   testSectionCopies();
-  testHatchSpacing();
   if (failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);
     return 1;

@@ -41,6 +41,7 @@ width_saved() {
 }
 
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   echo "=== Command search columns and width ($chrome)"
   export XDG_CONFIG_HOME=$settings_root/$chrome
   mkdir -p "$XDG_CONFIG_HOME/Mitcad"

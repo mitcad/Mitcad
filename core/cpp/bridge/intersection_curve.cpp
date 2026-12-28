@@ -18,6 +18,7 @@
 #include "mitcad/geometry/curve_on_face.hpp"
 #include "mitcad/geometry/intersection_curve.hpp"
 #include "mitcad/geometry/iso_curve.hpp"
+#include "mitcad/geometry/nearest_curve.hpp"
 #include "mitcad_bridge/kernel/intersection_curve.h"
 
 namespace mitcad::bridge {
@@ -250,6 +251,11 @@ CrossingCurve curve_on_faces(const geometry::Shape& shape, rust::Slice<const rus
   }
   const std::vector<gp_Pnt> through = face_curve_points(points);
   return convert(geometry::curve_on_faces(shape, names, through, face_curve_end(ends, 0), face_curve_end(ends, 7)));
+}
+
+rust::Vec<CrossingCurve> nearest_curves(rust::Slice<const SweepCurve> source, const ShapeList& onto,
+                                        rust::Slice<const rust::String> faces, rust::Slice<const std::size_t> counts) {
+  return converted(geometry::nearest_curves(chain(source), section_side(onto, faces, counts)));
 }
 
 } // namespace mitcad::bridge

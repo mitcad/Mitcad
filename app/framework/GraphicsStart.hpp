@@ -126,7 +126,7 @@ GraphicsStart startGraphics(const QList<QSurfaceFormat>& formats, bool forceFail
 // view's own EGL context fail, in every start of the run.
 bool viewEglTestFailure();
 
-// Starts this program again in this process with `arguments` (the
+// Starts this program again in this process (startProgramAgain) with `arguments` (the
 // command line as main() got it) on `fallback`'s platform, with `note` in
 // MITCAD_GRAPHICS_FALLBACK, `restarts` + 1 in MITCAD_GRAPHICS_RESTARTS and
 // `tried` (the options tried so far, this start's included) in

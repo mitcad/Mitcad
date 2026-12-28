@@ -60,10 +60,52 @@ the two curves are closer than that.
   and all its pcurves, so that the faces sharing the edge keep one polygon.
   At last the polygon's first segment runs from the vertex past the
   crossing.
+- The first segments leave the vertex within 45 degrees of each other in
+  space too, and a crossing of the two segments that end at the edges'
+  other common vertex is not this vertex's; in a wire of two edges the
+  parameter curves' ends there are compared as one point, as
+  `fixFaceBoundaries` joins them right after (mitcad#7291, below).
 - Elsewhere nothing changes. No catch is added.
+
+## A smooth hole is no cusp (mitcad#7291)
+
+MitCad Cloud report #2577: in an imported machine of about 43 000 faces the
+second "o" of a robot's label had the right half of its opening filled, at
+every zoom, and selected with the letter. The letters are solids of 0.3 mm
+whose two large faces lie on cylinders of 2142 mm, each loop of two edges
+that meet at the letter's top and bottom.
+
+A cylinder's parameters are an angle and a length: 1 mm across is 0.0005
+of `u`, 1 mm along is 1 of `v`. In that plane the two sides of the opening
+leave its smooth top (180 degrees apart in space) 0.4 to 1.5 degrees apart,
+which is within the patch's 5. At the bottom, the edges' other common
+vertex, their parameter curves ended about 2e-9 mm apart, projected from the
+curves in space each on its own, so that the two last segments crossed. That
+crossing was taken for the top's: the point next to the top was taken out of
+one side, again and again, until the side was its two ends. The opening was
+then triangulated between the other side and that chord. The machine's size,
+the batches and the reuse of triangulations have no part in it; it depends on
+the direction of a gap far below every tolerance, which is why one letter of
+four had it, and why the four letters exported alone, their parameter curves
+written anew and ending in one point, did not.
+
+`BRepMesh_ModelHealer` alone (without 1804) has no such step, as the
+reporter found with OCCT's own meshing.
 
 ## Reports and tests
 
+- `geometry.port.1804`: the letter's face with an oval and with a pointed
+  opening, the sides' parameter curves apart by 2e-9, 1e-6 and 0.0005 mm in
+  twelve directions at the bottom, at the top and at both: 216 faces, both
+  halves of every opening free of triangles. The pointed one is a cusp in
+  space at both ends (23 degrees), so that the second rule is tested without
+  the first.
+- `app.view_letter_openings_reported`: the reported letters, as exported and
+  with their edges' curves in space alone, by themselves and in a STEP
+  assembly of 43 032 faces, meshed as the view meshes them.
+- `tools/ui-letter-opening-test.sh`, `app.ui-windows-letter-opening` and
+  `app.ui-macos-letter-opening`: the view's pixels on both halves of an
+  opening, shaded and selected, at three zoom levels, Floating and Docked.
 - `cli.fcstd_bend_reported`: the reported design (from
   `MITCAD_MITCAD_REPORTED`, never committed) with its bend radius set to
   24.5, 25 and 32 exported as STL at deviations of 0.0005, 0.002, 0.01 and

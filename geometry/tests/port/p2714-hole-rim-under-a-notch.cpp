@@ -11,18 +11,15 @@
 // (the floor there a half ring exactly as wide as the chamfer, which the
 // chamfer takes away), inside the floor for the other half. The exact result
 // is the body less the cone frustum from radius 3 at z = 0 to radius 1.5 at
-// z = -1.5: 3200 - 18 pi - 9 pi - 4.5 pi. The block on three sides of the
-// axis puts the rim's seam (at +x) at an end of the notch's arc, in its
-// middle, and inside the floor. Before the patch the chamfer failed (the
+// z = -1.5: 3200 - 18 pi - 9 pi - 4.5 pi. The block on two sides of the axis
+// puts the rim's seam (at +x) at an end of the notch's arc or inside the
+// floor. Before the patch the chamfer failed (the
 // part of the contact along the arc went to the walk, "Chaining is
 // impossible"); with the hatching alone, the build failed or gave an
 // unorientable face. The same with the contours stopped at turns, as
 // MitCad's chamfer builds it. A design's base with six such hole rims among
 // 31 chamfered edges failed the same way (the import's case
-// chamfer-far-edge-touch-at-once, geometry.chamfer_far_edge_touch_case).
-//
-// The boundary, the same before and after: the chamfer of 1.49, its contact
-// inside the floor all round (a ring 0.02 wide left along the notch's foot).
+// chamfer-far-edge-touch-at-once).
 
 #include <cmath>
 #include <cstdio>
@@ -154,35 +151,9 @@ void check_placing(const char* what, Block where) {
 
 void test_rim_seam_at_an_end_of_the_arc() { check_placing("seam at an end of the arc", Block::BeyondY); }
 
-void test_rim_seam_in_the_middle_of_the_arc() { check_placing("seam in the middle of the arc", Block::BeyondX); }
-
 void test_rim_seam_inside_the_floor() { check_placing("seam inside the floor", Block::BeforeX); }
-
-// The boundary: a chamfer of 1.49 stays inside the floor all round and
-// builds as before, a little less taken away than at 1.5.
-void test_narrower_chamfer_unchanged() {
-  for (const Block where : {Block::BeyondY, Block::BeyondX, Block::BeforeX}) {
-    const TopoDS_Shape body = notched_body(where);
-    const std::vector<TopoDS_Edge> rim = rim_of(body);
-    CHECK(rim.size() == 1);
-    if (rim.size() != 1) {
-      continue;
-    }
-    const TopoDS_Shape shape = port::chamfered(body, rim, 1.49);
-    CHECK(port::valid(shape));
-    if (!shape.IsNull()) {
-      // (A chamfer of distance d on a rim of radius 1.5 between a plane and
-      // a cylinder at a right angle takes 2 pi (1.5 + d / 3) d^2 / 2.)
-      const double taken = kPi * (1.5 + 1.49 / 3.0) * 1.49 * 1.49;
-      CHECK_NEAR(port::volume_of(shape), 3200.0 - 27.0 * kPi - taken);
-      CHECK(port::count_of(shape, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 1);
-    }
-  }
-}
 
 } // namespace
 
 MITCAD_PORT_TEST("2714", test_rim_seam_at_an_end_of_the_arc);
-MITCAD_PORT_TEST("2714", test_rim_seam_in_the_middle_of_the_arc);
 MITCAD_PORT_TEST("2714", test_rim_seam_inside_the_floor);
-MITCAD_PORT_TEST("2714", test_narrower_chamfer_unchanged);

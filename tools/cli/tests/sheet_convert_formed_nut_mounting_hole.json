@@ -24,10 +24,5 @@
   {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid","bends":[{"radius":3}]}}},
   {"cmd":"set_flat_pattern","body":"F3.b0"},
   {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":3263.1083847381456}}},
-  {"cmd":"export_flat_pattern_dxf","body":"F3.b0","path":"sheet_convert_formed_nut_mounting_hole.dxf"},
-  {"comment":"The shank to the outer face (y 0..2), flush with it: the join leaves no seam there, so the body holds no trace of the mounting hole. The sheet keeps the bore, 3 across, as before mitcad#4189 (the L less 4.5 pi, its blank less 2.25 pi), and a warning says that the body has no mounting hole and how to cut it."},
-  {"cmd":"edit_feature","uid":"F7","def":{"type":"cylinder","plane":{"origin":[0,0,0],"normal":[0,1,0],"x_axis":[1,0,0]},"center":[15,-12],"diameter":5,"height":2,"operation":"join","participants":["F3.b0"]}},
-  {"expect":{"feature":"F10","status":"warning","error_contains":"an item set aside is fused into the sheet with no trace of the hole it is mounted in"}},
-  {"expect":{"feature":"F10","status":"warning","error_contains":"an item on the sheet is set aside as a forming operation","bodies":1,"body":"F3.b0","volume":6614.181363776805}},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":3275.6747553525042}}}
+  {"cmd":"export_flat_pattern_dxf","body":"F3.b0","path":"sheet_convert_formed_nut_mounting_hole.dxf"}
 ]

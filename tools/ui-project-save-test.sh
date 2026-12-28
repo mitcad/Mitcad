@@ -62,6 +62,7 @@ save_as_elsewhere "$LOOSE/part.mitcad"
 ui_focus_main
 ui_expect_new "Saved $LOOSE/part.mitcad" "saved"
 ui_expect_new "Project indicator: not in a project" "a loose file"
+ui_expect_new "Version status: none" "no version history there"
 indicator_choose "Save to Project..."
 ui_expect_new "Project picker Save to Project: a place, reading the projects" "the project picker (mitcad#503)"
 ui_focus_dialog '^Save to Project$'
@@ -74,8 +75,8 @@ ui_step "create (Enter)"                 ui_key Return
 ui_expect_new "Recorded $LOOSE/part.mitcad in the project $LOOSE" "recorded in its folder's project" 20
 ui_focus_main
 ui_expect_new "Project indicator: loose, local" "the indicator: loose, Local"
-first=$(in_git "$LOOSE" log --reverse --format=%s | head -1)
-[ "$first" = "Create project loose" ] || ui_fail "the first version is '$first'"
+first=$(in_git "$LOOSE" log --reverse --format='%s|%an' | head -1)
+[ "$first" = "Create project loose|Ada Tester" ] || ui_fail "the first version is '$first'"
 expect_git "$LOOSE" "ls-tree --name-only $(in_git "$LOOSE" rev-list --max-parents=0 HEAD) part.mitcad" "part.mitcad" \
   "the design in the first version"
 expect_clean "$LOOSE" "git status is clean"

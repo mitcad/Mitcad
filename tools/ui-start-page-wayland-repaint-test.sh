@@ -185,7 +185,7 @@ run_case() {
     fi
     echo "expect-ever '^Paint check after the window was shown: ' 60"
     [ "$opaque" = yes ] && echo "start-page-opaque on"
-    echo "sleep 1000"
+    echo "wait-idle 60"
     echo "mark"
     echo "window-repaint"
     echo "wait-log '^Paint check after a repaint of the whole window: ' 30"
@@ -234,6 +234,7 @@ run_case() {
 }
 
 for chrome in $CHROMES; do
+  ui_layout_pass "$chrome" || continue
   for scale in $SCALES; do
     for design in $DESIGNS; do
       run_case "$chrome" "$scale" "$design" no

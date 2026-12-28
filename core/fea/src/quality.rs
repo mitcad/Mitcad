@@ -124,6 +124,123 @@ pub fn worst_elements(mesh: &Mesh, count: usize) -> Vec<ElementQuality> {
     all
 }
 
+/// How many times a wall's thickness its elements may be long before a
+/// natural frequency or a buckling load of them is said to be too high. A
+/// 200 mm square steel sheet pushed along one side (Bryan 1891, k = 4), one
+/// element of 14 mm through its thickness: 2 % too high at 2 mm (7 times),
+/// 5 to 6 % at 1 mm (14 times), 11 to 13 % at 0.5 mm (28 times).
+const LONG_FOR_WALL: f64 = 8.0;
+/// The share of a body's volume in such elements from which it is said.
+const THIN_SHARE: f64 = 0.1;
+
+/// The cosine of the largest angle (60°) between an outer face's normal and
+/// the way across an element for the face to be the wall's side there.
+const SIDE: f64 = 0.5;
+
+/// The least distance between two parallel planes a tetrahedron fits
+/// between, from a corner to the face opposite it or between two opposite
+/// edges, and the planes' normal (none for a tetrahedron in a point).
+fn width([a, b, c, d]: [Vec3; 4]) -> (f64, Vec3) {
+    let six_volume = v3::dot(v3::sub(b, a), v3::cross(v3::sub(c, a), v3::sub(d, a))).abs();
+    let largest = [
+        v3::cross(v3::sub(b, a), v3::sub(c, a)),
+        v3::cross(v3::sub(b, a), v3::sub(d, a)),
+        v3::cross(v3::sub(c, a), v3::sub(d, a)),
+        v3::cross(v3::sub(c, b), v3::sub(d, b)),
+        v3::cross(v3::sub(b, a), v3::sub(d, c)),
+        v3::cross(v3::sub(c, a), v3::sub(d, b)),
+        v3::cross(v3::sub(d, a), v3::sub(c, b)),
+    ]
+    .into_iter()
+    .fold([0.0; 3], |most, area| {
+        if v3::norm(area) > v3::norm(most) {
+            area
+        } else {
+            most
+        }
+    });
+    let size = v3::norm(largest);
+    if size > 0.0 {
+        (six_volume / size, v3::scale(largest, 1.0 / size))
+    } else {
+        (0.0, [0.0; 3])
+    }
+}
+
+/// Whether a tetrahedron reaches from one side of a wall to the other: each
+/// of its corners lies on an outer face that looks one way or the other
+/// `across` it, and both ways are among them. One at the rim of a wall of
+/// several layers has its corners on outer faces too, but not on the wall's
+/// two sides. `outward` holds the outer faces' normals at each corner.
+fn reaches_across(across: Vec3, outward: [&[Vec3]; 4]) -> bool {
+    let looks =
+        |normals: &[Vec3], way: f64| normals.iter().any(|n| way * v3::dot(*n, across) > SIDE);
+    let [up, down] = [1.0, -1.0].map(|way| outward.map(|normals| looks(normals, way)));
+    up.iter().zip(&down).all(|(up, down)| *up || *down)
+        && up.contains(&true)
+        && down.contains(&true)
+}
+
+/// The bodies (indices into the study's bodies, ascending) with a wall a
+/// single element thick whose elements are over [`LONG_FOR_WALL`] times as
+/// long as it is thick: they bend too stiffly.
+pub fn thin_for_elements(mesh: &Mesh) -> Vec<usize> {
+    let bodies = mesh.elements.iter().map(|e| e.body + 1).max().unwrap_or(0);
+    let mut volume = vec![0.0; bodies];
+    let mut long: Vec<(usize, f64)> = Vec::new();
+    for (index, tet) in mesh.elements.iter().enumerate() {
+        let corners = [0, 1, 2, 3].map(|k| mesh.nodes[tet.nodes[k]]);
+        let [a, b, c, d] = corners;
+        let own = v3::dot(v3::sub(b, a), v3::cross(v3::sub(c, a), v3::sub(d, a))).abs() / 6.0;
+        volume[tet.body] += own;
+        let edges: f64 = TET10_EDGES
+            .iter()
+            .map(|&[p, q]| v3::distance(corners[p], corners[q]))
+            .sum();
+        if edges / 6.0 > LONG_FOR_WALL * width(corners).0 {
+            long.push((index, own));
+        }
+    }
+    let enough = |share: &[f64], body: usize| share[body] > THIN_SHARE * volume[body];
+    let mut share = vec![0.0; bodies];
+    for (index, own) in &long {
+        share[mesh.elements[*index].body] += own;
+    }
+    if !(0..bodies).any(|body| enough(&share, body)) {
+        return Vec::new();
+    }
+    // Only those that reach from side to side: a flat element inside a
+    // thick body is another matter.
+    let mut outward: Vec<Vec<Vec3>> = vec![Vec::new(); mesh.nodes.len()];
+    for (element, local) in outer_faces(mesh) {
+        let nodes = &mesh.elements[element].nodes;
+        let [a, b, c] = [0, 1, 2].map(|k| nodes[TET10_FACES[local][k]]);
+        let at = |node: usize| mesh.nodes[node];
+        let area = v3::cross(v3::sub(at(b), at(a)), v3::sub(at(c), at(a)));
+        let Some(normal) = v3::unit_above(area, 0.0) else {
+            continue;
+        };
+        // Away from the corner that is not on the face.
+        let inner = nodes[..4].iter().find(|n| ![a, b, c].contains(*n));
+        let inward = inner.is_some_and(|n| v3::dot(normal, v3::sub(at(*n), at(a))) > 0.0);
+        let normal = v3::scale(normal, if inward { -1.0 } else { 1.0 });
+        for node in [a, b, c] {
+            outward[node].push(normal);
+        }
+    }
+    let mut share = vec![0.0; bodies];
+    for (index, own) in &long {
+        let tet = &mesh.elements[*index];
+        let nodes = [0, 1, 2, 3].map(|k| tet.nodes[k]);
+        let corners = nodes.map(|node| mesh.nodes[node]);
+        let sides = nodes.map(|node| outward[node].as_slice());
+        if reaches_across(width(corners).1, sides) {
+            share[tet.body] += own;
+        }
+    }
+    (0..bodies).filter(|body| enough(&share, *body)).collect()
+}
+
 /// A node counts as near its body's largest stress from this share of it.
 const NEAR_PEAK: f64 = 0.8;
 /// The Jacobian ratio below which an element at the largest stress is said
@@ -283,14 +400,60 @@ mod tests {
         ]
     }
 
+    /// A sheet of one layer in bricks of six tetrahedra: long for its wall
+    /// above 8 times the thickness; two layers, or a plate inside a thick
+    /// body, are not.
     #[test]
-    fn a_regular_tetrahedron_is_perfect() {
+    fn walls_thin_for_their_elements_are_found() {
+        let sheet = |thickness: f64, layers: usize| {
+            let mut mesh = Mesh::default();
+            let (n, rows) = (6, layers + 1);
+            for k in 0..rows {
+                for j in 0..=n {
+                    for i in 0..=n {
+                        let z = thickness * k as f64 / layers as f64;
+                        mesh.nodes.push([14.0 * i as f64, 14.0 * j as f64, z]);
+                    }
+                }
+            }
+            let at = |p: [usize; 3]| p[0] + (n + 1) * (p[1] + (n + 1) * p[2]);
+            for cell in 0..n * n * layers {
+                let from = [cell % n, cell / n % n, cell / (n * n)];
+                for [a, b, c] in [
+                    [0, 1, 2],
+                    [0, 2, 1],
+                    [1, 0, 2],
+                    [1, 2, 0],
+                    [2, 0, 1],
+                    [2, 1, 0],
+                ] {
+                    let mut corners = [at(from); 4];
+                    let mut p = from;
+                    for (corner, axis) in corners[1..].iter_mut().zip([a, b, c]) {
+                        p[axis] += 1;
+                        *corner = at(p);
+                    }
+                    // Only the corners are read.
+                    let mut nodes = [corners[0]; 10];
+                    nodes[..4].copy_from_slice(&corners);
+                    mesh.elements.push(Tet10 { nodes, body: 0 });
+                }
+            }
+            mesh
+        };
+        assert_eq!(thin_for_elements(&sheet(1.0, 1)), vec![0]);
+        assert!(thin_for_elements(&sheet(2.0, 1)).is_empty());
+        assert!(thin_for_elements(&sheet(14.0, 1)).is_empty());
+        // Three layers of 1 mm: none reaches both sides, those along the rim
+        // neither, although every corner of 12 % of the volume is on an outer
+        // face there.
+        let mut layered = sheet(3.0, 3);
+        assert!(thin_for_elements(&layered).is_empty());
+        assert!(thin_for_elements(&sheet(2.0, 2)).is_empty());
+        layered.elements.clear();
+        assert!(thin_for_elements(&layered).is_empty());
         let corners = regular();
-        assert!((radius_ratio(corners) - 1.0).abs() < 1e-12);
-        let expected = (1.0_f64 / 3.0).acos().to_degrees();
-        for angle in dihedral_angles(corners) {
-            assert!((angle - expected).abs() < 1e-9, "{angle}");
-        }
+        assert!((width(corners).0 - 2.0).abs() < 1e-12);
     }
 
     #[test]

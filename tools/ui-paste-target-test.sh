@@ -57,5 +57,7 @@ paste_target() {
 }
 
 paste_target "Floating" --chrome=floating
-paste_target "Docked" --chrome=docked
+if ui_layout_part docked; then
+  paste_target "Docked" --chrome=docked
+fi
 ui_finish 'UI Paste on a component that is not active'

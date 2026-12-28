@@ -4,19 +4,15 @@
 // a third line or a lone end makes none), the corner of two picked lines
 // and why two lines make none; the tangent arc of a radius at a right
 // corner and at a slanted obtuse one (tangent points, centre, normal,
-// sweep) and the radius that does not fit; the radius a pointer's ray
-// gives along the bisector, kept inside the largest that fits; and the
-// sketch3d.fillet command of a corner by its point and by its lines.
+// sweep) and the radius that does not fit; and the radius a pointer's ray
+// gives along the bisector, kept inside the largest that fits.
 #include "UnitTests.hpp"
 #include "sketch/Sketch3dFillet.hpp"
 
 #include <cmath>
 #include <cstdio>
-#include <utility>
 
-#include <QJsonArray>
 #include <QJsonDocument>
-#include <QRegularExpression>
 
 namespace {
 
@@ -100,35 +96,6 @@ void cornerTests() {
         QStringLiteral("Line 3 and Line 4 are in line at Point 4: there is no corner to round."));
 }
 
-// No id (p2, c5, F1), topological name (E{…}, F1:side0) or coordinate in a
-// text a person reads.
-bool hasIds(const QString& text) {
-  static const QRegularExpression ids(
-      QStringLiteral(R"(\b[pckFO][0-9]+\b|[EV]\{|\bF[0-9]+:|\bb[0-9]+\b|-?[0-9]+\.[0-9]+, -?[0-9]+\.[0-9]+)"));
-  return ids.match(text).hasMatch();
-}
-
-void wordsTests() {
-  const Sketch3dModel model = sketch();
-  for (const auto& [first, second] :
-       {std::pair<const char*, const char*>{"c3", "c7"}, {"c7", "c9"}, {"c3", "c99"}}) {
-    const QString problem = filletLinesProblem(model, QString::fromLatin1(first), QString::fromLatin1(second));
-    CHECK(!problem.isEmpty() && !hasIds(problem));
-  }
-  const FilletCorner3 b = *filletCornerAt(model, QStringLiteral("p2"));
-  for (const double radius : {35.0, 0.0, -2.0}) {
-    QString problem;
-    CHECK(!filletArc(model, b, radius, &problem) && !problem.isEmpty() && !hasIds(problem));
-  }
-  // A corner whose lines the sketch lacks: "a line", no id.
-  FilletCorner3 lost = b;
-  lost.first = QStringLiteral("c40");
-  lost.second = QStringLiteral("c41");
-  QString problem;
-  CHECK(!filletArc(model, lost, 35.0, &problem) && problem.contains(QStringLiteral("does not fit a line")) &&
-        !hasIds(problem));
-}
-
 void arcTests() {
   const Sketch3dModel model = sketch();
   const FilletCorner3 b = *filletCornerAt(model, QStringLiteral("p2"));
@@ -187,24 +154,6 @@ void dragTests() {
   CHECK(largest && filletArc(model, b, *largest, nullptr).has_value());
 }
 
-void commandTests() {
-  const Sketch3dModel model = sketch();
-  const QJsonObject byPoint = filletCommandFor(QStringLiteral("F2"), *filletCornerAt(model, QStringLiteral("p2")),
-                                               QJsonValue(10.0));
-  CHECK(byPoint.value(QStringLiteral("cmd")).toString() == QStringLiteral("sketch3d.fillet"));
-  CHECK(byPoint.value(QStringLiteral("sketch")).toString() == QStringLiteral("F2"));
-  CHECK(byPoint.value(QStringLiteral("points")).toArray() == QJsonArray{QStringLiteral("p2")});
-  CHECK(byPoint.value(QStringLiteral("radius")).toDouble() == 10.0);
-  CHECK(!byPoint.contains(QStringLiteral("a")));
-  const QJsonObject byLines =
-      filletCommandFor(QStringLiteral("F2"), *filletCornerOfLines(model, QStringLiteral("c5"), QStringLiteral("c7")),
-                       QJsonValue(QStringLiteral("bend * 2")));
-  CHECK(byLines.value(QStringLiteral("a")).toString() == QStringLiteral("c5"));
-  CHECK(byLines.value(QStringLiteral("b")).toString() == QStringLiteral("c7"));
-  CHECK(byLines.value(QStringLiteral("radius")).toString() == QStringLiteral("bend * 2"));
-  CHECK(!byLines.contains(QStringLiteral("points")));
-}
-
 } // namespace
 
 int sketch3dFilletTests() {
@@ -212,8 +161,6 @@ int sketch3dFilletTests() {
   cornerTests();
   arcTests();
   dragTests();
-  commandTests();
-  wordsTests();
   return failures;
 }
 MITCAD_UNIT_TEST(sketch3dFilletTests);

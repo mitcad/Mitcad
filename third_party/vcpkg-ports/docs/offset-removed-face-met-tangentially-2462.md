@@ -870,18 +870,14 @@ that solid is valid since).
   OCCT alone: the notched block with its back wall at y 17.6 and 17.0,
   Sharp: one valid solid of the body's volume less the cavity, in the wall
   over the notch at the top's plane, in the cavity just before it.
-- `geometry.shell_rounded_top_notch` (`test_shell_rounded_top_notch.cpp`):
-  MitCad's Shell of the same block (box, fillet of the top's edges, cut,
-  the top removed, 2 inside): one valid solid of that volume.
 - OCCT lab case `4166-rounded-top-notch-open`: the block without the notch
   and with its back wall at 17.6, 17.0, 17.9 and 18.5, as in the table
   above.
 - `geometry.port.4372` (`p4372-thick-solid-tangent-cap-crossed-inside-the-sides-offsets.cpp`),
-  OCCT alone: the cylinder with its back wall at 17.6 and 17.9, the same a
-  fifteenth as large, 4166's block forty times as large (each against its
-  cavity built by booleans, 1e-6 relative) and the closed spline extruded
-  25 (against the cavity of its own thick solid without the notch, 1e-4):
-  one valid solid, points in the wall over the notch and in the cavity.
+  OCCT alone: the cylinder with its back wall at 17.6 and 17.9 and 4166's block
+  forty times as large (each against its cavity built by booleans, 1e-6
+  relative): one valid solid, points in the wall over the notch and in the
+  cavity.
 - `geometry.shell_round_top_notch` (`test_shell_round_top_notch.cpp`):
   MitCad's Shell of the cylinder at 17.6: one valid solid of that volume.
 - OCCT lab case `4372-round-top-notch-open`: the cylinder at 17.6, 17.0,
@@ -889,12 +885,11 @@ that solid is valid since).
   the kind (the cylinder small, the spline extrusions normal, huge and
   thin, the block huge), as in the table above.
 - `geometry.port.4473` (`p4473-arc-join-face-vanishing-beside-a-tube-or-tangent-cap-crossed.cpp`),
-  OCCT alone: the cylinder at 18.5, 17.6 and 17.0, inside Rounded and
-  outside Rounded at 18.5 not done with the named errors; outside Sharp
-  and Rounded at 17.6 and 17.0 one valid solid of the closed offset's
-  volume less the body's less the slab over the top (1e-6 relative); the
-  pocket closed inside Rounded at 18.5 not done, at 17.0 of the exact
-  cavity's volume.
+  OCCT alone: the cylinder at 18.5, 17.6 and 17.0, outside Sharp and
+  Rounded, one valid solid of the closed offset's volume less the body's
+  less the slab over the top (1e-6 relative), a point in the notch's mouth
+  outside both offsets; every case 4473 refused by name is built since 4482
+  and 4483 and expected so (below).
 - OCCT lab case `4473-round-top-notch-arc-join`: the cylinder inside
   Rounded and outside with both joins, the pocket open and closed inside
   and outside Rounded, and 4166's block inside Rounded, as in the table
@@ -904,21 +899,21 @@ that solid is valid since).
   valid solid of the body less the cavity since 4483. Since 4482 it
   expects one valid solid of the expected volume (1e-6 relative) for every
   case it named as refused: the cylinder inside Rounded at 18.5, 17.6 and
-  17.0, outside Rounded at 18.5 (with its closed offset), the pocket closed
-  and open inside Rounded at 18.5, 17.6 and 17.0, and 4166's block at 18.5
-  inside Rounded; and the pocket open outside Rounded at every back as the
-  closed offset less the body less what it holds above the top (1e-5).
+  17.0, outside Rounded at 18.5 (with its closed offset), the pocket closed and
+  open inside Rounded at 18.5, 17.6 and 17.0; and the pocket open outside
+  Rounded at every back as the closed offset less the body less what it holds
+  above the top (1e-5).
 - OCCT lab case `4482-shallow-notch-vanishing-beside-tubes`: the cases of
   the table of [4482](#4482-a-face-vanishing-beside-a-tube-dropped) with
   their expected volumes.
 - `geometry.port.4483` (`p4483-thick-solid-tangent-cap-crossed-arc-join.cpp`),
-  OCCT alone: the cylinder at 17.0, inside, Rounded, the top removed:
-  one valid solid of the body's volume less the cavity's, built by
-  booleans (1e-6 relative).
+  OCCT alone: the cylinder with a sphere-cap and a cone top, inside, the top
+  removed: one valid solid of the body's volume less the cavity's (1e-6
+  relative). (The flat top at 17.0: `geometry.port.4473`.)
 - `geometry.port.4657` (`p4657-thick-solid-curved-and-spline-caps-crossed-arc-join.cpp`),
   OCCT alone: the sphere-cap top with the notch at 17.0 and 17.6 and 4372's
-  three spline extrusions, Rounded: one valid solid each of the expected
-  volume of the table of [4657](#4657-curved-and-spline-tops-crossed-in-the-arc-join)
+  spline extrusion huge, Rounded: one valid solid each of the expected volume
+  of the table of [4657](#4657-curved-and-spline-tops-crossed-in-the-arc-join)
   (1e-6 relative).
 - OCCT lab case `4657-curved-and-spline-caps-arc-join`: those five bodies
   with their expected volumes.
@@ -931,8 +926,7 @@ that solid is valid since).
   invalid. The flag is now cleared, so `BRepLib::SameParameter` gives the
   seam the tolerance it measures, as 4591 does for the cylinder or cone
   wall's seam. `geometry.port.4764`
-  (`p4764-thrusections-wall-seam-of-a-closed-edge.cpp`), OCCT alone: the
-  three extrusions without the notch, both joins, each one valid solid of
-  the body's volume less its cavity in closed form (1e-7 relative; the
-  huge one 572455697.7 mm3); OCCT lab case
-  `4764-huge-spline-plain-wall-seam`.
+  (`p4764-thrusections-wall-seam-of-a-closed-edge.cpp`), OCCT alone: the huge
+  extrusion without the notch, both joins, each one valid solid of the body's
+  volume less its cavity in closed form (1e-7 relative; 572455697.7 mm3); OCCT
+  lab case `4764-huge-spline-plain-wall-seam`.

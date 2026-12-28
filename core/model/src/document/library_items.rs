@@ -17,14 +17,19 @@
 //!   a hand) changed since is marked `changed`, until the design takes the
 //!   change (`update_from_print_library`) or keeps its own values
 //!   (`decline_print_library_update`, remembered per library version).
+//! - **Changed here**: a copy's row lists the settings in which it differs
+//!   from the library's item as it is now (`changes`, mitcad#7111,
+//!   `library_changes.rs`), declined or not.
 //! - **Chosen in one step**: choosing a library's item for a body, a
 //!   component or the design's printer and process copies it in, or
 //!   reuses the design's copy, in the same undo step as the choice.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use super::library_changes::library_changes;
 use super::{DocState, Document, ModelError, invalid};
 use crate::appearance::{Appearance, library_appearance};
 use crate::ids::ComponentUid;
@@ -401,6 +406,7 @@ impl<K: Kernel> Document<K> {
     ) -> Result<T, ModelError> {
         let depth = self.undo.len();
         let redo = self.redo.clone();
+        let poses = self.pose_history.clone();
         match edit(self) {
             Ok(value) => {
                 if self.undo.len() > depth + 1 {
@@ -419,10 +425,11 @@ impl<K: Kernel> Document<K> {
                     let _ = write_files(&files, true);
                     self.undo.truncate(depth + 1);
                     let step = self.undo.pop().expect("the first step");
-                    self.state = step.state;
+                    self.state = Arc::unwrap_or_clone(step.state);
                     self.revision = step.revision;
                     self.redo = redo;
-                    self.preview = None;
+                    self.pose_history.go_back_to(poses);
+                    self.clear_preview();
                 }
                 Err(error)
             }
@@ -508,7 +515,12 @@ impl<K: Kernel> Document<K> {
             if let Some(copy) = &copy {
                 shown.push(copy.clone());
             }
-            others.push(self.item_row(&data, Some(item.library), copy, changed, false));
+            let copied = copy.is_some();
+            let mut row = self.item_row(&data, Some(item.library), copy, changed, false);
+            if copied {
+                row["changes"] = json!(library_changes(&data, &item.data));
+            }
+            others.push(row);
         }
         // The design's items that no row shows: those of a library item
         // that is shadowed now, and those in no library.
@@ -540,7 +552,10 @@ impl<K: Kernel> Document<K> {
                 Some(item) => {
                     let changed = self.library_changed(&id, item);
                     let data = self.shown_data(item, Some(&id));
-                    self.item_row(&data, Some(item.library), Some(id), changed, false)
+                    let mut row =
+                        self.item_row(&data, Some(item.library), Some(id), changed, false);
+                    row["changes"] = json!(library_changes(&data, &item.data));
+                    row
                 }
                 None => self.item_row(&data, None, Some(id), false, false),
             });
@@ -565,7 +580,8 @@ impl<K: Kernel> Document<K> {
     /// The `library_items` query by place (`by_place`, mitcad#1135): the
     /// managers' one list model, each item where it lives and nowhere else.
     /// First every item of the kind the design has (place `design`, a copy
-    /// of a library item too, with its `source` and `changed`), then each
+    /// of a library item too, with its `source`, `changed` and `changes`,
+    /// the settings that differ from it: `library_changes.rs`), then each
     /// library item with its own fields, shadowed ones too (`shadowed`),
     /// the project's, the user's and MitCad's (the built-in materials the
     /// design does not replace first, in their order), each place by name.
@@ -609,6 +625,7 @@ impl<K: Kernel> Document<K> {
                     "id": item.data.id(),
                     "name": item.data.name(),
                 });
+                row["changes"] = json!(library_changes(&data, &item.data));
             }
             design_rows.push(row);
         }
@@ -914,6 +931,19 @@ impl<K: Kernel> Document<K> {
                     json!(used.map_or_else(Vec::new, |id| self.bodies_with_material(id)));
                 row["components"] =
                     json!(used.map_or_else(Vec::new, |id| self.components_with_material(id)));
+                // The other names a material made from the bundled dataset's
+                // European grade is found by (mitcad#7235): its number, its
+                // American counterpart.
+                let names = material
+                    .reference
+                    .as_ref()
+                    .and_then(crate::material_dataset::entry_of)
+                    .and_then(|entry| entry.id.as_deref())
+                    .map(crate::material_dataset::other_names)
+                    .unwrap_or_default();
+                if !names.is_empty() {
+                    row["other_names"] = json!(names);
+                }
             }
             ItemData::Profile(profile) => {
                 let chosen_by = in_design
@@ -1030,6 +1060,7 @@ impl<K: Kernel> Document<K> {
                     origin: None,
                     properties: Default::default(),
                     reference: None,
+                    machining: None,
                 },
                 Vec::new(),
             ),

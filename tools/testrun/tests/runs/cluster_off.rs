@@ -15,31 +15,10 @@
 //! the PATH.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
-fn program(variable: &str, default: &str) -> String {
-    std::env::var(variable)
-        .ok()
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| default.to_owned())
-}
-
-/// A path as a CMake bracket argument.
-fn bracket(path: &Path) -> String {
-    format!("[==[{}]==]", path.display())
-}
-
-/// The scratch folder of a test, empty.
-fn scratch(test: &str) -> PathBuf {
-    let root =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{test}-{}", std::process::id()));
-    if root.exists() {
-        fs::remove_dir_all(&root).unwrap();
-    }
-    fs::create_dir_all(root.join("build")).unwrap();
-    root
-}
+use crate::tree::{bracket, program, scratch};
 
 /// Two passing tests.
 fn build_tree(root: &Path, cmake: &str) {
@@ -115,7 +94,7 @@ fn run(
 
 #[test]
 fn a_run_with_the_switch_off_is_unchanged() {
-    let root = scratch("a_run_with_the_switch_off_is_unchanged");
+    let root = scratch("a_run_with_the_switch_off_is_unchanged", &["build"]);
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     build_tree(&root, &cmake);
     // A cluster folder that lists a node (an address that answers nothing)

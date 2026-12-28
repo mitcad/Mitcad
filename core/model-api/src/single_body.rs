@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::ApiError;
 use super::dispatch::named_enum;
+use super::wing_structures::WingStructuresOps;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::{Document, SingleBodyPlan};
 
@@ -54,9 +55,15 @@ fn path_of<K: Kernel>(
         .ok_or_else(|| ApiError(format!("no occurrence path {text}")))
 }
 
-fn plan_json(plan: &SingleBodyPlan) -> Value {
+/// `left_out`: each body left out with why, null when none is.
+fn plan_json<K: Kernel>(doc: &Document<K>, plan: &SingleBodyPlan) -> Value {
+    let left_out: Vec<Value> = plan
+        .left_out
+        .iter()
+        .map(|(body, why)| doc.left_out_row(*body, why))
+        .collect();
     json!({"name": plan.name, "solids": plan.solids, "surfaces": plan.surfaces,
-           "meshes": plan.meshes, "left_out": plan.left_out_message()})
+           "meshes": plan.meshes, "left_out": (!left_out.is_empty()).then_some(left_out)})
 }
 
 /// Runs the command; the answer has the file written (`path`, absolute)
@@ -73,7 +80,7 @@ pub(crate) fn run<K: Kernel>(
     let occurrences = path_of(doc, &occurrence)?;
     let saved =
         doc.save_as_single_body(&occurrences, std::path::Path::new(&path), name.as_deref())?;
-    let mut value = plan_json(&saved.plan);
+    let mut value = plan_json(doc, &saved.plan);
     value["path"] = json!(saved.path.to_string_lossy());
     value["occurrence"] = json!(occurrence.trim());
     Ok(value)
@@ -88,7 +95,7 @@ pub(crate) fn plan<K: Kernel>(
     let occurrences = path_of(doc, &query.occurrence)?;
     Ok(match doc.single_body_plan(&occurrences) {
         Ok(plan) => {
-            let mut value = plan_json(&plan);
+            let mut value = plan_json(doc, &plan);
             value["blocked"] = Value::Null;
             value
         }

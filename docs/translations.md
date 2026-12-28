@@ -29,14 +29,16 @@ Users choose the language in Preferences › General › Language ([user guide](
   welds list's column) is `WeldLabel`, apart from the sheet-metal command
   Bead (`QObject`); the welds list names a fillet weld with the weld
   symbol's word (`DrawingTools` + `Fillet`), apart from the Fillet command
-  (`QObject`, an edge rounding).
+  (`QObject`, an edge rounding). Or the second meaning gets a
+  disambiguation in the same context (mitcad#7057): a bearing's Flange is
+  `QObject::tr("Flange", "bearing")`, apart from the sheet-metal command
+  Flange.
 - **The word of the trade, not the everyday one.** A name translates what
   the command does in its trade, not the English word's commonest sense
   (mitcad#4876): Turn Roughing is rough turning on a lathe, not "rotate";
   a Render workspace shot is a camera's shot, not a gunshot; a solid's or
   a cell grid's Web is a wall, not the World Wide Web. The glossaries below
-  name these terms where a language got them wrong; the unit test
-  `translation_names` checks them in those languages.
+  name these terms where a language got them wrong.
 - **Room under an icon.** A label under a toolbar icon is elided past two
   and a half icons (`ribbonLabelWidthLimit`: 75 px at the Floating
   layout's 30 px icons and Icon size 100 %, in the labels' font, 0.85 of
@@ -72,7 +74,10 @@ Users choose the language in Preferences › General › Language ([user guide](
   `kEdgeNameLabels` instead: there the English label need not be whole
   in every font, and the scan lists it as the command's own short label.
   In Japanese and Chinese each character takes about 10 px there, so a
-  label has at most seven; a Korean syllable takes about 9 px.
+  label has at most seven; a Korean syllable takes about 9 px. The
+  Assembly tab's groups fit a 1024 px wide window in every language
+  (mitcad#7585, the same unit test on Linux and Windows): its labels are
+  short enough together, not only each one.
 - **A short label follows its command's name.** A short label says what
   its command's name says, in the name's term or a short form of it (its
   head noun, a common abbreviation), never an older or other wording: when
@@ -83,9 +88,9 @@ Users choose the language in Preferences › General › Language ([user guide](
   more took the names' terms). It is no other command's caption on the
   Drawing tab, whose sketch tools have the drawing's own tools' icons
   (mitcad#6451; `ribbon_label_fit` compares them in every language): not
-  "Hatch" for Hatch Fill. The unit test `translation_short_labels`
-  checks some of them against their names' terms and the old senses'
-  words.
+  "Hatch" for Hatch Fill. No two buttons of the Assembly tab have the same
+  caption either (mitcad#7591, the same test): Drive and Animate, Joint
+  and Constraint each keep the word of their own command's name.
 - **Catalogues.** Each language has a Qt Linguist file
   `app/translations/mitcad_<code>.ts` and a line in
   `app/translations/languages.txt`: its code and its baseline of unfinished
@@ -112,8 +117,9 @@ Users choose the language in Preferences › General › Language ([user guide](
   English. A code without a catalogue is English. It installs MitCad's
   catalogue and Qt's, and logs `Language: fi (--language)` (or
   `(MITCAD_LANGUAGE)`, `(preference)`, `(automatic: the system's first
-  language is fi-FI)`). A change of the preference applies at the next
-  start.
+  language is fi-FI)`). Where no folder with catalogues is found the line
+  names the folders searched (mitcad#7064). A change of the preference
+  applies at the next start.
 - **English fallback.** A text the catalogue has not translated shows in
   English, so a partly translated language works.
 - **Contexts.** Qt looks a text up by its context (the class of `tr()`)
@@ -206,7 +212,8 @@ Users choose the language in Preferences › General › Language ([user guide](
   machine's language. `tools/ui-language-test.sh` (English, Finnish and
   the pseudo-language) with a test per other language,
   `tools/ui-language-<code>-test.sh` (mitcad#4802), and
-  `app.ui-windows-language` start MitCad in English, in the registered
+  `app.ui-windows-language` with `app.ui-windows-language-<code>` start
+  MitCad in English, in the registered
   interface languages and in the pseudo-language. Each translated
   interface has its own macOS test, `app.ui-macos-language-<code>`, and
   every language its start test ([below](#the-start-test)); the commands
@@ -239,8 +246,9 @@ Users choose the language in Preferences › General › Language ([user guide](
    the setup scripts (`tools/dev-env/setup-user.sh`, `setup-macos.sh`,
    `setup-windows.ps1`) and the package checks (`tools/appimage-test.sh`,
    `tools/check-bundle-macos.sh`, `tools/installer-windows-test.ps1`); a
-   start in it in `app.ui-windows-language`
-   (`tools/ui-scripts/language-<code>.mitcad-ui`) and, on Linux, its own
+   start in it (`tools/ui-scripts/language-<code>.mitcad-ui`), which
+   `app.ui-windows-language-<code>` and `app.ui-macos-language-<code>` run
+   once the language is in the list, and, on Linux, its own
    language test `tools/ui-language-<code>-test.sh` (a copy of
    `ui-language-de-test.sh` with its code, mitcad#4802; its time limit line
    from the known-good time of a start, as in the copied one);
@@ -248,7 +256,11 @@ Users choose the language in Preferences › General › Language ([user guide](
    `app/tests/model_messages.cpp`, which checks that every model message
    template is translated); its start checks, on Linux in the first start
    of its language test (mitcad#6038; `tools/ui-language-test.sh` fails
-   while a language of the list has no language test). The Windows and macOS
+   while a language of the list has no language test). In the script's
+   `expect-ribbon-labels` a tab may be written `tr:<English name>`
+   (`tr:Aircraft`): the catalogue's own word for it, so that a better
+   translation does not break the test, and a missing one fails it
+   (mitcad#7166). The Windows and macOS
    start tests take every language of the list by themselves, as does the
    [lookup check](#the-lookup-check), which checks its catalogue against
    every text the command walk looked up. A code with a region (`zh_CN`, `pt_BR`)
@@ -408,7 +420,11 @@ translates what it shows the user, as it shows it (mitcad#1284).
   because one file would pass the size the repository takes (3 MB a
   file). `model_fi.ts` and `model_pt_BR.ts` are close to it: their
   translations are kept concise, and a language whose model catalogue
-  would pass it needs that file split.
+  would pass it needs that file split. The list is also where
+  `repo.ui-strings` reads the messages' spelling (American, mitcad#7228): a
+  finding there is mended in the Rust source. Where only the spelling of a
+  message changes, its `<source>` is changed in every `model_<code>.ts` too,
+  so that its translations stay.
 - **On display.** `modelMessage` (`app/framework/ModelMessages.hpp`)
   matches a message to its template (the whole message; of several that
   match, the one with the most fixed text), takes its values, translates
@@ -908,10 +924,11 @@ On Linux each language's start checks are made in its language test
 `languages.txt` but `en`, English's plural forms) makes them before the
 language's own steps, so that each language starts MitCad once. The start
 tests of their own of mitcad#2793, one more start for each language, are
-removed (mitcad#6092). The Windows test is
-`app.ui-windows-language-start-<code>`. On macOS,
-`app.ui-macos-language-<code>` runs the language's smoke script and then
-its start test. All three use the shared driver script.
+removed (mitcad#6092). `app.ui-windows-language-<code>` on Windows
+(Finnish's in `app.ui-windows-language`) and `app.ui-macos-language-<code>`
+on macOS make them in the same way, before the language's own steps in its
+one start. All three use the shared driver script. The Windows test runs in
+the layouts the language's `# Layouts:` line names, as the Linux one.
 
 `ui_language_start_run` (`tools/ui-language-lib.sh`, which each Linux
 language test calls through `ui_language_part`) starts MitCad with
@@ -923,7 +940,10 @@ start test of its own checked the whole of its run's. The start's
 script: every menu of the window
 filled as when it opens (`walk-menus`: the menu bar's, the ribbon's and
 the panels' drop-downs), then Qt's own file dialog (Import) opened, its
-File name field found, and closed again. It fails when MitCad did not
+File name field found, and closed again. On Linux the steps begin once the
+test's shell has given the main window the keyboard (`ui_language_run`):
+given while the dialog is open, it takes the keyboard from the dialog, and
+the command search opened next closes at once. The test fails when MitCad did not
 start in the language, on each `Untranslated:` or `Fallback:` line of a
 text of MitCad's the menus show, naming the menu; Qt's own texts that
 Qt's catalogue lacks (its key names) are left out, but not the labels of
@@ -969,8 +989,11 @@ start's checks and the design every part walks on;
 time limit:` line, from its share of the walk's known-good time). Each
 part fails when the script's parts and the parts' tests disagree, so no
 section is left out, and the `other` part walks every command the others
-do not. On Windows it is `app.ui-windows-command-walk`, on macOS
-`app.ui-macos-command-walk`. All of them run
+do not. On Windows it is four tests,
+`app.ui-windows-command-walk-<part>`: `model`, `view` (with the `menus`
+part), `sketch` and `other`; each fails when the script names a part none
+of them walks. On macOS it is `app.ui-macos-command-walk`, the whole walk.
+All of them run
 `tools/ui-scripts/command-walk.mitcad-ui` (the test steps of
 `app/framework/TestDriverWalk.cpp`): every menu filled as when it opens
 (`walk-menus`), the context menu of each row of the Browser and the other
@@ -1248,7 +1271,7 @@ päätä", never "napsauta keskipiste".
 | sheet process | levyprosessi | Metal: Metalli; Board: Kartonki (cardboard, corrugated board, fluted plastic sheet: kartonki, aaltopahvi, kennomuovilevy; folding carton: taivekartonki; corrugated polypropylene: PP-kennolevy); Laser Sheet: Laserlevy; plate (laser-cut): levy |
 | bend allowance, bend deduction | taivutuslisä, taivutusvähennys | Allowance (how the flat length is worked out): Levityslaskenta; per 90°: 90°:lle |
 | crease (board) | nuutti | to crease: nuutata; creasing, crease line: nuuttaus, nuuttausviiva; Crease Table: Nuuttaustaulukko; Crease Deduction: Nuutin vähennys; flute (corrugated board): aalto, aaltotyyppi; along/across the flutes: aaltojen suuntaisesti/poikki; blank: aihio |
-| kerf (laser) | leikkausrako | kerf bend (living hinge): viiltotaivutus (elävä sarana); slit: viilto; Slit Lattice: Viiltokuvio; Row Pitch: Rivijako |
+| kerf (laser) | leikkausrako | kerf bend (living hinge): viiltotaivutus (elävä sarana); Living Hinge (the command, mitcad#7214): Elävä sarana; slit: viilto; Slit Lattice: Viiltokuvio; Row Pitch: Rivijako |
 | finger joint | sormiliitos | finger: sormi; End Margin: Päätyvara; T-nut slot: T-mutteriura; Mating Plate: Vastinlevy; Flat Pack: Tasopakkaus |
 | glue flap | liimaläppä | Taper: Kavennus; End Inset: Päädyn sisennys; Standard Box: Vakiolaatikko |
 | die line | stanssikuva | Export Die Line…: Vie stanssikuva…; cut and crease lines: leikkaus- ja nuuttausviivat; engrave: kaiverrus; score: urotus; nest (parts on a sheet): sijoitella |
@@ -1259,6 +1282,7 @@ päätä", never "napsauta keskipiste".
 | support (simulation) | tuki | Supports: Tuet; Fixed: Kiinteä; Frictionless: Kitkaton; Pin: Tappituki; Displacement: Siirtymä; held: tuettu; prescribe (a displacement): määrätä |
 | load (simulation) | kuorma | Loads: Kuormat; Force: Voima; Pressure: Paine; Moment: Momentti; Remote Load: Etäkuorma; Bearing Load: Laakerikuorma; Gravity: Painovoima; loaded: kuormitettu |
 | meshing (simulation) | verkotus (verkottaa) | Mesh Settings: Verkotusasetukset; element: elementti; Element Size: Elementin koko; Growth Rate: Kasvusuhde; mesher: verkottaja; node: solmu |
+| cell (a flow study's) | solu | Cell size: Solun koko; never koppi, which only those in the field know; the same word as a table's and Cell Grid's cell |
 | solve (simulation) | ratkaista | Solve: Ratkaise (the group: Ratkaisu); a solve: ratkaisu; Cancel Solve: Peruuta ratkaisu; solver: ratkaisija; stiffness: jäykkyys; degrees of freedom: vapausasteet |
 | results (simulation) | tulokset | stress: jännitys; Von Mises stress: Von Mises -jännitys; principal stress: pääjännitys; displacement: siirtymä (as an offset; the context tells them apart); deformation: muodonmuutos; Undeformed: Ilman muodonmuutosta; Exaggerated: Liioiteltu; safety factor: varmuuskerroin; strain: venymä |
 | MitCad Cloud | MitCad Cloud | the product name, inflected: MitCad Cloudin, MitCad Cloudiin, MitCad Cloudissa, MitCad Cloudista; in compounds MitCad Cloud -projekti, MitCad Cloud -kopio, MitCad Cloud -kirjautuminen; state (its stored state): MitCad Cloud -tilatiedot (mitcad#1957) |
@@ -1270,6 +1294,46 @@ päätä", never "napsauta keskipiste".
 | licence, license | lisenssi | public project: julkinen projekti; gallery: galleria; share alike: jakaa samoin ehdoin; open hardware: avoin laitteisto |
 | live events (MitCad Cloud) | reaaliaikatapahtumat | blob: tietolohko; hash: tiiviste |
 | Sheet Parts (the tab) | Levyosat | the tab of sheet metal, board and laser-cut sheet (mitcad#2602, the Sheet Metal tab before); sheet metal itself stays ohutlevy, Convert to Sheet Metal stays Muunna ohutlevyksi |
+
+### Drop Test in every language
+
+The Simulate workspace's tab, study type and panel Drop Test (mitcad#7011), as
+the language tests' lists of tabs expect them
+(`tools/ui-scripts/language-<code>.mitcad-ui`). A language that takes a better
+word changes it here and in its script.
+
+| Language | Drop Test |
+|---|---|
+| bg | Тест на падане |
+| cs | Pádová zkouška |
+| da | Faldtest |
+| de | Falltest |
+| el | Δοκιμή πτώσης |
+| es | Prueba de caída |
+| et | Kukkumiskatse |
+| fi | Pudotuskoe |
+| fr | Essai de chute |
+| ga | Tástáil titime |
+| hr | Ispitivanje padom |
+| hu | Ejtővizsgálat |
+| it | Prova di caduta |
+| ja | 落下試験 |
+| ko | 낙하 시험 |
+| lt | Kritimo bandymas |
+| lv | Kritiena tests |
+| mt | Test tal-waqgħa |
+| nl | Valtest |
+| pl | Test upadku |
+| pt_BR | Teste de queda |
+| pt_PT | Ensaio de queda |
+| ro | Test de cădere |
+| sk | Pádová skúška |
+| sl | Preizkus padca |
+| sv | Falltest |
+| tr | Düşme testi |
+| uk | Тест на падіння |
+| vi | Thử rơi |
+| zh_CN | 跌落测试 |
 
 ### Italian (it)
 
@@ -2704,8 +2768,8 @@ Flat Pattern View's and the Laser tab's Flat DXF *Abwicklung*. The
 Assembly tab's buttons (mitcad#2859) have short labels in every language:
 As-Built Joint *As-built*, Joint Origin *Ursprung*, Rigid Group *Starr*,
 Drive Joint *Antreiben*, Animate Joint *Animieren*, Insert from Library
-*Bibliothek*. Build › Place's Mount Component (mitcad#4453; *Komponente
-montieren* was elided) has the short label Mount in every language,
+*Bibliothek*, Motion Study *Studie* (mitcad#7585). Build › Place's Mount
+Component (mitcad#4453; *Komponente montieren* was elided) has the short label Mount in every language,
 German *Montieren*. The
 Preferences search field is *Suchen* (it is as wide as the page list under
 it). `language-de.mitcad-ui` checks the German layout as Spanish's does
@@ -2926,6 +2990,7 @@ Box and Extrude panels, the Appearances dialog and Preferences is cut
 | Break, Split at Point, Blend Curve (sketch) | Brechen, An Punkt teilen, Übergangskurve; Trim: Stutzen; the drawing view's break: Unterbrechung |
 | Extend to Meet (sketch) | Bis zum Treffen verlängern; Extend: Verlängern; not Verbinden, which is the body Join |
 | Sheet Parts (the tab) | Plattenteile; sheet metal itself stays Blech, Convert to Sheet Metal stays In Blech umwandeln |
+| Drop Test (Simulate's tab and study type, and its panel) | Falltest; Drop Test Results: Falltestergebnisse; a drop test: ein Falltest, never *Fallstudie*, a case study; the panel's Fall and Knock: Fall, Stoß; never *Sturz*, Build's header (mitcad#7011) |
 
 ### French (fr)
 
@@ -3678,6 +3743,7 @@ terms. Qt numerus entries use three forms (1, 2–4, 0 or 5 and above).
 | face | stěna |
 | edge | hrana |
 | constraint | vazba |
+| joint (assembly) | sestavová vazba (under its button *Sest. vazba*, never *Vazba* alone, which is the constraint; mitcad#7591); drive: ovládat; animate: animovat; rigid group: tuhá skupina |
 | extrude | vysunutí |
 | fillet | zaoblení |
 | chamfer | zkosení |
@@ -3865,6 +3931,7 @@ Use monotonic Greek, sentence case and polite instructions
 | face | έδρα |
 | edge | ακμή |
 | constraint | περιορισμός |
+| joint (assembly) | σύνδεσμος; Drive Joint: Οδήγηση συνδέσμου (οδήγηση, never *κίνηση*, which is Animate and motion; mitcad#7591) |
 | extrude | εξώθηση |
 | fillet | στρογγύλευση |
 | chamfer | λοξότμηση |
@@ -3978,6 +4045,7 @@ one is available.
 | plane | plána |
 | axis | ais |
 | constraint | srian |
+| joint (assembly) | alt; Joint Origin: Bunphointe an ailt; Drive Joint: Tiomáin an t-alt (never *tiomántán*, a disk drive; mitcad#7591) |
 | dimension | toise |
 | extrude | easbhrúigh |
 | fillet | slánaigh an chiumhais |
@@ -4160,7 +4228,7 @@ catalogue is installed, the supplement supplies the standard dialog keys.
 | annotation | anotacija |
 | mesh | tinklelis |
 | assembly | sąranka |
-| joint | jungtis |
+| joint | jungtis; joint origin: jungties atskaitos taškas |
 | rib, bead (sheet metal) | standumo briauna, standumo įspaudas (never the same name, mitcad#4842) |
 | toolpath | įrankio trajektorija |
 | stock (machining) | ruošinys |
@@ -4296,7 +4364,7 @@ Qt's `qtbase_sk.qm` has no macOS application menu texts; the build merges
 | annotation | poznámka |
 | mesh | sieť |
 | assembly | zostava |
-| joint | spoj |
+| joint | spoj; Joint Origin: Počiatok spoja; Drive Joint: Pohon spoja (never *Hnací spoj*, a motion link's driver; mitcad#7591) |
 | toolpath | dráha nástroja |
 | stock (machining) | polotovar, declined: dno polotovaru, horná strana polotovaru, mimo polotovaru, otvor v polotovare, bez polotovaru, nad polotovarom; Stock Detail: Detail polotovaru (Coarse, Normal, Fine: Hrubé, Normálne, Jemné); a stock sheet: doska polotovaru; a stock bar: tyčový polotovar; Stock to Leave and the leftover stock: prídavok na obrábanie (never *zásobník*, a magazine or container, *zásoba*, a supply, or *sklad*, a warehouse, which stays for the tool crib and a supplier's stock; mitcad#5187) |
 | mill (CNC) | the machine: frézka (On a mill: Na frézke); the cutter: fréza: Tapered mill: Kužeľová fréza, Slot mill: Drážková fréza, Dovetail mill: Fréza na rybinu, Lollipop mill: Guľová podrezávacia fréza, Thread mill: Závitová fréza (never *mlyn* or *mlynček*, a grain mill or a kitchen mincer; mitcad#5187) |
@@ -4563,7 +4631,7 @@ Ministry of National Education's
 | sheet metal | sac metal |
 | flat pattern | sac açınımı |
 | assembly | montaj |
-| joint (assembly) | bağlantı |
+| joint (assembly) | bağlantı; Joint Origin: Bağlantı Orijini; Drive Joint: Bağlantıyı hareket ettir (never *sürüş*, driving a car; mitcad#7591) |
 | preferences | tercihler |
 | settings | ayarlar |
 | command search | komut ara |
@@ -4660,7 +4728,7 @@ buttons. A catalogue provided by Qt takes precedence.
 | conic; datum | đường cônic (never *hình nón*, a cone); chuẩn (never *dữ liệu*, data) |
 | mesh | lưới; Combine Meshes: Kết hợp lưới |
 | assembly | cụm lắp; subassembly: cụm lắp con (never *hội*, an assembly of people) |
-| joint (assembly) | khớp; joint origin: gốc khớp; as-built joint: khớp tại vị trí hiện tại; rigid group: nhóm cứng |
+| joint (assembly) | khớp; joint origin: gốc khớp; as-built joint: khớp tại vị trí hiện tại; rigid group: nhóm cứng; animate: chạy hoạt ảnh |
 | exploded view | hình tách cụm; Explode Block, Explode Text: Phá khối vẽ, Phá chữ |
 | drawing; drawing book; drawing sheet | bản vẽ; tập bản vẽ; tờ bản vẽ |
 | title block; balloon | khung tên; số vị trí (never *bóng bay*, a toy) |
@@ -4670,7 +4738,7 @@ buttons. A catalogue provided by Qt takes precedence.
 | bill of materials; cut list | bảng kê vật tư; bảng kê cắt |
 | sheet metal; sheet; flat pattern | kim loại tấm; tấm; hình trải |
 | bend; bend allowance; bend relief | uốn; chiều dài cung uốn; rãnh thoát uốn |
-| flange; hem; bead | mép gấp; gấp mép; gân dập (a weld bead: mối hàn; never *hạt*) |
+| flange; hem; bead | mép gấp (sheet metal only; a bearing's or a pulley's flange: vành bích); gấp mép; gân dập (a weld bead: mối hàn; never *hạt*) |
 | Sheet Parts, Build (the tabs) | Chi tiết dạng tấm, Dựng khung |
 | member (framing); panel (wood) | thanh kết cấu; tấm (never *bảng điều khiển*, a control panel) |
 | grain | vân: Grain Direction: Hướng vân (never *hạt*, a particle) |

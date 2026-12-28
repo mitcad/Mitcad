@@ -37,9 +37,8 @@ if [ -z "$design_file" ]; then
   done
 fi
 if [ -z "$design_file" ] && [ -z "$archive" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/cloud-1507)"
-  echo "PASS: UI Contour Flange's sizes and Tear on the reported design (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files is not here (MITCAD_MITCAD_REPORTED/cloud-1507)"
+  exit 77
 fi
 
 mkdir -p "$root/build"

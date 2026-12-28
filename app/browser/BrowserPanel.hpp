@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include <QByteArray>
 #include <QColor>
 #include <QHash>
 #include <QIcon>
@@ -46,6 +47,7 @@ struct BrowserNode {
     None,
     Settings,   // Design Settings
     Units,      // the document's length unit
+    ExportOnSave, // the files a save writes (mitcad#7241)
     NamedViews, // Named Views
     NamedView,  // uid: home, top, front, right; the document's: named:<name>
     Origin,     // an Origin folder: the root's, a component's under its occurrence (mitcad#3322)
@@ -211,10 +213,12 @@ struct BrowserNode {
   // each, told apart by this.
   QString feature;
   QString curve;      // a SketchCurve row: the curve's id in its sketch (c3)
-  QString name;       // as shown
+  QString name;       // as shown, but a mount frame's origin (shownName())
   // The name a rename starts with when it is not `name` (mitcad#2692): an
   // occurrence row's component name as stored (`Bracket` on `Bracket:2`,
-  // `Mount:2` on `Mount:2:1`); empty for every other row. renameText().
+  // `Mount:2` on `Mount:2:1`), a mount frame's joint origin's
+  // (`mount:end_a` on `End A`, mitcad#7050); empty for every other row.
+  // renameText().
   QString editName;
   QString path;       // the names from the root, "Root/Bodies/Body1"
   bool visible = true; // its light bulb
@@ -280,6 +284,9 @@ struct BrowserNode {
 
   bool isValid() const { return type != Type::None; }
   bool isSetMember() const { return !selectionSet.isEmpty(); }
+  // The row's text: `name`, but a mount frame's joint origin by the frame's
+  // name in words (mitcad#7050). `path` and the logs keep `name`.
+  QString shownName() const;
   // The text a rename of the row starts with and is compared with: the
   // stored name (editName), else the label.
   QString renameText() const { return editName.isEmpty() ? name : editName; }
@@ -401,7 +408,12 @@ public:
   static bool movesToComponent(const BrowserNode& node);
 
   // Rebuilds the rows, keeping what was expanded, selected and scrolled to.
+  // The same items as before (mitcad#7018): the rows stay, open or folded
+  // and selected as they are, and take what is new about them.
   void rebuild(const DocumentSnapshot& snapshot, bool originShown);
+  // How many rows took something new in the last rebuild; -1 when it made
+  // every row again.
+  int rowsTaken() const { return m_rowsTaken; }
   // The explode view the 3D view shows (mitcad#2113; empty: none): its row
   // in bold. Takes effect at the next rebuild.
   void setShownExplodeView(const QString& name) { m_shownExplodeView = name; }
@@ -512,6 +524,12 @@ public:
   // rebuilds, the rows there are changed now. Logged when it changes:
   // "Browser study eyes: Static1 on" ("none on").
   void setSimulationResultsShown(const QString& study);
+  // The simulation study whose solve, meshing or parameter range runs
+  // (mitcad#6426), empty for none, and that work in words ("Static1 is
+  // being solved"): its row has Solve's icon as a badge on its own and the
+  // words first in its tooltip; kept for the rebuilds. Logged when it
+  // changes: "Browser study working: Static1 is being solved" ("none").
+  void setSimulationWorking(const QString& study, const QString& text);
   // The eye swipe (mitcad#5167): the row of a key eyeSwipePassed gives, as
   // it is now (an invalid node when it has none), and a row's eye drawn on
   // or off before its change runs (the swipe during a command's panel, which
@@ -534,6 +552,9 @@ public:
   // The same for the row of a body (of a face, edge or vertex picked in
   // the view), a sketch or a datum.
   bool revealItem(const SelectionItem& item);
+  // The same for the row of a node of a type and an id, as keyOf tells it
+  // (a CAM setup, operation or toolpath pattern, mitcad#7223).
+  bool revealNode(const BrowserNode& node) { return revealKeys({keyOf(node)}); }
   // The same for every member of a selection set (Find All in Browser,
   // mitcad#3102): the own rows of its items, never the set's links, each
   // row's folded parents opened (none folded); false when none has a row.
@@ -814,6 +835,21 @@ public:
   // "Browser sketch button menu <path>").
   void setSketchButtons(bool on, SketchButtonClick click);
   bool sketchButtons() const { return m_sketchButtons; }
+  // The Show eye after each sketch button (mitcad#7398, GitHub
+  // mitcad/Mitcad#2016, Preferences > Browser and Timeline; off by default;
+  // only while the buttons are on): the eye of the sketch's own row, open,
+  // crossed or dimmed as there, 2 px after its button; the button of a
+  // hidden sketch is faded as its row's icon. A click shows or hides the
+  // sketch as one on its row's eye (eyeClicked with the sketch row),
+  // whatever click opens a sketch, and selects or opens no row; the pointer
+  // on it shows that eye's tooltip, a right click the sketch row's menu.
+  // The list's button has no eyes. Applied at once; logged ("Browser sketch
+  // eyes on"), with the rows' places ("Browser sketch eye
+  // Root/Features/Extrude1/Sketch1 at x,y", "Browser sketch eyes
+  // Root/Features/Sweep1: Sketch2 shown, Sketch3 hidden") and the clicks
+  // ("Browser sketch eye click <sketch row's path> (press)").
+  void setSketchEyes(bool on);
+  bool sketchEyes() const { return m_sketchEyes; }
   // The design policy's badges (mitcad#4042, Preferences > General > Show
   // design policy in the Browser; off by default): while on, every
   // component's row and the Root row show the component's design policy
@@ -842,7 +878,8 @@ public:
   // (BrowserNode::path, "Root/Bodies/Body1").
   // A feature row's sketch buttons (mitcad#3199): one per sketch in the
   // order of its sketch rows, or with `sketchList` the one button with the
-  // list of them; empty without them.
+  // list of them; empty without them. `sketchEyes` the Show eye after each
+  // button (mitcad#7398); empty without them and with `sketchList`.
   struct RowPlaces {
     QRect name;
     QRect eye;
@@ -850,6 +887,7 @@ public:
     bool elided = false;
     QVector<QRect> sketches;
     bool sketchList = false;
+    QVector<QRect> sketchEyes;
     QRect policy; // the design policy's badge (mitcad#4042; empty without one)
     QRect board;  // a bent board's Flat or Bent (empty without one)
   };
@@ -886,6 +924,12 @@ public:
   // Logged when they change: "Browser Make markers: Root/Bodies/Body1:
   // Own print settings: Walls", "Browser Make markers: none".
   void setMakeMarkers(const QHash<QString, QString>& markers);
+  // The comments' marks (mitcad#7223): the comment icon after the name of
+  // the rows of these nodes, each told by its type and uid as revealNode
+  // does, with its tooltip. Kept over rebuilds; none to take them away.
+  // Logged when the marked rows change: "Browser comment marks:
+  // Root/CAM/Setup 1/Pocket 1", "Browser comment marks: none".
+  void setCommentMarks(const QVector<std::pair<BrowserNode, QString>>& marks);
   // What the view found of a kept analysis it shows (mitcad#1230), by the
   // analysis' name: a warning (the Section Analysis shows bodies whole
   // because their clip failed) gives its row the warning's badge and
@@ -1042,6 +1086,23 @@ private:
     QHash<QString, QSet<QString>> resultComponents;
   };
 
+  // The rows of a snapshot, all of them: into the empty tree, or under
+  // m_beside while a rebuild compares them with the tree's (mitcad#7018).
+  void addRows(const DocumentSnapshot& snapshot, bool originShown);
+  // The items a snapshot has, whatever is shown of them: a rebuild of the
+  // same ones tries takeRows first.
+  static QByteArray itemsOf(const DocumentSnapshot& snapshot);
+  // Gives the tree's rows (`shown`: their nodes) what is new about them in
+  // the rows made `beside`, each value that differs, and m_nodes back their
+  // rows. False, with the tree as it is, when they are not the same rows in
+  // the same order.
+  bool takeRows(QTreeWidgetItem& beside, const QHash<QTreeWidgetItem*, BrowserNode>& shown);
+  // Opens or folds a row being made, or keeps it for takeRows.
+  void openRow(QTreeWidgetItem* item, bool open);
+  QTreeWidgetItem* m_beside = nullptr;
+  QHash<QTreeWidgetItem*, bool> m_openBeside;
+  QByteArray m_itemsShown; // itemsOf the rows in the tree
+  int m_rowsTaken = -1;
   QTreeWidgetItem* addRow(QTreeWidgetItem* parent, const BrowserNode& node, const QString& icon,
                           const QString& tooltip = QString());
   void addComponentRows(QTreeWidgetItem* parent, const DocumentSnapshot& snapshot,
@@ -1085,6 +1146,10 @@ private:
   // in its tooltip; logged ("Browser level <path>: warning") when it
   // changes. False for a feature with neither.
   bool markLevel(QTreeWidgetItem* row, const DocumentSnapshot::Feature& feature);
+  // A body's row whose sheet metal a feature took away (mitcad#7363): the
+  // warning's badge on its icon and its name in the warning's colour (its
+  // tooltip says why); logged as markLevel's when it changes.
+  void markLostSheet(QTreeWidgetItem* row, bool lost);
   BrowserNode nodeOf(const QTreeWidgetItem* item) const;
   QString keyOf(const BrowserNode& node) const;
   // A component's own row for foldForActivation (mitcad#3417): the one of
@@ -1095,6 +1160,10 @@ private:
   void applyMakeMarkers();
   QHash<QString, QString> m_makeMarkers; // by body uid
   QString m_loggedMakeMarkers;           // the markers' log line, as last logged
+  // The marks of setCommentMarks on the rows there are (mitcad#7223).
+  void applyCommentMarks();
+  QHash<QString, QString> m_commentMarks; // by the row's key (keyOf)
+  QString m_loggedCommentMarks;           // the marked rows, as last logged
   // "Browser Root preset: hybrid" (mitcad#3547), as last logged.
   QString m_loggedRootPreset;
   // "Browser active component: Root/Child:1" (mitcad#3637), as last logged.
@@ -1252,10 +1321,20 @@ private:
   // setSimulationResultsShown's study and its line as last logged (mitcad#5924).
   QString m_simulationResultsShown;
   QString m_loggedStudyEyes;
+  // setSimulationWorking's (mitcad#6426), and the marked row's icon and
+  // tooltip as they were without it.
+  QString m_simulationWorking;
+  QString m_simulationWorkingText;
+  QString m_loggedStudyWorking;
+  QHash<QTreeWidgetItem*, std::pair<QIcon, QString>> m_workingRowBase;
+  void markSimulationWorking(QTreeWidgetItem* item, const QString& study);
   QString m_loggedSimulationMaterials; // "Browser simulation materials: …" (mitcad#5925)
   QString m_loggedCamPatterns; // "Browser CAM patterns: …" (PT2), once there are some
   QString m_loggedCamErrors;
+  QString m_loggedCamStock;  // "Browser CAM stock material: …" (mitcad#7215)
+  QString m_loggedCamNest;   // "Browser CAM nest out of date: …" (mitcad#7222)
   QString m_loggedCamCrib;   // "Browser CAM error rows: …" (mitcad#2891)
+  QString m_loggedCamDrills; // "Browser CAM drill warnings: …" (mitcad#7220), once there are some
   QSet<QString> m_shownSelection;  // what showSelection last selected (items and features)
   QSet<QString> m_foldedSelection; // the selection Collapse All left; showSelection does not reveal it again
   bool m_building = false;
@@ -1304,6 +1383,7 @@ private:
   // setSketchButtons (mitcad#3199): on, and the click that opens a sketch.
   bool m_sketchButtons = false;
   SketchButtonClick m_sketchButtonClick = SketchButtonClick::Double;
+  bool m_sketchEyes = false; // setSketchEyes (mitcad#7398)
   bool m_showDesignPolicy = false; // setShowDesignPolicy (mitcad#4042)
   // The sketch row a feature row's sketch button `button` stands for, an
   // invalid node for none.
@@ -1312,6 +1392,9 @@ private:
   // its sketch row's menu shown (contextMenuRequested), each logged.
   void openSketchButton(QTreeWidgetItem* feature, int button);
   void sketchButtonMenu(QTreeWidgetItem* feature, int button, const QPoint& globalPosition);
+  // The Show eye after a sketch button clicked (mitcad#7398): eyeClicked
+  // with its sketch row, logged.
+  void clickSketchEye(QTreeWidgetItem* feature, int button, bool doubleClick);
   // The list of a feature row's sketches under `anchor` (global), once the
   // event that asks for it is done with; `menus`: an entry chosen shows its
   // sketch row's menu rather than opening it.

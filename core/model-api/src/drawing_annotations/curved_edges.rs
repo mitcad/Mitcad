@@ -13,17 +13,21 @@
 //! ([`annotate::curve_seen_as_circle`]); elsewhere it is seen as before.
 //! Its points are sampled once with the body's geometry ([`curve_points`],
 //! [`BodyGeometry::curve_points`]).
+//!
+//! The same points say whether a view draws such an edge as a straight line
+//! ([`seen_as_chord`], mitcad#6832), which an angle is measured on.
 
 use mitcad_model::datum::{CurveGeometry, Vec3};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::topo::EdgeName;
 use mitcad_model::transform::Transform;
+use mitcad_model_drawing::ViewSpec;
 use mitcad_model_drawing::annotate::{self, BodyGeometry};
 
 /// How far apart the points sampled along such an edge may lie from it,
 /// mm: the import's geometric tolerance (mitcad#224), as the round faces'
 /// curved ends are sampled (mitcad#4047).
-const DEFLECTION: f64 = 0.01;
+pub(super) const DEFLECTION: f64 = 0.01;
 /// How far the sampled points' direction may turn from one to the next,
 /// radians.
 const ANGLE: f64 = 0.1;
@@ -84,6 +88,31 @@ pub(super) struct OnCircle {
     rounds: Vec<(Vec3, Vec3, f64)>,
 }
 
+impl OnCircle {
+    /// Whether a view along `toward_eye` sees the edge on a circle.
+    pub(super) fn seen(&self, toward_eye: Vec3) -> bool {
+        annotate::curve_seen_as_circle(&self.points, &self.rounds, toward_eye).is_some()
+    }
+}
+
+/// The points along an edge that is no line and no circle, as
+/// [`curve_points`] samples it, of the shape alone (mitcad#6952: the lines
+/// of an edge chosen in a view, found when the view is drawn without all
+/// its body's edges sampled); one list per edge of that name, those of
+/// fewer than three points left out.
+pub(crate) fn sampled_edge<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    edge: &EdgeName,
+) -> Vec<Vec<Vec3>> {
+    kernel
+        .edge_polylines(shape, std::slice::from_ref(edge), &[], DEFLECTION, ANGLE)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|points| points.len() >= 3)
+        .collect()
+}
+
 /// The sampled points of each of a body's edges that is no line and no
 /// circle, looked up by the edge (a view's candidates ask for every edge).
 pub(super) fn points_by_edge(
@@ -135,6 +164,25 @@ pub(super) fn on_circle_with(
         points: points.iter().map(|p| transform.apply_point(*p)).collect(),
         rounds,
     }
+}
+
+/// Whether a view draws a body's edge that is no line and no circle, where
+/// its body is placed (`transform`), as the straight line between its ends
+/// ([`annotate::curve_seen_as_chord`], mitcad#6832); not an edge whose
+/// points the kernel did not sample.
+pub(super) fn seen_as_chord(
+    geometry: &BodyGeometry,
+    edge: &EdgeName,
+    transform: &Transform,
+    spec: &ViewSpec,
+) -> bool {
+    geometry
+        .curve_points
+        .iter()
+        .find(|(e, _)| e == edge)
+        .is_some_and(|(_, points)| {
+            annotate::curve_seen_as_chord(points, |p| spec.project(transform.apply_point(p)))
+        })
 }
 
 /// The arc view points round a centre cover (view mm), as a circle seen end

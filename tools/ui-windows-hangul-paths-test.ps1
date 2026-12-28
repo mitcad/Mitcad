@@ -87,7 +87,7 @@ $env:HP_FOLDER = $folder -replace '\\', '/'
 $env:HP_NAME = $designName
 $env:HP_COPY = $copyName
 $env:HP_EXPORT = $exportName
-$env:MITCAD_TEST_STEP_MS = '100'
+$env:MITCAD_TEST_STEP_MS = '10'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/hangul-paths.mitcad-ui'
 
 Ui-StartApp 'hangul-paths' @('--ui=qt', '--no-mcp', '--open', $design)

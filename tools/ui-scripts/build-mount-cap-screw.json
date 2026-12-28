@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic screw of the Mount Component UI test (mitcad#4533, tools/ui-build-mount-test.sh): a head 8.5 across from z = -5 to 0 and a shank 5 across to z = 16, held by its shaft frame under the head, so that Mount Component's Screw offers it."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
+    "center": [0, 0], "diameter": 8.5, "height": -5, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
+    "center": [0, 0], "diameter": 5, "height": 16, "operation": "join"}},
+  {"cmd": "add_feature", "name": "mount:axis", "def": {"type": "joint_origin",
+    "geometry": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "axis", "kind": "shaft", "diameter": 5, "height": 16}}},
+  {"expect": {"bodies": 1}}
+]

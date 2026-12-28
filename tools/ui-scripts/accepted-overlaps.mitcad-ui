@@ -1,0 +1,180 @@
+# SPDX-License-Identifier: MIT
+# Overlaps accepted in the Interference panel (mitcad#7242), the shared
+# input script of the accepted-overlaps UI tests on Linux, Windows and
+# macOS, on accepted-overlaps.json saved as accepted-overlaps.mitcad in the
+# work folder: Body2 goes 2 mm into the plate Body1 (400 mm3), Body3 and
+# Body4 share 2000 mm3. (A row's name "Body1 x Body2" has a multiplication
+# sign, matched by a dot here.)
+#   1. Inspect > Interference: both pairs listed. Accept Overlap under the
+#      rows, on the chosen one, asks for a note and the limits; accepted, the
+#      pair is in the folded group Accepted. An undo step, kept when the
+#      check is canceled.
+#   2. The group opened: the note and the limits (pictures, light and dark).
+#   3. The other pair accepted by its context menu: canceled first, then
+#      accepted: "No interference. 2 overlaps accepted."
+#   4. Body2 made to go 3 mm in: its pair is listed again as Grown, with the
+#      accepted and the new volume (pictures, light and dark).
+#   5. Edit: wider limits accept it again.
+#   6. Stop Accepting of Body3 and Body4: listed as before.
+#   7. Saved: the runner finds the accepted overlap in the file.
+# Before a picture the row's smaller line (its note and limits, or Grown) is
+# scrolled into the panel's view. Whether the theme has changed is read from
+# the timeline: the panel is translucent, so no shade of its background
+# covers more of it than the accent of its buttons does.
+expect-ever 'View area' 600
+wait-idle 600
+expect-model-bodies 4 26000
+command view.fit
+wait-idle
+capture-undo-depth start
+
+# --- 1. The pin's overlap accepted by the button, with a note.
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: Body1 x Body2: 400; Body3 x Body4: 2000$' 60
+wait-idle 60
+expect-no-log '^Panel Interference result Accepted'
+mark
+click-logged '^Panel Interference result Body1 . Body2 at '
+wait-log '^Panel Interference result Body1 . Body2 chosen: ' 10
+wait-idle
+mark
+button '^Accept Overlap' commandResult_accept_overlap
+focus-dialog '^Accept Overlap$' 20
+wait-log '^Accept overlap dialog: Body1 . Body2: 400 mm' 10
+focus-widget acceptOverlapNote
+type 'H7/p6 press fit'
+expect-widget-property acceptOverlapNote text 'H7/p6 press fit'
+screenshot-dialog '${MITCAD_TEST_WORK}/accepted-overlaps-dialog.png'
+look-picture accepted-overlaps-dialog dialog
+button '^Accept$' acceptOverlapOk
+focus-main
+wait-log '^Inspect Interference: Body3 x Body4: 2000; accepted Body1 x Body2: 400$' 60
+wait-log '^Panel Interference result values: Body3 . Body4 = 2000 mm.$' 10
+wait-log '^Panel Interference result Accepted [(]1[)]: Body1 . Body2 = 400 mm. .H7/p6 press fit . may grow by 10 % and 0[.]01 mm in depth.$' 10
+wait-idle 60
+expect-undo-depth ${start} 1
+
+# --- 2. The group, folded until it is opened.
+mark
+click-logged '^Panel Interference result group 1 at .*[(]folded[)]$'
+wait-log '^Panel Interference result group 1 unfolded$' 10
+wait-log '^Panel Interference result 1 Body1 . Body2 at ' 10
+wait-idle
+reveal-widget commandResultDetail
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/accepted-overlaps-light.png'
+look-picture accepted-overlaps-light
+color-scheme dark
+wait-idle
+sleep 500
+expect-widget-theme timelineStrip dark
+reveal-widget commandResultDetail
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/accepted-overlaps-dark.png'
+look-picture accepted-overlaps-dark
+color-scheme light
+wait-idle
+sleep 500
+expect-widget-theme timelineStrip light
+
+# --- 3. The other pair by its context menu: canceled, then accepted.
+mark
+context-menu-logged '^Panel Interference result Body3 . Body4 at ' 'Accept Overlap…'
+wait-log '^Context menu: Accept Overlap… [|] Copy [|] Copy All$' 10
+focus-dialog '^Accept Overlap$' 20
+key escape
+focus-main
+wait-log '^Accept overlap dialog: cancelled$' 10
+wait-idle
+expect-undo-depth ${start} 1
+expect-no-log '^Inspect Interference: '
+mark
+context-menu-logged '^Panel Interference result Body3 . Body4 at ' 'Accept Overlap…'
+focus-dialog '^Accept Overlap$' 20
+focus-widget acceptOverlapNote
+type 'Squeezed seal'
+button '^Accept$' acceptOverlapOk
+focus-main
+wait-log '^Inspect Interference: none; accepted Body1 x Body2: 400; accepted Body3 x Body4: 2000$' 60
+wait-log '^Panel Interference result summary: No interference[.] 2 overlap.* accepted[.]$' 10
+wait-idle 60
+expect-undo-depth ${start} 2
+look-picture accepted-overlaps-clean
+key escape
+wait-log '^Command Interference cancelled' 20
+wait-idle 60
+expect-undo-depth ${start} 2
+
+# --- 4. Body2 goes 3 mm in: grown.
+mark
+model-command '{"cmd":"edit_feature","uid":"F2","def":{"type":"box","plane":"xy","corner":[37,10],"length":10,"width":20,"height":10,"operation":"new_body"}}'
+wait-idle 60
+capture-undo-depth edited
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: Body1 x Body2: 600 [(]grown, accepted 400[)]; accepted Body3 x Body4: 2000$' 60
+wait-log '^Panel Interference result values: Body1 . Body2 = 600 mm. .Grown: accepted 400 mm., now 600 mm.; accepted 2 mm deep, now 3 mm.$' 10
+wait-idle 60
+reveal-widget commandResultDetail
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/accepted-overlaps-grown-light.png'
+look-picture accepted-overlaps-grown-light
+color-scheme dark
+wait-idle
+sleep 500
+expect-widget-theme timelineStrip dark
+reveal-widget commandResultDetail
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/accepted-overlaps-grown-dark.png'
+look-picture accepted-overlaps-grown-dark
+color-scheme light
+wait-idle
+sleep 500
+
+# --- 5. Its limits made wider: accepted again.
+mark
+context-menu-logged '^Panel Interference result Body1 . Body2 at ' 'Edit…'
+wait-log '^Context menu: Accept Overlap… [|] Edit… [|] Stop Accepting [|] Copy [|] Copy All$' 10
+focus-dialog '^Edit Accepted Overlap$' 20
+expect-widget-property acceptOverlapNote text 'H7/p6 press fit'
+focus-widget acceptOverlapVolume
+key ctrl+a
+type 60
+focus-widget acceptOverlapDepth
+key ctrl+a
+type 1.5
+key Tab
+button '^OK$' acceptOverlapOk
+focus-main
+wait-log '^Inspect Interference: none; accepted (Body1 x Body2: 600; accepted Body3 x Body4: 2000|Body3 x Body4: 2000; accepted Body1 x Body2: 600)$' 60
+wait-idle 60
+expect-undo-depth ${edited} 1
+
+# --- 6. Body3 and Body4 no longer accepted.
+mark
+click-logged '^Panel Interference result group 1 at '
+wait-log '^Panel Interference result group 1 unfolded$' 10
+wait-log '^Panel Interference result 1 Body3 . Body4 at ' 10
+wait-idle
+mark
+click-logged '^Panel Interference result 1 Body3 . Body4 at '
+wait-log '^Panel Interference result 1 Body3 . Body4 chosen: ' 10
+wait-idle
+mark
+button '^Stop Accepting$' commandResult_remove_accepted_overlap
+wait-log '^Inspect Interference: Body3 x Body4: 2000; accepted Body1 x Body2: 600$' 60
+wait-idle 60
+expect-undo-depth ${edited} 2
+key escape
+wait-log '^Command Interference cancelled' 20
+wait-idle 60
+
+# --- 7. Saved: the runner finds the overlap in the file.
+mark
+command file.save
+wait-log 'Saved .*accepted-overlaps[.]mitcad' 30
+wait-idle
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

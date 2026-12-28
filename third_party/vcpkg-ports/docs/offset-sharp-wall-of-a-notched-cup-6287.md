@@ -110,5 +110,4 @@ face's seam only an edge the face holds twice.
   geometry.suite.faceops (MitCad's Shell without Tangent Chain) expected a
   refusal before and now the wall of 7310.504411 mm3.
 - MitCad's Shell on the reporter's body:
-  geometry.shell_cylinder_tangent_cut.reported and
-  cli.shell_notched_cup_reported.
+  geometry.shell_cylinder_tangent_cut.reported.

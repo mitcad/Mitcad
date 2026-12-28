@@ -7,7 +7,7 @@
 # synthetic planed 28 x 45 member made here (mitcad-cli,
 # tools/ui-scripts/timber-material-member.json; spruce at 450 kg/m3 in its
 # build block; no supplier's files) fetched from a local git repository
-# (skipped where git is not installed): Timber places it 1800 mm long, and
+# (it fails where git is not installed): Timber places it 1800 mm long, and
 # Physical Properties shows it as Spruce with the mass its density gives
 # (1.0206 kg), never as Steel.
 #
@@ -21,11 +21,7 @@ param(
 Ui-Init $App $Out $QtBin @{}
 
 $git = Get-Command git -ErrorAction SilentlyContinue
-if (-not $git) {
-  Write-Host 'note: git is not installed; libraries cannot be fetched, nothing to test'
-  Write-Host 'PASS: timber material (skipped)'
-  exit 0
-}
+if (-not $git) { Ui-Fail 'git is not installed: the libraries cannot be fetched' }
 $work = Join-Path $script:UiOut 'files'
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null

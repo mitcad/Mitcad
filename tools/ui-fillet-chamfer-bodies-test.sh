@@ -55,5 +55,7 @@ bodies() {
 }
 
 bodies "Floating" --chrome=floating
-bodies "Docked" --chrome=docked
+if ui_layout_part docked; then
+  bodies "Docked" --chrome=docked
+fi
 ui_finish 'UI fillet and chamfer on two bodies'

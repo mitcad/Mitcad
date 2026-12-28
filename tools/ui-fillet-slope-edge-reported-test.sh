@@ -33,9 +33,8 @@ for candidate in "${MITCAD_MITCAD_REPORTED:-/nonexistent}"/github-1334/*.zip; do
   [ -f "$candidate" ] && [ "$(content_id "$candidate")" = f4b52543 ] && { archive=$candidate; break; }
 done
 if [ -z "$archive" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/github-1334)"
-  echo "PASS: UI a pick on Fillet's preview takes the reported slope's far edge (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files is not here (MITCAD_MITCAD_REPORTED/github-1334)"
+  exit 77
 fi
 
 mkdir -p "$root/build"

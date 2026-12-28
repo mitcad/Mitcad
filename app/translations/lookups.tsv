@@ -34,7 +34,6 @@ Choice	All Visible		-
 Choice	All systems		-
 Choice	All: the whole way to the Target Point		-
 Choice	Allowance		-
-Choice	Alloy steel 4140		-
 Choice	Along -X		-
 Choice	Along -Y		-
 Choice	Along -Z (hanging)		-
@@ -53,7 +52,6 @@ Choice	Along the Opening		-
 Choice	Along the Outer Edge		-
 Choice	Along the Walls (Face Turns)		-
 Choice	Aluminum		-
-Choice	Aluminum 6061		-
 Choice	Aluminum 7075		-
 Choice	Analytic		-
 Choice	Angle		-
@@ -116,7 +114,6 @@ Choice	Bottom		-
 Choice	Box		-
 Choice	Box Joint		-
 Choice	Brass		-
-Choice	Brass C360		-
 Choice	Bridle		-
 Choice	British Standard Whitworth		-
 Choice	Brush		-
@@ -155,7 +152,6 @@ Choice	Constant		-
 Choice	Construction		-
 Choice	Coordinate System to Coordinate System		-
 Choice	Copper		-
-Choice	Copper C110		-
 Choice	Corner: left, on top		-
 Choice	Corner: left, under		-
 Choice	Corner: right, on top		-
@@ -318,7 +314,6 @@ Choice	HTD 5M		-
 Choice	Half Lap		-
 Choice	Half Length		-
 Choice	Half-Blind Dovetail		-
-Choice	Hardwood		-
 Choice	Heat-Set Insert		-
 Choice	Height		-
 Choice	Height and Pitch		-
@@ -393,7 +388,6 @@ Choice	Middle		-
 Choice	Middle of Gap		-
 Choice	Middle of the stock's bottom		-
 Choice	Middle of the stock's top		-
-Choice	Mild steel 1040		-
 Choice	Millimeters		-
 Choice	Minimum distance		-
 Choice	Minimum to Maximum		-
@@ -470,9 +464,7 @@ Choice	Plain number		-
 Choice	Planar		-
 Choice	Plane		-
 Choice	Planetary		-
-Choice	Plastic (POM, nylon, PE)		-
 Choice	Plastic Rule		-
-Choice	Plywood		-
 Choice	Pocket Hole		-
 Choice	Point Cloud		-
 Choice	Point Pairs		-
@@ -553,7 +545,6 @@ Choice	Smallest Diameter		-
 Choice	Smallest Principal		-
 Choice	Snap Fit		-
 Choice	Snapped		-
-Choice	Softwood		-
 Choice	Solid		-
 Choice	Spacing		-
 Choice	Spacing: repeated at a center distance, or a board row with a gap		-
@@ -572,8 +563,6 @@ Choice	Square to Path		-
 Choice	Square to Sheet		-
 Choice	Square: every end as drawn		-
 Choice	Staggered		-
-Choice	Stainless 304		-
-Choice	Stainless 316		-
 Choice	Stainless Steel		-
 Choice	Stake		-
 Choice	Start		-
@@ -1036,43 +1025,21 @@ MouseGestures	Up left		-
 MouseGestures	Up right		-
 NestParts	&Add Stock Size		-
 NestParts	&Copy setup from		-
-NestParts	&Edge clearance		-
-NestParts	&Offcut		-
-NestParts	&Thickness		-
-NestParts	A closed sketch profile drawn round an offcut: it is filled before new sheets		-
 NestParts	A setup whose machine and operations each sheet's new setup copies		-
 NestParts	Adds another sheet size of the same thickness		-
-NestParts	Along its length		-
-NestParts	Along its width		-
-NestParts	Along the height		-
-NestParts	Along the width		-
-NestParts	As needed		-
-NestParts	As set on the part		-
+NestParts	Component		-
 NestParts	Copies		-
-NestParts	Grain		-
-NestParts	Height		-
-NestParts	How many of this part are cut		-
-NestParts	How many sheets of this size there are		-
+NestParts	How many of this component are cut		-
 NestParts	Nest		-
 NestParts	Nest Parts		-
 NestParts	None		-
-NestParts	None: free to turn		-
-NestParts	Offcut &grain		-
-NestParts	Part		-
-NestParts	S&pacing		-
-NestParts	Sheets		-
+NestParts	Offcut grain		-
 NestParts	Stock sheets of the job's thickness:		-
-NestParts	The parts are laid out on stock sheets of one thickness for the CNC router, each lying on its largest flat face. Each sheet gets a milling setup of its own, and Export Nest PDF… writes a page per sheet.		-
-NestParts	The parts' most common		-
-NestParts	The room between parts: at least the cutter's diameter		-
-NestParts	The room between the parts and the stock's edges		-
-NestParts	The stock sheet's height, along Y		-
-NestParts	The stock sheet's width, along X		-
-NestParts	The stock's thickness; parts of another thickness are listed and not nested		-
+NestParts	The components are laid out on stock sheets of one thickness for the CNC router, each lying on its largest flat face. Each sheet gets a milling setup of its own, and Export Nest PDF… writes a page per sheet.		-
+NestParts	The components' most common		-
+NestParts	The stock's thickness; components of another thickness are listed and not nested. Left empty it is the components' own, also when they change		-
+NestParts	Thickness		-
 NestParts	Which way the offcut's grain runs		-
-NestParts	Which way the part's grain runs: a panel's own, or free to turn when none is set		-
-NestParts	Which way the sheet's grain runs		-
-NestParts	Width		-
 PanelLayoutsEditor	Apply		-
 PanelLayoutsEditor	Captured arrangements of the Docked panels; new designs start with the default		-
 PanelLayoutsEditor	Captures the Docked panels of the design you work in, floating panels on any screen too		-
@@ -1237,7 +1204,7 @@ QObject	A QR code of a text or an address; its dark modules are profiles to extr
 QObject	A QR code's content, module size and error correction		-
 QObject	A ball bearing printed in one piece, or one for bought airsoft balls		-
 QObject	A ball of this radius must reach the face; 0: a ray		-
-QObject	A blend corner of the chamfer, where three or more bevelled edges meet		-
+QObject	A blend corner of the chamfer, where three or more beveled edges meet		-
 QObject	A bore (tapped when a thread is given) in the chosen end; None takes the end machining away		-
 QObject	A boss, lip, groove, snap fit or rest on a face, or a plastic rule		-
 QObject	A box solid as six finger-jointed plates, laid out on a cut sheet		-
@@ -1405,7 +1372,6 @@ QObject	A round face, circular edge or circle whose radius it is		-
 QObject	A round relief's diameter, a rectangular one's side		-
 QObject	A round rest's diameter		-
 QObject	A round, square or triangular section swept along a path, solid or hollow		-
-QObject	A router bit of the design's machines fills the profile and its sizes		-
 QObject	A router bit's profile along edges of a face, or a groove along a path on it		-
 QObject	A row for each inner point, in order: corner 1 is at the second point		-
 QObject	A row of blocking between the joists, halfway along them		-
@@ -1555,9 +1521,9 @@ QObject	Along the contour's edge leaving the corner		-
 QObject	Along the edge at its end: positive shortens the member, negative runs past the edge's end		-
 QObject	Along the edge at its start: positive shortens the member, negative runs past the edge's end		-
 QObject	Along the edge from the point, or from the edge's middle		-
-QObject	Along the edge labelled D1 in the view		-
-QObject	Along the edge labelled D2 in the view		-
-QObject	Along the edge labelled D3 in the view		-
+QObject	Along the edge labeled D1 in the view		-
+QObject	Along the edge labeled D2 in the view		-
+QObject	Along the edge labeled D3 in the view		-
 QObject	Along the end face's longest edge		-
 QObject	Along the face's normal, continuing the face, or at an angle from the normal		-
 QObject	Along the face; 0: the rest of the face		-
@@ -1731,7 +1697,6 @@ QObject	Beyond the object (negative: short of it)		-
 QObject	Bill of Materials		-
 QObject	Binary		-
 QObject	Binds a component's length to the component it runs to, or makes it a number		-
-QObject	Bit		-
 QObject	Blade Diameter		-
 QObject	Blend Curve		-
 QObject	Blend Surface		-
@@ -1747,7 +1712,7 @@ QObject	Bodies in the feature's component. Older cuts retain this local scope.		
 QObject	Bodies painted by hand keep their appearance		-
 QObject	Bodies printed in place closer than the gap may fuse		-
 QObject	Bodies to Split		-
-QObject	Bodies whose every face is analysed: a click on a body adds or removes it		-
+QObject	Bodies whose every face is analyzed: a click on a body adds or removes it		-
 QObject	Bodies, faces and edges, also of other components, as one body that follows them		-
 QObject	Bodies, or components for their default material		-
 QObject	Bodies, or the curves of features such as a helix curve		-
@@ -2325,7 +2290,7 @@ QObject	Face Width		-
 QObject	Faces		-
 QObject	Faces %1		-
 QObject	Faces / Edges / Vertices		-
-QObject	Faces analysed besides the bodies' faces		-
+QObject	Faces analyzed besides the bodies' faces		-
 QObject	Faces analyzed on their own, of bodies not picked whole		-
 QObject	Faces at most this far apart along an edge touch: G0		-
 QObject	Faces colored by the wall thickness behind them, thin and thick walls marked		-
@@ -2391,7 +2356,6 @@ QObject	Fills on the other side of the cap		-
 QObject	Fills sketch profiles with cells and cuts them from bodies		-
 QObject	Fills sketch profiles, or a closed loop of a body's edges, with surfaces		-
 QObject	Fills the space that solids, surfaces and planes close off together with a solid		-
-QObject	Fills the tool's sizes from a tool of your CAM machine library (copied, not linked)		-
 QObject	Filter Point Cloud		-
 QObject	Finding the overhangs		-
 QObject	Finds openings, gaps, small, collapsed, crossing and turned faces and edges		-
@@ -2430,6 +2394,7 @@ QObject	Fixed shelves in dados, or loose ones on pins in rows of holes		-
 QObject	Fixes geometry in place, or frees it		-
 QObject	Fixes the selected linked geometry where it is; it stops following its source		-
 QObject	Flange		-
+QObject	Flange	bearing	-
 QObject	Flange Diameter		-
 QObject	Flange Thickness		-
 QObject	Flanges		-
@@ -2494,7 +2459,6 @@ QObject	Free edges at most this far apart are listed as a gap		-
 QObject	Freeze Projection		-
 QObject	Fro&m:		-
 QObject	From		-
-QObject	From Library		-
 QObject	From one point to another		-
 QObject	From one spot to the next; 0: four diameters		-
 QObject	From one to the next along the profile, away from the end From names		-
@@ -2707,7 +2671,7 @@ QObject	How much of the edge the flange covers; from the middle it may pass the 
 QObject	How much of the edge the hem covers		-
 QObject	How much of the edge the section runs along		-
 QObject	How much of the end goes through the other part; 0: half		-
-QObject	How much of the inside is filled, in per cent		-
+QObject	How much of the inside is filled, in percent		-
 QObject	How much smaller than the Diameter, on the diameter, the flats or the ribs' tips are		-
 QObject	How much smaller than the hole the shaft may be without a warning		-
 QObject	How much the tails or the tongue widen on each side; 0: 1 in 8		-
@@ -2740,7 +2704,7 @@ QObject	How the two walls meet at this corner, in place of the flange's Miter		-
 QObject	How the wall meets the walls it joins: Butt, Lapped plates or Straight		-
 QObject	How the wall meets what it starts or ends on: Butt, Lapped plates or Straight		-
 QObject	How the walls meet: neither over the other, one over the other, or mitered		-
-QObject	How three bevelled edges meet: a corner face, a miter or a smooth blend		-
+QObject	How three beveled edges meet: a corner face, a miter or a smooth blend		-
 QObject	How wide the brush paints		-
 QObject	Hub		-
 QObject	Hub Diameter		-
@@ -3071,8 +3035,8 @@ QObject	Near the end to cut: the ends show A and B; Shift + click applies at onc
 QObject	Needs more draft, under %1°		-
 QObject	Needs the FFmpeg program		-
 QObject	Neighboring triangles whose normals differ by more than this part regions		-
+QObject	Neighboring triangles whose normals lie within this angle become one flat face		-
 QObject	Neighbors		-
-QObject	Neighbouring triangles whose normals lie within this angle become one flat face		-
 QObject	Neutral Radius		-
 QObject	New Body: a sheet of its own; Join: added to the sheet at the profile's edge		-
 QObject	New Body: a sheet of its own; Join: added to the sheet picked as the target		-
@@ -3089,7 +3053,7 @@ QObject	No body has a material, so none has a mass		-
 QObject	No body has a print bed face		-
 QObject	No component		-
 QObject	No face bends		-
-QObject	No face bends: every face analysed is flat.		-
+QObject	No face bends: every face analyzed is flat.		-
 QObject	No image reference lies on the sketch's plane		-
 QObject	No material		-
 QObject	No maximum: set one, or give the Plastic Rules a largest thickness.		-
@@ -3800,7 +3764,6 @@ QObject	Split Body		-
 QObject	Split Face		-
 QObject	Split Type		-
 QObject	Split at Point		-
-QObject	Split at Point: click a curve where it is to be split.		-
 QObject	Split for Print Bed		-
 QObject	Splits a curve at a point, keeping both pieces		-
 QObject	Splits a curve where the curves around the click cross it or points lie on it, keeping every piece		-
@@ -4834,7 +4797,6 @@ RibbonLabel	Horiz/Vert		-
 RibbonLabel	Insert		-
 RibbonLabel	Intersect		-
 RibbonLabel	Joint		-
-RibbonLabel	Libraries		-
 RibbonLabel	Library		-
 RibbonLabel	Linear		-
 RibbonLabel	Look Through		-
@@ -4986,6 +4948,30 @@ SheetSizeRows	Custom		-
 SheetSizeRows	Sheet Height		-
 SheetSizeRows	Sheet Width		-
 SheetSizeRows	Size		-
+SheetStock	%1, profile %2		-
+SheetStock	A closed sketch profile drawn round an offcut: it is filled before new sheets		-
+SheetStock	Along its length		-
+SheetStock	Along its width		-
+SheetStock	Along the height		-
+SheetStock	Along the width		-
+SheetStock	As needed		-
+SheetStock	As set on the component		-
+SheetStock	Edge clearance		-
+SheetStock	Grain		-
+SheetStock	Height		-
+SheetStock	How many sheets of this size there are		-
+SheetStock	None		-
+SheetStock	None: free to turn		-
+SheetStock	Offcut		-
+SheetStock	Sheets		-
+SheetStock	Spacing		-
+SheetStock	The room between components: at least the cutter's diameter		-
+SheetStock	The room from the sheet's edges		-
+SheetStock	The sheet's height, along Y		-
+SheetStock	The sheet's width, along X		-
+SheetStock	Which way the component's grain runs: a panel's own, or free to turn when none is set		-
+SheetStock	Which way the sheet's grain runs		-
+SheetStock	Width		-
 Sketch3d	Align X		-
 Sketch3d	Align Y		-
 Sketch3d	Align Z		-
@@ -5378,18 +5364,9 @@ mitcad::CachePreferencesBox	Removes every computed result kept on disk		-
 mitcad::CachePreferencesBox	Results folder:		-
 mitcad::CachePreferencesBox	The results used longest ago go when there is more than the size above		-
 mitcad::CamLibrariesDialog	Holders		-
-mitcad::CamLibrariesDialog	Libraries		-
 mitcad::CamLibrariesDialog	Machines		-
-mitcad::CamLibrariesDialog	Machines in:		-
-mitcad::CamLibrariesDialog	My Holders		-
-mitcad::CamLibrariesDialog	My library		-
-mitcad::CamLibrariesDialog	None yet		-
 mitcad::CamLibrariesDialog	Open Holders Folder		-
-mitcad::CamLibrariesDialog	This design		-
-mitcad::CamLibrariesDialog	To add a holder of your own, right-click a holder body in a design and choose Save as Holder…. A tool's holder is picked in its Edit Tool.		-
 mitcad::CamLibrariesDialog	Tools		-
-mitcad::CamLibrariesDialog	Your holders' files, in your library		-
-mitcad::CamLibrariesDialog	Your machine library, the project's, or the machines copied into this design		-
 mitcad::CamMachinesDialog	Add Tool…		-
 mitcad::CamMachinesDialog	Add to Design		-
 mitcad::CamMachinesDialog	Adds a copy of the machine with its tools to the library		-
@@ -5411,14 +5388,11 @@ mitcad::CamMachinesDialog	Duplicate Machine		-
 mitcad::CamMachinesDialog	Duplicate, copy, paste, copy or move to another machine, renumber		-
 mitcad::CamMachinesDialog	Edit Machine…		-
 mitcad::CamMachinesDialog	Edit Tool…		-
-mitcad::CamMachinesDialog	Edits the machines and tools of your or the project's library		-
 mitcad::CamMachinesDialog	Export		-
 mitcad::CamMachinesDialog	Flute Length		-
 mitcad::CamMachinesDialog	Holder		-
 mitcad::CamMachinesDialog	Import		-
 mitcad::CamMachinesDialog	Import from Library…		-
-mitcad::CamMachinesDialog	Library:		-
-mitcad::CamMachinesDialog	Library…		-
 mitcad::CamMachinesDialog	Machine Library		-
 mitcad::CamMachinesDialog	Machine from File…		-
 mitcad::CamMachinesDialog	Machine to File…		-
@@ -5430,26 +5404,21 @@ mitcad::CamMachinesDialog	Name		-
 mitcad::CamMachinesDialog	New Machine…		-
 mitcad::CamMachinesDialog	New setups start with this machine of your library, copied into each design		-
 mitcad::CamMachinesDialog	New setups start with this machine, saved to your library and copied into each design		-
-mitcad::CamMachinesDialog	No machine in this library yet: New Machine…, or Save to Library in a design's Machines and Tools…		-
 mitcad::CamMachinesDialog	No machine yet: New Machine… or Import from Library…		-
 mitcad::CamMachinesDialog	No picture		-
 mitcad::CamMachinesDialog	Number		-
-mitcad::CamMachinesDialog	Open in Tool Library		-
 mitcad::CamMachinesDialog	Reads tools or a machine from a file		-
 mitcad::CamMachinesDialog	Save to Library		-
 mitcad::CamMachinesDialog	Search tools: number, name, holder, size…		-
 mitcad::CamMachinesDialog	Shank		-
 mitcad::CamMachinesDialog	Shape		-
-mitcad::CamMachinesDialog	Shows the machine's tool crib in the Tools tab		-
 mitcad::CamMachinesDialog	Shows the tools of one shape only		-
-mitcad::CamMachinesDialog	Shows the tools of the design's machine in the Tools tab		-
 mitcad::CamMachinesDialog	Shows the tools with all these words in their number, name, shape, sizes or holder (Ctrl+F)		-
 mitcad::CamMachinesDialog	Speeds and Feeds		-
 mitcad::CamMachinesDialog	Stick-Out		-
 mitcad::CamMachinesDialog	Takes the machine out of the design		-
 mitcad::CamMachinesDialog	Takes the machine out of the library		-
 mitcad::CamMachinesDialog	Takes the selected tool out of the library		-
-mitcad::CamMachinesDialog	The machine library this window edits		-
 mitcad::CamMachinesDialog	The machine with its tools and zones, to read back with Import › Machine from File…		-
 mitcad::CamMachinesDialog	This project		-
 mitcad::CamMachinesDialog	Tools		-
@@ -5463,14 +5432,11 @@ mitcad::CamToolLibraryDialog	Adds a file's tools (JSON, a .tools file, a tools o
 mitcad::CamToolLibraryDialog	Adds a tool to the standard library		-
 mitcad::CamToolLibraryDialog	Adds the selected tools to a machine's tool crib with a number; also by dragging them onto the crib		-
 mitcad::CamToolLibraryDialog	All kinds		-
-mitcad::CamToolLibraryDialog	Back to Library Value		-
 mitcad::CamToolLibraryDialog	Build from Cribs…		-
 mitcad::CamToolLibraryDialog	Choose a standard library, a tool crib or a machine of the design.		-
 mitcad::CamToolLibraryDialog	Copy		-
-mitcad::CamToolLibraryDialog	Delete		-
 mitcad::CamToolLibraryDialog	Delete Tool		-
 mitcad::CamToolLibraryDialog	Deletes the selected tools from the library		-
-mitcad::CamToolLibraryDialog	Deletes the standard library; tool cribs keep the tools they took from it		-
 mitcad::CamToolLibraryDialog	Diameter		-
 mitcad::CamToolLibraryDialog	Duplicate		-
 mitcad::CamToolLibraryDialog	Duplicate, copy, paste, copy or move to another machine, renumber, import and export		-
@@ -5478,10 +5444,8 @@ mitcad::CamToolLibraryDialog	Edit Tool…		-
 mitcad::CamToolLibraryDialog	Edits the tool		-
 mitcad::CamToolLibraryDialog	Flute Length		-
 mitcad::CamToolLibraryDialog	Flutes		-
-mitcad::CamToolLibraryDialog	Gives a value the tool keeps as its own back to its library tool		-
 mitcad::CamToolLibraryDialog	Import Tools…		-
 mitcad::CamToolLibraryDialog	Kind		-
-mitcad::CamToolLibraryDialog	Makes an empty standard library in your library folder or the project's		-
 mitcad::CamToolLibraryDialog	Makes library tools of your machines' tools, each once, and links them; nothing cuts differently		-
 mitcad::CamToolLibraryDialog	Material		-
 mitcad::CamToolLibraryDialog	Name		-
@@ -5490,16 +5454,12 @@ mitcad::CamToolLibraryDialog	New Tool…		-
 mitcad::CamToolLibraryDialog	Number		-
 mitcad::CamToolLibraryDialog	Paste		-
 mitcad::CamToolLibraryDialog	Remove from Crib		-
-mitcad::CamToolLibraryDialog	Rename…		-
 mitcad::CamToolLibraryDialog	Search		-
 mitcad::CamToolLibraryDialog	Shows what changed in the crib and updates the design's tools when you agree		-
 mitcad::CamToolLibraryDialog	Shows what changed in the library tools and updates the crib when you agree		-
-mitcad::CamToolLibraryDialog	Standard Libraries		-
 mitcad::CamToolLibraryDialog	Status		-
 mitcad::CamToolLibraryDialog	Stick-Out		-
 mitcad::CamToolLibraryDialog	Takes the selected tools out of the crib		-
-mitcad::CamToolLibraryDialog	This Design		-
-mitcad::CamToolLibraryDialog	Tool Cribs		-
 mitcad::CamToolLibraryDialog	Tool Library		-
 mitcad::CamToolLibraryDialog	Tools		-
 mitcad::CamToolLibraryDialog	Update from Crib…		-
@@ -5888,7 +5848,6 @@ mitcad::LockController	The design		-
 mitcad::MainWindow	%1 (chat panel)		-
 mitcad::MainWindow	%1 has no version history.		-
 mitcad::MainWindow	%1 is in no project.		-
-mitcad::MainWindow	%1, profile %2		-
 mitcad::MainWindow	%1: automatic		-
 mitcad::MainWindow	&About MitCad		-
 mitcad::MainWindow	&Another Folder…		-
@@ -6186,7 +6145,6 @@ mitcad::MainWindow	Edit Parameters…		-
 mitcad::MainWindow	Edit Sheet Rules		-
 mitcad::MainWindow	Edit printers…		-
 mitcad::MainWindow	Edit processes…		-
-mitcad::MainWindow	Edits the design's CNC machines and their tool libraries		-
 mitcad::MainWindow	Edits the design's summary and shows when and by whom it was saved		-
 mitcad::MainWindow	Edits the selected sheet's thickness, bend radius, K-factor and reliefs		-
 mitcad::MainWindow	Edit…		-
@@ -6355,7 +6313,7 @@ mitcad::MainWindow	Keeps the distance, angle, radius or diameter of one or two p
 mitcad::MainWindow	Keyboard Shortcuts…		-
 mitcad::MainWindow	Keys joints' values along steps and plays them back		-
 mitcad::MainWindow	Lathe		-
-mitcad::MainWindow	Lays parts out on stock sheets for the router, a setup per sheet		-
+mitcad::MainWindow	Lays components out on stock sheets for the router, a setup per sheet		-
 mitcad::MainWindow	Lays the sheet-metal components' Flat Patterns out on a cut sheet for cutting		-
 mitcad::MainWindow	Lead In and Out		-
 mitcad::MainWindow	Lead Radius		-
@@ -6514,7 +6472,6 @@ mitcad::MainWindow	Opens a project or a file shared with you from MitCad Cloud		
 mitcad::MainWindow	Opens a project's folder, or makes a folder of designs a project		-
 mitcad::MainWindow	Opens another document window		-
 mitcad::MainWindow	Opens the folder of the session logs, debug logs and crash dumps		-
-mitcad::MainWindow	Opens the machine of this design in Libraries › Machines		-
 mitcad::MainWindow	Opens the user guide of this version in the web browser		-
 mitcad::MainWindow	Operation		-
 mitcad::MainWindow	Operation Order		-
@@ -6837,7 +6794,7 @@ mitcad::MainWindow	The deepest pass		-
 mitcad::MainWindow	The deepest pass; empty: the flutes or the diameter		-
 mitcad::MainWindow	The deepest pass; empty: the whole depth at once (a dovetail bit always in one pass)		-
 mitcad::MainWindow	The depth of each peck; empty: from the tool		-
-mitcad::MainWindow	The design has no nest: lay its parts out with Nest Parts… first.		-
+mitcad::MainWindow	The design has no nest: lay its components out with Nest Parts… first.		-
 mitcad::MainWindow	The design has no sheet-metal component to nest.		-
 mitcad::MainWindow	The design's library components: versions, sizes, updates, bill of materials		-
 mitcad::MainWindow	The diameter facing stops at, short of the center		-
@@ -7003,7 +6960,7 @@ mitcad::MainWindow	Work Zero		-
 mitcad::MainWindow	Work zero		-
 mitcad::MainWindow	Write the comment: what should change there.		-
 mitcad::MainWindow	Writes a flat face's outline, or a round face laid flat, as DXF		-
-mitcad::MainWindow	Writes a nest's sheets as one PDF, a page per sheet with every part named		-
+mitcad::MainWindow	Writes a nest's sheets as one PDF, a page per sheet with every component named		-
 mitcad::MainWindow	Writes a setup's program as G-code for its machine's controller		-
 mitcad::MainWindow	Writes chosen designs' STEP, 3MF, drawing PDF and DXF files into one folder		-
 mitcad::MainWindow	Writes every design's web page and the index again		-
@@ -7030,7 +6987,6 @@ mitcad::MainWindow	Y Axis		-
 mitcad::MainWindow	Y Distance		-
 mitcad::MainWindow	Y the other way; the axis that follows turns with it		-
 mitcad::MainWindow	Your changes will be lost if you don't save them.		-
-mitcad::MainWindow	Your own CNC machines and their tools: create, edit, import and delete them		-
 mitcad::MainWindow	Your own materials: create, edit, import and delete them		-
 mitcad::MainWindow	Your own print processes: create, edit, import and delete them		-
 mitcad::MainWindow	Your own printers: create, edit, import and delete them		-
@@ -8837,7 +8793,6 @@ mitcad::drawings::DrawingBookDialog	Prints a page with the title and the content
 mitcad::drawings::DrawingBookDialog	Sheets		-
 mitcad::drawings::DrawingBookDialog	The book has no drawing to print		-
 mitcad::drawings::DrawingBookDialog	The book's title, on its cover page; the design's name when left empty		-
-mitcad::drawings::DrawingWorkspace	%1 mm		-
 mitcad::drawings::DrawingWorkspace	&Template		-
 mitcad::drawings::DrawingWorkspace	&Units		-
 mitcad::drawings::DrawingWorkspace	A center line's extra reach is from %1 to %2.		-

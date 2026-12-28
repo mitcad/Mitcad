@@ -7,8 +7,8 @@
 # the shared input script tools/ui-scripts/drafting-model-box.mitcad-ui of
 # tools/ui-drafting-model-box-test.sh in the Qt frontend: Create Drawing,
 # the ribbon's tools on the Model tab drawing boxes by clicks, dimensions
-# tied to them by corners and sides, following them stretched; Radius,
-# Diameter and Arc Length on a polyline's arc segment (mitcad#5350).
+# tied to them by corners and sides, following them stretched; Radius on a
+# polyline's arc segment (mitcad#5350).
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"
@@ -28,7 +28,7 @@ ui_expect_log 'Drawing tool Rectangle runs rectangle in the model space' "the ri
 ui_expect_log '"undo":"Rectangle in the model space of ' 'the rectangle drawn by clicks'
 ui_expect_log 'Drawing tool Dimension runs dim_linear in the model space' "the ribbon's Dimension ran on the Model tab"
 ui_expect_log '"undo":"Stretch in the model space of ' 'the boxes stretched'
-ui_expect_log '"undo":"Arc Length in the model space of ' "the polyline's arc segment dimensioned"
+ui_expect_log '"undo":"Radius in the model space of ' "the polyline's arc segment dimensioned"
 ui_expect_log '^TestDriver: done' 'the boxes drawn and dimensioned, the dimensions following them'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed Model tab box assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1

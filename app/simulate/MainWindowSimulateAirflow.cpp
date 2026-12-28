@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Airflow studies in the Simulate workspace (mitcad#6076; app/COMMANDS.md
-// "The Simulate workspace: Airflow"; core/model-api/src/reference/simulation.md
+// "The Simulate workspace: External Flow"; core/model-api/src/reference/simulation.md
 // "Simulation studies: airflow"), on the flow studies' shared base
 // (FlowStudyPanels.hpp):
 //
-// - Wind: where the air blows to (along an axis, onto a picked face, along a
+// - Incoming Flow: where the fluid goes to (along an axis, onto a picked face, along a
 //   picked axis or edge, or Custom), its speed, the fluid, the ground and the
 //   detail, with what a solve will take under it; its OK runs
 //   edit_simulation_study with the study's `airflow` part. An arrow with the
-//   speed shows the wind in the view, here and while the study is the tab's.
-// - Airflow Results: the bodies by pressure with plain streamlines, or the
-//   streamlines by the air's speed with plain bodies, one legend; vortices, a
-//   section through the air, probes in the air, dots moving with it.
+//   speed shows the flow in the view, here and while the study is the tab's.
+// - External Flow Results: the bodies by pressure with plain streamlines, or the
+//   streamlines by the flow's speed with plain bodies, one legend; vortices, a
+//   section through the flow, probes in it, dots moving with it.
 // - A solve shows the flow as it develops, after a second or two and then
 //   about every five seconds, its travel and time left in the status line;
 //   Cancel Solve keeps what there is.
@@ -29,7 +29,9 @@
 #include "SimulationGlyphs.hpp"
 #include "SimulationPreferences.hpp"
 #include "SimulationResults.hpp"
+#include "KeptInUnit.hpp"
 #include "SimulationUnits.hpp"
+#include "mcp/LogNames.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -65,6 +67,7 @@ const QString kOwnCells = QStringLiteral("cells");
 
 const QString kPressure = QStringLiteral("pressure");
 const QString kAirSpeed = QStringLiteral("air_speed");
+const QString kResultsPanel = QStringLiteral("simulate.airflow_results");
 
 // The streamlines drawn unless the panel says otherwise, and the most of
 // them while the flow develops (each picture is traced anew).
@@ -89,7 +92,7 @@ constexpr int kDotTick = 10;
     QT_TRANSLATE_NOOP("Choice", "Air"),       QT_TRANSLATE_NOOP("Choice", "Water"),
     QT_TRANSLATE_NOOP("Choice", "Quick"),     QT_TRANSLATE_NOOP("Choice", "Normal"),
     QT_TRANSLATE_NOOP("Choice", "Fine"),      QT_TRANSLATE_NOOP("Choice", "Own cell size"),
-    QT_TRANSLATE_NOOP("Choice", "Pressure"),  QT_TRANSLATE_NOOP("Choice", "Air speed"),
+    QT_TRANSLATE_NOOP("Choice", "Pressure"),  QT_TRANSLATE_NOOP("Choice", "Flow speed"),
     QT_TRANSLATE_NOOP("Choice", "Automatic"), QT_TRANSLATE_NOOP("Choice", "Fixed"),
     QT_TRANSLATE_NOOP("Choice", "X"),         QT_TRANSLATE_NOOP("Choice", "Y"),
     QT_TRANSLATE_NOOP("Choice", "Z")};
@@ -107,6 +110,11 @@ bool isChoice(const CommandState& state, const char* id, const QString& choice) 
 
 bool isOwnFluid(const CommandState& state) { return isChoice(state, "fluid", kCustom); }
 bool isAirSpeed(const CommandState& state) { return isChoice(state, "quantity", kAirSpeed); }
+
+// The legend's unit of the flow's speed, or of its pressure.
+simulate::QuantityUnit legendOf(bool speed, const simulate::Units& units) {
+  return simulate::flowUnit(speed ? QStringLiteral("m/s") : QStringLiteral("Pa"), units, kAirflow);
+}
 
 // The probes of the Results panel: the study's kept ones unless Clear Probes
 // is on, then those picked in the panel.
@@ -135,19 +143,12 @@ QString nextAirProbe(const QJsonObject& probes) {
   return QStringLiteral("P%1").arg(n);
 }
 
-// "Wind 10 m/s", beside the wind's arrow.
-QString windCaption(const QJsonObject& wind, const simulate::Units& units) {
-  return MainWindow::tr("Wind %1").arg(simulate::flowText(QStringLiteral("speed"),
-                                                          wind.value(QStringLiteral("speed")).toDouble(10.0),
-                                                          QStringLiteral("m/s"), units, kAirflow));
-}
-
 } // namespace
 
 void MainWindow::registerSimulateAirflowCommands() {
   simulate::FlowStudyKind kind;
   kind.kind = kAirflow;
-  kind.resultsCommand = QStringLiteral("simulate.airflow_results");
+  kind.resultsCommand = kResultsPanel;
   kind.settingsCommand = QStringLiteral("simulate.wind");
   kind.show = [this](const QString& study, const QJsonObject& display) { return showAirflow(study, display); };
   kind.solving = [this](const QString& study, const QJsonObject& progress) { return airflowSolving(study, progress); };
@@ -158,7 +159,7 @@ void MainWindow::registerSimulateAirflowCommands() {
 }
 
 // ---------------------------------------------------------------------------
-// Wind
+// Incoming Flow
 
 QJsonArray MainWindow::airflowPickedDirection(const SelectionItem& item, bool reversed) const {
   const QString text = item.name.isEmpty() ? item.owner : item.owner + QLatin1Char('/') + item.name;
@@ -214,7 +215,7 @@ QJsonObject MainWindow::airflowWindOf(const CommandState& state, QString* why, Q
     vector = QJsonArray{airValue(state, QStringLiteral("dx"), 0.0), airValue(state, QStringLiteral("dy"), 0.0),
                         airValue(state, QStringLiteral("dz"), 0.0)};
     if (!simulate::windUnit(vector)) {
-      return refuse(tr("The wind needs a direction: give at least one component."), "dx");
+      return refuse(tr("The flow needs a direction: give at least one component."), "dx");
     }
   } else {
     vector = simulate::windVector(direction);
@@ -271,18 +272,25 @@ QJsonObject MainWindow::airflowWindOf(const CommandState& state, QString* why, Q
 CommandDef MainWindow::airflowWindCommand() {
   CommandDef def;
   def.id = QStringLiteral("simulate.wind");
-  def.name = tr("Wind");
+  def.name = tr("Incoming Flow");
   def.icon = QStringLiteral("simulate-wind");
-  def.tooltip = tr("Sets the current airflow study's wind and how finely it is solved");
+  def.tooltip = tr("Sets the flow toward the bodies and how finely it is solved");
   def.keywords = {QStringLiteral("simulation"), QStringLiteral("airflow"), QStringLiteral("wind tunnel"),
                   QStringLiteral("air"),        QStringLiteral("speed"),   QStringLiteral("drag"),
-                  QStringLiteral("fluid"),      QStringLiteral("water"),   QStringLiteral("cfd")};
+                  QStringLiteral("fluid"),      QStringLiteral("water"),   QStringLiteral("cfd"),
+                  QStringLiteral("wind"),       QStringLiteral("external flow")};
   const auto custom = [](const CommandState& state) { return isChoice(state, "direction", kCustom); };
   const auto picked = [](const CommandState& state) { return isChoice(state, "direction", kPicked); };
   const auto unitLabel = [this](const QString& text, const char* unit) {
     return [this, text, unit = QString::fromUtf8(unit)](const CommandState&) {
       return tr("%1 (%2)").arg(text, simulate::flowUnit(unit, simulate::unitsFor(lengthUnit()), kAirflow).name);
     };
+  };
+  // Its text as Repeat takes it to another design (mitcad#7325).
+  const auto kept = [this](const char* unit) {
+    return simulate::keptIn([this, unit = QString::fromUtf8(unit)](const CommandState&) {
+      return simulate::flowUnit(unit, simulate::unitsFor(lengthUnit()), kAirflow);
+    });
   };
   const auto component = [custom](const char* id, const QString& label, const QString& value) {
     return valueInput(QString::fromLatin1(id), label, ValueKind::Unitless, value)
@@ -300,20 +308,21 @@ CommandDef MainWindow::airflowWindCommand() {
                    {kPicked, QStringLiteral("Face or axis")},
                    {kCustom, QStringLiteral("Custom")}},
                   QStringLiteral("x"))
-          .withTooltip(tr("Where the wind blows to; the arrow in the view shows it")),
+          .withTooltip(tr("Where the flow goes to; the arrow in the view shows it")),
       selectionInput(QStringLiteral("along"), tr("Along"), SelectKind::Face | SelectKind::Edge | SelectKind::Axis, 1, 1)
           .withVisible(picked)
           .withActiveWhenShown()
-          .withTooltip(tr("A flat face the wind blows onto, or a round face, an edge or an axis it blows along")),
+          .withTooltip(tr("A flat face the flow comes onto, or a round face, an edge or an axis it goes along")),
       flipInput(QStringLiteral("reverse"), tr("Reverse"))
           .withVisible(picked)
-          .withTooltip(tr("The wind blows the other way")),
+          .withTooltip(tr("The flow goes the other way")),
       component("dx", tr("Direction X"), QStringLiteral("1")),
       component("dy", tr("Direction Y"), QStringLiteral("0")),
       component("dz", tr("Direction Z"), QStringLiteral("0")),
       valueInput(QStringLiteral("speed"), tr("Speed (m/s)"), ValueKind::Unitless, QStringLiteral("10"))
           .withLabel(unitLabel(tr("Speed"), "m/s"))
-          .withTooltip(tr("How fast the air comes toward the bodies")),
+          .withKept(kept("m/s"))
+          .withTooltip(tr("How fast the fluid comes toward the bodies")),
       choiceInput(QStringLiteral("fluid"), tr("Fluid"),
                   {{QStringLiteral("air"), QStringLiteral("Air")},
                    {QStringLiteral("water"), QStringLiteral("Water")},
@@ -323,10 +332,12 @@ CommandDef MainWindow::airflowWindCommand() {
           .withTooltip(tr("What flows past the bodies: air, water, or a fluid by its density and viscosity")),
       valueInput(QStringLiteral("temperature"), tr("Temperature (°C)"), ValueKind::Unitless, QStringLiteral("15"))
           .withLabel(unitLabel(tr("Temperature"), "°C"))
+          .withKept(kept("°C"))
           .withVisible([](const CommandState& state) { return !isOwnFluid(state); })
           .withTooltip(tr("The fluid's temperature where the bodies are, which sets its density and viscosity")),
       valueInput(QStringLiteral("height"), tr("Height above Sea (m)"), ValueKind::Unitless, QStringLiteral("0"))
           .withLabel(unitLabel(tr("Height above Sea"), "m"))
+          .withKept(kept("m"))
           .withVisible([](const CommandState& state) { return isChoice(state, "fluid", QStringLiteral("air")); })
           .withTooltip(tr("The air is thinner higher up. Set the temperature too: it does not follow the height")),
       valueInput(QStringLiteral("density"), tr("Density (kg/m³)"), ValueKind::Unitless, QStringLiteral("1.2"))
@@ -337,7 +348,7 @@ CommandDef MainWindow::airflowWindCommand() {
           .withTooltip(tr("The fluid's dynamic viscosity; water's is about 0.001")),
       checkInput(QStringLiteral("ground"), tr("Ground"))
           .withHeading(tr("Tunnel"))
-          .withTooltip(tr("A ground under the bodies that moves with the wind, as a road under a car")),
+          .withTooltip(tr("A ground under the bodies that moves with the flow, as a road under a car")),
       valueInput(QStringLiteral("gap"), tr("Gap"), ValueKind::Length, QStringLiteral("50 mm"))
           .withVisible([](const CommandState& state) { return state.checked(QStringLiteral("ground")); })
           .withTooltip(tr("From the bodies' lowest point down to the ground")),
@@ -423,7 +434,7 @@ CommandDef MainWindow::airflowWindCommand() {
   };
   def.acceptPreview = [this](const QJsonObject& built) {
     if (built.isEmpty()) {
-      // The panel ended: the study's own wind in the view again, and its
+      // The panel ended: the study's own flow in the view again, and its
       // results where the panel took them off.
       m_airflowEstimate.clear();
       m_airflowWarning.clear();
@@ -448,7 +459,7 @@ CommandDef MainWindow::airflowWindCommand() {
     }
     m_viewer->setSimulationGlyphs(airflowGlyphs(study, wind));
     // What a solve will take, and what its drag will be worth; what the
-    // solver refuses is said, and the study may keep the wind all the same
+    // solver refuses is said, and the study may keep the flow all the same
     // (Check names it too).
     m_airflowEstimate.clear();
     m_airflowWarning.clear();
@@ -469,7 +480,8 @@ CommandDef MainWindow::airflowWindCommand() {
                                                                                        : QStringLiteral("not checked"));
     } catch (const std::exception& e) {
       m_airflowWarning = errorText(e);
-      qInfo().noquote() << QStringLiteral("Simulation wind estimate of %1 refused: %2").arg(study, modelText(e));
+      qInfo().noquote() << QStringLiteral("Simulation wind estimate of %1 refused: %2")
+                               .arg(study, logname::text(modelText(e)));
     }
     return QString();
   };
@@ -486,7 +498,7 @@ CommandDef MainWindow::airflowWindCommand() {
     if (!runModelCommand(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("edit_simulation_study")},
                                      {QStringLiteral("name"), study},
                                      {kAirflow, wind}})) {
-      qInfo().noquote() << QStringLiteral("Simulation wind refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Simulation wind refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     qInfo().noquote() << QStringLiteral("Simulation wind of %1: %2").arg(study, QString::fromUtf8(compactJson(wind)));
@@ -529,7 +541,7 @@ simulate::GlyphSet MainWindow::airflowGlyphs(const QString& study, const QJsonOb
   blowing.kind = simulate::StudyGlyph::Kind::Load;
   blowing.name = QStringLiteral("Wind");
   blowing.type = QStringLiteral("wind");
-  blowing.caption = windCaption(wind, simulate::unitsFor(lengthUnit()));
+  blowing.caption = simulate::flowCaption(wind, simulate::unitsFor(lengthUnit()));
   simulate::StudyGlyph::Arrow drawn;
   drawn.at = point(arrow->tip);
   drawn.direction = point(arrow->direction);
@@ -571,34 +583,45 @@ simulate::GlyphSet MainWindow::airflowGlyphs(const QString& study, const QJsonOb
 CommandDef MainWindow::airflowResultsCommand() {
   simulate::FlowResults results;
   results.kind = kAirflow;
-  results.id = QStringLiteral("simulate.airflow_results");
-  results.name = tr("Airflow Results");
-  results.tooltip = tr("Shows the pressure, the streamlines and the drag of the current airflow study");
+  results.id = kResultsPanel;
+  results.name = tr("External Flow Results");
+  results.tooltip = tr("Shows the pressure, the streamlines and the drag of the current external flow study");
   results.keywords = {QStringLiteral("simulation"), QStringLiteral("results"),    QStringLiteral("airflow"),
                       QStringLiteral("drag"),       QStringLiteral("lift"),       QStringLiteral("streamlines"),
-                      QStringLiteral("vortices"),   QStringLiteral("pressure"),   QStringLiteral("wind tunnel")};
+                      QStringLiteral("vortices"),   QStringLiteral("pressure"),   QStringLiteral("wind tunnel"),
+                      QStringLiteral("wind"),       QStringLiteral("external flow")};
   const auto lines = [](const CommandState& state) { return state.checked(QStringLiteral("streamlines")); };
   const auto vortices = [](const CommandState& state) { return state.checked(QStringLiteral("vortices")); };
   const auto section = [](const CommandState& state) { return state.checked(QStringLiteral("section")); };
   const auto fixed = [](const CommandState& state) { return isChoice(state, "range", QStringLiteral("fixed")); };
+  const KeptText keptRange = simulate::keptIn([this](const CommandState& state) {
+    return legendOf(isAirSpeed(state), simulate::unitsFor(lengthUnit()));
+  });
   results.inputs = {
       choiceInput(QStringLiteral("quantity"), tr("Result"),
-                  {{kPressure, QStringLiteral("Pressure")}, {kAirSpeed, QStringLiteral("Air speed")}}, kPressure)
-          .withTooltip(tr("Pressure colors the bodies; Air speed colors the streamlines and the section")),
+                  {{kPressure, QStringLiteral("Pressure")}, {kAirSpeed, QStringLiteral("Flow speed")}}, kPressure)
+          .withOnChange([this](CommandState& state, const CommandContext&) {
+            // From the other of the two: a made default range is of its own
+            // size in each unit (mitcad#7325).
+            const simulate::Units units = simulate::unitsFor(lengthUnit());
+            simulate::followRange(state, kResultsPanel, legendOf(!isAirSpeed(state), units),
+                                  legendOf(isAirSpeed(state), units));
+          })
+          .withTooltip(tr("Pressure colors the bodies; Flow speed colors the streamlines and the section")),
       checkInput(QStringLiteral("streamlines"), tr("Streamlines"), true)
-          .withTooltip(tr("Draws the paths the air takes past the bodies")),
+          .withTooltip(tr("Draws the paths the fluid takes past the bodies")),
       valueInput(QStringLiteral("lines"), tr("Lines"), ValueKind::Unitless, QString::number(kLines))
           .withSlider(5.0, 200.0, 0)
           .withVisible(lines)
           .withTooltip(tr("How many streamlines start ahead of the bodies")),
       checkInput(QStringLiteral("animate"), tr("Animate"))
           .withVisible(lines)
-          .withTooltip(tr("Moves dots along the streamlines as fast as the air, slowed down alike")),
+          .withTooltip(tr("Moves dots along the streamlines as fast as the fluid, slowed down alike")),
       checkInput(QStringLiteral("vortices"), tr("Vortices"))
-          .withTooltip(tr("Draws surfaces around the places where the air turns, at the solve's last moment")),
+          .withTooltip(tr("Draws surfaces around the places where the flow turns, at the solve's last moment")),
       valueInput(QStringLiteral("strength"), tr("Strength"), ValueKind::Unitless, QStringLiteral("1"))
           .withVisible(vortices)
-          .withTooltip(tr("How strongly the air turns at the surfaces; a lower value shows weaker vortices")),
+          .withTooltip(tr("How strongly the flow turns at the surfaces; a lower value shows weaker vortices")),
       // The legend's range and bands, as the other studies' Results.
       choiceInput(QStringLiteral("range"), tr("Range"),
                   {{QStringLiteral("auto"), QStringLiteral("Automatic")},
@@ -607,17 +630,20 @@ CommandDef MainWindow::airflowResultsCommand() {
           .withTooltip(tr("The values the colors span: the results' lowest to highest, or fixed")),
       valueInput(QStringLiteral("range_min"), tr("Lowest"), ValueKind::Unitless, QStringLiteral("0"))
           .withVisible(fixed)
-          .withTooltip(tr("The value shown blue, in the legend's unit")),
+          .withKept(keptRange)
+          .withTooltip(tr("The value of the scale's first color, in the legend's unit")),
       valueInput(QStringLiteral("range_max"), tr("Highest"), ValueKind::Unitless, QStringLiteral("100"))
           .withVisible(fixed)
-          .withTooltip(tr("The value shown violet, in the legend's unit")),
+          .withKept(keptRange)
+          .withTooltip(tr("The value of the scale's last color, in the legend's unit")),
       valueInput(QStringLiteral("bands"), tr("Bands"), ValueKind::Unitless, QStringLiteral("0"))
           .withTooltip(tr("Flat color bands; 0 for smooth colors")),
+      simulationColorScaleInput(),
       checkInput(QStringLiteral("markers"), tr("Min and Max"), true)
           .withVisible([](const CommandState& state) { return !isAirSpeed(state); })
           .withTooltip(tr("Marks the places of the lowest and highest values with their values")),
       checkInput(QStringLiteral("section"), tr("Section"))
-          .withTooltip(tr("Colors a plane through the air beside the bodies")),
+          .withTooltip(tr("Colors a plane through the flow beside the bodies")),
       choiceInput(QStringLiteral("section_axis"), tr("Across"),
                   {{QStringLiteral("x"), QStringLiteral("X")},
                    {QStringLiteral("y"), QStringLiteral("Y")},
@@ -629,9 +655,9 @@ CommandDef MainWindow::airflowResultsCommand() {
           .withSlider(0.0, 100.0, 0)
           .withVisible(section)
           .withTooltip(tr("Where the plane lies across the bodies along the axis")),
-      // Probes in the air: a click on a body puts one off its surface.
+      // Probes in the flow: a click on a body puts one off its surface.
       selectionInput(QStringLiteral("probe"), tr("Probes"), SelectKind::Face, 0, 1)
-          .withTooltip(tr("Click the bodies where the air is to be read: each click adds a probe off the surface"))
+          .withTooltip(tr("Click the bodies where the flow is to be read: each click adds a probe off the surface"))
           .withActiveWhenShown()
           .withOnPick([this](const SelectionItem& item, CommandState& state, const CommandContext&) {
             addAirflowProbe(item, state);
@@ -641,7 +667,7 @@ CommandDef MainWindow::airflowResultsCommand() {
           }),
       valueInput(QStringLiteral("probe_distance"), tr("Probe Distance"), ValueKind::Length, QString())
           .withAuto([](const CommandState&, const CommandContext&) { return MainWindow::tr("One cell"); })
-          .withTooltip(tr("How far off the surface the next probe stands; empty: one cell of the air")),
+          .withTooltip(tr("How far off the surface the next probe stands; empty: one cell of the flow")),
       checkInput(QStringLiteral("clear_probes"), tr("Clear Probes"))
           .withTooltip(tr("Takes the probes the study keeps off it"))
           .withVisible([](const CommandState& state) {
@@ -703,7 +729,7 @@ CommandDef MainWindow::airflowResultsCommand() {
   results.lines = [](const QJsonObject& answer, const simulate::Units& units) {
     // How the solve ended, and while it runs its drag so far (the numbers
     // above are a finished solve's). That a drag is not checked and what
-    // every airflow leaves out are the shared warnings and limits.
+    // every such study leaves out are the shared warnings and limits.
     const QJsonObject airflow = answer.value(kAirflow).toObject();
     QStringList said;
     if (str(airflow, "ended") == QStringLiteral("running")) {
@@ -737,7 +763,7 @@ CommandDef MainWindow::airflowResultsCommand() {
       if (!runModelCommand(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("edit_simulation_study")},
                                        {QStringLiteral("name"), study},
                                        {QStringLiteral("probes"), kept}})) {
-        qInfo().noquote() << QStringLiteral("Simulation probes refused: %1").arg(m_lastError);
+        qInfo().noquote() << QStringLiteral("Simulation probes refused: %1").arg(logname::text(m_lastError));
         return false;
       }
       qInfo().noquote() << QStringLiteral("Simulation probes of %1: %2 kept").arg(study).arg(kept.size());
@@ -796,7 +822,10 @@ void MainWindow::fillAirflowResults(CommandState& state, const QJsonObject& answ
   // What the study showed last in the session.
   const QJsonObject last = airflowDisplay(study);
   if (last.contains(QStringLiteral("quantity"))) {
+    const bool speedBefore = isAirSpeed(state);
     state.setChoice(QStringLiteral("quantity"), str(last, "quantity"));
+    const simulate::Units units = simulate::unitsFor(lengthUnit());
+    simulate::followRange(state, kResultsPanel, legendOf(speedBefore, units), legendOf(isAirSpeed(state), units));
     const int lines = last.value(QStringLiteral("lines")).toInt(kLines);
     state.setChecked(QStringLiteral("streamlines"), lines > 0);
     if (lines > 0) {
@@ -837,7 +866,7 @@ QString MainWindow::airflowProbeText(const QString& study, const QString& name, 
                 .value(QStringLiteral("probe"))
                 .toObject();
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Simulation probe %1 not read: %2").arg(name, modelText(e));
+    qWarning().noquote() << QStringLiteral("Simulation probe %1 not read: %2").arg(name, logname::text(modelText(e)));
   }
   return simulate::airProbeText(name, probe, simulate::flowUnit(QStringLiteral("m/s"), units, kAirflow),
                                 simulate::flowUnit(QStringLiteral("Pa"), units, kAirflow));
@@ -850,7 +879,7 @@ void MainWindow::addAirflowProbe(const SelectionItem& item, CommandState& state)
   }
   const QString study = simulationStudy();
   // One cell off the surface unless the panel says how far: the nearest
-  // place the air has a value of its own.
+  // place the flow has a value of its own.
   double distance = state.value(QStringLiteral("probe_distance"));
   if (state.text(QStringLiteral("probe_distance")).trimmed().isEmpty() || !(distance >= 0.0)) {
     distance = state.object(QStringLiteral("results"))
@@ -945,7 +974,7 @@ QString MainWindow::showAirflow(const QString& study, const QJsonObject& display
     // The lowest and highest places are the surface's, not the lines'.
     mesh.markers.clear();
   }
-  // The wind that blew: the study's, while the results are of it. The
+  // The flow it was solved with: the study's, while the results are of it. The
   // glyphs' arrow is hidden while results are shown.
   if (mesh.current) {
     const QJsonObject wind = m_snapshot.simulationStudy(study).value(kAirflow).toObject();
@@ -968,7 +997,7 @@ QString MainWindow::showAirflow(const QString& study, const QJsonObject& display
       for (std::size_t axis = 0; axis < 3; ++axis) {
         drawn.from[axis] = arrow->tip[axis] - arrow->direction[axis] * arrow->length;
       }
-      drawn.caption = windCaption(wind, units);
+      drawn.caption = simulate::flowCaption(wind, units);
       drawn.captionAtTail = true;
       mesh.scene.arrows.push_back(drawn);
     }
@@ -995,7 +1024,8 @@ QString MainWindow::showAirflow(const QString& study, const QJsonObject& display
   mesh.rangeMin = view.value(QStringLiteral("min")).toDouble();
   mesh.rangeMax = view.value(QStringLiteral("max")).toDouble();
   mesh.bands = view.value(QStringLiteral("bands")).toInt();
-  const QString name = speeds ? tr("Air speed") : tr("Pressure over the still air's");
+  mesh.colorScale = simulate::colorScaleOf(str(display, "colors")); // mitcad#6725
+  const QString name = speeds ? tr("Flow speed") : tr("Pressure over the still fluid's");
   mesh.title = live ? tr("%1, the flow so far").arg(name) : name;
   m_simulationCurrent = mesh.current;
   setSimulationShown(mesh);
@@ -1076,10 +1106,11 @@ bool MainWindow::airflowSolving(const QString& study, const QJsonObject& progres
   if (text.isEmpty()) {
     return false;
   }
-  showStatus(text, NoticeLevel::Progress);
+  // With Cancel beside it, or "Canceling …" once clicked (mitcad#6426).
+  showSimulationProgress(text, SimulationWork::Solve);
   // Not over a panel, whose preview owns the view (the results' own follows
   // the flow), nor over another study's results.
-  const bool panel = m_session && m_session->def().id == QStringLiteral("simulate.airflow_results");
+  const bool panel = m_session && m_session->def().id == kResultsPanel;
   if ((m_session && !panel) || !m_simulationResultsOn || study != simulationStudy() ||
       m_airflowSolve.looked.elapsed() < std::max(m_airflowSolve.travel < 0.0 ? kFirstLookAfter : kLookAfter,
                                                  kLookShare * m_airflowSolve.cost)) {
@@ -1107,7 +1138,8 @@ bool MainWindow::airflowSolving(const QString& study, const QJsonObject& progres
     display.insert(QStringLiteral("live"), true);
     const QString why = showAirflow(study, display);
     if (!why.isEmpty()) {
-      qInfo().noquote() << QStringLiteral("Simulation airflow so far of %1 not shown: %2").arg(study, why);
+      qInfo().noquote() << QStringLiteral("Simulation airflow so far of %1 not shown: %2")
+                               .arg(study, logname::text(why));
       return true;
     }
     const bool first = m_airflowSolve.travel < 0.0;
@@ -1120,7 +1152,7 @@ bool MainWindow::airflowSolving(const QString& study, const QJsonObject& progres
       updateActions();
     }
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Simulation airflow so far not read: %1").arg(modelText(e));
+    qWarning().noquote() << QStringLiteral("Simulation airflow so far not read: %1").arg(logname::text(modelText(e)));
   }
   m_airflowSolve.cost = m_airflowSolve.looked.restart();
   return true;
@@ -1133,7 +1165,7 @@ void MainWindow::checkAirflow(const QString& study) {
                             {QStringLiteral("study"), study},
                             {QStringLiteral("gpu"), simulate::gpuAllowed()}});
   } catch (const std::exception& e) {
-    qInfo().noquote() << QStringLiteral("Simulation check %1: %2").arg(study, modelText(e));
+    qInfo().noquote() << QStringLiteral("Simulation check %1: %2").arg(study, logname::text(modelText(e)));
     showStatus(tr("%1 is not ready to solve: %2").arg(study, errorText(e)), NoticeLevel::Warning);
     return;
   }

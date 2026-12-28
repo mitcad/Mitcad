@@ -18,7 +18,8 @@ param(
   [string]$Out = (Join-Path $env:TEMP 'mitcad-ui-windows-loft-edit-inputs'),
   [string]$QtBin = '')
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
-Ui-Init $App $Out $QtBin @{}
+# No hints in the message band, as on Linux (mitcad#7357).
+Ui-Init $App $Out $QtBin @{ 'view/messageBandHints' = 'false' }
 $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'loft-edit-inputs.mitcad'

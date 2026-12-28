@@ -483,3 +483,96 @@ fn a_tapping_on_center_says_that_it_runs_on() {
     let text = post["text"].as_str().unwrap();
     assert!(text.contains("G33.1 Z-20. K1.5"), "{text}");
 }
+
+/// A bar taken into a bore narrower than it fits: said by Generate and the
+/// post, by the bore as the operations before leave it; made all the same.
+#[test]
+fn a_bar_in_too_narrow_a_bore_is_a_warning() {
+    let tool = |number: u32, kind: Value, diameter: f64, min_bore: Value| {
+        json!({"cmd": "cam_tool_put", "machine": "lathe", "tool": {
+            "number": number, "shape": kind, "diameter": diameter, "flute_length": 2,
+            "length": 60, "min_bore": min_bore}})
+    };
+    let boring = json!({"kind": "boring", "nose_radius": 0.4});
+    let threader = json!({"kind": "threading", "angle": 60, "inside": true});
+    let thread = json!({"kind": {"type": "turn_thread", "side": "inside", "pitch": 1.5,
+                                 "diameter": 17.6, "z_start": 0, "z_end": -10}, "tool": 7});
+    // Drilled 12 mm, bored to 16 mm.
+    let steps = [
+        turn_drill(2, json!({"depth": 30})),
+        bore("turn_rough"),
+        bore("turn_finish"),
+    ];
+
+    // A bar that fits, and one whose smallest bore is not known.
+    for fits in [json!("12 mm"), Value::Null] {
+        let mut doc = bar("linuxcnc_turning", &steps);
+        command(&mut doc, tool(3, boring.clone(), 8.0, fits));
+        assert_eq!(findings(&mut doc), Vec::<String>::new());
+    }
+
+    // Too narrow as drilled; the roughing makes room for the finishing.
+    let mut doc = bar("linuxcnc_turning", &steps);
+    command(&mut doc, tool(3, boring.clone(), 8.0, json!(14)));
+    let said = findings(&mut doc);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].ends_with(": its tool needs a bore of at least 14 mm, and goes into one of 12 mm."),
+        "{said:?}"
+    );
+    let made = generate(&mut doc);
+    assert!(made.iter().all(|o| o["state"] == "up_to_date"), "{made:?}");
+    let posted = query(&doc, json!({"query": "cam_post", "setup": 1}));
+    assert_eq!(posted["warnings"], json!(said));
+
+    // An inside threading tool: by its bar without a smallest bore.
+    for (diameter, min_bore, expected) in [
+        (10.0, Value::Null, None),
+        (
+            10.0,
+            json!(20),
+            Some("its tool needs a bore of at least 20 mm, and goes into one of 16 mm."),
+        ),
+        (
+            18.0,
+            Value::Null,
+            Some("its bar is 18 mm thick, and goes into a bore of 16 mm."),
+        ),
+        // A smallest bore that another tool's code left.
+        (
+            18.0,
+            json!(14),
+            Some("its bar is 18 mm thick, and goes into a bore of 16 mm."),
+        ),
+    ] {
+        let mut doc = bar("linuxcnc_turning", &steps);
+        command(&mut doc, tool(7, threader.clone(), diameter, min_bore));
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation": thread}),
+        );
+        let made = generate(&mut doc);
+        assert_eq!(made[3]["state"], "up_to_date", "{made:?}");
+        let said = findings(&mut doc);
+        match expected {
+            None => assert_eq!(said, Vec::<String>::new()),
+            Some(words) => assert!(said.len() == 1 && said[0].ends_with(words), "{said:?}"),
+        }
+    }
+
+    // Kept with the tool, and on tools that cut in a bore only.
+    let tools =
+        query(&doc, json!({"query": "cam_machines"}))["machines"][0]["tools"]["tools"].clone();
+    let kept = tools
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["number"] == 3)
+        .unwrap();
+    assert_eq!(kept["min_bore"], json!(14.0));
+    let refused = doc
+        .command(&tool(1, json!({"kind": "turning"}), 20.0, json!(20)).to_string())
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("does not cut in a bore"), "{refused}");
+}

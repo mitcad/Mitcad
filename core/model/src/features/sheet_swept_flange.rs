@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Swept Flange (mitcad#6670): an open profile of sketch lines and arcs
 //! carried along connected edges of a flat face of a sheet, joined to it.
-//! The edges may turn: arcs and curves are kept, sharp corners between two
-//! straight edges are rounded to the transverse bend radius. The section's
-//! bends run along the flange (longitudinal), the path's turns across it
-//! (transverse); each has a bend radius and a K-factor of its own, the
-//! sheet's rules' where none is given. The geometry is in
-//! `sheet/folded/swept.rs`, the flat pattern in `sheet/folded/swept_map.rs`.
+//! The edges may turn: arcs and curves are kept, sharp corners are rounded to
+//! the transverse bend radius. The section's bends run along the flange
+//! (longitudinal), the path's turns across it (transverse); each has a bend
+//! radius and a K-factor of its own, the sheet's rules' where none is given.
+//! The geometry is in `sheet/folded/swept.rs`, the flat pattern in
+//! `sheet/folded/swept_map.rs`.
 
 use super::mapping::map_params;
 use super::sheet_folded::boundary_ref;

@@ -16,36 +16,23 @@
 // search found the touch twice (IntStart_SearchOnBoundaries) and the common
 // part was empty. It holds 9.6019 mm3, as with the torus turned 10 degrees.
 //
-// The boss crossing a spline outline 1e-4 mm before its closing vertex: a
-// plate 1 mm thick from a closed cubic outline 2100 mm around over [0, 1]
-// and a boss 0.48 mm across on its top at (499.76001, 0). The edge/edge
-// step put the crossing on the closing vertex (BOPAlgo_PaveFiller::
-// PerformEE) and the fuse was invalid (the side face's wire open). It is
-// one valid solid of the plate's and the boss's volume.
+// The boss crossing a spline outline just before its closing vertex
+// (BOPAlgo_PaveFiller::PerformEE put the crossing on the vertex) is port test
+// 2979's.
 
 #include <cmath>
 #include <initializer_list>
 
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
-#include <BRepAlgoAPI_Fuse.hxx>
-#include <BRepBuilderAPI_MakeEdge.hxx>
-#include <BRepBuilderAPI_MakeFace.hxx>
-#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
-#include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeTorus.hxx>
-#include <Geom_BSplineCurve.hxx>
-#include <NCollection_Array1.hxx>
-#include <TopoDS_Face.hxx>
-#include <TopoDS_Wire.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Trsf.hxx>
-#include <gp_Vec.hxx>
 
 #include "port_test.hpp"
 
@@ -118,68 +105,7 @@ void test_hole_tangent_at_the_torus_seam_vertex() {
   CHECK(std::abs(at_seam - away) < 1e-4);
 }
 
-// The plate 1 mm thick from the closed spline outline (a cubic over [0, 1]
-// clamped at both ends, its end poles at (500, 0)).
-TopoDS_Shape spline_plate() {
-  const double xy[11][2] = {{500.0, 0.0},
-                            {497.577172865502, 24.4087420268553},
-                            {271.286413000382, 141.15679919328},
-                            {0.0, 52.8308773878928},
-                            {-271.286413000382, 141.15679919328},
-                            {-576.990314364786, -16.5621309732174},
-                            {-236.449211765853, -84.6216954980913},
-                            {0.0, -126.353902076828},
-                            {236.449211765853, -84.6216954980912},
-                            {503.10960886756, -31.3277161098041},
-                            {500.0, 0.0}};
-  const double knot_values[9] = {0.0,
-                                 0.068807839753969,
-                                 0.251649287198632,
-                                 0.434490734643296,
-                                 0.503298574397265,
-                                 0.591610887566439,
-                                 0.751649287198633,
-                                 0.911687686830826,
-                                 1.0};
-  NCollection_Array1<gp_Pnt> poles(1, 11);
-  for (int i = 0; i < 11; ++i) {
-    poles.SetValue(i + 1, gp_Pnt(xy[i][0], xy[i][1], 0.0));
-  }
-  NCollection_Array1<double> knots(1, 9);
-  NCollection_Array1<int> mults(1, 9);
-  for (int i = 0; i < 9; ++i) {
-    knots.SetValue(i + 1, knot_values[i]);
-    mults.SetValue(i + 1, i == 0 || i == 8 ? 4 : 1);
-  }
-  const Handle(Geom_BSplineCurve) outline = new Geom_BSplineCurve(poles, knots, mults, 3);
-  const TopoDS_Wire wire = BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(outline).Edge()).Wire();
-  const TopoDS_Face face = BRepBuilderAPI_MakeFace(wire, true).Face();
-  return BRepPrimAPI_MakePrism(face, gp_Vec(0.0, 0.0, 1.0)).Shape();
-}
-
-void test_boss_crossing_the_outline_before_its_closing_vertex() {
-  const TopoDS_Shape plate = spline_plate();
-  for (const double x : {499.76001, 499.760001}) {
-    const TopoDS_Shape boss = upright_cylinder(x, 0.0, 1.0, 0.24, 0.48);
-    const double expected = volume_of(plate) + volume_of(boss);
-    for (const double degrees : {0.0, 10.0}) {
-      BRepAlgoAPI_Fuse fuse(turned(plate, degrees), turned(boss, degrees));
-      CHECK(fuse.IsDone());
-      if (!fuse.IsDone()) {
-        continue;
-      }
-      const double volume = volume_of(fuse.Shape());
-      std::printf("  the boss at x %.6f turned %g: valid %d, %.6f mm3 of %.6f\n", x, degrees,
-                  port::valid(fuse.Shape()) ? 1 : 0, volume, expected);
-      CHECK(port::valid(fuse.Shape()));
-      CHECK(port::count_of(fuse.Shape(), TopAbs_SOLID) == 1);
-      CHECK(std::abs(volume - expected) < 1e-6 * expected);
-    }
-  }
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("3037", test_notch_on_the_torus_seam);
 MITCAD_PORT_TEST("3037", test_hole_tangent_at_the_torus_seam_vertex);
-MITCAD_PORT_TEST("3037", test_boss_crossing_the_outline_before_its_closing_vertex);

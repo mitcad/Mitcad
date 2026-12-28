@@ -9,7 +9,7 @@
 # makes: a hub with a radial hole tapped M6x1 (modelled), exported to STEP
 # and imported as a base feature, its body named Hub:
 #   - Recognize Threads… on Hub's Browser row: the dialog lists one row,
-#     "M6x1 internal thread, … mm long", checked, and selects its faces as
+#     "M6x1 internal thread, … long", checked, and selects its faces as
 #     the row's preview. Cancel (Escape): the preview's selection goes, the
 #     design is as it was (its title unmarked), nothing is converted.
 #   - Again, Convert (Alt+V): one thread converted; the saved design has the
@@ -162,7 +162,12 @@ recognize() {
   ui_mark
   ui_key ctrl+s
   ui_expect_new "Saved $file" "$name: saved"
-  check "$file" "$name: the saved design has the cosmetic M6x1 thread" \
+  jq -e 'any(.features[]; .type == "thread" and .thread.designation == "M6x1" and .modeled != true)' "$file" > /dev/null ||
+    ui_fail "$name: the saved design has no cosmetic M6x1 thread: $(jq -c '.features[] | {uid, type, thread}' "$file")"
+  echo "ok   $name: the saved design has the cosmetic M6x1 thread"
+  # The model reads it: once, as the file does not know the layout (this
+  # recompute of the imported hub takes some 10 s).
+  [ "$import" != import.json ] || check "$file" "$name: the threads query lists it, internal" \
     '{"expect": {"query": {"query": "threads", "cosmetic": true}, "some": {"designation": "M6x1", "internal": true, "modeled": false}}}'
 
   echo "--- $name: one undo step"
@@ -180,5 +185,7 @@ recognize() {
 
 ui_start_display
 recognize "Floating" import.json "[0-9.]+${NBSP}mm" --chrome=floating
-recognize "Docked" import-inches.json "0\.[0-9]+${NBSP}in" --chrome=docked
+if ui_layout_part docked; then
+  recognize "Docked" import-inches.json "0\.[0-9]+${NBSP}in" --chrome=docked
+fi
 ui_finish "UI Recognize Threads"

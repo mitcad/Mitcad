@@ -9,7 +9,7 @@
 //! kernel cannot make answers `{"error": ...}` (the application shows the
 //! analysis red with the reason); settings out of range are refused as
 //! other queries' inputs are. Run inside a model job, the overhangs and the
-//! walls stop when the job is cancelled ("the computation was cancelled").
+//! walls stop when the job is cancelled ("the computation was canceled").
 //! The meshes and results are kept by the body's shape version, its
 //! placement, the mesh tolerance and the settings, so asking again
 //! computes nothing.
@@ -756,7 +756,9 @@ pub(super) trait PrintLocal<K: Kernel> {
     /// The printed bodies at the marker (solids and mesh bodies; a body
     /// whose kind the kernel cannot tell too), in order; with a plate's
     /// index, those that print on it by their first shown placement
-    /// (mitcad#1519).
+    /// (mitcad#1519). A wing that is only a reference is among a plate's
+    /// where an item of its own puts it there, and else in none
+    /// (mitcad#7196).
     fn printed_bodies(&self, plate: Option<usize>) -> Vec<BodyUid>;
 
     /// The body's triangle mesh in its own coordinates, kept by its shape.
@@ -773,7 +775,7 @@ pub(super) trait PrintLocal<K: Kernel> {
 impl<K: Kernel> PrintLocal<K> for Document<K> {
     fn print_bodies(&self, uids: &[BodyUid]) -> Result<Vec<PrintBody<'_, K::Shape>>, String> {
         let uids: Vec<BodyUid> = if uids.is_empty() {
-            self.bodies().iter().map(|b| b.uid).collect()
+            self.physical_bodies().iter().map(|b| b.uid).collect()
         } else {
             uids.to_vec()
         };
@@ -807,6 +809,11 @@ impl<K: Kernel> PrintLocal<K> for Document<K> {
         let instances = self.instances();
         self.bodies()
             .into_iter()
+            // A reference where a plate's item puts it (mitcad#7196).
+            .filter(|body| match plate {
+                Some(_) => !self.left_off_plates(body.uid),
+                None => !self.is_reference_body(body.uid),
+            })
             .filter(|body| {
                 !self.kernel().body_kind(body.shape).is_ok_and(|kind| {
                     !matches!(
@@ -1190,7 +1197,7 @@ impl<K: Kernel> MinRadiusOps<K> for Document<K> {
         }
         let tolerance = print_tolerance(query.deviation)?;
         let bodies = if query.bodies.is_empty() && query.faces.is_empty() {
-            self.bodies().iter().map(|b| b.uid).collect()
+            self.physical_bodies().iter().map(|b| b.uid).collect()
         } else {
             query.bodies.clone()
         };
@@ -1677,7 +1684,7 @@ impl<K: Kernel> SymmetryOps<K> for Document<K> {
         check_symmetry_tolerance(query.tolerance).map_err(ApiError)?;
         let tolerance = print_tolerance(query.deviation)?;
         let uids: Vec<BodyUid> = if query.bodies.is_empty() {
-            self.bodies()
+            self.physical_bodies()
                 .iter()
                 .filter(|body| {
                     !self

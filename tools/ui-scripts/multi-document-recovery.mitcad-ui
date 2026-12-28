@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+# The start after multi-document-recovery-crash.mitcad-ui (mitcad#1172):
+#   1. Both designs are offered and restored, each as its own file with its
+#      own change and no undo history; this session's copies take the place
+#      of the killed one's (MITCAD_TEST_FIRST_SESSION and
+#      MITCAD_TEST_SECOND_SESSION).
+#   2. Save writes each to its own path, and its copy goes.
+#   3. Both changed again, Quit asks for one and then for the other (in
+#      the order they were restored, the latest copy first); Don't Save
+#      twice closes both, and MitCad ends by itself (stay: no end by the
+#      driver).
+# Run by tools/ui-multi-document-recovery-test.sh, without --no-recovery; it
+# reads the saved files afterwards and counts the questions.
+expect-ever '^Recovery: 2 document\(s\) found$' 30
+focus-dialog '^Recover Unsaved Work$'
+key Return
+focus-main
+expect-ever '^Recovered first[.]mitcad from autosave of ' 30
+expect-ever '^Recovered second[.]mitcad from autosave of ' 30
+wait-idle
+expect-document-windows 2
+focus-document-path '${MITCAD_TEST_WORK}/first.mitcad'
+capture-document-window first
+expect-model-bodies 1 6000
+expect-model-parameter firstCrash 11 user
+expect-model-parameter secondCrash absent
+expect-undo-depth 0 0
+focus-document-path '${MITCAD_TEST_WORK}/second.mitcad'
+capture-document-window second
+expect-model-bodies 1 120
+expect-model-parameter secondCrash 22 user
+expect-model-parameter firstCrash absent
+expect-undo-depth 0 0
+expect-files '${MITCAD_AUTOSAVE_DIR}' '${MITCAD_TEST_FIRST_SESSION}.*' 0 30
+expect-files '${MITCAD_AUTOSAVE_DIR}' '${MITCAD_TEST_SECOND_SESSION}.*' 0 30
+expect-files '${MITCAD_AUTOSAVE_DIR}' '*.json' 2 30
+
+# 2. Each saved to its own path.
+command file.save
+wait-idle
+focus-document-window first
+command file.save
+wait-idle
+expect-files '${MITCAD_AUTOSAVE_DIR}' '*.json' 0 30
+expect-document-windows 2
+
+# 3. Changed again; Quit asks for each.
+model-command '{"cmd": "add_parameter", "name": "firstQuit", "unit": "mm", "expression": "3 mm"}'
+expect-model-parameter firstQuit 3 user
+focus-document-window second
+model-command '{"cmd": "add_parameter", "name": "secondQuit", "unit": "mm", "expression": "4 mm"}'
+expect-model-parameter secondQuit 4 user
+mark
+command file.exit
+wait-log '^Save question: (first|second)[.]mitcad$'
+focus-dialog '^Save changes to (first|second)[.]mitcad[?]$'
+mark
+button "^Don't Save$"
+wait-log '^Save question: (first|second)[.]mitcad$'
+focus-dialog '^Save changes to (first|second)[.]mitcad[?]$'
+button "^Don't Save$"
+stay

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # The last steps of tools/ui-macos-plane-construction-colors-look-test.sh
-# (mitcad#4770; also of tools/ui-plane-construction-colors-look-test.sh on
+# (mitcad#4770; also of tools/ui-plane-construction-colors-look.sh on
 # Linux and tools/ui-windows-plane-construction-colors-look-test.ps1 on
 # Windows), after every picture: the 3D View and the Sketch page with
 # their new rows (Plane color, Construction curve color) within 1366 x 690,

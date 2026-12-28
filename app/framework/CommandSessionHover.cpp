@@ -17,6 +17,7 @@
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QScopeGuard>
 #include <QtLogging>
 
 #include <BRep_Builder.hxx>
@@ -26,6 +27,7 @@
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Shape.hxx>
 
+#include "../mcp/LogNames.hpp"
 #include "CommandSession.hpp"
 #include "Json.hpp"
 #include "ManipulatorOverlay.hpp"
@@ -581,6 +583,9 @@ void CommandSession::clickedAt(const QPointF& position, Qt::KeyboardModifiers mo
   if (m_done || !m_def.cursorPlane || !m_def.cursorPlaneClicked) {
     return;
   }
+  if (commitCameBefore(click)) {
+    return; // OK was pressed first (mitcad#7012)
+  }
   if (m_host.modelBusy()) {
     inputAction([this, position, modifiers, click, items] { clickedAt(position, modifiers, click, items); });
     return;
@@ -588,6 +593,8 @@ void CommandSession::clickedAt(const QPointF& position, Qt::KeyboardModifiers mo
   if (click != 0 && click == m_clickTaken) {
     return; // its pick took it
   }
+  ++m_takingInputs;
+  const auto taken = qScopeGuard([this] { inputTaken(); });
   const InputDef* input = activeInput();
   // What the pick input takes under the click is its pick, also when the
   // click itself picked nothing (the view's detection is cleared while the
@@ -695,7 +702,7 @@ QStringList CommandSession::hoverChain(const SelectionItem& item) {
       qWarning().noquote() << QStringLiteral("Tangent chains of %1 (%2) failed after %3 ms: %4")
                                   .arg(item.owner, what)
                                   .arg(timer.elapsed())
-                                  .arg(QString::fromUtf8(error.what()));
+                                  .arg(logname::text(QString::fromUtf8(error.what())));
       chains.clear();
     }
     known = m_chains.insert(key, chains);
@@ -717,7 +724,7 @@ void CommandSession::updateHoverChain() {
     if (key != m_chainKey) {
       m_chainKey = key;
       m_chainShape = m_host.itemShape(whole);
-      m_host.viewer().setHoverChain(m_chainShape);
+      m_host.viewer().setHoverChain(m_chainShape, item);
     }
     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
     if (!m_chainShape.IsNull()) {
@@ -759,7 +766,7 @@ void CommandSession::updateHoverChain() {
       }
       m_chainShape = compound;
     }
-    m_host.viewer().setHoverChain(m_chainShape);
+    m_host.viewer().setHoverChain(m_chainShape, item);
   }
   // For UI tests: how many edges or faces the hover shows.
   const QString line =

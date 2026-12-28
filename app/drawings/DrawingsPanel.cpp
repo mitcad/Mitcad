@@ -5,11 +5,14 @@
 #include <utility>
 
 #include <QAbstractItemDelegate>
+#include <QApplication>
 #include <QEvent>
 #include <QFont>
 #include <QHeaderView>
 #include <QHelpEvent>
+#include <QItemSelectionModel>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -19,13 +22,16 @@
 #include <QStringList>
 #include <QStyleOptionViewItem>
 #include <QStyledItemDelegate>
+#include <QTimer>
 #include <QToolTip>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QVBoxLayout>
+#include <QVariantList>
 #include <QtLogging>
 
 #include "DrawingTools.hpp"
+#include "MoveToSheet.hpp"
 #include "StaleView.hpp"
 #include "browser/BrowserPreferences.hpp"
 #include "browser/BrowserRows.hpp"
@@ -54,6 +60,12 @@ constexpr int kViewRole = Qt::UserRole + 38;
 constexpr int kAnnotationRole = Qt::UserRole + 39;
 // A sketch's row (mitcad#5811).
 constexpr int kSketchRole = Qt::UserRole + 40;
+// What a view's row converts to (mitcad#6966): "base", "projected" or none.
+constexpr int kConvertRole = Qt::UserRole + 41;
+// The view a view's row was made from (0: none), and a drawn rectangle's
+// four sides (mitcad#7451).
+constexpr int kParentRole = Qt::UserRole + 42;
+constexpr int kSidesRole = Qt::UserRole + 43;
 
 const QString kRoot = QStringLiteral("C0");
 
@@ -79,6 +91,21 @@ QString viewName(const QString& type, int number, const QString& letter, bool mo
                                            : DrawingsPanel::tr("%1 (%2)").arg(name, letter);
 }
 
+// Delete, and Backspace (the delete key of a Mac's keyboard), as the sheet
+// takes them (DrawingSheetView::keyPressEvent).
+bool deletes(const QKeyEvent* key) {
+  return (key->key() == Qt::Key_Delete || key->key() == Qt::Key_Backspace) &&
+         !(key->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier));
+}
+
+QString namesOf(const QList<QTreeWidgetItem*>& rows) {
+  QStringList names;
+  for (const QTreeWidgetItem* row : rows) {
+    names << row->text(0);
+  }
+  return names.join(QStringLiteral(", "));
+}
+
 void setGray(QTreeWidgetItem* row, bool gray) {
   row->setData(0, browserRows::kTextRole, gray ? QVariant(static_cast<int>(ColorRole::TextHidden)) : QVariant());
 }
@@ -102,7 +129,10 @@ DrawingsPanel::DrawingsPanel(Hooks hooks, QWidget* parent) : QWidget(parent), m_
   m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   m_list->setTextElideMode(Qt::ElideRight);
   m_list->setEditTriggers(QAbstractItemView::NoEditTriggers);
-  m_list->setSelectionMode(QAbstractItemView::SingleSelection);
+  // Several rows with Ctrl+click and Shift+click: views to move to another
+  // sheet together (mitcad#6961), and views, annotations and sheet items to
+  // edit or delete together (mitcad#7451).
+  m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
   m_list->setContextMenuPolicy(Qt::CustomContextMenu);
   m_list->setMouseTracking(true);
   // The Browser's rows: its icon size, selection band, gray for what is
@@ -116,6 +146,20 @@ DrawingsPanel::DrawingsPanel(Hooks hooks, QWidget* parent) : QWidget(parent), m_
     m_list->viewport()->update();
   });
   m_list->viewport()->installEventFilter(this);
+  m_list->installEventFilter(this);
+  m_dragScroll = new QTimer(this);
+  m_dragScroll->setInterval(60);
+  connect(m_dragScroll, &QTimer::timeout, this, [this] {
+    constexpr int kEdge = 14;
+    QScrollBar* bar = m_list->verticalScrollBar();
+    const int step = m_dragAt.y() < kEdge ? -1 : m_dragAt.y() > m_list->viewport()->height() - kEdge ? 1 : 0;
+    if (!m_drag.dragging() || step == 0) {
+      m_dragScroll->stop();
+      return;
+    }
+    bar->setValue(bar->value() + step * bar->singleStep());
+    aimDrop(m_dragAt);
+  });
   column->addWidget(m_list, 1);
   m_add = new QPushButton(tr("+ Drawing"));
   m_add->setObjectName(QStringLiteral("drawingsAdd"));
@@ -123,7 +167,14 @@ DrawingsPanel::DrawingsPanel(Hooks hooks, QWidget* parent) : QWidget(parent), m_
   m_add->setAutoDefault(false);
   column->addWidget(m_add, 0, Qt::AlignLeft);
 
-  connect(m_list, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int) { chosen(item); });
+  connect(m_list, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int) {
+    // Added to the rows selected, or taken out.
+    if (m_pressAdds && isItemKind(kindOf(item))) {
+      chosenWith(item);
+    } else {
+      chosen(item);
+    }
+  });
   connect(m_list, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item, int) { chosen(item); });
   connect(m_list, &QTreeWidget::customContextMenuRequested, this, &DrawingsPanel::contextMenu);
   // A sketch's row double-clicked: edited on the sheet (mitcad#5811).
@@ -196,6 +247,22 @@ int DrawingsPanel::annotationOf(const QTreeWidgetItem* item) {
   return item != nullptr ? item->data(0, kAnnotationRole).toInt() : 0;
 }
 
+QList<int> DrawingsPanel::annotationsOf(const QTreeWidgetItem* item) {
+  const Kind kind = kindOf(item);
+  if (item == nullptr || (kind != Kind::Annotation && kind != Kind::SheetItem)) {
+    return {};
+  }
+  QList<int> sides;
+  for (const QVariant& side : item->data(0, kSidesRole).toList()) {
+    sides << side.toInt();
+  }
+  return sides.isEmpty() ? QList<int>{annotationOf(item)} : sides;
+}
+
+bool DrawingsPanel::isItemKind(Kind kind) {
+  return kind == Kind::View || kind == Kind::Annotation || kind == Kind::SheetItem;
+}
+
 int DrawingsPanel::sketchOf(const QTreeWidgetItem* item) {
   return item != nullptr ? item->data(0, kSketchRole).toInt() : 0;
 }
@@ -213,11 +280,26 @@ QString DrawingsPanel::keyOf(const QTreeWidgetItem* item) {
   }
 }
 
+QString DrawingsPanel::rowKeyOf(const QTreeWidgetItem* item) {
+  if (item == nullptr) {
+    return QString();
+  }
+  return QStringLiteral("%1/%2/%3/%4/%5/%6")
+      .arg(drawingOf(item))
+      .arg(sheetOf(item))
+      .arg(static_cast<int>(kindOf(item)))
+      .arg(viewOf(item))
+      .arg(annotationOf(item))
+      .arg(sketchOf(item));
+}
+
 void DrawingsPanel::setDrawings(const QJsonArray& drawings, const QString& open, int sheet) {
+  // The rows dragged go with the list's.
+  endDrag();
   // Another drawing: the selection was the one before's.
   if (open != m_open) {
-    m_selectedView = 0;
-    m_selectedAnnotation = 0;
+    m_selectedViews.clear();
+    m_selectedAnnotations.clear();
   }
   m_open = open;
   m_sheet = sheet;
@@ -259,6 +341,10 @@ void DrawingsPanel::setDrawings(const QJsonArray& drawings, const QString& open,
       }
       // A cut sheet is one sheet: no rows under it.
       if (!cut) {
+        m_sheetNames.clear();
+        for (const QJsonValue& entry : sheets) {
+          m_sheetNames << entry.toObject().value(QStringLiteral("name")).toString();
+        }
         for (int i = 0; i < sheets.size(); ++i) {
           const QJsonObject sheetJson = sheets.at(i).toObject();
           auto* row = new QTreeWidgetItem(item);
@@ -282,15 +368,13 @@ void DrawingsPanel::setDrawings(const QJsonArray& drawings, const QString& open,
                       : name);
     }
     // The selection on the sheet, else the sheet shown.
-    if (QTreeWidgetItem* selected = rowOf(m_selectedView, m_selectedAnnotation)) {
-      current = selected;
-      for (QTreeWidgetItem* above = selected->parent(); above != nullptr; above = above->parent()) {
-        above->setExpanded(true);
-      }
-      // Found once its sheet is shown (selected on another sheet).
+    if (const QList<QTreeWidgetItem*> selected = rowsOf(m_selectedViews, m_selectedAnnotations); !selected.isEmpty()) {
+      selectRows(selected);
+      // Found once their sheet is shown (selected on another sheet).
       logSelected(selected);
+    } else {
+      makeCurrent(current);
     }
-    m_list->setCurrentItem(current);
     m_list->verticalScrollBar()->setValue(scrolled);
     const QString logged = QStringLiteral("Drawings card: %1")
                                .arg(rows.isEmpty() ? QStringLiteral("none") : rows.join(QStringLiteral(" | ")));
@@ -363,13 +447,20 @@ void DrawingsPanel::addContents(QTreeWidgetItem* sheetRow, const QJsonObject& sh
     QTreeWidgetItem* under = viewRows.value(parentId, sheetRow);
     QTreeWidgetItem* viewRow = row(under, Kind::View, name);
     viewRow->setData(0, kViewRole, id);
+    viewRow->setData(0, kParentRole, parentId);
+    viewRow->setData(0, kConvertRole,
+                     viewConversion(view.value(QStringLiteral("type")).toString(),
+                                    !view.value(QStringLiteral("model_space")).toBool() &&
+                                        !view.value(QStringLiteral("flat_pattern")).toBool()));
     viewRow->setData(0, browserRows::kEyeRole, !hidden);
     viewRow->setData(0, browserRows::kEyeTipRole,
                      hidden ? tr("Show it on the sheet again") : tr("Hide it on the sheet, with its annotations"));
     const QString label = view.value(QStringLiteral("label")).toString();
     viewRow->setToolTip(0, label.isEmpty() ? name : tr("%1: %2").arg(name, label));
     const int staleBase = view.value(QStringLiteral("out_of_date_from")).toInt();
-    const bool stale = staleMarked(view) || staleViews.contains(staleBase);
+    // A view whose out-of-date base view is on another sheet is marked
+    // itself (mitcad#6961).
+    const bool stale = staleMarked(view) || staleViews.contains(staleBase) || staleViews.contains(id);
     if (staleMarked(view)) {
       viewRow->setToolTip(0, tr("%1: out of date, %2").arg(name, staleText(view)));
     } else if (stale) {
@@ -377,6 +468,12 @@ void DrawingsPanel::addContents(QTreeWidgetItem* sheetRow, const QJsonObject& sh
     }
     if (stale) {
       viewRow->setIcon(0, noticeIcon(NoticeLevel::Warning));
+    }
+    // Its parent on another sheet (mitcad#6961): which one.
+    const QJsonValue parentSheet = view.value(QStringLiteral("parent_sheet"));
+    if (parentSheet.isDouble()) {
+      viewRow->setToolTip(0, tr("%1; made from a view on %2")
+                                 .arg(viewRow->toolTip(0), m_sheetNames.value(parentSheet.toInt())));
     }
     // Its Display State deleted (mitcad#5547): the warning's triangle, said
     // in its tooltip.
@@ -406,6 +503,8 @@ void DrawingsPanel::addContents(QTreeWidgetItem* sheetRow, const QJsonObject& sh
       setGray(note, own || hidden);
       notes << (own ? QStringLiteral("%1 (hidden)").arg(text) : text);
     }
+    // What is drawn in it, its hatches too (mitcad#7451).
+    notes << addSheetItems(viewRow, view.value(QStringLiteral("items")).toArray(), hidden);
     // Its parametric sketches (mitcad#5811), after its annotations.
     QStringList sketches;
     for (const QJsonValue& entry : view.value(QStringLiteral("sketches")).toArray()) {
@@ -440,11 +539,40 @@ void DrawingsPanel::addContents(QTreeWidgetItem* sheetRow, const QJsonObject& sh
       logged << line;
     }
   }
+  // The sheet's own items, on no view (mitcad#7451), after its views.
+  const QStringList own = addSheetItems(sheetRow, sheet.value(QStringLiteral("items")).toArray(), false);
+  if (shown) {
+    logged << own;
+  }
   // Unfolded, their views and annotations in sight, unless folded by hand;
   // once every row is made.
   for (QTreeWidgetItem* viewRow : std::as_const(viewRows)) {
     viewRow->setExpanded(m_expanded.value(keyOf(viewRow), true));
   }
+}
+
+QStringList DrawingsPanel::addSheetItems(QTreeWidgetItem* owner, const QJsonArray& items, bool hidden) {
+  QStringList names;
+  for (const QJsonValue& value : items) {
+    const QJsonObject entry = value.toObject();
+    const int id = entry.value(QStringLiteral("annotation")).toInt();
+    const QString text =
+        tr("%1 %2").arg(annotationName(entry.value(QStringLiteral("type")).toString(), entry)).arg(id);
+    auto* item = new QTreeWidgetItem(owner);
+    item->setText(0, text);
+    item->setToolTip(0, hidden ? tr("%1: its view is hidden").arg(text) : text);
+    item->setData(0, kDrawingRole, drawingOf(owner));
+    item->setData(0, kSheetRole, sheetOf(owner));
+    item->setData(0, kKindRole, static_cast<int>(Kind::SheetItem));
+    item->setData(0, kAnnotationRole, id);
+    // A drawn rectangle: its four sides, selected and deleted as one.
+    if (const QJsonArray sides = entry.value(QStringLiteral("sides")).toArray(); !sides.isEmpty()) {
+      item->setData(0, kSidesRole, sides.toVariantList());
+    }
+    setGray(item, hidden);
+    names << text;
+  }
+  return names;
 }
 
 QTreeWidgetItem* DrawingsPanel::shownSheetRow() const {
@@ -463,59 +591,73 @@ QTreeWidgetItem* DrawingsPanel::shownSheetRow() const {
   return nullptr;
 }
 
-QTreeWidgetItem* DrawingsPanel::rowOf(int view, int annotation) const {
-  if (view == 0 && annotation == 0) {
-    return nullptr;
+QList<QTreeWidgetItem*> DrawingsPanel::rowsFrom(QTreeWidgetItem* top) const {
+  QList<QTreeWidgetItem*> rows;
+  // The next one last, so that the list's order comes out.
+  QList<QTreeWidgetItem*> pending;
+  if (top != nullptr) {
+    pending << top;
+  } else {
+    for (int i = m_list->topLevelItemCount() - 1; i >= 0; --i) {
+      pending << m_list->topLevelItem(i);
+    }
   }
-  QTreeWidgetItem* sheetRow = shownSheetRow();
-  if (sheetRow == nullptr || kindOf(sheetRow) != Kind::Sheet) {
-    return nullptr;
-  }
-  QList<QTreeWidgetItem*> pending{sheetRow};
   while (!pending.isEmpty()) {
-    QTreeWidgetItem* item = pending.takeFirst();
-    const Kind kind = kindOf(item);
-    if ((annotation != 0 && kind == Kind::Annotation && annotationOf(item) == annotation) ||
-        (annotation == 0 && kind == Kind::View && viewOf(item) == view)) {
-      return item;
-    }
-    for (int i = 0; i < item->childCount(); ++i) {
-      pending << item->child(i);
+    QTreeWidgetItem* row = pending.takeLast();
+    rows << row;
+    for (int i = row->childCount() - 1; i >= 0; --i) {
+      pending << row->child(i);
     }
   }
-  return nullptr;
+  return rows;
 }
 
-void DrawingsPanel::showSelection(int view, int annotation) {
-  // One selected alone: a view's, else an annotation's row.
-  m_selectedView = annotation != 0 ? 0 : view;
-  m_selectedAnnotation = annotation;
-  QTreeWidgetItem* row = rowOf(m_selectedView, m_selectedAnnotation);
-  if (row != nullptr) {
-    const QSignalBlocker blocker(m_list);
-    for (QTreeWidgetItem* above = row->parent(); above != nullptr; above = above->parent()) {
-      above->setExpanded(true);
+QList<QTreeWidgetItem*> DrawingsPanel::rowsOf(const QList<int>& views, const QList<int>& annotations) const {
+  QTreeWidgetItem* sheetRow = shownSheetRow();
+  if ((views.isEmpty() && annotations.isEmpty()) || sheetRow == nullptr || kindOf(sheetRow) != Kind::Sheet) {
+    return {};
+  }
+  const QSet<int> ofViews(views.begin(), views.end());
+  const QSet<int> ofAnnotations(annotations.begin(), annotations.end());
+  QList<QTreeWidgetItem*> rows;
+  for (QTreeWidgetItem* row : rowsFrom(sheetRow)) {
+    const QList<int> own = annotationsOf(row);
+    if ((kindOf(row) == Kind::View && ofViews.contains(viewOf(row))) ||
+        std::any_of(own.begin(), own.end(), [&ofAnnotations](int id) { return ofAnnotations.contains(id); })) {
+      rows << row;
     }
-  } else {
-    row = shownSheetRow();
   }
-  if (row == nullptr) {
-    return;
-  }
-  {
+  return rows;
+}
+
+void DrawingsPanel::showSelection(const QList<int>& views, const QList<int>& annotations) {
+  m_selectedViews = views;
+  m_selectedAnnotations = annotations;
+  const QList<QTreeWidgetItem*> rows = rowsOf(views, annotations);
+  // Chosen in the card: its rows are selected as they are to be, those of
+  // other sheets among them stay.
+  if (!rowsSelected(rows)) {
     const QSignalBlocker blocker(m_list);
-    m_list->setCurrentItem(row);
+    m_ranged.clear();
+    if (!rows.isEmpty()) {
+      selectRows(rows);
+      m_rangeStart = rowKeyOf(rows.first());
+      m_list->scrollToItem(rows.first());
+    } else if (QTreeWidgetItem* sheetRow = shownSheetRow()) {
+      makeCurrent(sheetRow);
+      m_rangeStart = rowKeyOf(sheetRow);
+      m_list->scrollToItem(sheetRow);
+    } else {
+      return;
+    }
   }
-  m_list->scrollToItem(row);
-  logSelected(row);
+  logSelected(rows);
   emit contentHeightChanged();
 }
 
-void DrawingsPanel::logSelected(const QTreeWidgetItem* item) {
-  const Kind kind = kindOf(item);
-  const QString logged = QStringLiteral("Drawings card selected %1")
-                             .arg(kind == Kind::View || kind == Kind::Annotation ? item->text(0)
-                                                                                  : QStringLiteral("the sheet"));
+void DrawingsPanel::logSelected(const QList<QTreeWidgetItem*>& rows) {
+  const QString logged =
+      QStringLiteral("Drawings card selected %1").arg(rows.isEmpty() ? QStringLiteral("the sheet") : namesOf(rows));
   if (logged != m_loggedSelected) {
     m_loggedSelected = logged;
     qDebug().noquote() << logged;
@@ -550,6 +692,8 @@ void DrawingsPanel::chosen(QTreeWidgetItem* item) {
   if (item == nullptr || m_building) {
     return;
   }
+  m_rangeStart = rowKeyOf(item);
+  m_ranged.clear();
   const QString drawing = drawingOf(item);
   const int sheet = sheetOf(item);
   const Kind kind = kindOf(item);
@@ -591,6 +735,7 @@ void DrawingsPanel::chosen(QTreeWidgetItem* item) {
     case Kind::View:
     case Kind::Annotation:
     case Kind::Sketch:
+    case Kind::SheetItem:
       if (m_hooks.select) {
         m_hooks.select(sheet, view, annotation);
       }
@@ -599,13 +744,170 @@ void DrawingsPanel::chosen(QTreeWidgetItem* item) {
   }));
 }
 
+void DrawingsPanel::selectRange(QTreeWidgetItem* to) {
+  const QList<QTreeWidgetItem*> rows = rowsFrom(nullptr);
+  const auto indexOf = [&rows](const QString& key) {
+    const auto at = std::find_if(rows.begin(), rows.end(),
+                                 [&key](const QTreeWidgetItem* row) { return rowKeyOf(row) == key; });
+    return at != rows.end() ? at - rows.begin() : qsizetype(-1);
+  };
+  const qsizetype end = rows.indexOf(to);
+  qsizetype start = indexOf(m_rangeStart);
+  if (start < 0) {
+    // Gone with its item: from the current row, as the list does.
+    start = indexOf(m_currentBefore);
+    m_rangeStart = rowKeyOf(start < 0 ? to : rows.at(start));
+  }
+  if (start < 0) {
+    start = end;
+  }
+  const auto inSight = [](const QTreeWidgetItem* row) {
+    for (const QTreeWidgetItem* above = row->parent(); above != nullptr; above = above->parent()) {
+      if (!above->isExpanded()) {
+        return false;
+      }
+    }
+    return true;
+  };
+  const QString drawing = drawingOf(to);
+  const QSet<QString> before = std::exchange(m_ranged, QSet<QString>());
+  QSet<QString> selected;
+  QItemSelection selection;
+  for (qsizetype i = 0; i < rows.size(); ++i) {
+    const QTreeWidgetItem* row = rows.at(i);
+    if (!isItemKind(kindOf(row)) || drawingOf(row) != drawing) {
+      continue;
+    }
+    const QString key = rowKeyOf(row);
+    const bool within = i >= std::min(start, end) && i <= std::max(start, end) && inSight(row);
+    if (within) {
+      m_ranged.insert(key);
+    }
+    if (within || (m_selectedBefore.contains(key) && !before.contains(key))) {
+      const QModelIndex index = m_list->indexFromItem(row, 0);
+      selection.select(index, index);
+      selected.insert(key);
+    }
+  }
+  // A double-click's second click comes without a press of its own.
+  m_selectedBefore = selected;
+  const QSignalBlocker blocker(m_list);
+  m_list->selectionModel()->select(selection, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+}
+
+void DrawingsPanel::chosenWith(QTreeWidgetItem* item) {
+  if (item == nullptr || m_building) {
+    return;
+  }
+  if (m_pressRanges) {
+    selectRange(item);
+  } else {
+    m_rangeStart = rowKeyOf(item);
+    m_ranged.clear();
+  }
+  const QString drawing = drawingOf(item);
+  {
+    // What is selected together: the items of one drawing. A sheet's or a
+    // title block's row in a range, or the row selected before, is not.
+    const QSignalBlocker blocker(m_list);
+    for (QTreeWidgetItem* row : m_list->selectedItems()) {
+      if (!isItemKind(kindOf(row)) || drawingOf(row) != drawing) {
+        row->setSelected(false);
+      }
+    }
+  }
+  if (drawing != m_open) {
+    return; // to be moved or deleted: no sheet of it is shown
+  }
+  // What is selected on the sheet and has no row here (a leader between
+  // views, an inspection balloon) stays selected with them.
+  QList<int> views = m_selectedViews;
+  QList<int> annotations = m_selectedAnnotations;
+  QList<QTreeWidgetItem*> rows;
+  for (QTreeWidgetItem* row : rowsFrom(shownSheetRow())) {
+    const QList<int> own = annotationsOf(row);
+    if (kindOf(row) == Kind::View) {
+      views.removeAll(viewOf(row));
+    }
+    for (const int id : own) {
+      annotations.removeAll(id);
+    }
+    if (row->isSelected() && isItemKind(kindOf(row))) {
+      rows << row;
+    }
+  }
+  for (const QTreeWidgetItem* row : std::as_const(rows)) {
+    if (kindOf(row) == Kind::View) {
+      views << viewOf(row);
+    }
+    annotations << annotationsOf(row);
+  }
+  const int sheet = m_sheet;
+  qDebug().noquote() << QStringLiteral("Drawings card chose %1 sheet %2: %3")
+                            .arg(drawing)
+                            .arg(sheet + 1)
+                            .arg(rows.isEmpty() ? QStringLiteral("nothing") : namesOf(rows));
+  // After the click's handling, as a row chosen alone.
+  TestSync::singleShot(0, this, onceReadable(this, [this, drawing, sheet, views, annotations] {
+    if (drawing == m_open && sheet == m_sheet && m_hooks.selectSeveral) {
+      m_hooks.selectSeveral(sheet, views, annotations);
+    }
+  }));
+}
+
+std::function<void()> DrawingsPanel::deletionOf(const QList<QTreeWidgetItem*>& rows) {
+  if (rows.isEmpty() || !m_hooks.deleteItems) {
+    return [] {};
+  }
+  QTreeWidgetItem* owner = rows.first();
+  const QString drawing = drawingOf(owner);
+  while (owner->parent() != nullptr) {
+    owner = owner->parent();
+  }
+  QList<int> views;
+  QList<int> annotations;
+  for (const QTreeWidgetItem* row : rows) {
+    if (kindOf(row) == Kind::View) {
+      views << viewOf(row);
+    }
+    annotations << annotationsOf(row);
+  }
+  // A view made from another one of them, on whichever sheet, goes with it.
+  QHash<int, int> parents;
+  for (const QTreeWidgetItem* row : rowsFrom(owner)) {
+    if (kindOf(row) == Kind::View) {
+      parents.insert(viewOf(row), row->data(0, kParentRole).toInt());
+    }
+  }
+  const QSet<int> chosenViews(views.begin(), views.end());
+  views.removeIf([&parents, &chosenViews](int view) {
+    QSet<int> seen{view};
+    for (int from = parents.value(view); from != 0 && !seen.contains(from); from = parents.value(from)) {
+      if (chosenViews.contains(from)) {
+        return true;
+      }
+      seen.insert(from);
+    }
+    return false;
+  });
+  const QString name = owner->data(0, kNameRole).toString();
+  return [this, names = namesOf(rows), drawing, name, views, annotations] {
+    qDebug().noquote() << QStringLiteral("Drawings card delete %1").arg(names);
+    // After the event: the model's change makes the rows anew.
+    TestSync::singleShot(0, this, onceReadable(this, [this, drawing, name, views, annotations] {
+      m_hooks.deleteItems(drawing, name, views, annotations);
+    }));
+  };
+}
+
 void DrawingsPanel::contextMenu(const QPoint& at) {
   QTreeWidgetItem* item = m_list->itemAt(at);
   const Kind kind = kindOf(item);
-  if (item != nullptr && (kind == Kind::View || kind == Kind::Annotation || kind == Kind::Frame ||
-                          kind == Kind::TitleBlock || kind == Kind::Sketch)) {
-    // A view's or an annotation's own (mitcad#2620): Hide or Show; the
-    // frame's and the title block's: Edit Title Block.
+  if (item != nullptr && (isItemKind(kind) || kind == Kind::Frame || kind == Kind::TitleBlock ||
+                          kind == Kind::Sketch)) {
+    // A view's or an annotation's own (mitcad#2620): Hide or Show, and
+    // Delete, which a sheet's own item has alone (mitcad#7451); the frame's
+    // and the title block's: Edit Title Block.
     QMenu menu(this);
     QStringList entries;
     if (kind == Kind::Frame || kind == Kind::TitleBlock) {
@@ -629,10 +931,55 @@ void DrawingsPanel::contextMenu(const QPoint& at) {
         QTreeWidgetItem* sketchRow = item;
         menu.addAction(entries.last(), this, [this, sketchRow] { editSketch(sketchRow); });
       }
-      const bool hidden = !item->data(0, browserRows::kEyeRole).toBool();
-      entries << (hidden ? tr("Show") : tr("Hide"));
-      QTreeWidgetItem* row = item;
-      menu.addAction(entries.last(), this, [this, row] { eyeClicked(row); });
+      // Its conversion (mitcad#6966), in the sheet's menu's words.
+      const QString to = kind == Kind::View ? item->data(0, kConvertRole).toString() : QString();
+      if (!to.isEmpty() && m_hooks.convert) {
+        entries << viewConversionName(to);
+        menu.addAction(entries.last(), this,
+                       [this, drawing = drawingOf(item), sheet = sheetOf(item), view = viewOf(item), to] {
+                         // After the menu: the model's change makes the rows anew.
+                         TestSync::singleShot(0, this, onceReadable(this, [this, drawing, sheet, view, to] {
+                           if (drawing != m_open && m_hooks.open && !m_hooks.open(drawing)) {
+                             return;
+                           }
+                           m_hooks.convert(drawing, sheet, view, to);
+                         }));
+                       });
+      }
+      if (item->data(0, browserRows::kEyeRole).isValid()) {
+        const bool hidden = !item->data(0, browserRows::kEyeRole).toBool();
+        entries << (hidden ? tr("Show") : tr("Hide"));
+        QTreeWidgetItem* row = item;
+        menu.addAction(entries.last(), this, [this, row] { eyeClicked(row); });
+      }
+      if (kind == Kind::View && m_hooks.moveViews) {
+        // The views selected with it to another sheet (mitcad#6961).
+        const QString drawing = drawingOf(item);
+        QList<int> views;
+        QList<int> on;
+        for (const QTreeWidgetItem* with : viewRowsWith(item)) {
+          views << viewOf(with);
+          on << sheetOf(with);
+        }
+        const QTreeWidgetItem* owner = item;
+        while (owner->parent() != nullptr) {
+          owner = owner->parent();
+        }
+        QStringList sheets;
+        for (int i = 0; i < owner->childCount(); ++i) {
+          sheets << owner->child(i)->text(0);
+        }
+        const QString added =
+            addMoveToSheet(menu, sheets, on, [this, drawing, views](int sheet) { moveViews(drawing, views, sheet); });
+        if (!added.isEmpty()) {
+          entries << added;
+        }
+      }
+      if (isItemKind(kind) && m_hooks.deleteItems) {
+        // The rows selected with it (mitcad#7451).
+        entries << tr("Delete");
+        menu.addAction(entries.last(), this, deletionOf(itemRowsWith(item)));
+      }
     }
     qDebug().noquote() << QStringLiteral("Drawings card menu: %1").arg(entries.join(QStringLiteral(" | ")));
     execMenu(&menu, m_list->viewport()->mapToGlobal(at));
@@ -684,6 +1031,207 @@ void DrawingsPanel::contextMenu(const QPoint& at) {
   };
   m_hooks.menu(drawing, item->data(0, kComponentIdRole).toString(), item->data(0, kNameRole).toString(),
                m_list->viewport()->mapToGlobal(at), startRename);
+}
+
+void DrawingsPanel::makeCurrent(QTreeWidgetItem* item) {
+  m_list->setCurrentItem(item, 0, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+}
+
+void DrawingsPanel::selectRows(const QList<QTreeWidgetItem*>& rows) {
+  for (const QTreeWidgetItem* row : rows) {
+    for (QTreeWidgetItem* above = row->parent(); above != nullptr; above = above->parent()) {
+      above->setExpanded(true);
+    }
+  }
+  makeCurrent(rows.first());
+  for (QTreeWidgetItem* row : rows) {
+    row->setSelected(true);
+  }
+}
+
+bool DrawingsPanel::rowsSelected(const QList<QTreeWidgetItem*>& rows) const {
+  const QList<QTreeWidgetItem*> selected = m_list->selectedItems();
+  qsizetype here = 0;
+  for (const QTreeWidgetItem* row : selected) {
+    if (!isItemKind(kindOf(row))) {
+      return false;
+    }
+    here += drawingOf(row) == m_open && sheetOf(row) == m_sheet ? 1 : 0;
+  }
+  return !selected.isEmpty() && here == rows.size() &&
+         std::all_of(rows.begin(), rows.end(), [](const QTreeWidgetItem* row) { return row->isSelected(); });
+}
+
+QList<QTreeWidgetItem*> DrawingsPanel::itemRowsWith(QTreeWidgetItem* item) const {
+  if (!item->isSelected()) {
+    return {item};
+  }
+  // In the list's order, not in the order they were chosen.
+  QList<QTreeWidgetItem*> rows = rowsFrom(nullptr);
+  rows.removeIf([drawing = drawingOf(item)](const QTreeWidgetItem* row) {
+    return !row->isSelected() || !isItemKind(kindOf(row)) || drawingOf(row) != drawing;
+  });
+  return rows;
+}
+
+QList<QTreeWidgetItem*> DrawingsPanel::viewRowsWith(QTreeWidgetItem* item) const {
+  QList<QTreeWidgetItem*> rows = itemRowsWith(item);
+  rows.removeIf([](const QTreeWidgetItem* row) { return kindOf(row) != Kind::View; });
+  return rows;
+}
+
+void DrawingsPanel::moveViews(const QString& drawing, const QList<int>& views, int sheet) {
+  if (!m_hooks.moveViews) {
+    return;
+  }
+  // After the event: the model's change makes the rows anew.
+  TestSync::singleShot(0, this, onceReadable(this, [this, drawing, views, sheet] {
+    m_hooks.moveViews(drawing, views, sheet);
+  }));
+}
+
+bool DrawingsPanel::pressed(QMouseEvent* event) {
+  endDrag();
+  m_pressAdds = (event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier | Qt::MetaModifier)) != 0;
+  m_pressRanges = (event->modifiers() & Qt::ShiftModifier) != 0;
+  if (m_pressRanges) {
+    m_selectedBefore.clear();
+    for (const QTreeWidgetItem* row : m_list->selectedItems()) {
+      m_selectedBefore.insert(rowKeyOf(row));
+    }
+    m_currentBefore = rowKeyOf(m_list->currentItem());
+  }
+  QTreeWidgetItem* item = m_list->itemAt(event->position().toPoint());
+  if (event->button() != Qt::LeftButton || item == nullptr || kindOf(item) != Kind::View || !m_hooks.moveViews) {
+    return false;
+  }
+  m_drag.press(m_list->indexFromItem(item, 0), event->position().toPoint());
+  if (m_pressAdds || !item->isSelected() || viewRowsWith(item).size() < 2) {
+    return false;
+  }
+  // One of several selected: they stay selected for a drag.
+  m_pressedInSelection = m_list->indexFromItem(item, 0);
+  m_list->setFocus(Qt::MouseFocusReason);
+  return true;
+}
+
+bool DrawingsPanel::moved(QMouseEvent* event) {
+  if ((event->buttons() & Qt::LeftButton) == 0) {
+    return false;
+  }
+  const QPoint at = event->position().toPoint();
+  const bool wasDragging = m_drag.dragging();
+  if (m_drag.move(at, QApplication::startDragDistance())) {
+    if (!wasDragging) {
+      QTreeWidgetItem* item = m_list->itemFromIndex(m_drag.item());
+      m_dragDrawing = drawingOf(item);
+      QStringList names;
+      for (const QTreeWidgetItem* row : viewRowsWith(item)) {
+        m_dragViews << viewOf(row);
+        m_dragSheets << sheetOf(row);
+        names << row->text(0);
+      }
+      m_dragNames = names.join(QStringLiteral(", "));
+      qDebug().noquote() << QStringLiteral("Drawings card dragging %1").arg(m_dragNames);
+    }
+    m_dragAt = at;
+    aimDrop(at);
+    if (!m_dragScroll->isActive()) {
+      m_dragScroll->start();
+    }
+  }
+  // Never the list's own selection by dragging over rows, which would take
+  // more than the row pressed.
+  return true;
+}
+
+bool DrawingsPanel::released(QMouseEvent* event) {
+  const QPersistentModelIndex alone = std::exchange(m_pressedInSelection, QPersistentModelIndex());
+  if (!m_drag.dragging()) {
+    m_drag.clear();
+    if (!alone.isValid() || event->button() != Qt::LeftButton) {
+      return false;
+    }
+    // A click on one of several selected: that one alone.
+    QTreeWidgetItem* item = m_list->itemFromIndex(alone);
+    makeCurrent(item);
+    chosen(item);
+    return true;
+  }
+  if (event->button() != Qt::LeftButton) {
+    return true;
+  }
+  aimDrop(event->position().toPoint());
+  const QTreeWidgetItem* onto = m_list->itemFromIndex(m_dropRow);
+  const QString drawing = m_dragDrawing;
+  const QList<int> views = m_dragViews;
+  const int sheet = onto != nullptr ? sheetOf(onto) : -1;
+  qDebug().noquote() << QStringLiteral("Drawings card drop: %1 %2")
+                            .arg(m_dragNames,
+                                 onto != nullptr ? QStringLiteral("to %1/%2").arg(
+                                                       onto->parent()->data(0, kNameRole).toString(), onto->text(0))
+                                                 : QStringLiteral("nowhere"));
+  endDrag();
+  if (sheet >= 0) {
+    moveViews(drawing, views, sheet);
+  }
+  return true;
+}
+
+void DrawingsPanel::aimDrop(const QPoint& at) {
+  QTreeWidgetItem* row = m_list->viewport()->rect().contains(at) ? m_list->itemAt(at) : nullptr;
+  while (row != nullptr && kindOf(row) != Kind::Sheet) {
+    row = row->parent();
+  }
+  // Another sheet of the same drawing: one that not every view is on.
+  if (row != nullptr && (drawingOf(row) != m_dragDrawing ||
+                         m_dragSheets.count(sheetOf(row)) == m_dragSheets.size())) {
+    row = nullptr;
+  }
+  setDropRow(row);
+  m_list->viewport()->setCursor(row != nullptr ? Qt::DragMoveCursor : Qt::ForbiddenCursor);
+  const QString over = row != nullptr ? QStringLiteral("%1/%2").arg(row->parent()->data(0, kNameRole).toString(),
+                                                                    row->text(0))
+                                      : QStringLiteral("no sheet");
+  if (over != m_loggedOver) {
+    m_loggedOver = over;
+    qDebug().noquote() << QStringLiteral("Drawings card drag over %1").arg(over);
+  }
+}
+
+void DrawingsPanel::setDropRow(QTreeWidgetItem* sheetRow) {
+  QTreeWidgetItem* before = m_list->itemFromIndex(m_dropRow);
+  if (before == sheetRow) {
+    return;
+  }
+  const QSignalBlocker blocker(m_list);
+  if (before != nullptr) {
+    before->setData(0, browserRows::kOwnerMarkRole, QVariant());
+  }
+  m_dropRow = QPersistentModelIndex();
+  if (sheetRow != nullptr) {
+    m_dropRow = m_list->indexFromItem(sheetRow, 0);
+    // The rows' mark for one that is meant but not selected: an outline of
+    // the accent color, in both layouts.
+    sheetRow->setData(0, browserRows::kOwnerMarkRole, true);
+  }
+  m_list->viewport()->update();
+}
+
+void DrawingsPanel::endDrag() {
+  setDropRow(nullptr);
+  m_dragScroll->stop();
+  m_pressedInSelection = QPersistentModelIndex();
+  m_drag.clear();
+  if (m_dragViews.isEmpty()) {
+    return;
+  }
+  m_dragViews.clear();
+  m_dragSheets.clear();
+  m_dragDrawing.clear();
+  m_dragNames.clear();
+  m_loggedOver.clear();
+  m_list->viewport()->unsetCursor();
 }
 
 void DrawingsPanel::eyeClicked(QTreeWidgetItem* item) {
@@ -752,6 +1300,33 @@ QRect DrawingsPanel::eyeRect(QTreeWidgetItem* item) const {
 }
 
 bool DrawingsPanel::eventFilter(QObject* watched, QEvent* event) {
+  if (watched == m_list && !m_dragViews.isEmpty() &&
+      (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
+      static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+    // Esc during a drag of views (mitcad#6961): they stay where they are.
+    if (event->type() == QEvent::KeyPress) {
+      qDebug().noquote() << QStringLiteral("Drawings card drop: %1 nowhere").arg(m_dragNames);
+      endDrag();
+    }
+    event->accept();
+    return true;
+  }
+  if (watched == m_list && (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
+      deletes(static_cast<QKeyEvent*>(event))) {
+    // Delete (mitcad#7451) for the selected rows' items. On a drawing's, a
+    // sheet's or a title block's row, and held down after its rows went, it
+    // does nothing: taken all the same, as the main window's Delete is for
+    // what is selected in the design behind the drawing.
+    const QList<QTreeWidgetItem*> rows = rowsFrom(nullptr);
+    const auto first = std::find_if(rows.begin(), rows.end(), [](const QTreeWidgetItem* row) {
+      return row->isSelected() && isItemKind(kindOf(row));
+    });
+    if (first != rows.end() && event->type() == QEvent::KeyPress && !static_cast<QKeyEvent*>(event)->isAutoRepeat()) {
+      deletionOf(itemRowsWith(*first))();
+    }
+    event->accept();
+    return true;
+  }
   if (watched == m_list->viewport()) {
     if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick) {
       auto* mouse = static_cast<QMouseEvent*>(event);
@@ -760,8 +1335,20 @@ bool DrawingsPanel::eventFilter(QObject* watched, QEvent* event) {
       if (mouse->button() == Qt::LeftButton && eyeRect(item).contains(at)) {
         // The eye: hidden or shown, the row not chosen.
         if (event->type() == QEvent::MouseButtonPress) {
+          endDrag();
           eyeClicked(item);
         }
+        return true;
+      }
+      if (event->type() == QEvent::MouseButtonPress && pressed(mouse)) {
+        return true;
+      }
+    } else if (event->type() == QEvent::MouseMove) {
+      if (moved(static_cast<QMouseEvent*>(event))) {
+        return true;
+      }
+    } else if (event->type() == QEvent::MouseButtonRelease) {
+      if (released(static_cast<QMouseEvent*>(event))) {
         return true;
       }
     } else if (event->type() == QEvent::ToolTip) {

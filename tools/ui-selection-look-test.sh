@@ -9,7 +9,7 @@
 # The selection's look (mitcad#1803, GitHub mitcad/Mitcad#309): a selected
 # edge's highlight is drawn Selected line width's logical pixels times the
 # device pixel ratio wide, wider than a plain edge, in Preferences ›
-# Display › Selection color; a change of either draws the selection anew,
+# Appearance › Selection color; a change of either draws the selection anew,
 # in the view and in sketch mode. Selected face color (mitcad#4295): a
 # selected face filled in Selection color while it has none, in its own
 # once chosen, its outline and a selected edge in Selection color. Through
@@ -18,38 +18,23 @@
 # tools/ui-windows-selection-look-test.ps1) on a design that mitcad-cli
 # makes (tools/ui-scripts/selection-look.json). The script also measures
 # the lines in the view's own frame (view-line-width, mitcad#2063).
-# Runs at device pixel ratio 1, again at 2 (UI_SCALE, QT_SCALE_FACTOR) and
-# at the fractional 1.25 (mitcad#5943: SELECTION_LOOK_RATIO, QT_SCALE_FACTOR
-# 1.25 on a screen of 2000 x 1250 device pixels, 1600 x 1000 logical, as
-# tools/ui-pick-short-edges-reported-test.sh runs at 1.5): there the view's
-# pixels are no whole multiple of its logical size, and the selection's
-# fills (two faces at once and a command's pick among them, mitcad#5809)
-# are checked for a pattern of their triangles as at the whole ratios. The
-# Windows twin runs at 1.25 too, but only in the release build and with its
-# own view panned on a small screen, so Linux runs it here as well.
+# Runs at device pixel ratio 1 and again at 2 (UI_SCALE, QT_SCALE_FACTOR).
+# At the fractional 1.25 (mitcad#5943), where the view's pixels are no whole
+# multiple of its logical size, tools/ui-selection-look-small-screen-test.sh
+# runs the same steps.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-selection-look-test.sh
 set -uo pipefail
 if [ -z "${UI_SCALE:-}" ]; then
   UI_SCALE=1 bash "$0" "$@" || exit 1
-  UI_SCALE=2 bash "$0" "$@" || exit 1
-  UI_SCALE=1 SELECTION_LOOK_RATIO=1.25 bash "$0" "$@"
+  UI_SCALE=2 bash "$0" "$@"
   exit
 fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
-# The run's device pixel ratio: UI_SCALE's whole number, or the fractional
-# SELECTION_LOOK_RATIO (UI_SCALE stays 1 for the screen's size, which is
-# set here in device pixels).
-want_ratio=$UI_SCALE
-if [ -n "${SELECTION_LOOK_RATIO:-}" ]; then
-  want_ratio=$SELECTION_LOOK_RATIO
-  UI_SCREEN_WIDTH=$(awk -v r="$want_ratio" 'BEGIN { printf "%d", 1600 * r + 0.5 }')
-  UI_SCREEN_HEIGHT=$(awk -v r="$want_ratio" 'BEGIN { printf "%d", 1000 * r + 0.5 }')
-  export QT_SCALE_FACTOR=$want_ratio UI_SCREEN_WIDTH UI_SCREEN_HEIGHT
-fi
+want_ratio=$UI_SCALE # the run's device pixel ratio
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-selection-look.XXXXXX")
@@ -95,7 +80,7 @@ while IFS= read -r line; do
 done <<< "$lines"
 # The widths and the colors of the steps, in this order among the lines
 # logged: Normal in the blue, in the chosen color, then Thick, then the
-# sketch's line. The widths as the view logs them (5 and 7.5 at 1.25).
+# sketch's line. The widths as the view logs them.
 normal=$(awk -v r="$want_ratio" 'BEGIN { print 4 * r }')
 thick=$(awk -v r="$want_ratio" 'BEGIN { print 6 * r }')
 expected="edge $normal #1f7aff

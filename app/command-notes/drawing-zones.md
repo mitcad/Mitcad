@@ -15,7 +15,8 @@ The model's side, with the rules of the fields:
   a detail view, under **Label**, and in the view's menu: `edit_drawing_view`
   with `show_zone`, one undo step. The Label field shows the label without the
   zone, which the model adds as it draws the sheet, so that typing a label
-  never keeps an old zone.
+  never keeps an old zone. A view on another sheet than its parent names the
+  zone on the parent's sheet (mitcad#7114).
 - **Logged**: `Title block zones: off` as the editor starts, `Title block
   option: zones on` on a change, `Drawing sheet zones: yes` when a sheet drawn
   has them and the one before had not, and with the UI tests' places `Drawing

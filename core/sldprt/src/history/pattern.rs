@@ -43,6 +43,9 @@
 //!   the block's line, a linear pattern's direction is the way its first
 //!   copies move, a circular pattern's axis the circle through a face's
 //!   centre and its first two copies'.
+//! - The copies the user left out stand in an array of places
+//!   ([`skipped`]): they come in as the pattern's suppressed elements
+//!   (mitcad#7117).
 
 use serde_json::{Value, json};
 
@@ -311,6 +314,31 @@ pub fn copied_cylinders(id: u32, seed: u32, faces: &[StoredFace]) -> Option<Vec<
         .collect()
 }
 
+/// The faces a pattern `id` copies where the user picked the walls of holes
+/// drawn in an extrusion's outline and not the extrusion, as the dump's face
+/// references ([`copied_cylinders`]): every face the stored copies copy is a
+/// hole's cylinder of feature `seed`, copied at every place, while another
+/// cylinder of it is copied at none *(the private corpus: a plate drawn with
+/// one hole near its round rim, a circular pattern of four of the hole; of the
+/// 27 patterns that copy cylinders of one extrusion alone, the only one that
+/// leaves faces of it out)* (mitcad#7117: the whole plate was copied).
+pub fn copied_holes(id: u32, seed: u32, faces: &[StoredFace]) -> Option<Vec<Value>> {
+    let holes: Vec<&[i64]> = faces
+        .iter()
+        .filter(|f| {
+            f.cone
+                .is_some_and(|c| c.half_angle == 0.0 && !c.material_inside)
+        })
+        .flat_map(|f| f.ids.iter().map(Vec::as_slice))
+        .collect();
+    let only_holes = faces
+        .iter()
+        .flat_map(|f| &f.ids)
+        .filter_map(|v| copy_name(id, v))
+        .all(|(_, name)| holes.contains(&name));
+    copied_cylinders(id, seed, faces).filter(|_| only_holes)
+}
+
 /// A point inside a cylindrical face: on its surface at the middle of its
 /// boundary along the axis, towards its first boundary point.
 fn on_cylinder(f: &StoredFace) -> Option<[f64; 3]> {
@@ -519,7 +547,73 @@ pub fn linear(
         detail["distanceTwo"] = length(spacings[1]);
         detail["directionTwo"] = json!(direction(1)?);
     }
+    // The copies it leaves out, by the model's numbers: along the first
+    // direction first (one past its counts is from before they changed).
+    let mut left_out: Vec<u32> = skipped::<2>(d, node.end, to, LINEAR_ITEM)?
+        .into_iter()
+        .filter(|&[a, b]| a < one && b < two)
+        .map(|[a, b]| a + one * b)
+        .filter(|&k| k > 0)
+        .collect();
+    left_out.sort_unstable();
+    left_out.dedup();
+    if !left_out.is_empty() {
+        detail["suppressedElementsIds"] = json!(left_out);
+    }
     Ok(detail)
+}
+
+/// The classes of the places a linear and a circular pattern leave out.
+const LINEAR_ITEM: &[u8] = b"moLPatternItemId_c";
+const CIRCULAR_ITEM: &[u8] = b"moCirPatternItemId_c";
+/// The bytes after a left-out place's numbers.
+const ITEM_TAIL: usize = 9;
+
+/// The places a pattern leaves out, its span `d[from..to]` (mitcad#7117): an
+/// array of objects of `class` (a u16 count, then each behind its class, the
+/// first one's declared, the others' a tag), each the place's `N` numbers
+/// (u32: one per direction, from 0 at the original) and [`ITEM_TAIL`] bytes
+/// *(the private corpus: a linear pattern of 14 rows, five places listed,
+/// one of them past its counts, the four others just those with no copy in
+/// the stored bodies; six parts' circular patterns, theirs likewise)*. Empty
+/// where the span declares no such object; an error where one is laid out
+/// otherwise. (An array whose class another pattern of the part declared
+/// before it is not read; the corpus has none.)
+fn skipped<const N: usize>(
+    d: &[u8],
+    from: usize,
+    to: usize,
+    class: &[u8],
+) -> Result<Vec<[u32; N]>, String> {
+    let to = to.min(d.len());
+    let Some(name) = archive::find(d, class, from).filter(|&q| q < to) else {
+        return Ok(Vec::new());
+    };
+    let read = || -> Option<Vec<[u32; N]>> {
+        // The declaration: `ff ff`, a u16, the name's length and the name.
+        let start = name.checked_sub(6).filter(|&s| d[s..s + 2] == [0xff; 2])?;
+        let count = usize::from(archive::u16_at(d, start.checked_sub(2)?)?);
+        let mut at = name + class.len();
+        let mut tag = None;
+        let mut out = Vec::with_capacity(count);
+        for k in 0..count {
+            if k > 0 {
+                let own = archive::u16_at(d, at).filter(|t| t & 0x8000 != 0 && *t != 0xffff)?;
+                if *tag.get_or_insert(own) != own {
+                    return None;
+                }
+                at += 2;
+            }
+            let mut place = [0; N];
+            for (i, number) in place.iter_mut().enumerate() {
+                *number = archive::u32_at(d, at + 4 * i)?;
+            }
+            out.push(place);
+            at += 4 * N + ITEM_TAIL;
+        }
+        (count > 0 && at <= to).then_some(out)
+    };
+    read().ok_or_else(|| "its record was not read".to_owned())
 }
 
 /// A circular pattern's detail without its inputs: its count, total angle
@@ -565,14 +659,25 @@ pub fn circular(
     });
     let spacing = told.map_or(spacings[0], |(s, _, _)| s);
     let full = (f64::from(n) * spacing - tau).abs() < 1e-6;
+    // The copies it leaves out (the number of steps to each; one past its
+    // count is from before that changed).
+    let mut left_out: Vec<u32> = skipped::<1>(d, node.end, to, CIRCULAR_ITEM)?
+        .into_iter()
+        .map(|[k]| k)
+        .filter(|&k| k > 0 && k < n)
+        .collect();
+    left_out.sort_unstable();
+    left_out.dedup();
+    let either_way = left_out.iter().all(|k| left_out.contains(&(n - k)));
     let (axis, positive) = match told {
         Some((_, a, positive)) => (a, positive),
         None => match block {
             Some((q, a)) => match reversed(d, node.end, q) {
                 // Unflagged, the copies turn the negative way about the line.
                 Some(flags) => (a, flags[0]),
-                // A full turn's copies are the same either way round.
-                None if full => (a, true),
+                // A full turn's copies are the same either way round, where
+                // those it leaves out are.
+                None if full && either_way => (a, true),
                 None => return Err("the sense of its turn was not read".to_owned()),
             },
             None => return Err("its axis was not read".to_owned()),
@@ -588,7 +693,7 @@ pub fn circular(
     } else {
         f64::from(n.saturating_sub(1)) * spacing
     };
-    Ok(json!({
+    let mut detail = json!({
         "quantity": quantity(n),
         "totalAngle": {"kind": "parameter", "value": total, "unit": "rad"},
         // The compute option is not decoded: the original's tool moved to
@@ -600,5 +705,60 @@ pub fn circular(
         "axis": {"kind": "construction_axis", "origin": null, "timeline_index": null,
                  "geometry": {"type": "InfiniteLine3D",
                               "origin": axis.start.map(|v| v * CM), "direction": direction}},
-    }))
+    });
+    if !left_out.is_empty() {
+        detail["suppressedElementsIds"] = json!(left_out);
+    }
+    Ok(detail)
+}
+
+#[cfg(test)]
+mod left_out_tests {
+    use super::{CIRCULAR_ITEM, LINEAR_ITEM, skipped};
+
+    /// An array of the places a pattern leaves out, as the corpus keeps it:
+    /// its count, then each place behind its class.
+    fn array(class: &[u8], places: &[&[u32]]) -> Vec<u8> {
+        let mut d = vec![0x8c, 0x84];
+        d.extend((places.len() as u16).to_le_bytes());
+        for (k, place) in places.iter().enumerate() {
+            if k == 0 {
+                d.extend([0xff, 0xff, 1, 0]);
+                d.extend((class.len() as u16).to_le_bytes());
+                d.extend(class);
+            } else {
+                d.extend([0xd0, 0x84]);
+            }
+            for n in *place {
+                d.extend(n.to_le_bytes());
+            }
+            d.extend([0; 9]);
+        }
+        d
+    }
+
+    /// A linear pattern's left-out places, two numbers each, and a circular
+    /// one's, one each (mitcad#7117); none where its span declares none; an
+    /// error where the array ends early.
+    #[test]
+    fn the_copies_a_pattern_leaves_out() {
+        let places: [&[u32]; 5] = [&[1, 1], &[0, 5], &[0, 11], &[0, 2], &[0, 8]];
+        let mut d = vec![0; 20];
+        d.extend(array(LINEAR_ITEM, &places));
+        let end = d.len();
+        d.extend([0; 40]);
+        assert_eq!(
+            skipped::<2>(&d, 0, d.len(), LINEAR_ITEM),
+            Ok(vec![[1, 1], [0, 5], [0, 11], [0, 2], [0, 8]])
+        );
+        assert_eq!(skipped::<1>(&d, 0, d.len(), CIRCULAR_ITEM), Ok(vec![]));
+        // Another pattern's, after the span.
+        assert_eq!(skipped::<2>(&d, 0, 20, LINEAR_ITEM), Ok(vec![]));
+        assert!(skipped::<2>(&d, 0, end - 1, LINEAR_ITEM).is_err());
+        let round = array(CIRCULAR_ITEM, &[&[5], &[1]]);
+        assert_eq!(
+            skipped::<1>(&round, 0, round.len(), CIRCULAR_ITEM),
+            Ok(vec![[5], [1]])
+        );
+    }
 }

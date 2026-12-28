@@ -305,6 +305,8 @@ fn named_ucss_the_paper_space_s_and_a_viewport_s_ucs_are_written_back() {
                 frozen_layers: Vec::new(),
                 ucs: Some(UcsSet::unnamed(Ucs::new([1.0, 2.0], 0.5))),
                 layer: None,
+                twist: Default::default(),
+                round: false,
             }]),
             paper: None,
         }],
@@ -610,6 +612,8 @@ fn a_sheet_s_paper_space_is_written_as_a_layout() {
                 frozen_layers: Vec::new(),
                 ucs: None,
                 layer: None,
+                twist: Default::default(),
+                round: false,
             }]),
             paper: None,
         }],
@@ -675,6 +679,7 @@ fn counts(d: &Drafting) -> BTreeMap<String, usize> {
 /// space and block. A file that does not read is in `known.txt` (the
 /// reader's corpus test checks that).
 #[test]
+#[ignore = "needs the drawings of MITCAD_DXF2D_CORPUS (the ctest core.drafting-dxf2d)"]
 fn the_dxf_2d_corpus_is_written_back() {
     let Some(root) = std::env::var_os("MITCAD_DXF2D_CORPUS") else {
         eprintln!("MITCAD_DXF2D_CORPUS is not set: the 2D DXF corpus is skipped");
@@ -719,8 +724,8 @@ fn the_dxf_2d_corpus_is_written_back() {
 
 /// A table's head or a class that a file has without what a strict reader
 /// needs is written with it: the head's owner, subclass marker and count,
-/// the class's was-a-proxy and is-an-entity flags (DWG TrueView discarded
-/// such a drawing: "Class separator for class AcDbSymbolTable expected",
+/// the class's was-a-proxy and is-an-entity flags (it discarded such a
+/// drawing: "Class separator for class AcDbSymbolTable expected",
 /// "Group 280 (was-a-zombie-flag) expected").
 #[test]
 fn a_bare_table_head_and_class_are_written_whole() {
@@ -756,4 +761,92 @@ fn a_bare_table_head_and_class_are_written_whole() {
     let groups = record(class);
     assert!(groups.contains(&("280", "0")), "{groups:?}");
     assert!(groups.contains(&("281", "0")), "{groups:?}");
+}
+
+/// A detail view's viewport (mitcad#6960): written after the others, each
+/// over its own `VIEWPORT` of the paper space, clipped by a `CIRCLE` of its
+/// own, in DXF and in every DWG version.
+#[test]
+fn a_round_viewport_is_clipped_by_a_circle_in_every_format() {
+    let viewport = |center: [f64; 2], round: bool| ViewportOut {
+        center,
+        width: 40.0,
+        height: 40.0,
+        view_center: [200.0, 100.0],
+        view_height: 20.0,
+        frozen_layers: Vec::new(),
+        ucs: None,
+        layer: None,
+        twist: Default::default(),
+        round,
+    };
+    let options = WriteOptions {
+        layouts: vec![LayoutOut {
+            key: "P1".to_string(),
+            name: "Plan".to_string(),
+            // The detail before a view added after it.
+            viewports: Some(vec![
+                viewport([300.0, 150.0], true),
+                viewport([100.0, 80.0], false),
+            ]),
+            paper: None,
+        }],
+        ..Default::default()
+    };
+    let check = |paper: &crate::store::Store<Entity>, what: &str| {
+        let mut round = 0;
+        let mut plain = 0;
+        for e in paper.iter() {
+            let EntityKind::Viewport(vp) = &e.kind else {
+                continue;
+            };
+            let Some(clip) = vp.clip.filter(|h| !h.is_none()) else {
+                plain += usize::from(vp.center == [100.0, 80.0]);
+                assert_eq!(vp.flags & 0x1_0000, 0, "{what}");
+                continue;
+            };
+            round += 1;
+            assert_eq!(vp.center, [300.0, 150.0], "{what}");
+            assert_ne!(vp.flags & 0x1_0000, 0, "{what}");
+            let boundary = paper
+                .get(clip)
+                .unwrap_or_else(|| panic!("{what}: no boundary"));
+            let EntityKind::Circle(c) = &boundary.kind else {
+                panic!("{what}: {boundary:?}");
+            };
+            assert_eq!((c.center, c.radius), ([300.0, 150.0], 20.0), "{what}");
+        }
+        assert_eq!((round, plain), (1, 1), "{what}");
+    };
+    // With no paper space, and with one that has a `VIEWPORT` for the view.
+    let empty = Drafting::new();
+    let back = read(&write_bytes(&empty, &options)).unwrap();
+    assert!(back.defects.is_empty(), "{:?}", back.defects);
+    let paper = &back.drafting.papers[&back.layouts[0].key];
+    check(paper, "DXF");
+    let mut kept = Drafting::new();
+    let only_plain: Vec<Entity> = paper
+        .iter()
+        .filter(|e| matches!(&e.kind, EntityKind::Viewport(vp) if vp.clip.is_none()))
+        .map(|e| (**e).clone())
+        .collect();
+    let layer = kept.tables.current_layer;
+    for mut e in only_plain {
+        e.common = Common::on(layer);
+        kept.seed.reserve(e.handle);
+        kept.papers.entry("P1".to_string()).or_default().push(e);
+    }
+    let again = read(&write_bytes(&kept, &options)).unwrap();
+    check(
+        &again.drafting.papers[&again.layouts[0].key],
+        "DXF over a paper space",
+    );
+    for v in mitcad_dwg::from_dxf::VERSIONS {
+        let file = crate::dwg::write(&empty, &options, Some(v)).unwrap();
+        let back = crate::dwg::read(&file.bytes).unwrap().dxf;
+        check(
+            &back.drafting.papers[&back.layouts[0].key],
+            &format!("DWG {v}"),
+        );
+    }
 }

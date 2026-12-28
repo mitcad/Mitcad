@@ -54,7 +54,8 @@
 #     moved, not changed); edited, the face and the offsets load, and it
 #     is sunk (tools/cli/tests/emboss.json's volumes).
 #   - Emboss by projection (mitcad#1091): two letters of a text projected
-#     onto a ball (the face takes the projection by itself) and raised.
+#     onto a ball (the face takes the projection by itself) and raised, to
+#     the volume mitcad-cli makes of the same two letters.
 #
 # The time (mitcad#5989; 226 s before): one start of MitCad for each of
 # six designs (the profiles with the open L, the imported hole's block
@@ -408,17 +409,19 @@ ui_expect_volume "New body Body4 (F9.b0): volume \([0-9.]*\) mm3" \
   "$(awk 'BEGIN { printf "%.6f", 0.375 * 3.14159265358979 * (160^2 - 150^2) * 20 }')" "revolved ring"
 
 echo "--- Extrude from 25 below XY up to it"
+ui_mark
 ui_step "extrude (E)"                      ui_key e
-ui_expect_log "Extrude Profiles: 1 profile [profile r{c1} of F5]" "the circle taken"
+ui_expect_new "Extrude Profiles: 1 profile [profile r{c1} of F5]" "the circle taken"
 ui_step "Offset start"                     ui_click_logged "Panel Extrude input start=offset"
 ui_step "offset -25"                       ui_type_in "Panel Extrude input start_offset" "-25"
 ui_expect_log "Extrude Offset: -25 = -25 mm" "start offset typed"
 ui_step "To Object"                        ui_click_logged "Panel Extrude input extent=to_object"
 ui_expect_log "Extrude: Extent = To Object" "to object chosen"
 ui_expect_log "Datum xy at" "the object input takes planes"
+ui_mark
 ui_step "pick XY"                          ui_click_logged "Datum xy"
 ui_expect_log "Extrude Object: 1 plane [plane xy]" "XY the object"
-ui_expect_log "Preview Extrude: ok" "previewed"
+ui_expect_new "Preview Extrude: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added extrude (New Body), distance to object" "extrusion added"
 ui_expect_volume "New body Body5 (F10.b0): volume \([0-9.]*\) mm3" 7853.981634 "25 mm of the circle"
@@ -738,18 +741,20 @@ ui_start_app --open "$WORK/emboss-ball.mitcad"
 fit_view
 ui_step "emboss (search)"                  ui_command "Emboss"
 ui_expect_log "Command Emboss started" "emboss started"
-ui_expect_log "Emboss Profiles: 1 profile [profile r{t1.g" "a letter of the text taken"
-# The newest pick place of another letter (glyph): the taken letter is
-# offered too, and a click on it removes it (mitcad#1105 gives a profile
-# whose middle does not pick it a place of its own).
-TAKEN=$(grep -o "Emboss Profiles: 1 profile \[profile r{t1\.g[0-9]*\." "$UI_LOG" | tail -1 |
-  sed 's/.*r{t1\.\(g[0-9]*\)\./\1/')
+ui_expect_log "Emboss Profiles: 1 profile [profile r{t1} of F3" "the whole text taken (mitcad#7368)"
+# Two of its letters instead: Profiles cleared, then the last two letters
+# of the newest pick places clicked (mitcad#1105 gives a profile whose
+# middle does not pick it a place of its own).
+ui_mark
+ui_step "clear Profiles"                   ui_click_logged "Panel Emboss input profiles.clear"
+ui_expect_new "Emboss Profiles: nothing" "no profile"
 PLACES=$(grep -n "Pick places:" "$UI_LOG" | tail -1 | cut -d: -f1)
-OTHER=$(tail -n +"${PLACES:-1}" "$UI_LOG" | grep -o "Pick profile F3/r{t1\.g[0-9]*\.c[0-9]*}" |
-  grep -vF "r{t1.$TAKEN." | tail -1 | sed 's/^Pick //')
-[ -n "$TAKEN" ] && [ -n "$OTHER" ] || ui_fail "no pick place logged for a letter other than '$TAKEN'"
-echo "ok   another letter can be picked ($OTHER, not $TAKEN)"
-ui_step "pick another letter too"          ui_click_pick "$OTHER"
+LETTERS=$(tail -n +"${PLACES:-1}" "$UI_LOG" | grep -o "Pick profile F3/r{t1\.g[0-9]*\.c0}" |
+  sed 's/^Pick //' | awk '!seen[$0]++' | tail -2)
+[ "$(grep -c . <<< "$LETTERS")" = 2 ] || ui_fail "no pick places logged for two letters"
+ui_step "pick a letter"                    ui_click_pick "$(head -1 <<< "$LETTERS")"
+ui_expect_new "Emboss Profiles: 1 profile [profile r{t1.g" "a letter alone"
+ui_step "pick another letter too"          ui_click_pick "$(tail -1 <<< "$LETTERS")"
 ui_expect_log "Emboss Profiles: 2 profiles" "two letters"
 ui_step "the face input"                   ui_click_logged "Panel Emboss input face"
 ui_step "pick the ball"                    ui_click_pick "face F1.b0/F1:side0"
@@ -759,9 +764,27 @@ ui_step "depth 1.5"                        ui_type_in "Panel Emboss input depth"
 ui_expect_new "Preview Emboss: ok" "previewed, projected"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added emboss (Raise) of 2 profile(s) on a face (sphere), projected, depth 1.5" "emboss added"
-ui_expect_log "Body Body1 (F1.b0): volume 33510.322 -> " "raised on the ball"
+ui_expect_log "Body Body1 (F1.b0): volume 33510.322 -> " "the ball changed"
+RAISED=$(sed -n 's/^Body Body1 (F1\.b0): volume 33510\.322 -> \([0-9.]*\).*/\1/p' "$UI_LOG" | tail -1)
+awk -v v="${RAISED:-0}" 'BEGIN { exit !(v > 33510.322) }' ||
+  ui_fail "the raise did not add to the ball: volume 33510.322 -> $RAISED"
+echo "ok   raised on the ball: 33510.322 -> $RAISED mm3"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_stop_app
+# The volume of the same emboss made by mitcad-cli: the two letters picked
+# (the log's "[profile r{…} of F3; profile r{…} of F3]"), 1.5 deep.
+LETTERS=$(grep "Emboss Profiles: 2 profiles" "$UI_LOG" | tail -1 | grep -o 'r{[^}]*}' |
+  jq -R '{sketch: "F3", region: .}' | jq -sc .)
+[ "$(jq length <<< "$LETTERS")" = 2 ] || ui_fail "not two letters in the log: $LETTERS"
+jq -n --argjson letters "$LETTERS" '[{cmd: "add_feature", "def": {type: "emboss", profiles: $letters,
+  face: {body: "F1.b0", face: "F1:side0"}, depth: 1.5}}]' > "$WORK/emboss-letters.json"
+printf '{"query": "bodies", "volumes": true}\n' > "$WORK/bodies-query.json"
+"$CLI" run "$WORK/emboss-letters.json" --open "$WORK/emboss-ball.mitcad" \
+  --query "$WORK/bodies-query.json" "$WORK/emboss-letters.bodies" > "$WORK/cli.log" 2>&1 ||
+  { cat "$WORK/cli.log"; ui_fail "mitcad-cli: the emboss of the two letters"; }
+RAISED_BALL=$(jq -r '.[] | select(.uid == "F1.b0") | .volume' "$WORK/emboss-letters.bodies")
+ui_expect_volume "Body Body1 (F1.b0): volume 33510.322 -> \([0-9.]*\) mm3" "$RAISED_BALL" \
+  "the two letters raised on the ball as mitcad-cli raises them"
 
 echo "=== Thread on a 5 mm hole (mitcad#691)"
 BORE_A='F4:side(c1)'
@@ -873,6 +896,9 @@ input_step "Starts 2"                      ui_type_in "Panel Thread input starts
 input_step "radial clearance 0"            ui_type_in "Panel Thread input radial_clearance" "0"
 input_step "flank clearance 0"             ui_type_in "Panel Thread input flank_clearance" "0"
 ui_expect_new "Preview Thread: ok" "the two-start thread previewed" 120
+# That may be the preview before the newest values': the sync has the next
+# one started before the wait for it (mitcad#7138).
+ui_sync
 ui_wait_idle
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Preview Thread: failed" && ui_fail "the custom thread was refused"
 ui_focus_main

@@ -442,7 +442,7 @@
     </dict>
     <dict>
       <key>CFBundleTypeName</key>
-      <string>PAR and PSM Component</string>
+      <string>PAR, PSM and ASM Models</string>
       <key>CFBundleTypeRole</key>
       <string>Viewer</string>
       <key>LSHandlerRank</key>
@@ -455,6 +455,7 @@
       <array>
         <string>par</string>
         <string>psm</string>
+        <string>asm</string>
       </array>
     </dict>
   </array>
@@ -832,7 +833,7 @@
       <key>UTTypeIdentifier</key>
       <string>@MITCAD_BUNDLE_ID@.par</string>
       <key>UTTypeDescription</key>
-      <string>PAR and PSM Component</string>
+      <string>PAR, PSM and ASM Models</string>
       <key>UTTypeConformsTo</key>
       <array>
         <string>public.data</string>
@@ -843,6 +844,7 @@
         <array>
           <string>par</string>
           <string>psm</string>
+          <string>asm</string>
         </array>
       </dict>
     </dict>

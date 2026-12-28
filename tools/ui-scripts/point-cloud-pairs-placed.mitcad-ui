@@ -74,7 +74,6 @@ wait-log '^Align Point Cloud target point: F1[.]b0 at -2[56][.][0-9]+, 5[56][.][
 wait-log '^Align Point Cloud points: 6$' 30
 wait-log '^Inspect Align Point Cloud: Scan to Body1: RMS 0[.]00[0-9] mm, mean 0[.]00[0-9] mm, max [0-9.]+ mm, 306 of 306 points, [0-9]+ rounds(, settled)?, pairs RMS [0-9.]+ mm$' 120
 wait-idle 60
-screenshot-view '${MITCAD_TEST_WORK}/point-cloud-pairs-placed-aligned.png'
 mark
 button '^OK$'
 wait-log '^Aligned point cloud Scan to Body1: RMS 0[.]00[0-9] mm, .*, pairs RMS [0-9.]+ mm$' 120
@@ -146,7 +145,6 @@ click-view-point -26,56,10
 wait-log '^Align Mesh points: 6$' 30
 wait-log '^Preview Align Mesh: ok, info: Moved (29[.]9[0-9]*|30([.]0[0-9]*)?) mm and turned -?0([.]0[0-9]*)?.{1,2}; the mesh lies within [0-9.]+ mm of the target, 0([.]00[0-9]*)? mm on average [(]root mean square[)]' 120
 wait-idle 60
-screenshot-view '${MITCAD_TEST_WORK}/point-cloud-pairs-placed-mesh.png'
 capture-undo-depth before_mesh
 mark
 key Return

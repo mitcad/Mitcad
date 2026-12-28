@@ -27,7 +27,6 @@ CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 command -v curl > /dev/null || { echo "curl is required (apt-get install curl)" >&2; exit 2; }
 mkdir -p "$root/build"
 WORK=$(mktemp -d "$root/build/ui-cloud-links.XXXXXX")
-mkdir -p "$WORK/shots"
 SERVER=""
 stop_server() {
   [ -n "$SERVER" ] && kill "$SERVER" 2> /dev/null
@@ -91,7 +90,6 @@ wait_runner() {
 export MITCAD_TEST_CLOUD_ENABLED=1
 export MITCAD_TEST_KEYCHAIN=off
 export MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null"
-export MITCAD_CLOUD_SHOTS=$WORK/shots
 export MITCAD_COMMUNITY_PARTS_DIR=$WORK/community-parts
 
 echo "--- 1. A fresh MitCad's link to someone else's design, Cancel in its panel"

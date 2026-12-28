@@ -95,7 +95,7 @@ ConditionDialog::ConditionDialog(const QString& what, const QString& help, const
   auto* row = new QHBoxLayout;
   m_condition = new QLineEdit(initial);
   m_condition->setObjectName(QStringLiteral("bindingCondition"));
-  m_condition->setPlaceholderText(tr("Color = 'Black'"));
+  m_condition->setPlaceholderText(tr("Color == 'Black'"));
   m_condition->setMinimumWidth(m_condition->fontMetrics().horizontalAdvance(QLatin1Char('M')) * 28);
   ParameterFieldOptions options;
   options.kind = ParameterKind::Unitless;
@@ -106,6 +106,19 @@ ConditionDialog::ConditionDialog(const QString& what, const QString& help, const
   m_formula = new QPushButton(tr("Formula Editor…"));
   row->addWidget(m_formula);
   layout->addLayout(row);
+  m_problem = new QLabel;
+  m_problem->setObjectName(QStringLiteral("bindingConditionProblem"));
+  m_problem->setWordWrap(true);
+  m_problem->setTextFormat(Qt::PlainText);
+  m_problem->hide();
+  setErrorStyleSheet(m_problem);
+  layout->addWidget(m_problem);
+  // The text goes with the first edit; its room stays, so that nothing moves.
+  connect(m_condition, &QLineEdit::textChanged, this, [this] {
+    m_problem->setMinimumHeight(m_problem->isHidden() ? 0 : m_problem->height());
+    m_problem->clear();
+    m_condition->setAccessibleDescription(QString());
+  });
 
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   m_ok = buttons->button(QDialogButtonBox::Ok);
@@ -124,6 +137,20 @@ ConditionDialog::ConditionDialog(const QString& what, const QString& help, const
 }
 
 QString ConditionDialog::condition() const { return m_removed ? QString() : m_condition->text().trimmed(); }
+
+void ConditionDialog::setRefusal(const QString& reason) {
+  m_removed = false;
+  m_problem->setText(reason);
+  m_problem->setVisible(!reason.isEmpty());
+  m_problem->setMinimumHeight(0);
+  m_condition->setAccessibleDescription(reason);
+  // Room for the reason's lines, at least as wide as the person made it.
+  const int wide = width();
+  adjustSize();
+  if (width() < wide) {
+    resize(wide, height());
+  }
+}
 
 void ConditionDialog::showEvent(QShowEvent* event) {
   QDialog::showEvent(event);

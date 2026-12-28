@@ -15,11 +15,13 @@
 #include <QVector>
 #include <QWidget>
 
+#include "LibraryChanges.hpp"
 #include "PrintKeys.hpp"
 
 class QCheckBox;
 class QLabel;
 class QLineEdit;
+class QPushButton;
 class QScrollArea;
 class QTabBar;
 class QToolButton;
@@ -27,6 +29,7 @@ class QVBoxLayout;
 
 namespace mitcad {
 
+class LibraryChangesBar;
 class SettingField;
 
 // The settings form (mitcad#655), one widget for a set of print settings
@@ -43,6 +46,14 @@ class SettingField;
 //   nothing that changes the print is hidden. A sub-group or a tab with
 //   nothing to show is hidden, and one tab alone shows no tab bar (a
 //   printer's one category, a metal's General).
+// - A design's copy of a library item (mitcad#7111, `library`): each
+//   setting that is not the library's has its name bold and ↺, which goes
+//   back to the library's value; a tab says how many it has ("Strength
+//   (3)"), a line on top how many there are and of what, with Reset All
+//   beside it; Changed only beside Advanced lists only those, advanced
+//   ones too, each with the library's value as a grey note. The model
+//   compares them (LibraryChanges); an item without a library item looks
+//   as without all this.
 //
 // The form changes nothing itself: valueChanged gives a field's value
 // (null: clear it) to the window, which runs the model command and shows
@@ -71,8 +82,9 @@ public:
   // installed slicer's presets); none: a typed name only.
   std::function<QStringList(const QString& key, const QString& slicer)> slicerChoices;
   // The item's values by key. Its slicer-specific keys are not shown
-  // (mitcad#655: an import's Details… lists them).
-  void setValues(const QJsonObject& values);
+  // (mitcad#655: an import's Details… lists them). `library`: what a
+  // design's copy of a library item changes from it (mitcad#7111).
+  void setValues(const QJsonObject& values, const LibraryChanges& library = LibraryChanges());
   // The window's own fields (mitcad#655: Materials' Name, Density,
   // Appearance and Class) as a first tab `title`, the print settings' tabs
   // beside it; `page` is shown in the tab's place.
@@ -131,9 +143,19 @@ public:
   // for the unit tests, as the filter leaves them.
   bool keyShown(const QString& key) const;
   QStringList shownTabs() const;
+  // What a copy's changes look like now (mitcad#7111), for the logs and
+  // the tests, a line each: "header: <the line on top>", "marked: <keys
+  // whose name is bold and that have ↺>", "listed: <keys shown on this
+  // tab>", "notes: <key> = <grey note>; …" and "tabs: Quality (1) |
+  // Strength (2)"; "none" for an empty one. Empty without a library item.
+  QStringList changeLines() const;
+  void setChangedOnly(bool on);
 
 signals:
   void valueChanged(const QString& key, const QJsonValue& value);
+  // Reset All (mitcad#7111): every changed key's value of the library
+  // (null: clear it), for one command and undo step.
+  void resetAllRequested(const QJsonObject& values);
   // A typed text that is not a value of its key: the one-line reason.
   void refused(const QString& key, const QString& reason);
   // The rows in sight changed (a tab, the search, Advanced, a scroll), or
@@ -151,7 +173,9 @@ private:
     QString category;
     QString group;
     QWidget* line = nullptr;
+    QLabel* label = nullptr;
     SettingField* field = nullptr;
+    bool changed = false; // not the library item's (setValues' `library`)
   };
   struct Group {
     QString category;
@@ -167,12 +191,28 @@ private:
   // The bar's tabs: the ones of `wanted` (ids), the current one kept.
   void syncTabs(const QStringList& wanted);
   QString tabTitle(const QString& id) const;
+  // The changes from the library item (mitcad#7111): the names, ↺ and
+  // notes of the rows, the tabs' numbers and the line on top.
+  void markChanges();
+  // Whether only the changed rows are listed.
+  bool changedOnly() const;
+  // The first tab with a changed setting; empty when none has.
+  QString firstChangedTab() const;
+  // The tab of print settings shown last, else the first one.
+  QString printTab() const;
   bool rowShown(const Row& row, bool searching, const QString& search, const QString& category) const;
 
   QString m_set;
   QString m_dialect;
   QLineEdit* m_search = nullptr;
   QCheckBox* m_advanced = nullptr;
+  QCheckBox* m_changedOnly = nullptr; // shown for a copy of a library item
+  LibraryChangesBar* m_changesBar = nullptr; // the changes' line and Reset All
+  QPushButton* m_resetAll = nullptr;
+  QLabel* m_noChanges = nullptr; // Changed only with nothing to list
+  LibraryChanges m_library;
+  QJsonObject m_values;             // setValues'
+  QHash<QString, int> m_tabChanges; // the changed settings by category
   QTabBar* m_tabs = nullptr;
   QScrollArea* m_scroll = nullptr;
   QWidget* m_page = nullptr;
@@ -192,6 +232,7 @@ private:
   QHash<QString, QString> m_tabTitles; // the print tabs' titles by category
   QHash<QString, int> m_hintCounts;     // setHints' marked tabs by id
   QString m_currentTab;                 // the tab shown, by id
+  QString m_printTab;                   // the print settings' tab shown last (printTab)
   bool m_printShown = true;
   bool m_readOnly = false;
 };

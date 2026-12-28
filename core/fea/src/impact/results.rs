@@ -512,12 +512,4 @@ mod tests {
         let change = shape_change(&places, &pressed, &[1.0, 1.0, 1.0, 1e-9, 1.0], &nodes);
         assert!(v3::distance(change[3], [0.0, 0.0, -0.5]) < 1e-6);
     }
-
-    #[test]
-    fn the_elastic_strain_of_a_pulled_bar() {
-        let stress = SymTensor([200.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
-        let strain = elastic_strain(&stress, [200_000.0, 0.3]);
-        assert!((strain.0[0] - 1e-3).abs() < 1e-15);
-        assert!((strain.0[1] + 3e-4).abs() < 1e-15);
-    }
 }

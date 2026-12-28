@@ -9,14 +9,15 @@
 // computed, with an operation's notes (mitcad#6495; the newer operations' and
 // a template's tools compared, mitcad#6644; the heights an operation starts
 // at, drills to and lifts to, and a tool in words, mitcad#6648; a tap's start,
-// a wide shank and a tight thread mill, mitcad#6890). The model writes them in
-// mm.
+// a wide shank and a tight thread mill, mitcad#6890), and the pieces a
+// program cuts free (mitcad#7308). The model writes them in mm.
 
 #include <functional>
 #include <vector>
 
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 #include "../framework/ModelMessages.hpp"
 #include "CamPlayback.hpp"
@@ -61,6 +62,11 @@ QString camMessage(const QString& english, const QString& unit, const MessageTra
 // unchanged. Written from the model's words each time, so a change of the
 // design's unit rounds nothing twice (mitcad#6636).
 std::vector<PlayerProblem> problemsInUnit(std::vector<PlayerProblem> problems, const QString& unit);
+
+// The pieces a setup's program cuts free (mitcad#7308), `messages` as the
+// model words them, as one text with their lengths in `unit`: a sentence for
+// each of the first five, then how many more Simulate's Problems list has.
+QString loosePiecesText(const QStringList& messages, const QString& unit);
 
 // Why a rack changer's own moves, or some of them, were not checked
 // (mitcad#6620, mitcad#6865), in words: `tool_changes_not_checked` of an

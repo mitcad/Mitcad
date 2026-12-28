@@ -26,6 +26,7 @@
 #include "../framework/PanelTree.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 
 namespace mitcad {
@@ -68,7 +69,7 @@ OptimizeDesignDialog::OptimizeDesignDialog(Query query, QWidget* parent) : QDial
   try {
     answer = query({{QStringLiteral("query"), QStringLiteral("unused_resources")}});
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Optimize Design: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("Optimize Design: %1").arg(logname::text(QString::fromUtf8(e.what())));
   }
 
   // The items, by kind in the model's order; a kind this version does not

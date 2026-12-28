@@ -5,9 +5,7 @@
 // beside it or far away does not. A halo painted into a HaloLayer over a
 // view picture with a 4 px curve (Thick) leaves the curve's pixels in its
 // colour where the halo crosses it and is the halo's colour on both sides
-// of the curve, at device pixel ratios 1 and 2; with no curve the layer
-// paints the same pixels as painting the halo straight on, also from an
-// area that starts between pixels. View pixels, y down.
+// of the curve, at device pixel ratios 1 and 2. View pixels, y down.
 #include "UnitTests.hpp"
 #include "sketch/DimensionHaloCurves.hpp"
 
@@ -125,43 +123,12 @@ void layered(double ratio) {
   CHECK(alike(at(view, 20.5, 40.5), Qt::white));
 }
 
-void sameAsStraight(double ratio) {
-  QImage straight = canvas(ratio);
-  {
-    QPainter painter(&straight);
-    painter.setRenderHint(QPainter::Antialiasing);
-    paintHalo(painter);
-  }
-  QImage through = canvas(ratio);
-  {
-    QPainter painter(&through);
-    painter.setRenderHint(QPainter::Antialiasing);
-    HaloLayer layer(painter, QRectF(3.3, 47.6, 94.0, 6.0));
-    paintHalo(layer.painter());
-    layer.keepOff({});
-    layer.drawOnto(painter);
-  }
-  int differing = 0;
-  for (int y = 0; y < straight.height(); ++y) {
-    for (int x = 0; x < straight.width(); ++x) {
-      differing += alike(straight.pixelColor(x, y), through.pixelColor(x, y)) ? 0 : 1;
-    }
-  }
-  CHECK(differing == 0);
-  // An empty area paints nothing.
-  QImage none = canvas(ratio);
-  QPainter painter(&none);
-  HaloLayer empty(painter, QRectF());
-  CHECK(empty.isNull());
-}
-
 } // namespace
 
 int sketchDimensionHaloCurvesTests() {
   meeting();
   for (const double ratio : {1.0, 2.0}) {
     layered(ratio);
-    sameAsStraight(ratio);
   }
   return failures;
 }

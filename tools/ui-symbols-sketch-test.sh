@@ -5,6 +5,7 @@
 # check-all sources: core/drafting/src/symbols core/drafting/src/symbols.rs core/sketch/src/symbol_blocks.rs core/model/src/symbol_library.rs
 # check-all sources: core/model-commands/src/document/symbols.rs core/model-api/src/symbols.rs
 # check-all sources: tools/ui-scripts/symbols-sketch.mitcad-ui tools/ui-scripts/symbols-sketch.json
+# check-all sources: tools/ui-scripts/symbols-sketch-look.mitcad-ui
 # The Symbol Library in a sketch (mitcad#6225) through the real UI, the shared input
 # script tools/ui-scripts/symbols-sketch.mitcad-ui (also run by
 # tools/ui-windows-symbols-sketch-test.ps1 and
@@ -16,6 +17,9 @@
 # the placed ones updated from the right-click menu, and the Symbol Library
 # window (rename, group, copy, delete, one file out and in).
 # My Library's files are there after the app has ended.
+# With MITCAD_TEST_LOOK_DIR the steps' pictures go there, and
+# tools/ui-scripts/symbols-sketch-look.mitcad-ui adds the dark theme's (Qt's
+# GTK platform theme: the generic one has no dark scheme).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-symbols-sketch-test.sh
@@ -26,9 +30,14 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 trap ui_cleanup EXIT
 # In the test's own data folder, which ui_cleanup takes away.
 work=$UI_DATA/symbols-sketch
-export MITCAD_TEST_STEP_MS=60
 export MITCAD_TEST_INPUT=$here/ui-scripts/symbols-sketch.mitcad-ui
 look=${MITCAD_TEST_LOOK_DIR:-}
+if [ -n "$look" ]; then
+  mkdir -p "$work"
+  cat "$MITCAD_TEST_INPUT" "$here/ui-scripts/symbols-sketch-look.mitcad-ui" > "$work/look.mitcad-ui"
+  export MITCAD_TEST_INPUT=$work/look.mitcad-ui QT_QPA_PLATFORMTHEME=gtk3
+  unset GTK_THEME MITCAD_TEST_COLOR_SCHEME
+fi
 ui_start_display
 
 # symbols LAYOUT: the script's steps in one layout, on a new copy of the
@@ -62,5 +71,7 @@ symbols() {
 }
 
 symbols floating
-symbols docked
+if ui_layout_part docked; then
+  symbols docked
+fi
 ui_finish 'UI Symbol Library in a sketch'

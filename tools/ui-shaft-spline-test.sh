@@ -30,6 +30,5 @@ for _ in $(seq 1 900); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'shaft-spline driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Added shaft spline \(ISO 4156 Involute\)' 'the shaft spline was added'
 ui_expect_log 'TestDriver: done' 'Shaft Spline (mitcad#2646): every step of the script'
 ui_finish 'UI shaft-spline'

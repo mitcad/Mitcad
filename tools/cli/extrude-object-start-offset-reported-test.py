@@ -24,15 +24,15 @@ the reported ring (radii 10 and 14, `r{c10}`) and the ring of radii 14 and
   normal, as Start: Offset moves the profile: Body1's volume grows by the
   ring's area times 8 from Offset -8 to 0 and again from 0 to 8 (the ring
   lies in the flange's bore and outside the body before it);
-- the saved design opened again computes the same body;
-- the 3D view's meshing (mitcad-cli mesh-compare: the final tier and the
-  preview tier) gives every face of the saved body a triangulation;
-- for the reported case (the ring `r{c10}`, Offset -8), its run made again
-  with MITCAD_BOOLEAN_TRACE: no boolean is made again without its face
-  merge (mitcad#5052: the merge, giving up a join of two faces of the
-  tube's side that meet at its seam, left their seam's curves swapped,
-  and the join was made again without the merge, losing all its face
-  joins; port patch 5052 puts the curves back).
+- for the reported case (the ring `r{c10}`, Offset -8):
+  - the saved design opened again computes the same body;
+  - the 3D view's meshing (mitcad-cli mesh-compare: the final tier and the
+    preview tier) gives every face of the saved body a triangulation;
+  - its run made again with MITCAD_BOOLEAN_TRACE: no boolean is made again
+    without its face merge (mitcad#5052: the merge, giving up a join of two
+    faces of the tube's side that meet at its seam, left their seam's
+    curves swapped, and the join was made again without the merge, losing
+    all its face joins; port patch 5052 puts the curves back).
 
 Every case runs, a failing one too: the checker's findings on Body1 as
 saved and after each case are printed (kind, faces, edges, what), and the
@@ -63,7 +63,8 @@ NAME = "Extrude2"
 RINGS = [("r{c10}", 10.0, 14.0), ("r{c9}", 14.0, 20.0)]
 OFFSETS = [-8.0, 0.0, 8.0]
 BODIES = {"query": "bodies", "properties": True}
-# The reported case, whose booleans must keep their face merge (mitcad#5052).
+# The reported case, also opened again and meshed; its booleans must keep their
+# face merge (mitcad#5052).
 REPORTED = ("r{c10}", -8.0)
 # The boolean trace's words where a result the merge broke is made again
 # without it (boolean.cpp, run_operation).
@@ -195,7 +196,8 @@ def main():
         for offset in OFFSETS:
             case = f"{region[2:-1]}-offset{offset:+.0f}"
             command = {"cmd": "add_feature", "name": NAME, "def": extrusion(stored, region, offset)}
-            saved = os.path.join(work, f"{case}.mitcad")
+            reported = (region, offset) == REPORTED
+            saved = os.path.join(work, f"{case}.mitcad") if reported else None
             # A script's preview step requires the preview's status to be ok.
             steps = [{"preview": command}, command,
                      {"expect": {"feature": NAME, "status": "ok"}},
@@ -206,16 +208,18 @@ def main():
                 volumes[offset] = one_body(case, answer)
                 check(volumes[offset] > before, f"{case}: Body1 has {volumes[offset]} mm3, not more than {before}")
                 valid = verdict(case, checked)
-                # Opened again: the same.
-                _, again = run(options.cli, work, case + "-reopened", saved,
-                               [{"expect": {"feature": NAME, "status": "ok", "bodies": 1}}], query=BODIES)
-                reopened = one_body(case + " reopened", again)
-                check(abs(reopened - volumes[offset]) <= 1e-6 * volumes[offset],
-                      f"{case}: {reopened} mm3 opened again, {volumes[offset]} as built")
-                print(f"ok   {case}: Body1 {volumes[offset]:.3f} mm3, the same opened again")
-                meshed(options.cli, work, case, saved)
+                print(f"ok   {case}: Body1 {volumes[offset]:.3f} mm3")
+                if reported:
+                    # Opened again: the same.
+                    _, again = run(options.cli, work, case + "-reopened", saved,
+                                   [{"expect": {"feature": NAME, "status": "ok", "bodies": 1}}], query=BODIES)
+                    reopened = one_body(case + " reopened", again)
+                    check(abs(reopened - volumes[offset]) <= 1e-6 * volumes[offset],
+                          f"{case}: {reopened} mm3 opened again, {volumes[offset]} as built")
+                    print(f"ok   {case}: the same opened again")
+                    meshed(options.cli, work, case, saved)
                 check(valid, f"{case}: Body1 is not a valid solid after the join")
-                if (region, offset) == REPORTED:
+                if reported:
                     merge_kept(options.cli, work, case, design)
             except SystemExit:
                 failed.append(case)

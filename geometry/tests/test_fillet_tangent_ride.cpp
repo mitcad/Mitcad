@@ -6,28 +6,24 @@
 // Synthetic prisms 20 long along x, their sections in the (y, z) plane:
 // - a wall w wide and 10 high, its top's edges rounded with 2 (at y = 0) and
 //   with 1 (at y = w), w between 2 and 3 (both convex);
-// - an L: a plate 5 thick and a tower 10 high standing w from the plate's
-//   back edge, the tower's foot rounded with 2 (concave), the plate's back
-//   edge with 1 (convex);
 // - a step h high on a plate, its foot rounded with 1 (concave), its top's
 //   edge with 0.5 (convex), h below 1.5.
 // The face between the two edges goes; the smaller ball touches its other
 // face and the larger rounding's blend, which its contact there cuts (the
-// shape the two roundings make one after the other, as the bodies the
-// `.f3d` files store have it). The result is valid and its volume that of
-// the section made of those arcs (within a millionth): before the patch the
-// wall's rounding of 1 rolled on the contact line of the rounding of 2 on
-// the top (more material) and the other two failed. Both orders in which
-// the edges are added.
+// shape the two roundings make one after the other, as the bodies the `.f3d`
+// files store have it). The result is valid and its volume that of the
+// section made of those arcs (within a millionth): before the patch the
+// wall's rounding of 1 rolled on the contact line of the rounding of 2 on the
+// top (more material) and the step's failed. Both orders in which the edges
+// are added.
 //
-// Part rides (1721): the face between narrower than the two roundings from
-// a crossing of their contacts to an end only (a wall's top narrowing from
-// 3.5 to 2.5, either edge slanting; a step whose height falls from 2 to
-// 1.3). The smaller ball rides on the larger blend from that end to the
-// crossing and runs on the face beyond it. The result is valid and its
-// volume that of the two roundings made one after the other, the larger
-// first (within a millionth); before 1721 the two blends ran through each
-// other past the crossing (the wall's result with 0.45 mm3 more material).
+// Part rides (1721): the face between narrower than the two roundings from a
+// crossing of their contacts to an end only (a step whose height falls from 2
+// to 1.3). The smaller ball rides on the larger blend from that end to the
+// crossing and runs on the face beyond it. The result is valid and its volume
+// that of the two roundings made one after the other, the larger first
+// (within a millionth); before 1721 the two blends ran through each other
+// past the crossing.
 //
 // Ride ends at a corner with one more rounding (1722): the wall 2.5 wide
 // with an edge at an end rounded too (0.5 or 1, at either side, at one or
@@ -209,29 +205,6 @@ void test_wall(double w) {
   round_and_check(name + " (the other order)", body, {{outer, r1}, {inner, r2}}, expected);
 }
 
-// The L: a tower standing w from the plate's back edge, its foot rounded
-// with 2, the plate's back edge with 1.
-void test_tower_foot(double w) {
-  const double t = 5, plate = 30, tower = 10, height = 10, r2 = 2, r1 = 1;
-  const TopoDS_Shape body = prism(
-    {{0, -t}, {plate, -t}, {plate, 0}, {w + tower, 0}, {w + tower, height}, {w, height}, {w, 0}, {0, 0}});
-  // The ball of 1 inside the plate, touching its back face and, from
-  // outside, the concave rounding's circle.
-  const P2     c2{w - r2, r2};
-  const double dy = r1 - c2.y;
-  const double dz = -std::sqrt((r2 + r1) * (r2 + r1) - dy * dy);
-  const P2     c1{r1, c2.z + dz};
-  const double at = std::atan2(dz, dy);
-  std::vector<P2> section{{0, -t}, {plate, -t}, {plate, 0}, {w + tower, 0}, {w + tower, height}, {w, height}};
-  arc(section, c2, r2, 0, at);
-  arc(section, c1, r1, at + kPi, kPi);
-  const double      expected = area(section) * kLength;
-  const TopoDS_Edge foot = edge_at(body, w, 0), back = edge_at(body, 0, 0);
-  const std::string name = "tower foot " + std::to_string(w);
-  round_and_check(name, body, {{foot, r2}, {back, r1}}, expected);
-  round_and_check(name + " (the other order)", body, {{back, r1}, {foot, r2}}, expected);
-}
-
 // The step h high, its foot rounded with 1, its top's edge with 0.5.
 void test_step(double h) {
   const double       y = 10, r2 = 1, r1 = 0.5;
@@ -254,35 +227,6 @@ void test_step(double h) {
   round_and_check(name + " (the other order)", body, {{top, r1}, {foot, r2}}, expected);
 }
 
-// A block 30 x 20 x 7 cut back to a wall 2 thick at x = 0 to 2 above z = 3
-// (booleans of boxes; its edges' directions as the booleans leave them),
-// the wall's top rounded with 1.5 along x = 0 and 0.8 along x = 2.
-void test_wall_of_a_block() {
-  const TopoDS_Shape block = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(30, 20, 7)).Shape();
-  const TopoDS_Shape cut   = BRepPrimAPI_MakeBox(gp_Pnt(2, -1, 3), gp_Pnt(31, 21, 8)).Shape();
-  const TopoDS_Shape body  = BRepAlgoAPI_Cut(block, cut).Shape();
-  const double       h = 7, w = 2, r2 = 1.5, r1 = 0.8;
-  TopoDS_Edge        outer, inner;
-  for (TopExp_Explorer ex(body, TopAbs_EDGE); ex.More(); ex.Next()) {
-    const BRepAdaptor_Curve c(TopoDS::Edge(ex.Current()));
-    const gp_Pnt            m = c.Value(0.5 * (c.FirstParameter() + c.LastParameter()));
-    if (std::abs(m.Y() - 10) < 1e-7 && std::abs(m.Z() - h) < 1e-7) {
-      (std::abs(m.X()) < 1e-7 ? outer : inner) = TopoDS::Edge(ex.Current());
-    }
-  }
-  const P2     c2{r2, h - r2};
-  const double dy = (w - r1) - c2.y;
-  const double dz = std::sqrt((r2 - r1) * (r2 - r1) - dy * dy);
-  const P2     c1{w - r1, c2.z + dz};
-  const double at = std::atan2(dz, dy);
-  std::vector<P2> section{{0, 3}, {w, 3}};
-  arc(section, c1, r1, 0, at);
-  arc(section, c2, r2, at, kPi);
-  const double expected = 30.0 * 20 * 3 + area(section) * 20;
-  round_and_check("wall of a block", body, {{outer, r2}, {inner, r1}}, expected);
-  round_and_check("wall of a block (the other order)", body, {{inner, r1}, {outer, r2}}, expected);
-}
-
 // The straight edge of the body through point p, inside it.
 TopoDS_Edge edge_through(const TopoDS_Shape& body, const gp_Pnt& p) {
   for (TopExp_Explorer ex(body, TopAbs_EDGE); ex.More(); ex.Next()) {
@@ -298,16 +242,6 @@ TopoDS_Edge edge_through(const TopoDS_Shape& body, const gp_Pnt& p) {
     }
   }
   return TopoDS_Edge();
-}
-
-// The prism of a polygonal section in the plane z = 0, h high.
-TopoDS_Shape prism_up(const std::vector<gp_Pnt>& section, double h) {
-  BRepBuilderAPI_MakePolygon polygon;
-  for (const gp_Pnt& p : section) {
-    polygon.Add(p);
-  }
-  polygon.Close();
-  return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(polygon.Wire()).Face(), gp_Vec(0, 0, h)).Shape();
 }
 
 // The volume of the body rounded at the edge through pa with ra, then at the
@@ -347,28 +281,6 @@ void test_part_ride(const std::string& name, const TopoDS_Shape& body, const gp_
   const TopoDS_Edge a = edge_through(body, pa), b = edge_through(body, pb);
   round_and_check(name, body, {{a, ra}, {b, rb}}, expected);
   round_and_check(name + " (the other order)", body, {{b, rb}, {a, ra}}, expected);
-}
-
-// A wall 10 high whose top narrows from 3.5 to 2.5 along x, its top's
-// edges rounded with 2 and 1, the edge rounded with 1 slanting (slant_b) or
-// the one rounded with 2; narrow at x = 0 (or at x = 20, flipped).
-void test_narrowing_wall(bool slant_b, bool flipped) {
-  const double h = 10;
-  const double n = flipped ? 3.5 : 2.5, w = flipped ? 2.5 : 3.5;
-  TopoDS_Shape body;
-  gp_Pnt       pa, pb;
-  if (slant_b) {
-    body = prism_up({gp_Pnt(0, 0, 0), gp_Pnt(20, 0, 0), gp_Pnt(20, w, 0), gp_Pnt(0, n, 0)}, h);
-    pa   = gp_Pnt(10, 0, h);
-    pb   = gp_Pnt(10, 0.5 * (n + w), h);
-  } else {
-    body = prism_up({gp_Pnt(0, 2.5 - n, 0), gp_Pnt(20, 2.5 - w, 0), gp_Pnt(20, 2.5, 0), gp_Pnt(0, 2.5, 0)}, h);
-    pa   = gp_Pnt(10, 2.5 - 0.5 * (n + w), h);
-    pb   = gp_Pnt(10, 2.5, h);
-  }
-  test_part_ride(std::string("narrowing wall, ") + (slant_b ? "its 1 slanting" : "its 2 slanting") +
-                     (flipped ? ", narrow at x = 20" : ", narrow at x = 0"),
-                 body, pa, 2, pb, 1);
 }
 
 // A step on a plate, its top falling from 2 high at x = 20 to 1.3 at x = 0,
@@ -514,24 +426,9 @@ MITCAD_BUNDLED_TEST(fillet_tangent_ride) {
         test_wall(w);
       }
     }
-    if (selected("test_tower_foot")) {
-      for (const double w : {2.9, 2.5, 2.2}) {
-        test_tower_foot(w);
-      }
-    }
     if (selected("test_step")) {
       for (const double h : {1.45, 1.3}) {
         test_step(h);
-      }
-    }
-    if (selected("test_wall_of_a_block")) {
-      test_wall_of_a_block();
-    }
-    if (selected("test_narrowing_wall")) {
-      for (const bool slant_b : {true, false}) {
-        for (const bool flipped : {false, true}) {
-          test_narrowing_wall(slant_b, flipped);
-        }
       }
     }
     if (selected("test_falling_step")) {

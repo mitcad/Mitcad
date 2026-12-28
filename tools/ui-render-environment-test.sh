@@ -21,11 +21,12 @@
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-render-environment-test.sh [directory for screenshots]
-# check-all sources: tools/cli
+# check-all sources: tools/cli tools/ui-render-lib.sh
 
 UI_APP=${UI_APP:-$(cd "$(dirname "$0")/.." && pwd)/build/dev/app/mitcad}
 BUILD_DIR=$(cd "$(dirname "$UI_APP")/.." 2> /dev/null && pwd)
 source "$(dirname "$0")/ui-test-lib.sh"
+source "$(dirname "$0")/ui-render-lib.sh"
 
 SHOTS=${1:-}
 CLI=${UI_CLI:-$BUILD_DIR/tools/cli/mitcad-cli}
@@ -55,12 +56,20 @@ convert -size 64x32 xc:'rgb(255,110,20)' "$WORK/orange.hdr" &&
   convert -size 64x32 xc:'rgb(40,220,60)' "$WORK/green.exr" ||
   ui_fail "ImageMagick did not write the environment images"
 
-# view_region: the view below the orientation cube, in screen coordinates.
+# view_region: the view below the orientation cube, in screen coordinates:
+# of the room no card covers (ui_free_area, mitcad#5991), whose top corner
+# the cube sits in.
 view_region() {
-  local area vx vy vw vh
-  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-  read -r _ _ vx vy vw vh <<< "$area"
-  echo $((X + vx + 10)) $((Y + vy + 200)) $((vw - 20)) $((vh - 220))
+  local free fx fy fw fh
+  free=$(ui_free_area) || ui_fail "the app did not log its view area"
+  read -r fx fy fw fh <<< "$free"
+  echo $((X + fx + 10)) $((Y + fy + 200)) $((fw - 20)) $((fh - 220))
+}
+
+# cards_over_view: whether cards lie over a part of the view (the room they
+# leave is smaller than the view).
+cards_over_view() {
+  [ "View area $(ui_free_area)" != "$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)" ]
 }
 
 shot() {
@@ -72,11 +81,14 @@ shot() {
 }
 
 # stats shaded shot: JSON with the mean luminance of the box's rendered
-# pixels (where the shaded view shows the left body, inside its outline),
-# that of their darkest tenth ("low"), their median colour, and the median
-# colour of the view's upper left corner (no body there).
+# pixels (where the shaded view shows the left body, inside its outline:
+# left of the view's middle, where the camera looks, also when cards narrow
+# the region), that of their darkest tenth ("low"), their median colour,
+# and the median colour of the view's upper left corner (no body there).
 stats() {
-  python3 - "$TOOLS" "$WORK/$1.xwd" "$WORK/$2.xwd" $(view_region) << 'EOF'
+  local vx vw
+  read -r _ _ vx _ vw _ <<< "$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)"
+  python3 - "$TOOLS" "$WORK/$1.xwd" "$WORK/$2.xwd" $(view_region) $((X + vx + vw / 2)) << 'EOF'
 import importlib.util, json, statistics, sys
 spec = importlib.util.spec_from_file_location("stats", sys.argv[1] + "/ui-image-stats.py")
 stats = importlib.util.module_from_spec(spec)
@@ -86,7 +98,8 @@ shaded = stats.object_mask(stats.region_rows(sys.argv[2], *region))
 rendered = stats.region_rows(sys.argv[3], *region)
 inside = {(x, y) for x, y in shaded
           if all((x + dx, y + dy) in shaded for dx in (-4, 0, 4) for dy in (-4, 0, 4))}
-box = [rendered[y][x] for x, y in inside if x < region[2] // 2]
+middle = int(sys.argv[8]) - region[0]
+box = [rendered[y][x] for x, y in inside if x < middle]
 corner = [p for row in rendered[:40] for p in row[:60]]
 luma = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 median = lambda pixels: [statistics.median(p[i] for p in pixels) for i in range(3)]
@@ -95,28 +108,6 @@ print(json.dumps({"pixels": len(box), "box": round(sum(lumas) / max(len(box), 1)
                   "low": round(lumas[len(lumas) // 10], 1) if lumas else None,
                   "box_color": median(box) if box else None, "corner": median(corner)}))
 EOF
-}
-
-# expect_done description: the worker rendered all samples of the last
-# view, and the view shows its last frame (no new frame for a second).
-expect_done() {
-  local view frames last
-  for _ in $(seq 1 300); do
-    view=$(grep -o "Render view [0-9]*: " "$UI_LOG" | tail -1 | tr -dc 0-9)
-    [ -n "$view" ] && grep -qE "Render view $view: $MITCAD_RENDER_SAMPLES samples in" "$UI_LOG" && break
-    ui_crashed && ui_fail "$1: the app crashed"
-    sleep 0.2
-  done
-  grep -qE "Render view $view: $MITCAD_RENDER_SAMPLES samples in" "$UI_LOG" ||
-    ui_fail "$1: view $view did not get its $MITCAD_RENDER_SAMPLES samples"
-  last=-1
-  for _ in $(seq 1 20); do
-    frames=$(grep -cE "Render frame view $view " "$UI_LOG")
-    [ "$frames" = "$last" ] && break
-    last=$frames
-    sleep 1
-  done
-  echo "ok   $1"
 }
 
 # check description python-condition json: the condition on d (the JSON).
@@ -134,6 +125,8 @@ sys.exit(0 if eval(sys.argv[1]) else 1)' "$2" "$3" || ui_fail "$1: $3"
 # b", none in the Docked layout) and inside the view ("View area x y w h");
 # in the Docked layout 16 px below the view's top, in the Floating layout
 # below the rows floating over the view's top ("floating rows bottom N").
+# The layout: the second argument, or with "default" the one the app
+# started in (mitcad#5991: cards over the view or not).
 message_clear() {
   local mx="" my="" mw="" mh="" vx="" vy="" vw="" vh="" il="" it="" ir="" rows=""
   read -r mx my mw mh < <(grep -o '^View message at [0-9]*,[0-9]* [0-9]*x[0-9]*' "$UI_LOG" | tail -1 |
@@ -147,7 +140,7 @@ message_clear() {
   [ "$mx" -ge $((vx + il)) ] && [ $((mx + mw)) -le $((vx + vw - ir)) ] ||
     ui_fail "$1: the message at x $mx, $mw wide, is not between the side insets ($il, $ir) of the view at x $vx, $vw wide"
   [ $((my + mh)) -le $((vy + vh)) ] || ui_fail "$1: the message (y $my, $mh high) goes below the view's bottom"
-  if [ "$2" = floating ]; then
+  if [ "$2" = floating ] || { [ "$2" = default ] && cards_over_view; }; then
     rows=$(grep '^Floating cards: ' "$UI_LOG" | tail -1 | sed -n 's/.*floating rows bottom \([0-9]*\);.*/\1/p')
     [ -n "$rows" ] || ui_fail "$1: no floating rows' bottom logged"
     [ "$my" -ge "$rows" ] && [ "$my" -ge $((vy + it)) ] ||
@@ -177,7 +170,7 @@ ui_mark
 ui_step "View > Rendered" ui_command "Rendered"
 ui_expect_new "Render worker ready: Cycles" "the worker runs Cycles" 30
 ui_expect_new "Render environment studio, background view, ground shadows" "the default environment went first"
-expect_done "the studio rendered"
+render_done "the studio rendered"
 shot studio
 studio=$(stats shaded studio)
 echo "     studio: $studio"
@@ -192,7 +185,7 @@ ui_mark
 ui_step "Light: Dark Studio" ui_choose "Render settings field environment.preset" 2
 ui_expect_new "Render setting environment.preset = studio_dark" "the preset changed in the model"
 ui_expect_new "Render environment studio_dark, background view" "the worker renders the dark studio"
-expect_done "the dark studio rendered"
+render_done "the dark studio rendered"
 shot dark
 dark=$(stats shaded dark)
 echo "     dark studio: $dark"
@@ -218,7 +211,7 @@ check "the colour is behind the bodies (no new render)" \
 ui_mark
 ui_step "Background: Environment" ui_choose "Render settings field background.mode" 1
 ui_expect_new "Render environment studio_dark, background environment" "the camera sees the environment"
-expect_done "the environment is the background"
+render_done "the environment is the background"
 shot dark-environment
 seen=$(stats shaded dark-environment)
 echo "     dark studio as background: $seen"
@@ -231,13 +224,13 @@ ui_expect_new "Render environment image, background environment" "the image pres
 ui_expect_new "View message: Rendering: no environment image is chosen; the studio lights the scene instead." \
   "without an image the view says so"
 ui_expect_new "View message at " "the message placed"
-message_clear "Docked, no image" docked
-expect_done "the studio rendered instead"
+message_clear "no image" default
+render_done "the studio rendered instead"
 ui_mark
 ui_step "image path orange.hdr" set_field environment.image "$WORK/orange.hdr"
 ui_expect_new "Render setting environment.image = $WORK/orange.hdr" "the image is set"
 ui_expect_new "Render environment image, background environment" "the worker renders the image"
-expect_done "the image rendered"
+render_done "the image rendered"
 shot orange
 orange=$(stats shaded orange)
 echo "     orange: $orange"
@@ -270,7 +263,7 @@ ui_step "View > Render Environment..." ui_command "Render Environment"
 ui_mark
 ui_step "image path green.exr" set_field environment.image "$WORK/green.exr"
 ui_expect_new "Render environment image, background environment" "the worker renders the .exr"
-expect_done "the .exr rendered"
+render_done "the .exr rendered"
 shot green
 green=$(stats shaded green)
 echo "     green: $green"
@@ -280,8 +273,8 @@ ui_step "image path missing.hdr" set_field environment.image "$WORK/missing.hdr"
 ui_expect_new "View message: Rendering: cannot read the environment image $WORK/missing.hdr" \
   "a missing image is reported over the view"
 ui_expect_new "View message at " "the message placed"
-message_clear "Docked, an unreadable image" docked
-expect_done "the studio rendered instead"
+message_clear "an unreadable image" default
+render_done "the studio rendered instead"
 
 echo "--- Saved in the file"
 ui_focus_main

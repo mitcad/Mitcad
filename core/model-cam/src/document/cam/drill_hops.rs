@@ -12,8 +12,10 @@ use crate::ops::*;
 
 use super::super::Document;
 use super::SetupFrame;
+use super::patterns::placed_point;
 use crate::cam::engine::TriMesh;
 use crate::cam::engine::ops::HopCheck;
+use crate::cam::engine::pattern::CopyPlace;
 use crate::cam::{CamBody, CamMachine, CamOperation, CamSetup, Stock, engine};
 use crate::kernel::Kernel;
 
@@ -29,20 +31,19 @@ fn triangles(mesh: &TriMesh) -> impl Iterator<Item = [P3; 3]> + '_ {
         .map(|t| t.map(|i| mesh.vertices[i as usize]))
 }
 
-fn shifted(t: &[P3; 3], s: [f64; 2]) -> [P3; 3] {
-    t.map(|p| [p[0] + s[0], p[1] + s[1], p[2]])
+fn placed(t: &[P3; 3], at: impl Fn([f64; 2]) -> [f64; 2]) -> [P3; 3] {
+    t.map(|p| placed_point(&at, p))
 }
 
 /// What this crate alone calls of this file, on a document.
 pub(crate) trait CamDrillHopsOps<K: Kernel> {
-    /// Where `op` cuts: at its own place, and shifted to every copy of its
-    /// pattern.
-    fn cam_own_shifts(
+    /// Where `op` cuts: at its own place, and at every copy of its pattern.
+    fn cam_own_places(
         &self,
         setup: &CamSetup,
         sf: &SetupFrame,
         op: &CamOperation,
-    ) -> Result<Vec<[f64; 2]>, String>;
+    ) -> Result<Vec<CopyPlace>, String>;
 
     /// The hop check of a drilling or a trace `op` with `tool` (the machine's tool
     /// number `number`) in a mill setup.
@@ -58,23 +59,23 @@ pub(crate) trait CamDrillHopsOps<K: Kernel> {
 }
 
 impl<K: Kernel> CamDrillHopsOps<K> for Document<K> {
-    fn cam_own_shifts(
+    fn cam_own_places(
         &self,
         setup: &CamSetup,
         sf: &SetupFrame,
         op: &CamOperation,
-    ) -> Result<Vec<[f64; 2]>, String> {
-        let mut own = vec![[0.0, 0.0]];
+    ) -> Result<Vec<CopyPlace>, String> {
+        let mut own = vec![CopyPlace::default()];
         for pattern in setup
             .patterns
             .iter()
             .filter(|p| !p.suppressed && p.operations.contains(&op.id))
         {
             let copies = self
-                .cam_engine_pattern(pattern, Some(sf))?
+                .cam_engine_pattern(setup, pattern, Some(sf))?
                 .copies()
                 .map_err(|e| e.message)?;
-            own.extend(copies.iter().map(|c| c.shift));
+            own.extend(copies.iter().map(|c| c.place()));
         }
         own.dedup();
         Ok(own)
@@ -111,18 +112,19 @@ impl<K: Kernel> CamDrillHopsOps<K> for Document<K> {
         // Around the part: the stock at every copy of the setup's
         // patterns, and the fixtures.
         let mut around: Vec<[P3; 3]> = Vec::new();
-        for s in self.cam_stock_shifts(setup, sf)? {
-            around.extend(stock.iter().map(|t| shifted(t, s)));
+        for place in self.cam_stock_places(setup, sf)? {
+            around.extend(stock.iter().map(|t| placed(t, place.at())));
         }
         for fixture in self.cam_fixture_meshes(setup, sf)? {
             around.extend(triangles(&fixture.mesh));
         }
         // The drilling cuts at each copy of its own pattern: all of it as
         // seen from each.
-        let own = self.cam_own_shifts(setup, sf, op)?;
+        let own = self.cam_own_places(setup, sf, op)?;
         let mut obstacles = Vec::with_capacity(around.len() * own.len());
-        for s in &own {
-            obstacles.extend(around.iter().map(|t| shifted(t, [-s[0], -s[1]])));
+        for place in &own {
+            let back = place.back().at();
+            obstacles.extend(around.iter().map(|t| placed(t, back)));
         }
         let model = self.cam_spindle_model(machine, number);
         Ok(HopCheck::new(obstacles, &model, tool))

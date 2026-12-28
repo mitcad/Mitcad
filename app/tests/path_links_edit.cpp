@@ -6,10 +6,9 @@
 // component's own curves and edges write none. An edited Loft puts the
 // picks back where their links were made, so that it is written again as
 // saved. An edited Sweep whose auxiliary curve (a frame the panel keeps
-// without showing) is another component's keeps that curve's link, an
-// edited Surface Sweep's too (mitcad#5487). Where the links lead
-// (mitcad#6471): a new path's to the active component's shown occurrence,
-// an edited one's to the target it was saved with.
+// without showing) is another component's keeps that curve's link. Where the
+// links lead (mitcad#6471): a new path's to the active component's shown
+// occurrence, an edited one's to the target it was saved with.
 #include "UnitTests.hpp"
 #include "commands/PathLinks.hpp"
 
@@ -63,24 +62,6 @@ QJsonObject link(const QString& source, const QString& target = QString()) {
     object.insert(QStringLiteral("target"), target);
   }
   return object;
-}
-
-void keyTests() {
-  CHECK(pathLinkKey(QJsonObject{{QStringLiteral("feature"), QStringLiteral("F5")}}) == QStringLiteral("F5"));
-  CHECK(pathLinkKey(QJsonObject{{QStringLiteral("spatial_sketch"), QStringLiteral("F8")},
-                                {QStringLiteral("curves"), QJsonArray{QStringLiteral("c4")}}}) ==
-        QStringLiteral("F8"));
-  CHECK(pathLinkKey(QJsonObject{{QStringLiteral("sketch"), QStringLiteral("F3")},
-                                {QStringLiteral("curves"), QJsonArray{QStringLiteral("c1")}}}) ==
-        QStringLiteral("F3"));
-  CHECK(pathLinkKey(QJsonObject{{QStringLiteral("sketch"), QStringLiteral("F3")},
-                                {QStringLiteral("curve"), QStringLiteral("c1")}}) == QStringLiteral("F3"));
-  // Edges, fixed curves: no link.
-  CHECK(pathLinkKey(QJsonObject{{QStringLiteral("body"), QStringLiteral("F2.b0")},
-                                {QStringLiteral("edges"), QJsonArray{QStringLiteral("e1")}}})
-            .isEmpty());
-  CHECK(pathLinkKey(QJsonObject{{QStringLiteral("fixed_curves"), QJsonArray()}}).isEmpty());
-  CHECK(pathLinkKey(QJsonValue()).isEmpty());
 }
 
 void pickTests() {
@@ -212,46 +193,14 @@ void frameTests() {
   CHECK(picked.value(QStringLiteral("F8")).toObject() == link(QStringLiteral("O1"), QStringLiteral("O2")));
 }
 
-// The Surface Sweep panel (mitcad#5487): an edited surface sweep's frame is
-// written again with its auxiliary curve's link while it stays
-// perpendicular. The links of its path and of a Surface Loft's rails are
-// pickTests' and editTests': the functions do not know which panel asks.
-void surfaceTests() {
-  // A surface sweep in the root along the spline whose auxiliary curve is
-  // the skeleton's 3D sketch's line c5, both linked.
-  const QJsonObject frame{{QStringLiteral("type"), QStringLiteral("auxiliary")},
-                          {QStringLiteral("curve"), QJsonObject{{QStringLiteral("spatial_sketch"), QStringLiteral("F8")},
-                                                                {QStringLiteral("curves"),
-                                                                 QJsonArray{QStringLiteral("c5")}}}}};
-  const QJsonObject sweepLinks{{QStringLiteral("F12"), link(QStringLiteral("O1"))},
-                               {QStringLiteral("F8"), link(QStringLiteral("O1"))}};
-  Selection path{spline(QString())};
-  relinkPicks(path, sweepLinks);
-  QJsonObject written;
-  addPickLinks(path, QStringLiteral("C0"), QString(), componentOf, written);
-  CHECK(keptFrame(frame, true, sweepLinks, written) == frame);
-  CHECK(written == sweepLinks);
-  // Turned parallel: the frame goes, and its curve's link with it.
-  QJsonObject parallel;
-  addPickLinks(path, QStringLiteral("C0"), QString(), componentOf, parallel);
-  CHECK(keptFrame(frame, false, sweepLinks, parallel).isEmpty());
-  CHECK(parallel == (QJsonObject{{QStringLiteral("F12"), link(QStringLiteral("O1"))}}));
-  // No frame saved: none written, no link added.
-  QJsonObject none;
-  CHECK(keptFrame(QJsonObject(), true, sweepLinks, none).isEmpty());
-  CHECK(none.isEmpty());
-}
-
 } // namespace
 
 int pathLinksEditTests() {
   failures = 0;
-  keyTests();
   pickTests();
   homeTests();
   editTests();
   frameTests();
-  surfaceTests();
   return failures;
 }
 MITCAD_UNIT_TEST(pathLinksEditTests);

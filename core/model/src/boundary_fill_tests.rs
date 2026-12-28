@@ -89,6 +89,8 @@ fn cells_become_new_bodies_with_the_tools_face_names() {
     // One body per cell, in the order of the points; the tools stay.
     assert_eq!(uids(&doc), ["F1.b0", "F2.b0", "F3.b0", "F3.b1"]);
     assert_eq!(doc.kernel().count("boundary_cells"), 1);
+    // Solid tools alone keep the cells of solids.
+    assert_eq!(doc.kernel().count("boundary_regions"), 0);
     // The common cell: inside both tools, bounded by faces of both.
     let common = shape(&doc, "F3.b0");
     assert!(

@@ -118,7 +118,7 @@ fn the_first_insert_into_an_empty_assembly_is_grounded_as_the_base() {
     assert_at(&doc, o1, [10.0, 0.0, 0.0]);
     assert_eq!(doc.undo_depth(), depth + 1);
     let label = doc.undo_label().unwrap().to_owned();
-    assert!(!label.starts_with("Ground"), "{label}");
+    assert!(label.starts_with("Insert "), "{label}");
 
     // The next insert, a copy, is free: no `first`, no `grounded`.
     let second = insert(&mut doc, &path, "Second", false, json!({}));

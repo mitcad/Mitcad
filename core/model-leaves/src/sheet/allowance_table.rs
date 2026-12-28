@@ -359,7 +359,7 @@ pub static BEND_TABLE_PRESETS: [BendTablePreset; 3] = [
     },
     BendTablePreset {
         id: "aluminium",
-        label: "Aluminium",
+        label: "Aluminum",
         thicknesses: &[0.5, 0.8, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0],
         radii: &[0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0],
     },

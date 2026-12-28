@@ -96,11 +96,13 @@ CommandDef cellGridCommand(const CommandContext& context) {
   def.cutPreview = true;
   def.inputs = {
       selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"), SelectKind::Profile, 1, 0)
-          .withTooltip(QObject::tr("The field: profiles of one sketch; a loop inside one is kept clear")),
+          .withTooltip(QObject::tr("The field: profiles of one sketch; a loop inside one is kept clear"))
+          .withWholeTexts(), // mitcad#7368, as Keep-Out Profiles
       // mitcad#4775: areas kept clear as drawn, from any sketch in the
       // field's plane.
       selectionInput(QStringLiteral("keepouts"), QObject::tr("Keep-Out Profiles"), SelectKind::Profile, 0, 0)
-          .withTooltip(QObject::tr("Profiles in the field's plane kept clear as drawn")),
+          .withTooltip(QObject::tr("Profiles in the field's plane kept clear as drawn"))
+          .withWholeTexts(),
       choiceInput(QStringLiteral("shape"),QObject::tr("Shape"), kShapes, QStringLiteral("hexagon"))
           .withTooltip(QObject::tr("The shape of every cell; Polygon: as many sides as Sides")),
       valueInput(QStringLiteral("sides"), QObject::tr("Sides"), ValueKind::Unitless, QStringLiteral("8"))

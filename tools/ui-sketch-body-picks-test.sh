@@ -89,6 +89,37 @@ double_click_at() { xdotool mousemove "$1" "$2" click --repeat 2 --delay 90 1; }
 # since_mark "text": whether a line logged after the mark has the text.
 since_mark() { tail -n +$((${UI_MARK:-0} + 1)) "$UI_LOG" | grep -qF -- "$1"; }
 
+# palette_click "Palette <name>": a click on a box of the Sketch Palette,
+# wheeled into the palette's view first when it lies outside it: a command
+# card shorter than the palette scrolls it (mitcad#5991), and its scroll
+# logs the places again.
+palette_click() {
+  local view vxy vsize vx vy vh y button
+  for _ in $(seq 1 12); do
+    view=$(grep -E '^Palette view at ' "$UI_LOG" | tail -1)
+    y=$(grep -E "^$1 at " "$UI_LOG" | tail -1 | sed 's/.* at [0-9]*,\([0-9]*\)$/\1/')
+    [ -n "$view" ] && [ -n "$y" ] || break
+    read -r _ _ _ vxy _ vsize <<< "$view"
+    vx=${vxy%,*}
+    vy=${vxy#*,}
+    vh=${vsize#*x}
+    if [ "$y" -lt $((vy + 8)) ]; then
+      button=4 # above the view: wheel up
+    elif [ "$y" -gt $((vy + vh - 8)) ]; then
+      button=5 # below it: wheel down
+    else
+      break
+    fi
+    ui_mark
+    # Near its left edge, over the boxes' labels: not over Dimension text's
+    # drop-down or Look At on the right, which would take the wheel.
+    xdotool mousemove $((X + (vx + 12) * UI_SCALE)) $((Y + (vy + vh / 2) * UI_SCALE)) click "$button"
+    ui_expect_new "Palette scrolled to " "the palette scrolled towards ${1#Palette }"
+    ui_sync
+  done
+  ui_click_logged "$1"
+}
+
 # edit_sketch name uid: double-clicks the sketch in the timeline and fits the
 # view.
 edit_sketch() {
@@ -212,7 +243,7 @@ echo "ok   the body geometry kept after a dimension added"
 # away from it.
 echo "--- Hide Above Sketch: a corner of the block is still picked"
 ui_mark
-ui_step "clear Above Sketch"              ui_click_logged "Palette paletteShowAbove"
+ui_step "clear Above Sketch"              palette_click "Palette paletteShowAbove"
 ui_expect_new "Hide Above Sketch on" "on"
 ui_mark
 ui_step "sketch dimension (D)"           ui_key d
@@ -225,7 +256,7 @@ ui_expect_new "Projected the body vertex V{" "the corner projected"
 ui_expect_new "Added dimension k" "a distance to the corner"
 ui_expect_new "Sketch Sketch2: 2 linked projection(s)" "two linked projections"
 ui_mark
-ui_step "check Above Sketch"             ui_click_logged "Palette paletteShowAbove"
+ui_step "check Above Sketch"             palette_click "Palette paletteShowAbove"
 ui_expect_new "Hide Above Sketch off" "off"
 
 echo "--- Between two block edges: driven"
@@ -312,7 +343,7 @@ grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 echo "--- The same corner again: nothing added"
 edit_sketch Sketch3 F4
-ui_expect_log "Sketch Sketch3: 2 linked projection(s)" "the two projections"
+ui_expect_new "Sketch Sketch3: 2 linked projection(s)" "the two projections"
 ui_mark
 ui_step "point (search)"                 ui_command "Point"
 ui_expect_new "Sketch tool Point" "the Point tool"

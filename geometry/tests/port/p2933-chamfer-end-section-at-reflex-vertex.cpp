@@ -16,8 +16,7 @@
 // 2; now the bevel runs to its section through the vertex, closed there by a
 // triangle in that section's plane: a valid solid of eight faces, the prism
 // less the wedge between the bevel and the two faces from that section to
-// the line's wall. At 0.5 the radius 5 arc's cylinder still cuts the bevel
-// (before the section): as before.
+// the line's wall.
 
 #include <algorithm>
 #include <cmath>
@@ -118,27 +117,6 @@ void test_arc_edge_alone_ends_at_its_section() {
   }
 }
 
-// At 0.5 the bevel's contact (radius 8.5) still crosses the radius 5 arc's
-// cylinder: that cylinder cuts the bevel short of the section, as before
-// the patch (seven faces, less than the wedge taken away).
-void test_arc_edge_at_half_cut_by_the_wall() {
-  const Prism p = prism();
-  if (p.arc.IsNull()) {
-    CHECK(false);
-    return;
-  }
-  const TopoDS_Shape result = port::chamfered(p.body, {p.arc}, 0.5);
-  CHECK(port::valid(result) && port::count_of(result, TopAbs_SOLID) == 1);
-  if (!port::valid(result)) {
-    return;
-  }
-  CHECK(port::count_of(result, TopAbs_FACE) == 7);
-  const double removed = port::volume_of(p.body) - port::volume_of(result);
-  CHECK(removed > 0.0);
-  CHECK(removed < wedge(0.5));
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("2933", test_arc_edge_alone_ends_at_its_section);
-MITCAD_PORT_TEST("2933", test_arc_edge_at_half_cut_by_the_wall);

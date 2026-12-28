@@ -16,6 +16,7 @@ use serde_json::{Map, Value, json};
 
 use crate::Document;
 use crate::Model;
+use crate::memory::OpeningDesign;
 
 // model_render's ray-traced picture (mitcad#1489).
 mod raytrace;
@@ -912,6 +913,8 @@ impl CadBackend {
     fn open_solidcraft(&mut self, path: &Path) -> Result<ToolResult, String> {
         // Within the limit before the import reads it.
         read_bounded(path, MAX_DOCUMENT_BYTES).map_err(|e| e.to_string())?;
+        // A command the memory guard refuses here is the open's.
+        let _opening = OpeningDesign::begin();
         let mut document = crate::new_document();
         document
             .0
@@ -973,6 +976,9 @@ impl CadBackend {
             }
         }
         let mut document = Document::boxed(model);
+        // A refusal of the memory guard says that the open ran out of
+        // memory (mitcad#7468).
+        let _opening = OpeningDesign::begin();
         let recomputed = parse_result(
             &document
                 .command(r#"{"cmd":"recompute"}"#)
@@ -1181,6 +1187,7 @@ impl Backend for CadBackend {
                 self.require_writable()?;
                 let id = string(arguments, "document")?;
                 let overwrite = boolean(arguments, "overwrite", false)?;
+                let export = boolean(arguments, "export_on_save", false)?;
                 let path = self
                     .workspace
                     .write_path(string(arguments, "path")?, overwrite)?;
@@ -1205,8 +1212,14 @@ impl Backend for CadBackend {
                     .command(r#"{"cmd":"mark_saved"}"#)
                     .map_err(|e| e.to_string())?;
                 opened.path = Some(path.clone());
-                success(json!({"document": id, "path": path,
-                    "state": query(&opened.document, "document")?}))
+                let mut saved = json!({"document": id, "path": path,
+                    "state": query(&opened.document, "document")?});
+                if export {
+                    // The design is saved whatever becomes of its files.
+                    saved["exported"] = export_saved(&mut opened.document, &path, overwrite)
+                        .unwrap_or_else(|error| json!({"error": error}));
+                }
+                success(saved)
             }
             "model_export" => {
                 self.require_writable()?;
@@ -1608,6 +1621,23 @@ fn urdf_folder(arguments: &Value, path: &Path, overwrite: bool) -> Result<(), St
         ));
     }
     Ok(())
+}
+
+/// The files of Export on Save (mitcad#7241) for a design just saved at
+/// `path` by an agent that asked for them. They go into the design's own
+/// folder or one inside it, and so stay in the workspace: no project and no
+/// folder of this computer is given, and a folder kept in a design never
+/// leads outside. Existing files only with `overwrite`, as `model_export`'s.
+fn export_saved(document: &mut Document, path: &Path, overwrite: bool) -> Result<Value, String> {
+    if geometry_failed(&snapshot(document)?) {
+        return Err("document has failed features; inspect and fix them before export".to_owned());
+    }
+    let command = json!({"cmd": "write_export_on_save", "design": path_text(path)?,
+                         "replace": overwrite});
+    let result = document
+        .command(&command.to_string())
+        .map_err(|e| e.to_string())?;
+    parse_result(&result)
 }
 
 /// The files a 3MF export of the design's print plates writes beside its

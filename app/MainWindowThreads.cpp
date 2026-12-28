@@ -126,7 +126,7 @@ void MainWindow::showThreads(const std::vector<BodyDisplay>& bodies) {
   QHash<QString, const DocumentSnapshot::Feature*> features;
   bool linked = false;
   bool copied = false;
-  for (const DocumentSnapshot::Feature& feature : m_snapshot.features) {
+  for (const DocumentSnapshot::Feature& feature : std::as_const(m_snapshot.features)) {
     features.insert(feature.uid, &feature);
     linked = linked || madeElsewhere(feature);
     copied = copied || copiesBodies(feature);
@@ -236,7 +236,7 @@ void MainWindow::readLinkedThreads() {
     // keeps a click made meanwhile, which stops it.
     const bool keepClicks = m_mode == Mode::Idle && !m_session;
     if (keepClicks) {
-      m_viewer->setKeepsBusyClicks(true);
+      m_viewer->setKeepsBusyClicks(true, true);
     }
     m_cardReadsStarting = true;
     const bool started = m_documentSession->queriesAsync(

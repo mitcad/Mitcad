@@ -180,4 +180,33 @@ bool pickSketchFirst(const occ::handle<AIS_InteractiveContext>& context);
 // plate to the stiffener behind it. Unset: no owner hides anything.
 void setPickOccluders(const occ::handle<AIS_InteractiveContext>& context, PickPreference hides);
 
+// The faces a click and the hover see through (mitcad#7397: the bodies of
+// the Translucent style): where the first item under the cursor is a face
+// whose owner is seen `through`, the edges and vertices behind it whose
+// owners are `parts` (the bodies'), each within its usual pick width, come
+// before it, vertices first, each kind nearest the cursor first. Ordered
+// after the face's own edges and vertices, which keep their place before
+// it; one that a surface of setPickOccluders hides stays behind. Away from
+// any edge or vertex the face is picked, and the faces behind it stay
+// behind. The answer to `parts` depends on the owner's object alone, and is
+// asked once for each object in a pick. Unset predicates move nothing.
+void setPickThrough(const occ::handle<AIS_InteractiveContext>& context, PickPreference through,
+                    PickPreference parts);
+
+// The transparent bodies' edges and vertices (mitcad#7452): setPickLast puts
+// a transparent body behind everything else under the cursor, so that a
+// click goes through it; its edges and vertices, which the view draws, come
+// back ahead of the faces and whole bodies there, their own and those behind,
+// each within its usual pick width. Vertices go before edges, then the one
+// nearer the cursor, then (at one place on screen) the one nearer the eye;
+// other bodies' edges and vertices are ranked with them. One that a surface
+// of setPickOccluders hides stays behind. `transparent`: the bodies this is
+// for; `areas`: planes and sketch regions, passed where they lie behind;
+// `preferred`: setPickPriority's answer for those edges and vertices, whose
+// objects are not preferred themselves. Uses setPickThrough's `parts`, and
+// is ordered after its rule. Each answer depends on the owner's object
+// alone. An unset `transparent` moves nothing.
+void setPickTransparent(const occ::handle<AIS_InteractiveContext>& context, PickPreference transparent,
+                        PickPreference areas, PickPreference preferred);
+
 } // namespace mitcad

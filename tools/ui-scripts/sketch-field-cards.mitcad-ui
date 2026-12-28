@@ -1,0 +1,154 @@
+# SPDX-License-Identifier: MIT
+# A sketch's value fields and its dimension value editor kept whole in the
+# free part of the view (mitcad#6950, GitHub mitcad/Mitcad#1983;
+# app/COMMANDS.md "Sketch: value fields off the preview"), on
+# sketch-field-cards.json. The places are view pixels off the side cards'
+# inner edges (sketch-beside; the view's edges in the Docked layout), so the
+# same steps run in both layouts. The design lies 200 mm off the origin: the
+# axes run across the whole view, and Sketch Dimension takes one under the
+# value's click as its second pick (hidden ones too).
+#   1. The report: a line drawn upward 40 px from the left card, its length
+#      36 px to the left of it, so that the field on its value would lie
+#      half under the card. The field is whole beside the card; a parameter
+#      chosen from its list shows its whole name there.
+#   2. The same at the right card, the line drawn downward; and a labelled
+#      field without a dimension (Control Point Spline's Degree).
+#   3. Sketch Dimension's value placed 30 px from the left card: the value
+#      editor opens whole, at its base width, and grows whole. The placed
+#      dimension's editor (a double-click) opens whole there too, and so
+#      does one at the right card.
+#   4. A small window: the field and the editor at the left again, each
+#      growing past a third of the narrow Docked view to show its text.
+# Run by tools/ui-sketch-field-cards-test.sh (Linux, the Docked and the
+# Floating layout).
+expect-ever 'View area'
+window-resize 1560 950
+wait-idle
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+# No snap to the grid: the places are pixels off the cards.
+button '^Grid$' paletteGrid
+expect-widget-property paletteGrid checked false
+
+# 1. The length beside the left card, and a parameter from its list.
+command sketch.line
+sketch-beside click left 40 50
+sketch-beside move left 40 -50
+wait-idle
+expect-sketch-value-clear length kept-off
+expect-sketch-value-clear angle clear
+mark
+type land
+wait-log '^Parameter suggestions for sketch length "land": .*land_between_grooves'
+key Return
+wait-log '^Parameter suggestion inserted land_between_grooves into sketch length: land_between_grooves$'
+wait-idle
+expect-widget-property sketchField_length text land_between_grooves
+expect-sketch-value-clear length kept-off
+expect-sketch-value-clear angle clear
+key Escape
+wait-idle
+
+# 2. Beside the right card, and a labelled field.
+command sketch.line
+sketch-beside click right -40 -50
+sketch-beside move right -40 50
+wait-idle
+expect-sketch-value-clear length kept-off
+expect-sketch-value-clear angle clear
+key Escape
+wait-idle
+command sketch.spline_control
+sketch-beside move right -40 0
+wait-idle
+expect-sketch-value-clear degree kept-off
+key Escape
+wait-idle
+
+# 3. The value editor of a new dimension, then of the placed one.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 205 220
+wait-log '^Sketch Dimension prompt: click where the value goes'
+sketch-beside click left 30 0
+wait-log '^Sketch value editor at '
+expect-sketch-value-clear editor kept-off
+type 'land_between_grooves + 8 mm'
+wait-idle
+expect-sketch-value-clear editor kept-off
+key ctrl+a
+type 20
+key Return
+wait-log '^Added dimension k[0-9]+ length '
+wait-idle
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$'
+wait-idle
+mark
+sketch-beside dblclick left 30 0
+wait-log '^Editing dimension k[0-9]+ '
+wait-log '^Sketch value editor at '
+expect-sketch-value-clear editor kept-off
+key Escape
+wait-log '^Sketch value editor closed$'
+wait-idle
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 205 180
+wait-log '^Sketch Dimension prompt: click where the value goes'
+sketch-beside click right -30 0
+wait-log '^Sketch value editor at '
+expect-sketch-value-clear editor kept-off
+type 'land_between_grooves + 8 mm'
+wait-idle
+expect-sketch-value-clear editor kept-off
+key Escape
+wait-log '^Sketch value editor closed$'
+key Escape
+wait-idle
+
+# 4. A small window.
+window-resize 1000 700
+wait-idle
+key F6
+wait-idle
+command sketch.line
+sketch-beside click left 40 50
+sketch-beside move left 40 -50
+wait-idle
+expect-sketch-value-clear length kept-off
+expect-sketch-value-clear angle clear
+mark
+type land
+wait-log '^Parameter suggestions for sketch length "land": .*land_between_grooves'
+key Return
+wait-log '^Parameter suggestion inserted land_between_grooves into sketch length: land_between_grooves$'
+wait-idle
+expect-sketch-value-clear length kept-off
+expect-sketch-value-clear angle clear
+key Escape
+wait-idle
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 205 180
+wait-log '^Sketch Dimension prompt: click where the value goes'
+sketch-beside click left 30 0
+wait-log '^Sketch value editor at '
+expect-sketch-value-clear editor kept-off
+type 'land_between_grooves + 8 mm'
+wait-idle
+expect-sketch-value-clear editor kept-off
+key Escape
+wait-log '^Sketch value editor closed$'
+key Escape
+wait-idle
+# The next layout shares this test's settings.
+window-resize 1560 950
+wait-idle
+button '^Grid$' paletteGrid
+expect-widget-property paletteGrid checked true

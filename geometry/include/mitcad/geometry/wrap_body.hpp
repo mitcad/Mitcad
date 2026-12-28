@@ -47,11 +47,16 @@ struct WrapBodySpec {
 // body that reaches the axis (R + h <= 0 somewhere), a body wider across
 // the axis than one full turn and a mesh body (with `full_turn`, a body
 // whose width is not one full turn); std::runtime_error when the bent body
-// is not valid or a ring's ends cannot be joined.
+// is not valid or a ring's ends cannot be joined. The body keeps its last
+// wrap: asked for the same one again (OK after its preview), it gives the
+// same shape without bending the body again (mitcad#7461).
 ShapePtr wrap_body(const Shape& body, const WrapBodySpec& spec);
 
 // The body's extent in the wrap's coordinates: s, t and h each from its
 // least to its greatest ([0] min, [1] max), from the tight box of its faces.
+// Measured once per body and frame (the radius does not matter), also for
+// wrap_body. Throws std::invalid_argument in words for an empty body, a mesh
+// body and an axis wrap_body refuses.
 struct WrapExtent {
   std::array<double, 2> s{0, 0};
   std::array<double, 2> t{0, 0};

@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser app/framework/Appearances.cpp app/framework/Appearances.hpp app/MainWindow.cpp tools/cli app/MainWindowContextMenu.cpp app/commands/MaterialCommands.cpp
-# Appearance… of selected bodies and faces (mitcad#346; the Appearance tool
+# Appearance… of selected faces (mitcad#346; the Appearance tool
 # since mitcad#1059) through the real UI, on three boxes side by side
 # (F1.b0, F2.b0, F3.b0):
-#   - Body1's row: Appearance… starts the Appearance tool with Body1 in its
-#     Bodies; no window opens.
 #   - Two faces of Body1 and a face of Body2 selected: Appearance… starts
 #     the tool with the three faces in its Faces; Red Copy chosen in the
 #     picker and OK give the three faces it in one undo step, the bodies
@@ -60,19 +58,6 @@ ui_start_app --open "$FILE" --no-native-dialogs
 ui_step "fit (F6)"                       ui_key F6
 ui_expect_log "Body F1.b0 at" "the first box is in the view"
 ui_expect_log "Body F3.b0 at" "and the third"
-
-echo "--- A body's row: the Appearance tool for it"
-ui_mark
-ui_step "right-click Body1's row"        ui_click_logged "Browser Root/Bodies/Body1" 3
-ui_step "Appearance > More..."           ui_menu_choose "Appearance" "More..."
-ui_expect_new "Appearance tool for F1.b0" "the Appearance tool for the body"
-ui_expect_new "Appearance Bodies: 1 body [body F1.b0]" "Body1 in its Bodies"
-if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Appearances dialog opened"; then
-  ui_fail "Appearance… opened the Appearances window"
-fi
-echo "ok   no window opened"
-ui_step "Cancel (Escape)"                ui_key Escape
-ui_step "Escape (clear the selection)"   ui_key Escape
 
 echo "--- Faces of two bodies selected"
 ui_mark

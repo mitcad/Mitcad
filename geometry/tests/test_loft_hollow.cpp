@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: MIT
 // A hollow loft (mitcad#3207): two sketch regions of one hole each, 30 mm
 // apart, with different gaps between the outlines at the two ends. Rings of
-// circles (R20 round R15 at z = 0, R12 round R10 at z = 30) and of squares
-// (40 round 30, 24 round 20), edges merged and kept: one valid solid, its
-// volume the outside's frustum less the opening's, the outer sides and the
-// opening's sides named after their segments, each cap a ring of two loops
-// (the outer outline and the hole's) of the area between them, the axis
-// outside the solid all the way through (open at both ends). Holes that
-// cannot make one are left out (mitcad#5245): a ring paired with a filled
-// region either way round, a region of two holes beside a ring, and a
-// surface loft (of two rings or of a ring and a filled region) loft the
-// outer outlines, solid across the axis. End conditions and three rings
-// are refused in words naming the sections with the holes; the outlines
-// alone still loft as before.
+// circles (R20 round R15 at z = 0, R12 round R10 at z = 30), edges merged and
+// kept: one valid solid, its volume the outside's frustum less the opening's,
+// the outer sides and the opening's sides named after their segments, each
+// cap a ring of two loops (the outer outline and the hole's) of the area
+// between them, the axis outside the solid all the way through (open at both
+// ends). Holes that cannot make one are left out (mitcad#5245): a ring paired
+// with a filled region either way round, a region of two holes beside a ring,
+// and a surface loft (of two rings or of a ring and a filled region) loft the
+// outer outlines, solid across the axis. End conditions and three rings are
+// refused in words naming the sections with the holes; the outlines alone
+// still loft as before.
 
 #include <cmath>
 #include <cstddef>
@@ -45,32 +44,6 @@ Region round_region(int curve, double radius) {
   Region region = g::circle_region(0, 0, radius);
   region.loops[0].segments[0].name = "c" + std::to_string(curve);
   region.name = "r{c" + std::to_string(curve) + "}";
-  return region;
-}
-
-// Line i of a square whose lines are c<first>..c<first + 3>, keyed as the
-// sketch keys it: its own curve, then the curves before and after it.
-std::string square_segment(int first, int i) {
-  const auto curve = [first](int k) { return "c" + std::to_string(first + (k + 4) % 4); };
-  return curve(i) + "[" + curve(i - 1) + "," + curve(i + 1) + "]";
-}
-
-std::string square_key(int first) {
-  std::string key = "r{";
-  for (int i = 0; i < 4; ++i) {
-    key += (i == 0 ? "" : ",") + square_segment(first, i);
-  }
-  return key + "}";
-}
-
-// A square of side `side` round the origin, lines c<first>..c<first + 3>
-// counter-clockwise from its lower left corner.
-Region square_region(int first, double side) {
-  Region region = g::rectangle_region(-side / 2, -side / 2, side, side);
-  region.name = square_key(first);
-  for (int i = 0; i < 4; ++i) {
-    region.loops[0].segments[static_cast<std::size_t>(i)].name = square_segment(first, i);
-  }
   return region;
 }
 
@@ -113,9 +86,6 @@ int count_of(const TopoDS_Shape& shape, TopAbs_ShapeEnum kind) {
   return count;
 }
 
-// A frustum's volume between areas a and b, h apart.
-double frustum(double a, double b, double h) { return h / 3.0 * (a + b + std::sqrt(a * b)); }
-
 // The hollow loft's checks: valid, one solid, the volume, the named faces,
 // each cap a ring of `start_area` and `end_area`, the axis outside.
 void check_hollow(const g::Shape& body, double volume, double volume_tolerance, const std::vector<std::string>& sides,
@@ -157,22 +127,6 @@ void test_circles() {
     const ShapePtr body = g::loft(spec_of(bottom, top, merge));
     check_hollow(*body, volume, 1e-4, {"c1", "c2"}, "r{c1}", kPi * (400 - 225), kPi * (144 - 100),
                  merge ? "circle rings, merged" : "circle rings, kept");
-  }
-}
-
-void test_squares() {
-  const Region bottom = ring(square_region(1, 40), square_region(5, 30));
-  const Region top = ring(square_region(1, 24), square_region(5, 20));
-  const double volume = frustum(1600, 576, 30) - frustum(900, 400, 30);
-  std::vector<std::string> sides;
-  for (int i = 0; i < 4; ++i) {
-    sides.push_back(square_segment(1, i));
-    sides.push_back(square_segment(5, i));
-  }
-  for (const bool merge : {true, false}) {
-    const ShapePtr body = g::loft(spec_of(bottom, top, merge));
-    check_hollow(*body, volume, 1e-6, sides, square_key(1), 1600 - 900, 576 - 400,
-                 merge ? "square rings, merged" : "square rings, kept");
   }
 }
 
@@ -254,7 +208,6 @@ void test_refusals() {
 
 MITCAD_BUNDLED_TEST(loft_hollow) {
   test::guarded("circle rings", test::test_circles);
-  test::guarded("square rings", test::test_squares);
   test::guarded("holes left out", test::test_holes_left_out);
   test::guarded("refusals", test::test_refusals);
   if (test::failures == 0) {

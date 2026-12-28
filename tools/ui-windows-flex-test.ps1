@@ -20,7 +20,7 @@ Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
 $env:MITCAD_TEST_WORK = $work
-$env:MITCAD_TEST_STEP_MS = '100'
+$env:MITCAD_TEST_STEP_MS = '30'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/flex.mitcad-ui'
 foreach ($chrome in @('docked', 'floating')) {
   Write-Host "--- Flex in the $chrome layout"

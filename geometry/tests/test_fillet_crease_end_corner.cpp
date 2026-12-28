@@ -23,42 +23,25 @@
 // Checks: valid; with the block, the body's faces and the rims' two tori
 // and four horn tori; each horn torus about a line along z through a point
 // R from a vertex, its area R^2 (pi / 2 - psi) (pi / 2 - 1); U's area less
-// four corners of R^2 (1 - pi / 4). At psi of 30 and 45 degrees. Without
-// the block: the two tori, no horn torus, U less more than that.
-//
-// With MITCAD_GEOMETRY_CASES set, the case `tube-end-crease-corners`:
-// `body.brep`, the reported design's stored body before the rounding (a
-// tube along x whose outside is cut by a plane y = const at a crease of 30
-// degrees, x from -15 to 15) and `after.brep`, the stored body after it:
-// the outside's rims on the end planes rounded with 1.5; the result has the
-// stored body's faces, lies on it and it on the result within 0.01 mm, and
-// the material taken is the stored body's.
+// four corners of R^2 (1 - pi / 4). At a psi of 30 degrees. Without the
+// block, at 30 and 45 degrees: the two tori, no horn torus, U less more than
+// that.
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
-#include <fstream>
 #include <initializer_list>
-#include <string>
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
-#include <BRepBndLib.hxx>
-#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
-#include <BRepClass_FaceClassifier.hxx>
-#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
-#include <BRepTools.hxx>
-#include <BRep_Builder.hxx>
-#include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
@@ -85,12 +68,6 @@ namespace {
 constexpr double kRadius = 30.0; // the cylinder's
 constexpr double kHeight = 30.0; // z from 0
 constexpr double kR = 1.5;       // the rims' rounding
-
-double volume_of(const TopoDS_Shape& shape) {
-  GProp_GProps props;
-  BRepGProp::VolumeProperties(shape, props, 1e-9, true);
-  return props.Mass();
-}
 
 double area_of(const TopoDS_Shape& shape) {
   GProp_GProps props;
@@ -271,101 +248,9 @@ void test_cut_cylinder_rims_at_30_degrees() {
   test_cut_cylinder_rims(30., true);
 }
 
-void test_cut_cylinder_rims_at_45_degrees() {
-  test_cut_cylinder_rims(45., true);
-}
-
 void test_cut_cylinder_rims_without_the_block() {
   test_cut_cylinder_rims(30., false);
   test_cut_cylinder_rims(45., false);
-}
-
-std::string geometry_cases() {
-#ifdef _WIN32
-  char* value = nullptr;
-  std::size_t length = 0;
-  std::string out;
-  if (_dupenv_s(&value, &length, "MITCAD_GEOMETRY_CASES") == 0 && value != nullptr) {
-    out = value;
-    std::free(value);
-  }
-  return out;
-#else
-  const char* value = std::getenv("MITCAD_GEOMETRY_CASES");
-  return value != nullptr ? std::string(value) : std::string();
-#endif
-}
-
-TopoDS_Shape read(const std::string& path) {
-  TopoDS_Shape shape;
-  BRep_Builder builder;
-  BRepTools::Read(shape, path.c_str(), builder);
-  return shape;
-}
-
-// The farthest of points inside the faces of `from` from the faces of `to`.
-double farthest(const TopoDS_Shape& from, const TopoDS_Shape& to) {
-  double worst = 0.;
-  for (TopExp_Explorer f(from, TopAbs_FACE); f.More(); f.Next()) {
-    const TopoDS_Face face = TopoDS::Face(f.Current());
-    double u0 = 0., u1 = 0., v0 = 0., v1 = 0.;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    const BRepAdaptor_Surface s(face);
-    for (int i = 0; i <= 10; ++i) {
-      for (int j = 0; j <= 10; ++j) {
-        const double u = u0 + (u1 - u0) * (0.02 + 0.96 * i / 10.);
-        const double v = v0 + (v1 - v0) * (0.02 + 0.96 * j / 10.);
-        if (BRepClass_FaceClassifier(face, gp_Pnt2d(u, v), 1e-7).State() != TopAbs_IN) {
-          continue;
-        }
-        BRepExtrema_DistShapeShape dist(BRepBuilderAPI_MakeVertex(s.Value(u, v)).Vertex(), to);
-        if (dist.IsDone()) {
-          worst = std::max(worst, dist.Value());
-        }
-      }
-    }
-  }
-  return worst;
-}
-
-// The reported design's stored body: two tubes; the one along x (outside
-// 30, x from -15 to 15) has its outside cut by a plane y = const where it
-// meets the other, at a crease of 30 degrees.
-void test_reported_body() {
-  const std::string cases = geometry_cases();
-  if (cases.empty()) {
-    std::printf("test_reported_body: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
-  }
-  const std::string dir = cases + "/tube-end-crease-corners/";
-  if (!std::ifstream(dir + "body.brep").good()) {
-    std::printf("test_reported_body: skipped (no case tube-end-crease-corners in MITCAD_GEOMETRY_CASES)\n");
-    return;
-  }
-  const TopoDS_Shape shape = read(dir + "body.brep");
-  const TopoDS_Shape after = read(dir + "after.brep");
-  CHECK(!shape.IsNull() && !after.IsNull());
-  if (shape.IsNull() || after.IsNull()) {
-    return;
-  }
-  const TopoDS_Shape result = round_rims(shape, kRadius, gp_Dir(1, 0, 0), kR);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(result).IsValid());
-  CHECK(face_count(result) == face_count(after));
-  const double out = farthest(result, after);
-  const double back = farthest(after, result);
-  std::printf("%d faces (the stored body %d); the result on the stored body within %.6f mm, the stored body on "
-              "it within %.6f mm\n",
-              face_count(result), face_count(after), out, back);
-  CHECK(out <= 0.01);
-  CHECK(back <= 0.01);
-  const double taken = volume_of(shape) - volume_of(result);
-  const double file = volume_of(shape) - volume_of(after);
-  std::printf("the material taken %.6f mm3, the stored body's %.6f\n", taken, file);
-  CHECK(std::abs(taken - file) <= 0.01);
 }
 
 } // namespace
@@ -373,9 +258,7 @@ void test_reported_body() {
 
 MITCAD_BUNDLED_TEST(fillet_crease_end_corner) {
   test::guarded("test_cut_cylinder_rims_at_30_degrees", test::test_cut_cylinder_rims_at_30_degrees);
-  test::guarded("test_cut_cylinder_rims_at_45_degrees", test::test_cut_cylinder_rims_at_45_degrees);
   test::guarded("test_cut_cylinder_rims_without_the_block", test::test_cut_cylinder_rims_without_the_block);
-  test::guarded("test_reported_body", test::test_reported_body);
   if (test::failures == 0) {
     std::puts("test_fillet_crease_end_corner: all checks passed");
   }

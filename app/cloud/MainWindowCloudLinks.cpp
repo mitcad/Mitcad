@@ -187,7 +187,7 @@ QString versionFolder(const QString& file, int version) {
 } // namespace
 
 void MainWindow::linkMessage(const QString& text, bool warning) {
-  qInfo().noquote() << QStringLiteral("Cloud link message: %1").arg(text);
+  qInfo().noquote() << QStringLiteral("Cloud link message: %1").arg(logname::text(text));
   if (warning) {
     sheetWarning(this, linkTitle(), text);
   } else {
@@ -322,13 +322,17 @@ void MainWindow::openLink(const QString& link, const QString& source) {
                                self->reportLinkHandoff(handoff, QStringLiteral("failed"));
                                // What a component's link names that the
                                // service does not have (mitcad#6182).
-                               const QString missing =
+                               QString missing =
                                    links::missingComponentText(answer.value(QStringLiteral("error"))
                                                                    .toObject()
                                                                    .value(QStringLiteral("detail"))
                                                                    .toObject()
                                                                    .value(QStringLiteral("code"))
                                                                    .toString());
+                               if (cloudErrorClass(answer) == QLatin1String("needs_mitcad")) {
+                                 // Its library is for a newer MitCad (mitcad#7272).
+                                 missing = cloudlibrary::errorText(answer);
+                               }
                                self->linkMessage(tr("Could not open the link: %1")
                                                      .arg(missing.isEmpty() ? cloudErrorText(answer) : missing),
                                                  true);

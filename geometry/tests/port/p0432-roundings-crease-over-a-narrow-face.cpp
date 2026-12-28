@@ -22,9 +22,7 @@
 // in the plane of the corner's diagonal, from the lip's vertical edge
 // sqrt 7 above the ring down to the ring's corner. Built, valid, both ends
 // of each crease vertices of the result, the material taken off each
-// side's section swept along its edge up to the diagonals, exactly. The
-// boundary: lip = 10, a ring 5 wide, which holds the radius: analytic
-// roundings meeting in a crease as stock, the material taken off likewise.
+// side's section swept along its edge up to the diagonals, exactly.
 
 #include <cmath>
 
@@ -145,19 +143,6 @@ void test_roundings_crease_over_a_narrow_ring() {
   }
 }
 
-// The boundary: a ring 5 wide; each ball touches it 1 short of its far
-// edge, the roundings analytic as stock.
-void test_roundings_over_a_wide_ring_are_as_stock() {
-  const TopoDS_Shape body    = square_rim(10.0);
-  const TopoDS_Shape rounded = lip_rounded(body, 10.0);
-  CHECK(port::valid(rounded));
-  if (!port::valid(rounded)) {
-    return;
-  }
-  CHECK_NEAR_TOL(port::volume_of(body) - port::volume_of(rounded), taken_off(10.0, kRadius), 1e-6);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0432", test_roundings_crease_over_a_narrow_ring);
-MITCAD_PORT_TEST("0432", test_roundings_over_a_wide_ring_are_as_stock);

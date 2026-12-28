@@ -32,12 +32,13 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use super::wing_structures::WingStructuresOps;
 use super::{ApiError, DocumentApi};
-use mitcad_model::Document;
 use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::notice::FeatureError;
 use mitcad_model::topo::FaceName;
+use mitcad_model::{Document, REFERENCE_WING};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -263,6 +264,15 @@ fn items_json<K: Kernel>(doc: &Document<K>, name: &str) -> Value {
             .map(|b| b.uid)
             .filter(|b| inside(component_of(*b)))
             .collect();
+        // Its files name their bodies, so the wings that are only
+        // references are left out here, and the items say so; the design's
+        // name none, and the export leaves them out (mitcad#7196).
+        let (references, written): (Vec<BodyUid>, Vec<BodyUid>) =
+            placed.iter().partition(|b| doc.is_reference_body(**b));
+        let left_out: Vec<Value> = references
+            .iter()
+            .map(|b| doc.left_out_row(*b, REFERENCE_WING))
+            .collect();
         let drawings = drawings_in(&|c| c == def.uid);
         if placed.is_empty() && drawings.is_empty() {
             continue;
@@ -271,6 +281,11 @@ fn items_json<K: Kernel>(doc: &Document<K>, name: &str) -> Value {
         let mut notes = Map::new();
         if placed.is_empty() {
             notes.insert("step".into(), json!("the component places no bodies"));
+        } else if written.is_empty() {
+            notes.insert(
+                "step".into(),
+                json!("the component places only the wing that a wing structure is made in"),
+            );
         }
         if drawings.is_empty() {
             notes.insert("drawings".into(), json!("the component has no drawings"));
@@ -280,7 +295,13 @@ fn items_json<K: Kernel>(doc: &Document<K>, name: &str) -> Value {
             notes.insert("flat_patterns".into(), json!(note));
         }
         let item = |kind: &str| {
-            (!placed.is_empty()).then(|| json!({"kind": kind, "bodies": placed, "stem": stem}))
+            (!written.is_empty()).then(|| {
+                let mut item = json!({"kind": kind, "bodies": written, "stem": stem});
+                if !left_out.is_empty() {
+                    item["left_out"] = json!(left_out);
+                }
+                item
+            })
         };
         rows.push(json!({
             "row": "component",
@@ -456,9 +477,10 @@ fn file_name(path: &str) -> String {
 /// `items`, each with `kind`, `path` and the fields of its kind, `replace`
 /// to write over a file that is there) with the pack's options. The
 /// answer: `items`, each `kind`, `path`, `written`, and `result` (the
-/// single export's answer) or `error` (why it was not written, in words);
-/// `written` and `failed` (counts). Refused only for a request that is
-/// not one; an item that fails is that item's `error`.
+/// single export's answer, with the item's `left_out`) or `error` (why it
+/// was not written, in words); `written` and `failed` (counts). Refused
+/// only for a request that is not one; an item that fails is that item's
+/// `error`.
 pub fn export_pack_items<K: Kernel>(
     doc: &mut Document<K>,
     request: &str,
@@ -482,7 +504,13 @@ pub fn export_pack_items<K: Kernel>(
                 )));
             }
             let answer = doc.command(&command.to_string())?;
-            Ok(serde_json::from_str::<Value>(&answer).unwrap_or(Value::Null))
+            let mut result = serde_json::from_str::<Value>(&answer).unwrap_or(Value::Null);
+            // An item that names its bodies: what `pack_items` left out of
+            // them (mitcad#7196).
+            if let (Some(left_out), Some(result)) = (item.get("left_out"), result.as_object_mut()) {
+                result.insert("left_out".to_owned(), left_out.clone());
+            }
+            Ok(result)
         });
         match outcome {
             Ok(result) => {

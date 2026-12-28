@@ -37,6 +37,7 @@
 #include "../files/Libraries.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/ModelMessages.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "GroupPicker.hpp"
 
@@ -660,7 +661,7 @@ void LibraryManagerDialog::apply(const QJsonObject& edit, const QString& what) {
   const QJsonObject answer = libraryCommand(command);
   if (!errorOf(answer).isEmpty()) {
     m_check->insertItem(0, tr("Could not change the library: %1").arg(errorOf(answer)));
-    qInfo().noquote() << QStringLiteral("Library Manager: not edited %1: %2").arg(what, errorOf(answer));
+    qInfo().noquote() << QStringLiteral("Library Manager: not edited %1: %2").arg(what, logname::text(errorOf(answer)));
     return;
   }
   qInfo().noquote() << QStringLiteral("Library Manager: edited %1").arg(what);
@@ -994,7 +995,7 @@ void SubmitLibraryDialog::send() {
         if (!error.isEmpty()) {
           self->m_status->setText(tr("Could not send the library: %1").arg(error));
           self->m_send->setEnabled(true);
-          qInfo().noquote() << QStringLiteral("Submit to Community Library: failed: %1").arg(error);
+          qInfo().noquote() << QStringLiteral("Submit to Community Library: failed: %1").arg(logname::text(error));
           return;
         }
         self->m_sent = cloudlibrary::readReview(answer.value(QStringLiteral("review")).toObject());

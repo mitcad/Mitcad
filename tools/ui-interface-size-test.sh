@@ -5,7 +5,7 @@
 # check-all sources: app/framework/Ribbon.cpp app/framework/CommandPanel.cpp app/browser/BrowserPanel.cpp
 # check-all sources: app/framework/FloatingLayout.cpp app/framework/GlassCard.cpp app/MainWindow.cpp
 # check-all sources: tools/ui-scripts/interface-size.mitcad-ui
-# Preferences › Display › Interface size (mitcad#1495, GitHub
+# Preferences › Appearance › Interface size (mitcad#1495, GitHub
 # mitcad/Mitcad#194) through the real UI, the input script
 # tools/ui-scripts/interface-size.mitcad-ui: MitCad started with the
 # setting appearance/interfaceSize=150 and no QT_SCALE_FACTOR of its own,
@@ -57,7 +57,9 @@ run() {
 
 ui_start_display
 
-run docked
+if ui_layout_part docked; then
+  run docked
+fi
 run floating
 
 ui_finish 'UI interface size test'

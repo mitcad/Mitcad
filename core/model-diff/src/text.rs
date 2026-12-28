@@ -70,7 +70,7 @@ fn agents_count(count: usize, one: &str, many: &str) -> String {
 
 /// What a person's summary counts (mitcad#3077).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Counted {
+pub(crate) enum Counted {
     Parameters,
     Features,
     Components,
@@ -86,6 +86,16 @@ enum Counted {
     Annotations,
     Drawings,
     Tables,
+    // The design's CAM (mitcad#7223).
+    CamSetups,
+    CamOperations,
+    CamPatterns,
+    CamMachines,
+    CamTools,
+    CamNests,
+    CamPosts,
+    CamHolders,
+    AcceptedOverlaps,
 }
 
 /// A count of a person's summary (mitcad#3077): one whole message for
@@ -141,6 +151,34 @@ fn person_count(what: Counted, change: Kind, n: usize) -> String {
         (C::Tables, K::Added) => format!("tables added: {n}"),
         (C::Tables, K::Deleted) => format!("tables deleted: {n}"),
         (C::Tables, _) => format!("tables changed: {n}"),
+        // The design's CAM (mitcad#7223).
+        (C::CamSetups, K::Added) => format!("CNC setups added: {n}"),
+        (C::CamSetups, K::Deleted) => format!("CNC setups deleted: {n}"),
+        (C::CamSetups, _) => format!("CNC setups changed: {n}"),
+        (C::CamOperations, K::Added) => format!("CNC operations added: {n}"),
+        (C::CamOperations, K::Deleted) => format!("CNC operations deleted: {n}"),
+        (C::CamOperations, _) => format!("CNC operations changed: {n}"),
+        (C::CamPatterns, K::Added) => format!("toolpath patterns added: {n}"),
+        (C::CamPatterns, K::Deleted) => format!("toolpath patterns deleted: {n}"),
+        (C::CamPatterns, _) => format!("toolpath patterns changed: {n}"),
+        (C::CamMachines, K::Added) => format!("CNC machines added: {n}"),
+        (C::CamMachines, K::Deleted) => format!("CNC machines deleted: {n}"),
+        (C::CamMachines, _) => format!("CNC machines changed: {n}"),
+        (C::CamTools, K::Added) => format!("CNC tools added: {n}"),
+        (C::CamTools, K::Deleted) => format!("CNC tools deleted: {n}"),
+        (C::CamTools, _) => format!("CNC tools changed: {n}"),
+        (C::CamNests, K::Added) => format!("sheet nests added: {n}"),
+        (C::CamNests, K::Deleted) => format!("sheet nests deleted: {n}"),
+        (C::CamNests, _) => format!("sheet nests changed: {n}"),
+        (C::CamPosts, K::Added) => format!("CNC posts added: {n}"),
+        (C::CamPosts, K::Deleted) => format!("CNC posts deleted: {n}"),
+        (C::CamPosts, _) => format!("CNC posts changed: {n}"),
+        (C::CamHolders, K::Added) => format!("tool holders added: {n}"),
+        (C::CamHolders, K::Deleted) => format!("tool holders deleted: {n}"),
+        (C::CamHolders, _) => format!("tool holders changed: {n}"),
+        (C::AcceptedOverlaps, K::Added) => format!("accepted overlaps added: {n}"),
+        (C::AcceptedOverlaps, K::Deleted) => format!("accepted overlaps deleted: {n}"),
+        (C::AcceptedOverlaps, _) => format!("accepted overlaps changed: {n}"),
     }
 }
 
@@ -658,11 +696,39 @@ fn summary_of(diff: &DesignDiff, plain: bool) -> String {
         ),
         (&diff.drawings, Counted::Drawings, "drawing", "drawings"),
         (&diff.tables, Counted::Tables, "table", "tables"),
+        (
+            &diff.accepted_overlaps,
+            Counted::AcceptedOverlaps,
+            "accepted overlap",
+            "accepted overlaps",
+        ),
     ] {
         let kinds: Vec<Kind> = items.iter().map(|i| i.kind).collect();
         counts(
             &mut parts,
             &kinds,
+            &counted(what, one, many, "changed"),
+            plain,
+        );
+    }
+    // The design's CAM (mitcad#7223).
+    for (what, one, many) in [
+        (Counted::CamSetups, "CNC setup", "CNC setups"),
+        (Counted::CamOperations, "CNC operation", "CNC operations"),
+        (
+            Counted::CamPatterns,
+            "toolpath pattern",
+            "toolpath patterns",
+        ),
+        (Counted::CamMachines, "CNC machine", "CNC machines"),
+        (Counted::CamTools, "CNC tool", "CNC tools"),
+        (Counted::CamNests, "sheet nest", "sheet nests"),
+        (Counted::CamPosts, "CNC post", "CNC posts"),
+        (Counted::CamHolders, "tool holder", "tool holders"),
+    ] {
+        counts(
+            &mut parts,
+            &diff.cam.kinds(what),
             &counted(what, one, many, "changed"),
             plain,
         );
@@ -700,7 +766,7 @@ fn summary_of(diff: &DesignDiff, plain: bool) -> String {
 /// topological name, a region key, a sketch's or a feature's id
 /// ([`mitcad_model::notice::user_text_leaks`]), or a component's or an
 /// occurrence's (`C2`, `O1`).
-fn names_ids(text: &str) -> bool {
+pub(crate) fn names_ids(text: &str) -> bool {
     if mitcad_model::notice::user_text_leaks(text).is_some() {
         return true;
     }
@@ -999,6 +1065,7 @@ impl DesignDiff {
             ("Annotations", &self.annotations),
             ("Drawings", &self.drawings),
             ("Tables", &self.tables),
+            ("Accepted overlaps", &self.accepted_overlaps),
         ] {
             section(
                 title,
@@ -1008,6 +1075,9 @@ impl DesignDiff {
                     .collect(),
             );
         }
+        // The setups as headings, what differs in them under them
+        // (mitcad#7223).
+        section("CNC", self.cam.lines(plain));
         if let Some(geometry) = &self.geometry {
             let _ = writeln!(out, "Geometry:");
             for body in &geometry.bodies {

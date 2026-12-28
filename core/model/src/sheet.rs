@@ -20,6 +20,8 @@ pub(crate) use adapter::close_loop_gaps;
 // Methods of the kernel's sheet types that need the model (mitcad#777).
 pub(crate) use adapter::{BoundedCurve2Ext, MaterialRegionExt, SheetPatchExt};
 pub(crate) use rederive::adapt;
+// A curve of a body in a sketch's plane (Living Hinge, mitcad#7214).
+pub(crate) use rederive::planar_curve;
 // Sheet Cut projected along the sketch's normal (mitcad#6262).
 pub(crate) use rederive::projected_cut;
 pub(crate) mod folded;
@@ -47,6 +49,9 @@ pub use mitcad_model_leaves::sheet::bead;
 pub use mitcad_model_leaves::sheet::punch;
 // Bend tables and unfold equations as allowance methods (mitcad#3122).
 pub use mitcad_model_leaves::sheet::allowance_table;
+// The stages between a sheet's flat pattern and its finished shape, and
+// where it runs into itself on the way (mitcad#6759).
+pub mod folding;
 
 pub const TOLERANCE: f64 = 1.0e-7;
 pub const ALGORITHM_VERSION: u32 = 2;
@@ -486,6 +491,10 @@ fn version(state: &SheetState) -> u128 {
     fp.finish()
 }
 
+/// The stored reason of a new body without a sheet change of its own
+/// ([`complete_changes`]).
+const GENERIC_COPY: &str = "a generic copy or split has no sheet-domain adapter";
+
 const ORDINARY_MODELLING: &str =
     "ordinary modeling replaced this body without a sheet-domain adapter";
 
@@ -494,6 +503,9 @@ const ORDINARY_MODELLING: &str =
 pub(crate) fn user_reason(message: &str) -> String {
     if message == ORDINARY_MODELLING {
         return "the feature has no sheet-metal form".into();
+    }
+    if message == GENERIC_COPY {
+        return "the feature made it as a copy or a piece without its sheet metal".into();
     }
     [
         rederive::NOT_DERIVED,
@@ -882,29 +894,54 @@ pub(crate) fn rules_query<S>(
 }
 
 /// Copies and generic split pieces are ordinary solids until an explicit
-/// sheet adapter exists. Keep that invalidity observable on the new body.
+/// sheet adapter exists. Keep that invalidity observable on the new body,
+/// and warn of a body made from one that was sheet metal until this feature
+/// (mitcad#7363; scaled copies have a warning of their own). A piece or copy
+/// of a body that was no sheet stays an ordinary solid, as does a solid a
+/// Join leaves on its own; one of a sheet an earlier feature took away keeps
+/// that feature's reason.
 pub(crate) fn complete_changes<K: crate::kernel::Kernel>(
-    ctx: &crate::features::EvalContext<'_, K>,
+    ctx: &mut crate::features::EvalContext<'_, K>,
     output: &mut crate::features::FeatureOutput<K::Shape>,
 ) {
-    let source = ctx.reads.iter().find_map(|r| match r {
-        crate::recompute::Read::Sheet(body, _) => ctx.env.sheets.get(body),
+    let read = ctx.reads.iter().find_map(|r| match r {
+        crate::recompute::Read::Sheet(body, _) if ctx.env.sheets.contains_key(body) => Some(*body),
         _ => None,
     });
+    let Some(read) = read else {
+        return;
+    };
+    let joins = rederive::joins_profile(ctx);
+    let mut lost = false;
     for change in &output.changes {
-        if let crate::features::BodyChange::Set(body, _) = change
-            && !ctx.env.sheets.contains_key(body)
-            && !output.sheets.contains_key(body)
-            && let Some(source) = source
-        {
-            let state = invalid_copy(
-                &source.value,
-                *body,
-                ctx.uid,
-                "a generic copy or split has no sheet-domain adapter",
-            );
-            output.sheets.insert(*body, SheetChange::Set(state));
+        let crate::features::BodyChange::Set(body, _) = change else {
+            continue;
+        };
+        if ctx.env.sheets.contains_key(body) || output.sheets.contains_key(body) {
+            continue;
         }
+        let made_from =
+            rederive::split_from(ctx, *body).or_else(|| output.made_from.get(body).copied());
+        let Some(from) = made_from.or_else(|| (!joins).then_some(read)) else {
+            continue;
+        };
+        let Some(source) = ctx.env.sheets.get(&from) else {
+            continue;
+        };
+        let mut state = invalid_copy(&source.value, *body, ctx.uid, GENERIC_COPY);
+        if let Some(earlier) = &source.value.invalidated {
+            state.invalidated = Some(earlier.clone());
+        } else {
+            lost |= made_from.is_some() && !body_copy::said_scaled(ctx, from);
+        }
+        output.sheets.insert(*body, SheetChange::Set(state));
+    }
+    if lost {
+        ctx.warn(
+            "a body it makes from sheet metal is no longer sheet metal: later sheet metal features \
+             do not take that body; to cut sheet metal and keep every piece sheet metal, use Sheet \
+             Cut instead",
+        );
     }
 }
 
@@ -1046,8 +1083,10 @@ fn read_scope<K: crate::kernel::Kernel>(
     } else {
         // The open command's preview of an explicit scope's (mitcad#5464).
         scope.read_listing(ctx);
-        ctx.reads.push(crate::recompute::Read::Assembly(
-            crate::features::extrude_scope::assembly_key(&ctx.env),
+        // (Not what moves through joints: the discovery of an automatic
+        // scope reads that itself, mitcad#7018.)
+        ctx.reads.push(crate::recompute::Read::Structure(
+            crate::features::extrude_scope::structure_key(&ctx.env),
         ));
     }
     named_only

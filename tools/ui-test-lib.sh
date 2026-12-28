@@ -34,7 +34,8 @@ export XDG_CACHE_HOME=$UI_CACHE
 # script and line), mitcad-cli's commands (tools/cli/main.cpp: the design
 # made for the test) and this file's own time outside the driver
 # (ui_slow_note: the application's start, its exit after the driver's end,
-# its stop and the driver's step it stopped; the test script's line).
+# its stop and the driver's step it stopped, and the test's own time while
+# no application of it runs, ui_alone_note; the test script's line).
 # ui_cleanup prints them at the test's end (ui_slow_report), from where the
 # check takes them into its table and the check history
 # (tools/testrun/src/slow_steps.rs). The files are in the test's settings
@@ -50,9 +51,26 @@ UI_TITLE_PATTERN=' - MitCad ([^ ]+|Trial — [^ ]+)$'
 UI_LAUNCHES=0
 UI_LEFT=""
 UI_STEP=""
+UI_ALONE_MS=""
 UI_RESULTS=$UI_CACHE/Mitcad/Mitcad/results
 export MITCAD_RESULT_STORE=off
 unset MITCAD_RESULT_STORE_MIN_MS
+# The layout's run (mitcad#5991): the tests start the app in its own default
+# layout, Floating, and a test that also has Docked passes runs them as a
+# test of its own, ui-<name>-docked (tools/ui-<name>-docked-test.sh, which
+# tools/ui-docked-split.py writes; in the twice-daily category of
+# tools/test-categories.tsv). UI_LAYOUT_PASS is docked in a test whose name
+# has the word "docked" (that twin, ui-docked-ribbon, ...), else floating;
+# a value given from outside wins (UI_LAYOUT_PASS=docked runs a test's Docked
+# passes under its own name). In the Docked run ui_start_app starts the app
+# Docked where the test leaves the layout to the default, as all tests did
+# before.
+if [ -z "${UI_LAYOUT_PASS:-}" ]; then
+  case -$(basename "$0" .sh)- in
+  *-docked-*) UI_LAYOUT_PASS=docked ;;
+  *) UI_LAYOUT_PASS=floating ;;
+  esac
+fi
 # Git's configuration of our own (empty), so that versions saved in a
 # project (P12d) never take the user's name and email: a test that records
 # versions gives its author itself (tools/ui-version-test.sh).
@@ -217,6 +235,93 @@ fi
 unset MITCAD_TEST_CRASH MITCAD_CRASH_DIR MITCAD_CRASH_PARENT
 unset MITCAD_UPDATE_URL MITCAD_UPDATE_RELEASES_URL MITCAD_UPDATE_TEST_KEY MITCAD_UPDATE_TEST_CA MITCAD_TEST_VERSION
 
+# The view's samples (mitcad#7583). The test display draws on a software
+# renderer, where four samples a pixel are most of a frame's cost, so a test
+# that reads no pixel of the 3D view draws without them
+# (MITCAD_VIEWPORT_AA=off). The rule reads the test itself: it keeps the four
+# samples a user gets when its name says look or picture, when it was given a
+# picture or a folder to save for a person, or when its script, or a library,
+# a driver script or a Python script that names, reads or compares pixels or
+# is about the samples (UI_VIEW_SAMPLE_WORDS, comment lines left out). A test
+# that the rule reads wrongly says UI_VIEW_SAMPLES=4 (keep them) or
+# UI_VIEW_SAMPLES=off before it sources this file, with its reason; from
+# outside the same variable chooses for one run. A MITCAD_VIEWPORT_AA from
+# outside or set later by the test decides over all of it.
+# tools/check-ui-view-samples.sh --list tells what each test gets.
+UI_VIEW_SAMPLE_WORDS='(capture|expect)-view-(image|pixel|point-pixel|smooth|stepped|background|point-tint|edge-contrast|line-[a-z]+|luminance|face-unstepped|color-[a-z]+|area)'
+UI_VIEW_SAMPLE_WORDS+='|view-(line-width|point-size|point-footprint|image-difference)|expect-(view-origin|colors-near|screen-beside-cards|screen-shows-view)|look-picture|save-library-preview'
+UI_VIEW_SAMPLE_WORDS+='|ui-image-stats|import .*zlib|(import|from) PIL|(^|[^A-Za-z_])(xwd|QImage)([^A-Za-z_]|$)|(cmp|compare|convert|identify) .*[.](png|xwd|ppm|jpg)|(^|[^A-Za-z_])(compare|convert|identify) -'
+UI_VIEW_SAMPLE_WORDS+='|Viewport MSAA|viewportAntialiasing|[Aa]nti-aliasing|[Ff]our samples|MITCAD_RECORD_LOOKUPS|motion-relief'
+
+# ui_reads_view_pixels script...: whether a test of these scripts reads the
+# view's pixels (above). A file name with a variable in it stands for every
+# file it can name; one that is a variable alone ("$1.mitcad-ui"), for the
+# driver scripts whose names the scripts write.
+ui_reads_view_pixels() {
+  local tools files=("$@") seen=" " next file name match text words="" named=0
+  tools=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+  while [ ${#files[@]} -gt 0 ]; do
+    next=()
+    for file in "${files[@]}"; do
+      case "$seen" in *" $file "*) continue ;; esac
+      seen+="$file "
+      [ -f "$file" ] || continue
+      text=$(grep -vE '^[[:space:]]*#' "$file")
+      grep -qE -e "$UI_VIEW_SAMPLE_WORDS" <<< "$text" && return 0
+      words+=$text$'\n'
+      while IFS= read -r name; do
+        case $name in
+          ui-test-lib.sh | ui-macos-*) continue ;;
+          '*.mitcad-ui' | '*-*.mitcad-ui') named=1; continue ;;
+          *.mitcad-ui) name=ui-scripts/$name ;;
+        esac
+        # The name as a pattern: unquoted on purpose.
+        for match in "$tools"/$name; do
+          next+=("$match")
+        done
+      done < <(grep -oE '[A-Za-z0-9_.${}-]+([.]mitcad-ui|-lib[.]sh|-test[.]sh|[.]py)' <<< "$text" |
+        sed -E 's/\$(\{[^}]*\}|[A-Za-z_0-9]+)/*/g; s/[${}]/*/g' | sort -u)
+    done
+    if [ "$named" = 1 ]; then
+      # Each once: a script read already would keep the loop going.
+      while IFS= read -r name; do
+        match=$tools/ui-scripts/$name.mitcad-ui
+        [ -f "$match" ] || continue
+        case "$seen" in *" $match "*) ;; *) next+=("$match") ;; esac
+      done < <(grep -oE '[a-z0-9]+(-[a-z0-9]+)*' <<< "$words" | sort -u)
+    fi
+    files=(${next[@]+"${next[@]}"})
+  done
+  return 1
+}
+
+# ui_view_samples script [arguments...]: 4 or off, what a test gets.
+ui_view_samples() {
+  local script=$1 argument name
+  shift
+  if [ -n "${UI_VIEW_SAMPLES:-}" ]; then
+    case $UI_VIEW_SAMPLES in
+      4 | off) echo "$UI_VIEW_SAMPLES" ;;
+      *) echo "FAIL: UI_VIEW_SAMPLES is 4 or off, not $UI_VIEW_SAMPLES" >&2; return 1 ;;
+    esac
+    return 0
+  fi
+  name=${script##*/}
+  case $name in *look* | *picture*) echo 4; return 0 ;; esac
+  for argument in "$@" "${MITCAD_TEST_SHOTS:-}" "${MITCAD_TEST_PICTURES:-}"; do
+    case $argument in *.png | */*) echo 4; return 0 ;; esac
+  done
+  if ui_reads_view_pixels "$script"; then echo 4; else echo off; fi
+}
+if [ -z "${MITCAD_VIEWPORT_AA:-}" ]; then
+  # The outermost script is the test (a Docked twin's names the script it
+  # sources, which is read with it).
+  UI_SAMPLES=$(ui_view_samples "$0" "$@") || exit 2
+  [ "$UI_SAMPLES" = 4 ] || export MITCAD_VIEWPORT_AA=off
+else
+  UI_SAMPLES=""
+fi
+
 for tool in xdotool Xvfb; do
   if ! command -v "$tool" > /dev/null; then
     echo "$tool is required (apt-get install xdotool xvfb x11-apps)" >&2
@@ -255,8 +360,28 @@ ui_stop_app() {
     kill -KILL "$UI_RUNNER" 2> /dev/null
     builtin wait "$UI_RUNNER" 2> /dev/null
     [ -z "$stopping" ] || ui_slow_note "$stopping" "the application's stop (ui_stop_app)"
+    ui_alone_since
   fi
   UI_RUNNER=""
+}
+
+# expect_exit description [seconds]: waits (10 s, or that long) for the app
+# to end on its own, with exit code 0: a crash while quitting fails here
+# (mitcad#825). The app must be a child of this shell: ui_start_app not
+# called in a subshell.
+expect_exit() {
+  for _ in $(seq 1 $((${2:-10} * 5))); do
+    kill -0 "$UI_RUNNER" 2> /dev/null || break
+    sleep 0.2
+  done
+  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: MitCad did not exit"
+  if [ "${UI_GDB:-0}" = 1 ] && command -v gdb > /dev/null; then
+    grep -q "exited normally" "$UI_LOG" || ui_fail "$1: abnormal exit"
+  else
+    wait "$UI_RUNNER" || ui_fail "$1: exit code $?"
+  fi
+  UI_RUNNER=""
+  echo "ok   $1"
 }
 
 # ui_now_ms: UI_NOW_MS, the milliseconds since the epoch, without a
@@ -275,6 +400,26 @@ ui_now_ms() {
   fi
   now=${now//[.,]/}
   UI_NOW_MS=${now::-3}
+}
+
+# The test's own time while no application of it runs (mitcad#7439): from
+# this file's start or the application's end (UI_ALONE_MS) to the next start
+# (the test's designs, its display; a mitcad-cli command over 1 s in it has
+# its own line too) or to the test's end (its last checks). Without it 13 s
+# of a test of 22 s were in no line. What a test's seconds in the check have
+# beyond all its lines and its steps under 1 s passed outside the script: on
+# the way to the node and back.
+# ui_alone_since: the application ended now. Not for a test of several
+# instances (ui_instance), where another one may still run.
+ui_alone_since() {
+  [ -z "$UI_ALONE_MS" ] && [ -z "$UI_INSTANCES" ] || return 0
+  ui_now_ms
+  UI_ALONE_MS=$UI_NOW_MS
+}
+# ui_alone_note TEXT: that time ends now; a slow step when it is over 1 s.
+ui_alone_note() {
+  [ -z "$UI_ALONE_MS" ] || ui_slow_note "$UI_ALONE_MS" "$1"
+  UI_ALONE_MS=""
 }
 
 # ui_slow_note START_MS TEXT: a slow step of this file's own (mitcad#5740),
@@ -348,6 +493,7 @@ wait() {
           "$text (in progress when the application ended)"
       fi
     fi
+    ui_alone_since
     return "$status"
   fi
   builtin wait "$@"
@@ -374,6 +520,7 @@ ui_cleanup() {
   [ -n "$UI_XVFB_PID" ] && kill "$UI_XVFB_PID" 2> /dev/null
   ui_keep_crash_reports "$status"
   ui_keep_backtraces "$status"
+  ui_alone_note "the test's own work up to its end, no application running"
   ui_slow_report
   rm -rf "$UI_CONFIG" "$UI_DATA" "$UI_CACHE"
   ui_drop_logs "$status"
@@ -477,6 +624,7 @@ trap 'exit 1' USR1
 # keyboard; a new one starts with a log of its own and no process, for
 # ui_start_app. They share the display, the settings and the data folders.
 UI_INSTANCES=""
+ui_alone_since # from here to the first start
 UI_CURRENT=""
 # ui_app_pid: the current instance's process (gdb's child under gdb).
 ui_app_pid() {
@@ -594,6 +742,44 @@ ui_chooses_chrome() {
   return 1
 }
 
+# ui_layout_pass item: whether this run makes the pass of a loop over the
+# layouts alone (`for layout in floating docked`, mitcad#5991): the item
+# docked (any case) in the Docked run (UI_LAYOUT_PASS, above), any other item
+# in the test's own run. tools/ui-docked-split.py puts
+# `ui_layout_pass "$layout" || continue` at the head of such a loop's body.
+ui_layout_pass() {
+  case ${1,,} in
+  *docked*) [ "$UI_LAYOUT_PASS" = docked ] ;;
+  *) [ "$UI_LAYOUT_PASS" != docked ] ;;
+  esac
+}
+
+# ui_layout_part item: whether this run makes a part of a test that has
+# Docked parts (mitcad#5991): the test's own run leaves out a part whose item
+# names the Docked layout (docked, "docked dark", reverse-pan-restored:docked);
+# the Docked run makes every part, as the test did before, so that a Docked
+# part that builds on an earlier one (presets saved, a place kept for the
+# next start) still has it. tools/ui-docked-split.py wraps a test's Docked
+# parts in `if ui_layout_part docked; then ... fi` and puts
+# `ui_layout_part "$run" || continue` at the head of a loop whose items name
+# a layout among other things.
+ui_layout_part() {
+  [ "$UI_LAYOUT_PASS" = docked ] && return 0
+  case ${1,,} in
+  *docked*) return 1 ;;
+  *) return 0 ;;
+  esac
+}
+
+# ui_layout_only layout why: the test is about that layout only (mitcad#5991,
+# tools/ui-docked-split.py's DOCKED_ONLY): a run of the other layout passes
+# at once, saying so. Called right after this file is sourced.
+ui_layout_only() {
+  [ "$UI_LAYOUT_PASS" = "$1" ] && return 0
+  echo "skipped: the $1 layout only ($2); its test is $(basename "$0" -test.sh)-$1"
+  exit 0
+}
+
 # ui_exec_app program [arguments...]: becomes the program, in a background
 # job only (`ui_exec_app "$UI_APP" … > "$UI_LOG" 2>&1 &`, so that $! is the
 # program's process): started in UI_CORE_DIR when there is one (above,
@@ -623,10 +809,13 @@ ui_exec_app() {
 # UI_WINDOW_WAIT is how long the window may take to appear (seconds, default 20; a large design opens first). The app
 # does not offer to recover work at start-up (--no-recovery: a test that
 # killed it and starts it again would get the question) unless
-# UI_RECOVERY=1. The window is Docked (--chrome=docked) with the toolbar's
-# icons only (ui_icons_only), which the tests were written for, unless the arguments choose a layout (--chrome…) or
-# UI_DEFAULT_CHROME=1 leaves it to the preference and the default
-# (Floating since mitcad#429).
+# UI_RECOVERY=1. The window has the app's own default layout, Floating
+# (mitcad#429, mitcad#5991), unless the arguments choose a layout
+# (--chrome…). In a test's Docked run (UI_LAYOUT_PASS=docked: a test named
+# ui-<name>-docked) it is Docked (--chrome=docked) with the toolbar's icons
+# only (ui_icons_only), as the tests had it before, unless the arguments
+# choose a layout or UI_DEFAULT_CHROME=1 leaves it to the preference and the
+# default.
 # ui_open_in_current_window: New and Open replace the window's design, as
 # they did before several designs could be open at once (Preferences >
 # General > Open in the current window, mitcad#1172). For tests of that
@@ -657,12 +846,19 @@ ui_start_app() {
     exit 1
   fi
   [ "${UI_RECOVERY:-0}" = 1 ] && options=()
-  if [ "${UI_DEFAULT_CHROME:-0}" != 1 ] && ! ui_chooses_chrome "$@"; then
+  if [ "$UI_LAYOUT_PASS" = docked ] && [ "${UI_DEFAULT_CHROME:-0}" != 1 ] && ! ui_chooses_chrome "$@"; then
     options+=(--chrome=docked)
     # Laid out as the tests were written: the Docked toolbar has the
     # toolbar panel's labels by default since mitcad#2082, which make its
     # groups wider and fold more of them.
     ui_icons_only
+  fi
+  # A driver script this start gets that reads the view's pixels and that the
+  # test's text does not name (mitcad#7583): with the samples, as from here on.
+  if [ "$UI_SAMPLES" = off ] && [ -z "${UI_VIEW_SAMPLES:-}" ] && [ -n "${MITCAD_TEST_INPUT:-}" ] &&
+    ui_reads_view_pixels "$MITCAD_TEST_INPUT"; then
+    UI_SAMPLES=4
+    [ "${MITCAD_VIEWPORT_AA:-}" != off ] || unset MITCAD_VIEWPORT_AA
   fi
   # Ignore windows from other instances. Xvfb can reuse a closed window's
   # XID when the next AppImage process opens, so record the PID too.
@@ -676,6 +872,7 @@ ui_start_app() {
   UI_LAUNCHES=$((UI_LAUNCHES + 1))
   UI_LEFT=$UI_CONFIG/ui-left.$UI_LAUNCHES
   UI_STEP=$UI_CONFIG/ui-step.$UI_LAUNCHES
+  ui_alone_note "the test's own work before the application's start"
   ui_now_ms
   local launched=$UI_NOW_MS
   if [ "${UI_GDB:-0}" = 1 ] && command -v gdb > /dev/null; then
@@ -799,9 +996,11 @@ ui_failure_picture() {
   [ -n "$prefix" ] && [ -n "$UI_RUNNER" ] && kill -0 "$UI_RUNNER" 2> /dev/null || return 0
   grep -q '^TestDriver: FAIL line' "$UI_LOG" 2> /dev/null && return 0
   # The innermost call from the test script itself (its helpers' calls are
-  # in this file), not a test's own ui_fail calling ui_fail_begin.
+  # in this file), not a test's own ui_fail calling ui_fail_begin. A Docked
+  # run's twin sources the script (UI_PASS_OF, tools/ui-docked-split.py).
   for i in "${!BASH_SOURCE[@]}"; do
-    if [ "$i" -gt 0 ] && [ "${BASH_SOURCE[$i]}" = "$0" ] && [ "${FUNCNAME[$((i - 1))]}" != ui_fail_begin ]; then
+    if [ "$i" -gt 0 ] && { [ "${BASH_SOURCE[$i]}" = "$0" ] || [ "${BASH_SOURCE[$i]}" = "${UI_PASS_OF:-$0}" ]; } &&
+      [ "${FUNCNAME[$((i - 1))]}" != ui_fail_begin ]; then
       line=${BASH_LINENO[$((i - 1))]}
       break
     fi
@@ -979,8 +1178,18 @@ ui_wait_busy() {
 # ui_expect_log "text" "description": waits for a line in the application log
 # (a single ellipsis and three dots match each other, mitcad#645), up to 6 s
 # while the app is idle (the time it computes is not counted, ui_wait_busy).
+# The text is fixed text: a regular expression fails here, as the only place
+# that has its words is the driver's echo of the script's own wait-log step
+# ("TestDriver: line <n>: wait-log '^…'"), which says nothing of the
+# application. The script's wait-log takes one.
 ui_expect_log() {
   local i=0 busy=0
+  case "$1" in
+    '^'* | *'[.]'* | *'[(]'* | *'[)]'* | *'[0-9'* | *'[^'* | *'\('*)
+      ui_fail "$2: '$1' is a regular expression; ui_expect_log looks for fixed text"
+      return
+      ;;
+  esac
   while [ "$i" -lt 45 ]; do
     # (No pipeline into grep -q under pipefail: ui_expect_new.)
     grep -qF -- "${1//…/...}" < <(sed "s/…/.../g" "$UI_LOG") && { echo "ok   $2"; return; }
@@ -1043,13 +1252,105 @@ ui_drag() {
 # "Datum xy at x,y". The helpers below click there, so the tests do not
 # depend on the layout of the window.
 
+# ui_free_area: "x y w h" in window coordinates, the part of the 3D view no
+# card covers (mitcad#5991). In the Floating layout the view takes the whole
+# window and the cards lie over it: the room between them, as the view's
+# own fit finds it (OcctViewer::freeArea), from the cards the app logged last
+# ("Floating cards: window WxH, ... floating rows bottom B; name x,y wxh;
+# ..."): the rows at the top end above it, a wide card or a small one in the
+# lower middle (the navigation bar) ends it at the top or the bottom, the
+# others at their side. In the Docked layout, the whole view ("View area").
+ui_free_area() {
+  local area cards
+  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
+  [ -n "$area" ] || return 1
+  cards=$(grep "^Floating cards: window " "$UI_LOG" | tail -1)
+  awk -v area="$area" -v cards="$cards" 'BEGIN {
+    split(area, a, " "); vx = a[3]; vy = a[4]; vw = a[5]; vh = a[6]
+    if (cards == "" || match(cards, /window [0-9]+x[0-9]+/) == 0) { print vx, vy, vw, vh; exit }
+    split(substr(cards, RSTART + 7, RLENGTH - 7), win, "x"); W = win[1] + 0; H = win[2] + 0
+    # A view smaller than the window: not the Floating layout (cards logged
+    # before a switch to Docked).
+    if (vx != 0 || vy != 0 || vw != W || vh != H) { print vx, vy, vw, vh; exit }
+    left = 0; right = W; top = 0; bottom = H
+    if (match(cards, /floating rows bottom [0-9]+/)) top = substr(cards, RSTART + 21, RLENGTH - 21) + 0
+    n = split(cards, part, "; ")
+    for (i = 2; i <= n; i++) {
+      if (part[i] ~ /^(title|ribbon|messageBandRow)/) continue
+      if (!match(part[i], / [0-9]+,[0-9]+ [0-9]+x[0-9]+$/)) continue
+      split(substr(part[i], RSTART + 1), g, /[ ,x]/)
+      cl = g[1] + 0; ct = g[2] + 0; cw = g[3] + 0; ch = g[4] + 0
+      if (cw <= 0 || ch <= 0) continue
+      cr = cl + cw - 1; cb = ct + ch - 1
+      across = cl > 24 && cr < W - 24 && ct > H / 2
+      if (cw > 0.6 * W || across) {
+        if (ct + ch / 2 > H / 2) { if (ct < bottom) bottom = ct } else if (cb + 1 > top) top = cb + 1
+      } else if (cl + cw / 2 < W / 2) { if (cr + 1 > left) left = cr + 1 } else if (cl < right) right = cl
+    }
+    if (right - left < 0.3 * W || bottom - top < 0.3 * H) { print vx, vy, vw, vh; exit }
+    print left, top, right - left, bottom - top
+  }'
+}
+
+# ui_view_covered x y: whether a window point lies under the cards over the
+# view (outside ui_free_area's room; never in the Docked layout).
+ui_view_covered() {
+  local free fx fy fw fh
+  free=$(ui_free_area) || return 1
+  read -r fx fy fw fh <<< "$free"
+  [ "$1" -lt "$fx" ] || [ "$1" -ge $((fx + fw)) ] || [ "$2" -lt "$fy" ] || [ "$2" -ge $((fy + fh)) ]
+}
+
+# ui_under_card x y: whether a card over the 3D view (the Floating layout),
+# as the app logged them last, lies over a window point: a click there
+# reaches the card (mitcad#7356). Never in the Docked layout.
+ui_under_card() {
+  local area
+  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
+  grep "^Floating cards: window " "$UI_LOG" | tail -1 | awk -v area="$area" -v x="$1" -v y="$2" '{
+    split(area, a, " ")
+    if (match($0, /window [0-9]+x[0-9]+/) == 0) exit
+    split(substr($0, RSTART + 7, RLENGTH - 7), win, "x")
+    if (a[3] + 0 != 0 || a[4] + 0 != 0 || a[5] + 0 != win[1] + 0 || a[6] + 0 != win[2] + 0) exit
+    n = split($0, part, "; ")
+    for (i = 2; i <= n; i++) {
+      if (part[i] ~ /^messageBandRow/ || !match(part[i], / [0-9]+,[0-9]+ [0-9]+x[0-9]+$/)) continue
+      split(substr(part[i], RSTART + 1), g, /[ ,x]/)
+      if (x + 0 >= g[1] + 0 && x + 0 < g[1] + g[3] && y + 0 >= g[2] + 0 && y + 0 < g[2] + g[4]) found = 1
+    }
+  } END { exit !found }'
+}
+
 # ui_view_at x% y%: screen position of a point given in percent of the 3D view.
+# A point under the Floating layout's cards (mitcad#5991) is taken in percent
+# of the room they leave free instead (ui_free_area), as the view's part
+# that the tests written for the Docked layout meant; so is every point
+# while UI_VIEW_FREE=1 (a drag that starts or ends under a card).
 ui_view_at() {
-  local area vx vy vw vh
+  local area vx vy vw vh px py free
   area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
   [ -n "$area" ] || ui_fail "the app did not log its view area"
   read -r _ _ vx vy vw vh <<< "$area"
-  echo $((X + (vx + vw * $1 / 100) * UI_SCALE)) $((Y + (vy + vh * $2 / 100) * UI_SCALE))
+  px=$((vx + vw * $1 / 100))
+  py=$((vy + vh * $2 / 100))
+  if [ "${UI_VIEW_FREE:-0}" = 1 ] || ui_view_covered "$px" "$py"; then
+    free=$(ui_free_area) && read -r vx vy vw vh <<< "$free"
+    px=$((vx + vw * $1 / 100))
+    py=$((vy + vh * $2 / 100))
+  fi
+  echo $((X + px * UI_SCALE)) $((Y + py * UI_SCALE))
+}
+
+# ui_view_drag_free from-x% from-y% to-x% to-y%: whether a drag between the
+# two points starts or ends under a card; ui_view_drag then takes all its
+# points in the free room, so that its shape stays.
+ui_view_drag_free() {
+  local area vx vy vw vh
+  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
+  [ -n "$area" ] || return 1
+  read -r _ _ vx vy vw vh <<< "$area"
+  ui_view_covered $((vx + vw * $1 / 100)) $((vy + vh * $2 / 100)) ||
+    ui_view_covered $((vx + vw * $3 / 100)) $((vy + vh * $4 / 100))
 }
 
 ui_view_click() {
@@ -1060,12 +1361,13 @@ ui_view_click() {
 
 # ui_view_drag button from-x% from-y% to-x% to-y%: a drag in the 3D view.
 ui_view_drag() {
-  local i at
-  at=$(ui_view_at "$2" "$3") || ui_failed_within "$at"
+  local i at free=0
+  ui_view_drag_free "$2" "$3" "$4" "$5" && free=1
+  at=$(UI_VIEW_FREE=$free ui_view_at "$2" "$3") || ui_failed_within "$at"
   ui_apart $at
   xdotool mousemove $at mousedown "$1"
   for i in 1 2 3 4 5; do
-    xdotool mousemove $(ui_view_at $(($2 + ($4 - $2) * i / 5)) $(($3 + ($5 - $3) * i / 5)))
+    xdotool mousemove $(UI_VIEW_FREE=$free ui_view_at $(($2 + ($4 - $2) * i / 5)) $(($3 + ($5 - $3) * i / 5)))
     sleep 0.05
   done
   xdotool mouseup "$1"
@@ -1147,7 +1449,10 @@ ui_panel_reveal() {
     panel=${BASH_REMATCH[1]}
   elif [[ $1 == "Measure "* ]]; then
     panel=Measure
-  elif [[ $1 =~ ^Cut\ target\ (row|check)\  ]] &&
+  # And a field of Place Component's options or its Supplier Articles
+  # ("Placing options Size", "Placing options articles", PlacingOptions):
+  # under the placing inputs, below a Floating card's view (mitcad#7356).
+  elif [[ $1 =~ ^(Cut\ target\ (row|check)|Placing\ options)\  ]] &&
     [[ $(grep -E -- '^Panel .+ view y ' "$UI_LOG" | tail -1) =~ ^Panel\ (.+)\ view\ y\  ]]; then
     panel=${BASH_REMATCH[1]}
   else
@@ -1342,12 +1647,15 @@ ui_palette_reveal() {
 # step's sync was answered (a feature just added reaches the timeline after
 # the commit's display update, mitcad#3556).
 ui_logged_at() {
-  local last at px py
+  local last at px py lines
   case $1 in
     "Browser "*) ui_browser_reveal "$1" ;;
     "Panel "*" input "*|"Panel "*" action "*|"Panel "*" mark "*|"Panel "*" result "*|"Panel "*" parameters"|"Measure "*)
       ui_panel_reveal "$1" ;;
-    "Cut target row "*|"Cut target check "*) ui_panel_reveal "$1" ;;
+    # A list's plus sits on its input's row (mitcad#5991: the shorter
+    # command card scrolls it out of sight).
+    "Panel "*" add "*) ui_panel_reveal "${1/ add / input }" ;;
+    "Cut target row "*|"Cut target check "*|"Placing options "*) ui_panel_reveal "$1" ;;
     "3D sketch item "*|"3D sketch reference "*|"3D sketch edit control "*) ui_sketch3d_reveal "$1" ;;
     "Drawing panel "*) ui_drawing_panel_reveal "$1" ;;
     "Palette palette"*) ui_palette_reveal "$1" ;;
@@ -1365,6 +1673,25 @@ ui_logged_at() {
   at=$(sed -n 's/.* at \([0-9]*\),\([0-9]*\).*/\1 \2/p' <<< "$last")
   [ -n "$at" ] || ui_fail "no position logged for '$1'"
   read -r px py <<< "$at"
+  # A body's or a sketch entity's place is logged wherever it lies: under a
+  # command's card that came after the fit, the view is fitted once (F6)
+  # into the room the cards leave, and its new place read (mitcad#7356).
+  case $1 in
+    "Body "*|"Sketch entity "*)
+      if ui_under_card "$px" "$py"; then
+        echo "note: '$1' lies under a card at $px,$py; the view fitted (F6) into the room they leave" >&2
+        lines=$(wc -l < "$UI_LOG")
+        xdotool key --delay 50 F6
+        for _ in $(seq 1 25); do
+          tail -n +$((lines + 1)) "$UI_LOG" | grep -qF -e "$1 at " && break
+          sleep 0.2
+        done
+        sleep 0.3
+        at=$(tail -n +$((lines + 1)) "$UI_LOG" | grep -F -e "$1 at " | tail -1 |
+          sed -n 's/.* at \([0-9]*\),\([0-9]*\).*/\1 \2/p')
+        [ -n "$at" ] && read -r px py <<< "$at"
+      fi ;;
+  esac
   echo $((X + px * UI_SCALE)) $((Y + py * UI_SCALE))
 }
 
@@ -1916,11 +2243,12 @@ ui_drag_logged() {
 }
 
 # ui_focus_dialog "title regex": waits for a dialog and gives it the keyboard
-# (Xvfb has no window manager to do it); ui_focus_main gives it back.
+# (Xvfb has no window manager to do it); ui_focus_main gives it back. Up to
+# 10 s, looking as ui_poll_pause says (mitcad#7589).
 UI_DIALOG_TITLE=""
 ui_focus_dialog() {
-  local dialog=""
-  for _ in $(seq 1 50); do
+  local dialog="" i
+  for i in $(seq 1 65); do
     if [ -n "$UI_INSTANCES" ] && [ -n "$UI_RUNNER" ]; then
       # Several instances (ui_instance): the current one's dialog.
       dialog=$(xdotool search --all --pid "$(ui_app_pid)" --onlyvisible --name "$1" 2> /dev/null | head -1)
@@ -1928,7 +2256,7 @@ ui_focus_dialog() {
       dialog=$(xdotool search --onlyvisible --name "$1" 2> /dev/null | head -1)
     fi
     [ -n "$dialog" ] && break
-    sleep 0.2
+    ui_poll_pause "$i"
   done
   [ -n "$dialog" ] || ui_fail "no dialog matching '$1'"
   # Its title, for ui_type_text.
@@ -2048,6 +2376,24 @@ ui_library_updated() {
   ui_focus_dialog '^Update$'
   ui_step "close the report (Return)"      ui_key Return
   ui_focus_dialog '^Insert from Library$'
+}
+
+# ui_library_sources url...: these libraries as the only enabled sources
+# (Library Sources, the setting libraries/sources), Auto-update off, in place
+# of the default source: set-up without clicks. Call it before ui_start_app;
+# `mitcad-cli library fetch <url> --libraries "$MITCAD_LIBRARIES_DIR"` then
+# fetches one as Update does. The setting is a JSON text in an INI file: a
+# value with commas stands in double quotes, and the quotes and backslashes
+# in it each take a backslash. The addresses are written as they are: none
+# with a quote or a backslash.
+ui_library_sources() {
+  local url list=""
+  for url in "$@"; do
+    list+="${list:+,}{\"url\":\"$url\",\"enabled\":true,\"autoUpdate\":false}"
+  done
+  list=$(printf '%s' "[$list]" | sed 's/["\\]/\\&/g')
+  mkdir -p "$UI_CONFIG/Mitcad"
+  printf '\n[libraries]\nsources="%s"\n' "$list" >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 }
 
 # ui_shown_windows: the titles of the windows on the display, for a failure's
@@ -2183,11 +2529,31 @@ ui_expect_none() {
 # ui_pick_at "text": the screen position of a pick place ("Pick face
 # F2.b0/F2:end(r{...}) at x,y") whose line contains the text, among those
 # logged last (after the last "Pick places:"; older ones may be stale).
-ui_pick_at() {
-  local at px py start
+# In the Floating layout a command's card that came after the fit may cover
+# the item (the app logs only places clear of the cards, mitcad#1086): then
+# the view is fitted once (F6) into the room the cards leave now, as a user
+# would, and the places it logs again are read (mitcad#5991).
+ui_pick_logged() {
+  local start
   start=$(grep -n "Pick places:" "$UI_LOG" | tail -1 | cut -d: -f1)
-  at=$(tail -n +"${start:-1}" "$UI_LOG" | grep -F "Pick " | grep -F -- "$1" | tail -1 |
-    sed -n 's/.* at \([0-9]*\),\([0-9]*\)$/\1 \2/p')
+  tail -n +"${start:-1}" "$UI_LOG" | grep -F "Pick " | grep -F -- "$1" | tail -1 |
+    sed -n 's/.* at \([0-9]*\),\([0-9]*\)$/\1 \2/p'
+}
+ui_pick_at() {
+  local at px py lines area i
+  at=$(ui_pick_logged "$1")
+  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
+  if [ -z "$at" ] && [ -n "$area" ] && [ "View area $(ui_free_area)" != "$area" ]; then
+    echo "note: no place of '$1' clear of the cards; the view fitted (F6) into the room they leave" >&2
+    lines=$(wc -l < "$UI_LOG")
+    xdotool key --delay 50 F6
+    for i in $(seq 1 50); do
+      tail -n +$((lines + 1)) "$UI_LOG" | grep -q "^Pick places:" && break
+      sleep 0.2
+    done
+    sleep 0.3
+    at=$(ui_pick_logged "$1")
+  fi
   [ -n "$at" ] || ui_fail "no pick place logged for '$1'"
   read -r px py <<< "$at"
   echo $((X + px * UI_SCALE)) $((Y + py * UI_SCALE))
@@ -2369,7 +2735,21 @@ ui_finish() {
 # Pulley, Gear, Bearing) on the XY plane at the origin: a click on the
 # plane while Place On takes picks, then both distances 0 in the panel.
 ui_place_on_xy() {
+  local at px py
   ui_show_origin
+  # The XY plane's last logged place clear of the cards over the view (up to
+  # 6 s): one logged while the command's hint in the message band covered
+  # the view's foot (none clear then) lies under the band, then under the
+  # navigation bar, until the band fades and the places are logged again
+  # (mitcad#5991).
+  for _ in $(seq 1 30); do
+    at=$(grep -o "^Datum xy at [0-9]*,[0-9]*$" "$UI_LOG" | tail -1 | sed 's/.* at \([0-9]*\),\([0-9]*\)$/\1 \2/')
+    if [ -n "$at" ]; then
+      read -r px py <<< "$at"
+      ui_view_covered "$px" "$py" || break
+    fi
+    sleep 0.2
+  done
   ui_mark
   ui_step "Place On: the XY plane"         ui_click_logged "Datum xy"
   ui_expect_new "Place $1: face plane xy, " "placed on the XY plane" 30

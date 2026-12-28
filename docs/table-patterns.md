@@ -108,6 +108,16 @@ up to an object or of a face, holes and revolutions with a cut scope) are
 moved as they are; when a row changes a value they use, a warning says
 that their copies keep the original's sizes.
 
+A hole callout on a row's copy of a hole writes the row's sizes: the values
+are read again from the table and the design's parameters
+(`table_pattern::row_parameters`, `Document::copied_hole`), so nothing more
+is kept with the pattern's result. The `threads` query reads a tapped
+hole's thread on the copy from the same values, and lists a cosmetic Thread
+feature on each copy of it, or of its body, but for the rows whose values
+leave the thread out (`document/copied_holes.rs`, `carry_thread`). A Thread
+feature patterned alone is listed on the faces at the rows' places, which
+the pattern keeps with its result (`placed_threads`).
+
 ## Rows that leave features out
 
 A row can leave some of the copied features out of its copy. Each

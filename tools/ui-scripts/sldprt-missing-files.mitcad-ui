@@ -13,7 +13,6 @@ command file.import
 focus-dialog '^Import$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/files/Top.SLDASM"
-sleep 300
 key Return
 wait-log '^Missing Files dialog opened: Top\.SLDASM, 1 missing: Gone\.sldprt$' 120
 focus-dialog '^Missing Files$' 20
@@ -24,7 +23,6 @@ button '^Search Folder' missingFilesSearch
 focus-dialog '^Search Folder$' 20
 key ctrl+a
 type "${MITCAD_TEST_WORK}/moved"
-sleep 300
 key Return
 wait-log '^Missing Files: searched .*/moved: 1 found \(Gone\.sldprt\)$' 30
 

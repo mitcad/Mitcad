@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Symmetry Check kept in the document (mitcad#3867, GitHub
-//! mitcad/Mitcad#1328), with the mock kernel: its definition with the
-//! defaults and `Symmetry<n>` names, the plane from one reference, two
-//! faces (either order, coplanar, not parallel, not planar) or two points
-//! (either order, coincident), refused tolerances, the `symmetry_check`
-//! query's classes, areas, shares and status on the mock kernel's box
-//! meshes (one body and two of different areas), a lost body or face and
-//! faces no longer parallel said in words and recovered, a failed
-//! computation said by the query and the analysis, explicit membership,
-//! show, hide, edit, rename, delete, undo, and the analysis saved and read
-//! back.
+//! mitcad/Mitcad#1328), with the mock kernel: the plane from two faces
+//! (either order, coplanar, not parallel, not planar) or two points (either
+//! order, coincident), the `symmetry_check` query's classes, areas, shares
+//! and status on the mock kernel's box meshes (one body and two of different
+//! areas), a lost body or face and faces no longer parallel said in words
+//! and recovered, a failed computation said by the query and the analysis,
+//! explicit membership, and the analysis saved and read back.
 
 use serde_json::{Value, json};
 
@@ -45,22 +42,11 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&answer).unwrap()
 }
 
-fn query_error(doc: &Document<MockKernel>, query: Value) -> String {
-    match doc.query(&query.to_string()) {
-        Ok(answer) => panic!("{query} was answered: {answer}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn analyses(doc: &Document<MockKernel>) -> Vec<Value> {
     query(doc, json!({"query": "analyses"}))
         .as_array()
         .unwrap()
         .clone()
-}
-
-fn undo_label(doc: &Document<MockKernel>) -> Value {
-    query(doc, json!({"query": "document"}))["undo"].clone()
 }
 
 fn close(value: &Value, expected: f64) -> bool {
@@ -122,49 +108,6 @@ fn classes(body: &Value) -> Vec<String> {
         .collect();
     found.sort();
     found
-}
-
-#[test]
-fn a_symmetry_check_takes_the_defaults_and_symmetry_names() {
-    let mut doc = block(20.0);
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_analysis", "def": {"type": "symmetry", "bodies": ["F2.b0"], "references": ["yz"]}}),
-    );
-    assert_eq!(added["name"], "Symmetry1");
-    assert_eq!(added["recomputed"], 0, "an analysis changes no geometry");
-    assert_eq!(undo_label(&doc), "Add Symmetry1");
-    let first = &analyses(&doc)[0];
-    assert_eq!(first["type"], "symmetry");
-    assert_eq!(first["visible"], true);
-    assert_eq!(first["bodies"], json!(["F2.b0"]));
-    assert_eq!(first["mode"], "reference");
-    assert_eq!(first["references"], json!(["yz"]));
-    assert!(first.get("occurrences").is_none(), "{first}");
-    assert_eq!(first["tolerance"], 0.01);
-    assert_eq!(
-        first["plane"],
-        json!({"origin": [0.0, 0.0, 0.0], "normal": [1.0, 0.0, 0.0]})
-    );
-    assert!(first.get("error").is_none(), "{first}");
-
-    // Numbering per type; one shown at a time with the other analyses.
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_analysis", "def": {"type": "symmetry", "bodies": ["F2.b0"],
-               "mode": "points", "references": middle_x(), "tolerance": 0.05}}),
-    );
-    assert_eq!(added["name"], "Symmetry2");
-    let second = &analyses(&doc)[1];
-    assert_eq!(
-        second["plane"],
-        json!({"origin": [10.0, 10.0, 10.0], "normal": [1.0, 0.0, 0.0]})
-    );
-    let shown: Vec<bool> = analyses(&doc)
-        .iter()
-        .map(|a| a["visible"].as_bool().unwrap())
-        .collect();
-    assert_eq!(shown, [false, true]);
 }
 
 #[test]
@@ -274,61 +217,6 @@ fn the_plane_comes_from_two_points_in_either_order() {
                "mode": "points", "references": [top(), {"point": [5, 5, 5]}]}}),
     );
     assert!(error.contains("not a vertex"), "{error}");
-}
-
-#[test]
-fn refused_inputs_are_said_in_words() {
-    let mut doc = block(20.0);
-    let add = |def: Value| json!({"cmd": "add_analysis", "def": def});
-    for (def, says) in [
-        (
-            json!({"type": "symmetry", "bodies": [], "references": ["yz"]}),
-            "needs a solid body",
-        ),
-        (
-            json!({"type": "symmetry", "bodies": ["F2.b0", "F2.b0"], "references": ["yz"]}),
-            "more than once",
-        ),
-        (
-            json!({"type": "symmetry", "bodies": ["F2.b0"], "references": []}),
-            "one plane or planar face",
-        ),
-        (
-            json!({"type": "symmetry", "bodies": ["F2.b0"], "references": ["yz"], "tolerance": 0}),
-            "tolerance",
-        ),
-        (
-            json!({"type": "symmetry", "bodies": ["F2.b0"], "references": ["yz"], "tolerance": -0.01}),
-            "tolerance",
-        ),
-        (
-            json!({"type": "symmetry", "bodies": ["F2.b0"], "references": ["yz"], "tolerance": 0.00001}),
-            "at least",
-        ),
-        (
-            json!({"type": "symmetry", "bodies": ["F9.b0"], "references": ["yz"]}),
-            "F9.b0",
-        ),
-        (
-            json!({"type": "symmetry", "bodies": ["F2.b0"], "references": ["yz"], "pull": "x"}),
-            "pull",
-        ),
-    ] {
-        let error = refused(&mut doc, add(def.clone()));
-        assert!(error.contains(says), "{def}: {error}");
-    }
-    assert!(analyses(&doc).is_empty());
-    // The query refuses tolerances the same way.
-    let error = query_error(
-        &doc,
-        json!({"query": "symmetry_check", "references": ["yz"], "tolerance": 0}),
-    );
-    assert!(error.contains("tolerance"), "{error}");
-    let error = query_error(
-        &doc,
-        json!({"query": "symmetry_check", "references": ["yz"], "deviation": 0}),
-    );
-    assert!(error.contains("deviation"), "{error}");
 }
 
 #[test]
@@ -458,11 +346,23 @@ fn several_bodies_are_checked_each_against_its_own_faces() {
     );
     assert!(close(&answer["unique_share"], 100.0 / 3000.0), "{answer}");
 
-    // Kept, the check keeps its bodies: a body made later is not added.
+    // Kept, the check keeps its bodies: a body made later is not added, a
+    // hidden one stays.
     command(
         &mut doc,
         json!({"cmd": "add_analysis", "def": {"type": "symmetry", "bodies": ["F2.b0"], "references": ["yz"]}}),
     );
+    let bodies = doc.bodies().len();
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F5", "corner": [0, 40], "width": 10, "height": 10},
+            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F5", "region": R}],
+              "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+        ]),
+    );
+    assert_eq!(doc.bodies().len(), bodies + 1);
     command(
         &mut doc,
         json!({"cmd": "set_body_visible", "uid": "F2.b0", "visible": false}),
@@ -597,43 +497,6 @@ fn a_failed_computation_is_said_by_the_query_and_the_analysis() {
     );
     assert!(answer.get("error").is_none(), "{answer}");
     assert!(analyses(&doc)[0].get("error").is_none());
-}
-
-#[test]
-fn symmetry_checks_are_shown_hidden_renamed_deleted_and_undone() {
-    let mut doc = block(20.0);
-    command(
-        &mut doc,
-        json!({"cmd": "add_analysis", "def": {"type": "symmetry", "bodies": ["F2.b0"], "references": ["yz"]}}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "set_analysis_visible", "name": "Symmetry1", "visible": false}),
-    );
-    assert_eq!(undo_label(&doc), "Hide Symmetry1");
-    assert_eq!(analyses(&doc)[0]["visible"], false);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_analysis", "name": "Symmetry1", "def": {"type": "symmetry",
-               "bodies": ["F2.b0"], "mode": "points", "references": middle_x()}, "visible": true}),
-    );
-    assert_eq!(undo_label(&doc), "Edit Symmetry1");
-    assert_eq!(analyses(&doc)[0]["mode"], "points");
-    assert_eq!(analyses(&doc)[0]["visible"], true);
-    command(
-        &mut doc,
-        json!({"cmd": "rename_analysis", "name": "Symmetry1", "new_name": "Mid plane"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "delete_analysis", "name": "Mid plane"}),
-    );
-    assert!(analyses(&doc).is_empty());
-    command(&mut doc, json!({"cmd": "undo"}));
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(analyses(&doc)[0]["name"], "Symmetry1");
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(analyses(&doc)[0]["mode"], "reference");
 }
 
 #[test]

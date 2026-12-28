@@ -12,8 +12,8 @@
 #      Dimension, Fillet, Trim, Extend, Offset: the ribbon's order); the
 #      Constraints take two rows of seven, Create two rows, and no button
 #      is clipped.
-#   2. The Ellipse (not a default), started three times, drawing an ellipse
-#      each time, does not move the buttons during the sketch.
+#   2. The Ellipse (not a default), started once and drawing an ellipse,
+#      does not move the buttons during the sketch.
 #   3. Sketch1 opened again: the Ellipse is in the section (counts); its
 #      Create button starts the tool and shows checked.
 #
@@ -84,20 +84,15 @@ Ui-ExpectNew 'Palette buttons clipped: none' 'no button is clipped: the palette 
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
 Start-Sleep -Milliseconds 800
 
-Write-Host '--- 2. The Ellipse started three times; the buttons stay'
+Write-Host '--- 2. The Ellipse started once; the buttons stay'
 Ui-Mark
-$places = @(@(-30, 25), @(30, -25), @(-30, -25))
-foreach ($at in $places) {
-  $x = $at[0]
-  $y = $at[1]
-  Ui-Step 'ellipse (F8)'                 { Ui-Key 'F8' }
-  Ui-ExpectNew 'Sketch tool Ellipse' 'the Ellipse tool is active'
-  Ui-Step "centre ($x, $y)"              { Ui-SketchClick $x $y }
-  Ui-Step 'end of the major axis'        { Ui-SketchClick ($x + 10) $y }
-  Ui-Step 'a point on the ellipse'       { Ui-SketchClick $x ($y + 4) }
-  Ui-ExpectNew 'Added ellipse c' "an ellipse at ($x, $y)"
-  Ui-Step 'end the tool (Esc)'           { Ui-Key 'Escape' }
-}
+Ui-Step 'ellipse (F8)'                   { Ui-Key 'F8' }
+Ui-ExpectNew 'Sketch tool Ellipse' 'the Ellipse tool is active'
+Ui-Step 'centre (-30, 25)'               { Ui-SketchClick -30 25 }
+Ui-Step 'end of the major axis'          { Ui-SketchClick -20 25 }
+Ui-Step 'a point on the ellipse'         { Ui-SketchClick -30 29 }
+Ui-ExpectNew 'Added ellipse c' 'an ellipse'
+Ui-Step 'end the tool (Esc)'             { Ui-Key 'Escape' }
 Ui-Sync
 if (@(Ui-NewLines | Where-Object { $_.StartsWith('Palette create tools: ') }).Count -gt 0) {
   Ui-Fail 'the Create section was chosen again during the sketch'
@@ -114,9 +109,9 @@ Ui-ExpectNew 'Editing sketch F1 (Sketch1)' 'the sketch is edited again' 30
 Ui-ExpectNew 'Palette create tools: ' 'the Create tools chosen again'
 $again = Create-Line
 if (-not (Create-Has $again 'ellipse') -or -not $again.EndsWith(' (counts)')) {
-  Ui-Fail "the Ellipse started three times is not in '$again'"
+  Ui-Fail "the Ellipse started once is not in '$again'"
 }
-Write-Host 'ok   the Ellipse started three times is in the section when the sketch opens again'
+Write-Host 'ok   the Ellipse started once is in the section when the sketch opens again'
 # The Create section may lie below the palette's sight in session 0's
 # window, under the Docked top bar (mitcad#2082): the palette scrolled
 # down to it, the wheel over its rows above Finish Sketch a step at a

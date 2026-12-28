@@ -118,6 +118,12 @@ struct ExtrudeFeatureSpec {
   std::optional<Target> start;
   ExtrudeSide side1;
   std::optional<ExtrudeSide> side2;
+  // A one-sided extrusion up to an object goes toward the object moved by
+  // the target's offset, as before mitcad#6978, not toward the object where
+  // it lies itself: an extrusion set to go away from the object, its offset
+  // longer than the way back, keeps going away and ends the rest of the
+  // offset ahead. For designs saved then (mitcad#7491).
+  bool direction_by_offset = false;
   // Thin walls along chains of sketch curves (mitcad#463), beside the walls
   // of the regions' boundaries; only for a thin extrusion. Each chain holds
   // its curves in order, each running along it, open or closed;

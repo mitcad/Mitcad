@@ -250,6 +250,11 @@ pub struct ManifestComponent {
     /// in [`super::parts`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<DesignPart>,
+    /// What the Piping tool needs of the component (mitcad#7161,
+    /// `docs/libraries.md`, *Piping components*), kept as written; read
+    /// with [`super::piping`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub piping: Option<serde_json::Value>,
 }
 
 /// A manifest's `non_printable` (mitcad#2214): `true` or `false`; any
@@ -407,7 +412,13 @@ pub struct Manifest {
     /// their licences.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<String>,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    /// The oldest MitCad that can use the library (`0.97.0`,
+    /// [`super::needs`]). A value that is no version stops nothing.
+    #[serde(
+        default,
+        deserialize_with = "version_text",
+        skip_serializing_if = "String::is_empty"
+    )]
     pub min_mitcad: String,
     #[serde(default = "millimetres")]
     pub units: String,
@@ -460,6 +471,17 @@ pub struct ManifestItem {
     pub path: String,
 }
 
+/// A version given as a text; any other value as the text it is written
+/// with, which is no version and is told (mitcad#7272).
+pub(super) fn version_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::Null => String::new(),
+        serde_json::Value::String(text) => text,
+        serde_json::Value::Number(number) => format!("{number} (a number)"),
+        other => other.to_string(),
+    })
+}
+
 fn millimetres() -> String {
     "mm".to_owned()
 }
@@ -472,6 +494,10 @@ pub const LIBRARY_FORMAT: &str = "mitcad-library";
 pub struct Problems {
     pub errors: Vec<String>,
     pub warnings: Vec<String>,
+    /// The drop of each path of the designs' flow data at 1 m/s
+    /// (mitcad#7193), for a person to see a wrong unit by: no problem.
+    #[serde(skip)]
+    pub drops: Vec<String>,
 }
 
 impl Problems {
@@ -692,6 +718,13 @@ impl Manifest {
             )),
             Some(_) => {}
         }
+        if !self.min_mitcad.trim().is_empty() && !super::needs::is_mitcad_version(&self.min_mitcad)
+        {
+            out.warn(format!(
+                "min_mitcad is {}, which is not a version of MitCad (such as 0.97.0)",
+                self.min_mitcad.trim()
+            ));
+        }
         if self.units != "mm" {
             out.warn(format!(
                 "the library's units are {}; MitCad's libraries are in mm",
@@ -798,6 +831,8 @@ impl Manifest {
             self.row_problems(c, &label, &mut out);
             // The parts of a design of several parts (mitcad#2909).
             super::parts::check_component(c, &label, &mut out);
+            // Piping components (mitcad#7161).
+            super::piping::check_component(c, &label, &mut out);
         }
         self.supplier_problems(&mut out);
         // Materials and print profiles (mitcad#640): files in their

@@ -35,6 +35,7 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
   registry.add(helixCommand(context));
   registry.add(pipeCommand(context));
   registry.add(wingCommand(context)); // mitcad#6185
+  registry.add(wingStructureCommand(context)); // mitcad#7196
   // the curve tools' Intersection Curve (mitcad#1405), Helix Curve
   // (mitcad#1777) and Isoparametric Curve (mitcad#2522),
   registry.add(intersectionCurveCommand(context));
@@ -87,6 +88,9 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
   registry.add(supportRegionsCommand(context));
   // Infill Zones (mitcad#6068): only to edit one, not offered.
   registry.add(infillZonesCommand());
+  // Silhouette Curve (mitcad#7003): its place is the layout's (the Surface
+  // tab's Curves group, after Intersection Curve).
+  registry.add(silhouetteCurveCommand(context));
 }
 
 } // namespace mitcad

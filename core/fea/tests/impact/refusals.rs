@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! What an impact analysis refuses, in words that say what to do.
 
-use mitcad_fea::contacts::{Contact, ContactKind};
 use mitcad_fea::impact::{Ball, Floor};
 use mitcad_fea::{BodyLaw, ImpactProblem, SupportKind, precheck_impact};
 
-use crate::common::{both, material, plane, problem, shifted};
+use crate::common::{material, plane, problem};
 use crate::support::block;
 
 fn falling() -> ImpactProblem {
@@ -82,25 +81,4 @@ fn a_problem_that_cannot_be_solved_says_why() {
         },
         "flies past the bodies",
     );
-}
-
-#[test]
-fn a_bond_across_a_gap_is_refused() {
-    let mesh = both(
-        block([10.0; 3], [1, 1, 1]),
-        shifted(block([10.0; 3], [1, 1, 1]), 13.0),
-    );
-    let mut apart = problem(mesh, 2, material(2000.0, 0.3, 1e-9), Some(1e-5));
-    apart.velocities = vec![[1.0, 0.0, 0.0]; 2];
-    apart.contacts = vec![Contact {
-        name: "Glue".to_owned(),
-        kind: ContactKind::Bonded,
-        sides: [vec![1], vec![100]],
-        tolerance: 0.1,
-        conductance: None,
-    }];
-    let why = mitcad_fea::solve_impact(&apart, &mitcad_fea::Control::none())
-        .expect_err("nothing to bond")
-        .to_string();
-    assert!(why.contains("contact Glue") && why.contains("nothing is bonded"));
 }

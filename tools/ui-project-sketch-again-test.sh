@@ -31,11 +31,11 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/project-sketch-again.mitcad-ui
 ui_start_display
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   echo "--- $chrome"
   # A new design in a folder of its own for each layout.
   files=$work/$chrome
   mkdir -p "$files"
-  export MITCAD_TEST_WORK=$files MITCAD_TEST_CHROME=$chrome
   "$cli" run "$here/ui-scripts/project-sketch-again.json" --save "$files/project-sketch-again.mitcad" \
     > "$files/cli.log" 2>&1 || { cat "$files/cli.log"; ui_fail "mitcad-cli: the design ($chrome)"; exit 1; }
   [ -f "$files/project-sketch-again.mitcad" ] || { ui_fail "the design was not made ($chrome)"; exit 1; }

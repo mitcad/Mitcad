@@ -729,9 +729,11 @@ void SyncPreferencesBox::fillManageMenu() {
     const QString id = text(profile, "id");
     const QString name = text(profile, "name");
     QString shown = name;
-    QMenu* sub = m_manage->addMenu(shown.replace(QLatin1Char('&'), QLatin1String("&&")));
+    shown.replace(QLatin1Char('&'), QLatin1String("&&"));
     if (!own(profile)) {
-      sub->addAction(tr("Copy to My Profiles…"), this, [this, run, id, name] {
+      // All that can be done with it: no submenu of one entry (mitcad#7264).
+      //: A menu entry; %1 is an organization's settings profile: Copy Workshop to My Profiles…
+      m_manage->addAction(tr("Copy %1 to My Profiles…").arg(shown), this, [this, run, id, name] {
         const QString copy = askName(tr("Copy Settings Profile"), tr("Name of the copy:"), name, tr("Copy"));
         if (!copy.isEmpty()) {
           run(id, "copy", {{QStringLiteral("name"), copy}});
@@ -739,6 +741,7 @@ void SyncPreferencesBox::fillManageMenu() {
       });
       continue;
     }
+    QMenu* sub = m_manage->addMenu(shown);
     sub->addAction(tr("Rename…"), this, [this, run, id, name] {
       const QString next = askName(tr("Rename Settings Profile"), tr("Name:"), name, tr("Rename"));
       if (!next.isEmpty() && next != name) {

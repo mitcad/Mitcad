@@ -29,7 +29,6 @@ mark
 command view.fit
 expect-log '^Start page hidden$'
 wait-idle
-sleep 500
 expect-widget-theme browserDock dark
 expect-widget-theme modelBrowserTree dark
 expect-widget-theme timelineStrip dark
@@ -45,7 +44,6 @@ focus-main
 expect-log '^Preferences: theme light$' 10
 expect-log '^Theme: light [(]preference' 10
 wait-idle
-sleep 500
 expect-widget-theme browserDock light
 expect-widget-theme modelBrowserTree light
 expect-widget-theme timelineStrip light
@@ -61,7 +59,6 @@ expect-dialog-gone '^Preferences$'
 focus-main
 expect-log '^Theme: dark [(]preference' 10
 wait-idle
-sleep 500
 expect-widget-theme browserDock dark
 expect-widget-theme modelBrowserTree dark
 expect-widget-theme timelineStrip dark
@@ -77,7 +74,6 @@ focus-main
 expect-log '^Preferences: theme system$' 10
 expect-log '^Theme: system [(]light[)]$' 10
 wait-idle
-sleep 500
 expect-widget-theme browserDock light
 expect-widget-theme modelBrowserTree light
 expect-widget-theme timelineStrip light
@@ -89,7 +85,6 @@ expect-widget-theme modelBrowserTree ${MITCAD_TEST_THEME_DESKTOP_DARK}
 expect-widget-theme timelineStrip ${MITCAD_TEST_THEME_DESKTOP_DARK}
 color-scheme light
 wait-idle
-sleep 500
 expect-widget-theme modelBrowserTree light
 expect-widget-theme timelineStrip light
 expect-never 'TestDriver: FAIL'

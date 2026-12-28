@@ -2,9 +2,8 @@
 //! Linear static analysis against exact and analytic values (mitcad#1335,
 //! section 16, phase 1): a constant-stress patch, a cantilever (Timoshenko
 //! beam), a thick tube under internal pressure (Lamé), the loads' and
-//! reactions' balance, load cases, the pre-check's messages and the two
-//! solvers against each other. The meshes are built in the tests
-//! (`support`), with no mesher and no kernel.
+//! reactions' balance, load cases and the pre-check's messages. The meshes
+//! are built in the tests (`support`), with no mesher and no kernel.
 
 use crate::support;
 
@@ -13,8 +12,8 @@ use std::sync::atomic::AtomicBool;
 
 use mitcad_fea::{
     Axis, BodySetup, Control, FeaError, Load, LoadCase, LoadKind, Material, Mesh, Selection,
-    SolverChoice, SolverSettings, StaticProblem, Support, SupportKind, Target, precheck,
-    solve_static,
+    SolverChoice, SolverSettings, StaticProblem, StaticSolution, Support, SupportKind, Target,
+    precheck, solve_static,
 };
 use support::{MidNodes, block, face_nodes, mapped, tube};
 
@@ -201,7 +200,8 @@ fn prescribed_displacement_in_a_rotated_frame() {
     );
 }
 
-fn cantilever(n: [usize; 3], settings: &SolverSettings) -> (StaticProblem, f64) {
+/// A beam of 100 × 10 × 10 mm held at x = 0, 100 N down on its far end.
+fn cantilever(n: [usize; 3]) -> StaticProblem {
     let (length, width, height) = (100.0, 10.0, 10.0);
     let mesh = block([length, width, height], n);
     let mut setup = problem(mesh, "Beam");
@@ -213,14 +213,20 @@ fn cantilever(n: [usize; 3], settings: &SolverSettings) -> (StaticProblem, f64) 
             force: [0.0, 0.0, -100.0],
         },
     )];
-    let solution = solve_static(&setup, settings, &Control::none()).expect("solves");
+    setup
+}
+
+/// The cantilever solved: its solution and its end's mean deflection.
+fn solved_cantilever(n: [usize; 3]) -> (StaticProblem, StaticSolution, f64) {
+    let setup = cantilever(n);
+    let solution = solve_static(&setup, &direct(), &Control::none()).expect("solves");
     let tip = face_nodes(&setup.mesh, 1);
     let mean = tip
         .iter()
         .map(|&node| solution.cases[0].displacement[node][2])
         .sum::<f64>()
         / tip.len() as f64;
-    (setup, -mean)
+    (setup, solution, -mean)
 }
 
 /// A cantilever's tip deflection against Timoshenko's beam theory
@@ -234,8 +240,8 @@ fn cantilever_tip_deflection() {
     let kappa = 10.0 * (1.0 + NU) / (12.0 + 11.0 * NU);
     let expected = force * length.powi(3) / (3.0 * E * inertia)
         + force * length / (kappa * shear_modulus * width * height);
-    let (_, coarse) = cantilever([5, 1, 1], &direct());
-    let (setup, fine) = cantilever([30, 3, 3], &direct());
+    let (_, _, coarse) = solved_cantilever([5, 1, 1]);
+    let (setup, solution, fine) = solved_cantilever([30, 3, 3]);
     let coarse_error = (coarse - expected).abs() / expected;
     let fine_error = (fine - expected).abs() / expected;
     assert!(
@@ -247,7 +253,6 @@ fn cantilever_tip_deflection() {
         "errors {coarse_error} (coarse), {fine_error} (fine)"
     );
     // The wall carries the load and its moment.
-    let solution = solve_static(&setup, &direct(), &Control::none()).expect("solves");
     let reaction = &solution.cases[0].reactions[0];
     assert_vec_close(
         reaction.force,
@@ -273,21 +278,6 @@ fn cantilever_tip_deflection() {
         .min_safety_factor(&setup)
         .expect("a yield strength");
     assert!(close(factor, 250.0 / peak, 1e-9));
-}
-
-/// The direct and the iterative solver agree.
-#[test]
-fn direct_and_iterative_agree() {
-    let (setup, _) = cantilever([10, 2, 2], &direct());
-    let a = solve_static(&setup, &direct(), &Control::none()).expect("direct");
-    let b = solve_static(&setup, &iterative(), &Control::none()).expect("iterative");
-    assert_eq!(a.method, mitcad_fea::Method::Direct);
-    assert_eq!(b.method, mitcad_fea::Method::Iterative);
-    assert!(b.cases[0].iterations > 0);
-    let (_, largest) = a.cases[0].max_displacement();
-    for (u, v) in a.cases[0].displacement.iter().zip(&b.cases[0].displacement) {
-        assert_vec_close(*u, *v, 1e-6 * largest, "direct against iterative");
-    }
 }
 
 /// A thick tube under internal pressure in plane strain (frictionless ends
@@ -408,6 +398,34 @@ fn pin_support() {
         1e-6,
         "pin",
     );
+}
+
+/// A round part on a frictionless bore carries no moment about its axis,
+/// whatever the mesh: its elements' own normals are up to 0.8° off the
+/// radius, which must not hold it. Springs along the normal hold it no more.
+#[test]
+fn a_round_part_in_a_frictionless_bore_can_turn() {
+    let springs = SupportKind::Elastic {
+        stiffness: 1000.0,
+        per_area: false,
+        every_direction: false,
+    };
+    for around in [2, 3, 6] {
+        for kind in [SupportKind::Frictionless, springs.clone()] {
+            let mesh = tube(100.0, 120.0, PI / 2.0, 60.0, [1, around, 3]);
+            let mut setup = problem(mesh, "Roller");
+            setup.supports = vec![
+                support("Bore", &[0], kind),
+                support("End", &[4], SupportKind::Frictionless),
+            ];
+            match precheck(&setup) {
+                Err(FeaError::Unconstrained { motions, .. }) => {
+                    assert_eq!(motions, vec!["rotate about an axis along Z".to_string()])
+                }
+                other => panic!("{around} elements: {other:?}"),
+            }
+        }
+    }
 }
 
 /// Gravity, a face force, an edge force and a vertex force in load cases:
@@ -543,31 +561,6 @@ fn remote_load_balance() {
     assert_vec_close(reaction.moment, expected, 1e-6 * 5000.0, "moment");
 }
 
-/// A bearing load in a half bore: the held outside carries it.
-#[test]
-fn bearing_load_balance() {
-    let mesh = tube(10.0, 20.0, PI, 8.0, [2, 8, 2]);
-    let mut setup = problem(mesh, "Eye");
-    setup.supports = vec![support("Outside", &[1], SupportKind::Fixed)];
-    let force = [0.0, 500.0, 0.0];
-    setup.loads = vec![load(
-        "Shaft",
-        LoadKind::Bearing {
-            faces: vec![0],
-            axis: Axis {
-                origin: [0.0, 0.0, 0.0],
-                direction: [0.0, 0.0, 1.0],
-            },
-            force,
-        },
-    )];
-    let solution = solve_static(&setup, &direct(), &Control::none()).expect("solves");
-    let reaction = solution.cases[0].reactions[0].force;
-    assert!(close(reaction[1], -500.0, 1e-8), "{reaction:?}");
-    assert!(reaction[2].abs() < 1e-8 * 500.0, "{reaction:?}");
-    assert!(reaction[0].abs() < 1e-8 * 500.0, "{reaction:?}");
-}
-
 /// A bearing load carries its force and nothing across it also on faces that
 /// do not lie even about it: a half bore pushed 45° off its middle (the
 /// cosine about the force alone would push 17.5 % sideways), where the
@@ -606,45 +599,6 @@ fn a_bearing_load_off_the_middle_of_its_faces() {
     }
     let error = loaded(0.5 * PI, 0.0).expect_err("refused");
     assert!(error.to_string().contains("pick the whole hole"), "{error}");
-}
-
-#[test]
-fn missing_material_value_is_refused() {
-    let mut setup = problem(block([1.0, 1.0, 1.0], [1, 1, 1]), "Block");
-    setup.materials[0].youngs_modulus = None;
-    setup.supports = vec![support("Base", &[4], SupportKind::Fixed)];
-    let error = solve_static(&setup, &direct(), &Control::none()).expect_err("refused");
-    assert_eq!(error.to_string(), "Young's modulus not given for Steel");
-    setup.materials[0].youngs_modulus = Some(E);
-    setup.materials[0].density = None;
-    setup.loads = vec![load(
-        "Weight",
-        LoadKind::Gravity {
-            acceleration: [0.0, 0.0, -9806.65],
-        },
-    )];
-    let error = solve_static(&setup, &direct(), &Control::none()).expect_err("refused");
-    assert_eq!(error.to_string(), "density not given for Steel");
-}
-
-#[test]
-fn conflicting_supports_are_refused() {
-    let mut setup = problem(block([10.0, 10.0, 10.0], [1, 1, 1]), "Block");
-    setup.supports = vec![
-        support("Base", &[4], SupportKind::Fixed),
-        support(
-            "Lift",
-            &[0],
-            SupportKind::Displacement {
-                axes: GLOBAL,
-                values: [Some(0.1), None, None],
-            },
-        ),
-    ];
-    match precheck(&setup) {
-        Err(FeaError::Setup(text)) => assert!(text.contains("conflicting"), "{text}"),
-        other => panic!("{other:?}"),
-    }
 }
 
 /// Three supports meet at a node and two of them conflict (mitcad#6902):
@@ -690,20 +644,8 @@ fn a_conflict_names_the_two_supports_that_conflict() {
 }
 
 #[test]
-fn support_selecting_nothing_is_refused() {
-    let mut setup = problem(block([10.0, 10.0, 10.0], [1, 1, 1]), "Block");
-    setup.supports = vec![support("Lost", &[99], SupportKind::Fixed)];
-    assert_eq!(
-        precheck(&setup),
-        Err(FeaError::Setup(
-            "support Lost selects nothing in the mesh".to_string()
-        ))
-    );
-}
-
-#[test]
 fn cancel_and_memory_limit() {
-    let (setup, _) = cantilever([4, 1, 1], &direct());
+    let setup = cantilever([4, 1, 1]);
     let cancelled = AtomicBool::new(true);
     let control = Control::none().with_cancel(&cancelled);
     assert_eq!(

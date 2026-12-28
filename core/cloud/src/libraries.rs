@@ -33,6 +33,12 @@
 //! `subscription_required`. A version in the library cache is answered from
 //! there and never asked about, whatever became of the subscription.
 //!
+//! A version may need a newer MitCad (mitcad#7272, its manifest's
+//! `min_mitcad`): it is listed with what it needs and not downloaded, and
+//! the newest version that this MitCad can use is the one offered
+//! ([`offer`]). The service's list of versions does not give the field: it
+//! is read from the version's manifest, which comes without the files.
+//!
 //! The curated placement of a library got is kept beside its clone
 //! (mitcad#6930, `mitcad_vcs::library::placement`), so its components stay
 //! in the groups the catalogue lists them in, also offline.
@@ -46,10 +52,12 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use mitcad_vcs::library::edit::{place_text, submit_problems};
 use mitcad_vcs::library::index::LIBRARY_INDEX;
 use mitcad_vcs::library::manifest::{LIBRARY_MANIFEST, Manifest, read_json};
+use mitcad_vcs::library::needs::{NeedsMitcad, needs_json, newer_json, unread_note};
 use mitcad_vcs::library::placement::Placement;
 use mitcad_vcs::library::snapshot::is_closed;
 use mitcad_vcs::library::{LibraryCache, LibraryRepo};
@@ -244,7 +252,7 @@ pub fn library(service: &Service, library: &str) -> Result<Value> {
 
 /// The access level of a version, a card or a page (mitcad#6093);
 /// `everyone` for a service that names none.
-fn access_of(value: &Value) -> &str {
+pub(crate) fn access_of(value: &Value) -> &str {
     value["access"].as_str().unwrap_or("everyone")
 }
 
@@ -260,7 +268,7 @@ fn covers(have: &str, need: &str) -> bool {
 
 /// The level of the account's subscription in force: "" for none, also
 /// signed out; None when the service did not say.
-fn subscription_level(service: &Service) -> Option<String> {
+pub(crate) fn subscription_level(service: &Service) -> Option<String> {
     if !has_account(service) {
         return Some(String::new());
     }
@@ -280,7 +288,7 @@ fn subscription_level(service: &Service) -> Option<String> {
 /// download then says). The page itself says so of its current version
 /// only, so that the account's subscription is asked (once, `level`) for a
 /// version that does not follow from it.
-fn mark_fetchable(page: &mut Value, level: impl Fn() -> Option<String>) {
+pub(crate) fn mark_fetchable(page: &mut Value, level: impl Fn() -> Option<String>) {
     let shown = if page["current"].is_object() {
         access_of(&page["current"]).to_owned()
     } else {
@@ -336,6 +344,182 @@ pub fn approved_version(library: &Value) -> String {
         .and_then(|v| v["version"].as_str())
         .unwrap_or("")
         .to_owned()
+}
+
+/// The `min_mitcad` of the versions read, by the library's address, the
+/// version, and when and how large it was sent: a version never changes.
+fn oldest_known() -> &'static Mutex<BTreeMap<String, String>> {
+    static KNOWN: OnceLock<Mutex<BTreeMap<String, String>>> = OnceLock::new();
+    KNOWN.get_or_init(Mutex::default)
+}
+
+/// What is asked of a library's versions while the one to offer is looked
+/// for.
+struct Versions<'a> {
+    service: &'a Service,
+    library: &'a str,
+    /// Its name for people.
+    name: String,
+    /// The library cache, whose versions are read there.
+    cache: Option<LibraryCache>,
+    /// The file lists read, by version, for the download that follows.
+    read: BTreeMap<String, Value>,
+}
+
+impl Versions<'_> {
+    /// The oldest MitCad that can use `version`, an entry of the library's
+    /// page: as the service gives it, else of the version in the library
+    /// cache, else of its manifest at the service, without its files. Empty
+    /// when it names none, or when it is not known.
+    fn oldest(&mut self, version: &Value) -> String {
+        if let Some(given) = version["min_mitcad"].as_str() {
+            return given.to_owned();
+        }
+        let Some(name) = version["version"].as_str() else {
+            return String::new();
+        };
+        let url = library_url(self.service, self.library);
+        let key = format!(
+            "{url} {name} {} {}",
+            version["created_at"], version["size_bytes"]
+        );
+        let lock = || oldest_known().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(known) = lock().get(&key) {
+            return known.clone();
+        }
+        let kept = self
+            .cache
+            .as_ref()
+            .and_then(|cache| cache.kept_snapshot(&url, name))
+            .map(|kept| kept.manifest.min_mitcad);
+        let oldest = match kept {
+            Some(oldest) => oldest,
+            // Not read (offline, a subscriber's): nothing is stopped by it;
+            // the download then says.
+            None => match snapshot(self.service, self.library, name) {
+                Ok(read) => {
+                    let oldest = manifest_text(&read["manifest"]["min_mitcad"]);
+                    self.read.insert(name.to_owned(), read);
+                    oldest
+                }
+                Err(_) => return String::new(),
+            },
+        };
+        lock().insert(key, oldest.clone());
+        oldest
+    }
+}
+
+/// A manifest's version field as text; one of another form as what it is.
+fn manifest_text(value: &Value) -> String {
+    match value {
+        Value::Null => String::new(),
+        Value::String(text) => text.clone(),
+        Value::Number(number) => format!("{number} (a number)"),
+        other => other.to_string(),
+    }
+}
+
+/// The version of a library that this MitCad would get.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Offer {
+    /// The newest approved version that this MitCad can use and the caller
+    /// may download, "" for none.
+    version: String,
+    /// What the newest version needs when none can be used.
+    needs: Option<NeedsMitcad>,
+    /// What the newest version needs when an older one is offered.
+    newer: Option<NeedsMitcad>,
+    /// The versions whose `min_mitcad` is no version, for the log.
+    notes: Vec<String>,
+}
+
+/// A library's name for people as its page gives it, else its id.
+fn page_name(page: &Value, library: &str) -> String {
+    page["name"]
+        .as_str()
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or(library)
+        .to_owned()
+}
+
+/// Whether Insert from Library offers a version of a library's page:
+/// approved, and not hidden as broken.
+fn is_offered(version: &Value) -> bool {
+    version["state"].as_str().is_none_or(|s| s == "approved")
+        && version["hidden"].as_bool() != Some(true)
+}
+
+/// Marks the versions of a library's page, newest first, with what they need
+/// (`needs_mitcad`, null for nothing) down to the first that this MitCad can
+/// use and the caller may download, and says which one that is. The older
+/// ones are not asked for.
+fn offer(page: &mut Value, versions: &mut Versions<'_>) -> Offer {
+    let mut offer = Offer::default();
+    let mut newest = None;
+    for version in page["versions"].as_array_mut().into_iter().flatten() {
+        version["needs_mitcad"] = Value::Null;
+        // One for subscribers that the caller has no subscription for says
+        // so itself (mitcad#6093).
+        if !offer.version.is_empty()
+            || !is_offered(version)
+            || version["can_fetch"].as_bool() == Some(false)
+        {
+            continue;
+        }
+        let oldest = versions.oldest(version);
+        if let Some(note) = unread_note(&versions.name, &oldest)
+            && !offer.notes.contains(&note)
+        {
+            offer.notes.push(note);
+        }
+        match NeedsMitcad::of(&versions.name, &oldest) {
+            Some(needs) => {
+                version["needs_mitcad"] = needs.json();
+                newest.get_or_insert(needs);
+            }
+            None => {
+                version["version"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .clone_into(&mut offer.version);
+            }
+        }
+    }
+    if offer.version.is_empty() {
+        offer.needs = newest;
+    } else {
+        offer.newer = newest;
+    }
+    offer
+}
+
+/// The version of a library's page (its versions marked by
+/// [`mark_fetchable`]) that this MitCad would get, as `library_info` offers
+/// it; "" for none. With it its file list, when that was read for this.
+pub(crate) fn usable_version(
+    service: &Service,
+    library: &str,
+    page: &mut Value,
+    cache: &LibraryCache,
+) -> (String, Option<Value>) {
+    let mut versions = Versions {
+        service,
+        library,
+        name: page_name(page, library),
+        cache: Some(cache.clone()),
+        read: BTreeMap::new(),
+    };
+    let version = offer(page, &mut versions).version;
+    let read = versions.read.remove(&version);
+    (version, read)
+}
+
+/// The refusal of a version for a newer MitCad, before anything of it is
+/// downloaded.
+fn needs_newer(needs: &NeedsMitcad) -> CloudError {
+    CloudError::new(ErrorClass::NeedsMitcad, needs.reason())
+        .with_detail(json!({"library": needs.library, "mitcad": needs.mitcad}))
 }
 
 /// `GET /libraries/{ref}/placement`: where the library's categories went
@@ -418,7 +602,7 @@ pub fn link_target(
         ErrorClass::NotFound | ErrorClass::Forbidden => missing(code, message),
         _ => error,
     };
-    let page = self::library(service, library).map_err(|error| {
+    let mut page = self::library(service, library).map_err(|error| {
         gone(
             error,
             "library_missing",
@@ -427,11 +611,12 @@ pub fn link_target(
     })?;
     // Only what Insert from Library offers: approved, and not hidden as
     // broken.
-    let offered = page["versions"].as_array().into_iter().flatten().find(|v| {
-        v["version"].as_str() == Some(version)
-            && v["state"].as_str().is_none_or(|s| s == "approved")
-            && v["hidden"].as_bool() != Some(true)
-    });
+    let offered = page["versions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|v| v["version"].as_str() == Some(version) && is_offered(v))
+        .cloned();
     let no_version = "the Community library does not offer that version of the library";
     let Some(offered) = offered else {
         return Err(missing("version_missing", no_version));
@@ -440,11 +625,40 @@ pub fn link_target(
         .map_err(|error| gone(error, "version_missing", no_version))?;
     let manifest: Manifest =
         serde_json::from_value(snapshot["manifest"].clone()).map_err(|_| {
+            // One for a newer MitCad may have what this one cannot read.
+            let oldest = manifest_text(&snapshot["manifest"]["min_mitcad"]);
+            if let Some(needs) = NeedsMitcad::of(&page_name(&page, library), &oldest) {
+                return needs_newer(&needs);
+            }
             CloudError::new(
                 ErrorClass::Other,
                 "MitCad Cloud sent a library version that cannot be read",
             )
         })?;
+    // What the versions need (mitcad#7272): the newer ones that this MitCad
+    // cannot use, and the link's own, whose manifest is here.
+    for entry in page["versions"].as_array_mut().into_iter().flatten() {
+        if entry["version"].as_str() == Some(version) {
+            entry["min_mitcad"] = json!(manifest.min_mitcad);
+        }
+    }
+    offer(
+        &mut page,
+        &mut Versions {
+            service,
+            library,
+            name: manifest.name.clone(),
+            cache: None,
+            read: BTreeMap::new(),
+        },
+    );
+    if let Some(needs) = NeedsMitcad::of(&manifest.name, &manifest.min_mitcad) {
+        for entry in page["versions"].as_array_mut().into_iter().flatten() {
+            if entry["version"].as_str() == Some(version) {
+                entry["needs_mitcad"] = needs.json();
+            }
+        }
+    }
     let Some(found) = manifest.component(component) else {
         return Err(missing(
             "component_missing",
@@ -472,7 +686,7 @@ pub fn link_target(
         "component": {
             "library": {"key": library, "name": manifest.name, "version": version,
                         "official": page["official"].as_bool().unwrap_or(false),
-                        "access": access_of(offered)},
+                        "access": access_of(&offered)},
             "key": found.id, "name": found.name, "standard": found.standard,
             "category": category, "licence": manifest.license_of(found).unwrap_or_default(),
             "tags": found.keywords, "preview_url": preview,
@@ -503,7 +717,12 @@ fn bytes_of(response: reqwest::blocking::Response) -> Result<Vec<u8>> {
 }
 
 /// One blob of a version.
-fn blob(service: &Service, library: &str, version: &str, sha256: &str) -> Result<Vec<u8>> {
+pub(crate) fn blob(
+    service: &Service,
+    library: &str,
+    version: &str,
+    sha256: &str,
+) -> Result<Vec<u8>> {
     if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(CloudError::invalid("not a file of the library"));
     }
@@ -846,20 +1065,41 @@ fn submit_command(service: &Service, command: &Value, control: Option<&Control>)
 /// writes a library's clone at a time (mitcad#6498): a second one waits and
 /// finds the version kept. Cancelled, nothing is kept. The curated placement
 /// is read with a version downloaded and kept beside it (mitcad#6930,
-/// `placed`); without it the version is usable all the same.
+/// `placed`); without it the version is usable all the same. The version
+/// taken when none is named is the newest that this MitCad can use; one
+/// named that needs a newer MitCad is refused by its manifest
+/// (mitcad#7272), and so is a library that has no other.
 fn fetch_command(service: &Service, command: &Value, control: Option<&Control>) -> Result<Value> {
     let library = needed(command, "library")?;
     let cache = PathBuf::from(needed(command, "cache")?);
     let asked = text(command, "version").unwrap_or("latest");
     let url = library_url(service, library);
+    let mut read = BTreeMap::new();
     let wanted = if asked == "latest" {
-        approved_version(&self::library(service, library)?)
+        let mut page = self::library(service, library)?;
+        let mut versions = Versions {
+            service,
+            library,
+            name: page_name(&page, library),
+            cache: Some(LibraryCache::new(&cache)),
+            read: BTreeMap::new(),
+        };
+        let offered = offer(&mut page, &mut versions);
+        read = versions.read;
+        match offered.needs {
+            Some(needs) => return Err(needs_newer(&needs)),
+            None if offered.version.is_empty() => approved_version(&page),
+            None => offered.version,
+        }
     } else {
         version_segment(asked)?;
         asked.to_owned()
     };
     let _turn = turns::take(&format!("library {url} in {}", cache.display()), control)?;
     if let Some(cached) = LibraryCache::new(&cache).kept_snapshot(&url, &wanted) {
+        if let Some(needs) = NeedsMitcad::of(&cached.manifest.name, &cached.manifest.min_mitcad) {
+            return Err(needs_newer(&needs));
+        }
         return Ok(json!({
             "library": library,
             "name": cached.manifest.name,
@@ -877,15 +1117,24 @@ fn fetch_command(service: &Service, command: &Value, control: Option<&Control>) 
             "placed": false,
         }));
     }
-    let snapshot = snapshot(
-        service,
-        library,
-        if wanted.is_empty() {
-            asked
-        } else {
-            wanted.as_str()
-        },
-    )?;
+    let snapshot = match read.remove(&wanted) {
+        Some(read) => read,
+        None => snapshot(
+            service,
+            library,
+            if wanted.is_empty() {
+                asked
+            } else {
+                wanted.as_str()
+            },
+        )?,
+    };
+    if let Some(needs) = NeedsMitcad::of(
+        snapshot["name"].as_str().unwrap_or(library),
+        &manifest_text(&snapshot["manifest"]["min_mitcad"]),
+    ) {
+        return Err(needs_newer(&needs));
+    }
     let version = snapshot["version"]["version"]
         .as_str()
         .filter(|v| !v.is_empty())
@@ -968,11 +1217,25 @@ pub(crate) fn command(name: &str, command: &Value, control: Option<&Control>) ->
             components(&service, &search)
         }
         "library_info" => {
-            let mut page = library(&service, needed(command, "library")?)?;
+            let id = needed(command, "library")?;
+            let mut page = library(&service, id)?;
             mark_fetchable(&mut page, || subscription_level(&service));
+            // What the versions need, and the one that this MitCad would get
+            // (mitcad#7272).
+            let mut versions = Versions {
+                service: &service,
+                library: id,
+                name: page_name(&page, id),
+                cache: text(command, "cache").map(LibraryCache::new),
+                read: BTreeMap::new(),
+            };
+            let offered = offer(&mut page, &mut versions);
             Ok(
                 json!({"review": newest_review(&page), "approved": approved_version(&page),
-                      "library": page}),
+                      "offered": offered.version,
+                      "needs_mitcad": needs_json(offered.needs.as_ref()),
+                      "newer_needs_mitcad": newer_json(offered.newer.as_ref()),
+                      "notes": offered.notes, "library": page}),
             )
         }
         "my_libraries" => {
@@ -1074,6 +1337,85 @@ mod tests {
         let mut old = json!({"versions": [{"version": "1.0.0"}]});
         mark_fetchable(&mut old, || None);
         assert_eq!(old["versions"][0]["can_fetch"], true);
+    }
+
+    /// mitcad#7272: a service that gives each version's `min_mitcad` is asked
+    /// nothing more; the newest version this MitCad can use is offered, and
+    /// neither a hidden one nor one without the subscription is.
+    #[test]
+    fn the_version_offered_is_the_newest_that_this_mitcad_can_use() {
+        // Nothing listens there: a version without the field is unknown.
+        let service = Service::parse("http://127.0.0.1:9").unwrap();
+        let offered = |versions: Value| {
+            let mut page = json!({"name": "Example bolts", "versions": versions});
+            let mut asked = Versions {
+                service: &service,
+                library: "example-bolts",
+                name: page_name(&page, "example-bolts"),
+                cache: None,
+                read: BTreeMap::new(),
+            };
+            let offer = offer(&mut page, &mut asked);
+            (offer, page)
+        };
+        let version = |name: &str, oldest: &str| json!({"version": name, "state": "approved", "min_mitcad": oldest});
+        let mut closed = version("4.0.0", "0.1.0");
+        closed["can_fetch"] = json!(false);
+        let mut hidden = version("3.5.0", "0.1.0");
+        hidden["hidden"] = json!(true);
+        let (offer, page) = offered(json!([
+            closed,
+            hidden,
+            version("3.0.0", "999.0.0"),
+            version("2.0.0", "998.1"),
+            version("1.0.0", "0.1.0"),
+            version("0.9.0", "999.0.0"),
+        ]));
+        assert_eq!(offer.version, "1.0.0");
+        assert_eq!(offer.needs, None);
+        assert_eq!(
+            offer.newer.map(|needs| needs.mitcad),
+            Some("999.0.0".to_owned())
+        );
+        let marks: Vec<&Value> = page["versions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| &v["needs_mitcad"]["mitcad"])
+            .collect();
+        assert_eq!(
+            marks,
+            [
+                &Value::Null,
+                &Value::Null,
+                &json!("999.0.0"),
+                &json!("998.1"),
+                &Value::Null,
+                // Older than the one offered: not looked at.
+                &Value::Null
+            ]
+        );
+        assert_eq!(
+            page["versions"][2]["needs_mitcad"]["text"],
+            "Example bolts needs MitCad 999.0.0 or newer."
+        );
+
+        let (offer, _) = offered(json!([version("2.0.0", "999.0.0")]));
+        assert_eq!(offer.version, "");
+        assert_eq!(
+            offer.needs.map(|needs| needs.mitcad),
+            Some("999.0.0".to_owned())
+        );
+        assert_eq!(offer.newer, None);
+
+        // No version, an empty one and an unknown one stop nothing.
+        for (oldest, notes) in [("soon", 1), ("", 0)] {
+            let (offer, _) = offered(json!([version("2.0.0", oldest)]));
+            assert_eq!(offer.version, "2.0.0", "{oldest}");
+            assert_eq!(offer.notes.len(), notes, "{:?}", offer.notes);
+        }
+        let (offer, _) = offered(json!([{"version": "2.0.0"}]));
+        assert_eq!(offer.version, "2.0.0");
     }
 
     #[test]

@@ -12,11 +12,39 @@ use mitcad_solidcraft::inputs::{self, Kind};
 use mitcad_solidcraft::kinds::{self as k, Direction, ExtrudeConvention, Operation};
 use serde_json::{Value, json};
 
+use super::later_formats as later;
 use super::planes::Frame;
 use super::{Importer, MapResult, Mapped, NotMapped};
-use mitcad_import_base::geom::{cross, dot, unit};
+use mitcad_import_base::geom::{cross, dot, sub, unit};
 
 impl<K: Kernel> Importer<'_, '_, K> {
+    /// The middle of the box round these bodies as they are now
+    /// (SolidCraft's `bodies_centre`).
+    pub(super) fn middle_of(&self, names: &[String]) -> Result<[f64; 3], String> {
+        let mut around: Option<([f64; 3], [f64; 3])> = None;
+        for name in names {
+            let shape = self
+                .doc
+                .body_shape(self.body(name)?)
+                .ok_or("a body it works on is gone")?;
+            let b = self
+                .doc
+                .kernel()
+                .bounding_box(shape)
+                .map_err(|e| e.to_string())?
+                .ok_or("a body it works on has no size")?;
+            around = Some(match around {
+                None => (b.min, b.max),
+                Some((lo, hi)) => (
+                    std::array::from_fn(|i| lo[i].min(b.min[i])),
+                    std::array::from_fn(|i| hi[i].max(b.max[i])),
+                ),
+            });
+        }
+        let (lo, hi) = around.ok_or("it names no bodies")?;
+        Ok(std::array::from_fn(|i| (lo[i] + hi[i]) / 2.0))
+    }
+
     /// The parameter name and expression of the input at `pointer`.
     pub(super) fn input(&self, f: &Feature, pointer: &str) -> (Option<String>, Option<String>) {
         let ins = inputs::inputs(&f.def);
@@ -29,11 +57,21 @@ impl<K: Kernel> Importer<'_, '_, K> {
         }
     }
 
+    /// What the input at `pointer` wants. A value the feature walk does not
+    /// list is read as it is written.
+    pub(super) fn input_kind(&self, f: &Feature, pointer: &str) -> Kind {
+        inputs::inputs(&f.def)
+            .iter()
+            .find(|i| i.pointer == pointer)
+            .map_or(Kind::Unitless, |i| i.kind)
+    }
+
     /// The slot value of the input at `pointer`.
     pub(super) fn slot(&mut self, f: &Feature, pointer: &str) -> Result<String, String> {
         let (name, expr) = self.input(f, pointer);
         let expr = expr.ok_or_else(|| format!("{} has no {pointer}", f.name))?;
-        self.params.slot(self.doc, name.as_deref(), &expr)
+        let kind = self.input_kind(f, pointer);
+        self.params.slot(self.doc, name.as_deref(), &expr, kind)
     }
 
     /// The slot value of the input at `pointer` through `g` (Mitcad's
@@ -46,7 +84,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
     ) -> Result<String, String> {
         let (name, expr) = self.input(f, pointer);
         let expr = expr.ok_or_else(|| format!("{} has no {pointer}", f.name))?;
-        self.params.slot_of(self.doc, name.as_deref(), &expr, g)
+        let kind = self.input_kind(f, pointer);
+        self.params
+            .slot_of(self.doc, name.as_deref(), &expr, kind, g)
     }
 
     /// The value of an expression now (mm, radians).
@@ -66,7 +106,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
     /// The Mitcad features of the file's features by id (a pattern's or a
     /// mirror's seeds; 0 is a name an older design's upgrade found no
     /// feature for).
-    fn features_of(&self, ids: &[u64]) -> Result<Vec<String>, String> {
+    pub(super) fn features_of(&self, ids: &[u64]) -> Result<Vec<String>, String> {
         ids.iter()
             .map(|id| {
                 let f = self.design.feature(*id).ok_or_else(|| {
@@ -103,7 +143,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
     /// new body, as SolidCraft makes it (mitcad#4408); [`map_kind`] notes
     /// it. A join with bodies or with named targets, a cut and an intersect
     /// keep the file's operation.
-    fn operation(
+    pub(super) fn operation(
         &self,
         op: Operation,
         targets: &[String],
@@ -120,7 +160,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
     }
 
     /// The face at a point as a `{"type": "face", ...}` object of an extent.
-    fn object_at(
+    pub(super) fn object_at(
         &self,
         component: ComponentUid,
         p: [f64; 3],
@@ -178,7 +218,9 @@ fn map_kind<K: Kernel>(
     f: &Feature,
     component: ComponentUid,
 ) -> MapResult {
-    let mut notes = Vec::new();
+    // What the formats after 63 add that MitCad's features do not take
+    // (mitcad#7141).
+    let mut notes = super::later_formats::check(f)?;
     if f.participants.iter().any(|p| p == "*")
         && !im.design.components.is_empty()
         && matches!(
@@ -204,10 +246,10 @@ fn map_kind<K: Kernel>(
         "construction_point" => construction_point(im, f, component)?,
         "shell" => shell(im, f, component)?,
         "draft" => draft(im, f, component)?,
-        "hole" => hole(im, f, component)?,
-        "thread" => thread(im, f, component)?,
-        "pattern" => pattern(im, f, component)?,
-        "mirror" => mirror(im, f, component)?,
+        "hole" => super::holes::hole(im, f, component)?,
+        "thread" => super::threads::thread(im, f, component)?,
+        "pattern" => super::patterns::pattern(im, f, component)?,
+        "mirror" => super::patterns::mirror(im, f, component)?,
         "move" => move_bodies(im, f, component)?,
         "scale" => scale_bodies(im, f, component)?,
         "align" => align(im, f, component)?,
@@ -259,8 +301,24 @@ fn map_kind<K: Kernel>(
         "frame_end_cap" => im.frame_end_cap(f, component)?,
         // Cell grids (mitcad#2238).
         "cell_grid" => cell_grid(im, f, component)?,
+        // Living hinges (format 93, mitcad#7214).
+        "living_hinge" => living_hinge(im, f, component)?,
         // Captured positions (format 69, mitcad#5520).
         "capture_position" => im.capture_position(f, component)?,
+        // The kinds of the formats after 63 (mitcad#7141).
+        "dogbone" => super::new_kinds::dogbone(im, f, component)?,
+        "finger_joint" => super::new_kinds::finger_joint(im, f, component)?,
+        "transform_face" => super::new_kinds::transform_face(im, f, component)?,
+        "vertex_chamfer" => super::new_kinds::vertex_chamfer(im, f, component)?,
+        "surface_midsurface" => super::new_kinds::midsurface(im, f, component)?,
+        "surface_rebuild" => super::new_kinds::rebuild_surface(im, f, component)?,
+        "wedge" => super::new_kinds::wedge(im, f, component)?,
+        "form" => super::new_kinds::form(im, f, component)?,
+        "parting_draft" => super::new_kinds::parting_draft(im, f, component)?,
+        kind if super::new_kinds::reason(kind).is_some() => {
+            let why = super::new_kinds::reason(kind).unwrap_or_default();
+            return Err(NotMapped::Unmapped(why.to_owned()));
+        }
         other if im.report.newer.is_some() => {
             return Err(NotMapped::Unmapped(format!(
                 "saved by a newer SolidCraft: a `{other}` feature, which this import does not know"
@@ -316,6 +374,7 @@ fn extrude<K: Kernel>(
     // file does since format 58; a design saved before (`from_level`)
     // started on a plane parallel to the sketch.
     if e.extent.from_level
+        && !later::has(f, "/extent/from_ref")
         && let Some(from) = e.extent.from
         && from_face_slanted(im, f, component, &e, from)
     {
@@ -354,7 +413,7 @@ fn from_face_slanted<K: Kernel>(
         return false;
     };
     let normal = sketch.frame.normal();
-    let index = usize::from(e.extent.to.is_some());
+    let index = usize::from(names_a_face(f, "/extent/to"));
     let Ok((body, face)) = im.face_named(
         component,
         None,
@@ -378,6 +437,13 @@ fn from_face_slanted<K: Kernel>(
             let c = dot(n, normal).abs();
             c < 1.0 - 1e-9 && c > 1e-9
         })
+}
+
+/// Whether the pick at `pointer` of an extrude is a face the file keeps a
+/// name of in `face_names`: a pick given as a reference (`<pointer>_ref`)
+/// has none.
+fn names_a_face(f: &Feature, pointer: &str) -> bool {
+    later::point(f, pointer).is_some() && !later::has(f, &format!("{pointer}_ref"))
 }
 
 /// Whether a component of `pins` (an extrude's `picked_placements`,
@@ -432,8 +498,23 @@ pub(super) fn extrude_def<K: Kernel>(
         .get(&e.sketch)
         .cloned()
         .ok_or("the sketch did not come in")?;
-    // A thin extrude's wall follows its curves; its profiles are not used.
+    // A thin extrude's wall follows its curves; its profiles are not used,
+    // unless it follows their outline (format 85).
     let (profiles, thin) = match (&e.thin, profiles) {
+        (Some(t), _) if later::has(f, "/thin/outline") => {
+            let profiles = im.profiles(e.sketch, &e.profiles)?;
+            if t.side != k::ThinSide::Center && im.any_has_holes(e.sketch, &profiles) {
+                return Err(NotMapped::Unmapped(
+                    "a wall to one side of the outline of a profile with holes, which MitCad puts on the other side round the holes"
+                        .to_owned(),
+                ));
+            }
+            let mut wall = thin_wall(im, f, t, &sketch)?;
+            if let Some(wall) = wall.as_object_mut() {
+                wall.remove("curves");
+            }
+            (profiles, Some(wall))
+        }
         (Some(t), _) => (Vec::new(), Some(thin_wall(im, f, t, &sketch)?)),
         (None, Some(profiles)) => (profiles, None),
         (None, None) => (im.profiles(e.sketch, &e.profiles)?, None),
@@ -450,12 +531,6 @@ pub(super) fn extrude_def<K: Kernel>(
         }
         v
     };
-    // Side two of two sides takes the same taper: side one's slot makes
-    // its parameter (`d7 = 2 deg`, side one's slots map first), side two
-    // names it (mitcad#4407: a second `d7 = …` is refused as a duplicate).
-    let taper2 = taper
-        .as_ref()
-        .map(|t| t.split_once(" = ").map_or(t.clone(), |(n, _)| n.to_owned()));
     let mut flip = false;
     // A negative saved distance turns Through All over, as it turns an
     // entered distance (SolidCraft's `through_all_side`, format 52 on);
@@ -467,63 +542,135 @@ pub(super) fn extrude_def<K: Kernel>(
         && im
             .eval(x.distance.as_str(), Kind::Length)
             .is_ok_and(|d| d < 0.0);
-    let extent = if x.through_all && x.distance2.is_some() {
-        // Two sides (GitHub mitcad/Mitcad#1533): the first through all the
-        // way Direction gives (turned over by a negative saved distance),
-        // the second `distance2` the other way, a negative one turned over
-        // to the first side's side, as SolidCraft reads it whatever the
-        // direction and in designs of every format (the second side of a
-        // side reached from the model goes the other way from where the
-        // first went): MitCad's signed sides. A symmetric direction with a
-        // second distance is no longer symmetric: its first side goes along
-        // the normal.
-        flip = (x.direction == Direction::Negative) != through_all_turned;
-        let d2 = im.slot(f, "/extent/distance2")?;
-        json!({"type": "two_sides",
-            "side1": with_taper(json!({"type": "through_all"}), &taper),
-            "side2": with_taper(json!({"type": "distance", "distance": d2}), &taper2),
-            "signed": true})
+    // The object it runs to: a reference found again (format 72), else the
+    // face or point at the file's pick.
+    let to = match x.to {
+        Some(to) => {
+            let object = match im.object_ref(f, "/extent/to_ref", component)? {
+                Some(object) => object,
+                None => im.object_at(
+                    component,
+                    to,
+                    normal,
+                    f.face_names.first().map(String::as_str),
+                ),
+            };
+            Some((to, object))
+        }
+        None => None,
+    };
+    let to_next = later::has(f, "/extent/to_next");
+    // The taper again, for a second side: side one's slot makes its
+    // parameter (`d7 = 2 deg`, side one's slots map first), side two names
+    // it (mitcad#4407: a second `d7 = …` is refused as a duplicate).
+    let taper_again = taper
+        .as_ref()
+        .map(|t| t.split_once(" = ").map_or(t.clone(), |(n, _)| n.to_owned()));
+    let through_all2 = later::has(f, "/extent/through_all2");
+    let to2 = later::point(f, "/extent/to2");
+    let extent = if x.distance2.is_some() || through_all2 || to2.is_some() {
+        // Two sides (GitHub mitcad/Mitcad#1533): the first the way Direction
+        // gives (turned over by a negative saved distance of Through All, or
+        // towards its object), the second the other way, a negative distance
+        // turned over to the first side's side, as SolidCraft reads it: MitCad's
+        // signed sides. A symmetric direction with a second side is no
+        // longer symmetric: its first side goes along the normal.
+        flip = x.direction == Direction::Negative;
+        let mut signed = true;
+        let side1 = if let Some((at, object)) = to {
+            // The second side goes the other way from where the first went.
+            flip = dot(mitcad_import_base::geom::sub(at, sketch.frame.o), normal) < 0.0;
+            let mut side = json!({"type": "to_object", "object": object});
+            if x.to_offset.is_some() {
+                side["offset"] = json!(im.slot(f, "/extent/to_offset")?);
+            }
+            side
+        } else if x.through_all {
+            flip = flip != through_all_turned;
+            json!({"type": "through_all"})
+        } else if to_next {
+            json!({"type": "to_next"})
+        } else {
+            if x.second_follows_first {
+                // Designs before format 51: the first side goes where its sign
+                // sends it, the second to the other side of it, each by its
+                // distance's size (MitCad's unsigned sides).
+                let first = im.eval(x.distance.as_str(), Kind::Length)?;
+                flip = flip != (first < 0.0);
+                signed = false;
+            }
+            // Format 51: Direction fixes the sides and a sign turns only
+            // its own side over, as MitCad's signed sides (mitcad#765).
+            json!({"type": "distance", "distance": im.slot(f, "/extent/distance")?})
+        };
+        let side2 = if through_all2 {
+            json!({"type": "through_all"})
+        } else if let Some(at) = to2 {
+            let index = usize::from(names_a_face(f, "/extent/to"))
+                + usize::from(names_a_face(f, "/extent/from"));
+            let object = match im.object_ref(f, "/extent/to2_ref", component)? {
+                Some(object) => object,
+                None => im.object_at(
+                    component,
+                    at,
+                    normal,
+                    f.face_names.get(index).map(String::as_str),
+                ),
+            };
+            let mut side = json!({"type": "to_object", "object": object});
+            if later::has(f, "/extent/to_offset2") {
+                side["offset"] = json!(im.slot(f, "/extent/to_offset2")?);
+            }
+            side
+        } else {
+            json!({"type": "distance", "distance": im.slot(f, "/extent/distance2")?})
+        };
+        // Side two takes a taper of its own (format 75), else the same.
+        let taper2 = if later::has(f, "/extent/taper2") {
+            Some(im.slot(f, "/extent/taper2")?)
+        } else {
+            taper_again
+        };
+        let mut two = json!({"type": "two_sides",
+            "side1": with_taper(side1, &taper),
+            "side2": with_taper(side2, &taper2)});
+        if signed {
+            two["signed"] = json!(true);
+        }
+        two
     } else if x.through_all {
         match x.direction {
-            Direction::Symmetric => json!({"type": "through_all", "both_sides": true}),
+            Direction::Symmetric => {
+                with_taper(json!({"type": "through_all", "both_sides": true}), &taper)
+            }
             Direction::Negative => {
                 flip = !through_all_turned;
-                json!({"type": "through_all"})
+                with_taper(json!({"type": "through_all"}), &taper)
             }
             Direction::Positive => {
                 flip = through_all_turned;
-                json!({"type": "through_all"})
+                with_taper(json!({"type": "through_all"}), &taper)
             }
         }
-    } else if let Some(to) = x.to {
+    } else if let Some((to, object)) = to {
         // Towards the object, whichever way the direction says (SolidCraft
         // extrudes to an object below the sketch too).
         flip = dot(mitcad_import_base::geom::sub(to, sketch.frame.o), normal) < 0.0;
-        let mut object = json!({"type": "to_object", "object": im.object_at(component, to, normal, f.face_names.first().map(String::as_str))});
+        let mut object = json!({"type": "to_object", "object": object});
         if x.to_offset.is_some() {
             object["offset"] = json!(im.slot(f, "/extent/to_offset")?);
         }
         with_taper(object, &taper)
-    } else if x.distance2.is_some() {
-        let negative = x.direction == Direction::Negative;
-        let d1 = im.slot(f, "/extent/distance")?;
-        let d2 = im.slot(f, "/extent/distance2")?;
-        let mut two = json!({"type": "two_sides",
-            "side1": with_taper(json!({"type": "distance", "distance": d1}), &taper),
-            "side2": with_taper(json!({"type": "distance", "distance": d2}), &taper2)});
-        if x.second_follows_first {
-            // Designs before format 51: the first side goes where its sign
-            // sends it, the second to the other side of it, each by its
-            // distance's size (MitCad's unsigned sides).
-            let first = im.eval(x.distance.as_str(), Kind::Length)?;
-            flip = negative != (first < 0.0);
+    } else if to_next {
+        // Up to the first material the profile meets (format 85).
+        flip = x.direction == Direction::Negative;
+        if x.direction == Direction::Symmetric {
+            json!({"type": "two_sides",
+                "side1": with_taper(json!({"type": "to_next"}), &taper),
+                "side2": with_taper(json!({"type": "to_next"}), &taper_again)})
         } else {
-            // Format 51: Direction fixes the sides and a sign turns only
-            // its own side over, as MitCad's signed sides (mitcad#765).
-            flip = negative;
-            two["signed"] = json!(true);
+            with_taper(json!({"type": "to_next"}), &taper)
         }
-        two
     } else {
         let d = im.slot(f, "/extent/distance")?;
         match x.direction {
@@ -598,13 +745,16 @@ pub(super) fn extrude_def<K: Kernel>(
         def["start"] = json!({"type": "offset", "offset": im.slot(f, "/extent/start_offset")?});
     }
     if let Some(from) = x.from {
-        let index = usize::from(x.to.is_some());
-        let object = im.object_at(
-            component,
-            from,
-            normal,
-            f.face_names.get(index).map(String::as_str),
-        );
+        let index = usize::from(names_a_face(f, "/extent/to"));
+        let object = match im.object_ref(f, "/extent/from_ref", component)? {
+            Some(object) => object,
+            None => im.object_at(
+                component,
+                from,
+                normal,
+                f.face_names.get(index).map(String::as_str),
+            ),
+        };
         let offset = match x.start_offset {
             Some(_) => json!(im.slot(f, "/extent/start_offset")?),
             None => json!(im.params.unnamed(im.doc, "0")),
@@ -662,7 +812,7 @@ fn revolve_axis<K: Kernel>(
     // A construction axis (format 31) or an edge or round face of the
     // model (format 39), where MitCad finds it.
     let model = match axis {
-        k::AxisRef::Construction { name } => Some(k::GeoRef::Axis { name: name.clone() }),
+        k::AxisRef::Construction { feature } => Some(k::GeoRef::Axis { feature: *feature }),
         k::AxisRef::Model { geo } => Some(geo.clone()),
         _ => None,
     };
@@ -674,15 +824,11 @@ fn revolve_axis<K: Kernel>(
         let line = im.doc.resolve_axis(&r)?;
         return Ok((reference, line.origin, line.direction));
     }
-    // A fixed line; its origin's expressions (format 51) where they put it
-    // now.
+    // A line through a point: its origin's expressions (format 51) move it
+    // (mitcad#7141).
     if let k::AxisRef::Line { origin, dir } = axis {
-        let o = [
-            im.eval(origin[0].as_str(), Kind::Length)?,
-            im.eval(origin[1].as_str(), Kind::Length)?,
-            im.eval(origin[2].as_str(), Kind::Length)?,
-        ];
-        return Ok((json!({"origin": o, "direction": dir}), o, *dir));
+        let o = im.position(origin)?;
+        return Ok((im.axis_reference(&o, *dir, component)?, o.now, *dir));
     }
     // A line of another sketch than the profile's (format 52).
     let sketch = match axis {
@@ -747,22 +893,7 @@ fn revolve<K: Kernel>(
     let r: k::Revolve = f.typed()?;
     let def = revolve_def(im, f, component, &r, None)?;
     im.add(&def, Some(&f.name), component)?;
-    Ok(Mapped::partial(line_axis_notes(&r.axis)))
-}
-
-/// A revolve's fixed axis whose origin is expressions (format 51) is fixed
-/// where they put it now.
-pub(super) fn line_axis_notes(axis: &k::AxisRef) -> Vec<String> {
-    match axis {
-        k::AxisRef::Line { origin, .. }
-            if origin
-                .iter()
-                .any(|e| mitcad_solidcraft::expr::literal(e.as_str(), 1.0).is_none()) =>
-        {
-            vec!["its axis is fixed where its expressions put it now".to_owned()]
-        }
-        _ => Vec::new(),
-    }
+    Ok(Mapped::parametric())
 }
 
 /// The definition of a revolve; `profiles` instead of the file's selection
@@ -798,7 +929,9 @@ pub(super) fn revolve_def<K: Kernel>(
     let angle = r.angle.as_str();
     let full = mitcad_solidcraft::expr::literal(angle, std::f64::consts::PI / 180.0)
         .is_some_and(|a| (a.abs() - std::f64::consts::TAU).abs() < 1e-9);
-    let extent = if let Some(to) = r.to {
+    let extent = if later::has(f, "/to_ref") {
+        json!({"type": "to_object", "object": revolve_object(im, f, r, component)?})
+    } else if let Some(to) = r.to {
         json!({"type": "to_object", "object": im.object_at(component, to, s.frame.normal(), f.face_names.first().map(String::as_str))})
     } else if full && r.angle2.is_none() {
         json!({"type": "full"})
@@ -821,6 +954,51 @@ pub(super) fn revolve_def<K: Kernel>(
         json!({"type": "revolve", "profiles": profiles, "axis": axis, "extent": extent,
         "operation": operation, "participants": participants}),
     )
+}
+
+/// The object a revolve runs to given as a reference (format 87): a plane
+/// through the axis, or a point, which stands for the plane through the axis
+/// and the point (a hidden construction plane: MitCad's revolve takes no
+/// point).
+fn revolve_object<K: Kernel>(
+    im: &mut Importer<'_, '_, K>,
+    f: &Feature,
+    r: &k::Revolve,
+    component: ComponentUid,
+) -> Result<Value, NotMapped> {
+    let value = f.def.get("to_ref").cloned().unwrap_or(Value::Null);
+    let geo: k::GeoRef =
+        serde_json::from_value(value).map_err(|e| format!("the object it runs to: {e}"))?;
+    if later::is_plane(&geo) {
+        let object = im.object_ref(f, "/to_ref", component)?;
+        return Ok(object.ok_or("the object it runs to is missing")?);
+    }
+    let axis = match &r.axis {
+        k::AxisRef::SketchLine { curve, sketch } => k::GeoRef::SketchCurve {
+            sketch: sketch.unwrap_or(r.sketch),
+            curve: curve.clone(),
+        },
+        k::AxisRef::World { axis } => k::GeoRef::World { axis: axis.clone() },
+        k::AxisRef::Model { geo } => geo.clone(),
+        k::AxisRef::Construction { feature } => k::GeoRef::Axis { feature: *feature },
+        k::AxisRef::SketchAxis { .. } | k::AxisRef::Line { .. } => {
+            return Err(NotMapped::Unmapped(
+                "it turns to a point about an axis no geometry of the design holds, so no plane through both can be made"
+                    .to_owned(),
+            ));
+        }
+    };
+    let plane = later::plane_through(axis, geo);
+    let made = im.plane_ref(&plane, &mut std::iter::empty(), component, None)?;
+    if let Some(uid) = made
+        .geom
+        .as_str()
+        .and_then(|g| g.parse::<FeatureUid>().ok())
+    {
+        let _ = im.doc.set_feature_visible(uid, false);
+        im.helpers.insert(uid);
+    }
+    Ok(json!({"type": "plane", "plane": made.geom}))
 }
 
 /// The centre of a sketch's non-construction points, in component
@@ -872,12 +1050,6 @@ fn fillet<K: Kernel>(
     component: ComponentUid,
 ) -> MapResult {
     let fl: k::Fillet = f.typed()?;
-    if !fl.setbacks.is_empty() {
-        return Err(NotMapped::Unmapped(
-            "corners set back by distances of their own, which MitCad's fillet does not take"
-                .to_owned(),
-        ));
-    }
     let mut notes = Vec::new();
     // Rounds that turn round a sharp side edge swept round it (format 51):
     // MitCad's meet as its fillet makes them.
@@ -899,40 +1071,84 @@ fn fillet<K: Kernel>(
     if !fl.edge_radii.is_empty() {
         return edge_radii_fillet(im, f, component, &fl, notes);
     }
-    let groups = edges_by_body(im, component, fl.body.as_deref(), &fl.edges, &f.edge_names)?;
-    let radius = im.slot(f, "/radius")?;
+    if matches!(fl.style, k::FilletStyle::FullRound) {
+        return full_round(im, f, component, &fl);
+    }
+    let mut groups = edges_by_body(im, component, fl.body.as_deref(), &fl.edges, &f.edge_names)?;
+    // Whole faces picked (format 78): every edge round them, on every
+    // recompute.
+    let faces = faces_by_body(im, f, component, fl.body.as_deref())?;
+    for (key, (b, _)) in &faces {
+        groups.entry(key.clone()).or_insert((*b, Vec::new()));
+    }
+    // Corners set back by distances of their own, by the body the corner is
+    // on.
+    let mut setbacks: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    for (i, corner) in fl.setbacks.iter().enumerate() {
+        let (key, vertex) = groups
+            .iter()
+            .find_map(|(key, (b, _))| Some((key.clone(), im.vertex_of(*b, corner.vertex)?)))
+            .ok_or("a corner it sets back is not on the bodies it rounds")?;
+        let distance = im.slot(f, &format!("/setbacks/{i}/distance"))?;
+        setbacks
+            .entry(key)
+            .or_default()
+            .push(json!({"vertex": vertex, "distance": distance}));
+    }
+    // (A variable radius is part of its law's control radii.)
+    let radius = match fl.style {
+        k::FilletStyle::Variable { .. } => String::new(),
+        _ => im.slot(f, "/radius")?,
+    };
     let size = match &fl.style {
+        // Taken above.
+        k::FilletStyle::FullRound => json!({"type": "full_round"}),
+        k::FilletStyle::TwoDistance { distance2, .. } => {
+            // Which face takes which distance is the geometry kernel's
+            // choice in SolidCraft, and the file does not say it.
+            if distance2 != &fl.radius {
+                return Err(NotMapped::Unmapped(
+                    "a round of two different distances: the file does not say which of the two faces takes which"
+                        .to_owned(),
+                ));
+            }
+            json!({"type": "asymmetric", "distance1": radius,
+                "distance2": im.slot(f, "/style/distance2")?})
+        }
         k::FilletStyle::Constant | k::FilletStyle::Curvature => {
             json!({"type": "constant", "radius": radius})
         }
         k::FilletStyle::Chord => json!({"type": "chord_length", "length": radius}),
-        k::FilletStyle::Variable { mid, smooth, .. } => {
-            let end = im.slot(f, "/style/radius2")?;
-            let mut mids = Vec::new();
-            for (i, (at, _)) in mid.iter().enumerate() {
-                mids.push(
-                    json!({"position": at, "radius": im.slot(f, &format!("/style/mid/{i}/1"))?}),
-                );
+        // The radius along each edge from its end nearest `start`: straight
+        // between the radii given, or a cubic through them.
+        k::FilletStyle::Variable {
+            start, mid, smooth, ..
+        } => {
+            varies_on_edges(&faces)?;
+            let (knots, controls) = variable_law(im, f, mid, *smooth)?;
+            spline_fillet(
+                im, f, component, &fl, &groups, *start, &knots, &controls, &mut notes,
+            )?;
+            if let Some(fit) = fl.fit.as_deref().filter(|fit| *fit != "exact") {
+                notes.push(format!(
+                    "the radius is exact (the file reduces or tapers it where it does not fit: `{fit}`)"
+                ));
             }
-            if !smooth && !mid.is_empty() {
-                notes.push(
-                    "the radius varies smoothly between the mid radii (straight in the file)"
-                        .to_owned(),
-                );
-            }
-            notes.push("the variable radius starts at the kernel's end of the chain".to_owned());
-            json!({"type": "variable", "start": radius, "end": end, "mid": mids})
+            return Ok(Mapped::partial(notes));
         }
         k::FilletStyle::Spline {
             start,
             knots,
             radii,
         } => {
+            varies_on_edges(&faces)?;
             let mut controls = vec![radius];
             for i in 0..radii.len() {
                 controls.push(im.slot(f, &format!("/style/radii/{i}"))?);
             }
-            spline_fillet(im, f, component, &groups, *start, knots, &controls)?;
+            spline_fillet(
+                im, f, component, &fl, &groups, *start, knots, &controls, &mut notes,
+            )?;
             if let Some(fit) = fl.fit.as_deref().filter(|fit| *fit != "exact") {
                 notes.push(format!(
                     "the radius is exact (the file reduces or tapers it where it does not fit: `{fit}`)"
@@ -956,16 +1172,23 @@ fn fillet<K: Kernel>(
         );
     }
     let several = groups.len() > 1;
-    for (i, (b, edges)) in groups.values().enumerate() {
+    for (i, (key, (b, edges))) in groups.iter().enumerate() {
         // Only the picked edges (format 49), else their tangent chains.
         let mut set =
             json!({"edges": edges, "size": size.clone(), "tangent_chain": fl.tangent_chain});
+        if let Some((_, faces)) = faces.get(key) {
+            set["faces"] = json!(faces);
+        }
         if curvature {
             set["continuity"] = json!("curvature");
         }
         let mut def = json!({"type": "fillet", "body": b.to_string(), "sets": [set]});
         if corners {
             def["rolling_ball_corners"] = json!(false);
+        }
+        if let Some(corners) = setbacks.get(key) {
+            def["rolling_ball_corners"] = json!(false);
+            def["setbacks"] = json!(corners);
         }
         let name = if several {
             format!("{} ({})", f.name, i + 1)
@@ -975,6 +1198,80 @@ fn fillet<K: Kernel>(
         im.add(&def, Some(&name), component)?;
     }
     Ok(Mapped::partial(notes))
+}
+
+/// The whole faces a fillet or a chamfer picks (`faces`), by body.
+fn faces_by_body<K: Kernel>(
+    im: &Importer<'_, '_, K>,
+    f: &Feature,
+    component: ComponentUid,
+    body: Option<&str>,
+) -> Result<BTreeMap<String, (BodyUid, Vec<String>)>, String> {
+    let mut out: BTreeMap<String, (BodyUid, Vec<String>)> = BTreeMap::new();
+    for (i, p) in later::points(f, "/faces").into_iter().enumerate() {
+        let (b, face) =
+            im.face_named(component, body, p, f.face_names.get(i).map(String::as_str))?;
+        let entry = out.entry(b.to_string()).or_insert((b, Vec::new()));
+        if !entry.1.contains(&face) {
+            entry.1.push(face);
+        }
+    }
+    Ok(out)
+}
+
+/// A full round (format 100): the file picks a side, the end to round and
+/// the opposite side; MitCad's full round takes the two edges of the end,
+/// where it meets the sides.
+fn full_round<K: Kernel>(
+    im: &mut Importer<'_, '_, K>,
+    f: &Feature,
+    component: ComponentUid,
+    fl: &k::Fillet,
+) -> MapResult {
+    let picks = later::points(f, "/faces");
+    let mut faces = Vec::new();
+    for (i, p) in picks.iter().enumerate() {
+        let name = f.face_names.get(i).map(String::as_str);
+        faces.push(im.face_named(component, fl.body.as_deref(), *p, name)?);
+    }
+    let [(b, side1), (_, end), (_, side2)] = faces.as_slice() else {
+        return Err(NotMapped::Failed(
+            "a full round needs a side, the end to round and the opposite side".to_owned(),
+        ));
+    };
+    if faces.iter().any(|(other, _)| other != b) {
+        return Err(NotMapped::Failed(
+            "the three faces of its full round are on different bodies".to_owned(),
+        ));
+    }
+    let shape = im
+        .doc
+        .body_shape(*b)
+        .ok_or("the body it rounds has no shape")?;
+    let mut edges: Vec<String> = Vec::new();
+    for side in [side1, side2] {
+        let between = |name: &mitcad_model::EdgeName| {
+            let on = |face: &String| name.faces().iter().any(|n| n.to_string() == *face);
+            on(end) && on(side)
+        };
+        let found = im
+            .doc
+            .kernel()
+            .edges(shape)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .filter_map(|e| e.name)
+            .find(|name| {
+                name.parse::<mitcad_model::EdgeName>()
+                    .is_ok_and(|n| between(&n))
+            })
+            .ok_or("the end it rounds does not meet both sides in an edge")?;
+        edges.push(found);
+    }
+    let def = json!({"type": "fillet", "body": b.to_string(),
+        "sets": [{"edges": edges, "size": {"type": "full_round"}}]});
+    im.add(&def, Some(&f.name), component)?;
+    Ok(Mapped::parametric())
 }
 
 /// A fillet that rounds each picked edge at its own radius (`edge_radii`,
@@ -1005,7 +1302,7 @@ fn edge_radii_fillet<K: Kernel>(
         && !fl.tangent_chain;
     if !plain {
         return Err(NotMapped::Failed(
-            "each edge at its own radius is a constant round of the picked edges alone: it takes a constant radius, an exact fit, rolling corners, no setbacks, mitred turns and no tangent chains (SolidCraft refuses it too)"
+            "each edge at its own radius is a constant round of the picked edges alone: it takes a constant radius, an exact fit, rolling corners, no setbacks, mitered turns and no tangent chains (SolidCraft refuses it too)"
                 .to_owned(),
         ));
     }
@@ -1046,28 +1343,107 @@ fn edge_radii_fillet<K: Kernel>(
     Ok(Mapped::partial(notes))
 }
 
+/// A radius that varies runs along picked edges, not round picked faces.
+fn varies_on_edges(faces: &BTreeMap<String, (BodyUid, Vec<String>)>) -> Result<(), NotMapped> {
+    if faces.is_empty() {
+        Ok(())
+    } else {
+        Err(NotMapped::Unmapped(
+            "a varying radius round whole faces: each of their edges would need an end to start from"
+                .to_owned(),
+        ))
+    }
+}
+
+/// A variable radius as a B-spline of the position along the edge, its
+/// knots and the slots of its control radii: straight between the radii,
+/// or, `smooth` through three or more, cubic pieces whose slope at each is
+/// that of the line between its neighbours (`RadiusSpline::through`).
+fn variable_law<K: Kernel>(
+    im: &mut Importer<'_, '_, K>,
+    f: &Feature,
+    mid: &[(f64, k::Expr)],
+    smooth: bool,
+) -> Result<(Vec<f64>, Vec<String>), String> {
+    let mut points = vec![(0.0, im.term(f, "/radius")?)];
+    for (i, (at, _)) in mid.iter().enumerate() {
+        points.push((*at, im.term(f, &format!("/style/mid/{i}/1"))?));
+    }
+    points.push((1.0, im.term(f, "/style/radius2")?));
+    points.sort_by(|a, b| a.0.total_cmp(&b.0));
+    points.dedup_by(|a, b| (a.0 - b.0).abs() < 1e-9);
+    let n = points.len();
+    if !smooth || n < 3 {
+        let mut knots = vec![0.0];
+        knots.extend(points.iter().map(|p| p.0));
+        knots.push(1.0);
+        let radii = points
+            .iter()
+            .map(|(_, r)| im.params.unnamed(im.doc, r))
+            .collect();
+        return Ok((knots, radii));
+    }
+    // A third of the span from point `i` along its slope.
+    let handle = |i: usize, span: f64| {
+        let ((t0, r0), (t1, r1)) = (&points[i.saturating_sub(1)], &points[(i + 1).min(n - 1)]);
+        format!("{} * ({r1} - {r0})", span / 3.0 / (t1 - t0))
+    };
+    let mut knots = vec![0.0; 4];
+    let mut radii = vec![points[0].1.clone()];
+    for i in 0..n - 1 {
+        let ((t0, r0), (t1, r1)) = (&points[i], &points[i + 1]);
+        let span = t1 - t0;
+        radii.push(format!("{r0} + {}", handle(i, span)));
+        radii.push(format!("{r1} - {}", handle(i + 1, span)));
+        radii.push(r1.clone());
+        knots.extend(if i + 2 == n {
+            vec![1.0; 4]
+        } else {
+            vec![*t1; 3]
+        });
+    }
+    let radii = radii.iter().map(|r| im.params.unnamed(im.doc, r)).collect();
+    Ok((knots, radii))
+}
+
 /// A fillet whose radius along each edge is a B-spline of the position
 /// (mitcad#464): the file rounds its edges one at a time, each from its end
 /// nearest `start`, so each edge is a Mitcad fillet of its own with a
 /// spline radius starting at that end. `radii` are the slots of the control
 /// radii (the file's `radius` and its `radii`).
+#[allow(clippy::too_many_arguments)]
 fn spline_fillet<K: Kernel>(
     im: &mut Importer<'_, '_, K>,
     f: &Feature,
     component: ComponentUid,
+    fl: &k::Fillet,
     groups: &BTreeMap<String, (BodyUid, Vec<String>)>,
     start: [f64; 3],
     knots: &[f64],
     radii: &[String],
+    notes: &mut Vec<String>,
 ) -> Result<(), NotMapped> {
     let count: usize = groups.values().map(|(_, edges)| edges.len()).sum();
     let mut k = 0;
     for (b, edges) in groups.values() {
         for edge in edges {
             k += 1;
-            let vertex = im.edge_end_vertex(*b, edge, start)?;
-            let set = json!({"edges": [edge], "size": {"type": "spline", "start_vertex": vertex,
-                "knots": knots, "radii": radii}, "tangent_chain": false});
+            // Along the picked edge's whole tangent chain (format 75) the
+            // radius starts at the chain's end.
+            let vertex = if fl.tangent_chain {
+                im.vertex_of(*b, start)
+            } else {
+                Some(im.edge_end_vertex(*b, edge, start)?)
+            };
+            let mut size = json!({"type": "spline", "knots": knots, "radii": radii});
+            match vertex {
+                Some(vertex) => size["start_vertex"] = json!(vertex),
+                None => notes.push(
+                    "the varying radius starts at the end of the chain MitCad finds first"
+                        .to_owned(),
+                ),
+            }
+            let set = json!({"edges": [edge], "size": size, "tangent_chain": fl.tangent_chain});
             let def = json!({"type": "fillet", "body": b.to_string(), "sets": [set]});
             let name = if count > 1 {
                 format!("{} ({k})", f.name)
@@ -1117,7 +1493,13 @@ fn chamfer<K: Kernel>(
         } else {
             vec![json!({"edges": edges, "size": size.clone(), "tangent_chain": c.tangent_chain})]
         };
-        let def = json!({"type": "chamfer", "body": b.to_string(), "sets": sets});
+        let mut def = json!({"type": "chamfer", "body": b.to_string(), "sets": sets});
+        // How three chamfered edges close their corner (format 77).
+        match later::text(f, "/corner") {
+            Some("mitre") => def["corner"] = json!("miter"),
+            Some("chamfer") => def["corner"] = json!("chamfer"),
+            _ => {}
+        }
         let name = if several {
             format!("{} ({})", f.name, i + 1)
         } else {
@@ -1160,125 +1542,111 @@ fn up_face<K: Kernel>(
     Some(faces[pick].to_string())
 }
 
-/// A primitive on the plane across its axis through its base point.
+/// The three expressions of a point or direction field.
+fn triple(f: &Feature, key: &str) -> [k::Expr; 3] {
+    std::array::from_fn(|i| {
+        k::Expr(
+            f.def[key]
+                .get(i)
+                .and_then(inputs::expr_text)
+                .unwrap_or_else(|| "0".to_owned()),
+        )
+    })
+}
+
+/// Where a primitive stands: on `plane` at the coordinates given, or
+/// placed by picked or construction geometry (`at`).
+enum Stand {
+    Plane(Value, [Value; 2]),
+    At(Value),
+}
+
+/// A primitive on the plane across its axis through its base point. The
+/// position follows its expressions (mitcad#7141): along an origin plane's
+/// axes as the primitive's own coordinates and the height of the plane it
+/// stands on; across any other axis as a construction point it is placed
+/// at.
 fn primitive<K: Kernel>(
     im: &mut Importer<'_, '_, K>,
     f: &Feature,
     component: ComponentUid,
 ) -> MapResult {
-    let mut notes = Vec::new();
     let mut centred = false;
+    let mut turn = None;
+    let mut references = Vec::new();
+    let z = || ["0", "0", "1"].map(|e| k::Expr(e.to_owned()));
     let (corner_key, axis, op) = match f.kind.as_str() {
         "box" => {
             let b: k::BoxPrimitive = f.typed()?;
             centred = b.centred;
-            ("corner", [0.0, 0.0, 1.0], b.operation)
+            // Turned about its point (format 77).
+            turn = b.turn;
+            ("corner", z(), b.operation)
         }
         "cylinder" => {
             let c: k::Cylinder = f.typed()?;
-            if !c.references.is_empty() {
-                // Format 41: drawn at its distances from the edges, `base`
-                // where it was first placed.
-                return Err(NotMapped::Unmapped(
-                    "it is placed by distances from edges of the face it stands on, which MitCad's cylinder does not take".to_owned(),
-                ));
-            }
+            // Format 41: placed by distances from edges of its face.
+            references = c.references;
             ("base", c.axis, c.operation)
         }
         // A cone or a frustum (format 40, mitcad#2239): placed as a
         // cylinder, its base on the plane.
         "cone" => {
             let c: k::Cone = f.typed()?;
+            references = c.references;
             ("base", c.axis, c.operation)
         }
         "sphere" => {
             let s: k::Sphere = f.typed()?;
-            ("center", [0.0, 0.0, 1.0], s.operation)
+            ("center", z(), s.operation)
         }
         _ => {
             let t: k::Torus = f.typed()?;
-            ("center", [0.0, 0.0, 1.0], t.operation)
+            ("center", z(), t.operation)
         }
     };
-    let at: Vec<String> = (0..3)
-        .map(|i| {
-            f.def[corner_key]
-                .get(i)
-                .and_then(inputs::expr_text)
-                .unwrap_or_else(|| "0".to_owned())
-        })
-        .collect();
-    let mut p = [
-        im.eval(&at[0], Kind::Length)?,
-        im.eval(&at[1], Kind::Length)?,
-        im.eval(&at[2], Kind::Length)?,
-    ];
-    if at
-        .iter()
-        .any(|e| mitcad_solidcraft::expr::literal(e, 1.0).is_none())
-    {
-        notes.push("its position is fixed where its expressions put it now".to_owned());
-    }
-    // A box placed by its center (format 54): its corner where its size
-    // puts it now, its height both ways.
+    let mut p = im.position(&triple(f, corner_key))?;
+    let axis = im.direction(&axis)?;
+    // The box's own axes: the component's, or turned.
+    let (x_axis, y_axis, up) = match &turn {
+        Some(m) => {
+            let column = |i: usize| unit([m[i][0], m[i][1], m[i][2]]);
+            (
+                column(0).ok_or("the box's turn is no rotation")?,
+                column(1).ok_or("the box's turn is no rotation")?,
+                column(2).ok_or("the box's turn is no rotation")?,
+            )
+        }
+        None => ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], axis.now),
+    };
+    // A box placed by its center (format 54): its corner half its size
+    // from it, so that a new length or width grows it both ways; its height
+    // both ways of the plane.
     if centred {
-        let half = |im: &mut Importer<'_, '_, K>, pointer: &str| -> Result<f64, String> {
+        for (pointer, along) in [("/length", x_axis), ("/width", y_axis)] {
+            let half = im.input_linear(f, pointer)?.times(-0.5);
             let (_, expr) = im.input(f, pointer);
-            let expr = expr.ok_or_else(|| format!("{} has no {pointer}", f.name))?;
-            Ok(im.eval(&expr, Kind::Length)? / 2.0)
-        };
-        p[0] -= half(im, "/length")?;
-        p[1] -= half(im, "/width")?;
-        notes.push(
-            "its corner is fixed where its center and size put it now: a new length or width grows it from that corner"
-                .to_owned(),
-        );
-    }
-    // The plane across the axis through the point: an origin plane when
-    // the axis is one of the model's, moved along its normal.
-    let axis = unit(axis).ok_or("the axis has no direction")?;
-    let frame = if (axis[2] - 1.0).abs() < 1e-12 {
-        ("xy", Frame::XY)
-    } else if (axis[1] - 1.0).abs() < 1e-12 {
-        (
-            "xz",
-            Frame {
-                o: [0.0; 3],
-                x: [1.0, 0.0, 0.0],
-                y: [0.0, 0.0, -1.0],
-            },
-        )
-    } else if (axis[0] - 1.0).abs() < 1e-12 {
-        (
-            "yz",
-            Frame {
-                o: [0.0; 3],
-                x: [0.0, 0.0, -1.0],
-                y: [0.0, 1.0, 0.0],
-            },
-        )
-    } else {
-        ("", Frame::XY)
-    };
-    let (plane, uv) = if frame.0.is_empty() {
-        let x = unit(cross([0.0, 0.0, 1.0], axis)).unwrap_or([1.0, 0.0, 0.0]);
-        let def = json!({"type": "construction_plane",
-            "definition": {"type": "fixed", "origin": p, "x_axis": x, "y_axis": cross(axis, x)}});
-        let uid = im.add_helper(&def, component)?;
-        (json!(uid.to_string()), [0.0, 0.0])
-    } else {
-        let fr = frame.1;
-        let n = fr.normal();
-        let height = dot(p, n);
-        let uv = [dot(p, fr.x), dot(p, fr.y)];
-        if height.abs() < 1e-12 {
-            (json!(frame.0), uv)
-        } else {
-            let def = json!({"type": "construction_plane",
-                "definition": {"type": "offset", "plane": frame.0, "distance": height}});
-            let uid = im.add_helper(&def, component)?;
-            (json!(uid.to_string()), uv)
+            let now = im.eval(&expr.unwrap_or_default(), Kind::Length)? / 2.0;
+            p = p.moved(along, &half, -now);
         }
+    }
+    let stand = if !references.is_empty() {
+        let down = up.map(|v| -v);
+        let at = im.at_edges(f, &references, &p, down, component)?;
+        // It stands on the face it is measured on, square to it.
+        let normal = im.mitcad_frame(&at_plane(&at))?.normal();
+        if !super::positions::same_direction(normal, up) {
+            return Err(NotMapped::Unmapped(
+                "it is placed by distances from edges of a face it does not stand square on"
+                    .to_owned(),
+            ));
+        }
+        Stand::At(at)
+    } else if let Some(components) = &axis.follows {
+        let (point, plane) = im.plane_square_to(&p, components, component)?;
+        Stand::At(json!({"point": point, "plane": plane}))
+    } else {
+        stand_on(im, &p, up, x_axis, turn.is_some(), component)?
     };
     // The bodies its join, cut or intersection changes: the file's
     // explicit participants (mitcad#2875), as SolidCraft takes them for a
@@ -1291,27 +1659,113 @@ fn primitive<K: Kernel>(
     };
     let (operation, participants) = im.operation(op, participants, component)?;
     let mut def = match f.kind.as_str() {
-        "box" => json!({"type": "box", "plane": plane, "corner": uv,
+        "box" => json!({"type": "box",
             "length": im.slot(f, "/length")?, "width": im.slot(f, "/width")?,
             "height": im.slot(f, "/height")?, "symmetric": centred, "operation": operation}),
-        "cylinder" => json!({"type": "cylinder", "plane": plane, "center": uv,
+        "cylinder" => json!({"type": "cylinder",
             "diameter": im.slot_of(f, "/radius", |n| format!("2 * {n}"))?,
             "height": im.slot(f, "/height")?, "operation": operation}),
-        "sphere" => json!({"type": "sphere", "plane": plane, "center": uv,
+        "sphere" => json!({"type": "sphere",
             "diameter": im.slot_of(f, "/radius", |n| format!("2 * {n}"))?, "operation": operation}),
-        "cone" => json!({"type": "cone", "plane": plane, "center": uv,
+        "cone" => json!({"type": "cone",
             "radius": im.slot(f, "/radius")?, "top_radius": im.slot(f, "/top_radius")?,
             "height": im.slot(f, "/height")?, "operation": operation}),
-        _ => json!({"type": "torus", "plane": plane, "center": uv,
+        _ => json!({"type": "torus",
             "diameter": im.slot_of(f, "/major", |n| format!("2 * {n}"))?,
             "section_diameter": im.slot_of(f, "/minor", |n| format!("2 * {n}"))?,
             "position": "on_center", "operation": operation}),
     };
+    match stand {
+        Stand::At(at) => def["at"] = at,
+        Stand::Plane(plane, uv) => {
+            def["plane"] = plane;
+            def[if f.kind == "box" { "corner" } else { "center" }] = json!(uv);
+        }
+    }
     if participants.as_array().is_some_and(|p| !p.is_empty()) {
         def["participants"] = participants;
     }
     im.add(&def, Some(&f.name), component)?;
-    Ok(Mapped::partial(notes))
+    Ok(Mapped::parametric())
+}
+
+/// The plane or face whose normal an `at` placement runs along.
+fn at_plane(at: &Value) -> Value {
+    at.get("face")
+        .or_else(|| at.get("plane"))
+        .cloned()
+        .unwrap_or(Value::Null)
+}
+
+/// Where a primitive with its base at `p` and its axis along `up` stands:
+/// on an origin plane when the axis is one of the model's, moved along its
+/// normal; across any other axis (or `turned` from the model's) on a plane
+/// of its own through the point.
+fn stand_on<K: Kernel>(
+    im: &mut Importer<'_, '_, K>,
+    p: &super::positions::Position,
+    up: [f64; 3],
+    x_axis: [f64; 3],
+    turned: bool,
+    component: ComponentUid,
+) -> Result<Stand, NotMapped> {
+    let origin_plane = if turned {
+        None
+    } else if (up[2] - 1.0).abs() < 1e-12 {
+        Some(("xy", Frame::XY))
+    } else if (up[1] - 1.0).abs() < 1e-12 {
+        Some((
+            "xz",
+            Frame {
+                o: [0.0; 3],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 0.0, -1.0],
+            },
+        ))
+    } else if (up[0] - 1.0).abs() < 1e-12 {
+        Some((
+            "yz",
+            Frame {
+                o: [0.0; 3],
+                x: [0.0, 0.0, -1.0],
+                y: [0.0, 1.0, 0.0],
+            },
+        ))
+    } else {
+        None
+    };
+    if let Some((name, frame)) = origin_plane {
+        let height = p.along(frame.normal());
+        let plane = if height.is_number() && dot(p.now, frame.normal()).abs() < 1e-12 {
+            json!(name)
+        } else {
+            let distance = im.coordinate(&height);
+            let def = json!({"type": "construction_plane",
+                "definition": {"type": "offset", "plane": name, "distance": distance}});
+            json!(im.add_helper(&def, component)?.to_string())
+        };
+        // After the helper: the slots of the primitive itself.
+        let u = im.coordinate(&p.along(frame.x));
+        let v = im.coordinate(&p.along(frame.y));
+        return Ok(Stand::Plane(plane, [u, v]));
+    }
+    let x = if turned {
+        x_axis
+    } else {
+        unit(cross([0.0, 0.0, 1.0], up)).unwrap_or([1.0, 0.0, 0.0])
+    };
+    if p.is_fixed() {
+        let def = json!({"type": "construction_plane",
+            "definition": {"type": "fixed", "origin": p.now, "x_axis": x, "y_axis": cross(up, x)}});
+        let uid = im.add_helper(&def, component)?;
+        return Ok(Stand::Plane(
+            json!(uid.to_string()),
+            [json!(0.0), json!(0.0)],
+        ));
+    }
+    let point = im.point_reference(p, component)?;
+    Ok(Stand::At(json!({"point": point,
+        "plane": {"origin": [0.0, 0.0, 0.0], "normal": up, "x_axis": x}})))
 }
 
 fn combine<K: Kernel>(
@@ -1329,6 +1783,17 @@ fn combine<K: Kernel>(
     let tools = im.body_ids(&c.tools)?;
     let mut def = json!({"type": "combine", "target": target.to_string(), "tools": tools,
         "operation": c.operation.as_str(), "keep_tools": c.keep_tools});
+    // A cut round a grown tool (format 69): MitCad's clearance, which moves
+    // the tool's faces out until they meet.
+    if later::has(f, "/offset") {
+        if later::text(f, "/offset_edges") == Some("round") {
+            return Err(NotMapped::Unmapped(
+                "a clearance round the tool with its edges rounded, where MitCad's clearance keeps them sharp"
+                    .to_owned(),
+            ));
+        }
+        def["clearance"] = json!(im.slot(f, "/offset")?);
+    }
     // A join stays one body, as before (mitcad#2986).
     if c.operation.as_str() == "join" {
         def["one_body"] = json!(true);
@@ -1431,7 +1896,15 @@ fn construction_point<K: Kernel>(
         k::PointDef::Center { of } => {
             json!({"type": "center", "entity": im.geo(of, component, &mut notes)?})
         }
-        k::PointDef::EdgeAndPlane { edge, plane } => json!({"type": "edge_and_plane",
+        k::PointDef::EdgeAndPlane {
+            other_side: true, ..
+        } => {
+            return Err(NotMapped::Unmapped(
+                "it is the second of the two points where a round edge crosses its plane, where MitCad's point takes the first"
+                    .to_owned(),
+            ));
+        }
+        k::PointDef::EdgeAndPlane { edge, plane, .. } => json!({"type": "edge_and_plane",
             "line": im.geo(edge, component, &mut notes)?, "plane": im.geo(plane, component, &mut notes)?}),
         // With Tangent chain (format 80): along the chain's edges or curves.
         k::PointDef::AlongPath { path, chain, .. } => {
@@ -1460,7 +1933,7 @@ fn construction_point<K: Kernel>(
 }
 
 /// Faces by their picks, all on one body.
-fn faces_on_one_body<K: Kernel>(
+pub(super) fn faces_on_one_body<K: Kernel>(
     im: &Importer<'_, '_, K>,
     component: ComponentUid,
     body: Option<&str>,
@@ -1537,535 +2010,6 @@ fn draft<K: Kernel>(
     Ok(Mapped::partial(notes))
 }
 
-fn hole<K: Kernel>(
-    im: &mut Importer<'_, '_, K>,
-    f: &Feature,
-    component: ComponentUid,
-) -> MapResult {
-    let h: k::Hole = f.typed()?;
-    if !h.references.is_empty() && h.points.is_none() {
-        // Format 35: the file keeps where the hole was first placed, and
-        // drills it at its distances from the edges.
-        return Err(NotMapped::Unmapped(
-            "it is placed by distances from edges of its face, which MitCad's hole does not take"
-                .to_owned(),
-        ));
-    }
-    let mut notes = Vec::new();
-    let (placement, flip) = match &h.points {
-        Some(points) => {
-            let s = im
-                .sketches
-                .get(&points.sketch)
-                .cloned()
-                .ok_or("the sketch did not come in")?;
-            let ids: Vec<String> = points
-                .ids
-                .iter()
-                .map(|p| s.point(p))
-                .collect::<Result<_, _>>()?;
-            // A design before format 53 moves a point inside a body back to
-            // the body's surface; MitCad drills from the sketch's plane, as
-            // the file does since. Only a sketch on a derived plane can lie
-            // inside a body that way.
-            let derived = im
-                .design
-                .feature(points.sketch)
-                .and_then(|sk| sk.def.pointer("/plane/type"))
-                .and_then(Value::as_str)
-                .is_some_and(|t| !matches!(t, "origin" | "face" | "custom"));
-            if h.old_surface_start && derived && !points.single {
-                notes.push(
-                    "its holes start at the sketch's plane, where the file moves a point inside a body back to the body's surface"
-                        .to_owned(),
-                );
-            }
-            (
-                json!({"type": "sketch_points", "sketch": s.uid.to_string(), "points": ids}),
-                points.flip,
-            )
-        }
-        None => {
-            let position = match &h.at {
-                Some(at) => {
-                    if at
-                        .iter()
-                        .any(|e| mitcad_solidcraft::expr::literal(e.as_str(), 1.0).is_none())
-                    {
-                        notes.push(
-                            "its position is fixed where its expressions put it now".to_owned(),
-                        );
-                    }
-                    [
-                        im.eval(at[0].as_str(), Kind::Length)?,
-                        im.eval(at[1].as_str(), Kind::Length)?,
-                        im.eval(at[2].as_str(), Kind::Length)?,
-                    ]
-                }
-                None => h.position,
-            };
-            let (body, face) = im.face_named(
-                component,
-                None,
-                position,
-                f.face_names.first().map(String::as_str),
-            )?;
-            (
-                json!({"type": "face", "body": body.to_string(), "face": face, "points": [position]}),
-                false,
-            )
-        }
-    };
-    let diameter = im.slot(f, "/diameter")?;
-    let extent = if let Some(to) = h.to {
-        json!({"type": "to_object", "object": im.object_at(component, to, h.direction, f.face_names.get(usize::from(h.points.is_none())).map(String::as_str))})
-    } else if h.depth.is_some() {
-        json!({"type": "distance", "depth": im.slot(f, "/depth")?})
-    } else {
-        json!({"type": "through_all"})
-    };
-    let mut def = json!({"type": "hole", "placement": placement, "diameter": diameter, "extent": extent,
-        "flip": flip});
-    match &h.hole {
-        k::HoleKind::Simple => def["flat"] = json!(true),
-        k::HoleKind::Drilled { .. } => def["tip_angle"] = json!(im.slot(f, "/hole/tip_angle")?),
-        k::HoleKind::Counterbore {
-            tip_angle, bridge, ..
-        } => {
-            def["kind"] = json!({"type": "counterbore", "diameter": im.slot(f, "/hole/cb_diameter")?,
-                "depth": im.slot(f, "/hole/cb_depth")?});
-            // A drill point below the bore (format 36), else flat.
-            match tip_angle {
-                Some(_) => def["tip_angle"] = json!(im.slot(f, "/hole/tip_angle")?),
-                None => def["flat"] = json!(true),
-            }
-            // Printing bridge layers below the counterbore's floor (format
-            // 51): MitCad's stepped bridging, a slot as wide as the hole
-            // and then its square.
-            if bridge.is_some() {
-                def["print_bridging"] = json!("stepped");
-                notes.push(
-                    "its bridge layers are MitCad's print bridging: as thick as the print's layers, and only where the counterbore opens toward the print bed"
-                        .to_owned(),
-                );
-            }
-        }
-        k::HoleKind::Countersink { tip_angle, .. } => {
-            def["kind"] = json!({"type": "countersink", "diameter": im.slot(f, "/hole/cs_diameter")?,
-                "angle": im.slot(f, "/hole/cs_angle")?});
-            match tip_angle {
-                Some(_) => def["tip_angle"] = json!(im.slot(f, "/hole/tip_angle")?),
-                None => def["flat"] = json!(true),
-            }
-        }
-    }
-    let left = h.hand.as_deref() == Some("left");
-    match &h.thread {
-        // A tapped thread cut into the wall (format 49).
-        Some(t) if h.modeled => {
-            let standard = hole_thread_standard(t).ok_or_else(|| {
-                NotMapped::Unmapped(format!(
-                    "its modelled tapped thread {t} is of a form MitCad does not cut"
-                ))
-            })?;
-            let mut thread = json!({"standard": standard, "designation": t, "modeled": true,
-                "ends": "flat"});
-            if left {
-                thread["right_handed"] = json!(false);
-            }
-            if h.thread_depth.is_some() {
-                thread["length"] = json!(im.slot(f, "/thread_depth")?);
-                if !matches!(h.hole, k::HoleKind::Simple | k::HoleKind::Drilled { .. }) {
-                    notes.push(
-                        "its thread depth is measured from the hole's start, where the file measures it from the bore's entry"
-                            .to_owned(),
-                    );
-                }
-            }
-            if h.ease_out.is_some() {
-                notes.push("its thread's runout is left out: the groove stops square".to_owned());
-            }
-            notes.push(format!(
-                "the tapped {t} sets the bore to its minor diameter, where the file drills the hole's diameter"
-            ));
-            def["thread"] = thread;
-        }
-        Some(t) => {
-            let mut what = format!("a cosmetic thread {t}");
-            if left {
-                what.push_str(" (left-hand)");
-            }
-            if h.thread_depth.is_some() {
-                what.push_str(" over part of the wall");
-            }
-            notes.push(format!("{what} is a note: the hole keeps its diameter"));
-        }
-        None => {}
-    }
-    im.add(&def, Some(&f.name), component)?;
-    Ok(Mapped::partial(notes))
-}
-
-/// MitCad's standard of a tapped hole's designation (SolidCraft's: ISO
-/// metric, UNC and UNF, G, Rc, Rp and NPT); none for one MitCad does not
-/// cut.
-fn hole_thread_standard(designation: &str) -> Option<&'static str> {
-    let d = designation.trim();
-    let upper = d.to_ascii_uppercase();
-    if upper.starts_with('M') {
-        Some("iso_metric")
-    } else if upper.contains("NPT") {
-        Some("npt")
-    } else if upper.starts_with("RC") {
-        Some("iso_taper")
-    } else if upper.starts_with("RP") {
-        Some("iso_parallel")
-    } else if upper.starts_with('G') {
-        Some("whitworth")
-    } else if upper.contains("UN") {
-        Some("unified")
-    } else {
-        None
-    }
-}
-
-fn thread<K: Kernel>(
-    im: &mut Importer<'_, '_, K>,
-    f: &Feature,
-    component: ComponentUid,
-) -> MapResult {
-    let t: k::Thread = f.typed()?;
-    let mut notes = Vec::new();
-    // Options of the later formats MitCad's thread has no counterpart for.
-    if t.up_to.is_some() {
-        return Err(NotMapped::Unmapped(
-            "it runs up to a face or a plane instead of a length".to_owned(),
-        ));
-    }
-    let standard = match t.form.as_deref() {
-        None | Some("metric") => None,
-        Some("trapezoidal") => Some("trapezoidal"),
-        Some("bspp") => Some("whitworth"),
-        Some("bspt") => Some("iso_taper"),
-        Some("rp") => Some("iso_parallel"),
-        Some("npt") => Some("npt"),
-        Some(other) => {
-            return Err(NotMapped::Unmapped(format!(
-                "its thread form `{other}` is not one of MitCad's"
-            )));
-        }
-    };
-    let right_handed = match t.hand.as_deref() {
-        None | Some("right") => true,
-        Some("left") => false,
-        Some(other) => {
-            return Err(NotMapped::Unmapped(format!(
-                "its hand `{other}` (a right- and a left-hand groove crossing) is not one of MitCad's"
-            )));
-        }
-    };
-    let designation = t.designation.clone().unwrap_or_default();
-    if designation.is_empty() {
-        return Err(NotMapped::Failed(if t.old_auto_size {
-            "a thread without a designation (sized by the tap drill its hole matches)".to_owned()
-        } else {
-            "a thread without a designation (sized by its face's diameter)".to_owned()
-        }));
-    }
-    // Its face, and the other faces it threads with the same options
-    // (format 57), each on its body when the file names them: a MitCad
-    // thread each, the first named as the file's.
-    let faces: Vec<[f64; 3]> = std::iter::once(t.face)
-        .chain(t.additional_faces.iter().copied())
-        .collect();
-    let length = match t.length {
-        Some(_) => Some(im.slot(f, "/length")?),
-        None => None,
-    };
-    let starts = (t.starts > 1).then(|| im.params.unnamed(im.doc, &t.starts.to_string()));
-    for (k, pick) in faces.iter().enumerate() {
-        let (body, face) = im.face_named(
-            component,
-            t.target_bodies.get(k).map(String::as_str),
-            *pick,
-            f.face_names.get(k).map(String::as_str),
-        )?;
-        // The length is measured from the end of the face it starts at: the
-        // one near `from` (format 49), else the one nearest the pick.
-        let start = match t.from {
-            Some(from) if k == 0 => from,
-            _ => *pick,
-        };
-        let location = match im.doc.body_shape(body).and_then(|s| {
-            let name: mitcad_model::FaceName = face.parse().ok()?;
-            im.doc.kernel().face_cylinder(s, &name).ok()
-        }) {
-            Some(c) => {
-                let along = dot(
-                    mitcad_import_base::geom::sub(start, c.axis.origin),
-                    c.axis.direction,
-                );
-                if along >= c.length / 2.0 {
-                    "high_end"
-                } else {
-                    "low_end"
-                }
-            }
-            None => "high_end",
-        };
-        let mut def = thread_def(&body.to_string(), &face, &designation, t.modeled, location);
-        if let Some(standard) = standard {
-            def["thread"]["standard"] = json!(standard);
-        }
-        if !right_handed {
-            def["thread"]["right_handed"] = json!(false);
-        }
-        if let Some(starts) = &starts {
-            def["starts"] = json!(starts);
-        }
-        if let Some(length) = &length {
-            def["length"] = json!(length);
-        }
-        if t.modeled {
-            // Its finished ends (format 49): the chamfered tips, MitCad's
-            // chamfer at the same ends; the runout is left out.
-            match t.tip.as_deref() {
-                Some("start") => def["chamfer"] = json!("start"),
-                Some("both") => def["chamfer"] = json!("both"),
-                _ => {}
-            }
-        }
-        let name = if k == 0 {
-            f.name.clone()
-        } else {
-            format!("{} ({})", f.name, k + 1)
-        };
-        im.add(&def, Some(&name), component)?;
-    }
-    if t.modeled {
-        notes.push(
-            "the modeled thread's profile is ISO 68-1's at the size's basic diameters".to_owned(),
-        );
-        if t.tip
-            .as_deref()
-            .is_some_and(|tip| matches!(tip, "start" | "both"))
-            && (t.chamfer_angle.is_some() || t.chamfer_depth.is_some())
-        {
-            notes.push("the end chamfers take MitCad's default angle and size".to_owned());
-        }
-        if t.ease_out.is_some() {
-            notes.push("its runout at the inner end is left out".to_owned());
-        }
-    }
-    if !t.additional_faces.is_empty() && t.from.is_some() {
-        notes.push("its other faces' threads start at the end nearest their picks".to_owned());
-    }
-    Ok(Mapped::partial(notes))
-}
-
-/// A thread on the face `face` of `body`. A modelled one runs its grooves
-/// out (`ends` `run_out`, mitcad#1302): SolidCraft runs its groove a pitch
-/// past each end of the threaded length that is an end of the face,
-/// through whatever lies there (a cone or a countersink too), so it leaves
-/// no flat lip; an end inside the face stops square in both, and a
-/// SolidCraft thread without a `tip` (format 49) has no end chamfers.
-pub(crate) fn thread_def(
-    body: &str,
-    face: &str,
-    designation: &str,
-    modeled: bool,
-    location: &str,
-) -> Value {
-    let mut def = json!({"type": "thread", "faces": [{"body": body, "face": face}],
-        "thread": {"designation": designation}, "modeled": modeled, "location": location});
-    if modeled {
-        def["ends"] = json!("run_out");
-    }
-    def
-}
-
-/// The objects of a pattern or mirror: its features' Mitcad features, or
-/// its bodies.
-fn objects<K: Kernel>(
-    im: &Importer<'_, '_, K>,
-    features: &[u64],
-    bodies: &[String],
-) -> Result<Value, String> {
-    if !bodies.is_empty() {
-        Ok(json!({"type": "bodies", "bodies": im.body_ids(bodies)?}))
-    } else {
-        Ok(json!({"type": "features", "features": im.features_of(features)?}))
-    }
-}
-
-fn pattern<K: Kernel>(
-    im: &mut Importer<'_, '_, K>,
-    f: &Feature,
-    component: ComponentUid,
-) -> MapResult {
-    let p: k::Pattern = f.typed()?;
-    // Bodies copied where a placement of their component shows them
-    // (format 58): MitCad patterns a body in its own component.
-    if p.placements.iter().any(|path| !path.is_empty()) {
-        return Err(NotMapped::Unmapped(
-            "it copies bodies where a placement of their component shows them, which MitCad's pattern does not take"
-                .to_owned(),
-        ));
-    }
-    let mut notes = Vec::new();
-    let objects = objects(im, &p.features, &p.bodies)?;
-    let def = match &p.pattern {
-        k::PatternKind::Rectangular {
-            dir1,
-            dir2,
-            alignment,
-            alignment2,
-            reversed,
-            reversed2,
-            ..
-        } => {
-            let direction = |im: &mut Importer<'_, '_, K>,
-                             dir: [f64; 3],
-                             count: &str,
-                             spacing: &str,
-                             alignment: &Option<String>,
-                             reversed: bool,
-                             notes: &mut Vec<String>|
-             -> Result<Value, String> {
-                let quantity = im.slot(f, count)?;
-                let symmetric = alignment.as_deref() == Some("center");
-                let back = reversed ^ (alignment.as_deref() == Some("left"));
-                if symmetric && reversed {
-                    notes.push(
-                        "a centered direction keeps its extra copy on the positive side".to_owned(),
-                    );
-                }
-                let distance = if back && !symmetric {
-                    im.slot_of(f, spacing, |n| format!("-{n}"))?
-                } else {
-                    im.slot(f, spacing)?
-                };
-                Ok(
-                    json!({"axis": {"origin": [0, 0, 0], "direction": dir}, "quantity": quantity,
-                    "distance": distance, "symmetric": symmetric}),
-                )
-            };
-            let d1 = direction(
-                im,
-                *dir1,
-                "/pattern/count1",
-                "/pattern/spacing1",
-                alignment,
-                *reversed,
-                &mut notes,
-            )?;
-            let mut def = json!({"type": "rectangular_pattern", "objects": objects, "direction1": d1,
-                "distance_type": "spacing"});
-            if let Some(dir2) = dir2
-                && f.def.pointer("/pattern/count2").is_some()
-            {
-                def["direction2"] = direction(
-                    im,
-                    *dir2,
-                    "/pattern/count2",
-                    "/pattern/spacing2",
-                    alignment2,
-                    *reversed2,
-                    &mut notes,
-                )?;
-            }
-            def
-        }
-        k::PatternKind::Circular {
-            origin,
-            axis,
-            alignment,
-            reversed,
-            axis_ref,
-            axis_feature,
-            ..
-        } => {
-            let angle = if *reversed {
-                im.slot_of(f, "/pattern/angle", |n| format!("-{n}"))?
-            } else {
-                im.slot(f, "/pattern/angle")?
-            };
-            // The axis: a construction axis (format 31) or an edge or round
-            // face of the model (format 39) it follows, else the fixed line
-            // through the origin (expressions since format 48, fixed where
-            // they put it now).
-            let axis = match (axis_feature, axis_ref) {
-                (Some(name), _) => im.geo(
-                    &k::GeoRef::Axis { name: name.clone() },
-                    component,
-                    &mut notes,
-                )?,
-                (None, Some(g)) => im.geo(g, component, &mut notes)?,
-                (None, None) => {
-                    let o = [
-                        im.eval(origin[0].as_str(), Kind::Length)?,
-                        im.eval(origin[1].as_str(), Kind::Length)?,
-                        im.eval(origin[2].as_str(), Kind::Length)?,
-                    ];
-                    if origin
-                        .iter()
-                        .any(|e| mitcad_solidcraft::expr::literal(e.as_str(), 1.0).is_none())
-                    {
-                        notes.push("its axis is fixed where its expressions put it now".to_owned());
-                    }
-                    json!({"origin": o, "direction": axis})
-                }
-            };
-            json!({"type": "circular_pattern", "objects": objects,
-                "axis": axis, "quantity": im.slot(f, "/pattern/count")?,
-                "angle": angle, "symmetric": alignment.as_deref() == Some("center")})
-        }
-        k::PatternKind::Path {
-            path_sketch,
-            path,
-            extent,
-            flip,
-            orient,
-            ..
-        } => {
-            let s = im
-                .sketches
-                .get(path_sketch)
-                .cloned()
-                .ok_or("the path's sketch did not come in")?;
-            let curves: Vec<String> = path.iter().map(|c| s.curve(c)).collect::<Result<_, _>>()?;
-            // One curve, or a chain of them (mitcad#464), from the free end
-            // of the first towards the second, as the file runs it.
-            let path = match curves.as_slice() {
-                [curve] => json!({"sketch": s.uid.to_string(), "curve": curve}),
-                _ => json!({"sketch": s.uid.to_string(), "curves": curves}),
-            };
-            // Flipped, the file runs the path from its end: the original
-            // sits there and the copies go back along it.
-            json!({"type": "path_pattern", "objects": objects, "path": path,
-                "quantity": im.slot(f, "/pattern/count")?, "distance": im.slot(f, "/pattern/spacing")?,
-                "distance_type": if *extent { "extent" } else { "spacing" },
-                "start": if *flip { 1 } else { 0 }, "flip": flip, "along_path": orient})
-        }
-    };
-    im.add(&def, Some(&f.name), component)?;
-    Ok(Mapped::partial(notes))
-}
-
-fn mirror<K: Kernel>(
-    im: &mut Importer<'_, '_, K>,
-    f: &Feature,
-    component: ComponentUid,
-) -> MapResult {
-    let m: k::Mirror = f.typed()?;
-    let mut notes = Vec::new();
-    let objects = objects(im, &m.features, &m.bodies)?;
-    let plane = im.feature_plane(f, &m.plane, "/plane", component, &mut notes)?;
-    let def = json!({"type": "mirror", "objects": objects, "plane": plane, "combine": m.combine});
-    im.add(&def, Some(&f.name), component)?;
-    Ok(Mapped::partial(notes))
-}
-
 /// Move: turned about the axis through the origin (or the move's own point,
 /// format 55), then moved (SolidCraft's `kernel::transform`): a rotate and
 /// a translate.
@@ -2107,34 +2051,29 @@ fn move_bodies<K: Kernel>(
             }
             None => None,
         };
-        // The point it turns about (format 55), where its expressions put
-        // it now; else the origin.
-        let origin = match &m.origin {
-            _ if about.is_some() => [0.0; 3],
-            Some(o) => {
-                if o.iter()
-                    .any(|e| mitcad_solidcraft::expr::literal(e.as_str(), 1.0).is_none())
-                {
-                    notes.push(
-                        "the point it turns about is fixed where its expressions put it now"
-                            .to_owned(),
-                    );
-                }
-                [
-                    im.eval(o[0].as_str(), Kind::Length)?,
-                    im.eval(o[1].as_str(), Kind::Length)?,
-                    im.eval(o[2].as_str(), Kind::Length)?,
-                ]
-            }
-            None => [0.0; 3],
-        };
+        // About the bodies' own middle (format 77): the centre of their box
+        // as the earlier steps leave them, and how far from it.
+        let middle = later::point(f, "/follows_bodies");
+        if middle.is_some() {
+            notes.push("it turns about where the middle of its bodies is now".to_owned());
+        }
+        // About the point its expressions give (format 55, mitcad#7141),
+        // else the origin.
         let (axis, angle) = match about {
             Some((reference, false)) => (reference, im.slot(f, "/angle")?),
             Some((reference, true)) => (reference, im.slot_of(f, "/angle", |n| format!("-{n}"))?),
-            None => (
-                json!({"origin": origin, "direction": axis}),
-                im.slot(f, "/angle")?,
-            ),
+            None => {
+                let origin = match (middle, &m.origin) {
+                    (Some(off), _) => {
+                        let at = im.middle_of(&m.bodies)?;
+                        super::positions::Position::fixed(std::array::from_fn(|i| at[i] + off[i]))
+                    }
+                    (None, Some(o)) => im.position(o)?,
+                    (None, None) => super::positions::Position::fixed([0.0; 3]),
+                };
+                let line = im.axis_reference(&origin, axis, component)?;
+                (line, im.slot(f, "/angle")?)
+            }
         };
         let def = json!({"type": "move", "bodies": moved, "copy": copy,
             "transform": {"type": "rotate", "axis": axis, "angle": angle}});
@@ -2166,19 +2105,40 @@ fn scale_bodies<K: Kernel>(
 ) -> MapResult {
     let s: k::Scale = f.typed()?;
     let bodies = im.body_ids(&s.bodies)?;
+    let mut notes = Vec::new();
+    // What it scales about (format 75): a pick, found again where MitCad
+    // finds it, or the middle of its bodies as they are now.
+    let point = match later::text(f, "/about/type") {
+        Some("pick") => {
+            let at: k::GeoRef = serde_json::from_value(f.def["about"]["at"].clone())
+                .map_err(|e| format!("what it scales about does not read: {e}"))?;
+            match at {
+                k::GeoRef::Face { .. } | k::GeoRef::PlacedEdge { .. } => {
+                    notes.push("it scales about the point of its pick as it is now".to_owned());
+                    json!({"point": s.origin})
+                }
+                at => im.geo(&at, component, &mut notes)?,
+            }
+        }
+        Some(_) => {
+            notes.push("it scales about where the middle of its bodies is now".to_owned());
+            json!({"point": im.middle_of(&s.bodies)?})
+        }
+        None => json!({"point": s.origin}),
+    };
     let scale = if s.factors.is_some() {
         json!({"type": "non_uniform", "x": im.slot(f, "/factors/0")?, "y": im.slot(f, "/factors/1")?,
             "z": im.slot(f, "/factors/2")?})
     } else {
         json!({"type": "uniform", "factor": im.slot(f, "/factor")?})
     };
-    let def =
-        json!({"type": "scale", "bodies": bodies, "point": {"point": s.origin}, "scale": scale});
+    let def = json!({"type": "scale", "bodies": bodies, "point": point, "scale": scale});
     im.add(&def, Some(&f.name), component)?;
-    Ok(Mapped::parametric())
+    Ok(Mapped::partial(notes))
 }
 
-/// Align: `from` onto `to`, with normals the faces meet face to face.
+/// Align: `from` onto `to`, with normals the faces meet face to face
+/// (SolidCraft's `align_motion`, `crates/doc/src/eval_more.rs`).
 fn align<K: Kernel>(
     im: &mut Importer<'_, '_, K>,
     f: &Feature,
@@ -2186,28 +2146,95 @@ fn align<K: Kernel>(
 ) -> MapResult {
     let bodies: Vec<String> =
         serde_json::from_value(f.def["bodies"].clone()).map_err(|e| e.to_string())?;
-    let from: [f64; 3] =
-        serde_json::from_value(f.def["from"].clone()).map_err(|e| e.to_string())?;
-    let to: [f64; 3] = serde_json::from_value(f.def["to"].clone()).map_err(|e| e.to_string())?;
-    let from_normal: Option<[f64; 3]> =
-        serde_json::from_value(f.def["from_normal"].clone()).unwrap_or(None);
-    let to_normal: Option<[f64; 3]> =
-        serde_json::from_value(f.def["to_normal"].clone()).unwrap_or(None);
-    let flip = f.def["flip"].as_bool().unwrap_or(false);
-    // Planes (format 29) and frames (format 50) the bodies follow, and a
-    // move on some of the axes only (format 46).
-    for (key, what) in [
-        ("from_plane", "a plane the bodies move with"),
-        ("to_plane", "a plane the bodies move onto"),
-        ("from_frame", "a frame on the bodies, found again"),
-        ("to_frame", "a frame the bodies move onto, found again"),
-        ("axes", "a move along some of the axes only"),
-    ] {
-        if f.def.get(key).is_some_and(|v| !v.is_null()) {
-            return Err(NotMapped::Unmapped(format!(
-                "it aligns by {what}, which MitCad's align does not take"
-            )));
+    let mut from = later::point(f, "/from").ok_or("it says no point to move from")?;
+    let mut to = later::point(f, "/to").ok_or("it says no point to move to")?;
+    let mut from_normal = later::point(f, "/from_normal").and_then(unit);
+    let mut to_normal = later::point(f, "/to_normal").and_then(unit);
+    let flip = later::has(f, "/flip");
+    // Frames the bodies move by (format 50).
+    if later::has(f, "/from_frame") || later::has(f, "/to_frame") {
+        return Err(NotMapped::Unmapped(
+            "it brings a frame on the bodies onto another, both found again as the design changes, which the import does not carry over to MitCad's Move"
+                .to_owned(),
+        ));
+    }
+    let mut notes = Vec::new();
+    let plane_at = |im: &mut Importer<'_, '_, K>,
+                    key: &str,
+                    notes: &mut Vec<String>|
+     -> Result<Option<Value>, NotMapped> {
+        let Some(given) = later::set(f, key) else {
+            return Ok(None);
+        };
+        let plane: k::PlaneRef = serde_json::from_value(given.clone())
+            .map_err(|e| format!("a plane it aligns by does not read: {e}"))?;
+        Ok(Some(im.feature_plane(f, &plane, key, component, notes)?))
+    };
+    // A plane the bodies move with (format 29): its origin and normal.
+    if let Some(plane) = plane_at(im, "/from_plane", &mut notes)? {
+        let frame = im.mitcad_frame(&plane)?;
+        let n = frame.normal();
+        // The saved point, where it is still the plane's.
+        let still = dot(sub(from, frame.o), n).abs() < 1e-6;
+        if !still {
+            from = frame.o;
         }
+        from_normal = Some(n);
+    }
+    // A plane they move onto: the point goes straight along its normal.
+    let onto = plane_at(im, "/to_plane", &mut notes)?;
+    if let Some(plane) = &onto {
+        let frame = im.mitcad_frame(plane)?;
+        let n = frame.normal();
+        let along = dot(sub(frame.o, from), n);
+        to = std::array::from_fn(|i| from[i] + n[i] * along);
+        to_normal = Some(n);
+    }
+    let held = later::has(f, "/from_plane") || onto.is_some();
+    if flip
+        && held
+        && from_normal.is_some() != to_normal.is_some()
+        && !later::has(f, "/flip_moves_only")
+    {
+        return Err(NotMapped::Unmapped(
+            "it turns the bodies half round to face along a plane, about a line the file does not give"
+                .to_owned(),
+        ));
+    }
+    // A move along some directions only (format 46): what is left of the
+    // way from the one point to the other.
+    if let Some(axes) = later::set(f, "/axes") {
+        let directions: Vec<[f64; 3]> = serde_json::from_value(axes.clone()).map_err(|_| {
+            NotMapped::Unmapped(
+                "it matches some of the directions of two frames only, which the import does not carry over to MitCad's Move"
+                    .to_owned(),
+            )
+        })?;
+        if from_normal.is_some() && to_normal.is_some() {
+            return Err(NotMapped::Unmapped(
+                "it turns the bodies and moves them along some of the axes only, which is no one step in MitCad"
+                    .to_owned(),
+            ));
+        }
+        let way = sub(to, from);
+        let mut kept = [0.0; 3];
+        for d in directions.into_iter().filter_map(unit) {
+            let along = dot(way, d);
+            kept = std::array::from_fn(|i| kept[i] + d[i] * along);
+        }
+        if f.def.get("angle").is_some_and(|v| !v.is_null()) {
+            return Err(NotMapped::Unmapped(
+                "it moves the bodies along some of the axes only and turns them, which is no one step in MitCad"
+                    .to_owned(),
+            ));
+        }
+        let bodies = im.body_ids(&bodies)?;
+        let [x, y, z] = kept.map(|v| im.params.unnamed(im.doc, &format!("{v} mm")));
+        let def = json!({"type": "move", "bodies": bodies, "copy": false,
+            "transform": {"type": "translate_xyz", "x": x, "y": y, "z": z}});
+        im.add(&def, Some(&f.name), component)?;
+        notes.push("aligned by the file's points (fixed)".to_owned());
+        return Ok(Mapped::partial(notes));
     }
     let angle = if f.def.get("angle").is_some_and(|v| !v.is_null()) {
         im.slot(f, "/angle")?
@@ -2215,21 +2242,35 @@ fn align<K: Kernel>(
         im.params.unnamed(im.doc, "0")
     };
     let bodies = im.body_ids(&bodies)?;
+    let mut follows = false;
     let (a, b) = match (from_normal, to_normal) {
         (Some(n1), Some(n2)) => (
             json!({"type": "plane", "plane": {"origin": from, "normal": n1}}),
             json!({"type": "plane", "plane": {"origin": to, "normal": n2}}),
         ),
-        _ => (
-            json!({"type": "point", "point": {"point": from}}),
-            json!({"type": "point", "point": {"point": to}}),
-        ),
+        // A point straight onto a plane, which MitCad's follows.
+        _ => match onto {
+            Some(plane) => {
+                follows = true;
+                (
+                    json!({"type": "point", "point": {"point": from}}),
+                    json!({"type": "plane", "plane": plane}),
+                )
+            }
+            None => (
+                json!({"type": "point", "point": {"point": from}}),
+                json!({"type": "point", "point": {"point": to}}),
+            ),
+        },
     };
     let def = json!({"type": "align", "bodies": bodies, "from": a, "to": b, "flip": flip, "angle": angle});
     im.add(&def, Some(&f.name), component)?;
-    Ok(Mapped::partial(vec![
-        "aligned by the file's points (fixed)".to_owned(),
-    ]))
+    notes.push(if follows {
+        "aligned from the file's point (fixed)".to_owned()
+    } else {
+        "aligned by the file's points (fixed)".to_owned()
+    });
+    Ok(Mapped::partial(notes))
 }
 
 fn split<K: Kernel>(
@@ -2240,21 +2281,57 @@ fn split<K: Kernel>(
     let s: k::Split = f.typed()?;
     let mut notes = Vec::new();
     let body = im.body(&s.body)?;
+    let mut more: Vec<Value> = Vec::new();
+    let mut extend = true;
     let tool = if let (Some(sketch), Some(line)) = (s.sketch, &s.line) {
+        // One curve, or a chain of them (format 65), run on past the body
+        // or cut as drawn.
         let made = im
             .sketches
             .get(&sketch)
             .cloned()
             .ok_or("the sketch did not come in")?;
-        json!({"sketch": made.uid.to_string(), "curves": [made.curve(line)?]})
+        let curves: Vec<String> = std::iter::once(line)
+            .chain(&s.curves)
+            .map(|c| made.curve(c))
+            .collect::<Result<_, _>>()?;
+        extend = s.extend;
+        json!({"sketch": made.uid.to_string(), "curves": curves})
     } else if let Some(tool) = &s.tool {
-        let (b, face) = im.face_at(component, Some(&tool.body), tool.point)?;
-        json!({"body": b.to_string(), "face": face})
+        match s.tool_sheet.as_deref() {
+            // The whole body as it is, and others beside it.
+            Some("body") => {
+                extend = false;
+                for other in im.body_ids(&s.tool_bodies)? {
+                    more.push(json!({"body": other}));
+                }
+                json!({"body": im.body(&tool.body)?.to_string()})
+            }
+            sheet => {
+                extend = sheet != Some("faces");
+                for p in later::points(f, "/tool_faces") {
+                    let (b, face) = im.face_at(component, Some(&tool.body), p)?;
+                    more.push(json!({"body": b.to_string(), "face": face}));
+                }
+                if !more.is_empty() {
+                    // MitCad divides by one tool after another.
+                    return Err(NotMapped::Unmapped(
+                        "several faces of a body that cut as one sheet, where MitCad's Split Body cuts by one face after another"
+                            .to_owned(),
+                    ));
+                }
+                let (b, face) = im.face_at(component, Some(&tool.body), tool.point)?;
+                json!({"body": b.to_string(), "face": face})
+            }
+        }
     } else {
         im.feature_plane(f, &s.plane, "/plane", component, &mut notes)?
     };
-    let def =
-        json!({"type": "split_body", "bodies": [body.to_string()], "tool": tool, "extend": true});
+    let mut def =
+        json!({"type": "split_body", "bodies": [body.to_string()], "tool": tool, "extend": extend});
+    if !more.is_empty() {
+        def["more_tools"] = json!(more);
+    }
     im.add(&def, Some(&f.name), component)?;
     Ok(Mapped::partial(notes))
 }
@@ -2266,27 +2343,91 @@ fn split_face<K: Kernel>(
 ) -> MapResult {
     let s: k::SplitFace = f.typed()?;
     let mut notes = Vec::new();
-    let (body, faces) =
-        faces_on_one_body(im, component, s.body.as_deref(), &s.faces, &f.face_names)?;
-    let body = body.ok_or("no faces to split")?;
-    let tool = if let Some(sketch) = s.sketch {
+    // The faces by their body: one each (format 70), or the feature's.
+    let mut by_body: Vec<(BodyUid, Vec<String>)> = Vec::new();
+    for (i, p) in s.faces.iter().enumerate() {
+        let on = s.face_bodies.get(i).or(s.body.as_ref());
+        let (b, face) = im.face_named(
+            component,
+            on.map(String::as_str),
+            *p,
+            f.face_names.get(i).map(String::as_str),
+        )?;
+        match by_body.iter_mut().find(|(body, _)| *body == b) {
+            Some((_, faces)) => {
+                if !faces.contains(&face) {
+                    faces.push(face);
+                }
+            }
+            None => by_body.push((b, vec![face])),
+        }
+    }
+    if by_body.is_empty() {
+        return Err("no faces to split".into());
+    }
+    if by_body.len() > 1 && s.face_bodies.is_empty() {
+        return Err("the faces are on several bodies".into());
+    }
+    // The tools: MitCad splits by a sketch's planar curves at once, by a 3D
+    // curve one at a time.
+    let mut tools = Vec::new();
+    if let Some(sketch) = s.sketch {
         let made = im
             .sketches
             .get(&sketch)
             .cloned()
             .ok_or("the sketch did not come in")?;
-        json!({"sketch": made.uid.to_string(), "curves": []})
+        if s.wires.is_empty() {
+            tools.push(json!({"sketch": made.uid.to_string(), "curves": []}));
+        } else {
+            let sp = made
+                .spatial
+                .as_ref()
+                .ok_or("the sketch's 3D curves did not come in")?;
+            for wire in &s.wires {
+                let curves = sp
+                    .wire(wire)
+                    .ok_or("a 3D curve it splits along did not come in")?
+                    .curves
+                    .clone();
+                tools.push(json!({"sketch": sp.uid.to_string(), "curves": curves}));
+            }
+            if s.direction.is_none() {
+                return Err(NotMapped::Unmapped(
+                    "it carries 3D curves onto its faces along the faces' own mean direction, where MitCad's Split Face sweeps them along a direction given"
+                        .to_owned(),
+                ));
+            }
+        }
     } else if let Some(tool) = &s.tool {
         let (b, face) = im.face_at(component, Some(&tool.body), tool.point)?;
-        json!({"body": b.to_string(), "face": face})
+        tools.push(json!({"body": b.to_string(), "face": face}));
     } else {
-        im.feature_plane(f, &s.plane, "/plane", component, &mut notes)?
-    };
+        tools.push(im.feature_plane(f, &s.plane, "/plane", component, &mut notes)?);
+    }
+    if tools.len() > 1 {
+        return Err(NotMapped::Unmapped(
+            "several 3D curves that split its faces at once, where MitCad's Split Face takes one"
+                .to_owned(),
+        ));
+    }
+    let tool = tools.remove(0);
     // The sketch's curves joined end to end first (format 55): a closed loop
     // cuts along itself only, its curves not extended past their ends.
     let extend = !(s.loops && s.sketch.is_some());
-    let def = json!({"type": "split_face", "body": body.to_string(), "faces": faces, "tool": tool, "extend": extend});
-    im.add(&def, Some(&f.name), component)?;
+    for (i, (body, faces)) in by_body.iter().enumerate() {
+        let mut def = json!({"type": "split_face", "body": body.to_string(), "faces": faces,
+            "tool": tool, "extend": extend});
+        if let Some(d) = s.direction.filter(|_| s.sketch.is_some()) {
+            def["direction"] = json!(d);
+        }
+        let name = if i == 0 {
+            f.name.clone()
+        } else {
+            format!("{} ({})", f.name, i + 1)
+        };
+        im.add(&def, Some(&name), component)?;
+    }
     Ok(Mapped::partial(notes))
 }
 
@@ -2353,7 +2494,19 @@ fn loft<K: Kernel>(
     }
     let mut sections = Vec::new();
     for s in &l.sections {
+        if !s.loop_3d.is_empty() {
+            return Err(NotMapped::Unmapped(
+                "a section drawn as a loop of 3D curves, where MitCad's solid loft takes a sketch's profile, a face or a point"
+                    .to_owned(),
+            ));
+        }
         match &s.point {
+            Some(_) if s.tip.as_deref() == Some("tangent") => {
+                return Err(NotMapped::Unmapped(
+                    "it closes at its point in a dome, whose walls the file does not describe, where the import's loft runs straight to the point"
+                        .to_owned(),
+                ));
+            }
             Some(p) => {
                 let made = im
                     .sketches
@@ -2374,11 +2527,21 @@ fn loft<K: Kernel>(
             }
         }
     }
+    let mut notes = Vec::new();
+    let sketches: Vec<Option<u64>> = l
+        .sections
+        .iter()
+        .map(|s| s.point.is_none().then_some(s.sketch))
+        .collect();
+    let matching = im.loft_matches(f, &sketches, &mut notes)?;
     let (operation, participants) = im.operation(l.operation, &l.targets, component)?;
-    let def = json!({"type": "loft", "sections": sections, "ruled": true,
+    let mut def = json!({"type": "loft", "sections": sections, "ruled": true,
         "operation": operation, "participants": participants});
+    if !matching.is_empty() {
+        def["matching"] = json!(matching);
+    }
     im.add(&def, Some(&f.name), component)?;
-    Ok(Mapped::parametric())
+    Ok(Mapped::partial(notes))
 }
 
 fn sweep<K: Kernel>(
@@ -2409,44 +2572,13 @@ pub(super) fn sweep_def<K: Kernel>(
     };
     let path = match (&s.path_body, s.path_edges.as_slice()) {
         // A chain of a body's edges, a point on each (format 53).
-        (Some(name), [_, ..]) => {
-            let mut body = None;
-            let mut edges = Vec::new();
-            for p in &s.path_edges {
-                let (b, edge) = im.edge_named(component, Some(name), *p, None)?;
-                if body.is_some_and(|first| first != b) {
-                    return Err(NotMapped::Failed(
-                        "the path's edges lie on more than one body".to_owned(),
-                    ));
-                }
-                body = Some(b);
-                edges.push(edge);
-            }
-            let body = body.ok_or("the path has no edges")?;
-            json!({"body": body.to_string(), "edges": edges})
-        }
-        _ => {
-            let ps = im
-                .sketches
-                .get(&s.path_sketch)
-                .ok_or("the path's sketch did not come in")?;
-            // A path joining curves of several sketches (format 63):
-            // MitCad's sweep path is curves of one sketch.
-            let mut ids: Vec<String> = Vec::new();
-            for entry in &s.path {
-                let (sketch, curve) = entry.split(s.path_sketch);
-                if sketch != s.path_sketch {
-                    return Err(NotMapped::Unmapped(
-                        "its path joins curves of several sketches, where MitCad's sweep path is curves of one sketch"
-                            .to_owned(),
-                    ));
-                }
-                ids.push(curve.to_owned());
-            }
-            // Its curves, or its 3D curves (mitcad#2157).
-            ps.path(&ids)?
-        }
+        (Some(name), [_, ..]) => im.edge_path(name, &s.path_edges, component)?,
+        _ => im.curve_path(s.path_sketch, &s.path, component)?,
     };
+    let mut rails = Vec::new();
+    for rail in s.rails.iter().take(3) {
+        rails.push(im.curve_path(rail.sketch, &rail.curves, component)?);
+    }
     let orientation = match &s.orientation {
         Some(Value::String(o)) if o == "parallel" => "parallel",
         Some(Value::Object(_)) => {
@@ -2465,14 +2597,6 @@ pub(super) fn sweep_def<K: Kernel>(
     // The end scale and the second rail (mitcad#464).
     if s.scale.is_some() {
         def["end_scale"] = json!(im.slot(f, "/scale")?);
-    }
-    let mut rails = Vec::new();
-    for rail in s.rails.iter().take(3) {
-        let rs = im
-            .sketches
-            .get(&rail.sketch)
-            .ok_or("the rail's sketch did not come in")?;
-        rails.push(rs.path(&rail.curves)?);
     }
     match rails.as_slice() {
         [] => {}
@@ -2501,11 +2625,14 @@ fn pipe<K: Kernel>(
     component: ComponentUid,
 ) -> MapResult {
     let p: k::Pipe = f.typed()?;
-    let path = im
-        .sketches
-        .get(&p.path_sketch)
-        .ok_or("the path's sketch did not come in")?
-        .path(&p.path)?;
+    let path = match &p.path_body {
+        Some(name) if !p.path_edges.is_empty() => im.edge_path(name, &p.path_edges, component)?,
+        _ => im
+            .sketches
+            .get(&p.path_sketch)
+            .ok_or("the path's sketch did not come in")?
+            .path(&p.path)?,
+    };
     let (operation, participants) = im.operation(p.operation, &p.targets, component)?;
     let mut def = json!({"type": "pipe", "path": path,
         "section": "circular", "size": im.slot(f, "/diameter")?,
@@ -2526,17 +2653,20 @@ fn coil<K: Kernel>(
     if c.sketch.is_some() {
         // Format 36: the section is a sketch's profile, swept about the axis.
         return Err(NotMapped::Unmapped(
-            "its section is the profile of a sketch, and MitCad's coil sweeps a circle or a square"
+            "its section is the profile of a sketch, and MitCad's coil sweeps a circle, a square or a triangle"
                 .to_owned(),
         ));
     }
     let mut notes = Vec::new();
-    let base = [
-        im.eval(c.base[0].as_str(), Kind::Length)?,
-        im.eval(c.base[1].as_str(), Kind::Length)?,
-        im.eval(c.base[2].as_str(), Kind::Length)?,
-    ];
-    let axis = unit(c.axis).ok_or("the coil's axis has no direction")?;
+    let base = im.position(&c.base)?;
+    let direction = im.direction(&c.axis)?;
+    let mut axis = direction.now;
+    if later::has(f, "/axis_ref") {
+        notes.push("its axis stays where the picked one is now".to_owned());
+    }
+    if direction.follows.is_some() {
+        notes.push("its axis keeps the direction its expressions give it now".to_owned());
+    }
     // SolidCraft starts at +x (a perpendicular direction when the axis is
     // x) and turns about the axis; the plane's x axis is that direction.
     let x = if axis[0].abs() > 0.9 {
@@ -2548,21 +2678,28 @@ fn coil<K: Kernel>(
         ))
         .unwrap_or([1.0, 0.0, 0.0])
     };
-    let def = json!({"type": "construction_plane",
-        "definition": {"type": "fixed", "origin": base, "x_axis": x, "y_axis": cross(axis, x)}});
-    let plane = im.add_helper(&def, component)?;
-    if c.base
-        .iter()
-        .any(|e| mitcad_solidcraft::expr::literal(e.as_str(), 1.0).is_none())
-    {
-        notes.push("its base point is fixed where its expressions put it now".to_owned());
+    // Against its axis (format 77), from the same start, with the same hand.
+    if later::has(f, "/reversed") {
+        axis = axis.map(|v| -v);
     }
+    // At its base point, which follows its expressions (mitcad#7141),
+    // turned by its start angle about the axis.
+    let point = im.point_reference(&base, component)?;
+    let mut at = json!({"point": point,
+        "plane": {"origin": [0.0, 0.0, 0.0], "normal": axis, "x_axis": x}});
     if c.start_angle.is_some() {
-        notes.push("the start angle is left out".to_owned());
+        at["angle"] = json!(im.slot(f, "/start_angle")?);
     }
-    let section = match c.section.as_deref() {
-        Some("square") => "square",
-        _ => "circular",
+    // An equilateral triangle, its point toward the axis (format 75): the
+    // file's size is its side, MitCad's its height. The other sections'
+    // sizes are the same.
+    let (section, size) = match c.section.as_deref() {
+        Some("square") => ("square", im.slot(f, "/section_size")?),
+        Some("triangle") => (
+            "triangular_internal",
+            im.slot_of(f, "/section_size", |n| format!("{n} * sqrt(3) / 2"))?,
+        ),
+        _ => ("circular", im.slot(f, "/section_size")?),
     };
     let position = match c.position {
         -1 => "inside",
@@ -2570,11 +2707,11 @@ fn coil<K: Kernel>(
         _ => "on_center",
     };
     let (operation, participants) = im.operation(c.operation, &c.targets, component)?;
-    let def = json!({"type": "coil", "plane": plane.to_string(), "center": [0, 0],
+    let def = json!({"type": "coil", "at": at,
         "diameter": im.slot(f, "/diameter")?,
         "helix": {"type": "revolutions_and_pitch", "revolutions": im.slot(f, "/turns")?, "pitch": im.slot(f, "/pitch")?},
         "angle": im.params.unnamed(im.doc, "0"), "clockwise": c.clockwise, "section": section, "section_position": position,
-        "section_size": im.slot(f, "/section_size")?, "operation": operation, "participants": participants});
+        "section_size": size, "operation": operation, "participants": participants});
     im.add(&def, Some(&f.name), component)?;
     Ok(Mapped::partial(notes))
 }
@@ -2610,12 +2747,22 @@ fn rib<K: Kernel>(im: &mut Importer<'_, '_, K>, f: &Feature, component: Componen
         def["extend_ends"] = json!(true);
     }
     im.add(&def, Some(&f.name), component)?;
+    // To both sides of its curves (format 69), each side to the next face
+    // or the depth: a second wall the other way.
+    if r.symmetric {
+        def["flip"] = json!(!r.flip);
+        def["thickness"] = json!(im.slot(f, "/thickness")?);
+        if r.depth.is_some() {
+            def["extent"]["depth"] = json!(im.slot(f, "/depth")?);
+        }
+        im.add(&def, Some(&format!("{} (other side)", f.name)), component)?;
+    }
     Ok(Mapped::partial(notes))
 }
 
 /// A cell grid (formats 56 and 57; mitcad#2238): MitCad's `cell_grid` with
 /// the file's profiles, shape, sides, rows of dots, size, web, angle,
-/// anchor (fixed where its expressions put it now), edge cells and the
+/// anchor (a point that follows its expressions), edge cells and the
 /// keep-outs' own (mitcad#4775), margin, depth (a symmetric one, the
 /// file's total, half to each side) or through all, direction and targets.
 /// What differs is a note: snapped edge cells are cut along the cells' own
@@ -2634,6 +2781,15 @@ fn cell_grid<K: Kernel>(
     }
     let mut notes = Vec::new();
     let profiles = im.profiles(g.sketch, &g.profiles)?;
+    // The anchor follows its expressions (mitcad#7141): before the grid's
+    // own slots.
+    let anchor = match &g.anchor {
+        Some(anchor) => {
+            let at = im.position(anchor)?;
+            Some(im.point_reference(&at, component)?)
+        }
+        None => None,
+    };
     let mut def = json!({"type": "cell_grid", "profiles": profiles,
         "size": im.slot(f, "/size")?, "web": im.slot(f, "/web")?});
     let shape = g.shape.as_deref().unwrap_or("hexagon");
@@ -2717,18 +2873,8 @@ fn cell_grid<K: Kernel>(
         Direction::Negative => "negative",
         Direction::Symmetric => "symmetric",
     });
-    if let Some(anchor) = &g.anchor {
-        let mut point = [0.0; 3];
-        for (value, expr) in point.iter_mut().zip(anchor) {
-            *value = im.eval(expr.as_str(), Kind::Length)?;
-        }
-        if anchor
-            .iter()
-            .any(|e| mitcad_solidcraft::expr::literal(e.as_str(), 1.0).is_none())
-        {
-            notes.push("its anchor is fixed where its expressions put it now".to_owned());
-        }
-        def["anchor"] = json!({"type": "fixed", "point": point});
+    if let Some(anchor) = anchor {
+        def["anchor"] = anchor;
     }
     if !g.targets.is_empty() {
         def["targets"] = json!(im.body_ids(&g.targets)?);
@@ -2739,6 +2885,57 @@ fn cell_grid<K: Kernel>(
     } else {
         Mapped::partial(notes)
     })
+}
+
+/// A living hinge (format 93; mitcad#7214): MitCad's `living_hinge`, whose
+/// planner is the file's own, so that the slits lie where the file has
+/// them: the profiles, every size with its expression (a slot width left
+/// out is the file's default, 0.2 mm), the angle, the anchor (a point that
+/// follows its expressions, mitcad#7374), the edge slits, the margin and the
+/// targets, through the whole plate.
+fn living_hinge<K: Kernel>(
+    im: &mut Importer<'_, '_, K>,
+    f: &Feature,
+    component: ComponentUid,
+) -> MapResult {
+    let h: k::LivingHinge = f.typed()?;
+    let profiles = im.profiles(h.sketch, &h.profiles)?;
+    // The anchor follows its expressions, as a cell grid's: before the
+    // hinge's own slots.
+    let anchor = match &h.anchor {
+        Some(anchor) => {
+            let at = im.position(anchor)?;
+            Some(im.point_reference(&at, component)?)
+        }
+        None => None,
+    };
+    let mut def = json!({"type": "living_hinge", "profiles": profiles,
+        "slit_length": im.slot(f, "/slot_length")?, "gap": im.slot(f, "/bridge")?,
+        "pitch": im.slot(f, "/row_spacing")?, "through_all": true});
+    def["slit_width"] = match h.slot_width {
+        Some(_) => json!(im.slot(f, "/slot_width")?),
+        // Under a name past the file's: one of MitCad's own could be the angle's.
+        None => json!(im.params.unnamed(im.doc, "0.2 mm")),
+    };
+    if h.angle.is_some() {
+        def["angle"] = json!(im.slot(f, "/angle")?);
+    }
+    if h.margin.is_some() {
+        def["margin"] = json!(im.slot(f, "/margin")?);
+    }
+    let clip = h.clip.as_deref().unwrap_or("run_out");
+    if !matches!(clip, "run_out" | "shorten" | "whole") {
+        return Err(NotMapped::Failed(format!("edge slots `{clip}`")));
+    }
+    def["edge_slits"] = json!(clip);
+    if let Some(anchor) = anchor {
+        def["anchor"] = anchor;
+    }
+    if !h.targets.is_empty() {
+        def["targets"] = json!(im.body_ids(&h.targets)?);
+    }
+    im.add(&def, Some(&f.name), component)?;
+    Ok(Mapped::parametric())
 }
 
 /// An emboss (mitcad#458): Mitcad's emboss on the cylindrical wall the
@@ -2771,6 +2968,10 @@ fn emboss<K: Kernel>(
         def["face"] = json!({"body": body.to_string(), "face": name});
     } else if !e.targets.is_empty() {
         def["participants"] = json!(im.body_ids(&e.targets)?);
+    }
+    // Its outline turned about the middle of its bounds (format 79).
+    if later::has(f, "/angle") {
+        def["rotation_angle"] = json!(im.slot(f, "/angle")?);
     }
     im.add(&def, Some(&f.name), component)?;
     Ok(Mapped::partial(notes))
@@ -2850,6 +3051,12 @@ fn boundary_fill<K: Kernel>(
     component: ComponentUid,
 ) -> MapResult {
     let b: k::BoundaryFill = f.typed()?;
+    let mut notes = Vec::new();
+    // Planes that bound the cells too (format 75).
+    let mut planes = Vec::new();
+    for (i, plane) in b.planes.iter().enumerate() {
+        planes.push(im.feature_plane(f, plane, &format!("/planes/{i}"), component, &mut notes)?);
+    }
     let tools = im.body_ids(&b.tools)?;
     let mut def = json!({"type": "boundary_fill", "tools": tools, "cells": b.cells,
         "operation": b.operation.as_str(), "remove_tools": b.remove_tools});
@@ -2860,6 +3067,9 @@ fn boundary_fill<K: Kernel>(
         }
         def["participants"] = json!(participants);
     }
+    if !planes.is_empty() {
+        def["planes"] = json!(planes);
+    }
     im.add(&def, Some(&f.name), component)?;
-    Ok(Mapped::parametric())
+    Ok(Mapped::partial(notes))
 }

@@ -23,6 +23,10 @@ use crate::solver::{self, Method, SolverSettings};
 use crate::sparse::CsrMatrix;
 use crate::tensor::SymTensor;
 
+/// The elements or nodes of the system's pattern between two looks at the
+/// cancel (mitcad#6426).
+const PATTERN_LOOK: usize = 16_384;
+
 /// A support's reaction: the force the support exerts on the body and its
 /// moment about the global origin.
 #[derive(Clone, Debug, PartialEq)]
@@ -69,6 +73,9 @@ pub struct StaticSolution {
     /// adapter with the graphics interface it ran through (see
     /// [`crate::compute`]).
     pub device: String,
+    /// The GPU whose memory did not hold the system, so that the CPU solved
+    /// it in its place (mitcad#7295); `None` otherwise.
+    pub gpu_full: Option<String>,
 }
 
 impl StaticResult {
@@ -177,8 +184,20 @@ pub(crate) fn checked_joined(
     problem: &StaticProblem,
     extra_joined: &[[usize; 2]],
 ) -> Result<Checked, FeaError> {
+    checked_joined_until(problem, extra_joined, &Control::none())
+}
+
+/// [`checked_joined`] that looks at `control`'s cancel between its parts
+/// (mitcad#6426): the supports, the bonded contacts' ties and the
+/// rigid-motion check each take a while on a large mesh.
+pub(crate) fn checked_joined_until(
+    problem: &StaticProblem,
+    extra_joined: &[[usize; 2]],
+    control: &Control,
+) -> Result<Checked, FeaError> {
     let mesh = &problem.mesh;
     mesh.validate(problem.bodies.len())?;
+    control.check()?;
     let mut elastic = Vec::with_capacity(problem.bodies.len());
     for body in &problem.bodies {
         let material = problem
@@ -215,12 +234,14 @@ pub(crate) fn checked_joined(
     }
     crate::point_mass::check(&problem.loads)?;
     let constraints = Constraints::build(mesh, &problem.supports)?;
+    control.check()?;
     let names: Vec<String> = problem
         .bodies
         .iter()
         .map(|body| body.name.clone())
         .collect();
     let ties = contacts::tie(mesh, &problem.contacts, &constraints)?;
+    control.check()?;
     let mut joined = ties.joined.clone();
     joined.extend(crate::contact_analysis::contact_joins(
         mesh,
@@ -228,6 +249,7 @@ pub(crate) fn checked_joined(
     ));
     joined.extend_from_slice(extra_joined);
     rigid::check_joined(mesh, &constraints, &names, &joined)?;
+    control.check()?;
     Ok(Checked {
         elastic,
         constraints,
@@ -613,7 +635,7 @@ fn solve_with(
         constraints,
         ties,
         cases,
-    } = checked(problem)?;
+    } = checked_joined_until(problem, &[], control)?;
     control.report(Stage::Check, 1.0);
     let bases = &constraints.bases;
     let (equations, count) = numbered(&constraints, &ties);
@@ -632,7 +654,11 @@ fn solve_with(
     control.report(Stage::Assembly, 0.0);
     let mut neighbours: Vec<Vec<usize>> = vec![Vec::new(); mesh.nodes.len()];
     let mut independent: Vec<usize> = Vec::with_capacity(64);
-    for element in &mesh.elements {
+    // The pattern's loops look at the cancel too (mitcad#6426).
+    for (index, element) in mesh.elements.iter().enumerate() {
+        if index % PATTERN_LOOK == 0 {
+            control.check()?;
+        }
         if element.nodes.iter().any(|&node| ties.is_tied(node)) {
             independent.clear();
             for &node in &element.nodes {
@@ -651,6 +677,9 @@ fn solve_with(
     }
     let mut rows: Vec<Vec<usize>> = vec![Vec::new(); count];
     for (node, list) in neighbours.iter_mut().enumerate() {
+        if node % PATTERN_LOOK == 0 {
+            control.check()?;
+        }
         list.sort_unstable();
         list.dedup();
         let cols: Vec<usize> = list
@@ -663,6 +692,7 @@ fn solve_with(
     }
     drop(neighbours);
     let mut matrix = CsrMatrix::from_pattern(rows);
+    control.check()?;
     // The prescribed components' share moved to the right-hand side.
     let mut prescribed = vec![0.0; count];
     let report_every = (mesh.elements.len() / 100).max(1);
@@ -851,6 +881,7 @@ fn solve_with(
         dofs: count,
         memory: prepared.memory(),
         device: prepared.device().to_owned(),
+        gpu_full: prepared.gpu_full(),
     })
 }
 

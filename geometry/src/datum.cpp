@@ -890,7 +890,7 @@ std::vector<CurveDescription> edge_geometries(const Shape& shape) {
 }
 
 std::vector<SurfaceDescription> recognised_face_geometries(const Shape& shape, const std::vector<int>& faces) {
-  return detail::run("recognised face geometries", [&] {
+  return detail::run("recognized face geometries", [&] {
     std::vector<SurfaceDescription> result;
     result.reserve(faces.size());
     for (const int i : faces) {
@@ -912,7 +912,7 @@ std::vector<SurfaceDescription> recognised_face_geometries(const Shape& shape, c
 }
 
 std::vector<CurveDescription> recognised_edge_geometries(const Shape& shape, const std::vector<int>& edges) {
-  return detail::run("recognised edge geometries", [&] {
+  return detail::run("recognized edge geometries", [&] {
     std::vector<CurveDescription> result;
     result.reserve(edges.size());
     for (const int i : edges) {

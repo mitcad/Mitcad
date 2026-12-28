@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: MIT
+# The bodies' own faces and the hovers behind a thin plate at a shallow view
+# angle (mitcad#7106), on hover-behind-plate.json: the plate Body1 (F2.b0)
+# from (0, 0, 0) to (2000, 1500, 5) and the stiffener Body2 (F4.b0) from
+# (0, 700, -400) to (3000, 710, 0), under the plate and on beside it. Seen
+# along (-0.457, 0.785, -0.419) at 10 mm per device pixel the faces' offset
+# pushes the plate back by 21.7 mm along the line of sight, while the
+# stiffener's top edge is 11.9 mm behind it: a hovered face's tint showed in
+# a band along that edge over the plate, its boundary there and a hovered
+# edge in their whole width. Every pixel of the plate over the stiffener's
+# top edge (x 100 to 1900, y 640 to 760) is read: within 12 of the plate's
+# own color, in Shaded with Visible Edges Only and in Shaded, with nothing
+# hovered (step 1), with the stiffener's side face hovered beside the plate,
+# where the tint shows (step 2), and with its top edge hovered (step 3). No
+# full frame starts with a hover: the frame before it kept the depth, which
+# the first hover finds (the log's lines). The Browser's hover shows a
+# hidden body through the plate on purpose, so its tint in sight is checked
+# beside the plate and by the log (step 4), as the revealed body's edges are
+# (step 5). Run by tools/ui-hover-behind-plate-test.sh, Floating.
+expect-ever 'View area'
+wait-idle
+expect-model-bodies 2 27000000
+# Settings the app keeps: set each run.
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+mark
+command view.style.wireframe
+wait-log '^Visual style Wireframe$' 10
+wait-idle
+
+# 1. Nothing hovered.
+view-look -0.457,0.785,-0.419
+view-scale 10 1000,700,0
+wait-idle
+view-pointer move 50 75 none
+wait-idle
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+expect-ever '^View body faces against other bodies: at the faces. own depth$' 20
+capture-view-point-pixel plate 1000,400,5
+capture-view-point-pixel side 2600,700,-200
+expect-view-area near '${plate}' 12 100,640,5 1900,640,5 1900,760,5 100,760,5
+
+# 2. The side face, pointed at beside the plate.
+mark
+move-view-point 2600,700,-200
+wait-log '^View hover fills against other bodies: at the faces. own depth$' 20
+wait-log '^View hover lines against other bodies: at the faces. own depth$' 20
+wait-idle
+expect-view-point-pixel 2600,700,-200 share '${side}' Hover 0.3 0.8
+expect-view-area near '${plate}' 12 100,640,5 1900,640,5 1900,760,5 100,760,5
+
+# 3. Its top edge.
+mark
+move-view-point 2600,700,0
+wait-log '^View hover lines against other bodies: at the faces. own depth$' 20
+wait-idle
+expect-view-area near '${plate}' 12 100,640,5 1900,640,5 1900,760,5 100,760,5
+
+# The same in Shaded, which draws no edges.
+view-pointer move 50 75 none
+wait-idle
+mark
+command view.style.shaded
+wait-log '^Visual style Shaded$' 10
+wait-idle
+capture-view-point-pixel plateShaded 1000,400,5
+capture-view-point-pixel sideShaded 2600,700,-200
+expect-view-area near '${plateShaded}' 12 100,640,5 1900,640,5 1900,760,5 100,760,5
+mark
+move-view-point 2600,700,-200
+wait-log '^View hover fills against other bodies: at the faces. own depth$' 20
+wait-log '^View hover lines against other bodies: at the faces. own depth$' 20
+wait-idle
+expect-view-point-pixel 2600,700,-200 share '${sideShaded}' Hover 0.3 0.8
+expect-view-area near '${plateShaded}' 12 100,640,5 1900,640,5 1900,760,5 100,760,5
+
+# 4. The Browser's hover of the stiffener: the tint in sight (half) and the
+# one through the bodies (a quarter) over it, each once. Blended in linear
+# light that is 0.49 of the way from the side face's color; the tint in sight
+# alone is 0.38, the one through alone 0.18, the one in sight twice 0.71.
+view-pointer move 50 75 none
+wait-idle
+expect-ever '^Browser Root/Bodies/Body2 at '
+mark
+hover-logged '^Browser Root/Bodies/Body2 at '
+wait-log '^Browser hover highlight: Root/Bodies/Body2 .1 bodies' 20
+wait-log '^View hover fills against other bodies: at the faces. own depth$' 20
+wait-idle
+expect-view-point-pixel 2600,700,-200 share '${sideShaded}' Hover 0.43 0.58
+leave-widget modelBrowserTree
+wait-idle
+
+# 5. Shaded with Hidden Edges on Hover: the revealed body's edges in sight.
+mark
+command view.style.hidden_edges_hover
+wait-log '^Visual style Shaded with Hidden Edges on Hover$' 10
+wait-idle
+mark
+move-view-point 2600,700,-200
+wait-log '^View hover reveal: F4[.]b0 shown$' 20
+wait-log '^View hover lines against other bodies: at the faces. own depth$' 20
+wait-idle
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+expect-model-bodies 2 27000000

@@ -48,9 +48,12 @@ wait-log '^Start page add card: Move Lamp to My public projects$' 60
 wait-log '^Start page add card move: 1 designs in 1 folders, [1-9][0-9]* other files stay: parts/shade[.]mitcad$' 30
 wait-log '^Start page add card move: 1 parts, one project by default$' 30
 wait-log '^Start page add card move row parts/shade[.]mitcad at ' 30
-wait-log '^Start page add card tags at ' 30
-wait-log '^Start page add card create at ' 30
 wait-idle
+# Tags and Move by their names, not their places: a control's place is
+# logged only while some of it is in the page's view, and in a low window
+# (Windows' 1024 x 737, mitcad#7650) the page scrolls between the two.
+expect-widget-property startAddTags visible true
+expect-widget-property startAddCreate visible true
 expect-widget-property startAddCardTitle text 'Move the project “Lamp” to MitCad Cloud'
 expect-widget-property startAddMoveCount text '1 design in 1 folder'
 expect-widget-property startAddMoveReleases visible true
@@ -61,7 +64,6 @@ expect-widget-property startAddLicense currentData 'CC-BY-4.0'
 expect-widget-property startAddMoveNewest checked true
 expect-widget-property startAddMoveOne checked true
 expect-widget-property startAddMovePerFolder checked false
-screenshot ${MITCAD_CLOUD_SHOTS}/move-project.png
 
 # The Group (as the old dialog's): the organization Example Machines reads
 # its folders, hides License and shows its private note; then back to My
@@ -88,7 +90,6 @@ expect-widget-property startAddPrivateNote visible false
 focus-widget startAddTags
 type 'desk lamp, lighting'
 wait-idle
-sleep 500
 mark
 key Return
 wait-log '^Start page add card: Enter in Tags kept the card open$' 10
@@ -106,10 +107,8 @@ wait-log '^Start page add card: moved Lamp$' 30
 wait-log '^Cloud: moved Lamp, 0 saved versions, licence CC-BY-4.0$' 30
 wait-log '^Cloud band: .Lamp. moved to MitCad Cloud[.] In My public projects( › [^:]+)? as a draft: public from its first save; Publish lists it in the gallery[.] \[View on the Web, Dismiss\]$' 60
 wait-log '^Cloud band Dismiss at ' 30
-screenshot ${MITCAD_CLOUD_SHOTS}/moved-project.png
 mark
 click-logged '^Cloud band Dismiss at '
 wait-log '^Cloud band: clicked Dismiss$'
 wait-log '^Cloud band: cleared$' 30
-expect-no-log '^Cloud public project: '
 expect-never 'TestDriver: FAIL'

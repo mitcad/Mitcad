@@ -25,34 +25,11 @@
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-fn program(variable: &str, default: &str) -> String {
-    std::env::var(variable)
-        .ok()
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| default.to_owned())
-}
-
-/// A path as a CMake bracket argument.
-fn bracket(path: &Path) -> String {
-    format!("[==[{}]==]", path.display())
-}
-
-/// The scratch folder of a test, empty.
-fn scratch(test: &str) -> PathBuf {
-    let root =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{test}-{}", std::process::id()));
-    if root.exists() {
-        fs::remove_dir_all(&root).unwrap();
-    }
-    fs::create_dir_all(root.join("build")).unwrap();
-    fs::create_dir_all(root.join("fake")).unwrap();
-    fs::create_dir_all(root.join("messages")).unwrap();
-    root
-}
+use crate::tree::{bracket, program, scratch};
 
 /// The fake `core/cargo-tests.cmake`: `build` lists both crates' binaries;
 /// `run <package>` needs its crate's table, notes the build step's state it
@@ -233,7 +210,10 @@ fn seen(root: &Path, what: &str) -> String {
 
 #[test]
 fn only_the_crates_tests_run_while_the_build_step_runs() {
-    let root = scratch("only_the_crates_tests_run_beside_the_build");
+    let root = scratch(
+        "only_the_crates_tests_run_beside_the_build",
+        &["build", "fake", "messages"],
+    );
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     build_tree(&root, &cmake, "ok");
     let (said, code) = run(&root);
@@ -257,7 +237,10 @@ fn only_the_crates_tests_run_while_the_build_step_runs() {
 
 #[test]
 fn a_failed_build_step_leaves_the_waiting_tests_not_run() {
-    let root = scratch("a_failed_build_step_stops_the_run");
+    let root = scratch(
+        "a_failed_build_step_stops_the_run",
+        &["build", "fake", "messages"],
+    );
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     build_tree(&root, &cmake, "failed");
     let (said, code) = run(&root);

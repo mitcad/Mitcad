@@ -1,0 +1,61 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Deburr from below on the geometry kernel: a 70 x 40 x 12 plate with a 12 mm hole at (15, 20) (F2), a 20 mm one at (40, 20) (F3) and an 8 mm one at (60, 20) (F4), which the 8 mm lollipop does not go through."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 70, "width": 40, "height": 12, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [0, 0, -1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [15, 20], "diameter": 12, "height": 14, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [0, 0, -1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [40, 20], "diameter": 20, "height": 14, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [0, 0, -1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [60, 20], "diameter": 8, "height": 14, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "mill",
+    "machine": {
+      "name": "Mill",
+      "controller": "linuxcnc",
+      "travel": {"min": [0, 0, -200], "max": [600, 400, 0]},
+      "spindle": {"min_rpm": 100, "max_rpm": 12000, "spin_up_seconds": 1, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "12 mm drill", "shape": {"kind": "drill", "point_angle": 118}, "diameter": 12,
+       "flute_length": 60, "length": 80, "cutting": {"spindle_rpm": 2000, "feed": 200, "plunge_feed": 200}},
+      {"number": 2, "name": "8 mm lollipop", "shape": {"kind": "lollipop"}, "diameter": 8, "flute_length": 8,
+       "length": 45, "shank_diameter": 8, "neck": {"diameter": 4, "length": 20},
+       "cutting": {"spindle_rpm": 6000, "feed": 600, "plunge_feed": 200}},
+      {"number": 3, "name": "6 mm back chamfer mill", "shape": {"kind": "dovetail_mill", "angle": 45}, "diameter": 6,
+       "flute_length": 1.5, "length": 45, "shank_diameter": 6, "neck": {"diameter": 3, "length": 20},
+       "cutting": {"spindle_rpm": 6000, "feed": 600, "plunge_feed": 200}}
+    ]}
+  }},
+
+  {"comment": "The finished part as the stock: every edge underneath, with a ball that has no Tip Offset and with a back chamfer mill."},
+  {"cmd": "cam_setup_add", "setup": {"machine": "mill", "bodies": ["F1.b0"], "stock": {"kind": "body", "body": "F1.b0"}}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "deburr"}, "tool": 2, "inputs": []}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "deburr"}, "tool": 3, "inputs": []}},
+  {"expect": {"query": {"query": "cam_operation_auto", "setup": 1, "operation": 2},
+    "result": {"values": {"deburr_width": {"value": 0.5, "source": "default"},
+                          "deburr_tip_offset": {"value": 0, "source": "ball"}}}}},
+  {"expect": {"query": {"query": "cam_operation_auto", "setup": 1, "operation": 3},
+    "result": {"values": {"deburr_tip_offset": {"value": 0.5, "source": "sharp_tip"}}}}},
+  {"cmd": "cam_generate", "setup": 1},
+  {"expect": {"query": {"query": "cam_operations", "setup": 1},
+    "result": {"operations": [{"name": "Deburr 1", "state": "up_to_date"}, {"name": "Deburr 2", "state": "up_to_date"}]}}},
+  {"expect": {"query": {"query": "cam_simulate", "setup": 1, "resolution": 0.25}, "result": {"rapid_cuts": []}}},
+
+  {"comment": "Out of a block: the drilled hole alone, once it is drilled through."},
+  {"cmd": "cam_setup_add", "setup": {"machine": "mill", "bodies": ["F1.b0"], "stock": {"kind": "around_bodies"}}},
+  {"cmd": "cam_operation_add", "setup": 4, "operation": {"kind": {"type": "drill"}, "tool": 1,
+    "inputs": [{"kind": "point", "at": {"point": [15, 20, 12]}}], "depths": {"bottom": -18}}},
+  {"cmd": "cam_operation_add", "setup": 4, "operation": {"kind": {"type": "deburr", "only": "holes"}, "tool": 2, "inputs": []}},
+  {"cmd": "cam_generate", "setup": 4},
+  {"expect": {"query": {"query": "cam_operations", "setup": 4},
+    "result": {"operations": [{"state": "up_to_date"}, {"state": "up_to_date"}]}}},
+  {"expect": {"query": {"query": "cam_simulate", "setup": 4, "resolution": 0.25}, "result": {"rapid_cuts": []}}}
+]

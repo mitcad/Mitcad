@@ -50,6 +50,7 @@ void MainWindow::registerSymbolCommands() {
     if (def.id.startsWith(QLatin1String("drafting."))) {
       def.keywords << QStringLiteral("drafting") << QStringLiteral("2d");
       def.enabled = [this] { return drawingOpen() && !m_drawingWorkspace->isCutSheet(); };
+      def.inDrawing = CommandDef::InDrawing::Only; // its keys (mitcad#6800)
       if (def.id == QLatin1String("drafting.add_symbol")) {
         // Pinned to the toolbar, under the Blocks group's caption: one word
         // of its name.

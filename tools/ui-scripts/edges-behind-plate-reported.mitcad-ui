@@ -23,8 +23,8 @@
 # orthographic: the view's pixels on those edges are the wall's face,
 # within 40 of the wall 40 mm to either side of each of them (a dark edge
 # is off by about 100 and more), and a click on a vertical stiffener's
-# edges takes a face of the wall, not the stiffener. Every probe and the
-# view's picture are logged before the checks.
+# edges takes a face of the wall, not the stiffener. Every probe is logged
+# before the checks.
 # Run by tools/ui-edges-behind-plate-reported-test.sh.
 expect-ever 'View area' 300
 wait-idle 120
@@ -64,7 +64,6 @@ capture-view-point-pixel middleA -1367.5,-3600,3491
 capture-view-point-pixel middleB -1367.5,-3600,3571
 capture-view-point-pixel upperA -1367.5,-3600,4116
 capture-view-point-pixel upperB -1367.5,-3600,4196
-screenshot-view '${MITCAD_TEST_WORK}/edges-behind-plate-reported.png'
 
 # A click on the vertical stiffener's edges behind the wall takes the wall.
 mark

@@ -7,4 +7,5 @@
 target_sources(test_app PRIVATE tests/drafting_tiles.cpp drawings/DraftingCanvas.cpp drawings/DraftingCanvas.hpp
                                 drawings/DraftingTiles.cpp drawings/DraftingTiles.hpp drawings/DrawingSheetView.cpp
                                 drawings/DrawingSheetView.hpp drawings/DrawingSheetViewDraft.cpp
-                                drawings/DraftBackground.cpp drawings/DraftBackground.hpp)
+                                drawings/DraftBackground.cpp drawings/DraftBackground.hpp
+                                drawings/DraftConstraintMarks.cpp drawings/DraftConstraintMarks.hpp)

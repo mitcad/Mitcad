@@ -53,6 +53,28 @@ QJsonArray storedPatterns(const QJsonObject& setup) {
 
 bool near(double a, double b) { return std::abs(a - b) < 1e-9; }
 
+// How many copies along the pattern's `which` direction, as it comes to
+// now; without that, as it is asked for.
+QString quantityWords(const QJsonObject& pattern, const char* key, int which) {
+  const QJsonArray counts = pattern.value(QStringLiteral("counts")).toArray();
+  if (counts.size() > which) {
+    return QString::number(counts.at(which).toInt());
+  }
+  return patternQuantityText(pattern.value(QStringLiteral("kind")).toObject().value(QLatin1String(key)));
+}
+
+// The pattern's `which` direction in words.
+QString alongWords(const QJsonObject& pattern, const char* key, int which) {
+  const QJsonValue stored = pattern.value(QStringLiteral("kind")).toObject().value(QLatin1String(key));
+  if (stored.isObject()) {
+    return tr("the picked direction");
+  }
+  if (stored.isArray()) {
+    return patternDirectionWords(stored.toArray());
+  }
+  return which == 0 ? QStringLiteral("X") : QStringLiteral("Y");
+}
+
 } // namespace
 
 QString patternDirectionChoice(const QJsonArray& direction) {
@@ -77,6 +99,13 @@ QString patternDirectionChoice(const QJsonArray& direction) {
     return QStringLiteral("-y");
   }
   return QStringLiteral("other");
+}
+
+QString patternDirectionChoice(const QJsonValue& direction, const QString& none) {
+  if (direction.isObject()) {
+    return QStringLiteral("pick");
+  }
+  return direction.isArray() ? patternDirectionChoice(direction.toArray()) : none;
 }
 
 QJsonArray patternDirection(const QString& choice) {
@@ -112,29 +141,35 @@ QString patternDirectionWords(const QJsonArray& direction) {
 
 QString patternWords(const QJsonObject& pattern, const QString& unit) {
   const QJsonObject kind = pattern.value(QStringLiteral("kind")).toObject();
-  const bool grid = kind.value(QStringLiteral("type")).toString() == QStringLiteral("grid");
-  const QJsonArray first = kind.contains(QStringLiteral("direction")) ? kind.value(QStringLiteral("direction")).toArray()
-                                                                      : QJsonArray{1.0, 0.0};
-  const QJsonArray second = kind.contains(QStringLiteral("direction2"))
-                                ? kind.value(QStringLiteral("direction2")).toArray()
-                                : QJsonArray{0.0, 1.0};
-  const int count = kind.value(QStringLiteral("count")).toInt(2);
-  const int count2 = kind.value(QStringLiteral("count2")).toInt(2);
+  const QString type = kind.value(QStringLiteral("type")).toString();
+  const QString count = quantityWords(pattern, "count", 0);
+  const QString copies = count == QStringLiteral("1") ? tr("1 copy") : tr("%1 copies").arg(count);
   const QJsonArray spacings = pattern.value(QStringLiteral("spacings")).toArray();
   QString words;
-  if (grid) {
-    words = tr("%1 × %2 copies").arg(count).arg(count2);
+  if (type == QStringLiteral("circular")) {
+    // (Its angle is not known while the pattern is in error.)
+    words = pattern.contains(QStringLiteral("angle"))
+                ? tr("%1 round an axis over %2°")
+                      .arg(copies, shortNumber(pattern.value(QStringLiteral("angle")).toDouble()))
+                : tr("%1 round an axis").arg(copies);
+    if (!kind.value(QStringLiteral("rotate_copies")).toBool(true)) {
+      words += QStringLiteral(", ") + tr("not turned");
+    }
+  } else if (type == QStringLiteral("grid")) {
+    words = tr("%1 × %2 copies").arg(count, quantityWords(pattern, "count2", 1));
     if (spacings.size() == 2) {
       words += QStringLiteral(", ") + tr("%1 along %2 and %3 along %4")
-                                          .arg(spacingText(spacings.at(0).toDouble(), unit), patternDirectionWords(first),
+                                          .arg(spacingText(spacings.at(0).toDouble(), unit),
+                                               alongWords(pattern, "direction", 0),
                                                spacingText(spacings.at(1).toDouble(), unit),
-                                               patternDirectionWords(second));
+                                               alongWords(pattern, "direction2", 1));
     }
   } else {
-    words = count == 1 ? tr("1 copy") : tr("%1 copies").arg(count);
+    words = copies;
     if (spacings.size() == 1) {
       words += QStringLiteral(", ") +
-               tr("%1 apart along %2").arg(spacingText(spacings.at(0).toDouble(), unit), patternDirectionWords(first));
+               tr("%1 apart along %2")
+                   .arg(spacingText(spacings.at(0).toDouble(), unit), alongWords(pattern, "direction", 0));
     }
   }
   const QString order = pattern.value(QStringLiteral("order")).toString();
@@ -151,6 +186,33 @@ QString patternWords(const QJsonObject& pattern, const QString& unit) {
     words += QStringLiteral(", ") + tr("a work offset each");
   }
   return words;
+}
+
+std::vector<CopyPlace> copyPlaces(const QJsonObject& pattern) {
+  std::vector<CopyPlace> places;
+  for (const QJsonValue& value : pattern.value(QStringLiteral("copies")).toArray()) {
+    const QJsonObject copy = value.toObject();
+    const QJsonArray shift = copy.value(QStringLiteral("shift")).toArray();
+    if (copy.value(QStringLiteral("number")).toInt() != 1 && shift.size() >= 2) {
+      places.push_back({shift.at(0).toDouble(), shift.at(1).toDouble(), copy.value(QStringLiteral("turn")).toDouble()});
+    }
+  }
+  return places;
+}
+
+void appendCopy(const std::vector<float>& segments, const WorkFrame& frame, const CopyPlace& place,
+                std::vector<float>& out) {
+  const double angle = place.turn * 3.14159265358979323846 / 180.0;
+  const double c = std::cos(angle);
+  const double s = std::sin(angle);
+  out.reserve(out.size() + segments.size());
+  for (std::size_t k = 0; k + 2 < segments.size(); k += 3) {
+    const Point3 p = frame.toWork({segments[k], segments[k + 1], segments[k + 2]});
+    const Point3 at = frame.toModel({c * p[0] - s * p[1] + place.x, s * p[0] + c * p[1] + place.y, p[2]});
+    for (const double value : at) {
+      out.push_back(static_cast<float>(value));
+    }
+  }
 }
 
 int patternOfOperation(const QJsonObject& setup, int operation) {
@@ -255,6 +317,24 @@ QList<int> skippedCopies(const QString& text, QString* why) {
   }
   std::sort(out.begin(), out.end());
   return out;
+}
+
+QJsonValue patternQuantity(const QString& expression) {
+  bool ok = false;
+  const int number = expression.trimmed().toInt(&ok);
+  return ok && number >= 1 ? QJsonValue(number) : QJsonValue(expression.trimmed());
+}
+
+QString patternQuantityText(const QJsonValue& count) {
+  if (count.isString()) {
+    return count.toString();
+  }
+  return shortNumber(count.toDouble(2.0));
+}
+
+bool isFullCircle(const QString& expression) {
+  static const QRegularExpression full(QStringLiteral("^\\s*360(?:[.]0*)?\\s*(?:deg|°)?\\s*$"));
+  return full.match(expression).hasMatch();
 }
 
 QString skippedCopiesText(const QJsonArray& skipped) {

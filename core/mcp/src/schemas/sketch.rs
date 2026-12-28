@@ -132,6 +132,11 @@ pub(super) const COMMANDS: &[&str] = &[
     "sketch3d.edit_pattern",
     // Move/Copy in a 3D sketch (mitcad#6144).
     "sketch3d.move",
+    // Trim, Extend, Break and Offset in a 3D sketch (mitcad#6979).
+    "sketch3d.trim",
+    "sketch3d.extend",
+    "sketch3d.break",
+    "sketch3d.offset",
 ];
 
 /// A 3D sketch's Mirror plane, pattern direction or axis (mitcad#4707).
@@ -431,10 +436,10 @@ fn planar(name: &str) -> Option<Value> {
             "examples": [{"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": "w", "height": 20}]
         }),
         "sketch.add_circle" => json!({
-            "description": "A circle with a fixed centre and a diameter dimension.",
+            "description": "A circle with a fixed center and a diameter dimension.",
             "properties": {
                 "sketch": sketch(),
-                "center": position("The centre, a new fixed point"),
+                "center": position("The center, a new fixed point"),
                 "diameter": value_input("The diameter")
             },
             "required": ["sketch", "center", "diameter"],
@@ -459,7 +464,7 @@ fn planar(name: &str) -> Option<Value> {
                 "center": point("Its middle (midpoint)"),
                 "end": point("Its end"),
                 "construction": flag(false, "A construction line"),
-                "centerline": flag(false, "A centre line")
+                "centerline": flag(false, "A center line")
             },
             "required": ["sketch", "end"],
             "examples": [{"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": ["w", 0]},
@@ -474,7 +479,7 @@ fn planar(name: &str) -> Option<Value> {
                 "a": point("A corner"),
                 "b": point("A corner"),
                 "c": position("three_point: a place on the opposite side"),
-                "center": point("center: the centre"),
+                "center": point("center: the center"),
                 "corner": point("center: a corner"),
                 "construction": flag(false, "Construction lines"),
                 "radius": value_input("Rounded corners of this radius")
@@ -488,7 +493,7 @@ fn planar(name: &str) -> Option<Value> {
             "properties": {
                 "sketch": sketch(),
                 "mode": choice(&["center", "two_point", "three_point", "two_tangent", "three_tangent"], "center (center, radius), two_point (a, b: a diameter), three_point (a, b, c), two_tangent (lines [2], radius, near), three_tangent (lines [3])"),
-                "center": point("center: the centre"),
+                "center": point("center: the center"),
                 "radius": number("The radius, mm (a number: dimension it afterwards)"),
                 "a": point("A point it passes; an existing point is held on it"),
                 "b": point("A point it passes"),
@@ -508,7 +513,7 @@ fn planar(name: &str) -> Option<Value> {
                 "start": point("Its start"),
                 "through": point("three_point: a point it passes; a position makes no point (numbers only), an existing point is held on it"),
                 "end": point("Its end; center mode: the direction of the end, a position [x, y] of numbers"),
-                "center": point("center: its centre"),
+                "center": point("center: its center"),
                 "clockwise": flag(false, "center: clockwise"),
                 "from": point_once("tangent, normal: the end point of a curve it continues; tangent with curve: also a point or a position partway along that line, arc, circle or ellipse, held on it (normal: a point id only)"),
                 "toward": position("normal: the side the arc leaves to"),
@@ -522,7 +527,7 @@ fn planar(name: &str) -> Option<Value> {
             "description": "A regular polygon of joined lines on a construction circle.",
             "properties": {
                 "sketch": sketch(),
-                "center": point("Its centre"),
+                "center": point("Its center"),
                 "vertex": point("Its first corner (inscribed), or a side's middle (circumscribed: a position of numbers)"),
                 "sides": {"type": "integer", "minimum": 3, "maximum": 256, "description": "Its number of sides"},
                 "inscribed": flag(true, "Inscribed (vertex is a corner) or circumscribed"),
@@ -532,16 +537,16 @@ fn planar(name: &str) -> Option<Value> {
             "examples": [{"cmd": "sketch.polygon", "sketch": "F1", "center": [0, 0], "vertex": [10, 0], "sides": 6}]
         }),
         "sketch.slot" => json!({
-            "description": "A slot: two end arcs, two tangent sides and a construction centre line or arc.",
+            "description": "A slot: two end arcs, two tangent sides and a construction center line or arc.",
             "properties": {
                 "sketch": sketch(),
                 "mode": choice(&["center_to_center", "center_point", "arc"], "center_to_center (a, b), center_point (center, end) or arc (center, start, end)"),
                 "width": number("Its width, mm"),
-                "a": point("An end's centre"),
-                "b": point("An end's centre"),
-                "center": point("The middle, or the arc slot's centre"),
-                "start": point("arc: the first end's centre"),
-                "end": point("center_point: an end's centre; arc: the direction of the far end, a position of numbers"),
+                "a": point("An end's center"),
+                "b": point("An end's center"),
+                "center": point("The middle, or the arc slot's center"),
+                "start": point("arc: the first end's center"),
+                "end": point("center_point: an end's center; arc: the direction of the far end, a position of numbers"),
                 "construction": flag(false, "The outline as construction geometry too")
             },
             "required": ["sketch", "mode", "width"],
@@ -551,7 +556,7 @@ fn planar(name: &str) -> Option<Value> {
             "description": "An ellipse, or with start and end an elliptical arc.",
             "properties": {
                 "sketch": sketch(),
-                "center": point("Its centre"),
+                "center": point("Its center"),
                 "major": point("The end of its major axis"),
                 "minor_radius": number("Its minor radius, mm"),
                 "start": point("An arc's start"),
@@ -616,7 +621,7 @@ fn planar(name: &str) -> Option<Value> {
                 "text": text("Its new text"),
                 "at": text_position("Where it starts"),
                 "height": value_input("Its height; a parameter or expression is followed, a number replaces one"),
-                "angle": value_input("Its angle; a parameter or expression is followed, a number replaces one"),
+                "angle": value_input("Its angle; a parameter or expression is followed, a number replaces one. A text in a frame: turns the frame about its corner (the value of a driving angle dimension on the frame's side changes)"),
                 "font": text("An installed font's family"),
                 "bold": {"type": "boolean"},
                 "italic": {"type": "boolean"},
@@ -745,8 +750,8 @@ fn planar(name: &str) -> Option<Value> {
             "examples": [{"cmd": "sketch.set_construction", "sketch": "F1", "curves": ["c3"]}]
         }),
         "sketch.set_centerline" => json!({
-            "description": "Makes lines centre lines or not.",
-            "properties": {"sketch": sketch(), "lines": ids("The lines (c<n>)"), "centerline": flag(true, "Centre lines")},
+            "description": "Makes lines center lines or not.",
+            "properties": {"sketch": sketch(), "lines": ids("The lines (c<n>)"), "centerline": flag(true, "Center lines")},
             "required": ["sketch", "lines"],
             "examples": [{"cmd": "sketch.set_centerline", "sketch": "F1", "lines": ["c3"]}]
         }),
@@ -893,16 +898,16 @@ fn planar(name: &str) -> Option<Value> {
             "examples": [{"cmd": "sketch.mirror", "sketch": "F1", "entities": ["c1", "c2"], "axis": "y"}]
         }),
         "sketch.circular_pattern" => json!({
-            "description": "Copies turned about a centre. Result: constraints (the pattern's id).",
+            "description": "Copies turned about a center. Result: constraints (the pattern's id).",
             "properties": {
                 "sketch": sketch(),
                 "entities": ids("The originals (p<n>, c<n>)"),
-                "center": point("The centre: an existing point, or a new point (fixed when its coordinates are numbers, held by dimensions when one is an expression)"),
-                "count": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "Instances turned about the centre, the originals included; at least 2 without radial rows"},
+                "center": point("The center: an existing point, or a new point (fixed when its coordinates are numbers, held by dimensions when one is an expression)"),
+                "count": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "Instances turned about the center, the originals included; at least 2 without radial rows"},
                 "angle": value_input("The angle; default a full turn; negative: clockwise"),
                 "symmetric": {"type": "boolean", "default": false, "description": "The originals in the middle of an odd count, the others turned to both sides over the angle in all"},
                 "radial_count": {"type": "integer", "minimum": 1, "default": 1, "description": "Rows outward along each turned direction, the first row included"},
-                "radial_spacing": value_input("The distance between radial rows (positive), along the line from the centre through the middle of the originals; needed for more than one row")
+                "radial_spacing": value_input("The distance between radial rows (positive), along the line from the center through the middle of the originals; needed for more than one row")
             },
             "required": ["sketch", "entities", "center", "count"],
             "examples": [{"cmd": "sketch.circular_pattern", "sketch": "F1", "entities": ["c5"], "center": ["w/2", 0], "count": 6}]
@@ -917,7 +922,7 @@ fn planar(name: &str) -> Option<Value> {
                 "count": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 1}, "description": "[n1, n2]"},
                 "spacing": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": ["number", "string"]}, "description": "[s1, s2]: values, signed, not zero"},
                 "symmetric": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "boolean"}, "description": "Per direction: the originals in the middle (an odd count)"},
-                "guide": {"type": "object", "properties": {"curve": id("The guide: a line, circle or arc not patterned (c<n>)"), "point": id("The guided point, a point of the originals (p<n>)")}, "required": ["curve", "point"], "description": "One row only: each copy's guided point slides along the second direction onto the guide, with the points of the curves centred on it"},
+                "guide": {"type": "object", "properties": {"curve": id("The guide: a line, circle or arc not patterned (c<n>)"), "point": id("The guided point, a point of the originals (p<n>)")}, "required": ["curve", "point"], "description": "One row only: each copy's guided point slides along the second direction onto the guide, with the points of the curves centered on it"},
                 "size_increment": {"type": "object", "properties": {"dimension": id("A driving diameter or radius dimension of a patterned circle (k<n>)"), "step": value_input("The change per copy, signed, in the dimension's measure")}, "required": ["dimension", "step"], "description": "The copies of the circle measure the dimension plus the step times their place in the copy order"},
                 "distance_type": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"enum": ["spacing", "extent", "fit"]}, "default": ["spacing", "spacing"], "description": "Per direction, what its spacing value is: spacing (instance to instance), extent (first to last instance position), or fit (Fit to Extent: the count is as many complete sets of the originals as the extent holds, each the originals' width plus the gap apart; the given count is not read). Not with guide or size_increment when fit"},
                 "gap": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": ["number", "string"]}, "description": "Per direction, Fit to Extent's Minimum Gap between the sets, zero or more; default 0"}
@@ -935,7 +940,7 @@ fn planar(name: &str) -> Option<Value> {
                 "spacing": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": ["number", "string"]}, "description": "A rectangular pattern's spacing"},
                 "direction": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "A rectangular pattern's first direction"},
                 "direction2": {"type": ["array", "null"], "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "A rectangular pattern's second direction; null: a quarter turn from the first"},
-                "center": point("A circular pattern's centre"),
+                "center": point("A circular pattern's center"),
                 "entities": ids("The originals"),
                 "symmetric": {"type": ["boolean", "array"], "description": "The originals in the middle (an odd count): a circular pattern's true or false, a rectangular pattern's [bool, bool]"},
                 "radial_count": {"type": "integer", "minimum": 1, "description": "A circular pattern's rows outward"},
@@ -1075,11 +1080,11 @@ fn planar(name: &str) -> Option<Value> {
             "properties": {
                 "sketch": sketch(),
                 "factor": number("The factor"),
-                "center": point_once("The centre; the sketch origin when left out"),
+                "center": point_once("The center; the sketch origin when left out"),
                 "entities": ids("The points, curves and texts to scale (p<n>, c<n>, t<n>); the whole sketch when left out"),
                 "dimensions": json!({"type": "string", "enum": ["scale", "keep"], "default": "scale", "description": "The driving lengths among them (dimensions, offset distances, pattern spacings): multiplied by the factor, or kept and the scaled geometry solved with them"}),
                 "copy": flag(false, "Scales copies; the selection stays"),
-                "angle": number("Radians, counter-clockwise: also turns the scaled geometry about the centre in the same edit, its horizontal and vertical constraints turned as a rotation turns them (0 when left out)")
+                "angle": number("Radians, counter-clockwise: also turns the scaled geometry about the center in the same edit, its horizontal and vertical constraints turned as a rotation turns them (0 when left out)")
             },
             "required": ["sketch", "factor"],
             "examples": [{"cmd": "sketch.scale", "sketch": "F1", "factor": 2, "center": "p1"},
@@ -1161,7 +1166,7 @@ fn planar(name: &str) -> Option<Value> {
         }),
         // Extend to Meet (mitcad#2178).
         "sketch.extend_to_meet" => json!({
-            "description": "Extend to Meet: two curves (line + line, line + arc, arc + arc) extended or shortened to a point where their whole lines and circles meet, the two ends becoming one shared point. Each curve keeps the part around its pick; of the meeting points the one nearest the picks is taken (result 0), and result counts round through the others (an arc can reach a point in its gap either way round). Constraints and dimensions on the curves stay: a length or an arc length takes the new value. Refused in words for parallel or collinear lines, circles that do not meet or share a centre, and projected curves. Result: joined (the shared point), results (how many there are), result (the one taken).",
+            "description": "Extend to Meet: two curves (line + line, line + arc, arc + arc) extended or shortened to a point where their whole lines and circles meet, the two ends becoming one shared point. Each curve keeps the part around its pick; of the meeting points the one nearest the picks is taken (result 0), and result counts round through the others (an arc can reach a point in its gap either way round). Constraints and dimensions on the curves stay: a length or an arc length takes the new value. Refused in words for parallel or collinear lines, circles that do not meet or share a center, and projected curves. Result: joined (the shared point), results (how many there are), result (the one taken).",
             "properties": {
                 "sketch": sketch(),
                 "a": id("The first curve (c<n>), a line or an arc"),
@@ -1265,7 +1270,7 @@ fn planar(name: &str) -> Option<Value> {
         }),
         // A fit point spline's tangent handle (mitcad#2627).
         "sketch.set_spline_tangent" => json!({
-            "description": "The tangent of a fit point of a spline through fit points: its own tangent (direction and length, dC/ds in the chord length: 1 is about the speed of an automatic tangent), the tip of its handle dragged to a place (the tip is a third of the neighbouring stretch's chord along the tangent), or automatic again. The point stays; an inner point's two sides stay aligned. At an end a tangency holds, only the length changes; an end a smooth join holds is refused. The sketch query lists each fit point spline's handles.",
+            "description": "The tangent of a fit point of a spline through fit points: its own tangent (direction and length, dC/ds in the chord length: 1 is about the speed of an automatic tangent), the tip of its handle dragged to a place (the tip is a third of the neighboring stretch's chord along the tangent), or automatic again. The point stays; an inner point's two sides stay aligned. At an end a tangency holds, only the length changes; an end a smooth join holds is refused. The sketch query lists each fit point spline's handles.",
             "properties": {
                 "sketch": sketch(),
                 "curve": id("The fit point spline (c<n>)"),
@@ -1323,10 +1328,10 @@ fn planar(name: &str) -> Option<Value> {
         }),
         // Printable Circle (mitcad#3791).
         "sketch.printable_circle" => json!({
-            "description": "Printable Circle: the profile of a hole printed lying down, a circle with a pointed cap. One major circular arc around center and two straight flanks, each Tangent to the arc where they meet, joined at the cap's tip; a construction axis from the centre to the tip is Vertical, so the tip points along the sketch's +Y (orient the sketch so +Y is up from the print bed). With rotation the whole shape is turned about the centre, counter-clockwise from +Y; the axis is then Vertical (0 or 180 degrees), Horizontal (90 or 270 degrees) or held by a driving angle dimension from the sketch's y axis to it (any other direction, the rotation's size within a half turn). The arc's Diameter and the Cap Angle (the angle between the flanks at the tip) are driving dimensions. Refused in words, nothing added, for a diameter of 0 or less and a cap angle of 0 or less, or of 180 degrees or more. Result: made (the arc, then the flank on the right and the one on the left, as seen from the centre looking at the tip), dimensions (the diameter's, then the cap angle's, then the rotation's when it has one).",
+            "description": "Printable Circle: the profile of a hole printed lying down, a circle with a pointed cap. One major circular arc around center and two straight flanks, each Tangent to the arc where they meet, joined at the cap's tip; a construction axis from the center to the tip is Vertical, so the tip points along the sketch's +Y (orient the sketch so +Y is up from the print bed). With rotation the whole shape is turned about the center, counter-clockwise from +Y; the axis is then Vertical (0 or 180 degrees), Horizontal (90 or 270 degrees) or held by a driving angle dimension from the sketch's y axis to it (any other direction, the rotation's size within a half turn). The arc's Diameter and the Cap Angle (the angle between the flanks at the tip) are driving dimensions. Refused in words, nothing added, for a diameter of 0 or less and a cap angle of 0 or less, or of 180 degrees or more. Result: made (the arc, then the flank on the right and the one on the left, as seen from the center looking at the tip), dimensions (the diameter's, then the cap angle's, then the rotation's when it has one).",
             "properties": {
                 "sketch": sketch(),
-                "center": point("Its centre"),
+                "center": point("Its center"),
                 "diameter": value_input("The circle's diameter, mm: a number, a parameter's name or an expression"),
                 "cap_angle": value_input("The angle between the flanks at the tip: a number in radians or a text with a unit (\"120 deg\"), a parameter's name or an expression; 90 degrees by default"),
                 "construction": flag(false, "The outline as construction geometry (the axis is construction either way)"),
@@ -1604,7 +1609,7 @@ fn spatial(name: &str) -> Option<Value> {
                 "start": point3("Its start"),
                 "end": point3("Its end"),
                 "through": position3("three_point: a place it passes (no point is made there)"),
-                "center": point3("center: its centre"),
+                "center": point3("center: its center"),
                 "normal": position3("center: its normal"),
                 "from": id("tangent: the curve whose end start is (c<n>)"),
                 "construction": flag(false, "A construction arc"),
@@ -1623,7 +1628,7 @@ fn spatial(name: &str) -> Option<Value> {
             "description": "A circle with a driving radius dimension.",
             "properties": {
                 "sketch": sketch3d(),
-                "center": point3("Its centre"),
+                "center": point3("Its center"),
                 "radius": value_input("Its radius (with diameter: its diameter)"),
                 "normal": position3("Its normal"),
                 "normal_axis": axis3("Its normal kept along this frame axis"),
@@ -1781,7 +1786,7 @@ fn spatial(name: &str) -> Option<Value> {
             "description": "A plane-bound ellipse.",
             "properties": {
                 "sketch": sketch3d(),
-                "center": point3("Its centre"),
+                "center": point3("Its center"),
                 "major": point3("The end of its major axis"),
                 "minor_radius": number("Where the solve starts the minor radius, mm"),
                 "plane": plane3(),
@@ -1800,7 +1805,7 @@ fn spatial(name: &str) -> Option<Value> {
                 "a": point3("A corner"),
                 "b": point3("A corner"),
                 "c": position3("three_point: a place on the opposite side"),
-                "center": point3("center: the centre"),
+                "center": point3("center: the center"),
                 "corner": point3("center: a corner"),
                 "plane": plane3(),
                 "width": value_input("A driving length of the first side"),
@@ -1814,7 +1819,7 @@ fn spatial(name: &str) -> Option<Value> {
             "description": "A plane-bound regular polygon.",
             "properties": {
                 "sketch": sketch3d(),
-                "center": point3("Its centre"),
+                "center": point3("Its center"),
                 "vertex": point3("Its first corner (inscribed), or a side's middle (circumscribed: a place of numbers)"),
                 "sides": {"type": "integer", "minimum": 3, "description": "Its number of sides"},
                 "inscribed": flag(true, "Inscribed or circumscribed"),
@@ -1916,6 +1921,59 @@ fn spatial(name: &str) -> Option<Value> {
             "required": ["sketch", "entities"],
             "examples": [{"cmd": "sketch3d.move", "sketch": "F1", "entities": ["c1", "c2"], "by": [0, 0, 10]},
                          {"cmd": "sketch3d.move", "sketch": "F1", "entities": ["c1"], "rotate": {"axis": {"reference": {"sketch": "F1", "curve": "c2"}}, "angle": 1.5}, "copy": true}]
+        }),
+        // Trim, Extend, Break and Offset (mitcad#6979).
+        "sketch3d.trim" => json!({
+            "description": "Removes a piece of a curve up to where the sketch's other curves cross it in space or points lie on it on either side; a curve nothing cuts is deleted. The first piece left keeps the curve's id, so features that use it keep working. Give curve and at, or pieces. Result: trimmed [{pieces, ends}] per pick.",
+            "properties": {
+                "sketch": sketch3d(),
+                "curve": text("c<n>: a line, arc, circle, ellipse or spline of the sketch"),
+                "at": position3("A place on or near the piece to remove"),
+                "pieces": {"type": "array", "description": "Several pieces in one undo step, one after another", "items": {"type": "object", "properties": {
+                    "curve": text("c<n>"),
+                    "at": position3("A place on or near the piece to remove")
+                }, "required": ["curve", "at"], "additionalProperties": false}},
+                "preview": flag(false, "Only the pieces that would go, as paths of points; nothing changes")
+            },
+            "required": ["sketch"],
+            "examples": [{"cmd": "sketch3d.trim", "sketch": "F1", "curve": "c3", "at": [10, 0, 5]}]
+        }),
+        "sketch3d.extend" => json!({
+            "description": "Extends an open curve at its end nearest to at: a line along its line, an arc along its circle, a spline straight along its end's tangent; to the next curve of the sketch, or to a plane or face, which then holds the new end. Result: extended, end, reached.",
+            "properties": {
+                "sketch": sketch3d(),
+                "curve": text("c<n>: a line, an arc or an open spline of the sketch"),
+                "at": position3("A place nearest to the end to extend"),
+                "to": {"type": "object", "description": "{\"construction\": \"F3\"} (a construction plane), {\"face\": {\"body\": \"F2.b0\", \"face\": \"F2:top\"}} (with occurrence for another component's), {\"sketch\": \"F4\"} (another sketch's plane) or {\"frame\": \"x\"|\"y\"|\"z\"} (the sketch's plane square to the axis); the next curve of the sketch when left out"},
+                "preview": flag(false, "Only what would be added, as a path of points; nothing changes")
+            },
+            "required": ["sketch", "curve", "at"],
+            "examples": [{"cmd": "sketch3d.extend", "sketch": "F1", "curve": "c1", "at": [0, 0, 20], "to": {"construction": "F2"}}]
+        }),
+        "sketch3d.break" => json!({
+            "description": "Splits a curve into pieces that all stay: at the crossings and points on either side of at, or at one place. The first piece keeps the curve's id; paths and curve lists of later features that name it take the others. Result: pieces, ends.",
+            "properties": {
+                "sketch": sketch3d(),
+                "curve": text("c<n>: a line, arc, circle, ellipse or spline of the sketch"),
+                "at": {"description": "A place [x, y, z] in mm on the curve, or a point that lies on it (p<n>), where it is then split"},
+                "mode": {"type": "string", "enum": ["crossings", "point"], "default": "crossings", "description": "With a place: at the crossings on either side of it, or at the curve's point there"},
+                "preview": flag(false, "Only the places it would be split at; nothing changes")
+            },
+            "required": ["sketch", "curve", "at"],
+            "examples": [{"cmd": "sketch3d.break", "sketch": "F1", "curve": "c1", "at": [5, 0, 0], "mode": "point"}]
+        }),
+        "sketch3d.offset" => json!({
+            "description": "Copies a chain that lies in one plane aside in that plane, as plain curves; a chain in no one plane is refused. Result: made, normal (the plane's).",
+            "properties": {
+                "sketch": sketch3d(),
+                "curves": ids("c<n>: curves joined end to end, or one closed curve"),
+                "distance": value_input("Above zero to the right of the chain seen against the plane's normal, out of a circle or an ellipse, or to the side of toward; read once"),
+                "toward": position3("A place on the side the copy goes to with a distance above zero, whichever way the chain runs"),
+                "corners": {"type": "string", "enum": ["sharp", "round"], "default": "sharp", "description": "The outer corners"},
+                "preview": flag(false, "Only the curves it would make, as paths of points; nothing changes")
+            },
+            "required": ["sketch", "curves", "distance"],
+            "examples": [{"cmd": "sketch3d.offset", "sketch": "F1", "curves": ["c1", "c2"], "distance": 5}]
         }),
         _ => return None,
     };

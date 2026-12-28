@@ -41,7 +41,8 @@ qt-type-now input_distance '9 mm'
 wait-log '^Preview Extrude: waits for the model' 10
 wait-log '^Panel Extrude busy mark shown after [0-9]+ ms: Waiting for the design to finish computing' 10
 expect-model-busy true
-expect-no-log '^Preview Extrude: ok'
+# (expect-no-log would wait 60 s for the hold's end.)
+expect-no-log-now '^Preview Extrude: ok'
 
 # The job let go: the 9 mm preview, then the mark hidden.
 mark

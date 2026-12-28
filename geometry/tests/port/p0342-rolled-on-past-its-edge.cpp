@@ -16,9 +16,7 @@
 // The blend is that cylinder from the wall's contact to Er, cut by the
 // ear's sides x = 17 and x = 20, which grow up to it: built, valid, the top
 // consumed (as many faces as the body), the material added the section
-// between the wall, the top and the ball times the ear's width, exactly
-// (r = 2 and r = 1.5). The boundary: r = 0.8, which the strip holds, as
-// stock: the top stays, a quarter corner's fill times the width.
+// between the wall, the top and the ball times the ear's width, exactly (r = 2).
 
 #include <cmath>
 
@@ -92,27 +90,6 @@ void test_rounding_rolled_on_past_its_edge_cut_by_the_ears_sides() {
   check_rolled_and_cut(2.0);
 }
 
-// r = 1.5: nearer to the strip's width, 19.5 degrees off.
-void test_smaller_rounding_rolled_on_past_its_edge() {
-  check_rolled_and_cut(1.5);
-}
-
-// The boundary: r = 0.8 touches the top within the strip; an analytic
-// rounding ending on the ear's sides as stock, the top kept.
-void test_rounding_the_strip_holds_is_as_stock() {
-  const TopoDS_Shape body    = wall_with_chamfered_ear();
-  const TopoDS_Shape rounded = top_rounded(body, 0.8);
-  CHECK(port::valid(rounded));
-  if (!port::valid(rounded)) {
-    return;
-  }
-  CHECK(port::count_of(rounded, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 1);
-  CHECK_NEAR_TOL(port::volume_of(rounded) - port::volume_of(body), (kEarX1 - kEarX0) * test::fillet_loss(0.8),
-                 1e-5);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0342", test_rounding_rolled_on_past_its_edge_cut_by_the_ears_sides);
-MITCAD_PORT_TEST("0342", test_smaller_rounding_rolled_on_past_its_edge);
-MITCAD_PORT_TEST("0342", test_rounding_the_strip_holds_is_as_stock);

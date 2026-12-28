@@ -49,13 +49,13 @@ if [ -z "$design" ] && [ -n "$(find "$reported" -maxdepth 1 -type f \( -name '*.
   ui_fail "the test files' folder of the report holds neither the archive afe81895 nor the design 34cebc7f"
 fi
 if [ -z "$design" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/cloud-2249)"
-  echo "PASS: the wrapped ring's open (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files is not here (MITCAD_MITCAD_REPORTED/cloud-2249)"
+  exit 77
 fi
 cp "$design" "$work/ring.mitcad"
 
-export MITCAD_TEST_WORK=$work MITCAD_LOG_TIMING=1
+# The hang watchdog is off in a scripted run unless it is given its time.
+export MITCAD_TEST_WORK=$work MITCAD_LOG_TIMING=1 MITCAD_HANG_WATCHDOG_MS=15000
 export MITCAD_TEST_INPUT=$here/ui-scripts/wrapped-ring-open-reported.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-native-dialogs

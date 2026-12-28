@@ -188,7 +188,7 @@ chain without the patch (754 cases): nothing fixed, broken or changed
 
 The lab cases 3470-cone-torus-and-plate-rims-chamfered-beside-the-seam and
 3470-cone-rim-chamfered-alone-across-the-notch; the port test
-geometry.port.3470 and MitCad's cli.chamfer_cone_rim_and_notch_beside_the_seam
+geometry.port.3470
 ([opencascade-patch-tests.md](opencascade-patch-tests.md#3470)).
 
 ## 5283: a rim chamfered alone across a notch beside the seam or at the outline's closing point
@@ -276,8 +276,7 @@ then the notch cut):
 
 Each one valid solid. S2546 (the half torus) already builds on dev with
 port patches 3757 and 3816 (one valid solid, 1217.020426, its part near
-the notch 0.0569034 against the exact 0.0569033), as MitCad's
-cli.chamfer_thin_torus_rims_and_notch_beside_the_seam shows; S4304, S5790
+the notch 0.0569034 against the exact 0.0569033); S4304, S5790
 and S9922 stay exact.
 
 ### Not solved here
@@ -313,10 +312,10 @@ and S9922 stay exact.
 
 ### Reports and tests
 
-The port test geometry.port.5283 (the cone's rim alone beside the seam,
-near it and away from it, and the spline plate's rim alone) and the lab
-case 5283-cone-rim-alone-across-a-notch-beside-the-seam; S6390 in
-3470-cone-torus-and-plate-rims-chamfered-beside-the-seam
+The port tests geometry.port.5283 (the cone's rim alone beside the seam),
+geometry.port.3470 (away from it) and geometry.port.4923 (a spline plate's rim
+alone), and the lab case 5283-cone-rim-alone-across-a-notch-beside-the-seam;
+S6390 in 3470-cone-torus-and-plate-rims-chamfered-beside-the-seam
 ([opencascade-patch-tests.md](opencascade-patch-tests.md#5283)).
 
 ## 5338: the rim alone as wide as the notch's radius beside the seam

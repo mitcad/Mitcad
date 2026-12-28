@@ -101,30 +101,34 @@ expect_measured "Length: 159.593 mm | Radius: 25.4 mm | Diameter: 50.8 mm" "the 
 
 echo "--- 2. The Docked layout's info panel"
 ui_stop_app
-ui_start_app --open "$FILE" --chrome=docked
-ui_expect_log "Timeline Sketch1 at" "the timeline is logged"
-select_rim "Docked"
-expect_measured "Length: 6.28319 in | Radius: 1 in | Diameter: 2 in" "the info panel measures the rim in inches"
-
-echo "--- 3. Import tolerance in the unit of new designs"
-# By a driver script, which focuses the page's fields by their names: a
-# count of Tabs from another field changes with every row added between
-# them (mitcad#6108).
-ui_stop_app
-MITCAD_TEST_INPUT=$ROOT/tools/ui-scripts/length-units-import-tolerance.mitcad-ui \
+if ui_layout_part docked; then
   ui_start_app --open "$FILE" --chrome=docked
-for _ in $(seq 1 600); do
-  kill -0 "$UI_RUNNER" 2> /dev/null || break
-  sleep 0.2
-done
-kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the import tolerance script timed out"
-wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail "the import tolerance script failed"; }
-ui_expect_log "Preferences import tolerance shown: 0.000394 in" "0.01 mm is 0.000394 in"
-ui_expect_log "Preferences: import tolerance 0.0254 mm" "0.001 in typed is 0.0254 mm"
-ui_expect_log "Preferences import tolerance shown: 0.025 mm" "in mm at the field's precision"
-ui_expect_log "TestDriver: done" "the unit changes keep 0.0254 mm"
-grep -q "^geometricTolerance=0.0254\$" "$SETTINGS" ||
-  ui_fail "the import tolerance setting is not 0.0254 mm: $(grep geometricTolerance "$SETTINGS")"
-echo "ok   the setting the .f3d import reads is 0.0254 mm"
+  ui_expect_log "Timeline Sketch1 at" "the timeline is logged"
+  select_rim "Docked"
+  expect_measured "Length: 6.28319 in | Radius: 1 in | Diameter: 2 in" "the info panel measures the rim in inches"
+
+  echo "--- 3. Import tolerance in the unit of new designs"
+  # By a driver script, which focuses the page's fields by their names: a
+  # count of Tabs from another field changes with every row added between
+  # them (mitcad#6108).
+  ui_stop_app
+fi
+if ui_layout_part docked; then
+  MITCAD_TEST_INPUT=$ROOT/tools/ui-scripts/length-units-import-tolerance.mitcad-ui \
+    ui_start_app --open "$FILE" --chrome=docked
+  for _ in $(seq 1 600); do
+    kill -0 "$UI_RUNNER" 2> /dev/null || break
+    sleep 0.2
+  done
+  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the import tolerance script timed out"
+  wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail "the import tolerance script failed"; }
+  ui_expect_log "Preferences import tolerance shown: 0.000394 in" "0.01 mm is 0.000394 in"
+  ui_expect_log "Preferences: import tolerance 0.0254 mm" "0.001 in typed is 0.0254 mm"
+  ui_expect_log "Preferences import tolerance shown: 0.025 mm" "in mm at the field's precision"
+  ui_expect_log "TestDriver: done" "the unit changes keep 0.0254 mm"
+  grep -q "^geometricTolerance=0.0254\$" "$SETTINGS" ||
+    ui_fail "the import tolerance setting is not 0.0254 mm: $(grep geometricTolerance "$SETTINGS")"
+  echo "ok   the setting the .f3d import reads is 0.0254 mm"
+fi
 
 ui_finish "UI length units readout test"

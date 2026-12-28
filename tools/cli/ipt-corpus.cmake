@@ -3,12 +3,12 @@
 # under the folders of MITCAD_IPT_CORPUS (a path list, like PATH) is
 # imported with mitcad-cli import-ipt (mitcad#60), with its parameters and
 # features replayed against the ASM history. Every body must be built and
-# every solid valid; every parameter expression must agree with its stored
-# value (in the file and in Mitcad); the replay's final bodies must be the
-# file's (none missing, none extra), and a file whose B-rep records hold
-# bodies, or whose result lists bodies, must not come in without any
-# (mitcad#1913). The line per file gives the features'
-# outcomes; no feature may fall back (come in as the file's stored bodies),
+# every solid valid; every parameter must be read and its expression
+# translated, and agree with its stored value (in the file and in Mitcad);
+# the replay's final bodies must be the file's (none missing, none extra),
+# and a file whose B-rep records hold bodies, or whose result lists bodies,
+# must not come in without any (mitcad#1913). The line per file gives the
+# features' outcomes; no feature may fall back (come in as the file's stored bodies),
 # nor may the stored bodies replace the replay's at its end (its replay
 # result "replaced", mitcad#3318): a file that does is listed in the corpus
 # folder's lab queue and skipped (lab-queue.cmake, mitcad#2739). A file with a STEP file of the same part next to
@@ -125,6 +125,12 @@ function(check_file file label)
     if(NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2 OR NOT CMAKE_MATCH_3 EQUAL 0)
       set(status 1)
     endif()
+  endif()
+  # Every parameter is read and its expression translated: no body shows
+  # one that came in as a plain value.
+  if(expressions AND NOT (expressions MATCHES ", 0 not translated," AND out MATCHES ", 0 not read\\)"))
+    set(status 1)
+    set(fell "${fell}\n  parameters not read or not translated: ${expressions}")
   endif()
   if(out MATCHES "parameters: [0-9]+ imported, [0-9]+ as values, [0-9]+ renamed, [0-9]+ skipped, ([0-9]+) mismatched")
     if(NOT CMAKE_MATCH_1 EQUAL 0)

@@ -4,6 +4,9 @@
 mitcad#3765, the `.f3d` import of a reported winged knob whose rounding of
 the wings' top edges failed. Back to the [port's README](../README.md).
 
+Tests named below that no longer run (taken out on 27.12.2026, their reasons
+in that change's commit): `cli.f3d_reported_3765`.
+
 ## Overview
 
 A revolved cap (a cylinder whose rim a torus rounds over to a cone at the
@@ -73,9 +76,8 @@ Its test is the design's import (below).
   patch: no result.
 - OCCT lab case `3765-winged-knob-tips-pinched-on-the-rim`: the same body
   in DRAW (`blend` and `mitcadblend`).
-- The design's import: `tools/cli/f3d-reported-3765-test.py` (ctest
-  `cli.f3d_reported_3765`, content id 23d9f86a under
-  `MITCAD_F3D_REPORTED`): every item parametric, the rounding among them,
+- The design's import (ctest `cli.f3d_reported_3765`, content id 23d9f86a
+  under `MITCAD_F3D_REPORTED`): every item parametric, the rounding among them,
   and the named parameters raised by 20 % rebuilding with no failed
   feature; the nut's width needs patch 4141 too (below).
 
@@ -131,8 +133,5 @@ Tests:
   with no failed feature and a changed volume.
 - `cli.fillet_letter_reported`: the reported letter's 0.25 mm rounding,
   refused before (a corner built with a runaway edge, mitcad#3066), came
-  out built with this patch (bundle check 725). The test accepts that
-  build only as the kernel's own rounding at that size (its tries traced:
-  nothing failed, no way round a failure stood in), valid and meshed
-  whole; a refusal in words stays accepted
-  ([section 4141 of the patch tests](opencascade-patch-tests.md#4141)).
+  out built with this patch (bundle check 725). See [section 4141 of the
+  patch tests](opencascade-patch-tests.md#4141).

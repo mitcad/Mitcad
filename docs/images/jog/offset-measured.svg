@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 190" width="750" height="190" font-family="sans-serif" font-size="15" fill="#1d2833">
+  <!-- SPDX-License-Identifier: MIT -->
+  <title>The step from its side with the offset measured Outside, Inside and Overall</title>
+  <rect width="750" height="190" fill="#ffffff"/>
+  <path d="M18 130 H98 A32 32 0 0 0 130 98 V74 A12 12 0 0 1 142 62 H202 V42 H142 A32 32 0 0 0 110 74 V98 A12 12 0 0 1 98 110 H18 Z" fill="#9cc0ec" stroke="#2b3a4a" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M134 110 H231 M204 42 H231" stroke="#7a8794" stroke-width="1" stroke-dasharray="4 3" fill="none"/>
+  <path d="M226 110 V42 M222 103 L226 110 L230 103 M222 49 L226 42 L230 49" stroke="#c85f0a" stroke-width="1.6" fill="none"/>
+  <text x="110" y="176" text-anchor="middle" font-weight="600">Outside</text>
+  <path d="M266 130 H346 A32 32 0 0 0 378 98 V74 A12 12 0 0 1 390 62 H450 V42 H390 A32 32 0 0 0 358 74 V98 A12 12 0 0 1 346 110 H266 Z" fill="#9cc0ec" stroke="#2b3a4a" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M382 110 H479 M452 62 H479" stroke="#7a8794" stroke-width="1" stroke-dasharray="4 3" fill="none"/>
+  <path d="M474 110 V62 M470 103 L474 110 L478 103 M470 69 L474 62 L478 69" stroke="#c85f0a" stroke-width="1.6" fill="none"/>
+  <text x="358" y="176" text-anchor="middle" font-weight="600">Inside</text>
+  <path d="M514 130 H594 A32 32 0 0 0 626 98 V74 A12 12 0 0 1 638 62 H698 V42 H638 A32 32 0 0 0 606 74 V98 A12 12 0 0 1 594 110 H514 Z" fill="#9cc0ec" stroke="#2b3a4a" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M630 130 H727 M700 42 H727" stroke="#7a8794" stroke-width="1" stroke-dasharray="4 3" fill="none"/>
+  <path d="M722 130 V42 M718 123 L722 130 L726 123 M718 49 L722 42 L726 49" stroke="#c85f0a" stroke-width="1.6" fill="none"/>
+  <text x="606" y="176" text-anchor="middle" font-weight="600">Overall</text>
+</svg>

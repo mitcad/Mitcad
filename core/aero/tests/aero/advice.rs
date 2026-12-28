@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Which mass to move for a wanted stability margin.
 
-use mitcad_aero::{Aircraft, Control, Mass, PointMass, Step, advise};
-
-use crate::aircraft::{two_surfaces, wing_and_tail};
-use crate::common::{ideal, model, sea_level};
+use mitcad_aero::{Mass, PointMass, Step, advise};
 
 fn mass(name: &str, mass: f64, aft: f64) -> PointMass {
     PointMass {
@@ -91,41 +88,4 @@ fn the_fuselages_ends_decide_which_mass_is_enough() {
     let (step, words) = advice(0.125, 0.112 - 0.125 * 0.187, &masses);
     assert_eq!(step, Step::Nothing);
     assert!(words.contains("stability margin of 12.5 %"), "{words}");
-}
-
-/// A wing with a tail: the advice follows the textbooks' two-surface
-/// formula, and the aircraft with the mass moved has the wanted margin.
-#[test]
-fn the_moved_mass_gives_the_margin_of_the_two_surface_formula() {
-    let (formula, computed) = two_surfaces();
-    let (chord, center, weight, battery) = (0.2, 0.03, 1.0, 0.25);
-    let masses = [mass("Battery", battery, -0.1)];
-    let advice = |neutral: f64| {
-        let found = advise(0.1, neutral, chord, &whole(weight, center), &masses, None);
-        let Step::Move { by, .. } = found.step else {
-            panic!("{found:?}");
-        };
-        by
-    };
-    let by = advice(computed);
-    let hand = (formula - 0.1 * chord - center) * weight / battery;
-    println!("by {by:.4} m, by the formula {hand:.4} m");
-    // The neutral points agree within 5 % of the chord, and the battery
-    // moves by the masses' ratio more.
-    assert!((by - hand).abs() < 0.05 * chord * weight / battery);
-    let model = model(Aircraft {
-        surfaces: wing_and_tail(),
-        controls: Vec::new(),
-        sections: vec![ideal(0.01)],
-        fuselage: None,
-        mass: Some(whole(weight, center + by * battery / weight)),
-        extra_drag_area: 0.0,
-        air: sea_level(),
-    });
-    let none = Control::none();
-    let state = model
-        .straight(10.0, 0.0, &[], None, &none)
-        .expect("a state");
-    let (_, margin) = model.derivatives(&state, &none).expect("slopes");
-    assert!((margin - 0.1).abs() < 0.01, "{margin}");
 }

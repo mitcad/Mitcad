@@ -20,6 +20,9 @@
 //! - `overlay` (mitcad#1488, `preview/overlay.rs`): what Print Analysis'
 //!   functions find (or the bodies failed features read), drawn over the
 //!   bodies, with its summary.
+//! - The image references and decals the design shows (mitcad#7204,
+//!   `preview/images.rs`), as the 3D view draws them; the camera does not
+//!   frame them.
 //! - `format: "svg"` (mitcad#1736, `preview/lines.rs`): line art, the
 //!   edges the drawings' projection sees, instead of a shaded picture.
 
@@ -49,6 +52,9 @@ mod overlay;
 
 // Line art as SVG (mitcad#1736): the edges seen, hidden lines removed.
 mod lines;
+
+// Image references and decals (mitcad#7204).
+mod images;
 
 // Mesh bodies shaded with their sharp edges kept (mitcad#2852).
 #[cfg(test)]
@@ -687,6 +693,8 @@ impl<K: Kernel> Document<K> {
             None => None,
         };
         let overlay_ms = elapsed(overlay_started);
+        // Image references and decals (mitcad#7204).
+        scene.images = self.preview_images(&plan.instances, &mut warnings)?;
         let prepared = raster::prepare(&scene);
         let inspection = raster::Inspection {
             section: args.inspect.section,

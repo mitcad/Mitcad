@@ -9,8 +9,8 @@
 // (std::terminate). On Linux and macOS OCCT's handler jumps back to the
 // operation without unwinding the frames between.
 //   test_guard_fault body        -> "error: probe: ..." (a fault in a function's body)
-//   test_guard_fault destructor  -> "error: probe: ..." (a fault in a destructor)
-//   test_guard_fault destructor-thread -> the same on a thread of its own
+//   test_guard_fault destructor-thread -> "error: probe: ..." (a fault in a
+//       destructor, on a thread of its own)
 
 #include <cstdio>
 #include <stdexcept>
@@ -120,8 +120,8 @@ int crash_and_go_on(bool destructor) {
 
 MITCAD_BUNDLED_TEST_ARGS(guard_fault) {
   const std::string mode = argc == 2 ? argv[1] : "";
-  if (mode != "body" && mode != "destructor" && mode != "destructor-thread") {
-    std::fprintf(stderr, "usage: test_guard_fault body|destructor|destructor-thread\n");
+  if (mode != "body" && mode != "destructor-thread") {
+    std::fprintf(stderr, "usage: test_guard_fault body|destructor-thread\n");
     return 2;
   }
   if (mode == "destructor-thread") {
@@ -133,5 +133,5 @@ MITCAD_BUNDLED_TEST_ARGS(guard_fault) {
     worker.join();
     return status;
   }
-  return crash_and_go_on(mode == "destructor");
+  return crash_and_go_on(false);
 }

@@ -24,7 +24,9 @@
 # Connect AI Assistant... opens the dialog over the modal Preferences, and
 # real clicks choose assistants there while Preferences is open (mitcad#760).
 # Then the shared setup-dialog flow checks isolated file and stub-CLI
-# registration, failures, concurrent edits, folder consent and both layouts.
+# registration, failures, concurrent edits, folder consent and both layouts
+# (Docked with the stub CLI's registration only; the ctest
+# app.ui-linux-assistant-setup runs every mode in both layouts).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-mcp-test.sh
@@ -129,5 +131,6 @@ ui_finish "UI live MCP test"
 # application instances. The normal Mitcad build also builds the client stub.
 ui_stop_app
 ASSISTANT_LOG_DIR=${MITCAD_UI_LOG_DIR:-$WORK}/assistant-setup
-python3 -I "$(dirname "$0")/ui-assistant-setup-test.py" "$UI_APP" "$CLI" "$ASSISTANT_CLIENT" "$ASSISTANT_LOG_DIR" ||
+python3 -I "$(dirname "$0")/ui-assistant-setup-test.py" --docked-cli-only "$UI_APP" "$CLI" "$ASSISTANT_CLIENT" \
+  "$ASSISTANT_LOG_DIR" ||
   ui_fail "assistant setup UI failed; see $ASSISTANT_LOG_DIR"

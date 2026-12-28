@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Written by tools/living-hinge-guide-picture.py; do not edit by hand. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 627" width="960" height="627" role="img" aria-labelledby="title">
+  <title id="title">A flat plate from above with rows of staggered slits across its middle, and the sizes Slit Length, Slit Gap, Row Pitch and Slit Width</title>
+  <defs>
+    <style>
+    text { font: 14px sans-serif; fill: #2b3a4a }
+    .value { fill: #b45309; font-weight: bold }
+    .plate { fill: #c9ddf6; stroke: #2b3a4a; stroke-width: 1.5 }
+    .area { fill: none; stroke: #1f5fc0; stroke-width: 1.4; stroke-dasharray: 7 4 }
+    .slit { fill: #ffffff; stroke: #2b3a4a; stroke-width: 1 }
+    .dim { fill: none; stroke: #b45309; stroke-width: 1.4; marker-start: url(#value); marker-end: url(#value) }
+    .out { fill: none; stroke: #b45309; stroke-width: 1 }
+    </style>
+    <marker id="value" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" fill="#b45309"/></marker>
+    <clipPath id="inside"><rect x="40" y="78" width="880" height="473"/></clipPath>
+  </defs>
+  <rect width="960" height="627" fill="#ffffff"/>
+  <rect class="plate" x="40" y="78" width="880" height="473"/>
+  <g clip-path="url(#inside)">
+    <rect class="slit" x="277.6" y="94.5" width="8.8" height="110" rx="4.4"/>
+    <rect class="slit" x="277.6" y="237.5" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="277.6" y="424.5" width="8.8" height="110" rx="4.4"/>
+    <rect class="slit" x="310.6" y="67" width="8.8" height="44" rx="4.4"/>
+    <rect class="slit" x="310.6" y="144" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="310.6" y="331" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="310.6" y="518" width="8.8" height="44" rx="4.4"/>
+    <rect class="slit" x="343.6" y="94.5" width="8.8" height="110" rx="4.4"/>
+    <rect class="slit" x="343.6" y="237.5" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="343.6" y="424.5" width="8.8" height="110" rx="4.4"/>
+    <rect class="slit" x="376.6" y="67" width="8.8" height="44" rx="4.4"/>
+    <rect class="slit" x="376.6" y="144" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="376.6" y="331" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="376.6" y="518" width="8.8" height="44" rx="4.4"/>
+    <rect class="slit" x="409.6" y="94.5" width="8.8" height="110" rx="4.4"/>
+    <rect class="slit" x="409.6" y="237.5" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="409.6" y="424.5" width="8.8" height="110" rx="4.4"/>
+    <rect class="slit" x="442.6" y="67" width="8.8" height="44" rx="4.4"/>
+    <rect class="slit" x="442.6" y="144" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="442.6" y="331" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="442.6" y="518" width="8.8" height="44" rx="4.4"/>
+    <rect class="slit" x="475.6" y="94.5" width="8.8" height="110" rx="4.4"/>
+    <rect class="slit" x="475.6" y="237.5" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="475.6" y="424.5" width="8.8" height="110" rx="4.4"/>
+    <rect class="slit" x="508.6" y="67" width="8.8" height="44" rx="4.4"/>
+    <rect class="slit" x="508.6" y="144" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="508.6" y="331" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="508.6" y="518" width="8.8" height="44" rx="4.4"/>
+    <rect class="slit" x="541.6" y="94.5" width="8.8" height="110" rx="4.4"/>
+    <rect class="slit" x="541.6" y="237.5" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="541.6" y="424.5" width="8.8" height="110" rx="4.4"/>
+    <rect class="slit" x="574.6" y="67" width="8.8" height="44" rx="4.4"/>
+    <rect class="slit" x="574.6" y="144" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="574.6" y="331" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="574.6" y="518" width="8.8" height="44" rx="4.4"/>
+    <rect class="slit" x="607.6" y="94.5" width="8.8" height="110" rx="4.4"/>
+    <rect class="slit" x="607.6" y="237.5" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="607.6" y="424.5" width="8.8" height="110" rx="4.4"/>
+    <rect class="slit" x="640.6" y="67" width="8.8" height="44" rx="4.4"/>
+    <rect class="slit" x="640.6" y="144" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="640.6" y="331" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="640.6" y="518" width="8.8" height="44" rx="4.4"/>
+    <rect class="slit" x="673.6" y="94.5" width="8.8" height="110" rx="4.4"/>
+    <rect class="slit" x="673.6" y="237.5" width="8.8" height="154" rx="4.4"/>
+    <rect class="slit" x="673.6" y="424.5" width="8.8" height="110" rx="4.4"/>
+  </g>
+  <rect class="area" x="271" y="73" width="418" height="483"/>
+  <text x="271" y="579">Profiles: the sketched area that bends</text>
+  <text x="271" y="601">Run Out: every other row goes out through the plate's edge</text>
+  <path class="out" d="M205 237.5 H286.4"/>
+  <path class="out" d="M205 391.5 H286.4"/>
+  <path class="dim" d="M216 237.5 V391.5"/>
+  <text class="value" text-anchor="end" x="202.8" y="319.5">Slit Length</text>
+  <path class="out" d="M205 391.5 H286.4"/>
+  <path class="out" d="M205 424.5 H286.4"/>
+  <path class="dim" d="M216 391.5 V424.5"/>
+  <text class="value" text-anchor="end" x="202.8" y="413">Slit Gap</text>
+  <path class="out" d="M480 105.5 V44"/>
+  <path class="out" d="M513 105.5 V44"/>
+  <path class="dim" d="M480 50 H513"/>
+  <text class="value" x="521" y="55">Row Pitch</text>
+  <path class="out" d="M682.4 314.5 H722"/>
+  <text class="value" x="727.5" y="319.5">Slit Width</text>
+</svg>

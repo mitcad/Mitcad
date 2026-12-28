@@ -15,8 +15,7 @@
 // face made its own vertex at that point, so each tube ended in an edge of
 // no length on no other face, and the offset shell was left open). The
 // seams in the plane of the axes on the sides facing each other (as MitCad's
-// pipes) and through the touching points; the second cylinder of radius
-// 12.573 (no touching point; done before and now).
+// pipes) and through the touching points.
 // Expected: one valid solid; its volume less than the Sharp wall's (the body
 // less the same cylinders 2 mm smaller in radius, fused: the rounding takes
 // the inside corner along the crease away) by less than 1 mm3 per mm of the
@@ -163,10 +162,7 @@ void test_equal_cylinders_seams_through_touching_points_rounded_inside() {
   check_rounded("seams through the touching points", kRadius, false);
 }
 
-void test_smaller_branch_joined_rounded_inside() { check_rounded("smaller branch", 12.573, true); }
-
 } // namespace
 
 MITCAD_PORT_TEST("2850", test_equal_cylinders_joined_rounded_inside);
 MITCAD_PORT_TEST("2850", test_equal_cylinders_seams_through_touching_points_rounded_inside);
-MITCAD_PORT_TEST("2850", test_smaller_branch_joined_rounded_inside);

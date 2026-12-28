@@ -38,13 +38,18 @@
 //                                       <dir> outside the project
 //                                       (mitcad#2658; CLI and UI tests)
 //   test_exchange --write-rvt <file>   writes the .rvt reader's small test
-//                                       project (--write-rfa: family; CLI
-//                                       and UI tests)
+//                                       project (--write-rfa: family; UI
+//                                       tests)
 //   test_exchange --write-rvt-building <dir>
 //                                       writes the .rvt reader's building
 //                                       test project and its linked model
 //                                       into <dir> (CLI tests)
-//   test_exchange --corpus [dir]        imports every .f3d/.f3z under dir
+//   test_exchange --write-letter <file.step>
+//                                       writes a raised letter "o" on a
+//                                       cylinder of a large radius, dark,
+//                                       and a light plate behind its
+//                                       opening (mitcad#7291; UI tests)
+//   test_exchange --corpus [dir]       imports every .f3d/.f3z under dir
 //                                       (default MITCAD_F3D_CORPUS, else
 //                                       ~/f3d-corpus) bodies only; exits 77
 //                                       (skipped) when it is missing
@@ -78,17 +83,28 @@
 #include <string>
 #include <vector>
 
+#include <BRepLib.hxx>
 #include <BRepMesh_MeshAlgoFactory.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <IMeshTools_MeshAlgo.hxx>
 #include <IMeshTools_MeshAlgoFactory.hxx>
 #include <IMeshTools_Parameters.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Shape.hxx>
+#include <TopoDS_Solid.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Vec.hxx>
+#include <gp_XY.hxx>
 #include <zlib.h>
 
+#include "../../geometry/tests/letter_ring.hpp"
 #include "bridge/exchange.hpp"
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/io/body.hpp"
 #include "mitcad/io/mesh.hpp"
+#include "mitcad/io/step.hpp"
 #include "mitcad_bridge/brep_import.h"
 #include "mitcad_bridge/kernel/exchange.h"
 #include "mitcad_bridge/lib.h"
@@ -1437,6 +1453,20 @@ void test_rvt_import(const fs::path& dir) {
   CHECK(throws_with([&] { family->import_rvt(rvt.string(), R"({"timeline": true})"); }, "unknown field"));
 }
 
+// A STEP file of two bodies for the UI tests (mitcad#7291): Letter, a raised
+// "o" of 0.3 mm (letter_ring.hpp, the reported letters' size and cylinder,
+// the parameter curves of its opening's sides 0.0005 mm apart at the bottom)
+// seen from the front round the origin, and Plate, 2 mm behind it and
+// smaller than the letter, so that from the front only the opening shows it.
+void write_letter(const std::string& path) {
+  const TopoDS_Shape face = letter::face_of(letter::opening(), gp_XY(0.0, 0.0), gp_XY(5e-4, 0.0));
+  TopoDS_Solid ring = TopoDS::Solid(BRepPrimAPI_MakePrism(face, gp_Vec(0.0, 0.3, 0.0)).Shape());
+  BRepLib::OrientClosedSolid(ring);
+  const TopoDS_Shape plate = BRepPrimAPI_MakeBox(gp_Pnt(-1.9, 2.0, -2.7), 3.8, 1.0, 5.4).Shape();
+  mitcad::io::write_step(path, {mitcad::io::Body{"Letter", ring, mitcad::io::Color{0.16, 0.16, 0.16}, {}, {}},
+                                mitcad::io::Body{"Plate", plate, mitcad::io::Color{0.85, 0.85, 0.85}, {}, {}}});
+}
+
 int main(int argc, char** argv) {
   mitcad::runs::no_core_dumps();
   mitcad::io::silence_occt_messages();
@@ -1480,6 +1510,10 @@ int main(int argc, char** argv) {
     }
     if (args.size() == 2 && args[0] == "--write-rvt-building") {
       mitcad::rvt_write_building_test(args[1]);
+      return 0;
+    }
+    if (args.size() == 2 && args[0] == "--write-letter") {
+      write_letter(args[1]);
       return 0;
     }
     if (args.size() == 3 && args[0] == "--corpus-file") {

@@ -11,7 +11,7 @@
 #      menu arrow under a group of one command;
 #   2. Simulate chosen, the labels under the icons, every strength and
 #      thermal type's tab shown once with its Solve button (mitcad#6479; the
-#      wrappers read that no group of them collapses), Airflow from the » of
+#      wrappers read that no group of them collapses), External Flow from the » of
 #      the tabs that do not fit;
 #   3. before a study: Solve, Copy Study and Results disabled, their
 #      tooltips saying what is missing; Hide Results without results;
@@ -45,6 +45,11 @@ expect-ever '^Ribbon group SIMULATE_THERMAL_STRESS/CONTACTS buttons: simulate[.]
 expect-ever '^Ribbon group SIMULATE_NONLINEAR/STUDY buttons: simulate[.]new_study, simulate[.]nonlinear_settings$' 30
 expect-ever '^Ribbon group SIMULATE_NONLINEAR/MATERIALS buttons: simulate[.]material, simulate[.]plasticity$' 30
 expect-ever '^Ribbon group SIMULATE_NONLINEAR/RESULTS buttons: simulate[.]results$' 30
+expect-ever '^Ribbon group SIMULATE_DROP/STUDY buttons: simulate[.]new_study, simulate[.]drop$' 30
+expect-ever '^Ribbon group SIMULATE_DROP/RESULTS buttons: simulate[.]drop_results$' 30
+expect-ever '^Ribbon group SIMULATE_DROP/CONTACTS caption plain: one command$' 30
+expect-ever '^Ribbon group SIMULATE_VIBRATION/STUDY buttons: simulate[.]new_study, simulate[.]vibration_shaking, simulate[.]vibration_damping$' 30
+expect-ever '^Ribbon group SIMULATE_VIBRATION/RESULTS buttons: simulate[.]vibration_results$' 30
 expect-ever '^Ribbon group SIMULATE_TOPOLOGY/STUDY buttons: simulate[.]new_study$' 30
 expect-ever '^Ribbon group SIMULATE_TOPOLOGY/MESH buttons: simulate[.]topology_settings$' 30
 expect-ever '^Ribbon group SIMULATE_TOPOLOGY/RESULTS buttons: simulate[.]results, simulate[.]topology_body$' 30
@@ -81,7 +86,7 @@ key Return
 focus-main
 wait-log '^Ribbon labels: labels [(]rows '
 wait-idle
-wait-log '^Ribbon tab SIMULATE_TOPOLOGY at '
+wait-log '^Ribbon tab SIMULATE_NONLINEAR at '
 mark
 click-logged '^Ribbon tab SIMULATE_MODAL at '
 wait-log '^Ribbon tab shown: SIMULATE_MODAL$'
@@ -108,17 +113,27 @@ wait-log '^Ribbon tab shown: SIMULATE_NONLINEAR$'
 wait-log '^Ribbon button simulate[.]solve at '
 wait-idle
 mark
-click-logged '^Ribbon tab SIMULATE_TOPOLOGY at '
+ribbon-tab SIMULATE_DROP
+wait-log '^Ribbon tab shown: SIMULATE_DROP$'
+wait-log '^Ribbon button simulate[.]solve at '
+wait-idle
+mark
+ribbon-tab SIMULATE_VIBRATION
+wait-log '^Ribbon tab shown: SIMULATE_VIBRATION$'
+wait-log '^Ribbon button simulate[.]solve at '
+wait-idle
+mark
+ribbon-tab SIMULATE_TOPOLOGY
 wait-log '^Ribbon tab shown: SIMULATE_TOPOLOGY$'
 wait-log '^Ribbon button simulate[.]solve at '
 wait-idle
-# Thirteen tabs in 1024 px (mitcad#6074, mitcad#6150): the last ones are in the » after the
-# tabs in sight; the one chosen there is shown and comes into sight.
+# Fifteen tabs in 1024 px (mitcad#6074, mitcad#6150, mitcad#7011, mitcad#6852): the last ones are in the »
+# after the tabs in sight; the one chosen there is shown and comes into sight.
 expect-ever '^Ribbon tab SIMULATE_AIRFLOW folded$' 30
 mark
 click-logged '^Ribbon tabs more at '
 wait-log '^Ribbon tabs more menu: .*SIMULATE_AIRFLOW$'
-popup Airflow
+popup 'External Flow'
 wait-log '^Ribbon tab shown: SIMULATE_AIRFLOW$'
 wait-log '^Ribbon tab SIMULATE_AIRFLOW at '
 wait-log '^Ribbon button simulate[.]solve at '

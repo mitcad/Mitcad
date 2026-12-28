@@ -8,12 +8,15 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepTools.hxx>
 #include <BRepTopAdaptor_Tool.hxx>
@@ -25,6 +28,7 @@
 #include <Geom2d_Curve.hxx>
 #include <Geom2d_Line.hxx>
 #include <Geom2d_TrimmedCurve.hxx>
+#include <Geom_BSplineCurve.hxx>
 #include <Geom_Surface.hxx>
 #include <HLRTopoBRep_DSFiller.hxx>
 #include <HLRTopoBRep_Data.hxx>
@@ -47,11 +51,15 @@
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
 
+#include "face_select.hpp"
+#include "isocline_fit.hpp"
+#include "mitcad/geometry/user_error.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
 namespace {
 
+constexpr double kPi = 3.14159265358979323846;
 constexpr double kTwoPi = 6.28318530717958647692;
 // How far apart (mm) two points may be and still be one: the ends of a
 // silhouette and of an edge it runs along, a line seen end on.
@@ -186,9 +194,11 @@ bool seam_on_outline(const TopoDS_Face& face, const TopoDS_Edge& edge, const gp_
 
 // The angles u of the generators of a cylinder or a cone (`position`, and
 // the sine and cosine of its half angle: 0 and 1 for a cylinder) along
-// which its normal, cos a (cos u X + sin u Y) - sin a Z, is at right angles
-// to d: none seen along the axis or from inside the cone's angle.
-std::vector<double> generator_angles(const gp_Ax3& position, double sine, double cosine, const gp_Dir& d) {
+// which its normal, cos a (cos u X + sin u Y) - sin a Z, makes the angle
+// with d whose cosine is `lean`: 0, at right angles to d, for a silhouette;
+// none seen along the axis or from inside the cone's angle.
+std::vector<double> generator_angles(const gp_Ax3& position, double sine, double cosine, const gp_Dir& d,
+                                     double lean) {
   const double dx = d.Dot(position.XDirection());
   const double dy = d.Dot(position.YDirection());
   const double dz = d.Dot(position.Direction());
@@ -197,7 +207,7 @@ std::vector<double> generator_angles(const gp_Ax3& position, double sine, double
   if (rho <= 1e-12) {
     return angles;
   }
-  const double k = sine * dz / (cosine * rho);
+  const double k = (sine * dz + lean) / (cosine * rho);
   if (std::abs(k) > 1.0) {
     return angles;
   }
@@ -276,9 +286,11 @@ std::vector<std::pair<double, double>> pieces_on_face(const TopoDS_Face& face, d
 
 // The silhouettes of a cylindrical or conical face: its generators at the
 // angles of generator_angles, at each place of the angle in the face's
-// parameter range, clipped to the face.
+// parameter range, clipped to the face. With `lean` other than 0 its
+// isoclines: the generators along which the surface's own normal, du x dv,
+// makes the angle with d whose cosine is `lean`.
 std::vector<ModelCurve> generator_silhouettes(const TopoDS_Face& face, const BRepAdaptor_Surface& surface,
-                                              const gp_Dir& d) {
+                                              const gp_Dir& d, double lean = 0.0) {
   gp_Ax3 position;
   double sine = 0.0;
   double cosine = 1.0;
@@ -295,8 +307,15 @@ std::vector<ModelCurve> generator_silhouettes(const TopoDS_Face& face, const BRe
   double vmin = 0.0;
   double vmax = 0.0;
   BRepTools::UVBounds(face, umin, umax, vmin, vmax);
+  // du x dv is generator_angles' normal, turned round on a left-handed
+  // surface and on the far side of a cone's apex.
+  double turned = position.Direct() ? 1.0 : -1.0;
+  if (surface.GetType() == GeomAbs_Cone &&
+      surface.Cone().RefRadius() + 0.5 * (vmin + vmax) * sine < 0.0) {
+    turned = -turned;
+  }
   std::vector<ModelCurve> lines;
-  for (const double angle : generator_angles(position, sine, cosine, d)) {
+  for (const double angle : generator_angles(position, sine, cosine, d, turned * lean)) {
     for (int k = -3; k <= 3; ++k) {
       const double shifted = angle + kTwoPi * static_cast<double>(k);
       if (shifted < umin - kParameter || shifted > umax + kParameter) {
@@ -346,6 +365,22 @@ double ms_since(std::chrono::steady_clock::time_point start) {
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 }
 
+// An outline edge of a face: `inside` when the contour was walked over the
+// face, else one of the face's boundary edges the contour runs along.
+struct OutlineEdge {
+  TopoDS_Edge edge;
+  bool inside = false;
+};
+
+// The outline edges traced on a copy of a face.
+struct TracedOutline {
+  // The copy, forward: the edges' curves on a surface are on its.
+  TopoDS_Face face;
+  std::vector<OutlineEdge> edges;
+  // Whether the contour search came to an end.
+  bool done = false;
+};
+
 // The outlines of another curved face seen along d: the contour lines on
 // it where its normal is at right angles to d, and its boundary edges the
 // contour runs along, each once (in model space, visible and hidden parts
@@ -356,19 +391,30 @@ double ms_since(std::chrono::steady_clock::time_point start) {
 // (mitcad#5041): every part of an outline is kept, seen or not, and on a
 // large free-form face it took seconds, a view's picks' build of 70 bodies
 // up to 50 s. The face is left as it is: the edges are made on a copy.
-std::vector<ModelCurve> traced_outlines(const TopoDS_Face& face, const gp_Dir& d) {
+// With `lean` other than 0 the same search for the lines where the
+// surface's own normal, du x dv, makes the angle with d whose cosine is
+// `lean` (mitcad#7003: the search's draft contour, whose angle a gives
+// normal . d = -sin a).
+TracedOutline trace_outlines(const TopoDS_Face& face, const gp_Dir& d, double lean = 0.0) {
   const auto started = std::chrono::steady_clock::now();
-  TopoDS_Face copy = TopoDS::Face(BRepBuilderAPI_Copy(face, true, false).Shape());
-  copy.Orientation(TopAbs_FORWARD);
+  TracedOutline outline;
+  outline.face = TopoDS::Face(BRepBuilderAPI_Copy(face, true, false).Shape());
+  outline.face.Orientation(TopAbs_FORWARD);
+  const TopoDS_Face& copy = outline.face;
   Contap_Contour contour;
-  contour.Init(gp_Vec(d));
+  if (lean == 0.0) {
+    contour.Init(gp_Vec(d));
+  } else {
+    contour.Init(gp_Vec(d), -std::asin(lean));
+  }
   HLRTopoBRep_Data data;
   NCollection_DataMap<TopoDS_Shape, BRepTopAdaptor_Tool, TopTools_ShapeMapHasher> tools;
   // The contour search over the face and its edges, no lines of constant
   // parameter (as HLRTopoBRep_OutLiner fills them for the hiding).
   HLRTopoBRep_DSFiller::Insert(copy, contour, data, tools, 0);
   const double traced = ms_since(started);
-  std::vector<TopoDS_Edge> edges;
+  outline.done = contour.IsDone();
+  std::vector<OutlineEdge>& edges = outline.edges;
   if (contour.IsDone() && !contour.IsEmpty()) {
     for (const bool inside : {true, false}) {
       if (!(inside ? data.FaceHasIntL(copy) : data.FaceHasOutL(copy))) {
@@ -379,19 +425,14 @@ std::vector<ModelCurve> traced_outlines(const TopoDS_Face& face, const gp_Dir& d
         if (BRep_Tool::Degenerated(edge) || end_on(edge, d)) {
           continue;
         }
-        const bool known = std::any_of(edges.begin(), edges.end(), [&edge](const TopoDS_Edge& other) {
-          return other.IsSame(edge) || same_edge(other, edge);
+        const bool known = std::any_of(edges.begin(), edges.end(), [&edge](const OutlineEdge& other) {
+          return other.edge.IsSame(edge) || same_edge(other.edge, edge);
         });
         if (!known) {
-          edges.push_back(edge);
+          edges.push_back({edge, inside});
         }
       }
     }
-  }
-  std::vector<ModelCurve> curves;
-  curves.reserve(edges.size());
-  for (const TopoDS_Edge& edge : edges) {
-    curves.push_back(edge_curve(edge));
   }
   const double total = ms_since(started);
   if (tracing() && total >= 100.0) {
@@ -404,7 +445,18 @@ std::vector<ModelCurve> traced_outlines(const TopoDS_Face& face, const gp_Dir& d
     std::fprintf(stderr,
                  "drawing-trace: a curved face's outline from the kernel, %.1f ms: contour search and its "
                  "edges %.1f ms (%d lines, %d points walked, %zu edges kept)\n",
-                 total, traced, contour.IsDone() ? contour.NbLines() : 0, walked, curves.size());
+                 total, traced, contour.IsDone() ? contour.NbLines() : 0, walked, edges.size());
+  }
+  return outline;
+}
+
+// The outlines trace_outlines finds, as curves.
+std::vector<ModelCurve> traced_outlines(const TopoDS_Face& face, const gp_Dir& d) {
+  const TracedOutline outline = trace_outlines(face, d);
+  std::vector<ModelCurve> curves;
+  curves.reserve(outline.edges.size());
+  for (const OutlineEdge& found : outline.edges) {
+    curves.push_back(edge_curve(found.edge));
   }
   return curves;
 }
@@ -424,6 +476,79 @@ std::vector<ModelCurve> silhouettes_of(const TopoDS_Face& face, const gp_Dir& d)
   default:
     return traced_outlines(face, d);
   }
+}
+
+// Whether a curve is the straight line between its ends (its poles lie on
+// it): the contour of a face extruded along a line.
+bool is_straight(const Geom_BSplineCurve& curve) {
+  constexpr double kStraight = 1e-7;
+  const gp_Pnt start = curve.StartPoint();
+  const gp_Vec chord(start, curve.EndPoint());
+  const double length = chord.Magnitude();
+  if (!(length > same_point_at(start))) {
+    return false;
+  }
+  for (int i = 1; i <= curve.NbPoles(); ++i) {
+    if (gp_Vec(start, curve.Pole(i)).Crossed(chord).Magnitude() > (kStraight + same_point_at(start)) * length) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The curves of face_isoclines: `lean` is the cosine of the angle the
+// surface's own normal makes with d along them.
+std::vector<ModelCurve> isoclines_of(const TopoDS_Face& face, const gp_Dir& d, double lean) {
+  TopLoc_Location location;
+  if (BRep_Tool::Surface(face, location).IsNull()) {
+    return {};
+  }
+  const BRepAdaptor_Surface surface(face);
+  switch (surface.GetType()) {
+  case GeomAbs_Plane:
+    return {};
+  case GeomAbs_Cylinder:
+  case GeomAbs_Cone:
+    return generator_silhouettes(face, surface, d, lean);
+  default:
+    break;
+  }
+  const TracedOutline outline = trace_outlines(face, d, lean);
+  if (!outline.done) {
+    throw std::runtime_error("the search for the curves on the face did not come to an end");
+  }
+  std::vector<ModelCurve> curves;
+  curves.reserve(outline.edges.size());
+  for (const OutlineEdge& found : outline.edges) {
+    // The face's own edges and the exact circles of a sphere stay as they
+    // are; a walked contour is put on the face: round a surface of
+    // revolution about the direction its exact circle, else a fit.
+    if (found.inside && BRepAdaptor_Curve(found.edge).GetType() == GeomAbs_BSplineCurve) {
+      const TopoDS_Edge circle = detail::round_isocline(outline.face, found.edge, d, lean);
+      if (!circle.IsNull()) {
+        curves.push_back(edge_curve(circle));
+        continue;
+      }
+      const occ::handle<Geom_BSplineCurve> fitted = detail::fitted_isocline(outline.face, found.edge, d, lean);
+      if (!fitted.IsNull()) {
+        if (is_straight(*fitted)) {
+          ModelCurve line;
+          line.kind = ModelCurveKind::Line;
+          line.start = fitted->StartPoint();
+          line.end = fitted->EndPoint();
+          curves.push_back(line);
+          continue;
+        }
+        BRepBuilderAPI_MakeEdge edge(fitted);
+        if (edge.IsDone()) {
+          curves.push_back(edge_curve(edge.Edge()));
+          continue;
+        }
+      }
+    }
+    curves.push_back(edge_curve(found.edge));
+  }
+  return curves;
 }
 
 } // namespace
@@ -466,6 +591,46 @@ std::vector<ModelCurve> face_outline(const Shape& shape, const std::string& name
 
 std::vector<ModelCurve> face_silhouettes(const TopoDS_Face& face, const gp_Dir& direction) {
   return detail::run("face silhouettes", [&] { return silhouettes_of(face, direction); });
+}
+
+std::vector<ModelCurve> face_isoclines(const TopoDS_Face& face, const gp_Dir& direction, double angle) {
+  if (!(std::abs(angle) < 0.5 * kPi)) {
+    throw std::invalid_argument("the draft angle of a silhouette must lie between -90 and 90 degrees");
+  }
+  return detail::run("face isoclines", [&] {
+    // The normal out of the material is the surface's own, turned round on a
+    // reversed face.
+    const double lean = std::sin(angle);
+    return isoclines_of(face, direction, face.Orientation() == TopAbs_REVERSED ? -lean : lean);
+  });
+}
+
+std::vector<ModelCurve> isoclines(const Shape& shape, const std::vector<std::string>& faces,
+                                  const gp_Dir& direction, double angle) {
+  detail::require_surfaces(shape.occt(), "silhouette");
+  std::vector<int> asked;
+  if (faces.empty()) {
+    for (int f = 0; f < shape.face_count(); ++f) {
+      asked.push_back(f);
+    }
+  } else {
+    asked = detail::resolve_faces(shape, faces);
+  }
+  std::vector<ModelCurve> curves;
+  for (const int f : asked) {
+    try {
+      for (ModelCurve& curve : face_isoclines(shape.face(f), direction, angle)) {
+        curves.push_back(std::move(curve));
+      }
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::runtime_error& error) {
+      const std::string name = detail::primary_name(shape, f);
+      throw std::runtime_error(face_error(name, "the silhouette of one of the faces could not be found",
+                                          "the silhouette of face " + name + " could not be found: " + error.what()));
+    }
+  }
+  return curves;
 }
 
 } // namespace mitcad::geometry

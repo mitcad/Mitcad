@@ -113,10 +113,19 @@ pub(crate) fn source_before<K: Kernel>(
 /// Warns that the copies of sheet `body` that a scale made are ordinary
 /// solids, not sheets (mitcad#1462).
 pub(crate) fn scaled<K: Kernel>(ctx: &mut EvalContext<'_, K>, body: BodyUid) {
-    ctx.warn(format!(
+    ctx.warn(scaled_warning(body));
+}
+
+fn scaled_warning(body: BodyUid) -> String {
+    format!(
         "the scaled copies of sheet {body} are not sheet metal bodies: scaling changes the \
          sheet's thickness"
-    ));
+    )
+}
+
+/// Whether the feature has said so of `body`'s copies ([`scaled`]).
+pub(crate) fn said_scaled<K: Kernel>(ctx: &EvalContext<'_, K>, body: BodyUid) -> bool {
+    ctx.warnings.contains(&scaled_warning(body))
 }
 
 /// Warns that the sheets `bodies` lost their sheet meaning to a join, and

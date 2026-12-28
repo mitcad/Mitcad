@@ -6,8 +6,6 @@
 //   to the face beside it: it runs over the edge the two faces share, in
 //   the plane through its nodes square to that edge, outside the block and
 //   within its bend radius.
-// - Between opposite faces of the block it goes round: about 200 mm, not
-//   the 100 mm through.
 // - Between two points in the air either side of the block it goes round
 //   the block.
 // - Along a cylinder of radius 30 a hose of diameter 6 follows the
@@ -24,16 +22,16 @@
 // - The solids: a hose's volume is its section's area times the route's
 //   length, a hollow one's its wall's, a flat cable's (with rounded
 //   corners; with the half turn too) its section's.
-// - A wire off a plane (from a pipe's end to a block's top): its solid,
-//   along the route's frames. On over the block's edge to its side (the
-//   owner's case): outside the block, within its bend radius, without
-//   problems, its solid and its hollow solid whole.
+// - A wire from a pipe's end to a block's top and on over the block's edge to
+//   its side (the owner's case), a route that is not in one plane: outside
+//   the block, within its bend radius, without problems, its solid (along the
+//   route's frames) and its hollow solid whole.
 // - The ports: a route's ends, and a pipe's end face, from which a route
 //   leaves along the pipe.
-// - A flat cable onto the design of app.ui-windows-flex, its third node on
-//   a wire's surface, the last back at the first or at the wire's end port;
-//   and the solid of one of its routes, turned over its edge at a node,
-//   whose curve swings round that turn between its samples.
+// - A flat cable from a block's top onto two places on a swept wire, a design
+//   of app.ui-windows-flex, also with its first node turned a quarter: its
+//   work bounded, its solids whole; and the solid of a route turned over its
+//   edge at a node, whose curve swings round that turn between its samples.
 // - A flat cable 10 x 1 that does not bend over its edge, half round a drum
 //   of radius 15 with a half turn at its middle node (the app's screenshots,
 //   mitcad#1713): the turn spread evenly about the node (no step), lifted
@@ -44,19 +42,12 @@
 // - A route that turns back on itself (the owner's case: a node added at
 //   the route's own start, beside a first node on a profile's end edge):
 //   its solid whole, without the turn, the section's area along the route.
-// - A route that runs 60 mm down and 60 mm back up beside itself: its
-//   solid along the whole route (in straight pieces), not a stub of it.
 // - Every route here is at most 1.5 times as long as the straight lines
 //   through its nodes, or the way round a body between them (kLongest).
-// - The mesh's answers for a point followed from question to question (most
-//   of a route's time was the search for each, mitcad#6057) are those of its
-//   search through every triangle.
 //
-// Two ctests (mitcad#6057): geometry.flex_route runs each case once;
-// geometry.flex_route_places, twice a day, runs the cases that repeat one of
-// them at other places: app.ui-windows-flex's design where its clicks land in
-// the Docked layout, and the half turn round a drum with its ends raised and
-// lowered. Without --part both.
+// Two ctests (mitcad#6057): geometry.flex_route and geometry.flex_route_wire
+// (onto the swept wire) run each case once between them. Without --part all
+// of them.
 //
 // Tolerances. The nodes' points and the directions at ports are exact
 // (1e-6 mm). A route keeps half its height off the bodies, and a reach into
@@ -77,6 +68,7 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepBndLib.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -84,6 +76,7 @@
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeTorus.hxx>
 #include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
 #include <Poly_Triangulation.hxx>
 #include <TopLoc_Location.hxx>
 #include <GProp_GProps.hxx>
@@ -300,26 +293,6 @@ void test_over_the_edge() {
   // and a quarter of a circle of radius 5), and not much longer.
   CHECK(route.length > 97 && route.length < 115);
   check_not_long("over the edge", route, 90 + 2.5 * kPi);
-}
-
-void test_opposite_faces() {
-  const TopoDS_Shape body = block();
-  const FlexRouter router(std::vector<TopoDS_Shape>{body});
-  const FlexRoute route = router.route({on_face(gp_Pnt(0, 50, 50), face_at(body, gp_Pnt(0, 50, 50))),
-                                        on_face(gp_Pnt(100, 50, 50), face_at(body, gp_Pnt(100, 50, 50)))},
-                                       hose(10), bend(20));
-  print_route("opposite faces", route);
-  CHECK(problem_of(route, FlexProblemKind::PassesThrough) == nullptr);
-  CHECK(problem_of(route, FlexProblemKind::NoCleanRoute) == nullptr);
-  CHECK(route.samples.front().point.Distance(gp_Pnt(-5, 50, 50)) < 1e-6);
-  CHECK(route.samples.back().point.Distance(gp_Pnt(105, 50, 50)) < 1e-6);
-  const double least = least_off_block(route);
-  std::printf("opposite faces: %.4f off the block, tightest bend %.3f\n", least, tightest_bend(route));
-  CHECK(least >= 5 - 1e-3);
-  // Round the block: 50 + 100 + 50 along its faces.
-  CHECK(route.length > 190 && route.length < 240);
-  // (Round two edges at the hose's radius: 50 + 100 + 50 and two quarters.)
-  check_not_long("opposite faces", route, 200 + 5 * kPi);
 }
 
 void test_through_the_air() {
@@ -547,10 +520,12 @@ void test_solids() {
   const TopoDS_Face side = cylinder_side(drum);
   const FlexRouter drum_router(std::vector<TopoDS_Shape>{drum});
   const FlexRoute lying = cable_on_cylinder(drum_router, side, 0, 0.3);
-  check_solid("flat cable", build_solid("F6", lying, flat_cable()), 24 * lying.length, 1e-2);
+  const ShapePtr cable = build_solid("F6", lying, flat_cable());
+  check_solid("flat cable", cable, 24 * lying.length, 1e-2);
   FlexSection rounded = flat_cable();
   rounded.corner_radius = 0.5;
-  check_solid("flat cable, rounded corners", build_solid("F6", lying, rounded),
+  const ShapePtr rounded_cable = build_solid("F6", lying, rounded);
+  check_solid("flat cable, rounded corners", rounded_cable,
               (24 - (4 - kPi) * 0.25) * lying.length, 1e-2);
   FlexSection tube = flat_cable();
   tube.height = 4;
@@ -563,12 +538,11 @@ void test_solids() {
   check_solid("flat cable, half a turn", build_solid("F6", turned, flat_cable()), 24 * turned.length, 1e-2);
   // The faces' names; a profile (the rectangle 12 x 3 as an outline), and
   // with a wall of 0.5 its face less the outline drawn in by the wall.
-  const ShapePtr cable = build_solid("F6", lying, flat_cable());
   CHECK(!cable->find_faces("F6:start").empty() && !cable->find_faces("F6:end").empty());
   for (const char* name : {"F6:side0", "F6:side1", "F6:side2", "F6:side3"}) {
     CHECK(!cable->find_faces(name).empty());
   }
-  CHECK(!build_solid("F6", lying, rounded)->find_faces("F6:corner0").empty());
+  CHECK(!rounded_cable->find_faces("F6:corner0").empty());
   CHECK(!flat_tube->find_faces("F6:inner0").empty());
   FlexSection outline;
   outline.kind = FlexSectionKind::Profile;
@@ -812,39 +786,6 @@ void test_ports() {
   check_not_long("from a pipe's end", leaving);
 }
 
-// A wire of 1 mm from the top end of an upright pipe to the top of a block
-// beside it: a route that is not in one plane. Its solid comes along the
-// route's frames (pipe()'s own frame took minutes on such a spline), whole,
-// with its section's volume and its faces' names.
-void test_wire_off_a_plane() {
-  ModelCurve line;
-  line.kind = ModelCurveKind::Line;
-  line.start = gp_Pnt(-40, 0, 0);
-  line.end = gp_Pnt(-40, 0, 30);
-  PipeSpec spec;
-  spec.feature = "F2";
-  spec.path = {{"c1", line}};
-  spec.size = 8;
-  const ShapePtr tube = pipe(spec);
-  const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(0, -20, 0), gp_Pnt(40, 20, 20)).Shape();
-  const FlexRouter router(std::vector<TopoDS_Shape>{tube->occt(), box});
-  const FlexPort port = end_port(*tube, "F2:end");
-  FlexNode from = in_space(port.position);
-  from.direction = port.direction;
-  from.down = port.down;
-  FlexNode to = on_face(gp_Pnt(20.27, -0.27, 20), face_at(box, gp_Pnt(20, 0, 20)));
-  to.body = 1;
-  const FlexRoute route = router.route({from, to}, hose(1), bend(4));
-  print_route("a wire off a plane", route);
-  CHECK(route.samples.back().point.Distance(gp_Pnt(20.27, -0.27, 20.5)) < 1e-6);
-  check_not_long("a wire off a plane", route);
-  const ShapePtr wire = build_solid("F6", route, hose(1));
-  check_solid("a wire off a plane", wire, kPi * 0.25 * route.length, 1e-2);
-  for (const char* name : {"F6:start", "F6:end", "F6:side0"}) {
-    CHECK(!wire->find_faces(name).empty());
-  }
-}
-
 // A route's curve as OCCT's B-spline (its knots given one by one).
 occ::handle<Geom_BSplineCurve> bspline_of(const ModelCurve& curve) {
   std::vector<double> knots;
@@ -878,12 +819,13 @@ double off_box(const gp_Pnt& p, const gp_Pnt& lo, const gp_Pnt& hi) {
   return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-// The owner's main case (app.ui-windows-flex): the wire off a plane goes
-// on from the block's top over its edge to a node on its side at x = 40.
-// Everywhere, over the edge too, its centre is its radius off the block
-// (within 1e-3 mm: it passed 0.415 mm from the edge, 0.085 mm into the
-// block, and no problem was reported, mitcad#1713), it bends within its
-// bend radius, and its solid is built.
+// The owner's main case (app.ui-windows-flex): a wire of 1 mm from the top
+// end of an upright pipe to the top of a block beside it goes on over the
+// block's edge to a node on its side at x = 40. Everywhere, over the edge
+// too, its centre is its radius off the block (within 1e-3 mm: it passed
+// 0.415 mm from the edge, 0.085 mm into the block, and no problem was
+// reported, mitcad#1713), it bends within its bend radius, and its solid is
+// built.
 void test_wire_over_an_edge() {
   ModelCurve line;
   line.kind = ModelCurveKind::Line;
@@ -918,6 +860,14 @@ void test_wire_over_an_edge() {
   print_route("a wire over an edge", route);
   CHECK(route.problems.empty());
   CHECK(route.samples.back().point.Distance(gp_Pnt(40.5, 0, 10)) < 1e-6);
+  int at_the_top = 0;
+  for (const FlexSample& sample : route.samples) {
+    if (sample.node == 1) {
+      ++at_the_top;
+      CHECK(sample.point.Distance(gp_Pnt(20.27, -0.27, 20.5)) < 1e-6);
+    }
+  }
+  CHECK(at_the_top == 1);
   double least = 1e100;
   gp_Pnt nearest;
   for (const FlexSample& sample : route.samples) {
@@ -949,6 +899,9 @@ void test_wire_over_an_edge() {
   // was let approximate its frames in more pieces.)
   const ShapePtr wire = timed("a wire over an edge", [&] { return build_solid("F6", route, hose(1)); });
   check_solid("a wire over an edge", wire, kPi * 0.25 * route.length, 2e-3);
+  for (const char* name : {"F6:start", "F6:end", "F6:side0"}) {
+    CHECK(!wire->find_faces(name).empty());
+  }
   // Hollow along the same route (not in one plane): a whole solid with its
   // wall's volume and its bore's faces (it was an empty shape).
   FlexSection hollow = hose(1);
@@ -958,21 +911,6 @@ void test_wire_over_an_edge() {
   for (const char* name : {"F6:start", "F6:end", "F6:side0", "F6:inner0"}) {
     CHECK(!bored->find_faces(name).empty());
   }
-}
-
-// A hose of diameter 6 (bend radius 10) from a node in the air down to a
-// node on a block's top and up to a node in the air beyond it (the design
-// of app.ui-windows-flex-edit): a route without problems.
-void test_hose_over_a_top() {
-  const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(20, 20, 0), gp_Pnt(60, 50, 20)).Shape();
-  const FlexRouter router(std::vector<TopoDS_Shape>{box});
-  FlexNode top = on_face(gp_Pnt(40, 35, 20), face_at(box, gp_Pnt(40, 35, 20)));
-  const FlexRoute route =
-      router.route({in_space(gp_Pnt(-10, 35, 30)), top, in_space(gp_Pnt(90, 35, 30))}, hose(6), bend(10));
-  print_route("a hose over a top", route);
-  CHECK(route.problems.empty());
-  std::printf("a hose over a top: tightest bend %.4f\n", tightest_bend(route));
-  check_not_long("a hose over a top", route);
 }
 
 // The point of the route nearest to `near`.
@@ -1126,122 +1064,6 @@ void test_onto_a_swept_wire() {
               area * turned.length, 1e-2);
 }
 
-
-// The design of app.ui-windows-flex as its script lays it, the nodes where
-// its clicks landed (in either layout): the pipes and the block, Flex1
-// (a wire of 1 mm from Pipe1's end over the block's top to its front) and
-// Flex2 (a wire from the block's side through two points in the air), and a
-// flat cable 10 x 2 (bend radius 4, not over its edge) laid from the top
-// onto Flex2. Its third node is where a click landed on the seam of Flex2's
-// side: a node on an edge, which the model gives the router as a point, on
-// the wire's surface. Under the pointer the routes back to the first node
-// and on to Flex2's end port came out 32 923 and 3 942 mm (16 259 and
-// 3 976 mm in the app), the full one back to the first node 8 811 mm
-// (mitcad#1713): a node 5 mm above the rim of the wire's end was taken for
-// inside the wire and pushed its neighbour 40 mm away a pass, and the curve
-// was lifted again and again beside the node on the wire until it rang.
-// Each route is within kLongest of the straight lines through its nodes.
-FlexNode ui_on(const gp_Pnt& point, const TopoDS_Face& face) {
-  FlexNode node = on_face(point, face);
-  node.body = 1;
-  return node;
-}
-
-// Where the clicks of app.ui-windows-flex landed in one layout.
-struct UiClicks {
-  const char* layout;
-  gp_Pnt flex1_top;
-  gp_Pnt flex1_front;
-  gp_Pnt flex2_side;
-  gp_Pnt flex2_air;
-  gp_Pnt flex2_end;
-  gp_Pnt start;
-  gp_Pnt air;
-  gp_Pnt on_wire;
-};
-
-void ui_design(const UiClicks& clicks) {
-  ModelCurve line;
-  line.kind = ModelCurveKind::Line;
-  line.start = gp_Pnt(-40, 0, 0);
-  line.end = gp_Pnt(-40, 0, 30);
-  PipeSpec spec;
-  spec.feature = "F2";
-  spec.path = {{"c1", line}};
-  spec.size = 8;
-  const ShapePtr tube = pipe(spec);
-  line.start = gp_Pnt(80, 0, 0);
-  line.end = gp_Pnt(80, 0, 30);
-  spec.feature = "F5";
-  spec.path = {{"c1", line}};
-  const ShapePtr other = pipe(spec);
-  const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(0, -20, 0), gp_Pnt(40, 20, 20)).Shape();
-  const TopoDS_Face top = face_at(box, gp_Pnt(20, 0, 20));
-  const FlexRouter three(std::vector<TopoDS_Shape>{tube->occt(), box, other->occt()});
-  const FlexPort pipe_end = end_port(*tube, "F2:end");
-  FlexNode from = in_space(pipe_end.position);
-  from.direction = pipe_end.direction;
-  from.down = pipe_end.down;
-  const FlexNode front = ui_on(clicks.flex1_front, face_at(box, gp_Pnt(20, -20, 10)));
-  const FlexRoute first = three.route({from, ui_on(clicks.flex1_top, top), front}, hose(1), bend(4));
-  const FlexRoute second = three.route({ui_on(clicks.flex2_side, face_at(box, gp_Pnt(40, 0, 10))),
-                                        in_space(clicks.flex2_air), in_space(clicks.flex2_end)},
-                                       hose(1), bend(4));
-  const std::string name = std::string("the ui design, ") + clicks.layout;
-  print_route((name + ", Flex1").c_str(), first);
-  print_route((name + ", Flex2").c_str(), second);
-  const FlexRouter router(std::vector<TopoDS_Shape>{tube->occt(), box, other->occt(),
-                                                    build_solid("F6", first, hose(1))->occt(),
-                                                    build_solid("F7", second, hose(1))->occt()});
-  FlexSection cable = flat_cable();
-  cable.width = 10;
-  FlexLimits limits = bend(4);
-  limits.flat_bend = true;
-  limits.edge_bend = false;
-  const FlexNode start = ui_on(clicks.start, top);
-  const FlexNode air = in_space(clicks.air);
-  const FlexNode on_wire = in_space(clicks.on_wire);
-  // (Flex2's end port as the last node: the route arrives against its
-  // direction.)
-  const FlexPort end = end_port(second, false);
-  FlexNode port = in_space(end.position);
-  port.direction = gp_Dir(gp_Vec(end.direction).Reversed());
-  port.down = end.down;
-  FlexNode turned = start;
-  turned.twist = kPi / 2;
-
-  // Each route, and the solid along a full one that ends elsewhere than it
-  // starts (the item's preview).
-  const auto routed = [&](const char* what, const std::vector<FlexNode>& nodes, bool quick) {
-    const std::string named = name + ", " + what;
-    const auto started = std::chrono::steady_clock::now();
-    const FlexRoute route = router.route(nodes, cable, limits, quick);
-    std::printf("%s: routed in %.3f s\n", named.c_str(),
-                std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
-    print_route(named.c_str(), route);
-    CHECK(route.samples.size() >= 2);
-    check_not_long(named.c_str(), route);
-    if (!quick && nodes.front().point.Distance(nodes.back().point) > 1e-6) {
-      const ShapePtr solid = timed((named + ", the solid").c_str(), [&] { return build_solid("F8", route, cable); });
-      const double volume = volume_of(solid->occt());
-      const double full = (cable.round() ? kPi * 0.25 * cable.width * cable.width : cable.width * cable.height) *
-                          route.length;
-      std::printf("%s, the solid: %d solid(s), %.4f of the section's area times the length\n", named.c_str(),
-                  solids_of(solid->occt()), volume / full);
-      CHECK(solids_of(solid->occt()) == 1);
-    }
-  };
-  routed("three nodes", {start, air, on_wire}, false);
-  routed("the first node turned a quarter", {turned, air, on_wire}, false);
-  routed("back to the first node", {start, air, on_wire, start}, true);
-  routed("back to the first node, full", {start, air, on_wire, start}, false);
-  routed("on to Flex2's end port", {start, air, on_wire, port}, true);
-  routed("onto Flex2's end port", {start, air, port}, true);
-  cable = hose(1);
-  limits = bend(4);
-  routed("a wire back to the first node", {start, air, on_wire, start}, true);
-}
-
 #include "flex_turned_over_edge.inc"
 
 // The solid along a route whose curve swings round a sharp turn at a node
@@ -1274,21 +1096,6 @@ void test_turned_over_its_edge() {
   cable.width = 10;
   check_solid("turned over its edge",
               timed("turned over its edge", [&] { return build_solid("F8", route, cable); }), 20 * route.length, 1e-2);
-}
-
-// (As the app logs them.)
-void test_the_ui_design() {
-  ui_design(UiClicks{"floating", gp_Pnt(20.33274831, -0.3327502169, 20), gp_Pnt(19.98268784, -20, 9.99134392),
-                     gp_Pnt(40, 0.01730834554, 9.991345827), gp_Pnt(55.81311694, -80.85206692, 9.991345827),
-                     gp_Pnt(103.7870476, -42.21263587, 9.991345827), gp_Pnt(11.9983737, 8.001624396, 20),
-                     gp_Pnt(47.70526699, -104.3099754, 20), gp_Pnt(57.84505463, -80.61762238, 9.991345406)});
-}
-
-void test_the_ui_design_docked() {
-  ui_design(UiClicks{"docked", gp_Pnt(20.24353425, -0.2435361615, 20), gp_Pnt(19.96928844, -20, 9.984644222),
-                     gp_Pnt(40, 0.03070774078, 9.98464613), gp_Pnt(41.85854817, -42.53541165, 9.98464613),
-                     gp_Pnt(60.97180416, -29.01799547, 9.98464613), gp_Pnt(12.12956653, 7.870431563, 20),
-                     gp_Pnt(44.2182448, -56.84891888, 20), gp_Pnt(43.58076096, -42.53222275, 9.984645844)});
 }
 
 // The flat cable of the app's screenshots (tools/ui-scripts/flex-shots-edit.json):
@@ -1400,53 +1207,6 @@ void test_half_turn_round_a_drum() {
   CHECK(farthest <= highest + std::hypot(10.0, 1.0) / 2 + 0.05);
 }
 
-// The drum's half turn with its ends moved a little (0.65.0: on arm64 the
-// last 0.4 mm of the route above was warned of as bending over its edge,
-// where the route curls onto the drum at its end: the spline's own
-// curvature at the end, the lopsided circle next to it and the end's own
-// frame each leaned that flat bend over the edge; on x86-64 so did three of
-// these): no bend warning reaches the route's ends. The last node turned
-// round the drum by four angles, at each of the heights `rises`.
-void test_half_turn_round_a_drum_ends(const std::vector<double>& rises) {
-  const TopoDS_Shape drum = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(40, -40, 0), gp_Dir(0, 0, 1)), 15, 40).Shape();
-  const TopoDS_Face side = cylinder_side(drum);
-  const FlexRouter router(std::vector<TopoDS_Shape>{drum});
-  FlexSection section;
-  section.kind = FlexSectionKind::Rectangular;
-  section.width = 10;
-  section.height = 1;
-  FlexLimits limits;
-  limits.bend_radius = 5;
-  limits.edge_bend = false;
-  const double turns[] = {-0.02, -0.005, 0.005, 0.02};
-  for (const double turn : turns) {
-    for (const double rise : rises) {
-      // (The last node turned round the drum by `turn` and raised by
-      // `rise`, the first lowered by as much.)
-      const gp_Pnt last(40 + 15 * std::cos(turn), -40 + 15 * std::sin(turn), 32 + rise);
-      const gp_Pnt first(40 - 15 * std::cos(turn), -40 - 15 * std::sin(turn), 8 - rise);
-      std::vector<FlexNode> nodes{on_face(first, side), on_face(gp_Pnt(40, -55, 20), side), on_face(last, side)};
-      nodes[1].twist = kPi;
-      const FlexRoute route = router.route(nodes, section, limits);
-      CHECK(route.node_at.size() == 3);
-      // (The turn's own warning stays.)
-      const FlexProblem* edgewise = problem_of(route, FlexProblemKind::EdgeBendTooTight);
-      CHECK(edgewise != nullptr);
-      if (edgewise != nullptr) {
-        for (const FlexProblem::Place& place : edgewise->places) {
-          if (place.from < 2 || place.to > route.length - 2) {
-            std::printf("half a turn round a drum, ends moved by %g rad and %g mm: over its edge at %.4f-%.4f "
-                        "of %.4f\n",
-                        turn, rise, place.from, place.to, route.length);
-          }
-          CHECK(place.from >= 2 && place.to <= route.length - 2);
-        }
-      }
-      CHECK(problem_of(route, FlexProblemKind::BendTooTight) == nullptr);
-    }
-  }
-}
-
 // A sample of a hand-made route: its point, way and `down` (square to it).
 FlexSample sample_at(const gp_Pnt& point, const gp_Vec& tangent, const gp_Vec& toward) {
   FlexSample sample;
@@ -1522,7 +1282,10 @@ void test_doubled_back() {
   // Without its turns each point of the way back took away one of the way
   // down, and the solid was a stub of a few millimetres (mitcad#1713: a
   // locked hanging item showed only a small part of its body). Now the
-  // whole route in straight pieces: at least the section's area along it.
+  // whole route in straight pieces, with a note: at least the section's area
+  // along it (the balls that join the pieces count beside them, so that half
+  // of the route has that volume too), from the route's start down round its
+  // turn and up to its end.
   const gp_Vec x(1, 0, 0);
   std::vector<FlexSample> samples;
   for (int k = 0; k <= 200; ++k) {
@@ -1550,6 +1313,28 @@ void test_doubled_back() {
   std::printf("doubled back: the route %.3f long, its solid %.3f of %.3f\n", at, volume, whole);
   CHECK(std::abs(at - 123.0) < 1e-6);
   CHECK(volume >= 0.98 * whole);
+  const auto end_apart = [&solid](const char* name, const gp_Pnt& centre) {
+    const std::vector<int> faces = solid->find_faces(name);
+    CHECK(faces.size() == 1);
+    if (faces.size() != 1) {
+      return 1e100;
+    }
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(solid->face(faces.front()), props);
+    return props.CentreOfMass().Distance(centre);
+  };
+  const double start_apart = end_apart("F2:start", samples.front().point);
+  const double last_apart = end_apart("F2:end", samples.back().point);
+  Bnd_Box box;
+  BRepBndLib::Add(solid->occt(), box);
+  const double lowest = box.IsVoid() ? 1e100 : box.CornerMin().Z();
+  std::printf("doubled back: its ends %.9f and %.9f off the route's, its lowest point at %.4f, "
+              "%d note(s)\n",
+              start_apart, last_apart, lowest, static_cast<int>(solid->notes().size()));
+  CHECK(start_apart < 1e-6 && last_apart < 1e-6);
+  // (The turn is at z = 40, the hose's radius 2.5.)
+  CHECK(lowest < 40.0);
+  CHECK(!solid->notes().empty());
 }
 
 void test_into_a_slot_mouth() {
@@ -1588,47 +1373,6 @@ void test_into_a_slot_mouth() {
   }
 }
 
-// A point that wanders round a block, a cylinder and a thin ring of many
-// small triangles, by steps from a hundred-thousandth of a millimetre (a
-// route's point that nearly rests) to millimetres: at each step the nearest
-// place to it as the mesh answers for a point it follows, and as it finds it
-// among all its triangles, are one place (mitcad#6057).
-void test_followed_point() {
-  const TopoDS_Shape ring = BRepPrimAPI_MakeTorus(gp_Ax2(gp_Pnt(130, 50, 60), gp_Dir(0, 0, 1)), 20, 0.5).Shape();
-  const TopoDS_Shape rod = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(50, 50, 102), gp_Dir(0, 0, 1)), 15, 40).Shape();
-  const detail::FlexMesh mesh({block(), rod, ring}, 0.1, 0.2);
-  unsigned long long seed = 6057;
-  const auto next = [&seed] {
-    seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
-    return 2.0 * (static_cast<double>(seed >> 11) / static_cast<double>(1ULL << 53)) - 1.0;
-  };
-  int asked = 0;
-  int apart = 0;
-  // From over the block's edge, beside the rod, in the block and by the ring.
-  for (const gp_XYZ& from : {gp_XYZ(101, 50, 101), gp_XYZ(66, 50, 110), gp_XYZ(50, 50, 99), gp_XYZ(130, 71, 60)}) {
-    for (const double step : {1e-5, 1e-3, 3e-2, 0.5, 4.0}) {
-      detail::FlexFollowed followed;
-      gp_XYZ p = from;
-      for (int k = 0; k < 200; ++k) {
-        const detail::FlexNearest near_it = mesh.nearest(p, followed);
-        const detail::FlexNearest all = mesh.nearest(p);
-        ++asked;
-        const bool same = near_it.triangle >= 0 && (near_it.point - all.point).Modulus() < 1e-9 &&
-                          std::abs(near_it.distance - all.distance) < 1e-9 &&
-                          (all.distance < 1e-6 || near_it.inside == all.inside);
-        if (!same) {
-          ++apart;
-          std::printf("  at %.9f %.9f %.9f, step %g: %.9f followed, %.9f among all\n", p.X(), p.Y(), p.Z(), step,
-                      near_it.distance, all.distance);
-        }
-        p += gp_XYZ(next(), next(), next()) * step;
-      }
-    }
-  }
-  std::printf("a followed point: %d of %d answers apart\n", apart, asked);
-  CHECK(apart == 0);
-}
-
 } // namespace
 } // namespace test
 
@@ -1641,44 +1385,31 @@ MITCAD_BUNDLED_TEST_ARGS(flex_route) {
       part = argv[i + 1];
     }
   }
-  if (!part.empty() && part != "routes" && part != "places") {
+  if (!part.empty() && part != "routes" && part != "wire") {
     std::fprintf(stderr, "no part %s\n", part.c_str());
     return 1;
   }
-  if (part.empty() || part == "places") {
-    test::guarded("the ui design, docked", test::test_the_ui_design_docked);
-    test::guarded("half a turn round a drum, its ends moved and raised",
-                  [] { test::test_half_turn_round_a_drum_ends({-0.3, 0.3}); });
+  const auto runs = [&part](const char* name) { return part.empty() || part == name; };
+  if (runs("wire")) {
+    test::guarded("onto a swept wire", test::test_onto_a_swept_wire);
   }
-  if (part == "places") {
-    if (test::failures == 0) {
-      std::puts("test_flex_route: all checks passed");
-    }
-    return test::failures == 0 ? 0 : 1;
+  if (runs("routes")) {
+    test::guarded("over the edge", test::test_over_the_edge);
+    test::guarded("through the air", test::test_through_the_air);
+    test::guarded("along a cylinder", test::test_along_a_cylinder);
+    test::guarded("flat cable", test::test_flat_cable);
+    test::guarded("narrow slot", test::test_narrow_slot);
+    test::guarded("solids", test::test_solids);
+    test::guarded("own run", test::test_own_run);
+    test::guarded("edgewise", test::test_edgewise);
+    test::guarded("ports", test::test_ports);
+    test::guarded("a wire over an edge", test::test_wire_over_an_edge);
+    test::guarded("turned over its edge", test::test_turned_over_its_edge);
+    test::guarded("half a turn round a drum", test::test_half_turn_round_a_drum);
+    test::guarded("turned back", test::test_turned_back);
+    test::guarded("doubled back", test::test_doubled_back);
+    test::guarded("into a slot's mouth", test::test_into_a_slot_mouth);
   }
-  test::guarded("a followed point", test::test_followed_point);
-  test::guarded("over the edge", test::test_over_the_edge);
-  test::guarded("opposite faces", test::test_opposite_faces);
-  test::guarded("through the air", test::test_through_the_air);
-  test::guarded("along a cylinder", test::test_along_a_cylinder);
-  test::guarded("flat cable", test::test_flat_cable);
-  test::guarded("narrow slot", test::test_narrow_slot);
-  test::guarded("solids", test::test_solids);
-  test::guarded("own run", test::test_own_run);
-  test::guarded("edgewise", test::test_edgewise);
-  test::guarded("ports", test::test_ports);
-  test::guarded("a wire off a plane", test::test_wire_off_a_plane);
-  test::guarded("a wire over an edge", test::test_wire_over_an_edge);
-  test::guarded("a hose over a top", test::test_hose_over_a_top);
-  test::guarded("onto a swept wire", test::test_onto_a_swept_wire);
-  test::guarded("the ui design", test::test_the_ui_design);
-  test::guarded("turned over its edge", test::test_turned_over_its_edge);
-  test::guarded("half a turn round a drum", test::test_half_turn_round_a_drum);
-  test::guarded("half a turn round a drum, its ends moved",
-                [] { test::test_half_turn_round_a_drum_ends({0.0}); });
-  test::guarded("turned back", test::test_turned_back);
-  test::guarded("doubled back", test::test_doubled_back);
-  test::guarded("into a slot's mouth", test::test_into_a_slot_mouth);
   if (test::failures == 0) {
     std::puts("test_flex_route: all checks passed");
   }

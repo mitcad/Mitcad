@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/MainWindow.cpp app/MainWindow.hpp core/model/src/file core/model-leaves/src/file core/model/src/document.rs
-# check-all sources: core/model-api/src/lib.rs
+# check-all sources: core/model-api/src/lib.rs tools/ui-windows-next-design-lib.ps1
 # Input-driven Windows UI test of a design a newer MitCad wrote
 # (mitcad#1132) in the build VM (tools/ui-windows-lib.ps1 says how the input
 # is posted); the Linux counterpart is tools/ui-unknown-fields-test.sh. The
@@ -10,7 +10,8 @@
 #      Save (Ctrl+S) asks first: Cancel leaves the file as it is; Save As
 #      writes a new file without them and leaves the old one as it is.
 #   2. Docked: the same warning; Save asks, and Save and Drop Them writes
-#      over the file without them. Opened again, the design warns no more.
+#      over the file without them. Opened again (a copy of the file, as
+#      the design is open; Ctrl+O), the design warns no more.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-unknown-fields-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -19,6 +20,7 @@ param(
   [string]$QtBin = '')
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
+. (Join-Path $PSScriptRoot 'ui-windows-next-design-lib.ps1')
 
 Ui-Init $App $Out $QtBin @{} -StepPause 0
 $work = Join-Path $script:UiOut 'files'
@@ -35,10 +37,7 @@ $warning = 'Status warning: This design was written by a newer MitCad: future_no
 # A path typed into a file dialog's focused field, then Enter.
 function Type-Into-Dialog([string]$Title, [string]$Path) {
   Ui-FocusDialog $Title
-  Ui-Key 'ctrl+a'
-  Ui-Type $Path
-  Start-Sleep -Milliseconds 300
-  Ui-Key 'Return'
+  Ui-TypePath $Path
   Ui-FocusMain
 }
 
@@ -100,7 +99,7 @@ Write-Host 'ok   the new file has the change and no unknown fields'
 Ui-StopApp
 
 Write-Host '--- 2. Docked: the warning; Save and Drop Them'
-Ui-StartApp 'docked' @('--open', $design, '--set', 'd3=36')
+Ui-StartApp 'docked' @('--open', $design, '--set', 'd3=36') -Docked
 Ui-ExpectLog "Opened $designLogged" 'opened'
 Ui-ExpectLog $warning 'the warning on opening'
 Ui-Mark
@@ -115,10 +114,11 @@ if (Has-Fields $design) { Ui-Fail 'the file still has the fields this MitCad did
 if ((D3 $design) -ne 36) { Ui-Fail "the file has d3 = $(D3 $design), not 36" }
 Write-Host 'ok   the file has the change and no unknown fields'
 
-Ui-StartApp 'again' @('--open', $design)
-Ui-ExpectLog "Opened $designLogged" 'opened again'
+$again = Join-Path $work 'again.mitcad'
+Copy-Item $design $again
+Ui-OpenNext $again
 Ui-Sync
-if ((Ui-LogLines) | Where-Object { $_.Contains('Unknown fields of') }) { Ui-Fail 'the saved design still warns' }
+if ((Ui-DesignLines) | Where-Object { $_.Contains('Unknown fields of') }) { Ui-Fail 'the saved design still warns' }
 Write-Host 'ok   opened again, no warning'
 Ui-StopApp
 

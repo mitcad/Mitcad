@@ -6,7 +6,7 @@
 # sessions, over nine minutes). Dot-sourced right after the test's param()
 # (App, Out, QtBin) with $TimberTest set to the test's name; it
 #   - initialises the test (tools/ui-windows-lib.ps1's Ui-Init) with the
-#     TIMBER group's shortcuts: F3 Profile, F4 Timber, F5 Floor / Roof,
+#     TIMBER group's shortcuts: F3 Profile, Shift+F3 Timber, F5 Floor / Roof,
 #     F7 Wall, F8 Connector, Shift+F12 Cut List, F11 Spacing Set, F12 Timber Frame;
 #     the steps without the pause after the sync key (as the Linux tests'
 #     steps: Ui-Init -StepPause 0, mitcad#834);
@@ -15,7 +15,7 @@
 #     fasteners with heads to click on: a wood screw, a ring nail and a
 #     pan-head connector screw in two sizes each) and fetches it from a
 #     local git repository ($work, $library; Run-Cli for designs of the
-#     test's own); where git is not installed, the test passes skipped;
+#     test's own); where git is not installed, the test fails;
 #   - defines the helpers that read the panels' logs and click the places
 #     they log (Timber, Wall, Floor / Roof, Timber Frame, the part picker).
 
@@ -36,7 +36,7 @@ function Run-Cli([string]$What, [string[]]$Arguments) {
 }
 
 function Timber-Init {
-  Ui-Init $App $Out $QtBin @{ 'build.profile' = 'F3'; 'build.timber' = 'F4'; 'build.wall' = 'F7';
+  Ui-Init $App $Out $QtBin @{ 'build.profile' = 'F3'; 'build.timber' = 'Shift+F3'; 'build.wall' = 'F7';
                               'build.connector' = 'F8'; 'build.cut_list' = 'Shift+F12'; 'build.spacing' = 'F11';
                               'build.floor_roof' = 'F5'; 'build.frame' = 'F12' } -StepPause 0
   # The orientation cube's places logged: the views from a side (a click on
@@ -44,11 +44,7 @@ function Timber-Init {
   $env:MITCAD_LOG_ORIENTATION_CUBE = '1'
 
   $git = Get-Command git -ErrorAction SilentlyContinue
-  if (-not $git) {
-    Write-Host 'note: git is not installed; libraries cannot be fetched, nothing to test'
-    Write-Host "PASS: $TimberTest (skipped)"
-    exit 0
-  }
+  if (-not $git) { Ui-Fail 'git is not installed: the libraries cannot be fetched' }
   $script:cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
     ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
   if (-not $script:cli) { Ui-Fail "no mitcad-cli.exe beside $($script:UiApp)" }

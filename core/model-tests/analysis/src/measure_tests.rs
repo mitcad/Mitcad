@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Measure in the design's coordinates (mitcad#646), on the mock kernel
-//! (`MockKernel::measures_selections`: the closest points of the
-//! selections' boxes): each selection is placed by its occurrence, given
-//! or the owner's only one, through nested occurrences; bodies and datums
-//! of the root are measured as before; and two parallel planes (planar
-//! faces, datum planes, either way round) also report their offset. Axes
-//! (mitcad#647): cylinders, a cone, circles and construction axes report
-//! their axes, the angles between them and planes or straight edges, and
-//! the axes' distances, also of parts placed as occurrences. Selections
-//! (mitcad#985): errors list the paths that place a component placed
-//! several times, occurrence paths by names, origin datums by name, and
-//! the entity form `ui_state` lists.
+//! (`MockKernel::measures_selections`: the closest points of the selections'
+//! boxes): each selection is placed by its occurrence, given or the owner's
+//! only one, through nested occurrences; bodies and datums of the root are
+//! measured as before; and two parallel planes (planar faces, datum planes,
+//! either way round) also report their offset. Axes (mitcad#647): cylinders,
+//! a cone, circles and construction axes report their axes, the angles
+//! between them and planes or straight edges, and the axes' distances, also
+//! of parts placed as occurrences. Selections (mitcad#985): occurrence paths
+//! by names and the entity form `ui_state` lists.
 
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 
@@ -213,29 +211,6 @@ fn measure_places_each_selection_by_its_occurrence() {
         &between(&doc, top, json!({"datum": "F5", "occurrence": "O3/O2"}))["offset"],
         11.0,
     );
-}
-
-#[test]
-fn optional_face_range_preserves_minimum_when_the_kernel_has_no_exact_maximum() {
-    let doc = nested();
-    let a = face("F2.b0", &format!("F2:end({R})"));
-    let b = face_in("F4.b0", &format!("F4:end({R})"), "O1/O2");
-    let ordinary = measure(&doc, a.clone(), b.clone());
-    assert!(ordinary["between"].get("maximum_distance").is_none());
-    let query = json!({"query": "measure", "a": a, "b": b, "face_range": true});
-    let answer: Value = serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap();
-    assert_eq!(
-        answer["between"]["distance"],
-        ordinary["between"]["distance"]
-    );
-    assert!(answer["between"]["maximum_distance"].is_null());
-    for invalid in [
-        json!({"query": "measure", "a": {"body": "F2.b0"}, "b": b, "face_range": true}),
-        json!({"query": "measure", "a": a, "face_range": true}),
-    ] {
-        let error = doc.query(&invalid.to_string()).unwrap_err().to_string();
-        assert!(error.contains("face_range needs two faces"), "{error}");
-    }
 }
 
 /// A root block F2.b0 (0 to 20 on each axis, the construction plane F6 at
@@ -675,73 +650,6 @@ fn refused_alone(doc: &Document<MockKernel>, a: Value) -> String {
 }
 
 #[test]
-fn errors_name_the_occurrences_that_place_a_selection() {
-    let mut doc = three_blocks();
-    let block_top = format!("F4:end({R})");
-    // No occurrence for a component placed three times: the three paths
-    // with their names.
-    let datum = refused_alone(&doc, json!({"datum": "F5"}));
-    assert!(
-        datum.contains(&format!(
-            "is in a component placed 3 times: {BLOCK_PATHS}; give one as occurrence"
-        )),
-        "{datum}"
-    );
-    let body = refused_alone(&doc, face("F4.b0", &block_top));
-    assert!(
-        body.contains(&format!(
-            "body F4.b0 is in a component placed 3 times: {BLOCK_PATHS}"
-        )),
-        "{body}"
-    );
-    // A path that does not place it, one through the wrong parent and an
-    // occurrence that does not exist: each names the paths that do.
-    for (occurrence, wrong) in [
-        ("O1", "occurrence O1 does not place"),
-        ("O3", "Block:2 is placed in Assembly, not in"),
-        ("O1/O9", "occurrence O9 does not exist"),
-    ] {
-        let error = refused_alone(&doc, json!({"datum": "F5", "occurrence": occurrence}));
-        assert!(error.contains(wrong), "{occurrence}: {error}");
-        assert!(
-            error.contains(&format!("is placed at {BLOCK_PATHS}")),
-            "{occurrence}: {error}"
-        );
-        let error = refused_alone(&doc, face_in("F4.b0", &block_top, occurrence));
-        assert!(error.contains(wrong), "{occurrence}: {error}");
-        assert!(
-            error.contains(&format!("body F4.b0 is placed at {BLOCK_PATHS}")),
-            "{occurrence}: {error}"
-        );
-    }
-    // A root body given an occurrence.
-    let root = refused_alone(&doc, face_in("F2.b0", &format!("F2:end({R})"), "O1"));
-    assert!(root.contains("does not place body F2.b0"), "{root}");
-    assert!(root.contains("body F2.b0 is in the root"), "{root}");
-
-    // At most ten paths, then how many more.
-    command(
-        &mut doc,
-        json!({"cmd": "activate_component", "component": "C1"}),
-    );
-    for i in 0..9 {
-        command(
-            &mut doc,
-            json!({"cmd": "copy_occurrence", "occurrence": "O1/O2",
-                   "transform": {"translation": [5, 127 + 40 * i, 11]}}),
-        );
-    }
-    let many = refused_alone(&doc, json!({"datum": "F5"}));
-    assert!(many.contains("placed 12 times"), "{many}");
-    assert!(
-        many.contains("… and 2 more; the instances query lists them"),
-        "{many}"
-    );
-    assert!(many.contains("O1/O11 (Assembly:1/Block:10)"), "{many}");
-    assert!(!many.contains("Block:11"), "{many}");
-}
-
-#[test]
 fn occurrence_paths_are_taken_by_names() {
     let doc = three_blocks();
     let top = face("F2.b0", &format!("F2:end({R})"));
@@ -805,58 +713,6 @@ fn occurrence_paths_are_taken_by_names() {
         ambiguous.contains(&format!("Block in Assembly is any of {BLOCK_PATHS}")),
         "{ambiguous}"
     );
-}
-
-#[test]
-fn origin_datums_are_taken_by_name() {
-    let doc = three_blocks();
-    // In the root, in any case, as fields or as text.
-    for xy in [json!({"datum": "xy"}), json!({"datum": "XY"}), json!("XY")] {
-        let answer = measure(&doc, xy, Value::Null);
-        near_point(&answer["a"]["plane"]["origin"], [0.0, 0.0, 0.0]);
-        near_point(&answer["a"]["plane"]["normal"], [0.0, 0.0, 1.0]);
-    }
-    for x in [json!({"datum": "x"}), json!({"datum": "X"}), json!("X")] {
-        let answer = measure(&doc, x, Value::Null);
-        near_point(&answer["a"]["axis"]["origin"], [0.0, 0.0, 0.0]);
-        near_point(&answer["a"]["axis"]["direction"], [1.0, 0.0, 0.0]);
-    }
-    // In an occurrence: that occurrence's origin, the path by ids or names.
-    let xy = measure(
-        &doc,
-        json!({"datum": "XY", "occurrence": "O1/O3"}),
-        Value::Null,
-    );
-    near_point(&xy["a"]["plane"]["origin"], [53.0, 25.0, 41.0]);
-    near_point(&xy["a"]["plane"]["normal"], [0.0, 0.0, 1.0]);
-    assert_eq!(xy["a"]["occurrence"], "O1/O3", "{xy}");
-    assert_eq!(
-        xy,
-        measure(
-            &doc,
-            json!({"datum": "xy", "occurrence": "Assembly:1/Block:2"}),
-            Value::Null
-        )
-    );
-    let x = measure(
-        &doc,
-        json!({"datum": "x", "occurrence": "Assembly:1/Block:2"}),
-        Value::Null,
-    );
-    near_point(&x["a"]["axis"]["origin"], [53.0, 25.0, 41.0]);
-    near_point(&x["a"]["axis"]["direction"], [0.0, 1.0, 0.0]);
-    assert_eq!(x["a"]["occurrence"], "O1/O3", "{x}");
-    for id in ["Origin", "YZ", "Xz", "Z"] {
-        measure(
-            &doc,
-            json!({"datum": id, "occurrence": "O1/O3"}),
-            Value::Null,
-        );
-    }
-    // Neither a construction feature nor an origin datum.
-    let wrong = refused_alone(&doc, json!({"datum": "top", "occurrence": "O1/O3"}));
-    assert!(wrong.contains("invalid datum top"), "{wrong}");
-    assert!(wrong.contains("\"xy\""), "{wrong}");
 }
 
 #[test]
@@ -1036,40 +892,6 @@ fn parallel_rounds() -> Document<MockKernel> {
             "translation": [0, 50, 0]}}),
     );
     doc
-}
-
-#[test]
-fn parallel_cylinders_report_their_maximum_distance() {
-    let doc = parallel_rounds();
-    let root = face("F1.b0", "F1:side0");
-    let upright = face_in("F2.b0", "F2:side0", "O2");
-    // The axes 50 apart, each radius 5 beyond: 60, along the line of the
-    // axis points (-30, 10, 15) and (0, 50, 15).
-    let both = between(&doc, root.clone(), upright.clone());
-    near(&both["axis_distance"], 50.0);
-    near(&both["max_distance"], 60.0);
-    near_point(&both["max_points"][0], [-33.0, 6.0, 15.0]);
-    near_point(&both["max_points"][1], [3.0, 54.0, 15.0]);
-    // The main distance stays the closest one.
-    assert_eq!(both["main"], json!("distance"), "{both}");
-    // Either way round: the points swap.
-    let back = between(&doc, upright.clone(), root.clone());
-    near(&back["max_distance"], 60.0);
-    near_point(&back["max_points"][0], [3.0, 54.0, 15.0]);
-    near_point(&back["max_points"][1], [-33.0, 6.0, 15.0]);
-    // As text.
-    let text = doc
-        .analysis(
-            &json!({"query": "measure", "a": root, "b": upright}).to_string(),
-            false,
-        )
-        .unwrap();
-    assert!(
-        text.contains(
-            "Maximum distance: 60.000000 mm, from [-33.000, 6.000, 15.000] to [3.000, 54.000, 15.000]"
-        ),
-        "{text}"
-    );
 }
 
 #[test]

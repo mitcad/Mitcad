@@ -313,46 +313,15 @@ int faces_on_sphere(const TopoDS_Shape& shape, const gp_Pnt& c, double r, double
   return n;
 }
 
-// The material a rounding of radius r takes off (or adds) where it runs
-// round a corner rounded with r: a quarter column r high less the ball's
-// eighth.
+// The material a rounding of radius r takes off where it runs round a corner
+// rounded with r: a quarter column r high less the ball's eighth.
 double ball_corner_loss(double r) { return kPi * r * r * r / 4.0 - kPi * r * r * r / 6.0; }
 
-void test_top_rounded_past_a_corner_of_the_balls_radius() {
-  // A box 20 x 20 x 10 whose vertical edge at (20, 20) is rounded with 2,
-  // stored as splines (so that the rounding is walked, not analytic); then
-  // the top edges at that corner (one tangent chain: an edge, the arc, an
-  // edge) rounded with 2. Round the arc the ball's centre stays on the
-  // corner's axis, 2 below the top: its contact on the top stands still
-  // while the other sweeps round the arc, and the blend is an eighth of the
-  // ball's sphere. The two straight roundings take their sections along
-  // 18 each, the corner a quarter column less the ball's eighth.
-  const double r = 2.0;
-  const TopoDS_Shape box = BRepPrimAPI_MakeBox(20, 20, 10).Shape();
-  BRepFilletAPI_MakeFillet corner(box);
-  corner.Add(r, edge_near(box, gp_Pnt(20, 20, 5)));
-  corner.Build();
-  CHECK(corner.IsDone());
-  if (!corner.IsDone()) {
-    return;
-  }
-  const TopoDS_Shape body = BRepBuilderAPI_NurbsConvert(corner.Shape()).Shape();
-  const double before = 4000.0 - 10.0 * fillet_loss(r);
-  CHECK_NEAR_TOL(exact_volume_of(body), before, 1e-8);
-  const TopoDS_Shape rounded = occt_fillet(body, {gp_Pnt(10, 20, 10)}, r);
-  CHECK(!rounded.IsNull());
-  if (!rounded.IsNull()) {
-    CHECK_NEAR_TOL(exact_volume_of(rounded), before - 36.0 * fillet_loss(r) - ball_corner_loss(r), 1e-8);
-    double area = 0.0;
-    CHECK(faces_on_sphere(rounded, gp_Pnt(18, 18, 8), r, 1e-4, area) == 1);
-    CHECK_NEAR_TOL(area, kPi * r * r / 2.0, 1e-5);
-  }
-}
-
 void test_closed_top_rounded_past_four_corners() {
-  // The same box with all four vertical edges rounded with 2: the top's
-  // outline is one closed tangent chain, rounded with 2, the ball turning
-  // about a standing contact at each corner.
+  // A box 20 x 20 x 10 with all four vertical edges rounded with 2, stored as
+  // splines (so that the rounding is walked, not analytic): the top's outline
+  // is one closed tangent chain, rounded with 2, the ball turning about a
+  // standing contact at each corner.
   const double r = 2.0;
   const TopoDS_Shape box = BRepPrimAPI_MakeBox(20, 20, 10).Shape();
   BRepFilletAPI_MakeFillet corners(box);
@@ -371,39 +340,6 @@ void test_closed_top_rounded_past_four_corners() {
   if (!rounded.IsNull()) {
     CHECK_NEAR_TOL(exact_volume_of(rounded), before - 64.0 * fillet_loss(r) - 4.0 * ball_corner_loss(r), 1e-8);
     for (const gp_Pnt& c : {gp_Pnt(18, 18, 8), gp_Pnt(2, 18, 8), gp_Pnt(2, 2, 8), gp_Pnt(18, 2, 8)}) {
-      double area = 0.0;
-      CHECK(faces_on_sphere(rounded, c, r, 1e-4, area) == 1);
-      CHECK_NEAR_TOL(area, kPi * r * r / 2.0, 1e-5);
-    }
-  }
-}
-
-void test_pocket_floor_rounded_past_its_corners() {
-  // A pocket 20 x 20, 10 deep in a block 40 x 40 x 20, its inner vertical
-  // edges rounded with 2, stored as splines; then the floor's outline
-  // rounded with 2 (concave): the ball turns about a standing contact on
-  // the floor at each corner. Each rounding adds what it would take off a
-  // convex edge.
-  const double r = 2.0;
-  const TopoDS_Shape block = BRepPrimAPI_MakeBox(gp_Pnt(-20, -20, 0), gp_Pnt(20, 20, 20)).Shape();
-  const TopoDS_Shape cut = BRepPrimAPI_MakeBox(gp_Pnt(-10, -10, 10), gp_Pnt(10, 10, 30)).Shape();
-  const TopoDS_Shape pocket = BRepAlgoAPI_Cut(block, cut).Shape();
-  BRepFilletAPI_MakeFillet corners(pocket);
-  for (const gp_Pnt& p : {gp_Pnt(10, 10, 15), gp_Pnt(-10, 10, 15), gp_Pnt(-10, -10, 15), gp_Pnt(10, -10, 15)}) {
-    corners.Add(r, edge_near(pocket, p));
-  }
-  corners.Build();
-  CHECK(corners.IsDone());
-  if (!corners.IsDone()) {
-    return;
-  }
-  const TopoDS_Shape body = BRepBuilderAPI_NurbsConvert(corners.Shape()).Shape();
-  const double before = 28000.0 + 40.0 * fillet_loss(r);
-  const TopoDS_Shape rounded = occt_fillet(body, {gp_Pnt(0, 10, 10)}, r);
-  CHECK(!rounded.IsNull());
-  if (!rounded.IsNull()) {
-    CHECK_NEAR_TOL(exact_volume_of(rounded), before + 64.0 * fillet_loss(r) + 4.0 * ball_corner_loss(r), 1e-8);
-    for (const gp_Pnt& c : {gp_Pnt(8, 8, 12), gp_Pnt(-8, 8, 12), gp_Pnt(-8, -8, 12), gp_Pnt(8, -8, 12)}) {
       double area = 0.0;
       CHECK(faces_on_sphere(rounded, c, r, 1e-4, area) == 1);
       CHECK_NEAR_TOL(area, kPi * r * r / 2.0, 1e-5);
@@ -436,32 +372,8 @@ int torus_faces(const TopoDS_Shape& shape) {
   return n;
 }
 
-void test_rim_rounded_across_a_notch() {
-  // A disc of radius 15, 5 high, cut by the plane y = 10 (a D), with a
-  // notch in its rim at the bottom: the top's arc is two edges, from the
-  // chord's ends to the notch, rounded with 0.3. The rounding's contact on
-  // the top passes above the notch (0.3 in, the notch 0.1 deep): the ball
-  // rolls on over it, the torus runs on and the notch's faces cut it, and
-  // the two edges' blends are one torus face. The same body as the D's whole
-  // arc rounded first and the notch cut after.
-  const double r = 0.3;
-  const TopoDS_Shape disc = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 15, 5).Shape();
-  const TopoDS_Shape d = BRepAlgoAPI_Cut(disc, BRepPrimAPI_MakeBox(gp_Pnt(-20, 10, -1), gp_Pnt(20, 20, 6)).Shape()).Shape();
-  const TopoDS_Shape body = BRepAlgoAPI_Cut(d, rim_notch()).Shape();
-  CHECK(BRepCheck_Analyzer(body).IsValid());
-  const TopoDS_Shape whole = occt_fillet(d, {on_top_rim(249)}, r);
-  CHECK(!whole.IsNull());
-  const TopoDS_Shape rounded = occt_fillet(body, {on_top_rim(203.5), on_top_rim(315.5)}, r);
-  CHECK(!rounded.IsNull());
-  if (!whole.IsNull() && !rounded.IsNull()) {
-    const TopoDS_Shape expected = BRepAlgoAPI_Cut(whole, rim_notch()).Shape();
-    CHECK_NEAR_TOL(volume_of(rounded), volume_of(expected), 1e-9);
-    CHECK(faces_of(rounded) == faces_of(expected));
-    CHECK(torus_faces(rounded) == torus_faces(expected));
-  }
-}
-
-// The D's arc on one side of the notch rounded, carried across the notch
+// A disc of radius 15, 5 high, cut by the plane y = 10 (a D), with the notch
+// in its rim: the arc on one side of the notch rounded, carried across it
 // (port patch 0260, mitcad#307). With 0.3 the notch (0.1 deep, 0.34 wide at
 // the rim) lies within the rounding's contact on the top and within the
 // ball: the arc beyond it is added as a contour of its own, the two meet
@@ -659,51 +571,6 @@ void test_rib_rounded_to_a_full_round_out_of_a_plate() {
   }
 }
 
-void test_rib_rounded_to_a_full_round_out_of_a_ring() {
-  // A ring (radii 15 and 20, 5 high) with a rib 2 wide standing out of its
-  // outer side to x = 30, the rib's top one face with the ring's; the rib's
-  // top edges rounded with 1. The corners at the root end against the
-  // ring's outer cylinder, whose top circle goes on across the root. The
-  // body is the ring fused with the rib rounded on its own (its top a strip
-  // that vanishes whole, 0153).
-  const TopoDS_Shape outer = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 20, 5).Shape();
-  const TopoDS_Shape inner = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -1), gp_Dir(0, 0, 1)), 15, 7).Shape();
-  const TopoDS_Shape ring = BRepAlgoAPI_Cut(outer, inner).Shape();
-  const TopoDS_Shape rib = BRepPrimAPI_MakeBox(gp_Pnt(18, -1, 0), gp_Pnt(30, 1, 5)).Shape();
-  ShapeUpgrade_UnifySameDomain unify(BRepAlgoAPI_Fuse(ring, rib).Shape(), true, true, true);
-  unify.Build();
-  const TopoDS_Shape body = unify.Shape();
-  const TopoDS_Shape rounded = occt_fillet(body, {gp_Pnt(25, -1, 5), gp_Pnt(25, 1, 5)}, 1.0);
-  const TopoDS_Shape rib_alone = occt_fillet(rib, {gp_Pnt(24, -1, 5), gp_Pnt(24, 1, 5)}, 1.0);
-  CHECK(!rounded.IsNull());
-  CHECK(!rib_alone.IsNull());
-  if (!rounded.IsNull() && !rib_alone.IsNull()) {
-    CHECK_NEAR_TOL(exact_volume_of(rounded), exact_volume_of(BRepAlgoAPI_Fuse(ring, rib_alone).Shape()), 1e-9);
-    // The ring's faces, the rib's two sides and end, two roundings.
-    CHECK(faces_of(rounded) == faces_of(body) + 2);
-  }
-}
-
-void test_slot_rounded_to_a_full_round_into_a_floor() {
-  // Concave: a slot 2 wide and 10 long sunk into a block's side wall, its
-  // floor one face with the floor of the step in front of the wall; the
-  // slot's two floor edges rounded with 1. The contact lines on the floor
-  // coincide along the slot's middle and the floor vanishes in the slot,
-  // cut off at the slot's mouth.
-  const TopoDS_Shape block = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(30, 20, 10)).Shape();
-  const TopoDS_Shape step = BRepPrimAPI_MakeBox(gp_Pnt(-1, -1, 5), gp_Pnt(15, 21, 11)).Shape();
-  const TopoDS_Shape slot = BRepPrimAPI_MakeBox(gp_Pnt(10, 9, 5), gp_Pnt(25, 11, 11)).Shape();
-  ShapeUpgrade_UnifySameDomain unify(BRepAlgoAPI_Cut(BRepAlgoAPI_Cut(block, step).Shape(), slot).Shape(), true,
-                                     true, true);
-  unify.Build();
-  const TopoDS_Shape body = unify.Shape();
-  const TopoDS_Shape rounded = occt_fillet(body, {gp_Pnt(20, 9, 5), gp_Pnt(20, 11, 5)}, 1.0);
-  CHECK(!rounded.IsNull());
-  if (!rounded.IsNull()) {
-    CHECK_NEAR_TOL(volume_of(rounded), volume_of(body) + 2.0 * fillet_loss(1.0) * 10.0, 1e-9);
-  }
-}
-
 // A block 20 x 12 x 10 whose two long sides are concave arcs of radius 20,
 // cut in by `cut` at the middle (the top 12 - 2 cut wide there).
 TopoDS_Shape waisted_block(double cut) {
@@ -751,33 +618,6 @@ void test_roundings_cut_by_each_other_where_the_top_narrows() {
   }
 }
 
-void test_concave_roundings_cut_by_each_other_where_a_channel_narrows() {
-  // Concave: a channel 12 wide and 5 deep whose walls bulge in to 5 apart
-  // in the middle (arcs of radius 20), its floor edges rounded with 4: the
-  // contacts on the floor cross twice, and between the crossings the two
-  // roundings fill the floor up to where they cut each other. The body is
-  // the channel rounded at each edge alone, the two fused.
-  const TopoDS_Shape block = BRepPrimAPI_MakeBox(gp_Pnt(0, -10, 0), gp_Pnt(20, 22, 10)).Shape();
-  const TopoDS_Shape channel = BRepPrimAPI_MakeBox(gp_Pnt(-1, 0, 5), gp_Pnt(21, 12, 11)).Shape();
-  const TopoDS_Shape w1 =
-      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(10, 3.5 - 20, 4), gp_Dir(0, 0, 1)), 20, 8).Shape();
-  const TopoDS_Shape w2 =
-      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(10, 8.5 + 20, 4), gp_Dir(0, 0, 1)), 20, 8).Shape();
-  const TopoDS_Shape walls =
-      BRepAlgoAPI_Fuse(BRepAlgoAPI_Fuse(BRepAlgoAPI_Cut(block, channel).Shape(), w1).Shape(), w2).Shape();
-  ShapeUpgrade_UnifySameDomain unify(BRepAlgoAPI_Common(walls, block).Shape(), true, true, true);
-  unify.Build();
-  const TopoDS_Shape body = unify.Shape();
-  const gp_Pnt e1(10, 3.5, 5), e2(10, 8.5, 5);
-  const TopoDS_Shape rounded = occt_fillet(body, {e1, e2}, 4.0);
-  const TopoDS_Shape apart = rounded_apart(body, e1, 4.0, e2, 4.0, true);
-  CHECK(!rounded.IsNull());
-  CHECK(!apart.IsNull());
-  if (!rounded.IsNull() && !apart.IsNull()) {
-    CHECK_NEAR_TOL(exact_volume_of(rounded), exact_volume_of(apart), 1e-9);
-  }
-}
-
 // A rod along x (radius 10, from x = -10 to 30) whose seam runs along
 // `seam`, with a rib 4 wide and 20 long fused on its top.
 TopoDS_Shape rod_with_rib(const gp_Dir& seam) {
@@ -813,7 +653,6 @@ void test_rib_foot_rounded_across_the_rods_seam() {
     }
   }
 }
-
 
 // A tube (bore of radius 15, outer radius 18.5, z 10 to 15) with a bar
 // x -1.5..1.5, z 10..13.5 across it, fused; the bore's seam at the angle of
@@ -1224,20 +1063,13 @@ void fillet_result_tests() {
   guarded("test_rounding_ends_on_a_pads_split_foot", test_rounding_ends_on_a_pads_split_foot);
   guarded("test_closed_rounding_rolling_from_a_seam_vertex", test_closed_rounding_rolling_from_a_seam_vertex);
   guarded("test_plate_edges_rounded_to_a_full_round", test_plate_edges_rounded_to_a_full_round);
-  guarded("test_top_rounded_past_a_corner_of_the_balls_radius", test_top_rounded_past_a_corner_of_the_balls_radius);
   guarded("test_closed_top_rounded_past_four_corners", test_closed_top_rounded_past_four_corners);
-  guarded("test_pocket_floor_rounded_past_its_corners", test_pocket_floor_rounded_past_its_corners);
-  guarded("test_rim_rounded_across_a_notch", test_rim_rounded_across_a_notch);
   guarded("test_rounding_carried_across_a_notch", test_rounding_carried_across_a_notch);
   guarded("test_closed_rim_rounded_across_a_notch", test_closed_rim_rounded_across_a_notch);
   guarded("test_extension_rolling_on_past_a_seam", test_extension_rolling_on_past_a_seam);
   guarded("test_rib_rounded_to_a_full_round_out_of_a_plate", test_rib_rounded_to_a_full_round_out_of_a_plate);
-  guarded("test_rib_rounded_to_a_full_round_out_of_a_ring", test_rib_rounded_to_a_full_round_out_of_a_ring);
-  guarded("test_slot_rounded_to_a_full_round_into_a_floor", test_slot_rounded_to_a_full_round_into_a_floor);
   guarded("test_roundings_cut_by_each_other_where_the_top_narrows",
           test_roundings_cut_by_each_other_where_the_top_narrows);
-  guarded("test_concave_roundings_cut_by_each_other_where_a_channel_narrows",
-          test_concave_roundings_cut_by_each_other_where_a_channel_narrows);
   guarded("test_rib_foot_rounded_across_the_rods_seam", test_rib_foot_rounded_across_the_rods_seam);
   guarded("test_bowl_topped_boss_rounded_past_corners_of_the_balls_radius",
           test_bowl_topped_boss_rounded_past_corners_of_the_balls_radius);

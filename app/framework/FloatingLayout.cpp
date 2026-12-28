@@ -21,6 +21,7 @@
 #include <QtLogging>
 
 #include "../OcctViewer.hpp"
+#include "CardSecondPress.hpp"
 #include "ChromeStyle.hpp"
 #include "ColumnShare.hpp"
 #include "CubeNest.hpp"
@@ -177,6 +178,9 @@ FloatingLayout::FloatingLayout(OcctViewer* viewer, QWidget* header, QWidget* par
   connect(viewer, &OcctViewer::badgeWidthChanged, this, &FloatingLayout::requestLayout);
   // The cube's size (mitcad#2071): the upper right cards below it at once.
   connect(viewer, &OcctViewer::cubeAreaChanged, this, &FloatingLayout::requestLayout);
+  // A double-click stays the view's when its first click brings a card up
+  // under the pointer (mitcad#7652).
+  new CardSecondPress(viewer, this);
 }
 
 void FloatingLayout::adopt(GlassCard* card) {

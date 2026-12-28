@@ -197,7 +197,22 @@ struct SheetView {
   // view's one viewing arrow (mitcad#5184: kind "view_arrow", no corners,
   // dragged along its line of sight as a section arrow is).
   int arrowCount = 0;
+  // Where a section's depth ends on its parent (mitcad#6983), a line behind
+  // each of its cutting legs, which a drag moves once it is selected: the
+  // leg's index, the line on the sheet (mm) and the way the depth grows (a
+  // unit vector); none without a depth.
+  struct DepthLine {
+    int leg = 0;
+    QLineF line;
+    QPointF behind;
+  };
+  QVector<DepthLine> depthLines;
   QString error;
+  // A view of another sheet whose line, circle or arrow this one draws
+  // (mitcad#6961, the query's `callouts`): it has these here alone, no box
+  // and no label. Its letters are dragged, its line and its circle edited,
+  // as those of a view beside its parent.
+  bool callout = false;
   QJsonObject json; // all the query says of it
 };
 
@@ -217,6 +232,10 @@ struct SheetAnnotation {
   // anywhere in its box (mitcad#717: a box could cover a view).
   QVector<QLineF> lines;
   QVector<QPolygonF> areas;
+  // Where a click that selects takes it as well (mitcad#7454), after what
+  // any annotation draws there: a text's or a note's block of text, a
+  // table's cells (each block of a split one). Empty for the others.
+  QVector<QPolygonF> blocks;
   // A point on it that picks it (its first text's middle, else its first
   // line's): where it is logged.
   QPointF handle;
@@ -252,12 +271,14 @@ public:
   // click after a line or a circle says where the new view goes.
   void setPick(SheetPick pick, bool place = false);
   // How many clicks a Line pick takes before what it makes is placed
-  // (mitcad#3954): 2, a section's straight line or a break's sides; 3, an
-  // angled section's start, bend and end; 0, an offset section's corners
-  // until the last one is clicked again. setPick sets it back to 2.
-  void setLineCorners(int corners);
+  // (mitcad#3954): 2, a section's straight line or a break's sides; 0, an
+  // offset or an angled section's corners (mitcad#6983) until the last one
+  // is clicked again. setPick sets it back to 2. `squared`: an offset
+  // section's, whose legs run along its first leg or square to it.
+  void setLineCorners(int corners, bool squared = false);
   // Whether a corner or a leg of a selected section's line is dragged
-  // (mitcad#3954): it snaps as Section View's clicks do.
+  // (mitcad#3954), or its depth line (mitcad#6983): it snaps as Section
+  // View's clicks do.
   bool draggingCutLine() const;
   SheetPick pick() const { return m_pick; }
   // A line over the top of the sheet (the active tool's hint); none when
@@ -315,8 +336,14 @@ public:
   const QJsonArray& annotationColors() const { return m_annotationColors; }
   // The annotation whose lines or texts are under a sheet point (near
   // them on the screen), the nearest; one without any (a broken one) by
-  // its box. 0 for none.
+  // its box. While no tool picks, else the smallest text block or table
+  // whose cells the point is in (mitcad#7454). 0 for none.
   int annotationAt(const QPointF& sheet) const;
+  // The model's annotation a view brings in (Model Annotations) whose lines
+  // or texts are under a sheet point, the nearest; none: nullptr. It is not
+  // the drawing's own: its entry is the query's `model_items` one, its id
+  // less than 0.
+  const SheetAnnotation* modelItemAt(const QPointF& sheet) const;
 
   // What the model found for an annotation tool's clicks so far, drawn
   // over the sheet (the `drawing_pick` query's `items`); empty: none.
@@ -437,7 +464,19 @@ public:
   // The direction (degrees on the sheet) of a straight edge under the
   // pointer while Line's second end is placed (mitcad#5003): kept until
   // the line is drawn or its picks are dropped; none forgets it.
+  // Section View's next corner turns along it or square to it the same way
+  // (mitcad#6983), and a dragged end of a section's line.
   void setEdgeDirection(std::optional<double> degrees);
+  // Asks for the direction of the straight edge of a view at a sheet point
+  // (mitcad#6983), which comes by setEdgeDirection when there is one: under
+  // Section View's first click, and as an end of a section's line is
+  // dragged.
+  void setEdgeDirectionAt(std::function<void(int view, const QPointF& at)> ask);
+  // Whether Section View's line has a corner clicked and its next awaited
+  // (mitcad#6983).
+  bool placesSectionCorner() const {
+    return m_pick == SheetPick::Line && m_place && !m_placing && !m_picks.points.isEmpty();
+  }
   // Whether Line's first end is clicked and its second awaited.
   bool placesSegmentEnd() const { return m_pick == SheetPick::Segment && m_picks.points.size() == 1; }
   // Whether an end handle of a selected line or arc drawn outside the
@@ -554,6 +593,10 @@ public:
   // for a Line pick's clicks after the first (not the one that ends an
   // offset section's line) and a Circle's edge.
   void setPickRefused(std::function<bool(const ToolPicks& picks, const QPointF& next)> refused);
+  // A tool's first click turned down for the view it is on (mitcad#6960):
+  // true where the tool makes no view from that one (the workspace says
+  // why); nothing is picked, dragged or placed by the click.
+  void setParentRefused(std::function<bool(int view)> refused);
   // A new view's place on the grid for a click at the pointer (mitcad#5970):
   // the preview's (setViewPlacingPreview, mitcad#5931) place while it
   // snaps to the drawing's grid, Shift or Alt not held; none otherwise.
@@ -748,12 +791,33 @@ public:
   // pixel), `press` a left press (its release is then no click of the
   // sheet's, and the keys stay where they are: the command line's),
   // `leave` the pointer leaving, and `paint` draws the snap over the
-  // sheet; `move` and `press` return whether they took the event.
+  // sheet; `move` and `press` return whether they took the event. The keys
+  // held come with them: Shift or Alt places freely (dragsFreely).
+  // While a drafting command runs (`running`, mitcad#7453) a right click is
+  // its Esc as it is a tool's (toolCancelled), and Enter goes to the
+  // command line (`key`).
+  // With no command and no tool on (mitcad#7453,
+  // DrawingWorkspaceSheetSelect.cpp), before the sheet's views but after
+  // its annotations and handles: `take` a left press on a drafting entity
+  // of the paper space or a grip, whose moves past a click then go to
+  // `drag` and whose release to `drop` (`moved`: it was a drag; Esc ends it
+  // with dragCancelled); `hover` the pointer (none: over nothing of the
+  // drafting's), returning whether an entity is under it; `menu` a context
+  // menu's place, returning whether the menu is an entity's; `erase` Delete
+  // with nothing of the sheet's own selected.
   struct DraftHooks {
-    std::function<bool(const QPointF& at, double mmPerPixel)> move;
-    std::function<bool(const QPointF& at, double mmPerPixel)> press;
+    std::function<bool(const QPointF& at, double mmPerPixel, Qt::KeyboardModifiers modifiers)> move;
+    std::function<bool(const QPointF& at, double mmPerPixel, Qt::KeyboardModifiers modifiers)> press;
     std::function<void()> leave;
     std::function<void(QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget)> paint;
+    std::function<bool()> running;
+    std::function<bool(QKeyEvent* event)> key;
+    std::function<bool(const QPointF& at, double mmPerPixel, Qt::KeyboardModifiers modifiers)> take;
+    std::function<void(const QPointF& at, double mmPerPixel, Qt::KeyboardModifiers modifiers)> drag;
+    std::function<void(const QPointF& at, double mmPerPixel, Qt::KeyboardModifiers modifiers, bool moved)> drop;
+    std::function<bool(const std::optional<QPointF>& at, double mmPerPixel)> hover;
+    std::function<bool(const QPointF& at, double mmPerPixel)> menu;
+    std::function<bool()> erase;
   };
   void setDraftHooks(DraftHooks hooks) { m_draftHooks = std::move(hooks); }
 
@@ -823,6 +887,10 @@ signals:
   // A selected section's line on its parent dragged (mitcad#3954): the
   // section view and its cut's corners where they now are (sheet mm).
   void sectionLineEdited(int id, QVector<QPointF> corners);
+  // A selected section's depth line dragged on its parent (mitcad#6983):
+  // the section view, the cutting leg it lies behind and the point of the
+  // sheet the depth reaches.
+  void sectionDepthDragged(int id, int leg, QPointF to);
   // A selected section's arrow dragged along its end leg (mitcad#3954): the
   // section view, which arrow (0 at the line's start, 1 at its end) and how
   // far, sheet mm, away from the view positive.
@@ -865,6 +933,9 @@ signals:
   // table's cell opens a field over it; Enter or leaving it keeps the text,
   // Esc drops it).
   void tableCellTyped(int id, int row, int column, const QString& text);
+  // A cell of an inspection table typed in place (mitcad#6963): the item's
+  // balloon and the column's key.
+  void inspectionCellTyped(int balloon, const QString& column, const QString& text);
   void annotationDeleteRequested(int id);
   // Esc: the picks so far, the tool, the selection or the drawing is done
   // (the workspace says which). Also a right click while a tool picks
@@ -967,8 +1038,9 @@ private:
   void logBalloonPreview(bool snapped, const QPointF& delta);
   // Where a section's line's or a break's side's click at `at` goes
   // (mitcad#1362): to `snap` (the point a click there snaps to, none when
-  // nothing is near), else a section's second click turned onto a
-  // multiple of 45 degrees from its first; `freely`: at `at`. `angle` (when
+  // nothing is near), else a section's next corner turned onto a multiple
+  // of 45 degrees from the one before, or along the straight edge the
+  // pointer passed over or square to it (mitcad#6983); `freely`: at `at`. `angle` (when
   // given) gets the angle it was turned onto, -1 when it was not.
   QPointF lineEnd(const QPointF& at, const std::optional<QPointF>& snap, bool freely,
                   double* angle = nullptr) const;
@@ -1094,6 +1166,8 @@ private:
   // The out-of-date markers by view id (mitcad#3649).
   QHash<int, QToolButton*> m_staleMarkers;
   QVector<SheetAnnotation> m_annotations;
+  // The model's annotations the views bring in, drawn but not selected.
+  QVector<SheetAnnotation> m_modelItems;
   QJsonArray m_groups;
   // The pens' widths and dashes by name, as the model's writers draw them
   // (the query's `pens`).
@@ -1194,6 +1268,7 @@ private:
   // mitcad#4635), and where a click at the pointer lands on the grid.
   std::function<std::optional<QPointF>(int, const QPointF&)> m_gridSnap;
   std::function<bool(const ToolPicks&, const QPointF&)> m_pickRefused;
+  std::function<bool(int)> m_parentRefused; // setParentRefused (mitcad#6960)
   std::optional<QPointF> m_gridPointer;
   // Whether m_gridPointer goes before the model's point there (a break's
   // side), not after it.
@@ -1262,10 +1337,12 @@ private:
     Box,
     CutCorner,
     CutLeg,
+    Depth, // a section's depth line (mitcad#6983)
     Arrow,
     TableColumn,
     SketchEnd,
-    TableRow
+    TableRow,
+    Draft // a drafting entity or a grip (DraftHooks::take, mitcad#7453)
   };
   // The end handle of the one selected drawn line or arc under a sheet
   // point (mitcad#5003): its point's index in sketchPoints, -1 for none. A
@@ -1328,11 +1405,22 @@ private:
   static bool customTableCell(const SheetAnnotation& table, const QPointF& sheet, int* row, int* column);
   // A cell's field typed in place (mitcad#5430), over the cell.
   void editTableCell(int id, int row, int column);
+  // The field over a cell (its box on the sheet) that types its text:
+  // `typed` with the new one, once, on Enter or when it is left.
+  void openCellEditor(const QRectF& cell, const QString& before, const std::function<void(const QString&)>& typed);
+  // The cell of an inspection table under a sheet point that takes a text
+  // (mitcad#6963, an entry of its `typed_cells`); empty for none.
+  static QJsonObject inspectionCell(const SheetAnnotation& table, const QPointF& sheet);
+  void editInspectionCell(int id, const QJsonObject& cell);
+  // The number of the inspection item under a sheet point: of a balloon, a
+  // fiducial or a row of an inspection table; 0 for none.
+  int inspectionItemAt(const QPointF& sheet) const;
   QPointer<QLineEdit> m_cellEditor;
   // A handle of the selected section's line under a sheet point
   // (mitcad#3954): an arrow's end (Drag::Arrow), a corner of its cut
   // (Drag::CutCorner; an offset section's ends only) or the middle of an
-  // offset section's leg (Drag::CutLeg), its index in *index; Drag::None
+  // offset section's leg (Drag::CutLeg), or the middle of a line where its
+  // depth ends (Drag::Depth, mitcad#6983), its index in *index; Drag::None
   // for none.
   Drag cutHandleAt(const QPointF& sheet, int* index) const;
   // The dragged section's cut's corners as the drag leaves them, and how
@@ -1348,14 +1436,24 @@ private:
   // Where the dragged corner or leg of a section's line goes for a pointer
   // at `at` (mitcad#3954, mitcad#6124), into m_dragTo: onto the parent's
   // point near it, else on the grid (m_cutGridded): an offset section's
-  // end along its leg, a leg across itself, another end turned onto a
-  // multiple of 45 degrees from its neighbour along that direction;
-  // `freely`, or with neither: at `at`.
+  // end along its leg, a leg or a depth line across itself, another end
+  // turned onto a multiple of 45 degrees from its neighbour along that
+  // direction; another end off the grid too along the straight edge the
+  // pointer passed over or square to it (mitcad#6983), its angle in
+  // m_cutAngle (-1: not turned); `freely`, or with none of them: at `at`.
   void dragCutTo(const QPointF& at, bool freely);
+  // How far the dragged depth line goes behind its leg from where it is
+  // (mitcad#6983), sheet mm.
+  double depthMove() const;
+  // The straight edge at `at` for the angle snap (setEdgeDirectionAt).
+  std::function<void(int, const QPointF&)> m_edgeDirectionAt;
+  double m_cutAngle = -1.0;
   bool m_cutGridded = false;
   bool m_cutSnapped = false; // onto a point of the parent
-  // Clicks a Line pick takes (setLineCorners).
+  // Clicks a Line pick takes (setLineCorners), and whether its legs are
+  // squared to the first.
   int m_lineCorners = 2;
+  bool m_lineSquared = false;
   // A box selection started with Ctrl: it adds to the selection.
   bool m_boxAdds = false;
   // A section letter's drag (Drag::Letter, mitcad#3466): which of its
@@ -1439,6 +1537,16 @@ private:
   // press was theirs.
   DraftHooks m_draftHooks;
   bool m_draftPressed = false;
+  // Whether a drafting command runs (mitcad#7453), not while the title
+  // block editor is on.
+  bool draftRuns() const { return m_blockEditor == nullptr && m_draftHooks.running && m_draftHooks.running(); }
+  // Whether a handle of what the sheet has selected (a table's border, a
+  // drawn item's end or corner, a section's line's) is under a sheet point:
+  // it goes before a drafting entity there.
+  bool ownHandleAt(const QPointF& sheet) const;
+  // Shift or Alt pressed or let go: a drafting command's point, or what is
+  // dragged, asked again where the pointer is.
+  void askDraftSnap(Qt::KeyboardModifiers modifiers);
 
   // 2D drafting over the sheet (mitcad#4737, setDraftingOverlay).
   std::function<void(QPainter&, const QTransform&, double)> m_draftingOverlay;

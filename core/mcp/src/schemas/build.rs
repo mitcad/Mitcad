@@ -22,6 +22,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "build_upgrade",
     // End caps of profiles (mitcad#2243).
     "build_end_cap",
+    "build_piping",
+    "build_piping_edit",
     // Panel joints (mitcad#2604).
     "build_panel_joint",
     // Mount Component (mitcad#4345): the setup and the holes brought along.
@@ -33,6 +35,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "build_mount_remove",
     // A shaft mounted into a hole (mitcad#4605).
     "build_mount_shaft",
+    // A mount taken out of its set (mitcad#7328).
+    "build_mount_take_out",
 ];
 
 /// Where BUILD's reference describes the fields.
@@ -42,6 +46,10 @@ const REFERENCE: &str =
 /// MCP's form of a placing command: a source the design has, no library
 /// read.
 const SOURCE_ONLY: &str = "MCP runs it only with part.source, a source the design has (\"S1\": the library_parts query lists them); a part read from a library (part.library, url, rev) is refused.";
+
+/// The `set` of `build_mount_dissolve` and `build_mount_remove`
+/// (mitcad#7328).
+const MOUNTS_ASKED: &str = "true: every mount of its operation (build_mounts' operation); false: this mount alone; left out: this mount with those of its repeated or patterned set, one of a series alone";
 
 /// The part a command places (`PartInput`).
 fn part(description: &str) -> Value {
@@ -75,7 +83,7 @@ fn at(description: &str) -> Value {
             "from": {"type": "string", "enum": ["a", "b", "middle", "gap"], "default": "a", "description": "What offset is measured from on a side"},
             "direction": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}, "description": "On an end: the new part's axis; for the first part the axis it runs along (+Z)"},
             "snap": {"type": "number", "description": "The app's least snap distance, mm"},
-            "across": {"type": "string", "enum": ["middle", "slot"], "default": "middle", "description": "In parallel: centred on the side picked, or on the slot picked or nearest point"}
+            "across": {"type": "string", "enum": ["middle", "slot"], "default": "middle", "description": "In parallel: centered on the side picked, or on the slot picked or nearest point"}
         },
         "additionalProperties": false
     })
@@ -104,7 +112,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "rotate": value_input("Its turn about its axis: 0, 90, 180 or 270 deg"),
                 "flip": flag(false, "The other end first"),
                 "length": length("Its length; left out: the source's default"),
-                "mitre": {"type": "object", "description": "A mitre at the corner: {\"angle\", \"cut\": \"new\"/\"existing\"/\"shared\"/\"none\"}", "properties": {"angle": value_input("The mitre's angle"), "cut": {"type": "string", "enum": ["new", "existing", "shared", "none"], "default": "new"}}, "additionalProperties": false},
+                "mitre": {"type": "object", "description": "A miter at the corner: {\"angle\", \"cut\": \"new\"/\"existing\"/\"shared\"/\"none\"}", "properties": {"angle": value_input("The miter's angle"), "cut": {"type": "string", "enum": ["new", "existing", "shared", "none"], "default": "new"}}, "additionalProperties": false},
                 "tilt": value_input("On a side: the lean along the host, -80 to 80 deg, positive towards its end B"),
                 "parameters": parameters(),
                 "name": text("Its name"),
@@ -146,9 +154,9 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "lie": object("A member by two points: its lie again"),
                 "frame": object("The timber frame it is in, laid out again with these fields"),
                 "along": object("A member along an edge: its edge, face and offsets; along a sketch line also its align"),
-                "shared_mitre": {"type": "string", "enum": ["a", "b"], "description": "On its own: the shared miter at this end with the profile end it meets, as a corner placement makes; of two profiles along sketch lines kept as the joint's condition mitre"},
+                "shared_mitre": {"type": "string", "enum": ["a", "b"], "description": "On its own: the shared miter at this end with the profile end it meets, as a corner placement makes; of two profiles along sketch lines kept as the joint's condition \"mitre\""},
                 "limits": {"type": "object", "description": "A part that slides on another (a carriage on its rail): its travel limits again, both sent (each null for its default)", "properties": {"min": value_input("Min: where its frame may slide to nearest the rail's end A, from end A; null or left out: flush with end A"), "max": value_input("Max: the farthest, from end A; null or left out: flush with end B, following the rail's length")}, "additionalProperties": false},
-                "joint": {"type": "object", "description": "On its own: the condition of the joint an end of a profile along a sketch line is in, kept with the joint (the build_end_meets query reports it); the reference's Joint conditions", "properties": {"end": {"type": "string", "enum": ["a", "b"]}, "condition": {"type": "string", "enum": ["mitre", "butt", "square", "near_side", "far_side"], "description": "An L: mitre, butt or square; a T: near_side, far_side or square"}, "through": id("A butt: the profile that runs through (this one or the other); left out, the one that does now, else the one placed first")}, "required": ["end", "condition"], "additionalProperties": false},
+                "joint": {"type": "object", "description": "On its own: the condition of the joint an end of a profile along a sketch line is in, kept with the joint (the build_end_meets query reports it); the reference's Joint conditions", "properties": {"end": {"type": "string", "enum": ["a", "b"]}, "condition": {"type": "string", "enum": ["mitre", "butt", "square", "near_side", "far_side"], "description": "An L: \"mitre\", \"butt\" or \"square\"; a T: \"near_side\", \"far_side\" or \"square\""}, "through": id("A butt: the profile that runs through (this one or the other); left out, the one that does now, else the one placed first")}, "required": ["end", "condition"], "additionalProperties": false},
                 "part": part("Another part for a member along a sketch line or an edge, its row config (mitcad#5579)"),
                 "set": {"type": "boolean", "description": "Every member of the frame along sketch lines the part is in, edited together: their part, config and parameters (mitcad#5579); the frame's own component as component does the same"},
                 "corners": {"type": "string", "enum": ["mitre", "butt", "none"], "description": "With set (or the frame's own component): every joint of the frame along sketch lines treated anew as a placing with these corners treats it, alone or with part or config (mitcad#5893)"},
@@ -288,34 +296,43 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             ]
         }),
         "build_mount_refresh" => json!({
-            "description": "Brings a mounted component's holes along after a later timeline step moved it: its linked points and holes move to the marker, so that they are cut where it is now. One undo step. Result: component. The build_mounts query says which mounts are out of date. model_reference {\"section\": \"Mount Component\"}.",
+            "description": "Brings a mounted component's holes along after a later timeline step moved it: its linked points and holes move to the marker, so that they are cut where it is now. One undo step. Result: component and, with set, refreshed (the components whose holes were moved). The build_mounts query says which mounts are out of date. model_reference {\"section\": \"Mount Component\"}.",
             "properties": {
-                "component": id("The mounted component (uid or name)")
+                "component": id("The mounted component (uid or name)"),
+                "set": flag(false, "Every mount of its operation (build_mounts' operation) that is out of date, in the same undo step")
             },
             "required": ["component"],
             "examples": [{"cmd": "build_mount_refresh", "component": "Bracket"}]
         }),
         // A mount dissolved (mitcad#4578).
         "build_mount_dissolve" => json!({
-            "description": "Dissolves a mount: the mounted component's Build record is dropped and everything the mount made is kept as it is (the component's joint, the linked points, the holes, the screws, washers and nuts as fasteners of their own), so that each can be edited on its own; Mount Component no longer edits them and build_mount_edit refuses the component. A mount of a repeated set dissolves the whole set. One undo step. Result: component, dissolved (the components), features (those kept), hardware. Refused in words for a component that is not mounted. model_reference {\"section\": \"Mount Component\"}.",
+            "description": "Dissolves a mount: the mounted component's Build record is dropped and everything the mount made is kept as it is (the component's joint, the linked points, the holes, the screws, washers and nuts as fasteners of their own), so that each can be edited on its own; Mount Component no longer edits them and build_mount_edit refuses the component. With set false it alone, the others of its set staying joined; with set true every mount of its operation; left out: it and the mounts of its repeated or patterned set. One undo step. Result: component, dissolved (the components), features (those kept), hardware. Refused in words for a component that is not mounted. model_reference {\"section\": \"Mount Component\"}.",
             "properties": {
-                "component": id("The mounted component (uid or name)")
+                "component": id("The mounted component (uid or name)"),
+                "set": {"type": "boolean", "description": MOUNTS_ASKED}
             },
             "required": ["component"],
-            "examples": [{"cmd": "build_mount_dissolve", "component": "Bracket"}]
+            "examples": [
+                {"cmd": "build_mount_dissolve", "component": "Bracket"},
+                {"cmd": "build_mount_dissolve", "component": "Bracket", "set": false}
+            ]
         }),
         // A mount removed (mitcad#4578).
         "build_mount_remove" => json!({
-            "description": "Removes a mount and keeps its component: everything the mount made goes (the joint that placed the component, the linked points, the holes cut into the profile, the screws, washers and nuts), with the features that depend on them; the component stays where it was, unmounted. A mount of a repeated set is removed for the whole set. One undo step. Result: component, unmounted (the components), removed {features, components}. Refused in words for a component that is not mounted. model_reference {\"section\": \"Mount Component\"}.",
+            "description": "Removes a mount and keeps its component: everything the mount made goes (the joint that placed the component, the linked points, the holes cut into the profile, the screws, washers and nuts), with the features that depend on them; the component stays where it was, unmounted. With set false that mount alone, the others of its set staying joined; with set true every mount of its operation; left out: it and the mounts of its repeated or patterned set. One undo step. Result: component, unmounted (the components), removed {features, components}. Refused in words for a component that is not mounted. model_reference {\"section\": \"Mount Component\"}.",
             "properties": {
-                "component": id("The mounted component (uid or name)")
+                "component": id("The mounted component (uid or name)"),
+                "set": {"type": "boolean", "description": MOUNTS_ASKED}
             },
             "required": ["component"],
-            "examples": [{"cmd": "build_mount_remove", "component": "Bracket"}]
+            "examples": [
+                {"cmd": "build_mount_remove", "component": "Bracket"},
+                {"cmd": "build_mount_remove", "component": "Bracket", "set": true}
+            ]
         }),
         // A shaft mounted into a hole (mitcad#4605).
         "build_mount_shaft" => json!({
-            "description": "Mounts a component as a shaft into a hole of any body of the design: its round face (or its shaft mount frame) goes coaxially into the hole's round wall or rim, its tip into the hole from the side the hole opens on, flush with the mouth at depth 0. One joint in the Build host (revolute by default, rigid with an angle about the axis); nothing is cut. A component mounted as a shaft already is mounted again (its edit), its shaft and hole kept when left out. One undo step. Result: component, occurrence, joint, warnings (a shaft larger than the hole, or smaller by more than the clearance; deeper than a blind hole). The build_mount_shaft_preview query previews it. model_reference {\"section\": \"Mount Component: a shaft into a hole\"}.",
+            "description": "Mounts a component as a shaft into a hole of any body of the design: its round face (or its shaft mount frame) goes coaxially into the hole's round wall or rim, its tip into the hole from the side the hole opens on, flush with the mouth at depth 0. One joint in the Build host (revolute by default, rigid with an angle about the axis); nothing is cut. A component mounted as a shaft already is mounted again (its edit), its shaft and hole kept when left out. With series it joins the operation of another mounted component (build_mounts' operation), which the timeline shows as one cell. One undo step. Result: component, occurrence, joint, warnings (a shaft larger than the hole, or smaller by more than the clearance; deeper than a blind hole). The build_mount_shaft_preview query previews it. model_reference {\"section\": \"Mount Component: a shaft into a hole\"}.",
             "properties": {
                 "component": id("The component to mount (uid or name)"),
                 "shaft": object("The shaft's round face on the component ({\"body\", \"face\"}); left out: its shaft mount frame, or in an edit the face its record keeps"),
@@ -325,12 +342,82 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "angle": value_input("A rigid joint's turn about the axis (a number in radians or a text with its unit)"),
                 "flip": flag(false, "The round face's other end into the hole"),
                 "clearance": value_input("How much smaller than the hole the shaft may be without a warning, mm (0.5 when left out)"),
+                "series": id("A component mounted by Mount Component (uid or name) whose operation this mount joins, on a profile or as a shaft; a shaft that is in it already stays one mount of it"),
                 "point": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "The preview's only; the command refuses it"}
             },
             "required": ["component"],
-            "examples": [{"cmd": "build_mount_shaft", "component": "Rod", "shaft": {"body": "F4.b0", "face": "F4:side0"}, "hole": {"occurrence": "Block:1", "geometry": {"body": "F2.b0", "face": "F3:wall"}}, "depth": 5}]
+            "examples": [
+                {"cmd": "build_mount_shaft", "component": "Rod", "shaft": {"body": "F4.b0", "face": "F4:side0"}, "hole": {"occurrence": "Block:1", "geometry": {"body": "F2.b0", "face": "F3:wall"}}, "depth": 5},
+                {"cmd": "build_mount_shaft", "component": "Pin", "hole": {"occurrence": "Block:1", "frame": "bore"}, "series": "Rod"}
+            ]
+        }),
+        // A mount taken out of its set (mitcad#7328).
+        "build_mount_take_out" => json!({
+            "description": "Takes one mount out of the operation that made it with others (a Count set, a pattern's copies or one panel's series; build_mounts' operation): it becomes a mount of its own, with its place, joint, holes and screws as they are, edited by build_mount_edit alone. The others stay joined: without the first the next one leads them, a Count set without one from between (build_mounts' breaks_spacing) becomes a series of mounts at their own places, and one left alone is a single mount. Nothing is moved. One undo step. Result: component, rest (the components that stay), rest_kind (repeat, pattern or series; null for one alone). Refused in words for a component that is not mounted or is mounted on its own. model_reference {\"section\": \"Mount Component\"}.",
+            "properties": {
+                "component": id("The mounted component (uid or name)")
+            },
+            "required": ["component"],
+            "examples": [{"cmd": "build_mount_take_out", "component": "Bracket"}]
+        }),
+        // Piping (mitcad#7161).
+        "build_piping" => json!({
+            "description": "Places a piping component of the libraries on this computer (pipe, elbow, tee, reducer, flange and so on), joined by one of its ends to the picked end of a placed one, a round end, a hole, a flat face or a plane; without `at` it goes to the origin. One undo step. The choices left out are the first possible, the size and the way of joining the picked end's. Result: component, occurrence, joint, bound_length (a pipe with `to`), set (the matching flange, gasket, washers, bolts and nuts), welds, next {occurrence, frame} (the free end the line goes on from), warnings (what no library has, walls that differ). Refused in words when nothing fits. The build_piping_choices query gives what can be chosen and build_piping_ends the free ends. model_reference {\"section\": \"Piping\"}.",
+            "properties": {
+                "choice": piping_choice(),
+                "at": object("What it is joined to: {\"occurrence\" (the path from the active component), \"frame\" (a pipe end's name) or \"geometry\" (a round face, a circular edge, a flat face, a plane), \"point\" (the click)}"),
+                "rotate": value_input("The turn about the line (a number in radians or a text with its unit); 0 lies along an axis of the component; between two flanges it is kept to whole bolt holes"),
+                "depth": value_input("The distance of the two ends by the way of joining: a thread's gap, the insertion depth, the root gap or the gasket's thickness; left out: the components' own"),
+                "length": value_input("A pipe's length; left out: its design's"),
+                "to": object("Where a pipe ends instead of `length`: the end of a piping component on its axis facing it, or a flat face, as `at`; the pipe follows it"),
+                "flange_set": flag(false, "A flange with its matching flange, the gasket, the bolts and nuts, and washers where a library has them"),
+                "weld_seam": flag(false, "Welded ends with a weld as thick as the wall")
+            },
+            "required": [],
+            "examples": [
+                {"cmd": "build_piping", "choice": {"material": "Stainless steel", "joint": "press", "shape": "pipe", "size": "22"}, "length": 500},
+                {"cmd": "build_piping", "choice": {"shape": "elbow_90"}, "at": {"occurrence": "O1", "frame": "end_b"}, "rotate": "90 deg"},
+                {"cmd": "build_piping", "choice": {"shape": "pipe"}, "at": {"occurrence": "O2", "frame": "end_b"}, "to": {"occurrence": "O5", "frame": "end_a"}}
+            ]
+        }),
+        "build_piping_edit" => json!({
+            "description": "Changes a placed piping component: its choices (another size, shape or component), angle, depth and length; it stays joined to what it is on and to what is joined to it. One undo step. Fields left out go back to their defaults, so give what the build_piping_part query answers with the changes. Result: component, occurrence, misfits (the joined components whose ends no longer fit, with the reason; they stay joined), warnings. model_reference {\"section\": \"Piping\"}.",
+            "properties": {
+                "occurrence": id("The placed component's occurrence (its path from the active component)"),
+                "choice": piping_choice(),
+                "rotate": value_input("As build_piping's"),
+                "depth": value_input("As build_piping's"),
+                "length": value_input("A pipe's length; left out: as it is"),
+                "to": object("As build_piping's")
+            },
+            "required": ["occurrence"],
+            "examples": [
+                {"cmd": "build_piping_edit", "occurrence": "O2", "choice": {"material": "Stainless steel", "joint": "press", "shape": "elbow_45", "size": "22"}}
+            ]
         }),
         _ => return None,
     };
     Some(spec)
+}
+
+/// The choices of the Piping commands (mitcad#7161).
+fn piping_choice() -> Value {
+    json!({
+        "type": "object",
+        "description": "The choices, each narrowing those after it; one that is not possible goes to the nearest possible one, and one left out to the picked end's or the first",
+        "properties": {
+            "material": {"type": "string", "description": "The material as the libraries name it (Stainless steel)"},
+            "joint": {"type": "string", "enum": ["threaded", "press", "welded", "flanged", "soldered", "compression", "push_fit", "glued", "grooved"], "description": "The way of joining at the connected end"},
+            "shape": {"type": "string", "enum": ["pipe", "elbow_90", "elbow_45", "tee", "cross", "reducer", "coupling", "nipple", "union", "cap", "flange"]},
+            "other_end": {"type": "string", "enum": ["inside", "outside"], "description": "Whether the other end takes a pipe or goes into a fitting"},
+            "size": {"type": "string", "description": "The size at the connected end as the library writes it (DN 25, 22, 1/2)"},
+            "component": {"type": "object", "properties": {"library": {"type": "string"}, "component": {"type": "string"}}, "required": ["library", "component"], "additionalProperties": false, "description": "One of several components that fit"},
+            "supplier": {"type": "string"},
+            "standard": {"type": "string"},
+            "options": {"type": "object", "additionalProperties": {"type": "string"}, "description": "The component's other options by name (a wall, a reducer's second size)"},
+            "connected_end": {"type": "string", "description": "The end that is joined, by its name"},
+            "by_hand": {"type": "array", "items": {"type": "string", "enum": ["material", "joint", "shape", "other_end", "size", "component", "connected_end", "options"]}, "description": "The choices that stay when the picked end asks for others: its material, joint, size or wall"}
+        },
+        "additionalProperties": false
+    })
 }

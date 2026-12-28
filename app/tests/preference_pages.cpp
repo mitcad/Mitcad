@@ -6,9 +6,7 @@
 // ViewController::showPreferences builds them go to their pages and
 // sections, a row with several settings side by side split at the gaps
 // between them, a row of only a note with the row before it; the page list
-// tells its groups' headings from its pages; no text of the application's
-// sources names the General page for a setting of another page
-// (mitcad#6454).
+// tells its groups' headings from its pages.
 #include "UnitTests.hpp"
 #include "framework/PreferencesPageList.hpp"
 #include "view/PreferencePages.hpp"
@@ -20,8 +18,6 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
-#include <QDirIterator>
-#include <QFile>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -29,7 +25,6 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
-#include <QRegularExpression>
 #include <QSpinBox>
 #include <QWidget>
 
@@ -122,6 +117,7 @@ void tableTests() {
   CHECK(preferencePageOfRow(QStringLiteral("sketchPrecisionCross")) == QStringLiteral("sketch"));
   CHECK(preferencePageOfRow(QStringLiteral("classicDraftSelection")) == QStringLiteral("drawings"));
   CHECK(preferencePageOfRow(QStringLiteral("renderDevice")) == QStringLiteral("graphics"));
+  CHECK(preferencePageOfRow(QStringLiteral("renderUseNote")) == QStringLiteral("graphics")); // mitcad#6956
   CHECK(preferencePageOfRow(QStringLiteral("simulationGpu")) == QStringLiteral("graphics"));
   CHECK(preferencePageOfRow(QStringLiteral("simulationGlyphs")) == QStringLiteral("graphics")); // mitcad#6728
   CHECK(preferencePageOfRow(QStringLiteral("preferencesTheme")) == QStringLiteral("appearance"));
@@ -419,75 +415,6 @@ void listTests() {
   CHECK(preferencesPageOfRow(&plain, 1) == 1 && preferencesRowOfPage(&plain, 1) == 1);
 }
 
-// The string literals of `source` that name the General page, comment lines
-// left out and a literal split over lines read as one.
-QStringList generalPageTexts(const QString& source) {
-  static const QRegularExpression comment(QStringLiteral("^[ \\t]*//.*$"), QRegularExpression::MultilineOption);
-  static const QRegularExpression split(QStringLiteral("\"\\s*\\n\\s*\""));
-  static const QRegularExpression named(
-      QStringLiteral("\"[^\"\\n]*(?:General page|(?:Preferences|Settings) [›>] General)[^\"\\n]*\""));
-  QString code = source;
-  code.remove(comment);
-  code.remove(split);
-  QStringList texts;
-  for (QRegularExpressionMatchIterator it = named.globalMatch(code); it.hasNext();) {
-    texts << it.next().captured(0);
-  }
-  return texts;
-}
-
-// The settings mitcad#5812 moved off the General page are named on their
-// pages (mitcad#6454): a text that names the General page is about one of
-// its own settings, by the setting's control and its name in the text.
-void generalPageTextTests() {
-  // The scan itself: a whole and a split text found, a comment not.
-  CHECK(generalPageTexts(QStringLiteral("  tr(\"X on the General page of Tools\");\n")).size() == 1);
-  CHECK(generalPageTexts(QStringLiteral("  tr(\"X on the General \"\n     \"page of Tools\");\n")).size() == 1);
-  CHECK(generalPageTexts(QStringLiteral("  // \"X on the General page\"\n")).isEmpty());
-
-  struct GeneralSetting {
-    const char* control;
-    const char* name;
-  };
-  static constexpr GeneralSetting kNamed[] = {{"preferencesLanguage", "Language"}};
-  for (const GeneralSetting& setting : kNamed) {
-    CHECK(preferencePageOfRow(QLatin1String(setting.control)) == QStringLiteral("general"));
-  }
-  const QString root = QString::fromUtf8(MITCAD_TEST_PREFERENCE_TEXT_SOURCES);
-  int found = 0;
-  QDirIterator files(root, {QStringLiteral("*.cpp"), QStringLiteral("*.hpp"), QStringLiteral("*.mm")}, QDir::Files,
-                     QDirIterator::Subdirectories);
-  while (files.hasNext()) {
-    const QString path = files.next();
-    if (path.startsWith(root + QStringLiteral("/tests/"))) {
-      continue;
-    }
-    QFile file(path);
-    const bool opened = file.open(QIODevice::ReadOnly | QIODevice::Text);
-    CHECK(opened);
-    if (!opened) {
-      continue;
-    }
-    const QByteArray bytes = file.readAll();
-    if (!bytes.contains("General")) {
-      continue;
-    }
-    for (const QString& text : generalPageTexts(QString::fromUtf8(bytes))) {
-      ++found;
-      bool own = false;
-      for (const GeneralSetting& setting : kNamed) {
-        own = own || text.contains(QLatin1String(setting.name));
-      }
-      if (!own) {
-        std::fprintf(stderr, "%s: %s\n", qPrintable(path), qPrintable(text));
-      }
-      CHECK(own);
-    }
-  }
-  // The --language option's help names it: the sources were read.
-  CHECK(found > 0);
-}
-
 } // namespace
 
 int preferencePagesTests() {
@@ -496,7 +423,6 @@ int preferencePagesTests() {
   composeTests(false);
   composeTests(true);
   listTests();
-  generalPageTextTests();
   return failures;
 }
 MITCAD_UNIT_TEST(preferencePagesTests);

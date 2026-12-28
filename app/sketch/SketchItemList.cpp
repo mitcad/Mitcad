@@ -1667,6 +1667,20 @@ void SketchItemList::mouseDoubleClickEvent(QMouseEvent* event) {
       return;
     }
   }
+  // An Offset of an ellipse or a spline has no dimension in its step
+  // (mitcad#7206): the value editor on the label of its distance.
+  if (kind == QStringLiteral("offset") || kind == QStringLiteral("edit_offset")) {
+    for (const DimensionData& d : m_c.model().dimensions) {
+      // The copy its label ends on, made by the step.
+      if (d.isDerivedOffset() && items.contains(d.refs.value(1))) {
+        const QString id = d.id;
+        hideHoverList();
+        qDebug().noquote() << QStringLiteral("Sketch step %1 double-clicked: offset").arg(key);
+        m_c.editDimension(id);
+        return;
+      }
+    }
+  }
   qDebug().noquote() << QStringLiteral("Sketch step %1 double-clicked: nothing").arg(key);
 }
 

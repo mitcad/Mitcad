@@ -9,9 +9,9 @@
 # tools/ui-windows-fillet-boss-tangent-crash-test.ps1 and
 # tools/ui-macos-fillet-boss-tangent-crash-test.sh) on the part mitcad-cli
 # makes (tools/ui-scripts/fillet-slot-boss-1429.json): Fillet on the
-# plate's top edge that runs tangentially into the boss, its previews at
-# several radii, Tangent Chain off and on, hovers, Enter and Escape. The
-# application stays up whatever the fillet gives.
+# plate's top edge that runs tangentially into the boss: its previews at 1,
+# 3 and 6 mm are ok, with Tangent Chain off (the edge alone) and on again
+# too, hovers, Enter makes the fillet, Escape. The application stays up.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-fillet-boss-tangent-crash-test.sh

@@ -177,6 +177,54 @@ fn a_component_origin_pivot_turns_the_occurrence_about_its_origin() {
         feature["def"]["transform"].get("pivot_kind").is_none(),
         "{feature}"
     );
+
+    // The same for an empty child (mitcad#7371, GitHub mitcad/Mitcad#2039)
+    // of a parent turned a quarter about Z at (0, 200, 0), in a design
+    // without a body: the panel's Middle is its origin, (10, 0, 0) in the
+    // parent. Turned about it and moved 5 mm along the parent's X, the
+    // design's Y; undone, redone and reopened; a block made in it
+    // afterwards goes to the moved place.
+    let mut doc = Document::new(prism_kernel());
+    command(
+        &mut doc,
+        json!([{"cmd": "create_component", "name": "Parent",
+                "transform": {"translation": [0, 200, 0],
+                              "rotation": {"axis": [0, 0, 1], "angle": std::f64::consts::FRAC_PI_2}}},
+               {"cmd": "create_component", "name": "Child",
+                "transform": {"translation": [10, 0, 0]}},
+               {"cmd": "activate_component", "component": "Parent"}]),
+    );
+    let path = doc
+        .assembly()
+        .find_path("Parent:1/Child:1")
+        .expect("Child:1");
+    let child = *path.last().unwrap();
+    added(
+        &mut doc,
+        json!({"type": "move_occurrence", "occurrences": [child.to_string()],
+               "transform": quarter_turn(5.0, [10.0, 0.0, 0.0], json!({}))}),
+    );
+    let origin = |doc: &Document<MockKernel>| json!(doc.path_transform(&path).translation);
+    assert_near(&origin(&doc), [0.0, 215.0, 0.0]);
+    doc.undo();
+    assert_near(&origin(&doc), [0.0, 210.0, 0.0]);
+    doc.redo();
+    assert_near(&origin(&doc), [0.0, 215.0, 0.0]);
+
+    let mut doc = Document::from_json(&doc.to_json(), prism_kernel()).unwrap();
+    doc.recompute();
+    assert_near(&origin(&doc), [0.0, 215.0, 0.0]);
+    command(
+        &mut doc,
+        json!([{"cmd": "activate_component", "component": "Child"},
+               {"cmd": "sketch.create"},
+               {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [0, 0], "width": 10, "height": 20},
+               {"cmd": "add_feature", "def": {"type": "extrude",
+                "profiles": [{"sketch": "F2", "region": REGION}],
+                "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}}]),
+    );
+    assert_bounds(&doc, "F3.b0", [0.0, 0.0, 0.0], [10.0, 20.0, 10.0]);
+    assert_near(&origin(&doc), [0.0, 215.0, 0.0]);
 }
 
 /// The error a move's definition is refused with, at once or by its

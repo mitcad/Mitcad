@@ -3,22 +3,24 @@
 
 #include <utility>
 
-// Tool Library… (CNC › Setup and Tools › Libraries; docs/cam.md
-// "Standard tool libraries and tool cribs"): one window over the three
-// layers of tools.
+// The Tools tab of the CNC Libraries window (docs/cam.md "Standard tool
+// libraries and tool cribs"): the three layers of tools, listed by place as
+// the window's other tabs (CamLibraryPanel, mitcad#7226).
 //
 // - **Standard libraries** (your library folder's and the project's
 //   `cam/tools`): tools without numbers. A library is made, renamed and
 //   deleted; its tools are added, edited, duplicated and deleted, and added
-//   to a crib (Add to Crib, or dragged onto one in the tree) with a number.
+//   to a crib (Add to Crib, or dragged onto one in the list) with a number.
 // - **Tool cribs**: a library machine's numbered tools, each marked crib
-//   only, up to date, library changed or library tool gone, with the fields
-//   it keeps as its own. Update from Library… shows each field's value now
-//   and after the update before anything is written; Back to Library Value
-//   gives one own field back; a tool is edited (its changed fields become
-//   its own) or removed from the crib.
+//   only, up to date, library changed or library tool gone. The values it
+//   keeps as its own are marked as a print item's changes (mitcad#7111):
+//   the name in bold, ↺ back to the library's value, Changed only, Reset
+//   All. Update from Library… shows each field's value now and after the
+//   update before anything is written; a tool is edited (its changed fields
+//   become its own) or removed from the crib.
 // - **This design**: its machines' tools against the crib each came from,
-//   with the operations that cut with them; Update from Crib… shows the
+//   with the operations that cut with them and the same marks; Update from
+//   Crib… shows the
 //   changes and the operations that regenerate, then updates in one undo
 //   step.
 //
@@ -34,22 +36,26 @@
 #include <QString>
 #include <QStringList>
 
+#include "../print/LibraryChanges.hpp"
 #include "CamMachinesDialog.hpp"
 
+class QCheckBox;
 class QComboBox;
 class QEvent;
+class QGridLayout;
 class QLabel;
 class QLineEdit;
 class QMenu;
 class QPushButton;
 class QStackedWidget;
 class QTreeWidget;
-class QTreeWidgetItem;
 
 namespace mitcad {
 
 class CamInsertPicture;
+class CamLibraryPanel;
 class CamToolPicture;
+class LibraryChangesBar;
 
 class CamToolLibraryDialog : public QDialog {
   Q_OBJECT
@@ -64,7 +70,7 @@ public:
   // keeping the node shown.
   void refresh();
   // Shows the tool crib of the library machine `machine` (`library` "user"
-  // or "project"): the Libraries window's Open in Tool Library.
+  // or "project"): the CNC Libraries window's Open in Tools Tab.
   void showCrib(const QString& library, const QString& machine);
   // As the Libraries window's Tools tab: no Close button of its own.
   void embedInLibraries();
@@ -79,9 +85,10 @@ protected:
 
 private:
   bool m_embedded = false; // a tab of the Libraries window (embedInLibraries)
-  // A node of the tree: `kind` "library" (a standard library), "crib" (a
-  // library machine) or "design" (a machine of the design); empty for a
-  // heading. `library` "user" or "project" (none for the design's).
+  // An item of the list: `kind` "library" (a standard library), "crib" (a
+  // library machine) or "design" (a machine of the design); empty when none
+  // is chosen. `library` "user", "project" or "examples" (none for the
+  // design's).
   struct Node {
     QString kind;
     QString library;
@@ -93,15 +100,19 @@ private:
   struct UpdateEntry {
     int number = 0;
     QString title;
+    QString kind; // the tool's, for its fields' names
     QJsonArray changes;
     QStringList usedBy;
+    bool ticked = true; // at first
   };
 
   Node currentNode() const;
-  void fillTree(const Node& keep);
+  // MitCad's own machine's tools: shown and copied from, never changed.
+  bool readOnly() const { return m_shown.library == QStringLiteral("examples"); }
   void showNode();
   void fillTable();
   void filterTools();
+  void nameColumns(const QString& kind);
   void showDetails();
   void updateButtons();
   // The rows selected (their indexes in m_rows), in the table's order;
@@ -110,13 +121,16 @@ private:
   int currentRow() const;
 
   // Standard libraries.
-  void newLibrary();
-  void renameLibrary();
-  void deleteLibrary();
+  void newLibrary(QPushButton* anchor);
+  bool renameLibrary(const QString& library, const QString& id, const QString& name);
   // Getting started: a library from the cribs' tools (`cam_crib_groups`,
   // `cam_tool_library_from_cribs`), a file's tools into the library shown
   // (`cam_tools_read`).
   void buildFromCribs();
+  // MitCad's default tools the library shown, a copy of one of its default
+  // libraries, has not (`cam_default_tools`); chosen ones added.
+  QJsonArray defaultTools();
+  void addDefaultTools();
 public:
   // Shows the design's machine `machine` (a setup's Update Tools from
   // Crib…), its Update from Crib… asked at once with `update`.
@@ -156,8 +170,15 @@ private:
   // milling crib and design machine.
   QList<std::pair<QString, QJsonObject>> calculatorMachines() const;
   void updateFromLibrary();
-  void fillBackMenu();
-  void backToLibrary(const QString& field);
+  // What the tool of a row changes from the one it follows: a crib's own
+  // values from its library tool's, a design's values from its crib's.
+  LibraryChanges changesOf(const QJsonObject& row) const;
+  // The tool's values, a row each named as a tool of `kind` has them,
+  // the changed ones marked with ↺.
+  void showValues(const QJsonObject& tool, const QString& kind, const LibraryChanges& changes);
+  // Gives `field` of the shown tool back to what it follows; every changed
+  // one when empty (Reset All).
+  void resetValue(const QString& field);
   void removeFromCrib();
   // The design.
   void updateDesign();
@@ -194,20 +215,24 @@ private:
   int m_cribVersion = 0; // the crib file's version as read
   bool m_cribLathe = false;
   QJsonObject m_cribMachine; // the crib's machine as read (whole)
+  // The crib the design's machine shown came from: its library and id.
+  QJsonObject m_designCrib;
   QList<int> m_select;       // tool numbers (crib, design) or rows to select next
   QStringList m_selectIds;   // library tool ids to select next
 
-  QTreeWidget* m_tree = nullptr;
-  QPushButton* m_newLibrary = nullptr;
-  QPushButton* m_renameLibrary = nullptr;
-  QPushButton* m_deleteLibrary = nullptr;
+  CamLibraryPanel* m_items = nullptr;
   QPushButton* m_fromCribs = nullptr;
+  QPushButton* m_defaultTools = nullptr;
   QPushButton* m_importTools = nullptr;
   QLabel* m_heading = nullptr;
   QComboBox* m_kindFilter = nullptr;
   QLineEdit* m_search = nullptr;
+  QCheckBox* m_changedOnly = nullptr;
   QLabel* m_count = nullptr;
   QTreeWidget* m_table = nullptr;
+  LibraryChangesBar* m_changesBar = nullptr;
+  QWidget* m_values = nullptr; // showValues' rows
+  QGridLayout* m_valueGrid = nullptr;
   QStackedWidget* m_pictures = nullptr; // m_picture, or m_insertPicture for an insert on its holder
   CamToolPicture* m_picture = nullptr;
   CamInsertPicture* m_insertPicture = nullptr;
@@ -219,8 +244,6 @@ private:
   QPushButton* m_addToCrib = nullptr;
   QMenu* m_addMenu = nullptr;
   QPushButton* m_update = nullptr;
-  QPushButton* m_back = nullptr;
-  QMenu* m_backMenu = nullptr;
   QPushButton* m_remove = nullptr;
   QPushButton* m_updateDesign = nullptr;
   // Crib and design views (ML2): the machine tool table's jobs (Machines

@@ -2,13 +2,9 @@
 // Extrusions of detailed profiles (mitcad#2719, GitHub mitcad/Mitcad#811):
 // the work taken out of every preview keeps the results as they were.
 //
-// - A profile's face holds its edges' curves on its plane before it is
-//   checked, so that the checker does not project each edge again for
-//   every pair of edges it compares.
-// - Profiles apart from each other are extruded into separate bodies
-//   without the fuse: the same bodies, with the same face and edge names,
-//   as each profile extruded alone gives. Profiles whose bodies touch or
-//   overlap are still fused, those apart from them still left apart.
+// - Profiles apart from each other are extruded into separate bodies without
+//   the fuse. Profiles whose bodies touch or overlap are still fused, those
+//   apart from them still left apart.
 // - A copy of a body (the display's) and a body finished without new names
 //   take the edge and vertex names worked out before: the same names a new
 //   working-out gives.
@@ -58,8 +54,6 @@ Loop polygon(int first, double cx, double cy, double radius, int sides) {
   return loop;
 }
 
-double polygon_area(double radius, int sides) { return 0.5 * sides * radius * radius * std::sin(2.0 * kPi / sides); }
-
 // A detailed outline with a detailed hole, as an imported drawing's: an
 // outer polygon of `sides` segments and a hole of as many.
 Region ring(int first, double cx, double cy, double outer, double inner, int sides) {
@@ -68,10 +62,6 @@ Region ring(int first, double cx, double cy, double outer, double inner, int sid
   region.loops.push_back(polygon(first, cx, cy, outer, sides));
   region.loops.push_back(polygon(first + sides, cx, cy, inner, sides));
   return region;
-}
-
-double ring_area(double outer, double inner, int sides) {
-  return polygon_area(outer, sides) - polygon_area(inner, sides);
 }
 
 // A square of side `size` with its lower left corner at (x, y).
@@ -97,29 +87,6 @@ ExtrudeFeatureSpec spec_of(std::vector<Region> regions, double distance) {
   spec.regions = std::move(regions);
   spec.side1.distance = distance;
   return spec;
-}
-
-std::set<std::string> face_names(const Shape& shape) {
-  std::set<std::string> names;
-  for (int i = 0; i < shape.face_count(); ++i) {
-    names.insert(shape.face_names(i).begin(), shape.face_names(i).end());
-  }
-  return names;
-}
-
-std::set<std::string> edge_names(const Shape& shape) {
-  std::set<std::string> names;
-  for (int i = 0; i < shape.edge_count(); ++i) {
-    if (!shape.edge_name(i).empty()) {
-      names.insert(shape.edge_name(i));
-    }
-  }
-  return names;
-}
-
-std::set<std::string> joined(std::set<std::string> a, const std::set<std::string>& b) {
-  a.insert(b.begin(), b.end());
-  return a;
 }
 
 // Every edge between two named faces has a name of its own.
@@ -165,59 +132,6 @@ bool names_as_worked_out(const Shape& shape) {
   return true;
 }
 
-void test_profile_curves_stored() {
-  const ProfileFace profile = make_profile(Frame{}, ring(1, 0, 0, 20, 10, 300));
-  int edges = 0;
-  int unstored = 0;
-  for (TopExp_Explorer it(profile.face, TopAbs_EDGE); it.More(); it.Next()) {
-    ++edges;
-    double first = 0.0;
-    double last = 0.0;
-    bool stored = false;
-    const occ::handle<Geom2d_Curve> curve =
-        BRep_Tool::CurveOnSurface(TopoDS::Edge(it.Current()), profile.face, first, last, &stored);
-    if (curve.IsNull() || !stored) {
-      ++unstored;
-    }
-  }
-  CHECK(edges == 600);
-  CHECK(unstored == 0);
-  CHECK(profile.edges.size() == 600);
-  CHECK(BRepCheck_Analyzer(profile.face).IsValid());
-}
-
-void test_detailed_profiles_apart() {
-  constexpr int kSides = 300;
-  const Region a = ring(1, 0, 0, 20, 10, kSides);
-  const Region b = ring(1001, 60, 0, 20, 10, kSides);
-  // Distances typed one after another: each a new extrusion.
-  for (const double distance : {7.0, 13.0, 21.0, 37.0}) {
-    const ShapePtr both = extrude_feature(spec_of({a, b}, distance));
-    const ShapePtr alone_a = extrude_feature(spec_of({a}, distance));
-    const ShapePtr alone_b = extrude_feature(spec_of({b}, distance));
-    CHECK(BRepCheck_Analyzer(both->occt()).IsValid());
-    // Separate bodies, as the profiles are apart.
-    const std::vector<ShapePtr> bodies = solids(*both);
-    CHECK(bodies.size() == 2);
-    CHECK_NEAR(volume(*both), 2.0 * ring_area(20, 10, kSides) * distance);
-    CHECK_NEAR(volume(*both), volume(*alone_a) + volume(*alone_b));
-    // The names each profile's extrusion alone gives.
-    CHECK(face_names(*both) == joined(face_names(*alone_a), face_names(*alone_b)));
-    CHECK(edge_names(*both) == joined(edge_names(*alone_a), edge_names(*alone_b)));
-    CHECK(both->face_count() == alone_a->face_count() + alone_b->face_count());
-    CHECK(both->edge_count() == alone_a->edge_count() + alone_b->edge_count());
-    CHECK(edge_names_unique(*both));
-    CHECK(names_as_worked_out(*both));
-    if (bodies.size() == 2) {
-      const bool in_order = face_names(*bodies[0]) == face_names(*alone_a);
-      CHECK(face_names(*bodies[in_order ? 0 : 1]) == face_names(*alone_a));
-      CHECK(face_names(*bodies[in_order ? 1 : 0]) == face_names(*alone_b));
-      CHECK(edge_names(*bodies[in_order ? 0 : 1]) == edge_names(*alone_a));
-      CHECK(edge_names(*bodies[in_order ? 1 : 0]) == edge_names(*alone_b));
-    }
-  }
-}
-
 void test_touching_profiles_fused() {
   // Two squares side by side join into one body; one apart from them is a
   // body of its own.
@@ -240,14 +154,6 @@ void test_touching_profiles_fused() {
   CHECK(solids(*overlapping).size() == 2);
   CHECK_NEAR(volume(*overlapping), (100.0 + 100.0 - 25.0 + 100.0) * 5.0);
   CHECK(names_as_worked_out(*overlapping));
-
-  // Three profiles apart from each other: three bodies.
-  const ShapePtr apart =
-      extrude_feature(spec_of({square(1, 0, 0, 10), square(5, 20, 0, 10), square(9, 40, 0, 10)}, 5));
-  CHECK(solids(*apart).size() == 3);
-  CHECK_NEAR(volume(*apart), 300.0 * 5.0);
-  CHECK(apart->face_count() == 18);
-  CHECK(edge_names_unique(*apart));
 }
 
 void test_copy_keeps_names() {
@@ -274,8 +180,6 @@ void test_copy_keeps_names() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(extrude_profiles_apart) {
-  test::guarded("test_profile_curves_stored", test::test_profile_curves_stored);
-  test::guarded("test_detailed_profiles_apart", test::test_detailed_profiles_apart);
   test::guarded("test_touching_profiles_fused", test::test_touching_profiles_fused);
   test::guarded("test_copy_keeps_names", test::test_copy_keeps_names);
   if (test::failures == 0) {

@@ -52,9 +52,8 @@ for candidate in "${MITCAD_MITCAD_REPORTED:-/nonexistent}"/github-764/*.zip; do
   [ -f "$candidate" ] && [ "$(content_id "$candidate")" = 6758c73a ] && { archive=$candidate; break; }
 done
 if [ -z "$archive" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/github-764)"
-  echo "PASS: Section Analysis' face picks on the reported design (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files is not here (MITCAD_MITCAD_REPORTED/github-764)"
+  exit 77
 fi
 mkdir -p "$work/reported"
 (cd "$work/reported" && cmake -E tar xf "$archive") || ui_fail 'the reported archive was not unpacked'
@@ -224,7 +223,7 @@ for place in "${places[@]:0:6}"; do
   ui_sync
   picked=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Section Analysis Faces/Plane: 1 face [face " | tail -1)
   [[ $picked == *"$THREAD"* ]] || { echo "note: the click at $name took: ${picked:-nothing}"; continue; }
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Section analysis at " || continue
+  grep -qF "Section analysis at " < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") || continue
   read -r ox oy oz nx ny nz <<< "$(last_plane)"
   if python3 -c '
 import sys

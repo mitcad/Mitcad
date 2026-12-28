@@ -11,6 +11,8 @@
 # field typed in lie within the page's view ("Panel Extrude view y A to B")
 # without the test scrolling to the box; Docked, the page scrolled to it by
 # itself ("Panel Extrude message revealed: ..., scrolled N" with N above 0).
+# The box shows its text from the first line, not scrolled down it
+# (mitcad#1430; the shared steps check it).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-panel-message-reveal-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -29,6 +31,8 @@ $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
 $env:MITCAD_TEST_WINDOW_HEIGHT = '720' # the Docked height, the script's header says why
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/panel-message-reveal.mitcad-ui'
+# The Docked window's height (the input script's header, mitcad#5991).
+$env:PANEL_REVEAL_HEIGHT = '740'
 
 # The y of the last of $Lines matching $Pattern ("... at x,y"), within the
 # page's view [$Top, $Bottom].
@@ -58,7 +62,7 @@ foreach ($layout in @('docked')) {
   }
   Ui-ExpectLog 'Preview Extrude: failed' "${layout}: a cut that reaches no body fails the preview"
   Ui-ExpectLog 'Panel Extrude message box: error: ' "${layout}: its error in the panel's box"
-  Ui-ExpectLog 'TestDriver: done' "${layout}: the error is brought into view"
+  Ui-ExpectLog 'TestDriver: done' "${layout}: the error is brought into view, its box at its first line"
   # From the error to the panel's end (Esc).
   $all = @(Ui-LogLines)
   $from = -1

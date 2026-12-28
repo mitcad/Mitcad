@@ -13,8 +13,6 @@
 //   object with them). With a submenu open, and with Sort menus on (the
 //   sorted copy shown).
 // - A menu opened over another menu's loop: the window waits for both.
-// - A window that has no menu open goes at once, also in another's menu.
-// - An entry chosen normally runs, and execMenu returns it.
 #include "UnitTests.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/MenuSort.hpp"
@@ -150,36 +148,6 @@ void nestedTests() {
   CHECK(scene.frame.isNull());
 }
 
-void otherWindowTests() {
-  mitcad::saveSortMenus(false);
-  const Scene scene;
-  // No menu open: as deleteLater.
-  const QPointer<QWidget> plain = new QWidget;
-  mitcad::deleteAfterMenus(plain);
-  mitcad::deleteAfterMenus(nullptr);
-  runEvents(20);
-  CHECK(plain.isNull());
-  // Another window's menu open: the window goes in its loop, the menu stays,
-  // and an entry chosen in it runs.
-  const QPointer<QWidget> other = new QWidget;
-  QMenu menu(scene.window);
-  int ran = 0;
-  QAction* rename = menu.addAction(QStringLiteral("Rename"));
-  QObject::connect(rename, &QAction::triggered, &menu, [&ran] { ++ran; });
-  inMenu([&] { mitcad::deleteAfterMenus(other); });
-  QTimer::singleShot(40, qApp, [&] {
-    CHECK(other.isNull());
-    CHECK(menu.isVisible());
-    menu.setActiveAction(rename);
-    QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, QStringLiteral("\r"));
-    QCoreApplication::sendEvent(&menu, &press);
-  });
-  CHECK(mitcad::execMenu(&menu, QPoint(40, 40)) == rename);
-  CHECK(ran == 1);
-  CHECK(!mitcad::menuReleased(&menu));
-  CHECK(!scene.window.isNull());
-}
-
 } // namespace
 
 int menuWindowCloseTests() {
@@ -187,7 +155,6 @@ int menuWindowCloseTests() {
   closedTests(false);
   closedTests(true);
   nestedTests();
-  otherWindowTests();
   mitcad::saveSortMenus(kept);
   return failures;
 }

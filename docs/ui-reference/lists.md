@@ -91,13 +91,17 @@ were what left the arrows far from the names. A flat list has no arrows.
    the short columns stand half empty; only the text column takes the free
    width. A name or value column may have a most of its own, a formula
    column has none: a most cuts every long formula while the text column
-   stands half empty. Short of room the columns give in by rank: first
-   the short columns (a slider, limits) narrow towards their least, then
-   the formula and the text column share what is left beside the whole
-   name, each up to its longest text and an equal share otherwise, the
-   share one does not need going to the other, and the name narrows only
-   when both are at their least (rule 4). A formula cut all the same loses its
-   middle, not its end ("XLOOKUP(Sys…Socket_Top)"), so that the name it
+   stands half empty. Short of room the columns give in by rank: first the
+   short columns (a slider, limits) narrow towards their least, then the
+   formula and the text column share what is left beside the whole name,
+   each up to its longest text and an equal share otherwise, the share one
+   does not need going to the other; if the name is still not whole, the
+   secondary columns are hidden, the slider first and then the limits with
+   Strict, never the column the rows are sorted by, and they come back
+   when the window is wide enough again; only then does the name narrow
+   (rule 4, mitcad#6031). A column that is shown keeps its header's room.
+   A formula cut all the same loses its middle, not its end
+   ("XLOOKUP(Sys…Socket_Top)"), so that the name it
    ends with stays in sight, and is whole in its tooltip. A column of row
    buttons has a header too: the buttons' icon, its tooltip saying what
    the buttons do and why some are dimmed.

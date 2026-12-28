@@ -125,7 +125,7 @@ pub fn influence(strips: &[Strip]) -> Influence {
     }
     Influence {
         velocity: out,
-        beside: Vec::new(),
+        ..Influence::default()
     }
 }
 

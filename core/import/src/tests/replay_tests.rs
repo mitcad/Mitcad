@@ -6,14 +6,14 @@ use mitcad_model_api::DocumentApi;
 
 #[test]
 fn the_imports_joins_fuse_within_its_geometric_tolerance() {
-    // A join on the block: the document keeps the import's geometric
-    // tolerance as its join tolerance (mitcad#298), and the join is made
-    // within it.
+    // A join on the block, then a cut: the document keeps the import's
+    // geometric tolerance as its join tolerance (mitcad#298), and both are
+    // made within it.
     let mut source = serde_json::to_value(block_dump()).unwrap();
-    source["timeline"]["items"]
-        .as_array_mut()
-        .unwrap()
-        .push(extrude(2, 0, "JoinFeatureOperation", "d2"));
+    source["timeline"]["items"].as_array_mut().unwrap().extend([
+        extrude(2, 0, "JoinFeatureOperation", "d2"),
+        extrude(3, 0, "CutFeatureOperation", "d2"),
+    ]);
     let mut doc = Document::new(MockKernel::default());
     let options = Options {
         geometric_tolerance: 0.02,
@@ -31,29 +31,6 @@ fn the_imports_joins_fuse_within_its_geometric_tolerance() {
             .iter()
             .all(|s| !s.starts_with("join within") || s == "join within 0.02")
     );
-    // Part of the import's one undo step.
-    doc.undo();
-    assert_eq!(doc.join_tolerance(), None);
-    assert!(doc.features().next().is_none());
-}
-
-#[test]
-fn the_imports_cuts_are_retried_within_its_geometric_tolerance() {
-    // A cut into the block goes through the kernel's cut within the
-    // document's join tolerance (mitcad#235), which retries a cut that
-    // fails exactly with a fuzzy value up to it.
-    let mut source = serde_json::to_value(block_dump()).unwrap();
-    source["timeline"]["items"]
-        .as_array_mut()
-        .unwrap()
-        .push(extrude(2, 0, "CutFeatureOperation", "d2"));
-    let mut doc = Document::new(MockKernel::default());
-    let options = Options {
-        geometric_tolerance: 0.02,
-        ..Options::default()
-    };
-    import_design(&mut doc, &dump(source), &mut NoGeometry, &options);
-    assert!(doc.kernel().count("cut_within") > 0);
     assert!(
         doc.kernel()
             .specs
@@ -61,6 +38,10 @@ fn the_imports_cuts_are_retried_within_its_geometric_tolerance() {
             .iter()
             .any(|s| s == "cut within 0.02")
     );
+    // Part of the import's one undo step.
+    doc.undo();
+    assert_eq!(doc.join_tolerance(), None);
+    assert!(doc.features().next().is_none());
 }
 
 #[test]
@@ -198,32 +179,6 @@ fn sketches_and_extrudes_replay_with_parameters() {
 }
 
 #[test]
-fn undo_takes_back_the_whole_import() {
-    let mut doc = Document::new(MockKernel::default());
-    let options = Options {
-        undo_label: Some("Import block.f3d".to_owned()),
-        ..Options::default()
-    };
-    import_design(&mut doc, &block_dump(), &mut NoGeometry, &options);
-    assert_eq!(doc.undo_label(), Some("Import block.f3d"));
-    doc.undo();
-    assert_eq!(doc.features().count(), 0);
-    assert_eq!(doc.parameters().len(), 0);
-}
-
-#[test]
-fn later_definitions_refer_to_earlier_features() {
-    let uids: Vec<FeatureUid> = vec!["F7".parse().unwrap()];
-    let mut def = json!({"type": "extrude", "profiles": [{"sketch": "$0", "region": "r{c1}"}],
-                         "note": "$1", "other": "$x"});
-    substitute(&mut def, &uids);
-    assert_eq!(def["profiles"][0]["sketch"], "F7");
-    // Unknown indices and other strings stay.
-    assert_eq!(def["note"], "$1");
-    assert_eq!(def["other"], "$x");
-}
-
-#[test]
 fn a_document_fork_adds_features_as_the_document_would() {
     // A fork's feature gets the uid the document's would, and its result,
     // adopted, makes adding the same definition to the document reuse it.
@@ -243,25 +198,6 @@ fn a_document_fork_adds_features_as_the_document_would() {
     assert_eq!(added, forked);
     assert_eq!(extrudes(&doc), before, "evaluated again");
     assert_eq!(doc.status(added).and_then(|s| s.error()), None);
-}
-
-#[test]
-fn a_join_may_change_the_volume_by_the_bodies_it_merges() {
-    // A prism of 26 mm³ whose join merges a body of 230 mm³ that the
-    // history's state still holds: a change of 256 mm³ is possible for a
-    // join, not for a cut.
-    let candidate = |operation: &str| {
-        let mut c = Candidate::new(json!({"type": "extrude", "operation": operation,
-            "extent": {"type": "distance", "distance": 1.0}}));
-        c.predicted = Some(26.0);
-        c
-    };
-    let kept = |operation: &str, mergeable: f64| {
-        feasible("Extrude", vec![candidate(operation)], 256.0, mergeable).len()
-    };
-    assert_eq!(kept("join", 0.0), 0);
-    assert_eq!(kept("join", 230.0), 1);
-    assert_eq!(kept("cut", 230.0), 0);
 }
 
 #[test]
@@ -325,6 +261,19 @@ fn an_extrusion_stays_that_can_make_the_files_change_or_the_replays() {
     );
     // A change neither can make leaves it out.
     assert!(feasible_any("Extrude18", vec![cut], &[file, (-60.0, 0.0)]).is_empty());
+    // Tapered walls or an end on an object: the prism is no bound, it stays.
+    for extent in [
+        json!({"type": "distance", "distance": 1.0, "taper": "d2"}),
+        json!({"type": "to_object", "object": {}}),
+    ] {
+        let mut free =
+            Candidate::new(json!({"type": "extrude", "operation": "cut", "extent": extent}));
+        free.predicted = Some(-44.2);
+        assert_eq!(
+            feasible_any("Extrude18", vec![free], &[(-60.0, 0.0)]).len(),
+            1
+        );
+    }
 }
 
 #[test]

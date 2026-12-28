@@ -11,8 +11,9 @@
 //!   flush with the plate's front and left faces whatever the plate's
 //!   size, also with Angle 90°; 5 mm keeps 5 mm; the `joints` query lists
 //!   the references and the plain offsets;
-//! - the references follow Replace Component, a reparent, Update Link and
-//!   a linked design shown by its envelope; a design linked with its
+//! - the references follow Replace Component, a reparent and a linked
+//!   design shown by its envelope (Update Link:
+//!   `offset_kept_distance_5927_tests.rs`); a design linked with its
 //!   components takes the plain offsets;
 //! - what cannot work is refused in words; the design file keeps the
 //!   references, an edit keeps them, and a design saved before opens with
@@ -357,7 +358,8 @@ fn a_circle_and_an_edge_middle_take_the_faces_normal_as_their_z() {
         [50.0, 0.0, 10.0],
         "edge's middle",
     );
-    assert_eq!(json_vec(&plain["z_axis"])[2], 0.0, "{plain}");
+    let along = json_vec(&plain["z_axis"])[0].abs();
+    assert!((along - 1.0).abs() < 1e-6, "{plain}");
     let aimed = frame(Some(&plate_top), &front);
     assert_near(
         json_vec(&aimed["origin"]),
@@ -497,17 +499,6 @@ fn what_cannot_be_measured_is_refused_in_words() {
         error.contains("Y Offset: the reference on side A is on another component than origin A"),
         "{error}"
     );
-
-    // A direction on a face origin: the face gives its own Z axis.
-    let mut a = rig.box_face("bottom");
-    a["direction"] = json!({"geometry": {"body": rig.box_body,
-                                         "face": face(&rig.doc, rig.box_body, "side0")}});
-    let b = rig.plate_face("top");
-    let error = rig.refusal(json!({"cmd": "add_joint", "kind": "rigid", "a": a, "b": b}));
-    assert!(
-        error.contains("a direction is only for an origin on a point or on an edge"),
-        "{error}"
-    );
 }
 
 #[test]
@@ -640,10 +631,10 @@ fn a_reparent_keeps_the_references_on_the_sides_paths() {
 
 // Linked designs.
 
-/// The plate as a design of its own: a box of `length` × 60 × 10.
-fn plate_design(length: f64) -> Document<MockKernel> {
+/// The plate as a design of its own: a box of 100 × 60 × 10.
+fn plate_design() -> Document<MockKernel> {
     let mut doc = Document::new(kernel());
-    box_body(&mut doc, json!(length), json!(60), json!(10));
+    box_body(&mut doc, json!(100), json!(60), json!(10));
     doc
 }
 
@@ -652,9 +643,9 @@ fn write(dir: &Path, name: &str, doc: &Document<MockKernel>) {
 }
 
 #[test]
-fn update_link_and_the_envelope_keep_the_references() {
+fn the_envelope_keeps_the_references() {
     let dir = mitcad_model::testing::unique_temp_dir("5789-linked-plate");
-    write(&dir, "plate.mitcad", &plate_design(100.0));
+    write(&dir, "plate.mitcad", &plate_design());
     let base = dir.to_string_lossy().into_owned();
     let mut doc = Document::new(kernel());
     let options = InsertOptions {
@@ -662,7 +653,7 @@ fn update_link_and_the_envelope_keep_the_references() {
         name: Some("Plate".to_owned()),
         ..InsertOptions::default()
     };
-    let (linked, plate) = doc.insert_component("plate.mitcad", &options).unwrap();
+    let (_, plate) = doc.insert_component("plate.mitcad", &options).unwrap();
     doc.set_occurrence_grounded(plate, true).unwrap();
     let (_, boxed) = doc
         .create_component(Some("Box"), Transform::translation([200.0, 0.0, 0.0]), true)
@@ -696,16 +687,6 @@ fn update_link_and_the_envelope_keep_the_references() {
     };
     let made = references(&doc);
     assert_eq!(made.origins().count(), 2);
-
-    // The plate's file changed: Update Link keeps the references.
-    write(&dir, "plate.mitcad", &plate_design(140.0));
-    run(
-        &mut doc,
-        json!({"cmd": "update_link", "component": linked.to_string(), "base": base}),
-    );
-    assert_eq!(doc.status(joint), Some(&FeatureStatus::Ok));
-    assert_eq!(references(&doc), made, "after Update Link");
-    assert_near(at(&doc), [0.0; 3], "after Update Link");
 
     // Shown by its envelope: the references are kept.
     run(

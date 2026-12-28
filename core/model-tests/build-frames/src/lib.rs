@@ -149,3 +149,24 @@ mod line_frame_redo_6778_tests;
 // One member along a sketch line edited and cancelled while its joints keep
 // its new section leaves the design and the user's Redo step (mitcad#6784).
 mod member_edit_redo_6784_tests;
+// A region under an Equation Curve as a profile's section after a parameter
+// change without a sketch edit (mitcad#6210).
+mod equation_section_6210_tests;
+// Mount Component with a hole past an end of its profile, a repeat's copy's
+// or the first's, refused in words that say so (mitcad#7311).
+mod mount_past_end_7311_tests;
+
+// The mounts of one operation, one taken out of it, dissolved and removed
+// one by one and all (mitcad#7328).
+mod mount_sets_7328_tests;
+
+// Piping: a component's ends read, kept and copied, what fits an end, a
+// line's places, pipes to an end or a face, edits, flange sets, the lists
+// (mitcad#7161).
+mod piping_7161_tests;
+// Shafts mounted into holes in such an operation (mitcad#7457).
+mod mount_shaft_series_7457_tests;
+// Piping: options outside the table's rows, the order they are asked in, the
+// wall of the pipe, bolts by their standard, a loose flange's set and an end
+// joined at its stop (mitcad#7429).
+mod piping_7429_tests;

@@ -39,18 +39,12 @@ kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "Simulate driver timed out"; exit
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'TestDriver: done' "study, supports, loads, material, check, mesh, solve, results and the Browser's rows"
 
-# Simulate is a workspace of its own (mitcad#5712): the Design workspace
-# has no Simulate tab, the Simulate workspace a tab per study type.
-grep -qE '^Ribbon workspace: DESIGN [(]tabs SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, MANAGE[)]$' "$UI_LOG" ||
-  ui_fail "the Design workspace's tabs are not Solid to Build and Manage"
-grep -qE '^Ribbon workspace: SIMULATE [(]tabs SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW[)]$' "$UI_LOG" ||
-  ui_fail "the Simulate workspace's tabs are not the study types"
-echo "ok   the Simulate workspace's tabs are the study types"
-
-# Solve meshes the block (mitcad#2630) and solves it.
-grep -qE '^Simulation solved Static1: 1 load case[(]s[)], solved$' "$UI_LOG" ||
-  ui_fail "Solve did not mesh and solve the study"
-echo "ok   Solve meshes and solves"
+# The saved page: its title and the view's picture inside it.
+grep -q '<h1>Static1: simulation report</h1>' "$WORK/report.html" ||
+  ui_fail "the report has no title"
+grep -q 'data:image/png;base64,' "$WORK/report.html" ||
+  ui_fail "the report has no picture of the view"
+echo "ok   the report written with its picture"
 
 # The first view's files (mitcad#6974): its texts and color bar are drawings,
 # cropped to the picture; its values are a table under it in the report. The

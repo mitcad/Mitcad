@@ -25,9 +25,10 @@ use super::{
 };
 use crate::cam::{
     AdaptiveSettings, CamOperation, CamOperationInput, CamSetup, CamTool, CamValue, Entry,
-    OperationKind, RAMP_SHARE, SetupRef, ToolKind, ValueKind, WorkMaterial,
+    OperationKind, RAMP_SHARE, SetupRef, StockCut, ToolKind, ValueKind,
 };
 use crate::kernel::Kernel;
+use mitcad_model::material::Material;
 
 /// Regions whose floors are this close share one depth (mm).
 const SAME_DEPTH: f64 = 1e-6;
@@ -86,13 +87,13 @@ pub(crate) trait CamAutoValuesOps<K: Kernel> {
     fn cam_auto_values(&self, setup: &CamSetup, op: &CamOperation) -> Map<String, Value>;
 
     /// The values of `op` that come from its tool: the step down, the
-    /// cutting values (its row for the setup's stock `material` when it
-    /// has one), the stepover and a helix's radius.
+    /// cutting values (its row for what the setup's stock `material` cuts
+    /// like when it has one), the stepover and a helix's radius.
     fn cam_tool_values(
         &self,
         op: &CamOperation,
         tool: &CamTool,
-        material: Option<WorkMaterial>,
+        material: Option<&Material>,
         values: &mut Map<String, Value>,
     );
 
@@ -177,6 +178,10 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
 
     fn cam_auto_values(&self, setup: &CamSetup, op: &CamOperation) -> Map<String, Value> {
         let mut values = Map::new();
+        // Where its thread is not the model's (mitcad#7221).
+        if let Some(notice) = self.cam_thread_notice(setup, op) {
+            values.insert("thread_notice".into(), notice);
+        }
         if op.kind.is_turning() || self.cam_on_lathe(setup) {
             return values;
         }
@@ -270,11 +275,13 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
             self.cam_thread_auto(setup, op, &sf, tool, top, &mut values);
         }
         if let Some(tool) = tool {
-            self.cam_tool_values(op, tool, setup.stock_material, &mut values);
+            let stock = self.stock_found(setup).material();
+            self.cam_tool_values(op, tool, stock, &mut values);
             self.cam_chamfer_auto(op, tool, &mut values);
             self.cam_vcarve_auto(op, tool, &mut values);
             self.cam_trace_auto(op, tool, &mut values);
             self.cam_deburr_auto(op, tool, &mut values);
+            self.cam_slope_auto(op, tool, &mut values);
             self.cam_vcarve_clearance_offer(setup, op, &mut values);
             self.cam_bore_auto(setup, op, &sf, tool, &mut values);
         }
@@ -343,6 +350,7 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
                 | OperationKind::HelicalBore { .. }
                 | OperationKind::ThreadMill { .. }
                 | OperationKind::RoundFinish { .. }
+                | OperationKind::SlopeFinish { .. }
         );
         if uses_stock_to_leave && let Ok(left) = length(&op.stock_to_leave) {
             let source = if left.is_some() { "set" } else { "none" };
@@ -355,7 +363,7 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
         &self,
         op: &CamOperation,
         tool: &CamTool,
-        material: Option<WorkMaterial>,
+        material: Option<&Material>,
         values: &mut Map<String, Value>,
     ) {
         let length = |v| self.cam_value(v, ValueKind::Length);
@@ -372,6 +380,7 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
                 | OperationKind::ThreadMill { .. }
                 | OperationKind::Deburr { .. }
                 | OperationKind::RoundFinish { .. }
+                | OperationKind::SlopeFinish { .. }
         );
         match length(&op.depths.step_down) {
             Ok(Some(v)) => {
@@ -385,16 +394,18 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
             }
             _ => {}
         }
-        let row = tool.material_row(material);
-        let cutting = tool.speeds_for(material);
+        let stock = material.map(StockCut::of).unwrap_or_default();
+        let row = tool.row_for(&stock);
+        let cutting = tool.speeds_in(&stock);
         // Where the tool's speeds come from: its row for the stock's
         // material, or its plain speeds (and the material it has none for).
+        // The material's own name (mitcad#7215), not its cutting group's.
         let from = match (row, material) {
-            (Some(row), _) => {
-                json!({"source": "tool", "of": "cutting_data", "material": row.material})
-            }
-            (None, Some(m)) => json!({"source": "tool", "of": "cutting", "missing_material": m}),
-            (None, None) => json!({"source": "tool", "of": "cutting"}),
+            (Some(_), Some(m)) => json!({"source": "tool", "of": "cutting_data",
+                "material": m.id, "material_name": m.name}),
+            (None, Some(m)) => json!({"source": "tool", "of": "cutting",
+                "missing_material": m.id, "missing_material_name": m.name}),
+            _ => json!({"source": "tool", "of": "cutting"}),
         };
         for (key, value, kind, from_tool) in [
             (
@@ -796,7 +807,7 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
                 if outlines()?.points.is_empty() {
                     return None;
                 }
-                mill_bottom(op, sf, None, &|| self.cam_drill_bottom(op, sf, top))
+                mill_bottom(op, sf, None, &|| self.cam_drill_bottom(setup, op, sf, top))
                     .ok()
                     .map(resolved)
             }
@@ -804,7 +815,8 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
             | OperationKind::RasterFinish { .. }
             | OperationKind::WaterlineFinish { .. }
             | OperationKind::HorizontalFinish
-            | OperationKind::RoundFinish { .. } => Some(entry(sf.stock_min[2], "stock_bottom")),
+            | OperationKind::RoundFinish { .. }
+            | OperationKind::SlopeFinish { .. } => Some(entry(sf.stock_min[2], "stock_bottom")),
             OperationKind::Trace { .. } => self.cam_trace_bottom_entry(setup, op, sf),
             OperationKind::HelicalBore { .. } => {
                 let holes = self.cam_bore_holes(setup, sf, op, None).ok()?;

@@ -207,6 +207,7 @@ QString checkFindingMeasure(const QJsonObject& finding, const QString& unit) {
   const double value = finding.value(QStringLiteral("value")).toDouble();
   if (kind == QStringLiteral("opening")) {
     return finding.value(QStringLiteral("closed")).toBool()
+               //: %1 the length around a closed opening, its perimeter; not a diameter, not a round shape.
                ? QObject::tr("%1 round").arg(lengthInUnit(value, unit))
                : QObject::tr("%1 long, not closed").arg(lengthInUnit(value, unit));
   }

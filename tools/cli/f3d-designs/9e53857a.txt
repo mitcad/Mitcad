@@ -85,3 +85,4 @@ inferred: #10,#15
 surface deviation: 1.5
 face difference: 2
 check time: 26
+file size: 344553

@@ -1,0 +1,8 @@
+[
+  {"comment": "The design of copy_keeps_insert.json saved and opened again (mitcad#6935): the names stay on their pieces."},
+  {"expect": {"occurrence": "kept:1/Case:1", "body": "Shell", "volume": 16000,
+    "bbox": {"min": [20, 0, 0], "max": [40, 40, 20]}, "tolerance": 1e-6}},
+  {"expect": {"occurrence": "kept:1/Case:1", "body": "Rib 60 mm", "volume": 7982.831853072}},
+  {"expect": {"occurrence": "kept:1/Lid:1", "body": "Cover", "volume": 16000}},
+  {"expect": {"query": {"query": "bodies"}, "some": {"name": "Rib 60 mm", "appearance": "paint_green"}}}
+]

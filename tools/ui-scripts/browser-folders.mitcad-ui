@@ -2,9 +2,9 @@
 # Folders in the Browser (mitcad#2103), on the design of
 # browser-folders.json: the root's bodies Pane and Sash, and the
 # components Rail:1, Post:1 and Panel:1 placed in the root.
-#   1. Rail:1 and Panel:1 selected, Move to Folder › New Folder: one undo
-#      step, the folder's row renamed in place (Folder1 typed over: Frame),
-#      closed, before Post:1.
+#   1. Rail:1 and Panel:1 selected, Move to New Folder (no folder yet, so no
+#      submenu, mitcad#7262): one undo step, the folder's row renamed in
+#      place (Folder1 typed over: Frame), closed, before Post:1.
 #   2. The folder's eye hides both (one undo step, the row grayed); Undo.
 #   3. Rename (Frame to Rails) and Undo; Dissolve Folder (mitcad#6606:
 #      both out of it, nothing deleted) and Undo.
@@ -12,7 +12,8 @@
 #      the root's Bodies folder: refused, nothing changes.
 #   5. Pane and Sash into a New Folder (Glass), then dragged out of it onto
 #      the Bodies folder; Undo of each step.
-#   6. A construction set (Guides): Dissolve Construction Set in its menu,
+#   6. A construction set (Guides): Pane into it with Move to Guides, the
+#      one set (mitcad#7262), and Undo; Dissolve Construction Set in its menu,
 #      then the Delete key, the same undo step (mitcad#6606); Undo.
 #   7. A timeline group's menu and its feature's still say Ungroup; Undo.
 #   8. Saved: Rail:1 and Panel:1 in Frame, the bodies in no folder (the
@@ -46,7 +47,7 @@ mark
 click-logged '^Browser Root/Rail:1 at '
 click-logged '^Browser Root/Panel:1 at ' left ctrl
 wait-idle
-context-menu-logged '^Browser Root/Rail:1 at ' 'Move to Folder/New Folder'
+context-menu-logged '^Browser Root/Rail:1 at ' 'Move to New Folder'
 wait-log '^Moved 2 components to Folder1$'
 wait-log '^Renaming Root/Folder1$'
 wait-idle
@@ -144,7 +145,7 @@ mark
 click-logged '^Browser Root/Bodies/Pane at '
 click-logged '^Browser Root/Bodies/Sash at ' left ctrl
 wait-idle
-context-menu-logged '^Browser Root/Bodies/Pane at ' 'Move to Folder/New Folder'
+context-menu-logged '^Browser Root/Bodies/Pane at ' 'Move to New Folder'
 wait-log '^Moved 2 bodies to Folder1$'
 wait-log '^Renaming Root/Bodies/Folder1$'
 wait-idle
@@ -184,7 +185,8 @@ wait-log '^Undo: Move 2 Bod'
 wait-log '^Browser Root/Bodies/Pane at '
 expect-undo-depth ${start} 2
 
-# 6. A construction set, renamed Guides in place: dissolved from its menu,
+# 6. A construction set, renamed Guides in place: the component's one set is
+# an entry of a body's menu (mitcad#7262); undone. Dissolved from its menu,
 # then by the Delete key, the same undo step (mitcad#6606); each undone.
 mark
 command surface.construction_set
@@ -197,6 +199,18 @@ type 'Guides'
 key Return
 wait-log '^Renamed ConstructionSet1 to Guides$'
 wait-log '^Browser Root/Guides at '
+expect-undo-depth ${start} 4
+mark
+click-logged '^Browser Root/Bodies/Pane at '
+wait-idle
+context-menu-logged '^Browser Root/Bodies/Pane at ' 'Move to Guides'
+wait-log '^Construction set Guides: 1 members$'
+wait-idle
+expect-undo-depth ${start} 5
+mark
+command edit.undo
+wait-log '^Browser Root/Bodies/Pane at '
+wait-idle
 expect-undo-depth ${start} 4
 mark
 context-menu-logged '^Browser Root/Guides at ' 'Dissolve Construction Set'

@@ -11,7 +11,7 @@
 // design's Transparent settings are never changed and nothing goes into
 // Undo (MainWindow::displayBodies asks seeThrough).
 //
-// Plain Qt Core, read by the unit test body_cycle.
+// Plain Qt Core.
 #pragma once
 
 #include <QSet>

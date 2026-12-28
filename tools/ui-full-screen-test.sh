@@ -52,6 +52,7 @@ run() {
 ui_start_display
 mkdir -p "$(dirname "$CONF")"
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   : > "$CONF"
   run "$layout" "" "$layout: F11 and View › Full Screen from a normal and a maximized window"
   printf '[shortcuts]\nview.toolbar_panel=F11\n' > "$CONF"

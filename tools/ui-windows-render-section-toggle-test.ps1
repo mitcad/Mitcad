@@ -35,12 +35,14 @@ if (-not $design) {
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '50'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/render-section-toggle.mitcad-ui'
-# A large design computes for minutes before the view is up.
+# A large design computes for minutes before the view is up. Without one
+# the wait ends before ctest's TIMEOUT of 420 s.
 $viewSeconds = 30
-if ($Design) { $viewSeconds = 900 }
+$driverWait = 390000
+if ($Design) { $viewSeconds = 900; $driverWait = 1800000 }
 Ui-StartApp 'render-section-toggle' @('--ui=qt', '--no-mcp', '--open', $design) -ViewSeconds $viewSeconds
 $null = $script:UiProcess.Handle
-if (-not $script:UiProcess.WaitForExit(1800000)) { Ui-Fail 'render section toggle driver timed out' }
+if (-not $script:UiProcess.WaitForExit($driverWait)) { Ui-Fail 'render section toggle driver timed out' }
 $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "render section toggle driver failed (exit code $exitCode)"

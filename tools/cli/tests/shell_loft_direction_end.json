@@ -28,7 +28,7 @@
     "end_condition": {"type": "direction", "angle": 0, "weight": 1}, "operation": "new_body", "tangent_edges": "merge"}},
   {"expect": {"feature": "Loft1", "status": "ok", "body": "F4.b0", "faces": 3, "has_face": "F4:side(c2)"}},
 
-  {"comment": "The reported settings: Shell1 F5 2 mm Inside, Sharp, Tangent Chain on, the rectangle's end alone removed (it failed in the geometry kernel's offset in 0.80.0, GeomAdaptor_Surface::EvalD0). A valid body of five faces: the side, the circle's end and their insides 2 mm in, the rim where the rectangle's end was; the volume as geometry.shell_loft_direction_end measures the same loft's wall."},
+  {"comment": "The reported settings: Shell1 F5 2 mm Inside, Sharp, Tangent Chain on, the rectangle's end alone removed (it failed in the geometry kernel's offset in 0.80.0, GeomAdaptor_Surface::EvalD0). A valid body of five faces: the side, the circle's end and their insides 2 mm in, the rim where the rectangle's end was."},
   {"cmd": "add_feature", "def": {"type": "shell", "body": "F4.b0",
     "faces": ["F4:end(r{c1[c11,c15],c2[c15,c19],c3[c19,c23],c4[c23,c11],c11[c4,c1],c15[c1,c2],c19[c2,c3],c23[c3,c4]})"],
     "inside": 2}},

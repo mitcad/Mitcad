@@ -10,7 +10,7 @@
 # Material tool's Material Library…, This design's FDM Plastics folded by
 # its arrow, kept folded across a refresh, opened by a search with its
 # matches and folded again when the search is cleared, then opened by its
-# arrow); the pictures stay in the output folder.
+# arrow).
 # Usage: tools/ui-macos-materials-class-fold-test.sh <app> <mitcad-cli> <output>
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -28,7 +28,6 @@ mkdir -p "$UI_OUT/files"
   exit 1
 }
 export MITCAD_PRINT_LIBRARY_DIR=$UI_OUT/files/print-library
-export MITCAD_TEST_WORK=$UI_OUT/files
 MITCAD_TEST_INPUT=$here/ui-scripts/materials-class-fold.mitcad-ui MITCAD_TEST_STEP_MS=70 MITCAD_TEST_SETTLE_MS=150 \
   ui_run_app materials-class-fold --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$UI_OUT/files/fold.mitcad"
 ui_expect_log 'Materials class This design › FDM Plastics collapsed' 'the arrow folded FDM Plastics'

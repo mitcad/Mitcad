@@ -636,6 +636,7 @@ pub(super) fn own_relief<K: Kernel>(ctx: &EvalContext<'_, K>, bend: BendId) -> b
             FeatureDef::SheetBend(b) => b.relief.is_some(),
             FeatureDef::SheetFold(f) => f.relief.is_some(),
             FeatureDef::SheetContourFlange(f) => f.relief.is_some(),
+            FeatureDef::SheetJog(f) => f.relief.is_some(),
             _ => false,
         })
 }
@@ -906,6 +907,7 @@ pub(super) fn bend_relief_of<K: Kernel>(
         FeatureDef::SheetBend(b) => b.relief.clone(),
         FeatureDef::SheetFold(f) => f.relief.clone(),
         FeatureDef::SheetContourFlange(f) => f.relief.clone(),
+        FeatureDef::SheetJog(f) => f.relief.clone(),
         _ => return None,
     };
     match own {

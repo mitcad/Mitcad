@@ -282,9 +282,9 @@ int textShortfall(QWidget* widget, QString& text) {
   return std::max(0, needed - button->width());
 }
 
-// Every visible text in `window`, or in its visible widgets named `name`,
-// shown whole (mitcad#2851: what a picture of a translated layout would
-// show cut): labels, buttons, check boxes and the closed drop-downs'
+// Every visible text in `window`, or in its visible widgets named `name`
+// (the widget's own too, a check box's), shown whole (mitcad#2851: what a
+// picture of a translated layout would show cut): labels, buttons, check boxes and the closed drop-downs'
 // chosen entries, by textShortfall, a pixel's slack. Widgets inside an
 // item view (its cells' editors) are left out.
 bool textsWhole(QWidget* window, const QString& name, QString& detail) {
@@ -309,7 +309,9 @@ bool textsWhole(QWidget* window, const QString& name, QString& detail) {
   int texts = 0;
   QStringList cut;
   for (QWidget* scope : scopes) {
-    for (QWidget* widget : scope->findChildren<QWidget*>()) {
+    QList<QWidget*> widgets = scope->findChildren<QWidget*>();
+    widgets.prepend(scope);
+    for (QWidget* widget : widgets) {
       if (!widget->isVisible()) {
         continue;
       }

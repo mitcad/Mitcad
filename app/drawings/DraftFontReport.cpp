@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // A drawing's shape font substitutions as one report (mitcad#4903; see
-// DraftFonts.hpp). Apart from DraftFonts.cpp's font resolver, so that the
-// unit test draft_fonts needs no font files of Preferences.
+// DraftFonts.hpp). Apart from DraftFonts.cpp's font resolver, so that it needs
+// no font files of Preferences.
 #include "DraftFonts.hpp"
 
 #include <QCoreApplication>

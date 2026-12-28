@@ -234,7 +234,9 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/sheet_edges.hpp
   src/surface_fills.cpp
-  include/mitcad/geometry/surface_fills.hpp)
+  include/mitcad/geometry/surface_fills.hpp
+  src/surface_polynomial.cpp
+  src/surface_polynomial.hpp)
 # Drawings: views with hidden lines removed and round holes (mitcad#471).
 target_sources(mitcad_geometry PRIVATE
   src/drawing.cpp
@@ -729,7 +731,7 @@ if(BUILD_TESTING)
   # number: a ticket with two patches has two files, which one ctest runs. A
   # new patch test adds its file and edits no list here.
   file(GLOB MITCAD_PORT_PATCH_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/port/p*.cpp)
-  add_executable(test_port_patches tests/port/main.cpp tests/port/port_test.hpp ${MITCAD_PORT_PATCH_TESTS})
+  add_executable(test_port_patches tests/port/main.cpp tests/port/port_test.hpp tests/port/on_faces_of.hpp tests/port/tube_into_a_foot.hpp ${MITCAD_PORT_PATCH_TESTS})
   target_link_libraries(test_port_patches PRIVATE mitcad_geometry mitcad_warnings mitcad_test_time_scale)
   foreach(test_file IN LISTS MITCAD_PORT_PATCH_TESTS)
     get_filename_component(test_stem ${test_file} NAME_WE)
@@ -738,14 +740,15 @@ if(BUILD_TESTING)
       continue()
     endif()
     add_test(NAME geometry.port.${test_part} COMMAND test_port_patches --part ${test_part})
-    set_tests_properties(geometry.port.${test_part} PROPERTIES TIMEOUT 300)
+    # 77: the test's reported file is not on this machine (port::skipped).
+    set_tests_properties(geometry.port.${test_part} PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
   endforeach()
   # Keep the wall-clock check of the 40,000-edge face off the
   # ordinary test lane, where concurrent work can exhaust its 8 s limit.
   set_tests_properties(geometry.port.0007 PROPERTIES RUN_SERIAL TRUE LABELS timing)
   # Port patch 4171's test rounds a hollow's rim on both its chains (a full
-  # round, both loops over 2 m long) three times and checks two of the
-  # results for self-interferences: minutes on a loaded check machine,
+  # round, both loops over 2 m long) and checks the
+  # result for self-interferences: minutes on a loaded check machine,
   # inherent to its case (mitcad#4269; the test file's header says more).
   set_tests_properties(geometry.port.4171 PROPERTIES TIMEOUT 600)
 endif()
@@ -905,14 +908,6 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/corner_filling.hpp)
 
-if(BUILD_TESTING)
-  # A rounding's tangent loop round a narrow tip on an import's dressup dump
-  # (mitcad#4255): the new faces of the file's result and of the replay's,
-  # how far apart. Not a test: run by hand for the diagnosis.
-  add_executable(test_probe_fillet_tip_loop tests/probe_fillet_tip_loop.cpp)
-  target_link_libraries(test_probe_fillet_tip_loop PRIVATE mitcad_geometry mitcad_warnings)
-endif()
-
 # A chamfer along a straight run of edges across wedges left by earlier
 # bevels: one bevel along the whole line (mitcad#4224).
 target_sources(mitcad_geometry PRIVATE
@@ -920,18 +915,9 @@ target_sources(mitcad_geometry PRIVATE
   src/straight_run_dressup.hpp)
 
 if(BUILD_TESTING)
-  # Port patch 4043's test rounds the spline plate's rim on both its chains (a
-  # full round, both loops over 2 m long) three times and each chain alone
-  # twice, each of a hollow of its own: minutes on a loaded check machine,
-  # inherent to its case (mitcad#4272; the test file's header says more).
-  set_tests_properties(geometry.port.4043 PROPERTIES TIMEOUT 600)
-endif()
-
-if(BUILD_TESTING)
   # How far each edge's 3D curve lies from its curves on its faces, on a
   # body exported as .brep (mitcad#3986), with its solids and validity. Not
-  # registered as a test of its own: cli.fillet_thickened_sweep_reported
-  # runs it on the reported design of mitcad#3711.
+  # registered as a test: a tool to run by hand.
   add_executable(test_probe_edge_curve_gaps tests/probe_edge_curve_gaps.cpp)
   target_link_libraries(test_probe_edge_curve_gaps PRIVATE mitcad_geometry mitcad_warnings)
 endif()
@@ -956,7 +942,8 @@ target_sources(mitcad_geometry PRIVATE
 
 # Faces on a sphere holding its pole or a piece of its seam, rebuilt on the
 # sphere turned so that both lie off the face, for Shell and Offset Face
-# (mitcad#4498).
+# (mitcad#4498); and the coincident spheres of a boolean's shapes put on
+# one axis (mitcad#7156).
 target_sources(mitcad_geometry PRIVATE
   src/sphere_poles.cpp
   src/sphere_poles.hpp)
@@ -1013,8 +1000,8 @@ if(BUILD_TESTING)
   # other, and OCCT's cut alone exact and with fuzzy values, on bodies
   # written as the kernel's B-rep data; with --expect-positive it fails on
   # a solid turned inside out (mitcad#5583). Not registered as a test of
-  # its own: cli.f3d_trace_cut_probe runs OCCT's exact cuts on a design's
-  # final bodies.
+  # its own: cli.f3d_rounded_shell_wall_cut runs it on a design's final
+  # bodies.
   add_executable(test_probe_trace_cut tests/probe_trace_cut.cpp)
   target_link_libraries(test_probe_trace_cut PRIVATE mitcad_geometry TKBO TKTopAlgo mitcad_warnings)
 endif()
@@ -1116,6 +1103,12 @@ target_sources(mitcad_geometry PRIVATE
   src/tangent_ends.cpp
   src/tangent_ends.hpp)
 
+# The check of a shell's built wall for faces that cross each other or came
+# out broken, which OCCT's checker passes (mitcad#6761).
+target_sources(mitcad_geometry PRIVATE
+  src/wall_crossing.cpp
+  src/wall_crossing.hpp)
+
 # A small program that loads the kernel's large library and crashes in a
 # call that goes through it (mitcad#6809). Not a test of its own: the ctest
 # repo.crash-backtraces-library reads its core dump (Linux only).
@@ -1138,6 +1131,12 @@ target_sources(mitcad_geometry PRIVATE
   src/overflow_search.hpp
   src/shared_work.hpp)
 
+# The names a coil's faces had before they were built in pieces of a third
+# of a turn, beside those they have now (mitcad#7056).
+target_sources(mitcad_geometry PRIVATE
+  src/coil_names.cpp
+  src/coil_names.hpp)
+
 # The leaning walls of a tapered surface extrusion of curves: planes, cones
 # and surfaces ruled to the curves' offsets (mitcad#6980).
 target_sources(mitcad_geometry PRIVATE
@@ -1149,3 +1148,68 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/mirrored_side.cpp
   src/mirrored_side.hpp)
+
+# A curve taken to its nearest points on faces: a Projected Curve normal to
+# the faces (mitcad#6977).
+target_sources(mitcad_geometry PRIVATE
+  src/nearest_curve.cpp
+  include/mitcad/geometry/nearest_curve.hpp)
+
+# Rebuild Surface: B-spline faces fitted again with fewer control points
+# within a tolerance, their edges' continuity held (mitcad#6976).
+target_sources(mitcad_geometry PRIVATE
+  src/rebuild_surface.cpp
+  src/sheet_faces.hpp
+  include/mitcad/geometry/rebuild_surface.hpp)
+
+# The curves of a silhouette or an isocline walked over a face, put on the
+# face exactly: face_outline.cpp's isoclines (mitcad#7003).
+target_sources(mitcad_geometry PRIVATE
+  src/isocline_fit.cpp
+  src/isocline_fit.hpp)
+
+# A shell's body with the edges that turn from convex to concave along them
+# split there, for the geometry kernel's offset with rounded joins, and the
+# pieces joined again on the wall's outside (mitcad#5367).
+target_sources(mitcad_geometry PRIVATE
+  src/changing_edges.cpp
+  src/changing_edges.hpp)
+
+# How far a swept profile reaches towards the center of a bend of its path,
+# exactly, and the refusal of a sweep or pipe that says so (mitcad#6957).
+target_sources(mitcad_geometry PRIVATE
+  src/bend_reach.cpp
+  src/bend_reach.hpp)
+
+# A sweep between a straight path and one guide rail that end together, as a
+# wing's airfoil to its tip: the profile in planes parallel to its own, the
+# sides exact (mitcad#7388).
+target_sources(mitcad_geometry PRIVATE
+  src/shared_tip_sweep.cpp
+  src/shared_tip_sweep.hpp)
+
+# Where a sweep that turns or sizes its profile along the path passes through
+# itself, found from the profile's copies (mitcad#7054).
+target_sources(mitcad_geometry PRIVATE
+  src/varied_folds.cpp
+  src/varied_folds.hpp)
+
+# Where a sweep that follows a frame of its own (guide surfaces, a Frenet
+# frame, an auxiliary curve, a binormal) places its profile along the path,
+# for the same search (mitcad#7059).
+target_sources(mitcad_geometry PRIVATE
+  src/framed_copies.cpp
+  src/framed_copies.hpp)
+
+# A loft's closed sections matched at their corners where the kernel's
+# matching from their centres cannot tell which points meet: thin curved
+# strips (mitcad#7369).
+target_sources(mitcad_geometry PRIVATE
+  src/loft_corners.cpp
+  src/loft_corners.hpp)
+
+# The circles of a loft along a center line turned to start at the same place
+# round it, before the kernel gets them (mitcad#7407).
+target_sources(mitcad_geometry PRIVATE
+  src/circle_starts.cpp
+  src/circle_starts.hpp)

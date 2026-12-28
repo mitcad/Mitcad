@@ -37,7 +37,7 @@
   {"cmd": "add_feature", "def": {"type": "intersection_curve", "first": {"geometry": ["F13"]}, "second": {"geometry": [{"body": "F12.b0"}]}}},
   {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"feature": "F14"}, "direction": [0, 0, 1], "extent": {"type": "distance", "distance": 10, "taper": "5 deg"}, "operation": "new_body"}},
   {"expect": {"body": "F15.b0", "faces": 4, "area": 1239.712947455008, "tolerance": 1e-06}},
-  {"comment": "The quarter circle moved 20 tan(30 deg) = 11.55 mm towards its centre folds: refused in words, the curve named for agents."},
+  {"comment": "The quarter circle moved 20 tan(30 deg) = 11.55 mm towards its center folds: refused in words, the curve named for agents."},
   {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F7", "curves": ["c1"]}, "extent": {"type": "distance", "distance": 20, "taper": "30 deg"}, "operation": "new_body"}},
   {"expect": {"feature": "F16", "status": "error", "error_contains": "a leaning wall folds"}}
 ]

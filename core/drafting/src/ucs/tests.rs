@@ -343,6 +343,11 @@ fn ucs_by_origin_and_two_points_and_typed_input_in_both() {
     let r = line.input(&mut d, &model, Input::Enter);
     assert!(r.before.is_some_and(|b| b == before));
     assert!(d.ucs(&UcsPlace::Model).is_world());
+    // The point on the x axis by its distance and angle from the origin.
+    type_all(&mut line, &mut d, &model, &["ucs", "5,5", "@10<30"]);
+    let ucs = d.ucs(&UcsPlace::Model);
+    assert!(near(ucs.origin, [5.0, 5.0]), "{ucs:?}");
+    assert!(near_angle(ucs.angle, 30f64.to_radians()), "{ucs:?}");
 }
 
 #[test]

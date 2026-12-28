@@ -15,17 +15,13 @@
 # Palette's box. Through the real UI, the input script
 # tools/ui-scripts/construction-cursor.mitcad-ui (also run by the Windows
 # and macOS tests) on tools/ui-scripts/construction-cursor.json, in the
-# Docked and the Floating layout, at device pixel ratio 1 and 2
-# (UI_SCALE, QT_SCALE_FACTOR).
+# Docked and the Floating layout. What it reads does not depend on the
+# device pixel ratio; app.unit proves the pictures at ratio 1 and 2
+# (construction_cursor.cpp, sketch_pen_cursor.cpp).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-construction-cursor-test.sh
 set -uo pipefail
-if [ -z "${UI_SCALE:-}" ]; then
-  UI_SCALE=1 bash "$0" "$@" || exit 1
-  UI_SCALE=2 bash "$0" "$@"
-  exit
-fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
@@ -38,7 +34,6 @@ export XCURSOR_SIZE=24
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/construction-cursor.mitcad-ui
 "$cli" run "$here/ui-scripts/construction-cursor.json" --save "$work/cursor.mitcad" || exit 1
-echo "=== Device pixel ratio $UI_SCALE"
 ui_start_display
 
 # One run of the input script in a layout (its arguments: the app's, before
@@ -65,6 +60,8 @@ run_layout() {
 }
 
 # Docked (ui_start_app's default for tests), then Floating.
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 run_layout floating --chrome=floating
-ui_finish "UI construction cursor at device pixel ratio $UI_SCALE"
+ui_finish "UI construction cursor"

@@ -20,9 +20,7 @@
 # second pick's Length (dark, then light with Δx lit). Here, from the
 # logged "highlight:" lines: the light surface's Text dark and the dark
 # surface's light, the two fills apart; the result rows whole, on one line
-# each with one decimal axis in the wide panel. The pictures are in
-# <output>/shots (measure-highlight-<run>-*.png), the panel's alone in
-# *-panel.png, for a person to look at.
+# each with one decimal axis in the wide panel.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"
@@ -34,9 +32,7 @@ ui_init "$1" "$3"
 cli=$2
 UI_TIMEOUT=180
 work=$UI_OUT/files
-shots=$UI_OUT/shots
-mkdir -p "$work" "$shots" "$MITCAD_SETTINGS_DIR/mitcad.org"
-rm -f "$shots"/measure-highlight-*.png
+mkdir -p "$work" "$MITCAD_SETTINGS_DIR/mitcad.org"
 "$cli" run "$here/ui-scripts/measure-highlight.json" --save "$work/boxes.mitcad" || exit 1
 
 # luma #aarrggbb: the color's brightness, 0 to 255.
@@ -84,8 +80,7 @@ for spec in floating:floating:wide docked-wide:docked:wide floating-narrow:float
   else
     unset MITCAD_TEST_SYSTEM_TEXT_SIZE
   fi
-  MITCAD_TEST_LAYOUT=$name MITCAD_TEST_WORK=$shots MITCAD_TEST_COLOR_SCHEME=light \
-    MITCAD_TEST_INPUT=$here/ui-scripts/measure-highlight.mitcad-ui \
+  MITCAD_TEST_COLOR_SCHEME=light MITCAD_TEST_INPUT=$here/ui-scripts/measure-highlight.mitcad-ui \
     ui_run_app "measure-highlight-$name" --ui=qt --no-recovery --no-mcp "--chrome=$chrome" --open "$work/boxes.mitcad"
   ui_expect_log '^TestDriver: done' "$name: each row lit from the view in its theme's HoverFill and Text, light and dark"
   ui_expect_no_log 'TestDriver: FAIL' "$name: no failed highlight assertion"
@@ -119,7 +114,5 @@ for spec in floating:floating:wide docked-wide:docked:wide floating-narrow:float
   fi
 done
 unset MITCAD_TEST_SYSTEM_TEXT_SIZE
-echo "pictures: $shots"
-ls "$shots"/measure-highlight-*.png 2> /dev/null | sed 's/^/     /'
 [ "$UI_FAILURES" = 0 ] || exit 1
 echo 'PASS: Qt Measure highlighted result row'

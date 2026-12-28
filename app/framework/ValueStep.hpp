@@ -37,6 +37,12 @@ struct ValueStepLimit {
   double minimum = -std::numeric_limits<double>::infinity();
   // The minimum itself is not a value: above it (a positive length).
   bool above = false;
+  // The value's own steps, in mm or degrees (mitcad#7161: a pipe fitting's
+  // angle by 45°, finely by 5°, a flange's by its bolt holes): a step goes
+  // to the next multiple of `step`, with the fine modifier of `fine` (0:
+  // `step`), and Shift is a plain step. 0: the steps of 1, 10 and 0.1.
+  double step = 0.0;
+  double fine = 0.0;
 };
 
 // The step for the modifiers held with Up, Down or the wheel: 1 without
@@ -51,8 +57,9 @@ struct ValueStepLimit {
 double valueStepFactor(Qt::KeyboardModifiers modifiers, bool macKeys);
 
 // The line a stepping field's tooltip gets: "Up/Down steps the value;
-// Shift ×10, Ctrl ×0.1" ("Option ×0.1" on macOS).
-QString valueStepHint(bool macKeys);
+// Shift ×10, Ctrl ×0.1" ("Option ×0.1" on macOS); of an angle with steps of
+// its own "Up/Down steps by 45°; Ctrl by 5°".
+QString valueStepHint(bool macKeys, const ValueStepLimit& limit = {});
 
 // `text` stepped by `step` (signed, in the unit the text shows), kept in
 // that unit with the decimals the text or the step has ("10 mm" + 10 is
@@ -65,6 +72,17 @@ QString valueStepHint(bool macKeys);
 // name, a unit of another kind, a text field).
 std::optional<QString> steppedValue(const QString& text, ParameterKind kind, double step,
                                     const ValueStepLimit& limit = {}, double bareUnit = 1.0);
+
+// Where a plain value of the kind stands in `text`, by the rules
+// steppedValue takes it by: its number with its sign and unit (or a ratio's
+// percent sign), without a leading `name = ` and the blanks around it.
+// Nothing when the text is not a plain value. What the fx list's choice
+// replaces (ParameterField::activateFx, mitcad#7365).
+struct PlainValueRange {
+  int start = 0;
+  int length = 0;
+};
+std::optional<PlainValueRange> plainValueRange(const QString& text, ParameterKind kind);
 
 // The limit of a sketch dimension's value editor, by the dimension's type
 // as the sketch query gives it and the range the sketch solver checks
@@ -85,7 +103,8 @@ ValueStepLimit sketchDimensionStepLimit(const QString& type, bool signedOffset);
 bool valueSteppable(const QString& text, ParameterKind kind);
 
 // The step buttons' tooltip: "Steps the value; Shift ×10, Ctrl ×0.1;
-// hold to repeat" ("Option ×0.1" on macOS).
-QString valueStepButtonHint(bool macKeys);
+// hold to repeat" ("Option ×0.1" on macOS); of an angle with steps of its
+// own "Steps by 45°; Ctrl by 5°; hold to repeat".
+QString valueStepButtonHint(bool macKeys, const ValueStepLimit& limit = {});
 
 } // namespace mitcad

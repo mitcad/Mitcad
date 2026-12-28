@@ -32,6 +32,7 @@
 #include <gp_Pln.hxx>
 #include <gp_XYZ.hxx>
 
+#include "../mcp/LogNames.hpp"
 #include "../sketch/SketchEntityPick.hpp"
 #include "../sketch/SketchSurface.hpp"
 #include "Json.hpp"
@@ -868,7 +869,7 @@ std::vector<SketchEntityDisplay> sketchEntities(const QJsonObject& sketch, const
       if (type != QStringLiteral("point")) {
         const char* reason = failure.what();
         qWarning().noquote() << QStringLiteral("Sketch %1: curve %2 is not shown: %3")
-                                    .arg(uid, display.id, QString::fromUtf8(reason ? reason : ""));
+                                    .arg(uid, display.id, logname::text(QString::fromUtf8(reason ? reason : "")));
       }
       continue;
     }

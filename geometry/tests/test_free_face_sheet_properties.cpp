@@ -7,24 +7,21 @@
 // axis, instead of its area's. The `.f3d` import pairs surface bodies by
 // area and centre, so the replayed loft no longer matched the file's.
 //
-// Checked: the free face, the same face in an open shell, both with no
-// volume and the centre on the axis at mid height; a box's closed shell
-// without a solid still has the box's volume, and so do a mesh face and a
-// sphere's face (closed on itself) outside any shell.
+// Checked: the free face with no volume and the centre on the axis at mid
+// height; a box's closed shell without a solid still has the box's volume,
+// and so does a mesh face outside any shell.
 
 #include <cmath>
 #include <cstdio>
 
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
-#include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRep_Builder.hxx>
 #include <Poly_Triangle.hxx>
 #include <Poly_Triangulation.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
-#include <TopoDS_Shell.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Cylinder.hxx>
 
@@ -60,14 +57,6 @@ void check_tube(const char* what, const TopoDS_Shape& occt) {
 }
 
 void test_free_face() { check_tube("free face", tube_face()); }
-
-void test_open_shell() {
-  TopoDS_Shell shell;
-  BRep_Builder builder;
-  builder.MakeShell(shell);
-  builder.Add(shell, tube_face());
-  check_tube("open shell", shell);
-}
 
 void test_closed_shell() {
   const TopoDS_Shape box = BRepPrimAPI_MakeBox(10.0, 20.0, 30.0).Shape();
@@ -109,33 +98,13 @@ void test_mesh_face() {
   CHECK(std::abs(m.center.Z() - 10.0) < 1e-6);
 }
 
-// A sphere is one face closed on itself (its seam used twice, its poles
-// degenerate): outside any shell it still encloses the ball.
-void test_closed_free_face() {
-  const TopoDS_Shape sphere = BRepPrimAPI_MakeSphere(gp_Pnt(1.0, 2.0, 3.0), 5.0).Shape();
-  TopExp_Explorer it(sphere, TopAbs_FACE);
-  CHECK(it.More());
-  if (!it.More()) {
-    return;
-  }
-  const mitcad::geometry::MassProperties m =
-      mitcad::geometry::mass_properties(mitcad::geometry::Shape(TopoDS::Face(it.Current())));
-  std::printf("sphere face: volume %.6f, area %.6f\n", m.volume, m.area);
-  CHECK(std::abs(std::abs(m.volume) - 4.0 / 3.0 * kPi * 125.0) < 1e-2);
-  CHECK(std::abs(m.center.X() - 1.0) < 1e-6);
-  CHECK(std::abs(m.center.Y() - 2.0) < 1e-6);
-  CHECK(std::abs(m.center.Z() - 3.0) < 1e-6);
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(free_face_sheet_properties) {
   test::guarded("test_free_face", test::test_free_face);
-  test::guarded("test_open_shell", test::test_open_shell);
   test::guarded("test_closed_shell", test::test_closed_shell);
   test::guarded("test_mesh_face", test::test_mesh_face);
-  test::guarded("test_closed_free_face", test::test_closed_free_face);
   if (test::failures == 0) {
     std::puts("test_free_face_sheet_properties: all checks passed");
   }

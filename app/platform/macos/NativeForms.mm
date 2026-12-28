@@ -27,10 +27,13 @@
 #include "../../framework/CutTargetsPanel.hpp"
 #include "../../framework/Icons.hpp"
 #include "../../framework/InputPicks.hpp"
+#include "../../framework/FeatureNameField.hpp"
+#include "../../framework/KeyNames.hpp"
 #include "../../framework/NoticeLevel.hpp"
 #include "../../framework/ResultRows.hpp"
 #include "../../framework/Theme.hpp"
 #include "../../framework/UiSizes.hpp"
+#include "../../mcp/LogNames.hpp"
 #include "NativeColors.hpp"
 #include "../../framework/TestSync.hpp"
 
@@ -43,6 +46,9 @@ class AppKitCommandForm;
   mitcad::AppKitCommandForm* form;
 }
 - (void)performAction:(id)sender;
+// The form got another size (mitcad#6699): the name field beside the title
+// or under it.
+- (void)formResized:(NSNotification*)notification;
 // A result row's Copy (mitcad#1354): its menu item's represented object is
 // the row's key and value.
 - (void)copyResult:(id)sender;
@@ -374,6 +380,7 @@ public:
     title.accessibilityIdentifier = @"commandTitle";
     [title setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
     [m_header addArrangedSubview:title];
+    m_title = title;
     addFullWidth(m_root, m_header);
     m_fields = column();
     addFullWidth(m_root, m_fields);
@@ -434,8 +441,9 @@ public:
     // (3D Print's bed face choice, mitcad#857). Its Cancel button remains
     // an unconditional rejection, including when activated with Space.
     cancel.keyEquivalent = m_def.escape ? @"" : @"\033";
-    cancel.toolTip = nativeString(m_def.repeats ? QObject::tr("Close; what was placed stays (Esc)")
-                                                : QObject::tr("Close without changes (Esc)"));
+    cancel.toolTip = nativeString((m_def.repeats ? QObject::tr("Close; what was placed stays (%1)")
+                                                 : QObject::tr("Close without changes (%1)"))
+                                      .arg(nativeKeyText(Qt::Key_Escape)));
     m_ok = button(m_def.apply               ? (m_def.okLabel.isEmpty() ? QObject::tr("OK") : m_def.okLabel)
                   : m_def.inspect           ? QObject::tr("Close")
                   : m_def.okLabel.isEmpty() ? QObject::tr("OK")
@@ -445,7 +453,10 @@ public:
     m_ok.keyEquivalent = @"\r";
     if (okAgain()) {
       // Its Shift + click (mitcad#2670), said as the Qt panel says it.
-      m_ok.toolTip = nativeString(QObject::tr("Create the feature (Enter; Shift-click: create it and start another)"));
+      m_ok.toolTip = nativeString(
+          session.isEditing() ? m_def.editCopy.tooltip
+                              : QObject::tr("Create the feature (%1; %2-click: create it and start another)")
+                                    .arg(nativeKeyText(Qt::Key_Return), nativeModifierText(Qt::ShiftModifier)));
     }
     for (NSButton* control in @[cancel, m_ok]) {
       [control setContentHuggingPriority:NSLayoutPriorityDefaultHigh
@@ -472,6 +483,8 @@ public:
     // AppKit's target and delegates are non-owning. Clear the controller's
     // back pointer before any retained view can send another event.
     m_target->form = nullptr;
+    [NSNotificationCenter.defaultCenter removeObserver:m_target];
+    m_name.delegate = nil;
     if (m_picker != nullptr) { m_picker->close(); }
     for (const Row& row : m_rows) {
       row.edit.delegate = nil;
@@ -496,6 +509,75 @@ public:
     requestLayout();
   }
 
+  void editBecameNew() override {
+    // No longer an edit (mitcad#7314): its title, and OK's Shift + click is
+    // a new one's.
+    m_title.stringValue = nativeString(m_def.name);
+    m_ok.toolTip = nativeString(QObject::tr("Create the feature (%1; %2-click: create it and start another)")
+                                    .arg(nativeKeyText(Qt::Key_Return), nativeModifierText(Qt::ShiftModifier)));
+  }
+
+  // The feature's name after the command's name in the title row, or on a
+  // line of its own under it while the row has no room (mitcad#6699), as the
+  // shared panel's (TitleRowField); logged as the shared panel logs it.
+  void setFeatureName(const FeatureName& name) override {
+    if (m_name == nil) {
+      if (!name.shown) { return; }
+      m_name = [NSTextField textFieldWithString:@""];
+      m_name.translatesAutoresizingMaskIntoConstraints = NO;
+      m_name.identifier = @"featureName";
+      m_name.accessibilityIdentifier = @"commandFeatureName";
+      m_name.font = [NSFont systemFontOfSize:[NSFont systemFontSize]];
+      m_name.cell.scrollable = YES;
+      m_name.cell.usesSingleLineMode = YES;
+      m_name.delegate = m_target;
+      [m_name setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+      [m_name setContentCompressionResistancePriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+      m_root.postsFrameChangedNotifications = YES;
+      [NSNotificationCenter.defaultCenter addObserver:m_target
+                                             selector:@selector(formResized:)
+                                                 name:NSViewFrameDidChangeNotification
+                                               object:m_root];
+      putName(true);
+    }
+    // Several features: it keeps its place, empty and disabled.
+    setHidden(m_name, !name.shown && !name.several);
+    m_name.enabled = name.shown;
+    if (const QString text = name.shown ? name.text() : QString(); qtString(m_name.stringValue) != text) {
+      m_name.stringValue = nativeString(text);
+    }
+    m_name.placeholderString =
+        nativeString(name.shown ? name.defaultName : FeatureNameField::tr("Default names"));
+    const QString tip = FeatureNameField::tooltipOf(name);
+    m_name.toolTip = nativeString(tip);
+    m_name.accessibilityLabel = nativeString(FeatureNameField::accessibleNameOf(name));
+    m_name.accessibilityHelp = nativeString(tip);
+    placeName();
+    requestLayout();
+    if (const QString shown = name.shown ? name.name : QString(); !name.typed && shown != m_loggedName) {
+      m_loggedName = shown;
+      qDebug().noquote() << QStringLiteral("Panel %1 name: %2").arg(m_def.name, shown);
+    }
+  }
+
+  // Beside the title while the title, whole on one line, the icon and the
+  // row's buttons leave the field room to read a default name (Extrude10).
+  // Not while it is typed in: moving it would end the typing.
+  void placeName() {
+    if (m_name == nil || m_name.currentEditor != nil) { return; }
+    const CGFloat room = NSWidth(m_root.bounds) - m_root.edgeInsets.left - m_root.edgeInsets.right;
+    if (room <= 0) { return; }
+    CGFloat taken = 0;
+    for (NSView* view in m_header.arrangedSubviews) {
+      if (view == m_name || view.hidden) { continue; }
+      taken += (view == m_title ? std::ceil(m_title.attributedStringValue.size.width) + 4 : view.fittingSize.width) +
+               m_header.spacing;
+    }
+    const CGFloat wanted = std::ceil([@"Extrude10" sizeWithAttributes:@{NSFontAttributeName : m_name.font}].width) + 16;
+    const bool beside = m_name.hidden || taken + wanted <= room;
+    if (beside != m_nameBeside) { putName(beside); }
+  }
+
   void addHeaderAction(QAction* action) override {
     if (action == nullptr) {
       return;
@@ -512,6 +594,7 @@ public:
     control.enabled = action->isEnabled();
     [m_header addArrangedSubview:control];
     m_headerActions.push_back({QPointer<QAction>(action), control});
+    placeName(); // less room for the name field (mitcad#6699)
   }
 
   void refresh(const CommandState& state) override {
@@ -760,7 +843,7 @@ public:
     if (!changed) return;
     if (boxed) {
       qDebug().noquote() << QStringLiteral("Panel %1 message box: %2: %3")
-                                .arg(m_def.name, noticeLevelName(level), text);
+                                .arg(m_def.name, noticeLevelName(level), logname::text(text));
     }
     requestLayout();
   }
@@ -892,6 +975,14 @@ public:
       }
     }
     logColumns();
+    if (m_name != nil && !m_name.hiddenOrHasHiddenAncestor) {
+      // The name field (mitcad#6699), as the shared panel logs it.
+      const NSPoint at = [m_name convertPoint:NSMakePoint(NSMidX(m_name.bounds), NSMidY(m_name.bounds)) toView:nil];
+      qDebug().noquote() << QStringLiteral("Panel %1 name at %2,%3")
+                                .arg(m_def.name)
+                                .arg(static_cast<int>(at.x))
+                                .arg(static_cast<int>(m_root.window.contentView.bounds.size.height - at.y));
+    }
     // The result rows' places, as the shared rows log them (mitcad#1354).
     NSView* content = m_root.window.contentView;
     const auto place = [content](NSView* view) {
@@ -1109,6 +1200,11 @@ public:
   }
 
   void textChanged(NSTextField* field) {
+    if (field == m_name) {
+      auto call = actions().nameTyped; // mitcad#6699
+      if (call) { call(qtString(field.stringValue)); }
+      return;
+    }
     if (!inputEnabled(qtString(field.identifier))) { return; }
     // AppKit tells of a field's editing as it is typed in: the first edit
     // is when it took the keyboard (mitcad#250).
@@ -1118,6 +1214,7 @@ public:
   }
 
   void valueCommitted(NSTextField* field) {
+    if (field == m_name) { return; } // what was typed is the session's already
     if (!inputEnabled(qtString(field.identifier))) { return; }
     auto call = actions().valueCommitted;
     if (call) { call(qtString(field.identifier)); }
@@ -1135,8 +1232,9 @@ public:
   }
 
   // Whether a Shift + click on OK starts the next one (CommandDef::okAgain,
-  // mitcad#2670): a new feature's only.
-  bool okAgain() const { return m_def.okAgain && m_session && !m_session->isEditing(); }
+  // mitcad#2670): a new feature's, or an edit's that offers a copy
+  // (CommandDef::editCopy, mitcad#7314).
+  bool okAgain() const { return m_session && m_session->takesOkAgain(); }
 
   bool textCommand(NSTextField* field, SEL command) {
     if (stepKey(field, command)) {
@@ -1220,6 +1318,28 @@ public:
   }
 
 private:
+  // The name field in the title row after the title, which then keeps its
+  // own width, or in a line of its own under the row.
+  void putName(bool beside) {
+    m_nameBeside = beside;
+    if (m_name.superview != nil) {
+      [static_cast<NSStackView*>(m_name.superview) removeArrangedSubview:m_name];
+      [m_name removeFromSuperview]; // its constraints to the old row go with it
+    }
+    if (beside) {
+      const NSUInteger after = [m_header.arrangedSubviews indexOfObject:m_title];
+      [m_header insertArrangedSubview:m_name atIndex:after == NSNotFound ? m_header.arrangedSubviews.count : after + 1];
+    } else {
+      [m_root insertArrangedSubview:m_name atIndex:1];
+      [m_name.leadingAnchor constraintEqualToAnchor:m_root.leadingAnchor constant:m_root.edgeInsets.left].active = YES;
+      [m_name.trailingAnchor constraintEqualToAnchor:m_root.trailingAnchor constant:-m_root.edgeInsets.right].active = YES;
+    }
+    [m_title setContentHuggingPriority:beside ? NSLayoutPriorityDefaultHigh : 1
+                        forOrientation:NSLayoutConstraintOrientationHorizontal];
+    [m_title setContentCompressionResistancePriority:beside ? NSLayoutPriorityDefaultHigh : NSLayoutPriorityDefaultLow
+                                      forOrientation:NSLayoutConstraintOrientationHorizontal];
+  }
+
   void requestLayout() {
     [m_root layoutSubtreeIfNeeded];
     // The enclosing card measures the form and applies its height cap.
@@ -2477,6 +2597,12 @@ private:
   MitcadCommandFormTarget* __strong m_target;
   NSStackView* __strong m_root;
   NSStackView* __strong m_header;
+  // The title and the feature's name field (setFeatureName, mitcad#6699);
+  // none in a panel that names nothing.
+  NSTextField* __strong m_title = nil;
+  NSTextField* __strong m_name = nil;
+  bool m_nameBeside = true;
+  QString m_loggedName;
   NSStackView* __strong m_fields;
   NSStackView* __strong m_sections;
   NSGridView* __strong m_grid = nil;
@@ -2534,6 +2660,12 @@ std::unique_ptr<NativeCommandForm> createNativeCommandForm(CommandSession& sessi
 } // namespace mitcad
 
 @implementation MitcadCommandFormTarget
+- (void)formResized:(NSNotification*)notification {
+  (void)notification;
+  if (form != nullptr) {
+    form->placeName();
+  }
+}
 - (void)performAction:(id)sender {
   if (form != nullptr && [sender isKindOfClass:[NSControl class]]) {
     form->action(static_cast<NSControl*>(sender));

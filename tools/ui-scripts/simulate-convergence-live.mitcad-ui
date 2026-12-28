@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: MIT
+# Convergence during a nonlinear solve (mitcad#7002, app/COMMANDS-2.md,
+# "Convergence"), the input script of
+# tools/ui-simulate-convergence-live-test.sh on
+# tools/ui-scripts/simulate-convergence-live.json (a perfectly plastic bar
+# pulled by 1.3 times the force it carries):
+#
+#   1. before the solve Convergence and Load–Displacement are off;
+#   2. during it Convergence opens, Load–Displacement stays off; the panel has
+#      the running step and each ended increment, the halved ones and the last
+#      one with why they did not converge;
+#   3. at the solve's end the open panel has the results' history: the same
+#      lines without the reasons, and why the study stopped short;
+#   4. opened again, the same.
+#
+# The "Simulation ..." lines have ordinary spaces, a panel's note no-break ones
+# before a unit (mitcad#6612). The quoted character is a no-break space.
+set nbsp ' '
+wait-idle
+mark
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_NONLINEAR at '
+wait-log '^Ribbon tab shown: SIMULATE_NONLINEAR$'
+
+# 1. Not solved, not being solved.
+expect-command-enabled simulate.convergence false
+expect-command-tooltip simulate.convergence ': solve the study first$'
+expect-command-enabled simulate.load_displacement false
+
+# 2. During the solve.
+mark
+command simulate.solve
+wait-log '^Simulation solve Pull started$' 60
+command simulate.convergence
+wait-log '^Command Convergence started'
+wait-log '^Simulation convergence panel: Pull is being solved, [0-9]+ increment[(]s[)] so far$'
+wait-log '^Panel Convergence note running: Solving Pull: step [0-9]+ of 10, [0-9.]+% of the load, iteration [0-9]+ of 8' 60
+wait-log '^Simulation convergence: 0 % to 10 %: [0-9]+ iteration[^ ]*, residuals ' 60
+wait-log '^Simulation convergence: 70 % to 80 %: did not converge, residuals .*; halved: .' 60
+wait-log '70${nbsp}% to 80${nbsp}%: did not converge, residuals .*; halved: .' 6
+wait-log '^Simulation convergence: 76[.]25 % to 77[.]5 %: did not converge, residuals .*; stopped: .' 60
+
+# 3. The results in the open panel.
+wait-log '^Simulation solved Pull: [0-9]+ load case[(]s[)], solved$' 60
+wait-log '^Simulation convergence panel: Pull, 13 increment[(]s[)]$'
+wait-log '^Simulation convergence: 76[.]25 % to 77[.]5 %: did not converge, residuals [^;]*$'
+wait-log '^Panel Convergence note stopped: Stopped short of the full load: '
+key Return
+wait-idle
+
+# 4. Opened again.
+expect-command-enabled simulate.load_displacement true
+mark
+command simulate.convergence
+wait-log '^Simulation convergence panel: Pull, 13 increment[(]s[)]$'
+wait-log '^Panel Convergence note history: 0${nbsp}% to 10${nbsp}%: [0-9]+ iteration'
+expect-no-log '^Panel Convergence note running: |; (halved|stopped): '
+key Return
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation solve Pull (refused|stopped)|Simulation results not read'

@@ -20,6 +20,7 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/TestSync.hpp"
 #include "FlowStudyPanels.hpp"
+#include "mcp/LogNames.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -194,7 +195,7 @@ QJsonObject MainWindow::flowQuery(const char* query, const QString& study, const
     return queryObject(request);
   } catch (const std::exception& e) {
     qInfo().noquote() << QStringLiteral("Flow study query %1 of %2 refused: %3")
-                             .arg(QString::fromLatin1(query), study, modelText(e));
+                             .arg(QString::fromLatin1(query), study, logname::text(modelText(e)));
     return QJsonObject();
   }
 }
@@ -206,12 +207,18 @@ bool MainWindow::showFlowStudy(const QString& study) {
   }
   const QString why = kind->show(study, m_simulationDisplays.value(study).value(QStringLiteral("flow")).toObject());
   if (!why.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Simulation results of %1 not shown: %2").arg(study, why);
+    qInfo().noquote() << QStringLiteral("Simulation results of %1 not shown: %2").arg(study, logname::text(why));
   }
   return why.isEmpty();
 }
 
 void MainWindow::refreshFlowPanel() {
+  // Its inputs read the design: once a job that computes it has ended (a
+  // cancel comes at any time, mitcad#6426).
+  if (!modelReadableNow()) {
+    whenIdle(this, [this] { refreshFlowPanel(); });
+    return;
+  }
   if (m_session && flowPanel(m_session->def().id)) {
     m_session->refreshInputs();
     m_session->previewAgain();
@@ -378,7 +385,7 @@ void MainWindow::applyFlowParameters(const QString& study, bool list, const QStr
                                            {QStringLiteral("parameters"), QJsonArray::fromStringList(names)}});
         qInfo().noquote() << QStringLiteral("Flow study %1 parameters %2: %3")
                                  .arg(study, done ? QStringLiteral("listed") : QStringLiteral("refused"),
-                                      done ? names.join(QStringLiteral(", ")) : m_lastError);
+                                      done ? names.join(QStringLiteral(", ")) : logname::text(m_lastError));
       }
     }
     if (!values.isEmpty()) {
@@ -387,7 +394,7 @@ void MainWindow::applyFlowParameters(const QString& study, bool list, const QStr
                                          {QStringLiteral("values"), values}});
       qInfo().noquote() << QStringLiteral("Flow study %1 parameters %2: %3")
                                .arg(study, done ? QStringLiteral("changed") : QStringLiteral("refused"),
-                                    done ? QString::fromUtf8(compactJson(values)) : m_lastError);
+                                    done ? QString::fromUtf8(compactJson(values)) : logname::text(m_lastError));
       if (done) {
         solveFlowStudyAgain(study);
       }
@@ -560,7 +567,11 @@ CommandDef MainWindow::flowResultsCommand(const simulate::FlowResults& results) 
       def.inputs.push_back(input);
     }
   }
-  const auto fill = [this, own = results.fill, parameters = results.designParameters](CommandState& state, bool opening) {
+  // Color Scale among the kind's inputs (mitcad#6725).
+  const bool scales = std::any_of(results.inputs.begin(), results.inputs.end(),
+                                  [](const InputDef& input) { return input.id == QLatin1String("colors"); });
+  const auto fill = [this, own = results.fill, parameters = results.designParameters,
+                     scales](CommandState& state, bool opening) {
     const QString study = simulationStudy();
     // Read from the results folder when the session has none (mitcad#5924).
     const QJsonObject answer =
@@ -580,6 +591,11 @@ CommandDef MainWindow::flowResultsCommand(const simulate::FlowResults& results) 
     if (parameters) {
       fillFlowParameters(state, study);
     }
+    if (scales && opening) {
+      // As the study showed it last.
+      const QJsonObject last = m_simulationDisplays.value(study).value(QStringLiteral("flow")).toObject();
+      state.setChoice(QStringLiteral("colors"), simulate::colorScaleKey(simulate::colorScaleOf(str(last, "colors"))));
+    }
     if (own) {
       own(state, answer, opening);
     }
@@ -591,7 +607,7 @@ CommandDef MainWindow::flowResultsCommand(const simulate::FlowResults& results) 
   };
   def.init = [fill](CommandState& state, const CommandContext&) { fill(state, true); };
   def.modelChanged = [fill](CommandState& state, const CommandContext&) { fill(state, false); };
-  def.build = [this, display = results.display, parameters = results.designParameters](
+  def.build = [this, display = results.display, parameters = results.designParameters, scales](
                   const CommandState& state, const CommandContext&) -> Built {
     if (parameters) {
       followFlowParameters(state);
@@ -599,8 +615,11 @@ CommandDef MainWindow::flowResultsCommand(const simulate::FlowResults& results) 
     if (!state.object(QStringLiteral("results")).value(QStringLiteral("solved")).toBool()) {
       return Built::failure(tr("%1 has no results yet: solve it first.").arg(simulationStudy()));
     }
-    return Built::of(QJsonObject{{QStringLiteral("study"), simulationStudy()},
-                                 {QStringLiteral("flow"), display ? display(state) : QJsonObject()}});
+    QJsonObject flow = display ? display(state) : QJsonObject();
+    if (scales) {
+      flow.insert(QStringLiteral("colors"), state.choice(QStringLiteral("colors")));
+    }
+    return Built::of(QJsonObject{{QStringLiteral("study"), simulationStudy()}, {QStringLiteral("flow"), flow}});
   };
   def.acceptPreview = [this](const QJsonObject& field) {
     if (field.isEmpty()) {
@@ -641,7 +660,7 @@ bool MainWindow::keepFlowResult(const QString& study, const QString& name) {
   }
   QJsonObject answer;
   if (!runModelCommand(command, &answer)) {
-    qInfo().noquote() << QStringLiteral("Flow study %1 result not kept: %2").arg(study, m_lastError);
+    qInfo().noquote() << QStringLiteral("Flow study %1 result not kept: %2").arg(study, logname::text(m_lastError));
     return false;
   }
   const QString kept = str(answer, "result");
@@ -658,7 +677,7 @@ bool MainWindow::renameFlowResult(const QString& study, const QString& result, c
                                      {QStringLiteral("result"), result},
                                      {QStringLiteral("new_name"), name}});
   qInfo().noquote() << (done ? QStringLiteral("Flow study %1 result renamed: %2 to %3").arg(study, result, name)
-                             : QStringLiteral("Flow study %1 result not renamed: %2").arg(study, m_lastError));
+                             : QStringLiteral("Flow study %1 result not renamed: %2").arg(study, logname::text(m_lastError)));
   refreshFlowPanel();
   return done;
 }
@@ -668,7 +687,7 @@ bool MainWindow::deleteFlowResult(const QString& study, const QString& result) {
                                      {QStringLiteral("name"), study},
                                      {QStringLiteral("result"), result}});
   qInfo().noquote() << (done ? QStringLiteral("Flow study %1 result deleted: %2").arg(study, result)
-                             : QStringLiteral("Flow study %1 result not deleted: %2").arg(study, m_lastError));
+                             : QStringLiteral("Flow study %1 result not deleted: %2").arg(study, logname::text(m_lastError)));
   if (done) {
     updateActions();
   }
@@ -685,7 +704,7 @@ bool MainWindow::useFlowValues(const QString& study, const QString& result, int 
   }
   QJsonObject answer;
   if (!runModelCommand(command, &answer)) {
-    qInfo().noquote() << QStringLiteral("Flow study %1 values not used: %2").arg(study, m_lastError);
+    qInfo().noquote() << QStringLiteral("Flow study %1 values not used: %2").arg(study, logname::text(m_lastError));
     return false;
   }
   QStringList changed;
@@ -782,10 +801,19 @@ void MainWindow::registerFlowStudyCommands() {
   cancel.kind = CommandDef::Kind::Action;
   cancel.mode = CommandDef::Mode::Model;
   cancel.keywords = {QStringLiteral("simulation"), QStringLiteral("range"), QStringLiteral("stop")};
-  cancel.enabled = [this] { return m_flowRange != nullptr; };
+  // Disabled once clicked, until the range has stopped (mitcad#6426).
+  cancel.enabled = [this] { return m_flowRange != nullptr && !m_flowRangeCanceling; };
   cancel.disabledReason = [this] {
-    return m_flowRange != nullptr ? QString() : tr("no parameter range is being solved");
+    if (m_flowRange == nullptr) {
+      return tr("no parameter range is being solved");
+    }
+    return m_flowRangeCanceling ? tr("the parameter range is being stopped") : QString();
   };
+  // Also while a panel is open, as Parameter Range itself is when its range
+  // starts, or the model computes: Solve's button is this then too, and stops
+  // the range as Cancel beside its progress does (mitcad#6426).
+  cancel.duringCommands = true;
+  cancel.whileModelBusy = true;
   cancel.run = [this] { cancelFlowRange(); };
   m_registry->add(cancel);
 }

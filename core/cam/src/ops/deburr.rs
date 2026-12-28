@@ -27,9 +27,15 @@
 //! in the way it rests higher. A piece where nothing is left to cut so, or
 //! where a fixture, a shank wider than the cutter or the holder is in the
 //! way, is left out and told.
+//!
+//! **From below** ([`below`]): an undercut tool (a lollipop, a dovetail)
+//! breaks the edges of the underside, all of the above upside down.
 
 use serde::{Deserialize, Serialize};
 
+mod below;
+#[cfg(test)]
+mod below_tests;
 mod edges;
 #[cfg(test)]
 mod tests;
@@ -151,6 +157,9 @@ pub struct DeburrPart<'a> {
     /// are.
     pub others: Option<&'a TriMesh>,
     pub fixtures: Option<&'a TriMesh>,
+    /// The stock before anything is cut, which an undercut tool must find
+    /// gone under the edges it breaks; none: it is not looked at.
+    pub stock: Option<&'a TriMesh>,
 }
 
 /// The whole part: the bodies deburred and the others.
@@ -192,6 +201,15 @@ pub enum Why {
     /// It is broken, but less than half as wide as asked: the part holds the
     /// tool up.
     Narrow,
+    /// From below: the head does not go down through the hole.
+    Head,
+    /// From below: the neck is too thick to reach under the edge.
+    Neck,
+    /// From below: the shank would touch, the neck is too short: how long
+    /// it must be (mm).
+    ShortNeck(f64),
+    /// From below: there is stock under the edge.
+    Stock,
 }
 
 /// Edges left as they are, or broken too narrow, for one reason.
@@ -213,6 +231,27 @@ pub struct Deburred {
     pub length: f64,
     pub chains: usize,
     pub left: Vec<Left>,
+    /// From below: each way under the part, none from above.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ways: Vec<Way>,
+}
+
+/// An undercut tool's way under the part and back up. It starts and ends at
+/// the clearance height, so that the path may do without it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Way {
+    /// Its first move, and the first one after it.
+    pub first: usize,
+    pub end: usize,
+    /// The box its axis stays in, seen from above, and its lowest tip.
+    pub min: [f64; 2],
+    pub max: [f64; 2],
+    pub lowest: f64,
+    /// The hole it goes through (its diameter); none beside the part.
+    pub hole: Option<f64>,
+    /// How much edge it breaks (mm), and a place of it.
+    pub length: f64,
+    pub at: P3,
 }
 
 /// The side of the tool that breaks the edges.
@@ -378,6 +417,8 @@ fn nearest(chain: &Chain, q: [f64; 2]) -> (usize, bool) {
 struct Room<'a> {
     cutter: SurfaceCutter,
     flank: Flank,
+    /// From below: what is over the head and under it.
+    under: Option<&'a below::Under<'a>>,
     part: &'a Surface,
     fixtures: Option<Surface>,
     holder: Option<&'a DeburrHolder>,
@@ -391,6 +432,9 @@ struct Room<'a> {
 impl Room<'_> {
     /// Whether a fixture, the shank or the holder is in the way of the tip at `z`.
     fn blocked(&self, q: [f64; 2], z: f64) -> Option<Why> {
+        if let Some(under) = self.under {
+            return under.blocked(q, z);
+        }
         if self.bottom.is_some_and(|b| z < b - 1e-6) {
             return Some(Why::Below);
         }
@@ -627,16 +671,15 @@ fn cut(b: &mut PathBuilder, op: &DeburrOp, room: &Room, run: &Run) {
     }
 }
 
-/// The toolpath of a Deburr, and the edges it left.
-pub fn deburr(op: &DeburrOp, tool: &Tool, on: DeburrPart) -> Result<Deburred, CamError> {
-    op.validate()?;
-    let flank = flank(tool)?;
-    let part = Surface::new(&whole(on))?;
-    let highest = on.bodies.vertices.iter().map(|v| v[2]);
-    op.heights
-        .validate(highest.fold(f64::NEG_INFINITY, f64::max))?;
-    let mut tally = Tally::default();
-    // The edges, and what the tool makes of them.
+/// The chains of the edges the operation asks for and the tool's side
+/// breaks, each with the diameter of the round hole it is the rim of; the
+/// edges it does not break told.
+fn chains_of(
+    op: &DeburrOp,
+    flank: Flank,
+    bodies: &TriMesh,
+    tally: &mut Tally,
+) -> Vec<(Chain, Option<f64>)> {
     let least = if op.picked.is_some() {
         op.min_angle.min(5.0)
     } else {
@@ -644,8 +687,9 @@ pub fn deburr(op: &DeburrOp, tool: &Tool, on: DeburrPart) -> Result<Deburred, Ca
     };
     let mut breaks = Vec::new();
     let mut missed: Vec<(Why, Vec<Sharp>)> = Vec::new();
-    let sharp = edges::sharp_edges(on.bodies, least);
+    let sharp = edges::sharp_edges(bodies, least);
     let holes = edges::round_rims(&sharp, op.min_angle);
+    let mut rims: Vec<(edges::Key, f64)> = Vec::new();
     for (edge, hole) in sharp.into_iter().zip(holes) {
         if op.picked.as_ref().is_some_and(|p| !on_lines(&edge, p)) || on_lines(&edge, &op.left_out)
         {
@@ -665,6 +709,7 @@ pub fn deburr(op: &DeburrOp, tool: &Tool, on: DeburrPart) -> Result<Deburred, Ca
         }
         if let Some(b) = flank.breaks(&edge) {
             breaks.push(b);
+            rims.extend(hole.map(|d| (edges::key(b.a), d)));
             continue;
         }
         let why = flank.why_not(&edge);
@@ -684,10 +729,22 @@ pub fn deburr(op: &DeburrOp, tool: &Tool, on: DeburrPart) -> Result<Deburred, Ca
     if op.only == Some(DeburrOnly::Outside) {
         chains.retain(|c| !c.tool_inside());
     }
+    let rims: std::collections::HashMap<edges::Key, f64> = rims.into_iter().collect();
+    chains
+        .into_iter()
+        .map(|c| {
+            let hole = c.breaks.iter().find_map(|b| rims.get(&edges::key(b.a)));
+            let hole = hole.copied().filter(|_| c.closed);
+            (c, hole)
+        })
+        .collect()
+}
+
+/// Whether the tool of `radius` is wide enough for the breaks.
+fn fits(op: &DeburrOp, flank: Flank, radius: f64, chains: &[Chain]) -> Result<(), CamError> {
     let breaks: Vec<Break> = chains.iter().flat_map(|c| c.breaks.clone()).collect();
     // Beside the edge: the break's own reach, the flat tip, and the tip
     // offset as far as the cone is wide enough for it.
-    let radius = tool.radius();
     let most = |of: fn(&Break) -> f64| breaks.iter().map(of).fold(0.0, f64::max) * op.width;
     match flank {
         Flank::Cone { tip, .. } if most(|b| b.into + b.over) + tip > radius - 1e-3 => {
@@ -705,48 +762,63 @@ pub fn deburr(op: &DeburrOp, tool: &Tool, on: DeburrPart) -> Result<Deburred, Ca
         }
         _ => {}
     }
-    // How far beside the edge the axis runs, and how far an open cut runs
-    // on past the edge's ends: to where the tool's side touches them. (A
-    // cone runs along the same line for every pass, a ball beside the middle
-    // of each one's own break.)
-    let offset_of = |c: &Chain, width: f64| {
-        let most = |of: &dyn Fn(&Break) -> f64| c.breaks.iter().map(of).fold(0.0, f64::max);
-        match flank {
-            Flank::Cone { half, tip } => {
-                let (over, into) = (most(&|b| b.over) * op.width, most(&|b| b.into) * op.width);
-                let more = (op.tip_offset * half.tan()).min(radius - 1e-3 - tip - over - into);
-                let offset = over + tip + more.max(0.0);
-                let steepest = most(&|b| b.slope().abs());
-                (offset, (offset + into) * (steepest * half.tan()).min(1.0))
-            }
-            Flank::Ball { radius } => {
-                let beside = |b: &Break| b.ball_beside(width, radius);
-                let least = c.breaks.iter().map(beside).fold(f64::INFINITY, f64::min);
-                (
-                    (most(&beside) + least) / 2.0,
-                    most(&|b| b.ball_ahead(radius)),
-                )
-            }
+    Ok(())
+}
+
+/// How far beside the edge the axis runs, and how far an open cut runs
+/// on past the edge's ends: to where the tool's side touches them. (A
+/// cone runs along the same line for every pass, a ball beside the middle
+/// of each one's own break.)
+fn offset_of(op: &DeburrOp, flank: Flank, radius: f64, c: &Chain, width: f64) -> (f64, f64) {
+    let most = |of: &dyn Fn(&Break) -> f64| c.breaks.iter().map(of).fold(0.0, f64::max);
+    match flank {
+        Flank::Cone { half, tip } => {
+            let (over, into) = (most(&|b| b.over) * op.width, most(&|b| b.into) * op.width);
+            let more = (op.tip_offset * half.tan()).min(radius - 1e-3 - tip - over - into);
+            let offset = over + tip + more.max(0.0);
+            let steepest = most(&|b| b.slope().abs());
+            (offset, (offset + into) * (steepest * half.tan()).min(1.0))
         }
-    };
-    let room = Room {
-        cutter: SurfaceCutter::of_tool_or_v_bit(tool)?,
-        flank,
-        part: &part,
-        fixtures: on.fixtures.map(Surface::new).transpose()?,
-        holder: op.holder.as_ref(),
-        shank: tool.wide_shank(),
-        clearance: op.clearance,
-        bottom: op.bottom,
-    };
+        Flank::Ball { radius } => {
+            let beside = |b: &Break| b.ball_beside(width, radius);
+            let least = c.breaks.iter().map(beside).fold(f64::INFINITY, f64::min);
+            (
+                (most(&beside) + least) / 2.0,
+                most(&|b| b.ball_ahead(radius)),
+            )
+        }
+    }
+}
+
+/// The cuts along chains.
+struct Cuts {
+    /// Of each chain, all its passes together.
+    jobs: Vec<Vec<Run>>,
+    /// How much edge they break (mm).
+    length: f64,
+    /// The part with all the breaks made.
+    rest: Surface,
+}
+
+/// The cuts along each of the `chains`, the breaks of `all` taken off
+/// `part`.
+fn runs_of(
+    op: &DeburrOp,
+    (flank, radius): (Flank, f64),
+    part: &Surface,
+    (chains, all): (&[Chain], &[Chain]),
+    room: &Room,
+    tally: &mut Tally,
+) -> Result<Cuts, CamError> {
+    let mut rest = None;
     let mut jobs: Vec<Vec<Run>> = vec![Vec::new(); chains.len()];
     let mut length = 0.0;
     for k in 1..=op.passes {
         let width = op.width * f64::from(k) / f64::from(op.passes);
-        let rest = trimmed::trimmed(&part, &chains, width)?;
+        let rest = rest.insert(trimmed::trimmed(part, all, width)?);
         for (chain, runs) in chains.iter().zip(&mut jobs) {
             crate::stop::check()?;
-            let (offset, past) = offset_of(chain, width);
+            let (offset, past) = offset_of(op, flank, radius, chain, width);
             let past = past + 0.1 * op.width;
             let lines = center_lines(chain, offset, past);
             let last = k == op.passes;
@@ -757,10 +829,18 @@ pub fn deburr(op: &DeburrOp, tool: &Tool, on: DeburrPart) -> Result<Deburred, Ca
                     chain.breaks[chain.breaks.len() / 2].a,
                 );
             }
+            // (Under a hole the axis runs along a much smaller circle than
+            // the edge.)
+            let long: f64 = lines.iter().map(Contour::length).sum();
+            let share = if room.under.is_some() && chain.closed && long > 0.0 {
+                chain.length() / long
+            } else {
+                1.0
+            };
             // (Its first passes leave what the last one leaves.)
-            let found = pass(chain, &lines, &rest, &room, width, |why, l, at| {
+            let found = pass(chain, &lines, rest, room, width, |why, l, at| {
                 if last {
-                    tally.add(why, l, at);
+                    tally.add(why, l * share, at);
                 }
             });
             if last {
@@ -773,6 +853,50 @@ pub fn deburr(op: &DeburrOp, tool: &Tool, on: DeburrPart) -> Result<Deburred, Ca
             runs.extend(found);
         }
     }
+    let rest = match rest {
+        Some(rest) => rest,
+        None => part.clone(),
+    };
+    Ok(Cuts { jobs, length, rest })
+}
+
+/// The toolpath of a Deburr, and the edges it left.
+pub fn deburr(op: &DeburrOp, tool: &Tool, on: DeburrPart) -> Result<Deburred, CamError> {
+    op.validate()?;
+    if let Some(head) = tool.undercut() {
+        tool.validate().map_err(CamError::new)?;
+        return below::deburr_below(op, tool, &head, on);
+    }
+    let flank = flank(tool)?;
+    let part = Surface::new(&whole(on))?;
+    let highest = on.bodies.vertices.iter().map(|v| v[2]);
+    op.heights
+        .validate(highest.fold(f64::NEG_INFINITY, f64::max))?;
+    let mut tally = Tally::default();
+    let radius = tool.radius();
+    // The edges, and what the tool makes of them.
+    let found = chains_of(op, flank, on.bodies, &mut tally);
+    let chains: Vec<Chain> = found.into_iter().map(|(c, _)| c).collect();
+    fits(op, flank, radius, &chains)?;
+    let room = Room {
+        cutter: SurfaceCutter::of_tool_or_v_bit(tool)?,
+        flank,
+        under: None,
+        part: &part,
+        fixtures: on.fixtures.map(Surface::new).transpose()?,
+        holder: op.holder.as_ref(),
+        shank: tool.wide_shank(),
+        clearance: op.clearance,
+        bottom: op.bottom,
+    };
+    let Cuts { jobs, length, .. } = runs_of(
+        op,
+        (flank, radius),
+        &part,
+        (&chains, &chains),
+        &room,
+        &mut tally,
+    )?;
     // The nearest chain next, all its passes at once.
     let mut b = PathBuilder::new();
     let mut waiting: Vec<Vec<Run>> = jobs.into_iter().filter(|r| !r.is_empty()).collect();
@@ -826,6 +950,7 @@ pub fn deburr(op: &DeburrOp, tool: &Tool, on: DeburrPart) -> Result<Deburred, Ca
         length,
         chains: cut_chains,
         left: tally.0,
+        ways: Vec::new(),
     })
 }
 

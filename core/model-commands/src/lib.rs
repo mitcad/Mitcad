@@ -84,10 +84,12 @@ pub(crate) mod features {
     #[allow(unused_imports)]
     pub(crate) use mitcad_model::internal::for_model_commands::features::remove_body::RemoveBodyDef;
     #[allow(unused_imports)]
+    pub(crate) use mitcad_model::internal::for_model_commands::features::sheet_contour_flange::SheetContourExtent;
+    #[allow(unused_imports)]
     pub(crate) use mitcad_model::internal::for_model_commands::features::thread_conversion::ThreadConversionDef;
     #[allow(unused_imports)]
     pub(crate) use mitcad_model::internal::for_model_commands::features::{
-        FeatureDef, FeatureEntry, FeatureInfo,
+        FeatureDef, FeatureEntry, FeatureInfo, Opening,
     };
     #[allow(unused_imports)]
     pub(crate) use mitcad_model_base::occurrence::OccurrencePath;
@@ -97,6 +99,10 @@ pub(crate) mod features {
     pub(crate) use mitcad_model_leaves::features::thread_table::ThreadStandard;
     #[allow(unused_imports)]
     pub(crate) use mitcad_sketch::def::{FrameDef, SketchDef, SketchOutput, SketchPlane};
+    pub(crate) mod coil {
+        #[allow(unused_imports)]
+        pub(crate) use mitcad_model::internal::for_model_commands::features::coil::is_unsure_name;
+    }
     pub(crate) mod component_pattern {
         #[allow(unused_imports)]
         pub(crate) use mitcad_model::internal::for_model_commands::features::component_pattern::{
@@ -164,6 +170,10 @@ pub(crate) use mitcad_model::internal::for_model_commands::features::constructio
         pub(crate) use mitcad_model::internal::for_model_commands::features::reference_geometry::{
             detached_def, linked_def, reference_detached,
         };
+    }
+    pub(crate) mod sheet_folded {
+        #[allow(unused_imports)]
+        pub(crate) use mitcad_model::internal::for_model_commands::features::sheet_folded::SheetFlangeWidth;
     }
     pub(crate) mod sketch {
         #[allow(unused_imports)]
@@ -261,6 +271,7 @@ pub use crate::document::dependencies::{
     DependencyNode, DependencyReason, DependencyStart, DependencyTarget, EdgeState, ImpactItem,
     TrialOutcome, dependency_tree,
 };
+pub use crate::document::dependency_geometry::{DependencyGeometry, NamedGeometry, UsedGeometry};
 pub use crate::document::design_package::{DesignPackage, PackageExtra, UNSAVED_DESIGN_NAME};
 pub use crate::document::design_summary::{SUMMARY_KEYS, SUMMARY_SET};
 pub use crate::document::discard_history::{DiscardHistoryOptions, DiscardHistoryPlan};
@@ -305,6 +316,7 @@ pub mod prelude {
     pub use crate::document::convert_derived::ConvertDerivedCommands;
     pub use crate::document::datum_projections::DatumProjectionsCommands;
     pub use crate::document::dependencies::DependenciesCommands;
+    pub use crate::document::dependency_geometry::DependencyGeometryCommands;
     pub use crate::document::design_package::DesignPackageCommands;
     pub use crate::document::design_summary::DesignSummaryCommands;
     pub use crate::document::discard_history::DiscardHistoryCommands;

@@ -4,10 +4,13 @@
 //! study's list, and the lowest factors over them. Beams and shells count
 //! with their members' combined stress and their faces' von Mises stress.
 
+use std::collections::BTreeMap;
+
 use mitcad_fea::store::StoredResults;
-use mitcad_fea::{NonlinearResults, StructuralResults};
+use mitcad_fea::{EigenSummary, NonlinearResults, StructuralResults};
 use mitcad_model::Document;
 use mitcad_model::kernel::Kernel;
+use mitcad_model::simulation::bolts::BoltSpec;
 use mitcad_model::simulation::nonlinear::hardening_of;
 use mitcad_model::simulation::study_bodies::StudyBodies;
 use mitcad_model::simulation::{StudyBody, StudyKind, StudyProbe};
@@ -33,6 +36,8 @@ pub(super) struct BodyStrength {
     /// holds for (mitcad#6434).
     pub rubber: bool,
     pub holds_to: Option<f64>,
+    /// Whether a nonlinear study follows it as linear elastic.
+    pub elastic: bool,
 }
 
 /// The strengths of a study's bodies (their materials').
@@ -44,12 +49,18 @@ pub(super) struct Strengths {
     pub probes: Vec<StudyProbe>,
     /// What the study's numbers assume of its materials, in words.
     pub material_notes: Vec<String>,
+    /// What its supports, bolts and thermal conditions leave out of them.
+    pub method_notes: Vec<String>,
+    /// The bolt connectors' materials by the bolts' names.
+    pub bolt_materials: BTreeMap<String, String>,
     /// The one temperature the study gives every body, °C.
     uniform: Option<f64>,
     /// The supports that move their faces, and the key of the results they
     /// are of (mitcad#6434).
     motions: Vec<Motion>,
     key: Option<String>,
+    /// The bodies' density, g/cm³, when it is one.
+    density: Option<f64>,
 }
 
 /// The strengths in the results' order.
@@ -62,6 +73,8 @@ pub(super) struct Placed {
     pub shells: Vec<BodyStrength>,
     /// The one temperature the study gives every body, °C.
     pub uniform: Option<f64>,
+    /// An optimised shape's density, g/cm³: its bodies', when it is one.
+    pub density: Option<f64>,
 }
 
 impl Strengths {
@@ -80,6 +93,9 @@ impl Strengths {
                     curve_end: None,
                     hottest: properties.max_service_temperature,
                     rubber: properties.rubber.is_some(),
+                    elastic: study.kind == StudyKind::Nonlinear
+                        && properties.rubber.is_none()
+                        && laws.nonlinear.plastic_of(body.body).is_none(),
                     holds_to: doc
                         .simulation_rubber(study, body)
                         .and_then(Result::ok)
@@ -115,6 +131,21 @@ impl Strengths {
             bodies,
             probes: study.probes.clone(),
             material_notes: doc.simulation_material_notes(study),
+            method_notes: doc.simulation_method_notes(study),
+            bolt_materials: study
+                .bolts
+                .iter()
+                .filter_map(|bolt| match &bolt.kind {
+                    BoltSpec::Connector { material, .. } => {
+                        let of = match material {
+                            None => "Steel".to_owned(),
+                            Some(id) => doc.material(id)?.name.clone(),
+                        };
+                        Some((bolt.name.clone(), of))
+                    }
+                    BoltSpec::Body { .. } => None,
+                })
+                .collect(),
             uniform: study.temperatures.as_ref().and_then(|t| t.uniform),
             key: if motions.is_empty() {
                 None
@@ -122,6 +153,12 @@ impl Strengths {
                 Some(doc.simulation_key(&study.name)?)
             },
             motions,
+            density: one_density(
+                study
+                    .bodies
+                    .iter()
+                    .map(|body| doc.simulation_material(study, body).density),
+            ),
         })
     }
 
@@ -129,6 +166,16 @@ impl Strengths {
     /// when the study has changed since.
     pub fn motions_of(&self, results: &StoredResults) -> Option<&[Motion]> {
         (self.key.as_ref() == Some(&results.key)).then_some(self.motions.as_slice())
+    }
+
+    /// The bodies' density, g/cm³, when it is one.
+    pub fn density(&self) -> Option<f64> {
+        self.density
+    }
+
+    /// The lowest yield strength of the bodies; none when one gives none.
+    pub fn lowest_yield(&self) -> Option<f64> {
+        weakest(self.bodies.iter().map(|(_, strength)| strength)).yields
     }
 
     /// The strengths of the results' bodies. A body the study has no more
@@ -140,6 +187,7 @@ impl Strengths {
         if results.topology.is_some() {
             return Placed {
                 solids: vec![weakest(self.bodies.iter().map(|(_, strength)| strength))],
+                density: self.density,
                 ..Placed::default()
             };
         }
@@ -161,6 +209,8 @@ impl Strengths {
                 members: of(&origin.members),
                 shells: of(&origin.shells),
                 uniform: self.uniform,
+                // An optimised shape alone has one.
+                density: None,
             },
             None => Placed {
                 solids: self.bodies.iter().map(|(_, strength)| *strength).collect(),
@@ -169,6 +219,14 @@ impl Strengths {
             },
         }
     }
+}
+
+/// The density all of them have; none when they differ.
+fn one_density(mut densities: impl Iterator<Item = f64>) -> Option<f64> {
+    let first = densities.next().filter(|d| *d > 0.0)?;
+    densities
+        .all(|d| (d - first).abs() <= 1e-9 * first)
+        .then_some(first)
 }
 
 /// The lowest of each strength; none where a body gives none, whose
@@ -292,12 +350,39 @@ pub(super) fn lowest_factor(
     )
 }
 
+/// The body of a buckling study that yields before the lowest multiplier in
+/// the direction of the loads, and at how many times the loads (mitcad#6634):
+/// its yield strength over its largest von Mises stress under them.
+pub(super) fn yields_before(
+    eigen: &EigenSummary,
+    bodies: &[String],
+    placed: &Placed,
+) -> Option<Value> {
+    let buckles = eigen
+        .modes
+        .iter()
+        .map(|mode| mode.eigenvalue)
+        .filter(|multiplier| *multiplier > 0.0)
+        .fold(f64::INFINITY, f64::min);
+    let (body, multiplier) = bodies
+        .iter()
+        .zip(&placed.solids)
+        .zip(&eigen.stress)
+        .filter(|(_, stress)| **stress > 0.0)
+        .filter_map(|((name, strength), stress)| Some((name, strength.yields? / stress)))
+        .min_by(|a, b| a.1.total_cmp(&b.1))?;
+    (multiplier < buckles).then(|| json!({"body": body, "multiplier": multiplier}))
+}
+
 /// What makes the results' numbers less sure than they look, in words.
 pub(super) fn warnings(results: &StoredResults, placed: &Placed) -> Vec<String> {
     let mut found = Vec::new();
     found.extend(without_yield_strength(results, placed));
     if let Some(nonlinear) = &results.nonlinear {
         found.extend(stretched_too_far(results, nonlinear, placed));
+        if nonlinear.summary.large_displacements {
+            found.extend(strained_past_the_law(results, placed));
+        }
     }
     found.extend(too_hot(results, placed));
     found
@@ -390,13 +475,83 @@ fn stretched_too_far(
     let bodies = results.bodies.iter().zip(&placed.solids);
     bodies
         .zip(largest)
-        .filter_map(|((name, strength), strain)| past_its_data(name, strength, strain))
+        .flat_map(|((name, strength), strain)| {
+            let section = (!nonlinear.summary.large_displacements)
+                .then(|| section_kept(name, strain))
+                .flatten();
+            past_its_data(name, strength, strain)
+                .into_iter()
+                .chain(section)
+        })
         .collect()
 }
 
+/// What a plastic body's largest equivalent plastic strain says of a study
+/// with small displacements (mitcad#6634): the true stress works on the
+/// section as it was, so tension carries `1 + strain` times too much (320.0
+/// for 303.8 MPa at 5 %).
+fn section_kept(name: &str, strain: f64) -> Option<String> {
+    let percent = number((strain * 1e3).round() / 10.0);
+    (strain > 0.02).then(|| {
+        format!(
+            "{name} yields by {percent} %, and with small displacements its section stays as it was: in tension it carries up to about {percent} % too much. Turn on Large Displacements."
+        )
+    })
+}
+
+/// The elastic bodies strained past what the linear elastic law holds for,
+/// over every step kept of a study with large displacements.
+fn strained_past_the_law(results: &StoredResults, placed: &Placed) -> Vec<String> {
+    if !placed.solids.iter().any(|body| body.elastic) {
+        return Vec::new();
+    }
+    let node_bodies = results.mesh.node_bodies();
+    let mut range = vec![(1.0_f64, 1.0_f64); results.bodies.len()];
+    for case in &results.solution.cases {
+        for (strain, body) in case.nodal_strain(&results.mesh).iter().zip(&node_bodies) {
+            let Some((shortest, longest)) = range.get_mut(*body) else {
+                continue;
+            };
+            // Green–Lagrange strains: a length grows by √(1 + 2 E).
+            let [most, _, least] = strain.principal();
+            let stretch = |strain: f64| (1.0 + 2.0 * strain).max(0.0).sqrt();
+            *shortest = shortest.min(stretch(least));
+            *longest = longest.max(stretch(most));
+        }
+    }
+    results
+        .bodies
+        .iter()
+        .zip(&placed.solids)
+        .zip(range)
+        .filter(|((_, strength), _)| strength.elastic)
+        .filter_map(|((name, _), (shortest, longest))| {
+            past_the_elastic_law(name, shortest, longest)
+        })
+        .collect()
+}
+
+/// What an elastic body's shortest and longest stretch say of the law it
+/// follows in large displacements (Saint Venant and Kirchhoff's,
+/// `s = E l (l² − 1) / 2`) against rubber's (Treloar, "The Physics of Rubber
+/// Elasticity": `s = E (l − 1/l²) / 3`).
+fn past_the_elastic_law(name: &str, shortest: f64, longest: f64) -> Option<String> {
+    let change = (1.0 - shortest).max(longest - 1.0);
+    (change > 0.05).then(|| {
+        format!(
+            "{name} is calculated as elastic, and its length changes by up to {} % at one place. That law is for a few percent: a soft body is 12 % too soft at 5 % of compression and 43 % at 20 %, and 13 % and 57 % too stiff in tension. Give its material a rubber law, or let it yield.",
+            number((change * 1e3).round() / 10.0)
+        )
+    })
+}
+
 /// What a body's largest equivalent plastic strain says when it is past the
-/// strain its material breaks at, or past the end of its curve.
+/// strain its material breaks at, or past the end of its curve; of a
+/// material that gives neither, that nobody can tell (mitcad#6634).
 fn past_its_data(name: &str, strength: &BodyStrength, strain: f64) -> Option<String> {
+    /// Stretched by more than this a body is worth a look: the most brittle
+    /// metals in use, cast ones, break at 1 to 3 %.
+    const LARGE: f64 = 0.02;
     // A true strain as a tensile test gives it, % of the length.
     let percent = |strain: f64| number((strain.exp_m1() * 1e4).round() / 100.0);
     if let Some(breaks_at) = strength.breaks_at.filter(|limit| strain > *limit) {
@@ -405,6 +560,14 @@ fn past_its_data(name: &str, strength: &BodyStrength, strain: f64) -> Option<Str
             percent(strain),
             percent(breaks_at)
         ));
+    }
+    if strength.breaks_at.is_none() && strength.curve_end.is_none() {
+        return (strain > LARGE).then(|| {
+            format!(
+                "{name} stretches by {} %. Its material gives neither an elongation at break nor a stress–strain curve, so whether it has broken is not known.",
+                percent(strain)
+            )
+        });
     }
     let end = strength.curve_end.filter(|end| strain > *end)?;
     Some(format!(
@@ -469,6 +632,101 @@ mod tests {
         assert_eq!(weakest([].iter()), BodyStrength::default());
     }
 
+    /// By hand: 250 / 100 = 2.5 of steel, 40 / 10 = 4 of a plastic less
+    /// stressed, a beam of 235 / 47 = 5 or, stressed more, 2; a body without
+    /// a yield strength counts nowhere however stressed it is.
+    #[test]
+    fn the_lowest_factor_is_over_every_body_that_has_a_strength() {
+        use mitcad_fea::{Mesh, Method, StaticResult, StaticSolution, Tet10};
+        let names = ["Plate", "Clip", "Wood"].map(str::to_owned);
+        let mut mesh = Mesh::default();
+        for body in 0..names.len() {
+            for k in 0..10 {
+                mesh.nodes.push([10.0 * body as f64, f64::from(k), 0.0]);
+            }
+            mesh.elements.push(Tet10 {
+                nodes: std::array::from_fn(|k| 10 * body + k),
+                body,
+            });
+        }
+        // Each body's third node is stressed most.
+        let mut stresses = vec![1.0; 30];
+        for (node, stress) in [(2, 100.0), (12, 10.0), (22, 900.0)] {
+            stresses[node] = stress;
+        }
+        let beam = |stress: f64| {
+            let mut station = mitcad_fea::structural_results::MemberStation {
+                at: 30.0,
+                ..Default::default()
+            };
+            station.stress.equivalent = stress;
+            StructuralResults {
+                members: vec![mitcad_fea::structural_results::MemberResults {
+                    name: "Post".to_owned(),
+                    length: 60.0,
+                    end: [0.0, 0.0, 60.0],
+                    cases: vec![vec![station]],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }
+        };
+        let mut results = StoredResults {
+            key: String::new(),
+            mesh,
+            bodies: names.to_vec(),
+            mesh_info: String::new(),
+            solution: StaticSolution {
+                cases: vec![StaticResult {
+                    load_case: "Tip".to_owned(),
+                    displacement: Vec::new(),
+                    strain: Vec::new(),
+                    stress: Vec::new(),
+                    reactions: Vec::new(),
+                    iterations: 0,
+                    applied: Default::default(),
+                }],
+                method: Method::Direct,
+                dofs: 0,
+                memory: 0,
+                device: String::new(),
+                gpu_full: None,
+            },
+            eigen: None,
+            thermal: None,
+            nonlinear: None,
+            contact: None,
+            structural: Some(beam(47.0)),
+            topology: None,
+            printed: None,
+            vibration: None,
+            impact: None,
+        };
+        let of = |yields: Option<f64>| BodyStrength {
+            yields,
+            ..BodyStrength::default()
+        };
+        let placed = Placed {
+            solids: vec![of(Some(250.0)), of(Some(40.0)), of(None)],
+            members: vec![of(Some(235.0))],
+            ..Placed::default()
+        };
+        let lowest = |results: &StoredResults| {
+            lowest_factor(results, &placed, &stresses, "Tip", |body| body.yields)
+        };
+        assert_eq!(
+            lowest(&results),
+            json!({"value": 2.5, "at": [0.0, 2.0, 0.0], "body": "Plate"})
+        );
+        results.structural = Some(beam(117.5));
+        assert_eq!(
+            lowest(&results),
+            json!({"value": 2.0, "at": [0.0, 0.0, 30.0], "body": "Post"})
+        );
+        let none = Placed::default();
+        assert!(lowest_factor(&results, &none, &stresses, "Tip", |b| b.yields).is_null());
+    }
+
     /// PLA is meant for 52 °C and softens at 58 °C; 6061-T6 has lost 21 % of
     /// its proof strength at 200 °C (EN 1999-1-2).
     #[test]
@@ -505,6 +763,71 @@ mod tests {
         );
     }
 
+    /// A column of 10 by 10 by 100 mm of S235, fixed at its foot, pushed with
+    /// 1000 N: 10 MPa against 235, and Euler's 432 MPa.
+    #[test]
+    fn a_short_column_yields_before_it_buckles() {
+        let euler = std::f64::consts::PI.powi(2) * 210_000.0 * 100.0 / 12.0 / (4.0 * 100.0 * 100.0);
+        assert!(
+            (euler * 100.0 - 43_180.0).abs() < 10.0 && euler > 235.0,
+            "{euler}"
+        );
+        let mode = |eigenvalue: f64| mitcad_fea::ModeInfo {
+            eigenvalue,
+            rigid: false,
+            participation: [0.0; 6],
+            effective_mass: [0.0; 6],
+        };
+        let mut eigen = EigenSummary {
+            kind: mitcad_fea::EigenKind::Buckling,
+            modes: vec![mode(-3.0), mode(euler / 10.0)],
+            total_mass: [0.0; 6],
+            centre: [0.0; 3],
+            load_case: None,
+            stress: vec![10.0],
+        };
+        let bodies = ["Column".to_owned()];
+        let placed = Placed {
+            solids: vec![BodyStrength {
+                yields: Some(235.0),
+                ..BodyStrength::default()
+            }],
+            ..Placed::default()
+        };
+        let first = yields_before(&eigen, &bodies, &placed).expect("yields first");
+        assert_eq!(first, json!({"body": "Column", "multiplier": 23.5}));
+        // Twice as long it buckles at a quarter of that.
+        eigen.modes[1].eigenvalue /= 4.0;
+        assert_eq!(yields_before(&eigen, &bodies, &placed), None);
+        assert_eq!(yields_before(&eigen, &bodies, &Placed::default()), None);
+    }
+
+    /// The percents of the note, from the two laws' closed forms; and a
+    /// true stress of 320 MPa at a stretch of 5 % on the first section.
+    #[test]
+    fn a_strain_past_the_law_is_named() {
+        let kirchhoff = |l: f64| l * (l * l - 1.0) / 2.0;
+        let rubber = |l: f64| (l - 1.0 / (l * l)) / 3.0;
+        let said = past_the_elastic_law("Foot", 0.8, 1.1).expect("said");
+        assert!(said.contains("up to 20 % at one place"), "{said}");
+        for (stretch, told) in [
+            (0.95, "12 % too soft at 5 %"),
+            (0.8, "43 % at 20 %"),
+            (1.05, "13 % and"),
+            (1.2, "57 % too stiff"),
+        ] {
+            let off = (kirchhoff(stretch) / rubber(stretch) - 1.0).abs();
+            assert!(said.contains(told), "{told}");
+            assert!(told.starts_with(&format!("{:.0} %", 100.0 * off)), "{off}");
+        }
+        assert_eq!(past_the_elastic_law("Foot", 0.96, 1.04), None);
+
+        let said = section_kept("Bar", 0.05).expect("said");
+        let too_much = 100.0 * (320.0 / (320.0 / 1.05) - 1.0);
+        assert!(said.contains(&format!("about {too_much:.0} % too much")));
+        assert_eq!(section_kept("Bar", 0.01), None);
+    }
+
     /// A tensile test's elongation of 26 % and a curve ending at 5 %, both
     /// as true strains ln(1 + A).
     #[test]
@@ -528,6 +851,14 @@ mod tests {
                 "Clip stretches by 28 %, more than the 26 % its material breaks at. It has broken before this, and the results after the break do not hold."
             )
         );
-        assert_eq!(past_its_data("Clip", &BodyStrength::default(), 0.28), None);
+        // Neither is given: said once the stretch is large.
+        let nothing = BodyStrength::default();
+        assert_eq!(past_its_data("Clip", &nothing, 0.01), None);
+        assert_eq!(
+            past_its_data("Clip", &nothing, 0.28_f64.ln_1p()).as_deref(),
+            Some(
+                "Clip stretches by 28 %. Its material gives neither an elongation at break nor a stress–strain curve, so whether it has broken is not known."
+            )
+        );
     }
 }

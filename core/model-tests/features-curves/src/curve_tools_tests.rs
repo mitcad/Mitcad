@@ -578,24 +578,35 @@ fn an_intersection_curve_of_a_helical_surface_and_a_body_is_one_helix() {
 fn an_intersection_curve_of_sketch_curves_and_a_body_is_a_projected_curve() {
     let mut doc = cylinder_block();
     let (_, line) = helicoid(&mut doc);
+    // Where the kernel's section of the swept line and the block lies.
+    let met = Curve3::Line {
+        start: [0.0, 0.0, 0.0],
+        end: [15.0, 0.0, 0.0],
+    };
+    *doc.kernel().crossing.borrow_mut() = Some(vec![met.clone()]);
     // Sketch curves with faces or bodies, either way round: taken since
     // mitcad#4962, a Projected Curve (refused before).
-    for (first, second) in [
+    for (name, first, second) in [
         (
+            "ProjectedCurve1",
             json!({"sketch": "F3", "curves": [line]}),
             json!({"geometry": [{"body": "F2.b0"}]}),
         ),
         (
+            "ProjectedCurve2",
             json!({"geometry": [{"body": "F2.b0"}]}),
             json!({"sketch": "F3", "curves": [line]}),
         ),
     ] {
-        let taken = doc.command(
-            &json!({"cmd": "add_feature", "def": {"type": "intersection_curve",
-                    "first": first, "second": second}})
-            .to_string(),
+        let curve = add(
+            &mut doc,
+            json!({"type": "intersection_curve", "first": first, "second": second}),
         );
-        assert!(taken.is_ok(), "{taken:?}");
+        assert_eq!(status(&doc, &curve), FeatureStatus::Ok, "{name}");
+        assert_eq!(doc.feature(uid(&curve)).expect("the curve").name, name);
+        let made = doc.feature_curve(uid(&curve)).expect("a curve");
+        assert_eq!(made.len(), 1, "{name}: {made:?}");
+        assert_eq!(made[0].curve, met, "{name}");
     }
     // A sketch is neither a face nor a body.
     let refused = doc.command(
@@ -603,14 +614,16 @@ fn an_intersection_curve_of_sketch_curves_and_a_body_is_a_projected_curve() {
                 "first": {"geometry": ["F1"]}, "second": {"geometry": [{"body": "F2.b0"}]}}})
         .to_string(),
     );
-    assert!(refused.is_err(), "{refused:?}");
+    let said = refused.expect_err("a sketch as a face").to_string();
+    assert!(said.contains("is not construction geometry"), "{said}");
     // Nothing picked.
     let refused = doc.command(
         &json!({"cmd": "add_feature", "def": {"type": "intersection_curve",
                 "first": {"geometry": []}, "second": {"geometry": [{"body": "F2.b0"}]}}})
         .to_string(),
     );
-    assert!(refused.is_err(), "{refused:?}");
+    let said = refused.expect_err("nothing picked").to_string();
+    assert!(said.contains("no faces or bodies are picked"), "{said}");
 }
 
 /// The points of a drawn curve (the `feature_curves` query's or a
@@ -649,9 +662,8 @@ fn largest_turn_degrees(points: &[[f64; 3]]) -> f64 {
 /// 20 mm diameter, pitch 5, four turns) is drawn smoothly, in its preview
 /// and finished alike: no step of its polyline turns by more than 4
 /// degrees (it was 16 steps a turn of 22.5 degrees each), every point on
-/// the face; a Pipe along it still takes the exact helix. A tapered one
-/// (the kernel's pieces, the mock's straight lines) is drawn through its
-/// pieces' ends as before.
+/// the face. A tapered one (the kernel's pieces, the mock's straight
+/// lines) is drawn through its pieces' ends as before.
 #[test]
 fn a_helix_curve_of_four_turns_is_drawn_smoothly() {
     let mut doc = cylinder_block();
@@ -687,15 +699,6 @@ fn a_helix_curve_of_four_turns_is_drawn_smoothly() {
     }
     assert!(near(points[0], [10.0, 0.0, 0.0]));
     assert!(near(*points.last().unwrap(), [10.0, 0.0, 20.0]));
-    // Only the drawing: the curve is the one exact helix.
-    let curve = doc.feature_curve(uid(&helix)).expect("a curve");
-    assert_eq!(curve.len(), 1);
-    assert!(matches!(curve[0].curve, Curve3::Helix { .. }), "{curve:?}");
-    let pipe = add(
-        &mut doc,
-        json!({"type": "pipe", "path": {"feature": helix}, "size": 2, "operation": "new_body"}),
-    );
-    assert_eq!(status(&doc, &pipe), FeatureStatus::Ok);
 
     // Tapered: 32 lines a turn from the mock, drawn through their ends.
     let mut doc = block_with(

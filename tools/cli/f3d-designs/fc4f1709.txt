@@ -66,3 +66,4 @@ check time: 280
 check script: f3d-cusp-profile-rounding-chain-test.cmake
 check traces: MITCAD_PATTERN_TRACE=1
 own test: up to 134 s in the bundle checks of 22.12.2026 (mitcad#6060)
+file size: 5896469

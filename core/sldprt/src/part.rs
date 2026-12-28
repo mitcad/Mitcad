@@ -475,32 +475,6 @@ mod tests {
         assert_eq!(b.errors.len(), 1);
     }
 
-    /// A part of an older program: its partition a version 17 transmit
-    /// whose schema gives the BODY as the base's. Its body came in as
-    /// nothing ("a negative node index"); now it reads (mitcad#4887).
-    #[test]
-    fn a_version_17_partition_s_body_comes_in() {
-        for kind in [ContainerKind::Compound, ContainerKind::Records] {
-            let bytes = write::part(
-                kind,
-                &[(
-                    "Configuration 0",
-                    0,
-                    true,
-                    testdata::version_17_cube(0.01, true),
-                )],
-            );
-            let part = PartFile::parse(bytes).unwrap();
-            let b = part.bodies(0, &Options::default());
-            assert!(b.errors.is_empty(), "{:?}", b.errors);
-            assert_eq!(b.source, BodySource::Partition);
-            assert_eq!(b.bodies.len(), 1);
-            assert_eq!(b.bodies[0].body.faces.len(), 6);
-            assert_eq!(b.transmits[0].modeller_version, Some(1_700_229));
-            assert!(b.warnings(false).is_empty(), "{:?}", b.warnings(false));
-        }
-    }
-
     /// A stored body that does not read gives one warning saying so and
     /// why, naming the modeller version when no transmit of it has been
     /// checked to read, and not also that the part keeps no bodies

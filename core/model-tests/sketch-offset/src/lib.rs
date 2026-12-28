@@ -64,3 +64,7 @@ mod sketch_offset_delete_whole_4525_tests;
 // follow the first offset, its source and what vanishes, after reopening
 // too (mitcad#6368, GitHub mitcad/Mitcad#1895).
 mod sketch_offset_of_derived_6368_tests;
+// The distance labels of offsets of ellipses and splines, which have no
+// dimension: one per distance in every direction, a value set on one edits
+// the offset (mitcad#7206, GitHub mitcad/Mitcad#2005).
+mod sketch_offset_derived_labels_7206_tests;

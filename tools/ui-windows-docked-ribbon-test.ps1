@@ -8,7 +8,7 @@
 # 1280 x 800 window, Docked and then Floating, with a library of one
 # synthetic BUILD profile made here (mitcad-cli: a 20 x 20 bar,
 # tools/ui-scripts/docked-ribbon-bar.json; no supplier's files) fetched
-# from a local git repository (skipped where git is not installed): at the
+# from a local git repository (git is needed): at the
 # start, after a member placed with Build > Profile, in a second design and
 # back in the first, the design in front shows its ribbon, its Browser and
 # its navigation bar, the Docked view's top below the ribbon; a right-click
@@ -25,11 +25,7 @@ param(
 Ui-Init $App $Out $QtBin @{}
 
 $git = Get-Command git -ErrorAction SilentlyContinue
-if (-not $git) {
-  Write-Host 'note: git is not installed; libraries cannot be fetched, nothing to test'
-  Write-Host 'PASS: the ribbon with the design in front (skipped)'
-  exit 0
-}
+if (-not $git) { Ui-Fail 'git is not installed: the libraries cannot be fetched' }
 $work = Join-Path $script:UiOut 'files'
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null

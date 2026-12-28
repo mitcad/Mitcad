@@ -148,4 +148,19 @@ BodyMeasures body_measures(const TopoDS_Shape& raw, const TopoDS_Shape& oriented
 // faces it changed).
 GProp_GProps faces_volume(const std::vector<TopoDS_Face>& faces, const gp_Pnt& at);
 
+// The volume the shape's faces bound within their edges' own curves, about
+// the mean of its vertices: volume_properties(shape) and, along each edge,
+// the strip between the face's curve of it (its pcurve on the surface) and
+// the edge's curve, which lie apart by up to the edge's tolerance. Two faces
+// that share an edge each have a curve of their own there, so faces taken
+// along their pcurves alone leave a gap of the width between the two; with
+// the strips they close. For comparing two bodies more closely than such a
+// gap times its distance from the vertices' mean (a rounding's face put on
+// its torus, mitcad#7186); the geometry kernel's integration has the same
+// strips (OCCT port patch 2284, mitcad#2284), but takes one rule of at most
+// 61 points over a whole edge. An edge of a tolerance up to 1e-7 mm, one
+// without a curve, a degenerated one and one whose curves do not run
+// together (SameParameter) has none.
+double closed_volume(const TopoDS_Shape& shape);
+
 } // namespace mitcad::analysis

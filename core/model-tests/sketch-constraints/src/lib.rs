@@ -145,3 +145,7 @@ mod sketch_solves_counted_6627_tests;
 // A Fit Point Spline handle's tip as a point, and handles with lines,
 // circles and arcs (mitcad#6707, GitHub mitcad/Mitcad#1931).
 mod sketch_handle_tips_6707_tests;
+
+// Dimensions whose value is a parameter's name alone, marked in the sketch
+// query (mitcad#7410).
+mod sketch_parameter_links_7410_tests;

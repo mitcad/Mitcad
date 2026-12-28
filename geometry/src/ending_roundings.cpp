@@ -441,12 +441,12 @@ std::optional<EndingRoundings> filled(const Shape& body, const std::vector<int>&
     return std::nullopt;
   }
   const TopoDS_Shape whole = removal.Shape();
-  const double before = std::abs(volume_of(body.occt()));
+  const double before = std::abs(closed_volume_of(body.occt()));
   const double least = 1.0e-9 * std::max(1.0, before);
   if (solid_count(whole) != 1 || !BRepCheck_Analyzer(whole).IsValid() ||
-      std::abs(volume_of(whole)) <= before + least) {
+      std::abs(closed_volume_of(whole)) <= before + least) {
     why = found + "without the faces no valid larger solid: " + std::to_string(solid_count(whole)) +
-          " solid(s), volume " + std::to_string(std::abs(volume_of(whole))) + " after " + std::to_string(before);
+          " solid(s), volume " + std::to_string(std::abs(closed_volume_of(whole))) + " after " + std::to_string(before);
     return std::nullopt;
   }
   // The space filled.
@@ -467,7 +467,7 @@ std::optional<EndingRoundings> filled(const Shape& body, const std::vector<int>&
   std::vector<TopoDS_Shape> spaces;
   double space = 0.0;
   for (TopExp_Explorer ex(cut.Shape(), TopAbs_SOLID); ex.More(); ex.Next()) {
-    const double volume = std::abs(volume_of(ex.Current()));
+    const double volume = std::abs(closed_volume_of(ex.Current()));
     if (volume > least) {
       spaces.push_back(ex.Current());
       space += volume;
@@ -476,9 +476,9 @@ std::optional<EndingRoundings> filled(const Shape& body, const std::vector<int>&
   // (All of it, and nothing of the body gone: what is cut out again leaves
   // the body as it was.)
   if (spaces.empty() ||
-      std::abs(std::abs(volume_of(whole)) - before - space) > 1.0e-6 * std::max(1.0, before)) {
+      std::abs(std::abs(closed_volume_of(whole)) - before - space) > 1.0e-6 * std::max(1.0, before)) {
     why = found + "the space filled is not what was added: volume " + std::to_string(space) + ", added " +
-          std::to_string(std::abs(volume_of(whole)) - before);
+          std::to_string(std::abs(closed_volume_of(whole)) - before);
     return std::nullopt;
   }
   why = found + "failed naming the body filled";

@@ -78,5 +78,7 @@ restart() {
 }
 
 restart "Floating" --chrome=floating
-restart "Docked" --chrome=docked
+if ui_layout_part docked; then
+  restart "Docked" --chrome=docked
+fi
 ui_finish 'UI sketch Project picks: the setting across a restart'

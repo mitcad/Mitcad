@@ -65,3 +65,10 @@ mod curve_feature_cut_5358_tests;
 mod flatten_6260_tests;
 // Tapers on surface extrusions of curves (mitcad#6980).
 mod curve_tapers_6980_tests;
+// Boundary Surface leaving a plane at right angles along curves in it
+// (mitcad#6981).
+mod boundary_normal_plane_6981_tests;
+// Rebuild Surface: faces with fewer control points (mitcad#6976).
+mod rebuild_surface_6976_tests;
+// Living Hinge: staggered slits cut through a flat plate (mitcad#7214).
+mod living_hinge_tests;

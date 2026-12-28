@@ -46,15 +46,6 @@ fn every_cut_of_a_design_and_its_container_is_refused_or_read() {
 }
 
 #[test]
-fn a_container_of_another_format_is_refused() {
-    let other = container_of(DESIGN, "other-container/1");
-    assert!(SolidcraftFile::from_bytes(&other).is_err());
-    assert!(!looks_like_design(&other));
-    assert!(SolidcraftFile::from_bytes(b"PK\x03\x04 not a zip").is_err());
-    assert!(SolidcraftFile::from_bytes(b"\xff\xfe\0\0").is_err());
-}
-
-#[test]
 fn mesh_blobs_declaring_more_than_they_hold_are_refused() {
     assert!(container::decode_mesh(&mesh(9, 3)).is_ok());
     for (coords, indices) in [

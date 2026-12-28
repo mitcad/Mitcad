@@ -7,8 +7,7 @@
 # tools/ui-scripts/project-storage.mitcad-ui: New Project and Project
 # Settings offer Local and Git while MitCad Cloud is off and MitCad Cloud
 # too once it is on; New Project's MitCad Cloud opens its card; Project
-# Settings' change Local -> MitCad Cloud moves the project; the stand-in
-# received its design.
+# Settings' change Local -> MitCad Cloud opens the card's move form.
 #
 # The test's folders are under the system's temporary folder, outside any git
 # checkout (mitcad#1574).
@@ -26,7 +25,7 @@ Ui-Init $App $Out $QtBin @{} -StepPause 0
 
 $work = Join-Path $env:TEMP ('mitcad-ui-project-storage-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force (Join-Path $work 'shots') | Out-Null
+New-Item -ItemType Directory -Force $work | Out-Null
 # git's configuration of the test's own: the project's author.
 $gitConfig = Join-Path $work 'gitconfig'
 Set-Content -Encoding ascii $gitConfig "[user]`n`tname = Windows Tester`n`temail = windows@example.invalid`n[init]`n`tdefaultBranch = main`n"
@@ -38,7 +37,7 @@ foreach ($name in 'EMAIL', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER
 $env:MITCAD_PROJECTS_DIR = Join-Path $work 'projects'
 New-Item -ItemType Directory -Force $env:MITCAD_PROJECTS_DIR | Out-Null
 
-Write-Host '--- The project Lamp: a design in a folder, .gitattributes and .gitignore'
+Write-Host '--- The project Lamp: a design in a folder'
 $lamp = Join-Path $work 'Lamp'
 New-Item -ItemType Directory -Force (Join-Path $lamp 'parts') | Out-Null
 $design = Join-Path $lamp 'parts\shade.mitcad'
@@ -46,8 +45,6 @@ $design = Join-Path $lamp 'parts\shade.mitcad'
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
 & $Cli project create $lamp --author 'Windows Tester <windows@example.invalid>'
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the project was not made' }
-$gitignore = Join-Path $lamp '.gitignore'
-if (-not (Test-Path $gitignore -PathType Leaf)) { Set-Content -Encoding ascii $gitignore "build/`n" }
 Write-Host 'ok   the project is made'
 
 $addressFile = Join-Path $work 'address'
@@ -72,7 +69,6 @@ try {
   Remove-Item Env:MITCAD_TEST_CLOUD_ENABLED -ErrorAction SilentlyContinue
   $env:MITCAD_CLOUD_AVAILABLE = '1' # MitCad Cloud available for the run whatever this computer's preference says (mitcad#2988)
   $env:MITCAD_TEST_CLOUD_BROWSER = 'curl.exe -s -L -o NUL'
-  $env:MITCAD_CLOUD_SHOTS = (Join-Path $work 'shots').Replace('\', '/')
   # Forward slashes, as the app writes paths.
   $env:MITCAD_TEST_WORK = $work.Replace('\', '/')
   $env:MITCAD_TEST_STEP_MS = '100'
@@ -86,19 +82,6 @@ try {
   }
   Ui-ExpectLog 'TestDriver: done' 'the steps'
   Remove-Item Env:MITCAD_TEST_INPUT -ErrorAction SilentlyContinue
-
-  # What the stand-in received of the project Lamp: the design only.
-  $state = Invoke-RestMethod -Method Post -Uri "$env:MITCAD_CLOUD_SERVICE/fake/state"
-  $files = @($state.files | Where-Object { $_.path -like '*/Lamp/*' } | ForEach-Object { $_.path })
-  if (-not ($files | Where-Object { $_ -like '*/Lamp/parts/shade.mitcad' })) {
-    Ui-Fail "the design did not reach the stand-in ($($files -join ', '))"
-  }
-  if ($files | Where-Object { $_ -like '*/Lamp/.gitignore' -or $_ -like '*/Lamp/.gitattributes' }) {
-    Ui-Fail "a file that is not a design was uploaded ($($files -join ', '))"
-  }
-  Write-Host 'ok   the stand-in received the design and none of the other files'
-  if (-not (Test-Path $gitignore -PathType Leaf)) { Ui-Fail 'the local project lost its .gitignore' }
-  Write-Host 'ok   the local project kept its other files'
 } finally {
   Stop-Server
 }

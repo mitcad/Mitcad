@@ -7,7 +7,8 @@
 #   2. The search finds the settings it found before, on their new pages:
 #      "anaglyph" and "calibrate" on 3D View, "autosave" on Files and
 #      Saving (the page as a whole, by its keyword), "slicer" on 3D Print,
-#      "dark" Appearance's Theme and Sketch's dark value fields. The list
+#      "dark" Appearance's Theme and Sketch's dark value fields, "render
+#      device", "gpu" and "cuda" Graphics (mitcad#6956). The list
 #      shows the page found; the headings are never counted. Navigation
 #      may follow the page: its gesture lists name commands such as
 #      Anaglyph 3D, Calibrate Image Reference and Send to Slicer.
@@ -18,6 +19,7 @@
 #      pen pointer on Sketch, the render device's place on Graphics; Ground
 #      first component on Design (mitcad#6108); Drag the Timeline out by its
 #      edge on Browser and Timeline, on (mitcad#6989).
+#   5. AI Assistants, Updates and Diagnostics opened by their commands.
 # Run by tools/ui-preferences-pages-test.sh (Linux),
 # tools/ui-windows-preferences-pages-test.ps1 (Windows) and
 # tools/ui-macos-preferences-pages-test.sh (macOS).
@@ -56,6 +58,15 @@ wait-log '^Preferences search: "dark": [0-9]+ matches on Appearance, (.*, )?Sket
 expect-log '^Preferences search on Appearance: .*Theme'
 expect-log '^Preferences search on Sketch: .*Dark value fields on a dark view'
 expect-widget-property preferencesTheme preferencesSearchMatch true
+mark
+invoke-widget preferencesSearch setText 'render device'
+wait-log '^Preferences search: "render device": [0-9]+ matches on (.*, )?Graphics(, .*)?$'
+mark
+invoke-widget preferencesSearch setText gpu
+wait-log '^Preferences search: "gpu": [0-9]+ matches on (.*, )?Graphics(, .*)?$'
+mark
+invoke-widget preferencesSearch setText cuda
+wait-log '^Preferences search: "cuda": [0-9]+ matches on (.*, )?Graphics(, .*)?$'
 focus-widget preferencesSearch
 key Escape
 expect-widget-property preferencesSearch text ''
@@ -102,48 +113,7 @@ expect-widget-property groundFirstComponent visible true
 # Default material under it (mitcad#6570).
 expect-widget-property newDesignMaterial visible true
 
-# 5. The look of every page (mitcad#5812's look check): a picture of the
-# window on each page in MITCAD_TEST_LOOK_DIR, nothing without it. The
-# pages of MitCad Cloud and Links, shown only where MitCad Cloud is
-# available, are left out; the Connect group's others by their commands.
-click-row preferencesPages 1
-look-picture preferences-01-appearance dialog
-click-row preferencesPages 2
-look-picture preferences-02-3d-view dialog
-click-row preferencesPages 3
-look-picture preferences-03-browser-and-timeline dialog
-click-row preferencesPages 4
-look-picture preferences-04-graphics dialog
-click-row preferencesPages 6
-look-picture preferences-06-general dialog
-click-row preferencesPages 7
-look-picture preferences-07-design dialog
-click-row preferencesPages 8
-look-picture preferences-08-sketch dialog
-click-row preferencesPages 9
-look-picture preferences-09-assembly dialog
-click-row preferencesPages 10
-look-picture preferences-10-drawings dialog
-click-row preferencesPages 11
-look-picture preferences-11-3d-print dialog
-click-row preferencesPages 12
-look-picture preferences-12-extrude dialog
-click-row preferencesPages 13
-look-picture preferences-13-selection-card dialog
-click-row preferencesPages 15
-look-picture preferences-15-files-and-saving dialog
-click-row preferencesPages 16
-look-picture preferences-16-git dialog
-click-row preferencesPages 17
-look-picture preferences-17-cache dialog
-click-row preferencesPages 18
-look-picture preferences-18-textures dialog
-click-row preferencesPages 19
-look-picture preferences-19-fonts dialog
-click-row preferencesPages 20
-look-picture preferences-20-suppliers dialog
-click-row preferencesPages 22
-look-picture preferences-22-navigation dialog
+# 5. The Connect group's pages by their commands.
 focus-widget preferencesSearch
 key ${MITCAD_TEST_PREFERENCES_DONE}
 expect-dialog-gone '^(Preferences|Settings)$'
@@ -152,7 +122,6 @@ wait-idle
 command tools.preferences.agents
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property preferencesPageTitle text 'AI Assistants'
-look-picture preferences-30-ai-assistants dialog
 focus-widget preferencesSearch
 key ${MITCAD_TEST_PREFERENCES_DONE}
 expect-dialog-gone '^(Preferences|Settings)$'
@@ -160,7 +129,7 @@ focus-main
 wait-idle
 command tools.preferences.updates
 focus-dialog '^(Preferences|Settings)$'
-look-picture preferences-31-updates dialog
+expect-widget-property preferencesPageTitle text Updates
 focus-widget preferencesSearch
 key ${MITCAD_TEST_PREFERENCES_DONE}
 expect-dialog-gone '^(Preferences|Settings)$'
@@ -168,7 +137,7 @@ focus-main
 wait-idle
 command tools.preferences.diagnostics
 focus-dialog '^(Preferences|Settings)$'
-look-picture preferences-32-diagnostics dialog
+expect-widget-property preferencesPageTitle text Diagnostics
 focus-widget preferencesSearch
 key ${MITCAD_TEST_PREFERENCES_DONE}
 expect-dialog-gone '^(Preferences|Settings)$'

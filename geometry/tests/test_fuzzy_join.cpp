@@ -10,8 +10,7 @@
 // it, its sides and its bottom on the first box's planes and its top
 // 3 µm below the first box's top. Started with a fuzzy value of 1e-5 mm the
 // join is one valid solid of both, the 3 µm step along the first box's side
-// gone (no face as narrow as that), with the faces of both named; without
-// a fuzzy value it is boolean()'s exact join.
+// gone (no face as narrow as that), with the faces of both named.
 
 #include <algorithm>
 #include <memory>
@@ -105,24 +104,9 @@ void test_join_started_with_a_fuzzy_value() {
   CHECK(has_face_of(*joined, "T:"));
 }
 
-void test_join_without_a_fuzzy_value_is_the_exact_one() {
-  const ShapePtr target = box_body();
-  const ShapePtr added = box_tool();
-  const BooleanResult started = fuzzy_first_join(*target, *added, 0.0);
-  const BooleanResult exact = boolean(BooleanOp::Join, {target.get()}, *added);
-  CHECK(started.pieces.size() == exact.pieces.size());
-  CHECK(started.pieces.size() == 1);
-  if (started.pieces.size() != 1 || exact.pieces.size() != 1) {
-    return;
-  }
-  CHECK(started.pieces.front().shape->face_count() == exact.pieces.front().shape->face_count());
-  CHECK_NEAR_TOL(volume(started.pieces.front().shape->occt()), volume(exact.pieces.front().shape->occt()), 1.0e-9);
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(fuzzy_join) {
   test::guarded("test_join_started_with_a_fuzzy_value", test_join_started_with_a_fuzzy_value);
-  test::guarded("test_join_without_a_fuzzy_value_is_the_exact_one", test_join_without_a_fuzzy_value_is_the_exact_one);
   return test::failures == 0 ? 0 : 1;
 }

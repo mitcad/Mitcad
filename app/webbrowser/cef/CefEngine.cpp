@@ -36,6 +36,7 @@
 #include "CefMainLoop.hpp"
 #include "CefView.hpp"
 #include "framework/ShutdownModuleStep.hpp"
+#include "mcp/LogNames.hpp"
 #include "webbrowser/BrowserDiagnostics.hpp"
 #include "webbrowser/BrowserSandbox.hpp"
 #include "webbrowser/TutorialPageRules.hpp"
@@ -750,7 +751,7 @@ void fallBackIfFailed() {
   const QString marker = QDir(state.profile).filePath(QLatin1String(browserdiag::kSoftwareMarker));
   if (!browserdiag::writeSoftwareMarker(marker, QStringLiteral(CEF_VERSION), state.failure)) {
     qWarning().noquote() << QStringLiteral("Component browser: the GPU's marker could not be written: %1")
-                                .arg(QDir::toNativeSeparators(marker));
+                                .arg(logname::file(QDir::toNativeSeparators(marker)));
     state.failurePending = false;
     state.markerFailed = true;
     return;

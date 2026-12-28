@@ -2,8 +2,8 @@
 # Every Rust test file is a module of a test binary (mitcad#2496,
 # docs/development.md "Adding a Rust test"): a source scan, without a build,
 # of the packages under core/ and tools/. A file tests/<name>.rs would be a
-# test binary of its own, and a file in a tests folder that no mod
-# declaration reaches is never built or run. The command names the folders
+# test binary of its own, and a file in a tests folder or under src/ that no
+# mod declaration reaches is never built or run. The command names the folders
 # it reads, so that check-all's fingerprint reruns it when they change.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)

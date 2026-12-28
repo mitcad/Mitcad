@@ -8,8 +8,7 @@
 //! tool's centre of mass as before (the `.FCStd` import's Scaled
 //! transformations write no `scale_about`). An extruded cut from the
 //! block's bottom keeps its start on that face with `scale_about` contact
-//! and its centre of mass without it. The options are checked. The real
-//! kernel's open holes: `tools/cli/scale-about-contact-reported-test.py`.
+//! and its centre of mass without it. The options are checked.
 
 use serde_json::{Value, json};
 
@@ -161,8 +160,7 @@ fn a_scaled_pattern_of_a_hole_keeps_its_start_with_scale_about_contact() {
     // mass, no hole built again with another diameter. The mock kernel's
     // hole tool has no bounds, so its centre of mass cannot be measured
     // here and the pattern may fail; only that no hole is rebuilt scaled is
-    // checked (the real kernel's copies about the centre of mass:
-    // `tools/cli/scale-about-contact-reported-test.py`, `holes-center`).
+    // checked.
     doc.kernel().measures.set(true);
     let from = doc.kernel().specs.borrow().len();
     doc.edit_feature(uid, &def(pattern("F3", 4, 14.0, 0.7, "adjust", false)))

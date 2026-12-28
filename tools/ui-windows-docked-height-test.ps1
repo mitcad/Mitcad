@@ -91,7 +91,7 @@ function Expect-Scrolls([string]$Description) {
 }
 
 Write-Host '--- 1. The design opens folded'
-Ui-StartApp 'docked-height' @('--open', $design)
+Ui-StartApp 'docked-height' @('--open', $design) -Docked
 Ui-ExpectLog 'docked-height.mitcad' 'the design opened'
 Ui-ExpectLog 'Window layout: window ' 'the window logged its layout'
 Ui-ExpectLog 'Browser opened folded: ' 'the 30 bodies do not fit: the design opens folded'

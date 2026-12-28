@@ -24,7 +24,9 @@
 //! grid (mitcad#5970). A point with its `slide` stays on the line along it
 //! and goes to the grid's line across it: a section's cut line's end turned
 //! onto a multiple of 45 degrees, an offset section's end along its leg and
-//! its leg across itself (mitcad#6124).
+//! its leg across itself (mitcad#6124). While Center Dimension Text is on
+//! too (mitcad#7441) a linear dimension's click and drag put the middle of
+//! its line on the grid, its text in the middle between its extension lines.
 
 use std::collections::HashMap;
 
@@ -41,6 +43,8 @@ use super::drawing_annotations::{
 use super::drawing_annotations::{adds_on_sheet, snap_new_drawn};
 // A drag of one (mitcad#5682).
 use super::drawing_annotations::snap_moved_drawn;
+// A drag of an inspection item (mitcad#6963).
+use super::drawing_annotations::snap_inspection_drag;
 use super::drawings::{Evaluated, group_json};
 use super::prelude::*;
 use mitcad_model::Document;
@@ -397,9 +401,18 @@ fn snap_new<K: Kernel>(
         doc.placing_annotation(&view, c, asked, drawing.next_annotation_id())?;
     let frame = view.frame();
     let mut from = None;
+    // Its text kept in the middle, its line's middle on the grid
+    // (mitcad#7441).
+    let centers =
+        drawing.defaults.center_dimension_text && annotation.kind == AnnotationType::Linear;
     // On its view's grid while Snap to Grid is on, in place of the
     // spacing of the dimension before (mitcad#4137).
     let (to, snap) = match grid {
+        Some(step) if centers => {
+            let origin = grid_origin(drawing, Some(view_id), annotation.kind);
+            let to = grid::place_centered(&annotation, &seen, &frame, at, origin, step);
+            (to, None)
+        }
         Some(step) => {
             let origin = grid_origin(drawing, Some(view_id), annotation.kind);
             let to = grid::snap_place(&annotation, &seen, &frame, at, origin, step);
@@ -422,6 +435,7 @@ fn snap_new<K: Kernel>(
     // `on_grid` puts it (mitcad#4276).
     if let Some(step) = grid
         && placed.kind == AnnotationType::Linear
+        && !centers
     {
         let origin = grid_origin(drawing, Some(view_id), placed.kind);
         let words = doc.value_words(drawing, si, &view, &placed);
@@ -526,8 +540,16 @@ fn snap_moved<K: Kernel>(
     let Some(view_id) = on else {
         // An annotation of what is drawn on the sheet (mitcad#5682): as a
         // view's annotation's drag snaps.
-        if let Some(value) = snap_moved_drawn(doc, drawing, si, id, delta, free, grid) {
+        let centers = drawing.defaults.center_dimension_text && !together;
+        if let Some(value) = snap_moved_drawn(doc, drawing, si, id, delta, (free, centers), grid) {
             return Ok(value);
+        }
+        // An inspection item (mitcad#6963): a table onto the frame or the
+        // title block, it and a fiducial on the grid.
+        if drawing.find_inspection(id).is_some() {
+            let dock = !free && !together;
+            let snapped = snap_inspection_drag(doc, drawing, id, delta, dock, grid);
+            return Ok(snapped.unwrap_or(unsnapped));
         }
         let sheet = &drawing.sheets[si];
         let at = sheet
@@ -713,9 +735,19 @@ fn snap_moved<K: Kernel>(
     .flatten();
     let lettered = view.frame_with(drawing.defaults.text(annotation.height));
     let mut from = None;
+    let mut placed = annotation.clone();
+    // A linear dimension dragged alone keeps its text in the middle, its
+    // line's middle on the grid (mitcad#7441).
+    let centered = grid
+        .filter(|_| drawing.defaults.center_dimension_text && !together)
+        .and_then(|step| {
+            let words = words.as_ref();
+            grid::move_centered(&mut placed, &seen, &lettered, words, delta, origin, step)
+        });
     // On its view's grid while Snap to Grid is on, in place of the
     // spacing of the dimension before (mitcad#4137).
     let (to, snap) = match grid {
+        Some(_) if centered.is_some() => (centered.unwrap_or(delta), None),
         Some(step) => {
             let to = match &words {
                 Some(words) => grid::snap_move(
@@ -741,8 +773,8 @@ fn snap_moved<K: Kernel>(
             (snap.map_or(delta, |s| s.to), snap)
         }
     };
-    let mut placed = annotation.clone();
     match &words {
+        _ if centered.is_some() => {}
         Some(words) => annotate::moved(&mut placed, &seen, &lettered, Some(words), to),
         None => annotate::moved(&mut placed, &seen, &frame, None, to),
     }
@@ -851,7 +883,7 @@ fn snap_arrow_moved<K: Kernel>(
     }
     if !arrow.by.is_finite() {
         return Err(ApiError(
-            "an arrow's move is a number of millimetres".to_owned(),
+            "an arrow's move is a number of millimeters".to_owned(),
         ));
     }
     let grid = if free {
@@ -942,7 +974,7 @@ fn snap_point<K: Kernel>(
     let drawing = doc.find_drawing(&point.drawing)?;
     if !point.at.iter().all(|v| v.is_finite()) {
         return Err(ApiError(
-            "a point to snap is two numbers of millimetres".to_owned(),
+            "a point to snap is two numbers of millimeters".to_owned(),
         ));
     }
     if let Some(d) = point.slide {

@@ -1949,6 +1949,13 @@ public:
     const CGFloat line = [[NSLayoutManager new] defaultLineHeightForFont:font];
     return std::max<CGFloat>({minimum, static_cast<CGFloat>(view->sizeHintForRow(row)), std::ceil(lines * line)});
   }
+  // An outline's row as high as its picture needs (NativePictureSizeRole:
+  // the Projects panel's design rows with Show Previews, mitcad#7411).
+  CGFloat pictureRowHeight(NSTableView* table, MitcadNativeModelNode* node) const {
+    if (node == nil || !node->index.isValid()) return table.rowHeight;
+    const QSize picture = QModelIndex(node->index).siblingAtColumn(0).data(NativePictureSizeRole).toSize();
+    return picture.isValid() ? std::max<CGFloat>(table.rowHeight, picture.height() + 4) : table.rowHeight;
+  }
   CGFloat modelRowHeight(NSTableView* table, NSInteger row) {
     const int id = modelBinding(table);
     if (id < 0 || static_cast<std::size_t>(id) >= m_bindings.size()) return table.rowHeight;
@@ -2067,7 +2074,11 @@ public:
       CGFloat inset = 4;
       const QVariant decoration = index.data(Qt::DecorationRole);
       QPixmap icon;
-      if (decoration.canConvert<QIcon>()) { icon = decoration.value<QIcon>().pixmap(std::max(18, std::min(80, view->iconSize().height())), std::max(18, std::min(80, view->iconSize().height()))); }
+      // A picture of its own size (Show Previews, mitcad#7411), else an icon.
+      const QSize picture = index.data(NativePictureSizeRole).toSize();
+      if (picture.isValid() && decoration.canConvert<QIcon>()) {
+        icon = decoration.value<QIcon>().pixmap(picture, table.window != nil ? table.window.backingScaleFactor : 2.0);
+      } else if (decoration.canConvert<QIcon>()) { icon = decoration.value<QIcon>().pixmap(std::max(18, std::min(80, view->iconSize().height())), std::max(18, std::min(80, view->iconSize().height()))); }
       else if (decoration.canConvert<QPixmap>()) { icon = decoration.value<QPixmap>(); }
       if (!icon.isNull()) {
         NSImageView* preview = [NSImageView new];
@@ -2081,11 +2092,13 @@ public:
         cell.imageView = preview;
         [cell addSubview:preview];
         const CGFloat side = std::max<CGFloat>(18, std::min<CGFloat>(80, table.rowHeight - 4));
+        const CGFloat pictureWidth = picture.isValid() ? CGFloat(picture.width()) : side;
+        const CGFloat pictureHeight = picture.isValid() ? CGFloat(picture.height()) : side;
         [preview.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor constant:3].active = YES;
         [preview.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor].active = YES;
-        [preview.widthAnchor constraintEqualToConstant:side].active = YES;
-        [preview.heightAnchor constraintEqualToConstant:side].active = YES;
-        inset = side + 8;
+        [preview.widthAnchor constraintEqualToConstant:pictureWidth].active = YES;
+        [preview.heightAnchor constraintEqualToConstant:pictureHeight].active = YES;
+        inset = pictureWidth + 8;
       }
       [field.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor constant:inset].active = YES;
       [field.trailingAnchor constraintEqualToAnchor:cell.trailingAnchor constant:-4].active = YES;
@@ -2649,7 +2662,12 @@ public:
     const QModelIndex index = modelIndex(table, row, modelColumn(table, [table columnAtPoint:point]));
     if (view != nullptr && index.isValid()) {
       QPointer<QAbstractItemView> presenter(view);
-      view->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+      // The menu of one of several selected rows is theirs (mitcad#7004), as
+      // the shared view's right press leaves them selected.
+      const bool together = view->selectionMode() == QAbstractItemView::ExtendedSelection &&
+          view->selectionModel()->isSelected(index);
+      view->selectionModel()->setCurrentIndex(index, together ? QItemSelectionModel::SelectionFlags(QItemSelectionModel::NoUpdate)
+                                                              : QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
       if (alive == nullptr || presenter == nullptr) { return; }
       // Existing custom-context handlers resolve indexAt against the
       // presenter view's layout, which remains the authoritative model.
@@ -5405,8 +5423,7 @@ QAction* execNativeMenu(QMenu* menu, const QPoint& point) {
   return owner != nullptr && owner->modelSelectable(view, item);
 }
 - (CGFloat)outlineView:(NSOutlineView*)view heightOfRowByItem:(id)item {
-  (void)item;
-  return view.rowHeight;
+  return owner != nullptr ? owner->pictureRowHeight(view, item) : view.rowHeight;
 }
 - (void)outlineViewSelectionDidChange:(NSNotification*)notification { if (owner != nullptr) { owner->modelSelection(notification.object); } }
 - (NSTableRowView*)outlineView:(NSOutlineView*)view rowViewForItem:(id)item {

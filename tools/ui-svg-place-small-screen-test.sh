@@ -27,6 +27,7 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/svg-place.mitcad-ui
 ui_start_display
 for layout in docked floating; do
+  ui_layout_pass "$layout" || continue
   echo "=== The $layout layout on a screen of 1024 x 768"
   # The drawing and the picture of each layout in a folder of its own.
   export MITCAD_TEST_WORK=$work/$layout

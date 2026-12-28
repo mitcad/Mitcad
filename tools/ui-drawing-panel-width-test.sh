@@ -193,21 +193,23 @@ wait_width "Drawing panel drawingViewShows" $((shows + wide - 280)) "Shows keeps
 
 echo "--- Docked, at the next start: the width again, and wider still"
 ui_stop_app
-ui_start_app --open "$FILE" --no-native-dialogs
-UI_MARK=0 # a new log
-ui_expect_log "plates.mitcad" "the design opened"
-drawings_in_sight
-open_drawing
-ui_expect_log "Drawing panel width $wide (remembered)" "the width read from the settings"
-select_view
-wait_width "Drawing panel" "$wide" "the panel has its width again"
-wait_width "Drawing panel drawingViewShows" $((shows + wide - 280)) "Shows has its width again"
-ui_mark
-ui_step "drag the panel's edge to the left" ui_drag_from "Drawing panel edge" $((-60 * UI_SCALE)) 0
-wider=$(remembered)
-[ -n "$wider" ] && [ "$wider" -ge $((wide + 40)) ] || ui_fail "the docked panel is ${wider:-?} px wide (was $wide)"
-echo "ok   the docked panel is $wider px wide (was $wide)"
-wait_width "Drawing panel drawingViewShows" $((shows + wider - 280)) "Shows wider by the same amount, docked"
+if ui_layout_part docked; then
+  ui_start_app --open "$FILE" --no-native-dialogs --chrome=docked
+  UI_MARK=0 # a new log
+  ui_expect_log "plates.mitcad" "the design opened"
+  drawings_in_sight
+  open_drawing
+  ui_expect_log "Drawing panel width $wide (remembered)" "the width read from the settings"
+  select_view
+  wait_width "Drawing panel" "$wide" "the panel has its width again"
+  wait_width "Drawing panel drawingViewShows" $((shows + wide - 280)) "Shows has its width again"
+  ui_mark
+  ui_step "drag the panel's edge to the left" ui_drag_from "Drawing panel edge" $((-60 * UI_SCALE)) 0
+  wider=$(remembered)
+  [ -n "$wider" ] && [ "$wider" -ge $((wide + 40)) ] || ui_fail "the docked panel is ${wider:-?} px wide (was $wide)"
+  echo "ok   the docked panel is $wider px wide (was $wide)"
+  wait_width "Drawing panel drawingViewShows" $((shows + wider - 280)) "Shows wider by the same amount, docked"
+fi
 
 grep -q "Drawing command refused" "$UI_LOG" && ui_fail "a drawing command was refused"
 ui_finish "UI drawing panel width test"

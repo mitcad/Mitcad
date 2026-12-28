@@ -26,6 +26,7 @@
 #include "../framework/Command.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/ModelMessages.hpp"
+#include "../mcp/LogNames.hpp"
 #include "DocumentHost.hpp"
 #include "RecognizedThreadText.hpp"
 
@@ -68,7 +69,7 @@ void recognizeThreads(DocumentHost& host, QWidget* parent, const QString& body, 
     }
   } catch (const std::exception& e) {
     const QString error = QString::fromUtf8(e.what());
-    qDebug().noquote() << QStringLiteral("Recognize Threads in %1 refused: %2").arg(body, error);
+    qDebug().noquote() << QStringLiteral("Recognize Threads in %1 refused: %2").arg(body, logname::text(error));
     host.showStatus(Text::tr("Could not recognize threads in %1: %2").arg(bodyName, modelMessage(error)),
                     NoticeLevel::Warning);
     return;
@@ -239,7 +240,8 @@ void recognizeThreads(DocumentHost& host, QWidget* parent, const QString& body, 
                              {QStringLiteral("body"), body},
                              {QStringLiteral("threads"), picks}},
                             &result)) {
-    qDebug().noquote() << QStringLiteral("Convert Threads in %1 refused: %2").arg(body, host.lastError());
+    qDebug().noquote() << QStringLiteral("Convert Threads in %1 refused: %2")
+                              .arg(body, logname::text(host.lastError()));
     return;
   }
   const int converted = static_cast<int>(result.value(QStringLiteral("converted")).toArray().size());

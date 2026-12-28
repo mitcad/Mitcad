@@ -183,11 +183,7 @@ Write-Host 'ok   the preview goes with the pointer'
 
 Write-Host '--- A BUILD joint: a member on a post''s side'
 $git = Get-Command git -ErrorAction SilentlyContinue
-if (-not $git) {
-  Write-Host 'note: git is not installed; the library cannot be fetched, the BUILD joint is not tested'
-  Ui-Finish 'UI Windows joint highlight test'
-  exit 0
-}
+if (-not $git) { Ui-Fail 'git is not installed: the library cannot be fetched' }
 $gitConfig = Join-Path $work 'gitconfig'
 Set-Content -Encoding ascii $gitConfig ''
 $env:GIT_CONFIG_GLOBAL = $gitConfig

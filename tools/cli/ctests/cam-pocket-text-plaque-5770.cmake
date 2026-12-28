@@ -5,7 +5,8 @@
 # by stage (the font file's one contour, the sketch's one region, the
 # floor's one closed loop of edges on the font's outline, one CAM outline),
 # three Pockets of the floor (1, 2 mm with Order by Depth and 3 mm end
-# mills) clear of every letter as the font draws it, the posted program
+# mills) clear of every letter as the font draws it and over the floor's
+# round opening (mitcad#7120), the posted program
 # the preview's, Simulate without gouges with the letters uncut and the
 # reachable floor cut, the post with the gate on written, and a Pocket of
 # the o's counter with a 6 mm end mill refused with no program issued.

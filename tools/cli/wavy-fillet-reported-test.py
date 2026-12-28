@@ -18,7 +18,9 @@ whose fillet the other program built on it, its result stored in the file.
   face folds over itself at the crests: the kernel walks the twisted
   stretch across each crest as a piece of its own and fills it between the
   untwisted ones, cut where their contact lines cross (OCCT port patch
-  2228).
+  2228). There the volume taken lies between nine tenths of that section
+  along the edge and 1.05 of what a ball of the radius cannot reach
+  (UNREACHED).
 - The `.f3d` design, imported with mitcad-cli import-f3d: its fillet (8.7
   mm, the design's parameter d2) built by MitCad at the file's radius.
   Parametric, each final body against the body stored in the file within
@@ -78,6 +80,16 @@ KNOWN_DIFFERENCE = {"volume": 2.0e-3, "distance": 0.1}
 EDGES = ("E{F1:import(0)|F1:import(5)}", "E{F1:import(2)|F1:import(5)}")
 BAND = 14400.0  # 24 x 60 x 10
 EDGE_LENGTH = 90.85212
+# What a ball of the radius rolling along the wall and under the top cannot
+# reach (mm3), for the radii whose contact line folds: with the wall at
+# y(x) = 12 + 8 sin(2 pi (x + 30) / 30) over x -30 to 30 (EDGE_LENGTH long),
+# the lines y - y1(x), y1 the highest of the discs of radius r sin(p) round the
+# centres r off the wall at the depth r (1 - cos(p)), summed over x and the
+# depth 0 to r. The section swept along the edge is 175.47, 487.43, 1408.66
+# and 1475.73 at these radii; the kernel's filling across a crest leaves more
+# than the ball would (1447.19 taken of such a band at 8.5, the port patch's
+# doc).
+UNREACHED = {3.0: 175.49, 5.0: 508.61, 8.5: 1759.12, 8.7: 1861.27}
 VOLUME_TOLERANCE = 1.0e-3  # 0.1 %
 
 
@@ -168,9 +180,15 @@ def step_model(cli, work, step):
                 {"expect": {"query": {"query": "bodies", "properties": True},
                             "result": [{"uid": "F1.b0", "kind": "solid"}]}},
             ]
+            swept = corner * radius * radius * EDGE_LENGTH
             if radius < 2.77:
                 steps.append({"expect": {"body": "F1.b0", "tolerance": 3e-4,
-                                         "volume": BAND - corner * radius * radius * EDGE_LENGTH}})
+                                         "volume": BAND - swept}})
+            else:
+                least, most = 0.9 * swept, 1.05 * UNREACHED[radius]
+                middle = BAND - 0.5 * (least + most)
+                steps.append({"expect": {"body": "F1.b0", "volume": middle,
+                                         "tolerance": 0.5 * (most - least) / middle}})
             name = f"edge{EDGES.index(edge)}-r{radius:g}"
             script = os.path.join(work, f"{name}.json")
             with open(script, "w", encoding="utf-8") as f:

@@ -46,6 +46,8 @@ run_layout() {
   ui_expect_log 'TestDriver: done' "$1: the error box opens at its first line"
 }
 
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 run_layout floating
 ui_finish "UI failed preview's message from its first line"

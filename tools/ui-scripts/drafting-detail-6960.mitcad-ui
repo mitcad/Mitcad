@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: MIT
+# Detail View on a model space view (mitcad#6960) on drafting-detail-6960.json:
+# Drawing1 with one A3 sheet and a model space view 1 at 1:2 about 100,200
+# (its frame 50,175 to 150,225), two circles of its model space about 140,215.
+#   1. Detail View as reported: its circle's middle and edge clicked on the
+#      view, then its place: a detail with its letter and label, drawn from
+#      the drafting, and selected with its panel.
+#   2. A line drawn in the model space: the sheet draws the detail anew.
+#   3. Section, Projected and Auxiliary View on the view: turned down at the
+#      first click with the hint; nothing is added.
+#   4. Undo takes the detail away.
+# Run by tools/ui-drafting-detail-6960-test.sh (Linux, hidden Xvfb).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-idle
+
+# 1. Detail View: the middle, the edge, the place.
+mark
+command drawing.detail_view
+wait-log '^Drawing tool: Detail View'
+wait-idle
+drawing-sheet-click 140 215
+wait-idle
+drawing-sheet-click 152 215
+wait-log '^Drawing placing view$'
+wait-idle
+drawing-sheet-click 300 180
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"type":"detail")'
+wait-log '^Drawing view 2 selected'
+wait-log '^Drawing view 2 scale: Twice Its Parent.s \(1:1\) '
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views '"label":"DETAIL A \(1:1\)"'
+expect-model-text '{"query":"document"}' 'undo' '^Add view 2 to Drawing1$'
+look-picture detail-6960-placed
+
+# 2. It follows the model space.
+mark
+model-command '{"cmd":"drafting_add","drawing":"D1","entities":[{"type":"LINE","start":[165,65],"end":[195,95]}]}'
+wait-log '^Drawing sheet drafting: [0-9]+ tiles, 2 viewports$'
+wait-idle
+look-picture detail-6960-model-edited
+
+# 3. The other view tools: a hint at the first click, nothing added.
+capture-undo-depth refused
+mark
+key Escape
+command drawing.section_view
+wait-log '^Drawing tool: Section View'
+wait-idle
+mark
+drawing-sheet-click 90 195
+wait-log '^Drawing view 1 turned down for drawing[.]section_view: a view of the drafting$'
+wait-log '^Message band: hint A view of the drafting cannot be the parent of this view: use Plot to Sheet for another area or scale[.]$'
+wait-idle
+expect-no-log '^Drawing point 1 at '
+look-picture detail-6960-section-refused
+mark
+command drawing.projected_view
+wait-log '^Drawing tool: Projected View'
+wait-idle
+drawing-sheet-click 90 195
+wait-log '^Drawing view 1 turned down for drawing[.]projected_view: a view of the drafting$'
+drawing-sheet-click 200 60
+wait-idle
+expect-no-log '^Drawing projected views from view'
+mark
+command drawing.auxiliary_view
+wait-log '^Drawing tool: Auxiliary View'
+wait-idle
+drawing-sheet-click 90 185
+wait-log '^Drawing view 1 turned down for drawing[.]auxiliary_view: a view of the drafting$'
+wait-idle
+expect-no-log '^Drawing picked edge on view'
+expect-no-log '^Drawing command: .*"cmd":"add_drawing_view"'
+key Escape
+wait-idle
+expect-undo-depth ${refused} 0
+
+# 4. Undo: the line, then the detail.
+mark
+command edit.undo
+wait-idle
+command edit.undo
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views '^(?![\s\S]*"type":"detail")'
+command drawing.close

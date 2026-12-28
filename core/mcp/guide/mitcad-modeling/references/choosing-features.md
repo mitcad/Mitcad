@@ -23,7 +23,8 @@ guide, not a replacement for the reference.
 | A hose, cable, wire, flat cable or strip laid through the model | `flex` | Stores the item and a few nodes; the route between them is found on every recompute, around the bodies and within the bend radius, and follows when the model changes. Use `pipe` for a rigid tube whose path is the design. |
 | A regular helix or spring | `coil` | Radius, pitch and turns express the helix. Use a sweep when the section or path needs its extra control. |
 | A changing section | `loft` | Several profiles describe the change; choose correspondence and rails deliberately. |
-| An airfoil wing, fin, blade or strut with straight taper, sweep, dihedral and twist | `wing` | Chords, angles and profile ratios are values, so no section sketch, plane or loft is needed. Use one wing per straight panel; `loft` between airfoil sketches for a curved planform. |
+| An airfoil wing, fin, blade or strut with straight taper, sweep, dihedral and twist, in one panel or several | `wing` | Chords, angles and profile ratios are values, so no section sketch, plane or loft is needed. One feature has all the panels (`sections`), the wingtip and, with `symmetry` `both`, the two halves; do not make a wing per panel or mirror a half. Change its panels with `edit_wing_sections`. A panel's edges follow an ellipse with `chord_distribution` `elliptical`, and `alignment` keeps the wingtip's end on a line of the wing. `loft` between airfoil sketches for any other curved planform. |
+| The ribs and spars of a wing | `wing_structure` on the `wing` | Its ribs and spars follow the wing, each with its number, material and name, and the spars' openings are in the ribs. Do not section the wing, loft or cut ribs by hand. Give single ribs their own values with `overrides`, read `wing_structure_info` for the ribs' keys and for what does not fit, and say that these checks are of geometric fit, not of strength. |
 | A screw post on a housing | `boss` | Combines a round post, hole and optional ribs/draft. A boss cannot itself be patterned or mirrored: use separate bosses or a construction from supported features for repetition. |
 | A plain post or custom reinforcement | Sketch plus `extrude`, or `rib` / `web` | Use an explicit construction when the boss options do not describe the shape. |
 | Symmetry of solid geometry | `mirror` | A feature, body or component mirror keeps 3D symmetry explicit. |
@@ -63,7 +64,9 @@ explain why the design structure needs an explicit policy decision.
   edge finishing and threads. Check the axis and radial sizes.
 - **Plate or bracket:** a section tied to the origin, `extrude`, holes
   located from functional references, then finishing. Use sheet-metal
-  features for a folded sheet that needs a flat pattern.
+  features for a folded sheet that needs a flat pattern. A step in a sheet
+  is one `sheet_jog` along a sketch line, not two `sheet_fold`s: it takes
+  the offset between the faces and keeps the sheet's length.
 - **Housing:** outer shape, `shell` with the intended opening, posts or
   `boss`, mating lip/groove and clearance, then finishing. Place details
   from stable base geometry rather than shell edge indices.

@@ -89,7 +89,10 @@ read -r shown all <<< "$pictures"
   ui_fail "the fonts have no previews ($pictures)"
 echo "ok   every font has a preview ($shown)"
 # The closed field shows the family's name beside its sample at the panel's
-# width, not one letter (mitcad#2758, GitHub mitcad/Mitcad#821).
+# width, not one letter (mitcad#2758, GitHub mitcad/Mitcad#821). It logs
+# what it paints: its row, which a short Command card scrolls below its
+# view (mitcad#5991), revealed first.
+ui_panel_reveal "Panel Edit Text input font"
 ui_expect_log "Panel Edit Text input font closed field: Droid Sans" "the closed field shows the font's name"
 ui_mark
 ui_step "open the font chooser"            ui_click_logged "Panel Edit Text input font"
@@ -106,6 +109,8 @@ echo "--- Edit Text: File... chooses a font file"
 ui_double_click_expect "Sketch entity F1/t1" "Double-click on t1: sketch.edit_text" \
   "Edit Text again"
 ui_expect_log "Panel Edit Text button_font at" "the font file button"
+# The button is on the font's row (revealed as above).
+ui_panel_reveal "Panel Edit Text input font"
 ui_mark
 ui_step "File..."                          ui_click_logged "Panel Edit Text button_font"
 ui_type_path "Font File" "$WORK/other/LiberationSans-Regular.ttf"

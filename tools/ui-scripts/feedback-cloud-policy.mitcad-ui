@@ -8,7 +8,8 @@
 #   2. Signed in: the policy read; the preview's Who Sees It says Private
 #      only; Send uploads the design's zip privately; Help › My Reports
 #      opens the web, Send Feedback's My Reports says "Private to Example
-#      Machines".
+#      Machines". The stand-in's policy lacks `issue_files`: the report has
+#      no Add Files… (mitcad#7096).
 wait-idle
 mark
 open-file ${MITCAD_FEEDBACK_DESIGN}
@@ -70,6 +71,13 @@ button '^My Reports$' feedbackMyReports
 focus-dialog '^My Reports$'
 wait-log '^My reports row: Bug: Gearbox report for the organization; New; Private to Example Machines; 0 replies$' 30
 screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w37-my-reports-private.png
+wait-log '^My reports: the service takes no files$' 30
+wait-log '^My reports row Bug: Gearbox report for the organization at '
+dialog-click-logged '^My reports row Bug: Gearbox report for the organization at '
+wait-log '^My reports detail: Bug: Gearbox report for the organization; New; Private to Example Machines; replies: none$' 30
+expect-widget-property myReportsAddFiles visible false
+expect-widget-property myReportsAnswer visible false
+expect-never '^My reports Add Files at '
 button '^Close$'
 focus-dialog '^Send Feedback to MitCad Cloud$'
 button '^Cancel$'

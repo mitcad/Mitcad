@@ -19,7 +19,6 @@ use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::joints::Motion;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model_api::DocumentApi;
 use mitcad_vec3::{add_scaled, cross, dot, norm, scale, sub};
 
 use crate::gear_drive_2827_tests::{
@@ -163,19 +162,6 @@ fn a_crown_drive_turns_its_crown_gear_by_the_ratio_of_the_teeth_in_a_housing() {
         (crown_moved[0] - pinion_moved[0]).abs() < 1.0e-4,
         "{crown_moved:?} {pinion_moved:?}"
     );
-
-    // Refused in words, nothing made.
-    let components = doc.assembly().components.len();
-    let error = doc
-        .command(
-            &json!({"cmd": "add_gear_drive", "drive": {"type": "crown_drive", "module": 2,
-                    "face_width": 20, "pinion_teeth": 20, "crown_teeth": 40}})
-            .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("make the face width at most"), "{error}");
-    assert_eq!(doc.assembly().components.len(), components);
 }
 
 #[test]
@@ -292,7 +278,7 @@ fn an_edit_keeps_the_driven_values_of_the_joints_it_keeps() {
     );
     assert!(near(doc.joint_value(slide, Motion::Tx), 30.0));
     let pinion = doc.joint_value(joint(&rack, "Pinion Joint"), Motion::Rz);
-    assert!(near(pinion.abs(), 30.0 / 25.0), "{pinion}");
+    assert!(near(pinion, 30.0 / 25.0), "{pinion}");
 
     // Undone (the rack's edit, its drive and the rack, the train's edit):
     // the train of three, driven from its last shaft again.

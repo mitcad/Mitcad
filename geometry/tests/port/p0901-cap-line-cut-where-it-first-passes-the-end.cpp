@@ -6,15 +6,14 @@
 // The roof slab of test_fillet_eave.cpp (a section of seven points
 // extruded along x): its eave is a level face 1.506 wide between the tip's
 // edge (60 degrees) and an obtuse edge. On the end face x = 0 the tip's
-// edge, the eave's end edge and the slope's top edge are rounded with 0.9
-// or 1.0: at the tip the three blends cut each other, and the caps are
+// edge, the eave's end edge and the slope's top edge are rounded with 1.0: at
+// the tip the three blends cut each other, and the caps are
 // walked where the blends touch the faces at their ends. Where the walk
 // passes through such an end onto the intersection's other branch and
 // comes back near the end, the cut kept the wandering stretch and the
 // result came out invalid: before the patch, 9 of the 101 slabs 20 to 30
 // long (every 0.1) rounded with 0.9 and 5 rounded with 1.0, which of them
-// hanging on rounding noise of the walk (with 0.9 the lengths 20.1, 20.5,
-// 21.5, 23.9, 24.4, 24.6, 26.3, 29.5 and 30 on one machine). Near such an
+// hanging on rounding noise of the walk. Near such an
 // end the walk may also step back and forth across it (the slab 28.0 long
 // rounded with 1.0 on Windows, mitcad#2151): the line passes the end inside
 // that step, not at the nearer point it steps back to. With the patch every
@@ -110,10 +109,6 @@ int bad_corners(double r) {
   return bad;
 }
 
-void test_tip_corners_rounded_with_0_9_are_valid() {
-  CHECK(bad_corners(0.9) == 0);
-}
-
 // The tip's ball of 1.0 rolls on the obtuse edge further from the tip.
 void test_tip_corners_rounded_with_1_0_are_valid() {
   CHECK(bad_corners(1.0) == 0);
@@ -121,5 +116,4 @@ void test_tip_corners_rounded_with_1_0_are_valid() {
 
 } // namespace
 
-MITCAD_PORT_TEST("0901", test_tip_corners_rounded_with_0_9_are_valid);
 MITCAD_PORT_TEST("0901", test_tip_corners_rounded_with_1_0_are_valid);

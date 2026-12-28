@@ -1,0 +1,203 @@
+# SPDX-License-Identifier: MIT
+# A project design's card dragged onto a folder on the Start page
+# (mitcad#7379, cloud report #2580). One Local project, Shop, with plate and
+# bracket at its top, parts/bracket and parts/sub/pin (made by the test),
+# and the Start page at launch, 1280 x 800:
+#   1. As reported: Shop as list rows beside its folder tree. plate, pinned
+#      and open in this window, is dragged onto the tree's parts/sub: one
+#      move, the open design follows it, nothing is opened or pinned.
+#   2. Save writes the open design where it is now.
+#   3. In parts/sub: a drop on the folder it is in and a drag that a dialog
+#      ends move nothing. In Cards the breadcrumb takes it back to the top,
+#      its pin still with it.
+#   4. Cards on the folder button: bracket is refused, as parts has one of
+#      that name; plate goes in and comes back by the breadcrumb.
+# Five versions, four moves and a save, and every design where it was, for
+# the other layout's start.
+# Run with MITCAD_START_PAGE=1 by tools/ui-start-page-drag-test.sh (Linux),
+# tools/ui-windows-start-page-drag-test.ps1 (Windows) and
+# tools/ui-macos-start-page-drag-test.sh (macOS), Floating and Docked.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+expect-ever '^Start page projects: Shop \(local\)$' 30
+expect-ever '^Start page project Shop at ' 10
+window-resize 1280 800
+wait-idle
+
+# 1. The reported place: List and Tree, parts unfolded.
+sleep 300
+mark
+click-logged '^Start page project Shop at '
+expect-log '^Start page place: Shop \(1 folders, 2 designs\)$'
+wait-idle
+sleep 300
+mark
+click-logged '^Start page view List at '
+expect-log '^Start page view: list$'
+wait-idle
+sleep 300
+mark
+click-logged '^Start page browse Tree at '
+expect-log '^Start page browse view: tree$'
+wait-log '^Start page tree folder Shop/parts/ at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page tree folder Shop/parts/ at '
+expect-log '^Start page place: Shop/parts/ \(1 folders, 1 designs\)$'
+wait-log '^Start page tree folder Shop/parts/sub/ at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page tree folder Shop at '
+expect-log '^Start page place: Shop \(1 folders, 2 designs\)$'
+wait-log '^Start page star Shop/plate\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page star Shop/plate\.mitcad at '
+expect-log '^Start page pinned: Shop/plate\.mitcad$'
+wait-idle
+sleep 300
+mark
+click-logged '^Start page card Shop/plate\.mitcad at '
+wait-log '^Opened .*/Shop/plate\.mitcad$' 60
+wait-log '^Start page hidden$' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page card Shop/plate\.mitcad at ' 10
+wait-log '^Start page tree folder Shop/parts/sub/ at ' 10
+wait-log '^Start page projects: all read in ' 30
+wait-idle
+sleep 300
+mark
+drag-logged '^Start page card Shop/plate\.mitcad at ' '^Start page tree folder Shop/parts/sub/ at '
+wait-log '^Start page dragging Shop/plate\.mitcad$' 10
+wait-log '^Start page drag: Shop/plate\.mitcad to Shop/parts/sub/$' 10
+wait-log '^Projects panel: move recorded as [0-9a-f]{7}$' 30
+wait-log '^Projects panel: the open design follows: .*/Shop/plate\.mitcad -> .*/Shop/parts/sub/plate\.mitcad$' 10
+wait-log '^Start page moved: Shop/plate\.mitcad to Shop/parts/sub/plate\.mitcad$' 10
+wait-log '^Start page place: Shop \(1 folders, 1 designs\)$' 30
+wait-idle
+expect-no-log '^Start page chosen: open '
+expect-no-log '^Start page (un)?pinned: '
+expect-file '${MITCAD_TEST_WORK}/projects/Shop/parts/sub/plate.mitcad'
+
+# 2. Save goes to the new path (the test looks at the version's files; one
+# written at the old path would refuse the move back below). Back by the
+# design's tab: the page has no workspace tabs.
+sleep 300
+mark
+click-logged '^Document tab shown at '
+wait-log '^Start page left by the design.s tab$' 10
+wait-log '^Start page hidden$' 10
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[60,0],"length":10,"width":10,"height":10,"operation":"new_body"}}'
+wait-idle
+mark
+command file.save
+wait-log '^Version recorded: plate\.mitcad [0-9a-f]+ ' 60
+wait-log '^Save times plate\.mitcad \(versioned, ' 30
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page place: Shop \(1 folders, 1 designs\)$' 30
+wait-log '^Start page tree folder Shop/parts/sub/ at ' 10
+wait-log '^Start page projects: all read in ' 30
+wait-idle
+
+# 3. Nothing moves; then back to the top by the breadcrumb.
+sleep 300
+mark
+click-logged '^Start page tree folder Shop/parts/sub/ at '
+expect-log '^Start page place: Shop/parts/sub/ \(0 folders, 2 designs\)$'
+wait-log '^Start page card Shop/parts/sub/plate\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+drag-logged '^Start page card Shop/parts/sub/plate\.mitcad at ' '^Start page tree folder Shop/parts/sub/ at '
+wait-log '^Start page drop refused: Shop/parts/sub/plate\.mitcad on Shop/parts/sub/$' 10
+wait-idle
+sleep 300
+drag-logged-modal '^Start page card Shop/parts/sub/plate\.mitcad at ' '^Start page tree folder Shop at '
+wait-log '^Start page drag ended without a drop: another window$' 10
+wait-log '^Test modal dialog closed$' 10
+focus-main
+wait-idle
+sleep 500
+expect-no-log '^Start page drag: '
+expect-no-log '^Projects panel: move '
+expect-no-log '^Start page chosen: open '
+mark
+click-logged '^Start page browse Cards at '
+expect-log '^Start page browse view: cards$'
+wait-log '^Start page crumb Shop at ' 10
+wait-log '^Start page card Shop/parts/sub/plate\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+drag-logged '^Start page card Shop/parts/sub/plate\.mitcad at ' '^Start page crumb Shop at '
+wait-log '^Projects panel: move recorded as [0-9a-f]{7}$' 30
+wait-log '^Start page moved: Shop/parts/sub/plate\.mitcad to Shop/plate\.mitcad$' 10
+wait-log '^Start page place: Shop/parts/sub/ \(0 folders, 1 designs\)$' 30
+wait-idle
+sleep 300
+mark
+click-logged '^Start page crumb Shop at '
+expect-log '^Start page place: Shop \(1 folders, 2 designs\)$'
+wait-log '^Start page star Shop/plate\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page star Shop/plate\.mitcad at '
+expect-log '^Start page unpinned: Shop/plate\.mitcad$'
+wait-idle
+
+# 4. The designs as cards, the folder as a button. The refusal's box has no
+# title on macOS: its text there.
+sleep 300
+mark
+click-logged '^Start page view Cards at '
+expect-log '^Start page view: cards$'
+wait-log '^Start page folder Shop/parts/ at ' 10
+wait-log '^Start page card Shop/bracket\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+drag-logged '^Start page card Shop/bracket\.mitcad at ' '^Start page folder Shop/parts/ at '
+wait-log '^Start page drag: Shop/bracket\.mitcad to Shop/parts/$' 10
+wait-log '^Projects panel: move refused \(exists\): ' 30
+focus-dialog '^Move$|is there already'
+key Return
+focus-main
+wait-log '^Start page projects: all read in ' 30
+wait-idle
+expect-no-log '^Start page moved: '
+expect-no-log '^Projects panel: move recorded'
+expect-file '${MITCAD_TEST_WORK}/projects/Shop/bracket.mitcad'
+sleep 300
+mark
+drag-logged '^Start page card Shop/plate\.mitcad at ' '^Start page folder Shop/parts/ at '
+wait-log '^Start page moved: Shop/plate\.mitcad to Shop/parts/plate\.mitcad$' 30
+wait-log '^Start page place: Shop \(1 folders, 1 designs\)$' 30
+wait-idle
+sleep 300
+mark
+click-logged '^Start page folder Shop/parts/ at '
+expect-log '^Start page place: Shop/parts/ \(1 folders, 2 designs\)$'
+wait-log '^Start page card Shop/parts/plate\.mitcad at ' 10
+wait-log '^Start page crumb Shop at ' 10
+wait-idle
+sleep 300
+mark
+drag-logged '^Start page card Shop/parts/plate\.mitcad at ' '^Start page crumb Shop at '
+wait-log '^Start page moved: Shop/parts/plate\.mitcad to Shop/plate\.mitcad$' 30
+wait-log '^Start page place: Shop/parts/ \(1 folders, 1 designs\)$' 30
+wait-idle
+expect-file '${MITCAD_TEST_WORK}/projects/Shop/plate.mitcad'
+expect-never 'TestDriver: FAIL'

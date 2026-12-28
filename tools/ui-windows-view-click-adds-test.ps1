@@ -24,7 +24,7 @@ $design = Join-Path $work 'view-click-adds.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/view-click-adds.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
 $env:MITCAD_TEST_WORK = $work
-$env:MITCAD_TEST_STEP_MS = '50'
+$env:MITCAD_TEST_STEP_MS = '30'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/view-click-adds.mitcad-ui'
 $env:MITCAD_TEST_PREFERENCES_DONE = 'Return' # OK of the Preferences dialog
 Ui-StartApp 'view-click-adds' @('--ui=qt', '--no-mcp', '--open', $design)

@@ -40,6 +40,7 @@
 #include <BRepLProp_SLProps.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepTools.hxx>
+#include <BRepTools_History.hxx>
 #include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
@@ -64,6 +65,7 @@
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
+#include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Standard_Failure.hxx>
 #include <Standard_OutOfMemory.hxx>
 #include <TopExp.hxx>
@@ -102,6 +104,19 @@ constexpr double kMixed = 1.0e-4;
 // a cell's volume on the other side of the body's surface, what boolean
 // operations leave where the cell's faces lie on the body's.
 constexpr double kWholeCell = 1.0e-7;
+// The least mean thickness (mm) of a cell whose volume the quick integration
+// found to be nothing (mitcad#7003).
+constexpr double kThinCell = 1.0e-5;
+// A cell with a free-form face thinner in the mean than this share of its
+// size is measured precisely whatever the quick integration gives it
+// (quick_volume_uncertain, mitcad#7198).
+constexpr double kUncertainCell = 5.0e-3;
+// A boolean that found this many times the cell's volume in the part the cell
+// has inside the body did not divide the body at the cell (mitcad#7198).
+constexpr double kMisreadShare = 2.0;
+// How far the volume of a body bounded by the cells' faces may be from the
+// body's with the cells added and removed, as a share of the cells' volume.
+constexpr double kBoundedVolume = 1.0e-2;
 
 double diagonal(const Bnd_Box& box) { return box.IsVoid() ? 0.0 : std::sqrt(box.SquareExtent()); }
 
@@ -650,9 +665,68 @@ double precise_volume(const TopoDS_Shape& shape) {
   return std::abs(props.Mass());
 }
 
-// The volume of the part of the cell inside the body, `precise` to a
-// relative 1e-9; null where the boolean operation fails.
-std::optional<double> volume_inside(const Shape& body, const TopoDS_Shape& cell, bool precise) {
+// The volume of a cell the quick integration gave none (mitcad#7003: the ring
+// of 1.8 mm3 and 0.02 mm between a barrel's side and the surface drafted from
+// its widest circle; on a surface of many poles volume_of is out by a
+// thousandth of the body's volume, more than such a cell has), integrated
+// to a relative 1e-9; 0 for a cell with no thickness and for one that is not
+// a solid's inside.
+double thin_cell_volume(const TopoDS_Shape& cell) {
+  GProp_GProps volume;
+  BRepGProp::VolumeProperties(cell, volume, 1.0e-9, true);
+  GProp_GProps area;
+  BRepGProp::SurfaceProperties(cell, area);
+  return volume.Mass() > kThinCell * 0.5 * std::abs(area.Mass()) ? volume.Mass() : 0.0;
+}
+
+// How far the quick integration's volume of a cell with free-form faces may
+// be out, either way (mitcad#7198): every face's share of the volume is up to
+// its area times the cell's size, and so is the error.
+double uncertain_volume(const TopoDS_Shape& cell) {
+  GProp_GProps area;
+  BRepGProp::SurfaceProperties(cell, area);
+  return 0.5 * kUncertainCell * diagonal(box_of(cell)) * std::abs(area.Mass());
+}
+
+// Whether that is as much as the cell has: the cell has a free-form face and
+// is thin for its size (a cell of 437 mm3 beside a barrel's drafted face
+// measured 446). A thin cell given a volume by the quick integration, its
+// part inside the body given none, would be taken for one outside the body
+// and be added to it, not removed.
+bool quick_volume_uncertain(const TopoDS_Shape& cell, double quick) {
+  bool free_form = false;
+  for (TopExp_Explorer f(cell, TopAbs_FACE); f.More() && !free_form; f.Next()) {
+    free_form = BRepAdaptor_Surface(TopoDS::Face(f.Current()), false).GetType() == GeomAbs_BSplineSurface;
+  }
+  return free_form && quick < uncertain_volume(cell);
+}
+
+// The volume of a piece that decides what becomes of it: the quick
+// integration's, or where that gives none or may be out by as much
+// (quick_volume_uncertain) the precise one (`precise`; 0 for a piece with no
+// thickness).
+struct PieceVolume {
+  double volume = 0.0;
+  bool precise = false;
+};
+
+PieceVolume piece_volume(const TopoDS_Shape& piece) {
+  if (!TopExp_Explorer(piece, TopAbs_SOLID).More()) {
+    return {};
+  }
+  const double quick = volume_of(piece);
+  if (quick > 0.0 && !quick_volume_uncertain(piece, quick)) {
+    return {quick, false};
+  }
+  const double precise = thin_cell_volume(piece);
+  detail::shell_trace("region: a piece of volume " + std::to_string(quick) + " by the quick integration is " +
+                      std::to_string(precise));
+  return {precise, precise > 0.0};
+}
+
+// The part of the cell inside the body; null where the boolean operation
+// fails.
+std::optional<TopoDS_Shape> common_part(const Shape& body, const TopoDS_Shape& cell) {
   BRepAlgoAPI_Common common;
   NCollection_List<TopoDS_Shape> arguments;
   arguments.Append(body.occt());
@@ -665,7 +739,24 @@ std::optional<double> volume_inside(const Shape& body, const TopoDS_Shape& cell,
   if (!common.IsDone() || common.HasErrors()) {
     return std::nullopt;
   }
-  return precise ? precise_volume(common.Shape()) : volume_of(common.Shape());
+  return common.Shape();
+}
+
+// The volume of the part of the cell inside the body, `precise` to a
+// relative 1e-9; null where the boolean operation fails.
+std::optional<double> volume_inside(const Shape& body, const TopoDS_Shape& cell, bool precise) {
+  const std::optional<TopoDS_Shape> common = common_part(body, cell);
+  if (!common) {
+    return std::nullopt;
+  }
+  return precise ? precise_volume(*common) : volume_of(*common);
+}
+
+// The volume two bodies share (piece_volume); null where the boolean
+// operation fails.
+std::optional<double> shared_volume(const Shape& body, const TopoDS_Shape& cell) {
+  const std::optional<TopoDS_Shape> common = common_part(body, cell);
+  return common ? std::optional<double>(piece_volume(*common).volume) : std::nullopt;
 }
 
 double inside_share(const Shape& body, const TopoDS_Shape& cell, double cell_volume) {
@@ -1254,7 +1345,11 @@ void trace_validity(const std::string& step, const TopoDS_Shape& shape) {
   }
   const std::optional<CheckFinding> finding = check_finding(shape);
   if (!finding) {
-    detail::shell_trace("region: " + step + " is valid");
+    int solids = 0;
+    for (TopExp_Explorer it(shape, TopAbs_SOLID); it.More(); it.Next()) {
+      ++solids;
+    }
+    detail::shell_trace("region: " + step + " is valid, " + std::to_string(solids) + " solid(s)");
     return;
   }
   detail::shell_trace("region: " + step + " is invalid" + finding->text);
@@ -1397,6 +1492,83 @@ std::optional<TopoDS_Shape> split_at_target(const TopoDS_Shape& cell, const gp_P
   return TopoDS_Shape(compound);
 }
 
+// The one solid the faces bound together, no two of them crossing, only
+// meeting along their edges, with their names; pieces of one surface side by
+// side merged, as after the booleans, where that keeps the body valid. Null
+// where they do not bound one solid, or where one of them is no part of it.
+ShapePtr bounded_by(const std::vector<Shape::NamedFace>& faces) {
+  std::vector<TopoDS_Shape> inputs;
+  for (const Shape::NamedFace& face : faces) {
+    inputs.push_back(face.face);
+  }
+  // On copies, which share what the faces share: the merge writes into the
+  // edges it keeps.
+  const InputCopy copy(inputs);
+  BOPAlgo_MakerVolume maker;
+  for (std::size_t i = 0; i < inputs.size(); ++i) {
+    maker.AddArgument(copy.shape(i));
+  }
+  maker.SetNonDestructive(true);
+  maker.SetAvoidInternalShapes(true);
+  maker.SetIntersect(true);
+  // Their edges made common, the faces not intersected with each other.
+  maker.SetGlue(BOPAlgo_GlueShift);
+  detail::interruptible([&](const Message_ProgressRange& range) { maker.Perform(range); });
+  if (maker.HasErrors()) {
+    detail::shell_trace("region: the faces round the body do not close");
+    return nullptr;
+  }
+  TopExp_Explorer solids(maker.Shape(), TopAbs_SOLID);
+  if (!solids.More()) {
+    detail::shell_trace("region: the faces round the body bound no solid");
+    return nullptr;
+  }
+  const TopoDS_Shape solid = solids.Current();
+  solids.Next();
+  if (solids.More()) {
+    detail::shell_trace("region: the faces round the body bound several solids");
+    return nullptr;
+  }
+  FaceNamer pieces(solid);
+  for (std::size_t i = 0; i < inputs.size(); ++i) {
+    bool used = false;
+    for (const TopoDS_Shape& image : images_in(maker, copy.shape(i))) {
+      if (!pieces.contains(image)) {
+        continue;
+      }
+      used = true;
+      for (const std::string& name : faces[i].names) {
+        pieces.add(image, name);
+      }
+    }
+    if (!used) {
+      detail::shell_trace("region: a face round the body is no part of the solid, " + box_text(inputs[i]));
+      return nullptr;
+    }
+  }
+  try {
+    ShapeUpgrade_UnifySameDomain unify(solid, true, true, true);
+    unify.Build();
+    const TopoDS_Shape merged = unify.Shape();
+    const occ::handle<BRepTools_History> history = unify.History();
+    if (!merged.IsNull() && !history.IsNull() && solid_count(merged) == 1 && !check_finding(merged)) {
+      FaceNamer namer(merged);
+      namer.adopt(pieces, [&](const TopoDS_Shape& face) -> TopoDS_Shape {
+        const NCollection_List<TopoDS_Shape>& images = history->Modified(face);
+        return images.IsEmpty() ? TopoDS_Shape() : images.First();
+      });
+      return namer.shape();
+    }
+    detail::shell_trace("region: the faces round the body stay in pieces, their merge breaks it");
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const Standard_Failure& failure) {
+    detail::shell_trace(std::string("region: the faces round the body stay in pieces, their merge failed: ") +
+                        failure.what());
+  }
+  return pieces.shape();
+}
+
 } // namespace
 
 TopoDS_Face continued_face(const TopoDS_Face& face, const Bnd_Box& around) { return extended(face, around); }
@@ -1517,7 +1689,7 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
   // neighbours whose own continuation (or whole plane) is a wall.
   std::set<int> dividing(sources);
   std::optional<TracedStep> continuing;
-  continuing.emplace("region: the neighbours continued");
+  continuing.emplace("region: the neighbors continued");
   for (int n : neighbours) {
     const TopoDS_Face& face = body.face(n);
     auto wall = std::find_if(walls.begin(), walls.end(),
@@ -1654,7 +1826,7 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
     maker.SetIntersect(true);
     detail::interruptible([&](const Message_ProgressRange& range) { maker.Perform(range); });
     if (maker.HasErrors()) {
-      throw std::runtime_error("the target and the neighbouring faces do not close a region");
+      throw std::runtime_error("the target and the neighboring faces do not close a region");
     }
     division.cells = maker.Shape();
     for (int f : sources) {
@@ -1691,11 +1863,11 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
   if (slab_levels && !(slab_levels->first < 0.0 && slab_levels->second > 0.0)) {
     double faces_area = 0.0;
     for (int f : sources) {
-      faces_area += face_area(body.face(f));
+      faces_area += detail::spanned_area_of(body.face(f));
     }
     double pieces_area = 0.0;
     for (int s = 1; s <= division.source_images.Extent(); ++s) {
-      pieces_area += face_area(division.source_images(s));
+      pieces_area += detail::spanned_area_of(division.source_images(s));
     }
     bool lost = pieces_area < faces_area * (1.0 - 1.0e-6);
     for (TopExp_Explorer it(division.cells, TopAbs_SOLID); it.More() && !lost; it.Next()) {
@@ -1779,6 +1951,7 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
     bool inside = false;
     bool through = false;     // removed, reaching past the other faces
     bool closed = false;      // closed by the walls before the target
+    bool thin = false;        // measured by thin_cell_volume
     std::vector<int> sources; // indices into source_images
   };
   std::vector<Cell> cells;
@@ -1825,8 +1998,21 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
       if (whole) {
         share = *whole ? 1.0 : 0.0;
       } else {
-        share = traced("region: a cell's share inside the body",
-                       [&] { return inside_share(body, cell.solid, cell.volume); });
+        share = traced("region: a cell's share inside the body", [&] {
+          if (!cell.thin && quick_volume_uncertain(cell.solid, cell.volume)) {
+            if (const double precise = thin_cell_volume(cell.solid); precise > 0.0) {
+              cell.volume = precise;
+              cell.thin = true;
+            }
+          }
+          if (cell.thin) {
+            // Its part inside the body to the same precision.
+            if (const std::optional<double> inside = volume_inside(body, cell.solid, true)) {
+              return *inside / cell.volume;
+            }
+          }
+          return inside_share(body, cell.solid, cell.volume);
+        });
       }
     }
     cell.share = share;
@@ -1924,6 +2110,23 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
     }
     cell.volume = traced("region: a cell's volume",
                          [&] { return whole_cells ? precise_volume(cell.solid) : volume_of(cell.solid); });
+    if (!whole_cells && cell.volume < 0.0 && -cell.volume >= uncertain_volume(cell.solid)) {
+      // Turned inside out for certain (the space round other cells): the
+      // precise integration over its large free-form faces, seconds long,
+      // would only say so again.
+      detail::shell_trace("region: a cell at the target is not a solid's inside, volume " +
+                          std::to_string(cell.volume) + ", " + box_text(cell.solid));
+      continue;
+    }
+    // (With `cells_together` a point tells which side a cell is on.)
+    if (!whole_cells &&
+        (!(cell.volume > 0.0) || (!cells_together && quick_volume_uncertain(cell.solid, cell.volume)))) {
+      const double quick = cell.volume;
+      cell.volume = traced("region: a thin cell's volume", [&] { return thin_cell_volume(cell.solid); });
+      cell.thin = cell.volume > 0.0;
+      detail::shell_trace("region: a cell of volume " + std::to_string(quick) + " by the quick integration has " +
+                          std::to_string(cell.volume));
+    }
     if (!(cell.volume > 0.0)) {
       detail::shell_trace("region: a cell at the target has no volume, " + box_text(cell.solid));
       continue;
@@ -2098,7 +2301,14 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
   // of its own (without_seams); OCCT's merge joined the ring's half above
   // the flat with the cells' strips below it into faces that shared the
   // ring's equators and seam three and four times, an invalid shell). The
-  // second result is taken where it is valid.
+  // second result is taken where it is valid. A result with no solid left
+  // is broken too, though the checker finds nothing wrong in an empty
+  // compound (mitcad#7003: a barrel drafted from its widest circle, whose
+  // drafted face takes a thin ring off the side beside the line and adds
+  // one further on, came out empty).
+  const auto sound = [](const ShapePtr& made) {
+    return solid_count(made->occt()) > 0 && !check_finding(made->occt());
+  };
   const auto with_cells = [&](const ShapePtr& start, bool merge) {
     ShapePtr made = start;
     const std::string how = merge ? "" : " without the merge";
@@ -2117,19 +2327,120 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
       // as the booleans left them (the same geometry, in more faces).
       const ShapePtr joined = join_same_surfaces(made);
       trace_validity("the body with its faces on one surface joined", joined->occt());
-      if (!check_finding(joined->occt()) || check_finding(made->occt())) {
+      if (sound(joined) || !sound(made)) {
         made = joined;
       }
     }
     return made;
   };
+  // The body bounded by faces there already are (mitcad#7198): its own faces
+  // but the replaced ones, and in their place the cells' pieces of the target
+  // and of the walls. Used where the booleans with the cells fail: a cell a
+  // few hundredths of a millimetre thick beside the parting line of a
+  // free-form side, whose two faces leave the line 5 degrees apart, made them
+  // take the whole body for the part inside the cell, so that the cut left
+  // nothing. The division has every edge between these faces, so nothing
+  // is intersected and no point is looked for inside the thin cell. Only for
+  // a body of one solid, every piece of the faces in a cell, and the cells to
+  // remove between the faces and the target alone (one at a neighbour would
+  // take a part of the neighbour too). The volume of what is made must be the
+  // body's with the cells added and removed; null where anything of this
+  // does not hold.
+  const auto bounded = [&]() -> ShapePtr {
+    if (solid_count(body.occt()) != 1) {
+      return nullptr;
+    }
+    std::vector<Shape::NamedFace> outline;
+    for (int i = 0; i < body.face_count(); ++i) {
+      if (sources.count(i) == 0) {
+        outline.push_back({body.face(i), body.face_names(i)});
+      }
+    }
+    std::set<int> covered;
+    ShapeMap taken;
+    double change = 0.0;
+    double size = 0.0;
+    for (std::size_t c = 0; c < cells.size(); ++c) {
+      if (!kept[c]) {
+        continue;
+      }
+      const Cell& cell = cells[c];
+      if (cell.through || cell.closed) {
+        return nullptr;
+      }
+      covered.insert(cell.sources.begin(), cell.sources.end());
+      for (TopExp_Explorer f(cell.solid, TopAbs_FACE); f.More(); f.Next()) {
+        if (source_images.Contains(f.Current())) {
+          continue;
+        }
+        if (taken.Contains(f.Current())) {
+          return nullptr; // between two cells
+        }
+        taken.Add(f.Current());
+        if (target_images.Contains(f.Current())) {
+          outline.push_back({f.Current(), {name}});
+          continue;
+        }
+        if (cell.inside) {
+          return nullptr;
+        }
+        NameList names;
+        for (std::size_t w = 0; name_walls && w < walls.size() && names.empty(); ++w) {
+          if (wall_images[w].Contains(f.Current())) {
+            names = walls[w].names;
+          }
+        }
+        outline.push_back({f.Current(), names});
+      }
+      const double volume = cell.thin ? cell.volume : thin_cell_volume(cell.solid);
+      change += cell.inside ? -volume : volume;
+      size += volume;
+    }
+    if (static_cast<int>(covered.size()) != source_images.Extent()) {
+      return nullptr;
+    }
+    const ShapePtr made = bounded_by(outline);
+    if (!made) {
+      return nullptr;
+    }
+    trace_validity("the body bounded by the cells' faces", made->occt());
+    const double expected = precise_volume(body.occt()) + change;
+    const double volume = precise_volume(made->occt());
+    detail::shell_trace("region: the body bounded by the cells' faces has " + std::to_string(volume) +
+                        " mm3, with the cells it is " + std::to_string(expected));
+    return std::abs(volume - expected) <= kBoundedVolume * size ? made : nullptr;
+  };
   {
     const ShapePtr start = result;
-    result = with_cells(start, true);
-    const auto valid = [](const ShapePtr& made) {
-      return traced("region: the result's check", [&] { return !check_finding(made->occt()); });
+    const auto valid = [&](const ShapePtr& made) {
+      return traced("region: the result's check", [&] { return sound(made); });
     };
-    if (!valid(result)) {
+    const auto bounded_result = [&]() -> ShapePtr {
+      try {
+        const ShapePtr made = traced("region: the body bounded by the cells' faces", bounded);
+        return made && valid(made) ? made : nullptr;
+      } catch (const Cancelled&) {
+        throw;
+      } catch (const std::bad_alloc&) {
+        throw;
+      } catch (const Standard_OutOfMemory&) {
+        throw;
+      } catch (const Standard_Failure& failure) {
+        detail::shell_trace(std::string("region: the body bounded by the cells' faces failed: ") + failure.what());
+      } catch (const std::exception& error) {
+        detail::shell_trace(std::string("region: the body bounded by the cells' faces failed: ") + error.what());
+      }
+      return nullptr;
+    };
+    // A cell whose boolean with the body gave far more than the cell has:
+    // the booleans below would read the body the same way.
+    bool misread = false;
+    for (std::size_t c = 0; c < cells.size(); ++c) {
+      misread = misread || (kept[c] && cells[c].thin && cells[c].share > kMisreadShare);
+    }
+    const ShapePtr first = misread ? bounded_result() : nullptr;
+    result = first ? first : with_cells(start, true);
+    if (!first && !valid(result)) {
       try {
         const ShapePtr again =
             traced("region: the cells again without the merge", [&] { return with_cells(start, false); });
@@ -2142,6 +2453,11 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
         throw;
       } catch (const std::exception& error) {
         detail::shell_trace(std::string("region: the cells without the merge failed: ") + error.what());
+      }
+      if (!misread && !sound(result)) {
+        if (const ShapePtr made = bounded_result()) {
+          result = made;
+        }
       }
     }
   }
@@ -2187,7 +2503,7 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
     throw std::runtime_error("the target splits the body");
   }
   if (solid_count(result->occt()) == 0) {
-    throw std::runtime_error("the target removes the whole body");
+    throw WholeBodyRemoved("the target removes the whole body");
   }
   return result;
 }
@@ -2521,7 +2837,7 @@ std::optional<TopoDS_Shape> ended_at_body(const Shape& material, const Shape& pa
   builder.MakeCompound(ended);
   bool holds = false;
   for (TopExp_Explorer it(splitter.Shape(), TopAbs_SOLID); it.More(); it.Next()) {
-    const std::optional<double> shared = volume_inside(part, it.Current(), false);
+    const std::optional<double> shared = shared_volume(part, it.Current());
     if (!shared) {
       return std::nullopt;
     }
@@ -2625,7 +2941,7 @@ ShapePtr continued_to_body(const Shape& material, const Shape& part, bool adds, 
     }
     bool fills = false;
     for (TopExp_Explorer it(splitter.Shape(), TopAbs_SOLID); it.More(); it.Next()) {
-      const std::optional<double> shared = volume_inside(part, it.Current(), false);
+      const std::optional<double> shared = shared_volume(part, it.Current());
       if (!shared) {
         return nullptr;
       }
@@ -2677,7 +2993,7 @@ ShapePtr continued_to_body(const Shape& material, const Shape& part, bool adds, 
   std::vector<TopoDS_Shape> holding;
   for (TopExp_Explorer it(pieces, TopAbs_SOLID); it.More(); it.Next()) {
     const TopoDS_Shape& piece = it.Current();
-    const std::optional<double> shared = volume_inside(part, piece, false);
+    const std::optional<double> shared = shared_volume(part, piece);
     if (!shared) {
       return nullptr;
     }
@@ -3244,15 +3560,21 @@ ShapePtr feature_joined(const Shape& body, const FeatureRegion& region, const Sh
     result = joined_body;
   }
   if (removed) {
-    const double before = std::abs(volume_of(result->occt()));
+    // What a cut takes is measured by itself: on free-form faces the quick
+    // volumes of the body before and after differ by more than a small
+    // pocket has (mitcad#7198).
+    const auto takes_from = [&](const ShapePtr& tool) {
+      const std::optional<double> shared = shared_volume(*result, tool->occt());
+      return shared && *shared > region.none;
+    };
     const int hollows = hollow_count(result->occt());
     ShapePtr cut = apply(BRepAlgoAPI_Cut(), *result, {removed}, joined);
-    bool takes = before - std::abs(volume_of(cut->occt())) > region.none;
+    bool takes = takes_from(removed);
     if (!takes || hollow_count(cut->occt()) > hollows) {
       bool open = false;
       if (const ShapePtr reaching = continued_to_body(*result, *removed, false, region.none, open)) {
         const ShapePtr opened = apply(BRepAlgoAPI_Cut(), *result, {reaching}, joined);
-        if (before - std::abs(volume_of(opened->occt())) > region.none && hollow_count(opened->occt()) <= hollows) {
+        if (takes_from(reaching) && hollow_count(opened->occt()) <= hollows) {
           cut = opened;
           takes = true;
         }
@@ -4049,12 +4371,14 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
     if (!bounded_by_face) {
       continue;
     }
-    const double volume = volume_of(it.Current());
+    const auto [volume, precise] = piece_volume(it.Current());
     if (!(volume > 0.0)) {
       continue;
     }
     ++measured;
-    const double share = inside_share(body, it.Current(), volume);
+    const std::optional<double> inside =
+        precise ? volume_inside(body, it.Current(), true) : std::optional<double>();
+    const double share = inside ? *inside / volume : inside_share(body, it.Current(), volume);
     if (share <= kMixed) {
       hollows.push_back(named_cell(it.Current(), region_walls, nullptr));
     } else if (share >= 1.0 - kMixed) {
@@ -4180,14 +4504,14 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
       }
       cell = back.Shape();
     }
-    const double volume = volume_of(cell);
+    const auto [volume, precise] = piece_volume(cell);
     if (!(volume > 0.0)) {
       return Decision{false, "it has no volume"};
     }
     char text[240];
     double in_region = 0.0;
     for (const ShapePtr& region : regions_of_kind) {
-      if (const std::optional<double> inside = volume_inside(*region, cell, false)) {
+      if (const std::optional<double> inside = volume_inside(*region, cell, precise)) {
         in_region += *inside;
       }
       if (in_region > kMixed * volume) {
@@ -4200,7 +4524,7 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
       if (old.kind != Kind::other || old.sides != sides) {
         continue;
       }
-      if (const std::optional<double> inside = volume_inside(Shape(old.solid), cell, false)) {
+      if (const std::optional<double> inside = volume_inside(Shape(old.solid), cell, precise)) {
         in_other += *inside;
       }
       if (in_other > kMixed * volume) {

@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. motion_contact.json's design saved and opened again (mitcad#454): the study Push and the contact set Contact1 are in the file. The study's step 5 has the pin at tx = 10; the set stops the pin at the wall when it is driven to tx = 20 (at 10, its centre at x = 30) and when the study is played to its end."},
+  {"expect": {"feature": "Joint1", "status": "ok"}},
+  {"expect": {"query": {"query": "study_values", "study": "Push", "step": 5},
+    "result": {"values": {"F7": {"tx": 10}}}}},
+  {"expect": {"query": {"query": "contact_sets"}, "result": [{"name": "Contact1", "suppressed": false}]}},
+  {"cmd": "drive_joint", "joint": "Joint1", "values": {"tx": 20}},
+  {"expect": {"occurrence": "Pin:1", "body": "Pin", "center": [30, 20, 20], "tolerance": 0.02}},
+  {"cmd": "drive_joint", "joint": "Joint1", "values": {"tx": 0}},
+  {"cmd": "play_study", "study": "Push", "step": 10},
+  {"expect": {"occurrence": "Pin:1", "body": "Pin", "center": [30, 20, 20], "tolerance": 0.02}}
+]

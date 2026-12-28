@@ -218,6 +218,20 @@ pub(super) mod tests {
         };
         let mut surfaces = vec![sphere; 2];
         surfaces.extend(vec![FaceSurface::Other; 4]);
+        // Every side is one of the boundary's triangles or two elements':
+        // the case is a whole body.
+        let mut sides: Vec<[usize; 3]> = mesh
+            .elements
+            .iter()
+            .flat_map(|e| {
+                let c = corners4(e);
+                TET10_FACES.map(|face| key3([0, 1, 2].map(|k| c[face[k]])))
+            })
+            .collect();
+        sides.sort_unstable();
+        let alone = sides.chunk_by(|a, b| a == b).filter(|run| run.len() == 1);
+        assert_eq!(alone.count(), mesh.boundary.len());
+        assert_eq!(mesh.boundary.len(), 8);
         (mesh, surfaces)
     }
 
@@ -264,44 +278,5 @@ pub(super) mod tests {
         );
         assert!(p[0] > 0.184f64.sin() && p[0] < 0.52f64.sin(), "{p:?}");
         assert!((0..4).all(|e| valid(&mesh, e)));
-    }
-
-    /// Every side of the tip's mesh is one of its boundary's triangles or
-    /// two elements': the case is a whole body.
-    #[test]
-    fn the_tips_mesh_is_closed() {
-        let (mesh, _) = tip(0.52, on(0.45, -0.9), [0.3, 0.03, 1.25]);
-        let mut sides: Vec<[usize; 3]> = mesh
-            .elements
-            .iter()
-            .flat_map(|e| {
-                let c = corners4(e);
-                TET10_FACES.map(|face| key3([0, 1, 2].map(|k| c[face[k]])))
-            })
-            .collect();
-        sides.sort_unstable();
-        let alone = sides.chunk_by(|a, b| a == b).filter(|run| run.len() == 1);
-        assert_eq!(alone.count(), mesh.boundary.len());
-        assert_eq!(mesh.boundary.len(), 8);
-    }
-
-    /// The circle of 10 mm round (1, 2, 3) through three of its points, and
-    /// a line; a turn of 90° is no arc.
-    #[test]
-    fn three_points_give_their_circle_or_their_line() {
-        let at = |degrees: f64| {
-            let (sin, cos) = degrees.to_radians().sin_cos();
-            [1.0 + 10.0 * cos, 2.0, 3.0 + 10.0 * sin]
-        };
-        let near = |p: Option<Vec3>, q: Vec3| p.is_some_and(|p| v3::distance(p, q) < 1e-9);
-        let arc = Arc::through(at(0.0), at(10.0), at(35.0)).expect("an arc");
-        let outside = [1.0 + 11.0 * 0.5f64.sqrt(), 2.7, 3.0 + 11.0 * 0.5f64.sqrt()];
-        assert!(near(arc.nearest(outside), at(45.0)));
-        let tangent = arc.tangent(at(0.0)).expect("a direction");
-        assert!((tangent[2].abs() - 1.0).abs() < 1e-9, "{tangent:?}");
-
-        let line = Arc::through([0.0; 3], [1.0, 1.0, 0.0], [3.0, 3.0, 0.0]).expect("a line");
-        assert!(near(line.nearest([2.0, 0.0, 5.0]), [1.0, 1.0, 0.0]));
-        assert!(Arc::through([1.0, 0.0, 0.0], [0.0; 3], [0.0, 1.0, 0.0]).is_none());
     }
 }

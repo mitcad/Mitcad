@@ -81,8 +81,9 @@ than a strip), so the step returns at once.
 
 - Port test `geometry/tests/port/p3818-defeaturing-trims-stopped-by-a-user-break.cpp`
   (ctest `geometry.port.3818`), OCCT alone: the six strips' removal with a
-  progress indicator that asks for a break 20 s in returns within 30 s of
-  it, stopped (before the patch about 78 s).
+  progress indicator that asks for a break from inside the first trim
+  (20 s in until port patch 6423, which made the removal take about 2 s)
+  returns within 5 s of it, stopped (before the patch about 78 s).
 - MitCad: `geometry/tests/test_fillet_wedge_cancel.cpp`
   (ctest `geometry.fillet_wedge_cancel`), its strip-removal case. Since
   mitcad#3973 `strips_to_remove` leaves strips beside a spindle torus whose

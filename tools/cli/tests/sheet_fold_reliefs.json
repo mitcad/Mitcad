@@ -19,11 +19,13 @@
   {"cmd":"edit_feature","uid":"F5","def":{"type":"sheet_fold","body":"F3.b0","panel":{"feature":"F3","slot":0},"line":{"sketch":"F4","curve":"c1"},"stationary_side":"left","angle":1.5707963267948966,"position":"bend_line","relief":{"type":"rectangular","width":2,"depth":1}}},
   {"expect":{"feature":"F5","status":"ok","body":"F3.b0","volume":2145.71681469282}},
   {"cmd":"edit_feature","uid":"F5","def":{"type":"sheet_fold","body":"F3.b0","panel":{"feature":"F3","slot":0},"line":{"sketch":"F4","curve":"c1"},"stationary_side":"left","angle":1.5707963267948966,"position":"bend_line","relief":{"type":"rectangular","width":2,"depth":0}}},
-  {"expect":{"feature":"F5","status":"error"}},
-  {"expect":{"feature":"F5","status":"error","body":"F3.b0","volume":2400}},
+  {"expect":{"feature":"F5","status":"error","error_contains":"A Rectangular bend relief needs a width and a depth above 0","body":"F3.b0","volume":2400}},
   {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"blocked"}}},
   {"cmd":"undo"},
   {"cmd":"undo"},
   {"expect":{"feature":"F5","status":"ok"}},
-  {"expect":{"feature":"F5","status":"ok","body":"F3.b0","volume":2129.71681469282,"min":[-30,0,-2],"max":[30,20,30.172566611769184]}}
+  {"expect":{"feature":"F5","status":"ok","body":"F3.b0","volume":2129.71681469282,"min":[-30,0,-2],"max":[30,20,30.172566611769184]}},
+  {"comment":"The round relief of its own, unlike the rules' rectangular one."},
+  {"cmd":"edit_feature","uid":"F5","def":{"type":"sheet_fold","body":"F3.b0","panel":{"feature":"F3","slot":0},"line":{"sketch":"F4","curve":"c1"},"stationary_side":"left","angle":1.5707963267948966,"position":"bend_line","relief":{"type":"round","width":2,"depth":3}}},
+  {"expect":{"feature":"F5","status":"ok","body":"F3.b0","volume":2131.433629385641}}
 ]

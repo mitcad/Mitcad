@@ -82,7 +82,6 @@ $output = Ui-Run $cli run $motorJson --save $motor
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 Ui-StartApp 'pulley'
-Start-Sleep -Milliseconds 800
 
 Write-Host '--- A GT2 pulley on XY, its teeth and flanges changed in the preview'
 Ui-Mark
@@ -135,7 +134,7 @@ Ui-ExpectNew 'Preview Pulley: ok' 'previewed 80 mm along X' 30
 Ui-Mark
 Ui-Step 'Check Belt'                     { Ui-ClickLogged 'Panel Pulley input check_belt' }
 Ui-ExpectNew 'Pick places:' 'the picks are logged'
-Ui-ExpectNew 'Pick face F1.b0/F1:' 'a face of Pulley1 can be picked'
+Ui-ExpectPick 'face F1.b0/F1:' 'a face of Pulley1 can be picked'
 $face = Ui-LastMatch 'Pick face F1\.b0/(F1:\S+) at'
 Ui-Mark
 Ui-Step "click $face"                    { Ui-ClickPick "face F1.b0/$face at" }
@@ -165,7 +164,7 @@ Ui-Step 'teeth 20'                       { Ui-TypeIn 'Panel Pulley input teeth' 
 Ui-Mark
 Ui-Step 'Place On'                       { Ui-ClickLogged 'Panel Pulley input at' }
 Ui-ExpectNew 'Pick places:' 'the picks are logged'
-Ui-ExpectNew 'Pick edge F1.b0/E{F1:side0|F1:top} at' "the shaft's top edge can be picked"
+Ui-ExpectPick 'edge F1.b0/E{F1:side0|F1:top} at' "the shaft's top edge can be picked"
 Ui-Mark
 Ui-Step "click the shaft's top edge"     { Ui-ClickPick 'edge F1.b0/E{F1:side0|F1:top} at' }
 Ui-ExpectNew 'Place Pulley: axis edge E{F1:side0|F1:top} of F1.b0' "placed on the shaft's end"
@@ -195,8 +194,8 @@ Ui-Step 'teeth 20'                       { Ui-TypeIn 'Panel Pulley input teeth' 
 Ui-Mark
 Ui-Step 'Place On'                       { Ui-ClickLogged 'Panel Pulley input at' }
 Ui-ExpectNew 'Pick places:' 'the picks are logged'
-Ui-ExpectNew 'Pick edge F1.b0/E{F1:side0|F1:top} at' "the motor's shaft top edge can be picked"
-Ui-ExpectNew 'Pick face F2.b0/' "the root's pulley can be picked"
+Ui-ExpectPick 'edge F1.b0/E{F1:side0|F1:top} at' "the motor's shaft top edge can be picked"
+Ui-ExpectPick 'face F2.b0/' "the root's pulley can be picked"
 # Where the shaft (80 mm along X) and the root's pulley (at the origin)
 # are in the window.
 $shaftX = (Ui-PickAt 'edge F1.b0/E{F1:side0|F1:top} at')[0]
@@ -219,7 +218,7 @@ Write-Host "ok   the Offset handle on the motor's shaft (x $handleX, the shaft $
 Ui-Mark
 Ui-Step 'Check Belt'                     { Ui-ClickLogged 'Panel Pulley input check_belt' }
 Ui-ExpectNew 'Pick places:' 'the picks are logged'
-Ui-ExpectNew 'Pick face F2.b0/F2:' "a face of the root's pulley can be picked"
+Ui-ExpectPick 'face F2.b0/F2:' "a face of the root's pulley can be picked"
 $face = Ui-LastMatch 'Pick face F2\.b0/(F2:\S+) at'
 Ui-Mark
 Ui-Step "click $face"                    { Ui-ClickPick "face F2.b0/$face at" }

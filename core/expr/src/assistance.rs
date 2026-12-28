@@ -5,9 +5,7 @@ use super::ast::FUNCTIONS;
 use super::lexer::{Tok, lex};
 use super::parser::ParseErrorKind;
 use super::units::{base_unit, is_unit_name};
-use super::{
-    Constant, EvalContext, EvalError, Expr, Function, Lookup, Node, NodeKind, Quantity, Span,
-};
+use super::{Constant, EvalContext, EvalError, Expr, Function, Lookup, Node, NodeKind, Span};
 
 /// Help for a supported function. Examples are ordinary editable formulas.
 pub struct FunctionHelp {
@@ -338,13 +336,15 @@ pub fn indent_let(text: &str) -> String {
 }
 
 /// The smallest syntax node containing a cursor or selected byte range.
-/// Enclosing LET bindings remain in scope when evaluating that node.
+/// Enclosing LET bindings remain in scope when evaluating that node. Its
+/// value is a number or a text (mitcad#7370: a side of `Color == 'Black'`);
+/// whether the whole formula may give a text is the whole's check.
 pub fn inspect(
     expression: &Expr,
     selected: Span,
     lookup: &dyn Lookup,
     context: &EvalContext,
-) -> (Span, Result<Quantity, EvalError>) {
+) -> (Span, Result<super::Value, EvalError>) {
     fn visit(
         node: &Node,
         selected: Span,
@@ -407,7 +407,7 @@ pub fn inspect(
             span,
         );
     }
-    (span, Expr::from_node(node).eval(lookup, context))
+    (span, Expr::from_node(node).eval_value(lookup, context))
 }
 
 /// What a piece of a formula's text is, for the formula editor's colours
@@ -668,6 +668,7 @@ fn let_locals<'a>(text: &'a str, raw: &[(Option<Tok>, Span)]) -> Vec<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Quantity, Value};
 
     /// The pieces' texts and kinds' names.
     fn kinds(text: &str) -> Vec<(&str, &'static str)> {
@@ -821,7 +822,7 @@ mod tests {
             &EvalContext::default(),
         );
         assert_eq!(&source[span.start..span.end], "width / pitch");
-        assert_eq!(value.unwrap().value, 8.0);
+        assert_eq!(value, Ok(Value::Number(Quantity::unitless(8.0))));
         // The quotient has no unit, a binding alone has its own.
         let start = source.rfind("width").unwrap();
         let (span, value) = inspect(
@@ -831,7 +832,7 @@ mod tests {
             &EvalContext::default(),
         );
         assert_eq!(&source[span.start..span.end], "width");
-        assert_eq!(value, Ok(Quantity::length(40.0)));
+        assert_eq!(value, Ok(Value::Number(Quantity::length(40.0))));
     }
     #[test]
     fn every_supported_function_has_help() {
@@ -866,7 +867,7 @@ mod tests {
                 &EvalContext::default(),
             );
             assert_eq!(&text[span.start..span.end], name);
-            assert_eq!(value.unwrap().value, expected);
+            assert_eq!(value, Ok(Value::Number(Quantity::unitless(expected))));
         }
     }
 }

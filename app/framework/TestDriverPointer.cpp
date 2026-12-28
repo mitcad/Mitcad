@@ -165,6 +165,12 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // The pointer resting on a logged place of the dialog focus-dialog chose
     // until its tooltip is asked for (mitcad#6266: a Comments row's).
     {"dialog-tooltip-logged", 1, 1, TestDriver::kInputOfTarget},
+    // The context menu key at the widget with the focus (mitcad#7264: the
+    // Libraries window's tool table).
+    {"context-menu-key", 0, 0, TestDriver::kInputOfTarget},
+    // A press and its first move in one tick, never a press held still
+    // (mitcad#7378: a click that moves 3 pixels, a drag held between steps).
+    {"press-moved", 4, 4, TestDriver::kInputOfMain},
 };
 
 } // namespace
@@ -407,6 +413,25 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
         });
       }
     });
+  } else if (name == QLatin1String("context-menu-key")) {
+    // What the system sends for the key (`key shift+F10` is the key alone,
+    // for the widgets that take it themselves). The menu's nested loop runs
+    // the next steps.
+    if (mac::test::active()) {
+      fail(line, QStringLiteral("context-menu-key requires the Qt frontend"));
+      return;
+    }
+    queue([this, line] {
+      QWidget* window = nullptr;
+      QWidget* receiver = keyReceiver(window);
+      if (receiver == nullptr) {
+        fail(line, QStringLiteral("no widget has the focus for the context menu key"));
+        return;
+      }
+      const QPoint local = receiver->rect().center();
+      QContextMenuEvent event(QContextMenuEvent::Keyboard, local, receiver->mapToGlobal(local));
+      QCoreApplication::sendEvent(receiver, &event);
+    });
   } else if (name == QLatin1String("dialog-context-menu-logged")) {
     // A real context-menu event at the widget of the dialog focus-dialog
     // chose under a logged point (main-window coordinates, as
@@ -582,6 +607,31 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
           });
         },
         mainWindow);
+  } else if (name == QLatin1String("press-moved")) {
+    const bool hold = a.at(3) == QStringLiteral("hold");
+    double dx = 0, dy = 0;
+    QRegularExpression re;
+    if ((!hold && a.at(3) != QStringLiteral("release")) || !toNumber(a.at(1), dx) || !toNumber(a.at(2), dy)) {
+      fail(line, QStringLiteral("press-moved <regex> <dx> <dy> hold|release")); return;
+    }
+    if (!regex(a.at(0), re)) return;
+    const auto at = std::make_shared<QPoint>();
+    whenReady([this, re, at] { return loggedPoint(re, 0, *at); }, 6,
+              QStringLiteral("no place logged for '%1'").arg(a.at(0)), [this, at, dx, dy, hold] {
+      const QPoint from = *at;
+      const QPoint to = from + QPoint(qRound(dx), qRound(dy));
+      if (hold) {
+        m_pointerHeld = from;
+      }
+      queue([this, from] { sendMouse(QEvent::MouseMove, from, Qt::NoButton, Qt::NoButton, Qt::NoModifier); });
+      queue([this, from, to, hold] {
+        sendMouse(QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        sendMouse(QEvent::MouseMove, to, Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        if (!hold) {
+          sendMouse(QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        }
+      });
+    }, mainWindow);
   } else if (name == QLatin1String("tooltip-logged")) {
     // tooltip-logged <regex>: the pointer moved to a logged place, as
     // hover-logged moves it, then the tooltip request Qt sends the move's

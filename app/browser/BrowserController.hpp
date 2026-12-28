@@ -3,6 +3,7 @@
 
 #include <functional>
 #include <optional>
+#include <utility>
 
 #include <QByteArray>
 #include <QColor>
@@ -114,6 +115,18 @@ public:
   // hidden (n)" / "shown (n)", or "All Root: already hidden" when nothing
   // changes.
   void setRootContents(bool show);
+
+  // Show All, Including Nested (mitcad#7392, GitHub mitcad/Mitcad#1999):
+  // the light bulbs of every body and occurrence in the design
+  // (`occurrence` empty: the root's menu and the command search), or of an
+  // occurrence, the hidden ones above it, its component's bodies and all
+  // that is placed in it, however deep, turned on in one undo step; also
+  // the Bodies folders hidden by their eyes. A linked design's occurrence
+  // is one item; bodies and occurrences with a Show When condition follow
+  // it; origins, construction geometry, sketches, joints and the isolation
+  // are not touched. Logs "All nested <path>: shown (n): <names>", or "All
+  // nested <path>: already shown" when nothing changes.
+  void showAllNested(const QString& occurrence);
 
   // After the model or the origin's visibility changed.
   void refresh(const DocumentSnapshot& snapshot);
@@ -325,9 +338,16 @@ public:
   // object"): the read-only window of what `of` (the `dependencies`
   // query's `of`, browser/DependenciesDialog.hpp's dependencyTarget) is
   // made from and what is made from it, with the view's and the Timeline's
-  // highlight of the chosen row and Find in Browser, Find in Timeline and
-  // Edit on it. False, and nothing opens, for an empty `of`.
+  // highlight of the chosen row and Fit, Find in Browser, Find in Timeline
+  // and Edit on it. One modeless window (mitcad#6964): while it is open it
+  // shows `of` and comes to the front. False, and nothing opens, for an
+  // empty `of`.
   bool showDependencies(const QJsonObject& of);
+  // Closes it, its highlight with it: its design's window closes or takes
+  // another design.
+  void closeDependencies();
+  // Whether it is the active window: the 3D mouse moves the view then too.
+  bool dependenciesActive() const;
   // Selection sets (mitcad#2192, app/COMMANDS.md "Selection Sets"). The
   // members of a selection for Create Selection Set and a set's Add
   // Selection and Replace with Selection: the selected Browser rows a set
@@ -417,6 +437,11 @@ public:
   static bool offersTransparent(const Selection& items);
   bool allTransparent(const Selection& items) const;
   void setTransparent(const Selection& items, bool transparent);
+  // Transparent by its key (`view.toggle_transparent`, Ctrl+T; mitcad#7412):
+  // the items' targets as the menus' entry changes them, all opaque when
+  // every one is transparent, else all transparent. False when the items
+  // have none.
+  bool toggleTransparent(const Selection& items);
   // Keep Screen Size (mitcad#4634): whether the Browser's and the view's
   // menus offer it for a feature (a construction plane or axis of an
   // editable design), whether it is drawn at a size on the screen now, and
@@ -452,11 +477,27 @@ public:
   // step: Delete Body takes the bodies out (a remove_body feature in each
   // body's component), Delete Component deletes the occurrences, and a
   // feature is deleted as the browser's Delete does (the features that use
-  // it too, when the user says so).
+  // it too, when the user says so). `cells`: the features are the
+  // timeline's cells, and the folded cell of an operation's mounts stands
+  // for all of them (mitcad#7328).
   void deleteBodies(const Selection& items);
   void deleteOccurrences(const Selection& items);
   void deleteFeature(const QString& uid);
-  void deleteFeatures(const QStringList& uids);
+  void deleteFeatures(const QStringList& uids, bool cells = false);
+  // A mounted component's entries in the Browser's, the view's and the
+  // timeline's menus (mitcad#7328): whether Mount Component mounted it, and
+  // with others in one operation; Take Out of Set (a mount of its own, its
+  // place, holes and fasteners as they are; asks first only when the
+  // others' even spacing breaks) and Separate into Features (the mount, or
+  // with `whole` all of its operation's, dissolved; always asks). Each one
+  // undo step.
+  bool isMounted(const QString& component) const;
+  bool isMountedInSet(const QString& component) const;
+  void takeMountOut(const QString& component);
+  void separateMounts(const QString& component, bool whole);
+  static QString takeMountOutText();
+  static QString separateMountsText();
+  static QString separateMountsTip();
   // An unhandled Delete in the view/window uses the same feature selection.
   void deleteSelection(const Selection& items);
   // Copy and Paste of bodies between designs (mitcad#4094, reference/solid-features.md
@@ -515,6 +556,17 @@ public:
   void drawingMenu(const QString& drawing, const QString& component, const QString& name, const QPoint& at,
                    const std::function<void()>& startRename);
   void renameDrawing(const QString& drawing, const QString& name);
+  // Setups, operations and toolpath patterns in the design's services
+  // (mitcad#7223, BrowserControllerCam.cpp; targets as browser/CamRows.hpp
+  // has them): the row of a target selected in the Browser, false when it
+  // has none (any more); the target of a row, empty for any other row; and
+  // its name now, empty when it is deleted.
+  bool revealCam(const QJsonObject& target);
+  QJsonObject camTargetOf(const BrowserNode& node) const;
+  QString camTargetName(const QJsonObject& target) const;
+  // The comments whose rows get the comment's mark: each one's target and
+  // words. Shown by the refresh() that follows, which has the rows.
+  void setCamComments(const QVector<std::pair<QJsonObject, QString>>& comments) { m_camComments = comments; }
 
 protected:
   // Logs where the magnifier button is, for UI tests.
@@ -695,7 +747,13 @@ private:
   // A feature's menu, the same in the timeline and on its rows under
   // sketches in the browser (mitcad#177): `row` is the browser's row, or
   // none in the timeline.
-  void featureMenu(const QString& uid, const QPoint& at, const BrowserNode& row);
+  // `mount`: the menu of that component's mount alone, `uid` its joint: a
+  // row of the list on hover over an operation's folded cell (mitcad#7328),
+  // which has no cell of its own.
+  void featureMenu(const QString& uid, const QPoint& at, const BrowserNode& row, const QString& mount = QString());
+  // The timeline's menu on one of several selected features (mitcad#7409),
+  // `selected`, `uid` among them: no entry that works on `uid` alone.
+  void selectedFeaturesMenu(const QString& uid, const QPoint& at, const QStringList& selected);
   void findInTimeline(const QString& uid);
   // The timeline's search was cleared (mitcad#179): the selection from
   // before it again.
@@ -708,6 +766,7 @@ private:
   // Timeline groups (P9): a group's menu, and grouping features.
   void groupMenu(const QString& name, const QPoint& at);
   void groupFeatures(const QStringList& uids);
+  void ungroupFeatures(const QString& group);
   // Auto Fix (mitcad#1223): whether any of the features has a warning the
   // model can write into its definition, and the model's auto_fix of them
   // (one undo step), its summary logged and shown in the status bar.
@@ -715,8 +774,9 @@ private:
   void autoFix(const QStringList& uids);
   // Bring the Holes Along (mitcad#4374): a mount's linked points and holes
   // moved after the step that moved its component (`build_mount_refresh`);
-  // `name` is the one logged.
-  void bringHolesAlong(const QString& component, const QString& name);
+  // `name` is the one logged. `whole`: those of every mount of its
+  // operation that is out of date (mitcad#7328).
+  void bringHolesAlong(const QString& component, const QString& name, bool whole = false);
   // Project Again (mitcad#1303): the sketch's linked projections that no
   // longer follow their sources made anew (one undo step), what stays on
   // the old curves shown in the status bar.
@@ -901,10 +961,18 @@ private:
   // remove_body, with the other rows' deletions in one undo step.
   void deleteNodes(const QVector<BrowserNode>& nodes);
   // `bodies` are taken out after the features go, those of a deleted
-  // feature with it.
+  // feature with it. A selected feature that this design cannot change, or
+  // that one it cannot change uses, stays (mitcad#7409, the `delete_plan`
+  // query): the question then lists what goes, what stays and why.
+  // `othersGone`: other items of the same Delete are gone already (a Build
+  // mount's), so that a message does not say that nothing was deleted.
   void deleteTargets(const QStringList& features, const QJsonArray& otherCommands,
                      const QStringList& otherNames, const QStringList& skipped,
-                     const QStringList& bodies = {});
+                     const QStringList& bodies = {}, bool othersGone = false);
+  // Says that a Delete deleted nothing: every feature of it is in `kept`
+  // (the `keep` of `delete_plan`), with the linked design's actions when
+  // they all stay for one.
+  void showNothingDeleted(const QJsonArray& kept, bool othersGone);
   // The remove_body features that take the bodies out (one in each body's
   // component), their names appended to `names`.
   QJsonArray removeBodyCommands(const QStringList& bodies, QStringList& names) const;
@@ -993,9 +1061,11 @@ private:
   // with Edit in Place and Open Linked Design for one; the entries' texts
   // added to `entries`.
   void addLinkedLeftOut(QMenu* submenu, const QStringList& linked, QStringList& entries);
-  // A linked design's Edit in Place and Open Linked Design (or why it
-  // cannot be opened) for a material change (mitcad#3365).
-  void addSourceActions(QMenu* submenu, const QString& link, QStringList& entries);
+  // Edit in Place and Open Linked Design (or why it cannot be opened) for
+  // a material change (mitcad#3365) of `component`: a linked one, or one
+  // inside a design linked with its components, whose own design the two
+  // actions find (mitcad#7209).
+  void addSourceActions(QMenu* submenu, const QString& component, QStringList& entries);
   // A Material ▸ entry's pick (mitcad#4398): at once, or, in a menu that
   // queueMaterialPicks marked (one deleted as it hides, as the selection
   // card's), from the main loop after the menu has closed, so that a
@@ -1057,6 +1127,25 @@ private:
   // Dependencies… while it is open: refresh() tells it that the design
   // changed (mitcad#5799).
   QPointer<DependenciesDialog> m_dependencies;
+  // Its chosen row's object (the answer's node; empty: none, or a row that
+  // highlights only what its dependency uses, DocumentHost::showUsedGeometry,
+  // mitcad#7005), highlighted
+  // whenever the pointer highlights nothing else (mitcad#6964): a feature
+  // in the Timeline and the view, an occurrence's bodies in the view.
+  QJsonObject m_dependencyNode;
+  // Of a setup's or an operation's node (mitcad#7223): its row's icon as
+  // the Browser has it (another node's too), its editor opened (false for
+  // another node), and the names of what the `dependents` query's `cam`
+  // lists, but for what `commands` delete.
+  QString dependencyIcon(const QJsonObject& node) const;
+  bool editCamDependency(const QJsonObject& node);
+  static QStringList camUserNames(const QJsonArray& users, const QJsonArray& commands);
+  void showDependencyHighlight();
+  void showDependencyBodies();
+  // What Fit frames of a node: a feature's sketch, datum or faces, what a
+  // joint or a rigid group joins, an occurrence or a component's first one,
+  // an origin plane; empty for a node with nothing in the view.
+  Selection dependencyItems(const QJsonObject& node) const;
   QToolButton* m_findButton = nullptr;
   QString m_loggedFindButton;
   // Replaced by refresh() inside every model command the controller runs
@@ -1065,6 +1154,9 @@ private:
   // copy what is needed first (mitcad#4110: a name read so ended 0.85.0
   // with std::bad_alloc).
   DocumentSnapshot m_snapshot;
+  // setCamComments, and their marks on the rows there are (mitcad#7223).
+  void showCamCommentMarks();
+  QVector<std::pair<QJsonObject, QString>> m_camComments;
   bool m_shown = false;      // something was shown
   bool m_originShown = false; // as the browser shows it
   // Component activation action (mitcad#3417): the switch asked for and
@@ -1140,6 +1232,20 @@ private:
   void hoverMountRow(const MountCard::Row* row);
   void editMountItem(const MountCard::Row& row);
   QPointer<MountCard> m_mountCard;
+  // The mounts of one operation (mitcad#7328): the components a cell or a
+  // row stands for marked in the view, an item's row of the History list
+  // marked and clicked as the list's, and the menu of a whole operation
+  // (`key`: its first mount's component).
+  void hoverMounts(const QStringList& components);
+  void hoverMountItem(const QString& component, int item);
+  void clickMountItem(const QString& component, int item);
+  void openMountSetMenu(const QString& key, const QPoint& at);
+  // What a Count set loses without the mount; empty when nothing.
+  QString brokenSpacingText(const QString& component) const;
+  // A warning before a mount is taken apart: true for Continue.
+  bool askAboutMounts(const QString& title, const QString& question, const QString& details);
+  // The mount of a component removed, or with `whole` its operation's.
+  bool removeMounts(const QString& component, bool whole);
 
   // A light bulb of the timeline's History list (mitcad#2427): a sketch's
   // or a construction feature's own (as its Browser row's), or the bodies

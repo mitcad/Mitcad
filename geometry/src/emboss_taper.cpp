@@ -330,7 +330,7 @@ MovedLoops moved_loops(const TopoDS_Face& face, double distance, const std::stri
           }
         }
         if (best == 0) {
-          throw collapsed("neighbouring edges of its top do not meet");
+          throw collapsed("neighboring edges of its top do not meet");
         }
         const IntRes2d_IntersectionPoint& point = crossing.Intersector().Point(best);
         corners[live[k]] = point.Value();
@@ -398,7 +398,9 @@ MovedLoops moved_loops(const TopoDS_Face& face, double distance, const std::stri
     if (curve->IsKind(STANDARD_TYPE(Geom2d_OffsetCurve))) {
       Geom2dConvert_ApproxCurve approximation(new Geom2d_TrimmedCurve(m.curve, m.from, m.to), 1.0e-9, GeomAbs_C2,
                                               1000, 14);
-      if (!approximation.HasResult()) {
+      // Its ends and its corners meet within `joint` (mitcad#7052: a result
+      // that misses its tolerance is one too).
+      if (!approximation.HasResult() || !(approximation.MaxError() <= joint)) {
         throw std::runtime_error(placed_error("a tapered edge of the profile could not be built",
                                               "a tapered edge of the profile " + regions + " could not be built"));
       }

@@ -227,6 +227,7 @@ fine "the top face's extrusion"
 cancel Extrude
 echo "--- A Box on the XY plane"
 ui_step "box (search)"                     ui_command "Box"
+ui_show_origin
 ui_place_on_xy Box
 # The default box (30 by 20 by 10 mm) reaches under the command panel in
 # the view framed on the cube; a 4 mm box keeps its arrows in the view.
@@ -235,7 +236,40 @@ ui_step "length 4"                         ui_type_in "Panel Box input length" "
 ui_step "width 4"                          ui_type_in "Panel Box input width" "4"
 ui_step "height 4"                         ui_type_in "Panel Box input height" "4"
 ui_expect_new "Manipulator Box height at" "Height has an arrow"
+# In the Floating layout the view moves the default box's preview clear of
+# the cards ("View moved ... px: the part clear of the panels"), which in
+# the view framed on the cube puts the origin, and the 4 mm box on it, off
+# the window's left edge (mitcad#5991): a fit brings the cube and the box
+# into the room the cards leave, at the cube's zoom.
+ui_mark
+ui_step "fit (F6)"                         ui_key F6
+ui_expect_new "Manipulator Box height at " "the box's arrows placed again"
+for _ in $(seq 1 50); do
+  grep "^Manipulator Box height at " "$UI_LOG" | tail -1 | grep -q " at [0-9]*,[0-9]*$" && break
+  sleep 0.2
+done
+grep "^Manipulator Box height at " "$UI_LOG" | tail -1 | grep -q " at [0-9]*,[0-9]*$" ||
+  ui_fail "the box's Height arrow is not in the window after the fit: $(grep "^Manipulator Box height at " "$UI_LOG" | tail -1)"
+echo "ok   the box's arrows in the view"
 ui_wait_idle
+ui_sync
+# The fit frames the whole cube: the 4 mm box is some 25 px there, its
+# Distance 1 knob beside the Length one, which the drag took instead. The
+# wheel zooms in about the box's corner, where Height's arrow starts, until
+# the two knobs are 50 px apart (the box some 100 px high, in the room).
+for _ in $(seq 1 20); do
+  read -r ax ay <<< "$(ui_logged_at "Manipulator Box at_offset1")"
+  read -r lx ly <<< "$(ui_logged_at "Manipulator Box length")"
+  [ $(((ax - lx) * (ax - lx) + (ay - ly) * (ay - ly))) -ge 2500 ] && break
+  read -r sx sy <<< "$(ui_logged_at "Arrow start Box height")"
+  ui_mark
+  ui_step "zoom in at the box"             xdotool mousemove "$sx" "$sy" click 4
+  ui_wait_idle
+  ui_expect_new "Manipulator Box length at " "the box's arrows placed again"
+done
+[ $(((ax - lx) * (ax - lx) + (ay - ly) * (ay - ly))) -ge 2500 ] ||
+  ui_fail "the box's Distance 1 and Length knobs are not 50 px apart: $ax,$ay and $lx,$ly"
+echo "ok   the box's knobs apart: Distance 1 at $ax,$ay, Length at $lx,$ly"
 ui_sync
 stepped Box height "the box's height"
 fine "the box's height"

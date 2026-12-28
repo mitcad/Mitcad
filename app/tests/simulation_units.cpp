@@ -96,6 +96,21 @@ void resultsTests() {
   moved.unit = QStringLiteral("mm");
   mitcad::simulate::showInUnits(moved, unitsFor(QStringLiteral("in")));
   CHECK(moved.unit == QStringLiteral("in") && close(moved.max, 1.0) && std::abs(moved.values[0] - 1.0f) < 1e-6f);
+  // A fatigue strength that stands for itself and more, 400 MPa, is 58015 psi
+  // (1 psi is 6894.757 Pa): only the values at it say "or more"
+  // (mitcad#6634).
+  mitcad::simulate::ResultsMesh strength;
+  strength.values = {100.0f, 400.0f};
+  strength.min = 100.0;
+  strength.max = 400.0;
+  strength.orMore = 400.0;
+  strength.unit = QStringLiteral("MPa");
+  mitcad::simulate::showInUnits(strength, unitsFor(QStringLiteral("in")));
+  CHECK(std::abs(strength.orMore - 58015.1) < 0.1);
+  CHECK(!strength.valueText(strength.min).contains(QStringLiteral("or more")));
+  CHECK(strength.valueText(strength.max).contains(QStringLiteral("or more")));
+  // None stays none.
+  CHECK(mesh.orMore == 0.0 && !mesh.valueText(mesh.max).contains(QStringLiteral("or more")));
 }
 
 // Elastic supports, point masses and liquids (mitcad#6151).
@@ -188,7 +203,151 @@ void numberTests() {
   CHECK(localNumber(1600.0, 0) == QStringLiteral("1600"));
   CHECK(localNumber(12345.67, 1) == QStringLiteral("12345.7"));
   CHECK(localNumber(-0.04, 1) == QStringLiteral("0.0"));
+  // Three digits without an exponent (mitcad#6634).
+  using mitcad::simulate::threeDigits;
+  CHECK(threeDigits(0.0) == QStringLiteral("0") && threeDigits(-1e-15) == QStringLiteral("0"));
+  CHECK(threeDigits(2.6987) == QStringLiteral("2.7") && threeDigits(-52.2349) == QStringLiteral("-52.2"));
+  CHECK(threeDigits(0.0000123) == QStringLiteral("0.0000123"));
+  CHECK(threeDigits(99.96) == QStringLiteral("100") && threeDigits(1234.4) == QStringLiteral("1234"));
+  CHECK(threeDigits(2.5e6) == QStringLiteral("2500000"));
   QLocale::setDefault(before);
+}
+
+// The start values of the thermal panels (mitcad#7321): a metric design's as
+// they stand, an inch design's the same quantities, rounded.
+void startTests() {
+  using mitcad::simulate::startsIn;
+  const auto temperature = startsIn(&Units::temperature);
+  const auto convection = startsIn(&Units::convection);
+  const auto flux = startsIn(&Units::heatFlux);
+  const auto generation = startsIn(&Units::heatGeneration);
+  const QString mm = QStringLiteral("mm");
+  CHECK(temperature(QStringLiteral("20"), mm) == QStringLiteral("20"));
+  CHECK(convection(QStringLiteral("25"), mm) == QStringLiteral("25"));
+  CHECK(flux(QStringLiteral("1000"), mm) == QStringLiteral("1000"));
+  CHECK(generation(QStringLiteral("100000"), mm) == QStringLiteral("100000"));
+  const QString inch = QStringLiteral("in");
+  CHECK(temperature(QStringLiteral("20"), inch) == QStringLiteral("68"));
+  CHECK(temperature(QStringLiteral("100"), inch) == QStringLiteral("212"));
+  CHECK(temperature(QStringLiteral("120"), inch) == QStringLiteral("248"));
+  // 25 / 5.6782633 = 4.4028; 5 / 5.6782633 = 0.88055; 1000 / 3.1545907 =
+  // 317.00; 100000 / 10.349707 = 9662.1.
+  CHECK(convection(QStringLiteral("25"), inch) == QStringLiteral("4.4"));
+  CHECK(convection(QStringLiteral("5"), inch) == QStringLiteral("0.881"));
+  CHECK(flux(QStringLiteral("1000"), inch) == QStringLiteral("317"));
+  CHECK(generation(QStringLiteral("100000"), inch) == QStringLiteral("9660"));
+  // No number: an empty field and a parameter's name stay.
+  CHECK(temperature(QString(), inch).isEmpty());
+  CHECK(temperature(QStringLiteral("room"), inch) == QStringLiteral("room"));
+}
+
+// The start values of the mechanical panels (mitcad#7325).
+void mechanicalStartTests() {
+  using mitcad::simulate::QuantityUnit;
+  using mitcad::simulate::startsIn;
+  const struct {
+    QuantityUnit Units::* quantity;
+    const char* metric;
+    const char* inch;
+  } starts[] = {
+      {&Units::stress, "1", "145"},                    // 145.038 psi
+      {&Units::force, "-100", "-22.5"},                // -22.481 lbf
+      {&Units::force, "100", "22.5"},                  //
+      {&Units::force, "10000", "2250"},                // 2248.09 lbf
+      {&Units::force, "0", "0"},                       //
+      {&Units::moment, "1000", "8.85"},                // 8.8507 lbf·in
+      {&Units::stiffness, "1000", "5710"},             // 5710.15 lbf/in
+      {&Units::stiffnessPerArea, "1000", "3680000"},   // 3683958.5 lbf/in³
+      {&Units::mass, "1", "2.2"},                      // 2.2046 lb
+      {&Units::length, "10", "0.394"},                 // 0.3937 in a second
+  };
+  for (const auto& start : starts) {
+    const QString metric = QString::fromLatin1(start.metric);
+    CHECK(startsIn(start.quantity)(metric, QStringLiteral("mm")) == metric);
+    CHECK(startsIn(start.quantity)(metric, QStringLiteral("in")) == QString::fromLatin1(start.inch));
+  }
+}
+
+// A field's text as Make Default and Repeat keep it: the same quantity in a
+// metric and in an inch design (mitcad#7325).
+void keptTests() {
+  using mitcad::simulate::keptText;
+  using mitcad::simulate::textFromKept;
+  const Units metric = unitsFor(QStringLiteral("mm"));
+  const Units inch = unitsFor(QStringLiteral("in"));
+  // Made in a metric design: as typed there, converted in an inch one.
+  const QString warm = keptText(QStringLiteral("22"), metric.temperature);
+  CHECK(warm == QStringLiteral("22"));
+  CHECK(textFromKept(warm, metric.temperature) == QStringLiteral("22"));
+  CHECK(textFromKept(warm, inch.temperature) == QStringLiteral("71.6"));
+  CHECK(textFromKept(QStringLiteral("2"), inch.stress) == QStringLiteral("290.07547546"));
+  CHECK(textFromKept(QStringLiteral("-100"), inch.force) == QStringLiteral("-22.48089431"));
+  // Made in an inch design: itself again there.
+  CHECK(keptText(QStringLiteral("68"), inch.temperature) == QStringLiteral("20"));
+  CHECK(keptText(QStringLiteral("-50"), inch.force) == QStringLiteral("-222.411080763025"));
+  CHECK(textFromKept(QStringLiteral("-222.411080763025"), metric.force) == QStringLiteral("-222.411080763"));
+  for (const char* number : {"1", "0.1", "14.5038", "-50", "100000", "0.000123", "0"}) {
+    const QString typed = QString::fromLatin1(number);
+    for (const auto quantity : {&Units::force, &Units::stress, &Units::moment, &Units::temperature,
+                                &Units::convection, &Units::stiffnessPerArea, &Units::mass}) {
+      CHECK(textFromKept(keptText(typed, inch.*quantity), inch.*quantity) == typed);
+    }
+  }
+  // An expression in the design's parameters.
+  const QString load = QStringLiteral("load * 2");
+  CHECK(keptText(load, metric.force) == load);
+  CHECK(keptText(load, inch.force) == QStringLiteral("(load * 2) * 4.4482216152605"));
+  CHECK(textFromKept(keptText(load, inch.force), inch.force) == load);
+  CHECK(textFromKept(keptText(load, inch.force), metric.force) == QStringLiteral("(load * 2) * 4.4482216152605"));
+  CHECK(textFromKept(load, inch.force) == QStringLiteral("(load * 2) / 4.4482216152605"));
+  const QString room = QStringLiteral("room");
+  CHECK(keptText(room, inch.temperature) == QStringLiteral("((room) - 32) * 0.555555555555556"));
+  CHECK(textFromKept(keptText(room, inch.temperature), inch.temperature) == room);
+  CHECK(textFromKept(room, inch.temperature) == QStringLiteral("(room) / 0.555555555555556 + 32"));
+  // Two expressions that only look like one kept.
+  CHECK(textFromKept(QStringLiteral("(a) + (b) * 4.4482216152605"), inch.force) ==
+        QStringLiteral("((a) + (b) * 4.4482216152605) / 4.4482216152605"));
+  // An empty field stays empty.
+  CHECK(keptText(QString(), inch.force).isEmpty() && textFromKept(QString(), inch.temperature).isEmpty());
+}
+
+// A field still at its start follows a unit another input changes.
+void otherUnitTests() {
+  using mitcad::simulate::legendUnit;
+  using mitcad::simulate::startInOtherUnit;
+  const Units metric = unitsFor(QStringLiteral("mm"));
+  const Units inch = unitsFor(QStringLiteral("in"));
+  const QString builtIn = QStringLiteral("1000");
+  const QString made = QStringLiteral("500");
+  const auto change = [&](const char* text, const QString& kept, const Units& units, bool perArea) {
+    return startInOtherUnit(QString::fromLatin1(text), kept, builtIn,
+                            perArea ? units.stiffness : units.stiffnessPerArea,
+                            perArea ? units.stiffnessPerArea : units.stiffness);
+  };
+  CHECK(change("5710", QString(), inch, true) == QStringLiteral("3680000"));
+  CHECK(change("3680000", QString(), inch, false) == QStringLiteral("5710"));
+  CHECK(change("2855.07357737", made, inch, true) == QStringLiteral("1841979.26917"));
+  CHECK(change("1841979.26917", made, inch, false) == QStringLiteral("2855.07357737"));
+  // Typed by the user: as it stands, and a metric design's always.
+  CHECK(change("600", made, inch, true) == QStringLiteral("600"));
+  CHECK(change("", made, inch, true).isEmpty());
+  CHECK(change("1000", QString(), metric, true) == builtIn);
+  CHECK(change("500", made, metric, true) == made);
+
+  CHECK(legendUnit(QStringLiteral("von_mises"), inch).name == QStringLiteral("psi"));
+  CHECK(legendUnit(QStringLiteral("max_principal"), metric).name == QStringLiteral("MPa"));
+  CHECK(legendUnit(QStringLiteral("stress_xy"), inch).name == QStringLiteral("psi"));
+  CHECK(legendUnit(QStringLiteral("displacement_x"), inch).name == QStringLiteral("in"));
+  CHECK(legendUnit(QStringLiteral("contact_gap"), inch).name == QStringLiteral("in"));
+  CHECK(legendUnit(QStringLiteral("contact_pressure"), inch).name == QStringLiteral("psi"));
+  CHECK(legendUnit(QStringLiteral("temperature"), inch).name == QStringLiteral("°F"));
+  CHECK(legendUnit(QStringLiteral("heat_flux_z"), inch).name == QStringLiteral("BTU/(h·ft²)"));
+  CHECK(legendUnit(QStringLiteral("shear_force_1"), inch).name == QStringLiteral("lbf"));
+  CHECK(legendUnit(QStringLiteral("bending_moment_2"), inch).name == QStringLiteral("lbf·in"));
+  for (const char* plain : {"safety_factor", "equivalent_strain", "contact_status", "infill_density"}) {
+    const mitcad::simulate::QuantityUnit unit = legendUnit(QString::fromLatin1(plain), inch);
+    CHECK(unit.name.isEmpty() && unit.size == 1.0 && unit.offset == 0.0);
+  }
 }
 
 // A number and its unit stay on one line (mitcad#6595).
@@ -213,6 +372,10 @@ int simulationUnitsTests() {
   conditionTests();
   thermalTests();
   numberTests();
+  startTests();
+  mechanicalStartTests();
+  keptTests();
+  otherUnitTests();
   withUnitTests();
   return failures;
 }

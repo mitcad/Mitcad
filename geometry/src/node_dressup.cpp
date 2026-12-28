@@ -70,6 +70,11 @@ namespace {
 constexpr double kSame = 1.0e-7;
 // Axes closer than this to parallel (radians) do not cross.
 constexpr double kAngle = 1.0e-3;
+// The kernel's fuzzy value (mm) of the cut of a conic re-cut rounding by its
+// rods (rounding_less_rods): a hundred times the kernel's own tolerance and
+// two hundred times how far the re-cut surface lies off its sections, a
+// thousandth of the import's geometric tolerance.
+constexpr double kReweightedFuzzy = 1.0e-5;
 // How far past a node's facet a rounding runs before it is cut, in radii:
 // past where it meets the other roundings at the node, its end inside them
 // and the third tube.
@@ -489,50 +494,17 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
       refused("the rods' rounding re-cut with the conic: " + solids_traced(rolled));
     }
   }
-  // The rounding's faces touch the rods' cylinders along its contact lines,
-  // tangent to them. On a design (bundle-dev-1136, mitcad#5074) the cut of
-  // a weighted valley's rounding by its rods came out with no solid on the
-  // body with the suppressed items, where the same valley (rods and conic
-  // walk of the same size) went on to the next valley on the body without
-  // them: the kernel's cut of the tangent faces, which the bodies' few
-  // micrometres of difference tip. Where the cut as it is does
-  // not make one solid, it is made with the kernel's fuzzy values up to
-  // 1 micrometre, far within the import's geometric tolerance (0.01 mm,
-  // mitcad#224). (mitcad#5777: a cut glued by the kernel's gluing of
-  // shifted shapes, which takes the contact lines as they are, made fills
-  // of the same volume three times faster and their join ten times faster
-  // on a design, but their join to the body then failed: it left a seam
-  // edge of a tube on its own, the faces tangent there. The cut stays the
-  // exact one.)
   steps.at("its cut by its rods");
-  std::string warnings;
-  TopoDS_Shape kept = rods_cut(rolled, rods, 0.0, traced ? &warnings : nullptr);
+  const RoundingLessRods cut = rounding_less_rods(rolled, rods, valley.weight != 1.0);
+  TopoDS_Shape kept = cut.fill;
   if (kept.IsNull()) {
     return refused("a valley's rounding less its rods was not cut");
   }
-  if (solid_count(kept) != 1) {
-    if (traced) {
-      refused("a valley's rounding less its rods, cut as it is: " + solids_traced(kept) + "; the rounding " +
-              (BRepCheck_Analyzer(rolled, true, true).IsValid() ? "valid" : "not valid") +
-              (warnings.empty() ? std::string() : "; the cut's warnings: " + warnings));
-    }
-    const std::array<std::pair<double, const char*>, 3> fuzzy{
-        {{1.0e-5, "1e-5"}, {1.0e-4, "1e-4"}, {1.0e-3, "1e-3"}}};
-    for (const auto& [value, text] : fuzzy) {
-      warnings.clear();
-      const TopoDS_Shape again = rods_cut(rolled, rods, value, traced ? &warnings : nullptr);
-      const int count = again.IsNull() ? 0 : solid_count(again);
-      if (traced) {
-        refused(std::string("a valley's rounding less its rods, cut with a fuzzy value of ") + text + " mm: " +
-                (again.IsNull() ? std::string("not cut") : solids_traced(again)) +
-                (warnings.empty() ? std::string() : "; the cut's warnings: " + warnings));
-      }
-      if (count == 1) {
-        kept = again;
-        taken = value;
-        break;
-      }
-    }
+  taken = cut.fuzzy;
+  if (traced && valley.weight != 1.0) {
+    char line[160];
+    std::snprintf(line, sizeof(line), "a valley's fill, cut by its rods with the fuzzy value of %.3g mm: ", taken);
+    refused(line + solids_traced(kept));
   }
   const int before_tubes = solid_count(kept);
   if (traced && before_tubes != 1) {
@@ -620,6 +592,68 @@ ShapePtr fill_of(const Shape& body, const Valley& valley, double reach, const Na
 }
 
 } // namespace
+
+RoundingLessRods rounding_less_rods(const TopoDS_Shape& rolled, const TopoDS_Shape& rods, bool reweighted) {
+  // The rounding's faces touch the rods' cylinders along its contact lines,
+  // tangent to them, and a conic re-cut's surface lies within some 5e-8 mm
+  // of its sections, not on them: how far from a contact line the two
+  // surfaces are taken to part is decided there by the last digits of the
+  // operands. The kernel's cut without a fuzzy value then acquires
+  // self-intersections and comes out by chance as no solid, as two, or as
+  // one of another volume. In geometry.fillet_tube_node one valley gave
+  // 85.51 mm3 and a piece of negative volume, its mirror image 87.26 mm3
+  // and the rods again, where a fuzzy value of 1e-5 mm gave 83.33 mm3 for
+  // both (mitcad#6578: poles 1e-12 off in the curves of the body before it
+  // turned a design's cut from no solid into one, and the fills' exact join
+  // to the body then left two of their faces on the rods). So a re-cut
+  // rounding is always cut with kReweightedFuzzy. The rolling ball's own
+  // rounding is cut as it is.
+  //
+  // Where that does not make one solid, it is made with the kernel's fuzzy
+  // values up to 1 micrometre, far within the import's geometric tolerance
+  // (0.01 mm, mitcad#224; mitcad#5074). (mitcad#5777: a cut glued by the
+  // kernel's gluing of shifted shapes, which takes the contact lines as
+  // they are, made fills of the same volume three times faster and their
+  // join ten times faster on a design, but their join to the body then
+  // failed: it left a seam edge of a tube on its own, the faces tangent
+  // there.)
+  const bool traced = chamfer_trace_on();
+  RoundingLessRods made;
+  const double start = reweighted ? kReweightedFuzzy : 0.0;
+  std::string warnings;
+  made.fill = rods_cut(rolled, rods, start, traced ? &warnings : nullptr);
+  made.fuzzy = start;
+  if (made.fill.IsNull() || solid_count(made.fill) == 1) {
+    return made;
+  }
+  if (traced) {
+    refused("a valley's rounding less its rods, cut " +
+            std::string(reweighted ? "with a fuzzy value of 1e-5 mm" : "as it is") + ": " + solids_traced(made.fill) +
+            "; the rounding " + (BRepCheck_Analyzer(rolled, true, true).IsValid() ? "valid" : "not valid") +
+            (warnings.empty() ? std::string() : "; the cut's warnings: " + warnings));
+  }
+  const std::array<std::pair<double, const char*>, 3> fuzzy{
+      {{1.0e-5, "1e-5"}, {1.0e-4, "1e-4"}, {1.0e-3, "1e-3"}}};
+  for (const auto& [value, text] : fuzzy) {
+    if (value <= start) {
+      continue;
+    }
+    warnings.clear();
+    const TopoDS_Shape again = rods_cut(rolled, rods, value, traced ? &warnings : nullptr);
+    const int count = again.IsNull() ? 0 : solid_count(again);
+    if (traced) {
+      refused(std::string("a valley's rounding less its rods, cut with a fuzzy value of ") + text + " mm: " +
+              (again.IsNull() ? std::string("not cut") : solids_traced(again)) +
+              (warnings.empty() ? std::string() : "; the cut's warnings: " + warnings));
+    }
+    if (count == 1) {
+      made.fill = again;
+      made.fuzzy = value;
+      break;
+    }
+  }
+  return made;
+}
 
 ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::vector<NodeEdge>& edges) {
   // (Traced from the start for weighted roundings only: the circular ones
@@ -863,8 +897,9 @@ ShapePtr node_fillet(const std::string& feature, const Shape& body, const std::v
   // bundle-dev-1163 (29 of 52 s in another slot of the same check), the
   // third run's result kept. The join starts where that came to
   // (fuzzy_first_join): with the largest fuzzy value a fill's cut took, without
-  // the merge, the same run and the same result. Fills cut exactly are
-  // joined as before.
+  // the merge, the same run and the same result. (Every
+  // weighted valley's cut takes one, mitcad#6578; the rolling ball's fills
+  // cut exactly are joined exactly.)
   if (weighted && fills_fuzzy > 0.0) {
     char line[160];
     std::snprintf(line, sizeof(line),

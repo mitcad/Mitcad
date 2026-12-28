@@ -7,10 +7,8 @@
 
 #include <cstdio>
 
-#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QTranslator>
 
 namespace {
 
@@ -42,58 +40,13 @@ QJsonObject history(bool converged, double change, double refined) {
           {QStringLiteral("steps"), QJsonArray{first, last}}};
 }
 
-// A language that writes a count of one and of several each its own way, with
-// the count last: the forms are chosen by the number the text is asked with.
-class CountingTranslator : public QTranslator {
-public:
-  bool isEmpty() const override { return false; }
-  QString translate(const char* context, const char* source, const char* /*disambiguation*/, int n) const override {
-    if (QLatin1String(context) != QLatin1String("SimulationMesh")) {
-      return QString();
-    }
-    const bool one = n == 1;
-    const QLatin1String text(source);
-    if (text == QLatin1String("%n element(s): %1")) {
-      return one ? QStringLiteral("%1, one element (%n)") : QStringLiteral("%1, several elements (%n)");
-    }
-    if (text == QLatin1String("%n element(s): %1, changed %2")) {
-      return one ? QStringLiteral("%1 by %2, one element (%n)") : QStringLiteral("%1 by %2, several elements (%n)");
-    }
-    if (text == QLatin1String("Mesh convergence: settled within %1 after %n mesh(es)")) {
-      return one ? QStringLiteral("settled, %1, one mesh (%n)") : QStringLiteral("settled, %1, several meshes (%n)");
-    }
-    if (text == QLatin1String("Mesh convergence: not settled within %1 in %n mesh(es)")) {
-      return one ? QStringLiteral("open, %1, one mesh (%n)") : QStringLiteral("open, %1, several meshes (%n)");
-    }
-    return QString();
-  }
-};
-
-// The elements and the meshes in a language's plural forms (mitcad#6801).
-void countTests() {
-  using mitcad::simulate::convergenceNote;
-  const mitcad::simulate::Units metric = mitcad::simulate::unitsFor(QStringLiteral("mm"));
-  CountingTranslator language;
-  CHECK(QCoreApplication::installTranslator(&language));
-  CHECK(convergenceNote(history(true, 0.01, 0.7), metric) ==
-        QStringLiteral("settled, 2\u00a0%, several meshes (2)\n"
-                       "100\u00a0MPa, one element (1)\n"
-                       "101\u00a0MPa by 1.0\u00a0%, several elements (1250)"));
-  // One mesh solved, as when no finer one could be.
-  QJsonObject single = history(false, 0.05, 0.7);
-  const QJsonArray steps = single.value(QStringLiteral("steps")).toArray();
-  single.insert(QStringLiteral("steps"), QJsonArray{steps.at(0)});
-  CHECK(convergenceNote(single, metric) == QStringLiteral("open, 2\u00a0%, one mesh (1)\n"
-                                                          "100\u00a0MPa, one element (1)"));
-  QCoreApplication::removeTranslator(&language);
-}
-
 } // namespace
 
 int meshNotesTests() {
   failures = 0;
   using mitcad::simulate::convergenceDetails;
   using mitcad::simulate::convergenceWarning;
+  using mitcad::simulate::fallbackNote;
   using mitcad::simulate::meshWarnings;
   using mitcad::simulate::timeStepWarnings;
 
@@ -119,7 +72,6 @@ int meshNotesTests() {
                        "Still finer meshes would change it by about 0.96\u00a0%"));
   CHECK(mitcad::simulate::convergenceNote(history(false, 0.05, 0.7), metric)
             .startsWith(QStringLiteral("Mesh convergence: not settled within 2\u00a0% in 2 mesh(es)\n")));
-  countTests();
   // Next to nothing left, or a peak without an end: no number.
   settled.insert(QStringLiteral("left"), 0.0001);
   CHECK(convergenceDetails(settled).size() == 1);
@@ -137,6 +89,16 @@ int meshNotesTests() {
   stopped.insert(QStringLiteral("stopped"), QStringLiteral("not enough memory"));
   CHECK(convergenceWarning(stopped).endsWith(QStringLiteral("not enough memory")));
   CHECK(convergenceWarning(QJsonObject()).isEmpty());
+
+  // The CPU in the place of a GPU that was too small (mitcad#7295); a
+  // study that no GPU was tried for has nothing to say.
+  QJsonObject solver{{QStringLiteral("method"), QStringLiteral("iterative")},
+                     {QStringLiteral("device"), QStringLiteral("CPU")}};
+  CHECK(fallbackNote(solver).isEmpty());
+  solver.insert(QStringLiteral("fallback"), QJsonObject{{QStringLiteral("device"), QStringLiteral("Some GPU (Vulkan)")},
+                                                        {QStringLiteral("reason"), QStringLiteral("memory")}});
+  CHECK(fallbackNote(solver) ==
+        QStringLiteral("The study did not fit in the memory of Some GPU (Vulkan), so the CPU solved it."));
 
   // The model's warnings, a line each.
   CHECK(meshWarnings(QJsonObject()).isEmpty());

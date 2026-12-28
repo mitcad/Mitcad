@@ -31,26 +31,39 @@ triangulated" (BRepMesh_BaseMeshAlgo::commitSurfaceTriangulation).
   other. It is taken out of the edge's curve and all its pcurves, so that
   the faces sharing the edge keep one polygon; at last the polygon's first
   segment goes from the vertex past the crossing.
+- A cusp is one in space too: the edges' first segments leave the vertex
+  within 45 degrees of each other there. In the parameter plane of a
+  cylinder of a large radius (u an angle, v a length) everything is thin
+  across, and the two sides of any smooth hole leave its ends within a
+  degree of each other (mitcad#7291).
+- A crossing of the two segments that end at the edges' other common vertex
+  (a hole of two edges) is not this vertex's: the pcurves' ends there may be
+  apart by less than the tolerance, which fixFaceBoundaries joins after
+  this. In a wire of two edges those ends are compared as one point. Before,
+  that crossing took an edge's points out one by one down to its two ends:
+  a letter "o" on a cylinder of 2142 mm, the ends 2e-9 mm apart, was filled
+  up to the chord of one side of its opening (mitcad#7291).
 - Elsewhere nothing changes. No catch is added.
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 1804.
 
 diff --git a/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_ModelHealer.cxx b/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_ModelHealer.cxx
-index 1cf0e9ee..eab79ac8 100644
+index 1cf0e9ee7a7..dd70e972151 100644
 --- a/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_ModelHealer.cxx
 +++ b/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_ModelHealer.cxx
-@@ -17,6 +17,9 @@
+@@ -17,6 +17,10 @@
  #include <BRepMesh_Deflection.hxx>
  #include <BRepMesh_FaceChecker.hxx>
  #include <BRepMesh_EdgeDiscret.hxx>
 +#include <BRepMesh_GeomTool.hxx>
 +#include <IMeshData_Curve.hxx>
++#include <gp_Vec.hxx>
 +#include <gp_Vec2d.hxx>
  #include <IMeshData_Face.hxx>
  #include <IMeshData_Wire.hxx>
  #include <IMeshData_Edge.hxx>
-@@ -92,6 +95,158 @@ private:
+@@ -92,6 +96,210 @@ private:
    const IMeshTools_Parameters& myParameters;
  };
  
@@ -85,6 +98,36 @@ index 1cf0e9ee..eab79ac8 100644
 +  theDEdge->GetCurve()->RemovePoint(theIndex);
 +}
 +
++//! The vertex of an edge that is not theV (one of its two, not the same).
++TopoDS_Vertex farVertex(const IMeshData::IEdgeHandle& theDEdge, const TopoDS_Vertex& theV)
++{
++  TopoDS_Vertex aFirst, aLast;
++  TopExp::Vertices(theDEdge->GetEdge(), aFirst, aLast);
++  return aFirst.IsSame(theV) ? aLast : aFirst;
++}
++
++//! Whether the first segments of two edges' polygons from their common vertex
++//! (at their points theEndA and theEndB, 0 or the last) leave it within 45
++//! degrees of each other in space: a parameter plane's own scales turn the
++//! angle of a cusp, never two edges that go on into each other or meet at an
++//! open corner into one.
++bool isCuspInSpace(const IMeshData::IEdgeHandle& theEdgeA,
++                   const int                     theEndA,
++                   const IMeshData::IEdgeHandle& theEdgeB,
++                   const int                     theEndB)
++{
++  const IMeshData::ICurveHandle& aCurveA = theEdgeA->GetCurve();
++  const IMeshData::ICurveHandle& aCurveB = theEdgeB->GetCurve();
++  if (aCurveA->ParametersNb() < 2 || aCurveB->ParametersNb() < 2)
++  {
++    return false;
++  }
++  const gp_Vec aDirA(aCurveA->GetPoint(theEndA), aCurveA->GetPoint(theEndA == 0 ? 1 : theEndA - 1));
++  const gp_Vec aDirB(aCurveB->GetPoint(theEndB), aCurveB->GetPoint(theEndB == 0 ? 1 : theEndB - 1));
++  return aDirA.Magnitude() > gp::Resolution() && aDirB.Magnitude() > gp::Resolution()
++         && aDirA.Angle(aDirB) < M_PI / 4.;
++}
++
 +//! A cusp of a face's wire: two consecutive edges leaving their common
 +//! vertex in its parameter plane in nearly the same direction (a corner of
 +//! almost no angle, as where a fillet's corner plate pinches to a point on
@@ -95,11 +138,23 @@ index 1cf0e9ee..eab79ac8 100644
 +//! (of the one with fewer of them), its first segment from the vertex going
 +//! past the crossing, until the two polygons no longer cross. Returns
 +//! whether a point was taken out.
++//!
++//! The edges leave the vertex in nearly the same direction in space too: the
++//! parameter plane of a cylinder of a large radius is so narrow across (its u
++//! an angle) that there the two sides of any smooth hole leave its ends within
++//! a degree of each other (mitcad#7291). And a crossing is this vertex's only
++//! when it is not made by the segments that end at the edges' other common
++//! vertex (a hole of two edges has both): the pcurves' ends there may be apart
++//! by less than the tolerance, which fixFaceBoundaries joins after this. Taken
++//! for the cusp's, that crossing cost an edge every point, and the hole was
++//! filled up to its chord. theIsLoop: the wire has these two edges alone, so
++//! that their far ends are joined; they are compared as one point.
 +bool untangleCusp(const IMeshData::IFaceHandle& theDFace,
 +                  const IMeshData::IEdgeHandle& theEdgeA,
 +                  const TopAbs_Orientation      theOriA,
 +                  const IMeshData::IEdgeHandle& theEdgeB,
-+                  const TopAbs_Orientation      theOriB)
++                  const TopAbs_Orientation      theOriB,
++                  const bool                    theIsLoop)
 +{
 +  if (theEdgeA->GetEdge().IsSame(theEdgeB->GetEdge()))
 +  {
@@ -116,6 +171,11 @@ index 1cf0e9ee..eab79ac8 100644
 +  {
 +    return false;
 +  }
++  if (!isCuspInSpace(theEdgeA, aEndA, theEdgeB, aEndB))
++  {
++    return false;
++  }
++  const bool isFarCommon = farVertex(theEdgeA, aV).IsSame(farVertex(theEdgeB, aV));
 +  const IMeshData::IPCurveHandle& aPCurveA = theEdgeA->GetPCurve(theDFace.get(), theOriA);
 +  const IMeshData::IPCurveHandle& aPCurveB = theEdgeB->GetPCurve(theDFace.get(), theOriB);
 +  bool                            aRemoved = false;
@@ -131,6 +191,10 @@ index 1cf0e9ee..eab79ac8 100644
 +      return aPCurveA->GetPoint(aEndA == 0 ? k : aNbA - 1 - k);
 +    };
 +    const auto aPntB = [&](const int k) -> const gp_Pnt2d& {
++      if (theIsLoop && isFarCommon && k == aNbB - 1)
++      {
++        return aPntA(aNbA - 1);
++      }
 +      return aPCurveB->GetPoint(aEndB == 0 ? k : aNbB - 1 - k);
 +    };
 +    // A cusp only: the first segments leave the vertex within 5 degrees.
@@ -145,7 +209,7 @@ index 1cf0e9ee..eab79ac8 100644
 +    {
 +      for (int j = 0; j + 1 < aNbB; ++j)
 +      {
-+        if (i == 0 && j == 0)
++        if ((i == 0 && j == 0) || (isFarCommon && i + 2 == aNbA && j + 2 == aNbB))
 +        {
 +          continue;
 +        }
@@ -201,7 +265,8 @@ index 1cf0e9ee..eab79ac8 100644
 +                   aDWire->GetEdge(aEdgeIt),
 +                   aDWire->GetEdgeOrientation(aEdgeIt),
 +                   aDWire->GetEdge(aNextIt),
-+                   aDWire->GetEdgeOrientation(aNextIt));
++                   aDWire->GetEdgeOrientation(aNextIt),
++                   aNb == 2);
 +    }
 +  }
 +}
@@ -209,7 +274,7 @@ index 1cf0e9ee..eab79ac8 100644
  //! Returns True if some of two vertcies is same with reference one.
  bool isSameWithSomeOf(const TopoDS_Vertex& theRefVertex,
                        const TopoDS_Vertex& theVertex1,
-@@ -149,6 +304,12 @@ bool BRepMesh_ModelHealer::performInternal(const occ::handle<IMeshData_Model>& t
+@@ -149,6 +357,12 @@ bool BRepMesh_ModelHealer::performInternal(const occ::handle<IMeshData_Model>& t
    }
  
    // TODO: Here we can process edges in order to remove close discrete points.
@@ -222,7 +287,7 @@ index 1cf0e9ee..eab79ac8 100644
    OSD_Parallel::For(0, myModel->FacesNb(), *this, !isParallel());
    amplifyEdges();
  
-@@ -199,6 +360,11 @@ void BRepMesh_ModelHealer::amplifyEdges()
+@@ -199,6 +413,11 @@ void BRepMesh_ModelHealer::amplifyEdges()
          aFacesToCheck.Add(aDEdge->GetPCurve(aPCurveIt)->GetFace());
        }
      }

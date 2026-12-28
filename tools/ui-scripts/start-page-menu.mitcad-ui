@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: MIT
+# A design card's context menu after coming back to the Start page, and the
+# cards made again while it is open (mitcad#7207: MitCad closed on Windows
+# after a right click there), with the two recent designs of
+# start-page-open-fixture.mitcad-ui, in English:
+#   1. At launch New Design, saved as a design of the run's own
+#      (MITCAD_TEST_DESIGN, without .mitcad).
+#   2. Home, open-a's card: open-a in a new tab. Home there: a right click on
+#      open-a's card shows its menu, dismissed.
+#   3. open-b's menu open, the List view and then the Cards view chosen:
+#      each time the cards are made again and the old ones deleted in the
+#      menu's event loop. Dismissed: nothing is done.
+#   4. The same with open-a's menu, once: Pin pins open-a, once.
+#   5. The same: Unpin.
+#   6. The same with the new design's menu: Remove from List takes it off.
+#   7. The same with open-b's menu: Open opens open-b.
+# The view and the pins end as they began, for a second run. Run last by
+# tools/ui-start-page-open-test.sh (Linux) and
+# tools/ui-windows-start-page-open-test.ps1 (Windows), MITCAD_START_PAGE=1.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+expect-ever '^Start page action New Design at ' 10
+
+# 1. New Design, saved.
+mark
+click-logged '^Start page action New Design at '
+wait-log '^New design in mm$' 30
+wait-log '^Start page hidden$' 10
+wait-idle
+mark
+command file.save_as
+focus-dialog '^Save As$'
+key ctrl+a
+type '${MITCAD_TEST_WORK}/${MITCAD_TEST_DESIGN}.mitcad'
+sleep 300
+key Return
+focus-main
+wait-log '^Saved .*${MITCAD_TEST_DESIGN}\.mitcad$' 30
+wait-idle
+
+# 2. Home, open-a in a new tab, Home there, its card's menu.
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page card open-a\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page card open-a\.mitcad at '
+wait-log '^Document window created: ' 30
+wait-log '^Opened .*open-a\.mitcad$' 60
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page card open-a\.mitcad at ' 10
+wait-log '^Start page card ${MITCAD_TEST_DESIGN}\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page card open-a\.mitcad at ' cancel
+wait-log '^Context menu: Open \| Pin \| Show in Folder \| Remove from List$' 10
+wait-idle
+expect-no-qt-popup
+expect-no-log '^Start page (chosen|pinned|removed): '
+
+# 3. The cards made again twice while the menu is open, then dismissed.
+mark
+context-menu-logged '^Start page card open-b\.mitcad at ' keep-open
+wait-log '^Context menu: Open \| Pin \| ' 10
+button '.*' startPageList
+wait-log '^Start page view: list$' 10
+sleep 300
+button '.*' startPageCards
+wait-log '^Start page view: cards$' 10
+sleep 300
+key Escape
+wait-idle
+sleep 300
+expect-no-qt-popup
+expect-no-log '^Start page (chosen|pinned|unpinned|removed): '
+
+# 4. Pin.
+mark
+context-menu-logged '^Start page card open-a\.mitcad at ' keep-open
+wait-log '^Context menu: Open \| Pin \| ' 10
+button '.*' startPageList
+wait-log '^Start page view: list$' 10
+sleep 300
+popup 'Pin'
+wait-log '^Start page pinned: open-a\.mitcad$' 10
+mark
+wait-idle
+sleep 300
+expect-no-qt-popup
+expect-no-log '^Start page (chosen|pinned|unpinned|removed): '
+
+# 5. Unpin.
+mark
+context-menu-logged '^Start page card open-a\.mitcad at ' keep-open
+wait-log '^Context menu: Open \| Unpin \| ' 10
+button '.*' startPageCards
+wait-log '^Start page view: cards$' 10
+sleep 300
+popup 'Unpin'
+wait-log '^Start page unpinned: open-a\.mitcad$' 10
+mark
+wait-idle
+sleep 300
+expect-no-qt-popup
+expect-no-log '^Start page (chosen|pinned|unpinned|removed): '
+
+# 6. Remove from List.
+mark
+context-menu-logged '^Start page card ${MITCAD_TEST_DESIGN}\.mitcad at ' keep-open
+wait-log '^Context menu: Open \| Pin \| ' 10
+button '.*' startPageList
+wait-log '^Start page view: list$' 10
+sleep 300
+popup 'Remove from List'
+wait-log '^Start page removed: ${MITCAD_TEST_DESIGN}\.mitcad$' 10
+wait-log '^Start page recent designs \(all\): (?!.*${MITCAD_TEST_DESIGN}\.mitcad).*open-b\.mitcad' 10
+mark
+wait-idle
+sleep 300
+expect-no-qt-popup
+expect-no-log '^Start page (chosen|pinned|unpinned|removed): '
+
+# 7. Open.
+mark
+context-menu-logged '^Start page card open-b\.mitcad at ' keep-open
+wait-log '^Context menu: Open \| Pin \| ' 10
+button '.*' startPageCards
+wait-log '^Start page view: cards$' 10
+sleep 300
+popup 'Open'
+wait-log '^Start page chosen: open open-b\.mitcad$' 10
+wait-log '^Opened .*open-b\.mitcad$' 60
+wait-idle
+expect-no-log '^Start page (pinned|unpinned|removed): '
+expect-never 'TestDriver: FAIL'

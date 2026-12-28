@@ -3205,7 +3205,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
 /// (mitcad#777): BUILD planning lives in a crate above the model.
 pub(crate) trait ConnectCrateOps<K: Kernel> {
     /// A source for a part reference, also one without `build` (a screw
-    /// of a fastener library).
+    /// of a fastener library), named by its library or by its source.
     fn fastener_source(&self, part: &PartInput) -> Result<SourceUse, ModelError>;
 
     /// The slot of a picked face (see `place.rs`).
@@ -3295,7 +3295,27 @@ impl<K: Kernel> ConnectCrateOps<K> for Document<K> {
                     config: part.config.clone(),
                 })
             }
-            Err(e) => Err(e),
+            // A source of the design named by its id (Mount Component's
+            // Screw, once the design holds that screw): without `build` a
+            // fastener, as when its library names it (mitcad#7314).
+            Err(e) => {
+                let held = part
+                    .source
+                    .filter(|_| part.section.is_none())
+                    .and_then(|id| self.state().library_sources.get(id).cloned());
+                match held {
+                    Some(def) if def.build.is_none() => Ok(SourceUse {
+                        meta: BuildMeta {
+                            role: BuildRole::Fastener,
+                            ..BuildMeta::default()
+                        },
+                        def,
+                        new: false,
+                        config: part.config.clone(),
+                    }),
+                    _ => Err(e),
+                }
+            }
         }
     }
 

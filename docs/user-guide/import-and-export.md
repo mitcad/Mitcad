@@ -29,7 +29,7 @@ file's history.
 | `.sldprt` (parts), `.sldasm` (assemblies) | Open, Import. A part's bodies with their colors; an assembly's parts and sub-assemblies become components with their occurrences, its mates joints | None | A part's sketches, extrusions, revolutions, sweeps, holes, fillets, chamfers, shells, drafts, ribs, split lines, mirrors, linear and circular patterns of features and sketch-driven patterns when it has no other features and the replayed history gives the bodies stored in the file. Otherwise the bodies only |
 | XT (`.x_t` text, `.x_b` binary) | Open, Import. Exact bodies with their colors; an assembly's parts and sub-assemblies become components with their occurrences | None | None: an XT file keeps no history |
 | `.par` (components), `.psm` (sheet metal), `.asm` (assemblies) | Open, Import. Exact bodies with their names and colors; an assembly's files become components with their occurrences | None | None: the bodies come in as they were last saved |
-| STEP (`.step`, `.stp`) | Bodies with their colors as their appearances; faces of another color get appearances in it. An assembly: its parts become components, each placed by an occurrence per instance | Bodies (AP214 or AP242) with their colors and the colors of faces with appearances of their own. Components as an assembly | None |
+| STEP (`.step`, `.stp`) | Bodies with their colors as their appearances; faces of another color get appearances in it. An assembly: its parts become components, each placed by an occurrence per instance. The annotations of an AP242 file | Bodies (AP214 or AP242) with their colors and the colors of faces with appearances of their own. Components as an assembly. Annotations (AP242) | None |
 | IGES (`.iges`, `.igs`) | Bodies with their colors as their appearances; faces of another color get appearances in it | Bodies with their colors and the colors of faces with appearances of their own | None |
 | BRep (`.brep`, `.brp`) | Bodies | Bodies | None |
 | STL | Meshes | Meshes | None |
@@ -356,6 +356,34 @@ placed in the design.
 The whole import is one undo step. The components go into the active
 component, or into the new component named after the file ([Import](#import)).
 
+#### Annotations in STEP files
+
+A STEP AP242 file can hold the part's dimensions, tolerances, datums,
+feature control frames and notes as data on its faces and edges. When you
+import or open such a file, from MitCad or from another program, MitCad
+asks **Import Annotations**:
+
+- **Include Annotations**, the default: they become
+  [annotations](modify-features.md#inspect-measure-annotations-and-section-analysis)
+  of the design on the same faces and edges, in the same undo step as the
+  bodies.
+- **Bodies Only** leaves them out.
+
+A value in the file that the geometry does not have stays as the file
+gives it. MitCad does not correct it: the annotation is marked in the
+Annotations window, and the Import Report tells both numbers. What the
+design has no kind for (a hole's depth, a common datum A-B, a projected
+tolerance zone) comes in as a note with its words. A datum letter the
+design already has becomes the next free one, and the frames that refer
+to it follow. The annotations of a part that the assembly places several
+times stand at its first place.
+
+When something came in otherwise than the file has it, or not at all, the
+**Import Report** opens after the import. It lists each such annotation
+with what became of it, and how many of the file's annotations are
+pictures only: such a picture is lines without a meaning, so MitCad
+counts it and does not draw it.
+
 ### Components from the web
 
 **Insert › Component from Web…** opens a web browser in a window of its
@@ -675,14 +703,27 @@ it left out.
 
 ### Export
 
-**File › Export** writes the bodies or the design to a file. These are
-the exports:
+**File › Export** writes the bodies or the design to a file. To write a
+STEP, an STL or a 3MF on each save of the design, turn on [Export on
+Save](files-and-projects.md#export-on-save). These are the exports:
 
 - STEP (AP214 or AP242), IGES, STL, OBJ, BRep, 3MF and USDZ of all
-  bodies or of the selected bodies; STL and 3MF also of the visible
-  bodies (see below). STL has a refinement and a binary
+  bodies or of the selected bodies; STEP, STL and 3MF also of the
+  visible bodies (see below). STL has a refinement and a binary
   or text format. USDZ: [USDZ for AR and 3D
   viewers](outputs.md#usdz-for-ar-and-3d-viewers).
+- The design's annotations in a STEP AP242 file. **Include annotations**,
+  on unless you clear it, writes the dimensions with their tolerances and
+  fits, the datums, the feature control frames and the notes on the faces
+  and edges they are about, so that a machine tool's, an inspection's or
+  another design program can read them. The file also has a picture of
+  each, for programs that only show them, and your named views with the
+  annotations they show. **Include hidden annotations** writes the hidden
+  ones too. An AP214 file has no place for annotations. Annotations on
+  bodies you do not export, broken ones and those after the timeline
+  marker are left out, and one between two components or to a plane of the
+  origin is in the file as a picture only. The message after the export
+  says so, by the annotation's name.
 - A sketch as DXF. Export DXF… in the sketch's context menu opens this
   dialog on that sketch. The file holds the sketch's curves that make
   its profiles: construction curves and center lines are left out, so
@@ -730,18 +771,31 @@ writes that copy, not the others. Pick several copies to write each of
 them. When there is no body to export, the entry
 is unavailable, and its tooltip tells why.
 
-For an STL file, and for a 3MF file without plates, **Bodies** also
-offers **Visible bodies**: only the bodies the view shows. It is the
-choice the dialog starts with when nothing is selected, because a file
-for printing should hold what you see. A hidden body that lies where the
-shown one is (an earlier version of it, or the body before a cut) would
-otherwise be printed with it, and a cut on the shown body would be lost
-in the print. A body inside a hidden component is not visible either.
-While **Isolate** is on, only the bodies it shows count as visible, also
-after you save the design and open it again. Choose **All bodies** to
-write the hidden bodies too, and those Isolate leaves out. When nothing is
-shown, the dialog says that there are no visible bodies to export and
-writes no file.
+For a STEP file (AP214 or AP242), an STL file and a 3MF file without
+plates, **Bodies** also offers **Visible bodies**, with their number:
+only the bodies the view shows. To export a part of a design, hide the
+rest, or isolate the part, and choose **Visible bodies**; you do not
+have to select anything. A body inside a hidden component is not visible
+either, and of a component placed several times only the copies that show
+are written, each where the design has it. While **Isolate** is on, only
+the bodies it shows count as visible, also after you save the design and
+open it again. Choose **All bodies** to write the hidden bodies too, and
+those Isolate leaves out. When nothing is shown, the dialog says that
+there are no visible bodies to export and writes no file.
+
+When the design has [display
+states](browser-timeline-and-parameters.md#browser), the **Display
+State** row under **Visible bodies** writes the bodies of a state
+instead. The design keeps its display.
+
+When nothing is selected, a STEP file starts with **All bodies**. STL
+and 3MF start with **Visible bodies**, because a file for printing should
+hold what you see: a hidden body that lies where the shown one is (an
+earlier version of it, or the body before a cut) would otherwise be
+printed with it, and a cut on the shown body would be lost in the print.
+With a selection, every type starts with **Selected bodies**. A choice
+you make in **Bodies** stays when you change the type, if the new type
+offers it.
 
 A 3MF file can carry the design's print plates, as Send to Slicer writes
 them. When the design has plates, **Plates** offers all plates in one
@@ -1070,6 +1124,10 @@ history*, *2 curves snapped onto the face's edges*); the import's own
 details stay in its log. **Warnings** lists the import's warnings, each
 with its symbol, or says *No warnings.*
 
+The report of a STEP file is about its annotations ([Annotations in STEP
+files](#annotations-in-step-files)) and opens only when there is something
+to tell.
+
 A design replayed from its history also says what its replay came to:
 *Replayed: the replay's own bodies match those stored in the file.* only
 when the replay itself gave the file's bodies. Where it did not, MitCad
@@ -1216,7 +1274,7 @@ Deviating Results?** lists such features, one row each. Each row tells
 how far the feature deviates at that place:
 
 - The volume it adds or removes, against the file's
-- The difference in mm³ and per cent
+- The difference in mm³ and percent
 - How far its new faces lie from the file's faces
 - How much of their area is farther than the import tolerance
 - The volume of the bodies it changed, against the stored bodies
@@ -1647,8 +1705,9 @@ parameters as properties ([Properties](components-and-assemblies.md#properties))
 
 A SolidCraft design (`.sc` or `.solidcraft`) opens as a new design with
 its history. The file is plain JSON or SolidCraft's container. MitCad
-reads designs of every file format version. Older designs are upgraded
-as SolidCraft upgrades them. Use File › Open or Import, drag the file
+reads designs of every file format version up to 102, the one of
+SolidCraft 0.73.0. A design of a newer version opens with a warning.
+Older designs are upgraded as SolidCraft upgrades them. Use File › Open or Import, drag the file
 onto the window, `mitcad-cli import-solidcraft`, or the MCP server's
 `document_open`. The file keeps the design's definitions, not its
 bodies. Thus MitCad builds every feature itself.
@@ -1664,6 +1723,12 @@ The import does this:
   a feature's input keep the parameter name that the design gave them
   (`d3`). Thus Edit Parameters lists the same names, and a change
   rebuilds the design.
+- Positions that the design gives by formulas keep following their
+  parameters. These are, for example, the corner of a box, the point of a
+  hole or the origin of a plane. Thus a plate that is drawn about its
+  center stays centered when you change its size. Holes and cylinders
+  placed by distances from edges keep the edges and the distances. A
+  position that cannot follow stays where it is, and a note says so.
 - Sketches are editable, with their constraints and dimensions, on the
   plane or face on which the design put them. Curves projected from a
   face, an edge or a vertex of a body, and the section of a face, are
@@ -1675,9 +1740,8 @@ The import does this:
   outlines of its letters, fixed where they are. A feature that uses
   every profile of the sketch takes the letters with their holes (the
   inside of an o or a P) left open. A few constraints have no
-  MitCad counterpart: a line's angle to the sketch's axis, an arc's
-  sweep, a slot's overall length. These are not imported, and the
-  sketch is marked partial.
+  MitCad counterpart, for example a distance to a circle measured along
+  one axis. These are not imported, and the sketch is marked partial.
 - A sketch offset of lines, arcs or a circle is imported as a MitCad
   sketch offset of the same curves, on the same side, at the same
   distance: it follows when you change its source curves or its distance
@@ -1714,6 +1778,14 @@ The import does this:
   folds, unfolds, refolds, conversions to sheet metal and perforations
   are imported as MitCad's sheet metal features. A conversion's
   thickness is the one that the design takes from the body.
+  An edge flange whose outline is drawn in a sketch follows that sketch.
+  A corner that the design closes between two edge flanges is imported as
+  a Corner Seam. This includes the corners that SolidCraft closes by itself
+  and those of a path flange with one line.
+  When MitCad would give such a corner another shape, the corner stays open
+  and a note on the flange says why. A step that closes a corner in a way
+  that MitCad cannot is a placeholder with a note. Hems on two edges that
+  meet at a corner are mitered there with the design's gap.
 - A sketch's 3D curves are imported as a 3D sketch: the sketch itself
   when it holds nothing else, else a 3D sketch named `<name> 3D` right
   after it. Curves that meet share their end point. The 3D relations and
@@ -1732,15 +1804,16 @@ The import does this:
   that applies to their body is imported as a plastic rule, from which
   they take their draft and clearance. That rule is the one assigned to
   the body, else the design's active rule.
-- Features with no MitCad counterpart (surface modeling) keep their
-  place on the timeline as suppressed placeholders with a note. The
-  timeline continues after them.
+- Features with no MitCad counterpart (for example a jog, a dome or a
+  round between two surfaces) keep their place on the timeline as
+  suppressed placeholders with a note that says why. The timeline
+  continues after them.
 - Contact sets and motion studies are imported as MitCad's own ([Motion
   studies and contact sets](components-and-assemblies.md#motion-studies-and-contact-sets)). If
   contact is off in the design, its sets are imported suppressed. "All
   contact" becomes a set of every component. A study's keys of a joint
   that was imported as an as-built joint, or not at all, are not
-  imported, with a note. Exploded views are not imported.
+  imported, with a note. Exploded views are imported as explode views.
 - Motion links (gears, racks and pinions, screws, cams) are imported as
   MitCad's own ([Motion links](components-and-assemblies.md#motion-links)). Sizes picked on round
   faces stay picked. The links keep the parts where the design puts
@@ -1904,25 +1977,39 @@ the geometry and the assembly's structure, and the feature history of
 the parts that MitCad can rebuild:
 
 - A part opened or imported on its own whose features are only
-  sketches, extrusions, revolutions, sweeps, holes made with the hole
+  sketches, extrusions, revolutions, sweeps, lofts, holes made with the hole
   wizard, fillets, chamfers, shells, drafts, ribs, split lines (a
-  sketch's curves splitting flat faces), mirrors of features or
+  sketch's curves splitting faces, flat or round), moved faces, moved,
+  copied, joined and deleted bodies, scales, surface offsets, extruded,
+  trimmed, extended and boundary surfaces, surface cuts, mirrors of features or
   bodies and linear and circular patterns of features (or of some of a
   hole's faces), and sketch-driven patterns (a Pattern at Points at the
   places of the copies stored in the file), possibly starting
   from an imported body, comes in with its history (an assembly's parts
-  come in as their bodies): the sketches with their lines, arcs and
-  circles, and each extrusion (blind, mid-plane, through all one way or both ways, up to the next face, up to a face, flat or curved, or short of a face by an offset; also a
+  come in as their bodies): the sketches with their lines, arcs, circles
+  and ellipses, and each extrusion (blind, mid-plane, through all one way or both ways, up to the next face, up to a face, flat or curved, or short of a face by an offset,
+  with another end and a taper on its second side, starting on its sketch or
+  off it, square to the sketch or along another direction; also a
   thin wall along a profile, on one side of it, centered on it or on
-  both sides), revolution, sweep (along a sketch, a helix or a composite
-  curve), hole (simple, counterbore, countersink; a slot as a cut of its outline; a tapped hole as its
-  drilled hole), fillet and chamfer (on straight edges between flat
+  both sides), revolution, sweep (along a sketch, a 3D sketch, a helix or a composite
+  curve; a round one without a profile sketch as a Pipe), loft (through sketches, with guide curves), hole (simple, counterbore, countersink; a slot as a cut of its outline; a tapped hole as its
+  drilled hole; one that ends in a bore across it To Next; to either side of its sketch's plane), fillet and chamfer (on straight edges between flat
   faces, and on circular edges where a cylinder meets a flat face; a
-  fillet also on the edges where two cylinders cross; a
+  fillet also on the edges where two cylinders cross, and with a radius
+  that changes along its edges; a
   chamfer of one distance, two distances or a distance and an angle),
-  shell (removing flat faces), draft (of flat faces about a neutral
-  plane), rib (from an open sketch, evenly about the sketch's plane), split
-  line (as Split Face), sheet metal (a base flange, an edge flange, and a
+  shell (removing flat faces), draft (about a neutral
+  plane), rib (from an open sketch, evenly about the sketch's plane or on
+  one side of it), split
+  line (as Split Face), Move Face (faces offset, moved or turned), body
+  move or copy (as Move), body deletion (the bodies leave the design),
+  scale (about a construction point at the body's center of mass), surface
+  cut (as Split Body by the surface, with only the pieces that stay),
+  surface extrusion, trimmed surface (as Trim), extended surface (as
+  Extend, along the surface's own shape, when the file extends all of its
+  edges), boundary surface (as a loft, when it runs freely between two
+  sketches with no curves across them; the file does not keep the surface of
+  any other), sheet metal (a base flange, an edge flange, and a
   flat base flange's bend along a sketched line, which comes in as a Fold),
   mirror (of features or bodies), and Rectangular Pattern or
   Circular Pattern (of the features it copies, with its counts, spacings
@@ -1938,7 +2025,12 @@ the parts that MitCad can rebuild:
   diameters across a revolution's axis; each where the sketch's geometry
   measures it) and with the horizontal, vertical and coincident relations
   those need, so that you can change a sketch's size after the import and
-  the part rebuilds. A plane's or axis's line that the sketch shows comes
+  the part rebuilds. The names the designer gave dimensions, the part's
+  global variables and its equations come in as parameters and expressions
+  (an equation where it gives the value the file keeps; otherwise the value
+  stays). Where a cut of chosen bodies follows open lines and takes
+  everything on one side of them, its sketch gets a few lines more, far
+  outside the part, that close its profile there. A plane's or axis's line that the sketch shows comes
   in as a construction line that stays where the plane is, with the
   dimensions to it (in parts saved since 2007). A dimension to an edge of
   the body is left out. The import report lists

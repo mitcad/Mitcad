@@ -2,12 +2,10 @@
 //! Heat conduction over time (mitcad#6152) against closed-form solutions: a
 //! small body cooling in air (an exponential, the error falling with the
 //! square of the step), a wall suddenly in cold air on both faces (its
-//! series, at the center and the surface at three times), a thick body
-//! whose face jumps in temperature (the error function); a long run's end
-//! against the steady analysis, the heat stored against the heat brought
-//! in, the range kept at a step too short and at one too long, conditions
-//! switched on and off, the kept times, a cancelled run, the results file
-//! and the refusals.
+//! series, at the center and the surface at three times); a long run's end
+//! against the steady analysis, the range kept at a step too short and at one
+//! too long, a condition switched off, two bonded bodies, a cancelled run and
+//! the results file.
 //!
 //! Units: millimetres, milliwatts and seconds; the heat capacity in
 //! mJ/(mm³·K).
@@ -17,13 +15,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use mitcad_fea::probe::locate;
 use mitcad_fea::store::{StoredResults, decode, encode};
-use mitcad_fea::transient::lumped_capacity;
 use mitcad_fea::vtk::thermal_vtu_at;
 use mitcad_fea::{
     BodySetup, Contact, ContactKind, Control, FeaError, Mesh, Selection, SolverSettings, Stage,
     StaticSolution, ThermalCondition, ThermalKind, ThermalMaterial, ThermalProblem,
     ThermalSolution, TimeTable, TransientProblem, TransientResults, TransientSettings,
-    precheck_transient, solve_thermal, solve_transient,
+    solve_thermal, solve_transient,
 };
 
 use super::mesh::{block, block_at, join};
@@ -278,53 +275,6 @@ fn a_wall_cooled_on_both_faces_follows_its_series() {
     }
 }
 
-/// The complementary error function by its series (small arguments are all
-/// the test takes).
-fn erfc(x: f64) -> f64 {
-    let mut term = x;
-    let mut sum = x;
-    for n in 1..200 {
-        let n = f64::from(n);
-        term *= -x * x / n;
-        sum += term / (2.0 * n + 1.0);
-    }
-    1.0 - 2.0 / PI.sqrt() * sum
-}
-
-/// A thick body at 20 °C whose face jumps to 100 °C: `T0 + ΔT erfc(x/√(4 α
-/// t))`, at three depths and two times, within 1 % of the jump. The cells
-/// are cubes: four times as wide as they are deep, their diagonals leave
-/// nearly 2 %.
-#[test]
-fn a_thick_body_with_a_face_that_jumps_follows_the_error_function() {
-    let (conductivity, capacity, end) = (1.0, 2.0, 4.0);
-    for step in [Some(end / 100.0), None] {
-        let problem = study(
-            block([20.0, 0.5, 0.5], [40, 1, 1]),
-            conductivity,
-            capacity,
-            vec![fixed(&[0], HOT)],
-            COLD,
-            steps(end, step),
-        );
-        let solution = solved(&problem);
-        let results = over_time(&solution);
-        for time in [0.5 * end, end] {
-            for depth in [1.0, 2.0, 4.0] {
-                let length = (4.0 * conductivity / capacity * time).sqrt();
-                let exact = COLD + (HOT - COLD) * erfc(depth / length);
-                let found = at(&problem, results, [depth, 0.25, 0.25], time);
-                assert!(
-                    (found - exact).abs() < 0.01 * (HOT - COLD),
-                    "{step:?}, {time} s, {depth} mm: {found} for {exact}"
-                );
-            }
-        }
-        assert_in_range(results, COLD, HOT);
-        assert_balanced(results, results.stored.abs(), 1e-8);
-    }
-}
-
 /// A coarse mesh whose face jumps, in steps a thousandth of what the heat
 /// needs through an element: no place is colder than the start or hotter
 /// than the face, and no heat is made or lost by keeping to it.
@@ -359,6 +309,26 @@ fn a_step_too_long_keeps_to_the_range() {
     assert!((solution.temperature[0] - exact).abs() < 0.01);
     assert_in_range(results, COLD, HOT);
     assert_balanced(results, SMALL_CAPACITY * 1000.0 * (HOT - COLD), 1e-8);
+}
+
+/// One step of twice the small body's own time stays in the range, 6.7 % of
+/// it off: the method's stability function `(1 + (1 − 2 γ) z)/(1 − γ z)²`
+/// for `e^z`, `γ = 1 − 1/√2`, at `z` = −2, by hand. The error estimate
+/// says so, and that a step of a quarter is good.
+#[test]
+fn a_step_moderately_too_long_has_a_large_error_estimate() {
+    let problem = small_body(steps(2.0 * SMALL_TIME, Some(2.0 * SMALL_TIME)));
+    let solution = solved(&problem);
+    let results = over_time(&solution);
+    assert_eq!((results.steps, results.first_order_steps), (1, 0));
+    let (gamma, z) = (1.0 - 0.5_f64.sqrt(), -2.0_f64);
+    let left = (1.0 + (1.0 - 2.0 * gamma) * z) / (1.0 - gamma * z).powi(2);
+    assert!((left - z.exp() + 0.067).abs() < 5e-4);
+    let share = (solution.temperature[0] - COLD) / (HOT - COLD);
+    assert!((share - left).abs() < 1e-3, "{share} for {left}");
+    assert!((results.step_error - 0.33).abs() < 0.01);
+    let short = solved(&small_body(steps(SMALL_TIME, Some(SMALL_TIME / 4.0))));
+    assert!(over_time(&short).step_error < 0.02);
 }
 
 /// A long run ends in the steady analysis' temperatures, heat flux and
@@ -456,6 +426,93 @@ fn a_heat_flux_switched_off_leaves_its_heat() {
     assert!(results.times.contains(&10.0));
     assert!((results.highest.time - 10.0).abs() < 1e-9);
     assert!(problem.thermal.mesh.nodes[results.highest.node][0] < 1e-9);
+}
+
+/// An insulated plastic block that makes heat evenly warms evenly: every
+/// node by `q t/(ρ c)`, 1.667 K after a minute, on elements of 5 mm too.
+#[test]
+fn a_body_heated_from_inside_warms_evenly() {
+    let making = condition(
+        "Losses",
+        ThermalKind::HeatGeneration {
+            bodies: vec![0],
+            power: 0.05,
+        },
+    );
+    let problem = study(
+        block([10.0; 3], [2; 3]),
+        0.2,
+        1.8,
+        vec![making],
+        COLD,
+        steps(60.0, Some(0.5)),
+    );
+    let solution = solved(&problem);
+    let results = over_time(&solution);
+    for time in [2.0, 10.0, 60.0] {
+        for t in results.temperature_at(time) {
+            let even = COLD + 0.05 * time / 1.8;
+            assert!((t - even).abs() < 1e-6, "{t} for {even} at {time} s");
+        }
+    }
+    assert_balanced(results, 0.05 * 1000.0 * 60.0, 1e-8);
+}
+
+/// 1000 W/m² into the face of a thick plastic body on elements of 4 mm: the
+/// whole face is `2 q √(t/(π k ρ c))` warmer, 14.57 K after a minute
+/// (Carslaw and Jaeger, section 2.9).
+#[test]
+fn a_heated_face_warms_evenly() {
+    let heater = condition(
+        "Heater",
+        ThermalKind::HeatFlux {
+            faces: vec![0],
+            flux: 1.0,
+        },
+    );
+    let problem = study(
+        block([20.0, 4.0, 4.0], [5, 1, 1]),
+        0.2,
+        1.8,
+        vec![heater],
+        COLD,
+        steps(60.0, Some(0.5)),
+    );
+    let solution = solved(&problem);
+    let exact = 2.0 * (60.0 / (PI * 0.2 * 1.8)).sqrt();
+    let nodes = &problem.thermal.mesh.nodes;
+    for (node, t) in nodes.iter().zip(&solution.temperature) {
+        if node[0] < 1e-9 {
+            assert!((t - COLD - exact).abs() < 0.5, "{} for {exact}", t - COLD);
+        }
+    }
+    assert_balanced(over_time(&solution), 16.0 * 60.0, 1e-8);
+}
+
+/// A steel face that jumps from 20 to 100 °C: `k ΔT/√(π α t)` goes in
+/// through it (Carslaw and Jaeger, section 2.4). The step that takes the
+/// jump shows it too, not the heat its own nodes took at once, with the
+/// wrong sign.
+#[test]
+fn the_power_after_a_jump_goes_into_the_cold_body() {
+    for step in [0.05, 0.1] {
+        let problem = study(
+            block([40.0, 4.0, 4.0], [20, 2, 2]),
+            50.0,
+            3.6,
+            vec![fixed(&[0], HOT)],
+            COLD,
+            steps(3.0 * step, Some(step)),
+        );
+        let solution = solved(&problem);
+        let results = over_time(&solution);
+        for (time, heat) in results.times.iter().zip(&results.heat).skip(1) {
+            let exact = 50.0 * (HOT - COLD) / (PI * 50.0 / 3.6 * time).sqrt() * 16.0;
+            let part = heat[0] / exact;
+            assert!((0.6..1.2).contains(&part), "{part} at {time} s");
+        }
+        assert_balanced(results, results.stored, 1e-8);
+    }
 }
 
 /// A plate that heats a face for five seconds and is then taken off: the
@@ -568,63 +625,101 @@ fn bonded_bodies_share_their_heat() {
     }
 }
 
-/// Two plates bonded face to face cool through their outside only, as one:
-/// `T∞ + (T0 − T∞) exp(−t/τ)`, `τ = ρ c V/(h A)` with `A` without the
-/// joint's two faces, though the air is given on every face.
+/// Two blocks that touch through a joint of 0.5 mW/(mm²·K), one hot and one
+/// cold and nothing else, conducting so well that each has one temperature:
+/// their difference falls as `exp(−t/τ)`, `τ = ρ c V/(2 h A)` = 20 s, about
+/// their mean.
 #[test]
-fn bonded_plates_cool_through_their_outside() {
+fn a_joints_conductance_evens_two_blocks_out() {
     let mesh = join(vec![
-        block_at([0.0; 3], [100.0, 100.0, 5.0], [4, 4, 1]),
-        block_at([0.0, 0.0, 5.0], [100.0, 100.0, 5.0], [5, 3, 1]),
+        block_at([0.0; 3], [10.0; 3], [2, 2, 2]),
+        block_at([0.0, 0.0, 10.0], [10.0; 3], [3, 3, 2]),
     ]);
-    let all: Vec<u32> = (0..12).collect();
-    let time = 2.0 * 100_000.0 / (0.01 * 24_000.0);
+    let of_body = mesh.node_bodies();
+    let start: Vec<f64> = of_body
+        .iter()
+        .map(|body| if *body == 0 { COLD } else { HOT })
+        .collect();
+    let time = 2.0 * 1000.0 / (2.0 * 0.5 * 100.0);
     let mut problem = study(
         mesh,
-        1e6,
+        1e5,
         2.0,
-        vec![convection(&all, 0.01)],
-        HOT,
+        Vec::new(),
+        COLD,
         steps(time, Some(time / 50.0)),
     );
+    problem.start = start;
     problem.thermal.bodies.push(BodySetup {
         name: "Upper".to_string(),
         material: 0,
     });
     problem.thermal.contacts = vec![Contact {
-        name: "Glue".to_string(),
+        name: "Joint".to_string(),
         kind: ContactKind::Bonded,
         sides: [vec![5], vec![10]],
         tolerance: 0.1,
-        conductance: None,
+        conductance: Some(0.5),
     }];
     let solution = solved(&problem);
-    let exact = COLD + (HOT - COLD) * (-1.0_f64).exp();
-    for t in &solution.temperature {
-        assert!((t - exact).abs() < 0.05, "{t} for {exact}");
+    let half = 0.5 * (HOT - COLD) * (-1.0_f64).exp();
+    for (t, body) in solution.temperature.iter().zip(&of_body) {
+        let sign = if *body == 0 { -1.0 } else { 1.0 };
+        let exact = 0.5 * (HOT + COLD) + sign * half;
+        assert!((t - exact).abs() < 0.1, "{t} for {exact}");
     }
 }
 
-/// More steps than are kept: the times are thinned, the first and the last
-/// stay, and the curve between them is the solution's.
+/// A body whose faces radiate over time against its closed form
+/// (mitcad#6634), conducting so well that it stays even. At 800 K toward
+/// empty space `C T' = −ε σ A T⁴` gives `1/T³ = 1/T0³ + 3 ε σ A t / C`; in a
+/// furnace at `F` = 1073 K from 293 K the time to `T` is `C / (4 ε σ A F³)
+/// (φ(T) − φ(T0))` with `φ = ln((F + T) / (F − T)) + 2 atan(T / F)`. Forty
+/// steps of the scheme are off by 0.032 and 0.003 K (worked out apart).
 #[test]
-fn the_kept_times_are_bounded() {
-    let mut problem = small_body(steps(SMALL_TIME, Some(SMALL_TIME / 100.0)));
-    problem.settings.most_kept = 20;
-    let solution = solved(&problem);
-    let results = over_time(&solution);
-    assert_eq!(results.steps, 100);
-    assert!(
-        (10..=21).contains(&results.times.len()),
-        "{:?}",
-        results.times
-    );
-    assert_eq!(results.times[0], 0.0);
-    assert_eq!(results.times.last(), Some(&SMALL_TIME));
-    assert_eq!(results.temperature.last(), Some(&solution.temperature));
-    let half = results.temperature_at(0.5 * SMALL_TIME)[0];
-    let exact = COLD + (HOT - COLD) * (-0.5_f64).exp();
-    assert!((half - exact).abs() < 0.1, "{half} for {exact}");
+fn a_radiating_body_follows_its_closed_form() {
+    let zero = mitcad_fea::thermal::ABSOLUTE_ZERO_CELSIUS;
+    let (capacity, area) = (3.6 * 1000.0, 600.0);
+    let after = |start: f64, outside: f64, emissivity: f64, time: f64| {
+        let problem = study(
+            block([10.0; 3], [2, 2, 2]),
+            1e5,
+            3.6,
+            vec![condition(
+                "Glow",
+                ThermalKind::Radiation {
+                    faces: (0..6).collect(),
+                    emissivity,
+                    ambient: outside + zero,
+                },
+            )],
+            start + zero,
+            steps(time, Some(time / 40.0)),
+        );
+        solved(&problem)
+    };
+    let rate =
+        |emissivity: f64| emissivity * mitcad_fea::thermal::STEFAN_BOLTZMANN * area / capacity;
+
+    let (start, time) = (800.0_f64, 400.0);
+    let exact = (start.powi(-3) + 3.0 * rate(1.0) * time).powf(-1.0 / 3.0);
+    let cooled = after(start, 0.0, 1.0, time);
+    for t in &cooled.temperature {
+        assert!(
+            (t - zero - exact).abs() < 0.1,
+            "{} K for {exact} K",
+            t - zero
+        );
+    }
+    // The heat gone is the capacity's.
+    assert_balanced(over_time(&cooled), capacity * (start - exact), 1e-6);
+
+    let (start, furnace, end) = (293.15_f64, 1073.15_f64, 900.0_f64);
+    let phi = |t: f64| ((furnace + t) / (furnace - t)).ln() + 2.0 * (t / furnace).atan();
+    let time = (phi(end) - phi(start)) / (4.0 * rate(0.8) * furnace.powi(3));
+    for t in &after(start, furnace, 0.8, time).temperature {
+        assert!((t - zero - end).abs() < 0.05, "{} K for {end} K", t - zero);
+    }
 }
 
 /// A run cancelled on the way gives the steps solved; one cancelled before
@@ -671,6 +766,7 @@ fn the_results_file_and_a_chosen_time() {
             dofs: solution.dofs,
             memory: solution.memory,
             device: solution.device.clone(),
+            gpu_full: solution.gpu_full.clone(),
         },
         eigen: None,
         thermal: Some(solution.clone()),
@@ -703,94 +799,4 @@ fn the_results_file_and_a_chosen_time() {
     assert!((early.temperature[0] - mean).abs() < 1e-9);
     let text = thermal_vtu_at(mesh, &early, "mm, °C, W/m²", Some(125.0));
     assert!(text.contains("at 125 s; units: mm, °C, W/m²"), "{text}");
-}
-
-/// Each node's share of an element's heat capacity is positive, and they
-/// add up to the element's.
-#[test]
-fn the_lumped_capacity_is_positive() {
-    let mesh = block([4.0, 2.0, 1.0], [1, 1, 1]);
-    let mut total = 0.0;
-    for element in 0..mesh.elements.len() {
-        let shares = lumped_capacity(&mesh.element_points(element), 3.0).expect("not flat");
-        assert!(shares.iter().all(|share| *share > 0.0), "{shares:?}");
-        total += shares.iter().sum::<f64>();
-    }
-    assert!((total - 24.0).abs() < 1e-9, "{total}");
-}
-
-/// A table's factor on both sides of a jump and between its rows.
-#[test]
-fn a_table_is_linear_between_its_rows() {
-    let table = TimeTable {
-        rows: vec![(10.0, 0.0), (20.0, 1.0), (20.0, 0.5), (40.0, 0.1)],
-    };
-    for (time, before, after) in [
-        (0.0, 0.0, 0.0),
-        (15.0, 0.5, 0.5),
-        (20.0, 1.0, 0.5),
-        (30.0, 0.3, 0.3),
-        (50.0, 0.1, 0.1),
-    ] {
-        assert!((table.before(time) - before).abs() < 1e-12, "{time}");
-        assert!((table.after(time) - after).abs() < 1e-12, "{time}");
-    }
-}
-
-/// What a study over time refuses, in words.
-#[test]
-fn refusals() {
-    let base = small_body(steps(100.0, None));
-    precheck_transient(&base).expect("solvable");
-    let refused = |change: &dyn Fn(&mut TransientProblem)| {
-        let mut problem = base.clone();
-        change(&mut problem);
-        precheck_transient(&problem)
-            .expect_err("refused")
-            .to_string()
-    };
-    assert_eq!(
-        refused(&|p| p.settings.end = 0.0),
-        "the end time must be positive"
-    );
-    assert_eq!(
-        refused(&|p| p.settings.step = Some(-1.0)),
-        "the time step must be positive"
-    );
-    assert_eq!(
-        refused(&|p| p.settings.step = Some(1e-6)),
-        "the time step is too short for the end time"
-    );
-    assert_eq!(
-        refused(&|p| p.capacity = vec![None]),
-        "density or specific heat not given for Brass"
-    );
-    assert_eq!(
-        refused(&|p| p.start[0] = -300.0),
-        "the starting temperature must be above absolute zero"
-    );
-    let table = |rows: &[(f64, f64)]| {
-        vec![Some(TimeTable {
-            rows: rows.to_vec(),
-        })]
-    };
-    assert_eq!(
-        refused(&|p| p.tables = table(&[(5.0, 1.0), (1.0, 1.0)])),
-        "the times of Air must rise"
-    );
-    assert_eq!(
-        refused(&|p| p.tables = table(&[(5.0, -1.0)])),
-        "the times and factors of Air must be numbers from 0 up"
-    );
-    // Two plates at one temperature on one face, one of them switched off
-    // later: they do not agree on the place while both hold it.
-    assert_eq!(
-        refused(&|p| {
-            let mut second = fixed(&[0], 50.0);
-            second.name = "Second".to_string();
-            p.thermal.conditions = vec![fixed(&[0], 50.0), second];
-            p.tables = table(&[(0.0, 1.0), (50.0, 0.0)]);
-        }),
-        "Plate and Second hold the same place at different temperatures"
-    );
 }

@@ -30,7 +30,7 @@ try {
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/edit-in-place.mitcad-ui'
 $env:MITCAD_TEST_STEP_MS = '100'
-Ui-StartApp 'edit-in-place' @('--ui=qt', '--no-mcp', '--no-recovery', '--open', (Join-Path $work 'holder.mitcad'))
+Ui-StartApp 'edit-in-place' @('--ui=qt', '--no-mcp', '--no-recovery', '--open', (Join-Path $work 'holder.mitcad')) -Docked
 $null = $script:UiProcess.Handle
 if (-not $script:UiProcess.WaitForExit(360000)) { Ui-Fail 'edit in place driver timed out' }
 $exitCode = $script:UiProcess.ExitCode

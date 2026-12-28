@@ -196,11 +196,8 @@ void test_octagon_feet_keep_their_strips() {
   ChamferSet bevel;
   bevel.edges = feet;
   bevel.spec.distance = ring - 1e-3;
-  // chamfer(): the slivers taken away with the segments (mitcad#1783).
-  const ShapePtr taken = chamfer("F3", *body, {bevel});
-  CHECK(valid(*taken));
-  CHECK(faces_on_disc_top(*taken) == 0);
-  CHECK(taken->face_count() == 19);
+  // (chamfer() takes the slivers away with the segments, mitcad#1783:
+  // test_octagon_on_disc in test_dressup_takes_face.cpp.)
   // Keeping strips of 1e-5 mm and wider: the eight slivers stay, each
   // named after its segment, the volume the exact shape's.
   const ShapePtr kept = chamfer_keeping_strips("F3", *body, {bevel}, ChamferCorner::Chamfer, {}, 1e-5);
@@ -214,8 +211,7 @@ void test_octagon_feet_keep_their_strips() {
     CHECK(faces_with(*kept, "F3:chamfer(" + feet[i] + ")") == 1);
     CHECK(faces_with(*kept, segments[i]) == 1);
   }
-  std::printf("chamfer 0.001 narrower than the segments: %d faces taken away, %d kept\n",
-              faces_on_disc_top(*body) - faces_on_disc_top(*taken), faces_on_disc_top(*kept));
+  std::printf("chamfer 0.001 narrower than the segments: %d slivers kept\n", faces_on_disc_top(*kept));
   // Keeping only strips wider than the slivers (at most 0.001 wide): taken
   // away as chamfer() takes them.
   const ShapePtr wider = chamfer_keeping_strips("F3", *body, {bevel}, ChamferCorner::Chamfer, {}, 1e-2);

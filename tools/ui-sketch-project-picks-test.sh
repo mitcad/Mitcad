@@ -57,5 +57,7 @@ picks() {
 }
 
 picks "Floating" --chrome=floating
-picks "Docked" --chrome=docked
+if ui_layout_part docked; then
+  picks "Docked" --chrome=docked
+fi
 ui_finish 'UI sketch Project picks'

@@ -610,18 +610,30 @@ fn a_stop_during_a_parallel_recompute_keeps_nothing_the_workers_returned() {
 fn a_stop_while_the_recompute_waits_for_a_worker_cancels_the_workers() {
     let (mut doc, blocks) = two_blocks(4);
     let (a, b) = (blocks.a_extrude, blocks.b_extrude);
-    // The extrusions wait two seconds for one that never comes, as a long
+    // The extrusions wait a second for one that never comes, as a long
     // operation would run: the stop comes while the recompute waits for
     // A's worker.
     let log = Arc::new(WorkerLog::together(
         [a, b, FeatureUid(999)],
-        Duration::from_secs(2),
+        Duration::from_secs(1),
     ));
     *doc.kernel().workers.borrow_mut() = Some(log.clone());
     let monitor = monitor(&mut doc);
-    let stop = monitor.clone();
+    let position = doc.features().position(|f| f.uid == a).unwrap();
+    let (stop, seen) = (monitor.clone(), log.clone());
     let stopper = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(200));
+        // Until A's extrusion runs and the recompute has come to it, at
+        // most about ten seconds.
+        for _ in 0..10_000 {
+            let begun = seen
+                .events()
+                .iter()
+                .any(|e| e.op == "extrusion begins" && e.feature == Some(a));
+            if begun && stop.progress().position == position {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
         stop.cancel();
     });
     let before = doc.to_json();

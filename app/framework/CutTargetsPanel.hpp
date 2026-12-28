@@ -101,6 +101,11 @@ private:
   void markStale();
   // No row hovered any more: nothing highlighted, no places painted.
   void clearHover();
+  // What the view highlights for the row, given once per change
+  // (highlightChanged): the list turns stale at every typed character, and
+  // the command draws every pick's highlight anew when told (mitcad#6402).
+  void setHighlighted(const mitcad::Selection& items);
+  mitcad::Selection m_highlighted;
   // The places of the row under the pointer, given once per change
   // (placesHovered).
   void setHoveredPlaces(const QJsonArray& places);

@@ -115,11 +115,11 @@ impl Paint {
             }
             None => lower.as_str(),
         };
-        // Its direction (a space's map onto the sheet is a uniform scale),
-        // and half the box's extent along it.
+        // Its direction (a space's map onto the sheet is a uniform scale
+        // and a turn), and half the box's extent along it.
         let along = [fill.angle.cos(), fill.angle.sin()];
         let along = if along.iter().all(|v| v.is_finite()) {
-            along
+            layer.turn.apply(along)
         } else {
             [1.0, 0.0]
         };

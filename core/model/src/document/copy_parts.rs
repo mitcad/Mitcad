@@ -10,6 +10,8 @@
 //! placed stays where it is), and the root bodies not chosen are taken out
 //! by a Remove Bodies feature at the end of the copy's timeline. The
 //! chosen parts keep the features that make them, so they stay editable.
+//! What the copy brought for the others (images, decals, annotations,
+//! masses, sketch blocks, mitcad#6935) goes with them.
 //!
 //! A copy shares the components in it: a component placed more than once
 //! in the design whose placements are ticked differently (one of what is in
@@ -18,6 +20,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::copy::LeftOut;
 use super::link_parts::{LinkPartsInput, resolve_parts};
 use super::mounts::Inserted;
 use super::{CommandStart, ComponentCopy, DocState, Document, ModelError, invalid};
@@ -121,7 +124,8 @@ impl<K: Kernel> Document<K> {
     /// Keeps only the planned parts of the copy just inserted (`inserted`,
     /// made from the source as `copy` maps it), merging the steps into the
     /// insert's (`depth`, the undo depth before it, `label`). On a refusal
-    /// or a cancel the insert is taken back too, to `start`.
+    /// or a cancel the insert is taken back too, to `start`. Returns what
+    /// was left out because it also referred to a part not chosen.
     pub(super) fn keep_copied_parts(
         &mut self,
         plan: &PartsCopyPlan,
@@ -130,21 +134,33 @@ impl<K: Kernel> Document<K> {
         depth: usize,
         label: &str,
         start: CommandStart,
-    ) -> Result<(), ModelError> {
-        if let Err(error) = self.drop_unchosen(plan, inserted, copy) {
-            self.back_to_start(start)?;
-            return Err(error);
-        }
+    ) -> Result<LeftOut, ModelError> {
+        let dropped = self
+            .drop_unchosen(plan, inserted, copy)
+            .and_then(|removed| {
+                self.apply_with(|state| {
+                    let left_out = state.drop_items_of_parts_gone(&copy.kept, &removed);
+                    Ok((label.to_owned(), left_out, false))
+                })
+            });
+        let left_out = match dropped {
+            Ok(left_out) => left_out,
+            Err(error) => {
+                self.back_to_start(start)?;
+                return Err(error);
+            }
+        };
         self.merge_undo(depth, label);
-        Ok(())
+        Ok(left_out)
     }
 
+    /// Returns the bodies taken out.
     fn drop_unchosen(
         &mut self,
         plan: &PartsCopyPlan,
         inserted: &Inserted,
         copy: &ComponentCopy,
-    ) -> Result<(), ModelError> {
+    ) -> Result<BTreeSet<BodyUid>, ModelError> {
         for source in &plan.drop {
             let Some(copied) = copy.occurrences.get(source).copied() else {
                 continue;
@@ -175,6 +191,7 @@ impl<K: Kernel> Document<K> {
             ));
         }
         let removed: Vec<BodyUid> = bodies.into_iter().filter(|b| !chosen.contains(b)).collect();
+        let gone = removed.iter().copied().collect();
         if !removed.is_empty() {
             self.add_feature_to(
                 &FeatureDef::<ValueInput>::RemoveBody(RemoveBodyDef::new(removed)),
@@ -182,6 +199,6 @@ impl<K: Kernel> Document<K> {
                 Some(inserted.component),
             )?;
         }
-        Ok(())
+        Ok(gone)
     }
 }

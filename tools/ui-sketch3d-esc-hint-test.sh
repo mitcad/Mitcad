@@ -18,13 +18,14 @@ set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
-work=$root/build/ui-sketch3d-esc-hint
+work=$root/build/ui-sketch3d-esc-hint${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 trap 'ui_cleanup' EXIT
 export MITCAD_TEST_WORK=$work
 ui_start_display
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "--- $layout: the tool hint and the Esc sequence"
   export MITCAD_TEST_INPUT=$here/ui-scripts/sketch3d-esc-hint.mitcad-ui
   ui_start_app --ui=qt --no-mcp --chrome="$layout"

@@ -44,6 +44,12 @@ int viewportPlacingTests() {
   CHECK(scales.first().first == QStringLiteral("fit"));
   CHECK(scales.at(4).first == QStringLiteral("1:10"));
   CHECK(scales.last().first == QStringLiteral("5:1"));
+  // The sheet's scale after Fit where there is one (mitcad#6965).
+  const QList<QPair<QString, QString>> sheets =
+      viewportScaleChoices(QStringLiteral("Fit"), QStringLiteral("The Sheet's (1:2)"));
+  CHECK(sheets.size() == 14);
+  CHECK(sheets.at(1).first == QStringLiteral("sheet"));
+  CHECK(sheets.at(1).second == QStringLiteral("The Sheet's (1:2)"));
 
   // Ratios written and read.
   CHECK(viewportScaleText(0.1) == QStringLiteral("1:10"));
@@ -82,6 +88,19 @@ int viewportPlacingTests() {
   const ViewportPlacement placed{rectangle, 0.1, QPointF(150, 150)};
   CHECK(same(viewportToSheet(placed, 1.0, QPointF(200, 100)), QPointF(160, 155)));
   CHECK(same(viewportToModel(placed, 1.0, QPointF(140, 145)), QPointF(0, 0)));
+
+  // Turned to the left with its view (mitcad#6837): the frame stands, the
+  // rectangle's right end up, and a drag up moves the window to the left.
+  const ViewportPlacement turned{rectangle, 0.1, QPointF(150, 150), 90.0};
+  CHECK(same(viewportFrame(turned, 1.0), QRectF(QPointF(145, 140), QPointF(155, 160))));
+  CHECK(same(viewportToSheet(turned, 1.0, QPointF(200, 50)), QPointF(150, 160)));
+  CHECK(same(viewportToSheet(turned, 1.0, QPointF(100, 100)), QPointF(145, 150)));
+  CHECK(same(viewportToModel(turned, 1.0, QPointF(150, 160)), QPointF(200, 50)));
+  CHECK(same(viewportPan(QPointF(0, 5), 90.0, 0.1), QPointF(-50, 0)));
+  CHECK(same(viewportPan(QPointF(0, 5), 0.0, 0.1), QPointF(0, -50)));
+  CHECK(viewportSidesSwapped(-90.0) && !viewportSidesSwapped(180.0) && !viewportSidesSwapped(0.0));
+  const ViewportPlacement right{rectangle, 0.1, QPointF(150, 150), -90.0};
+  CHECK(same(viewportToSheet(right, 1.0, QPointF(200, 50)), QPointF(150, 140)));
 
   // Fitted: the largest scale at which the window fits, the frame's middle.
   const ViewportPlacement fitted = fittedViewport(rectangle, QRectF(QPointF(20, 20), QPointF(400, 277)), 1.0);

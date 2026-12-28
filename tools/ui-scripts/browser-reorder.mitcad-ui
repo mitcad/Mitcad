@@ -33,8 +33,8 @@ expect-undo-depth ${start} 1
 
 # 2. Move Down on the first row.
 mark
-context-menu-logged '^Browser Root/Lid:1 at ' 'Move Down'
-wait-log '^Context menu: .*Move Up [|] Move Down'
+context-menu-logged '^Browser Root/Lid:1 at ' 'Order/Move Down'
+wait-log '^Context menu Order: Move Up [|] Move Down$'
 wait-log '^Reordered Lid:1 after Arm:1$'
 wait-log '^Browser colors: .*Root/Arm:1 .*, Root/Lid:1 .*, Root/Base:1 '
 expect-undo-depth ${start} 2

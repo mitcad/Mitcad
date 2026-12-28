@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# Solving studies that the GPU's memory does not hold (mitcad#7295), the input
+# script of tools/ui-simulate-gpu-full-test.sh on
+# tools/ui-scripts/simulate-gpu-full.json (one block, the studies OnGpu, OnCpu
+# and Neither). The faults are planned by the test's MITCAD_GPU_TEST_FAULT
+# and come in this order, one application for all:
+#
+#   1. Neither: the GPU's memory is full at the matrix's columns, and the
+#      computer's too: one error, no results;
+#   2. OnCpu: the GPU's memory is full at the matrix's values and the device
+#      is lost: the CPU solves it, and the message, Results' note and Show
+#      Mesh's say so;
+#   3. OnGpu: no fault is left: solved on the GPU, opened again, and nothing
+#      is said of the CPU.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+# The studies' rows in sight (simulate-result-eyes.mitcad-ui says why so).
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$' 10
+wait-log '^Browser Root/Simulation Studies/Neither at ' 30
+wait-log '^Browser Root/Simulation Studies/OnCpu at ' 30
+wait-log '^Browser Root/Simulation Studies/OnGpu at ' 30
+wait-idle
+workspace SIMULATE
+wait-idle
+
+# 1. Neither holds it: the current study, as the last one added.
+expect-ever '^Simulation glyphs: Neither 1 support[(]s[)], 1 load[(]s[)], ' 30
+mark
+command simulate.solve
+wait-log '^Simulation solve Neither started$' 30
+wait-log '^Simulation GPU fault in Neither: memory full: ' 60
+wait-log '^Simulation solve Neither stopped: ' 10
+wait-log '^Status error: .*the model fits neither in the GPU.s memory nor in the computer.s free memory; a larger Element Size in Mesh Settings needs less' 10
+wait-idle
+expect-no-log '^Simulation solved '
+
+# 2. The CPU in the GPU's place.
+mark
+click-logged '^Browser Root/Simulation Studies/OnCpu at '
+wait-log '^Simulation glyphs: OnCpu 1 support[(]s[)], 1 load[(]s[)], '
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solve OnCpu started$' 30
+wait-log '^Simulation GPU fault in OnCpu: memory full: ' 60
+wait-log '^Simulation solved OnCpu: 1 load case[(]s[)], solved$' 10
+wait-log '^Simulation solver of OnCpu: CPU, the GPU.s memory was full$' 10
+wait-log '^Status info: OnCpu solved: .* The study did not fit in the memory of .*, so the CPU solved it[.]$' 10
+wait-idle
+mark
+command simulate.results
+wait-log '^Simulation results panel: OnCpu, solved$'
+wait-log '^Panel Results note solver_fallback: The study did not fit in the memory of .*, so the CPU solved it[.]'
+key Escape
+wait-idle
+mark
+command simulate.show_mesh
+wait-log '^Simulation mesh panel: OnCpu, solved$'
+# The note is one log entry of several lines: \n between the ones compared.
+wait-log '^Panel Show Mesh note info: [^\n]*\nSolved on CPU by the iterative solver, [^\n]*\nThe study did not fit in the memory of [^\n]*, so the CPU solved it[.]\n'
+key Escape
+wait-idle
+
+# 3. The next solve on the GPU.
+mark
+click-logged '^Browser Root/Simulation Studies/OnGpu at '
+wait-log '^Simulation glyphs: OnGpu 1 support[(]s[)], 1 load[(]s[)], '
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solve OnGpu started$' 30
+wait-log '^Simulation solved OnGpu: 1 load case[(]s[)], solved$' 60
+wait-log '^Simulation solver of OnGpu: .*[)]$' 10
+wait-log '^Status success: OnGpu solved: ' 10
+wait-idle
+expect-no-log '^Simulation GPU fault|did not fit in the memory'

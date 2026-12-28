@@ -49,6 +49,7 @@
 #include "../framework/ToolVariants.hpp" // mitcad#5804
 #include "../framework/CompactView.hpp"
 #include "../framework/DocumentSession.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CubePlace.hpp"
 #include "../framework/DebugLog.hpp"
 #include "../framework/Dialogs.hpp"
@@ -235,6 +236,8 @@ struct ViewController::SettingsBeforeImport {
   // The AI assistants' connections start again with their settings; not
   // for settings sync, which carries none of them (mitcad#1959).
   bool assistants = true;
+  // From settings sync, not from a file (mitcad#7316).
+  bool synced = false;
 };
 
 void ViewController::exportSettings(QWidget* parent) {
@@ -269,7 +272,7 @@ void ViewController::exportSettings(QWidget* parent) {
   int count = 0;
   if (!writeSettingsFile(QSettings(), *groups, path, &error, &count, myLibraryValues(myLibraryFolder()))) {
     qWarning().noquote() << QStringLiteral("Preferences: settings not exported to %1: %2")
-                                .arg(QDir::toNativeSeparators(path), error);
+                                .arg(QDir::toNativeSeparators(path), logname::text(error));
     sheetWarning(parent, tr("Export Settings"), tr("The settings were not saved.") + QStringLiteral("\n\n") + error);
     return;
   }
@@ -294,7 +297,8 @@ void ViewController::importSettings(QWidget* parent) {
     problem = tr("The file holds no settings this MitCad can take.");
   }
   if (!problem.isEmpty()) {
-    qWarning().noquote() << QStringLiteral("Preferences: settings not imported from %1: %2").arg(shownPath, problem);
+    qWarning().noquote() << QStringLiteral("Preferences: settings not imported from %1: %2")
+                                .arg(shownPath, logname::text(problem));
     sheetWarning(parent, tr("Import Settings"),
                  tr("The settings were not imported.") + QStringLiteral("\n\n") + problem);
     return;
@@ -384,7 +388,7 @@ void ViewController::importSettings(QWidget* parent) {
     if (writeMyLibraryFiles(myLibraryFolder(), plan.myLibrary, &why, &added)) {
       qDebug().noquote() << QStringLiteral("Preferences: %1 files of My Library imported").arg(added);
     } else {
-      qWarning().noquote() << QStringLiteral("Preferences: My Library not imported: %1").arg(why);
+      qWarning().noquote() << QStringLiteral("Preferences: My Library not imported: %1").arg(logname::text(why));
       sheetWarning(parent, tr("Import Settings"),
                    tr("My Library was not imported whole.") + QStringLiteral("\n\n") + why);
     }
@@ -451,6 +455,7 @@ QStringList ViewController::applySyncedSettings(const QMap<QString, QVariant>& v
   }
   SettingsBeforeImport was = settingsBefore(known);
   was.assistants = false;
+  was.synced = true;
   QStringList groups;
   {
     QSettings settings;
@@ -518,6 +523,9 @@ QStringList ViewController::applyImportedSettings(const SettingsBeforeImport& wa
     through<SketchButtonClick>(before, {QStringLiteral("browser/sketchButtonClick")},
                                [] { return browserSketchButtonClick(); },
                                [](const SketchButtonClick& click) { setBrowserSketchButtonClick(click); });
+    // And their Show eyes (mitcad#7398).
+    through<bool>(before, {QStringLiteral("browser/sketchButtonEyes")}, [] { return browserSketchButtonEyes(); },
+                  [](const bool& on) { setBrowserSketchButtonEyes(on); });
     through<SelectionLook>(before,
                            {QStringLiteral("view/selectionColor"), QStringLiteral("view/selectedLineWidth"),
                             QStringLiteral("view/selectedFaceColor")}, // mitcad#4295
@@ -766,7 +774,7 @@ QStringList ViewController::applyImportedSettings(const SettingsBeforeImport& wa
       } else if (!DebugLog::instance().running()) {
         QString error;
         if (!DebugLog::instance().start(QString(), QStringLiteral("Preferences"), &error)) {
-          qWarning().noquote() << QStringLiteral("Debug log not started: %1").arg(error);
+          qWarning().noquote() << QStringLiteral("Debug log not started: %1").arg(logname::text(error));
         }
       }
     }
@@ -806,7 +814,9 @@ QStringList ViewController::applyImportedSettings(const SettingsBeforeImport& wa
   }
 
   if (has("shortcuts")) {
-    m_registry.reloadShortcuts();
+    // Keys of no shortcut set here are a new set, and no set of the user's
+    // changes (mitcad#7316).
+    m_registry.reloadShortcuts(was.synced ? ShortcutsFrom::Sync : ShortcutsFrom::Import);
   }
   if (settingsImported) {
     settingsImported(groups);

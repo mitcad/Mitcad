@@ -37,8 +37,11 @@
 //! diameter across), so that L is the whole thickness clamped (Chambers,
 //! "Preloaded joint analysis methodology for space flight systems", NASA
 //! TM-106943, eq. 31) and the parts are pressed under the head only. A
-//! hole that does not come out on a flat face there (a blind one) takes
-//! the force on its wall, as a thread cut in it does.
+//! hole that opens there into a countersink takes the head on the
+//! countersink, one that comes out on a round or slanted face on that face
+//! under the head. A hole that does not come out there (a blind one) takes
+//! the force on its wall, as a thread cut in it does. One that opens onto
+//! faces too steep to press on is refused.
 //!
 //! With temperatures (thermal stress) the bar grows by `α (T − T_ref) L`,
 //! T the mean of its two ends (the same report's eq. 10): a joint of one
@@ -48,7 +51,7 @@ use std::collections::HashSet;
 
 use mitcad_vec3::{self as v3, Vec3};
 
-use crate::contacts::{closest_on_triangle, triangle_normal};
+use crate::contacts::{closest_on_triangle, triangle_area, triangle_normal};
 use crate::element;
 use crate::error::FeaError;
 use crate::face_part::{self, LoadArea};
@@ -65,6 +68,18 @@ pub const HEAD: f64 = 1.5;
 /// diameter: ISO 4014's bearing faces over ISO 273's medium clearance
 /// holes, 1.23 to 1.33 from M5 to M20.
 const HEAD_OVER_HOLE: f64 = 1.28;
+
+/// How far across a countersunk head presses, in bolt diameters (DIN 7991
+/// up to M12), and in the hole's: over ISO 273's medium holes, 1.78 to 1.82
+/// from M5 to M12.
+const COUNTERSUNK: f64 = 2.0;
+const COUNTERSUNK_OVER_HOLE: f64 = 1.78;
+
+/// How far from its axis a head or a nut of a bolt of `diameter` presses
+/// over a hole of the radius `hole`.
+pub fn head_radius(diameter: f64, hole: f64) -> f64 {
+    (HEAD * diameter / 2.0).max(HEAD_OVER_HOLE * hole)
+}
 
 /// What a bolt is.
 #[derive(Clone, Debug, PartialEq)]
@@ -387,8 +402,16 @@ fn hole_of(mesh: &Mesh, tags: &[u32]) -> Option<Hole> {
 
 /// The end a head (or a nut) makes over the `hole` whose wall is tagged
 /// `tags`, at its end the way `out` goes: the ring it presses on the flat
-/// face there. None where the hole does not come out on one.
-fn under_head(mesh: &Mesh, tags: &[u32], hole: &Hole, out: Vec3, diameter: f64) -> Option<End> {
+/// face there, else the face the hole opens onto ([`on_opening`]). None
+/// where the hole does not come out, as a blind one.
+fn under_head(
+    mesh: &Mesh,
+    name: &str,
+    tags: &[u32],
+    hole: &Hole,
+    out: Vec3,
+    diameter: f64,
+) -> Result<Option<End>, FeaError> {
     let along = |p: Vec3| v3::dot(v3::sub(p, hole.point), out);
     let mut bodies: Vec<usize> = Vec::new();
     let mut end = f64::NEG_INFINITY;
@@ -400,7 +423,7 @@ fn under_head(mesh: &Mesh, tags: &[u32], hole: &Hole, out: Vec3, diameter: f64) 
     }
     bodies.sort_unstable();
     bodies.dedup();
-    let head = (HEAD * diameter / 2.0).max(HEAD_OVER_HOLE * hole.radius);
+    let head = head_radius(diameter, hole.radius);
     let near = 1e-3 * hole.radius;
     // The flat faces across the axis under the head, at the wall's end or a
     // chamfer beyond it; the nearest of them.
@@ -423,14 +446,94 @@ fn under_head(mesh: &Mesh, tags: &[u32], hole: &Hole, out: Vec3, diameter: f64) 
             found.push((face.face, level));
         }
     }
-    let level = found.iter().map(|(_, level)| *level).reduce(f64::min)?;
-    let mut under: Vec<u32> = found
-        .iter()
-        .filter(|(_, at)| *at <= level + near)
-        .map(|(tag, _)| *tag)
+    if let Some(level) = found.iter().map(|(_, level)| *level).reduce(f64::min) {
+        let mut under: Vec<u32> = found
+            .iter()
+            .filter(|(_, at)| *at <= level + near)
+            .map(|(tag, _)| *tag)
+            .collect();
+        under.sort_unstable();
+        under.dedup();
+        let pressed = ring(mesh, &under, hole, out, level, head, 2.0 * near);
+        if pressed.is_some() {
+            return Ok(pressed);
+        }
+    }
+    on_opening(mesh, name, tags, hole, out, diameter, end)
+}
+
+/// The end a head makes on the faces the `hole`'s wall opens onto at its
+/// end `end` along `out`: a countersink under a countersunk head, else a
+/// round or slanted face under a common one. None for a hole that is closed
+/// there; refused where those faces are too steep to carry a head.
+fn on_opening(
+    mesh: &Mesh,
+    name: &str,
+    tags: &[u32],
+    hole: &Hole,
+    out: Vec3,
+    diameter: f64,
+    end: f64,
+) -> Result<Option<End>, FeaError> {
+    let from = |p: Vec3| v3::sub(p, hole.point);
+    let mouth: HashSet<usize> = mesh
+        .faces_tagged(tags)
+        .flat_map(|face| mesh.face_nodes(face))
+        .filter(|node| v3::dot(from(mesh.nodes[*node]), out) > end - hole.radius)
         .collect();
-    under.sort_unstable();
-    under.dedup();
+    let mut opening: Vec<u32> = Vec::new();
+    // The size of what narrows toward the hole, and of all of it.
+    let (mut narrowing, mut all) = (0.0, 0.0);
+    for face in &mesh.faces {
+        let nodes = mesh.face_nodes(face);
+        if tags.contains(&face.face) || !nodes.iter().any(|node| mouth.contains(node)) {
+            continue;
+        }
+        let corners = [nodes[0], nodes[1], nodes[2]].map(|n| mesh.nodes[n]);
+        let Some(normal) = triangle_normal(&corners).filter(|n| v3::dot(*n, out) > 0.05) else {
+            continue;
+        };
+        let middle = from(corners.iter().fold([0.0; 3], |sum, p| {
+            v3::add_scaled(sum, *p, 1.0 / corners.len() as f64)
+        }));
+        let away = v3::unit(v3::add_scaled(middle, out, -v3::dot(middle, out)));
+        let size = triangle_area(&corners);
+        all += size;
+        if away.is_some_and(|away| v3::dot(away, normal) < -0.3) {
+            narrowing += size;
+        }
+        opening.push(face.face);
+    }
+    if opening.is_empty() {
+        return Ok(None);
+    }
+    opening.sort_unstable();
+    opening.dedup();
+    let head = if narrowing > 0.9 * all {
+        (COUNTERSUNK * diameter / 2.0).max(COUNTERSUNK_OVER_HOLE * hole.radius)
+    } else {
+        head_radius(diameter, hole.radius)
+    };
+    match ring(mesh, &opening, hole, out, end, head, 2.0 * head) {
+        Some(pressed) => Ok(Some(pressed)),
+        None => Err(FeaError::Setup(format!(
+            "bolt {name}: its hole does not open onto a face that a head can press on; pick the face under the head or the nut instead of the hole's wall"
+        ))),
+    }
+}
+
+/// The end of the faces tagged `under` inside the circle of the radius
+/// `head` round the hole's axis, at most `deep` above or below `level`.
+/// None for a sliver beside a hole that is not under a head.
+fn ring(
+    mesh: &Mesh,
+    under: &[u32],
+    hole: &Hole,
+    out: Vec3,
+    level: f64,
+    head: f64,
+    deep: f64,
+) -> Option<End> {
     let across = if out[0].abs() < 0.9 {
         [1.0, 0.0, 0.0]
     } else {
@@ -450,10 +553,9 @@ fn under_head(mesh: &Mesh, tags: &[u32], hole: &Hole, out: Vec3, diameter: f64) 
         x,
         y,
         &[circle],
-        2.0 * near,
+        deep,
     )?;
-    let (shares, size) = face_part::shares(mesh, &under, &area);
-    // A sliver beside a hole that is not under a head.
+    let (shares, size) = face_part::shares(mesh, under, &area);
     let ring = std::f64::consts::PI * (head * head - hole.radius * hole.radius);
     (size > 0.1 * ring).then(|| End::of(mesh, shares.into_iter().enumerate(), size))
 }
@@ -494,15 +596,18 @@ pub(crate) fn connector(
     // end of it and a nut at the other.
     let diameter = (4.0 * area / std::f64::consts::PI).sqrt();
     let between = v3::unit_above(v3::sub(made[0].centroid, made[1].centroid), 1e-6 * diameter);
-    let heads = [(0, 1.0), (1, -1.0)].map(|(side, sign)| {
-        let hole = hole_of(mesh, &ends[side])?;
+    let mut heads: [Option<End>; 2] = [None, None];
+    for (side, sign) in [(0, 1.0), (1, -1.0)] {
+        let Some(hole) = hole_of(mesh, &ends[side]) else {
+            continue;
+        };
         let along = sign * between.map_or(1.0, |away| v3::dot(away, hole.axis));
         if along.abs() < 0.1 {
-            return None;
+            continue;
         }
         let out = v3::scale(hole.axis, along.signum());
-        under_head(mesh, &ends[side], &hole, out, diameter)
-    });
+        heads[side] = under_head(mesh, name, &ends[side], &hole, out, diameter)?;
+    }
     if between.is_some() || heads.iter().all(Option::is_some) {
         for (end, head) in made.iter_mut().zip(heads) {
             if let Some(head) = head {

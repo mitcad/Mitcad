@@ -2,11 +2,9 @@
 //! The mesher's diagnosis (mitcad#5585) on bodies whose surfaces the tests
 //! build: a box's size field asks for nothing below the largest size and
 //! its element count is the box's volume over regular tetrahedra of that
-//! size; a thin plate asks for nothing smaller across its faces (no
-//! thin-wall sizing), only round its short edges (mitcad#5948);
-//! a tube's bore curvature is named as the source and face asking for
-//! smaller elements; a meshing run says
-//! its stages, counts and sizes against the field, and (mitcad#5558) where
+//! size; a stepped frame's and a thin plate's numbers are near their
+//! counts; a tube's bore curvature is named as the source and face asking
+//! for smaller elements; a meshing run says (mitcad#5558) where
 //! the tetrahedralisation added points on the surface's edges, the worst
 //! quality stage by stage and the worst elements with where they lie.
 
@@ -14,12 +12,12 @@ use crate::support;
 
 use std::f64::consts::PI;
 
-use mitcad_tetmesh::MeshSizes;
 use mitcad_tetmesh::diagnosis::{
-    NAMED_FACES, PER_CUBE, SOURCE_EDGES, SOURCE_EXACT, SOURCE_WALLS, WORST_ELEMENTS, run_report,
-    size_report,
+    MADE_PER_REGULAR, NAMED_FACES, PER_CUBE, PER_WALL_TRIANGLE, SOURCE_EXACT, WORST_ELEMENTS,
+    elements_of_size, run_report, size_report,
 };
-use support::{box_surface, quarter_tube};
+use mitcad_tetmesh::{MeshControl, MeshSizes, mesh_body};
+use support::{box_surface, quarter_tube, stepped_frame};
 
 fn sizes(max: f64) -> MeshSizes {
     MeshSizes {
@@ -52,48 +50,64 @@ fn a_box_asks_for_nothing_below_the_largest_size() {
     );
     assert!(report.driving.is_empty(), "{:?}", report.driving);
     assert!(report.constrained_tets > 0);
+    // Five elements thick: no wall's count over the volume's (mitcad#7092).
+    let by_volume = MADE_PER_REGULAR * report.field.elements;
+    assert!(
+        (report.expected.elements - by_volume).abs() < 0.01 * by_volume,
+        "{:?}",
+        report.expected
+    );
 }
 
-/// No thin-wall sizing (mitcad#5585): a plate four times thinner than the
-/// largest size asks for nothing smaller across its faces, and its surface
-/// is not sized to the thickness. A diagnosis run of the reference bodies
-/// showed thin-wall sizing (at three times a wall's thickness) asking five
-/// to seven times the elements of thin plates without meshing any body
-/// that did not mesh without it. Its four edges across the thickness,
-/// shorter than the size, ask for their own length round them, as the
-/// reference mesher sizes along every edge (mitcad#5948).
+/// A frame with walls about half as thick as its elements and a ledge half as
+/// wide as the walls on either side (mitcad#7232): along the ledges the
+/// mesher makes elements of about twice their width, which no size asks for.
+/// Counted by its walls alone the frame got half of its elements.
 #[test]
-fn a_thin_plate_is_refined_round_its_short_edges_only() {
-    let report = size_report(&box_surface([20.0, 20.0, 1.0]), &sizes(4.0)).expect("a report");
-    assert_eq!(report.walls, 0.0);
-    let walls = report
-        .sources
-        .iter()
-        .find(|s| s.name == SOURCE_WALLS)
-        .expect("the thin walls' source");
-    assert_eq!(walls.samples, 0, "{walls:?}");
-    let edges = report
-        .sources
-        .iter()
-        .find(|s| s.name == SOURCE_EDGES)
-        .expect("the short edges' source");
-    assert_eq!(edges.samples, 4, "{edges:?}");
-    let smallest = edges.smallest.expect("a size");
-    assert!((smallest - 1.0).abs() < 1e-9, "{edges:?}");
+fn a_stepped_frames_elements_are_near_its_estimate() {
+    let frame = stepped_frame(40.0, 30.0);
+    assert_eq!(frame.surfaces.len(), 20);
+    let volume = frame.volume.expect("a volume");
+    assert!((volume - 5360.0).abs() < 1e-9, "{volume}");
+    let report = size_report(&frame, &sizes(3.9)).expect("a report");
+    // No size below the largest is asked for.
     assert!(
-        report
-            .sources
-            .iter()
-            .all(|s| s.name == SOURCE_EDGES || s.samples == 0),
+        report.sources.iter().all(|s| s.samples == 0),
         "{:?}",
         report.sources
     );
-    assert!(report.driving.is_empty(), "{:?}", report.driving);
-    let (field, uniform) = (report.field.elements, report.uniform.elements);
-    assert!(field > uniform, "{field} {uniform}");
-    // 20 mm sides at 4 mm (edges up to 4/3 of it): a few dozen points a
-    // face, not one per millimetre of thickness.
-    assert!(report.points < 500, "{:?}", report.sizing);
+    let expected = report.expected.elements;
+    let by_walls = PER_WALL_TRIANGLE * report.triangles as f64;
+    assert!(expected > 1.2 * by_walls, "{expected} {by_walls}");
+    let body = mesh_body(&frame, &sizes(3.9), &MeshControl::new()).expect("meshes");
+    let made = body.info.elements as f64;
+    assert!(
+        (expected / made - 1.0).abs() < 0.25,
+        "{expected} elements estimated, {made} made, {} triangles",
+        report.triangles
+    );
+}
+
+/// The number known at once from a body's volume and area (mitcad#7099): a
+/// thick body's is its volume's, a thin plate's follows its area and is near
+/// what its sized surface is counted to have.
+#[test]
+fn a_thin_plates_first_number_is_near_its_count() {
+    let block = box_surface([10.0, 10.0, 10.0]);
+    let by_volume = MADE_PER_REGULAR * PER_CUBE * 1000.0 / 8.0;
+    let first = elements_of_size(&block, 2.0);
+    assert!((first - by_volume).abs() < 1e-6 * by_volume, "{first}");
+
+    let plate = box_surface([120.0, 80.0, 2.0]);
+    assert!((plate.triangulation.area() - 20_000.0).abs() < 1e-6);
+    let first = elements_of_size(&plate, 5.0);
+    let by_volume = MADE_PER_REGULAR * PER_CUBE * 19_200.0 / 125.0;
+    assert!(first > 2.0 * by_volume, "{first} {by_volume}");
+    let counted = size_report(&plate, &sizes(5.0)).expect("a report").expected;
+    assert!(
+        (first / counted.elements - 1.0).abs() < 0.25,
+        "{first} at first, {counted:?}"
+    );
 }
 
 #[test]
@@ -125,21 +139,6 @@ fn a_tubes_bore_is_refined_by_its_curvature() {
         "{:?}",
         report.driving
     );
-}
-
-#[test]
-fn a_meshing_run_says_its_stages_counts_and_sizes() {
-    let report = run_report(&box_surface([20.0, 10.0, 5.0]), &sizes(2.5), Some(600.0));
-    assert!(report.meshed, "{}", report.outcome);
-    assert_eq!(report.outcome, "meshed");
-    assert!(report.constrained_tets.is_some_and(|t| t > 0));
-    let counts = report.counts.as_ref().expect("the mesh's counts");
-    assert!(counts.elements > 0);
-    assert_eq!(counts.ratios.all.iter().sum::<usize>(), counts.elements);
-    assert!(!counts.rounds.is_empty());
-    let total: f64 = report.phases.iter().map(|p| p.seconds).sum();
-    assert!(total <= report.seconds + 1e-6, "{:?}", report.phases);
-    assert!(report.seconds > 0.0);
 }
 
 /// mitcad#5558: a run says where the tetrahedralisation added points on

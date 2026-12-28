@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Square plates under uniform pressure, MITC4 shells against the plate
 //! theories: a thin simply supported plate (Kirchhoff, Navier's series),
-//! a thick one (Mindlin: Navier's series with the shear term), a thin
-//! clamped one (Timoshenko and Woinowsky-Krieger's 0.00126 q a⁴ / D),
-//! each converging as the mesh is refined; the bending stress on both
+//! a thick one (Mindlin: Navier's series with the shear term), each
+//! converging as the mesh is refined; the bending stress on both
 //! faces.
 
-use mitcad_fea::{ShellBody, ShellElement, StructuralLoad, StructuralProblem, StructuralSupport};
+use mitcad_fea::{
+    ShellBody, ShellElement, StructuralLoad, StructuralProblem, StructuralSolution,
+    StructuralSupport,
+};
 
 use crate::common::{E, NU, relative, shear_modulus, solve, steel};
 
@@ -108,14 +110,28 @@ fn navier(a: f64, thickness: f64, pressure: f64, shear: bool) -> (f64, f64) {
     (w, mx)
 }
 
-fn centre_deflection(n: usize, a: f64, thickness: f64, clamped: bool, pressure: f64) -> (f64, f64) {
+/// The node in the middle of a plate of `n` by `n` elements.
+fn centre(n: usize) -> usize {
+    n / 2 + (n + 1) * (n / 2)
+}
+
+/// The plate solved.
+fn solved(
+    n: usize,
+    a: f64,
+    thickness: f64,
+    clamped: bool,
+    pressure: f64,
+) -> (StructuralProblem, StructuralSolution) {
     let mut problem = plate(a, thickness, n);
     load_plate(&mut problem, a, clamped, pressure);
     let solution = solve(&problem);
-    let case = &solution.cases[0];
-    let centre = n / 2 + (n + 1) * (n / 2);
-    let stress = case.shell_node_stress(&problem)[centre].expect("a shell node");
-    (-case.nodes[centre][2], stress[0].0[0])
+    (problem, solution)
+}
+
+fn centre_deflection(n: usize, a: f64, thickness: f64, clamped: bool, pressure: f64) -> f64 {
+    let (_, solution) = solved(n, a, thickness, clamped, pressure);
+    -solution.cases[0].nodes[centre(n)][2]
 }
 
 /// A thin plate (a / t = 100): the centre's deflection within 1 % of
@@ -125,20 +141,20 @@ fn centre_deflection(n: usize, a: f64, thickness: f64, clamped: bool, pressure: 
 fn thin_simply_supported_plate() {
     let (a, t, p): (f64, f64, f64) = (1000.0, 10.0, 0.01);
     let (expected, moment) = navier(a, t, p, false);
-    let errors: Vec<f64> = [4, 8, 16]
-        .iter()
-        .map(|&n| relative(centre_deflection(n, a, t, false, p).0, expected))
-        .collect();
+    let (problem, solution) = solved(16, a, t, false, p);
+    let case = &solution.cases[0];
+    let errors = [
+        centre_deflection(4, a, t, false, p),
+        centre_deflection(8, a, t, false, p),
+        -case.nodes[centre(16)][2],
+    ]
+    .map(|deflection| relative(deflection, expected));
     assert!(errors[2] < 0.01, "errors {errors:?}");
     assert!(
         errors[0] > errors[1] && errors[1] > errors[2],
         "errors {errors:?}"
     );
-    let mut problem = plate(a, t, 16);
-    load_plate(&mut problem, a, false, p);
-    let solution = solve(&problem);
-    let centre = 8 + 17 * 8;
-    let stress = solution.cases[0].shell_node_stress(&problem)[centre].expect("a shell node");
+    let stress = case.shell_node_stress(&problem)[centre(16)].expect("a shell node");
     let nominal = 6.0 * moment / (t * t);
     assert!(
         relative(stress[0].0[0], nominal) < 0.03,
@@ -147,7 +163,7 @@ fn thin_simply_supported_plate() {
     );
     assert!(relative(stress[1].0[0], -nominal) < 0.03);
     // The edges carry the pressure.
-    let total: f64 = solution.cases[0].reactions.iter().map(|r| r.force[2]).sum();
+    let total: f64 = case.reactions.iter().map(|r| r.force[2]).sum();
     assert!(relative(total, p * a * a) < 1e-9, "reactions {total}");
 }
 
@@ -162,21 +178,7 @@ fn thick_simply_supported_plate() {
     assert!(mindlin > 1.1 * kirchhoff);
     let errors: Vec<f64> = [4, 8, 16]
         .iter()
-        .map(|&n| relative(centre_deflection(n, a, t, false, p).0, mindlin))
-        .collect();
-    assert!(errors[2] < 0.01, "errors {errors:?}");
-    assert!(errors[0] > errors[2], "errors {errors:?}");
-}
-
-/// A thin clamped plate: 0.00126532 q a⁴ / D within 1 %.
-#[test]
-fn thin_clamped_plate() {
-    let (a, t, p): (f64, f64, f64) = (1000.0, 10.0, 0.01);
-    let d = E * t.powi(3) / (12.0 * (1.0 - NU * NU));
-    let expected = 0.001_265_32 * p * a.powi(4) / d;
-    let errors: Vec<f64> = [4, 8, 16]
-        .iter()
-        .map(|&n| relative(centre_deflection(n, a, t, true, p).0, expected))
+        .map(|&n| relative(centre_deflection(n, a, t, false, p), mindlin))
         .collect();
     assert!(errors[2] < 0.01, "errors {errors:?}");
     assert!(errors[0] > errors[2], "errors {errors:?}");

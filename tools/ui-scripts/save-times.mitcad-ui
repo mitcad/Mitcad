@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# What a Save of an assembly takes (mitcad#7379): an assembly of 6 linked
+# components and one of 40, each in a plain folder and in a project with
+# versions, the same edit (the design's title) and Save twice in each. The
+# application logs a "Save times" line for each save with its parts;
+# tools/ui-save-times-test.sh, which runs this and makes the designs, prints
+# them and checks the files. No limit on a time.
+wait-idle
+
+# 1. Six components, in a plain folder.
+mark
+open-file '${MITCAD_TEST_WORK}/loose/few.mitcad'
+wait-log '^Opened .*/loose/few\.mitcad' 60
+wait-idle
+model-command '{"cmd":"set_design_summary","title":"First title"}'
+wait-idle
+mark
+command file.save
+wait-log '^Save times few\.mitcad \(standalone, [0-9]+ components\): [0-9]+ ms: ' 60
+wait-idle
+model-command '{"cmd":"set_design_summary","title":"Second title"}'
+wait-idle
+mark
+command file.save
+wait-log '^Save times few\.mitcad \(standalone, [0-9]+ components\): [0-9]+ ms: ' 60
+wait-idle
+
+# 2. The same in a project: a version for each save.
+mark
+open-file '${MITCAD_TEST_WORK}/projects/Shop/few.mitcad'
+wait-log '^Opened .*/Shop/few\.mitcad' 60
+wait-idle
+model-command '{"cmd":"set_design_summary","title":"First title"}'
+wait-idle
+mark
+command file.save
+wait-log '^Version recorded: few\.mitcad ' 60
+wait-log '^Save times few\.mitcad \(versioned, [0-9]+ components\): [0-9]+ ms: ' 60
+wait-idle
+model-command '{"cmd":"set_design_summary","title":"Second title"}'
+wait-idle
+mark
+command file.save
+wait-log '^Version recorded: few\.mitcad ' 60
+wait-log '^Save times few\.mitcad \(versioned, [0-9]+ components\): [0-9]+ ms: ' 60
+wait-idle
+
+# 3. Forty components, in a plain folder.
+mark
+open-file '${MITCAD_TEST_WORK}/loose/many.mitcad'
+wait-log '^Opened .*/loose/many\.mitcad' 60
+wait-idle
+model-command '{"cmd":"set_design_summary","title":"First title"}'
+wait-idle
+mark
+command file.save
+wait-log '^Save times many\.mitcad \(standalone, [0-9]+ components\): [0-9]+ ms: ' 60
+wait-idle
+model-command '{"cmd":"set_design_summary","title":"Second title"}'
+wait-idle
+mark
+command file.save
+wait-log '^Save times many\.mitcad \(standalone, [0-9]+ components\): [0-9]+ ms: ' 60
+wait-idle
+
+# 4. The same in the project.
+mark
+open-file '${MITCAD_TEST_WORK}/projects/Shop/many.mitcad'
+wait-log '^Opened .*/Shop/many\.mitcad' 60
+wait-idle
+model-command '{"cmd":"set_design_summary","title":"First title"}'
+wait-idle
+mark
+command file.save
+wait-log '^Version recorded: many\.mitcad ' 60
+wait-log '^Save times many\.mitcad \(versioned, [0-9]+ components\): [0-9]+ ms: ' 60
+wait-idle
+model-command '{"cmd":"set_design_summary","title":"Second title"}'
+wait-idle
+mark
+command file.save
+wait-log '^Version recorded: many\.mitcad ' 60
+wait-log '^Save times many\.mitcad \(versioned, [0-9]+ components\): [0-9]+ ms: ' 60
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

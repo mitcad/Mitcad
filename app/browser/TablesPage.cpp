@@ -462,7 +462,7 @@ private:
       m_summary->setText(tr("%1: %2").arg(m_file, problem));
       m_import->setEnabled(false);
       qDebug().noquote() << QStringLiteral("Table import preview of %1 as %2 refused: %3")
-                                .arg(logname::file(m_file), m_previewed, problem);
+                                .arg(logname::file(m_file), m_previewed, logname::text(problem));
       return;
     }
     const QString summary = answer.value(QStringLiteral("summary")).toString();
@@ -525,7 +525,8 @@ private:
       const QString columnName = column.isString() ? column.toString() : QString::number(column.toInt());
       const QString reason = mitcad::modelMessage(cell.value(QStringLiteral("reason")).toString());
       lines << tr("Line %1, %2: %3").arg(line).arg(columnName, reason);
-      qDebug().noquote() << QStringLiteral("Table import refused line %1 %2: %3").arg(line).arg(columnName, reason);
+      qDebug().noquote() << QStringLiteral("Table import refused line %1 %2: %3")
+                                .arg(line).arg(columnName, logname::text(reason));
       const int r = line - 2; // the header is line 1
       const int c = static_cast<int>(names.indexOf(columnName));
       if (r >= 0 && r < m_rows->rowCount() && c >= 0) {
@@ -554,7 +555,7 @@ private:
       const QString who = parameter.value(QStringLiteral("name")).toString();
       const QString error = problemText(parameter);
       failing << tr("%1 would fail: %2").arg(who, error);
-      qDebug().noquote() << QStringLiteral("Table import fails %1: %2").arg(who, error);
+      qDebug().noquote() << QStringLiteral("Table import fails %1: %2").arg(who, logname::text(error));
     }
     // Refused cells and failing parameters refuse the import (reference/parameters.md,
     // "Tables as CSV"): said in red, the import disabled.
@@ -612,7 +613,7 @@ TablesPage::TablesPage(DocumentHost& host, QWidget* parent) : QWidget(parent), m
   m_new = button(tr("&New"), "tablesNew", tr("Make a new table"));
   m_new->setIcon(themeIcon(QStringLiteral("add")));
   m_rename = button(tr("&Rename"), "tablesRename", tr("Rename the table; the formulas that use it follow"));
-  m_delete = button(tr("&Delete"), "tablesDelete", tr("Delete the table (when no parameter uses it)"));
+  m_delete = button(tr("&Delete"), "tablesDelete", tr("Delete the table, unless a parameter uses it"));
   m_delete->setIcon(themeIcon(QStringLiteral("delete")));
   m_import = button(tr("&Import CSV…"), "tablesImport", tr("Make a table from a CSV file, or replace one"));
   m_export = button(tr("E&xport CSV…"), "tablesExport", tr("Write the table to a CSV file"));
@@ -665,7 +666,7 @@ TablesPage::TablesPage(DocumentHost& host, QWidget* parent) : QWidget(parent), m
   m_addColumn = button(tr("Add Co&lumn"), "tablesAddColumn", tr("A new column after the current one"));
   // Alt+C: Alt+M is the Parameters window's Model Parameters tab (mitcad#4492).
   m_removeColumn = button(tr("Remove &Column"), "tablesRemoveColumn",
-                          tr("Remove the current column (when no parameter uses it)"));
+                          tr("Remove the current column, unless a parameter uses it"));
   m_columnLeft = button(QStringLiteral("◀"), "tablesColumnLeft", tr("Move the current column left"));
   m_columnRight = button(QStringLiteral("▶"), "tablesColumnRight", tr("Move the current column right"));
   m_rowUp->setAccessibleName(tr("Move row up"));
@@ -1067,7 +1068,8 @@ void TablesPage::submitTable(const QJsonArray& columns, const QJsonArray& rows, 
         m_refused.insert(key, {typed, problem});
       }
       m_message->setText(tr("%1, %2: %3").arg(name, shown.isEmpty() ? what : shown, problem));
-      qDebug().noquote() << QStringLiteral("Table %1 %2: %3 refused: %4").arg(name, what, typed, problem);
+      qDebug().noquote() << QStringLiteral("Table %1 %2: %3 refused: %4")
+                                .arg(name, what, typed, logname::text(problem));
     }
     emit changed(); // the dialog shows the tables and the parameters again
   });
@@ -1148,7 +1150,7 @@ void TablesPage::renameColumn(int column, const QString& name) {
     qDebug().noquote() << QStringLiteral("Table %1 column %2 name: %3 refused: %4")
                               .arg(table)
                               .arg(column + 1)
-                              .arg(name, problem);
+                              .arg(name, logname::text(problem));
   }
   emit changed(); // the dialog shows the tables and the parameters again
   m_grid->setFocus();
@@ -1384,7 +1386,7 @@ void TablesPage::newTable() {
             return QString();
           }
         }
-        qDebug().noquote() << QStringLiteral("New table %1 refused: %2").arg(name, problem);
+        qDebug().noquote() << QStringLiteral("New table %1 refused: %2").arg(name, logname::text(problem));
         return problem;
       },
       this);
@@ -1424,7 +1426,8 @@ void TablesPage::renameTable() {
           qDebug().noquote() << QStringLiteral("Table %1 renamed to %2").arg(old, name);
           return QString();
         }
-        qDebug().noquote() << QStringLiteral("Rename table %1 to %2 refused: %3").arg(old, name, problem);
+        qDebug().noquote() << QStringLiteral("Rename table %1 to %2 refused: %3")
+                                  .arg(old, name, logname::text(problem));
         return problem;
       },
       this);
@@ -1456,7 +1459,7 @@ void TablesPage::deleteTable() {
     qDebug().noquote() << QStringLiteral("Deleted table %1").arg(name);
   } else {
     m_message->setText(QStringLiteral("%1: %2").arg(name, problem));
-    qDebug().noquote() << QStringLiteral("Delete table %1 refused: %2").arg(name, problem);
+    qDebug().noquote() << QStringLiteral("Delete table %1 refused: %2").arg(name, logname::text(problem));
   }
   emit changed(); // the dialog shows the tables and the parameters again
 }
@@ -1475,7 +1478,8 @@ void TablesPage::importCsv() {
   if (!input.open(QIODevice::ReadOnly)) {
     const QString problem = tr("Could not read %1: %2").arg(QDir::toNativeSeparators(path), input.errorString());
     m_message->setText(problem);
-    qDebug().noquote() << QStringLiteral("Import of a table from %1 refused: %2").arg(logname::file(file), problem);
+    qDebug().noquote() << QStringLiteral("Import of a table from %1 refused: %2")
+                              .arg(logname::file(file), logname::text(problem));
     return;
   }
   const QString csv = QString::fromUtf8(input.readAll());
@@ -1517,7 +1521,8 @@ void TablesPage::importCsv() {
     }
   } else {
     m_message->setText(QStringLiteral("%1: %2").arg(file, problem));
-    qDebug().noquote() << QStringLiteral("Import of a table from %1 refused: %2").arg(logname::file(file), problem);
+    qDebug().noquote() << QStringLiteral("Import of a table from %1 refused: %2")
+                              .arg(logname::file(file), logname::text(problem));
   }
   emit changed(); // the dialog shows the tables and the parameters again
 }
@@ -1550,7 +1555,7 @@ void TablesPage::exportCsv() {
   if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate) || output.write(bytes) != bytes.size()) {
     const QString problem = tr("Could not write %1: %2").arg(QDir::toNativeSeparators(path), output.errorString());
     m_message->setText(problem);
-    qDebug().noquote() << QStringLiteral("Export of the table %1 refused: %2").arg(name, problem);
+    qDebug().noquote() << QStringLiteral("Export of the table %1 refused: %2").arg(name, logname::text(problem));
     return;
   }
   output.close();

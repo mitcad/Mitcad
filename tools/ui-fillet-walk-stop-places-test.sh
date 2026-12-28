@@ -5,18 +5,20 @@
 # check-all sources: tools/ui-scripts/fillet-walk-stop-places.mitcad-ui
 # check-all sources: tools/ui-scripts/fillet-walk-stop-places.json tools/cli
 # Where a fillet's walk stopped, painted (mitcad#5890), in the Floating and
-# the Docked layout, on the design of MitCad Cloud report #2272 when the
-# private test files have it (MITCAD_MITCAD_REPORTED, cloud-2272/; never
-# committed; its archive and design found by their content ids, the test
-# skipped without them). mitcad-cli adds the reporter's 2 mm fillet of the
-# 14-edge tangent chain (tools/ui-scripts/fillet-walk-stop-places.json),
-# which fails part of the way; the pointer over the command panel's error
-# while it is edited paints the chain's edges, the two faces and the point
-# where it stopped
+# the Docked layout. mitcad-cli builds a round bar of radius 10 with a slanted
+# end, and a 17 mm fillet of that end's rim, which fails part of the way: the
+# ball rolls round the rim's blunt tip and not on round the rest
+# (tools/ui-scripts/fillet-walk-stop-places.json; the fillets this test used
+# before, a reported one and 8 mm ones on bars a ball of 8 mm rolls all round,
+# build since mitcad#6441, mitcad#6599 and mitcad#6748); the pointer over the
+# command panel's error while the fillet is edited paints the rim's edge, the
+# two faces at it and the point where the fillet stopped
 # (tools/ui-scripts/fillet-walk-stop-places.mitcad-ui). The screenshots
-# (fillet-walk-stop-*.png, a folder per layout) show them. Once the geometry
-# kernel rounds that chain, this test needs another fillet that stops part
-# of the way.
+# (fillet-walk-stop-*.png, a folder per layout) show them. mitcad-cli
+# expects the error with the point already; where the fillet builds or fails
+# otherwise, its output, printed then, tells each way it was tried
+# (MITCAD_DRESSUP_TRACE) and how far the geometry kernel's first walks got
+# (MITCAD_TRACE_FILLET_WALK).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-fillet-walk-stop-places-test.sh
@@ -26,33 +28,19 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 
-# content_id file: the first 8 hex digits of its SHA-256.
-content_id() {
-  sha256sum "$1" | cut -c1-8
-}
-
-archive=""
-for candidate in "${MITCAD_MITCAD_REPORTED:-/nonexistent}"/cloud-2272/*.zip; do
-  [ -f "$candidate" ] && [ "$(content_id "$candidate")" = bf227dca ] && { archive=$candidate; break; }
-done
-if [ -z "$archive" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/cloud-2272)"
-  echo "PASS: UI where a fillet's walk stopped is painted (skipped)"
-  exit 0
-fi
-
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-fillet-walk-stop-places.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-mkdir -p "$work/reported"
-(cd "$work/reported" && cmake -E tar xf "$archive") || { ui_fail 'the reported archive was not unpacked'; exit 1; }
-design=""
-while IFS= read -r candidate; do
-  [ "$(content_id "$candidate")" = 60d18363 ] && { design=$candidate; break; }
-done < <(find "$work/reported" -name '*.mitcad' | sort)
-[ -n "$design" ] || { ui_fail 'the reported archive holds no design 60d18363'; exit 1; }
-"$cli" run "$here/ui-scripts/fillet-walk-stop-places.json" --open "$design" --save "$work/walk-stop.mitcad" \
-  > "$work/cli.log" 2>&1 || { cat "$work/cli.log"; ui_fail 'mitcad-cli'; exit 1; }
+# mitcad-cli's output; of the kernel's many trace lines the first that say
+# where a walk started, got to and failed.
+cli_output() {
+  grep -av '^fillet walk: ' "$work/cli.log"
+  grep -aE '^fillet walk: (closed guide|start try|walked|compute data fails|path failed|stripe|the stripe)' \
+    "$work/cli.log" | head -n 60
+}
+MITCAD_DRESSUP_TRACE=1 MITCAD_TRACE_FILLET_WALK=1 \
+  "$cli" run "$here/ui-scripts/fillet-walk-stop-places.json" --save "$work/walk-stop.mitcad" \
+  > "$work/cli.log" 2>&1 || { cli_output; ui_fail 'mitcad-cli'; exit 1; }
 
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/fillet-walk-stop-places.mitcad-ui
@@ -65,7 +53,8 @@ stop_places() {
   echo "=== Where a fillet's walk stopped, $name"
   export MITCAD_TEST_SHOTS=${MITCAD_UI_LOG_DIR:-$work}/fillet-walk-stop-places-shots/$name
   mkdir -p "$MITCAD_TEST_SHOTS"
-  # The window shows once the design is computed (6.5 s in a bundle check).
+  # The window shows once the design is computed, the failing fillet tried in
+  # every way first.
   UI_WINDOW_WAIT=90 ui_start_app --ui=qt --no-mcp --no-recovery "$@" --open "$work/walk-stop.mitcad"
   for _ in $(seq 1 900); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
@@ -79,5 +68,7 @@ stop_places() {
 }
 
 stop_places Floating --chrome=floating
-stop_places Docked --chrome=docked
+if ui_layout_part docked; then
+  stop_places Docked --chrome=docked
+fi
 ui_finish "UI where a fillet's walk stopped is painted"

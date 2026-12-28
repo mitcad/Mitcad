@@ -31,7 +31,9 @@
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_BoundedSurface.hxx>
+#include <Geom_ConicalSurface.hxx>
 #include <Geom_Curve.hxx>
+#include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <NCollection_Array1.hxx>
@@ -50,6 +52,8 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp.hxx>
+#include <gp_Ax3.hxx>
+#include <gp_Circ.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
@@ -84,6 +88,16 @@ constexpr double kAcrossPull = 0.05;
 constexpr int kSamplesPerEdge = 48;
 constexpr int kLeastSamples = 64;
 constexpr int kMostSamples = 480;
+// The least draft angle (radians) a cone is made for (drafted_cone), and how
+// near its apex it runs, as a share of the way there.
+constexpr double kLeastCone = 1.0e-6;
+constexpr double kShortOfApex = 0.99;
+// How near to where its rulings meet a ruled drafted surface runs, as a share
+// of the way there (rulings_meet).
+constexpr double kShortOfMeeting = 0.9;
+// How near a whole turn (radians) the arcs of a whole circle add up to.
+constexpr double kWholeTurn = 1.0e-7;
+constexpr double kTwoPi = 6.28318530717958647692;
 
 using EdgesAt = NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>;
 
@@ -433,20 +447,140 @@ std::pair<int, double> nearest_edge(const Shape& body, const Chain& chain, const
   return {best, best_t};
 }
 
+// The drafted surface of a chain that is one whole circle square to the pull
+// direction (the edge of a round body or of a bore, the silhouette of a body
+// of revolution; mitcad#7003): exactly a cone about the pull direction
+// through the circle, `reach` long both ways or nearly up to its apex. The
+// ruled B-spline below is on the circle too, but off the cone away from it,
+// and OCCT's volumes with its many poles were several mm3 out: a barrel
+// drafted from its widest circle takes a ring of 1.8 mm3 and 0.02 mm off the
+// side, which measured as nothing. Null for every other chain, and where the
+// faces are not on one side of the circle all round it.
+occ::handle<Geom_Surface> drafted_cone(const Shape& body, const Chain& chain, const std::map<int, int>& face_of,
+                                       const gp_Dir& pull, double angle, double reach) {
+  if (std::abs(angle) < kLeastCone) {
+    return {};
+  }
+  std::optional<gp_Circ> circle;
+  gp_Pnt start;
+  double turned = 0.0;
+  int side = 0; // 1: the material lies towards the axis, -1: away from it
+  for (const int e : chain.edges) {
+    const TopoDS_Edge& edge = body.edge(e);
+    const auto drafted = face_of.find(e);
+    const BRepAdaptor_Curve curve(edge);
+    if (drafted == face_of.end() || curve.GetType() != GeomAbs_Circle) {
+      return {};
+    }
+    const gp_Circ own = curve.Circle();
+    if (!own.Axis().Direction().IsParallel(pull, Precision::Angular())) {
+      return {};
+    }
+    const double first = curve.FirstParameter();
+    const double last = curve.LastParameter();
+    if (!circle) {
+      circle = own;
+      start = curve.Value(first);
+    } else if (circle->Location().Distance(own.Location()) > Precision::Confusion() ||
+               std::abs(circle->Radius() - own.Radius()) > Precision::Confusion()) {
+      return {};
+    }
+    turned += last - first;
+    constexpr int kPlaces = 8;
+    for (int k = 0; k < kPlaces; ++k) {
+      const double t = (k + 0.5) / kPlaces;
+      const gp_Vec out(own.Location(), curve.Value(first + (last - first) * t));
+      const double radial = gp_Vec(normal_on_edge(body.face(drafted->second), edge, t)).Dot(out) / own.Radius();
+      const int here = radial > 0.0 ? 1 : -1;
+      if (std::abs(radial) < kAcrossPull || (side != 0 && here != side)) {
+        return {};
+      }
+      side = here;
+    }
+  }
+  if (!circle || std::abs(turned - kTwoPi) > kWholeTurn) {
+    return {};
+  }
+  // The face leans into the material along the pull direction: a body's side
+  // towards the axis, a bore's wall away from it. The cone's axis points the
+  // way it widens.
+  const bool widens = (angle > 0.0) == (side < 0);
+  const double half = std::abs(angle);
+  const gp_Ax3 position(circle->Location(), widens ? pull : pull.Reversed(),
+                        gp_Dir(gp_Vec(circle->Location(), start)));
+  const double apex = circle->Radius() / std::sin(half);
+  return new Geom_RectangularTrimmedSurface(new Geom_ConicalSurface(position, half, circle->Radius()),
+                                            -std::min(reach, kShortOfApex * apex), reach, false);
+}
+
+// How far along the rulings from the line (`way` 1: along them, -1: against
+// them) the ruled surface folds: where neighbouring rulings meet, its normal
+// there less than half its size at the line and turning over past it. Null
+// where they spread or only twist past one another. `parameters` and
+// `rulings` are those of the line's poles.
+std::optional<double> rulings_meet(const Geom_BSplineCurve& line, const std::vector<double>& parameters,
+                                   const std::vector<gp_Vec>& rulings, double way) {
+  std::optional<double> nearest;
+  for (std::size_t i = 0; i < rulings.size(); ++i) {
+    const std::size_t before = i > 0 ? i - 1 : i;
+    const std::size_t after = i + 1 < rulings.size() ? i + 1 : i;
+    const double step = parameters[after] - parameters[before];
+    if (!(step > 0.0)) {
+      continue;
+    }
+    gp_Pnt point;
+    gp_Vec along;
+    line.D1(parameters[i], point, along);
+    // At t along the ruling the surface's normal is normal + t change.
+    const gp_Vec ruling = rulings[i] * way;
+    const gp_Vec normal = along.Crossed(ruling);
+    const gp_Vec change = ((rulings[after] - rulings[before]) * (way / step)).Crossed(ruling);
+    const double rate = change.SquareMagnitude();
+    if (!(rate > 0.0)) {
+      continue;
+    }
+    const double t = -normal.Dot(change) / rate;
+    if (t > 0.0 && (normal + change * t).SquareMagnitude() <= 0.25 * normal.SquareMagnitude()) {
+      nearest = nearest ? std::min(*nearest, t) : t;
+    }
+  }
+  return nearest;
+}
+
+// `reach`, or short of where the rulings meet when that is nearer: a surface
+// folded back through itself bounds no region (mitcad#7198: round the ends of
+// a flat oval, of radius 2.7, rulings leaning in by 5 degrees meet 31 mm from
+// the line, the body ending 9 mm from it and the reach 78 mm).
+double short_of_meeting(const Geom_BSplineCurve& line, const std::vector<double>& parameters,
+                        const std::vector<gp_Vec>& rulings, double way, double reach) {
+  const std::optional<double> meet = rulings_meet(line, parameters, rulings, way);
+  if (!meet || *meet >= reach) {
+    return reach;
+  }
+  shell_trace("parting: the rulings meet " + std::to_string(*meet) + " mm from the line, their reach was " +
+              std::to_string(reach) + " mm");
+  return kShortOfMeeting * *meet;
+}
+
 // The surface through the chain whose normal out of the material makes
 // `angle` with the plane square to the pull direction along the chain, on
 // the pull side for a positive angle; each ruling lies in the plane of the
 // pull direction and the drafted face's normal at its point, leaning into
 // the material along the pull direction (by `angle` exactly where the
 // chain runs square to the pull direction). A ruled B-spline: across, the chain's own curve (refined)
-// with each pole moved `reach` both ways along the ruling at that pole, so
-// that the surface's middle (v = 1/2) is the chain's curve exactly and the
+// with each pole moved `reach` both ways along the ruling at that pole (less
+// where the rulings meet before that, short_of_meeting), so
+// that the surface runs through the chain's curve exactly and the
 // faces around meet it along the parting line's edges themselves; a surface
 // fitted through points along the line would miss the line between them,
 // and at a draft angle of a few degrees the faces it cuts would end a strip
-// beside the line, many times wider than the miss.
+// beside the line, many times wider than the miss. A whole circle square to
+// the pull direction has the exact cone (drafted_cone).
 occ::handle<Geom_Surface> drafted_surface(const Shape& body, const Chain& chain, const std::map<int, int>& face_of,
                                           const gp_Dir& pull, double angle, double reach) {
+  if (const occ::handle<Geom_Surface> cone = drafted_cone(body, chain, face_of, pull, angle, reach); !cone.IsNull()) {
+    return cone;
+  }
   double tolerance = 0.0;
   const occ::handle<Geom_BSplineCurve> line = chain_curve(body, chain, tolerance);
   if (line->IsPeriodic()) {
@@ -535,13 +669,15 @@ occ::handle<Geom_Surface> drafted_surface(const Shape& body, const Chain& chain,
     rulings.front() = ruling;
     rulings.back() = ruling;
   }
+  const double back = short_of_meeting(*line, parameters, rulings, -1.0, reach);
+  const double ahead = short_of_meeting(*line, parameters, rulings, 1.0, reach);
   NCollection_Array2<gp_Pnt> grid(1, columns, 1, 2);
   NCollection_Array2<double> weights(1, columns, 1, 2);
   for (int i = 1; i <= columns; ++i) {
     const gp_Pnt& pole = poles[static_cast<std::size_t>(i - 1)];
     const gp_Vec& ruling = rulings[static_cast<std::size_t>(i - 1)];
-    grid.SetValue(i, 1, pole.Translated(ruling * -reach));
-    grid.SetValue(i, 2, pole.Translated(ruling * reach));
+    grid.SetValue(i, 1, pole.Translated(ruling * -back));
+    grid.SetValue(i, 2, pole.Translated(ruling * ahead));
     weights.SetValue(i, 1, line->Weight(i));
     weights.SetValue(i, 2, line->Weight(i));
   }
@@ -1060,7 +1196,7 @@ ShapePtr parting_draft_by_surfaces(const std::string& feature, const Shape& body
       // end at its corners: nothing closed the region behind it there).
       // Whatever builds the first time builds as before.
       shell_trace(std::string("parting: ") + failure.what() +
-                  "; again with the surface continued past the chain's ends and the neighbours along their curves");
+                  "; again with the surface continued past the chain's ends and the neighbors along their curves");
       const TopoDS_Face longer_face =
           BRepBuilderAPI_MakeFace(along_chain(surface, reach_of(body, chain)), Precision::Confusion()).Face();
       const ShapePtr longer = std::make_shared<Shape>(

@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-model-tests-lightest"
+description = "Tests of the search for the lightest shape and print (mitcad#6645) against closed solutions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+doctest = false
+
+[dev-dependencies]
+# The study's solve: the shape coarsened, meshed and analysed as a body.
+mitcad-model = { workspace = true, features = ["testing"] }
+mitcad-fea = { path = "../../fea" }
+mitcad-tetmesh = { path = "../../tetmesh" }
+serde_json.workspace = true

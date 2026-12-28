@@ -8,11 +8,12 @@ cmake_minimum_required(VERSION 3.24)
 # `github-769/` under MITCAD_MITCAD_REPORTED (the issues' numbers; also found
 # in `github-586/`, `github-632/` and `github-635/`, the triage cards'
 # numbers), each found by its content id (the first 8 hex digits
-# of its SHA-256), the design in it by its own, unpacked into WORK. Each
-# script of `move_face_reported<issue>_*.json` runs on its design with
-# mitcad-cli run --open: every case previewed and committed, one valid body
-# with the expected volume (or the design's own, kept before a rigid move),
-# the moved faces' places and names.
+# of its SHA-256), the design in it by its own, unpacked into WORK. The
+# scripts `move-face-reported/move_face_reported<issue>_*.json` under SCRIPTS
+# run on their design with mitcad-cli run --open, a design's scripts in one
+# run, each taken back before the next (join-scripts.cmake): every case
+# previewed and committed, one valid body with the expected volume (or the
+# design's own, kept before a rigid move), the moved faces' places and names.
 #
 # - #714: the round boss's wall, chamfer and cap moved (12.4, 0, 0); the
 #   eight-arc boss's sides and cap moved (0, 8, 0).
@@ -42,13 +43,14 @@ cmake_minimum_required(VERSION 3.24)
 #   the body, meeting the flat base past the tangent edge (volumes and the
 #   section just above the base grown by the block, no step face), never
 #   the block's foot carried on along the arc's surface off the flat base.
-#   Its scripts are in `move-face-reported/` under SCRIPTS, outside the
-#   scripts every cli.script_round_trip test replays on its own
-#   (script-round-trip-tests.cmake): they run only on the opened reported
-#   design, so a round trip of them would only be skipped.
 #
-# Every script runs even when one fails, and the failures are listed
-# together at the end. A design whose archive is not there is skipped with a
+# The scripts are in a folder of their own, outside the scripts every
+# cli.script_round_trip test replays (script-round-trip-tests.cmake): they
+# run only on the opened reported design, so a round trip of them would only
+# be skipped.
+#
+# When a design's run fails, each of its scripts runs alone too, and the
+# failures are listed together at the end. A design whose archive is not there is skipped with a
 # line saying so; with none of them there the test is skipped.
 #
 # cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P move-face-reported-test.cmake
@@ -58,6 +60,7 @@ foreach(var CLI SCRIPTS WORK)
     message(FATAL_ERROR "move-face-reported-test.cmake needs -D${var}=...")
   endif()
 endforeach()
+include("${CMAKE_CURRENT_LIST_DIR}/join-scripts.cmake")
 
 set(reported "$ENV{MITCAD_MITCAD_REPORTED}")
 if(reported STREQUAL "" OR NOT IS_DIRECTORY "${reported}")
@@ -114,51 +117,57 @@ reported_design(arc_end "9fdd9b10" "43eff249" github-769)
 reported_design(rib "630fdf22" "dd1f1d89" github-817)
 reported_design(cradle "3028516d" "9c7fb3bc" github-1832)
 
-# Each script with the design it runs on.
-set(cases
-  "move_face_reported714_round|${round}"
-  "move_face_reported714_arcs|${arcs}"
-  "move_face_reported727_moved|${filleted}"
-  "move_face_reported727_turned_z|${filleted}"
-  "move_face_reported727_turned_x|${filleted}"
-  "move_face_reported727_turned_y|${filleted}"
-  "move_face_reported731_move|${stepped}"
-  "move_face_reported731_offset|${stepped}"
-  "move_face_reported731_straight|${stepped}"
-  "move_face_reported731_along|${stepped}"
-  "move_face_reported731_to_object|${stepped}"
-  "move_face_reported769_angled|${arc_end}"
-  "move_face_reported769_overhang|${arc_end}"
-  "move_face_reported817_move|${rib}"
-  "move_face_reported817_offset|${rib}"
-  "move-face-reported/move_face_reported1832_move|${cradle}"
-  "move-face-reported/move_face_reported1832_offset|${cradle}")
+# Each design's scripts, in the order they run.
+set(scripts_round 714_round)
+set(scripts_arcs 714_arcs)
+set(scripts_filleted 727_moved 727_turned_z 727_turned_x 727_turned_y)
+set(scripts_stepped 731_move 731_offset 731_straight 731_along 731_to_object)
+set(scripts_arc_end 769_angled 769_overhang)
+set(scripts_rib 817_move 817_offset)
+set(scripts_cradle 1832_move 1832_offset)
 
 set(ran 0)
 set(failures "")
-foreach(entry IN LISTS cases)
-  string(FIND "${entry}" "|" bar)
-  string(SUBSTRING "${entry}" 0 ${bar} script)
-  math(EXPR after "${bar} + 1")
-  string(SUBSTRING "${entry}" ${after} -1 design)
+foreach(which round arcs filleted stepped arc_end rib cradle)
+  set(design "${${which}}")
+  list(JOIN scripts_${which} ", " names)
   if(design STREQUAL "")
-    message(STATUS "skip ${script}: its reported design is not there")
+    message(STATUS "skip ${names}: the reported design is not there")
     continue()
   endif()
   math(EXPR ran "${ran} + 1")
   # The trim past a smooth edge (#1832) traced: a failure shows why each
   # way of moving the faces in the feature's column gave no body.
   set(trace "")
-  if(script MATCHES "1832")
+  if(which STREQUAL "cradle")
     set(trace "MITCAD_SHELL_TRACE=1")
   endif()
-  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${trace} "${CLI}" run "${SCRIPTS}/${script}.json" --open "${design}"
+  set(paths "${scripts_${which}}")
+  list(TRANSFORM paths PREPEND "${SCRIPTS}/move-face-reported/move_face_reported")
+  list(TRANSFORM paths APPEND ".json")
+  mitcad_join_scripts("${WORK}/${which}.json" where ${paths})
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${trace} "${CLI}" run "${WORK}/${which}.json" --open "${design}"
                   RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
   if(status EQUAL 0)
-    message(STATUS "ok   ${script}")
-  else()
-    message(STATUS "FAIL ${script}")
-    string(APPEND failures "\n${script} failed (${status}):\n${err}${out}")
+    message(STATUS "ok   ${names}")
+    continue()
+  endif()
+  message(STATUS "FAIL ${names}")
+  string(APPEND failures "\n${names} in one run failed (${status}):\n${err}${out}\n${where}")
+  # Each script alone, so that a failing one hides none after it.
+  list(LENGTH paths count)
+  if(count GREATER 1)
+    foreach(path IN LISTS paths)
+      get_filename_component(script "${path}" NAME_WE)
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${trace} "${CLI}" run "${path}" --open "${design}"
+                      RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+      if(status EQUAL 0)
+        message(STATUS "ok   ${script} alone")
+      else()
+        message(STATUS "FAIL ${script} alone")
+        string(APPEND failures "\n${script} alone failed (${status}):\n${err}${out}")
+      endif()
+    endforeach()
   endif()
 endforeach()
 

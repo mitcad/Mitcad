@@ -27,10 +27,12 @@
 source "$(dirname "$0")/ui-test-lib.sh"
 
 command -v jq > /dev/null || { echo "jq is required"; exit 2; }
-root=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-mkdir -p "$root/build"
-WORK=$(mktemp -d "$root/build/ui-design-write-guard.XXXXXX")
+# In the test's own temporary folder, not under the build: the designs, the
+# lock files and every answer of the bridge are small files, and a test node
+# reaches the build over the network, where each waits whenever the file
+# server does (mitcad#7477).
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/mitcad-ui-design-write-guard.XXXXXX")
 BRIDGE=""
 trap '[ -n "$BRIDGE" ] && kill "$BRIDGE" 2> /dev/null; ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 ALLOWED=$WORK/allowed

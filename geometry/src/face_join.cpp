@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <optional>
@@ -1682,6 +1683,11 @@ ShapePtr split_joined_pieces(const Shape& result, const Shape& body, const std::
             own = {face_name(feature, role, body.edge_name(e))};
           }
         }
+        // (The whole names of a coil's faces, coil_names.hpp, are those of the
+        // joined body's one face: every piece keeps them, mitcad#7056.)
+        std::copy_if(names.begin(), names.end(), std::back_inserter(own), [&own](const std::string& name) {
+          return names_whole_side(name) && std::find(own.begin(), own.end(), name) == own.end();
+        });
       }
       namer.add(image, own, -1);
     }

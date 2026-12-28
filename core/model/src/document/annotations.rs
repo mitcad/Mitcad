@@ -1044,7 +1044,7 @@ impl Annotation {
     }
 
     /// Why the annotation cannot be kept, if it cannot (not its geometry).
-    pub(crate) fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), String> {
         self.check_fields()
             .map_err(|e| format!("{}: {e}", self.name))
     }
@@ -1526,6 +1526,31 @@ impl<K: Kernel> Document<K> {
         Ok(annotation)
     }
 
+    /// Adds annotations as they are given, each with its name (mitcad#7236:
+    /// those of an imported file, whose names the API chose); one undo step
+    /// `label` that recomputes nothing. None is added when one cannot be
+    /// kept or a name is in use.
+    pub fn add_annotations(
+        &mut self,
+        mut annotations: Vec<Annotation>,
+        label: &str,
+    ) -> Result<(), ModelError> {
+        let mut names: BTreeSet<String> =
+            self.annotations().iter().map(|a| a.name.clone()).collect();
+        for annotation in &mut annotations {
+            annotation.normalize_frame();
+            annotation.check().map_err(invalid)?;
+            if !names.insert(annotation.name.clone()) {
+                return Err(invalid(format!("an annotation {} exists", annotation.name)));
+            }
+        }
+        self.apply_with(|state| {
+            state.annotations.extend(annotations);
+            settle_frames(&mut state.annotations);
+            Ok((label.to_owned(), (), false))
+        })
+    }
+
     /// Adds a measurement, shown; an undo step `Add Distance1` that
     /// recomputes nothing. Returns its name.
     pub fn add_measurement(&mut self, new: NewMeasurement) -> Result<String, ModelError> {
@@ -1698,6 +1723,8 @@ impl<K: Kernel> Document<K> {
         });
         self.apply_with(|state| {
             state.annotations = changed;
+            // The tolerance stacks' rows picked from them (mitcad#7237).
+            state.rename_annotations_in_stacks(&renamed);
             for (i, drawing) in drawings {
                 state.drawings[i] = drawing.into();
             }

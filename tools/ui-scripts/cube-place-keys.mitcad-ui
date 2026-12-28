@@ -92,6 +92,8 @@ mark
 drag-cube bottom-left 0 0 handle cancel
 wait-log '^Orientation cube move started by its handle$'
 wait-log '^Orientation cube move cancelled$'
+# Its faces logged where it is back (mitcad#7184), for the pointer below.
+wait-log '^Orientation cube at rest: top-right 0 0, 100 %$' 30
 wait-idle
 expect-no-log '^Orientation cube moved to '
 expect-cube-place top-right 0 0
@@ -129,6 +131,8 @@ wait-log '^Orientation cube move started by Space$'
 wait-log '^Orientation cube moved to bottom-left 0 0$'
 wait-log '^Orientation cube: Space released$'
 expect-cube-place bottom-left 0 0 kept-clear
+# Its faces logged where it is now (mitcad#7184), for the pointer below.
+wait-log '^Orientation cube at rest: bottom-left 0 0, 100 %$' 30
 wait-idle
 expect-no-log '^Insert Block turned to '
 expect-no-log '^Inserted block '

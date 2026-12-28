@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of Place Component's tests of the frame that fits (mitcad#7310: cli.mount_frame_choice, tools/ui-mount-frame-choice-test.sh): Elbow:1 at x = -60, a block (F1) with a collar of 42 mm (F2), 25 mm high, tapped G 1 from its upper end at z = 25 (F3, a cosmetic thread); Pipe:1 at x = 60, a tube (F4) of 22 mm outside and 18 mm inside, its upper end at z = 40. No mount frames: the ends are read from the bodies. The root is active when the design opens."},
+  {"cmd": "create_component", "name": "Elbow", "transform": [[1, 0, 0, -60], [0, 1, 0, 0], [0, 0, 1, 0]]},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"origin": [0, 0, -30], "normal": [0, 0, 1],
+    "x_axis": [1, 0, 0]}, "corner": [-25, -25], "length": 50, "width": 50, "height": 30, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 42, "height": 25,
+    "operation": "join", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "hole", "placement": {"type": "face", "body": "F1.b0", "face": "F2:top",
+    "points": [[0, 0, 25]]}, "diameter": 10, "extent": {"type": "distance", "depth": 22},
+    "thread": {"standard": "whitworth", "designation": "G 1"}}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Pipe", "transform": [[1, 0, 0, 60], [0, 1, 0, 0], [0, 0, 1, 0]]},
+  {"cmd": "add_feature", "def": {"type": "tube", "plane": "xy", "center": [0, 0], "diameter": 22,
+    "inner_diameter": 18, "height": 40, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"bodies": 2}}
+]

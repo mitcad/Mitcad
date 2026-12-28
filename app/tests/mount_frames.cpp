@@ -62,6 +62,10 @@ void sizeFollowsTheHole() {
   CHECK(!mountSizeFollows(sizes, end, {QString::fromLatin1(kRowByName)}));
   // A frame no hole gives a size.
   CHECK(!mountSizeFollows(sizes, QStringLiteral("base"), {}));
+  // Of all its frames (mitcad#7310): those a person's option sets.
+  CHECK(mountSizesKept(sizes, {QStringLiteral("Length")}).isEmpty());
+  CHECK(mountSizesKept(sizes, {QStringLiteral("Size")}) == QStringList{seat});
+  CHECK(mountSizesKept(sizes, {QStringLiteral("Size"), QString::fromLatin1(kRowByName)}) == QStringList({end, seat}));
 }
 
 } // namespace

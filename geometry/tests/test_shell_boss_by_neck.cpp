@@ -12,11 +12,16 @@
 // wide, one face with the rest of the top. The cylinder's seam is at 120
 // degrees from +x, so that the edge of the boss's foot from where its rim
 // crosses x = 20 to the seam has its middle at the neck (90 degrees). Where
-// the rim crosses x = 20, four faces meet: the block's top and side, the
-// boss's side and its underside; moved into the material the top and the
-// underside are parallel planes 2.4 apart, so the inside of the wall has no
-// corner to meet in there, and the boss stays solid (D at a vertex,
-// mitcad#4467).
+// the rim crosses x = 20 (y = 13 -+ sqrt(3)), four faces meet: the block's
+// top and side, the boss's side and its underside; moved into the material
+// the top (z = 18.8) and the underside (z = 21.2) are parallel planes, so
+// the inside of the wall has no corner to meet in there, while every edge's
+// moved surfaces meet (the edges between planes, and the boss's rim on its
+// planes): only the corner has none, and the boss stays solid (D at a
+// vertex, mitcad#4467, the stress corpus's bosses standing near the tip of
+// an extruded outline). The shell is one valid solid, the block hollowed
+// exactly as the block alone would be, with a note that the wall does not
+// fit under the boss.
 //
 // The part standing there is found across the edges where it turns away from
 // the rest; the boss's foot at the neck is concave like the rest of it.

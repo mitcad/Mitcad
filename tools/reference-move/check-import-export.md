@@ -1187,7 +1187,7 @@ on contradictions, settled by the code, are at the end.
 - `point_cloud_store::sweep(recovery, grace)` rules (`<id>.mcpoints`, `<id>.mcpoints.partial`, no process holds, no recovery file names, released or older than `SWEEP_GRACE` one hour; beside a design never touched) → «Point data files no design needs»
 - application sweeps at start, after a window's design replaced or closed, at end (`sweep_point_data`, recovery folder), log `Point data swept: 1 file(s), 3.6 MB removed`; CLI and MCP server leave released files to the next sweep after grace → «Point data files no design needs»
 - project `.gitignore` lists `*.points/`; `Project::init` adds missing line; tree leaves out `*.points` folders (`core/vcs/src/projects/files.rs`, `is_point_data_folder`) → «Point data folders in projects»
-- tests `survey_large_file_tests.rs` (10 million point PLY, 128 MiB cap, Most Points 500000 and All Points, read back; `survey_acceptance_of_a_large_file` ignored, about 10 GB) → «Tests of survey point clouds»
+- tests `survey_large_file_tests.rs` (10 million point PLY, 128 MiB cap, Most Points 500000 and All Points, read back) → «Tests of survey point clouds»
 - tests `survey_point_cloud_tests.rs` (ring profile, refusals, sweep cases), `point_cloud_tools/terrain.rs` (hole, second region), `core/vcs` `point_data_folders_stay_out_of_the_project`, `tools/ui-survey-point-clouds-test.sh` → «Tests of survey point clouds»
 
 #### ## Point clouds (old 5140-5197)

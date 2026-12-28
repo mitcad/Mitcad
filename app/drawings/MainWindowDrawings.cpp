@@ -10,25 +10,29 @@
 
 #include <algorithm>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <utility>
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QCursor>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDockWidget>
-#include <QDoubleSpinBox>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QKeySequence>
 #include <QLabel>
+#include <QPushButton>
 #include <QMenu>
+#include <QPushButton>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QtLogging>
@@ -38,13 +42,18 @@
 #include "../OcctViewer.hpp"
 #include "../browser/BrowserBackground.hpp"
 #include "../browser/BrowserController.hpp"
+#include "../commands/CommandSupport.hpp"
 #include "../framework/CommandLayout.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/FloatingLayout.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/LengthField.hpp"
 #include "../framework/Ribbon.hpp"
+#include "../framework/SheetStockFields.hpp"
+#include "../framework/Theme.hpp"
+#include "AssemblyInstructions.hpp"
 #include "DrawingSketchEditor.hpp"
 #include "DrawingTemplates.hpp"
 #include "DrawingTools.hpp"
@@ -71,15 +80,35 @@ QJsonObject cameraOf(const OcctViewer& viewer) {
           {QStringLiteral("up"), QJsonArray{up.X() + 0.0, up.Y() + 0.0, up.Z() + 0.0}}};
 }
 
+// What Create Drawing's kind Assembly Instructions (mitcad#7285) needs of
+// the design.
+struct InstructionsOffer {
+  // Left out of the kinds (Create Drawing of Flat Pattern).
+  bool offered = true;
+  // The exploded view the dialog opens with, at this kind; empty: the dialog
+  // opens at Drawing.
+  QString explode;
+  drawings::InstructionsChoice start;
+  // The component's exploded views now, the one to choose first before the
+  // others.
+  std::function<QList<drawings::InstructionsView>()> views;
+  // Auto Explode for a view without steps (empty: a new one); false when it
+  // was refused (the window says why).
+  std::function<bool(const QString& explode)> autoExplode;
+};
+
 // Create Drawing's question: a drawing (the first sheet's template, size,
-// orientation and projection method, the model's names) or a cut sheet
-// (mitcad#853: the material's width and height, mm, as `kind`
-// "cut_sheet"), or none when cancelled. A template chosen brings its own
+// orientation and projection method, the model's names), a cut sheet
+// (mitcad#853: the material's width and height, in `unit`, as `kind`
+// "cut_sheet") or assembly instructions (mitcad#7285: `kind`
+// "instructions", the exploded view and the pages' choices), or none when
+// cancelled. A template chosen brings its own
 // sheet size; it opens with `start` (mitcad#1218: the last choice, else
 // ISO), and a drawing's answer names its template's choice as
 // `template_choice`, to be kept for the next time.
 std::optional<QJsonObject> askNewDrawing(QWidget* parent, const QList<drawings::TemplateChoice>& templates,
-                                         const drawings::StartingChoice& start) {
+                                         const drawings::StartingChoice& start, const QString& unit,
+                                         const InstructionsOffer& instructions) {
   QDialog dialog(parent);
   dialog.setWindowTitle(QObject::tr("Create Drawing"));
   auto* form = new QFormLayout(&dialog);
@@ -93,9 +122,34 @@ std::optional<QJsonObject> askNewDrawing(QWidget* parent, const QList<drawings::
   // A drawing, or a cut sheet of flat parts at 1:1 (mitcad#853).
   QComboBox* kind = combo({{QStringLiteral("drawing"), QObject::tr("Drawing")},
                            {QStringLiteral("cut_sheet"), QObject::tr("Cut Sheet")}});
+  // A picture manual of an exploded view (mitcad#7285).
+  if (instructions.offered) {
+    kind->addItem(QObject::tr("Assembly Instructions"), QStringLiteral("instructions"));
+  }
   kind->setObjectName(QStringLiteral("drawingKind"));
-  kind->setToolTip(QObject::tr("A drawing of views, or a cut sheet of flat components at 1:1 for cutting"));
+  kind->setToolTip(instructions.offered
+                       ? QObject::tr("Views, a cut sheet at 1:1 for cutting, or a page for each step of an exploded view")
+                       : QObject::tr("A drawing of views, or a cut sheet of flat components at 1:1 for cutting"));
   form->addRow(QObject::tr("&Kind"), kind);
+  // The instructions' exploded view; without one, or with one that has no
+  // steps, why there is nothing to make and Auto Explode.
+  auto* explodeBox = new QComboBox;
+  explodeBox->setObjectName(QStringLiteral("drawingExplode"));
+  explodeBox->setToolTip(QObject::tr("The instructions go through its steps from the last to the first"));
+  form->addRow(QObject::tr("&Exploded view"), explodeBox);
+  auto* noSteps = new QWidget;
+  auto* noStepsRow = new QHBoxLayout(noSteps);
+  noStepsRow->setContentsMargins(0, 0, 0, 0);
+  auto* noStepsText = new QLabel;
+  noStepsText->setObjectName(QStringLiteral("drawingNoSteps"));
+  noStepsText->setWordWrap(true);
+  auto* autoExplode = new QPushButton(QObject::tr("&Auto Explode"));
+  autoExplode->setObjectName(QStringLiteral("drawingAutoExplode"));
+  autoExplode->setAutoDefault(false);
+  autoExplode->setToolTip(QObject::tr("Moves each component out from the assembly's center: one step for each"));
+  noStepsRow->addWidget(noStepsText, 1);
+  noStepsRow->addWidget(autoExplode);
+  form->addRow(noSteps);
   auto* templateBox = new QComboBox;
   templateBox->setObjectName(QStringLiteral("drawingTemplate"));
   for (const drawings::TemplateChoice& choice : templates) {
@@ -164,35 +218,135 @@ std::optional<QJsonObject> askNewDrawing(QWidget* parent, const QList<drawings::
                             .arg(choiceName(templateBox->currentData().toString()), sizeRows.text(),
                                  orientation->currentData().toString(), projection->currentData().toString(),
                                  drawings::startSourceName(start.source), standard->currentData().toString());
-  // A cut sheet's material, 600 x 300 mm unless typed.
-  const auto length = [](double value, const char* name) {
-    auto* box = new QDoubleSpinBox;
-    box->setObjectName(QString::fromLatin1(name));
-    box->setRange(1.0, 100000.0);
-    box->setDecimals(1);
-    box->setSuffix(QStringLiteral(" mm"));
-    box->setValue(value);
-    return box;
+  // A cut sheet's material, 600 x 300 mm unless typed, in the design's unit
+  // or as expressions (mitcad#7222).
+  LengthField* width = sheetstock::widthField(QStringLiteral("drawingCutWidth"), unit);
+  LengthField* height = sheetstock::heightField(QStringLiteral("drawingCutHeight"), unit);
+  width->setMillimetres(600.0);
+  height->setMillimetres(300.0);
+  form->addRow(sheetstock::widthWords(), width);
+  form->addRow(sheetstock::heightWords(), height);
+  QLabel* wrong = sheetstock::problemLabel(QStringLiteral("drawingCutProblem"));
+  form->addRow(wrong);
+  // The instructions' pages (mitcad#7285).
+  auto* stepsPerPage = new QComboBox;
+  stepsPerPage->setObjectName(QStringLiteral("drawingStepsPerPage"));
+  for (const int steps : drawings::stepsPerPageChoices()) {
+    stepsPerPage->addItem(QString::number(steps), steps);
+  }
+  stepsPerPage->setCurrentIndex(std::max(0, stepsPerPage->findData(instructions.start.stepsPerPage)));
+  stepsPerPage->setToolTip(QObject::tr("How many steps share a page"));
+  form->addRow(QObject::tr("Steps per page"), stepsPerPage);
+  auto* partsPage = new QCheckBox(QObject::tr("Parts page"));
+  partsPage->setObjectName(QStringLiteral("drawingPartsPage"));
+  partsPage->setChecked(instructions.start.partsPage);
+  partsPage->setToolTip(QObject::tr("Each different component once, with its picture, name, number and count"));
+  form->addRow(partsPage);
+  auto* cover = new QCheckBox(QObject::tr("Cover"));
+  cover->setObjectName(QStringLiteral("drawingCover"));
+  cover->setChecked(instructions.start.cover);
+  cover->setToolTip(QObject::tr("A first page with the assembled design and its name"));
+  form->addRow(cover);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  // The exploded views read again, `chosen` kept when it is still there.
+  QList<drawings::InstructionsView> views;
+  const auto readViews = [&views, &instructions, explodeBox](const QString& chosen) {
+    if (instructions.views) {
+      views = instructions.views();
+    }
+    const QSignalBlocker blocked(explodeBox);
+    explodeBox->clear();
+    for (const drawings::InstructionsView& view : views) {
+      explodeBox->addItem(view.name, view.name);
+    }
+    explodeBox->setCurrentIndex(std::max(0, explodeBox->findData(chosen)));
   };
-  QDoubleSpinBox* width = length(600.0, "drawingCutWidth");
-  QDoubleSpinBox* height = length(300.0, "drawingCutHeight");
-  form->addRow(QObject::tr("&Width"), width);
-  form->addRow(QObject::tr("&Height"), height);
-  const auto showKind = [form, kind, templateBox, orientation, projection, standard, width, height, &sizeRows] {
-    const bool cut = kind->currentData().toString() == QStringLiteral("cut_sheet");
-    for (QWidget* field : {static_cast<QWidget*>(templateBox), static_cast<QWidget*>(orientation),
-                           static_cast<QWidget*>(projection), static_cast<QWidget*>(standard)}) {
-      form->setRowVisible(field, !cut);
+  readViews(instructions.explode);
+  const auto showExplode = [&views, form, kind, explodeBox, noSteps, noStepsText, buttons] {
+    const bool chosen = kind->currentData().toString() == QStringLiteral("instructions");
+    const bool any = !views.isEmpty();
+    const bool steps = any && views.value(explodeBox->currentIndex()).steps > 0;
+    form->setRowVisible(explodeBox, chosen && any);
+    form->setRowVisible(noSteps, chosen && !steps);
+    setRoleStyleSheet(noStepsText, ColorRole::TextSecondary);
+    noStepsText->setText(any ? QObject::tr("This exploded view has no steps yet. Each step is a page of the "
+                                           "instructions.")
+                             : QObject::tr("There is no exploded view yet. Each of its steps is a page of the "
+                                           "instructions."));
+    buttons->button(QDialogButtonBox::Ok)->setEnabled(!chosen || steps);
+  };
+  QObject::connect(explodeBox, &QComboBox::currentIndexChanged, &dialog, showExplode);
+  QObject::connect(autoExplode, &QPushButton::clicked, &dialog,
+                   [&views, &instructions, explodeBox, noStepsText, readViews, showExplode] {
+                     const QString view = explodeBox->currentData().toString();
+                     const bool done = instructions.autoExplode && instructions.autoExplode(view);
+                     readViews(view);
+                     showExplode();
+                     if (!done) {
+                       noStepsText->setText(QObject::tr("Auto Explode made no steps. Add them with Explode… in the "
+                                                        "Assemble group."));
+                       setErrorStyleSheet(noStepsText);
+                     }
+                     qDebug().noquote() << QStringLiteral("Create Drawing: Auto Explode, %1 exploded view(s)")
+                                               .arg(views.size());
+                   });
+  // The instructions' pages have a size and an orientation of their own:
+  // the drawing's and theirs change places with the kind.
+  struct Sheet {
+    QString size;
+    QString orientation;
+  };
+  Sheet waiting{instructions.start.size, instructions.start.orientation};
+  bool pages = false; // the rows show the instructions' ones
+  const auto showKind = [form, kind, templateBox, orientation, projection, standard, width, height, stepsPerPage,
+                         partsPage, cover, showExplode, &sizeRows, &waiting, &pages] {
+    const QString chosen = kind->currentData().toString();
+    const bool cut = chosen == QStringLiteral("cut_sheet");
+    const bool manual = chosen == QStringLiteral("instructions");
+    if (!cut && manual != pages) {
+      pages = manual;
+      const Sheet shown{sizeRows.text(), orientation->currentData().toString()};
+      sizeRows.set(waiting.size);
+      orientation->setCurrentIndex(std::max(0, orientation->findData(waiting.orientation)));
+      waiting = shown;
+    }
+    for (QWidget* field : {static_cast<QWidget*>(templateBox), static_cast<QWidget*>(projection),
+                           static_cast<QWidget*>(standard)}) {
+      form->setRowVisible(field, !cut && !manual);
+    }
+    form->setRowVisible(orientation, !cut);
+    for (QWidget* field : {static_cast<QWidget*>(stepsPerPage), static_cast<QWidget*>(partsPage),
+                           static_cast<QWidget*>(cover)}) {
+      form->setRowVisible(field, manual);
     }
     // The sheet's size, and its own width and height while Custom is
     // chosen (mitcad#1625).
     sizeRows.setShown(!cut);
     form->setRowVisible(width, cut);
     form->setRowVisible(height, cut);
+    showExplode();
   };
+  if (!instructions.explode.isEmpty()) {
+    kind->setCurrentIndex(std::max(0, kind->findData(QStringLiteral("instructions"))));
+  }
   QObject::connect(kind, &QComboBox::currentIndexChanged, &dialog, showKind);
   showKind();
-  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  // A cut sheet's size that is none keeps OK off, and so do instructions
+  // without steps.
+  const auto checkSize = [kind, width, height, wrong, showExplode, ok = buttons->button(QDialogButtonBox::Ok)] {
+    showExplode();
+    QString problem;
+    if (kind->currentData().toString() == QStringLiteral("cut_sheet")) {
+      problem = width->problem();
+      problem = problem.isEmpty() ? height->problem() : problem;
+    }
+    if (!sheetstock::showProblem(wrong, problem)) {
+      ok->setEnabled(false);
+    }
+  };
+  QObject::connect(kind, &QComboBox::currentIndexChanged, &dialog, checkSize);
+  QObject::connect(width, &LengthField::lengthChanged, &dialog, checkSize);
+  QObject::connect(height, &LengthField::lengthChanged, &dialog, checkSize);
   QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   form->addRow(buttons);
@@ -203,11 +357,26 @@ std::optional<QJsonObject> askNewDrawing(QWidget* parent, const QList<drawings::
   }
   if (kind->currentData().toString() == QStringLiteral("cut_sheet")) {
     qDebug().noquote() << QStringLiteral("Create Drawing dialog: cut sheet %1 x %2")
-                              .arg(width->value(), 0, 'g', 7)
-                              .arg(height->value(), 0, 'g', 7);
+                              .arg(width->shownValue(), 0, 'g', 7)
+                              .arg(height->shownValue(), 0, 'g', 7);
     return QJsonObject{{QStringLiteral("kind"), QStringLiteral("cut_sheet")},
-                       {QStringLiteral("width"), width->value()},
-                       {QStringLiteral("height"), height->value()}};
+                       {QStringLiteral("width"), width->length()},
+                       {QStringLiteral("height"), height->length()}};
+  }
+  if (kind->currentData().toString() == QStringLiteral("instructions")) {
+    qDebug().noquote() << QStringLiteral("Create Drawing dialog: assembly instructions of %1, %2 %3, %4 step(s) per "
+                                         "page, parts page %5, cover %6")
+                              .arg(explodeBox->currentData().toString(), sizeRows.text(),
+                                   orientation->currentData().toString(), stepsPerPage->currentText(),
+                                   partsPage->isChecked() ? QStringLiteral("on") : QStringLiteral("off"),
+                                   cover->isChecked() ? QStringLiteral("on") : QStringLiteral("off"));
+    return QJsonObject{{QStringLiteral("kind"), QStringLiteral("instructions")},
+                       {QStringLiteral("explode"), explodeBox->currentData().toString()},
+                       {QStringLiteral("size"), sizeRows.text()},
+                       {QStringLiteral("orientation"), orientation->currentData().toString()},
+                       {QStringLiteral("steps_per_page"), stepsPerPage->currentData().toInt()},
+                       {QStringLiteral("parts_page"), partsPage->isChecked()},
+                       {QStringLiteral("cover"), cover->isChecked()}};
   }
   QJsonObject out{{QStringLiteral("size"), sizeRows.value()},
                   {QStringLiteral("orientation"), orientation->currentData().toString()},
@@ -244,8 +413,13 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
           if (sheetSketchKey(key)) {
             return false;
           }
-          return m_registry->commandWithShortcut(key, ModelShortcutContext,
-                                                 [](const CommandDef& def) { return leavesDrawing(def); }) != nullptr;
+          if (m_registry->commandWithShortcut(key, ModelShortcutContext,
+                                              [](const CommandDef& def) { return leavesDrawing(def); }) == nullptr) {
+            return false;
+          }
+          // The same key of a command that runs in the drawing is that
+          // command's here, D or the G of G, L (mitcad#6800).
+          return !m_registry->startsShortcut(key, DrawingShortcutContext);
         });
     // The sheet's wheel follows Reverse the zoom direction as the 3D view
     // does, read at each wheel event (mitcad#5407).
@@ -257,8 +431,8 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
     // A drawing command's time to the sheet's paint (mitcad#4659).
     connect(m_documentSession, &DocumentSession::jobStarted, m_drawingWorkspace,
             [this](const QString& label, const QString& /*stage*/) { m_drawingWorkspace->modelJobStarted(label); });
-    // The Drawings card marks the sheet shown (mitcad#1990), and the view
-    // or the annotation selected on it (mitcad#2620).
+    // The Drawings card marks the sheet shown (mitcad#1990), and the views
+    // and annotations selected on it (mitcad#2620, mitcad#7451).
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::sheetShown, this, [this] { refreshDrawingsCard(); });
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::sheetShown, this, [this] { followSymbolCards(); });
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::modelSpaceChanged, this,
@@ -278,11 +452,12 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
             [this](const QString& source, const QString& drawing, int sheet, int view) {
               openLinkedDrawingView(source, drawing, sheet, view);
             });
-    connect(m_drawingWorkspace, &drawings::DrawingWorkspace::selectionShown, this, [this](int view, int annotation) {
-      if (m_drawingsPanel != nullptr) {
-        m_drawingsPanel->showSelection(view, annotation);
-      }
-    });
+    connect(m_drawingWorkspace, &drawings::DrawingWorkspace::selectionShown, this,
+            [this](const QList<int>& views, const QList<int>& annotations) {
+              if (m_drawingsPanel != nullptr) {
+                m_drawingsPanel->showSelection(views, annotations);
+              }
+            });
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::closed, this, [this] {
       m_drawingDesign.clear();
       m_viewer->setFocus(Qt::OtherFocusReason);
@@ -330,6 +505,9 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
         action->setChecked(on);
       }
     });
+    // Fillable Inspection Fields too (mitcad#6963).
+    connect(m_drawingWorkspace, &drawings::DrawingWorkspace::fillableFieldsChanged, this,
+            [this](bool on) { showFillableFields(on); });
     // Plot typed on the drafting command line (mitcad#4756).
     connectDraftPlot();
     // U, Undo and Redo typed on the drafting command line (mitcad#5228).
@@ -507,7 +685,7 @@ void MainWindow::tellModelFileName() {
     m_fileNameSent = name;
   } catch (const std::exception& e) {
     qWarning().noquote() << QStringLiteral("File name: the model was not told %1: %2")
-                                .arg(name, QString::fromUtf8(e.what()));
+                                .arg(name, logname::text(QString::fromUtf8(e.what())));
   }
 }
 
@@ -568,6 +746,7 @@ void MainWindow::registerDrawingCommands() {
     def.tooltip = tooltip;
     def.kind = CommandDef::Kind::Action;
     def.mode = CommandDef::Mode::Model;
+    def.inDrawing = CommandDef::InDrawing::Only; // its keys (mitcad#6800)
     // The tools' other words (Leader, Chain, BOM, …; mitcad#725).
     def.keywords = drawings::toolKeywords(id);
     def.run = std::move(run);
@@ -596,9 +775,9 @@ void MainWindow::registerDrawingCommands() {
       }
     });
     def.spacedApart = tool.spacedApart; // Cancel Sketch (mitcad#6154)
-    // Dimension's D (mitcad#5674, GitHub mitcad/Mitcad#1771): in the 3D
-    // View context, where only an open drawing enables it; a sketch's D is
-    // Sketch Dimension's (the Sketch context).
+    // Dimension's D (mitcad#5674, GitHub mitcad/Mitcad#1771): in the
+    // Drawing context (mitcad#6800); a sketch's D is Sketch Dimension's (the
+    // Sketch context).
     if (id == QStringLiteral("drawing.dimension")) {
       def.shortcut = QKeySequence(Qt::Key_D);
     }
@@ -696,6 +875,37 @@ void MainWindow::registerDrawingCommands() {
           action->setChecked(on);
         }
       });
+  // Fillable Inspection Fields (mitcad#6963): an inspection table's blank
+  // cells as fields of the exported PDF's form; checked while on, on when
+  // the application starts.
+  add(QStringLiteral("drawing.fillable_fields"), tr("Fillable Inspection Fields"), QStringLiteral("export"),
+      tr("Writes the inspection table's blank cells as fields to fill in the PDF file"), QStringLiteral("drawing"),
+      [this] {
+        if (drawingOpen()) {
+          m_drawingWorkspace->setFillableFields(!m_drawingWorkspace->fillableFields());
+          showFillableFields(m_drawingWorkspace->fillableFields());
+        }
+      });
+  showFillableFields(true);
+  // Renumber Inspection Balloons (mitcad#6963), in the DRAWING tab's Tables
+  // group after its tools.
+  {
+    CommandDef def = make(
+        QStringLiteral("drawing.renumber_inspection"), tr("Renumber Inspection Balloons"),
+        QStringLiteral("drawing-inspection-renumber"), tr("Numbers the inspection balloons again without gaps"),
+        QStringLiteral("drawing"), [this] {
+          if (drawingOpen()) {
+            m_drawingWorkspace->renumberInspection();
+          }
+        });
+    const std::function<bool()> open = def.enabled;
+    def.enabled = [this, open] { return open() && m_drawingWorkspace->hasInspectionItems(); };
+    def.disabledReason = [this] {
+      return drawingOpen() && !m_drawingWorkspace->isCutSheet() ? tr("the drawing has no inspection balloons")
+                                                                : QString();
+    };
+    m_registry->add(def);
+  }
   // Snap to Grid (mitcad#4137), the open drawing's setting, on the DRAWING
   // tab's Sheet group: checked while on.
   add(QStringLiteral("drawing.snap_grid"), tr("Snap to Grid"), QStringLiteral("snap-grid"),
@@ -840,12 +1050,68 @@ drawings::SelectionSubject MainWindow::selectionDrawingSubject() const {
                                       queryObject({{QStringLiteral("query"), QStringLiteral("components")}}),
                                       queryArray(QStringLiteral("bodies")));
   } catch (const std::exception& e) {
-    qDebug().noquote() << QStringLiteral("Create Drawing: the selection not read: %1").arg(QString::fromUtf8(e.what()));
+    qDebug().noquote() << QStringLiteral("Create Drawing: the selection not read: %1")
+                              .arg(logname::text(QString::fromUtf8(e.what())));
   }
   return {};
 }
 
-void MainWindow::createDrawingOf(const QString& component, bool fromSelection, const QString& flatBody) {
+void MainWindow::createInstructions(const QString& component, const QJsonObject& chosen) {
+  const QString of = component.isEmpty() ? QStringLiteral("C0") : component;
+  drawings::InstructionsChoice choice;
+  choice.size = chosen.value(QStringLiteral("size")).toString();
+  choice.orientation = chosen.value(QStringLiteral("orientation")).toString();
+  choice.stepsPerPage = chosen.value(QStringLiteral("steps_per_page")).toInt(1);
+  choice.partsPage = chosen.value(QStringLiteral("parts_page")).toBool(true);
+  choice.cover = chosen.value(QStringLiteral("cover")).toBool(true);
+  // Named for the component, a name of its drawings not taken.
+  QStringList taken;
+  try {
+    for (const QJsonValue& value : queryArray(QStringLiteral("drawings"))) {
+      const QJsonObject drawing = value.toObject();
+      const QString owner = drawing.value(QStringLiteral("component")).toString();
+      if ((owner.isEmpty() ? QStringLiteral("C0") : owner) == of) {
+        taken << drawing.value(QStringLiteral("name")).toString();
+      }
+    }
+  } catch (const std::exception&) {
+  }
+  QJsonObject result;
+  if (!runModelCommand(drawings::instructionsCommand(choice, chosen.value(QStringLiteral("explode")).toString(),
+                                                     drawings::instructionsNameFor(cmd::componentName(of, *this), taken)),
+                       &result)) {
+    return;
+  }
+  const QString uid = result.value(QStringLiteral("drawing")).toString();
+  qDebug().noquote() << QStringLiteral("Drawing created: %1 %2 in %3")
+                            .arg(uid, result.value(QStringLiteral("name")).toString(),
+                                 result.value(QStringLiteral("component")).toString());
+  qDebug().noquote() << QStringLiteral("Assembly instructions made: %1 page(s), %2 step(s)")
+                            .arg(result.value(QStringLiteral("sheets")).toArray().size())
+                            .arg(result.value(QStringLiteral("steps")).toArray().size());
+  // The next Create Drawing opens the kind with these.
+  QSettings settings;
+  choice.save(settings);
+  openDrawing(uid);
+}
+
+void MainWindow::createInstructionsOf(const QString& explode) {
+  try {
+    for (const QJsonValue& value : queryArray(QStringLiteral("explode_views"))) {
+      const QJsonObject view = value.toObject();
+      if (view.value(QStringLiteral("name")).toString() == explode) {
+        createDrawingOf(view.value(QStringLiteral("component")).toString(), false, QString(), explode);
+        return;
+      }
+    }
+  } catch (const std::exception& e) {
+    qDebug().noquote() << QStringLiteral("Explode views not listed: %1")
+                              .arg(logname::text(QString::fromUtf8(e.what())));
+  }
+}
+
+void MainWindow::createDrawingOf(const QString& component, bool fromSelection, const QString& flatBody,
+                                 const QString& explode) {
   if (!canChangeModel()) {
     showStatus(changeBlockedReason(), NoticeLevel::Error);
     return;
@@ -878,9 +1144,38 @@ void MainWindow::createDrawingOf(const QString& component, bool fromSelection, c
   // user's settings.
   QSettings settings;
   const QList<drawings::TemplateChoice> templates = drawings::availableTemplates(*this);
+  // Assembly instructions of the component's exploded views (mitcad#7285):
+  // the one asked for, else the one shown in 3D, first.
+  InstructionsOffer instructions;
+  instructions.offered = flatBody.isEmpty();
+  instructions.explode = explode;
+  instructions.start = drawings::InstructionsChoice::load(settings);
+  instructions.views = [this, &component, &explode] {
+    try {
+      return drawings::instructionsViews(queryArray(QStringLiteral("explode_views")), component,
+                                         explode.isEmpty() ? m_explodeShown : explode);
+    } catch (const std::exception&) {
+      return QList<drawings::InstructionsView>();
+    }
+  };
+  instructions.autoExplode = [this, &component](const QString& view) {
+    QJsonObject steps{{QStringLiteral("cmd"), QStringLiteral("auto_explode")}};
+    if (!view.isEmpty()) {
+      steps.insert(QStringLiteral("name"), view);
+    } else if (!component.isEmpty() && component != QStringLiteral("C0")) {
+      steps.insert(QStringLiteral("component"), component);
+    }
+    QJsonObject made;
+    return runModelCommand(steps, &made) && made.value(QStringLiteral("steps")).toInt() > 0;
+  };
   const std::optional<QJsonObject> sheet =
-      askNewDrawing(this, templates, drawings::startingChoice(templates, drawings::NewDrawingChoice::load(settings)));
+      askNewDrawing(this, templates, drawings::startingChoice(templates, drawings::NewDrawingChoice::load(settings)),
+                    lengthUnit(), instructions);
   if (!sheet) {
+    return;
+  }
+  if (sheet->value(QStringLiteral("kind")).toString() == QStringLiteral("instructions")) {
+    createInstructions(component, *sheet);
     return;
   }
   QJsonObject command = *sheet;
@@ -1038,6 +1333,18 @@ void MainWindow::addDrawingsCard() {
       m_drawingWorkspace->selectItem(sheet, view, annotation);
     }
   };
+  // Several rows selected, and Delete (mitcad#7451).
+  hooks.selectSeveral = [this](int sheet, const QList<int>& views, const QList<int>& annotations) {
+    if (drawingOpen()) {
+      m_drawingWorkspace->selectItems(sheet, views, annotations);
+    }
+  };
+  hooks.deleteItems = [this](const QString& drawing, const QString& name, const QList<int>& views,
+                             const QList<int>& annotations) {
+    if (m_drawingWorkspace != nullptr) {
+      m_drawingWorkspace->deleteItems(drawing, name, views, annotations);
+    }
+  };
   hooks.editTitleBlock = [this](int sheet) {
     if (drawingOpen()) {
       m_drawingWorkspace->afterOpenSketch(QStringLiteral("Edit Title Block"),
@@ -1047,6 +1354,12 @@ void MainWindow::addDrawingsCard() {
   hooks.hide = [this](const QString& drawing, int view, int annotation, bool hidden) {
     if (m_drawingWorkspace != nullptr) {
       m_drawingWorkspace->setItemHidden(drawing, view, annotation, hidden);
+    }
+  };
+  // Convert to Base View and Convert to Projected View… (mitcad#6966).
+  hooks.convert = [this](const QString& drawing, int sheet, int view, const QString& to) {
+    if (m_drawingWorkspace != nullptr) {
+      m_drawingWorkspace->convertView(drawing, sheet, view, to);
     }
   };
   // A sheet's row (mitcad#3129): the sheet tab's menu and Add Sheet, for
@@ -1066,6 +1379,12 @@ void MainWindow::addDrawingsCard() {
   hooks.hideSketch = [this](const QString& drawing, int view, int sketch, bool hidden) {
     if (m_drawingWorkspace != nullptr) {
       m_drawingWorkspace->setSketchHidden(drawing, view, sketch, hidden);
+    }
+  };
+  // Views dragged onto another sheet's row, or Move to Sheet (mitcad#6961).
+  hooks.moveViews = [this](const QString& drawing, const QList<int>& views, int sheet) {
+    if (m_drawingWorkspace != nullptr) {
+      m_drawingWorkspace->moveViewsToSheet(drawing, views, sheet);
     }
   };
   m_drawingsPanel = new drawings::DrawingsPanel(std::move(hooks));
@@ -1399,6 +1718,13 @@ std::optional<QJsonObject> askLinkedView(QWidget* parent, const QJsonArray& sour
 }
 
 } // namespace
+
+void MainWindow::showFillableFields(bool on) {
+  if (QAction* action = m_registry->action(QStringLiteral("drawing.fillable_fields"))) {
+    action->setCheckable(true);
+    action->setChecked(on);
+  }
+}
 
 void MainWindow::insertDrawingView() {
   if (!drawingOpen() || m_drawingWorkspace->isCutSheet()) {

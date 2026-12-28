@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: MIT
+# The reported camera path (mitcad#7385) on the reporter's assembly, the same
+# in each run of tools/ui-motion-relief-reported-test.sh: fitted, orbited,
+# zoomed with the wheel, orbited again, panned; then an orbit in Shaded.
+expect-ever 'View area' 600
+wait-idle 600
+command view.style.visible_edges
+wait-idle 600
+view-navigation middle-pan
+command view.fit
+wait-idle 120
+mark
+view-pointer press 45 50 middle shift
+view-pointer move 46 50 middle shift
+view-pointer move 47 51 middle shift
+view-pointer move 48 51 middle shift
+view-pointer move 49 52 middle shift
+view-pointer move 50 52 middle shift
+view-pointer move 51 53 middle shift
+view-pointer move 52 53 middle shift
+view-pointer move 53 54 middle shift
+view-pointer move 54 54 middle shift
+view-pointer move 55 55 middle shift
+view-pointer move 56 55 middle shift
+view-pointer move 57 56 middle shift
+view-pointer move 56 56 middle shift
+view-pointer move 55 55 middle shift
+view-pointer move 54 55 middle shift
+view-pointer move 53 54 middle shift
+view-pointer move 52 54 middle shift
+view-pointer move 51 53 middle shift
+view-pointer move 50 53 middle shift
+view-pointer move 49 52 middle shift
+view-pointer move 48 52 middle shift
+view-pointer move 47 51 middle shift
+view-pointer move 46 51 middle shift
+view-pointer release 46 51 middle shift
+wait-log '^View navigation cost: ' 120
+wait-idle 120
+mark
+wheel-burst 50 50 1 4
+wait-log '^View navigation cost: ' 120
+wait-idle 120
+mark
+view-pointer press 45 50 middle shift
+view-pointer move 46 50 middle shift
+view-pointer move 47 51 middle shift
+view-pointer move 48 51 middle shift
+view-pointer move 49 52 middle shift
+view-pointer move 50 52 middle shift
+view-pointer move 51 53 middle shift
+view-pointer move 52 53 middle shift
+view-pointer move 53 54 middle shift
+view-pointer move 54 54 middle shift
+view-pointer move 55 55 middle shift
+view-pointer move 56 55 middle shift
+view-pointer move 57 56 middle shift
+view-pointer move 56 56 middle shift
+view-pointer move 55 55 middle shift
+view-pointer move 54 55 middle shift
+view-pointer move 53 54 middle shift
+view-pointer move 52 54 middle shift
+view-pointer move 51 53 middle shift
+view-pointer move 50 53 middle shift
+view-pointer move 49 52 middle shift
+view-pointer move 48 52 middle shift
+view-pointer move 47 51 middle shift
+view-pointer move 46 51 middle shift
+view-pointer release 46 51 middle shift
+wait-log '^View navigation cost: ' 120
+wait-idle 120
+mark
+view-pointer press 45 50 middle
+view-pointer move 46 50 middle
+view-pointer move 47 51 middle
+view-pointer move 48 51 middle
+view-pointer move 49 52 middle
+view-pointer move 50 52 middle
+view-pointer move 51 53 middle
+view-pointer move 52 53 middle
+view-pointer move 53 54 middle
+view-pointer move 54 54 middle
+view-pointer move 55 55 middle
+view-pointer move 56 55 middle
+view-pointer move 57 56 middle
+view-pointer move 56 56 middle
+view-pointer move 55 55 middle
+view-pointer move 54 55 middle
+view-pointer move 53 54 middle
+view-pointer move 52 54 middle
+view-pointer move 51 53 middle
+view-pointer move 50 53 middle
+view-pointer move 49 52 middle
+view-pointer move 48 52 middle
+view-pointer move 47 51 middle
+view-pointer move 46 51 middle
+view-pointer release 46 51 middle
+wait-log '^View navigation cost: ' 120
+wait-idle 120
+# The picture at rest is the one a fresh drawing gives, small openings (the
+# letters of the robot's label) with it. The pointer goes to the timeline's
+# card: every move over the view held a button, so nothing is hovered.
+view-pointer move 2 97 none
+wait-idle 120
+capture-view-image '${MITCAD_TEST_WORK}/rest.png'
+command view.style.shaded
+wait-idle 600
+command view.style.visible_edges
+wait-idle 600
+expect-view-image '${MITCAD_TEST_WORK}/rest.png' same
+command view.style.shaded
+wait-idle 600
+mark
+view-pointer press 45 50 middle shift
+view-pointer move 46 50 middle shift
+view-pointer move 47 51 middle shift
+view-pointer move 48 51 middle shift
+view-pointer move 49 52 middle shift
+view-pointer move 50 52 middle shift
+view-pointer move 51 53 middle shift
+view-pointer move 52 53 middle shift
+view-pointer move 53 54 middle shift
+view-pointer move 54 54 middle shift
+view-pointer move 55 55 middle shift
+view-pointer move 56 55 middle shift
+view-pointer move 57 56 middle shift
+view-pointer move 56 56 middle shift
+view-pointer move 55 55 middle shift
+view-pointer move 54 55 middle shift
+view-pointer move 53 54 middle shift
+view-pointer move 52 54 middle shift
+view-pointer move 51 53 middle shift
+view-pointer move 50 53 middle shift
+view-pointer move 49 52 middle shift
+view-pointer move 48 52 middle shift
+view-pointer move 47 51 middle shift
+view-pointer move 46 51 middle shift
+view-pointer release 46 51 middle shift
+wait-log '^View navigation cost: ' 120
+wait-idle 120
+# The style is a setting the app keeps.
+command view.style.visible_edges
+wait-idle 600
+expect-never 'TestDriver: FAIL'

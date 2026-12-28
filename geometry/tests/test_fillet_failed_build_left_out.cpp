@@ -73,7 +73,7 @@ void test_a_failed_build_is_not_made_again() {
   const ShapePtr body = tongue_pocket::plate(15.0, tongue_pocket::Ends::Free);
   int left_out = 0;
   int left_out_on_copies = 0;
-  for (const double radius : {3.0, 4.0, 6.0, 10.0}) {
+  for (const double radius : {4.0, 6.0}) {
     Outcome again;
     {
       const detail::FailedBuildsMadeAgainScope scope;

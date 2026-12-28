@@ -46,7 +46,10 @@ param(
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 
 # Right View and Front View by keys of the test's own (mitcad#1179).
-Ui-Init $App $Out $QtBin @{ 'view.right' = 'F7'; 'view.front' = 'F8' } -StepPause 0
+# No hints in the message band: it comes and goes over the view's bottom,
+# where the width's text is after the fit, and took the click there; the
+# navigation bar moves up and down with it (mitcad#7652).
+Ui-Init $App $Out $QtBin @{ 'view.right' = 'F7'; 'view.front' = 'F8'; 'view/messageBandHints' = 'false' } -StepPause 0
 
 # The width's label's place for the camera now, once it has one since the
 # mark: the last "Parameter label Sketch1 k5 width at x,y" after the mark.
@@ -79,7 +82,7 @@ Set-Content -Encoding ascii $script (@'
 [
   {"cmd": "sketch.create"},
   {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 25},
-  {"cmd": "sketch.set_dimension_text", "sketch": "F1", "dimension": "k5", "text": [20, -10]},
+  {"cmd": "sketch.set_dimension_text", "sketch": "F1", "dimension": "k5", "text": [20, -5]},
   {"cmd": "sketch.set_dimension_text", "sketch": "F1", "dimension": "k6", "text": [30, 12]},
   {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "length", "line": "c4"}, "driven": true, "text": [-10, 12]},
   {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "RECT"}],

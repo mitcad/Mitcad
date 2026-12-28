@@ -1,4 +1,4 @@
-# Repeated work removed: 0006–0009, 0060, 0120, 0121, 1050, 1270, 1280–1284, 1680, 1690, 1691, 1696, 6072
+# Repeated work removed: 0006–0009, 0060, 0120, 0121, 1050, 1270, 1280–1284, 1680, 1690, 1691, 1696, 6072, 7270, 7296
 
 These patches change no result (6072 none beyond rounding, and where two
 points of a surface fit, the one nearer the point before). Each removes repeated work that made an
@@ -49,6 +49,14 @@ The same kind of bound for booleans on faces that run many turns is in
   the whole surface only where none lies there: healing searched it for
   every point of an edge along a knot line of a C0 B-spline surface
   (mitcad#6072).
+- **7270** reads a face's boundary once for all the contours rounded or
+  bevelled on it, and compares contacts by their boxes before it projects or
+  intersects them: a gear's two side faces picked whole took the edges of the
+  face times its contours, and the pairs of contours (mitcad#7270).
+- **7296** samples a curve once for all the pieces of a surface it is
+  intersected with, instead of once for each piece, and finds a kept
+  polyhedron by its bounds instead of going through all of them
+  (mitcad#7296).
 
 ## 0006 to 0009: booleans and the checker
 
@@ -154,8 +162,7 @@ the map is emptied with each new shell.
 ## 1280 to 1284: the union of many bodies
 
 The union of a machine's 257 bodies (mitcad#1279: after mitcad#1278 one
-union of all, 17 s in `geometry.join_many_bodies` on a 32-core
-workstation) spent most of its single-threaded time in three places,
+union of all, 17 s on a 32-core workstation) spent most of its single-threaded time in three places,
 which stack samples of every thread showed: the stick vertices of each
 pair of intersected faces (about 1.4 s), the placement of the result's
 cavities in `BOPAlgo_BuilderSolid` (about 3.5 s) and the checker's test of
@@ -311,6 +318,37 @@ the face/face intersections and, for the edge merged across a tangent end
 (patch 1190), its curves projected on both faces and their tolerance
 found by a global search (`GeomLib_CheckCurveOnSurface`).
 
+## 7296: a curve against a surface of many pieces
+
+### 7296-intcurvesurface-curve-sampled-once-for-a-surface-of-many-pieces
+
+`IntCurveSurface_HInter` takes a surface apart where it is not C2 and
+intersects the curve with one piece after another
+(`IntCurveSurface_InterImpl::PerformBounds`). For each piece it made the
+curve's polygons again: the curve sampled on each of its own C2 intervals
+(`SamplePars`, which evaluates it many times over to thin the samples out),
+though none of that depends on the surface. The offset of a cubic B-spline
+surface with simple knots is only C1 at them, so it has a piece for each knot
+span: the offsets of a loft's sides had some thousand each. The polyhedra 1691
+keeps were also looked up in a list, once per piece and interval, which grows
+with the square of the pieces.
+
+The curve's polygons are now made once, when the first piece asks for them,
+and shared by the pieces (`CurvePolygons`), with and without kept polyhedra;
+`Polyhedra` finds its own by a hash of the bounds. The same polygons and
+polyhedra give the same intersections. The hidden line intersector
+(`HLRBRep_InterCSurf`), which shares the templates, works as before.
+
+The shell of a loft with 6 faces, 1 mm inside, whose sides are bicubic
+B-splines of 58 x 22 and 6 x 22 spans, took 6.5 s instead of 44.3 s on a
+check machine, its volume the same to every printed digit: 74 of 100 stack
+samples had been in `SamplePars` and 13 in the list. A denser model of the
+loft (degree 9 across, 72 spans along) took 9.4 s. MitCad's own shells of
+such a loft (`geometry.shell_loft_blunt_to_sharp_edge`) took 19 to 47 s in
+two checks, those of the reported design 39 to 44 s; the report's shell had
+been stopped after 300 s. What is left is the
+offsets' own polyhedra, once per piece, and `GeomLib_CheckCurveOnSurface`.
+
 ## 1696: a rounding's try over a narrow face
 
 ### 1696-chfi3d-narrow-face-try-refused-by-its-analytic-pieces-walks-no-guide-past-the-spine
@@ -386,6 +424,71 @@ one paid that for every point. A step whose Newton failed paid it too.
 `ValueOfUV` itself is unchanged: an edge's two ends are still found by a
 search of the whole surface.
 
+## 7270: many contours on one face
+
+### 7270-chfi3d-many-contours-on-one-face-without-repeated-work
+
+Every edge of both side faces of a spur gear with 34 teeth (410 edges, 138
+contours: a side face has 205 edges) rounded with 0.75, or bevelled with 0.4.
+A profile of the build in the OCCT lab (27 December 2026, a sample every 4 ms
+of processor time; also of the edges on a quarter and a half of the turn, the
+gear the same):
+
+| What the build did | Rounding | Bevel | Half to whole |
+| --- | --- | --- | --- |
+| the side face's point classifier made anew for each contour (`BRepTopAdaptor_TopolTool`) | 17.3 % | 26.0 % | ×2 |
+| 64 points taken of every arc of the face at each step of a walk (`BRepBlend_StepOverCut`) | 21.6 % | 21.1 % | ×2 |
+| every contact projected on every edge of the face (`ChFi3d_ContactsAlongFaceEdges`) | 7.8 % | 8.1 % | ×2 |
+| pairs of contacts: the same line (`sameContact`) | 7.4 % | 7.2 % | ×4 |
+| pairs of contours: overlapping (`OverlappingStripes`) | 6.5 % | 6.9 % | ×4 |
+| pairs of contacts intersected (`ChFi3d_StripeEdgeInter`, `crossPartOfTheWay`) | 4.3 % | 3.8 % | ×4 |
+| pairs of contours' ends (`ChFi3d_JoinAcrossNotches`) | 1.8 % | 1.9 % | ×4 |
+
+So two thirds of the rounding and three quarters of the bevel grew with the
+square of the edges: the first three with the contours times the edges of
+their face, which is the square where the face's own edges are the contours,
+the others with the pairs of contours.
+
+- `BRepTopAdaptor_TopolTool::SharedFaces` (new): while the stripes are
+  computed, the tools on a face of the body share its classifier (one for each
+  tolerance) and its arcs' polygons. Faces that are not the body's own are not
+  shared, and the sharing is the calling thread's alone.
+- `BRepBlend_StepOverCut` takes the shared polygons, and only those whose box
+  the step reaches. Tools that give other arcs than the face's are asked for
+  them as before.
+- `ChFi3d_FaceEdges` (new) keeps the boxes of a face's edges and of the
+  contacts. A projection, an intersection or a comparison is made only where
+  the boxes, enlarged by the tolerance asked for, leave it a result other than
+  "apart". A curve without an exact box counts as near.
+- `ChFi3d_JoinAcrossNotches` reads the vertices of the contours' ends, and
+  whether an arc's faces are tangent, once.
+- `ChFi3d_Builder::ThreadWorkCounts` (new) counts the calling thread's edges
+  asked about and projected on, pairs of contacts asked about and near, and
+  classifiers and polygons asked for and made.
+
+The results are the same, to the last digit printed of the volume:
+
+| Edges | Rounded, before | Now | Bevelled, before | Now | Faces and volume, both ways |
+| --- | --- | --- | --- | --- | --- |
+| 102 | 3.3 s | 1.6 s | 2.9 s | 0.8 s | 313, 19266.6344; 313, 19273.2566 |
+| 204 | 6.4 s | 2.3 s | 5.8 s | 1.5 s | 411, 19248.8657; 411, 19261.4510 |
+| 410 | 14.3 s | 4.8 s | 13.0 s | 3.6 s | 617, 19203.4045; 617, 19231.2946 |
+
+Of 342338 edges asked about for the 410, 1052 are projected on (1100 for the
+bevel), of 299202 pairs 10401 are near (10075), and 347 classifiers and sets
+of polygons are made for 1364 asked for (1568). The near pairs still grow with
+the square of the teeth, the tips' contacts lying on one circle; comparing them
+takes 0.3 % of the build.
+
+What is left grows with the edges: the corners between two contours (20 % of
+the rounding), the analytic pieces cut at the face's border, and the walks
+round the corners.
+
+Against the chain without 7270, the lab's set for a finished patch (569 cases:
+the 30 base cases and 539 that touch the change) has no difference, and of
+OCCT's blend and chamfer groups (754 cases) none is fixed, broken or changed:
+672 the same, 35 failing both ways, 47 skipped both ways.
+
 ## Reports and tests
 
 - 0006 to 0009: the reports mitcad#84 (0006), mitcad#90 (0007), mitcad#91
@@ -394,11 +497,10 @@ search of the whole surface.
   results are OCCT's without the patch.
 - 0120 and 0121: mitcad#119 and `geometry/tests/test_large_bodies.cpp`,
   whose statuses are OCCT's without them.
-- 1270: mitcad#1273, the union of the reported design of GitHub #133 in
-  `geometry/tests/test_join_many_bodies.cpp` (its results are the same
-  without the patch; only its time changes).
-- 1280 to 1284: mitcad#1279, the same test (the same results, 17 s → 12.9 s
-  for the union), and the boolean, fillet and chamfer tests of `geometry`
+- 1270: mitcad#1273, the union of the reported design of GitHub #133 (its
+  results were the same without the patch; only its time changed).
+- 1280 to 1284: mitcad#1279, the same union (the same results, 17 s → 12.9 s),
+  and the boolean, fillet and chamfer tests of `geometry`
   and `core.model.features-solid`, whose results are OCCT's without them.
 - 1680: mitcad#1806, the reported threaded design of mitcad#1801 (its
   bodies and timeline the same, `mitcad-cli info --json` byte for byte),
@@ -411,6 +513,11 @@ search of the whole surface.
   ctests `geometry.fillet_consumed_strip` and
   `geometry.offset_loft_circle_seam_lean_in`, whose results are OCCT's
   without them.
+- 7296: mitcad#7296,
+  `geometry/tests/port/p7296-curve-sampled-once-for-a-surface-of-many-pieces.cpp`
+  (how often a curve is sampled, on a surface of one piece and of 400), and
+  the ctests `geometry.shell_loft_blunt_to_sharp_edge.wall_1` and
+  `.wall_0_8`.
 - 1696: mitcad#1824, mitcad#2065,
   `geometry/tests/test_fillet_consumed_strip.cpp` (the same result, the
   fillet within 15 s), `tools/ui-fillet-chain-remark-test.sh` (the reported
@@ -423,3 +530,8 @@ search of the whole surface.
   searches in the same process, creases, far points), and
   `geometry/tests/test_brep_import_walked_curves.cpp` (a stored body's
   walk along such lines without a whole search).
+- 7270: mitcad#7270,
+  `geometry/tests/port/p7270-gear-side-faces-work.cpp` (geometry.port.7270:
+  the gear's rounding and bevel, their faces and volumes as without the patch,
+  and bounds on the counted work; the counters are the patch's, so the test
+  does not compile without it).

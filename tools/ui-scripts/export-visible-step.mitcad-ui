@@ -1,0 +1,213 @@
+# SPDX-License-Identifier: MIT
+# File > Export's Visible bodies for STEP AP214 and AP242 (mitcad#7494) on
+# export-visible-step.json, a model car: Shell and Canopy:1 shown, Track and
+# Chassis:1 with its two wheels hidden, the Display States Track Only (one
+# body) and Bare (none).
+#   1. Nothing selected: both STEP types start with All bodies and offer
+#      Visible bodies (2); STL still starts with Visible bodies and does not
+#      carry that start over to STEP; a choice made is kept by the types that
+#      offer it. Visible bodies written as AP214, then as AP242.
+#   2. The Display State row: a state chosen for STL goes on to STEP and is
+#      written without applying it (display and undo depth unchanged).
+#   3. A state without bodies, and a design that shows none: a message, the
+#      dialog stays open.
+#   4. Isolate on the canopy: Visible bodies (1).
+#   5. Export… of a body's row, a component's row and the view: Selected
+#      bodies to start with, kept from type to type, and Visible bodies
+#      beside it, which writes both shown bodies; File > Export with a body
+#      selected starts as the menus do.
+# Run by tools/ui-export-visible-step-test.sh, in both layouts.
+set SHOWN '{"query":"instances","shown":true}'
+set AP214 'STEP AP214 (*.step)'
+set AP242 'STEP AP242 (*.step)'
+expect-ever 'View area' 60
+window-resize 1280 900
+wait-idle
+command view.fit
+wait-idle
+capture-undo-depth opened
+
+# 1. The choices without a selection, and an explicit one.
+mark
+command file.export
+focus-dialog '^Export$'
+wait-log '^Export dialog opened: .*, type step-ap214, '
+wait-log '^Export dialog bodies: All bodies$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/shown-ap214.step"
+expect-widget-property exportBodies currentText 'All bodies'
+expect-no-widget exportDisplayState
+qt-choice exportType '${AP242}'
+expect-widget-property exportBodies currentText 'All bodies'
+qt-choice exportType 'STL mesh (*.stl)'
+expect-widget-property exportBodies currentText 'Visible bodies (2)'
+qt-choice exportType '${AP214}'
+expect-widget-property exportBodies currentText 'All bodies'
+qt-choice exportBodies 'Visible bodies (2)'
+expect-widget-property exportDisplayState currentText "The design's display (2 bodies)"
+qt-choice exportType 'OBJ mesh (*.obj)'
+expect-widget-property exportBodies currentText 'All bodies'
+qt-choice exportType '${AP242}'
+expect-widget-property exportBodies currentText 'Visible bodies (2)'
+qt-choice exportType '${AP214}'
+expect-widget-property exportBodies currentText 'Visible bodies (2)'
+focus-widget exportBodies
+key Return
+focus-main
+wait-log '^Exported ${MITCAD_TEST_WORK:re}/shown-ap214\.step: step, 2 bodies, mm' 60
+wait-idle
+# The choice is not remembered: the next export starts with All bodies.
+mark
+command file.export
+focus-dialog '^Export$'
+wait-log '^Export dialog bodies: All bodies$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/shown-ap242.step"
+qt-choice exportType '${AP242}'
+qt-choice exportBodies 'Visible bodies (2)'
+focus-widget exportBodies
+key Return
+focus-main
+wait-log '^Exported ${MITCAD_TEST_WORK:re}/shown-ap242\.step: step, 2 bodies, mm' 60
+wait-idle
+
+# 2. By a Display State, chosen while the type was STL.
+mark
+command file.export
+focus-dialog '^Export$'
+wait-log '^Export dialog opened: .*, type step-ap242, '
+wait-log '^Export dialog display states: The design.s display [(]2[)] [|] Track Only [(]1[)] [|] Bare [(]0[)]$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/state.step"
+qt-choice exportType 'STL mesh (*.stl)'
+qt-choice exportDisplayState 'Track Only (1 body)'
+qt-choice exportType '${AP242}'
+expect-widget-property exportBodies currentText 'Visible bodies (2)'
+expect-widget-property exportDisplayState currentText 'Track Only (1 body)'
+focus-widget exportDisplayState
+key Return
+focus-main
+wait-log '^Export by the display state Track Only$' 30
+wait-log '^Exported ${MITCAD_TEST_WORK:re}/state\.step: step, 1 body, mm' 60
+wait-idle
+expect-undo-depth ${opened} 0
+expect-model-text ${SHOWN} 0.name '^Shell$'
+expect-model-text ${SHOWN} 1.name '^Canopy$'
+
+# 3. Nothing to write: by a state, then as the design shows.
+mark
+command file.export
+focus-dialog '^Export$'
+wait-log '^Export dialog opened: '
+key ctrl+a
+type "${MITCAD_TEST_WORK}/empty.step"
+qt-choice exportBodies 'Visible bodies (2)'
+qt-choice exportDisplayState 'Bare (0 bodies)'
+focus-widget exportDisplayState
+key Return
+focus-dialog '^Export$'
+expect-widget-property exportMessage text 'The Display State shows no bodies to export. Choose another, or All bodies.'
+key Escape
+expect-dialog-gone '^Export$'
+focus-main
+model-command '{"cmd":"set_body_visible","uid":"F1.b0","visible":false}'
+model-command '{"cmd":"set_occurrence_visible","occurrence":"O1","visible":false}'
+wait-idle
+command file.export
+focus-dialog '^Export$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/empty.step"
+qt-choice exportBodies 'Visible bodies (0)'
+focus-widget exportBodies
+key Return
+focus-dialog '^Export$'
+expect-widget-property exportMessage text 'There are no visible bodies to export. Show a body, or choose All bodies.'
+key Escape
+expect-dialog-gone '^Export$'
+focus-main
+expect-no-log '^Exported '
+expect-files "${MITCAD_TEST_WORK}" 'empty*' 0
+model-command '{"cmd":"set_body_visible","uid":"F1.b0","visible":true}'
+model-command '{"cmd":"set_occurrence_visible","occurrence":"O1","visible":true}'
+wait-idle
+
+# 4. Isolate counts as the view shows it.
+model-command '{"cmd":"set_isolation","items":[{"occurrence":"O1"}]}'
+wait-idle
+command file.export
+focus-dialog '^Export$'
+qt-choice exportBodies 'Visible bodies (1)'
+key Escape
+expect-dialog-gone '^Export$'
+focus-main
+model-command '{"cmd":"set_isolation","items":[]}'
+wait-idle
+
+# 5. The context menus: a body's row, a component's row, the view. The
+# Browser opens folded, as the design's rows do not fit its height, and
+# would open expanded where they do: folded by Collapse All first, then
+# Bodies opened by its arrow, so Shell's row is in sight in both layouts.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser Root/Bodies/Shell at ' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/Bodies/Shell at ' 'Export…'
+focus-dialog '^Export$'
+wait-log '^Export dialog bodies: Selected bodies [(]1[)]$'
+qt-choice exportType '${AP214}'
+expect-widget-property exportBodies currentText 'Selected bodies (1)'
+qt-choice exportType 'STL mesh (*.stl)'
+expect-widget-property exportBodies currentText 'Selected bodies (1)'
+qt-choice exportBodies 'All bodies'
+qt-choice exportType '${AP242}'
+expect-widget-property exportBodies currentText 'All bodies'
+key Escape
+expect-dialog-gone '^Export$'
+focus-main
+wait-idle
+mark
+context-menu-logged '^Browser Root/Canopy:1 at ' 'Export…'
+focus-dialog '^Export$'
+wait-log '^Export dialog bodies: Selected bodies [(]1[)]$'
+qt-choice exportBodies 'Visible bodies (2)'
+qt-choice exportType '${AP214}'
+expect-widget-property exportBodies currentText 'Visible bodies (2)'
+key Escape
+expect-dialog-gone '^Export$'
+focus-main
+wait-idle
+mark
+click-view-point 70,20,20 right
+wait-log '^Context menu: .*Export…' 20
+popup 'Export…'
+focus-dialog '^Export$'
+wait-log '^Export dialog bodies: Selected bodies [(]1[)]$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/menu.step"
+qt-choice exportBodies 'Visible bodies (2)'
+focus-widget exportBodies
+key Return
+focus-main
+wait-log '^Exported ${MITCAD_TEST_WORK:re}/menu\.step: step, 2 bodies, mm' 60
+wait-idle
+# Nothing selected before the row is clicked, whatever the right click took.
+focus-widget modelView
+key Escape
+wait-idle
+expect-selection 0 0
+mark
+click-logged '^Browser Root/Bodies/Shell at '
+wait-log '^Browser selected: Root/Bodies/Shell'
+wait-idle
+command file.export
+focus-dialog '^Export$'
+wait-log '^Export dialog bodies: Selected bodies [(]1[)]$'
+key Escape
+expect-dialog-gone '^Export$'
+focus-main
+expect-never 'TestDriver: FAIL|Could not export'

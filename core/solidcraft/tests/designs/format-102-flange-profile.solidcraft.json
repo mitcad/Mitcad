@@ -1,0 +1,16 @@
+{
+  "format": "solidcraft/102",
+  "name": "A flange with a drawn outline",
+  "units": "mm",
+  "params": [],
+  "sheet": {"rules": [{"name": "Plate", "thickness": "2 mm", "k_factor": "0.5", "bend_radius": "2 mm", "relief_width": "2 mm", "relief_depth": "1 mm"}], "active": "Plate"},
+  "features": [
+    {"id": 1, "name": "Outline", "type": "sketch", "plane": {"type": "origin", "name": "XY"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [0.0, 0.0], "fixed": true}, {"id": "p2", "pos": [100.0, 0.0], "fixed": true}, {"id": "p3", "pos": [100.0, 50.0], "fixed": true}, {"id": "p4", "pos": [0.0, 50.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}, {"id": "l2", "type": "line", "a": 2, "b": 3}, {"id": "l3", "type": "line", "a": 3, "b": 4}, {"id": "l4", "type": "line", "a": 4, "b": 1}], "constraints": []}},
+    {"id": 2, "name": "Tray base", "type": "sheet_base", "body_names": ["Tray"], "sketch": 1, "profiles": {"type": "all"}},
+    {"id": 3, "name": "Wall outline", "type": "sketch", "plane": {"type": "custom", "plane": {"origin": [0, 0, 0], "x_dir": [1, 0, 0], "y_dir": [0, 0, 1]}}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [20.0, 0.0], "fixed": true}, {"id": "p2", "pos": [80.0, 0.0], "fixed": true}, {"id": "p3", "pos": [80.0, 10.0], "fixed": true}, {"id": "p4", "pos": [60.0, 30.0], "fixed": true}, {"id": "p5", "pos": [20.0, 30.0], "fixed": true}, {"id": "p6", "pos": [40.0, 18.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}, {"id": "l2", "type": "line", "a": 2, "b": 3}, {"id": "l3", "type": "line", "a": 3, "b": 4}, {"id": "l4", "type": "line", "a": 4, "b": 5}, {"id": "l5", "type": "line", "a": 5, "b": 1}, {"id": "c6", "type": "circle", "c": 6, "r": 5.0}], "constraints": []}},
+    {"id": 4, "name": "Wall", "type": "sheet_flange", "body": "Tray", "edges": [[50, 0, 2]], "height": "30", "angle": "90 deg", "position": "inside", "profile": 3},
+    {"id": 5, "name": "Gauge", "type": "box", "corner": [55, -1, 25], "length": "50", "width": "4", "height": "3", "operation": "new_body", "body_names": ["Gauge"]},
+    {"id": 6, "name": "Gauged", "type": "combine", "target": "Gauge", "tools": ["Tray"], "operation": "intersect", "keep_tools": true}
+  ],
+  "next_id": 7
+}

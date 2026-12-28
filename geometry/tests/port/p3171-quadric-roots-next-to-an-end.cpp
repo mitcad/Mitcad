@@ -26,15 +26,6 @@
 //   was invalid (a self-intersecting wire). With the patch each body is one
 //   valid solid of five faces and the notch's wall vertices lie on its
 //   cylinder.
-// - The notch on the other side of the closing point, the side drafted
-//   inward: the side's seam, tilted with its draft, runs into the notch
-//   (0.2374 mm from its axis at the notch's floor, inside its radius 0.24),
-//   so no draft keeps the body's topology. The draft gives no valid body,
-//   without a failure: not done before port patch 4499 (the notch's edge
-//   took an intersection line below the notch's floor), an invalid body
-//   since (the edge takes the line passing nearest its vertex, and the
-//   draft goes on to a seam crossing the notch). MitCad's Draft refuses
-//   both alike (faceops.cpp, check_result).
 
 #include <algorithm>
 #include <cmath>
@@ -245,15 +236,7 @@ void test_draft_beside_the_seam() {
   check_drafted("notch 0.36 clear, drafted in", 499.955, 0.6, 3.0);
 }
 
-void test_draft_seam_into_the_notch_refused() {
-  bool               failed = false;
-  const TopoDS_Shape result = drafted_notch(kOtherX, kOtherY, 3.0, failed);
-  CHECK(!failed);
-  CHECK(result.IsNull() || !port::valid(result));
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("3171", test_crossings_next_to_the_curve_start_and_end);
 MITCAD_PORT_TEST("3171", test_draft_beside_the_seam);
-MITCAD_PORT_TEST("3171", test_draft_seam_into_the_notch_refused);

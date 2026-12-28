@@ -9,7 +9,8 @@
 // (mitcad#1550). A 3D sketch's own answer, the whole sketch, is read once
 // too, for walls and for paths (mitcad#6639). The types of a sketch's curves,
 // which an edited feature's inputs ask curve by curve, take one read of the
-// sketch (mitcad#6640).
+// sketch (mitcad#6640). A 3D sketch's closed flat loop out of its sketch
+// plane is a profile by its curves (mitcad#7383).
 #include "UnitTests.hpp"
 #include "commands/SketchCurvePicks.hpp"
 
@@ -45,14 +46,19 @@ using mitcad::CommandContext;
 using mitcad::SelectionItem;
 using mitcad::SelectKind;
 using mitcad::cmd::boundsNoProfile;
+using mitcad::cmd::holdsSpatialLoop;
 using mitcad::cmd::isSpatialSketch;
 using mitcad::cmd::openCurveTakes;
 using mitcad::cmd::planeCurveRefusal;
 using mitcad::cmd::planeCurveTakes;
+using mitcad::cmd::profileCurveRefusal;
 using mitcad::cmd::sketchCurveType;
+using mitcad::cmd::spatialLoopItems;
+using mitcad::cmd::spatialLoopOf;
 using mitcad::cmd::spatialPathTakes;
 
 constexpr int kCurves = 100;
+const char* const kLoop = "r{c1[c50],c50[c1]}";
 
 QString curveId(int number) { return QStringLiteral("c%1").arg(number); }
 
@@ -70,10 +76,15 @@ QJsonObject row(const char* sketch, const char* region) {
 // a profile and its c5 another, whose key also names c60, another sketch's
 // curve, in the edge of the face it is bounded by. F7's c1 to c4 bound its
 // profile; its c50 lies out of the sketch plane and its c51 is a reference
-// curve; its curves are one chain.
+// curve; its curves are one chain. Its c1 and c50 bound a loop that leans
+// out of the sketch plane (mitcad#7383).
 class CountingModel : public CommandContext {
 public:
   QJsonValue query(const QJsonObject& request) const override {
+    if (busy) {
+      ++askedBusy; // the window stops the program here in a debug build
+      throw std::runtime_error("the model is busy");
+    }
     const QString name = request.value(QStringLiteral("query")).toString();
     const QString uid = request.value(QStringLiteral("uid")).toString();
     if (name == QStringLiteral("feature")) {
@@ -145,12 +156,33 @@ public:
       }
       return answer;
     }
+    if (name == QStringLiteral("spatial_profiles")) {
+      ++loops;
+      if (refuseLoops) {
+        throw std::runtime_error("not now");
+      }
+      // Of one sketch, or those a feature's profile of curves takes.
+      const QJsonArray taken = request.value(QStringLiteral("profile_curves")).toArray();
+      const bool leans = request.contains(QStringLiteral("profile_curves"))
+                             ? taken.at(0).toObject().value(QStringLiteral("curves")).toArray().contains(curveId(50))
+                             : request.value(QStringLiteral("sketch")).toString() == QStringLiteral("F7");
+      if (!leans || flattened) {
+        return QJsonArray();
+      }
+      QJsonObject loop = row("F7", kLoop);
+      loop.insert(QStringLiteral("profile_curves"),
+                  QJsonArray{QJsonObject{{QStringLiteral("sketch"), QStringLiteral("F7")},
+                                         {QStringLiteral("curves"), QJsonArray{curveId(1), curveId(50)}}}});
+      loop.insert(QStringLiteral("frame"), QJsonObject{{QStringLiteral("normal"), QJsonArray{0.0, -0.6, 0.8}}});
+      return QJsonArray{loop};
+    }
     throw std::runtime_error("not asked here");
   }
   std::shared_ptr<mitcad::geometry::Shape> bodyShape(const QString&) const override { return nullptr; }
   TopoDS_Shape itemShape(const SelectionItem&) const override { return TopoDS_Shape(); }
   TopoDS_Shape analysisShape(const QJsonObject&) const override { return TopoDS_Shape(); }
-  std::optional<ModelState> modelState() const override { return state; }
+  std::optional<ModelState> modelState() const override { return busy ? std::nullopt : state; }
+  bool modelBusy() const override { return busy; }
 
   // F1's curves are of four types in turn.
   QString planarType(int number) const {
@@ -159,7 +191,7 @@ public:
     return types.at((number + (redrawn ? 1 : 0)) % 4);
   }
 
-  void forget() const { features = wholeFeatures = profiles = sketches = sketches3d = 0; }
+  void forget() const { features = wholeFeatures = profiles = sketches = sketches3d = loops = 0; }
 
   std::optional<ModelState> state = ModelState{nullptr, 1};
   bool closed = false;         // F1's c80 drawn closed
@@ -171,12 +203,16 @@ public:
   bool refuseSketch3d = false; // the `sketch3d` query refused
   bool redrawn = false;        // F1's curves of other types
   bool refuseSketch = false;   // the `sketch` query refused
+  bool refuseLoops = false;    // the `spatial_profiles` query refused
+  bool busy = false;           // a job computes the model
 
   mutable int features = 0;
   mutable int wholeFeatures = 0; // of them, those with what the sketch draws
   mutable int profiles = 0;
   mutable int sketches = 0;
   mutable int sketches3d = 0;
+  mutable int loops = 0;
+  mutable int askedBusy = 0; // queries while a job computes the model
 };
 
 // The curves of a sketch that Extrude takes, asked one after another as the
@@ -260,6 +296,82 @@ void spatialTests() {
   CHECK(openCurveTakes(curve("F1", 7), model) && openCurveTakes(curve("F7", 7), model));
   CHECK(model.features == 1 && model.profiles == 1);
   CHECK(model.sketches3d == 0);
+}
+
+SelectionItem profile(const char* sketch, const char* region) {
+  return {SelectKind::Profile, QString::fromLatin1(sketch), QString::fromLatin1(region), QStringLiteral("plane"),
+          QString()};
+}
+
+QJsonArray entriesOf(const char* sketch, int first, int second) {
+  return {QJsonObject{{QStringLiteral("sketch"), QString::fromLatin1(sketch)},
+                      {QStringLiteral("curves"), QJsonArray{curveId(first), curveId(second)}}}};
+}
+
+// The 3D sketch's loop out of its sketch plane (mitcad#7383): the profile
+// of curves it is written as and its own plane, none of them for the region
+// in the sketch plane; read once, gone with the loop, asked again after a
+// refusal; an edited feature's curves back as the loop; and a click on one
+// of its curves told to go inside.
+void spatialLoopTests() {
+  CountingModel model;
+  const SelectionItem loop = profile("F7", kLoop);
+  const SelectionItem region = profile("F7", "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}");
+  model.refuseLoops = true;
+  CHECK(!spatialLoopOf(loop, model));
+  model.refuseLoops = false;
+  model.forget();
+  const auto found = spatialLoopOf(loop, model);
+  CHECK(found && found->entry == entriesOf("F7", 1, 50).at(0).toObject());
+  CHECK(found && found->frame.value(QStringLiteral("normal")).toArray().size() == 3);
+  CHECK(!spatialLoopOf(region, model) && !spatialLoopOf(curve("F7", 50), model));
+  CHECK(!spatialLoopOf(profile("F1", kLoop), model));
+  CHECK(holdsSpatialLoop({region, loop}, model) && !holdsSpatialLoop({region}, model));
+  CHECK(profileCurveRefusal(curve("F7", 50), model).contains(QStringLiteral("click inside the profile")));
+  CHECK(profileCurveRefusal(curve("F7", 51), model).contains(QStringLiteral("is a reference curve")));
+  CHECK(profileCurveRefusal(curve("F7", 1), model).isEmpty());
+  CHECK(model.loops == 1);
+
+  const auto loaded = spatialLoopItems(entriesOf("F7", 50, 1), model);
+  CHECK(loaded && *loaded == mitcad::Selection{loop});
+  CHECK(!spatialLoopItems(entriesOf("F7", 1, 2), model)); // in the sketch plane
+  CHECK(!spatialLoopItems(entriesOf("F1", 1, 50), model));
+
+  model.flattened = true;
+  model.state->changes = 2;
+  CHECK(!spatialLoopOf(loop, model) && !spatialLoopItems(entriesOf("F7", 1, 50), model));
+}
+
+// While a preview computes, a panel looks at which of its rows show (a drag
+// let go, a value box closed): the profiles held are what they were last
+// read as, and the model is not asked, for a 2D sketch's region either.
+void busyLoopTests() {
+  CountingModel model;
+  const SelectionItem loop = profile("F7", kLoop);
+  const SelectionItem region = profile("F1", "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}");
+  model.busy = true;
+  CHECK(!holdsSpatialLoop({region}, model) && !holdsSpatialLoop({loop}, model)); // never read
+  model.busy = false;
+  CHECK(!holdsSpatialLoop({region}, model) && holdsSpatialLoop({loop}, model));
+  model.busy = true;
+  CHECK(!holdsSpatialLoop({region}, model) && holdsSpatialLoop({region, loop}, model));
+  const auto held = spatialLoopOf(loop, model);
+  CHECK(held && held->entry == entriesOf("F7", 1, 50).at(0).toObject());
+  // The job over and the loop gone with it: known at the next look, and to
+  // the job after that.
+  model.busy = false;
+  model.flattened = true;
+  model.state->changes = 2;
+  CHECK(!holdsSpatialLoop({loop}, model));
+  model.busy = true;
+  CHECK(!holdsSpatialLoop({loop}, model));
+  CHECK(model.askedBusy == 0);
+
+  // An edit's loop, loaded right before the edit's first job.
+  CountingModel edited;
+  CHECK(spatialLoopItems(entriesOf("F7", 1, 50), edited).has_value());
+  edited.busy = true;
+  CHECK(holdsSpatialLoop({loop}, edited) && edited.askedBusy == 0);
 }
 
 // A path input's pass over the 3D sketch, and the sketch picked whole.
@@ -426,6 +538,8 @@ int sketchCurvePicksTests() {
   failures = 0;
   planarTests();
   spatialTests();
+  spatialLoopTests();
+  busyLoopTests();
   pathTests();
   changeTests();
   statelessTests();

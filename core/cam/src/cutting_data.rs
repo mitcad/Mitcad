@@ -22,7 +22,10 @@ use crate::program::Coolant;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
 
-/// A work material of the table, as a file writes it.
+/// A work material of the table, as a file writes it: a **cutting group**
+/// (mitcad#7215). The user picks a design material, whose `machining` block
+/// names its group; the words stay the keys of the table, of the tools'
+/// `cutting_data` rows and of the shop's file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkMaterial {
@@ -49,10 +52,16 @@ pub enum WorkMaterial {
     Hardwood,
     Mdf,
     Plywood,
+    /// The common titanium alloy Ti-6Al-4V, annealed (mitcad#7215).
+    #[serde(rename = "titanium_6al4v")]
+    Titanium6Al4V,
+    /// Gray cast iron (mitcad#7215).
+    #[serde(rename = "cast_iron_gray")]
+    CastIronGray,
 }
 
 impl WorkMaterial {
-    pub const ALL: [WorkMaterial; 13] = [
+    pub const ALL: [WorkMaterial; 15] = [
         WorkMaterial::Steel1040,
         WorkMaterial::Steel4140,
         WorkMaterial::Stainless304,
@@ -66,6 +75,8 @@ impl WorkMaterial {
         WorkMaterial::Hardwood,
         WorkMaterial::Mdf,
         WorkMaterial::Plywood,
+        WorkMaterial::Titanium6Al4V,
+        WorkMaterial::CastIronGray,
     ];
 
     /// The word a file writes (`steel_4140`).
@@ -84,6 +95,8 @@ impl WorkMaterial {
             WorkMaterial::Hardwood => "hardwood",
             WorkMaterial::Mdf => "mdf",
             WorkMaterial::Plywood => "plywood",
+            WorkMaterial::Titanium6Al4V => "titanium_6al4v",
+            WorkMaterial::CastIronGray => "cast_iron_gray",
         }
     }
 
@@ -94,7 +107,7 @@ impl WorkMaterial {
     /// The name people read ("Alloy steel 4140").
     pub fn label(self) -> &'static str {
         match self {
-            WorkMaterial::Steel1040 => "Mild steel 1040",
+            WorkMaterial::Steel1040 => "Steel 1040",
             WorkMaterial::Steel4140 => "Alloy steel 4140",
             WorkMaterial::Stainless304 => "Stainless 304",
             WorkMaterial::Stainless316 => "Stainless 316",
@@ -107,6 +120,8 @@ impl WorkMaterial {
             WorkMaterial::Hardwood => "Hardwood",
             WorkMaterial::Mdf => "MDF",
             WorkMaterial::Plywood => "Plywood",
+            WorkMaterial::Titanium6Al4V => "Titanium 6Al-4V",
+            WorkMaterial::CastIronGray => "Gray cast iron",
         }
     }
 
@@ -125,7 +140,10 @@ impl WorkMaterial {
     fn tough(self) -> bool {
         matches!(
             self,
-            WorkMaterial::Steel4140 | WorkMaterial::Stainless304 | WorkMaterial::Stainless316
+            WorkMaterial::Steel4140
+                | WorkMaterial::Stainless304
+                | WorkMaterial::Stainless316
+                | WorkMaterial::Titanium6Al4V
         )
     }
 
@@ -237,8 +255,10 @@ const fn row(
 /// m/min, 4140 at 130, stainless in the old ratio to 1040 (304 at 100, 316
 /// at 85). The last number of a row is the HSS / HSS-Co drill's speed: 30 in
 /// soft steel, 23 in 4140, 10 in stainless, 40
-/// in everything else.
-pub const TABLE: [MaterialRow; 13] = [
+/// in everything else but titanium (8) and gray cast iron (20). The sources
+/// titanium's and cast iron's numbers were checked against are in
+/// docs/cam.md, "The numbers for titanium and gray cast iron".
+pub const TABLE: [MaterialRow; 15] = [
     row(
         WorkMaterial::Steel1040,
         (150.0, 0.05),
@@ -370,6 +390,29 @@ pub const TABLE: [MaterialRow; 13] = [
         2.0,
         0.0,
         40.0,
+    ),
+    // Titanium keeps its heat at the edge: slow, never a thin rubbing chip,
+    // short pecks (mitcad#7215).
+    row(
+        WorkMaterial::Titanium6Al4V,
+        (40.0, 0.035),
+        (8.0, 0.025),
+        2100.0,
+        Some((0.08, 0.06)),
+        0.5,
+        3.0,
+        8.0,
+    ),
+    // Gray cast iron breaks into dust: the pecks only clear it.
+    row(
+        WorkMaterial::CastIronGray,
+        (120.0, 0.05),
+        (20.0, 0.04),
+        1300.0,
+        Some((0.20, 0.15)),
+        1.0,
+        8.0,
+        20.0,
     ),
 ];
 

@@ -96,8 +96,10 @@ impl SketchPasteStateOps for DocState {
             &BTreeSet::new(),
             true,
             &HashMap::new(),
+            &[],
         )?;
-        let def = copy_def(&entry.def, &params.ids, &uids)?;
+        let mut def = copy_def(&entry.def, &params.ids, &uids)?;
+        params.equation_curves(&mut def);
         let name = self.default_name(def.base_name());
         let copy = FeatureEntry {
             uid,

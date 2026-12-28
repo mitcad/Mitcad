@@ -8,3 +8,5 @@ inferred: #15,#22,#37
 volume tolerance: 1e-6
 replay matches: yes
 check time: 17
+out of the test: another version of c3e08097, the same sketches and items
+file size: 580244

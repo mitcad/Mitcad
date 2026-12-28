@@ -10,8 +10,11 @@
 //! circulations Γ. With the lattice's response `A` (circulations by the
 //! air's velocity across the strips) and `B` its inverse, that velocity is
 //! `w - B Γ + Γ / (π c k)`: what the vortices do to a section's angle, the
-//! chords of all surfaces counted in. The force is turned by the lifting
-//! line's downwash alone, as the study takes its induced drag from the wake.
+//! chords of all surfaces counted in. The force is turned by half the
+//! wake's velocity far behind its own surface and by the lifting line's
+//! downwash of the others, as the study takes its induced drag from the wake.
+//! Where the wake goes to the side it changes the circulations by `S Γ`, and
+//! that velocity by `B S Γ`.
 
 use std::f64::consts::PI;
 
@@ -24,7 +27,7 @@ use crate::aircraft::Aircraft;
 use crate::body::Mass;
 use crate::error::FlightError;
 use crate::linalg::solve;
-use crate::strips::{BodyAir, Influence, Strip, StripModel};
+use crate::strips::{BodyAir, Influence, Leg, Strip, StripModel};
 
 /// How far a control surface turns for a full input: the study's largest
 /// deflection.
@@ -166,18 +169,42 @@ fn strip(
     })
 }
 
+/// The induced velocities at the strips by each other's unit vortices, in
+/// body axes. Along its `up` a strip meets of its own surface half the
+/// wake's velocity far behind, not the one at its quarter chord: that one
+/// changes with the sweep, the induced drag of a surface does not (M. Munk,
+/// "The Minimum Induced Drag of Aerofoils", NACA Report 121). What the
+/// angles of the sections see more or less than that is in [`beside`].
+fn velocities(model: &Model) -> Vec<Vec3> {
+    let study = model.lattice.strips();
+    let n = study.len();
+    let mut velocity = model.lattice.influence();
+    for (k, v) in velocity.iter_mut().enumerate() {
+        let (i, j) = (k / n, k % n);
+        if study[i].surface == study[j].surface {
+            let up = study[i].up;
+            *v = add_scaled(*v, up, 0.5 * model.lattice.wake(i, j) - dot(*v, up));
+        }
+    }
+    velocity.into_iter().map(turned).collect()
+}
+
 /// What only the sections' angles see, row by row: the lattice's velocity
-/// across each strip by the circulations, without the lifting line's.
-fn beside(model: &Model, strips: &[Strip], velocity: &[Vec3]) -> Option<Vec<f64>> {
+/// across each strip by the circulations, without the lifting line's; and
+/// what a wake turned to the side adds to it, by the turn's tangent.
+fn beside(model: &Model, strips: &[Strip], velocity: &[Vec3]) -> Option<[Vec<f64>; 2]> {
     let n = strips.len();
     let response: Vec<f64> = (0..n * n)
         .map(|k| model.lattice.turn_response(k / n, k % n))
         .collect();
     let mut out = vec![0.0; n * n];
+    let mut aside = vec![0.0; n * n];
     for j in 0..n {
         let mut column = vec![0.0; n];
         column[j] = 1.0;
-        if !solve(&mut response.clone(), &mut column) {
+        let mut turned: Vec<f64> = (0..n).map(|i| model.lattice.aside(i, j)).collect();
+        if !solve(&mut response.clone(), &mut column) || !solve(&mut response.clone(), &mut turned)
+        {
             return None;
         }
         for i in 0..n {
@@ -191,9 +218,22 @@ fn beside(model: &Model, strips: &[Strip], velocity: &[Vec3]) -> Option<Vec<f64>
             // Across the swept line the same velocity: the sweep shortens
             // the flow along the chord, not the one across the wing.
             out[i * n + j] = own - column[i] - line;
+            aside[i * n + j] = turned[i];
         }
     }
-    Some(out)
+    Some([out, aside])
+}
+
+/// The strips' vortices along their chords, from the center of gravity in
+/// body axes.
+fn legs(model: &Model, center: Vec3) -> Vec<[Leg; 2]> {
+    let ends = |s: &StudyStrip| {
+        [0, 1].map(|k| Leg {
+            from: turned(sub(s.ends[k], center)),
+            length: 0.75 * s.end_chords[k],
+        })
+    };
+    model.lattice.strips().iter().map(ends).collect()
 }
 
 /// The points of the aircraft that can touch the ground, from the center of
@@ -243,8 +283,9 @@ pub fn from_aerodynamics(model: Model) -> Result<Aircraft, FlightError> {
         .map(|s| strip(s, &model.aircraft.controls, &raises, center))
         .collect::<Option<_>>()
         .ok_or_else(unusable)?;
-    let velocity: Vec<Vec3> = model.lattice.influence().into_iter().map(turned).collect();
-    let beside = beside(&model, &strips, &velocity).ok_or_else(unusable)?;
+    let velocity = velocities(&model);
+    let [beside, aside] = beside(&model, &strips, &velocity).ok_or_else(unusable)?;
+    let legs = legs(&model, center);
     let outline = outline(&model, center);
     let aircraft = model.aircraft;
     let bodies = StudyBodies {
@@ -256,7 +297,12 @@ pub fn from_aerodynamics(model: Model) -> Result<Aircraft, FlightError> {
     let air = StripModel::new(
         strips,
         aircraft.sections,
-        Influence { velocity, beside },
+        Influence {
+            velocity,
+            beside,
+            aside,
+            legs,
+        },
         vec![Box::new(bodies)],
     )?;
     let mut flown = Aircraft::new(mass, Box::new(air), aircraft.air);

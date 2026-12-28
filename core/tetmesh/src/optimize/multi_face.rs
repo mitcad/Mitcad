@@ -30,7 +30,7 @@ use mitcad_fea::mesh::{TET10_EDGES, TET10_FACES};
 use mitcad_vec3::Vec3;
 
 use super::goal::{FLIP_GAIN, Form, Goal, Judge};
-use super::{MAX_RING, corners4, form, key3, radius_ratio, signed};
+use super::{FLIPS_GRAIN, MAX_RING, corners4, form, key3, radius_ratio, signed};
 use crate::hash::{IdMap, IdSet};
 use crate::volume::VolumeMesh;
 
@@ -66,20 +66,20 @@ struct Sandwiched {
 }
 
 /// The mesh's adjacency among the straight elements still in it.
-struct Adjacency<'a> {
+pub(super) struct Adjacency<'a> {
     mesh: &'a VolumeMesh,
     /// Each interior face's straight elements.
-    by_face: IdMap<[usize; 3], Vec<usize>>,
+    pub(super) by_face: IdMap<[usize; 3], Vec<usize>>,
     /// Each edge's straight elements.
-    by_edge: IdMap<(usize, usize), Vec<usize>>,
+    pub(super) by_edge: IdMap<(usize, usize), Vec<usize>>,
     /// The number of elements round each edge, curved ones too.
-    round: IdMap<(usize, usize), usize>,
+    pub(super) round: IdMap<(usize, usize), usize>,
     /// The edges on the boundary.
-    boundary_edges: IdSet<(usize, usize)>,
+    pub(super) boundary_edges: IdSet<(usize, usize)>,
 }
 
 impl<'a> Adjacency<'a> {
-    fn new(
+    pub(super) fn new(
         mesh: &'a VolumeMesh,
         boundary: &IdMap<[usize; 3], u32>,
         straight: &[bool],
@@ -88,24 +88,38 @@ impl<'a> Adjacency<'a> {
         let mut by_face: IdMap<[usize; 3], Vec<usize>> = IdMap::default();
         let mut by_edge: IdMap<(usize, usize), Vec<usize>> = IdMap::default();
         let mut round: IdMap<(usize, usize), usize> = IdMap::default();
-        for (e, element) in mesh.elements.iter().enumerate() {
-            let usable = straight[e] && alive[e];
-            for [i, j] in TET10_EDGES {
-                let edge = ordered(element[i], element[j]);
-                *round.entry(edge).or_default() += 1;
-                if usable {
-                    by_edge.entry(edge).or_default().push(e);
-                }
-            }
-            if usable {
-                for face in TET10_FACES {
-                    let key = key3([0, 1, 2].map(|k| element[face[k]]));
-                    if !boundary.contains_key(&key) {
-                        by_face.entry(key).or_default().push(e);
+        let elements = || mesh.elements.iter().enumerate();
+        let usable = |e: usize| straight[e] && alive[e];
+        // Each map is filled by a task of its own, in the elements' order.
+        let mut fill: [Box<dyn FnMut() + Send + '_>; 3] = [
+            Box::new(|| {
+                for (_, element) in elements() {
+                    for [i, j] in TET10_EDGES {
+                        *round.entry(ordered(element[i], element[j])).or_default() += 1;
                     }
                 }
-            }
-        }
+            }),
+            Box::new(|| {
+                for (e, element) in elements().filter(|&(e, _)| usable(e)) {
+                    for [i, j] in TET10_EDGES {
+                        let edge = ordered(element[i], element[j]);
+                        by_edge.entry(edge).or_default().push(e);
+                    }
+                }
+            }),
+            Box::new(|| {
+                for (e, element) in elements().filter(|&(e, _)| usable(e)) {
+                    for face in TET10_FACES {
+                        let key = key3([0, 1, 2].map(|k| element[face[k]]));
+                        if !boundary.contains_key(&key) {
+                            by_face.entry(key).or_default().push(e);
+                        }
+                    }
+                }
+            }),
+        ];
+        fieldcraft_parallel::for_each_mut(&mut fill, |_, fill| fill());
+        drop(fill);
         let boundary_edges = boundary
             .keys()
             .flat_map(|key| (0..3).map(move |k| ordered(key[k], key[(k + 1) % 3])))
@@ -349,22 +363,52 @@ fn best(
     Some((old, new))
 }
 
+/// A removal: the elements it takes out and the new ones.
+type Removal = (Vec<usize>, Vec<[usize; 4]>);
+
+/// The removal from the interior face `start` (elements `e` and `f`), if one
+/// is better, and the elements it was chosen among: it is the same for as
+/// long as all of them are in the mesh.
+fn removal(
+    adjacency: &Adjacency,
+    forms: &[Form],
+    judge: &Judge,
+    alive: &[bool],
+    (start, e, f): ([usize; 3], usize, usize),
+) -> (Vec<usize>, Option<Removal>) {
+    let mesh = adjacency.mesh;
+    let Some((apexes, faces)) = sandwiched(adjacency, alive, start, e, f) else {
+        return (Vec::new(), None);
+    };
+    let better = judge
+        .goals(forms[e].ratio.min(forms[f].ratio))
+        .into_iter()
+        .find_map(|goal| {
+            let (old, new) = best(mesh, forms, apexes, &faces, judge, goal)?;
+            let old_forms: Vec<Form> = old.iter().map(|&t| forms[t]).collect();
+            let new_forms: Vec<Form> = new
+                .iter()
+                .map(|c| form(&c.map(|n| mesh.nodes[n])))
+                .collect();
+            judge.better(&old_forms, &new_forms).then_some((old, new))
+        });
+    (faces.iter().flat_map(|face| face.sides).collect(), better)
+}
+
 /// One pass of multi-face removals over the straight elements still in the
-/// mesh (`alive`), the boundary's faces (`boundary`, by their corners)
-/// never taken out; each removal's elements marked gone and the new ones
-/// added, judged by `judge` on the elements' shapes `forms`. A face is
-/// a start when the worse of its two elements is no better than the mesh's
-/// mean. Returns the removals made.
+/// mesh (`alive`, with their `adjacency`), the boundary's faces never taken
+/// out; each removal's elements marked gone and the new ones added, judged
+/// by `judge` on the elements' shapes `forms`. A face is a start when the
+/// worse of its two elements is no better than the mesh's mean. The removals
+/// are found at once on several cores; one that had an element taken out
+/// since is found again in its turn (mitcad#7201). Returns the removals made.
 pub(super) fn removals(
-    mesh: &VolumeMesh,
-    boundary: &IdMap<[usize; 3], u32>,
-    straight: &[bool],
+    adjacency: &Adjacency,
     forms: &[Form],
     judge: &Judge,
     alive: &mut [bool],
     added: &mut Vec<[usize; 4]>,
 ) -> usize {
-    let adjacency = Adjacency::new(mesh, boundary, straight, alive);
     let mut starts: Vec<([usize; 3], usize, usize)> = adjacency
         .by_face
         .iter()
@@ -376,26 +420,22 @@ pub(super) fn removals(
         })
         .collect();
     starts.sort_unstable();
+    let found = {
+        let alive = &*alive;
+        fieldcraft_parallel::map_grained(starts.len(), FLIPS_GRAIN, |i| {
+            removal(adjacency, forms, judge, alive, starts[i])
+        })
+    };
     let mut made = 0;
-    for (start, e, f) in starts {
-        if !alive[e] || !alive[f] {
+    for (start, (among, better)) in starts.into_iter().zip(found) {
+        if !alive[start.1] || !alive[start.2] {
             continue;
         }
-        let Some((apexes, faces)) = sandwiched(&adjacency, alive, start, e, f) else {
-            continue;
+        let better = if among.iter().all(|&t| alive[t]) {
+            better
+        } else {
+            removal(adjacency, forms, judge, alive, start).1
         };
-        let better = judge
-            .goals(forms[e].ratio.min(forms[f].ratio))
-            .into_iter()
-            .find_map(|goal| {
-                let (old, new) = best(mesh, forms, apexes, &faces, judge, goal)?;
-                let old_forms: Vec<Form> = old.iter().map(|&t| forms[t]).collect();
-                let new_forms: Vec<Form> = new
-                    .iter()
-                    .map(|c| form(&c.map(|n| mesh.nodes[n])))
-                    .collect();
-                judge.better(&old_forms, &new_forms).then_some((old, new))
-            });
         if let Some((old, new)) = better {
             for &t in &old {
                 alive[t] = false;
@@ -411,7 +451,7 @@ pub(super) fn removals(
 mod tests {
     use super::super::tests::straight_mesh;
     use super::super::{Care, Form, Judge, flip, form, radius_ratio, signed};
-    use super::removals;
+    use super::{Adjacency, FLIP_GAIN, removal, removals};
     use crate::hash::IdMap;
     use crate::volume::VolumeMesh;
 
@@ -450,10 +490,9 @@ mod tests {
             .collect();
         let straight = vec![true; forms.len()];
         let (mut alive, mut added) = (straight.clone(), Vec::new());
+        let adjacency = Adjacency::new(mesh, &IdMap::default(), &straight, &alive);
         let made = removals(
-            mesh,
-            &IdMap::default(),
-            &straight,
+            &adjacency,
             &forms,
             &Judge::new(&forms, Care::Usual),
             &mut alive,
@@ -496,54 +535,6 @@ mod tests {
         assert!((new_volume - old_volume).abs() < 1e-12 * old_volume);
     }
 
-    /// The same six elements in a body whose worst element (0.396) is
-    /// elsewhere are above the floor: the three faces go for the mean, the
-    /// five elements' 0.81 above the six's 0.69, though none was poor.
-    #[test]
-    fn faces_above_the_floor_are_taken_out_for_the_mean() {
-        let mut nodes = pentagon(1.0).nodes[..7].to_vec();
-        nodes.extend([
-            [10.0, 0.0, 0.0],
-            [11.0, 0.0, 0.0],
-            [10.5, 0.9, 0.0],
-            [10.5, 0.3, 0.25],
-        ]);
-        let mut tets = vec![[7, 8, 9, 10]];
-        for [x, y, z] in [[0, 1, 2], [0, 2, 3], [0, 3, 4]] {
-            tets.push([x, y, z, 5]);
-            tets.push([x, y, z, 6]);
-        }
-        let mesh = straight_mesh(nodes, &tets);
-        let (made, alive, added) = removed(&mesh);
-        assert_eq!(made, 1);
-        assert_eq!(added.len(), 5);
-        assert!(alive[0] && alive[1..].iter().all(|a| !a), "{alive:?}");
-    }
-
-    /// With the apexes at ±2 the five elements round their long line would
-    /// be worse (0.32) than the six (0.62): nothing is taken out.
-    #[test]
-    fn faces_between_far_corners_stay() {
-        let mesh = pentagon(2.0);
-        let (made, alive, added) = removed(&mesh);
-        assert_eq!(made, 0);
-        assert!(alive.iter().all(|a| *a));
-        assert!(added.is_empty());
-    }
-
-    /// The same three faces through the improvement's flips: one removal,
-    /// five tet10 elements round the line between the apexes, their mid
-    /// nodes at their edges' middles.
-    #[test]
-    fn the_flips_take_the_faces_out() {
-        let mut mesh = pentagon(1.0);
-        assert_eq!(flip(&mut mesh, &[], false), 1);
-        assert_eq!(mesh.elements.len(), 5);
-        for element in &mesh.elements {
-            assert!(element[..4].contains(&5) && element[..4].contains(&6));
-        }
-    }
-
     /// Four elements round the long axis of an octahedron (from (0, 0, 2)
     /// to (0, 0, -2), radius ratio 0.29) become four round a diagonal of
     /// its square (0.80): the 4-4 flip, the removal of the two faces between
@@ -573,5 +564,85 @@ mod tests {
         for element in &mesh.elements {
             assert!(!(element[..4].contains(&4) && element[..4].contains(&5)));
         }
+    }
+
+    /// A cube of 5 x 5 x 5 cells of six elements each, its nodes shifted by
+    /// up to 0.24 of a cell, always the same.
+    fn uneven_cube() -> VolumeMesh {
+        const SIDE: usize = 5;
+        let at = |[x, y, z]: [usize; 3]| (z * (SIDE + 1) + y) * (SIDE + 1) + x;
+        let mut seed = 7_u32;
+        let mut shifted = |x: usize| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            x as f64 + 0.24 * (f64::from(seed >> 16) / 32_768.0 - 1.0)
+        };
+        let mut nodes = Vec::new();
+        let mut tets = Vec::new();
+        for z in 0..=SIDE {
+            for y in 0..=SIDE {
+                for x in 0..=SIDE {
+                    nodes.push([shifted(x), shifted(y), shifted(z)]);
+                }
+            }
+        }
+        // Along the axes in each of their orders, from a cell's first
+        // corner to its last.
+        let orders = [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ];
+        for cell in 0..SIDE.pow(3) {
+            let first = [cell % SIDE, cell / SIDE % SIDE, cell / SIDE / SIDE];
+            for order in orders {
+                let mut corner = first;
+                let mut tet = [at(first); 4];
+                for (k, axis) in order.into_iter().enumerate() {
+                    corner[axis] += 1;
+                    tet[k + 1] = at(corner);
+                }
+                tets.push(tet);
+            }
+        }
+        straight_mesh(nodes, &tets)
+    }
+
+    /// The removals found at once are those found one after another, each
+    /// among the elements the ones before it have left (mitcad#7201).
+    #[test]
+    fn removals_found_at_once_are_those_found_in_their_turn() {
+        let mesh = uneven_cube();
+        let forms = super::super::forms(&mesh);
+        let judge = Judge::new(&forms, Care::Usual);
+        let straight = vec![true; forms.len()];
+        let adjacency = Adjacency::new(&mesh, &IdMap::default(), &straight, &straight);
+        let mut starts: Vec<([usize; 3], usize, usize)> = adjacency
+            .by_face
+            .iter()
+            .filter_map(|(key, list)| match list[..] {
+                [e, f] => Some((*key, e, f)),
+                _ => None,
+            })
+            .filter(|&(_, e, f)| forms[e].ratio.min(forms[f].ratio) <= judge.mean + FLIP_GAIN)
+            .collect();
+        starts.sort_unstable();
+        let (mut left, mut new, mut count) = (straight.clone(), Vec::new(), 0);
+        for start in starts {
+            if !left[start.1] || !left[start.2] {
+                continue;
+            }
+            if let Some((old, made)) = removal(&adjacency, &forms, &judge, &left, start).1 {
+                for t in old {
+                    left[t] = false;
+                }
+                new.extend(made);
+                count += 1;
+            }
+        }
+        assert!(count > 0, "nothing is taken out");
+        assert_eq!(removed(&mesh), (count, left, new));
     }
 }

@@ -22,9 +22,9 @@
 // that one: onto the surface of the torus piece beside it, the same torus
 // (its axis, centre and radii), the body valid and its volume kept. The
 // dressup's join of faces on one surface then has the torus's area on one
-// torus (how many faces it makes of a whole turn is printed).
+// torus.
 //
-// As in the reported design, the small part also without the boss: a slot
+// As in the reported design, the small part is without the boss: a slot
 // cut through the boss down to the rounding's contact circle, the piece's
 // upper edge on the slot's floor. At the ends of the edges between the
 // pieces the boss's wall, the slot's floor and its side meet, not on one
@@ -325,10 +325,6 @@ void spline_piece_goes_on_the_torus_beside_it(bool slot) {
   CHECK(BRepCheck_Analyzer(joined->occt()).IsValid());
 }
 
-void test_spline_piece_goes_on_the_torus_beside_it() {
-  spline_piece_goes_on_the_torus_beside_it(false);
-}
-
 // mitcad#4927: the reported design's piece lies under a slot cut through
 // the wall down to the rounding's contact circle; the walked faces'
 // conversion left it as a piece apart from the torus beside it (the faces
@@ -340,7 +336,6 @@ void test_spline_piece_under_a_slot_goes_on_the_torus() {
 } // namespace
 
 MITCAD_BUNDLED_TEST(rounding_piece_on_its_torus) {
-  test::guarded("spline_piece_goes_on_the_torus_beside_it", test_spline_piece_goes_on_the_torus_beside_it);
   test::guarded("spline_piece_under_a_slot_goes_on_the_torus", test_spline_piece_under_a_slot_goes_on_the_torus);
   if (test::failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);

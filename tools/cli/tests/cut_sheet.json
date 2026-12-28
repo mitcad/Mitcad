@@ -31,7 +31,7 @@
   {"expect": {"feature": "F10", "status": "ok", "bodies": 1, "body": "F2.b0",
               "volume": 16982.787656, "tolerance": 1e-6}},
   {"cmd": "add_cut_sheet", "bodies": ["F2.b0"], "count": 2},
-  {"expect": {"query": {"query": "cut_sheet", "drawing": "CutSheet1"}, "tolerance": 1e-9, "result": {
+  {"expect": {"query": {"query": "cut_sheet", "drawing": "CutSheet1"}, "result": {
     "kind": "cut_sheet", "width": 600, "height": 300, "warnings": [],
     "counts": [{"body": "F2.b0", "count": 2, "parts": [1, 2]}],
     "parts": [
@@ -47,7 +47,7 @@
        "box": [[110, 235], [210, 295]]}
     ]}}},
   {"cmd": "set_parameter", "name": "len", "value": 120},
-  {"expect": {"query": {"query": "cut_sheet", "drawing": "D1", "geometry": false}, "tolerance": 1e-9, "result": {
+  {"expect": {"query": {"query": "cut_sheet", "drawing": "D1", "geometry": false}, "result": {
     "parts": [
       {"id": 1, "outer": 1, "inner": 3, "size": [120, 60], "box": [[-5, 235], [115, 295]], "off_sheet": true,
        "overlaps": [2]},
@@ -65,7 +65,7 @@
     "extent": {"type": "distance", "distance": 3}, "operation": "new_body"}},
   {"expect": {"feature": "F12", "status": "ok", "bodies": 2, "body": "F12.b0"}},
   {"cmd": "add_cut_sheet", "bodies": ["F12.b0"]},
-  {"expect": {"query": {"query": "cut_sheet", "drawing": "CutSheet2", "geometry": false}, "tolerance": 1e-9, "result": {
+  {"expect": {"query": {"query": "cut_sheet", "drawing": "CutSheet2", "geometry": false}, "result": {
     "warnings": [],
     "parts": [
       {"id": 1, "outer": 1, "inner": 0, "size": [40, 24], "place": [25, 283], "box": [[5, 271], [45, 295]],

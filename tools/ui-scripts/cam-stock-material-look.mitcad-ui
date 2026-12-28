@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: MIT
+# The pictures of tools/ui-cam-stock-material-look.sh (mitcad#7215), which
+# says what to look for in them; on cam-stock-material.json, once for each
+# colour scheme and length unit (STOCK_LOOK names the pictures).
+wait-idle
+window-resize 1400 900
+workspace MAKE
+wait-idle
+model-command '{"cmd":"set_units","length":"${STOCK_LOOK_UNIT}"}'
+wait-idle
+
+# The setup panel: From Body, the picker, one picked that differs.
+mark
+command make.cam_setup
+wait-log '^Panel New Setup note stock_material_note: Aluminum from Body1, cut as Aluminum 6061$'
+wait-idle
+screenshot-widget commandPanel '${MITCAD_TEST_WORK}/${STOCK_LOOK}-panel.png'
+mark
+click-logged '^Panel New Setup input stock_material at '
+wait-log '^Stock Material picker opened: '
+focus-dialog '^Stock Material Picker$'
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/${STOCK_LOOK}-picker.png'
+type 'Steel 1040'
+wait-log '^Stock Material picker search: Steel 1040, first Steel 1040$'
+key Return
+focus-main
+wait-log '^Panel New Setup note stock_material_note: Steel 1040, picked by hand \[From Body\] '
+wait-idle
+screenshot-widget commandPanel '${MITCAD_TEST_WORK}/${STOCK_LOOK}-panel-differs.png'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# None, and one without cutting values.
+model-command '{"cmd":"set_body_material","uid":"F1.b0","material":null}'
+wait-idle
+mark
+command make.cam_setup
+wait-log '^Panel New Setup note stock_material_note: .*The body has no material'
+wait-idle
+screenshot-widget commandPanel '${MITCAD_TEST_WORK}/${STOCK_LOOK}-panel-none.png'
+key Escape
+wait-log '^Command New Setup cancelled'
+model-command '{"cmd":"set_body_material","uid":"F1.b0","material":"shop_alloy"}'
+wait-idle
+mark
+command make.cam_setup
+wait-log '^Panel New Setup note stock_material_note: Shop Alloy from Body1 '
+wait-idle
+screenshot-widget commandPanel '${MITCAD_TEST_WORK}/${STOCK_LOOK}-panel-no-values.png'
+
+# Material Library's Machining: Not Set, then a group with one number.
+mark
+click-logged '^Panel New Setup action stock_material_note[.]0 at '
+focus-dialog '^Materials$'
+wait-log '^Material machining: Not Set$'
+dialog-reveal-widget machiningGroup
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/${STOCK_LOOK}-machining-not-set.png'
+mark
+qt-choice machiningGroup 'Aluminum 6061'
+wait-log '^Material machining: Aluminum 6061: '
+wait-idle
+dialog-reveal-widget machining_carbide_vc
+focus-widget machining_carbide_vc
+type '120'
+key Return
+wait-idle
+dialog-reveal-widget machining_tap_vc
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/${STOCK_LOOK}-machining.png'
+button '^Close$' printManagerClose
+focus-main
+wait-idle
+mark
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# The CNC libraries' Cutting Data tab, the last one.
+mark
+command tools.cam_tool_library
+focus-dialog '^CNC Libraries$'
+wait-log '^CAM libraries opened on tools$'
+focus-widget camLibrariesTabs
+key Right
+key Right
+key Right
+key Right
+key Right
+wait-log '^CAM libraries tab: cutting data$'
+wait-idle
+expect-widget-property camCuttingDataPage visible true
+screenshot-dialog '${MITCAD_TEST_WORK}/${STOCK_LOOK}-cutting-data.png'
+mark
+key Escape
+wait-log '^CAM tool library closed$'
+focus-main
+wait-idle
+
+# The stock at the end of Simulate, cut and uncut, of three materials.
+model-command '{"cmd":"cam_setup_add","setup":{"stock":{"kind":"around_bodies","side":3,"top":2,"bottom":2}}}'
+model-command '{"cmd":"cam_operation_add","setup":"Setup 1","operation":{"kind":{"type":"facing"},"tool":1,"depths":{"bottom":-1}}}'
+model-command '{"cmd":"set_body_material","uid":"F1.b0","material":"titanium"}'
+model-command '{"cmd":"cam_generate","setup":"Setup 1"}'
+wait-idle
+mark
+command make.cam_simulate
+wait-log '^CAM player: Setup 1, 1 operations' 60
+wait-log '^CAM stock look: titanium #' 30
+focus-widget camPlayerSlider
+key End
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/${STOCK_LOOK}-simulate-titanium.png'
+mark
+key Escape
+wait-log '^CAM simulate closed$'
+wait-idle
+model-command '{"cmd":"set_body_material","uid":"F1.b0","material":"cast_iron"}'
+model-command '{"cmd":"cam_generate","setup":"Setup 1"}'
+wait-idle
+mark
+command make.cam_simulate
+wait-log '^CAM stock look: cast_iron #' 60
+focus-widget camPlayerSlider
+key End
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/${STOCK_LOOK}-simulate-cast-iron.png'
+mark
+key Escape
+wait-log '^CAM simulate closed$'
+wait-idle
+model-command '{"cmd":"set_body_material","uid":"F1.b0","material":"pom"}'
+model-command '{"cmd":"cam_generate","setup":"Setup 1"}'
+wait-idle
+mark
+command make.cam_simulate
+wait-log '^CAM stock look: pom #' 60
+focus-widget camPlayerSlider
+key End
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/${STOCK_LOOK}-simulate-pom.png'
+mark
+key Escape
+wait-log '^CAM simulate closed$'
+expect-never 'TestDriver: FAIL'

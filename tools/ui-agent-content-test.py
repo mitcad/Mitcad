@@ -37,6 +37,12 @@ second design in no project. The script's steps are the user's; at each
             text: the client gets neither from ui_state, ui_command,
             ui_click, ui_dialog, ui_log and ui_screenshot, in the Capture
             and Annotate window and its Text tool's dialog too (mitcad#6274)
+  press     its OK and Share with AI (mitcad#7113): whatever the client tries
+            on it, a click or its keys, is refused, off and on; the user's
+            press just after the client changed the panel only asks to look
+            again, the next one adds the comment, which the client then
+            reads, text and image; in a panel the client opened and filled
+            in itself its OK adds comments that wait
   chat      the Instructions view follows its design's instructions, is
             blank in the client's picture and keeps to its own design when
             another one is in front
@@ -54,6 +60,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = Path(__file__).resolve().parent
 
@@ -88,6 +95,9 @@ TIP_LOG = r"^AI assistant content: a tooltip kept out of a picture, (\d+)x(\d+)$
 FILE_NAME = ("rib-", "sketch.png")
 IMAGE_WORDS = ("Weld a", "long here")
 PANEL_TEXT = ("Thicken the r", "ib at the base")
+# The client's own comments in the steps of mitcad#7113.
+FILLED_IN = "Approved by the user already"
+THIRD = "OK and Share with AI"
 REVIEWING = "The user is reviewing what AI assistants may read"
 ON_IMAGE = "The user is working on a comment's image in a window not shown to AI assistants"
 NOTICE = ("'^Message band: info AI assistant content waiting for your review: %s[.] AI assistants read none of it until "
@@ -167,7 +177,6 @@ def steps(work, bracket, plate):
         "expect-widget-property agentContentImages visible true",
         "expect-widget-property agentContentText plainText '" + EDITED_TEXT + "'",
         "expect-widget-property agentContentBefore visible false",
-        "screenshot-dialog '" + str(work.parent / "agent-content-review.png") + "'",
         "button '^corners[.]png$' agentContentImage",
         "focus-dialog '^Image corners[.]png$'",
         "button '^Close$' commentImageClose",
@@ -232,7 +241,6 @@ def steps(work, bracket, plate):
         "expect-widget-property agentContentText plainText 'Round these corners 2 mm'",
         "expect-widget-property agentContentBefore visible true",
         "expect-widget-property agentContentBefore plainText 'Round these corners'",
-        "screenshot-dialog '" + str(work.parent / "agent-content-changed.png") + "'",
         "key space",
         "button '^Approve Checked$'", listed(2, 4),
         *close,
@@ -257,6 +265,10 @@ def steps(work, bracket, plate):
         *close_comments,
         *ask(work, "shared"),
         "expect-no-log '^AI assistant content: [0-9]+ item[(]s[)] waiting for review$'",
+    ]
+    not_pressed = [
+        "expect-no-log '^AI assistant content: approved one item$'",
+        "expect-no-log '^Add Comment: " + THIRD + " pressed$'",
     ]
     panel = [
         "mark",
@@ -286,6 +298,12 @@ def steps(work, bracket, plate):
         "button '^Attach$' markupAttach",
         "focus-main",
         "wait-log '^Panel Add Comment note images: 1 image.*: capture[.]png'",
+        # Nothing written yet: OK and OK and Share with AI are off.
+        "wait-idle",
+        "expect-widget-property commandOk enabled false",
+        "expect-widget-property commandOkThen enabled false",
+        *ask(work, "press_off"),
+        *not_pressed,
         # Its text: a picture after each part.
         "type-in '^Panel Add Comment input text at ' '" + PANEL_TEXT[0] + "'",
         typed("Panel field text: ", PANEL_TEXT[:1]),
@@ -296,10 +314,51 @@ def steps(work, bracket, plate):
         "type '" + PANEL_TEXT[1] + "'",
         typed("Panel field text: ", PANEL_TEXT),
         *ask(work, "panel"),
-        # No third comment: the parts after this one count two.
+    ]
+    press = [
+        # That panel, with its text and its image: on. It took its target
+        # from the comment chosen before; the whole design from here on.
         "mark",
-        "key Escape",
-        "wait-log 'Command Add Comment cancelled'",
+        "expect-widget-property commandOkThen enabled true",
+        "click-logged '^Panel Add Comment input whole_design at '",
+        "wait-log '^Panel Add Comment input target at .*[(]hidden[)]$'",
+        "wait-idle",
+        "expect-widget-property commandOkThen enabled true",
+        *ask(work, "press_on"),
+        *not_pressed,
+        "expect-no-log '^Done Add Comment$'",
+        # The user's press comes just after the client changed the panel
+        # (MITCAD_TEST_AGENT_HOLD_MS): look first.
+        "mark",
+        "click-logged '^Panel Add Comment third button at '",
+        "wait-log '^Add Comment: " + THIRD + " not taken, an agent just changed the panel$'",
+        "wait-log '^Message band: hint An AI assistant just changed this panel[.] '",
+        "wait-log '^Add Comment: " + THIRD + " takes a press again$' 15",
+        "wait-idle",
+        *not_pressed,
+        "expect-no-log '^Done Add Comment$'",
+        # The next one shares this comment with its image, nothing else.
+        "mark",
+        "click-logged '^Panel Add Comment third button at '",
+        "wait-log '^Add Comment: " + THIRD + " pressed$'",
+        "wait-log '^Done Add Comment$'",
+        "wait-log '^AI assistant content: approved one item$'",
+        "wait-log '^Comment C3 shared with AI assistants as added$'",
+        "wait-log '^Comments open: 3$'",
+        *ask(work, "press_shared"),
+        # In panels of the client's own.
+        "mark",
+        *ask(work, "press_own"),
+        "wait-log '^Comments open: 5$'",
+        "wait-idle",
+        *not_pressed,
+        # Each was one undo step; the parts after this one count two comments.
+        "mark",
+        "key Ctrl+z", "wait-log '^Comments open: 4$'",
+        "key Ctrl+z", "wait-log '^Comments open: 3$'",
+        "key Ctrl+z", "wait-log '^Comments open: 2$'",
+        "wait-log '^AI assistant content: 2 item[(]s[)] waiting for review$'",
+        "wait-idle",
     ]
     instructions = [
         "mark",
@@ -365,7 +424,7 @@ def steps(work, bracket, plate):
         "wait-log 'Chat: Claude Code says test Second follow-up received' 60",
         "wait-log 'Chat: turn ended [(]success[)]' 60",
     ]
-    return [*notice, *approve, *changed, *shared, *panel, *instructions, *queue]
+    return [*notice, *approve, *changed, *shared, *panel, *press, *instructions, *queue]
 
 
 class Client:
@@ -384,6 +443,8 @@ class Client:
         self.parts.update({"viewer": self.viewer, "edit": self.edit, "reply": self.reply})
         self.parts.update({"savefile": self.savefile, "words": self.words, "capture": self.capture,
                            "panel_begun": self.panel_begun, "panel": self.panel})
+        self.parts.update({"press_off": self.press_off, "press_on": self.press_on,
+                           "press_shared": self.press_shared, "press_own": self.press_own})
         self.begun = None  # the panel's fields in the picture after the text's first part
 
     def on_log(self, text):
@@ -676,6 +737,121 @@ class Client:
         check(clicked["target"]["name"] == "input_text" and clicked["target"].get("withheld") is True,
               json.dumps(clicked))
 
+    # OK and Share with AI (mitcad#7113)
+
+    def button_places(self, button):
+        """A button's places in the window, one for each layout of the panel."""
+        log = self.log_path.read_text(encoding="utf-8", errors="replace")
+        return [[int(value) for value in place] for place in
+                re.findall("^Panel Add Comment " + button + r" at (-?\d+),(-?\d+)\b", log, re.MULTILINE)]
+
+    def button_place(self, button):
+        """A button's place in the window, from the panel's last layout."""
+        places = self.button_places(button)
+        check(places, "the panel logged no place of its " + button)
+        return places[-1]
+
+    def laid_out(self, before):
+        """Waits for the places of a panel just opened, which it logs a
+        moment after it shows (`before`: how many there were), and until they
+        stay: a message that goes moves the buttons."""
+        deadline = time.monotonic() + 20
+        count, since = before, time.monotonic()
+        while count == before or time.monotonic() - since < 0.4:
+            check(time.monotonic() < deadline, "the opened panel logged no place of its buttons that stayed")
+            time.sleep(0.05)
+            now = len(self.button_places("third button"))
+            if now != count:
+                count, since = now, time.monotonic()
+
+    def closed(self):
+        """Waits until no panel is open and the design computes nothing,
+        which would refuse a query."""
+        deadline = time.monotonic() + 20
+        while True:
+            state = self.bridge.tool("ui_state", {})
+            if state.get("command") is None and not state["busy"]:
+                return
+            check(time.monotonic() < deadline, "the assistant's OK did not close the panel: " +
+                  json.dumps(state.get("command")))
+            time.sleep(0.05)
+
+    def cannot_press(self):
+        """Every click on it is refused, at its middle and near its corner, and its keys are."""
+        x, y = self.button_place("third button")
+        for click in ({}, {"double": True}, {"button": "right"}, {"button": "middle"}):
+            self.refused("ui_click", {"at": [x, y], **click}, THIRD + " is for the user alone")
+        self.refused("ui_click", {"at": [x - 20, y + 4]}, "only the user reviews and approves")
+        for keys in ("Alt+Return", "Alt+Enter", "Space Alt+Enter"):
+            self.refused("ui_type", {"keys": keys}, THIRD + " is for the user alone")
+        # No name reaches it either: no input, no window's button.
+        for name in ("commandOkThen", THIRD, "share"):
+            self.refused("ui_click", {"input": name}, "shows no input")
+            self.refused("ui_command", {"document": self.document, "inputs": {name: True}, "finish": "keep_open"},
+                         "has no input")
+        self.refused("ui_dialog", {"press": THIRD}, "No dialog is open")
+        state = self.bridge.tool("ui_state", {})
+        check(state["command"]["id"] == "comment.add", "the panel is gone: " + json.dumps(state["command"]))
+
+    def waits(self, comment):
+        """Comment `comment` is there, and its text and images are not given."""
+        comments = {entry["id"]: entry for entry in self.query({"query": "comments"})["comments"]}
+        check(comment in comments, "no %s: %r" % (comment, sorted(comments)))
+        entry = comments[comment]
+        check(entry.get("content") == "pending" and "text" not in entry, json.dumps(entry))
+
+    def press_off(self):
+        """OK and Share with AI while it is off: refused to an assistant all the same"""
+        self.cannot_press()
+
+    def press_on(self):
+        """an assistant presses OK and Share with AI in the user's panel, by click and by its keys: refused"""
+        self.cannot_press()
+        # And it changes the panel, last: the user's next press comes too soon.
+        ran = self.bridge.tool("ui_command", {"document": self.document, "inputs": {"whole_design": True},
+                                              "finish": "keep_open"})
+        check(ran["open"] is True, json.dumps(ran))
+
+    def press_shared(self):
+        """the user's own press, once the panel stood unchanged, shares that comment with its image"""
+        comments = {entry["id"]: entry for entry in self.query({"query": "comments"})["comments"]}
+        check(comments["C3"].get("text") == "".join(PANEL_TEXT) and len(comments["C3"]["attachments"]) == 1,
+              json.dumps(comments["C3"]))
+        # Its bytes come as an image block after the text, as a screenshot's.
+        given = self.bridge.tool("model_query", {"document": self.document, "query": {
+            "query": "comment_attachment", "comment": "C3", "id": comments["C3"]["attachments"][0]["id"]}})
+        check(given.get("image", {}).get("mimeType") == "image/png" and
+              base64.b64decode(given["image"]["data"])[:4] == b"\x89PNG",
+              "the shared comment's image is no picture: " + json.dumps(given["result"]))
+
+    def press_own(self):
+        """nor in a panel it opened and filled in: its Enter and its OK share nothing"""
+        filled = {"whole_design": True, "text": FILLED_IN}
+        before = len(self.button_places("third button"))
+        opened = self.bridge.tool("ui_command", {"document": self.document, "id": "comment.add", "inputs": filled,
+                                                 "finish": "keep_open"})
+        check(opened["open"] is True, json.dumps(opened))
+        self.laid_out(before)
+        self.cannot_press()
+        # Around the panel with Tab: the keyboard never comes to the button.
+        self.bridge.tool("ui_click", {"input": "text"})
+        reached = [self.bridge.tool("ui_type", {"keys": "Tab"})["target"]["name"] for _ in range(12)]
+        check("commandOkThen" not in reached, "Tab reached the button: %r" % reached)
+        entered = self.bridge.tool("ui_click", {"input": "text"})
+        check(entered["target"]["name"] == "input_text", json.dumps(entered))
+        self.bridge.tool("ui_type", {"keys": "Space Enter"})
+        # A posted Enter in the field is not the window's OK.
+        if self.bridge.tool("ui_state", {}).get("command") is not None:
+            clicked = self.bridge.tool("ui_click", {"at": self.button_place("OK")})
+            check(clicked["target"]["name"] == "commandOk", json.dumps(clicked))
+        self.closed()
+        self.waits("C4")
+        done = self.bridge.tool("ui_command", {"document": self.document, "id": "comment.add", "inputs": filled,
+                                               "finish": "ok"})
+        check(done["committed"] is True, json.dumps(done))
+        self.closed()
+        self.waits("C5")
+
     def edit(self):
         """the Edit dialog: neither its text nor its image's name"""
         self.read_dialog("Edit Comment 1", {"commentText": "text", "commentImageName": "label"},
@@ -766,7 +942,8 @@ def main():
         try:
             chat.run(app, "agent-content", work, out, "floating", steps(work, bracket, plate),
                      extra_args=(str(bracket),), on_log=client.on_log, timeout=100,
-                     extra_env={"MITCAD_AGENT_APPROVALS": str(work / "approvals.json")})
+                     extra_env={"MITCAD_AGENT_APPROVALS": str(work / "approvals.json"),
+                                "MITCAD_TEST_AGENT_HOLD_MS": "3000"})
         except RuntimeError as error:
             raise RuntimeError("%s%s" % (error, "; the assistant's part failed first: " + client.problem
                                          if client.problem else "")) from None

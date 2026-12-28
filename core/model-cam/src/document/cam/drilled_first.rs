@@ -16,14 +16,13 @@
 use crate::ops::*;
 
 use super::super::Document;
-use super::{CamComputed, Computed, SetupFrame};
+use super::{CamComputed, Computed, Prints, SetupFrame};
 use crate::cam::engine::Program;
 use crate::cam::engine::stock::{Cutter, Grid, HeightMap};
 use crate::cam::engine::toolpath::Move;
 use crate::cam::{CamMachine, CamOperation, CamSetup, CamTool};
 use crate::kernel::Kernel;
 use std::borrow::Cow;
-use std::collections::BTreeMap;
 
 type P3 = [f64; 3];
 
@@ -43,7 +42,7 @@ const FINEST: f64 = 0.25;
 const TOLERANCE: f64 = 0.01;
 
 /// The box a move's cut can reach, the cutter's radius about it.
-fn reach(from: P3, m: &Move, radius: f64) -> ([f64; 2], [f64; 2]) {
+pub(super) fn reach(from: P3, m: &Move, radius: f64) -> ([f64; 2], [f64; 2]) {
     let to = m.to();
     let (mut lo, mut hi) = (
         [from[0].min(to[0]), from[1].min(to[1])],
@@ -247,7 +246,7 @@ impl<K: Kernel> CamDrilledFirstOps<K> for Document<K> {
     ) -> Result<Program, String> {
         let frame = Ok(*sf);
         let kept = self.side_cache::<CamComputed>();
-        let mut known = BTreeMap::new();
+        let mut known = Prints::default();
         let mut program = Program::new(&setup.name, sf.safe_z);
         // `done` with the operations computed here after it.
         let mut before = Cow::Borrowed(done);

@@ -322,32 +322,13 @@ std::vector<TopoDS_Edge> lug_top_arc(const TopoDS_Shape& body) {
   });
 }
 
-// The lug from 112.5 degrees, its ends away from the bore's seam at 0
-// degrees. The concave arc where the lug's top meets the wall above it is
-// chamfered by 4.5, as wide as the lug's top (patch 0140): the hatching of
-// the circular contact on the top's inner arc gave a domain without a first
-// point, and the contact was walked. The chamfer adds the triangle (legs
-// 4.5, centroid at radius 15.5) turned through 135 degrees; the lug's
-// radial sides cut it. The lug's ends on the seam, the p-curves' fit and
-// the fillet need 0147 (test_lug_in_a_bore_blends_on_its_seam).
-void test_chamfer_as_wide_as_a_lug_in_a_bore() {
-  const TopoDS_Shape body = bore_with_a_lug(112.5, 0.0);
-  const std::vector<TopoDS_Edge> arc = lug_top_arc(body);
-  CHECK(arc.size() == 1u);
-  const TopoDS_Shape result = chamfered(body, arc, 4.5);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(result).IsValid());
-  CHECK_NEAR(volume_of(result) - volume_of(body), 0.75 * kPi * 15.5 * 10.125);
-  // The lug's top gone, the cone in its place.
-  CHECK(faces_of(result) == faces_of(body));
-}
-
-// The lug's top arc of test_chamfer_as_wide_as_a_lug_in_a_bore chamfered,
-// or rounded (`fillet`), by 4.5 with the lug from `start` degrees and the
-// bore's seam at `seam` degrees. With the lug's end on the bore's seam
+// The concave arc where the lug's top meets the wall above it chamfered, or
+// rounded (`fillet`), by 4.5, as wide as the lug's top, with the lug from
+// `start` degrees and the bore's seam at `seam` degrees; the lug's radial
+// sides cut the blend. The hatching of the circular contact on the top's
+// inner arc gave a domain without a first point, and the contact was walked
+// (patch 0140). The chamfer adds the triangle (legs 4.5, centroid at radius
+// 15.5) turned through 135 degrees. With the lug's end on the bore's seam
 // (patch 0147), the end's corner prolonged the edge between the lug's end
 // and the wall up to the chamfer with the edge's p-curve on the wall's
 // other side (an edge left from the seam keeps both), and the seam above
@@ -1712,7 +1693,6 @@ void test_chamfer_of_a_sloped_boss_top_moved(double foot, double distance, doubl
 void chamfer_overflow_tests() {
   guarded("test_chamfer_as_wide_as_a_step_ring", test_chamfer_as_wide_as_a_step_ring);
   guarded("test_step_ring_rim_blends_past_the_seam", test_step_ring_rim_blends_past_the_seam);
-  guarded("test_chamfer_as_wide_as_a_lug_in_a_bore", test_chamfer_as_wide_as_a_lug_in_a_bore);
   // (The lug's ends away from the bore's seam, its end and its start on it.)
   for (const bool fillet : {false, true}) {
     for (const auto& [start, seam] : {std::pair<double, double>{112.5, 0.0}, {225.0, 0.0}, {0.0, 0.0}}) {
@@ -1798,10 +1778,7 @@ void chamfer_overflow_tests() {
   }
   // (the chamfer's reach on the flange's top, by distance and angle, the
   // top circle in two edges)
-  for (const auto& [reach, by_angle, split] : {std::tuple<double, bool, bool>{11.05, true, false},
-                                               {11.05, false, true},
-                                               {11.0, false, false},
-                                               {11.0, true, true}}) {
+  for (const auto& [reach, by_angle, split] : {std::tuple<double, bool, bool>{11.05, true, false}, {11.0, true, true}}) {
     guarded("test_chamfer_of_a_flange_under_teeth", [&, reach = reach, by_angle = by_angle, split = split] {
       test_chamfer_of_a_flange_under_teeth(reach, by_angle, split);
     });

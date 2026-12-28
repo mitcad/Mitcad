@@ -12,13 +12,13 @@ application's preference `cloud/service`).
 | `http` | The checked service address (`https`, or `http` to this computer only) and one call per endpoint the app uses; the service's errors read into classes with words |
 | `auth` | OAuth 2.0 authorization code with PKCE (S256) and a loopback redirect on 127.0.0.1; refresh and revocation |
 | `session` | The signed-in sessions of the process: the access token in memory, refreshed before it expires and once after a 401; refreshes serialized, rotated refresh tokens handed to the app with a generation |
-| `workcopy` | Working copies: the state file, fetching (B-rep blobs named by their decompressed data), the upload queue, uploads (missing blobs, then the version on its base; the project's picture `PREVIEW_FILE` first), the whole-file choices of a held upload (a save made since the choice stays and waits, mitcad#6838; so does a design written but not queued yet when an update or a choice would replace it, mitcad#6889; one written just after goes on the version its window compared, `State::earlier`, mitcad#6895), Move to MitCad Cloud (designs, the project's marker and its picture only, `is_moved_path`, mitcad#2467), Publish Design to MitCad Cloud (one design's copy with its stored files, `read_design`, mitcad#2470) |
+| `workcopy` | Working copies: the state file, fetching (B-rep blobs named by their decompressed data), the upload queue, uploads (missing blobs, then the version on its base; the project's picture `PREVIEW_FILE` first), the whole-file choices of a held upload (a save made since the choice stays and waits, mitcad#6838; so does a design written but not queued yet when an update or a choice would replace it, mitcad#6889; one written just after goes on the version its window compared, `State::earlier`, mitcad#6895, or knew where the file was missing, mitcad#7035), Move to MitCad Cloud (designs, the project's marker and its picture only, `is_moved_path`, mitcad#2467), Publish Design to MitCad Cloud (one design's copy with its stored files, `read_design`, mitcad#2470) |
 | `project_files` | Which files go as files of a project (mitcad#6480): designs and MitCad's own few files, in a library's project also its pictures, JSON files and licence, as the service takes them; any other waits for no upload, and a queue an earlier MitCad stopped at one is mended when the working copy is read |
 | `stores` | The files of a project's stores a design names, one list for every upload (mitcad#6461): B-rep files as they are and the drawings' 2D drafting files as zlib data, blob references of the design's version, never files of the project; read, packed, unpacked at their places and copied |
 | `history` | The saved versions a move with all saved history still has to upload (mitcad#6491): noted in the working copy's state before the first one goes, sent before the waiting saves by the next upload, read again from the local project; a design whose versions cannot go any more is named and gets its newest version alone. `src/tests/history_6491.rs`: interrupted offline, by a full storage and by a cancel, a part's, with the local project gone, after someone else's save, with a design saved meanwhile |
 | `rights` | Who has access and why; grants |
 | `events` | The live events' WebSocket on a thread of its own (the HTTP upgrade here, tungstenite's frames over TCP or rustls), polled by the app |
-| `feedback` | Feedback and bug reports (mitcad#1961): the policy's preselection, per-part visibility, the outbox, resumable attachment uploads, submitting, the user's reports, similar issues and Me Too; the report kinds open to the caller, the question kind and the vote limits (mitcad#2725) |
+| `feedback` | Feedback and bug reports (mitcad#1961): the policy's preselection, per-part visibility, the outbox, resumable attachment uploads, submitting, the user's reports, similar issues and Me Too; the report kinds open to the caller, the question kind and the vote limits (mitcad#2725); an imported assembly's files as one zip (`feedback/pack.rs`) and files added to a report already sent (`feedback/add.rs`; mitcad#7096) |
 | `identity` | The installed app as an identity (mitcad-cloud#36, the service's `docs/app-identity.md`): an Ed25519 key made here (`ring`), the bot check solved (ALTCHA's proof of work), registration and key sign-in by signed challenges (`session` signs a new one when the token expires), notices of replies, the one-time web link |
 | `community` | The community (mitcad#2335): the gallery's categories and licences, the search over the current publications (text, category, tags (mitcad#2386, every one must match, at most five), pages by cursor), Explore over projects (`GET /projects`: published ones, drafts too only when asked, mitcad-cloud#54), a publication's page and pictures, public and without a sign-in unless signed in with an account; the fork of a publication, or of a draft as a project, into the user's own space (an account only; `reuse` answers an earlier one) |
 | `community_parts` | Insert from Community (mitcad#2360): a publication, or a draft, fetched into this computer's cache of Community parts by a reused fork and a plain download, with its record (`community-part.json`: where it came from, its licence, attribution and design versions) and `ATTRIBUTION.txt` beside its designs; taken from the cache again while its designs are at the same versions |
@@ -55,7 +55,13 @@ events, rights, B-rep blobs, a file shared alone, new and moved projects,
 the UI scenario; `src/tests/feedback.rs`: the policy, a private design zip
 that never shows publicly, a broken chunk continued, an offline report
 that waits, the size limit, the duplicate key, an organisation's private
-report, similar issues and Me Too; `src/tests/drafting_6461.rs`: a design's 2D drafting from a save, a moved
+report, similar issues and Me Too; `src/tests/feedback_files.rs`
+(mitcad#7096): files added to a sent report, over the limit, interrupted
+and continued, refused, and an imported assembly's files as one private
+zip or, too large, the report without them (the zip's paths:
+`src/feedback/pack_tests.rs`; `/feedback/issues/{issue_id}/files` is in
+`api/openapi.yaml` when it is next updated from the service);
+`src/tests/drafting_6461.rs`: a design's 2D drafting from a save, a moved
 project, one part, the saved history and a published design, and back on
 another computer, in an older version's folder and in a publication opened,
 the stand-in refusing any other file in a project as the service does
@@ -158,7 +164,10 @@ once. A component's preview carries its picture's hash as its `ETag` and
 answers `If-None-Match` with it by `304`, as the service does; the control
 `/fake/library-previews` (`library`) renders the current version's pictures
 again without a new version (160 x 120, a new `ETag`), for Update in Insert
-from Library fetching a changed picture (mitcad#4684). The control
+from Library fetching a changed picture (mitcad#4684); with `too_many` it
+has every picture refused with `429` and that many seconds of `Retry-After`
+(0: no more), and `/fake/state` counts the pictures asked for with an
+account's sign-in and without one (`preview_reads`, mitcad#7304). The control
 `/fake/library-downloads` (`used_up`) has the accounts' downloads of the day
 used up (mitcad#6917): a library's files are refused with `429` in the
 service's words, its page is not. The web page's
@@ -186,6 +195,12 @@ build's consent asked once, a channel's name checked before anything is
 sent); the stand-in's scenario `trials` and its controls `/fake/trials-…`
 (`src/fake/world/trials.rs`); `tools/ui-trial-test.sh` updates a trial from
 it. The signed manifest is verified by `core/update`, not here.
+
+Libraries for a newer MitCad (mitcad#7272): `src/tests/library_needs_7272.rs`
+(the newest version that this MitCad can use is offered and downloaded, one
+for a newer MitCad refused as `needs_mitcad` before any file of it, a
+`min_mitcad` that is no version told and not used); the stand-in's control
+`/fake/library-newer` takes `min_mitcad`.
 
 MitCad's libraries for Pro and Enterprise subscribers (mitcad#6093, the
 service's mitcad-cloud#172): `src/tests/subscriber_libraries.rs` (listed

@@ -8,11 +8,10 @@
 //! styles and a multileader's context data ([`super::mleader`]); image
 //! definition reactors and the annotative context data of other kinds
 //! ([`super::context`]); a block's draw order, the raster variables and
-//! named page setups (mitcad#6406); an object kept as stored written back as it was,
-//! from R2007 or R2010 into R2013 as a proxy ([`super::proxy`]). The other
+//! named page setups (mitcad#6406); an object kept as stored written back
+//! as it was, in another version as a proxy ([`super::proxy`]). The other
 //! objects without a layout here are left out, and so are the kinds the
-//! version has no place for or whose layout in it is not checked
-//! ([`super::refused`]).
+//! version has no place for.
 
 use crate::Version;
 use crate::fixture::ObjectWriter;
@@ -38,10 +37,6 @@ pub(super) fn write(cx: &mut Cx, rec: &Rec, handle: u64) {
     }
     if super::table::needs_r2004(kind) && !super::table::written_in(cx.v) {
         cx.leave(kind, super::table::BEFORE_R2004);
-        return;
-    }
-    if cx.refuses(kind) {
-        cx.leave(kind, super::REFUSED);
         return;
     }
     let known = matches!(

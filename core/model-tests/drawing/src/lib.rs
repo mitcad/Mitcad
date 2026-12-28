@@ -317,3 +317,33 @@ mod drawing_parameter_users_6738_tests;
 // The zones of a sheet's frame, and the zone in a section's and a detail's
 // label (mitcad#6959).
 mod zones_6959_tests;
+// Fit the Sheet's scale beside a body without bounds, under many hole
+// callouts, on a sheet full of title block and of an explode view
+// (mitcad#6948).
+mod fit_scale_6948_tests;
+// Inspection balloons, fiducials, inspection tables and the fields of the
+// exported PDF (mitcad#6963).
+mod inspection_6963_tests;
+// A model space view turned on the sheet: its 2D drafting, frame,
+// annotations, drawing sketches and links together, its DXF file and a
+// design saved before (mitcad#6837).
+mod turned_model_space_view_6837_tests;
+// Views moved to another sheet, and views whose parent is on another sheet
+// (mitcad#6961).
+mod move_views_6961_tests;
+// Views at the sheet's scale and the scale written under a view at another
+// (mitcad#6965).
+mod sheet_scale_6965_tests;
+// The zone an inspection table's Fiducial column names is the one the
+// sheet's frame marks (mitcad#7074).
+mod fiducial_zones_7074_tests;
+// Show Zone in Label of a view on another sheet than its parent
+// (mitcad#7114).
+mod zone_apart_7114_tests;
+// The table and balloons of equal library parts that keep their components
+// (mitcad#7319).
+mod library_balloons_7319_tests;
+// Assembly instructions made of an exploded view: the pages of a cabinet
+// with screws, following the design with what the user did on them
+// (mitcad#7285).
+mod assembly_instructions_7285_tests;

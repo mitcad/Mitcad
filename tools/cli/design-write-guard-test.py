@@ -31,10 +31,12 @@ import sys
 import uuid
 from pathlib import Path
 
+import test_time_scale
+
 CLI = sys.argv[1]
 WORK = Path(sys.argv[2])
 GIT = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] and not sys.argv[3].endswith("NOTFOUND") else None
-TIMEOUT = 240
+TIMEOUT = test_time_scale.limit(240)
 REFUSED = 6
 AUTHOR = "Mitcad Test <test@example.invalid>"
 

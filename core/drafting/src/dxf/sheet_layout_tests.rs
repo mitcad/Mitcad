@@ -8,9 +8,6 @@
 //! a new sheet's in its place among them, and nothing else of a kept
 //! layout changes. Each case in an R2013 (`AC1027`) and an R2000
 //! (`AC1015`) file.
-//!
-//! With `MITCAD_DXF_PROBE_DIR` set, the files written are saved there
-//! (`5105-*.dxf`), to be opened by another program's reader.
 
 use std::collections::HashSet;
 
@@ -163,14 +160,9 @@ fn sheets(list: &[(&str, &str)]) -> WriteOptions {
     }
 }
 
-/// Written (and saved for a probe when asked), and read again.
-fn written(d: &Drafting, options: &WriteOptions, name: &str, version: &str) -> (Vec<u8>, DxfRead) {
+/// Written, and read again.
+fn written(d: &Drafting, options: &WriteOptions) -> (Vec<u8>, DxfRead) {
     let bytes = write_bytes(d, options);
-    if let Some(dir) = std::env::var_os("MITCAD_DXF_PROBE_DIR") {
-        let dir = std::path::PathBuf::from(dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(format!("5105-{name}-{version}.dxf")), &bytes).unwrap();
-    }
     let back = read(&bytes).unwrap_or_else(|e| panic!("{e}\n{}", String::from_utf8_lossy(&bytes)));
     (bytes, back)
 }
@@ -299,7 +291,7 @@ fn a_deleted_sheet_s_layout_is_in_no_part_of_the_file() {
         let mut d = first.drafting.clone();
         d.papers.remove("*Paper_Space0");
         let options = sheets(&[("*Paper_Space", "One"), ("*Paper_Space1", "Three")]);
-        let (bytes, back) = written(&d, &options, "second-deleted", version);
+        let (bytes, back) = written(&d, &options);
         assert_eq!(
             layouts(&back),
             expected(&[("*Paper_Space", "One", 1), ("*Paper_Space1", "Three", 2)]),
@@ -354,7 +346,7 @@ fn a_deleted_sheet_s_paper_space_kept_in_the_drawing_is_not_written() {
     for version in VERSIONS {
         let first = first(version);
         let options = sheets(&[("*Paper_Space", "One"), ("*Paper_Space0", "Two")]);
-        let (bytes, back) = written(&first.drafting, &options, "third-deleted", version);
+        let (bytes, back) = written(&first.drafting, &options);
         assert_eq!(
             layouts(&back),
             expected(&[("*Paper_Space", "One", 1), ("*Paper_Space0", "Two", 2)]),
@@ -380,7 +372,7 @@ fn the_first_sheet_takes_the_paper_space_of_a_deleted_first_one() {
         let mut d = first.drafting.clone();
         d.papers.remove("*Paper_Space");
         let options = sheets(&[("*Paper_Space0", "Two"), ("*Paper_Space1", "Three")]);
-        let (bytes, back) = written(&d, &options, "first-deleted", version);
+        let (bytes, back) = written(&d, &options);
         // Two's layout is the file's `*Paper_Space`.
         assert_eq!(
             layouts(&back),
@@ -423,12 +415,7 @@ fn the_first_sheet_takes_the_paper_space_of_a_deleted_first_one() {
         );
         // Written again as read: the same.
         let again_options = sheets(&[("*Paper_Space", "Two"), ("*Paper_Space1", "Three")]);
-        let (_, again) = written(
-            &back.drafting,
-            &again_options,
-            "first-deleted-again",
-            version,
-        );
+        let (_, again) = written(&back.drafting, &again_options);
         assert_eq!(layouts(&again), layouts(&back), "{version}");
     }
 }
@@ -443,7 +430,7 @@ fn moved_sheets_are_written_in_their_order() {
             ("*Paper_Space", "One"),
             ("*Paper_Space0", "Two"),
         ]);
-        let (bytes, back) = written(&first.drafting, &options, "moved", version);
+        let (bytes, back) = written(&first.drafting, &options);
         assert_eq!(
             layouts(&back),
             expected(&[
@@ -470,7 +457,7 @@ fn moved_sheets_are_written_in_their_order() {
             ("*Paper_Space", "One"),
             ("*Paper_Space0", "Two"),
         ]);
-        let (_, twice) = written(&back.drafting, &again, "moved-again", version);
+        let (_, twice) = written(&back.drafting, &again);
         assert_eq!(layouts(&twice), layouts(&back), "{version}");
     }
 }
@@ -485,7 +472,7 @@ fn a_new_sheet_s_layout_is_written_in_its_place() {
             ("*Paper_Space0", "Two"),
             ("*Paper_Space1", "Three"),
         ]);
-        let (_, back) = written(&first.drafting, &options, "added", version);
+        let (_, back) = written(&first.drafting, &options);
         let names: Vec<(String, i64)> = back
             .layouts
             .iter()

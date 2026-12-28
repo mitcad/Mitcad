@@ -19,6 +19,7 @@
 #include <QWidget>
 
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../sketch/SketchController.hpp"
 #include "../view/SketchDashes.hpp"
 #include "DrawingSheetView.hpp"
@@ -508,7 +509,8 @@ void DrawingSketchEditor::readMap() {
     m_modelSpace = answer.value(QStringLiteral("model_space")).toBool();
   } catch (const std::exception& e) {
     // Gone (its view deleted): the window closes the edit.
-    qDebug().noquote() << QStringLiteral("Drawing sketch editor map not read: %1").arg(QString::fromUtf8(e.what()));
+    qDebug().noquote() << QStringLiteral("Drawing sketch editor map not read: %1")
+                              .arg(logname::text(QString::fromUtf8(e.what())));
   }
 }
 
@@ -644,7 +646,8 @@ QJsonObject DrawingSketchEditor::commandEdgeAt(const QPointF& position) const {
     const QString found = m_modelSpace ? QStringLiteral("drafted") : QStringLiteral("pick");
     return answer.value(found).isObject() ? answer : QJsonObject();
   } catch (const std::exception& e) {
-    qDebug().noquote() << QStringLiteral("Drawing sketch editor edge not read: %1").arg(QString::fromUtf8(e.what()));
+    qDebug().noquote() << QStringLiteral("Drawing sketch editor edge not read: %1")
+                              .arg(logname::text(QString::fromUtf8(e.what())));
     return {};
   }
 }

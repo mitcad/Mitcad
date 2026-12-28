@@ -61,6 +61,12 @@ std::optional<double> unitSize(ParameterKind kind, const QString& unit, double b
   return std::nullopt;
 }
 
+// Degrees as a hint shows them: "45°", "22.5°".
+QString degreesText(double degrees) { return plainDecimal(degrees, 2) + QStringLiteral("°"); }
+
+// Whether the hints say the value's own steps, which are an angle's.
+bool ownSteps(const ValueStepLimit& limit) { return limit.step > 0.0; }
+
 // The decimals a step needs: 0 for 1 and 10, 1 for 0.1.
 int decimalsOf(double step) {
   double size = std::abs(step);
@@ -70,6 +76,48 @@ int decimalsOf(double step) {
     ++decimals;
   }
   return decimals;
+}
+
+// A plain value's parts as the text has them, where its number starts and
+// the size of its unit in mm or degrees.
+struct PlainValue {
+  QString naming; // `name = `, the field's own parameter (mitcad#231)
+  QString number;
+  QString space; // between the number and the unit
+  QString unit;
+  int start = 0;
+  double size = 1.0;
+};
+
+// An optional `name = `, a number with an optional sign and a decimal point
+// or comma, and at most one word after it, which must be a unit of the
+// kind: no operator, no parameter, no exponent.
+std::optional<PlainValue> plainValue(const QString& text, ParameterKind kind, double bareUnit) {
+  static const QRegularExpression plain(
+      QStringLiteral(R"(^\s*((?:[^\W\d]\w*\s*=(?!=)\s*)?)([-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+))(\s*)([^\s\d.,+\-*/^()=;<>!%"']*)\s*$)"),
+      QRegularExpression::UseUnicodePropertiesOption);
+  const QRegularExpressionMatch match = plain.match(text);
+  if (!match.hasMatch()) {
+    return std::nullopt;
+  }
+  PlainValue value;
+  value.naming = match.captured(1);
+  value.number = match.captured(2);
+  value.space = match.captured(3);
+  value.unit = match.captured(4);
+  value.start = static_cast<int>(match.capturedStart(2));
+  const std::optional<double> size = unitSize(kind, value.unit, bareUnit);
+  if (!size) {
+    return std::nullopt;
+  }
+  value.size = *size;
+  return value;
+}
+
+// The percent sign at the end of a ratio's text, with the blanks around it.
+QRegularExpressionMatch percentSign(const QString& text) {
+  static const QRegularExpression percent(QStringLiteral(R"(\s*%\s*$)"));
+  return percent.match(text);
 }
 
 } // namespace
@@ -89,7 +137,16 @@ double valueStepFactor(Qt::KeyboardModifiers modifiers, bool macKeys) {
   return 0.0;
 }
 
-QString valueStepHint(bool macKeys) {
+QString valueStepHint(bool macKeys, const ValueStepLimit& limit) {
+  if (ownSteps(limit)) {
+    const double fine = limit.fine > 0.0 ? limit.fine : limit.step;
+    if (std::abs(fine - limit.step) < 1e-9) {
+      return QCoreApplication::translate("ValueStep", "Up/Down steps by %1").arg(degreesText(limit.step));
+    }
+    return (macKeys ? QCoreApplication::translate("ValueStep", "Up/Down steps by %1; Option by %2")
+                    : QCoreApplication::translate("ValueStep", "Up/Down steps by %1; Ctrl by %2"))
+        .arg(degreesText(limit.step), degreesText(fine));
+  }
   return macKeys ? QCoreApplication::translate("ValueStep", "Up/Down steps the value; Shift ×10, Option ×0.1")
                  : QCoreApplication::translate("ValueStep", "Up/Down steps the value; Shift ×10, Ctrl ×0.1");
 }
@@ -99,8 +156,7 @@ std::optional<QString> steppedValue(const QString& text, ParameterKind kind, dou
   if (kind == ParameterKind::Ratio) {
     // A step is 1 %: of "12 %" the number before the sign, of the fraction
     // 0.12 a hundredth (mitcad#6184).
-    static const QRegularExpression percent(QStringLiteral(R"(\s*%\s*$)"));
-    const QRegularExpressionMatch sign = percent.match(text);
+    const QRegularExpressionMatch sign = percentSign(text);
     const double hundredth = sign.hasMatch() ? 1.0 : 0.01;
     ValueStepLimit shown = limit;
     shown.minimum = limit.minimum * 100.0 * hundredth;
@@ -115,30 +171,27 @@ std::optional<QString> steppedValue(const QString& text, ParameterKind kind, dou
   if (kind == ParameterKind::Text || !std::isfinite(step) || step == 0.0) {
     return std::nullopt;
   }
-  // An optional `name = ` (the field's own parameter, mitcad#231), a number
-  // with an optional sign and a decimal point or comma, and at most one
-  // word after it, which must be a unit of the kind: no operator, no
-  // parameter, no exponent.
-  static const QRegularExpression plain(
-      QStringLiteral(R"(^\s*((?:[^\W\d]\w*\s*=(?!=)\s*)?)([-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+))(\s*)([^\s\d.,+\-*/^()=;<>!%"']*)\s*$)"),
-      QRegularExpression::UseUnicodePropertiesOption);
-  const QRegularExpressionMatch match = plain.match(text);
-  if (!match.hasMatch()) {
+  const std::optional<PlainValue> plain = plainValue(text, kind, bareUnit);
+  if (!plain) {
     return std::nullopt;
   }
-  const QString naming = match.captured(1);
-  QString number = match.captured(2);
-  const QString space = match.captured(3);
-  const QString unit = match.captured(4);
-  const std::optional<double> size = unitSize(kind, unit, bareUnit);
-  if (!size) {
-    return std::nullopt;
-  }
+  QString number = plain->number;
   number.replace(QLatin1Char(','), QLatin1Char('.'));
   bool ok = false;
   const double value = number.toDouble(&ok); // the C locale: points only
   if (!ok || !std::isfinite(value)) {
     return std::nullopt;
+  }
+  if (ownSteps(limit)) {
+    // To the next multiple of the value's own step, or of its fine one.
+    const double by = (std::abs(step) < 1.0 && limit.fine > 0.0 ? limit.fine : limit.step) / plain->size;
+    const double at = value / by;
+    double next = (step > 0.0 ? std::floor(at + 1e-6) + 1.0 : std::ceil(at - 1e-6) - 1.0) * by;
+    if (std::isfinite(limit.minimum) && next < limit.minimum / plain->size) {
+      next = std::min(value, limit.minimum / plain->size);
+    }
+    return QString(plain->naming + plainDecimal(next, 6) + (plain->unit.isEmpty() ? QString() : plain->space) +
+                   plain->unit);
   }
   const qsizetype point = number.indexOf(QLatin1Char('.'));
   const int written = point < 0 ? 0 : static_cast<int>(number.size() - point - 1);
@@ -146,7 +199,7 @@ std::optional<QString> steppedValue(const QString& text, ParameterKind kind, dou
   double next = value + step;
   if (std::isfinite(limit.minimum) && step < 0.0) {
     // The minimum in the unit shown (1 for a count, 0 for a length).
-    const double least = limit.minimum / *size;
+    const double least = limit.minimum / plain->size;
     const double slack = 1e-9 * std::max(1.0, std::abs(least));
     if (limit.above ? next <= least + slack : next < least - slack) {
       if (limit.above || value <= least + slack) {
@@ -157,7 +210,29 @@ std::optional<QString> steppedValue(const QString& text, ParameterKind kind, dou
     }
   }
   // Without a unit the space is only trailing blank, which is dropped.
-  return QString(naming + plainDecimal(next, decimals) + (unit.isEmpty() ? QString() : space) + unit);
+  return QString(plain->naming + plainDecimal(next, decimals) + (plain->unit.isEmpty() ? QString() : plain->space) +
+                 plain->unit);
+}
+
+std::optional<PlainValueRange> plainValueRange(const QString& text, ParameterKind kind) {
+  QString value = text;
+  if (kind == ParameterKind::Ratio) {
+    // "12 %" or the fraction 0.12 (mitcad#6184), as steppedValue reads it.
+    if (const QRegularExpressionMatch sign = percentSign(text); sign.hasMatch()) {
+      value.truncate(sign.capturedStart());
+    }
+    kind = ParameterKind::Unitless;
+  }
+  const std::optional<PlainValue> plain = plainValue(value, kind, 1.0);
+  if (!plain) {
+    return std::nullopt;
+  }
+  // The unit or the percent sign is the last thing in the text.
+  int end = static_cast<int>(text.size());
+  while (end > plain->start && text.at(end - 1).isSpace()) {
+    --end;
+  }
+  return PlainValueRange{plain->start, end - plain->start};
 }
 
 ValueStepLimit sketchDimensionStepLimit(const QString& type, bool signedOffset) {
@@ -184,7 +259,16 @@ ValueStepLimit sketchDimensionStepLimit(const QString& type, bool signedOffset) 
 
 bool valueSteppable(const QString& text, ParameterKind kind) { return steppedValue(text, kind, 1.0).has_value(); }
 
-QString valueStepButtonHint(bool macKeys) {
+QString valueStepButtonHint(bool macKeys, const ValueStepLimit& limit) {
+  if (ownSteps(limit)) {
+    const double fine = limit.fine > 0.0 ? limit.fine : limit.step;
+    if (std::abs(fine - limit.step) < 1e-9) {
+      return QCoreApplication::translate("ValueStep", "Steps by %1; hold to repeat").arg(degreesText(limit.step));
+    }
+    return (macKeys ? QCoreApplication::translate("ValueStep", "Steps by %1; Option by %2; hold to repeat")
+                    : QCoreApplication::translate("ValueStep", "Steps by %1; Ctrl by %2; hold to repeat"))
+        .arg(degreesText(limit.step), degreesText(fine));
+  }
   return macKeys
              ? QCoreApplication::translate("ValueStep", "Steps the value; Shift ×10, Option ×0.1; hold to repeat")
              : QCoreApplication::translate("ValueStep", "Steps the value; Shift ×10, Ctrl ×0.1; hold to repeat");

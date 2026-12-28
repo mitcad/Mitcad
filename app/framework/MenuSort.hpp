@@ -65,7 +65,12 @@ struct MenuSortEntry {
 // The entries' indices in their sorted order: each run of entries between
 // fixed ones sorted by label (case-insensitive, numbers by their value, in
 // `locale`'s collation), entries with the same label in their order; the
-// fixed ones at their own indices.
+// fixed ones at their own indices. A number is a run of digits ("Item 2"
+// before "Item 10") with its fraction after a dot ("0.25 mm" before
+// "0.5 mm"); in a longer chain ("1.2.10") each part is a number of its
+// own. A minus sign is text, and "02" is the same as "2". The same on every
+// platform (mitcad#7322): the labels' numbers are written out for the
+// collation, not left to its numeric mode, which not every one has.
 std::vector<int> menuSortOrder(const std::vector<MenuSortEntry>& entries, const QLocale& locale);
 
 // The label an entry is sorted by: its text without the mnemonic's "&"

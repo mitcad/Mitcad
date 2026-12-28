@@ -89,6 +89,10 @@ struct MountPart {
   // `library.config` and `parameters`; true when the panel changed with it
   // (the threads that size offers). Set while the card shows options.
   std::function<bool(const QJsonObject& size)> showSize;
+  // The pick whose place the view shows elsewhere (mitcad#7310: the rim of
+  // the hole the component goes into, not the collar's outer edge clicked),
+  // by its log description; empty for none.
+  QString shownElsewhere;
 };
 
 // The command's id, started by Insert from Library.

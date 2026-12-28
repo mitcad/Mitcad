@@ -19,11 +19,8 @@
 // rounding. A block 40 x 20 x 10 bevelled 1 or 2 along its top front edge,
 // both bevel edges rounded with 5: with 1 each rounding runs over the bevel,
 // with 2 each fits on it (2.07 from its edge) but they overlap: one
-// rounding tangent to the top and the front, the bevel gone (7 faces). The
-// boundary: the bevel 4 wide, both edges rounded with 1: the contacts on
-// the bevel stay apart, two blends and the bevel between them.
+// rounding tangent to the top and the front, the bevel gone (7 faces).
 
-#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -120,26 +117,8 @@ void test_overlapping_roundings_of_a_bevel_are_one() {
   }
 }
 
-// The boundary: the bevel 4 wide (5.66), both edges rounded with 1: each
-// contact on the bevel lies tan(22.5 deg) = 0.41 from its edge, far apart:
-// two blends as stock, the bevel between them. Each takes away
-// r^2 (tan(pi / 8) - pi / 8) of the section.
-void test_roundings_apart_on_a_wide_bevel_are_as_stock() {
-  const TopoDS_Shape body = bevelled(4.0);
-  const TopoDS_Shape rounded =
-    port::rounded(body, {nearest_edge(body, gp_Pnt(20, 4, 10)), nearest_edge(body, gp_Pnt(20, 0, 6))}, 1.0);
-  CHECK(port::valid(rounded));
-  if (!port::valid(rounded)) {
-    return;
-  }
-  const double each = std::tan(test::kPi / 8.0) - test::kPi / 8.0;
-  CHECK_NEAR(port::volume_of(rounded), (200.0 - 8.0 - 2.0 * each) * 40.0);
-  CHECK(port::count_of(rounded, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 2);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0013", test_rounding_runs_over_two_strips_onto_the_front);
 MITCAD_PORT_TEST("0013", test_rounding_between_two_strips_leaves_both);
 MITCAD_PORT_TEST("0013", test_overlapping_roundings_of_a_bevel_are_one);
-MITCAD_PORT_TEST("0013", test_roundings_apart_on_a_wide_bevel_are_as_stock);

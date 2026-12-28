@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # The Start page at a display scale other than 100 % (mitcad#2975, GitHub
 # mitcad/Mitcad#979: on Windows at 125 % the welcome area stayed white),
-# with a new user's settings and the two recent designs of
-# start-page-open-fixture.mitcad-ui, in any interface language:
+# with a new user's settings and two recent designs, open-b.mitcad the
+# newest, then open-a.mitcad (start-page-open-fixture.mitcad-ui on Windows,
+# the runner's settings on Linux), in any interface language:
 #   1. At launch: the page shown over the view ("Start page geometry"),
 #      painted and presented after the window was shown, and again on a
 #      repaint of the whole window.
@@ -28,7 +29,6 @@ expect-ever '^Paint check after the window was shown: ' 30
 wait-idle
 
 # 1. A repaint of the whole window at launch.
-sleep 300
 mark
 window-repaint
 wait-log '^Paint check after a repaint of the whole window: ' 30
@@ -39,7 +39,6 @@ wait-log '^Paint check after a repaint of the whole window: ' 30
 # went to its place of an earlier layout (0.94.0-rc5).
 reveal-widget startPageCardsArea
 wait-idle
-sleep 300
 mark
 click-logged '^Start page card open-a\.mitcad at '
 expect-log '^Start page chosen: open open-a\.mitcad$'
@@ -62,7 +61,6 @@ capture-view-point-tint drawn 0,0,20 8,21,20
 expect-less 8 ${drawn}
 
 # 3. Home: the page again.
-sleep 300
 mark
 click-logged '^Ribbon tab START at '
 wait-log '^Start page shown$' 10
@@ -76,7 +74,6 @@ wait-idle
 reveal-widget startPageAction_file.new_design
 wait-log '^Start page action (New Design|Neue Konstruktion) at ' 10
 wait-idle
-sleep 300
 mark
 window-repaint
 wait-log '^Paint check after a repaint of the whole window: ' 30
@@ -86,7 +83,7 @@ wait-log '^Paint check after a repaint of the whole window: ' 30
 mark
 window-resize 820 520
 wait-idle
-sleep 500
+wait-log '^Start page geometry: ' 10
 mark
 window-repaint
 wait-log '^Paint check after a repaint of the whole window: ' 30
@@ -94,7 +91,6 @@ wait-idle
 # The smaller window may scroll New Design out of sight again.
 reveal-widget startPageAction_file.new_design
 wait-idle
-sleep 300
 mark
 click-logged '^Start page action (New Design|Neue Konstruktion) at '
 expect-log '^Start page chosen: (New Design|Neue Konstruktion)$'

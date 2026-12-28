@@ -138,16 +138,6 @@ expect_none() {
 
 type_text() { ui_type_text "$1"; }
 
-expect_exit() {
-  for _ in $(seq 1 50); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: Mitcad did not exit"
-  UI_RUNNER=""
-  echo "ok   $1"
-}
-
 quit() {
   ui_focus_main
   ui_key ctrl+q
@@ -183,7 +173,7 @@ answer_trust() {
 B_LOG=$WORK/b.log
 start_b() {
   XDG_CONFIG_HOME=$WORK/b-config XDG_DATA_HOME=$WORK/b-data XDG_CACHE_HOME=$WORK/b-cache \
-    "$UI_APP" --no-recovery --chrome=docked --open "$1" > "$B_LOG" 2>&1 &
+    "$UI_APP" --no-recovery --open "$1" > "$B_LOG" 2>&1 &
   B_PID=$!
   B_WINDOW=""
   for _ in $(seq 1 100); do

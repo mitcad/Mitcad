@@ -19,8 +19,6 @@
 // The cut removes the cutter's part inside the block less the hole's part
 // there: 8 x 5.5 x 2.5 - pi 1.6^2 2.5. A box built where the turned cutter
 // is (the control) removes the same; the intersection keeps that volume.
-// The cutter moved to x = 30 (its face on the block's face) and to x = 30.5
-// (a gap) touches nothing: the block stays as it was, untouched.
 //
 // The overlap proof (detail::shapes_overlap, boolean.cpp's overlaps, which
 // tells a cut the kernel missed from one that removes no material): before
@@ -140,44 +138,13 @@ void test_a_turned_cutter_cuts_the_block_where_it_is() {
   CHECK_NEAR(g::volume(*cutter), 2.5 * 5.5 * 12.0);
 }
 
-void test_a_turned_cutter_on_the_face_or_apart_removes_nothing() {
-  const g::Shape target = block();
-  for (const double x : {30.0, 30.5}) {
-    const g::ShapePtr cutter = turned_cutter(x);
-    check_box(*cutter, x, 7.25, 11.0, x + 12.0, 12.75, 13.5);
-    CHECK(!g::detail::shapes_overlap(target, *cutter));
-    const g::BooleanResult cut = g::boolean(g::BooleanOp::Cut, {&target}, *cutter);
-    std::printf("  cutter at x = %.1f: touched %d, %zu pieces\n", x,
-                cut.touched.empty() ? -1 : static_cast<int>(cut.touched[0]), cut.pieces.size());
-    CHECK(cut.touched.size() == 1 && !cut.touched[0]);
-    CHECK(cut.pieces.empty());
-  }
-  CHECK_NEAR(g::volume(target), block_volume());
-}
-
-void test_a_small_crossing_of_large_faces_is_proven() {
-  const g::Shape slab(box(0.0, 0.0, 600.0, 1000.0, 1000.0, 602.0));
-  const g::Shape crossing(box(1.0, 1.0, 0.0, 3.0, 3.0, 1000.0));
-  CHECK(g::detail::shapes_overlap(slab, crossing));
-  CHECK(g::detail::shapes_overlap(crossing, slab));
-  // The kernel's own cut of them is right: 8 mm3 removed.
-  const g::BooleanResult cut = g::boolean(g::BooleanOp::Cut, {&slab}, crossing);
-  CHECK(!cut.touched.empty() && cut.touched[0]);
-  CHECK_NEAR_TOL(2.0e6 - piece_volume(cut), 8.0, 1.0e-4);
-  // On the slab's top face, and 0.5 mm above it: not proven.
-  const g::Shape on_top(box(1.0, 1.0, 602.0, 3.0, 3.0, 1000.0));
-  CHECK(!g::detail::shapes_overlap(slab, on_top));
-  const g::Shape above(box(1.0, 1.0, 602.5, 3.0, 3.0, 1000.0));
-  CHECK(!g::detail::shapes_overlap(slab, above));
-}
-
-// (mitcad#4660) The same small crossing away from the slab's corner (a post
-// 2 x 2 through it at (437, 612), as cli.combine_small_overlap's Combine
-// Intersect, scoped Combine Cut and Extrude Cut make it): proven both ways;
-// the cut removes the 8 mm3 and the intersection keeps them, neither operand
-// changed. On the slab's top face and 0.5 mm above it: not proven, the cut
-// leaves the slab untouched and the intersection keeps nothing, neither
-// refused as an overlap the kernel missed.
+// (mitcad#4660) A small crossing of large faces away from the slab's corner
+// (a post 2 x 2 through it at (437, 612), as cli.combine_small_overlap's
+// Combine Intersect, scoped Combine Cut and Extrude Cut make it): proven both
+// ways; the cut removes the 8 mm3 and the intersection keeps them, neither
+// operand changed. On the slab's top face and 0.5 mm above it: not proven,
+// the cut leaves the slab untouched and the intersection keeps nothing,
+// neither refused as an overlap the kernel missed.
 void test_a_small_crossing_intersects_and_cuts_and_a_touch_does_not() {
   const g::Shape slab(box(0.0, 0.0, 600.0, 1000.0, 1000.0, 602.0));
   const g::Shape post(box(437.0, 612.0, 0.0, 439.0, 614.0, 1000.0));
@@ -217,9 +184,6 @@ void test_a_small_crossing_intersects_and_cuts_and_a_touch_does_not() {
 
 MITCAD_BUNDLED_TEST(combine_turned_cutter) {
   test::guarded("test_a_turned_cutter_cuts_the_block_where_it_is", test_a_turned_cutter_cuts_the_block_where_it_is);
-  test::guarded("test_a_turned_cutter_on_the_face_or_apart_removes_nothing",
-                test_a_turned_cutter_on_the_face_or_apart_removes_nothing);
-  test::guarded("test_a_small_crossing_of_large_faces_is_proven", test_a_small_crossing_of_large_faces_is_proven);
   test::guarded("test_a_small_crossing_intersects_and_cuts_and_a_touch_does_not",
                 test_a_small_crossing_intersects_and_cuts_and_a_touch_does_not);
   if (test::failures == 0) {

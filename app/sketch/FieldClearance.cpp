@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <limits>
+#include <utility>
 
 namespace mitcad::sketch {
 
@@ -81,5 +83,125 @@ std::optional<QLineF> pointerLeader(const QRectF& box, const QPointF& pointer) {
   leader->setLength(leader->length() - kValuePointerClear);
   return leader;
 }
+
+bool inRoom(const QRectF& box, const FieldRoom& room) {
+  return box.left() >= room.area.left() && box.right() <= room.area.right() && box.top() >= room.area.top() &&
+         box.bottom() <= room.area.bottom() &&
+         std::none_of(room.cards.begin(), room.cards.end(), [&box](const QRectF& card) {
+           return card.adjusted(-kFieldCardGap, -kFieldCardGap, kFieldCardGap, kFieldCardGap).intersects(box);
+         });
+}
+
+QRectF insideOf(QRectF box, const QRectF& bounds) {
+  box.moveLeft(std::clamp(box.left(), bounds.left(), std::max(bounds.left(), bounds.right() - box.width())));
+  box.moveTop(std::clamp(box.top(), bounds.top(), std::max(bounds.top(), bounds.bottom() - box.height())));
+  return box;
+}
+
+double moveCost(const QRectF& row, const QRectF& moved, const QPointF& away) {
+  const QPointF by = moved.center() - row.center();
+  const double distance = std::hypot(by.x(), by.y());
+  const double awayLength = std::hypot(away.x(), away.y());
+  const double towards =
+      awayLength > 1e-9 && distance > 1e-9
+          ? std::max(0.0, -(by.x() * away.x() + by.y() * away.y()) / (awayLength * distance))
+          : 0.0;
+  return distance * (1.0 + towards);
+}
+
+std::optional<QRectF> nearestPlace(const QRectF& row, const QPointF& away, const FieldRoom& room,
+                                   const PlaceTaken& taken) {
+  const auto fits = [&room, &taken](const QRectF& box) { return inRoom(box, room) && !(taken && taken(box)); };
+  if (fits(row)) {
+    return row;
+  }
+  std::optional<QRectF> best;
+  double bestCost = std::numeric_limits<double>::infinity();
+  const auto consider = [&](const QRectF& box) {
+    const double cost = moveCost(row, box, away);
+    if (cost < bestCost && fits(box)) {
+      best = box;
+      bestCost = cost;
+    }
+  };
+  // Beside the cards and the area's edges: the nearest place off the cards
+  // alone is one of these, also a gap just as large as the row.
+  const QRectF inside = insideOf(row, room.area);
+  std::vector<double> lefts{inside.left(), room.area.left(), room.area.right() - row.width()};
+  std::vector<double> tops{inside.top(), room.area.top(), room.area.bottom() - row.height()};
+  for (const QRectF& card : room.cards) {
+    lefts.push_back(card.left() - kFieldCardGap - row.width());
+    lefts.push_back(card.right() + kFieldCardGap);
+    tops.push_back(card.top() - kFieldCardGap - row.height());
+    tops.push_back(card.bottom() + kFieldCardGap);
+  }
+  for (const double left : lefts) {
+    for (const double top : tops) {
+      consider(QRectF(QPointF(left, top), row.size()));
+    }
+  }
+  if (!taken) {
+    return best;
+  }
+  // Off what else is there: outward in every direction.
+  constexpr int kDirections = 16;
+  constexpr double kStep = 4.0;
+  constexpr double kTurn = 6.283185307179586;
+  const double reach = std::hypot(room.area.width(), room.area.height());
+  for (int i = 0; i < kDirections; ++i) {
+    const double angle = kTurn * i / kDirections;
+    const QPointF direction(std::cos(angle), std::sin(angle));
+    for (double t = kStep; t <= reach; t += kStep) {
+      consider(insideOf(row.translated(direction * t), room.area));
+    }
+  }
+  return best;
+}
+
+QRectF placeInRoom(const QRectF& row, double lead, const QPointF& away, const FieldRoom& room,
+                   const std::vector<PlaceTaken>& taken) {
+  std::vector<PlaceTaken> tries = taken;
+  tries.emplace_back(); // the cards alone
+  for (const double width : {row.width(), std::clamp(lead, 1.0, std::max(1.0, row.width()))}) {
+    const QRectF part(row.topLeft(), QSizeF(width, row.height()));
+    for (const PlaceTaken& each : tries) {
+      if (const std::optional<QRectF> place = nearestPlace(part, away, room, each)) {
+        return QRectF(place->topLeft(), row.size());
+      }
+    }
+  }
+  return insideOf(row, room.area);
+}
+
+double widestPlace(double height, const FieldRoom& room) {
+  std::vector<double> tops{room.area.top(), room.area.bottom() - height};
+  for (const QRectF& card : room.cards) {
+    tops.push_back(card.top() - kFieldCardGap - height);
+    tops.push_back(card.bottom() + kFieldCardGap);
+  }
+  double widest = 0.0;
+  for (const double top : tops) {
+    if (top < room.area.top() || top + height > room.area.bottom()) {
+      continue;
+    }
+    // The cards in this row, from the left, and the gaps between them.
+    std::vector<std::pair<double, double>> spans;
+    for (const QRectF& card : room.cards) {
+      if (card.top() - kFieldCardGap < top + height && card.bottom() + kFieldCardGap > top) {
+        spans.emplace_back(card.left() - kFieldCardGap, card.right() + kFieldCardGap);
+      }
+    }
+    std::sort(spans.begin(), spans.end());
+    double from = room.area.left();
+    for (const auto& span : spans) {
+      widest = std::max(widest, std::min(span.first, room.area.right()) - from);
+      from = std::max(from, span.second);
+    }
+    widest = std::max(widest, room.area.right() - from);
+  }
+  return widest;
+}
+
+int grownFieldLimit(int viewWidth, int widest) { return std::min(std::max(viewWidth / 3, kFieldGrowth), widest); }
 
 } // namespace mitcad::sketch

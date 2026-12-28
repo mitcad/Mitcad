@@ -24,7 +24,8 @@
 #   6. The Symbol Library window: Own renamed and regrouped, copied to My
 #      Library, deleted from This Design; My Library exported as a file and
 #      read back into This Design.
-#   7. The cards in the dark theme, for the look review.
+#   7. Add Symbol's card opened again shows every symbol. (The cards in the
+#      dark theme, for a look review: symbols-sketch-look.mitcad-ui.)
 # Run in the Floating and the Docked layout by tools/ui-symbols-sketch-test.sh
 # (Linux), tools/ui-windows-symbols-sketch-test.ps1 (Windows) and
 # tools/ui-macos-symbols-sketch-test.sh (macOS).
@@ -245,26 +246,12 @@ button '^Close$'
 focus-main
 wait-idle
 
-# 7. The dark theme.
-color-scheme dark
-wait-idle
+# 7. Add Symbol's card again: the last search is not kept.
 mark
 command sketch.add_symbol
-# The last search is not kept.
 wait-log '^Add Symbol card shown: 68 symbols$'
-look-picture symbols-add-sketch-dark
 button '.*' symbolBrowserClose
 wait-log '^Add Symbol card closed$'
-mark
-sketch-dblclick 10 3
-wait-idle
-command sketch.export_symbol
-wait-log '^Export as Symbol card shown: '
-look-picture symbols-export-sketch-dark
-key Escape
-wait-log '^Export as Symbol card closed$'
-color-scheme light
-wait-idle
 command sketch.finish
 wait-log '^Sketch finished'
 expect-never 'TestDriver: FAIL'

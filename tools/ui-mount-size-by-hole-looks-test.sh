@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/MountCommands.cpp app/MainWindowComponentOptions.cpp app/library/PlacingOptions.cpp
 # check-all sources: app/library/MountFrames.cpp app/library/ComponentForm.cpp app/forms/ParameterForm.cpp
+# check-all sources: app/forms/FormData.cpp app/library/RowDetails.cpp
 # check-all sources: app/framework/CommandPanel.cpp app/framework/CommandSession.cpp
 # check-all sources: core/model/src/document/mount_size.rs core/model/src/document/hole_way.rs
 # check-all sources: tools/ui-scripts/mount-size-by-hole-looks.mitcad-ui tools/ui-scripts/mount-size-by-hole-looks.json
@@ -14,9 +15,9 @@
 #   by-thread-<scheme>.png, by-diameter-<scheme>.png, none-<scheme>.png
 #   (the card alone) and window-<scheme>.png (the marker "End A" in the view)
 # in ui-mount-size-by-hole-looks of MITCAD_UI_LOG_DIR when that is given,
-# else in the test's folder under build/. The input script,
+# else in the test's work folder. The input script,
 # tools/ui-scripts/mount-size-by-hole-looks.mitcad-ui, checks the Size and
-# the row shown; here each picture is there and the two schemes' differ.
+# the row shown, its designation in that one place (mitcad#7050); here each picture is there and the two schemes' differ.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-mount-size-by-hole-looks-test.sh
@@ -26,7 +27,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-mount-size-by-hole-looks.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-mount-size-by-hole-looks.XXXXXX") || exit 2
 trap ui_cleanup EXIT
 export MITCAD_LIBRARIES_DIR=$work/cache
 lib=$work/test-holes

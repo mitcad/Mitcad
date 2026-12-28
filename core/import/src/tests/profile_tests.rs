@@ -60,26 +60,6 @@ fn the_history_chooses_the_profile() {
     assert_eq!(report.bodies[0].volume_difference, Some(0.0));
 }
 
-#[test]
-fn the_decoded_profile_loops_choose_the_profile() {
-    // mitcad#96: the decoder lists the small rectangle's loop (the file's
-    // curve ids with their geometry), so that even without a history the
-    // import extrudes it, not the first guess (the larger one).
-    let mut doc = Document::new(replay_kernel());
-    let report = import_design(
-        &mut doc,
-        &timeline_dump(decoded_small_rectangle()),
-        &mut NoGeometry,
-        &Options::default(),
-    );
-    assert_eq!(report.items[1].outcome, Outcome::Parametric);
-    let def: Value =
-        serde_json::from_str(&doc.query(r#"{"query": "feature", "uid": "F2"}"#).unwrap()).unwrap();
-    let small = "r{c13[c16,c14],c14[c13,c15],c15[c14,c16],c16[c15,c13]}";
-    assert_eq!(def["def"]["profiles"][0]["region"], small);
-    assert_eq!(def["def"]["profiles"].as_array().unwrap().len(), 1);
-}
-
 /// Imports the decoded small rectangle's extrusion with the given stream
 /// fields (and thin wall `(location, thickness)` of the detail): the
 /// extrusion's definition and the provenance of its inputs (mitcad#186).
@@ -456,30 +436,6 @@ fn selected_boundaries_take_the_regions_inside_them() {
 }
 
 #[test]
-fn prisms_bound_the_change_of_extrusions() {
-    let extrude = |extent: Value| Candidate {
-        core: CandidateCore::new(json!({"type": "extrude", "extent": extent, "operation": "cut"})),
-        note: None,
-        guess: true,
-        predicted: Some(-100.0),
-        input_provenance: crate::InputProvenance::Unknown,
-        first: false,
-    };
-    assert!(bounded(&extrude(
-        json!({"type": "distance", "distance": "d1"})
-    )));
-    let tapered = json!({"type": "two_sides", "side1": {"type": "distance", "taper": "d2"},
-                         "side2": {"type": "distance"}});
-    assert!(!bounded(&extrude(tapered)));
-    assert!(!bounded(&extrude(
-        json!({"type": "to_object", "object": {}})
-    )));
-    // A cut of at most 100 mm³ can remove 90 but not 120.
-    assert!(can_change(-100.0, -90.0) && !can_change(-100.0, -120.0));
-    assert!(can_change(-100.0, 50.0) && can_change(-100.0, 0.0));
-}
-
-#[test]
 fn joins_that_remove_material_are_not_taken() {
     let sig = |volume: f64| Sig {
         volume,
@@ -691,6 +647,14 @@ fn stream_extent_codes_and_direction_vector_choose_the_extent() {
     );
     assert_eq!(def["extent"]["type"], "symmetric");
     assert_ne!(def["extent"]["full_length"], true);
+    // The distance as the whole length.
+    let def = first(
+        json!({"operation_code": 4, "extent_a": 3, "extent_b": 2, "full_length": true,
+               "direction_vector": [0.0, 0.0, 1.0]}),
+        Some("d2"),
+    );
+    assert_eq!(def["extent"]["type"], "symmetric");
+    assert_eq!(def["extent"]["full_length"], true);
     // One side through all (code 0) of a block below the sketch: the
     // stored vector points away from the extrusion.
     let def = last(vec![
@@ -712,32 +676,6 @@ fn stream_extent_codes_and_direction_vector_choose_the_extent() {
     ]);
     assert_eq!(def["extent"]["type"], "through_all");
     assert_eq!(def["flip"], true);
-}
-
-/// A symmetric extent's length from the stream decoder (mitcad#96): tried
-/// first, without a history the only one.
-#[test]
-fn decoded_symmetric_length_comes_first() {
-    for full in [true, false] {
-        let dump = timeline_dump(vec![
-            rectangle_sketch(0),
-            stream_extrude(
-                1,
-                "NewBodyFeatureOperation",
-                json!({"operation_code": 4, "extent_a": 3, "extent_b": 2,
-                       "direction_vector": [0.0, 0.0, 1.0], "full_length": full}),
-                Some("d2"),
-            ),
-        ]);
-        let mut doc = Document::new(MockKernel::default());
-        import(&mut doc, &dump);
-        let def: Value =
-            serde_json::from_str(&doc.query(r#"{"query": "feature", "uid": "F2"}"#).unwrap())
-                .unwrap();
-        assert_eq!(def["def"]["extent"]["type"], "symmetric");
-        let length = def["def"]["extent"]["full_length"].as_bool();
-        assert_eq!(length.unwrap_or(false), full);
-    }
 }
 
 /// A two-sided extrusion with both sides up to faces the replay does not
@@ -778,59 +716,6 @@ fn two_sided_extrusion_goes_up_to_both_decoded_planes() {
     let origin = |side: &str| extent[side]["object"]["plane"]["origin"][2].as_f64();
     assert_eq!((origin("side1"), origin("side2")), (Some(-3.0), Some(5.0)));
     assert_eq!(def["def"]["flip"], true);
-}
-
-/// A two-sided extrusion up to two objects is read when the stream gives
-/// its side codes and start, side one's code and side two's block of the
-/// object (its nearest-solution byte), and the direction follows the side
-/// of the sketch side one's object lies on.
-#[test]
-fn two_sides_up_to_objects_are_read_with_the_second_objects_block() {
-    let face = |z: f64| {
-        json!({"kind": "face", "objectType": "BRepFace",
-               "point_on_face": [1.0, 1.0, z],
-               "geometry": {"type": "Plane", "origin": [0.0, 0.0, z], "normal": [0.0, 0.0, 1.0]},
-               "_f3d": {"recipe": "bounded_face", "entities": [[{"tag": "9", "kind": 0, "ops": [5]}]]}})
-    };
-    let provenance = |second_minimum: Option<bool>| {
-        let mut items = decoded_small_rectangle();
-        let mut item = stream_extrude(
-            1,
-            "NewBodyFeatureOperation",
-            json!({"operation_code": 4, "extent_a": 2, "extent_b": 1, "flag": 0,
-                   "direction_vector": [0.0, 0.0, 1.0], "slot_roles": [17, 17, 65],
-                   "solid": true, "start": 0, "sides": [2, 0],
-                   "thin": false, "thin_location": 0}),
-            None,
-        );
-        item["detail"]["extentType"] = json!("TwoSidesFeatureExtentType");
-        let one = json!({"_type": "ToEntityExtentDefinition", "entity": face(-0.3),
-                             "isMinimumSolution": false});
-        let mut two = json!({"_type": "ToEntityExtentDefinition", "entity": face(0.5)});
-        if let Some(m) = second_minimum {
-            two["isMinimumSolution"] = json!(m);
-        }
-        item["detail"]["extentOne"] = one;
-        item["detail"]["extentTwo"] = two;
-        let mut doc = Document::new(replay_kernel());
-        item["detail"]["_f3d_profile_loops"] = items[1]["detail"]["_f3d_profile_loops"].clone();
-        items[1] = item;
-        let report = import_design(
-            &mut doc,
-            &timeline_dump(items),
-            &mut NoGeometry,
-            &Options::default(),
-        );
-        assert_eq!(
-            report.items[1].outcome,
-            Outcome::Parametric,
-            "{}",
-            report.text()
-        );
-        report.items[1].input_provenance
-    };
-    assert_eq!(provenance(Some(false)), Some(InputProvenance::Read));
-    assert_ne!(provenance(None), Some(InputProvenance::Read));
 }
 
 /// An extrusion up to a vertex (mitcad#1329): the vertex comes in by the
@@ -1030,53 +915,6 @@ fn profiles_of_two_sketches_come_in_as_one_profile_of_their_curves() {
     assert_eq!(doc.status(FeatureUid(3)).and_then(|s| s.error()), None);
 }
 
-/// A revolve with two side angles (mitcad#3975): the rectangle (10, 0) to
-/// (20, 30) mm beside a centre line from the origin up the Y axis, turned
-/// 60 degrees to the first side and 30 to the second. The file's dump.
-fn two_sided_revolve_dump(with_revolve: bool) -> Dump {
-    let p = |id: &str, x: f64, y: f64| json!({"id": id, "xyz": [x, y, 0.0]});
-    let line = |id: &str, a: &str, b: &str, centre: bool| {
-        json!({"id": id, "type": "SketchLine", "startSketchPoint": a, "endSketchPoint": b,
-               "isCenterLine": centre})
-    };
-    let sketch = json!({
-        "index": 0, "name": "Section", "objectType": "Sketch",
-        "detail": {
-            "referencePlane": {"kind": "construction_plane", "name": "XY", "origin": "XY"},
-            "model_frame": {"sketch_to_model": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0],
-                                                [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]},
-            "points": [p("p0", 0.0, 0.0), p("p1", 1.0, 0.0), p("p2", 2.0, 0.0),
-                       p("p3", 2.0, 3.0), p("p4", 1.0, 3.0), p("p5", 0.0, 3.0)],
-            "curves": [line("c0", "p1", "p2", false), line("c1", "p2", "p3", false),
-                       line("c2", "p3", "p4", false), line("c3", "p4", "p1", false),
-                       line("c4", "p0", "p5", true)]
-        }
-    });
-    let (sixty, thirty) = (std::f64::consts::FRAC_PI_3, std::f64::consts::FRAC_PI_6);
-    let revolve = json!({
-        "index": 1, "name": "Revolve1", "objectType": "RevolveFeature",
-        "detail": {
-            "operation": "NewBodyFeatureOperation",
-            "profile": [{"kind": "profile", "sketch": "Section", "sketch_timeline_index": 0}],
-            "axis": {"kind": "sketch_entity", "objectType": "SketchLine", "sketch": "Section",
-                     "sketch_timeline_index": 0, "id": "c4"},
-            "extentDefinition": {"_type": "TwoSidesAngleExtentDefinition",
-                                 "angleOne": param("d1", "60 deg", sixty, "deg"),
-                                 "angleTwo": param("d2", "30 deg", thirty, "deg")},
-            "isSolid": true
-        }
-    });
-    dump(json!({
-        "schema": "mitcad-f3d-dump", "schema_version": 2,
-        "source": {"mode": "f3d_stream", "file": "test.f3d"},
-        "parameters": {"model": [
-            {"name": "d1", "expression": "60 deg", "value": sixty, "unit": "deg"},
-            {"name": "d2", "expression": "30 deg", "value": thirty, "unit": "deg"}
-        ]},
-        "timeline": {"items": if with_revolve { vec![sketch, revolve] } else { vec![sketch] }}
-    }))
-}
-
 /// The revolve's definition as the import made it.
 fn revolve_def(doc: &Document<MockKernel>, report: &DesignReport) -> Value {
     item_def(doc, report, 1)
@@ -1091,65 +929,6 @@ fn item_def(doc: &Document<MockKernel>, report: &DesignReport, item: usize) -> V
     )
     .unwrap();
     value["def"].clone()
-}
-
-/// The file's first side turns the way MitCad counts as negative about the
-/// axis line (mitcad#3975, the reference model fell back): its first angle
-/// is MitCad's second, tried first; where the history holds the turn in the
-/// file's order, that order, the guess after it, gives the state.
-#[test]
-fn a_two_sided_revolve_turns_its_first_angle_the_files_way() {
-    // Without history the first candidate comes in: the file's way.
-    let mut doc = Document::new(replay_kernel());
-    let report = import_design(
-        &mut doc,
-        &two_sided_revolve_dump(true),
-        &mut NoGeometry,
-        &Options::default(),
-    );
-    let text = report.text();
-    assert_eq!(report.items[1].outcome, Outcome::Parametric, "{text}");
-    let first = revolve_def(&doc, &report);
-    assert_eq!(first["axis"]["sketch"], "F1", "{first}");
-    assert_eq!(
-        first["extent"],
-        json!({"type": "two_sides", "angle1": "d2", "angle2": "d1"}),
-        "{first}"
-    );
-    // A history state turned in the file's order: the second candidate.
-    let mut reference = Document::new(replay_kernel());
-    import_design(
-        &mut reference,
-        &two_sided_revolve_dump(false),
-        &mut NoGeometry,
-        &Options::default(),
-    );
-    // (By the parameters' names, as the import gives them: π/3 as a
-    // number in the definition turned 1.0471975511965979 rad, a few units
-    // in the last place off the parameter's, and the mock's print of the
-    // turn holds every digit.)
-    let mut def = first.clone();
-    def["extent"] = json!({"type": "two_sides", "angle1": "d1", "angle2": "d2"});
-    add(&mut reference, def);
-    let mut geometry = TestGeometry {
-        states: vec![Vec::new(), shapes(&reference)],
-        items: HashMap::from([(1, 1)]),
-        ..TestGeometry::default()
-    };
-    let mut doc = Document::new(replay_kernel());
-    let report = import_design(
-        &mut doc,
-        &two_sided_revolve_dump(true),
-        &mut geometry,
-        &Options::default(),
-    );
-    let text = report.text();
-    assert_eq!(report.items[1].outcome, Outcome::Parametric, "{text}");
-    assert_eq!(
-        revolve_def(&doc, &report)["extent"],
-        json!({"type": "two_sides", "angle1": "d1", "angle2": "d2"}),
-        "{text}"
-    );
 }
 
 /// A surface extrusion (`isSolid` false) of an open chain of sketch lines

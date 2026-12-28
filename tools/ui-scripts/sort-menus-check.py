@@ -29,6 +29,7 @@ configured with, and in the off run in that order again.
 Prints "ok   …" lines; exits 1 with "FAIL: …" lines on a failure.
 """
 
+import re
 import sys
 from collections import Counter
 
@@ -43,8 +44,17 @@ def fail(message):
     print(f"FAIL: {message}")
 
 
+def number(match):
+    """A number as text that sorts by its value, as menuSortOrder has it:
+    a fraction after one dot, each part of a longer chain on its own."""
+    parts = match.group().split(".")
+    if len(parts) == 2:
+        return parts[0].zfill(20) + "." + parts[1].ljust(20, "0")
+    return ".".join(part.zfill(20) + "." + "0" * 20 for part in parts)
+
+
 def key(label, language):
-    folded = label.casefold()
+    folded = re.sub(r"\d+(?:\.\d+)*", number, label.casefold())
     return folded.translate(FINNISH) if language == "fi" else folded
 
 

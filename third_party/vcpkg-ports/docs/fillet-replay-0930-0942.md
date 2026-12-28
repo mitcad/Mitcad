@@ -205,17 +205,15 @@ alone it fails at once ("an invalid shape") instead of hanging.
 Each of these tests fails without its patch, except where noted.
 
 - 0930: mitcad#343 and a disc 2.5 thick, its rims' circles turning opposite
-  ways, rounded with 1.5 on both rims in either order, in
+  ways, rounded with 1.5 on both rims, the lower first, in
   `geometry/tests/test_fillet_ride_against.cpp` (valid, the volume the
   section's revolution has within 1e-6; invalid, 1322 against 3035, without
   the patch).
 - 0931: mitcad#343 and a roof whose ridge runs into a rod standing on it,
   the rod's seam a B-spline along the line through the ridge's end, in
-  `geometry/tests/test_fillet_seam_run_on.cpp` (valid, the material removed
-  the blend's section along the ridge less the rod within 1e-6). It does not
-  fail without the patch: on that body OCCT's topological build closes the
-  rod's face without it as well, so the test checks 0931's way only; the
-  design's failure is verified on its replayed body.
+  `geometry/tests/port/p0931-seam-run-on-to-a-corners-cut.cpp` (valid, the
+  material removed the blend's section along the ridge less the rod within
+  1e-6).
 - 0932 has no such test: its cut needs a contact speeding up some
   twentyfold past the spine's end on a small torus, which the synthetic
   posts of 0933's test did not reach, verified on the design's replayed

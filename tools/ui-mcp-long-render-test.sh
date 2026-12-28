@@ -148,7 +148,7 @@ bridge_start second 5 6
 SECOND=$LAST_PID
 wait_idle
 tool model_query '{"query": {"query": "bodies"}}'
-expect 'length == 2' "the design has its two blocks"
+expect '(.result | length) == 2' "the design has its two blocks"
 
 echo "--- 1. model_render as a job: progress, the window answers, a competing request busy, the client's cancel"
 ui_mark
@@ -188,7 +188,7 @@ ui_expect_new "MCP: mitcad-long-render-first cancelled its running call" "the wi
 ui_expect_new "Computing model_render cancelled after" "the picture's job stopped" 30
 wait_idle
 tool model_query '{"query": {"query": "bodies"}}'
-expect 'length == 2' "the next query runs once the design is idle"
+expect '(.result | length) == 2' "the next query runs once the design is idle"
 
 echo "--- 2. model_render cancelled with the progress dialog's Esc"
 ui_mark
@@ -210,7 +210,7 @@ echo "ok   the picture ended $((ENDED - REQUESTED)) ms after the cancel"
 ui_focus_main
 wait_idle
 tool model_query '{"query": {"query": "bodies"}}'
-expect 'length == 2' "the next query runs once the design is idle"
+expect '(.result | length) == 2' "the next query runs once the design is idle"
 
 echo "--- 3. A picture drawn to its end answers as before"
 ui_mark
@@ -232,4 +232,4 @@ wait "$SECOND" || ui_fail "the second bridge ended with an error: $(cat "$WORK/s
 SECOND=""
 exec 8<&- 6<&-
 ui_stop_app
-echo "PASS"
+ui_finish "MCP long render"

@@ -13,9 +13,11 @@
 #   3. A line drawn there from 100,50 to 300,150; the sheet's tab: the
 #      view shows the line (sheet points 138,144 to 162,156 at 0.12 mm a
 #      unit), nothing beside it.
-#   4. View 1's frame given Display Locked; the view selected, its panel's
-#      Edit on the Model Tab shows its window 500,250 to 1000,500 on the
-#      Model tab, nothing refused.
+#   4. View 1 selected: its panel has no Display Locked note. Its frame
+#      given Display Locked (the command the Properties palette's row
+#      sends): the panel shows the note (mitcad#5826); its Edit on the Model
+#      Tab shows its window 500,250 to 1000,500 on the Model tab, nothing
+#      refused. Display Locked cleared: the note is gone.
 #   5. One view inside another: inside the entered view, a double-click
 #      over view 2 shows view 2's window 0,0 to 50,50.
 #   6. While a drafting command runs on the sheet, a double-click inside a
@@ -121,15 +123,27 @@ expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-line.png' 70 100 141,145.5 159,154.5
 expect-sheet-ink '${MITCAD_TEST_WORK}/sheet-line.png' 0 10 136,149 150,156
 look-picture viewport-model-tab-5814-sheet
 
-# 4. Display Locked on view 1's frame; its panel's Edit on the Model Tab.
-capture-model-text frame '{"query":"drafting_query","drawing":"D1","sheet":0,"window":[[70,210],[130,250]],"types":["VIEWPORT"]}' 'entities.0.handle'
-model-command '{"cmd":"drafting_set_properties","drawing":"D1","sheet":0,"handles":["${frame}"],"geometry":{"display_locked":"Yes"}}'
-wait-idle
-expect-model-text '{"query":"drafting_properties","drawing":"D1","sheet":0,"handles":["${frame}"]}' 'rows.key=display_locked.value' '^(Yes|yes|true)$'
+# 4. View 1 selected: its panel, no Display Locked note (mitcad#5826).
 mark
 drawing-sheet-click 100 230
 wait-log '^Drawing model space view 1 panel: scale 1:10, frame 75,217\.5 to 125,242\.5$'
 wait-idle
+expect-no-log '^Drawing model space view 1 panel note: Display Locked$'
+expect-no-widget drawingViewportLocked
+# Display Locked on its frame: the note in its panel, then the panel's Edit
+# on the Model Tab. (The panel is rebuilt after the edit while the view
+# stays selected; the click selects it again should the edit have cleared
+# the selection.)
+capture-model-text frame '{"query":"drafting_query","drawing":"D1","sheet":0,"window":[[70,210],[130,250]],"types":["VIEWPORT"]}' 'entities.0.handle'
+mark
+model-command '{"cmd":"drafting_set_properties","drawing":"D1","sheet":0,"handles":["${frame}"],"geometry":{"display_locked":"Yes"}}'
+wait-idle
+expect-model-text '{"query":"drafting_properties","drawing":"D1","sheet":0,"handles":["${frame}"]}' 'rows.key=display_locked.value' '^(Yes|yes|true)$'
+drawing-sheet-click 100 230
+wait-log '^Drawing model space view 1 panel note: Display Locked$'
+wait-log '^Drawing model space view 1 panel: scale 1:10, frame 75,217\.5 to 125,242\.5$'
+wait-idle
+expect-widget-property drawingViewportLocked visible true
 capture-undo-depth before_locked
 mark
 reveal-widget drawingViewportModelTab
@@ -143,6 +157,16 @@ mark
 click-logged '^Drawing Sheet tab 1 at '
 wait-log '^Drawing model space left for sheet 1$'
 wait-idle
+# Display Locked cleared: the note gone.
+mark
+model-command '{"cmd":"drafting_set_properties","drawing":"D1","sheet":0,"handles":["${frame}"],"geometry":{"display_locked":"No"}}'
+wait-idle
+expect-model-text '{"query":"drafting_properties","drawing":"D1","sheet":0,"handles":["${frame}"]}' 'rows.key=display_locked.value' '^(No|no|false)$'
+drawing-sheet-click 100 230
+wait-log '^Drawing model space view 1 panel: scale 1:10, frame 75,217\.5 to 125,242\.5$'
+wait-idle
+expect-no-log '^Drawing model space view 1 panel note: Display Locked$'
+expect-no-widget drawingViewportLocked
 
 # 5. Inside the placed view, a double-click over view 2 inside it: view
 # 2's window.

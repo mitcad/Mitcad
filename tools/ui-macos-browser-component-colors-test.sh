@@ -25,7 +25,7 @@ mkdir -p "$UI_OUT/files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=70 \
+MITCAD_TEST_STEP_MS=70 \
   MITCAD_TEST_INPUT=$here/ui-scripts/browser-component-colors.mitcad-ui \
   ui_run_app browser-component-colors --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/browser-component-colors.mitcad"
 ui_expect_log 'Browser colors: Root #f29e1a, ' "the root's rows in the default orange"

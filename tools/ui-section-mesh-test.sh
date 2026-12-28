@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/MainWindow.cpp app/commands/InspectCommands.cpp core/cpp/bridge/analysis.cpp geometry/analysis/src/section.cpp geometry/analysis/src/mesh_section.cpp geometry/analysis/src/common.cpp tools/cli
+# check-all sources: app/MainWindow.cpp app/commands/InspectCommands.cpp core/model-api/src/analysis.rs core/cpp/bridge/analysis.cpp geometry/analysis/src/section.cpp geometry/analysis/src/mesh_section.cpp geometry/analysis/src/common.cpp tools/cli
 # Section Analysis through a mesh body (mitcad#392). OCCT's booleans need
 # surfaces: on a mesh body's face, which has triangles and none, the pave
 # filler read a null handle and the application crashed (Windows) or the
@@ -11,6 +11,12 @@
 #   - no body is shown whole, the panel gives the area of both sections
 #     (200 + 400 mm²) and their outline (60 + 80 mm);
 #   - both cut bodies get a cap (the mesh body's is a planar face).
+# Then a plane past every body (mitcad#824): the panel says which way it
+# misses them, where it showed only zero totals:
+#   - Distance 40 leaves both behind the plane: "it cuts nothing";
+#   - Distance -30 puts them on the plane's normal side: "it cuts them all
+#     away";
+#   - Distance 10 again: both sections again.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-section-mesh-test.sh
@@ -64,6 +70,28 @@ ui_expect_new "Section caps: 2 face(s) at" "a cap on the block and on the mesh b
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "shown whole: " &&
   ui_fail "a body was shown whole"
 echo "ok   no body shown whole"
+
+echo "--- A plane past every body (mitcad#824)"
+ui_mark
+ui_step "40 along X"                       ui_type_in "Panel Section Analysis input offset" "40"
+ui_expect_new "Inspect Section Analysis: The plane is beyond the bodies: it cuts nothing." \
+  "past both bodies, both behind the plane: the panel says it cuts nothing"
+grep -F "Inspect Section Analysis: area 0, length 0" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
+  ui_fail "zero totals shown instead of the warning"
+echo "ok   no zero totals"
+
+ui_mark
+ui_step "-30 along X"                      ui_type_in "Panel Section Analysis input offset" "-30"
+ui_expect_new "Inspect Section Analysis: The plane is beyond the bodies: it cuts them all away. Change Distance or turn on Flip." \
+  "past both on the normal's side: the panel says it cuts them all away"
+grep -F "Inspect Section Analysis: area 0, length 0" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
+  ui_fail "zero totals shown instead of the warning"
+echo "ok   no zero totals"
+
+ui_mark
+ui_step "10 along X again"                 ui_type_in "Panel Section Analysis input offset" "10"
+ui_expect_new "Inspect Section Analysis: area 600, length 140" "both sections again once the plane cuts them"
+
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Closed Section Analysis" "closed"
 

@@ -23,11 +23,13 @@ use crate::expr::{Expr, format_number, format_number_exact, with_decimal_points}
 use crate::values::{ValueInput, split_named};
 
 /// Whether a value slot holds a ratio shown as a percentage: its field's
-/// name ends in `_ratio` (`profile.thickness_ratio`).
+/// name ends in `_ratio` (`profile.thickness_ratio`), or it is where a rib
+/// of a wing structure is in its stretch or panel (`ribs[r1].extra[x1].ratio`,
+/// mitcad#7196).
 pub fn is_ratio_slot(slot: &str) -> bool {
-    slot.rsplit('.')
-        .next()
-        .is_some_and(|field| field.ends_with("_ratio"))
+    slot.rsplit('.').next().is_some_and(|field| {
+        field.ends_with("_ratio") || (field == "ratio" && slot.starts_with("ribs["))
+    })
 }
 
 /// The value a text with a percent sign at its end gives a ratio: a plain

@@ -37,6 +37,10 @@ class QShowEvent;
 class QTimer;
 class QVBoxLayout;
 
+namespace mitcad {
+class BusyMark; // framework/BusyMark.hpp
+}
+
 namespace mitcad::report {
 
 // A screenshot the user can crop: a drag selects the part to keep, Reset
@@ -127,6 +131,11 @@ struct FeedbackAi {
   // The open design's name, for the agent ("" none).
   QString design;
 };
+
+// Each of `files` as a chip in `box` (its layout a QGridLayout): its name
+// and a small × that calls `remove` with it. Send Feedback's added files and
+// My Reports' (mitcad#7096).
+void showFileChips(QWidget* box, const QStringList& files, const std::function<void(const QString& file)>& remove);
 
 // Help › Send Feedback with MitCad Cloud (mitcad#1961): signed in, the form
 // sends to the service (Add Files…, similar reports with Me Too); signed
@@ -295,7 +304,25 @@ public:
   // tooltip saying so. No path: no toggle. Logs "Feedback imported file:
   // .<suffix> file, <on|off|not there>[, the import had errors], design
   // <on|off>" (the file's kind, never its name).
+  //
+  // An assembly whose import read other files too (mitcad#7096): to MitCad
+  // Cloud the toggle is "The imported files" and says how many there are
+  // and their size together ("667 files, 233 MB"); to the issue list it is
+  // the one file. Logs "Feedback imported files: <n> files, <n> bytes, <n>
+  // left out".
   void setImportedFile(const ImportedFile& imported);
+
+  // Every way the form closes (Cancel, Escape, its title bar, sent) comes
+  // here; one while its preview is under way is noted (see preview()).
+  void done(int result) override;
+
+  // The form waits for MitCad Cloud (mitcad#7148; ReportCenter::cloudPolicy
+  // says when it begins and ends): "Waiting for MitCad Cloud…" with the busy
+  // mark beside Preview… and Cancel, once the wait has lasted a moment
+  // (BusyMark), in room the row keeps, so that no button moves. Logs "Send
+  // Feedback: waiting text shown after N ms: <text>" and "Send Feedback:
+  // waiting text hidden after N ms".
+  void setWaiting(bool on);
 
 signals:
   // Try Again on an empty region screenshot: pick the region again, the
@@ -315,6 +342,13 @@ private:
   // it. Logs "Send Feedback: the form scrolls to fit the screen" and
   // "Send Feedback: the whole form fits the screen" when that changes.
   void fitForm();
+  // Preview…: `preview` with what the form holds, one at a time
+  // (mitcad#7095). It waits in event loops of its own (MitCad Cloud's
+  // policy, the dialogs up to Report Sent, which are the form's children)
+  // while the form, not modal, takes input: until it returns, Preview… is
+  // disabled, its tooltip saying why (mitcad#7148), and another press does
+  // nothing, and the form is not deleted.
+  // Closed meanwhile, the form is hidden at once and deleted then.
   void preview();
   // The kind chosen: the description's label and placeholder follow it.
   void kindChosen(const QString& kind);
@@ -362,6 +396,7 @@ private:
   // The imported file (mitcad#4670), shown with setImportedFile.
   ChoiceTile* m_imported = nullptr;
   ImportedFile m_importedFile;
+  ImportedFilesNow m_importedNow;
   bool m_importedThere = false;
   ScreenshotView* m_view = nullptr;
   QWidget* m_viewRow = nullptr;
@@ -397,6 +432,14 @@ private:
   QWidget* m_body = nullptr;
   QWidget* m_buttonRow = nullptr;
   bool m_scrolls = false;
+  // Preview…, whether its preview is under way, and whether the form has
+  // closed since that began (mitcad#7095).
+  QPushButton* m_previewButton = nullptr;
+  bool m_previewing = false;
+  bool m_closedInPreview = false;
+  // The wait for MitCad Cloud (setWaiting): the mark and its words.
+  BusyMark* m_waiting = nullptr;
+  QLabel* m_waitingText = nullptr;
   // Paste Image (mitcad#4354): Add Files… beside it (MitCad Cloud only),
   // Whole Window (Region, Picture) under the crop view, and whether the
   // screenshot is a pasted picture.
@@ -424,8 +467,8 @@ struct CloudPreview {
   bool forcedPrivate = false;
   // The preselection by group: true public.
   QMap<QString, bool> publicByDefault;
-  // A report's limit from the policy, with MitCad Cloud's 200 MiB default.
-  qint64 maxBytes = 200LL * 1024 * 1024;
+  // A report's limit from the policy, with MitCad Cloud's 512 MiB default.
+  qint64 maxBytes = 512LL * 1024 * 1024;
   void applyPolicyLimit(const QJsonObject& policy) {
     const qint64 limit = policy.value(QStringLiteral("max_report_bytes")).toInteger();
     if (limit > 0) {
@@ -433,6 +476,10 @@ struct CloudPreview {
     }
   }
   QStringList files; // the files the user added
+  // The imported assembly with the other files its import read
+  // (mitcad#7096), one zip made when the report is sent; no `files` of its
+  // own for an import of one file.
+  ImportedFile imported;
 };
 
 // The preview of a report: everything it contains, masked, as editable
@@ -475,6 +522,10 @@ public:
   // a forced policy), and the added files still included.
   bool groupPublic(const QString& group) const;
   QStringList addedFiles() const;
+
+  // Who sees a private part, in the words of its Who Sees It: "Private: you
+  // and MitCad's developers", or with the organisation.
+  static QString privateText(const QString& organisation);
 
 protected:
   void showEvent(QShowEvent* event) override;

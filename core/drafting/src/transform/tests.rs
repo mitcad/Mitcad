@@ -385,9 +385,21 @@ fn a_viewport_stays_upright() {
             .is_some()
     );
     assert!(!kind.transform(&Similarity::rotation([0.0, 0.0], PI), false));
-    let before = json(&kind);
+    let EntityKind::Viewport(before) = kind.clone() else {
+        unreachable!()
+    };
     assert!(kind.transform(&Similarity::scaling([0.0, 0.0], 2.0), false));
-    assert_ne!(json(&kind), before);
+    let EntityKind::Viewport(v) = kind else {
+        unreachable!()
+    };
+    // Twice as large, twice as far from the base point; as much of the
+    // model in it.
+    assert!(near_p(
+        v.center,
+        [2.0 * before.center[0], 2.0 * before.center[1]]
+    ));
+    assert!(near(v.width, 2.0 * before.width) && near(v.height, 2.0 * before.height));
+    assert!(near(v.view_height, before.view_height));
 }
 
 /// A dimension: its points mapped, a length measured scaled, an angle

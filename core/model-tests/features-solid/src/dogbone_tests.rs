@@ -226,3 +226,27 @@ fn values_picks_and_the_kernel_s_refusal_are_reported() {
     assert_eq!(error(&b.doc, refused), "dogbone failed");
     assert_eq!(b.history(b.body), history);
 }
+
+#[test]
+fn the_tool_its_sizes_came_from_changes_no_geometry() {
+    let mut b = block();
+    let (_, corners) = pocket(&mut b);
+    // Saved before there was a tool to name.
+    let plain = json!({"type": "dogbone", "body": b.body, "edges": corners,
+                       "diameter": 6, "extra": 0.1});
+    let dogbone = add(&mut b.doc, plain.clone()).unwrap();
+    let (spec, history) = (last_dogbone(&b.doc), b.history(b.body));
+    assert!(!b.doc.to_json().contains("cutter"));
+    // The same sizes from a library's tool: the same cut, the tool's name
+    // kept with the feature, also in its file.
+    let mut chosen = plain;
+    chosen["cutter"] = json!({"name": "6 mm flat", "key": "user/library/shop/t-1", "kind": "flat",
+                              "sizes": {"diameter": 6.0, "flute_length": 22.0}});
+    b.doc.edit_feature(dogbone, &def(chosen.clone())).unwrap();
+    assert_eq!(status(&b.doc, dogbone), FeatureStatus::Ok);
+    assert_eq!(last_dogbone(&b.doc), spec);
+    assert_eq!(b.history(b.body), history);
+    let again = Document::from_json(&b.doc.to_json(), MockKernel::default()).unwrap();
+    let kept: Value = serde_json::from_str(&again.to_json()).unwrap();
+    assert!(kept.to_string().contains(&chosen["cutter"].to_string()));
+}

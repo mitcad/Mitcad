@@ -4,25 +4,14 @@
 //! from R2007 on and read back, has them, its context data object at its
 //! own scale with the multileader's layout, and written again from what
 //! was read the same groups once more; R2000 and R2004 leave the
-//! multileader, its context data and its style out, counted. A file a
-//! drawing gives has them in R2007, and the style in every later version
-//! too ([`refused`]). The format's own drawing with annotative
+//! multileader, its context data and its style out, counted. The format's
+//! own drawing with annotative
 //! multileaders (`MITCAD_DWG_SAMPLES`) comes back with every one of them.
 
 use mitcad_dxf::Pair;
 
 use super::*;
 use crate::to_dxf::convert;
-
-/// The multileaders' layouts: written too in the versions whose files
-/// leave them out ([`refused`]), and no other unchecked layout.
-fn write(pairs: &[Pair], options: &Options) -> Result<Written, DwgError> {
-    let beyond = Beyond {
-        multileaders: true,
-        ..Beyond::default()
-    };
-    write_beyond(pairs, options, beyond)
-}
 
 /// The kinds written here.
 const KINDS: [&str; 3] = [
@@ -320,8 +309,7 @@ fn multileaders_with_their_styles_and_context_data_come_back() {
 /// A multileader without scales of its own (mitcad#6406): no extension
 /// dictionary and no context data object. Kept for a strict reader as
 /// `4877/layout-mleader-alone-<version>`, beside the whole one
-/// (`layout-mleader-…`) and the drawing as a file has it
-/// (`layout-mleader-none-…`), to tell which record a refusal is about.
+/// (`layout-mleader-…`), to tell which record a refusal is about.
 #[test]
 fn a_multileader_without_context_data_objects_comes_back() {
     let all = drawing();
@@ -365,39 +353,6 @@ fn a_multileader_without_context_data_objects_comes_back() {
     }
 }
 
-/// The file a drawing gives has the multileader, its style and its
-/// context data in R2007; from R2010 on it has the style, and leaves the
-/// multileader and its context data out, each counted and said.
-#[test]
-fn a_file_has_its_multileaders_in_r2007_and_their_styles_from_r2007_on() {
-    let pairs = drawing();
-    for v in VERSIONS.into_iter().filter(|v| mleader::written_in(*v)) {
-        let written = super::write(&pairs, &options(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
-        if refused("MULTILEADER", v) {
-            keep("mleader-none", v, &written.bytes);
-        }
-        let again = convert(&written.bytes).unwrap_or_else(|e| panic!("{v}: {e}"));
-        assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
-        let recs = records(&again.pairs);
-        for (kind, handle) in [
-            ("MULTILEADER", "50"),
-            ("MLEADERSTYLE", "60"),
-            ("ACDB_MLEADEROBJECTCONTEXTDATA_CLASS", "56"),
-        ] {
-            let has = v == Version::R2007 || kind == "MLEADERSTYLE";
-            assert_eq!(record(&recs, kind, handle).is_some(), has, "{v}: {kind}");
-            let left = written.left_out.get(kind);
-            assert_eq!(left, (!has).then_some(&1), "{v}: {kind}");
-        }
-        assert_eq!(
-            written.warnings.iter().any(|w| w.contains(REFUSED)),
-            v > Version::R2007,
-            "{v}: {:?}",
-            written.warnings
-        );
-    }
-}
-
 /// A file of R2000 or R2004 has no multileaders: the multileader, its
 /// context data and its style are left out, each counted (the drafting
 /// crate's writer gives such a file leaders instead,
@@ -433,15 +388,52 @@ fn r2000_and_r2004_leave_multileaders_and_their_styles_out() {
     }
 }
 
+/// The groups with only those entities of the spaces whose kind is
+/// `wanted`, each with what follows it.
+fn with_entities(pairs: &[Pair], wanted: impl Fn(&str) -> bool) -> Vec<Pair> {
+    let mut out: Vec<Pair> = Vec::new();
+    let mut entities = false;
+    let mut takes = true;
+    for (k, p) in pairs.iter().enumerate() {
+        if p.code == 0 {
+            let kind = p.value.as_str();
+            if kind == "SECTION" {
+                entities = pairs.get(k + 1).is_some_and(|n| n.value == "ENTITIES");
+            }
+            takes = match kind {
+                _ if !entities => true,
+                "SECTION" | "ENDSEC" => true,
+                "VERTEX" | "ATTRIB" | "SEQEND" => takes,
+                kind => wanted(kind),
+            };
+        }
+        if takes {
+            out.push(Pair {
+                code: p.code,
+                value: p.value.clone(),
+                line: p.line,
+            });
+        }
+    }
+    out
+}
+
 /// The format's own drawing with annotative multileaders
 /// (`mitcad_testfiles/dwg/samples/a` in `MITCAD_DWG_SAMPLES`): its
 /// multileaders, their styles and context data read, written in each
 /// version from R2007 on, and read back the same in number, none kept as
 /// stored. The drawing has no context data objects of its own (its
 /// multileaders hold their one scale's data themselves): their number,
-/// none, is compared. Skipped when the variable is unset; the files
-/// written are kept as probes.
+/// none, is compared. Skipped when the variable is unset (the ctest
+/// `core.dwg-samples` runs it); the files written are kept as probes. A
+/// strict reader opened those of R2007 and R2010 and refused R2013's and
+/// R2018's, though the small drawings with multileaders of these versions
+/// opened (mitcad#6601): to tell whether the refusal is about the
+/// multileaders, the drawing is kept without them too (`annotation-none`),
+/// and with no other entity in its model space
+/// (`annotation-only-multileaders`).
 #[test]
+#[ignore = "needs the sample drawings of MITCAD_DWG_SAMPLES"]
 fn the_sample_s_multileaders_come_back() {
     let Some(root) = std::env::var_os("MITCAD_DWG_SAMPLES") else {
         eprintln!("MITCAD_DWG_SAMPLES is not set: the sample drawings are skipped");
@@ -473,6 +465,16 @@ fn the_sample_s_multileaders_come_back() {
         };
         let written = write(&first.pairs, &options).unwrap_or_else(|e| panic!("{v}: {e}"));
         keep("annotation-multileaders", v, &written.bytes);
+        for (name, multileaders) in [
+            ("annotation-none", false),
+            ("annotation-only-multileaders", true),
+        ] {
+            let some = with_entities(&first.pairs, |kind| (kind == "MULTILEADER") == multileaders);
+            let some = write(&some, &options).unwrap_or_else(|e| panic!("{v}: {e}"));
+            keep(name, v, &some.bytes);
+            let back = convert(&some.bytes).unwrap_or_else(|e| panic!("{v}: {e}"));
+            assert_eq!(back.failed, 0, "{v}: {name}: {:?}", back.warnings);
+        }
         let again = convert(&written.bytes).unwrap_or_else(|e| panic!("{v}: {e}"));
         assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
         for kind in KINDS {

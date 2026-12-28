@@ -304,13 +304,13 @@ double drafted_ends(const char* what, const ShapePtr& shape, bool right, bool le
   return change;
 }
 
-// Each end alone and both, leaning in and out, by the angle's sign and by
-// Flip Pull Direction. The body is symmetric about x = 0: the two ends
-// alone change its volume alike, and both by the sum of the two
-// (mitcad#4642). OCCT's own integration (BRepGProp, the OCCT lab's vprops)
-// put the arc top's two ends leaning out 148 mm3 apart (70 906.4 and
-// 70 758.2): the two results mirrored cut each other to nothing, every face
-// but the drafted sphere measures the same, and that face's exact area
+// Each end alone and both, leaning in and out, by the angle's sign and
+// (the arc's top) by Flip Pull Direction. The body is symmetric about
+// x = 0: the two ends alone change its volume alike, and both by the sum of
+// the two (mitcad#4642). OCCT's own integration (BRepGProp, the OCCT lab's
+// vprops) put the arc top's two ends leaning out 148 mm3 apart (70 906.4
+// and 70 758.2): the two results mirrored cut each other to nothing, every
+// face but the drafted sphere measures the same, and that face's exact area
 // (the sphere of radius 32 where y >= 0, z >= 0 and
 // -16 <= x <= 16 + z tan 15) is 1814.994 mm2, as the left end's measures,
 // while OCCT measured 1828.63 on the right end's; R / 3 times the 13.64
@@ -339,8 +339,6 @@ void ends_drafted(bool spline_top) {
   const double left_out = drafted_ends("left end out", shape, false, true, -15.0, false, true);
   const double both_in = drafted_ends("both ends in", shape, true, true, 15.0, false, false);
   const double both_out = drafted_ends("both ends out", shape, true, true, -15.0, false, true);
-  const double flipped_out = drafted_ends("both ends out by the flip", shape, true, true, 15.0, true, true);
-  const double flipped_in = drafted_ends("both ends in by the flip", shape, true, true, -15.0, true, false);
   // Within a millionth of the body's volume (66 242.6 mm3 with the arc).
   const double close = 1e-6 * volume_of(*shape);
   std::printf("  the ends alone apart: in %.6f, out %.6f\n", right_in - left_in, right_out - left_out);
@@ -348,6 +346,13 @@ void ends_drafted(bool spline_top) {
   CHECK(std::abs(right_out - left_out) < close);
   CHECK(std::abs(both_in - (right_in + left_in)) < close);
   CHECK(std::abs(both_out - (right_out + left_out)) < close);
+  if (spline_top) {
+    return;
+  }
+  // The flip turns the pull before any face is looked at: the arc's body
+  // alone shows it.
+  const double flipped_out = drafted_ends("both ends out by the flip", shape, true, true, 15.0, true, true);
+  const double flipped_in = drafted_ends("both ends in by the flip", shape, true, true, -15.0, true, false);
   CHECK(std::abs(flipped_out - both_out) < close);
   CHECK(std::abs(flipped_in - both_in) < close);
 }

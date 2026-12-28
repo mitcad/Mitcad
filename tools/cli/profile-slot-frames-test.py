@@ -11,13 +11,15 @@ sections: a 160 x 16 I-type slot 8 plate (four slots on one side, a
 narrower and shallower groove between each two of them and one on each
 end), a 40 x 80 B-type slot 10 (a 1 mm deep groove between the two slots
 of each long side) and a section whose two pieces stand apart (its
-openings run through it: no depth to test, the neck alone decides). With
-MITCAD_PROFILES_LIBRARY (the generated parts library's folder) the
-library's own sections are read too: the reported profiles get the slot
-frames listed in EXPECTED, every other profile the ones its manifest
-lists.
+openings run through it: no depth to test, the neck alone decides).
 
-    python3 profile-slot-frames-test.py --libraries <tools/libraries>
+With --library-only the sections are the generated parts library's own, in
+the folder MITCAD_PROFILES_LIBRARY: the reported profiles get the slot
+frames listed in EXPECTED, every other profile the ones its manifest
+lists. Without the variable this prints that it is skipped; it is a ctest
+of its own, so that the drawn sections' result is not taken for it.
+
+    python3 profile-slot-frames-test.py --libraries <tools/libraries> [--library-only]
 """
 
 import argparse
@@ -213,16 +215,24 @@ def library(g, folder):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--libraries", required=True)
+    parser.add_argument("--library-only", action="store_true",
+                        help="the generated library's sections (MITCAD_PROFILES_LIBRARY) instead of the drawn ones")
     args = parser.parse_args()
-    g = load(args.libraries)
-    plate_160x16(g)
-    profile_40x80(g)
-    pieces_apart(g)
-    slot_size(g)
-    folder = os.environ.get("MITCAD_PROFILES_LIBRARY", "")
-    if folder and os.path.isfile(os.path.join(folder, "mitcad-library.json")):
-        library(g, folder)
-        print(f"profile slot frames: the generated library at {folder} read too")
+    if args.library_only:
+        folder = os.environ.get("MITCAD_PROFILES_LIBRARY", "")
+        if not folder:
+            print("profile slot frames: skipped (set MITCAD_PROFILES_LIBRARY to the generated parts library's folder)")
+            return
+        if not os.path.isfile(os.path.join(folder, "mitcad-library.json")):
+            sys.exit(f"MITCAD_PROFILES_LIBRARY is {folder}, which has no mitcad-library.json")
+        library(load(args.libraries), folder)
+        print(f"profile slot frames: the generated library at {folder} read")
+    else:
+        g = load(args.libraries)
+        plate_160x16(g)
+        profile_40x80(g)
+        pieces_apart(g)
+        slot_size(g)
     if FAILURES:
         print("\n".join(FAILURES))
         sys.exit(f"profile slot frames: {len(FAILURES)} failures")

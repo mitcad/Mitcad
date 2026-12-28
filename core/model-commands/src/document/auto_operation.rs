@@ -8,6 +8,8 @@
 //! asks for it with the preview (`auto_operation`, reference/solid-features.md,
 //! "Extrude's automatic operation") and keeps the user's own choice.
 
+use std::sync::{Mutex, PoisonError};
+
 use super::{Document, ModelError, PreviewReport};
 use crate::features::extrude::Operation;
 use crate::features::{Extent, ExtrudeDef, FeatureDef, Side, ValueInput};
@@ -46,12 +48,55 @@ impl AutoOperation {
     }
 }
 
+/// What a preview's tool may join or cut: the bodies, and the version of
+/// each one's result.
+pub(crate) struct Candidates<S> {
+    bodies: Vec<(BodyUid, S)>,
+    versions: Vec<(BodyUid, u128)>,
+}
+
+/// The operation suggested last (mitcad#6402), of the document it was
+/// suggested in: taking the suggestion previews the same extrusion with
+/// that operation, and its tool would be tried against the same bodies
+/// again. Kept with no shape, by the versions of what it was found from,
+/// and given only where all of them are the same: the extrusion as a new
+/// body (its definition, the values it read and the profiles' sketches)
+/// and the bodies it was tried against, in their order.
+#[derive(Default)]
+struct LastOperation(Mutex<Option<FoundOperation>>);
+
+struct FoundOperation {
+    tool: u128,
+    bodies: Vec<(BodyUid, u128)>,
+    choice: AutoOperation,
+}
+
+impl LastOperation {
+    fn found(&self, tool: u128, bodies: &[(BodyUid, u128)]) -> Option<AutoOperation> {
+        let last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        last.as_ref()
+            .filter(|last| last.tool == tool && last.bodies == bodies)
+            .map(|last| last.choice.clone())
+    }
+
+    fn keep(&self, tool: u128, bodies: Vec<(BodyUid, u128)>, choice: AutoOperation) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(FoundOperation {
+            tool,
+            bodies,
+            choice,
+        });
+    }
+}
+
 /// The extrusion as a new body, whatever it works on: its tool.
 fn plain(extrude: &ExtrudeDef<ValueInput>) -> ExtrudeDef<ValueInput> {
     let mut plain = extrude.clone();
     plain.operation = Operation::NewBody;
     plain.participants.clear();
     plain.cut_scope = None;
+    // Only a cut chooses the walls it leaves in sheet metal: a new body
+    // that kept the choice would be refused (mitcad#7363).
+    plain.sheet_walls = None;
     plain
 }
 
@@ -188,17 +233,29 @@ pub(crate) trait AutoOperationOps<K: Kernel> {
         &self,
         uid: FeatureUid,
         result: &Recomputed<K::Shape>,
-    ) -> Option<Vec<(BodyUid, K::Shape)>>;
+    ) -> Option<Candidates<K::Shape>>;
 
     /// The operation the previewed extrusion's tool suggests against
     /// `bodies`: Cut for those it starts inside, else Join for those it
     /// touches, else New Body. Only a cancellation is an error; a kernel
-    /// that cannot tell suggests nothing (the default stays).
+    /// that cannot tell suggests nothing (the default stays). The same tool
+    /// against the same bodies as the last time is not tried again
+    /// ([`LastOperation`]).
     fn tool_operation(
         &mut self,
         uid: FeatureUid,
         plain: &ExtrudeDef<ValueInput>,
-        bodies: Option<Vec<(BodyUid, K::Shape)>>,
+        bodies: Option<Candidates<K::Shape>>,
+    ) -> Result<Option<AutoOperation>, ModelError>;
+
+    /// The operation `tool` suggests against `bodies`, found by the kernel's
+    /// contact tests; for [`Self::tool_operation`].
+    fn tried_operation(
+        &mut self,
+        uid: FeatureUid,
+        plain: &ExtrudeDef<ValueInput>,
+        tool: &K::Shape,
+        bodies: &[(BodyUid, K::Shape)],
     ) -> Result<Option<AutoOperation>, ModelError>;
 
     /// The bodies of `touched` the extrusion starts inside (mitcad#4284):
@@ -229,40 +286,70 @@ impl<K: Kernel> AutoOperationOps<K> for Document<K> {
         &self,
         uid: FeatureUid,
         result: &Recomputed<K::Shape>,
-    ) -> Option<Vec<(BodyUid, K::Shape)>> {
+    ) -> Option<Candidates<K::Shape>> {
         let component = self.preview.as_ref()?.state.entry(uid)?.component;
-        Some(
-            result
-                .bodies
-                .iter()
-                .filter(|(body, _)| result.owners.get(*body) == Some(&component))
-                .filter(|(body, _)| {
-                    self.state
-                        .body_attributes
-                        .get(*body)
-                        .is_none_or(|a| a.visible)
-                })
-                .map(|(body, shape)| (*body, shape.value.clone()))
-                .collect(),
-        )
+        let mut candidates = Candidates {
+            bodies: Vec::new(),
+            versions: Vec::new(),
+        };
+        for (body, shape) in result.bodies.iter() {
+            let visible = self
+                .state
+                .body_attributes
+                .get(body)
+                .is_none_or(|a| a.visible);
+            if visible && result.owners.get(body) == Some(&component) {
+                candidates.bodies.push((*body, shape.value.clone()));
+                candidates.versions.push((*body, shape.version));
+            }
+        }
+        Some(candidates)
     }
 
     fn tool_operation(
         &mut self,
         uid: FeatureUid,
         plain: &ExtrudeDef<ValueInput>,
-        bodies: Option<Vec<(BodyUid, K::Shape)>>,
+        bodies: Option<Candidates<K::Shape>>,
     ) -> Result<Option<AutoOperation>, ModelError> {
-        let (Some(bodies), Some(tool)) = (bodies, self.preview_tool().cloned()) else {
+        let (Some(candidates), Some(tool)) = (bodies, self.preview_tool().cloned()) else {
             return Ok(None);
         };
-        let Ok(touched) = touched_bodies(&self.kernel, &tool, &bodies) else {
+        let version = self
+            .preview
+            .as_ref()
+            .and_then(|preview| preview.result.result(uid))
+            .and_then(|result| result.output.as_ref())
+            .map(|output| output.version);
+        let last = self.side_cache::<LastOperation>();
+        if let Some(version) = version
+            && let Some(choice) = last.found(version, &candidates.versions)
+        {
+            return Ok(Some(choice));
+        }
+        let choice = self.tried_operation(uid, plain, &tool, &candidates.bodies)?;
+        // A contact test cut short tells nothing of the bodies it left out.
+        let cancelled = self.monitor().is_some_and(|monitor| monitor.is_cancelled());
+        if let (Some(version), Some(choice), false) = (version, &choice, cancelled) {
+            last.keep(version, candidates.versions, choice.clone());
+        }
+        Ok(choice)
+    }
+
+    fn tried_operation(
+        &mut self,
+        uid: FeatureUid,
+        plain: &ExtrudeDef<ValueInput>,
+        tool: &K::Shape,
+        bodies: &[(BodyUid, K::Shape)],
+    ) -> Result<Option<AutoOperation>, ModelError> {
+        let Ok(touched) = touched_bodies(&self.kernel, tool, bodies) else {
             return Ok(None);
         };
         if touched.is_empty() {
             return Ok(Some(AutoOperation::new_body()));
         }
-        let inside = self.started_inside(uid, plain, &tool, &touched)?;
+        let inside = self.started_inside(uid, plain, tool, &touched)?;
         Ok(Some(if inside.is_empty() {
             AutoOperation {
                 operation: Operation::Join,

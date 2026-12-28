@@ -156,6 +156,24 @@ palette_click() {
   ui_click_logged "$1"
 }
 
+# expect_places_settled: the palette's places logged last are those of its
+# finished layout. The wrapped Project Body References as Construction gets
+# its second line in a later pass, which moves the rows under it by a line;
+# the places are logged again then (mitcad#6699).
+expect_places_settled() {
+  local row="" high text
+  for _ in $(seq 1 50); do
+    row=$(grep '^Palette body references row ' "$UI_LOG" | tail -1)
+    read -r high text <<< "$(sed -n 's/.* row \([0-9]*\) px high, .* its text \([0-9]*\) px$/\1 \2/p' <<< "$row")"
+    if [ -n "$text" ] && [ "$high" -ge "$text" ]; then
+      echo "ok   the palette's places are logged with every row whole"
+      return
+    fi
+    sleep 0.2
+  done
+  ui_fail "the palette's places were logged before its rows had their height: '$row'"
+}
+
 # run_layout docked|floating fade: the steps in that layout, with
 # Preferences › Sketch's Fade bodies at `fade` percent (90: the default,
 # not set).
@@ -178,6 +196,7 @@ run_layout() {
   ui_expect_log "Palette paletteShowAbove at" "and Above Sketch"
   ui_expect_log "Palette paletteShowUnconstrained at" "and Unconstrained"
   ui_expect_log "Palette paletteGrid at" "and Snap to's Grid"
+  expect_places_settled
   # The Show section (mitcad#5804): Bodies on Unconstrained's row, Above
   # sketch on the row below, both above the Snap to section.
   bodies=$(logged_y "Palette paletteShowBodies")
@@ -346,6 +365,8 @@ run_layout() {
 }
 
 ui_start_display
-run_layout docked 90
+if ui_layout_part docked; then
+  run_layout docked 90
+fi
 run_layout floating 60
 ui_finish "UI sketch Hide/Show Bodies test"

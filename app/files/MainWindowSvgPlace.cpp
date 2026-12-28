@@ -39,6 +39,7 @@
 #include "../browser/DocumentSnapshot.hpp"
 #include "../commands/CommandSupport.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/CommandKeyTexts.hpp"
 #include "../framework/IdleCall.hpp"
 #include "InsertedOutlines.hpp"
 #include "../framework/ModelShapes.hpp"
@@ -226,6 +227,10 @@ CommandDef MainWindow::svgPlacementCommand() {
   // the model and in an open sketch, which stays open.
   def.hiddenInUi = true;
   def.mode = CommandDef::Mode::Any;
+  // The new sketch it goes into is named in the panel (mitcad#6699); in an
+  // open sketch the Sketch Palette names it.
+  def.makesFeature = QStringLiteral("sketch");
+  def.makesOneFeature = [this](const CommandState&) { return m_svgPlacement && m_svgPlacement->sketch.isEmpty(); };
   // Where the values put the drawing; none while one is not a number.
   const auto placed = [this](const CommandState& state) -> std::optional<SvgPlaced> {
     if (!m_svgPlacement) {
@@ -665,9 +670,9 @@ bool MainWindow::insertPlacedSvg(const CommandState& state) {
         profiles.append({SelectKind::Profile, sketch, key.toString(), QStringLiteral("plane")});
       }
       setSelection(profiles);
-      showHint(tr("Inserted %1: its filled regions are selected. Extrude (E) them.").arg(name));
+      showHint(insertedRegionsHint(*m_registry, name));
     } else {
-      showHint(tr("Inserted %1. Extrude (E) a profile of it.").arg(name));
+      showHint(insertedSketchHint(*m_registry, name));
     }
     if (open > 0) {
       showHint(tr("Inserted %1: %n of its outline(s) do not close. Edit the sketch and use Clean Up… in its Modify "

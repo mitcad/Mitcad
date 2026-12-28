@@ -14,12 +14,12 @@
 # <dir>/window.xwd.
 #
 # What to look for: Floating: a small capsule card at the bottom centre of
-# the view, above the Timeline's card, in the cards' material, its five
+# the view, above the Timeline's card, in the cards' material, its eight
 # icons evenly spaced, Layout Grid and Snap to Grid tinted and outlined in
 # the accent colour (on), the status pill (if any) above it, nothing
 # overlapping it; in a sketch beside the Sketch Palette's card. Docked: the
-# five buttons in the status bar, left of the badges and the indicators,
-# the two toggles shown checked. The drop-down lists the five styles (and
+# eight buttons in the status bar, left of the badges and the indicators,
+# the two toggles shown checked. The drop-down lists the eight styles (and
 # Rendered with a render worker), the current one checked. Readable icons
 # on both themes.
 #

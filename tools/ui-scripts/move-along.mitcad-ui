@@ -26,7 +26,11 @@ expect-log '^Panel Move/Copy input along=x at '
 expect-log '^Panel Move/Copy input along=y at '
 wait-idle
 
-# --- 2. Along Z, then OK.
+# --- 2. Along Z, then OK. Along's row scrolled into the Command card's
+# view first: below its fold the logged place lay on the OK row and the
+# click cancelled the edit (mitcad#5991).
+reveal-widget input_along_z
+wait-idle
 mark
 click-logged '^Panel Move/Copy input along=z at '
 wait-log '^Preview Move/Copy: ok'

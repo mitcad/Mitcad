@@ -28,7 +28,8 @@ use mitcad_drafting::{Drafting, EntityKind, Extent, Handle};
 
 use super::P2;
 use super::annotate_def::ViewPick;
-use super::def::{Drawing, DrawingSheet, DrawingView, Subject};
+use super::def::{Drawing, DrawingSheet};
+use super::model_space_look::ModelSpaceLook;
 
 /// How far an offset's point may lie from where it is held and still be
 /// held, paper mm.
@@ -249,19 +250,6 @@ pub fn item_frame(drafting: &Drafting, entity: Handle) -> Result<Placement, Stri
     }
 }
 
-/// A model space viewport's window middle, scale and the drawing's
-/// millimetres per unit: a model point `p` lies on the sheet at
-/// `place + (p - middle) × scale × mm`.
-pub(super) fn model_space_of(
-    drawing: &Drawing,
-    view: &DrawingView,
-) -> Option<(mitcad_drafting::Rect, f64, f64)> {
-    let (window, scale, _) = view.subject.as_ref().and_then(Subject::model_space)?;
-    let mm = drawing.drafting.units().to_mm(1.0);
-    let mm = if mm.is_finite() && mm > 0.0 { mm } else { 1.0 };
-    Some((*window, scale, mm))
-}
-
 impl Drawing {
     /// The next free link id (mitcad#5816).
     pub fn next_link_id(&self) -> u32 {
@@ -281,14 +269,9 @@ impl Drawing {
             .find_map(|(si, s)| s.links.iter().position(|l| l.id == id).map(|k| (si, k)))
     }
 
-    /// A model space viewport `view` of sheet `si` and its window, scale
-    /// and millimetres per unit; refused in words when it is gone, hidden or
-    /// shows no drafting.
-    fn drafting_view(
-        &self,
-        si: usize,
-        view: u32,
-    ) -> Result<(&DrawingView, mitcad_drafting::Rect, f64, f64), String> {
+    /// How a model space viewport `view` of sheet `si` shows the drafting;
+    /// refused in words when it is gone, hidden or shows none.
+    fn drafting_view(&self, si: usize, view: u32) -> Result<ModelSpaceLook, String> {
         let found = self
             .sheets
             .get(si)
@@ -297,9 +280,8 @@ impl Drawing {
         if found.hidden {
             return Err("the view it was picked on is hidden".to_owned());
         }
-        let (window, scale, mm) = model_space_of(self, found)
-            .ok_or_else(|| "the view it was picked on shows no 2D drafting".to_owned())?;
-        Ok((found, window, scale, mm))
+        self.model_space_look(found)
+            .ok_or_else(|| "the view it was picked on shows no 2D drafting".to_owned())
     }
 
     pub(super) fn drafting_read(&self) -> Result<&Drafting, String> {
@@ -315,29 +297,18 @@ impl Drawing {
     /// sheet `si` shows lies on the sheet; refused in words when it lies
     /// outside the view's window.
     pub fn drafting_on_sheet(&self, si: usize, view: u32, model: P2) -> Result<P2, String> {
-        let (found, window, scale, mm) = self.drafting_view(si, view)?;
-        let tolerance = 1e-9 * window.width().max(window.height()).max(1.0);
-        if !window.inflate(tolerance).contains(model) {
+        let look = self.drafting_view(si, view)?;
+        let tolerance = 1e-9 * look.window.size().max(1.0);
+        if !look.window.inflate(tolerance).contains(model) {
             return Err("the point lies outside what the view shows of the drafting".to_owned());
         }
-        let middle = window.center();
-        let k = scale * mm;
-        Ok([
-            found.place[0] + (model[0] - middle[0]) * k,
-            found.place[1] + (model[1] - middle[1]) * k,
-        ])
+        Ok(look.to_sheet(model))
     }
 
     /// The model point of the drafting a model space view `view` of sheet
     /// `si` shows at a sheet point.
     pub fn drafting_at(&self, si: usize, view: u32, sheet: P2) -> Result<P2, String> {
-        let (found, window, scale, mm) = self.drafting_view(si, view)?;
-        let middle = window.center();
-        let k = scale * mm;
-        Ok([
-            middle[0] + (sheet[0] - found.place[0]) / k,
-            middle[1] + (sheet[1] - found.place[1]) / k,
-        ])
+        Ok(self.drafting_view(si, view)?.to_model(sheet))
     }
 
     /// A drafting end of `view` on sheet `si` for a model point on a
@@ -399,10 +370,7 @@ impl Drawing {
             .ok_or_else(|| "the sheet is gone".to_owned())?;
         match first {
             LinkEnd::Sheet { .. } => Ok(1.0),
-            LinkEnd::Drafting { view, .. } => {
-                let (_, _, scale, mm) = self.drafting_view(si, *view)?;
-                Ok(scale * mm)
-            }
+            LinkEnd::Drafting { view, .. } => Ok(self.drafting_view(si, *view)?.per_unit()),
             LinkEnd::View { view, .. } => {
                 if sheet.view(*view).is_none() {
                     return Err("the view it was picked on is gone from the sheet".to_owned());
@@ -455,7 +423,7 @@ impl DrawingSheet {
         while k < out.len() {
             let v = out[k];
             k += 1;
-            let mut next = self.dependents(v);
+            let mut next = self.moving_along(v);
             next.extend(
                 self.links
                     .iter()
@@ -572,7 +540,7 @@ pub fn hold_offsets(sheet: &mut DrawingSheet, found: &[FoundOffset]) -> (OffsetS
                 && delta.abs() > HELD
             {
                 let ids: Vec<u32> = std::iter::once(view)
-                    .chain(sheet.dependents(view))
+                    .chain(sheet.moving_along(view))
                     .collect();
                 for id in ids {
                     if let Some(i) = sheet.view_index(id) {

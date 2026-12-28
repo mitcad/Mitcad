@@ -26,7 +26,10 @@ mkdir -p "$UI_OUT/files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_STEP_MS=70 MITCAD_TEST_INPUT=$here/ui-scripts/constraint-apply.mitcad-ui \
+# OK's tooltip has the keys' signs on macOS (mitcad#7257).
+sed -e 's/(Enter; Shift-click: /(↩; ⇧-click: /' -e 's/(Enter)"/(↩)"/' "$here/ui-scripts/constraint-apply.mitcad-ui" \
+  > "$UI_OUT/files/constraint-apply.mitcad-ui"
+MITCAD_TEST_STEP_MS=70 MITCAD_TEST_INPUT=$UI_OUT/files/constraint-apply.mitcad-ui \
   ui_run_app constraint-apply --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/constraint-apply.mitcad"
 ui_expect_log 'Constraint again [(]Shift[+]click on OK[)]' 'Shift + click on OK opened Constraint again for the next one'
 ui_expect_log 'Added constraint Constraint2: insert placed, moved O3' 'OK added the insert'

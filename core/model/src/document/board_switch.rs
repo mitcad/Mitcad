@@ -309,7 +309,10 @@ fn reads_body(read: &Read, body: BodyUid) -> bool {
         | Read::Profiles(..)
         | Read::PartNumbers(..)
         | Read::PiecesUnlisted
-        | Read::Formula(..) => false,
+        | Read::Formula(..)
+        | Read::Available(..)
+        | Read::Structure(..)
+        | Read::RigidGroups(..) => false,
     }
 }
 

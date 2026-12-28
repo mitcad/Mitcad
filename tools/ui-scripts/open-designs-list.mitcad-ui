@@ -119,7 +119,6 @@ expect-document-frame-tabs 20
 wait-log '^Document tabs in sight: ([2-9]|1[0-9])-20 of 20$' 30
 expect-document-frame-tab-whole 19
 expect-document-frame-list-button shown
-screenshot '${MITCAD_TEST_WORK}/open-designs-overflow.png'
 
 # 2. The list: D01 … D20 in tab order, D20 marked and selected; Esc
 # closes it and changes nothing.
@@ -128,7 +127,6 @@ button '.*' documentTabsList
 wait-log "^Open designs list: 'Overflow test design D01' 'Overflow test design D02' 'Overflow test design D03' .*'Overflow test design D19' 'Overflow test design D20' \(shown\)$" 10
 expect-log "^Open designs list selected: 'Overflow test design D20'$"
 expect-no-log "^Open designs list: .*\|"
-screenshot-popup '${MITCAD_TEST_WORK}/open-designs-list.png'
 key Escape
 wait-log '^Open designs list closed without a choice$' 10
 expect-no-qt-popup
@@ -220,7 +218,6 @@ wait-log "^Design switch started: 'Overflow test design D09' 'Overflow test desi
 key ctrl+Tab
 wait-log "^Design switch selected: 'Overflow test design D05'$" 10
 wait-log '^Design switch list shown$' 10
-screenshot-popup '${MITCAD_TEST_WORK}/design-switch-list.png'
 key-up ctrl
 wait-log "^Design switch committed: 'Overflow test design D05'$" 10
 expect-no-qt-popup

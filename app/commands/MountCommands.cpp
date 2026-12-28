@@ -33,7 +33,11 @@
 // hole that has a mount frame goes on that frame (mitcad#6398). A pin, a
 // screw or a threaded pipe end takes the size the hole clicked asks for, by
 // its thread, else by its diameter (mitcad#6920), until the size is set by
-// hand; Mount Frame's By Diameter makes it follow the hole again.
+// hand; Mount Frame's By Diameter makes it follow the hole again. With Mount
+// Frame on Automatic the model takes the end that fits what is clicked
+// (mitcad#7310: `frame_choice`), a thread before a diameter, and the card says
+// why; before a click a component of several frames shows by it at the round
+// end under the pointer.
 #include "MountCommands.hpp"
 #include "framework/ModelMessages.hpp"
 
@@ -51,9 +55,14 @@
 #include <QStringList>
 #include <QtLogging>
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRep_Builder.hxx>
+#include <GeomAbs_CurveType.hxx>
+#include <TopAbs_ShapeEnum.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
+#include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Dir.hxx>
@@ -62,21 +71,22 @@
 #include <gp_Vec.hxx>
 
 #include "../browser/DocumentHost.hpp"
-#include "../browser/DocumentSnapshot.hpp"
 #include "../build/BuildModel.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/KeyNames.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../library/MountFrames.hpp"
 #include "../library/PlacedLooks.hpp"
+#include "ActivePlace.hpp"
 #include "CommandSupport.hpp"
 #include "GridCells.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
 
-const QString kRoot = QStringLiteral("C0");
 const QString kAt = QStringLiteral("at");
 const QString kFrame = QStringLiteral("frame");
 const QString kToward = QStringLiteral("at_toward");
@@ -87,7 +97,8 @@ const QString kActive = QStringLiteral("at_active");
 // when the command starts: their faces take a ring's or a key's frame.
 const QString kGrooves = QStringLiteral("at_grooves");
 // Mount Frame's first choice (mitcad#3997): the model chooses the frame,
-// the first one or, on a grid part's edge, the facing edge frame. No frame
+// the one that fits what was picked (mitcad#7310) or, on a grid part's
+// edge, the facing edge frame. No frame
 // can be named so (parentheses are no frame name's).
 const QString kAutoFrame = QStringLiteral("(auto)");
 // Mount Frame's choice of a frame with the size by the hole it goes in, its
@@ -97,7 +108,8 @@ const QString kByDiameter = QStringLiteral("(by_diameter)");
 // The face under the pointer before a click (mitcad#3997): kept with its
 // place ("at_hover_pick", as a pick's), and what that face is ({item,
 // edge: the plan's `edge` when it is an edge a grid component goes beside,
-// cell: the cell last previewed}).
+// cell: the cell last previewed}; a round end one of the component's frames
+// goes to: {item, frame: that frame}, mitcad#7310).
 const QString kHover = QStringLiteral("at_hover");
 const QString kHoverEdge = QStringLiteral("at_hover_edge");
 // The new component's origins shown (mitcad#3997): off, a library
@@ -141,70 +153,10 @@ const QString kOnce = QStringLiteral("at_once");
 const QString kCellsAction = QStringLiteral("cells_action");
 const QString kCellsActions = QStringLiteral("cells_actions");
 
+using cmd::Active;
+using cmd::activeOf;
+using cmd::pathFromActive;
 using gridcells::Cell;
-
-// The active component: where insert_component puts the part. Its path
-// from the root ("" for the root), its placement in the design and name.
-struct Active {
-  QString component = kRoot;
-  QString path;
-  gp_Trsf world;
-  QString name = shownComponentName(kRoot, QStringLiteral("Root"));
-};
-
-Active activeOf(const CommandContext& context) {
-  Active active;
-  QJsonObject components;
-  try {
-    components = context.queryObject({{QStringLiteral("query"), QStringLiteral("components")}});
-  } catch (const std::exception&) {
-    return active;
-  }
-  active.component = components.value(QStringLiteral("active")).toString(kRoot);
-  for (const QJsonValue& value : components.value(QStringLiteral("components")).toArray()) {
-    if (str(value.toObject(), "uid") == active.component) {
-      active.name = shownComponentName(active.component, str(value.toObject(), "name"));
-    }
-  }
-  if (active.component == kRoot) {
-    return active;
-  }
-  // Its first placement, depth first as the tree lists them.
-  bool found = false;
-  std::function<void(const QJsonArray&, const QString&)> walk = [&](const QJsonArray& level, const QString& parent) {
-    for (const QJsonValue& value : level) {
-      if (found) {
-        return;
-      }
-      const QJsonObject node = value.toObject();
-      const QString path = parent.isEmpty() ? str(node, "uid") : parent + QLatin1Char('/') + str(node, "uid");
-      if (str(node, "component") == active.component) {
-        active.path = path;
-        active.world = trsfOf(node.value(QStringLiteral("world")).toArray());
-        found = true;
-        return;
-      }
-      walk(node.value(QStringLiteral("children")).toArray(), path);
-    }
-  };
-  walk(components.value(QStringLiteral("occurrences")).toArray(), QString());
-  return active;
-}
-
-// An item's occurrence path from the active component; none when the item
-// is not inside it.
-std::optional<QString> pathFromActive(const SelectionItem& item, const Active& active) {
-  if (active.path.isEmpty()) {
-    return item.occurrence;
-  }
-  if (item.occurrence == active.path) {
-    return QString();
-  }
-  if (item.occurrence.startsWith(active.path + QLatin1Char('/'))) {
-    return item.occurrence.mid(active.path.size() + 1);
-  }
-  return std::nullopt;
-}
 
 QJsonArray xyzJson(double x, double y, double z) { return QJsonArray{x, y, z}; }
 
@@ -271,6 +223,31 @@ bool frameByHand(const MountPart& part, const CommandState& state) {
   return false;
 }
 
+// The frames a pick may be for (mitcad#7310): the one chosen by hand, with
+// Automatic any of the component's.
+QVector<MountFrameInfo> framesNow(const MountPart& part, const CommandState& state) {
+  return frameByHand(part, state) ? QVector<MountFrameInfo>{chosenFrame(part, state)} : framesOf(part);
+}
+
+// Whether one of them goes on an axis, and whether one lies on a face.
+bool goesOnAxes(const MountPart& part, const CommandState& state) {
+  const QVector<MountFrameInfo> frames = framesNow(part, state);
+  return std::any_of(frames.begin(), frames.end(),
+                     [](const MountFrameInfo& frame) { return mountTakesAxes(frame.kind); });
+}
+
+bool goesOnFaces(const MountPart& part, const CommandState& state) {
+  const QVector<MountFrameInfo> frames = framesNow(part, state);
+  return std::any_of(frames.begin(), frames.end(),
+                     [](const MountFrameInfo& frame) { return !mountTakesAxes(frame.kind); });
+}
+
+// Whether MitCad chooses between several frames of which one goes on an
+// axis (mitcad#7310): the round end under the pointer then tells which.
+bool choosesEnd(const MountPart& part, const CommandState& state) {
+  return !frameByHand(part, state) && framesOf(part).size() > 1 && goesOnAxes(part, state);
+}
+
 // The frames whose size a hole can choose, as asked (mitcad#6920); none
 // before.
 QJsonObject sizedFrames(const MountPart& part) {
@@ -304,7 +281,7 @@ void askSizes(const MountPart& part, const CommandContext& context) {
   } catch (const std::exception& error) {
     // Asked again by the next inspection (a cancelled one among them).
     qWarning().noquote() << QStringLiteral("Place Component: the sizes of %1 are not known: %2")
-                                .arg(part.name, modelText(error));
+                                .arg(part.name, logname::text(modelText(error)));
     return;
   }
   QStringList told;
@@ -341,7 +318,8 @@ cmd::Choices frameChoices(const MountPart& part) {
   return choices;
 }
 
-// What a click takes for the frame chosen: an axis (a hole's round face or
+// What a click takes for the frame chosen, with Automatic for any of the
+// component's (mitcad#7310): an axis (a hole's round face or
 // rim, an axis) for a hole or shaft frame; else a flat face, or a plane of
 // the active component itself (its origin's, construction planes). A foot
 // takes any face (a baseplate's grid is under its cells' faces). The frames
@@ -350,11 +328,14 @@ cmd::Choices frameChoices(const MountPart& part) {
 // lie in its side faces (mitcad#3997: a click there took the frame every
 // other time and laid the new board on it as on a plane).
 SelectFilter takesFor(const MountPart& part, const CommandState& state) {
-  const QString kind = chosenFrame(part, state).kind;
-  if (mountTakesAxes(kind)) {
-    return SelectFilter(SelectKind::Face | SelectKind::Edge | SelectKind::Axis);
+  SelectFilter filter(SelectKind::Face);
+  if (goesOnAxes(part, state)) {
+    filter |= SelectFilter(SelectKind::Edge | SelectKind::Axis);
   }
-  return SelectFilter(SelectKind::Face | SelectKind::Plane);
+  if (goesOnFaces(part, state)) {
+    filter |= SelectFilter(SelectKind::Plane);
+  }
+  return filter;
 }
 
 // Whether a frame of the part is made for a shaft groove (mitcad#6397: a
@@ -379,14 +360,38 @@ bool isGroovePick(const MountPart& part, const SelectionItem& item, const Comman
   return grooves.contains(QJsonValue(item.creatingFeature()));
 }
 
-bool takes(const MountPart& part, const SelectionItem& item, const CommandState& state) {
-  if (isGroovePick(part, item, state)) {
-    return true;
+// Whether the pick is an axis or round: what a hole's or a shaft's frame
+// goes on.
+bool isRound(const SelectionItem& item) {
+  return item.kind == SelectKind::Axis || (item.kind == SelectKind::Edge && cmd::isCircular(item)) ||
+         (item.kind == SelectKind::Face && cmd::isAxial(item));
+}
+
+// Whether the pick is the flat ring at the end of a pipe or a collar
+// (mitcad#7310): a flat face between circles of two sizes. The model tells
+// whether they are one end's outside and its hole.
+bool isRing(const SelectionItem& item, const CommandContext& context) {
+  if (item.kind != SelectKind::Face || !cmd::isPlanar(item)) {
+    return false;
   }
-  const QString kind = chosenFrame(part, state).kind;
+  double least = 0.0;
+  double most = 0.0;
+  for (TopExp_Explorer edges(context.itemShape(item), TopAbs_EDGE); edges.More(); edges.Next()) {
+    const BRepAdaptor_Curve curve(TopoDS::Edge(edges.Current()));
+    if (curve.GetType() != GeomAbs_Circle) {
+      return false;
+    }
+    const double radius = curve.Circle().Radius();
+    least = most > 0.0 ? std::min(least, radius) : radius;
+    most = std::max(most, radius);
+  }
+  return most - least > 1e-6;
+}
+
+// Whether a frame of the kind takes the pick.
+bool kindTakes(const QString& kind, const SelectionItem& item, const CommandState& state) {
   if (mountTakesAxes(kind)) {
-    return item.kind == SelectKind::Axis || (item.kind == SelectKind::Edge && cmd::isCircular(item)) ||
-           (item.kind == SelectKind::Face && cmd::isAxial(item));
+    return isRound(item);
   }
   const bool ownPlane = item.kind == SelectKind::Plane &&
                         item.occurrence == state.object(kActive).value(QStringLiteral("path")).toString();
@@ -394,6 +399,17 @@ bool takes(const MountPart& part, const SelectionItem& item, const CommandState&
     return item.kind == SelectKind::Face || ownPlane;
   }
   return (item.kind == SelectKind::Face || ownPlane) && cmd::isPlanar(item);
+}
+
+bool takes(const MountPart& part, const SelectionItem& item, const CommandState& state,
+           const CommandContext& context) {
+  if (isGroovePick(part, item, state)) {
+    return true;
+  }
+  const QVector<MountFrameInfo> frames = framesNow(part, state);
+  return std::any_of(frames.begin(), frames.end(),
+                     [&](const MountFrameInfo& frame) { return kindTakes(frame.kind, item, state); }) ||
+         (!frameByHand(part, state) && goesOnAxes(part, state) && isRing(item, context));
 }
 
 // `mount.at` of the pick: the item's path from the active component, the
@@ -455,17 +471,28 @@ QJsonObject fieldsOf(const MountPart& part, const CommandState& state, const std
     return fields;
   }
   QJsonObject mount{{QStringLiteral("at"), *at}};
-  // Automatic leaves the frame to the model (mitcad#3997): the first, or
-  // a grid part's facing edge frame on another's edge.
-  if (frameByHand(part, state)) {
-    mount.insert(QStringLiteral("frame"), frameName(state));
-  }
   // The size by the hole (mitcad#6398) as chosen in Mount Frame, else while
   // no person has set it (mitcad#6920).
-  if (byDiameter(state) && frameByHand(part, state)) {
-    mount.insert(QStringLiteral("size"), QStringLiteral("by_diameter"));
-  } else if (mountSizeFollows(sizedFrames(part), chosenFrame(part, state).name, part.byHand)) {
-    mount.insert(QStringLiteral("size"), QStringLiteral("by_hole"));
+  const QJsonObject sized = sizedFrames(part);
+  if (frameByHand(part, state)) {
+    mount.insert(QStringLiteral("frame"), frameName(state));
+    if (byDiameter(state)) {
+      mount.insert(QStringLiteral("size"), QStringLiteral("by_diameter"));
+    } else if (mountSizeFollows(sized, frameName(state), part.byHand)) {
+      mount.insert(QStringLiteral("size"), QStringLiteral("by_hole"));
+    }
+  } else {
+    // Automatic leaves the frame to the model (mitcad#3997): the one that
+    // fits (mitcad#7310), or a grid part's facing edge frame on another's
+    // edge. The ends whose size a person set keep it.
+    mount.insert(QStringLiteral("frame_choice"), QStringLiteral("fit"));
+    const QStringList kept = mountSizesKept(sized, part.byHand);
+    if (kept.size() < sized.size()) {
+      mount.insert(QStringLiteral("size"), QStringLiteral("by_hole"));
+      if (!kept.isEmpty()) {
+        mount.insert(QStringLiteral("size_kept"), QJsonArray::fromStringList(kept));
+      }
+    }
   }
   if (cmd::nonZero(state, QStringLiteral("rotate"))) {
     mount.insert(QStringLiteral("rotate"), state.expression(QStringLiteral("rotate")));
@@ -511,7 +538,8 @@ std::vector<PlacedBody> bodiesInOwnLook(const MountPart& part, QJsonObject field
     try {
       looks = context.queryObject(fields).value(QStringLiteral("looks")).toArray();
     } catch (const std::exception& error) {
-      qWarning().noquote() << QStringLiteral("Place Component: no appearances of %1: %2").arg(part.name, modelText(error));
+      qWarning().noquote() << QStringLiteral("Place Component: no appearances of %1: %2")
+                                  .arg(part.name, logname::text(modelText(error)));
       return {};
     }
     const std::lock_guard<std::mutex> lock(part.looks->guard);
@@ -967,19 +995,20 @@ QString noCells() {
 }
 
 // The pointer's face before a click, when the preview follows it there
-// (mitcad#3997): an edge a grid component goes beside, or a grid a foot
-// stands on.
+// (mitcad#3997): an edge a grid component goes beside, a grid a foot
+// stands on, or a round end one of several frames goes to (mitcad#7310).
 bool hoverShows(const CommandState& state) {
   const Selection& hovered = state.items(kHover);
   const QJsonObject known = state.object(kHoverEdge);
   return state.items(kAt).isEmpty() && !hovered.isEmpty() && str(known, "item") == hovered.first().logDescription() &&
          (!known.value(QStringLiteral("edge")).toObject().isEmpty() ||
-          !known.value(QStringLiteral("zones")).toObject().isEmpty());
+          !known.value(QStringLiteral("zones")).toObject().isEmpty() || !str(known, "frame").isEmpty());
 }
 
 // The answer of a placement at the face under the pointer: its `edge`
 // when that is an edge a grid component goes beside (and the placement
-// fits), its `zones` when it is a grid a foot is placed on (fitting or not).
+// fits), its `zones` when it is a grid a foot is placed on (fitting or not),
+// and the `frame` that goes there.
 QJsonObject hoverAnswerOf(const MountPart& part, const CommandState& state, const CommandContext& context) {
   QString problem;
   const std::optional<QJsonObject> at = atOf(part, state, context, problem, kHover);
@@ -993,6 +1022,7 @@ QJsonObject hoverAnswerOf(const MountPart& part, const CommandState& state, cons
     const QJsonObject answer = context.queryObject(request);
     if (answer.value(QStringLiteral("problems")).toArray().isEmpty()) {
       out.insert(QStringLiteral("edge"), answer.value(QStringLiteral("edge")).toObject());
+      out.insert(QStringLiteral("frame"), str(answer, "frame"));
     }
     out.insert(QStringLiteral("zones"), answer.value(QStringLiteral("zones")).toObject());
   } catch (const std::exception&) {
@@ -1060,11 +1090,59 @@ bool followGrid(CommandState& state, const CommandContext& context, const gp_Pnt
   return true;
 }
 
+// The state with the pointer on `item`, from where it is seen along
+// `toward`: what the model is asked about before the preview goes there.
+CommandState hoverOn(const SelectionItem& item, const std::optional<gp_Dir>& toward, const CommandState& state,
+                     const CommandContext& context) {
+  CommandState probe = state;
+  probe.setItems(kHover, {item});
+  build::recordPick(kHover, item, probe, context);
+  probe.setObject(kHover + QStringLiteral("_toward"), {});
+  if (toward) {
+    probe.setObject(kHover + QStringLiteral("_toward"),
+                    {{QStringLiteral("item"), item.logDescription()},
+                     {QStringLiteral("toward"), xyzJson(toward->X(), toward->Y(), toward->Z())}});
+  }
+  return probe;
+}
+
+// Takes the pointer's item and place over from `probe` (hoverOn), with what
+// is known of it.
+void hoverTaken(const CommandState& probe, CommandState& state, const QJsonObject& known) {
+  state.setItems(kHover, probe.items(kHover));
+  state.setObject(kHover + QStringLiteral("_pick"), probe.object(kHover + QStringLiteral("_pick")));
+  state.setObject(kHover + QStringLiteral("_toward"), probe.object(kHover + QStringLiteral("_toward")));
+  state.setObject(kHoverMiss, {});
+  state.setObject(kHoverEdge, known);
+}
+
+// The pointer came onto a round end before a click (mitcad#7310): the
+// preview goes there by the frame that fits it, one model question for each
+// new face or edge; it stays where it is over an end nothing goes to.
+bool hoverEnd(const MountPart& part, const SelectionItem& item, const std::optional<gp_Dir>& toward,
+              CommandState& state, const CommandContext& context) {
+  const QString described = item.logDescription();
+  if ((hoverShows(state) && str(state.object(kHoverEdge), "item") == described) ||
+      str(state.object(kHoverMiss), "item") == described) {
+    return false;
+  }
+  const CommandState probe = hoverOn(item, toward, state, context);
+  const QString frame = str(hoverAnswerOf(part, probe, context), "frame");
+  if (frame.isEmpty()) {
+    state.setObject(kHoverMiss, {{QStringLiteral("item"), described}});
+    return false;
+  }
+  hoverTaken(probe, state, {{QStringLiteral("item"), described}, {QStringLiteral("frame"), frame}});
+  qDebug().noquote() << QStringLiteral("Place Component pointer on a round end: frame %1").arg(frame);
+  return true;
+}
+
 // The pointer moved over `item` (mitcad#3997): before a click, the preview
-// follows it cell by cell over an edge a grid component goes beside (Mount
-// Frame on Automatic, a component with a grid, no Rotate or Flip) and over
-// a grid a foot stands on (its cells drawn, the footprint under the
-// pointer's way to the grid's plane, the reason when it does not fit):
+// follows it to the round end one of the component's frames goes to
+// (hoverEnd, mitcad#7310), cell by cell over an edge a grid component goes
+// beside (Mount Frame on Automatic, a component with a grid, no Rotate or
+// Flip) and over a grid a foot stands on (its cells drawn, the footprint
+// under the pointer's way to the grid's plane, the reason when it does not fit):
 // true when the cell (or the face) changed, so that the preview is
 // computed again; one model question when the pointer comes onto a face,
 // the cells from the edge's or the grid's place after that. Once it shows
@@ -1088,11 +1166,16 @@ bool hoverPlacement(const MountPart& part, const SelectionItem& item, CommandSta
   const bool edgeMode = hasGrid(part) && !frameByHand(part, state) && !state.checked(QStringLiteral("flip")) &&
                         !cmd::nonZero(state, QStringLiteral("rotate"));
   const bool foot = chosenFrame(part, state).kind == QStringLiteral("foot");
+  const bool ends = choosesEnd(part, state);
   // Cells chosen on a grid (mitcad#3997): the preview shows them, the
   // pointer's cell is drawn over them (pointerOverCells).
-  if (part.library.isEmpty() || !state.items(kAt).isEmpty() || !(edgeMode || foot) ||
+  if (part.library.isEmpty() || !state.items(kAt).isEmpty() || !(edgeMode || foot || ends) ||
       !state.object(kCells).isEmpty()) {
     return clear();
+  }
+  if (ends && item.isValid() && item.at && (isRound(item) || isRing(item, context))) {
+    const std::optional<gp_Pnt> on = pointFrom(build::pickRecord(item, context).value(QStringLiteral("point")));
+    return hoverEnd(part, item, on ? context.towardViewer(*on) : std::nullopt, state, context);
   }
   const bool edges = edgeMode && cmd::isPlanar(item);
   // No face that may place under the pointer: what is shown stays.
@@ -1123,15 +1206,7 @@ bool hoverPlacement(const MountPart& part, const SelectionItem& item, CommandSta
   }
   if (str(known, "item") != described) {
     // Asked about this face, what is shown kept until it answers a place.
-    CommandState probe = state;
-    probe.setItems(kHover, {item});
-    build::recordPick(kHover, item, probe, context);
-    probe.setObject(kHover + QStringLiteral("_toward"), {});
-    if (toward) {
-      probe.setObject(kHover + QStringLiteral("_toward"),
-                      {{QStringLiteral("item"), described},
-                       {QStringLiteral("toward"), xyzJson(toward->X(), toward->Y(), toward->Z())}});
-    }
+    const CommandState probe = hoverOn(item, toward, state, context);
     const QJsonObject answer = hoverAnswerOf(part, probe, context);
     const QJsonObject edge = answer.value(QStringLiteral("edge")).toObject();
     const QJsonObject zones = answer.value(QStringLiteral("zones")).toObject();
@@ -1243,10 +1318,16 @@ QString sizeLog(const QJsonObject& plan) {
   return problem.isEmpty() ? QString() : QStringLiteral(", no size: %1").arg(problem);
 }
 
-// The card's line about the size (mitcad#6920): what the hole chose and by
-// what, or why it chose none; empty where the size does not follow it.
+// The card's line about the size (mitcad#6920): what the hole, or the round
+// end a `hole` frame goes onto (mitcad#7310), chose and by what, or why it
+// chose none; empty where the size does not follow it.
 QString sizeText(const QJsonObject& plan) {
   if (plan.contains(QStringLiteral("size"))) {
+    if (str(plan, "kind") == QStringLiteral("hole")) {
+      return (byThread(plan) ? QObject::tr("Size by the round end's thread: %1")
+                             : QObject::tr("Size by the round end's diameter: %1"))
+          .arg(chosenSize(plan));
+    }
     return (byThread(plan) ? QObject::tr("Size by the hole's thread: %1") : QObject::tr("Size by the hole's diameter: %1"))
         .arg(chosenSize(plan));
   }
@@ -1258,6 +1339,41 @@ QString sizeText(const QJsonObject& plan) {
   const QString problem = mitcad::modelMessage(why);
   const QString text = problem.left(1).toUpper() + problem.mid(1);
   return text.endsWith(QLatin1Char('.')) ? text : text + QLatin1Char('.');
+}
+
+// The card's line about the frame it goes by: "By its frame End B, into a
+// hole", and why MitCad took it (mitcad#7310): ": its thread fits G 1", ":
+// its diameter fits". Without a reason when the size it has does not fit.
+QString frameText(const QJsonObject& plan) {
+  const QString frame = mountFrameWords(str(plan, "frame")).toHtmlEscaped();
+  const QString kind = mountKindText(str(plan, "kind"));
+  const QJsonObject choice = plan.value(QStringLiteral("frame_choice")).toObject();
+  const QString by = str(plan, "size_problem").isEmpty() ? str(choice, "by") : QString();
+  if (by == QStringLiteral("thread")) {
+    return QObject::tr("By its frame %1, %2: its thread fits %3")
+        .arg(frame, kind, str(choice, "thread").toHtmlEscaped());
+  }
+  if (by == QStringLiteral("diameter")) {
+    return QObject::tr("By its frame %1, %2: its diameter fits").arg(frame, kind);
+  }
+  return QObject::tr("By its frame %1, %2").arg(frame, kind);
+}
+
+// Why MitCad took the frame, for the log: "end_b by thread G 1", "end_a by
+// diameter 22", "end_a by kind"; empty where it was not asked.
+QString frameChoiceLog(const QJsonObject& plan) {
+  const QJsonObject choice = plan.value(QStringLiteral("frame_choice")).toObject();
+  const QString by = str(choice, "by");
+  if (by.isEmpty()) {
+    return QString();
+  }
+  QString why = by;
+  if (by == QStringLiteral("thread")) {
+    why += QLatin1Char(' ') + str(choice, "thread");
+  } else if (by == QStringLiteral("diameter")) {
+    why += QLatin1Char(' ') + QString::number(choice.value(QStringLiteral("diameter")).toDouble(), 'g', 6);
+  }
+  return QStringLiteral("%1 by %2").arg(str(plan, "frame"), why);
 }
 
 // The options it goes in with (mitcad#2778: the card's), for the log:
@@ -1411,7 +1527,7 @@ void pickCells(const MountPart& part, const SelectionItem& item, CommandState& s
     qInfo().noquote() << QStringLiteral("Place Component cells: not added (%1, %2): %3; %4 chosen: %5")
                              .arg(first.x + 1)
                              .arg(first.y + 1)
-                             .arg(refusal)
+                             .arg(logname::text(refusal))
                              .arg(static_cast<int>(chosen.size()))
                              .arg(gridcells::listText(chosen, 1000));
     return;
@@ -1763,7 +1879,8 @@ Inspection inspectCells(const MountPart& part, const CommandState& state, const 
       QStringLiteral("%1 cells chosen: %2").arg(static_cast<int>(chosen.size())).arg(gridcells::listText(chosen, 1000));
   if (!error.isEmpty()) {
     result.error = error;
-    result.log = QStringLiteral("place part %1: refused: %2; %3%4").arg(part.name, error, chosenLog, zonesLog);
+    result.log = QStringLiteral("place part %1: refused: %2; %3%4")
+                     .arg(part.name, logname::text(error), chosenLog, zonesLog);
     return result;
   }
   // The first placement's shape, and the others' as it moved by whole cells
@@ -1841,7 +1958,9 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
   }
   // Before a click, the edge under the pointer (mitcad#3997): the preview
   // there, on the cell under it; the click locks it.
-  const bool pointer = !at && hoverShows(state);
+  // Or the round end under it (mitcad#7310), while MitCad chooses the frame.
+  const bool pointer = !at && hoverShows(state) &&
+                       (str(state.object(kHoverEdge), "frame").isEmpty() || choosesEnd(part, state));
   if (pointer) {
     at = atOf(part, state, context, problem, kHover);
     problem.clear();
@@ -1849,7 +1968,7 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
   const QString name = part.name.toHtmlEscaped();
   if (!at) {
     result.viewHint = !placesByFrame(part) ? QObject::tr("Place or Enter inserts %1 at the origin").arg(part.name)
-                      : !mountTakesAxes(chosenFrame(part, state).kind)
+                      : goesOnFaces(part, state)
                           ? QObject::tr("Click where %1 mounts: a face, a plane, a hole or a baseplate grid; Enter "
                                         "drops it in at the origin")
                                 .arg(part.name)
@@ -1905,7 +2024,7 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
   if (!refused.isEmpty()) {
     result.error = refused;
     result.log = QStringLiteral("place part %1%2: refused: %3%4")
-                     .arg(part.name, pointer ? QStringLiteral(" (pointer)") : QString(), refused, zonesLog());
+                     .arg(part.name, pointer ? QStringLiteral(" (pointer)") : QString(), logname::text(refused), zonesLog());
     if (!zones.isEmpty()) {
       addGridZones(result, zones);
       result.highlights = state.items(pointer ? kHover : kAt);
@@ -1918,9 +2037,7 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
   const QString where = whereText(answer);
   const QString joint = str(answer, "joint");
   QStringList lines{QStringLiteral("<b>%1</b>").arg(name)};
-  lines << QObject::tr("By its frame %1, %2")
-               .arg(mountFrameWords(str(answer, "frame")).toHtmlEscaped(), mountKindText(str(answer, "kind")))
-        << QObject::tr("On %1").arg(where.toHtmlEscaped());
+  lines << frameText(answer) << QObject::tr("On %1").arg(where.toHtmlEscaped());
   if (const QString hole = mountFrameWords(str(answer.value(QStringLiteral("target")).toObject(), "frame"));
       !hole.isEmpty()) {
     lines << (str(answer, "kind") == QStringLiteral("shaft") ? QObject::tr("In its hole %1").arg(hole.toHtmlEscaped())
@@ -1939,8 +2056,12 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
   // On a grid a click chooses the cells, and more clicks choose more
   // (mitcad#3997); Place places them.
   if (pointer) {
-    lines << (zones.isEmpty() ? QObject::tr("Click to place it on this cell")
-                              : QObject::tr("Click to choose these cells; Shift + click places it at once"));
+    const bool onEdge = !answer.value(QStringLiteral("edge")).toObject().isEmpty();
+    lines << (zones.isEmpty() ? (onEdge ? QObject::tr("Click to place it on this cell")
+                                        : QObject::tr("Click to choose this place; Shift + click places it at once"))
+                              //: %1 a modifier's name: "Shift+click places it at once".
+                              : QObject::tr("Click to choose these cells; %1+click places it at once")
+                                    .arg(nativeModifierText(Qt::ShiftModifier)));
   } else if (cellsShown(part, state) && !placesOnce(state)) {
     lines << QObject::tr("Click more free cells to place several at once, or drag over a block of them");
   }
@@ -1953,9 +2074,28 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
   }
   const QJsonValue origin = answer.value(QStringLiteral("at")).toObject().value(QStringLiteral("origin"));
   result.report = {{QStringLiteral("markers"), QJsonArray{marker(str(answer, "frame"), origin)}}};
-  // The size the hole chose, for the card's options (mitcad#6920).
-  if (answer.contains(QStringLiteral("size"))) {
+  // The size the hole chose, for the card's options (mitcad#6920); not that
+  // of a hole the pointer only passes over.
+  if (!pointer && answer.contains(QStringLiteral("size"))) {
     result.report.insert(QStringLiteral("size"), answer.value(QStringLiteral("size")));
+  }
+  // The end taken is the other side of what was clicked (mitcad#7310): the
+  // hole's rim is highlighted, not the collar's outer edge.
+  QString there;
+  const QJsonObject choice = answer.value(QStringLiteral("frame_choice")).toObject();
+  if (choice.contains(QStringLiteral("place"))) {
+    const SelectionItem from = state.items(pointer ? kHover : kAt).first();
+    SelectionItem place = cmd::itemOf(choice.value(QStringLiteral("place")), context);
+    if (place.isValid()) {
+      place.occurrence = from.occurrence;
+      result.highlights = {place};
+      result.report.insert(QStringLiteral("elsewhere"), from.logDescription());
+      there = QStringLiteral(", at %1").arg(place.logDescription());
+    }
+  }
+  if (const QString taken = frameChoiceLog(answer); !taken.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Place Component frame%1: %2%3")
+                             .arg(pointer ? QStringLiteral(" (pointer)") : QString(), taken, there);
   }
   if (!zones.isEmpty()) {
     addGridZones(result, zones);
@@ -2191,14 +2331,20 @@ CommandDef mountPartCommand(const std::shared_ptr<MountPart>& part, DocumentHost
       selectionInput(kAt, QObject::tr("Place On"), SelectKind::Face | SelectKind::Edge | SelectKind::Plane | SelectKind::Axis,
                      0, 1)
           .withPickRule([part](const CommandState& state) { return takesFor(*part, state); },
-                        [part](const SelectionItem& item, const CommandState& state) { return takes(*part, item, state); })
+                        [part, &host](const SelectionItem& item, const CommandState& state) {
+                          return takes(*part, item, state, host.model());
+                        })
+          // The place shown is the end the component goes to (mitcad#7310).
+          .withDrawnPicks([part](const SelectionItem& item, const CommandState&) {
+            return part->shownElsewhere.isEmpty() || part->shownElsewhere != item.logDescription();
+          })
           // The message band's request (mitcad#5568): the field as the
           // panel shows it and what to do, not "select place on".
           .withMissingText([part](const CommandState& state, const CommandContext&) {
-            return mountTakesAxes(chosenFrame(*part, state).kind)
-                       ? QObject::tr("Click a hole or a shaft for Place On, or press Enter to drop it in at the origin.")
-                       : QObject::tr("Click a face, a plane, a hole or a baseplate grid for Place On, or press Enter to "
-                                     "drop it in at the origin.");
+            return goesOnFaces(*part, state)
+                       ? QObject::tr("Click a face, a plane, a hole or a baseplate grid for Place On, or press Enter to "
+                                     "drop it in at the origin.")
+                       : QObject::tr("Click a hole or a shaft for Place On, or press Enter to drop it in at the origin.");
           })
           .withOnPick(
               [part](const SelectionItem& item, CommandState& state, const CommandContext& context) {
@@ -2272,7 +2418,7 @@ CommandDef mountPartCommand(const std::shared_ptr<MountPart>& part, DocumentHost
             part->byHand.removeAll(QString::fromLatin1(kRowByName));
           })
           .withVisible(byFrame)
-          .withTooltip(QObject::tr("The component's frame on the pick; By Diameter: its size by the hole's "
+          .withTooltip(QObject::tr("Automatic: the end that fits the pick; By Diameter: its size by the hole's "
                                    "thread, else its diameter")),
       valueInput(QStringLiteral("rotate"), QObject::tr("Rotate"), ValueKind::Angle, QStringLiteral("0 deg"))
           .withVisible(byFrame)
@@ -2344,6 +2490,7 @@ CommandDef mountPartCommand(const std::shared_ptr<MountPart>& part, DocumentHost
   // The size the hole chose, in the card's options; and Mount Frame's By
   // Diameter of the frames a hole sizes, once they are known (mitcad#6920).
   def.inspected = [part](const Inspection& result) {
+    part->shownElsewhere = str(result.report, "elsewhere");
     bool redraw = false;
     if (const QJsonObject size = result.report.value(QStringLiteral("size")).toObject();
         !size.isEmpty() && part->showSize) {
@@ -2355,7 +2502,8 @@ CommandDef mountPartCommand(const std::shared_ptr<MountPart>& part, DocumentHost
   };
   def.previewMarkers = markersOf;
   // Before a click, over an edge a grid component goes beside: the preview
-  // follows the pointer cell by cell (mitcad#3997).
+  // follows the pointer cell by cell (mitcad#3997); over a round end one of
+  // several frames goes to, the end that fits it (mitcad#7310).
   def.hoverPreview = [part](const SelectionItem& item, CommandState& state, const CommandContext& context) {
     return hoverPlacement(*part, item, state, context);
   };

@@ -416,3 +416,45 @@ fn a_cancelled_analysis_stops() {
     assert!(result.is_err());
     assert_eq!(obstacles.triangles(), 0);
 }
+
+/// The band of a floor nearer a wall than the ball's radius (mitcad#7292):
+/// not reached by the ball, reached by a tool of no width; the wall along
+/// the tool is by both, and what another part of the body covers by none.
+#[test]
+fn a_tool_of_no_width_reaches_a_floor_up_to_its_wall() {
+    let mut step = Faced::default();
+    // The floor's band beside the wall (face 0), the rest of it (face 1),
+    // the wall (face 2), and a roof over another floor (faces 3 and 4).
+    step.rect(0, [0.0; 3], [10.0, 0.0, 0.0], [0.0, 0.02, 0.0]);
+    step.rect(1, [0.0, 0.02, 0.0], [10.0, 0.0, 0.0], [0.0, 5.0, 0.0]);
+    step.rect(2, [0.0; 3], [0.0, 0.0, 5.0], [10.0, 0.0, 0.0]);
+    step.rect(3, [20.0, 0.0, 0.0], [5.0, 0.0, 0.0], [0.0, 5.0, 0.0]);
+    step.rect(4, [20.0, 0.0, 3.0], [0.0, 5.0, 0.0], [5.0, 0.0, 0.0]);
+    let (radius, tolerance) = (0.05, 0.02);
+    let of = |found: &[accessibility::Reach], face: u32| -> (u32, u32) {
+        step.faces
+            .iter()
+            .zip(found)
+            .filter(|(f, _)| **f == face)
+            .fold((0, 0), |(n, k), (_, r)| (n + r.reached, k + r.samples))
+    };
+    let whole = |(reached, samples): (u32, u32)| samples > 0 && reached == samples;
+    let ball = accessibility::reach(
+        &step.mesh,
+        &Obstacles::new(&[]),
+        Approach::Direction(UP),
+        radius,
+        tolerance,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(of(&ball, 0).0, 0);
+    assert!(whole(of(&ball, 2)));
+    let slim =
+        accessibility::reach_of_no_width(&step.mesh, UP, radius, tolerance, &|| false).unwrap();
+    for face in 0..3 {
+        assert!(whole(of(&slim, face)), "face {face}");
+    }
+    assert_eq!(of(&slim, 3).0, 0);
+    assert_eq!(of(&slim, 4).0, 0);
+}

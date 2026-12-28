@@ -26,6 +26,8 @@ expect-command-enabled view.selection_filter_unrestricted true
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
 focus-widget shortcutSearch
 type 'Invert Visibility'
 key Down
@@ -33,6 +35,10 @@ wait-log '^Keyboard Shortcuts row: Invert Visibility \| [^|]+ \| \(none\)$'
 key Return
 wait-log '^Keyboard Shortcuts recording: Invert Visibility \| '
 key F7
+# MitCad Default keeps its keys: the change goes into a copy (mitcad#7316).
+focus-dialog '^Save Shortcut Set As$'
+key Return
+focus-dialog '^Keyboard Shortcuts$'
 wait-log '^Keyboard Shortcuts key: Invert Visibility \| [^|]+ = F7$'
 focus-widget shortcutSearch
 key Return

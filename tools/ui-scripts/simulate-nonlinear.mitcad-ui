@@ -17,7 +17,9 @@
 #   3. Solve: meshed and solved in two steps, completed;
 #   4. Results: the last step shown with the tensile strength against its
 #      largest stress (mitcad#3354); the equivalent plastic strain; Animate
-#      Steps shows the steps one after another, Escape stops it;
+#      Steps shows the steps one after another, Escape stops it; before it
+#      the displacement along Z in Green to Red, whose legend and note have
+#      the magnitude of the downward movement as the red end (mitcad#7529);
 #   5. Convergence lists the iterations of each step; Load–Displacement
 #      lists the displacement at a point at each step and draws them as a
 #      chart (mitcad#3354).
@@ -114,12 +116,37 @@ command simulate.results
 wait-log '^Simulation results panel: Nonlinear1, solved$'
 wait-log '^Simulation results overlay: Nonlinear1 Step 2 von_mises, '
 wait-log '^Panel Results note strength: Largest von Mises stress [0-9.e+-]+${nbsp}MPa: [0-9.]+${nbsp}% of the tensile strength there [(]360${nbsp}MPa[)]'
+# The note on the colors says the range drawn, at the opening too.
+wait-log '^Panel Results note legend: Lowest [0-9.e+-]+${nbsp}MPa [(]blue[)] to highest [0-9.e+-]+${nbsp}MPa [(]violet[)]'
 mark
 qt-choice input_quantity 'Equivalent plastic strain'
 wait-log '^Simulation results overlay: Nonlinear1 Step 2 plastic_strain, '
 mark
+qt-choice input_quantity 'Displacement Z'
+wait-log '^Simulation results overlay: Nonlinear1 Step 2 displacement_z, .* -[0-9.e-]+ mm to '
+qt-choice input_colors 'Green to Red'
+wait-log '^Simulation legend: Displacement Z, Step 2 [(]magnitude[)]: 0 mm to [0-9.e-]+ mm; .*colors: Green to Red'
+wait-log '^Panel Results note legend: Magnitude 0${nbsp}mm [(]green[)] to [0-9.e-]+${nbsp}mm [(]red[)]'
+reveal-widget input_animate_steps
+wait-idle
+mark
 click-logged '^Panel Results input animate_steps at '
 wait-log '^Simulation step animation: Nonlinear1, 2 steps$'
+# mitcad#7532: with the range Fixed (0 to 100 at first) and 5 bands, each
+# animated step's legend says what the still picture's says.
+mark
+click-logged '^Panel Results input animate_steps at '
+wait-log '^Simulation step animation: stopped$'
+qt-choice input_range 'Fixed'
+wait-log '^Simulation legend: .*Step 2.*: 0[^;0-9.]* to 100[^;0-9.]*; [^;]+; fixed range'
+type-in '^Panel Results input bands at ' '5'
+wait-log '^Simulation legend: .*Step 2.*: 0[^;0-9.]* to 100[^;0-9.]*; [^;]+; fixed range; 5 bands'
+wait-idle
+mark
+click-logged '^Panel Results input animate_steps at '
+wait-log '^Simulation step animation: Nonlinear1, 2 steps$'
+wait-log '^Simulation legend: .*Step 1.*: 0[^;0-9.]* to 100[^;0-9.]*; [^;]+; fixed range; 5 bands'
+wait-log '^Simulation legend: .*Step 2.*: 0[^;0-9.]* to 100[^;0-9.]*; [^;]+; fixed range; 5 bands'
 mark
 key Escape
 wait-log '^Simulation step animation: stopped$'

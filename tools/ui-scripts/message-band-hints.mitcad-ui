@@ -90,7 +90,7 @@ command sketch.finish
 wait-log '^Sketch finished'
 wait-idle
 
-# 5. Preferences › Display: Keep messages in the band, 15 s.
+# 5. Preferences › Appearance: Keep messages in the band, 15 s.
 expect-ever '^Message band time: 6000 ms$'
 mark
 command tools.preferences.display

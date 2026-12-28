@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
-# File > Save to Project (mitcad#503): after Save As, no Move to a
-# Project in the menu; the old command id's saved shortcut still starts
+# Save to Project (mitcad#503): neither it nor Move to a Project in the
+# File menu (mitcad#2628); the old command id's saved shortcut still starts
 # it; a loose design saved in a project under a typed name (the
 # original stays); the command search's Save to Project opens the picker
 # (Save with Description is off outside a project, mitcad#2634).

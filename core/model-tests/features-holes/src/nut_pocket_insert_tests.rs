@@ -74,7 +74,42 @@ fn stored(doc: &Document<MockKernel>, uid: FeatureUid, pointer: &str) -> f64 {
 }
 
 fn close(a: f64, b: f64) -> bool {
-    (a - b).abs() < 1e-9
+    (a - b).abs() < 1e-6
+}
+
+/// The numbers `text` starts with, separated by commas.
+fn numbers(text: &str) -> Vec<f64> {
+    text.split(',')
+        .map_while(|number| number.trim().parse().ok())
+        .collect()
+}
+
+/// The places of a hole spec's holes (`([x, y, z], [direction])` each).
+fn places(spec: &str) -> Vec<Vec<f64>> {
+    spec.split("([")
+        .skip(1)
+        .map(|rest| numbers(rest.split(']').next().unwrap_or_default()))
+        .collect()
+}
+
+/// How far a hole spec's slots reach, one per position: the roof and the
+/// floor (`roof: r, floor: f }` each).
+fn slot_reaches(spec: &str) -> Vec<Vec<f64>> {
+    spec.split("roof: ")
+        .skip(1)
+        .map(|rest| {
+            let reach = rest.split('}').next().unwrap_or_default();
+            numbers(&reach.replace("floor: ", ""))
+        })
+        .collect()
+}
+
+/// Whether two lists of numbers are the same within [`close`].
+fn all_close(found: &[Vec<f64>], wanted: &[&[f64]]) -> bool {
+    found.len() == wanted.len()
+        && found.iter().zip(wanted).all(|(found, wanted)| {
+            found.len() == wanted.len() && found.iter().zip(*wanted).all(|(a, b)| close(*a, *b))
+        })
 }
 
 #[test]
@@ -167,8 +202,11 @@ fn thin_nuts_keep_their_source_and_give_each_position_its_own_slot() {
     feature["placement"]["points"] = json!([[20, 12, 20], [38, 28, 20]]);
     let uid = add(&mut b, feature);
     let spec = hole_spec(&b.doc);
-    assert!(spec.contains("roof: 40.0, floor: 40.0"), "{spec}");
-    assert!(spec.contains("roof: 22.0, floor: 22.0"), "{spec}");
+    // To the plane x = 60 from x = 20 and from x = 38.
+    assert!(
+        all_close(&slot_reaches(&spec), &[&[40.0, 40.0], &[22.0, 22.0]]),
+        "{spec}"
+    );
     let saved = query(&b.doc, json!({"query": "feature", "uid": uid}));
     let source = &saved["def"]["kind"]["source"];
     assert_eq!(source["nut"], "thin");
@@ -203,15 +241,16 @@ fn nut_pocket_slots_reach_the_exit_from_each_sketch_position() {
     );
 
     let spec = hole_spec(&b.doc);
-    assert!(spec.contains("([15.0, 10.0, 20.0],"), "{spec}");
-    assert!(spec.contains("([40.0, 25.0, 20.0],"), "{spec}");
-    let circle_reach = spec
-        .find("roof: 45.0, floor: 45.0")
-        .unwrap_or_else(|| panic!("{spec}"));
-    let point_reach = spec
-        .find("roof: 20.0, floor: 20.0")
-        .unwrap_or_else(|| panic!("{spec}"));
-    assert!(circle_reach < point_reach, "{spec}");
+    // The circle's place and the point's, and each one's own way to x = 60
+    // in the same order.
+    assert!(
+        all_close(&places(&spec), &[&[15.0, 10.0, 20.0], &[40.0, 25.0, 20.0]]),
+        "{spec}"
+    );
+    assert!(
+        all_close(&slot_reaches(&spec), &[&[45.0, 45.0], &[20.0, 20.0]]),
+        "{spec}"
+    );
 }
 
 #[test]

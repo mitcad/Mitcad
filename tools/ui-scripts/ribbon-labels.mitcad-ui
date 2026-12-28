@@ -27,7 +27,7 @@
 wait-idle
 window-resize 1500 900
 wait-idle
-sleep 300
+expect-ever '^Ribbon tab SOLID at ' 30
 mark
 click-logged '^Ribbon tab SOLID at '
 wait-idle
@@ -40,7 +40,9 @@ qt-choice ribbonLabels 'Icons only'
 key Return
 focus-main
 wait-idle
-sleep 300
+# Icons only kept from the run before changes nothing and logs no place: the
+# click on the shown tab waits until the toolbar's places are settled.
+click-logged '^Ribbon tab SOLID at '
 capture-toolbar-height iconsHeight
 
 # 2. Labels under icons.
@@ -67,7 +69,7 @@ expect-log '^Ribbon group MAKE_LASER/ANNOTATE labels: (.*, )?Add, Annotations$'
 expect-no-log '^Ribbon group (SOLID|SKETCH)/SELECT labels: .*…'
 expect-no-log '^Ribbon group MAKE_[A-Z]+/ANNOTATE labels: .*…'
 wait-idle
-sleep 300
+wait-log '^Ribbon SOLID/CREATE at '
 # Wide: the collapsed groups logged again after the change. fitGroups
 # goes from the right (Select first) and collapses a group only where its
 # name alone is narrower than its buttons (a group of few buttons stays
@@ -85,7 +87,6 @@ expect-less ${iconsHeight} ${labelsHeight}
 # already as narrow as it gets, the state logged after the change counts.
 window-resize 820 700
 wait-idle
-sleep 300
 wait-log '^Ribbon collapsed SOLID: (?!CREATE, (?!MODIFY)).*(INSPECT|INSERT)'
 
 # 4. Icons only again.
@@ -101,7 +102,7 @@ focus-main
 wait-log '^Preferences: ribbon labels icons$'
 wait-log '^Ribbon labels: icons [(]rows [0-9]+ px high[)]$'
 wait-idle
-sleep 300
+wait-log '^Ribbon SOLID/CREATE at '
 capture-toolbar-height iconsAgain
 expect-less ${iconsAgain} ${labelsHeight}
 expect-near ${iconsAgain} ${iconsHeight} 0 0.5
@@ -116,7 +117,7 @@ mark
 click-logged '^Ribbon tab SOLID at '
 wait-log '^Ribbon tab shown: SOLID$'
 wait-idle
-sleep 300
+wait-log '^Ribbon SOLID/CREATE at '
 capture-toolbar-height iconsAfterTab
 expect-less ${iconsAfterTab} ${labelsHeight}
 expect-near ${iconsAfterTab} ${iconsHeight} 0 0.5
@@ -124,12 +125,11 @@ mark
 show-workspace RENDER
 wait-log '^Render workspace opened$' 30
 wait-idle
-sleep 300
 mark
 show-workspace DESIGN
 wait-log '^Render workspace closed$' 30
 wait-idle
-sleep 300
+wait-log '^Ribbon SOLID/CREATE at '
 capture-toolbar-height iconsAfterRender
 expect-less ${iconsAfterRender} ${labelsHeight}
 expect-near ${iconsAfterRender} ${iconsHeight} 0 0.5

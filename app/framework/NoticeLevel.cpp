@@ -15,6 +15,7 @@
 #include <QPixmap>
 #include <QPointF>
 
+#include "../mcp/LogNames.hpp"
 #include "Theme.hpp"
 
 namespace mitcad {
@@ -85,6 +86,10 @@ QString noticeLevelName(NoticeLevel level) {
     break;
   }
   return QStringLiteral("hint");
+}
+
+QString statusLogLine(NoticeLevel level, const QString& message) {
+  return QStringLiteral("Status %1: %2").arg(noticeLevelName(level), logname::text(message));
 }
 
 bool isProblem(NoticeLevel level) { return level == NoticeLevel::Error || level == NoticeLevel::Warning; }

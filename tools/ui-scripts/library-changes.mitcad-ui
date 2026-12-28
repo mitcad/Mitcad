@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: MIT
+# What a design's copy of a library process changes from it (mitcad#7111),
+# through the real Qt controls; shared by tools/ui-library-changes-test.sh
+# (Linux, Xvfb), tools/ui-windows-library-changes-test.ps1 and
+# tools/ui-macos-library-changes-test.sh. The design is
+# library-changes.json: a box whose process is its copy of My library's
+# Shop Standard. Pictures go to ${MITCAD_TEST_WORK}.
+#   1. The Processes manager on the copy: nothing marked. A layer height
+#      typed, the seam set to Slicer default and the walls typed, in two
+#      tabs: the three names marked, the tabs' numbers, the line on top and
+#      the * in the list.
+#   2. Changed only: the tab's changed settings with the library's values
+#      as notes; the arrow beside Walls goes back to the library's 2 and
+#      the list goes on to the other tab; Reset All takes back the rest;
+#      each one undo step.
+#   3. Undone with the manager open: the marks come back.
+#   4. Send to Slicer's Process picker shows the copy with its *.
+wait-idle
+window-resize 1280 860
+focus-main
+capture-undo-depth start
+mark
+
+# 1. Three settings changed in two tabs.
+command make.processes
+focus-dialog '^Processes$'
+expect-log 'Profile shown: process Shop Standard \(design\)$'
+expect-log 'Processes settings changes header: none$'
+expect-log 'Processes settings changes marked: none$'
+expect-log 'Processes design item Shop Standard at'
+expect-no-log 'shown as \* Shop Standard'
+mark
+focus-widget printSetting_layer_height
+key ctrl+a
+type '0.16'
+key Return
+expect-log 'Profile Shop Standard \(design\) layer_height = 0\.16 mm$'
+expect-log 'Processes settings changes marked: layer_height$'
+mark
+qt-choice printSetting_seam_position 'Slicer default'
+expect-log 'Profile Shop Standard \(design\) seam_position = cleared$'
+expect-log 'Processes settings changes marked: layer_height, seam_position$'
+mark
+dialog-click-logged 'Processes settings tab strength at'
+expect-log 'Processes settings changes listed: perimeters,'
+focus-widget printSetting_perimeters
+key ctrl+a
+type '4'
+key Return
+expect-log 'Profile Shop Standard \(design\) perimeters = 4$'
+expect-log 'Processes settings changes marked: layer_height, seam_position, perimeters$'
+# "3 changes" once the English plural forms are in, "3 change(s)" before.
+expect-log 'Processes settings changes header: 3 change(s|\(s\)) from My library.s Shop Standard$'
+expect-log 'Processes settings changes tabs: Quality \(2\) \| Strength \(1\)( \| .*)?$'
+expect-log 'Processes settings changes notes: none$'
+expect-log 'Processes design item Shop Standard shown as \* Shop Standard$'
+expect-undo-depth ${start} 3
+wait-idle
+screenshot-dialog ${MITCAD_TEST_WORK}/library-changes-${MITCAD_TEST_COLOR_SCHEME}-changed.png
+
+# 2. Changed only, one setting reset, then all.
+mark
+dialog-click-logged 'Processes settings changed_only at'
+expect-log 'Processes settings changes listed: perimeters$'
+expect-log 'Processes settings changes tabs: Quality \(2\) \| Strength \(1\)$'
+expect-log 'Processes settings changes notes: layer_height = My library: 0\.2 mm; seam_position = My library: Aligned; perimeters = My library: 2$'
+wait-idle
+mark
+dialog-click-logged 'Processes settings tab quality at'
+expect-log 'Processes settings changes listed: layer_height, seam_position$'
+wait-idle
+screenshot-dialog ${MITCAD_TEST_WORK}/library-changes-${MITCAD_TEST_COLOR_SCHEME}-changed-only.png
+mark
+dialog-click-logged 'Processes settings tab strength at'
+expect-log 'Processes settings changes listed: perimeters$'
+expect-log 'Processes settings clear perimeters at'
+wait-idle
+mark
+dialog-click-logged 'Processes settings clear perimeters at'
+expect-log 'Profile Shop Standard \(design\) perimeters = 2$'
+expect-log 'Processes settings changes marked: layer_height, seam_position$'
+expect-log 'Processes settings changes listed: layer_height, seam_position$'
+expect-log 'Processes settings changes tabs: Quality \(2\)$'
+expect-log 'Processes settings changes header: 2 change(s|\(s\)) from My library.s Shop Standard$'
+expect-undo-depth ${start} 4
+wait-idle
+mark
+dialog-click-logged 'Processes settings reset_all at'
+expect-log 'Profile Shop Standard \(design\) reset all: layer_height, seam_position$'
+expect-log 'Processes settings changes marked: none$'
+expect-log 'Processes settings changes listed: none$'
+expect-log 'Processes settings changes tabs: Quality$'
+expect-log 'Processes settings changes header: none$'
+expect-log 'Profile Shop Standard value layer_height = 0\.2 mm$'
+expect-log 'Profile Shop Standard value seam_position = Aligned$'
+expect-undo-depth ${start} 5
+wait-idle
+
+# 3. Each undone in one step, the manager open.
+focus-main
+mark
+command edit.undo
+expect-log 'Processes settings changes marked: layer_height, seam_position$'
+expect-log 'Processes settings changes header: 2 change(s|\(s\)) from My library.s Shop Standard$'
+expect-undo-depth ${start} 4
+wait-idle
+mark
+command edit.undo
+expect-log 'Processes settings changes marked: layer_height, seam_position, perimeters$'
+expect-log 'Processes settings changes tabs: Quality \(2\) \| Strength \(1\)$'
+expect-undo-depth ${start} 3
+focus-dialog '^Processes$'
+button '^Close$'
+focus-main
+wait-idle
+
+# 4. The picker of Send to Slicer.
+mark
+command make.print3d
+expect-log '^Command Send to Slicer started$'
+expect-log 'Panel Send to Slicer input process at'
+expect-log 'Panel Send to Slicer options process: .*\| \* Shop Standard \|'
+wait-idle
+mark
+click-logged 'Panel Send to Slicer input process at'
+expect-log 'Process picker opened: '
+expect-log 'Process picker item \* Shop Standard at'
+focus-dialog '^Process Picker$'
+key Escape
+expect-log 'Process picker closed'
+focus-main
+key Escape
+expect-log '^Command Send to Slicer cancelled$'
+expect-never 'TestDriver: FAIL'

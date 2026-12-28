@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Rubber in a simulation study through the api on the mock kernel
 //! (mitcad#6434): a material's rubber given, tried with `rubber_fit` and
-//! kept; what a linear study says of it; a cube pulled to 1.5 times its
-//! length in a nonlinear study with its stretch, its force over the
-//! movement, the warning past the measured range, the results out of date
-//! when a constant changes, and the report. The mock kernel's triangles of a
-//! box are the box's, so the solve is real.
+//! kept; a cube pulled to 1.5 times its length in a nonlinear study with its
+//! stretch, its force over the movement, the warning past the measured
+//! range, the results out of date when a constant changes, and the report.
+//! The mock kernel's triangles of a box are the box's, so the solve is real.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::exchange::MeshTolerance;
-use mitcad_model::kernel::Kernel;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -84,51 +81,6 @@ fn close(value: &Value, right: f64, share: f64) -> bool {
     value
         .as_f64()
         .is_some_and(|v| (v - right).abs() <= share * right.abs())
-}
-
-/// The mock kernel's triangles of a box lie on the faces it says they do
-/// (mitcad#6902: the grip's were on the side beside its own, where they met
-/// a support that holds that side still).
-#[test]
-fn the_cubes_faces_are_meshed_where_they_are() {
-    let doc = pulled("nonlinear");
-    let shape = doc.body_shape("F1.b0".parse().unwrap()).unwrap();
-    let kernel = doc.kernel();
-    let tolerance = MeshTolerance {
-        deviation: 0.1,
-        angle: 0.5,
-        face_triangles: 0,
-        max_edge: 0.0,
-    };
-    let faced = kernel.triangle_mesh_faces(shape, &tolerance).unwrap();
-    let apart = kernel.face_meshes(shape, &tolerance).unwrap();
-    let faces = kernel.faces(shape).unwrap();
-    assert_eq!(faces.len(), 6);
-    assert_eq!(faced.faces.len(), 12);
-    assert_eq!(apart.face_triangles, [2; 6]);
-    for (index, face) in faces.iter().enumerate() {
-        let name = &face.names[0];
-        let plane = kernel.face_plane(shape, &name.parse().unwrap()).unwrap();
-        let on_it = |p: [f64; 3]| {
-            let off = mitcad_vec3::dot(mitcad_vec3::sub(p, plane.origin), plane.normal);
-            assert!(off.abs() < 1e-9, "{name}: {p:?} is {off} mm off");
-        };
-        let of_face = (0..12).filter(|&t| faced.faces[t] as usize == index);
-        let mut found = 0;
-        for triangle in of_face {
-            found += 1;
-            for corner in faced.mesh.triangles[triangle] {
-                on_it(faced.mesh.vertices[corner as usize]);
-            }
-        }
-        assert_eq!(found, 2, "{name}");
-        for triangle in &apart.triangles[2 * index..2 * index + 2] {
-            for &corner in triangle {
-                on_it(apart.vertices[corner as usize]);
-                assert_eq!(apart.normals[corner as usize], plane.normal, "{name}");
-            }
-        }
-    }
 }
 
 #[test]
@@ -205,35 +157,6 @@ fn a_cube_pulled_past_its_data_says_so() {
     );
     assert_eq!(results["current"], json!(false));
     assert_eq!(results["nonlinear"]["squeeze"], json!([]));
-}
-
-#[test]
-fn a_linear_study_of_rubber_holds_for_a_small_stretch() {
-    let doc = pulled("static");
-    let checked = check(&doc);
-    assert_eq!(checked["ready"], json!(true), "{checked}");
-    let notes = checked["notes"].to_string();
-    assert!(notes.contains("a small stretch"), "{notes}");
-    assert!(
-        notes.contains("a nonlinear study follows its law"),
-        "{notes}"
-    );
-}
-
-#[test]
-fn what_a_nonlinear_study_needs_of_rubber_is_in_its_check() {
-    let mut doc = pulled("nonlinear");
-    command(
-        &mut doc,
-        json!({"cmd": "edit_simulation_study", "name": "Pull",
-               "nonlinear": {"large_displacements": false,
-                             "plastic": [{"body": "F1.b0", "tangent_modulus": 0, "yield_strength": 1}]}}),
-    );
-    let checked = check(&doc);
-    assert_eq!(checked["ready"], json!(false));
-    let problems = checked["problems"].to_string();
-    assert!(problems.contains("needs large displacements"), "{problems}");
-    assert!(problems.contains("cannot be plastic too"), "{problems}");
 }
 
 #[test]

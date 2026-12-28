@@ -33,6 +33,7 @@
 #include "files/LinkedSource.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/Icons.hpp"
+#include "framework/KindSubmenu.hpp"
 #include "framework/MenuSort.hpp"
 #include "framework/Ribbon.hpp"
 #include "framework/CommandLayout.hpp"
@@ -43,6 +44,7 @@
 // A sketch's origin chosen on its plane (mitcad#3204).
 #include "sketch/SketchOrigin.hpp"
 // A lone line's or dimension's menu (mitcad#5781).
+#include "mcp/LogNames.hpp"
 #include "sketch/SketchController.hpp"
 #include "sketch/SketchModel.hpp"
 
@@ -129,10 +131,6 @@ public:
     QAction* action = m_menu->addAction(text);
     QObject::connect(action, &QAction::triggered, m_menu, std::move(call));
     m_entries << text;
-  }
-  void addMenu(QMenu* menu) {
-    m_menu->addMenu(menu);
-    m_entries << menu->title();
   }
   void log(const QString& name) const {
     qDebug().noquote() << QStringLiteral("Context menu %1: %2").arg(name, m_entries.join(QStringLiteral(" | ")));
@@ -357,27 +355,17 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
         {def.get(), def->completedBy(selection, defaultHome(def->id).group == QStringLiteral("CREATE"))});
   }
   // `key` names the submenu in the log, "Context menu Solid: A | More" and
-  // "Context menu Solid More: B | C".
-  const auto addKind = [this, &menu, &addSubmenu, &fitting](Kind kind, const QString& title, const QString& key) {
-    const QVector<QPair<const CommandDef*, bool>>& commands = fitting[static_cast<int>(kind)];
-    if (commands.isEmpty()) {
-      return;
+  // "Context menu Solid More: B | C"; one command alone is an entry of the
+  // menu itself (mitcad#7264).
+  const auto addKind = [this, &menu, &entries, &fitting](Kind kind, const QString& title, const QString& key) {
+    QList<QAction*> first;
+    QList<QAction*> further;
+    for (const QPair<const CommandDef*, bool>& command : fitting[static_cast<int>(kind)]) {
+      (command.second ? first : further) << m_registry->action(command.first->id);
     }
-    Submenu submenu(title, &menu);
-    Submenu more(tr("More"), submenu.menu());
-    for (const QPair<const CommandDef*, bool>& command : commands) {
-      (command.second ? submenu : more).add(m_registry->action(command.first->id));
-    }
-    if (!more.isEmpty()) {
-      if (!submenu.isEmpty()) {
-        submenu.menu()->addSeparator();
-      }
-      submenu.addMenu(more.menu());
-    }
-    addSubmenu(submenu);
-    submenu.log(key);
-    if (!more.isEmpty()) {
-      more.log(key + QStringLiteral(" More"));
+    const QString entry = addKindSubmenu(menu, title, key, tr("More"), first, further);
+    if (!entry.isEmpty()) {
+      entries << entry;
     }
   };
   addKind(Kind::Solid, tr("Solid"), QStringLiteral("Solid"));
@@ -657,7 +645,7 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
             .arg(bodyName(first.owner));
     showHint(hint);
     // (Hints are not logged; this one is, for the UI tests.)
-    qInfo().noquote() << QStringLiteral("Print bed face hint: %1").arg(hint);
+    qInfo().noquote() << QStringLiteral("Print bed face hint: %1").arg(logname::text(hint));
   }
 
   // Delete: whole things, each shown when the selection has it, each one
@@ -665,6 +653,17 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   // by the features that make it.
   const QStringList bodies = BrowserController::hideableBodies(selection);
   const QStringList occurrences = BrowserController::hideableOccurrences(selection);
+  // A submenu of one entry is that entry in the menu itself, as Delete's and
+  // Hide's entries say in full what they do (mitcad#7262).
+  const auto addFolded = [&add, &addSubmenu](const Submenu& submenu, const QString& key) {
+    const QList<QAction*> actions = submenu.menu()->actions();
+    if (actions.size() == 1) {
+      add(actions.constFirst());
+      return;
+    }
+    addSubmenu(submenu);
+    submenu.log(key);
+  };
   if (!windowReadOnly()) {
     Submenu remove(tr("Delete"), &menu);
     if (!parts.isEmpty()) {
@@ -707,8 +706,7 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
                      [this, features] { m_controller->deleteFeatures(features); });
     }
     if (!remove.isEmpty()) {
-      addSubmenu(remove);
-      remove.log(QStringLiteral("Delete"));
+      addFolded(remove, QStringLiteral("Delete"));
     }
   }
   // Hide Body and Hide Component: the bodies of the faces, edges, vertices
@@ -721,8 +719,7 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
       hide.addCall(occurrences.size() == 1 ? tr("Hide Component") : tr("Hide %1 Components").arg(occurrences.size()),
                    [this, selection] { m_controller->hideOccurrences(selection); });
     }
-    addSubmenu(hide);
-    hide.log(QStringLiteral("Hide"));
+    addFolded(hide, QStringLiteral("Hide"));
   }
   // Transparent (mitcad#1093): the bodies of the faces, edges, vertices and
   // bodies selected and the components selected, checked while all of
@@ -806,7 +803,7 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
     const QString design = linkedDesignToOpen(m_snapshot, component,
                                               [this](const QString& link) { return linkWithoutAccess(link); });
     if (!design.isEmpty()) {
-      addCall(QStringLiteral("open"), tr("Open Linked Design"), [this, design] { openLinkedDesign(design); });
+      addCall(QStringLiteral("open"), tr("Open Linked Design"), [this, component] { openLinkedDesign(component); });
     }
     for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
       if (c.uid == component && c.linked && !c.library) {
@@ -835,6 +832,9 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
           // The occurrence picked (mitcad#2691: the scope's Only this
           // occurrence).
           const QString occurrence = first.occurrence;
+          if (editsPiping(occurrence)) { // mitcad#7161
+            addCall(QStringLiteral("edit"), tr("Edit Piping…"), [this, occurrence] { editPiping(occurrence); });
+          }
           addCall(QStringLiteral("parameters"), tr("Edit Options…"), [this, component, componentName, occurrence] {
             if (m_controller != nullptr) {
               m_controller->editOptions(component, componentName, occurrence);
@@ -876,6 +876,23 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
     const QString path = first.occurrence;
     addCall(QStringLiteral("component"), tr("Replace Component…"),
             [this, path] { m_controller->openReplaceComponent(path); });
+  }
+  // A component Mount Component mounted (mitcad#7328), picked itself or by
+  // its bodies' geometry: its mount taken out of those it was made with, or
+  // taken apart into features, as on its Browser row.
+  if (m_controller != nullptr && !windowReadOnly()) {
+    const QString mounted = selection.size() == 1 && first.kind == SelectKind::Component
+                                ? first.owner
+                                : m_controller->componentIsolationTarget(selection).owner;
+    if (!mounted.isEmpty() && m_controller->isMounted(mounted)) {
+      if (m_controller->isMountedInSet(mounted)) {
+        addCall(QStringLiteral("build-mount"), BrowserController::takeMountOutText(),
+                [this, mounted] { m_controller->takeMountOut(mounted); });
+      }
+      addCall(QStringLiteral("build-mount"), BrowserController::separateMountsText(),
+              [this, mounted] { m_controller->separateMounts(mounted, false); });
+      withTip(BrowserController::separateMountsTip());
+    }
   }
   // Save as Holder… (TL6b): one body (or a face, edge or vertex of it, as
   // a right click in the view picks), modelled as a tool holder sits in

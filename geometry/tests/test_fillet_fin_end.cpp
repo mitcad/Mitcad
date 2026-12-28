@@ -1,33 +1,23 @@
 // SPDX-License-Identifier: MIT
-// A fin's top rounded up to its end face, and the fin's end rounded along
-// its sides up to the top (mitcad#1345), with OCCT's fillet alone, on cases
-// of MITCAD_GEOMETRY_CASES from a reported design's fin, 1 thick, whose top
-// is chamfered and whose end face, an extrusion of a profile's spline
-// stretch, goes on from the top's arc tangentially and falls away from it.
+// A fin's end rounded along its sides up to the top (mitcad#1345), with
+// OCCT's fillet alone, on a case of MITCAD_GEOMETRY_CASES from a reported
+// design's fin, 1 thick, whose top is chamfered and whose end face, an
+// extrusion of a profile's spline stretch, goes on from the top's arc
+// tangentially and falls away from it. (The top's rounding up to that end
+// face: test_fillet_fin_top_creases.cpp.)
 //
-// - The case `fin-top-chamfer-rounding` (mitcad#1341): `body.brep`, the fin
-//   with its top chamfered, rounded with 0.2 along the top's edges in
-//   `edges.txt`. Each side's rounding ends at the vertex where the top's arc,
-//   its chamfer and the end face meet; the end face takes the top on
-//   tangentially there. The stored body after the rounding, `after.brep`,
-//   runs each side's torus on past that vertex, cut by the end face up to
-//   where it meets the chamfer's edge with the end face: within the box of
-//   `fin-end.txt` (of the case below) the result lies on the stored body
-//   within 0.002 mm. Without the port's patch 1310 one side's torus ended at
-//   the vertex and a corner closed it, 0.013 off the stored body.
-// - The case `fin-end-rounding`: `body.brep`, the fin's body as MitCad
-//   builds it before the end's rounding (its end face the extrusion of the
-//   spline's stretch alone), rounded with 1 along the end face's edges in
-//   `edges.txt`: the rounding builds, closed, and the stored body after it,
-//   `after.brep`, lies on the result within 0.01 mm round the end. Each
-//   side's rounding runs on past the vertex at the top of its chain with
-//   its contact on the end face's surface past the top, beyond the stretch
-//   the face is an extrusion of; without the port's patch 1311 the walk
-//   there fell off that surface and the two sides' roundings were taken
-//   for intersecting.
+// The case `fin-end-rounding`: `body.brep`, the fin's body as MitCad builds
+// it before the end's rounding (its end face the extrusion of the spline's
+// stretch alone), rounded with 1 along the end face's edges in `edges.txt`:
+// the rounding builds, closed, and the stored body after it, `after.brep`,
+// lies on the result within 0.01 mm round the end. Each side's rounding runs
+// on past the vertex at the top of its chain with its contact on the end
+// face's surface past the top, beyond the stretch the face is an extrusion
+// of; without the port's patch 1311 the walk there fell off that surface and
+// the two sides' roundings were taken for intersecting.
 //
-// OCCT's own solids cannot model the fin's spline profile, so the cases are
-// the reported bodies.
+// OCCT's own solids cannot model the fin's spline profile, so the case is
+// the reported body.
 
 #include <algorithm>
 #include <cstdio>
@@ -102,17 +92,6 @@ std::vector<int> read_indices(const std::string& path) {
     }
   }
   return out;
-}
-
-// A box from a line of six numbers (its corners), void when there is none.
-Bnd_Box read_box(const std::string& path) {
-  Bnd_Box       box;
-  std::ifstream in(path);
-  double        x0 = 0., y0 = 0., z0 = 0., x1 = 0., y1 = 0., z1 = 0.;
-  if (in >> x0 >> y0 >> z0 >> x1 >> y1 >> z1) {
-    box.Update(x0, y0, z0, x1, y1, z1);
-  }
-  return box;
 }
 
 // Whether every edge of the shape lies on two faces (a closed shell).
@@ -203,39 +182,6 @@ TopoDS_Shape round_edges(const TopoDS_Shape& body, const std::vector<int>& list,
   return fillet.Shape();
 }
 
-void test_top_rounding_runs_past_the_fin_end() {
-  const std::string cases = geometry_cases();
-  if (cases.empty()) {
-    std::printf("test_top_rounding_runs_past_the_fin_end: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
-  }
-  const std::string  dir   = cases + "/fin-top-chamfer-rounding/";
-  const TopoDS_Shape body  = read(dir + "body.brep");
-  const TopoDS_Shape after = read(dir + "after.brep");
-  const auto         list  = read_indices(dir + "edges.txt");
-  const Bnd_Box      end   = read_box(cases + "/fin-end-rounding/fin-end.txt");
-  CHECK(!body.IsNull() && !after.IsNull() && list.size() == 12 && !end.IsVoid());
-  if (body.IsNull() || after.IsNull() || list.size() != 12 || end.IsVoid()) {
-    return;
-  }
-  Bnd_Box            region;
-  const TopoDS_Shape result = round_edges(body, list, 0.2, region);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(closed(result));
-  // The result on the stored body about the fin's end, and back.
-  const double out  = farthest(result, after, end);
-  const double back = farthest(after, result, end);
-  std::printf("about the fin's end: the result on the stored body within %.6f mm, the stored body on it within "
-              "%.6f mm\n",
-              out,
-              back);
-  CHECK(out <= 0.002);
-  CHECK(back <= 0.002);
-}
-
 void test_end_rounding_up_to_the_top() {
   const std::string cases = geometry_cases();
   if (cases.empty()) {
@@ -269,7 +215,6 @@ void test_end_rounding_up_to_the_top() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_fin_end) {
-  test::guarded("test_top_rounding_runs_past_the_fin_end", test::test_top_rounding_runs_past_the_fin_end);
   test::guarded("test_end_rounding_up_to_the_top", test::test_end_rounding_up_to_the_top);
   if (test::failures == 0) {
     std::puts("test_fillet_fin_end: all checks passed");

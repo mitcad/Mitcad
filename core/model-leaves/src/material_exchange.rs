@@ -25,18 +25,23 @@
 //! `material`, `grade`, `revision`) goes with it. A rubber (mitcad#6434)
 //! has its law (`rubber_law`), its numbers (`rubber_c10` and the others)
 //! and its curve (`rubber_curve`: stretch and nominal stress); a CSV file
-//! has those columns only when a material in it is a rubber. Its id is
-//! written for
+//! has those columns only when a material in it is a rubber. How it is
+//! machined (mitcad#7215) is what it cuts like (`machining_group`) and its
+//! own numbers (`machining_carbide_vc` and the others), always in m/min and
+//! mm; a CSV file has the columns of the numbers only when a material in it
+//! has one. Its id is written for
 //! people and tools; the import names materials by their names.
 
 use std::collections::BTreeMap;
 
+use mitcad_cam::cutting_data::WorkMaterial;
 use serde_json::{Value, json};
 
 use crate::material::{
     self, Material, MaterialChange, MaterialClass, MaterialProperties, MaterialReference,
     PropertiesChange, property_def,
 };
+use crate::material_machining::{self, Machining, MachiningChange};
 use crate::material_rubber::{RubberLawName, RubberProperties};
 use crate::material_units::{
     Quantity, ShownUnit, TemperatureUnit, UnitSystem, file_unit, parse_unit, shown_unit,
@@ -96,6 +101,10 @@ enum Kind {
     Rubber(&'static str),
     /// A rubber's curve: `[stretch, nominal stress]` points.
     RubberCurve,
+    /// What it cuts like (mitcad#7215): a cutting group's word.
+    MachiningGroup,
+    /// One of its own cutting numbers, by its key there; in m/min or mm.
+    Machining(&'static str),
     /// A print setting of the filament: its key, and whether it is a whole
     /// number.
     Print(&'static str, bool),
@@ -120,7 +129,7 @@ const fn column(key: &'static str, kind: Kind, quantity: Option<Quantity>) -> Co
 }
 
 /// The columns in the order the files write them.
-static COLUMNS: [Column; 36] = [
+static COLUMNS: [Column; 46] = [
     column("id", Kind::Id, None),
     column("name", Kind::Name, None),
     column("class", Kind::Class, None),
@@ -199,6 +208,37 @@ static COLUMNS: [Column; 36] = [
         Some(Quantity::Stress),
     ),
     column("rubber_max_stretch", Kind::Rubber("max_stretch"), None),
+    // Machining (mitcad#7215).
+    column("machining_group", Kind::MachiningGroup, None),
+    column("machining_carbide_vc", Kind::Machining("carbide_vc"), None),
+    column(
+        "machining_carbide_fz10",
+        Kind::Machining("carbide_fz10"),
+        None,
+    ),
+    column("machining_hss_vc", Kind::Machining("hss_vc"), None),
+    column("machining_hss_fz10", Kind::Machining("hss_fz10"), None),
+    column(
+        "machining_carbide_drill_vc",
+        Kind::Machining("carbide_drill_vc"),
+        None,
+    ),
+    column(
+        "machining_carbide_drill_f10",
+        Kind::Machining("carbide_drill_f10"),
+        None,
+    ),
+    column(
+        "machining_hss_drill_vc",
+        Kind::Machining("hss_drill_vc"),
+        None,
+    ),
+    column(
+        "machining_hss_drill_f10",
+        Kind::Machining("hss_drill_f10"),
+        None,
+    ),
+    column("machining_tap_vc", Kind::Machining("tap_vc"), None),
 ];
 
 /// Whether a column is a rubber's.
@@ -222,7 +262,7 @@ fn find_column(key: &str) -> Option<&'static Column> {
 fn numeric(column: &Column) -> bool {
     matches!(
         column.kind,
-        Kind::Density | Kind::Property | Kind::Print(..) | Kind::Rubber(_)
+        Kind::Density | Kind::Property | Kind::Print(..) | Kind::Rubber(_) | Kind::Machining(_)
     )
 }
 
@@ -258,6 +298,8 @@ pub struct MaterialRow {
     /// Its print settings' values by filament key.
     pub filament: BTreeMap<String, Value>,
     pub reference: Option<MaterialReference>,
+    /// How it is machined (mitcad#7215).
+    pub machining: Option<Machining>,
 }
 
 impl MaterialRow {
@@ -281,6 +323,7 @@ impl MaterialRow {
             properties: material.properties.clone(),
             filament,
             reference: material.reference.clone(),
+            machining: material.machining,
         }
     }
 
@@ -295,6 +338,10 @@ impl MaterialRow {
                 .then(|| PropertiesChange::giving(&self.properties)),
             filament: (!self.filament.is_empty()).then(|| self.filament.clone()),
             reference: self.reference.clone().map(Some),
+            machining: self
+                .machining
+                .as_ref()
+                .map(|machining| Some(MachiningChange::giving(machining))),
             ..MaterialChange::default()
         }
     }
@@ -319,6 +366,7 @@ impl MaterialRow {
             origin: None,
             properties: self.properties.clone(),
             reference: self.reference.clone(),
+            machining: self.machining,
         };
         material.class = self
             .class
@@ -333,6 +381,9 @@ impl MaterialRow {
             Kind::Property => self.properties.get(column.key),
             Kind::Print(key, _) => self.filament.get(key).and_then(Value::as_f64),
             Kind::Rubber(key) => self.properties.rubber.as_ref()?.get(key),
+            Kind::Machining(key) => {
+                material_machining::number(&self.machining.as_ref()?.numbers, key)
+            }
             _ => None,
         }
     }
@@ -409,6 +460,11 @@ impl MaterialRow {
                 .as_ref()
                 .map(|rubber| rubber.law.id().to_owned())
                 .unwrap_or_default(),
+            (Kind::MachiningGroup, _) => self
+                .machining
+                .and_then(|machining| machining.group)
+                .map(|group| group.word().to_owned())
+                .unwrap_or_default(),
             (Kind::Reference, "source") => reference.map(|r| r.source.clone()).unwrap_or_default(),
             (Kind::Reference, "material") => reference
                 .and_then(|r| r.material.clone())
@@ -473,6 +529,11 @@ impl MaterialRow {
             Kind::Rubber(value_key) => {
                 self.rubber().set(value_key, Some(value));
             }
+            Kind::Machining(number) => {
+                material_machining::check_number(key, value)?;
+                let own = self.machining.get_or_insert_default();
+                material_machining::set_number(&mut own.numbers, number, Some(value));
+            }
             _ => return Err(format!("{key}: a text, not a number")),
         }
         Ok(())
@@ -497,6 +558,15 @@ impl MaterialRow {
                 self.rubber().law = RubberLawName::from_id(text).ok_or_else(|| {
                     format!("rubber_law: {text} is no law: neo_hookean, mooney_rivlin or yeoh")
                 })?;
+            }
+            Kind::MachiningGroup => {
+                let group = WorkMaterial::from_word(text).ok_or_else(|| {
+                    format!(
+                        "machining_group: {text} is no cutting group: {}",
+                        WorkMaterial::ALL.map(WorkMaterial::word).join(", ")
+                    )
+                })?;
+                self.machining.get_or_insert_default().group = Some(group);
             }
             Kind::Curve | Kind::RubberCurve => {
                 let points = curve_points(key, text)?;
@@ -716,8 +786,20 @@ pub fn write(
             let mut out = String::new();
             // A rubber's columns only when a material is one.
             let rubber = rows.iter().any(|row| row.properties.rubber.is_some());
-            let columns: Vec<&Column> =
-                COLUMNS.iter().filter(|c| rubber || !of_rubber(c)).collect();
+            // What it cuts like and its own numbers likewise (mitcad#7215).
+            let machined = |c: &Column| match c.kind {
+                Kind::MachiningGroup => rows
+                    .iter()
+                    .any(|row| row.machining.is_some_and(|m| m.group.is_some())),
+                Kind::Machining(_) => rows
+                    .iter()
+                    .any(|row| row.machining.is_some_and(|m| m.has_numbers())),
+                _ => true,
+            };
+            let columns: Vec<&Column> = COLUMNS
+                .iter()
+                .filter(|c| (rubber || !of_rubber(c)) && machined(c))
+                .collect();
             let header: Vec<String> = columns
                 .iter()
                 .map(|c| match unit(c) {
@@ -1280,6 +1362,63 @@ mod tests {
             "{:?}",
             read.errors
         );
+    }
+
+    /// mitcad#7215: what a material cuts like and its own numbers go through
+    /// both formats, always in m/min and mm; a CSV file has their columns
+    /// only when a material in it has them, and a word or a number no cut
+    /// can have makes its row an error.
+    #[test]
+    fn machining_values_round_trip() {
+        let mut own = steel();
+        own.machining = serde_json::from_value(json!({
+            "group": "steel_1040",
+            "numbers": {"carbide_vc": 145.5, "hss_drill_f10": 0.18}
+        }))
+        .unwrap();
+        let mut plain = pla();
+        plain.machining = None;
+        for format in [FileFormat::Json, FileFormat::Csv] {
+            for system in [UnitSystem::Metric, UnitSystem::Imperial] {
+                let text = write(
+                    &[own.clone(), plain.clone()],
+                    format,
+                    system,
+                    TemperatureUnit::Celsius,
+                );
+                let read = read(&text, format).unwrap();
+                assert!(read.errors.is_empty(), "{:?}", read.errors);
+                assert_eq!(read.rows[0].machining, own.machining, "{text}");
+                assert_eq!(read.rows[1].machining, None, "{text}");
+                assert_eq!(read.rows[0].material("x").machining, own.machining);
+                // An import over a material of its name gives them.
+                let mut over = plain.clone();
+                read.rows[0].change().apply_to(&mut over);
+                assert_eq!(over.machining, own.machining);
+            }
+        }
+        let csv = |materials: &[Material]| {
+            let text = write(
+                materials,
+                FileFormat::Csv,
+                UnitSystem::Metric,
+                TemperatureUnit::Celsius,
+            );
+            text.lines().next().unwrap().to_owned()
+        };
+        assert!(!csv(std::slice::from_ref(&plain)).contains("machining"));
+        own.machining = Some(Machining::like(WorkMaterial::Steel1040));
+        let header = csv(std::slice::from_ref(&own));
+        assert!(header.contains("machining_group"), "{header}");
+        assert!(!header.contains("machining_carbide_vc"), "{header}");
+
+        let text = r#"{"format": "mitcad-materials", "version": 1, "materials": [
+            {"name": "Cheddar", "machining_group": "cheese"},
+            {"name": "Slow", "machining_tap_vc": 0}]}"#;
+        let read = read(text, FileFormat::Json).unwrap();
+        assert_eq!(read.errors.len(), 2, "{:?}", read.errors);
+        assert!(read.errors[0].message.contains("no cutting group"));
+        assert!(read.errors[1].message.contains("machining_tap_vc"));
     }
 
     /// The example files of docs/material-files.md read whole.

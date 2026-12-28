@@ -108,7 +108,9 @@ fn a_linked_design_brings_its_print_orientations_as_directions() {
         json!({"cmd": "set_print_orientation", "uid": first[0].to_string(), "down": [0, 0, 1]}),
     );
     save_source(&dir, [0.0, 1.0, 0.0]);
-    doc.update_links(Some(&dir)).unwrap();
+    let messages = doc.update_links(Some(&dir)).unwrap();
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert!(messages[0].contains("is updated from"), "{messages:?}");
     assert_eq!(
         down(&doc, first[0]),
         Some(PrintOrientation::Down([0.0, 0.0, 1.0]))
@@ -133,6 +135,9 @@ fn a_linked_design_brings_its_print_orientations_as_directions() {
 fn a_copied_design_keeps_its_print_orientations() {
     let dir = saved_source("inserted-print-orientation-copied");
     let mut doc = Document::new(MockKernel::default());
+    // A feature of the holder's own first, so that the copy's features have
+    // other ids than the source's.
+    command(&mut doc, json!({"cmd": "sketch.create"}));
     let (copy, _) = doc
         .insert_component("parts/blocks.mitcad", &from(&dir, false))
         .unwrap();
@@ -142,10 +147,12 @@ fn a_copied_design_keeps_its_print_orientations() {
         down(&doc, copy[0]),
         Some(PrintOrientation::Down([1.0, 0.0, 0.0]))
     );
-    // The bottom face, named after the copy's feature.
+    // The bottom face, named after the copy's feature, not the source's F4.
+    let maker = copy[1].feature.to_string();
+    assert_ne!(maker, "F4");
     match down(&doc, copy[1]) {
         Some(PrintOrientation::Face(face)) => {
-            assert!(face.contains(":start("), "{face}");
+            assert!(face.starts_with(&format!("{maker}:start(")), "{face}");
             assert!(doc.print_bed_down(copy[1]).is_some_and(|bed| bed.is_ok()));
         }
         other => panic!("not the bottom face: {other:?}"),

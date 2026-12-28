@@ -60,7 +60,7 @@ pub enum Watched {
     MaxVonMises,
     /// The largest displacement.
     MaxDisplacement,
-    /// The von Mises stress of the element's own field at a point.
+    /// The von Mises stress at a point, as a probe there reads it.
     Probe(Vec3),
 }
 

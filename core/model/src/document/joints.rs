@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Added, Document, ModelError, invalid};
+use super::{Added, Document, ModelError, PreviewReport, invalid};
 use crate::assembly::{inverse, solved_placement};
 use crate::contact::{ContactHit, ContactPairs, sweep};
 use crate::datum::Vec3;
@@ -36,6 +36,16 @@ pub struct Driven {
     /// The contact that stopped the joint short of the values (mitcad#454)
     /// and how far it went toward them, 0 to 1.
     pub contact: Option<(ContactHit, f64)>,
+}
+
+/// What a drive makes of the joint, before it is kept or previewed.
+struct DrivePlan {
+    /// The joint's definition with its driven position.
+    def: FeatureDef<ValueInput>,
+    /// The motions driven: those linked to them follow.
+    driven: Vec<(FeatureUid, Motion)>,
+    name: String,
+    contact: Option<(ContactHit, f64)>,
 }
 
 /// One frame of [`Document::joint_poses`] (mitcad#1701).
@@ -166,6 +176,64 @@ impl<K: Kernel> Document<K> {
         uid: FeatureUid,
         values: &BTreeMap<Motion, Option<ValueInput>>,
     ) -> Result<Driven, ModelError> {
+        let plan = self.drive_plan(uid, values)?;
+        // Motion along a joint is not asked about as a move off assembly
+        // constraints (mitcad#5818).
+        let parameters = self.with_constraint_breaks_allowed(|doc| {
+            doc.apply(|state| {
+                let created = state.edit_feature(uid, &plan.def)?;
+                state.release_linked(&plan.driven)?;
+                Ok((format!("Drive {}", plan.name), created))
+            })
+        })?;
+        Ok(Driven {
+            parameters,
+            contact: plan.contact,
+        })
+    }
+
+    /// The preview of [`Document::drive_joint`] (mitcad#7018): where it
+    /// puts the occurrences, its refusals, and the contact that stops it.
+    /// The design stays as it is, with no undo step.
+    pub fn preview_drive_joint(
+        &mut self,
+        uid: FeatureUid,
+        values: &BTreeMap<Motion, Option<ValueInput>>,
+    ) -> Result<(PreviewReport, Option<(ContactHit, f64)>), ModelError> {
+        let plan = self.drive_plan(uid, values)?;
+        let mut state = self.state.clone();
+        state.edit_feature(uid, &plan.def)?;
+        state.release_linked(&plan.driven)?;
+        // Carriages that move together, as an edit moves them
+        // (mitcad#2274).
+        state.lead_followed_edits(&self.state, &self.result)?;
+        let mut report = self.preview_state(state, uid)?;
+        if let Some(preview) = &self.preview {
+            let mut next = preview.state.clone();
+            match next.take_followed_offsets(&preview.result, &self.result.joints) {
+                Ok(true) => report = self.preview_state(next, uid)?,
+                Ok(false) => {}
+                Err(error) => {
+                    self.clear_preview();
+                    return Err(error);
+                }
+            }
+        }
+        Ok((report, plan.contact))
+    }
+
+    /// A joint in the preview shown: its frames and values there.
+    pub fn preview_joint_result(&self, uid: FeatureUid) -> Option<&JointResult> {
+        self.preview.as_ref()?.result.joints.joints.get(&uid)
+    }
+
+    /// What driving a joint to `values` makes of its definition
+    /// ([`Document::drive_joint`]). Changes nothing.
+    fn drive_plan(
+        &mut self,
+        uid: FeatureUid,
+        values: &BTreeMap<Motion, Option<ValueInput>>,
+    ) -> Result<DrivePlan, ModelError> {
         let mut def = self.joint_input(uid)?;
         // A kept move along the joint (mitcad#5279): not in Play, nor under
         // a policy that keeps no moves.
@@ -242,17 +310,10 @@ impl<K: Kernel> Document<K> {
             .filter(|(_, v)| v.is_some())
             .map(|(m, _)| (uid, *m))
             .collect();
-        // Motion along a joint is not asked about as a move off assembly
-        // constraints (mitcad#5818).
-        let parameters = self.with_constraint_breaks_allowed(|doc| {
-            doc.apply(|state| {
-                let created = state.edit_feature(uid, &def)?;
-                state.release_linked(&driven)?;
-                Ok((format!("Drive {name}"), created))
-            })
-        })?;
-        Ok(Driven {
-            parameters,
+        Ok(DrivePlan {
+            def,
+            driven,
+            name,
             contact,
         })
     }
@@ -690,6 +751,24 @@ impl<K: Kernel> Document<K> {
             self.check_movement(parent, crate::policy::Movement::Joints)?;
         }
         let mut dragged = self.joint_drag_toward(path, grab, from, target)?;
+        // Released where it started (mitcad#7378): nothing is kept, and no
+        // undo step is made.
+        let still = |now: Option<crate::transform::Transform>, to: &crate::transform::Transform| {
+            now.is_some_and(|now| super::pose_history::same_place(&now, to))
+        };
+        if dragged
+            .placements
+            .iter()
+            .all(|(o, to)| still(self.placement(*o), to))
+            && dragged.flexed.iter().all(|((chain, part), to)| {
+                let now = crate::joints::flexed_step(&self.result.joints.flexed, chain, *part);
+                still(now.or_else(|| self.placement(*part)), to)
+            })
+        {
+            dragged.placements.clear();
+            dragged.flexed.clear();
+            return Ok(dragged);
+        }
         let occurrence = *path.last().expect("a path to drag");
         let mut edits = Vec::new();
         let changed = |v: f64, was: f64| (v - was).abs() > 1e-12 * (1.0 + v.abs());

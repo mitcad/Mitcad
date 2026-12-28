@@ -11,7 +11,9 @@
 //!   (uncompressed 1 to 32 bits, RLE4 and RLE8) and JPEG (baseline and
 //!   progressive) to
 //!   [`Grey`] brightness, transparency laid over white paper. Our own
-//!   decoders: the core takes no image library.
+//!   decoders: the core takes no image library. [`decode_rgba`] gives the
+//!   same files' colours, for the pictures `model_render` draws
+//!   (mitcad#7204).
 //! - [`edges`]: the image's edges after Canny (1986): Gaussian smoothing,
 //!   the gradient by Sobel, thinning to the ridge of its strength
 //!   (non-maximum suppression) and two thresholds of contrast with
@@ -45,7 +47,7 @@ pub mod trace;
 #[cfg(test)]
 mod tests;
 
-pub use decode::decode;
+pub use decode::{Rgba, decode, decode_rgba};
 pub use grey::{Grey, Mask};
 pub use path::Path;
 pub use trace::{Detect, Region, TraceInput, TraceOptions, Traced, trace};

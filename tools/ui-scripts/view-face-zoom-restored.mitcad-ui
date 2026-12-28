@@ -2,7 +2,7 @@
 # Keep zoom on cube turns and face views read back in a new process
 # (mitcad#2684), after view-face-zoom.mitcad-ui saved it on, in the Docked
 # layout, on the same design (view-face-zoom.json) and with the same
-# runners and MITCAD_TEST_PREFERENCES_DONE:
+# runners, MITCAD_TEST_PREFERENCES_DONE and MITCAD_REDUCED_MOTION=0:
 #   1. Preferences show Keep zoom on cube turns and face views on.
 #   2. Perspective: the cube's right face from a close-up, its
 #      front-right-top corner from there (face to corner, mitcad#3096) and
@@ -44,7 +44,7 @@ wait-log '^Orientation cube right at ' 30
 wait-idle
 wheel-view-point 15,15,15 6
 wait-idle
-sleep 500
+wait-log '^View wheel zoom glided: ' 10
 capture-view-height close
 capture-view-target target
 mark
@@ -77,7 +77,7 @@ wait-log '^Orientation cube top at ' 30
 wait-idle
 wheel-view-point 22,15,18 -4
 wait-idle
-sleep 500
+wait-log '^View wheel zoom glided: ' 10
 capture-view-height wide
 mark
 click-view-point 22,15,18 right
@@ -107,7 +107,7 @@ wait-log '^Orientation cube top at ' 30
 wait-idle
 wheel-view-point 15,15,15 6
 wait-idle
-sleep 500
+wait-log '^View wheel zoom glided: ' 10
 capture-view-height close
 mark
 command view.front
@@ -122,7 +122,7 @@ wait-log '^Orientation cube top at ' 30
 wait-idle
 wheel-view-point 15,15,15 6
 wait-idle
-sleep 500
+wait-log '^View wheel zoom glided: ' 10
 capture-view-height close
 mark
 click-logged '^Orientation cube top at '
@@ -138,7 +138,7 @@ wait-log '^Orientation cube front-top at ' 30
 wait-idle
 wheel-view-point 15,15,15 6
 wait-idle
-sleep 500
+wait-log '^View wheel zoom glided: ' 10
 capture-view-height close
 mark
 click-logged '^Orientation cube front-top at '
@@ -150,7 +150,7 @@ expect-view-framed-free
 expect-no-log '^View turn keeps the zoom$'
 wheel-view-point 15,15,15 6
 wait-idle
-sleep 500
+wait-log '^View wheel zoom glided: ' 10
 capture-view-height close
 mark
 click-logged '^Orientation cube front-right-top at '

@@ -23,6 +23,7 @@
 #include "../framework/Command.hpp"
 #include "../framework/Json.hpp"
 #include "CutContext.hpp"
+#include "OperationFields.hpp"
 #include "PathSources.hpp"
 #include "ProfilePicks.hpp"
 #include "SketchCurvePicks.hpp"
@@ -67,7 +68,6 @@ void loadProfiles(CommandState& state, const QString& key, const QJsonArray& ref
 // The part of loadProfiles() that keeps the links' target, for an input
 // that holds other items beside the profiles.
 void keepProfileLinks(CommandState& state, const QJsonArray& refs);
-QJsonArray bodyUids(const Selection& items);
 Selection bodiesOf(const QJsonArray& uids);
 // Names of the items of one kind (faces, edges, sketch curves).
 QJsonArray names(const Selection& items, SelectKind kind);
@@ -114,6 +114,14 @@ QJsonArray profileCurvesOf(const Selection& curves, bool chain);
 // to keep, which only the model's commands set).
 std::optional<Selection> profileCurvesItems(const QJsonValue& entries, const CommandContext& context,
                                             bool* chain = nullptr);
+// The picked profiles that are loops of a 3D sketch out of its sketch plane
+// (mitcad#7383, SketchCurvePicks.hpp) as one profile of curves in
+// `entries`, left empty when none of them is; the picks are of one sketch.
+// Why the model takes them in no one profile, in words: areas of different
+// planes, two that share a curve, a sketch of another component; empty
+// when it does.
+QString spatialLoopEntries(const Selection& profiles, const CommandState& state, const CommandContext& context,
+                           QJsonArray& entries);
 // Whether the items are sketch curves alone, of one sketch or several: a
 // profile of curves in Revolve's, Sweep's and Loft's Profiles
 // (mitcad#3447), their `profile_curves`.
@@ -159,7 +167,7 @@ constexpr SelectFilter kStraightLineKinds = SelectKind::Axis | SelectKind::Edge 
 extern const Choices kOperations;
 // The operation choice and the participants ("objects") it works on.
 QVector<InputDef> operationInputs(bool newComponent = true);
-void addOperation(QJsonObject& def, const CommandState& state);
+// addOperation: OperationFields.hpp.
 void loadOperation(const QJsonObject& def, CommandState& state);
 // Keep Appearances of a join (mitcad#5765, as Extrude's, mitcad#5763): a
 // check box below the operation's rows, shown while `joins` (by default
@@ -620,5 +628,18 @@ void addPathLinks(const Selection& items, const CommandContext& context, const Q
 // feature's `datum_links`) were made from, so that the feature shows them
 // there and links them again as they were.
 void unlinkPath(CommandState& state, const QString& id, const QJsonObject& datumLinks);
+
+// --- Conditions of a panel's inputs that ask the model (mitcad#7558)
+
+// A condition for InputDef::visible or enabled that reads the design. The
+// panel looks at its inputs' conditions while a preview computes too (a
+// handle's drag let go), when the document is the job's
+// (docs/architecture.md, "Background computation"): then the condition
+// answers as it last did with the model idle (no before it was ever
+// asked). What only looks at the inputs stays outside it, so that it
+// follows them at once. For the panel's own inputs, not a list's rows: one
+// answer is kept.
+std::function<bool(const CommandState&)> askedWhenIdle(const CommandContext& context,
+                                                       std::function<bool(const CommandState&)> condition);
 
 } // namespace mitcad::cmd

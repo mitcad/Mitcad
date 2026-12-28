@@ -220,4 +220,4 @@ grep -qE "The document was read while a job computes it|OCCT view event failed" 
   ui_fail "the model or the view was used while a job computed"
 [ -z "${UI_KEEP_WORK:-}" ] || cp "$UI_LOG" "$WORK/app.log"
 ui_stop_app
-echo "PASS: Free Move rings after a turn"
+ui_finish "Free Move rings after a turn"

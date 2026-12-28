@@ -24,7 +24,6 @@ Ui-Init $App $Out $QtBin @{} -StepPause 0
 
 $work = Join-Path $env:TEMP ('mitcad-ui-file-menu-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force (Join-Path $work 'shots') | Out-Null
 New-Item -ItemType Directory -Force (Join-Path $work 'local') | Out-Null
 # git's configuration of the test's own: the project's author.
 $gitConfig = Join-Path $work 'gitconfig'
@@ -72,7 +71,6 @@ try {
   $env:MITCAD_TEST_KEYCHAIN = 'off'
   $env:MITCAD_TEST_CLOUD_ENABLED = '1'
   $env:MITCAD_TEST_CLOUD_BROWSER = 'curl.exe -s -L -o NUL'
-  $env:MITCAD_CLOUD_SHOTS = (Join-Path $work 'shots').Replace('\', '/')
   # Forward slashes, as the app writes paths.
   $env:MITCAD_TEST_WORK = $work.Replace('\', '/')
   $env:MITCAD_TEST_STEP_MS = '100'

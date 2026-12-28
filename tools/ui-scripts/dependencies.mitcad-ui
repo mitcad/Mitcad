@@ -10,24 +10,53 @@
 #   3. A face of Body1 in the view, the view's menu: Inspect ▸
 #      Dependencies… (the face's analyses fill Inspect ▸, so Dependencies…
 #      is there), Extrude1's rows.
-#   4. The design changed while the window is open (mitcad#5799). The
-#      window is modal: an Undo or a recompute reaches the design while it
-#      is open from elsewhere (an agent's command), as the driver's
-#      model-command does here. Fillet2 (F4) added on Extrude1's opposite
+#   4. The design changed while the window is open (mitcad#5799), here by
+#      the driver's model-command, as an agent's. Fillet2 (F4) added on Extrude1's opposite
 #      edge, the window opened from Extrude1's cell lists Fillet1 and
-#      Fillet2 below it; Fillet2's row chosen highlights it. An Undo takes
+#      Fillet2 below it; Fillet2's row chosen highlights its edge. An Undo takes
 #      Fillet2 away: its row goes, its highlight ends (Extrude1, the shown
 #      object, is chosen and highlighted again), the Timeline's highlight
 #      is Extrude1's. Fillet1's row chosen, a recompute: the rows are read
 #      again, Fillet1 stays chosen and highlighted. Escape ends the
 #      highlight.
-#   5. Preferences › Browser and Timeline › Timeline: History list. Extrude1's row,
+#   5. The view beside the open window (mitcad#6964), opened from
+#      Extrude1's cell: the wheel zooms it, a middle drag pans it, the
+#      orientation cube turns it, a 3D mouse and Home move it, and the
+#      window stays open with its rows and highlight. The pointer on
+#      Fillet1's cell highlights that one and gives the highlight back as it
+#      leaves. Fillet1's row chosen, whose edge is highlighted alone
+#      (mitcad#7005): the pointer on Extrude1's cell highlights that one in
+#      its place until it leaves; Fit, and
+#      F6 with the keyboard in the window, frame it from a view zoomed out;
+#      the design's own Fit does not run. Dependencies… on Fillet1's cell
+#      shows it in the same window. Edit closes the window and opens
+#      Fillet1's editor; Escape cancels it.
+#   6. Preferences › Browser and Timeline › Timeline: History list. Extrude1's row,
 #      Dependencies…: the same rows, highlight and Find in Timeline; then
 #      back to the strip (the settings are the test's own, shared by its
 #      layouts).
-# Nothing else is undone or added: the undo depth is as it was at the
-# start. Run by tools/ui-dependencies-test.sh (Linux) in the Floating and
-# the Docked layout, tools/ui-windows-dependencies-test.ps1 (Windows) and
+#   7. A component far off the screen (mitcad#6964: "I cannot zoom into
+#      them"): Far:1, 600 mm away, made here. Its Browser row,
+#      Dependencies…: its body highlighted, also again once the pointer has
+#      left another body's row; Fit moves the view to it.
+#   8. An assembly, dependencies-assembly.json, opened as a second design
+#      (mitcad#7005): Constraint1 on a face of a Base in Side:1 and one of a
+#      Base in Cross:1, 300 mm along X. Its first input row highlights one
+#      face and frames it, its second one face of the other Base, the view
+#      moving along X by the way the components are placed; the bold row
+#      gives the Timeline's highlight back. Sketch1, on that face too, by
+#      Show Dependencies: its Sketch plane row highlights the one face.
+# What a row's dependency uses (mitcad#7005) is in 1, 4 and 5 too: a fillet's
+# row highlights the edge it rounds, with no Timeline hover, and the view goes
+# to it; a profile row names no geometry and is Sketch1's own highlight, the
+# Timeline's, which draws no faces for a sketch, so the camera stays.
+# The camera moves when a row is chosen, not when the window opens or lists
+# its rows anew.
+# The cube's places are logged (MITCAD_LOG_ORIENTATION_CUBE=1).
+# Nothing else is undone or added: up to 7, and in 8, the undo depth is as it
+# was at the start. Run by tools/ui-dependencies-test.sh (Linux) in the Floating
+# layout and tools/ui-dependencies-docked-test.sh in the Docked one,
+# tools/ui-windows-dependencies-test.ps1 (Windows) and
 # tools/ui-macos-dependencies-test.sh (macOS).
 expect-ever 'View area'
 wait-idle 30
@@ -36,13 +65,28 @@ expect-ever '^Timeline Extrude1 at '
 
 # 1. Extrude1's Timeline cell.
 mark
+capture-view-target opened
 context-menu-logged '^Timeline Extrude1 at ' keep-open
 wait-log '^Context menu: .*Dependencies…'
 popup 'Dependencies…'
 wait-log '^Dependencies opened$'
 focus-dialog '^Dependencies$'
 wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
-wait-log '^Dependencies highlight Extrude1$'
+wait-log '^Dependencies highlight Extrude1: [1-9][0-9]* faces, 0 edges$'
+expect-timeline-hover F2
+expect-no-log '^Dependencies view '
+expect-view-pan ${opened} unchanged
+# Its profile names no geometry (mitcad#7005): Sketch1 as its Timeline
+# cell's hover has it, which draws nothing; the camera stays.
+mark
+click-row dependenciesTree 0/0
+wait-log '^Dependencies highlight Sketch1: 0 faces, 0 edges$'
+wait-log '^Dependencies view Sketch1: none$'
+expect-timeline-hover F1
+expect-view-pan ${opened} unchanged
+click-row dependenciesTree 1
+wait-log '^Dependencies highlight Extrude1: [1-9][0-9]* faces, 0 edges$'
+wait-log '^Dependencies view Extrude1: (zoom|pan)$'
 expect-timeline-hover F2
 button '^Find in Timeline$'
 wait-log '^Found F2 in the timeline$'
@@ -90,7 +134,7 @@ popup 'Inspect/Dependencies…'
 wait-log '^Dependencies opened$'
 focus-dialog '^Dependencies$'
 wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
-wait-log '^Dependencies highlight Extrude1$'
+wait-log '^Dependencies highlight Extrude1: [1-9][0-9]* faces, 0 edges$'
 button '^Close$'
 wait-log '^Dependencies highlight cleared$'
 wait-log '^Dependencies closed$'
@@ -118,33 +162,53 @@ popup 'Dependencies…'
 wait-log '^Dependencies opened$'
 focus-dialog '^Dependencies$'
 wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 2 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)] [|] Fillet2 [(]Input[)]$'
-wait-log '^Dependencies highlight Extrude1$'
-# Used By's second row (the tree's rows: Made From, Extrude1, Used By).
+wait-log '^Dependencies highlight Extrude1: [1-9][0-9]* faces, 0 edges$'
+# Used By's second row (the tree's rows: Made From, Extrude1, Used By): the
+# edge of Extrude1 that Fillet2 rounds (mitcad#7005).
 mark
 click-row dependenciesTree 2/1
-wait-log '^Dependencies highlight Fillet2$'
-expect-timeline-hover F4
+wait-log '^Dependencies highlight Fillet2: 0 faces, 1 edges$'
+wait-log '^Dependencies view Fillet2: (zoom|pan)$'
+expect-timeline-hover none
+capture-view-target fillet2
 # Undo: Fillet2 is gone, and so are its row and its highlight.
 mark
 model-command '{"cmd":"undo"}'
 wait-log '^Dependencies refreshed: the design changed$' 30
 wait-log '^Dependencies highlight cleared$'
 wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
-wait-log '^Dependencies highlight Extrude1$'
+wait-log '^Dependencies highlight Extrude1: [1-9][0-9]* faces, 0 edges$'
 expect-no-log '^Dependencies of Extrude1: .*Fillet2'
-expect-no-log '^Dependencies highlight Fillet2$'
+expect-no-log '^Dependencies highlight Fillet2'
+expect-no-log '^Dependencies view '
+expect-view-pan ${fillet2} unchanged
 expect-timeline-hover F2
 expect-undo-depth ${start} 0
 # A recompute: the rows read again, the chosen row kept.
 mark
 click-row dependenciesTree 2/0
-wait-log '^Dependencies highlight Fillet1$'
+wait-log '^Dependencies highlight Fillet1: 0 faces, 1 edges$'
+wait-log '^Dependencies view Fillet1: (zoom|pan)$'
 mark
 model-command '{"cmd":"recompute"}'
 wait-log '^Dependencies refreshed: the design changed$' 30
 wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
-wait-log '^Dependencies highlight Fillet1$'
+wait-log '^Dependencies highlight Fillet1: 0 faces, 1 edges$'
+expect-no-log '^Dependencies view '
+expect-timeline-hover none
+# Fillet1's own window: its input row is the edge of Extrude1 it rounds, not
+# Extrude1. Listing it moves no camera, choosing the row does.
+mark
+button '^Show Dependencies$'
+wait-log '^Dependencies of Fillet1: 1 parent[(]s[)], 0 child[(]ren[)]: parents Extrude1 [(]Input[)]; children '
+wait-log '^Dependencies highlight Fillet1: '
 expect-timeline-hover F3
+expect-no-log '^Dependencies view '
+mark
+click-row dependenciesTree 0/0
+wait-log '^Dependencies highlight Extrude1: 0 faces, 1 edges$'
+wait-log '^Dependencies view Extrude1: (zoom|pan)$'
+expect-timeline-hover none
 key Escape
 wait-log '^Dependencies highlight cleared$'
 wait-log '^Dependencies closed$'
@@ -153,7 +217,109 @@ wait-idle 30
 expect-timeline-hover none
 expect-undo-depth ${start} 0
 
-# 5. The History list: Dependencies… from Extrude1's row.
+# 5. The view beside the open window.
+command view.iso
+wait-idle
+command view.fit
+wait-idle 30
+mark
+context-menu-logged '^Timeline Extrude1 at ' keep-open
+wait-log '^Context menu: .*Dependencies…'
+popup 'Dependencies…'
+wait-log '^Dependencies opened$'
+focus-dialog '^Dependencies$'
+wait-log '^Dependencies highlight Extrude1: [1-9][0-9]* faces, 0 edges$'
+expect-timeline-hover F2
+mark
+capture-view-height fitted
+wheel 50 50 3
+wait-idle
+expect-view-zoom ${fitted} in
+capture-view-target zoomed
+drag 40 50 60 60 middle
+wait-idle
+expect-view-pan ${zoomed} changed
+capture-view-orientation iso
+click-logged '^Orientation cube top at '
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+expect-view-orientation ${iso} changed
+capture-view-target steady
+space-mouse 0.8 0 0 0 0 0 300
+wait-log '^3D mouse motion: '
+# The view leaves the wheel out for 300 ms after the 3D mouse's motion.
+sleep 400
+expect-view-pan ${steady} changed
+command view.home
+wait-log '^View home$'
+# The cube's places are logged again just before the camera's new direction.
+wait-log '^Camera direction (?!-?0 -?0 -1 )' 30
+wait-idle
+expect-timeline-hover F2
+hover-logged '^Timeline Fillet1 at '
+expect-timeline-hover F3
+hover-logged '^Orientation cube top at '
+expect-timeline-hover F2
+expect-no-log '^Dependencies (closed|highlight cleared)$'
+# Fillet1's row: its edge, which gives way to the cell under the pointer.
+mark
+click-row dependenciesTree 2/0
+wait-log '^Dependencies highlight Fillet1: 0 faces, 1 edges$'
+wait-log '^Dependencies view Fillet1: (zoom|pan)$'
+wait-log '^Timeline hover highlighted: none$'
+expect-timeline-hover none
+mark
+hover-logged '^Timeline Extrude1 at '
+wait-log '^Timeline hover highlighted: F2 [1-9]'
+expect-timeline-hover F2
+hover-logged '^Orientation cube top at '
+wait-log '^Timeline hover highlighted: none$'
+expect-timeline-hover none
+# Fit on it, the whole fillet, by the button and by the key.
+mark
+wheel 50 50 -6
+wait-idle
+capture-view-height far
+button '^Fit$'
+wait-log '^Dependencies fit Fillet1$'
+wait-idle
+expect-view-zoom ${far} in
+wheel 50 50 -6
+wait-idle
+capture-view-height away
+mark
+key F6
+wait-log '^Dependencies fit Fillet1$'
+wait-idle
+expect-view-zoom ${away} in
+expect-no-log '^Fit: '
+expect-timeline-hover none
+# Another object in the same window.
+mark
+context-menu-logged '^Timeline Fillet1 at ' keep-open
+wait-log '^Context menu: .*Dependencies…'
+popup 'Dependencies…'
+wait-log '^Dependencies shown in the open window$'
+wait-log '^Dependencies of Fillet1: '
+expect-no-log '^Dependencies opened$'
+expect-timeline-hover F3
+# Edit on it.
+mark
+focus-dialog '^Dependencies$'
+button '^Edit$'
+wait-log '^Dependencies highlight cleared$'
+wait-log '^Dependencies closed$'
+focus-main
+wait-log '^Editing F3 with Fillet$'
+wait-idle 30
+mark
+key Escape
+wait-log '^Command Fillet cancelled$'
+wait-idle 30
+expect-timeline-hover none
+expect-undo-depth ${start} 0
+
+# 6. The History list: Dependencies… from Extrude1's row.
 mark
 command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
@@ -164,7 +330,6 @@ focus-main
 wait-log '^Timeline presentation: history list$'
 wait-log '^History row Extrude1 at ' 30
 wait-idle
-sleep 300
 mark
 context-menu-logged '^History row Extrude1 at ' keep-open
 wait-log '^Context menu: .*Dependencies…'
@@ -172,7 +337,7 @@ popup 'Dependencies…'
 wait-log '^Dependencies opened$'
 focus-dialog '^Dependencies$'
 wait-log '^Dependencies of Extrude1: 1 parent[(]s[)], 1 child[(]ren[)]: parents Sketch1 [(]Profile[)]; children Fillet1 [(]Input[)]$'
-wait-log '^Dependencies highlight Extrude1$'
+wait-log '^Dependencies highlight Extrude1: [1-9][0-9]* faces, 0 edges$'
 expect-timeline-hover F2
 button '^Find in Timeline$'
 wait-log '^Found F2 in the timeline$'
@@ -193,4 +358,110 @@ focus-main
 wait-log '^Timeline presentation: strip$'
 wait-idle
 expect-undo-depth ${start} 0
+
+# 7. A component far off the screen.
+command view.fit
+wait-idle 30
+mark
+model-command '{"cmd":"create_component","name":"Far","transform":{"translation":[600,0,0]}}'
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[0,0],"length":30,"width":20,"height":10,"operation":"new_body"}}'
+model-command '{"cmd":"activate_component","component":"Root"}'
+wait-idle 30
+wait-log '^Browser Root/Far:1 at ' 30
+mark
+context-menu-logged '^Browser Root/Far:1 at ' keep-open
+wait-log '^Context menu: .*Dependencies…'
+popup 'Dependencies…'
+wait-log '^Dependencies opened$'
+focus-dialog '^Dependencies$'
+wait-log '^Dependencies highlight Far:1: 6 faces, 0 edges$'
+wait-log '^Browser hover highlight: O1 [(]1 bodies[)]'
+hover-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Browser hover highlight: Root/Bodies/Body1 '
+mark
+hover-logged '^Orientation cube top at '
+wait-log '^Browser hover highlight: O1 [(]1 bodies[)]'
+capture-view-target here
+button '^Fit$'
+wait-log '^Dependencies fit Far:1$'
+wait-idle
+expect-view-pan ${here} changed
+key Escape
+wait-log '^Dependencies highlight cleared$'
+wait-log '^Browser hover highlight: none '
+wait-log '^Dependencies closed$'
+focus-main
+
+# 8. A constraint in an assembly (mitcad#7005).
+wait-idle 30
+mark
+open-file '${MITCAD_TEST_WORK}/dependencies-assembly.mitcad'
+wait-log '^Opened .*dependencies-assembly[.]mitcad$' 60
+wait-log '^Timeline Constraint1 at ' 30
+wait-log '^Timeline Sketch1 at ' 30
+wait-idle 30
+capture-undo-depth assembly
+command view.top
+wait-idle
+command view.fit
+wait-idle 30
+capture-view-height whole
+mark
+context-menu-logged '^Timeline Constraint1 at ' keep-open
+wait-log '^Context menu: .*Dependencies…'
+popup 'Dependencies…'
+wait-log '^Dependencies opened$'
+focus-dialog '^Dependencies$'
+wait-log '^Dependencies of Constraint1: [0-9]+ parent[(]s[)], [0-9]+ child[(]ren[)]: parents Base1 in Side [(]Input[)] [|] Base2 in Cross [(]Input[)]'
+expect-timeline-hover F5
+expect-no-log '^Dependencies view '
+# The face of the Base in Side:1, framed.
+mark
+click-row dependenciesTree 0/0
+wait-log '^Dependencies highlight Base1 in Side: 1 faces, 0 edges$'
+wait-log '^Dependencies view Base1 in Side: zoom$'
+expect-timeline-hover none
+expect-view-zoom ${whole} in
+capture-view-target side
+# The face of the Base in Cross:1, where that component is placed.
+mark
+click-row dependenciesTree 0/1
+wait-log '^Dependencies highlight Base2 in Cross: 1 faces, 0 edges$'
+wait-log '^Dependencies view Base2 in Cross: zoom$'
+expect-timeline-hover none
+expect-view-pan-along 0,0,0 300,0,0 ${side} same
+expect-view-zoom ${whole} in
+# The bold row: Constraint1 itself, as before.
+mark
+click-row dependenciesTree 1
+wait-log '^Dependencies highlight Constraint1: '
+expect-timeline-hover F5
+# The other Base's own window: Sketch1 under it uses the face it lies on
+# (also listed above, under Constraint1, which positions Cross:1, where that
+# face is); from Sketch1's, its Sketch plane row is that face again.
+mark
+click-row dependenciesTree 0/1
+wait-log '^Dependencies highlight Base2 in Cross: 1 faces, 0 edges$'
+mark
+button '^Show Dependencies$'
+wait-log '^Dependencies of Base2 in Cross: .*; children Constraint1 [(]Input[)] [|] Sketch1 [(]Sketch plane at Cross:1, Also listed above[)]$'
+mark
+click-row dependenciesTree 2/1
+wait-log '^Dependencies highlight Sketch1: 1 faces, 0 edges$'
+wait-log '^Dependencies view Sketch1: zoom$'
+mark
+button '^Show Dependencies$'
+wait-log '^Dependencies of Sketch1: [0-9]+ parent[(]s[)], 0 child[(]ren[)]: parents Base2 in Cross [(]Sketch plane at Cross:1[)]'
+mark
+click-row dependenciesTree 0/0
+wait-log '^Dependencies highlight Base2 in Cross: 1 faces, 0 edges$'
+wait-log '^Dependencies view Base2 in Cross: zoom$'
+key Escape
+wait-log '^Dependencies highlight cleared$'
+wait-log '^Dependencies closed$'
+focus-main
+wait-idle 30
+expect-timeline-hover none
+expect-selection 0 0
+expect-undo-depth ${assembly} 0
 expect-never 'Recompute failed|TestDriver: FAIL'

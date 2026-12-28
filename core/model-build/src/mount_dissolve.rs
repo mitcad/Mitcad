@@ -16,18 +16,27 @@
 //! own Build record as a fastener, no longer added by the mount). What
 //! goes: the component's record (role `mounted`, its `adds` and its
 //! `mount`), so that `build_mounts` no longer lists it and `build_mount_edit`
-//! refuses it. The mounts of a repeated set (mitcad#4374) are edited as one
-//! set, so the whole set is dissolved together.
+//! refuses it.
 //!
 //! A mount removed (`build_mount_remove`, the timeline cell's Delete): what
 //! the mount made goes (its joint, points, holes and hardware, with what
 //! depends on them, the profile's holes gone), and the component stays
-//! where it is, unmounted. A repeated set's mounts go together, as they
-//! dissolve together.
+//! where it is, unmounted.
+//!
+//! Which mounts of an operation (mitcad#7328, `mount_sets.rs`) a dissolve or
+//! a removal takes, its caller says ([`MountsAsked`]): the whole operation,
+//! the mount alone, or, as before it could say, the mounts of its repeated
+//! or patterned set (mitcad#4374). The mounts that stay are joined as
+//! `mount_sets::leave` leaves them.
+//!
+//! A mount taken out of its set (`build_mount_take_out`) stays a mount: its
+//! place, joint, holes and hardware as they are, edited by Mount Component
+//! alone.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::connect::apply_remove;
+use crate::mount_sets::{MountOperationKind, leave, mount_operation};
 use crate::place::refuse;
 use crate::prelude::*;
 use crate::{BuildItem, BuildRole};
@@ -50,32 +59,70 @@ pub struct MountDissolved {
     pub hardware: Vec<ComponentUid>,
 }
 
+/// Which mounts a dissolve or a removal takes (mitcad#7328; the commands'
+/// `set`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MountsAsked {
+    /// The mount and the others of its repeated or patterned set, as a
+    /// command without `set` always took; one of a series alone.
+    Set,
+    /// Every mount of its operation.
+    Operation,
+    /// The mount alone.
+    One,
+}
+
+/// What a mount taken out of its set left (mitcad#7328).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MountTakenOut {
+    /// The mounts that stay, the first one first.
+    pub rest: Vec<ComponentUid>,
+    /// What joins them now; None for one left alone.
+    pub kind: Option<MountOperationKind>,
+}
+
 /// A mount dissolved (mitcad#4578).
 pub trait MountDissolveBuild<K: Kernel> {
     /// Drops the Build record of the mounted component `component` (and of
-    /// the other mounts of its repeated set), keeping its joint, points,
-    /// holes and hardware as they are; one undo step `Dissolve the mount of
-    /// <name>`. Refused in words for a component that is not mounted.
+    /// the other mounts `asked` takes), keeping its joint, points, holes and
+    /// hardware as they are; one undo step `Dissolve the mount of <name>`
+    /// (`Dissolve the <n> mounts of <name>` for an operation). Refused in
+    /// words for a component that is not mounted.
     fn build_mount_dissolve(
         &mut self,
         component: ComponentUid,
+        asked: MountsAsked,
     ) -> Result<MountDissolved, ModelError>;
 
     /// Removes the mount of the mounted component `component` (and the other
-    /// mounts of its repeated set): its joint, linked points, holes and
-    /// hardware go, with the features that depend on them; the component
-    /// stays where it is, unmounted (no Build record). One undo step
-    /// `Remove the mount of <name>`. Refused in words for a component that
-    /// is not mounted.
-    fn build_mount_remove(&mut self, component: ComponentUid)
-    -> Result<MountDissolved, ModelError>;
+    /// mounts `asked` takes): its joint, linked points, holes and hardware
+    /// go, with the features that depend on them; the component stays where
+    /// it is, unmounted (no Build record). One undo step `Remove the mount
+    /// of <name>` (`Remove the <n> mounts of <name>` for an operation).
+    /// Refused in words for a component that is not mounted.
+    fn build_mount_remove(
+        &mut self,
+        component: ComponentUid,
+        asked: MountsAsked,
+    ) -> Result<MountDissolved, ModelError>;
+
+    /// Takes the mount of `component` out of its operation (mitcad#7328): a
+    /// mount of its own from then on, with its place, joint, holes and
+    /// hardware as they are; the others stay joined (`mount_sets.rs`). Only
+    /// records change. One undo step `Take <name> out of <n> mounts`.
+    /// Refused in words for a component that is not mounted or is mounted
+    /// alone.
+    fn build_mount_take_out(
+        &mut self,
+        component: ComponentUid,
+    ) -> Result<MountTakenOut, ModelError>;
 }
 
 /// What a mount made, for a dissolve or a removal: the mounted components
-/// of its set, the features (joints, points, holes, the hardware's derived
-/// parts and joints) and the hardware; and the name of the one asked for.
+/// asked for, the features (joints, points, holes, the hardware's derived
+/// parts and joints) and the hardware; and the undo step's name.
 struct MountParts {
-    name: String,
+    label: String,
     components: Vec<ComponentUid>,
     features: Vec<FeatureUid>,
     hardware: Vec<ComponentUid>,
@@ -93,6 +140,7 @@ enum MountAction {
 fn mount_parts<K: Kernel>(
     doc: &Document<K>,
     component: ComponentUid,
+    asked: MountsAsked,
     action: MountAction,
 ) -> Result<MountParts, ModelError> {
     let info = doc
@@ -109,17 +157,42 @@ fn mount_parts<K: Kernel>(
                 }
             })
         })?;
-    // The whole repeated set: its lead and every mount that names it.
-    let lead = info.record.set.unwrap_or(component);
     let mut components: Vec<ComponentUid> = vec![component];
-    for member in std::iter::once(lead).chain(doc.set_members(lead)) {
-        let mounted = doc
-            .part_info(member)
-            .is_some_and(|i| i.record.role == BuildRole::Mounted);
-        if mounted && !components.contains(&member) {
-            components.push(member);
+    match asked {
+        MountsAsked::One => {}
+        // The whole repeated set: its lead and every mount that names it.
+        MountsAsked::Set => {
+            let lead = info.record.set.unwrap_or(component);
+            for member in std::iter::once(lead).chain(doc.set_members(lead)) {
+                let mounted = doc
+                    .part_info(member)
+                    .is_some_and(|i| i.record.role == BuildRole::Mounted);
+                if mounted && !components.contains(&member) {
+                    components.push(member);
+                }
+            }
+        }
+        MountsAsked::Operation => {
+            if let Some(operation) = mount_operation(doc.assembly(), component) {
+                components = operation.mounts;
+            }
         }
     }
+    // An operation is named by its first mount and how many it made, a
+    // mount alone by its component; a set asked for as before, as before.
+    let label = match (asked, components.len()) {
+        (MountsAsked::Operation, n) if n > 1 => {
+            let name = doc.assembly().name(components[0]);
+            match action {
+                MountAction::Dissolve => format!("Dissolve the {n} mounts of {name}"),
+                MountAction::Remove => format!("Remove the {n} mounts of {name}"),
+            }
+        }
+        _ => match action {
+            MountAction::Dissolve => format!("Dissolve the mount of {}", info.name),
+            MountAction::Remove => format!("Remove the mount of {}", info.name),
+        },
+    };
     let mut features: Vec<FeatureUid> = Vec::new();
     let mut hardware: Vec<ComponentUid> = Vec::new();
     for c in &components {
@@ -145,7 +218,7 @@ fn mount_parts<K: Kernel>(
     let mut seen = BTreeSet::new();
     hardware.retain(|h| seen.insert(*h));
     Ok(MountParts {
-        name: info.name,
+        label,
         components,
         features,
         hardware,
@@ -156,20 +229,24 @@ impl<K: Kernel> MountDissolveBuild<K> for Document<K> {
     fn build_mount_dissolve(
         &mut self,
         component: ComponentUid,
+        asked: MountsAsked,
     ) -> Result<MountDissolved, ModelError> {
         let MountParts {
-            name,
+            label,
             components,
             features,
             hardware,
-        } = mount_parts(self, component, MountAction::Dissolve)?;
-        let label = format!("Dissolve the mount of {name}");
+        } = mount_parts(self, component, asked, MountAction::Dissolve)?;
         let dissolved = MountDissolved {
             components: components.clone(),
             features,
             hardware: hardware.clone(),
         };
         self.apply(move |state| {
+            leave(
+                &mut state.assembly,
+                &components.iter().copied().collect::<BTreeSet<_>>(),
+            );
             for c in &components {
                 if let Some(def) = state.assembly.component_mut(*c) {
                     def.build = None;
@@ -194,13 +271,14 @@ impl<K: Kernel> MountDissolveBuild<K> for Document<K> {
     fn build_mount_remove(
         &mut self,
         component: ComponentUid,
+        asked: MountsAsked,
     ) -> Result<MountDissolved, ModelError> {
         let MountParts {
-            name,
+            label,
             components,
             features,
             hardware,
-        } = mount_parts(self, component, MountAction::Remove)?;
+        } = mount_parts(self, component, asked, MountAction::Remove)?;
         // The hardware goes as Build's Remove takes a part (its derived
         // part, its joint, what depends on them).
         let mut plans = Vec::new();
@@ -216,8 +294,11 @@ impl<K: Kernel> MountDissolveBuild<K> for Document<K> {
             .collect();
         let held: BTreeMap<OccurrenceUid, Transform> =
             self.held_placements(occurrences.iter().copied());
-        let label = format!("Remove the mount of {name}");
         self.apply_deletion(move |state| {
+            leave(
+                &mut state.assembly,
+                &components.iter().copied().collect::<BTreeSet<_>>(),
+            );
             state.hold_placements(occurrences.iter().copied(), &held);
             let mut removed: Vec<FeatureUid> = Vec::new();
             for plan in &plans {
@@ -249,5 +330,40 @@ impl<K: Kernel> MountDissolveBuild<K> for Document<K> {
                 },
             ))
         })
+    }
+
+    fn build_mount_take_out(
+        &mut self,
+        component: ComponentUid,
+    ) -> Result<MountTakenOut, ModelError> {
+        let name = self.assembly().name(component);
+        if !self
+            .part_info(component)
+            .is_some_and(|i| i.record.role == BuildRole::Mounted)
+        {
+            return Err(refuse(format!(
+                "{name} is not mounted by Mount Component: there is no mount to take out"
+            )));
+        }
+        let Some(operation) = mount_operation(self.assembly(), component) else {
+            return Err(refuse(format!(
+                "{name} is mounted on its own: there is no set to take it out of"
+            )));
+        };
+        let label = format!("Take {name} out of {} mounts", operation.mounts.len());
+        self.apply(move |state| {
+            leave(&mut state.assembly, &BTreeSet::from([component]));
+            Ok((label, ()))
+        })?;
+        let rest: Vec<ComponentUid> = operation
+            .mounts
+            .into_iter()
+            .filter(|c| *c != component)
+            .collect();
+        let kind = rest
+            .first()
+            .and_then(|c| mount_operation(self.assembly(), *c))
+            .map(|o| o.kind);
+        Ok(MountTakenOut { rest, kind })
     }
 }

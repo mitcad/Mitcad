@@ -394,3 +394,81 @@ fn picks_off_the_body_are_refused_in_words() {
     );
     assert!(error.contains("has no picks"), "{error}");
 }
+
+/// A sheet of triangles at z = 0, 20 x 20 from the origin in squares of
+/// `20 / count`, two triangles each, facing down as the block's bottom.
+fn fine_bottom(count: u32) -> TriangleMesh {
+    let at = |i: u32| 20.0 * f64::from(i) / f64::from(count);
+    let row = count + 1;
+    let vertices = (0..row)
+        .flat_map(|j| (0..row).map(move |i| [at(i), at(j), 0.0]))
+        .collect();
+    let triangles = (0..count)
+        .flat_map(|j| (0..count).map(move |i| j * row + i))
+        .flat_map(|a| [[a, a + row, a + row + 1], [a, a + row + 1, a + 1]])
+        .collect();
+    TriangleMesh {
+        vertices,
+        triangles,
+    }
+}
+
+/// How many outlines the feature marks, and the area they enclose, an
+/// opening's taken off (mm²).
+fn marked(doc: &Document<MockKernel>, uid: &str) -> (usize, f64) {
+    let inputs = query(doc, json!({"query": "feature_inputs", "uid": uid}));
+    let outlines = inputs["edges"].as_array().unwrap();
+    let twice: f64 = outlines
+        .iter()
+        .flat_map(|line| line.as_array().unwrap().windows(2))
+        .map(|pair| {
+            let c = |p: usize, k: usize| pair[p][k].as_f64().unwrap();
+            c(0, 0) * c(1, 1) - c(1, 0) * c(0, 1)
+        })
+        .sum();
+    (outlines.len(), (twice / 2.0).abs())
+}
+
+/// A whole sketch text marks each of its letters as the text reads now, the
+/// openings in them unmarked (mitcad#7533).
+#[test]
+fn a_whole_text_marks_its_letters_and_follows_the_text() {
+    let mut doc = block();
+    let shape = doc.body_shape("F2.b0".parse().unwrap()).unwrap();
+    let history = shape.history.clone();
+    // The mock's letters at a height of 8 have their edges on multiples of
+    // 0.4: on the squares' sides.
+    doc.kernel()
+        .shape_meshes
+        .borrow_mut()
+        .insert(history, fine_bottom(50));
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "Label", "expression": "'IO'"}),
+    );
+    let sketch = command(&mut doc, json!({"cmd": "sketch.create"}));
+    let text = command(
+        &mut doc,
+        json!({"cmd": "sketch.add_text", "sketch": sketch["uid"], "value": "Label",
+               "at": [0, 4], "height": 8}),
+    );
+    let region = format!("r{{{}}}", text["texts"][0].as_str().unwrap());
+    let uid = add(
+        &mut doc,
+        json!({"type": "support_regions", "body": "F2.b0",
+               "regions": [{"state": "enforcer",
+                            "profiles": [{"sketch": sketch["uid"], "region": region}]}]}),
+    );
+    // Of the em's square an I covers 0.35, an O 0.29 with an opening, a B
+    // 0.27 with two.
+    for (label, outlines, ink) in [("'IO'", 3, 0.64), ("'BOX'", 6, 0.91)] {
+        command(
+            &mut doc,
+            json!({"cmd": "set_parameter", "name": "Label", "expression": label}),
+        );
+        assert_eq!(status(&doc, &uid), FeatureStatus::Ok, "{label}");
+        let (count, area) = marked(&doc, &uid);
+        assert_eq!(count, outlines, "{label}");
+        assert!((area - ink * 64.0).abs() < 1e-6, "{label}: {area}");
+    }
+}

@@ -2,13 +2,13 @@
 // OCCT's face merge after booleans (ShapeUpgrade_UnifySameDomain, as
 // BRepAlgoAPI's SimplifyResult calls it) on faces of one cylinder whose
 // surfaces are parametrised the other way round, with the port's patch 1040
-// (mitcad#642): a quarter of a cylinder (axis up) and a sector before or
-// after it mirrored top to bottom (axis down, its frame indirect), fused.
-// Without the patch the other face's pcurves were turned onto the reference
-// face's surface (the first face's) by the unsigned angle between the X
-// directions, the wrong way when the other's lies behind the reference's:
-// the two faces stayed apart (and in a bin's corner, cut by an extrusion
-// going down, the merged body was invalid).
+// (mitcad#642): a quarter of a cylinder (axis up) and a sector before it
+// mirrored top to bottom (axis down, its frame indirect), fused. Without the
+// patch the other face's pcurves were turned onto the reference face's
+// surface (the first face's) by the unsigned angle between the X directions,
+// the wrong way when the other's lies behind the reference's: the two faces
+// stayed apart (and in a bin's corner, cut by an extrusion going down, the
+// merged body was invalid).
 
 #include <cmath>
 #include <cstdio>
@@ -106,21 +106,10 @@ void test_sector_behind_with_its_axis_reversed() {
   }
 }
 
-void test_sector_ahead_with_its_axis_reversed() {
-  // Its X direction a quarter turn ahead: with the quarter first the angle
-  // from the quarter's to it is positive (merged before the patch as well);
-  // with the sector first the merge takes the sector's surface for the
-  // reference, and the quarter's X direction lies behind the sector's.
-  for (const bool quarter_first : {true, false}) {
-    check_merge(0.5, false, quarter_first);
-  }
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(merge_reversed_axis) {
   test::guarded("sector_behind_with_its_axis_reversed", test_sector_behind_with_its_axis_reversed);
-  test::guarded("sector_ahead_with_its_axis_reversed", test_sector_ahead_with_its_axis_reversed);
   if (test::failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

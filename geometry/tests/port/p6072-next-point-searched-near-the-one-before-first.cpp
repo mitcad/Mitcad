@@ -9,8 +9,9 @@
 // is smooth, and so did every step whose Newton failed. The surfaces here:
 // a smooth bicubic wave of 30 x 60 spans, its knots raised to multiplicity
 // 3 (the same surface), and folds of two flat strips. Expected: points
-// along a knot line and along the border are found, each in a small part of
-// a whole search's time (a control in the same process); a point is found
+// along a knot line and along the border are found without one search of
+// the whole surface (counted), each in a small part of such a search's time
+// (a control in the same process); a point is found
 // on either side of a crease, also of one sharper than a right angle; and a
 // point far from the one before still by the whole search.
 
@@ -114,6 +115,7 @@ void test_points_along_a_knot_line_found_without_whole_searches() {
     gp_Pnt2d at(u, 0.0);
     double off = 0.0;
     double gap = 0.0;
+    ShapeAnalysis_Surface::ThreadStepCounts() = ShapeAnalysis_Surface::StepCounts();
     const Clock::time_point stepping = Clock::now();
     for (int k = 1; k <= kSteps; ++k) {
       const double v = static_cast<double>(kVSpans) * k / kSteps;
@@ -122,8 +124,12 @@ void test_points_along_a_knot_line_found_without_whole_searches() {
       gap = std::max(gap, analysis->Gap());
     }
     const double step = seconds_since(stepping) / kSteps;
-    std::fprintf(stderr, "u = %g: a step %.2g s, a whole search %.2g s; off by %.2g, gap %.2g\n", u, step, search,
-                 off, gap);
+    const ShapeAnalysis_Surface::StepCounts counts = ShapeAnalysis_Surface::ThreadStepCounts();
+    std::fprintf(stderr,
+                 "u = %g: %d steps, %d whole searches; a step %.2g s, a whole search %.2g s; off by %.2g, gap %.2g\n",
+                 u, counts.Steps, counts.Whole, step, search, off, gap);
+    CHECK(counts.Steps == kSteps);
+    CHECK(counts.Whole == 0);
     CHECK(off < 1e-6);
     CHECK(gap < 1e-7);
     CHECK(step < 0.25 * search);

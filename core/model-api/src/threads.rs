@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The `thread_sizes` query: the size table of the panels (P9), and the
-//! `thread_chamfer` query: a size's default end chamfer (mitcad#304). The
+//! `thread_chamfer` query: a size's default end chamfer (mitcad#304), and
+//! the `thread_profile` query: a custom thread's calculated profile
+//! (mitcad#7288). The
 //! `threads` query's list is the model's
 //! ([`mitcad_model::Document::threads_json_of`],
 //! `core/model/src/document/threads.rs`).
@@ -9,7 +11,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
-use mitcad_model::features::thread::{DEFAULT_CHAMFER_ANGLE, default_chamfer_diameter};
+use mitcad_model::features::thread::{
+    DEFAULT_CHAMFER_ANGLE, ThreadDiameters, check_diameters, default_chamfer_diameter,
+};
 use mitcad_model::features::thread::{UndercutForm, undercut};
 use mitcad_model::features::thread_table::{self, ThreadBasis};
 use mitcad_model::features::{ThreadData, ThreadStandard};
@@ -25,12 +29,15 @@ pub(super) fn thread_sizes_json(standard: Option<ThreadStandard>) -> Value {
             let sizes: Vec<Value> = thread_table::sizes(s)
                 .into_iter()
                 .map(|size| {
-                    // A taper pipe thread's tap drill (mitcad#733).
+                    // A taper pipe thread's tap drill (mitcad#733); a
+                    // straight one's bore is its minor diameter, so the
+                    // Hole panel has no drill to fill in.
                     let drill = size
                         .designations
                         .last()
                         .and_then(|d| thread_table::lookup(s, d).ok())
-                        .and_then(|data| data.tap_drill());
+                        .filter(|data| data.taper.is_some())
+                        .map(|data| data.tap_drill());
                     let mut entry = json!({"size": size.size, "major_diameter": size.major,
                            "designations": size.designations});
                     if let Some(drill) = drill {
@@ -130,22 +137,65 @@ pub(crate) struct ThreadChamferQuery {
     major: Option<f64>,
     #[serde(default)]
     pitch: Option<f64>,
+    /// The diameters the thread gives its profile (mitcad#7288); the size's
+    /// calculated ones without.
+    #[serde(default)]
+    diameters: Option<ThreadDiameters<f64>>,
 }
 
 pub(super) fn thread_chamfer_json(query: &ThreadChamferQuery) -> Result<Value, ApiError> {
+    let own = query.diameters.as_ref();
+    if let Some(d) = own {
+        check_diameters(d.major, d.minor, d.pitch).map_err(ApiError)?;
+    }
     let data = if query.standard == ThreadStandard::Custom {
         let (Some(major), Some(pitch)) = (query.major, query.pitch) else {
             return Err(ApiError(
                 "a custom thread's chamfer needs its `major` diameter and `pitch`".to_owned(),
             ));
         };
-        ThreadData::custom_on(query.basis, major, pitch, "").map_err(ApiError)?
+        let size = if own.is_some() {
+            ThreadData::custom_with_profile
+        } else {
+            ThreadData::custom_on
+        };
+        size(query.basis, major, pitch, "").map_err(ApiError)?
     } else {
         thread_table::lookup(query.standard, &query.designation).map_err(ApiError)?
     };
+    let root = own.map(|d| if query.internal { d.major } else { d.minor });
     Ok(json!({
-        "diameter": default_chamfer_diameter(&data, query.internal, None),
+        "diameter": default_chamfer_diameter(&data, query.internal, root),
         "angle": DEFAULT_CHAMFER_ANGLE.to_degrees(),
+    }))
+}
+
+/// The `thread_profile` query (mitcad#7288): the calculated diameters of a
+/// custom thread's profile, for the Thread panel's fields.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ThreadProfileQuery {
+    /// The standard it is based on (ISO metric without).
+    #[serde(default)]
+    basis: ThreadBasis,
+    major: f64,
+    pitch: f64,
+    #[serde(default)]
+    internal: bool,
+}
+
+/// The `thread_profile` query: `major_diameter`, `minor_diameter` and
+/// `pitch_diameter` (mm) as a modelled thread is cut without diameters of
+/// its own; the last two null where the pitch leaves that profile no core.
+pub(super) fn thread_profile_json(query: &ThreadProfileQuery) -> Result<Value, ApiError> {
+    let data = ThreadData::custom_with_profile(query.basis, query.major, query.pitch, "")
+        .map_err(ApiError)?;
+    let (major, minor, pitch) = data.profile(query.internal);
+    let core = data.has_core();
+    Ok(json!({
+        "major_diameter": major,
+        "minor_diameter": core.then_some(minor),
+        "pitch_diameter": core.then_some(pitch),
     }))
 }
 

@@ -275,6 +275,7 @@ fn a_design_never_saved_and_wrong_extra_names() {
         String::from_utf8(archive.read_by_name("design.mitcad").unwrap()).unwrap(),
         doc.to_json()
     );
+    let before = bytes(&zip);
 
     for (extra, refused) in [
         (
@@ -303,7 +304,7 @@ fn a_design_never_saved_and_wrong_extra_names() {
         assert!(error.contains(refused), "{extra}: {error}");
     }
     // A refused package leaves the zip written before as it was.
-    assert!(mitcad_zip::Archive::open(&zip).is_ok());
+    assert!(bytes(&zip) == before, "the zip was written again");
     remove_temp(&dir);
 }
 

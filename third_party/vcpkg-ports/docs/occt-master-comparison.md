@@ -85,7 +85,7 @@ has the input's faces and volume (the 14 known-problem cases with some
 faces reversed). The cases' reference values are that body's (B4's
 235.619 is the cone's own volume, I5's 589.049 the cylinder's). 0100
 reports such a thick solid as not done instead (its last paragraph), and
-MitCad's `geometry/tests/test_shell_vanishing.cpp` checks that it does.
+`geometry/tests/port/p0100-offset-vanishing-face.cpp` checks that it does.
 0100's own part, the faces whose offset vanishes (`FindVanishingFaces`),
 marks no face in any of them; without the not-done check the patched
 offset returns exactly stock's results in all of them. bug31601 checks
@@ -169,10 +169,6 @@ offset/shape_type_a A4, list the same values in another order).
   a result, its second step rounds the edges result_1_20, result_1_22 and
   result_1_10, and the correct body has 19 edges. Stock passes only by
   failing the first rounding.
-
-MitCad's `geometry/tests/test_fillet_occt_cases.cpp` builds these bodies
-with OCCT alone (its own geometry, not OCCT's scripts) and fails with the
-patches as they were.
 
 The patches fix bugs/modalg_7 bug25478_1 and bug25478_2 (0014, which
 upstream fixed after 8.0.1) and bug28119_1. 33 cases pass on both with

@@ -9,6 +9,7 @@
 #include <QObject>
 #include <QtLogging>
 
+#include "../../mcp/LogNames.hpp"
 #include "NativeColors.hpp"
 #include "framework/MessageLog.hpp"
 #include "framework/NoticeLevel.hpp"
@@ -279,7 +280,7 @@ NSTrackingArea* hoverTracking(NSView* view) {
   }
   if (!shown.isEmpty() && shown != _logged) {
     _logged = shown;
-    qDebug().noquote() << QStringLiteral("Native message band: %1").arg(shown);
+    qDebug().noquote() << QStringLiteral("Native message band: %1").arg(mitcad::logname::text(shown));
   }
   // A message taken from under the pointer no longer paints its places, as
   // the Qt band's hidden text or stub (mitcad#1379); another one shown in
@@ -421,7 +422,7 @@ NSTrackingArea* hoverTracking(NSView* view) {
     ++logged;
     qDebug().noquote() << QStringLiteral("Message history row %1: %2 %3")
                               .arg(logged)
-                              .arg(mitcad::noticeLevelName(entry.level), entry.text.simplified());
+                              .arg(mitcad::noticeLevelName(entry.level), mitcad::logname::text(entry.text.simplified()));
   }
 }
 

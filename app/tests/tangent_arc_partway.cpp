@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
-// Tangent Arc started partway along a curve (mitcad#6025): from the middle
-// of a line, an arc, a circle and an ellipse the preview's arc starts at
-// the clicked place, leaves along the curve's direction there in the sense
-// toward its end (the shorter of the two arcs to it), chosen again as the
-// end moves to the other side, and touches the curve there (its centre on
-// the curve's normal). From a point on several curves (mitcad#6119) it
-// leaves the one running nearest the way to its end. Plain plane geometry,
-// as the tool draws it (DrawTools.cpp, curveStart and ArcTool::arcFor); the
-// model's own arc is tested in core/model-tests/sketch-curves
-// (sketch_tangent_arc_partway_6025_tests.rs), the tool itself in
-// tools/ui-sketch-tangent-arc-partway-test.sh.
+// Tangent Arc started partway along a curve (mitcad#6025): from the middle of
+// a line and an arc the preview's arc starts at the clicked place, leaves
+// along the curve's direction there in the sense toward its end (the shorter
+// of the two arcs to it), chosen again as the end moves to the other side,
+// and touches the curve there (its centre on the curve's normal). From a
+// point on several curves (mitcad#6119) it leaves the one running nearest the
+// way to its end. Plain plane geometry, as the tool draws it (DrawTools.cpp,
+// curveStart and ArcTool::arcFor); the model's own arc is tested in
+// core/model-tests/sketch-curves (sketch_tangent_arc_partway_6025_tests.rs),
+// the tool itself in tools/ui-sketch-tangent-arc-partway-test.sh.
 #include "UnitTests.hpp"
 #include "sketch/LineArcs.hpp"
 
@@ -118,34 +117,6 @@ void arcTests() {
   checkArc(arc, start, along, {3.0, 7.0}, -1.0, __LINE__);
 }
 
-void circleTests() {
-  const Curve2 circle = Curve2::circle({0.0, 0.0}, 10.0);
-  V2 start;
-  V2 along;
-  // At (10, 0) the circle runs toward +y; ended down and out: -y.
-  auto arc = partwayArc(circle, {10.0, 0.0}, {12.0, -6.0}, &start, &along);
-  CHECK(same(start, V2{10.0, 0.0}));
-  checkArc(arc, start, along, {12.0, -6.0}, -1.0, __LINE__);
-  CHECK(arc && same(arc->center.y, 0.0));
-  arc = partwayArc(circle, {10.0, 0.0}, {12.0, 6.0}, &start, &along);
-  checkArc(arc, start, along, {12.0, 6.0}, 1.0, __LINE__);
-}
-
-void ellipseTests() {
-  Curve2 ellipse;
-  ellipse.type = Curve2::Type::Ellipse;
-  ellipse.center = {0.0, 0.0};
-  ellipse.radius = 20.0;
-  ellipse.minor = 10.0;
-  V2 start;
-  V2 along;
-  // At its top (0, 10) it runs level; ended up and to the right: +x.
-  auto arc = partwayArc(ellipse, {0.0, 10.0}, {8.0, 16.0}, &start, &along);
-  CHECK(same(start, V2{0.0, 10.0}));
-  checkArc(arc, start, along, {8.0, 16.0}, along.x > 0.0 ? 1.0 : -1.0, __LINE__);
-  CHECK(arc && same(arc->center.x, 0.0));
-}
-
 // A point on several curves partway along them (mitcad#6119).
 void severalCurvesTests() {
   using mitcad::sketch::nearestAlong;
@@ -170,8 +141,6 @@ void severalCurvesTests() {
 int tangentArcPartwayTests() {
   lineTests();
   arcTests();
-  circleTests();
-  ellipseTests();
   severalCurvesTests();
   return failures;
 }

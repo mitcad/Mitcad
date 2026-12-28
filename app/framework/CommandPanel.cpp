@@ -16,6 +16,7 @@
 #include <QAbstractTextDocumentLayout>
 #include <QAction>
 #include <QApplication>
+#include <QBoxLayout>
 #include <QCheckBox>
 #include <QMenu>
 #include <QSettings>
@@ -35,6 +36,7 @@
 #include <QIcon>
 #include <QImage>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QMouseEvent>
 #include <QLabel>
 #include <QLayout>
@@ -59,8 +61,6 @@
 #include <QScrollBar>
 #include <QSlider>
 #include <QSignalBlocker>
-#include <QStandardItem>
-#include <QStandardItemModel>
 #include <QTextEdit>
 #include <QTimer>
 #include <QToolButton>
@@ -70,20 +70,26 @@
 #include <QtLogging>
 
 #include "BusyMark.hpp"
+#include "ChoiceHeading.hpp"
 #include "ChoiceTileButton.hpp"
 #include "ChromeStyle.hpp"
 #include "CommandMessage.hpp"
 #include "CutTargetsPanel.hpp"
 #include "Diagnostics.hpp"
 #include "Dialogs.hpp"
+#include "FeatureNameField.hpp"
+#include "FittedColumns.hpp"
 #include "FormulaEditor.hpp"
 #include "GlassCard.hpp"
 #include "ShownPart.hpp"
 #include "Icons.hpp"
 #include "InputPicks.hpp"
 #include "Language.hpp"
+#include "KeyNames.hpp"
 #include "ListLineLayout.hpp"
+#include "MarkedSlider.hpp"
 #include "ModelMessages.hpp"
+#include "NamedIconTile.hpp"
 #include "NoteRow.hpp"
 #include "PanelTree.hpp"
 #include "PanelDefaults.hpp"
@@ -98,13 +104,40 @@
 
 #include "../agent/PrivateMark.hpp"
 #include "../browser/LibraryPicker.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../mcp/LogRing.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "UiSizes.hpp"
+#include "WrappingButtonBox.hpp" // three buttons (mitcad#7113)
 #include "WrappedCheckText.hpp" // a check box's wrapping text (mitcad#4700, mitcad#5897)
 
 namespace mitcad {
 namespace {
+
+// What OK does, with its key in parentheses. `okAgain`: Shift + click on it
+// starts the next one.
+QString okTooltip(const CommandDef& def, bool okAgain) {
+  const QString label = def.okLabel.isEmpty() ? CommandPanel::tr("OK") : def.okLabel;
+  const QString enter = nativeKeyText(Qt::Key_Return);
+  const QString shift = nativeModifierText(Qt::ShiftModifier);
+  if (def.apply && okAgain && def.okAgainKeepsPanel) {
+    //: %1 a button's label, %2 a key's name, %3 a modifier's name: "Place (Enter; Shift-click: Place and keep …)".
+    return CommandPanel::tr("%1 (%2; %3-click: %1 and keep the panel for the next one)").arg(label, enter, shift);
+  }
+  if (def.inspect && !def.apply) {
+    //: %1 a key's name, such as Enter.
+    return CommandPanel::tr("Close (%1)").arg(enter);
+  }
+  if (okAgain && !def.apply) {
+    //: %1 a key's name, such as Enter, %2 a modifier's name, such as Shift.
+    return CommandPanel::tr("Create the feature (%1; %2-click: create it and start another)").arg(enter, shift);
+  }
+  if (def.okLabel.isEmpty() && !def.apply) {
+    //: %1 a key's name, such as Enter.
+    return CommandPanel::tr("Create the feature (%1)").arg(enter);
+  }
+  return QStringLiteral("%1 (%2)").arg(label, enter);
+}
 
 // The ordinary value a form's value field shows whole at any width the
 // panel can give it (mitcad#2688, GitHub mitcad/Mitcad#784): three digits,
@@ -358,6 +391,9 @@ QString choiceLabel(const QString& label) {
     QT_TRANSLATE_NOOP("Choice", "Plastic Rule"), QT_TRANSLATE_NOOP("Choice", "Rectangle"),
     QT_TRANSLATE_NOOP("Choice", "Rest"), QT_TRANSLATE_NOOP("Choice", "Round"),
     QT_TRANSLATE_NOOP("Choice", "Snap Fit"),
+    // A snap fit's catch and its window (mitcad#6982).
+    QT_TRANSLATE_NOOP("Choice", "Square to a Face"), QT_TRANSLATE_NOOP("Choice", "As Deep as the Catch"),
+    QT_TRANSLATE_NOOP("Choice", "Through the Wall"),
     // A boss's rib ends (mitcad#2511).
     QT_TRANSLATE_NOOP("Choice", "At Its Length"), QT_TRANSLATE_NOOP("Choice", "Up to the Wall"),
     // commands/PulleyCommands.cpp.
@@ -382,6 +418,7 @@ QString choiceLabel(const QString& label) {
     QT_TRANSLATE_NOOP("Choice", "H (30 %)"), QT_TRANSLATE_NOOP("Choice", "L (7 %)"),
     QT_TRANSLATE_NOOP("Choice", "M (15 %)"), QT_TRANSLATE_NOOP("Choice", "Q (25 %)"),
     // commands/SurfaceCommands.cpp.
+    QT_TRANSLATE_NOOP("Choice", "Along Face"), QT_TRANSLATE_NOOP("Choice", "Normal to Plane"),
     QT_TRANSLATE_NOOP("Choice", "Curvature"), QT_TRANSLATE_NOOP("Choice", "Fill a Loop"),
     QT_TRANSLATE_NOOP("Choice", "G0 (through the edges)"), QT_TRANSLATE_NOOP("Choice", "G1 (tangent)"),
     QT_TRANSLATE_NOOP("Choice", "G2 (curvature)"),
@@ -420,6 +457,8 @@ QString choiceLabel(const QString& label) {
     QT_TRANSLATE_NOOP("Choice", "Picked Plane"),
     // Edit Form's Fill Hole and Bridge (mitcad#1941).
     QT_TRANSLATE_NOOP("Choice", "Fill Hole"), QT_TRANSLATE_NOOP("Choice", "Bridge"),
+    // Edit Form's Slide Edge (mitcad#7440).
+    QT_TRANSLATE_NOOP("Choice", "Slide Edge"),
     // commands/FilletCommands.cpp: Press Pull's Continue and Taper Type (mitcad#1850).
     QT_TRANSLATE_NOOP("Choice", "Along the Walls (Face Turns)"), QT_TRANSLATE_NOOP("Choice", "Draft"),
     // commands/SheetCommands.cpp: a flange on several edges' Miter (mitcad#1872).
@@ -513,6 +552,9 @@ QString choiceLabel(const QString& label) {
     QT_TRANSLATE_NOOP("Choice", "Trimmed"),
     // Its Keep-Out Edge Cells' default (mitcad#4775).
     QT_TRANSLATE_NOOP("Choice", "As Edge Cells"),
+    // commands/LivingHingeCommand.cpp: Living Hinge's Edge Slits
+    // (mitcad#7214; Whole is above).
+    QT_TRANSLATE_NOOP("Choice", "Run Out"), QT_TRANSLATE_NOOP("Choice", "Shortened"),
     // commands/ExplodeCommands.cpp: Explode Step's Direction and Axis
     // (mitcad#2113; the axes' letters are not translated).
     QT_TRANSLATE_NOOP("Choice", "Picked Geometry"),
@@ -607,7 +649,11 @@ QString choiceLabel(const QString& label) {
     // A Trace's Sideways Compensation and a Thread Milling's Depth per Pass.
     QT_TRANSLATE_NOOP("Choice", "Off (Center)"), QT_TRANSLATE_NOOP("Choice", "Left (Climb)"),
     QT_TRANSLATE_NOOP("Choice", "Right (Conventional)"), QT_TRANSLATE_NOOP("Choice", "Equal"),
-    QT_TRANSLATE_NOOP("Choice", "Decreasing")};
+    QT_TRANSLATE_NOOP("Choice", "Decreasing"),
+    // commands/SweepCommands.cpp: Projected Curve's Projection (mitcad#6977).
+    QT_TRANSLATE_NOOP("Choice", "Along Direction"), QT_TRANSLATE_NOOP("Choice", "Normal to Faces"),
+    // commands/SheetCommands.cpp: Contour Flange's Measured and Position (mitcad#7307).
+    QT_TRANSLATE_NOOP("Choice", "Virtual Sharp"), QT_TRANSLATE_NOOP("Choice", "Section Start")};
 
 // Colours of the selection inputs in order, unless an input sets its own
 // (the role table's, shared with the AppKit panel).
@@ -923,6 +969,9 @@ public:
     m_wholeLineForm = form != nullptr && form->rowWrapPolicy() == QFormLayout::WrapLongRows ? form : nullptr;
     invalidate();
   }
+  // The size hint is that many buttons in one line at most, not all of them
+  // (tiles with names, mitcad#7161, wider than a card in one line).
+  void setHintColumns(int columns) { m_hintColumns = columns; }
   ~IconFlowLayout() override {
     while (QLayoutItem* item = takeAt(0)) {
       delete item;
@@ -978,8 +1027,11 @@ public:
         continue;
       }
       const QSize hint = item->sizeHint();
-      width += hint.width();
       height = std::max(height, hint.height());
+      if (m_hintColumns > 0 && shown >= m_hintColumns) {
+        continue;
+      }
+      width += hint.width();
       ++shown;
     }
     width += m_gap * std::max(0, shown - 1);
@@ -1034,6 +1086,7 @@ private:
   int m_gap;
   QSize m_shortSize;         // the size last given too low, its height asked again
   bool m_askPending = false; // the ask posted, not handled yet
+  int m_hintColumns = 0;     // 0: the size hint has every button
   // The form whose rows wrap: the minimum is the buttons in one line (mitcad#4845).
   QPointer<QFormLayout> m_wholeLineForm;
 };
@@ -1271,27 +1324,34 @@ void styleSelect(QPushButton* button, const QPalette& palette) {
 // The text fields: rounded with a subtle fill like the combo boxes next to
 // them, and the accent colour as the focus ring (QMacStyle's own ring does not
 // follow a style sheet). The selection colours stay the palette's.
-// The style sheet of a text field of the given class and padding, shared by
-// the one-line and the several-line fields.
-QString textFieldStyleSheet(const QString& widget, const QString& box, const QColor& accent, const QColor& error) {
+// The style sheet of a text field of the given class and padding (in pixels,
+// at least 1, above and below its text and at its sides), shared by the
+// one-line and the several-line fields. Qt lays the focus ring's 1.5 px out
+// as 2, one more than the plain border at each side: the ring takes that
+// pixel from the padding, so that the text keeps its place and its room when
+// the field gets the keyboard. A field placed beside its label with just the
+// room its value needs would else cut it while focused (mitcad#7484: New
+// Pattern's Quantity).
+QString textFieldStyleSheet(const QString& widget, int above, int beside, const QString& more, const QColor& accent,
+                            const QColor& error) {
+  const QString padding = QStringLiteral("padding: %1px %2px;").arg(above).arg(beside);
+  const QString ringed = QStringLiteral("padding: %1px %2px;").arg(above - 1).arg(beside - 1);
   return QStringLiteral("%1 { border: 1px solid rgba(128, 128, 128, 70); background: rgba(128, 128, 128, 25);"
-                        " border-radius: %5px; %2 }"
-                        "%1:focus { border: 1.5px solid %3; }"
-                        "%1[invalid=\"true\"] { border: 1px solid %4; }"
+                        " border-radius: %5px; %2 %6 }"
+                        "%1:focus { border: 1.5px solid %3; %7 }"
+                        "%1[invalid=\"true\"] { border: 1px solid %4; %2 }"
                         "%1:disabled { background: rgba(128, 128, 128, 12); }")
-      .arg(widget, box, accent.name(), error.name())
-      .arg(kControlRadius);
+      .arg(widget, padding, accent.name(), error.name(), QString::number(kControlRadius), more, ringed);
 }
 
 void styleLineEdit(QLineEdit* edit, const QColor& accent, const QColor& error) {
-  edit->setStyleSheet(textFieldStyleSheet(QStringLiteral("QLineEdit"), QStringLiteral("padding: 3px 6px; min-height: 18px;"),
-                                          accent, error));
+  edit->setStyleSheet(
+      textFieldStyleSheet(QStringLiteral("QLineEdit"), 3, 6, QStringLiteral("min-height: 18px;"), accent, error));
 }
 
 // A text field of several lines as the text fields are styled.
 void styleLinesEdit(QPlainTextEdit* edit, const QColor& accent, const QColor& error) {
-  edit->setStyleSheet(
-      textFieldStyleSheet(QStringLiteral("QPlainTextEdit"), QStringLiteral("padding: 1px 3px;"), accent, error));
+  edit->setStyleSheet(textFieldStyleSheet(QStringLiteral("QPlainTextEdit"), 1, 3, QString(), accent, error));
 }
 
 // A text field of several lines (InputDef::multiLine, mitcad#2029: Edit
@@ -1512,6 +1572,12 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
       call();
     }
   });
+  connect(this, &CommandPanel::acceptedThen, this, [this] {
+    auto call = CommandPresenter::actions().acceptedThen;
+    if (call) {
+      call();
+    }
+  });
   connect(this, &CommandPanel::rejected, this, [this] {
     auto call = CommandPresenter::actions().rejected;
     if (call) {
@@ -1541,6 +1607,7 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
   header->addWidget(icon);
   header->addWidget(title, 1);
   m_titleRow = header;
+  m_title = title;
   if (def.pickPromptAbove) {
     // What to pick next under the title (mitcad#3467): the prompt of an
     // input still to be picked, 4 px below it, in the window's text (not
@@ -1551,6 +1618,7 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
     auto* top = new QVBoxLayout;
     top->setSpacing(4);
     top->addLayout(header);
+    m_titleColumn = top;
     m_pickPrompt = new QLabel(this);
     m_pickPrompt->setObjectName(QStringLiteral("commandPickPrompt"));
     m_pickPrompt->setWordWrap(true);
@@ -1567,6 +1635,7 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
     layout->addLayout(top);
   } else {
     layout->addLayout(header);
+    m_titleColumn = layout;
   }
 
   m_form = new PanelFormLayout;
@@ -1692,10 +1761,17 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
   // A click on a row with an emphasis or marks chooses it (mitcad#5423:
   // Interference's pair), and a button under the rows does its action
   // (Interference's Isolate).
-  m_resultRows->setRowChosen([this](const QString& key) {
+  m_resultRows->setRowChosen([this](const QString& key, bool beside) {
     const auto call = CommandPresenter::actions().resultChosen;
     if (call) {
-      call(key);
+      call(key, beside);
+    }
+  });
+  // The rows' own commands (mitcad#7242: Accept Overlap…).
+  m_resultRows->setRowCommand([this](const QString& id, const QStringList& keys) {
+    const auto call = CommandPresenter::actions().resultRowCommand;
+    if (call) {
+      call(id, keys);
     }
   });
   m_resultRows->setActionClicked([this](int index) {
@@ -1730,7 +1806,8 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
   m_messageAction->hide();
   layout->addWidget(m_messageAction, 0, Qt::AlignLeft);
   connect(m_messageAction, &QPushButton::clicked, this, [this] {
-    qDebug().noquote() << QStringLiteral("Panel %1 message action clicked: %2").arg(m_def.name, m_messageActionText);
+    qDebug().noquote() << QStringLiteral("Panel %1 message action clicked: %2")
+                              .arg(m_def.name, logname::text(m_messageActionText));
     if (CommandPresenter::actions().messageAction) {
       CommandPresenter::actions().messageAction();
     }
@@ -1755,7 +1832,8 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
     m_ok->setObjectName(QStringLiteral("commandClose"));
     m_ok->setFocusPolicy(Qt::NoFocus);
     m_ok->setAutoDefault(false);
-    m_ok->setToolTip(tr("Close (Enter, Esc)"));
+    //: %1 and %2 keys' names, such as Enter and Esc.
+    m_ok->setToolTip(tr("Close (%1, %2)").arg(nativeKeyText(Qt::Key_Return), nativeKeyText(Qt::Key_Escape)));
     connect(m_ok, &QPushButton::clicked, this, [this] {
       qDebug().noquote() << QStringLiteral("Panel %1 Close clicked").arg(m_def.name);
       emit accepted();
@@ -1777,18 +1855,16 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
     // In a floating card OK is the accent-coloured default button.
     m_ok->setDefault(chromeStyle() == ChromeStyle::Floating);
     // Shift + click on OK starts the next one (CommandDef::okAgain,
-    // mitcad#2670): a new feature's only.
-    const bool okAgain = def.okAgain && !editing;
-    m_ok->setToolTip(def.apply && okAgain && def.okAgainKeepsPanel
-                         ? tr("%1 (Enter; Shift-click: %1 and keep the panel for the next one)")
-                               .arg(def.okLabel.isEmpty() ? tr("OK") : def.okLabel)
-                     : def.apply             ? tr("%1 (Enter)").arg(def.okLabel.isEmpty() ? tr("OK") : def.okLabel)
-                     : def.inspect           ? tr("Close (Enter)")
-                     // (QObject's: the AppKit form says the same, mitcad#2670.)
-                     : okAgain ? QObject::tr("Create the feature (Enter; Shift-click: create it and start another)")
-                     : def.okLabel.isEmpty() ? tr("Create the feature (Enter)")
-                                             : tr("%1 (Enter)").arg(def.okLabel));
-    cancel->setToolTip(def.staysOpen() ? tr("Close; what was placed stays (Esc)") : tr("Close without changes (Esc)"));
+    // mitcad#2670): a new feature's, and an edit's that offers a copy
+    // (CommandDef::editCopy, mitcad#7314).
+    const bool copiesEdit = editing && def.copiesEdit(state);
+    const bool okAgain = def.okAgain && (!editing || copiesEdit);
+    m_ok->setToolTip(copiesEdit ? def.editCopy.tooltip : okToolTip(okAgain));
+    //: %1 a key's name, such as Esc.
+    cancel->setToolTip((def.staysOpen() ? tr("Close; what was placed stays (%1)")
+                                        //: %1 a key's name, such as Esc.
+                                        : tr("Close without changes (%1)"))
+                           .arg(QKeySequence(Qt::Key_Escape).toString(QKeySequence::NativeText)));
     if (okAgain) {
       // The button's click: Shift held with it asks for the next one.
       // Disabled, it sends no click; its other mouse buttons do nothing.
@@ -1807,6 +1883,40 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
     connect(cancel, &QPushButton::clicked, this, &CommandPanel::rejected);
     buttons->addButton(m_ok, QDialogButtonBox::AcceptRole);
     buttons->addButton(cancel, QDialogButtonBox::RejectRole);
+    if (def.hasOkThen(editing)) {
+      // The third button (CommandDef::okThen, mitcad#7113): pressed by the
+      // user only, with the pointer or its own keys; Enter stays OK's, and an
+      // agent's click on it or its keys are refused (MainWindow::mcpClick
+      // and mcpType). Never with the keyboard: a space typed after a Tab
+      // would press it.
+      QString text = def.okThen.label;
+      m_okThen = new QPushButton(text.replace(QLatin1Char('&'), QStringLiteral("&&")));
+      m_okThen->setObjectName(QStringLiteral("commandOkThen"));
+      m_okThen->setFocusPolicy(Qt::NoFocus);
+      m_okThen->setAutoDefault(false);
+      const QString refusal = QStringLiteral("%1 %2").arg(def.okThen.label, def.okThen.agentRefusal);
+      agent::markUserOnly(m_okThen, refusal);
+      connect(m_okThen, &QPushButton::clicked, this, &CommandPanel::acceptedThen);
+      QString tip = def.okThen.tooltip;
+      if (!def.okThen.keys.isEmpty()) {
+        tip += QStringLiteral(" (%1)").arg(def.okThen.keys.first().toString(QKeySequence::NativeText));
+        // The window's while the panel is open (okThenKeys), and gone with
+        // it. As a click on the button, while that is shown and on.
+        m_okThenKeys = new QAction(def.okThen.label, this);
+        m_okThenKeys->setObjectName(QStringLiteral("commandOkThenKeys"));
+        m_okThenKeys->setShortcuts(def.okThen.keys);
+        m_okThenKeys->setAutoRepeat(false);
+        agent::markUserOnly(m_okThenKeys, refusal);
+        connect(m_okThenKeys, &QAction::triggered, this, [this] {
+          if (m_okThen->isVisible()) {
+            m_okThen->click();
+          }
+        });
+      }
+      m_okThen->setToolTip(tip);
+      // Before OK and Cancel, above them where the panel is too narrow.
+      m_wrapping = new WrappingButtonBox(buttons, m_okThen);
+    }
   }
   // The busy mark just before OK and Cancel (mitcad#1907, GitHub
   // mitcad/Mitcad#361): a preview being computed shows there, in room the
@@ -1823,7 +1933,7 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
   buttons->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
   buttonRowBox->addStretch(1);
   buttonRowBox->addWidget(m_busy, 0, Qt::AlignVCenter);
-  buttonRowBox->addWidget(buttons, 0);
+  buttonRowBox->addWidget(m_wrapping != nullptr ? static_cast<QWidget*>(m_wrapping) : buttons, 0);
   connect(m_busy, &BusyMark::shownChanged, this, [this](bool shown, qint64 ms) {
     if (shown) {
       qDebug().noquote() << QStringLiteral("Panel %1 busy mark shown after %2 ms: %3, %4")
@@ -1870,7 +1980,11 @@ void CommandPanel::applyControlStyles() {
       styleToggle(toggle, accent);
     }
     for (QToolButton* button : row->choiceButtons) {
-      styleToggle(button, accent);
+      if (row->input->choiceNames) {
+        button->update(); // draws itself (NamedIconTile)
+      } else {
+        styleToggle(button, accent);
+      }
     }
     if (row->tile != nullptr) {
       // A tile: rounded like the fields, the accent colour as its focus ring.
@@ -2121,8 +2235,7 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       // OK (eventFilter), Tab the next field.
       auto* lines = new LinesEdit(scope.text(input.id));
       lines->setToolTip(input.tooltip.isEmpty() ? tr("Enter starts a new line; %1 is OK")
-                                                      .arg(QKeySequence(Qt::CTRL | Qt::Key_Return)
-                                                               .toString(QKeySequence::NativeText))
+                                                      .arg(nativeKeyText(Qt::CTRL | Qt::Key_Return))
                                                 : input.tooltip);
       connect(lines, &QPlainTextEdit::textChanged, this,
               [this, key, lines] { emit textEdited(key, lines->toPlainText()); });
@@ -2142,7 +2255,7 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       edit->setProperty(kGivenField, false);  // typed in the panel (mitcad#4142)
       emit textEdited(key, text);
     });
-    if (input.type == InputDef::Type::Value && input.autoText) {
+    if (input.type == InputDef::Type::Value && input.autoText && input.placeholder.isEmpty()) {
       // Empty: the model works it out (mitcad#656), shown once a preview has it.
       row.edit->setPlaceholderText(tr("Auto"));
     } else if (!input.placeholder.isEmpty()) {
@@ -2168,8 +2281,7 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       // Up, Down and the wheel step a plain value (mitcad#1254), and so do
       // the step buttons at the field's right end (mitcad#2327).
       suggest.steps = true;
-      suggest.stepLimit.minimum = input.stepMinimum;
-      suggest.stepLimit.above = input.stepAboveIn(scope);
+      suggest.stepLimit = input.stepLimitIn(scope);
       // A grid's cell (InputDef::gridRows) has no step buttons: Up and Down
       // are the keys of a table there.
       const Row* owner = list.isEmpty() ? nullptr : m_byKey.value(list);
@@ -2199,8 +2311,12 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       // they were added, and the step buttons stay at the end.
       row.mark = new QAction(row.edit);
       row.mark->setObjectName(QStringLiteral("mark_") + key);
-      row.mark->setVisible(false);
       row.edit->addAction(row.mark, QLineEdit::TrailingPosition);
+      // Hidden after it is added: a line edit shows the button of an action
+      // it is given, also of a hidden one, and only a change of the action
+      // hides it. Hidden before, the mark took an empty button's room from
+      // the field's text until it had been shown once (mitcad#7516).
+      row.mark->setVisible(false);
       connect(row.mark, &QAction::triggered, this, [this, key] {
         auto call = CommandPresenter::actions().markClicked;
         if (call) {
@@ -2245,6 +2361,10 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
               }
             }
           }
+          // The units a copied curve keeps (mitcad#6908).
+          if (m_lastState) {
+            options.expressionUnits = m_lastState->object(QLatin1String(InputDef::kFormulaUnits));
+          }
           FormulaEditor dialog(*source, options, text, this);
           qDebug().noquote() << QStringLiteral("Formula editor opened for %1 with: %2").arg(key, text);
           if (execDialog(&dialog) == QDialog::Accepted && edit != nullptr) {
@@ -2260,19 +2380,34 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       // A slider before the field (mitcad#1713: Let It Hang's Damping): a
       // drag writes its value into the field, as typing it would; the field
       // stays where a value is typed (placedWidget).
-      auto* slider = new QSlider(Qt::Horizontal);
+      auto* slider = input.sliderSpanFor ? new MarkedSlider : new QSlider(Qt::Horizontal);
       slider->setObjectName(QStringLiteral("slider_") + key);
       const double scale = std::pow(10.0, std::clamp(input.sliderDecimals, 0, 4));
       slider->setRange(0, std::clamp(static_cast<int>(std::lround((input.sliderMaximum - input.sliderMinimum) * scale)),
                                      1, 10000));
-      if (input.sliderMaximumFor) {
-        slider->setRange(0, input.sliderToSteps); // its end: kSliderEnd, set as the row is shown
+      if (input.sliderMaximumFor || input.sliderSpanFor) {
+        // Its end: kSliderEnd, or its span: Row::sliderSpan, set as the row
+        // is shown.
+        slider->setRange(0, input.sliderToSteps);
       }
       slider->setToolTip(input.tooltip);
       row.slider = slider;
       const InputDef* def = &input;
       QLineEdit* edit = row.edit;
       connect(slider, &QSlider::valueChanged, this, [this, key, def, edit, slider, scale](int position) {
+        if (def->sliderSpanFor) {
+          // Where the span's ends are now (mitcad#7238).
+          const Row* shown = m_byKey.value(key, nullptr);
+          if (shown == nullptr || !def->sliderText) {
+            return;
+          }
+          const InputDef::SliderSpan& span = shown->sliderSpan;
+          const QString text =
+              def->sliderText(span.least + (span.most - span.least) * position / def->sliderToSteps);
+          edit->setText(text);
+          emit textEdited(key, text);
+          return;
+        }
         const double value = def->sliderMaximumFor
                                  ? slider->property(kSliderEnd).toDouble() * position / def->sliderToSteps
                                  : std::min(def->sliderMinimum + position / scale, def->sliderMaximum);
@@ -2284,15 +2419,21 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
         emit textEdited(key, text);
       });
       auto* both = new QWidget;
-      auto* line = new QHBoxLayout(both);
+      // A span's slider on a line of its own over the field (mitcad#7238):
+      // beside a value with its unit it would have no way to go, and its
+      // marks no room.
+      const bool above = static_cast<bool>(input.sliderSpanFor);
+      auto* line = new QBoxLayout(above ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight, both);
       line->setContentsMargins(0, 0, 0, 0);
-      line->addWidget(slider, 1);
+      line->addWidget(slider, above ? 0 : 1);
       // Room for the value beside its fx and its step buttons (mitcad#2327).
       const ParameterField* stepping = ParameterField::of(row.edit);
       const int steps = stepping != nullptr && stepping->stepButtons() != nullptr
                             ? ParameterField::stepButtonsRoom(row.edit)
                             : 0;
-      row.edit->setMaximumWidth(row.edit->fontMetrics().horizontalAdvance(QStringLiteral("00.000")) + 24 + steps);
+      if (!above) {
+        row.edit->setMaximumWidth(row.edit->fontMetrics().horizontalAdvance(QStringLiteral("00.000")) + 24 + steps);
+      }
       line->addWidget(row.edit);
       field = both;
     }
@@ -2332,7 +2473,10 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     if (!input.choiceColumns.isEmpty()) {
       // Rows under column headings, the chosen one selected (mitcad#656:
       // Gear Pair's candidates); refreshRow fills them.
-      auto* table = new QTreeWidget;
+      QTreeWidget* table = input.fittedRows ? new FittedColumnsTable : new QTreeWidget;
+      if (auto* fitted = dynamic_cast<FittedColumnsTable*>(table)) {
+        fitted->setTextColumn(input.fittedText);
+      }
       table->setColumnCount(static_cast<int>(input.choiceColumns.size()));
       table->setHeaderLabels(input.choiceColumns);
       table->setRootIsDecorated(false);
@@ -2344,16 +2488,24 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       table->setFocusPolicy(Qt::StrongFocus);
       table->setToolTip(input.tooltip);
       // Six rows and the headings in sight, floating or docked.
-      const int rowHeight = table->fontMetrics().height() + 8;
-      table->setMinimumHeight(table->header()->sizeHint().height() + 6 * rowHeight + 2 * table->frameWidth() + 4);
+      if (!input.fittedRows) { // else as many as there are, refreshRow
+        const int rowHeight = table->fontMetrics().height() + 8;
+        table->setMinimumHeight(table->header()->sizeHint().height() + 6 * rowHeight + 2 * table->frameWidth() + 4);
+      }
       // The columns share the panel's width: no scrolling sideways.
       table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
       table->setTextElideMode(Qt::ElideRight);
-      // Each column as wide as its cells (short ones, mitcad#656), the list
-      // at least as wide as its columns: nothing clipped.
       panel::setCompactIndentation(table, panel::Indent::Flat);
-      table->header()->setStretchLastSection(false);
-      table->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+      if (input.fittedRows) {
+        // Every column inside the panel, the widest elided where they do
+        // not all fit (FittedColumnsTable, mitcad#7196).
+        table->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+      } else {
+        // Each column as wide as its cells (short ones, mitcad#656), the
+        // list at least as wide as its columns: nothing clipped.
+        table->header()->setStretchLastSection(false);
+        table->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+      }
       // The chosen row stands out also while the list has no keyboard.
       table->setStyleSheet(QStringLiteral("QTreeWidget::item:selected { background: palette(highlight);"
                                           " color: palette(highlighted-text); }"));
@@ -2398,16 +2550,34 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       auto* box = new IconFlowLayout(line, 4);
       // Beside its label only while the whole row fits there in one line,
       // under it otherwise (mitcad#4845), in a form that wraps long rows.
-      box->setWholeLineMinimum(form);
+      // Tiles with names (mitcad#7161) stand in columns under the label.
+      if (input.choiceNames) {
+        box->setHintColumns(4);
+      } else {
+        box->setWholeLineMinimum(form);
+      }
+      QStringList tileNames;
+      if (input.choiceNames) {
+        for (const auto& option : input.choices) {
+          tileNames << choiceLabel(option.second);
+        }
+      }
       for (const auto& option : input.choices) {
         const QString value = option.first;
         const QString label = choiceLabel(option.second);
-        auto* button = new QToolButton;
-        button->setIcon(themeIcon(input.choiceIcons.value(value)));
-        button->setIconSize(uiIconSize(20, 20));
-        button->setCheckable(true);
-        button->setAutoRaise(true);
-        button->setFocusPolicy(Qt::NoFocus);
+        QToolButton* button = nullptr;
+        if (input.choiceNames) {
+          button = new NamedIconTile(input.choiceIcons.value(value), label, tileNames,
+                                     [this, key, value](int by) { stepTile(key, value, by); });
+          button->installEventFilter(this); // Tab to the next field
+        } else {
+          button = new QToolButton;
+          button->setIcon(themeIcon(input.choiceIcons.value(value)));
+          button->setIconSize(uiIconSize(20, 20));
+          button->setCheckable(true);
+          button->setAutoRaise(true);
+          button->setFocusPolicy(Qt::NoFocus);
+        }
         button->setToolTip(input.tooltip.isEmpty() ? label : QStringLiteral("%1: %2").arg(label, input.tooltip));
         // input_<id>_<option>; input_<id>=<option> where another input
         // has the id <id>_<option> (Extrude's Start: its Offset value
@@ -2466,7 +2636,9 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     if (input.choicePicker) {
       // Opened, a searchable picker (mitcad#1108).
       row.combo = new PickerComboBox(input.label);
-    } else if (input.choiceIcon) {
+    } else if (input.choiceIcon && input.choicesFor) {
+      // Names of any length (a printer's); fixed options with icons, a
+      // pattern's (mitcad#7112), keep the room of the longest below.
       row.combo = new MiddleElideComboBox;
     } else if (input.choiceShownLength > 0) {
       // Room for the chosen label's start beside its picture, a longer one
@@ -2478,6 +2650,13 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       combo->setElideMode(Qt::ElideRight);
       combo->setShownLog(QStringLiteral("Panel %1 input %2 closed field").arg(m_def.name, key));
       row.combo = combo;
+    } else if ((input.choicesFor || input.choiceOffered || input.choiceIcon) && form != nullptr &&
+               form->rowWrapPolicy() == QFormLayout::WrapLongRows) {
+      // Its options come with refreshRow, once the row is shown: its least
+      // width follows them, so that the form puts it under its label where
+      // its widest option does not fit beside it (mitcad#7484). Not in a
+      // list's row, whose labels share a line with it.
+      row.combo = new FilledComboBox;
     } else {
       row.combo = new QComboBox;
     }
@@ -2510,8 +2689,9 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     }
     // The wheel over it does not choose (mitcad#3593, eventFilter).
     row.combo->installEventFilter(this);
-    // Options that follow other inputs are filled by refreshRow.
-    if (!input.choicesFor) {
+    // Options that follow other inputs, or have icons, are filled by
+    // refreshRow.
+    if (!input.choicesFor && !input.choiceIcon) {
       for (const auto& [value, label] : input.choices) {
         row.combo->addItem(choiceLabel(label), value);
       }
@@ -2762,9 +2942,19 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     // -1234.56 mm, counts up to the widest value (mitcad#2759, GitHub
     // mitcad/Mitcad#835: Turn Roughing's limits).
     container->setReadable(row.edit, readableValueText(input.valueKind), form, widestValueText(input.valueKind));
+  } else if (input.type == InputDef::Type::Text && row.edit != nullptr && form != nullptr &&
+             form->rowWrapPolicy() == QFormLayout::WrapLongRows) {
+    // A text's placeholder whole too (mitcad#7516), beside its button.
+    container->setReadable(row.edit, QString(), form);
+    if (row.button != nullptr) {
+      container->setBeside(row.button, 4);
+    }
   } else if (input.type == InputDef::Type::Selection && m_def.compactSelectionRows && form != nullptr &&
              form->rowWrapPolicy() == QFormLayout::WrapLongRows) {
     // Beside its label only with room for "Selecting…" (mitcad#6089).
+    container->setSpacingCounted(form);
+  } else if (dynamic_cast<const FilledComboBox*>(row.combo) != nullptr) {
+    // Beside its label only with room for its widest option (mitcad#7484).
     container->setSpacingCounted(form);
   }
   if (input.type == InputDef::Type::List || input.type == InputDef::Type::CutTargets ||
@@ -2814,6 +3004,9 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       form->addRow(row.label);
       form->addRow(container);
     } else if (form != nullptr) {
+      if (row.noteRow != nullptr) {
+        row.noteRow->setBesideLabelIn(form);
+      }
       form->addRow(row.label, container);
     }
   }
@@ -2950,8 +3143,11 @@ void CommandPanel::rebuildList(Row& list, const CommandState& state) {
       header->addWidget(name, 1);
       header->addWidget(trail);
       frameLayout->addLayout(header);
-      auto* form = new QFormLayout;
+      // As the panel's own form (mitcad#7516): a field that is not whole
+      // beside its label goes under it (Tolerance Stack's Dimension).
+      auto* form = new PanelFormLayout;
       form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+      form->setRowWrapPolicy(QFormLayout::WrapLongRows);
       for (const InputDef& child : input.children) {
         createRow(child, CommandState::rowKey(list.key, i, child.id), form, state, list.key, i);
       }
@@ -3061,6 +3257,7 @@ void CommandPanel::refresh(const CommandState& state) {
   // A row shown or hidden changes what a section lined up with the rows
   // keeps room for (mitcad#5731; alignInputs).
   sayInputNeeds();
+  followSayingRows();
   // The row of a value arrow the pointer is on, as the rows show now
   // (made again, shown or hidden; mitcad#3833).
   if (!m_highlightedInput.isEmpty()) {
@@ -3110,7 +3307,46 @@ void CommandPanel::refreshRows(const CommandState& state) {
                        return other->section == head->key && other->shownNow;
                      });
     head->form->setRowVisible(head->heading, any);
+    // A heading that follows the state (InputDef::headingFor, mitcad#7196).
+    if (any && head->input->headingFor && head->headingButton != nullptr) {
+      const QString heading = head->input->headingFor(state);
+      if (head->headingButton->text() != heading) {
+        head->headingButton->setText(heading);
+        head->headingButton->setToolTip(tr("Shows or hides %1").arg(heading));
+        head->headingButton->setAccessibleName(heading);
+        qDebug().noquote() << QStringLiteral("Panel %1 heading %2: %3").arg(m_def.name, head->key, heading);
+      }
+    }
   }
+}
+
+void CommandPanel::showSliderSpan(Row& row, const InputDef::SliderSpan& span, double value, int steps) {
+  const double way = span.most - span.least;
+  if (!(row.sliderSpan == span)) {
+    row.sliderSpan = span;
+    std::vector<std::pair<double, double>> marks;
+    QStringList marked;
+    if (way > 0.0) {
+      for (const auto& [from, to] : span.marked) {
+        marks.emplace_back((from - span.least) / way, (to - span.least) / way);
+        marked << QStringLiteral("%1..%2").arg(QString::number(from, 'g', 6), QString::number(to, 'g', 6));
+      }
+    }
+    static_cast<MarkedSlider*>(row.slider)->setMarks(std::move(marks));
+    // For the UI tests: the ends and the marked stretches.
+    qDebug().noquote() << QStringLiteral("Panel %1 slider %2 from %3 to %4, marked: %5")
+                              .arg(m_def.name, row.key, QString::number(span.least, 'g', 6),
+                                   QString::number(span.most, 'g', 6),
+                                   marked.isEmpty() ? QStringLiteral("none") : marked.join(QStringLiteral(", ")));
+  }
+  row.slider->setEnabled(way > 0.0);
+  if (row.slider->isSliderDown()) {
+    return;
+  }
+  const double at = std::isfinite(value) ? value : span.resting;
+  const QSignalBlocker blocker(row.slider);
+  row.slider->setValue(
+      way > 0.0 ? static_cast<int>(std::lround(std::clamp((at - span.least) / way, 0.0, 1.0) * steps)) : 0);
 }
 
 void CommandPanel::refreshRow(Row& row, const CommandState& scope, const CommandState& state) {
@@ -3181,12 +3417,9 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
   // A step minimum that follows other inputs (InputDef::stepAboveMinimumWhen,
   // mitcad#3850): a Variable fillet's Radius steps down to 0, a Constant
   // one's stays above it.
-  if (input.stepAboveMinimumWhen && row.edit != nullptr) {
+  if ((input.stepAboveMinimumWhen || input.stepsFor) && row.edit != nullptr) {
     if (ParameterField* field = ParameterField::of(row.edit)) {
-      ValueStepLimit limit;
-      limit.minimum = input.stepMinimum;
-      limit.above = input.stepAboveIn(scope);
-      field->setStepLimit(limit);
+      field->setStepLimit(input.stepLimitIn(scope)); // its own steps too (mitcad#7161)
     }
   }
   const QString& id = input.id;
@@ -3215,16 +3448,17 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
     }
   }
   // A value's field says it too (mitcad#6458: a length in the tooltip, in the
-  // design's unit); not one whose tooltip tells its automatic value's source
-  // (setAutoSource).
-  if (input.tooltipFor && input.type == InputDef::Type::Value && !input.autoSource) {
+  // design's unit), and a text's (mitcad#7227); not one whose tooltip tells
+  // its automatic value's source (setAutoSource).
+  if (input.tooltipFor &&
+      (input.type == InputDef::Type::Text || (input.type == InputDef::Type::Value && !input.autoSource))) {
     setFieldTip(row, input.tooltipIn(scope));
   }
-  // A box with its text beside it has no label (InputDef::textBeside): the
-  // box carries the tooltip that follows, e.g. why it is unavailable
-  // (mitcad#5564). So does one that shows its hidden label's text
-  // (Row::labelBeside, mitcad#6893).
-  if (input.tooltipFor && (row.label == nullptr || row.labelBeside) && row.check != nullptr) {
+  // A check box carries the tooltip that follows, e.g. why it is unavailable:
+  // with its text beside it (InputDef::textBeside, mitcad#5564;
+  // Row::labelBeside, mitcad#6893) and beside its label too, where the
+  // pointer is over the box (mitcad#7227).
+  if (input.tooltipFor && row.check != nullptr) {
     const QString tooltip = input.tooltipIn(scope);
     if (row.check->toolTip() != tooltip) {
       row.check->setToolTip(tooltip);
@@ -3451,7 +3685,9 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
             << QStringLiteral("Panel %1 slider %2 to %3").arg(m_def.name, row.key, QString::number(end, 'g', 6));
       }
     }
-    if (row.slider != nullptr && !row.slider->isSliderDown()) {
+    if (row.slider != nullptr && input.sliderSpanFor) {
+      showSliderSpan(row, input.sliderSpanFor(scope), scope.value(id), input.sliderToSteps); // mitcad#7238
+    } else if (row.slider != nullptr && !row.slider->isSliderDown()) {
       const double value = scope.value(id);
       if (std::isfinite(value) && input.sliderMaximumFor) {
         const double end = row.slider->property(kSliderEnd).toDouble();
@@ -3511,6 +3747,7 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
     // (mitcad#231).
     if (const QString name = scope.parameterName(id); row.label != nullptr && !name.isEmpty()) {
       const QString text = QStringLiteral("%1 (%2)").arg(input.labelIn(scope), name);
+      row.parameterShown = true;
       if (row.label->text() != text) {
         row.label->setText(text);
         qDebug().noquote() << QStringLiteral("Panel %1 label: %2").arg(m_def.name, text);
@@ -3528,6 +3765,13 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
           qDebug().noquote() << QStringLiteral("Panel %1 tooltip %2: %3").arg(m_def.name, row.key, about);
         }
       }
+    } else if (row.parameterShown) {
+      // It edits another row now, one without a parameter yet (mitcad#7196).
+      row.parameterShown = false;
+      row.label->setText(input.labelIn(scope));
+      row.edit->setToolTip(row.edit->property("mitcadTip").toString());
+      updateCutTip(row);
+      qDebug().noquote() << QStringLiteral("Panel %1 label: %2").arg(m_def.name, row.label->text());
     }
     break;
   case InputDef::Type::Choice: {
@@ -3563,16 +3807,28 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
         same = item->data(0, Qt::UserRole).toString() == options[i].first &&
                item->data(0, Qt::UserRole + 1).toString() == options[i].second;
       }
+      // The same rows with other cells keep their items: the change can come
+      // from the list's own click, and it stays scrolled (mitcad#7196).
+      bool sameRows = input.fittedRows && row.table->topLevelItemCount() == options.size();
+      for (int i = 0; sameRows && i < options.size(); ++i) {
+        sameRows = row.table->topLevelItem(i)->data(0, Qt::UserRole).toString() == options[i].first;
+      }
       if (!same) {
-        row.table->clear();
+        if (!sameRows) {
+          row.table->clear();
+        }
+        int place = 0;
         QStringList labels;
         const QChar warningSign(0x26A0);
         std::vector<bool> used(static_cast<std::size_t>(row.table->columnCount()), false);
         for (const auto& [value, label] : options) {
           QStringList cells = label.split(QLatin1Char('\t'));
-          auto* item = new QTreeWidgetItem;
+          QTreeWidgetItem* item = sameRows ? row.table->topLevelItem(place++) : new QTreeWidgetItem;
           for (int column = 0; column < cells.size() && column < row.table->columnCount(); ++column) {
             QString cell = cells[column];
+            if (sameRows) {
+              item->setIcon(column, QIcon());
+            }
             if (cell.startsWith(warningSign)) {
               // A warning sign leading a cell is shown as the warning icon
               // (mitcad#656: an undercut gear's teeth).
@@ -3586,21 +3842,32 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
           }
           item->setData(0, Qt::UserRole, value);
           item->setData(0, Qt::UserRole + 1, label);
-          row.table->addTopLevelItem(item);
+          if (!sameRows) {
+            row.table->addTopLevelItem(item);
+          }
           labels << QString(label).replace(QLatin1Char('\t'), QStringLiteral(", "));
         }
         for (int column = 0; column < row.table->columnCount(); ++column) {
           // A column empty in every row is left out (a ratio met exactly).
           row.table->setColumnHidden(column, !options.isEmpty() && !used[static_cast<std::size_t>(column)]);
-          row.table->resizeColumnToContents(column);
         }
-        int width = 2 * row.table->frameWidth() + row.table->verticalScrollBar()->sizeHint().width();
-        for (int column = 0; column < row.table->columnCount(); ++column) {
-          if (!row.table->isColumnHidden(column)) {
-            width += row.table->columnWidth(column);
+        if (auto* fitted = dynamic_cast<FittedColumnsTable*>(row.table)) {
+          fitted->fitColumns(); // no wider than the panel, its rows' height below
+        } else {
+          int width = 2 * row.table->frameWidth() + row.table->verticalScrollBar()->sizeHint().width();
+          for (int column = 0; column < row.table->columnCount(); ++column) {
+            row.table->resizeColumnToContents(column);
+            width += row.table->isColumnHidden(column) ? 0 : row.table->columnWidth(column);
           }
+          row.table->setMinimumWidth(width);
         }
-        row.table->setMinimumWidth(width);
+        if (input.fittedRows) {
+          // As high as its rows, two to six in sight (mitcad#7196).
+          const int rowHeight = std::max(row.table->sizeHintForRow(0), row.table->fontMetrics().height() + 4);
+          const int lines = std::clamp(static_cast<int>(options.size()), 2, 6);
+          row.table->setFixedHeight(row.table->header()->sizeHint().height() + lines * rowHeight +
+                                    2 * row.table->frameWidth() + 2);
+        }
         qDebug().noquote() << QStringLiteral("Panel %1 options %2: %3")
                                   .arg(m_def.name, row.key, labels.join(QStringLiteral(" | ")));
         scheduleLogLayout(); // where its rows are now, for UI tests
@@ -3628,6 +3895,7 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
         }
       }
       QStringList labels;
+      QStringList dimmed;
       QString chosen;
       for (const auto& option : input.choices) {
         QToolButton* button = row.choiceButtons.value(option.first, nullptr);
@@ -3642,6 +3910,20 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
         button->setVisible(offered);
         if (offered) {
           labels << label;
+        }
+        if (input.choiceNames) {
+          // One that cannot be chosen now: dimmed, its tooltip says why
+          // (InputDef::choiceRefused, mitcad#7161).
+          const QString why = input.choiceRefused ? input.choiceRefused(scope, option.first) : QString();
+          button->setEnabled(why.isEmpty());
+          button->setToolTip(!why.isEmpty()           ? why
+                             : input.tooltip.isEmpty() ? label
+                                                       : QStringLiteral("%1: %2").arg(label, input.tooltip));
+          button->setAccessibleDescription(why);
+          button->setFocusPolicy(option.first == current && why.isEmpty() ? Qt::TabFocus : Qt::NoFocus);
+          if (offered && !why.isEmpty()) {
+            dimmed << label;
+          }
         }
         if (option.first == current) {
           chosen = label;
@@ -3676,6 +3958,11 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
           row.field->setProperty("currentText", chosen);
         }
       }
+      if (input.choiceNames && dimmed != row.choiceDimmed) {
+        row.choiceDimmed = dimmed;
+        qDebug().noquote() << QStringLiteral("Panel %1 dimmed %2: %3")
+                                  .arg(m_def.name, row.key, dimmed.join(QStringLiteral(" | ")));
+      }
       if (input.choicesFor && labels != row.choiceShown) {
         // The options offered now, logged as a drop-down's.
         row.choiceShown = labels;
@@ -3686,7 +3973,7 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
       break;
     }
     const QSignalBlocker block(row.combo);
-    if (input.choicesFor || input.choiceOffered) {
+    if (input.choicesFor || input.choiceOffered || input.choiceIcon) {
       const QString current = scope.choice(id);
       QVector<QPair<QString, QString>> options;
       if (input.choicesFor) {
@@ -3697,7 +3984,7 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
         // Walls' Square in Bends Only only for a cut saved before the
         // choice (mitcad#3376). The chosen one stays listed.
         for (const auto& [value, label] : input.choices) {
-          if (value == current || input.choiceOffered(scope, value)) {
+          if (!input.choiceOffered || value == current || input.choiceOffered(scope, value)) {
             options.append({value, choiceLabel(label)});
           }
         }
@@ -3716,6 +4003,17 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
       if (!same) {
         row.combo->clear();
         int pictures = 0;
+        // With icons beside some options, the others have an empty one, so
+        // that the names start in one line (mitcad#7112).
+        QStringList icons;
+        if (input.choiceIcon) {
+          for (const auto& option : options) {
+            const QString name = input.choiceIcon(option.first).icon;
+            icons << (name.isEmpty() ? QStringLiteral("none") : name);
+          }
+        }
+        const bool aligned = icons.count(QStringLiteral("none")) < icons.size();
+        const QIcon noIcon = aligned ? blankIcon(row.combo->iconSize()) : QIcon();
         for (const auto& [value, label] : options) {
           if (isChoiceSeparator(value)) {
             // A line between the options (mitcad#828): disabled, so not
@@ -3730,7 +4028,7 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
           if (input.choiceIcon) {
             // A small icon and its tooltip (InputDef::choiceIcon, mitcad#655).
             const ChoiceIcon icon = input.choiceIcon(value);
-            row.combo->addItem(icon.icon.isEmpty() ? QIcon() : themeIcon(icon.icon), label, value);
+            row.combo->addItem(icon.icon.isEmpty() ? noIcon : themeIcon(icon.icon), label, value);
             row.combo->setItemData(row.combo->count() - 1, icon.tooltip, Qt::ToolTipRole);
           } else if (image.isNull()) {
             row.combo->addItem(label, value);
@@ -3746,17 +4044,11 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
           if (value.startsWith(choiceHeadingPrefix())) {
             // A heading of the options after it (mitcad#655): small, bold,
             // not a choice.
-            if (auto* model = qobject_cast<QStandardItemModel*>(row.combo->model())) {
-              QStandardItem* heading = model->item(row.combo->count() - 1);
-              heading->setFlags(heading->flags() & ~(Qt::ItemIsEnabled | Qt::ItemIsSelectable));
-              QFont font = row.combo->font();
-              font.setBold(true);
-              if (font.pointSizeF() > 0.0) {
-                font.setPointSizeF(font.pointSizeF() * 0.9);
-              }
-              heading->setFont(font);
-            }
+            makeChoiceHeading(row.combo, row.combo->count() - 1);
           }
+        }
+        if (auto* filled = dynamic_cast<FilledComboBox*>(row.combo)) {
+          filled->optionsChanged();
         }
         QStringList labels;
         for (const auto& option : options) {
@@ -3764,6 +4056,10 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
         }
         qDebug().noquote() << QStringLiteral("Panel %1 options %2: %3")
                                   .arg(m_def.name, row.key, labels.join(QStringLiteral(" | ")));
+        if (aligned) {
+          qDebug().noquote() << QStringLiteral("Panel %1 option icons %2: %3")
+                                    .arg(m_def.name, row.key, icons.join(QStringLiteral(" | ")));
+        }
         if (input.choiceImage) {
           qDebug().noquote() << QStringLiteral("Panel %1 option pictures %2: %3 of %4")
                                     .arg(m_def.name, row.key)
@@ -3826,7 +4122,7 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
       // (mitcad#1062).
       const QString which = QStringLiteral("Panel %1 note %2: ").arg(m_def.name, row.key);
       const QString said =
-          QStringLiteral("%1%2%3").arg(note.text,
+          QStringLiteral("%1%2%3").arg(note.log.isEmpty() ? note.text : note.log,
                                        note.actions.isEmpty()
                                            ? QString()
                                            : QStringLiteral(" [%1]").arg(note.actions.join(QStringLiteral("] ["))),
@@ -3848,6 +4144,8 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
         scheduleLogLayout(); // its buttons moved or came
       }
     }
+    // The buttons the note made are there now.
+    row.noteRow->setUnavailable(note.unavailable);
     break;
   case InputDef::Type::List:
   case InputDef::Type::CutTargets:
@@ -3972,6 +4270,9 @@ void CommandPanel::setPlaceholder(const QString& key, const QString& text) {
     return;
   }
   row->edit->setPlaceholderText(text);
+  // Whole beside its label or under it (mitcad#7516).
+  row->field->updateGeometry();
+  scheduleLogLayout();
   qDebug().noquote() << QStringLiteral("Panel %1 placeholder %2: %3").arg(m_def.name, key, text);
 }
 
@@ -4056,14 +4357,14 @@ void CommandPanel::setSectionOpen(const QString& key, bool open, bool byUser) {
     refresh(state);
   }
   // The message's lines this section's line says, left out or shown again.
-  if (foldedLinesLeftOut(m_givenMessage) != m_messageText) {
+  if (saidLinesLeftOut(m_givenMessage) != m_messageText) {
     const QString given = m_givenMessage;
     setMessage(given, m_givenLevel);
   }
   scheduleLogLayout();
 }
 
-QString CommandPanel::foldedLinesLeftOut(const QString& message) const {
+QString CommandPanel::saidLinesLeftOut(const QString& message) const {
   if (message.isEmpty() || Qt::mightBeRichText(message)) {
     return message;
   }
@@ -4074,13 +4375,35 @@ QString CommandPanel::foldedLinesLeftOut(const QString& message) const {
       return row->headingButton != nullptr && row->folded && row->input->headingSays &&
              !row->summaryText.isEmpty() && row->input->headingSays(line);
     });
-    if (said) {
+    const Row* row = said ? nullptr : rowSaying(line);
+    if (said || (row != nullptr && rowOpen(*row))) {
       left = true;
     } else {
       kept << line;
     }
   }
   return left ? kept.join(QLatin1Char('\n')) : message;
+}
+
+const CommandPanel::Row* CommandPanel::rowSaying(const QString& line) const {
+  if (line.isEmpty()) {
+    return nullptr;
+  }
+  const auto found = std::find_if(m_rows.begin(), m_rows.end(), [&line](const std::unique_ptr<Row>& row) {
+    return row->noteRow != nullptr && row->input->noteSaysMessage &&
+           row->noteRow->notice().split(QLatin1Char('\n')).contains(line);
+  });
+  return found != m_rows.end() ? found->get() : nullptr;
+}
+
+void CommandPanel::followSayingRows() {
+  if (!m_saidByRow.isEmpty() && rowSaying(m_saidByRow) == nullptr) {
+    // Put right, or something else is wrong now: the next preview says.
+    setMessage(QString(), NoticeLevel::Hint);
+  } else if (saidLinesLeftOut(m_givenMessage) != m_messageText) {
+    const QString given = m_givenMessage;
+    setMessage(given, m_givenLevel);
+  }
 }
 
 void CommandPanel::updateHeadingSummary(Row& row) {
@@ -4100,7 +4423,7 @@ void CommandPanel::setHeadingSummary(const QString& key, const QString& text) {
   row->summaryText = text;
   updateHeadingSummary(*row);
   qDebug().noquote() << QStringLiteral("Panel %1 section %2 summary: %3").arg(m_def.name, row->input->heading, text);
-  if (foldedLinesLeftOut(m_givenMessage) != m_messageText) {
+  if (saidLinesLeftOut(m_givenMessage) != m_messageText) {
     const QString given = m_givenMessage;
     setMessage(given, m_givenLevel);
   }
@@ -4357,8 +4680,12 @@ void CommandPanel::setMessage(const QString& given, NoticeLevel level) {
   m_givenMessage = given;
   m_givenLevel = level;
   // Not twice: a line a folded section's line says is left out
-  // (mitcad#2691).
-  const QString message = foldedLinesLeftOut(given);
+  // (mitcad#2691), or a note row (InputDef::noteSaysMessage), which is
+  // brought into view as the box would be.
+  const QString message = saidLinesLeftOut(given);
+  const QString byRow = message.isEmpty() && rowSaying(given) != nullptr ? given : QString();
+  const bool revealRow = !byRow.isEmpty() && byRow != m_saidByRow;
+  m_saidByRow = byRow;
   // One presentation per level (mitcad#1040, docs/ui-conventions.md
   // "Messages and severity"): an error or a warning in a highlight box the
   // panel's width, in the level's fill, with its icon and word, kept until
@@ -4380,6 +4707,10 @@ void CommandPanel::setMessage(const QString& given, NoticeLevel level) {
                       QStringLiteral("QTextEdit { color: %1; background: transparent; }"));
   }
   if (message == m_messageText && level == m_messageLevel) {
+    if (revealRow) {
+      m_revealMessage = true;
+      scheduleLogFit();
+    }
     // The same error again, OK off for it, after rows shown above it moved
     // the box (mitcad#2118: Operation Cut showed the Affected components
     // list over it, which put the box below the page's view and left OK
@@ -4398,13 +4729,14 @@ void CommandPanel::setMessage(const QString& given, NoticeLevel level) {
   // chosen with Choose File… takes away "Choose a point cloud file.").
   if (m_messageLevel == NoticeLevel::Error && !m_messageText.isEmpty() &&
       (level != NoticeLevel::Error || message.isEmpty())) {
-    qDebug().noquote() << QStringLiteral("Panel %1 message: error gone: %2").arg(m_def.name, m_messageText);
+    qDebug().noquote() << QStringLiteral("Panel %1 message: error gone: %2")
+                              .arg(m_def.name, logname::text(m_messageText));
   }
   m_messageText = message;
   m_messageLevel = level;
   // A new error or warning is brought into the page's view once laid out
   // (revealMessage, from the fit timer below, mitcad#1884); a hint is not.
-  m_revealMessage = boxed;
+  m_revealMessage = boxed || revealRow;
   // The model's messages in the interface language (mitcad#1284), before
   // the box's markup goes round it: in the box the whole text matched no
   // template and an error stayed English after the translated word
@@ -4424,23 +4756,24 @@ void CommandPanel::setMessage(const QString& given, NoticeLevel level) {
   // What the panel says in its box, for UI tests (mitcad#531: the model's
   // refusal of a preview shown on the panel; mitcad#1040: its level).
   if (level == NoticeLevel::Error && !message.isEmpty()) {
-    qDebug().noquote() << QStringLiteral("Panel %1 error: %2").arg(m_def.name, message);
+    qDebug().noquote() << QStringLiteral("Panel %1 error: %2").arg(m_def.name, logname::text(message));
   }
   if (boxed) {
     qDebug().noquote() << QStringLiteral("Panel %1 message box: %2: %3")
-                              .arg(m_def.name, noticeLevelName(level), message);
+                              .arg(m_def.name, noticeLevelName(level), logname::text(message));
   } else if (level == NoticeLevel::Information && !message.isEmpty()) {
     // Information as plain text (mitcad#1914: what the panel points out
     // while it is open, such as a short tangent chain), for UI tests.
     QString logged = message;
     logged.replace(QLatin1Char('\n'), QStringLiteral(" | "));
-    qDebug().noquote() << QStringLiteral("Panel %1 message: information: %2").arg(m_def.name, logged);
+    qDebug().noquote() << QStringLiteral("Panel %1 message: information: %2")
+                              .arg(m_def.name, logname::text(logged));
   } else if (level == NoticeLevel::Hint && !message.isEmpty()) {
     // A hint as plain grey text, no box, no icon (mitcad#4890: a pick
     // still to be made), for UI tests.
     QString logged = message;
     logged.replace(QLatin1Char('\n'), QStringLiteral(" | "));
-    qDebug().noquote() << QStringLiteral("Panel %1 message: hint: %2").arg(m_def.name, logged);
+    qDebug().noquote() << QStringLiteral("Panel %1 message: hint: %2").arg(m_def.name, logname::text(logged));
   }
   scheduleLogFit();
 }
@@ -4457,7 +4790,7 @@ void CommandPanel::setMessageAction(const QString& text, const QString& tooltip)
   m_messageAction->setToolTip(tooltip);
   m_messageAction->setVisible(!text.isEmpty());
   qDebug().noquote() << (text.isEmpty() ? QStringLiteral("Panel %1 message action hidden").arg(m_def.name)
-                                        : QStringLiteral("Panel %1 message action: %2").arg(m_def.name, text));
+                                        : QStringLiteral("Panel %1 message action: %2").arg(m_def.name, logname::text(text)));
   // Where it is now, and the rows it moved, for the UI tests.
   scheduleLogLayout();
 }
@@ -4474,7 +4807,7 @@ bool CommandPanel::setPickPrompt(const QString& prompt) {
   m_pickPrompt->setText(shown);
   m_pickPrompt->setVisible(!shown.isEmpty());
   qDebug().noquote() << (shown.isEmpty() ? QStringLiteral("Panel %1 prompt cleared").arg(m_def.name)
-                                         : QStringLiteral("Panel %1 prompt: %2").arg(m_def.name, shown));
+                                         : QStringLiteral("Panel %1 prompt: %2").arg(m_def.name, logname::text(shown)));
   // The rows it moved, and its own place, for the UI tests.
   scheduleLogLayout();
   return true;
@@ -4570,7 +4903,10 @@ void CommandPanel::revealMessage() {
     return;
   }
   auto* area = parentWidget() != nullptr ? qobject_cast<QScrollArea*>(parentWidget()->parentWidget()) : nullptr;
-  if (area == nullptr || area->widget() != this || m_message->isHidden()) {
+  // The note row that says it in the box's place (InputDef::noteSaysMessage).
+  const Row* saying = rowSaying(m_saidByRow);
+  const QWidget* box = saying != nullptr ? saying->field : m_message;
+  if (area == nullptr || area->widget() != this || box->isHidden()) {
     m_revealMessage = false;
     m_revealedMessageTop = m_message->mapTo(this, QPoint(0, 0)).y();
     return;
@@ -4582,8 +4918,8 @@ void CommandPanel::revealMessage() {
     return;
   }
   // In the panel's coordinates; the page shows [value, value + view).
-  QRect wanted(m_message->mapTo(this, QPoint(0, 0)), m_message->size());
-  if (m_messageAction->isVisibleTo(this)) {
+  QRect wanted(box->mapTo(this, QPoint(0, 0)), box->size());
+  if (saying == nullptr && m_messageAction->isVisibleTo(this)) {
     wanted |= QRect(m_messageAction->mapTo(this, QPoint(0, 0)), m_messageAction->size());
   }
   constexpr int kRoom = 6; // a little of the panel round it
@@ -4636,8 +4972,10 @@ void CommandPanel::revealMessage() {
   } else if (!whole) {
     shown = QStringLiteral("in view from its first line");
   }
-  qDebug().noquote() << QStringLiteral("Panel %1 message revealed: %2, scrolled %3 of %4")
-                            .arg(m_def.name, shown)
+  qDebug().noquote() << QStringLiteral("Panel %1 %2 revealed: %3, scrolled %4 of %5")
+                            .arg(m_def.name,
+                                 saying != nullptr ? QStringLiteral("note %1").arg(saying->key) : QStringLiteral("message"),
+                                 shown)
                             .arg(bar->value())
                             .arg(bar->maximum());
 }
@@ -4670,6 +5008,8 @@ void CommandPanel::setInspection(const Inspection& result) {
 }
 
 void CommandPanel::setResultHighlighted(const QString& key) { m_resultRows->setHighlighted(key); }
+
+void CommandPanel::setResultsChosen(const QStringList& keys) { m_resultRows->setChosen(keys); }
 
 void CommandPanel::setInputHighlighted(const QString& key) {
   m_highlightedInput = key;
@@ -4718,8 +5058,24 @@ void CommandPanel::placeInputBand() {
   }
 }
 
+QString CommandPanel::okToolTip(bool okAgain) const {
+  return okTooltip(m_def, okAgain);
+}
+
+void CommandPanel::editBecameNew() {
+  // Its Shift + click on OK is a new one's from here (mitcad#7314).
+  m_editing = false;
+  m_ok->setToolTip(okToolTip(m_def.okAgain));
+}
+
 void CommandPanel::setOkEnabled(bool enabled) {
   m_ok->setEnabled(enabled || m_def.closeOnly);
+  if (m_okThen != nullptr) {
+    m_okThen->setEnabled(enabled);
+  }
+  if (m_okThenKeys != nullptr) {
+    m_okThenKeys->setEnabled(enabled);
+  }
 }
 
 void CommandPanel::setBusy(const QString& text) {
@@ -5027,6 +5383,18 @@ QStringList CommandPanel::layoutLines() const {
     lines << QStringLiteral("Panel %1 input %2 at %3%4")
                               .arg(m_def.name, row->key, position(widget),
                                    hidden ? QStringLiteral(" (hidden)") : QString());
+    // A span's slider as it is drawn (mitcad#7238): its width and what of
+    // it the marks take, in pixels.
+    if (!hidden && row->slider != nullptr && row->input->sliderSpanFor) {
+      int marked = 0;
+      for (const QRect& mark : static_cast<const MarkedSlider*>(row->slider)->markRects()) {
+        marked += mark.width();
+      }
+      lines << QStringLiteral("Panel %1 slider %2 at %3, %4 wide, %5 marked")
+                   .arg(m_def.name, row->key, position(row->slider))
+                   .arg(row->slider->width())
+                   .arg(marked);
+    }
     // The button taking the picks as it shows (mitcad#5732): whether the
     // accent covers it, read from what it draws, and the text it shows in
     // the room it has ("Panel <command> selecting <key>: <text>" names the
@@ -5218,6 +5586,12 @@ QStringList CommandPanel::layoutLines() const {
     // For a click with the system's own mouse (mitcad#2895).
     lines << QStringLiteral("Panel %1 Cancel at %2").arg(m_def.name, position(m_cancel));
   }
+  if (m_okThen != nullptr) {
+    // The third button (mitcad#7113), and whether it has a line of its own.
+    lines << QStringLiteral("Panel %1 third button at %2, %3")
+                 .arg(m_def.name, position(m_okThen),
+                      m_wrapping->wrapped() ? QStringLiteral("on its own line") : QStringLiteral("on one line"));
+  }
   // Wider than the page would cut its right side off (mitcad#198).
   const QWidget* page = parentWidget() != nullptr ? parentWidget() : this;
   lines << QStringLiteral("Panel %1 width %2 of %3").arg(m_def.name).arg(width()).arg(page->width());
@@ -5225,6 +5599,28 @@ QStringList CommandPanel::layoutLines() const {
   // width (mitcad#1010): "Panel Measure inputs: none clipped", or "Panel
   // Measure inputs clipped: filter label (95 of 70)".
   QStringList clipped;
+  if (m_okThen != nullptr) {
+    // Three buttons whole in their row and the row in its page (mitcad#7113).
+    const QWidget* buttonRow = m_wrapping->parentWidget();
+    const QWidget* under = buttonRow != nullptr ? buttonRow->parentWidget() : nullptr;
+    for (const QPushButton* button : {static_cast<const QPushButton*>(m_ok), static_cast<const QPushButton*>(m_cancel),
+                                      static_cast<const QPushButton*>(m_okThen)}) {
+      const QSize needed = button->sizeHint();
+      const bool within = m_wrapping->rect().contains(QRect(button->mapTo(m_wrapping, QPoint(0, 0)),
+                                                              button->size())) &&
+                          (under == nullptr || under->rect().contains(QRect(button->mapTo(under, QPoint(0, 0)),
+                                                                            button->size())));
+      if (button->width() < needed.width() || button->height() < needed.height() || !within) {
+        clipped << QStringLiteral("%1 (%2x%3 of %4x%5%6)")
+                       .arg(button->objectName())
+                       .arg(button->width())
+                       .arg(button->height())
+                       .arg(needed.width())
+                       .arg(needed.height())
+                       .arg(within ? QString() : QStringLiteral(", past the row's edge"));
+      }
+    }
+  }
   for (const Row* row : orderedRows()) {
     if (!row->field->isVisibleTo(this)) {
       continue;
@@ -5299,6 +5695,35 @@ QStringList CommandPanel::layoutLines() const {
         clipped << QStringLiteral("%1 icons (%2 of %3 cut)").arg(row->key).arg(iconsCut).arg(iconsShown);
       }
     }
+    // A list's columns inside it, and the list inside its row (mitcad#7196).
+    if (const auto* fitted = dynamic_cast<const FittedColumnsTable*>(row->table);
+        fitted != nullptr && fitted->isVisibleTo(this)) {
+      const int past = fitted->columnsPastEdge() + std::max(0, fitted->width() - row->field->width());
+      if (past > 0) {
+        clipped << QStringLiteral("%1 columns (%2 past the edge)").arg(row->key).arg(past);
+      }
+    }
+    // A note's buttons whole within its row, none over another (mitcad#7196).
+    if (row->noteRow != nullptr && row->noteRow->isVisibleTo(this)) {
+      const QRect fieldBox(row->field->mapTo(this, QPoint(0, 0)), row->field->size());
+      QList<QRect> boxes;
+      int cut = 0;
+      for (const QPushButton* button : row->noteRow->buttons()) {
+        if (!button->isVisibleTo(this)) {
+          continue;
+        }
+        const QRect box(button->mapTo(this, QPoint(0, 0)), button->size());
+        const bool over =
+            std::any_of(boxes.cbegin(), boxes.cend(), [&box](const QRect& other) { return other.intersects(box); });
+        if (over || !fieldBox.contains(box)) {
+          ++cut;
+        }
+        boxes.append(box);
+      }
+      if (cut > 0) {
+        clipped << QStringLiteral("%1 buttons (%2 of %3 cut)").arg(row->key).arg(cut).arg(boxes.size());
+      }
+    }
     // The field's box as high as what it holds needs: a form that gives a
     // row less cuts its controls at the box's bottom (mitcad#2956).
     if (const int high = row->field->minimumSizeHint().height(); row->form != nullptr && row->field->height() < high) {
@@ -5314,6 +5739,16 @@ QStringList CommandPanel::layoutLines() const {
       const int readable = box->readableWidth();
       if (row->edit->width() < readable) {
         clipped << QStringLiteral("%1 field (%2 of %3)").arg(row->key).arg(readable).arg(row->edit->width());
+      }
+    }
+    // An empty field's placeholder, which says what empty means, whole
+    // before the field's buttons (mitcad#7516).
+    if (row->edit != nullptr && row->edit->isVisibleTo(this) && row->edit->text().isEmpty() &&
+        !row->edit->placeholderText().isEmpty()) {
+      const int needed = row->edit->fontMetrics().horizontalAdvance(row->edit->placeholderText());
+      const int room = fieldTextRoom(row->edit);
+      if (room < needed) {
+        clipped << QStringLiteral("%1 placeholder (%2 of %3)").arg(row->key).arg(needed).arg(room);
       }
     }
     if (!row->list.isEmpty() && row->form == nullptr) {
@@ -5646,6 +6081,36 @@ bool CommandPanel::eventFilter(QObject* watched, QEvent* event) {
       return true;
     }
   }
+  if (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) {
+    // A list's keys for its rows (InputDef::withRowKeys, mitcad#7196): the
+    // note row's action, when its button can be clicked now.
+    for (const auto& row : m_rows) {
+      if (row->table == nullptr || row->table != watched || row->input->rowKeys.isEmpty()) {
+        continue;
+      }
+      const auto* key = static_cast<const QKeyEvent*>(event);
+      const Qt::KeyboardModifiers held = key->modifiers() & ~Qt::KeyboardModifiers(Qt::KeypadModifier);
+      const int pressed = QKeyCombination(held, static_cast<Qt::Key>(key->key())).toCombined();
+      for (const auto& [combination, action] : row->input->rowKeys) {
+        if (combination != pressed) {
+          continue;
+        }
+        event->accept();
+        if (event->type() == QEvent::ShortcutOverride) {
+          return true;
+        }
+        const Row* note = m_byKey.value(row->input->rowKeysNote);
+        if (note != nullptr && note->noteRow != nullptr && note->noteRow->isVisibleTo(this) && action >= 0 &&
+            static_cast<std::size_t>(action) < note->noteRow->buttons().size() &&
+            note->noteRow->buttons()[static_cast<std::size_t>(action)]->isEnabled()) {
+          const QString noteKey = note->key;
+          emit noteActionClicked(noteKey, action);
+        }
+        return true;
+      }
+      break;
+    }
+  }
   if (event->type() == QEvent::KeyPress && watched->isWidgetType()) {
     // Tab and Shift+Tab step through the panel's own fields (mitcad#1181);
     // with Ctrl, Alt or Cmd held the key is not ours.
@@ -5697,10 +6162,55 @@ QWidget* CommandPanel::tabStop(const Row& row) {
   if (row.tile != nullptr) {
     return row.tile;
   }
+  if (row.input->choiceNames && !row.choiceButtons.isEmpty()) {
+    // Tiles with names (mitcad#7161): the chosen one, else the first that
+    // can be chosen; the arrow keys choose among them.
+    QToolButton* first = nullptr;
+    for (const auto& option : row.input->choices) {
+      QToolButton* tile = row.choiceButtons.value(option.first, nullptr);
+      if (tile == nullptr || !tile->isEnabled() || tile->isHidden()) {
+        continue;
+      }
+      if (tile->isChecked()) {
+        return tile;
+      }
+      first = first == nullptr ? tile : first;
+    }
+    return first;
+  }
   if (row.keyboardChoice && row.combo != nullptr) {
     return row.combo; // a drop-down chosen by the preference (mitcad#5705)
   }
   return row.table;
+}
+
+void CommandPanel::stepTile(const QString& key, const QString& from, int by) {
+  const Row* row = m_byKey.value(key, nullptr);
+  if (row == nullptr) {
+    return;
+  }
+  const auto& options = row->input->choices;
+  const qsizetype count = options.size();
+  qsizetype at = -1;
+  for (qsizetype i = 0; i < count; ++i) {
+    if (options.at(i).first == from) {
+      at = i;
+    }
+  }
+  if (at < 0) {
+    return;
+  }
+  for (qsizetype step = 1; step < count; ++step) {
+    const QString value = options.at(((at + by * step) % count + count) % count).first;
+    QToolButton* tile = row->choiceButtons.value(value, nullptr);
+    if (tile == nullptr || !tile->isEnabled() || tile->isHidden()) {
+      continue;
+    }
+    tile->setFocus(Qt::OtherFocusReason);
+    qDebug().noquote() << QStringLiteral("Panel %1 %2: key to %3").arg(m_def.name, key, value);
+    emit choiceChanged(key, value);
+    return;
+  }
 }
 
 bool CommandPanel::stepFocus(QWidget* from, bool back) {
@@ -5714,12 +6224,20 @@ bool CommandPanel::stepFocus(QWidget* from, bool back) {
   // macOS glass) has a chain of its own too.
   std::vector<std::pair<QWidget*, QString>> stops;
   qsizetype at = -1;
+  // The feature's name in the title row, above every field (mitcad#6699).
+  if (m_nameField != nullptr && (m_nameField == from || (m_nameField->isVisibleTo(this) && m_nameField->isEnabled()))) {
+    if (m_nameField == from) {
+      at = 0;
+    }
+    stops.emplace_back(m_nameField, QStringLiteral("name"));
+  }
   for (const Row* row : orderedRows()) {
     QWidget* stop = tabStop(*row);
     if (stop == nullptr) {
       continue;
     }
-    const bool current = stop == from;
+    const bool current =
+        stop == from || (row->input->choiceNames && from != nullptr && from->parentWidget() == stop->parentWidget());
     if (!current && (!stop->isVisibleTo(this) || !stop->isEnabled() || !row->field->isVisibleTo(this))) {
       continue;
     }
@@ -5840,9 +6358,12 @@ bool CommandPanel::insertIntoValue(const QString& key, const QString& text) {
 
 // Make Default (D16, framework/PanelDefaults.hpp): the input's value as
 // it is now kept as where the command's new features start; Back to
-// Built-in Default forgets it. A value keeps its expression, a choice its
-// option id, a check "on" or "off". An input that remembers its last OK
-// forgets that too, so the next panel shows the made default.
+// Built-in Default forgets it. A value keeps its expression, one whose unit
+// the design gives in the unit it is kept in (InputDef::toKept) and a length
+// typed without a unit with the design's, so that it is the same in every
+// design; a choice keeps its option id, a check "on" or "off". An input that
+// remembers its last OK forgets that too, so the next panel shows the made
+// default.
 void CommandPanel::addDefaultActions(QMenu* menu, const QString& key) {
   const InputDef* input = nullptr;
   for (const InputDef& candidate : m_def.inputs) {
@@ -5857,10 +6378,11 @@ void CommandPanel::addDefaultActions(QMenu* menu, const QString& key) {
   const QString label = input->label;
   const InputDef::Type type = input->type;
   const bool remembered = input->remembered;
-  const std::function<QString(const QString&)> toKept = input->toKept;
+  const bool length = type == InputDef::Type::Value && input->valueKind == ValueKind::Length;
+  const std::function<QString(const QString&, const CommandState&)> toKept = input->toKept;
   QAction* make = menu->addAction(tr("Make Default"));
   make->setObjectName(QStringLiteral("make_default_") + key);
-  connect(make, &QAction::triggered, this, [this, command, key, label, type, remembered, toKept] {
+  connect(make, &QAction::triggered, this, [this, command, key, label, type, remembered, length, toKept] {
     const Row* row = m_byKey.value(key);
     if (row == nullptr) {
       return;
@@ -5883,7 +6405,9 @@ void CommandPanel::addDefaultActions(QMenu* menu, const QString& key) {
     } else if (row->edit != nullptr) {
       text = rememberedText(row->edit->text(), QString());
       if (toKept) {
-        text = toKept(text);
+        text = toKept(text, m_lastState ? *m_lastState : CommandState());
+      } else if (length && m_lastState && m_lastState->text(key) == row->edit->text()) {
+        text = lengthDefaultText(text, m_lastState->value(key), m_lengthUnit);
       }
     } else {
       return;

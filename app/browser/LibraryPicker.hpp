@@ -7,6 +7,7 @@
 #include <QImage>
 #include <QPoint>
 #include <QString>
+#include <QTimer>
 #include <QVector>
 
 class QEvent;
@@ -40,6 +41,9 @@ struct PickerEntry {
   QString search{};
   bool checked = false;
   bool lineBefore = false;
+  // Listed only while the search finds it (mitcad#7235: the bundled
+  // dataset's grades below the materials there are).
+  bool onlyFound = false;
 };
 
 // The picker of the Material and Appearance tools (mitcad#1059, app/COMMANDS.md
@@ -98,6 +102,7 @@ private:
   QWidget* m_window = nullptr; // whose coordinates the places are logged in
   QLineEdit* m_search = nullptr;
   QListWidget* m_list = nullptr;
+  QTimer m_deactivateTimer;
   bool m_done = false;
   bool m_activated = false; // it had the activation: losing it closes it
   QString m_logged;

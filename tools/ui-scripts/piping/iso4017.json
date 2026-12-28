@@ -1,0 +1,10 @@
+[
+{"comment": "Hexagon head screw, of the test library of Piping (mitcad#7161)."},
+{"cmd": "add_parameter", "name": "Size", "unit": "Text", "expression": "'M16x60'"},
+{"cmd": "add_parameter", "name": "Length", "expression": "60 mm"},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 24, "height": 10, "operation": "new_body"}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 16, "height": "-Length", "operation": "join", "participants": ["F1.b0"]}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "mount": {"name": "seat", "kind": "shaft"}}},
+{"cmd": "set_configurations", "configurations": {"options": ["Size"], "closed": true, "parameters": ["Length"], "rows": [{"name": "M16x50", "values": {"Size": "'M16x50'", "Length": "50 mm"}}, {"name": "M16x55", "values": {"Size": "'M16x55'", "Length": "55 mm"}}, {"name": "M16x60", "values": {"Size": "'M16x60'", "Length": "60 mm"}}]}},
+{"expect": {"bodies": 1}}
+]

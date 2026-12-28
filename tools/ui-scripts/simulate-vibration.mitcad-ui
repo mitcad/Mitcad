@@ -1,0 +1,328 @@
+# SPDX-License-Identifier: MIT
+# Vibration studies in the Simulate workspace (mitcad#6852, app/COMMANDS.md
+# "The Simulate workspace: vibration studies"), the input script of
+# tools/ui-simulate-vibration-test.sh, tools/ui-windows-simulate-vibration-test.ps1
+# and tools/ui-macos-simulate-vibration-test.sh, run in the Floating and the
+# Docked layout on tools/ui-scripts/simulate-vibration.json (the arm of a
+# bracket, 200 x 20 x 10, of Shop steel), in a 1280 x 800 window. The arm is
+# held at one end, shaken there with 5 g and read:
+#
+#   1. the Vibration tab and New Study: Vibration1, its material and Fixed on
+#      the arm's end; Check names what is missing: nothing shakes it;
+#   2. Shaking: the supports, along Z, 5 g; a size of 0 is refused in words;
+#   3. Frequencies and Damping: what is usual, 10 to 500 Hz, 2 % and a mode
+#      with a damping of its own; Mesh Settings; Check: ready;
+#   4. Solve: the verdict in words, the largest stress of the range shown at
+#      once with the highest place marked;
+#   5. Vibration Results: the largest values with their frequency and mode,
+#      the peaks named by mode, the curves of the bodies;
+#   6. a probe picked on the arm: its displacement and its acceleration over
+#      the frequencies with the peak named; kept with the study by OK;
+#   7. the shape at the peak, then at another frequency, played there with
+#      its phase; a frequency out of the range refused in words; the shape
+#      at the peak played; Escape stops it;
+#   8. a fatigue study of the vibration's stress at 200 Hz: Load Cycles
+#      without a type, solved;
+#   9. the supports shaken at random: the results out of date, solved again,
+#      three times the RMS stress shown, a probe's density;
+#  10. command search finds New Study and the study's commands by the field's
+#      names, harmonic response and random vibration (the tab's tooltip says
+#      them too, read in step 1).
+# A panel's table is logged as shown, a value and its unit kept together with
+# a no-break space (mitcad#6603); the "Simulation ..." lines have ordinary ones.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+# The quoted character is a no-break space.
+set nbsp ' '
+command view.fit
+wait-idle
+
+# 1. The Vibration tab, New Study, the material and the held end.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+mark
+ribbon-tab SIMULATE_VIBRATION
+wait-log '^Ribbon tab shown: SIMULATE_VIBRATION$'
+wait-idle
+expect-ever '^Ribbon group SIMULATE_VIBRATION/STUDY buttons: simulate[.]new_study, simulate[.]vibration_shaking, simulate[.]vibration_damping' 30
+expect-command-enabled simulate.vibration_shaking false
+expect-command-enabled simulate.vibration_damping false
+expect-command-enabled simulate.vibration_results false
+mark
+tooltip-logged '^Ribbon tab SIMULATE_VIBRATION at '
+sleep 300
+screenshot-tooltip '${MITCAD_TEST_WORK}/simulate-vibration-${MITCAD_TEST_LAYOUT}-tab-tip.png'
+wait-log '^Tooltip shown: Vibration: .*[(]harmonic response, random vibration[)]$' 10
+mark
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Vibration1$'
+wait-log '^Simulation study type of Vibration1: vibration$'
+wait-idle
+expect-command-enabled simulate.vibration_shaking true
+expect-command-enabled simulate.vibration_damping true
+expect-command-enabled simulate.vibration_results false
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.material
+wait-log '^Command Study Material started'
+qt-choice input_material 'Shop steel'
+key Return
+wait-log '^Simulation material of Vibration1: shop_steel for F1[.]b0$'
+wait-idle
+mark
+click-pick-offset 'face F1[.]b0/F1:side1' 0 0 '^face F1:side1'
+wait-log '^Selected: 1 face'
+command simulate.fixed
+wait-log '^Command Fixed started'
+key Return
+wait-log '^Simulation support added in Vibration1: Fixed1 fixed$'
+wait-idle
+mark
+command simulate.check
+wait-log '^Simulation check Vibration1: the study has no load that swings; '
+
+# 2. Shaking: the supports, 5 g along Z.
+mark
+command simulate.vibration_shaking
+wait-log '^Vibration shaking panel: Vibration1 loads$'
+wait-log '^Panel Shaking note swinging: .*The study has no load that swings: add a force, a pressure or a moment[.]'
+wait-idle
+qt-choice input_shaking 'Supports'
+wait-idle
+expect-ever '^Panel Shaking input acceleration at [0-9]+,[0-9]+$' 10
+qt-choice input_direction 'Z'
+type-in '^Panel Shaking input acceleration at ' '0'
+wait-idle
+expect-ever '^Preview Shaking: not built: The size of the shaking must be above 0[.]' 10
+type-in '^Panel Shaking input acceleration at ' '5'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Vibration values of Vibration1: [{].*"shaking":[{]"direction":[[]0,0,1[]],"motion":"acceleration","size":5,"type":"supports"[}]'
+wait-idle
+
+# 3. Frequencies and Damping, the mesh, Check.
+mark
+command simulate.vibration_damping
+wait-log '^Vibration damping panel: Vibration1, 0 modes of their own$'
+wait-log '^Panel Frequencies and Damping table usual: One piece of metal: 0[.]2 to 1${nbsp}%; Bolted or riveted metal: 2 to 5${nbsp}%; Printed or molded plastic: 1 to 4${nbsp}%$'
+wait-idle
+type-in '^Panel Frequencies and Damping input from at ' '600'
+type-in '^Panel Frequencies and Damping input to at ' '500'
+wait-idle
+expect-ever '^Preview Frequencies and Damping: not built: The highest frequency must be above the lowest[.]' 10
+type-in '^Panel Frequencies and Damping input from at ' '10'
+wait-idle
+mark
+button '.*' add_mode_damping
+wait-log '^Panel Frequencies and Damping input mode_damping[.]0[.]damping at '
+wait-idle
+type-in '^Panel Frequencies and Damping input mode_damping[.]0[.]mode at ' '2'
+type-in '^Panel Frequencies and Damping input mode_damping[.]0[.]damping at ' '4'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Vibration values of Vibration1: [{]"damping":0[.]02,"from":10,"mode_damping":[[][{]"damping":0[.]04,"mode":2[}][]],.*"to":500[}]$'
+wait-idle
+mark
+command simulate.mesh_settings
+wait-log '^Command Mesh Settings started'
+type-in '^Panel Mesh Settings input max_size at ' '5 mm'
+key Return
+wait-log '^Simulation mesh settings of Vibration1: .*"max_size":5'
+mark
+command simulate.check
+wait-log '^Simulation check Vibration1: ready$'
+wait-idle
+
+# 4. Solve: the verdict, and the largest stress of the range at once.
+mark
+command simulate.solve
+wait-log '^Simulation solve Vibration1 started$' 60
+wait-log '^Vibration solved: Vibration1: The stress is the largest at 2(0|1)[0-9].Hz, a natural frequency [(]mode 1[)]: [0-9.]+.% of the yield strength$' 180
+wait-idle
+expect-ever '^Simulation results switch: on by the vibration.s Solve$' 10
+expect-ever '^Simulation results shown: Vibration1 largest_stress$' 10
+expect-ever '^Simulation results after the solve of Vibration1: shown$' 10
+expect-ever '^Simulation legend: Largest stress: [0-9].*MPa to [0-9.]+ MPa' 10
+expect-ever '^Simulation markers: Vibration1 max [0-9.]+ MPa$' 10
+
+# 5. The results in the panel.
+mark
+command simulate.vibration_results
+wait-log '^Simulation results panel: Vibration1, solved$'
+wait-log '^Vibration verdict of Vibration1: The stress is the largest at 2(0|1)[0-9].Hz, a natural frequency [(]mode 1[)]: [0-9.]+.% of the yield strength$'
+wait-log '^Panel Vibration Results table numbers: Largest [|] Frequency [|] Mode [|] Body; Von Mises stress: [0-9.]+${nbsp}MPa [|] 2(0|1)[0-9]${nbsp}Hz [|] Mode 1 [|] Body1; Displacement: 1[.][01][0-9]?${nbsp}mm [|] 2(0|1)[0-9]${nbsp}Hz [|] Mode 1 [|] Body1; Acceleration: 19[0-9]${nbsp}g '
+wait-log '^Panel Vibration Results chart response: Frequency [(]Hz[)] / Von Mises stress [(]MPa[)]: [0-9]+ points, x 10 to 500, .*; marks Mode 1 at 2(0|1)[0-9]'
+wait-log '^Panel Vibration Results table peaks: Frequency [|] Stress [|] Displacement [|] Acceleration; Mode 1: 2(0|1)[0-9]${nbsp}Hz [|] '
+wait-idle
+mark
+qt-choice input_quantity 'Largest acceleration'
+wait-log '^Simulation legend: Largest acceleration: [0-9].*g to 19[0-9] g'
+wait-idle
+mark
+qt-choice input_colors 'Green to Red'
+wait-log '^Simulation legend: Largest acceleration: .*colors: Green to Red'
+wait-idle
+mark
+qt-choice input_colors 'Blue to Violet'
+wait-log '^Simulation legend: Largest acceleration: [0-9].*g to 19[0-9] g'
+wait-idle
+
+# 6. A point on the arm: its movement and its acceleration.
+mark
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
+wait-log '^Simulation probe picked: P1 at '
+wait-log '^Panel Vibration Results chart response: Frequency [(]Hz[)] / Displacement [(]mm[)]: [0-9]+ points, x 10 to 500, .*; marks Mode 1 at 2(0|1)[0-9]'
+wait-log '^Panel Vibration Results table peaks: Frequency [|] Displacement [|] Acceleration; Mode 1: '
+wait-idle
+mark
+qt-choice input_curve 'Acceleration'
+wait-log '^Panel Vibration Results chart response: Frequency [(]Hz[)] / Acceleration [(]g[)]: [0-9]+ points, x 10 to 500, .*; marks Mode 1 at 2(0|1)[0-9]'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Simulation probes of Vibration1: P1$'
+wait-log '^Simulation results kept in the view: Vibration1$'
+wait-idle
+
+# 7. The shape at a frequency, played with its phase. Animate comes on only
+# once the frequency is typed: while the shape plays, every tick of the
+# driver waits for a frame of the whole scene, which a software renderer
+# draws slowly (mitcad#7340).
+mark
+command simulate.vibration_results
+wait-log '^Simulation results panel: Vibration1, solved$'
+wait-log '^Panel Vibration Results options shape_at: '
+wait-idle
+mark
+qt-choice input_quantity 'Displacement at the frequency'
+wait-log '^Simulation legend: Displacement at 2(0|1)[0-9] Hz: 0 mm to 1[.][01][0-9]? mm'
+wait-idle
+mark
+qt-choice input_shape_at 'Another Frequency'
+wait-log '^Panel Vibration Results input frequency at [0-9]+,[0-9]+$'
+type-in '^Panel Vibration Results input frequency at ' '100'
+wait-log '^Simulation legend: Displacement at 100 Hz: '
+wait-idle
+mark
+click-logged '^Panel Vibration Results input animate at '
+wait-log '^Simulation animation: Vibration1, [0-9]+ vertices$'
+mark
+type-in '^Panel Vibration Results input frequency at ' '900'
+wait-log '^Preview Vibration Results: not built: Choose a frequency from 10.Hz to 500.Hz, the range that was solved[.]'
+mark
+qt-choice input_shape_at 'Largest stress'
+wait-log '^Simulation legend: Displacement at 2(0|1)[0-9] Hz: '
+wait-log '^Simulation animation: Vibration1, [0-9]+ vertices$'
+wait-idle
+mark
+key Escape
+wait-log '^Simulation animation: stopped$'
+wait-idle
+
+# 8. A fatigue study of its stress, at 200 Hz.
+mark
+ribbon-tab SIMULATE_FATIGUE
+wait-log '^Ribbon tab shown: SIMULATE_FATIGUE$'
+wait-idle
+mark
+command simulate.new_study
+wait-log '^Command New Study started'
+wait-log '^Panel New Study options static_study: Vibration1$'
+wait-log '^Panel New Study input frequency at [0-9]+,[0-9]+$'
+wait-idle
+type-in '^Panel New Study input frequency at ' '200'
+wait-idle
+button '^OK$'
+wait-log '^Simulation study added: Fatigue1$'
+wait-log '^Fatigue study Fatigue1 counts the stress of Vibration1 at 200 Hz$'
+wait-idle
+mark
+command simulate.fatigue_cycles
+wait-log '^Fatigue load cycles panel: Fatigue1, 0 load cycles, 1 load cases$'
+wait-log '^Panel Load Cycles note source: The stress of Vibration1 at 200.Hz swings one way and the other[.] '
+wait-log '^Panel Load Cycles input events[.]0[.]type at .*[(]hidden[)]$'
+type-in '^Panel Load Cycles input events[.]0[.]cycles at ' '720000'
+wait-idle
+button '^OK$'
+wait-log '^Fatigue load cycles of Fatigue1: reversed 720000$'
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solve Fatigue1 started$' 60
+wait-log '^Fatigue solved: Fatigue1: ' 180
+wait-idle
+mark
+command simulate.fatigue_results
+wait-log '^Simulation results panel: Fatigue1, solved$'
+wait-log '^Fatigue verdict of Fatigue1: '
+wait-idle
+button '^OK$'
+wait-log '^Simulation results kept in the view: Fatigue1$'
+wait-idle
+
+# 9. The supports shaken at random.
+mark
+ribbon-tab SIMULATE_VIBRATION
+wait-log '^Ribbon tab shown: SIMULATE_VIBRATION$'
+wait-idle
+mark
+command simulate.vibration_shaking
+wait-log '^Vibration shaking panel: Vibration1 supports$'
+wait-idle
+qt-choice input_shaking 'Supports at Random'
+wait-idle
+expect-ever '^Panel Shaking input spectrum[.]1[.]density at [0-9]+,[0-9]+$' 10
+mark
+button '^OK$'
+wait-log '^Vibration values of Vibration1: .*"spectrum":[[][[]20,0[.]01[]],[[]2000,0[.]01[]][]],"type":"random"'
+wait-idle
+mark
+command simulate.vibration_results
+wait-log '^Simulation results panel: Vibration1, out of date$'
+wait-log '^Panel Vibration Results note stale: .*[[]Solve[]] [(]warning: The design changed since these results were solved[.][)]$'
+wait-idle
+key Escape
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solve Vibration1 started$' 60
+wait-log '^Vibration solved: Vibration1: ' 180
+wait-log '^Simulation results shown: Vibration1 three_sigma_stress$'
+wait-idle
+mark
+command simulate.vibration_results
+wait-log '^Simulation results panel: Vibration1, solved$'
+wait-log '^Panel Vibration Results table numbers: RMS [|] Three Times the RMS; Von Mises stress: '
+wait-log '^Panel Vibration Results chart response: Frequency [(]Hz[)] / Displacement density [(]mm²/Hz[)]: [0-9]+ points, '
+wait-idle
+expect-ever '^Panel Vibration Results input animate at .*[(]hidden[)]$' 10
+button '^OK$'
+wait-log '^Simulation results kept in the view: Vibration1$'
+wait-idle
+
+# 10. The study's commands by the field's names: equal matches, the one run
+# last first.
+mark
+command tools.search
+wait-log '^Command search opened$'
+focus-widget commandSearchInput
+type 'harmonic response'
+expect-command-search 'harmonic response' simulate.vibration_results no-hint
+expect-command-search-order 'harmonic response' simulate.vibration_results simulate.vibration_shaking simulate.new_study simulate.vibration_damping
+key ctrl+a
+type 'random vibration'
+expect-command-search 'random vibration' simulate.vibration_results no-hint
+expect-command-search-order 'random vibration' simulate.vibration_results simulate.vibration_shaking simulate.new_study simulate.vibration_damping
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation study refused|Vibration study [^ ]+ refused|Fatigue study [^ ]+ refused|Simulation support refused|Simulation material refused|Simulation probes refused|Flow study query|Simulation solve [^ ]+ (refused|stopped)'

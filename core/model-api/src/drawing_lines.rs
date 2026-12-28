@@ -24,16 +24,17 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
-use super::drawing_annotations::placed_curve;
+use super::drawing_annotations::{edge_turns, placed_curve, points_turns, sampled_edge};
 use super::drawings::{ListedBody, Shown};
 use super::prelude::*;
 use mitcad_model::Document;
-use mitcad_model::datum::CurveGeometry;
+use mitcad_model::datum::{CurveGeometry, Vec3};
 use mitcad_model::features::OccurrencePath;
 use mitcad_model::ids::BodyUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::notice;
 use mitcad_model::topo::{EdgeName, FaceName};
+use mitcad_model::transform::Transform;
 use mitcad_model_drawing::annotate::{self, AnnotationColor, PenPattern, PenWidth, SketchPen};
 use mitcad_model_drawing::compose::{EdgeSeen, LineChoice, LinePens};
 use mitcad_model_drawing::def::{Drawing, DrawingView, HiddenMark, LineStyle};
@@ -44,6 +45,19 @@ use mitcad_model_drawing::{P2, ViewSpec};
 /// of its lines; a view projected from a triangulation allows its
 /// deflection.
 const LINE_TOLERANCE: f64 = 1e-3;
+
+/// [`LINE_TOLERANCE`] of the lines of a projection made with `spec`, from a
+/// triangulation when `polygonal`: as far as the quick path's lines may lie
+/// (mitcad#1671).
+pub(super) fn line_tolerance(spec: &ViewSpec, polygonal: bool) -> f64 {
+    if polygonal {
+        spec.quick_deviation()
+            .unwrap_or(spec.deflection)
+            .max(LINE_TOLERANCE)
+    } else {
+        LINE_TOLERANCE
+    }
+}
 
 /// How far (sheet mm) from an automatic centre mark's or centreline's
 /// line a point may lie and pick it (mitcad#5933), unless the command
@@ -225,7 +239,9 @@ fn covered_by(reset: &LineStyle, line: &LineStyle) -> bool {
 pub(super) trait DrawingLinesOps<K: Kernel> {
     /// `edit_drawing_line`: one undo step (`Edit line in view 1 of
     /// Drawing1`, `Reset line in view 1 of Drawing1`; `Edit lines …`,
-    /// `Reset lines …` for several edges).
+    /// `Reset lines …` for several edges; `Hide edge in view 1 of
+    /// Drawing1`, `Show edge …` when edges are only left out or drawn
+    /// again, mitcad#6952).
     fn edit_drawing_line(&mut self, c: EditLineCommand) -> Result<Value, ApiError>;
 
     /// `show_drawing_lines` (mitcad#5933, *Show All Lines*): every line a
@@ -324,7 +340,7 @@ impl<K: Kernel> DrawingLinesOps<K> for Document<K> {
                     let seen = self
                         .view_at(&old, si, &evaluated, c.view)
                         .map_err(ApiError)?;
-                    let pick = self.edge_pick_at(&seen, at).ok_or_else(|| {
+                    let pick = self.line_pick_at(&seen, at).ok_or_else(|| {
                         ApiError(format!(
                             "no edge of view {} at {:.2}, {:.2}",
                             c.view, at[0], at[1]
@@ -359,8 +375,14 @@ impl<K: Kernel> DrawingLinesOps<K> for Document<K> {
             }
         };
         let color = c.color.as_deref().map(color_of).transpose()?;
-        let given =
-            c.width.is_some() || c.pattern.is_some() || c.shown.is_some() || color.is_some();
+        let look_given = c.width.is_some() || c.pattern.is_some() || color.is_some();
+        let given = look_given || c.shown.is_some();
+        // Hide Edge and Show Edge… (mitcad#6952): only whether edges are
+        // drawn.
+        let many = targets.len() > 1;
+        let visibility = c
+            .shown
+            .filter(|_| !look_given && targets.iter().all(|(_, _, edge)| edge.is_some()));
         if c.reset && given {
             return Err(ApiError(
                 "a reset takes no width, pattern, color or visibility: the view's own lines \
@@ -393,6 +415,7 @@ impl<K: Kernel> DrawingLinesOps<K> for Document<K> {
                 pattern: PenPattern::Continuous,
                 shown: true,
                 color: None,
+                plain: true,
             };
             style.check().map_err(ApiError)?;
             let existing = lines.iter().position(|l| l.same_target(&style));
@@ -458,6 +481,7 @@ impl<K: Kernel> DrawingLinesOps<K> for Document<K> {
                 style.width = from.width;
                 style.pattern = from.pattern;
                 style.color = from.color;
+                style.plain = from.plain;
                 if existing.is_some() {
                     style.shown = from.shown;
                 }
@@ -468,6 +492,21 @@ impl<K: Kernel> DrawingLinesOps<K> for Document<K> {
             if let Some(color) = color {
                 style.color = color;
             }
+            style.plain &= !look_given;
+            // An edge drawn again that was only hidden, with nothing else
+            // hiding it, needs no choice (mitcad#6952): its lines are its
+            // body's or the view's.
+            if style.plain
+                && style.shown
+                && style.edge.is_some()
+                && inherited(lines, &style).is_none_or(|l| l.shown)
+            {
+                if let Some(k) = existing {
+                    lines.remove(k);
+                }
+                answers.push(Value::Null);
+                continue;
+            }
             answers.push(json!(style));
             match existing {
                 Some(k) => lines[k] = style,
@@ -475,11 +514,19 @@ impl<K: Kernel> DrawingLinesOps<K> for Document<K> {
             }
         }
         if changed != old {
-            let step = match (c.reset, several) {
-                (false, false) => format!("Edit line in view {} of {}", c.view, old.name),
-                (true, false) => format!("Reset line in view {} of {}", c.view, old.name),
-                (false, true) => format!("Edit lines in view {} of {}", c.view, old.name),
-                (true, true) => format!("Reset lines in view {} of {}", c.view, old.name),
+            let step = match (visibility, c.reset, several) {
+                (Some(false), ..) if many => {
+                    format!("Hide edges in view {} of {}", c.view, old.name)
+                }
+                (Some(false), ..) => format!("Hide edge in view {} of {}", c.view, old.name),
+                (Some(true), ..) if many => {
+                    format!("Show edges in view {} of {}", c.view, old.name)
+                }
+                (Some(true), ..) => format!("Show edge in view {} of {}", c.view, old.name),
+                (None, false, false) => format!("Edit line in view {} of {}", c.view, old.name),
+                (None, true, false) => format!("Reset line in view {} of {}", c.view, old.name),
+                (None, false, true) => format!("Edit lines in view {} of {}", c.view, old.name),
+                (None, true, true) => format!("Reset lines in view {} of {}", c.view, old.name),
             };
             self.set_drawing(old.uid, step, changed)?;
         }
@@ -625,14 +672,7 @@ impl<K: Kernel> DrawingLinesOps<K> for Document<K> {
         polygonal: bool,
     ) -> (LinePens, Vec<String>) {
         let mut pens = LinePens {
-            tolerance: if polygonal {
-                // As far as the quick path's lines may lie (mitcad#1671).
-                spec.quick_deviation()
-                    .unwrap_or(spec.deflection)
-                    .max(LINE_TOLERANCE)
-            } else {
-                LINE_TOLERANCE
-            },
+            tolerance: line_tolerance(spec, polygonal),
             // A revolved cross-section in narrow lines (mitcad#4013).
             narrow: view.kind.is_revolved(),
             ..LinePens::default()
@@ -647,6 +687,7 @@ impl<K: Kernel> DrawingLinesOps<K> for Document<K> {
             pen: pen_of(line),
             color: line.color,
             shown: line.shown,
+            plain: line.plain,
         };
         // Each body's pen: of the choices that name it, the closest (the
         // body's own, then its deepest occurrence's).
@@ -687,13 +728,17 @@ impl<K: Kernel> DrawingLinesOps<K> for Document<K> {
             let (Some(body), Some(edge)) = (line.body, &line.edge) else {
                 continue;
             };
+            // An edge only hidden (mitcad#6952) loses nothing when it goes:
+            // no warning, and hidden still when it comes back.
+            let only_hidden = line.plain && !line.shown;
             let Some(i) = shown
                 .iter()
                 .position(|s| s.body == body && s.path.as_slice() == line.path())
             else {
-                if listed
-                    .iter()
-                    .any(|l| l.shown.body == body && l.shown.path.as_slice() == line.path())
+                if only_hidden
+                    || listed
+                        .iter()
+                        .any(|l| l.shown.body == body && l.shown.path.as_slice() == line.path())
                 {
                     continue;
                 }
@@ -711,31 +756,77 @@ impl<K: Kernel> DrawingLinesOps<K> for Document<K> {
                 continue;
             };
             // Of a Flat Pattern's developed solid on its view (mitcad#2280).
-            let curve = self
-                .shown_shape(&shown[i])
-                .ok()
-                .and_then(|shape| self.kernel().edge_geometry(&shape, edge).ok());
-            let Some(curve) = curve else {
-                warnings.push(format!(
-                    "{} is gone: its line style is kept",
-                    line.target_text()
-                ));
+            let shape = self.shown_shape(&shown[i]).ok();
+            let curve = shape
+                .as_ref()
+                .and_then(|shape| self.kernel().edge_geometry(shape, edge).ok());
+            let (Some(shape), Some(curve)) = (shape, curve) else {
+                if !only_hidden {
+                    warnings.push(format!(
+                        "{} is gone: its line style is kept",
+                        line.target_text()
+                    ));
+                }
                 continue;
             };
             let placed = placed_curve(&curve, &shown[i].transform);
-            let seen = match &placed {
-                CurveGeometry::Other { start, end, .. } => {
-                    EdgeSeen::Ends(spec.project(*start), spec.project(*end))
-                }
-                _ => {
-                    match annotate::seen_curve(&placed, None, |p| spec.project(p), spec.toward_eye)
-                    {
-                        Ok(seen) => EdgeSeen::Seen(seen),
-                        Err(_) => continue,
-                    }
-                }
+            // Every line of an edge that is no line and no circle by the
+            // points along it (mitcad#6952: a closed one, one hidden in
+            // part, an arc it lies on), by its ends where the kernel samples
+            // none.
+            let along = match &placed {
+                CurveGeometry::Other { .. } => sampled_edge(self.kernel(), &shape, edge),
+                _ => Vec::new(),
             };
-            pens.edges.push((i, seen, choice_of(line)));
+            // On an angled section, where each leg that shows it draws it
+            // (mitcad#6999); a body left whole where it lies.
+            let whole = spec.uncut.contains(&i);
+            for points in &along {
+                let lying: Vec<Vec3> = points
+                    .iter()
+                    .map(|p| shown[i].transform.apply_point(*p))
+                    .collect();
+                let turns = if whole {
+                    vec![Transform::IDENTITY]
+                } else {
+                    points_turns(spec, &lying)
+                };
+                for turn in turns {
+                    let seen = lying
+                        .iter()
+                        .map(|p| spec.project(turn.apply_point(*p)))
+                        .collect();
+                    pens.edges.push((i, EdgeSeen::Along(seen), choice_of(line)));
+                }
+            }
+            if !along.is_empty() {
+                continue;
+            }
+            let turns = if whole {
+                vec![Transform::IDENTITY]
+            } else {
+                edge_turns(spec, &placed)
+            };
+            for turn in turns {
+                let placed = placed_curve(&placed, &turn);
+                let seen = match &placed {
+                    CurveGeometry::Other { start, end, .. } => {
+                        EdgeSeen::Ends(spec.project(*start), spec.project(*end))
+                    }
+                    _ => {
+                        match annotate::seen_curve(
+                            &placed,
+                            None,
+                            |p| spec.project(p),
+                            spec.toward_eye,
+                        ) {
+                            Ok(seen) => EdgeSeen::Seen(seen),
+                            Err(_) => continue,
+                        }
+                    }
+                };
+                pens.edges.push((i, seen, choice_of(line)));
+            }
         }
         (pens, warnings)
     }

@@ -1,0 +1,260 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding of a dome whose contact line crosses the seam well beside the tip and
+then runs over the tip (mitcad#6986): there was none, or the body was not valid.
+
+A walk stops where its contact crosses the seam of its face, and the next piece
+starts there, on the seam's edge. Over a tip a contact is walked in coordinates
+regular there (patch 6246, ChFi3d_TipChart), in which the seam is no edge: a walk
+started on it found no arc to start from ("no first section"). So the piece from
+the seam over the tip was only walked on the face's own parameters, where it
+fails at the tip or ends there and is kept so. A contact that crosses the seam
+close beside the tip did not come to this, as its first walk passes close to the
+tip and is walked again as a whole.
+
+ChFi3d_FilBuilder::PerformSurf looks past the seam now. Where a walk stops on
+the seam of a face with a tip (ChFi3d_StepOfWalkToSeam new), it is walked in the
+regular coordinates from its own start to the end of the spine. Where that contact
+passes the tip nearer than half the first walk's longest step
+(ChFi3d_ContactPassesTip new; the measure of ChFi3d_PassesCloseToTip), it is taken
+and cut at the seam and at the tip by ChFi3d_ContactOverTip; elsewhere the walk to
+the seam stands and nothing changes. On a closed guide the walk goes both ways
+from its start and comes to the tip itself: it is left as it was.
+
+On a surface with one tip ChFi3d_ContactOverTip gave up where a contact beside the
+tip crossed the seam more than once. Under a plane that leans to the axis it does:
+0.0001 beside the tip it crosses the seam there and again farther out. It is cut
+at each crossing now, as on a closed surface.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6986.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+index 4bab696f..5436b4c9 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+@@ -83,6 +83,7 @@
+ #include <TopLoc_Location.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <algorithm>
++#include <vector>
+ #include <BRep_Tool.hxx>
+ #include <TopExp.hxx>
+ #include <TopExp_Explorer.hxx>
+@@ -2651,6 +2652,90 @@ static bool ChFi3d_PassesCloseToTip(const occ::handle<BRepBlend_Line>&      theL
+   return false;
+ }
+ 
++// (mitcad#6986) The points a face's sides that are one point lie at.
++static std::vector<gp_Pnt> ChFi3d_TipsOf(const TopoDS_Face& theF)
++{
++  std::vector<gp_Pnt> aTips;
++  for (TopExp_Explorer anExp(theF, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    const TopoDS_Edge& anE = TopoDS::Edge(anExp.Current());
++    if (!BRep_Tool::Degenerated(anE))
++    {
++      continue;
++    }
++    const TopoDS_Vertex aVertex = TopExp::FirstVertex(anE);
++    if (!aVertex.IsNull())
++    {
++      aTips.push_back(BRep_Tool::Pnt(aVertex));
++    }
++  }
++  return aTips;
++}
++
++// (mitcad#6986) The longest step of the contact on side theSide of a walk that stopped where that contact
++// crosses the seam of its face theF, a face with a tip; 0 where the walk did not. theOfFirst, theOfLast:
++// the ends the walk came to, not the one it started from.
++static double ChFi3d_StepOfWalkToSeam(const occ::handle<ChFiDS_SurfData>& theData,
++                                      const occ::handle<BRepBlend_Line>&  theLine,
++                                      const int                           theSide,
++                                      const TopoDS_Face&                  theF,
++                                      const bool                          theOfFirst,
++                                      const bool                          theOfLast)
++{
++  const auto isOnSeam = [&](const bool theIsFirst) {
++    const ChFiDS_CommonPoint& aCP = theData->Vertex(theIsFirst, theSide);
++    return aCP.IsOnArc() && !aCP.IsVertex() && ChFi3d_IsSeamOf(aCP.Arc(), theF);
++  };
++  if (theLine.IsNull() || !((theOfFirst && isOnSeam(true)) || (theOfLast && isOnSeam(false)))
++      || ChFi3d_TipsOf(theF).empty())
++  {
++    return 0.;
++  }
++  double aStep = 0.;
++  for (int i = 2; i <= theLine->NbPoints(); i++)
++  {
++    const Blend_Point& a = theLine->Point(i - 1);
++    const Blend_Point& b = theLine->Point(i);
++    aStep = std::max(aStep,
++                     theSide == 1 ? a.PointOnS1().Distance(b.PointOnS1()) : a.PointOnS2().Distance(b.PointOnS2()));
++  }
++  return aStep;
++}
++
++// (mitcad#6986) Whether a piece's contact on side theSide passes a tip of its face theF nearer than theReach.
++static bool ChFi3d_ContactPassesTip(const TopOpeBRepDS_DataStructure&   theDS,
++                                    const occ::handle<ChFiDS_SurfData>& theData,
++                                    const int                           theSide,
++                                    const TopoDS_Face&                  theF,
++                                    const double                        theReach)
++{
++  const ChFiDS_FaceInterference& aFi = theData->Interference(theSide);
++  if (aFi.LineIndex() <= 0)
++  {
++    return false;
++  }
++  const occ::handle<Geom_Curve> aC = theDS.Curve(aFi.LineIndex()).Curve();
++  if (aC.IsNull())
++  {
++    return false;
++  }
++  constexpr int             NB    = 400;
++  const double              t0    = aFi.FirstParameter(), t1 = aFi.LastParameter();
++  const std::vector<gp_Pnt> aTips = ChFi3d_TipsOf(theF);
++  for (int i = 0; i <= NB; i++)
++  {
++    const gp_Pnt aP = aC->Value(t0 + (t1 - t0) * i / NB);
++    for (const gp_Pnt& aTip : aTips)
++    {
++      if (aP.Distance(aTip) < theReach)
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
+ //=================================================================================================
+ 
+ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& SeqData,
+@@ -2694,7 +2779,9 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+   // contact is given on the face's own parameters after.
+   const double aFirst0 = First, aLast0 = Last;
+   const int    aIntf0 = intf, aIntl0 = intl;
+-  const auto   anOverTip = [&]() {
++  // (theReach: where given, only a side with one there, and only when its contact passes a tip nearer
++  // than that, mitcad#6986.)
++  const auto   anOverTip = [&](const double* theReach) {
+     if (!ChFi3d_TipChartOf(S1).IsNull() || !ChFi3d_TipChartOf(S2).IsNull())
+     {
+       return false; // (this is that walk)
+@@ -2712,6 +2799,10 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+     const int    aIntf1 = intf, aIntl1 = intl;
+     for (int aSide = 1; aSide <= 2; aSide++)
+     {
++      if (theReach != nullptr && theReach[aSide - 1] <= 0.)
++      {
++        continue;
++      }
+       const occ::handle<BRepAdaptor_Surface>& aHS    = aSide == 1 ? S1 : S2;
+       // (A whole ball, or another closed surface, round both its tips, which the chart round one does not
+       // reach, mitcad#6310, mitcad#6344.)
+@@ -2760,6 +2851,12 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+           throw;
+         }
+       }
++      if (aWalked && theReach != nullptr
++          && (aSeq.Length() != 1
++              || !ChFi3d_ContactPassesTip(myDS->DS(), aSeq(1), aSide, aHS->Face(), theReach[aSide - 1])))
++      {
++        continue;
++      }
+       if (aWalked && ChFi3d_ContactOverTip(myDS->ChangeDS(), aSeq, aSide, aHS->Face(), aChart, tolapp3d))
+       {
+         SeqData.Clear();
+@@ -2775,6 +2872,24 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+     done  = false;
+     return false;
+   };
++  // A walk that stops where its contact crosses the seam of a face with a tip, and would go on over that tip
++  // or close beside it (mitcad#6986): the next piece would start on the seam, which is no edge in the
++  // coordinates regular at the tip, so it could not be walked there. The whole is, from this walk's start, and
++  // cut at the seam and the tip. Close is as in ChFi3d_PassesCloseToTip: nearer than half a step. (On a
++  // closed guide the walk goes both ways from its start and comes to the tip itself.)
++  const auto anOverTipPastSeam = [&]() {
++    if (HGuide->IsPeriodic() || !ChFi3d_TipChartOf(S1).IsNull() || !ChFi3d_TipChartOf(S2).IsNull())
++    {
++      return false;
++    }
++    double aReach[2] = {0., 0.};
++    for (int s = 1; s <= 2; s++)
++    {
++      aReach[s - 1] =
++        0.5 * ChFi3d_StepOfWalkToSeam(Data, lin, s, (s == 1 ? S1 : S2)->Face(), Inside || !Forward, Inside || Forward);
++    }
++    return (aReach[0] > 0. || aReach[1] > 0.) && anOverTip(aReach);
++  };
+   // (An open edge's ends are in the surface data, its line may have been walked on past them; a closed
+   // one's are on the line only, till later. The seam ends in the tip too, and the end may have been
+   // found on it, mitcad#6310.)
+@@ -2896,12 +3011,20 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+     if (!done || anEndsOnTip() || ChFi3d_PassesCloseToTip(lin, S1, S2))
+     {
+       const bool aWalked = done;
+-      if (anOverTip())
++      if (anOverTip(nullptr))
+       {
+         return true;
+       }
+       done = aWalked;
+     }
++    else if (anOverTipPastSeam())
++    {
++      return true;
++    }
++    else
++    {
++      done = true; // (this walk stands)
++    }
+     if (!done)
+     {
+       return false; // recovery is possible PMN 14/05/1998
+@@ -2970,12 +3093,20 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+     if (!done || anEndsOnTip() || ChFi3d_PassesCloseToTip(lin, S1, S2))
+     {
+       const bool aWalked = done;
+-      if (anOverTip())
++      if (anOverTip(nullptr))
+       {
+         return true;
+       }
+       done = aWalked;
+     }
++    else if (anOverTipPastSeam())
++    {
++      return true;
++    }
++    else
++    {
++      done = true; // (this walk stands)
++    }
+     if (!done)
+     {
+       return false;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+index b7a20df0..16200e77 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+@@ -506,12 +506,8 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+         aCrossed.Append({aCross, 0});
+       }
+     }
+-    // (On a dome a contact beside the tip crosses its seam once. One over the tip crosses it too where it
+-    // bends towards it from the tip on: under a plane that leans to the axis, mitcad#6530.)
+-    if (aNbTips == 1 && aCuts.IsEmpty() && aCrossed.Length() > 1)
+-    {
+-      return false;
+-    }
++    // (On a dome too it may cross the seam more than once: under a plane that leans to the axis the contact
++    // bends, and one beside the tip goes over the seam there and again farther out, mitcad#6530, mitcad#6986.)
+     for (const ContactCut& aCut : aCrossed)
+     {
+       aCuts.Append(aCut);

@@ -124,10 +124,6 @@ fn members(doc: &Document<MockKernel>, set: &str) -> Vec<String> {
         .collect()
 }
 
-fn undo_depth(doc: &Document<MockKernel>) -> Value {
-    query(doc, json!({"query": "document"}))["undo"].clone()
-}
-
 #[test]
 fn a_set_is_added_changed_renamed_deleted_and_undone() {
     let Design {
@@ -204,14 +200,14 @@ fn a_set_is_added_changed_renamed_deleted_and_undone() {
     );
     assert_eq!(reply["members"], 2);
     // The same members again is no undo step.
-    let depth = undo_depth(&doc);
+    let depth = doc.undo_depth();
     command(
         &mut doc,
         json!({"cmd": "set_selection_set_members", "name": "SelectionSet1", "members": [
             {"feature": extrude}, {"body": body}
         ]}),
     );
-    assert_eq!(undo_depth(&doc), depth);
+    assert_eq!(doc.undo_depth(), depth);
     assert_eq!(
         members(&doc, "SelectionSet1"),
         vec![
@@ -239,12 +235,12 @@ fn a_set_is_added_changed_renamed_deleted_and_undone() {
         json!({"cmd": "rename_selection_set", "name": "SelectionSet2", "new_name": "  "}),
     );
     assert!(error.contains("needs a name"), "{error}");
-    let depth = undo_depth(&doc);
+    let depth = doc.undo_depth();
     command(
         &mut doc,
         json!({"cmd": "rename_selection_set", "name": "Favourites", "new_name": "Favourites"}),
     );
-    assert_eq!(undo_depth(&doc), depth);
+    assert_eq!(doc.undo_depth(), depth);
 
     // Deleted: the set only, never its items.
     command(

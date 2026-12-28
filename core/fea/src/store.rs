@@ -47,6 +47,8 @@
 //! Version 10 (mitcad#3882) adds the device the solves ran on (a text:
 //! `CPU`, or the GPU's adapter with its graphics interface) after the
 //! solver's memory, in the static solution and in the heat conduction's.
+//! Version 19 (mitcad#7295) adds after it the GPU whose memory did not hold
+//! the system, so that the CPU solved it (a text, empty when there is none).
 //! (Files of version 9 without the device were written while it was made;
 //! the results key holds the version, so their key differs and they are
 //! solved again instead of being read with a layout they do not have.)
@@ -74,7 +76,8 @@
 //! whole time (each with its time and node), the heat stored, the heat of
 //! each condition over the time, each body's conductivity, then the kept
 //! times (a count) and for each its time, the nodes' temperatures and the
-//! conditions' powers.
+//! conditions' powers. The byte is 2 when the largest error of a typed step
+//! follows it (mitcad#6634).
 //! Version 15 adds to the printed part, after the elements' relative
 //! factors, each one's strength across the layers beside the solid's (0 for
 //! one wholly in a top or bottom skin).
@@ -90,6 +93,15 @@
 //! of its highest stress, the permanent change of shape, the pieces that
 //! broke, the kept moments (each one's time, displacements, stresses and
 //! plastic strains, as `f32`) and the curves over time.
+//! Version 18 (mitcad#6645) ends a topology optimisation's section and an
+//! infill optimisation's part with their search for the lightest design: a
+//! byte 0 when there was none, else 1, the wanted safety factor and largest
+//! displacement, the rounds (each one's iterations, whether it settled, its
+//! share, and what its body's analysis found or why it could not be
+//! analysed), the round chosen, how it ended, and the load cases' buckling;
+//! an infill's also the study's own print.
+
+use std::io;
 
 use crate::analysis::{Reaction, StaticResult, StaticSolution};
 use crate::applied::Applied;
@@ -118,15 +130,20 @@ use crate::impact::{BodyImpact, BrokenElement, Energies, Frame, History, ImpactR
 // A heat conduction over time (mitcad#6152).
 use crate::transient::{Extreme, TransientResults};
 // A printed part's infill optimisation (mitcad#6068).
+use crate::topology::infill::lightest::LightestPrint;
 use crate::topology::infill::{
     InfillResults, InfillTrial, InfillZone, SHELL, TrialOutcome, UniformInfill,
 };
+// The search for the lightest design (mitcad#6645).
+use crate::topology::lightest::{Buckling, Found, Lightest, LightestEnd, Round, Wanted};
 // Topology optimisation (mitcad#3281).
 use crate::topology::{
     Role, TopologyIteration, TopologyResult, TopologyStatus, UpdateMethod, Verification, VoxelGrid,
 };
 
 const MAGIC: &[u8; 9] = b"MITCADFEA";
+/// The size of the blocks [`encode_to`] gives.
+pub const BLOCK: usize = 4 << 20;
 /// The format's version; a file of another is not read.
 /// Version 3 (mitcad#3276, mitcad#3277): the eigen section and the heat
 /// conduction's after the mesh's information. Version 4 (mitcad#3279): the
@@ -148,7 +165,12 @@ const MAGIC: &[u8; 9] = b"MITCADFEA";
 /// Version 16 (mitcad#6433): a vibration analysis' section after the printed
 /// part's.
 /// Version 17 (mitcad#6432): an impact's section at the end.
-pub const VERSION: u32 = 17;
+/// Version 18 (mitcad#6645): the search for the lightest design at the end
+/// of a topology optimisation's section and of an infill optimisation's
+/// part.
+/// Version 19 (mitcad#7295): the GPU that was too small after the solving
+/// device, the static's and the heat conduction's (empty: none).
+pub const VERSION: u32 = 19;
 
 /// What a results file holds.
 #[derive(Clone, Debug, PartialEq)]
@@ -210,8 +232,24 @@ fn method_byte(method: Method) -> u8 {
 
 /// The file's bytes.
 pub fn encode(results: &StoredResults) -> Vec<u8> {
-    let mut out = Writer(Vec::new());
-    out.0.extend_from_slice(MAGIC);
+    let mut bytes = Vec::new();
+    encode_to(results, &mut |block| {
+        bytes.extend_from_slice(block);
+        Ok(())
+    })
+    .expect("memory takes every block");
+    bytes
+}
+
+/// The file's bytes in blocks of about [`BLOCK`], each given to `to` in
+/// order: the first error of `to` ends it and is returned, so a cancel is
+/// looked at between two blocks (mitcad#6426).
+pub fn encode_to(
+    results: &StoredResults,
+    to: &mut dyn FnMut(&[u8]) -> io::Result<()>,
+) -> io::Result<()> {
+    let mut out = Writer::new(to);
+    out.bytes(MAGIC);
     out.u32(VERSION);
     out.text(&results.key);
     let mesh = &results.mesh;
@@ -249,7 +287,7 @@ pub fn encode(results: &StoredResults) -> Vec<u8> {
         out.text(name);
     }
     let solution = &results.solution;
-    out.0.push(match solution.method {
+    out.byte(match solution.method {
         Method::Direct => 0,
         Method::Iterative => 1,
     });
@@ -257,6 +295,8 @@ pub fn encode(results: &StoredResults) -> Vec<u8> {
     out.u64(solution.memory);
     // Version 10 (mitcad#3882).
     out.text(&solution.device);
+    // Version 19 (mitcad#7295).
+    out.text(solution.gpu_full.as_deref().unwrap_or_default());
     out.count(solution.cases.len());
     for case in &solution.cases {
         out.text(&case.load_case);
@@ -282,14 +322,16 @@ pub fn encode(results: &StoredResults) -> Vec<u8> {
     out.text(&results.mesh_info);
     encode_eigen(&mut out, results.eigen.as_ref());
     match &results.thermal {
-        None => out.0.push(0),
+        None => out.byte(0),
         Some(thermal) => {
-            out.0.push(1);
-            out.0.push(method_byte(thermal.method));
+            out.byte(1);
+            out.byte(method_byte(thermal.method));
             out.count(thermal.dofs);
             out.u64(thermal.memory);
             // Version 10 (mitcad#3882).
             out.text(&thermal.device);
+            // Version 19 (mitcad#7295).
+            out.text(thermal.gpu_full.as_deref().unwrap_or_default());
             out.count(thermal.iterations);
             out.count(thermal.solver_iterations);
             out.count(thermal.temperature.len());
@@ -315,25 +357,25 @@ pub fn encode(results: &StoredResults) -> Vec<u8> {
     encode_printed(&mut out, results.printed.as_ref());
     encode_vibration(&mut out, results.vibration.as_ref());
     encode_impact(&mut out, results.impact.as_ref());
-    out.0
+    out.finish()
 }
 
-fn encode_places(out: &mut Writer, places: &[[f64; 3]]) {
+fn encode_places(out: &mut Writer<'_>, places: &[[f64; 3]]) {
     for place in places {
         out.f64s(place);
     }
 }
 
 /// The vibration section (version 16, mitcad#6433).
-fn encode_vibration(out: &mut Writer, vibration: Option<&VibrationResults>) {
+fn encode_vibration(out: &mut Writer<'_>, vibration: Option<&VibrationResults>) {
     let Some(vibration) = vibration else {
-        out.0.push(0);
+        out.byte(0);
         return;
     };
-    out.0.push(1);
+    out.byte(1);
     match &vibration.excitation {
         Excitation::Loads { phases } => {
-            out.0.push(0);
+            out.byte(0);
             out.count(phases.len());
             out.f64s(phases);
         }
@@ -342,7 +384,7 @@ fn encode_vibration(out: &mut Writer, vibration: Option<&VibrationResults>) {
             motion,
             size,
         } => {
-            out.0.push(match motion {
+            out.byte(match motion {
                 BaseMotion::Displacement => 1,
                 BaseMotion::Speed => 2,
                 BaseMotion::Acceleration => 3,
@@ -354,7 +396,7 @@ fn encode_vibration(out: &mut Writer, vibration: Option<&VibrationResults>) {
             direction,
             spectrum,
         } => {
-            out.0.push(4);
+            out.byte(4);
             out.f64s(direction);
             out.count(spectrum.len());
             for point in spectrum {
@@ -372,7 +414,7 @@ fn encode_vibration(out: &mut Writer, vibration: Option<&VibrationResults>) {
     }
     out.count(vibration.rest.len());
     for term in &vibration.rest {
-        out.0.push(u8::from(term.ahead));
+        out.byte(u8::from(term.ahead));
         out.u32(term.order);
         encode_places(out, &term.shape);
     }
@@ -396,9 +438,9 @@ fn encode_vibration(out: &mut Writer, vibration: Option<&VibrationResults>) {
     out.f64s(&envelope.displacement);
     out.f64s(&envelope.acceleration);
     match &vibration.random {
-        None => out.0.push(0),
+        None => out.byte(0),
         Some(random) => {
-            out.0.push(1);
+            out.byte(1);
             out.f64s(&random.stress);
             encode_places(out, &random.displacement);
             encode_places(out, &random.acceleration);
@@ -538,15 +580,15 @@ fn decode_vibration(
 }
 
 /// The printed part's section (version 11, mitcad#5986).
-fn encode_printed(out: &mut Writer, printed: Option<&PrintedResults>) {
+fn encode_printed(out: &mut Writer<'_>, printed: Option<&PrintedResults>) {
     let Some(printed) = printed else {
-        out.0.push(0);
+        out.byte(0);
         return;
     };
-    out.0.push(1);
+    out.byte(1);
     out.f64s(&printed.build);
     out.f64s(&[printed.infill_density]);
-    out.0.push(u8::from(printed.calibrated));
+    out.byte(u8::from(printed.calibrated));
     out.count(printed.fraction.len());
     out.f64s(&printed.fraction);
     out.f64s(&printed.relative);
@@ -564,7 +606,7 @@ fn encode_printed(out: &mut Writer, printed: Option<&PrintedResults>) {
 }
 
 /// A voxel grid: its origin, voxel and voxels along each axis.
-fn encode_grid(out: &mut Writer, grid: &VoxelGrid) {
+fn encode_grid(out: &mut Writer<'_>, grid: &VoxelGrid) {
     out.f64s(&grid.origin);
     out.f64s(&[grid.size]);
     for cells in grid.cells {
@@ -572,21 +614,23 @@ fn encode_grid(out: &mut Writer, grid: &VoxelGrid) {
     }
 }
 
-fn encode_safety(out: &mut Writer, value: Option<f64>) {
-    out.0.push(u8::from(value.is_some()));
+fn encode_safety(out: &mut Writer<'_>, value: Option<f64>) {
+    out.byte(u8::from(value.is_some()));
     out.f64s(&[value.unwrap_or(0.0)]);
 }
 
 /// An infill optimisation's part (version 12, mitcad#6068).
-fn encode_infill(out: &mut Writer, infill: Option<&InfillResults>) {
+fn encode_infill(out: &mut Writer<'_>, infill: Option<&InfillResults>) {
     let Some(infill) = infill else {
-        out.0.push(0);
+        out.byte(0);
         return;
     };
-    out.0.push(1);
+    out.byte(1);
     encode_grid(out, &infill.grid);
     out.count(infill.level.len());
-    out.0.extend(&infill.level);
+    for part in infill.level.chunks(BLOCK) {
+        out.bytes(part);
+    }
     out.f64s(&infill.density);
     out.count(infill.zones.len());
     for zone in &infill.zones {
@@ -596,25 +640,175 @@ fn encode_infill(out: &mut Writer, infill: Option<&InfillResults>) {
     out.count(infill.trials.len());
     for trial in &infill.trials {
         out.u32(trial.wall_loops);
-        out.0.push(match trial.outcome {
+        out.byte(match trial.outcome {
             TrialOutcome::Solved => 0,
             TrialOutcome::NoInterior => 1,
             TrialOutcome::TooHeavy => 2,
+            TrialOutcome::TooWeak => 3,
+            TrialOutcome::NotLighter => 4,
         });
         out.f64s(&[trial.mean, trial.mass, trial.compliance]);
         out.count(trial.iterations);
         encode_safety(out, trial.material_safety);
         encode_safety(out, trial.layer_safety);
     }
-    let uniform = &infill.uniform;
+    encode_uniform(out, &infill.uniform);
+    out.f64s(&[infill.budget, infill.member_size, infill.filter_radius]);
+    out.count(infill.history.len());
+    out.f64s(&infill.history);
+    out.byte(u8::from(infill.stopped));
+    encode_lightest(out, infill.lightest.as_ref().map(|l| &l.search));
+    if let Some(lightest) = &infill.lightest {
+        encode_uniform(out, &lightest.own);
+    }
+}
+
+fn encode_uniform(out: &mut Writer<'_>, uniform: &UniformInfill) {
     out.u32(uniform.wall_loops);
     out.f64s(&[uniform.density, uniform.mass, uniform.compliance]);
     encode_safety(out, uniform.material_safety);
     encode_safety(out, uniform.layer_safety);
-    out.f64s(&[infill.budget, infill.member_size, infill.filter_radius]);
-    out.count(infill.history.len());
-    out.f64s(&infill.history);
-    out.0.push(u8::from(infill.stopped));
+}
+
+fn decode_uniform(input: &mut Reader<'_>) -> Result<UniformInfill, FeaError> {
+    Ok(UniformInfill {
+        wall_loops: input.u32()?,
+        density: input.f64()?,
+        mass: input.f64()?,
+        compliance: input.f64()?,
+        material_safety: decode_safety(input)?,
+        layer_safety: decode_safety(input)?,
+    })
+}
+
+/// A value that may be missing (version 18).
+fn encode_optional(out: &mut Writer<'_>, value: Option<f64>) {
+    encode_safety(out, value);
+}
+
+/// The search for the lightest design (version 18, mitcad#6645).
+fn encode_lightest(out: &mut Writer<'_>, lightest: Option<&Lightest>) {
+    let Some(lightest) = lightest else {
+        out.byte(0);
+        return;
+    };
+    out.byte(1);
+    out.f64s(&[lightest.wanted.safety_factor]);
+    encode_optional(out, lightest.wanted.max_displacement);
+    out.count(lightest.rounds.len());
+    for round in &lightest.rounds {
+        out.count(round.iterations);
+        out.byte(u8::from(round.settled));
+        out.f64s(&[round.share]);
+        match &round.found {
+            Ok(found) => {
+                out.byte(1);
+                out.f64s(&[found.amount, found.factor, found.displacement]);
+                encode_optional(out, found.layer_factor);
+                encode_optional(out, found.kept_factor);
+            }
+            Err(why) => {
+                out.byte(2);
+                out.text(why);
+            }
+        }
+    }
+    out.byte(u8::from(lightest.chosen.is_some()));
+    out.count(lightest.chosen.unwrap_or(0));
+    out.byte(match lightest.end {
+        LightestEnd::Found => 0,
+        LightestEnd::Rounds => 1,
+        LightestEnd::Least => 2,
+        LightestEnd::NotHeld => 3,
+        LightestEnd::Stopped => 4,
+    });
+    out.count(lightest.buckling.len());
+    for case in &lightest.buckling {
+        out.text(&case.load_case);
+        encode_optional(out, case.multiplier);
+        out.byte(u8::from(case.place.is_some()));
+        out.f64s(&case.place.unwrap_or([0.0; 3]));
+        out.byte(u8::from(case.why.is_some()));
+        out.text(case.why.as_deref().unwrap_or(""));
+    }
+}
+
+/// The search for the lightest design (version 18, mitcad#6645).
+fn decode_lightest(input: &mut Reader<'_>) -> Result<Option<Lightest>, FeaError> {
+    match input.take(1)?[0] {
+        0 => return Ok(None),
+        1 => {}
+        _ => return Err(damaged("an unknown search for the lightest design")),
+    }
+    let wanted = Wanted {
+        safety_factor: input.f64()?,
+        max_displacement: decode_safety(input)?,
+    };
+    let round_count = input.count(26)?;
+    let mut rounds = Vec::with_capacity(round_count);
+    for _ in 0..round_count {
+        let iterations = input.u64()? as usize;
+        let settled = input.take(1)?[0] != 0;
+        let share = input.f64()?;
+        let found = match input.take(1)?[0] {
+            1 => {
+                let [amount, factor, displacement] = [input.f64()?, input.f64()?, input.f64()?];
+                Ok(Found {
+                    amount,
+                    factor,
+                    displacement,
+                    layer_factor: decode_safety(input)?,
+                    kept_factor: decode_safety(input)?,
+                })
+            }
+            2 => Err(input.text()?),
+            _ => return Err(damaged("an unknown end of a round")),
+        };
+        rounds.push(Round {
+            iterations,
+            settled,
+            share,
+            found,
+        });
+    }
+    let has_chosen = input.take(1)?[0] != 0;
+    // Written also when there is none, as are the place and the reason below.
+    let chosen = input.u64()? as usize;
+    let chosen = has_chosen.then_some(chosen);
+    if chosen.is_some_and(|round| round >= rounds.len()) {
+        return Err(damaged("a chosen round that is not there"));
+    }
+    let end = match input.take(1)?[0] {
+        0 => LightestEnd::Found,
+        1 => LightestEnd::Rounds,
+        2 => LightestEnd::Least,
+        3 => LightestEnd::NotHeld,
+        4 => LightestEnd::Stopped,
+        _ => return Err(damaged("an unknown end of the rounds")),
+    };
+    let case_count = input.count(51)?;
+    let mut buckling = Vec::with_capacity(case_count);
+    for _ in 0..case_count {
+        let load_case = input.text()?;
+        let multiplier = decode_safety(input)?;
+        let has_place = input.take(1)?[0] != 0;
+        let place = input.vec3()?;
+        let has_why = input.take(1)?[0] != 0;
+        let why = input.text()?;
+        buckling.push(Buckling {
+            load_case,
+            multiplier,
+            place: has_place.then_some(place),
+            why: has_why.then_some(why),
+        });
+    }
+    Ok(Some(Lightest {
+        wanted,
+        rounds,
+        chosen,
+        end,
+        buckling,
+    }))
 }
 
 fn decode_safety(input: &mut Reader<'_>) -> Result<Option<f64>, FeaError> {
@@ -678,6 +872,8 @@ fn decode_infill(input: &mut Reader<'_>) -> Result<Option<InfillResults>, FeaErr
                 0 => TrialOutcome::Solved,
                 1 => TrialOutcome::NoInterior,
                 2 => TrialOutcome::TooHeavy,
+                3 => TrialOutcome::TooWeak,
+                4 => TrialOutcome::NotLighter,
                 _ => return Err(damaged("an unknown end of a wall count")),
             },
             mean: input.f64()?,
@@ -688,14 +884,7 @@ fn decode_infill(input: &mut Reader<'_>) -> Result<Option<InfillResults>, FeaErr
             layer_safety: decode_safety(input)?,
         });
     }
-    let uniform = UniformInfill {
-        wall_loops: input.u32()?,
-        density: input.f64()?,
-        mass: input.f64()?,
-        compliance: input.f64()?,
-        material_safety: decode_safety(input)?,
-        layer_safety: decode_safety(input)?,
-    };
+    let uniform = decode_uniform(input)?;
     let budget = input.f64()?;
     let member_size = input.f64()?;
     let filter_radius = input.f64()?;
@@ -704,6 +893,14 @@ fn decode_infill(input: &mut Reader<'_>) -> Result<Option<InfillResults>, FeaErr
     for _ in 0..steps {
         history.push(input.f64()?);
     }
+    let stopped = input.take(1)?[0] != 0;
+    let lightest = match decode_lightest(input)? {
+        None => None,
+        Some(search) => Some(LightestPrint {
+            search,
+            own: decode_uniform(input)?,
+        }),
+    };
     Ok(Some(InfillResults {
         grid,
         level,
@@ -716,7 +913,8 @@ fn decode_infill(input: &mut Reader<'_>) -> Result<Option<InfillResults>, FeaErr
         member_size,
         filter_radius,
         history,
-        stopped: input.take(1)?[0] != 0,
+        stopped,
+        lightest,
     }))
 }
 
@@ -796,12 +994,12 @@ fn decode_printed(
 }
 
 /// The topology section (version 7, mitcad#3281; version 9, mitcad#4810).
-fn encode_topology(out: &mut Writer, topology: Option<&TopologyResult>) {
+fn encode_topology(out: &mut Writer<'_>, topology: Option<&TopologyResult>) {
     let Some(topology) = topology else {
-        out.0.push(0);
+        out.byte(0);
         return;
     };
-    out.0.push(1);
+    out.byte(1);
     let grid = &topology.grid;
     out.f64s(&grid.origin);
     out.f64s(&[grid.size]);
@@ -809,11 +1007,13 @@ fn encode_topology(out: &mut Writer, topology: Option<&TopologyResult>) {
         out.count(count);
     }
     out.count(topology.roles.len());
-    out.0.extend(topology.roles.iter().map(|role| match role {
-        Role::Void => 0u8,
-        Role::Design => 1,
-        Role::Solid => 2,
-    }));
+    for role in &topology.roles {
+        out.byte(match role {
+            Role::Void => 0,
+            Role::Design => 1,
+            Role::Solid => 2,
+        });
+    }
     out.count(topology.density.len());
     out.f64s(&topology.density);
     out.count(topology.history.len());
@@ -827,20 +1027,20 @@ fn encode_topology(out: &mut Writer, topology: Option<&TopologyResult>) {
         ]);
         out.count(step.solver_iterations);
     }
-    out.0.push(match topology.status {
+    out.byte(match topology.status {
         TopologyStatus::Converged => 0,
         TopologyStatus::IterationLimit => 1,
         TopologyStatus::Stopped => 2,
     });
-    out.0.push(match topology.update {
+    out.byte(match topology.update {
         UpdateMethod::OptimalityCriteria => 0,
         UpdateMethod::Mma => 1,
     });
     out.f64s(&[topology.penalty, topology.design_volume, topology.target]);
     match topology.stress_limit {
-        None => out.0.push(0),
+        None => out.byte(0),
         Some(limit) => {
-            out.0.push(1);
+            out.byte(1);
             out.f64s(&[limit]);
         }
     }
@@ -849,30 +1049,31 @@ fn encode_topology(out: &mut Writer, topology: Option<&TopologyResult>) {
         out.u32(*anchor);
     }
     match &topology.verification {
-        None => out.0.push(0),
+        None => out.byte(0),
         Some(check) => {
             match &check.compliance {
                 Ok(compliance) => {
-                    out.0.push(1);
+                    out.byte(1);
                     out.f64s(&[*compliance]);
                 }
                 Err(why) => {
-                    out.0.push(2);
+                    out.byte(2);
                     out.text(why);
                 }
             }
             out.f64s(&[check.voxel_compliance, check.volume]);
         }
     }
+    encode_lightest(out, topology.lightest.as_ref());
 }
 
 /// The beams' and shells' section (version 6, mitcad#3280).
-fn encode_structural(out: &mut Writer, structural: Option<&StructuralResults>) {
+fn encode_structural(out: &mut Writer<'_>, structural: Option<&StructuralResults>) {
     let Some(structural) = structural else {
-        out.0.push(0);
+        out.byte(0);
         return;
     };
-    out.0.push(1);
+    out.byte(1);
     out.count(structural.members.len());
     for member in &structural.members {
         out.text(&member.name);
@@ -999,7 +1200,7 @@ fn decode_topology(input: &mut Reader<'_>) -> Result<Option<TopologyResult>, Fea
         0 => TopologyStatus::Converged,
         1 => TopologyStatus::IterationLimit,
         2 => TopologyStatus::Stopped,
-        _ => return Err(damaged("an unknown end of a topology optimisation")),
+        _ => return Err(damaged("an unknown end of a topology optimization")),
     };
     let update = match input.take(1)?[0] {
         0 => UpdateMethod::OptimalityCriteria,
@@ -1035,7 +1236,7 @@ fn decode_topology(input: &mut Reader<'_>) -> Result<Option<TopologyResult>, Fea
                 volume: input.f64()?,
             })
         }
-        _ => return Err(damaged("an unknown check of an optimised shape")),
+        _ => return Err(damaged("an unknown check of an optimized shape")),
     };
     Ok(Some(TopologyResult {
         grid,
@@ -1050,6 +1251,7 @@ fn decode_topology(input: &mut Reader<'_>) -> Result<Option<TopologyResult>, Fea
         verification,
         anchors,
         stress_limit,
+        lightest: decode_lightest(input)?,
     }))
 }
 
@@ -1169,30 +1371,30 @@ fn decode_structural(input: &mut Reader<'_>) -> Result<StructuralResults, FeaErr
 }
 
 /// The nonlinear section (version 4, mitcad#3279).
-fn encode_nonlinear(out: &mut Writer, nonlinear: Option<&NonlinearResults>) {
+fn encode_nonlinear(out: &mut Writer<'_>, nonlinear: Option<&NonlinearResults>) {
     let Some(nonlinear) = nonlinear else {
-        out.0.push(0);
+        out.byte(0);
         return;
     };
     let summary = &nonlinear.summary;
-    out.0.push(1);
-    out.0.push(u8::from(summary.large_displacements));
+    out.byte(1);
+    out.byte(u8::from(summary.large_displacements));
     out.text(&summary.load_case);
     out.count(summary.factors.len());
     out.f64s(&summary.factors);
     out.count(summary.increments.len());
     for increment in &summary.increments {
         out.f64s(&[increment.from, increment.to]);
-        out.0.push(u8::from(increment.converged));
+        out.byte(u8::from(increment.converged));
         out.count(increment.residuals.len());
         out.f64s(&increment.residuals);
     }
     match &summary.stopped {
         Some(why) => {
-            out.0.push(1);
+            out.byte(1);
             out.text(why);
         }
-        None => out.0.push(0),
+        None => out.byte(0),
     }
     out.count(nonlinear.plastic_strain.len());
     for step in &nonlinear.plastic_strain {
@@ -1204,12 +1406,13 @@ fn encode_nonlinear(out: &mut Writer, nonlinear: Option<&NonlinearResults>) {
 }
 
 /// The contacts' section (mitcad#3278): 0 for none, else 1 and the cases.
-fn encode_contact(out: &mut Writer, contact: Option<&ContactResults>) {
+fn encode_contact(out: &mut Writer<'_>, contact: Option<&ContactResults>) {
     let Some(contact) = contact else {
-        out.0.push(0);
+        out.byte(0);
         return;
     };
-    out.0.push(1);
+    // 2: with the bolts' lengths (mitcad#6634).
+    out.byte(2);
     out.count(contact.cases.len());
     for case in &contact.cases {
         out.text(&case.load_case);
@@ -1219,7 +1422,7 @@ fn encode_contact(out: &mut Writer, contact: Option<&ContactResults>) {
         for node in &case.nodes {
             out.count(node.node);
             out.f64s(&[node.pressure, node.gap, node.sliding]);
-            out.0.push(node.status.code());
+            out.byte(node.status.code());
         }
         out.count(case.contacts.len());
         for summary in &case.contacts {
@@ -1236,7 +1439,7 @@ fn encode_contact(out: &mut Writer, contact: Option<&ContactResults>) {
         out.count(case.bolts.len());
         for bolt in &case.bolts {
             out.text(&bolt.bolt);
-            out.f64s(&[bolt.force, bolt.shortening]);
+            out.f64s(&[bolt.force, bolt.shortening, bolt.length.unwrap_or(0.0)]);
         }
     }
 }
@@ -1309,7 +1512,11 @@ fn decode_nonlinear(
     }))
 }
 
-fn decode_contact(input: &mut Reader<'_>, node_count: usize) -> Result<ContactResults, FeaError> {
+fn decode_contact(
+    input: &mut Reader<'_>,
+    node_count: usize,
+    lengths: bool,
+) -> Result<ContactResults, FeaError> {
     let case_count = input.count(40)?;
     let mut cases = Vec::with_capacity(case_count);
     for _ in 0..case_count {
@@ -1357,10 +1564,12 @@ fn decode_contact(input: &mut Reader<'_>, node_count: usize) -> Result<ContactRe
             let bolt = input.text()?;
             let force = input.f64()?;
             let shortening = input.f64()?;
+            let length = if lengths { input.f64()? } else { 0.0 };
             bolts.push(BoltForce {
                 bolt,
                 force,
                 shortening,
+                length: (length > 0.0).then_some(length),
             });
         }
         cases.push(ContactCase {
@@ -1379,20 +1588,21 @@ fn decode_contact(input: &mut Reader<'_>, node_count: usize) -> Result<ContactRe
 /// buckling), the modes (eigenvalue, rigid, six participation factors,
 /// six effective masses), the total masses, the centre of mass and the
 /// load case's name if any.
-fn encode_eigen(out: &mut Writer, eigen: Option<&EigenSummary>) {
+fn encode_eigen(out: &mut Writer<'_>, eigen: Option<&EigenSummary>) {
     let Some(eigen) = eigen else {
-        out.0.push(0);
+        out.byte(0);
         return;
     };
-    out.0.push(1);
-    out.0.push(match eigen.kind {
+    out.byte(1);
+    out.byte(match eigen.kind {
         EigenKind::Modal => 0,
-        EigenKind::Buckling => 1,
+        // 1 without the bodies' stresses at the end (mitcad#6634).
+        EigenKind::Buckling => 2,
     });
     out.count(eigen.modes.len());
     for mode in &eigen.modes {
         out.f64s(&[mode.eigenvalue]);
-        out.0.push(u8::from(mode.rigid));
+        out.byte(u8::from(mode.rigid));
         out.f64s(&mode.participation);
         out.f64s(&mode.effective_mass);
     }
@@ -1400,10 +1610,14 @@ fn encode_eigen(out: &mut Writer, eigen: Option<&EigenSummary>) {
     out.f64s(&eigen.centre);
     match &eigen.load_case {
         Some(name) => {
-            out.0.push(1);
+            out.byte(1);
             out.text(name);
         }
-        None => out.0.push(0),
+        None => out.byte(0),
+    }
+    if eigen.kind == EigenKind::Buckling {
+        out.count(eigen.stress.len());
+        out.f64s(&eigen.stress);
     }
 }
 
@@ -1413,9 +1627,10 @@ fn decode_eigen(input: &mut Reader) -> Result<Option<EigenSummary>, FeaError> {
         1 => {}
         _ => return Err(damaged("an unknown section after the load cases")),
     }
-    let kind = match input.take(1)?[0] {
-        0 => EigenKind::Modal,
-        1 => EigenKind::Buckling,
+    let (kind, stressed) = match input.take(1)?[0] {
+        0 => (EigenKind::Modal, false),
+        1 => (EigenKind::Buckling, false),
+        2 => (EigenKind::Buckling, true),
         _ => return Err(damaged("the results of an unknown kind of analysis")),
     };
     let count = input.count(105)?;
@@ -1452,12 +1667,19 @@ fn decode_eigen(input: &mut Reader) -> Result<Option<EigenSummary>, FeaError> {
         1 => Some(input.text()?),
         _ => return Err(damaged("a load case mark that is neither yes nor no")),
     };
+    let mut stress = Vec::new();
+    if stressed {
+        for _ in 0..input.count(8)? {
+            stress.push(input.f64()?);
+        }
+    }
     Ok(Some(EigenSummary {
         kind,
         modes,
         total_mass,
         centre,
         load_case,
+        stress,
     }))
 }
 
@@ -1470,6 +1692,7 @@ fn decode_thermal(
     let dofs = input.u64()? as usize;
     let memory = input.u64()?;
     let device = input.text()?;
+    let gpu_full = Some(input.text()?).filter(|gpu| !gpu.is_empty());
     let iterations = input.u64()? as usize;
     let solver_iterations = input.u64()? as usize;
     let temperature_count = input.count(8)?;
@@ -1513,19 +1736,22 @@ fn decode_thermal(
         dofs,
         memory,
         device,
+        gpu_full,
         transient,
     })
 }
 
 /// A study over time's part of the heat conduction's section (mitcad#6152).
-fn encode_transient(out: &mut Writer, transient: Option<&TransientResults>) {
+fn encode_transient(out: &mut Writer<'_>, transient: Option<&TransientResults>) {
     let Some(transient) = transient else {
-        out.0.push(0);
+        out.byte(0);
         return;
     };
-    out.0.push(1);
-    out.0.push(u8::from(transient.completed));
-    out.0.push(u8::from(transient.automatic));
+    // 2: with the largest error of a step before the rest (mitcad#6634).
+    out.byte(2);
+    out.f64s(&[transient.step_error]);
+    out.byte(u8::from(transient.completed));
+    out.byte(u8::from(transient.automatic));
     out.f64s(&[transient.end]);
     out.count(transient.steps);
     out.count(transient.first_order_steps);
@@ -1560,11 +1786,12 @@ fn decode_transient(
     node_count: usize,
     condition_count: usize,
 ) -> Result<Option<TransientResults>, FeaError> {
-    match input.take(1)?[0] {
+    let step_error = match input.take(1)?[0] {
         0 => return Ok(None),
-        1 => {}
+        1 => 0.0,
+        2 => input.f64()?,
         _ => return Err(damaged("an unknown part after the conditions' heat")),
-    }
+    };
     let mut yes = [false; 2];
     for mark in &mut yes {
         *mark = match input.take(1)?[0] {
@@ -1635,6 +1862,7 @@ fn decode_transient(
         automatic,
         steps,
         first_order_steps,
+        step_error,
         step_range,
         factorisations,
         highest,
@@ -1646,7 +1874,7 @@ fn decode_transient(
 }
 
 /// An impact's section (version 17, mitcad#6432).
-fn encode_impact(out: &mut Writer, impact: Option<&ImpactResults>) {
+fn encode_impact(out: &mut Writer<'_>, impact: Option<&ImpactResults>) {
     let Some(impact) = impact else {
         out.mark(false);
         return;
@@ -1667,7 +1895,7 @@ fn encode_impact(out: &mut Writer, impact: Option<&ImpactResults>) {
         impact.estimated_seconds,
         impact.seconds,
     ]);
-    let peak = |out: &mut Writer, peak: &Peak| out.f64s(&[peak.value, peak.time]);
+    let peak = |out: &mut Writer<'_>, peak: &Peak| out.f64s(&[peak.value, peak.time]);
     out.count(impact.bodies.len());
     for body in &impact.bodies {
         out.f64s(&[body.mass]);
@@ -1958,6 +2186,7 @@ pub fn decode(bytes: &[u8]) -> Result<StoredResults, FeaError> {
     let dofs = input.u64()? as usize;
     let memory = input.u64()?;
     let device = input.text()?;
+    let gpu_full = Some(input.text()?).filter(|gpu| !gpu.is_empty());
     let case_count = input.count(16)?;
     let mut cases = Vec::with_capacity(case_count);
     for _ in 0..case_count {
@@ -2038,7 +2267,7 @@ pub fn decode(bytes: &[u8]) -> Result<StoredResults, FeaError> {
     }
     let contact = match input.take(1)?[0] {
         0 => None,
-        1 => Some(decode_contact(&mut input, node_count)?),
+        mark @ (1 | 2) => Some(decode_contact(&mut input, node_count, mark == 2)?),
         _ => return Err(damaged("an unknown part after the heat's results")),
     };
     if contact
@@ -2085,6 +2314,7 @@ pub fn decode(bytes: &[u8]) -> Result<StoredResults, FeaError> {
             dofs,
             memory,
             device,
+            gpu_full,
         },
         eigen,
         thermal,
@@ -2102,15 +2332,53 @@ fn damaged(text: &str) -> FeaError {
     FeaError::Damaged(text.to_string())
 }
 
-struct Writer(Vec<u8>);
+/// Gives the bytes on in blocks; after the first block that is refused it
+/// takes no more.
+struct Writer<'a> {
+    block: Vec<u8>,
+    to: &'a mut dyn FnMut(&[u8]) -> io::Result<()>,
+    ended: io::Result<()>,
+}
 
-impl Writer {
+impl<'a> Writer<'a> {
+    fn new(to: &'a mut dyn FnMut(&[u8]) -> io::Result<()>) -> Self {
+        Self {
+            block: Vec::with_capacity(BLOCK + 64),
+            to,
+            ended: Ok(()),
+        }
+    }
+
+    /// Gives the last block on.
+    fn finish(mut self) -> io::Result<()> {
+        self.give();
+        self.ended
+    }
+
+    fn give(&mut self) {
+        if self.ended.is_ok() && !self.block.is_empty() {
+            self.ended = (self.to)(&self.block);
+        }
+        self.block.clear();
+    }
+
+    fn bytes(&mut self, bytes: &[u8]) {
+        self.block.extend_from_slice(bytes);
+        if self.block.len() >= BLOCK {
+            self.give();
+        }
+    }
+
+    fn byte(&mut self, value: u8) {
+        self.bytes(&[value]);
+    }
+
     fn u32(&mut self, value: u32) {
-        self.0.extend_from_slice(&value.to_le_bytes());
+        self.bytes(&value.to_le_bytes());
     }
 
     fn u64(&mut self, value: u64) {
-        self.0.extend_from_slice(&value.to_le_bytes());
+        self.bytes(&value.to_le_bytes());
     }
 
     fn count(&mut self, value: usize) {
@@ -2119,23 +2387,23 @@ impl Writer {
 
     fn f64s(&mut self, values: &[f64]) {
         for value in values {
-            self.0.extend_from_slice(&value.to_le_bytes());
+            self.bytes(&value.to_le_bytes());
         }
     }
 
     fn f32s(&mut self, values: &[f32]) {
         for value in values {
-            self.0.extend_from_slice(&value.to_le_bytes());
+            self.bytes(&value.to_le_bytes());
         }
     }
 
     fn mark(&mut self, yes: bool) {
-        self.0.push(u8::from(yes));
+        self.byte(u8::from(yes));
     }
 
     fn text(&mut self, text: &str) {
         self.count(text.len());
-        self.0.extend_from_slice(text.as_bytes());
+        self.bytes(text.as_bytes());
     }
 }
 

@@ -15,7 +15,7 @@
 #   4. Another design opened in the same window with the menu of Part:1 and
 #      its Pose submenu open: the window stays, the menu closes.
 #   5. A window of its own, closed by its close button, with the menu of
-#      Part:1 and its Move to Folder submenu open; part.mitcad's Browser
+#      Part:1 and its Pose submenu open; part.mitcad's Browser
 #      menu then opens and its Collapse All runs.
 #   6. Quit (File › Exit) with the menu of Part:1 open: MitCad quits; the
 #      runner checks that the session ended cleanly.
@@ -110,7 +110,7 @@ expect-document-windows 1
 wait-idle
 expect-document-window-active part
 
-# 5. A window of its own, the Move to Folder submenu open.
+# 5. A window of its own, the Pose submenu open.
 set-setting documents/openDesignsIn windows
 mark
 open-file '${MITCAD_TEST_WORK}/menus.mitcad'
@@ -121,8 +121,8 @@ expect-document-windows 2
 mark
 context-menu-logged '^Browser Root/Part:1 at ' keep-open
 wait-log '^Context menu: '
-popup 'Move to Folder'
-expect-popup-entries '^New Folder'
+popup 'Pose'
+expect-popup-entries '^Assembly Pose'
 window-close
 wait-log '^Context menu closed: its design closed$' 10
 wait-log '^Closed window kept until its menu has returned: mitcad::DocumentFrame$' 10

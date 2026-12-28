@@ -34,7 +34,8 @@ popup 'Cube Size/75 %'
 wait-log '^Orientation cube size 75 %$'
 wait-log '^Orientation cube corner 75 %: area 143, offset 75, cube 52\.5 px, font 8\.4 px; home 27x18 icon 10 at -55,-68; arrows 19x19 icon 9, up 0,-51 down 0,51 left -51,0 right 51,0 cw 44,-44 ccw 24,-53; closest 1 px apart$'
 expect-setting view/cubeSize 75
-wait-log '^Orientation cube top at ' 30
+# Its faces logged at the new size (mitcad#7184).
+wait-log '^Orientation cube at rest: top-right 0 0, 75 %$' 30
 wait-idle
 mark
 click-logged '^Orientation cube top at '

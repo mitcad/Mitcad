@@ -16,6 +16,17 @@ F  a function or class of ours, or an OCCT class, used without its header; a
    leads nowhere
 G  a test's call of a helper that its program does not build: test-links.py's
    rule, read whole and on either side of a merge
+R  a function beside a namespace of its name: a helper of a namespace without
+   a name, called outside it, or one of the same namespace
+S  `detail::f()` where f stands in the namespace around detail only
+T  a macro given more arguments than it takes, as a comma inside braces parts
+   them: CHECK(list == QJsonArray{a, b})
+U  a raw string literal longer than MSVC takes; a warning shortly before
+V  a call of a function of the same file with a number of arguments that no
+   function of its name takes
+W  a source of test_app that reaches the Rust bridge's headers, which that
+   program does not have on its include path
+X  a class of ours used in app/ where no included file has its name
 
 Compiles nothing: cppmap.py reads what files declare, and what it cannot
 follow is not told. README.md, "The slip checks", has what each finds, its
@@ -529,7 +540,8 @@ def without_header(world, files, want):
         known = set(ours[1:])
         for match in slipslib.matches(QUALIFIED, file.text, want.spans(path, file.text)):
             name = match.group(2)
-            if name in KEYWORDS or name in own or len(name) < 4 or (path, name) in spots or name.startswith("Q_") or name.isupper():
+            if name in KEYWORDS or name in own or len(name) < 4 or (path, name) in spots or name.startswith("Q_") or name.isupper() \
+                    or re.match(r"q[A-Z]", name):       # qHash(): Qt has its own beside ours
                 continue
             if makes(file.text, match.start()):
                 continue                        # `Type name(…);`
@@ -831,12 +843,540 @@ def check_g(after, before, sides):
     return [finding for finding in found if finding.key not in old]
 
 
+# ------------------------------------- R: a function beside a namespace
+
+def beside_namespace(world, files, want):
+    """A function in a namespace that has a namespace of the function's name
+    too. In one namespace the two are an error where they stand; a helper
+    of a namespace without a name is one where it is called outside that."""
+    out = []
+    for path in files:
+        file = world.file(path)
+        if file is None:
+            continue
+        helpers = {}
+        for function in file.functions:
+            if function.owner is None and not function.cfg:
+                helpers.setdefault(function.name, []).append(function)
+        ours = world.closure(path)[0]
+        homes = collections.defaultdict(list)
+        for other in ours:
+            for name in helpers.keys() & world.glance(other).spaces:
+                homes[name].append(other)
+        for name, headers in sorted(homes.items()):
+            for function in helpers[name]:
+                space, hidden = file.around(function.open)
+                if function.space != space:
+                    continue                    # `cmd::run()`, defined from outside
+                path_ = space + (name,)
+                home = next((other for other in headers if any(made[:len(path_)] == path_ for made, _, _ in world.file(other).namespaces)), None)
+                if home is None or not world.reaches(path, home):
+                    continue
+                at = called_outside(world, file, ours, name, space) if hidden else function.open
+                if at is None:
+                    continue
+                line = world.file(home).line(next(body[0] for made, body, _ in world.file(home).namespaces if made[:len(path_)] == path_))
+                what = f"calls {name}(), which may be the helper at line {function.line()} or the" if hidden else f"{name}() stands beside the"
+                out.append(Finding([(path, file.line(at)), (home, line)],
+                                   f"{what} namespace {'::'.join(path_)} ({home}:{line}): give the function a name of its own",
+                                   (path, "beside", name)))
+                break
+    return out
+
+
+def called_outside(world, file, ours, name, space):
+    """The first call of a hidden helper from its namespace's open part."""
+    for match in re.finditer(r"(?<![\w.:~])(?<!->)%s\s*\(" % name, file.text):
+        if file.around(match.start()) != (space, False) or file.conditional(match.start()):
+            continue
+        function = holder(file, match.start(), None)
+        if function is None or not function.body or function.open == match.end() - 1:
+            continue
+        before = file.text[function.start:match.start()]
+        if re.search(r"[\w>*&\]]\s*[\s*&]%s\s*[=;{,)\[:]|\[[^\]]*\b%s\b[^\]]*\]\s*[=:]" % (name, name), before):
+            continue                            # a value of the function's own
+        class_ = function.owner[0] if function.owner else function.space[-1] if len(function.space) > len(space) else None
+        if class_:
+            sources = [world.file(other) for other in ours]
+            kin = family(sources, class_)
+            if any(member == name and owner[0] in kin for source in sources for owner, member in source.members) or any(
+                    other.name == name and (other.owner[0] if other.owner else (other.space or ("",))[-1]) in kin
+                    for source in sources for other in source.functions):
+                continue                        # the class's own
+        return match.start()
+    return None
+
+
+def check_r(after, before, sides):
+    files = changed(sides)
+    fresh = collections.defaultdict(set)        # a namespace's name: the headers that brought it
+    for path in files:
+        for name in after.glance(path).spaces - (before.glance(path).spaces if before.tree.key(path) else set()):
+            fresh[name].add(path)
+    more = after.tree.files_with(["@h:" + name for name in fresh], CPP) if fresh else {}
+    known = set(files)
+    files = files + sorted(path for path, held in more.items() if path not in known and "third_party/" not in path and any(
+        not fresh[mark[3:]].isdisjoint(after.closure(path)[0]) for mark in held))
+    return slipslib.new(beside_namespace, after, before, sides, files)
+
+
+# ----------------------------------- S: sought in the wrong namespace
+
+# From its `::` on, which a search finds quickly; what stands before is read then.
+SPACED = re.compile(r"::\s*([A-Za-z_]\w*)\s*\(")
+SPACES = re.compile(r"(?<![\w.~>])(?:\w+\s*::\s*)*\w+\s*\Z")
+
+
+def wrong_space(world, files, want):
+    """`detail::f()` where detail has no f and a namespace around it has."""
+    out = []
+    for path in files:
+        file = world.file(path)
+        if file is None:
+            continue
+        ours = world.closure(path)[0]
+        spaces_ = set().union(*(world.glance(other).spaces for other in ours))
+        told = set()
+        for match in slipslib.matches(SPACED, file.text, want.spans(path, file.text)):
+            name, line = match.group(1), file.text.rfind("\n", 0, match.start()) + 1
+            before = SPACES.search(file.text, line, match.start())
+            asked = tuple(re.findall(r"\w+", before.group(0))) if before else ()
+            if not asked or (asked, name) in told or asked[-1] not in spaces_ or asked[0] not in spaces_ or name in KEYWORDS:
+                continue
+            if makes(file.text, before.start()):
+                continue                        # a definition
+            told.add((asked, name))
+            found = outer_only(world, path, file, ours, before.start(), asked, name)
+            if found:
+                home, line, space, inner = found
+                out.append(Finding([(path, file.line(match.start())), (home, line)],
+                                   f"{'::'.join(asked + (name,))}() is called, but {name}() stands in "
+                                   f"{'::'.join(space) or 'no namespace'} ({home}:{line}), not in {'::'.join(inner)}",
+                                   (path, "space", asked, name)))
+    return out
+
+
+def outer_only(world, path, file, ours, at, asked, name):
+    """(file, line, its namespace, the one named) of a function that a
+    qualified call does not reach, None when the text does not tell so."""
+    if any(asked[0] in world.glance(other).aliases for other in ours):
+        return None
+    having = world.tree.files_with((name,), CPP)
+    having = [other for other in ours if other in having]
+    if any(name in world.glance(other).macros for other in having):
+        return None
+    made = [function for other in having for function in world.file(other).functions if function.name == name and function.owner is None]
+    if not made or any(function.space[k:k + len(asked)] == asked for function in made for k in range(len(function.space))):
+        return None                             # nearly every call ends here
+    # The files that have the namespaces named.
+    mine = [world.file(other) for other in ours if not world.glance(other).spaces.isdisjoint(asked)]
+    known = {made[:k] for source in mine for made, _, _ in source.namespaces for k in range(1, len(made) + 1)}
+    if any(made == asked[0] or made == asked[-1] for source in mine for _, made, _, _ in source.classes):
+        return None
+    if file.text[:at].rstrip().endswith("::"):
+        bases = [()]
+    else:
+        stands, _ = file.around(at)
+        bases = [stands[:k] for k in range(len(stands), -1, -1)]
+        bases += [tuple(opened.split("::")) for opened in re.findall(r"\busing\s+namespace\s+(\w+(?:::\w+)*)\s*;", file.text)]
+    base = next((base for base in bases if base + asked[:1] in known), None)
+    if base is None or base + asked not in known:
+        return None
+    inner = base + asked
+    outer = next((function for function in made if function.space == inner[:len(function.space)]), None)
+    if outer is None or any(function.space[:len(inner)] == inner for function in made):
+        return None
+    for source in mine:                         # what may bring the name into it
+        for made, body, _ in source.namespaces:
+            if made[:len(inner)] == inner and re.search(
+                    r"\busing\s+(?:namespace\b|[^;]*\b%s\b)|\b(?:struct|class|enum)\s+%s\b|[\w>*&\]]\s*[\s*&]%s\s*[={;]" % (name, name, name),
+                    source.text[body[0]:body[1]]):
+                return None
+    if any((quoted or angled).endswith(".rs.h") for other in ours for _, quoted, angled in world.includes(other)) and \
+            world.tree.files_with(("@m:" + name,), (".rs",)):
+        return None                             # the bridge may have it
+    return outer.file.path, outer.line(), outer.space, inner
+
+
+def free_functions(world, paths):
+    """{(its namespace, a free function's name)}"""
+    return {(function.space, function.name) for path in paths for function in world.file(path).functions if function.owner is None}
+
+
+def check_s(after, before, sides):
+    files = changed(sides)
+    left = free_functions(before, old_files(sides, before)) - free_functions(after, files)
+    left = {name for space, name in left if len(space) > 1 and name not in KEYWORDS}
+    users = after.tree.grep(r"::\s*%s\s*\(", left, CPP) if left else {}
+    users = sorted(path for path in users if "third_party/" not in path)
+    found = slipslib.new(wrong_space, after, before, sides, files)
+    told = {finding.key for finding in found}
+    return found + [finding for finding in slipslib.new(wrong_space, after, before, sides, users, left) if finding.key not in told]
+
+
+# ---------------------------------------- T: a macro given too many
+
+PARTS = re.compile(r"[(),]")
+
+
+def macro_arguments(text, open_):
+    """(how many arguments the preprocessor sees, the index of the closing
+    parenthesis): only parentheses keep a comma, not braces, < > or [ ]."""
+    depth, count = 0, 1
+    for match in PARTS.finditer(text, open_):
+        char = match.group(0)
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if not depth:
+                return count, match.start()
+        elif depth == 1:
+            count += 1
+    return 0, len(text)
+
+
+def parted_arguments(world, files, want):
+    out = []
+    for path in files:
+        file = world.file(path)
+        if file is None:
+            continue
+        own, takes = world.glance(path).macros, collections.defaultdict(list)
+        for name, made in own.items():
+            takes[name] = [count for _, count in made]
+        for other in world.closure(path)[0][1:]:
+            for name, made in world.glance(other).macros.items():
+                if name not in own:
+                    takes[name] += [count for _, count in made]
+        names = {name: max(counts) for name, counts in takes.items() if None not in counts and max(counts) and name in file.words()}
+        if not names:
+            continue
+        for match in re.finditer(r"\b(%s)\s*\(" % "|".join(sorted(names)), file.text):
+            name = match.group(1)
+            count, close = macro_arguments(file.text, match.end() - 1)
+            if count <= names[name] or own.get(name) and match.start() < own[name][0][0]:
+                continue
+            since = max((at for at, _ in own.get(name, ()) if at < match.start()), default=0)
+            if re.compile(r"^[ \t]*#[ \t]*undef[ \t]+%s\b" % name, re.M).search(file.raw, since, match.start()) or \
+                    re.compile(r"^[ \t]*#", re.M).search(file.raw, match.end(), close):
+                continue
+            given = re.sub(r"\s+", " ", file.raw[match.end():close])
+            plural = "" if names[name] == 1 else "s"
+            out.append(Finding([(path, file.line(match.start()))],
+                               f"{name} takes {names[name]} argument{plural} and is given {count}: only parentheses keep a comma together "
+                               "for a macro, braces do not; put them round the value with the comma", (path, "macro", name, given)))
+    return out
+
+
+def check_t(after, before, sides):
+    return slipslib.new(parted_arguments, after, before, sides, changed(sides))
+
+
+# ------------------------------------------------ U: a raw string too long
+
+# MSVC's limit of one literal before it joins it to the next (C2026), in
+# bytes; a wide one counts two a character. From WARN on it is a warning.
+LONGEST, WARN = 16380, 16000
+RAW = re.compile(r'R"([^(\s"\\]{0,16})\(')
+
+
+def long_strings(world, files, want):
+    out = []
+    for path in files:
+        raw = world.tree.read(path) if world.tree.key(path) else None
+        if raw is None or len(raw) < WARN // 4 or 'R"' not in raw:
+            continue
+        for match in RAW.finditer(raw):
+            text = raw[match.end():raw.find(f'){match.group(1)}"', match.end())]
+            if len(text) < WARN // 4:
+                continue
+            wide = raw[match.start() - 1:match.start()] in ("u", "U", "L")
+            size = len(text.encode("utf-16-le" if wide else "utf-8", "replace"))
+            if size < WARN or not any(piece.start() == match.start() for piece in cppmap.STRIP.finditer(raw)):
+                continue                        # short, or in a comment
+            line = raw.count("\n", 0, match.start()) + 1
+            over = size > LONGEST
+            told = f"a raw string literal of {size} bytes: MSVC takes at most {LONGEST}; " + (
+                "part it into two literals side by side" if over else "part it before it grows on")
+            out.append(Finding([(path, line)], told, (path, "raw", over, text[:80]), not over))
+    return out
+
+
+def check_u(after, before, sides):
+    return slipslib.new(long_strings, after, before, sides, changed(sides))
+
+
+# ------------------------------- V: a call that no longer fits in its file
+
+CALL = re.compile(r"(?<![\w.:~])(?<!->)([A-Za-z_]\w*)\s*\(")
+
+
+def altered(after, before, path):
+    """The names of a file's functions that took other numbers of
+    arguments on the older side, or were not there; None for a new file."""
+    if not before.tree.key(path):
+        return None
+    was, now = (collections.defaultdict(set), collections.defaultdict(set))
+    for world, held in ((before, was), (after, now)):
+        for function in world.file(path).functions:
+            held[function.name].add(function.arity())
+    return {name for name, arities in now.items() if arities != was.get(name)}
+
+
+def calls(file, added, names):
+    """The calls that a change can have broken: those of some names, and
+    those in the statements of the lines it added; every one of a new file."""
+    text = file.text
+    if added is None or names is None:
+        yield from CALL.finditer(text)
+        return
+    for name in sorted(names & file.words()):
+        for at in treelib.places(text, name):
+            match = CALL.match(text, at)
+            if match:
+                yield match
+    end = 0
+    for number in sorted(added):
+        start, stop = file.span(number)
+        if stop <= end:
+            continue
+        start = max(end, start - 2000, *(text.rfind(char, 0, start) + 1 for char in ";{}"))
+        end = stop
+        for match in CALL.finditer(text, start, stop):
+            if match.group(1) not in names:
+                yield match
+
+
+def misfits(world, files, want, looked=lambda file: CALL.finditer(file.text)):
+    """A call of a free function of the same file with a number of
+    arguments that no function of the name takes, there or in what the file
+    includes."""
+    out = []
+    for path in files:
+        file = world.file(path)
+        if file is None:
+            continue
+        made, opens = collections.defaultdict(list), set()
+        for function in file.functions:
+            opens.add(function.open)
+            made[function.name].append(function)
+        free = {name for name, held in made.items() if name not in KEYWORDS and all(f.owner is None for f in held)
+                and not any(f.cfg for f in held)}
+        fit = {}
+        for match in looked(file):
+            name = match.group(1)
+            if name not in free or match.end() - 1 in opens or name in fit and fit[name] is None:
+                continue
+            count = arguments(file, match.end() - 1)
+            if name not in fit:
+                fit[name] = [function.arity() for function in made[name]]
+            if count is None or fits(count, fit[name]):
+                continue
+            if declares(file, match) or makes(file.text, match.start()) or file.conditional(match.start()) or \
+                    (name in COMMON or name == "tr") and holder(file, match.start(), None):
+                continue                        # tr() in a class of Qt's is the class's
+            seen = every_of(world, path, file, name)
+            fit[name] = seen
+            if seen is None or fits(count, seen):
+                continue
+            first = made[name][0]
+            takes = " or ".join(sorted({f"{low}" if low == high else f"{low} to {'any' if high is None else high}" for low, high in seen}))
+            out.append(Finding([(path, file.line(match.start())), (path, first.line())],
+                               f"{name}() is given {count}, but takes {takes} (line {first.line()})", (path, name, count)))
+    return out
+
+
+def is_value(text, name):
+    """Whether a text declares or sets a value of a name anywhere."""
+    for at in treelib.places(text, name):
+        before, after = text[max(0, at - 80):at], text[at + len(name):at + len(name) + 80].lstrip()
+        if re.match(r"=(?!=)|\{", after) or \
+                after[:1] in (",", ";", ")") and re.search(r"[\]>&*\w]\s+[&*]*\Z|[\]>\w]\s*[&*]+\s*\Z", before) or \
+                re.search(r"\[[^\]\n]*\Z", before) and re.match(r"[^\]\n]*\]\s*[=:]", after):
+            return True
+    return False
+
+
+def every_of(world, path, file, name):
+    """The arities of all functions of a name that a file sees; None when
+    something else may be called by it: a value, a class, a macro."""
+    if is_value(file.text, name):
+        return None
+    out = []
+    for other in world.closure(path)[0]:
+        source = world.file(other)
+        if name not in source.words():
+            continue
+        if name in world.glance(other).macros or held_value(source, name) or any(made == name for _, made, _, _ in source.classes) or \
+                re.search(r"#\s*define\s+%s\b" % name, source.raw) or re.search(r"\busing\b[^;]*\b%s\s*;" % name, source.text):
+            return None
+        out += [function.arity() for function in source.functions if function.name == name]
+    return out
+
+
+def check_v(after, before, sides):
+    def read(world, files, want):
+        if world is before:
+            return misfits(world, files, want)
+        return misfits(world, files, want, lambda file: calls(file, sides.lines(file.path)[0], altered(after, before, file.path)))
+    return slipslib.new(read, after, before, sides, changed(sides))
+
+
+# ------------------------------------- W: the bridge's headers in test_app
+
+UNIT_LISTS = ("app/CMakeLists.txt", "app/tests/unit/")
+UNIT_SOURCES = re.compile(r"\b(?:qt_add_executable|add_executable|target_sources)\s*\(\s*test_app\b([^()]*)\)")
+
+
+def unit_lists(tree):
+    return [path for path in tree.files if path == UNIT_LISTS[0] or path.startswith(UNIT_LISTS[1]) and path.endswith(".cmake")]
+
+
+def unit_sources(tree, lists):
+    """The sources that some CMake files give test_app."""
+    out = set()
+    for path in lists:
+        text = re.sub(r"#[^\n]*", "", tree.read(path) or "")
+        for match in UNIT_SOURCES.finditer(text):
+            out.update("app/" + word for word in match.group(1).split() if word.endswith(SOURCES) and "$" not in word)
+    return {posixpath.normpath(path) for path in out}
+
+
+def bridge_chain(world, path, made):
+    """[(file, index of the include it goes on by)] from a file to a header
+    of the bridge, None when it reaches none. test_app looks beside the file
+    and in app/; an include under an #if is not followed."""
+    if path in made:
+        return made[path]
+    made[path] = None                           # a circle
+    for at, quoted, angled in world.includes(path):
+        name = quoted or angled
+        bridge = name == "rust/cxx.h" or name.endswith(".rs.h")
+        if bridge:
+            chain = []
+        else:
+            beside = posixpath.normpath(posixpath.join(posixpath.dirname(path), name))
+            other = next((other for other in (beside, posixpath.normpath("app/" + name)) if world.tree.key(other)), None)
+            chain = bridge_chain(world, other, made) if other else None
+        if chain is not None and not world.file(path).conditional(at):
+            made[path] = [(path, at)] + chain
+            break
+    return made[path]
+
+
+def reaches_bridge(world, files, want):
+    """`files`: sources of test_app; what brought the slip may be a header
+    or a list, so every place counts."""
+    out, made = [], {}
+    for path in files:
+        chain = bridge_chain(world, path, made) if world.tree.key(path) else None
+        if not chain:
+            continue
+        last, at = chain[-1]
+        name = next(quoted or angled for start, quoted, angled in world.includes(last) if start == at)
+        way = " > ".join([other[4:] if other.startswith("app/") else other for other, _ in chain[1:]] + [name])
+        out.append(Finding([(path, world.file(path).line(chain[0][1])), (last, world.file(last).line(at))],
+                           f"test_app has no bridge, and this source of it reaches {way}", (path, "bridge")))
+    return out
+
+
+def check_w(after, before, sides):
+    """Only a file with a new include, or a source new to the program, can
+    have opened a way to the bridge."""
+    lists = [path for path in unit_lists(after.tree) if after.tree.key(path) != before.tree.key(path)]
+    listed = unit_sources(after.tree, lists)
+    made, ways = {}, []
+    for path in changed(sides):
+        if path.startswith("app/") and {row[1:] for row in after.includes(path)} - {row[1:] for row in before.includes(path)} \
+                and bridge_chain(after, path, made):
+            ways.append(path)
+    if ways:
+        listed |= unit_sources(after.tree, unit_lists(after.tree)) & set().union(*(after.includers(path) for path in ways))
+    if not listed:
+        return []
+    was = unit_sources(before.tree, unit_lists(before.tree))
+    found = reaches_bridge(after, sorted(listed), slipslib.everything)
+    old = {finding.key for finding in reaches_bridge(before, sorted({f.places[0][0] for f in found} & was), slipslib.everything)} if found else ()
+    return [finding for finding in found if finding.key not in old]
+
+
+# ------------------------------------------ X: a class without its header
+
+CLASS_NAME = re.compile(r"(?<![\w:.>])([A-Z][a-z]\w{3,})(?=\s*(?:::\s*\w|[&*]|\s\w+\s*[;({=,)]|>))")
+
+
+def without_class(world, files, want):
+    """A class of ours that a file of app/ names while nothing it includes
+    has the name at all. Where only `class X;` is seen, F tells."""
+    spots = {}
+    for path in files:
+        file = world.file(path)
+        if file is None or not path.startswith("app/"):
+            continue
+        own = {name for _, name, _, _ in file.classes} | {name for _, name, _, _ in file.forwards}
+        for match in slipslib.matches(CLASS_NAME, file.text, want.spans(path, file.text)):
+            name, at = match.group(1), match.start()
+            if name not in own and (path, name) not in spots and not file.conditional(at) and \
+                    want(path, file.line(at), file.line(at), (name,)):
+                spots[(path, name)] = at
+    if not spots:
+        return []
+    ours = world.tree.files_with(sorted({"@c:" + name for _, name in spots}), HEADERS + SOURCES)
+    ours = {mark[3:] for held in ours.values() for mark in held}
+    having = collections.defaultdict(set)
+    for path, held in world.tree.files_with(sorted(ours), CPP + (".inc", ".ipp")).items() if ours else ():
+        for name in held:
+            having[name].add(path)
+    out = []
+    for (path, name), at in spots.items():
+        if name not in ours:
+            continue
+        included = world.closure(path)[0][1:]
+        if any(name in world.file(other).words() for other in having[name].intersection(included)):
+            continue
+        homes = world.defined([name])[name]
+        if not homes or any(not whole_class(world, home, name) for home, _ in homes):
+            continue
+        # The bridge's own headers bring classes of core/ along.
+        if any(not home.startswith("app/") for home, _ in homes) and any(
+                (quoted or angled).endswith(".rs.h") for other in [path] + included for _, quoted, angled in world.includes(other)):
+            continue
+        file = world.file(path)
+        if re.search(r"\b(?:class|struct|enum|using|typedef|typename|namespace)\s+(?:class\s+)?%s\b|#\s*define\s+%s\b" % (name, name), file.raw):
+            continue
+        out.append(Finding([(path, file.line(at)), (homes[0][0], 1)],
+                           f"{name} is used without {homes[0][0]}, which defines it", (path, "class", name)))
+    return out
+
+
+def whole_class(world, home, name):
+    """Whether a header of the app or of its libraries defines a class
+    outside every other: a nested one is seen without its name's header."""
+    if not home.startswith(("app/", "geometry/", "core/")) or home.endswith(SOURCES):
+        return False
+    file = world.file(home)
+    return not re.search(r"\w::%s\b" % name, file.text) and not any(
+        body[0] < start < body[1] for _, _, _, body in file.classes for _, other, start, _ in file.classes if other == name)
+
+
+def check_x(after, before, sides):
+    return slipslib.new(without_class, after, before, sides, changed(sides))
+
+
 CHECKS = {
     "C": ("one name for two values of a block", check_c),
     "D": ("definitions twice", check_d),
     "E": ("calls in the old way", check_e),
     "F": ("names without their header", check_f),
     "G": ("test helpers that are not linked", check_g),
+    "R": ("a function beside a namespace of its name", check_r),
+    "S": ("a function sought in the wrong namespace", check_s),
+    "T": ("macros given too many arguments", check_t),
+    "U": ("raw strings too long for MSVC", check_u),
+    "V": ("calls in a file that no longer fit", check_v),
+    "W": ("the bridge's headers in test_app", check_w),
+    "X": ("classes without their header", check_x),
 }
 # (on a branch, on a merged tree): README.md has the numbers.
 ENABLED = {letter: (True, True) for letter in CHECKS}

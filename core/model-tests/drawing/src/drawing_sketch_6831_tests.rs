@@ -570,14 +570,15 @@ fn a_turned_view_keeps_the_lines_on_its_drafting() {
     );
     let answer = sketch(&doc, 1);
     no_warnings(&answer);
-    // Where a click finds the drafted line, the sketch has it.
+    // Where a click finds the drafted line, turned with the view
+    // (mitcad#6837), the sketch has it.
     let place = point(
         &query(&doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0]["views"][0]["place"],
     );
     let on = |p: P2| {
         [
-            place[0] + PLAN.scale * (p[0] - PLAN.middle[0]),
-            place[1] + PLAN.scale * (p[1] - PLAN.middle[1]),
+            place[0] - PLAN.scale * (p[1] - PLAN.middle[1]),
+            place[1] + PLAN.scale * (p[0] - PLAN.middle[0]),
         ]
     };
     let picked = query(

@@ -4,13 +4,12 @@
 // there (mitcad#4173).
 //
 // A block 50 x 50 x 10 with a pin of radius 2.5 and height 5 on its top,
-// the pin's axis d from the sides x = 0 and y = 0, all of it at tolerance
-// 1e-4 (as a body read from a file) or as built (edges of 1e-7, as the
-// import's replay builds the body: the rounding's own tolerance of 1e-4
-// holds there). The pin's foot is rounded with 2: the
+// the pin's axis d from the sides x = 0 and y = 0, all of it at tolerance 1e-4
+// (as a body read from a file) or as built (edges of 1e-7: the rounding's own
+// tolerance of 1e-4 holds there). The pin's foot is rounded with 2: the
 // rounding's contact circle on the top has radius 4.5, so at d = 4.5 it
-// touches both sides' top edges, at d = 4.5 - 1.8e-6 it runs past them by
-// that much and at d = 4.5 + 1.8e-6 it stays that far inside. Within the
+// touches both sides' top edges, at d = 4.5 - 1.8e-6 it runs past them by that
+// much and at d = 4.5 + 1.8e-6 it stays that far inside. Within the
 // edges' tolerance all three are the touching case: one torus, the top
 // split into the main face and the corner piece between the corner, the
 // two edges and the circle (4.5^2 - pi 4.5^2 / 4), which meet at the two

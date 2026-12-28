@@ -2,13 +2,19 @@
 # A Timeline strip cell's and the marker's tooltip clear of what it tells
 # about (mitcad#6004) with the strip in a window of its own (View › Panels ›
 # Timeline in Separate Window, mitcad#3663), on timeline-filter-default.json,
-# run by tools/ui-timeline-tooltip-place-test.sh in the Floating layout:
-# a feature's cell, a sketch's cell and, Lid activated, the marker; each
+# the second half of the Floating run of
+# tools/ui-timeline-tooltip-place-test.sh: that test puts these steps after
+# timeline-tooltip-place.mitcad-ui's, whose end leaves Lid active. The strip
+# goes back into the design window at the end, for the runs after it.
+# A feature's cell, a sketch's cell and, Lid activated, the marker; each
 # tooltip right above (below where the screen has no room above) and the
 # whole cell left to a click.
-expect-ever 'View area'
-wait-idle
 
+# Every feature in the strip again.
+mark
+model-command '{"cmd":"activate_component","component":"Root"}'
+wait-log '^Timeline filter: Active Component [(]Root[)] with Subcomponents: 4 of 4 features$'
+wait-idle
 mark
 command view.timeline_window
 wait-log '^Timeline in its own window: '
@@ -29,4 +35,9 @@ mark
 timeline-tooltip-clear marker
 wait-log '^Timeline tooltip: Timeline marker: '
 wait-log '^Timeline tooltip clear of marker: (above|below), 4 px$'
+timeline-leave
+mark
+command view.timeline_window
+wait-log '^Timeline back in the design window$'
+wait-idle
 expect-never 'TestDriver: FAIL'

@@ -20,12 +20,11 @@
 //
 // The result: one valid solid, hollow through all four ends, the wall 2
 // thick under the top and round each arm, the cavity the body less the
-// wall to within 1 % of the exact full round's (the plate 16 high from
+// wall within 1e-5 of the exact full round's (the plate 16 high from
 // z = 2 less the corners' cylinders of 40 less the tori (40, 8), built here
-// by hand; the fillet may
-// build the rounding 0.1 % smaller, where the geometry kernel's fillet
-// cannot take the side face away exactly), no note of a missing wall, and
-// the top's name kept on the outside of the wall.
+// by hand), no note of a missing wall, and the top's name kept on the
+// outside of the wall. (A fillet that builds the rounding 0.1 % smaller,
+// where it cannot take the side face away exactly, fails here.)
 //
 // The same plate with its cuts rounded exactly (built by hand: the
 // corners' cylinders of 40 less the tori (40, 10) cut away), as a stored
@@ -250,8 +249,7 @@ void test_full_round_plate_shelled_with_its_ends_open() {
   CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
   std::string top;
   const ShellSpec spec = ends_open(*body, top);
-  // (The rounding may be built 0.1 % smaller: the cavity within 1 %.)
-  check_shelled("the reported sequence", *body, spec, top, 0.01 * volume_of(exact_cavity()));
+  check_shelled("the reported sequence", *body, spec, top, 1e-5 * volume_of(exact_cavity()));
 }
 
 // The plate with its cuts rounded exactly (a stored body, as a design brings

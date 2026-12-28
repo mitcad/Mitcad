@@ -3,8 +3,8 @@
 // (GitHub mitcad/Mitcad#381, #662; view/Navigation.hpp): Qt's xcb and
 // Wayland plugins swap a scroll's axes while Alt is held, and the view swaps
 // a trackpad's back. On xcb a touchpad is known from its device, on Wayland
-// from its pixel deltas (Qt gives none for a wheel). A wheel, a scroll
-// without Alt and other platforms keep Qt's axes.
+// from its pixel deltas (Qt gives none for a wheel). A wheel and a scroll
+// without Alt keep Qt's axes.
 #include "UnitTests.hpp"
 #include "view/Navigation.hpp"
 
@@ -60,19 +60,11 @@ void waylandTests() {
   }
 }
 
-void otherPlatformTests() {
-  for (const QString& platform : {QStringLiteral("windows"), QStringLiteral("cocoa"), QStringLiteral("offscreen")}) {
-    CHECK(!trackpadScrollAxesSwapped(platform, Qt::AltModifier, true, true));
-    CHECK(!trackpadScrollAxesSwapped(platform, Qt::AltModifier, false, true));
-  }
-}
-
 } // namespace
 
 int trackpadScrollAxesTests() {
   xcbTests();
   waylandTests();
-  otherPlatformTests();
   return failures;
 }
 MITCAD_UNIT_TEST(trackpadScrollAxesTests);

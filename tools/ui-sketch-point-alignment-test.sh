@@ -67,5 +67,7 @@ point_alignment() {
 }
 
 point_alignment "Floating" floating
-point_alignment "Docked" docked
+if ui_layout_part docked; then
+  point_alignment "Docked" docked
+fi
 ui_finish 'UI sketch point alignment'

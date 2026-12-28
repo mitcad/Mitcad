@@ -13,6 +13,17 @@
 //! as left out with its reason, as sketch profiles that cannot be copied
 //! are (`profile_links.rs`).
 //!
+//! The link moves more than the path: a Sweep's curves, profile curves and
+//! profiles without a link of their own, and a Loft's sections, that are of
+//! the same sketch (mitcad#7076). A feature that picks such in a sketch
+//! outside gets a copy of the sketch where the link shows it, as an
+//! extrusion's profiles do ([`Document::sketch_copy`]), and names it in the
+//! sketch's place, the path too (mitcad#7081). Where the sketch cannot be
+//! copied (a 3D sketch), all of it stays as it is, with its link, and is
+//! listed as left out with the reason, as a profile that cannot be copied.
+//! Save Component as Design is refused while a path or a profile is left
+//! out, and its refusal is that list (`save_component.rs#unfreezable`).
+//!
 //! The other operations carry the links as they carry a construction
 //! feature's `datum_links`: copies (`copy.rs`), occurrences moved to
 //! another parent (`reparent.rs`), Move Features into a Component
@@ -20,8 +31,11 @@
 //! Discard History (`save_component.rs#relink`) and Replace Component
 //! (`replace_component/picks.rs`).
 
+use std::collections::HashMap;
+
+use super::profile_links::{SketchCopies, picks_in_copies};
 use super::save_component::{CutKind, CutReference, note_left_out};
-use super::{Document, ModelError};
+use super::{DocState, Document, ModelError};
 use crate::features::geom_ref::{FixedCurve, PathRef};
 use crate::features::path::{CurvePath, SketchResult};
 use crate::features::{FeatureDef, FeatureEntry};
@@ -35,19 +49,43 @@ use crate::transform::Transform;
 const NO_RESULT: &str = "its curves have no result to freeze";
 const NOT_FIXED: &str = "a fixed path cannot hold one of its curves";
 
+/// Whether `def`, a Pipe, a Sweep or a Loft, takes more of `feature` through
+/// its `datum_links` than its paths: curves, sections, points or a profile
+/// without a link of its own (mitcad#7081).
+fn picks_beside_paths(def: &FeatureDef, feature: FeatureUid) -> bool {
+    let mut rest = def.clone();
+    for path in rest.linked_paths_mut() {
+        if path.linkable_feature() == Some(feature) {
+            *path = CurvePath::Path(PathRef::Fixed(Vec::new()));
+        }
+    }
+    for slot in rest.profile_slots_mut() {
+        if slot.link.is_some() {
+            *slot.sketch = FeatureUid::MISSING;
+        }
+    }
+    rest.info().references().features.contains(&feature)
+}
+
 impl<K: Kernel> Document<K> {
     /// Freezes the paths `def` (the definition of `entry`, a feature of a
-    /// saved component) runs along curves outside it (see the module
-    /// documentation), each noted in `references`.
+    /// saved component) runs along curves outside it, and what else it
+    /// picks in their sketches (see the module documentation), each noted
+    /// in `references`. The sketches copied for it go to `state` and
+    /// `copies`, as [`Self::freeze_profiles`]' do. Returns those it names a
+    /// copy of now, each with the copy.
     pub(super) fn freeze_paths(
         &self,
+        state: &mut DocState,
         entry: &FeatureEntry,
         def: &mut FeatureDef,
         outside: &dyn Fn(&OccurrenceLink) -> bool,
+        copies: &mut SketchCopies,
         references: &mut Vec<CutReference>,
-    ) -> Result<(), ModelError> {
+    ) -> Result<HashMap<FeatureUid, FeatureUid>, ModelError> {
+        let mut copied = HashMap::new();
         let Some(links) = def.path_links() else {
-            return Ok(());
+            return Ok(copied);
         };
         let cut: Vec<(FeatureUid, OccurrenceLink)> = links
             .iter()
@@ -55,6 +93,22 @@ impl<K: Kernel> Document<K> {
             .map(|(feature, link)| (*feature, link.clone()))
             .collect();
         for (feature, link) in cut {
+            let target = self.state.assembly.path_name(&link.source.0);
+            if picks_beside_paths(def, feature) {
+                let copy = self.sketch_copy(state, entry, feature, &link, copies)?;
+                if let Ok(copy) = copy {
+                    // The path is the same one along the copy's curves.
+                    if let Some(links) = def.path_links_mut() {
+                        links.remove(&feature);
+                    }
+                    *def = picks_in_copies(def, &HashMap::from([(feature, copy)]), outside)?;
+                    copied.insert(feature, copy);
+                }
+                let why = copy.err();
+                note_left_out(references, entry, CutKind::Profile, target.clone(), why);
+                note_left_out(references, entry, CutKind::Path, target, why);
+                continue;
+            }
             let transform = self.frozen_transform(entry.component, &link)?;
             // Each path along the feature's curves on its own: a path and a
             // rail may run along other curves of one sketch.
@@ -74,15 +128,9 @@ impl<K: Kernel> Document<K> {
             {
                 links.remove(&feature);
             }
-            note_left_out(
-                references,
-                entry,
-                CutKind::Path,
-                self.state.assembly.path_name(&link.source.0),
-                left,
-            );
+            note_left_out(references, entry, CutKind::Path, target, left);
         }
-        Ok(())
+        Ok(copied)
     }
 
     /// The pieces of `path`, which runs along the curves of `feature` (a

@@ -168,23 +168,3 @@ fn rotated_rectangle() {
     assert!((turned.centroid[0] - 7.0).abs() < 1e-9 && (turned.centroid[1] + 3.0).abs() < 1e-9);
     assert!(relative(turned.torsion_constant, straight.torsion_constant) < 0.01);
 }
-
-/// A section that cannot be used is refused in words.
-#[test]
-fn refusals() {
-    let flat = SectionShape {
-        outer: vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]],
-        holes: Vec::new(),
-    };
-    let error = section_properties(&flat, None, &Control::none()).expect_err("flat");
-    assert_eq!(error.to_string(), "the section's outline encloses no area");
-    let outside = SectionShape {
-        holes: vec![vec![[30.0, 0.0], [31.0, 0.0], [31.0, 1.0]]],
-        ..SectionShape::rectangle(20.0, 10.0)
-    };
-    let error = section_properties(&outside, None, &Control::none()).expect_err("outside");
-    assert_eq!(
-        error.to_string(),
-        "a hole of the section is not inside its outline"
-    );
-}

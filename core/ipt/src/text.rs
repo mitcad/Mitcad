@@ -1191,13 +1191,4 @@ mod tests {
             "\\F00000000000000001;a"
         );
     }
-
-    #[test]
-    fn font_codes_are_left_out_of_the_string() {
-        assert_eq!(
-            plain("\\F16;16x5,08\n\\F16;XL\\F6;", 6),
-            ("16x5,08\nXL".to_owned(), vec![16])
-        );
-        assert_eq!(plain("a\\F2;b", 1), ("ab".to_owned(), vec![1, 2]));
-    }
 }

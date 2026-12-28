@@ -24,7 +24,7 @@ work=$UI_OUT/files
 rm -rf "$work"
 mkdir -p "$work/shots"
 server=""
-trap '[ -n "$server" ] && kill "$server" 2> /dev/null' EXIT
+trap '[ -n "$server" ] && kill "$server" 2> /dev/null; ui_cleanup' EXIT
 # run <scenario> <script>: a fresh stand-in, the app driven by the script.
 run() {
   [ -n "$server" ] && kill "$server" 2> /dev/null
@@ -37,6 +37,7 @@ run() {
   done
   [ -s "$work/address" ] || { cat "$work/server-$1.log"; echo 'FAIL: the stand-in service did not start' >&2; exit 1; }
   MITCAD_CLOUD_SERVICE=$(cat "$work/address") MITCAD_TEST_KEYCHAIN=off MITCAD_TEST_CLOUD_ENABLED=1 \
+    MITCAD_TEST_CLOUD_WORKING_COPIES="$work/working-copies-$1" \
     MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null" MITCAD_CLOUD_SHOTS=$work/shots \
     MITCAD_TEST_INPUT=$here/ui-scripts/$2 \
     ui_run_app "cloud-$1" --ui=qt --no-recovery --no-mcp --no-native-dialogs

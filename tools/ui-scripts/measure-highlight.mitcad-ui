@@ -7,7 +7,7 @@
 # first box's top edge at x = 40 (Length 20 mm) and the second box's top
 # edge at x = 60 (Minimum distance 30 mm, Δx 20, Δy 10, Δz 20 mm). Started
 # in the light colour scheme (MITCAD_TEST_COLOR_SCHEME=light, the theme
-# System); MITCAD_TEST_LAYOUT names the run's pictures. From the top:
+# System). From the top:
 #   1. A straight edge: the pointer over its callout's Length lights the
 #      panel's "1 Length" row, light: the fill is HoverFill, the name and
 #      the number Text, of the light surface.
@@ -43,8 +43,6 @@ hover-logged '^Measure readout callout pick1 at '
 wait-log '^Measure readout hovered: 1 Length$'
 wait-log '^Panel Measure result 1 Length highlighted$'
 wait-log '^Panel Measure result 1 Length highlight: HoverFill (#[0-9a-f]{8}), Text (#[0-9a-f]{8}) of the light surface; drawn fill \1, name \2, value \2$'
-screenshot '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-1-length-light.png'
-screenshot-widget commandDock '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-1-length-light-panel.png'
 
 # 2. Dark with the row lit, then the pointer away.
 mark
@@ -53,13 +51,10 @@ wait-log '^Panel Measure result 1 Length highlight: HoverFill (#[0-9a-f]{8}), Te
 wait-idle
 sleep 500
 expect-no-log '^Panel Measure result highlight none$'
-screenshot '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-2-length-dark.png'
-screenshot-widget commandDock '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-2-length-dark-panel.png'
 mark
 pointer-logged move '^Measure readout callout pick1 at ' none 0 -160
 wait-log '^Measure readout hovered: none$'
 wait-log '^Panel Measure result highlight none$'
-screenshot-widget commandDock '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-2-left-dark-panel.png'
 
 # 3. The pair, dark: the distance, Δx and the second pick's Length.
 mark
@@ -78,20 +73,16 @@ hover-logged '^Measure readout callout distance at '
 wait-log '^Measure readout hovered: Minimum distance$'
 wait-log '^Panel Measure result Minimum distance highlighted$'
 wait-log '^Panel Measure result Minimum distance highlight: HoverFill (#[0-9a-f]{8}), Text (#[0-9a-f]{8}) of the dark surface; drawn fill \1, name \2, value \2$'
-screenshot '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-3-distance-dark.png'
-screenshot-widget commandDock '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-3-distance-dark-panel.png'
 mark
 hover-logged '^Measure readout callout dx at '
 wait-log '^Measure readout hovered: .x$'
 wait-log '^Panel Measure result .x highlighted$'
 wait-log '^Panel Measure result .x highlight: HoverFill (#[0-9a-f]{8}), Text (#[0-9a-f]{8}) of the dark surface; drawn fill \1, name \2, value \2$'
-screenshot-widget commandDock '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-3-dx-dark-panel.png'
 mark
 hover-logged '^Measure readout callout pick2 at '
 wait-log '^Measure readout hovered: 2 Length$'
 wait-log '^Panel Measure result 2 Length highlighted$'
 wait-log '^Panel Measure result 2 Length highlight: HoverFill (#[0-9a-f]{8}), Text (#[0-9a-f]{8}) of the dark surface; drawn fill \1, name \2, value \2$'
-screenshot-widget commandDock '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-3-length2-dark-panel.png'
 # The first pick's callout, kept after the second pick (mitcad#5213),
 # lights the first pick's row.
 mark
@@ -109,8 +100,6 @@ wait-log '^Panel Measure result .x highlight: HoverFill (#[0-9a-f]{8}), Text (#[
 wait-idle
 sleep 500
 expect-no-log '^Panel Measure result highlight none$'
-screenshot '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-4-dx-light.png'
-screenshot-widget commandDock '${MITCAD_TEST_WORK}/measure-highlight-${MITCAD_TEST_LAYOUT}-4-dx-light-panel.png'
 # Use the lower-left margin of the viewport. An offset from the face
 # can land on the first pick's callout when the Docked viewport is narrow.
 mark

@@ -141,10 +141,10 @@ impl DepthFault {
 /// view) or the one a detail (of a detail …) enlarges; None for the
 /// others, which have none.
 pub(super) fn local_owner(sheet: &DrawingSheet, id: u32) -> Option<&DrawingView> {
-    let mut view = sheet.view(id)?;
-    for _ in 0..=sheet.views.len() {
+    let mut view = sheet.known_view(id)?;
+    for _ in 0..=sheet.views.len() + sheet.elsewhere.len() {
         match view.kind {
-            ViewKind::Detail { parent, .. } => view = sheet.view(parent)?,
+            ViewKind::Detail { parent, .. } => view = sheet.known_view(parent)?,
             ViewKind::Base { .. } | ViewKind::Projected { .. } | ViewKind::Auxiliary { .. } => {
                 return Some(view);
             }
@@ -155,18 +155,20 @@ pub(super) fn local_owner(sheet: &DrawingSheet, id: u32) -> Option<&DrawingView>
 }
 
 /// Whether the view `on` can give the depth of a local section of the
-/// view `host` (mitcad#3854): another view of the sheet, of the same base
-/// view, looking across `host`'s direction.
+/// view `host` (mitcad#3854): another view of the drawing, of the same base
+/// view or one that shows the same, looking across `host`'s direction; one
+/// moved to another sheet gives it still (mitcad#6961).
 fn compatible(sheet: &DrawingSheet, host: u32, on: u32) -> Result<Vec3, DepthFault> {
     if on == host {
         return Err(DepthFault::SameView);
     }
-    if sheet.view(on).is_none() {
+    if sheet.known_view(on).is_none() {
         return Err(DepthFault::ViewGone);
     }
     let host_eye = sheet.axes(host).map_err(|_| DepthFault::ViewGone)?.0;
     let on_eye = sheet.axes(on).map_err(|_| DepthFault::ViewGone)?.0;
-    if sheet.subject_view(on).is_none() || sheet.subject_view(on) != sheet.subject_view(host) {
+    // One converted to a base view (mitcad#6966) shows what it showed.
+    if !sheet.shows_the_same(on, host) {
         return Err(DepthFault::OtherSubject);
     }
     if dot(host_eye, on_eye).abs() > SQUARE {
@@ -319,6 +321,10 @@ pub(super) fn depth_ref_of<K: Kernel>(
         .sheets
         .get(si)
         .ok_or_else(|| ApiError("the view's sheet is gone".to_owned()))?;
+    // Picked on the sheet itself.
+    if sheet.view(input.view).is_none() {
+        return Err(ApiError(DepthFault::ViewGone.refusal().to_owned()));
+    }
     let eye = compatible(sheet, host, input.view).map_err(|f| ApiError(f.refusal().to_owned()))?;
     let evaluated = doc.evaluate_views(drawing, si);
     let view = doc

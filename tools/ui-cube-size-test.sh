@@ -7,7 +7,7 @@
 # through the real UI, the shared input script
 # tools/ui-scripts/cube-size.mitcad-ui (also run by
 # app.ui-windows-cube-size) on a new design, Floating: 75 % and 150 % from
-# the cube's right-click menu and from Preferences > Display; the cube, its
+# the cube's right-click menu and from Preferences > 3D View; the cube, its
 # Home button and its arrows follow the size, no two buttons overlap at
 # 75 %, a click on the cube's top face still turns the view to Top, and the
 # Command card on the upper right moves below the larger cube at once.

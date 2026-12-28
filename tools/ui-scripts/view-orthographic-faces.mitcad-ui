@@ -130,11 +130,15 @@ command view.iso
 wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up .* [(]perspective, perspective with orthographic faces[)]$' 30
 capture-view-orientation before_xy
 capture-view-height before_xy_height
-capture-view-target before_xy_target
 mark
 command sketch.create
 wait-log '^Datum xy at '
 wait-idle
+# The pan Cancel puts back is the one the plane is picked in: Create Sketch
+# first moves the view so that the origin planes lie clear of the Floating
+# cards (mitcad#1990), in a 1024 px wide window (Windows' session 0) by
+# 13 mm.
+capture-view-target before_xy_target
 click-logged '^Datum xy at '
 wait-log '^Sketch started on xy'
 expect-view-projection orthographic

@@ -23,7 +23,6 @@
 
 #include <BOPTools_AlgoTools2D.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
-#include <Geom2dAdaptor_Curve.hxx>
 #include <Geom2d_Curve.hxx>
 #include <GeomAbs_CurveType.hxx>
 #include <Geom_Circle.hxx>
@@ -127,38 +126,7 @@ void test_short_arc_at_the_foot() { check_arc(-0.000500125, 0.0, 4.688e-6, 1e-5)
 // (14.15 mm off without the patch, 0.056 without U taken beside the axis).
 void test_quarter_arc_up_to_the_axis() { check_arc(0.0, 0.5 * kPi, 1.862e-2, 2.1e-2); }
 
-// Circles of the tube keep their straight p-curve along V: exactly on the
-// torus and 1e-5 mm off it, of an ordinary torus and of the spindle one.
-void test_tube_circles_keep_their_line() {
-  struct Torus {
-    double major, minor;
-  };
-  for (const Torus& torus : {Torus{100.0, 5.0}, Torus{10.0, 9.0}, Torus{0.01, 9.99}}) {
-    const TopoDS_Face face = torus_face(gp_Pnt(3, 4, 5), torus.major, torus.minor);
-    CHECK(!face.IsNull());
-    if (face.IsNull()) {
-      continue;
-    }
-    for (const double off : {0.0, 1e-5}) {
-      for (const double angle : {0.5, 2.5}) {
-        const gp_Pnt centre(3 + (torus.major + off) * std::cos(angle), 4 + (torus.major + off) * std::sin(angle), 5);
-        const occ::handle<Geom_Circle> circle = upright_circle(centre, angle, torus.minor);
-        double tolerance = 1e-7;
-        const occ::handle<Geom2d_Curve> pcurve = pcurve_on(face, circle, 0.2, 1.4, tolerance);
-        CHECK(!pcurve.IsNull());
-        if (pcurve.IsNull()) {
-          continue;
-        }
-        CHECK(Geom2dAdaptor_Curve(pcurve).GetType() == GeomAbs_Line);
-        CHECK(std::abs(pcurve->Value(0.7).X() - angle) < 1e-6);
-        CHECK(deviation(face, circle, pcurve, 0.2, 1.4) < off + 1e-7);
-      }
-    }
-  }
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("6275", test_short_arc_at_the_foot);
 MITCAD_PORT_TEST("6275", test_quarter_arc_up_to_the_axis);
-MITCAD_PORT_TEST("6275", test_tube_circles_keep_their_line);

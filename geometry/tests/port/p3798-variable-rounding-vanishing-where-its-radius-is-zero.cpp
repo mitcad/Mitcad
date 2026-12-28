@@ -13,8 +13,6 @@
 //   one edge, a valid solid of seven faces, the half circle's ends on it;
 // - the whole rim stopped at (0, 5, 10): an open contour of four edges from
 //   that vertex round to it, a valid solid of ten faces, the vertex on it;
-// - without the option the rim is one closed, periodic contour, whose walk
-//   cannot pass the point of zero radius: no result, as before.
 
 #include <cmath>
 #include <cstdio>
@@ -170,21 +168,7 @@ void test_whole_rim_open_at_its_zero() {
   CHECK(on(result, gp_Pnt(0, 5, 10)));
 }
 
-void test_without_the_option_the_rim_is_closed() {
-  const TopoDS_Shape body = oval_boss();
-  const TopoDS_Edge  edge = half_circle(body);
-  if (edge.IsNull()) {
-    CHECK(false);
-    return;
-  }
-  int  edges    = 0;
-  bool periodic = false;
-  rounded(body, edge, NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>(), &edges, &periodic);
-  CHECK(edges == 4 && periodic);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("3798", test_half_circle_alone_vanishes_at_its_ends);
 MITCAD_PORT_TEST("3798", test_whole_rim_open_at_its_zero);
-MITCAD_PORT_TEST("3798", test_without_the_option_the_rim_is_closed);

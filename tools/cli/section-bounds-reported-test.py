@@ -12,7 +12,12 @@ rails that bulge to X +-48.557 at Z 82.9; its bottom edge rounded (Fillet1),
 a 27 mm neck 12 mm up to Z 253 (Extrude1), shelled 2 mm inside with the
 neck's end open (Shell1: its inner faces are offset surfaces of the loft's),
 the shoulder's edge rounded (Fillet2) and an M27x3 thread modeled on the
-neck (Thread1). Body1's box failed there ("bounding box:
+neck (Thread1). Shell1 is built with one warning (mitcad#6761): the geometry
+kernel's offset of Fillet1's rounding, the wall's inside there, is a face it
+can make no triangles of, so the 3D view leaves it out ("faces that could not
+be meshed (not drawn)" in the app's log of this design, before that warning
+was there too). Body1 is a valid solid all the same, its sections and its box
+as below. Body1's box failed there ("bounding box:
 GeomAdaptor_Surface::EvalD0: evaluation failed"), so Section Analysis could
 neither cut nor measure it (mitcad#2633 boxes faces whose surface has no
 value beyond them).
@@ -21,16 +26,17 @@ value beyond them).
   the face integrals Physical Properties sums): the faces whose integral
   fails are named with their surfaces, checked last so that the sections
   and the box below are seen first.
-- `mitcad-cli info --properties --json` gives Body1's box without an error
-  (Physical Properties' box, analysis::bounds, boxes a face OCCT's optimal
-  box fails on by its own trimmed box, mitcad#2668):
+- The `properties` query (what `mitcad-cli info --properties --json` asks)
+  gives Body1's box without an error (Physical Properties' box,
+  analysis::bounds, boxes a face OCCT's optimal box fails on by its own
+  trimmed box, mitcad#2668):
   Z 0 to 253, X at least to the rails' middle points (48.557 mm; the
   rails' splines run past them between their points: 49.876 mm), Y at
   least the 76 mm section's 38, both symmetric about the origin; and the
   box is the body's own: a plane 0.2 mm inside each of its six sides cuts
   the body (an offset face's enclosing box, its basis's poles grown by the
   wall, would reach 2 mm and more past it).
-- The `section` query (through `mitcad-cli mcp`, as the panel measures):
+- The `section` query, as the panel measures:
   - the reporter's plane, YZ moved 48 mm along X, cuts the body's outer
     wall where the rails bulge past it: one body cut, its section an area
     and an outline; the same in design coordinates (`world`, the panel's),
@@ -46,7 +52,9 @@ value beyond them).
     body) cuts nothing: the body kept whole, zero area and outline; flipped,
     it is removed whole.
 
-Skipped when the folder or the archive is not there.
+All in one `mitcad-cli mcp` session, which opens the design once and prints
+its time and the features that took a second or more. Skipped when the
+folder or the archive is not there.
 
   python3 section-bounds-reported-test.py --cli <mitcad-cli> --work <folder>
 """
@@ -59,8 +67,10 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 import zipfile
 
+import reported_designs
 import test_time_scale
 
 ARCHIVE = "6758c73a"  # the reporter's archive
@@ -72,6 +82,12 @@ PROTOCOL = "2025-11-25"
 
 BODY = "F16.b0"  # Body1
 FEATURES = ["F16", "F17", "F19", "F20", "F21", "F22"]  # Loft1 to Thread1
+SHELL = "F20"  # Shell1
+# Its one warning, and the one face it paints: Fillet1's rounding, whose wall
+# the kernel builds as a face without triangles (above).
+UNDRAWN = ("the geometry kernel built the wall of a face broken, so it cannot be drawn there; "
+           "try another wall thickness")
+ROUNDING = "F17:fillet(E{F16:side(c12[c3,c4])#0|F16:start("
 # The rails' bulge along X (their fitted splines' middle points), the neck's
 # end, the 95 x 76 mm section's half width along Y, the shell's wall.
 BULGE = 48.557
@@ -127,14 +143,29 @@ def near(actual, expected, tolerance):
     return abs(actual - expected) <= tolerance
 
 
+def check_shell(feature):
+    """Shell1 is built with the one warning of the one face that cannot be
+    drawn (above), and nothing else."""
+    notices = feature.get("notices") or []
+    places = notices[0].get("places") or [] if notices else []
+    check(feature.get("status") == "warning" and not feature.get("error") and len(notices) == 1 and
+          notices[0].get("level") == "warning" and notices[0].get("message") == UNDRAWN and
+          len(places) == 1 and places[0].get("kind") == "face" and places[0].get("body") == BODY and
+          str(places[0].get("name")).startswith(ROUNDING),
+          f"{SHELL} (Shell1): not built with the one warning of Fillet1's rounding: {feature}")
+    print("ok   Shell1 built, its one warning on the wall of Fillet1's rounding, which cannot be drawn")
+
+
 class Session:
     """mitcad-cli mcp over stdin and stdout, a reader thread for timeouts."""
 
     def __init__(self, cli, workspace):
-        self.stderr = open(os.path.join(workspace, "mcp-stderr.txt"), "wb")
+        self.log = os.path.join(workspace, "mcp-stderr.txt")
+        self.stderr = open(self.log, "wb")
+        self.started = time.monotonic()
         self.process = subprocess.Popen([cli, "mcp", "--workspace", workspace],
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=self.stderr)
+                                        stderr=self.stderr, env=dict(os.environ, MITCAD_LOG_TIMING="1"))
         self.messages = queue.Queue()
         self.next_id = 0
         threading.Thread(target=self.read, daemon=True).start()
@@ -186,20 +217,14 @@ class Session:
         self.process.stdin.close()
         self.process.wait(timeout=TIMEOUT)
         self.stderr.close()
+        with open(self.log, encoding="utf-8", errors="replace") as f:
+            reported_designs.print_times("the session", time.monotonic() - self.started, f.read())
 
 
-def check_box(cli, design):
-    """Body1's box from `mitcad-cli info --properties --json`."""
-    try:
-        run = subprocess.run([cli, "info", design, "--properties", "--json"], capture_output=True,
-                             timeout=TIMEOUT, check=False)
-    except subprocess.TimeoutExpired:
-        sys.exit("FAIL: mitcad-cli info timed out")
-    check(run.returncode == 0, f"mitcad-cli info failed ({run.returncode}): "
-          f"{run.stdout.decode(errors='replace')[-2000:]}{run.stderr.decode(errors='replace')[-2000:]}")
-    answer = json.loads(run.stdout)
-    bodies = [b for b in answer["properties"]["bodies"] if b["uid"] == BODY]
-    check(len(bodies) == 1, f"one entry for {BODY} in the properties: {answer['properties']['bodies']}")
+def check_box(answer):
+    """Body1's box from the `properties` query's answer."""
+    bodies = [b for b in answer["bodies"] if b["uid"] == BODY]
+    check(len(bodies) == 1, f"one entry for {BODY} in the properties: {answer['bodies']}")
     box = bodies[0].get("bbox")
     check(box is not None, f"{BODY} has no box: {bodies[0]}")
     low, high = box["min"], box["max"]
@@ -209,7 +234,7 @@ def check_box(cli, design):
     check(near(low[0], -high[0], 2 * PLACE), f"{shown}: X is not symmetric")
     check(high[1] >= HALF_Y - PLACE, f"{shown}: Y does not reach {HALF_Y}")
     check(near(low[1], -high[1], 2 * PLACE), f"{shown}: Y is not symmetric")
-    print(f"ok   mitcad-cli info: {shown}, no error")
+    print(f"ok   {shown}, no error")
     return box
 
 
@@ -324,6 +349,9 @@ class Test:
         self.document = self.session.tool("document_open", {"path": self.design})["document"]
         for uid in FEATURES:
             feature = self.query({"query": "feature", "uid": uid})
+            if uid == SHELL:
+                check_shell(feature)
+                continue
             check(feature.get("status") == "ok", f"{uid} ({feature.get('name')}): {feature}")
         print("ok   the reported design rebuilds, Thread1's modeled thread too")
         # Checked last, so that the sections and the box are seen first.
@@ -358,7 +386,7 @@ class Test:
         self.expect_miss({"origin": [114.0, 0.0, 0.0], "normal": [-1.0, 0.0, 0.0]}, "YZ at 114 mm flipped",
                          "removed")
         self.expect_miss(self.kept_plane(114.0), "Section2 on YZ, Distance 114 mm", "kept")
-        box = check_box(self.cli, self.design)
+        box = check_box(self.query({"query": "properties"}))
         self.box_sides(box)
         self.session.close()
         check(not unmeasured, f"{len(unmeasured)} faces not measured on their own (above)")

@@ -13,5 +13,4 @@ wait-log '^Chat shown$'
 wait-log '^Chat card edge at '
 wait-log '^Floating cards: .*chatCard '
 wait-idle
-sleep 300
 expect-never 'TestDriver: FAIL'

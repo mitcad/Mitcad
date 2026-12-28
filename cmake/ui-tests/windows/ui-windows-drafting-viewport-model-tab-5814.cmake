@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # A model space view's drafting edited on the Model tab (mitcad#5814): a
-# double-click inside an entered view and its panel's Edit on the Model Tab.
+# double-click inside an entered view and its panel's Edit on the Model Tab;
+# the panel's Display Locked note (mitcad#5826).
 add_test(NAME app.ui-windows-drafting-viewport-model-tab-5814
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-drafting-viewport-model-tab-5814-test.ps1"

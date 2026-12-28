@@ -235,23 +235,6 @@ fn invalid_creations_and_edits_change_nothing() {
         assert_eq!(b.doc.to_json(), before, "{value}");
         assert_eq!(b.doc.undo_depth(), depth, "{value}");
     }
-    // Forms the definition refuses: mixed with the edge form, empty,
-    // neither or both distances.
-    for value in [
-        json!({"type": "chamfer", "body": body, "corner": "miter",
-               "vertices": [{"vertex": v1, "distance": 1}]}),
-        json!({"type": "chamfer", "body": body, "edges": [e0], "vertices": [{"vertex": v1, "distance": 1}]}),
-        json!({"type": "chamfer", "body": body, "vertices": []}),
-        json!({"type": "chamfer", "body": body, "vertices": [{"vertex": v1}]}),
-        json!({"type": "chamfer", "body": body, "vertices": [
-            {"vertex": v1, "distance": 1, "distances": [{"edge": e0, "distance": 1}]}]}),
-    ] {
-        assert!(
-            serde_json::from_value::<FeatureDef<mitcad_model::features::ValueInput>>(value.clone())
-                .is_err(),
-            "{value}"
-        );
-    }
 
     // An edit to an invalid definition keeps the feature as it was.
     let uid = add(

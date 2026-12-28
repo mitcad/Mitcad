@@ -41,12 +41,6 @@ struct AgentDocument {
 void setTitleForAgents(QWidget* window, const QString& title);
 // The window's title as an agent gets it: the one set above, else its own.
 QString titleForAgents(const QWidget* window);
-// The tooltip shown now has `text`, a comment's or another text not for
-// agents (mitcad#6266): kept out of their pictures while it shows that.
-// Called right after the tooltip is shown. Qt shows the next tooltip in the
-// same window, so the mark holds for this text alone, and on Windows a
-// tooltip's window has no parent that could be marked.
-void markToolTipPrivateFromAgents(const QString& text);
 
 class AgentContent : public QObject {
   Q_OBJECT

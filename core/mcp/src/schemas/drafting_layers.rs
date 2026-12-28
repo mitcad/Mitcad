@@ -38,7 +38,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
     let entity =
         json!({"type": "string", "description": "An entity's handle (hexadecimal digits)"});
     let color = json!({"description": "A color: 1 to 255 (the standard index colors), \"#rrggbb\" (a true color); for an entity also 256 (by layer) or 0 (by block)", "oneOf": [{"type": "integer", "minimum": 0, "maximum": 256}, {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}]});
-    let lineweight = json!({"type": "integer", "description": "A line weight in hundredths of a millimetre, one of 0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211; -3 the default; for an entity also -1 (by layer) or -2 (by block)"});
+    let lineweight = json!({"type": "integer", "description": "A line weight in hundredths of a millimeter, one of 0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211; -3 the default; for an entity also -1 (by layer) or -2 (by block)"});
     let names =
         |what: &str| json!({"type": "array", "items": {"type": "string"}, "description": what});
     let spec = match name {

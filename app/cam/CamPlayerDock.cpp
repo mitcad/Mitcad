@@ -32,8 +32,12 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include "../framework/Icons.hpp"
+#include "../framework/KeyNames.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../framework/Theme.hpp"
+#include "../framework/UiSizes.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CamLengthBox.hpp"
 
 namespace mitcad {
@@ -137,29 +141,43 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
   auto* body = new QWidget;
   body->setFocusPolicy(Qt::StrongFocus);
   auto* layout = new QVBoxLayout(body);
-  layout->setContentsMargins(6, 4, 6, 4);
+  layout->setContentsMargins(8, 4, 8, 4);
   layout->setSpacing(4);
 
   // The transport, the slider, the time and the speed.
   auto* row = new QHBoxLayout;
-  row->setSpacing(2);
-  QToolButton* start = transport("camPlayerStart", QStringLiteral("|◀"), tr("To the start (Home)"));
+  row->setSpacing(4);
+  // The %1 of the tooltips: a key's name, "To the start (Home)".
+  QToolButton* start = transport("camPlayerStart", QStringLiteral("player-to-start"), tr("To the Start"),
+                                 tr("To the start (%1)").arg(nativeKeyText(Qt::Key_Home)));
   QToolButton* previousChange =
-      transport("camPlayerPreviousToolChange", QStringLiteral("T◀"), tr("To the tool change before"));
+      transport("camPlayerPreviousToolChange", QStringLiteral("player-previous-tool-change"),
+                tr("Previous Tool Change"), tr("To the tool change before"));
   QToolButton* previousOp =
-      transport("camPlayerPreviousOperation", QStringLiteral("◀◀"), tr("To the operation's start, or the one before (Page Up)"));
+      transport("camPlayerPreviousOperation", QStringLiteral("player-previous-operation"), tr("Previous Operation"),
+                tr("To the operation's start, or the one before (%1)").arg(nativeKeyText(Qt::Key_PageUp)));
   QToolButton* previousMove =
-      transport("camPlayerPreviousMove", QStringLiteral("◀|"), tr("To the move's start, or the one before (Left)"));
-  m_play = transport("camPlayerPlay", QStringLiteral("▶"), tr("Plays the program, or stops it (Space)"));
-  QToolButton* nextMove = transport("camPlayerNextMove", QStringLiteral("|▶"), tr("To the next move (Right)"));
-  QToolButton* nextOp = transport("camPlayerNextOperation", QStringLiteral("▶▶"), tr("To the next operation (Page Down)"));
-  QToolButton* nextChange = transport("camPlayerNextToolChange", QStringLiteral("▶T"), tr("To the next tool change"));
-  QToolButton* end = transport("camPlayerEnd", QStringLiteral("▶|"), tr("To the end (End)"));
+      transport("camPlayerPreviousMove", QStringLiteral("player-step-back"), tr("Previous Move"),
+                tr("To the move's start, or the one before (%1)").arg(nativeKeyText(Qt::Key_Left)));
+  // Its icon and its name: showPlaying.
+  m_play = transport("camPlayerPlay", QStringLiteral("render-resume"), tr("Play"),
+                     tr("Plays the program, or stops it (%1)").arg(nativeKeyText(Qt::Key_Space)));
+  QToolButton* nextMove = transport("camPlayerNextMove", QStringLiteral("player-step-on"), tr("Next Move"),
+                                    tr("To the next move (%1)").arg(nativeKeyText(Qt::Key_Right)));
+  QToolButton* nextOp =
+      transport("camPlayerNextOperation", QStringLiteral("player-next-operation"), tr("Next Operation"),
+                tr("To the next operation (%1)").arg(nativeKeyText(Qt::Key_PageDown)));
+  QToolButton* nextChange = transport("camPlayerNextToolChange", QStringLiteral("player-next-tool-change"),
+                                      tr("Next Tool Change"), tr("To the next tool change"));
+  QToolButton* end = transport("camPlayerEnd", QStringLiteral("player-to-end"), tr("To the End"),
+                               tr("To the end (%1)").arg(nativeKeyText(Qt::Key_End)));
   for (QToolButton* button : {start, previousChange, previousOp, previousMove, m_play, nextMove, nextOp, nextChange, end}) {
     row->addWidget(button);
   }
-  m_previousProblem = transport("camPlayerPreviousProblem", QStringLiteral("◀!"), tr("To the problem before"));
-  m_nextProblem = transport("camPlayerNextProblem", QStringLiteral("!▶"), tr("To the next problem"));
+  m_previousProblem = transport("camPlayerPreviousProblem", QStringLiteral("player-previous-problem"),
+                                tr("Previous Problem"), tr("To the problem before"));
+  m_nextProblem = transport("camPlayerNextProblem", QStringLiteral("player-next-problem"), tr("Next Problem"),
+                            tr("To the next problem"));
   row->addWidget(m_previousProblem);
   row->addWidget(m_nextProblem);
   m_reverse = new QCheckBox(tr("Reverse"));
@@ -313,7 +331,7 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
 
   // The readouts.
   auto* readouts = new QHBoxLayout;
-  readouts->setSpacing(14);
+  readouts->setSpacing(16);
   m_work = readoutLabel("camPlayerWork", tr("The tool tip in the work coordinates (%1)").arg(QStringLiteral("mm")));
   m_machine =
       readoutLabel("camPlayerMachine", tr("The tool tip in the machine's coordinates (%1)").arg(QStringLiteral("mm")));
@@ -371,7 +389,8 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
   m_stockToModel = new QToolButton;
   m_stockToModel->setObjectName(QStringLiteral("camPlayerStockToModel"));
   m_stockToModel->setText(tr("Stock to Model"));
-  m_stockToModel->setToolTip(tr("Point at the stock: the shortest distance from there to the part (- cut into it)"));
+  m_stockToModel->setToolTip(tr("Point at the stock: the shortest distance from there to the part, negative where it "
+                                "is cut into"));
   m_stockToModel->setCheckable(true);
   connect(m_stockToModel, &QToolButton::toggled, this, [this](bool on) {
     m_stockToModelValue->setText(on ? tr("point at the stock") : QString());
@@ -530,9 +549,14 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
   showProblems();
 }
 
-QToolButton* CamPlayerDock::transport(const char* name, const QString& text, const QString& tip) {
+// A button that shows its icon alone; its text is not drawn, it is the
+// button's name for assistive technology.
+QToolButton* CamPlayerDock::transport(const char* name, const QString& icon, const QString& text, const QString& tip) {
   auto* button = new QToolButton;
   button->setObjectName(QString::fromLatin1(name));
+  button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+  button->setIcon(themeIcon(icon));
+  button->setIconSize(uiIconSize(16, 16));
   button->setText(text);
   button->setToolTip(tip);
   button->setAutoRaise(true);
@@ -834,15 +858,21 @@ void CamPlayerDock::togglePlay() {
   } else if (backwards && m_time <= 0.0) {
     setTime(m_timeline.total);
   }
-  m_play->setText(QStringLiteral("❚❚"));
   m_clock.start();
   m_timer.start();
+  showPlaying();
+}
+
+void CamPlayerDock::showPlaying() {
+  // The arrow and the bars of the live view's Resume and Pause.
+  m_play->setIcon(themeIcon(playing() ? QStringLiteral("render-pause") : QStringLiteral("render-resume")));
+  m_play->setText(playing() ? tr("Pause") : tr("Play"));
 }
 
 void CamPlayerDock::stop() {
   m_timer.stop();
   if (m_play != nullptr) {
-    m_play->setText(QStringLiteral("▶"));
+    showPlaying();
   }
 }
 
@@ -858,7 +888,8 @@ void CamPlayerDock::step() {
     if (p != nullptr && (direction > 0.0 ? p->time <= next : p->time >= next)) {
       setTime(p->time);
       stop();
-      qInfo().noquote() << QStringLiteral("CAM player stopped at a problem: %1").arg(withPlainSpaces(p->message));
+      qInfo().noquote() << QStringLiteral("CAM player stopped at a problem: %1")
+                               .arg(logname::text(withPlainSpaces(p->message)));
       return;
     }
   }

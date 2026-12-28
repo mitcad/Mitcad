@@ -9,9 +9,9 @@
 # tools/ui-scripts/drawing-ribbon-fit.mitcad-ui of
 # tools/ui-drawing-ribbon-fit-test.sh in the Qt frontend, in the Floating
 # and the Docked layout: the Dimensions, Text, Symbols and Tables groups
-# stay whole with the labels under the icons and without. A screen
-# narrower than 1280 px is said and not checked. The pictures are kept in
-# <output>/files.
+# stay whole with the labels under the icons and without. On a screen that
+# keeps the window narrower than 1280 px nothing of it can be checked: the
+# test ends skipped (77). The pictures are kept in <output>/files.
 # Usage: tools/ui-macos-drawing-ribbon-fit-test.sh <app> <cli> <output>
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -49,8 +49,9 @@ for layout in floating docked; do
     continue
   fi
   if [ "$width" -lt 1280 ]; then
-    echo "skip the window is $width px wide, narrower than 1280 ($layout)"
-    continue
+    [ "$UI_FAILURES" = 0 ] || exit 1
+    echo "SKIP: the window is $width px wide, narrower than 1280 ($layout): the groups cannot be checked"
+    exit 77
   fi
   states=$(fit_states)
   [ -n "$states" ] || ui_fail "no collapsed groups of the DRAWING tab logged ($layout)"

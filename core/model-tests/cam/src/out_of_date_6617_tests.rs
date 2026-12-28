@@ -404,6 +404,12 @@ fn every_value(v: &str) -> Value {
             json!({"type": "round_finish", "stepover_radius": v, "slope": v}),
             none.clone(),
         ),
+        (
+            json!({"type": "slope_finish", "slope_from": v, "slope_to": v, "angle": v, "slope": v,
+                   "cusp": v, "overlap": v, "no_engagement_feed": v,
+                   "avoid_clearance": v}),
+            json!({"boundary_offset": v}),
+        ),
     ];
     let turning = json!({"turning": {
         "surface_speed": v, "max_rpm": v, "feed_per_rev": v, "depth_of_cut": v, "peck": v,

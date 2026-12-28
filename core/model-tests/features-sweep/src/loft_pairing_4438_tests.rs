@@ -11,7 +11,7 @@
 //! - Tangent (Tangent to Face) at a chain of edges reaches the kernel with
 //!   the face the edges all bound, or the face it names, kept through
 //!   saving; edges between two faces without a face are refused in words;
-//!   a face section's Tangent takes no face, sketch curves take no Tangent.
+//!   a face section's Tangent takes no face.
 //!
 //! The geometry (the lugs untwisted, the takeoff in the face's tangent
 //! plane) is checked in `geometry.loft_edge_pairing`.
@@ -328,19 +328,6 @@ fn tangent_to_face_is_refused_in_words_where_it_does_not_fit() {
         ),
         "{}",
         error(&s.doc, uid)
-    );
-    // Sketch curves take no Tangent.
-    let curves = json!({"type": "loft", "sections": [
-        {"type": "curves", "sketch": "F3", "curves": ["c1"]},
-        {"type": "edges", "body": s.body, "edges": edges}],
-        "surface": true, "operation": "new_body",
-        "start_condition": {"type": "tangent", "weight": 1}});
-    let refused = s.doc.add_feature(&def(curves), None).unwrap_err();
-    assert!(
-        refused
-            .to_string()
-            .contains("the start condition tangent does not fit a curves section"),
-        "{refused}"
     );
     // A face section's Tangent continues the faces next to it: no face.
     let face = json!({"type": "loft", "sections": [

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # The Hem command (mitcad#2112): a Flat hem made, changed to Open, Rolled
-# and Double by Edit Feature, unfolded and refolded. The Linux test's
+# and Double by Edit Feature, and one on two edges. The Linux test's
 # shared input script (tools/ui-sheet-hem-test.sh).
 add_test(NAME app.ui-windows-sheet-hem
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass

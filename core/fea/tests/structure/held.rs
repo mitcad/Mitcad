@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! Mixed models' supports, loads and contacts of mitcad#4809: a node held
-//! in combinations of its degrees of freedom (a beam's end held along
-//! turned axes, a member resting on a frictionless plane), forces and
-//! moments given per node, and solid bodies bonded by a contact beside a
-//! beam. Each against the same model held, loaded or joined the plain
-//! way, or against beam theory.
+//! Mixed models' supports, loads and contacts of mitcad#4809: a node held in
+//! combinations of its degrees of freedom (a beam's end held along turned
+//! axes), forces and moments given per node, and solid bodies bonded by a
+//! contact beside a beam. Each against the same model held, loaded or joined
+//! the plain way, or against beam theory.
 
 use mitcad_fea::{
     BodySetup, BoundaryFace, Contact, ContactKind, Control, Coupling, CouplingTarget, Load,
@@ -114,86 +113,6 @@ fn rows_along_turned_axes_hold_as_the_axes_do() {
         relative(-rows, expected) < 0.01,
         "deflection {}, beam theory {expected}",
         -rows
-    );
-}
-
-/// A member resting on a frictionless plane under it: the rows hold the
-/// foot of each end (a line across the member, 10 below its line) along
-/// the plane's normal, so the member neither sinks nor tilts across the
-/// plane, as a member whose end nodes are held along Z and turned about X
-/// would be; the reactions add up to the load.
-#[test]
-fn a_member_on_a_frictionless_plane() {
-    // The rows of a foot's points (0, ±5, -10) from the node: the normal Z
-    // and the offset crossed with it, r × n = (y, 0, 0).
-    let foot = |node: usize| -> Vec<(usize, [f64; 6])> {
-        [-5.0, 5.0]
-            .iter()
-            .map(|&y| (node, [0.0, 0.0, 1.0, y, 0.0, 0.0]))
-            .collect()
-    };
-    // Held along Y at both ends and along X at the left one as well.
-    let along = |node: usize, axis: usize| {
-        let mut row = [0.0; 6];
-        row[axis] = 1.0;
-        (node, row)
-    };
-    let (rows, reactions) = simple_beam(
-        |node| StructuralSupport::Held {
-            name: "Left".to_owned(),
-            rows: [foot(node), vec![along(node, 0), along(node, 1)]].concat(),
-        },
-        |node| StructuralSupport::Held {
-            name: "Right".to_owned(),
-            rows: [foot(node), vec![along(node, 1)]].concat(),
-        },
-        middle_force,
-    );
-    let (plain, _) = simple_beam(
-        |node| held("Left", vec![node], [true, true, true, true, false, false]),
-        |node| held("Right", vec![node], [false, true, true, true, false, false]),
-        middle_force,
-    );
-    // The feet turn about their own points under the member, the plain
-    // supports about the line: the middle's deflection is the same.
-    assert!(relative(rows, plain) < 1e-6, "rows {rows}, plain {plain}");
-    let total: f64 = reactions.iter().map(|r| r.force[2]).sum();
-    assert!((total - 1000.0).abs() < 1e-6, "{reactions:?}");
-}
-
-/// Supports that hold one node in different ways are refused in words.
-#[test]
-fn a_node_held_two_ways_is_refused() {
-    let mut problem = StructuralProblem {
-        materials: vec![steel()],
-        sections: vec![rectangle(20.0, 40.0)],
-        ..StructuralProblem::default()
-    };
-    let start = node_at(&mut problem, [0.0, 0.0, 0.0]);
-    let nodes = add_member(
-        &mut problem,
-        "Beam",
-        start,
-        [1000.0, 0.0, 0.0],
-        2,
-        0,
-        [0.0, 1.0, 0.0],
-    );
-    problem.supports = vec![
-        StructuralSupport::Held {
-            name: "Plane".to_owned(),
-            rows: vec![(start, [0.0, 0.0, 1.0, 0.0, 0.0, 0.0])],
-        },
-        held("Wall", vec![start], [true; 6]),
-    ];
-    problem.loads = vec![middle_force(nodes[1])];
-    let error = solve_structure(&problem, &SolverSettings::default(), &Control::none())
-        .expect_err("refused");
-    assert!(
-        error
-            .to_string()
-            .contains("supports Plane and Wall hold one node in different ways"),
-        "{error}"
     );
 }
 

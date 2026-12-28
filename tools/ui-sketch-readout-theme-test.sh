@@ -52,7 +52,9 @@ run() {
 
 run floating 100
 normal_height=$row_height
-run docked 150
-[ "$normal_height" -lt "$row_height" ] ||
-  ui_fail "the readout rows did not grow at 150% text size ($normal_height to $row_height px)"
+if ui_layout_part docked; then
+  run docked 150
+  [ "$normal_height" -lt "$row_height" ] ||
+    ui_fail "the readout rows did not grow at 150% text size ($normal_height to $row_height px)"
+fi
 ui_finish 'UI sketch readout theme'

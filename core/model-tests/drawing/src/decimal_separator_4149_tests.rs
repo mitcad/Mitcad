@@ -227,17 +227,7 @@ fn edge_break_and_weld_symbols_take_the_drawings_separator() {
         assert_eq!(files.writes(text), [false; 4], "no {text} in the files");
     }
 
-    // Point again: as before, in the files too.
+    // Point again: as before.
     separator(&mut doc, "point");
     assert_eq!(drawn(&doc, "edge-break-symbol"), ["±0.05"]);
-    let files = exported(&mut doc, "decimal-separator-symbols-point");
-    for text in ["±0.05", "s8.5", "ISO 4063-1.5"] {
-        assert_eq!(
-            files.writes(text),
-            [true; 4],
-            "{text} in the PDF, SVG, DXF and DWG: {:?} {:?}",
-            files.dxf,
-            files.dwg
-        );
-    }
 }

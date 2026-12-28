@@ -4,7 +4,8 @@
 # tools/ui-web-extend-ends-test.sh on Linux: the shared steps
 # tools/ui-scripts/web-extend-ends.mitcad-ui on the design that mitcad-cli
 # makes (tools/ui-scripts/web-extend-ends.json): Extend Ends checked for a
-# new web, its walls reaching the walls, mitred at the corner.
+# new web, its walls reaching the walls, mitred at the corner; and a web
+# from a circle (mitcad#2364).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-web-extend-ends-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

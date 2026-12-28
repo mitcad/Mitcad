@@ -130,6 +130,7 @@ fn a_linear_dimension_follows_its_line_moved_and_stretched() {
     let mut b = Bench::new();
     let l = line(&mut b.d, [0.0, 0.0], [10.0, 0.0]);
     let r = b.typed("dli");
+    assert_eq!(r.command.as_deref(), Some("dim_linear"));
     assert_eq!(prompt(&r), "First extension line origin or pick an object");
     b.typed_all(&["0,0", "10,0"]);
     let r = b.typed("5,8");
@@ -190,7 +191,8 @@ fn linear_and_aligned_measure_their_ways() {
     let d = dimension_of(&b.last().1).unwrap().clone();
     assert!(near(measure(&d).unwrap(), 3.0));
 
-    b.typed_all(&["dal", "0,0", "3,4"]);
+    let r = b.typed_all(&["dal", "0,0", "3,4"]);
+    assert_eq!(r.command.as_deref(), Some("dim_aligned"));
     let r = b.typed("Text");
     assert_eq!(r.prompt.as_ref().unwrap().ask, Ask::Text);
     b.typed("<> TYP");
@@ -223,7 +225,8 @@ fn angular_round_and_arc_length_dimensions() {
     let mut b = Bench::new();
     let l1 = line(&mut b.d, [0.0, 0.0], [10.0, 0.0]);
     let l2 = line(&mut b.d, [0.0, 0.0], [0.0, 10.0]);
-    b.typed("dan");
+    let r = b.typed("dan");
+    assert_eq!(r.command.as_deref(), Some("dim_angular"));
     b.give(Input::Pick {
         handle: l1,
         at: [5.0, 0.0],
@@ -254,7 +257,8 @@ fn angular_round_and_arc_length_dimensions() {
             radius: 5.0,
         }),
     );
-    b.typed("dra");
+    let r = b.typed("dra");
+    assert_eq!(r.command.as_deref(), Some("dim_radius"));
     b.give(Input::Pick {
         handle: c,
         at: [55.0, 0.0],
@@ -266,7 +270,8 @@ fn angular_round_and_arc_length_dimensions() {
     assert!(near(measure(&d).unwrap(), 5.0));
     assert!(d.links.iter().any(|k| k.at == LinkAt::Center));
 
-    b.typed("ddi");
+    let r = b.typed("ddi");
+    assert_eq!(r.command.as_deref(), Some("dim_diameter"));
     b.give(Input::Pick {
         handle: c,
         at: [45.0, 0.0],
@@ -300,7 +305,8 @@ fn angular_round_and_arc_length_dimensions() {
             end_angle: FRAC_PI_2,
         }),
     );
-    b.typed("dar");
+    let r = b.typed("dar");
+    assert_eq!(r.command.as_deref(), Some("dim_arc"));
     b.give(Input::Pick {
         handle: a,
         at: [107.0, 7.0],
@@ -320,7 +326,8 @@ fn angular_round_and_arc_length_dimensions() {
 #[test]
 fn ordinate_baseline_and_continue() {
     let mut b = Bench::new();
-    b.typed("dor");
+    let r = b.typed("dor");
+    assert_eq!(r.command.as_deref(), Some("dim_ordinate"));
     b.typed("30,10");
     finished(&b.typed("30,40"));
     let d = dimension_of(&b.last().1).unwrap().clone();
@@ -332,6 +339,7 @@ fn ordinate_baseline_and_continue() {
     finished(&b.typed("5,10"));
     let (base, _) = b.last();
     let r = b.typed("dba");
+    assert_eq!(r.command.as_deref(), Some("dim_baseline"));
     assert_eq!(prompt(&r), "Base dimension");
     b.give(Input::Pick {
         handle: base,
@@ -346,7 +354,8 @@ fn ordinate_baseline_and_continue() {
     let r = b.give(Input::Enter);
     assert!(r.ended.is_some());
 
-    b.typed("dco");
+    let r = b.typed("dco");
+    assert_eq!(r.command.as_deref(), Some("dim_continue"));
     b.give(Input::Pick {
         handle: base,
         at: [5.0, 10.0],
@@ -365,7 +374,8 @@ fn ordinate_baseline_and_continue() {
 fn dimension_style_and_override() {
     let mut b = Bench::new();
     let first = b.d.tables.current_dim_style;
-    b.typed("d");
+    let r = b.typed("d");
+    assert_eq!(r.command.as_deref(), Some("dim_style"));
     b.option("save");
     finished(&b.typed("Fine"));
     let fine = b.d.tables.current_dim_style;
@@ -377,7 +387,8 @@ fn dimension_style_and_override() {
     let (h, kind) = b.last();
     assert_eq!(dimension_of(&kind).unwrap().style, fine);
 
-    b.typed("dov");
+    let r = b.typed("dov");
+    assert_eq!(r.command.as_deref(), Some("dim_override"));
     b.typed("DIMDEC");
     b.typed("3");
     finished(&b.give(Input::Selection { handles: vec![h] }));
@@ -757,6 +768,11 @@ fn a_polylines_arc_segment_takes_radius_diameter_and_arc_length() {
     // Radius: a straight side refused, the arc segment taken.
     let r = b.typed("dra");
     assert_eq!(prompt(&r), "Arc, circle or polyline's arc segment");
+    // What a click in the view takes.
+    assert_eq!(
+        r.prompt.expect("a prompt").types,
+        ["ARC", "CIRCLE", "LWPOLYLINE"]
+    );
     let r = b.give(Input::Pick {
         handle: pl,
         at: [10.0, 0.0],
@@ -814,6 +830,7 @@ fn a_polylines_arc_segment_takes_radius_diameter_and_arc_length() {
     // start vertex to its end vertex.
     let r = b.typed("dar");
     assert_eq!(prompt(&r), "Arc or polyline's arc segment");
+    assert_eq!(r.prompt.expect("a prompt").types, ["ARC", "LWPOLYLINE"]);
     let r = b.give(Input::Pick {
         handle: pl,
         at: [10.0, 10.0],

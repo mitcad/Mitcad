@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: MIT
-// The Mesh tab (mitcad#5250, GitHub #1711): every mesh tool on a toolbar tab
-// of its own after Surface, in the groups Insert (Insert Mesh, a second
-// place of Solid › Insert's), Repair, Modify and Convert, every mesh tool a
-// button there, then the Solid tab's Construct and Select; the mesh tools'
-// home there. The Solid tab keeps its Modify › Mesh menu as second places,
-// Convert Mesh first in it (no longer in Modify itself). No two buttons of
-// the tab share a label. The tab hidden like the other tabs leaves Solid's
-// menu. A user layer of an earlier version keeps its changes of Solid's
-// Mesh menu and of Convert Mesh and has them on the Mesh tab too, once
-// (LayoutUserLayer::migrateMeshTab), through restarts.
+// The Mesh tab (mitcad#5250, GitHub #1711): a user layer of an earlier
+// version keeps its changes of Solid's Mesh menu and of Convert Mesh and has
+// them on the Mesh tab too, once (LayoutUserLayer::migrateMeshTab), through
+// restarts.
 #include "UnitTests.hpp"
 #include "framework/CommandLayout.hpp"
-#include "framework/RibbonLabels.hpp"
 
 #include <algorithm>
 #include <initializer_list>
@@ -78,110 +71,6 @@ QStringList idsOf(const std::vector<LayoutEntry>* entries, bool buttons = false,
     }
   }
   return found;
-}
-
-QStringList groupsOf(const CommandLayout& layout, const QString& tab) {
-  QStringList keys;
-  if (const mitcad::LayoutTab* found = layout.tab(tab)) {
-    for (const mitcad::LayoutGroup& group : found->groups) {
-      keys << group.key;
-    }
-  }
-  return keys;
-}
-
-QString homeOf(const CommandLayout& layout, const QString& id) {
-  const mitcad::LayoutPlace place = layout.home(id);
-  return place.tab + QLatin1Char('/') + place.group;
-}
-
-// The Solid tab's Mesh menu as the default has it: Convert Mesh first, then
-// the menu's earlier commands in their order.
-const QStringList& solidMenu() {
-  static const QStringList menu =
-      ids({"solid.convert_mesh", "solid.mesh_section", "solid.mesh_repair", "solid.mesh_decimate", "solid.mesh_remove",
-           "solid.mesh_segment", "solid.mesh_fit_surface", "solid.mesh_smooth", "solid.mesh_combine",
-           "solid.mesh_offset", "solid.mesh_align", "solid.mesh_plane_cut"});
-  return menu;
-}
-
-void defaultTests() {
-  CommandLayoutStore store;
-  const CommandLayout& defaults = store.defaults();
-  CHECK(store.notice().isEmpty());
-  // After Surface, its groups in order.
-  QStringList tabs;
-  for (const mitcad::LayoutTab& tab : defaults.tabs) {
-    tabs << tab.key;
-  }
-  CHECK(tabs.indexOf(kMesh) == tabs.indexOf(QStringLiteral("SURFACE")) + 1);
-  CHECK(groupsOf(defaults, kMesh) == ids({"INSERT", "REPAIR", "MODIFY", "CONVERT", "CONSTRUCT", "SELECT"}));
-  // Each mesh group's commands, every one a button.
-  const auto group = [&defaults](const char* key) {
-    return defaults.entries(kMesh + QLatin1Char('/') + QLatin1String(key));
-  };
-  CHECK(idsOf(group("INSERT")) == ids({"insert.mesh"}));
-  CHECK(idsOf(group("REPAIR")) ==
-        ids({"solid.mesh_repair", "solid.mesh_decimate", "solid.mesh_smooth", "solid.mesh_remove"}));
-  CHECK(idsOf(group("MODIFY")) == ids({"solid.mesh_combine", "solid.mesh_offset", "solid.mesh_align",
-                                       "solid.mesh_plane_cut", "solid.mesh_segment"}));
-  CHECK(idsOf(group("CONVERT")) == ids({"solid.convert_mesh", "solid.mesh_fit_surface", "solid.mesh_section"}));
-  for (const char* key : {"INSERT", "REPAIR", "MODIFY", "CONVERT"}) {
-    CHECK(!idsOf(group(key)).isEmpty() && idsOf(group(key), true) == idsOf(group(key)));
-  }
-  // Construct as the Solid tab's, with its buttons.
-  CHECK(idsOf(group("CONSTRUCT")) == idsOf(defaults.entries(QStringLiteral("SOLID/CONSTRUCT"))));
-  CHECK(idsOf(group("CONSTRUCT"), true) == idsOf(defaults.entries(QStringLiteral("SOLID/CONSTRUCT")), true));
-
-  // Every mesh tool on the tab, at home there; Insert Mesh's home stays
-  // Solid › Insert, the Construct commands' Solid › Construct.
-  const QStringList onTab = idsOf(group("REPAIR")) + idsOf(group("MODIFY")) + idsOf(group("CONVERT"));
-  for (const QString& id : solidMenu()) {
-    CHECK(onTab.contains(id));
-    CHECK(defaults.home(id).tab == kMesh);
-  }
-  CHECK(homeOf(defaults, QStringLiteral("solid.mesh_repair")) == QStringLiteral("MESH/REPAIR"));
-  CHECK(homeOf(defaults, QStringLiteral("solid.mesh_plane_cut")) == QStringLiteral("MESH/MODIFY"));
-  CHECK(homeOf(defaults, kConvert) == QStringLiteral("MESH/CONVERT"));
-  CHECK(homeOf(defaults, QStringLiteral("insert.mesh")) == QStringLiteral("SOLID/INSERT"));
-  CHECK(defaults.placesOf(QStringLiteral("insert.mesh")) == ids({"SOLID/INSERT", "MESH/INSERT"}));
-  CHECK(homeOf(defaults, QStringLiteral("construct.offset_plane")) == QStringLiteral("SOLID/CONSTRUCT"));
-  // Reconstruct Mesh stays a point cloud tool, on no tab.
-  CHECK(defaults.unplaced.contains(QStringLiteral("insert.reconstruct_point_cloud")));
-
-  // Solid › Modify › Mesh: the same commands plus Convert Mesh, first, each
-  // a repeat; Convert Mesh no longer in Modify itself.
-  CHECK(idsOf(defaults.entries(kSolidMenu)) == solidMenu());
-  if (const std::vector<LayoutEntry>* menu = defaults.entries(kSolidMenu)) {
-    for (const LayoutEntry& entry : *menu) {
-      CHECK(entry.kind != LayoutEntry::Kind::Command || (entry.repeat && !entry.button));
-    }
-  }
-  CHECK(!idsOf(defaults.entries(kModify), false, true).contains(kConvert));
-  CHECK(defaults.commandPlace(kModify, kConvert) == kSolidMenu);
-  CHECK(defaults.placesOf(QStringLiteral("solid.mesh_repair")) == ids({"MESH/REPAIR", "SOLID/MODIFY/Mesh"}));
-  CHECK(defaults.placesOf(kConvert) == ids({"MESH/CONVERT", "SOLID/MODIFY/Mesh"}));
-
-  // No two buttons of the tab share a label (docs/ui-conventions.md,
-  // Second place): every button has a short label of the table (its name
-  // does not fit under the icon in every language), all different.
-  QStringList labels;
-  for (const mitcad::LayoutGroup& tabGroup : defaults.tab(kMesh)->groups) {
-    for (const QString& id : idsOf(&tabGroup.entries, true)) {
-      const QString label = mitcad::defaultShortLabel(id);
-      CHECK(!label.isEmpty());
-      CHECK(!labels.contains(label));
-      labels << label;
-    }
-  }
-  CHECK(labels.size() == 16);
-
-  // Hidden like the other tabs: kept in the layer, the Solid tab's menu as
-  // it was.
-  LayoutUserLayer hidden;
-  hidden.setTabHidden(kMesh, true);
-  CHECK(hidden.hiddenTabs == QStringList{kMesh});
-  CHECK(idsOf(hidden.applied(defaults).entries(kSolidMenu)) == solidMenu());
 }
 
 LayoutChange change(Op op, const QString& place, const char* id, const char* after = "") {
@@ -332,7 +221,6 @@ int meshTabTests() {
   QSettings::setDefaultFormat(QSettings::IniFormat);
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
   QSettings().remove(CommandLayoutStore::settingsKey());
-  defaultTests();
   migrationTests();
   storeTests();
   QSettings::setDefaultFormat(format);

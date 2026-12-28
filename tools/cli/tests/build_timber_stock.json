@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. A timber offcut after the cut that separates it (mitcad#7302, GitHub #2028), on the geometry kernel, opened on build_timber_stock.mitcad (S1 48 x 98 timber sold in 2700 to 5400 mm, S2 the same in 5400 mm only, S3 a profile in 6000 mm): the reported member of 1200 mm leaves 1494 mm of its 2700 mm piece at a 6 mm kerf and 1497 mm at 3 mm, of a 5400 mm one 4194 and 4197 mm. stock_length stays the longest one offered; the profile beside them is counted as before."},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [0, 0, 0]}, "length": 1200},
+  {"cmd": "build_place", "part": {"source": "S2"}, "at": {"point": [500, 0, 0]}, "length": 1200},
+  {"cmd": "build_place", "part": {"source": "S3"}, "at": {"point": [1000, 0, 0]}, "length": 1000},
+  {"expect": {"query": {"query": "build_cut_list", "kerf": 6},
+              "result": {"timber": true, "kerf": 6,
+                         "stock": [{"stock_length": 5400, "stock_lengths": [2700], "needed": 1, "offcut": 1494},
+                                   {"stock_length": 5400, "stock_lengths": [5400], "needed": 1, "offcut": 4194},
+                                   {"stock_length": 6000, "needed": 1, "offcut": 4994}]}}},
+  {"expect": {"query": {"query": "build_cut_list", "kerf": 3},
+              "result": {"stock": [{"stock_length": 5400, "stock_lengths": [2700], "offcut": 1497},
+                                   {"stock_length": 5400, "stock_lengths": [5400], "offcut": 4197},
+                                   {"stock_length": 6000, "offcut": 4997}]}}},
+  {"comment": "A second member of 1200 mm on the 2700 mm piece: two cuts and the one that separates the offcut."},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [0, 500, 0]}, "length": 1200},
+  {"expect": {"query": {"query": "build_cut_list", "kerf": 6},
+              "result": {"stock": [{"stock_lengths": [2700], "bars": [2], "needed": 1, "offcut": 288}, {}, {}]}}}
+]

@@ -184,6 +184,7 @@ bool MainWindow::readOnlyModelCommand(const QString& name) {
       QStringLiteral("set_isolation"),    QStringLiteral("set_origin_visible"), QStringLiteral("add_analysis"),
       QStringLiteral("edit_analysis"),    QStringLiteral("delete_analysis"),  QStringLiteral("rename_analysis"),
       QStringLiteral("set_analysis_visible"), QStringLiteral("merge_undo"),
+      QStringLiteral("duplicate_analysis"), // mitcad#7237
       // The release the saved state is (mitcad#3548): the file's own state.
       QStringLiteral("set_version_release"),
       QStringLiteral("begin_command"),    QStringLiteral("restore_command"), QStringLiteral("discard_command"),
@@ -214,6 +215,7 @@ bool MainWindow::readOnlyModelCommand(const QString& name) {
       // and the window's movement level given to the model.
       QStringLiteral("pose_occurrence"), QStringLiteral("set_assembly_pose"),
       QStringLiteral("reset_assembly_pose"), QStringLiteral("pose_by_move"),
+      QStringLiteral("pose_occurrences"), QStringLiteral("undo_pose"), QStringLiteral("redo_pose"),
       QStringLiteral("set_movement_level"),
       // The design's file name, the computed File name (mitcad#6006): the
       // window's own context, never saved.
@@ -257,7 +259,7 @@ void MainWindow::readOnlyChanged() {
   const bool on = windowReadOnly();
   qInfo().noquote() << QStringLiteral("Read-only: %1%2")
                            .arg(on ? QStringLiteral("on") : QStringLiteral("off"),
-                                on ? QStringLiteral(" (%1)").arg(readOnlyReason()) : QString());
+                                on ? QStringLiteral(" (%1)").arg(logname::text(readOnlyReason())) : QString());
   if (on) {
     // Editing ends: a command panel open now is cancelled, a sketch
     // finished (its own model commands still pass: they put back what the

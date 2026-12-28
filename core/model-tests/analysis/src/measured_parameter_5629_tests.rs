@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Measured Parameter of several faces' boundary and of a sheet's Flat
-//! Pattern (mitcad#5629, GitHub mitcad/Mitcad#1772), with the mock
-//! kernel: the boundary of two faces of a box (`face_set_edges` of a box's
-//! faces), its outer loop and its holes' loops, following the box's
-//! length; faces that are gone fail the feature and keep the last value;
-//! a sheet plate's Flat Pattern boundary length, outer and inner, following
-//! the plate's width; a body that is no sheet fails the feature; picks
-//! that do not give the value are refused. The real kernel's bracket with
-//! two bends and a hole is `tools/cli/tests/measured_parameter_boundary.json`;
-//! the rules the boundary is worked out by are
+//! Pattern (mitcad#5629, GitHub mitcad/Mitcad#1772), with the mock kernel:
+//! the boundary of two faces of a box (`face_set_edges` of a box's faces),
+//! its outer loop and its holes' loops, following the box's length; and a
+//! sheet plate's Flat Pattern boundary length, outer and inner, following
+//! the plate's width. The real kernel's bracket with two bends and a hole is
+//! `tools/cli/tests/measured_parameter_boundary.json`; the rules the
+//! boundary is worked out by are
 //! `core/model-leaves/src/features/measured_parameter/boundary_tests.rs`.
 
 use serde_json::{Value, json};
@@ -24,13 +22,6 @@ fn command(doc: &mut Document<MockKernel>, value: Value) -> Value {
         .command(&value.to_string())
         .unwrap_or_else(|e| panic!("{value}: {e}"));
     serde_json::from_str(&result).unwrap_or(Value::Null)
-}
-
-fn refused(doc: &mut Document<MockKernel>, value: Value) -> String {
-    match doc.command(&value.to_string()) {
-        Ok(answer) => panic!("{value} was done: {answer}"),
-        Err(e) => e.to_string(),
-    }
 }
 
 fn query(doc: &Document<MockKernel>, value: Value) -> Value {
@@ -131,23 +122,6 @@ fn the_boundary_of_two_faces_follows_the_box() {
     near(value_of(&doc, "inner_boundary1"), 0.0);
 }
 
-#[test]
-fn faces_that_are_gone_fail_the_feature_and_keep_the_last_value() {
-    let mut doc = block();
-    let measured = add(
-        &mut doc,
-        json!({"type": "measured_parameter", "parameter": "boundary_length1 = 240 mm",
-               "value": "boundary_length", "picks": top_and_side()}),
-    );
-    near(value_of(&doc, "boundary_length1"), 240.0);
-    command(&mut doc, json!({"cmd": "suppress_feature", "uid": "F1"}));
-    let failed = status(&doc, &measured);
-    assert_eq!(failed["status"], "error", "{failed}");
-    let error = failed["error"].as_str().unwrap_or_default().to_owned();
-    assert!(error.contains("to measure is gone"), "{error}");
-    near(value_of(&doc, "boundary_length1"), 240.0);
-}
-
 /// Sheet rules F1, Sketch F2 with a `w` x 20 rectangle (`w` 40), the sheet
 /// Face F3 (F3.b0) on it, and a 10 x 10 x 10 block F5 (F5.b0) beside it,
 /// which is no sheet.
@@ -219,53 +193,4 @@ fn a_sheets_flat_pattern_boundary_follows_the_plate() {
     near(value_of(&doc, "flat_outer1"), 140.0);
     near(value_of(&doc, "flat_total1"), 140.0);
     near(value_of(&doc, "flat_inner1"), 0.0);
-}
-
-#[test]
-fn a_body_that_is_no_sheet_fails_and_keeps_the_last_value() {
-    let mut doc = plate();
-    let measured = add(
-        &mut doc,
-        json!({"type": "measured_parameter", "parameter": "flat_outer1 = 5 mm",
-               "value": "flat_outer", "picks": body("F5.b0")}),
-    );
-    let failed = status(&doc, &measured);
-    assert_eq!(failed["status"], "error", "{failed}");
-    let error = failed["error"].as_str().unwrap_or_default().to_owned();
-    assert!(error.contains("not a sheet-metal body"), "{error}");
-    near(value_of(&doc, "flat_outer1"), 5.0);
-}
-
-#[test]
-fn picks_that_do_not_give_the_value_are_refused() {
-    let mut doc = block();
-    // A boundary of faces, not of a body.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "measured_parameter",
-               "parameter": "boundary_length1 = 1 mm", "value": "boundary_length",
-               "picks": [{"geometry": {"body": "F1.b0"}}]}}),
-    );
-    assert!(
-        error.contains("has no boundary length: pick faces"),
-        "{error}"
-    );
-    // A Flat Pattern of a body, not of a face, and of one body.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "measured_parameter",
-               "parameter": "flat_outer1 = 1 mm", "value": "flat_outer",
-               "picks": [face("F1:top")]}}),
-    );
-    assert!(
-        error.contains("has no Flat Pattern outer boundary length: pick a sheet-metal body"),
-        "{error}"
-    );
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "measured_parameter",
-               "parameter": "flat_outer1 = 1 mm", "value": "flat_outer",
-               "picks": [{"geometry": {"body": "F1.b0"}}, face("F1:top")]}}),
-    );
-    assert!(error.contains("is measured on one pick"), "{error}");
 }

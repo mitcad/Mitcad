@@ -6,7 +6,7 @@
 # tools/ui-scripts/print-plates.mitcad-ui as tools/ui-print-plates-test.sh
 # runs it on Linux: Plates... adds Plate 1 and Plate 2, Body2 picked goes on
 # Plate 2, Spiral Vase is set for it and the plate is drawn beside the
-# design (a picture); Send to Slicer (a fixture slicer that does nothing)
+# design; Send to Slicer (a fixture slicer that does nothing)
 # sends the design's plates, and the 3MF written has two plates with the
 # spiral mode on Plate 2 only.
 param(
@@ -38,7 +38,6 @@ Add-Content -Encoding ascii (Join-Path $script:UiSettings 'Mitcad\Mitcad.ini') @
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/print-plates.mitcad-ui'
 $env:MITCAD_TEST_STEP_MS = '100'
-$env:MITCAD_TEST_COLOR_SCHEME = 'light'
 Ui-StartApp 'print-plates' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle
 if (-not $script:UiProcess.WaitForExit(300000)) { Ui-Fail 'Plates driver timed out' }
@@ -78,6 +77,5 @@ if ($model.Split(@('<plate>'), [StringSplitOptions]::None)[0].Contains('spiral_m
 }
 if ($project.Contains('"spiral_mode"')) { Ui-Fail 'the project sets the spiral mode' }
 Write-Host 'ok   two plates, the spiral mode on Plate 2 only'
-if (-not (Test-Path (Join-Path $work 'print-plates-light.png'))) { Ui-Fail 'no picture of the plate' }
 Ui-StopApp
 Write-Host 'PASS: Plates... and the plates sent to the slicer'

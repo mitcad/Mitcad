@@ -327,10 +327,16 @@ fn the_document_keeps_a_pump_study() {
     doc.edit_simulation_study(&name, faster).unwrap();
     assert!(doc.simulation_check(&name).unwrap().is_empty());
     assert_ne!(doc.simulation_key(&name).unwrap(), before);
-    doc.simulation_impeller(&name).unwrap_err();
-    let Ok(PreparedPump::Job(job)) = doc.prepare_pump_solve(&name, None) else {
-        panic!("a job");
+    let why = doc.simulation_impeller(&name).unwrap_err().to_string();
+    // The bodies are read in the job (mitcad#6426), refused as here.
+    doc.kernel().mesh_tolerances.borrow_mut().clear();
+    let prepare = || match doc.prepare_pump_solve(&name, None) {
+        Ok(PreparedPump::Job(job)) => job,
+        _ => panic!("a job"),
     };
+    assert_eq!(prepare().run().unwrap_err(), why);
+    let job = prepare();
+    assert!(doc.kernel().mesh_tolerances.borrow().is_empty());
     assert_eq!(job.progress(), None);
     job.cancel();
     assert_eq!(

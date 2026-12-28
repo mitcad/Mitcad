@@ -154,6 +154,8 @@ for PLANE in yz xz xy; do
     "the sketch on $PLANE returns to the default view"
 done
 ui_stop_app
+# Each start writes its log anew.
+ui_finish "new design start: the sketches in the default view"
 
 echo "--- The view turned to Front before the first sketch keeps Front"
 ui_start_app
@@ -167,6 +169,7 @@ draw_rectangle_and_finish "a sketch on XZ from Front"
 ui_expect_new "Sketch left with the view before it: the view looks along (0.000, 1.000, 0.000)" \
   "the sketch returns to Front, the view the user chose"
 ui_stop_app
+ui_finish "new design start: Front kept"
 
 echo "--- A design saved with its origin hidden"
 ui_start_app "$WORK/hidden.mitcad"
@@ -175,6 +178,7 @@ ui_expect_log "Camera direction $DEFAULT_VIEW up " "the opened design is seen fr
 ! grep -q "View: new design" "$UI_LOG" || ui_fail "an opened design was framed as a new one: $(grep "View: new design" "$UI_LOG" | tail -1)"
 echo "ok   no new design's framing for the opened design"
 ui_stop_app
+ui_finish "new design start: the origin saved hidden"
 
 echo "--- A design saved with its origin shown, turned to Top, then New Design"
 ui_start_app "$WORK/shown.mitcad"
@@ -192,4 +196,4 @@ TITLE=$(ui_window_title)
 [ "$TITLE" = "Untitled - MitCad" ] || ui_fail "the new design is modified: '$TITLE'"
 echo "ok   the new design is unmodified: '$TITLE'"
 
-echo "PASS"
+ui_finish "new design start: the origin saved shown, then New Design"

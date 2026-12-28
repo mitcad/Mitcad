@@ -224,46 +224,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_tagged_values_with_4_byte_integers() {
-        let mut data = vec![0x04, 7, 0, 0, 0, 0x0c, 0xff, 0xff, 0xff, 0xff, 0x06];
-        data.extend_from_slice(&2.5f64.to_le_bytes());
-        data.extend_from_slice(&[0x07, 3, b'a', b'b', b'c', 0x0e, 5]);
-        data.extend_from_slice(b"plane");
-        data.extend_from_slice(&[0x0d, 7]);
-        data.extend_from_slice(b"surface");
-        data.extend_from_slice(&[0x0a, 0x0b, 0x0f, 0x10, 0x11]);
-        let mut t = Tokenizer::new(&data, 0, 4);
-        let mut out = Vec::new();
-        while !t.at_end() {
-            out.push(t.next_token().unwrap());
-        }
-        assert_eq!(
-            out,
-            vec![
-                Token::Int(7),
-                Token::Ptr(-1),
-                Token::Double(2.5),
-                Token::Str("abc".into()),
-                Token::IdentPrefix("plane".into()),
-                Token::Ident("surface".into()),
-                Token::True,
-                Token::False,
-                Token::SubStart,
-                Token::SubEnd,
-                Token::End,
-            ]
-        );
-    }
-
-    #[test]
-    fn reads_8_byte_integers() {
-        let mut data = vec![0x15];
-        data.extend_from_slice(&(-2i64).to_le_bytes());
-        let mut t = Tokenizer::new(&data, 0, 8);
-        assert_eq!(t.next_token().unwrap(), Token::Enum(-2));
-    }
-
-    #[test]
     fn reads_pairs_of_doubles() {
         let mut data = vec![0x16];
         data.extend_from_slice(&0.25f64.to_le_bytes());

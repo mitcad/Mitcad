@@ -11,7 +11,7 @@ use crate::kernel::Kernel;
 use crate::properties::{BaseType, Property, PropertyOwner, PropertyValue, Source};
 
 /// The root's property set that holds the summary.
-pub const SUMMARY_SET: &str = "Summary";
+pub use mitcad_model::SUMMARY_SET;
 
 /// The summary's keys, in the order Design Properties… shows them.
 pub const SUMMARY_KEYS: [&str; 5] = ["Title", "Subject", "Author", "Keywords", "Comments"];

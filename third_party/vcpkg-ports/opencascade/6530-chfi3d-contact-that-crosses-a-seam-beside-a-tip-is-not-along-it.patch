@@ -1,0 +1,140 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding whose contact line runs over the tip of a surface of revolution and
+crosses the seam a hair beside it (mitcad#6530): the body was not valid, or, on
+a dome with one tip, there was none.
+
+The contact leaves the tip in one direction and bends. With the seam a little
+past that direction it crosses the seam beside the tip, and
+ChFi3d_ContactOverTip cuts it at both. The piece between the two is short and
+the angle small: up to 0.05 degrees it lies within 1e-5 of the seam all along.
+Both ChFi3d_ContactOverTip and ChFi3d_ContactsAlongFaceEdges took it for a
+contact along a part of the seam (patch 6270), put it on the seam's edge and gave
+that edge the vertex at the tip, at the parameter the vertex has on the tip's
+edge, which is the turn. A piece from a tip to where the contact crosses the seam
+between that edge's vertices is taken along no part of the seam now, however near
+(ChFi3d_IsFromTipAcrossSeam new): the contact goes over the seam there, and the
+face goes on on both its sides. What lies between the piece and the seam is a
+wedge in the face's parameters too, as wide at the tip as the angle.
+
+A piece from the seam's corner on a rim to a crossing is taken as before: there
+the seam's vertex has the parameter it has on the seam, and with no width at
+either end the piece lies along the seam (a half ball of 3 cut 0.3 beside its
+axis, rounded with 1, its seam at 69.51268 degrees, was not valid without it).
+
+On a surface with one tip ChFi3d_ContactOverTip gave up where a contact had more
+than one cut, as one over a dome's tip crossed the seam nowhere else. That holds
+under a plane along the axis, where the contact runs to the tip and on in one
+direction, not under one that leans. It is cut as on a closed surface now; a
+contact beside the tip that crosses the seam more than once is still given up.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6530.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index c02340a6..9b4eadac 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -4711,6 +4711,13 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+       {
+         continue;
+       }
++      // (Not where it runs from a tip to where it crosses the face's seam a hair
++      // beside it, mitcad#6530: that piece lies near the seam all along, and the
++      // face goes on on both its sides.)
++      if (ChFi3d_IsFromTipAcrossSeam(E, F, Fd, ons))
++      {
++        continue;
++      }
+       // Along the face's own seam (mitcad#6270): the face beyond is the face
+       // itself, at the seam's other place, the contact at the one of the two
+       // that bounds the side it keeps.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.cxx
+index bdcae4cd..3e48dd57 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.cxx
+@@ -294,6 +294,30 @@ gp_Vec2d ChFi3d_ToPeriodOfEdge(const TopoDS_Edge&               theE,
+ 
+ //=================================================================================================
+ 
++bool ChFi3d_IsFromTipAcrossSeam(const TopoDS_Edge&                  theSeam,
++                                const TopoDS_Face&                  theF,
++                                const occ::handle<ChFiDS_SurfData>& theData,
++                                const int                           theSide)
++{
++  if (!ChFi3d_IsSeamOf(theSeam, theF))
++  {
++    return false;
++  }
++  for (const bool isFirst : {true, false})
++  {
++    const ChFiDS_CommonPoint& aCP    = theData->Vertex(isFirst, theSide);
++    const ChFiDS_CommonPoint& aOther = theData->Vertex(!isFirst, theSide);
++    if (aCP.IsOnArc() && !aCP.IsVertex() && aCP.Arc().IsSame(theSeam) && aOther.IsOnArc()
++        && BRep_Tool::Degenerated(aOther.Arc()))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//=================================================================================================
++
+ void ChFi3d_EndAtVertexOf(const TopoDS_Edge&                  theE,
+                           const occ::handle<ChFiDS_SurfData>& theData,
+                           const int                           theSide,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.hxx
+index 3002ac14..ed9ce5c0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.hxx
+@@ -123,6 +123,14 @@ gp_Vec2d ChFi3d_ToPeriodOfEdge(const TopoDS_Edge&               theE,
+                                const occ::handle<Geom2d_Curve>& thePC,
+                                const double                     theT);
+ 
++//! Whether the contact of theData on side theSide runs between a tip of face theF and theSeam, a seam of
++//! it, which it crosses between that edge's vertices: it lies along no part of the seam, however near to
++//! it the piece is (mitcad#6530).
++bool ChFi3d_IsFromTipAcrossSeam(const TopoDS_Edge&                  theSeam,
++                                const TopoDS_Face&                  theF,
++                                const occ::handle<ChFiDS_SurfData>& theData,
++                                const int                           theSide);
++
+ //! The contact of theData on side theSide lies along edge theE within theTol: an end of it (its first
+ //! with theIsFirst) found that near to a vertex of theE on an edge that ends there too is that vertex.
+ void ChFi3d_EndAtVertexOf(const TopoDS_Edge&                  theE,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+index e2712927..3696bf33 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+@@ -449,9 +449,13 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+       aMiddle -= 2. * M_PI;
+     }
+     aC->SetMiddle(aMiddle);
+-    // (Along a seam: at the seam's place that bounds the side kept, mitcad#6270.)
++    // (Along a seam: at the seam's place that bounds the side kept, mitcad#6270. Not a part from a tip to
++    // where the contact crosses the seam, however near to it, mitcad#6530.)
++    const bool isFromTipAcross =
++      k > 0 && k < aCuts.Length() && (aCuts[k - 1].Tip == 0) != (aCuts[k].Tip == 0);
+     gp_Vec2d aToKept;
+-    if (!isBesideSeam && ChFi3d_ContactAlongSeam(aF, aC, la, lb, aFi.Transition(), anAlong, aToKept, theSeam))
++    if (!isBesideSeam && !isFromTipAcross
++        && ChFi3d_ContactAlongSeam(aF, aC, la, lb, aFi.Transition(), anAlong, aToKept, theSeam))
+     {
+       aC->SetMiddle(aMiddle + aToKept.X());
+     }
+@@ -536,8 +540,9 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+         aCrossed.Append({aCross, 0});
+       }
+     }
+-    // (On a dome a contact that runs over the tip crosses its seam nowhere else, and one beside it once.)
+-    if (aNbTips == 1 && aCuts.Length() + aCrossed.Length() > 1)
++    // (On a dome a contact beside the tip crosses its seam once. One over the tip crosses it too where it
++    // bends towards it from the tip on: under a plane that leans to the axis, mitcad#6530.)
++    if (aNbTips == 1 && aCuts.IsEmpty() && aCrossed.Length() > 1)
+     {
+       return false;
+     }

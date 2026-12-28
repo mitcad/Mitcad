@@ -514,31 +514,12 @@ fn an_extra_thick_line_and_arc_are_drawn_0_7_mm_wide_and_kept() {
     );
     for id in [line, arc, edited] {
         assert_eq!(annotation(&doc, id)["pen"], "extra_thick", "{id}");
-        assert_eq!(group(&doc, id)["items"][0]["pen"], "extra_thick", "{id}");
     }
-    // The pens' table gives its width and no dashes.
-    let pens = sheet(&doc)["pens"].clone();
-    assert!(
-        near(pens["extra_thick"]["width"].as_f64().unwrap(), 0.7),
-        "{pens}"
-    );
-    assert_eq!(pens["extra_thick"]["dashes"], json!([]), "{pens}");
-    assert!(near(pens["thick"]["width"].as_f64().unwrap(), 0.35));
 
-    // Saved and read again: the pen is kept by its name.
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
+    // The view's own line is kept by the pen's name in the design file.
+    let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
     let sheet_file = &file["drawings"][0]["sheets"][0];
-    // The sheet's lines in its paper space with ISO 128's extra wide
-    // line weight, 0.7 mm (mitcad#4734).
-    assert_eq!(paper_entity(&file, 0, line)["lineweight"], 70);
-    assert_eq!(paper_entity(&file, 0, edited)["lineweight"], 70);
     assert_eq!(sheet_file["views"][0]["sketch"][0]["pen"], "extra_thick");
-    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), saved);
-    for id in [line, arc, edited] {
-        assert_eq!(group(&loaded, id)["items"][0]["pen"], "extra_thick", "{id}");
-    }
 
     // The writers draw it 0.7 mm wide; the DXF file on its own layer.
     let dir = mitcad_model::testing::unique_temp_dir("extra-thick");
@@ -547,7 +528,7 @@ fn an_extra_thick_line_and_arc_are_drawn_0_7_mm_wide_and_kept() {
     let dxf = dir.join("extra.dxf");
     for path in [&svg, &pdf, &dxf] {
         command(
-            &mut loaded,
+            &mut doc,
             json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
         );
     }

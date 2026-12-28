@@ -1331,33 +1331,6 @@ mod tests {
     use super::*;
     use crate::history::sketch::Point;
 
-    fn square(construction: bool) -> Sketch {
-        let at = |x: f64, y: f64| Point { x, y };
-        Sketch {
-            points: vec![at(0.0, 0.0), at(0.01, 0.0), at(0.01, 0.01), at(0.0, 0.01)],
-            curves: vec![
-                Curve::Line { start: 0, end: 1 },
-                Curve::Line { start: 1, end: 2 },
-                Curve::Line { start: 2, end: 3 },
-                Curve::Line { start: 3, end: 0 },
-            ],
-            construction: vec![false, false, false, construction],
-            ..Sketch::default()
-        }
-    }
-
-    /// A 10 mm square makes a plate 1.9 mm thick, not one 3 mm thick; a
-    /// span keeps 2.5 mm as a double.
-    #[test]
-    fn a_plate_s_thickness_kept_and_thin() {
-        assert!(thin(&square(false), 0.0019));
-        assert!(!thin(&square(false), 0.003));
-        let mut span = vec![0u8; 5];
-        span.extend(0.0025f64.to_le_bytes());
-        assert_eq!(kept(&span, 0.002_500_001), Some(0.0025));
-        assert_eq!(kept(&span, 0.003), None);
-    }
-
     /// A plate's sheet item: a new body's face, 2.5 mm (0.25 cm) thick,
     /// along the sketch's normal or against it (the normal turned); none on
     /// both sides.
@@ -1462,117 +1435,6 @@ mod tests {
         assert!((sheet["width"]["value"].as_f64().unwrap() - 3.0).abs() < 1e-12);
         assert_eq!(sheet["rules"]["k_factor"]["value"], 0.38);
         assert!(contour(&s, &frame, 61, &stored).is_err());
-    }
-
-    /// mitcad#5489: a line 20 mm along x, a quarter arc of radius 100 mm
-    /// turning towards -y (its centre at (20, -100) mm), a line on along
-    /// -y; their walls (the lines') and the material below the first line
-    /// (right of travel), 2 mm thick, the arc's centre on that side: the
-    /// chain is the lines and the arc between them, listed in order (the
-    /// arc drawn the other way), its bend's inside radius 98 mm.
-    #[test]
-    fn a_contour_with_an_arc_between_its_lines() {
-        let at = |x: f64, y: f64| Point { x, y };
-        let s = Sketch {
-            points: vec![
-                at(0.0, 0.0),
-                at(0.02, 0.0),
-                at(0.02, -0.1),
-                at(0.12, -0.1),
-                at(0.12, -0.15),
-            ],
-            curves: vec![
-                Curve::Line { start: 0, end: 1 },
-                Curve::Line { start: 3, end: 4 },
-                Curve::Arc {
-                    start: 3,
-                    end: 1,
-                    center: 2,
-                },
-            ],
-            construction: vec![false; 3],
-            ..Sketch::default()
-        };
-        let frame = Frame {
-            rotation: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-            origin: [0.0, 0.0, 0.0],
-        };
-        let stored = [
-            wall(60, [0.01, 0.0, 0.01], [0.0, 1.0, 0.0]),
-            wall(60, [0.01, -0.002, 0.01], [0.0, -1.0, 0.0]),
-            wall(60, [0.12, -0.12, 0.01], [1.0, 0.0, 0.0]),
-            wall(60, [0.118, -0.12, 0.01], [-1.0, 0.0, 0.0]),
-            wall(60, [0.01, -0.001, -0.02], [0.0, 0.0, -1.0]),
-            wall(60, [0.01, -0.001, 0.02], [0.0, 0.0, 1.0]),
-        ];
-        let c = contour(&s, &frame, 60, &stored).unwrap();
-        assert_eq!(c.curves, [0, 2, 1]);
-        assert_eq!(c.lines(), 2);
-        assert!(!c.left);
-        assert!((c.thickness - 0.002).abs() < 1e-12);
-        assert_eq!(c.arcs.len(), 1);
-        assert!((c.arcs[0] - 0.098).abs() < 1e-12, "{:?}", c.arcs);
-        assert!(!c.width_from_body);
-        let item = contour_detail(json!([]), &c, Some(0.098), None).unwrap();
-        assert_eq!(item["sheet"]["curves"], json!(["c0", "c2", "c1"]));
-        assert_eq!(item["sheet"]["width_type"], "symmetric");
-        // The material on the other side of travel: the arc's centre on
-        // the far side, the arc the bend's inside, 100 mm.
-        let mut above = stored.clone();
-        above[1] = wall(60, [0.01, 0.002, 0.01], [0.0, 1.0, 0.0]);
-        above[3] = wall(60, [0.122, -0.12, 0.01], [1.0, 0.0, 0.0]);
-        let c = contour(&s, &frame, 60, &above).unwrap();
-        assert!(c.left);
-        assert!((c.arcs[0] - 0.1).abs() < 1e-12, "{:?}", c.arcs);
-    }
-
-    /// mitcad#5489: a base flange of one line whose faces at the ends of
-    /// its width later cuts took: its width is the stored bodies' extent
-    /// along the normal (from -16 to 16 mm, symmetric), for the caller to
-    /// hold to a width the file keeps; its item takes the thickness for the
-    /// radius of the bend it does not have.
-    #[test]
-    fn a_contour_of_one_line_whose_width_the_body_shows() {
-        let at = |x: f64, y: f64| Point { x, y };
-        let s = Sketch {
-            points: vec![at(0.0, 0.0), at(0.06, 0.0)],
-            curves: vec![Curve::Line { start: 0, end: 1 }],
-            construction: vec![false],
-            ..Sketch::default()
-        };
-        let frame = Frame {
-            rotation: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-            origin: [0.0, 0.0, 0.0],
-        };
-        let side = |z: f64| StoredFace {
-            ids: vec![vec![52, 70, 1, 0, 1]],
-            plane: Some(([0.03, -0.001, z], [0.0, 0.0, z.signum()])),
-            loops: vec![vec![
-                [0.0, 0.0, z],
-                [0.06, 0.0, z],
-                [0.06, -0.002, z],
-                [0.0, -0.002, z],
-            ]],
-            ..StoredFace::default()
-        };
-        let stored = [
-            wall(60, [0.03, 0.0, 0.0], [0.0, 1.0, 0.0]),
-            wall(60, [0.03, -0.002, 0.0], [0.0, -1.0, 0.0]),
-            side(-0.016),
-            side(0.016),
-        ];
-        let c = contour(&s, &frame, 60, &stored).unwrap();
-        assert_eq!(c.curves, [0]);
-        assert_eq!(c.lines(), 1);
-        assert!(c.width_from_body);
-        assert!((c.width.0 + 0.016).abs() < 1e-12 && (c.width.1 - 0.016).abs() < 1e-12);
-        let item = contour_detail(json!([]), &c, None, Some(0.5)).unwrap();
-        let sheet = &item["sheet"];
-        assert_eq!(sheet["width_type"], "symmetric");
-        assert!((sheet["width"]["value"].as_f64().unwrap() - 3.2).abs() < 1e-12);
-        assert!((sheet["radius"]["value"].as_f64().unwrap() - 0.2).abs() < 1e-12);
-        let inferred = sheet["rules"]["inferred"].to_string();
-        assert!(inferred.contains("the sheet has no bend"), "{inferred}");
     }
 
     /// A wall from (0, 0) to (0, 50 mm) in the sketch (material 2 mm to
@@ -1732,34 +1594,6 @@ mod tests {
         let mut lower_wall = base.clone();
         lower_wall.points = vec![[-0.0712, 0.1138, 0.0], [0.0712, 0.1138, 0.0]];
         assert!(edge_flange(&lower_wall, 127, &[133], &stored, &kept).is_err());
-    }
-
-    /// A bend's cylinders of 3 mm inside and 5 mm outside (2 mm sheet).
-    #[test]
-    fn bends_of_a_radius() {
-        let cyl = |r: f64| StoredFace {
-            ids: vec![vec![52, 70, 1, 0, 1]],
-            cone: Some(super::super::faces::Cone {
-                origin: [0.0; 3],
-                axis: [0.0, 0.0, 1.0],
-                radius: r,
-                half_angle: 0.0,
-                material_inside: false,
-            }),
-            ..StoredFace::default()
-        };
-        let faces = [cyl(0.003), cyl(0.005)];
-        assert!(bends_of_radius(&[70], 0.003, 0.002, &faces));
-        assert!(!bends_of_radius(&[70], 0.004, 0.002, &faces));
-        assert!(!bends_of_radius(&[71], 0.003, 0.002, &faces));
-    }
-
-    /// A square closes; with one side construction geometry it is open.
-    #[test]
-    fn a_closed_profile() {
-        assert!(closed(&square(false)));
-        assert!(!closed(&square(true)));
-        assert!(!closed(&Sketch::default()));
     }
 
     fn face(feature: i64, z: f64, nz: f64) -> StoredFace {

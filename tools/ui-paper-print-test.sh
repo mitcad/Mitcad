@@ -92,8 +92,9 @@ case "$state" in
 *": 304 x 204 mm,"*) ui_fail "the dimensions left the picture as it was: $state" ;;
 *) echo "ok   with the dimensions: $state" ;;
 esac
+ui_mark
 ui_step "Dimensions off (Alt+D)"           ui_key alt+d
-ui_sync
+ui_expect_new "Print panel: 304 x 204 mm, " "without the dimensions the picture as it was"
 ui_mark
 ui_step "cancel (Escape)"                  ui_key Escape
 ui_focus_main

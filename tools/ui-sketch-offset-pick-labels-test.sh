@@ -65,7 +65,9 @@ sed -e 's/^POINTER_PANEL$/pointer-window commandDock/' -e 's/^POINTER_DESIGN$/po
 # The floated panel's window is activated by the app: its log says what the
 # X server did with the keyboard (TestInputTime, mitcad#4381).
 export MITCAD_LOG_X_FOCUS=1
-pick_labels "Docked, then the Command panel floated" docked "$work/docked.mitcad-ui"
+if ui_layout_part docked; then
+  pick_labels "Docked, then the Command panel floated" docked "$work/docked.mitcad-ui"
+fi
 unset MITCAD_LOG_X_FOCUS
 pick_labels "Floating" floating "$work/attached.mitcad-ui"
 ui_finish "UI sketch offset pick and the drawn dimensions"

@@ -14,9 +14,11 @@
 //! features an active cut scope reaches, the occurrences a positioning
 //! feature places and a pattern makes, a component's placements, the file
 //! a linked component is read from and, while a design is edited in place,
-//! the assembly around it. An edge whose parent the design no longer has
-//! leads from a missing node, an edge of a projection whose source is gone
-//! is `lost`; the nodes say whether a feature fails now.
+//! the assembly around it, and the CAM's setups, operations and nests by
+//! what they pick and use (`dependencies/cam.rs`). An edge whose parent the
+//! design no longer has leads from a missing node, an edge of a projection
+//! whose source is gone is `lost`; the nodes say whether a feature fails
+//! now.
 //!
 //! [`dependency_tree`] follows the edges from a selection up (parents) or
 //! down (children) as expandable paths: a node already on the path from
@@ -45,6 +47,8 @@ use crate::parameters::ParamId;
 use crate::recompute::FeatureStatus;
 use crate::sketch::ProjectionSource;
 
+mod cam;
+
 /// One object of the dependency graph.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DependencyNode {
@@ -65,12 +69,18 @@ pub enum DependencyNode {
     Assembly(String),
     /// A feature a reference names that the design no longer has.
     Missing(FeatureUid),
+    /// A CAM setup, an operation of one and a nest of parts on sheets, by
+    /// their ids (mitcad#7223).
+    CamSetup(u32),
+    CamOperation(u32),
+    CamNest(u32),
 }
 
 impl DependencyNode {
     /// The node's key in the query's answer: `feature:F3`,
     /// `parameter:width`, `component:C1`, `occurrence:O2`,
-    /// `origin:C0:xy`, `link:C1`, `assembly:holder.mitcad`, `missing:F9`.
+    /// `origin:C0:xy`, `link:C1`, `assembly:holder.mitcad`, `missing:F9`,
+    /// `cam_setup:1`, `cam_operation:4`, `cam_nest:1`.
     pub fn key(&self) -> String {
         match self {
             Self::Feature(uid) => format!("feature:{uid}"),
@@ -81,6 +91,9 @@ impl DependencyNode {
             Self::Link(uid) => format!("link:{uid}"),
             Self::Assembly(file) => format!("assembly:{file}"),
             Self::Missing(uid) => format!("missing:{uid}"),
+            Self::CamSetup(id) => format!("cam_setup:{id}"),
+            Self::CamOperation(id) => format!("cam_operation:{id}"),
+            Self::CamNest(id) => format!("cam_nest:{id}"),
         }
     }
 
@@ -99,6 +112,9 @@ impl DependencyNode {
             "link" => Self::Link(rest.parse().ok()?),
             "assembly" => Self::Assembly(rest.to_owned()),
             "missing" => Self::Missing(rest.parse().ok()?),
+            "cam_setup" => Self::CamSetup(rest.parse().ok()?),
+            "cam_operation" => Self::CamOperation(rest.parse().ok()?),
+            "cam_nest" => Self::CamNest(rest.parse().ok()?),
             _ => return None,
         })
     }
@@ -114,6 +130,9 @@ impl DependencyNode {
             Self::Link(_) => "link",
             Self::Assembly(_) => "assembly",
             Self::Missing(_) => "missing",
+            Self::CamSetup(_) => "cam_setup",
+            Self::CamOperation(_) => "cam_operation",
+            Self::CamNest(_) => "cam_nest",
         }
     }
 }
@@ -163,6 +182,22 @@ pub enum DependencyReason {
     /// A sketch's projection stays linked to the assembly around the
     /// design edited in place.
     AssemblyProjection,
+    /// A CAM setup's stock is the parent's body.
+    Stock,
+    /// A CAM setup's fixture is the parent's body.
+    Fixture,
+    /// A CAM setup's work zero or an axis of it is picked from the parent.
+    WorkZero,
+    /// The operation is in the setup.
+    Setup,
+    /// An operation goes by what another one of its setup cuts (rest
+    /// machining, a drilling, a V-Carve Clearance and its V-Carve).
+    Operation,
+    /// The setup machines a sheet of the nest.
+    Nest,
+    /// A toolpath pattern of the setup goes along or round the parent's
+    /// geometry.
+    ToolpathPattern,
 }
 
 impl DependencyReason {
@@ -183,6 +218,13 @@ impl DependencyReason {
             Self::Placement => "placement",
             Self::Link => "link",
             Self::AssemblyProjection => "assembly_projection",
+            Self::Stock => "stock",
+            Self::Fixture => "fixture",
+            Self::WorkZero => "work_zero",
+            Self::Setup => "setup",
+            Self::Operation => "operation",
+            Self::Nest => "nest",
+            Self::ToolpathPattern => "toolpath_pattern",
         }
     }
 }
@@ -468,7 +510,8 @@ pub trait DependenciesCommands<K: Kernel> {
     /// The nodes a selection stands for: a feature, a body's feature, a
     /// parameter (its feature for a feature's own), a component's
     /// definition with its features, an occurrence (that placement), an
-    /// origin plane. Refused for what the design does not have.
+    /// origin plane, a CAM setup, operation or nest. Refused for what the
+    /// design does not have.
     fn dependency_start(&self, target: &DependencyTarget) -> Result<DependencyStart, ModelError>;
 
     /// What a change of the selection may affect (see the module
@@ -748,6 +791,10 @@ impl<K: Kernel> DependenciesCommands<K> for Document<K> {
                 edge.state = state_now;
             }
         }
+        cam::add_edges(state, &mut edges, &feature_node, &occurrence_node, &|| {
+            let placed = self.instances().into_iter();
+            placed.map(|i| (i.body, i.path)).collect()
+        });
         edges.into_edges()
     }
 
@@ -817,6 +864,9 @@ impl<K: Kernel> DependenciesCommands<K> for Document<K> {
                     .insert(DependencyNode::Origin(*component, plane));
             }
             DependencyTarget::Node(node) => {
+                if !cam::exists(state, node) {
+                    return Err(invalid(format!("the design has no {}", node.key())));
+                }
                 start.nodes.insert(node.clone());
             }
         }
@@ -1055,6 +1105,9 @@ mod tests {
             DependencyNode::Link(ComponentUid(1)),
             DependencyNode::Assembly("holder.mitcad".to_owned()),
             DependencyNode::Missing(FeatureUid(9)),
+            DependencyNode::CamSetup(1),
+            DependencyNode::CamOperation(12),
+            DependencyNode::CamNest(2),
         ] {
             assert_eq!(
                 DependencyNode::from_key(&node.key()),

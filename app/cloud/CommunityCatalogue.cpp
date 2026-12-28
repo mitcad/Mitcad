@@ -68,6 +68,14 @@ bool isCommunityPlace(const QString& path, const QList<Group>& tree) {
   });
 }
 
+bool SubscriberLibraries::listsInstalled(const QString& access) const {
+  return !shown || selected || accessBadge(access).isEmpty();
+}
+
+QString accessToInsert(const QString& kept, const QList<LibraryVersion>& versions, const QString& toGet) {
+  return toGet.isEmpty() ? kept : versionNamed(versions, toGet).access;
+}
+
 QString CommunityCatalogue::keyOf(const QString& group, bool subscriber) {
   return group + (subscriber ? QStringLiteral("\nsubscriber") : QString());
 }

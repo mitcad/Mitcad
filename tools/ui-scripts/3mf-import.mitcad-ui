@@ -21,7 +21,6 @@ command file.import
 focus-dialog '^Import$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/plate.3mf"
-sleep 300
 key Return
 wait-log 'Insert Mesh dialog opened: unit of the file$'
 wait-log 'Insert Mesh OK at'

@@ -127,6 +127,7 @@ ui_mark
 ui_step "hide the Bodies folder's bulb"  ui_click_logged "Browser eye Root/Bodies"
 ui_expect_new "Visibility Root/Bodies" "the model changed and the browser was rebuilt"
 ui_step "show it again"                  ui_click_logged "Browser eye Root/Bodies"
+ui_expect_new "Visibility Root/Bodies: shown" "the second click shows the bodies again"
 sleep 1
 expect_none "Browser Root/Sketches/Sketch1 at" "Sketch1's row did not come back"
 expect_none "Browser Root/Bodies/Body1 at" "nor did the bodies"

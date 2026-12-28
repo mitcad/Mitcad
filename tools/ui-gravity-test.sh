@@ -59,6 +59,7 @@ check_rest() {
 }
 
 for chrome in docked floating; do
+  ui_layout_pass "$chrome" || continue
   echo "--- Let It Hang in the $chrome layout"
   "$cli" run "$here/ui-scripts/gravity.json" --save "$work/gravity-$chrome.mitcad" || exit 1
   ui_start_app --ui=qt --no-mcp "--chrome=$chrome" --open "$work/gravity-$chrome.mitcad"

@@ -17,7 +17,7 @@
 # (mitcad#1301): Shop (Local) with plate at its top, parts/gear and
 # parts/sub/pin, and Team (Cloud: a bare repository in a folder stands in
 # for the cloud, no network; its display name Team) with bolts/hex-bolt; in
-# three starts of MitCad:
+# five starts of MitCad:
 #   1. start-page-fixture: the three opened, changed and saved one after
 #      another (each save writes its preview), the page off at launch
 #      (a file opens, and MITCAD_START_PAGE=0 as in every UI test);
@@ -34,10 +34,11 @@
 #      Recent; New Design gives an empty design in the default units
 #      (inches, set by the fixture);
 #   3. start-page-off, MITCAD_START_PAGE=1 again: the kept "off" is not
-#      read, MitCad starts on the Start tab all the same.
-#   4. start-page-actions, in Floating and in Docked: the quick actions'
-#      tiles read as their commands' names (Open…, Open Project…,
-#      Import…), New Design as the page's own (mitcad#5913).
+#      read, MitCad starts on the Start tab all the same; the quick
+#      actions' tiles, Docked, as in 4;
+#   4. start-page-actions, Floating: the quick actions' tiles read as their
+#      commands' names (Open…, Open Project…, Import…), New Design as the
+#      page's own (mitcad#5913).
 #   5. start-page-show-in-folder, start-a.mitcad's file moved away first: a
 #      card's Show in Folder (mitcad#5998) opens the folder of a design on
 #      this computer and is off on the card of the recent design whose file
@@ -53,7 +54,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-start-page.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-start-page.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 for name in a b c; do
@@ -132,12 +133,11 @@ ui_expect_log 'New design in in' 'New Design: an empty design in the default uni
 run_script off start-page-off.mitcad-ui
 ui_expect_log 'Start page at launch: shown' 'a kept off is not read: the Start tab at launch'
 
-# The quick actions' names (mitcad#5913): their commands' in Floating and
-# Docked, New Design the page's own. The script's own steps read each
-# start's tiles (the shared log holds every start's lines).
-for layout in floating docked; do
-  run_script "actions-$layout" start-page-actions.mitcad-ui "--chrome=$layout"
-done
+# The quick actions' names in Floating (mitcad#5913): their commands', New
+# Design the page's own. Docked, start-page-off's steps read them.
+if ui_layout_pass floating; then
+  run_script actions start-page-actions.mitcad-ui --chrome=floating
+fi
 
 # A card's Show in Folder (mitcad#5998): on for a design on this computer,
 # which opens its folder; off for a recent design whose file is gone (moved

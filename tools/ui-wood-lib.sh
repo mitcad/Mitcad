@@ -15,8 +15,9 @@
 #       output goes to DIR/fixture.log; non-zero when one of them failed.
 #   wood_ui_test NAME DESCRIPTION
 #       (Linux, after tools/ui-test-lib.sh) the design made in a work folder
-#       of its own under build/, the app run with the script on the hidden
-#       display until the script ends, its `TestDriver: done` expected.
+#       of its own (in TMPDIR, without one in build/), the app run with the
+#       script on the hidden display until the script ends, its
+#       `TestDriver: done` expected.
 #
 # The designs (each script's header says what it does on it):
 #   casework, casework-hardware   an empty design (ui-scripts/casework.json);
@@ -25,11 +26,15 @@
 #                                 (ui-scripts/casework-hardware-hinge.json,
 #                                 ui-scripts/casework-hardware-slide.json),
 #                                 fetched from a local git repository
-#   wood-joint, wood-joint-members, cam-router-edge, wood-materials, cam-v-carve
+#   wood-joint, wood-joint-members, cam-router-edge, wood-materials, cam-v-carve,
+#   european-materials
 #                                 ui-scripts/<name>.json
 #   wood-joint-panels, panel-grain-banding, panel-grain-view, wood-shop-drawings
 #                                 ui-scripts/<name>.json run on the synthetic
 #                                 board and sheet of tools/cli/tests/build_panels.mitcad
+#   timber-cut-list               ui-scripts/timber-cut-list.json run on the
+#                                 synthetic timber and profile of
+#                                 tools/cli/tests/build_timber_stock.mitcad
 #   router-edge                   the demo block (--demo)
 
 WOOD_TOOLS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -95,7 +100,6 @@ wood_fixture() {
     wood-materials)
       # The user's library in the test's own folder: no materials of the user's.
       export MITCAD_PRINT_LIBRARY_DIR=$dir/print-library
-      WOOD_STEP_MS=70
       wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/wood-materials.json" --save "$design" || return 1
       ;;
     wood-joint-panels)
@@ -114,6 +118,11 @@ wood_fixture() {
       wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/wood-shop-drawings.json" \
         --open "$WOOD_TOOLS/cli/tests/build_panels.mitcad" --save "$design" || return 1
       ;;
+    # The cut list of timber from two ranges of stock lengths (mitcad#7302).
+    timber-cut-list)
+      wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/timber-cut-list.json" \
+        --open "$WOOD_TOOLS/cli/tests/build_timber_stock.mitcad" --save "$design" || return 1
+      ;;
     # V-Carve's text and whole sketches (mitcad#5836).
     cam-v-carve)
       export MITCAD_CAM_LIBRARY_DIR=$dir/cam-library
@@ -121,6 +130,12 @@ wood_fixture() {
       mkdir -p "$dir/fonts"
       cp "$WOOD_TOOLS/../core/model/data/fonts/LiberationSans-Regular.ttf" "$dir/fonts/" || return 1
       wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/cam-v-carve.json" --save "$design" || return 1
+      ;;
+    # The European grades of the material dataset (mitcad#7235).
+    european-materials)
+      export MITCAD_PRINT_LIBRARY_DIR=$dir/print-library
+      WOOD_STEP_MS=70
+      wood_run "$dir" "$cli" run "$WOOD_TOOLS/ui-scripts/european-materials.json" --save "$design" || return 1
       ;;
     *)
       echo "no woodworking UI test design named $name" >> "$dir/fixture.log"
@@ -134,7 +149,7 @@ wood_ui_test() {
   root=$(cd "$WOOD_TOOLS/.." && pwd)
   cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
   mkdir -p "$root/build"
-  WOOD_WORK=$(mktemp -d "$root/build/ui-$name.XXXXXX")
+  WOOD_WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-$name.XXXXXX") || exit 2
   trap 'ui_cleanup; rm -rf -- "${WOOD_WORK:?}"' EXIT
   wood_fixture "$name" "$WOOD_WORK" "$cli" || { cat "$WOOD_WORK/fixture.log"; ui_fail "mitcad-cli: the design"; exit 1; }
   export MITCAD_TEST_WORK=$WOOD_WORK MITCAD_TEST_STEP_MS=$WOOD_STEP_MS

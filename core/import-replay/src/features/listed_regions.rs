@@ -14,7 +14,8 @@
 //! (`regions_and_contours`, mitcad#5733). A list may be stale (a later edit
 //! of the sketch), so it is taken only where the stored bodies agree with
 //! it, region by region, at the points and depths the choice by the stored bodies
-//! ([`Importer::filled_set`]) looks at:
+//! ([`Importer::filled_set`]) looks at (an addition's across its own reach
+//! where nothing is new near its sketch, mitcad#7117):
 //!
 //! - an addition: every listed region holds new material (the stored
 //!   bodies' material where there was none before it) at a quarter of its
@@ -26,19 +27,42 @@
 //! - a cut: every listed region is emptied (fewer than half of its points
 //!   with material before it keep material in the stored bodies) or had no
 //!   material before it; no region it does not list is emptied, unless
-//!   something after it may have emptied it. Where a region box the file
-//!   lists fits no region of the sketch, the list is known to be short of a
-//!   region, and nothing after the cut excuses one it does not list; nor
-//!   may one it does not list, without material at the tested points, hold
-//!   a wall of the cut's own on the stored bodies (corner pieces beside a
-//!   bore, all of them one region of the sketch with the open bore;
+//!   something after it may have emptied it and none of the cut's own walls
+//!   lies in it (a wall the stored faces name after this cut shows that it
+//!   emptied the region, whatever comes later; the list is then one the
+//!   file kept from before an edit, mitcad#6526). Where a region box the
+//!   file lists fits no region of the sketch, the list is known to be short
+//!   of a region, and nothing after the cut excuses one it does not list;
+//!   nor may one it does not list, without material at the tested points,
+//!   hold a wall of the cut's own on the stored bodies (corner pieces beside
+//!   a bore, all of them one region of the sketch with the open bore;
 //!   mitcad#6490).
 //!
 //! A later addition that takes regions of the same sketch as its file lists
 //! them (`_profile_listed`) accounts for the new material in those, where
 //! this one's list reads by its edges too (mitcad#2930: two bosses of one
 //! sketch, 8 mm and 4 mm high, each listing its own outline; the first was
-//! given both).
+//! given both). So does one whose list is checked as this one's is
+//! (`_profile_listed_check`), read by its edges or by a point inside each
+//! region, not by boxes (mitcad#6526: a mount's two bosses of one sketch, the
+//! second's regions named by points: the first's list was refused for the
+//! material the second adds, and it was given the whole sketch). A list that
+//! names some regions by points and the others by boxes
+//! (`points_and_boxes`, mitcad#7117) counts as read by its edges there where
+//! each of its boxes fits a region.
+//!
+//! The file's regions are closed by the edges of the face the sketch lies on
+//! too; MitCad's sketch keeps one region whatever face edges cross it, and
+//! the pieces they cut it into beside it. Where a box the file keeps fits no
+//! region but such a piece, the region is looked at as its pieces, and the
+//! piece is the one listed (mitcad#7117: a circle through a block's four
+//! corners, of whose disc the file lists the segment past one side; the
+//! whole disc covered the faces two later holes start on). A region the file
+//! closes by such an edge comes with a point beside one of its curves and its
+//! box both (mitcad#7130): the point tells the sketch's region, which the
+//! box cannot where an edit of the sketch left it stale, and the box the
+//! piece of that region, which the point cannot, as it may lie past the
+//! face's edge.
 //!
 //! Any other later addition does not excuse a region: new material in a region it
 //! does not list, or a listed one the stored bodies keep, may be that
@@ -80,8 +104,9 @@
 use serde_json::Value;
 
 use super::{
-    CUT_DEPTHS, FILLED_DEPTHS, LaterRemovals, RegionSet, in_polygon, inside_both_ways,
-    interior_points, region_samples, with_face_pieces,
+    CUT_DEPTHS, FILLED_DEPTHS, LaterRemovals, Region, RegionSet, SketchFrame,
+    beyond_what_was_there, depths_across, fine_loops, in_loops, in_polygon, inside_both_ways,
+    interior_points, region_samples, rounded_corner, with_face_pieces,
 };
 use crate::{Importer, geom};
 
@@ -109,6 +134,102 @@ struct SideTest {
     /// those with material before it) and how many of those keep the
     /// stored bodies' material (a cut) or hold new material (an addition).
     counts: Vec<(usize, usize)>,
+}
+
+/// A point the part reader keeps in sketch space (cm), in the regions' mm.
+fn sketch_point(p: &Value) -> Option<[f64; 2]> {
+    Some([p[0].as_f64()? * 10.0, p[1].as_f64()? * 10.0])
+}
+
+/// A region box as the part reader keeps it (its centre in the part's space
+/// and its diagonal, cm), in mm.
+fn file_box(b: &Value) -> Option<([f64; 3], f64)> {
+    let centre: Vec<f64> = b["centre"]
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_f64)
+        .map(|v| v * 10.0)
+        .collect();
+    Some((centre.try_into().ok()?, b["diagonal"].as_f64()? * 10.0))
+}
+
+/// Which of a region's pieces an entry of a list stands for that tells the
+/// region by a point and its piece by a box (`listed`: the box's centre and
+/// diagonal, mm; mitcad#7130): of the regions looked at (`boxes`, and in
+/// `parents` the key of the region each is a piece of), the one with the
+/// point is `held`; the piece of the same region whose box fits, else `held`
+/// itself.
+fn piece_told(
+    held: usize,
+    parents: &[Option<String>],
+    boxes: &[([f64; 3], f64)],
+    listed: Option<([f64; 3], f64)>,
+    normal: [f64; 3],
+) -> usize {
+    let (Some((centre, diagonal)), Some(_)) = (listed, &parents[held]) else {
+        return held;
+    };
+    let pieces: Vec<usize> = (0..boxes.len())
+        .filter(|&i| parents[i] == parents[held])
+        .collect();
+    let theirs: Vec<([f64; 3], f64)> = pieces.iter().map(|&i| boxes[i]).collect();
+    fitting_box(&theirs, centre, diagonal, normal).map_or(held, |k| pieces[k])
+}
+
+/// The points inside regions a list names regions by (mm): those of a list
+/// of `points`, and of one of `points_and_boxes` where a region has one.
+fn listed_points(list: &Value) -> Vec<[f64; 2]> {
+    let entries = list["value"].as_array().map_or(&[][..], Vec::as_slice);
+    match list["kind"].as_str() {
+        Some("points") => entries.iter().filter_map(sketch_point).collect(),
+        Some("points_and_boxes") => entries
+            .iter()
+            .filter_map(|e| sketch_point(&e["point"]))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether the point `p` (sketch space, mm) lies in a region.
+fn holds_point(r: &Region, p: [f64; 2]) -> bool {
+    in_polygon(&r.outline, p) && !r.holes.iter().any(|h| in_polygon(h, p))
+}
+
+/// A region's lowest and highest corner on a sketch at `frame` (mm).
+fn extent(r: &Region, frame: &SketchFrame) -> ([f64; 3], [f64; 3]) {
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for &p in &r.outline {
+        let q = frame.point(p);
+        lo = std::array::from_fn(|k| lo[k].min(q[k]));
+        hi = std::array::from_fn(|k| hi[k].max(q[k]));
+    }
+    (lo, hi)
+}
+
+/// The centre and the diagonal of the box between two corners.
+fn centre_and_diagonal((lo, hi): ([f64; 3], [f64; 3])) -> ([f64; 3], f64) {
+    (geom::scale(geom::add(lo, hi), 0.5), geom::distance(lo, hi))
+}
+
+/// The pieces (indices into `pieces`, each its box's centre and diagonal)
+/// that boxes the file lists (`listed`) fit where they fit no whole region
+/// (`whole`), on a sketch plane of unit normal `normal` ([`fitting_box`]).
+/// The file's regions are closed by the edges of the face the sketch lies on,
+/// where MitCad's sketch keeps one region whatever face edges cross it
+/// *(mitcad#7117: a circle through a block's four corners, the file listing
+/// the one segment of its disc past the block's side)*.
+fn pieces_listed(
+    whole: &[([f64; 3], f64)],
+    pieces: &[([f64; 3], f64)],
+    listed: &[([f64; 3], f64)],
+    normal: [f64; 3],
+) -> Vec<usize> {
+    listed
+        .iter()
+        .filter(|(centre, diagonal)| fitting_box(whole, *centre, *diagonal, normal).is_none())
+        .filter_map(|(centre, diagonal)| fitting_box(pieces, *centre, *diagonal, normal))
+        .collect()
 }
 
 /// Each region's box (index into `boxes`: each region's box centre and
@@ -238,7 +359,8 @@ struct Seen {
     filled_later: bool,
     checked: bool,
     short_list: bool,
-    /// A cut: one of its own walls on the stored bodies lies in the region.
+    /// A cut: one of its own walls on the stored bodies lies in the region
+    /// (mitcad#6490, mitcad#6526).
     own_wall: bool,
 }
 
@@ -271,6 +393,11 @@ fn disagreement(cut: bool, seen: &[Seen]) -> Option<String> {
             if r.listed && !r.changed && !r.vacant {
                 Some(format!(
                     "a region of {area:.1} mm2 it lists keeps its material in the stored bodies at {hits} of its {with} points with material before it"
+                ))
+            } else if !r.listed && r.changed && r.own_wall {
+                Some(format!(
+                    "a region of {area:.1} mm2 it does not list is emptied in the stored bodies at {} of its {with} points with material before it, and a wall of this cut lies in it",
+                    with - hits
                 ))
             } else if !r.listed && r.changed && r.emptied_later && r.short_list {
                 Some(format!(
@@ -362,7 +489,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 }
                 Some(set.keys)
             }
-            "points" | "boxes" => None,
+            "points" | "boxes" | "points_and_boxes" => None,
             _ => return Err("the kind of list it keeps is not known".to_owned()),
         };
         // The regions later cuts of this sketch list (each its keys).
@@ -384,6 +511,32 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .filter(|s| s.exact)
             .flat_map(|s| s.keys)
             .collect();
+        let later_checked: Vec<&Value> = later
+            .filled_checked
+            .iter()
+            .filter(|(s, _)| *s == sketch && !cut && kind != "boxes")
+            .map(|(_, listed)| listed)
+            .collect();
+        let later_filled: Vec<String> = later_filled
+            .into_iter()
+            .chain(
+                later_checked
+                    .iter()
+                    .filter(|l| {
+                        matches!(
+                            l["kind"].as_str(),
+                            Some("regions" | "contours" | "regions_and_contours")
+                        )
+                    })
+                    .filter_map(|l| self.mapped_set_of(&l["value"], sketch))
+                    .filter(|s| s.exact)
+                    .flat_map(|s| s.keys),
+            )
+            .collect();
+        let filled_points: Vec<[f64; 2]> = later_checked
+            .iter()
+            .flat_map(|l| listed_points(l))
+            .collect();
         // A later cut listing regions of another sketch, its walls not read:
         // where it reached is not told here.
         let elsewhere = later.listed_unwalled.iter().any(|s| *s != sketch);
@@ -395,15 +548,74 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .doc
             .sketch_output(info.uid)
             .ok_or("its sketch has no regions")?;
-        let regions = output.region_info.clone();
+        let mut regions = output.region_info.clone();
         // The pieces the edges of the face the sketch lies on cut out of
         // its regions (see [`Importer::filled_set`]).
-        let earlier = output.own.earlier().to_vec();
-        let frame = output.frame;
+        let mut earlier = output.own.earlier().to_vec();
+        // (Looked at from where the extrusion starts.)
+        let frame = self.at_region_start(output.frame);
+        // (The frame's axes are unit vectors; unit again so that a frame of
+        // a scaled sketch measures within its plane too.)
+        let plane = geom::unit(geom::normal(&frame)).unwrap_or([0.0, 0.0, 0.0]);
+        // A region box the file keeps that fits none of the sketch's regions
+        // but one of those pieces lists that piece: its region is looked at
+        // as its pieces (mitcad#7117). Each piece's region's key.
+        let mut parents: Vec<Option<String>> = vec![None; regions.len()];
+        if matches!(kind, "boxes" | "points_and_boxes") && !earlier.is_empty() {
+            let whole = regions.len();
+            let (all, parent) = with_face_pieces(&regions, &earlier);
+            let boxes: Vec<([f64; 3], f64)> = all
+                .iter()
+                .map(|r| centre_and_diagonal(extent(r, &frame)))
+                .collect();
+            let split: Vec<usize> = value
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|entry| {
+                    let listed = [file_box(entry)?];
+                    let piece =
+                        *pieces_listed(&boxes[..whole], &boxes[whole..], &listed, plane).first()?;
+                    let of = parent[whole + piece]?;
+                    // (With a point inside it too, a piece of the region
+                    // that holds the point only.)
+                    sketch_point(&entry["point"])
+                        .is_none_or(|p| holds_point(&all[of], p))
+                        .then_some(of)
+                })
+                .collect();
+            if !split.is_empty() {
+                if crate::tracing() {
+                    eprintln!(
+                        "import:   region boxes the file lists fit pieces the face's edges cut out of regions of {:?} mm2: looked at as their pieces",
+                        split.iter().map(|&i| all[i].area).collect::<Vec<_>>()
+                    );
+                }
+                let taken: Vec<usize> = (0..all.len())
+                    .filter(|&i| match parent[i] {
+                        None => !split.contains(&i),
+                        Some(of) => split.contains(&of),
+                    })
+                    .collect();
+                parents = taken
+                    .iter()
+                    .map(|&i| parent[i].map(|of| all[of].profile.key.to_string()))
+                    .collect();
+                earlier = (whole..all.len())
+                    .filter(|&i| parent[i].is_some_and(|of| !split.contains(&of)))
+                    .map(|i| all[i].clone())
+                    .collect();
+                regions = taken.iter().map(|&i| all[i].clone()).collect();
+            }
+        }
+        let (regions, earlier, parents) = (regions, earlier, parents);
         let key = |i: usize| regions[i].profile.key.to_string();
-        let holds = |i: usize, p: [f64; 2]| {
-            in_polygon(&regions[i].outline, p) && !regions[i].holes.iter().any(|h| in_polygon(h, p))
+        // Whether a later item's list names the region, or the region its
+        // piece lies in.
+        let named_in = |keys: &[String], i: usize| {
+            keys.contains(&key(i)) || parents[i].as_ref().is_some_and(|k| keys.contains(k))
         };
+        let holds = |i: usize, p: [f64; 2]| holds_point(&regions[i], p);
         // Whether a box the file lists fits no region.
         let mut short_list = false;
         let mut chosen: Vec<usize> = match (kind, &by_loops) {
@@ -424,46 +636,34 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             _ => {
                 // Boxes: the region whose box fits each; a box that fits
                 // none (left stale by a later edit of the sketch) is not
-                // used.
+                // used. A region read by a point inside it (among boxes,
+                // `points_and_boxes`): the region that holds it, or the piece
+                // of it that its box fits where the region is looked at as
+                // its pieces.
                 let boxes = value.as_array().ok_or("its regions' boxes were not read")?;
-                let extents: Vec<([f64; 3], [f64; 3])> = regions
-                    .iter()
-                    .map(|r| {
-                        let mut lo = [f64::INFINITY; 3];
-                        let mut hi = [f64::NEG_INFINITY; 3];
-                        for &p in &r.outline {
-                            let q = frame.point(p);
-                            lo = std::array::from_fn(|k| lo[k].min(q[k]));
-                            hi = std::array::from_fn(|k| hi[k].max(q[k]));
-                        }
-                        (lo, hi)
-                    })
-                    .collect();
-                let region_boxes: Vec<([f64; 3], f64)> = extents
-                    .iter()
-                    .map(|&(lo, hi)| (geom::scale(geom::add(lo, hi), 0.5), geom::distance(lo, hi)))
-                    .collect();
-                // (The frame's axes are unit vectors; unit again so that a
-                // frame of a scaled sketch measures within its plane too.)
-                let plane = geom::unit(geom::normal(&frame)).unwrap_or([0.0, 0.0, 0.0]);
+                let extents: Vec<([f64; 3], [f64; 3])> =
+                    regions.iter().map(|r| extent(r, &frame)).collect();
+                let region_boxes: Vec<([f64; 3], f64)> =
+                    extents.iter().map(|&e| centre_and_diagonal(e)).collect();
                 let mut fitting = Vec::new();
                 let mut missed: Option<String> = None;
                 for b in boxes {
-                    let centre: Option<Vec<f64>> = b["centre"].as_array().map(|c| {
-                        c.iter()
-                            .filter_map(|v| v.as_f64())
-                            .map(|v| v * 10.0)
-                            .collect()
-                    });
-                    let (Some(centre), Some(diagonal)) =
-                        (centre, b["diagonal"].as_f64().map(|v| v * 10.0))
-                    else {
-                        continue;
-                    };
-                    if centre.len() != 3 {
+                    if let Some(p) = sketch_point(&b["point"]) {
+                        let held = (0..regions.len()).find(|&i| holds(i, p)).ok_or(
+                            "a region it lists by a point inside it is none of the sketch's regions",
+                        )?;
+                        fitting.push(piece_told(
+                            held,
+                            &parents,
+                            &region_boxes,
+                            file_box(b),
+                            plane,
+                        ));
                         continue;
                     }
-                    let centre = [centre[0], centre[1], centre[2]];
+                    let Some((centre, diagonal)) = file_box(b) else {
+                        continue;
+                    };
                     match fitting_box(&region_boxes, centre, diagonal, plane) {
                         Some(i) => fitting.push(i),
                         None => {
@@ -506,17 +706,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         if only_contours && chosen.iter().all(|i| fixed.contains(i)) {
             return Err("its contours add no region to those it takes as they are".to_owned());
         }
-        let depths: Vec<f64> = match (cut, reach) {
+        let mut depths: Vec<f64> = match (cut, reach) {
             (false, _) => FILLED_DEPTHS.to_vec(),
-            (true, Some(d)) if d > 1e-6 => {
-                let steps = if d > 20.0 { 16 } else { 4 };
-                [0.5, 1.5, 3.0]
-                    .into_iter()
-                    .filter(|&s| s < 0.25 * d)
-                    .chain((0..steps).map(|k| (k as f64 + 0.5) / steps as f64 * d))
-                    .chain([0.96 * d])
-                    .collect()
-            }
+            (true, Some(d)) if d > 1e-6 => depths_across(d),
             (true, _) => CUT_DEPTHS.to_vec(),
         };
         let inner = interior_points(&regions);
@@ -531,13 +723,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .flat_map(|(k, s)| s.iter().map(move |&p| (k, p)))
             .collect();
         let starts: Vec<[f64; 3]> = flat.iter().map(|&(_, p)| frame.point(p)).collect();
-        let finals: Vec<K::Shape> = self
-            .oracle
-            .final_bodies()
-            .map_err(|_| "the stored bodies were not read".to_owned())?
-            .into_iter()
-            .map(|b| b.shape)
-            .collect();
+        let moved = self.region_moved;
+        let finals = super::stored_shapes(&mut self.oracle, self.doc.kernel(), moved)
+            .ok_or("the stored bodies were not read")?;
         if finals.is_empty() {
             return Err("the file stores no body".to_owned());
         }
@@ -546,7 +734,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .iter()
             .map(|b| b.shape)
             .collect();
-        let normal = geom::normal(&frame);
+        let normal = self.region_along.unwrap_or_else(|| geom::normal(&frame));
         // As in [`Importer::filled_set`]: body by body until the item's time
         // is over.
         let inside_at =
@@ -564,8 +752,6 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 }
                 Some(out)
             };
-        let inside_any =
-            |shapes: &[&K::Shape], starts: &[[f64; 3]]| inside_at(shapes, starts, &depths);
         let finals: Vec<&K::Shape> = finals.iter().collect();
         if crate::tracing() {
             eprintln!(
@@ -585,38 +771,47 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             (&finals, &current)
         };
         let over = "the item's time was over before the stored bodies were read";
-        let first_in = crate::timed_step("the listed regions' bodies crossed", || {
-            inside_any(first, &starts)
-        })
-        .ok_or(over)?;
-        let n = starts.len();
-        let size = n * depths.len();
-        let wanted: Vec<usize> = (0..n)
-            .filter(|&j| {
-                (0..depths.len()).any(|d| first_in[0][d * n + j] || first_in[1][d * n + j])
-            })
-            .collect();
-        let mut second_in = [vec![false; size], vec![false; size]];
-        if !wanted.is_empty() {
-            let some: Vec<[f64; 3]> = wanted.iter().map(|&j| starts[j]).collect();
-            let found = crate::timed_step("the listed regions' other bodies crossed", || {
-                inside_any(second, &some)
-            })
-            .ok_or(over)?;
-            let m = some.len();
-            for way in 0..2 {
-                for d in 0..depths.len() {
-                    for (k, &j) in wanted.iter().enumerate() {
-                        second_in[way][d * n + j] = found[way][d * m + k];
+        // The bodies before the item and the stored ones at `depths`.
+        type Inside = [Vec<bool>; 2];
+        let look = |depths: &[f64]| -> Option<(Inside, Inside)> {
+            let first_in = crate::timed_step("the listed regions' bodies crossed", || {
+                inside_at(first, &starts, depths)
+            })?;
+            let n = starts.len();
+            let size = n * depths.len();
+            let wanted: Vec<usize> = (0..n)
+                .filter(|&j| {
+                    (0..depths.len()).any(|d| first_in[0][d * n + j] || first_in[1][d * n + j])
+                })
+                .collect();
+            let mut second_in = [vec![false; size], vec![false; size]];
+            if !wanted.is_empty() {
+                let some: Vec<[f64; 3]> = wanted.iter().map(|&j| starts[j]).collect();
+                let found = crate::timed_step("the listed regions' other bodies crossed", || {
+                    inside_at(second, &some, depths)
+                })?;
+                let m = some.len();
+                for way in 0..2 {
+                    for d in 0..depths.len() {
+                        for (k, &j) in wanted.iter().enumerate() {
+                            second_in[way][d * n + j] = found[way][d * m + k];
+                        }
                     }
                 }
             }
-        }
-        let (before, stored) = if cut {
-            (first_in, second_in)
-        } else {
-            (second_in, first_in)
+            Some(if cut {
+                (first_in, second_in)
+            } else {
+                (second_in, first_in)
+            })
         };
+        let (mut before, mut stored) = look(&depths).ok_or(over)?;
+        // (An addition that starts inside material that was there before it:
+        // across its own reach, as in [`Importer::filled_set`].)
+        if let Some(across) = beyond_what_was_there(cut, reach, &before, &stored) {
+            (before, stored) = look(&across).ok_or(over)?;
+            depths = across;
+        }
         let sides: Vec<SideTest> = (0..2)
             .map(|way| {
                 let mut test = SideTest {
@@ -681,17 +876,27 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // A later item may have emptied the region: a later cut of this
         // sketch that lists it, a wall of a later cut or hole in it, or an
         // item whose reach is not told.
+        // (By the regions' true arcs: a wall point lies 0.1 mm off its wall,
+        // where a chord of the sampled outline strays further, mitcad#7117.)
+        let walled = !walls.is_empty()
+            || !later.hole_walls.is_empty()
+            || later.cuts.iter().any(|(walls, _)| !walls.is_empty());
+        let fine: Vec<Vec<Vec<[f64; 2]>>> = if walled {
+            regions.iter().map(fine_loops).collect()
+        } else {
+            Vec::new()
+        };
         let walls_in = |i: usize, walls: &[[f64; 3]]| {
             walls.iter().any(|w| {
                 let d: [f64; 3] = std::array::from_fn(|k| w[k] - frame.origin[k]);
                 let along = |a: [f64; 3]| d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
-                holds(i, [along(frame.x_axis), along(frame.y_axis)])
+                in_loops(&fine[i], [along(frame.x_axis), along(frame.y_axis)])
             })
         };
         let emptied_later = |i: usize| {
             later.unknown_reach
                 || elsewhere
-                || later_listed.contains(&key(i))
+                || named_in(&later_listed, i)
                 || later.cuts.iter().any(|(walls, _)| walls_in(i, walls))
                 || later.hole_walls.iter().any(|walls| walls_in(i, walls))
         };
@@ -762,7 +967,10 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 vacant: test.vacant[k],
                 counts: test.counts[k],
                 emptied_later: emptied_later(i) || deeper[k],
-                filled_later: later_filled.contains(&key(i)),
+                // (Where a box of a list read by points and boxes fits no
+                // region, the region it stood for may be this one.)
+                filled_later: (kind != "points_and_boxes" || !short_list)
+                    && (named_in(&later_filled, i) || filled_points.iter().any(|&p| holds(i, p))),
                 checked: checked(i),
                 short_list,
                 own_wall: cut && walls_in(i, walls),
@@ -793,6 +1001,30 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 );
             }
             chosen.extend(extended.iter().copied());
+            chosen.sort_unstable();
+        }
+        // An addition's corner beyond a line across its outline, which a
+        // later fillet rounded away: the list tells a region the sketch's
+        // curves cut in two by a point in one of them (mitcad#7117: a boss'
+        // 0.8 mm2 corner left out, and with it the edge the fillet rounded).
+        if !cut && !only_contours {
+            let corners = later.rounded_along(&frame, normal);
+            let taken: Vec<&Region> = chosen.iter().map(|&i| &regions[i]).collect();
+            let rounded: Vec<usize> = at
+                .iter()
+                .zip(&seen)
+                .filter(|(_, s)| !s.listed && !s.new)
+                .map(|(&i, _)| i)
+                .filter(|&i| rounded_corner(&regions[i], &taken, &corners, None))
+                .collect();
+            if crate::tracing() && !rounded.is_empty() {
+                eprintln!(
+                    "import:   listed check: corners a later fillet rounded away, taken too: {:?}",
+                    rounded.iter().map(|&i| regions[i].area).collect::<Vec<_>>()
+                );
+            }
+            extended.extend(rounded.iter().copied());
+            chosen.extend(rounded);
             chosen.sort_unstable();
         }
         if crate::tracing() {
@@ -940,7 +1172,81 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+
+    /// A region box the file keeps that fits no whole region but the piece
+    /// a block's side cuts off a circle through its corners lists the piece
+    /// (mitcad#7117); one that fits a whole region, or neither, none.
+    #[test]
+    fn a_box_that_fits_a_piece_only_lists_the_piece() {
+        let z = [0.0, 0.0, 1.0];
+        let boxed = |lo: [f64; 3], hi: [f64; 3]| centre_and_diagonal((lo, hi));
+        // The disc of 46.755 mm round a block of 70 by 62 mm, the block's
+        // rectangle and the segments past its right and left sides.
+        let r = 46.755;
+        let disc = [boxed([-r, -r, 0.0], [r, r, 0.0])];
+        let pieces = [
+            boxed([-35.0, -31.0, 0.0], [35.0, 31.0, 0.0]),
+            boxed([35.0, -31.0, 0.0], [r, 31.0, 0.0]),
+            boxed([-r, -31.0, 0.0], [-35.0, 31.0, 0.0]),
+        ];
+        let right = ([40.877, 0.0, 0.0], 63.104);
+        assert_eq!(pieces_listed(&disc, &pieces, &[right], z), [1]);
+        assert_eq!(pieces_listed(&disc, &pieces, &[disc[0]], z), [0usize; 0]);
+        let stale = ([60.0, 0.0, 0.0], 20.0);
+        assert_eq!(pieces_listed(&disc, &pieces, &[stale, right], z), [1]);
+    }
+
+    /// A region told by a point beside its curve and by its box
+    /// (mitcad#7130): the piece of the region with the point whose box fits,
+    /// though the point lies in another piece of it past the face's edge; a
+    /// box that fits none of its pieces, or only another region's, leaves
+    /// the region with the point.
+    #[test]
+    fn a_point_and_a_box_tell_a_region_s_piece() {
+        let z = [0.0, 0.0, 1.0];
+        let boxed = |lo: [f64; 3], hi: [f64; 3]| centre_and_diagonal((lo, hi));
+        // A slot of 60 by 10 mm across a block's side at x = 20, its two
+        // pieces, and a region of its own beside it.
+        let on = boxed([0.0, 0.0, 0.0], [20.0, 10.0, 0.0]);
+        let past = boxed([20.0, 0.0, 0.0], [60.0, 10.0, 0.0]);
+        let beside = boxed([0.0, 30.0, 0.0], [15.0, 45.0, 0.0]);
+        let boxes = [beside, on, past];
+        let slot = Some("slot".to_owned());
+        let parents = [None, slot.clone(), slot];
+        let told = |held: usize, listed| piece_told(held, &parents, &boxes, listed, z);
+        assert_eq!(told(2, Some(on)), 1);
+        assert_eq!(told(2, Some(past)), 2);
+        assert_eq!(told(2, Some(beside)), 2);
+        assert_eq!(told(2, Some(([90.0, 5.0, 0.0], 12.0))), 2);
+        assert_eq!(told(2, None), 2);
+        assert_eq!(told(0, Some(on)), 0);
+    }
+
+    /// The points of a list of points, and of one that names some regions by
+    /// their boxes (mitcad#7117), in mm; a box is read from cm too.
+    #[test]
+    fn a_list_s_points_and_boxes_are_read_in_mm() {
+        let points = json!({"kind": "points", "value": [[1.0, 2.0], [3.0, -4.0]]});
+        assert_eq!(listed_points(&points), [[10.0, 20.0], [30.0, -40.0]]);
+        let mixed = json!({"kind": "points_and_boxes", "value": [
+            {"point": [1.0, 2.0]}, {"centre": [1.0, 0.0, 2.0], "diagonal": 3.0},
+            {"point": [5.0, 6.0], "centre": [5.0, 0.0, 6.0], "diagonal": 2.0}]});
+        assert_eq!(listed_points(&mixed), [[10.0, 20.0], [50.0, 60.0]]);
+        assert_eq!(
+            file_box(&mixed["value"][2]),
+            Some(([50.0, 0.0, 60.0], 20.0))
+        );
+        assert_eq!(file_box(&mixed["value"][0]), None);
+        assert_eq!(
+            file_box(&mixed["value"][1]),
+            Some(([10.0, 0.0, 20.0], 30.0))
+        );
+        let boxes = json!({"kind": "boxes", "value": [mixed["value"][1]]});
+        assert!(listed_points(&boxes).is_empty());
+    }
 
     fn region(area: f64, listed: bool) -> Seen {
         Seen {
@@ -1054,6 +1360,28 @@ mod tests {
             ..unlisted
         };
         assert_eq!(disagreement(true, &[emptied, reached]), None);
+        // Something later may have emptied it, but a wall of this cut lies
+        // in it: the cut emptied it, and the list is a stale one
+        // (mitcad#6526: bars whose next fillet rounds that wall's edge).
+        let walled = Seen {
+            own_wall: true,
+            ..reached
+        };
+        let why = disagreement(true, &[emptied, walled]).expect("it disagrees");
+        assert!(why.contains("300.0 mm2 it does not list"), "{why}");
+        assert!(why.contains("a wall of this cut lies in it"), "{why}");
+        // A wall in a region it lists, or in one that keeps its material,
+        // says nothing against the list.
+        let listed_wall = Seen {
+            own_wall: true,
+            ..emptied
+        };
+        let kept_wall = Seen {
+            listed: false,
+            own_wall: true,
+            ..kept
+        };
+        assert_eq!(disagreement(true, &[listed_wall, kept_wall]), None);
         // Where a box the file lists fits no region, the unlisted region may
         // be the one it stood for: a later cut does not excuse it.
         let short = Seen {
@@ -1156,41 +1484,5 @@ mod tests {
         assert_eq!(fitting_box(&tilted, [10.0, 6.6, 8.8], 20.0, n), Some(0));
         assert_eq!(fitting_box(&tilted, [10.0, 8.0, -6.0], 20.0, n), None);
         assert_eq!(box_miss(&[], [0.0; 3], 1.0, z, &[]), None);
-    }
-
-    /// mitcad#5774: a box the file kept before a side of its region moved
-    /// with the opposite corner fixed (a bar lengthened from the sketch's
-    /// origin) is half the diagonals' difference off, and the miss says
-    /// that the boxes share a corner; a box moved within the plane, or one
-    /// on the other side of the corner, does not.
-    #[test]
-    fn a_box_kept_before_its_region_grew_from_a_corner_shares_that_corner() {
-        let z = [0.0, 0.0, 1.0];
-        // The bar now: 100 by 10 mm from the origin.
-        let (lo, hi) = ([0.0, 0.0, 0.0], [100.0, 10.0, 0.0]);
-        let now = [([50.0, 5.0, 0.0], geom::distance(lo, hi))];
-        let extents = [(lo, hi)];
-        // Its box when it was 60 mm long.
-        let kept = (60.0f64 * 60.0 + 10.0 * 10.0).sqrt();
-        assert_eq!(fitting_box(&now, [30.0, 5.0, 0.0], kept, z), None);
-        assert!(shares_corner(lo, hi, [30.0, 5.0, 0.0], kept, z));
-        let miss = box_miss(&now, [30.0, 5.0, 0.0], kept, z, &extents).expect("a region");
-        assert!(miss.contains("20.00 mm off it"), "{miss}");
-        assert!(miss.contains("39.67 mm apart"), "{miss}");
-        assert!(miss.contains("the two boxes share a corner"), "{miss}");
-        // Kept on the sketch's old plane, 11 mm off along its normal: the
-        // same.
-        assert!(shares_corner(lo, hi, [30.0, 5.0, 11.0], kept, z));
-        // Shortened from its far end: the far corners stay.
-        assert!(shares_corner(lo, hi, [70.0, 5.0, 0.0], kept, z));
-        // Moved along the bar: no corner shared.
-        assert!(!shares_corner(lo, hi, [80.0, 5.0, 0.0], kept, z));
-        let miss = box_miss(&now, [80.0, 5.0, 0.0], kept, z, &extents).expect("a region");
-        assert!(!miss.contains("share a corner"), "{miss}");
-        // On the other side of the origin's corner: none.
-        assert!(!shares_corner(lo, hi, [-30.0, 5.0, 0.0], kept, z));
-        // Without the regions' corners the miss tells no corner.
-        let miss = box_miss(&now, [30.0, 5.0, 0.0], kept, z, &[]).expect("a region");
-        assert!(!miss.contains("share a corner"), "{miss}");
     }
 }

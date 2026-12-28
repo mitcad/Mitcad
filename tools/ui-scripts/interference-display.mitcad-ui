@@ -143,7 +143,6 @@ mark
 drag-from '^Command card edge at ' -150 0
 wait-log '^Command card width [0-9]+ remembered$' 10
 wait-idle
-sleep 300
 capture wide '^Floating cards: .*; commandDock -?[0-9]+,-?[0-9]+ ([0-9]+)x'
 expect-less ${narrow} ${wide}
 capture kept '^Command card width ([0-9]+) remembered$'

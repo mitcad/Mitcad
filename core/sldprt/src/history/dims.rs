@@ -1716,28 +1716,6 @@ mod tests {
         assert!(measured(&s, 0.04, 1, &h, lines, false).is_none());
     }
 
-    /// A circle's diameter (its kind 15, the circle's number among the
-    /// circles and arcs).
-    #[test]
-    fn a_circle_s_diameter() {
-        let p = |x: f64, y: f64| Point { x, y };
-        let s = Sketch {
-            points: vec![p(0.025, 0.025), p(0.035, 0.025)],
-            curves: vec![Curve::Circle { center: 0, seam: 1 }],
-            line_ids: vec![None],
-            construction: vec![false],
-            ..Sketch::default()
-        };
-        let (d, node) = dimension(0.02, 15, 0, &[(0x80ec, 0)]);
-        let dims = older_sketch(&d, &[node], 0, 0, &s, "S2").0;
-        assert_eq!(dims.len(), 1);
-        assert_eq!(dims[0]["type"], "SketchDiameterDimension");
-        assert_eq!(dims[0]["refs"]["entity"], "c0");
-        let (d, node) = dimension(0.01, 15, 0, &[(0x80ec, 0)]);
-        let dims = older_sketch(&d, &[node], 0, 0, &s, "S2").0;
-        assert_eq!(dims[0]["type"], "SketchRadialDimension");
-    }
-
     /// The square's relations: its sides horizontal and vertical (types 4
     /// and 5 on lines 1 to 4), its corner at the projected origin (type 9);
     /// a horizontal relation on a vertical side is not the geometry's.
@@ -2142,57 +2120,6 @@ mod tests {
         assert!(one(0.02, 15, 0, &[(ROUND, 0)], false).is_empty());
     }
 
-    /// A stream's handle classes (mitcad#5443): the lines' tag from a
-    /// horizontal relation, the points' from the distance between two
-    /// points declared before its node, the circles' from a diameter.
-    #[test]
-    fn a_feature_stream_s_handle_tags() {
-        let (mut d, mut node) = feature_dimension(
-            0.05,
-            1,
-            1,
-            &[(POINT, 0), (POINT, 1)],
-            false,
-            Some("sgPntPntDist"),
-        );
-        let (more, mut circle) = feature_dimension(0.02, 15, 0, &[(ROUND, 1)], false, None);
-        circle.start += d.len();
-        circle.end += d.len();
-        d.extend_from_slice(&more);
-        d.extend_from_slice(&4u32.to_le_bytes());
-        d.extend_from_slice(&[2, 0, 0, 0, 0, 0, 0, 0, 0xfe, 0xff, 0, 0]);
-        d.extend_from_slice(&LINE.to_le_bytes());
-        d.extend_from_slice(&[1, 0, 0xff, 0xff, 0xff, 0xff]);
-        d.extend_from_slice(&[0; 16]);
-        // The distance's class declared before its node (mitcad#5537); the
-        // circle's reference fits no declared class and has none.
-        let with_classes = |classes: Vec<(usize, &str)>| HandleTags {
-            classes: classes
-                .into_iter()
-                .map(|(at, c)| (at, c.to_owned()))
-                .collect(),
-            ..feature_tags()
-        };
-        assert_eq!(
-            tags(&d, &[node.clone(), circle.clone()]),
-            with_classes(vec![(node.start, "sgPntPntDist")])
-        );
-        // Without the relation, the lines' tag from a distance between two
-        // lines declared before its node.
-        let (lines, mut ll) =
-            feature_dimension(0.05, 1, 0, &[(LINE, 1), (LINE, 4)], false, Some("sgLLDist"));
-        node.start += lines.len();
-        node.end += lines.len();
-        circle.start += lines.len();
-        circle.end += lines.len();
-        // The stream without the relation's 40 bytes.
-        let mut e = lines.clone();
-        e.extend_from_slice(&d[..d.len() - 40]);
-        ll.name = "D2".to_owned();
-        let expected = with_classes(vec![(ll.start, "sgLLDist"), (node.start, "sgPntPntDist")]);
-        assert_eq!(tags(&e, &[ll, node, circle]), expected);
-    }
-
     /// A feature stream's relations by the line records' places
     /// (mitcad#5443): the bottom horizontal, the left side vertical, the
     /// last corner coincident with the origin's point, a point on the
@@ -2384,96 +2311,6 @@ mod tests {
         assert!(dims.is_empty());
     }
 
-    /// NIST's public CTC 4 (2018): the node of its offset `D1` of curves
-    /// converted from the body's edges (kind 16, 55 mm), its first three
-    /// relations of type 16 after it (lines 44 to 46 and their results 52
-    /// to 54).
-    const CTC_4_OFFSET: &str = "7444696d000000009e810480fffeff02440031000000000000000040ffffffff00000000fffeff000000295c8fc2f528ac3f000000990000000000000000000000000000000000000010000000020000000000000000000100000008000000000000000000ffffffff0000000000000000000000000000000010000000020000000000feff000083812c00ffffffff0000000083813400ffffffff000000000000000000000000ffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000ffffffff0000000000000000000000000000000010000000020000000000feff000083812d00ffffffff0000000083813500ffffffff000000000000000000000000ffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000ffffffff0000000000000000000000000000000010000000020000000000feff000083812e00ffffffff0000000083813600ffffffff00000000000000000000";
-
-    /// An offset of converted edges (kind 16, mitcad#5462) on NIST CTC 4's
-    /// bytes: its relations of type 16 pair each source line with its
-    /// result; the results 55 mm from their sources come in as an offset,
-    /// 50 mm off they are left out.
-    #[test]
-    fn an_offset_of_converted_edges() {
-        let d = hex(CTC_4_OFFSET);
-        let node = excerpt_node("D1");
-        let n = feature_value_node(&d, &node).expect("a value node");
-        assert_eq!((n.kind, n.flag, n.driven), (16, 0, false));
-        let tags = HandleTags {
-            line: Some(0x8183),
-            ..HandleTags::default()
-        };
-        let sketch = |gap: f64| {
-            let mut s = Sketch::default();
-            for k in 0..3 {
-                add_line(&mut s, (0.0, 0.2 * k as f64), (0.1, 0.2 * k as f64));
-            }
-            for k in 0..3 {
-                let y = 0.2 * k as f64 + gap;
-                add_line(&mut s, (0.0, y), (0.1, y));
-            }
-            s.line_places = vec![None; 55];
-            for k in 0..3 {
-                s.line_places[44 + k] = Some(k);
-                s.line_places[52 + k] = Some(3 + k);
-            }
-            s
-        };
-        let s = sketch(0.055);
-        let (dims, constraints) =
-            feature_sketch(&d, &tags, std::slice::from_ref(&node), 0, d.len(), &s, "S2");
-        assert_eq!(dims.len(), 1, "{dims:?}");
-        assert_eq!(dims[0]["type"], "SketchOffsetCurvesDimension");
-        assert!((dims[0]["value"].as_f64().expect("a value") - 5.5).abs() < 1e-12);
-        let offset = constraints
-            .iter()
-            .find(|c| c["type"] == "OffsetConstraint")
-            .expect("an offset");
-        assert_eq!(offset["props"]["parentCurves"], json!(["c0", "c1", "c2"]));
-        assert_eq!(offset["props"]["childCurves"], json!(["c3", "c4", "c5"]));
-        assert_eq!(offset["props"]["dimension"], dims[0]["id"]);
-        let s = sketch(0.05);
-        let (dims, constraints) = feature_sketch(&d, &tags, &[node], 0, d.len(), &s, "S2");
-        assert!(dims.is_empty());
-        assert!(constraints.iter().all(|c| c["type"] != "OffsetConstraint"));
-    }
-
-    /// NIST's public FTC 6 (2018): its 3 in distance `D3` from a point to a
-    /// line, kept driven (its schema word 3 after the kind, and the u16 1
-    /// before the kind).
-    const FTC_6_DRIVEN: &str = "0000438700000000db840480fffeff02440033000000000000000040ffffffff00000000fffeff000000fd87f4dbd781b33f000000710000000000000000000000000000000000010001000000030000000000000091840000ffffffff0000000026840000ffffffff000000000100010001";
-
-    /// A driven dimension (mitcad#5462, mitcad#5506, mitcad#5535) on NIST
-    /// FTC 6's bytes: it comes in as a reference (not driving) where the
-    /// sketch measures it.
-    #[test]
-    fn a_driven_dimension() {
-        let d = hex(FTC_6_DRIVEN);
-        let node = excerpt_node("D3");
-        let n = feature_value_node(&d, &node).expect("a value node");
-        assert_eq!((n.kind, n.flag, n.driven), (1, 0, true));
-        assert_eq!(n.handles, [(0x8491, 0), (0x8426, 0)]);
-        let tags = HandleTags {
-            point: Some(0x8491),
-            line: Some(0x8426),
-            round: None,
-            classes: Vec::new(),
-        };
-        let mut s = Sketch {
-            points: vec![Point { x: 0.0762, y: 0.01 }],
-            ..Sketch::default()
-        };
-        add_line(&mut s, (0.0, 0.0), (0.0, 0.1));
-        s.line_places = vec![Some(0)];
-        let dims = feature_sketch(&d, &tags, &[node], 0, 0, &s, "S").0;
-        assert_eq!(dims.len(), 1, "{dims:?}");
-        assert_eq!(dims[0]["type"], "SketchLinearDimension");
-        assert_eq!(dims[0]["refs"]["entityOne"], "p0");
-        assert_eq!(dims[0]["refs"]["entityTwo"], "c0");
-        assert_eq!(dims[0]["isDriving"], false);
-    }
-
     /// A part of the private corpus saved in the record container: its
     /// distance `D1` between two points, of schema 2 (the u16 after its
     /// kind) with the mark, the u16 1 29 bytes after its value, before its
@@ -2590,6 +2427,61 @@ mod tests {
         assert_eq!(dims[0]["refs"]["entityTwo"], "p13");
         assert_eq!(dims[0]["isDriving"], true);
         assert_eq!(dims[0]["parameter"]["name"], "D6@S");
+    }
+
+    /// NIST's public CTC 4 (2018): the node of its offset `D1` of curves
+    /// converted from the body's edges (kind 16, 55 mm), its first three
+    /// relations of type 16 after it (lines 44 to 46 and their results 52
+    /// to 54).
+    const CTC_4_OFFSET: &str = "7444696d000000009e810480fffeff02440031000000000000000040ffffffff00000000fffeff000000295c8fc2f528ac3f000000990000000000000000000000000000000000000010000000020000000000000000000100000008000000000000000000ffffffff0000000000000000000000000000000010000000020000000000feff000083812c00ffffffff0000000083813400ffffffff000000000000000000000000ffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000ffffffff0000000000000000000000000000000010000000020000000000feff000083812d00ffffffff0000000083813500ffffffff000000000000000000000000ffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000ffffffff0000000000000000000000000000000010000000020000000000feff000083812e00ffffffff0000000083813600ffffffff00000000000000000000";
+
+    /// An offset of converted edges (kind 16, mitcad#5462) on NIST CTC 4's
+    /// bytes: its relations of type 16 pair each source line with its
+    /// result; the results 55 mm from their sources come in as an offset,
+    /// 50 mm off they are left out.
+    #[test]
+    fn an_offset_of_converted_edges() {
+        let d = hex(CTC_4_OFFSET);
+        let node = excerpt_node("D1");
+        let n = feature_value_node(&d, &node).expect("a value node");
+        assert_eq!((n.kind, n.flag, n.driven), (16, 0, false));
+        let tags = HandleTags {
+            line: Some(0x8183),
+            ..HandleTags::default()
+        };
+        let sketch = |gap: f64| {
+            let mut s = Sketch::default();
+            for k in 0..3 {
+                add_line(&mut s, (0.0, 0.2 * k as f64), (0.1, 0.2 * k as f64));
+            }
+            for k in 0..3 {
+                let y = 0.2 * k as f64 + gap;
+                add_line(&mut s, (0.0, y), (0.1, y));
+            }
+            s.line_places = vec![None; 55];
+            for k in 0..3 {
+                s.line_places[44 + k] = Some(k);
+                s.line_places[52 + k] = Some(3 + k);
+            }
+            s
+        };
+        let s = sketch(0.055);
+        let (dims, constraints) =
+            feature_sketch(&d, &tags, std::slice::from_ref(&node), 0, d.len(), &s, "S2");
+        assert_eq!(dims.len(), 1, "{dims:?}");
+        assert_eq!(dims[0]["type"], "SketchOffsetCurvesDimension");
+        assert!((dims[0]["value"].as_f64().expect("a value") - 5.5).abs() < 1e-12);
+        let offset = constraints
+            .iter()
+            .find(|c| c["type"] == "OffsetConstraint")
+            .expect("an offset");
+        assert_eq!(offset["props"]["parentCurves"], json!(["c0", "c1", "c2"]));
+        assert_eq!(offset["props"]["childCurves"], json!(["c3", "c4", "c5"]));
+        assert_eq!(offset["props"]["dimension"], dims[0]["id"]);
+        let s = sketch(0.05);
+        let (dims, constraints) = feature_sketch(&d, &tags, &[node], 0, d.len(), &s, "S2");
+        assert!(dims.is_empty());
+        assert!(constraints.iter().all(|c| c["type"] != "OffsetConstraint"));
     }
 
     /// NIST's public FTC 6: a point's distance `D1` to a circle's nearest

@@ -18,6 +18,23 @@
 #   6. Capture Position from the folder's context menu: its panel, a name
 #      typed, OK.
 #   7. Show Position's panel shows Top.
+# The hints are kept out of the message band meanwhile (Preferences ›
+# Display): one takes a row of the Floating layout's window and makes the
+# Browser's card shorter, its last rows out of sight, until it fades. They
+# are turned on again at the end: the layouts may share their settings.
+wait-idle
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget messageBandHints
+expect-widget-property messageBandHints checked true
+key space
+expect-widget-property messageBandHints checked false
+# OK by Return from the empty search field (mitcad#2187).
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Message band hints kept out$'
 wait-idle
 expect-model-bodies 2 88000
 capture-model-text sketch '{"query":"timeline"}' 'features.name=Sketch1.uid'
@@ -38,7 +55,6 @@ key Right
 wait-log '^Browser Root/Positions/Low at ' 30
 wait-log '^Browser Root/Positions/High at ' 30
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/assembly-positions-browser.png'
 mark
 context-menu-logged '^Browser Root/Positions/High at ' 'Rename'
 wait-log '^Renaming Root/Positions/High$'
@@ -79,7 +95,6 @@ mark
 qt-choice input_position 'Top'
 wait-log '^Preview Projection Position: ok' 30
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/assembly-positions-repick.png'
 mark
 click-logged '^Panel Projection Position OK at '
 wait-log '^Projection position: 1 projection\(s\) seen in position Top$' 30
@@ -116,11 +131,6 @@ expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.1.link.pos
 mark
 command sketch.finish
 wait-log '^Sketch finished$'
-wait-idle
-# The hint shown as the sketch finished takes a row of the Floating
-# layout's window and makes the Browser's card shorter (its last rows out
-# of sight) until it fades; the rows are clicked after that.
-wait-log '^Message band freed: ' 30
 wait-idle
 
 # 4. Low shown by a double-click on its row (no panel: the rows stay where
@@ -165,6 +175,10 @@ click-logged '^Panel Capture Position OK at '
 wait-log '^Captured position Middle$' 20
 wait-idle
 expect-model-text '{"query":"assembly_positions"}' 'positions.2.name' '^Middle$'
+# Its row, the Browser's last now, brought into sight as Top's was.
+focus-widget modelBrowserTree
+key End
+wait-log '^Browser selected: Root/Positions/Middle$' 10
 wait-log '^Browser Root/Positions/Middle at ' 20
 wait-idle
 
@@ -187,4 +201,19 @@ expect-model-text '{"query":"joints"}' 'joints.0.values.tx' '^(120|119[.]9{6,}[0
 # The projections made in Positions stay in theirs.
 expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.0.link.position' '^1$'
 expect-never 'OCCT view event failed|Recompute failed'
+
+# The hints on again, for the next layout's run.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget messageBandHints
+expect-widget-property messageBandHints checked false
+key space
+expect-widget-property messageBandHints checked true
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Message band hints shown$'
+wait-idle
 quit

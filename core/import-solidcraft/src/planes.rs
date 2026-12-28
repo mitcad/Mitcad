@@ -17,9 +17,11 @@
 //!   Plane Normal to Line, mitcad#3981), a plane turned through the whole
 //!   axis (format 74) a Plane at Angle, and a plane lying along a path
 //!   (format 80) a Plane Lying Along Path (`along.rs`, mitcad#3969,
-//!   mitcad#3981); a plane turned about a line outside it and
-//!   a plane placed by expressions are fixed where they are now (the
-//!   report says so).
+//!   mitcad#3981); a plane placed by expressions goes through a point that
+//!   follows them, and a plane turned about a line follows that line's
+//!   origin (mitcad#7141, [`super::positions`]). A plane turned about a
+//!   line outside a base whose distance from the line the import cannot
+//!   write as an expression is fixed where it is now (the report says so).
 //! - A point snapped to the centre or middle of an edge, a face or a
 //!   sketch curve is the edge or sketch point that resolves to it
 //!   ([`super::snaps`]).
@@ -37,6 +39,7 @@ use mitcad_solidcraft::kinds::{GeoRef, Plane, PlaneRef};
 use serde_json::{Value, json};
 
 use super::Importer;
+use super::positions::Linear;
 use mitcad_import_base::geom::{add, cross, dot, norm, scale, sub, unit};
 
 pub(crate) use mitcad_vec3::Vec3;
@@ -179,6 +182,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
     pub(super) fn plane_for_sketch<'n>(
         &mut self,
         p: &PlaneRef,
+        shift: Option<Vec3>,
         names: &mut impl Iterator<Item = &'n str>,
         component: ComponentUid,
     ) -> Result<SketchPlane, String> {
@@ -204,6 +208,11 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 anchor: Some(_), ..
             } => on_face(world, &mitcad, &mut made.notes),
             _ => world,
+        };
+        // A pasted sketch may lie beside its plane (format 102).
+        let world = Frame {
+            o: add(world.o, shift.unwrap_or_default()),
+            ..world
         };
         Ok(SketchPlane {
             frame: mitcad.relative(&world),
@@ -269,33 +278,47 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 x_dir,
                 y_dir,
             } => {
-                let o = [
-                    self.params
-                        .value(self.doc, origin[0].as_str(), Kind::Length)?,
-                    self.params
-                        .value(self.doc, origin[1].as_str(), Kind::Length)?,
-                    self.params
-                        .value(self.doc, origin[2].as_str(), Kind::Length)?,
-                ];
+                let o = self.position(origin)?;
                 let frame = Frame::of(&Plane {
-                    origin: o,
+                    origin: o.now,
                     x_dir: *x_dir,
                     y_dir: *y_dir,
                 });
-                let mut m = self.fixed_plane(&frame, component, final_name)?;
-                m.notes.push(
-                    "a plane placed by expressions is fixed where they put it now".to_owned(),
-                );
-                m
+                if o.is_fixed() {
+                    self.fixed_plane(&frame, component, final_name)?
+                } else {
+                    // Through the point its expressions give, along the
+                    // file's axes (mitcad#7141): its frame moves with it.
+                    let through = self.plane_at(&o, frame.x, frame.y, component)?;
+                    let def = json!({"type": "construction_plane", "definition": through});
+                    let uid = self.add_plane(&def, component, final_name)?;
+                    PlaneMade {
+                        geom: json!(uid),
+                        world: Some(frame),
+                        notes,
+                    }
+                }
             }
             PlaneRef::Offset { base, distance } => {
                 let name = names.next();
                 let base = self.plane_ref(base, names, component, None)?;
                 notes.extend(base.notes);
-                let slot = self.params.slot(self.doc, name, distance.as_str())?;
+                let slot = self
+                    .params
+                    .slot(self.doc, name, distance.as_str(), Kind::Length)?;
                 let def = json!({"type": "construction_plane",
                     "definition": {"type": "offset", "plane": base.geom, "distance": slot}});
                 let uid = self.add_plane(&def, component, final_name)?;
+                // Its height over the origin follows the offset's own
+                // parameter (mitcad#7141).
+                if let Some(height) = self.plane_height(&base.geom) {
+                    let distance = match name.filter(|n| !n.is_empty()) {
+                        Some(n) => Linear::term(self.params.mitcad_name(n)),
+                        None => self.linear(distance.as_str())?,
+                    };
+                    self.plane_heights
+                        .insert(uid.clone(), height.plus(&distance));
+                }
                 let d = self
                     .params
                     .value(self.doc, distance.as_str(), Kind::Length)?;
@@ -346,29 +369,30 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 direction_only,
                 pivot,
                 through_axis,
+                auto_base,
             } => {
                 let name = names.next();
-                let base = self.plane_ref(base, names, component, None)?;
+                // No plane was picked (format 93): XY, or XZ while the axis
+                // is square to XY.
+                let upright = unit(*axis_dir).is_some_and(|d| d[2].abs() > 1.0 - 1e-9);
+                let base = if *auto_base && upright {
+                    self.plane_ref(
+                        &PlaneRef::Origin {
+                            name: "XZ".to_owned(),
+                        },
+                        names,
+                        component,
+                        None,
+                    )?
+                } else {
+                    self.plane_ref(base, names, component, None)?
+                };
                 notes.extend(base.notes);
                 let a = self.params.value(self.doc, angle.as_str(), Kind::Angle)?;
-                // The axis's origin may be length expressions (format 59):
-                // where they put it now.
-                if line.is_none()
-                    && !*direction_only
-                    && axis_origin
-                        .iter()
-                        .any(|e| mitcad_solidcraft::expr::literal(e.as_str(), 1.0).is_none())
-                {
-                    notes.push("its axis is fixed where its expressions put it now".to_owned());
-                }
-                let axis_origin: [f64; 3] = [
-                    self.params
-                        .value(self.doc, axis_origin[0].as_str(), Kind::Length)?,
-                    self.params
-                        .value(self.doc, axis_origin[1].as_str(), Kind::Length)?,
-                    self.params
-                        .value(self.doc, axis_origin[2].as_str(), Kind::Length)?,
-                ];
+                // The axis's origin may be length expressions (format 59),
+                // which the axis follows (mitcad#7141).
+                let axis_at = self.position(axis_origin)?;
+                let axis_origin: [f64; 3] = axis_at.now;
                 // Only the axis's direction, projected onto the base, about
                 // the line through the pivot or the base's origin (format
                 // 51): that line, fixed where it is now.
@@ -424,13 +448,75 @@ impl<K: Kernel> Importer<'_, '_, K> {
                         dot(sub(*axis_origin, w.o), n).abs() < 1e-6
                             && unit(*axis_dir).is_some_and(|d| dot(d, n).abs() < 1e-9)
                     });
-                if in_plane {
-                    let slot = self.params.slot(self.doc, name, angle.as_str())?;
+                // Where the line may leave the base, or lies off it already:
+                // the base is brought onto the line, turned, and moved back
+                // as far along its turned normal, which is the base turned
+                // about the line. `off` is how far the line lies from the
+                // base along MitCad's normal of it.
+                let follows = line.is_none() && !*direction_only && !axis_at.is_fixed();
+                let off = if line.is_none() && !*direction_only && !onto && base.world.is_some() {
+                    let n = self.mitcad_frame(&base.geom)?.normal();
+                    self.plane_height(&base.geom)
+                        .filter(|_| unit(*axis_dir).is_some_and(|d| dot(d, n).abs() < 1e-9))
+                        .map(|h| axis_at.along(n).minus(&h))
+                } else {
+                    None
+                };
+                let turns_in_base =
+                    in_plane && (!follows || onto || off.as_ref().is_some_and(Linear::is_number));
+                let follow_line = |im: &mut Self| -> Result<Value, String> {
+                    if follows {
+                        im.axis_reference(&axis_at, *axis_dir, component)
+                    } else {
+                        Ok(json!({"origin": axis_origin, "direction": axis_dir}))
+                    }
+                };
+                if let Some(off) = off.filter(|_| !turns_in_base) {
+                    let line = follow_line(self)?;
+                    let distance = self.coordinate(&off);
+                    let brought = self.add_helper(
+                        &json!({"type": "construction_plane", "definition": {"type": "offset",
+                            "plane": base.geom, "distance": distance}}),
+                        component,
+                    )?;
+                    let slot = self
+                        .params
+                        .slot(self.doc, name, angle.as_str(), Kind::Angle)?;
+                    let turned = self.add_helper(
+                        &json!({"type": "construction_plane", "definition": {"type": "angle",
+                            "line": line, "angle": slot, "plane": brought.to_string()}}),
+                        component,
+                    )?;
+                    let back = self.coordinate(&off.times(-1.0));
+                    let def = json!({"type": "construction_plane", "definition": {
+                        "type": "offset", "plane": turned.to_string(), "distance": back}});
+                    let uid = self.add_plane(&def, component, final_name)?;
+                    PlaneMade {
+                        geom: json!(uid),
+                        world,
+                        notes,
+                    }
+                } else if turns_in_base {
                     // An edge or round face of the model (format 39) is the
                     // line where it is found, else where it was picked.
                     let line = match line {
                         Some(g) => self.geo(g, component, &mut notes)?,
-                        None => json!({"origin": axis_origin, "direction": axis_dir}),
+                        None => follow_line(self)?,
+                    };
+                    // MitCad may run the line the other way than the file
+                    // turned the plane about it: the turn the other way
+                    // round (mitcad#7141).
+                    let found: GeomRef =
+                        serde_json::from_value(line.clone()).map_err(|e| e.to_string())?;
+                    let over = dot(self.doc.resolve_axis(&found)?.direction, *axis_dir) < 0.0;
+                    let slot = if over {
+                        self.params
+                            .slot_of(self.doc, name, angle.as_str(), Kind::Angle, |n| {
+                                format!("-{n}")
+                            })?
+                    } else {
+                        self.params
+                            .slot(self.doc, name, angle.as_str(), Kind::Angle)?
                     };
                     let def = json!({"type": "construction_plane", "definition": {"type": "angle",
                         "line": line, "angle": slot, "plane": base.geom}});
@@ -550,11 +636,38 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     notes: base.notes,
                 }
             }
+            // The plane of a sketch, its origin in the middle of the
+            // sketch's curves (format 85).
+            PlaneRef::Sketch { sketch } => {
+                let geom = self.sketch_plane_geom(*sketch)?;
+                let world = self.sketch_middle(*sketch);
+                if final_name.is_some() {
+                    let def = json!({"type": "construction_plane",
+                        "definition": {"type": "offset", "plane": geom, "distance": 0}});
+                    let uid = self.add_plane(&def, component, final_name)?;
+                    return Ok(PlaneMade {
+                        geom: json!(uid),
+                        world,
+                        notes,
+                    });
+                }
+                PlaneMade { geom, world, notes }
+            }
             PlaneRef::Face {
-                plane, at, name, ..
+                plane,
+                at,
+                name,
+                centred,
+                ..
             } => {
                 let (body, face) = self.face_named(component, None, *at, name.as_deref())?;
                 let geom = json!({"body": body.to_string(), "face": face});
+                // Its origin the middle of the face as it is now (format
+                // 85).
+                let plane = &match self.face_middle(&geom) {
+                    Some(origin) if *centred => Plane { origin, ..*plane },
+                    _ => *plane,
+                };
                 if let Some(n) = final_name {
                     let def = json!({"type": "construction_plane",
                         "definition": {"type": "offset", "plane": geom, "distance": 0}});
@@ -571,7 +684,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     notes,
                 }
             }
-            PlaneRef::Midplane { a, b } => {
+            PlaneRef::Midplane { a, b, .. } => {
                 let a = self.geo(a, component, &mut notes)?;
                 let b = self.geo(b, component, &mut notes)?;
                 self.constructed(
@@ -606,26 +719,67 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 face,
                 at,
                 reference: None,
+                point,
                 ..
             } => {
                 let face = self.geo(face, component, &mut notes)?;
+                // The point it touches at (format 99), else where it was
+                // picked.
+                let point = match point {
+                    Some(p) => self.geo(p, component, &mut notes)?,
+                    None => json!({"point": at}),
+                };
                 self.constructed(
-                    json!({"type": "tangent_at_point", "face": face, "point": {"point": at}}),
+                    json!({"type": "tangent_at_point", "face": face, "point": point}),
                     component,
                     final_name,
                     notes,
                 )?
             }
-            // Touching where the face turns towards a reference (format 48):
-            // SolidCraft's side of the face is the one of `at`, which
-            // MitCad's tangent plane does not take.
+            // Touching where the face turns towards a reference (format 48),
+            // on the side of `at`: MitCad's Tangent Plane, which touches
+            // where the face turns towards the reference's normal, or half
+            // a turn round from there when `at` is on the other side
+            // (mitcad#7141).
             PlaneRef::Tangent {
-                reference: Some(_), ..
+                face,
+                at,
+                reference: Some(reference),
+                angle,
+                ..
             } => {
-                return Err(
-                    "a tangent plane turned from a reference plane on the side of a point, which MitCad's tangent plane does not take"
-                        .to_owned(),
-                );
+                let turned = match angle {
+                    Some(a) => self.params.value(self.doc, a.as_str(), Kind::Angle)?.abs() > 1e-12,
+                    None => false,
+                };
+                if turned {
+                    return Err(
+                        "a tangent plane turned by an angle from its reference: the file does not say which way round the face"
+                            .to_owned(),
+                    );
+                }
+                let fv = self.geo(face, component, &mut notes)?;
+                let rv = self.geo(reference, component, &mut notes)?;
+                let fg: GeomRef = serde_json::from_value(fv.clone()).map_err(|e| e.to_string())?;
+                let rg: GeomRef = serde_json::from_value(rv.clone()).map_err(|e| e.to_string())?;
+                let axis = self.doc.resolve_axis(&fg).map_err(|_| {
+                    "a tangent plane from a reference on a face without an axis (a ball), where MitCad's turns about one"
+                        .to_owned()
+                })?;
+                let r = self.doc.resolve_plane(&rg)?;
+                let side = dot(sub(*at, axis.origin), {
+                    let n = cross(r.x_axis, r.y_axis);
+                    sub(n, scale(axis.direction, dot(n, axis.direction)))
+                });
+                let slot = self
+                    .params
+                    .unnamed(self.doc, if side < 0.0 { "180 deg" } else { "0 deg" });
+                self.constructed(
+                    json!({"type": "tangent", "face": fv, "angle": slot, "plane": rv}),
+                    component,
+                    final_name,
+                    notes,
+                )?
             }
             PlaneRef::AxisPoint { axis, point } => {
                 let line = self.geo(axis, component, &mut notes)?;
@@ -656,7 +810,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 } else {
                     self.path_of(path, component, &mut notes)?
                 };
-                let slot = self.params.slot(self.doc, name, t.as_str())?;
+                let slot = self
+                    .params
+                    .slot(self.doc, name, t.as_str(), Kind::Unitless)?;
                 self.constructed(
                     json!({"type": "along_path", "path": path, "distance": slot, "physical": false}),
                     component,
@@ -770,6 +926,16 @@ impl<K: Kernel> Importer<'_, '_, K> {
         Ok(made)
     }
 
+    /// How far a plane lies from the component's origin along its normal,
+    /// as a sum that follows its offsets: an origin plane, a fixed plane,
+    /// and offsets of them. None for a plane found on the model.
+    fn plane_height(&self, geom: &Value) -> Option<Linear> {
+        match geom.as_str()? {
+            "xy" | "xz" | "yz" => Some(Linear::number(0.0)),
+            uid => self.plane_heights.get(uid).cloned(),
+        }
+    }
+
     /// A construction plane of a MitCad definition, with MitCad's frame.
     pub(super) fn constructed(
         &mut self,
@@ -812,6 +978,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
         let def = json!({"type": "construction_plane",
             "definition": {"type": "fixed", "origin": frame.o, "x_axis": frame.x, "y_axis": frame.y}});
         let uid = self.add_plane(&def, component, final_name)?;
+        self.plane_heights
+            .insert(uid.clone(), Linear::number(dot(frame.o, frame.normal())));
         Ok(PlaneMade {
             geom: json!(uid),
             world: Some(*frame),
@@ -866,16 +1034,6 @@ impl<K: Kernel> Importer<'_, '_, K> {
             .collect()
     }
 
-    /// A feature of the file by name.
-    pub(super) fn file_feature_named(&self, name: &str) -> Result<Feature, String> {
-        self.design
-            .features
-            .iter()
-            .find(|f| f.name == name)
-            .cloned()
-            .ok_or_else(|| format!("no feature {name}"))
-    }
-
     /// A construction reference as a MitCad reference.
     pub(super) fn geo(
         &mut self,
@@ -897,9 +1055,29 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 let (body, edge) = self.edge_named(component, None, *at, name.as_deref())?;
                 json!({"body": body.to_string(), "edge": edge})
             }
-            GeoRef::Face { at, name } => {
-                let (body, face) = self.face_named(component, None, *at, name.as_deref())?;
+            GeoRef::Face { at, name, body } => {
+                let on = body.as_deref().filter(|b| self.bodies.contains_key(*b));
+                let (body, face) = self.face_named(component, on, *at, name.as_deref())?;
                 json!({"body": body.to_string(), "face": face})
+            }
+            // An edge on one placement of its component (format 85): found
+            // where that placement shows it.
+            GeoRef::PlacedEdge {
+                body,
+                path,
+                at,
+                name,
+                ..
+            } => {
+                let at = self.seen_from(path, *at, component)?;
+                let own = self
+                    .bodies
+                    .get(body)
+                    .and_then(|b| self.doc.body_component(*b))
+                    == Some(component);
+                let on = own.then_some(body.as_str());
+                let (body, edge) = self.edge_named(component, on, at, Some(name))?;
+                json!({"body": body.to_string(), "edge": edge})
             }
             GeoRef::Plane { plane } => {
                 let made = self.plane_ref(plane, &mut std::iter::empty(), component, None)?;
@@ -907,13 +1085,16 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 made.geom
             }
             GeoRef::World { axis } => json!(axis.to_ascii_lowercase()),
-            GeoRef::Axis { name } | GeoRef::ConstructPoint { name } => {
-                let f = self.file_feature_named(name)?;
+            GeoRef::Axis { feature } | GeoRef::ConstructPoint { feature } => {
+                let f = self
+                    .design
+                    .feature(*feature)
+                    .ok_or("the construction axis or point it uses is not in the design")?;
                 let uid = self
                     .made
                     .get(&f.id)
                     .and_then(|m| m.last())
-                    .ok_or_else(|| format!("{name} did not come in"))?;
+                    .ok_or_else(|| format!("{} did not come in", f.name))?;
                 self.datum_elsewhere(uid, self.component_of(f.component), component);
                 json!(uid.to_string())
             }
@@ -973,6 +1154,43 @@ impl<K: Kernel> Importer<'_, '_, K> {
             // centre or middle, or the sketch's centre point, else fixed
             // where it is now ([`super::snaps`], mitcad#3967).
             GeoRef::Snap { of, kind, at, .. } => self.snap(of, kind, *at, component, notes)?,
+        })
+    }
+
+    /// A point of the component the placement `path` (occurrence ids, root
+    /// first) ends at, as `component` sees it now.
+    fn seen_from(&self, path: &[u64], p: Vec3, component: ComponentUid) -> Result<Vec3, String> {
+        let ids: Vec<String> = path.iter().map(ToString::to_string).collect();
+        if ids.is_empty() {
+            return Ok(p);
+        }
+        let key = format!("o:{}/origin/O", ids.join("/"));
+        let (_, m) = self.datum_placement(&key, component)?;
+        Ok(apply_point(&m, p))
+    }
+
+    /// The frame of a sketch with its origin in the middle of the box round
+    /// the sketch's curves (its own origin without curves).
+    fn sketch_middle(&self, sketch: u64) -> Option<Frame> {
+        let made = self.sketches.get(&sketch)?;
+        let mut lo = [f64::INFINITY; 2];
+        let mut hi = [f64::NEG_INFINITY; 2];
+        if let Some(output) = self.doc.sketch_output(made.uid) {
+            for curve in output.solved.curves.values() {
+                let (a, b) = curve.bounds();
+                for i in 0..2 {
+                    lo[i] = lo[i].min(a[i]);
+                    hi[i] = hi[i].max(b[i]);
+                }
+            }
+        }
+        if lo[0] > hi[0] {
+            return Some(made.frame);
+        }
+        let middle = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
+        Some(Frame {
+            o: made.frame.point(middle),
+            ..made.frame
         })
     }
 

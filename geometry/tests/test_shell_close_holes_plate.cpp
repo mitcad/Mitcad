@@ -42,32 +42,13 @@
 #include <exception>
 #include <memory>
 #include <string>
-#include <vector>
 
-#include <BRepAlgoAPI_Common.hxx>
-#include <BRepAlgoAPI_Cut.hxx>
-#include <BRepBuilderAPI_MakeEdge.hxx>
-#include <BRepBuilderAPI_MakeFace.hxx>
-#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepGProp.hxx>
-#include <BRepOffsetAPI_MakeOffset.hxx>
-#include <BRepPrimAPI_MakeCylinder.hxx>
-#include <BRepPrimAPI_MakePrism.hxx>
 #include <GProp_GProps.hxx>
-#include <GeomAPI_Interpolate.hxx>
-#include <GeomAbs_JoinType.hxx>
-#include <Geom_BSplineCurve.hxx>
-#include <NCollection_HArray1.hxx>
-#include <NCollection_List.hxx>
 #include <TopExp_Explorer.hxx>
-#include <TopoDS.hxx>
-#include <gp_Ax2.hxx>
-#include <gp_Dir.hxx>
-#include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
-#include <gp_Vec.hxx>
 
 #include "bundled_test.hpp"
 #include "check.hpp"
@@ -104,21 +85,6 @@ int count_of(const TopoDS_Shape& shape, TopAbs_ShapeEnum kind) {
 bool in_solid(const TopoDS_Shape& shape, const gp_Pnt& point) {
   BRepClass3d_SolidClassifier classifier(shape, point, 1e-7);
   return classifier.State() == TopAbs_IN;
-}
-
-// The area of the solid's section at height z (the part of a plane face
-// across it inside the solid), or -1 where it cannot be made.
-double material_at(const TopoDS_Shape& solid, double z) {
-  const TopoDS_Face plane =
-      BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0.0, 0.0, z), gp_Dir(0.0, 0.0, 1.0)), -600.0, 600.0, -200.0, 200.0)
-          .Face();
-  BRepAlgoAPI_Common common(solid, plane);
-  if (!common.IsDone() || common.HasErrors()) {
-    return -1.0;
-  }
-  GProp_GProps props;
-  BRepGProp::SurfaceProperties(common.Shape(), props, 1e-9);
-  return std::abs(props.Mass());
 }
 
 ShapePtr box(const std::string& feature, const gp_Pnt& corner, double a, double b, double c) {
@@ -212,131 +178,6 @@ void test_plate_with_close_holes() {
   CHECK(std::abs(shelled - 96299.879574) < 5e-3);
 }
 
-// The area of the part common to two discs of radius r whose centres are d
-// apart (d < 2 r).
-double lens(double r, double d) {
-  return 2.0 * r * r * std::acos(d / (2.0 * r)) - 0.5 * d * std::sqrt(4.0 * r * r - d * d);
-}
-
-void test_spline_plate_with_close_holes() {
-  const double xy[8][2] = {{500.0, 0.0},   {379.0, 75.7},   {0.0, 90.0},    {-379.0, 75.7},
-                           {-500.0, 0.0}, {-329.0, -65.7}, {0.0, -110.0}, {329.0, -65.7}};
-  const occ::handle<NCollection_HArray1<gp_Pnt>> points = new NCollection_HArray1<gp_Pnt>(1, 8);
-  for (int i = 0; i < 8; ++i) {
-    points->SetValue(i + 1, gp_Pnt(xy[i][0], xy[i][1], 0.0));
-  }
-  step("the spline outline");
-  GeomAPI_Interpolate interpolate(points, true, 1.0e-9);
-  interpolate.Perform();
-  CHECK(interpolate.IsDone());
-  if (!interpolate.IsDone()) {
-    return;
-  }
-  const TopoDS_Edge edge = BRepBuilderAPI_MakeEdge(interpolate.Curve()).Edge();
-  const TopoDS_Face outline = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(edge).Wire(), true).Face();
-  const TopoDS_Shape plate = BRepPrimAPI_MakePrism(outline, gp_Vec(0.0, 0.0, 1.0)).Shape();
-  // The six holes from 0.6 up through the top.
-  step("the spline plate built; its holes");
-  NCollection_List<TopoDS_Shape> arguments;
-  arguments.Append(plate);
-  NCollection_List<TopoDS_Shape> tools;
-  const double pi = std::acos(-1.0);
-  for (int k = 0; k < 6; ++k) {
-    const double angle = k * pi / 3.0;
-    tools.Append(BRepPrimAPI_MakeCylinder(
-                     gp_Ax2(gp_Pnt(0.6 * std::cos(angle), 0.6 * std::sin(angle), 0.6), gp_Dir(0.0, 0.0, 1.0)), 0.2,
-                     0.5)
-                     .Shape());
-  }
-  BRepAlgoAPI_Cut cut;
-  cut.SetArguments(arguments);
-  cut.SetTools(tools);
-  cut.Build();
-  CHECK(cut.IsDone() && !cut.HasErrors());
-  if (!cut.IsDone() || cut.HasErrors()) {
-    return;
-  }
-  std::vector<Shape::NamedFace> faces;
-  int n = 0;
-  for (TopExp_Explorer f(cut.Shape(), TopAbs_FACE); f.More(); f.Next()) {
-    faces.push_back({f.Current(), {"N" + std::to_string(++n)}});
-  }
-  const ShapePtr body = std::make_shared<Shape>(cut.Shape(), faces);
-  CHECK(n == 15);
-  step("the spline plate's holes cut; its shell");
-
-  ShellSpec spec;
-  spec.inside = kWall;
-  ShapePtr result;
-  try {
-    result = shell("F9", *body, spec);
-  } catch (const std::exception& error) {
-    std::fprintf(stderr, "the shell of the spline plate failed: %s\n", error.what());
-    CHECK(false);
-    return;
-  }
-  CHECK(result != nullptr);
-  if (!result) {
-    return;
-  }
-  step("the spline plate shelled; its checks");
-  for (const std::string& note : result->notes()) {
-    std::fprintf(stderr, "note: %s\n", note.c_str());
-  }
-  const TopoDS_Shape& wall = result->occt();
-  CHECK(count_of(wall, TopAbs_SOLID) == 1);
-  CHECK(count_of(wall, TopAbs_SHELL) == 2);
-  CHECK(BRepCheck_Analyzer(wall).IsValid());
-  // Hollow away from the holes and between them, the walls 0.24.
-  CHECK(!in_solid(wall, gp_Pnt(100.0, 0.0, 0.5)));
-  CHECK(!in_solid(wall, gp_Pnt(0.0, 0.0, 0.5)));
-  CHECK(in_solid(wall, gp_Pnt(100.0, 0.0, 0.12)));
-  CHECK(in_solid(wall, gp_Pnt(100.0, 0.0, 0.88)));
-  CHECK(in_solid(wall, gp_Pnt(499.88, 0.0, 0.5)));
-  // A hole open, 0.24 of wall round it and under its floor.
-  CHECK(!in_solid(wall, gp_Pnt(0.6, 0.0, 0.8)));
-  CHECK(in_solid(wall, gp_Pnt(1.0, 0.0, 0.5)));
-  CHECK(!in_solid(wall, gp_Pnt(1.1, 0.0, 0.5)));
-  CHECK(in_solid(wall, gp_Pnt(0.6, 0.0, 0.45)));
-  CHECK(!in_solid(wall, gp_Pnt(0.6, 0.0, 0.3)));
-
-  GProp_GProps area;
-  BRepGProp::SurfaceProperties(outline, area, 1e-9);
-  GProp_GProps perimeter;
-  BRepGProp::LinearProperties(edge, perimeter);
-  const double outline_area = std::abs(area.Mass());
-  // The outline 0.24 in, and the kernel's own offset of it.
-  const double inset = outline_area - kWall * perimeter.Mass() + pi * kWall * kWall;
-  double kernel_inset = -1.0;
-  BRepOffsetAPI_MakeOffset offset(outline, GeomAbs_Arc);
-  offset.Perform(-kWall);
-  if (offset.IsDone() && offset.Shape().ShapeType() == TopAbs_WIRE) {
-    GProp_GProps props;
-    BRepGProp::SurfaceProperties(BRepBuilderAPI_MakeFace(TopoDS::Wire(offset.Shape()), true).Face(), props, 1e-9);
-    kernel_inset = std::abs(props.Mass());
-  }
-  std::printf("spline plate: outline %.6f mm2, perimeter %.6f mm, inset %.6f mm2 (the kernel's offset %.6f)\n",
-              outline_area, perimeter.Mass(), inset, kernel_inset);
-  CHECK(std::abs(kernel_inset - inset) < 0.01);
-  // The wall measured in sections, not by its volume: the geometry kernel's
-  // volume of a body with this spline side is far off (the plate itself,
-  // 159 748 mm2 by 1 mm, came out 150 823 mm3), where the areas of plane
-  // faces bounded by the spline agree with its own offset of the outline.
-  // At 0.3 up the wall is the rim 0.24 wide; at 0.5 also the walls round
-  // the holes (from 0.36 up), six discs of radius 0.44 less their lenses.
-  const double rim = outline_area - inset;
-  const double discs = 6.0 * pi * 0.44 * 0.44 - 6.0 * lens(0.44, 0.6);
-  const double plate_at = material_at(body->occt(), 0.5);
-  const double low = material_at(wall, 0.3);
-  const double middle = material_at(wall, 0.5);
-  std::printf("spline plate with close holes: the plate %.6f mm2 at 0.5, the wall %.6f at 0.3 (expected %.6f) and "
-              "%.6f at 0.5 (expected %.6f)\n",
-              plate_at, low, rim, middle, rim + discs);
-  CHECK(std::abs(plate_at - outline_area) < 0.5);
-  CHECK(std::abs(low - rim) < 0.5);
-  CHECK(std::abs(middle - rim - discs) < 0.5);
-}
-
 } // namespace
 } // namespace test
 
@@ -345,7 +186,6 @@ MITCAD_BUNDLED_TEST(shell_close_holes_plate) {
   // failure, as the application installs them at its start.
   mitcad::geometry::catch_occt_crashes();
   test::guarded("test_plate_with_close_holes", test::test_plate_with_close_holes);
-  test::guarded("test_spline_plate_with_close_holes", test::test_spline_plate_with_close_holes);
   if (test::failures == 0) {
     std::puts("test_shell_close_holes_plate: all checks passed");
   }

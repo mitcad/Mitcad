@@ -12,7 +12,10 @@
 #      the two pastes; an Offset Plane made there stays between them once
 #      the marker is at the end again.
 #   4. The History list shows the same order, the group with the entry in
-#      it; the filter on Block shows Block's entries alone.
+#      it, and the copied features in a group of their own, as Paste New
+#      copies the group too (mitcad#6935); the filter on Block shows
+#      Block's entries alone, Block:1's still in the group while the
+#      group's Sketch1 before it is hidden: it folds with the group.
 #   5. Saved, for timeline-entries-reopen.mitcad-ui (the Docked layout).
 # Run by tools/ui-timeline-entries-test.sh (Linux),
 # tools/ui-windows-timeline-entries-test.ps1 (Windows) and
@@ -136,18 +139,27 @@ key Return
 wait-log '^Preferences: timeline list$'
 focus-main
 wait-log '^Timeline presentation: history list$'
-wait-log '^History list: \[Start: Sketch1, New Component Block:1, Sketch2, Extrude1\], New Component Rail:1, Paste Block:2, Plane1, Paste Block:3, Paste New Block [(]1[)]:1, Sketch2, Extrude1; marker after Extrude1$' 20
+wait-log '^History list: \[Start: Sketch1, New Component Block:1, Sketch2, Extrude1\], New Component Rail:1, Paste Block:2, Plane1, Paste Block:3, Paste New Block [(]1[)]:1, \[Start [(]2[)]: Sketch2, Extrude1\]; marker after Extrude1$' 20
 wait-idle
 screenshot '${MITCAD_TEST_WORK}/timeline-entries-list.png'
 mark
 context-menu-logged '^Browser Root/Block:1 at ' 'Show in Timeline Only'
 wait-log '^Timeline filter: Block( with Subcomponents)?: 2 of 6 features$' 20
-# Every row, also those below the list's sight, whose places are not logged:
-# on a 1024 x 768 screen (Windows) Paste Block:3's is. The group is of the
-# features the filter shows, so it starts at Sketch2, after Block's entry.
-wait-log '^History list: [(]1 hidden[)], New Component Block:1, \[Start: Sketch2, Extrude1\], [(]1 hidden[)], Paste Block:2, [(]1 hidden[)], Paste Block:3, [(]3 hidden[)]; marker after Extrude1$' 20
+# All rows, also those below the list's sight: on a 1024 x 768 screen (session
+# 0's on Windows) the ninth of these ten, Paste Block:3, is below it.
+wait-log '^History list: [(]1 hidden[)], \[Start: New Component Block:1, Sketch2, Extrude1\], [(]1 hidden[)], Paste Block:2, [(]1 hidden[)], Paste Block:3, [(]3 hidden[)]; marker after Extrude1$' 20
 wait-log '^History row Paste Block:2 at ' 20
 expect-no-log '^History row (New Component Rail:1|Paste New Block .*|Plane1) at '
+wait-idle
+mark
+click-logged '^History group Start arrow at '
+wait-log '^Timeline group Start collapsed$' 20
+wait-log '^History list: [(]1 hidden[)], \[Start folded\], [(]1 hidden[)], Paste Block:2, [(]1 hidden[)], Paste Block:3, [(]3 hidden[)]; marker after Extrude1$' 20
+wait-idle
+mark
+click-logged '^History group Start arrow at '
+wait-log '^Timeline group Start expanded$' 20
+wait-log '^History list: [(]1 hidden[)], \[Start: New Component Block:1, Sketch2, Extrude1\], ' 20
 wait-idle
 
 # 5. Saved with the marker at the end.

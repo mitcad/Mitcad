@@ -30,7 +30,7 @@ use crate::ops::*;
 
 use super::super::Document;
 use crate::cam::ExtensionMethod;
-use crate::cam::{CamSetup, engine};
+use crate::cam::{CamInput, CamOperation, CamSetup, OperationKind, engine};
 use crate::exchange::MeshTolerance;
 use crate::kernel::Kernel;
 use mitcad_cam::covered::{covered_regions, joined_islands};
@@ -44,6 +44,15 @@ pub(crate) struct Area {
     pub region: Region,
     pub z: f64,
     pub open: bool,
+}
+
+/// Whether `op` is a Pocket that clears over the holes of the faces it
+/// picks: without Stock Contours, as [`CamStockContoursOps3::adaptive_area`]
+/// finds them. Its fingerprint says so.
+pub(super) fn pocket_over_holes(op: &CamOperation) -> bool {
+    matches!(op.kind, OperationKind::Pocket)
+        && !op.stock_contours
+        && op.inputs.iter().any(|i| matches!(i, CamInput::Face { .. }))
 }
 
 /// The setup's part as triangles in the work coordinates, within the
@@ -70,6 +79,41 @@ impl Part {
             top = Some(top.map_or(z, |t: f64| t.max(z)));
         }
         top
+    }
+
+    /// Whether the part goes down below `bottom` somewhere inside the
+    /// outline `c`, or is open there: a hole or a pocket's mouth, and not
+    /// a piece of floor level with the one round it.
+    fn goes_down(&self, bottom: f64, c: &Contour) -> bool {
+        const LINES: usize = 9;
+        const STEPS: usize = 200;
+        let Some((lo, hi)) = c.bounds() else {
+            return false;
+        };
+        // Only what is over the loop's box is asked, each time for one of
+        // the places: a finely meshed part has many triangles beside it.
+        const BESIDE: f64 = 1e-3;
+        let off = |t: &[[f64; 3]; 3], k: usize| {
+            t.iter().all(|p| p[k] < lo[k] - BESIDE) || t.iter().all(|p| p[k] > hi[k] + BESIDE)
+        };
+        let over = Part {
+            triangles: (self.triangles.iter())
+                .filter(|t| !off(t, 0) && !off(t, 1))
+                .copied()
+                .collect(),
+        };
+        let at =
+            |k: usize, n: usize, of: usize| lo[k] + (hi[k] - lo[k]) * (n as f64 + 0.5) / of as f64;
+        (0..LINES).any(|line| {
+            (0..STEPS).any(|step| {
+                [
+                    [at(0, step, STEPS), at(1, line, LINES)],
+                    [at(0, line, LINES), at(1, step, STEPS)],
+                ]
+                .into_iter()
+                .any(|q| c.contains(q) && over.top_at(q).is_none_or(|z| z < bottom - 1e-3))
+            })
+        })
     }
 
     /// The part's triangles cut off at `bottom`, what of them stands above
@@ -425,11 +469,14 @@ impl<K: Kernel> CamStockContoursOps2<K> for Document<K> {
 
 /// What this crate alone calls of this file, on a document.
 pub(crate) trait CamStockContoursOps3<K: Kernel> {
-    /// Adaptive Clearing without Stock Contours: the area it clears for the
+    /// Adaptive Clearing without Stock Contours, and for a picked face a
+    /// Pocket without it: the area it clears for the
     /// picked `region` at `bottom`. A picked face's holes are cut over: an inner loop is kept as an island only where the part
     /// stands above the bottom in or on it (a boss), or something of the
     /// part stands above the bottom inside it (a pin in a counterbore);
-    /// else it is a hole, a pocket or a counterbore going down, dropped.
+    /// else it is a hole, a pocket or a counterbore going down, dropped (for
+    /// a Pocket, `sure_holes`, only where the part is seen to go down inside
+    /// it, [`Part::goes_down`]).
     /// Inside a closed chain of the model's edges or a sketch's outline,
     /// where the part stands above the bottom but on its islands, the
     /// part's bosses are found and gone round ([`with_bosses`]: each piece
@@ -450,6 +497,7 @@ pub(crate) trait CamStockContoursOps3<K: Kernel> {
         part: &mut Option<Part>,
         region: &Region,
         source: AreaSource,
+        sure_holes: bool,
         bottom: f64,
         radius: f64,
     ) -> Result<Region, String>;
@@ -506,6 +554,7 @@ impl<K: Kernel> CamStockContoursOps3<K> for Document<K> {
         part: &mut Option<Part>,
         region: &Region,
         source: AreaSource,
+        sure_holes: bool,
         bottom: f64,
         radius: f64,
     ) -> Result<Region, String> {
@@ -534,22 +583,26 @@ impl<K: Kernel> CamStockContoursOps3<K> for Document<K> {
             };
         }
         let standing = part.standing(bottom);
-        let islands: Vec<Contour> = region
-            .islands
-            .iter()
-            .filter(|i| {
-                standing.iter().any(|&q| on(i, q))
-                    || stray(
-                        part,
-                        bottom,
-                        stock,
-                        reach,
-                        &Region::new((*i).clone(), Vec::new()),
-                    )
-                    .is_some()
-            })
-            .cloned()
-            .collect();
+        let mut islands: Vec<Contour> = Vec::new();
+        for i in &region.islands {
+            // Asked for each loop: Cancel ends a long look at a fine mesh.
+            if engine::stop::asked() {
+                return Err(engine::stop::STOPPED.to_owned());
+            }
+            if standing.iter().any(|&q| on(i, q))
+                || stray(
+                    part,
+                    bottom,
+                    stock,
+                    reach,
+                    &Region::new(i.clone(), Vec::new()),
+                )
+                .is_some()
+                || (sure_holes && !part.goes_down(bottom, i))
+            {
+                islands.push(i.clone());
+            }
+        }
         Ok(Region::new(region.outer.clone(), islands))
     }
 

@@ -148,7 +148,9 @@ impl Inserted {
 /// Where `insert_component`'s `mount` places the part: by its frame
 /// `frame` (the first when left out) on what `at` picked, turned by
 /// `rotate` about the frame's z and lifted by `offset` along it; `flip`
-/// turns the target over (a plane's other side, a hole's other end).
+/// turns the target over (a plane's other side, a hole's other end); `gap`
+/// (mitcad#7161) is the joint's Gap where two threaded ends meet, their
+/// default without it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MountInput {
@@ -160,11 +162,22 @@ pub struct MountInput {
     #[serde(default)]
     pub offset: Option<ValueInput>,
     #[serde(default)]
+    pub gap: Option<ValueInput>,
+    #[serde(default)]
     pub flip: bool,
     /// How the part's size is chosen (mitcad#6398, `mount_size.rs`): by
     /// the hole it goes into; left out: as its row and options say.
     #[serde(default)]
     pub size: Option<super::mount_size::MountSize>,
+    /// How the frame is chosen where `frame` does not name it (mitcad#7310,
+    /// `mount_choice.rs`): the one that fits what was picked; left out: the
+    /// first.
+    #[serde(default)]
+    pub frame_choice: Option<super::mount_choice::FrameChoice>,
+    /// With `frame_choice` and `size`: the frames whose size stays as the
+    /// options say, a person having set it.
+    #[serde(default)]
+    pub size_kept: Vec<String>,
 }
 
 /// What a mount placement picked: geometry of an occurrence (a path from
@@ -221,6 +234,8 @@ pub struct MountPlan {
     pub placement: Transform,
     pub rotate: Option<ValueInput>,
     pub offset: Option<ValueInput>,
+    /// The joint's Gap where two threaded ends meet (mitcad#7161).
+    pub gap: Option<ValueInput>,
     pub grid: Option<GridPlace>,
     /// An edge placement's (mitcad#3997): the target's edge frame and the
     /// cell along its edge.
@@ -234,6 +249,9 @@ pub struct MountPlan {
     /// hole chose none and the part stays as its options say.
     pub size: Option<super::mount_size::FittedSize>,
     pub size_problem: Option<String>,
+    /// Why this frame was taken, when the placement asked for the one that
+    /// fits (mitcad#7310).
+    pub chosen: Option<super::mount_choice::FrameChosen>,
     /// Where its threaded end stands in the target's (mitcad#6756).
     pub seat: Option<ThreadSeat>,
     /// The shaft groove a ring or a key goes into (mitcad#6397).
@@ -268,7 +286,7 @@ pub struct EdgePlace {
 /// What an edge placement takes (mitcad#3997): the part's frame, side b,
 /// the target's frame there (in the target component), the angle about it
 /// that keeps the target's orientation, and the place.
-struct EdgeAim<'m> {
+pub(super) struct EdgeAim<'m> {
     own: &'m SourceMount,
     b: JointOrigin,
     at: Transform,
@@ -856,7 +874,7 @@ pub(crate) fn attach_mount(
         position,
         start: BTreeMap::new(),
         offset_from: Default::default(),
-        gap: None,
+        gap: plan.gap.clone(),
     };
     if let Some(o) = state.assembly.occurrence_mut(occurrence) {
         o.transform = plan.placement;
@@ -1007,7 +1025,7 @@ fn number(value: f64) -> String {
 /// What a target gives a frame: a plane, an axis (a cylinder's when it is
 /// a cylindrical face; with its diameter, a cylinder's or a circular
 /// edge's) or nothing a part mounts on.
-enum TargetClass {
+pub(super) enum TargetClass {
     Plane,
     Axis(Option<Cylinder>, Option<f64>),
     Other(String),
@@ -1035,6 +1053,19 @@ pub(super) struct HolePicked {
     pub frame: Option<String>,
     pub diameter: Option<f64>,
     pub thread: Option<MountThread>,
+}
+
+/// What a pick for a pipe end is (mitcad#7161, [`Document::pipe_pick`]):
+/// the occurrences from the active component to the one picked in, that
+/// component, the geometry, where it was clicked in the component's
+/// coordinates, whether it is flat, and a round one's diameter when known.
+pub(super) struct PipePick {
+    pub path: Vec<OccurrenceUid>,
+    pub component: ComponentUid,
+    pub geometry: GeomRef,
+    pub point: Option<Vec3>,
+    pub flat: bool,
+    pub diameter: Option<f64>,
 }
 
 /// A hole's mount frame (mitcad#6398): its component, its joint origin,
@@ -1093,18 +1124,18 @@ fn rim_there(found: &FrameAt, origin: Vec3, out: Vec3) -> bool {
 
 /// A placement's context: the part, what was picked (its geometry, a named
 /// frame's joint origin), the inputs' values.
-struct Aim<'a> {
+pub(super) struct Aim<'a> {
     label: &'a str,
     host: ComponentUid,
     path: Vec<OccurrenceUid>,
-    target: ComponentUid,
+    pub target: ComponentUid,
     target_name: String,
-    geometry: GeomRef,
+    pub geometry: GeomRef,
     /// The click and the way towards the viewer, in the target
     /// component's coordinates.
-    point: Option<Vec3>,
-    toward: Option<Vec3>,
-    rotate: f64,
+    pub point: Option<Vec3>,
+    pub toward: Option<Vec3>,
+    pub rotate: f64,
     offset: f64,
     flip: bool,
 }
@@ -1207,8 +1238,27 @@ impl<K: Kernel> Document<K> {
         out
     }
 
+    /// The mount frames a link to the design of `component` gives the
+    /// linked component (mitcad#7193): those in it and in the components
+    /// placed in it, each name once (the first), where they are in its
+    /// coordinates now.
+    pub(super) fn mounts_for_link(&self, component: ComponentUid) -> Vec<SourceMount> {
+        let mut seen = BTreeSet::new();
+        self.frames_under(component)
+            .into_iter()
+            .filter(|f| seen.insert(f.frame.spec.name.clone()))
+            .map(|f| SourceMount {
+                spec: f.frame.spec,
+                feature: f.frame.feature,
+                frame: f.at,
+                part_height: None,
+                inside: None,
+            })
+            .collect()
+    }
+
     /// What a pick is for a mount: a plane, an axis or neither.
-    fn target_class(&self, geometry: &GeomRef) -> TargetClass {
+    pub(super) fn target_class(&self, geometry: &GeomRef) -> TargetClass {
         let of_datum = |datum: Datum| match datum {
             Datum::Plane(_) => TargetClass::Plane,
             Datum::Axis(_) => TargetClass::Axis(None, None),
@@ -1348,12 +1398,14 @@ impl<K: Kernel> Document<K> {
                 placement: placed,
                 rotate: angle,
                 offset: input.offset.clone(),
+                gap: None,
                 grid: None,
                 edge: Some(place),
                 target_frame: None,
                 target_diameter: None,
                 size: None,
                 size_problem: None,
+                chosen: None,
                 seat: None,
                 groove: None,
             });
@@ -1387,12 +1439,14 @@ impl<K: Kernel> Document<K> {
                     placement: placed,
                     rotate: input.rotate.clone(),
                     offset: input.offset.clone(),
+                    gap: None,
                     grid: None,
                     edge: None,
                     target_frame: None,
                     target_diameter: None,
                     size: None,
                     size_problem: None,
+                    chosen: None,
                     seat: None,
                     groove: self.groove_place(feature, standard, made_for),
                 });
@@ -1410,12 +1464,20 @@ impl<K: Kernel> Document<K> {
             own
         };
         let (mut target_frame, mut target_diameter) = (None, None);
-        let (mut b, at_local, grid) = match own.spec.kind {
-            MountKind::Face | MountKind::Grid => {
+        // A pipe end (mitcad#7161) goes on any other one, whatever the kinds
+        // of the two frames, and stands on a flat face.
+        let pipe = self.pipe_target(&aim, own)?;
+        let (mut b, at_local, grid) = match (own.spec.kind, pipe) {
+            (_, Some(place)) => {
+                target_frame = place.frame;
+                target_diameter = place.diameter;
+                (place.b, place.at, None)
+            }
+            (MountKind::Face | MountKind::Grid, None) => {
                 let (b, at) = self.face_target(&aim, &aim.geometry)?;
                 (b, at, None)
             }
-            MountKind::Hole | MountKind::Shaft => {
+            (MountKind::Hole | MountKind::Shaft, None) => {
                 let place = self.axis_target(&aim, &aim.geometry, own.spec.kind)?;
                 target_frame = place.frame;
                 target_diameter = place.diameter;
@@ -1425,11 +1487,11 @@ impl<K: Kernel> Document<K> {
             // click on no geometry) or on a flat face with no baseplate grid
             // under the click, a foot stands as a face frame does, at the
             // click, turned by any angle: there are no cells.
-            MountKind::Foot if !self.foot_on_grid(&aim, &aim.geometry) => {
+            (MountKind::Foot, None) if !self.foot_on_grid(&aim, &aim.geometry) => {
                 let (b, at) = self.face_target(&aim, &aim.geometry)?;
                 (b, at, None)
             }
-            MountKind::Foot => {
+            (MountKind::Foot, None) => {
                 let (b, at, grid) = self.grid_target(&aim, &aim.geometry, own)?;
                 (b, at, Some(grid))
             }
@@ -1437,7 +1499,12 @@ impl<K: Kernel> Document<K> {
         let at = placement.after(&at_local);
         // Threaded ends (mitcad#6756): as deep as the joint puts them, at
         // the ends' default gap.
-        let seat = self.mount_seat(own, &mut b, offset);
+        let gap = match &input.gap {
+            Some(value) => Some(value_in(self, value, Unit::MM)?),
+            None => None,
+        };
+        crate::features::joint::check_gap(gap).map_err(invalid)?;
+        let seat = self.mount_seat(own, &mut b, gap, offset);
         let depth = offset + seat.as_ref().map_or(0.0, |s| s.shift);
         let placed = at
             .after(&alignment(rotate, depth, true))
@@ -1452,19 +1519,58 @@ impl<K: Kernel> Document<K> {
             placement: placed,
             rotate: input.rotate.clone(),
             offset: input.offset.clone(),
+            gap: input.gap.clone().filter(|_| seat.is_some()),
             grid,
             edge: None,
             target_frame,
             target_diameter,
             size: None,
             size_problem: None,
+            chosen: None,
             seat,
             groove: None,
         })
     }
 
+    /// Where the pipe end `own` goes (mitcad#7161) when the pick is another
+    /// pipe end, whose frame it then takes, or a flat face; None for any
+    /// other pick, and for a frame that is no pipe end, which go by the
+    /// frame's kind.
+    fn pipe_target(
+        &self,
+        aim: &Aim<'_>,
+        own: &SourceMount,
+    ) -> Result<Option<AxisPlace>, ModelError> {
+        if own.spec.port.is_none() {
+            return Ok(None);
+        }
+        let frames = self.frames_under(aim.target);
+        if let Some(found) = self.frame_picked(&frames, &aim.geometry)
+            && found.frame.spec.port.is_some()
+        {
+            return self.on_axis_frame(aim, found, aim.flip).map(Some);
+        }
+        Ok(match self.target_class(&aim.geometry) {
+            TargetClass::Plane => {
+                let (b, at) = self.face_target(aim, &aim.geometry)?;
+                Some(AxisPlace {
+                    b,
+                    at,
+                    frame: None,
+                    diameter: None,
+                })
+            }
+            // A weld's end and a flange, whose frames lie on a face, stand
+            // at a round end's rim or a hole's.
+            TargetClass::Axis(..) if own.spec.kind == MountKind::Face => {
+                Some(self.axis_target(aim, &aim.geometry, MountKind::Hole)?)
+            }
+            _ => None,
+        })
+    }
+
     /// Where a part placed by its frame `own` on the target `b` stands when
-    /// both are threaded ends (mitcad#6756), at their default gap. A
+    /// both are threaded ends (mitcad#6756), at `gap` or their default. A
     /// threaded end on an ordinary body goes in or on by the body's hole or
     /// round end, when that has a thread or fits its own (mitcad#6920):
     /// `b` then says so, for the joint.
@@ -1472,6 +1578,7 @@ impl<K: Kernel> Document<K> {
         &self,
         own: &SourceMount,
         b: &mut JointOrigin,
+        gap: Option<f64>,
         offset: f64,
     ) -> Option<ThreadSeat> {
         let a = ThreadedEnd::of(&own.spec, own.frame)?;
@@ -1487,7 +1594,7 @@ impl<K: Kernel> Document<K> {
                 (found.end, local)
             }
         };
-        thread_seat::seat((&a, &own.frame), (&b, &local_b), true, None, offset)
+        thread_seat::seat((&a, &own.frame), (&b, &local_b), true, gap, offset)
     }
 
     /// The threaded end a joint's origin is on (mitcad#6756) and the
@@ -1510,10 +1617,12 @@ impl<K: Kernel> Document<K> {
         other: &MountThread,
     ) -> Option<(thread_bore::BodyEnd, Transform)> {
         let local = joint_origin_frame(&mut self.resolver(), origin).ok()?;
+        let steps = self.body_steps();
         let design = thread_bore::Design {
             features: self.marker_features(),
             params: &self.state.parameters,
             sources: &self.state.library_sources,
+            history: Some(self.body_history(&steps)),
         };
         let found = thread_bore::body_end(&mut self.resolver(), &design, origin, &local, other)?;
         Some((found, local))
@@ -1539,6 +1648,30 @@ impl<K: Kernel> Document<K> {
     /// The features before the timeline marker.
     pub(super) fn marker_features(&self) -> &[Arc<crate::features::FeatureEntry>] {
         &self.state.features[..self.state.marker.min(self.state.features.len())]
+    }
+
+    /// What a placement picked for a pipe end (mitcad#7161); refused in
+    /// words where a component cannot stand on it.
+    pub(super) fn pipe_pick(&self, input: &MountInput) -> Result<PipePick, ModelError> {
+        let (aim, _) = self.mount_aim(input, "")?;
+        let (flat, diameter) = match self.target_class(&aim.geometry) {
+            TargetClass::Plane => (true, None),
+            TargetClass::Axis(_, diameter) => (false, diameter),
+            TargetClass::Other(_) => {
+                return Err(invalid(
+                    "Select the end of a piping component, a round end, a hole, a flat face or a \
+                     plane.",
+                ));
+            }
+        };
+        Ok(PipePick {
+            path: aim.path,
+            component: aim.target,
+            geometry: aim.geometry,
+            point: aim.point,
+            flat,
+            diameter,
+        })
     }
 
     /// The hole a placement picked for a frame of the kind `own`
@@ -1619,7 +1752,11 @@ impl<K: Kernel> Document<K> {
 
     /// The mount frame of `frames` a pick names: its joint origin, or the
     /// frame of a derived part its joint origin is on (`F7:mount(hole)`).
-    fn frame_picked<'f>(&self, frames: &'f [FrameAt], geometry: &GeomRef) -> Option<&'f FrameAt> {
+    pub(super) fn frame_picked<'f>(
+        &self,
+        frames: &'f [FrameAt],
+        geometry: &GeomRef,
+    ) -> Option<&'f FrameAt> {
         let own = |f: &&FrameAt| f.frame.path.is_empty();
         match geometry {
             GeomRef::Datum(uid) => frames.iter().filter(own).find(|f| f.frame.feature == *uid),
@@ -1666,7 +1803,7 @@ impl<K: Kernel> Document<K> {
     /// A placement's context (mitcad#525): the target the pick is in, the
     /// click and the way towards the viewer in its coordinates, the inputs'
     /// values; and where the target is in the active component.
-    fn mount_aim<'a>(
+    pub(super) fn mount_aim<'a>(
         &self,
         input: &MountInput,
         label: &'a str,
@@ -1761,7 +1898,7 @@ impl<K: Kernel> Document<K> {
     /// edge the click picks a cell, the offset from the target frame in
     /// whole pitches, kept on the target's cells. None: the face click works
     /// as any other.
-    fn edge_target<'m>(
+    pub(super) fn edge_target<'m>(
         &self,
         mounts: &'m [SourceMount],
         aim: &Aim<'_>,
@@ -2002,29 +2139,8 @@ impl<K: Kernel> Document<K> {
                 )));
             }
         };
-        let local = origin_frame(&mut self.resolver(), geometry)
-            .map_err(|e| invalid(format!("{geometry}: {e}")))?;
-        let [origin, _, _, z] = frame_parts(&local);
-        let towards = |direction: Vec3| aim.toward.is_none_or(|t| dot(direction, t) >= 0.0);
-        let (rim, out) = match cylinder {
-            Some(c) => {
-                let along = unit(c.axis.direction).unwrap_or(z);
-                let low = c.axis.origin;
-                let high = add(low, scale(along, c.length));
-                if towards(along) != aim.flip {
-                    (high, along)
-                } else {
-                    (low, scale(along, -1.0))
-                }
-            }
-            None => {
-                if towards(z) != aim.flip {
-                    (origin, z)
-                } else {
-                    (origin, scale(z, -1.0))
-                }
-            }
-        };
+        let (local, rim, out) = self.axis_end(geometry, cylinder.as_ref(), aim.toward, aim.flip)?;
+        let z = frame_parts(&local)[3];
         if own == MountKind::Shaft
             && matches!(geometry, GeomRef::Face { .. } | GeomRef::Edge { .. })
             && let Some(found) = frames
@@ -2051,6 +2167,42 @@ impl<K: Kernel> Document<K> {
             frame: None,
             diameter,
         })
+    }
+
+    /// The end of a round face or an axis that a pick is at: the geometry's
+    /// own frame, the middle of the end (a cylinder's `toward` the viewer,
+    /// the other with `flip`; else the frame's origin) and the way out of it.
+    pub(super) fn axis_end(
+        &self,
+        geometry: &GeomRef,
+        cylinder: Option<&Cylinder>,
+        toward: Option<Vec3>,
+        flip: bool,
+    ) -> Result<(Transform, Vec3, Vec3), ModelError> {
+        let local = origin_frame(&mut self.resolver(), geometry)
+            .map_err(|e| invalid(format!("{geometry}: {e}")))?;
+        let [origin, _, _, z] = frame_parts(&local);
+        let towards = |direction: Vec3| toward.is_none_or(|t| dot(direction, t) >= 0.0);
+        let (rim, out) = match cylinder {
+            Some(c) => {
+                let along = unit(c.axis.direction).unwrap_or(z);
+                let low = c.axis.origin;
+                let high = add(low, scale(along, c.length));
+                if towards(along) != flip {
+                    (high, along)
+                } else {
+                    (low, scale(along, -1.0))
+                }
+            }
+            None => {
+                if towards(z) != flip {
+                    (origin, z)
+                } else {
+                    (origin, scale(z, -1.0))
+                }
+            }
+        };
+        Ok((local, rim, out))
     }
 
     /// A ring's or a key's target (mitcad#6397): the frame of the shaft
@@ -2088,7 +2240,7 @@ impl<K: Kernel> Document<K> {
     /// Whether a foot picked at `geometry` stands on a grid: the grid's
     /// joint origin itself, or a pick in a component with grids whose click
     /// is over one of them (or that has no click). The ground never is.
-    fn foot_on_grid(&self, aim: &Aim<'_>, geometry: &GeomRef) -> bool {
+    pub(super) fn foot_on_grid(&self, aim: &Aim<'_>, geometry: &GeomRef) -> bool {
         if matches!(geometry, GeomRef::FixedPlane { .. }) {
             return false;
         }
@@ -2377,10 +2529,16 @@ impl<K: Kernel> Document<K> {
         input: Option<&MountInput>,
         looks: bool,
     ) -> Result<MountPreview, ModelError> {
+        // The frame that fits, when it is asked for (mitcad#7310).
+        let taken = match input {
+            Some(input) => Some(self.choose_frame(source, options, input)?),
+            None => None,
+        };
+        let input = taken.as_ref().map(|taken| &taken.mount);
         // The size the hole asks for (mitcad#6398); refused as a placement
         // is, the part then shown as its row and options say.
-        let sized = input.map_or(Ok(SizeChoice::default()), |input| {
-            self.size_by_hole(source, options, input)
+        let sized = taken.as_ref().map_or(Ok(SizeChoice::default()), |taken| {
+            self.size_of_taken(source, options, taken)
         });
         let (SizeChoice { size, problem }, refused) = match sized {
             Ok(choice) => (choice, None),
@@ -2401,6 +2559,7 @@ impl<K: Kernel> Document<K> {
                 .map_err(|e| e.to_string())?;
             plan.size = size;
             plan.size_problem = problem;
+            plan.chosen = taken.as_ref().and_then(|taken| taken.chosen.clone());
             Ok(plan)
         });
         let zones = input.and_then(|input| self.foot_zones(&mounts, input, &name));
@@ -2462,8 +2621,13 @@ impl<K: Kernel> Document<K> {
         options: Option<MountOptions<'_>>,
         input: Option<&MountInput>,
     ) -> Result<Vec<K::Shape>, ModelError> {
-        let size = match input {
-            Some(input) => self.size_by_hole(source, options, input)?.size,
+        let taken = match input {
+            Some(input) => Some(self.choose_frame(source, options, input)?),
+            None => None,
+        };
+        let input = taken.as_ref().map(|taken| &taken.mount);
+        let size = match &taken {
+            Some(taken) => self.size_of_taken(source, options, taken)?.size,
             None => None,
         };
         let (state, name) = self.sized_source(source, options, size.as_ref(), input)?;

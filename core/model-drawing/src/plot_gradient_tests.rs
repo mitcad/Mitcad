@@ -172,8 +172,10 @@ fn every_kind_is_laid_out_as_the_model_tab_paints_it() {
     let layer = PlotLayer {
         view: None,
         scale: 2.0,
+        turn: Default::default(),
         offset: [30.0, 20.0],
         clip: None,
+        circle: None,
         groups: Vec::new(),
     };
     let area: [P2; 2] = [[0.0, 0.0], [40.0, 20.0]];

@@ -107,6 +107,17 @@ ui_mark
 ui_step "the Profiles input"             ui_click_logged "Panel Extrude input profiles"
 ui_step "take bottom's area out"         ui_click_pick "profile F1/$RECT"
 ui_expect_new "Extrude Profiles: nothing" "Profiles empty"
+# The sketch, fitted before the Command card came, can reach under the cards
+# over the view (mitcad#5991): Fit puts it in the room they leave, where the
+# windows below are drawn.
+ui_step "fit (F6)"                       ui_key F6
+# Two wheel steps out at that room's middle: the fit fills the room to its
+# edges (its corner reached beside the short Browser card, which the window
+# below avoids), and a window from left to right takes only what lies
+# wholly in it.
+zoom_out_step() { xdotool mousemove $(UI_VIEW_FREE=1 ui_view_at 50 50) click 5; }
+ui_step "zoom out a step"                zoom_out_step
+ui_step "zoom out a step"                zoom_out_step
 ui_mark
 ui_step "window over the view"           ui_view_drag 1 3 3 97 97
 ui_expect_new "Extrude Profiles: 1 profile [profile $RECT of F1]" "the window takes bottom's area"

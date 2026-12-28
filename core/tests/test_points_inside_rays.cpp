@@ -18,7 +18,17 @@
 //     hole's axis across the bore, the axis and the hole's wall with points
 //     1 um either side of it; points 1 um either side of the block's faces:
 //     each point inside exactly where OCCT's classifier finds it inside
-//     (within the solid's box: a point outside it is outside).
+//     (within the solid's box: a point outside it is outside). Asked again,
+//     each point twice in a row, the answers are the same (the kept ones,
+//     mitcad#7239). Rays are cast on each block, so that the classifier is
+//     not compared with itself (mitcad#7499). The same on the block with
+//     edges of 0.01 mm tolerance, at points within that of an edge (on the
+//     solid to the classifier, however the rays cross it) and just past it.
+//   free_form: both blocks with every surface made a B-spline, on a coarse
+//     grid off the faces: again the classifier's answers, most points told
+//     by short segments to the points before them and not by endless rays,
+//     which are dear on free-form faces (mitcad#7456), nor all of them by
+//     OCCT's classifier.
 
 #include <chrono>
 #include <cstdio>
@@ -26,12 +36,17 @@
 #include <vector>
 
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepBuilderAPI_NurbsConvert.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <Bnd_Box.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRep_Builder.hxx>
+#include <TopAbs_ShapeEnum.hxx>
 #include <TopAbs_State.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Dir.hxx>
@@ -115,9 +130,21 @@ std::vector<gp_Pnt> probe_points() {
   return out;
 }
 
-// analysis_points_inside against OCCT's classifier on every probe point.
-void compare(const TopoDS_Shape& shape, const char* what) {
-  const std::vector<gp_Pnt> points = probe_points();
+// A coarse grid through the block and past it, none of its points on a face.
+std::vector<gp_Pnt> coarse_points() {
+  std::vector<gp_Pnt> out;
+  for (double x = -1.3; x < 82.0; x += 8.1) {
+    for (double y = -1.2; y < 66.0; y += 7.1) {
+      for (double z = -1.1; z < 47.0; z += 5.3) {
+        out.emplace_back(x, y, z);
+      }
+    }
+  }
+  return out;
+}
+
+// analysis_points_inside against OCCT's classifier on every one of `points`.
+void compare(const TopoDS_Shape& shape, const std::vector<gp_Pnt>& points, const char* what) {
   std::vector<double> flat;
   flat.reserve(3 * points.size());
   for (const gp_Pnt& p : points) {
@@ -134,6 +161,23 @@ void compare(const TopoDS_Shape& shape, const char* what) {
   if (inside.size() != points.size()) {
     return;
   }
+  std::vector<double> twice;
+  twice.reserve(2 * flat.size());
+  for (const gp_Pnt& p : points) {
+    for (int k = 0; k < 2; ++k) {
+      twice.push_back(p.X());
+      twice.push_back(p.Y());
+      twice.push_back(p.Z());
+    }
+  }
+  const rust::Vec<bool> again =
+      mitcad::bridge::analysis_points_inside(wrapped, rust::Slice<const double>(twice.data(), twice.size()));
+  CHECK(again.size() == twice.size() / 3);
+  std::size_t changed = 0;
+  for (std::size_t k = 0; k < again.size(); ++k) {
+    changed += again[k] != inside[k / 2] ? 1 : 0;
+  }
+  CHECK(changed == 0);
   BRepClass3d_SolidClassifier classifier(shape);
   // (A point outside the solid's box is outside, as analysis_points_inside
   // has always taken it, also for the solid turned inside out.)
@@ -163,9 +207,48 @@ void compare(const TopoDS_Shape& shape, const char* what) {
 }
 
 void test_holes() {
+  const auto compare_by_rays = [](const TopoDS_Shape& shape, const std::vector<gp_Pnt>& points, const char* what) {
+    const std::size_t before = mitcad::bridge::analysis_endless_rays();
+    compare(shape, points, what);
+    const std::size_t rays = mitcad::bridge::analysis_endless_rays() - before;
+    std::printf("points_inside_rays: %s: %zu endless rays\n", what, rays);
+    // (None: the classifier told every point.)
+    CHECK(rays > 0);
+  };
   const TopoDS_Shape shape = block_with_holes();
-  compare(shape, "block with holes");
-  compare(shape.Reversed(), "the block turned inside out");
+  compare_by_rays(shape, probe_points(), "block with holes");
+  compare_by_rays(shape.Reversed(), probe_points(), "the block turned inside out");
+
+  const TopoDS_Shape tolerant = block_with_holes();
+  BRep_Builder builder;
+  for (TopExp_Explorer it(tolerant, TopAbs_EDGE); it.More(); it.Next()) {
+    builder.UpdateEdge(TopoDS::Edge(it.Current()), 0.01);
+  }
+  for (TopExp_Explorer it(tolerant, TopAbs_VERTEX); it.More(); it.Next()) {
+    builder.UpdateVertex(TopoDS::Vertex(it.Current()), 0.01);
+  }
+  std::vector<gp_Pnt> points = coarse_points();
+  // Off the block's edge along x, into the material.
+  for (double x = 30.5; x < 80.0; x += 7.0) {
+    for (const double off : {0.004, 0.02}) {
+      points.emplace_back(x, off, off);
+    }
+  }
+  compare_by_rays(tolerant, points, "the block with tolerant edges");
+}
+
+void test_free_form() {
+  const TopoDS_Shape shape = BRepBuilderAPI_NurbsConvert(block_with_holes(), true).Shape();
+  const std::vector<gp_Pnt> points = coarse_points();
+  const std::size_t before = mitcad::bridge::analysis_endless_rays();
+  compare(shape, points, "free-form block");
+  compare(shape.Reversed(), points, "the free-form block turned inside out");
+  const std::size_t rays = mitcad::bridge::analysis_endless_rays() - before;
+  std::printf("points_inside_rays: free-form blocks: %zu endless rays for %zu points\n", rays, 2 * points.size());
+  // (None: OCCT's classifier told every point, as when no solid was taken as
+  // closed. Two or more a point: no segment told one.)
+  CHECK(rays > 0);
+  CHECK(rays < points.size());
 }
 
 } // namespace
@@ -174,8 +257,10 @@ MITCAD_BUNDLED_TEST_ARGS(points_inside_rays) {
   const std::string part = argc > 1 ? argv[1] : "";
   if (part == "holes") {
     test_holes();
+  } else if (part == "free_form") {
+    test_free_form();
   } else {
-    std::fprintf(stderr, "usage: points_inside_rays holes\n");
+    std::fprintf(stderr, "usage: points_inside_rays holes|free_form\n");
     return 2;
   }
   if (failures == 0) {

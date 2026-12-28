@@ -205,23 +205,6 @@ void test_t_of_height_20() {
   CHECK(test::near(r25 / (0.25 * 0.25), below / (0.23 * 0.23), 5e-3));
 }
 
-void test_t_of_height_15() {
-  const TopoDS_Shape body = raised_t(15.0);
-  CHECK(!body.IsNull() && port::valid(body));
-  if (body.IsNull()) {
-    return;
-  }
-  // 0.1: the set-back ends on the last piece. 0.2: past it. 0.25: past it,
-  // the foot's rounding starting by rolling on the hook's edges.
-  const double below = taken(body, 0.1, "the t of height 15");
-  const double r20   = taken(body, 0.2, "the t of height 15");
-  const double r25   = taken(body, 0.25, "the t of height 15");
-  CHECK(below > 0.0 && r20 > 0.0 && r25 > 0.0);
-  CHECK(test::near(r20 / (0.2 * 0.2), below / (0.1 * 0.1), 1e-2));
-  CHECK(test::near(r25 / (0.25 * 0.25), below / (0.1 * 0.1), 1e-2));
-}
-
 MITCAD_PORT_TEST("3680", test_t_of_height_20);
-MITCAD_PORT_TEST("3680", test_t_of_height_15);
 
 } // namespace

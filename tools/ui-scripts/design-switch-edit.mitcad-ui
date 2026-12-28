@@ -7,8 +7,9 @@
 #   1. An unfinished command in the holder: Box, its Length "10 + 2.5" with
 #      "2.5" selected. Ctrl held, Ctrl+Tab, Ctrl let go: the part, as its
 #      tab's click shows it; the holder's tab: the command and its field as
-#      they were. The part's tab clicked, then Ctrl+Tab: the same. A held
-#      switch canceled with Esc: the holder, the command and the field
+#      they were. The part's tab clicked, then Ctrl+Tab: the same. Ctrl+Tab
+#      pressed and let go in the field, and again in the part: the same. A
+#      held switch canceled with Esc: the holder, the command and the field
 #      unchanged, the keyboard back in the field.
 #   2. The part lent to Edit in Place in the holder, a box added and not
 #      finished: Ctrl held, Ctrl+Tab, Ctrl let go shows the lent part with
@@ -73,6 +74,20 @@ expect-document-tab-selected part
 wait-idle
 expect-command-enabled view.full_screen true
 expect-model-bodies 1 1000
+key ctrl+Tab
+wait-log "^Design switch at once: 'holder'$" 10
+expect-document-tab-selected holder
+wait-idle
+expect-no-log '^Command Box cancelled$'
+expect-widget-property input_length visible true
+expect-text-selection input_length '10 + 2.5' '2.5'
+# Out of the field by one Ctrl+Tab, pressed and let go, and back by another.
+focus-widget input_length
+mark
+key ctrl+Tab
+wait-log "^Design switch at once: 'part'$" 10
+expect-document-tab-selected part
+wait-idle
 key ctrl+Tab
 wait-log "^Design switch at once: 'holder'$" 10
 expect-document-tab-selected holder

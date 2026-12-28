@@ -47,7 +47,7 @@ use mitcad_dump::{Detail, ItemState, TimelineItem};
 #[allow(unused_imports)]
 use mitcad_import_base::body_scope;
 #[allow(unused_imports)]
-use mitcad_import_base::scaffold::{self, CandidateCore, substitute};
+use mitcad_import_base::scaffold::{self, substitute};
 #[allow(unused_imports)]
 use mitcad_import_replay::internal::ahead::Adding;
 #[allow(unused_imports)]
@@ -178,11 +178,6 @@ mod flat_pattern_assets_4318_tests;
 // An extrusion whose profile's curve its sketch no longer has, where no
 // region gives the stored result: the stored bodies, and why (mitcad#4649).
 mod stale_profile_4649_tests;
-// A tapped hole whose bores the history widens to the thread's minor
-// diameter after the hole's state: the minor diameter (mitcad#4835).
-mod tapped_hole_widened_4835_tests;
-// Each replayed item's time in the report (mitcad#4796).
-mod item_seconds_4796_tests;
 // Past the history's last state, an item after one that fell back is not
 // tried against states that are not there (mitcad#4919).
 mod no_state_left_4919_tests;
@@ -225,6 +220,10 @@ mod ipt_tapped_hole_6020_tests;
 // A large assembly's import keeps one undo step as it goes, and the time
 // limit ends the walk over the timeline (mitcad#5976).
 mod undo_and_time_limit_5976_tests;
+// Bodies known by the items that made them, an extrusion along a direction
+// of its own and a variable rounding, as the .sldprt reader gives them
+// (mitcad#6526).
+mod sldprt_items_6526_tests;
 // A generated spur gear's teeth of the `.ipt` decoder: a gap's sketch, its
 // cut and the cut's circular pattern (mitcad#6220).
 mod spur_gear_6220_tests;
@@ -238,3 +237,7 @@ mod large_import_6475_tests;
 // A fillet's next edge guesses, found and evaluated while the definition
 // before them still runs on its worker (mitcad#6804).
 mod guesses_ahead_6804_tests;
+// Surface cuts, scales about a body's centre, trimmed and extended surfaces
+// and a boundary between two sections, as the .sldprt reader gives them
+// (mitcad#6547).
+mod sldprt_surface_ops_6547_tests;

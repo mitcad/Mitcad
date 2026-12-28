@@ -555,11 +555,23 @@ the reference the click resolved to:
 - `build_preview`'s `side` gives `from` and `offset` as `at.from` and
   `at.offset` take them.
 
-**Middle of Gap.** The profiles standing on a side's slot
-(BUILD profiles whose slider joint is on that slot frame of that target)
-split it into free stretches, each from the far face of the profile
-towards end A (or end A) to the near face of the one towards end B (or
-end B). A part on the side can be centred in one and stay centred there:
+**Middle of Gap.** The profiles on a side split it into free stretches,
+each from the far face of the profile towards end A (or end A) to the near
+face of the one towards end B (or end B). They are:
+
+- those standing on its slot (BUILD profiles whose slider joint is on that
+  slot frame of that target);
+- those that touch the side without standing on it: the member of a corner
+  that takes up the side at either end, also the one the target itself is
+  placed on (its end against the side), one lying across the side, and one
+  whose far end meets the side while its joint is on another member. A
+  profile touches when its box, cut by its end cuts, reaches the side's
+  plane within 0.001 mm and stands on it within the new part's width across
+  the side. One farther off that only lies in line with the side, one
+  beside it and one past its end do not count, nor does one on another slot
+  of the same side.
+
+A part on the side can be centred in a free stretch and stay centred there:
 
 - A click within a quarter width (at least `at.snap`) of the middle of a
   free stretch that a profile bounds and the new part fits in centres it
@@ -575,22 +587,32 @@ end B). A part on the side can be centred in one and stay centred there:
   their slides, each face 15 from its slide) `(d14 + d20) / 2` between
   two, `d20 / 2 - 7.5` from end A, `(d14 + d12) / 2 + 7.5` to end B
   (`d12` the target's length), less the new part's middle from its frame,
-  plus the offset. So the part stays centred when either profile moves or
-  the target's length changes. The component's record keeps
-  `from` `gap` and `gap`, the two profiles (`[a, b]`, null for an end).
-- When one of the two goes (`build_remove`, a delete, its joint deleted),
-  the part keeps its place and is bound to the end of the side nearer its
+  plus the offset. A profile that only touches the side has no slide on it:
+  its face is a number while it is at rest with the side's end A (`d20 / 2 +
+  7.5` between a 30 member across end A and `d20`), else an expression of
+  the slides, offsets and lengths of the joints between the two (the
+  target's length for a member at its end B). So the part stays centred when
+  either profile moves or the target's length changes. The component's
+  record keeps `from` `gap` and `gap`, the two profiles (`[a, b]`, null for
+  an end).
+- When one of the two goes (`build_remove`, a delete, the joint its slide
+  is in deleted), the part keeps its place and is bound to the end of the side nearer its
   frame: from end A its slide as a number, from end B the target's length
   less its distance from there (`d12 - 242.5`); its record's `from` is
   then `a` or `b` and its `gap` goes. Nothing is refused and the gone
   profile's slide parameter goes with it.
 - `build_edit`'s `at.from` `gap` keeps the part in place, centred in the
-  free stretch it stands in between the other profiles on its slot (its
-  offset the distance from that stretch's middle); a profile whose slide
-  uses the part's (one centred against it) is left out, so no cycle is
-  made. An offset alone on a part from `gap` is from the middle of the
-  stretch it stands in. A wall's `from` (*timber frames*) is never `gap`
-  (refused).
+  free stretch it stands in between the other profiles on its side (its
+  offset the distance from that stretch's middle); a profile whose place
+  follows the part's (one centred against it, one it carries) is left out,
+  so no cycle is made. An offset alone on a part from `gap` is from the
+  middle of the stretch it stands in. A wall's `from` (*timber frames*) is
+  never `gap` (refused).
+- A design saved before the profiles that only touch a side counted opens
+  with its parts where they were: `build_parts`' `offset` is then how far
+  such a part is from the middle of its free stretch as it is now (-25.4
+  for one centred from end A instead of from a 50.8 member across it), and
+  `build_edit` with `at.offset` 0 centres it.
 - `build_preview`'s `snaps` have a `gap` at the middle of each free
   stretch a profile bounds and the part fits in (where no end or middle
   snap is); its `side` has `gap`: `{start, end, a, b}`, the free stretch
@@ -604,7 +626,8 @@ profiles: a post a little beside the member crossing below goes in line
 with it without measuring.
 
 - The profiles are the BUILD host's profiles cut to length, but the
-  target and those standing on the side's slot (*Middle of Gap*), whose
+  target and those standing on the side's slot (one that only touches the
+  side still gives its line-ups), whose
   axis is square to the slot and whose box has faces across it: a
   profile beside the target, above or below it, crossing it, or standing
   on another member (a brace at an angle has none).
@@ -949,7 +972,12 @@ when the design has such parts or the query asks for them.
   the source has rows). A timber entry adds `stock_lengths`: each stock
   piece's length, the shortest of the source's stock lengths that holds
   its cuts (first fit of the longest pieces into the longest stock, then
-  each piece shortened).
+  each piece shortened). `stock_length` stays the longest one offered, the
+  packing limit. A timber entry's `offcut` is the sum over its stock
+  pieces of the stock piece's length less its cuts, the kerfs between them
+  and one more kerf where something is left, for the cut that separates
+  the offcut: never below zero, and an exact fit needs no such cut. One
+  1200 mm member from 2700 mm stock leaves 1494 mm at a 6 mm kerf.
 - **Panels** are rows of `sheets`, with `sheet_totals`, not among `other`
   ([Panels in the cut list and wood grain](#panels-in-the-cut-list-and-wood-grain));
   **end caps' plates** rows of `plates`, not among `other`
@@ -3738,7 +3766,9 @@ SOLID > MODIFY ([app/COMMANDS.md](../../../../app/COMMANDS-2.md#notes-on-particu
   round by `tool_diameter` / 2, as the cutter leaves them, and the
   tenon's four edges along its length round by that radius less the
   clearance (square when the clearance is as large), so that the mortise
-  is the tenon grown by the clearance there too.
+  is the tenon grown by the clearance there too. `cutter` is the tool the
+  diameter was taken from, for the panel only ([a feature's
+  cutter](manufacturing.md#a-features-cutter)).
 
 The tenon starts a little inside its body (5 % of its length, 0.001 to
 0.5 mm) and joins it; the mortise cuts the other body (a piece a mortise
@@ -3863,7 +3893,7 @@ dado changed in each component and coordinates, an edit and two undos, a
 bridle, a loose tenon whose tenon is the root's, a mortise and tenon, a
 member placed twice refused), `cli.wood_joint` (the volumes of a dado,
 its edit, a bridle and a mortise and tenon between sibling members),
-`cli.wood_joint_build` and `cli.wood_joint_build_joined` (members the
+`cli.wood_joint_build` (members the
 Build tab places, a rail's end face against a post's side,
 the rail by two points or held by a joint on the post's mount; Pocket
 Hole at the defaults and in inches, a dado and a mortise and tenon, the
@@ -3899,8 +3929,17 @@ each slab is the geometry kernel's extrusion of a body face
   id, so the next Panelize works on it: panels made in an earlier step run
   through the corners, and the order of the steps decides the joints.
   Nothing left removes the body.
+- `split_remainder` (default false; the app's Panelize panel has it on for
+  a new Panelize): each loose solid of what is left is a body, as the
+  pieces of a cut are. One keeps the body's id and name; the others are new
+  bodies `<feature>.b100000`, `<feature>.b100001` and so on, numbered clear
+  of the panels, and have the body's material and appearance until they get
+  their own. Later evaluations match the pieces with those before by volume
+  and place, so that an edit of the faces or of an earlier feature keeps
+  each piece's id and name. Left out, what is left stays one body in
+  however many solids, as a Panelize saved without the field has it.
 - `remove_remainder` (default false): the body left after this step is
-  removed (the block inside a cabinet, on the last step).
+  removed, all its pieces (the block inside a cabinet, on the last step).
 - `sheet_parts` (default false) and `rules`: each panel a sheet part, see
   [Panelize's Sheet Parts](#panelizes-sheet-parts).
 - The slabs of one step must not overlap: faces that meet at an edge go in
@@ -3923,7 +3962,8 @@ each slab is the geometry kernel's extrusion of a body face
   <n>` (the face's place in `faces`), unique among the bodies of its
   component (`Left (2)`); the component made for it takes the same name.
 - Materials: when the Panelize is added or edited, each panel without
-  looks of its own takes the body's material and appearance (with
+  looks of its own takes the body's material and appearance (those of the
+  body it was split from when it is a piece without its own; with
   `components` also the default material of the body's component, which
   its own component would not give it).
 
@@ -3934,11 +3974,14 @@ of 3 878 064 mm³ each, and no remainder.
 
 Tests: `core/model-tests/features-surface/src/panelize_tests.rs` (the mock
 kernel's box booleans: that cabinet, two faces at an edge refused, Result
-Components and back to Bodies, a thickness parameter changed),
+Components and back to Bodies, a thickness parameter changed; a cabinet
+drawn as one body, its uprights bodies with `split_remainder` and their
+ids kept across edits, one body without it),
 `tools/ui-panelize-test.sh`, `app.ui-windows-panelize` and
 `app.ui-macos-panelize` (the shared `tools/ui-scripts/panelize.mitcad-ui`
 on `tools/ui-scripts/panelize.json`: the cabinet's three steps on OCCT,
-each panel's volume).
+each panel's volume; the cabinet of `panelize-loose.json`, a browser row
+for each upright).
 
 ### Panelize's Sheet Parts
 
@@ -4171,8 +4214,8 @@ keep-out profile equal to a nested loop; the keep-outs' own edge mode;
 keep-outs of a turned and mirrored sketch; squares and circles) and in
 `cell_grid_tests.rs` (another sketch's keep-out, trimmed at it, saved
 and reopened, a fillet kept, the refusals, about 700 cells),
-`core/import-solidcraft/src/tests.rs` (`cell_grids_come_in`,
-`a_cell_grids_keep_out_edge_cells_come_in`) with
+`core/import-solidcraft/src/tests.rs`
+(`a_cell_grids_keep_out_edge_cells_come_in`) with
 `core/solidcraft/tests/designs/cell-grid.solidcraft.json`, and the UI
 test `tools/ui-scripts/cell-grid.mitcad-ui` (`tools/ui-cell-grid-test.sh`,
 `app.ui-windows-cell-grid`, `app.ui-macos-cell-grid`); the panel's
@@ -4599,3 +4642,288 @@ Code: `core/model/src/document/build_looks.rs` (the looks),
 `designation`, `typed_section`), `core/model-build/src/cut_list.rs`.
 Tests: `core/model-tests/build-frames`
 (`text_options_6280_tests.rs`).
+
+## Living Hinge
+
+```json
+{"type": "living_hinge", "profiles": [{"sketch": "F2", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+ "slit_length": "20 mm", "gap": "3 mm", "pitch": "1.5 mm", "slit_width": "0.2 mm",
+ "through_all": true, "angle": "90 deg"}
+{"type": "living_hinge", "profiles": [{"sketch": "F2", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+ "slit_length": 20, "gap": 3, "pitch": 2, "slit_width": 0.8, "depth": 2, "direction": "symmetric",
+ "anchor": {"sketch": "F2", "point": "p9"}, "edge_slits": "shorten", "margin": 1, "targets": ["F1.b0"]}
+```
+
+Rows of staggered slits cut through a flat plate inside the closed profiles
+of a sketch, so that the plate bends there. The slits are in the body, which
+stays flat: a part to print, or to cut as it is. A
+[kerf bend](sheet-metal.md#kerf-bends-living-hinges) bends a laser sheet's
+plate instead and has its slits in the Flat Pattern only, and Kerf Cuts
+([manufacturing.md](manufacturing.md)) cuts grooves part of the way into a
+board. The application's command is Living Hinge in Solid › Modify, after
+Bend Again
+([app/command-notes/living-hinge.md](../../../../app/command-notes/living-hinge.md)).
+
+| Field | |
+|---|---|
+| `profiles` | The area: regions of one planar sketch, read as [Cell Grid](#cell-grid)'s field: a loop inside a profile is kept clear, profiles side by side are one area. |
+| `slit_length`, `slit_width` | A slit from tip to tip, and its width, > 0; its ends are round. |
+| `gap` | The material between two slits of a row, > 0. |
+| `pitch` | Between the centre lines of two rows, more than `slit_width`. |
+| `through_all`, `depth` | Through every target, both ways from the sketch, or a depth > 0. |
+| `direction` | Which way a depth goes: `negative` (default, into the face a sketch lies on), `positive` (along the sketch's normal) or `symmetric` (the depth to each side). |
+| `angle` | The slits' direction from the sketch's x axis; default 0. The plate bends about lines along the slits. (The panel gives the direction of the area's longer side.) |
+| `anchor` | A point (as Cell Grid's `anchor`) a slit's middle sits on, projected onto the sketch's plane; none: the slits are centred on the area. |
+| `edge_slits` | What happens at the plate's own edge, below: `run_out` (default), `shorten`, `whole`. |
+| `margin` | The least material between a slit and the area's edges, the loops kept clear and the plate's edge where no slit runs out, mm, from 0 (default). |
+| `targets` | The bodies cut; none: every body the slits reach. A target they do not reach is a warning. |
+
+- **The lattice.** Rows lie `pitch` apart, as many as fit across the area
+  with half a slit's width and the margin at either side,
+  `floor((V - slit_width - 2 margin) / pitch) + 1` over an area `V` wide,
+  centred on it. Along a row the slits' middles lie `slit_length + gap`
+  apart, and each row is shifted half of that from its neighbours.
+- **The edges.** An edge of the area inside the plate and a loop kept clear
+  end a slit half its width and the margin before them. At the plate's own
+  edge, of two neighbouring rows the one whose slit's middle is nearer the
+  edge runs out through it (`run_out`), and the other keeps
+  `min(gap / 2, pitch - slit_width)`, or the margin where that is more, so
+  that no strip hangs by one end. `shorten` runs no slit out and `whole`
+  keeps the slits that need no change only; both leave a solid border along
+  the edge, which keeps the plate from bending: a warning. A piece shorter
+  than the gap is left out. No slit runs out through an edge at a flat slant
+  to it.
+- **The plate's edge** is its outline halfway between its two flat faces
+  parallel to the sketch; of a body of several levels, or of several
+  bodies, the outline of all of them together.
+- **One operation.** The slits are swept as one tool and cut once. The
+  bodies keep their ids; the input shapes are not changed. The plate has to
+  stay as many pieces as it was: a hinge that would cut one off is refused.
+- **Names.** A slit's faces are named by its row and its place along it,
+  counted from the area's middle (or the anchor), as `cell_grid`'s cells
+  are, so that a longer or wider area keeps the names of the slits it had.
+- **What it says.** The remarks (`remarks` of the preview, the `timeline`
+  and the `feature` query): `95 slits (rows: 27, whole: 41, shortened: 26, run
+  out: 28)` (`1 slit (rows: 1, …)` for one), and where the slits go through a
+  plate of one thickness `t`,
+  `the slits close at an inside radius of 9.75 mm and an angle of 206.3°`:
+  the radius `t pitch / (2 slit_width) - t / 2` at which the two sides of a
+  slit meet, and the angle `2 rows slit_width / t` they all close at. That
+  is the slits' geometry, not what the material takes.
+- **The most slits** in one feature is 1000, as Cell Grid's cells
+  (`MAX_SLITS`); more are refused with their number before anything is cut.
+- **Sheet metal.** In a sheet metal part the slits are an ordinary cut's
+  openings: they are in its Flat Pattern. Slits that a Flat Pattern cannot
+  hold (a depth that does not go through) are refused with the reason.
+- **Refused in words**: a slit length, width or gap of 0 or less, a pitch
+  not over the slit width, a slit not longer than wide, a negative margin,
+  an area with no room for one slit, a sketch on a curved face, a body
+  without flat faces parallel to the sketch. Slits not longer than the gap
+  are a warning: the rows do not overlap and the plate hardly bends.
+
+**On a cut sheet** a slit no wider than the sheet's `kerf` is cut in one
+pass: [Kerf compensation on cut
+sheets](manufacturing.md#kerf-compensation-on-cut-sheets).
+
+The lattice and the edges are planned in plain Rust
+(`core/model-leaves/src/features/living_hinge/plan.rs`, on the planner
+adapted in `third_party/solidcraft/living_hinge/`); the feature is
+`core/model/src/features/living_hinge.rs`. The `.solidcraft` import maps the
+file's `living_hinge` to it
+([solidcraft.md](../../../import-solidcraft/docs/solidcraft.md)).
+
+Tests: `core/model-leaves/src/features/living_hinge/plan_tests.rs` (the
+lattice of a 100 x 60 area, the three edge modes, an anchor, a slanted edge,
+a loop kept clear, no piece that comes loose, names, the limits),
+`core/model-tests/features-surface/src/living_hinge_tests.rs` (mock kernel),
+`tools/cli/tests/living_hinge.json` (ctest `cli.living_hinge`, OCCT:
+volumes worked out by hand in each edge mode, a depth, a sheet metal part's
+Flat Pattern, 300 slits), `tools/cli/living-hinge-cut-sheet-test.py` (ctest
+`cli.living_hinge_cut_sheet`), `core/import-solidcraft/src/tests.rs`
+(`living_hinges_come_in`) and ctest `cli.import_solidcraft` with
+`core/solidcraft/tests/designs/living-hinge.solidcraft.json`, and the UI
+test `tools/ui-scripts/living-hinge.mitcad-ui`.
+
+## Piping
+
+Pipe lines from library components joined end by end: pipes,
+elbows, tees, reducers, flanges and so on. What makes a component a piping
+component, the `piping` block of its library and the `port` of its mount
+frames, is in [Pipe ends](linked-designs.md#pipe-ends) and
+[docs/libraries.md](../../../../docs/libraries.md#piping-components). A
+placed one is an ordinary library component with options, joined by one of
+its ends; every other command works on it.
+
+```json
+{"cmd": "build_piping", "choice": {"material": "Stainless steel", "joint": "press", "shape": "pipe", "size": "22"}, "length": 500}
+{"cmd": "build_piping", "choice": {"material": "Stainless steel", "joint": "press", "shape": "elbow_90"},
+ "at": {"occurrence": "O1", "frame": "end_b"}, "rotate": "90 deg"}
+{"cmd": "build_piping", "choice": {"shape": "pipe"}, "at": {"occurrence": "O2", "frame": "end_b"},
+ "to": {"occurrence": "O5", "frame": "end_a"}}
+{"cmd": "build_piping", "choice": {"joint": "flanged", "shape": "flange"}, "at": {"occurrence": "O6", "frame": "end_b"},
+ "flange_set": true, "weld_seam": true}
+```
+
+**Fields of `build_piping`** (each may be left out):
+
+- `choice`: `material`, `joint` (`threaded`, `press`, `welded`, `flanged`,
+  `soldered`, `compression`, `push_fit`, `glued`, `grooved`), `shape`
+  (`pipe`, `elbow_90`, `elbow_45`, `tee`, `cross`, `reducer`, `coupling`,
+  `nipple`, `union`, `cap`, `flange`), `other_end` (`inside`, `outside`),
+  `size` (at the connected end, as the library writes it), `component`
+  (`{"library", "component"}`), `supplier`, `standard`, `options` (the
+  component's other options by name, as texts) and `connected_end` (the
+  name of the end that is joined). They narrow the components in that
+  order; one that is not possible goes to the nearest possible one, and
+  one left out to the picked end's or the first. `by_hand` lists the
+  choices that stay when the picked end asks for others: `material`,
+  `joint`, `shape`, `other_end`, `size`, `component`, `connected_end`,
+  `options`.
+  A component welded to a picked butt-weld end takes that end's wall where
+  the libraries have it: a `component` or an option given
+  without being in `by_hand` gives way to it, and so does the default.
+  An option that the rows of a closed table leave open (`open`, such as a
+  material) can have each of its listed values.
+  A `connected_end` goes with its `component`: when the other choices lead
+  to another component than the one given, its first end that fits is
+  joined.
+- `at`: what it is joined to, as `mount.at` of `insert_component`: a pipe
+  end by its `frame`, a point (`point`) anywhere on a placed piping
+  component (its free end nearest to the point), a round end or a hole of
+  any body, a flat face or a plane. Without it the component goes to the
+  origin of the active component.
+- `rotate`: the turn about the line. 0 is where the end's x axis lies up
+  (along X on an upright line), when the line runs along an axis of the
+  component; between two flanges it goes to the nearest whole bolt hole,
+  so that the holes meet.
+- `depth`: the distance of the two ends, 0 or more, by the way of joining:
+  a thread's gap (`gap` of the joint), the insertion depth (press, solder,
+  compression, push-fit, glue, socket weld), the root gap (butt weld) or
+  the gasket's thickness (flange). Without it the components' own.
+- `length`: a pipe's length from end to end, within its `min` and `max`.
+- `to` instead of `length`: another free end on the pipe's axis that faces
+  it, or a flat face its axis meets. The pipe goes into that end by the
+  end's own depth, its length comes from a [bound
+  length](#bound_length) and follows when the end or the face moves.
+- `flange_set`: a flange with the matching flange of its size and type,
+  the gasket between and the bolts with their nuts in all holes, a washer
+  under each nut where a library has one. On a picked flange only what is
+  missing is added. A flange of several components (a loose flange: a collar
+  and the ring that turns on it) gets the same; one with no free flange face
+  gets nothing, and `warnings` tells it.
+- `weld_seam`: butt welds and socket welds with a [weld](solid-features.md#weld) as
+  thick as the wall: a square groove weld through the root gap, a fillet
+  weld round a socket's rim, also where the bore has play round the pipe (a
+  slip-on flange; the fillet's `root_gap` is the wall). It names the two
+  bodies, so it follows them. The two components may be two copies of one.
+  The groove has no root gap of its own: it is as wide as the ends are apart
+  and follows them, up to 10 mm or three times the wall, whichever is more; a
+  wider one gets that `root_gap`, which `build_piping_edit` keeps up. Ends
+  without a root gap get no seam, and `warnings` tells it.
+
+What fits: threads as [Gap: joints of threaded
+ends](assemblies.md#gap-joints-of-threaded-ends) tells; press, solder, compression, push-fit and glued
+ends by the outside diameter, a pipe or a fitting's plain end into a
+fitting; butt welds by the outside diameter, with a warning when the walls
+differ; flanges by size, pressure class, standard and bolt circle.
+Anything else is refused in words and nothing is placed.
+
+The answer: `component`, `occurrence`, `name`, `joint`, `bound_length` (a
+pipe with `to`), `set` (a list of `{"role", "component", "occurrence",
+"name"}`, the roles `flange`, `gasket`, `washer`, `bolt`, `nut`), `welds`, `next`
+(`{"occurrence", "frame"}`, the free end a line goes on from: the one
+across from the joined end, a tee's run) and `warnings` (what of a flange
+set no library has, a seam that cannot be made, walls that differ). One
+undo step.
+
+**`build_piping_edit`** changes a placed one: `occurrence` with `choice`,
+`rotate`, `depth`, `length` and `to` as above. What it is joined to stays,
+and so do the joints on its other ends, which go to the ends of the same
+names, else to those left. A pipe that runs to an end keeps running there
+until a `length` is given. Fields left out are the defaults, so give what
+`build_piping_part` answers with the change made. The answer: `component`,
+`occurrence`, `name`, `misfits` (`{"name", "problem"}` of the joined
+components whose ends no longer fit; they stay joined) and `warnings`. One
+undo step. Only the one occurrence changes.
+
+The weld seams at its ends stay with the joint: after another size or shape
+each joins the new component's body, as thick as the thinner wall is then
+(a size typed into the weld by hand stays). A seam that cannot be made, as
+with a root gap of 0, stays in the design with its error, `warnings` names
+it, and it is there again when a later edit makes room for it.
+
+**Queries.**
+
+- `build_piping_choices` with the fields of `build_piping`, or with
+  `occurrence` and those of `build_piping_edit`: what can be chosen and
+  what the choices come to; nothing changes and no library's design is
+  read for it but the one placed on an ordinary body. `materials`;
+  `joints` and `shapes` (`{"name", "possible"}`); `other_ends` (both, or
+  empty when there is nothing to choose); `sizes`; `components`,
+  `suppliers`, `standards` (a choice when there are several); `options`
+  (`{"name", "values", "value"}`, in the order of the component's table,
+  without those whose value follows from the others, such as the insertion
+  depth of a reducer's small end); `connected_ends`; `choice` (the choices
+  now, its `options` those given that hold) and `moved` (those that were not
+  possible, `options` among them); `rotate` (`value`, its
+  `step` and `fine` step, and `base`, where 0 is from the target's x axis
+  about its z, radians); `depth` (`kind`: `gap`,
+  `insertion_depth`, `root_gap`, `gasket`; `default`, `value`); `length`
+  (`min`, `max`, `value`, `run`: it has a `to`, `from`: where along the
+  target's z it counts from); `picked` (the component: `library`, `url`,
+  `rev`, `component`, `name`, `access`, `config`, `shape`, `material`,
+  `connected_end`, `options`: the values of all its options, `offered`: the
+  version of its library that MitCad Cloud
+  offers while the library is not on this computer, which
+  `community_library_fetch` gets before it can be placed); `target` (`kind`: `end`, `round`, `flat`; an end as
+  `build_piping_ends` gives it); `at` (the target's frame in the design);
+  `insert` (the component as `mount_preview` and `insert_component` take
+  it: `library`, `parameters`, `mount`; null when its library is not here);
+  `problem` (why it cannot be placed, in words) and `notes`.
+- `build_piping_ends`: the pipe ends in the active component and in what
+  is placed in it: `ends`, a list of `occurrence`, `path_name`,
+  `component`, `frame`, `feature`, `free`, `size`, `joint`, `side`,
+  `wall`, `class`, `standard`, `diameter`, `shape`, `material` and `at`.
+  An end is not free when a joint is on it or on another joint origin of the
+  same end (on its axis, pointing the same way, from the rim to its insertion
+  depth: a socket joined at its stop), when a pipe runs to it, or when it is
+  such a pipe's far end. The ends of a component made of several have the
+  path to the one they are in.
+- `build_piping_part` with `occurrence`: `choice`, `rotate`, `depth` (null:
+  the components' own), `length` and `to` as `build_piping_edit` takes
+  them, `component`, `name`, `shape`, `joint`.
+
+```json
+{"query": "build_piping_choices", "choice": {"shape": "elbow_90"}, "at": {"occurrence": "O1", "frame": "end_b"}}
+{"query": "build_piping_ends"}
+{"query": "build_piping_part", "occurrence": "O2"}
+```
+
+**Lists.** A pipe's `designation` in `parts_list` gives its size, material
+and cut length (`Press pipe 22, Stainless steel, 500 mm`): the library's
+designation first, then what it does not say already. `build_cut_list` has a row for every pipe of its own size,
+material and length, without stock.
+
+**Limits.** The bolts, nuts and washers come from the component libraries on
+this computer, by the standard, the thread and the length that a library
+gives them, whatever their ids ([which
+standards](../../../../docs/libraries.md#bolts-nuts-and-washers)): the
+shortest screw that is as long as the grip, the washer and the nut (heights
+of ISO 4032, and of ASME B18.2.2 to 3 inches). An inch size without its
+threads per inch is the coarse thread, over 1 inch also the one of 8 threads
+per inch: the one that the libraries have both a screw and a nut of. What
+none has is left out and told, a washer without a word. They are components
+of their own: an edit of a flange's size does not change them.
+A weld between two copies of one component is left out and told, because
+a weld names its two bodies. A pipe already placed can run to an end that
+was there before it; for a later one it is placed again.
+
+Code: `core/model/src/pipe_fit.rs` (what fits, depths, angle steps),
+`core/model/src/document/pipe_ends.rs` (the design's ends and what a pick
+is), `core/model-build/src/piping_choice.rs` (the choices),
+`core/model-build/src/piping.rs` (placing and editing),
+`core/model-build/src/piping_set.rs` (flange sets, welds),
+`core/model/src/fasteners.rs` (what a bolt, a nut and a washer is),
+`core/model-api/src/piping.rs`. Tests:
+`core/model-tests/build-frames/src/piping_7161_tests.rs` and
+`piping_7429_tests.rs`, `cli.piping`, `app.ui-build-piping`.

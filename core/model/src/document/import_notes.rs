@@ -15,7 +15,8 @@
 //! state.
 //!
 //! Also here: the join tolerance an importer sets (mitcad#298,
-//! [`Document::set_join_tolerance`]).
+//! [`Document::set_join_tolerance`]) and the one a copied component keeps
+//! of its own (mitcad#7119, [`DocState::join_tolerance_in`]).
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -28,6 +29,37 @@ use crate::notice::{Notice, NoticeLevel};
 use crate::recompute::{FeatureStatus, Recomputed};
 
 impl DocState {
+    /// The join tolerance (mm) of the features of `component`: its own,
+    /// which a copy of a design with another one keeps (mitcad#7119,
+    /// `ComponentDef::join_tolerance`), else the design's; None for exact
+    /// joins.
+    pub fn join_tolerance_in(&self, component: ComponentUid) -> Option<f64> {
+        match self
+            .assembly
+            .component(component)
+            .and_then(|c| c.join_tolerance)
+        {
+            Some(own) => (own > 0.0).then_some(own),
+            None => self.join_tolerance,
+        }
+    }
+
+    /// Gives the features of `component` the join tolerance `tolerance`:
+    /// the component follows the design where that is the design's, so that
+    /// a design's own components and an import's keep none of their own. The
+    /// root's is the design's.
+    #[doc(hidden)]
+    pub fn keep_join_tolerance(&mut self, component: ComponentUid, tolerance: Option<f64>) {
+        if component.is_root() {
+            self.join_tolerance = tolerance;
+            return;
+        }
+        let own = (tolerance != self.join_tolerance).then_some(tolerance.unwrap_or(0.0));
+        if let Some(c) = self.assembly.component_mut(component) {
+            c.join_tolerance = own;
+        }
+    }
+
     /// After an edit that recomputed (`result`): the notes of features that
     /// are gone go, and so do those of features whose definition or
     /// dimensions (the parameters they own) the edit changed (from
@@ -222,6 +254,12 @@ impl<K: Kernel> Document<K> {
     /// None for exact joins.
     pub fn join_tolerance(&self) -> Option<f64> {
         self.state.join_tolerance
+    }
+
+    /// The join tolerance of the features of `component`
+    /// ([`DocState::join_tolerance_in`]).
+    pub fn component_join_tolerance(&self, component: ComponentUid) -> Option<f64> {
+        self.state.join_tolerance_in(component)
     }
 
     /// Sets the join tolerance: with Some, a join (of an extrusion, a base

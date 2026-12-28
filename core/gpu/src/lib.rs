@@ -12,19 +12,38 @@
 //!   scope, copies in error scopes that tell a system too large from a
 //!   device that stopped, and buffers read back. Several threads may solve
 //!   on one device at once.
-//! - [`Failure`]: a device that stopped says why in wgpu's own words, for
-//!   the log ([`take_fault`]); a person reads the solver's message.
+//! - **Buffers** ([`Device::buffer`], [`Device::filled`]) are made and
+//!   filled one by one, each with its error looked at before its memory is
+//!   touched (mitcad#7295): wgpu gives a buffer it could not allocate as an
+//!   invalid one, and its helper that fills a new buffer panics on it.
+//!   [`Device::uploading`] ends with the copies on the device, so that a
+//!   system it cannot hold is known before the first step. The copies go in
+//!   parts of about 256 MiB (mitcad#7313): wgpu keeps a second copy of each
+//!   filled buffer until its submission is done, and all of them together
+//!   would take the system's memory twice.
+//! - [`Failure`]: a device that stopped, or whose memory was full, says why
+//!   in wgpu's own words, for the log ([`take_fault`]); a person reads the
+//!   solver's message.
+//! - [`Kept`]: an opened device kept for the process, and opened again after
+//!   it stopped: wgpu loses the whole device when the memory runs out under
+//!   its own copies.
+//! - [`testing`]: faults a test plans.
 //! - [`Batch`]: how much work to submit at once, so that the caller reads
 //!   its cancel flag several times a second and no submission comes near
 //!   the time after which a driver stops the device (2 s on Windows).
 
 use std::fmt::Display;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 pub use bytemuck;
 pub use wgpu;
+
+pub mod testing;
+
+use testing::FaultKind;
 
 /// A text for the log, as `format!` makes it. (By this name the
 /// translations' message scan passes its text by: no one reads it in the
@@ -39,6 +58,13 @@ macro_rules! log {
 /// done ([`answer_of`]).
 const ANSWER_TIME: Duration = Duration::from_secs(30);
 
+/// The copies of filled buffers are carried out once this many bytes of
+/// them wait ([`Copies`]).
+const MOST_WAITING: u64 = 256 << 20;
+
+/// What a device did when a system's copies failed, for the log.
+const COPYING: &str = "copying a system";
+
 /// Why the GPU could not do what it was asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
@@ -49,7 +75,7 @@ pub enum Failure {
     Stopped(String),
 }
 
-/// Why a GPU stopped last ([`take_fault`]).
+/// Why a GPU stopped or was full last ([`take_fault`]).
 static FAULT: Mutex<Option<String>> = Mutex::new(None);
 
 impl Failure {
@@ -57,16 +83,28 @@ impl Failure {
     /// [`take_fault`].
     pub fn stopped(why: String) -> Self {
         eprintln!("GPU stopped: {why}");
-        if let Ok(mut fault) = FAULT.lock() {
-            *fault = Some(why.clone());
-        }
+        keep_fault(log!("stopped: {why}"));
         Self::Stopped(why)
+    }
+
+    /// A device whose memory did not hold the work: `why` goes where
+    /// [`Failure::stopped`]'s does.
+    fn full(why: &str) -> Self {
+        eprintln!("GPU memory full: {why}");
+        keep_fault(log!("memory full: {why}"));
+        Self::TooLarge
     }
 }
 
-/// Why a GPU stopped last in this process, taken: a second call gives
-/// none until one stops again. For a log that standard error does not
-/// reach (the application's).
+fn keep_fault(why: String) {
+    if let Ok(mut fault) = FAULT.lock() {
+        *fault = Some(why);
+    }
+}
+
+/// Why a GPU stopped, or that its memory was full, last in this process,
+/// taken: a second call gives none until it happens again. For a log that
+/// standard error does not reach (the application's).
 pub fn take_fault() -> Option<String> {
     FAULT.lock().ok().and_then(|mut fault| fault.take())
 }
@@ -96,6 +134,62 @@ fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// What a solver opened on the GPU, kept for the process. Once its device
+/// has stopped it is opened again for the next solve; a solve that still
+/// holds the stopped one keeps it to its end.
+pub struct Kept<T> {
+    /// None before the first open, `Some(None)` where nothing opened.
+    slot: Mutex<Option<Option<Arc<T>>>>,
+}
+
+impl<T> Default for Kept<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T> Kept<T> {
+    /// Nothing opened yet.
+    pub const fn new() -> Self {
+        Self {
+            slot: Mutex::new(None),
+        }
+    }
+
+    /// What is kept while it is `usable`, else what `open` gives. Others
+    /// wait while it opens.
+    pub fn get(
+        &self,
+        usable: impl Fn(&T) -> bool,
+        open: impl FnOnce() -> Option<T>,
+    ) -> Option<Arc<T>> {
+        let mut slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(kept) = slot.as_ref()
+            && kept.as_deref().is_none_or(&usable)
+        {
+            return kept.clone();
+        }
+        // The stopped one's memory goes before another is opened.
+        *slot = None;
+        let opened = open().map(Arc::new);
+        *slot = Some(opened.clone());
+        opened
+    }
+
+    /// Lets go of what is kept when it is not `usable`: the memory of a
+    /// device that was lost is given back only with the device.
+    pub fn forget_stopped(&self, usable: impl Fn(&T) -> bool) {
+        let mut slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+        let stopped = slot
+            .as_ref()
+            .and_then(|kept| kept.as_deref())
+            .is_some_and(|kept| !usable(kept));
+        if stopped {
+            *slot = None;
+        }
+    }
+}
+
 /// Waits for the answer of a buffer's mapping, at most `most`.
 ///
 /// The work it waited for is done, but the answer may still be on its way:
@@ -111,6 +205,50 @@ fn answer_of<E: Display>(receiver: &Receiver<Result<(), E>>, most: Duration) -> 
     }
 }
 
+/// The bytes of the filled buffers whose copies wait for a submission.
+///
+/// wgpu fills a buffer from one of its own of the same size, which it keeps
+/// until the submission that carries the copy is done. They wait in the
+/// device's queue, whichever thread filled them, so they are counted for the
+/// device.
+struct Copies {
+    /// Once this many wait, they are sent.
+    most: u64,
+    waiting: AtomicU64,
+    /// The bytes each submission carried.
+    #[cfg(test)]
+    sent: Mutex<Vec<u64>>,
+}
+
+impl Copies {
+    fn new(most: u64) -> Self {
+        Self {
+            most,
+            waiting: AtomicU64::new(0),
+            #[cfg(test)]
+            sent: Mutex::default(),
+        }
+    }
+
+    /// Counts a copy that waits now, and has them all sent once they reach
+    /// the bound. Counted after wgpu took the copy: a submission of another
+    /// thread in between leaves too many counted, never too few.
+    fn add<E>(&self, bytes: u64, send: impl FnOnce() -> Result<(), E>) -> Result<(), E> {
+        let before = self.waiting.fetch_add(bytes, Ordering::AcqRel);
+        if before.saturating_add(bytes) < self.most {
+            return Ok(());
+        }
+        send()
+    }
+
+    /// None waits any more: the submission that follows carries them.
+    fn leave(&self) {
+        let _bytes = self.waiting.swap(0, Ordering::AcqRel);
+        #[cfg(test)]
+        self.sent.lock().expect("not poisoned").push(_bytes);
+    }
+}
+
 /// An opened GPU: its device and queue.
 pub struct Device {
     // Kept for the device's lifetime.
@@ -122,6 +260,7 @@ pub struct Device {
     /// Set by an error no scope caught and by a lost device (the device's
     /// handlers).
     trouble: Trouble,
+    copies: Copies,
 }
 
 /// Opens the best adapter whose limits `suits`, with `prepare` making what
@@ -221,6 +360,7 @@ fn device_of(
         device,
         queue,
         trouble,
+        copies: Copies::new(MOST_WAITING),
     })
 }
 
@@ -330,45 +470,196 @@ impl Device {
                 .min(self.limits.max_buffer_size)
     }
 
+    /// Whether the device still works: no error outside every scope came
+    /// and it was not lost.
+    pub fn usable(&self) -> bool {
+        self.trouble().is_none()
+    }
+
+    /// Fails when the device has stopped, `doing` said.
+    fn working(&self, doing: &str) -> Result<(), Failure> {
+        if self.usable() {
+            Ok(())
+        } else {
+            Err(self.stopped(doing))
+        }
+    }
+
+    /// Runs `act` in error scopes, which are gone at every exit: what it
+    /// gives, the memory error and the validation error.
+    fn caught<T>(&self, act: impl FnOnce() -> T) -> (T, Option<wgpu::Error>, Option<wgpu::Error>) {
+        let memory = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let validation = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let done = act();
+        let invalid = block_on(validation.pop());
+        let full = block_on(memory.pop());
+        (done, full, invalid)
+    }
+
+    /// Runs `act` in error scopes: a memory error is work too large, any
+    /// other a stopped device. A validation error beside a memory error
+    /// follows from it.
+    fn scoped<T>(&self, doing: &str, act: impl FnOnce() -> T) -> Result<T, Failure> {
+        let (done, full, invalid) = self.caught(act);
+        if let Some(error) = full {
+            let why = log!("{}: {doing}: {}", self.name, words(&error));
+            return Err(Failure::full(&why));
+        }
+        if let Some(error) = invalid {
+            return Err(self.stopped(&log!("{doing}: {}", words(&error))));
+        }
+        Ok(done)
+    }
+
+    /// A new buffer. One the device refuses is an error at once, so that
+    /// nobody maps or binds it.
+    pub fn buffer(&self, descriptor: &wgpu::BufferDescriptor<'_>) -> Result<wgpu::Buffer, Failure> {
+        let label = descriptor.label.unwrap_or_default();
+        let doing = log!("making {label} of {} bytes", descriptor.size);
+        if let Some(kind) = testing::fault_at(label) {
+            return Err(self.planned(kind, descriptor, &doing));
+        }
+        let buffer = self.scoped(&doing, || self.device.create_buffer(descriptor))?;
+        // A lost device gives an invalid buffer and no error in any scope.
+        self.working(&doing)?;
+        Ok(buffer)
+    }
+
+    /// The failure of a buffer a test planned to fail: it is asked for with
+    /// usages that do not go together, which every device refuses.
+    fn planned(
+        &self,
+        kind: FaultKind,
+        descriptor: &wgpu::BufferDescriptor<'_>,
+        doing: &str,
+    ) -> Failure {
+        let (_, _, refused) = self.caught(|| {
+            self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: descriptor.label,
+                size: descriptor.size,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::STORAGE,
+                mapped_at_creation: descriptor.mapped_at_creation,
+            })
+        });
+        if kind == FaultKind::Validation {
+            let why = refused.as_ref().map(words).unwrap_or_default();
+            return self.stopped(&log!("{doing}: {why}"));
+        }
+        if kind == FaultKind::Lost {
+            self.device.destroy();
+            note(
+                &self.trouble,
+                log!("device lost: {doing}, planned by a test"),
+            );
+        }
+        Failure::full(&log!("{}: {doing}: planned by a test", self.name))
+    }
+
+    /// A new buffer with `contents`, padded with zeros to whole words and
+    /// to at least one. Once about 256 MiB of such copies wait, they are
+    /// carried out before this returns.
+    pub fn filled(
+        &self,
+        label: &str,
+        contents: &[u8],
+        usage: wgpu::BufferUsages,
+    ) -> Result<wgpu::Buffer, Failure> {
+        let word = wgpu::COPY_BUFFER_ALIGNMENT;
+        let buffer = self.buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: (contents.len() as u64).next_multiple_of(word).max(word),
+            usage,
+            mapped_at_creation: true,
+        })?;
+        let doing = log!("filling {label}");
+        let written = self.scoped(&doing, || {
+            let written = buffer
+                .get_mapped_range_mut(..)
+                .map(|mut view| view.slice(..contents.len()).copy_from_slice(contents));
+            buffer.unmap();
+            written
+        })?;
+        written.map_err(|error| self.stopped(&log!("{doing}: {error}")))?;
+        self.copies.add(buffer.size(), || self.settle())?;
+        Ok(buffer)
+    }
+
     /// Runs `build`, which makes buffers and copies into them, in error
     /// scopes: a memory error is a system too large, any other a stopped
-    /// device.
+    /// device. When it fails, what it had made is given back to the device
+    /// before this returns.
     pub fn copying<T, E: From<Failure>>(
         &self,
         build: impl FnOnce() -> Result<T, E>,
     ) -> Result<T, E> {
-        let memory = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
-        let validation = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let built = build();
-        let invalid = block_on(validation.pop());
-        let full = block_on(memory.pop());
-        if full.is_some() {
-            return Err(Failure::TooLarge.into());
-        }
-        if let Some(error) = invalid {
-            return Err(self
-                .stopped(&log!("copying a system: {}", words(&error)))
-                .into());
+        let built = match self.scoped(COPYING, build) {
+            // A refused buffer has said why itself, also when the device
+            // was lost with it.
+            Ok(built) => built.and_then(|made| {
+                self.working(COPYING)?;
+                Ok(made)
+            }),
+            Err(failure) => Err(failure.into()),
+        };
+        if built.is_err() {
+            self.release();
         }
         built
     }
 
-    /// Submits what `record` records, in a validation error scope.
+    /// [`Device::copying`] with the copies carried out before it returns:
+    /// a system the device cannot hold is known here, before the first
+    /// step, and wgpu's own copies of it are gone.
+    pub fn uploading<T, E: From<Failure>>(
+        &self,
+        build: impl FnOnce() -> Result<T, E>,
+    ) -> Result<T, E> {
+        let made = self.copying(build)?;
+        if let Err(failure) = self.settle() {
+            drop(made);
+            self.release();
+            return Err(failure.into());
+        }
+        Ok(made)
+    }
+
+    /// Submits the copies wgpu holds back and waits for them.
+    fn settle(&self) -> Result<(), Failure> {
+        let waited = self.scoped(COPYING, || self.send())?;
+        waited.map_err(|why| self.stopped(&log!("{COPYING}: {why}")))?;
+        self.working(COPYING)
+    }
+
+    /// Gives the memory of dropped buffers back: wgpu keeps those with a
+    /// copy under way until it is done. What goes wrong here follows from
+    /// what went wrong before, which has been told.
+    fn release(&self) {
+        if self.usable() {
+            let _ = self.caught(|| self.send());
+        }
+    }
+
+    /// Submits what wgpu holds back, and waits for it on a device that
+    /// still works.
+    fn send(&self) -> Result<(), String> {
+        self.copies.leave();
+        self.queue.submit([]);
+        if self.usable() { self.wait() } else { Ok(()) }
+    }
+
+    /// Submits what `record` records, in error scopes.
     pub fn submit(
         &self,
         label: &str,
         record: impl FnOnce(&mut wgpu::CommandEncoder),
     ) -> Result<(), Failure> {
-        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(label) });
-        record(&mut encoder);
-        self.queue.submit([encoder.finish()]);
-        match block_on(scope.pop()) {
-            Some(error) => Err(self.stopped(&log!("submitting {label}: {}", words(&error)))),
-            None => Ok(()),
-        }
+        self.scoped(&log!("submitting {label}"), || {
+            let mut encoder = self
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(label) });
+            record(&mut encoder);
+            self.queue.submit([encoder.finish()]);
+        })
     }
 
     /// Waits until the work submitted is done, and says why it could not.
@@ -516,8 +807,11 @@ mod tests {
         };
         assert!(words(&full).ends_with("In Device::create_buffer"));
         assert_eq!(Failure::stopped(why.clone()), Failure::Stopped(why.clone()));
-        assert_eq!(take_fault(), Some(why));
+        assert_eq!(take_fault(), Some(format!("stopped: {why}")));
         assert_eq!(take_fault(), None);
+        // A full memory is no stopped device, and its words are kept too.
+        assert_eq!(Failure::full("making values"), Failure::TooLarge);
+        assert_eq!(take_fault().as_deref(), Some("memory full: making values"));
         // The first trouble is kept: the later ones follow from it.
         let trouble = Trouble::default();
         note(&trouble, "first".to_owned());
@@ -526,5 +820,124 @@ mod tests {
             trouble.lock().expect("not poisoned").as_deref(),
             Some("first")
         );
+    }
+
+    /// A device is opened once, and again only after it stopped; where
+    /// none opened, none is tried again.
+    #[test]
+    fn a_stopped_gpu_is_opened_again() {
+        let kept = Kept::new();
+        let working = |gpu: &(u32, std::sync::atomic::AtomicBool)| {
+            gpu.1.load(std::sync::atomic::Ordering::Relaxed)
+        };
+        let gpu = |number| Some((number, std::sync::atomic::AtomicBool::new(true)));
+        let first = kept.get(working, || gpu(1)).expect("opened");
+        let same = kept.get(working, || gpu(2)).expect("kept");
+        assert_eq!((first.0, same.0), (1, 1));
+        first.1.store(false, std::sync::atomic::Ordering::Relaxed);
+        let again = kept.get(working, || gpu(3)).expect("opened again");
+        assert_eq!((first.0, again.0), (1, 3));
+        again.1.store(false, std::sync::atomic::Ordering::Relaxed);
+        assert!(kept.get(working, || None).is_none());
+        assert!(kept.get(working, || gpu(4)).is_none());
+        // Let go of once it stopped, not while it works.
+        let kept = Kept::new();
+        let held = kept.get(working, || gpu(5)).expect("opened");
+        kept.forget_stopped(working);
+        assert_eq!(Arc::strong_count(&held), 2);
+        held.1.store(false, std::sync::atomic::Ordering::Relaxed);
+        kept.forget_stopped(working);
+        assert_eq!(Arc::strong_count(&held), 1);
+    }
+
+    /// The bytes each submission of `copies` carried so far, taken.
+    fn sent(copies: &Copies) -> Vec<u64> {
+        std::mem::take(&mut *copies.sent.lock().expect("not poisoned"))
+    }
+
+    /// A system of over 1 GiB leaves in parts: no more waits than the bound
+    /// and the largest buffer (mitcad#7313). One below the bound leaves
+    /// once, at the end of its upload.
+    #[test]
+    fn a_large_upload_waits_in_parts() {
+        const MIB: u64 = 1 << 20;
+        let copies = Copies::new(MOST_WAITING);
+        let upload = |sizes: &[u64]| {
+            for size in sizes {
+                let counted: Result<(), Failure> = copies.add(*size, || {
+                    copies.leave();
+                    Ok(())
+                });
+                counted.expect("counted");
+            }
+            // The end of the upload.
+            copies.leave();
+            sent(&copies)
+        };
+        let sizes = [12, 400, 400, 12, 12, 100, 100, 100, 3].map(|size| size * MIB);
+        let parts = upload(&sizes);
+        assert_eq!(parts, [412, 400, 324, 3].map(|size| size * MIB));
+        let largest = sizes.iter().max().expect("sizes");
+        assert!(parts.iter().all(|part| *part <= MOST_WAITING + largest));
+        assert_eq!(parts.iter().sum::<u64>(), sizes.iter().sum::<u64>());
+        assert_eq!(upload(&[MIB, 2 * MIB]), [3 * MIB]);
+        // A submission that fails ends the filling with its reason.
+        let failed = copies.add(MOST_WAITING, || Err(Failure::TooLarge));
+        assert_eq!(failed, Err(Failure::TooLarge));
+    }
+
+    /// The same on a device, where one is, with a lower bound: the buffers
+    /// hold their contents whichever part carried them, and an upload that
+    /// ends early leaves nothing waiting.
+    #[test]
+    fn an_upload_in_parts_reaches_the_gpu() {
+        // The solvers' GPU tests are skipped by the same value.
+        if std::env::var("MITCAD_FEA_REQUIRE_GPU").is_ok_and(|value| value.trim() == "0") {
+            return;
+        }
+        let opened = open("mitcad-gpu test", true, |_| true, |_| Ok(()));
+        let Ok((mut device, ())) = opened else {
+            println!("skipped: no GPU on this machine");
+            return;
+        };
+        device.copies = Copies::new(64 << 10);
+        let usage = wgpu::BufferUsages::STORAGE
+            | wgpu::BufferUsages::COPY_DST
+            | wgpu::BufferUsages::COPY_SRC;
+        let contents: Vec<Vec<f32>> = [5000, 5000, 5000, 5000, 25_000, 5000, 5000, 5000]
+            .iter()
+            .enumerate()
+            .map(|(at, len)| (0..*len).map(|i| (100_000 * at + i) as f32).collect())
+            .collect();
+        let fill = |values: &Vec<f32>| device.filled("part", bytemuck::cast_slice(values), usage);
+        let made: Result<Vec<wgpu::Buffer>, Failure> =
+            device.uploading(|| contents.iter().map(fill).collect());
+        let made = made.expect("uploaded");
+        assert_eq!(sent(&device.copies), [80_000, 100_000, 60_000]);
+        for (buffer, values) in made.iter().zip(&contents) {
+            let staging = device
+                .buffer(&wgpu::BufferDescriptor {
+                    label: Some("read"),
+                    size: buffer.size(),
+                    usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                })
+                .expect("a buffer to read");
+            device
+                .submit("read", |encoder| {
+                    encoder.copy_buffer_to_buffer(buffer, 0, &staging, 0, buffer.size());
+                })
+                .expect("submitted");
+            let read = device.read(&staging, buffer.size()).expect("read");
+            assert!(read == *values, "a buffer lost its contents");
+        }
+        // As a cancel between two buffers ends it.
+        let ended: Result<(), Failure> = device.uploading(|| {
+            fill(&contents[0])?;
+            Err(Failure::TooLarge)
+        });
+        assert_eq!(ended, Err(Failure::TooLarge));
+        assert_eq!(sent(&device.copies), [20_000]);
+        assert_eq!(device.copies.waiting.load(Ordering::Acquire), 0);
     }
 }

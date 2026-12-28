@@ -25,8 +25,6 @@
 # hides and shows it. After each layout's run a second start finds the
 # card shown as chosen and its own close button hides it
 # (favorite-parameters-close-floating.mitcad-ui, -close-docked.mitcad-ui).
-# Pictures of the card, light and dark, in both layouts, stay in the work
-# folder (build/ui-favorite-parameters, overwritten by the next run).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-favorite-parameters-test.sh
@@ -35,7 +33,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-favorite-parameters
+work=$root/build/ui-favorite-parameters${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
 ui_clear_design_locks "$work"
@@ -45,7 +43,7 @@ file=$work/favorite-parameters.mitcad
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the design"; exit 1; }
 export MITCAD_TEST_WORK=$work
 # Qt's GTK platform theme gives the palettes: the generic one has no dark
-# scheme and ignores the script's color-scheme request (the dark picture).
+# scheme and ignores the script's color-scheme request.
 export QT_QPA_PLATFORMTHEME=gtk3
 unset GTK_THEME MITCAD_TEST_COLOR_SCHEME
 ui_start_display
@@ -54,7 +52,6 @@ ui_start_display
 # layout, driven by the script to its end.
 run_script() {
   export MITCAD_TEST_INPUT=$here/ui-scripts/$1
-  export FAVORITES_LAYOUT=$2
   ui_start_app --ui=qt --no-mcp --chrome="$2" --open "$file"
   for _ in $(seq 1 1500); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
@@ -67,15 +64,12 @@ run_script() {
 }
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "--- $layout: the card's rows, fields and slider"
   run_script favorite-parameters.mitcad-ui "$layout" "Favorite Parameters ($layout)"
   ui_expect_log 'Favorite parameter width set: 900 mm = 900 mm' "$layout: a typed value, the unit added"
   ui_expect_log 'Favorite parameter width refused: 2600 mm: ' "$layout: a value above the strict maximum refused"
   ui_expect_log 'Favorite parameters card: none' "$layout: the empty card"
-  for picture in empty light dark drag; do
-    [ -s "$work/favorite-parameters-$picture-$layout.png" ] || ui_fail "no picture $picture ($layout)"
-  done
-  echo "ok   pictures: $work/favorite-parameters-{empty,light,dark,drag}-$layout.png"
   echo "--- $layout: shown at the next start, hidden by its own close button"
   run_script "favorite-parameters-close-$layout.mitcad-ui" "$layout" "Favorite Parameters closed ($layout)"
   ui_expect_log 'Favorite parameters panel at the start: shown (as chosen)' "$layout: shown as chosen"

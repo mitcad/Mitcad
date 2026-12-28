@@ -36,6 +36,12 @@ expect-log '^Command Fillet started'
 wait-log '^Pick places:' 20
 click-pick 'edge F2[.]b0/E[{][^|]*[|]F3:end[(]'
 wait-log '^Fillet Edges: 1 edge'
+# The first radius's preview fails too, and its error scrolls the panel to
+# show it: the radius is clicked once the page has settled (a click at its
+# place before the scroll opened Corner Type's list in the shorter Command
+# card, mitcad#5991).
+wait-log '^Panel Fillet message revealed: ' 60
+wait-idle 60
 type-in '^Panel Fillet input sets[.]0[.]radius at ' '2 mm'
 wait-log '^Preview Fillet: failed: ' 60
 wait-log '^Panel Fillet error: ' 30

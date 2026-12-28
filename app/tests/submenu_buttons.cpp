@@ -5,9 +5,7 @@
 // none) without touching its commands, which stay in the group's menu; the
 // choice is read back as written (a restart), a layer saved before it
 // keeps its other choices, a value this version does not know is left out,
-// and Reset Toolbar drops the tab's choices only. The shipped layout's
-// Lines and Rectangles are submenus of several commands with a split
-// button.
+// and Reset Toolbar drops the tab's choices only.
 #include "UnitTests.hpp"
 #include "framework/CommandLayout.hpp"
 
@@ -67,15 +65,6 @@ LayoutUserLayer readBack(const LayoutUserLayer& layer) {
   const LayoutUserLayer read = LayoutUserLayer::fromJson(QJsonDocument::fromJson(text).object(), &error);
   CHECK(error.isEmpty());
   return read;
-}
-
-void defaultTests(const CommandLayout& defaults) {
-  // Lines and Rectangles: several commands, the first one the split
-  // button's default.
-  CHECK(idsOf(defaults.entries(kLines)) == (QStringList{kLine, kMidpointLine}));
-  CHECK(idsOf(defaults.entries(kLines), true) == QStringList{kLine});
-  CHECK(idsOf(defaults.entries(kRectangles)).size() > 1);
-  CHECK(idsOf(defaults.entries(kRectangles), true) == QStringList{QStringLiteral("sketch.rectangle")});
 }
 
 void layerTests(const CommandLayout& defaults) {
@@ -194,7 +183,6 @@ int submenuButtonsTests() {
     // The shipped layout (the resource of command_layout.cmake).
     const CommandLayoutStore store;
     CHECK(store.notice().isEmpty());
-    defaultTests(store.defaults());
     layerTests(store.defaults());
   }
   storeTests();

@@ -45,5 +45,7 @@ files() {
 }
 
 files "Floating" --chrome=floating
-files "Docked" --chrome=docked
+if ui_layout_part docked; then
+  files "Docked" --chrome=docked
+fi
 ui_finish 'UI airfoil file'

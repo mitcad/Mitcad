@@ -26,22 +26,12 @@
   {"expect": {"feature": "F457", "status": "ok"}},
   {"expect": {"body": "F371.b0", "volume": 21170.706, "tolerance": 1e-5}},
 
-  {"comment": "All four (the top plane, the torus and both straight roundings): no face that stays continues smoothly from them, so they move as whole faces by the geometry kernel's offset of the body, which rebuilds every face of the body. Before OCCT port patch 2457 its rebuilt faces left gaps at one front corner, far from the moved faces: the face of a spindle torus there (major radius 0.6, minor 1.4, the end of a rounded bead) was enlarged past the torus' apex and its offset met its neighbours' a second time; the kernel then gave no shape while it reported success (the report's crash). The patch stops the enlarged face at the apex and the body closes up; with port patch 2418 (in this chain before it) the tangent edge between the sloped plane and the swept band beside the moved straight rounding on the c7 side, which patch 2457 alone left out of tolerance, comes out right too. A valid body of 23801.198 mm3 (the sum of the four moves), its faces keeping their names."},
-  {"cmd": "edit_feature", "uid": "F457", "def": {"type": "offset_face", "body": "F371.b0",
-    "faces": ["F366:offset(F327:fillet(E{F326:side(c7[c3,c10])|F326:start(r{c3[c4,c7],c4[c3,c10],c7[c3,c10],c10[c7,c4]})}))",
-              "F366:offset(F326:start(r{c3[c4,c7],c4[c3,c10],c7[c3,c10],c10[c7,c4]}))",
-              "F366:offset(F327:fillet(E{F326:side(c4[c3,c10])|F326:start(r{c3[c4,c7],c4[c3,c10],c7[c3,c10],c10[c7,c4]})}))",
-              "F366:offset(F327:fillet(E{F326:side(c3[c4,c7])|F326:start(r{c3[c4,c7],c4[c3,c10],c7[c3,c10],c10[c7,c4]})}))"],
-    "distance": 2}},
-  {"expect": {"feature": "F457", "status": "ok"}},
-  {"expect": {"body": "F371.b0", "volume": 23801.198, "tolerance": 1e-5,
-    "has_face": "F366:offset(F326:start(r{c3[c4,c7],c4[c3,c10],c7[c3,c10],c10[c7,c4]}))"}},
-  {"expect": {"body": "F371.b0", "has_face": "F366:offset(F327:fillet(E{F326:side(c3[c4,c7])|F326:start(r{c3[c4,c7],c4[c3,c10],c7[c3,c10],c10[c7,c4]})}))"}},
-
-  {"comment": "Tangent Chain on: the torus alone grows to the four faces it is joined to smoothly, and they move together: the same body."},
+  {"comment": "Tangent Chain on: the torus alone grows to the four faces that are joined smoothly (the top plane, the torus and both straight roundings): no face that stays continues smoothly from them, so they move as whole faces by the geometry kernel's offset of the body, which rebuilds every face of the body. Before OCCT port patch 2457 its rebuilt faces left gaps at one front corner, far from the moved faces: the face of a spindle torus there (major radius 0.6, minor 1.4, the end of a rounded bead) was enlarged past the torus' apex and its offset met its neighbours' a second time; the kernel then gave no shape while it reported success (the report's crash). The patch stops the enlarged face at the apex and the body closes up; with port patch 2418 (in this chain before it) the tangent edge between the sloped plane and the swept band beside the moved straight rounding on the c7 side, which patch 2457 alone left out of tolerance, comes out right too. A valid body of 23801.198 mm3 (the sum of the four moves), its faces keeping their names."},
   {"cmd": "edit_feature", "uid": "F457", "def": {"type": "offset_face", "body": "F371.b0",
     "faces": ["F366:offset(F327:fillet(E{F326:side(c3[c4,c7])|F326:start(r{c3[c4,c7],c4[c3,c10],c7[c3,c10],c10[c7,c4]})}))"],
     "distance": 2, "tangent_chain": true}},
   {"expect": {"feature": "F457", "status": "ok"}},
-  {"expect": {"body": "F371.b0", "volume": 23801.198, "tolerance": 1e-5}}
+  {"expect": {"body": "F371.b0", "volume": 23801.198, "tolerance": 1e-5,
+    "has_face": "F366:offset(F326:start(r{c3[c4,c7],c4[c3,c10],c7[c3,c10],c10[c7,c4]}))"}},
+  {"expect": {"body": "F371.b0", "has_face": "F366:offset(F327:fillet(E{F326:side(c3[c4,c7])|F326:start(r{c3[c4,c7],c4[c3,c10],c7[c3,c10],c10[c7,c4]})}))"}}
 ]

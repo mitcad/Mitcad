@@ -5,7 +5,7 @@
 // members reach the free parts of Flexible placements, so the question
 // offers Switch:1 Flexible as it does for Joint, never Switch itself; its
 // text says the group joins the parts. When it is asked does not depend on
-// the command (joint_holder_linked_4005.cpp).
+// the command.
 #include "UnitTests.hpp"
 #include "browser/JointHolderQuestion.hpp"
 

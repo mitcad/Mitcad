@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/AppearanceDialog app/browser/LibraryPicker app/commands/MaterialCommands app/platform/MacDialogs.hpp app/platform/macos/NativeDialogs app/platform/NativePicker app/platform/macos/NativePicker tools/ui-scripts/appearance-edit-keys-script.py
 # Return/Enter commit appearance fields without closing the editor (#977),
-# in Qt and AppKit, light/dark; the new appearance assigned with the
+# in Qt (light) and AppKit (light and dark); the new appearance assigned with the
 # Appearance tool and its picker (mitcad#1066). Actual keys and
 # pointer/button actions, validation, exact undo steps and independently
 # saved model values.
@@ -24,7 +24,10 @@ mkdir -p "$MITCAD_TEST_WORK" "$MITCAD_LIBRARIES_DIR"
 cat > "$UI_OUT/setup.json" <<'JSON'
 [{"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[0,0],"length":40,"width":60,"height":20,"operation":"new_body"}}]
 JSON
-for scheme in light dark; do
+# Nothing in the Qt steps looks at the theme: qt runs light, native both.
+schemes=light
+[ "$frontend" = qt ] || schemes='light dark'
+for scheme in $schemes; do
   export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$scheme
   mkdir -p "$MITCAD_SETTINGS_DIR"
   model=$MITCAD_TEST_WORK/appearance-$frontend-$scheme.mitcad

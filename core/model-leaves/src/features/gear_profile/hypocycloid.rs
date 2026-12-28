@@ -419,20 +419,20 @@ impl Holes {
         let limit = disc.root_radius() - disc.module;
         if self.circle_radius - hole <= 0.0 {
             return Err(format!(
-                "the output holes reach the disc's centre: their circle must be more than {} mm across",
+                "the output holes reach the disc's center: their circle must be more than {} mm across",
                 mm(2.0 * hole)
             ));
         }
         if self.circle_radius + hole >= limit {
             return Err(format!(
-                "the output holes reach the lobes: they must stay within {} mm of the disc's centre (a module inside the valleys)",
+                "the output holes reach the lobes: they must stay within {} mm of the disc's center (a module inside the valleys)",
                 mm(limit)
             ));
         }
         let apart = 2.0 * self.circle_radius * (PI / self.count.round()).sin();
         if 2.0 * hole >= apart {
             return Err(format!(
-                "the output holes run into each other: each is the output pin and twice the eccentricity across ({} mm), their centres {} mm apart",
+                "the output holes run into each other: each is the output pin and twice the eccentricity across ({} mm), their centers {} mm apart",
                 mm(2.0 * hole),
                 mm(apart)
             ));
@@ -642,7 +642,7 @@ mod tests {
             holes(3.0, 1.0, 1.0)
                 .check(&d)
                 .unwrap_err()
-                .contains("reach the disc's centre")
+                .contains("reach the disc's center")
         );
         assert!(
             holes(1.0, 4.0, 1.0)

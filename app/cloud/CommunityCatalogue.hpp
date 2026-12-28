@@ -41,6 +41,25 @@ QString pathOfKey(const QList<Group>& tree, const QString& key);
 // next version with any other path proposes a new group.
 bool isCommunityPlace(const QString& path, const QList<Group>& tree);
 
+// MitCad's Pro and Enterprise libraries in Insert from Library's list
+// (mitcad#6093, mitcad#7159): MitCad Cloud's switch and the check box.
+struct SubscriberLibraries {
+  bool shown = false;    // MitCad Cloud lets MitCad show them: there is a check box
+  bool selected = false; // the check box
+  // Whether the catalogue's are listed.
+  bool fromCatalogue() const { return shown && selected; }
+  // Whether a component of a library on this computer is listed, by the
+  // access level of the version its tile inserts (accessToInsert). While
+  // MitCad Cloud does not show them, one is listed as any other library's:
+  // without the check box there would be no way to it.
+  bool listsInstalled(const QString& access) const;
+};
+// The access level of the version that the tile of a component on this
+// computer inserts: `kept`, the level of the version on this computer, or
+// that of `toGet` (versionToGet) in library_info's `versions` when the
+// Version field chooses that newer one.
+QString accessToInsert(const QString& kept, const QList<LibraryVersion>& versions, const QString& toGet);
+
 class CommunityCatalogue {
 public:
   // One page to ask for.

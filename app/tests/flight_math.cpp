@@ -148,6 +148,37 @@ void controlTests() {
   CHECK(!controls.held(FlightKey::ThrottleUp));
 }
 
+// A gamepad's sticks (mitcad#6634).
+void stickTests() {
+  // Let go, a stick rests a little off its middle.
+  const FlightSticks still = FlightSticks::of(0.1, -0.1, 0.1, 0.1);
+  CHECK(still.elevator == 0.0 && still.ailerons == 0.0 && still.rudder == 0.0 && still.throttle == 0.0);
+  // The right one pulled back raises the nose, to the right rolls right; the
+  // left one to the right turns right, pushed forward gives throttle.
+  const FlightSticks out = FlightSticks::of(1.0, -1.0, 1.0, 1.0);
+  CHECK(out.elevator == 1.0 && out.ailerons == 1.0 && out.rudder == 1.0 && out.throttle == 1.0);
+  const FlightSticks half = FlightSticks::of(0.0, 0.0, -0.5625, 0.0); // half way from 0.125 to 1
+  CHECK(std::abs(half.ailerons + 0.5) < 1e-12 && half.elevator == 0.0);
+
+  FlightControls controls;
+  controls.reset(0.5);
+  controls.steer(FlightSticks::of(0.0, 1.0, -0.5625, 0.0));
+  controls.advance(0.016);
+  CHECK(std::abs(controls.ailerons + 0.5) < 1e-12); // followed at once
+  CHECK(controls.elevator == 0.0);
+  CHECK(controls.throttle < 0.5 && controls.throttle > 0.45); // gradually
+  controls.advance(5.0);
+  CHECK(controls.throttle == 0.0);
+  // A held key wins over the stick.
+  controls.hold(FlightKey::RollRight, true);
+  controls.advance(2.0);
+  CHECK(controls.ailerons == 1.0);
+  // Losing the keyboard lets go of both.
+  controls.release();
+  controls.advance(2.0);
+  CHECK(controls.ailerons == 0.0);
+}
+
 QJsonObject mode(double growth, double frequency, double way) {
   const auto part = [](double amplitude) { return QJsonObject{{key("amplitude"), amplitude}, {key("phase"), 0.0}}; };
   return {{key("root"), QJsonArray{growth, frequency}},
@@ -261,6 +292,7 @@ int flightMathTests() {
   mirrorTests();
   cameraTests();
   controlTests();
+  stickTests();
   motionTests();
   textTests();
   startFieldTests();

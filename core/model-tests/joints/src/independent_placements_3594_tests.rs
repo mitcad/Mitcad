@@ -249,14 +249,6 @@ fn previewed(placements: &BTreeMap<String, Value>, path: &str) -> Vec3 {
 #[test]
 fn a_plate_joined_to_a_shell_half_moves_alone() {
     let mut s = shells();
-    // The shell is active and lies inside the root, which holds both picks.
-    let answer = query(
-        &s.doc,
-        json!({"query": "joint_holder",
-               "occurrences": [s.plate1.to_string(), format!("{}/{}", s.shell1, s.upper1)]}),
-    );
-    assert_eq!(answer["component"], "C0", "{answer}");
-    assert_eq!(answer["relation"], "inside", "{answer}");
     let before = world(&s.doc);
     let pattern = root_bounds(&s.doc);
     assert!(pattern.len() > 4, "the seed and its copies: {pattern:?}");

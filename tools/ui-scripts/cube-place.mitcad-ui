@@ -17,7 +17,8 @@
 #      back when the card closes.
 #   6. Compact view on: no nest while the cube is moved, the toolbar panel
 #      whole; Reset Cube Position from the cube's menu: back at the upper
-#      right, nested beside the tabs; Compact view off again.
+#      right, nested beside the tabs (the toolbar with icons only); Compact
+#      view off again, the labels back.
 #   7. To the lower left again by the handle: the place a restart keeps
 #      (tools/ui-cube-place-test.sh starts MitCad again).
 # Run by tools/ui-cube-place-test.sh (Linux) and
@@ -65,8 +66,9 @@ wait-log '^Orientation cube moved to top-right 0 150$'
 wait-log '^Orientation cube: Space released$'
 expect-cube-place top-right 0 150
 expect-setting view/cubePlace 'top-right 0 150'
-# Its faces logged again where it is now (picked there).
-wait-log '^Orientation cube top at ' 30
+# Its faces logged again where it is now (picked there; the line names the
+# place, mitcad#7184).
+wait-log '^Orientation cube at rest: top-right 0 150, 100 %$' 30
 wait-idle
 # A plain drag on the cube orbits; a click on its top face turns to Top.
 mark
@@ -117,13 +119,17 @@ expect-cube-place top-right 0 150
 # default tick the drag of part 7 came before the fade).
 wait-log '^Message band freed: hint Command canceled[.] \(faded\)$' 15
 
-# 6. Compact view acts only at the default place.
+# 6. Compact view acts only at the default place. The toolbar shows icons
+# only meanwhile: the cube nests where the tab's groups end left of it, and
+# with the labels the Assembly tab's reach under it in a 1028 px wide window
+# (Windows' session 0) since the tab has its Inspect group (mitcad#7585).
 mark
 click-logged '^Ribbon tab ASSEMBLY at '
 wait-log '^Ribbon tab shown: ASSEMBLY$'
 wait-idle
 command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
+qt-choice ribbonLabels 'Icons only'
 focus-widget preferencesCompactView
 key Space
 expect-widget-property preferencesCompactView checked true
@@ -131,6 +137,7 @@ key Return
 focus-main
 wait-log '^Preferences: compact view on$'
 wait-log '^Floating compact view on$'
+wait-log '^Ribbon labels: icons [(]rows '
 wait-idle
 expect-cube-corner below
 expect-cube-place top-right 0 150
@@ -147,12 +154,14 @@ screenshot '${MITCAD_TEST_WORK}/cube-place-compact-reset.png'
 mark
 command tools.preferences.appearance
 focus-dialog '^(Preferences|Settings)$'
+qt-choice ribbonLabels 'Labels under icons'
 focus-widget preferencesCompactView
 key Space
 expect-widget-property preferencesCompactView checked false
 key Return
 focus-main
 wait-log '^Preferences: compact view off$'
+wait-log '^Ribbon labels: labels [(]rows '
 wait-idle
 expect-cube-corner below at-right
 

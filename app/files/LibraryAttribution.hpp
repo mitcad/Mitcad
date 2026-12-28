@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Where Insert from Library's attribution says a library comes from
-// (mitcad#5612): plain Qt Core, read by the unit test library_attribution.
+// (mitcad#5612): plain Qt Core.
 #pragma once
 
 #include <QString>

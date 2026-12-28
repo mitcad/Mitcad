@@ -55,6 +55,14 @@ enum class RailPoint { Fraction, Plane };
 // millionth of the path's length) of a plane counts as crossing it; a rail
 // that does not reach a plane of the swept part is an error.
 //
+// Where that fails (mitcad#7388), with one rail and `Scale`: a straight path
+// at whose end the profile lies and a rail that start at two points of the
+// one profile's outline (no holes) and end together are followed in planes
+// parallel to the profile, which must meet the rail once each: in each the
+// profile, moved, turned and scaled evenly, touches both. The whole path
+// swept ends in one point, without a cap there. A rail that meets the path
+// earlier, or is no such pair with it, is refused as before.
+//
 // Faces: side(<segment>) from the profile segments (#k pieces), and with
 // caps start(<region>) and end(<region>): start at the profile when it is
 // at an end of the swept part, else at the end of side one, also where the
@@ -153,8 +161,15 @@ struct SweepSpec {
   // with the profile inside the swept part).
   std::optional<gp_Pnt> start_tip;
   std::optional<gp_Pnt> end_tip;
+  // (mitcad#7059) Whether a sweep whose profile reaches past the center of a
+  // bend of the path is swept through itself there without a note: for a
+  // caller that measures the path's bends and warns of them itself (a Flex item
+  // along its route).
+  bool bends_warned = false;
 };
 
+// (mitcad#7059) A sweep whose profile passes through itself in a bend is one
+// sound solid or an error that says so, whatever turns the profile.
 ShapePtr sweep(const SweepSpec& spec);
 
 enum class PipeSection { Circular, Square, Triangular };
@@ -220,6 +235,11 @@ struct CoilSpec {
   double start_transition = 0.0;
   double end_transition = 0.0;
   double end_flat = 0.0;
+  // Gives each side face, which a coil of a square or triangular section
+  // has in pieces of a third of a turn, the name of the whole face as well
+  // (`side0_whole`, mitcad#7056): for a coil whose references may have been
+  // saved while the faces were whole.
+  bool whole_names = false;
 };
 
 ShapePtr coil(const CoilSpec& spec);

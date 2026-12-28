@@ -162,7 +162,10 @@ them). Nothing outside `core/tetmesh` uses
 FieldCraft's types (there: the mesher in `src/fieldcraft.rs`, its size
 field in `src/field.rs`, the stages of its `tet::quality_mesh` in
 `src/quality.rs`, which runs them on MitCad's own field and is compared
-with the new `quality_mesh`, its
+with the new `quality_mesh`, its coarsening, smoothing, topological pass and
+improvement written again for several cores in `src/smoothing.rs`,
+`src/removals.rs` and `src/improving.rs`, whose tests compare each with the
+vendored one, its
 validity test in `src/curved.rs`, its quality measures in `src/checks.rs`
 and its cancel flag in `src/volume.rs`), so a change of its interface is
 met there.

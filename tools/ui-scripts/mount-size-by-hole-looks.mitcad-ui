@@ -8,7 +8,9 @@
 #   none-<scheme>.png         the hole no size fits: why, in words
 # the panel alone, and window-<scheme>.png, the main window with the frame's
 # marker in the view. Each shows the frame as "End A", and the row by its
-# designation at the bottom of the options, never by its bare name. The
+# designation at the bottom of the options, never by its bare name and never
+# a second time in a Designation line under them (mitcad#7050): with the
+# default size, a size the hole chose and one changed on the card. The
 # window is tall enough for the whole card, so that nothing of it is cut.
 # Run by tools/ui-mount-size-by-hole-looks-test.sh (Linux).
 expect-ever 'View area'
@@ -32,6 +34,8 @@ wait-log '^Placing options form of test-holes/bolt$'
 wait-log '^Place Component Bolt: sized by the hole: end_a [(]Size[)]$' 30
 wait-log '^Pick places:'
 wait-idle
+expect-widget-property parameterFormShownRow text 'Bolt M6x20'
+expect-no-widget placingDesignation
 
 mark
 click-pick 'edge F1[.]b0/E[{](F1:top[|]F2:hole0[.]wall|F2:hole0[.]wall[|]F1:top)[}]'
@@ -40,6 +44,7 @@ wait-log '^Place Component size follows the hole: .*[(]row M8x20[)]$'
 wait-idle
 expect-widget-property parameterFormField_Size currentText M8
 expect-widget-property parameterFormShownRow text 'Bolt M8x20'
+expect-no-widget placingDesignation
 expect-widget-whole commandResult
 expect-widget-whole parameterFormField_Size
 expect-widget-whole parameterFormShownRow
@@ -51,6 +56,8 @@ click-pick 'edge F1[.]b0/E[{](F1:top[|]F3:side0|F3:side0[|]F1:top)[}]'
 wait-log '^Inspect Place Component: place part Bolt: frame end_a [(]shaft[)], rigid joint, on .*, size M6 by diameter$' 30
 wait-idle
 expect-widget-property parameterFormField_Size currentText M6
+expect-widget-property parameterFormShownRow text 'Bolt M6x20'
+expect-no-widget placingDesignation
 expect-widget-whole commandResult
 expect-widget-whole parameterFormField_Size
 expect-widget-whole parameterFormShownRow
@@ -62,9 +69,19 @@ wait-log '^Inspect Place Component: place part Bolt: .*, no size: no size of Bol
 wait-idle
 expect-widget-property parameterFormField_Size currentText M6
 expect-widget-property commandOk enabled true
+expect-widget-property parameterFormShownRow text 'Bolt M6x20'
+expect-no-widget placingDesignation
 expect-widget-whole commandResult
 expect-widget-whole parameterFormField_Size
 expect-widget-whole parameterFormShownRow
 screenshot-widget commandPanel '${MITCAD_TEST_WORK}/none-${MITCAD_TEST_SCHEME}.png'
+
+# The size changed on the card.
+mark
+qt-choice parameterFormField_Size 'M8'
+wait-log '^Placing options row M8x20: designation Bolt M8x20; ' 30
+wait-idle
+expect-widget-property parameterFormShownRow text 'Bolt M8x20'
+expect-no-widget placingDesignation
 key Escape
 wait-idle

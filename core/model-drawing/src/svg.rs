@@ -402,15 +402,25 @@ fn plot_paint(out: &mut String, paint: &Paint, gradients: &mut usize, h: f64) ->
 }
 
 /// A sheet's drafting as plotted: each space a group, a viewport's
-/// clipped to its window; each pen group's wipeouts (white), fills,
+/// clipped to its window, a detail's to its circle; each pen group's wipeouts (white), fills,
 /// polylines' widths, gradients ([`plot_paint`]), lines, dots and texts in
 /// its color, line weight and opacity.
 fn plot_groups(out: &mut String, plot: &SheetPlot, h: f64) {
     let mut gradients = 0usize;
     let mut rasters = 0usize;
     for (k, layer) in plot.layers.iter().enumerate() {
-        let clip = match layer.clip {
-            Some([min, max]) => {
+        let clip = match (layer.circle, layer.clip) {
+            (Some((center, radius)), _) => {
+                let _ = writeln!(
+                    out,
+                    r#"<clipPath id="plot-clip-{k}"><circle cx="{}" cy="{}" r="{}"/></clipPath>"#,
+                    n(center[0]),
+                    n(h - center[1]),
+                    n(radius)
+                );
+                format!(r#" clip-path="url(#plot-clip-{k})""#)
+            }
+            (None, Some([min, max])) => {
                 let _ = writeln!(
                     out,
                     r#"<clipPath id="plot-clip-{k}"><rect x="{}" y="{}" width="{}" height="{}"/></clipPath>"#,
@@ -421,7 +431,7 @@ fn plot_groups(out: &mut String, plot: &SheetPlot, h: f64) {
                 );
                 format!(r#" clip-path="url(#plot-clip-{k})""#)
             }
-            None => String::new(),
+            (None, None) => String::new(),
         };
         let view = layer
             .view
@@ -654,7 +664,7 @@ fn plot_text(
     } else {
         1.0
     };
-    let (s, c) = run.rotation.sin_cos();
+    let (s, c) = (run.rotation + layer.turn.radians()).sin_cos();
     let slant = run.oblique.tan();
     let (mut a, mut b) = (stretch * c, stretch * s);
     let (mut cc, mut d) = (-s + slant * c, c + slant * s);

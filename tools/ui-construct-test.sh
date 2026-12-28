@@ -96,8 +96,9 @@ echo "--- Plane2 edited from the timeline to 25 mm, measured from XY"
 ui_step "double-click Plane2"              ui_double_click_logged "Timeline Plane2"
 ui_expect_log "Editing F8 with Offset Plane" "editing Plane2"
 ui_expect_log "Offset Plane Distance: 10 mm" "the distance came from the feature"
+ui_mark
 ui_step "type 25"                          ui_type_in "Panel Offset Plane input distance" "25"
-ui_expect_log "Preview Offset Plane: ok" "previewed"
+ui_expect_new "Preview Offset Plane: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Edited F8" "Plane2 edited"
 # Measure picks the origin's planes as its light bulb shows them (on

@@ -501,7 +501,7 @@ impl<K: Kernel> Document<K> {
     }
 
     /// A body's edges with their curves, named where the kernel names them.
-    fn listed_edges(&self, body: BodyUid) -> Vec<(Option<String>, CurveGeometry)> {
+    pub(super) fn listed_edges(&self, body: BodyUid) -> Vec<(Option<String>, CurveGeometry)> {
         let Some(shape) = self.body_shape(body) else {
             return Vec::new();
         };

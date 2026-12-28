@@ -15,6 +15,7 @@
 #include <QtLogging>
 
 #include "../mcp/AssistantSetup.hpp"
+#include "../mcp/LogNames.hpp"
 #include "ChatLogic.hpp"
 #include "ChatSettings.hpp"
 
@@ -402,7 +403,8 @@ void CodexAgent::stop() {
   m_stopTimer->start(kStopMs);
   QString error;
   if (!tell({{QStringLiteral("op"), QStringLiteral("interrupt")}}, &error)) {
-    qInfo().noquote() << QStringLiteral("Chat: Codex's turn could not be interrupted (%1); ending it").arg(error);
+    qInfo().noquote() << QStringLiteral("Chat: Codex's turn could not be interrupted (%1); ending it")
+                             .arg(logname::text(error));
     emit panelEvent({{QStringLiteral("kind"), QStringLiteral("status")},
                      {QStringLiteral("subtype"), QStringLiteral("interrupt_failed")}});
     m_process->kill();

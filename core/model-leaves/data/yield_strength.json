@@ -3,6 +3,8 @@
   "property": "yield_strength",
   "unit": "MPa",
   "sources": {
+    "azom-1040": "AZoM - AISI 1040 Carbon Steel (UNS G10400), https://www.azom.com/article.aspx?ArticleID=6525",
+    "smiths-metal-centres-1": "Smiths Metal Centres - Acetal (POM-C and POM-H) data sheet, POM-C column, https://www.smithmetal.com/pdf/plastics/acetal.pdf",
     "basf-1": "BASF - Ultramid B3S R03 Uncolored (polyamide 6) product page, yield stress conditioned in room air (90 MPa when dry), ISO 527-1/-2, https://products-asia.basf.com/products/ultramid-b3s-r03-uncolored-polyamide",
     "copper-development-assoc-1": "Copper Development Association - alloys.copper.org, C11000 data, https://alloys.copper.org/alloy/C11000",
     "copper-development-assoc-2": "Copper Development Association - alloys.copper.org, C26000 data, https://alloys.copper.org/alloy/C26000",
@@ -18,7 +20,9 @@
     "3dprinting/petg/default": {"value": 50, "source": "eastman-1"},
     "3dprinting/polycarbonate/default": {"value": 65, "source": "covestro-1"},
     "copper": {"value": 10, "unit": "ksi", "source": "copper-development-assoc-1"},
-    "brass": {"value": 15, "unit": "ksi", "source": "copper-development-assoc-2"}
+    "brass": {"value": 15, "unit": "ksi", "source": "copper-development-assoc-2"},
+    "steel_1040": {"value": 415, "source": "azom-1040"},
+    "pom": {"value": 67, "source": "smiths-metal-centres-1"}
   },
   "missing": [
     "castiron/astm_a159/g1800",
@@ -47,6 +51,9 @@
     "wood/walnut",
     "glass",
     "water",
-    "resin_standard"
+    "resin_standard",
+    "carbon_fiber",
+    "wood_balsa",
+    "wood_spruce"
   ]
 }

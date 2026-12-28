@@ -27,7 +27,7 @@ stop_server() {
 }
 trap 'stop_server; ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export HOME=$work/home
-mkdir -p "$HOME" "$work/shots" "$work/local"
+mkdir -p "$HOME" "$work/local"
 export GIT_CONFIG_GLOBAL=$work/gitconfig
 export GIT_CONFIG_NOSYSTEM=1
 unset EMAIL GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_DIR GIT_WORK_TREE MITCAD_GIT
@@ -60,7 +60,6 @@ export MITCAD_CLOUD_SERVICE=$SERVICE
 export MITCAD_TEST_CLOUD_ENABLED=1
 export MITCAD_TEST_KEYCHAIN=off
 export MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null"
-export MITCAD_CLOUD_SHOTS=$work/shots
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/file-menu.mitcad-ui
 ui_start_display

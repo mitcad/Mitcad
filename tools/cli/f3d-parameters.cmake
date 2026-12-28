@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # .f3d designs driven by their user parameters (mitcad#641): each found by
-# its content id (the first 8 hex digits of its SHA-256) under the folders
-# of MITCAD_F3D_CORPUS and MITCAD_F3D_BACKUP, imported with mitcad-cli
+# its content id (the first 8 hex digits of its SHA-256; only files of the
+# designs' sizes are hashed) under the folders of MITCAD_F3D_CORPUS and
+# MITCAD_F3D_BACKUP, imported with mitcad-cli
 # import-f3d, its parameters changed and the design recomputed (mitcad-cli
 # run --open). Per design:
 #
@@ -39,20 +40,17 @@ set(designs
     # cell (ChuteElements = round(ChuteExtent / ChuteElementHeight)). The
     # catch stays where its free move puts it, 56 mm below the frame. The
     # boxes are derived from the expressions: no reference export of the
-    # changes exists yet. Each parameter a cell more, then all three.
-    "b35176e6|base-x|BaseX=5|#1=0:0:0:140:84:28,#2=1.8:1.8:21:138.2:82.2:119,#3=0:0:-56:140:84:-28"
-    "b35176e6|base-z|BaseZ=6|#1=0:0:0:112:84:28,#2=1.8:1.8:21:110.2:82.2:147,#3=0:0:-56:112:84:-28"
-    "b35176e6|depth-y|DepthY=4|#1=0:0:0:112:112:28,#2=1.8:1.8:21:110.2:110.2:119,#3=0:0:-56:112:112:-28"
-    "b35176e6|one-cell-more|BaseX=5,BaseZ=6,DepthY=4|#1=0:0:0:140:112:28,#2=1.8:1.8:21:138.2:110.2:147,#3=0:0:-56:140:112:-28"
+    # changes exists yet.
     # Three cells wider (mitcad#890, mitcad#891): the frame's offset
     # outlines had their tangent corners 2e-5 mm off where the lines touch
     # the arcs, the chamfers lost their edges and the projections of the
     # slot their source; on a square chute (four cells deep and high) the
     # sweep cut along those corners left four rings as bodies of their own.
     # Then back: the design as imported.
-    "b35176e6|base-x-three-cells|BaseX=7|#1=0:0:0:196:84:28,#2=1.8:1.8:21:194.2:82.2:119,#3=0:0:-56:196:84:-28"
     "b35176e6|base-x-three-cells-square|BaseZ=4,DepthY=4,BaseX=7|#1=0:0:0:196:112:28,#2=1.8:1.8:21:194.2:110.2:91,#3=0:0:-56:196:112:-28"
     "b35176e6|base-x-three-cells-and-back|BaseX=7,BaseX=4|#1=0:0:0:112:84:28,#2=1.8:1.8:21:110.2:82.2:119,#3=0:0:-56:112:84:-28")
+# Each design's size in bytes, bytes_<id>: a new design needs its own.
+set(bytes_b35176e6 1043649)
 
 set(folders "")
 foreach(variable MITCAD_F3D_CORPUS MITCAD_F3D_BACKUP)
@@ -75,23 +73,50 @@ set(wanted "")
 foreach(design IN LISTS designs)
   string(REPLACE "|" ";" fields "${design}")
   list(GET fields 0 id)
+  if(NOT DEFINED bytes_${id})
+    message(FATAL_ERROR "f3d parameters: ${id} has no size (bytes_${id})")
+  endif()
   list(APPEND wanted "${id}")
 endforeach()
+list(REMOVE_DUPLICATES wanted)
+# The designs not found yet; the search ends when there are none.
+set(missing "${wanted}")
 set(found_ids "")
 foreach(folder IN LISTS folders)
+  if(NOT missing)
+    break()
+  endif()
   file(GLOB_RECURSE files "${folder}/*.f3d")
   list(SORT files)
   foreach(f IN LISTS files)
+    # (A name with a ';' is split by the list and a broken link has no
+    # file: such entries are passed over, not sized.)
     if(NOT EXISTS "${f}" OR IS_DIRECTORY "${f}")
+      continue()
+    endif()
+    # (Only files of a missing design's size are hashed: hashing both
+    # folders read some 410 MiB, and the test waited for the disk;
+    # mitcad#7553.)
+    file(SIZE "${f}" size)
+    set(sized FALSE)
+    foreach(id IN LISTS missing)
+      if(size EQUAL bytes_${id})
+        set(sized TRUE)
+        break()
+      endif()
+    endforeach()
+    if(NOT sized)
       continue()
     endif()
     file(SHA256 "${f}" sum)
     string(SUBSTRING "${sum}" 0 8 id)
-    list(FIND wanted "${id}" at)
-    list(FIND found_ids "${id}" seen)
-    if(at GREATER -1 AND seen EQUAL -1)
+    if(id IN_LIST missing)
       list(APPEND found_ids "${id}")
       set(path_${id} "${f}")
+      list(REMOVE_ITEM missing "${id}")
+      if(NOT missing)
+        break()
+      endif()
     endif()
   endforeach()
 endforeach()

@@ -71,12 +71,11 @@ pub fn tone_map(brightness: u8, contrast: u8) -> Option<(f64, f64)> {
 /// upper left (millimetres, y up).
 pub fn corners(layer: &PlotLayer, paint: &ImagePaint) -> [[f64; 2]; 3] {
     let at = layer.place(paint.at[0], paint.at[1]);
-    let s = layer.scale;
-    [
-        at,
-        [at[0] + paint.u[0] * s, at[1] + paint.u[1] * s],
-        [at[0] + paint.v[0] * s, at[1] + paint.v[1] * s],
-    ]
+    let from_at = |v: [f64; 2]| {
+        let d = layer.span(v);
+        [at[0] + d[0], at[1] + d[1]]
+    };
+    [at, from_at(paint.u), from_at(paint.v)]
 }
 
 /// The image's whole parallelogram in its space, closed, as flat points

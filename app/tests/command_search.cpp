@@ -11,6 +11,7 @@
 #include "framework/CommandSearchRank.hpp"
 
 #include <cstdio>
+#include <utility>
 #include <vector>
 
 #include <QString>
@@ -32,7 +33,7 @@ void check(bool condition, const char* expression, int line) {
 using mitcad::search::Candidate;
 
 const QString openSketch = QStringLiteral("Open a sketch first: Create Sketch (Alt+S)");
-const QString finishSketch = QStringLiteral("Finish the sketch first: Finish Sketch (Ctrl+Return)");
+const QString finishSketch = QStringLiteral("Finish the sketch first: Finish Sketch (Ctrl+Enter)");
 
 enum class Where { Model, Sketch };
 
@@ -309,6 +310,64 @@ int commandSearchTests() {
     CHECK(inSketch.rows == (std::vector<int>{1, 0}));
     const auto ranManage = list(twins, text, withRecentCommand(QStringList(), twins[0].id));
     CHECK(ranManage.rows == (std::vector<int>{0, 1}));
+  }
+  {
+    // New Study and a vibration study's own commands by the field's names of
+    // its two kinds (mitcad#6852), whole or begun; another study's not.
+    using mitcad::search::score;
+    using mitcad::search::withOtherNames;
+    const auto named = [](const char* id, const char* name) {
+      Candidate candidate;
+      candidate.id = QString::fromLatin1(id);
+      candidate.shown = QString::fromLatin1(name);
+      candidate.english = candidate.shown;
+      candidate.keywords = withOtherNames(candidate.id, {QStringLiteral("simulation")});
+      return candidate;
+    };
+    const std::vector<std::pair<const char*, const char*>> study = {
+        {"simulate.new_study", "New Study"},
+        {"simulate.vibration_shaking", "Shaking"},
+        {"simulate.vibration_damping", "Frequencies and Damping"},
+        {"simulate.vibration_results", "Vibration Results"}};
+    for (const auto& [id, name] : study) {
+      const Candidate command = named(id, name);
+      for (const char* text : {"harmonic response", "Harmonic", "random vibration", "random vib"}) {
+        CHECK(score(command, normalizedText(QString::fromLatin1(text))) == 4);
+      }
+    }
+    const Candidate fatigue = named("simulate.fatigue_results", "Fatigue Results");
+    CHECK(score(fatigue, normalizedText(QStringLiteral("harmonic response"))) == -1);
+    CHECK(score(fatigue, normalizedText(QStringLiteral("random vibration"))) == -1);
+  }
+  {
+    // The simulation studies by their names, their former names and the
+    // field's terms (mitcad#7166): New Study by all of them, a study's own
+    // commands by its own and not by another's. The names say none of them.
+    using mitcad::search::score;
+    const auto finds = [](const char* id, const char* text) {
+      Candidate command;
+      command.id = QString::fromLatin1(id);
+      command.shown = QStringLiteral("Z");
+      command.english = command.shown;
+      command.keywords = mitcad::search::withOtherNames(command.id, {});
+      return score(command, normalizedText(QString::fromLatin1(text))) >= 0;
+    };
+    for (const char* text : {"aerodynamics", "Aircraft", "drop", "Drop Test", "impact", "topology optimization",
+                             "harmonic response", "random vibration"}) {
+      CHECK(finds("simulate.new_study", text));
+    }
+    for (const char* id : {"simulate.aircraft_surfaces", "simulate.aircraft_controls", "simulate.aircraft_balance",
+                           "simulate.aircraft_conditions", "simulate.aerodynamics_results", "simulate.flight_modes",
+                           "simulate.test_flight"}) {
+      CHECK(finds(id, "aerodynamics"));
+      CHECK(finds(id, "aircraft"));
+      CHECK(!finds(id, "drop test"));
+    }
+    for (const char* id : {"simulate.topology_settings", "simulate.topology_history", "simulate.topology_shape",
+                           "simulate.topology_body"}) {
+      CHECK(finds(id, "topology optimization"));
+      CHECK(!finds(id, "aircraft"));
+    }
   }
   return failures;
 }

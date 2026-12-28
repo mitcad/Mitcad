@@ -153,8 +153,16 @@ for _ in $(seq 1 50); do
 done
 export DISPLAY=:77
 version=$(timeout 120 mitcad --version 2>&1) || fail launch "mitcad --version failed: $version"
+# With a saved interface language, whose catalogue the start through the link
+# /usr/bin/mitcad has to find in /opt/mitcad (mitcad#7064).
+export XDG_CONFIG_HOME=$HOME/.config
+settings=$XDG_CONFIG_HOME/Mitcad
+mkdir -p "$settings"
+printf '[interface]\nlanguage=es\n' > "$settings/Mitcad.conf"
 timeout 300 mitcad --demo --screenshot "$HOME/demo.png" > "$LOG/launch.log" 2>&1 ||
   fail launch "the screenshot run failed" "$LOG/launch.log"
+grep -qxF 'Language: es (preference)' "$LOG/launch.log" ||
+  fail launch "the saved interface language es is not used" "$LOG/launch.log"
 [ "$(head -c 4 "$HOME/demo.png" 2> /dev/null | od -An -c | tr -d ' ')" = '211PNG' ] || fail launch "no screenshot"
 kill "$xvfb" 2> /dev/null
 result launch ok "$(first_line "$version"), the demo block's screenshot ($(stat -c %s "$HOME/demo.png") bytes)"

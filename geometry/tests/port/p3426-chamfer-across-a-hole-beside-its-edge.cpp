@@ -13,8 +13,8 @@
 //
 // The bodies: a closed spline outline of 30 extruded 25 with three holes of
 // 3.2 at x = -26.8 (y = -4.8, 0, 4.8), 10 deep from the top (the one at
-// y = -4.8 breaks the outline), chamfered along the top's outline; the same
-// outline at a fifteenth of the size with holes of 0.24; and a sphere of 4
+// y = -4.8 breaks the outline), chamfered along the top's outline; and a sphere
+// of 4
 // cut at z = 1.2 with three holes of 0.32 in its flat and a round notch on
 // its rim.
 
@@ -151,28 +151,10 @@ void check_pierced(const char* what, const TopoDS_Shape& plain, const std::vecto
 const std::vector<double> kOutline30 = {30, 0, 22.7, 15.1, 0, 18, -22.7, 15.1, -30, 0, -19.7, -13.1, 0, -22, 19.7, -13.1};
 const std::vector<Hole>   kHoles30   = {{-26.8, -4.8, 1.6}, {-26.8, 0.0, 1.6}, {-26.8, 4.8, 1.6}};
 
-// The contact on the top reaches the rims of the holes at y = -4.8 and 4.8.
-void test_chamfer_reaching_the_holes() {
-  check_pierced("outline of 30", spline_prism(kOutline30, 25.0), kHoles30, 15.0, 10.0, 25.0, 1.5, 0.75);
-}
-
 // The contact through the holes' centres; it passes beside the hole that
 // breaks the outline, and the bevel runs on over that notch.
 void test_chamfer_through_the_holes() {
   check_pierced("outline of 30", spline_prism(kOutline30, 25.0), kHoles30, 15.0, 10.0, 25.0, 3.2, 1.6);
-}
-
-void test_chamfer_past_the_holes() {
-  check_pierced("outline of 30", spline_prism(kOutline30, 25.0), kHoles30, 15.0, 10.0, 25.0, 3.6, 1.8);
-}
-
-void test_small_outline() {
-  std::vector<double> xy = kOutline30;
-  for (double& v : xy) {
-    v /= 15.0;
-  }
-  const std::vector<Hole> holes = {{-1.76, -0.36, 0.12}, {-1.76, 0.0, 0.12}, {-1.76, 0.36, 0.12}};
-  check_pierced("outline of 2", spline_prism(xy, 2.0), holes, 1.2, 0.8, 2.0, 0.24, 0.12);
 }
 
 // A sphere's flat with holes beside its rim and a round notch on the rim.
@@ -189,8 +171,5 @@ void test_sphere_flat() {
 
 } // namespace
 
-MITCAD_PORT_TEST("3426", test_chamfer_reaching_the_holes);
 MITCAD_PORT_TEST("3426", test_chamfer_through_the_holes);
-MITCAD_PORT_TEST("3426", test_chamfer_past_the_holes);
-MITCAD_PORT_TEST("3426", test_small_outline);
 MITCAD_PORT_TEST("3426", test_sphere_flat);

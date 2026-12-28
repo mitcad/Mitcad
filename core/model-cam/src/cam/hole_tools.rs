@@ -15,10 +15,10 @@
 //! tool: one drill can't suit them all.
 //!
 //! A tapped hole's wall is its thread's minor diameter as modelled (an
-//! M3's 2.459): its drill is the tap drill, the major diameter less the
-//! pitch (2.5; an M8's 6.75), taken from Smaller by up to below it to
-//! [`TAP_DRILL_OVER`] above (an M8 gets the usual 6.8), the closest one;
-//! never Larger by up to.
+//! M3's 2.459): its drill is the tap drill the thread table gives
+//! (`ThreadData::tap_drill`: 2.5; an M8's 6.75; 1/2-14 NPT's 17.473),
+//! taken from Smaller by up to below it to [`TAP_DRILL_OVER`] above (an M8
+//! gets the usual 6.8), the closest one; never Larger by up to.
 
 use std::path::Path;
 
@@ -33,8 +33,8 @@ use crate::cam::{CamTool, ToolKind};
 pub const SMALLER: f64 = 0.1;
 pub const LARGER: f64 = 0.5;
 const EPS: f64 = 1e-6;
-/// How far over the tap drill (major less pitch) a tapped hole's drill
-/// may be: the usual sizes (6.8 for an M8's 6.75, 10.2 for an M12's 10.25).
+/// How far over the tap drill a tapped hole's drill may be: the usual
+/// sizes (6.8 for an M8's 6.75, 10.2 for an M12's 10.25).
 pub const TAP_DRILL_OVER: f64 = 0.1;
 /// Two holes' diameters within this are one diameter.
 const SAME_DIAMETER: f64 = 1e-3;
@@ -79,8 +79,7 @@ pub struct DrilledHole {
     /// below its depth.
     pub point_below: bool,
     pub through: bool,
-    /// A tapped hole's tap drill: its thread's major diameter less the
-    /// pitch.
+    /// A tapped hole's tap drill, as the thread table gives its thread's.
     pub tap_drill: Option<f64>,
     /// Its thread in words (`M8x1.25 - 6H`), for the answer's words.
     pub thread: Option<String>,
@@ -682,9 +681,10 @@ pub struct HolePlanAsk {
     pub tap_clearance: Option<f64>,
     /// The material a made tool's speeds are for when the setup has none
     /// (the user's made default Stock Material); the
-    /// setup itself is not changed.
+    /// setup itself is not changed. As a setup's `stock_material`; From Body
+    /// says nothing here.
     #[serde(default)]
-    pub material: Option<crate::cam::WorkMaterial>,
+    pub material: Option<crate::cam::StockMaterial>,
 }
 
 /// A group's tool chosen in Make Hole Operations (a machine tool number):

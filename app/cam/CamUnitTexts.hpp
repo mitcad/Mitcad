@@ -16,7 +16,7 @@
 namespace mitcad::cam {
 
 // An operation panel's Calculate… note, from cam_cutting_calculate's
-// answer: "Worked out for Mild steel 1040: cutting speed 394 ft/min, chip
+// answer: "Worked out for Steel 1040: cutting speed 394 ft/min, chip
 // load 0.00197 in, power 0.4 kW." and the model's notes, a line each.
 QString calculatedText(const QString& material, const QJsonObject& answer, const QString& unit,
                        const QLocale& locale = QLocale::system());

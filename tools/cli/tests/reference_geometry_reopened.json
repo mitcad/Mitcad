@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "Reference Geometry and Reference Edges saved linked and reopened (mitcad#3444): the design reference_geometry.json saved (cli.reference_geometry; wa 14, lc 20). Both references are still linked with the shapes they had: BC_PORT the tops 10 x 14 and 20 x 10, Pipe1 along a chain 30 long. They follow an edit (C 10 long: tops 140 + 100, the chain 20 long). Detached, they keep that shape while C becomes 25 long; saved so for cli.reference_geometry_detached_reopened and cli.reference_geometry_source_deleted."},
+  {"comment": "Reference Geometry and Reference Edges saved linked and reopened (mitcad#3444): the design reference_geometry.json saved (cli.reference_geometry; wa 14, lc 20). Both references are still linked with the shapes they had: BC_PORT the tops 10 x 14 and 20 x 10, Pipe1 along a chain 30 long. They follow an edit (C 10 long: tops 140 + 100, the chain 20 long). Detached, they keep that shape while C becomes 25 long."},
   {"expect": {"query": {"query": "timeline"}, "result": {"features": [
     {"uid": "F1"}, {"uid": "F2"}, {"uid": "F3", "source_link": "linked"},
     {"uid": "F4", "source_link": "linked"}, {"uid": "F5"}]}}},

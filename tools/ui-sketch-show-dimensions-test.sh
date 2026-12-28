@@ -203,7 +203,9 @@ profile_pick() {
   ui_step "close the menu"                 ui_key Escape
 }
 
-profile_pick docked
+if ui_layout_part docked; then
+  profile_pick docked
+fi
 profile_pick floating
 
 ui_finish 'UI Show Dimensions of a sketch outside sketch mode'

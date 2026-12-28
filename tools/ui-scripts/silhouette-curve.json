@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Silhouette Curve (mitcad#7003) for tools/ui-scripts/silhouette-curve.mitcad-ui: a cylinder of 20 mm diameter, 40 long, lying along X from the origin (Cylinder1, F1, F1.b0), its side face F1:side0."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "yz", "center": [0, 0], "diameter": 20, "height": 40, "operation": "new_body"}},
+  {"expect": {"feature": "Cylinder1", "status": "ok", "body": "F1.b0", "has_face": "F1:side0"}}
+]

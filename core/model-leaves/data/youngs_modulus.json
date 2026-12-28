@@ -3,6 +3,8 @@
   "property": "youngs_modulus",
   "unit": "MPa",
   "sources": {
+    "azom-1040": "AZoM - AISI 1040 Carbon Steel (UNS G10400), the middle of its 190 to 210 GPa, https://www.azom.com/article.aspx?ArticleID=6525",
+    "smiths-metal-centres-1": "Smiths Metal Centres - Acetal (POM-C and POM-H) data sheet, POM-C column, https://www.smithmetal.com/pdf/plastics/acetal.pdf",
     "basf-1": "BASF - Ultramid B3S R03 Uncolored (polyamide 6) product page, tensile modulus conditioned in room air (3500 MPa when dry), ISO 527-1/-2, https://products-asia.basf.com/products/ultramid-b3s-r03-uncolored-polyamide",
     "copper-development-assoc-1": "Copper Development Association - alloys.copper.org, C11000 data, https://alloys.copper.org/alloy/C11000",
     "copper-development-assoc-2": "Copper Development Association - alloys.copper.org, C26000 data, https://alloys.copper.org/alloy/C26000",
@@ -40,9 +42,14 @@
     "copper": {"value": 17000, "unit": "ksi", "source": "copper-development-assoc-1"},
     "brass": {"value": 16000, "unit": "ksi", "source": "copper-development-assoc-2"},
     "glass": {"value": 72, "unit": "GPa", "source": "pilkington-north-america-1"},
-    "resin_standard": {"value": 2675, "source": "formlabs-1"}
+    "resin_standard": {"value": 2675, "source": "formlabs-1"},
+    "steel_1040": {"value": 200, "unit": "GPa", "source": "azom-1040"},
+    "pom": {"value": 2800, "source": "smiths-metal-centres-1"}
   },
   "missing": [
-    "water"
+    "water",
+    "carbon_fiber",
+    "wood_balsa",
+    "wood_spruce"
   ]
 }

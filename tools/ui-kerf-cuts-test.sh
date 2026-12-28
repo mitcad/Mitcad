@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/KerfCutsCommands.cpp app/commands/ModifyCommands.cpp
+# check-all sources: app/commands/BoardResultLines.cpp app/commands/KerfCutsCommands.cpp app/commands/ModifyCommands.cpp
 # check-all sources: core/model/src/features/kerf_cuts.rs core/model/src/features/kerf_cuts core/model-leaves/src/features/kerf_cuts core/model-api/src/kerf_cuts.rs tools/cli
 # Kerf Cuts (mitcad/Mitcad#964) through the real UI, on a design mitcad-cli
 # makes in inches: a board 2000 x 100 x 20 mm (Box1, F1, Body1),
@@ -15,7 +15,7 @@
 # loaded, and at 5° one kerf, said to stay 0.02 in open. Then Specify By
 # Helix: Radius + Rise (Kerf Angle hidden, Hand, Rise per Turn and Turns
 # shown), radius 150 mm, rise 120 mm, 1.5 turns, a 3 mm kerf, Touching: the
-# helix line (1.5 turns, rises 4.724 in a turn, kerfs at 7.3°), OK; edited
+# helix line (turns: 1.5, rises 4.724 in a turn, kerfs at 7.3°), OK; edited
 # again: the helix loaded; Radius + Angle: Kerf Angle shown, Hand hidden at
 # 0° and shown at 30°.
 #
@@ -23,6 +23,9 @@
 # Usage: tools/ui-kerf-cuts-test.sh [screenshot.png]
 
 source "$(dirname "$0")/ui-test-lib.sh"
+
+# The space between a size and its unit in the result lines.
+NBSP=$'\xc2\xa0'
 
 # kerf_input shown|hidden <id>: whether the panel's input is laid out shown
 # or hidden (the last "Panel Kerf Cuts input <id> at x,y[ (hidden)]" line).
@@ -84,7 +87,7 @@ ui_expect_new "Preview Kerf Cuts: ok" "the kerfs previewed with blocklayer's spa
 # The count is a %n text: "16 cuts" with the English plurals, the rest the
 # same either way.
 ui_expect_log "Panel Kerf Cuts note result: 16 cut" "the result line's count"
-ui_expect_log " of 0.079 in at 1.237 in centers · 1.158 in wood between · kerfs 0.013 in open at 90°" \
+ui_expect_log " of 0.079${NBSP}in at 1.237${NBSP}in centers · 1.158${NBSP}in wood between · kerfs 0.013${NBSP}in open at 90°" \
   "the result line in inches"
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 ui_mark
@@ -101,7 +104,7 @@ ui_expect_new "Panel Kerf Cuts note result: 16 cut" "the loaded result line" 30
 # 5°: one kerf, still 0.52 mm (0.02 in) open at the bend.
 ui_mark
 ui_step "Angle 5°"                         ui_type_in "Panel Kerf Cuts input angle" "5 deg"
-ui_expect_new "Panel Kerf Cuts note result: 1 cut of 0.079 in, 0.02 in open at 5°" "one kerf, said open" 30
+ui_expect_new "Panel Kerf Cuts note result: 1 cut of 0.079${NBSP}in, 0.02${NBSP}in open at 5°" "one kerf, said open" 30
 
 echo "--- Helix: Radius + Rise"
 ui_step "Specify By: Helix: Radius + Rise" ui_choose "Panel Kerf Cuts input specify_by" 2
@@ -118,8 +121,8 @@ ui_step "Rise per Turn 120 mm"             ui_type_in "Panel Kerf Cuts input ris
 ui_step "Turns 1.5"                        ui_type_in "Panel Kerf Cuts input turns" "1.5"
 ui_step "Kerf Width 3 mm"                  ui_type_in "Panel Kerf Cuts input kerf_width" "3 mm"
 ui_step "Kerfs Close: Touching"            ui_choose "Panel Kerf Cuts input kerfs_close" -1
-ui_expect_new "1.5 turns" "the helix line has the turns" 30
-ui_expect_log "rises 4.724 in a turn" "the helix line has the rise"
+ui_expect_new "turns: 1.5" "the helix line has the turns" 30
+ui_expect_log "rises 4.724${NBSP}in a turn" "the helix line has the rise"
 ui_expect_log "kerfs at 7.3°" "the helix line has the kerf angle"
 ui_expect_log "on the center line" "the centres are on the center line"
 ui_mark
@@ -133,7 +136,7 @@ ui_expect_new "Panel Kerf Cuts note result: " "the loaded result line" 30
 kerf_input shown rise
 kerf_input shown turns
 kerf_input shown hand
-ui_expect_log "rises 4.724 in a turn" "the helix loaded"
+ui_expect_log "rises 4.724${NBSP}in a turn" "the helix loaded"
 ui_step "Specify By: Radius + Angle"       ui_choose "Panel Kerf Cuts input specify_by" -2
 kerf_input shown kerf_angle
 kerf_input shown angle

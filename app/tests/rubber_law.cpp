@@ -14,6 +14,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QLocale>
 
 namespace {
 
@@ -205,7 +206,10 @@ int rubberLawTests() {
   failures = 0;
   drafts();
   fits();
+  const QLocale previousLocale;
+  QLocale::setDefault(QLocale::c());
   results();
+  QLocale::setDefault(previousLocale);
   return failures;
 }
 

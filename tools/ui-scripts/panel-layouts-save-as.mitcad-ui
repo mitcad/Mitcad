@@ -20,7 +20,6 @@ expect-ever 'View area' 30
 wait-idle
 window-resize 1000 800
 window-move 10 10
-sleep 300
 wait-idle
 expect-dock-area browserDock left
 
@@ -53,7 +52,6 @@ command file.save_as
 focus-dialog '^Save As$' 30
 key ctrl+a
 type '${MITCAD_TEST_WORK}/renamed.mitcad'
-sleep 300
 key Return
 focus-main
 wait-log '^Saved ${MITCAD_TEST_WORK:re}/renamed[.]mitcad$' 20
@@ -101,7 +99,6 @@ command file.save_as
 focus-dialog '^Save As$' 30
 key ctrl+a
 type '${MITCAD_TEST_WORK}/fresh.mitcad'
-sleep 300
 key Return
 focus-main
 wait-log '^Saved ${MITCAD_TEST_WORK:re}/fresh[.]mitcad$' 20

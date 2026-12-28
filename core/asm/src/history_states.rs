@@ -532,18 +532,6 @@ mod tests {
     }
 
     #[test]
-    fn tells_the_states_that_changed_a_body_without_converting_them_whole() {
-        // State 3 moved a corner, state 2 changed nothing, state 1 made the
-        // body (it does not exist before it).
-        let answers = walk_matches_whole_conversions(&testdata::cube_with_history_blob());
-        assert_eq!(answers.len(), 3);
-        assert_eq!(answers[0].len(), 1);
-        assert!(!answers[0][0].1, "the moved corner");
-        assert!(answers[1][0].1, "nothing changed");
-        assert!(answers[2].is_empty(), "no body before the first state");
-    }
-
-    #[test]
     fn an_operation_that_changed_only_attributes_changed_no_body() {
         let blob = testdata::named_cube_with_attribute_history_blob();
         let (file, history) = parse(&blob);

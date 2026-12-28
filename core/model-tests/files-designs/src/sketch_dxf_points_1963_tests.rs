@@ -146,7 +146,10 @@ fn a_sketch_s_free_points_are_written_as_points_unless_left_out() {
 /// into `dir` and loaded with the mock kernel; None, and a note, when the
 /// private test files are not here.
 fn reported(dir: &Path) -> Option<Document<MockKernel>> {
-    let root = std::env::var("MITCAD_MITCAD_REPORTED").ok()?;
+    let Ok(root) = std::env::var("MITCAD_MITCAD_REPORTED") else {
+        eprintln!("skipped: MITCAD_MITCAD_REPORTED is not set");
+        return None;
+    };
     let zip = PathBuf::from(root)
         .join("github-408")
         .join("825x625.mitcad.zip");

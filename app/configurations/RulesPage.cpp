@@ -35,6 +35,7 @@
 #include "../framework/ParameterSuggest.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "RuleCanvas.hpp"
 #include "../framework/InputTurn.hpp"
@@ -172,8 +173,8 @@ RulesPage::RulesPage(RulesSource source, QWidget* parent) : QWidget(parent), m_s
   m_text->setObjectName(QStringLiteral("ruleText"));
   m_text->setLineWrapMode(QPlainTextEdit::NoWrap);
   m_text->setTabChangesFocus(true);
-  m_text->setToolTip(QStringLiteral("The rule as text, a line per part: when <condition> (or always), then "
-                                    "<action>, else <action>"));
+  m_text->setToolTip(QStringLiteral("The rule as text, a line per part: when <condition> or always, then <action>, "
+                                    "else <action>"));
   const int lineHeight = m_text->fontMetrics().lineSpacing();
   m_text->setMinimumHeight(lineHeight * 4 + 12);
   m_text->setMaximumHeight(lineHeight * 7 + 12);
@@ -652,7 +653,8 @@ void RulesPage::updateStatus() {
   m_canvas->setValidation(shown, std::move(marks));
   if (text != m_loggedStatus) {
     m_loggedStatus = text;
-    qDebug().noquote() << QStringLiteral("Rules status: %1").arg(text.isEmpty() ? QStringLiteral("none") : text);
+    qDebug().noquote() << QStringLiteral("Rules status: %1")
+                              .arg(text.isEmpty() ? QStringLiteral("none") : logname::text(text));
     if (!text.isEmpty()) {
       qDebug().noquote() << QStringLiteral("Rules status level: %1").arg(noticeLevelName(level));
     }
@@ -727,7 +729,7 @@ bool RulesPage::applyText() {
   if (!ruleFromText(m_text->toPlainText(), current, m_infos, &read, &problem)) {
     m_textProblem = problem.text();
     markText(problem);
-    qDebug().noquote() << QStringLiteral("Rule text not read: %1").arg(m_textProblem);
+    qDebug().noquote() << QStringLiteral("Rule text not read: %1").arg(logname::text(m_textProblem));
     updateStatus();
     return false;
   }
@@ -928,7 +930,7 @@ void RulesPage::listEdited(int index) {
       }
     }
     if (!refused.isEmpty()) {
-      qDebug().noquote() << QStringLiteral("Rules rename refused: %1").arg(refused);
+      qDebug().noquote() << QStringLiteral("Rules rename refused: %1").arg(logname::text(refused));
       fillList();
       // A refused change: an error (mitcad#1051).
       showStatusLine(refused, NoticeLevel::Error);
@@ -977,11 +979,11 @@ void RulesPage::commit(std::vector<Rule> rules, const QString& what) {
     m_refusalProblems = m_source.tryRules
                             ? m_source.tryRules(array).value(QStringLiteral("rule_problems")).toArray()
                             : QJsonArray();
-    qDebug().noquote() << QStringLiteral("Rules refused: %1: %2").arg(what, m_refusal);
+    qDebug().noquote() << QStringLiteral("Rules refused: %1: %2").arg(what, logname::text(m_refusal));
   } else {
     m_refusal.clear();
     m_refusalProblems = QJsonArray();
-    qDebug().noquote() << QStringLiteral("Rules not saved yet: %1").arg(what);
+    qDebug().noquote() << QStringLiteral("Rules not saved yet: %1").arg(logname::text(what));
   }
   m_drafts.push_back(std::move(previous));
   fillList();

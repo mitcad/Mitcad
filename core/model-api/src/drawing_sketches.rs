@@ -346,7 +346,7 @@ impl Place<'_, '_> {
     /// which may lie in the gap of a break.
     fn text_point(&self, sketch: &ViewSketch, p: P2) -> Result<P2, String> {
         if !(p[0].is_finite() && p[1].is_finite()) {
-            return Err("a point is two numbers of millimetres".to_owned());
+            return Err("a point is two numbers of millimeters".to_owned());
         }
         Ok(sketch.from_view(self.map.view_point(p)))
     }
@@ -653,6 +653,7 @@ fn set_edge_style(
         pattern: PenPattern::Continuous,
         shown: true,
         color: None,
+        plain: false,
     };
     if style.edge.is_none() {
         return Err(NOT_PROJECTABLE.to_owned());
@@ -1061,6 +1062,10 @@ fn pick_of<K: Kernel>(
     if pick.edge.is_none() || pick.point.is_some() {
         return Err(NOT_PROJECTABLE.to_owned());
     }
+    // A free-form edge is not its chord (mitcad#6952).
+    if doc.sees_free_form(view, &pick) {
+        return Err(NOT_PROJECTABLE.to_owned());
+    }
     let seen = seen_pick(doc, view, &pick)?;
     Ok((LinkSource::Edge(Box::new(pick)), seen))
 }
@@ -1124,7 +1129,7 @@ fn apply<K: Kernel>(
             let p = place.sketch_point(sketch, through)?;
             let radius = (p[0] - c[0]).hypot(p[1] - c[1]);
             if radius.is_nan() || radius <= 1e-9 {
-                return Err("a circle has a size: its point lies on its centre".to_owned());
+                return Err("a circle has a size: its point lies on its center".to_owned());
             }
             new_curve(
                 sketch,
@@ -1151,7 +1156,7 @@ fn apply<K: Kernel>(
             let radius = (s[0] - c[0]).hypot(s[1] - c[1]);
             let toward = (e[1] - c[1]).atan2(e[0] - c[0]);
             if radius.is_nan() || radius <= 1e-9 || center == start {
-                return Err("an arc has a size: its start lies on its centre".to_owned());
+                return Err("an arc has a size: its start lies on its center".to_owned());
             }
             let end_point =
                 sketch.add_point([c[0] + radius * toward.cos(), c[1] + radius * toward.sin()]);

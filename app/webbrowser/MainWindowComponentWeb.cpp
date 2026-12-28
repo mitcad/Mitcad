@@ -235,7 +235,7 @@ void downloadBrowserPackage(QWidget* window, BrowserComponentDownload* download,
         download->deleteLater();
       }
       if (!install.component) {
-        qWarning().noquote() << QStringLiteral("Component from Web: %1").arg(install.error);
+        qWarning().noquote() << QStringLiteral("Component from Web: %1").arg(logname::text(install.error));
       }
       if (window) {
         done(install.component, install.component ? QString() : install.error);
@@ -255,7 +255,8 @@ CreateComponentBrowserFunction loadBrowserModule(const BrowserComponentInfo& com
   const QString path = QDir(component.folder).filePath(component.module);
   QLibrary* library = loadBrowserModuleFile(path, error);
   if (library == nullptr) {
-    qWarning().noquote() << QStringLiteral("Component from Web: the browser module did not load: %1").arg(*error);
+    qWarning().noquote() << QStringLiteral("Component from Web: the browser module did not load: %1")
+                                .arg(logname::text(*error));
     return nullptr;
   }
   // The interface first (mitcad#2289): a module of another one may lack
@@ -265,7 +266,8 @@ CreateComponentBrowserFunction loadBrowserModule(const BrowserComponentInfo& com
   const auto abi = reinterpret_cast<ComponentBrowserAbiFunction>(library->resolve(kComponentBrowserAbiSymbol));
   if (abi == nullptr) {
     *error = library->errorString();
-    qWarning().noquote() << QStringLiteral("Component from Web: the browser module did not load: %1").arg(*error);
+    qWarning().noquote() << QStringLiteral("Component from Web: the browser module did not load: %1")
+                                .arg(logname::text(*error));
     return nullptr;
   }
   const int moduleAbi = abi();
@@ -283,11 +285,18 @@ CreateComponentBrowserFunction loadBrowserModule(const BrowserComponentInfo& com
       reinterpret_cast<CreateTutorialPageFunction>(library->resolve(kCreateTutorialPageSymbol));
   if (create == nullptr || createTutorial == nullptr) {
     *error = library->errorString();
-    qWarning().noquote() << QStringLiteral("Component from Web: the browser module did not load: %1").arg(*error);
+    qWarning().noquote() << QStringLiteral("Component from Web: the browser module did not load: %1")
+                                .arg(logname::text(*error));
     return nullptr;
   }
   loaded.create = create;
   loaded.createTutorial = createTutorial;
+  // Not part of the interface: a component built before mitcad#7048 has no
+  // such entry; where it does not share the application's variables
+  // (Windows), the names in its log lines stay without a mark.
+  if (const auto marks = reinterpret_cast<LogMarksFunction>(library->resolve(kLogMarksSymbol))) {
+    marks(&logname::detail::g_marking);
+  }
   // Not part of the interface: a component of the same interface built
   // before mitcad#2615 has no such entry and shows no tutorials.
   const auto guards = reinterpret_cast<tutorialrules::TutorialPageGuardsFunction>(
@@ -482,14 +491,14 @@ void MainWindow::registerComponentWebCommand() {
     const WebFileCheck check = checkWebFileName(file);
     if (check.kind != WebFileKind::Component && check.kind != WebFileKind::Document) {
       qWarning().noquote() << QStringLiteral("Component from Web: the test file %1 is refused: %2")
-                                  .arg(logname::file(file), check.note);
+                                  .arg(logname::file(file), logname::text(check.note));
       return;
     }
     QString note;
     const WebImportResult result = importWebDownload(testFile, check.kind, &note);
     if (result == WebImportResult::Failed) {
       qWarning().noquote() << QStringLiteral("Component from Web: the test file %1 was not imported: %2")
-                                  .arg(logname::file(file), note);
+                                  .arg(logname::file(file), logname::text(note));
     } else if (result == WebImportResult::Waiting) {
       // The note the browser shows under its page.
       qInfo().noquote() << QStringLiteral("Component from Web: the test file's note: %1").arg(note);
@@ -543,7 +552,7 @@ void MainWindow::withBrowserComponent(const QString& title, const QString& quest
     downloadBrowserComponent(browserInterfaceMessage(kComponentBrowserAbi, installed->abi), title, question, then);
     return;
   }
-  qInfo().noquote() << QStringLiteral("Component from Web: %1").arg(problem);
+  qInfo().noquote() << QStringLiteral("Component from Web: %1").arg(logname::text(problem));
   downloadBrowserComponent(QString(), title, question, then);
 }
 
@@ -721,7 +730,8 @@ void MainWindow::replaceTutorialBrowserComponent(const BrowserComponentInfo& com
   const QString installedVersion = component.version;
   connect(download, &BrowserComponentDownload::failed, this, [this, download, title, lead](const QString& message) {
     download->deleteLater();
-    qWarning().noquote() << QStringLiteral("Tutorials: the newer web browser component was not had: %1").arg(message);
+    qWarning().noquote() << QStringLiteral("Tutorials: the newer web browser component was not had: %1")
+                                .arg(logname::text(message));
     sheetWarning(this, title, tutorialComponentFailedMessage(lead, message));
   });
   connect(download, &BrowserComponentDownload::manifestFetched, this,
@@ -732,7 +742,8 @@ void MainWindow::replaceTutorialBrowserComponent(const BrowserComponentInfo& com
     switch (tutorialComponentRecovery(offer)) {
     case TutorialComponentRecovery::Unchecked:
       download->deleteLater();
-      qWarning().noquote() << QStringLiteral("Tutorials: the update manifest was refused: %1").arg(error);
+      qWarning().noquote() << QStringLiteral("Tutorials: the update manifest was refused: %1")
+                                  .arg(logname::text(error));
       sheetWarning(this, title,
                    tutorialComponentFailedMessage(
                        lead, tr("The web browser component could not be checked: %1")
@@ -807,7 +818,7 @@ void MainWindow::updateBrowserComponent(const BrowserComponentInfo& component) {
     if (offer.status != BrowserOffer::Status::Available || offer.expired) {
       qInfo().noquote() << QStringLiteral("Component from Web: the web browser component %1 is current%2")
                                .arg(installedVersion,
-                                    error.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(error));
+                                    error.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(logname::text(error)));
       download->deleteLater();
       return;
     }
@@ -826,7 +837,7 @@ void MainWindow::updateBrowserComponent(const BrowserComponentInfo& component) {
         if (!install.component) {
           qWarning().noquote()
               << QStringLiteral("Component from Web: the update of the web browser component failed: %1")
-                     .arg(install.error);
+                     .arg(logname::text(install.error));
           return;
         }
         if (window) {
@@ -1057,7 +1068,8 @@ void MainWindow::groundWebBase() {
     occurrences =
         queryObject({{QStringLiteral("query"), QStringLiteral("components")}}).value(QStringLiteral("occurrences")).toArray();
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Component from Web: the base not grounded: %1").arg(errorText(e));
+    qWarning().noquote() << QStringLiteral("Component from Web: the base not grounded: %1")
+                                .arg(logname::text(errorText(e)));
     return;
   }
   // Taken back meanwhile (an undo), or grounded or freed by hand since:
@@ -1080,7 +1092,7 @@ void MainWindow::groundWebBase() {
   if (!runModelCommand(cmd("ground_occurrence", {{QStringLiteral("occurrence"), base.occurrence},
                                                  {QStringLiteral("grounded"), true}}))) {
     qInfo().noquote() << QStringLiteral("Component from Web: %1 not grounded as the base: %2")
-                             .arg(base.occurrence, m_lastError);
+                             .arg(base.occurrence, logname::text(m_lastError));
     return;
   }
   // One undo step with the insert (and the placement folded into it) while
@@ -1107,7 +1119,7 @@ void MainWindow::freeWebBase() {
   if (!runModelCommand(cmd("ground_occurrence", {{QStringLiteral("occurrence"), m_webBase->occurrence},
                                                  {QStringLiteral("grounded"), false}}))) {
     qInfo().noquote() << QStringLiteral("Component from Web: %1 not freed for Move: %2")
-                             .arg(m_webBase->occurrence, m_lastError);
+                             .arg(m_webBase->occurrence, logname::text(m_lastError));
     return;
   }
   if (undoDepth() > depth) {
@@ -1176,7 +1188,7 @@ void MainWindow::placeWebDownload(const WebPlacement& placement) {
   // when the placement is refused.
   if (!runModelCommand(cmd("undo"))) {
     qInfo().noquote() << QStringLiteral("Component from Web: the Move of %1 stays in the timeline: %2")
-                             .arg(name, m_lastError);
+                             .arg(name, logname::text(m_lastError));
     return;
   }
   if (!runModelCommand(cmd("set_occurrence_transform", {{QStringLiteral("occurrence"), placement.occurrence},
@@ -1185,7 +1197,8 @@ void MainWindow::placeWebDownload(const WebPlacement& placement) {
     // group with a grounded one): the Move comes back.
     const QString why = m_lastError;
     runModelCommand(cmd("redo"));
-    qInfo().noquote() << QStringLiteral("Component from Web: the Move of %1 stays in the timeline: %2").arg(name, why);
+    qInfo().noquote() << QStringLiteral("Component from Web: the Move of %1 stays in the timeline: %2")
+                             .arg(name, logname::text(why));
     return;
   }
   // The insert and its placement one undo step, while the insert is the
@@ -1345,7 +1358,7 @@ QString MainWindow::insertLibraryCopyForMount() {
   QJsonObject made;
   if (!runModelCommand(command, &made)) {
     qInfo().noquote() << QStringLiteral("Mount Component: the library part %1 was not inserted: %2")
-                             .arg(choice.component, m_lastError);
+                             .arg(choice.component, logname::text(m_lastError));
     return QString();
   }
   const QString path = occurrencePath(
@@ -1405,13 +1418,17 @@ void MainWindow::arriveForMount(const QString& component, const QString& occurre
       }
     }
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Mount Component: the box of %1 not known: %2").arg(component, errorText(e));
+    qWarning().noquote() << QStringLiteral("Mount Component: the box of %1 not known: %2")
+                                .arg(component, logname::text(errorText(e)));
   }
   // Its centre to the view's middle: the move given in the coordinates of
   // the component that holds the occurrence.
   if (low.X() <= high.X()) {
     const gp_XYZ centre = (low + high) / 2.0;
-    const gp_Vec move(m_viewer->camera().target.XYZ() - centre);
+    // The view's middle as it is without the view for a mount face
+    // (mitcad#7326): a component brought in while another one is shown.
+    const CameraState camera = m_mountViewBefore ? *m_mountViewBefore : m_viewer->pendingCamera();
+    const gp_Vec move(camera.target.XYZ() - centre);
     const QJsonObject node = occurrenceNode(
         queryObject({{QStringLiteral("query"), QStringLiteral("components")}}).value(QStringLiteral("occurrences")).toArray(),
         occurrence);
@@ -1446,14 +1463,10 @@ void MainWindow::arriveForMount(const QString& component, const QString& occurre
                 .value(QStringLiteral("setup"))
                 .toBool();
   } catch (const std::exception& e) {
-    qDebug().noquote() << QStringLiteral("build_mount_holes: %1").arg(errorText(e));
+    qDebug().noquote() << QStringLiteral("build_mount_holes: %1").arg(logname::text(errorText(e)));
   }
-  if (!setup && m_controller != nullptr) {
-    SelectionItem item;
-    item.kind = SelectKind::Component;
-    item.owner = component;
-    item.occurrence = path;
-    m_mountIsolated = m_controller->isolateItems(Selection{item});
+  if (!setup) {
+    isolateForMount(component, path);
   }
   qInfo().noquote() << QStringLiteral("Mount Component: %1 placed at the view's middle%2")
                            .arg(component, m_mountIsolated ? QStringLiteral(", isolated for its mount setup") : QString());
@@ -1464,23 +1477,32 @@ void MainWindow::endMountIsolation() {
     return;
   }
   m_mountIsolated = false;
+  const QString path = std::exchange(m_mountIsolatedPath, QString());
+  const Selection before = std::exchange(m_mountIsolationBefore, Selection());
+  const auto showAgain = [this, path, before] {
+    // An isolation the component is no longer in is not the mount's: the
+    // user's own meanwhile, or the design as it was before a Replace
+    // Component taken back.
+    const bool own = std::any_of(m_isolation.cbegin(), m_isolation.cend(),
+                                 [&path](const SelectionItem& item) { return item.occurrence == path; });
+    if (m_controller != nullptr && own) {
+      if (before.isEmpty()) {
+        m_controller->unisolate();
+      } else if (before != m_isolation) {
+        m_controller->isolateItems(before); // the user's own comes back
+      }
+    }
+    qInfo().noquote() << QStringLiteral("Mount Component: the isolation for the mount setup ended");
+  };
   // The panel's end (CommandDef::ended) comes while its session still
   // holds the view, and the session refuses a visibility change once it
   // has ended ("Unisolate refused", mitcad#4533: Cancel left the component
   // isolated): the isolation is ended right after, outside the session.
   if (m_mode == Mode::Command && m_session && m_session->done()) {
-    QTimer::singleShot(0, this, [this] {
-      if (m_controller != nullptr) {
-        m_controller->unisolate();
-      }
-      qInfo().noquote() << QStringLiteral("Mount Component: the isolation for the mount setup ended");
-    });
+    QTimer::singleShot(0, this, showAgain);
     return;
   }
-  if (m_controller != nullptr) {
-    m_controller->unisolate();
-  }
-  qInfo().noquote() << QStringLiteral("Mount Component: the isolation for the mount setup ended");
+  showAgain();
 }
 
 } // namespace mitcad

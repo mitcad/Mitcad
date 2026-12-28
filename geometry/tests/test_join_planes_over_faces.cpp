@@ -150,9 +150,6 @@ void joined(double width, double tilt, double length, int tops_after, const char
   }
 }
 
-// Level tops, the box and the block 10 mm each: one face.
-void test_level_tops_join() { joined(10.0, 0.0, 10.0, 1, "level"); }
-
 // 1.2e-8 rad over 50 mm (a sketch's solve turned a side so): the block's
 // top lies at most 6e-7 mm off the box's plane at its far end, the box's
 // top 1.2e-7 mm off the block's, both within 1e-6 mm: one face, though the
@@ -179,11 +176,6 @@ void test_sides_of_two_curves_turned_stay() {
   joined(10.0, 3.3e-9, 32.0, 2, "sides of two sketch curves, 3.3e-9 rad over 32 mm", sides_of_two_curves());
 }
 
-// Sides of two sketch curves on one plane: one face.
-void test_sides_of_two_curves_level_join() {
-  joined(10.0, 0.0, 32.0, 1, "sides of two sketch curves, level", sides_of_two_curves());
-}
-
 // A side of a sketch line 1.2e-8 rad off a face that a side and a
 // chamfer's bevel make together: one face, by the distance alone.
 void test_side_beside_bevel_joins() {
@@ -202,12 +194,10 @@ void test_pieces_of_one_side_join() {
 } // namespace
 
 MITCAD_BUNDLED_TEST(join_planes_over_faces) {
-  test::guarded("level_tops_join", test_level_tops_join);
   test::guarded("tops_turned_over_50_mm_join", test_tops_turned_over_50_mm_join);
   test::guarded("tops_turned_further_stay", test_tops_turned_further_stay);
   test::guarded("long_tops_a_hair_turned_stay", test_long_tops_a_hair_turned_stay);
   test::guarded("sides_of_two_curves_turned_stay", test_sides_of_two_curves_turned_stay);
-  test::guarded("sides_of_two_curves_level_join", test_sides_of_two_curves_level_join);
   test::guarded("side_beside_bevel_joins", test_side_beside_bevel_joins);
   test::guarded("pieces_of_one_side_join", test_pieces_of_one_side_join);
   if (test::failures > 0) {

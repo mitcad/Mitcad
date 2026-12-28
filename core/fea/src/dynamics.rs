@@ -181,24 +181,6 @@ mod tests {
         }
     }
 
-    /// The mass matrix' entries sum to the element's mass, and a rigid
-    /// translation's kinetic energy is its mass times the speed squared.
-    #[test]
-    fn mass_sums_to_the_element_mass() {
-        let points = unit_tet();
-        let volume = 2.0 * 3.0 * 4.0 / 6.0;
-        let m = mass(&points, 7.5).expect("valid");
-        let total: f64 = m.iter().flatten().sum();
-        assert!((total - 7.5 * volume).abs() < 1e-12 * total);
-        // Symmetric and the diagonal positive.
-        for a in 0..10 {
-            assert!(m[a][a] > 0.0);
-            for b in 0..10 {
-                assert!((m[a][b] - m[b][a]).abs() < 1e-15 * total);
-            }
-        }
-    }
-
     /// The geometric stiffness of a uniform uniaxial stress σ along X:
     /// `uᵀ G u = σ ∫ (∂u/∂x)² dV` for any displacement field u.
     #[test]

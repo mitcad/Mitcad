@@ -13,6 +13,7 @@
 #include <QWidget>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "Dialogs.hpp"
 
 namespace mitcad {
@@ -61,7 +62,7 @@ bool moveToNewComponents(QWidget* parent, const HybridModel& model, const QJsonO
     plan = model.query(query);
   } catch (const std::exception& e) {
     const QString error = mitcad::modelMessage(e.what());
-    qDebug().noquote() << QStringLiteral("Move to Component refused: %1").arg(error);
+    qDebug().noquote() << QStringLiteral("Move to Component refused: %1").arg(logname::text(error));
     sheetWarning(parent, what, error);
     return false;
   }
@@ -71,7 +72,8 @@ bool moveToNewComponents(QWidget* parent, const HybridModel& model, const QJsonO
     for (const QJsonValue& problem : problems) {
       lines << problem.toString();
     }
-    qDebug().noquote() << QStringLiteral("Move to Component refused: %1").arg(lines.join(QStringLiteral("; ")));
+    qDebug().noquote() << QStringLiteral("Move to Component refused: %1")
+                              .arg(logname::text(lines.join(QStringLiteral("; "))));
     sheetWarning(parent, what, lines.join(QLatin1Char('\n')));
     return false;
   }

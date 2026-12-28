@@ -188,6 +188,12 @@ fn held(
     let (number, center, radius, rim, tip) = balloon(&items);
     let (number_was, center_was, _, _, tip_was) = balloon(before);
     assert_eq!(number, number_was, "{snap}");
+    let at = point(&item_with(&items, "text")["at"]);
+    let at_was = point(&item_with(before, "text")["at"]);
+    assert!(
+        close(at, [at_was[0] + moved[0], at_was[1] + moved[1]]),
+        "the number at {at:?} from {at_was:?} by {moved:?}"
+    );
     assert!(
         close(center, [center_was[0] + moved[0], center_was[1] + moved[1]]),
         "{center:?} from {center_was:?} by {moved:?}"

@@ -60,9 +60,9 @@ CommandDef convertMeshCommand(const CommandContext& context) {
             return faceted(state) ? QObject::tr("Weld Tolerance") : QObject::tr("Tolerance");
           })
           .withTooltip(
-              QObject::tr("Corners closer than this become one (Analytic: the faces' distance from the mesh)")),
+              QObject::tr("Corners closer than this become one; for Analytic, the faces' distance from the mesh")),
       valueInput(QStringLiteral("angle"), QObject::tr("Merge Angle"), ValueKind::Angle, QStringLiteral("0.5 deg"))
-          .withTooltip(QObject::tr("Neighbouring triangles whose normals lie within this angle become one flat "
+          .withTooltip(QObject::tr("Neighboring triangles whose normals lie within this angle become one flat "
                                    "face"))
           .withVisible(faceted),
   };

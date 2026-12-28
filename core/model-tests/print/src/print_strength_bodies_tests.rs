@@ -106,3 +106,88 @@ fn a_body_of_other_print_settings_is_named() {
     command(&mut doc, setting("F4.b0", "perimeters", json!(5)));
     assert_eq!(different(&doc).len(), 1);
 }
+
+/// One body placed twice, the second time turned: its print orientation
+/// turns with it, so the two are not printed alike in the design's axes. The
+/// first placement's direction was taken for both (mitcad#6634).
+#[test]
+fn a_body_placed_twice_and_turned_is_built_two_ways() {
+    let mut doc = Document::new(MockKernel::default());
+    // The print values come with an estimate of the bodies' volumes.
+    doc.kernel().physical.set(true);
+    let answer = |doc: &mut Document<MockKernel>, request: Value| -> Value {
+        let answer = doc
+            .command(&request.to_string())
+            .unwrap_or_else(|e| panic!("{request}: {e}"));
+        serde_json::from_str(&answer).expect("JSON")
+    };
+    let made = answer(&mut doc, json!({"cmd": "create_component", "name": "Bar"}));
+    let first = made["occurrence"].as_str().expect("a path").to_owned();
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+               "length": 20, "width": 20, "height": 60, "operation": "new_body"}}),
+    );
+    for (key, value) in [
+        ("layer_height", json!(0.2)),
+        ("extrusion_width", json!(0.45)),
+        ("perimeters", json!(2)),
+        ("top_solid_layers", json!(4)),
+        ("bottom_solid_layers", json!(3)),
+        ("fill_density", json!(20)),
+        ("fill_pattern", json!("gyroid")),
+    ] {
+        command(&mut doc, setting("F1.b0", key, value));
+    }
+    command(
+        &mut doc,
+        json!({"cmd": "set_print_orientation", "uid": "F1.b0", "down": [0, 0, -1]}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "activate_component", "component": "C0"}),
+    );
+    let copied = answer(
+        &mut doc,
+        json!({"cmd": "copy_occurrence", "occurrence": first,
+               "transform": {"translation": [100, 0, 0]}}),
+    );
+    let second = copied["occurrence"].as_str().expect("a path").to_owned();
+    let turn = |doc: &mut Document<MockKernel>, axis: [i32; 3]| {
+        command(
+            doc,
+            json!({"cmd": "set_occurrence_transform", "occurrence": second,
+                   "transform": {"translation": [100, 0, 0],
+                                 "rotation": {"axis": axis, "angle": "90 deg"}}}),
+        );
+    };
+    let placed = |occurrence: &str| json!({"body": "F1.b0", "occurrence": occurrence});
+    command(
+        &mut doc,
+        json!({"cmd": "add_simulation_study", "name": "Print", "kind": "print_strength",
+               "bodies": [placed(&first), placed(&second)]}),
+    );
+    // Moved, and turned about its build direction, it is printed alike.
+    assert_eq!(different(&doc), Vec::<String>::new());
+    turn(&mut doc, [0, 0, 1]);
+    assert_eq!(different(&doc), Vec::<String>::new());
+    // Laid down about Y, its layers are stacked along X.
+    turn(&mut doc, [0, 1, 0]);
+    assert_eq!(different(&doc).len(), 1);
+    command(
+        &mut doc,
+        json!({"cmd": "edit_simulation_study", "name": "Print", "bodies": [placed(&second)]}),
+    );
+    assert_eq!(different(&doc), Vec::<String>::new());
+    let print = doc
+        .query(&json!({"query": "simulation_print", "study": "Print"}).to_string())
+        .expect("the print values");
+    let print: Value = serde_json::from_str(&print).expect("JSON");
+    let build: [f64; 3] =
+        serde_json::from_value(print["values"]["build_direction"]["value"].clone())
+            .expect("a direction");
+    assert!(
+        (build[0] - 1.0).abs() < 1e-9 && build[1].abs() < 1e-9 && build[2].abs() < 1e-9,
+        "{build:?}"
+    );
+}

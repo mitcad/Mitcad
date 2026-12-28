@@ -29,7 +29,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # One folder of its own under build/, written again by each run.
-work=$root/build/ui-sketch-constraint-pick-color
+work=$root/build/ui-sketch-constraint-pick-color${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
 ui_clear_design_locks "$work"
@@ -65,5 +65,7 @@ run_layout() {
 
 ui_start_display
 run_layout floating '#00ffff' light 1
-run_layout docked '#ffb000' dark 3
+if ui_layout_part docked; then
+  run_layout docked '#ffb000' dark 3
+fi
 ui_finish 'UI sketch constraint pick color'

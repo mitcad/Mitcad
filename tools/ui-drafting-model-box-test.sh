@@ -15,8 +15,7 @@
 # Linear, Aligned, Angular and Ordinate typed dimensioning them by corners
 # snapped and sides picked, each tied to its box, and Stretch moving the
 # boxes' sides with the dimensions following; a slot drawn by Polyline
-# with an arc segment, Radius, Diameter and Arc Length on the arc segment
-# clicked, following it stretched (mitcad#5350).
+# with an arc segment, Radius on the arc segment clicked (mitcad#5350).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-model-box-test.sh
@@ -43,6 +42,6 @@ ui_expect_log 'Drawing tool Rectangle runs rectangle in the model space' "the ri
 ui_expect_log '"undo":"Rectangle in the model space of ' 'the rectangle drawn by clicks'
 ui_expect_log 'Drawing tool Dimension runs dim_linear in the model space' "the ribbon's Dimension ran on the Model tab"
 ui_expect_log '"undo":"Stretch in the model space of ' 'the boxes stretched'
-ui_expect_log '"undo":"Arc Length in the model space of ' "the polyline's arc segment dimensioned"
+ui_expect_log '"undo":"Radius in the model space of ' "the polyline's arc segment dimensioned"
 ui_expect_log 'TestDriver: done' 'the boxes drawn and dimensioned, the dimensions following them'
 ui_finish 'UI drafting Model tab box'

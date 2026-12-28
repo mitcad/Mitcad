@@ -6,7 +6,9 @@
 //! - **Standard libraries** listed (`cam_tool_libraries`), made, renamed
 //!   or taken out (`cam_tool_library_put`, `cam_tool_library_delete`), and
 //!   their tools put or taken out (`cam_tool_library_tool_put`,
-//!   `cam_tool_library_tool_delete`). Only the files change.
+//!   `cam_tool_library_tool_delete`). Only the files change. A copy of a
+//!   default library gets the tools MitCad has added since
+//!   (`cam_default_tools`, `cam_default_tools_add`).
 //! - **Tool cribs** (a library machine's tools): a library tool added as a
 //!   numbered entry (`cam_crib_add`), how each entry stands to its library
 //!   tool with the fields that differ (`cam_crib_changes`), entries updated
@@ -34,6 +36,7 @@ use serde_json::{Value, json};
 
 use super::super::{Document, ModelError, invalid};
 use crate::cam::library::{self, CamLibrary, LibraryMachine};
+use crate::cam::places;
 use crate::cam::tool_files;
 use crate::cam::tool_library::{
     self as tl, CribStatus, CribToolRef, LibraryTool, LibraryToolRef, ToolLibrary, as_library_tool,
@@ -155,6 +158,7 @@ fn library_json(l: &ToolLibrary) -> Value {
         "name": l.name,
         "version": l.version,
         "path": l.path.display().to_string(),
+        "revision": places::revision(&l.path),
         "tools": l.tools,
     })
 }
@@ -202,6 +206,32 @@ pub trait CamToolLibrariesCommands<K: Kernel> {
         tool: &CamToolInput,
         expected: Option<u32>,
     ) -> Result<(LibraryTool, u32), ModelError>;
+
+    /// The `cam_default_tools` query: what MitCad's default library `file`
+    /// has that the copy in the library folder has not
+    /// ([`tl::default_tools_for`]): `{tools: [{id, version, tool, changes,
+    /// edited}]}`, `changes` the fields that differ, null for a tool the
+    /// copy has not, `edited` whether the user changed the copy's.
+    fn cam_default_tools_json(
+        &self,
+        kind: CamLibrary,
+        project: Option<&Path>,
+        file: &str,
+    ) -> Result<Value, ModelError>;
+
+    /// Puts tools of MitCad's default library into its copy
+    /// (`cam_default_tools_add`): those of `ids` among
+    /// [`tl::default_tools_for`], when left out every one but those the user
+    /// changed in the copy; the copy's other tools stay as they are. Returns the ids added, those changed and the
+    /// file's version (as it was when nothing was put).
+    fn add_cam_default_tools(
+        &self,
+        kind: CamLibrary,
+        project: Option<&Path>,
+        file: &str,
+        ids: Option<&[String]>,
+        expected: Option<u32>,
+    ) -> Result<(Vec<String>, Vec<String>, u32), ModelError>;
 
     /// Takes a tool out of a standard library
     /// (`cam_tool_library_tool_delete`); the file's new version.
@@ -286,14 +316,15 @@ pub trait CamToolLibrariesCommands<K: Kernel> {
 
     /// Gives a crib entry's own field back to its library tool
     /// (`cam_crib_back_to_library`): the library's value, kept as its own
-    /// no longer. The file's new version.
+    /// no longer; without a field every field where the entry differs from
+    /// it (mitcad#7226: Reset All). The file's new version.
     fn cam_crib_back_to_library(
         &self,
         kind: CamLibrary,
         project: Option<&Path>,
         machine: &str,
         number: u32,
-        field: &str,
+        field: Option<&str>,
         expected: Option<u32>,
     ) -> Result<u32, ModelError>;
 
@@ -311,12 +342,14 @@ pub trait CamToolLibrariesCommands<K: Kernel> {
 
     /// Updates the design's tools of `numbers` from the machine's crib
     /// (`cam_design_tool_update`, one undo step, `Update CAM Tools`); the
-    /// operations that cut with them regenerate. Returns the numbers
-    /// updated.
+    /// operations that cut with them regenerate. With `field` that field
+    /// of the tools alone (mitcad#7226: back to the library's value).
+    /// Returns the numbers updated.
     fn update_cam_design_tools(
         &mut self,
         machine: &str,
         numbers: &[u32],
+        field: Option<&str>,
         project: Option<&Path>,
     ) -> Result<Vec<u32>, ModelError>;
 }
@@ -435,6 +468,74 @@ impl<K: Kernel> CamToolLibrariesCommands<K> for Document<K> {
         )
         .map_err(invalid)?;
         Ok((stored, version))
+    }
+
+    fn cam_default_tools_json(
+        &self,
+        kind: CamLibrary,
+        project: Option<&Path>,
+        file: &str,
+    ) -> Result<Value, ModelError> {
+        let (_, item) = tool_library(kind, file, project)?;
+        let tools: Vec<Value> = tl::default_tools_for(&item)
+            .into_iter()
+            .map(|d| {
+                json!({"id": d.tool.id, "version": d.tool.version, "tool": d.tool.tool,
+                       "changes": d.changes, "edited": d.edited})
+            })
+            .collect();
+        Ok(json!({"tools": tools}))
+    }
+
+    fn add_cam_default_tools(
+        &self,
+        kind: CamLibrary,
+        project: Option<&Path>,
+        file: &str,
+        ids: Option<&[String]>,
+        expected: Option<u32>,
+    ) -> Result<(Vec<String>, Vec<String>, u32), ModelError> {
+        let (folder, mut item) = tool_library(kind, file, project)?;
+        let offered = tl::default_tools_for(&item);
+        if let Some(id) = ids
+            .into_iter()
+            .flatten()
+            .find(|id| !offered.iter().any(|d| d.tool.id == **id))
+        {
+            return Err(invalid(format!(
+                "MitCad's default tools have nothing new for {id} in this library."
+            )));
+        }
+        let (mut added, mut changed) = (Vec::new(), Vec::new());
+        for d in offered {
+            let id = d.tool.id.clone();
+            // (One the user changed is replaced only when it is named.)
+            if ids.map_or(d.edited, |ids| !ids.contains(&id)) {
+                continue;
+            }
+            match item.tools.iter_mut().find(|t| t.id == id) {
+                Some(slot) => {
+                    *slot = d.tool;
+                    changed.push(id);
+                }
+                None => {
+                    item.tools.push(d.tool);
+                    added.push(id);
+                }
+            }
+        }
+        if added.is_empty() && changed.is_empty() {
+            return Ok((added, changed, item.version));
+        }
+        let (_, version) = tl::write_tool_library(
+            &folder,
+            file,
+            &item.name,
+            &item.tools,
+            Some(expected.unwrap_or(item.version)),
+        )
+        .map_err(invalid)?;
+        Ok((added, changed, version))
     }
 
     fn delete_cam_tool_library_tool(
@@ -774,7 +875,7 @@ impl<K: Kernel> CamToolLibrariesCommands<K> for Document<K> {
         project: Option<&Path>,
         machine: &str,
         number: u32,
-        field: &str,
+        field: Option<&str>,
         expected: Option<u32>,
     ) -> Result<u32, ModelError> {
         let (folder, item) = crib(kind, machine, project)?;
@@ -789,7 +890,21 @@ impl<K: Kernel> CamToolLibrariesCommands<K> for Document<K> {
         let found = source_tool(tool, project, &mut cache)
             .cloned()
             .ok_or_else(|| invalid(format!("Tool {number} has no library tool to follow.")))?;
-        *tool = tl::entry_back_to_library(tool, &found, field).map_err(invalid)?;
+        let fields: Vec<String> = match field {
+            Some(field) => vec![field.to_owned()],
+            None => tl::library_differences(tool, &found.tool)
+                .into_iter()
+                .map(|change| change.field)
+                .collect(),
+        };
+        for field in &fields {
+            *tool = tl::entry_back_to_library(tool, &found, field).map_err(invalid)?;
+        }
+        if field.is_none()
+            && let Some(source) = &mut tool.source
+        {
+            source.version = found.version;
+        }
         let (_, version) = library::write_machine_expecting(
             &folder,
             machine,
@@ -838,6 +953,7 @@ impl<K: Kernel> CamToolLibrariesCommands<K> for Document<K> {
         &mut self,
         machine: &str,
         numbers: &[u32],
+        field: Option<&str>,
         project: Option<&Path>,
     ) -> Result<Vec<u32>, ModelError> {
         if numbers.is_empty() {
@@ -857,8 +973,20 @@ impl<K: Kernel> CamToolLibrariesCommands<K> for Document<K> {
                     "A tool library has at most {MAX_TOOLS} tools."
                 )));
             }
-            if design.tools.get(*n) != Some(from) {
-                design.tools.put(from.clone());
+            let own = design.tools.get(*n);
+            let mut put = match (field, own) {
+                (Some(field), Some(now)) => design_tool_back(now, from, field)?,
+                (Some(_), None) => {
+                    return Err(invalid(format!("The machine has no tool {n}.")));
+                }
+                (None, _) => from.clone(),
+            };
+            // The design's own materials' rows are the design's (mitcad#7215).
+            if let Some(own) = own {
+                put.design_cutting_data = own.design_cutting_data.clone();
+            }
+            if own != Some(&put) {
+                design.tools.put(put);
                 updated.push(*n);
             }
         }
@@ -929,6 +1057,43 @@ impl<K: Kernel> CamToolLibrariesOps<K> for Document<K> {
     }
 }
 
+/// A design's tool with one field as its crib has it (absent there: taken
+/// away), the rest as the design has it. `other`, what
+/// [`design_changes`] lists beside the tool fields: every value that is no
+/// tool field.
+fn design_tool_back(design: &CamTool, crib: &CamTool, field: &str) -> Result<CamTool, ModelError> {
+    let object = |tool: &CamTool| match serde_json::to_value(tool) {
+        Ok(Value::Object(o)) => Ok(o),
+        Ok(_) => Err(invalid("The tool cannot be read.")),
+        Err(e) => Err(invalid(e.to_string())),
+    };
+    let (mut now, then) = (object(design)?, object(crib)?);
+    let fields: Vec<String> = if field == "other" {
+        now.keys()
+            .chain(then.keys())
+            .filter(|k| !tl::OWN_FIELDS.contains(&k.as_str()) && *k != "source" && *k != "own")
+            // The design's own materials' rows stay the design's (mitcad#7215).
+            .filter(|k| *k != "design_cutting_data")
+            .cloned()
+            .collect()
+    } else if tl::OWN_FIELDS.contains(&field) {
+        vec![field.to_owned()]
+    } else {
+        return Err(invalid(format!("“{field}” is no tool field.")));
+    };
+    for field in fields {
+        match then.get(&field) {
+            Some(value) => {
+                now.insert(field, value.clone());
+            }
+            None => {
+                now.remove(&field);
+            }
+        }
+    }
+    serde_json::from_value(Value::Object(now)).map_err(|e| invalid(e.to_string()))
+}
+
 /// The fields where a design's tool differs from its crib's: the tool
 /// fields, then anything else (number-level values) as `other`.
 fn design_changes(design: &CamTool, crib: &CamTool) -> Vec<tl::FieldChange> {
@@ -945,6 +1110,8 @@ fn design_changes(design: &CamTool, crib: &CamTool) -> Vec<tl::FieldChange> {
             // Where it came from is no value of the tool.
             o.remove("source");
             o.remove("own");
+            // A library's tool never has them (mitcad#7215).
+            o.remove("design_cutting_data");
         }
         v
     };

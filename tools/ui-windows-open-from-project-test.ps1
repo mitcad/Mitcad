@@ -9,8 +9,9 @@
 # its top, a folder with a design and a sub-folder with another; Team with
 # a design in a folder (Cloud, through a bare repository in a folder, when
 # git is installed; else Local). Keys only: popups cannot open in session 0.
-#   1. The File menu has Open from Project after Open, before Open Recent.
-#      Its shortcut (F12, the test's own) lists both projects and starts in
+#   1. The File menu has Open Recent right after Open and no Open from
+#      Project (mitcad#2628: Open... has the projects as a place). The
+#      command's shortcut (F12, the test's own) lists both projects and starts in
 #      the current project's top; Enter goes into a folder and its
 #      sub-folder, Backspace goes up.
 #   2. The search finds a design of the other project by part of its name

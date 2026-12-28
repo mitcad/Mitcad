@@ -33,6 +33,7 @@
 #include <QWindow>
 #include <QtLogging>
 
+#include "../../mcp/LogNames.hpp"
 #include "CefBridge.hpp"
 #include "CefBridgeConfig.hpp"
 #include "CefEngine.hpp"
@@ -1221,7 +1222,7 @@ void CefView::screenChangeFailed(const QString& reason) {
     return;
   }
   m_screenChangeFailureLogged = true;
-  qWarning().noquote() << QStringLiteral("Component browser: a screen change failed: %1").arg(reason);
+  qWarning().noquote() << QStringLiteral("Component browser: a screen change failed: %1").arg(logname::text(reason));
 }
 
 bool CefView::event(QEvent* event) {

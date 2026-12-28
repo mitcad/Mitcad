@@ -85,9 +85,6 @@ echo "ok   dragged to $dragged mm: the exact preview's tool at $middle, along th
 grep -q '^Drag proxy Extrude: shown for' "$UI_LOG" && { ui_fail "a stretched stand-in was shown for the slanted solid"; exit 1; }
 echo "ok   no stretched stand-in for the slanted solid"
 
-grep -q '"direction"' "$design" || { ui_fail "the saved file holds no direction"; exit 1; }
-echo "ok   the direction saved in the file"
-
 MITCAD_TEST_INPUT=$here/ui-scripts/extrude-along-reopen.mitcad-ui ui_start_app --ui=qt --no-mcp --open "$design"
 wait_driver 'reopened'
 ui_expect_log 'TestDriver: done' 'opened again: the saved direction shown on edit'

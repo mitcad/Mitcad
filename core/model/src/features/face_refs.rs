@@ -423,6 +423,7 @@ pub(crate) fn sheet_spec<S>(
         start: ExtrudeStart::Offset(0.0),
         side1: side(length),
         side2: Some(side(length)),
+        direction_by_offset: false,
     }
 }
 

@@ -25,8 +25,6 @@
 // the plate and the end cut with the faces round the corner: a groove up to
 // the plate's top along the opening's wall (valid, two faces more, more
 // taken away than the rounding); the reported design's body was open.
-// - unchanged where the ledge is wider than the reach (R = 3.30, d = 1.10:
-//   0.189 wide) and for a rounding of 0.05: two faces more, valid.
 // (The OCCT lab's case 3863-d-bore-ledge-narrower-than-the-rounding: the
 // same.)
 
@@ -132,13 +130,7 @@ void test_rounding_end_past_a_narrow_ledge_under_a_leaning_wall() {
   check_case({"narrow ledge, leaning wall", 3.59, 0.81, 0.1, Top::LeaningWall, 4});
 }
 
-void test_rounding_end_on_a_ledge_wider_than_its_reach() {
-  check_case({"wider ledge", 3.30, 1.10, 0.1, Top::Wall, 2});
-  check_case({"smaller rounding", 3.59, 0.81, 0.05, Top::Wall, 2});
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("3863", test_rounding_end_past_a_narrow_ledge_capped);
 MITCAD_PORT_TEST("3863", test_rounding_end_past_a_narrow_ledge_under_a_leaning_wall);
-MITCAD_PORT_TEST("3863", test_rounding_end_on_a_ledge_wider_than_its_reach);

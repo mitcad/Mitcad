@@ -56,9 +56,8 @@ for candidate in "${MITCAD_MITCAD_REPORTED:-/nonexistent}"/github-663/*.zip; do
   [ -f "$candidate" ] && [ "$(content_id "$candidate")" = 46d2c230 ] && { archive=$candidate; break; }
 done
 if [ -z "$archive" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/github-663)"
-  echo "PASS: wood grain per body on the reported design (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files is not here (MITCAD_MITCAD_REPORTED/github-663)"
+  exit 77
 fi
 mkdir -p "$work/reported"
 (cd "$work/reported" && cmake -E tar xf "$archive") || ui_fail "the reported archive was not unpacked"

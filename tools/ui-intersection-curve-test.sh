@@ -9,10 +9,11 @@
 #     lifted to y = 10, drawn in the view and listed under Construction in
 #     the Browser, its light bulb hiding and showing it;
 #   - the preview (mitcad#1496): the arc and a line beyond its reach
-#     refused with the model's message and no preview curve; the arc and
-#     the line previewed as the lifted half circle ("Preview curve: N
-#     point(s) from (20, 10, 0) to (-20, 10, 0)", either way round) before
-#     Cancel and before OK, none after Cancel, and nothing added;
+#     refused with the model's message and no preview curve, and nothing
+#     added by Cancel; the arc and the line previewed as the lifted half
+#     circle ("Preview curve: N point(s) from (20, 10, 0) to (-20, 10, 0)",
+#     either way round) before OK and when the curve is edited, none after
+#     that edit's Cancel;
 #   - a 4 mm circle on YZ swept along it, the path picked on the timeline:
 #     a half ring, pi 2^2 times the half circle's 20 pi (Pappus);
 #   - the file keeps the sweep's path as the curve's feature; the sweep and
@@ -119,25 +120,9 @@ echo "ok   the model's message: the curves do not cross"
 grep -qE "Preview curve: [0-9]" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
   ui_fail "a failed preview drew a curve"
 echo "ok   no preview curve for the failure"
-ui_step "cancel (Esc)"                     ui_key Escape
-ui_expect_new "Command Intersection Curve cancelled" "nothing added"
-
-echo "--- The preview curve while the panel is open, none after Cancel (mitcad#1496)"
-ui_mark
-ui_step "intersection curve (search)"      ui_command "Intersection Curve"
-ui_expect_new "Command Intersection Curve started" "the command started"
-ui_step "the first curves input"           ui_click_logged "Panel Intersection Curve input first"
-ui_step "pick the arc"                     ui_click_logged "Sketch entity F1/c1"
-ui_expect_new "Intersection Curve First Curves: 1 sketch curve [sketch curve c1 of F1]" "the arc picked"
-ui_step "the second curves input"          ui_click_logged "Panel Intersection Curve input second"
-ui_step "pick the line"                    ui_click_logged "Sketch entity F2/c1"
-ui_expect_new "Intersection Curve Second Curves: 1 sketch curve [sketch curve c1 of F2]" "the line picked"
-ui_expect_new "Preview Intersection Curve: ok" "previewed"
-expect_preview_curve "before Cancel"
 ui_mark
 ui_step "cancel (Esc)"                     ui_key Escape
 ui_expect_new "Command Intersection Curve cancelled" "cancelled"
-ui_expect_new "Preview curve: none" "no preview curve after Cancel"
 ui_sync
 grep -qE "Added intersection curve|Construction shown: IntersectionCurve" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
   ui_fail "Cancel left a curve"
@@ -227,8 +212,10 @@ ui_expect_new "Intersection Curve First Curves: 1 sketch curve [sketch curve c1 
 ui_expect_new "Intersection Curve Second Curves: 1 sketch curve [sketch curve c1 of F2]" "the line"
 ui_expect_new "Preview Intersection Curve: ok" "previewed as it is"
 expect_preview_curve "editing IntersectionCurve1"
+ui_mark
 ui_step "cancel (Esc)"                     ui_key Escape
 ui_expect_new "Command Intersection Curve cancelled" "nothing changed"
+ui_expect_new "Preview curve: none" "no preview curve after Cancel"
 
 # fixed_at x y what: a drag of the edited sketch at (x, y) finds a fixed
 # point there (it does not move, or it is put back where it was).

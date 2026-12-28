@@ -17,7 +17,7 @@ use crate::fieldcraft::{analytic, project};
 use crate::reference::Reference;
 use crate::sizes::{LocalRegion, MeshSizes};
 use crate::surface::SurfaceMesh;
-use crate::volume::{MeshError, VolumeMesh};
+use crate::volume::{MeshControl, MeshError, VolumeMesh};
 
 /// The elements' quality, from their corners but for the curved ones'
 /// Jacobian.
@@ -133,12 +133,15 @@ pub fn check(
     surface: &SurfaceMesh,
     reference: Option<&Reference>,
     straightened: usize,
+    control: &MeshControl,
 ) -> Result<MeshInfo, MeshError> {
     let point = |n: usize| mesh.nodes[n];
     let mut volume = 0.0;
     for element in &mesh.elements {
         volume += mitcad_fea::element::volume(&element.map(point));
     }
+    // Between its passes over the elements (mitcad#6426).
+    control.check()?;
     let analytic: Vec<Option<AnalyticSurface>> = surface.surfaces.iter().map(analytic).collect();
     let mut node_distance: f64 = 0.0;
     let mut present = BTreeSet::new();
@@ -156,6 +159,7 @@ pub fn check(
             }
         }
     }
+    control.check()?;
     let missing_faces = (0..surface.surfaces.len() as u32)
         .filter(|f| !present.contains(f))
         .collect();
@@ -166,12 +170,14 @@ pub fn check(
         .collect();
     let stats = tet_quality_stats(&mesh.nodes, &corners)
         .map_err(|_| MeshError::Failed("the elements' quality could not be measured".to_owned()))?;
+    control.check()?;
     let mut radius_ratios = [0; 10];
     for element in &mesh.elements {
         let corners = [element[0], element[1], element[2], element[3]].map(point);
         let ratio = radius_ratio(corners);
         radius_ratios[((ratio * 10.0).floor().max(0.0) as usize).min(9)] += 1;
     }
+    control.check()?;
     // Only an element that may be lower than the lowest before it is looked
     // at closely.
     let min_jacobian_ratio = (0..mesh.elements.len())

@@ -2,6 +2,7 @@
 // Simulation results in the 3D view (mitcad#1335): see SimulationResults.hpp.
 #include "SimulationResults.hpp"
 
+#include "../framework/Theme.hpp"
 #include "ExperimentalNotice.hpp"
 #include "SimulationUnits.hpp"
 
@@ -10,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <map>
 #include <numeric>
 #include <utility>
 
@@ -175,6 +177,7 @@ ResultsMesh ResultsMesh::of(const QJsonObject& field) {
   const QJsonObject beside = field.value(QStringLiteral("beside")).toObject();
   mesh.besideStudy = beside.value(QStringLiteral("study")).toString();
   mesh.besideCase = beside.value(QStringLiteral("load_case")).toString();
+  mesh.besideCurrent = beside.value(QStringLiteral("current")).toBool(true);
   mesh.min = field.value(QStringLiteral("min")).toDouble();
   mesh.max = field.value(QStringLiteral("max")).toDouble();
   mesh.study = field.value(QStringLiteral("study")).toString();
@@ -340,7 +343,7 @@ QString ResultsMesh::optionsLog() const {
           << QStringLiteral("%1 loads").arg(static_cast<int>(glyphs.glyphs.size()) - static_cast<int>(supports));
   }
   if (colorScale != ColorScale::BlueToViolet) {
-    parts << QStringLiteral("colors %1").arg(colorScaleKey(colorScale));
+    parts << QStringLiteral("colors %1").arg(reversed() ? QStringLiteral("red_to_green") : colorScaleKey(colorScale));
   }
   if (empty() || parts.isEmpty()) {
     return QStringLiteral("Simulation view options: none");
@@ -364,11 +367,130 @@ double bandedScale(double t, int bands) {
   return (band + 0.5) / bands;
 }
 
+bool ResultsMesh::byMagnitude() const {
+  return colorScale == ColorScale::GreenToRed && peakIsMagnitude(quantity);
+}
+
+double ResultsMesh::colorMin() const {
+  if (byMagnitude()) {
+    // A fixed range on one side of zero starts at its end nearer to it.
+    const bool crosses = !fixedRange || (rangeMin <= 0.0 && rangeMax >= 0.0);
+    return crosses ? 0.0 : std::min(std::abs(rangeMin), std::abs(rangeMax));
+  }
+  return fixedRange ? rangeMin : min;
+}
+
+double ResultsMesh::colorMax() const {
+  if (byMagnitude()) {
+    return fixedRange ? std::max(std::abs(rangeMin), std::abs(rangeMax)) : std::max(std::abs(min), std::abs(max));
+  }
+  return fixedRange ? rangeMax : max;
+}
+
 double ResultsMesh::colorAt(double value) const {
+  if (byMagnitude()) {
+    // All zero: the low end, not the middle of a scale without a width.
+    const double t = colorMax() > 0.0 ? scaleOf(std::abs(value), colorMin(), colorMax()) : 0.0;
+    return bandedScale(t, bands);
+  }
   if (logarithmic && colorMin() > 0.0 && value > 0.0) {
     return bandedScale(scaleOf(std::log10(value), std::log10(colorMin()), std::log10(colorMax())), bands);
   }
   return bandedScale(scaleOf(value, colorMin(), colorMax()), bands);
+}
+
+bool ResultsMesh::reversed() const {
+  return colorScale == ColorScale::GreenToRed && lowIsWorse(quantity);
+}
+
+std::vector<QColor> ResultsMesh::scaleColors(bool dark) const {
+  std::vector<ColorRole> roles = {ColorRole::SimulationLow, ColorRole::SimulationMid, ColorRole::SimulationHigh};
+  if (colorScale == ColorScale::GreenToRed) {
+    roles = {ColorRole::SimulationGreen, ColorRole::SimulationYellow, ColorRole::SimulationOrange,
+             ColorRole::SimulationRed};
+  } else if (colorScale == ColorScale::Thermal) {
+    roles = {ColorRole::SimulationThermal0, ColorRole::SimulationThermal1, ColorRole::SimulationThermal2,
+             ColorRole::SimulationThermal3, ColorRole::SimulationThermal4};
+  }
+  if (reversed()) {
+    std::reverse(roles.begin(), roles.end());
+  }
+  if (byMagnitude() && !(colorMax() > 0.0)) {
+    std::fill(roles.begin(), roles.end(), roles.front());
+  }
+  std::vector<QColor> colors;
+  colors.reserve(roles.size());
+  for (const ColorRole role : roles) {
+    colors.push_back(viewColor(role, dark));
+  }
+  return colors;
+}
+
+ColoredSurface ResultsMesh::coloredSurface(int first) const {
+  ColoredSurface surface;
+  surface.triangles.reserve(triangles.size());
+  const bool cut = byMagnitude();
+  const auto add = [&surface](int a, int b, int c) { surface.triangles.insert(surface.triangles.end(), {a, b, c}); };
+  const auto valueAt = [this](int vertex) { return static_cast<double>(values[static_cast<std::size_t>(vertex)]); };
+  const auto opposite = [&valueAt](int a, int b) {
+    return (valueAt(a) < 0.0 && valueAt(b) > 0.0) || (valueAt(a) > 0.0 && valueAt(b) < 0.0);
+  };
+  // One vertex for the two triangles of an edge.
+  std::map<std::pair<int, int>, int> known;
+  const auto zeroOf = [&](int a, int b) {
+    const std::pair<int, int> edge = std::minmax({a, b});
+    const auto [entry, added] = known.try_emplace(edge, vertices() + static_cast<int>(surface.zeros.size()));
+    if (added) {
+      const double from = std::abs(valueAt(edge.first));
+      surface.zeros.push_back({edge.first, edge.second, from / (from + std::abs(valueAt(edge.second)))});
+    }
+    return entry->second;
+  };
+  for (std::size_t t = 0; t + 2 < triangles.size(); t += 3) {
+    const std::array<int, 3> corners{triangles[t], triangles[t + 1], triangles[t + 2]};
+    if (std::any_of(corners.begin(), corners.end(), [first](int vertex) { return vertex < first; })) {
+      continue;
+    }
+    bool whole = !cut || std::any_of(corners.begin(), corners.end(),
+                                     [&valueAt](int vertex) { return !std::isfinite(valueAt(vertex)); });
+    for (std::size_t k = 0; k < 3 && !whole; ++k) {
+      const int a = corners[k];
+      const int b = corners[(k + 1) % 3];
+      const int c = corners[(k + 2) % 3];
+      if (opposite(a, b) && opposite(a, c)) {
+        // One corner on its own side of zero.
+        const int ab = zeroOf(a, b);
+        const int ac = zeroOf(a, c);
+        add(a, ab, ac);
+        add(ab, b, c);
+        add(ab, c, ac);
+        break;
+      }
+      if (valueAt(a) == 0.0 && opposite(b, c)) {
+        const int bc = zeroOf(b, c);
+        add(a, b, bc);
+        add(a, bc, c);
+        break;
+      }
+      whole = k == 2; // nothing to cut from any corner
+    }
+    if (whole) {
+      add(corners[0], corners[1], corners[2]);
+    }
+  }
+  return surface;
+}
+
+QColor ResultsMesh::markerColor(const ResultsMarker& marker, bool dark) const {
+  const std::vector<QColor> stops = scaleColors(dark);
+  const bool lowest = marker.kind == ResultsMarker::Kind::Lowest || marker.kind == ResultsMarker::Kind::HiddenLowest;
+  if (!byMagnitude()) {
+    return lowest ? stops.front() : stops.back();
+  }
+  const double value = marker.kind == ResultsMarker::Kind::Lowest    ? min
+                       : marker.kind == ResultsMarker::Kind::Highest ? max
+                                                                     : marker.value;
+  return scaleColor(colorAt(value), stops);
 }
 
 QColor scaleColor(double t, const QColor& low, const QColor& mid, const QColor& high) {
@@ -428,6 +550,21 @@ QString colorScaleName(ColorScale scale) {
     break;
   }
   return QCoreApplication::translate("Choice", "Blue to Violet");
+}
+
+bool lowIsWorse(const QString& quantity) {
+  return quantity == QLatin1String("safety_factor") || quantity.endsWith(QLatin1String("_safety")) ||
+         quantity == QLatin1String("life") || quantity == QLatin1String("fatigue_safety_factor") ||
+         quantity == QLatin1String("stall_margin");
+}
+
+bool peakIsMagnitude(const QString& quantity) {
+  static const QStringList quantities = {
+      QStringLiteral("displacement_x"), QStringLiteral("displacement_y"), QStringLiteral("displacement_z"),
+      QStringLiteral("stress_xx"),      QStringLiteral("stress_yy"),      QStringLiteral("stress_zz"),
+      QStringLiteral("stress_xy"),      QStringLiteral("stress_yz"),      QStringLiteral("stress_zx"),
+      QStringLiteral("max_principal"),  QStringLiteral("mid_principal"),  QStringLiteral("min_principal")};
+  return quantities.contains(quantity);
 }
 
 double gridSizeFor(const ResultsMesh& mesh, double unit) {
@@ -589,12 +726,27 @@ QString legendValue(double value, const QString& unit) {
     text.replace(QStringLiteral(" %1"), QStringLiteral("\u00a0%1"));
     return text.arg(cyclesText(value));
   }
+  // A frequency or an acceleration in full, never "1.25e+03 Hz" (mitcad#6852).
+  if ((unit == QLatin1String("Hz") || unit == QLatin1String("g")) && std::abs(value) >= 999.5) {
+    return withUnit(QString::number(value, 'f', 0), unit);
+  }
   return withUnit(QString::number(value, 'g', 3), unit);
 }
 
 LegendText legendText(const ResultsMesh& mesh) {
   LegendText text;
+  // The scale's name from the lowest value to the highest, as the bar is.
+  const auto scaleName = [&mesh] {
+    return mesh.reversed() ? QCoreApplication::translate("SimulationLegend", "Red to Green")
+                           : colorScaleName(mesh.colorScale);
+  };
   text.title = mesh.title.isEmpty() ? mesh.quantity : mesh.title;
+  // Red is then the largest value either way, not the largest tension
+  // (mitcad#7529).
+  if (mesh.byMagnitude()) {
+    //: %1 the shown result and its load case ("Displacement Z, Step 15"); its colors do not tell the sign.
+    text.title = QCoreApplication::translate("SimulationLegend", "%1 (magnitude)").arg(text.title);
+  }
   // The other results beside, on the same range (mitcad#5178).
   if (!mesh.besideStudy.isEmpty()) {
     const QString other =
@@ -624,7 +776,7 @@ LegendText legendText(const ResultsMesh& mesh) {
     }
     if (mesh.colorScale != ColorScale::BlueToViolet) {
       const QString colors =
-          QCoreApplication::translate("SimulationLegend", "Colors: %1").arg(colorScaleName(mesh.colorScale));
+          QCoreApplication::translate("SimulationLegend", "Colors: %1").arg(scaleName());
       text.footer = text.footer.isEmpty() ? colors : text.footer + QStringLiteral("; ") + colors;
     }
     return text;
@@ -643,7 +795,7 @@ LegendText legendText(const ResultsMesh& mesh) {
   // Another scale than the usual one (mitcad#6728): the bar shows it, a
   // report's words name it.
   if (mesh.colorScale != ColorScale::BlueToViolet) {
-    text.footer += QCoreApplication::translate("SimulationLegend", "; colors: %1").arg(colorScaleName(mesh.colorScale));
+    text.footer += QCoreApplication::translate("SimulationLegend", "; colors: %1").arg(scaleName());
   }
   if (mesh.withoutValue) {
     text.footer += QCoreApplication::translate("SimulationLegend", "; gray: not known");
@@ -662,6 +814,11 @@ LegendText legendText(const ResultsMesh& mesh) {
   }
   if (!mesh.current) {
     text.footer += QCoreApplication::translate("SimulationLegend", "; out of date: the design changed");
+  }
+  // Another load case of the same study is out of date with it.
+  if (!mesh.besideCurrent && mesh.besideStudy != mesh.study) {
+    text.footer +=
+        QCoreApplication::translate("SimulationLegend", "; %1 out of date: the design changed").arg(mesh.besideStudy);
   }
   text.zones = infillZoneLines(mesh.zones);
   return text;

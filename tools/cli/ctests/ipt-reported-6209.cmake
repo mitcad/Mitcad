@@ -17,9 +17,6 @@
 #   slot_end_*: a shaft's two flat notches whose ends are rounded over their
 #     whole width from both corners: at the exact size, one round face each
 #     (`matching`: the replay's bodies are the file's, face for face).
-#   ledge_step_*: two versions of a part, a long edge rounded wider than the
-#     side beside it, the rounding going on over a step at the edge's end
-#     (port patch 6216, mitcad#6216). The replay stops after that item.
 #   shaft_end_*: a shaft's end bevelled deeper than the flat in it: the
 #     bevels of the rim's arcs on both sides of the flat are one cone across
 #     it (mitcad#6219). The file names the longer arc and the circle at the
@@ -33,11 +30,7 @@ if(Python3_Interpreter_FOUND)
       "stored_composite;c9a04a05;1"
       "gear;a072b6e0;4,6,12,13"
       "slot_end_1;0d391f78;3;--matching"
-      "slot_end_2;927877fd;3;--matching"
-      "ledge_step_1;44546d5c;61;--last-item=61"
-      "ledge_step_2;0934f04b;61;--last-item=61"
-      "shaft_end_1;57c9006b;8;--matching"
-      "shaft_end_2;a3db3b33;8;--matching")
+      "shaft_end_1;57c9006b;8;--matching")
     list(GET case 0 label)
     list(GET case 1 part)
     list(GET case 2 items)

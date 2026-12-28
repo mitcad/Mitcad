@@ -25,7 +25,6 @@
 # tools/ui-windows-insert-community-test.ps1 (Windows) and
 # tools/ui-macos-insert-community-test.sh (macOS).
 wait-idle
-sleep 500
 
 # 1. Off: no Community source, nothing asked.
 mark
@@ -62,14 +61,12 @@ expect-no-log 'Desk organizer'
 # and Ben's "Fixtures", every saved project of a personal space without a
 # publication); off again.
 wait-idle
-sleep 300
 mark
 button '^Show drafts$' communityDrafts
 wait-log '^Insert from Community drafts: on$' 10
 wait-log '^Cloud community: projects all, drafts$' 10
 wait-log '^Insert from Community cards: 7 of 7 \(.*Desk organizer \(draft\)' 30
 wait-idle
-sleep 300
 mark
 button '^Show drafts$' communityDrafts
 wait-log '^Insert from Community drafts: off$' 10
@@ -77,7 +74,6 @@ wait-log '^Insert from Community cards: 5 of 5 \(' 30
 
 # 5. The search: the hex key holder, Insert offered.
 wait-idle
-sleep 300
 mark
 focus-widget communitySearch
 type hex
@@ -90,7 +86,6 @@ wait-log '^Insert from Community button: Insert$' 10
 # 6. Insert: forked, fetched into the cache, inserted linked with its
 # license and attribution.
 wait-idle
-sleep 300
 mark
 button '^Insert$' communityPrimary
 wait-log '^Insert from Community: insert p4 \(MIT\)$' 10
@@ -113,13 +108,11 @@ command cloud.insert_community
 focus-dialog '^Insert from Community$'
 wait-log '^Insert from Community cards: 5 of 5 ' 30
 wait-idle
-sleep 300
 focus-widget communitySearch
 type hex
 wait-log '^Insert from Community cards: 1 of 1 \(p4 Hex key holder\)$' 30
 wait-log '^Insert from Community details: p4 Hex key holder; license MIT; insert$' 30
 wait-idle
-sleep 300
 button '^Insert$' communityPrimary
 focus-main
 wait-log '^Cloud community: part p4 from the cache$' 60
@@ -128,7 +121,6 @@ expect-no-log '^Cloud community: part p4 fetched$'
 wait-idle
 
 # 8. Off: no Community source, nothing more asked.
-sleep 300
 mark
 command cloud.sign_out
 wait-log '^Cloud: signed out$' 10

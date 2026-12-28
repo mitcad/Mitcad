@@ -4,6 +4,8 @@
 # untouched default. An explicit offset, including zero, is kept. The
 # joined preview moves to the other side on Flip Start Offset. Cut and
 # Join keep their chosen operation, and edits and Repeat keep their offset.
+# At the end the design is set to inches: new Offset Face and Chamfer
+# panels start at 0.5 in (mitcad#3245).
 expect-ever 'View area'
 wait-idle 30
 window-resize 1400 990
@@ -141,4 +143,29 @@ focus-main
 mark
 key Escape
 wait-log '^Command Extrude cancelled'
+wait-idle 30
+
+# A design in inches: the default distance in its unit.
+set-setting panels/defaultDistance '0.5 in'
+model-command '{"cmd": "set_units", "length": "in"}'
+wait-idle 30
+mark
+command solid.offset_face
+wait-log '^Panel Offset Face distance: default distance 0[.]5 in$'
+wait-log '^Offset Face Distance: 0[.]5 in = '
+wait-idle 30
+focus-main
+mark
+key Escape
+wait-log '^Command Offset Face cancelled'
+wait-idle 30
+mark
+command solid.chamfer
+wait-log '^Panel Chamfer distance: default distance 0[.]5 in$'
+wait-log '^Chamfer Distance: 0[.]5 in = '
+wait-idle 30
+focus-main
+mark
+key Escape
+wait-log '^Command Chamfer cancelled'
 expect-never 'Recompute failed|TestDriver: FAIL'

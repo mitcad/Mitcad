@@ -2,16 +2,11 @@
 // Measure's live readout (mitcad#3551, framework/MeasureReadout.hpp): the 30 x
 // 20 x 10 mm box's opposite corners give +30, -20 and -10 mm as a path
 // along X, then Y, then Z from the first point to the second, the signs
-// reversed with the picks; one retained component is the distance's own
-// line with one callout of both rows; coincident points one callout and
-// no marks; a near-tolerance component left out; a tiny retained one shown
-// with more decimals, also in fractional inches. Callouts are placed
-// inside the view, clear of each other, keep their offset as the anchors
-// move, and a dragged one keeps its own; none covers another's anchor or
-// leader (mitcad#5663).
+// reversed with the picks; coincident points one callout and no marks.
+// Callouts are placed inside the view, clear of each other, keep their
+// offset as the anchors move, and a dragged one keeps its own.
 // A callout's values on one decimal axis with the units in a column of
 // their own (mitcad#4540), each under its name where the view is narrow.
-// The Axis distance's own callout at its segment's middle (mitcad#5213).
 // Callouts off the shown bodies' outlines where there is room, a body's
 // outline the hull of its points on the screen (mitcad#5664).
 #include "UnitTests.hpp"
@@ -21,9 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstddef>
 #include <cstdio>
-#include <limits>
 #include <optional>
 #include <vector>
 
@@ -109,25 +102,6 @@ void boxCorners() {
   CHECK(reversed[2].value == QStringLiteral("10 mm"));
 }
 
-// Along one axis: the distance's line is the component's.
-void oneAxis() {
-  const gp_Pnt p(5, 30, 0);
-  const gp_Pnt q(5, 0, 0);
-  const auto components = mitcad::measureComponents(p, q, kMillimetres);
-  CHECK(mitcad::retainedComponents(components) == 1);
-  CHECK(components[0].value == QStringLiteral("0 mm"));
-  CHECK(components[1].value == QStringLiteral("-30 mm"));
-  mitcad::MeasureReadout readout;
-  mitcad::addDistanceReadout(readout, p, q, distanceRow(QStringLiteral("30 mm")), components);
-  CHECK(readout.segments.empty());
-  CHECK(readout.callouts.size() == 1);
-  const mitcad::MeasureCallout* main = callout(readout, "distance");
-  CHECK(main != nullptr && main->rows.size() == 2);
-  CHECK(main != nullptr && !main->rows[0].component && main->rows[1].component);
-  CHECK(main != nullptr && main->rows[1].name == QStringLiteral("Δy"));
-  CHECK(readout.first && readout.second);
-}
-
 // Coincident points: the zero at the point, no line, no marks.
 void coincident() {
   const gp_Pnt p(1, 2, 3);
@@ -139,22 +113,6 @@ void coincident() {
   CHECK(readout.callouts.size() == 1);
   CHECK(same(readout.callouts.front().anchor, p));
   CHECK(!readout.first && !readout.second);
-}
-
-// Near the tolerance: under 1e-6 mm left out and 0, at it kept and shown.
-void nearTolerance() {
-  const gp_Pnt p(0, 0, 0);
-  const auto under = mitcad::measureComponents(p, gp_Pnt(10, 0.0000009, 4), kMillimetres);
-  CHECK(!under[1].retained && under[1].value == QStringLiteral("0 mm"));
-  CHECK(mitcad::retainedComponents(under) == 2);
-  // The path goes on from the X segment's end straight to Z.
-  CHECK(same(under[2].from, under[0].to));
-  const auto tiny = mitcad::measureComponents(p, gp_Pnt(10, -0.0004, 4), kMillimetres);
-  CHECK(tiny[1].retained && tiny[1].value == QStringLiteral("-0.0004 mm"));
-  const mitcad::LengthFormat fractional{QStringLiteral("in"), mitcad::LengthDisplay::FractionalInches};
-  const auto inches = mitcad::measureComponents(p, gp_Pnt(25.4, 0.01016, 0), fractional);
-  CHECK(inches[0].value == QStringLiteral("1\""));
-  CHECK(inches[1].value == QStringLiteral("0.0004 in"));
 }
 
 // Placed inside the view, clear of each other; kept as the anchors move;
@@ -227,55 +185,6 @@ void placementClearOfControls() {
   CHECK(std::abs(moved[0].center().x() - 580.0) < 1e-9 && std::abs(moved[0].center().y() - 90.0) < 1e-9);
 }
 
-// mitcad#5663: two callouts whose anchors lie close together, as the
-// Minimum distance's at its line's middle and the Axis distance's at its
-// dashed segment's middle just above it, the part below. Placed only by
-// the way off the part, the Minimum distance's callout went up over the
-// Axis distance's anchor, and that callout's leader ran down through it.
-// Now neither box covers the other's anchor or lies across its leader; an
-// offset kept from before that covers the new anchor is placed afresh.
-void placementClearOfAnchorsAndLeaders() {
-  const QRectF view(0, 0, 600, 400);
-  const QHash<QString, QPointF> none;
-  const QPointF distanceAnchor(300, 250);
-  const QPointF axisAnchor(300, 200);
-  const std::vector<mitcad::CalloutBox> boxes{{QStringLiteral("distance"), distanceAnchor, QSizeF(160, 40)},
-                                              {QStringLiteral("axis"), axisAnchor, QSizeF(150, 40)}};
-  // What the old places were: found in the way.
-  const std::vector<QRectF> before{QRectF(220, 182, 160, 40), QRectF(225, 132, 150, 40)};
-  CHECK(mitcad::calloutsInTheWay(boxes, before) == std::vector<std::size_t>{0});
-  // The leader meets its box at the outline's point nearest the anchor.
-  CHECK(mitcad::calloutLeaderEnd(axisAnchor, before[1]) == QPointF(300, 172));
-  // Alone, the Minimum distance's callout goes up, off the part.
-  QHash<QString, QPointF> kept;
-  const std::vector<QRectF> alone = mitcad::placeCallouts({boxes[0]}, view, QPointF(300, 350), kept, none);
-  CHECK(alone.size() == 1 && alone[0].contains(axisAnchor));
-  // With the Axis distance's callout: that offset is given up.
-  const std::vector<QRectF> placed = mitcad::placeCallouts(boxes, view, QPointF(300, 350), kept, none);
-  QHash<QString, QPointF> fresh;
-  const std::vector<QRectF> afresh = mitcad::placeCallouts(boxes, view, QPointF(300, 350), fresh, none);
-  for (const std::vector<QRectF>* rects : {&placed, &afresh}) {
-    CHECK(rects->size() == 2);
-    if (rects->size() != 2) {
-      continue;
-    }
-    const QRectF& distance = (*rects)[0];
-    const QRectF& axis = (*rects)[1];
-    CHECK(view.contains(distance) && view.contains(axis));
-    CHECK(!distance.intersects(axis));
-    CHECK(mitcad::calloutsInTheWay(boxes, *rects).empty());
-    CHECK(!distance.contains(axisAnchor) && !axis.contains(distanceAnchor));
-    // Each leader, point by point, outside the other callout.
-    const QPointF axisEnd = mitcad::calloutLeaderEnd(axisAnchor, axis);
-    const QPointF distanceEnd = mitcad::calloutLeaderEnd(distanceAnchor, distance);
-    for (int i = 0; i <= 100; ++i) {
-      const double t = i / 100.0;
-      CHECK(!distance.contains(axisAnchor + (axisEnd - axisAnchor) * t));
-      CHECK(!axis.contains(distanceAnchor + (distanceEnd - distanceAnchor) * t));
-    }
-  }
-}
-
 // mitcad#5664: a callout keeps off the shown bodies where there is room.
 // A body's outline beside the anchor, on the way off the part: the callout
 // goes another way instead of over the body; an anchor on a body (a pick
@@ -331,37 +240,6 @@ void placementOffBodies() {
   const std::vector<QRectF> again =
       mitcad::placeCallouts(boxes, view, QPointF(200, 250), unaware, none, controls, {beside});
   CHECK(again.size() == 1 && again[0] == over[0]);
-}
-
-// A body's outline (mitcad#5664): the hull of its points, inner and
-// repeated points and points that are not finite left out; how much of a
-// box lies over it.
-void bodyOutline() {
-  const QPolygonF square = mitcad::screenOutline({QPointF(0, 0), QPointF(10, 0), QPointF(5, 5), QPointF(10, 10),
-                                                  QPointF(10, 10), QPointF(0, 10),
-                                                  QPointF(std::numeric_limits<double>::quiet_NaN(), 1)});
-  CHECK(square.size() == 4);
-  CHECK(std::abs(mitcad::areaOver(QRectF(5, 5, 10, 10), square) - 25.0) < 1e-9);
-  CHECK(std::abs(mitcad::areaOver(QRectF(-5, -5, 30, 30), square) - 100.0) < 1e-9);
-  CHECK(mitcad::areaOver(QRectF(20, 20, 5, 5), square) == 0.0);
-  // A box's corners seen along its diagonal: a hexagon.
-  const QPolygonF hexagon = mitcad::screenOutline({QPointF(0, -10), QPointF(8.66, -5), QPointF(8.66, 5),
-                                                   QPointF(0, 10), QPointF(-8.66, 5), QPointF(-8.66, -5),
-                                                   QPointF(0, 0), QPointF(0, 0.5)});
-  CHECK(hexagon.size() == 6);
-  // The part of a triangle under a box over its left half: 37.5 of its 50.
-  const QPolygonF triangle = mitcad::screenOutline({QPointF(0, 0), QPointF(10, 0), QPointF(0, 10)});
-  CHECK(std::abs(mitcad::areaOver(QRectF(0, 0, 5, 10), triangle) - 37.5) < 1e-9);
-  // On one line: its two ends, no area.
-  const QPolygonF line = mitcad::screenOutline({QPointF(0, 0), QPointF(1, 1), QPointF(2, 2)});
-  CHECK(line.size() == 2);
-  CHECK(mitcad::areaOver(QRectF(0, 0, 5, 5), line) == 0.0);
-}
-
-void segmentDistance() {
-  CHECK(std::abs(mitcad::distanceToSegment(QPointF(5, 3), QPointF(0, 0), QPointF(10, 0)) - 3.0) < 1e-12);
-  CHECK(std::abs(mitcad::distanceToSegment(QPointF(-4, 3), QPointF(0, 0), QPointF(10, 0)) - 5.0) < 1e-12);
-  CHECK(std::abs(mitcad::distanceToSegment(QPointF(1, 1), QPointF(0, 0), QPointF(0, 0)) - std::sqrt(2.0)) < 1e-12);
 }
 
 // mitcad#3702: the components along a sketch's axes (a plane turned 30
@@ -544,52 +422,14 @@ void calloutAxis() {
   CHECK(narrow.size.height() == 4.0 * narrow.line + gap);
 }
 
-// The Axis distance's callout (mitcad#5213): two parallel holes 100 mm
-// apart on axis, their walls 82 mm apart along X. Beside the distance's
-// callout (the main value, first), keyed "axis", its row as given (the
-// panel row's key), at the dashed segment's middle, not a component; with
-// coaxial axes at the one point.
-void axisCallout() {
-  const gp_Pnt p(9, 0, 5);
-  const gp_Pnt q(91, 0, 5);
-  const auto components = mitcad::measureComponents(p, q, kMillimetres);
-  mitcad::MeasureReadout readout;
-  mitcad::addDistanceReadout(readout, p, q, distanceRow(QStringLiteral("82 mm")), components);
-  mitcad::MeasureReadoutRow axis;
-  axis.name = QStringLiteral("Axis distance");
-  axis.value = QStringLiteral("100 mm (3.937 in)");
-  axis.key = axis.name;
-  mitcad::addAxisReadout(readout, gp_Pnt(0, 0, 10), gp_Pnt(100, 0, 10), axis);
-  CHECK(readout.callouts.size() == 2);
-  CHECK(readout.callouts.front().key == QStringLiteral("distance"));
-  const mitcad::MeasureCallout* shown = callout(readout, "axis");
-  CHECK(shown != nullptr && !shown->component && shown->rows.size() == 1);
-  CHECK(shown != nullptr && same(shown->anchor, gp_Pnt(50, 0, 10)));
-  CHECK(shown != nullptr && shown->rows.front().key == QStringLiteral("Axis distance"));
-  CHECK(shown != nullptr && shown->rows.front().value == QStringLiteral("100 mm (3.937 in)"));
-  CHECK(shown != nullptr && !shown->rows.front().component);
-  // Coaxial: the zero at the one point.
-  mitcad::MeasureReadout coaxial;
-  axis.value = QStringLiteral("0 mm");
-  mitcad::addAxisReadout(coaxial, gp_Pnt(1, 2, 3), gp_Pnt(1, 2, 3), axis);
-  CHECK(coaxial.callouts.size() == 1 && same(coaxial.callouts.front().anchor, gp_Pnt(1, 2, 3)));
-  CHECK(!coaxial.first && !coaxial.second && coaxial.segments.empty());
-}
-
 int measureReadoutTests() {
-  axisCallout();
   otherUnit();
   sketchAxes();
   boxCorners();
-  oneAxis();
   coincident();
-  nearTolerance();
   placement();
   placementClearOfControls();
-  placementClearOfAnchorsAndLeaders();
   placementOffBodies();
-  bodyOutline();
-  segmentDistance();
   alignedValues();
   calloutAxis();
   return failures;

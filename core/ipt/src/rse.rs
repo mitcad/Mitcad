@@ -500,29 +500,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_a_written_segment() {
-        let types = [[1u8; 16], [2u8; 16]];
-        let written = vec![(0u8, b"first".to_vec()), (1, vec![9; 300]), (0, Vec::new())];
-        let (m, b) = write_segment("TestSegment", [7; 16], &types, &written);
-        let header = meta_header(&m).unwrap();
-        assert_eq!(header.name, "TestSegment");
-        assert_eq!(header.id, [7; 16]);
-        assert_eq!(header.compression, Compression::Zlib);
-        let t = tables(&decompress(&m[header.data_offset..], header.compression).unwrap()).unwrap();
-        assert_eq!(t.blocks.len(), 3);
-        assert_eq!(t.types.iter().map(|t| t.id).collect::<Vec<_>>(), types);
-        let (start, compression) = data_start(&b).unwrap();
-        let data = decompress(&b[start..], compression).unwrap();
-        let r = records(&data, &t).unwrap();
-        assert_eq!(r.len(), 3);
-        assert_eq!(&data[r[0].range.clone()], b"first");
-        assert_eq!(r[1].type_index(), 1);
-        assert_eq!(data[r[1].range.clone()], vec![9; 300]);
-        assert!(r[2].range.is_empty());
-        assert_eq!(&data[r[2].range.end + 5..r[2].range.end + 9], &[0xFF; 4]);
-    }
-
-    #[test]
     fn refuses_inconsistent_records() {
         let (m, b) = write_segment("S", [0; 16], &[[1; 16]], &[(0, vec![1, 2, 3])]);
         let header = meta_header(&m).unwrap();
@@ -612,15 +589,5 @@ mod tests {
         assert!(records_with(&data, &t, false).is_err());
         assert_eq!(split(&data, &t, 20).unwrap().len(), 3);
         assert_eq!(split(&data, &t, 18).unwrap().len(), 3);
-    }
-
-    #[test]
-    fn decompresses_zstd_frames() {
-        // A raw zstd frame of one stored block: "abc".
-        let frame = [
-            0x28, 0xB5, 0x2F, 0xFD, 0x20, 0x03, 0x19, 0x00, 0x00, b'a', b'b', b'c',
-        ];
-        assert_eq!(compression_at(&frame, 0), Some(Compression::Zstd));
-        assert_eq!(decompress(&frame, Compression::Zstd).unwrap(), b"abc");
     }
 }

@@ -21,12 +21,17 @@ namespace mitcad {
 // share no context with the others, so Keyboard Shortcuts reports no
 // conflict between them. Not part of AllShortcutContexts, whose commands
 // work everywhere else; EveryShortcutContext has it too.
+// An open drawing is a context of its own (mitcad#6800): a drawing's command
+// and one that would leave the drawing (CommandDef::inDrawing) may share a
+// key, as a sketch's and a model command may.
 enum ShortcutContext : unsigned {
   ModelShortcutContext = 1,
   SketchShortcutContext = 2,
   CommandShortcutContext = 4,
-  AllShortcutContexts = ModelShortcutContext | SketchShortcutContext | CommandShortcutContext,
   Sketch3dToolShortcutContext = 8,
+  DrawingShortcutContext = 16,
+  AllShortcutContexts =
+      ModelShortcutContext | SketchShortcutContext | CommandShortcutContext | DrawingShortcutContext,
   EveryShortcutContext = AllShortcutContexts | Sketch3dToolShortcutContext,
 };
 
@@ -56,38 +61,41 @@ inline QString shortcutTextFromList(const QStringList& parts) {
 }
 
 // The single contexts of `contexts`, in the order the Keyboard Shortcuts
-// window lists them: Model, Sketch, Command Panel, 3D Sketch Tool.
+// window lists them: Model, Sketch, Command Panel, 3D Sketch Tool, Drawing.
 inline QList<unsigned> shortcutContextList(unsigned contexts) {
   QList<unsigned> list;
   for (const unsigned context : {unsigned(ModelShortcutContext), unsigned(SketchShortcutContext),
-                                 unsigned(CommandShortcutContext), unsigned(Sketch3dToolShortcutContext)}) {
+                                 unsigned(CommandShortcutContext), unsigned(Sketch3dToolShortcutContext),
+                                 unsigned(DrawingShortcutContext)}) {
     if ((contexts & context) != 0) list.append(context);
   }
   return list;
 }
 
 // "Model", "Sketch", "Command Panel" (while a command's panel is open), "3D
-// Sketch Tool" (while a 3D sketch's drawing tool is active); several joined
-// by commas.
+// Sketch Tool" (while a 3D sketch's drawing tool is active), "Drawing" (while
+// a drawing is open); several joined by commas.
 inline QString shortcutContextName(unsigned contexts) {
   QStringList names;
   for (const unsigned context : shortcutContextList(contexts)) {
     names.append(context == ModelShortcutContext     ? QObject::tr("3D View")
                  : context == SketchShortcutContext  ? QObject::tr("Sketch")
                  : context == CommandShortcutContext ? QObject::tr("Command Panel")
+                 : context == DrawingShortcutContext ? QObject::tr("Drawing")
                                                      : QObject::tr("3D Sketch Tool"));
   }
   return names.join(QStringLiteral(", "));
 }
 
 // Where keys meet, for a sentence: "in the 3D view", "in a sketch", "while a
-// command panel is open", the last joined by "and".
+// command panel is open", "in a drawing", the last joined by "and".
 inline QString shortcutContextPhrase(unsigned contexts) {
   QStringList parts;
   for (const unsigned context : shortcutContextList(contexts)) {
     parts.append(context == ModelShortcutContext     ? QObject::tr("in the 3D view")
                  : context == SketchShortcutContext  ? QObject::tr("in a sketch")
                  : context == CommandShortcutContext ? QObject::tr("while a command panel is open")
+                 : context == DrawingShortcutContext ? QObject::tr("in a drawing")
                                                      : QObject::tr("while a 3D sketch's drawing tool is active"));
   }
   if (parts.size() < 2) return parts.value(0);
@@ -218,6 +226,12 @@ inline QSet<QString> conflictingShortcutIds(const QList<ShortcutConflict>& confl
   return disabled;
 }
 
+// OK and Share with AI's keys in Add Comment's panel (mitcad#7113). Not
+// Ctrl+Enter, which is OK in a panel's text box of several lines.
+inline QList<QKeySequence> shareCommentKeys() {
+  return {QKeySequence(Qt::ALT | Qt::Key_Return), QKeySequence(Qt::ALT | Qt::Key_Enter)};
+}
+
 // These keys are installed outside the configurable command registry.
 // Their names are the ones users see in menus, context menus and command
 // panels (conflict messages name them), not descriptions of where a key
@@ -237,25 +251,30 @@ inline QList<ShortcutBinding> fixedShortcutBindings() {
   // sketch's own commands (sketch.cut, sketch.copy, sketch.paste;
   // mitcad#788), which a focused text field still takes first: QLineEdit
   // accepts the ShortcutOverride for them.
-  add("edit.cut", QObject::tr("Cut Text"), QKeySequence::Cut, ModelShortcutContext | CommandShortcutContext);
-  add("edit.copy", QObject::tr("Copy"), QKeySequence::Copy, ModelShortcutContext | CommandShortcutContext);
-  add("edit.paste", QObject::tr("Paste"), QKeySequence::Paste, ModelShortcutContext | CommandShortcutContext);
+  constexpr unsigned outsideSketches = ModelShortcutContext | CommandShortcutContext | DrawingShortcutContext;
+  add("edit.cut", QObject::tr("Cut Text"), QKeySequence::Cut, outsideSketches);
+  add("edit.copy", QObject::tr("Copy"), QKeySequence::Copy, outsideSketches);
+  add("edit.paste", QObject::tr("Paste"), QKeySequence::Paste, outsideSketches);
   add("edit.select_all", QObject::tr("Select All"), QKeySequence::SelectAll);
   // Search Timeline, Rename and Delete work while the Browser or the
-  // timeline has the keyboard focus.
+  // timeline has the keyboard focus; Delete is also an open drawing's.
+  constexpr unsigned modelOrDrawing = ModelShortcutContext | DrawingShortcutContext;
   add("view.search_timeline", QObject::tr("Search Timeline"), QKeySequence::Find);
-  add("browser.rename", QObject::tr("Rename"), QKeySequence(Qt::Key_F2), ModelShortcutContext);
+  add("browser.rename", QObject::tr("Rename"), QKeySequence(Qt::Key_F2), modelOrDrawing);
   // Collection mutations require model idle, so they are exclusive with
   // sketch.delete. A global Model/Any command still conflicts with them.
-  add("browser.delete", QObject::tr("Delete"), QKeySequence(Qt::Key_Delete), ModelShortcutContext);
+  add("browser.delete", QObject::tr("Delete"), QKeySequence(Qt::Key_Delete), modelOrDrawing);
 #ifdef Q_OS_MACOS
-  add("browser.delete", QObject::tr("Delete"), QKeySequence(Qt::Key_Backspace), ModelShortcutContext);
+  add("browser.delete", QObject::tr("Delete"), QKeySequence(Qt::Key_Backspace), modelOrDrawing);
 #endif
   // Enter and Esc are OK and Cancel of a command panel; Esc also clears
   // the selection.
   add("command.accept", QObject::tr("OK"), QKeySequence(Qt::Key_Return));
   add("command.accept", QObject::tr("OK"), QKeySequence(Qt::Key_Enter));
   add("command.cancel", QObject::tr("Cancel"), QKeySequence(Qt::Key_Escape));
+  for (const QKeySequence& key : shareCommentKeys()) {
+    add("command.accept_and_share", QObject::tr("OK and Share with AI"), key, CommandShortcutContext);
+  }
 // System keys of every macOS application (the application menu and the
 // window), whatever the presentation: reserved so that no command takes them.
 #ifdef Q_OS_MACOS

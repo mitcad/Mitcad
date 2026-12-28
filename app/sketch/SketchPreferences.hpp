@@ -353,7 +353,8 @@ bool pausesAlignmentHints(Qt::KeyboardModifiers modifiers);
 // mitcad/Mitcad#1695, settings "sketch/darkValueFields"), off by default:
 // while it is on and the view's background is dark, the value fields a
 // sketch shows over the view (a drawing tool's fields and their name
-// labels, the dimension value editor, its R/Ø switch) take the colour
+// labels, the dimension value editor, its R/Ø switch) and the labels of
+// its dimensions (mitcad#6956, DimensionLabelLook.hpp) take the colour
 // roles' dark values (SketchFieldStyle.hpp); on a light background, and
 // while it is off, they are light as before. Saving it tells every open
 // sketch (SketchPreferenceNotifier::darkValueFieldsChanged).

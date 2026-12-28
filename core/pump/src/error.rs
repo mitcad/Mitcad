@@ -72,7 +72,7 @@ impl fmt::Display for PumpError {
             PumpError::NotSettled => {
                 f.write_str("the leakage and the head did not settle on common values")
             }
-            PumpError::Cancelled => f.write_str("the analysis was cancelled"),
+            PumpError::Cancelled => f.write_str("the analysis was canceled"),
         }
     }
 }

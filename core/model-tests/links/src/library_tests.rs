@@ -860,15 +860,17 @@ fn library_parts_follow_the_rows_standards_and_list_supplier_parts() {
     assert_eq!(moved.standard, "DN 1");
     // Renamed after it (the name taken by the other part: with a number).
     assert!(doc.assembly().name(first).starts_with("DN 1 M4x16"));
-    // The parts list: the articles' text per row.
+    // The parts list: the articles' text per row; the two of one size are
+    // one row (mitcad#7319).
     let rows = query(&doc, json!({"query": "parts_list"}))["rows"].clone();
     let din_row = rows
         .as_array()
         .unwrap()
         .iter()
-        .find(|r| r["component"] == json!(din))
+        .find(|r| r["designation"] == "DN 1 M4x16")
         .unwrap()
         .clone();
+    assert_eq!(din_row["quantity"], 2, "{rows}");
     assert_eq!(
         din_row["supplier_parts_text"],
         "Acme A 4 16 (8.8 zinc-plated); Acme A 4 16 S (8.8 zinc-plated)"

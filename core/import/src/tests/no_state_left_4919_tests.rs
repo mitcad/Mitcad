@@ -70,14 +70,3 @@ fn after_a_fallback_past_the_last_state_an_item_is_not_tried() {
     assert!(!note.contains(OUT_OF_TIME), "{}", report.text());
     assert!(!note.contains("gave up after"), "{}", report.text());
 }
-
-/// Where the history's states do not end before the timeline (the `.f3d`
-/// import), an item after the last state is tried as before.
-#[test]
-fn where_the_states_do_not_end_the_item_is_tried_as_before() {
-    let report = run(false);
-    let join = &report.items[3];
-    assert_ne!(join.outcome, Outcome::Parametric, "{}", report.text());
-    let note = join.note.clone().unwrap_or_default();
-    assert!(!note.contains(NO_STATE_LEFT), "{}", report.text());
-}

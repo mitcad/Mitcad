@@ -496,6 +496,11 @@ impl PathBuilder {
         }
     }
 
+    /// The moves so far.
+    pub(crate) fn moves(&self) -> &[Move] {
+        &self.moves
+    }
+
     /// Where the tool is after the last move.
     pub fn at(&self) -> Option<P3> {
         self.at
@@ -527,6 +532,20 @@ impl PathBuilder {
             feed,
         });
         self.at = Some(to);
+    }
+
+    /// The move `m` as it is, from where the tool is.
+    pub(crate) fn go(&mut self, m: &Move) {
+        match *m {
+            Move::Rapid { to } => self.rapid(to),
+            Move::Line { to, feed } => self.line(to, feed),
+            Move::Arc {
+                to,
+                center,
+                ccw,
+                feed,
+            } => self.arc(to, center, ccw, feed),
+        }
     }
 
     /// Goes up to `z` where it is, then across to `xy` there: the way

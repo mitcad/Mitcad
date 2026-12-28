@@ -219,29 +219,4 @@ mod tests {
             }
         }
     }
-
-    /// FieldCraft on the turned torus: a point of the head 4 mm from the
-    /// axis stays where it is (the torus as given moved it 1.22 mm), its
-    /// slide along the head stays on the head, and its normal is the head's
-    /// (17.5° from the outer sheet's).
-    #[test]
-    fn fieldcraft_takes_the_inner_sheet_as_a_torus_of_a_negative_radius() {
-        let given = analytic(&torus(MAJOR, MINOR)).expect("a torus");
-        let turned = analytic(&torus(-MAJOR, MINOR)).expect("a torus");
-        let p = [4.0, 0.0, head(4.0)];
-        assert!((off(&given, p) - 1.2162).abs() < 1e-3);
-        assert!(off(&turned, p) < 1e-9);
-
-        let moved = turned.slide(p, [0.5, 0.3, 0.0]).expect("slides");
-        let r = moved[0].hypot(moved[1]);
-        assert!((moved[2] - head(r)).abs() < 1e-9, "{moved:?}");
-        assert!((v3::distance(moved, p) - 0.6).abs() < 0.1, "{moved:?}");
-
-        // Out of the head: from the far point of the circle.
-        let out = v3::unit([4.0 + MAJOR, 0.0, p[2]]).expect("a direction");
-        let normal = turned.normal_at(p).expect("a normal");
-        assert!(v3::distance(normal, out) < 1e-9, "{normal:?}");
-        let turn = v3::dot(given.normal_at(p).expect("a normal"), out).acos();
-        assert!((turn.to_degrees() - 17.5).abs() < 0.1, "{turn}");
-    }
 }

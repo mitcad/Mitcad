@@ -97,7 +97,7 @@ void MainWindow::logStatusActionPlace() {
   }
 }
 
-bool MainWindow::showLinkedRefusal(const QString& message) {
+bool MainWindow::showLinkedRefusal(const QString& message, const QString& lead) {
   const std::optional<LinkedRefusal> refusal = linkedRefusal(message);
   if (!refusal) {
     return false;
@@ -106,19 +106,56 @@ bool MainWindow::showLinkedRefusal(const QString& message) {
   // none when no linked design or several match, never guessed.
   const QString owner = linkedRefusalOwner(m_snapshot, refusal->owner, refusal->path);
   if (refusal->part.isEmpty()) {
-    showLinkedNotice(refusal->component, refusal->path, owner, QString(), QString(), refusal->more);
+    showLinkedNotice(refusal->component, refusal->path, owner, QString(), QString(), refusal->more, lead);
   } else {
     // A component inside a design linked with its components (mitcad#3894):
     // the notice names the linked design that owns it, and Edit in Place
     // makes it active there when it is the one component of that name.
     showLinkedNotice(refusal->owner, refusal->path, owner, refusal->part,
-                     linkedRefusalPart(m_snapshot, owner, refusal->part), refusal->more);
+                     linkedRefusalPart(m_snapshot, owner, refusal->part), refusal->more, lead);
   }
   return true;
 }
 
 void MainWindow::showLinkedNotice(const QString& component, const QString& path, const QString& owner,
-                                  const QString& part, const QString& target, const QString& more) {
+                                  const QString& part, const QString& target, const QString& more,
+                                  const QString& lead) {
+  // A component inside a design linked with its components names the
+  // linked design that owns it (mitcad#3894), as the model's refusal does.
+  QString message = part.isEmpty()
+                        ? tr("%1 is linked from %2").arg(component, fileName(path))
+                        : tr("%1 is part of %2, which is linked from %3").arg(part, component, fileName(path));
+  // The model's pointer after its refusal (mitcad#4005: Flexible on the
+  // linked design's placement lets its parts move in this design).
+  if (!more.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Linked notice adds: %1").arg(more);
+    message += QStringLiteral(". ") + more;
+  }
+  // What it means for what was asked (mitcad#7409: nothing was deleted).
+  if (!lead.isEmpty()) {
+    message = lead + QLatin1Char(' ') + message;
+  }
+  showLinkedActions(message, path, owner, target,
+                    QStringLiteral("Edit of linked %1")
+                        .arg(part.isEmpty() ? component : part + QStringLiteral(" in ") + component));
+}
+
+void MainWindow::showLinkedStatus(const QString& message, const QString& component) {
+  // The component linked, or the linked design it belongs to (mitcad#2209).
+  const DocumentSnapshot::Component* own = m_snapshot.component(component);
+  const bool inside = own != nullptr && own->link.isEmpty() && !own->linkedIn.isEmpty();
+  const DocumentSnapshot::Component* linked = inside ? m_snapshot.component(own->linkedIn) : own;
+  if (linked == nullptr || linked->link.isEmpty()) {
+    showStatus(message, NoticeLevel::Information);
+    return;
+  }
+  showLinkedActions(message, linked->link, linkedSourceOwner(m_snapshot, component), inside ? component : QString(),
+                    QStringLiteral("Change of linked %1")
+                        .arg(inside ? own->name + QStringLiteral(" in ") + linked->name : linked->name));
+}
+
+void MainWindow::showLinkedActions(const QString& message, const QString& path, const QString& owner,
+                                   const QString& target, const QString& refused) {
   const QString file = linkedFilePath(m_filePath, path);
   // The component Edit in Place starts with: the one inside the linked
   // design when it is known (mitcad#3894), else the linked design.
@@ -150,28 +187,44 @@ void MainWindow::showLinkedNotice(const QString& component, const QString& path,
       editInPlace(edited);
     };
   }
-  qInfo().noquote() << QStringLiteral("Edit of linked %1 refused; %2 offered (%3)")
-                           .arg(part.isEmpty() ? component : part + QStringLiteral(" in ") + component,
+  qInfo().noquote() << QStringLiteral("%1 refused; %2 offered (%3)")
+                           .arg(logname::text(refused),
                                 edit.label.isEmpty() ? QStringLiteral("Open Linked Design")
                                                      : QStringLiteral("Edit in Place and Open Linked Design"),
                                 path);
-  // A component inside a design linked with its components names the
-  // linked design that owns it (mitcad#3894), as the model's refusal does.
-  QString message = part.isEmpty()
-                        ? tr("%1 is linked from %2").arg(component, fileName(path))
-                        : tr("%1 is part of %2, which is linked from %3").arg(part, component, fileName(path));
-  // The model's pointer after its refusal (mitcad#4005: Flexible on the
-  // linked design's placement lets its parts move in this design).
-  if (!more.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Linked notice adds: %1").arg(more);
-    message += QStringLiteral(". ") + more;
-  }
   showActionStatus(message, NoticeLevel::Information, tr("Open Linked Design"),
-                   [this, target = file.isEmpty() ? path : file] { openLinkedFile(target); }, QString(), QString(),
-                   std::move(edit));
+                   [this, target, shown = file.isEmpty() ? path : file] {
+                     // The component inside the linked design, when it is
+                     // known: the design that owns it (mitcad#7205).
+                     if (!target.isEmpty() && m_snapshot.component(target) != nullptr) {
+                       openLinkedDesign(target);
+                     } else {
+                       openLinkedFile(shown);
+                     }
+                   },
+                   QString(), QString(), std::move(edit));
 }
 
 void MainWindow::openLinkedDesign(const QString& component) {
+  // A component inside a design linked with its components: the design that
+  // owns it, which that one may link in turn from another file (mitcad#7205).
+  if (const DocumentSnapshot::Component* c = m_snapshot.component(component);
+      c != nullptr && c->link.isEmpty() && !c->linkedIn.isEmpty()) {
+    const DocumentSnapshot::Component* owner = m_snapshot.component(c->linkedIn);
+    const QString link = owner != nullptr ? owner->link : QString();
+    // A file that is not there, or that has no folder to be found from, is
+    // said by openLinkedFile.
+    if (!link.isEmpty() && QFileInfo::exists(linkedFilePath(m_filePath, link))) {
+      if (const QString file = owningDesignFile(component, link, true); !file.isEmpty()) {
+        openLinkedFile(file);
+      }
+      return;
+    }
+    if (!link.isEmpty()) {
+      openLinkedFile(link);
+      return;
+    }
+  }
   // An occurrence of it machined by cuts made in this assembly
   // (mitcad#2131): its own design opens without them.
   std::function<bool(const QVector<DocumentSnapshot::Occurrence>&)> machined =
@@ -211,7 +264,8 @@ void MainWindow::registerLinkedDesignCommands() {
 }
 
 void MainWindow::openSelectedLinkedDesign() {
-  const QString design = linkedDesignToOpen(m_snapshot, selectedComponent(m_snapshot, m_selection),
+  const QString component = selectedComponent(m_snapshot, m_selection);
+  const QString design = linkedDesignToOpen(m_snapshot, component,
                                             [this](const QString& link) { return linkWithoutAccess(link); });
   if (design.isEmpty()) {
     showStatus(tr("Select a linked component or a body of it to open its linked design."), NoticeLevel::Information);
@@ -219,7 +273,7 @@ void MainWindow::openSelectedLinkedDesign() {
         << QStringLiteral("Open Linked Design: nothing to open in %1 item(s)").arg(m_selection.size());
     return;
   }
-  openLinkedDesign(design);
+  openLinkedDesign(component);
 }
 
 void MainWindow::openLibrarySource(const QString& source) {
@@ -351,12 +405,12 @@ void MainWindow::updateLink(const QString& component) {
                            .arg(component.isEmpty() ? QStringLiteral("Update All Links")
                                                     : QStringLiteral("Update Link %1").arg(component))
                            .arg(updated)
-                           .arg(logged.join(QStringLiteral(" | ")));
+                           .arg(logname::text(logged.join(QStringLiteral(" | "))));
   // A linked board taken without a layer that could not be built
   // (mitcad#3161): a warning each; the board's line above says why, and
   // the status bar shows it.
   for (const QString& line : linkedBoardLayersLeftOutLines(result)) {
-    qWarning().noquote() << line;
+    qWarning().noquote() << logname::text(line);
   }
   showStatus(lines.join(QStringLiteral("; ")), problem ? NoticeLevel::Warning : NoticeLevel::Information);
 }
@@ -560,7 +614,7 @@ void MainWindow::noteLinkMessages(const QString& command, const QJsonObject& res
     showStatus(line.text, line.level);
     // "Link line (set_parameter): slide:1: its own value of Joint1 is
     // dropped, …", for UI tests.
-    qInfo().noquote() << QStringLiteral("Link line (%1): %2").arg(command, line.text);
+    qInfo().noquote() << QStringLiteral("Link line (%1): %2").arg(command, logname::text(line.text));
   }
 }
 
@@ -577,7 +631,7 @@ void MainWindow::checkLinkedFiles(const QString& file) {
   try {
     answer = queryObject({{QStringLiteral("query"), QStringLiteral("links")}, {QStringLiteral("base"), folder}});
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Linked files not checked: %1").arg(errorText(e));
+    qWarning().noquote() << QStringLiteral("Linked files not checked: %1").arg(logname::text(errorText(e)));
     return;
   }
   // The changed files, each with the components that link it.

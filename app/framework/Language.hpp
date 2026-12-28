@@ -5,6 +5,9 @@
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QTranslator>
+
+#include <memory>
 
 namespace mitcad {
 
@@ -35,7 +38,8 @@ QString languagePreference();
 void setLanguagePreference(const QString& code);
 
 // The folder whose mitcad_<code>.qm files are the languages there are; empty
-// when there is none.
+// when there is none (the start-up's Language: line then names the folders
+// searched). From the running program's own folder (framework/ProgramFile.hpp).
 QString translationsFolder();
 
 // English first, then every language whose catalogue is in the
@@ -71,6 +75,15 @@ LanguageChoice chooseLanguage(const QString& option, const QString& environment,
 // (no catalogue of the language: English).
 // Returns the code in use.
 QString startInterfaceLanguage(const QString& option);
+
+// Gives the main Enter key the one name the interface has for it, "Enter"
+// (mitcad#7257), as every hint, the Keyboard and Mouse Overview and the
+// numeric keypad's key write it: Qt names it "Return" where the system has
+// no sign for it, so a menu said Ctrl+Return where a hint said Ctrl+Enter.
+// Installed by startInterfaceLanguage over the catalogues, it answers for
+// that one name with the word the language in use has for Enter when it is
+// made. macOS shows the key's sign, which is no word and stays.
+std::unique_ptr<QTranslator> enterKeyTranslator();
 
 // The code of the language in use ("en" before startInterfaceLanguage).
 QString interfaceLanguage();

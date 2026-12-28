@@ -20,14 +20,15 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use mitcad_fea::{Mesh, SystemEstimate};
-use mitcad_tetmesh::MeshInfo;
-use mitcad_tetmesh::diagnosis::size_report;
+use mitcad_tetmesh::diagnosis::{elements_of_size, elements_of_volume_and_area, size_report_until};
+use mitcad_tetmesh::{MeshControl, MeshInfo};
 
 use super::simulation_conditions::finer_on_areas;
 use super::{Document, JobBody, ModelError, SimulationResults, SimulationSolveJob, invalid};
 use crate::datum::DatumPlane;
 use crate::fingerprint::Fingerprint;
 use crate::kernel::Kernel;
+use crate::monitor::RecomputeMonitor;
 use crate::notice::FeatureError;
 use crate::simulation::mesher::{self, AnalysisBody};
 use crate::simulation::meshing::MeshingProgress;
@@ -35,15 +36,13 @@ use crate::simulation::problem::{
     BodyInput, BodyMesh, join_bodies, solver_material, solver_settings,
 };
 use crate::simulation::structural::{self, SheetMidSurface};
+use crate::simulation::study_identity::StudyId;
 use crate::simulation::{MeshSettings, SimulationStudy, StudyBody, StudyKind, drop, eigen};
 
 /// The elements above which the count is no longer read from the surface:
 /// such a mesh is far past what a solve takes, and a surface divided that
 /// finely would itself take long to make.
 const MOST_COUNTED: f64 = 5.0e6;
-
-/// The volume of a regular tetrahedron with sides of length 1.
-const REGULAR: f64 = 0.117_851_130_197_757_9;
 
 /// A body meshed by Generate Mesh.
 #[derive(Debug, Clone)]
@@ -107,10 +106,11 @@ impl GeneratedMesh {
     }
 }
 
-/// The session's meshes made without a solve, by study name.
+/// The session's meshes made without a solve, by the study's identity
+/// (mitcad#7414).
 #[derive(Default)]
 struct GeneratedMeshes {
-    by_study: Mutex<HashMap<String, Arc<GeneratedMesh>>>,
+    by_study: Mutex<HashMap<StudyId, Arc<GeneratedMesh>>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -140,8 +140,10 @@ pub struct SimulationMeshJob {
     bodies: Mutex<Option<Vec<MeshJobBody>>>,
     /// Meshes the bodies as the solve does.
     mesher: SimulationSolveJob,
-    /// The elements that fill the bodies at their largest size.
-    least: f64,
+    /// About how many elements the bodies take at their largest size.
+    about: f64,
+    /// The study its mesh is kept for (mitcad#7414).
+    id: StudyId,
     store: Arc<GeneratedMeshes>,
 }
 
@@ -162,11 +164,13 @@ impl SimulationMeshJob {
         self.mesher.meshing()
     }
 
-    /// The elements the mesh has at least, about, known before it runs: the
-    /// bodies filled with elements of the largest size. The estimate
-    /// ([`MeshEstimateJob`]), which reads the surfaces too, is never less.
-    pub fn least_elements(&self) -> f64 {
-        self.least
+    /// About how many elements the mesh will have, known before it runs: the
+    /// bodies' volume in elements of the largest size, or their area where
+    /// the walls are thinner than those (mitcad#7099). The mesh may have
+    /// fewer (mitcad#7085) or more. The estimate ([`MeshEstimateJob`]) reads
+    /// the smaller sizes and each wall on the surfaces too.
+    pub fn about_elements(&self) -> f64 {
+        self.about
     }
 
     /// Meshes the bodies and keeps the mesh for the study's solve.
@@ -185,6 +189,10 @@ impl SimulationMeshJob {
             sheet,
         } in bodies
         {
+            let body = self
+                .mesher
+                .read_body(body)
+                .map_err(|e| format!("{name}: {e}"))?;
             // A beam, or a shell whose middle surface is found, is divided
             // by the solve.
             if let (Some(kind), JobBody::ToMesh { name, body, .. }) = (idealisation, &body)
@@ -216,7 +224,7 @@ impl SimulationMeshJob {
             })
             .collect();
         let mesh = Arc::new(GeneratedMesh { bodies, idealised });
-        lock(&self.store.by_study).insert(name, Arc::clone(&mesh));
+        lock(&self.store.by_study).insert(self.id, Arc::clone(&mesh));
         Ok(mesh)
     }
 }
@@ -225,8 +233,9 @@ impl SimulationMeshJob {
 #[derive(Debug, Clone, PartialEq)]
 pub struct MeshEstimateBody {
     pub name: String,
+    /// About how many: the mesh may have fewer or more.
     pub elements: f64,
-    /// The count stopped there: at least that many.
+    /// Counting stopped there: the sizes ask for that many or more.
     pub at_least: bool,
     /// Why there is none, in words; the count is 0 then.
     pub refused: Option<String>,
@@ -275,27 +284,61 @@ pub struct MeshEstimateJob<K: Kernel> {
     /// Each body's material, for how long a drop study takes to solve
     /// (mitcad#6432).
     materials: Vec<mitcad_fea::Material>,
+    /// Cancels the count (mitcad#6426).
+    control: MeshControl,
+    /// Stops the kernel's reading of a body.
+    monitor: Arc<RecomputeMonitor>,
 }
 
 /// A body's elements before it is meshed.
 struct Counted {
     elements: f64,
-    /// Counting stopped there: at least that many.
+    /// Counting stopped there: the sizes ask for that many or more.
     at_least: bool,
     /// The side of the smallest, when it was read.
     smallest: Option<f64>,
 }
 
+/// A body's refusal once the estimate was cancelled.
+const ESTIMATE_CANCELLED: &str = "the estimate was canceled";
+
 impl<K: Kernel> MeshEstimateJob<K> {
+    /// Asks a running [`run`](Self::run) to stop: it looks between bodies
+    /// and between the stages of each body's count, and the bodies it did
+    /// not count are refused with "the estimate was canceled".
+    pub fn cancel(&self) {
+        self.control.cancel();
+        self.monitor.cancel();
+    }
+
+    /// Whether [`cancel`](Self::cancel) was called.
+    pub fn is_cancelled(&self) -> bool {
+        self.control.is_cancelled()
+    }
+
     /// Counts the elements of every body.
     pub fn run(&self, kernel: &K) -> MeshEstimate {
         let read: Vec<(&String, Result<AnalysisBody, String>)> = self
             .bodies
             .iter()
             .map(|(name, shape, settings)| {
+                if self.control.is_cancelled() {
+                    return (name, Err(ESTIMATE_CANCELLED.to_owned()));
+                }
                 let body = shape
                     .clone()
-                    .and_then(|shape| mesher::analysis_body(kernel, &shape, settings))
+                    .and_then(|shape| {
+                        kernel.interruptible(&self.monitor, || {
+                            mesher::analysis_body(kernel, &shape, settings)
+                        })
+                    })
+                    .map_err(|why| {
+                        if self.control.is_cancelled() {
+                            ESTIMATE_CANCELLED.to_owned()
+                        } else {
+                            why
+                        }
+                    })
                     .map(|mut body| {
                         if let Some(areas) = &self.areas {
                             finer_on_areas(areas, &mut body);
@@ -308,7 +351,10 @@ impl<K: Kernel> MeshEstimateJob<K> {
         let counted: Vec<Result<Counted, String>> = std::thread::scope(|scope| {
             let counts: Vec<_> = read
                 .iter()
-                .map(|(_, body)| scope.spawn(move || count_elements(body.as_ref())))
+                .map(|(_, body)| {
+                    let control = &self.control;
+                    scope.spawn(move || count_elements(body.as_ref(), control))
+                })
                 .collect();
             counts
                 .into_iter()
@@ -380,9 +426,12 @@ impl<K: Kernel> MeshEstimateJob<K> {
         };
         let system = SystemEstimate::of(elements, components);
         let modes = |default: usize| self.study.eigen.modes.unwrap_or(default);
+        let modal = |count: usize| system.eigen(count).max(system.shapes(count));
         let needed = match self.study.kind {
-            StudyKind::Modal => Some(system.eigen(modes(eigen::DEFAULT_MODES))),
-            StudyKind::Buckling => Some(system.eigen(modes(eigen::DEFAULT_BUCKLING_MODES))),
+            // The modes of a frequency range are not known before it is
+            // solved, which checks them again.
+            StudyKind::Modal => Some(modal(modes(eigen::DEFAULT_MODES))),
+            StudyKind::Buckling => Some(modal(modes(eigen::DEFAULT_BUCKLING_MODES))),
             // Every mode up to twice its highest frequency (mitcad#6433).
             StudyKind::Vibration => {
                 Some(system.eigen(crate::simulation::vibration::ESTIMATED_MODES))
@@ -407,30 +456,43 @@ impl<K: Kernel> MeshEstimateJob<K> {
     }
 }
 
-/// The largest elements alone fill a body with this many.
-fn coarsest_elements(body: &AnalysisBody) -> f64 {
+/// About how many elements a body gets when its largest size alone makes its
+/// mesh, known at once. Smaller sizes on its surface make more, which only
+/// [`count_elements`] tells.
+fn elements_at_largest(body: &AnalysisBody) -> f64 {
     let size = body
         .sizes
         .max_size
         .unwrap_or_else(|| body.surface.triangulation.diagonal() / 20.0);
-    body.surface.volume.unwrap_or(0.0) / (REGULAR * size.powi(3))
+    elements_of_size(&body.surface, size)
 }
 
-/// The elements a body's sizes give, and whether counting stopped there.
-fn count_elements(body: Result<&AnalysisBody, &String>) -> Result<Counted, String> {
+/// About how many elements a body's sizes give, and whether counting stopped
+/// there.
+fn count_elements(
+    body: Result<&AnalysisBody, &String>,
+    control: &MeshControl,
+) -> Result<Counted, String> {
     let body = body.map_err(|e| FeatureError::from_text(e).message)?;
-    let coarsest = coarsest_elements(body);
-    if coarsest > MOST_COUNTED {
+    // The sizes on its surface ask for more than its largest size does.
+    let at_largest = elements_at_largest(body);
+    if at_largest > MOST_COUNTED {
         return Ok(Counted {
-            elements: coarsest,
+            elements: at_largest,
             at_least: true,
             smallest: None,
         });
     }
-    let report = size_report(&body.surface, &body.sizes).map_err(|e| e.to_string())?;
+    let report = size_report_until(&body.surface, &body.sizes, control).map_err(|e| {
+        if control.is_cancelled() {
+            ESTIMATE_CANCELLED.to_owned()
+        } else {
+            e.to_string()
+        }
+    })?;
     Ok(Counted {
-        elements: report.field.elements.max(coarsest),
-        at_least: report.field.capped,
+        elements: report.expected.elements,
+        at_least: report.expected.capped,
         smallest: Some(report.floor).filter(|size| size.is_finite() && *size > 0.0),
     })
 }
@@ -469,6 +531,8 @@ impl<K: Kernel> Document<K> {
         {
             key.str(&format!("{:?} {:?} {}", ball.at, ball.point, ball.radius()));
         }
+        // Finer under the heads of bolt connectors (mitcad#6634).
+        key.str(&crate::simulation::bolt_mesh::heads_text(study));
         key.finish()
     }
 
@@ -480,7 +544,7 @@ impl<K: Kernel> Document<K> {
         body: &StudyBody,
     ) -> Option<Arc<(BodyMesh, MeshInfo)>> {
         let store = self.side_cache::<GeneratedMeshes>();
-        let mesh = lock(&store.by_study).get(&study.name).cloned()?;
+        let mesh = lock(&store.by_study).get(&study.identity.id()).cloned()?;
         let key = self.simulation_mesh_key(study, body);
         mesh.bodies
             .iter()
@@ -493,7 +557,7 @@ impl<K: Kernel> Document<K> {
     pub fn generated_simulation_mesh(&self, name: &str) -> Option<Arc<GeneratedMesh>> {
         let study = self.simulation_study(name).ok()?;
         let store = self.side_cache::<GeneratedMeshes>();
-        let mesh = lock(&store.by_study).get(name).cloned()?;
+        let mesh = lock(&store.by_study).get(&study.identity.id()).cloned()?;
         let mut at = mesh.bodies.iter();
         let mut left_out = 0;
         for body in &study.bodies {
@@ -537,57 +601,29 @@ impl<K: Kernel> Document<K> {
         } else {
             self.simulation_sheet_mid_surfaces(study)
         };
-        let areas = self.study_on_areas(study);
+        let areas = self.study_on_areas(study).map(Arc::new);
         let bodies: Vec<MeshJobBody> = study
             .bodies
             .iter()
             .enumerate()
-            .map(|(index, body)| {
-                let body_name = self.simulation_body_label(study, body);
-                let analysis = self
-                    .simulation_body_shape(body)
-                    .unwrap_or_else(|| Err("it is gone".to_owned()))
-                    .map_err(|e| format!("it cannot be placed where its component is: {e}"))
-                    .and_then(|shape| {
-                        let sizes = study.mesh_for_body(body.body);
-                        let mut analysis = mesher::analysis_body(self.kernel(), &*shape, &sizes)?;
-                        // As the solve's own mesh (mitcad#6151).
-                        if let Some(areas) = &areas {
-                            finer_on_areas(areas, &mut analysis);
-                        }
-                        Ok(analysis)
-                    });
-                MeshJobBody {
-                    key: self.simulation_mesh_key(study, body),
-                    body: match analysis {
-                        Ok(analysis) => JobBody::ToMesh {
-                            name: body_name,
-                            material: mitcad_fea::Material::default(),
-                            body: Box::new(analysis),
-                            // A body that did not change keeps its mesh.
-                            kept: self.kept_simulation_mesh(study, body),
-                        },
-                        Err(why) => JobBody::Refused {
-                            name: body_name,
-                            why,
-                        },
-                    },
-                    idealisation: structural::idealisation_of(study, body.body),
-                    sheet: sheets.get(index).cloned().flatten(),
-                }
+            .map(|(index, body)| MeshJobBody {
+                key: self.simulation_mesh_key(study, body),
+                // As the solve's own mesh (mitcad#6151); a body that did not
+                // change keeps its mesh.
+                body: self.job_body(study, body, mitcad_fea::Material::default(), areas.as_ref()),
+                idealisation: structural::idealisation_of(study, body.body),
+                sheet: sheets.get(index).cloned().flatten(),
             })
             .collect();
         // As the estimate counts: a beam or a shell is not in it.
-        let least: f64 = bodies
+        let about: f64 = study
+            .bodies
             .iter()
-            .filter(|b| b.idealisation.is_none())
-            .map(|b| match &b.body {
-                JobBody::ToMesh { body, .. } => coarsest_elements(body),
-                _ => 0.0,
-            })
+            .filter(|body| structural::idealisation_of(study, body.body).is_none())
+            .map(|body| self.about_elements_of(study, body))
             .sum();
         Ok(PreparedMesh::Job(Box::new(SimulationMeshJob {
-            least,
+            about,
             bodies: Mutex::new(Some(bodies)),
             mesher: SimulationSolveJob::with_bodies(
                 study.clone(),
@@ -596,8 +632,65 @@ impl<K: Kernel> Document<K> {
                 None,
                 Arc::new(SimulationResults::default()),
             ),
+            id: study.identity.id(),
             store: self.side_cache::<GeneratedMeshes>(),
         })))
+    }
+
+    /// A body of a solve's or a meshing's job: a copy of its shape where the
+    /// design has it, whose surface the job reads (mitcad#6426), finer on
+    /// the areas in `areas` (mitcad#6151), with the study's sizes for it
+    /// (mitcad#3881) and the mesh Generate Mesh made of it (mitcad#6149).
+    pub(super) fn job_body(
+        &self,
+        study: &SimulationStudy,
+        body: &StudyBody,
+        material: mitcad_fea::Material,
+        areas: Option<&Arc<SimulationStudy>>,
+    ) -> JobBody {
+        let name = self.simulation_body_label(study, body);
+        let shape = self
+            .simulation_body_shape(body)
+            .unwrap_or_else(|| Err("it is gone".to_owned()))
+            .map_err(|e| format!("it cannot be placed where its component is: {e}"))
+            .and_then(|shape| self.copied_for_estimate(&shape));
+        let shape = match shape {
+            Ok(shape) => shape,
+            Err(why) => return JobBody::Refused { name, why },
+        };
+        let sizes = study.mesh_for_body(body.body);
+        let areas = areas.cloned();
+        JobBody::ToRead {
+            name,
+            material,
+            read: self.job_reading(vec![shape], move |kernel, shapes, _| {
+                let mut analysis = mesher::analysis_body(kernel, &shapes[0], &sizes)?;
+                if let Some(areas) = &areas {
+                    finer_on_areas(areas, &mut analysis);
+                }
+                Ok(analysis)
+            }),
+            kept: self.kept_simulation_mesh(study, body),
+        }
+    }
+
+    /// About how many elements a body takes at its largest size, as
+    /// [`elements_at_largest`] counts them, without its surface; 0 when the
+    /// kernel cannot measure it.
+    fn about_elements_of(&self, study: &SimulationStudy, body: &StudyBody) -> f64 {
+        let Some(shape) = self.body_shape(body.body) else {
+            return 0.0;
+        };
+        let kernel = self.kernel();
+        let size = study.mesh_for_body(body.body).max_size.or_else(|| {
+            let bounds = kernel.bounding_box(shape).ok()??;
+            Some(mitcad_vec3::distance(bounds.min, bounds.max) / 20.0)
+        });
+        let (volume, area) = kernel
+            .mass_properties(shape)
+            .map_or((0.0, 0.0), |m| (m.volume.abs(), m.area.abs()));
+        size.filter(|size| *size > 0.0)
+            .map_or(0.0, |size| elements_of_volume_and_area(volume, area, size))
     }
 
     /// What a study's mesh would be, with `mesh` instead of its own sizes
@@ -615,7 +708,7 @@ impl<K: Kernel> Document<K> {
         }
         if let Some(mesh) = mesh {
             study.mesh = mesh;
-            study.check().map_err(invalid)?;
+            self.check_study_itself(&study).map_err(invalid)?;
         }
         let areas = self.study_on_areas(&study);
         let mut bodies = Vec::new();
@@ -647,16 +740,18 @@ impl<K: Kernel> Document<K> {
             bodies,
             idealised,
             materials,
+            control: MeshControl::new(),
+            monitor: Arc::new(RecomputeMonitor::new()),
         })
     }
 
     /// A copy of a shape another thread may read: cut by a plane through
     /// its middle, it is always one the kernel copies.
-    fn copied_for_estimate(&self, shape: &K::Shape) -> Result<K::Shape, String> {
+    pub(super) fn copied_for_estimate(&self, shape: &K::Shape) -> Result<K::Shape, String> {
         let bounds = self
             .kernel()
             .bounding_box(shape)
-            .map_err(|e| e.to_string())?
+            .map_err(|e| format!("its size could not be measured: {e}"))?
             .ok_or_else(|| "it is empty".to_owned())?;
         let middle = [0, 1, 2].map(|k| (bounds.min[k] + bounds.max[k]) / 2.0);
         let plane = DatumPlane::on_plane(middle, [0.0, 0.0, 1.0]);

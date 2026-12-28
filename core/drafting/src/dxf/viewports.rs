@@ -7,8 +7,11 @@
 //! The view center (DXF 12) is measured from the view target (17): the two
 //! together are the model's point in its middle ([`viewport_middle`],
 //! [`show_middle`], mitcad#6841).
-//! Only a plain viewport is one: seen from above, not turned, of a size;
-//! a turned or 3D one stays as the file has it.
+//! Only a plain viewport is one: seen from above, not turned, of a size.
+//! One turned by quarter turns is made a plain one when a file is read,
+//! its turn kept by the sheet's view ([`untwisted`], mitcad#6837), and
+//! written with its turn again ([`ViewportOut::turned`]); one turned
+//! otherwise or a 3D one stays as the file has it.
 
 use mitcad_geom2d::geometry::P2;
 
@@ -18,17 +21,23 @@ use crate::handle::Handle;
 use crate::kinds::Viewport;
 use crate::rect::Rect;
 use crate::tables::Tables;
+use crate::turn::Turn;
 use crate::ucs::UcsSet;
 
 /// Whether a paper space's `VIEWPORT` is a model space viewport a sheet
 /// can show: not the paper space's own (id 1), seen from above, not
 /// turned, of a size.
 pub fn plain_viewport(vp: &Viewport) -> bool {
+    vp.twist == 0.0 && seen_from_above(vp)
+}
+
+/// Whether a `VIEWPORT` shows the model space seen from above, turned or
+/// not: not the paper space's own, of a size.
+fn seen_from_above(vp: &Viewport) -> bool {
     let [x, y, z] = vp.view_direction;
     let up = x == 0.0 && y == 0.0 && z > 0.0;
     vp.id != 1
         && up
-        && vp.twist == 0.0
         && [vp.width, vp.height, vp.view_height]
             .iter()
             .all(|v| v.is_finite() && *v > 0.0)
@@ -46,6 +55,24 @@ pub fn viewport_middle(vp: &Viewport) -> P2 {
 pub fn show_middle(vp: &mut Viewport, middle: P2) {
     let t = vp.view_target;
     vp.view_center = [middle[0] - t[0], middle[1] - t[1]];
+}
+
+/// A viewport of a file turned by quarter turns (DXF 51) as a plain one
+/// and its turn (mitcad#6837), which the sheet's view keeps; None for one
+/// that is not turned or turned otherwise. The file's view center (12) is
+/// in the turned view's coordinates from its target (17): the plain one's
+/// is the model space's point.
+pub fn untwisted(vp: &Viewport) -> Option<(Viewport, Turn)> {
+    let turn = Turn::of(vp.twist.to_degrees());
+    if vp.twist == 0.0 || !vp.twist.is_finite() || !turn.is_quarters() || !seen_from_above(vp) {
+        return None;
+    }
+    let center = turn.undo(vp.view_center);
+    let mut plain = vp.clone();
+    plain.twist = 0.0;
+    plain.view_center = [center[0] + vp.view_target[0], center[1] + vp.view_target[1]];
+    plain.view_target = [0.0, 0.0, 0.0];
+    Some((plain, turn))
 }
 
 /// A plain viewport's window of the model space (the drawing's unit) and
@@ -119,7 +146,22 @@ impl ViewportOut {
             frozen_layers,
             ucs,
             layer: None,
+            twist: Turn::NONE,
+            round: false,
         }
+    }
+
+    /// It with the model turned in it (mitcad#6837), as its view is on the
+    /// sheet: the frame turns along about its middle.
+    pub fn turned(mut self, turn: Turn) -> ViewportOut {
+        if turn.swaps_sides() {
+            // Its height shows what its width did.
+            self.view_height *= self.width / self.height;
+        }
+        [self.width, self.height] = turn.size([self.width, self.height]);
+        self.view_center = turn.apply(self.view_center);
+        self.twist = turn;
+        self
     }
 }
 
@@ -183,6 +225,35 @@ mod tests {
         assert_eq!(vp.view_target, [100.0, -50.0, 7.0]);
         let (window, _) = viewport_window(&vp, 1000.0).unwrap();
         assert_eq!(window, Rect::new([108.0, -41.0], [112.0, -39.0]));
+    }
+
+    #[test]
+    fn a_viewport_turned_a_quarter_is_a_plain_one_and_its_turn() {
+        // The plain one's window, 4 by 2 about 5, 2.5, turned to the left:
+        // 100 wide and 200 high on the sheet.
+        let window = Rect::new([3.0, 1.5], [7.0, 3.5]);
+        let turn = Turn::of(90.0);
+        let out = ViewportOut::of_window([150.0, 100.0], &window, 0.05, 1000.0, Vec::new(), None)
+            .turned(turn);
+        assert!((out.width - 100.0).abs() < 1e-9 && (out.height - 200.0).abs() < 1e-9);
+        assert_eq!(out.view_center, [-2.5, 5.0]);
+        assert!((out.view_height - 4.0).abs() < 1e-12);
+        // As a file has it, its target moved: read as it was.
+        let mut vp = viewport();
+        (vp.width, vp.height, vp.view_height) = (out.width, out.height, out.view_height);
+        vp.twist = turn.radians();
+        vp.view_target = [1.0, 1.0, 0.0];
+        vp.view_center = turn.apply([4.0, 1.5]);
+        assert!(!plain_viewport(&vp));
+        let (plain, read) = untwisted(&vp).unwrap();
+        assert_eq!(read, turn);
+        assert!(plain_viewport(&plain));
+        assert_eq!(plain.view_center, [5.0, 2.5]);
+        assert_eq!(plain.view_target, [0.0; 3]);
+        // Not turned, or by another angle: none.
+        assert!(untwisted(&viewport()).is_none());
+        vp.twist = 0.5;
+        assert!(untwisted(&vp).is_none());
     }
 
     #[test]

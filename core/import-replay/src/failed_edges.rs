@@ -112,6 +112,11 @@ mod tests {
         assert!(!failed.fails_too(&named(&["E1"])));
         assert!(!failed.fails_too(&named(&["E1", "E3"])));
         assert!(!failed.fails_too(&chamfer(&["E1", "E2"], 3.0, "")));
+        // A failure at a vertex says nothing of more edges.
+        let mut at_vertex = FailedEdges::default();
+        at_vertex.add(&named(&["E1"]), "chamfer failed at a vertex");
+        at_vertex.add(&named(&["E1"]), "the edge continues tangentially");
+        assert!(!at_vertex.fails_too(&named(&["E1", "E2"])));
     }
 
     #[test]
@@ -126,13 +131,5 @@ mod tests {
         // Once the state's edges failed too, more of them are left out.
         failed.add(&of_the_state(&["E1", "E2", "E3"]), WIDER);
         assert!(failed.fails_too(&of_the_state(&["E1", "E2", "E3"])));
-    }
-
-    #[test]
-    fn a_failure_at_a_vertex_says_nothing_of_more_edges() {
-        let mut failed = FailedEdges::default();
-        failed.add(&named(&["E1"]), "chamfer failed at a vertex");
-        failed.add(&named(&["E1"]), "the edge continues tangentially");
-        assert!(!failed.fails_too(&named(&["E1", "E2"])));
     }
 }

@@ -473,8 +473,10 @@ fn a_dragged_free_part_keeps_its_place_by_uid() {
     g.doc.rename_component(joiner, "Joiner").unwrap();
     assert_near(g.at(&[g.g1, g.left]), [60.0, 0.0, 50.0], "still kept");
 
-    // The joiner deleted: its kept placement goes without an error.
+    // The joiner deleted: its kept placement goes without an error, and
+    // Gantry:1 stays flexible.
     g.doc.delete_occurrence(g.left).unwrap();
+    assert!(g.doc.is_flexible(g.g1));
     let joints = query(&g.doc, json!({"query": "joints"}));
     for joint in joints["joints"].as_array().unwrap() {
         assert_eq!(joint["solved"], true, "{joint}");

@@ -129,6 +129,8 @@ pub struct StockEntry {
     /// Where each stock piece's cuts end (indices into `pieces`).
     pub bars: Vec<usize>,
     pub needed: usize,
+    /// What is left of all the stock pieces together, after every cut, the
+    /// one that separates a timber offcut too (mitcad#7302).
     pub offcut: f64,
     /// Pieces longer than the stock.
     pub too_long: Vec<f64>,
@@ -464,6 +466,47 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
             });
             add_to_row(row, info.component, quantity, area);
         }
+        // The pipes of the piping components (mitcad#7161): by their
+        // component, size and length. (Their libraries give no stock.)
+        for c in &self.assembly().components {
+            let Some(pipe) = self.placed_pipe(c.uid) else {
+                continue;
+            };
+            let Some(options) = self.component_options(c.uid) else {
+                continue;
+            };
+            let Some(source) = self.state().library_sources.get(options.source) else {
+                continue;
+            };
+            let length = pipe.length.as_ref().map_or(f64::NAN, |(_, length)| *length);
+            let own = &options.combination.designation;
+            let name = if own.is_empty() { &source.name } else { own };
+            let designation = pipe.designation(name, false);
+            cut.push(c.uid);
+            let key = format!(
+                "|{}|pipe|{designation}|{:?}|{length:.6}",
+                source.id, pipe.config
+            );
+            let row = groups.entry(key).or_insert_with(|| CutRow {
+                source: source.id,
+                designation: designation.clone(),
+                supplier: source.supplier.clone(),
+                part_number: part_number(source, pipe.config.as_deref()),
+                config: pipe.config.clone(),
+                length,
+                ends: [None, None],
+                machining: Vec::new(),
+                features: 0,
+                quantity: 0,
+                mass: None,
+                components: Vec::new(),
+                timber: None,
+                frame: None,
+                size: None,
+            });
+            let quantity = quantities.get(&c.uid).copied().unwrap_or(1).max(1);
+            add_to_row(row, c.uid, quantity, None);
+        }
         // The parts converted to features (mitcad#1815): as they were
         // listed, after the rows of their frame, with their stock.
         let mut listed_stock: BTreeMap<StockKey, ListedStock> = BTreeMap::new();
@@ -560,7 +603,9 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
                 ends.push(flat.len());
             }
             // A timber member's stock pieces: each the shortest stock length
-            // that holds its cuts (the last cut needs no kerf after it).
+            // that holds its cuts (the last cut needs no kerf after it). What
+            // is left is cut off once more (mitcad#7302): that kerf comes off
+            // the offcut, up to all of it, and an exact fit needs no such cut.
             let mut offcut: f64 = bars.iter().map(|(left, _)| *left).sum();
             let mut stock_lengths = Vec::new();
             if timber {
@@ -574,7 +619,7 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
                         .filter(|l| *l + 1e-9 >= used)
                         .fold(stock_length, f64::min);
                     stock_lengths.push(shortest);
-                    offcut += (shortest - used).max(0.0);
+                    offcut += (shortest - used - options.kerf).max(0.0);
                 }
             }
             let designation = match (&config, &size) {

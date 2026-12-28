@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: MIT
 #include "SettingsForm.hpp"
 
+#include <algorithm>
 #include <utility>
 
 #include <QCheckBox>
 #include <QEvent>
 #include <QFont>
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QJsonValue>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPushButton>
 #include <QRect>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -20,6 +23,8 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include "../framework/Theme.hpp"
+#include "LibraryChangesBar.hpp"
 #include "SettingField.hpp"
 
 namespace mitcad {
@@ -28,6 +33,8 @@ namespace {
 const char* kAdvancedSetting = "print/advancedSettings";
 const char* kGeneralTab = "general"; // the tab of a window's own fields
 const char* kEndTab = "variants";    // the tab of a window's page after the print tabs
+constexpr int kNameWidth = 200;      // a row's name, at least and at most
+constexpr int kNameMaximum = 260;
 
 } // namespace
 
@@ -35,6 +42,11 @@ SettingsForm::SettingsForm(QWidget* parent) : QWidget(parent) {
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
   layout->setSpacing(4);
+  // What a copy changes from its library item (mitcad#7111), hidden when
+  // nothing.
+  m_changesBar = new LibraryChangesBar;
+  m_resetAll = m_changesBar->resetAll();
+  layout->addWidget(m_changesBar);
   auto* top = new QHBoxLayout;
   m_search = new QLineEdit;
   m_search->setPlaceholderText(tr("Search settings"));
@@ -45,6 +57,8 @@ SettingsForm::SettingsForm(QWidget* parent) : QWidget(parent) {
   m_advanced->setChecked(QSettings().value(QLatin1String(kAdvancedSetting), false).toBool());
   top->addWidget(m_search, 1);
   top->addStretch(0);
+  m_changedOnly = makeChangedOnlyBox();
+  top->addWidget(m_changedOnly);
   top->addWidget(m_advanced);
   layout->addLayout(top);
   m_tabs = new QTabBar;
@@ -57,6 +71,13 @@ SettingsForm::SettingsForm(QWidget* parent) : QWidget(parent) {
                                       "QTabBar::tab:selected { font-weight: bold;"
                                       " border-bottom: 2px solid palette(highlight); }"));
   layout->addWidget(m_tabs);
+  m_noChanges = new QLabel(tr("No changed settings"));
+  m_noChanges->setObjectName(QStringLiteral("settingsNoChanges"));
+  m_noChanges->setAlignment(Qt::AlignCenter);
+  m_noChanges->setContentsMargins(0, 24, 0, 0);
+  setRoleStyleSheet(m_noChanges, ColorRole::TextSecondary);
+  m_noChanges->hide();
+  layout->addWidget(m_noChanges);
   m_scroll = new QScrollArea;
   m_scroll->setWidgetResizable(true);
   m_scroll->setFrameShape(QFrame::NoFrame);
@@ -69,6 +90,27 @@ SettingsForm::SettingsForm(QWidget* parent) : QWidget(parent) {
   connect(m_advanced, &QCheckBox::toggled, this, [this](bool on) {
     QSettings().setValue(QLatin1String(kAdvancedSetting), on);
     applyFilter();
+  });
+  connect(m_changedOnly, &QCheckBox::toggled, this, [this](bool on) {
+    m_forced.clear();
+    // To the first tab that has some, unless this one does; with none, to
+    // the print settings' tab that says so.
+    if (on && m_tabChanges.value(m_currentTab) == 0) {
+      const QString changed = firstChangedTab();
+      m_currentTab = changed.isEmpty() ? printTab() : changed;
+    }
+    markChanges(); // the library's values as notes
+    applyFilter();
+    m_scroll->verticalScrollBar()->setValue(0);
+  });
+  connect(m_resetAll, &QPushButton::clicked, this, [this] {
+    QHash<QString, QStringList> dialects;
+    for (const Row& row : m_rows) {
+      if (row.key.perDialect) {
+        dialects.insert(row.key.key, row.key.dialects);
+      }
+    }
+    emit resetAllRequested(m_library.resetValues(m_values, dialects));
   });
   connect(m_tabs, &QTabBar::currentChanged, this, [this](int index) {
     m_currentTab = index >= 0 ? m_tabs->tabData(index).toString() : QString();
@@ -100,6 +142,7 @@ bool SettingsForm::eventFilter(QObject* watched, QEvent* event) {
 void SettingsForm::clearRows() {
   m_rows.clear();
   m_tabTitles.clear();
+  m_tabChanges.clear();
   m_groups.clear();
   m_categories.clear();
   // A new set starts on its first tab (General when the window has one).
@@ -149,8 +192,9 @@ void SettingsForm::setKeys(const PrintKeyTable& table, const QString& set, const
           auto* box = new QHBoxLayout(row.line);
           box->setContentsMargins(12, 0, 0, 0);
           auto* label = new QLabel(row.title);
-          label->setMinimumWidth(200);
-          label->setMaximumWidth(260);
+          label->setMinimumWidth(kNameWidth);
+          label->setMaximumWidth(kNameMaximum);
+          row.label = label;
           // [unit | %] only where the design's slicer takes a percentage
           // (mitcad#655).
           row.field = new SettingField(
@@ -202,6 +246,10 @@ QString SettingsForm::tabTitle(const QString& id) const {
   const QString title = id == QLatin1String(kGeneralTab) ? m_generalTitle
                         : id == QLatin1String(kEndTab)   ? m_endTitle
                                                          : m_tabTitles.value(id);
+  // How many of its settings a copy of a library item changes (mitcad#7111).
+  if (const int changed = m_tabChanges.value(id); changed > 0) {
+    return QStringLiteral("%1 (%2)").arg(title).arg(changed);
+  }
   // A dot, not a count that reads as one of filaments (mitcad#655).
   return m_hintCounts.value(id) > 0 ? QStringLiteral("%1 •").arg(title) : title;
 }
@@ -224,8 +272,18 @@ void SettingsForm::syncTabs(const QStringList& wanted) {
       m_tabs->setTabData(index, id);
     }
   }
+  // The numbers of the tabs' changed settings (mitcad#7111).
+  for (int i = 0; i < m_tabs->count(); ++i) {
+    const QString title = tabTitle(m_tabs->tabData(i).toString());
+    if (m_tabs->tabText(i) != title) {
+      m_tabs->setTabText(i, title);
+    }
+  }
   if (!wanted.contains(m_currentTab)) {
-    m_currentTab = wanted.value(0);
+    // With Changed only, a tab whose last change was reset goes: to the
+    // next one with changes.
+    const QString changed = changedOnly() ? firstChangedTab() : QString();
+    m_currentTab = wanted.contains(changed) ? changed : wanted.value(0);
   }
   const int current = static_cast<int>(wanted.indexOf(m_currentTab));
   if (current >= 0 && m_tabs->currentIndex() != current) {
@@ -246,11 +304,58 @@ void SettingsForm::setHiddenKeys(const QStringList& keys) {
   applyFilter();
 }
 
-void SettingsForm::setValues(const QJsonObject& values) {
+void SettingsForm::setValues(const QJsonObject& values, const LibraryChanges& library) {
+  m_values = values;
+  m_library = library;
   for (Row& row : m_rows) {
     row.field->setValue(values.value(row.key.key));
   }
+  markChanges();
   applyFilter();
+}
+
+bool SettingsForm::changedOnly() const { return m_library.compared && m_changedOnly->isChecked(); }
+
+void SettingsForm::setChangedOnly(bool on) { m_changedOnly->setChecked(on); }
+
+QString SettingsForm::firstChangedTab() const {
+  for (const QString& id : m_categories) {
+    if (m_tabChanges.value(id) > 0) {
+      return id;
+    }
+  }
+  return QString();
+}
+
+QString SettingsForm::printTab() const {
+  return m_categories.contains(m_printTab) ? m_printTab : m_categories.value(0);
+}
+
+void SettingsForm::markChanges() {
+  m_tabChanges.clear();
+  const bool notes = changedOnly();
+  for (Row& row : m_rows) {
+    const LibraryChange* change = m_library.compared ? m_library.find(row.key.key, row.slicer) : nullptr;
+    row.changed = change != nullptr;
+    // The name bold; its width is the bold one's in every row of a copy, so
+    // that a field does not move when its setting changes.
+    markChangedName(row.label, row.title, row.changed, m_library.compared, kNameWidth, kNameMaximum);
+    if (change == nullptr) {
+      row.field->setLibraryValue(m_library.compared);
+      row.field->setHint(QString());
+      continue;
+    }
+    ++m_tabChanges[row.category];
+    // The library's value in plain words; a slicer's preset field says None
+    // for none, as its placeholder does.
+    const bool unset = change->library.isNull() || change->library.isUndefined();
+    const QString value = !row.slicer.isEmpty() ? (unset ? tr("None") : change->library.toString())
+                          : unset               ? tr("Slicer default")
+                                                : printValueText(row.key, change->library);
+    row.field->setLibraryValue(true, true, change->library, m_library.resetText(value));
+    row.field->setHint(notes ? m_library.note(value) : QString());
+  }
+  m_changesBar->setChanges(m_library);
 }
 
 void SettingsForm::setError(const QString& key, const QString& message) {
@@ -278,6 +383,11 @@ bool SettingsForm::rowShown(const Row& row, bool searching, const QString& searc
   if (row.key.key == m_forced) {
     return row.category == category || searching;
   }
+  // Changed only (mitcad#7111): the settings a copy changes, advanced ones
+  // too; the search then looks among them.
+  if (changedOnly() && !row.changed) {
+    return false;
+  }
   if (searching) {
     // By the plain names only (mitcad#655): a slicer's row by the key's
     // name or the slicer's.
@@ -285,10 +395,11 @@ bool SettingsForm::rowShown(const Row& row, bool searching, const QString& searc
            (!row.slicer.isEmpty() && row.title.contains(search, Qt::CaseInsensitive));
   }
   // Nothing that changes the print is hidden: an advanced key the item
-  // sets is shown. The slicers' presets a material builds on are always
-  // offered (mitcad#1062: 3D Print points at them).
+  // sets is shown, and one a copy clears (mitcad#7111). The slicers'
+  // presets a material builds on are always offered (mitcad#1062: 3D Print
+  // points at them).
   return row.category == category &&
-         (m_advanced->isChecked() || !row.key.advanced || !row.slicer.isEmpty() || row.field->isSet());
+         (m_advanced->isChecked() || !row.key.advanced || !row.slicer.isEmpty() || row.field->isSet() || row.changed);
 }
 
 void SettingsForm::applyFilter() {
@@ -312,6 +423,14 @@ void SettingsForm::applyFilter() {
       shownCategories.insert(row.category);
     }
   }
+  // Changed only with nothing changed: the print settings' last tab stays
+  // and says so, beside a window's own tabs too (Materials' General).
+  if (m_categories.contains(m_currentTab)) {
+    m_printTab = m_currentTab;
+  }
+  if (m_printShown && changedOnly() && m_library.isEmpty()) {
+    shownCategories.insert(printTab());
+  }
   QStringList wanted;
   if (m_general != nullptr) {
     wanted << QString::fromLatin1(kGeneralTab);
@@ -330,7 +449,10 @@ void SettingsForm::applyFilter() {
   // General alone): no bar, nor while searching. Search stays on every
   // tab (it finds the own fields too), Advanced wherever there are print
   // settings.
-  m_tabs->setVisible(!searching && m_tabs->count() > 1);
+  // Changed only keeps the bar for a set of several categories: the tab says
+  // where the changes are, and how many.
+  m_tabs->setVisible(!searching && (m_tabs->count() > 1 ||
+                                    (changedOnly() && m_tabs->count() == 1 && m_categories.size() > 1)));
   m_tabs->updateGeometry();
   const QString category = m_currentTab;
   const bool general =
@@ -338,6 +460,9 @@ void SettingsForm::applyFilter() {
   const bool end = m_end != nullptr && m_printShown && !searching && category == QLatin1String(kEndTab);
   m_search->setVisible(m_printShown || m_general != nullptr);
   m_advanced->setVisible(m_printShown && !end);
+  m_changedOnly->setVisible(m_library.compared && m_printShown && !end);
+  m_changesBar->setVisible(m_printShown && !m_library.isEmpty());
+  m_resetAll->setVisible(!m_readOnly);
   if (m_general != nullptr) {
     // While searching, only the general fields found and no more room
     // than they take: the settings found below keep the rest (mitcad#1228).
@@ -351,6 +476,7 @@ void SettingsForm::applyFilter() {
     m_end->setVisible(end);
   }
   m_scroll->setVisible(searching ? m_printShown : (!general && !end));
+  m_noChanges->setVisible(changedOnly() && m_library.isEmpty() && m_printShown && !general && !end);
   for (Group& group : m_groups) {
     bool any = false;
     for (int index : group.rows) {
@@ -487,6 +613,15 @@ QStringList SettingsForm::places(const QString& prefix,
   if (m_advanced->isVisibleTo(this)) {
     lines << QStringLiteral("%1 advanced at %2").arg(prefix, at(m_advanced, m_advanced->rect().center()));
   }
+  if (m_changedOnly->isVisibleTo(this)) {
+    lines << QStringLiteral("%1 changed_only at %2").arg(prefix, at(m_changedOnly, m_changedOnly->rect().center()));
+  }
+  if (m_resetAll->isVisibleTo(this)) {
+    lines << QStringLiteral("%1 reset_all at %2").arg(prefix, at(m_resetAll, m_resetAll->rect().center()));
+  }
+  for (const QString& line : changeLines()) {
+    lines << QStringLiteral("%1 changes %2").arg(prefix, line);
+  }
   if (m_tabs->isVisible()) {
     for (int i = 0; i < m_tabs->count(); ++i) {
       lines << QStringLiteral("%1 tab %2 at %3")
@@ -532,6 +667,40 @@ QStringList SettingsForm::rows() const {
     }
   }
   return lines;
+}
+
+QStringList SettingsForm::changeLines() const {
+  if (!m_library.compared || !m_printShown) {
+    return {};
+  }
+  QStringList marked;
+  QStringList listed;
+  QStringList notes;
+  for (const Row& row : m_rows) {
+    const QString name = row.slicer.isEmpty() ? row.key.key : QStringLiteral("%1.%2").arg(row.key.key, row.slicer);
+    if (row.label->font().bold() && row.field->clearWidget() != nullptr) {
+      marked << name;
+    }
+    if (m_scroll->isVisibleTo(this) && row.line->isVisibleTo(m_page)) {
+      listed << name;
+    }
+    if (const QString note = row.field->hint(); !note.isEmpty()) {
+      notes << QStringLiteral("%1 = %2").arg(name, note);
+    }
+  }
+  QStringList tabs;
+  for (int i = 0; i < m_tabs->count(); ++i) {
+    tabs << m_tabs->tabText(i);
+  }
+  const auto line = [](const QString& what, const QStringList& entries, const QString& separator) {
+    return QStringLiteral("%1: %2").arg(what, entries.isEmpty() ? QStringLiteral("none") : entries.join(separator));
+  };
+  const QString header = m_changesBar->isVisibleTo(this) ? m_changesBar->text() : QString();
+  return {line(QStringLiteral("header"), header.isEmpty() ? QStringList() : QStringList{header}, QString()),
+          line(QStringLiteral("marked"), marked, QStringLiteral(", ")),
+          line(QStringLiteral("listed"), listed, QStringLiteral(", ")),
+          line(QStringLiteral("notes"), notes, QStringLiteral("; ")),
+          line(QStringLiteral("tabs"), tabs, QStringLiteral(" | "))};
 }
 
 bool SettingsForm::keyShown(const QString& key) const {

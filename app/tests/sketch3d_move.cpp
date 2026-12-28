@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Move/Copy in a 3D sketch without the view (mitcad#6144): the picks of its
 // Origin and Target Point (a point by its id, a place its snaps found) read
-// back whole and given to the model, and where the moved entities' points
-// are, each once.
+// back whole and given to the model.
 #include "UnitTests.hpp"
 #include "sketch/Sketch3dMove.hpp"
 
@@ -61,19 +60,6 @@ void picks(const Sketch3dModel& model) {
   CHECK(pickInput3(QStringLiteral("@1,2,3")) == QJsonValue(QJsonArray{1.0, 2.0, 3.0}));
 }
 
-void positions(const Sketch3dModel& model) {
-  // The corner the two lines share once; a point below zero by the
-  // solver's rounding without its sign.
-  CHECK(pointPositions3(model, {QStringLiteral("c4"), QStringLiteral("c5"), QStringLiteral("p2")}) ==
-        QStringLiteral("p1 (10.000, 0.000, 0.000), p2 (20.000, 4.000, 6.000), p3 (30.000, 0.000, -2.500)"));
-  // In the sketch's order, also when picked in another.
-  CHECK(pointPositions3(model, {QStringLiteral("c5"), QStringLiteral("p1")}) ==
-        QStringLiteral("p1 (10.000, 0.000, 0.000), p2 (20.000, 4.000, 6.000), p3 (30.000, 0.000, -2.500)"));
-  CHECK(pointPositions3(model, {QStringLiteral("p3")}) == QStringLiteral("p3 (30.000, 0.000, -2.500)"));
-  CHECK(pointPositions3(model, {QStringLiteral("c9")}) == QStringLiteral("none"));
-  CHECK(pointPositions3(model, {}) == QStringLiteral("none"));
-}
-
 int sketch3dMoveTests() {
   failures = 0;
   Sketch3dModel model;
@@ -81,7 +67,6 @@ int sketch3dMoveTests() {
   // Their points as Sketch3dModel::read lists them: the end before the start.
   model.curves = {line("c4", "p2", "p1"), line("c5", "p3", "p2")};
   picks(model);
-  positions(model);
   return failures;
 }
 

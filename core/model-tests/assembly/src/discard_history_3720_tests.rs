@@ -373,6 +373,8 @@ fn flatten_of_two_levels_with_a_pattern_of_three_places_the_bodies_in_the_root()
     let (_, pin_at) = doc
         .create_component(Some("Pin"), shift(20.0, 0.0, 5.0), true)
         .unwrap();
+    // Two bodies in Pin, for the option One body per component.
+    block(&mut doc);
     block(&mut doc);
     doc.activate_component(sub).unwrap();
     add(
@@ -385,17 +387,17 @@ fn flatten_of_two_levels_with_a_pattern_of_three_places_the_bodies_in_the_root()
     doc.activate_component(ComponentUid::ROOT).unwrap();
     all_ok(&doc);
     let placed = boxes(&doc);
-    // The root's block, Sub's and three Pins.
-    assert_eq!(placed.len(), 5, "{placed:?}");
+    // The root's block, Sub's and the two of each of three Pins.
+    assert_eq!(placed.len(), 8, "{placed:?}");
     let occurrences = doc.assembly().occurrences.len();
     assert_eq!(occurrences, 4);
 
     let plan = query(&doc, json!({"query": "discard_history", "flatten": true}));
     assert_eq!(plan["blocked"], Value::Null, "{plan}");
-    assert_eq!(plan["new_bodies"], 5, "{plan}");
+    assert_eq!(plan["new_bodies"], 8, "{plan}");
     assert_eq!(plan["components"], 2, "{plan}");
     assert_eq!(plan["occurrences"], 4, "{plan}");
-    // One body per component: each placement's one block still one body.
+    // One body per component: the two blocks of each Pin become one body.
     let one = query(
         &doc,
         json!({"query": "discard_history", "flatten": true, "one_body_per_component": true}),
@@ -407,7 +409,7 @@ fn flatten_of_two_levels_with_a_pattern_of_three_places_the_bodies_in_the_root()
     assert!(doc.assembly().occurrences.is_empty());
     assert!(doc.assembly().components.is_empty());
     assert_eq!(types(&doc, ComponentUid::ROOT), ["base"]);
-    assert_eq!(doc.component_bodies(ComponentUid::ROOT).len(), 5);
+    assert_eq!(doc.component_bodies(ComponentUid::ROOT).len(), 8);
     assert_eq!(boxes(&doc), placed);
     all_ok(&doc);
 
@@ -419,6 +421,17 @@ fn flatten_of_two_levels_with_a_pattern_of_three_places_the_bodies_in_the_root()
     );
     assert_eq!(doc.assembly().occurrences.len(), occurrences);
     assert_eq!(boxes(&doc), placed);
+
+    // With the option each Pin's two blocks, at one place, are one body.
+    command(
+        &mut doc,
+        json!({"cmd": "discard_history", "flatten": true, "one_body_per_component": true}),
+    );
+    assert_eq!(doc.component_bodies(ComponentUid::ROOT).len(), 5);
+    let mut joined = placed;
+    joined.dedup();
+    assert_eq!(boxes(&doc), joined);
+    all_ok(&doc);
 }
 
 /// Gives a body the stored property `Pset_Common`/`Reference`.

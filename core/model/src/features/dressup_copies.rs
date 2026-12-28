@@ -42,9 +42,15 @@
 //!
 //! Threads among the objects (mitcad#719: a tapped hole's modelled thread
 //! is a thread feature on the hole's wall) are repeated alike, on the
-//! copies of the faces they thread; a mirror's image of a modelled one turns
-//! the other way, and a modelled copy is turned as its original moved there
-//! (mitcad#733).
+//! copies of the faces they thread, found by their names or else by their
+//! places; a mirror's image of a modelled one turns the other way, and a
+//! modelled copy is turned as its original moved there (mitcad#733). On a
+//! copy of another size (a Size per Step's, a `scale`'s) the thread is cut
+//! at the size the copy takes, as a tapped hole's copy is built (mitcad#6741,
+//! [`Moved::thread_scale`]); a copy that no size of the thread's series fits
+//! stays without the thread, with a warning. The faces a cosmetic thread goes
+//! on by their places are kept with that size for the threads query
+//! ([`keep_placed`], mitcad#7129).
 //!
 //! Drafts among the objects (mitcad#3069: a boss with drafted sides
 //! mirrored) are repeated alike, on the copies of the faces they draft (and
@@ -70,12 +76,14 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::bodies::BodySet;
-use super::pattern::Element;
+use super::hole::ThreadedWall;
+use super::pattern::{Element, Placed, built_again_factor};
 use super::reference::FaceRef;
+use super::thread::{PlacedThread, ThreadScale};
 use super::{ChamferSizeDef, ChamferVertexSizeDef, EvalContext, FeatureDef, FilletSizeDef};
 use crate::datum::PathParameter;
 use crate::ids::{BodyUid, FeatureUid};
-use crate::kernel::{EdgeMiddle, Kernel};
+use crate::kernel::{EdgeMiddle, Kernel, KernelError};
 use crate::topo::{EdgeName, FaceName, RoleKey, VertexName};
 use crate::transform::{Instance, Transform};
 
@@ -555,8 +563,9 @@ impl CopyNames<'_> {
             .collect()
     }
 
-    /// The fillet or chamfer on this copy: its sets with the copies' edges
-    /// and faces; None when it rounds nothing copied.
+    /// The fillet, chamfer or draft on this copy: its sets with the copies'
+    /// edges and faces; None when it rounds or drafts nothing copied. (A
+    /// thread: [`thread_copy`].)
     pub fn definition(&self, def: &FeatureDef) -> Option<FeatureDef> {
         match def {
             FeatureDef::Fillet(fillet) => {
@@ -660,20 +669,6 @@ impl CopyNames<'_> {
                 }
                 (!copy.sets.is_empty() || !copy.vertices.is_empty())
                     .then_some(FeatureDef::Chamfer(copy))
-            }
-            // A thread on the copies of the faces it threads.
-            FeatureDef::Thread(thread) => {
-                let mut copy = thread.clone();
-                copy.faces = thread
-                    .faces
-                    .iter()
-                    .map(|f| FaceRef {
-                        body: f.body,
-                        face: self.face(&f.face),
-                    })
-                    .filter(|c| !thread.faces.iter().any(|f| f.face == c.face))
-                    .collect();
-                (!copy.faces.is_empty()).then_some(FeatureDef::Thread(copy))
             }
             // A draft on the copies of the faces it drafts, each with the
             // copy of its fixed edge (where it has fixed edges).
@@ -865,61 +860,306 @@ fn merged(copies: &[(u32, FeatureDef)]) -> FeatureDef {
     all
 }
 
-/// A thread's copy on the faces where its faces lie moved by `transform`
+/// The face where `face`, one `thread` threads, lies moved by `transform`
 /// (mitcad#733): on the bodies in order, a cylindrical face of the same
-/// radius on the moved axis with the moved ends (within [`PLACE`]); the
-/// original faces themselves are not their copies. None when a face has
-/// no copy there.
-fn threads_by_place<K: Kernel>(
+/// radius (times a scale's factor) on the moved axis with the moved ends
+/// (within [`PLACE`]); the thread's own faces are not their copies. `original`: the body before the
+/// thread. None when no body has a face there.
+fn face_at_place<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     set: &BodySet<K::Shape>,
-    uid: FeatureUid,
-    home: BodyUid,
+    (original, face): (&K::Shape, &FaceName),
     thread: &super::ThreadDef,
     transform: &Transform,
     bodies: &[BodyUid],
-) -> Option<FeatureDef> {
-    let original = input_shape(ctx, uid, home)?;
-    let ends = |c: &crate::kernel::Cylinder| -> [[f64; 3]; 2] {
-        [
-            c.axis.origin,
-            std::array::from_fn(|i| c.axis.origin[i] + c.length * c.axis.direction[i]),
-        ]
-    };
+) -> Option<FaceRef> {
     let near = |a: [f64; 3], b: [f64; 3]| mitcad_vec3::distance(a, b) <= PLACE;
-    let mut faces = Vec::new();
-    for face in &thread.faces {
-        let c = ctx.kernel.face_cylinder(&original, &face.face).ok()?;
-        let [a, b] = ends(&c).map(|p| transform.apply_point(p));
-        let found = bodies.iter().find_map(|body| {
-            let shape = set.get(*body)?;
-            let listed = ctx.kernel.faces(shape).ok()?;
-            listed
-                .into_iter()
-                .filter_map(|f| f.names.first()?.parse::<FaceName>().ok())
-                .filter(|name| {
-                    !thread
-                        .faces
-                        .iter()
-                        .any(|t| t.body == *body && t.face == *name)
+    let c = ctx.kernel.face_cylinder(original, face).ok()?;
+    let [a, b] = cylinder_ends(&c).map(|p| transform.apply_point(p));
+    // (As wide as the original, or scaled with it, mitcad#6741.)
+    let radius = if transform.is_orthogonal() {
+        c.radius
+    } else {
+        c.radius * scaled_whole(transform, transform.apply_vector(c.axis.direction)).diameters
+    };
+    bodies.iter().find_map(|body| {
+        let shape = set.get(*body)?;
+        let listed = ctx.kernel.faces(shape).ok()?;
+        listed
+            .into_iter()
+            .filter_map(|f| f.names.first()?.parse::<FaceName>().ok())
+            .filter(|name| {
+                !thread
+                    .faces
+                    .iter()
+                    .any(|t| t.body == *body && t.face == *name)
+            })
+            .find(|name| {
+                ctx.kernel.face_cylinder(shape, name).is_ok_and(|other| {
+                    let [p, q] = cylinder_ends(&other);
+                    (other.radius - radius).abs() <= PLACE
+                        && ((near(p, a) && near(q, b)) || (near(p, b) && near(q, a)))
                 })
-                .find(|name| {
-                    ctx.kernel.face_cylinder(shape, name).is_ok_and(|other| {
-                        let [p, q] = ends(&other);
-                        (other.radius - c.radius).abs() <= PLACE
-                            && ((near(p, a) && near(q, b)) || (near(p, b) && near(q, a)))
-                    })
-                })
-                .map(|name| FaceRef {
-                    body: *body,
-                    face: name,
-                })
-        })?;
-        faces.push(found);
+            })
+            .map(|name| FaceRef {
+                body: *body,
+                face: name,
+            })
+    })
+}
+
+/// Where a copy of a thread goes ([`thread_copy`]): the pattern's places, the
+/// thread's own among them, the element, and where that took the thread.
+struct CopyPlace<'a> {
+    places: &'a [Placed],
+    place: &'a Placed,
+    element: &'a Element,
+    moved: &'a Moved,
+}
+
+/// The copy of another size that the pattern made of `face`, one a thread is
+/// on, where the thread's copy goes (mitcad#7129): the copy, by its name, of
+/// the feature that made the face at the place among the pattern's that takes
+/// the face's own feature where `to` takes the thread. A hole built again
+/// keeps its depth, so its wall's ends are not the original's scaled
+/// ([`face_at_place`]). The copy must lie on the moved axis, as wide as a
+/// thread's copy there takes it. `original`: the body before the thread. None
+/// when the pattern made no such copy.
+fn scaled_copy_at_place<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    set: &BodySet<K::Shape>,
+    (original, face): (&K::Shape, &FaceName),
+    to: &CopyPlace<'_>,
+    bodies: &[BodyUid],
+) -> Option<FaceRef> {
+    use mitcad_vec3::{cross, distance, norm, sub, unit};
+    // The face as its feature made it, and that feature's places, whose
+    // copies of it are named so.
+    let made = as_made(face);
+    let named = |place: &Placed| {
+        let steps = place.steps.iter();
+        steps.fold(made.clone(), |name, (_, step)| step.face(name))
+    };
+    let of_made = |place: &&Placed| place.feature == made.feature;
+    let places: Vec<&Placed> = to.places.iter().filter(of_made).collect();
+    // Where the thread's place takes the feature: from the copy the thread
+    // is on.
+    let on = places.iter().find(|p| named(p) == *face)?.at();
+    let at = to.place.at().after(&on);
+    let ends = cylinder_ends(&ctx.kernel.face_cylinder(original, made).ok()?);
+    let there = places.iter().find(|p| {
+        let own = p.at();
+        ends.iter()
+            .all(|end| distance(own.apply_point(*end), at.apply_point(*end)) <= PLACE)
+    })?;
+    let name = to.element.instance(ctx.uid).face(named(there));
+    let threaded = ctx.kernel.face_cylinder(original, face).ok()?;
+    let by = &to.moved.by;
+    let axis = by.apply_vector(threaded.axis.direction);
+    let radius = threaded.radius * to.moved.thread_scale(ctx, &name, axis).diameters;
+    let ends = cylinder_ends(&threaded).map(|end| by.apply_point(end));
+    let body = bodies.iter().copied().find(|body| {
+        let Some(shape) = set.get(*body) else {
+            return false;
+        };
+        let exact = super::renamed::find_face(ctx.kernel, shape, &name);
+        matches!(exact, Ok(None))
+            && ctx.kernel.face_cylinder(shape, &name).is_ok_and(|copy| {
+                let along = unit(copy.axis.direction);
+                let off = |end: [f64; 3]| {
+                    along.map(|along| norm(cross(sub(end, copy.axis.origin), along)))
+                };
+                (copy.radius - radius).abs() <= PLACE
+                    && ends.iter().all(|e| off(*e).is_some_and(|off| off <= PLACE))
+            })
+    })?;
+    Some(FaceRef { body, face: name })
+}
+
+/// The face as its feature made it, inside the copies' names around it.
+fn as_made(face: &FaceName) -> &FaceName {
+    let mut made = face;
+    while let Some(inner) = crate::copied_faces::copied(made) {
+        made = inner;
     }
+    made
+}
+
+/// The ends of a round face's axis.
+fn cylinder_ends(c: &crate::kernel::Cylinder) -> [[f64; 3]; 2] {
+    [
+        c.axis.origin,
+        std::array::from_fn(|i| c.axis.origin[i] + c.length * c.axis.direction[i]),
+    ]
+}
+
+/// A thread's copy, and those of its faces that were found by their places.
+struct ThreadCopy {
+    thread: super::ThreadDef,
+    placed: Vec<FaceName>,
+}
+
+/// The copy of `thread` (feature `uid`, on body `home`) at the element that
+/// `names` names and `to` moves to, on `bodies`:
+/// - Where no copied feature made its faces (a pattern of the thread alone,
+///   mitcad#733), on the faces at their places ([`face_at_place`]); None
+///   when one has none there.
+/// - Else on the copies of the faces the copied features made, each by its
+///   name, or by its place where no body has that name (mitcad#6745: a
+///   mirror of a hole, a pattern of the hole, its thread and a pattern of
+///   the thread copies the holes by the hole's pattern, the threads by the
+///   thread's own). A face with neither keeps its name, for the caller to
+///   leave out with its warning.
+///
+/// A copy of another size is looked for among the copies the pattern made of
+/// the face first ([`scaled_copy_at_place`], mitcad#7129).
+fn thread_copy<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    set: &BodySet<K::Shape>,
+    (uid, home): (FeatureUid, BodyUid),
+    thread: &super::ThreadDef,
+    names: &CopyNames<'_>,
+    to: &CopyPlace<'_>,
+    bodies: &[BodyUid],
+) -> Option<ThreadCopy> {
+    // The body before the thread, read when a place is looked for.
+    let mut before: Option<Option<K::Shape>> = None;
+    let mut at_place = |face: &FaceName| {
+        let original = before
+            .get_or_insert_with(|| input_shape(ctx, uid, home))
+            .as_ref()?;
+        let by = &to.moved.by;
+        let scaled = if by.is_orthogonal() {
+            None
+        } else {
+            scaled_copy_at_place(ctx, set, (original, face), to, bodies)
+        };
+        scaled.or_else(|| face_at_place(ctx, set, (original, face), thread, by, bodies))
+    };
     let mut copy = thread.clone();
-    copy.faces = faces;
-    Some(FeatureDef::Thread(copy))
+    copy.faces.clear();
+    let mut placed = Vec::new();
+    // The faces a copied feature made, each with its copy's name.
+    let copied: Vec<(&FaceRef, FaceName)> = thread
+        .faces
+        .iter()
+        .map(|f| (f, names.face(&f.face)))
+        .filter(|(_, name)| !thread.faces.iter().any(|f| f.face == *name))
+        .collect();
+    if copied.is_empty() {
+        for face in &thread.faces {
+            let found = at_place(&face.face)?;
+            placed.push(found.face.clone());
+            copy.faces.push(found);
+        }
+    }
+    for (face, name) in copied {
+        let by_name = bodies.iter().any(|body| {
+            set.get(*body)
+                .is_some_and(|s| super::renamed::find_face(ctx.kernel, s, &name).is_ok())
+        });
+        let found = if by_name { None } else { at_place(&face.face) };
+        copy.faces.push(match found {
+            Some(found) => {
+                placed.push(found.face.clone());
+                found
+            }
+            None => FaceRef {
+                body: face.body,
+                face: name,
+            },
+        });
+    }
+    Some(ThreadCopy {
+        thread: copy,
+        placed,
+    })
+}
+
+/// Where a pattern or mirror took the original of a copy.
+struct Moved {
+    /// The element's transform after the inner patterns'.
+    by: Transform,
+    /// What the diameters of a hole there were scaled by where the pattern
+    /// built it again at its place, its depth its own
+    /// ([`built_again_factor`]); None where it moved or scaled the finished
+    /// hole.
+    built_again: Option<f64>,
+}
+
+impl Moved {
+    /// What the thread on `face`, a round copy there whose axis runs along
+    /// `axis`, is scaled by (mitcad#6741): the wall of a hole built again
+    /// has its diameter scaled and its depth its own; any other face was
+    /// scaled whole, along its axis too.
+    fn thread_scale<K: Kernel>(
+        &self,
+        ctx: &EvalContext<'_, K>,
+        face: &FaceName,
+        axis: [f64; 3],
+    ) -> ThreadScale {
+        if self.by.is_orthogonal() {
+            return ThreadScale::NONE;
+        }
+        let hole = ctx
+            .feature_entry(as_made(face).feature)
+            .is_ok_and(|entry| matches!(entry.def, FeatureDef::Hole(_)));
+        match self.built_again.filter(|_| hole) {
+            Some(factor) => ThreadScale {
+                diameters: factor,
+                along: 1.0,
+            },
+            None => scaled_whole(&self.by, axis),
+        }
+    }
+}
+
+/// What `transform` scales a round face by whose image's axis runs along
+/// `axis`: across the axis (alike in every direction, as the image is round
+/// too) and along it.
+fn scaled_whole(transform: &Transform, axis: [f64; 3]) -> ThreadScale {
+    use mitcad_vec3::{cross, norm};
+    let determinant = transform.determinant();
+    // The axis taken back by the inverse of the linear part, whose columns
+    // are the rows' cross products over the determinant.
+    let [a, b, c] = transform.linear;
+    let columns = [cross(b, c), cross(c, a), cross(a, b)];
+    let back: [f64; 3] =
+        std::array::from_fn(|i| (0..3).map(|k| columns[k][i] * axis[k]).sum::<f64>() / determinant);
+    let along = norm(axis) / norm(back);
+    let diameters = (determinant.abs() / along).sqrt();
+    if along.is_finite() && diameters.is_finite() && along > 0.0 && diameters > 0.0 {
+        ThreadScale { diameters, along }
+    } else {
+        ThreadScale::NONE
+    }
+}
+
+/// Keeps the faces of `body` that the pattern put cosmetic thread `thread`
+/// on by their places ([`thread_copy`]), as they are on `before`, the
+/// body before the thread: their names do not tell of it (mitcad#6742). Each
+/// with what its thread was scaled by (mitcad#7129).
+fn keep_placed<'f, K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    thread: FeatureUid,
+    (body, before): (BodyUid, &K::Shape),
+    faces: impl Iterator<Item = &'f ThreadedFace>,
+) {
+    for (_, face, scale) in faces {
+        let Ok(cylinder) = ctx.kernel.face_cylinder(before, face) else {
+            continue;
+        };
+        // (Again where the copies are made another way.)
+        ctx.placed_threads
+            .retain(|p| p.thread != thread || p.body != body || p.face != *face);
+        ctx.placed_threads.push(PlacedThread {
+            thread,
+            body,
+            face: face.clone(),
+            cylinder,
+            scale: *scale,
+        });
+    }
 }
 
 /// The most copies of a fillet or chamfer applied in one operation.
@@ -928,17 +1168,18 @@ const DRESSED_AT_ONCE: usize = 128;
 /// Rounds, bevels or threads `shape` (of `body`) by the copies' definitions
 /// of the elements in `group` (one operation), their new faces named after
 /// `pattern`. A modelled thread's copies are turned as the original moved
-/// to each (`moves`: the elements' transforms, mitcad#733). `feature`: the
+/// to each (`moves`: where the elements took it, mitcad#733). `feature`: the
 /// fillet, chamfer or thread repeated. A fillet or chamfer that fails is
 /// kept for the import's failure dump while a recording runs
-/// ([`crate::dressup_record`], mitcad#2722).
+/// ([`crate::dressup_record`], mitcad#2722). `threaded` gets the faces that
+/// have the thread.
 fn dress<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     (pattern, feature): (FeatureUid, FeatureUid),
     group: &[(u32, FeatureDef)],
-    moves: &HashMap<u32, Transform>,
-    body: BodyUid,
-    shape: &K::Shape,
+    moves: &HashMap<u32, Moved>,
+    (body, shape): (BodyUid, &K::Shape),
+    threaded: &mut Vec<ThreadedFace>,
 ) -> Result<K::Shape, String> {
     if matches!(group.first(), Some((_, FeatureDef::Draft(_)))) {
         return dress_drafts(ctx, (pattern, feature), group, moves, shape);
@@ -947,7 +1188,10 @@ fn dress<K: Kernel>(
     let result = match &def {
         FeatureDef::Fillet(fillet) => fillet.round(ctx, pattern, shape),
         FeatureDef::Chamfer(chamfer) => chamfer.bevel(ctx, pattern, shape),
-        _ => return dress_threads(ctx, pattern, def, group, moves, body, shape),
+        _ => {
+            let on = (body, shape);
+            return dress_threads(ctx, (pattern, feature), def, group, moves, on, threaded);
+        }
     };
     if let Err(error) = &result {
         crate::dressup_record::record(|| {
@@ -1001,7 +1245,7 @@ fn dress_drafts<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     (pattern, feature): (FeatureUid, FeatureUid),
     group: &[(u32, FeatureDef)],
-    moves: &HashMap<u32, Transform>,
+    moves: &HashMap<u32, Moved>,
     shape: &K::Shape,
 ) -> Result<K::Shape, String> {
     let entry = ctx.feature_entry(feature)?;
@@ -1017,58 +1261,224 @@ fn dress_drafts<K: Kernel>(
         };
         let transform = moves
             .get(index)
-            .copied()
+            .map(|moved| moved.by)
             .ok_or_else(|| format!("the copy of {} at element {index} has no place", entry.name))?;
         drafted = copy.draft_copy(ctx, pattern, &drafted, plane, &transform)?;
     }
     Ok(drafted)
 }
 
-/// [`dress`] for threads.
+/// A copy of a face to thread: its element, its name, and the transform
+/// that took the original there.
+type ThreadedCopy = (u32, FaceName, Option<Transform>);
+
+/// A copy of a face that has its thread: its element, its name, and what the
+/// thread was scaled by.
+type ThreadedFace = (u32, FaceName, ThreadScale);
+
+/// [`dress`] for threads: those of the original's size in one operation,
+/// then those of each other size (mitcad#6741). `made` gets the faces
+/// threaded: not those left without the thread, and none when it fails.
+/// `feature`: the thread repeated.
 fn dress_threads<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
-    pattern: FeatureUid,
+    (pattern, feature): (FeatureUid, FeatureUid),
     def: FeatureDef,
     group: &[(u32, FeatureDef)],
-    moves: &HashMap<u32, Transform>,
-    body: BodyUid,
-    shape: &K::Shape,
+    moves: &HashMap<u32, Moved>,
+    (body, shape): (BodyUid, &K::Shape),
+    made: &mut Vec<ThreadedFace>,
 ) -> Result<K::Shape, String> {
-    match def {
-        FeatureDef::Thread(thread) => {
-            let faces: Vec<(FaceName, Option<Transform>)> = group
-                .iter()
-                .flat_map(|(index, copy)| {
-                    let faces = match copy {
-                        FeatureDef::Thread(copy) => copy.faces.clone(),
-                        _ => Vec::new(),
-                    };
-                    faces
-                        .into_iter()
-                        .map(move |f| (f.face, moves.get(index).copied()))
-                })
-                .collect();
-            thread.thread_on(ctx, pattern, body, shape, &faces)
+    let FeatureDef::Thread(thread) = def else {
+        return Err("only fillets, chamfers, threads and drafts are repeated on copies".to_owned());
+    };
+    let mut runs: Vec<(ThreadScale, Vec<ThreadedCopy>)> = vec![(ThreadScale::NONE, Vec::new())];
+    for (index, copy) in group {
+        let FeatureDef::Thread(copy) = copy else {
+            continue;
+        };
+        let moved = moves.get(index);
+        for face in &copy.faces {
+            let scale = match moved.filter(|m| !m.by.is_orthogonal()) {
+                None => ThreadScale::NONE,
+                Some(moved) => match ctx.kernel.face_cylinder(shape, &face.face) {
+                    Ok(cylinder) => moved.thread_scale(ctx, &face.face, cylinder.axis.direction),
+                    // (A shaft a pattern scaled across itself only is no
+                    // longer round where its axis lies in that plane.)
+                    Err(_) => {
+                        left_unthreaded(ctx, *index, "the scaled copy of its face is not round");
+                        continue;
+                    }
+                },
+            };
+            let place = (*index, face.face.clone(), moved.map(|m| m.by));
+            match runs.iter_mut().find(|(s, _)| same_scale(*s, scale)) {
+                Some((_, copies)) => copies.push(place),
+                None => runs.push((scale, vec![place])),
+            }
         }
-        _ => Err("only fillets, chamfers, threads and drafts are repeated on copies".to_owned()),
+    }
+    let mut threaded = shape.clone();
+    let mut done: Vec<ThreadedFace> = Vec::new();
+    for (scale, copies) in runs.iter().filter(|(_, copies)| !copies.is_empty()) {
+        threaded = if *scale == ThreadScale::NONE {
+            let faces = faces_of(copies);
+            let next = thread.thread_on(ctx, pattern, body, &threaded, &faces)?;
+            done.extend(threaded_faces(copies, *scale));
+            next
+        } else {
+            thread_scaled(
+                ctx,
+                (pattern, &thread),
+                (body, &threaded),
+                copies,
+                *scale,
+                &mut done,
+            )?
+        };
+    }
+    // A cosmetic tapering thread's cone takes the copy's face along the
+    // thread's part, and no body has the copy without it: the threads query
+    // measures the thread on the face as it was (mitcad#6736), as a tapped
+    // hole keeps its walls. So are the walls of holes that a modelled thread
+    // or an undercut takes, for CAM (mitcad#7247).
+    if thread.takes_faces() {
+        let coned = thread.tapers() && !thread.modeled;
+        for (_, face, scale) in &done {
+            let Ok(cylinder) = ctx.kernel.face_cylinder(shape, face) else {
+                continue;
+            };
+            if !coned && !cylinder.internal {
+                continue;
+            }
+            // (Again where the copies are made another way.)
+            ctx.threaded_walls
+                .retain(|w| w.body != body || w.wall != *face);
+            ctx.threaded_walls.push(ThreadedWall {
+                body,
+                wall: face.clone(),
+                cylinder,
+                start_high: thread.location.is_high(),
+                thread: Some(feature),
+                scale: *scale,
+            });
+        }
+    }
+    made.extend(done);
+    Ok(threaded)
+}
+
+/// `copies` with their thread, scaled by `scale`.
+fn threaded_faces(
+    copies: &[ThreadedCopy],
+    scale: ThreadScale,
+) -> impl Iterator<Item = ThreadedFace> + '_ {
+    copies
+        .iter()
+        .map(move |(index, face, _)| (*index, face.clone(), scale))
+}
+
+/// Whether two copies are of one size: their factors alike but for the
+/// rounding of their transforms.
+fn same_scale(a: ThreadScale, b: ThreadScale) -> bool {
+    (a.diameters - b.diameters).abs() <= 1e-9 * a.diameters.max(b.diameters)
+        && (a.along - b.along).abs() <= 1e-9 * a.along.max(b.along)
+}
+
+fn faces_of(copies: &[ThreadedCopy]) -> Vec<(FaceName, Option<Transform>)> {
+    copies
+        .iter()
+        .map(|(_, face, moved)| (face.clone(), *moved))
+        .collect()
+}
+
+/// The thread on `copies` of another size, all scaled by `scale`
+/// (mitcad#6741): in one operation, else (when that fails) one after
+/// another. A copy that cannot have the thread (no size of the series is as
+/// small) is left without it and says why, as a pattern leaves out such a
+/// copy of a tapped hole; `done` gets the faces threaded.
+fn thread_scaled<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    (pattern, thread): (FeatureUid, &super::ThreadDef),
+    (body, shape): (BodyUid, &K::Shape),
+    copies: &[ThreadedCopy],
+    scale: ThreadScale,
+    done: &mut Vec<ThreadedFace>,
+) -> Result<K::Shape, String> {
+    let faces = faces_of(copies);
+    match thread.thread_on_scaled(ctx, pattern, (body, shape), &faces, scale) {
+        Ok(threaded) => {
+            done.extend(threaded_faces(copies, scale));
+            Ok(threaded)
+        }
+        Err(e) if KernelError::is_out_of_memory(&e) || e.contains("canceled") => Err(e),
+        Err(e) if copies.len() == 1 => {
+            left_unthreaded(ctx, copies[0].0, &e);
+            Ok(shape.clone())
+        }
+        Err(_) => {
+            let mut threaded = shape.clone();
+            for one in copies {
+                let one = std::slice::from_ref(one);
+                threaded =
+                    thread_scaled(ctx, (pattern, thread), (body, &threaded), one, scale, done)?;
+            }
+            Ok(threaded)
+        }
     }
 }
 
-/// Fillet or chamfer `uid` applied again on its copies at the elements
-/// (see the module's documentation). `steps`: the transforms and instances
-/// of the inner patterns that took it to this place (patterns of
-/// patterns), innermost first. The copies go on the bodies that have
-/// their edges, the fillet's or chamfer's own body first. False when no
-/// copy finds an edge; fails when the operation fails on a copy.
-pub(crate) fn repeat_dressup<K: Kernel>(
+/// Warns that the copy at element `index` has no thread, and why.
+fn left_unthreaded<K: Kernel>(ctx: &mut EvalContext<'_, K>, index: u32, why: &str) {
+    ctx.warn(format!("copy {index} is left without its thread: {why}"));
+}
+
+/// Warns that the copies of the fillet, chamfer, thread or draft `name` at
+/// `elements` are left out. `corners`: it cuts corners off (a vertex
+/// chamfer, mitcad#4022), not edges.
+pub(super) fn warn_left_out<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    name: &str,
+    corners: bool,
+    elements: &[u32],
+) {
+    let list = elements
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    // One whole message for one element and for several (mitcad#3005).
+    ctx.warn(match (corners, elements.len() > 1) {
+        (false, true) => {
+            format!("{name} is not repeated where the copies lack its edges (elements {list})")
+        }
+        (false, false) => {
+            format!("{name} is not repeated where the copies lack its edges (element {list})")
+        }
+        (true, true) => format!(
+            "{name} is not repeated where the copies lack the corners it cuts off (elements {list})"
+        ),
+        (true, false) => format!(
+            "{name} is not repeated where the copies lack the corners it cuts off (element {list})"
+        ),
+    });
+}
+
+/// The fillet, chamfer, thread or draft at `place` applied again on its
+/// copies at the elements (see the module's documentation), after the inner
+/// patterns that took it to this place (patterns of patterns). The copies
+/// go on the bodies that have their edges, its own body first. False when no
+/// copy finds an edge; fails when the operation fails on a copy. `places`:
+/// all the pattern's.
+pub(super) fn repeat_dressup<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     set: &mut BodySet<K::Shape>,
-    uid: FeatureUid,
-    steps: &[(Transform, Instance)],
+    (places, place): (&[Placed], &Placed),
     elements: &[Element],
     copied: &BTreeSet<FeatureUid>,
     dressups: &BTreeSet<FeatureUid>,
 ) -> Result<bool, String> {
+    let (uid, steps) = (place.feature, &place.steps);
     let entry = ctx.feature_entry(uid)?;
     // Its result read, so that its changes recompute the pattern (and its
     // input body with them); one that failed is not repeated.
@@ -1130,7 +1540,9 @@ pub(crate) fn repeat_dressup<K: Kernel>(
         .fold(Transform::IDENTITY, |done, (t, _)| t.after(&done));
     let mut work: Vec<(BodyUid, Vec<(u32, FeatureDef)>)> = Vec::new();
     // The elements' transforms, for the copies of modelled threads.
-    let mut moves: HashMap<u32, Transform> = HashMap::new();
+    let mut moves: HashMap<u32, Moved> = HashMap::new();
+    // The faces a thread's copies found by their places, by element.
+    let mut by_places: HashMap<u32, Vec<FaceName>> = HashMap::new();
     let mut missing = Vec::new();
     // Where the last copy's edge was found by its name: the copies of one
     // element after another lie on bodies in that order (a pattern's new
@@ -1418,17 +1830,29 @@ pub(crate) fn repeat_dressup<K: Kernel>(
                 None => unfound = true,
             }
         }
-        // A thread whose faces no copied feature made (a pattern of the
-        // thread alone, mitcad#733) goes on the faces at their copies'
-        // places.
-        let by_name = names.definition(def);
-        let by_place = match (&by_name, def) {
-            (None, FeatureDef::Thread(thread)) => {
-                threads_by_place(ctx, set, uid, home, thread, &transform, &bodies)
-            }
-            _ => None,
+        // A thread's copy goes on the faces that have the copies' names, or
+        // lie at their places.
+        let moved = Moved {
+            by: transform,
+            built_again: built_again_factor(ctx, place, element),
         };
-        let Some(mut copy) = by_name.or(by_place) else {
+        let copy = match def {
+            FeatureDef::Thread(thread) => {
+                let of = (uid, home);
+                let to = CopyPlace {
+                    places,
+                    place,
+                    element,
+                    moved: &moved,
+                };
+                thread_copy(ctx, set, of, thread, &names, &to, &bodies).map(|copy| {
+                    by_places.insert(element.index, copy.placed);
+                    FeatureDef::Thread(copy.thread)
+                })
+            }
+            _ => names.definition(def),
+        };
+        let Some(mut copy) = copy else {
             // (No edge of it on this image by its name: nothing to round
             // there, as asked.)
             if !left_out {
@@ -1446,7 +1870,7 @@ pub(crate) fn repeat_dressup<K: Kernel>(
         {
             thread.thread.right_handed = !thread.thread.right_handed;
         }
-        moves.insert(element.index, transform);
+        moves.insert(element.index, moved);
         // The body its edges were found on by name first, where it has the
         // whole copy; else the bodies in order.
         let on = |body: BodyUid| {
@@ -1481,36 +1905,17 @@ pub(crate) fn repeat_dressup<K: Kernel>(
         return Ok((by_name_only || leaves_edges) && missing.is_empty());
     }
     if !missing.is_empty() {
-        let list = missing
-            .iter()
-            .map(u32::to_string)
-            .collect::<Vec<_>>()
-            .join(", ");
-        let name = &entry.name;
-        // One whole message for one element and for several (mitcad#3005);
-        // a vertex chamfer's copies lack corners (mitcad#4022).
-        ctx.warn(match (corners.is_empty(), missing.len() > 1) {
-            (true, true) => {
-                format!("{name} is not repeated where the copies lack its edges (elements {list})")
-            }
-            (true, false) => {
-                format!("{name} is not repeated where the copies lack its edges (element {list})")
-            }
-            (false, true) => format!(
-                "{name} is not repeated where the copies lack the corners it cuts off (elements {list})"
-            ),
-            (false, false) => format!(
-                "{name} is not repeated where the copies lack the corners it cuts off (element {list})"
-            ),
-        });
+        warn_left_out(ctx, &entry.name, !corners.is_empty(), &missing);
     }
     for (body, copies) in work {
         let mut dressed = set.get(body).cloned().expect("the body has the copies");
+        let mut threaded: Vec<ThreadedFace> = Vec::new();
         // In groups of at most DRESSED_AT_ONCE copies: the kernel compares
         // every pair of the roundings of one operation (a thousand copies of
         // a rounding took a minute in that alone).
         for group in copies.chunks(DRESSED_AT_ONCE) {
-            dressed = match dress(ctx, (pattern, uid), group, &moves, body, &dressed) {
+            let of = (pattern, uid);
+            dressed = match dress(ctx, of, group, &moves, (body, &dressed), &mut threaded) {
                 Ok(dressed) => dressed,
                 Err(e) if group.len() == 1 => {
                     return Err(format!("{} at element {}: {e}", entry.name, group[0].0));
@@ -1522,17 +1927,28 @@ pub(crate) fn repeat_dressup<K: Kernel>(
                     for one in group {
                         dressed = dress(
                             ctx,
-                            (pattern, uid),
+                            of,
                             std::slice::from_ref(one),
                             &moves,
-                            body,
-                            &dressed,
+                            (body, &dressed),
+                            &mut threaded,
                         )
                         .map_err(|e| format!("{} at element {}: {e}", entry.name, one.0))?;
                     }
                     dressed
                 }
             };
+        }
+        if let FeatureDef::Thread(thread) = &entry.def
+            && !thread.modeled
+            && let Some(before) = set.get(body)
+        {
+            let faces = threaded.iter().filter(|(index, face, _)| {
+                by_places
+                    .get(index)
+                    .is_some_and(|placed| placed.contains(face))
+            });
+            keep_placed(ctx, uid, (body, before), faces);
         }
         set.set(body, dressed);
     }
@@ -1583,6 +1999,26 @@ mod tests {
                 .to_string(),
             "F9:chamfer(E{F2:end(r{c1})|F9:inst2(F7:inst1(F4:side(c1)))})#0"
         );
+    }
+
+    #[test]
+    fn a_round_face_scaled_whole_is_scaled_across_and_along_its_axis() {
+        let near = |scale: ThreadScale, diameters: f64, along: f64| {
+            assert!(
+                (scale.diameters - diameters).abs() < 1e-12 && (scale.along - along).abs() < 1e-12,
+                "{scale:?}, not {diameters} and {along}"
+            );
+        };
+        let axis = mitcad_vec3::unit([1.0, 2.0, 2.0]).unwrap();
+        // Alike in every direction, mirrored or not.
+        let half = Transform::scale([3.0, 4.0, 5.0], [0.5; 3]);
+        near(scaled_whole(&half, axis), 0.5, 0.5);
+        let mirror = Transform::mirror([1.0, 0.0, 0.0], [1.0, 0.0, 0.0]).unwrap();
+        near(scaled_whole(&half.after(&mirror), axis), 0.5, 0.5);
+        // Across the pattern only: a shaft along the plane's normal keeps
+        // its length.
+        let flat = Transform::scale_in_plane([0.0; 3], axis, 0.8).unwrap();
+        near(scaled_whole(&flat, axis), 0.8, 1.0);
     }
 
     #[test]

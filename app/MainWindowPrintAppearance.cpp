@@ -44,6 +44,7 @@
 #include "framework/DocumentSession.hpp"
 #include "framework/Json.hpp"
 #include "materials/LibraryTextures.hpp"
+#include "mcp/LogNames.hpp"
 #include "print/MaterialMenuChoices.hpp"
 
 namespace mitcad {
@@ -161,7 +162,7 @@ CommandDef MainWindow::printAppearanceCommand() {
       now.bodies = model.queryArray(QStringLiteral("bodies"));
       now.appearances = model.queryArray(QStringLiteral("appearances"));
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Print Appearance: %1").arg(errorText(e));
+      qWarning().noquote() << QStringLiteral("Print Appearance: %1").arg(logname::text(errorText(e)));
     }
     for (const QJsonValue& value : std::as_const(now.bodies)) {
       const QJsonObject row = value.toObject();

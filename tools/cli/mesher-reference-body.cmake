@@ -5,7 +5,8 @@ cmake_minimum_required(VERSION 3.24)
 # stored reference. What is compared, and how, is described there.
 #
 # cmake -DCLI=<mitcad-cli> -DWORK=<folder> -DWORKER=<number>
-#       -DBODY_TIMEOUT=<seconds> [-DKNOWN=<file>] -P mesher-reference-body.cmake
+#       -DBODY_TIMEOUT=<seconds> [-DKNOWN=<file>] [-DESTIMATES=<file>]
+#       -P mesher-reference-body.cmake
 #
 # Reads WORK/bodies-<worker>.txt, a position in index.json per line, and
 # writes, for the test to gather:
@@ -14,6 +15,8 @@ cmake_minimum_required(VERSION 3.24)
 #   tolerated-<worker>.txt    the same of the bodies KNOWN lists
 #   improved-<worker>.txt     listed bodies that are no worse now
 #   no-results-<worker>.txt   bodies without stored finite element results
+#   no-points-<worker>.txt    bodies whose stored results have no agreed points
+#   estimates-<worker>.txt    each meshed body's estimate beside its elements
 #   done-<worker>.txt         each body's name once it has been dealt with
 # A body's lines are printed together, on standard error, when it is done.
 # Standard output stays empty: the workers are started as one pipeline.
@@ -39,6 +42,21 @@ if(DEFINED KNOWN AND NOT KNOWN STREQUAL "")
       set("known_${CMAKE_MATCH_1}" "${CMAKE_MATCH_2}")
     elseif(NOT line STREQUAL "")
       message(FATAL_ERROR "${KNOWN}: a line is not '<body> <ticket>': ${line}")
+    endif()
+  endforeach()
+endif()
+
+# How far off each body's estimate may be, in percent of its finished mesh's
+# elements (mitcad#7232).
+if(DEFINED ESTIMATES AND NOT ESTIMATES STREQUAL "")
+  file(STRINGS "${ESTIMATES}" lines)
+  foreach(line IN LISTS lines)
+    string(REGEX REPLACE "(^|[ \t])#.*$" "" line "${line}")
+    string(STRIP "${line}" line)
+    if(line MATCHES "^([^ \t]+)[ \t]+([0-9]+)$")
+      set("estimate_within_${CMAKE_MATCH_1}" "${CMAKE_MATCH_2}")
+    elseif(NOT line STREQUAL "")
+      message(FATAL_ERROR "${ESTIMATES}: a line is not '<body> <percent>': ${line}")
     endif()
   endforeach()
 endif()
@@ -107,6 +125,10 @@ function(compare_body i name)
     endif()
     file(READ "${reference}/${results}" stored_results)
     set(solved ", \"reference_results\": ${stored_results}")
+    string(JSON points ERROR_VARIABLE problem LENGTH "${stored_results}" points)
+    if(problem OR points EQUAL 0)
+      record(no-points "${name}")
+    endif()
   else()
     record(no-results "${name}")
   endif()
@@ -120,7 +142,7 @@ function(compare_body i name)
     set(which "\"body\": \"${body}\", ")
   endif()
   file(WRITE "${query}"
-       "{\"query\": \"simulation_mesh_body\", ${which}\"mesh\": {\"max_size\": ${size}}, \"reference\": ${stored}${solved}}\n")
+       "{\"query\": \"simulation_mesh_body\", ${which}\"mesh\": {\"max_size\": ${size}}, \"estimate\": true, \"reference\": ${stored}${solved}}\n")
   string(TIMESTAMP before "%s" UTC)
   execute_process(COMMAND "${CLI}" run "${script}" --query "${query}" "${answer}"
                   TIMEOUT ${BODY_TIMEOUT}
@@ -159,6 +181,34 @@ function(compare_body i name)
     fail_body("${name}" "the answer has no comparison: ${problem}")
     result_row("${name}\tno comparison\t${seconds}")
     return()
+  endif()
+  # What a study's estimate says of the body before it is meshed, beside the
+  # finished mesh's elements (mitcad#7092): printed, and held to the body's
+  # line in ESTIMATES (mitcad#7232).
+  set(estimate_text "")
+  string(JSON estimated ERROR_VARIABLE no_estimate GET "${checks}" estimated_elements)
+  if(no_estimate STREQUAL "NOTFOUND" AND elements GREATER 0)
+    string(REGEX REPLACE "\\..*$" "" estimated "${estimated}")
+    math(EXPR off "(100 * (${estimated} - ${elements})) / ${elements}")
+    if(off GREATER 0)
+      set(off "+${off}")
+    endif()
+    set(estimate_text "${estimated} elements estimated, ${elements} made (${off} %)")
+    record(estimates "${name}: ${estimate_text}")
+    if(DEFINED "estimate_within_${name}")
+      set(within "${estimate_within_${name}}")
+      math(EXPR beyond "100 * (${estimated} - ${elements})")
+      if(beyond LESS 0)
+        math(EXPR beyond "-1 * (${beyond})")
+      endif()
+      math(EXPR most "${within} * ${elements}")
+      if(beyond GREATER most)
+        say("  estimate: FAILED: more than ${within} % off")
+        record(failed "${name}: ${estimate_text}, more than ${within} % off")
+      endif()
+    endif()
+  else()
+    set(estimated "")
   endif()
   # The mesh's own figures, where a volume off the body's comes from
   # (mitcad#5951): the volume difference (a fraction of the body's), the
@@ -255,6 +305,7 @@ function(compare_body i name)
   endif()
   say("${name} at ${size} mm: ${elements} elements, worst radius ratio ${worst}${displacement} in ${seconds} s (reference ${reference_elements}, ${reference_worst}): ${outcome}")
   say("  mesh: ${mesh_line}")
+  say("  estimate: ${estimate_text}")
   if(NOT weakest STREQUAL "")
     say("  worst elements: ${weakest}")
   endif()
@@ -268,7 +319,7 @@ function(compare_body i name)
     fail_body("${name}" "${why}")
     string(APPEND places "${why}; ")
   endforeach()
-  result_row("${name}\t${outcome}\t${seconds}\t${elements}\t${worst}\t${reference_elements}\t${reference_worst}\t${places}\t${volume_off}\t${distance}\t${straight}\t${unsnapped}\t${lost}\t${notes_text}")
+  result_row("${name}\t${outcome}\t${seconds}\t${elements}\t${worst}\t${reference_elements}\t${reference_worst}\t${places}\t${volume_off}\t${distance}\t${straight}\t${unsnapped}\t${lost}\t${notes_text}\t${estimated}")
 endfunction()
 
 # The mesher says how long each part of a body's meshing took as it ends

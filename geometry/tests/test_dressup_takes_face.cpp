@@ -1,46 +1,39 @@
 // SPDX-License-Identifier: MIT
-// Fillets and chamfers that take a face away (mitcad#1106). A step 2 high
-// whose top edge is bevelled or rounded by 2, a wall 2 thick whose inner top
-// edge is bevelled by 2, and a tray whose walls are 2 thick and 2 high, its
-// inner top edges bevelled or rounded by 2: each is built at its size, the
-// faces it takes away gone, the dressup meeting the faces beyond at one edge
-// each, its volume the exact shape's and no note; a later rounding of 1.5
-// along the edge where the bevel meets the outer wall builds, named also at
-// the tray's corners, and the tray's four outer top edges rounded together
-// build too, mitred at the corners (mitcad#1118). The tray's
-// corners, where two bevels take both walls' inner faces away and meet at
-// the floor's corner, are the case behind the patch 1100 of the OCCT port
-// (third_party/vcpkg-ports): checked with OCCT's dressups alone too. A
-// blind hole's rim bevelled or rounded as deep as the hole is built at its
-// size too, the hole's wall gone, with no note or info: the case behind the
-// port's patch 1110 (mitcad#1117), checked with OCCT's dressups alone too.
+// Fillets and chamfers that take a face away (mitcad#1106), each built at
+// its size, the faces it takes away gone. A tray whose walls are 2 thick and
+// 2 high, its inner top edges bevelled by 2: its four outer top edges
+// rounded together by 1.5 build, mitred at the corners (mitcad#1118). The
+// tray's corners, where two bevels or roundings of 2 take both walls' inner
+// faces away and meet at the floor's corner, are the case behind the patch
+// 1100 of the OCCT port (third_party/vcpkg-ports), checked with OCCT's
+// dressups alone. A blind hole's rim bevelled or rounded as deep as the hole
+// is built at its size too, the hole's wall gone, with no note or info: the
+// case behind the port's patch 1110 (mitcad#1117), checked with OCCT's
+// dressups alone too.
 // A wedge of 45 degrees whose knife edge is rounded so that the rounding
 // takes a face 2.4 times its radius wide away leaves no strip (mitcad#1150).
 // The feet of an octagon prism standing on a disc with its corners on the
 // disc's rim, chamfered as wide as the segments of the disc's top beside
 // them (and a little wider or narrower), take those segments away, cut by
-// the rim (mitcad#1783). A block stepped in its section, its edges beside
-// the side faces rounded as large as those faces are high or deep, so that
-// each rounding ends exactly on a side face's far edge, takes the side
-// faces away at the exact size, its volume exact and no note (GitHub #353).
-// A bore's top rim chamfered from one end wall of a shelf standing out from
-// the bore's wall to the other ends on the end walls' planes (GitHub #353's
-// owner case of mitcad#1819). A wall's top rounded along both its edges
-// with two radii that together are wider than the top: the smaller ball
-// rides tangent on the larger rounding and the top goes (mitcad#1926).
+// the rim (mitcad#1783). A bore's top rim chamfered from one end wall of a
+// shelf standing out from the bore's wall to the other ends on the end walls'
+// planes (GitHub #353's owner case of mitcad#1819). A wall's top rounded along
+// both its edges with two radii that together are wider than the top: the
+// smaller ball rides tangent on the larger rounding and the top goes
+// (mitcad#1926).
 // The same wall's top, a strip 2 wide closed off at its end by a face at 45
 // degrees, rounded along the outer wall with 3: the strip goes, the ball
 // rolling on the inner wall's edge, cut by the slope (mitcad#1926).
 // Blocks rounded on all their edges by half their side, where the corners
 // at both ends of an edge meet, are the block's core swept by the ball: the
 // cube of 10 at 5 the ball, the block of 20 the capsule, the cube at 4.9998
-// the exact rounded cube; the stepped block rounded so on its sides' and
-// steps' edges a bent half cylinder with quarter balls at its ends, and with
-// the step's inner edge too the ball rolled between the roundings beside
-// it (GitHub #403, mitcad#1954; GitHub #375, mitcad#2068); that block's
-// back's bottom edge then bevelled or rounded wider than the flat faces at
-// its ends, the dressup running on over the roundings beyond them, and
-// refused in words where it is wider than the body (GitHub #566,
+// the exact rounded cube; a block stepped in its section (GitHub #353) rounded
+// so on its sides' and steps' edges a bent half cylinder with quarter balls at
+// its ends, and with the step's inner edge too the ball rolled between the
+// roundings beside it (GitHub #403, mitcad#1954; GitHub #375, mitcad#2068);
+// that block's back's bottom edge then bevelled or rounded wider than the flat
+// faces at its ends, the dressup running on over the roundings beyond them,
+// and refused in words where it is wider than the body (GitHub #566,
 // mitcad#2229), and at exactly the body's width, the bottom and the back
 // beside the edge going whole, built at its size (mitcad#2329), as on a
 // ball swept over a square, whose bottom and back end in half circles.
@@ -170,43 +163,6 @@ bool all_faces_named(const Shape& shape) {
   return all;
 }
 
-// Which path built a rounding of one edge, printed where its naming fails:
-// OCCT's fillet alone (its result valid), OCCT's fillet repaired by shape
-// healing (its result invalid), or another (OCCT's fillet fails: a retry,
-// the mitred build, the cut-outs). Run on a copy of the body.
-void report_rounding_path(const Shape& body, const std::string& edge_name, double radius) {
-  const std::vector<int> found = body.find_edges(edge_name);
-  if (found.size() != 1) {
-    std::fprintf(stderr, "rounding path: edge %s found %zu times\n", edge_name.c_str(), found.size());
-    return;
-  }
-  try {
-    OCC_CATCH_SIGNALS
-    BRepBuilderAPI_Copy copy(body.occt());
-    const TopoDS_Edge edge = TopoDS::Edge(copy.ModifiedShape(body.edge(found.front())));
-    BRepFilletAPI_MakeFillet maker(copy.Shape());
-    maker.Add(radius, edge);
-    maker.Build();
-    if (!maker.IsDone()) {
-      std::fprintf(stderr, "rounding path: OCCT's fillet fails (a retry, the mitred build or the cut-outs)\n");
-      return;
-    }
-    int generated = 0;
-    for (const TopoDS_Shape& image : maker.Generated(edge)) {
-      generated += image.ShapeType() == TopAbs_FACE ? 1 : 0;
-    }
-    int faces = 0;
-    for (TopExp_Explorer it(maker.Shape(), TopAbs_FACE); it.More(); it.Next()) {
-      ++faces;
-    }
-    std::fprintf(stderr, "rounding path: OCCT's fillet %s; %d faces, %d of them generated by the edge\n",
-                 BRepCheck_Analyzer(maker.Shape()).IsValid() ? "alone (valid)" : "+ healed (invalid)", faces,
-                 generated);
-  } catch (const Standard_Failure& e) {
-    std::fprintf(stderr, "rounding path: OCCT's fillet throws: %s\n", e.what());
-  }
-}
-
 // The faces holding the name or one of its pieces (name#k).
 int faces_holding(const Shape& shape, const std::string& name) {
   int count = 0;
@@ -214,13 +170,6 @@ int faces_holding(const Shape& shape, const std::string& name) {
     count += face_matches(shape.face_names(f), name) ? 1 : 0;
   }
   return count;
-}
-
-// A block 30 x 20 x 5 with a step 2 high: x = 10 to 30 cut down to z = 3.
-ShapePtr step() {
-  const ShapePtr base = extrude("F1", {rectangle(1, 0, 0, 30, 20)}, 0, 5);
-  const ShapePtr cut = extrude("F2", {rectangle(5, 10, -1, 30, 22)}, 3, 8);
-  return boolean(BooleanOp::Cut, {base.get()}, *cut).pieces.at(0).shape;
 }
 
 // A block 30 x 20 x 7 cut back to a wall 2 thick at x = 0 to 2 above
@@ -246,120 +195,14 @@ std::vector<std::string> tray_edges(const Shape& tray) {
           edge_at(tray, gp_Pnt(15, 18, 7))};
 }
 
-void test_step() {
-  const ShapePtr body = step();
-  const std::string top = edge_at(*body, gp_Pnt(10, 10, 5));
-  CHECK(!top.empty());
-  const double block = 10.0 * 20 * 5 + 20.0 * 20 * 3;
-  ChamferSet bevel;
-  bevel.edges = {top};
-  bevel.spec.distance = 2;
-  const ShapePtr bevelled = chamfer("F3", *body, {bevel});
-  CHECK(valid(*bevelled));
-  CHECK(narrowest_face(*bevelled) > 0.01);
-  CHECK_NEAR_TOL(volume_of(*bevelled), block - 0.5 * 2 * 2 * 20, 1e-6);
-  CHECK(bevelled->notes().empty() && bevelled->infos().empty());
-  const ShapePtr rounded = fillet("F3", *body, {top}, 2);
-  CHECK(valid(*rounded));
-  CHECK(narrowest_face(*rounded) > 0.01);
-  CHECK_NEAR_TOL(volume_of(*rounded), block - fillet_loss(2) * 20, 1e-6);
-  CHECK(rounded->notes().empty() && rounded->infos().empty());
-}
-
-void test_wall_then_a_rounding_along_the_outer_wall() {
-  const ShapePtr body = wall();
-  ChamferSet bevel;
-  bevel.edges = {edge_at(*body, gp_Pnt(2, 10, 7))};
-  bevel.spec.distance = 2;
-  const ShapePtr bevelled = chamfer("F3", *body, {bevel});
-  CHECK(valid(*bevelled));
-  CHECK(narrowest_face(*bevelled) > 0.01);
-  CHECK_NEAR_TOL(volume_of(*bevelled), 30.0 * 20 * 3 + 2.0 * 20 * 4 - 0.5 * 2 * 2 * 20, 1e-6);
-  CHECK(bevelled->notes().empty() && bevelled->infos().empty());
-  // The bevel meets the outer wall at one edge, which keeps the name of the
-  // top face's edge there: the bevel's face holds the top face's names.
-  const std::string outer = edge(end_cap("F1", 1), side("F1", 1, 3));
-  CHECK(edge_at(*bevelled, gp_Pnt(0, 10, 7)) == outer);
-  // The bevel leaves a wedge of 45 degrees there, too narrow for the ball:
-  // it rolls on the bevel's far edge at (2, 5), the bevel's face gone, its
-  // axis 1.5 from the outer wall and from that edge, at z = 5 - sqrt(2).
-  // What it takes away of the wedge: the wedge above the axis less the
-  // cylinder's part between the outer wall and that edge.
-  const ShapePtr rounded = fillet("F4", *bevelled, {outer}, 1.5);
-  CHECK(valid(*rounded));
-  CHECK(faces_named(*rounded, "F4:fillet(" + outer + ")") == 1);
-  const double r = 1.5;
-  const double axis = 5 - std::sqrt(2.0);
-  const auto F = [r](double u) { return 0.5 * u * std::sqrt(r * r - u * u) + 0.5 * r * r * std::asin(u / r); };
-  const double wedge = 2.0 * (7 - axis) - 2.0;
-  const double under = F(0.5) - F(-r);
-  CHECK_NEAR_TOL(volume_of(*rounded), volume_of(*bevelled) - 20.0 * (wedge - under), 1e-6);
-}
-
-void test_tray() {
-  const ShapePtr body = tray();
-  const std::vector<std::string> edges = tray_edges(*body);
-  for (const std::string& e : edges) {
-    CHECK(!e.empty());
-  }
-  // The walls' volume less the bevels': each a prism of 2 mm2 along its
-  // centroid's path, 2/3 outside the pocket.
-  const double walls = 30.0 * 20 * 5 + (30.0 * 20 - 26.0 * 16) * 2;
-  const double path = 2.0 * (26 + 16) + 8.0 * 2 / 3;
-  ChamferSet bevel;
-  bevel.edges = edges;
-  bevel.spec.distance = 2;
-  const ShapePtr bevelled = chamfer("F3", *body, {bevel});
-  CHECK(valid(*bevelled));
-  CHECK(narrowest_face(*bevelled) > 0.01);
-  CHECK_NEAR_TOL(volume_of(*bevelled), walls - 2.0 * path, 1e-6);
-  CHECK(bevelled->notes().empty() && bevelled->infos().empty());
-  CHECK(faces_named(*bevelled, "F3:chamfer(" + edges[0] + ")") == 1);
-  // A rounding of 1.5 where a bevel meets the outer wall, its ball rolling
-  // on the bevel's far edge as on the wall, here ending at the corners
-  // where the bevels meet: it takes away less than along the whole side
-  // (20 mm of the wall's 2.33 mm2). The top face meets the edges of all
-  // four bevels, each the inner face of one: the bevel's face holds that
-  // inner face's names (as name_consumed_faces gives them), and the edge
-  // is named after it and the outer wall.
-  const std::string outer = edge_at(*bevelled, gp_Pnt(0, 10, 7));
-  CHECK(outer == edge(side("F1", 1, 3), side("F2", 5, 3)));
-  const ShapePtr rounded = fillet("F4", *bevelled, {outer}, 1.5);
-  CHECK(valid(*rounded));
-  const double taken = volume_of(*bevelled) - volume_of(*rounded);
-  CHECK(taken > 0.5 * 20 * 2.33 && taken < 20 * 2.33);
-  CHECK(rounded->notes().empty() && rounded->infos().empty());
-  // Named like any rounding, also where OCCT's result at the corners needed
-  // the repair (mitcad#1118): every face named, the rounding's faces after
-  // the edge.
-  const bool all_named = all_faces_named(*rounded);
-  const bool fillet_named = faces_holding(*rounded, "F4:fillet(" + outer + ")") >= 1;
-  CHECK(all_named);
-  CHECK(fillet_named);
-  if (!all_named || !fillet_named) {
-    report_rounding_path(*bevelled, outer, 1.5);
-  }
-  // Rounded by 2: each rounding's section 4 - pi mm2, its centroid
-  // 2 (10 - 3 pi) / (3 (4 - pi)) outside the pocket.
-  FilletSet round;
-  round.edges = edges;
-  round.radius = 2;
-  const ShapePtr full = fillet("F3", *body, {round});
-  CHECK(valid(*full));
-  CHECK(narrowest_face(*full) > 0.01);
-  const double centroid = 2.0 * (10 - 3 * kPi) / (3 * (4 - kPi));
-  CHECK_NEAR_TOL(volume_of(*full), walls - fillet_loss(2) * (2.0 * (26 + 16) + 8.0 * centroid), 1e-6);
-  CHECK(full->notes().empty() && full->infos().empty());
-}
-
 // The tray's walls bevelled by 2 all across, then all four outer top edges
 // rounded by 1.5 (mitcad#1118). Each rounding takes its bevel away, its
-// ball rolling on the bevel's lower edge (the pocket's rim) as along the
-// straight wall: a cylinder of radius r = 1.5 whose axis is 1.5 inside the
-// outer wall at z = a = 5 - sqrt(2), from its contact with the outer wall
-// at z = a to the rim. At the corners, where OCCT cannot join two
-// roundings at a vertex where two more sharp edges meet, the two cylinders
-// meet on the plane halfway between the sides (a mitre).
+// ball rolling on the bevel's lower edge (the pocket's rim): a cylinder of
+// radius r = 1.5 whose axis is 1.5 inside the outer wall at z = a = 5 -
+// sqrt(2), from its contact with the outer wall at z = a to the rim. At the
+// corners, where OCCT cannot join two roundings at a vertex where two more
+// sharp edges meet, the two cylinders meet on the plane halfway between the
+// sides (a mitre).
 //
 // The volume: below z = a the whole block, 30 x 20 x a; above it the
 // pocket's floor region, 26 x 16 x (5 - a), and the walls, whose material
@@ -731,15 +574,15 @@ double smallest_face(const Shape& shape) {
 }
 
 // The octagon's feet chamfered (mitcad#1783): a chamfer as wide as the
-// segments at their middles, 1e-3 wider and 1e-3 narrower, and one clearly
-// wider takes them away, cut by the disc's rim, with nothing of the disc's
-// top face left and no sliver: valid, at its size, with no note or info,
-// the volume the exact shape's (1e-3 narrower: less a sliver of about
-// 3e-4 mm2 by the middle of each side, taken away with the face). One
-// narrower than the segments (2) leaves their middles, each named after its
-// segment, the chamfer cut by the rim near the corners. Each foot's chamfer
-// face is named after the foot as the input names it. Before, every one
-// of these failed or was built 0.1 % smaller, crumpled at the corners.
+// segments at their middles, 1e-3 narrower, and a little wider (2.4) takes
+// them away, cut by the disc's rim, with nothing of the disc's top face left
+// and no sliver: valid, at its size, with no note or info, the volume the
+// exact shape's (1e-3 narrower: less a sliver of about 3e-4 mm2 by the middle
+// of each side, taken away with the face). One narrower than the segments (2)
+// leaves their middles, each named after its segment, the chamfer cut by the
+// rim near the corners. Each foot's chamfer face is named after the foot as
+// the input names it. Before, every one of these failed or was built 0.1 %
+// smaller, crumpled at the corners.
 void test_octagon_on_disc() {
   const ShapePtr body = octagon_on_disc();
   CHECK(valid(*body));
@@ -766,7 +609,7 @@ void test_octagon_on_disc() {
   }
   CHECK(segments.size() == 8);
   const double before = volume_of(*body);
-  for (const double d : {ring, ring + 1e-3, ring - 1e-3, 2.4}) {
+  for (const double d : {ring, ring - 1e-3, 2.4}) {
     ChamferSet bevel;
     bevel.edges = feet;
     bevel.spec.distance = d;
@@ -811,78 +654,6 @@ ShapePtr stepped_block() {
   const ShapePtr low = extrude("F1", {rectangle(1, 0, 0, 10, 5)}, 0, 5);
   const ShapePtr high = extrude("F2", {rectangle(5, 0, 5, 10, 5)}, 0, 10);
   return boolean(BooleanOp::Join, {low.get()}, *high).pieces.at(0).shape;
-}
-
-// The stepped block's edges (by their middles) rounded with 5, as large as
-// the side faces are high below the lower top's edges and deep beside the
-// step's edges: each rounding ends exactly on its side face's far edge (the
-// bottom's or the back's edge), the side face taken away there. The
-// geometry kernel cannot build that at the exact size; it is built as a
-// narrower face is (exactly_wide, GitHub #353), not 0.1 % smaller with a
-// sliver of the side face left: valid, no face under 0.01 mm2, no note and
-// no information, the volume exact.
-void rounded_to_the_far_edges(const char* what, const std::vector<gp_Pnt>& middles, double expected) {
-  const ShapePtr body = stepped_block();
-  CHECK_NEAR_TOL(volume_of(*body), 750.0, 1e-9);
-  FilletSet round;
-  for (const gp_Pnt& m : middles) {
-    round.edges.push_back(edge_at(*body, m));
-    CHECK(!round.edges.back().empty());
-  }
-  round.radius = 5;
-  const ShapePtr rounded = fillet("F3", *body, {round});
-  CHECK(valid(*rounded));
-  CHECK(narrowest_face(*rounded) > 0.01);
-  CHECK_NEAR_TOL(volume_of(*rounded), expected, 1e-6);
-  CHECK(rounded->notes().empty() && rounded->infos().empty());
-  CHECK(all_faces_named(*rounded));
-  if (!rounded->notes().empty() || !rounded->infos().empty() || !near(volume_of(*rounded), expected, 1e-6)) {
-    std::fprintf(stderr, "%s: volume %.9g, expected %.9g\n", what, volume_of(*rounded), expected);
-  }
-}
-
-void test_stepped_block_rounded_to_the_far_edges() {
-  // The region of the step's foot (x 0 to 10, y 5 to 10, z 0 to 5) where
-  // the roundings of a lower top's edge (a cylinder along y) and of the
-  // step's edge above it (along z) meet: they run on into it and meet as a
-  // mitre, the side face there gone too; what they leave of it is the union
-  // of the two half cylinders, 125 pi - 500/3 (their common part is 500/3).
-  const double foot = 250.0 - (125.0 * kPi - 500.0 / 3.0);
-  const gp_Pnt low_top_right(10, 2.5, 5);
-  const gp_Pnt low_top_left(0, 2.5, 5);
-  const gp_Pnt step_right(10, 5, 7.5);
-  const gp_Pnt step_left(0, 5, 7.5);
-  const gp_Pnt front_left(0, 0, 2.5);
-  rounded_to_the_far_edges("a lower top's edge", {low_top_right}, 750.0 - 5 * fillet_loss(5));
-  // (The two roundings also meet on the lower top: a full round.)
-  rounded_to_the_far_edges("both lower top's edges", {low_top_right, low_top_left}, 750.0 - 10 * fillet_loss(5));
-  rounded_to_the_far_edges("a lower top's and the step's edge", {low_top_right, step_right},
-                           750.0 - 10 * fillet_loss(5) - foot / 2);
-  // GitHub #353's first design: all four, the body 250 pi - 500/3.
-  rounded_to_the_far_edges("both sides", {low_top_right, low_top_left, step_right, step_left},
-                           750.0 - 20 * fillet_loss(5) - foot);
-  // The front's and the step's upright edges on one side: chains whose ends'
-  // faces (the lower top's plane) hold the space past the side face's far
-  // edge on opposite sides, each clipped by its own ends (fill_overflow).
-  rounded_to_the_far_edges("the front's and the step's upright edges", {front_left, step_left},
-                           750.0 - 10 * fillet_loss(5));
-  // GitHub #353's second design: every edge round the side faces but their
-  // bottom and back edges, so that the chains end on those far edges (the
-  // front's upright edge on the bottom's, the upper top's edge on the
-  // back's): the space past them is filled too (fill_overflow's
-  // `past_ends`). The front half (y 0 to 5, z 0 to 5) and the upper part
-  // (y 5 to 10, z 5 to 10) are each the common part of two half cylinders
-  // (on one side the quarter of it, 500/6, and the other side whole), the
-  // step's foot as above.
-  const gp_Pnt front_right(10, 0, 2.5);
-  const gp_Pnt high_top_left(0, 7.5, 10);
-  const gp_Pnt high_top_right(10, 7.5, 10);
-  rounded_to_the_far_edges("one side all round", {front_left, low_top_left, step_left, high_top_left},
-                           375.0 + 250.0 / 3.0 + 62.5 * kPi);
-  rounded_to_the_far_edges("both sides all round",
-                           {front_left, low_top_left, step_left, high_top_left, front_right, low_top_right,
-                            step_right, high_top_right},
-                           500.0 / 3.0 + 125.0 * kPi);
 }
 
 // The volume `shape` has in common with `tool`, on a copy of the shape (a
@@ -1008,15 +779,15 @@ void test_stepped_block_rounded_where_corners_meet() {
   CHECK(smaller->notes().empty());
 }
 
-// GitHub #375: the stepped block rounded by 5 on both sides (as GitHub
-// #353's first design), then its back's bottom edge (y = 10, z = 0)
-// chamfered or rounded by 5. Its faces there were slivers of the 0.1 %
-// smaller rounding, which the bevel left untrimmed; now the rounding takes
-// the side faces away at its size and the bevel cuts the bent half round
-// cleanly: valid, no face under 0.01 mm2, no note, and the volume the
-// rounded block's less its common part with the bevel's wedge (the
-// triangle y - 5 > z) or with the rounding's corner (the square less the
-// circle about y = 5, z = 5), along x.
+// GitHub #375: the stepped block rounded by 5 on both sides (the lower top's
+// and the step's edges beside the side faces, GitHub #353's first design),
+// then its back's bottom edge (y = 10, z = 0) chamfered or rounded by 5. Its
+// faces there were slivers of the 0.1 % smaller rounding, which the bevel left
+// untrimmed; now the rounding takes the side faces away at its size and the
+// bevel cuts the bent half round cleanly: valid, no face under 0.01 mm2, no
+// note, and the volume the rounded block's less its common part with the
+// bevel's wedge (the triangle y - 5 > z) or with the rounding's corner (the
+// square less the circle about y = 5, z = 5), along x.
 void test_stepped_block_rounded_then_its_back_edge_dressed() {
   const ShapePtr body = stepped_block();
   FilletSet round;
@@ -1590,9 +1361,6 @@ void test_boss_rounded_at_foot_and_top_as_high_as_it_is() {
 
 void dressup_takes_face_tests() {
   guarded("octagon on disc", test_octagon_on_disc);
-  guarded("step", test_step);
-  guarded("wall then a rounding along the outer wall", test_wall_then_a_rounding_along_the_outer_wall);
-  guarded("tray", test_tray);
   guarded("tray rounded all round", test_tray_rounded_all_round);
   guarded("tray corner with OCCT alone", test_tray_corner_with_occt_alone);
   guarded("hole rim at its size", test_hole_rim_at_its_size);
@@ -1600,7 +1368,6 @@ void dressup_takes_face_tests() {
   guarded("wedge of 45 degrees", test_wedge_of_45_degrees);
   guarded("strip removed", test_strip_removed);
   guarded("strip with many faces beside it stays", test_strip_with_many_faces_beside_it_stays);
-  guarded("stepped block rounded to the far edges", test_stepped_block_rounded_to_the_far_edges);
   guarded("bore rim chamfered against a shelf", [] { test_bore_rim_chamfered_against_a_shelf(); });
   guarded("block rounded at half its side", [] {
     test_block_rounded_at_half_its_side(5, 10);

@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/BuildMountCommand.cpp app/browser/BrowserController.cpp app/browser/TimelineWidget.cpp
 # check-all sources: app/browser/DocumentSnapshot.cpp app/browser/ReplaceComponentDialog.cpp app/files/LibraryDialogs.cpp
+# check-all sources: app/build/MainWindowMountView.cpp app/view/PickFaceView.cpp app/view/PickFaceView.hpp
+# check-all sources: app/view/PickFaceGlide.cpp app/framework/CommandSession.cpp app/framework/TestDriverViewCamera.cpp
 # check-all sources: app/MainWindow.cpp app/framework/TestDriver.cpp core/model-build core/model-api/src/build.rs tools/cli
 # check-all sources: tools/ui-scripts/build-mount-tools.mitcad-ui tools/ui-scripts/build-mount-tools.json
 # check-all sources: tools/ui-scripts/build-mount-tools-bracket.json
@@ -12,7 +14,8 @@
 # fetched from a local git repository: Source From Library... inserts the
 # bracket and it is mounted; a mount out of date is marked in the Browser
 # and the timeline and Bring the Holes Along fixes it; Replace Component
-# with a plate without a mount setup opens Mount Setup, which replaces.
+# with a plate without a mount setup opens Mount Setup, which replaces; the
+# view goes to the plate for its mount face and back (mitcad#7326).
 # Usage: tools/ui-macos-build-mount-tools-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

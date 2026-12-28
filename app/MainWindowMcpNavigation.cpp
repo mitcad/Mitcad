@@ -46,6 +46,7 @@
 #include "WindowManager.hpp"
 #include "framework/UserText.hpp"
 #include "mcp/EndpointLimits.hpp"
+#include "mcp/LogNames.hpp"
 #include "sketch/SketchController.hpp"
 #include "view/SpaceMouseController.hpp"
 
@@ -57,7 +58,8 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr int kMaxPickPoints = 64;
 
 [[noreturn]] void refuse(const QString& reason) {
-  qInfo().noquote() << QStringLiteral("MCP refused: %1").arg(mcp::echoed(agentText(reason), mcp::kRefusalLogChars));
+  qInfo().noquote() << QStringLiteral("MCP refused: %1")
+                           .arg(logname::text(mcp::echoed(agentText(reason), mcp::kRefusalLogChars)));
   throw std::runtime_error(reason.toStdString());
 }
 

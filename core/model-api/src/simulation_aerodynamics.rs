@@ -448,7 +448,7 @@ pub(super) fn results_json<K: Kernel>(
     }
     if at.is_some() {
         return Err(ApiError(format!(
-            "{study} has nothing to probe: an aerodynamics study does not solve its bodies' inside"
+            "{study} has nothing to probe: an aircraft study does not solve its bodies' inside"
         )));
     }
     let folder = cache.map(ResultsFolder::new);
@@ -586,7 +586,7 @@ impl AerodynamicsSolve {
     ) -> Result<Self, ApiError> {
         if vtk {
             return Err(ApiError(format!(
-                "{name} has no mesh to write to a VTK file: an aerodynamics study is calculated without one"
+                "{name} has no mesh to write to a VTK file: an aircraft study is calculated without one"
             )));
         }
         Ok(Self {

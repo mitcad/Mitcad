@@ -10,8 +10,11 @@
 //! tetrahedralisation as a complex, the flat elements first, coarsening,
 //! rounds of refinement and smoothing, the improvement, the boundary onto
 //! the exact surfaces, the validity gate and the quadratic elements. Edge
-//! seeds, which MitCad gives none, are left out. When the vendored copy is
-//! updated, its `quality_mesh` is compared with this.
+//! seeds, which MitCad gives none, are left out. The coarsening, the
+//! smoothing and the improvement are FieldCraft's as well, written again to
+//! work on several cores with the same mesh ([`crate::improving`],
+//! [`crate::smoothing`], mitcad#7201). When the vendored copy is updated, its
+//! `quality_mesh` is compared with this.
 
 use fieldcraft_mesh::cdt::TetMesh as CdtMesh;
 use fieldcraft_mesh::predicates::{Point3, snap_to_domain};
@@ -19,7 +22,7 @@ use fieldcraft_mesh::quality::enclosed_volume;
 use fieldcraft_mesh::size::SizeField;
 use fieldcraft_mesh::surface::BoundarySurface;
 use fieldcraft_mesh::tet::complex::{IdMap, TetComplex, VertexKind, face_toward, sorted2};
-use fieldcraft_mesh::tet::geometry::{AnalyticSurface, ExactCurves, Tessellation};
+use fieldcraft_mesh::tet::geometry::{AnalyticSurface, Tessellation};
 use fieldcraft_mesh::tet::refine::{Context, RefineOptions};
 use fieldcraft_mesh::tet::{
     QualityMesh, QualityOptions, QualityReport, TaggedFace, complex_from_cdt, improve, linear_gate,
@@ -30,6 +33,8 @@ use fieldcraft_model::{ElementKind, progress};
 use mitcad_vec3::{self as v3, Vec3};
 
 use crate::field::{FieldSettings, local_field, size_field};
+use crate::improving::{self, Coarsening};
+use crate::smoothing::{self, Boundary, Ground};
 use crate::stages;
 
 /// An element of a quality below this is flat, as FieldCraft takes it.
@@ -38,7 +43,12 @@ const FLAT: f64 = 1e-6;
 /// FieldCraft's coarsening: edges shorter than the first share of the size
 /// go, the new ones stay below the second, the worst element round them
 /// above the third, in at most six passes.
-const COARSEN: (f64, f64, f64, usize) = (0.6, 1.4, 0.05, 6);
+const COARSEN: Coarsening = Coarsening {
+    short: 0.6,
+    long: 1.4,
+    floor: 0.05,
+    passes: 6,
+};
 
 /// The most sweeps over the boundary's points when they go onto their
 /// surfaces, and the parts of its way a point tries when the whole is
@@ -78,31 +88,29 @@ pub(crate) fn quality_mesh(
     };
     let size = size_field(surface, &geometry, &settings);
     let controls = local_field(surface, global, options);
-    let controls = controls.as_ref().map(|c| c as &dyn SizeField);
     // The faces' points stay on the triangles while the mesh is refined and
     // improved, the curves' go onto the exact ones at once; the finished
     // mesh's all go onto the exact surfaces.
     let plain = Tessellation::new(surface, Vec::new());
-    let refining = ExactCurves {
-        faces: &plain,
-        curves: &geometry,
-    };
-    let context = Context {
+    let ground = Ground {
         size: &size,
-        controls,
-        geometry: &refining,
+        controls: controls.as_ref(),
+        boundary: Boundary {
+            faces: &plain,
+            curves: &geometry,
+        },
         curve_faces: &curve_faces,
     };
+    let context = ground.context();
     let exact = Context {
         size: &size,
-        controls,
+        controls: controls.as_ref().map(|c| c as &dyn SizeField),
         geometry: &geometry,
         curve_faces: &curve_faces,
     };
     take_out_flat(&mut cx, &context)?;
     cx.index_skin(global)?;
-    let (short, long, floor, passes) = COARSEN;
-    report.collapsed = refine::coarsen(&mut cx, &context, short, long, floor, passes)?;
+    report.collapsed = improving::coarsen(&mut cx, &ground, COARSEN)?;
     stages::mark("coarsened");
     let refinement = RefineOptions {
         radius_edge: options.radius_edge,
@@ -112,12 +120,16 @@ pub(crate) fn quality_mesh(
     for round in 0..options.rounds {
         progress::count((round + 1) as f64);
         progress::check()?;
-        let stats = refine::refine(&mut cx, &context, &refinement)?;
+        let stats = {
+            let _piece = stages::piece("points");
+            refine::refine(&mut cx, &context, &refinement)?
+        };
         let quiet = stats.interior + stats.boundary == 0;
         let stopped = stats.stopped.clone();
         report.refine.push(stats);
         for _ in 0..options.odt_passes {
-            report.odt_moves += smooth::odt_pass(&mut cx, &context)?;
+            let _piece = stages::piece("smoothing");
+            report.odt_moves += smoothing::delaunay_pass(&mut cx, &ground)?;
         }
         if let Some(why) = stopped {
             report.stopped.push(why);
@@ -129,7 +141,7 @@ pub(crate) fn quality_mesh(
     }
     stages::mark("refined");
     if options.improve {
-        report.improve = improve::improve(&mut cx, &context, &options.improve_options)?;
+        report.improve = improving::improve(&mut cx, &ground, &options.improve_options)?;
         report.stopped.extend(report.improve.stopped.clone());
         stages::mark("improved");
     }
@@ -176,7 +188,7 @@ pub(crate) fn quality_mesh(
 
 /// The elements rounding left flat, taken out by flips and else by moving
 /// their corners, so that the refinement starts from a valid mesh.
-fn take_out_flat(cx: &mut TetComplex, context: &Context<'_>) -> Result<()> {
+pub(crate) fn take_out_flat(cx: &mut TetComplex, context: &Context<'_>) -> Result<()> {
     let flat = |cx: &TetComplex| -> Vec<(u32, [u32; 4])> {
         cx.live_tets()
             .filter(|(_, corners)| ops::tet_quality(cx, *corners).is_ok_and(|q| q < FLAT))

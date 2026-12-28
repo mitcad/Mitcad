@@ -21,7 +21,9 @@ import pty
 import subprocess
 import tempfile
 
-TIMEOUT = 60
+import test_time_scale
+
+TIMEOUT = test_time_scale.limit(60)
 
 
 def check(condition, message):

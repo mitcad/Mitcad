@@ -66,10 +66,14 @@ ui_expect_log 'Start action: open_last_design not run (no recent design)' \
   'Open last design: no recent design leaves the Start page'
 run_script browse start-action-browse.mitcad-ui --chrome=floating
 ui_expect_log 'Start action: browse' 'Browse for a file: the file dialog at launch'
-run_script new-design start-action-new-design.mitcad-ui --chrome=docked
-ui_expect_log 'Start action: new_design' 'New design: a new design at launch (Docked)'
+if ui_layout_part docked; then
+  run_script new-design start-action-new-design.mitcad-ui --chrome=docked
+  ui_expect_log 'Start action: new_design' 'New design: a new design at launch (Docked)'
+fi
 run_script explicit start-action-explicit.mitcad-ui --chrome=floating --open "$work/moved.mitcad"
 ui_expect_log 'Start page at launch: off (a file opens)' 'A file given at launch: no Start page, no action'
 run_script show-page-floating start-action-show-page.mitcad-ui --chrome=floating
-run_script show-page-docked start-action-show-page.mitcad-ui --chrome=docked
+if ui_layout_part docked; then
+  run_script show-page-docked start-action-show-page.mitcad-ui --chrome=docked
+fi
 ui_finish 'UI Start action at launch'

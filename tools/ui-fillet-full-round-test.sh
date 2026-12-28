@@ -53,5 +53,7 @@ full_round() {
 }
 
 full_round "Floating" --chrome=floating
-full_round "Docked" --chrome=docked
+if ui_layout_part docked; then
+  full_round "Docked" --chrome=docked
+fi
 ui_finish 'UI fillet full round'

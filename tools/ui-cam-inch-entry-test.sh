@@ -4,6 +4,7 @@
 # check-all sources: app/cam/MainWindowCamTurning.cpp app/framework/CommandSession.cpp app/framework/CommandPanel.cpp
 # check-all sources: app/framework/LengthUnits.cpp core/model-cam/src/document/cam/holes.rs core/model-cam/src/cam/hole_tools.rs tools/cli
 # check-all sources: tools/ui-scripts/cam-inch-entry.mitcad-ui tools/ui-scripts/cam-inch-entry.json
+# check-all sources: app/browser/BrowserPanel.cpp core/model-leaves/src/features/thread_table.rs
 # What the CNC panels and Make Hole Operations take in an inch design
 # (mitcad#6478, GitHub mitcad/Mitcad#1889; app/COMMANDS.md "More CNC texts
 # in the design's unit"), the input script
@@ -12,7 +13,8 @@
 # Diameter are both a quarter of an inch, a text that is no length is refused
 # in words; New Setup's fixed stock size in inches; turning's Surface Speed in
 # ft/min, stored in m/min, its made default the same speed in a millimeter
-# design.
+# design; Make Hole Operations on a hole tapped 1/2-14 NPT takes the 17.5 mm
+# drill, and a 19.5 mm one is warned of (mitcad#7220).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-inch-entry-test.sh

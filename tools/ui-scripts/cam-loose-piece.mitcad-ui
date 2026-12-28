@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+# A piece cut free with nothing holding it (mitcad#7308; docs/cam.md "Stock
+# simulation"), the input script of tools/ui-cam-loose-piece-test.sh on
+# tools/ui-scripts/cam-loose-piece.json (Setup 1: a Contour round a 50 x 60
+# part, through a sheet, without holding tabs):
+#
+#   1. Generate and Simulate: the status names the piece, its size, its place
+#      and the operation, and Simulate's Problems lists it, at that
+#      operation's last move;
+#   2. Post Process… writes the program without asking: the piece is a
+#      warning, no program is held for it;
+#   3. with four holding tabs Simulate finds no problem.
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. Without tabs: one warning.
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: Contour 1 up_to_date$' 60
+mark
+command make.cam_simulate
+wait-log '^CAM problems: 1$' 60
+wait-log '^CAM problem: loose at move [1-9][0-9]* .*: Contour 1 cuts free a piece of 50 × 60 mm at X65 Y90 with nothing holding it[.] Add tabs, or leave a thin skin[.]$'
+wait-log "^Status .*: The simulation found 1 problem.*marked red on Simulate's time slider[.] The first: Contour 1 cuts free a piece of 50 × 60 mm at X65 Y90 with nothing holding it[.] Add tabs, or leave a thin skin[.]"
+wait-idle
+expect-widget-property camPlayerProblems text 'Problems (1)'
+mark
+button '.*' camPlayerNextProblem
+wait-log '^CAM player at [0-9.]+ s of [0-9.]+: Contour 1, '
+expect-widget-property camPlayerProblem visible true
+screenshot ${MITCAD_TEST_WORK}/loose-piece.png
+
+# 2. The program is written, not held.
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+button '^Post'
+focus-dialog '^Save G-code$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/loose.ngc"
+key Return
+wait-log '^CAM post written: .*loose[.]ngc: linuxcnc, millimetres, [1-9][0-9]* lines$' 30
+expect-no-log '^CAM post held|^CAM post written anyway'
+expect-file "${MITCAD_TEST_WORK}/loose.ngc"
+
+# 3. With tabs nothing is loose.
+mark
+model-command '{"cmd": "cam_operation_edit", "operation": 2, "changes": {"tabs": {"count": 4, "width": 6, "height": 2}}}'
+command make.cam_generate
+wait-log '^CAM states: Setup 1: Contour 1 up_to_date$' 60
+mark
+command make.cam_simulate
+wait-log '^CAM problems: 0$' 60
+wait-idle
+expect-widget-property camPlayerProblems text 'No Problems'
+expect-no-log '^CAM problem: |^Status .*cuts free'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused|CAM generate .* failed'

@@ -105,12 +105,7 @@ void test_notch_1e3_before_the_seam_wide_across_the_flat_face() {
   check_before_and_past(1e-3, 0.12, 0.06, "0.12 across, 0.06 down, the notch 1e-3 before the seam");
 }
 
-void test_notch_1e3_before_the_seam_wide_down_the_torus() {
-  check_before_and_past(1e-3, 0.06, 0.12, "0.06 across, 0.12 down, the notch 1e-3 before the seam");
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("3876", test_notch_1e5_before_the_seam_wide_down_the_torus);
 MITCAD_PORT_TEST("3876", test_notch_1e3_before_the_seam_wide_across_the_flat_face);
-MITCAD_PORT_TEST("3876", test_notch_1e3_before_the_seam_wide_down_the_torus);

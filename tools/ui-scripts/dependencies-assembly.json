@@ -1,0 +1,25 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The assembly of tools/ui-scripts/dependencies.mitcad-ui (mitcad#7005): Side:1 (C1, O1) at the origin and Cross:1 (C2, O2) 300 mm along X, each a 40 x 30 x 20 mm body without history (Base1, F2, body F2.b0; Base2, F4, body F4.b0). Constraint1 (F5) of the root holds a face of the one parallel to the same face of the other, as they are, so nothing moves; Sketch1 (F6) of the root lies on that face of Cross:1. The root is the active component. All geometry is synthetic."},
+  {"cmd": "create_component", "name": "Side"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 30, "height": 20, "operation": "new_body"}},
+  {"cmd": "discard_history", "component": "Side"},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Cross", "transform": {"translation": [300, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 30, "height": 20, "operation": "new_body"}},
+  {"cmd": "discard_history", "component": "Cross"},
+  {"cmd": "activate_component", "component": "C0"},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"cmd": "add_constraint_set", "component": "C0", "rows": [
+    {"type": "angle", "angle": 0,
+     "a": {"occurrence": "Cross:1", "geometry": {"body": "F4.b0", "face": "F4:import(0)"}},
+     "b": {"occurrence": "Side:1", "geometry": {"body": "F2.b0", "face": "F2:import(0)"}}}]},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"cmd": "sketch.create", "plane": {"body": "F4.b0", "face": "F4:import(0)"}, "occurrence": "O2"},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"expect": {"occurrence": "Side:1", "body": "F2.b0", "center": [20, 15, 10], "tolerance": 1e-6}},
+  {"expect": {"occurrence": "Cross:1", "body": "F4.b0", "center": [320, 15, 10], "tolerance": 1e-6}}
+]

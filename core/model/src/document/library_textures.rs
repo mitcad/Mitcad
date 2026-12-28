@@ -26,6 +26,7 @@
 //! (mitcad#5692).
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use serde_json::Value;
 
@@ -72,7 +73,7 @@ impl<K: Kernel> Document<K> {
         };
         set(&mut self.state);
         for step in self.undo.iter_mut().chain(&mut self.redo) {
-            set(&mut step.state);
+            set(Arc::make_mut(&mut step.state));
         }
         for checkpoint in [&mut self.command_checkpoint, &mut self.in_place_checkpoint]
             .into_iter()
@@ -80,7 +81,7 @@ impl<K: Kernel> Document<K> {
         {
             set(&mut checkpoint.state);
             for step in checkpoint.undo.iter_mut().chain(&mut checkpoint.redo) {
-                set(&mut step.state);
+                set(Arc::make_mut(&mut step.state));
             }
             // No state it can bring back is the saved file's any more.
             checkpoint.saved_revision = None;

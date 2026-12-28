@@ -24,6 +24,7 @@ pub mod dense;
 pub mod error;
 pub mod fuselage;
 pub mod horseshoe;
+mod junction;
 pub mod lattice;
 pub mod live;
 pub mod reader;

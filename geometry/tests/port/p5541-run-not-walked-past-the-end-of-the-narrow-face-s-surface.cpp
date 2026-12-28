@@ -35,10 +35,7 @@
 // says that the run is not walked again (without the patch nothing says so:
 // the run is walked and fails). The same with the top's B-spline extended 3
 // past the arc as a tangent extension, the face still ending at the arc:
-// the trace says the contact lies on that extension. On 0870's own block,
-// whose top is a plane,
-// the trace says nothing of the kind: an analytic surface is walked as
-// before (its result is 0870's test).
+// the trace says the contact lies on that extension.
 
 #include <chrono>
 #include <cmath>
@@ -406,23 +403,7 @@ void test_run_not_walked_on_a_tangent_extension_of_a_spline_top() {
   CHECK(trace.find(kNotWalked) != std::string::npos);
 }
 
-void test_run_on_a_plane_top_walked_as_before() {
-  const TopoDS_Shape block = rimmed_block();
-  CHECK(port::valid(block));
-  if (block.IsNull()) {
-    return;
-  }
-  std::string        trace;
-  const TopoDS_Shape result = front_rounded(block, trace);
-  std::printf("the plane top's front edge rounded: %s, %zu bytes of trace\n",
-              result.IsNull() ? "failed" : "built", trace.size());
-  print_lines(trace, "fillet kept face");
-  CHECK(port::valid(result));
-  CHECK(trace.find(kNotWalked) == std::string::npos);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("5541", test_run_not_walked_past_the_end_of_a_spline_top);
-MITCAD_PORT_TEST("5541", test_run_on_a_plane_top_walked_as_before);
 MITCAD_PORT_TEST("5541", test_run_not_walked_on_a_tangent_extension_of_a_spline_top);

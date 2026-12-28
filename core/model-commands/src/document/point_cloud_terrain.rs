@@ -28,7 +28,9 @@
 //! (mitcad#3434): each profile's loops, its holes too, taken through its
 //! sketch's frame and its component's first placement into the design and
 //! seen from above (Z left out), curves followed within a twentieth of the
-//! cell. A profile that is not found, one on a plane seen edge-on from
+//! cell. A reference takes every region it means now: a whole sketch text
+//! each of its letters, their openings left out (mitcad#7533). A profile
+//! that is not found, one on a plane seen edge-on from
 //! above or with a closed spline is refused in words.
 
 #[allow(unused_imports)]
@@ -496,8 +498,8 @@ impl<K: Kernel> PointCloudTerrainOps<K> for Document<K> {
                 .feature(profile.sketch)
                 .filter(|e| matches!(e.def, FeatureDef::Sketch(_)))
                 .ok_or_else(|| invalid("the boundary's sketch is not in the design"))?;
-            let (frame, region) = self
-                .profile_region(profile.sketch, &profile.region)
+            let (frame, found, _) = self
+                .profile_pieces(profile.sketch, &profile.region)
                 .ok_or_else(|| {
                     invalid(
                         "the boundary's sketch profile is not found: its sketch no longer has \
@@ -509,33 +511,35 @@ impl<K: Kernel> PointCloudTerrainOps<K> for Document<K> {
                 .component_cloud_occurrence(entry.component)
                 .map(|o| self.path_transform(&o.0))
                 .unwrap_or(Transform::IDENTITY);
-            let mut loops = Vec::new();
-            for profile_loop in &region.loops {
-                let points = loop_polygon(profile_loop, tolerance).ok_or_else(|| {
-                    invalid(
-                        "the boundary's profile has a closed spline, which a boundary does not \
-                         take: draw the boundary with lines, arcs or open splines",
-                    )
-                })?;
-                let seen: Vec<[f64; 2]> = points
-                    .iter()
-                    .map(|p| {
-                        let q = placement.apply_point(frame.point(*p));
-                        [q[0], q[1]]
-                    })
-                    .collect();
-                loops.push(seen);
+            for region in found {
+                let mut loops = Vec::new();
+                for profile_loop in &region.loops {
+                    let points = loop_polygon(profile_loop, tolerance).ok_or_else(|| {
+                        invalid(
+                            "the boundary's profile has a closed spline, which a boundary does \
+                             not take: draw the boundary with lines, arcs or open splines",
+                        )
+                    })?;
+                    let seen: Vec<[f64; 2]> = points
+                        .iter()
+                        .map(|p| {
+                            let q = placement.apply_point(frame.point(*p));
+                            [q[0], q[1]]
+                        })
+                        .collect();
+                    loops.push(seen);
+                }
+                let encloses = loops
+                    .first()
+                    .is_some_and(|outer| outer.len() >= 3 && polygon_area(outer) > 1e-6);
+                if !encloses {
+                    return Err(invalid(
+                        "the boundary's sketch profile encloses no area seen from above: draw \
+                         the boundary on a plane that faces up",
+                    ));
+                }
+                regions.push(loops);
             }
-            let encloses = loops
-                .first()
-                .is_some_and(|outer| outer.len() >= 3 && polygon_area(outer) > 1e-6);
-            if !encloses {
-                return Err(invalid(
-                    "the boundary's sketch profile encloses no area seen from above: draw the \
-                     boundary on a plane that faces up",
-                ));
-            }
-            regions.push(loops);
         }
         Ok(Some(Boundary { regions }))
     }
@@ -710,6 +714,7 @@ fn insert_lines(edit: &mut SketchEdit<'_>, lines: &[ContourLine]) -> usize {
 mod tests {
     use super::*;
     use crate::point_cloud_files::CloudFile;
+    use crate::test_support::PointDataFolder;
     use crate::testing::MockKernel;
     use crate::{CloudInsert, CloudSource};
 
@@ -750,9 +755,9 @@ mod tests {
         (bytes, rows.len())
     }
 
-    fn surveyed(display_points: usize) -> Document<MockKernel> {
-        let dir = std::env::temp_dir().join(format!("mitcad-terrain-{}", std::process::id()));
-        crate::point_cloud_store::set_data_dir(Some(dir));
+    /// The survey inserted with All Points: its points are kept in `_folder`,
+    /// the test's own.
+    fn surveyed(_folder: &PointDataFolder, display_points: usize) -> Document<MockKernel> {
         let mut doc = Document::new(MockKernel::default());
         let (bytes, count) = survey_ply();
         let (name, _) = doc
@@ -791,7 +796,8 @@ mod tests {
     /// is its feature's height and the volumes are exact.
     #[test]
     fn terrain_volume_of_a_survey_with_known_volumes() {
-        let doc = surveyed(100);
+        let folder = PointDataFolder::new("terrain-volume");
+        let doc = surveyed(&folder, 100);
         // The display sample misses the stockpile: none of its points is
         // higher than 1.5 m.
         let shown = doc.point_clouds()[0].working().unwrap();
@@ -833,7 +839,8 @@ mod tests {
 
     #[test]
     fn contours_of_a_survey_are_editable_sketches_at_the_interval() {
-        let mut doc = surveyed(100);
+        let folder = PointDataFolder::new("terrain-contours");
+        let mut doc = surveyed(&folder, 100);
         let depth = doc.undo_depth();
         let made = doc
             .extract_contours(&ContourRequest {
@@ -906,7 +913,8 @@ mod tests {
     /// (mitcad#6778).
     #[test]
     fn contours_that_are_cancelled_leave_redo() {
-        let mut doc = surveyed(100);
+        let folder = PointDataFolder::new("terrain-cancelled");
+        let mut doc = surveyed(&folder, 100);
         crate::test_support::undo_a_step(&mut doc);
         let error = crate::test_support::fails_and_leaves_redo(&mut doc, |doc| {
             let monitor = std::sync::Arc::new(crate::RecomputeMonitor::new());

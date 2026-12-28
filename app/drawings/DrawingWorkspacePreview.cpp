@@ -21,6 +21,7 @@
 #include <QStringList>
 
 #include "../browser/DocumentHost.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../view/SelectionLook.hpp"
 #include "DraftCommandLine.hpp"
 #include "DraftPreview.hpp"
@@ -186,7 +187,8 @@ QJsonObject DrawingWorkspace::draftPreviewQuery(const QPointF& at, double pixel,
   } catch (const std::exception& e) {
     // An older model without the query, or a drawing gone: no preview,
     // the command goes on.
-    qDebug().noquote() << QStringLiteral("Drafting preview not asked: %1").arg(QString::fromUtf8(e.what()));
+    qDebug().noquote() << QStringLiteral("Drafting preview not asked: %1")
+                              .arg(logname::text(QString::fromUtf8(e.what())));
     return {};
   }
 }

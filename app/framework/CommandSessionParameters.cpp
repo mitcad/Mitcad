@@ -18,6 +18,7 @@
 #include <QString>
 #include <QtLogging>
 
+#include "EditedRows.hpp"
 #include "ParameterEdits.hpp"
 
 namespace mitcad {
@@ -56,6 +57,9 @@ void CommandSession::parametersChanged(const QJsonObject& command, bool done, bo
                                   .arg(m_def.name, slot.key, text, renamed, name);
       }
     }
+    for (const auto& rows : m_def.editedRows) {
+      rows->renameParameter(m_state, name, renamedTo);
+    }
   }
   ++m_generation;
   m_parameterComments.clear(); // the tooltips' parameters are asked again
@@ -63,6 +67,9 @@ void CommandSession::parametersChanged(const QJsonObject& command, bool done, bo
     if (slot.def->type == InputDef::Type::Value) {
       evaluate(slot.key);
     }
+  }
+  for (const auto& rows : m_def.editedRows) {
+    rows->evaluate(m_state, m_host, true);
   }
   canonicalizeSelections();
   // The same definitions mean other shapes now.

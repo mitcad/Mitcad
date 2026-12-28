@@ -300,6 +300,34 @@ int autosaveTests() {
   }
   check(dir.entryList(QDir::Files | QDir::Hidden).isEmpty(), "the waiting session is removed at its end");
 
+  // What the document's file held as opened or saved is kept for its saves
+  // (mitcad#7035), over a crash too: a design recovered knows it as well.
+  {
+    const FileContent opened = fileContentOf(first);
+    AutosaveManager manager;
+    check(manager.baseSha256().isEmpty(), "a new document has no file");
+    manager.saved(opened);
+    check(manager.baseDigest() == fileDigest(first) && manager.baseSha256() == opened.sha256 &&
+              opened.sha256.size() == 64,
+          "the content opened or saved is known");
+    manager.state = [] { return AutosaveManager::State{true, 5}; };
+    manager.snapshot = [&] { return AutosaveManager::Snapshot{second, QStringLiteral("Known"), QString()}; };
+    check(manager.writeNow(true), "the recovery copy is written");
+  }
+  {
+    auto found = findRecoverable(folder.path(), QString());
+    check(found.size() == 1 && !found[0].damaged(), "the copy is offered");
+    if (!found.empty()) {
+      AutosaveManager manager;
+      manager.recovered({found[0].baseDigest, found[0].baseSha256}, found[0].session, std::move(found[0].lock));
+      check(manager.baseDigest() == fileDigest(first) && manager.baseSha256() == fileContentOf(first).sha256,
+            "the recovered document knows the content its session opened");
+      manager.replaced();
+      check(manager.baseDigest().isEmpty() && manager.baseSha256().isEmpty(), "another document knows nothing of it");
+    }
+  }
+  check(dir.entryList(QDir::Files | QDir::Hidden).isEmpty(), "the recovered session is removed");
+
   // A window that does not answer (mitcad#5863): the recovery copy is
   // written by another thread from the last finished state held, while this
   // one, the UI thread, runs no event loop and the document is in use.
@@ -356,7 +384,7 @@ int autosaveTests() {
     busy.clear();
     now.modified = false;
     manager.holdState(now);
-    manager.saved(QString());
+    manager.saved({});
     check(!writeAllHeld().offered() && written(manager.session()).isEmpty(), "a saved design has no copy");
   }
   check(dir.entryList(QDir::Files | QDir::Hidden).isEmpty(), "the held design's session is removed at its end");

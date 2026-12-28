@@ -760,13 +760,13 @@ fn polyline(curve: &Curve3) -> Vec<[f64; 3]> {
 pub(super) fn add_boundary_references(boundary: &PatternBoundary, references: &mut References) {
     match boundary {
         PatternBoundary::Face { face } => face.add_to(references),
-        PatternBoundary::Profile { profile } => {
-            references.features.insert(profile.sketch);
-        }
+        PatternBoundary::Profile { profile } => references.feature(profile.sketch),
     }
 }
 
-/// A boundary is a planar face or a profile of a sketch still in the design.
+/// A boundary is a planar face or a profile of a sketch still in the design,
+/// or one Replace Component marked (its sketch is the missing one,
+/// mitcad#7250): the pattern stays, and its evaluation says what it lacks.
 pub(super) fn check_boundary(
     ctx: &CheckContext<'_>,
     boundary: &PatternBoundary,
@@ -776,6 +776,7 @@ pub(super) fn check_boundary(
             GeomRef::Face { .. } => face.check(ctx, Want::Plane),
             _ => Err("the boundary must be a planar face or a sketch profile".to_owned()),
         },
+        PatternBoundary::Profile { profile } if profile.sketch.is_missing() => Ok(()),
         PatternBoundary::Profile { profile } => ctx.sketch(profile.sketch).map(|_| ()),
     }
 }

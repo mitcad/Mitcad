@@ -146,8 +146,10 @@ void check_plane(const Shape& shape, const std::string& name, int axis, double v
   double low[3] = {0, 0, 0};
   double high[3] = {0, 0, 0};
   box.Get(low[0], low[1], low[2], high[0], high[1], high[2]);
-  CHECK_NEAR_TOL(low[axis] + 1.0, value + 1.0, 1e-7);
-  CHECK_NEAR_TOL(high[axis] + 1.0, value + 1.0, 1e-7);
+  if (!(std::abs(low[axis] - value) <= 1e-6) || !(std::abs(high[axis] - value) <= 1e-6)) {
+    std::fprintf(stderr, "%s lies at %.9f to %.9f (expected %.9f)\n", name.c_str(), low[axis], high[axis], value);
+    CHECK(false);
+  }
 }
 
 bool valid(const TopoDS_Shape& shape) { return BRepCheck_Analyzer(shape).IsValid(); }

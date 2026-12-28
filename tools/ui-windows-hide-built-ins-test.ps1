@@ -32,11 +32,7 @@ param(
 
 Ui-Init $App $Out $QtBin @{ 'make.printers' = 'F8'; 'make.print3d' = 'F7' } -StepPause 0
 $git = Get-Command git -ErrorAction SilentlyContinue
-if (-not $git) {
-  Write-Host 'note: git is not installed; the base library cannot be fetched, nothing to test'
-  Write-Host 'PASS: UI Windows hide built-ins test (skipped)'
-  exit 0
-}
+if (-not $git) { Ui-Fail 'git is not installed: the base library cannot be fetched' }
 if (-not $Cli) {
   $Cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
     ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1

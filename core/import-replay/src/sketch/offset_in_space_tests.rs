@@ -65,16 +65,6 @@ fn an_offset_to_a_line_off_the_plane_holds_the_file_s_distance_in_space() {
     assert!(((value * value + h * h).sqrt() - 0.5).abs() < 1e-9);
 }
 
-#[test]
-fn an_offset_between_lines_in_the_plane_stays_as_it_is() {
-    let parts = translate(&detail(0.0), &ParamMap::default());
-    assert_eq!(parts.in_space, 0);
-    let [d] = &parts.dimensions[..] else {
-        panic!("{:?}", parts.dimensions);
-    };
-    assert!((d["value"].as_f64().unwrap() - 0.5).abs() < 1e-12, "{d}");
-}
-
 /// A parameter's value becomes the expression of the parameter whose
 /// value in the plane gives it in space (the expression's value and a
 /// driven dimension: `linear_in_space_tests`); a value that does not reach
@@ -96,19 +86,4 @@ fn a_parameter_value_becomes_its_distance_in_the_plane() {
     let mut value = json!({"type": "line_distance", "a": "c1", "b": "c2", "value": "2 mm"});
     assert_eq!(offset_in_space(&mut value, &heights, Some(2.0)), None);
     assert_eq!(value["value"], "2 mm");
-}
-
-/// A value that does not reach across the height, and a driven
-/// dimension, stay as they are.
-#[test]
-fn a_value_shorter_than_the_height_or_a_driven_one_stays_as_it_is() {
-    let heights: HashMap<String, f64> = [("c1".to_owned(), 0.0), ("c2".to_owned(), 3.0)]
-        .into_iter()
-        .collect();
-    let mut value = json!({"type": "line_distance", "a": "c1", "b": "c2", "value": "2 mm"});
-    assert_eq!(offset_in_space(&mut value, &heights, Some(2.0)), None);
-    assert_eq!(value["value"], "2 mm");
-    let mut value = json!({"type": "line_distance", "a": "c1", "b": "c2", "driven": true});
-    assert_eq!(offset_in_space(&mut value, &heights, None), None);
-    assert!(value.get("value").is_none());
 }

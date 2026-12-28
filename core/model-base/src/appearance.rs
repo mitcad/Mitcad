@@ -1674,7 +1674,9 @@ mod tests {
         let mut plain = Appearance::default();
         change.apply_to(&mut plain);
         assert_eq!(plain.texture.unwrap().tint, None);
-        // The sRGB transfer functions undo each other.
+        // The sRGB transfer functions: a value of the standard's own curve,
+        // ((0.5 + 0.055) / 1.055)^2.4, and each undoes the other.
+        assert!((srgb_to_linear(0.5) - 0.214_041).abs() < 1e-6);
         for v in [0.0, 0.002, 0.04, 0.2, 0.5, 0.9, 1.0] {
             assert!((linear_to_srgb(srgb_to_linear(v)) - v).abs() < 1e-12, "{v}");
         }

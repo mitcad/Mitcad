@@ -15,8 +15,8 @@
 #      (mitcad#1990: its menus are the title row's); the title row (one flat
 #      bar across the view's top, mitcad#1990: its controls, each whole
 #      within it: Home, File and Save, Undo and Redo, the document tabs,
-#      Preferences and Help; no title box, and no quick-access group: it
-#      has no commands by default, mitcad#1990) and the
+#      Preferences and Help; the left group, titleQuickAccess, with the
+#      menu button first in it, mitcad#2129) and the
 #      toolbar panel (the workspace selector, the workspace's tabs, the
 #      search field and at least two groups within it, mitcad#1990) are over
 #      its top, every other card starts below them; the Browser's card
@@ -183,8 +183,6 @@ function Cards-BelowBar([string]$Description, [int]$Min, [int]$Max) {
     $count++
   }
   if (-not $entries.ContainsKey('titleRow')) { Ui-Fail "${Description}: no title row in '$line'" }
-  if ($entries.ContainsKey('titleCard')) { Ui-Fail "${Description}: a title card in '$line'" }
-  if ($entries.ContainsKey('titleFinishSketch')) { Ui-Fail "${Description}: duplicate Finish Sketch in the title row: '$line'" }
   if ($entries.ContainsKey('titleSearch')) { Ui-Fail "${Description}: the search field in the title row, not the panel: '$line'" }
   foreach ($part in @('titleQuickAccess', 'titleMenu', 'titleTabs', 'titleSettings', 'ribbon', 'ribbonWorkspace', 'ribbonTabs', 'ribbonSearch')) {
     if (-not $entries.ContainsKey($part)) { Ui-Fail "${Description}: no $part in '$line'" }

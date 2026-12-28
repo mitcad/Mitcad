@@ -457,6 +457,27 @@ struct OverflowFound {
   // of faces whose region unclipped holds nothing within reach.
   int walls_left_out = 0;
   int clips_left_out = 0;
+  // The parts of the body past a far edge that were touching the selected
+  // edges, or that the geometry kernel failed on, and so were not taken away
+  // as walls, each with its face and why (mitcad#6423), for the try's line in
+  // the trace. (`walls` may be true all the same: it is told before a wall is
+  // continued under the face.)
+  struct WallDropped {
+    // (The body's narrow face, the way it was looked in for walls, the part
+    // of what that way found, each counted from 0.)
+    int face;
+    std::size_t way;
+    int part;
+    std::string why;
+    // (Where the wall was to be continued under the face: a compound of the
+    // material it was to be split from and then of the continued faces that
+    // split it, for MITCAD_DRESSUP_DUMP; else null.)
+    TopoDS_Shape operands;
+  };
+  std::vector<WallDropped> walls_dropped;
+  // The walls taken whose continuation the geometry kernel did not split off
+  // by all its faces at once, but by one after the other: `why` is its error.
+  std::vector<WallDropped> walls_split_in_turn;
 };
 
 // Whether two bodies are the same one for a build (mitcad#6557): as many
@@ -564,6 +585,11 @@ struct CutAgainTimes {
   double booleans = 0.0;
   double merged = 0.0; // (the faces of one surface merged, the body checked)
   double named = 0.0;
+  // Of `named`: by the face each lies in, by the surfaces they lie on, by
+  // the nearest face.
+  double named_within = 0.0;
+  double named_by_surface = 0.0;
+  double named_by_distance = 0.0;
 };
 ShapePtr cut_out_again(const ShapePtr& rounded, const Cutouts& cutouts, const Shape& input,
                        ShapePtr* unmerged = nullptr, CutAgainTimes* times = nullptr);

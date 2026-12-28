@@ -26,6 +26,8 @@ L  a number's own method on a number whose type nothing names yet
 M  a field read at the place it had before it moved into another struct
 N  a tuple whose number of values changed, taken apart or made as it was
 O  a `#[path]` line without its `mod`, or whose file is not there
+Y  a document's `command()`, `query()` or `preview()` without the trait that
+   has it, `use mitcad_model_api::DocumentApi`
 
 Compiles nothing: rustmap.py reads the items and follows the paths, and what
 it cannot follow is not told. README.md, "The slip checks", has what each
@@ -1718,7 +1720,8 @@ def hides(world, files, want):
 
 GROWS = re.compile(r"\blet\s+mut\s+(\w+)\s*(?::[^=;]*?\b(?:Vec|String|VecDeque|HashMap|HashSet|BTreeMap|BTreeSet)\b[^=;]*)?=\s*"
                    r"(?:(?:\w+::)*(?:Vec|String|VecDeque|HashMap|HashSet|BTreeMap|BTreeSet)\s*::|vec!)")
-GROWN = r"(?<![\w.:])%s\s*\.\s*(push|push_str|push_back|push_front|extend|extend_from_slice|insert|append|clear|truncate|retain)\s*\("
+WRITES = r"\.\s*(?:push|push_str|push_back|push_front|extend|extend_from_slice|insert|append|clear|truncate|retain)\s*\("
+GROWN = r"(?<![\w.:])%s\s*" + WRITES
 # What may give a list to write into, whose binding needs no `mut`.
 GIVES_MUT = re.compile(r"mut\b|_mut\s*\(|\bentry\s*\(|or_(?:default|insert)|\block\s*\(|\bborrow|\bRefCell|\bMutex|\bCell\b")
 
@@ -2416,15 +2419,18 @@ PLAIN = set("""assert assert_eq assert_ne debug_assert debug_assert_eq format pr
 panic vec json matches unreachable todo dbg concat""".split())
 
 
-MACRO = re.compile(r"(?<![\w$])((?:\w+\s*::\s*)*\w+)\s*!\s*(?:\w+\s*)?([({\[])")
+MACRO_OPENS = re.compile(r"!\s*(?:\w+\s*)?[({\[]")
 
 
 def in_other_macro(file, at):
     """Whether an index is in the call of a macro whose words are not
     Rust's own (a table's rows)."""
     if file.calls is None:
-        file.calls = [(match.end() - 1, file.pair.get(match.end() - 1, 0)) for match in MACRO.finditer(file.text)
-                      if match.group(1).split("::")[-1].strip() not in PLAIN]
+        file.calls = []
+        for match in MACRO_OPENS.finditer(file.text):
+            start, name = treelib.word_before(file.text, match.start())
+            if name and name not in PLAIN and file.text[start - 1:start] != "$":
+                file.calls.append((match.end() - 1, file.pair.get(match.end() - 1, 0)))
     return any(start < at < end for start, end in file.calls)
 
 
@@ -2791,6 +2797,78 @@ def check_o(after, before, sides):
     return slipslib.new(rustshapes.path_lines, after, before, sides, files, {"path"})
 
 
+# ------------------------------------------ Y: a method without its trait
+
+TRAIT = "DocumentApi"
+ASKED = re.compile(r"\.\s*(command|query|preview)\s*\(")
+A_DOCUMENT = r"%s\s*:\s*&?\s*(?:'\w+\s+)?(?:mut\s+)?(?:\w+\s*::\s*)*Document\s*<|let\s+(?:mut\s+)?%s\s*(?::[^=;]*)?=\s*(?:\w+::)*Document(?:::<[^;=]*?>)?::"
+
+
+def asked(text, spans):
+    """[(the index of the name, the name, the method)] of the calls of the
+    trait's methods on a name."""
+    for start, end in spans:
+        for match in ASKED.finditer(text, start, end):
+            at, name = treelib.word_before(text, match.start(), start)
+            if name:
+                yield at, name, match.group(1)
+
+
+def without_trait(world, files, want):
+    out = []
+    for path in files:
+        file = world.file(path)
+        if file is None or world.place(path) is None or "Document" not in file.text or \
+                re.search(r"\b%s\s+as\s+_\b" % TRAIT, file.text):
+            continue
+        # A change that took the `use` away leaves the calls as they are.
+        lost = isinstance(want, slipslib.Want) and TRAIT in want.sides.lines(path)[1]
+        seen = set()
+        for at, name, method in asked(file.text, [(0, len(file.text))] if lost else want.spans(path, file.text)):
+            place = (name, file.module_at(at))
+            if place in seen or not want(path, file.line(at), file.line(at), (method, TRAIT)):
+                continue
+            seen.add(place)
+            # The imports first: they are kept, and most calls end there.
+            if world.resolve(file, at, (TRAIT,)) or not is_document(file, at, name) or no_code(file, at, ()) or \
+                    any(impl.trait and impl.trait[-1] == TRAIT for impl in file.impls) or not of_trait(world, file, at, method):
+                continue
+            out.append(Finding([(path, file.line(at))], f"{name}.{method}() without `use mitcad_model_api::{TRAIT}`, whose method it is",
+                               (path, "trait", name)))
+    return out
+
+
+def is_document(file, at, name):
+    """Whether the nearest declaration of a name before an index writes a
+    Document, or takes what a function of the file gives as one."""
+    near = [match.start() for match in re.finditer(r"\b%s\s*:(?!:)|\blet\s+(?:mut\s+)?%s\b" % (name, name), file.text[:at])]
+    if not near:
+        return False
+    if re.compile(A_DOCUMENT % (name, name)).match(file.text, near[-1]):
+        return True
+    made = re.compile(r"let\s+(?:mut\s+)?%s\s*=\s*(\w+)\s*\(" % name).match(file.text, near[-1])
+    return bool(made and re.search(r"\bfn\s+%s\b[^{;]*->\s*(?:\w+\s*::\s*)*Document\s*<" % made.group(1), file.text))
+
+
+def of_trait(world, file, at, method):
+    """Whether the trait has the method, and the Document meant here is the
+    model's, which has a kernel's type and no such method of its own: other
+    crates have a Document too."""
+    meant = world.resolve(file, at, ("Document",))
+    if meant and not any(re.search(r"\bDocument\s*<", item.file.text[item.start:item.start + 200]) for item in meant.items):
+        return False
+    key = ("of the trait", method)      # the same for every call of the tree
+    if key not in world.memo:
+        holders = [holder or "" for _, _, holder, _ in world.tree.index(RUST).members(method)]
+        world.memo[key] = any(re.search(r"\btrait\s+%s\b" % TRAIT, holder) for holder in holders) and not any(
+            re.match(r"\s*(?:unsafe\s+)?impl\b(?!.*\bfor\b).*\bDocument\s*<", holder) for holder in holders)
+    return world.memo[key]
+
+
+def check_y(after, before, sides):
+    return slipslib.new(without_trait, after, before, sides, changes(after, before, sides).changed)
+
+
 # -------------------------------------------------------------------- all
 
 CHANGES = {}
@@ -2816,6 +2894,7 @@ CHECKS = {
     "M": ("fields read where they were", lambda after, before, sides: rustshapes.moved_reads(sides)),
     "N": ("tuples in their old form", lambda after, before, sides: rustshapes.old_tuples(sides)),
     "O": ("path lines without their module", check_o),
+    "Y": ("a document's calls without their trait", check_y),
 }
 # (on a branch, on a merged tree): README.md has the numbers.
 ENABLED = {letter: (True, True) for letter in CHECKS}

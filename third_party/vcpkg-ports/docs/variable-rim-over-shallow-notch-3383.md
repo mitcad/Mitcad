@@ -102,9 +102,4 @@ difference (754 cases).
   the loop for both items and the notch 30 mm from the seam, one valid
   solid within 0.01 each, taking the lab's volume within 1e-3; the rim
   alone; the constant loop.
-- `cli.fillet_variable_rim_over_shallow_notch` and
-  `cli.fillet_variable_rim_over_shallow_notch_turned`
-  (`tools/cli/ctests/fillet-variable-rim-over-shallow-notch.cmake`): the two
-  items with MitCad's commands, the rounding ok with the volume and a valid
-  body, the holes after it ok, the turned body's volume kept.
 - [opencascade-patch-tests.md](opencascade-patch-tests.md#3383).

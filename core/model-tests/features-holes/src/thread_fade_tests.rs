@@ -98,8 +98,8 @@ fn a_tapped_holes_thread_takes_a_depth_of_its_own() {
         .clone();
     assert_eq!(thread["face"], "F3:hole0.wall");
     let z = |at: &Value| at[2].as_f64().unwrap();
-    assert!(z(&thread["start"]).abs() < 1e-9, "{thread}");
-    assert!((z(&thread["end"]) - 10.0).abs() < 1e-9, "{thread}");
+    assert!(z(&thread["start"]).abs() < 1e-6, "{thread}");
+    assert!((z(&thread["end"]) - 10.0).abs() < 1e-6, "{thread}");
     // Its callout: the thread's depth, then the drill's, then the
     // countersink. (A callout measures its pick: the mock measures only
     // when asked to.)

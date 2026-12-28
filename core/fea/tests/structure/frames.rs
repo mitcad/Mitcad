@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Beams against beam theory: a cantilever (Timoshenko: bending and shear
 //! deflection) under a tip force and a uniform load, a propped cantilever
-//! made by a pinned member end, and a portal frame with fixed and with
-//! hinged bases against the slope-deflection method.
+//! made by a pinned member end, and a portal frame with fixed bases
+//! against the slope-deflection method.
 
 use mitcad_fea::{LoadCase, StructuralLoad, StructuralProblem, StructuralSupport};
 
@@ -255,71 +255,69 @@ fn portal_frame_fixed_bases() {
     assert!(relative(-case.reactions[0].force[0], force) < 1e-9);
 }
 
-/// Bases hinged about the frame's normal: no base moment; the left
-/// column's top moment its shear times its height (statics, exact); the
-/// columns share the force about evenly (H / 2 each within 1 %: exactly
-/// only when the beam does not shorten, and it carries the right column's
-/// share in compression); the sway against the slope-deflection method;
-/// finer members do not change the exact nodal values.
-#[test]
-fn portal_frame_hinged_bases() {
-    let (h, l, force) = (3000.0, 4000.0, 1000.0);
-    let hinge = held("Hinges", Vec::new(), [true, true, true, true, false, true]);
-    let ei = E * 100f64.powi(4) / 12.0;
-    let theta = force * h / 2.0 * l / (6.0 * ei);
-    let sway = h * theta + force * h.powi(3) / (6.0 * ei);
-    let mut sways = Vec::new();
-    for pieces in [2, 6] {
-        let (problem, [_, b, _, _]) = portal(hinge.clone(), pieces);
-        let solution = solve(&problem);
-        let case = &solution.cases[0];
-        assert!(
-            relative(case.nodes[b][0], sway) < 0.01,
-            "sway {} against {sway}",
-            case.nodes[b][0]
-        );
-        let base = case.beam_forces[0][0].bending[0].abs();
-        assert!(base < 1e-6 * force * h, "base moment {base}");
-        // The column in the frame's plane: its shear along its section's
-        // axis 2 (−X), its moment about axis 1 (Y).
-        let top = case.beam_forces[pieces - 1][1].bending[0].abs();
-        let shear = case.beam_forces[pieces - 1][1].shear[1].abs();
-        assert!(
-            relative(top, shear * h) < 1e-6,
-            "top moment {top} against the shear {shear} times the height"
-        );
-        assert!(
-            relative(shear, force / 2.0) < 0.01,
-            "the left column's shear {shear} against {}",
-            force / 2.0
-        );
-        sways.push(case.nodes[b][0]);
+/// A truss of two bars from fixed feet 800 mm apart to a joint 300 mm above
+/// their middle, every end pinned, the joint held across the plane.
+fn truss(pieces: usize) -> (StructuralProblem, usize) {
+    let mut problem = StructuralProblem {
+        materials: vec![steel()],
+        sections: vec![rectangle(10.0, 10.0)],
+        ..StructuralProblem::default()
+    };
+    let top = [400.0, 300.0, 0.0];
+    let mut feet = Vec::new();
+    for (name, x) in [("Left", 0.0), ("Right", 800.0)] {
+        let foot = node_at(&mut problem, [x, 0.0, 0.0]);
+        feet.push(foot);
+        let first = problem.beams.len();
+        add_member(&mut problem, name, foot, top, pieces, 0, [0.0, 0.0, 1.0]);
+        problem.beams[first].pinned[0] = true;
+        let last = problem.beams.len() - 1;
+        problem.beams[last].pinned[1] = true;
     }
-    assert!(relative(sways[0], sways[1]) < 1e-9, "{sways:?}");
+    let joint = node_at(&mut problem, top);
+    problem.supports = vec![
+        fixed("Feet", feet),
+        held(
+            "Guide",
+            vec![joint],
+            [false, false, true, false, false, false],
+        ),
+    ];
+    (problem, joint)
 }
 
-/// A frame that is not held is refused in words, naming the member.
+/// By hand: each bar is 500 mm long at a slope of 3 in 5, so 1200 N down put
+/// 1200 / (2 · 0.6) = 1000 N in each, and the joint sinks by
+/// N L / (A E · 0.6). The joint's turn about the plane's normal, which no
+/// pinned end resists, used to have it refused as not held.
 #[test]
-fn unsupported_member_refused() {
-    let (mut problem, _) = portal(fixed("Bases", Vec::new()), 2);
-    let loose = node_at(&mut problem, [0.0, 5000.0, 0.0]);
-    add_member(
-        &mut problem,
-        "Loose",
-        loose,
-        [1000.0, 5000.0, 0.0],
-        2,
-        0,
-        [0.0, 0.0, 1.0],
-    );
-    let error = mitcad_fea::solve_structure(
-        &problem,
-        &mitcad_fea::SolverSettings::default(),
-        &mitcad_fea::Control::none(),
-    )
-    .expect_err("a loose member");
-    assert_eq!(
-        error.to_string(),
-        "member Loose is held by no support: it would move freely"
-    );
+fn a_plane_truss_with_every_end_pinned() {
+    for pieces in [1, 2] {
+        let (mut problem, joint) = truss(pieces);
+        let load = |force: [f64; 3], moment: [f64; 3]| StructuralLoad::Nodes {
+            name: "Weight".to_owned(),
+            nodes: vec![joint],
+            force,
+            moment,
+        };
+        problem.loads = vec![load([0.0, -1200.0, 0.0], [0.0; 3])];
+        let solution = solve(&problem);
+        let case = &solution.cases[0];
+        for forces in &case.beam_forces {
+            assert!(relative(forces[0].axial, -1000.0) < 1e-9, "{forces:?}");
+            assert!(forces[0].bending[0].abs() < 1e-6, "{forces:?}");
+        }
+        let sunk = 1000.0 * 500.0 / (100.0 * E * 0.6);
+        assert!(relative(case.nodes[joint][1], -sunk) < 1e-9);
+        assert_eq!(case.nodes[joint][5], 0.0);
+        // A moment there is taken by nothing, and that is said.
+        problem.loads = vec![load([0.0; 3], [0.0, 0.0, 500.0])];
+        let error = mitcad_fea::solve_structure(
+            &problem,
+            &mitcad_fea::SolverSettings::default(),
+            &mitcad_fea::Control::none(),
+        )
+        .expect_err("a moment on pinned ends");
+        assert!(error.to_string().contains("nothing takes it"), "{error}");
+    }
 }

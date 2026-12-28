@@ -82,11 +82,13 @@ assert "plywood_birch" in open(sys.argv[1]).read(), "the design does not name pl
 echo "ok   the design names plywood_birch and embeds no image"
 
 # view_region: the view below the orientation cube, in screen coordinates.
+# Of the room no card covers (ui_free_area, mitcad#5991: the cards' pixels
+# would count as the bodies'), whose top corner the cube sits in.
 view_region() {
-  local area vx vy vw vh
-  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-  read -r _ _ vx vy vw vh <<< "$area"
-  echo $((X + vx + 10)) $((Y + vy + 200)) $((vw - 20)) $((vh - 220))
+  local free fx fy fw fh
+  free=$(ui_free_area) || ui_fail "the app did not log its view area"
+  read -r fx fy fw fh <<< "$free"
+  echo $((X + fx + 10)) $((Y + fy + 200)) $((fw - 20)) $((fh - 220))
 }
 
 # shot name: a screen dump of the test display, and its picture.

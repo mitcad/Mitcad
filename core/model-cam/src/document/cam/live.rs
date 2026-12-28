@@ -32,6 +32,7 @@ use std::f64::consts::{PI, TAU};
 use serde_json::{Value, json};
 
 use super::super::Document;
+use super::holes::ring;
 use super::turning::TurnFrame;
 use super::{AreaSource, Outlines, SetupFrame, level_loops};
 use crate::cam::engine::ProgramOp;
@@ -212,7 +213,7 @@ impl<K: Kernel> CamLiveOps<K> for Document<K> {
         };
         let placement = self.cam_placement(self.cam_ref_owner(at), occurrence)?;
         let point = tf.frame.to_work(self.cam_point(at, occurrence)?);
-        let axis = self.resolve_axis(at).ok().and_then(|a| {
+        let axis = self.cam_axis(at).and_then(|a| {
             let d = tf.frame.direction(placement.apply_vector(a.direction));
             let n = norm(d);
             (n > 1e-12).then(|| {
@@ -229,10 +230,18 @@ impl<K: Kernel> CamLiveOps<K> for Document<K> {
                     face: face.clone(),
                     occurrence: occurrence.clone(),
                 };
-                self.live_face_points(tf, &face_input, *body, face)?
-                    .into_iter()
-                    .flatten()
-                    .collect()
+                match self.live_face_points(tf, &face_input, *body, face) {
+                    Ok(points) => points.into_iter().flatten().collect(),
+                    // A tapped hole's wall its modelled thread took: the
+                    // bore's two ends (mitcad#7234).
+                    Err(e) => {
+                        let bore = self.cam_threaded_wall(*body, face).ok_or(e)?;
+                        ring(&bore, bore.radius, &[0.0, 1.0])
+                            .into_iter()
+                            .map(|p| tf.frame.to_work(placement.apply_point(p)))
+                            .collect()
+                    }
+                }
             }
             _ => Vec::new(),
         };

@@ -94,6 +94,10 @@ wait-log '^Panel Points from Coordinates input points[.]1[.]x at ' 30
 wait-log '^Panel Points from Coordinates: handles in points row 2$' 30
 wait-log '^Arrow head Points from Coordinates points[.]1[.]x at ' 30
 wait-idle 30
+# Two points are two features: the title row's name field (mitcad#6699) is
+# disabled in its place, and it did not get the keyboard as the rows changed.
+expect-widget-property commandFeatureName enabled false
+expect-widget-property commandFeatureName focus false
 # The second row makes the card higher: the points and their arrows beside
 # it, on a small screen too (mitcad#6351).
 mark

@@ -205,7 +205,7 @@ fn the_chamfers_notes_are_the_geometrys() {
             dressup.says("the "),
             dressup.says(corner),
             dressup
-                .says(" corner type shapes nothing here: no three bevelled edges meet at a vertex")
+                .says(" corner type shapes nothing here: no three beveled edges meet at a vertex")
         ));
     }
     for note in notes {

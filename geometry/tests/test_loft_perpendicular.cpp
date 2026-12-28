@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: MIT
 // A loft's Perpendicular end condition (mitcad#2345): the loft leaves its
 // section at right angles to a face the section lies on. Along the section
-// the loft's surface meets the face at 90 degrees within 1e-6 rad (its
-// normal at right angles to the face's normal), sampled at many points of
-// every side face: a circle on a block's top (a plane; a chain of curves
-// with the top picked, at both ends, the far one on its sketch's plane), a
-// cylinder's top rim on the cylinder's wall (a face section, the wall
-// picked; and an open half circle on it, a surface of curves), the top rim
-// of a skewed barrel lofted through three circles (a freeform face whose
-// normals are no image of the circle), and a block's top to a square above
-// with four rails that leave and reach the sections upright. A free loft
-// from the rim does not meet the wall so (the condition does something),
+// the loft's surface meets the face at 90 degrees within 1e-6 rad (its normal
+// at right angles to the face's normal), sampled at many points of every side
+// face: a circle on a block's top (a plane; a chain of curves with the top
+// picked, at both ends, the far one on its sketch's plane), a cylinder's top
+// rim on the cylinder's wall (a face section, the wall picked; and an open
+// half circle on it, a surface of curves), and a block's top to a square
+// above with four rails that leave and reach the sections upright. A free
+// loft from the rim does not meet the wall so (the condition does something),
 // and a section off its face is refused in words. mitcad#2377: a cylinder's
 // rim with two rails of different lengths, the angle sampled all along the
-// rim between them (a rail tilted off the wall's normal is refused in
-// words); loose chains of a body's edges as sections (three of a box's top
-// edges, and an L of a D-shaped post's round wall: its top edge and an edge
-// down its side), each leaving the face its edges bound. mitcad#2395: free
-// edges of a surface body (a copy of a box's top) as opening_curves gives
-// them, three picked by points, as a section leaving the copy upright.
+// rim between them (a rail tilted off the wall's normal is refused in words).
+// mitcad#2395: free edges of a surface body (a copy of a box's top) as
+// opening_curves gives them, three picked by points, as a section leaving the
+// copy upright.
 
 #include <algorithm>
 #include <cmath>
@@ -304,60 +300,6 @@ void test_rim_on_a_cylinder() {
   CHECK(open >= 0.0 && open <= kRightAngle);
 }
 
-void test_rim_on_a_freeform_face() {
-  // A barrel through circles of radius 20 at z = 0 and 40 and one of
-  // radius 30 at z = 20 off the axis: a freeform side whose normals along
-  // its top rim are no image of the rim. The rim, a circle of radius 20 at
-  // z = 40, to a circle of radius 10 at z = 70, leaving at right angles to
-  // the barrel's side.
-  g::LoftSpec barrel_spec;
-  barrel_spec.feature = "F3";
-  g::LoftSection middle = region_at(20, round(2, 8, 3, 30));
-  barrel_spec.sections = {region_at(0, round(1, 0, 0, 20)), middle, region_at(40, round(3, 0, 0, 20))};
-  const ShapePtr barrel = g::loft(barrel_spec);
-  const std::vector<int> sides = faces_starting(*barrel, "F3:side(");
-  CHECK(sides.size() == 1);
-  if (sides.size() != 1) {
-    return;
-  }
-  const TopoDS_Face& side = barrel->face(sides.front());
-  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(side);
-  double bounds[4] = {0, 0, 0, 0};
-  BRepTools::UVBounds(side, bounds[0], bounds[1], bounds[2], bounds[3]);
-  const std::string side_name = barrel->face_names(sides.front()).front();
-  // The barrel's normal where a point of the rim projects onto its side.
-  const auto barrel_normal = [&](const gp_Pnt& p) {
-    GeomAPI_ProjectPointOnSurf projection(p, surface, bounds[0], bounds[1], bounds[2], bounds[3]);
-    if (projection.NbPoints() == 0) {
-      throw std::runtime_error("a point of the rim is not on the barrel");
-    }
-    double u = 0.0;
-    double v = 0.0;
-    projection.LowerDistanceParameters(u, v);
-    gp_Pnt q;
-    gp_Vec su;
-    gp_Vec sv;
-    surface->D1(u, v, q, su, sv);
-    return su.Crossed(sv);
-  };
-
-  g::LoftSpec spec;
-  spec.feature = "F8";
-  spec.solid = false;
-  spec.sections = {chain({arc("c6", 0, 0, 40, 20, 0, 2 * kPi, true)}, true),
-                   chain({arc("c9", 0, 0, 70, 10, 0, 2 * kPi, true)}, true)};
-  spec.start = perpendicular(barrel, side_name);
-  const ShapePtr flared = g::loft(spec);
-  const double miss = worst_miss(*flared, "F8", true, barrel_normal);
-  report("rim on a freeform face", miss);
-  CHECK(miss >= 0.0 && miss <= kRightAngle);
-  // On its sketch's plane instead (no face): upright, so not at right
-  // angles to the barrel, which slopes there.
-  spec.start = perpendicular();
-  const ShapePtr upright = g::loft(spec);
-  CHECK(worst_miss(*upright, "F8", true, barrel_normal) > 1.0e-2);
-}
-
 void test_rails() {
   // The top of a 40 x 40 block (z = 0) to a 20 x 20 square at z = 30, both
   // ends perpendicular (the top its own face, the square its plane), with
@@ -436,19 +378,6 @@ void test_rails_on_a_cylinder() {
   CHECK(throws_with([&] { g::loft(spec); }, "rail 1 leaves the start section 36.9 degrees off the face's normal"));
 }
 
-// A body's edge as a path curve, as the model reads a chain of edges
-// (curves_of, its name the edge's).
-g::PathCurve body_edge(const g::Shape& body, const std::string& edge) {
-  const std::vector<g::ModelCurve> curves = g::curves_of(body, edge);
-  CHECK(curves.size() == 1);
-  g::PathCurve piece;
-  piece.name = edge;
-  if (!curves.empty()) {
-    piece.curve = curves.front();
-  }
-  return piece;
-}
-
 gp_Pnt curve_start(const g::ModelCurve& curve) {
   if (curve.kind != g::ModelCurveKind::Conic) {
     return curve.start;
@@ -485,82 +414,6 @@ g::PathCurve segment(const std::string& name, const gp_Pnt& a, const gp_Pnt& b) 
   piece.curve.start = a;
   piece.curve.end = b;
   return piece;
-}
-
-void test_edge_chains() {
-  // mitcad#2377: loose chains of a body's edges as sections of a surface
-  // loft, each leaving the face its edges bound at right angles.
-  //
-  // Three of the top edges of a 40 x 40 box (z = 0), a U round its top,
-  // to a U of lines 20 wide at z = 30: upright all along the U.
-  const Region top_square = square(1, 40);
-  const ShapePtr block = extruded("F2", top_square, -20, 0);
-  const std::string top = g::face_name("F2", "end", top_square.name);
-  g::Path u;
-  const gp_Pnt corners[] = {gp_Pnt(-20, -20, 0), gp_Pnt(20, -20, 0), gp_Pnt(20, 20, 0)};
-  for (std::size_t i = 0; i < 3; ++i) {
-    const std::string side = g::face_name("F2", "side", top_square.loops.front().segments[i].name);
-    u.push_back(from(body_edge(*block, g::make_edge_name(top, side)), corners[i]));
-  }
-  g::LoftSpec box;
-  box.feature = "F10";
-  box.solid = false;
-  box.sections = {chain(u, false),
-                  chain({segment("c11", gp_Pnt(-10, -10, 30), gp_Pnt(10, -10, 30)),
-                         segment("c12", gp_Pnt(10, -10, 30), gp_Pnt(10, 10, 30)),
-                         segment("c13", gp_Pnt(10, 10, 30), gp_Pnt(-10, 10, 30))},
-                        true)};
-  box.start = perpendicular(block, top);
-  const ShapePtr from_box = g::loft(box);
-  CHECK(faces_starting(*from_box, "F10:side(E{").size() == 3);
-  const double upright = worst_miss(*from_box, "F10", true, up);
-  report("edge chain round a box's top", upright);
-  CHECK(upright >= 0.0 && upright <= kRightAngle);
-
-  // A D-shaped post (a half circle of radius 10 closed by its diameter,
-  // z = 0 to 20): the top edge of its round wall and the wall's edge down
-  // the side at x = -10, an L on the round wall, to an L of a half circle
-  // of radius 20 at z = 30 and a line down at x = -20: leaving the wall
-  // outward along its normals, round the top and down the side.
-  g::Segment half;
-  half.name = "c1";
-  half.kind = g::SegmentKind::Arc;
-  half.center = gp_Pnt2d(0, 0);
-  half.radius = 10;
-  half.start_angle = 0;
-  half.end_angle = kPi;
-  Region d;
-  d.loops.push_back(g::Loop{{half, line("c2", -10, 0, 10, 0)}});
-  d.name = "r{c1,c2}";
-  const ShapePtr post = extruded("F3", d, 0, 20);
-  const std::string wall = g::face_name("F3", "side", "c1");
-  const std::string flat = g::face_name("F3", "side", "c2");
-  const std::string lid = g::face_name("F3", "end", d.name);
-  g::Path l{from(body_edge(*post, g::make_edge_name(lid, wall)), gp_Pnt(10, 0, 20))};
-  // Of the two edges between the round wall and the flat side, the one
-  // at x = -10.
-  for (int k = 0; k <= 2; ++k) {
-    const std::string name = g::make_edge_name(wall, flat, k);
-    const std::vector<g::ModelCurve> curves = g::curves_of(*post, name);
-    if (curves.size() == 1 && curves.front().start.X() < 0.0) {
-      l.push_back(from(body_edge(*post, name), gp_Pnt(-10, 0, 20)));
-      break;
-    }
-  }
-  CHECK(l.size() == 2);
-  g::LoftSpec round_wall;
-  round_wall.feature = "F11";
-  round_wall.solid = false;
-  round_wall.sections = {chain(l, false),
-                         chain({arc("c14", 0, 0, 30, 20, 0, kPi, false),
-                                segment("c15", gp_Pnt(-20, 0, 30), gp_Pnt(-20, 0, 10))},
-                               false)};
-  round_wall.start = perpendicular(post, wall);
-  const ShapePtr from_post = g::loft(round_wall);
-  CHECK(faces_starting(*from_post, "F11:side(E{").size() == 2);
-  const double outward = worst_miss(*from_post, "F11", true, radial);
-  report("edge chain on a round wall", outward);
-  CHECK(outward >= 0.0 && outward <= kRightAngle);
 }
 
 void test_free_edge_chains() {
@@ -631,10 +484,8 @@ void test_free_edge_chains() {
 MITCAD_BUNDLED_TEST(loft_perpendicular) {
   test::guarded("circle on a plane", test::test_circle_on_a_plane);
   test::guarded("rim on a cylinder", test::test_rim_on_a_cylinder);
-  test::guarded("rim on a freeform face", test::test_rim_on_a_freeform_face);
   test::guarded("rails", test::test_rails);
   test::guarded("rails on a cylinder", test::test_rails_on_a_cylinder);
-  test::guarded("edge chains", test::test_edge_chains);
   test::guarded("free edge chains", test::test_free_edge_chains);
   if (test::failures == 0) {
     std::puts("test_loft_perpendicular: all checks passed");

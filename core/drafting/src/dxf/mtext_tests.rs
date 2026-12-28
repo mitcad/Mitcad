@@ -636,6 +636,7 @@ fn a_dwg_keeps_each_version_s_form_of_the_texts() {
             assert_eq!(after.len(), 3, "{v}");
             assert!(written.notes.is_empty(), "{v}: {:?}", written.notes);
             for (k, (a, b)) in before.iter().zip(&after).enumerate() {
+                assert_eq!(a.handle, b.handle, "{v}");
                 let want = if linked {
                     as_linked(a, k == 0)
                 } else {

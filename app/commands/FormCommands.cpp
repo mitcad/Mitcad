@@ -17,7 +17,9 @@
 //   (CommandDef::apply, repeats): Transform (the default, mitcad#5529:
 //   Free Move's arrows and rings and plane squares at once, turned and
 //   moved as one edit, `form.transform`), Move, Rotate and Scale with their
-//   handles, Extrude Faces, Insert Edge Loop, Delete Edge Loop, Crease
+//   handles, Extrude Faces, Slide Edge (mitcad#7440: an edge or a loop
+//   along the cage's edges beside it, `form.slide`), Insert Edge Loop,
+//   Delete Edge Loop, Crease
 //   (sharp or semi-sharp), Uncrease, Delete Faces, Symmetry (about X, Y,
 //   Z or a picked plane), Fill Hole and Bridge (mitcad#1941; also the
 //   view's context menu and the command search while the panel is open:
@@ -25,7 +27,8 @@
 //   once, one undo step too (mitcad#1810). Close keeps the edits; Undo Last
 //   Edit and Undo All Edits take this panel's edits back. Display Box
 //   (mitcad#5525) leaves the Form's body out and shades the cage's faces,
-//   the preview the cage alone; Smooth draws as before.
+//   the preview the cage alone; Smooth draws as before. Tab over the view
+//   steps it (mitcad#7440).
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -43,6 +46,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeySequence>
 #include <QObject>
 #include <QSettings>
 #include <QString>
@@ -57,6 +61,8 @@
 
 #include "../browser/DocumentHost.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/KeyNames.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "Commands.hpp"
@@ -149,6 +155,7 @@ CommandDef formCommand(const CommandContext& context) {
   // form.create applied for the preview and taken back; OK keeps it.
   def.sketchCommand = true;
   def.previewAsNew = true;
+  def.makesFeature = QStringLiteral("form"); // named in the panel (mitcad#6699)
   const auto boxOrPlane = [](const CommandState& state) { return startsFrom(state, {"box", "plane"}); };
   const auto rounded = [](const CommandState& state) { return startsFrom(state, {"cylinder", "sphere"}); };
   const auto tall = [](const CommandState& state) { return startsFrom(state, {"box", "cylinder"}); };
@@ -395,6 +402,7 @@ forms::Edit editIn(const CommandState& state) {
   edit.factor = valueOr(state, QStringLiteral("factor"), 1.0);
   edit.distance = valueOr(state, QStringLiteral("distance"), 0.0);
   edit.at = valueOr(state, QStringLiteral("at"), 0.5);
+  edit.slide = valueOr(state, QStringLiteral("slide"), 0.0);
   if (edit.action == forms::Action::Crease && state.choice(kCreaseType) == QStringLiteral("semi")) {
     edit.sharpness = state.value(kSharpness); // NaN: refused in words
   }
@@ -439,7 +447,7 @@ QJsonObject mirrorPlaneOf(const CommandState& state, const CommandContext& conte
     answer = context.queryObject(request);
   } catch (const std::exception& failure) {
     qDebug().noquote() << QStringLiteral("Form edit mirror plane %1 not found: %2")
-                              .arg(item.logDescription(), QString::fromUtf8(failure.what()));
+                              .arg(item.logDescription(), logname::text(QString::fromUtf8(failure.what())));
     return {};
   }
   const QJsonArray o = answer.value(QStringLiteral("origin")).toArray();
@@ -473,7 +481,7 @@ void resetValues(CommandState& state) {
   const std::vector<std::pair<QString, QString>> starts{
       {QStringLiteral("move_x"), QStringLiteral("0 mm")}, {QStringLiteral("move_y"), QStringLiteral("0 mm")},
       {QStringLiteral("move_z"), QStringLiteral("0 mm")}, {QStringLiteral("angle"), QStringLiteral("0 deg")},
-      {QStringLiteral("factor"), QStringLiteral("1")},
+      {QStringLiteral("factor"), QStringLiteral("1")}, {QStringLiteral("slide"), QStringLiteral("0")},
       // Transform's (mitcad#5529).
       {QStringLiteral("tx"), QStringLiteral("0 mm")}, {QStringLiteral("ty"), QStringLiteral("0 mm")},
       {QStringLiteral("tz"), QStringLiteral("0 mm")}, {QStringLiteral("rx"), QStringLiteral("0 deg")},
@@ -491,8 +499,62 @@ struct Shared {
   int edits = 0;
   QByteArray previewKey;
   std::vector<std::vector<gp_Pnt>> previewLines;
-  QString previewError;
+  QString previewError; // why the model refused it; empty when it did not
 };
+
+// The preview of the panel's edit asked of the model, on the UI thread
+// alone: its lines or its refusal in `shared`. False without an edit to
+// preview.
+bool askPreview(Shared& shared, const FormEditHooks& hooks, const CommandState& state) {
+  const QJsonObject command = forms::editCommand(state.text(kForm), editIn(state), pickedIn(state), true);
+  if (command.isEmpty() || !hooks.preview) {
+    return false;
+  }
+  // Asked again with every handle update: the model only when the edit,
+  // the cage or the Display changed. Display Box (mitcad#5525): the
+  // edited cage alone, without the new surface's outline.
+  const bool box = boxDisplay(state);
+  const QByteArray key = QJsonDocument(command).toJson(QJsonDocument::Compact) +
+                         QJsonDocument(state.object(kCage)).toJson(QJsonDocument::Compact) +
+                         (box ? QByteArrayLiteral(" box") : QByteArrayLiteral(" smooth"));
+  if (key == shared.previewKey) {
+    return true;
+  }
+  shared.previewKey = key;
+  shared.previewLines.clear();
+  try {
+    const QJsonObject answer = hooks.preview(command);
+    forms::Lines lines = forms::cageLines(forms::cageOf(answer.value(QStringLiteral("cage")).toObject()));
+    if (!box) {
+      const forms::Lines outline = forms::limitOutline(answer.value(QStringLiteral("limit")).toObject());
+      lines.insert(lines.end(), outline.begin(), outline.end());
+    }
+    for (const std::vector<forms::Point>& line : lines) {
+      std::vector<gp_Pnt> points;
+      for (const forms::Point& p : line) {
+        points.push_back(pnt(p));
+      }
+      shared.previewLines.push_back(std::move(points));
+    }
+    shared.previewError.clear();
+    qDebug().noquote() << QStringLiteral("Form edit preview: %1 lines%2")
+                              .arg(shared.previewLines.size())
+                              .arg(box ? QStringLiteral(" (cage only)") : QString());
+  } catch (const std::exception& failure) {
+    const QString error = errorText(failure);
+    if (error != shared.previewError) {
+      shared.previewError = error;
+      qDebug().noquote() << QStringLiteral("Form edit preview refused: %1").arg(logname::text(error));
+    }
+  }
+  return true;
+}
+
+// Slide Edge has its picks, but its value is out of range: an error, where
+// a pick still missing is a hint (mitcad#7574).
+bool slideValueRefused(const forms::Edit& edit, const forms::Picked& picked) {
+  return edit.action == forms::Action::Slide && !picked.edges.isEmpty() && !forms::editRefusal(edit, picked).isEmpty();
+}
 
 // The cage, the picks and what a click picks to the view.
 void publish(const FormEditHooks& hooks, const CommandState& state) {
@@ -501,7 +563,7 @@ void publish(const FormEditHooks& hooks, const CommandState& state) {
   }
   const forms::Action action = actionIn(state);
   hooks.show(state.object(kCage), state.text(kPicked), forms::kindKey(kindIn(state)),
-             action != forms::Action::Symmetry);
+             action != forms::Action::Symmetry, forms::takesOneEdge(action));
 }
 
 // The cage read again (after an edit, an undo): the picks it no longer has
@@ -513,7 +575,7 @@ void readCage(CommandState& state, const CommandContext& context) {
     cage = context.queryObject({{QStringLiteral("query"), QStringLiteral("form_cage")}, {QStringLiteral("uid"), form}});
   } catch (const std::exception& failure) {
     qWarning().noquote() << QStringLiteral("Form edit: the cage of %1 was not read: %2")
-                                .arg(form, QString::fromUtf8(failure.what()));
+                                .arg(form, logname::text(QString::fromUtf8(failure.what())));
   }
   state.setObject(kCage, cage);
   const forms::Cage read = forms::cageOf(cage);
@@ -710,7 +772,7 @@ std::function<std::vector<Manipulator>(const CommandState&, const CommandContext
   };
 }
 
-CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
+CommandDef formEditCommand(const CommandContext& window, DocumentHost& host, const FormEditHooks& hooks) {
   CommandDef def;
   def.id = QString::fromLatin1(kFormEditCommand);
   def.name = QObject::tr("Edit Form");
@@ -761,6 +823,7 @@ CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
                    {QStringLiteral("rotate"), QStringLiteral("Rotate")},
                    {QStringLiteral("scale"), QStringLiteral("Scale")},
                    {QStringLiteral("extrude"), QStringLiteral("Extrude Faces")},
+                   {QStringLiteral("slide"), QStringLiteral("Slide Edge")},
                    {QStringLiteral("insert_loop"), QStringLiteral("Insert Edge Loop")},
                    {QStringLiteral("delete_loop"), QStringLiteral("Delete Edge Loop")},
                    {QStringLiteral("crease"), QStringLiteral("Crease")},
@@ -811,7 +874,7 @@ CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
             const forms::Action action = actionIn(state);
             return !forms::onlyKind(action) && action != forms::Action::Symmetry;
           })
-          .withTooltip(QObject::tr("What a click on the cage picks"))
+          .withTooltip(QObject::tr("What a click on the cage or a box dragged over it picks; double-click an edge for its loop"))
           .withOnChange([hooks](CommandState& state, const CommandContext&) {
             state.setText(kPicked, forms::pickedText(forms::Picked()));
             publish(hooks, state);
@@ -827,7 +890,9 @@ CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
             if (picked.isEmpty()) {
               note.text = forms::editRefusal(editIn(state), picked);
               if (note.text.isEmpty()) {
-                note.text = QObject::tr("Click the cage in the view to pick; Ctrl+click adds.");
+                //: %1 a modifier's name: "Ctrl+click adds."
+                note.text = QObject::tr("Click the cage in the view to pick; %1+click adds.")
+                                .arg(nativeModifierText(Qt::ControlModifier));
               }
             } else {
               note.text = QObject::tr("Picked: %1").arg(forms::pickedWords(picked));
@@ -938,6 +1003,25 @@ CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
             }
             return pickArrow(state, gp_Dir((*normal)[0], (*normal)[1], (*normal)[2]));
           }),
+      // Slide Edge (mitcad#7440): the arrow at the first picked edge, as long
+      // as the way to the next one at 1.
+      valueInput(QStringLiteral("slide"), QObject::tr("Slide"), ValueKind::Unitless, QStringLiteral("0"))
+          .withVisible(is(forms::Action::Slide))
+          .withTooltip(QObject::tr("How far of the way to the next edge the picks go: up to 0.99, negative to the other side"))
+          .withManipulator([](const CommandState& state, const CommandContext&) -> std::optional<Manipulator> {
+            const std::optional<forms::SlideWay> way = forms::slideWay(cageIn(state), pickedIn(state));
+            if (!way) {
+              return std::nullopt;
+            }
+            Manipulator handle =
+                arrow(pnt(way->from), gp_Dir(way->direction[0], way->direction[1], way->direction[2]));
+            handle.factor = way->length;
+            handle.minimum = -forms::kSlideMost;
+            handle.maximum = forms::kSlideMost;
+            handle.valueBox = true;
+            handle.boxAtZero = false;
+            return handle;
+          }),
       valueInput(QStringLiteral("at"), QObject::tr("Position"), ValueKind::Unitless, QStringLiteral("0.5"))
           .withVisible(is(forms::Action::InsertLoop))
           .withTooltip(QObject::tr("Where the loop crosses the picked edge: 0 at one end, 1 at the other"))
@@ -1021,7 +1105,10 @@ CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
       choiceInput(kDisplay, QObject::tr("Display"),
                   {{kBox, QStringLiteral("Box")}, {kSmooth, QStringLiteral("Smooth")}}, kSmooth)
           .withoutMakeDefault()
-          .withTooltip(QObject::tr("Box shows the cage's faces without the smooth body; Smooth shows the body"))
+          //: %1 a key's name: "… shows the body (Tab)".
+          .withTooltip(QObject::tr("Box shows the cage's faces without the smooth body; Smooth shows the body (%1)")
+                           .arg(QKeySequence(Qt::Key_Tab).toString(QKeySequence::NativeText)))
+          .withTabCycleInView({kBox, kSmooth})
           .withOnChange([hooks](CommandState& state, const CommandContext&) {
             QSettings().setValue(kDisplayKey, boxDisplay(state) ? kBox : kSmooth);
             showDisplay(hooks, state);
@@ -1036,7 +1123,7 @@ CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
             }
             return note;
           },
-          [shared, &host](int action, const CommandState&, const CommandContext&) {
+          [shared, hooks, &host](int action, const CommandState&, const CommandContext&) {
             const int count = action == 0 ? 1 : shared->edits;
             for (int i = 0; i < count && shared->edits > 0; ++i) {
               if (!host.runModelCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})) {
@@ -1045,6 +1132,11 @@ CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
               --shared->edits;
             }
             qDebug().noquote() << QStringLiteral("Form edit undone: %1 edit(s) left").arg(shared->edits);
+            // The cage changed under the inputs: a slide refused before may
+            // do now, and the other way round (mitcad#7574).
+            if (hooks.inspectAgain) {
+              hooks.inspectAgain();
+            }
           }),
   };
 
@@ -1067,17 +1159,25 @@ CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
     return hooks.placement ? hooks.placement() : std::nullopt;
   };
 
-  // What Apply would do, from the inputs alone (it may run on the model's
-  // worker): the panel's line and the hint over the view.
-  def.inspect = [](const CommandState& state, const CommandContext&) {
+  // What Apply would do: the panel's line and the hint over the view, or the
+  // error that keeps Apply off (mitcad#7574: a slide out of its range, or
+  // one the model refuses for its picks). From the inputs alone, as it may
+  // run on the model's worker; the model's preview is asked only where the
+  // window itself inspects, on the UI thread.
+  def.inspect = [&window, hooks, shared](const CommandState& state, const CommandContext& asking) {
     Inspection result;
     const forms::Edit edit = editIn(state);
     const forms::Picked picked = pickedIn(state);
     const QString refusal = forms::editRefusal(edit, picked);
     const QJsonObject command = forms::editCommand(state.text(kForm), edit, picked, false);
-    if (!refusal.isEmpty()) {
+    if (slideValueRefused(edit, picked)) {
+      result.error = refusal;
+    } else if (!refusal.isEmpty()) {
       result.text = refusal;
       result.viewHint = refusal;
+    } else if (edit.action == forms::Action::Slide && &asking == &window && askPreview(*shared, hooks, state) &&
+               !shared->previewError.isEmpty()) {
+      result.error = shared->previewError;
     } else if (command.isEmpty()) {
       result.text = QObject::tr("Drag a handle or type a value, then Apply.");
     } else {
@@ -1091,46 +1191,8 @@ CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
   // model (`preview`: nothing changes), as lines over the view.
   def.viewLines = [hooks, shared](const CommandState& state,
                                   const CommandContext&) -> std::vector<std::vector<gp_Pnt>> {
-    const QJsonObject command = forms::editCommand(state.text(kForm), editIn(state), pickedIn(state), true);
-    if (command.isEmpty() || !hooks.preview) {
+    if (!askPreview(*shared, hooks, state)) {
       return {};
-    }
-    // Asked again with every handle update: the model only when the edit,
-    // the cage or the Display changed. Display Box (mitcad#5525): the
-    // edited cage alone, without the new surface's outline.
-    const bool box = boxDisplay(state);
-    const QByteArray key = QJsonDocument(command).toJson(QJsonDocument::Compact) +
-                           QJsonDocument(state.object(kCage)).toJson(QJsonDocument::Compact) +
-                           (box ? QByteArrayLiteral(" box") : QByteArrayLiteral(" smooth"));
-    if (key == shared->previewKey) {
-      return shared->previewLines;
-    }
-    shared->previewKey = key;
-    shared->previewLines.clear();
-    try {
-      const QJsonObject answer = hooks.preview(command);
-      forms::Lines lines = forms::cageLines(forms::cageOf(answer.value(QStringLiteral("cage")).toObject()));
-      if (!box) {
-        const forms::Lines outline = forms::limitOutline(answer.value(QStringLiteral("limit")).toObject());
-        lines.insert(lines.end(), outline.begin(), outline.end());
-      }
-      for (const std::vector<forms::Point>& line : lines) {
-        std::vector<gp_Pnt> points;
-        for (const forms::Point& p : line) {
-          points.push_back(pnt(p));
-        }
-        shared->previewLines.push_back(std::move(points));
-      }
-      shared->previewError.clear();
-      qDebug().noquote() << QStringLiteral("Form edit preview: %1 lines%2")
-                                .arg(shared->previewLines.size())
-                                .arg(box ? QStringLiteral(" (cage only)") : QString());
-    } catch (const std::exception& failure) {
-      const QString error = QString::fromUtf8(failure.what());
-      if (error != shared->previewError) {
-        shared->previewError = error;
-        qDebug().noquote() << QStringLiteral("Form edit preview refused: %1").arg(error);
-      }
     }
     return shared->previewLines;
   };
@@ -1139,7 +1201,7 @@ CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
     const forms::Picked picked = pickedIn(state);
     const QString refusal = forms::editRefusal(edit, picked);
     if (!refusal.isEmpty()) {
-      host.showStatus(refusal, NoticeLevel::Hint);
+      host.showStatus(refusal, slideValueRefused(edit, picked) ? NoticeLevel::Error : NoticeLevel::Hint);
       return false;
     }
     const QJsonObject command = forms::editCommand(state.text(kForm), edit, picked, false);
@@ -1178,8 +1240,7 @@ CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
 
 void registerFormEditCommand(CommandRegistry& registry, const CommandContext& context, DocumentHost& host,
                              FormEditHooks hooks) {
-  Q_UNUSED(context);
-  registry.add(cmd::formEditCommand(host, hooks));
+  registry.add(cmd::formEditCommand(context, host, hooks));
 }
 
 } // namespace mitcad

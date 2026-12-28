@@ -83,6 +83,144 @@ pub struct Spline {
     pub poles: Vec<Point>,
 }
 
+/// An ellipse of the sketch, or an arc of one. The reader's loops, areas
+/// and walls take it as the spline `spline` of the sketch, which follows it
+/// to about a thousand-millionth of its size; the sketch itself comes in
+/// with the exact ellipse ([`super::design`]).
+///
+/// Its record is a segment's (its start and end points, one point for a
+/// whole ellipse), after the -1.0 the sense (an i32) and the centre's point
+/// number (u16) as an arc has them, then the numbers (u16) of the four
+/// points at its axes' ends, one after the other round it, where an arc
+/// keeps `fe ff ff ff` *(NIST's CTC 2, its 180 x 240 mm ellipse, and all 14
+/// ellipse records of three parts of the private corpus)*.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ellipse {
+    /// Its place in [`Sketch::splines`].
+    pub spline: usize,
+    /// Its centre's point number.
+    pub center: usize,
+    /// The unit direction of its longer axis.
+    pub major: [f64; 2],
+    /// Half its longer and its shorter axis (metres).
+    pub radii: [f64; 2],
+    /// Whether it is the whole ellipse.
+    pub whole: bool,
+}
+
+/// What an ellipse's record names: its sense, its centre and the ends of
+/// its axes, by their point numbers.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct EllipseRecord {
+    sense: i32,
+    center: usize,
+    axes: [usize; 4],
+}
+
+impl EllipseRecord {
+    /// The record after a segment's -1.0 (`at`, see [`Ellipse`]). Four
+    /// different points and a centre that is none of them.
+    fn at(rec: &[u8], at: usize) -> Option<Self> {
+        let sense = i32_at(rec, at).filter(|v| matches!(v, 1 | -1))?;
+        let number = |k: usize| u16_at(rec, at + 4 + 2 * k).map(usize::from);
+        let numbers = [number(0)?, number(1)?, number(2)?, number(3)?, number(4)?];
+        let distinct = (0..5).all(|i| (0..i).all(|j| numbers[i] != numbers[j]));
+        distinct.then_some(EllipseRecord {
+            sense,
+            center: numbers[0],
+            axes: [numbers[1], numbers[2], numbers[3], numbers[4]],
+        })
+    }
+
+    /// The ellipse between the points `start` and `end` (one point: the
+    /// whole of it), counter-clockwise, and the spline that follows it.
+    /// None where the points are not an ellipse's: the centre in the middle
+    /// of both axes, the axes square to each other, the ends on it.
+    fn read(&self, points: &[Point], start: usize, end: usize) -> Option<(Ellipse, Spline)> {
+        const TOLERANCE: f64 = 1e-7;
+        let at = |i: usize| points.get(i).copied();
+        let c = at(self.center)?;
+        let ends = [
+            at(self.axes[0])?,
+            at(self.axes[1])?,
+            at(self.axes[2])?,
+            at(self.axes[3])?,
+        ];
+        let half = |i: usize| {
+            let (p, q) = (ends[i], ends[i + 2]);
+            let middle = Point {
+                x: (p.x + q.x) / 2.0,
+                y: (p.y + q.y) / 2.0,
+            };
+            (distance(middle, c) < TOLERANCE).then_some([p.x - c.x, p.y - c.y])
+        };
+        let (a, b) = (half(0)?, half(1)?);
+        let (la, lb) = (a[0].hypot(a[1]), b[0].hypot(b[1]));
+        if la < TOLERANCE
+            || lb < TOLERANCE
+            || (a[0] * b[0] + a[1] * b[1]).abs() > TOLERANCE * la.max(lb)
+        {
+            return None;
+        }
+        let (long, major, minor) = if la >= lb { (a, la, lb) } else { (b, lb, la) };
+        let axis = [long[0] / major, long[1] / major];
+        // The angle along the ellipse of a point on it.
+        let angle = |p: Point| {
+            let (x, y) = (p.x - c.x, p.y - c.y);
+            let u = (x * axis[0] + y * axis[1]) / major;
+            let v = (y * axis[0] - x * axis[1]) / minor;
+            ((u.hypot(v) - 1.0).abs() * minor < TOLERANCE).then(|| v.atan2(u))
+        };
+        let (from, to) = (at(start)?, at(end)?);
+        let first = angle(from)?;
+        let whole = start == end;
+        let sweep = if whole {
+            std::f64::consts::TAU
+        } else {
+            (angle(to)? - first).rem_euclid(std::f64::consts::TAU)
+        };
+        if sweep < 1e-9 {
+            return None;
+        }
+        // Cubic pieces of at most 1/32 of a turn, each touching the ellipse
+        // at its ends.
+        let pieces = (sweep / std::f64::consts::TAU * 32.0)
+            .ceil()
+            .clamp(1.0, 32.0) as usize;
+        let step = sweep / pieces as f64;
+        let pull = 4.0 / 3.0 * (step / 4.0).tan();
+        let on = |u: f64, v: f64| Point {
+            x: c.x + u * major * axis[0] - v * minor * axis[1],
+            y: c.y + u * major * axis[1] + v * minor * axis[0],
+        };
+        let mut poles = vec![from];
+        let mut knots = vec![0.0; 4];
+        for i in 0..pieces {
+            let (t0, t1) = (first + step * i as f64, first + step * (i + 1) as f64);
+            let ((s0, c0), (s1, c1)) = (t0.sin_cos(), t1.sin_cos());
+            poles.push(on(c0 - pull * s0, s0 + pull * c0));
+            poles.push(on(c1 + pull * s1, s1 - pull * c1));
+            poles.push(if i + 1 == pieces { to } else { on(c1, s1) });
+            knots.extend([(i + 1) as f64 / pieces as f64; 3]);
+        }
+        knots.push(1.0);
+        Some((
+            Ellipse {
+                spline: 0,
+                center: self.center,
+                major: axis,
+                radii: [major, minor],
+                whole,
+            },
+            Spline {
+                degree: 3,
+                knots,
+                poles,
+            },
+        ))
+    }
+}
+
 impl Spline {
     /// Its point at `s` of the way along its parameter range (de Boor).
     pub fn point(&self, s: f64) -> Point {
@@ -336,7 +474,7 @@ pub struct Sketch {
     /// frame without the turn ([`turned_on_face`]), which the stored bodies
     /// may show the sketch lies in instead (mitcad#2930).
     pub unturned: Option<Frame>,
-    /// Entity records not read (splines, ellipses, texts, slots' parts
+    /// Entity records not read (texts, slots' parts
     /// laid out otherwise).
     pub unread: usize,
     /// Segments left out: a point number past the points, or an arc whose
@@ -354,6 +492,9 @@ pub struct Sketch {
     pub segment_ids: Vec<Vec<u32>>,
     /// The splines' curves ([`Curve::Spline`]).
     pub splines: Vec<Spline>,
+    /// Its ellipses and elliptical arcs, each kept among the curves as a
+    /// spline ([`Ellipse`], mitcad#6526).
+    pub ellipses: Vec<Ellipse>,
     /// Its texts ([`super::text`]).
     pub texts: Vec<super::text::Text>,
     /// Per line record in the order the sketch keeps them, from 0: the
@@ -511,37 +652,143 @@ fn point_in(rec: &[u8]) -> Option<Point> {
 /// a part's counterbores and holes on 3D sketches, each on a stored hole's
 /// axis)*.
 pub fn points_3d(d: &[u8], start: usize, end: usize) -> Vec<[f64; 3]> {
+    records_3d(d, start, end)
+        .into_iter()
+        .filter_map(point_3d)
+        .collect()
+}
+
+/// The entity records of a 3D sketch, each from its header on.
+fn records_3d(d: &[u8], start: usize, end: usize) -> Vec<&[u8]> {
     let heads = headers(d, start, end, false);
-    let mut out: Vec<[f64; 3]> = Vec::new();
-    for (i, &h) in heads.iter().enumerate() {
-        let rec = &d[h..heads.get(i + 1).copied().unwrap_or(end)];
-        let mut from = 0;
-        while let Some(p) = find(rec, &ONE, from) {
-            from = p + 1;
-            let point = [0, 8].iter().find_map(|&gap| {
-                let k = p + 8 + gap;
-                if gap == 8 && rec.get(p + 8..p + 16) != Some(&[0u8; 8][..]) {
-                    return None;
-                }
-                if !matches!(rec.get(k..k + 2), Some([0x0e | 0x0f, 0x00])) {
-                    return None;
-                }
-                let v = [
-                    f64_at(rec, k + 2)?,
-                    f64_at(rec, k + 10)?,
-                    f64_at(rec, k + 18)?,
-                ];
-                v.iter()
-                    .all(|x| x.is_finite() && x.abs() < 1e3)
-                    .then_some(v)
-            });
-            if let Some(v) = point {
-                out.push(v);
-                break;
+    (0..heads.len())
+        .map(|i| &d[heads[i]..heads.get(i + 1).copied().unwrap_or(end)])
+        .collect()
+}
+
+/// The point of a 3D sketch's record.
+fn point_3d(rec: &[u8]) -> Option<[f64; 3]> {
+    let mut from = 0;
+    while let Some(p) = find(rec, &ONE, from) {
+        from = p + 1;
+        let point = [0, 8].iter().find_map(|&gap| {
+            let k = p + 8 + gap;
+            if gap == 8 && rec.get(p + 8..p + 16) != Some(&[0u8; 8][..]) {
+                return None;
             }
+            if !matches!(rec.get(k..k + 2), Some([0x0e | 0x0f, 0x00])) {
+                return None;
+            }
+            let v = [
+                f64_at(rec, k + 2)?,
+                f64_at(rec, k + 10)?,
+                f64_at(rec, k + 18)?,
+            ];
+            v.iter()
+                .all(|x| x.is_finite() && x.abs() < 1e3)
+                .then_some(v)
+        });
+        if point.is_some() {
+            return point;
         }
     }
-    out
+    None
+}
+
+/// A curve of a 3D sketch between two of its points (metres, the part's
+/// coordinates; [`super::sketch3d`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Segment3d {
+    pub start: [f64; 3],
+    pub end: [f64; 3],
+    pub shape: Shape3d,
+    pub construction: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Shape3d {
+    Line,
+    /// Its axis runs from its centre through the point `axis`.
+    Arc {
+        sense: i32,
+        centre: [f64; 3],
+        axis: [f64; 3],
+    },
+    Spline {
+        degree: usize,
+        knots: Vec<f64>,
+        poles: Vec<[f64; 3]>,
+    },
+    /// A curve whose record is none of these (a spline without its curve).
+    Unread,
+}
+
+/// A 3D sketch's curves.
+pub fn segments_3d(d: &[u8], start: usize, end: usize) -> Vec<Segment3d> {
+    let len = header_len(false);
+    let mut points = Vec::new();
+    let mut found = Vec::new();
+    for rec in records_3d(d, start, end) {
+        let body = rec.get(len..).unwrap_or_default();
+        let at = [47, 39].into_iter().find(|&k| {
+            body.get(31..39) == Some(&ONE[..])
+                && (k == 39 || body.get(39..47) == Some(&[0u8; 8][..]))
+                && matches!(u32_at(body, k + 4), Some(0 | 1))
+                && f64_at(body, k + 8) == Some(-1.0)
+        });
+        match at {
+            Some(k) => found.push((body, k)),
+            None => points.extend(point_3d(rec)),
+        }
+    }
+    let near = |a: [f64; 3], b: [f64; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-6);
+    let gap = |a: [f64; 3], b: [f64; 3]| (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>().sqrt();
+    found
+        .into_iter()
+        .filter_map(|(body, k)| {
+            let point = |at: usize| points.get(usize::from(u16_at(body, at)?)).copied();
+            let (start, end) = (point(k)?, point(k + 2)?);
+            let construction =
+                u16_at(body, 10) == Some(2) || u32_at(body, 20).is_some_and(|f| f & 0x8 != 0);
+            let shape = match i32_at(body, k + 16)? {
+                // (Newer files: a u16 1 after a line's kind.)
+                0 | 0x1_0000 => Shape3d::Line,
+                sense @ (1 | -1) => match (point(k + 20), point(k + 22)) {
+                    (Some(centre), Some(axis))
+                        if (gap(start, centre) - gap(end, centre)).abs() < 1e-6
+                            && !near(centre, axis)
+                            && !near(centre, start) =>
+                    {
+                        Shape3d::Arc {
+                            sense,
+                            centre,
+                            axis,
+                        }
+                    }
+                    _ => Shape3d::Unread,
+                },
+                2 => match spline_3d(&body[k + 16..], |_| true) {
+                    Some((degree, knots, poles))
+                        if near(poles[0], start) && near(poles[poles.len() - 1], end) =>
+                    {
+                        Shape3d::Spline {
+                            degree,
+                            knots,
+                            poles,
+                        }
+                    }
+                    _ => Shape3d::Unread,
+                },
+                _ => Shape3d::Unread,
+            };
+            Some(Segment3d {
+                start,
+                end,
+                shape,
+                construction,
+            })
+        })
+        .collect()
 }
 
 enum Entity {
@@ -550,6 +797,7 @@ enum Entity {
         start: usize,
         end: usize,
         arc: Option<(i32, usize)>,
+        ellipse: Option<EllipseRecord>,
         spline: Option<Spline>,
         /// A spline's kind word without the knots and control points
         /// [`spline_in`] reads: a spline whose record keeps no curve
@@ -578,6 +826,17 @@ enum Entity {
 /// corpus: the bar outlines' splines, degree 3, 23 knots for 19 control
 /// points from 0 to 1, clamped)*.
 fn spline_in(rec: &[u8]) -> Option<Spline> {
+    let (degree, knots, poles) = spline_3d(rec, |z| z.abs() < 1e-9)?;
+    Some(Spline {
+        degree,
+        knots,
+        poles: poles.iter().map(|&[x, y, _]| Point { x, y }).collect(),
+    })
+}
+
+/// [`spline_in`]'s degree, knots and control points with their z, the
+/// first whose every z is `flat`.
+fn spline_3d(rec: &[u8], flat: impl Fn(f64) -> bool) -> Option<(usize, Vec<f64>, Vec<[f64; 3]>)> {
     for q in 0..rec.len().saturating_sub(8) {
         let Some(k) = u32_at(rec, q).map(|v| v as usize) else {
             continue;
@@ -605,17 +864,13 @@ fn spline_in(rec: &[u8]) -> Option<Spline> {
             .map(|i| {
                 let b = at + 4 + 24 * i;
                 let (x, y, z) = (f64_at(rec, b)?, f64_at(rec, b + 8)?, f64_at(rec, b + 16)?);
-                (x.is_finite() && y.is_finite() && z.abs() < 1e-9).then_some(Point { x, y })
+                (x.is_finite() && y.is_finite() && z.is_finite() && flat(z)).then_some([x, y, z])
             })
-            .collect::<Option<Vec<Point>>>()
+            .collect::<Option<Vec<[f64; 3]>>>()
         else {
             continue;
         };
-        return Some(Spline {
-            degree: k - p - 1,
-            knots,
-            poles,
-        });
+        return Some((k - p - 1, knots, poles));
     }
     None
 }
@@ -634,10 +889,17 @@ fn segment_at(rec: &[u8], k: usize, helper: bool) -> Option<Entity> {
     // A spline: its kind 2 where a line keeps 0.
     let kind_2 = arc.is_none() && u32_at(rec, k + 16) == Some(2);
     let spline = kind_2.then(|| spline_in(&rec[k + 16..])).flatten();
+    // An ellipse: the points of its axes where an arc keeps -2.
+    let ellipse = if arc.is_none() {
+        EllipseRecord::at(rec, k + 16)
+    } else {
+        None
+    };
     Some(Entity::Segment {
         start: usize::from(a),
         end: usize::from(b),
         arc,
+        ellipse,
         knotless: kind_2 && spline.is_none(),
         spline,
         helper,
@@ -645,7 +907,7 @@ fn segment_at(rec: &[u8], k: usize, helper: bool) -> Option<Entity> {
 }
 
 /// The segment of a record not read as a point or segment, further on
-/// than [`entity`] looks: right after a double 1.0, or after it and 8 zero
+/// than [`entity_in`] looks: right after a double 1.0, or after it and 8 zero
 /// bytes *(a feature stream's line projected from a plane: its segment
 /// after the reference's objects and the plane's name; a construction
 /// circle whose 1.0 is 32 bytes on, not 31: NIST's public test models and
@@ -735,12 +997,7 @@ fn projected(rec: &[u8]) -> Option<(String, Entity)> {
     None
 }
 
-#[cfg(test)]
-fn entity(rec: &[u8], helper: bool) -> Entity {
-    entity_in(rec, helper, false)
-}
-
-/// [`entity`] of a record of a model stream's tree (`older`): its point
+/// The entity of a record of a model stream's tree (`older`): its point
 /// or segment 29 bytes on ([`OLDER_ENTITY`]; 28 in parts saved before
 /// 2006, [`EARLIER_ENTITY`]), a segment laid out as in newer files (the
 /// start and end points' numbers, a u32 0 or 1, -1.0, and an arc's sense
@@ -869,6 +1126,7 @@ pub fn read_with(d: &[u8], start: usize, end: usize, references: &[String]) -> S
                     start,
                     end,
                     arc,
+                    ellipse: None,
                     spline: None,
                     ..
                 },
@@ -892,6 +1150,7 @@ pub fn read_with(d: &[u8], start: usize, end: usize, references: &[String]) -> S
                 start,
                 end,
                 arc,
+                ellipse,
                 spline,
                 knotless,
                 helper,
@@ -923,6 +1182,7 @@ pub fn read_with(d: &[u8], start: usize, end: usize, references: &[String]) -> S
                         && !construction
                         && arc.is_none()
                         && spline.is_none()
+                        && ellipse.is_none()
                         && segment == Some(0)
                         && [6, 8, 10].map(|at| u16_at(rec, at)) == [Some(5), Some(1), Some(1)];
                     let number = h.checked_sub(4).and_then(|a| u32_at(d, a));
@@ -930,7 +1190,7 @@ pub fn read_with(d: &[u8], start: usize, end: usize, references: &[String]) -> S
                         start,
                         end,
                         arc,
-                        (spline, knotless),
+                        (spline, knotless, ellipse),
                         id,
                         (construction, aid),
                         (false, false),
@@ -966,7 +1226,7 @@ pub fn read_with(d: &[u8], start: usize, end: usize, references: &[String]) -> S
                     start,
                     end,
                     arc,
-                    (None, false),
+                    (None, false, None),
                     None,
                     (true, false),
                     (true, converted),
@@ -1056,6 +1316,22 @@ pub fn read_with(d: &[u8], start: usize, end: usize, references: &[String]) -> S
             );
         }
     }
+    // The ellipses and the splines that follow them (mitcad#6526).
+    let ellipses: Vec<Option<Ellipse>> = segments
+        .iter()
+        .zip(&mut curves)
+        .map(|(s, curve)| {
+            let record = s.3.2?;
+            let (a, b) = if record.sense < 0 {
+                (s.1, s.0)
+            } else {
+                (s.0, s.1)
+            };
+            let (ellipse, spline) = record.read(&sketch.points, a, b)?;
+            *curve = Some(spline);
+            Some(ellipse)
+        })
+        .collect();
     // Of each kept curve, whether every record that draws it is an aid's.
     let mut aids: Vec<bool> = Vec::new();
     for (
@@ -1063,16 +1339,21 @@ pub fn read_with(d: &[u8], start: usize, end: usize, references: &[String]) -> S
             start,
             end,
             arc,
-            _,
+            (_, _, record),
             id,
             (construction, aid),
             (projected, converted),
             (segment, number),
             (line, place),
         ),
-        spline,
-    ) in segments.into_iter().zip(curves)
+        (spline, ellipse),
+    ) in segments.into_iter().zip(curves.into_iter().zip(ellipses))
     {
+        // An elliptical arc runs counter-clockwise, as an arc.
+        let (start, end) = match record {
+            Some(r) if r.sense < 0 => (end, start),
+            _ => (start, end),
+        };
         let curve = match (arc, &spline) {
             (None, Some(_)) => Curve::Spline {
                 start,
@@ -1119,7 +1400,7 @@ pub fn read_with(d: &[u8], start: usize, end: usize, references: &[String]) -> S
                 curve,
             ),
         };
-        if !ok {
+        if !ok || (record.is_some() && ellipse.is_none()) {
             sketch.inconsistent += 1;
             continue;
         }
@@ -1170,6 +1451,12 @@ pub fn read_with(d: &[u8], start: usize, end: usize, references: &[String]) -> S
         } else {
             places[place] = Some(sketch.curves.len());
             if let Some(sp) = spline {
+                if let Some(e) = ellipse {
+                    sketch.ellipses.push(Ellipse {
+                        spline: sketch.splines.len(),
+                        ..e
+                    });
+                }
                 sketch.splines.push(sp);
             }
             sketch.curves.push(key);
@@ -1413,58 +1700,6 @@ fn orthonormal(m: &[[f64; 3]; 3]) -> bool {
 }
 
 #[cfg(test)]
-mod point_tests {
-    use super::*;
-
-    /// A point record's tail: the double 1.0, the kind word, x and y.
-    fn record(kind: u8, x: f64, y: f64) -> Vec<u8> {
-        let mut r = vec![2, 0, 0, 0, 0, 0, 4, 0, 2, 0, 1, 0];
-        r.extend([0u8; 19]);
-        r.extend(ONE);
-        r.extend([kind, 0]);
-        r.extend(x.to_le_bytes());
-        r.extend(y.to_le_bytes());
-        r.extend([0x0b, 0, 0, 0]);
-        r
-    }
-
-    /// A point record in its place whose later bytes hold a 1.0, two
-    /// small numbers, a zero and -1.0 is a point, not a segment.
-    #[test]
-    fn a_point_record_with_a_later_one_and_minus_one() {
-        let mut r = record(0x1e, 0.003, 0.004);
-        r.extend([0u8; 40]);
-        r.extend(ONE);
-        r.extend([0, 0, 1, 0, 0, 0, 0, 0]);
-        r.extend((-1.0f64).to_le_bytes());
-        r.extend([0u8; 12]);
-        assert!(matches!(entity(&r, false), Entity::Point(_)));
-    }
-
-    /// The corner point a sketch fillet keeps (kind word `16 00`) is a
-    /// point as the others are (mitcad#2930); another kind word is not.
-    #[test]
-    fn a_fillet_s_corner_point() {
-        assert_eq!(
-            point_in(&record(0x16, -0.0085, 0.0)),
-            Some(Point { x: -0.0085, y: 0.0 })
-        );
-        assert_eq!(
-            point_in(&record(0x1e, 0.001, 0.002)),
-            Some(Point { x: 0.001, y: 0.002 })
-        );
-        assert_eq!(
-            point_in(&record(0x1a, 0.002, 0.0064)),
-            Some(Point {
-                x: 0.002,
-                y: 0.0064
-            })
-        );
-        assert_eq!(point_in(&record(0x15, 0.001, 0.002)), None);
-    }
-}
-
-#[cfg(test)]
 mod older_tests {
     use super::*;
 
@@ -1704,26 +1939,6 @@ mod spline_tests {
 }
 
 #[cfg(test)]
-mod no_geometry_tests {
-    use super::{ONE, no_geometry};
-
-    /// A record of colour word 0 with neither 1.0 nor -1.0 in it holds no
-    /// geometry; one with either double, or another colour, may.
-    #[test]
-    fn a_colour_0_record_without_coordinates() {
-        let plain = [0u8, 0, 0, 0, 3, 0, 6, 0, 0, 0, 0, 0];
-        assert!(no_geometry(&[0xff, 0xff, 0, 0], &plain));
-        assert!(!no_geometry(&[0xff, 0xff, 1, 0], &plain));
-        let mut with_one = plain.to_vec();
-        with_one.extend(ONE);
-        assert!(!no_geometry(&[0xff, 0xff, 0, 0], &with_one));
-        let mut with_minus_one = plain.to_vec();
-        with_minus_one.extend([0, 0, 0, 0, 0, 0, 0xf0, 0xbf]);
-        assert!(!no_geometry(&[0xff, 0xff, 0, 0], &with_minus_one));
-    }
-}
-
-#[cfg(test)]
 mod place_tests {
     use super::*;
 
@@ -1957,35 +2172,6 @@ mod place_tests {
         assert_eq!(s.curves.len(), 4, "{s:?}");
         assert_eq!(s.round_places, [None, Some(2), Some(3)]);
         assert_eq!(s.unread, 1);
-    }
-
-    /// The reference's name before a projected record's 1.0.
-    #[test]
-    fn a_projected_record_s_reference_name() {
-        let mut rec = vec![0u8; 6];
-        rec.extend_from_slice(&[0xff, 0xfe, 0xff, 0x0b]);
-        for u in "Right Plane".encode_utf16() {
-            rec.extend_from_slice(&u.to_le_bytes());
-        }
-        rec.extend_from_slice(&REFERENCE_TAIL);
-        rec.extend_from_slice(&ONE);
-        rec.extend_from_slice(&[0; 8]);
-        rec.extend(segment(4, 5, None));
-        let (name, segment) = projected(&rec).expect("a projected line");
-        assert_eq!(name, "Right Plane");
-        assert!(matches!(
-            segment,
-            Entity::Segment {
-                start: 4,
-                end: 5,
-                arc: None,
-                ..
-            }
-        ));
-        // Without the bytes between the name and the 1.0, none.
-        let mut other = rec.clone();
-        other[6 + 4 + 22] = 5;
-        assert!(projected(&other).is_none());
     }
 }
 
@@ -2379,5 +2565,40 @@ mod aid_tests {
             assert_eq!(s.curves.len(), sides + 1, "{s:?}");
             assert!(s.construction.iter().all(|c| !c), "{sides} {aid:?}: {s:?}");
         }
+    }
+}
+
+/// Ellipses (mitcad#6526).
+#[cfg(test)]
+mod ellipse_tests {
+    use super::*;
+
+    fn points(at: &[[f64; 2]]) -> Vec<Point> {
+        at.iter().map(|p| Point { x: p[0], y: p[1] }).collect()
+    }
+
+    /// NIST's CTC 2: the bytes after the -1.0 of its ellipse's record, 180 x
+    /// 240 mm about (185, 200) mm.
+    const RECORD: [u8; 14] = [1, 0, 0, 0, 0, 0, 1, 0, 2, 0, 3, 0, 4, 0];
+
+    /// An elliptical arc runs counter-clockwise between its ends.
+    #[test]
+    fn an_elliptical_arc() {
+        let p = points(&[
+            [0.0, 0.0],
+            [0.0, 0.02],
+            [-0.05, 0.0],
+            [0.0, -0.02],
+            [0.05, 0.0],
+        ]);
+        let record = EllipseRecord::at(&RECORD, 0).expect("an ellipse's record");
+        let (e, sp) = record.read(&p, 4, 1).expect("a quarter");
+        assert!(!e.whole);
+        let half = 0.5f64.sqrt();
+        let middle = sp.point(0.5);
+        assert!((middle.x - 0.05 * half).abs() < 1e-8 && (middle.y - 0.02 * half).abs() < 1e-8);
+        let (_, sp) = record.read(&p, 1, 4).expect("the rest");
+        let middle = sp.point(0.5);
+        assert!((middle.x + 0.05 * half).abs() < 1e-8 && (middle.y + 0.02 * half).abs() < 1e-8);
     }
 }

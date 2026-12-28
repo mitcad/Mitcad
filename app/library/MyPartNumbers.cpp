@@ -29,6 +29,7 @@
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/ModelMessages.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 
 namespace mitcad {
@@ -74,7 +75,7 @@ QList<OwnPartSupplier> ownPartSuppliers() {
   QList<OwnPartSupplier> out;
   const QJsonObject answer = libraryCommand({{QStringLiteral("cmd"), QStringLiteral("my_part_numbers")}});
   if (const QString failure = failureOf(answer); !failure.isEmpty()) {
-    qWarning().noquote() << QStringLiteral("My Part Numbers not read: %1").arg(failure);
+    qWarning().noquote() << QStringLiteral("My Part Numbers not read: %1").arg(logname::text(failure));
   }
   for (const QJsonValue& value : answer.value(QStringLiteral("suppliers")).toArray()) {
     const QJsonObject supplier = value.toObject();
@@ -139,7 +140,7 @@ PartNumberImportDialog::PartNumberImportDialog(const QJsonObject& check, QWidget
       }
       rows->item(line, 4)->setToolTip(reason);
       qInfo().noquote() << QStringLiteral("My Part Numbers row not matched: line %1, %2: %3")
-                               .arg(texts[0], texts[1], textOf(row, "reason"));
+                               .arg(texts[0], texts[1], logname::text(textOf(row, "reason")));
     }
     rows->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     rows->resizeColumnsToContents();
@@ -246,7 +247,7 @@ void MyPartNumbersBox::importList() {
     return;
   }
   const auto refused = [this, &title](const QString& why) {
-    qWarning().noquote() << QStringLiteral("My Part Numbers not imported: %1").arg(why);
+    qWarning().noquote() << QStringLiteral("My Part Numbers not imported: %1").arg(logname::text(why));
     sheetWarning(this, title, tr("Nothing was imported. %1").arg(why));
   };
   QFile file(path);

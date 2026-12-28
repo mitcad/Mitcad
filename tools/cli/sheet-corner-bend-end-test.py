@@ -61,10 +61,11 @@ T, R, K = 2.0, 3.0, 0.3
 C = 0.00001  # mm, the Tear's clearance
 NEAR = 1e-3  # mm, the slit's corners are the corner at the bend's end
 AREA = 1e-6  # mm2
-VOLUME = 1e-7  # mm3, the sheet before the corner
+VOLUME = 1e-7  # relative (4e-4 mm3), the sheet before the corner
 # mm3: the filled corner's walls run along curves on the bend's cylinder, which
-# the kernel may approximate
-FILLED = 1e-4
+# the kernel may approximate (a 1 mm round fills 0.4769 mm3 there, the bevel
+# 1.1111). An expectation's tolerance is relative: FILLED over the volume.
+FILLED = 2e-3
 BASE_VOLUME = 3600.0 + 160.0 * math.pi - 4.0 * C * C
 BEND_VOLUME = T * (R + T / 2.0) / (R + K * T)  # mm3 per mm2 of the bend's developed area
 ROUND = 1.0 - math.pi / 4.0  # the area a 1 mm round fills at a square inside corner
@@ -260,7 +261,7 @@ def main():
         body = BASE_VOLUME + gained * BEND_VOLUME + 2.0 * C * C * T
         state, after = run(cli, work, case, steps + [
             {"cmd": "add_feature", "def": added}, {"expect": expect},
-            {"expect": {"body": BODY, "volume": body, "tolerance": FILLED}}],
+            {"expect": {"body": BODY, "volume": body, "tolerance": FILLED / body}}],
             queries=[{"query": "sheet_state", "body": BODY},
                      {"query": "flat_pattern", "body": BODY}])
         check(state.get("status") == "valid", f"{case}: the sheet is {state.get('status')}")
@@ -303,14 +304,14 @@ def main():
         {"expect": {"feature": "F6", "status": "ok", "bodies": 1}},
         {"cmd": "add_feature", "def": {"type": "sheet_refold", "body": BODY, "unfold": "F6"}},
         {"expect": {"feature": "F7", "status": "ok", "bodies": 1}},
-        {"expect": {"body": BODY, "volume": rounded_volume, "tolerance": FILLED}}],
+        {"expect": {"body": BODY, "volume": rounded_volume, "tolerance": FILLED / rounded_volume}}],
         queries=[{"query": "flat_pattern", "body": BODY}])[0]
     check(after.get("status") == "valid" and abs(after["area"] - (area + ROUND)) <= AREA,
           f"Unfold and Refold: the Flat Pattern is {after.get('status')}, {after.get('area')}")
     print("ok   Unfold and Refold keep the round")
     state, after = run(cli, work, "reopen", [
         {"expect": {"feature": "F5", "status": "ok"}},
-        {"expect": {"body": BODY, "volume": rounded_volume, "tolerance": FILLED}}],
+        {"expect": {"body": BODY, "volume": rounded_volume, "tolerance": FILLED / rounded_volume}}],
         opened=saved, queries=[{"query": "sheet_state", "body": BODY},
                                {"query": "flat_pattern", "body": BODY}])
     check(state.get("status") == "valid", f"reopened: the sheet is {state.get('status')}")

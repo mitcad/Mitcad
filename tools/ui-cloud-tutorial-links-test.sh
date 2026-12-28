@@ -5,7 +5,7 @@
 # service that mitcad-cli serves (cloud test-server --scenario links: the
 # course "Sketch basics"), on Xvfb, with the web browser component the build
 # made (UI_WEB_BROWSER, else <build>/browser-component; without one the test
-# is skipped):
+# is skipped, exit code 77):
 #   1. A fresh MitCad started with a lesson's link: the question, Cancel; the
 #      stand-in sent no package and nothing was installed
 #      (tools/ui-scripts/cloud-tutorial-links-cancel.mitcad-ui).
@@ -29,13 +29,12 @@ build=$(cd "$(dirname "$UI_APP")/.." && pwd)
 CLI=${UI_CLI:-$build/tools/cli/mitcad-cli}
 web_browser=${UI_WEB_BROWSER:-$build/browser-component}
 if ! [ -f "$web_browser/component.json" ] || ! compgen -G "$web_browser/mitcad-webbrowser.*" > /dev/null; then
-  echo "SKIP: UI MitCad Cloud tutorial links: no web browser component in $web_browser"
-  exit 0
+  echo "skipped: no web browser component in $web_browser"
+  exit 77
 fi
 command -v curl > /dev/null || { echo "curl is required (apt-get install curl)" >&2; exit 2; }
 mkdir -p "$root/build"
 WORK=$(mktemp -d "$root/build/ui-cloud-tutorial-links.XXXXXX")
-mkdir -p "$WORK/shots"
 SERVER=""
 stop_server() {
   [ -n "$SERVER" ] && kill "$SERVER" 2> /dev/null
@@ -92,7 +91,6 @@ wait_runner() {
 export MITCAD_TEST_CLOUD_ENABLED=1
 export MITCAD_TEST_KEYCHAIN=off
 export MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null"
-export MITCAD_CLOUD_SHOTS=$WORK/shots
 export MITCAD_TUTORIALS_DIR=$WORK/tutorials
 export MITCAD_TUTORIALS_WORK_DIR=$WORK/tutorial-designs
 export MITCAD_LIBRARIES_DIR=$WORK/libraries

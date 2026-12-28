@@ -47,6 +47,16 @@ wait-log '^Ribbon tab shown: SIMULATE_FATIGUE$'
 wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
 wait-idle
 mark
+ribbon-tab SIMULATE_DROP
+wait-log '^Ribbon tab shown: SIMULATE_DROP$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+mark
+ribbon-tab SIMULATE_VIBRATION
+wait-log '^Ribbon tab shown: SIMULATE_VIBRATION$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+mark
 ribbon-tab SIMULATE_TOPOLOGY
 wait-log '^Ribbon tab shown: SIMULATE_TOPOLOGY$'
 wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'

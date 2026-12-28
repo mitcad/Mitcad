@@ -90,8 +90,16 @@ windows() {
   done
   echo $n
 }
+# expect_windows <count> <description>: waits (10 s) until that many windows
+# run: MitCad logs a start before the program has made its window's file.
 expect_windows() {
-  [ "$(windows)" = "$1" ] || ui_fail "$2: $(windows) slicer windows run, expected $1"
+  local n
+  for _ in $(seq 1 50); do
+    n=$(windows)
+    [ "$n" = "$1" ] && break
+    sleep 0.2
+  done
+  [ "$n" = "$1" ] || ui_fail "$2: $n slicer windows run, expected $1"
   echo "ok   $2"
 }
 # started_pid: the pid of the last "Send to Slicer: started …" line.

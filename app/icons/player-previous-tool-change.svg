@@ -1,0 +1,8 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. -->
+<!-- A player's jump back to a tool change: an arrow and a cutter in its holder; mirrored in player-next-tool-change. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M10 7 L3 12 L10 17 Z" fill="#9cc0ec"/>
+  <path d="M13 3 H21 L19.5 10 H14.5 Z" fill="#c9ddf6"/>
+  <path d="M15.5 10 H18.5 V21 H15.5 Z" fill="#e07b1a"/>
+</svg>

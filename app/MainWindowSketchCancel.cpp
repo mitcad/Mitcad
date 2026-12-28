@@ -17,6 +17,7 @@
 #include "MainWindow.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 #include <QDebug>
@@ -98,8 +99,12 @@ bool MainWindow::cancelSketch() {
   const int made = std::max(0, depth - m_sketchEnterDepth);
   if (made == 0 && !created) {
     // Nothing changed: left as Finish Sketch leaves it (the timeline
-    // marker rolled forward again).
+    // marker rolled forward again), without the name typed in the palette
+    // (mitcad#6699), which stays there while the sketch stays open.
+    std::optional<QString> typed = std::exchange(m_sketchNameTyped, std::nullopt);
     if (!finishSketch()) {
+      m_sketchNameTyped = std::move(typed);
+      refreshSketchName();
       return false;
     }
     showHint(tr("Sketch %1 left; nothing was changed in it.").arg(name));

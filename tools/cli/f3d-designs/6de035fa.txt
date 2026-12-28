@@ -20,3 +20,4 @@ check memory: 3212
 check time: 233
 check script: f3d-relationship-contexts-test.cmake
 own test: up to 244 s in the bundle checks of 22.12.2026 (mitcad#6060)
+file size: 263905

@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 
 use super::cache::SOURCE;
 use super::light_results::LightResults;
-use super::{SimulationStudy, StudyBody, StudyKind};
+use super::{BodyNames, SimulationStudy, StudyBody, StudyKind};
 use crate::analysis::PhysicalProperties;
 use crate::fingerprint::Fingerprint;
 use crate::transform::Transform;
@@ -289,32 +289,33 @@ impl StudyAerodynamics {
     }
 
     /// Why a study cannot keep the values, if it cannot.
-    pub fn check(&self, study: &SimulationStudy) -> Result<(), String> {
+    pub fn check(&self, study: &SimulationStudy, names: &BodyNames<'_>) -> Result<(), String> {
         let name = &study.name;
         if study.kind != StudyKind::Aerodynamics {
             return if self.is_default() {
                 Ok(())
             } else {
                 Err(format!(
-                    "{name}: only an aerodynamics study takes an aircraft's surfaces, flight and mass"
+                    "{name}: only an aircraft study takes an aircraft's surfaces, flight and mass"
                 ))
             };
         }
-        self.check_values(study).map_err(|e| format!("{name}: {e}"))
+        self.check_values(study, names)
+            .map_err(|e| format!("{name}: {e}"))
     }
 
-    fn check_values(&self, study: &SimulationStudy) -> Result<(), String> {
+    fn check_values(&self, study: &SimulationStudy, called: &BodyNames<'_>) -> Result<(), String> {
         // Each body has one part in the aircraft.
         let mut taken = vec![false; study.bodies.len()];
         let mut take = |owner: &str, named: &[StudyBody]| {
             for body in named {
                 let i = study
                     .body_index(body.body, &body.occurrence)
-                    .map_err(|e| format!("{owner}: body {}: {e}", body.body))?;
+                    .map_err(|e| format!("{owner}: body {}: {e}", called.placed(body)))?;
                 if std::mem::replace(&mut taken[i], true) {
                     return Err(format!(
                         "{owner}: body {} is already another part of the aircraft",
-                        body.body
+                        called.placed(body)
                     ));
                 }
             }
@@ -611,7 +612,7 @@ pub fn aerodynamics_key(values: &StudyAerodynamics, bodies: &[KeyedBody]) -> Str
         target_margin: USUAL_TARGET,
         ..values.clone()
     };
-    key_of("simulation-aerodynamics-v5", &solved, bodies, true)
+    key_of("simulation-aerodynamics-v6", &solved, bodies, true)
 }
 
 /// The key of the aircraft read: the flight and the masses are left out.
@@ -1225,7 +1226,7 @@ pub fn solve_aerodynamics(
         .map_err(|e| e.to_string())?;
     let mut notes = read.notes();
     notes.extend(balance.notes.iter().cloned());
-    notes.extend(swept_alone(read));
+    aero.warnings.extend(swept_alone(read));
     let points = neutral_points(values, read, &mut model, &aero, control);
     // Cancelled on the way is no result.
     control.check().map_err(|e| e.to_string())?;

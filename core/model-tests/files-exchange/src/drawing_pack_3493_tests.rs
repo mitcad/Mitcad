@@ -12,6 +12,7 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
+use mitcad_model::exchange::LengthUnit;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -161,7 +162,7 @@ fn a_pack_writes_its_items_and_goes_on_past_a_failure() {
         (Some(4), Some(2))
     );
 
-    // STEP by the export command, in AP214 and millimetres.
+    // STEP by the export command, in millimetres.
     assert!(
         doc.kernel()
             .written
@@ -170,9 +171,15 @@ fn a_pack_writes_its_items_and_goes_on_past_a_failure() {
             .any(|(path, _, _)| *path == file("P-100.step")),
         "{answer}"
     );
+    assert_eq!(
+        doc.kernel().write_units.borrow().last(),
+        Some(&LengthUnit::Millimeter)
+    );
     // The 3MF file of the component's body, with its colour only.
     assert_eq!(items[1]["result"]["bodies"], json!([block]));
-    assert!(std::fs::metadata(file("BR-7.3mf")).unwrap().len() > 0);
+    let model = mitcad_3mf::read(&std::fs::read(file("BR-7.3mf")).unwrap()).unwrap();
+    let looks: Vec<_> = model.parts.iter().map(|part| part.color).collect();
+    assert_eq!(looks, [Some([0.0, 0.0, 1.0])]);
     // The drawing as PDF, the face's outline as DXF.
     let pdf = std::fs::read(file("P-100.pdf")).unwrap();
     assert!(pdf.starts_with(b"%PDF"));
@@ -182,7 +189,7 @@ fn a_pack_writes_its_items_and_goes_on_past_a_failure() {
     // (the words a person reads, before the places and the detail for agents)
     let refused = shown(&items[3]["error"]);
     assert!(
-        !refused.is_empty() && !refused.contains(&block),
+        refused.contains("not a sheet-metal body") && !refused.contains(&block),
         "{refused}"
     );
     assert!(!std::path::Path::new(&file("BR-7.dxf")).exists());

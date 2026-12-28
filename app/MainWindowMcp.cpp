@@ -60,14 +60,16 @@ const QString kAgentSuffix = QStringLiteral(" (agent)");
 [[noreturn]] void refuse(const QString& reason) {
   // A refusal can repeat a client's text: its log line keeps the start
   // (mitcad#935).
-  qInfo().noquote() << QStringLiteral("MCP refused: %1").arg(mcp::echoed(agentText(reason), mcp::kRefusalLogChars));
+  qInfo().noquote() << QStringLiteral("MCP refused: %1")
+                           .arg(logname::text(mcp::echoed(agentText(reason), mcp::kRefusalLogChars)));
   throw std::runtime_error(reason.toStdString());
 }
 
 // A refusal with fields of its own beside the error (mitcad#689: which
 // entry of a command array).
 [[noreturn]] void refuseWith(const QString& reason, const QJsonObject& fields) {
-  qInfo().noquote() << QStringLiteral("MCP refused: %1").arg(mcp::echoed(agentText(reason), mcp::kRefusalLogChars));
+  qInfo().noquote() << QStringLiteral("MCP refused: %1")
+                           .arg(logname::text(mcp::echoed(agentText(reason), mcp::kRefusalLogChars)));
   throw mcp::Refusal(reason, fields);
 }
 
@@ -93,7 +95,7 @@ void MainWindow::mcpRefuseBusy() const {
   }
   if (retry > 0) {
     const QString message = QStringLiteral("busy: %1; retry in %2 ms").arg(reason).arg(retry);
-    qInfo().noquote() << QStringLiteral("MCP refused: %1").arg(message);
+    qInfo().noquote() << QStringLiteral("MCP refused: %1").arg(logname::text(message));
     throw mcp::Refusal(message, {{QStringLiteral("busy"), true}, {QStringLiteral("retry_after_ms"), retry}});
   }
 }
@@ -216,13 +218,16 @@ QString MainWindow::mcpQueryStage(const QString& job) {
   if (job == QStringLiteral("interference")) {
     return tr("Checking the bodies for interference");
   }
+  if (job == QStringLiteral("manufacturing_check")) {
+    return tr("Checking whether the components can be made");
+  }
   if (job == QStringLiteral("assembly_path")) {
     return tr("Checking the path of the body");
   }
   if (job == QStringLiteral("contact_check")) {
     return tr("Checking the contacts of the joints");
   }
-  return tr("Analysing the design");
+  return tr("Analyzing the design");
 }
 
 QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
@@ -449,7 +454,8 @@ QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
       }
     } catch (const std::exception& failure) {
       // Optional guidance does not change the outcome of the applied edits.
-      qWarning().noquote() << QStringLiteral("MCP modeling hints unavailable: %1").arg(agentErrorText(failure));
+      qWarning().noquote() << QStringLiteral("MCP modeling hints unavailable: %1")
+                                  .arg(logname::text(agentErrorText(failure)));
     }
   }
   if (inSketch) {
@@ -469,7 +475,7 @@ QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
       result = parseObject(m_document->mcp_diagnose_dressups(rustStr(compactJson(result))));
     } catch (const std::exception& error) {
       qWarning().noquote() << QStringLiteral("MCP: the failed fillet's edges were not tried one at a time: %1")
-                                  .arg(agentErrorText(error));
+                                  .arg(logname::text(agentErrorText(error)));
     }
   }
   QStringList kinds;
@@ -901,11 +907,17 @@ QJsonObject MainWindow::mcpSave(const QJsonObject& arguments) {
     refuse(m_statusLabel->text().isEmpty() ? QStringLiteral("The design was not saved.") : m_statusLabel->text());
   }
   qInfo().noquote() << QStringLiteral("MCP: an agent saved %1").arg(m_filePath);
-  return {{QStringLiteral("document"), m_mcpDocumentId},
-          {QStringLiteral("path"), m_filePath},
-          {QStringLiteral("saved"), true},
-          {QStringLiteral("status"), m_statusLabel->text()},
-          {QStringLiteral("state"), query({{QStringLiteral("query"), QStringLiteral("document")}})}};
+  QJsonObject answer{{QStringLiteral("document"), m_mcpDocumentId},
+                     {QStringLiteral("path"), m_filePath},
+                     {QStringLiteral("saved"), true},
+                     {QStringLiteral("status"), m_statusLabel->text()},
+                     {QStringLiteral("state"), query({{QStringLiteral("query"), QStringLiteral("document")}})}};
+  // The files of Export on Save (mitcad#7241) only when the agent asks.
+  if (arguments.value(QStringLiteral("export_on_save")).toBool(false)) {
+    answer.insert(QStringLiteral("exported"),
+                  exportSavedForAgent(arguments.value(QStringLiteral("overwrite")).toBool(false)));
+  }
+  return answer;
 }
 
 QJsonObject MainWindow::mcpOpen(const QJsonObject& arguments) {
@@ -1178,7 +1190,43 @@ void MainWindow::setMcpUnavailable(const QString& reason) {
   m_agentIndicator->setUnavailable(reason);
 }
 
+namespace {
+
+// A call that leaves the window as it is: it reads, or moves the camera
+// alone.
+bool leavesWindow(const QString& name, const QJsonObject& arguments) {
+  static const QStringList reads{
+      QStringLiteral("document_list"), QStringLiteral("ui_state"),       QStringLiteral("ui_log"),
+      QStringLiteral("ui_screenshot"), QStringLiteral("ui_camera"),      QStringLiteral("ui_pick"),
+      QStringLiteral("ui_bounds"),     QStringLiteral("ui_navigate"),    QStringLiteral("model_query"),
+      QStringLiteral("model_export"),  QStringLiteral("model_reference"), QStringLiteral("model_render")};
+  if (reads.contains(name)) {
+    return true;
+  }
+  if (name == QStringLiteral("ui_guide")) {
+    return arguments.value(QStringLiteral("action")).toString(QStringLiteral("state")) == QStringLiteral("state");
+  }
+  if (name == QStringLiteral("ui_dialog")) {
+    return arguments.value(QStringLiteral("read")).toBool(false);
+  }
+  return name == QStringLiteral("ui_command") && arguments.contains(QStringLiteral("search"));
+}
+
+} // namespace
+
 QJsonObject MainWindow::mcpTool(const QString& name, const QJsonObject& arguments) {
+  const QPointer<MainWindow> window(this);
+  const QJsonObject answer = runMcpTool(name, arguments);
+  // Whatever else an agent did may have changed an open panel or moved its
+  // buttons (mitcad#7113). A refused call did not, but for a ui_command that
+  // filled some inputs before the refusal: scriptInputs notes it itself.
+  if (window && m_session && !leavesWindow(name, arguments)) {
+    m_session->noteAgentChange();
+  }
+  return answer;
+}
+
+QJsonObject MainWindow::runMcpTool(const QString& name, const QJsonObject& arguments) {
   Q_ASSERT(QThread::currentThread() == thread());
   if (name == QStringLiteral("document_list")) {
     // With the folders document_save's path and document_open may use

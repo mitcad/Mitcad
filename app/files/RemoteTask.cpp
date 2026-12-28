@@ -347,7 +347,10 @@ void RemoteTask::poll() {
   if (text != m_text || percent != m_percent) {
     m_text = text;
     m_percent = percent;
-    emit progressed(m_text, m_percent);
+    // `text`, not m_text: a modal QProgressDialog's setValue in a slot turns
+    // the event loop, where this task may finish and be deleted before the
+    // slot reads the text (mitcad#7095).
+    emit progressed(text, percent);
   }
 }
 

@@ -76,9 +76,7 @@ for problem in 'TestDriver: FAIL' 'OCCT view event failed'; do
   ui_expect_no_log "$problem" "$frontend: no $problem"
 done
 if [ "$UI_FAILURES" -gt 0 ]; then exit 1; fi
-# Check ordinary paint logs before each actual WindowServer capture. The
-# later -reference-composite images manually paint the overlays, so they
-# provide geometry context only and never stand in for those paint logs.
+# Check ordinary paint logs before each actual WindowServer capture.
 python3 - "$UI_LOG_FILE" "$frontend" <<'PYTHON'
 import re, sys
 from pathlib import Path

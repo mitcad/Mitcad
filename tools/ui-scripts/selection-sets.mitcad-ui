@@ -165,7 +165,6 @@ expect-no-log '^Context menu disabled: '
 wait-log '^Remove Set Favourites: 3 items stay\?$'
 # The question, not the title: macOS message boxes have no title.
 focus-dialog '^Remove the selection set Favourites\?$'
-screenshot '${MITCAD_TEST_WORK}/remove-set-question.png'
 key Escape
 wait-log '^Remove Set Favourites cancelled$'
 focus-main

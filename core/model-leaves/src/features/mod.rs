@@ -18,3 +18,5 @@ pub mod measured_parameter;
 pub mod mesh_convert;
 pub mod shaft_groove;
 pub mod shaft_spline;
+// Living Hinge (mitcad#7214).
+pub mod living_hinge;

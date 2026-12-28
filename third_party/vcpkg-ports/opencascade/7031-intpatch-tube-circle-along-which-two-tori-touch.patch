@@ -1,0 +1,764 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch: the section of two tori that touch along a tube circle, in closed
+form (mitcad#7031, a follow-up of mitcad#6899).
+
+Two tori of one tube radius whose centre circles lie in one plane and touch (a
+rounding along an arc and the one that goes on from it round a corner) touch
+along the whole tube circle round that point. They were walked
+(IntPatch_PrmPrmIntersection), and a walk goes along the cross product of the
+two normals, which is nothing along that circle:
+
+- Sections 16 to 18 mm wide: a line on the circle went from the middle of the
+  tube to the tip of a spindle torus, 14.13 mm, in one step, and took 34 more
+  points within 0.0001 mm there, where U turns by 2.8. The 2D curve on that
+  torus spread the turn over the one long step, 17.4 mm off.
+- Sections 0.03 to 0.14 mm wide: a line on the other curve, along which the
+  two cross, left it just before that curve ends at the circle's top or
+  bottom. Its last step went on along the circle to the face's bound, 0.21 mm,
+  while U turned by 2.3.
+- Of the circle itself there was often no line at all.
+
+IntPatch_TouchingTori, new, gives the whole section instead of the walk: the
+circle, and the other curve, which is known in closed form too (the formulas
+are at the top of the file) and meets the circle at its top and bottom only.
+The circle is a circle, its 2D curves are lines; the other curve's points are
+computed, not walked, close together where it bends. Both end at the faces'
+bounds and at each other. This holds for circles that touch from inside or
+outside, for any order of the tori and either direction of their axes.
+
+It is used where the tori are such a pair within 1.e-7 in all. The walk stays
+for all others, among them two pairs that are nearly degenerate: tori nearly
+on each other (centres nearer than a hundredth of the tube radius), and those
+whose centres are a tube radius apart to a thousandth, where the two nearly
+touch a second time.
+
+No tolerance is raised and no input changed.
+
+The patch's test and its proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7031.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/FILES.cmake b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/FILES.cmake
+index bceb2d0e..71ec2ad2 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/FILES.cmake
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/FILES.cmake
+@@ -89,6 +89,8 @@ set(OCCT_IntPatch_FILES
+   IntPatch_TheSegmentOfTheSOnBounds_0.cxx
+   IntPatch_TheSurfFunction.hxx
+   IntPatch_TheSurfFunction_0.cxx
++  IntPatch_TouchingTori.cxx
++  IntPatch_TouchingTori.hxx
+   IntPatch_WLine.cxx
+   IntPatch_WLine.hxx
+   IntPatch_WLine.lxx
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+index 476a3921..95edf887 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+@@ -24,6 +24,7 @@
+ #include <IntPatch_ImpPrmIntersection.hxx>
+ #include <IntPatch_PrmPrmIntersection.hxx>
+ #include <IntPatch_PointLine.hxx>
++#include <IntPatch_TouchingTori.hxx>
+ #include <IntPatch_WLineTool.hxx>
+ 
+ #include <ProjLib_ProjectOnPlane.hxx>
+@@ -1667,6 +1668,16 @@ void IntPatch_Intersection::ParamParamPerfom(const occ::handle<Adaptor3d_Surface
+                                              const GeomAbs_SurfaceType               typs1,
+                                              const GeomAbs_SurfaceType               typs2)
+ {
++  // Two tori that touch along a tube circle have an exact section, and a walk
++  // along the circle has no direction to go (mitcad#7031)
++  if (IntPatch_TouchingTori::Perform(theS1, theS2, slin))
++  {
++    done = true;
++    tgte = false;
++    empt = slin.IsEmpty();
++    return;
++  }
++
+   IntPatch_PrmPrmIntersection interpp;
+   //
+   if (!theD1->DomainIsInfinite() && !theD2->DomainIsInfinite())
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TouchingTori.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TouchingTori.cxx
+new file mode 100644
+index 00000000..218e0a70
+--- /dev/null
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TouchingTori.cxx
+@@ -0,0 +1,631 @@
++// This file is part of Open CASCADE Technology software library.
++//
++// This library is free software; you can redistribute it and/or modify it under
++// the terms of the GNU Lesser General Public License version 2.1 as published
++// by the Free Software Foundation, with special exception defined in the file
++// OCCT_LGPL_EXCEPTION.txt. Consult the file LICENSE_LGPL_21.txt included in OCCT
++// distribution for complete text of the license and disclaimer of any warranty.
++//
++// Alternatively, this file may be used under the terms of Open CASCADE
++// commercial license or contractual agreement.
++
++#include <IntPatch_TouchingTori.hxx>
++
++#include <IntPatch_GLine.hxx>
++#include <IntPatch_Point.hxx>
++#include <IntPatch_WLine.hxx>
++#include <IntSurf_LineOn2S.hxx>
++#include <IntSurf_PntOn2S.hxx>
++#include <Precision.hxx>
++#include <gp_Ax2.hxx>
++#include <gp_Circ.hxx>
++#include <gp_Dir.hxx>
++#include <gp_Pnt.hxx>
++#include <gp_Torus.hxx>
++#include <gp_Vec.hxx>
++#include <gp_XYZ.hxx>
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <utility>
++#include <vector>
++
++// Both tori have the tube radius r, their centre circles the radii R1 >= R2
++// and the centres O1 and O2, d apart; e is the direction from O1 to O2, z the
++// axes'. The circles touch at O1 + R1 e, from inside (d = R1 - R2) or from
++// outside (d = R1 + R2). With T = R2 inside and T = -R2 outside, d = R1 - T.
++//
++// A point at the height h over the plane lies on a torus where it is
++// R + w or R - w from the axis, w * w + h * h = r * r. So the section's points
++// at the height h are those where two circles about O1 and O2 meet:
++// - of the radii |R1 + w| and |T + w|: they touch, always on the line of the
++//   centres, at O1 + (R1 + w) e. These are the points of the tube circle round
++//   the point where the centre circles touch.
++// - of the radii |R1 - w| and |T + w|, w from -r to r: at
++//     x = R1 - w (R1 + T) / d,  y * y = 4 R1 T w (d - w) / (d * d)
++//   from O1 along e and across it. From inside that is a curve for
++//   0 <= w <= d, from outside for w <= 0 (and for w >= d, which takes tubes
++//   wider than d: such pairs are left to the walk).
++// The two meet where w = 0: at the top and the bottom of the tube circle.
++// The curve runs through these points across the circle's plane.
++
++namespace
++{
++constexpr double THE_TWO_PI = 2. * M_PI;
++
++//! The tolerance of a point's parameters at a face's bounds, as in
++//! GeomInt_LineConstructor.
++constexpr double THE_TOL_PAR = 35. * Precision::PConfusion();
++
++//! One of the tori and its bounds.
++struct TouchingTorus
++{
++  gp_Torus Torus;
++  double   UFirst, ULast, VFirst, VLast;
++  double   AxisSign; //!< of its axis along z
++  double   TubeSign; //!< of the way out from its axis along e, where they touch
++};
++
++using Params = std::array<double, 4>; //!< U and V on the first torus, on the second
++
++//! theValue less whole turns, from theFirst on.
++double fromFirst(const double theValue, const double theFirst)
++{
++  double aValue = theValue - THE_TWO_PI * std::floor((theValue - theFirst) / THE_TWO_PI);
++  if (aValue >= theFirst + THE_TWO_PI - THE_TOL_PAR)
++  {
++    aValue -= THE_TWO_PI;
++  }
++  return aValue;
++}
++
++//! Whether an angle lies within the bounds.
++bool isWithin(const double theValue, const double theFirst, const double theLast)
++{
++  return fromFirst(theValue, theFirst) <= theLast + THE_TOL_PAR;
++}
++
++class TouchingToriSection
++{
++public:
++  bool Init(const occ::handle<Adaptor3d_Surface>& theS1, const occ::handle<Adaptor3d_Surface>& theS2);
++
++  void AddLines(NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines) const;
++
++private:
++  //! A point of the crossing curve, by w, h and y above.
++  struct Place
++  {
++    double W, H, Y;
++  };
++
++  //! The point at theT, from 0 (at the circle) to 2 Pi, of the loop above the
++  //! plane (theLoop 1) or below it (-1); the one loop round both is 1.
++  Place placeAt(const double theT, const int theLoop) const;
++
++  gp_Pnt pointAt(const Place& thePlace) const;
++  Params paramsAt(const Place& thePlace) const;
++  double xAt(const double theW) const { return myR1 - theW * (myR1 + myT) / myD; }
++
++  //! Adds where the loop crosses the bounds of the torus theI.
++  void addBounds(const int theI, const int theLoop, std::vector<double>& theTs) const;
++  void addPlace(const double theW, const double theH, std::vector<double>& theTs, const double theYSign) const;
++
++  //! Adds the lines of a loop; theTop, theBottom: whether one ends there.
++  void addLoop(const int                                         theLoop,
++               NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines,
++               bool&                                             theTop,
++               bool&                                             theBottom) const;
++  void addWLine(const int                                         theLoop,
++                const double                                      theT1,
++                const double                                      theT2,
++                NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines) const;
++  void addCircle(const bool                                        theTop,
++                 const bool                                        theBottom,
++                 NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines) const;
++
++  bool   isWithinBounds(const Params& theParams) const;
++  Params circleParams(const double theAngle) const;
++
++  IntPatch_Point vertex(const gp_Pnt& theP, const Params& theParams, const double theParameter) const;
++
++  std::array<occ::handle<Adaptor3d_Surface>, 2> mySurfs; //!< as given
++  std::array<TouchingTorus, 2>                  myTori;  //!< the wider one first
++  bool   myIsSwapped = false; //!< the wider one is the second surface
++  gp_XYZ myO, myE, myS, myZ;  //!< O1, e, z x e and z
++  double myR = 0., myR1 = 0., myT = 0., myD = 0.;
++  double myInside = 1.; //!< 1 where the circles touch from inside, else -1
++  bool   myIsOneLoop = true;
++};
++
++//=================================================================================================
++
++bool TouchingToriSection::Init(const occ::handle<Adaptor3d_Surface>& theS1,
++                               const occ::handle<Adaptor3d_Surface>& theS2)
++{
++  mySurfs     = {theS1, theS2};
++  myIsSwapped = theS1->Torus().MajorRadius() < theS2->Torus().MajorRadius();
++  for (int i = 0; i < 2; ++i)
++  {
++    const Adaptor3d_Surface& aS = *mySurfs[myIsSwapped ? 1 - i : i];
++    myTori[i].Torus             = aS.Torus();
++    myTori[i].UFirst            = aS.FirstUParameter();
++    myTori[i].ULast             = aS.LastUParameter();
++    myTori[i].VFirst            = aS.FirstVParameter();
++    myTori[i].VLast             = aS.LastVParameter();
++  }
++  const gp_Torus& aT1 = myTori[0].Torus;
++  const gp_Torus& aT2 = myTori[1].Torus;
++  myR                 = aT1.MinorRadius();
++  myR1                = aT1.MajorRadius();
++  const double aR2    = aT2.MajorRadius();
++  if (aR2 <= Precision::Confusion() || myR <= Precision::Confusion())
++  {
++    return false;
++  }
++  myZ                = aT1.Axis().Direction().XYZ();
++  const gp_XYZ aZ2   = aT2.Axis().Direction().XYZ();
++  myTori[0].AxisSign = 1.;
++  myTori[1].AxisSign = myZ.Dot(aZ2) < 0. ? -1. : 1.;
++
++  const gp_XYZ aO1O2  = aT2.Location().XYZ() - aT1.Location().XYZ();
++  const double aUp    = aO1O2.Dot(myZ);
++  const gp_XYZ aFlat  = aO1O2 - myZ * aUp;
++  const double aApart = aFlat.Modulus();
++  myInside            = std::abs(aApart - (myR1 - aR2)) < std::abs(aApart - (myR1 + aR2)) ? 1. : -1.;
++  myTori[0].TubeSign  = 1.;
++  myTori[1].TubeSign  = myInside;
++  myT                 = myInside * aR2;
++  myD                 = myR1 - myT;
++  // How far the surfaces are from such a pair
++  const double aOff = std::abs(aUp) + std::abs(aApart - myD) + std::abs(myR - aT2.MinorRadius())
++                      + myZ.Crossed(aZ2).Modulus() * (myR1 + myR);
++  if (aOff > Precision::Confusion())
++  {
++    return false;
++  }
++  // Nearly one torus, and nearly a second point where the two touch, at w = d
++  if (myD < 0.01 * myR || std::abs(myD - myR) < 0.001 * myR)
++  {
++    return false;
++  }
++  myIsOneLoop = myD > myR;
++  if (!myIsOneLoop && myInside < 0.)
++  {
++    return false;
++  }
++  myE = aFlat / aApart;
++  myS = myZ.Crossed(myE);
++  // Measured from the small torus: its own points are exact, however small
++  // its centre circle is
++  myO = aT2.Location().XYZ() - myE * myD;
++  return true;
++}
++
++//=================================================================================================
++
++TouchingToriSection::Place TouchingToriSection::placeAt(const double theT, const int theLoop) const
++{
++  const double aSin = std::sin(0.5 * theT), aCos = std::cos(0.5 * theT);
++  Place        aPlace;
++  if (myIsOneLoop)
++  {
++    // The angle round the tube goes from the top (0) to the bottom (Pi) and
++    // back; as the square of the sine, as y goes as the root of w
++    const double aDown = M_PI * aSin * aSin, aLeft = M_PI * aCos * aCos;
++    aPlace.W = myInside * myR * std::sin(std::min(aDown, aLeft));
++    aPlace.H = myR * (aDown < aLeft ? std::cos(aDown) : -std::cos(aLeft));
++    aPlace.Y = 2. * std::sqrt(std::max(0., myR1 * myT * aPlace.W * (myD - aPlace.W))) / myD;
++    if (theT > M_PI)
++    {
++      aPlace.Y = -aPlace.Y;
++    }
++  }
++  else
++  {
++    aPlace.W = myD * aSin * aSin;
++    aPlace.H = theLoop * std::sqrt(std::max(0., (myR - aPlace.W) * (myR + aPlace.W)));
++    aPlace.Y = 2. * std::sqrt(myR1 * myT) * aSin * aCos;
++  }
++  return aPlace;
++}
++
++//=================================================================================================
++
++gp_Pnt TouchingToriSection::pointAt(const Place& thePlace) const
++{
++  return gp_Pnt(myO + myE * xAt(thePlace.W) + myS * thePlace.Y + myZ * thePlace.H);
++}
++
++//=================================================================================================
++
++Params TouchingToriSection::paramsAt(const Place& thePlace) const
++{
++  Params aRes;
++  for (int i = 0; i < 2; ++i)
++  {
++    const gp_Ax3& aPos = myTori[i].Torus.Position();
++    // From the axis outwards; the second torus's axis is d along e
++    const double aX   = i == 0 ? xAt(thePlace.W) : myT - thePlace.W * (myR1 + myT) / myD;
++    const gp_XYZ aOut = myE * aX + myS * thePlace.Y;
++    // How far the point is outside the centre circle
++    const double aTube = i == 0 ? -thePlace.W : myInside * thePlace.W;
++    const int    aFrom = (i == 0) == myIsSwapped ? 2 : 0;
++    aRes[aFrom]        = std::atan2(aOut.Dot(aPos.YDirection().XYZ()), aOut.Dot(aPos.XDirection().XYZ()));
++    aRes[aFrom + 1]    = std::atan2(myTori[i].AxisSign * thePlace.H, aTube);
++  }
++  return aRes;
++}
++
++//=================================================================================================
++
++Params TouchingToriSection::circleParams(const double theAngle) const
++{
++  Params aRes;
++  for (int i = 0; i < 2; ++i)
++  {
++    const gp_Ax3& aPos  = myTori[i].Torus.Position();
++    const gp_XYZ  aOut  = myE * myTori[i].TubeSign;
++    const int     aFrom = (i == 0) == myIsSwapped ? 2 : 0;
++    aRes[aFrom]     = std::atan2(aOut.Dot(aPos.YDirection().XYZ()), aOut.Dot(aPos.XDirection().XYZ()));
++    aRes[aFrom + 1] = std::atan2(myTori[i].AxisSign * std::sin(theAngle),
++                                 myTori[i].TubeSign * std::cos(theAngle));
++  }
++  return aRes;
++}
++
++//=================================================================================================
++
++bool TouchingToriSection::isWithinBounds(const Params& theParams) const
++{
++  for (int i = 0; i < 2; ++i)
++  {
++    const TouchingTorus& aT    = myTori[i];
++    const int            aFrom = (i == 0) == myIsSwapped ? 2 : 0;
++    if (!isWithin(theParams[aFrom], aT.UFirst, aT.ULast)
++        || !isWithin(theParams[aFrom + 1], aT.VFirst, aT.VLast))
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//=================================================================================================
++
++void TouchingToriSection::addPlace(const double         theW,
++                                   const double         theH,
++                                   std::vector<double>& theTs,
++                                   const double         theYSign) const
++{
++  double aPart; // the square of the sine of half the parameter
++  if (myIsOneLoop)
++  {
++    aPart = std::atan2(std::abs(theW), theH) / M_PI;
++  }
++  else
++  {
++    aPart = theW / myD;
++  }
++  const double aT = 2. * std::asin(std::sqrt(std::min(1., std::max(0., aPart))));
++  theTs.push_back(theYSign < 0. ? THE_TWO_PI - aT : aT);
++}
++
++//=================================================================================================
++
++void TouchingToriSection::addBounds(const int            theI,
++                                    const int            theLoop,
++                                    std::vector<double>& theTs) const
++{
++  const TouchingTorus& aTorus = myTori[theI];
++  const gp_Ax3&        aPos   = aTorus.Torus.Position();
++  const double         aTurn  = (myR1 + myT) / myD;
++  const double         aWMax  = std::min(myR, myD);
++  // Along V: the half plane of a U from the axis meets the curve at one w (a
++  // conic's points by the angle at its focus)
++  for (const double aU : {aTorus.UFirst, aTorus.ULast})
++  {
++    const gp_XYZ aDir =
++      aPos.XDirection().XYZ() * std::cos(aU) + aPos.YDirection().XYZ() * std::sin(aU);
++    const double aCos = aDir.Dot(myE) * aTorus.TubeSign;
++    const double aSin = aDir.Dot(myS);
++    // 1 - cos, exact near the circle
++    const double aLess = aCos > 0. ? aSin * aSin / (1. + aCos) : 1. - aCos;
++    const double aDiv  = theI == 0 ? aTurn - aCos : aTurn + aCos;
++    if (std::abs(aDiv) <= gp::Resolution())
++    {
++      continue;
++    }
++    const double aW = (theI == 0 ? myR1 : myT) * aLess / aDiv;
++    if (aW * myInside < 0. || std::abs(aW) > aWMax)
++    {
++      continue;
++    }
++    const double aH = std::sqrt(std::max(0., (myR - aW) * (myR + aW)));
++    if (myIsOneLoop)
++    {
++      addPlace(aW, aH, theTs, aSin);
++      addPlace(aW, -aH, theTs, aSin);
++    }
++    else
++    {
++      addPlace(aW, theLoop * aH, theTs, aSin);
++    }
++  }
++  // Along U
++  for (const double aV : {aTorus.VFirst, aTorus.VLast})
++  {
++    const double aW = myR * std::cos(aV) * (theI == 0 ? -1. : myInside);
++    const double aH = myR * std::sin(aV) * aTorus.AxisSign;
++    if (aW * myInside < 0. || std::abs(aW) > aWMax || (!myIsOneLoop && aH * theLoop < 0.))
++    {
++      continue;
++    }
++    addPlace(aW, aH, theTs, 1.);
++    addPlace(aW, aH, theTs, -1.);
++  }
++}
++
++//=================================================================================================
++
++IntPatch_Point TouchingToriSection::vertex(const gp_Pnt& theP,
++                                           const Params& theParams,
++                                           const double  theParameter) const
++{
++  IntPatch_Point aVertex;
++  aVertex.SetValue(theP, Precision::Confusion(), false);
++  aVertex.SetParameters(theParams[0], theParams[1], theParams[2], theParams[3]);
++  aVertex.SetParameter(theParameter);
++  return aVertex;
++}
++
++//=================================================================================================
++
++void TouchingToriSection::addLoop(const int                                         theLoop,
++                                  NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines,
++                                  bool&                                             theTop,
++                                  bool&                                             theBottom) const
++{
++  // Its lines end where it meets the circle, half way round and at the bounds
++  std::vector<double> aTs;
++  addBounds(0, theLoop, aTs);
++  addBounds(1, theLoop, aTs);
++  std::vector<double> anEnds = {0., M_PI, THE_TWO_PI};
++  for (const double aT : aTs)
++  {
++    const gp_Pnt aP     = pointAt(placeAt(aT, theLoop));
++    const bool   isKnown = std::any_of(anEnds.begin(), anEnds.end(), [&](const double theEnd) {
++      return std::abs(theEnd - aT) < 0.1
++             && pointAt(placeAt(theEnd, theLoop)).Distance(aP) <= Precision::Confusion();
++    });
++    if (!isKnown)
++    {
++      anEnds.push_back(aT);
++    }
++  }
++  std::sort(anEnds.begin(), anEnds.end());
++  for (size_t i = 0; i + 1 < anEnds.size(); ++i)
++  {
++    const double aT1 = anEnds[i], aT2 = anEnds[i + 1];
++    if (!isWithinBounds(paramsAt(placeAt(0.5 * (aT1 + aT2), theLoop))))
++    {
++      continue;
++    }
++    addWLine(theLoop, aT1, aT2, theLines);
++    for (const double aT : {aT1, aT2})
++    {
++      const bool isHalfWay = aT == M_PI;
++      if ((aT == 0. || aT == THE_TWO_PI) || (isHalfWay && myIsOneLoop))
++      {
++        (isHalfWay || theLoop < 0 ? theBottom : theTop) = true;
++      }
++    }
++  }
++}
++
++//=================================================================================================
++
++void TouchingToriSection::addWLine(const int                                         theLoop,
++                                   const double                                      theT1,
++                                   const double                                      theT2,
++                                   NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines) const
++{
++  // Points so near each other that the polyline through them keeps to the
++  // curve, and that the parameters turn little from one to the next (near the
++  // circle the curve turns within twice the small torus's radius)
++  const double        aMaxOff = std::max(1.e-5, 1.e-7 * myR);
++  constexpr double    aMaxTurn  = 0.1;
++  constexpr int       aNbFirst  = 8;
++  constexpr double    aMinPart  = 1. / 65536.;
++  const double        aMinStep  = (theT2 - theT1) * aMinPart;
++  std::vector<double> aTs       = {theT1};
++  std::vector<double> aStack;
++  for (int i = aNbFirst; i > 0; --i)
++  {
++    aStack.push_back(theT1 + (theT2 - theT1) * i / aNbFirst);
++  }
++  while (!aStack.empty())
++  {
++    const double aTa = aTs.back(), aTb = aStack.back(), aTm = 0.5 * (aTa + aTb);
++    const Place  aA = placeAt(aTa, theLoop), aB = placeAt(aTb, theLoop), aM = placeAt(aTm, theLoop);
++    const gp_XYZ aP     = pointAt(aA).XYZ();
++    const gp_XYZ aChord = pointAt(aB).XYZ() - aP, aToMid = pointAt(aM).XYZ() - aP;
++    const double aLen   = aChord.Modulus();
++    const double anOff =
++      aLen > gp::Resolution() ? aChord.Crossed(aToMid).Modulus() / aLen : aToMid.Modulus();
++    const Params aPa = paramsAt(aA), aPm = paramsAt(aM);
++    bool         isFine = anOff <= aMaxOff;
++    for (int i = 0; i < 4 && isFine; ++i)
++    {
++      isFine = std::abs(std::remainder(aPm[i] - aPa[i], THE_TWO_PI)) <= 0.5 * aMaxTurn;
++    }
++    if (isFine || aTb - aTa <= aMinStep)
++    {
++      aTs.push_back(aTb);
++      aStack.pop_back();
++    }
++    else
++    {
++      aStack.push_back(aTm);
++    }
++  }
++
++  // The parameters: within the bounds in the middle, from there on without a
++  // jump of a turn
++  const int           aNb = static_cast<int>(aTs.size());
++  std::vector<gp_Pnt> aPnts(aNb);
++  std::vector<Params> aPars(aNb);
++  for (int i = 0; i < aNb; ++i)
++  {
++    const Place aPlace = placeAt(aTs[i], theLoop);
++    aPnts[i]           = pointAt(aPlace);
++    aPars[i]           = paramsAt(aPlace);
++  }
++  const int aMid = aNb / 2;
++  for (int i = 0; i < 2; ++i)
++  {
++    const TouchingTorus& aT    = myTori[i];
++    const int            aFrom = (i == 0) == myIsSwapped ? 2 : 0;
++    aPars[aMid][aFrom]         = fromFirst(aPars[aMid][aFrom], aT.UFirst);
++    aPars[aMid][aFrom + 1]     = fromFirst(aPars[aMid][aFrom + 1], aT.VFirst);
++  }
++  const auto follow = [&aPars](const int theI, const int theBefore) {
++    for (int k = 0; k < 4; ++k)
++    {
++      const double aWas = aPars[theBefore][k];
++      aPars[theI][k]    = aWas + std::remainder(aPars[theI][k] - aWas, THE_TWO_PI);
++    }
++  };
++  for (int i = aMid - 1; i >= 0; --i)
++  {
++    follow(i, i + 1);
++  }
++  for (int i = aMid + 1; i < aNb; ++i)
++  {
++    follow(i, i - 1);
++  }
++
++  occ::handle<IntSurf_LineOn2S> aLine = new IntSurf_LineOn2S();
++  for (int i = 0; i < aNb; ++i)
++  {
++    IntSurf_PntOn2S aPnt;
++    aPnt.SetValue(aPnts[i], aPars[i][0], aPars[i][1], aPars[i][2], aPars[i][3]);
++    aLine->Add(aPnt);
++  }
++
++  // The transitions, as the walk's lines have them
++  const Params& aP = aPars[aMid];
++  gp_Pnt        aPnt;
++  gp_Vec        aD1U, aD1V, aD2U, aD2V;
++  mySurfs[0]->D1(aP[0], aP[1], aPnt, aD1U, aD1V);
++  mySurfs[1]->D1(aP[2], aP[3], aPnt, aD2U, aD2V);
++  const gp_Vec aTangent(aPnts[aMid - 1], aPnts[aMid + 1]);
++  const bool   isOut = aTangent.DotCross(aD2U.Crossed(aD2V), aD1U.Crossed(aD1V)) > 0.;
++
++  occ::handle<IntPatch_WLine> aWLine = new IntPatch_WLine(aLine,
++                                                          false,
++                                                          isOut ? IntSurf_Out : IntSurf_In,
++                                                          isOut ? IntSurf_In : IntSurf_Out);
++  aWLine->SetCreatingWayInfo(IntPatch_WLine::IntPatch_WLPrmPrm);
++  // Its points are where they have to be
++  aWLine->EnablePurging(false);
++  aWLine->AddVertex(vertex(aPnts.front(), aPars.front(), 1.));
++  aWLine->AddVertex(vertex(aPnts.back(), aPars.back(), aNb));
++  theLines.Append(aWLine);
++}
++
++//=================================================================================================
++
++void TouchingToriSection::addCircle(const bool                                        theTop,
++                                    const bool                                        theBottom,
++                                    NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines) const
++{
++  // It starts where the first torus's V does. Its parts end at the bounds
++  // along V and where the other curve ends on it
++  const double        aStart = myTori[0].VFirst * myTori[0].AxisSign;
++  std::vector<double> anAngles;
++  const auto          addAngle = [&](const double theAngle) {
++    const double anAngle = fromFirst(theAngle, aStart) - aStart;
++    if (std::none_of(anAngles.begin(), anAngles.end(), [&](const double theOther) {
++          return std::abs(theOther - anAngle) * myR <= Precision::Confusion();
++        }))
++    {
++      anAngles.push_back(anAngle);
++    }
++  };
++  addAngle(aStart);
++  if (theTop)
++  {
++    addAngle(M_PI_2);
++  }
++  if (theBottom)
++  {
++    addAngle(-M_PI_2);
++  }
++  for (const TouchingTorus& aT : myTori)
++  {
++    for (const double aV : {aT.VFirst, aT.VLast})
++    {
++      addAngle(std::atan2(aT.AxisSign * std::sin(aV), aT.TubeSign * std::cos(aV)));
++    }
++  }
++  std::sort(anAngles.begin(), anAngles.end());
++  bool isIn = false;
++  for (size_t i = 0; i < anAngles.size() && !isIn; ++i)
++  {
++    const double aNext = i + 1 < anAngles.size() ? anAngles[i + 1] : THE_TWO_PI;
++    isIn               = isWithinBounds(circleParams(aStart + 0.5 * (anAngles[i] + aNext)));
++  }
++  if (!isIn)
++  {
++    return;
++  }
++
++  const gp_XYZ aCenter = myO + myE * myR1;
++  const gp_XYZ aX      = myE * std::cos(aStart) + myZ * std::sin(aStart);
++  const gp_Circ aCircle(gp_Ax2(gp_Pnt(aCenter), gp_Dir(myE.Crossed(myZ)), gp_Dir(aX)), myR);
++  occ::handle<IntPatch_GLine> aGLine = new IntPatch_GLine(aCircle, true);
++  for (const double anAngle : anAngles)
++  {
++    const double aT = aStart + anAngle;
++    const gp_Pnt aP(aCenter + (myE * std::cos(aT) + myZ * std::sin(aT)) * myR);
++    aGLine->AddVertex(vertex(aP, circleParams(aT), anAngle));
++  }
++  theLines.Append(aGLine);
++}
++
++//=================================================================================================
++
++void TouchingToriSection::AddLines(NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines) const
++{
++  NCollection_Sequence<occ::handle<IntPatch_Line>> aCrossing;
++  bool                                             isTop = false, isBottom = false;
++  addLoop(1, aCrossing, isTop, isBottom);
++  if (!myIsOneLoop)
++  {
++    addLoop(-1, aCrossing, isTop, isBottom);
++  }
++  addCircle(isTop, isBottom, theLines);
++  theLines.Append(aCrossing);
++}
++} // namespace
++
++//=================================================================================================
++
++bool IntPatch_TouchingTori::Perform(const occ::handle<Adaptor3d_Surface>&             theS1,
++                                    const occ::handle<Adaptor3d_Surface>&             theS2,
++                                    NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines)
++{
++  if (theS1->GetType() != GeomAbs_Torus || theS2->GetType() != GeomAbs_Torus)
++  {
++    return false;
++  }
++  TouchingToriSection aSection;
++  if (!aSection.Init(theS1, theS2))
++  {
++    return false;
++  }
++  aSection.AddLines(theLines);
++  return true;
++}
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TouchingTori.hxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TouchingTori.hxx
+new file mode 100644
+index 00000000..229c4f27
+--- /dev/null
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TouchingTori.hxx
+@@ -0,0 +1,38 @@
++// This file is part of Open CASCADE Technology software library.
++//
++// This library is free software; you can redistribute it and/or modify it under
++// the terms of the GNU Lesser General Public License version 2.1 as published
++// by the Free Software Foundation, with special exception defined in the file
++// OCCT_LGPL_EXCEPTION.txt. Consult the file LICENSE_LGPL_21.txt included in OCCT
++// distribution for complete text of the license and disclaimer of any warranty.
++//
++// Alternatively, this file may be used under the terms of Open CASCADE
++// commercial license or contractual agreement.
++
++#ifndef _IntPatch_TouchingTori_HeaderFile
++#define _IntPatch_TouchingTori_HeaderFile
++
++#include <Adaptor3d_Surface.hxx>
++#include <IntPatch_Line.hxx>
++#include <NCollection_Sequence.hxx>
++#include <Standard_DefineAlloc.hxx>
++
++//! The section of two tori of one tube radius whose centre circles lie in one
++//! plane and touch (mitcad#7031). They touch along the whole tube circle round
++//! that point, where a walk has no direction to go, and cross along one more
++//! curve that meets the circle at its top and bottom. Both are known exactly.
++class IntPatch_TouchingTori
++{
++public:
++  DEFINE_STANDARD_ALLOC
++
++  //! Makes the lines of the section of theS1 and theS2 within their bounds:
++  //! the circle as a GLine, the other curve as WLines whose points lie on it.
++  //! Returns false, with theLines as they were, when the surfaces are not such
++  //! a pair.
++  Standard_EXPORT static bool Perform(const occ::handle<Adaptor3d_Surface>&             theS1,
++                                      const occ::handle<Adaptor3d_Surface>&             theS2,
++                                      NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines);
++};
++
++#endif // _IntPatch_TouchingTori_HeaderFile

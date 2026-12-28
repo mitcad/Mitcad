@@ -56,9 +56,12 @@ wait-log '^Start page community row: shown$' 10
 wait-log '^Start page community row at ' 10
 expect-never '^Cloud community: search'
 
-# 3. The categories and the cards.
+# 3. The categories and the cards. The row is the last under the projects,
+# which the sign-in fills: in session 0's 1024 x 768 window on Windows they
+# push it below the page's edge, where it logs no place, and the one logged
+# before is no longer its own.
+reveal-widget startPageCommunityRow
 wait-idle
-sleep 300
 mark
 click-logged '^Start page community row at '
 expect-log '^Start page filter: community$'
@@ -76,14 +79,13 @@ expect-setting start/browseRow community
 # 4. A category chip, then All.
 wait-log '^Start page community chip Tools at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page community chip Tools at '
 expect-log '^Start page community chip: Tools$'
 wait-log '^Cloud community: search all in Tools$' 10
 wait-log '^Start page community cards: 2 of 2 \(p4 Hex key holder \| p3 Bench vise jaw pads\)$' 30
 wait-idle
-sleep 300
+wait-log '^Start page community chip All at ' 10
 mark
 click-logged '^Start page community chip All at '
 expect-log '^Start page community chip: All$'
@@ -95,7 +97,6 @@ wait-log '^Start page community cards: 5 of 5 ' 30
 #     after the categories takes it away again.
 wait-log '^Start page community card p5 tag case at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page community card p5 tag case at '
 wait-log '^Start page community tag: case$' 10
@@ -104,7 +105,6 @@ wait-log '^Start page community cards: 1 of 1 \(p5 Single-board computer case\)$
 expect-no-log '^Start page community: card p5$'
 wait-log '^Start page community tag chip case at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page community tag chip case at '
 expect-log '^Start page community tag removed: case$'
@@ -118,14 +118,13 @@ wait-log '^Start page community cards: 5 of 5 ' 30
 #     to the case and the gear set; its chip takes it away again.
 wait-log '^Start page community card p5 tags: (case \| electronics \| printable|case \| electronics; more printable|case; more electronics \| printable|more case \| electronics \| printable)$' 10
 wait-idle
-sleep 300
+wait-log '^Start page community card p5 at ' 10
 mark
 click-logged '^Start page community card p5 at '
 expect-log '^Start page community: card p5$'
 wait-log '^Start page community details: p5 Single-board computer case; license ' 30
 wait-log '^Start page community details tag printable at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page community details tag printable at '
 wait-log '^Start page community tag: printable$' 10
@@ -133,7 +132,6 @@ wait-log '^Cloud community: search all tagged printable$' 10
 wait-log '^Start page community cards: 2 of 2 \(p5 Single-board computer case \| p1 Planetary gear set\)$' 30
 wait-log '^Start page community tag chip printable at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page community tag chip printable at '
 expect-log '^Start page community tag removed: printable$'
@@ -142,7 +140,7 @@ wait-log '^Start page community cards: 5 of 5 ' 30
 
 # 5. The search box searches the community.
 wait-idle
-sleep 300
+wait-log '^Start page search at ' 10
 mark
 click-logged '^Start page search at '
 type gear
@@ -152,7 +150,7 @@ expect-no-log '^Start page search results'
 
 # 6. The details.
 wait-idle
-sleep 300
+wait-log '^Start page community card p1 at ' 10
 mark
 click-logged '^Start page community card p1 at '
 expect-log '^Start page community: card p1$'
@@ -165,7 +163,6 @@ wait-log '^Start page community crumb at ' 10
 # reads the whole log).
 wait-log '^Start page community details tag gears at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page community web at '
 wait-log '^Open URL \(test, not opened\): http://127\.0\.0\.1:[0-9]+/m/p1$' 10
@@ -173,7 +170,6 @@ wait-log '^Open URL \(test, not opened\): http://127\.0\.0\.1:[0-9]+/m/p1$' 10
 # 6b. A tag of the details goes back to the gallery narrowed to it, the
 #     search kept (mitcad#2386); the card opens the details again.
 wait-idle
-sleep 300
 mark
 click-logged '^Start page community details tag gears at '
 wait-log '^Start page community tag: gears$' 10
@@ -182,7 +178,6 @@ wait-log '^Start page community cards: 1 of 1 \(p1 Planetary gear set\)$' 30
 wait-log '^Start page community tag chip gears at ' 10
 wait-log '^Start page community card p1 at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page community card p1 at '
 expect-log '^Start page community: card p1$'
@@ -191,7 +186,6 @@ wait-log '^Start page community copy at ' 10
 
 # 7. Copy to My Projects.
 wait-idle
-sleep 300
 mark
 click-logged '^Start page community copy at '
 expect-log '^Start page community copy: p1$'
@@ -211,7 +205,6 @@ wait-log '^Start page cloud project Planetary gears at ' 10
 wait-idle
 
 # 9. Off: the row goes, Recent again, nothing more asked.
-sleep 300
 mark
 command cloud.sign_out
 wait-log '^Cloud: signed out$' 10

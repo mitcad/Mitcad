@@ -113,11 +113,12 @@ bool TimelineQuery::matches(const TimelineSearchItem& item) const {
     return false;
   }
   const QString name = item.name.toLower();
+  const QString shownName = item.shownName.toLower();
   const QString type = item.type.toLower();
   QString typeWords = type;
   typeWords.replace(QLatin1Char('_'), QLatin1Char(' '));
   for (const QString& word : words) {
-    if (!name.contains(word) && !type.contains(word) && !typeWords.contains(word)) {
+    if (!name.contains(word) && !shownName.contains(word) && !type.contains(word) && !typeWords.contains(word)) {
       return false;
     }
   }

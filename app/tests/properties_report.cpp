@@ -7,8 +7,11 @@
 #include "UnitTests.hpp"
 #include "commands/PropertiesReport.hpp"
 
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
+#include <utility>
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -94,7 +97,7 @@ void unitTests() {
   CHECK(propertiesAreaText(6 * 645.16, imperial) == QStringLiteral("6 in²"));
   CHECK(propertiesAreaText(6 * 609.6 * 609.6, imperial) == QStringLiteral("24 ft²"));
   CHECK(propertiesDensityText(7.85) == QStringLiteral("7.85 g/cm³"));
-  CHECK(propertiesDensityText(7.85, imperial) == QStringLiteral("0.2836 lb/in³"));
+  CHECK(propertiesDensityText(7.85, PropertiesDensityUnit::PoundsPerCubicInch) == QStringLiteral("0.2836 lb/in³"));
   CHECK(propertiesMomentsText({1, 2, 3}) == QStringLiteral("1, 2, 3 kg mm²"));
   // 1 lb in² is 0.45359237 kg times 645.16 mm².
   CHECK(propertiesMomentsText({292.639653, 0, 0}, imperial) == QStringLiteral("1, 0, 0 lb in²"));
@@ -114,6 +117,81 @@ void unitTests() {
   CHECK(centimetres.length == QStringLiteral("cm") && centimetres.system == PropertiesSystem::Metric);
   const PropertiesUnits plain = propertiesUnits(PropertiesUnitChoice::Design, QString(), PropertiesSystem::Metric);
   CHECK(plain.length == QStringLiteral("mm") && plain.system == PropertiesSystem::Metric);
+  // Each choice starts masses and densities at its system's pair.
+  CHECK(design.mass == PropertiesMassUnit::Pounds && design.density == PropertiesDensityUnit::PoundsPerCubicInch);
+  CHECK(metric.mass == PropertiesMassUnit::Kilograms &&
+        metric.density == PropertiesDensityUnit::GramsPerCubicCentimetre);
+  CHECK(inches.mass == PropertiesMassUnit::Pounds && inches.density == PropertiesDensityUnit::PoundsPerCubicInch);
+  // Units of their own (mitcad#7415), before rounding: a pound is 453.59237
+  // g and 16 oz, 1 g/cm³ is 1000 kg/m³, and a cubic foot is 1728 in³.
+  CHECK(nearly(propertiesMassIn(0.45359237, PropertiesMassUnit::Grams), 453.59237));
+  CHECK(nearly(propertiesMassIn(0.45359237, PropertiesMassUnit::Ounces), 16.0));
+  CHECK(nearly(propertiesMassIn(0.45359237, PropertiesMassUnit::Pounds), 1.0));
+  CHECK(nearly(propertiesDensityIn(1.0, PropertiesDensityUnit::KilogramsPerCubicMetre), 1000.0));
+  CHECK(nearly(propertiesDensityIn(1.0, PropertiesDensityUnit::PoundsPerCubicFoot),
+               1728.0 * propertiesDensityIn(1.0, PropertiesDensityUnit::PoundsPerCubicInch)));
+}
+
+// Mass and Density chosen on their own (mitcad#7415) for a metric design's
+// plate, two merged cubes and a box without a material: in every pairing
+// the summary, the rows, a row's details and Copy show the two units chosen
+// and everything else as in the design's units.
+void massDensityUnitTests() {
+  QJsonArray bodies;
+  bodies.append(box(QStringLiteral("F1.b0"), QStringLiteral("Body1"), QStringLiteral("aluminum"), 2.7, {0, 0, 0},
+                    {100, 50, 5}));
+  bodies.append(box(QStringLiteral("F2.b0"), QStringLiteral("Body2"), QStringLiteral("steel"), 7.85, {0, 0, 5},
+                    {20, 20, 25}));
+  bodies.append(box(QStringLiteral("F3.b0"), QStringLiteral("Body3"), QStringLiteral("steel"), 7.85, {40, 0, 5},
+                    {60, 20, 25}));
+  bodies.append(
+      box(QStringLiteral("F4.b0"), QStringLiteral("Body4"), QString(), 0.0, {70, 0, 5}, {80, 20, 35}));
+  const PropertiesReport report = propertiesReport(QJsonObject{{QStringLiteral("bodies"), bodies}}, kNames);
+  // The three with a material together, and one cube.
+  const std::array<std::pair<QString, QString>, 4> masses{{
+      {QStringLiteral("193.100 g"), QStringLiteral("62.800 g")},
+      {QStringLiteral("0.193 kg"), QStringLiteral("0.063 kg")},
+      {QStringLiteral("6.811 oz"), QStringLiteral("2.215 oz")},
+      {QStringLiteral("0.426 lb"), QStringLiteral("0.138 lb")},
+  }};
+  const std::array<QString, 4> densities{QStringLiteral("7.85 g/cm³"), QStringLiteral("7850 kg/m³"),
+                                         QStringLiteral("0.2836 lb/in³"), QStringLiteral("490.059 lb/ft³")};
+  const PropertiesUnits design =
+      propertiesUnits(PropertiesUnitChoice::Design, QStringLiteral("mm"), report.designSystem);
+  const PropertiesGroups before = propertiesGroups(report.bodies[1], design);
+  for (std::size_t m = 0; m < masses.size(); ++m) {
+    for (std::size_t d = 0; d < densities.size(); ++d) {
+      PropertiesUnits units = design;
+      units.mass = kPropertiesMassUnits[m];
+      units.density = kPropertiesDensityUnits[d];
+      const auto& [total, cube] = masses[m];
+      CHECK(propertiesSummaryValues(report.summary, units).value(1).second == total);
+      CHECK(propertiesRowCells(report, 1, units) ==
+            (QStringList{QStringLiteral("2"), QStringLiteral("Body2, Body3"), QStringLiteral("Steel"), cube,
+                         QStringLiteral("8 cm³"), QStringLiteral("20 × 20 × 20 mm")}));
+      const PropertiesGroups details = propertiesGroups(report.bodies[1], units);
+      CHECK(details.physical ==
+            (QVector<QPair<QString, QString>>{{QStringLiteral("Material"), QStringLiteral("Steel")},
+                                              {QStringLiteral("Density"), densities[d]},
+                                              {QStringLiteral("Mass"), cube},
+                                              {QStringLiteral("Volume"), QStringLiteral("8 cm³")},
+                                              {QStringLiteral("Area"), QStringLiteral("24 cm²")}}));
+      CHECK(details.place == before.place && details.more == before.more);
+      // No mass or density without a material, whatever the units.
+      CHECK(propertiesRowCells(report, 2, units).value(3).isEmpty());
+      CHECK(propertiesGroups(report.bodies[3], units).physical ==
+            propertiesGroups(report.bodies[3], design).physical);
+      const QStringList lines = propertiesCopyText(report, units).split(QLatin1Char('\n'));
+      CHECK(lines.value(1) == QStringLiteral("Mass\t%1").arg(total));
+      CHECK(lines.value(9) == QStringLiteral("2\tBody2, Body3\tSteel\t%1\t8 cm³\t20 × 20 × 20 mm").arg(cube));
+      // One body's Copy: its density too.
+      const PropertiesReport one =
+          propertiesReport(QJsonObject{{QStringLiteral("bodies"), QJsonArray{bodies.at(1)}}}, kNames);
+      const QStringList copied = propertiesCopyText(one, units).split(QLatin1Char('\n'));
+      CHECK(copied.contains(QStringLiteral("Density\t%1").arg(densities[d])));
+      CHECK(copied.contains(QStringLiteral("Mass\t%1").arg(cube)));
+    }
+  }
 }
 
 // A plate of aluminium, two equal steel cubes in other places and a box
@@ -376,6 +454,7 @@ void decimalsTests() {
   CHECK(propertiesMassText(-0.0001, System::Metric, 2) == QStringLiteral("0.00 kg"));
   // Rounded in the unit shown: 1.23648 kg is 2.72597 lb.
   CHECK(propertiesMassText(1.23648, System::Imperial, 2) == QStringLiteral("2.73 lb"));
+  CHECK(propertiesMassText(1.23648, PropertiesMassUnit::Grams, 1) == QStringLiteral("1236.5 g"));
   CHECK(propertiesVolumeText(8000, System::Metric, 2) == QStringLiteral("8.00 cm³"));
   CHECK(propertiesVolumeText(5400000, System::Metric, 0) == QStringLiteral("5 dm³"));
   CHECK(propertiesAreaText(2720400, System::Metric, 1) == QStringLiteral("2.7 m²"));
@@ -501,12 +580,23 @@ void massOverrideTests() {
   CHECK(summary.contains(qMakePair(QStringLiteral("Mass"), QStringLiteral("1.300 kg"))));
   CHECK(summary.contains(qMakePair(QStringLiteral("Manual mass properties"), QStringLiteral("3"))));
   CHECK(summary.contains(qMakePair(QStringLiteral("Mass of Battery"), QStringLiteral("0.250 kg (manual)"))));
+  // In grams (mitcad#7415): manual, calculated and total masses alike.
+  PropertiesUnits grams = kMm;
+  grams.mass = PropertiesMassUnit::Grams;
+  CHECK(propertiesRowCells(report, 2, grams).value(3) == QStringLiteral("300.000 g (manual)"));
+  const PropertiesGroups servoGrams = propertiesGroups(report.bodies[2], grams);
+  CHECK(servoGrams.physical.contains(qMakePair(QStringLiteral("Mass"), QStringLiteral("300.000 g (manual)"))));
+  CHECK(servoGrams.physical.contains(qMakePair(QStringLiteral("Calculated mass"), QStringLiteral("62.800 g"))));
+  const QVector<QPair<QString, QString>> summaryGrams = propertiesSummaryValues(s, grams);
+  CHECK(summaryGrams.contains(qMakePair(QStringLiteral("Mass"), QStringLiteral("1300.000 g"))));
+  CHECK(summaryGrams.contains(qMakePair(QStringLiteral("Mass of Battery"), QStringLiteral("250.000 g (manual)"))));
 }
 
 } // namespace
 
 int propertiesReportTests() {
   unitTests();
+  massDensityUnitTests();
   tableTests();
   mergeTests();
   oneBodyTests();

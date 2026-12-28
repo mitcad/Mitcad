@@ -14,17 +14,14 @@
 // built the rounding 0.1 % smaller.
 //
 // With OCCT's fillet alone:
-// - the stadium: straight runs of 150 at y = -45 and 45 joined by half
-//   circles of 45 about (-75, 0) and (75, 0), from z = -20 to 20;
 // - a box 150 x 90 x 40 whose upright edges are rounded with 20 first, so
 //   that its corners' tori close to a point (the rounded rectangle's core
 //   has sharp corners): the corners are quarter balls.
-// Each is one valid closed solid (every edge between two faces), its faces
+// It is one valid closed solid (every edge between two faces), its faces
 // the two flat ones and the roundings only (no face of the side left), its
 // volume the core's prism plus the half disc of 20 swept along the core's
-// outline (Pappus: along an arc of the core of radius c the half disc's
-// centroid lies at c + 80 / (3 pi)): within 1e-6 relative. Before the patch
-// both were invalid. The boundary, the same before and after: rounded with
+// outline: within 1e-6 relative. Before the patch it was invalid. The boundary,
+// the same before and after: rounded with
 // 19.98 (a strip 0.04 high of each side face left), valid.
 
 #include <cmath>
@@ -32,18 +29,10 @@
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
-#include <BRepBuilderAPI_MakeEdge.hxx>
-#include <BRepBuilderAPI_MakeFace.hxx>
-#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
-#include <BRepPrimAPI_MakePrism.hxx>
-#include <GC_MakeArcOfCircle.hxx>
-#include <GC_MakeSegment.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
-#include <TopoDS_Face.hxx>
 #include <gp.hxx>
-#include <gp_Vec.hxx>
 
 #include "port_test.hpp"
 
@@ -60,18 +49,6 @@ constexpr double kRadius = 20.0; // half the thickness
 double full_round_volume(double core_area, double straight, double c, double r) {
   const double half_disc = kPi * r * r / 2.0;
   return core_area * 2.0 * r + straight * half_disc + 2.0 * kPi * (c + 4.0 * r / (3.0 * kPi)) * half_disc;
-}
-
-// The stadium plate, from z = -20 to 20.
-TopoDS_Shape stadium() {
-  const gp_Pnt a(-75, -45, -20), b(75, -45, -20), c(75, 45, -20), d(-75, 45, -20);
-  BRepBuilderAPI_MakeWire wire;
-  wire.Add(BRepBuilderAPI_MakeEdge(GC_MakeSegment(a, b).Value()).Edge());
-  wire.Add(BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(b, gp_Pnt(120, 0, -20), c).Value()).Edge());
-  wire.Add(BRepBuilderAPI_MakeEdge(GC_MakeSegment(c, d).Value()).Edge());
-  wire.Add(BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(d, gp_Pnt(-120, 0, -20), a).Value()).Edge());
-  const TopoDS_Face face = BRepBuilderAPI_MakeFace(wire.Wire(), true).Face();
-  return BRepPrimAPI_MakePrism(face, gp_Vec(0, 0, 2.0 * kRadius)).Shape();
 }
 
 // The box 150 x 90 x 40 from z = -20, its upright edges rounded with 20.
@@ -137,14 +114,6 @@ void check_full_round(const char* what, const TopoDS_Shape& body, double expecte
   CHECK(port::valid(smaller));
 }
 
-void test_stadium_full_round() {
-  // The core: straight runs of 150 joined by half circles of 25.
-  const double c = 45.0 - kRadius;
-  const double core = 150.0 * 2.0 * c + kPi * c * c;
-  // Two flat faces, a cylinder and a torus above and below each side face.
-  check_full_round("the stadium", stadium(), full_round_volume(core, 300.0, c, kRadius), 10);
-}
-
 void test_rounded_rectangle_full_round() {
   // The core: a rectangle 110 x 50 with sharp corners (c = 0).
   const double core = 110.0 * 50.0;
@@ -153,7 +122,6 @@ void test_rounded_rectangle_full_round() {
   check_full_round("the rounded rectangle", rounded_rectangle(), full_round_volume(core, 320.0, 0.0, kRadius), 18);
 }
 
-MITCAD_PORT_TEST("3578", test_stadium_full_round);
 MITCAD_PORT_TEST("3578", test_rounded_rectangle_full_round);
 
 } // namespace

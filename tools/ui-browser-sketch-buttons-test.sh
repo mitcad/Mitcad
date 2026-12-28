@@ -15,8 +15,9 @@
 # button each; a double-click on a button opens its sketch, a single click
 # does not; a right click gives the sketch row's menu; the list's button and
 # Alt+Down give the list, whose choice opens the sketch or shows its menu;
-# with a single click chosen in Preferences, a click opens it; off again, no
-# buttons.
+# with a single click chosen in Preferences, a click opens it; with the eyes
+# on (mitcad#7398), a click on the eye after a button shows or hides its
+# sketch, the row folded; off again, no buttons.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-browser-sketch-buttons-test.sh
@@ -52,6 +53,7 @@ ui_expect_log 'Editing sketch F5 (Sketch3)' "the list's choice opens its sketch"
 ui_expect_log 'Browser sketch list Root/Features/Sweep1: ' 'Alt+Down shows the list'
 ui_expect_log 'Browser sketch buttons on, open with a single click' 'a single click chosen in Preferences'
 ui_expect_log 'Browser sketch button open Root/Features/Extrude1/Sketch1' 'a single click opens the sketch'
+ui_expect_log 'Browser sketch eye click Root/Features/Extrude1/Sketch1' "a click on a button's eye shows and hides the sketch"
 ui_expect_log 'Browser sketch buttons off, open with a single click' 'turned off again'
 ui_expect_log 'TestDriver: done' 'the feature rows open their sketches from their buttons'
 ui_finish 'UI browser sketch buttons'

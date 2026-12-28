@@ -54,5 +54,7 @@ start_offset_flip() {
 }
 
 start_offset_flip "Floating" --chrome=floating
-start_offset_flip "Docked" --chrome=docked
+if ui_layout_part docked; then
+  start_offset_flip "Docked" --chrome=docked
+fi
 ui_finish 'UI Extrude Flip Start Offset'

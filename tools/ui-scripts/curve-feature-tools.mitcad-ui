@@ -29,7 +29,6 @@ expect-ever 'View area'
 wait-idle
 command view.fit
 wait-idle
-sleep 500
 
 # 1. Under Construction, drawn.
 expect-ever '^Browser Root/Construction/OffsetCurve1 at ' 30
@@ -56,7 +55,6 @@ mark
 model-command '{"cmd":"set_body_visible","uid":"F1.b0","visible":false}'
 model-command '{"cmd":"set_body_visible","uid":"F5.b0","visible":false}'
 wait-idle
-sleep 500
 view-pointer move 50 50 none
 mark
 hover-logged '^Curve F3 at '
@@ -125,7 +123,10 @@ wait-idle 30
 click-logged '^Panel Boundary Surface input curves at '
 wait-idle 30
 mark
-click-logged '^Curve F6 at '
+# On its Browser row, as Trim's tool below: the Command card can cover the
+# whole of the curve in the view (mitcad#5991), and a fit to clear it would
+# take in the far sketch too. Its pick in the view is step 3's.
+click-logged '^Browser Root/Construction/CurveOnFace1 at '
 wait-log '^Boundary Surface Boundary Curves: 1 feature' 20
 wait-idle 30
 mark
@@ -141,7 +142,6 @@ mark
 model-command '{"cmd":"set_body_visible","uid":"F1.b0","visible":true}'
 model-command '{"cmd":"set_body_visible","uid":"F5.b0","visible":true}'
 wait-idle
-sleep 500
 mark
 command surface.trim
 wait-log '^Command Trim started' 30

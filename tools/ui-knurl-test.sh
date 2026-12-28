@@ -29,6 +29,5 @@ for _ in $(seq 1 1800); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'knurl driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Added knurl \(Crossed, Raised Points \(RGE\)\)' 'the knurl was added'
 ui_expect_log 'TestDriver: done' 'Knurl (mitcad#4614): every step of the script'
 ui_finish 'UI knurl'

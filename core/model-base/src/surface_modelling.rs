@@ -198,6 +198,15 @@ pub struct CurveFace<'a, S> {
     pub face: &'a FaceName,
 }
 
+/// The plane (unit `normal`) that a boundary surface leaves at right angles
+/// along curves lying in it (mitcad#6981), so that the surface and its
+/// mirror image in the plane join smoothly.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NormalPlane {
+    pub origin: Vec3,
+    pub normal: Vec3,
+}
+
 /// A boundary of a boundary surface ([`BoundarySpec`]).
 #[derive(Debug, Clone, Copy)]
 pub enum BoundaryCurve<'a, S> {
@@ -206,12 +215,16 @@ pub enum BoundaryCurve<'a, S> {
     /// tangent to that plane along the curves. In a network (mitcad#4571)
     /// G1 and G2 are to `face` instead, which an outer curve of a network
     /// with a continuity has (a sketch curve or the curve of a feature).
+    /// With `normal_to` (mitcad#6981, a loop's sketch curves or a network's
+    /// outer curve) G1 and G2 are to that plane at right angles instead: the
+    /// curves lie in it (within 0.01 mm).
     Curves {
         chain: &'a [crate::sweeps::PathCurve],
         origin: Vec3,
         normal: Vec3,
         continuity: crate::surfaces::PatchContinuity,
         face: Option<CurveFace<'a, S>>,
+        normal_to: Option<NormalPlane>,
     },
     /// A chain of a body's edges, met with `continuity` by the face beside
     /// them.
@@ -239,7 +252,8 @@ pub enum BoundaryCurves<'a, S> {
     /// two each way, a Gordon surface through more. The outer curves (the
     /// first and the last of each) may meet a face with G1 or G2
     /// (mitcad#4571): a chain of edges the face beside it, sketch curves or
-    /// a feature's curve their [`CurveFace`]; the inner ones are G0.
+    /// a feature's curve their [`CurveFace`], or leave a [`NormalPlane`] at
+    /// right angles; the inner ones are G0.
     Network {
         u: &'a [BoundaryCurve<'a, S>],
         v: &'a [BoundaryCurve<'a, S>],

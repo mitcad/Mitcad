@@ -75,6 +75,9 @@ fn two_arcs() -> (Document<MockKernel>, [String; 2]) {
 fn memory(share: f64) -> impl FnMut() -> MemoryReading + Send + 'static {
     move || MemoryReading {
         share,
+        held: share,
+        left: None,
+        left_now: None,
         text: format!("{:.1} GiB of 16.0 GiB (physical memory)", share * 16.0),
         failed_allocations: 0,
     }

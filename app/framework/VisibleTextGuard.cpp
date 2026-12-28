@@ -30,6 +30,8 @@
 #include <algorithm>
 #include <utility>
 
+#include "../mcp/LogNames.hpp"
+
 namespace mitcad {
 namespace visible_text {
 namespace {
@@ -238,7 +240,8 @@ const QVector<visible_text::AllowEntry>& allowList() {
     QStringList errors;
     QVector<visible_text::AllowEntry> read = visible_text::parseAllowList(QString::fromUtf8(file.readAll()), &errors);
     for (const QString& error : errors) {
-      qDebug().noquote() << QStringLiteral("Identifier in visible text: the allow-list %1: %2").arg(path, error);
+      qDebug().noquote() << QStringLiteral("Identifier in visible text: the allow-list %1: %2")
+                                .arg(path, logname::text(error));
     }
     return read;
   }();

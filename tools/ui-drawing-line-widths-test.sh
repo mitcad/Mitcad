@@ -53,5 +53,7 @@ widths() {
 }
 
 widths "Floating" --chrome=floating
-widths "Docked" --chrome=docked
+if ui_layout_part docked; then
+  widths "Docked" --chrome=docked
+fi
 ui_finish 'UI drawing line widths'

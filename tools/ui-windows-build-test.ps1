@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/build app/commands/BuildCommands.cpp app/commands/MoveCommands.cpp app/framework app/library app/OcctViewer.cpp tools/cli
+# check-all sources: tools/ui-windows-next-design-lib.ps1
 # Input-driven Windows UI test of the BUILD tab (mitcad#375) in the build
 # VM (tools/ui-windows-lib.ps1 says how the input is posted); the Linux
 # test is tools/ui-build-test.sh, with the same steps. A library of small
 # synthetic BUILD parts made here (mitcad-cli; no supplier's files), fetched
-# from a local git repository; skipped where git is not installed:
+# from a local git repository (git is needed):
 #   1. The BUILD tab beside SOLID.
 #   2. A new design, Component1 active (mitcad#394): Profile adds to the root,
 #      no policy message; the first profile by a pick on the XY plane,
@@ -35,7 +36,8 @@
 #      the side and previews nothing, mitcad#508) (each chosen in the part
 #      picker from the Part
 #      tile); Ends: a mitred, bored end.
-#   7. Save, reopen; Cut List: rows, Copy as CSV, Save as PDF.
+#   7. Save, reopen (a copy, in the running application); Cut List: rows,
+#      Copy as CSV, Save as PDF.
 #   8. The part picker (mitcad#418), with a 30 profile of another system in
 #      the library's next version: opened from Profile's Part tile
 #      (mitcad#427), the groups as a tree (mitcad#527: Slot profile with
@@ -62,27 +64,30 @@
 #      occurrence, no move refusing a body of another component; in a new
 #      design the grounded first profile on the root's XY moves 100 mm and
 #      stays grounded.
+# Three tests of one script, as the Linux test is several: -Part first makes
+# 1 and 2, -Part main 3 to 7, -Part more 8 to 11, each with a library of its
+# own (cmake/ui-tests/windows/ui-windows-build.cmake). first and main start
+# the application once; more starts it for 8 and again for 9, which reads
+# the stars of 8 from the settings and the library's version fetched in
+# between; 10 and 11 go on in it (tools/ui-windows-next-design-lib.ps1).
+# 8's design is mitcad-cli's: a 20 profile and one flush on its side, placed
+# from the library's first version.
 #
-# Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-build-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir] [-Shots dir]
-# -Shots (default: UI_BUILD_SHOTS, as in the Linux test) saves a screenshot
-# of the window there for each length mode of the bound fourth profile.
+# Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-build-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir] [-Part first|main|more]
 param(
   [string]$App = (Join-Path $PSScriptRoot '..\build\dev\mitcad.exe'),
   [string]$Out = (Join-Path $env:TEMP 'mitcad-ui-windows-build'),
   [string]$QtBin = '',
-  [string]$Shots = $env:UI_BUILD_SHOTS)
+  [ValidateSet('first', 'main', 'more')][string]$Part = 'main')
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
+. (Join-Path $PSScriptRoot 'ui-windows-next-design-lib.ps1')
 
 Ui-Init $App $Out $QtBin @{ 'build.profile' = 'F3'; 'build.panel' = 'F5'; 'build.linear' = 'F7';
                             'build.connector' = 'F8'; 'build.cut_list' = 'Shift+F12'; 'build.ends' = 'F11' } -StepPause 0
 
 $git = Get-Command git -ErrorAction SilentlyContinue
-if (-not $git) {
-  Write-Host 'note: git is not installed; libraries cannot be fetched, nothing to test'
-  Write-Host 'PASS: UI Windows BUILD test (skipped)'
-  exit 0
-}
+if (-not $git) { Ui-Fail 'git is not installed: the libraries cannot be fetched' }
 $cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
   ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $cli) { Ui-Fail "no mitcad-cli.exe beside $($script:UiApp)" }
@@ -294,23 +299,24 @@ function Marker-At([string]$Label) {
   return @([int]$Matches[1], [int]$Matches[2])
 }
 # Marker-InMiddle LABEL: where Profile's marker LABEL is once it lies in
-# the middle half of the view, the view zoomed out step by step at its
+# the middle half of the room the cards leave of the view (Ui-FreeArea; the
+# whole view in the Docked layout), the view zoomed out step by step at its
 # centre until then: fitted to the parts, a profile's end can come under
 # the orientation cube in the view's corner (session 0's window is small),
-# where a click turns the view instead of picking. The zoom rests the mouse
-# at the view's centre, which can be on a side (the hover previews nothing
-# there, mitcad#508): the mouse goes off the parts (to a corner of the
-# view, Pick-Markers) and the pick's markers are read again before each
-# look.
+# where a click turns the view instead of picking, and a marker is logged
+# wherever it lies, under a card too, where the card takes the click. The
+# zoom rests the mouse at that centre, which can be on a side (the hover
+# previews nothing there, mitcad#508): the mouse goes off the parts (to a
+# corner of the view, Pick-Markers) and the pick's markers are read again
+# before each look.
 function Marker-InMiddle([string]$Label) {
-  $area = @((Ui-LastMatch 'View area (\d+ \d+ \d+ \d+)') -split ' ' | ForEach-Object { [int]$_ })
-  if ($area.Count -lt 4) { Ui-Fail 'the app did not log its view area' }
+  $area = @(Ui-FreeArea)
   $cx = [int]($area[0] + $area[2] / 2)
   $cy = [int]($area[1] + $area[3] / 2)
   $sign = -1
   $last = $null
   for ($i = 0; $i -lt 16; $i++) {
-    Pick-Markers $area
+    Pick-Markers (View-Area)
     $at = Marker-At $Label
     $off = [Math]::Max([Math]::Abs($at[0] - $cx) / $area[2], [Math]::Abs($at[1] - $cy) / $area[3])
     if ($off -lt 0.25) { return $at }
@@ -326,6 +332,42 @@ function Marker-InMiddle([string]$Label) {
     Ui-Sync
   }
   Ui-Fail "Profile's marker '$Label' did not come into the middle of the view"
+}
+# Marker-FromNear LABEL OTHER PIXELS: where Profile's marker LABEL is once
+# the view is zoomed in on it so far that a mm from it to the marker OTHER
+# is PIXELS long on the screen. A click within the pick's 4 pixels
+# (kPickTolerance) of the edge between two faces takes the nearer one: in
+# session 0's window, the parts fitted between the Floating cards, the
+# markers 2.5 and 10 mm from an edge lay that close to it, and the click
+# picked the face beside theirs (mitcad#7650). The wheel at the marker
+# zooms about it, so it stays where it is.
+function Marker-FromNear([string]$Label, [string]$Other, [double]$Pixels) {
+  $sign = 1
+  $last = $null
+  for ($i = 0; $i -lt 24; $i++) {
+    Pick-Markers (View-Area)
+    $at = Marker-At $Label
+    $ends = @(foreach ($name in $Label, $Other) {
+      $line = Ui-LogLines | Where-Object { $_ -match "^Preview marker Profile (> )?$name world " } | Select-Object -Last 1
+      if ("$line" -notmatch ' world ([^,]+),([^,]+),([^ ]+) at (-?\d+),(-?\d+)$') {
+        Ui-Fail "no preview marker '$name' of Profile logged"
+      }
+      , @([double]$Matches[1], [double]$Matches[2], [double]$Matches[3], [double]$Matches[4], [double]$Matches[5])
+    })
+    $d = @(0..4 | ForEach-Object { $ends[0][$_] - $ends[1][$_] })
+    $length = [Math]::Sqrt($d[0] * $d[0] + $d[1] * $d[1] + $d[2] * $d[2])
+    if ($length -lt 1e-6) { Ui-Fail "Profile's markers '$Label' and '$Other' are at one point" }
+    $scale = [Math]::Sqrt($d[3] * $d[3] + $d[4] * $d[4]) / $length
+    if ($scale -ge $Pixels) { return $at }
+    # A step that made it smaller zoomed out: the other way then.
+    if ($null -ne $last -and $scale -lt $last) { $sign = -$sign }
+    $last = $scale
+    [UiInput]::Move($script:UiWindow, $at[0], $at[1], 0x04)
+    Start-Sleep -Milliseconds 80
+    [UiInput]::Wheel($script:UiWindow, $at[0], $at[1], $sign)
+    Ui-Sync
+  }
+  Ui-Fail "the view did not come near Profile's marker '$Label' ($scale pixels a mm)"
 }
 # Expect-Inspect TEXTS description: an "Inspect Profile:" line since the
 # mark has every text.
@@ -430,35 +472,6 @@ function Pick-Markers([int[]]$Area) {
     Start-Sleep -Milliseconds 50
   } while ($clock.ElapsedMilliseconds -lt 2500)
 }
-# Shot NAME: with -Shots, a screenshot of the window there as NAME.png. The
-# app runs a test driver script for it (MITCAD_TEST_INPUT,
-# app/framework/TestDriver.hpp; Start-Shots) that takes one on each F12,
-# which no command has: the posted input of this test cannot capture a
-# window in session 0.
-$shotNames = @('431-bound-face', '431-bound-centre', '431-bound-through')
-function Start-Shots {
-  if (-not $Shots) { return }
-  New-Item -ItemType Directory -Force $Shots | Out-Null
-  $script:Shots = (Resolve-Path $Shots).Path
-  $steps = foreach ($name in $shotNames) {
-    "wait-log '^Key press: F12' 3600"
-    "screenshot '$(Join-Path $script:Shots "$name.png")'"
-    'mark'
-  }
-  $driver = Join-Path $script:UiOut 'shots.txt'
-  Set-Content -Encoding ascii $driver (@($steps) + 'stay')
-  foreach ($name in $shotNames) { Remove-Item -Force (Join-Path $script:Shots "$name.png") -ErrorAction SilentlyContinue }
-  $env:MITCAD_TEST_INPUT = $driver
-}
-function Shot([string]$Name) {
-  if (-not $Shots) { return }
-  $path = Join-Path $script:Shots "$Name.png"
-  Ui-Step "screenshot $Name (F12)"       { Ui-Key 'F12' }
-  for ($i = 0; $i -lt 100 -and -not (Test-Path $path); $i++) { Start-Sleep -Milliseconds 200 }
-  if (-not (Test-Path $path)) { Ui-Fail "no screenshot $path" }
-  Start-Sleep -Milliseconds 500
-  Write-Host "note: screenshot $path"
-}
 # Wheel-Choice INPUT STEPS: a panel drop-down of Profile moved by STEPS
 # entries (positive: down the list), one wheel step at a time.
 function Wheel-Choice([string]$Choice, [int]$Steps) {
@@ -516,6 +529,7 @@ function Choose-InPicker([string]$Command, [string]$Part) {
   Ui-ExpectNew "Part picker chose $Part" "$Part chosen in the picker"
 }
 
+if ($Part -eq 'first') {
 # A new design (mitcad#394): Component1 active, the root with the Assembly policy.
 Ui-StartApp 'build-new'
 
@@ -606,9 +620,13 @@ Ui-Step 'the mitre Auto again'           { Wheel-Choice 'mitre' -3 }
 Expect-Inspect @('; end straight towards ', 'mitre none') 'Auto: no mitre straight on'
 # Near an edge of the end face (its zone's marker): the hover previews
 # nothing, the part stays straight on (mitcad#508); the click there turns
-# it: a corner.
-$turn = Marker-At 'turn .*'
-Ui-Sync
+# it: a corner. The marker clear of the cards: in session 0's window the
+# end lay beside or under one.
+$turn = Marker-InMiddle 'turn .*'
+Ui-Mark
+# From near: 2.5 mm from the end's edge, it lay within the pick's tolerance
+# of the side beside it.
+$turn = Marker-FromNear 'turn .*' 'straight' 6
 Ui-Mark
 # MK_SHIFT keeps the move in session 0 (see the Connector's hover below).
 Ui-Step 'the mouse near an edge of the end' { [UiInput]::Move($script:UiWindow, $turn[0], $turn[1], 0x04) }
@@ -647,11 +665,11 @@ Ui-Mark
 Ui-Step 'Close (Escape)'                 { Ui-Key 'Escape' }
 Ui-ExpectNew 'Closed Profile after 4' 'Close keeps them'
 Ui-ExpectNew 'Construction geometry shown again' 'the planes shown again when the command ends'
+}
 
-# The rest on a design with only its root, the active component.
-Start-Shots
+if ($Part -eq 'main') {
+# On a design with only its root, the active component.
 Ui-StartApp 'build' @('--open', $start)
-Remove-Item Env:MITCAD_TEST_INPUT -ErrorAction SilentlyContinue
 Ui-Step 'the BUILD tab'                  { Ui-ClickTab 'BUILD' }
 
 Write-Host '--- 3. Profile: a frame of four'
@@ -736,6 +754,10 @@ Ui-Step "the first profile's side again" { Pick-Face $b1 $side1 }
 Ui-ExpectNew 'Inspect Profile: place side' 'on the side'
 $flushB = Marker-InMiddle 'flush B'
 Ui-Mark
+# From near: 10 mm from the side's end, it lay within the pick's tolerance
+# of the end face.
+$flushB = Marker-FromNear 'flush B' 'middle' 1.5
+Ui-Mark
 Ui-Step 'a click flush with end B'       { Ui-Click $flushB[0] $flushB[1] }
 Ui-ExpectNew 'BUILD side click: From End B, Offset 0 mm (end_b)' 'flush with end B: From End B, Offset 0'
 Expect-Inspect @('; snap end_b at 0.0 mm from b') 'the preview flush with end B'
@@ -784,19 +806,16 @@ if (-not $found) { Ui-Fail 'no side of the second profile a click reaches has it
 Write-Host "ok   $found of the second profile runs to the third"
 # The preview's body ends at the third profile, in each mode (mitcad#431).
 Expect-BodyLength "the body to the third profile's face"
-Shot '431-bound-face'
 Ui-Mark
 Ui-Step 'to the centre (Tab)'            { Ui-Key 'Tab' }
 Ui-ExpectNew 'Profile: Length = Auto: to its center' 'Tab: to the centre'
 Ui-ExpectNew '(bound, auto: to the center to ' "bound to the third profile's centre"
 Expect-BodyLength "the body to the third profile's centre"
-Shot '431-bound-centre'
 Ui-Mark
 Ui-Step 'through (Tab)'                  { Ui-Key 'Tab' }
 Ui-ExpectNew 'Profile: Length = Auto: through it' 'Tab: through'
 Ui-ExpectNew '(bound, auto: through to ' 'bound through the third profile'
 Expect-BodyLength 'the body through the third profile'
-Shot '431-bound-through'
 Ui-Step 'to the face (Tab)'              { Ui-Key 'Tab' }
 Ui-ExpectNew 'Profile: Length = Auto: to the face it meets' 'Tab: to the face again'
 Ui-ExpectNew 'Cursor box Profile length: ' 'the auto length in the box at the cursor'
@@ -929,8 +948,12 @@ Ui-FocusDialog '^Save As$'
 Ui-Step 'the path'                       { Ui-Key 'ctrl+a'; Ui-Type $file; Ui-Key 'Return' }
 Ui-FocusMain
 Ui-ExpectNew "Saved $fileLogged" 'saved'
-Ui-StartApp 'build-reopened' @('--open', $file)
-Ui-ExpectLog "Opened $fileLogged" 'reopened'
+# A copy of the same name: the file saved is open already, and opening it
+# again would only show its tab.
+$again = Join-Path $work 'again\frame.mitcad'
+New-Item -ItemType Directory -Force (Split-Path $again) | Out-Null
+Copy-Item $file $again
+Ui-OpenNext $again
 Ui-Mark
 Ui-Step 'Profile (F3)'                   { Ui-Key 'F3' }
 Ui-ExpectNew 'BUILD parts profile: 1 (1 in the design)' "the profile's source is in the design"
@@ -961,10 +984,25 @@ if ($head -ne '%PDF-') { Ui-Fail "$pdf is no PDF" }
 Write-Host "ok   $pdf is a PDF"
 Ui-Step 'close (Escape)'                 { Ui-Key 'Escape' }
 Ui-FocusMain
+}
 
+if ($Part -eq 'more') {
 Write-Host '--- 8. The part picker (mitcad#418)'
+# A design with two 20 profiles of the library's first version, the second
+# on the first one's side, flush with its end A: a corner the bracket fits.
+$placed = Join-Path $work 'placed.json'
+# The path as library fetch had it, escaped for JSON.
+Set-Content -Encoding ascii $placed (@'
+[
+  {"cmd": "build_place", "part": {"library": "test-profiles", "url": "URL", "rev": "HEAD", "component": "p20-test"},
+   "at": {"point": [0, 0, 0]}, "length": 400},
+  {"cmd": "build_place", "part": {"source": "S1"},
+   "at": {"occurrence": "O1", "geometry": {"mount": "F1:mount(slot_x+_1)"}, "offset": 0}, "length": 300}
+]
+'@).Replace('URL', $library.Replace('\', '\\'))
+Run-Cli 'the design with two profiles' @('run', $placed, '--save', $file)
 # A 30 x 30 profile of I-type slot 6 on a 30 mm grid in the library's next
-# version, fetched before the design is opened again.
+# version, fetched before the design is opened.
 $profile30 = @((Bar 30), (Frame 'slot_x+_1' '[15, 0, 0]' '[1, 0, 0]' '[0, 0, 1]'),
   (Frame 'slot_x-_1' '[-15, 0, 0]' '[-1, 0, 0]' '[0, 0, 1]'), (Frame 'slot_y+_1' '[0, 15, 0]' '[0, 1, 0]' '[0, 0, 1]'),
   (Frame 'slot_y-_1' '[0, -15, 0]' '[0, -1, 0]' '[0, 0, 1]')) -join "`n"
@@ -994,7 +1032,7 @@ foreach ($arguments in @(@('add', '-A'), @('commit', '-q', '-m', 'A 30 profile')
 Run-Cli 'library fetch of v1.1.0' @('library', 'fetch', $library)
 
 Ui-StartApp 'build-picker' @('--open', $file)
-Ui-ExpectLog "Opened $fileLogged" 'reopened'
+Ui-ExpectLog "Opened $fileLogged" 'opened'
 Ui-Step 'the BUILD tab'                  { Ui-ClickTab 'BUILD' }
 Ui-Mark
 Ui-Step 'Profile (F3)'                   { Ui-Key 'F3' }
@@ -1245,7 +1283,7 @@ Ui-ExpectNew 'Part picker closed with build.profile' 'the picker closes with Pro
 # click there places the next; with a typed length over the part's longest
 # a Shift + click is refused, places nothing and the panel says why. The
 # clicks carry Shift in the keyboard state and the button messages
-# (Ui-ClickWith).
+# (Ui-ClickWith). In the new design of 9, still empty.
 Write-Host '--- 10. Shift + click places at once (mitcad#451)'
 function Shift-PickFace([string]$Body, [string]$Face) {
   $at = Ui-PickAt "$Body/$Face at"
@@ -1261,8 +1299,6 @@ function No-Placement([string]$Description) {
   if ($placed) { Ui-Fail "${Description}: $placed" }
   Write-Host "ok   $Description"
 }
-Ui-StartApp 'build-shift-click'
-Ui-Step 'the BUILD tab'                  { Ui-ClickTab 'BUILD' }
 Ui-Mark
 Ui-Step 'Profile (F3)'                   { Ui-Key 'F3' }
 Ui-ExpectNew 'Command Profile started' 'Profile started'
@@ -1322,8 +1358,7 @@ Set-Content -Encoding ascii $planeJson ('[{"cmd": "add_feature", "def": {"type":
   '"corner": [250, 250], "length": 100, "width": 100, "height": 40, "operation": "new_body"}}]')
 $plane = Join-Path $work 'plane.mitcad'
 Run-Cli 'the design with a block' @('run', $planeJson, '--save', $plane)
-Ui-StartApp 'build-plane' @('--open', $plane)
-Ui-Step 'the BUILD tab'                  { Ui-ClickTab 'BUILD' }
+Ui-OpenNext $plane
 # The origin shown first, so that the fit takes in it and the block.
 Ui-ShowOrigin
 Ui-Step 'fit the view (F6)'              { Ui-Key 'F6' }
@@ -1367,6 +1402,7 @@ Write-Host 'ok   on XY, away from its origin'
 Ui-Mark
 Ui-Step 'Place (Enter)'                  { Ui-Key 'Return' }
 Ui-ExpectNew 'Placed ' 'the first profile placed at the click' 30
+Ui-WaitIdle
 $p11 = Placed-Occurrence
 $b11 = Placed-Body
 if (-not $p11 -or -not $b11) { Ui-Fail 'no occurrence or body of the profile placed on XY' }
@@ -1390,6 +1426,7 @@ Ui-ExpectNew 'Closed Profile after 2' 'Close keeps the two'
 # Move on a profile clicked before: its occurrence moves, not its body.
 # Its body's row in the browser is clicked: the middle of its box in the
 # view can be on an edge, which Move/Copy would take as its axis.
+Ui-WaitIdle
 $row11 = Body-Row $p11 $b11
 Ui-Mark
 Ui-Step 'click the first profile'        { Ui-ClickLogged $row11 }
@@ -1417,13 +1454,14 @@ Ui-Step '-30 mm along X'                 { Ui-TypeIn 'Panel Move/Copy input tx' 
 Ui-ExpectNew 'Preview Move/Copy: ok' 'previewed'
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Moved 1 components (' "the second profile's occurrence moved"
-if ((Ui-CountLog 'a feature works on the bodies of its own component') -gt 0) { Ui-Fail 'a move refused a body of another component' }
+if (@(Ui-DesignLines | Where-Object { $_.Contains('a feature works on the bodies of its own component') }).Count -gt 0) {
+  Ui-Fail 'a move refused a body of another component'
+}
 Write-Host 'ok   no move refused a body of another component'
 # A new design, Component1 the host: the first profile on the root's XY
 # (Enter, at its origin) is grounded; Move moves it 100 mm, and it stays
 # grounded there (the panel says so instead of refusing).
-Ui-StartApp 'build-grounded-move'
-Ui-Step 'the BUILD tab'                  { Ui-ClickTab 'BUILD' }
+Ui-NewNext
 Ui-Mark
 Ui-Step 'Profile (F3)'                   { Ui-Key 'F3' }
 Ui-ExpectNew 'BUILD profile adds to Component1 (a ground placement)' 'a new design: adds to Component1'
@@ -1435,11 +1473,13 @@ Ui-ExpectNew 'BUILD plane chosen: plane xy' "the root's XY chosen"
 Ui-Step 'Place at its origin (Enter)'    { Ui-Key 'Return' }
 Ui-ExpectNew 'BUILD on plane xy: placed at its origin' "Enter places it at the plane's origin"
 Ui-ExpectNew 'Placed ' 'the first profile placed, grounded' 30
+Ui-WaitIdle
 $p12 = Placed-Occurrence
 $b12 = Placed-Body
 if (-not $p12 -or -not $b12) { Ui-Fail 'no occurrence or body of the grounded profile' }
 Ui-Step 'Close (Escape)'                 { Ui-Key 'Escape' }
 Ui-Step 'fit the view (F6)'              { Ui-Key 'F6' }
+Ui-WaitIdle
 $row12 = Body-Row $p12 $b12
 Ui-Mark
 Ui-Step 'click the grounded profile'     { Ui-ClickLogged $row12 }
@@ -1471,5 +1511,6 @@ $saved = Get-Content -Raw $grounded | ConvertFrom-Json
 $entry = @($saved.occurrences | Where-Object { $_.uid -eq $uid12 })
 if ($entry.Count -ne 1 -or -not $entry[0].grounded) { Ui-Fail "the moved profile $uid12 is not grounded in the saved design" }
 Write-Host 'ok   the moved profile is still grounded'
+}
 
-Ui-Finish 'UI Windows BUILD test'
+Ui-Finish "UI Windows BUILD test ($Part)"

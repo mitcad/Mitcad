@@ -281,8 +281,8 @@ It follows [ui-conventions.md](ui-conventions.md).
 **Several edits applied together** (mitcad#6708, GitHub
 mitcad/Mitcad#1934). In a design that takes long to compute, ten changed
 parameters were ten waits. On Edit Parameters' Form tab, the check box
-**Update at once** in the bottom row is on by default and keeps each edit a
-command of its own; the choice is remembered. Off, an edit is *held*
+**Update on each change** in the bottom row is on by default and keeps each
+edit a command of its own; the choice is remembered. Off, an edit is *held*
 (`forms/HeldEdits`):
 
 - The form is asked again with every value held (`form` with `values`
@@ -300,7 +300,7 @@ command of its own; the choice is remembered. Off, an edit is *held*
   computation, one undo step, so one Undo takes them all back. When a rule
   or the design refuses them, they stay held and the notice says why.
   **Revert Changes** drops them all.
-- Another tab, closing Edit Parameters, turning **Update at once** on, a
+- Another tab, closing Edit Parameters, turning **Update on each change** on, a
   preset (its values are one update already), Form Properties…, and a
   command that needs the design, saves it or closes it ask first: *Apply
   the changes to N parameters?* with **Apply**, **Discard** and **Cancel**.

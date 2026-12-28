@@ -377,7 +377,7 @@ With **Center on Plate** off, the pieces stay where the design has them,
 but the copies of an item with a count still lie side by side, starting
 where the design has the first.
 
-Neighbouring pieces lie 5 mm apart beyond their brims, so that the
+Neighboring pieces lie 5 mm apart beyond their brims, so that the
 slicer's brims do not run into each other. MitCad reads each piece's
 brim from the settings it prints with (the plate's included): its
 **Brim width** and **Brim gap**, unless **Brim type** is *None* or
@@ -694,8 +694,12 @@ they are.
   **Fillets and Chamfers** and **Emboss** are off. The number beside a name
   says how many of the picked faces are of that kind. Holes also means
   round openings that you cut with a sketch or that came with an imported
-  body. A hole that you add later stays smooth too. An excluded face keeps
-  its color.
+  body. A hole that you add later stays smooth too. Threads leaves out a
+  modeled thread's crests too, and the plain part of the shaft keeps its
+  relief. The copies of a pattern or mirror stay smooth where the original
+  does. An excluded face keeps its color.
+  A face of the body that a thread, a lip or a gear ends flush with, such as
+  the plate's top round a threaded boss, keeps its relief.
 
 Only flat and cylindrical faces get relief; cones, spheres and free-form
 faces stay smooth, and the card says how many there are. Mesh bodies cannot
@@ -956,8 +960,9 @@ With no tool on, a right-click opens the menu of what is under the
 pointer, or the sheet's menu, as before. A command chosen on the toolbar also leads back to the
 3D view, but the single-key shortcuts of its commands (E for
 Extrude, H for Hole and the others) do nothing while the sheet or its
-panel has the keyboard, so a stray key does not leave the drawing.
-Undo, Redo and Save keep their shortcuts.
+panel has the keyboard, so a stray key does not leave the drawing. Nor
+does a shortcut of several keys that you gave such a command, G, L for
+example. Undo, Redo and Save keep their shortcuts.
 
 **Fitting the sheet.** Use **Fit** on the drawing's bar or in the
 **View** menu, press F6 (Cmd+0 or F6 on macOS), or double-click the
@@ -974,11 +979,18 @@ selected in the design behind it.
 **Drawings** panel under the browser, shown while a drawing is open),
 each sheet lists what it holds: its **Frame**, its **Title Block**, its
 views (a projected, section or detail view under the view it comes
-from) and each view's dimensions and other annotations under it. Click
-a view or an annotation to select it on the sheet and see its
+from) and each view's dimensions and other annotations under it. After
+the views come the items placed on the sheet itself: texts, surface
+finish symbols, custom tables, drawn lines, arcs, circles and
+rectangles, and the dimensions of what is drawn. Lines, texts and
+hatches drawn in a view are listed under that view. Click
+a view, an annotation or an item to select it on the sheet and see its
 properties beside the sheet; the drawing opens and the sheet is shown
 first when needed. Select something on the sheet, and its row is
-selected in the list. Click Frame or Title Block to edit the title
+selected in the list. Use Ctrl+click or Shift+click (Command+click on
+macOS) to select several rows and edit them together beside the sheet.
+Press Delete, or right-click and choose **Delete**, to delete what the
+selected rows stand for; Undo brings it all back in one step. Click Frame or Title Block to edit the title
 block on that sheet: its **Frame** and **Title block** options draw them
 or leave them out (gray rows in the list).
 
@@ -1028,6 +1040,29 @@ default name gives the copy the next free one (Sheet3); a name of your
 own gives "Parts Copy". Undo takes the copy away in one step. A cut
 sheet keeps its one sheet.
 
+**Moving views to another sheet.** Drag a view's row in the Drawings card
+onto another sheet of the same drawing, or right-click the view, on the
+sheet or in the card. When the drawing has one other sheet, the menu names it:
+**Move to Sheet2**. When it has several, choose **Move to Sheet** and the
+sheet. The view goes there with everything on it: its dimensions, notes, inspection
+balloons, sketches, lines, breaks and label. Select several rows with Ctrl+click or Shift+click
+(Command+click on macOS) to move them together. A view keeps its place on
+the sheet where it is free, and goes beside the other views where it is
+not. A view at *The Sheet's* scale takes the scale of the sheet it goes to;
+any other keeps its own. Undo puts it all back in one step.
+
+The views made from a view stay on their sheet unless you move them too, and
+they keep following it. A section, detail or auxiliary view on another sheet
+than its parent keeps its letter, and its cutting line, circle or arrow stays
+on the parent's sheet. Each names the other's sheet: *(SHEET 2)* in an ISO
+drawing, *SEE SHEET 2* in an ASME drawing. A label you typed yourself stays
+as you typed it. While the two are on different sheets the view is not kept
+in line with its parent and does not take its breaks. Deleting the parent,
+or its sheet, deletes the views made from it on the other sheets too; MitCad
+says how many. A leader or an offset between a moved view and one that stays
+is removed, and MitCad says so. A revolved cross-section lies on its parent
+view and moves only with it.
+
 **A sheet tab's menu.** Right-click a sheet's tab above the sheet, the
 sheet shown or another, for that sheet's menu alone: **Rename…**,
 **Renumber Sheets**, **Duplicate Sheet**, **Delete Sheet**, **Edit Title Block** and
@@ -1050,6 +1085,24 @@ it; the projected, section and detail views made from it stay, as they
 show their own lines. A hidden section or detail takes its line or circle
 off its parent view. Its row is gray (its annotations too); select it in
 the list and its properties show **Show on Sheet**.
+
+**Converting a view.** You can change how two views belong together
+without placing them again. Everything on the converted view stays: its
+dimensions, center marks, notes, breaks and the views made from it. Both
+choices are in the view's right-click menu on the sheet and in the menu
+of its row in the list, and each is one step for Undo.
+
+- **Convert to Base View** on a projected view makes it a view of its
+  own. It looks the same and stays where it is, at the same scale and in
+  the same style. You can then move or delete the view it came from
+  without losing it.
+- **Convert to Projected View…** on a base view makes it a projected view
+  of another view: click that view on the sheet, or press Esc to cancel.
+  The view moves in line with the one you clicked and from then on moves
+  with it. This works only when the view already looks as a view projected
+  from that one would, for example a Right view and a Front view, and when
+  both show the same bodies. If not, the status bar tells what differs
+  and nothing changes.
 
 The drawing stores only how its views are set up. MitCad draws the
 lines from the design each time. When you change the design, the views
@@ -1199,7 +1252,7 @@ Toolbar** in a tool's row menu gives it a button of its own.
 | Projected View | A view seen from one side of another view. Drag it out of the view, or click where it goes. |
 | Auxiliary View | A view seen square to a straight edge of another view, so that a face seen edge on there shows its true shape and size. Click the edge on a view, then where the auxiliary view goes (see *Auxiliary views* below). |
 | Section View | A view of the design cut along a line. Click the line's two ends on a view, then where the section view goes. |
-| Detail View | A circle of a view at a larger scale. Click the circle's middle on a view, then its edge, then where the detail view goes. |
+| Detail View | A circle of a view at a larger scale. Click the circle's middle on a view, then its edge, then where the detail view goes. It works on a model space view too (see *2D drafting: putting the model space on a sheet* below); Projected View, Auxiliary View and Section View do not. |
 | Break | A view made shorter: a band of it is taken out. Click the band's two sides on a view. |
 
 The hint over the sheet says what the active tool waits for. While you
@@ -1225,7 +1278,8 @@ its own bodies, and, after a separator, the Flat Pattern of each of its
 sheet metal bodies (`Plate Flat Pattern`, see *Flat Pattern views*
 below). A base view
 also has its orientation, its scale
-(*Fit the Sheet* unless you choose one), and whether it shows hidden
+(*The Sheet's* on a sheet that already has a base view, *Fit the Sheet*
+on another, unless you choose one), and whether it shows hidden
 edges, tangent edges and shaded faces. On a sheet metal body, the short
 edges across the thickness where a cut crosses a bend's tangent line count
 as tangent edges: they are left out with *Tangent Edges* off and drawn as
@@ -1321,7 +1375,8 @@ There are two ways to make one:
   **Create** group (after Base View). Its *Shows* lists only the Flat
   Patterns; with one sheet metal body in the design it is chosen at
   once, with several the first is, and you can choose another. Choose a
-  scale (*Fit the Sheet* unless you choose one) and click where the view
+  scale (it starts at *The Sheet's* on a sheet that already has a base
+  view, at *Fit the Sheet* on another) and click where the view
   goes. Without a sheet metal body the command is disabled, and its
   tooltip says why.
 - From the model, **Create Drawing of Flat Pattern…** in the menu of the
@@ -1443,14 +1498,34 @@ of the line on a view, along the features and across between them, then
 the last corner again, then where the section view goes. Each leg along
 the line cuts at its own depth, and the section view shows every leg's
 cut together, seen the same way; the steps across draw no line through
-the cut. **Angled Section** cuts along two legs that meet at a bend at an
-angle: click the line's start, the bend and its end. The view looks
-square to the first leg, and what the second leg cuts is turned about the
-bend into the first leg's plane, so that a hole on the second leg shows
+the cut. **Angled Section** cuts along legs that meet at an angle, at one
+bend or more: click the line's start, its bends and its end, then the end
+again, then where the section view goes. The view looks
+square to the first leg, and what each further leg cuts is turned about the
+bends into the first leg's plane, so that a hole on any leg shows
 at its true distance and size. The section line on the parent is drawn
 through its corners, thick at its ends and where it turns. A straight
 section stays the default (**Straight**). *Only Along the Line* limits an
 offset or angled section to the line you drew as it does a straight one.
+
+**A section line square to an inclined edge.** Start the section line on a
+straight edge of the view, or pass the pointer over one, and move away:
+within a few degrees of the edge's direction, or of square to it, the line
+turns exactly along it or square to it, and the angle shows beside the
+pointer. The next corners of an angled section and a placed section's end
+you drag turn the same way. A point of the view still wins, and Shift or
+Alt places the corner freely.
+
+**Section Depth.** A section view shows everything behind its cut. To leave
+out what lies farther back, type **Section Depth (mm)** in Section View's
+panel or in a placed section view's: the view then shows only what lies
+within that distance behind the cut, and the cut faces stay the same. With
+the section view selected, a dashed line on its parent shows where the
+depth ends; drag the square in its middle to change it. An offset or angled
+section has such a line behind each leg. Empty the field to show everything
+again. The dashed line is never printed or exported, and a dimension on an
+edge that the depth leaves out is marked broken. A cross-section shows
+nothing behind its plane, so its field is grayed.
 
 **Changing a placed section.** Click a section view (or one of its
 letters) to select it: its line on the parent view shows handles. Drag a
@@ -1546,6 +1621,14 @@ section view's own label (*SECTION A-A*) moves on its own, as the next
 paragraph says. How far the letters stand behind their arrows by default
 is the drawing's **Section Letter Gap**.
 
+**The scale under a view.** A view drawn at another scale than the
+sheet's says so in its label: *SCALE 1:2* under a base, projected, Flat
+Pattern or model space view, and *SECTION A-A (1:2)* or *VIEW A (1:2)*
+after a section's or an auxiliary view's name. The scale goes away when
+the view and the sheet have the same one again. A detail view's label
+always has its scale, and a label you type yourself stays as you typed
+it. Prints and exported PDF, SVG, DXF and DWG files show the same labels.
+
 **A view's label.** The label under a section or detail view
 (*SECTION A-A*, *DETAIL B (2:1)*) is dragged on the sheet with the
 selection tool like any other item: press on its letters and move it
@@ -1565,7 +1648,9 @@ check **Show Zone in Label**, or choose it in the view's menu:
 *DETAIL A (4:1)* becomes *DETAIL A (4:1) (SHEET 1 A2)*, the sheet and the
 zone of the detail's circle, or of the middle of the section line. It
 follows when you move the circle, the line or the view they are on. While
-the sheet has no zones, the label stays as it was.
+the sheet has no zones, the label stays as it was. A view on another sheet
+than the one it was taken from names that sheet and the zone there:
+*(SHEET 1 A2)*, or *SEE SHEET 1 A2* in an ASME drawing.
 
 **Changing a view.** Click a view to select it. Drag it to move it. A
 view projected from another, and a section, stay in line with that
@@ -1638,9 +1723,11 @@ such as *an occurrence is gone (49 times)*:
   detail is selected, its circle shows in blue on its view: drag the
   circle to move it.
 - Every view: its scale, its edges, its label and *In Line with Its
-  Parent*. A base view's scale can *Fit the Sheet*. Another view takes
-  its view's scale (a detail twice it) unless it has its own; the list
-  shows the scale that gives. Besides the standard scales in the list,
+  Parent*. A base view's scale can *Fit the Sheet*: the largest standard
+  scale that leaves room for more views beside it. When the view fits the
+  room above the title block at no standard scale, MitCad says so.
+  Another view takes its view's scale (a detail twice it) unless it has
+  its own; the list shows the scale that gives. Besides the standard scales in the list,
   you can type any ratio of two positive numbers, such as `2:3` or
   `1:1.5`, and press Enter. A text that is not a ratio shows a red
   border and changes nothing. Drawings write a scale as 1:X or X:1
@@ -1654,6 +1741,12 @@ such as *an occurrence is gone (49 times)*:
   (`3/4" = 1'` is 1:16, `5/8" = 1'` is 1:19.2) and keeps the notation:
   the field, a detail's label and the title block's SCALE write
   `5/8" = 1'-0"`, not 1:19.2. Choosing a ratio again writes the ratio.
+  *The Sheet's* keeps the view at the sheet's scale: the first base
+  view's, which the title block's SCALE gives. Change that view's scale
+  and every view at The Sheet's is drawn again at the new one. The first
+  base view does not offer it, because the scale is its own; if you
+  delete that view, a base view at The Sheet's that takes its place keeps
+  the scale it had.
   A view of a linked design's drawing (Insert Drawing View…) takes them
   the same way and keeps the notation in its Scale field; at Its Own
   Drawing's scale it writes that view's scale as its drawing does.
@@ -1723,7 +1816,9 @@ left out of *Hidden Edges*.
 
 **Copy and Paste.** Copy (Ctrl+C, Command+C on macOS, or **Copy** on the
 menu of what is selected) copies the selected views, with everything on
-them, and the selected annotations, text notes and lines. Paste (Ctrl+V,
+them, and the selected annotations, text notes and lines. (To move a view to
+another sheet rather than copy it, use **Move to Sheet2**, or **Move to
+Sheet** when the drawing has several other sheets.) Paste (Ctrl+V,
 or **Paste** on the blank sheet's menu) pastes the copies on the sheet
 shown: at the pointer, or where the menu was opened; from the keyboard
 with the pointer off the sheet, a little beside the originals on their
@@ -1747,7 +1842,8 @@ they were copied from and pastes nothing.
 **The sheet's menu.** Right-click a view for its menu: Projected View,
 Section View, Detail View and Break start from it; Hidden Edges, Tangent
 Edges, Shaded, Edges (a shaded view's), Center Marks (and a section's Hatching) switch as in its
-panel; Delete View. Right-click an annotation for Edit Text… (a note or
+panel; Convert to Base View or Convert to Projected View…, Hide View and
+Delete View. Right-click an annotation for Edit Text… (a note or
 a text), Tolerance… (a dimension or a frame) and Delete; the sheet
 itself for Sheet…, Add Revision… and Add Sheet. Copy ends the menu of
 what is selected, Paste the blank sheet's. Double-click a note or a text
@@ -1777,6 +1873,17 @@ left out cannot be clicked, so the view's panel shows *Show All Lines*
 with how many choices leave lines out; *Reset to View Style* of Its Body
 or Its Component brings their lines back too.
 
+**Hiding one edge.** Right-click an edge of a view and choose *Hide Edge*
+to leave it out of that view; your other views still draw it. To hide
+several at once, Ctrl+click them first, then right-click one of them and
+choose *Hide Edges*. A hidden edge stays hidden when the design changes and
+after *Update from Model*. To bring one back, select the view and click
+*Show Edge (1)…* in its panel, or *Show Edges (3)…* when three are hidden:
+the list names each edge by its length or radius and its body, and marks it
+on the sheet as you point at it. Choose the edge, or *Show All*. This is
+separate from the view's *Hidden Edges* check box, which draws the edges
+that lie behind the part as dashed lines.
+
 **Hiding one center mark.** Right-click an automatic center mark or
 centerline of a view and choose *Hide* to leave just that one out, as you
 hide an added annotation; it stays hidden when the design changes and
@@ -1805,7 +1912,9 @@ balls whole while its rings stay cut, set each ball the section cuts to
 Not Sectioned as below. Right-click a cut face (or an edge of a body) in a
 section or a detail and choose *Edit Hatching…* to change it for the
 sheet. *Applies To* chooses Its Body or Its Component. *Section* chooses
-Automatic, Cut or Not Sectioned (a ball or a pin drawn whole). *Angle*
+Automatic, Cut or Not Sectioned (a ball or a pin drawn whole, with its weld
+beads, weld symbols and the model's annotations on both sides of the cut).
+*Angle*
 (Automatic, 45°, 135°) and *Spacing* (Automatic, or millimeters on the
 paper) fix its pattern; the bodies beside it keep clear of it. *Reset to
 Sheet Hatching* gives it back to the sheet. The choices are saved with
@@ -2048,6 +2157,10 @@ value's letters; a fit code's deviations shown in brackets get brackets
 as tall as the pair. Under ISO the dimension line and a radius's or a
 diameter's shoulder keep the text gap below the lower value.
 Click an annotation to select it. Drag it to move its line or its text.
+You can click and drag a text or a note anywhere in its block of text, also
+between its lines and beside a short one, and a table anywhere in its cells,
+also an empty one. What lies over a table or a text is still selected on its
+own lines and texts.
 A dimension's text moves along its line as you drag along it, also past
 either extension line, the line running on to it; a drag across the line
 moves the line. This holds for a radius or a diameter of a hole or a
@@ -2247,6 +2360,18 @@ with it, and print and export as shown:
   group of the Drawing tab (on the drawing's own bar when the window has
   no toolbar) and in the menu of a right click on the blank sheet, to
   switch it while you work.
+- **Center Dimension Text**: while Snap to Grid is on, a linear dimension
+  you place, drag or re-attach keeps its value in the middle between its
+  extension lines, and the middle of its dimension line goes to the grid: a
+  horizontal dimension's line lies on a row of the grid, a vertical one's on
+  a column, and slanted ones placed one outside the other are evenly spaced.
+  Off (the default), the value goes to the grid along its line instead. A
+  value you drag past an extension line stays where you drop it, and Shift
+  or Alt places the dimension freely. Dimensions already on the sheet stay
+  as they are until you move, re-attach or center them. **Center Text** in
+  a linear dimension's panel puts its value back in the middle at any time,
+  also with Snap to Grid off; with several linear dimensions selected it
+  does so for all of them, in one **Undo** step.
 - **Line Widths**: how wide the drawing's thin, thick and extra thick
   lines are. **ISO 128** (the default, and what drawings made before
   keep) draws thin lines 0.18 mm, thick lines 0.35 mm and extra thick
@@ -2294,6 +2419,9 @@ export), and:
   and all move by as much;
 - a text or a table (Bill of Materials, hole table, bend table) lands on
   the sheet's grid;
+- a point you click for a drafting command on the sheet, and a placed symbol
+  you drag by its insertion point, lands on the sheet's grid unless it snaps
+  to a point of the drawing;
 - a dimension's line and text, a note's text, a balloon, a weld symbol, a
   surface finish symbol, a datum label's square and a feature control
   frame snap to **their view's grid**: a grid of the same step through
@@ -2442,7 +2570,8 @@ a shoulder as wide as the text.
 The count is of the holes on that body: the hole feature's own and every
 copy a pattern or a mirror made of them, but not copies you left out of
 the pattern or copies of another size. A callout on a copy that a pattern
-made in another size (*Size per Step*, a stepped parameter) writes that
+made in another size (*Size per Step*, a stepped parameter, a row of a
+*Table Pattern*) writes that
 copy's own diameters, depth and thread.
 
 Select the callout for its panel:
@@ -2453,8 +2582,9 @@ Select the callout for its panel:
   round, the angle between them (`30°`) on a part of the circle. Both
   follow the pattern: change its radius and the diameter changes. They
   are off to start with, and unavailable unless three or more holes lie
-  on one circle. Holes whose modeled thread has a radial clearance may
-  have no round wall left to find the circle by; they are still counted.
+  on one circle. Holes with a modeled thread count too, with or without
+  a radial clearance. Only a thread with *Rounded Crests and Roots* may
+  leave no round face to find the circle by; such holes are still counted.
 - *Text Before* goes in front of the first line, *Text After* after the
   last, a space between (`TYP 4x Ø6.6 ↧ 20`). Each is a box of a few
   lines: press **Enter** to start a line. A line break at the end of
@@ -2756,8 +2886,9 @@ Cancel. These work in a drawing sketch:
   **Move/Copy** and **Sketch Scale**. The curves that Offset makes do not
   follow their source afterwards.
 - **Project**, which brings one more edge of the view into the sketch,
-  linked to it. Each edge you click is projected at once; Esc closes the
-  panel and keeps them.
+  linked to it. On a model space view it takes a drafted line, arc or
+  circle instead (refer to *Projected lines* below). Each one you click is
+  projected at once; Esc closes the panel and keeps them.
 - **Equal Spacing** and **Auto Constrain**.
 - **Check Sketch**, **Clean Up** and the commands that repair an outline,
   such as **Join Open Ends** and **Remove Duplicates**.
@@ -2768,8 +2899,10 @@ bodies are not available there.
 
 **True size.** You draw and dimension in the part's real size, whatever
 the view's scale. A line dimensioned 10 mm prints 20 mm long in a 2:1
-view and 5 mm long in a 1:2 view. Line widths and hatch spacing are sizes
-on the paper.
+view and 5 mm long in a 1:2 view. On a model space view the real size is
+the drafting's: a dimension on a drafted line reads the length the line has
+on the Model tab, at every scale of the view. Line widths and hatch spacing
+are sizes on the paper.
 
 **What you see while editing.** The open sketch shows its dimension
 values, its constraint symbols and its points on the sheet, and its hidden
@@ -2796,10 +2929,28 @@ A value can use the design's parameters and tables, for example
 a sketch in a drawing uses, and says which drawing it is.
 
 **Projected lines.** A new sketch already has the lines, circles and arcs
-that the view shows (at most 400 of them), linked to the view's edges.
-You can constrain and dimension to them, but not move them: they follow
-the design when it changes. If an edge is gone from the view, its
-projected line stays where it was.
+that the view shows, linked to the view's edges. If the view shows more
+than 400 of them, the sketch starts without any: bring in the ones you
+need with **Project**. You can constrain and dimension to projected lines,
+but not move them: they follow the design when it changes. If an edge is
+gone from the view, its projected line stays where it was.
+
+**Projected lines on a model space view.** A
+[model space view](#2d-drafting-putting-the-model-space-on-a-sheet) shows
+the 2D drafting, so a sketch on it has the drafted lines instead of edges:
+
+- Lines, arcs, circles and the segments of polylines are projected, also
+  those inside blocks. Texts, hatches, dimensions, ellipses and splines
+  are not.
+- The projected lines follow the drafting when you change it on the Model
+  tab. They also follow the view when you change its scale or the area it
+  shows.
+- A projected line stays where it was when its drafted line is deleted, is
+  on a layer that the view does not show, or lies wholly outside the view's
+  frame. The sheet's warnings say so. When the view shows the drafted line
+  again, the projected line follows it again.
+
+Nothing in the sketch changes the drafting.
 
 **Line types, hidden lines and hatches.** Four more tools are for how the
 sketch looks on the sheet. They are at the end of the **Modify** group's
@@ -2811,7 +2962,7 @@ the Sketch tab ends it.
 
 | Tool | What it does |
 |---|---|
-| Line Type | Changes the line you click: its *Width* (Thin, Thick, Extra Thick) and its *Pattern* (Continuous, Dashed, Center Line, Long Dash Double Dot, Dotted, Dash Dot). Choose at least one of them first; *Unchanged* leaves that one as it is. On a projected line it changes the edge's look in this view only. |
+| Line Type | Changes the line you click: its *Width* (Thin, Thick, Extra Thick) and its *Pattern* (Continuous, Dashed, Center Line, Long Dash Double Dot, Dotted, Dash Dot). Choose at least one of them first; *Unchanged* leaves that one as it is. On a projected line it changes the edge's look in this view only. On a model space view it is refused on a projected line: change the drafted line's line type on the Model tab. |
 | Hide | Leaves a line of the sketch off the sheet. The line still holds its constraints and bounds hatches. Click it again to show it. Projected lines cannot be hidden this way. |
 | Hatch Fill | Hatches the closed area you click in. The view's edges and the sketch's lines bound it, hidden ones too. Set its *Angle* and *Spacing* first. The hatch follows when its lines change. |
 | Delete Sketch Item | Deletes the line, point or hatch you click. For a hatch, click inside its area, away from lines and points: a line or point near the click is deleted first. |
@@ -2871,6 +3022,9 @@ The Tables group has the tables' tools:
 | Bill of Materials | A numbered list of the components a view shows, with how many of each it shows, their names, descriptions and materials. Click the view, then where the list goes. *Rows: Components Only* lists the components with bodies inside subassemblies instead of the first level. With *Balloons* (on unless you switch it off) a balloon goes on each listed item in the view, as the Balloon tool would place it. |
 | Bend Table | The bends of a sheet's Flat Pattern, one row each in the sheet's bend order ([Bend Order](more-features.md#sheet-metal)): its number, direction (UP or DOWN), angle and inside radius, as the view's bend notes give them. Click a Flat Pattern view, then where the table goes. A view that shows no Flat Pattern takes no bend table. |
 | Balloon | A component's number from the bill of materials, in a circle on a leader. Click an edge of the component on a view, then where the balloon goes. |
+| Inspection Balloon | An item number in a hexagon beside a dimension or another annotation, for an inspection report. See *Inspection balloons and the inspection table* below. |
+| Inspection Table | A table of the drawing's inspection balloons with their values and tolerances and cells to fill in. |
+| Fiducial | An inspection item's number in a triangle, wherever you click. |
 | Custom Table | A table you fill in yourself. Click where its upper left corner goes: it starts with 2 x 2 empty cells. See *Custom tables* below. |
 
 A table follows the design: add a component, delete an occurrence or a
@@ -2905,7 +3059,8 @@ you type your own); clear it for a table without a title: its grid stays
 where it is on the sheet. Type the table's own title again to get it back.
 
 Format a table to fit its sheet and your company's standard in the same
-panel (any table: bill of materials, hole table, bend table):
+panel (any table: bill of materials, hole table, bend table, inspection
+table):
 
 - **Column Order** lists the shown columns in their order on the sheet.
   Select one and click **Move Up** or **Move Down**. Switching a column
@@ -2965,7 +3120,7 @@ show the table as the sheet does. A table you have not formatted looks as
 it always did.
 
 **Docking a table to the frame or the title block.** Drag a Bill of
-Materials, a Hole Table or a Bend Table near the drawing frame or the
+Materials, a Hole Table, a Bend Table or an Inspection Table near the drawing frame or the
 title block and it snaps flush onto it once its edge comes within 3 mm:
 onto the frame's corners and sides (inside the frame; under a revision
 table in the frame's upper right corner), or onto the title
@@ -2983,7 +3138,7 @@ Shift (or Alt) while dragging to place it anywhere, also near the frame.
 The snap to the frame and the title block goes before Snap to Grid.
 
 **A table's format in the sheet's template.** Once a Bill of Materials
-(or a Hole Table, a Bend Table) looks the way your drawings want it
+(or a Hole Table, a Bend Table, an Inspection Table) looks the way your drawings want it
 (your own column headers, for example in Portuguese, the columns' order
 and widths, their alignment, Row Height, Header Row, Header Style, the
 split, the text height, and its dock when it is docked), right-click it
@@ -3019,7 +3174,7 @@ Set Part number and Description in the component's **Property Sets…**
 a shown Part Number or Description cell is empty, the table's panel says
 so under Columns.
 
-**Custom tables.** Custom Table, the Tables group's last tool, places a
+**Custom tables.** Custom Table, in the Tables group, places a
 table of your own: a click puts its upper left corner there, with two
 rows and two columns of empty cells (columns 40 mm wide, rows 8 mm
 high). Fill it in on the sheet or in its panel:
@@ -3044,6 +3199,65 @@ Lines of text in a cell are written one under another, centered in the
 cell's height; a text wider than its cell is not shrunk. Each change is
 one Undo step and is saved with the drawing; the print and the PDF, SVG,
 DXF and DWG exports show the table as the sheet does, with thin lines.
+
+**Inspection balloons and the inspection table.** For an inspection
+report, number the dimensions and notes to check, list them in a table with
+cells to fill in, and mark where to measure. All of it is saved with the
+drawing.
+
+- **Inspection Balloon** puts an item number in a hexagon beside a
+  dimension or any other annotation. Select the annotations first and start
+  the tool to number them all at once, in the order you selected them, or
+  start it and click them one by one, on any sheet; Esc ends it. The numbers
+  run through the whole drawing. Drag a balloon to move it; it follows its
+  annotation, and is marked broken when the annotation is deleted. An
+  annotation of the model that a view shows with *Model Annotations* is not
+  the drawing's own: to number it, first select its view and click *Keep
+  Model Annotations*.
+- **Renumber Inspection Balloons** (in the Tables group, and in the
+  right-click menu of a balloon or an inspection table) takes away the
+  balloons of deleted annotations and numbers the rest again without gaps,
+  in one undo step.
+- **Inspection Table** lists every inspection balloon of the drawing,
+  whatever sheet it is on: click where its upper left corner goes. For a
+  sheet of its own, add a sheet and place the table there.
+- **Fiducial** puts an item's number in a triangle anywhere on a view or a
+  sheet, for example where to measure. Click the item's balloon or its row in
+  the table (or choose it under **Item** in the panel), then where the mark
+  goes, also on another sheet. A mark on a view moves with the view. A
+  fiducial is no datum.
+
+The columns of an inspection table:
+
+| Column | What it shows |
+|---|---|
+| Item Number | The balloon's number. |
+| Name | What you type for the item, in the table or in its balloon's panel. |
+| Dimension | The dimension's value as the sheet writes it, a hole callout, or a note's text. For another annotation, type it. |
+| Tolerance | The dimension's or the feature control frame's tolerance as the sheet writes it, for example `±0.05` or `H7`. Without one, the cell is blank and you can type in it. |
+| Fiducial | The sheet and the zone of the item's fiducials, for example `Sheet1 B2`. The zone is the one marked on the sheet's frame (see *Zones* under [Templates and revisions](#templates-and-revisions)). A sheet without zones is divided the same way for its size: on an A size letters run from the top down and numbers from the left, on an ANSI size letters run from the bottom up and numbers from the right. |
+| Inspected Value, Inspection Date, Inspector | Blank, to fill in by hand. |
+
+**Double-click a cell** of the Name column, or of a column of your own, to
+type in it. What you type stays with its item, however the table is sorted.
+Change a value or a tolerance on the sheet and its row follows; a deleted
+dimension's row shows `?` until you renumber.
+
+The table's panel has what every table's has (columns, sort, headers,
+widths, header row, split, title, docking, Save Format to Template), and
+also:
+
+- **More Columns** adds columns of your own: type their names with commas
+  between them, for example `Gauge, Method`.
+- **Final Sign-off Row** (on by default) is a last row to sign, with cells
+  labeled Serial Number, Purchase Order, Company Name, Signatory, Date-Time
+  and Signature.
+
+**Filling in the PDF.** In a PDF file the table's blank cells and its
+sign-off row are fields to fill in with a PDF reader, and Signature is an
+empty signature field. To write a plain PDF, switch **Fillable Inspection
+Fields** off in the Export… menu before you export. The print and the SVG,
+DXF and DWG files show the cells empty.
 
 #### Sheets
 
@@ -3282,7 +3496,7 @@ files hold no PNG or JPEG images, so they get such an image's outline,
 and the export says so: use an SVG logo for DXF and DWG files.
 
 **Zones.** Letters along the sheet's sides and numbers along its top and
-bottom divide a sheet into fields, so that a note, a bill of materials or an
+bottom divide a sheet into fields, so that a note, a Bill of Materials or an
 inspection report can point to a place on it: sheet 2, A1. Check **Zones**
 in Edit Title Block and choose Done to mark them on the sheet's frame. The
 sheet's size decides the fields:
@@ -3453,15 +3667,37 @@ as text on a layer `LABEL` (for engraving, or to tell the components apart).
 lists the design's sheet-metal components: tick those to cut (the ones
 selected in the design are ticked first, else all) and set their
 **Copies** (as many as the design has of each). Choose **New Cut Sheet**
-or one of the design's cut sheets, the sheet's **Width** and **Height**
-(2500 × 1250 mm at first), the **Spacing** between the components and from
-the sheet's edges, and the **Kerf**, the width the cut takes away. **Nest**
-puts their Flat Patterns on the cut sheet, turns each so that its longer
-side lies along the sheet, places them in rows from the lower left corner,
-the tallest first, and opens the cut sheet. Move and turn the components
-there as you like; **Nest Components…** lays them out again with another
-spacing. A component whose Flat Pattern cannot be made is listed with the
-reason and cannot be ticked.
+or one of the design's cut sheets, and give the sheet:
+
+- **Width** and **Height** (2500 × 1250 mm at first), how many **Sheets**
+  there are (**As needed** or a count) and which way its **Grain** runs;
+- **Offcut**: a closed sketch profile drawn round an offcut, which is filled
+  before whole sheets;
+- **Spacing**, the material left between two cuts, and **Edge clearance**, the
+  room from the sheet's edges;
+- **Kerf**, the width the cut takes away. **From Rules** cuts each component
+  with the kerf of its own Sheet Rules; **Own Value** is one kerf for all.
+  When the rules set none MitCad says so and offers the value you used last.
+
+Every length is shown in the design's unit and takes an expression of your
+parameters too (`Stock_W`, `Bit + 1 mm`).
+
+**Nest** packs the Flat Patterns by their outlines, the largest first, also in
+the holes of others where they fit, turning each by quarter turns or, when it
+has a **Grain**, only along the sheet's. Components that do not fit go on to
+further cut sheets of the same size (CutSheet2, CutSheet3 and so on), all one
+undo step, and MitCad tells how many sheets there are and how much of each is
+used. A component larger than the sheet is refused. A large job shows its
+progress, with **Cancel**. A component whose Flat Pattern cannot be made is
+listed with the reason and cannot be ticked.
+
+The cut sheet then opens. Move and turn the components there as you like;
+**Nest Components…** lays them all out again. The panel shows the **Kerf** (when
+the sheet's own is not the one in the rules, **Use the Rules' Kerf** takes
+theirs) and how much of the sheet is **Used**. When a parameter, a component's
+size or a kerf changes after the nesting, the panel says that the layout is out
+of date and **Nest Again** nests it; nothing moves by itself. A cut sheet from
+an older design keeps its kerf and its layout.
 
 **Cutting with a plasma torch.** The Cut Sheet tab's **Show Cutting Paths**
 draws over the sheet what the torch does: each outline's cutting path,
@@ -3545,9 +3781,17 @@ body.
 portrait. The sheet has a frame and a title block. The title block
 shows the design's name, the bodies, the scale, the units, the date,
 the sheet and the projection method. *Fit the Sheet* takes the largest
-standard scale at which the views fit. The standard scales are 1:1,
+standard scale at which the views fit. When the hole callouts,
+dimensions and hole table leave no room for the views, it takes the
+largest standard scale at which the views alone fit, and MitCad says
+that the views do not fit. Choose a larger sheet, or leave out the hole
+table or the dimensions. The standard scales are 1:1,
 1:2, 1:5 and so on, or 2:1, 5:1 and so on. You can also type a scale,
 for example 1:3.
+
+*Fillable inspection fields* (on by default) writes the blank cells of a
+drawing's inspection table as fields to fill in the PDF file
+([Tables and balloons](#tables-and-balloons)).
 
 *One sheet per body* draws each body on a sheet of its own. For a PDF,
 the sheets are the pages of one file. For SVG and DXF, MitCad writes
@@ -3639,6 +3883,60 @@ source drawing is in the next print. Printing changes no design.
 A checked drawing that is gone, or whose design is no longer linked or
 cannot be read, is marked with a warning, and the dialog says why.
 **Print…** is not available until you uncheck it or correct its design.
+
+#### Assembly instructions
+
+Assembly instructions are a picture manual of an [exploded
+view](components-and-assemblies.md#exploded-views): a cover, a page with the
+parts needed and a page for each step, for the person who puts the thing
+together.
+
+1. Make an exploded view of the assembly. Its last step is put in place
+   first, so the instructions go through its steps from the last to the
+   first. Give a step a **Note** for what its picture does not tell, such as
+   *Tighten by hand first*.
+2. Choose File › **Create Drawing…** and set **Kind** to **Assembly
+   Instructions**, or click **Create Instructions…** in the Explode panel.
+   Without an exploded view the dialog offers **Auto Explode**.
+3. Choose the **Exploded view**, the **Size** and **Orientation** of the
+   pages and the **Steps per page** (1, 2, 4 or 6), and whether to make the
+   **Parts page** and the **Cover**. The dialog keeps your choices for the
+   next time. Click **OK**.
+
+The drawing *<component> Instructions* opens. It is an ordinary drawing in
+the Drawings folder: move and edit its views, add notes and dimensions, and
+print or export it as any drawing. Its pages have no title block and no
+dimensions, only a page number at the foot. Making it is one step of Undo.
+
+- **The cover** shows the design assembled, and its name.
+- **The parts page** shows each different component once, with its picture,
+  name, number and count. The numbers and counts are the Bill of
+  Materials'. Fasteners from a library are drawn at 1:1, and the page says
+  so: lay a screw on the page to tell it from the others. When the
+  components do not fit on one page, more follow.
+- **A step's page** shows the step's number, a picture, the step's note,
+  and a box with what the step adds. What is in place already is light with
+  thin lines; what the step adds is in its colors with wide lines, at its
+  exploded place, with arrows to where it goes. All pictures have the same
+  direction and scale. When the step's own components would be very small on
+  paper, a detail view beside the picture shows them larger.
+
+**When a step cannot be seen.** When what a step adds is hidden behind what
+is in place, MitCad tells you so with the step's name when it makes the
+drawing. Select the view on the step's page and choose another
+**Orientation**: only that picture turns.
+
+**The instructions follow the design.** When you change a size, a count, a
+name or a note, the pages change too. A step you add gets its page in its
+place, and the numbers after it move on. A step you remove takes its page
+with it. Your own notes, dimensions and views on the other pages stay, and
+so does a view or a text you moved. If you added something to the page of a
+step you remove, the page stays and is marked: its source is gone. A
+component you add later that no step moves is shown in place from the
+start, and MitCad says so: add a step for it.
+
+To put one step on any other drawing, see [Exploded
+views](components-and-assemblies.md#exploded-views), *In drawings*.
 
 #### KS drawings and Korean text
 
@@ -3837,6 +4135,10 @@ drawing area) shows where a click will land: a small marker at the snapped point
   own keeps them); a snap typed at the prompt (`END`, `INT`, `ORI`, …)
   holds alone for the next click, and the click after it uses the running
   snaps again.
+- **On a sheet** a point also snaps to what the views show: edges' ends,
+  straight edges' middles, and centers and quadrants of circles and arcs.
+  While the drawing's **Snap to Grid** is on, any other point lands on the
+  sheet's grid. Hold Shift or Alt to place a point freely.
 - **Tracking**: rest the pointer on a snap point for a moment and it is
   acquired (a small cross); dotted lines then run from it horizontally
   and vertically, and the pointer snaps where they cross each other or
@@ -4100,6 +4402,13 @@ selection (Shift takes out), the prompt shows how many are selected, and
 Enter gives them to the command. Type `ALL` for everything in the space,
 `P` for the entities the last command took, `W` or `C` to give a
 window's or a crossing's corners.
+
+On a sheet, click a placed symbol, a polyline, a hatch or another drafting
+entity to select it in the same way; the one under the pointer is
+highlighted. Drag it to move the selection: its insertion point (or the grip
+nearest to where you press) snaps as a command's point does. The lines, arcs,
+circles and texts you draw on a sheet are selected as its annotations are,
+and a box selects only those and the views.
 
 Press Delete or Backspace to erase the selected entities, as Erase does;
 Undo brings them back. While a command runs, Delete erases nothing.
@@ -4483,7 +4792,14 @@ and on a sheet.
   the Drawing tab's Create group) opens the libraries in a card. Click a
   symbol and it follows the pointer; click, or type a point, to place it.
   **Space** or a typed angle turns the next ones. A symbol with attributes
-  asks their values after each point, as Insert does. Enter or Esc ends.
+  asks their values after each point, as Insert does. Enter or Esc ends,
+  on a sheet a right-click too; the symbols placed so far stay.
+- On a sheet, a symbol's point snaps to the ends, the middles of straight
+  edges and the centers of what the views show, and to the grid while
+  **Snap to Grid** is on. Hold Shift or Alt to place it freely.
+- Click a placed symbol on a sheet to select it: drag it to move it, change
+  it in the panel's **Properties**, or press Delete (refer to
+  *2D drafting: selecting and grips*).
 - **SY** on the command line opens the quick search at the pointer: type a
   word of the symbol, press Enter and place it.
 - **Export as Symbol…** in the right-click menu of the selected entities
@@ -4711,8 +5027,9 @@ a sheet of the drawing, with the same name and in the same order, and
 holds what the layout holds. Each viewport of a layout that looks
 straight down at the model space becomes a model space viewport of the
 sheet, showing the same part of the drawing at the same scale. A
-viewport turned or looking at the model from the side stays on the
-sheet as the file had it.
+viewport turned by 90, 180 or 270 degrees becomes a view turned the same
+way. One turned by another angle or looking at the model from the side
+stays on the sheet as the file had it.
 
 To write a drawing back as DXF for editing in another program, open the
 drawing and choose **DXF with Model and Layouts…** in the DRAWING tab's
@@ -5387,14 +5704,17 @@ frame is as large as the area at that scale.
 click two corners of the frame, and the whole drawing is fitted into it.
 With a scale chosen, the whole drawing is shown at that scale in a frame
 of its size, centered between the two corners; to show only part of it,
-drag the frame's handles afterwards.
+drag the frame's handles afterwards. On a sheet that already has a base
+view the command starts at *The Sheet's* scale, which the view then
+follows; choose *Fit to the Frame* to fill the frame instead.
 
 Either way the view is one undo step, and Esc before the last click
 changes nothing (a new sheet added for it goes too).
 
 **Changing a model space view.** Select it: its panel's **Scale** changes
 the scale (the frame grows or shrinks about its middle; *Fit to the
-Frame* fits the whole model into the frame). Drag the frame to move it,
+Frame* fits the whole model into the frame; *The Sheet's* follows the
+sheet's scale until you choose another one or zoom inside the view). Drag the frame to move it,
 or one of its eight handles to resize it: the model stays where it is
 and the frame shows more or less of it. **Double-click inside the frame**
 to work inside the view: the wheel zooms and a drag pans the model in
@@ -5406,6 +5726,28 @@ the pointer is over it, the hidden frame still shows, so you can find,
 move and resize the view; Undo brings the frame back. A view whose frame has
 *Display Locked* set keeps its scale and the model in it: unlock it in
 the frame's Properties first. Its panel says so while it is locked.
+**Rotate 90° Left** and **Rotate 90° Right** in the view's right-click
+menu turn the view about the middle of its frame: the frame, the
+drafting in it, and the dimensions, notes and drawing sketches on the
+view turn together. A model space view turns by quarter turns only.
+
+**Enlarging a part of a model space view.** **Detail View** (Drawing tab ›
+Create) works on a model space view as on a view of the design: click the
+circle's middle on the view, then its edge, then where the detail goes.
+The view gets the circle and its letter, and the detail shows what is
+inside the circle at twice the view's scale, cut to the circle, with its
+label, such as `DETAIL A (2:1)`. Choose another scale or letter in the
+detail's panel, and drag the detail to move it. It follows what you
+change on the Model tab, and layers frozen in the view (VP Freeze) are
+frozen in the detail too. When you pan, zoom or resize the view, the
+circle stays on the same place of the drafting. Turn the view, and the
+detail turns with it. Prints and PDF, SVG, DXF and DWG files cut the
+detail to its circle.
+
+Section View, Projected View and Auxiliary View need a view of the
+design: a click on a model space view is turned down with a hint, and
+the tool goes on waiting for another view. For another area or scale of
+the drafting, use Plot to Sheet.
 
 **Placing a symbol or a plan against the design's views.** A drafted
 symbol often has to sit on a point of a part, or a plan has to keep a
@@ -5450,6 +5792,14 @@ sheet's tab: the view shows the change. A zoom or pan you made inside
 the view is kept first. Layers that only this view freezes (VP Freeze)
 show on the Model tab. *Edit on the Model Tab* works for a view with
 *Display Locked* too.
+
+**Adding something on one sheet only.** What you draw on the Model tab
+shows in every view of that area. To add lines or hatches on one sheet
+only, and leave the drafting as it is, make a drawing sketch on that
+sheet's view: choose **Drawing Sketch** (Drawing tab › Geometry) and click
+the view. You can constrain and dimension the sketch's lines to the drafted
+ones, and they then follow them (refer to
+[Drawing sketches](#drawing-sketches)).
 
 ### Web viewer
 

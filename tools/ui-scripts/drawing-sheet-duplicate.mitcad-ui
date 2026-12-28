@@ -86,13 +86,14 @@ wait-idle
 
 # 5. Copy on the views' menu, Ctrl+V at the pointer; Undo. The menu of a
 #    view in a selection of several also has the views' toggles
-#    (mitcad#5471).
+#    (mitcad#5471), and Move to Sheet1, the drawing's one other sheet
+#    (mitcad#6961, mitcad#7262).
 mark
 drawing-sheet-drag 195 175 110 125
 wait-log '^Drawing selection: view 3, view 4$'
 wait-idle
 context-menu-logged '^Drawing view 3 at ' 'Copy'
-wait-log '^Context menu: Hidden Edges [|] Tangent Edges [|] Shaded [|] Center Marks [|] Delete [|] Copy$'
+wait-log '^Context menu: Hidden Edges [|] Tangent Edges [|] Shaded [|] Center Marks [|] Move to Sheet1 [|] Delete [|] Copy$'
 wait-log '^Drawing items copied: 2 views, 0 annotations$'
 wait-idle
 mark
@@ -120,10 +121,14 @@ wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet
 wait-idle
 expect-no-log '^Drawing command refused'
 # Undo: the pasted views' rows push Drawing2's out of the Drawings card's
-# sight, and its sheet row is aimed at next.
+# sight, and its sheet row is aimed at next. With the rows of the sheets'
+# notes (mitcad#7451) it is below the Docked layout's short Drawings dock
+# until the card scrolls down.
 mark
 key ctrl+z
 wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views 3, 4$'
+wait-idle
+wheel-logged '^Drawings card Drawing1/Sheet2 at ' -5
 wait-log '^Drawings card Drawing2/Sheet1 at '
 wait-idle
 

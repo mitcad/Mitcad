@@ -78,7 +78,7 @@ fn attachments() -> Value {
 fn comment_target() -> Value {
     json!({
         "type": "object",
-        "description": "What the comment is pinned to: {\"feature\"}, {\"body\"} with face, edge or vertex, {\"sketch\"} with curve, point, constraint or dimension, {\"parameter\"}, {\"at\": [x, y, z]} (mm in its component's coordinates) with component, or {\"design\": true} (the whole design, also an empty one); occurrence places a body or a point's component",
+        "description": "What the comment is pinned to: {\"feature\"}, {\"body\"} with face, edge or vertex, {\"sketch\"} with curve, point, constraint or dimension, {\"parameter\"}, {\"at\": [x, y, z]} (mm in its component's coordinates) with component, {\"cam_setup\"}, {\"cam_operation\"} or {\"cam_pattern\"} with an id, or {\"design\": true} (the whole design, also an empty one); occurrence places a body or a point's component",
         "properties": {
             "feature": {"type": "string", "description": "A feature (F3)"},
             "body": {"type": "string", "description": "A body (F2.b0)"},
@@ -94,7 +94,10 @@ fn comment_target() -> Value {
             "at": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}, "description": "A free point, mm"},
             "component": {"type": ["string", "null"], "description": "The component a free point is in; left out, \"\" or null: the root"},
             "occurrence": {"type": "string", "description": "The occurrence that places the body or the point's component (O1/O4); \"\" the root's"},
-            "design": {"type": "boolean", "const": true, "description": "The whole design, alone: no place, never orphaned"}
+            "design": {"type": "boolean", "const": true, "description": "The whole design, alone: no place, never orphaned"},
+            "cam_setup": {"type": "integer", "minimum": 1, "description": "A CAM setup, by its id, alone"},
+            "cam_operation": {"type": "integer", "minimum": 1, "description": "A CAM operation, by its id, alone"},
+            "cam_pattern": {"type": "integer", "minimum": 1, "description": "A toolpath pattern, by the id of one of its operations, alone"}
         },
         "additionalProperties": false
     })

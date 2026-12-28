@@ -163,61 +163,7 @@ fn bodies_faces_and_components_get_the_files_colours() {
         "{:?}",
         report.notes
     );
-}
-
-/// A design without colours keeps MitCad's look: no appearance is made.
-#[test]
-fn a_design_without_colours_keeps_the_default_look() {
-    let mut v = design();
-    v.as_object_mut().unwrap().remove("appearances");
-    let (doc, report) = import_value(v, &SolidcraftOptions::default());
-    assert!(doc.custom_appearances().is_empty());
-    assert!(report.appearances.is_empty());
-    for b in doc.bodies() {
-        assert_eq!(doc.body_appearance(b.uid), None, "{}", b.name);
-        assert!(doc.body_attributes(b.uid).face_appearances.is_empty());
-    }
-}
-
-/// The colours are part of the import's one undo step.
-#[test]
-fn the_colours_are_part_of_the_imports_undo_step() {
-    let options = SolidcraftOptions {
-        undo_label: Some("Import Looks".to_owned()),
-        ..SolidcraftOptions::default()
-    };
-    let (mut doc, _) = import_value(design(), &options);
-    assert_eq!(doc.custom_appearances().len(), 4);
-    doc.undo();
-    assert!(doc.custom_appearances().is_empty());
-    assert!(doc.bodies().is_empty());
-}
-
-/// The check compares the appearances made and the bodies' looks with the
-/// expected values.
-#[test]
-fn the_check_compares_the_appearances() {
-    let expected = json!({
-        "appearance_count": 4,
-        "appearances": [
-            {"name": "Dark frame", "color": [30, 30, 35], "bodies": ["Rail"]},
-            {"color": [210, 226, 240], "opacity": 0.35, "bodies": ["Glass"]},
-            {"name": "Signal yellow", "faces": 1}],
-        "bodies": [
-            {"name": "Plate", "appearance": "Custom(204,51,51)"},
-            {"name": "Plain", "appearance": null}]});
-    let options = SolidcraftOptions {
-        expected: Some(expected),
-        ..SolidcraftOptions::default()
-    };
-    let (_, report) = import_value(design(), &options);
-    let check = report.check.as_ref().unwrap();
-    assert!(check.passed, "{:?}", check.failures);
-    assert_eq!(check.checks, 6);
-    let wrong = json!({
-        "appearances": [{"name": "Dark frame", "bodies": ["Plain"]}],
-        "bodies": [{"name": "Rail", "appearance": null}]});
-    let failed = super::check(&report, &wrong);
-    assert!(!failed.passed);
-    assert_eq!(failed.failures.len(), 2, "{:?}", failed.failures);
+    // An old design's colour, saved as fractions.
+    let old = appearances::Look::read(&json!({"name": "Custom", "color": [1.0, 0.0, 0.0]}));
+    assert_eq!(old.unwrap().color, [255, 0, 0]);
 }

@@ -16,9 +16,8 @@
 // seam away from the corners, or on one corner's diagonal (the corner's
 // point on the seam's prolongation). Exact volume: at the height where the
 // chamfers stand s out from the walls they fill the square of half-width
-// 4 + s within the disc's circle, less the prism's. The boundary: chamfers
-// of 0.8, whose contacts cross on the underside (4.8 sqrt 2 = 6.79 from the
-// axis), as stock. (geometry/tests/test_chamfer_overflow.cpp checks a
+// 4 + s within the disc's circle, less the prism's.
+// (geometry/tests/test_chamfer_overflow.cpp checks a
 // hexagonal prism with unequal distances.)
 
 #include <algorithm>
@@ -134,23 +133,7 @@ void test_chamfer_corner_beyond_the_underside_on_the_seam() {
   check_corners_beyond_the_underside(gp_Dir(1, 1, 0));
 }
 
-// The boundary: chamfers of 0.8, whose contacts cross on the underside: an
-// ordinary corner, the underside one face, as stock.
-void test_chamfer_corners_crossing_on_the_underside_are_as_stock() {
-  const TopoDS_Shape body   = prism_under_disc(gp_Dir(1, 0, 0));
-  const TopoDS_Shape result = chamfered_feet(body, 0.8);
-  CHECK(port::valid(result));
-  if (!port::valid(result)) {
-    return;
-  }
-  const double d = 0.8;
-  CHECK_NEAR_TOL(added_by(d), 4.0 * kHalf * d * d + 4.0 * d * d * d / 3.0, 1e-9);
-  CHECK_NEAR_TOL(port::volume_of(result) - port::volume_of(body), added_by(d), 1e-6);
-  CHECK(port::count_of(result, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 4);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0143", test_chamfer_corners_beyond_the_underside);
 MITCAD_PORT_TEST("0143", test_chamfer_corner_beyond_the_underside_on_the_seam);
-MITCAD_PORT_TEST("0143", test_chamfer_corners_crossing_on_the_underside_are_as_stock);

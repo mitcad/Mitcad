@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Written by tools/wing-structure-guide-pictures.py; do not edit by hand. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 435" width="1120" height="435" role="img" aria-labelledby="title">
+  <title id="title">The allowance for a skin square to a leaning surface, and the larger distance in the plane of a rib</title>
+  <defs>
+    <style>
+    text { font: 13px sans-serif; fill: #2b3a4a }
+    .head { font-weight: bold; font-size: 15px }
+    .small { font-size: 12px; fill: #5a6775 }
+    .value { fill: #b45309; font-weight: bold }
+    .axisname { fill: #1f5fc0; font-weight: bold }
+    path { fill: none; stroke-linejoin: round }
+    .body { fill: #c9ddf6; stroke: #2b3a4a; stroke-width: 1.5 }
+    .tip { fill: #9cc0ec; stroke: #2b3a4a; stroke-width: 1.5 }
+    .axis { stroke: #1f5fc0; stroke-width: 1.2; marker-end: url(#axis) }
+    .chord { stroke: #2b3a4a; stroke-width: 1; stroke-dasharray: 9 3 2 3 }
+    .ghost { stroke: #5a6775; stroke-width: 1; stroke-dasharray: 4 3 }
+    .dim { stroke: #b45309; stroke-width: 1.2; marker-start: url(#value); marker-end: url(#value) }
+    .turn { stroke: #b45309; stroke-width: 1.6; marker-end: url(#value) }
+    .place { fill: #e07b1a; stroke: #2b3a4a; stroke-width: 1 }
+    .rib { fill: #e8c98f; stroke: #8a6420; stroke-width: 0.8 }
+    .ply { fill: #b98645; stroke: #5f4214; stroke-width: 0.8 }
+    .tube { fill: #5a6775; stroke: #2b3a4a; stroke-width: 0.6 }
+    .bar { fill: #d9a75c; stroke: #7a5a1e; stroke-width: 0.6 }
+    .hole { fill: #ffffff; stroke: #8a6420; stroke-width: 1 }
+    .outer { fill: #eef4fc; stroke: #2b3a4a; stroke-width: 1.2 }
+    .skin { fill: #c9ddf6; stroke: #2b3a4a; stroke-width: 1.2 }
+    </style>
+    <marker id="axis" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" fill="#1f5fc0" style="fill: #1f5fc0"/></marker>
+    <marker id="value" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" fill="#b45309" style="fill: #b45309"/></marker>
+  </defs>
+  <rect width="1120" height="435" fill="#ffffff"/>
+  <text x="40.0" y="30.0" text-anchor="start" class="head">A cut along the span through the upper skin, seen from the front</text>
+  <path d="M58.1 316.8 L601.9 63.2 L627.2 117.6 L83.5 371.2 Z" class="skin"/>
+  <text x="132.2" y="321.9" text-anchor="middle" class="small">skin</text>
+  <text x="518.9" y="86.4" text-anchor="end" class="small">the wing's surface</text>
+  <path d="M312.0 256.2 L348.0 256.2 L348.0 400.0 L312.0 400.0 Z" class="rib"/>
+  <text x="330.0" y="418.0" text-anchor="middle" class="small">rib</text>
+  <path d="M330.0 170.0 L330.0 400.0" class="chord"/>
+  <path d="M330.0 190.0 L330.0 256.2" class="dim"/>
+  <text x="356.0" y="272.0" text-anchor="start" class="value">in the rib's plane</text>
+  <path d="M429.7 143.5 L455.1 197.9" class="dim"/>
+  <text x="453.1" y="217.9" text-anchor="start" class="value">Upper Skin</text>
+  <text x="660.0" y="190.0" text-anchor="start" class="value">Upper Skin</text>
+  <text x="790.0" y="190.0" text-anchor="start">is the distance square to the surface.</text>
+  <text x="660.0" y="212.0" text-anchor="start" class="value">In the rib's plane</text>
+  <text x="790.0" y="212.0" text-anchor="start">the distance is larger: the skin divided by</text>
+  <text x="790.0" y="234.0" text-anchor="start">the cosine of the angle that the surface leans.</text>
+  <text x="790.0" y="256.0" text-anchor="start"></text>
+  <text x="660.0" y="278.0" text-anchor="start" class="value">Leans 12°</text>
+  <text x="790.0" y="278.0" text-anchor="start">2 mm of skin is 2.04 mm in the rib's plane</text>
+  <text x="660.0" y="300.0" text-anchor="start" class="value">Leans 25°</text>
+  <text x="790.0" y="300.0" text-anchor="start">2 mm of skin is 2.21 mm (as drawn)</text>
+</svg>

@@ -226,6 +226,8 @@ impl<K: Kernel> MoveDestinationCommands<K> for Document<K> {
                 // The link settings of where the features were (mitcad#220).
                 let policy = state.assembly.policy(source).for_moved_content();
                 state.assembly.set_policy(component, policy);
+                // The features' joins stay as they are (mitcad#7119).
+                state.keep_join_tolerance(component, state.join_tolerance_in(source));
                 let occurrence =
                     state
                         .assembly
@@ -285,6 +287,7 @@ impl<K: Kernel> MoveDestinationCommands<K> for Document<K> {
                 // their sheets (mitcad#6512).
                 state.rebase_nests(&group.bodies, &context.transform);
                 state.rebase_annotations(&moved, &group.bodies, &context.transform);
+                state.rebase_overlaps(&group.bodies, &context.transform);
             }
             // Comments, decals and drawings' recorded bodies and picks of
             // the moved bodies (mitcad#2555), as Move into Component's.

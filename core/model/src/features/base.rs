@@ -134,10 +134,23 @@ pub struct BaseBody {
     /// Its key is one of the texts the reference renames pass over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<LinkedSource>,
+    /// A linked design's body (mitcad#7196) that is only a reference there:
+    /// the wing that a Wing Structure stands in the place of. It is one here
+    /// too (`Document::is_reference_body`). A record only: it does not
+    /// change the body. Not written for any other body, so a design saved
+    /// before it has none.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reference: bool,
+    /// The body of a structure that stands in a reference wing's place, or
+    /// that wing (mitcad#7391): one text for the wing and its structure, by
+    /// which Copy knows them together (`document/body_paste.rs`). It names
+    /// nothing in this design. A record only, as `reference`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wing: Option<String>,
 }
 
 /// Where a linked design's body comes from (mitcad#3643, `BaseBody::source`).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinkedSource {
     /// The body in the source design: its id there, after the occurrences
@@ -162,7 +175,15 @@ pub struct LinkedSource {
     /// saved before them (recorded when its unchanged file is next read).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub threads: Option<crate::document::LinkedThreads>,
+    /// A body with an accepted overlap in its source design (mitcad#7242):
+    /// from the coordinates it was made in there to this body's
+    /// (`document/accepted_overlaps.rs`). None: a body without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_at: Option<crate::transform::Transform>,
 }
+
+// Its numbers are a design's, all finite.
+impl Eq for LinkedSource {}
 
 /// A map by face number as a JSON object (mitcad#2926): its keys are the
 /// numbers as text, read back as numbers also where a feature is read
@@ -270,13 +291,19 @@ impl<P> BaseDef<P> {
     }
 
     /// The body whose id is `<feature>.b<number>` (mitcad#1277: its number
-    /// is not always its place in the list).
+    /// is not always its place in the list). The numbers rise from body to
+    /// body, so its place is its number or one a little before.
     pub fn body_numbered(&self, number: u32) -> Option<&BaseBody> {
-        self.bodies
+        let number = number as usize;
+        let places = self.bodies.len().min(number.saturating_add(1));
+        self.bodies[..places]
             .iter()
-            .zip(0u32..)
-            .find(|(body, i)| body.number.unwrap_or(*i) == number)
-            .map(|(body, _)| body)
+            .enumerate()
+            .rev()
+            .map(|(i, body)| (body.number.map_or(i, |n| n as usize), body))
+            .take_while(|(n, _)| *n >= number)
+            .find(|(n, _)| *n == number)
+            .map(|(_, body)| body)
     }
 }
 
@@ -469,6 +496,11 @@ impl<K: Kernel> Evaluate<K> for BaseDef {
 /// piece of its body is a lump of that body, not a body of its own.
 const NEGLIGIBLE: f64 = 1e-6;
 
+/// The failure of a join whose tool touches none of its participants.
+pub(crate) fn touches_none(what: &str) -> String {
+    format!("the {what} does not touch any participant body")
+}
+
 /// The body changes of a join, cut or intersect of a tool with participant
 /// bodies, as an extrusion makes them: joined bodies merge into the first
 /// participant they touch (with every solid of theirs, [`join_pieces`])
@@ -518,7 +550,7 @@ pub(crate) fn apply_tool<K: Kernel>(
                 Some((own, rest)) => {
                     format!("the {what} does not touch any participant body of {own}{rest}")
                 }
-                None => format!("the {what} does not touch any participant body"),
+                None => touches_none(what),
             },
             BooleanOp::Cut => format!("the {what} does not cut into any participant body"),
             BooleanOp::Intersect => format!("the {what} does not intersect any participant body"),

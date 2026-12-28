@@ -20,6 +20,7 @@
 // stock it was refused ("unable to remove the feature").
 
 #include <cmath>
+#include <cstdio>
 
 #include <BOPAlgo_Alerts.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
@@ -97,45 +98,30 @@ double foot_removed(const TopoDS_Shape& body, double reach) {
   return port::volume_of(body) - port::volume_of(shape);
 }
 
-// The analytic pocket's removal takes the foot rounding's 34 mm of
-// (4 - pi) mm2 and the two corners: about 33.7 mm3.
-void test_analytic_pocket_foot_removed() {
-  const TopoDS_Shape body = rounded_pocket();
-  CHECK(!body.IsNull() && port::valid(body));
-  if (body.IsNull()) {
-    return;
-  }
-  const double taken = foot_removed(body, 0.0);
-  CHECK(taken > 33.5 && taken < 33.9);
-}
-
-// The pocket with every face a B-spline surface, its removal at `reach`
-// taking what the analytic pocket's takes (within 0.05 mm3).
-void bspline_pocket_foot_removed(double reach) {
+void test_pocket_foot_removed_analytic_and_bspline() {
   const TopoDS_Shape analytic = rounded_pocket();
-  CHECK(!analytic.IsNull());
+  CHECK(!analytic.IsNull() && port::valid(analytic));
   if (analytic.IsNull()) {
     return;
   }
+  // The pocket with every face a B-spline surface.
   BRepBuilderAPI_NurbsConvert convert(analytic, true);
   const TopoDS_Shape body = convert.Shape();
   CHECK(port::valid(body));
   CHECK_NEAR_TOL(port::volume_of(body), port::volume_of(analytic), 1e-7);
+  // The analytic pocket's removal takes the foot rounding's 34 mm of
+  // (4 - pi) mm2 and the two corners: about 33.7 mm3.
   const double expected = foot_removed(analytic, 0.0);
-  const double taken = foot_removed(body, reach);
-  CHECK(std::abs(taken - expected) < 0.05);
-}
-
-void test_bspline_pocket_foot_removed_at_the_kernels_reach() {
-  bspline_pocket_foot_removed(0.0);
-}
-
-void test_bspline_pocket_foot_removed_with_a_reach_of_4() {
-  bspline_pocket_foot_removed(4.0);
+  CHECK(expected > 33.5 && expected < 33.9);
+  // The other's, at the kernel's own reach and at 4, the same (within 0.05).
+  for (const double reach : {0.0, 4.0}) {
+    const double taken = foot_removed(body, reach);
+    std::printf("every face a B-spline, a reach of %g (0: the kernel's own): %.4f mm3 taken, the analytic pocket's %.4f\n",
+                reach, taken, expected);
+    CHECK(std::abs(taken - expected) < 0.05);
+  }
 }
 
 } // namespace
 
-MITCAD_PORT_TEST("5018", test_analytic_pocket_foot_removed);
-MITCAD_PORT_TEST("5018", test_bspline_pocket_foot_removed_at_the_kernels_reach);
-MITCAD_PORT_TEST("5018", test_bspline_pocket_foot_removed_with_a_reach_of_4);
+MITCAD_PORT_TEST("5018", test_pocket_foot_removed_analytic_and_bspline);

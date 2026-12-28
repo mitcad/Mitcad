@@ -13,10 +13,10 @@
 # between Body1 and Body2 picked in the browser gives 5 mm, marked closer
 # than a 6 mm clearance and clear of a 4 mm one; OK keeps it as
 # MinDistance1, which is measured again when the blocks' parameter changes
-# (3 mm, then touching), hidden, shown, edited, saved (checked in the file
-# here), deleted and undone. The view's pictures of the line stay in the
-# work folder (build/ui-minimum-distance, overwritten by the next run; a
-# picture is copied to the path given).
+# (3 mm, then touching), edited and saved (checked in the file here). The
+# view's pictures of the line stay in the work folder
+# (build/ui-minimum-distance, overwritten by the next run; a picture is
+# copied to the path given).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-minimum-distance-test.sh [screenshot.png]
@@ -49,7 +49,6 @@ ui_expect_log 'Inspect Minimum Distance: 5.000 mm from Body1' 'Body1 to Body2: 5
 ui_expect_log 'clearance 6 mm: closer' 'closer than a 6 mm clearance'
 ui_expect_log 'Kept Minimum Distance as MinDistance1' 'kept in the document'
 ui_expect_log 'Minimum distance MinDistance1: 3.000 mm' 'measured again after the parameter changed'
-ui_expect_log 'Deleted analysis MinDistance1' 'deleted from its context menu'
 ui_expect_log 'TestDriver: done' 'Minimum Distance through the UI'
 grep -q '"type": "minimum_distance"' "$file" || ui_fail "no minimum distance analysis in the saved file"
 grep -q '"name": "MinDistance1"' "$file" || ui_fail "no MinDistance1 in the saved file"

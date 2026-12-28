@@ -16,7 +16,9 @@ One import, with its JSON report, and the imported design read twice:
 (`import-f3d --result-store`), as the application opens an import;
 `--part opened`, a ctest of its own after that one, opens the same saved
 design without them, so that every feature is evaluated again (28 s of the
-128 s both took in one test, mitcad#6804). Both check the body:
+128 s both took in one test, mitcad#6804). It imports the design itself where
+no finished import by this `mitcad-cli` lies in the work folder (run alone, or
+the import failed), and checks that report too. Both check the body:
 
 - every item is parametric, the pattern, the mirror and the roundings
   verified against the file's states (before, the extent was taken as the
@@ -31,10 +33,19 @@ design without them, so that every feature is evaluated again (28 s of the
   long flange, at 0, ±17.5 and ±35 mm along the short one, and nowhere else;
 - the first rounding's faces (radius 8) are the file's: ten pieces on the
   long flange, six on the short one;
-- the body has the file's 116 faces, or up to two more: MitCad leaves the last
-  rounding (Fillet5) in pieces of one torus along one end of the tube, where
-  the file has one face (core/import/docs/f3d-history.md, "A rounding that
-  ends where the face beside it runs tangentially into another").
+- the body has the file's 116 faces (mitcad#6647): the last rounding
+  (Fillet5) is one face along each end of the tube. At one end it had been
+  built 0.1 % smaller than asked, in three pieces
+  (core/import/docs/f3d-history.md, "A rounding that ends where the face
+  beside it runs tangentially into another"); so its cylinders have the
+  radius asked for too, and the two pieces at the legs' ends lie on their
+  tori, which one refused face elsewhere on the body had prevented. The rim
+  at that end lies on its torus too: its last piece stayed a B-spline of its
+  own (117 faces) while its short contact with the tube was put on a circle
+  fitted through three points. The rim at z = +45 lies on its torus too
+  (mitcad#7186): it was refused while the volume before the conversion was
+  measured 2.8 mm3 off. Where the count is wrong, the import's trace says
+  which walked face was refused and why (print_walked).
 
 The steps of a rounding that is not parametric are printed, those past such
 an end first.
@@ -71,19 +82,27 @@ HOLES = sorted([(-22.75, 17.5 * k) for k in range(-4, 5)] + [(22.75, 17.5 * k) f
 # The rounding's faces by the side of the design they lie on.
 PIECES = {-1: 10, 1: 6}
 LENGTH = 1e-3  # mm
-# The file's faces of the body after the last item, and how many more pieces
-# MitCad's last rounding may leave of them.
+# The file's faces of the body after the last item, that item's radius and
+# its pieces on a torus: the rim at each end of the tube (at z = +45 since
+# mitcad#7186), and one about a leg's rounding at each end.
 FACES = 116
-PIECES_MORE = 2
+LAST_ROUNDING = 1.0
+LAST_TORI = 4
 # The most steps printed of an item that failed, and the words of those that
 # are printed first (over_tangent_ends).
 STEPS = 60
 FIRST = "past an end where a round face runs into a plane"
+# The most lines of the trace printed of walked faces (print_walked).
+WALKED = 40
 # In the work folder: the imported design, its report and the results the
 # import handed over.
 IMPORTED = "imported.mitcad"
 REPORT = "report.json"
 STORE = "results"
+# Written once an import has ended and saved both: its mark, emptied before the
+# next one begins.
+FINISHED = "import-finished.txt"
+MARK = "finished"
 
 
 def content_id(data):
@@ -137,6 +156,23 @@ def print_steps(item, trace):
         print(f"note {item.get('name')}: {len(lines) - STEPS} more steps in import-output.txt")
 
 
+def print_walked(work, features):
+    """What the import's trace (import-output.txt) says of the walked faces of
+    `features`: the surface each was put on, how far its boundary moved, and
+    which were refused and why; the last lines, those of the result kept."""
+    path = os.path.join(work, "import-output.txt")
+    if not os.path.isfile(path):
+        print("note no trace of the import in the work folder")
+        return
+    with open(path, encoding="utf-8", errors="replace") as f:
+        lines = [line.rstrip() for line in f if line.startswith("dressup-trace: walked face")
+                 and "an input face" not in line and any(f"[{feature}:" in line for feature in features)]
+    print(f"note the import's trace of the walked faces of {features}, its last {min(len(lines), WALKED)} "
+          f"of {len(lines)} lines:")
+    for line in lines[-WALKED:]:
+        print(f"note   {line[:400]}")
+
+
 def print_searches(trace):
     """Where the import's searches past narrow faces went (mitcad#6804): how
     many it made, their seconds on all threads, how many it took from the same
@@ -164,9 +200,29 @@ def cylinders(faces, radius):
     return [f for f in faces if abs(f.get("radius", 0.0) - radius) < LENGTH]
 
 
+def mark(work, text):
+    with open(os.path.join(work, FINISHED), "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def import_finished(cli, work):
+    """Whether the work folder holds a finished import, made since `cli` was
+    built."""
+    path = os.path.join(work, FINISHED)
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read().strip() != MARK:
+                return False
+        return (os.path.getmtime(path) >= os.path.getmtime(cli)
+                and all(os.path.isfile(os.path.join(work, name)) for name in (IMPORTED, REPORT)))
+    except OSError:
+        return False
+
+
 def import_design(cli, work, design):
     """The design imported and saved in `work`, its results handed over to
     the empty store there: the report's items, or None after a FAIL line."""
+    mark(work, "")
     # (The test's own store, empty at the start: no results of an earlier run.)
     store = os.path.join(work, STORE)
     shutil.rmtree(store, ignore_errors=True)
@@ -187,6 +243,7 @@ def import_design(cli, work, design):
         print(f"FAIL the import failed ({done.returncode}):\n{output[-4000:]}")
         return None
     items = read_items(work)
+    mark(work, MARK)
     for item in items:
         print(f"note {item.get('name')}: {item.get('outcome')}, verified {item.get('verified')}, "
               f"{item.get('seconds')} s")
@@ -233,13 +290,24 @@ def check_body(cli, work, case, items, store=None):
     every = answer.get("faces", []) if isinstance(answer, dict) else answer if isinstance(answer, list) else []
     kinds = collections.Counter(str(f.get("surface")) for f in every)
     print(f"note {len(every)} faces of {body}, the file's {FACES}: {dict(sorted(kinds.items()))}")
-    if not FACES <= len(every) <= FACES + PIECES_MORE:
-        failures.append(f"{body} has {len(every)} faces, the file's {FACES}")
+    last = [str(n) for i in items if i.get("name") == "Fillet5" for n in i.get("features", [])]
+    rounded = [f for f in every
+               if any(str(n).startswith(f"{feature}:") for feature in last for n in f.get("names", []))]
+    found = len(failures)
     if len(every) != FACES:
-        last = [str(i.get("features", ["?"])[0]) for i in items if i.get("name") == "Fillet5"]
-        for f in every:
-            if f.get("surface") != "cylinder" and any(str(n).startswith(f"{last[0]}:") for n in f.get("names", [])):
-                print(f"note   {f.get('surface')} {f.get('names')} area {f.get('area')} box {f.get('bbox')}")
+        failures.append(f"{body} has {len(every)} faces, the file's {FACES}")
+    smaller = [f for f in rounded if f.get("surface") == "cylinder"
+               and abs(f.get("radius", 0.0) - LAST_ROUNDING) > 1e-6]
+    if smaller:
+        failures.append(f"Fillet5 has cylinders of radius {[f.get('radius') for f in smaller]}, "
+                        f"not {LAST_ROUNDING}")
+    tori = [f for f in rounded if f.get("surface") == "torus"]
+    if len(tori) < LAST_TORI:
+        failures.append(f"Fillet5 has {len(tori)} faces on a torus, not {LAST_TORI} or more")
+    if len(failures) > found:
+        for f in rounded:
+            print(f"note   {f.get('surface')} {f.get('names')} area {f.get('area')} box {f.get('bbox')}")
+        print_walked(work, last)
     faces = [f for f in every if f.get("surface") == "cylinder"]
     holes = sorted({(round(f["origin"][0], 3) + 0.0, round(f["origin"][2], 3) + 0.0)
                     for f in cylinders(faces, BORE)})
@@ -277,7 +345,16 @@ def main():
         passed = ("the symmetric pattern by extent places its holes where the file does, and the "
                   "roundings are parametric")
     else:
-        failures = check_body(options.cli, work, "opened", read_items(work))
+        failures = []
+        if import_finished(options.cli, work):
+            items = read_items(work)
+        else:
+            print("note no finished import in the work folder: the design is imported here")
+            items = import_design(options.cli, work, design)
+            if items is None:
+                return 1
+            failures = check_items(items)
+        failures += check_body(options.cli, work, "opened", items)
         passed = "the saved design evaluated again has the same holes and roundings"
 
     if failures:

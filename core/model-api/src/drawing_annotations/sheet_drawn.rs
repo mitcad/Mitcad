@@ -54,9 +54,9 @@ use super::super::annotations::Units as WordUnits;
 use super::super::drawing_spacing;
 use super::super::drawings::Evaluated;
 use super::{
-    AddAnnotationCommand, Asked, EditAnnotationCommand, PickInput, SECTOR_OF_ANGLE,
-    add_annotation_notice, bounds_json, default_format, dimension_words, measured_text, noun,
-    sheet_word_units, written_in,
+    AddAnnotationCommand, Asked, CENTER_TEXT_OF_LINEAR, EditAnnotationCommand, PickInput,
+    SECTOR_OF_ANGLE, add_annotation_notice, bounds_json, default_format, dimension_words,
+    measured_text, noun, sheet_word_units, written_in,
 };
 // A balloon's next number and the spacing of the dimension before
 // (mitcad#5682).
@@ -1242,19 +1242,25 @@ pub(super) fn add_drawn_annotation<K: Kernel>(
         .then(|| old.defaults.snapping_grid())
         .flatten()
         .filter(|_| kind == AnnotationType::Linear);
+    // Its text kept in the middle, its line's middle on the grid
+    // (mitcad#7441).
+    let centers = old.defaults.center_dimension_text;
     if let Some(at) = c.at {
         let at = match grid {
-            Some(step) => mitcad_model_drawing::grid::on_grid(at, [0.0, 0.0], step),
+            Some(step) if centers => {
+                grid::place_centered(&drawn.annotation, &seen, &frame, at, [0.0, 0.0], step)
+            }
+            Some(step) => grid::on_grid(at, [0.0, 0.0], step),
             None => at,
         };
         let keep = c.reverse_a.is_some() || c.reverse_b.is_some();
         place(&mut drawn.annotation, &seen, &frame, at, keep);
     }
     annotate::measure(&drawn.annotation, &seen).map_err(ApiError)?;
-    if let Some(step) = grid {
+    if let Some(step) = grid.filter(|_| !centers) {
         let units = sheet_word_units(doc, &old, si);
         let words = value_words(&drawn.annotation, &seen, units, &old.defaults);
-        mitcad_model_drawing::grid::linear_text(
+        grid::linear_text(
             &mut drawn.annotation,
             &seen,
             &lettered,
@@ -1391,6 +1397,17 @@ pub(super) fn edit_drawn_annotation<K: Kernel>(
     if let Some(why) = refused_edit(c, kind, entry.annotation.takes_reach()) {
         return Err(ApiError(why));
     }
+    if c.center_text && kind != AnnotationType::Linear {
+        return Err(ApiError(CENTER_TEXT_OF_LINEAR.to_owned()));
+    }
+    // The sheet's grid while Center Dimension Text keeps its text in the
+    // middle (mitcad#7441).
+    let centering = old
+        .defaults
+        .centering_grid()
+        .filter(|_| kind == AnnotationType::Linear);
+    let on_grid = centering.filter(|_| c.on_grid);
+    let origin = [0.0, 0.0];
     let only_moved = c.picks.is_none()
         && c.along.is_none()
         && c.format.is_none()
@@ -1404,7 +1421,8 @@ pub(super) fn edit_drawn_annotation<K: Kernel>(
         && c.pattern.is_none()
         && c.text.is_none()
         && c.style.is_none()
-        && !c.sets_sector();
+        && !c.sets_sector()
+        && !c.center_text;
     // Re-attached to other drawn picks: of the same kind.
     if let Some(inputs) = &c.picks {
         // A leader's arrow on its new pick's point nearest its text
@@ -1466,6 +1484,10 @@ pub(super) fn edit_drawn_annotation<K: Kernel>(
     if let Some(offset) = c.text_offset {
         annotation.text_offset = offset;
     }
+    // Center Text (mitcad#7441); its line to the grid below.
+    if c.center_text {
+        annotation.text_offset = None;
+    }
     if let Some(height) = c.height {
         annotation.height = height;
     }
@@ -1511,6 +1533,7 @@ pub(super) fn edit_drawn_annotation<K: Kernel>(
         || c.supplementary
         || c.picks.is_some()
         || c.slide.is_some()
+        || (c.center_text && centering.is_some())
     {
         let seen: Vec<Seen> = entry
             .drawn
@@ -1523,6 +1546,10 @@ pub(super) fn edit_drawn_annotation<K: Kernel>(
         let annotation = &mut entry.annotation;
         let frame = sheet_frame(&map, &old.defaults, DIMENSION_TEXT, around);
         if let Some(at) = c.at {
+            let at = match on_grid {
+                Some(step) => grid::place_centered(annotation, &seen, &frame, at, origin, step),
+                None => at,
+            };
             annotate::placed_at(annotation, &seen, &frame, at);
         }
         if c.supplementary {
@@ -1535,18 +1562,27 @@ pub(super) fn edit_drawn_annotation<K: Kernel>(
             )
             .then(|| value_words(annotation, &seen, words_units, &old.defaults))
             .flatten();
+            let height = old.defaults.text(annotation.height);
+            let lettered = sheet_frame(&map, &old.defaults, height, around);
+            // Its text kept in the middle, its line on the grid
+            // (mitcad#7441).
+            let centered = on_grid.and_then(|step| {
+                let words = words.as_ref();
+                grid::move_centered(annotation, &seen, &lettered, words, d, origin, step)
+            });
             match &words {
-                Some(words) => {
-                    let lettered = sheet_frame(
-                        &map,
-                        &old.defaults,
-                        old.defaults.text(annotation.height),
-                        around,
-                    );
-                    annotate::moved(annotation, &seen, &lettered, Some(words), d);
-                }
+                _ if centered.is_some() => {}
+                Some(words) => annotate::moved(annotation, &seen, &lettered, Some(words), d),
                 None => annotate::moved(annotation, &seen, &frame, None, d),
             }
+        }
+        // Re-attached, or Center Text (mitcad#7441): from where its line is
+        // now.
+        if let Some(step) = centering
+            && (c.center_text
+                || (c.on_grid && c.picks.is_some() && c.at.is_none() && c.shift.is_none()))
+        {
+            grid::center_text(annotation, &seen, &frame, origin, step);
         }
         // A note's or a balloon's arrow slid along the line, arc or circle
         // it points at, its text or circle staying (mitcad#5682); a slide
@@ -1603,6 +1639,8 @@ pub(super) fn lay_out_drawn(
     let paper = drawing.sheet_sketch(si);
     let defaults = &drawing.defaults;
     let map = identity();
+    // Those inspection balloons number (mitcad#6963).
+    let inspected = super::inspection::inspected(drawing, si);
     let mut broken_at = [5.0, 20.0];
     for drawn in &sheet.drawn_annotations {
         let annotation = &drawn.annotation;
@@ -1638,6 +1676,18 @@ pub(super) fn lay_out_drawn(
         match laid {
             Ok((laid, value, text, warning)) => {
                 entry["broken"] = json!(false);
+                if inspected.contains(&annotation.id) {
+                    super::inspection::write_entry(
+                        &mut entry,
+                        annotation,
+                        value,
+                        &text,
+                        units,
+                        defaults,
+                        None,
+                        &[],
+                    );
+                }
                 if let Some(value) = value {
                     entry["value"] = json!(value);
                     entry["measured"] =
@@ -1695,16 +1745,16 @@ pub(crate) fn snap_new_drawn<K: Kernel>(
     let around = picked_box(sketch, &drawn.drawn);
     let frame = sheet_frame(&map, &drawing.defaults, DIMENSION_TEXT, around);
     let mut from = None;
+    // Its text kept in the middle (mitcad#7441).
+    let centers =
+        drawing.defaults.center_dimension_text && drawn.annotation.kind == AnnotationType::Linear;
     let (to, snap) = match grid {
+        Some(step) if centers => (
+            grid::place_centered(&drawn.annotation, &seen, &frame, at, [0.0, 0.0], step),
+            None,
+        ),
         Some(step) => (
-            mitcad_model_drawing::grid::snap_place(
-                &drawn.annotation,
-                &seen,
-                &frame,
-                at,
-                [0.0, 0.0],
-                step,
-            ),
+            grid::snap_place(&drawn.annotation, &seen, &frame, at, [0.0, 0.0], step),
             None,
         ),
         None if free => (at, None),
@@ -1728,9 +1778,10 @@ pub(crate) fn snap_new_drawn<K: Kernel>(
     );
     if let Some(step) = grid
         && drawn.annotation.kind == AnnotationType::Linear
+        && !centers
     {
         let words = value_words(&drawn.annotation, &seen, units, &drawing.defaults);
-        mitcad_model_drawing::grid::linear_text(
+        grid::linear_text(
             &mut drawn.annotation,
             &seen,
             &lettered,
@@ -1894,7 +1945,9 @@ fn drawn_preview<K: Kernel>(
 /// multiples of it), or to the sheet's grid while Snap to Grid is on
 /// (`grid`); a note's leader to multiples of 45 degrees, its text on the
 /// grid's line across it; a balloon's circle to the grid, with its
-/// preview; `free` (Shift or Alt): as dragged, the grid's step none.
+/// preview; `free` (Shift or Alt): as dragged, the grid's step none;
+/// `centers`: Center Dimension Text keeps a linear dimension's text in the
+/// middle on the grid (mitcad#7441).
 /// None when `id` is no annotation of what is drawn on that sheet.
 pub(crate) fn snap_moved_drawn<K: Kernel>(
     doc: &Document<K>,
@@ -1902,7 +1955,7 @@ pub(crate) fn snap_moved_drawn<K: Kernel>(
     si: usize,
     id: u32,
     delta: P2,
-    free: bool,
+    (free, centers): (bool, bool),
     step: Option<f64>,
 ) -> Option<Value> {
     let sheet = &drawing.sheets[si];
@@ -1993,7 +2046,13 @@ pub(crate) fn snap_moved_drawn<K: Kernel>(
     .then(|| value_words(annotation, &seen, units, defaults))
     .flatten();
     let mut from = None;
+    let mut placed = annotation.clone();
+    let centered = step.filter(|_| centers).and_then(|step| {
+        let words = words.as_ref();
+        grid::move_centered(&mut placed, &seen, &lettered, words, delta, origin, step)
+    });
     let (to, snap) = match step {
+        Some(_) if centered.is_some() => (centered.unwrap_or(delta), None),
         Some(step) => {
             let to = match &words {
                 Some(words) => grid::snap_move(
@@ -2019,8 +2078,8 @@ pub(crate) fn snap_moved_drawn<K: Kernel>(
             (snap.map_or(delta, |s| s.to), snap)
         }
     };
-    let mut placed = annotation.clone();
     match &words {
+        _ if centered.is_some() => {}
         Some(words) => annotate::moved(&mut placed, &seen, &lettered, Some(words), to),
         None => annotate::moved(&mut placed, &seen, &frame, None, to),
     }

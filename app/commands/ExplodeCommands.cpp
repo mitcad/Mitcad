@@ -31,6 +31,7 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ModelShapes.hpp"
+#include "../sketch/TextCommands.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 
@@ -420,6 +421,11 @@ CommandDef explodeStepCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Thin lines from each component back to where the step found it")),
       valueInput(QStringLiteral("seconds"), QObject::tr("Time"), ValueKind::Unitless, QStringLiteral("1"))
           .withTooltip(QObject::tr("The step's seconds in the animation")),
+      // Shown on the step's page of assembly instructions (mitcad#7285).
+      textInput(QStringLiteral("note"), QObject::tr("Note"))
+          .withMultiLine()
+          .withTooltip(QObject::tr("Shown on the step's page in assembly instructions, such as what to watch out for; "
+                                   "empty: none")),
       hiddenText(QStringLiteral("view")),
       hiddenText(QStringLiteral("step")),
       hiddenText(QStringLiteral("step_name")),
@@ -500,6 +506,11 @@ CommandDef explodeStepCommand(const CommandContext& context) {
       step.insert(QStringLiteral("turn"), false);
     }
     const QString index = state.text(QStringLiteral("step"));
+    const QString note = sketch::textWithLineBreaks(state.text(QStringLiteral("note"))).trimmed();
+    // A step edited sends it empty too, which takes the note away.
+    if (!note.isEmpty() || (!index.isEmpty() && index.toInt() >= 0)) {
+      step.insert(QStringLiteral("note"), note);
+    }
     QJsonObject command;
     QString label;
     if (view.isEmpty()) {
@@ -540,6 +551,7 @@ CommandDef explodeStepCommand(const CommandContext& context) {
     // The step's parts and picks where the view shows its component.
     const QString prefix = seenOccurrence(viewComponent(state, context), context);
     state.setText(QStringLiteral("step_name"), str(step, "own_name"));
+    state.setText(QStringLiteral("note"), str(step, "note"));
     Selection items;
     for (const QJsonValue& value : step.value(QStringLiteral("occurrences")).toArray()) {
       SelectionItem item{SelectKind::Component, QString(), QString(), QString()};

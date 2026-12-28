@@ -14,7 +14,11 @@
 #   wood-joint-panels, panel-grain-banding, panel-grain-view, wood-shop-drawings
 #                                 ui-scripts/<Name>.json on the synthetic board
 #                                 and sheet of tools/cli/tests/build_panels.mitcad
+#   timber-cut-list               ui-scripts/timber-cut-list.json on the
+#                                 synthetic timber and profile of
+#                                 tools/cli/tests/build_timber_stock.mitcad
 #   router-edge                   the demo block (--demo)
+#   european-materials            ui-scripts/european-materials.json (mitcad#7235)
 # Each is registered by cmake/ui-tests/windows/ui-windows-<Name>.cmake.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-wood-test.ps1 -Name casework -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
@@ -85,6 +89,11 @@ switch ($Name) {
   { $_ -in @('wood-joint-panels', 'panel-grain-banding', 'panel-grain-view', 'wood-shop-drawings') } {
     Run-Cli 'design' @('run', (Join-Path $scripts "$Name.json"), '--open', $panels, '--save', $design)
   }
+  # The cut list of timber from two ranges of stock lengths (mitcad#7302).
+  'timber-cut-list' {
+    $timber = Join-Path $PSScriptRoot 'cli/tests/build_timber_stock.mitcad'
+    Run-Cli 'design' @('run', (Join-Path $scripts 'timber-cut-list.json'), '--open', $timber, '--save', $design)
+  }
   # V-Carve's text and whole sketches (mitcad#5836).
   'cam-v-carve' {
     $env:MITCAD_CAM_LIBRARY_DIR = Join-Path $work 'cam-library'
@@ -92,6 +101,13 @@ switch ($Name) {
     $fonts = New-Item -ItemType Directory -Force -Path (Join-Path $work 'fonts')
     Copy-Item (Join-Path $scripts '..\..\core\model\data\fonts\LiberationSans-Regular.ttf') $fonts.FullName
     Run-Cli 'design' @('run', (Join-Path $scripts 'cam-v-carve.json'), '--save', $design)
+  }
+  # The European grades of the material dataset (mitcad#7235), without
+  # materials of the user's.
+  'european-materials' {
+    $env:MITCAD_PRINT_LIBRARY_DIR = Join-Path $work 'print-library'
+    $stepMs = '70'
+    Run-Cli 'design' @('run', (Join-Path $scripts 'european-materials.json'), '--save', $design)
   }
   default { Ui-Fail "no woodworking UI test named '$Name'" }
 }

@@ -3,7 +3,10 @@
 
 #include <vector>
 
+#include <QList>
 #include <QPoint>
+#include <QPointer>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
@@ -15,6 +18,7 @@
 
 class QEnterEvent;
 class QEvent;
+class QFormLayout;
 class QHBoxLayout;
 class QMouseEvent;
 class QLabel;
@@ -24,10 +28,10 @@ class QVBoxLayout;
 namespace mitcad {
 
 // A note row (mitcad#655, InputDef::Type::Note): a short text, wrapped and
-// never clipped, and its buttons under it (or as icons or links on its
-// line). 3D Print's own settings, Materials summary and import line
-// ("[Import from Slicer…] plate.3mf imported", the link beside the
-// button).
+// never clipped, and its buttons under it, in lines that wrap where they do
+// not fit in one (mitcad#7196), or as icons or links on its line. 3D
+// Print's own settings, Materials summary and import line ("[Import from
+// Slicer…] plate.3mf imported", the link beside the button).
 class NoteRow : public QWidget {
   Q_OBJECT
 
@@ -46,7 +50,20 @@ public:
   bool setNote(const QString& text, const QStringList& actions, const QStringList& icons = {},
                bool oneLine = false, const QString& notice = QString(),
                NoticeLevel level = NoticeLevel::Information);
+  // The actions that cannot be done now (InputNote::unavailable,
+  // mitcad#7196), after setNote: their buttons disabled.
+  void setUnavailable(const QList<int>& actions);
+  // The row is the field of a label in `form`: while the form wraps long
+  // rows, the row asks for its buttons in one line, so that it stands
+  // beside its label only while they fit there, and goes under it otherwise;
+  // they wrap where the panel is narrower than that (mitcad#7196).
+  void setBesideLabelIn(QFormLayout* form);
+  // Its buttons in one line; its least width is its widest button.
+  QSize sizeHint() const override;
+  QSize minimumSizeHint() const override;
   QString text() const { return m_text; }
+  // The notice as given to setNote.
+  QString notice() const { return m_notice; }
   // Draws `chart` under the text and the notice (InputNote::chart,
   // mitcad#3354); an empty one hides it. False when it shows it already.
   bool setChart(const NoteChart& chart);
@@ -96,8 +113,10 @@ protected:
 
 private:
   QLabel* m_label = nullptr;
-  QHBoxLayout* m_buttonRow = nullptr;
   std::vector<QPushButton*> m_buttons;
+  QPointer<QFormLayout> m_labelForm; // setBesideLabelIn
+  // The text buttons' width in one line; 0 without any.
+  int buttonLineWidth() const;
   QString m_text;
   QStringList m_actions;
   QStringList m_icons;
@@ -114,7 +133,7 @@ private:
   NoteTable m_table;
   QHBoxLayout* m_textRow = nullptr;
   QVBoxLayout* m_links = nullptr;     // link actions, a row each
-  QWidget* m_buttonsWidget = nullptr; // the text buttons' row, hidden without any
+  QWidget* m_buttonsWidget = nullptr; // the text buttons' lines, hidden without any
   bool m_hovered = false;             // the pointer over the row (hovered)
   void setHovered(bool on);
 };

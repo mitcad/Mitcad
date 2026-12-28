@@ -74,6 +74,24 @@ int nonlinearStepsTests() {
         QStringLiteral("Simulation steps of Bar: 1 kept to 50 %, stopped: the load was carried only to 50 % of "
                        "its full value"));
 
+  // A running solve's increments (mitcad#7002) read as the results' history,
+  // with why one did not converge.
+  QJsonArray running = nonlinear.value(QStringLiteral("history")).toArray();
+  QJsonObject tried = running.at(1).toObject();
+  tried.insert(QStringLiteral("reason"), QStringLiteral("an element turned inside out"));
+  tried.insert(QStringLiteral("halved"), true);
+  QJsonObject carried = running.at(0).toObject();
+  carried.insert(QStringLiteral("reason"), QJsonValue());
+  carried.insert(QStringLiteral("halved"), false);
+  running = QJsonArray{carried, tried};
+  tried.insert(QStringLiteral("halved"), false);
+  running.append(tried);
+  const QStringList live = mitcad::simulate::convergenceLines({{QStringLiteral("history"), running}});
+  CHECK(live.size() == 3);
+  CHECK(live.value(0) == lines.value(0));
+  CHECK(live.value(1) == lines.value(1) + QStringLiteral("; halved: an element turned inside out"));
+  CHECK(live.value(2) == lines.value(1) + QStringLiteral("; stopped: an element turned inside out"));
+
   // Where a running solve is (mitcad#6789).
   using mitcad::simulate::loopSolvingText;
   const QString bar = QStringLiteral("Bar");

@@ -311,6 +311,9 @@ fn a_pin_goes_on_a_clevis_hole_frame_and_follows_it() {
             json!({"query": "mount_frames", "occurrence": b.clevis["occurrence"]}),
         );
         assert_eq!(frames["frames"][0]["diameter"], 10.0, "{frames}");
+        // The clevis is 24 thick now, moved 3 up.
+        let (face, _) = b.hole();
+        assert!((face[2] - 27.0).abs() < EPS, "{face:?}");
         b.check(&pin, lift, flipped);
     }
 }

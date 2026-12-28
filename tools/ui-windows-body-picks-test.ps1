@@ -190,7 +190,7 @@ if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a
 
 Write-Host '--- The same corner again: nothing added'
 Ui-EditSketch 'Sketch3' 'F4'
-Ui-ExpectLog 'Sketch Sketch3: 2 linked projection(s)' 'the two projections'
+Ui-ExpectNew 'Sketch Sketch3: 2 linked projection(s)' 'the two projections'
 Ui-Step 'point tool (F8)'                { Ui-Key 'F8' }
 Ui-Mark
 Ui-Step 'click the corner (80, 40)'      { Ui-SketchClick 79.8 39.7 }

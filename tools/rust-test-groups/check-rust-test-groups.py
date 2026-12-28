@@ -17,7 +17,10 @@ and reports:
 - a `.rs` file in a folder named `tests` (the integration tests' folder,
   or a library's `src/.../tests/` of unit tests) that no target of the
   package reaches through its `mod` declarations (`#[path]` read too),
-  nor an `include!`, `include_str!` or `include_bytes!`.
+  nor an `include!`, `include_str!` or `include_bytes!`;
+- any other `.rs` file under `src/` that none of them reaches (the model's
+  tests are `src/*_tests.rs` of crates of their own), less the recorded
+  exceptions (KNOWN_UNREACHED, each with its reason).
 The declarations are read from the sources without a build: comments and
 literals are skipped, inline modules followed; `cfg` is not evaluated (a
 module of another platform counts as declared).
@@ -51,6 +54,18 @@ import sys
 
 # The folders a package's scan does not enter.
 SKIPPED = {"target", "build", "node_modules", "__pycache__"}
+# Files under src/ that no target reaches, recorded: the package's name, the
+# file and why it is there.
+KNOWN_UNREACHED = {
+    ("mitcad-import-replay", "src/linked_sketches.rs"):
+        "no test: linked curves after an earlier sketch's, begun for mitcad#3768 and not in use",
+    ("mitcad-model-tests-features-patterns", "src/edge_faces_apart_3554_tests.rs"):
+        "never declared: src/edge_faces_apart_3673_tests.rs checks the same; its removal awaits a decision",
+    ("mitcad-model-tests-sheet", "src/sheet_flange_sizes_4727_tests.rs"):
+        "never declared: cli.sheet_flange_sizes_edges checks the same; its removal awaits a decision",
+}
+# The words of what `declarations` finds: a file without any of them has none.
+DECLARES = re.compile(r"\b(?:mod|include|include_str|include_bytes)\b")
 
 TOKEN = re.compile(
     r"""
@@ -115,6 +130,8 @@ def declarations(text):
     ("mod", inline, name, path) and ("include", path), where inline is the
     names of the inline modules the declaration is in and path the value
     of its #[path] attribute (or None)."""
+    if not DECLARES.search(text):
+        return []
     tokens = lex(text)
     found = []
     stack = []  # the open braces: an inline module's name, or None
@@ -225,6 +242,12 @@ def reach(files, roots):
     return reached
 
 
+def package_name(text):
+    """The name in a Cargo.toml's [package], or None."""
+    found = re.search(r'^\[package\][^\[]*?^name\s*=\s*"([^"]*)"', text, flags=re.M)
+    return found.group(1) if found else None
+
+
 def manifest(text):
     """From a Cargo.toml: whether it has [package], the paths its targets
     name, the test targets' paths, and whether Cargo finds the tests
@@ -287,6 +310,7 @@ def check_package(files):
                                      "tests/<group>/ and declare it in the group's main.rs "
                                      "(mod <file>;, mitcad#2496)"))
     reached = reach(files, sorted(roots))
+    name = package_name(files["Cargo.toml"])
     for path in sorted(files):
         if not path.endswith(".rs") or path in reached:
             continue
@@ -294,6 +318,10 @@ def check_package(files):
             problems.append((path, "not a module of any test binary: no mod declaration reaches it, "
                              "so it is never built or run (declare it in its group's main.rs, "
                              "or in the module of its folder)"))
+        elif path.startswith("src/") and (name, path) not in KNOWN_UNREACHED:
+            problems.append((path, "not a module of its crate: no mod declaration reaches it, so it is "
+                             "never built and its tests never run (declare it in src/lib.rs or in the "
+                             "module of its folder, or remove it)"))
     return sorted(problems)
 
 
@@ -426,7 +454,8 @@ def self_test():
         "src/lib.rs": "#[cfg(test)]\nmod tests;\npub fn f() {}\n",
         "src/tests.rs": ('mod a_tests;\n#[cfg(unix)]\n#[path = "tests/renamed.rs"]\nmod b_tests;\n'
                          "// mod commented_tests;\n"),
-        "src/tests/a_tests.rs": "#[test]\nfn a() {}\n",
+        "src/tests/a_tests.rs": "#[test]\nfn a() { let _ = include_bytes!(\"../data/bytes.rs\"); }\n",
+        "src/data/bytes.rs": "fn not_compiled_either() {}\n",
         "src/tests/renamed.rs": "#[test]\nfn b() {}\n",
         "tests/grp/main.rs": ('//! A group.\nmod one;\n#[path = "../shared/helpers.rs"]\nmod helpers;\n'
                               "mod inline {\n    mod deep;\n}\n/* mod blocked; /* nested */ */\n"
@@ -450,13 +479,26 @@ def self_test():
         "tests/grp/blocked.rs": "#[test]\nfn b() {}\n",
         "src/tests/commented_tests.rs": "#[test]\nfn c() {}\n",
         "src/tests/lost.rs": "#[test]\nfn l() {}\n",
+        "src/lost_tests.rs": "#[test]\nfn m() {}\n",
     })
-    expected = ["src/tests/commented_tests.rs", "src/tests/lost.rs", "tests/grp/blocked.rs",
+    expected = ["src/lost_tests.rs", "src/tests/commented_tests.rs", "src/tests/lost.rs", "tests/grp/blocked.rs",
                 "tests/grp/commented.rs", "tests/grp/orphan.rs", "tests/grp/quoted.rs",
                 "tests/top.rs"]
     reported = sorted(path for path, _ in check_package(bad))
     if reported != expected:
         failures.append(f"the planted bad package: reported {reported}, expected {expected}")
+    # Neither word of a declaration, and one word alone: what is found.
+    for source, found in (("fn module() { included(); }\n", []),
+                          ('const B: &[u8] = include_bytes!("b.bin");\n', [("include", "b.bin")]),
+                          ('const S: &str = include_str!("s.txt");\n', [("include", "s.txt")]),
+                          ('include!("i.rs");\n', [("include", "i.rs")]),
+                          ("mod m;\n", [("mod", (), "m", None)])):
+        if declarations(source) != found:
+            failures.append(f"declarations of {source!r}: {declarations(source)}, expected {found}")
+    for name, path in KNOWN_UNREACHED:
+        known = {"Cargo.toml": f'[package]\nname = "{name}"\n', "src/lib.rs": "", path: "", "src/other.rs": ""}
+        if [p for p, _ in check_package(known)] != ["src/other.rs"]:
+            failures.append(f"a recorded exception: {check_package(known)}")
     declared = dict(good)
     declared["Cargo.toml"] += '\n[[test]]\nname = "custom"\npath = "tests/custom.rs"\nharness = false\n'
     declared["tests/custom.rs"] = "fn main() {}\n"

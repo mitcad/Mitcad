@@ -200,6 +200,11 @@ fn the_shipped_tables_cover_their_thicknesses_and_radii() {
     let steel = BendTablePreset::find("steel").unwrap().rows();
     assert_eq!(table_value(&steel, 2.0, 0.5, 90.0).unwrap(), 1.334);
     assert!(BendTablePreset::find("brass").is_none());
+    // The stored id keeps its spelling, the label is American (mitcad#7228).
+    assert_eq!(
+        BendTablePreset::find("aluminium").unwrap().label,
+        "Aluminum"
+    );
 }
 
 #[test]

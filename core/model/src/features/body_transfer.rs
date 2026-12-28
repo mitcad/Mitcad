@@ -149,8 +149,8 @@ impl<K: Kernel> Evaluate<K> for BodyTransferDef {
         let owners = ctx.env.owners;
         // Where the occurrences lead depends on the assembly's structure,
         // which the placements and bodies read do not show.
-        ctx.reads.push(crate::recompute::Read::Assembly(
-            crate::features::extrude_scope::assembly_key(&ctx.env),
+        ctx.reads.push(crate::recompute::Read::Structure(
+            crate::features::extrude_scope::structure_key(&ctx.env),
         ));
         let source = self.link.source_component(assembly)?;
         let destination = ctx.component();
@@ -166,7 +166,10 @@ impl<K: Kernel> Evaluate<K> for BodyTransferDef {
             None => ctx.linked(&self.link)?.1,
         };
         check_transform(&transform)?;
-        let mut output = FeatureOutput::default();
+        let mut output = FeatureOutput {
+            moved: Some(transform),
+            ..FeatureOutput::default()
+        };
         for body in &self.bodies {
             let shape = match owners.get(body) {
                 Some(owner) if *owner == source => ctx.body_in(source, *body)?,

@@ -21,7 +21,6 @@ $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/owner-marks.mitcad-ui'
 $env:MITCAD_TEST_STEP_MS = '100'
 foreach ($chrome in @('docked', 'floating')) {
-  $env:MITCAD_TEST_CHROME = $chrome
   Ui-StartApp "owner-marks-$chrome" @('--ui=qt', '--no-mcp', "--chrome=$chrome", '--open', $design)
   $null = $script:UiProcess.Handle
   if (-not $script:UiProcess.WaitForExit(300000)) { Ui-Fail "owner marks driver timed out ($chrome)" }

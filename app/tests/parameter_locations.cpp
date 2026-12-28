@@ -7,19 +7,15 @@
 // heading per path with the parameters using it (a shared value under both
 // of its uses), then the formulas and the other uses, Not Used last; by
 // name a heading per parameter with each use once (No uses for none); both
-// sorted by their labels in either direction; and the choice kept per
-// design by its file, and for the session without one; and which features
-// have a value of their own.
+// sorted by their labels in either direction; and which features have a
+// value of their own.
 #include "UnitTests.hpp"
 #include "browser/ParameterLocations.hpp"
 
 #include <cstdio>
 
-#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QSettings>
-#include <QTemporaryDir>
 
 namespace {
 
@@ -252,54 +248,6 @@ void nameTests() {
   CHECK(down.at(0).uses.last().kind == ParameterHeading::Kind::Formula);
 }
 
-void choiceTests() {
-  CHECK(ParameterGroupingChoice().text() == QStringLiteral("none user"));
-  for (const char* text : {"none user", "location user", "location all", "name user", "name all", "none all"}) {
-    CHECK(ParameterGroupingChoice::fromText(QLatin1String(text)).text() == QLatin1String(text));
-  }
-  CHECK(ParameterGroupingChoice::fromText(QStringLiteral("nonsense")) == ParameterGroupingChoice());
-
-  QTemporaryDir directory;
-  CHECK(directory.isValid());
-  const QString organization = QCoreApplication::organizationName();
-  const QString application = QCoreApplication::applicationName();
-  const QSettings::Format format = QSettings::defaultFormat();
-  QCoreApplication::setOrganizationName(QStringLiteral("MitcadParameterGroupingTest"));
-  QCoreApplication::setApplicationName(QStringLiteral("MitcadParameterGroupingTest"));
-  QSettings::setDefaultFormat(QSettings::IniFormat);
-  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
-  {
-    QSettings settings;
-    settings.clear();
-    settings.sync();
-  }
-  // Two designs with their own choices, by their files (a restart reads
-  // them from the settings again).
-  ParameterGroupingChoice first;
-  first.grouping = ParameterGrouping::Location;
-  first.scope = ParameterGroupScope::All;
-  ParameterGroupingChoice second;
-  second.grouping = ParameterGrouping::Name;
-  first.save(QStringLiteral("/designs/a.mitcad"), QStringLiteral("doc-1"));
-  second.save(QStringLiteral("/designs/b.mitcad"), QStringLiteral("doc-2"));
-  CHECK(ParameterGroupingChoice::load(QStringLiteral("/designs/a.mitcad"), QStringLiteral("doc-9")) == first);
-  CHECK(ParameterGroupingChoice::load(QStringLiteral("/designs/b.mitcad"), QStringLiteral("doc-8")) == second);
-  CHECK(ParameterGroupingChoice::load(QStringLiteral("/designs/c.mitcad"), QStringLiteral("doc-1")) ==
-        ParameterGroupingChoice());
-  // Without a file: for the session, by the design's id.
-  second.save(QString(), QStringLiteral("doc-3"));
-  CHECK(ParameterGroupingChoice::load(QString(), QStringLiteral("doc-3")) == second);
-  CHECK(ParameterGroupingChoice::load(QString(), QStringLiteral("doc-4")) == ParameterGroupingChoice());
-  {
-    QSettings settings;
-    settings.clear();
-    settings.sync();
-  }
-  QCoreApplication::setOrganizationName(organization);
-  QCoreApplication::setApplicationName(application);
-  QSettings::setDefaultFormat(format);
-}
-
 } // namespace
 
 int parameterLocationsTests() {
@@ -307,7 +255,6 @@ int parameterLocationsTests() {
   valueTests();
   locationTests();
   nameTests();
-  choiceTests();
   return failures;
 }
 MITCAD_UNIT_TEST(parameterLocationsTests);

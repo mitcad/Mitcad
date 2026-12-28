@@ -48,5 +48,7 @@ layout() {
 }
 
 layout "Floating" floating
-layout "Docked" docked
+if ui_layout_part docked; then
+  layout "Docked" docked
+fi
 ui_finish "UI sketch Rectangular Pattern's Distance Type"

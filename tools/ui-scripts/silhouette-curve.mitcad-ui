@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: MIT
+# Silhouette Curve's panel (mitcad#7003; app/command-notes/silhouette-curve.md)
+# on silhouette-curve.json (a cylinder of 20 mm diameter lying along X,
+# Cylinder1, F1, F1.b0, its side face F1:side0). Along Z its silhouette is
+# the two lines at y = 10 and y = -10, z = 0; where its draft is 3 degrees
+# they are at z = 10 sin 3 = 0.523, flipped at z = -0.523.
+#   1. Silhouette Curve: the side clicked in the view, the Z axis in the
+#      Browser's Origin folder; Draft Angle 0: both lines previewed at z 0.
+#   2. Draft Angle 3 deg: the lines at z 0.523; Flip on: at z -0.523.
+#   3. OK: SilhouetteCurve1, drawn under Construction, at z -0.523 (the
+#      feature_curves query).
+#   4. Reopened from the timeline: face, direction, angle and flip loaded;
+#      Draft Angle 0, OK: the lines at z 0.
+# Run by tools/ui-silhouette-curve-test.sh (Linux),
+# tools/ui-windows-silhouette-curve-test.ps1 (Windows) and
+# tools/ui-macos-silhouette-curve-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-ever 'Browser arrow Root/Origin at' 30
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/Z at ' 30
+wait-idle 30
+
+# 1. The side and the Z axis picked: the two lines at the axis' height.
+mark
+command surface.silhouette_curve
+wait-log '^Command Silhouette Curve started' 30
+wait-idle 30
+expect-input-text angle '^0( deg)?$'
+mark
+click-pick 'face F1[.]b0/F1:side0 at '
+wait-log '^Silhouette Curve Faces/Bodies: 1 face' 20
+wait-idle 30
+mark
+click-logged '^Panel Silhouette Curve input direction at '
+wait-idle 30
+mark
+click-logged '^Browser Root/Origin/Z at '
+wait-log '^Silhouette Curve Direction: 1 axis [[]axis z[]]' 20
+wait-log '^Preview Silhouette Curve: ok' 60
+wait-log '^Preview curve: [0-9]+ point[(]s[)] in 2 curves from [(][-0-9.]+, [-0-9.]+, -?0[.]000[)] to ' 30
+wait-idle 30
+
+# 2. 3 degrees of draft: above the axis; flipped: below it.
+mark
+type-in '^Panel Silhouette Curve input angle at ' '3'
+wait-log '^Silhouette Curve Draft Angle: 3( deg)? = ' 20
+wait-log '^Preview Silhouette Curve: ok' 60
+wait-log '^Preview curve: [0-9]+ point[(]s[)] in 2 curves from [(][-0-9.]+, [-0-9.]+, 0[.]523[)] to ' 30
+wait-idle 30
+mark
+click-logged '^Panel Silhouette Curve input flip at '
+wait-log '^Silhouette Curve: Flip = on$' 20
+wait-log '^Preview Silhouette Curve: ok' 60
+wait-log '^Preview curve: [0-9]+ point[(]s[)] in 2 curves from [(][-0-9.]+, [-0-9.]+, -0[.]523[)] to ' 30
+wait-idle 30
+
+# 3. OK: the feature under Construction.
+focus-main
+mark
+button '^OK$'
+wait-log '^Added silhouette curve on 1 face[(]s[)] or bod[(]ies[)], draft angle 3 deg, flipped$' 60
+wait-idle 60
+expect-ever '^Construction shown: .*SilhouetteCurve1' 30
+capture-model-number draftedZ '{"query":"feature_curves"}' 0.polylines.0.0.2
+expect-near ${draftedZ} -0.5233596 1e-4 1e-4
+
+# 4. Reopened: 3 degrees, flipped; at 0 the silhouette.
+mark
+dblclick-logged '^Timeline SilhouetteCurve1 at '
+wait-log '^Editing F2 with Silhouette Curve' 30
+wait-log '^Preview Silhouette Curve: ok' 60
+wait-log '^Preview curve: [0-9]+ point[(]s[)] in 2 curves from [(][-0-9.]+, [-0-9.]+, -0[.]523[)] to ' 30
+wait-idle 30
+expect-input-text angle '^3( deg)?$'
+mark
+type-in '^Panel Silhouette Curve input angle at ' '0'
+wait-log '^Silhouette Curve Draft Angle: 0( deg)? = ' 20
+wait-log '^Preview Silhouette Curve: ok' 60
+wait-log '^Preview curve: [0-9]+ point[(]s[)] in 2 curves from [(][-0-9.]+, [-0-9.]+, -?0[.]000[)] to ' 30
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F2' 60
+wait-idle 60
+capture-model-number editedZ '{"query":"feature_curves"}' 0.polylines.0.0.2
+expect-near ${editedZ} 0 1e-4 1e-4
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

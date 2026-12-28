@@ -21,7 +21,6 @@ wait-log '^Cloud link panel: shown, 2 designs [(]hex-key-holder[.]mitcad [|] hex
 wait-log '^Cloud link panel: in sight$'
 wait-log '^Cloud link panel cancel at [0-9]+,[0-9]+$'
 wait-idle
-screenshot ${MITCAD_CLOUD_SHOTS}/l1-panel.png
 button '^Cancel$' cloudLinkCancel
 wait-log '^Cloud link: answer: cancel$'
 wait-log '^Cloud link panel: hidden$'

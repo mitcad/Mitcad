@@ -53,7 +53,6 @@ sketch-click 25 5
 wait-log '^Project with Options… Geometry: 1 face' 10
 wait-log '^Panel Project with Options… input assembly_link at [0-9]+,[0-9]+$' 10
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/assembly-projections-link.png'
 mark
 click-logged '^Panel Project with Options… input assembly_link at [0-9]+,[0-9]+$'
 wait-log '^Project with Options…: Link to Assembly = on$' 10

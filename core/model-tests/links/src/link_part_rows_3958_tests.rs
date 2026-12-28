@@ -618,9 +618,11 @@ fn rows_read(reads: &mitcad_model::LinkPartReads, parts: &Value) -> Value {
 
 /// mitcad#4336: the rows are read once per file (every row, for any
 /// parts), and the rows for some ticked parts are a comparison of what was
-/// read: the same answer as the `link_part_rows` query for every set of
-/// ticks, nested ones too; asked again, the reads kept are used, and a
-/// changed file or document is read again.
+/// read, nested ones too, which the `link_part_rows` query writes (the
+/// rows of the king, the queen and the pawn by the query:
+/// `the_rows_offered_are_the_default_and_those_that_change_a_ticked_part`);
+/// asked again, the reads kept are used, and a changed file or document is
+/// read again.
 #[test]
 fn the_rows_read_once_give_every_ticks_rows_as_the_query_does() {
     let (dir, ids) = saved("4336-reads", true);
@@ -631,28 +633,13 @@ fn the_rows_read_once_give_every_ticks_rows_as_the_query_does() {
         reads.row_names(),
         ["White", "Black", "Tall queen", "No queen"]
     );
-    let ticks = [
-        json!({"bodies": [ids.king.to_string()]}),
-        json!({"bodies": [ids.queen.to_string()]}),
-        json!({"occurrences": [ids.pawn_path()]}),
-        json!({"bodies": [ids.king.to_string()], "occurrences": [ids.pawn_path()]}),
-        json!({"bodies": [ids.king.to_string(), ids.queen.to_string()]}),
-        json!({"occurrences": [ids.pawns.to_string()]}),
-        json!({"occurrences": [ids.pawns.to_string(), ids.pawn_path()]}),
-        json!({"bodies": [ids.king.to_string(), ids.queen.to_string()],
-               "occurrences": [ids.pawns.to_string(), ids.pawn_path()]}),
-    ];
-    for parts in &ticks {
-        assert_eq!(
-            rows_read(&reads, parts),
-            rows(&doc, &dir, parts.clone()),
-            "{parts}"
-        );
-    }
-    // The answers themselves (those of the query before the split): the
-    // king with the queen, Black and both queen rows; the pawn inside its
-    // ticked Pawns lies in the pawn, so Pawns brings nothing of its own.
-    let royals = rows_read(&reads, &ticks[4]);
+    let king = json!({"bodies": [ids.king.to_string()]});
+    let pawn = json!({"occurrences": [ids.pawn_path()]});
+    // The king with the queen: Black and both queen rows; the query
+    // writes the same.
+    let ticked = json!({"bodies": [ids.king.to_string(), ids.queen.to_string()]});
+    let royals = rows_read(&reads, &ticked);
+    assert_eq!(rows(&doc, &dir, ticked), royals);
     assert_eq!(
         names(&royals),
         ["White", "Black", "Tall queen", "No queen"],
@@ -663,18 +650,39 @@ fn the_rows_read_once_give_every_ticks_rows_as_the_query_does() {
         1,
         "{royals}"
     );
-    let nested = rows_read(&reads, &ticks[6]);
+    // The Pawns: no preset changes the pawn in it.
+    let pawns = rows_read(&reads, &json!({"occurrences": [ids.pawns.to_string()]}));
+    assert_eq!(names(&pawns), ["White"], "{pawns}");
+    // The pawn inside its ticked Pawns lies in the pawn, so Pawns brings
+    // nothing of its own.
+    let nested = rows_read(
+        &reads,
+        &json!({"occurrences": [ids.pawns.to_string(), ids.pawn_path()]}),
+    );
     assert_eq!(names(&nested), ["White"], "{nested}");
     assert_eq!(nested[0]["hidden"].as_array().unwrap().len(), 1, "{nested}");
     assert_eq!(nested[0]["affected"], json!([]), "{nested}");
+    // Every part: every row.
+    let all = rows_read(
+        &reads,
+        &json!({"bodies": [ids.king.to_string(), ids.queen.to_string()],
+                "occurrences": [ids.pawns.to_string(), ids.pawn_path()]}),
+    );
+    assert_eq!(
+        names(&all),
+        ["White", "Black", "Tall queen", "No queen"],
+        "{all}"
+    );
     // Refused in words as before: no parts, a part the design lacks.
     let none = mitcad_model::LinkPartsInput::default();
-    assert!(reads.rows_for(&none).is_err());
+    let refused = reads.rows_for(&none).unwrap_err().to_string();
+    assert!(refused.contains("at least one"), "{refused}");
     let lacking = mitcad_model::LinkPartsInput {
         occurrences: vec!["O999".into()],
         bodies: Vec::new(),
     };
-    assert!(reads.rows_for(&lacking).is_err());
+    let refused = reads.rows_for(&lacking).unwrap_err().to_string();
+    assert!(refused.contains("no occurrence O999"), "{refused}");
 
     // Asked again: what was read is kept, nothing read again.
     let again = doc.link_part_reads("chess.mitcad", Some(&dir)).unwrap();
@@ -686,13 +694,13 @@ fn the_rows_read_once_give_every_ticks_rows_as_the_query_does() {
     std::fs::write(dir.join("chess.mitcad"), wider.to_json()).unwrap();
     let changed = doc.link_part_reads("chess.mitcad", Some(&dir)).unwrap();
     assert!(!std::sync::Arc::ptr_eq(&reads, &changed));
-    assert_eq!(names(&rows_read(&changed, &ticks[2])), ["White"]);
+    assert_eq!(names(&rows_read(&changed, &pawn)), ["White"]);
     let (plain, _) = chess(false, 10.0);
     std::fs::write(dir.join("chess.mitcad"), plain.to_json()).unwrap();
     let plain_reads = doc.link_part_reads("chess.mitcad", Some(&dir)).unwrap();
     assert!(plain_reads.row_names().is_empty());
-    assert_eq!(rows_read(&plain_reads, &ticks[0]), json!([]));
-    assert_eq!(rows(&doc, &dir, ticks[0].clone()), json!([]));
+    assert_eq!(rows_read(&plain_reads, &king), json!([]));
+    assert_eq!(rows(&doc, &dir, king.clone()), json!([]));
 
     // The document changed (its parameters work out a row's values): read
     // again.
@@ -705,5 +713,5 @@ fn the_rows_read_once_give_every_ticks_rows_as_the_query_does() {
     );
     let after = doc.link_part_reads("chess.mitcad", Some(&dir)).unwrap();
     assert!(!std::sync::Arc::ptr_eq(&before, &after));
-    assert_eq!(rows_read(&after, &ticks[0]), rows_read(&before, &ticks[0]));
+    assert_eq!(rows_read(&after, &king), rows_read(&before, &king));
 }

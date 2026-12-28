@@ -187,7 +187,20 @@ oidn=$(LD_LIBRARY_PATH=$libraries ldd "$WORKER" | sed -n 's/.*libOpenImageDenois
 for module in "$(dirname "$oidn")"/libOpenImageDenoise_device_{cpu,cuda,hip,sycl}.so*; do
   [ -e "$module" ] && [ ! -L "$module" ] && executables+=(--library "$module")
 done
-excluded=('libcuda.so*' 'libamdhip64.so*')
+# The SYCL runtime's Level Zero adapters (build-cycles.sh --oneapi,
+# mitcad#7165), next to libsycl, which mitcad-render links and which opens
+# them by name; their libumf comes along as a library they link.
+sycl=$(LD_LIBRARY_PATH=$libraries ldd "$WORKER" | sed -n 's/.*libsycl[^ ]* => \([^ ]*\) .*/\1/p')
+if [ -n "$sycl" ]; then
+  adapters=0
+  for module in "$(dirname "$sycl")"/libur_adapter_level_zero{,_v2}.so.0; do
+    [ -e "$module" ] || continue
+    executables+=(--library "$module")
+    adapters=$((adapters + 1))
+  done
+  [ "$adapters" -gt 0 ] || { echo "no Level Zero adapter next to $sycl" >&2; exit 1; }
+fi
+excluded=('libcuda.so*' 'libamdhip64.so*' 'libze_loader.so*')
 # File › Print (mitcad#1089): Qt's CUPS print support plugin talks to the
 # system's print service through the system's libcups, which stays the
 # system's like the GPU drivers (a desktop without it prints to PDF files

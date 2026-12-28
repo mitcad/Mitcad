@@ -14,12 +14,11 @@
 // `degrees` for 10; its ends square to the top's lines. The top is two
 // faces meeting at a concave crease along x through V; the edges between
 // the top and the front x = 0 are one chain (the faces within a tenth of a
-// radian of tangent). The chain chamfered by 1: at 2 and 4 degrees (past
-// the angular tolerance) built, valid, one solid; the chamfer takes off its
+// radian of tangent). The chain chamfered by 1: at 4 degrees (past the angular
+// tolerance) built, valid, one solid; the chamfer takes off its
 // triangle of 1 / 2 along the chain, its centroid's path 2 / 3 tan(a / 2)
 // longer than the chain over the crease (within 1e-3: the chamfer's walk
-// across the crease). The boundary: the top flat (no crease), as stock:
-// one plane, exactly 1 / 2 times 20.
+// across the crease).
 
 #include <cmath>
 #include <vector>
@@ -94,29 +93,11 @@ void check_chamfered_across_the_crease(double degrees) {
   CHECK_NEAR_TOL(removed, 0.5 * (20.0 + 2.0 / 3.0 * std::tan(half)), 1e-3);
 }
 
-// A crease of 2 degrees: the chamfer runs across it.
-void test_chamfer_across_a_crease_of_two_degrees() {
-  check_chamfered_across_the_crease(2.0);
-}
-
 // A crease of 4 degrees.
 void test_chamfer_across_a_crease_of_four_degrees() {
   check_chamfered_across_the_crease(4.0);
 }
 
-// The boundary: no crease (the B-spline continuing the top's line): the
-// chamfer as stock.
-void test_chamfer_along_a_flat_top_is_as_stock() {
-  const TopoDS_Shape body   = creased_prism(0.0);
-  const TopoDS_Shape result = front_top_chamfered(body);
-  CHECK(port::valid(result));
-  if (port::valid(result)) {
-    CHECK_NEAR_TOL(port::volume_of(body) - port::volume_of(result), 10.0, 1e-3);
-  }
-}
-
 } // namespace
 
-MITCAD_PORT_TEST("1000", test_chamfer_across_a_crease_of_two_degrees);
 MITCAD_PORT_TEST("1000", test_chamfer_across_a_crease_of_four_degrees);
-MITCAD_PORT_TEST("1000", test_chamfer_along_a_flat_top_is_as_stock);

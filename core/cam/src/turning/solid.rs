@@ -312,6 +312,14 @@ fn cutter_reach(shape: &ToolShape, r: f64, h: f64) -> f64 {
             (0.5 * tip_diameter + h * t).min(r)
         }
         ToolShape::Router { ref below } => crate::router::reach_below(below, r, h),
+        ToolShape::Lollipop { .. } => {
+            if h >= 2.0 * r {
+                0.0
+            } else {
+                (r * r - (r - h).powi(2)).max(0.0).sqrt()
+            }
+        }
+        ToolShape::Dovetail { angle, .. } => (r - h / angle.to_radians().tan()).max(0.0),
     }
 }
 

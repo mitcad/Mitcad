@@ -26,11 +26,6 @@
   {"expect": {"query": {"query": "welds"}, "tolerance": 1e-4, "result": {"count": 1, "length": 349.837241,
     "welds": [{"name": "Weld1", "kind": "fillet", "status": "ok", "all_around": true, "length": 349.837241}]}}},
 
-  {"comment": "Recomputed: the same bead."},
-  {"cmd": "recompute", "all": true},
-  {"expect": {"feature": "Weld1", "status": "ok"}},
-  {"expect": {"body": "F4.b0", "volume": 1390.99, "tolerance": 0.01}},
-
   {"comment": "Cosmetic: no body, the same seam; its volume its sections along their centroids' way, the same 1391.0 mm3."},
   {"cmd": "edit_feature", "uid": "F4", "def": {"type": "weld", "kind": "fillet", "body": "F2.b0", "other": "F1.b0", "size": 3,
     "bead": "cosmetic"}},

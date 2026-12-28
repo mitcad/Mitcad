@@ -21,7 +21,6 @@
 expect-ever 'View area' 30
 expect-ever '^Theme: dark [(]preference' 10
 wait-idle
-sleep 500
 
 # 1. Theme Dark at launch, no saved background.
 expect-view-background dark
@@ -62,11 +61,9 @@ focus-main
 wait-idle
 color-scheme light
 wait-idle
-sleep 500
 expect-view-background light
 color-scheme dark
 wait-idle
-sleep 500
 expect-view-background ${MITCAD_TEST_THEME_DESKTOP_DARK}
 
 # 4. A chosen background is not the theme's.

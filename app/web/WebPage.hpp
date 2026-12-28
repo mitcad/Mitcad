@@ -55,6 +55,10 @@ struct PageOptions {
   // 3MF); off: every visible body, whatever is isolated (a project's web
   // viewer pages, mitcad-cli).
   bool followIsolate = false;
+  // Also a wing that is only its structure's reference (mitcad#7196): a
+  // page shows the design as the view does. A file of the design's bodies
+  // (glTF) leaves it out unless it is named.
+  bool references = true;
 };
 
 struct PageResult {

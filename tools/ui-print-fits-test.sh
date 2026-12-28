@@ -13,7 +13,7 @@ trap 'ui_cleanup; rm -rf "$WORK"' EXIT
   exit 1
 }
 ui_start_display
-MITCAD_TEST_INPUT=$here/ui-scripts/printed-fits.mitcad-ui MITCAD_TEST_STEP_MS=70 \
+MITCAD_TEST_INPUT=$here/ui-scripts/printed-fits.mitcad-ui \
   ui_start_app --ui=qt --no-mcp --open "$WORK/shaft.mitcad"
 for _ in $(seq 1 1500); do
   kill -0 "$UI_RUNNER" 2>/dev/null || break

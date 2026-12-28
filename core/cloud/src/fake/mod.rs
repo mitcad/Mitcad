@@ -38,7 +38,7 @@ mod http;
 mod world;
 
 use std::io::Write;
-use std::net::{TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -74,7 +74,6 @@ impl FakeService {
     pub fn start_on(mut world: World, port: u16) -> std::io::Result<Self> {
         let listener = TcpListener::bind(("127.0.0.1", port))?;
         let address = format!("http://127.0.0.1:{}", listener.local_addr()?.port());
-        listener.set_nonblocking(true)?;
         // The address the app's key signs (mitcad-cloud#36).
         world.public_url = address.clone();
         let world = Arc::new(Mutex::new(world));
@@ -110,21 +109,29 @@ impl FakeService {
 impl Drop for FakeService {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
+        // `serve` waits for a connection: one more lets it see the stop.
+        let address = self.address.trim_start_matches("http://");
+        if let Ok(address) = address.parse::<SocketAddr>() {
+            let _ = TcpStream::connect_timeout(&address, Duration::from_secs(1));
+        }
     }
 }
 
+/// Answers each connection on a thread of its own, until `stop` is set and
+/// one more connection comes (`FakeService`'s drop makes it).
 fn serve(listener: &TcpListener, world: &Arc<Mutex<World>>, stop: &Arc<AtomicBool>) {
-    while !stop.load(Ordering::SeqCst) {
-        match listener.accept() {
+    loop {
+        let accepted = listener.accept();
+        if stop.load(Ordering::SeqCst) {
+            return;
+        }
+        match accepted {
             Ok((stream, _)) => {
                 let world = Arc::clone(world);
                 let stop = Arc::clone(stop);
                 let _ = std::thread::Builder::new()
                     .name("fake MitCad Cloud request".to_owned())
                     .spawn(move || handle(stream, &world, &stop));
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(20));
             }
             Err(_) => std::thread::sleep(Duration::from_millis(100)),
         }

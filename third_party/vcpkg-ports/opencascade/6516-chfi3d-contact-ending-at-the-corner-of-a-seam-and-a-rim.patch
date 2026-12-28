@@ -1,0 +1,988 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding whose contact ends in the corner in which the seam of a revolved
+face meets its rim, or a hair beside it: no rounding at one end of the edge, at
+the other a body that is not valid, about twice the volume (mitcad#6516). A
+half ball of 3 cut by a plane along its axis, the edge between the two rounded,
+the seam turned to where the contact meets the bottom rim.
+
+At the corner itself:
+
+- Where the seam stays, a walk that started within its tolerance of the seam
+  gave a body inside out. ChFi3d_Builder::StartSol puts such a place off
+  (ChFi3d_OnSeam). Where the contact lies along the seam at every place,
+  patch 6270 starts the walk on the faces joined across it before this is
+  asked; a contact farther beside the seam than that but within the walk's
+  tolerance at every place starts at the first of them, as before.
+- The seam and the rim's piece past it, both under the blend, were not cut at
+  the corner's vertex: only the contact's own arc is. The seam's two uses and
+  the edge at the tip closed a loop of their own through that vertex, and the
+  face kept it. ChFi3d_FilDS now cuts the face's edges there that run under the
+  blend, as it does an obstacle edge (ChFi3d_CutSeamAtCorner). The contact may
+  leave the corner along the seam, so the side is read where the two are
+  clearly apart.
+
+A hair beside it, where the contact crosses the seam just before the rim:
+
+- A step from before the seam to past the rim went over the crossing. The
+  contact ended on no edge, its point being in the face a whole turn on, or was
+  held to the corner. Such a step is now too long (aStepOverSeam,
+  BRepBlend_Walking::CrossedBeforeCorner).
+- The seam is cut where the contact crosses it, and the next piece runs from
+  there to the corner, however short.
+- A contact that comes to a seam or leaves it at a grazing angle is within the
+  classification's tolerance of it for many steps. Each was halved until the
+  walk dragged; it is in the face (BRepBlend_Walking::InFaceOnSeam). One that
+  cannot be told from the seam is so only where it goes on to such a corner
+  (BRepBlend_Walking::RimAtCorner): along a seam from tip to tip it stays as it
+  was.
+- A walk that starts on a seam looked one step ahead for the side to start on,
+  and past the rim the contact is back over the seam's line. It now looks
+  nearer too.
+
+Limits (mitcad#7181). t is the walk's tolerance, tolapp3d (1e-4 mm as MitCad
+builds), in parameters its resolution on the surface; g is the same along the
+guide.
+
+- The side of the seam a contact lies on is told to 0.001 t
+  (BRepBlend_OnSeamOnly). The section's solver stops at a step under t; its
+  steps shrink by the square, so the contact is then within t^2 / (2 R), R the
+  radius of curvature there: 0.001 t from R = 0.05 mm on. Measured in the lab
+  against the same section solved a million times closer, on the test's half
+  balls: 1.2e-5 t at most in the sections the walk keeps, a margin of 80 (more
+  only in steps past the ball's tip, which it refuses). With 0.01 t a contact
+  nearly along the seam (a rounding of 0.35 at a plane 0.3 from the axis) ended
+  on it, the seam 2e-7 to 1e-6 mm beside the corner.
+- A contact is on the seam within t, where the classification calls it so, and
+  is asked for again 2 t from the seam: out of that band, t to spare. The place
+  asked for is square to the seam, along the rim: no body tells 2 t from any
+  other shift that stays in the face.
+- One clearly on the face's side is in the face wherever the reframing puts it
+  on the seam: that takes each contact within t of the seam for one on it. The
+  walk ended there, or went over the seam from there on (aReframe,
+  aStepOverSeam).
+- A seam's end and a rim's are one corner where they are one vertex, on one side
+  of the seam: its other use is a whole period away, so half a period tells them
+  (BRepBlend_AtOneCorner). No tolerance.
+- The rim's line is taken past its end by its own length, so that its end does
+  not bound the solver (RimAtCorner). How far past it the contact meets it has
+  no limit, only that this is ahead of the walk (InFaceOnSeam).
+- The solver there stops at Precision::Confusion(), 1e-7 mm, as the side of the
+  corner is read from its root. A contact that meets the rim within four times
+  that of the corner ends in the corner: the corner's vertex and the one where
+  the contact crosses the seam have that tolerance each, so nearer than 2e-7
+  they are one; the solver's stop and the rim's end add as much again. Measured
+  on the test's body with the seam that stays: a crossing 1e-7 from the corner
+  cut on its own gives a wrong body, one from 7e-7 on taken for the corner a
+  wire that crosses itself; from 2e-7 to 6e-7 both are right.
+- A step is halved down to 2 g, and a place up to 10 g before or after a step's
+  end is that end: both are the walk's own (InternalPerform), which aReframe and
+  aStepOverSeam follow.
+- A start on a seam whose first look ahead is over the seam looks nearer, each
+  time half as far, down to 2 g, as the walk halves its step: no distance of its
+  own. (At one fixed distance the contact is not yet told from the seam, or over
+  it again: 1e-7 mm from the corner it is so 1.3e-3 mm on.)
+- ChFi3d_CutSeamAtCorner reads an edge's side where it lies farther to the side
+  of the contact's curve than that curve leaves the corner, t, and the edge's
+  tolerance together. The first is measured on the body: the contact's end is
+  held to the corner within t of the rim, or its curve stops short of it (up to
+  7.4e-4 mm, along itself, in the lab). The curve is within t of the contact, the
+  edge within its tolerance, so beyond the sum the side is certain. The places
+  start where the two tolerances are passed along the edge, nearer than which
+  none lies so far, each twice as far as the last, up to the edge's half: from
+  there on it is nearer its other end. An edge shorter than twice that, 2e-4 mm,
+  would not be cut; it is a rim or seam whole under the blend, narrower than any
+  ball the walk can roll, so no body of the test reaches this.
+- A face is closed round its surface's period within 1e-6 of it, as where the
+  walk starts on a seam (BRepBlend_Walking::Perform, 1.e3 aTolP).
+
+The test has the seam just inside and just outside 0.001 t, 4e-7 mm and t; the
+others follow from the walk or the body and have no value of their own to test.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6516.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+index 727d9b2c..271ad5ad 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+@@ -35,9 +35,12 @@
+ #include <ElCLib.hxx>
+ #include <Extrema_ExtPC.hxx>
+ #include <Extrema_ExtPS.hxx>
++#include <Geom2dAdaptor_Curve.hxx>
+ #include <IntSurf.hxx>
+ #include <IntSurf_Transition.hxx>
+ #include <Precision.hxx>
++#include <TopExp.hxx>
++#include <TopoDS_Vertex.hxx>
+ #include <StdFail_NotDone.hxx>
+ #include <gp_Pnt.hxx>
+ #include <NCollection_Array1.hxx>
+@@ -556,6 +559,29 @@ void BRepBlend_Walking::Perform(Blend_Function&    Func,
+       aRoot.Root(aTry);
+       if ((atHi && aTry(k) > aHi + aTolP) || (atLo && aTry(k) < aLo - aTolP))
+       {
++        // (Not where it is in the face nearer the start: a contact that
++        // crosses the seam a hair before the face's rim runs back over the
++        // seam's line past the rim, closer than that step, mitcad#6516. Looked
++        // for as the walk looks for its step: halved, down to the shortest it
++        // takes.)
++        bool isIn = false;
++        Func.GetTolerance(aTol, Precision::Confusion());
++        for (double aLook = 0.5 * aStep; aLook >= 2. * tolgui && !isIn; aLook *= 0.5)
++        {
++          Func.Set(Pdep + sens * aLook);
++          math_FunctionSetRoot aNear(Func, aTol, 30);
++          aNear.Perform(Func, sol, aInf, aSup);
++          if (aNear.IsDone())
++          {
++            aNear.Root(aTry);
++            isIn = (atHi && aTry(k) < aHi - aTolP) || (atLo && aTry(k) > aLo + aTolP);
++          }
++        }
++        Func.Set(Pdep);
++        if (isIn)
++        {
++          continue;
++        }
+         sol(k) += atHi ? -aT : aT;
+       }
+     }
+@@ -2205,6 +2231,292 @@ bool BRepBlend_Walking::Recadre(Blend_FuncInv&                  FuncInv,
+   return false;
+ }
+ 
++//=======================================================================
++// function : BRepBlend_ToArc
++// purpose  : Iter set to its arc of index Index (the walk's numbering, from
++//            1).
++//=======================================================================
++static void BRepBlend_ToArc(const occ::handle<Adaptor3d_TopolTool>& Iter, const int Index)
++{
++  Iter->Init();
++  for (int i = 1; i < Index; i++)
++  {
++    Iter->Next();
++  }
++}
++
++//=======================================================================
++// function : BRepBlend_IsSeam
++// purpose  : Whether the arc A of a walk's domain is a seam of its face.
++//=======================================================================
++static bool BRepBlend_IsSeam(const occ::handle<Adaptor2d_Curve2d>& A)
++{
++  const occ::handle<BRepAdaptor_Curve2d> anArc = occ::down_cast<BRepAdaptor_Curve2d>(A);
++  return !anArc.IsNull() && !BRep_Tool::Degenerated(anArc->Edge()) && BRep_Tool::IsClosed(anArc->Edge(), anArc->Face());
++}
++
++//=======================================================================
++// function : BRepBlend_AtOneCorner
++// purpose  : Whether the arcs A and B of the face of the surface S end at one
++//            vertex at their parameters a and b, on one side of the seam: a
++//            seam's two uses, and a rim's two ends, meet at one vertex but a
++//            period apart, so that half a period tells them.
++//=======================================================================
++static bool BRepBlend_AtOneCorner(const occ::handle<Adaptor3d_Surface>&   S,
++                                  const occ::handle<BRepAdaptor_Curve2d>& A,
++                                  const double                            a,
++                                  const occ::handle<BRepAdaptor_Curve2d>& B,
++                                  const double                            b)
++{
++  TopoDS_Vertex aV[2];
++  for (const int k : {0, 1})
++  {
++    const occ::handle<BRepAdaptor_Curve2d>& anArc = k == 0 ? A : B;
++    const double                            t     = k == 0 ? a : b;
++    TopoDS_Vertex                           Vf, Vl;
++    TopExp::Vertices(anArc->Edge(), Vf, Vl);
++    aV[k] = std::abs(t - anArc->FirstParameter()) <= std::abs(t - anArc->LastParameter()) ? Vf : Vl;
++  }
++  if (aV[0].IsNull() || !aV[0].IsSame(aV[1]))
++  {
++    return false;
++  }
++  const gp_Pnt2d p = A->Value(a), q = B->Value(b);
++  return (!S->IsUPeriodic() || std::abs(p.X() - q.X()) < 0.5 * S->UPeriod())
++         && (!S->IsVPeriodic() || std::abs(p.Y() - q.Y()) < 0.5 * S->VPeriod());
++}
++
++//=======================================================================
++// function : BRepBlend_OnSeamOnly
++// purpose  : Whether the contact (U, V), classified on the boundary of its
++//            face within TolU, TolV, is there for a seam alone, on the
++//            face's side of it: twice the tolerance from the seam it is
++//            inside. The side is told to a thousandth of the tolerance (the
++//            patch's header derives it). IsClear: more than that thousandth on
++//            the face's side.
++//=======================================================================
++static bool BRepBlend_OnSeamOnly(const occ::handle<Adaptor3d_Surface>&   S,
++                                 const occ::handle<Adaptor3d_TopolTool>& Domain,
++                                 const double                            U,
++                                 const double                            V,
++                                 const double                            TolU,
++                                 const double                            TolV,
++                                 bool&                                   IsClear)
++{
++  gp_Pnt2d aUV(U, V);
++  bool     onSeam = false;
++  IsClear         = true;
++  for (const bool inU : {true, false})
++  {
++    if (!(inU ? S->IsUPeriodic() : S->IsVPeriodic()))
++    {
++      continue;
++    }
++    const double aT  = inU ? S->UPeriod() : S->VPeriod();
++    const double aLo = inU ? S->FirstUParameter() : S->FirstVParameter();
++    const double aHi = inU ? S->LastUParameter() : S->LastVParameter();
++    const double x = inU ? U : V, aTol = inU ? TolU : TolV;
++    if (aHi - aLo < aT - 1.e-6 * std::max(1., aT) || x < aLo - 0.001 * aTol || x > aHi + 0.001 * aTol
++        || std::min(x - aLo, aHi - x) > aTol)
++    {
++      continue;
++    }
++    onSeam           = true;
++    IsClear          = IsClear && std::min(x - aLo, aHi - x) > 0.001 * aTol;
++    const double aIn = x - aLo < aHi - x ? aLo + 2. * aTol : aHi - 2. * aTol;
++    aUV.SetCoord(inU ? 1 : 2, aIn);
++  }
++  return onSeam && Domain->Classify(aUV, std::min(TolU, TolV), false) == TopAbs_IN;
++}
++
++//=======================================================================
++// function : RimAtCorner
++// purpose  : The rim's line taken past its end, as far again as it is long: a
++//            contact that crossed the seam a hair before the corner meets it
++//            there.
++//=======================================================================
++bool BRepBlend_Walking::RimAtCorner(Blend_FuncInv&                          FuncInv,
++                                    const bool                              OnFirst,
++                                    const occ::handle<BRepAdaptor_Curve2d>& Rim,
++                                    const double                            T,
++                                    const double                            W,
++                                    const double                            U,
++                                    const double                            V,
++                                    math_Vector&                            Root,
++                                    gp_Pnt&                                 P,
++                                    bool&                                   IsUnder) const
++{
++  const occ::handle<Adaptor3d_Surface>& surf  = OnFirst ? surf1 : surf2;
++  const occ::handle<Adaptor3d_Surface>& other = OnFirst ? surf2 : surf1;
++  const double                          f = Rim->FirstParameter(), l = Rim->LastParameter();
++  occ::handle<Adaptor2d_Curve2d>        aLong(Rim);
++  if (Rim->GetType() == GeomAbs_Line)
++  {
++    aLong = new Geom2dAdaptor_Curve(Rim->Curve(), T == f ? f - (l - f) : f, T == f ? l : l + (l - f));
++  }
++  math_Vector aTol(1, 4), aInf(1, 4), aSup(1, 4);
++  Root(1) = T;
++  Root(2) = W;
++  Root(3) = U;
++  Root(4) = V;
++  FuncInv.Set(OnFirst, aLong);
++  FuncInv.GetBounds(aInf, aSup);
++  // (Tighter than a reframing's: which side of the corner is read from it.)
++  FuncInv.GetTolerance(aTol, Precision::Confusion());
++  math_FunctionSetRoot aSolver(FuncInv, aTol, 35);
++  aSolver.Perform(FuncInv, Root, aInf, aSup);
++  if (!aSolver.IsDone())
++  {
++    return false;
++  }
++  aSolver.Root(Root);
++  if (!FuncInv.IsSolution(Root, tolpoint3d))
++  {
++    return false;
++  }
++  const gp_Pnt2d uvP = aLong->Value(Root(1));
++  const gp_Pnt2d uvV = Rim->Value(T);
++  const gp_Pnt   aV  = surf->Value(uvV.X(), uvV.Y());
++  P                  = surf->Value(uvP.X(), uvP.Y());
++  // (A contact that meets the rim past the corner crossed the seam a hair
++  // before. Back from there the seam lies on the other side of the contact
++  // than the corner does: where the contact meets the rim on the blend's side
++  // of the corner, the seam runs back under the blend.)
++  IsUnder = P.Distance(aV) <= 4. * Precision::Confusion()
++            || gp_Vec(aV, P).Dot(gp_Vec(P, other->Value(Root(3), Root(4)))) >= 0.;
++  return true;
++}
++
++//=======================================================================
++// function : InFaceOnSeam
++// purpose  : A contact clearly on the face's side of the seam is in the face;
++//            one closer than a crossing is found only where it goes on to
++//            the corner. One that runs along the seam from tip to tip came
++//            out in a hundred pieces, on either side of it by turns.
++//=======================================================================
++bool BRepBlend_Walking::InFaceOnSeam(Blend_FuncInv&     FuncInv,
++                                     const bool         OnFirst,
++                                     const math_Vector& Tolerance,
++                                     bool&              IsClear) const
++{
++  const occ::handle<Adaptor3d_TopolTool>& Iter = OnFirst ? recdomain1 : recdomain2;
++  const occ::handle<Adaptor3d_Surface>&   surf = OnFirst ? surf1 : surf2;
++  const int                               k = OnFirst ? 1 : 3, o = 4 - k;
++  if (!BRepBlend_OnSeamOnly(surf, Iter, sol(k), sol(k + 1), Tolerance(k), Tolerance(k + 1), IsClear))
++  {
++    IsClear = false;
++    return false;
++  }
++  if (IsClear)
++  {
++    return true;
++  }
++  NCollection_Sequence<occ::handle<BRepAdaptor_Curve2d>> aSeams;
++  for (Iter->Init(); Iter->More(); Iter->Next())
++  {
++    const occ::handle<BRepAdaptor_Curve2d> A = occ::down_cast<BRepAdaptor_Curve2d>(Iter->Value());
++    if (!A.IsNull() && BRepBlend_IsSeam(A))
++    {
++      aSeams.Append(A);
++    }
++  }
++  bool isNear = false;
++  for (Iter->Init(); Iter->More() && !isNear; Iter->Next())
++  {
++    const occ::handle<BRepAdaptor_Curve2d> A = occ::down_cast<BRepAdaptor_Curve2d>(Iter->Value());
++    if (A.IsNull() || BRep_Tool::Degenerated(A->Edge()) || BRepBlend_IsSeam(A))
++    {
++      continue;
++    }
++    for (const double t : {A->FirstParameter(), A->LastParameter()})
++    {
++      bool isCorner = false;
++      for (int i = 1; i <= aSeams.Length() && !isCorner; i++)
++      {
++        isCorner = BRepBlend_AtOneCorner(surf, A, t, aSeams(i), aSeams(i)->FirstParameter())
++                   || BRepBlend_AtOneCorner(surf, A, t, aSeams(i), aSeams(i)->LastParameter());
++      }
++      math_Vector aRoot(1, 4);
++      gp_Pnt      aP;
++      bool        isUnder = false;
++      // (Ahead of the walk: one that comes from the corner has left it.)
++      isNear = isNear
++               || (isCorner && RimAtCorner(FuncInv, OnFirst, A, t, param, sol(o), sol(o + 1), aRoot, aP, isUnder)
++                   && sens * (aRoot(2) - param) > 0.);
++    }
++  }
++  return isNear;
++}
++
++//=======================================================================
++// function : CrossedBeforeCorner
++// purpose  : The reframing onto an arc is held to the arc's ends: a contact
++//            that crossed the seam a hair before the corner came out at the
++//            corner itself, on the rim or on the seam. Where it meets the
++//            rim's line, past the rim's end, tells the crossing.
++//=======================================================================
++bool BRepBlend_Walking::CrossedBeforeCorner(Blend_FuncInv&     FuncInv,
++                                            const bool         OnFirst,
++                                            const math_Vector& Solrst,
++                                            const int          Index) const
++{
++  const occ::handle<Adaptor3d_TopolTool>& Iter = OnFirst ? recdomain1 : recdomain2;
++  const occ::handle<Adaptor3d_Surface>&   surf = OnFirst ? surf1 : surf2;
++  if (!surf->IsUPeriodic() && !surf->IsVPeriodic())
++  {
++    return false;
++  }
++  BRepBlend_ToArc(Iter, Index);
++  const occ::handle<BRepAdaptor_Curve2d> anArc = occ::down_cast<BRepAdaptor_Curve2d>(Iter->Value());
++  if (anArc.IsNull())
++  {
++    return false;
++  }
++  const double aF = anArc->FirstParameter(), aL = anArc->LastParameter();
++  const double aEnd = std::abs(Solrst(1) - aF) < std::abs(Solrst(1) - aL) ? aF : aL;
++  // The seam and the rim that end there, on this side of the seam.
++  bool                             hasSeam = false;
++  occ::handle<BRepAdaptor_Curve2d> aRim;
++  double                           t = 0.;
++  for (Iter->Init(); Iter->More(); Iter->Next())
++  {
++    const occ::handle<BRepAdaptor_Curve2d> A = occ::down_cast<BRepAdaptor_Curve2d>(Iter->Value());
++    if (A.IsNull() || BRep_Tool::Degenerated(A->Edge()))
++    {
++      continue;
++    }
++    for (const double e : {A->FirstParameter(), A->LastParameter()})
++    {
++      if (!BRepBlend_AtOneCorner(surf, anArc, aEnd, A, e))
++      {
++        continue;
++      }
++      if (BRepBlend_IsSeam(A))
++      {
++        hasSeam = true;
++      }
++      else
++      {
++        aRim = A;
++        t    = e;
++      }
++    }
++  }
++  BRepBlend_ToArc(Iter, Index);
++  math_Vector aRoot(1, 4);
++  gp_Pnt      aP;
++  bool        isUnder = false;
++  if (!hasSeam || aRim.IsNull()
++      || !RimAtCorner(FuncInv, OnFirst, aRim, t, Solrst(2), Solrst(3), Solrst(4), aRoot, aP, isUnder))
++  {
++    return false;
++  }
++  // (Past the rim's end only: a contact that has not come to the seam meets
++  // the rim before it.)
++  const double anOver = t == aRim->FirstParameter() ? t - aRoot(1) : aRoot(1) - t;
++  return !isUnder && anOver > 0.;
++}
++
+ void BRepBlend_Walking::Transition(const bool                            OnFirst,
+                                    const occ::handle<Adaptor2d_Curve2d>& A,
+                                    const double                          Param,
+@@ -2633,6 +2945,94 @@ void BRepBlend_Walking::InternalPerform(Blend_Function& Func,
+   occ::handle<Adaptor3d_HVertex> Vtx1, Vtx2;
+   BRepBlend_Extremity            Ext1, Ext2;
+ 
++  // The reframing of a contact on the first (OnFirst) or second surface onto
++  // its face's arcs, with the seams of a periodic face told from its rims
++  // (mitcad#6516). aCrossed: the step's contact went over a seam on its way to
++  // the corner in which the seam ends on a rim.
++  bool       aCrossed1 = false, aCrossed2 = false;
++  const auto aReframe = [&](const bool OnFirst) {
++    math_Vector& aSolrst = OnFirst ? solrst1 : solrst2;
++    int&         anIndex = OnFirst ? Index1 : Index2;
++    bool&        aIsVtx  = OnFirst ? Isvtx1 : Isvtx2;
++    if (!Recadre(FuncInv, OnFirst, sol, aSolrst, anIndex, aIsVtx, OnFirst ? Vtx1 : Vtx2))
++    {
++      return false;
++    }
++    // (At a rim's end in the corner of a seam, which the contact crossed
++    // within the step a hair before it: the step went over the crossing.)
++    if (aIsVtx && stepw > 2. * tolgui && CrossedBeforeCorner(FuncInv, OnFirst, aSolrst, anIndex))
++    {
++      (OnFirst ? aCrossed1 : aCrossed2) = true;
++      return false;
++    }
++    // (On a seam within the classification's tolerance, but not across it, as
++    // where the contact comes to the seam or leaves it at a grazing angle: in
++    // the face, the walk goes on. Before, each step was halved until the walk
++    // dragged, or it ended where it had started. One that cannot be told from
++    // the seam only where the seam is reached outside this step, ahead of it
++    // or where the walk started from it; one clearly on the face's side in any
++    // case: the reframing takes every contact within the walk's tolerance of
++    // the seam for one on it, and so gives a place within the step where there
++    // is no crossing, at which the walk ended, mitcad#7181.)
++    const occ::handle<Adaptor3d_TopolTool>& aDomain = OnFirst ? recdomain1 : recdomain2;
++    const int                               k       = OnFirst ? 1 : 3;
++    BRepBlend_ToArc(aDomain, anIndex);
++    bool       isClear = false;
++    const bool isElsewhere =
++      (OnFirst ? situ1 : situ2) == TopAbs_ON && BRepBlend_IsSeam(aDomain->Value())
++      && !BRepBlend_RstPointWithin(aDomain, anIndex, aSolrst(1), sol(k), sol(k + 1), tolerance(k), tolerance(k + 1))
++      && InFaceOnSeam(FuncInv, OnFirst, tolerance, isClear)
++      && (isClear || sens * (param - aSolrst(2)) < -10. * tolgui || sens * (aSolrst(2) - parprec) <= 10. * tolgui);
++    BRepBlend_ToArc(aDomain, anIndex);
++    if (isElsewhere)
++    {
++      (OnFirst ? situ1 : situ2) = TopAbs_IN;
++    }
++    return !isElsewhere;
++  };
++
++  // Whether the contact on the first (OnFirst) or second surface, outside its
++  // face at the step's end and reframed onto none of its arcs, lies at (U, V)
++  // past a seam it crossed within the step: in the face, but in another turn
++  // than the walk's. The step went over the crossing, where the walk ends
++  // (the contact a hair past the seam when it meets the rim: the walk ended
++  // there with that contact on no edge, mitcad#6516).
++  const auto aStepOverSeam = [&](const bool OnFirst, const double U, const double V) {
++    const occ::handle<Adaptor3d_Surface>&   aSurf   = OnFirst ? surf1 : surf2;
++    const occ::handle<Adaptor3d_TopolTool>& aDomain = OnFirst ? recdomain1 : recdomain2;
++    if (OnFirst ? aCrossed1 : aCrossed2)
++    {
++      return true;
++    }
++    if ((OnFirst ? situ1 : situ2) == TopAbs_IN || stepw <= 2. * tolgui
++        || !(aSurf->IsUPeriodic() || aSurf->IsVPeriodic()))
++    {
++      return false;
++    }
++    double aU = 0., aV = 0.;
++    if (OnFirst)
++    {
++      previousP.ParametersOnS1(aU, aV);
++    }
++    else
++    {
++      previousP.ParametersOnS2(aU, aV);
++    }
++    const int    k    = OnFirst ? 1 : 3;
++    const double aTol = std::min(tolerance(k), tolerance(k + 1));
++    if (aDomain->Classify(gp_Pnt2d(U, V), aTol, false) != TopAbs_OUT)
++    {
++      return false;
++    }
++    // (The step's start in the face, or within the tolerance of the seam but
++    // on the face's side of it, mitcad#7181.)
++    const TopAbs_State aFrom   = aDomain->Classify(gp_Pnt2d(aU, aV), aTol, false);
++    bool               isClear = false;
++    return aFrom == TopAbs_IN
++           || (aFrom == TopAbs_ON
++               && BRepBlend_OnSeamOnly(aSurf, aDomain, aU, aV, tolerance(k), tolerance(k + 1), isClear) && isClear);
++  };
++
+   // IntSurf_Transition Tline,Tarc;
+ 
+   Func.GetTolerance(tolerance, tolpoint3d);
+@@ -2799,6 +3199,21 @@ void BRepBlend_Walking::InternalPerform(Blend_Function& Func,
+     // restriction's point lies past the first point. Before, it ended at
+     // the first point with no point on the restriction, as though it had
+     // dragged.)
++    // (A first step that stays on a seam only, within the classification's
++    // tolerance of it and not across it, is in the face, as where a piece
++    // starts where the contact crossed the seam at a grazing angle.)
++    if (bonpoint && line->NbPoints() == 1)
++    {
++      for (const bool onS1 : {true, false})
++      {
++        TopAbs_State& aSitu   = onS1 ? situ1 : situ2;
++        bool          isClear = false;
++        if (aSitu == TopAbs_ON && InFaceOnSeam(FuncInv, onS1, tolerance, isClear))
++        {
++          aSitu = TopAbs_IN;
++        }
++      }
++    }
+     const bool aFirstOut =
+       bonpoint && line->NbPoints() == 1 && (situ1 != TopAbs_IN || situ2 != TopAbs_IN);
+     // (So too a step whose contact that left its face moved less than twice
+@@ -2862,6 +3277,7 @@ void BRepBlend_Walking::InternalPerform(Blend_Function& Func,
+       recad2     = false;
+       echecrecad = false;
+       control    = false;
++      aCrossed1 = aCrossed2 = false;
+ 
+       if (situ1 == TopAbs_OUT || situ1 == TopAbs_ON)
+       {
+@@ -2870,7 +3286,7 @@ void BRepBlend_Walking::InternalPerform(Blend_Function& Func,
+         // on a pris la mauvaise solution.
+         // (Unless the contact lies on the arc within the classification's
+         // tolerance, the arc's point found near it: BRepBlend_RstPointWithin.)
+-        recad1 = Recadre(FuncInv, true, sol, solrst1, Index1, Isvtx1, Vtx1);
++        recad1 = aReframe(true);
+ 
+         if (recad1)
+         {
+@@ -2893,7 +3309,7 @@ void BRepBlend_Walking::InternalPerform(Blend_Function& Func,
+             stepw      = stepw / 2.;
+           }
+         }
+-        else
++        else if (situ1 != TopAbs_IN)
+         {
+           echecrecad = true;
+         }
+@@ -2905,7 +3321,7 @@ void BRepBlend_Walking::InternalPerform(Blend_Function& Func,
+         // on a pris la mauvaise solution.
+         // (Unless the contact lies on the arc within the classification's
+         // tolerance, the arc's point found near it: BRepBlend_RstPointWithin.)
+-        recad2 = Recadre(FuncInv, false, sol, solrst2, Index2, Isvtx2, Vtx2);
++        recad2 = aReframe(false);
+ 
+         if (recad2)
+         {
+@@ -2928,7 +3344,7 @@ void BRepBlend_Walking::InternalPerform(Blend_Function& Func,
+             stepw      = stepw / 2.;
+           }
+         }
+-        else
++        else if (situ2 != TopAbs_IN)
+         {
+           echecrecad = true;
+         }
+@@ -2965,7 +3381,7 @@ void BRepBlend_Walking::InternalPerform(Blend_Function& Func,
+         {
+           situ = recdomain2->Classify(gp_Pnt2d(solrst1(3), solrst1(4)),
+                                       std::min(tolerance(3), tolerance(4)));
+-          if (situ == TopAbs_OUT)
++          if (situ == TopAbs_OUT || aStepOverSeam(false, solrst1(3), solrst1(4)))
+           {
+             recad1     = false;
+             echecrecad = true;
+@@ -2975,7 +3391,7 @@ void BRepBlend_Walking::InternalPerform(Blend_Function& Func,
+         {
+           situ = recdomain1->Classify(gp_Pnt2d(solrst2(3), solrst2(4)),
+                                       std::min(tolerance(1), tolerance(1)));
+-          if (situ == TopAbs_OUT)
++          if (situ == TopAbs_OUT || aStepOverSeam(true, solrst2(3), solrst2(4)))
+           {
+             recad2     = false;
+             echecrecad = true;
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx
+index 033c047a..9a0aabec 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx
+@@ -37,6 +37,7 @@ class BRepBlend_BlendTool;
+ class BRepBlend_PointOnRst;
+ class BRepBlend_Extremity;
+ class Blend_Point;
++class BRepAdaptor_Curve2d;
+ class Blend_Function;
+ class Blend_FuncInv;
+ class gp_Pnt;
+@@ -165,6 +166,40 @@ private:
+                                occ::handle<Adaptor3d_HVertex>& Vtx,
+                                const double                    Extrap = 0.0);
+ 
++  //! Where the contact on the first (OnFirst) or second surface meets the
++  //! arc Rim of its face near the corner in which it and a seam end, at Rim's
++  //! end T, or the line Rim lies on, a little past that end (Root, from the
++  //! guide's parameter W and the other contact (U, V); the point P). IsUnder:
++  //! whether a seam crossed on the way there runs back from the corner under
++  //! the blend (mitcad#6516).
++  Standard_EXPORT bool RimAtCorner(Blend_FuncInv&                          FuncInv,
++                                   const bool                              OnFirst,
++                                   const occ::handle<BRepAdaptor_Curve2d>& Rim,
++                                   const double                            T,
++                                   const double                            W,
++                                   const double                            U,
++                                   const double                            V,
++                                   math_Vector&                            Root,
++                                   gp_Pnt&                                 P,
++                                   bool&                                   IsUnder) const;
++
++  //! Whether the walk's contact on the first (OnFirst) or second surface,
++  //! classified on its face's boundary, is there for a seam alone and in the
++  //! face, not across the seam (mitcad#6516). IsClear: clearly on the face's
++  //! side of the seam, not only on its way to the seam's corner.
++  Standard_EXPORT bool InFaceOnSeam(Blend_FuncInv&     FuncInv,
++                                    const bool         OnFirst,
++                                    const math_Vector& Tolerance,
++                                    bool&              IsClear) const;
++
++  //! Whether a contact reframed onto an arc of its face at that arc's end in
++  //! a seam's corner (Solrst, Index) crossed the seam a hair before it, a seam
++  //! that stays (mitcad#6516).
++  Standard_EXPORT bool CrossedBeforeCorner(Blend_FuncInv&     FuncInv,
++                                           const bool         OnFirst,
++                                           const math_Vector& Solrst,
++                                           const int          Index) const;
++
+   Standard_EXPORT void Transition(const bool                            OnFirst,
+                                   const occ::handle<Adaptor2d_Curve2d>& A,
+                                   const double                          Param,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index f8407f70..b53b4d4d 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -30,6 +30,7 @@
+ #include <AppParCurves_MultiBSpCurve.hxx>
+ #include <Approx_SameParameter.hxx>
+ #include <BRepAdaptor_Curve.hxx>
++#include <BRepAdaptor_Curve2d.hxx>
+ #include <BRepAdaptor_Surface.hxx>
+ #include <gp_Vec2d.hxx>
+ #include <BRepClass_FaceClassifier.hxx>
+@@ -5374,6 +5375,176 @@ bool ChFi3d_JointPCurve(const occ::handle<Geom_Curve>&   C,
+   return true;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_TracingFilDS
++// purpose  : Whether ChFi3d_CutSeamAtCorner says what it cuts on the
++//            standard error (MITCAD_TRACE_FILLET_WALK set).
++//=======================================================================
++static bool ChFi3d_TracingFilDS()
++{
++  return !OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty();
++}
++
++//=======================================================================
++// function : ChFi3d_CutSeamAtCorner
++// purpose  : Where the stripe theSeq has its contact on side theSide at its
++//            end (theFirst: its start) at a vertex V of its face in which a seam of
++//            the face ends on its rim: the seam and the rim's pieces are cut
++//            at V where they run from there under the blend, as an obstacle
++//            edge is (CutEdge); the piece that is the contact's own arc is
++//            cut with it. Left whole, the seam's two uses and the edge at
++//            the surface's tip closed a loop of their own through V, and the
++//            rim's piece hung on it: the half ball of 3 cut 0.3 beside its
++//            axis, rounded with 1.2, the seam where the contact meets the
++//            rim, had a volume of 54.480 for 27.672 (mitcad#6516). The
++//            contact may leave V along the seam: which side of it an edge
++//            runs on is read where the two are clearly apart; the blend's
++//            side is that of its other contact.
++//=======================================================================
++static void ChFi3d_CutSeamAtCorner(TopOpeBRepDS_DataStructure&                                 DStr,
++                                   const NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& theSeq,
++                                   const bool                                                theFirst,
++                                   const int                                                 theSide,
++                                   const double                                              theTol)
++{
++  const occ::handle<ChFiDS_SurfData>& Fd = theFirst ? theSeq.First() : theSeq.Last();
++  const ChFiDS_CommonPoint& CP = Fd->Vertex(theFirst, theSide);
++  if (!CP.IsVertex() || Fd->IsOnCurve(theSide) || Fd->Index(theSide) <= 0)
++  {
++    return;
++  }
++  const ChFiDS_FaceInterference& Fi = Fd->Interference(theSide);
++  if (Fi.LineIndex() <= 0 || DStr.Shape(Fd->Index(theSide)).ShapeType() != TopAbs_FACE)
++  {
++    return;
++  }
++  const occ::handle<Geom_Curve> C = DStr.Curve(Fi.LineIndex()).Curve();
++  if (C.IsNull())
++  {
++    return;
++  }
++  const TopoDS_Face   F = TopoDS::Face(DStr.Shape(Fd->Index(theSide)).Oriented(TopAbs_FORWARD));
++  const TopoDS_Vertex V = CP.Vertex();
++  // The face's edges that end at V: a seam and a rim (none at a tip).
++  NCollection_List<TopoDS_Shape> anEdges;
++  bool                           hasSeam = false, hasRim = false;
++  for (TopExp_Explorer ex(F, TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++    TopoDS_Vertex      V1, V2;
++    TopExp::Vertices(E, V1, V2);
++    if (BRep_Tool::Degenerated(E) || V1.IsNull() || V2.IsNull() || (!V1.IsSame(V) && !V2.IsSame(V)))
++    {
++      continue;
++    }
++    (BRep_Tool::IsClosed(E, F) ? hasSeam : hasRim) = true;
++    // (A seam once, for both its uses.)
++    bool isKnown = V1.IsSame(V2) || (CP.IsOnArc() && CP.Arc().IsSame(E));
++    for (NCollection_List<TopoDS_Shape>::Iterator it(anEdges); it.More() && !isKnown; it.Next())
++    {
++      isKnown = it.Value().IsSame(E);
++    }
++    // (A seam the contact crosses further on is cut there.)
++    for (int i = 1; i <= theSeq.Length() && !isKnown && BRep_Tool::IsClosed(E, F); i++)
++    {
++      for (const bool atFirst : {true, false})
++      {
++        const ChFiDS_CommonPoint& aP = theSeq(i)->Vertex(atFirst, theSide);
++        isKnown = isKnown || (aP.IsOnArc() && !aP.IsVertex() && aP.Arc().IsSame(E));
++      }
++    }
++    if (!isKnown)
++    {
++      anEdges.Append(E);
++    }
++  }
++  if (!hasRim || !hasSeam)
++  {
++    return;
++  }
++
++  const BRepAdaptor_Surface aS(F, false);
++  const double              aCf = std::min(Fi.FirstParameter(), Fi.LastParameter());
++  const double              aCl = std::max(Fi.FirstParameter(), Fi.LastParameter());
++  // On which side of the contact, at its parameter w, aTo points, seen on
++  // the face at uv: positive or negative.
++  const auto sideOf = [&](const gp_Pnt2d& uv, const double w, const gp_Vec& aTo) {
++    gp_Pnt P, aPc;
++    gp_Vec Du, Dv, T;
++    aS.D1(uv.X(), uv.Y(), P, Du, Dv);
++    C->D1(w, aPc, T);
++    const gp_Vec aCross = Du.Crossed(Dv).Crossed(T);
++    if (aCross.Magnitude() <= gp::Resolution())
++    {
++      return 0.;
++    }
++    return aCross.Normalized().Dot(aTo);
++  };
++  for (NCollection_List<TopoDS_Shape>::Iterator it(anEdges); it.More(); it.Next())
++  {
++    const TopoDS_Edge         E = TopoDS::Edge(it.Value().Oriented(TopAbs_FORWARD));
++    const BRepAdaptor_Curve   anEdge(E);
++    const BRepAdaptor_Curve2d anEdge2d(E, F);
++    TopoDS_Vertex             Vf, Vl;
++    TopExp::Vertices(E, Vf, Vl);
++    const double wV = Vf.IsSame(V) ? anEdge.FirstParameter() : anEdge.LastParameter();
++    const double wO = Vf.IsSame(V) ? anEdge.LastParameter() : anEdge.FirstParameter();
++    // The blend's side.
++    const gp_Pnt aPv        = BRep_Tool::Pnt(V);
++    const double wC         = theFirst ? Fi.FirstParameter() : Fi.LastParameter();
++    const double aBlendSide = sideOf(anEdge2d.Value(wV), wC, gp_Vec(aPv, Fd->Vertex(theFirst, 3 - theSide).Point()));
++    // The edge's side, where it lies farther to the side than the two curves
++    // tell: the contact's leaves V by so much (its end may be held to V within
++    // the walk's tolerance, or stop short of it), and is the contact within the
++    // approximation's tolerance, as the edge's is the edge within its own. The
++    // places from where the two tolerances are passed along the edge to its
++    // half: from there on it is nearer its other end.
++    const double aTols      = theTol + BRep_Tool::Tolerance(E);
++    const double anApart    = aTols + aPv.Distance(C->Value(wC));
++    double       anEdgeSide = 0.;
++    for (double x = anEdge.Resolution(aTols) / std::abs(wO - wV); x > 0. && x <= 0.5 && anEdgeSide == 0.; x *= 2.)
++    {
++      const double w = wV + x * (wO - wV);
++      const gp_Pnt Q = anEdge.Value(w);
++      double       wNear = aCf;
++      double       aNear = Q.Distance(C->Value(aCf));
++      if (Q.Distance(C->Value(aCl)) < aNear)
++      {
++        wNear = aCl;
++        aNear = Q.Distance(C->Value(aCl));
++      }
++      GeomAPI_ProjectPointOnCurve aPr(Q, C, aCf, aCl);
++      if (aPr.NbPoints() > 0 && aPr.LowerDistance() < aNear)
++      {
++        wNear = aPr.LowerDistanceParameter();
++        aNear = aPr.LowerDistance();
++      }
++      const double aSide = sideOf(anEdge2d.Value(w), wNear, gp_Vec(C->Value(wNear), Q));
++      if (std::abs(aSide) > anApart)
++      {
++        anEdgeSide = aSide;
++      }
++    }
++    const bool aUnder = aBlendSide * anEdgeSide > 0.;
++    if (ChFi3d_TracingFilDS())
++    {
++      std::fprintf(stderr,
++                   "fillet walk: the contact on side %d ends in the corner of a seam (%.6f %.6f %.6f): the %s runs %s\n",
++                   theSide, aPv.X(), aPv.Y(), aPv.Z(), BRep_Tool::IsClosed(E, F) ? "seam" : "rim", aUnder ? "under the blend, cut" : "clear of the blend");
++    }
++    if (aUnder)
++    {
++      const int IE = DStr.AddShape(E);
++      const int IV = DStr.AddShape(V);
++      QueryAddVertexInEdge(DStr.ChangeShapeInterferences(IE),
++                           IE,
++                           IV,
++                           wV,
++                           Vf.IsSame(V) ? TopAbs_REVERSED : TopAbs_FORWARD);
++    }
++  }
++}
++
+ void ChFi3d_FilDS(const int                         SolidIndex,
+                   const occ::handle<ChFiDS_Stripe>& CorDat,
+                   TopOpeBRepDS_DataStructure&       DStr,
+@@ -5635,6 +5806,16 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+     return TopAbs::Reverse(TopAbs::Compose(TopAbs::Reverse(D->InterferenceOnS2().Transition()),
+                                            TopAbs::Compose(t, D->Orientation())));
+   };
++  // (Where an end's contact ends in the corner of a seam and a rim,
++  // mitcad#6516.)
++  if (!spine.IsNull() && !Closed && !SeqFil.IsEmpty())
++  {
++    for (int onS = 1; onS <= 2; onS++)
++    {
++      ChFi3d_CutSeamAtCorner(DStr, SeqFil, true, onS, tol3d);
++      ChFi3d_CutSeamAtCorner(DStr, SeqFil, false, onS, tol3d);
++    }
++  }
+   for (j = 1; j <= SeqFil.Length(); j++)
+   {
+     aPartSide = 0;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 66219f0c..75ac8ea0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -1731,6 +1731,37 @@ static bool ChFi3d_KnifeStart(const occ::handle<BRepAdaptor_Surface>&      S1,
+   return false;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_OnSeam
++// purpose  : Whether the contact (U, V) lies within Tol of the seam of the
++//            face S, closed round its periodic surface. A walk that starts
++//            there has its first steps on the face's boundary, which it
++//            takes for leaving the face (mitcad#6516).
++//=======================================================================
++static bool ChFi3d_OnSeam(const BRepAdaptor_Surface& S, const double U, const double V, const double Tol)
++{
++  const gp_Pnt P = S.Value(U, V);
++  for (const bool inU : {true, false})
++  {
++    if (!(inU ? S.IsUPeriodic() : S.IsVPeriodic()))
++    {
++      continue;
++    }
++    const double aT  = inU ? S.UPeriod() : S.VPeriod();
++    const double aLo = inU ? S.FirstUParameter() : S.FirstVParameter();
++    const double aHi = inU ? S.LastUParameter() : S.LastVParameter();
++    if (aHi - aLo < aT - 1.e-6 * std::max(1., aT))
++    {
++      continue; // (No seam: the face does not close round the period.)
++    }
++    if (P.Distance(inU ? S.Value(aLo, V) : S.Value(U, aLo)) <= Tol)
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //=======================================================================
+ // function : StartSol
+ // purpose  : Calculates a starting solution :
+@@ -1829,6 +1860,9 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+   gp_Pnt2d aNarrowP1, aNarrowP2;
+   double   aNarrowW    = 0.;
+   int      aNarrowEdge = 0;
++  // Whether it is the first found with a contact on a seam instead, which
++  // goes before a narrow one (below, mitcad#6516).
++  bool aSeamFound = false;
+   // The seams of the first faces' surfaces at which the faces go on (a ball cut
+   // in two faces at its seam, a dome's own seam) and along which every section
+   // so far has its contact: there the boundary is none of the surface, and a
+@@ -2046,6 +2080,30 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+         }
+         continue;
+       }
++      // (Nor is a section with a contact within the walk's tolerance of its
++      // face's seam: each step from it counts as leaving the face, and the
++      // walk makes no path where the contact runs into the corner of the
++      // seam and the face's rim beside it. The next place is tried. A
++      // contact along a seam at every place starts above, mitcad#6270; one
++      // that runs beside it, farther than that takes but within the walk's
++      // tolerance, starts at the first of them, mitcad#6516.)
++      if (ChFi3d_OnSeam(*HS1, SolDep(1), SolDep(2), tolapp3d) || ChFi3d_OnSeam(*HS2, SolDep(3), SolDep(4), tolapp3d))
++      {
++        if (!aSeamFound)
++        {
++          aSeamFound   = true;
++          aNarrowFound = true;
++          aNarrowP1    = P1;
++          aNarrowP2    = P2;
++          aNarrowW     = w;
++          aNarrowEdge  = iedge;
++        }
++        if (ChFi3d_TracingWalkOnSpine())
++        {
++          std::fprintf(stderr, "fillet walk: the section at w %.9g has a contact on a seam: put off\n", w);
++        }
++        continue;
++      }
+       First = w;
+       return;
+     }
+@@ -2138,7 +2196,8 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+   }
+   if (aNarrowFound)
+   {
+-    // (No place but narrow ones: the first of them, as before.)
++    // (No place but narrow ones or ones on a seam: the first of them, as
++    // before.)
+     if (aNarrowEdge != iedge)
+     {
+       ConexFaces(Spine, aNarrowEdge, HS1, HS2);
+@@ -2151,7 +2210,8 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+     First = aNarrowW;
+     if (ChFi3d_TracingWalkOnSpine())
+     {
+-      std::fprintf(stderr, "fillet walk: only narrow sections: the start at w %.9g\n", aNarrowW);
++      std::fprintf(stderr, "fillet walk: only %s: the start at w %.9g\n",
++                   aSeamFound ? "sections on a seam" : "narrow sections", aNarrowW);
+     }
+     return;
+   }

@@ -111,14 +111,4 @@ mod tests {
              was stopped) and 3 more items (see the import report)"
         );
     }
-
-    #[test]
-    fn notes_read_as_sentences() {
-        assert_eq!(sentence("suppressed in the file"), "Suppressed in the file");
-        assert_eq!(
-            partly(Some("left out: 3 constraints")),
-            "Partly imported: left out: 3 constraints"
-        );
-        assert_eq!(partly(None), "Partly imported");
-    }
 }

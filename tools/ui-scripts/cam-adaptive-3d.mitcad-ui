@@ -39,6 +39,14 @@ expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.k
 expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.fine_step_down' '^null$'
 expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.deep_first' '^true$'
 expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.wide_where_shallow' '^true$'
+# (What it starts with, from its tool; the ones after check what is kept.)
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.optimal_load' '^2.4( mm)?$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.min_cutting_radius' '^0.6( mm)?$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.lift_height' '^0.3( mm)?$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.stock_to_leave' '^0.5( mm)?$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.entry.kind' '^helix$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.entry.diameter' '^5.7( mm)?$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.entry.angle' '^2( deg)?$'
 expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.stock_contours' '^true$'
 
 # 2. Opened again, a fine step typed.
@@ -73,6 +81,23 @@ wait-idle
 key Return
 wait-log '^CAM operation edited: 3D Adaptive Clearing [0-9]+ in Setup 1$' 30
 expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.fine_steps' '^true$'
+
+# 2c. A Maximum Engagement typed takes the place of the Optimal Load it
+# starts with: the model refuses both. (Canceled: nothing is added.)
+mark
+command make.cam_adaptive_3d
+wait-log '^Command 3D Adaptive Clearing started'
+qt-choice input_setup 'Setup 1'
+wait-log '^Panel 3D Adaptive Clearing input max_engagement at [0-9]+,[0-9]+$' 10
+wait-idle
+expect-widget-property input_optimal_load text '2.4 mm'
+focus-widget input_max_engagement
+key Ctrl+a
+type '40 deg'
+wait-idle
+expect-widget-property input_optimal_load text ''
+key Escape
+wait-idle
 
 # 3. 3D Roughing: the settings with its tick only.
 mark

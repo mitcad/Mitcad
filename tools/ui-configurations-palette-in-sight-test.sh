@@ -16,7 +16,7 @@ WORK=$(mktemp -d "$ROOT/build/ui-configurations-palette-in-sight.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 "$CLI" run "$here/ui-scripts/configurations.json" --save "$WORK/configurations.mitcad" || exit 1
 ui_start_display
-MITCAD_TEST_INPUT=$here/ui-scripts/configurations-palette-in-sight.mitcad-ui MITCAD_TEST_STEP_MS=70 \
+MITCAD_TEST_INPUT=$here/ui-scripts/configurations-palette-in-sight.mitcad-ui \
   ui_start_app --ui=qt --no-mcp --open "$WORK/configurations.mitcad"
 for _ in $(seq 1 900); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break

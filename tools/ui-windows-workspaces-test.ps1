@@ -4,16 +4,13 @@
 # tools/ui-workspaces-test.sh on Linux: the shared steps
 # tools/ui-scripts/workspaces.mitcad-ui in the Floating layout on a box
 # with one drawing (tools/ui-scripts/workspaces.json), in a 1024 x 768
-# window: no menu bar, the menu button in the top bar, no quick-access group there
-# (no commands by default); Design's tabs alone (Make's in its own
+# window: no menu bar, the top bar's left group with its default commands
+# and the menu button first in it (mitcad#2129); Design's tabs alone (Make's in its own
 # workspace), the Start page from Home without the panel and left by the
 # design's tab, then Design -> Make (its three tabs alone, each shown) ->
 # Render (its tab alone) -> Drawing (the drawing opens) -> Design (it
 # closes) from the selector's list, then the groups that do not fit an
-# 820 px window even collapsed in the row's more menu. The pictures of the
-# Start page, the Solid tab, the open list, the Make workspace's three
-# tabs, the Render and the Drawing workspaces and the narrow window are
-# kept in -Out's pictures folder.
+# 820 px window even collapsed in the row's more menu.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-workspaces-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -25,12 +22,9 @@ param(
 Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
-$pictures = Join-Path $script:UiOut 'pictures'
-New-Item -ItemType Directory -Force $pictures | Out-Null
 $design = Join-Path $work 'workspaces.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/workspaces.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
-$env:MITCAD_TEST_WORK = $pictures
 $env:MITCAD_TEST_STEP_MS = '100'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/workspaces.mitcad-ui'
 Ui-StartApp 'workspaces' @('--ui=qt', '--no-mcp', '--chrome=floating', '--open', $design)
@@ -124,10 +118,5 @@ Write-Host 'ok   no menu bar above the title row'
 # row's left end with the menu button first in it.
 Ui-ExpectLog 'Quick access: menu.file, file.new_design, file.open, file.save' "the left group's default items"
 Ui-QuickAccessPlace 'the title row' $cards
-foreach ($picture in @('start', 'solid', 'list', 'make-print', 'make-laser', 'make-cnc', 'render', 'drawing', 'narrow')) {
-  $path = Join-Path $pictures "workspaces-$picture.png"
-  if (-not (Test-Path $path) -or (Get-Item $path).Length -eq 0) { Ui-Fail "no picture workspaces-$picture.png in $pictures" }
-}
-Write-Host "ok   the pictures in $pictures"
 Ui-StopApp
 Write-Host 'PASS: the workspace selector switches Design, Make, Render and Drawing'

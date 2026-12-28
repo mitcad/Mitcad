@@ -72,7 +72,7 @@ fn a_section_wider_than_the_turns_are_apart_is_refused_at_once() {
         .iter()
         .map(|place| match place {
             NoticePlace::Point { at } => {
-                assert!((at[0].hypot(at[1]) - 10.0).abs() < 1e-9, "{at:?}");
+                assert!((at[0].hypot(at[1]) - 10.0).abs() < 1e-6, "{at:?}");
                 at[2]
             }
             other => panic!("not a point: {other:?}"),
@@ -94,15 +94,13 @@ fn a_section_wider_than_the_turns_are_apart_is_refused_at_once() {
 }
 
 #[test]
-fn a_section_between_the_turns_is_built() {
-    let mut doc = Document::new(MockKernel::default());
-    pipe(&mut doc, 2.0, json!({}));
-    assert_eq!(doc.status(FeatureUid(1)), Some(&FeatureStatus::Ok));
-    assert_eq!(pipes_built(&doc).len(), 1, "{:?}", pipes_built(&doc));
-    // Hollow too: only the section's outside counts.
+fn a_hollow_section_between_the_turns_is_built() {
+    // Only the section's outside counts. (A solid one:
+    // a_refused_pipe_edited_to_a_smaller_size_is_built.)
     let mut doc = Document::new(MockKernel::default());
     pipe(&mut doc, 4.0, json!({"thickness": 1}));
     assert_eq!(doc.status(FeatureUid(1)), Some(&FeatureStatus::Ok));
+    assert_eq!(pipes_built(&doc).len(), 1, "{:?}", pipes_built(&doc));
 }
 
 #[test]

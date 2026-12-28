@@ -1,0 +1,226 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ProjLib: the p-curve on a cylinder, a cone or a sphere of a circle parallel to
+the surface's own circles but about another axis (mitcad#6608).
+
+ProjLib_Cylinder, ProjLib_Cone and ProjLib_Sphere take every circle whose axis
+has the direction of the surface's for one of the surface's own circles, and
+give it a line along U. Where the two axes lie apart, the line follows the
+wrong points: it is off along the surface by up to the distance between them,
+also where the circle all but touches the surface.
+
+An arc of radius 25 on the cylinder of radius 10 that it touches from outside
+got a line on the cylinder's far side, 50 mm off. Two such p-curves made the
+exact union of a reported pad and its body lose 59 mm3 (mitcad#964).
+
+ProjLib_ProjectedCurve compares the line along U with the circle point by
+point, as port patch 6423 does on a torus (IsLineOfCircle, now for the four
+surfaces): where the line lies farther from the circle than the surface does,
+at any of nine points, by more than the tolerance and 1e-4 mm, the circle is
+projected point by point (ProjLib_ComputeApprox), as every conic is that the
+analytical projection does not do. With port patch 6578 that gives a p-curve
+of a few poles. A meridian of a sphere (a line along V) is not compared: it is
+taken only for a circle about the sphere's centre.
+
+The surface's own circles keep their line, also with an error in their height.
+The V of the line is now the one of the circle's nearest points on the
+surface, from its height and its radius, as ElSLib::Parameters has it:
+- ProjLib_Cone took it from the height alone, z / cos, which magnifies an error
+  in the height on a flat cone;
+- ProjLib_Sphere took asin(z / R), which magnifies one near the pole and was
+  not a number for a circle just above it.
+The comparison would have given up such lines.
+
+It needs port patches 6423 and 6578 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6608.
+
+diff --git a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_Cone.cxx b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_Cone.cxx
+index 906d9b2..711f3ea 100644
+--- a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_Cone.cxx
++++ b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_Cone.cxx
+@@ -125,6 +125,10 @@ void ProjLib_Cone::Project(const gp_Circ& C)
+   double x = ConePos.XDirection().Dot(CircPos.XDirection());
+   double y = ConePos.YDirection().Dot(CircPos.XDirection());
+   double z = gp_Vec(myCone.Location(), C.Location()).Dot(ConePos.Direction());
++  // The circle's radius, negative past the apex, where U is that of the
++  // opposite half plane
++  const bool   isPastApex = -myCone.RefRadius() > z * std::tan(myCone.SemiAngle());
++  const double r          = isPastApex ? -C.Radius() : C.Radius();
+ 
+   // to find point U V, we use the code from ElSLib
+   // without applying the Trsf to the point (unnecessary round trip).
+@@ -134,7 +138,7 @@ void ProjLib_Cone::Project(const gp_Circ& C)
+   {
+     U = 0.;
+   }
+-  else if (-myCone.RefRadius() > z * std::tan(myCone.SemiAngle()))
++  else if (isPastApex)
+   {
+     U = std::atan2(-y, -x);
+   }
+@@ -147,7 +151,10 @@ void ProjLib_Cone::Project(const gp_Circ& C)
+     U += 2 * M_PI;
+   }
+ 
+-  V = z / std::cos(myCone.SemiAngle());
++  // The foot of the circle's points on the cone's line, from the height and the
++  // radius (mitcad#6608). The height alone, z / cos, magnified an error in it on
++  // a flat cone, and took a circle beside the cone to one farther from it.
++  V = (r - myCone.RefRadius()) * std::sin(myCone.SemiAngle()) + z * std::cos(myCone.SemiAngle());
+ 
+   gp_Pnt2d P2d1(U, V);
+   gp_Dir2d D2d;
+diff --git a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ProjectedCurve.cxx b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ProjectedCurve.cxx
+index c5fd78e..528750e 100644
+--- a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ProjectedCurve.cxx
++++ b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ProjectedCurve.cxx
+@@ -271,8 +271,10 @@ static void Project(ProjLib_Projector& P, occ::handle<Adaptor3d_Curve>& C)
+ 
+ //=======================================================================
+ // function : IsLineOfCircle
+-// purpose  : Whether the line that ProjLib_Torus made of a circle follows it
+-//            (mitcad#6275, along U mitcad#6423).
++// purpose  : Whether the line that ProjLib_Torus, ProjLib_Cylinder,
++//            ProjLib_Cone or ProjLib_Sphere made of a circle follows it
++//            (mitcad#6275, along U mitcad#6423, on a cylinder, a cone and a
++//            sphere mitcad#6608).
+ //            ProjLib_Torus takes every circle that
+ //            is not parallel to the torus's plane for one of its tube's
+ //            circles, and measures V from the direction in which the circle's
+@@ -284,39 +286,41 @@ static void Project(ProjLib_Projector& P, occ::handle<Adaptor3d_Curve>& C)
+ //            The line does not follow the circle where it lies more than ten
+ //            times as far from it, over the curve's range, as the torus.
+ //            A circle parallel to the torus's plane is taken for a parallel
+-//            whatever axis it turns about. The line along U is off by the
+-//            distance of the axes then, and mostly along the torus, so it is
+-//            compared with the torus's own distance point by point: it may
+-//            lie farther by the tolerance, or by 1.e-4, the widest one that
+-//            BOPTools_AlgoTools2D asks of a projection.
++//            whatever axis it turns about, and so is one parallel to the
++//            circles of a cylinder, a cone or a sphere. The line along U is
++//            off by the distance of the axes then, and mostly along the
++//            surface, so it is compared with the surface's own distance point
++//            by point: it may lie farther by the tolerance, or by 1.e-4, the
++//            widest one that BOPTools_AlgoTools2D asks of a projection.
+ //=======================================================================
++template <class TheSurface>
+ static bool IsLineOfCircle(const gp_Lin2d&        theLine,
+                            const Adaptor3d_Curve& theCurve,
+-                           const gp_Torus&        theTorus,
++                           const TheSurface&      theSurface,
+                            const double           theTolerance)
+ {
+   constexpr int aNbSegments = 8;
+   const double  aFirst      = theCurve.FirstParameter();
+   const double  aStep       = (theCurve.LastParameter() - aFirst) / aNbSegments;
+-  double        aSqLine = 0., aSqTorus = 0., anExcess = 0.;
++  double        aSqLine = 0., aSqSurface = 0., anExcess = 0.;
+   for (int i = 0; i <= aNbSegments; ++i)
+   {
+     const double   aT   = aFirst + i * aStep;
+     const gp_Pnt   aP   = theCurve.Value(aT);
+     const gp_Pnt2d aP2d = ElCLib::Value(aT, theLine);
+-    const double   aSqL = aP.SquareDistance(ElSLib::Value(aP2d.X(), aP2d.Y(), theTorus));
++    const double   aSqL = aP.SquareDistance(ElSLib::Value(aP2d.X(), aP2d.Y(), theSurface));
+     double aU, aV;
+-    ElSLib::Parameters(theTorus, aP, aU, aV);
+-    const double aSqT = aP.SquareDistance(ElSLib::Value(aU, aV, theTorus));
++    ElSLib::Parameters(theSurface, aP, aU, aV);
++    const double aSqS = aP.SquareDistance(ElSLib::Value(aU, aV, theSurface));
+     aSqLine           = std::max(aSqLine, aSqL);
+-    aSqTorus          = std::max(aSqTorus, aSqT);
+-    anExcess          = std::max(anExcess, std::sqrt(aSqL) - std::sqrt(aSqT));
++    aSqSurface        = std::max(aSqSurface, aSqS);
++    anExcess          = std::max(anExcess, std::sqrt(aSqL) - std::sqrt(aSqS));
+   }
+   if (std::abs(theLine.Direction().X()) > 0.5)
+   {
+     return anExcess <= std::max(theTolerance, 1.e3 * Precision::Confusion());
+   }
+-  return std::sqrt(aSqLine) <= 10. * std::max(std::sqrt(aSqTorus), theTolerance);
++  return std::sqrt(aSqLine) <= 10. * std::max(std::sqrt(aSqSurface), theTolerance);
+ }
+ 
+ //=================================================================================================
+@@ -448,25 +452,49 @@ void ProjLib_ProjectedCurve::Perform(const occ::handle<Adaptor3d_Curve>& C)
+     case GeomAbs_Cylinder: {
+       ProjLib_Cylinder P(mySurface->Cylinder());
+       Project(P, myCurve);
+-      myResult = P;
++      // (A circle parallel to the cylinder's own ones, but about another axis,
++      // is projected point by point below; so on a cone and a sphere)
++      if (!P.IsDone() || CType != GeomAbs_Circle
++          || IsLineOfCircle(P.Line(), *myCurve, mySurface->Cylinder(), myTolerance))
++      {
++        myResult = P;
++      }
++      else
++      {
++        myResult = ProjLib_Projector();
++      }
+     }
+     break;
+ 
+     case GeomAbs_Cone: {
+       ProjLib_Cone P(mySurface->Cone());
+       Project(P, myCurve);
+-      myResult = P;
++      if (!P.IsDone() || CType != GeomAbs_Circle
++          || IsLineOfCircle(P.Line(), *myCurve, mySurface->Cone(), myTolerance))
++      {
++        myResult = P;
++      }
++      else
++      {
++        myResult = ProjLib_Projector();
++      }
+     }
+     break;
+ 
+     case GeomAbs_Sphere: {
+       ProjLib_Sphere P(mySurface->Sphere());
+       Project(P, myCurve);
+-      if (P.IsDone())
++      // (A line along V is that of a meridian, a circle about the sphere's centre)
++      const bool isLine =
++        P.IsDone()
++        && (CType != GeomAbs_Circle || std::abs(P.Line().Direction().X()) <= 0.5
++            || IsLineOfCircle(P.Line(), *myCurve, mySurface->Sphere(), myTolerance));
++      if (isLine)
+       {
+         // Place into the pseudo-period (since Sphere is not
+         // periodic in V!)
+         P.SetInBounds(myCurve->FirstParameter());
++        myResult = P;
+       }
+       else
+       {
+@@ -489,8 +517,8 @@ void ProjLib_ProjectedCurve::Perform(const occ::handle<Adaptor3d_Curve>& C)
+         TrimC3d(myCurve, IsTrimmed, dt, Pole, SingularCase, 3, TolConf);
+         Pole = mySurface->Value(U1, Vmax);
+         TrimC3d(myCurve, IsTrimmed, dt, Pole, SingularCase, 4, TolConf);
++        myResult = ProjLib_Projector();
+       }
+-      myResult = P;
+     }
+     break;
+ 
+diff --git a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_Sphere.cxx b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_Sphere.cxx
+index 507856a..a78b9d7 100644
+--- a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_Sphere.cxx
++++ b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_Sphere.cxx
+@@ -170,7 +170,10 @@ void ProjLib_Sphere::Project(const gp_Circ& C)
+       U += 2 * M_PI;
+     }
+     double Z = gp_Vec(O, C.Location()).Dot(Zs);
+-    double V = std::asin(Z / mySphere.Radius());
++    // V is the direction of the circle from the sphere's centre (mitcad#6608).
++    // Taken from the height alone, as asin(Z / R), it was no number for a
++    // circle just above the pole, and magnified an error in the height near it.
++    double V = std::atan2(Z, C.Radius());
+     P2d1     = gp_Pnt2d(U, V);
+     D2d      = gp_Dir2d((Xc ^ Yc).Dot(Xs ^ Ys), 0.);
+     isDone   = true;

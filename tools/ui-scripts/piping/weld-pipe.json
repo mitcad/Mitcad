@@ -1,0 +1,12 @@
+[
+{"comment": "Welded pipe, of the test library of Piping (mitcad#7161)."},
+{"cmd": "add_parameter", "name": "Size", "unit": "Text", "expression": "'DN 50'"},
+{"cmd": "add_parameter", "name": "L", "expression": "500 mm"},
+{"cmd": "add_parameter", "name": "D", "expression": "60.3 mm"},
+{"cmd": "add_parameter", "name": "Wall", "expression": "2.9 mm"},
+{"cmd": "add_feature", "def": {"type": "tube", "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "center": [0, 0], "diameter": "D", "inner_diameter": "D - 2 * Wall", "height": "L", "operation": "new_body"}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "mount": {"name": "end_a", "kind": "face", "port": {"joint": "butt_weld", "size": "Size", "diameter": "D", "wall": "Wall", "gap": 2}}}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "offset": "L", "mount": {"name": "end_b", "kind": "face", "port": {"joint": "butt_weld", "size": "Size", "diameter": "D", "wall": "Wall", "gap": 2}}}},
+{"cmd": "set_configurations", "configurations": {"options": ["Size", "L"], "closed": true, "open": ["L"], "parameters": ["D", "Wall"], "default": "DN 50", "rows": [{"name": "DN 25", "values": {"Size": "'DN 25'", "D": "33.7 mm", "Wall": "2.6 mm"}}, {"name": "DN 50", "values": {"Size": "'DN 50'", "D": "60.3 mm", "Wall": "2.9 mm"}}]}},
+{"expect": {"bodies": 1}}
+]

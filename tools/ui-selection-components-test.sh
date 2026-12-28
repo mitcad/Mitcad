@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowSelectionCreate.cpp app/framework/SelectionCreate.cpp
 # check-all sources: app/framework/SelectionCreate.hpp app/framework/WindowStyle.cpp app/MainWindow.cpp
+# check-all sources: app/framework/PlaceWatcher.hpp
 # check-all sources: app/browser/BrowserController.cpp app/browser/BrowserController.hpp
 # check-all sources: app/browser/BrowserMaterialMenu.cpp app/commands/MoveCommands.cpp tools/cli
 # check-all sources: tools/ui-scripts/selection-components.mitcad-ui tools/ui-scripts/selection-components.json
@@ -12,9 +13,10 @@
 # Base:1 and Lid:1 in the root), in the Floating and the Docked layout:
 # two components selected in the Browser show the Component row with its
 # five buttons, every label whole at the card's width (mitcad#5574: the
-# tiles wrap onto a second row), each of which runs its command for both (Ground and
-# Unground, Selectable off and on, Material ▸ of their bodies, Move/Copy
-# with both); Copy of both and Paste on the root's row make two new
+# tiles wrap onto a second row) and its place logged again once the area
+# and the volume have made the card higher (mitcad#7271), each of which
+# runs its command for both (Ground and Unground, Selectable off and on,
+# Material ▸ of their bodies, Move/Copy with both); Copy of both and Paste on the root's row make two new
 # occurrences of their components, placed by Move/Copy, in one undo step;
 # Paste New makes two new components in one undo step.
 #
@@ -66,5 +68,7 @@ selection_components() {
 }
 
 selection_components "Floating" --chrome=floating
-selection_components "Docked" --chrome=docked
+if ui_layout_part docked; then
+  selection_components "Docked" --chrome=docked
+fi
 ui_finish 'UI Component row and Paste of several components'

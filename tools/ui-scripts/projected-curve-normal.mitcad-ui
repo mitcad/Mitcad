@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MIT
+# Projected Curve normal to the faces, a curve feature as its curves
+# (mitcad#6977, GitHub mitcad/Mitcad#1958; app/COMMANDS.md "Projected
+# Curve"), on projected-curve-normal.json (Cylinder1, F1, F1.b0, its side
+# F1:side0 the upper half; BlendCurve1, F4, above it from (15, -3, 20) to
+# (45, 4, 20)). The nearest points of the blend's ends on the side are
+# (15, -1.483, 9.889) and (45, 1.961, 9.806).
+#   1. Projected Curve: the Blend Curve clicked as the Curves, the side as
+#      the Faces. Along Direction (the default) asks for a direction: a
+#      curve feature has no sketch normal.
+#   2. Projection, Normal to Faces: Direction, Both Sides, Flip and Keep
+#      Point leave the panel; the preview curve runs between the nearest
+#      points. OK: ProjectedCurve1 (F5), only "normal" written.
+#   3. Reopened from the timeline: Normal to Faces as saved. Along Direction
+#      asks for a direction again; back to Normal to Faces, OK: as before.
+# Run by tools/ui-projected-curve-normal-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Curve F4 at ' 30
+
+# 1. The Blend Curve and the side.
+mark
+command solid.projected_curve
+wait-log '^Command Projected Curve started' 30
+wait-log '^Panel Projected Curve input both_sides at ' 30
+wait-idle 30
+click-logged '^Panel Projected Curve input curves at '
+wait-idle 30
+mark
+click-logged '^Curve F4 at '
+wait-log '^Projected Curve Curves: 1 feature' 20
+wait-idle 30
+mark
+click-logged '^Panel Projected Curve input faces at '
+wait-idle 30
+mark
+click-pick 'face F1[.]b0/F1:side0 at '
+wait-log '^Projected Curve Faces: 1 face' 20
+wait-log '^Preview Projected Curve: not built: Select the direction to project the curve along' 60
+wait-idle 30
+
+# 2. Normal to Faces.
+mark
+qt-choice input_projection 'Normal to Faces'
+wait-log '^Preview Projected Curve: ok' 60
+wait-log '^Preview curve: [0-9]+ point[(]s[)] from [(]15[.]00[0-9], -1[.]48[0-9], 9[.]88[0-9][)] to [(]45[.]00[0-9], 1[.]96[0-9], 9[.]80[0-9][)]$' 30
+wait-idle 30
+wait-log '^Panel Projected Curve input direction at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Projected Curve input both_sides at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Projected Curve input flip at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Projected Curve input keep at [-0-9,]+ [(]hidden[)]$' 30
+expect-no-log '^Panel Projected Curve input (direction|both_sides|flip|keep) at [-0-9,]+$'
+focus-main
+mark
+button '^OK$'
+wait-log '^Added projected curve of 1 curve[(]s[)] onto 1 face[(]s[)] or bod[(]ies[)], normal to the faces$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.first.feature' '^F4$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.normal' '^true$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'status' '^ok$'
+
+# 3. Reopened.
+mark
+dblclick-logged '^Timeline ProjectedCurve1 at '
+wait-log '^Editing F5 with Projected Curve' 30
+wait-log '^Preview Projected Curve: ok' 60
+wait-idle 30
+wait-log '^Panel Projected Curve input direction at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Projected Curve input both_sides at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Projected Curve input flip at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Projected Curve input keep at [-0-9,]+ [(]hidden[)]$' 30
+mark
+qt-choice input_projection 'Along Direction'
+wait-log '^Preview Projected Curve: not built: Select the direction to project the curve along' 60
+wait-log '^Panel Projected Curve input both_sides at [-0-9,]+$' 30
+wait-idle 30
+mark
+qt-choice input_projection 'Normal to Faces'
+wait-log '^Preview Projected Curve: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F5' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.normal' '^true$'
+capture-model-number startZ '{"query":"feature_curves"}' 1.points.0.2
+expect-near ${startZ} 9.889363528682974 0 0.005
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

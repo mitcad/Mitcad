@@ -213,6 +213,18 @@ impl Floors {
         }
     }
 
+    /// None: for the steps on the way to a place that is held to its floors
+    /// at the end ([`super::tips`]).
+    pub(super) fn none() -> Self {
+        Self {
+            ratio: 0.0,
+            sharp: 0.0,
+            blunt: 0.0,
+            poor_from: f64::INFINITY,
+            mean: None,
+        }
+    }
+
     /// The same for a pass that raises the angles: one that is not clear of
     /// the reference's gets worse nowhere.
     pub(super) fn for_angles(self) -> Self {

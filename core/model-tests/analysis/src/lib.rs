@@ -69,8 +69,7 @@ mod survey_point_cloud_tests;
 // feature being edited (mitcad#3248).
 mod annotation_scope_tests;
 // A survey larger than a memory cap, sampled and whole, with this crate's
-// counting allocator; the one-off acceptance run on a large file, ignored
-// (mitcad#3434).
+// counting allocator (mitcad#3434).
 mod survey_large_file_tests;
 // Curvature Comb of 3D sketch curves, the tightest bends, the radius limit,
 // Read Radius and the kept analysis (mitcad#3636).
@@ -96,9 +95,6 @@ mod measured_parameter_4787_tests;
 // runs long, the section going on past the cancel
 // (mitcad#4163).
 mod section_read_4163_tests;
-// A sheet body's Flat Pattern boundary lengths in the measure query
-// (mitcad#5421).
-mod measure_flat_pattern_5421_tests;
 // Measured Parameter of Measure's Axis and Maximum distances, following a
 // moved hole (mitcad#5597).
 mod measured_parameter_5597_tests;
@@ -114,10 +110,10 @@ mod mass_override_5822_tests;
 // Surface Type Analysis: faces by the type of their surface, kept, saved
 // and queried (mitcad#5960).
 mod surface_type_tests;
-// Airflow studies: estimated, solved, drawn and refused (mitcad#6076).
+// Airflow studies: estimated, solved, drawn and cancelled (mitcad#6076).
 mod airflow_study_tests;
 // A parameter's range of a flow study: its steps on copies of the design,
-// failures, refusals and a stop on the way (mitcad#6123).
+// failures and a stop on the way (mitcad#6123).
 mod simulation_range_tests;
 // A simulation study's load cases, forces by geometry, reactions and the mesh
 // before the solve (mitcad#6149).
@@ -127,7 +123,7 @@ mod measure_open_edge_6374_tests;
 // Wood in a simulation study: what its numbers assume, in Check, the results
 // and the report.
 mod simulation_wood_tests;
-// Drop studies: checked, estimated, solved, shown over time and reported
+// Drop studies: estimated, solved, shown over time and reported
 // (mitcad#6432).
 mod simulation_drop_6432_tests;
 // Interference pairs whose overlap could not be computed (mitcad#6392).
@@ -141,6 +137,8 @@ mod leaders_on_rims_6677_tests;
 mod simulation_rubber_tests;
 // Modelled threads and the cones at threads' ends there (mitcad#6703).
 mod thread_ends_6703_tests;
+// A body taken off a simulation study with its own settings (mitcad#7014).
+mod simulation_bodies_off_7014_tests;
 // The threads on pattern and mirror copies of a linked body (mitcad#6615).
 mod thread_joint_copies_6615_tests;
 // Cooling studies: estimated, solved, drawn, their coefficients given to a
@@ -148,3 +146,30 @@ mod thread_joint_copies_6615_tests;
 mod cooling_study_tests;
 // A nonlinear study's kept load steps while it is solved (mitcad#6969).
 mod simulation_live_steps_tests;
+// Measure of a sketch's curves and points in the measure query
+// (mitcad#6968).
+mod measure_sketch_pick_6968_tests;
+// Modelled threads on copies of a body moved before it was copied
+// (mitcad#7036).
+mod thread_moved_copies_7036_tests;
+// The agreed study on a reference mesher's stored mesh of a body
+// (mitcad#7318).
+mod simulation_reference_mesh_7318_tests;
+// Image references and decals in model_render's pictures (mitcad#7204).
+mod render_images_7204_tests;
+// The threads and the print direction of a linked design's one component
+// placed away from its origin (mitcad#7255).
+mod thread_joint_placed_7255_tests;
+// A study made again under a deleted one's name, and a copied one, start
+// without results (mitcad#7414).
+mod study_made_again_7414_tests;
+// Tolerance stacks kept in the document and their query (mitcad#7237).
+mod tolerance_stack_tests;
+// Manufacturing Check: components by their methods, the limits' sources,
+// what is not worked out again, and the kept check (mitcad#7292).
+mod manufacturing_check_7292_tests;
+// Overlaps accepted as meant, and those that grew (mitcad#7242).
+mod accepted_overlaps_7242_tests;
+// Modelled threads in bodies scaled after them or joined to others
+// (mitcad#7416).
+mod threads_in_scaled_bodies_7416_tests;

@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use super::component_reuse::same_bom_identity;
-use super::{Document, PartsListRow};
+use super::{Document, MaterialSource, PartsListRow};
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::properties::PropertyOwner;
@@ -95,19 +95,6 @@ impl BomRow {
     }
 }
 
-/// Whether two parts are the same size of the same component of one library
-/// version: what a part with Modeled Threads and one without are
-/// (mitcad#6716).
-fn same_library_part(a: &PartsListRow, b: &PartsListRow) -> bool {
-    let (Some(x), Some(y)) = (&a.library, &b.library) else {
-        return false;
-    };
-    a.designation == b.designation
-        && (&x.library, &x.url, &x.rev, &x.component, &x.config)
-            == (&y.library, &y.url, &y.rev, &y.component, &y.config)
-        && x.part.as_ref().map(|part| &part.id) == y.part.as_ref().map(|part| &part.id)
-}
-
 /// A component's identity in the bill of materials when it has options
 /// (`Document::bom_identity`).
 type ConfiguredIdentity = (
@@ -121,8 +108,9 @@ impl<K: Kernel> Document<K> {
     /// source in the same values (variants that differ only in values kept
     /// per occurrence among them) are one row, the first's, with the
     /// others' quantities and names, when their materials are the same too.
-    /// A library part with its threads modeled is the part it is without
-    /// (mitcad#6716), linked in its row or with options.
+    /// The rows of equal library parts (`same`, [`Document::counted_as`])
+    /// are one too, and so are those of what they hold, body by body where
+    /// its bodies are listed alone (mitcad#7319).
     fn merge_configured_rows(
         &self,
         rows: Vec<BomRow>,
@@ -132,7 +120,10 @@ impl<K: Kernel> Document<K> {
         let mut merged: Vec<(Option<ConfiguredIdentity>, BomRow)> = Vec::with_capacity(rows.len());
         for row in rows {
             let component = row.part.component;
-            let identity = if row.body.is_none() && !component.is_root() {
+            // (`same` compares the library parts.)
+            let configured =
+                row.body.is_none() && !component.is_root() && row.part.library.is_none();
+            let identity = if configured {
                 identities
                     .entry(component)
                     .or_insert_with(|| self.bom_identity(component))
@@ -154,8 +145,16 @@ impl<K: Kernel> Document<K> {
                 merged.iter().position(|(_, kept)| {
                     kept.part.component != component
                         && counted(kept.part.component) == counted(component)
-                        && kept.body.is_none()
-                        && row.body.is_none()
+                        && match (kept.body, row.body) {
+                            (None, None) => true,
+                            (Some(_), Some(_)) => {
+                                kept.part.designation == row.part.designation
+                                    && kept.part.part_number == row.part.part_number
+                                    && kept.part.supplier == row.part.supplier
+                                    && kept.needs.iter().all(|n| n.component != component)
+                            }
+                            _ => false,
+                        }
                         && kept.materials == row.materials
                 })
             });
@@ -171,26 +170,6 @@ impl<K: Kernel> Document<K> {
             }
         }
         merged.into_iter().map(|(_, row)| row).collect()
-    }
-
-    /// The library components with Modeled Threads (mitcad#6716) that the
-    /// parts lists count as another component of the design: the first of
-    /// the same size of the same library component, of the same materials,
-    /// whose threads are not modeled. `list` is [`Document::parts_list`].
-    pub fn counted_as(&self, list: &[PartsListRow]) -> BTreeMap<ComponentUid, ComponentUid> {
-        let modeled = |row: &PartsListRow| self.state.has_modeled_threads(row.component);
-        let materials = |component| self.component_part_materials(component, component, &[]);
-        list.iter()
-            .filter(|row| modeled(row))
-            .filter_map(|row| {
-                let other = list.iter().find(|other| {
-                    same_library_part(other, row)
-                        && !modeled(other)
-                        && materials(other.component) == materials(row.component)
-                })?;
-                Some((row.component, other.component))
-            })
-            .collect()
     }
 
     /// Unknown/unsupported geometry is never considered equal to another
@@ -258,7 +237,7 @@ impl<K: Kernel> Document<K> {
         let mut faces = 0;
         let mut materials = Vec::new();
         while let Some((component, transform, path, ancestors)) = open.pop() {
-            for body in self.component_bodies(component) {
+            for body in self.physical_component_bodies(component) {
                 let original = self.body_shape(body)?;
                 let moved;
                 let shape = if transform == Transform::IDENTITY {
@@ -326,13 +305,30 @@ impl<K: Kernel> Document<K> {
         context: ComponentUid,
         path: &[OccurrenceUid],
     ) -> Option<Vec<String>> {
+        let bodies = self.body_materials_in(component, context, path)?;
+        let mut materials: Vec<String> = bodies.into_iter().map(|(id, _)| id).collect();
+        materials.dedup();
+        Some(materials)
+    }
+
+    /// The material of each body of a component and its descendants, sorted,
+    /// with whether anything names it (else it only stands for a density).
+    pub(super) fn body_materials_in(
+        &self,
+        component: ComponentUid,
+        context: ComponentUid,
+        path: &[OccurrenceUid],
+    ) -> Option<Vec<(String, bool)>> {
         let mut open = vec![(component, path.to_vec(), vec![component])];
         let mut materials = Vec::new();
         while let Some((component, path, ancestors)) = open.pop() {
             materials.extend(
-                self.component_bodies(component)
+                self.physical_component_bodies(component)
                     .into_iter()
-                    .map(|body| self.body_material_under(body, context, &path).0.id.clone()),
+                    .map(|body| {
+                        let (material, source) = self.body_material_under(body, context, &path);
+                        (material.id.clone(), source != MaterialSource::Default)
+                    }),
             );
             for occurrence in self.assembly().children(component) {
                 if ancestors.contains(&occurrence.component) || ancestors.len() >= 64 {
@@ -346,7 +342,6 @@ impl<K: Kernel> Document<K> {
             }
         }
         materials.sort();
-        materials.dedup();
         Some(materials)
     }
 
@@ -388,8 +383,12 @@ impl<K: Kernel> Document<K> {
             supplier_parts: Vec::new(),
         });
         for part in parts {
-            let bodies = self.component_bodies(part.component);
+            // Without the wings that are only references (mitcad#7196).
+            let bodies = self.physical_component_bodies(part.component);
             if bodies.is_empty() {
+                if !self.component_bodies(part.component).is_empty() {
+                    continue;
+                }
                 // A Drawing Only design's container is no part to make or
                 // buy (mitcad#5815): only its purchased items are listed.
                 if !part.component.is_root() && !self.is_drawing_container(part.component) {
@@ -441,11 +440,13 @@ impl<K: Kernel> Document<K> {
                 own.quantity = 0;
                 let mut by_material: Vec<(Vec<String>, BomRow)> = Vec::new();
                 let measured = if group_identical {
-                    // One with Modeled Threads as the part it counts as
-                    // (mitcad#6716).
+                    // One that counts as another part (its threads modeled,
+                    // mitcad#6716) as that one.
                     match same.get(&part.component) {
-                        Some(other) => self.part_signature(&self.component_bodies(*other)),
-                        None => self.part_signature(&own_bodies),
+                        Some(other) if !separate => {
+                            self.part_signature(&self.physical_component_bodies(*other))
+                        }
+                        _ => self.part_signature(&own_bodies),
                     }
                 } else {
                     None
@@ -576,7 +577,7 @@ impl<K: Kernel> Document<K> {
         if component.is_root() {
             return true;
         }
-        let bodies = self.component_bodies(component).len();
+        let bodies = self.physical_component_bodies(component).len();
         if bodies < 2 {
             return false;
         }

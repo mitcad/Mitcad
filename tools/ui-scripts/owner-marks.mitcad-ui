@@ -34,7 +34,6 @@ wait-log '^Timeline owner marks: F2 Extrude1$'
 wait-idle
 expect-no-log '^Browser selected: .*Body1'
 expect-no-log '^Timeline selected: F2'
-screenshot '${MITCAD_TEST_WORK}/owner-marks-face-${MITCAD_TEST_CHROME}.png'
 
 # 2. Delete with the face selected: the face's feature, as before.
 focus-main
@@ -56,6 +55,7 @@ wait-idle
 # 3. A profile, in the dark theme: its sketch's row and the sketch marked.
 color-scheme dark
 wait-idle
+expect-widget-theme modelBrowserTree dark
 mark
 click-visible-item profile
 expect-selection 1 1
@@ -63,7 +63,6 @@ wait-log '^Browser owner marks: Root/Sketches, Root/Sketches/Sketch2$'
 wait-log '^Timeline owner marks: F3 Sketch2$'
 wait-idle
 expect-no-log '^Browser selected: .*Sketch2'
-screenshot '${MITCAD_TEST_WORK}/owner-marks-profile-dark-${MITCAD_TEST_CHROME}.png'
 color-scheme light
 wait-idle
 focus-main
@@ -84,7 +83,6 @@ expect-selection 1 0
 wait-log '^Browser owner marks: Root/Bodies, Root/Bodies/Body1$'
 wait-log '^Browser scrolled to Root/Bodies/Body1$'
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/owner-marks-revealed-${MITCAD_TEST_CHROME}.png'
 
 # 5. In a placed component (mitcad#1792): Part:1 shown, the root's Body1
 #    and Sketch2 hidden. A face of Part's body marks Part:1, its Bodies
@@ -113,13 +111,11 @@ wait-log '^Browser owner marks: Root/Part:1, Root/Part:1/Bodies, Root/Part:1/Bod
 wait-idle
 expect-no-log '^Browser selected: .*(Body|Bodies/Part)'
 expect-no-log '^Browser scrolled to '
-screenshot '${MITCAD_TEST_WORK}/owner-marks-component-face-folded-${MITCAD_TEST_CHROME}.png'
 mark
 click-logged '^Browser arrow Root/Part:1/Bodies at '
 wait-log '^Browser Root/Part:1/Bodies/Part at '
 wait-idle
 expect-selection 1 0
-screenshot '${MITCAD_TEST_WORK}/owner-marks-component-face-${MITCAD_TEST_CHROME}.png'
 
 # 6. A profile of Part's unused sketch marks Part:1, its Sketches folder
 #    and the sketch's row; Esc clears them all.
@@ -134,13 +130,11 @@ click-visible-item profile
 expect-selection 1 1
 wait-log '^Browser owner marks: Root/Part:1, Root/Part:1/Sketches, Root/Part:1/Sketches/Sketch[0-9]+$'
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/owner-marks-component-profile-folded-${MITCAD_TEST_CHROME}.png'
 mark
 click-logged '^Browser arrow Root/Part:1/Sketches at '
 wait-log '^Browser Root/Part:1/Sketches/Sketch[0-9]+ at '
 wait-idle
 expect-selection 1 1
-screenshot '${MITCAD_TEST_WORK}/owner-marks-component-profile-${MITCAD_TEST_CHROME}.png'
 focus-main
 focus-widget modelView
 mark

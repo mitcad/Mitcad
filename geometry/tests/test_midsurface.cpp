@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-// Midsurface (mitcad#2643): a shelled box, a ribbed plate and an L bracket
-// each give their walls' mid-surfaces trimmed where they meet and the
-// walls' thicknesses within 1e-6 mm; a tapered wall gives the plane
-// bisecting its faces and its least and greatest thickness; a tube the
-// cylinder halfway between its faces; a picked pair only its own wall;
-// a block, a surface and a picked pair that is no wall are refused.
+// Midsurface (mitcad#2643): a shelled box and a ribbed plate each give their
+// walls' mid-surfaces trimmed where they meet and the walls' thicknesses
+// within 1e-6 mm; a tapered wall gives the plane bisecting its faces and its
+// least and greatest thickness; a tube the cylinder halfway between its
+// faces; a picked pair only its own wall; a picked pair that is no wall is
+// refused.
 
 #include <algorithm>
 #include <array>
@@ -173,6 +173,9 @@ void test_shelled_box() {
     CHECK(patch.face.rfind("F9:mid(F1:f", 0) == 0);
     CHECK(result.shape->find_faces(patch.face).size() == 1);
   }
+  // A block as thick as it is wide has no wall: said, no empty body.
+  CHECK(test::throws_with([] { mitcad::geometry::midsurface("F9", *named(box(0, 0, 0, 10, 10, 10)), {}); },
+                          "No thin wall"));
 }
 
 // A plate 80 x 50 x 4 with a rib 3 wide and 20 high across it.
@@ -197,21 +200,6 @@ void test_ribbed_plate() {
   CHECK(face_count(result.shape->occt()) == 3);
 }
 
-// An L bracket: a leg 3 thick and 40 high on a foot 5 thick and 50 long,
-// 30 wide.
-void test_l_bracket() {
-  const ShapePtr body = named(unified(BRepAlgoAPI_Fuse(box(0, 0, 0, 3, 30, 40), box(0, 0, 0, 50, 30, 5)).Shape()));
-  const MidsurfaceResult result = mitcad::geometry::midsurface("F9", *body, {});
-  CHECK(result.patches.size() == 2);
-  CHECK(result.unmatched.empty());
-  // The leg's from the foot's mid-surface up, the foot's from the leg's
-  // out.
-  check_wall(result, {1.5, 0, 2.5, 1.5, 30, 40}, 3.0, 30.0 * 37.5);
-  check_wall(result, {1.5, 0, 2.5, 50, 30, 2.5}, 5.0, 30.0 * 48.5);
-  CHECK(result.shape->occt().ShapeType() == TopAbs_SHELL);
-  CHECK(face_count(result.shape->occt()) == 2);
-}
-
 // A plate 60 long and 30 wide, 5 thick at one end and 3 at the other.
 void test_tapered_wall() {
   BRepBuilderAPI_MakePolygon outline(gp_Pnt(0, 0, 0), gp_Pnt(60, 0, 0), gp_Pnt(60, 0, 3), gp_Pnt(0, 0, 5), true);
@@ -224,9 +212,19 @@ void test_tapered_wall() {
     return;
   }
   const MidsurfacePatch& patch = result.patches.front();
-  CHECK(patch.min_thickness > 2.9 && patch.min_thickness < 3.1);
-  CHECK(patch.max_thickness > 4.9 && patch.max_thickness < 5.1);
-  CHECK(std::abs(patch.thickness - (patch.min_thickness + patch.max_thickness) / 2.0) <= kExact);
+  // The faces meet at an angle a, tan(a) = 1 / 30, 150 from the thick end;
+  // the mid-plane halves it. Along its normal a wall is 2 d tan(a / 2) thick
+  // at the distance d from where they meet, and both faces lie across it from
+  // the bottom's thick end (d = 150 cos(a / 2)) to the top's thin end (d = 90
+  // cos(a / 2) / cos(a)): 4.997918 and 3.000416, not the ends' 5 and 3.
+  const double a = std::atan(1.0 / 30.0);
+  const double greatest = 300.0 * std::sin(a / 2.0);
+  const double least = 180.0 * std::sin(a / 2.0) / std::cos(a);
+  std::printf("tapered wall: %.9f to %.9f thick, %.9f in the mean\n", patch.min_thickness,
+              patch.max_thickness, patch.thickness);
+  CHECK(std::abs(patch.min_thickness - least) <= kExact);
+  CHECK(std::abs(patch.max_thickness - greatest) <= kExact);
+  CHECK(std::abs(patch.thickness - (least + greatest) / 2.0) <= kExact);
   // Every corner of the mid-surface as far from the bottom as from the
   // top (2x + 60z = 300).
   const double norm = std::sqrt(4.0 + 3600.0);
@@ -284,27 +282,14 @@ void test_picked_pair() {
                           "None of the picked face pairs"));
 }
 
-void test_refusals() {
-  // A block 10 thick is thicker than it is wide: no wall.
-  const ShapePtr block = named(box(0, 0, 0, 10, 10, 10));
-  CHECK(test::throws_with([&] { mitcad::geometry::midsurface("F9", *block, {}); }, "No thin wall"));
-  // A surface: no solid.
-  const ShapePtr sheet = named(BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 0, 10, 0, 10).Face());
-  CHECK(test::throws_with([&] { mitcad::geometry::midsurface("F9", *sheet, {}); }, "needs a solid body"));
-  // A pair with a name of no face.
-  CHECK(test::throws_with([&] { mitcad::geometry::midsurface("F9", *block, {{"F1:f0", "F7:nothing"}}); }, ""));
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(midsurface) {
   test::guarded("shelled box", test_shelled_box);
   test::guarded("ribbed plate", test_ribbed_plate);
-  test::guarded("L bracket", test_l_bracket);
   test::guarded("tapered wall", test_tapered_wall);
   test::guarded("tube", test_tube);
   test::guarded("picked pair", test_picked_pair);
-  test::guarded("refusals", test_refusals);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

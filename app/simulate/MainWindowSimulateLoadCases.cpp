@@ -10,6 +10,7 @@
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 #include "LoadCases.hpp"
 
 #include <algorithm>
@@ -318,7 +319,7 @@ CommandDef MainWindow::simulationLoadCasesCommand() {
     if (!runModelCommand({{QStringLiteral("cmd"), QStringLiteral("edit_simulation_study")},
                           {QStringLiteral("name"), study},
                           {QStringLiteral("load_cases"), cases}})) {
-      qInfo().noquote() << QStringLiteral("Simulation load cases refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Simulation load cases refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     QStringList logged;

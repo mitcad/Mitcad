@@ -179,6 +179,41 @@ fn checks_refuse_in_words() {
     );
 }
 
+/// The bar pulled evenly from 0 to 1300 MPa, its tensile strength 600 MPa:
+/// the mean stress of 650 MPa alone breaks it, and the equivalent
+/// alternating stress says the strength or more everywhere, not 0.
+#[test]
+fn a_bar_its_mean_stress_breaks_shows_its_strength_or_more() {
+    let pull = |times: f64| json!([{"name": "Pull", "loads": [["Tension", times]]}]);
+    let values = plain(json!([{"cycles": 1e4, "type": "zero_to_full"}]));
+    let broken = solved(&values, &metal(json!({})), pull(13.0));
+    let quantity = FatigueQuantity::EquivalentAlternatingStress;
+    // On the surface: inside the bar nothing is counted.
+    let shown = |results: &FatigueResults| -> Vec<f64> {
+        let nodes = &results.source.mesh.nodes;
+        let within = |p: &[f64; 3]| {
+            [(p[0], 50.0), (p[1], 10.0), (p[2], 10.0)]
+                .iter()
+                .all(|(x, size)| *x > 1e-6 && *x < size - 1e-6)
+        };
+        let values = results.values(quantity).into_iter().zip(nodes);
+        values
+            .filter(|(_, p)| !within(p))
+            .map(|(stress, _)| stress)
+            .collect()
+    };
+    let everywhere = shown(&broken);
+    assert!(everywhere.iter().all(|s| *s == 600.0), "{everywhere:?}");
+    assert_eq!(broken.breaking_stress(), Some(600.0));
+    assert_eq!(broken.numbers.verdict, "Breaks at the first load");
+    // From 0 to 100 MPa: 50 / (1 - 50/600) by Goodman's line.
+    let sound = solved(&values, &metal(json!({})), pull(1.0));
+    assert_eq!(sound.breaking_stress(), None);
+    for stress in shown(&sound) {
+        close(stress, 50.0 / (1.0 - 50.0 / 600.0), 1e-6);
+    }
+}
+
 /// The bar's stress is 100 MPa all over; the curve is scaled so that it is
 /// over, on and under the endurance limit.
 #[test]
@@ -257,6 +292,34 @@ fn the_mean_stress_lines_on_the_bar() {
         let event = &found.numbers.bodies[0].events[0];
         close(event.reversed.unwrap(), reversed, 0.01);
         close(event.mean, 50.0, 0.01);
+    }
+}
+
+/// A shear stress read by the largest principal stress counts against the
+/// strengths in shear: 0.67 of the tensile strength and 0.577 of the yield
+/// strength (Shigley, eqs. 6-58 and 5-21).
+#[test]
+fn a_twisting_load_counts_by_the_strengths_in_shear() {
+    let only = || json!([{"name": "Pull", "loads": [["Tension", 1.0]]}]);
+    for (criterion, line, strength) in [
+        ("largest_principal", "goodman", 0.67 * 600.0),
+        ("largest_principal", "soderberg", 0.577 * 450.0),
+        ("signed_von_mises", "goodman", 600.0),
+    ] {
+        let mut values = plain(json!([{"cycles": 1e7, "type": "zero_to_full"}]));
+        let set: StudyFatigue = serde_json::from_value(json!({
+            "study": "Static1", "mean_stress": line, "criterion": criterion, "loading": "torsion"
+        }))
+        .unwrap();
+        (values.criterion, values.mean_stress) = (set.criterion, set.mean_stress);
+        values.loading = set.loading;
+        let found = solved(&values, &metal(json!({})), only());
+        let event = &found.numbers.bodies[0].events[0];
+        close(
+            event.reversed.unwrap(),
+            50.0 / (1.0 - 50.0 / strength),
+            0.01,
+        );
     }
 }
 
@@ -381,6 +444,25 @@ fn a_steels_curve_is_estimated_and_marked() {
         json!([{"name": "Pull", "loads": [["Tension", 1.0]]}]),
     );
     assert!(found.numbers.warnings[0].contains("estimated"));
+    // Iowa State University's ME 325, lecture 24: 0.75 of the
+    // tensile strength at 10³ cycles for 0.9 to 0.77, and 0.70 for 0.85 at
+    // the limit.
+    let lower = |w: &String| w.contains("pulled and pushed") && w.contains("17 % less");
+    assert!(found.numbers.warnings.iter().any(lower));
+    // Measured austenitic stainless steels: 0.45 ± 0.04 of the tensile
+    // strength (Total Materia, "Fatigue of Metals: Part Three").
+    let austenitic = |w: &String| w.contains("austenitic");
+    assert!(!found.numbers.warnings.iter().any(austenitic));
+    let mut stainless =
+        metal(json!({"sn_curve": null, "endurance_limit": null, "youngs_modulus": 193_000}));
+    stainless.density = 8.0;
+    let pull = json!([{"name": "Pull", "loads": [["Tension", 1.0]]}]);
+    let found = solved(&values, &stainless, pull.clone());
+    assert!(found.numbers.warnings.iter().any(austenitic));
+    // Not with a measured limit.
+    stainless.properties.endurance_limit = Some(240.0);
+    let found = solved(&values, &stainless, pull);
+    assert!(!found.numbers.warnings.iter().any(austenitic));
     // The material's own curve is not estimated; the finish is told to be
     // a steel's.
     let own = solved(
@@ -389,6 +471,7 @@ fn a_steels_curve_is_estimated_and_marked() {
         json!([{"name": "Pull", "loads": [["Tension", 1.0]]}]),
     );
     assert!(!own.numbers.bodies[0].curve.estimated);
+    assert!(!own.numbers.warnings.iter().any(lower));
     assert!(own.numbers.warnings[0].contains("surface finish"));
     // Its own endurance limit with an estimated line.
     let limited = metal(json!({"sn_curve": null}));
@@ -538,8 +621,11 @@ fn the_document_keeps_a_fatigue_study() {
 
     // The static study solved: the fatigue study counts on its results.
     let key = doc.simulation_key("Static1").unwrap();
+    let solved = doc.simulation_study("Static1").unwrap().identity.id();
     doc.side_cache::<SimulationResults>()
-        .put("Static1", bar(&key, json!([])));
+        .put(solved, bar(&key, json!([])));
+    // Not before its own Solve (mitcad#7414).
+    assert!(doc.current_fatigue_results(&name, None).unwrap().is_none());
     let Ok(PreparedFatigue::Job(job)) = doc.prepare_fatigue_solve(&name, None) else {
         panic!("a job");
     };

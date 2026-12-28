@@ -91,6 +91,11 @@ qt-choice input_corner_miters.0.miter 'Earlier Edge Runs Past'
 wait-log '^Flange: Miter = Earlier Edge Runs Past$' 30
 wait-log '^Preview Flange: ok' 60
 wait-idle
+# The band's hint fades first (mitcad#5991): the Command card then takes
+# its room, and the refusal below does not move under the pointer while
+# it hovers the message.
+wait-log '^Message band (freed|stub)' 15
+wait-idle
 
 # 4. Corner Gap 0 where a wall runs past: refused in words, its places
 # painted while the pointer is over the message.

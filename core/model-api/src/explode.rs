@@ -89,8 +89,18 @@ pub(crate) struct PlacedBodyIn {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StepIn {
+    /// Which step of the view it is in `steps` (mitcad#7285), by its
+    /// identity (`id` of the `explode_views` query): the drawings that show
+    /// it follow it. Left out, a step that moves the same as before is
+    /// that one.
+    #[serde(default)]
+    id: Option<u32>,
     #[serde(default)]
     name: Option<String>,
+    /// What to do or watch when its parts are put in place, shown on its
+    /// page of the assembly instructions (mitcad#7285).
+    #[serde(default)]
+    note: Option<String>,
     /// Paths from the view's component by uids or names.
     #[serde(default)]
     occurrences: Option<Vec<String>>,
@@ -316,21 +326,12 @@ fn step_of<K: Kernel>(
     input: &StepIn,
     base: Option<ExplodeStep>,
 ) -> Result<ExplodeStep, ApiError> {
-    let mut step = base.unwrap_or(ExplodeStep {
-        name: String::new(),
-        occurrences: Vec::new(),
-        bodies: Vec::new(),
-        placed_bodies: Vec::new(),
-        distance: None,
-        direction: None,
-        angle: None,
-        axis: None,
-        trails: true,
-        point: None,
-        seconds: None,
-    });
+    let mut step = base.unwrap_or_else(ExplodeStep::empty);
     if let Some(name) = &input.name {
         step.name = name.trim().to_owned();
+    }
+    if let Some(note) = &input.note {
+        step.note = note.trim().to_owned();
     }
     if let Some(list) = &input.occurrences {
         step.occurrences = list
@@ -404,6 +405,17 @@ fn steps_of<K: Kernel>(
         .collect()
 }
 
+/// Refuses the identity of a step where the command gives it none to keep:
+/// it goes with the whole list `steps` of `edit_explode_view`.
+fn no_ids<'a>(steps: impl IntoIterator<Item = &'a StepIn>) -> Result<(), ApiError> {
+    if steps.into_iter().any(|s| s.id.is_some()) {
+        return Err(ApiError(
+            "an id tells the view's steps apart in steps alone: leave it out here".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 /// An index of the steps the view `name` has now, or why it is none.
 fn step_index(name: &str, steps: &[ExplodeStep], index: usize) -> Result<usize, ApiError> {
     if index < steps.len() {
@@ -429,6 +441,7 @@ pub(crate) fn run<K: Kernel>(
             steps,
         } => {
             let component = component_of(doc, component.as_deref())?;
+            no_ids(&steps)?;
             let mut view = ExplodeView::new(name.unwrap_or_default(), component);
             view.steps = steps_of(doc, component, &steps)?;
             let name = doc.add_explode_view(view).map_err(failed)?;
@@ -450,6 +463,7 @@ pub(crate) fn run<K: Kernel>(
             } = *edit;
             let view = doc.explode_view(&name).map_err(failed)?.clone();
             let component = view.component;
+            no_ids(set.iter().chain(&add_step))?;
             // One change of the steps a command (mitcad#2527): an index of
             // one would else name a step another change moved.
             let changes = [
@@ -467,7 +481,24 @@ pub(crate) fn run<K: Kernel>(
                 ));
             }
             let mut list = match &steps {
-                Some(inputs) => Some(steps_of(doc, component, inputs)?),
+                Some(inputs) => {
+                    let mut given = steps_of(doc, component, inputs)?;
+                    for (step, input) in given.iter_mut().zip(inputs) {
+                        let Some(id) = input.id else {
+                            continue;
+                        };
+                        let was = view.steps.iter().find(|s| s.id == id).ok_or_else(|| {
+                            ApiError("the id given is of no step the view has".to_owned())
+                        })?;
+                        step.id = id;
+                        // As every field left out, but what cannot be told
+                        // from the step alone: its note stays with it.
+                        if input.note.is_none() {
+                            step.note.clone_from(&was.note);
+                        }
+                    }
+                    Some(given)
+                }
                 None => None,
             };
             let mut edited = |f: &mut dyn FnMut(&mut Vec<ExplodeStep>) -> Result<(), ApiError>| {
@@ -596,8 +627,14 @@ pub(crate) fn views_json<K: Kernel>(doc: &Document<K>) -> Value {
                     .map(|(i, s)| {
                         let mut step = Map::new();
                         step.insert("index".to_owned(), json!(i));
+                        // Which step it is through every change of the
+                        // view, and its number in the assembly
+                        // instructions (mitcad#7285).
+                        step.insert("id".to_owned(), json!(s.id));
+                        step.insert("instruction".to_owned(), json!(view.steps.len() - i));
                         step.insert("name".to_owned(), json!(s.shown_name(i)));
                         step.insert("own_name".to_owned(), json!(s.name));
+                        step.insert("note".to_owned(), json!(s.note));
                         step.insert(
                             "occurrences".to_owned(),
                             json!(
@@ -874,15 +911,15 @@ impl ExplodeBefore {
         if self.moved.is_empty() {
             return;
         }
-        let mut texts: Vec<Value> = Vec::new();
+        let mut texts: Vec<String> = Vec::new();
         for moved in &self.moved {
             let MovedBefore {
                 view: name, paths, ..
             } = moved;
             let Some(view) = doc.explode_views().iter().find(|v| &v.name == name) else {
-                texts.push(json!(format!(
+                texts.push(format!(
                     "the explode view {name} was removed with its component"
-                )));
+                ));
                 continue;
             };
             for (path, occurrence) in paths {
@@ -903,7 +940,7 @@ impl ExplodeBefore {
                     continue;
                 }
                 let a = doc.assembly();
-                texts.push(json!(if a.occurrence(*last).is_some() {
+                texts.push(if a.occurrence(*last).is_some() {
                     // Moved out of the view's component.
                     format!(
                         "{occurrence} is no longer in {}: the explode view {name} no longer moves it",
@@ -911,23 +948,11 @@ impl ExplodeBefore {
                     )
                 } else {
                     format!("{occurrence} was removed: the explode view {name} no longer moves it")
-                }));
+                });
             }
         }
-        if texts.is_empty() {
-            return;
-        }
-        let Some(object) = result.as_object_mut() else {
-            return;
-        };
-        for key in ["warnings", "warning_messages"] {
-            match object.get_mut(key) {
-                None => {
-                    object.insert(key.to_owned(), Value::Array(texts.clone()));
-                }
-                Some(Value::Array(list)) => list.extend(texts.iter().cloned()),
-                Some(_) => {}
-            }
+        if !texts.is_empty() {
+            super::assembly_instructions::tell(result, &texts);
         }
     }
 }

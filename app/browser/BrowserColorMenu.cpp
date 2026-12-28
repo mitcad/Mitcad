@@ -32,7 +32,7 @@ QMenu* BrowserController::colorMenu(QWidget* owner, const QString& component) {
   const int chosen = componentChosenColor(m_snapshot.components, component);
   const int automatic = [this, &target] {
     for (int i = 1; i < m_snapshot.components.size(); ++i) {
-      if (m_snapshot.components[i].uid == target) {
+      if (m_snapshot.components.at(i).uid == target) {
         return (i - 1) % kComponentPaletteSize;
       }
     }

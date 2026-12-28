@@ -25,6 +25,7 @@
 #include "../framework/Diagnostics.hpp"
 #include "../framework/ParameterField.hpp"
 #include "../framework/TestSync.hpp"
+#include "../mcp/LogNames.hpp"
 #include "OptionChooser.hpp"
 #include "../framework/InputTurn.hpp"
 
@@ -200,7 +201,7 @@ EditOptionsPanel::EditOptionsPanel(JsonRunner query, const QString& component, c
   if (!m_has) {
     const QString why = m_chooser->answer().ok() ? tr("it has no options") : m_chooser->answer().error;
     m_intro->setText(tr("%1 cannot be configured here: %2.").arg(name, why));
-    qInfo().noquote() << QStringLiteral("Edit Options of %1: no options (%2)").arg(name, why);
+    qInfo().noquote() << QStringLiteral("Edit Options of %1: no options (%2)").arg(name, logname::text(why));
   }
   fillExpressions();
   showSupplierParts();
@@ -238,7 +239,8 @@ bool EditOptionsPanel::offerThreads(const QJsonObject& answer) {
 
 bool EditOptionsPanel::buildForm(const QJsonObject& answer, const QJsonObject& libraryTable) {
   if (componentform::failed(answer)) {
-    qInfo().noquote() << QStringLiteral("Edit Options form not read: %1").arg(componentform::failure(answer));
+    qInfo().noquote() << QStringLiteral("Edit Options form not read: %1")
+                             .arg(logname::text(componentform::failure(answer)));
   }
   if (answer.isEmpty() || componentform::failed(answer) || forms::readForm(answer).isEmpty()) {
     return false;
@@ -369,7 +371,7 @@ void EditOptionsPanel::refreshForm(const componentform::ComponentEdit& before) {
   if (componentform::failed(answer)) {
     // Not taken: the values the form had, the reason in words.
     const QString message = componentform::failure(answer);
-    qInfo().noquote() << QStringLiteral("Options of %1 refused: %2").arg(m_component, message);
+    qInfo().noquote() << QStringLiteral("Options of %1 refused: %2").arg(m_component, logname::text(message));
     m_edit = before;
     m_form->setBindings(componentform::bindings(m_edit));
     showForm(m_formAnswer);

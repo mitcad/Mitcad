@@ -22,6 +22,7 @@
 #include <Standard_Failure.hxx>
 #include <gp_Pnt.hxx>
 
+#include "../mcp/LogNames.hpp"
 #include "FaceProjection.hpp"
 #include "SpaceMouseCamera.hpp"
 
@@ -80,7 +81,7 @@ void OcctViewer::takeSpaceMouseSelectionPivot() {
       center.reset();
     } catch (const std::exception& failure) {
       qWarning().noquote() << QStringLiteral("3D mouse orbit center: the selection has no place: %1")
-                                  .arg(QString::fromUtf8(failure.what()));
+                                  .arg(logname::text(QString::fromUtf8(failure.what())));
       center.reset();
     }
   }

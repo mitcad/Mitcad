@@ -17,15 +17,13 @@
 # Each preview move repaints only the overlay's changed rows (the path of
 # the fault). Run by tools/ui-sketch-dimension-undo-repaint-test.sh (Linux)
 # and tools/ui-windows-sketch-dimension-undo-repaint-test.ps1 (Windows).
-# Where the picks lie: the orientation cube takes the clicks in its corner,
-# the view's top-right 190 x 190 px. In the Windows VM (125 % on a 1024 x
-# 768 screen, Docked) the view is only 255 x 349 px, and that corner
-# covers all but its left 65 px above y 190 (0.91.0-rc3: the rectangle's
-# second corner turned the view there). Each zoom-out is about a point low
-# and right in the view, which draws the sketch into the free part below
-# the corner, and every pick lies in it: at least 24 px clear of the
-# corner in that view and in Linux's larger one (taken as about 716 x
-# 560 px), and 4 px inside the view.
+# Where the picks lie: the box they all lie in is framed in the part of the
+# view the cards leave (view-frame-box), in each layout and window. The
+# runners hide the orientation cube (view/orientationCube), which is no card
+# and covers that part's top right corner: on the Windows desktop (125 % on
+# 1024 x 768) the free part is about 345 x 325 px, the cube 190 x 190 of
+# them, and under the Floating cards its Zoom control lay on the construction
+# line (mitcad#7652).
 expect-ever 'View area'
 wait-idle
 
@@ -35,9 +33,9 @@ wait-log '^Editing sketch F1 \(Sketch1\)'
 key F6
 wait-idle
 mark
-wheel 85 90 -6
-wait-idle
+view-frame-box -30,-16,0 66,20,0
 wait-log '^Sketch view '
+wait-idle
 
 # 1. The rectangle, Fit twice, a line made construction.
 mark
@@ -53,13 +51,10 @@ command view.fit
 wait-idle
 command view.fit
 wait-idle
-# Fit hugs the rectangle; zoomed out 2.5 times about the point at 90 %
-# of the view's width and 75 % of its height. The construction line runs
-# left of the rectangle, from (-10, -6) to (-10, 16), and nothing is
-# picked above y = 16 mm.
+# Fit hugs the rectangle; the picks' box framed again. The construction line
+# runs left of the rectangle, from (-10, -6) to (-10, 16).
 mark
-wheel 90 75 -10
-wait-idle
+view-frame-box -30,-16,0 66,20,0
 wait-log '^Sketch view '
 wait-idle
 mark
@@ -135,16 +130,14 @@ key Escape
 wait-log '^Sketch tool ended: Sketch Dimension$'
 wait-idle
 
-# 4. Fit the wider rectangle, zoomed out 2.5 times again about the point
-# at 60 % of the view's width and 80 % of its height (room for step 5's
-# picks right of it, below the cube's corner; the view change logs the
-# value's place), then the value dragged while the view repaints.
+# 4. Fit the wider rectangle, then the picks' box framed again, with room
+# below it for the value (the view change logs the value's place), then the
+# value dragged while the view repaints.
 mark
 command view.fit
 wait-idle
 mark
-wheel 60 80 -10
-wait-idle
+view-frame-box -30,-26,0 66,20,0
 wait-log '^Sketch view '
 wait-idle
 wait-log '^Dimension k[0-9]+ text at '

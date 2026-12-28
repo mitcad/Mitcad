@@ -37,7 +37,10 @@
 //! through a path into such a component (a sketch on a footprint's face)
 //! and, in all occurrences, drawings' references to its bodies follow the
 //! same pairing (mitcad#4178, [`inner_refs::InnerRefs`]); what has no
-//! counterpart is marked or listed as unmatched.
+//! counterpart is marked or listed as unmatched. So does the link of a
+//! construction plane to an origin plane or axis of such a component
+//! (mitcad#7081), and the link or occurrence path through which a sketch, a
+//! move, a pattern or a mirror of components reads one (mitcad#7089).
 //!
 //! The other features' picks of the old component's geometry through a
 //! replaced occurrence (a sketch's plane and projections, a derive's
@@ -53,7 +56,8 @@
 //! counterpart names a feature of the replacement that is no spline
 //! (mitcad#6486), and so does the mate of its keyway (mitcad#6886); the
 //! pattern a pattern of components follows goes by the feature map too, else to a pattern that is not there
-//! ([`FeatureUid::MISSING`], mitcad#6583). Each
+//! ([`FeatureUid::MISSING`], mitcad#6583), as does a profile, which has no
+//! place for a face (mitcad#7075). Each
 //! feature type says where its links are ([`picks::links_of`]), so a
 //! feature that sees the component both through the occurrence replaced
 //! and through one that keeps it has each pick re-pointed or kept by its
@@ -89,9 +93,14 @@
 //! A frame named on a derived part (a component inserted with options) goes
 //! the same way from a joint and from another feature's pick (mitcad#6937):
 //! it stays on the replacement's derived part while that has the frame,
-//! else it becomes the joint origin. A joint origin gives a plane, so where
-//! a feature reads the part's frame as an axis or a point, the pick is
-//! marked.
+//! else it becomes the joint origin, which is a plane, an axis and a point as
+//! the part's frame is (mitcad#6942, mitcad#7062). Only a direction at a
+//! fixed point, which takes no joint origin of a linked design
+//! (mitcad#3480), is marked.
+//!
+//! A pick that nothing stands for is marked in the form its own field takes
+//! ([`marks`], mitcad#7062); so is the port of a Flex item whose match is no
+//! end of a pipe or of a Flex item (mitcad#7250).
 //!
 //! The user parameters a replaced skeleton gives this design go on as the
 //! replacement's of the same names (mitcad#6566, `linked_parameters.rs`);
@@ -100,6 +109,7 @@
 mod frames;
 mod inner;
 mod inner_refs;
+mod marks;
 mod picks;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -115,7 +125,7 @@ use super::follow_paths::Follow;
 use super::library_parts::LibraryPart;
 use super::{DocState, Document, ModelError, invalid};
 use crate::assembly::{Assembly, BoardLink, Flex};
-use crate::datum::{CurveGeometry, SurfaceGeometry, Vec3};
+use crate::datum::{CurveGeometry, DatumKind, OriginDatum, SurfaceGeometry, Vec3};
 use crate::drawing::def::{Drawing, DrawingUid};
 use crate::drawing::model_refs::set;
 use crate::exchange::{ImportStructure, ReadOptions};
@@ -504,6 +514,7 @@ impl<K: Kernel> Document<K> {
             let mut def = entry.def.clone();
             for origin in origins_mut(&mut def) {
                 let (of, beside) = (origin.slot.clone(), origin.beside.clone());
+                let at_fixed_point = matches!(origin.geometry, GeomRef::FixedPoint(_));
                 let (path, geometries) = origin.split();
                 let Some(at) = path.0.iter().position(|o| replaced.contains(o)) else {
                     continue;
@@ -534,6 +545,7 @@ impl<K: Kernel> Document<K> {
                         tail: path.0[at + 1..].to_vec(),
                         deeper,
                         direction,
+                        at_fixed_point,
                         beside,
                         own,
                         geometry: geometry.clone(),
@@ -746,10 +758,21 @@ impl<K: Kernel> Document<K> {
             if f.own && !apart {
                 continue;
             }
+            // A fixed point's direction takes a derived part's frame but no
+            // joint origin of a linked design (mitcad#3480): marked, not
+            // refused (mitcad#7062). One of the design's own it takes
+            // (mitcad#7218).
+            let no_direction = f.direction
+                && f.at_fixed_point
+                && matches!(&landed, Some((_, GeomRef::Datum(to), _))
+                if self.state.entry(*to).is_some_and(|e| {
+                    matches!(e.def, FeatureDef::JointOrigin(_))
+                        && self.state.assembly.is_linked(e.component)
+                }));
             // Its name on the replacement, though this reference is marked:
             // what else names it (a drawing) follows it.
             let matched_text = landed.as_ref().and_then(|(_, to, _)| geometry_text(to));
-            let (path, geometry, how) = match landed.filter(|_| !apart) {
+            let (path, geometry, how) = match landed.filter(|_| !apart && !no_direction) {
                 Some((path, geometry, how)) => (path, geometry, Some(how)),
                 None => {
                     let path = shared.unwrap_or_else(|| f.path.clone());
@@ -769,6 +792,7 @@ impl<K: Kernel> Document<K> {
                     let word = if frame.is_some() { "mount frame" } else { word };
                     frames::apart_message(word, direction)
                 }
+                (Some(frame), true) if no_direction => frames::no_direction_message(&frame),
                 // A mount frame is named (mitcad#6931).
                 (Some(frame), direction) => {
                     let to = frame_of(&self.state, &geometry);
@@ -898,17 +922,18 @@ impl<K: Kernel> Document<K> {
             })
         };
         let mut rows_of: HashMap<FeatureUid, Vec<ReplacedReference>> = HashMap::new();
-        // Where a part's own frame goes is each feature's own: one that reads
-        // it as an axis is marked where one that reads it as a plane is not
+        // Where the parts' own frames that each feature picks go
         // (mitcad#6937).
         let mut frames_of: HashMap<FeatureUid, HashMap<picks::FrameKey, picks::FrameTo>> =
             HashMap::new();
         for other in &others {
             let mut frames_to = HashMap::new();
             let mut rows: Vec<ReplacedReference> = Vec::new();
-            let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+            let mut seen: BTreeSet<(String, String, Option<Through>)> = BTreeSet::new();
             let mut row = |pick: &picks::Pick, matched: Option<ReplaceMatch>, message: String| {
-                if !seen.insert((pick.slot.clone(), pick.text.clone())) {
+                // The origins of two components have one name (mitcad#7089).
+                let origin = matches!(pick.picked, Picked::Origin(_)).then_some(pick.through);
+                if !seen.insert((pick.slot.clone(), pick.text.clone(), origin)) {
                     return;
                 }
                 rows.push(ReplacedReference {
@@ -1038,13 +1063,10 @@ impl<K: Kernel> Document<K> {
                         };
                         let frame =
                             frame_of(&self.state, &geometry).unwrap_or_else(|| name.clone());
-                        let landed = part_frame(&geometry, pick.through);
-                        // A joint origin is a plane, a part's frame an axis
-                        // and a point too.
-                        let plane = self.takes_plane(other.feature, &pick.text);
-                        let no_axis = !plane && matches!(landed, Some((_, GeomRef::Datum(_), _)));
                         let key = (*part, name.clone(), pick.through);
-                        match landed.filter(|_| !no_axis) {
+                        // On a joint origin it is a plane, an axis and a
+                        // point as the part's frame is (mitcad#6942).
+                        match part_frame(&geometry, pick.through) {
                             Some((tail, to, how)) => {
                                 let message = frames::frame_message(
                                     &frame,
@@ -1058,13 +1080,10 @@ impl<K: Kernel> Document<K> {
                             }
                             None => {
                                 let inner = inner_mark(pick.through).map(|(_, mark)| mark);
-                                let to = feature_marker(inner)?.geometry(plane);
+                                let to = feature_marker(inner)?.geometry();
                                 frames_to.insert(key, picks::FrameTo { to, tail: None });
-                                let message = if no_axis {
-                                    frames::no_axis_message(&frame)
-                                } else {
-                                    frames::frame_message(&frame, None, None, inside(pick))
-                                };
+                                let message =
+                                    frames::frame_message(&frame, None, None, inside(pick));
                                 row(pick, None, message);
                             }
                         }
@@ -1078,6 +1097,24 @@ impl<K: Kernel> Document<K> {
                         }
                         let matched = mapped.map(|(_, how)| how);
                         row(pick, matched, followed_message(matched, inside(pick)));
+                    }
+                    // An origin inside (mitcad#7081): the paired component's,
+                    // whether that has bodies or not.
+                    Picked::Origin(origin) => {
+                        let land = sets
+                            .tail(pick.through)
+                            .and_then(|tail| inner_refs.path(tail));
+                        match land {
+                            Some(land) => {
+                                outcomes.origins.insert(pick.through, land.tail.clone());
+                            }
+                            None if outcomes.origin_marker.is_none() => {
+                                outcomes.origin_marker = Some(feature_marker(None)?);
+                            }
+                            None => {}
+                        }
+                        let matched = land.map(|land| land.how);
+                        row(pick, matched, origin_message(*origin, matched));
                     }
                 }
             }
@@ -1210,12 +1247,34 @@ impl<K: Kernel> Document<K> {
             }
             outcomes.frames = frames_of.remove(&entry.uid).unwrap_or_default();
             let places = picks::places_of(&entry.def);
+            let leaves_marks = other.is_some_and(|o| {
+                o.found.picks.iter().any(|p| match &p.picked {
+                    Picked::Feature(uid) => outcomes.marked.contains_key(&(*uid, p.through)),
+                    Picked::Frame { part, name } => outcomes
+                        .frames
+                        .get(&(*part, name.clone(), p.through))
+                        .is_some_and(|frame| frame.tail.is_none()),
+                    Picked::Origin(_) => !outcomes.origins.contains_key(&p.through),
+                    _ => false,
+                })
+            });
+            let is_flex = matches!(entry.def, FeatureDef::Flex(_));
+            let mut lost_ports = Vec::new();
             let edited = super::save_component::edit_def(&entry.def, &mut |value| {
                 let mut changed = false;
                 if other.is_some()
                     && let Some(places) = places
                 {
+                    let before = (leaves_marks || is_flex).then(|| value.clone());
                     changed |= Picks::new(&scope, places, value).apply(value, &outcomes);
+                    if let Some(before) = before {
+                        if leaves_marks {
+                            marks::settle(&self.state, entry, &before, value);
+                        }
+                        if is_flex {
+                            lost_ports = marks::lose_ports(&self.state, &before, value);
+                        }
+                    }
                 }
                 if here.is_some() {
                     changed |= names.rename(value, None, &renamed);
@@ -1223,19 +1282,9 @@ impl<K: Kernel> Document<K> {
                 changed
             });
             // A marked pick where the feature's form has no place for a
-            // face.
-            let marks = other.is_some_and(|o| {
-                o.found.picks.iter().any(|p| match &p.picked {
-                    Picked::Feature(uid) => outcomes.marked.contains_key(&(*uid, p.through)),
-                    Picked::Frame { part, name } => outcomes
-                        .frames
-                        .get(&(*part, name.clone(), p.through))
-                        .is_some_and(|frame| frame.tail.is_none()),
-                    _ => false,
-                })
-            });
+            // marker.
             let edited = edited.map_err(|error| {
-                if marks {
+                if leaves_marks {
                     invalid(format!(
                         "{} uses a sketch or construction geometry of {} that {} has no \
                          counterpart for, where it cannot stay marked; edit it to use other \
@@ -1249,6 +1298,14 @@ impl<K: Kernel> Document<K> {
                 }
             })?;
             let mut rows = rows_of.remove(&entry.uid).unwrap_or_default();
+            // A node on a port has no other pick (`FlexDef::check_nodes`).
+            for node in lost_ports {
+                let slot = picks::slot_name("nodes", Some(node));
+                for row in rows.iter_mut().filter(|row| row.slot == slot) {
+                    row.matched = None;
+                    NO_END.clone_into(&mut row.message);
+                }
+            }
             let mut seen: BTreeSet<(&str, &str)> = BTreeSet::new();
             for name in here.into_iter().flatten() {
                 if !seen.insert((name.slot.as_str(), name.text.as_str())) {
@@ -1329,7 +1386,8 @@ impl<K: Kernel> Document<K> {
                 .into_iter()
                 .chain(component_pattern::followed(&entry.def))
                 .any(|f| sets.own.contains(&f) || sets.inside.contains(&f));
-            if !uses {
+            // Nor is an origin plane or axis (mitcad#7081, mitcad#7089).
+            if !uses && !reads_inside(&entry.def, replaced) {
                 continue;
             }
             let mut found = None;
@@ -1981,6 +2039,8 @@ struct Found {
     deeper: bool,
     /// A joint origin's direction (mitcad#3388), not its geometry.
     direction: bool,
+    /// Its origin is on a fixed point, or it is that origin.
+    at_fixed_point: bool,
     /// The slot of the origin whose component it is on, too
     /// ([`OriginRefs::beside`]; a direction's origin).
     beside: Option<String>,
@@ -2141,6 +2201,10 @@ fn reference_message(word: &str, matched: Option<ReplaceMatch>, inside: bool) ->
     }
 }
 
+/// What became of a Flex item's port whose face on the replacement is no end
+/// (mitcad#7250), in words.
+const NO_END: &str = "the replacement's face there is not an end of a pipe or of a flex item; it stays, marked as broken, until it is given new geometry";
+
 /// What became of a joint origin's direction (mitcad#3388), in words:
 /// along the replacement's geometry matched by name or by place, else lost
 /// (`inside`: it was on a component inside the replaced one), so that the
@@ -2193,6 +2257,46 @@ fn followed_message(matched: Option<ReplaceMatch>, inside: bool) -> String {
     "the replacement has no pattern that matches the one its components follow; it stays, marked \
      as broken, until it is given another pattern to follow"
         .to_owned()
+}
+
+/// Whether a link or an occurrence path of `def` leads through a replaced
+/// occurrence to a component inside it: what it reads there may be an
+/// origin plane or axis, which names no feature (mitcad#7089).
+fn reads_inside(def: &FeatureDef, replaced: &BTreeSet<OccurrenceUid>) -> bool {
+    let inside = |path: &OccurrencePath| {
+        path.0
+            .iter()
+            .position(|o| replaced.contains(o))
+            .is_some_and(|at| at + 1 < path.0.len())
+    };
+    let mut paths = component_pattern::paths(def);
+    if let FeatureDef::PatternAtPoints(pattern) = def {
+        paths.extend(pattern.paths());
+    }
+    if let Some(spec) = def.move_spec() {
+        paths.extend(spec.occurrence_paths());
+    }
+    paths.into_iter().any(inside) || def.links().iter().any(|l| inside(&l.link.source))
+}
+
+/// What became of an origin plane or axis of a component inside the
+/// replaced one, in words (mitcad#7081): that of the component paired with
+/// it, else marked.
+fn origin_message(origin: OriginDatum, matched: Option<ReplaceMatch>) -> String {
+    let word = match origin.kind() {
+        DatumKind::Plane => "origin plane",
+        DatumKind::Axis => "origin axis",
+        DatumKind::Point => "origin point",
+    };
+    match matched {
+        Some(ReplaceMatch::Name | ReplaceMatch::Order) => {
+            format!("its {word} is that of the replacement's component of the same name")
+        }
+        Some(ReplaceMatch::Geometry) => {
+            format!("its {word} is that of the replacement's component at the same place")
+        }
+        None => reference_message(word, None, true),
+    }
 }
 
 /// What became of a drawing's reference on a component inside the replaced

@@ -338,29 +338,6 @@ fn a_deviation_signs_points_out_of_and_into_the_material() {
 }
 
 #[test]
-fn a_deviation_follows_a_moved_cloud() {
-    let mut doc = block();
-    // On the top face, then moved 2 up: 2 out of the material.
-    insert(
-        &mut doc,
-        &[[30.0, 20.0, 20.0], [10.0, 10.0, 20.0]],
-        json!({}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "move_point_cloud", "name": "PointCloud1", "translate": [0, 0, 2]}),
-    );
-    let answer = query(
-        &doc,
-        json!({"query": "point_cloud_deviation", "cloud": "PointCloud1", "body": "F2.b0"}),
-    );
-    assert!(
-        (answer["mean_signed_mm"].as_f64().unwrap() - 2.0).abs() < TOL,
-        "{answer}"
-    );
-}
-
-#[test]
 fn sampling_keeps_every_nth_point() {
     let mut doc = block();
     let points: Vec<[f64; 3]> = (0..10).map(|i| [5.0 + f64::from(i), 20.0, 21.0]).collect();

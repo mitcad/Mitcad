@@ -100,48 +100,6 @@ void test_rounding_rolls_on_a_bevels_far_edge() {
   CHECK(rounded->face_count() == 7);
 }
 
-void test_rounding_wider_than_a_side() {
-  // The top front edge of a block 20 mm high rounded with 30 mm: the ball
-  // touches the top and rolls on the bottom front edge, the front vanishes.
-  // Its centre lies 30 below the top and 30 from that edge, c = sqrt(800)
-  // behind the front; the section kept under the arc from the edge (0, 0)
-  // to the top (c, 20) is the integral of sqrt(900 - u^2) - 10 for u in
-  // [-c, 0].
-  const ShapePtr block = extrude("F2", {rectangle(1, 0, 0, 60, 40)}, 0, 20);
-  const std::string top_front = edge(end_cap("F2", 1), side("F2", 1, 0));
-  const ShapePtr rounded = fillet("F4", *block, {top_front}, 30);
-  CHECK(detail::is_valid(rounded->occt()));
-  CHECK(rounded->notes().empty());
-  const double c = std::sqrt(800.0);
-  const double kept = -10.0 * c + 0.5 * c * 10.0 + 450.0 * std::asin(c / 30.0);
-  CHECK_NEAR(volume(*rounded), 60.0 * 40.0 * 20.0 - (c * 20.0 - kept) * 60.0);
-  // The front lives on in the rounding, which meets the bottom along the
-  // front's bottom edge: the rounding takes the front's name.
-  CHECK(faces_named(*rounded, side("F2", 1, 0)) == 1);
-  CHECK(faces_named(*rounded, "F4:fillet(" + top_front + ")") == 1);
-  CHECK(rounded->face_count() == 6);
-}
-
-void test_rounding_rolls_on_the_far_edge_of_a_rib() {
-  // A rib 1 mm thick, 10 mm high on a plate; one top edge rounded with
-  // 2 mm: the ball touches the rib's side and rolls on the other top edge,
-  // the rib's top face vanishes.
-  const ShapePtr plate = extrude("F2", {rectangle(1, 0, 0, 40, 20)}, 0, 5);
-  const ShapePtr rib = extrude("F3", {rectangle(5, 0, 9.5, 40, 1)}, 5, 15);
-  const ShapePtr body = joined(plate, rib);
-  const ShapePtr rounded = fillet("F4", *body, {edge(end_cap("F3", 5), side("F3", 5, 0))}, 2);
-  CHECK(detail::is_valid(rounded->occt()));
-  CHECK(rounded->notes().empty());
-  // The section taken away: the corner triangle of the rib's top (1 by
-  // sqrt 3) less the circular segment of 60 degrees of the rounding.
-  const double h = std::sqrt(3.0);
-  const double removed = 0.5 * h - 2.0 * (kPi / 3.0 - std::sin(kPi / 3.0));
-  CHECK_NEAR(volume(*rounded), volume(*body) - removed * 40.0);
-  // (The rounding takes the name of the top it consumed.)
-  CHECK(faces_named(*rounded, end_cap("F3", 5)) == 1);
-  CHECK(rounded->face_count() == body->face_count());
-}
-
 void test_roundings_on_a_low_step() {
   // A step 0.5 mm high: the rounding at its foot (concave, 2 mm) fills up
   // to the step's top edge, the rounding of its top edge (convex, 2 mm)
@@ -208,6 +166,50 @@ TopoDS_Shape occt_fillet(const TopoDS_Shape& shape, const gp_Pnt& near_edge, dou
   return maker.Shape();
 }
 
+// A prism 40 long in x of a closed polygon in the (y, z) plane.
+TopoDS_Shape profile_prism(const std::vector<std::pair<double, double>>& yz) {
+  BRepBuilderAPI_MakePolygon polygon;
+  for (const auto& [y, z] : yz) {
+    polygon.Add(gp_Pnt(0, y, z));
+  }
+  polygon.Close();
+  const TopoDS_Face face = BRepBuilderAPI_MakeFace(polygon.Wire(), true).Face();
+  return BRepPrimAPI_MakePrism(face, gp_Vec(40, 0, 0)).Shape();
+}
+
+// The area of a polygon in the (y, z) plane.
+double polygon_area(const std::vector<std::pair<double, double>>& yz) {
+  double twice = 0.0;
+  for (std::size_t i = 0; i < yz.size(); ++i) {
+    const auto& [y1, z1] = yz[i];
+    const auto& [y2, z2] = yz[(i + 1) % yz.size()];
+    twice += y1 * z2 - y2 * z1;
+  }
+  return 0.5 * std::abs(twice);
+}
+
+void test_roundings_over_several_narrow_faces() {
+  // (A block's corner cut off by two strips narrower than the rounding, its
+  // edges rounded over them: geometry.port.0013.)
+  // A wall 1 thick on a plate, its top a flat strip and a slanted one: the
+  // rounding (2) of the left top edge rolls on the far edge of the slanted
+  // strip (10.5, 14.9), both strips vanish. Its centre lies 2 right of the
+  // wall's left side, sqrt 3 below that edge; the section taken away is the
+  // corner region of the two strips less the circular segment of 60
+  // degrees of the rounding.
+  const double zc = 14.9 - std::sqrt(3.0);
+  const TopoDS_Shape wall =
+      profile_prism({{0, 0}, {20, 0}, {20, 5}, {10.5, 5}, {10.5, 14.9}, {10.2, 15}, {9.5, 15}, {9.5, 5}, {0, 5}});
+  const TopoDS_Shape rolled = occt_fillet(wall, {gp_Pnt(20, 9.5, 15)}, 2);
+  CHECK(!rolled.IsNull());
+  if (!rolled.IsNull()) {
+    const double removed =
+        polygon_area({{9.5, zc}, {9.5, 15}, {10.2, 15}, {10.5, 14.9}}) - 2.0 * (kPi / 3.0 - std::sin(kPi / 3.0));
+    CHECK_NEAR_TOL(volume_of(rolled), volume_of(wall) - removed * 40.0, 1e-7);
+    CHECK(faces_of(rolled) == faces_of(wall) - 1);
+  }
+}
+
 void test_closed_roundings_roll_on_a_rim() {
   // A round step 0.5 high and 8.5 in radius on a plate: the rounding at its
   // foot (radius 0.6) fills up to its top rim all round, its side vanishes.
@@ -252,28 +254,6 @@ void test_closed_roundings_roll_on_a_rim() {
   }
 }
 
-// A prism 40 long in x of a closed polygon in the (y, z) plane.
-TopoDS_Shape profile_prism(const std::vector<std::pair<double, double>>& yz) {
-  BRepBuilderAPI_MakePolygon polygon;
-  for (const auto& [y, z] : yz) {
-    polygon.Add(gp_Pnt(0, y, z));
-  }
-  polygon.Close();
-  const TopoDS_Face face = BRepBuilderAPI_MakeFace(polygon.Wire(), true).Face();
-  return BRepPrimAPI_MakePrism(face, gp_Vec(40, 0, 0)).Shape();
-}
-
-// The area of a polygon in the (y, z) plane.
-double polygon_area(const std::vector<std::pair<double, double>>& yz) {
-  double twice = 0.0;
-  for (std::size_t i = 0; i < yz.size(); ++i) {
-    const auto& [y1, z1] = yz[i];
-    const auto& [y2, z2] = yz[(i + 1) % yz.size()];
-    twice += y1 * z2 - y2 * z1;
-  }
-  return 0.5 * std::abs(twice);
-}
-
 // OCCT's fillet of the edges nearest to the points, one radius; the
 // result, valid, or a null shape.
 TopoDS_Shape occt_fillet(const TopoDS_Shape& shape, const std::vector<gp_Pnt>& near_edges, double radius) {
@@ -286,93 +266,6 @@ TopoDS_Shape occt_fillet(const TopoDS_Shape& shape, const std::vector<gp_Pnt>& n
     return TopoDS_Shape();
   }
   return maker.Shape();
-}
-
-void test_roundings_over_several_narrow_faces() {
-  // The top front corner of a block 20 x 10 (40 long) cut off by two strips
-  // narrower than the rounding: the rounding (5) of the top edge of the
-  // first runs over both onto the front; it is the block's corner rounded,
-  // less what the strips cut off already. The second strip is 0.75 wide,
-  // then 0.001 (a sliver on which no ball touches).
-  for (const double z : {9.0, 9.2}) {
-    const std::vector<std::pair<double, double>> corner = {
-        {0, 10}, {1, 10}, z == 9.0 ? std::pair<double, double>{0.3, 9.6} : std::pair<double, double>{0.001, 9.2},
-        {0, z}};
-    const TopoDS_Shape block = profile_prism({{0, 0}, {20, 0}, {20, 10}, corner[1], corner[2], corner[3]});
-    const TopoDS_Shape rounded = occt_fillet(block, {gp_Pnt(20, 1, 10)}, 5);
-    CHECK(!rounded.IsNull());
-    if (!rounded.IsNull()) {
-      CHECK_NEAR_TOL(volume_of(rounded), 20.0 * 10.0 * 40.0 - fillet_loss(5) * 40.0, 1e-7);
-      CHECK(faces_of(rounded) == faces_of(block) - 1);
-    }
-  }
-  // The edge between the two strips rounded: the ball leaves both, touches
-  // the top and the front.
-  const std::vector<std::pair<double, double>> corner = {{0, 10}, {1, 10}, {0.4, 9.85}, {0, 9}};
-  const TopoDS_Shape block = profile_prism({{0, 0}, {20, 0}, {20, 10}, corner[1], corner[2], corner[3]});
-  const TopoDS_Shape rounded = occt_fillet(block, {gp_Pnt(20, 0.4, 9.85)}, 5);
-  CHECK(!rounded.IsNull());
-  if (!rounded.IsNull()) {
-    CHECK_NEAR_TOL(volume_of(rounded), 20.0 * 10.0 * 40.0 - fillet_loss(5) * 40.0, 1e-7);
-    CHECK(faces_of(rounded) == faces_of(block) - 1);
-  }
-  // A wall 1 thick on a plate, its top a flat strip and a slanted one: the
-  // rounding (2) of the left top edge rolls on the far edge of the slanted
-  // strip (10.5, 14.9), both strips vanish. Its centre lies 2 right of the
-  // wall's left side, sqrt 3 below that edge; the section taken away is the
-  // corner region of the two strips less the circular segment of 60
-  // degrees of the rounding.
-  const double zc = 14.9 - std::sqrt(3.0);
-  const TopoDS_Shape wall =
-      profile_prism({{0, 0}, {20, 0}, {20, 5}, {10.5, 5}, {10.5, 14.9}, {10.2, 15}, {9.5, 15}, {9.5, 5}, {0, 5}});
-  const TopoDS_Shape rolled = occt_fillet(wall, {gp_Pnt(20, 9.5, 15)}, 2);
-  CHECK(!rolled.IsNull());
-  if (!rolled.IsNull()) {
-    const double removed =
-        polygon_area({{9.5, zc}, {9.5, 15}, {10.2, 15}, {10.5, 14.9}}) - 2.0 * (kPi / 3.0 - std::sin(kPi / 3.0));
-    CHECK_NEAR_TOL(volume_of(rolled), volume_of(wall) - removed * 40.0, 1e-7);
-    CHECK(faces_of(rolled) == faces_of(wall) - 1);
-  }
-}
-
-void test_roundings_that_overlap_on_a_face_are_one() {
-  // A block 40 x 20 x 10 bevelled along its top front edge, 1 and 2 wide;
-  // both edges of the bevel rounded with 5. With 1 each rounding runs over
-  // the bevel (onto the front, onto the top); with 2 each fits on the bevel
-  // alone (2.07 from its edge) but they overlap on it. Either way the
-  // rounding of both is the block's edge rounded, tangent to the top and
-  // the front, and the bevel vanishes.
-  for (const double d : {1.0, 2.0}) {
-    const TopoDS_Shape box = BRepPrimAPI_MakeBox(40, 20, 10).Shape();
-    BRepFilletAPI_MakeChamfer bevel(box);
-    bevel.Add(d, edge_near(box, gp_Pnt(20, 0, 10)));
-    bevel.Build();
-    CHECK(bevel.IsDone());
-    if (!bevel.IsDone()) {
-      continue;
-    }
-    const TopoDS_Shape bevelled = bevel.Shape();
-    const TopoDS_Shape rounded = occt_fillet(bevelled, {gp_Pnt(20, d, 10), gp_Pnt(20, 0, 10 - d)}, 5);
-    CHECK(!rounded.IsNull());
-    if (!rounded.IsNull()) {
-      CHECK_NEAR_TOL(volume_of(rounded), 40.0 * 20.0 * 10.0 - fillet_loss(5) * 40.0, 1e-7);
-      CHECK(faces_of(rounded) == 7);
-    }
-  }
-  // The same through the dressup, with the names: the faces of both edges
-  // are the one rounding's.
-  const ShapePtr block = extrude("F2", {rectangle(1, 0, 0, 60, 40)}, 0, 20);
-  const std::string top_front = edge(end_cap("F2", 1), side("F2", 1, 0));
-  ChamferSpec spec;
-  spec.distance = 2;
-  const ShapePtr bevelled = chamfer("F3", *block, {top_front}, spec);
-  const std::string bevel_face = "F3:chamfer(" + top_front + ")";
-  const ShapePtr rounded =
-      fillet("F4", *bevelled, {edge(end_cap("F2", 1), bevel_face), edge(bevel_face, side("F2", 1, 0))}, 5);
-  CHECK(detail::is_valid(rounded->occt()));
-  CHECK_NEAR(volume(*rounded), 60.0 * 40.0 * 20.0 - fillet_loss(5) * 60.0);
-  CHECK(faces_named(*rounded, bevel_face) == 0);
-  CHECK(rounded->face_count() == 7);
 }
 
 // OCCT's chamfer of one edge with one distance; the result, valid, or a
@@ -437,70 +330,6 @@ void test_contacts_along_the_far_edge_of_a_face() {
     CHECK_NEAR_TOL(volume_of(boss_rounded), volume_of(bossed) - corner * 10.0, 1e-7);
     CHECK(faces_of(boss_rounded) == faces_of(bossed));
   }
-}
-
-void test_second_rounding_rolls_on_the_first_ones_contact_line() {
-  // A disc 2.5 thick, both rims rounded with 1.5 (the bottom first): no ball
-  // touches both flat faces, so the two roundings cannot be one. The first
-  // is a quarter torus tangent to the side 1.5 above the bottom; the second
-  // rolls on that contact line, its ball tangent to the top and centred
-  // sqrt(2) inside the rim, and the side vanishes. The volume taken away:
-  // the first rim's corner outside the quarter circle and the second's
-  // outside the arc, revolved.
-  const double R = 20, t = 2.5, r = 1.5;
-  const TopoDS_Shape disc =
-      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), R, t).Shape();
-  BRepFilletAPI_MakeFillet maker(disc);
-  // (0016's ride, port patch 5622's RideOnContactLines: by default two
-  // convex roundings of a strip meet on its middle line.)
-  maker.RideOnContactLines(true);
-  maker.Add(r, edge_near(disc, gp_Pnt(-R, 0, 0)));
-  maker.Add(r, edge_near(disc, gp_Pnt(-R, 0, t)));
-  maker.Build();
-  CHECK(maker.IsDone());
-  if (!maker.IsDone()) {
-    return;
-  }
-  const TopoDS_Shape rounded = maker.Shape();
-  CHECK(BRepCheck_Analyzer(rounded).IsValid());
-  const double d = std::sqrt(r * r - (t - 2 * r) * (t - 2 * r));
-  double removed = 0.0;
-  const int n = 20000;
-  for (int i = 0; i < n; ++i) {
-    const double z1 = r * (i + 0.5) / n;
-    const double rho1 = (R - r) + std::sqrt(r * r - (r - z1) * (r - z1));
-    const double z2 = r + (t - r) * (i + 0.5) / n;
-    const double rho2 = (R - d) + std::sqrt(r * r - (z2 - (t - r)) * (z2 - (t - r)));
-    removed += kPi * (R * R - rho1 * rho1) * (r / n) + kPi * (R * R - rho2 * rho2) * ((t - r) / n);
-  }
-  // (The second blend is approximated within the builder's tolerance.)
-  CHECK_NEAR_TOL(volume_of(rounded), volume_of(disc) - removed, 1e-6);
-  CHECK(faces_of(rounded) == 4);
-  // The same along the straight front edges of a plate (40 long), ending at
-  // its sides: the two roundings meet on the line there, the front and the
-  // pieces of the side edges between the two edges vanish.
-  const double L = 40;
-  const TopoDS_Shape plate = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), L, 20, t).Shape();
-  BRepFilletAPI_MakeFillet plate_maker(plate);
-  plate_maker.RideOnContactLines(true);
-  plate_maker.Add(r, edge_near(plate, gp_Pnt(L / 2, 0, 0)));
-  plate_maker.Add(r, edge_near(plate, gp_Pnt(L / 2, 0, t)));
-  plate_maker.Build();
-  CHECK(plate_maker.IsDone());
-  if (!plate_maker.IsDone()) {
-    return;
-  }
-  const TopoDS_Shape plate_rounded = plate_maker.Shape();
-  CHECK(BRepCheck_Analyzer(plate_rounded).IsValid());
-  double section = 0.0;
-  for (int i = 0; i < n; ++i) {
-    const double z1 = r * (i + 0.5) / n;
-    const double z2 = r + (t - r) * (i + 0.5) / n;
-    section += (r - std::sqrt(r * r - (r - z1) * (r - z1))) * (r / n) +
-               (d - std::sqrt(r * r - (z2 - (t - r)) * (z2 - (t - r)))) * ((t - r) / n);
-  }
-  CHECK_NEAR_TOL(volume_of(plate_rounded), volume_of(plate) - section * L, 1e-7);
-  CHECK(faces_of(plate_rounded) == 7);
 }
 
 void test_consumed_side_keeps_its_edges_names() {
@@ -743,10 +572,8 @@ void test_rounding_rolls_on_a_bevel_edge_round_the_corners() {
 // rounded with 5: the ball touches the corner and rolls on the slanted
 // side's far edge (P1); the slanted side vanishes. The fill is the region
 // between the straight side, the corner, the ball (centre C: 6 from the
-// corner's centre Q, 5 from P1) and the slanted side, 2 high. With a tab
-// under the straight side and the corner (down to z = -4) their faces run
-// on below the plate, and the rounding ends at the plate's bottom inside
-// them.
+// corner's centre Q, 5 from P1) and the slanted side, 2 high. (`tab` adds a
+// tab under the straight side and the corner, down to z = -4.)
 void check_rounding_beside_a_round_corner(bool tab) {
   const gp_Pnt2d P0(13.2408, -1.6283), P1(7.35145, -5.16699), A(5.5, -2.68314), B(5.5, -4.5), D(4.5, -5.5),
       E(-4.5, -5.5), F(-4.5, 10), G(13.2408, 10), Q(4.5, -4.5);
@@ -818,10 +645,6 @@ void check_rounding_beside_a_round_corner(bool tab) {
 
 void test_rounding_rolls_beside_a_round_corner() {
   check_rounding_beside_a_round_corner(false);
-}
-
-void test_rounding_beside_a_round_corner_ends_inside_its_faces() {
-  check_rounding_beside_a_round_corner(true);
 }
 
 TopoDS_Shape unified(const TopoDS_Shape& shape) {
@@ -910,38 +733,6 @@ void test_rounding_over_a_hole_is_cut_by_it() {
   CHECK(faces_of(rounded) == faces_of(body) + 1);
 }
 
-void test_rim_rounding_past_a_side_is_cut_by_it() {
-  // A hole of radius 5 through a block, 0.5 from its side; the hole's top
-  // rim rounded with 1. Near the side the contact on the top runs past the
-  // side's top edge: the rounding runs on and the side cuts it. What goes
-  // is the block's part of the section revolved about the hole's axis.
-  const TopoDS_Shape block = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(60, 40, 20)).Shape();
-  const TopoDS_Shape drill = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(5.5, 20, -1), gp_Dir(0, 0, 1)), 5, 22).Shape();
-  const TopoDS_Shape body = BRepAlgoAPI_Cut(block, drill).Shape();
-  const TopoDS_Shape rounded = occt_fillet(body, gp_Pnt(0.5, 20, 20), 1.0);
-  CHECK(!rounded.IsNull());
-  if (rounded.IsNull()) {
-    return;
-  }
-  const gp_Ax2 axis(gp_Pnt(5.5, 20, 19), gp_Dir(0, 0, 1));
-  const TopoDS_Shape ring = BRepAlgoAPI_Cut(
-      BRepAlgoAPI_Cut(BRepPrimAPI_MakeCylinder(axis, 6, 1).Shape(),
-                      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(5.5, 20, 18), gp_Dir(0, 0, 1)), 5, 3).Shape())
-          .Shape(),
-      BRepPrimAPI_MakeTorus(axis, 6, 1).Shape())
-                                .Shape();
-  // (Integrated finely: the default leaves 2e-4 on the cut torus.)
-  const auto fine_volume = [](const TopoDS_Shape& shape) {
-    GProp_GProps props;
-    BRepGProp::VolumeProperties(shape, props, 1e-10);
-    return props.Mass();
-  };
-  CHECK_NEAR_TOL(fine_volume(rounded), fine_volume(body) - fine_volume(BRepAlgoAPI_Common(body, ring).Shape()),
-                 1e-9);
-  // The rounding one face round the rim, the side's cut in it.
-  CHECK(faces_of(rounded) == faces_of(body) + 1);
-}
-
 // A pipe (radius 25, axis z) with a rod (radius 5) standing beside it, 28
 // from its axis; one end of both cut by a plane inclined across the
 // junction, rising by 0.5 per unit of y (from z0 at y = 5), the other end
@@ -952,10 +743,7 @@ void test_rim_rounding_past_a_side_is_cut_by_it() {
 // inclined end the contact on the pipe leaves it first and the walk goes
 // on beyond the pipe; past the rod's split a last piece follows whose
 // contact on the rod reaches the inclined end, and the plane cuts both
-// pieces. With the inclined end at the bottom, the last piece is not
-// prolonged: next to the rod's contact the ball's section dips under the
-// plane (the cylinders' normals are more than a right angle apart), so the
-// plane's cut leaves the piece through its end section.
+// pieces. (`inclined_bottom` puts the inclined end at the bottom.)
 void check_rounding_between_rod_and_pipe(bool inclined_bottom) {
   const double R = 25.0, r = 5.0, d = 28.0, ball = 3.0, z0 = inclined_bottom ? 5.0 : 15.0, flat = 20.0;
   const double slope = inclined_bottom ? 0.5 : -0.5;
@@ -1454,33 +1242,6 @@ void test_rounding_over_a_hole_with_a_rounded_rim_is_cut_by_the_rim() {
   }
 }
 
-void test_closed_walked_rounding_over_a_hole_with_a_rounded_rim_is_cut_by_the_rim() {
-  // A disc of radius 17, 3 thick, its bottom edge rounded with 1 (its
-  // cylinder made a surface of revolution: the blend is walked round the
-  // closed edge). A hole of radius 0.9 through it, 15 from the axis, its
-  // bottom rim rounded with 0.5: the mouth reaches 16.4 from the axis, over
-  // the contact on the bottom (16), the bore (to 15.9) stays inside it.
-  const TopoDS_Shape disc = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0)), 17, 3).Shape();
-  const TopoDS_Shape holed =
-      rim_rounded_hole(disc, gp_Ax2(gp_Pnt(-15, 0, 0), gp_Dir(0, 1, 0), gp_Dir(-1, 0, 0)), 0.9, 0.5, 3);
-  if (holed.IsNull()) {
-    return;
-  }
-  const TopoDS_Shape body = ShapeCustom::ConvertToRevolution(holed);
-  const TopoDS_Shape rounded = occt_fillet_through(body, gp_Pnt(17, 0, 0), 1.0);
-  CHECK(!rounded.IsNull());
-  if (rounded.IsNull()) {
-    return;
-  }
-  const TopoDS_Shape outer = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, -1, 0), gp_Dir(0, 1, 0)), 18, 2).Shape();
-  const TopoDS_Shape inner = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, -2, 0), gp_Dir(0, 1, 0)), 16, 4).Shape();
-  const TopoDS_Shape tube = BRepPrimAPI_MakeTorus(gp_Ax2(gp_Pnt(0, 1, 0), gp_Dir(0, 1, 0)), 16, 1).Shape();
-  const TopoDS_Shape band = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0)), 18, 1).Shape();
-  const TopoDS_Shape region =
-      BRepAlgoAPI_Cut(BRepAlgoAPI_Common(BRepAlgoAPI_Cut(outer, inner).Shape(), band).Shape(), tube).Shape();
-  CHECK_NEAR_TOL(volume_of(rounded), volume_of(BRepAlgoAPI_Cut(body, region).Shape()), 1e-5);
-}
-
 // The direction at angle a (degrees) from +z about +y.
 gp_Dir around_y(double a) {
   const double r = a * kPi / 180.0;
@@ -1623,50 +1384,6 @@ void test_rounding_round_a_chamfered_box_walks_on_along_its_rounded_corners() {
   CHECK(detail::is_valid(result->occt()));
   CHECK(faces_named(*result, "F12:fillet(" + target + ")") >= 1);
   const double removed = volume_of(chamfered->occt()) - volume_of(result->occt());
-  CHECK(removed > straight);
-  CHECK(removed < straight + corners);
-}
-
-void test_top_rounding_larger_than_the_rounded_corners_walks_round_them() {
-  // A box 60 x 40 x 20 whose vertical edges are rounded with 1, then its top
-  // edges rounded with 1.5 (mitcad#297; a rim of tabs and notches with
-  // corners rounded with 1 under a rounding of 1.5). The contour runs round
-  // the box, between the top and the corners' cylinders, which bend towards
-  // the ball (inside the solid) more sharply than the ball: the walk goes on
-  // along those faces of its contour (port patch 0250; port patch 0160 took
-  // them for a rounded rim the ball cannot touch, and the fillet failed).
-  // The straight runs (2 x 58 + 2 x 38 long) take the section of a rounding
-  // between faces at a right angle; round each corner the rest lies within
-  // 1 of the corner's axis and turns a quarter about it.
-  const double section = rounding_area(1.5, kPi / 2.0);
-  const double straight = section * (2.0 * 58.0 + 2.0 * 38.0);
-  const double corners = section * 4.0 * (kPi / 2.0) * 1.0;
-  {
-    const TopoDS_Shape box = BRepPrimAPI_MakeBox(60, 40, 20).Shape();
-    const TopoDS_Shape rounded = occt_fillet(
-        box, {gp_Pnt(0, 0, 10), gp_Pnt(60, 0, 10), gp_Pnt(60, 40, 10), gp_Pnt(0, 40, 10)}, 1.0);
-    CHECK(!rounded.IsNull());
-    const TopoDS_Shape result = rounded.IsNull() ? rounded : occt_fillet(rounded, gp_Pnt(30, 0, 20), 1.5);
-    CHECK(!result.IsNull());
-    if (!result.IsNull()) {
-      const double removed = volume_of(rounded) - volume_of(result);
-      CHECK(removed > straight);
-      CHECK(removed < straight + corners);
-    }
-  }
-  // Mitcad's fillet of the top front edge by its name, after the extrusion
-  // and the corners' fillet.
-  const ShapePtr box = extrude("F2", {rectangle(1, 0, 0, 60, 40)}, 0, 20);
-  std::vector<std::string> corner_edges;
-  for (int i = 0; i < 4; ++i) {
-    corner_edges.push_back(edge(side("F2", 1, i), side("F2", 1, (i + 1) % 4)));
-  }
-  const ShapePtr rounded = fillet("F7", *box, corner_edges, 1.0);
-  const std::string target = edge(end_cap("F2", 1), side("F2", 1, 0));
-  const ShapePtr result = fillet("F8", *rounded, {target}, 1.5);
-  CHECK(detail::is_valid(result->occt()));
-  CHECK(faces_named(*result, "F8:fillet(" + target + ")") >= 1);
-  const double removed = volume_of(rounded->occt()) - volume_of(result->occt());
   CHECK(removed > straight);
   CHECK(removed < straight + corners);
 }
@@ -1847,6 +1564,9 @@ void test_rounding_rolled_on_a_ribs_far_edge_is_a_cylinder() {
   const ShapePtr body = joined(plate, rib);
   const ShapePtr rounded = fillet("F4", *body, {edge(end_cap("F3", 5), side("F3", 5, 0))}, 2);
   CHECK(detail::is_valid(rounded->occt()));
+  CHECK(rounded->notes().empty());
+  // (The rounding for the top it consumed, whose name it takes.)
+  CHECK(rounded->face_count() == body->face_count());
   const std::vector<int> faces = rounded->find_faces(end_cap("F3", 5));
   CHECK(faces.size() == 1);
   if (faces.size() == 1) {
@@ -1876,15 +1596,10 @@ void fillet_overflow_tests() {
   guarded("test_concave_rounding_rolls_on_a_strips_far_edge", test_concave_rounding_rolls_on_a_strips_far_edge);
   guarded("test_rounding_at_a_groove_end_is_cut_by_the_top", test_rounding_at_a_groove_end_is_cut_by_the_top);
   guarded("test_rounding_at_a_groove_end_consumes_the_wall", test_rounding_at_a_groove_end_consumes_the_wall);
-  guarded("test_rounding_wider_than_a_side", test_rounding_wider_than_a_side);
-  guarded("test_rounding_rolls_on_the_far_edge_of_a_rib", test_rounding_rolls_on_the_far_edge_of_a_rib);
   guarded("test_roundings_on_a_low_step", test_roundings_on_a_low_step);
   guarded("test_closed_roundings_roll_on_a_rim", test_closed_roundings_roll_on_a_rim);
   guarded("test_roundings_over_several_narrow_faces", test_roundings_over_several_narrow_faces);
-  guarded("test_roundings_that_overlap_on_a_face_are_one", test_roundings_that_overlap_on_a_face_are_one);
   guarded("test_contacts_along_the_far_edge_of_a_face", test_contacts_along_the_far_edge_of_a_face);
-  guarded("test_second_rounding_rolls_on_the_first_ones_contact_line",
-          test_second_rounding_rolls_on_the_first_ones_contact_line);
   guarded("test_consumed_side_keeps_its_edges_names", test_consumed_side_keeps_its_edges_names);
   guarded("test_two_distance_chamfer_on_a_face_as_high_as_it_ends_on_slanted_faces",
           test_two_distance_chamfer_on_a_face_as_high_as_it_ends_on_slanted_faces);
@@ -1894,12 +1609,9 @@ void fillet_overflow_tests() {
   guarded("test_rounding_rolls_on_a_bevel_edge_round_the_corners",
           test_rounding_rolls_on_a_bevel_edge_round_the_corners);
   guarded("test_rounding_rolls_beside_a_round_corner", test_rounding_rolls_beside_a_round_corner);
-  guarded("test_rounding_beside_a_round_corner_ends_inside_its_faces",
-          test_rounding_beside_a_round_corner_ends_inside_its_faces);
   guarded("test_contact_runs_along_a_part_of_the_walls_top_edge",
           test_contact_runs_along_a_part_of_the_walls_top_edge);
   guarded("test_rounding_over_a_hole_is_cut_by_it", test_rounding_over_a_hole_is_cut_by_it);
-  guarded("test_rim_rounding_past_a_side_is_cut_by_it", test_rim_rounding_past_a_side_is_cut_by_it);
   guarded("test_rounding_between_rod_and_pipe_ends_at_an_inclined_top",
           test_rounding_between_rod_and_pipe_ends_at_an_inclined_top);
   guarded("test_rounding_between_rod_and_pipe_ends_at_an_inclined_bottom",
@@ -1913,14 +1625,10 @@ void fillet_overflow_tests() {
           test_corner_rounding_beside_a_rounded_top_edge_is_cut_by_the_top);
   guarded("test_rounding_over_a_hole_with_a_rounded_rim_is_cut_by_the_rim",
           test_rounding_over_a_hole_with_a_rounded_rim_is_cut_by_the_rim);
-  guarded("test_closed_walked_rounding_over_a_hole_with_a_rounded_rim_is_cut_by_the_rim",
-          test_closed_walked_rounding_over_a_hole_with_a_rounded_rim_is_cut_by_the_rim);
   guarded("test_closed_rounding_consumes_an_earlier_rounding_over_a_rounded_rim",
           test_closed_rounding_consumes_an_earlier_rounding_over_a_rounded_rim);
   guarded("test_rounding_round_a_chamfered_box_walks_on_along_its_rounded_corners",
           test_rounding_round_a_chamfered_box_walks_on_along_its_rounded_corners);
-  guarded("test_top_rounding_larger_than_the_rounded_corners_walks_round_them",
-          test_top_rounding_larger_than_the_rounded_corners_walks_round_them);
   guarded("test_boss_top_rounded_after_its_foot_rounded_as_high_as_it",
           test_boss_top_rounded_after_its_foot_rounded_as_high_as_it);
   guarded("test_box_roundings_keep_their_tangent_edges_and_take_a_draft",

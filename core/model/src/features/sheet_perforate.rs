@@ -97,7 +97,7 @@ impl FeatureInfo for SheetPerforateDef {
         let mut r = References::default();
         r.body(self.body);
         r.features.extend(self.stationary.map(|s| s.feature));
-        r.features.extend(self.profiles().iter().map(|p| p.sketch));
+        super::extrude::profile_references(self.profiles(), &mut r);
         r
     }
     fn check(&self, c: &CheckContext<'_>) -> Result<(), String> {

@@ -14,6 +14,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLocale>
+#include <QStringList>
 
 namespace {
 
@@ -265,6 +266,38 @@ void millingTipTests() {
   CHECK(near(end[0], 100.0) && near(end[2], 15.0));
 }
 
+// The pieces cut free among the problems (mitcad#7308): at the last move of
+// the operation that frees each, after that move's own problem; one free
+// before the program at its start.
+void loosePieceTests() {
+  const PlayerTimeline t = PlayerTimeline::of(timelineJson(true));
+  const auto entry = [](const char* message, int index) {
+    return QJsonObject{{QStringLiteral("message"), QString::fromLatin1(message)}, {QStringLiteral("index"), index}};
+  };
+  QJsonObject rapid = entry("rapid", 2);
+  rapid.insert(QStringLiteral("kind"), QStringLiteral("rapid"));
+  QJsonObject gouge = entry("gouge", 4);
+  gouge.insert(QStringLiteral("kind"), QStringLiteral("gouge"));
+  const QJsonArray problems{rapid, gouge};
+  const QJsonArray pieces{QJsonObject{{QStringLiteral("message"), QStringLiteral("before")}}, entry("contour", 2),
+                          entry("drill", 4)};
+  const auto all = mitcad::cam::problemsOf(mitcad::cam::withLoosePieces(problems, pieces), t);
+  QStringList words;
+  QStringList kinds;
+  for (const mitcad::cam::PlayerProblem& p : all) {
+    words << p.message;
+    kinds << p.kind;
+  }
+  CHECK(words == (QStringList{QStringLiteral("before"), QStringLiteral("rapid"), QStringLiteral("contour"),
+                              QStringLiteral("gouge"), QStringLiteral("drill")}));
+  CHECK(kinds == (QStringList{QStringLiteral("loose"), QStringLiteral("rapid"), QStringLiteral("loose"),
+                              QStringLiteral("gouge"), QStringLiteral("loose")}));
+  // The contour's last move, from 3.5 to 9.5 s.
+  CHECK(all.size() == 5 && near(all.at(2).time, 3.5) && near(all.at(2).end, 9.5));
+  // Without pieces, the problems as they are.
+  CHECK(mitcad::cam::withLoosePieces(problems, {}) == problems);
+}
+
 } // namespace
 
 int camPlayerTests() {
@@ -281,6 +314,7 @@ int camPlayerTests() {
   latheTests();
   QLocale::setDefault(before);
   millingTipTests();
+  loosePieceTests();
   return failures;
 }
 MITCAD_UNIT_TEST(camPlayerTests);

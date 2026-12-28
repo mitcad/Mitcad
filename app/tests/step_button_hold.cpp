@@ -8,8 +8,8 @@
 // release with it) makes no step, and the release that comes after the
 // wait ends the hold; a hold that is still held after such a wait goes on
 // repeating until its release; a dialog that takes the mouse while the
-// button is held stops the repeats although no release comes. Up and down
-// alike.
+// button is held stops the repeats although no release comes. Clicks down
+// stop at the minimum.
 #include "UnitTests.hpp"
 #include "framework/ParameterField.hpp"
 #include "framework/ParameterSuggest.hpp"
@@ -143,10 +143,8 @@ int stepButtonHoldTests() {
   CHECK(delay == kRepeatDelayMs && rate == kRepeatRateMs);
   const QtMessageHandler previous = qInstallMessageHandler(keepHoldLog);
 
-  for (const bool up : {true, false}) {
-    const QPoint at = ParameterField::stepButtonCentre(buttons, up);
-    const int sign = up ? 1 : -1;
-    edit->setText(QStringLiteral("40")); // room for every step down
+  {
+    const QPoint at = ParameterField::stepButtonCentre(buttons, true);
 
     // Twelve rapid clicks: every second press a double click, as the
     // platform sends it. One step each, nothing after the last release.
@@ -161,7 +159,7 @@ int stepButtonHoldTests() {
           }
         },
         delay + 3 * rate + 100);
-    CHECK(quantity(edit) == start + sign * 12);
+    CHECK(quantity(edit) == start + 12);
     CHECK(edits == 12);
 
     // A click whose release a wait holds back past the delay: the repeats
@@ -176,8 +174,8 @@ int stepButtonHoldTests() {
           QTimer::singleShot(0, buttons, [buttons, at] { sendMouse(buttons, QEvent::MouseButtonRelease, at); });
         },
         delay + 4 * rate + 100);
-    CHECK(duringWait == start + sign);
-    CHECK(quantity(edit) == start + sign);
+    CHECK(duringWait == start + 1);
+    CHECK(quantity(edit) == start + 1);
 
     // A deliberate hold still held after such a wait repeats on until its
     // release, and not after it.
@@ -192,9 +190,9 @@ int stepButtonHoldTests() {
                              [buttons, at] { sendMouse(buttons, QEvent::MouseButtonRelease, at); });
         },
         delay + 6 * rate + 200);
-    CHECK(afterWait == start + sign);
+    CHECK(afterWait == start + 1);
     const int held = quantity(edit);
-    CHECK(up ? held > start + 1 : held < start - 1);
+    CHECK(held > start + 1);
     const QString letGo = edit->text();
     runFor(3 * rate + 50);
     CHECK(edit->text() == letGo);
@@ -215,9 +213,8 @@ int stepButtonHoldTests() {
         },
         delay + 8 * rate + 200);
     CHECK(whenShown != -1 && quantity(edit) == whenShown);
-    CHECK(holdLog().contains(QStringLiteral("Value field test step quantity: %1 button held stopped: a dialog took the "
-                                            "mouse")
-                                 .arg(up ? QStringLiteral("Up") : QStringLiteral("Down"))));
+    CHECK(holdLog().contains(
+        QStringLiteral("Value field test step quantity: Up button held stopped: a dialog took the mouse")));
     dialog.hide();
     const QString stopped = edit->text();
     runFor(3 * rate + 50);

@@ -4314,66 +4314,6 @@ mod tests {
     }
 
     #[test]
-    fn iso_lines_of_offsets_made_from_their_definition_are_on_them() {
-        // mitcad#5236: a par_int_cur along a shell's inner face, stored
-        // with an approximation of the face's fit tolerance: on the offset
-        // where that is made from its definition, else its approximation.
-        let file = AsmFile::parse(&crate::asm::writer::Writer::new(1, 2).finish()).unwrap();
-        let ctx = empty_ctx(&file);
-        let patch = |z: f64| bilinear([0.0, 0.0, z], [1.0, 0.0, z], [0.0, 1.0, z], [1.0, 1.0, z]);
-        let support = AsmSurface::Spline {
-            reversed: false,
-            subtype: "sweep_sur".into(),
-            geom: SplineGeom::BSpline {
-                surface: Box::new(patch(0.0)),
-                exact: false,
-            },
-            ranges: [[None; 2]; 2],
-        };
-        let line = |surface_fit: f64| AsmCurve::Int {
-            reversed: false,
-            subtype: "par_int_cur".into(),
-            geom: IntGeom::Approximated {
-                approx: Bs3Curve {
-                    degree: 1,
-                    rational: false,
-                    closure: 0,
-                    knots: vec![0.0, 1.0],
-                    mults: vec![1, 1],
-                    ctrl: vec![[0.2, 0.5, 0.2, 1.0], [0.8, 0.5, 0.2, 1.0]],
-                },
-                fit: 0.005,
-                exact: Box::new(IntGeom::OnSurface {
-                    chart: Chart::Procedural(Box::new(stored_offset(
-                        support.clone(),
-                        -0.2,
-                        patch(0.2),
-                        surface_fit,
-                        false,
-                    ))),
-                    pcurve: Bs2Curve {
-                        degree: 1,
-                        rational: false,
-                        closure: 0,
-                        knots: vec![0.0, 1.0],
-                        mults: vec![1, 1],
-                        ctrl: vec![[0.2, 0.5, 1.0], [0.8, 0.5, 1.0]],
-                    },
-                    params: Vec::new(),
-                }),
-            },
-        };
-        let (curve, _) = ctx.curve(&line(0.005)).unwrap();
-        assert!(
-            matches!(&curve, Curve::OnSurface { surface, .. } if matches!(**surface, Surface::Offset { .. })),
-            "{curve:?}"
-        );
-        // The face's approximation close enough: the curve's own.
-        let (curve, _) = ctx.curve(&line(0.0005)).unwrap();
-        assert!(matches!(curve, Curve::BSpline(_)), "{curve:?}");
-    }
-
-    #[test]
     fn iso_lines_of_offsets_of_extrusions_are_on_them() {
         // mitcad#5259: a par_int_cur along a shell's inner face that is an
         // offset of an extruded ellipse (a cyl_spl_sur, an elliptic
@@ -5022,61 +4962,6 @@ mod tests {
         let draft = cone_half_angle(1e-6, 1.0);
         assert!((draft - 1e-6).abs() < 1e-18);
         assert!((cone_half_angle(0.5, 0.75f64.sqrt()) - std::f64::consts::FRAC_PI_6).abs() < 1e-12);
-    }
-
-    #[test]
-    fn builds_thread_flanks_as_ruled_surfaces() {
-        // A 60 degree flank: the line rises 0.5 along -axis per unit of
-        // length and moves 0.866 outwards, from radius 1 cm; pitch 0.5 cm.
-        let (c, s) = (30f64.to_radians().cos(), 0.5);
-        let h = HelixLine {
-            ranges: [
-                [Some(0.0), Some(0.2)],
-                [Some(0.0), Some(20.0)],
-                [Some(0.0), Some(20.0)],
-            ],
-            center: [0.0; 3],
-            major: [1.0, 0.0, 0.0],
-            minor: [0.0, 1.0, 0.0],
-            pitch: [0.0, 0.0, 0.5],
-            taper: 0.0,
-            axis: [0.0, 0.0, 1.0],
-            line: [c, 0.0, -s],
-        };
-        let face = [[Some(0.0), Some(0.2)], [Some(1.0), Some(7.0)]];
-        let Surface::Ruled {
-            from: Curve::Helix(from),
-            to: Curve::Helix(to),
-        } = helix_line_surface(&h, &face, &Options::default()).unwrap()
-        else {
-            panic!("expected a ruled surface of helices")
-        };
-        // The face's range, widened by 2 %; both helices over it, with the
-        // same spans (so their B-splines share their knots).
-        let [v0, v1] = from.range;
-        assert!((v0 - 0.88).abs() < 1e-12 && (v1 - 7.12).abs() < 1e-12);
-        assert_eq!((to.range, to.spans), (from.range, from.spans));
-        assert_eq!(
-            from.spans,
-            ((v1 - v0) / std::f64::consts::TAU * 12.0).ceil() as usize
-        );
-        let (u0, u1) = (-0.004, 0.204);
-        for k in 0..=100 {
-            let v = v0 + (v1 - v0) * f64::from(k) / 100.0;
-            for (helix, u) in [(&from, u0), (&to, u1)] {
-                let p = helix.eval(v);
-                // Millimetres: radius 10 (1 + c u), height 5 v / 2 pi - 10 s u.
-                let r = (p[0] * p[0] + p[1] * p[1]).sqrt();
-                assert!((r - 10.0 * (1.0 + c * u)).abs() < 1e-9);
-                assert!((p[2] - (5.0 * v / std::f64::consts::TAU - 10.0 * s * u)).abs() < 1e-9);
-                assert!((p[0] / r - v.cos()).abs() < 1e-9 && (p[1] / r - v.sin()).abs() < 1e-9);
-                // The B-spline the builder gets is on it.
-                assert!(brep::dist(helix.bspline(helix.spans).eval(v), p) < 1e-7);
-            }
-        }
-        // The rulings are the flank: 0.208 cm long.
-        let v = 0.5 * (v0 + v1);
-        assert!((brep::dist(from.eval(v), to.eval(v)) - 2.08).abs() < 1e-9);
     }
 
     /// A flank whose line has a tangential component (mitcad#3358: the

@@ -103,6 +103,7 @@ fn drawn(overlays: Vec<OverlayMesh>, points: &[(f64, f64)], edges: bool) -> Vec<
     let scene = Scene {
         meshes: vec![box_mesh(MIN, MAX)],
         overlays,
+        ..Scene::default()
     };
     let prepared = raster::prepare(&scene);
     let picture = raster::render(

@@ -4,6 +4,7 @@
 #include "TextCommands.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include <QChar>
 #include <QJsonArray>
@@ -11,15 +12,56 @@
 
 namespace mitcad::sketch {
 
-void insertNewTextPlace(QJsonObject& cmd, const V2& from, const V2& to, bool framed) {
+NewText newText(const V2& from, const V2& to, bool framed, double height) {
+  NewText placed;
+  placed.from = from;
+  placed.to = to;
+  placed.framed = framed;
+  placed.text.height = height;
+  placed.text.at = from;
+  if (framed) {
+    placed.text.at = frameCorners(from, to, 0.0)[0];
+    placed.text.frame = {QString(), QString(), QString()};
+    placed.text.valign = QStringLiteral("top");
+    placed.text.wrap = true;
+  }
+  return placed;
+}
+
+QString addedText(const NewText& text) {
+  return text.answer.value(QStringLiteral("made")).toArray().first().toString();
+}
+
+std::array<V2, 4> frameCorners(const V2& from, const V2& to, double turn) {
+  const V2 lo{std::min(from.x, to.x), std::min(from.y, to.y)};
+  const V2 size{std::abs(to.x - from.x), std::abs(to.y - from.y)};
+  const V2 u{std::cos(turn), std::sin(turn)};
+  const V2 v{-u.y, u.x};
+  return {lo, lo + u * size.x, lo + u * size.x + v * size.y, lo + v * size.y};
+}
+
+QString angleFieldText(double radians, bool solved) {
+  double degrees = radians * 180.0 / 3.14159265358979323846;
+  if (solved) {
+    degrees = std::round(degrees * 1e6) / 1e6;
+  }
+  if (degrees == 0.0) {
+    degrees = 0.0; // never "-0"
+  }
+  return QStringLiteral("%1 deg").arg(degrees, 0, 'g', 12);
+}
+
+void insertNewTextPlace(QJsonObject& cmd, const V2& from, const V2& to, bool framed, double turn) {
   if (!framed) {
     cmd.insert(QStringLiteral("at"), QJsonArray{from.x, from.y});
     return;
   }
   // The frame from its lower left corner; the text at its top, its lines
-  // broken at spaces to the frame's width.
-  const V2 lo{std::min(from.x, to.x), std::min(from.y, to.y)};
-  const V2 hi{std::max(from.x, to.x), std::max(from.y, to.y)};
+  // broken at spaces to the frame's width. The model takes a turned frame by
+  // two opposite corners and the angle.
+  const std::array<V2, 4> corners = frameCorners(from, to, turn);
+  const V2 lo = corners[0];
+  const V2 hi = turn == 0.0 ? V2{std::max(from.x, to.x), std::max(from.y, to.y)} : corners[2];
   cmd.insert(QStringLiteral("frame"), QJsonObject{{QStringLiteral("corner"), QJsonArray{lo.x, lo.y}},
                                                   {QStringLiteral("diagonal"), QJsonArray{hi.x, hi.y}}});
   cmd.insert(QStringLiteral("valign"), QStringLiteral("top"));

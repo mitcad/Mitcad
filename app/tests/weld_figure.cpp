@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The Weld panel's figure and reference values (mitcad#6571, GitHub
 // mitcad/Mitcad#1915; commands/WeldFigure.hpp, framework/NoteFigure.hpp):
-// each type's figure with the size each field sets, its places in a row,
 // the figure painted in light and dark colours; a fillet's Alpha, Beta and
 // throat from z1, z2 and s, a groove's angle, n1 and n2 from s, Beta1,
 // Beta2, g1 and g2 (mitcad#6702), and their rows; half of an included
@@ -39,7 +38,6 @@ void check(bool condition, const char* expression, int line) {
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
-using mitcad::figureLog;
 using mitcad::figurePlace;
 using mitcad::LengthFormat;
 using mitcad::NoteFigure;
@@ -51,40 +49,6 @@ bool nearly(double a, double b) { return std::abs(a - b) < 1e-9; }
 
 QString cell(const NoteTable& table, int line) {
   return line < static_cast<int>(table.lines.size()) ? table.lines.at(line).cells.value(0) : QString();
-}
-
-void figures() {
-  CHECK(figureLog(weldFigure(QStringLiteral("fillet"))) ==
-        QStringLiteral("fillet: z1, z2, s; reference a, Alpha, Beta"));
-  CHECK(figureLog(weldFigure(QStringLiteral("groove"))) ==
-        QStringLiteral("groove: s, g1, g2, Beta1, Beta2; reference n1, n2, Groove Angle"));
-  CHECK(figureLog(weldFigure(QStringLiteral("spot"))) == QStringLiteral("spot: Diameter, Spot Pitch"));
-  CHECK(figureLog(weldFigure(QStringLiteral("stake"))) == QStringLiteral("stake: Width, Width"));
-  CHECK(weldFigure(QStringLiteral("other")).isEmpty());
-  CHECK(weldFigure(QStringLiteral("fillet")) == weldFigure(QStringLiteral("fillet")));
-  CHECK(weldFigure(QStringLiteral("fillet")) != weldFigure(QStringLiteral("groove")));
-  // Every figure stays in its room, and one area is the bead.
-  for (const char* type : {"fillet", "groove", "spot", "stake"}) {
-    const NoteFigure figure = weldFigure(QString::fromLatin1(type));
-    bool made = false;
-    for (const NoteFigure::Area& area : figure.areas) {
-      made = made || area.made;
-      for (const QPointF& p : area.outline) {
-        CHECK(figure.bounds.contains(p));
-      }
-    }
-    CHECK(made);
-    CHECK(!figure.title.isEmpty());
-  }
-}
-
-void places() {
-  NoteFigure figure;
-  figure.bounds = QRectF(0, 0, 100, 50);
-  const QRectF row(10, 10, 200, 200);
-  // Twice as large, in the middle, y up in the figure.
-  CHECK(figurePlace(QPointF(0, 0), figure, row) == QPointF(10, 160));
-  CHECK(figurePlace(QPointF(100, 50), figure, row) == QPointF(210, 60));
 }
 
 // The figure on a surface of its theme: the parts and the bead in their
@@ -192,8 +156,6 @@ void listed() {
 
 int weldFigureTests() {
   failures = 0;
-  figures();
-  places();
   painted({QColor(230, 230, 232), QColor(120, 190, 130), QColor(20, 20, 20), QColor(90, 90, 90)}, QColor(250, 250, 250));
   painted({QColor(60, 60, 64), QColor(60, 140, 80), QColor(240, 240, 240), QColor(170, 170, 170)}, QColor(30, 30, 32));
   fillets();

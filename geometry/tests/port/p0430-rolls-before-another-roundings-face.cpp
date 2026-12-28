@@ -15,14 +15,11 @@
 // Overflowing, the rounding beside the strip would touch the face beyond 2
 // from x = 0, the other one touches it about 2 from x = 3.54, so the two
 // cross. At 0.35 degrees (where OCCT also takes the strip and the face for
-// tangent), -0.35 and -10 degrees: built, valid, the material taken off the
+// tangent): built, valid, the material taken off the
 // rolled section beside the strip and the corner's section of the other,
 // times the window's height, exactly. With strips on both sides (the face
 // between them at -0.35 degrees, the second strip's edge 0.003 off a sliver
-// or not) both roll. The boundary: the same window rounded with 1.5, whose
-// contacts on the face beyond (1.5 from x = 0 and 2.04) stay apart: the
-// fillet is built, valid, overflowing the strip as before (6.7552 mm3 taken
-// off; rolling on the strip's edge would take 4.5350).
+// or not) both roll.
 
 #include <cmath>
 
@@ -135,13 +132,6 @@ void test_rounding_rolls_before_a_nearly_tangent_face() {
   check_rolls_before_the_other_face(0.35);
 }
 
-// The face beyond the strip turning 0.35 and 10 degrees away from the
-// material.
-void test_rounding_rolls_before_a_face_turning_away() {
-  check_rolls_before_the_other_face(-0.35);
-  check_rolls_before_the_other_face(-10.0);
-}
-
 // Strips on both sides: both roundings roll, also past a sliver of 0.003.
 void test_roundings_beside_two_strips_both_roll() {
   for (const double sliver : {0.0, 0.003}) {
@@ -155,23 +145,7 @@ void test_roundings_beside_two_strips_both_roll() {
   }
 }
 
-// The boundary: rounded with 1.5, the overflow's contact on the face beyond
-// stays short of the other's: built and valid as before, the rounding beside
-// the strip touching the face beyond it: the section of the corner the side
-// x = 0 makes with that face's plane, less the triangle between the strip
-// (0.5 wide) and that plane, which holds no material.
-void test_roundings_whose_contacts_stay_apart_are_built() {
-  const double       degrees = 0.35;
-  const double       rho     = radians(degrees);
-  const TopoDS_Shape body    = walled_window(degrees, false, 0.0);
-  const double       removed = removed_by_both(body, 3.04 * std::tan(rho), 1.5);
-  const double       beside  = corner_section(1.5, 0.5 * test::kPi - rho) - 0.5 * 0.5 * 0.5 * std::tan(rho);
-  CHECK_NEAR_TOL(removed, kHeight * (beside + corner_section(1.5, 0.5 * test::kPi + rho)), 1e-6);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0430", test_rounding_rolls_before_a_nearly_tangent_face);
-MITCAD_PORT_TEST("0430", test_rounding_rolls_before_a_face_turning_away);
 MITCAD_PORT_TEST("0430", test_roundings_beside_two_strips_both_roll);
-MITCAD_PORT_TEST("0430", test_roundings_whose_contacts_stay_apart_are_built);

@@ -49,11 +49,11 @@ EOF
 "$CLI" run "$WORK/sketch.json" --save "$WORK/text.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli sketch"; }
 
-# in_view x y: the sketch point (mm) is in the 3D view, clear of its edges.
+# in_view x y: the sketch point (mm) is in the room of the 3D view no card
+# covers (ui_free_area, mitcad#5991), clear of its edges.
 in_view() {
-  local area vx vy vw vh px py
-  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-  read -r _ _ vx vy vw vh <<< "$area"
+  local vx vy vw vh px py
+  read -r vx vy vw vh <<< "$(ui_free_area)"
   read -r px py <<< "$(ui_sketch_at "$1" "$2")"
   [ "$px" -gt $((X + vx + 20)) ] && [ "$px" -lt $((X + vx + vw - 20)) ] &&
     [ "$py" -gt $((Y + vy + 20)) ] && [ "$py" -lt $((Y + vy + vh - 20)) ] ||

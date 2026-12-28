@@ -95,6 +95,11 @@ std::optional<DrawingChoice> askDrawing(QWidget* parent, const QString& path, in
   dxfUnit->setCurrentIndex(0);
   dxfUnit->setToolTip(QObject::tr("The length unit of the DXF file: the sheet in that unit of paper"));
   form->addRow(QObject::tr("DXF unit:"), dxfUnit);
+  // An inspection table's blank cells as fields of the PDF's form
+  // (mitcad#6963): for a drawing of the design, on every time.
+  auto* fillable = check(QObject::tr("Fillable inspection fields"), true,
+                         QObject::tr("Writes the inspection table's blank cells as fields to fill in the PDF file"));
+  form->addRow(QString(), fillable);
   const auto showDxfUnit = [form, format, dxfUnit] {
     form->setRowVisible(dxfUnit, format->currentData().toString() == QStringLiteral("dxf"));
   };
@@ -203,8 +208,9 @@ std::optional<DrawingChoice> askDrawing(QWidget* parent, const QString& path, in
   // drawing of the design chosen they are off, and the hint says why.
   const QList<QWidget*> layoutInputs = {bodies, sheet, orientation, scale, projection, front, top, right, iso,
                                         section, hidden, tangent, dimensions, holeTable, sketchDimensions, perBody};
-  const auto followTarget = [target, asItIs, layoutInputs] {
+  const auto followTarget = [form, format, fillable, target, asItIs, layoutInputs] {
     const bool fresh = target->currentData().toString().isEmpty();
+    form->setRowVisible(fillable, !fresh && format->currentData().toString() == QStringLiteral("pdf"));
     for (QWidget* input : layoutInputs) {
       input->setEnabled(fresh);
     }
@@ -226,8 +232,9 @@ std::optional<DrawingChoice> askDrawing(QWidget* parent, const QString& path, in
   layout->addWidget(buttons);
 
   // The file's extension follows the format and the format the extension.
-  QObject::connect(format, &QComboBox::currentIndexChanged, &dialog, [file, format, showDxfUnit](int index) {
+  QObject::connect(format, &QComboBox::currentIndexChanged, &dialog, [file, format, showDxfUnit, followTarget](int index) {
     showDxfUnit();
+    followTarget();
     const QFileInfo info(file->text());
     if (formatOfSuffix(info.suffix()) != index && !file->text().isEmpty()) {
       const QString base = info.suffix().isEmpty() ? file->text() : file->text().chopped(info.suffix().size() + 1);
@@ -304,6 +311,7 @@ std::optional<DrawingChoice> askDrawing(QWidget* parent, const QString& path, in
     choice.section = section->currentData().toString();
     choice.drawing = target->currentData().toString();
     choice.dxfUnit = dxfUnit->currentText();
+    choice.fillableFields = fillable->isChecked();
     if (choice.path.isEmpty()) {
       message->setText(QObject::tr("Give the file to write."));
       continue;

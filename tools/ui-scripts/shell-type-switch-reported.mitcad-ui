@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: MIT
+# Shell Type switched while the preview computes (mitcad#7287), on the
+# reported design (MitCad Cloud report #2563, a mirrored, rounded dome;
+# Body1, F2.b0): the report's steps. ${MITCAD_TEST_BODY} is the body's volume,
+# ${MITCAD_TEST_WALL} the shell's, as tools/ui-shell-type-switch-reported-test.sh
+# gives them.
+#   1. Shell on the bottom, 2 mm Inside, Tangent Chain on, Sharp: the
+#      preview, held by the test's worker gate, computes when Shell Type is
+#      switched to Rounded. It is cancelled, and the Rounded one previews;
+#      OK makes it.
+#   2. Undo: the body as it was.
+#   3. The same again, switched, and Esc while the Rounded preview computes:
+#      the design as it was, nothing on the undo stack.
+expect-ever 'View area'
+wait-idle 60
+command view.bottom
+wait-idle
+command view.fit
+wait-idle
+expect-model-bodies 1 ${MITCAD_TEST_BODY}
+capture-undo-depth initial_depth
+
+# 1. Switched while Sharp computes.
+mark
+command solid.shell
+wait-log '^Command Shell started' 30
+wait-log '^Pick places:' 20
+hold-model-preview true
+click-pick 'face F2[.]b0/F18:inst1\(F2:side\(c2\['
+wait-log '^Shell Faces/Body: 1 face ' 20
+wait-log '^Computing preview started' 30
+expect-model-busy true
+mark
+qt-choice-now input_shell_type 'Rounded'
+wait-log '^Shell: Shell Type = Rounded$' 20
+hold-model-preview false
+wait-log '^Computing preview cancelled after ' 30
+wait-log '^Preview Shell: ok' 60
+wait-idle 60
+expect-no-log '^Preview Shell: failed'
+mark
+button '^OK$'
+wait-log '^Added shell removing 1 face' 60
+wait-idle 60
+capture wall 'Body \S+ [(]F2[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${wall} ${MITCAD_TEST_WALL} 1e-5 0.01
+expect-undo-depth ${initial_depth} 1
+
+# 2. Undone.
+mark
+command edit.undo
+wait-log '^Undo: ' 30
+wait-idle 60
+expect-model-bodies 1 ${MITCAD_TEST_BODY}
+
+# 3. Switched again, and cancelled while Rounded computes.
+mark
+command solid.shell
+wait-log '^Command Shell started' 30
+wait-log '^Pick places:' 20
+click-pick 'face F2[.]b0/F18:inst1\(F2:side\(c2\['
+wait-log '^Preview Shell: ok' 60
+wait-idle 60
+mark
+hold-model-preview true
+qt-choice-now input_shell_type 'Rounded'
+wait-log '^Computing preview started' 30
+expect-model-busy true
+key-now Escape
+hold-model-preview false
+wait-log '^Computing preview cancelled after ' 30
+wait-log '^Command Shell cancelled' 30
+wait-idle 30
+expect-model-busy false
+expect-no-log '^Added shell|^Preview Shell: ok'
+expect-model-bodies 1 ${MITCAD_TEST_BODY}
+expect-undo-depth ${initial_depth} 0
+expect-never 'The document was read while a job computes it|Input dropped while the model computes|TestDriver: FAIL'

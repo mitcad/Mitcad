@@ -71,9 +71,28 @@ void forgetDockState(QSettings& settings);
 KeptDockState savedDockStateIn(const QSettings& settings, const QString& group);
 void saveDockStateIn(QSettings& settings, const QString& group, const KeptDockState& kept);
 
+// From now on `dock` remembers the place it floats at as it is hidden, until
+// it is shown again (mitcad#6947, GitHub mitcad/Mitcad#1972). Once per dock;
+// nothing for a null dock. The place Qt gives for a hidden floating panel is
+// not the one it had: a window manager on X11 that takes the title bar off
+// the window it unmaps moves the window to its frame's corner (GNOME on
+// XWayland: from 1410,69 to 1410,32, or to 0,0). Kept so, with the title
+// bar still counted above it, the panel's frame was above its screen, and
+// the next start docked it: at each update installed from the Start page,
+// which hides the docks.
+void rememberPlaceWhileHidden(QDockWidget* dock);
+
+// Where a floating `dock` is, or, hidden, where it was when it was last
+// shown (rememberPlaceWhileHidden; else where Qt has it).
+KeptDockState::Floating floatingPlaceOf(const QDockWidget& dock);
+
+// A hidden floating `dock` back at floatingPlaceOf, before it is shown
+// again. Nothing for one that is docked, shown or not moved meanwhile.
+void placeWhereLastShown(QDockWidget* dock);
+
 // The arrangement of `window`'s docks (its direct children with an object
 // name) to keep: `leftOut` are not among its docks, `shownOutside` are
-// kept as shown although hidden now.
+// kept as shown although hidden now. A floating dock at floatingPlaceOf.
 KeptDockState dockStateOf(QMainWindow& window, const QStringList& leftOut, const QStringList& shownOutside);
 
 // What a restore did, for the log.
@@ -108,7 +127,8 @@ void placeDocksAtTheirAreas(QMainWindow& window, const QStringList& names,
                             const QHash<QString, Qt::DockWidgetArea>& defaultAreas);
 
 // "browserDock right, timelineDock floating 100,80 400x200 on <screen>,
-// chatDock right hidden" for the logs: the docks among `names`.
+// chatDock right hidden" for the logs: the docks among `names`, the
+// floating ones at floatingPlaceOf.
 QString dockArrangementDescription(const QMainWindow& window, const QStringList& names);
 
 // "left", "right", "top", "bottom" or "floating" for a dock of `window`.

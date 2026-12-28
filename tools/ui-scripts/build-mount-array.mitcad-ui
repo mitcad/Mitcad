@@ -5,17 +5,18 @@
 # bracket (C2) with its mount setup.
 #   1. Mount Component with Count 3: the preview places the copies 100
 #      apart (from End A at 100: 200 and 300), Spacing 120 moves them (220
-#      and 340); Mount mounts all three, each copy its own mount and
-#      timeline cell.
-#   2. The pointer on a copy's cell: its list tells the set (a copy of 3
-#      of Bracket, 120 apart).
+#      and 340); Mount mounts all three, one timeline cell for the set
+#      (mitcad#7328).
+#   2. The cell's arrow shows each mount's own; the pointer on a copy's:
+#      its list tells the set (a copy of 3 of Bracket, 120 apart).
 #   3. A click on the copy's cell edits the set (its first mount's settings
 #      with Count 3): Count 4 adds one more at 460, one set of four; Count
 #      1 takes the copies away.
 #   4. Rectangular Pattern with Components, the mount's timeline cell
 #      picked as what is patterned, along Z, 3 copies 150 apart: the
 #      preview shows the copies, OK mounts them (Build's repeat along the
-#      profile), three mount cells.
+#      profile), one cell for the three; it is picked as the mount it
+#      copies while a command runs.
 #   5. Rectangular Pattern along X: the copy lands on no side of a
 #      profile; the panel says so in words, OK stays off, nothing changes.
 # Run by tools/ui-windows-build-mount-array-test.ps1 and its macOS twin.
@@ -63,10 +64,15 @@ wait-log '^Mount Component: .* mounted, 4 hole[(]s[)], 0 hardware' 60
 wait-log '^Mount Component: repeated, 3 mount[(]s[)] in the set of C2$' 60
 wait-idle 30
 expect-model-text '{"query": "build_mounts"}' 'count' '^3$'
-wait-log '^Timeline mounts: Bracket [(]14 features[)](?:, Bracket [(][0-9]+[)] [(][0-9]+ features[)]){2}$' 30
+wait-log '^Timeline mounts: Bracket x3 [(][0-9]+ features[)]$' 30
 
-# 2. The copy's list tells its set.
+# 2. Each mount's cell shown; the copy's list tells its set.
 timeline-leave
+wait-idle
+mark
+click-logged '^Timeline mount Bracket x3 arrow at '
+wait-log '^Timeline mounts of Bracket x3 shown$' 30
+wait-log '^Timeline mounts: Bracket [(]14 features[)](?:, Bracket [(][0-9]+[)] [(][0-9]+ features[)]){2}$' 30
 wait-idle
 sleep 600
 mark
@@ -152,7 +158,7 @@ click-logged '^Panel Rectangular Pattern OK at '
 wait-log '^Done Rectangular Pattern$' 60
 wait-idle 60
 expect-model-text '{"query": "build_mounts"}' 'count' '^3$'
-wait-log '^Timeline mounts: Bracket [(]14 features[)](?:, Bracket [(][0-9]+[)] [(][0-9]+ features[)]){2}$' 30
+wait-log '^Timeline mounts: Bracket x3 [(][0-9]+ features[)]$' 30
 
 # 5. A copy that lands on no side: refused in words, nothing changed.
 timeline-leave
@@ -166,7 +172,8 @@ wait-idle
 mark
 click-logged '^Panel Rectangular Pattern input components at '
 sleep 600
-click-logged '^Timeline mount Bracket at '
+click-logged '^Timeline mount Bracket x3 at '
+wait-log '^Timeline mount Bracket x3 clicked: picked for the command$' 30
 wait-log '^Rectangular Pattern Objects: 1 component' 30
 wait-idle
 mark

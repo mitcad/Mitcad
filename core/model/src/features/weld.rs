@@ -31,7 +31,11 @@
 //!   mitcad#6702; default 0), `size` deep from the side face's surface.
 //!   A solid groove weld cuts the preparation out of both
 //!   parts, which must then both be bodies of the weld's own component,
-//!   and the bead fills it. Without edges picked it runs along the joint's
+//!   and the bead fills it; a square groove as wide as the gap it is laid
+//!   across cuts nothing, and may join parts of other components
+//!   (mitcad#7161). Without a root gap of its own a square groove is as
+//!   wide as the gap between the parts is, and follows it (mitcad#7511).
+//!   Without edges picked it runs along the joint's
 //!   longest edge. A groove also welds a seam: two faces that look at each
 //!   other across a gap, of two parts or of one part named as both (a rolled
 //!   tube's lips; mitcad#6562, [`seam`]).
@@ -43,6 +47,16 @@
 //!   welded through a flange from the far side): `size` wide, centred on the
 //!   first part's thickness at the joint, through the second part and
 //!   `size` into the first.
+//!
+//! A fillet lies where the parts touch. With a `root_gap` it also lies where
+//! they stand apart by an even gap no wider than that (mitcad#7429: a flange
+//! slipped on a pipe, whose bore has play round it): the leg `leg2` runs
+//! along the second part from the point across the gap from the joint edge,
+//! and the bead fills the corner across the gap. It has no penetration then,
+//! and its joint edge is straight or round.
+//!
+//! The two parts may be two copies of one component (mitcad#7511): they are
+//! one body, so `other_link` tells where the second one is seen.
 //!
 //! `length` and `pitch` make a fillet, groove or stake weld intermittent:
 //! welds `length` long, their middles `pitch` apart, centred along each
@@ -77,7 +91,9 @@
 //! the face itself ([`Part::walk`]); and along a curve whose faces turn
 //! against each other (a pipe branch's seam) the section is laid on the
 //! faces at places along the edge ([`laid_sections`]) and the bead lofted
-//! through them instead of carrying one section along.
+//! through them instead of carrying one section along. Where the faces there
+//! lie nearly flat to each other the bead stops and goes on after the flat
+//! place (mitcad#7373, [`stretches`]); the weld warns of what it leaves out.
 //!
 //! Face names: piece `k` (from 0) of the bead has the curves `10 k + 1` on;
 //! a corner wrap after the pieces likewise.
@@ -102,7 +118,7 @@ use super::{
 use crate::analysis::Selection;
 use crate::assembly::inverse;
 use crate::datum::{CurveGeometry, PathParameter};
-use crate::ids::{BodyUid, FeatureUid};
+use crate::ids::{BodyUid, FeatureUid, OccurrenceUid};
 use crate::kernel::{Axis, BooleanOp, Curve3, Kernel, RevolveSpec};
 use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
@@ -111,7 +127,11 @@ use crate::sweeps::{LoftEnd, LoftSection, LoftSpec, PathCurve, SweepOrientation,
 use crate::topo::{EdgeName, FaceName, RegionKey, SegmentKey, TopoName};
 use crate::transform::{Transform, perpendicular, rotation_between};
 
+mod own_names;
 mod seam;
+mod stretches;
+
+use stretches::{Corner, FLAT, Stretch};
 
 type V3 = [f64; 3];
 
@@ -165,6 +185,12 @@ const SECTION_COUNT: (usize, usize) = (8, 400);
 /// How far (mm) a section laid on the faces may lie from the one carried
 /// along the edge before the weld follows the faces.
 const SECTION_DRIFT: f64 = 1e-4;
+
+/// The widest gap between two parts (mm) a groove `size` deep takes for a
+/// seam without a root gap as wide (mitcad#6562).
+pub fn widest_gap(size: f64) -> f64 {
+    seam::SEAM_GAP.max(seam::GAP_DEPTHS * size)
+}
 
 /// The kind of weld.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -267,6 +293,11 @@ pub struct WeldDef<P = ParamId> {
     /// seen; a part without a link is one of the weld's own component.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub links: BTreeMap<BodyUid, OccurrenceLink>,
+    /// Where the second part is seen, instead of its link in `links`
+    /// (mitcad#7511): two copies of one component are one body, which has
+    /// one link there, the first part's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_link: Option<OccurrenceLink>,
     /// A fillet's leg up the first part (z1), a groove's depth, a spot's
     /// diameter, a stake weld's width.
     pub size: P,
@@ -289,6 +320,8 @@ pub struct WeldDef<P = ParamId> {
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub bevel2: Option<P>,
     /// A groove's root gap, half of it on each side of the joint; default 0.
+    /// A fillet's: the widest gap between the parts that it is laid across
+    /// (mitcad#7429); default 0.
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub root_gap: Option<P>,
     /// A groove's root gap from the joint into the first part (g1), instead
@@ -324,6 +357,7 @@ impl<P> WeldDef<P> {
             other: copy,
             edges: clone,
             links: clone,
+            other_link: clone,
             size: param,
             leg2: option,
             penetration: option,
@@ -341,6 +375,35 @@ impl<P> WeldDef<P> {
         }
     }
 
+    /// Where the first part is seen; None: in the weld's own component.
+    pub fn first_link(&self) -> Option<&OccurrenceLink> {
+        self.links.get(&self.body)
+    }
+
+    /// Where the second part is seen; None: in the weld's own component.
+    pub fn second_link(&self) -> Option<&OccurrenceLink> {
+        self.other_link
+            .as_ref()
+            .or_else(|| self.links.get(&self.other))
+    }
+
+    /// Whether both parts are one: one body seen at one place, whose own
+    /// seam is welded (mitcad#6562), not two copies of a component.
+    pub fn one_part(&self) -> bool {
+        self.body == self.other && self.first_link() == self.second_link()
+    }
+
+    /// The occurrences below the weld's component to the first part; None
+    /// for a part of the weld's own component.
+    pub fn first_below(&self) -> Option<&[OccurrenceUid]> {
+        self.first_link().map(|link| {
+            let (source, target) = (&link.source.0, &link.target.0);
+            source
+                .strip_prefix(target.as_slice())
+                .unwrap_or(source.as_slice())
+        })
+    }
+
     /// Refuses fields the kind does not use and fields that do not go
     /// together.
     fn check_fields(&self) -> Result<(), String> {
@@ -348,8 +411,12 @@ impl<P> WeldDef<P> {
             return Err("only a groove weld has an angle".to_owned());
         }
         let own_gaps = self.root_gap1.is_some() || self.root_gap2.is_some();
-        if self.kind != WeldType::Groove && (self.root_gap.is_some() || own_gaps) {
+        let bridges = self.kind == WeldType::Fillet;
+        if self.kind != WeldType::Groove && (own_gaps || (self.root_gap.is_some() && !bridges)) {
             return Err("only a groove weld has a root gap".to_owned());
+        }
+        if bridges && self.root_gap.is_some() && self.penetration.is_some() {
+            return Err("a fillet weld across a gap has no penetration".to_owned());
         }
         if self.root_gap.is_some() && own_gaps {
             return Err(
@@ -410,14 +477,13 @@ pub(crate) struct Values {
     /// A groove's bevel angles in the first and the second part.
     pub(crate) bevels: [f64; 2],
     /// A groove's root gaps from the joint into the first and the second
-    /// part (mitcad#6702).
+    /// part (mitcad#6702); the widest gap a fillet is laid across in halves
+    /// (mitcad#7429).
     pub(crate) gaps: [f64; 2],
     /// An intermittent weld's length and pitch.
     pub(crate) intermittent: Option<(f64, f64)>,
     /// The spots' pitch.
     pub(crate) spot_pitch: f64,
-    /// Along a seam of one part (mitcad#6562).
-    pub(crate) one_part: bool,
 }
 
 impl Values {
@@ -463,7 +529,6 @@ impl Values {
             } else {
                 0.0
             },
-            one_part: def.body == def.other,
         };
         values.check()?;
         Ok(values)
@@ -491,6 +556,13 @@ impl Values {
                     "the weld's penetration must be from 0 to {} mm, got {}",
                     n(MAX_SIZE),
                     n(self.penetration)
+                ));
+            }
+            if !(self.root().is_finite() && (0.0..=MAX_SIZE).contains(&self.root())) {
+                return Err(format!(
+                    "the weld's root gap must be from 0 to {} mm, got {}",
+                    n(MAX_SIZE),
+                    n(self.root())
                 ));
             }
         }
@@ -531,10 +603,6 @@ impl Values {
                     n(self.root())
                 ));
             }
-            // (A seam's own gap may open it: [`Miss::NoGap`] where it has none.)
-            if self.bevels.iter().all(|b| *b <= 0.0) && self.root() <= 0.0 && !self.one_part {
-                return Err("a square groove (an angle of 0) needs a root gap".to_owned());
-            }
         }
         if let Some((length, pitch)) = self.intermittent {
             if !(length.is_finite() && length > 0.0) {
@@ -564,9 +632,26 @@ impl Values {
         Ok(())
     }
 
-    /// How wide the groove's root is: both root gaps together.
+    /// How wide the groove's root is: both root gaps together; the widest
+    /// gap a fillet is laid across.
     pub(crate) fn root(&self) -> f64 {
         self.gaps[0] + self.gaps[1]
+    }
+
+    /// The widest gap between the parts that the weld's joint edges may
+    /// have: a fillet's.
+    fn bridged(&self) -> f64 {
+        if self.kind == WeldType::Fillet {
+            self.root()
+        } else {
+            0.0
+        }
+    }
+
+    /// A square groove without a root gap of its own: as wide as the gap
+    /// between the parts ([`Miss::NoGap`] where there is none).
+    pub(crate) fn takes_gap(&self) -> bool {
+        self.bevels.iter().all(|b| *b <= 0.0) && self.root() <= 0.0
     }
 
     /// The fillet's legs.
@@ -602,8 +687,8 @@ impl Legs {
 /// along them and their totals.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct WeldRuns {
-    /// The joint edges welded (names on the first part), each once, in the
-    /// order welded.
+    /// The joint edges welded (the first part's own names for them), each
+    /// once, in the order welded.
     pub edges: Vec<String>,
     /// The welds along them (a spot is one too), in order.
     pub pieces: Vec<WeldPiece>,
@@ -618,7 +703,12 @@ pub struct WeldRuns {
     /// The number of spots of a spot weld.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub spots: usize,
-    /// Whether the joint edges close a loop: welded all around.
+    /// What a fillet leaves out along the joint, where the parts' faces lie
+    /// too flat to each other for it (mitcad#7373).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<WeldGap>,
+    /// Whether the joint edges close a loop, with no gap along them: welded
+    /// all around.
     #[serde(default, skip_serializing_if = "super::is_false")]
     pub closed: bool,
     /// A fillet's corner, radians (mitcad#6571): the angle between the
@@ -649,6 +739,33 @@ pub struct WeldPiece {
     pub length: f64,
     /// Its middle, in the weld's component's coordinates.
     pub at: [f64; 3],
+    /// Its middle in the first part's coordinates, where the weld leaves a
+    /// gap on its joint edge (mitcad#7373): a weld symbol points here, as the
+    /// edge's own middle may lie in the gap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_part: Option<[f64; 3]>,
+}
+
+/// A gap a fillet leaves along its joint (mitcad#7373).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WeldGap {
+    /// Its length along the edge, mm.
+    pub length: f64,
+    /// Its middle, in the weld's component's coordinates.
+    pub at: [f64; 3],
+}
+
+impl WeldRuns {
+    /// Where on the joint edge `edge` (in the first part's coordinates) its
+    /// longest weld has its middle, where the edge has a gap (mitcad#7373).
+    pub fn welded_middle(&self, edge: &str) -> Option<[f64; 3]> {
+        self.pieces
+            .iter()
+            .filter(|p| self.edges.get(p.edge).is_some_and(|e| e == edge))
+            .filter_map(|p| Some((p.length, p.on_part?)))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, at)| at)
+    }
 }
 
 impl FeatureInfo for WeldDef {
@@ -664,7 +781,7 @@ impl FeatureInfo for WeldDef {
         ctx.body(self.body)?;
         ctx.body(self.other)?;
         // A groove may weld a seam of one part (mitcad#6562).
-        if self.other == self.body && self.kind != WeldType::Groove {
+        if self.one_part() && self.kind != WeldType::Groove {
             return Err("the weld needs two different parts".to_owned());
         }
         if !self.edges.is_empty() {
@@ -690,8 +807,10 @@ impl FeatureInfo for WeldDef {
 
     fn changed_bodies(&self) -> ChangedBodies {
         let parts = [self.body, self.other];
-        // A solid groove weld cuts its preparation out of the parts.
-        if self.kind == WeldType::Groove && self.bead == WeldBead::Solid {
+        // A solid groove weld cuts its preparation out of the parts, but
+        // out of none of another component (it is refused then).
+        let linked = !self.links.is_empty() || self.other_link.is_some();
+        if self.kind == WeldType::Groove && self.bead == WeldBead::Solid && !linked {
             ChangedBodies::these(parts).making_own_bodies()
         } else if self.penetration.is_some() && self.bead == WeldBead::Solid {
             // A solid fillet weld's bead cuts what it reaches under the
@@ -721,8 +840,9 @@ struct Part<S> {
     out: Transform,
     /// From the weld's coordinates into the part's.
     into: Transform,
-    /// A part of another component.
-    linked: bool,
+    /// Where a part of another component is seen: a body seen at two places
+    /// is two parts (mitcad#7511).
+    link: Option<OccurrenceLink>,
 }
 
 impl<S> Part<S> {
@@ -745,8 +865,18 @@ impl<S> Part<S> {
             shape,
             into: inverse(&out),
             out,
-            linked: link.is_some(),
+            link: link.cloned(),
         })
+    }
+
+    /// A part of another component.
+    fn linked(&self) -> bool {
+        self.link.is_some()
+    }
+
+    /// Whether `other` is this very part (a seam of one part).
+    fn is(&self, other: &Self) -> bool {
+        self.uid == other.uid && self.link == other.link
     }
 
     fn local(&self, points: &[V3]) -> Vec<V3> {
@@ -1481,13 +1611,22 @@ pub(crate) enum Miss {
     NoSeam,
     /// The faces across the seam are too far apart (mitcad#6562).
     WideGap,
-    /// A square groove along a seam without a gap (mitcad#6562).
+    /// A square groove without a root gap where the parts have no gap
+    /// (mitcad#6562, mitcad#7511).
     NoGap,
     /// The fillet's penetration reaches out of the first part (mitcad#6571).
     TooFarUnder,
+    /// The gap a fillet is laid across is not even (mitcad#7429).
+    UnevenGap,
 }
 
 impl Miss {
+    /// Whether a fillet along a curved edge may leave such a place out and
+    /// go on beyond it (mitcad#7373): no corner is left for it there.
+    fn leaves_gap(self) -> bool {
+        matches!(self, Miss::Flat | Miss::NoOutline)
+    }
+
     /// The words a person reads.
     pub(crate) fn words(self) -> &'static str {
         match self {
@@ -1517,13 +1656,14 @@ impl Miss {
             }
             Miss::NoGap => "a square groove (an angle of 0) needs a root gap",
             Miss::TooFarUnder => "the weld's penetration reaches out of the part",
+            Miss::UnevenGap => "the gap between the parts is not even along the edge",
         }
     }
 }
 
 /// A joint edge: where the first part's contact face (normal `nf`, into
 /// the other part) meets its side face (normal `ng`), the normals at the
-/// path's start.
+/// path's start, carried back from where they were read.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Joint {
     pub(crate) edge: EdgeName,
@@ -1531,12 +1671,27 @@ pub(crate) struct Joint {
     pub(crate) contact: FaceName,
     pub(crate) nf: V3,
     pub(crate) ng: V3,
+    /// Where the normals were read, mm along the path: its middle, but on an
+    /// edge that lies flat there (mitcad#7373).
+    pub(crate) read_at: f64,
     /// A groove's joint across a seam (mitcad#6562); none where the parts
     /// meet face to face.
     pub(crate) seam: Option<seam::Seam>,
+    /// How far along `nf` the other part's face is from the edge: the gap a
+    /// fillet is laid across (mitcad#7429); 0 where the parts touch.
+    pub(crate) gap: f64,
 }
 
 impl Joint {
+    /// The joint with its normals `nf` and `ng` as read `at` mm along its
+    /// path.
+    fn read_from(&mut self, at: f64, nf: V3, ng: V3) {
+        let back = inverse(&self.path.motion(at));
+        self.nf = unit(back.apply_vector(nf)).unwrap_or(nf);
+        self.ng = unit(back.apply_vector(ng)).unwrap_or(ng);
+        self.read_at = at;
+    }
+
     /// The first part's side face at the edge: its face that is not the
     /// contact face.
     fn side(&self) -> FaceName {
@@ -1572,27 +1727,28 @@ impl Joint {
     }
 }
 
-/// The joint edge `edge` of `part` on `other`, or why it is none
-/// (`length` the edge's length when known).
+/// The joint edge `edge` of `part` on `other`, or no farther than `widest`
+/// from it, or why it is none (`length` the edge's length when known).
 fn joint_of<K: Kernel>(
     k: &K,
-    part: &Part<K::Shape>,
-    other: &Part<K::Shape>,
+    (part, other): (&Part<K::Shape>, &Part<K::Shape>),
     edge: &EdgeName,
     other_box: Option<(V3, V3)>,
     length: Option<f64>,
+    widest: f64,
 ) -> Result<Result<Joint, Miss>, String> {
     let [f0, f1] = edge.faces();
     if f0 == f1 {
         return Ok(Err(Miss::NoContact));
     }
     // Quickly: every point within the other part's box.
+    let near = ON_PART + widest;
     let within = |points: &[V3]| {
         other_box.is_none_or(|(low, high)| {
             other
                 .local(points)
                 .iter()
-                .all(|p| (0..3).all(|i| p[i] >= low[i] - ON_PART && p[i] <= high[i] + ON_PART))
+                .all(|p| (0..3).all(|i| p[i] >= low[i] - near && p[i] <= high[i] + near))
         })
     };
     let path = match part.curve(k, edge)? {
@@ -1619,34 +1775,66 @@ fn joint_of<K: Kernel>(
     if !within(&samples) {
         return Ok(Err(Miss::NotOnOther));
     }
-    if !other.on(k, &samples)? {
+    let off = other.distances(k, &samples)?;
+    let farthest = off.iter().copied().fold(0.0, f64::max);
+    let nearest = off.iter().copied().fold(f64::INFINITY, f64::min);
+    let gap = if farthest <= ON_PART {
+        0.0
+    } else if farthest > near {
         return Ok(Err(Miss::NotOnOther));
-    }
+    } else if farthest - nearest > ON_PART {
+        return Ok(Err(Miss::UnevenGap));
+    } else if matches!(path, Path::Curve(_)) {
+        return Ok(Err(Miss::Curved));
+    } else {
+        (farthest + nearest) / 2.0
+    };
     // The normals in the middle, turned back to the start.
     let middle = samples[2];
     let (Some(n0), Some(n1)) = (part.normal(k, f0, middle), part.normal(k, f1, middle)) else {
         return Ok(Err(Miss::NoContact));
     };
     let probes = [
-        add(middle, sub(scale(n0, STEP), scale(n1, STEP))),
-        add(middle, sub(scale(n1, STEP), scale(n0, STEP))),
+        add(middle, sub(scale(n0, gap + STEP), scale(n1, STEP))),
+        add(middle, sub(scale(n1, gap + STEP), scale(n0, STEP))),
     ];
     let inside = other.inside(k, &probes)?;
     let (contact, nf, ng) = match (inside[0], inside[1]) {
         (true, false) => (f0.clone(), n0, n1),
         (false, true) => (f1.clone(), n1, n0),
+        // (An edge near the other part that nothing of it lies across from.)
+        _ if gap > 0.0 => return Ok(Err(Miss::NotOnOther)),
         _ => return Ok(Err(Miss::NoContact)),
     };
     let back = path.motion(length / 2.0);
     let back = inverse(&back);
-    Ok(Ok(Joint {
+    if gap > 0.0 {
+        // Straight across the gap the other part's face, all along.
+        let start = back.apply_vector(nf);
+        let across_gap: Vec<V3> = [0.0, 0.25, 0.5, 0.75, 1.0]
+            .iter()
+            .zip(&samples)
+            .map(|(f, p)| {
+                let nf = path.motion(f * length).apply_vector(start);
+                add(*p, scale(nf, gap))
+            })
+            .collect();
+        if !other.on(k, &across_gap)? {
+            return Ok(Err(Miss::NotOnOther));
+        }
+    }
+    let mut joint = Joint {
         edge: edge.clone(),
         path,
         contact,
-        nf: unit(back.apply_vector(nf)).unwrap_or(nf),
-        ng: unit(back.apply_vector(ng)).unwrap_or(ng),
+        nf,
+        ng,
+        read_at: 0.0,
         seam: None,
-    }))
+        gap,
+    };
+    joint.read_from(length / 2.0, nf, ng);
+    Ok(Ok(joint))
 }
 
 /// A weld's section at a path's start: its frame and its outline there.
@@ -1729,6 +1917,23 @@ pub(crate) fn fillet_outline(legs: Legs, d1: V3, d2: V3) -> Option<(V3, Vec<[f64
             ],
         )
     })
+}
+
+/// A fillet's outline across a gap `gap` wide (mitcad#7429), in the frame of
+/// [`fillet_outline`] at the point across the gap from the joint edge, the
+/// other part's face normal to the unit `nf`: that point, the toe on the
+/// other part, the toe on the side face, and the joint edge where it is no
+/// point of the line between the first and the last.
+fn gap_outline(legs: Legs, (d1, d2, nf): (V3, V3, V3), gap: f64) -> Option<(V3, Vec<[f64; 2]>)> {
+    let y = across(d2, d1)?;
+    let edge = scale(nf, -gap);
+    let toe = add(edge, scale(d2, legs.up));
+    let flat = |v: V3| [dot(v, d1), dot(v, y)];
+    let mut outline = vec![[0.0, 0.0], [legs.along, 0.0], flat(toe)];
+    if norm(cross(edge, toe)) > SAME_POINT * gap {
+        outline.push(flat(edge));
+    }
+    (polygon_area(&outline) > 1e-9).then_some((y, outline))
 }
 
 /// A groove's outline in its frame (x along `nf`, across the joint into the
@@ -1867,12 +2072,11 @@ struct Laid {
     joint: Joint,
     /// The section at the path's start (none for spots).
     section: Option<Section>,
-    /// A fillet along a curved edge whose faces turn against each other
-    /// (mitcad#5720): its sections laid on the faces at places along the
-    /// whole path (mm along it, the section there), which the weld follows
-    /// instead of carrying `section` along; none where carrying it keeps it
-    /// on both faces.
-    along: Option<Sections>,
+    /// The stretches the weld runs along, in order: the whole edge, but
+    /// where a fillet leaves flat places out (mitcad#7373).
+    stretches: Vec<Stretch>,
+    /// What it leaves out, (from, to) mm along the path.
+    gaps: Vec<(f64, f64)>,
 }
 
 /// The faces a fillet's sections along a curved joint edge are laid on
@@ -1884,16 +2088,20 @@ struct LegFaces {
     other: Option<FaceName>,
 }
 
+/// The places from `from` to `to` mm along a curved joint where a fillet's
+/// sections are laid, at most [`SECTION_STEP`] apart, both ends included.
+fn section_places(from: f64, to: f64) -> Vec<f64> {
+    let (fewest, most) = SECTION_COUNT;
+    let count = (((to - from) / SECTION_STEP).ceil().max(0.0) as usize).clamp(fewest, most);
+    (0..count)
+        .map(|i| from + (to - from) * i as f64 / count as f64)
+        .chain([to])
+        .collect()
+}
+
 /// A fillet's sections laid on the parts' faces at places from `from` to
-/// `to` mm along the curved joint `joint` (mitcad#5720), at most
-/// [`SECTION_STEP`] apart: at each place the faces' own normals there give
-/// `d1` and `d2` square to the edge, and each leg is laid on its face
-/// ([`Part::walk`]), so that the section stands in the corner the faces make
-/// there, however they turn along the edge. The outline: the corner, the
-/// first leg's points to its toe on the other part, the second leg's from
-/// its toe on the side face back; with a penetration (mitcad#6571) that
-/// toe, then the points laid under the first part along its contact face
-/// from the farthest back. Or why the fillet does not fit there.
+/// `to` mm along the curved joint `joint` (mitcad#5720; [`section_places`],
+/// [`laid_at`]). Or why the fillet does not fit there.
 fn laid_sections<K: Kernel>(
     k: &K,
     legs: Legs,
@@ -1902,80 +2110,17 @@ fn laid_sections<K: Kernel>(
     faces: &mut LegFaces,
     (from, to): (f64, f64),
 ) -> Result<Result<Sections, Miss>, String> {
-    let (fewest, most) = SECTION_COUNT;
-    let count = (((to - from) / SECTION_STEP).ceil().max(0.0) as usize).clamp(fewest, most);
-    let mut out = Vec::with_capacity(count + 1);
-    let mut centres = Vec::with_capacity(count + 1);
-    for i in 0..=count {
-        let s = from + (to - from) * i as f64 / count as f64;
-        let p = joint.path.point(s);
-        let t = joint.path.tangent(s);
-        let (Some(nf), Some(ng)) = (
-            part.normal(k, &joint.contact, p),
-            part.normal(k, &faces.side, p),
-        ) else {
-            return Ok(Err(Miss::NoContact));
-        };
-        let d1 = across(ng, nf).and_then(|d| across(d, t));
-        let d2 = across(scale(nf, -1.0), ng).and_then(|d| across(d, t));
-        let (Some(d1), Some(d2)) = (d1, d2) else {
-            return Ok(Err(Miss::NoOutline));
-        };
-        if dot(d1, d2) < -0.98 {
-            return Ok(Err(Miss::Flat));
-        }
-        // The first leg on the other part's face under it.
-        let mut first = match &faces.other {
-            Some(face) => other.walk(k, face, (p, d1, t), legs.along),
-            None => None,
-        };
-        if first.is_none() {
-            faces.other = other.face_toward(k, p, d1)?;
-            first = match &faces.other {
-                Some(face) => other.walk(k, face, (p, d1, t), legs.along),
-                None => None,
-            };
-        }
-        let Some(first) = first else {
-            return Ok(Err(Miss::NoFace));
-        };
-        let Some(second) = part.walk(k, &faces.side, (p, d2, t), legs.up) else {
-            return Ok(Err(Miss::NoSide));
-        };
-        let under = if legs.under > 0.0 {
-            let back = scale(d1, -1.0);
-            match part.walk(k, &joint.contact, (p, back, t), legs.under) {
-                Some(points) => points,
-                None => return Ok(Err(Miss::TooFarUnder)),
+    let places = section_places(from, to);
+    let mut out = Vec::with_capacity(places.len());
+    let mut centres = Vec::with_capacity(places.len());
+    for s in places {
+        match laid_at(k, legs, joint, (part, other), faces, s)? {
+            Ok((section, centre)) => {
+                out.push((s, section));
+                centres.push(centre);
             }
-        } else {
-            Vec::new()
-        };
-        let Some(y) = across(d2, d1) else {
-            return Ok(Err(Miss::NoOutline));
-        };
-        let frame = SketchFrame {
-            origin: p,
-            x_axis: d1,
-            y_axis: y,
-        };
-        let flat = |q: &V3| {
-            let v = sub(*q, p);
-            [dot(v, d1), dot(v, y)]
-        };
-        let mut outline = vec![[0.0, 0.0]];
-        outline.extend(first.iter().map(flat));
-        if under.is_empty() {
-            outline.extend(second.iter().rev().map(flat));
-        } else {
-            outline.extend(second.last().map(flat));
-            outline.extend(under.iter().rev().map(flat));
+            Err(miss) => return Ok(Err(miss)),
         }
-        if polygon_area(&outline) <= 1e-9 {
-            return Ok(Err(Miss::NoOutline));
-        }
-        centres.push(add(p, legs.middle(d1, d2)));
-        out.push((s, Section { frame, outline }));
     }
     let outside = |inside: Vec<bool>| inside.iter().all(|b| !b);
     if !outside(part.inside(k, &centres)?) || !outside(other.inside(k, &centres)?) {
@@ -1984,43 +2129,90 @@ fn laid_sections<K: Kernel>(
     Ok(Ok(out))
 }
 
-/// The sections a fillet along a curved joint edge follows (mitcad#5720):
-/// none for a straight or round edge, which carry their section along, or
-/// where the section carried along the curve stays within
-/// [`SECTION_DRIFT`] of the one laid on the faces everywhere (the faces keep
-/// their angle along it, as an upright face on a flat plate does); else the
-/// sections laid on the faces along the whole edge. Or why the fillet does
-/// not fit somewhere along it.
-fn along_of<K: Kernel>(
+/// A fillet's section laid on the parts' faces `s` mm along the curved joint
+/// `joint` (mitcad#5720), and the bead's middle there: the faces' own normals
+/// there give `d1` and `d2` square to the edge, and each leg is laid on its
+/// face ([`Part::walk`]), so that the section stands in the corner the faces
+/// make there, however they turn along the edge. The outline: the corner, the
+/// first leg's points to its toe on the other part, the second leg's from
+/// its toe on the side face back; with a penetration (mitcad#6571) that
+/// toe, then the points laid under the first part along its contact face
+/// from the farthest back. Or why the fillet does not fit there.
+fn laid_at<K: Kernel>(
     k: &K,
-    values: &Values,
+    legs: Legs,
     joint: &Joint,
-    section: Option<&Section>,
-    parts: (&Part<K::Shape>, &Part<K::Shape>),
-) -> Result<Result<Option<Sections>, Miss>, String> {
-    let (Path::Curve(_), WeldType::Fillet, Some(section)) = (&joint.path, values.kind, section)
-    else {
-        return Ok(Ok(None));
+    (part, other): (&Part<K::Shape>, &Part<K::Shape>),
+    faces: &mut LegFaces,
+    s: f64,
+) -> Result<Result<(Section, V3), Miss>, String> {
+    let Some(corner) = Corner::at(k, part, joint, &faces.side, s) else {
+        return Ok(Err(Miss::NoContact));
     };
-    let mut faces = LegFaces {
-        side: joint.side(),
-        other: None,
-    };
-    let laid = match laid_sections(
-        k,
-        values.legs(),
-        joint,
-        parts,
-        &mut faces,
-        (0.0, joint.path.length()),
-    )? {
-        Ok(laid) => laid,
+    let (d1, d2) = match corner.legs() {
+        Ok(directions) => directions,
         Err(miss) => return Ok(Err(miss)),
     };
-    let drifts = laid
-        .iter()
-        .any(|(s, here)| drift(section, &joint.path.motion(*s), here) > SECTION_DRIFT);
-    Ok(Ok(drifts.then_some(laid)))
+    let (p, t) = (corner.p, corner.t);
+    // The first leg on the other part's face under it.
+    let mut first = match &faces.other {
+        Some(face) => other.walk(k, face, (p, d1, t), legs.along),
+        None => None,
+    };
+    if first.is_none() {
+        faces.other = other.face_toward(k, p, d1)?;
+        first = match &faces.other {
+            Some(face) => other.walk(k, face, (p, d1, t), legs.along),
+            None => None,
+        };
+    }
+    let Some(first) = first else {
+        return Ok(Err(Miss::NoFace));
+    };
+    let Some(second) = part.walk(k, &faces.side, (p, d2, t), legs.up) else {
+        return Ok(Err(Miss::NoSide));
+    };
+    let under = if legs.under > 0.0 {
+        let back = scale(d1, -1.0);
+        match part.walk(k, &joint.contact, (p, back, t), legs.under) {
+            Some(points) => points,
+            None => return Ok(Err(Miss::TooFarUnder)),
+        }
+    } else {
+        Vec::new()
+    };
+    let Some(y) = across(d2, d1) else {
+        return Ok(Err(Miss::NoOutline));
+    };
+    let frame = SketchFrame {
+        origin: p,
+        x_axis: d1,
+        y_axis: y,
+    };
+    let flat = |q: &V3| {
+        let v = sub(*q, p);
+        [dot(v, d1), dot(v, y)]
+    };
+    let first: Vec<[f64; 2]> = first.iter().map(flat).collect();
+    let second: Vec<[f64; 2]> = second.iter().map(flat).collect();
+    // Round faces that bend away from a wide corner faster than the legs
+    // rise out of it leave no bead between them (mitcad#7373).
+    if !stretches::clears(&first, &second) {
+        return Ok(Err(Miss::NoOutline));
+    }
+    let mut outline = vec![[0.0, 0.0]];
+    outline.extend(first);
+    if under.is_empty() {
+        outline.extend(second.into_iter().rev());
+    } else {
+        outline.extend(second.last());
+        outline.extend(under.iter().rev().map(flat));
+    }
+    if polygon_area(&outline) <= 1e-9 {
+        return Ok(Err(Miss::NoOutline));
+    }
+    let centre = add(p, legs.middle(d1, d2));
+    Ok(Ok((Section { frame, outline }, centre)))
 }
 
 /// How far (mm) the section laid on the faces (`here`, its legs in
@@ -2091,25 +2283,30 @@ fn section_of<K: Kernel>(
     found: bool,
 ) -> Result<Result<Option<Section>, Miss>, String> {
     let size = values.size;
-    let length = joint.path.length();
-    let (m, d1, d2, nf, t) = joint.at(length / 2.0);
+    let (m, d1, d2, nf, t) = joint.at(joint.read_at);
     let (p0, d1s, d2s, nfs, _) = joint.at(0.0);
     match values.kind {
         WeldType::Fillet => {
             let legs = values.legs();
-            if dot(d1, d2) < -0.98 {
+            if dot(d1, d2) < FLAT {
                 return Ok(Err(Miss::Flat));
             }
+            // Across a gap the first leg starts at the point across from the
+            // edge (mitcad#7429).
+            let root = add(m, scale(nf, joint.gap));
             // Each toe on its face, also where the face is curved
             // (mitcad#5720): a toe a leg along a tangent lies off a round
             // pipe by the face's bend, though the face bears it.
-            if !other.bears(k, None, (m, d1, t), legs.along)? {
+            if !other.bears(k, None, (root, d1, t), legs.along)? {
                 return Ok(Err(Miss::NoFace));
             }
             if !part.bears(k, Some(&joint.side()), (m, d2, t), legs.up)? {
                 return Ok(Err(Miss::NoSide));
             }
-            let centre = add(m, legs.middle(d1, d2));
+            let centre = add(
+                add(m, legs.middle(d1, d2)),
+                scale(nf, 2.0 * joint.gap / 3.0),
+            );
             if other.inside(k, &[centre])?[0] || part.inside(k, &[centre])?[0] {
                 return Ok(Err(Miss::NotOutside));
             }
@@ -2120,7 +2317,7 @@ fn section_of<K: Kernel>(
                 // A hollow the part closes round (a tube's bore): a ray from
                 // the toe on along d1, just above the other part's face,
                 // meets the part again.
-                let from = add(add(m, scale(d1, legs.along)), scale(nf, -STEP));
+                let from = add(add(root, scale(d1, legs.along)), scale(nf, -STEP));
                 let reach = part.reach(k, from);
                 if !part
                     .crossings(k, from, add(from, scale(d1, reach)))?
@@ -2129,12 +2326,17 @@ fn section_of<K: Kernel>(
                     return Ok(Err(Miss::Enclosed));
                 }
             }
-            let Some((y, outline)) = fillet_outline(legs, d1s, d2s) else {
+            let drawn = if joint.gap > 0.0 {
+                gap_outline(legs, (d1s, d2s, nfs), joint.gap)
+            } else {
+                fillet_outline(legs, d1s, d2s)
+            };
+            let Some((y, outline)) = drawn else {
                 return Ok(Err(Miss::NoOutline));
             };
             Ok(Ok(Some(Section {
                 frame: SketchFrame {
-                    origin: p0,
+                    origin: add(p0, scale(nfs, joint.gap)),
                     x_axis: d1s,
                     y_axis: y,
                 },
@@ -2145,10 +2347,13 @@ fn section_of<K: Kernel>(
             if let Some(seam) = &joint.seam {
                 return Ok(seam::groove_section(k, values, joint, seam, (part, other))?.map(Some));
             }
+            if values.takes_gap() {
+                return Ok(Err(Miss::NoGap));
+            }
             let Some(depth_dir) = across(scale(joint.ng, -1.0), joint.nf) else {
                 return Ok(Err(Miss::NoContact));
             };
-            let motion = joint.path.motion(length / 2.0);
+            let motion = joint.path.motion(joint.read_at);
             let y_mid = motion.apply_vector(depth_dir);
             let deep = size - STEP;
             let probes = [
@@ -2234,11 +2439,13 @@ fn opposite<'j>(joint: &Joint, candidates: &'j [Joint]) -> Option<&'j Joint> {
         })
 }
 
-/// The part's joint edges on the other part (each with why it is none).
+/// The part's joint edges on the other part, or no farther than `widest`
+/// from it (each with why it is none).
 fn all_joints<K: Kernel>(
     k: &K,
     part: &Part<K::Shape>,
     other: &Part<K::Shape>,
+    widest: f64,
 ) -> Result<Vec<Result<Joint, Miss>>, String> {
     let other_box = k
         .bounding_box(&other.shape)
@@ -2261,11 +2468,11 @@ fn all_joints<K: Kernel>(
         }
         out.push(joint_of(
             k,
-            part,
-            other,
+            (part, other),
             &edge,
             other_box,
             Some(info.length),
+            widest,
         )?);
     }
     Ok(out)
@@ -2284,22 +2491,15 @@ fn refused(miss: Miss, body: BodyUid, edge: &EdgeName) -> String {
 impl<K: Kernel> Evaluate<K> for WeldDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let values = Values::new(self, &mut |id| ctx.param(id))?;
-        let part = Part::read(ctx, self.body, self.links.get(&self.body))?;
-        let other = Part::read(ctx, self.other, self.links.get(&self.other))?;
+        let part = Part::read(ctx, self.body, self.first_link())?;
+        let other = Part::read(ctx, self.other, self.second_link())?;
         let k = ctx.kernel;
         let found = self.edges.is_empty();
         let solid = self.bead == WeldBead::Solid;
-        if self.kind == WeldType::Groove && solid && (part.linked || other.linked) {
-            return Err(
-                "a solid groove weld cuts its preparation into both parts, so both must be \
-                 parts of the weld's own component"
-                    .to_owned(),
-            );
-        }
         // What a solid fillet weld reaches under the first part it takes
         // out of it (mitcad#6571).
         let penetrates = self.kind == WeldType::Fillet && values.penetration > 0.0;
-        if penetrates && solid && part.linked {
+        if penetrates && solid && part.linked() {
             return Err(
                 "a solid fillet weld with penetration cuts into the part it welds, so that part \
                  must be one of the weld's own component"
@@ -2308,11 +2508,11 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
         }
         // The joint edges; one part has none on itself, but a seam
         // (mitcad#6562).
-        let one_part = self.body == self.other;
+        let one_part = part.is(&other);
         let candidates = if one_part {
             Vec::new()
         } else {
-            all_joints(k, &part, &other)?
+            all_joints(k, &part, &other, values.bridged())?
         };
         let usable: Vec<Joint> = candidates.iter().filter_map(|c| c.clone().ok()).collect();
         // A groove where the parts do not meet face to face anywhere: a seam
@@ -2326,27 +2526,29 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
         } else {
             (None, None)
         };
+        // Curved edges of the joint a fillet leaves out whole (mitcad#7373).
+        let mut omitted: Vec<Joint> = Vec::new();
         // The edges the weld's side starts from: those picked, or found.
         let picked: Vec<Joint> = if let Some(joint) = seam_joint {
             vec![joint]
         } else if found {
             let mut ok: Vec<Joint> = Vec::new();
             let mut first_miss = None;
+            let mut flat: Vec<Joint> = Vec::new();
             for candidate in &candidates {
                 match candidate {
                     Ok(j) => {
                         // The section where it is checked, then along a
-                        // curved edge on the faces all along (mitcad#5720).
-                        let fits = match section_of(k, &values, j, &part, &other, true)? {
-                            Ok(section) => {
-                                along_of(k, &values, j, section.as_ref(), (&part, &other))?
-                                    .map(|_| ())
-                            }
-                            Err(miss) => Err(miss),
-                        };
+                        // curved edge on the faces (mitcad#5720) wherever
+                        // they leave a corner (mitcad#7373).
+                        let fits =
+                            stretches::laid_of(k, &values, j.clone(), (&part, &other), true)?;
                         match fits {
-                            Ok(()) => ok.push(j.clone()),
+                            Ok(_) => ok.push(j.clone()),
                             Err(miss) => {
+                                if miss.leaves_gap() && j.follows_faces(values.kind) {
+                                    flat.push(j.clone());
+                                }
                                 first_miss.get_or_insert(miss);
                             }
                         }
@@ -2370,6 +2572,7 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                 ));
             }
             if self.kind == WeldType::Fillet {
+                omitted = stretches::beside_welded(flat, &ok);
                 ok
             } else {
                 // The joint's longest edge.
@@ -2382,6 +2585,8 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
             }
         } else {
             let names = ctx.edges_on(self.body, &part.shape, &self.edges)?;
+            // As the part itself and a drawing name them (mitcad#7373).
+            let names = part.own_names(k, names);
             let other_box = k
                 .bounding_box(&other.shape)
                 .ok()
@@ -2392,7 +2597,7 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                 let met = if one_part {
                     Err(Miss::NoSeam)
                 } else {
-                    joint_of(k, &part, &other, name, other_box, None)?
+                    joint_of(k, (&part, &other), name, other_box, None, values.bridged())?
                 };
                 let miss = match met {
                     Ok(joint) => {
@@ -2454,44 +2659,90 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
         let joints = unique;
         // Each joint's section, checked.
         let mut laid = Vec::with_capacity(joints.len());
+        let mut nowhere = None;
         for joint in joints {
-            let section = match section_of(k, &values, &joint, &part, &other, false)? {
-                Ok(section) => section,
+            match stretches::laid_of(k, &values, joint.clone(), (&part, &other), false)? {
+                Ok(l) => laid.push(l),
+                // A curved edge without a corner anywhere along it: left out
+                // where another edge is welded (mitcad#7373).
+                Err(miss) if miss.leaves_gap() && joint.follows_faces(values.kind) => {
+                    nowhere.get_or_insert_with(|| refused(miss, self.body, &joint.edge));
+                    omitted.push(joint);
+                }
                 Err(miss) => return Err(refused(miss, self.body, &joint.edge)),
-            };
-            let along = match along_of(k, &values, &joint, section.as_ref(), (&part, &other))? {
-                Ok(along) => along,
-                Err(miss) => return Err(refused(miss, self.body, &joint.edge)),
-            };
-            laid.push(Laid {
-                joint,
-                section,
-                along,
+            }
+        }
+        if let (true, Some(why)) = (laid.is_empty(), nowhere) {
+            return Err(why);
+        }
+        // What the weld leaves out, said with where it is (mitcad#7373).
+        let mut gaps: Vec<WeldGap> = Vec::new();
+        let mut places: Vec<crate::notice::NoticePlace> = Vec::new();
+        for l in &laid {
+            for &(from, to) in &l.gaps {
+                gaps.push(WeldGap {
+                    length: to - from,
+                    at: l.joint.path.point((from + to) / 2.0),
+                });
+                places.push(gap_place(&l.joint.path.points(from, to)));
+            }
+        }
+        for joint in &omitted {
+            let length = joint.path.length();
+            gaps.push(WeldGap {
+                length,
+                at: joint.path.point(length / 2.0),
             });
+            places.push(
+                crate::notice::NoticePlace::edge(joint.edge.to_string())
+                    .in_body(&self.body.to_string()),
+            );
+        }
+        if !gaps.is_empty() {
+            ctx.warn_at(LEFT_OUT, places);
+        }
+        // A groove that only fills the gap between the parts leaves them as
+        // they are, so they may be of other components (mitcad#7161).
+        let prepared =
+            self.kind == WeldType::Groove && solid && prepares(k, &laid, (&part, &other))?;
+        if prepared && (part.linked() || other.linked()) {
+            return Err(
+                "a solid groove weld cuts its preparation into both parts, so both must be \
+                 parts of the weld's own component"
+                    .to_owned(),
+            );
         }
         // The pieces along each joint.
         let spots = (values.kind == WeldType::Spot).then_some((values.spot_pitch, values.size));
         let mut runs = WeldRuns {
             edges: laid.iter().map(|l| l.joint.edge.to_string()).collect(),
-            closed: closes(
-                &laid
-                    .iter()
-                    .map(|l| l.joint.path.clone())
-                    .collect::<Vec<_>>(),
-            ),
+            // (Two edges that meet where both lie flat close no loop: their
+            // welds end before it.)
+            closed: gaps.is_empty()
+                && closes(
+                    &laid
+                        .iter()
+                        .map(|l| l.joint.path.clone())
+                        .collect::<Vec<_>>(),
+                ),
+            gaps,
             corner: laid
                 .first()
                 .filter(|_| values.kind == WeldType::Fillet)
                 .map(|l| {
-                    let (_, d1, d2, _, _) = l.joint.at(l.joint.path.length() / 2.0);
+                    let (_, d1, d2, _, _) = l.joint.at(l.joint.read_at);
                     dot(d1, d2).clamp(-1.0, 1.0).acos()
                 }),
             ..WeldRuns::default()
         };
-        let mut placed: Vec<(usize, f64, f64)> = Vec::new();
+        // (the joint, its stretch, from, to), each stretch by itself.
+        let mut placed: Vec<(usize, usize, f64, f64)> = Vec::new();
         for (i, l) in laid.iter().enumerate() {
-            for (from, to) in pieces(l.joint.path.length(), values.intermittent, spots) {
-                placed.push((i, from, to));
+            for (j, stretch) in l.stretches.iter().enumerate() {
+                let start = stretch.from;
+                for (from, to) in pieces(stretch.to - start, values.intermittent, spots) {
+                    placed.push((i, j, start + from, start + to));
+                }
             }
         }
         if placed.len() > MAX_PIECES {
@@ -2516,8 +2767,9 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
         let mut lines: Vec<Vec<V3>> = Vec::new();
         let mut outline: Vec<Vec<V3>> = Vec::new();
         let mut volume = 0.0;
-        for (n, (i, from, to)) in placed.iter().copied().enumerate() {
+        for (n, (i, j, from, to)) in placed.iter().copied().enumerate() {
             let l = &laid[i];
+            let stretch = &l.stretches[j];
             let path = &l.joint.path;
             let first = 1 + CURVE_STRIDE * n as u32;
             if values.kind == WeldType::Spot {
@@ -2527,6 +2779,7 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                     edge: i,
                     length: 0.0,
                     at: c,
+                    on_part: None,
                 });
                 runs.spots += 1;
                 let radius = values.size / 2.0;
@@ -2582,19 +2835,21 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                 .as_ref()
                 .expect("a section of a weld along a joint");
             let length = to - from;
+            let at = path.point((from + to) / 2.0);
             runs.pieces.push(WeldPiece {
                 edge: i,
                 length,
-                at: path.point((from + to) / 2.0),
+                at,
+                on_part: (!l.gaps.is_empty()).then(|| part.into.apply_point(at)),
             });
             runs.length += length;
             curves.extend(path.curves(from, to));
             lines.push(path.points(from, to));
-            if let Some(along) = &l.along {
+            if let Some(along) = &stretch.along {
                 // Along a curved edge whose faces turn against each other
                 // (mitcad#5720): the sections laid on the faces, the whole
-                // edge's or the piece's own.
-                let whole = from <= SAME_POINT && to >= path.length() - SAME_POINT;
+                // stretch's or the piece's own.
+                let whole = from <= stretch.from + SAME_POINT && to >= stretch.to - SAME_POINT;
                 let sections = if whole {
                     along.clone()
                 } else {
@@ -2622,22 +2877,18 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                     sections[0].1.area()
                 };
                 if solid {
-                    shapes.push(laid_bead(k, ctx.uid, first, &sections)?);
+                    let bent = !runs.gaps.is_empty();
+                    shapes.push(laid_bead(k, ctx.uid, first, &sections, bent)?);
                 } else {
                     // Its ends drawn but where the weld goes on along
                     // another edge laid on the faces (the joint's loop
-                    // split in edges) or closes round.
-                    let closed = path.whole() && whole;
+                    // split in edges) or closes round; at a gap they are
+                    // (mitcad#7373).
+                    let closed = path.whole() && whole && l.gaps.is_empty();
                     let open = |s: f64| {
-                        let p = path.point(s);
-                        !closed
-                            && !laid.iter().enumerate().any(|(j, next)| {
-                                let (a, b) = next.joint.path.ends();
-                                j != i
-                                    && next.along.is_some()
-                                    && values.intermittent.is_none()
-                                    && (distance(a, p) < SAME_POINT || distance(b, p) < SAME_POINT)
-                            })
+                        let on = values.intermittent.is_none()
+                            && stretches::goes_on(&laid, (i, j), path.point(s));
+                        !closed && !on
                     };
                     outline.extend(laid_outline(&sections, [open(from), open(to)]));
                 }
@@ -2780,7 +3031,7 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
             {
                 volume = measured.volume;
             }
-            if values.kind == WeldType::Groove && prepares(k, &laid, (&part, &other))? {
+            if prepared {
                 // The preparation out of both parts (one part's two lips).
                 let mut cut = vec![(part.uid, part.shape.clone())];
                 if !one_part {
@@ -2826,6 +3077,24 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
             }),
             ..FeatureOutput::default()
         })
+    }
+}
+
+/// What a fillet weld says that leaves places of its joint out
+/// (mitcad#7373).
+const LEFT_OUT: &str = "the weld is not complete: it leaves out the places where the parts' faces \
+                        lie too flat to each other for a fillet weld of this size";
+
+/// The place of a gap along `points`: a box about them, a little wider than
+/// the gap, as the view paints a box.
+fn gap_place(points: &[V3]) -> crate::notice::NoticePlace {
+    const AROUND: f64 = 0.5;
+    let bound = |start: f64, pick: fn(f64, f64) -> f64, out: f64| -> V3 {
+        std::array::from_fn(|i| points.iter().map(|p| p[i]).fold(start, pick) + out)
+    };
+    crate::notice::NoticePlace::Box {
+        min: bound(f64::INFINITY, f64::min, -AROUND),
+        max: bound(f64::NEG_INFINITY, f64::max, AROUND),
     }
 }
 
@@ -2907,16 +3176,23 @@ fn piece_outline(
 
 /// A fillet's bead through its sections laid on the faces (mitcad#5720): a
 /// smooth solid loft through them in order, each section the polygon of the
-/// curves `c<first>` …, its ends the first and the last section.
+/// curves `c<first>` …, its legs `bent` with the faces when asked
+/// (mitcad#7373), its ends the first and the last section.
 fn laid_bead<K: Kernel>(
     k: &K,
     feature: FeatureUid,
     first: u32,
     sections: &[(f64, Section)],
+    bent: bool,
 ) -> Result<K::Shape, String> {
+    let profile = if bent {
+        stretches::bent_profile
+    } else {
+        polygon
+    };
     let regions: Vec<ProfileRegion> = sections
         .iter()
-        .map(|(_, section)| polygon(first, &section.outline))
+        .map(|(_, section)| profile(first, &section.outline))
         .collect();
     let spec = LoftSpec {
         feature,
@@ -3278,7 +3554,8 @@ mod tests {
         // A post's two bottom edges meeting at (15, -15, 0): along +x at
         // y = -15 (its bead towards -y) and along +y at x = 15 (towards +x).
         let joint = |start: V3, end: V3, ng: V3| Laid {
-            along: None,
+            stretches: Vec::new(),
+            gaps: Vec::new(),
             section: {
                 let d1 = ng;
                 let (y, outline) = fillet_outline(equal(5.0), d1, [0.0, 0.0, 1.0]).unwrap();
@@ -3302,7 +3579,9 @@ mod tests {
                 contact: "F1:bottom".parse().unwrap(),
                 nf: [0.0, 0.0, -1.0],
                 ng,
+                read_at: 0.0,
                 seam: None,
+                gap: 0.0,
             },
         };
         let a = joint([-15.0, -15.0, 0.0], [15.0, -15.0, 0.0], [0.0, -1.0, 0.0]);

@@ -93,4 +93,4 @@ echo "--- Plain git on the same folder"
 GIT_TERMINAL_PROMPT=0 git -C "$RECEIVED" fetch -q origin > /dev/null 2>&1 < /dev/null
 [ -e "$MARKER" ] || ui_fail "plain git did not run the script: the test's setup is wrong"
 echo "ok   plain git runs it"
-echo "PASS"
+ui_finish "untrusted git configuration"

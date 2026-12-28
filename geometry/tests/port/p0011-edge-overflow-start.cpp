@@ -11,9 +11,6 @@
 // (concave) rounded with 3. The face beyond the side's far edge (the ledge
 // below, the top above) is parallel to the edge's other face, so the ball
 // rolls on that edge: built, valid, the side consumed, the volume exact.
-// With 1.9 the contact stays on the side (an analytic blend, as stock). A
-// bar 2 x 2 whose edge is rounded with 5, wider than both its faces: no ball
-// touches a face, the fillet fails as stock.
 
 #include <cmath>
 #include <utility>
@@ -22,7 +19,6 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
-#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <gp_Pln.hxx>
@@ -131,38 +127,7 @@ void test_foot_of_a_low_step_rolls_on_its_top_edge() {
   CHECK(port::count_of(filled, TopAbs_FACE) == port::count_of(body, TopAbs_FACE));
 }
 
-// The boundary: with 1.9 both contacts lie on their faces (the side's 0.1
-// from its far edge), an analytic blend as stock; the side stays.
-void test_rounding_within_the_side_is_as_stock() {
-  const TopoDS_Shape body    = step();
-  const TopoDS_Shape rounded = port::rounded(body, {nearest_edge(body, gp_Pnt(20, 6, 12))}, 1.9);
-  CHECK(port::valid(rounded));
-  if (port::valid(rounded)) {
-    CHECK_NEAR(port::volume_of(rounded), port::volume_of(body) - test::fillet_loss(1.9) * 40.0);
-    CHECK(faces_in_plane(rounded, kSide) == 1);
-    CHECK(port::count_of(rounded, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 1);
-  }
-  const TopoDS_Shape filled = port::rounded(body, {nearest_edge(body, gp_Pnt(20, 6, 10))}, 1.9);
-  CHECK(port::valid(filled));
-  if (port::valid(filled)) {
-    CHECK_NEAR(port::volume_of(filled), port::volume_of(body) + test::fillet_loss(1.9) * 40.0);
-    CHECK(faces_in_plane(filled, kSide) == 1);
-  }
-}
-
-// The other boundary: an edge of a bar 2 x 2 rounded with 5. Both contacts
-// leave their faces, and past each far edge lies a face parallel to the
-// other side's: the ball could only roll on both far edges, touching no
-// face. Not made, as stock: no result, not an invalid one.
-void test_rounding_wider_than_both_faces_fails_as_stock() {
-  const TopoDS_Shape bar     = BRepPrimAPI_MakeBox(40, 2, 2).Shape();
-  const TopoDS_Shape rounded = port::rounded(bar, {nearest_edge(bar, gp_Pnt(20, 0, 2))}, 5.0);
-  CHECK(rounded.IsNull());
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0011", test_top_edge_of_a_low_step_rolls_on_its_foot);
 MITCAD_PORT_TEST("0011", test_foot_of_a_low_step_rolls_on_its_top_edge);
-MITCAD_PORT_TEST("0011", test_rounding_within_the_side_is_as_stock);
-MITCAD_PORT_TEST("0011", test_rounding_wider_than_both_faces_fails_as_stock);

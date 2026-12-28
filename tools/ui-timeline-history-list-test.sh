@@ -50,7 +50,7 @@ root=$(cd "$here/.." && pwd)
 UI_LAYOUT_PASS=${UI_LAYOUT_PASS:-floating}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-timeline-history-list.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-timeline-history-list.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/timeline-history-list.json" --save "$work/timeline-history-list.mitcad" || exit 1

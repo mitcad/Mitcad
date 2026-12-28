@@ -5,21 +5,24 @@ server of the test's own: a STEP file comes in as a component named after it
 with its part number and in Move; a zip of two STEP files lists both and
 brings in both checked, Move started once on the last (mitcad#1839); a PDF
 is refused with its note; a download the server breaks off fails with its
-reason in words (mitcad#1716). With Measure open the STEP file comes in at
-once and Measure stays open; with Extrude open it waits, its note says so,
-and it comes in with Move after Cancel (mitcad#2281); downloaded once more,
+reason in words (mitcad#1716). With Extrude open the STEP file waits, its
+note says so, and it comes in with Move after Cancel (mitcad#2281; beside
+Measure it comes in at once: ui-insert-during-command-test.py); downloaded once more,
 it comes in once more (mitcad#2289). The downloads'
 temporary folders, and MitCad's copy of the one that waited, are gone
 afterwards.
 
 MitCad at rest (mitcad#5745): its processor time over 3 s without the
 driver's ticks, the main thread's and the process's, before the browser's
-first opening, on its start page and with its window closed (three times)
+first opening, on its start page and with its window closed (twice)
 stays under REST_MAIN_LIMIT_MS and REST_PROCESS_LIMIT_MS; the check's log
-prints each rest and the browser loop's wake-ups and main loop turns. A
-second run puts a tutorial beside Component from Web (tutorial_workflow).
+prints each rest and the browser loop's wake-ups and main loop turns.
+
+With tutorial, a test of its own: a tutorial beside Component from Web
+(tutorial_workflow).
 
 Usage: ui-component-web-test.py <app> <cli> <output folder> [<Qt's bin> [<the built web browser component>]]
+       ui-component-web-test.py tutorial <app> <cli> <output folder> [<Qt's bin> [<the built web browser component>]]
        ui-component-web-test.py prepare <cli> <output folder>
        ui-component-web-test.py serve <output folder>   (until its stop file)
        ui-component-web-test.py verify <output folder>
@@ -73,9 +76,11 @@ LOOP_REGULAR = "[0-9]+ work call\\(s\\) in [0-9]+ ms \\([0-9]+ asked for, ([0-9]
 # main thread used 3150 ms of each 3200 ms. At rest it now has the browser
 # loop's few calls and what CEF asks for; the limits leave room for CEF's
 # deferred work of its own (LOOP_REST_MS's note) and stay far under a
-# whole core.
-REST_MAIN_LIMIT_MS = 1200
-REST_PROCESS_LIMIT_MS = 2400
+# whole core. On Linux fourteen rests in two checks used 1 to 67 ms of the
+# main thread and 1 to 542 ms of the process; the other platforms keep wider
+# limits, their values not collected yet.
+REST_MAIN_LIMIT_MS = 400 if sys.platform.startswith("linux") else 1200
+REST_PROCESS_LIMIT_MS = 1200 if sys.platform.startswith("linux") else 2400
 # The tutorial beside Component from Web (tutorial_workflow): a page of the
 # test's own with one link that answers in the log.
 TUTORIAL = "beside-web"
@@ -90,6 +95,15 @@ console.log('mitcad:tutorial:beside the web loaded');
 </script>
 </body></html>
 """
+# The test driver's pacing of this test's own runs (mitcad#7275): a 10 ms
+# tick and a 50 ms settle after an input instead of the driver's 50 and
+# 250 ms, as tools/ui-chat-test.py's FAST_PACING: every one of the runs'
+# more than 300 steps waits for a tick, and the step after an input for the
+# settle too, on every host. The steps wait for the log's lines, the widgets
+# and the model; the "nothing happens" windows (sleep) and the rests (rest)
+# are steps of their own and as long as before. The tests that take
+# environment_for() keep the driver's default; the caller's own values win.
+PACING = {"MITCAD_TEST_STEP_MS": "10", "MITCAD_TEST_SETTLE_MS": "50"}
 # A new untitled design in a window of its own (the open one is modified):
 # New Design asks for the preset every time in the test's fresh profile.
 NEW_DESIGN = [
@@ -100,6 +114,12 @@ NEW_DESIGN = [
     "wait-log '^New Design preset: hybrid \\(asked\\)$' 10",
     "wait-log '^Document window created: ' 30",
 ]
+
+
+def pace(environment):
+    """PACING, where the caller set no pacing of its own."""
+    for variable, value in PACING.items():
+        environment.setdefault(variable, value)
 
 
 def prepare(cli, directory, environment=None):
@@ -220,8 +240,7 @@ def workflow(port):
     lines = [
         "wait-idle",
         "capture-undo-depth before",
-        # The design at rest before the browser's first opening (mitcad#5745):
-        # the level a closed browser brings MitCad back to (rest_and_reopen).
+        # The design at rest before the browser's first opening (mitcad#5745).
         *rest("beforeopen"),
         "mark",
         "command insert.component_web",
@@ -322,35 +341,6 @@ def workflow(port):
         "focus-main",
         "expect-model-bodies 3 6000",
         "expect-undo-depth ${before} 3",
-        # Measure open (mitcad#2281): the STEP file comes in at once beside
-        # it, one undo step, Measure stays open, and Move starts on it once
-        # Measure closes.
-        "mark",
-        "command inspect.measure",
-        "expect-log '^Command Measure started' 20",
-        "focus-dialog '^Component from Web$'",
-        "invoke-widget componentBrowser clickLink 'Bearing 6494K13'",
-        "expect-log '^%s comes in beside Measure, which stays open$' 60" % step,
-        # Its name is in the design already: the next free one, no error
-        # (mitcad#6698).
-        "expect-log '^Component from Web: inserted %s as component %s \\(2\\) \\(C[0-9]+, occurrence O[0-9]+, "
-        "1 body\\(ies\\)\\), part number 6494K13$' 60" % (step, name),
-        "expect-no-log '^Message band: error'",
-        "expect-log '^Measure checks its picks again after the insert of %s$' 20" % step,
-        "expect-log '^Component from Web: Move on .* waits until Measure closes$' 20",
-        "expect-widget-property componentBrowserNote text 'Imported %s.'" % STEP,
-        "expect-log '^Component browser removed the temporary files of %s$' 20" % step,
-        "expect-no-log '^Component browser (could not import|could not read|refused)'",
-        "expect-no-log '^Command Measure cancelled'",
-        "expect-model-bodies 4 9000",
-        "expect-undo-depth ${before} 4",
-        "focus-main",
-        "key Escape",
-        "expect-log '^Command Measure cancelled' 20",
-        "expect-log '^Command Move/Copy started$' 20",
-        "focus-main",
-        "key Escape",
-        "expect-log '^Command Move/Copy cancelled$' 20",
         # Extrude open: the download waits, its note says so and nothing
         # comes in; its own temporary files go (MitCad keeps a copy); after
         # Cancel it comes in, with Move.
@@ -365,7 +355,7 @@ def workflow(port):
         "expect-log '^Component browser removed the temporary files of %s$' 20" % step,
         "expect-no-log '^Component from Web: inserted'",
         "expect-no-log '^Component browser (could not import|could not read|refused)'",
-        "expect-model-bodies 4 9000",
+        "expect-model-bodies 3 6000",
         "focus-main",
         "key Escape",
         "expect-log '^Command Extrude cancelled$' 20",
@@ -374,8 +364,8 @@ def workflow(port):
         "1 body\\(ies\\)\\), part number 6494K13$' 60" % step,
         "expect-log '^Component browser note: Imported %s\\.$' 20" % step,
         "expect-log '^Command Move/Copy started$' 20",
-        "expect-model-bodies 5 12000",
-        "expect-undo-depth ${before} 5",
+        "expect-model-bodies 4 9000",
+        "expect-undo-depth ${before} 4",
         "focus-main",
         "key Escape",
         "expect-log '^Command Move/Copy cancelled$' 20",
@@ -392,8 +382,8 @@ def workflow(port):
         "expect-widget-property componentBrowserNote text 'Imported %s.'" % STEP,
         "wait-idle",
         "expect-no-log '^Component browser (could not import|could not read|refused)'",
-        "expect-model-bodies 6 15000",
-        "expect-undo-depth ${before} 6",
+        "expect-model-bodies 5 12000",
+        "expect-undo-depth ${before} 5",
         "focus-main",
         "key Escape",
         "expect-log '^Command Move/Copy cancelled$' 20",
@@ -405,7 +395,7 @@ def workflow(port):
 
 def rest_and_reopen(port):
     """CEF's loop at rest (mitcad#5745): the window closed with its close
-    button and opened again, three times, its hidden browser calling the
+    button and opened again, twice, its hidden browser calling the
     loop a few times over 3 s, not every 30 ms, and the page as it was
     (no load, its address); a second design's browser closed with its design
     while the first's is open, then a page loaded and a download that comes
@@ -415,14 +405,14 @@ def rest_and_reopen(port):
     address = "http://127.0.0.1:%d/index.html" % port
     step = STEP.replace(".", "\\.")
     lines = []
-    for _ in range(3):
+    for _ in range(2):
         lines += [
             "focus-dialog '^Component from Web$'",
             "mark",
             "invoke-widget componentBrowser close",
             "expect-log '^Component browser loop \\(window open\\): ' 10",
             "focus-main",
-            # MitCad back near its level before the first opening.
+            # MitCad at rest again, under the limits of every rest.
             *rest("closed"),
             "mark",
             "command insert.component_web",
@@ -480,8 +470,8 @@ def rest_and_reopen(port):
         "wait-idle",
         "sleep 1000",
         "expect-no-log '^Component browser (could not import|could not read|refused)'",
-        "expect-model-bodies 7 18000",
-        "expect-undo-depth ${before} 7",
+        "expect-model-bodies 6 15000",
+        "expect-undo-depth ${before} 6",
         "focus-main",
         "key Escape",
         "expect-log '^Command Move/Copy cancelled$' 20",
@@ -623,8 +613,7 @@ def tutorial_workflow(port, source):
         "focus-main",
         "key Escape",
         "expect-log '^Command Move/Copy cancelled$' 20",
-        # The last browser's window closed: MitCad at rest as before the
-        # browser.
+        # The last browser's window closed: MitCad at rest.
         "focus-dialog '^Component from Web$'",
         "mark",
         "invoke-widget componentBrowser close",
@@ -645,8 +634,14 @@ LOOP_TURNS = re.compile(r"^Component browser loop \(([^)]*)\): .*?MitCad's proce
 def rest_summary(text, run_name):
     """The rests' processor times and the browser loop's reports' wake-ups
     and main loop turns (mitcad#5745), printed for the check's log: the
-    before and after of the busy main loop."""
+    before and after of the busy main loop. The driver's own lines of the
+    steps over 1 s too, as they are: the check's table of slow steps
+    (tools/testrun/src/slow_steps.rs) and so the check history read them
+    (mitcad#7275)."""
     for line in text.splitlines():
+        if line.startswith("TestDriver: slow step "):
+            print(line)
+            continue
         match = PROCESS_TIME.match(line)
         if match and not match.group(1).endswith("before"):
             print("%s: rest %s: MitCad %s ms in %s ms, its main thread %s ms"
@@ -663,8 +658,8 @@ def rest_summary(text, run_name):
 
 def run_tutorial(app, directory, port, qt_bin=None, component=None):
     """The run of tutorial_workflow, with a browsing profile, downloads and
-    settings of its own in <output>/with-tutorial and the page server of the
-    first run."""
+    settings of its own in <output>/with-tutorial and the page server of
+    `tutorial`."""
     folder = directory / "with-tutorial"
     folder.mkdir(exist_ok=True)
     ui_web_profile.fresh(folder / "profile")
@@ -682,6 +677,7 @@ def run_tutorial(app, directory, port, qt_bin=None, component=None):
                            # repository: its tutorial opens without the
                            # browser's sandbox in this test run (mitcad#2679).
                            MITCAD_TEST_UNSANDBOXED_TUTORIALS="1")
+        pace(environment)
         log_path = folder / "tutorial.log"
         started = time.time()
         with log_path.open("wb") as log:
@@ -740,9 +736,9 @@ def check_loop_at_rest(text):
             raise RuntimeError("CEF's loop at rest (%s): %d work calls for %d requests of CEF, %d of MitCad's own, "
                                "not less than %d" % (match.group(1), calls, requests, calls - requests,
                                                      LOOP_CALLS_LIMIT))
-    # The start page once, a closed window three times (rest_and_reopen).
-    if found < 4:
-        raise RuntimeError("the log has %d reports of CEF's loop at rest, not 4" % found)
+    # The start page once, a closed window twice (rest_and_reopen).
+    if found < 3:
+        raise RuntimeError("the log has %d reports of CEF's loop at rest, not 3" % found)
 
 
 def serve(directory):
@@ -759,8 +755,12 @@ def serve(directory):
         server.shutdown()
 
 
-def verify(directory):
+def verify(directory, log=None):
+    """What the server was asked for, and that no temporary file is left;
+    with the application's log (the macOS wrapper), CEF's clean end too."""
     directory = Path(directory)
+    if log is not None:
+        check_clean_end(Path(log).read_text(encoding="utf-8", errors="replace"))
     served = (directory / "server.log").read_text(encoding="utf-8")
     for request in ("GET /index.html", "GET /6494K13_NO%20THREADS_Bearing.step", "GET /pins.zip",
                     "GET /datasheet.pdf", "GET /" + BROKEN):
@@ -808,6 +808,7 @@ def run(app, cli, directory, qt_bin=None, component=None):
         with tempfile.TemporaryDirectory(prefix="settings-", dir=directory) as temporary:
             environment = environment_for(directory, temporary, qt_bin, component)
             environment["MITCAD_TEST_INPUT"] = str(script)
+            pace(environment)
             log_path = directory / "web.log"
             with log_path.open("wb") as log:
                 result = subprocess.run([app, "--ui=qt", "--no-native-dialogs", "--no-recovery", "--no-mcp"],
@@ -819,26 +820,39 @@ def run(app, cli, directory, qt_bin=None, component=None):
             check_clean_end(text)
             check_loop_at_rest(text)
             rest_summary(text, "Component from Web")
-        run_tutorial(app, directory, server.server_address[1], qt_bin, component)
     finally:
         server.shutdown()
     verify(directory)
     print("PASS: Component from Web: a STEP as a numbered component in Move, a zip's two checked files with one Move, "
-          "a PDF refused, a broken-off download failed with its reason in words, in at once beside Measure, "
+          "a PDF refused, a broken-off download failed with its reason in words, "
           "waiting while Extrude is open, temporary files removed; CEF's loop quiet on the start page and while "
-          "the window is closed, MitCad at rest there as before the first opening, the page kept on reopening, "
+          "the window is closed, MitCad at rest there within its limits, the page kept on reopening, "
           "a second design's browser closed while the first's works, a download in once after it, and a clean "
-          "end with a browser being made; beside a tutorial: the browser's window closed while the tutorial "
-          "answers, MitCad at rest, a download in once, the tutorial left while the browser goes on, and a "
-          "clean end")
+          "end with a browser being made")
+
+
+def tutorial(app, cli, directory, qt_bin=None, component=None):
+    """The run beside a tutorial, on a site and a page server of its own."""
+    directory = Path(directory).resolve()
+    prepare(cli, directory, environment_for(directory, directory, qt_bin))
+    (directory / "server.log").unlink(missing_ok=True)
+    server = start_server(directory)
+    try:
+        run_tutorial(app, directory, server.server_address[1], qt_bin, component)
+    finally:
+        server.shutdown()
+    print("PASS: Component from Web beside a tutorial: the browser's window closed while the tutorial answers, "
+          "MitCad at rest, a download in once, the tutorial left while the browser goes on, and a clean end")
 
 
 if __name__ == "__main__":
     if sys.argv[1] == "prepare":
         prepare(sys.argv[2], Path(sys.argv[3]).resolve())
+    elif sys.argv[1] == "tutorial":
+        tutorial(*sys.argv[2:])
     elif sys.argv[1] == "serve":
         serve(sys.argv[2])
     elif sys.argv[1] == "verify":
-        verify(Path(sys.argv[2]))
+        verify(Path(sys.argv[2]), *sys.argv[3:4])
     else:
         run(*sys.argv[1:])

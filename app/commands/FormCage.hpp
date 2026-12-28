@@ -9,10 +9,13 @@
 // app/tests/form_cage.cpp tests it alone.
 
 #include <array>
+#include <functional>
 #include <optional>
 #include <vector>
 
 #include <QJsonObject>
+#include <QPointF>
+#include <QRectF>
 #include <QString>
 #include <QVector>
 
@@ -102,6 +105,38 @@ Picked pickedOf(const QString& text);
 // alone it is the only pick; with `add` (Ctrl or Shift held) it is added,
 // or taken out when it was picked. Picks of another kind go.
 Picked clicked(const Picked& now, Kind kind, qint64 id, const EdgeIds& edge, bool add);
+
+// The edge loop through an edge (mitcad#7440): on both ways through each
+// vertex where four edges meet between quads, along the edge across from
+// the one it came by; an edge of an opening goes on along the opening where
+// one edge leads inwards. It ends at the cage's boundary, at a pole (a
+// vertex of another number of edges), beside a face that is no quad and
+// where it would meet itself, or closes. The edge given first, every edge
+// in the loop's direction; empty when the cage has no such edge.
+QVector<EdgeIds> edgeLoop(const Cage& cage, const EdgeIds& edge);
+// The strip of quads that runs from the face `from` to the face `to` beside
+// it, across the opposite edge of each quad, on past `to` and back past
+// `from`, until it closes, ends at the boundary or meets a face that is no
+// quad (mitcad#7440). Empty when the two share no edge or several, or `to`
+// is no quad.
+QVector<qint64> faceStrip(const Cage& cage, qint64 from, qint64 to);
+// A double-click on an element, `before` the picks before its first click:
+// an edge picks its loop (with `add` a loop not whole yet is added, a whole
+// one taken out), a face with `add` beside the one picked face the strip
+// through both. Everything else picks what one click does.
+Picked doubleClicked(const Cage& cage, const Picked& before, Kind kind, qint64 id, const EdgeIds& edge, bool add);
+// What a box dragged over the view catches of `kind` (mitcad#7440): the
+// elements that `seen` lets pick, by where `place` shows their vertices (not
+// finite: out of sight). A window catches what lies in it whole, a crossing
+// also what it touches.
+using ViewPlace = std::function<QPointF(qint64 vertex)>;
+using ViewSeen = std::function<bool(Kind kind, qint64 id, const EdgeIds& edge)>;
+Picked boxed(const Cage& cage, Kind kind, const QRectF& box, bool crossing, const ViewPlace& place,
+             const ViewSeen& seen);
+// The picks after a box: what it caught, or with `toggle` (Ctrl or Shift
+// held) the picks of `kind` with each element caught added or taken out.
+Picked boxPicked(const Picked& now, const Picked& caught, Kind kind, bool toggle);
+
 // The picks the cage still has (after an edit, an undo).
 Picked keptIn(const Picked& picked, const Cage& cage);
 
@@ -136,6 +171,7 @@ enum class Action {
   FillHole, // mitcad#1941
   Bridge,
   Transform, // mitcad#5529: turned and moved at once
+  Slide,     // mitcad#7440: edges slid over the faces beside them
 };
 QString actionKey(Action action); // "move", "rotate", ...: the choice's values
 std::optional<Action> actionOf(const QString& key);
@@ -144,6 +180,9 @@ std::optional<Action> actionOf(const QString& key);
 // (Transform, Move, Rotate, Scale: any; Crease, Uncrease: edges or vertices) or the
 // edit takes none (Symmetry).
 std::optional<Kind> onlyKind(Action action);
+// Whether the edit takes one edge alone (Insert Edge Loop, Delete Edge Loop,
+// Fill Hole): no loop and no box of several is picked for it.
+bool takesOneEdge(Action action);
 // Whether the edit takes picks of `kind`.
 bool takesKind(Action action, Kind kind);
 // The undo step an edit makes, as the model names it ("Extrude" of
@@ -179,7 +218,24 @@ struct Edit {
   // enough), and the rows of quads across the strip (1 to 100).
   bool loops = true;
   double segments = 1;
+  // Slide Edge (mitcad#7440): the part of the way to the next edge, to the
+  // left of the first picked edge (seen from outside) or, negative, to its
+  // right.
+  double slide = 0;
 };
+// How far Slide Edge goes at most, short of the next edge (the model's
+// SLIDE_MOST).
+constexpr double kSlideMost = 0.99;
+
+// Slide Edge's arrow: from the middle of the first picked edge towards the
+// next edge on its left; where it has a face on its right only, away from
+// the next edge there. `length`: that next edge's distance, mm.
+struct SlideWay {
+  Point from{};
+  Point direction{}; // unit
+  double length = 0;
+};
+std::optional<SlideWay> slideWay(const Cage& cage, const Picked& picked);
 
 // The `form.*` command of an edit of Form `form` on the picks (with
 // `preview`: the model answers with the edited cage and its limit mesh and

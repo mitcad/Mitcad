@@ -69,7 +69,13 @@ reaches that face, and cut by it (`RolledCutToEnd`); the stripe ends in a
 point on the edge. Before, the corner at the lens's tip was invalid. Where the
 ball's contact on the edge turns back before that (a wall that widens
 upwards), the walk ends there, its section tangent to that face, if that face
-bends away from the ball (6340).
+bends away from the ball (6340). The cut's curve on the blend is kept
+within the blend's surface, whose polynomials leave it at once past the
+point (7070).
+
+The sections crowd towards that point, where the projection of the cut on the
+blend may stray: the cut then takes the curve on the blend that the
+intersection made along with it (7105).
 
 ### 0173-chfi3d-stripe-computed-again-with-occt-inverse-where-rolling-walk-fails
 

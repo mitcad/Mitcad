@@ -49,7 +49,6 @@ wait-log '^Ribbon tab shown: ASSEMBLY$'
 wait-idle
 expect-cube-corner below at-right
 expect-ever '^Floating cube corner: below the rows$'
-screenshot '${MITCAD_TEST_WORK}/cube-corner-default-wide.png'
 mark
 click-visible-face
 wait-log '^Selected: 1 face '
@@ -78,7 +77,6 @@ wait-log '^Ribbon tab shown: SOLID$'
 window-resize 1280 720
 wait-idle
 expect-cube-corner below at-right
-screenshot '${MITCAD_TEST_WORK}/cube-corner-default-1280.png'
 mark
 window-resize 820 900
 wait-idle
@@ -94,7 +92,6 @@ wait-log '^Selected: [0-9]+ faces '
 wait-idle
 expect-clear-of-cube commandDock
 expect-cube-corner below at-right
-screenshot '${MITCAD_TEST_WORK}/cube-corner-narrow-selection.png'
 focus-widget modelView
 key Escape
 wait-idle
@@ -122,7 +119,6 @@ expect-cube-corner nested at-right
 expect-ever '^Floating cube corner: in ribbon at [0-9]+,[0-9]+ 143x143$'
 expect-ever '^Ribbon panel cut out: [0-9]+,[0-9]+ [0-9]+x[0-9]+$'
 expect-ever '^Ribbon search moved left: [0-9]+$'
-screenshot '${MITCAD_TEST_WORK}/cube-corner-compact-wide.png'
 mark
 click-visible-face
 wait-log '^Selected: 1 face '
@@ -132,7 +128,6 @@ wait-log '^Selected: [0-9]+ faces '
 wait-idle
 expect-clear-of-cube commandDock
 expect-cube-corner nested at-right
-screenshot '${MITCAD_TEST_WORK}/cube-corner-compact-selection.png'
 focus-widget modelView
 key Escape
 wait-idle
@@ -150,7 +145,6 @@ mark
 window-resize 1280 720
 wait-idle
 expect-cube-corner nested at-right
-screenshot '${MITCAD_TEST_WORK}/cube-corner-compact-1280.png'
 # Narrow on the Solid tab: the groups fill the panel; the cube below the
 # rows, the panel whole, the search back at the row's end. Wide again on
 # the Assembly tab: nested again.

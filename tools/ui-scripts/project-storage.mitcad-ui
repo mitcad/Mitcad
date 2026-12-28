@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # A project's Storage as one control (mitcad#2628): Local, Git and MitCad
 # Cloud in New Project and in Project Settings, MitCad Cloud only while it
-# is on, and Project Settings' storage change Local -> MitCad Cloud as Move
-# Project to MitCad Cloud did it. The shared steps against the stand-in
+# is on, and Project Settings' storage change Local -> MitCad Cloud, which is
+# Move Project to MitCad Cloud. The shared steps against the stand-in
 # service (mitcad-cli cloud test-server; MITCAD_CLOUD_SERVICE,
 # MITCAD_TEST_CLOUD_BROWSER and MITCAD_TEST_KEYCHAIN=off set by the
 # wrapper, MitCad Cloud off at the start). The wrapper makes the Local
@@ -16,8 +16,9 @@
 #      computer's fields go, and Create opens New Project in MitCad Cloud's
 #      card (My public projects), whose Cancel makes nothing.
 #   4. Project Settings offers MitCad Cloud; chosen, the dialog closes and
-#      the Start page's card in its move form asks the rest; Move moves the
-#      project to MitCad Cloud.
+#      the Start page's card in its move form asks the rest, as for Move
+#      Project to MitCad Cloud (cloud-move-project.mitcad-ui moves it);
+#      Cancel moves nothing.
 # Run by tools/ui-project-storage-test.sh (Linux),
 # tools/ui-windows-project-storage-test.ps1 (Windows) and
 # tools/ui-macos-project-storage-test.sh (macOS).
@@ -85,10 +86,11 @@ wait-idle
 expect-widget-property startAddCreate text 'Create'
 mark
 button '^Cancel$' startAddCancel
+wait-log '^Start page add card: canceled$' 10
 wait-idle
 expect-no-log '^Start page add card: made '
 
-# 4. Project Settings: Local -> MitCad Cloud moves the project.
+# 4. Project Settings: Local -> MitCad Cloud asks for the move.
 mark
 command file.project_settings
 focus-dialog '^Project Settings - Lamp$'
@@ -104,10 +106,11 @@ wait-log '^Start page add card: Move Lamp to My public projects$' 60
 wait-log '^Start page add card create at ' 30
 wait-idle
 expect-widget-property startAddCreate text 'Move'
-mark
-button '^Move$' startAddCreate
-wait-log '^Start page add card: moving Lamp as Lamp ' 10
-wait-log '^Cloud spaces: moved the local project Lamp to MitCad Cloud$' 120
-wait-log '^Cloud: moved Lamp, ' 60
 expect-no-log '^Project Settings: stopped syncing'
+# Moving it from here is cloud-move-project.mitcad-ui's.
+mark
+button '^Cancel$' startAddCancel
+wait-log '^Start page add card: canceled$' 10
+wait-idle
+expect-no-log '^Start page add card: moving '
 expect-never 'TestDriver: FAIL'

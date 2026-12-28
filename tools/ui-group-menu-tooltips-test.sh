@@ -129,7 +129,8 @@ more_menu() {
 # check_render LAYOUT: the Render workspace's Output stage, its Output
 # group's ˅ menu (Ribbon::createContentGroup, mitcad#5582); the pointer
 # rests on the Check Now row (its "Ribbon menu row renderOutput
-# render-check at x,y") until the menu's tooltip for it is logged.
+# render-check at x,y") until the menu's tooltip for it is logged. Then the
+# Design workspace again, its toolbar in place.
 check_render() {
   local layout=$1 at x y shown
   echo "--- Render › Output ˅ ($layout)"
@@ -152,22 +153,20 @@ check_render() {
     ui_fail "$layout, Render › Output: the Check Now row's tooltip is '$shown', expected '$CHECK'"
   echo "ok   $layout, Render › Output: the Check Now row shows '$shown'"
   ui_step "close it (Esc)"                 ui_key Escape
+  ui_mark
+  ui_step "the Design workspace"           ui_workspace DESIGN
+  ui_expect_new "Ribbon SOLID/MODIFY at " "$layout: the Solid tab's groups in place again"
 }
 
 ui_start_display
+# check_menus last: it ends in a sketch, where the workspace cannot change.
 ui_start_app
+check_render "Docked"
 check_menus "Docked"
 ui_stop_app
 ui_start_app --chrome=floating
 more_menu
-check_menus "Floating"
-ui_stop_app
-# The Render groups in a window of their own each (check_menus ends in a
-# sketch, where the workspace cannot change).
-ui_start_app
-check_render "Docked"
-ui_stop_app
-ui_start_app --chrome=floating
 check_render "Floating"
+check_menus "Floating"
 
 ui_finish "UI group menu tooltips test"

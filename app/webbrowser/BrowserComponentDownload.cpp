@@ -15,6 +15,8 @@
 #include <QUrl>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
+
 namespace mitcad {
 namespace {
 
@@ -171,7 +173,7 @@ void BrowserComponentDownload::cancel() {
 }
 
 void BrowserComponentDownload::fail(const QString& message) {
-  qWarning().noquote() << QStringLiteral("Component from Web: %1").arg(message);
+  qWarning().noquote() << QStringLiteral("Component from Web: %1").arg(logname::text(message));
   emit failed(message);
 }
 

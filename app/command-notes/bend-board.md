@@ -31,9 +31,15 @@ and `hinge`. It bends a board that Kerf Cuts cut around each kerf. Its icon
   `other_way`) ends its degrees with `the other way`: `KerfCuts2: bent 90°
   the other way · kerfs 0.09 mm open`, and on a partial line `bent 45° of 90°
   the other way · 1 hinge at 45° · …`. A target past 360° (a helix) says the
-  turns in place of the degrees, `bent 1.5 turns` (partial: `bent 0.9 of 1.5
-  turns`), and carries no `the other way`. Lengths in the document's unit,
-  three significant digits.
+  turns in place of the degrees, `KerfCuts1: turns bent: 1.5 · …` (partial:
+  `turns bent: 0.9 of 1.5`; the number after the words, as it may have
+  decimals, which `%n` does not take), and carries no `the other way`.
+  Lengths in the document's unit, three significant digits, with a
+  nonbreaking space before the unit (in the log too).
+- Each result line is one whole text of the catalogs, a text for each kind
+  of bend (`bendResultLine`, `commands/BoardResultLines.cpp`; Kerf Cuts'
+  lines are `kerfCutsResultLines` there): only names, numbers and sizes go
+  into its placeholders, never another translated text (mitcad#7087).
 - Live preview of the bent board; OK adds `BendBoard1` (`Added bend board,
   2 bend(s)` in the log, the count of checked rows). Editing it loads the board (where its first Kerf
   Cuts cuts), the bends at their Amounts (checked) and the board's other

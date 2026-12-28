@@ -794,3 +794,45 @@ fn a_transform_turns_and_moves_as_one_step() {
     assert!(error.contains("nothing is selected"), "{error}");
     assert_eq!(undo_label(&doc), "Add Form1");
 }
+
+/// Edit Form's Slide Edge (mitcad#7440): a ring of a cylinder cage slid
+/// towards the next one. The preview shows the edit and changes nothing,
+/// the edit is one undo step that one undo takes back whole, and a slide
+/// without a clear way leaves no step.
+#[test]
+fn a_loop_slides_as_one_step() {
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!({"cmd": "form.create", "primitive":
+               {"type": "cylinder", "diameter": 40, "height": 60, "segments": 8, "rows": 3}}),
+    );
+    let before = cage(&doc, "F1");
+    let ring: Vec<[i64; 2]> = (0..8).map(|k| [9 + k, 9 + (k + 1) % 8]).collect();
+    let slide = json!({"cmd": "form.slide", "form": "F1", "edges": ring, "by": 0.25});
+    let mut preview = slide.clone();
+    preview["preview"] = json!(true);
+    let previewed = command(&mut doc, preview);
+    assert_eq!(undo_label(&doc), "Add Form1");
+    assert_eq!(cage(&doc, "F1"), before);
+
+    let slid = command(&mut doc, slide);
+    assert_eq!(slid["moved"].as_array().unwrap().len(), 8);
+    assert_eq!(undo_label(&doc), "Slide Edge in Form1");
+    let after = cage(&doc, "F1");
+    for v in 9..=16 {
+        // From z -10 a quarter of the 20 mm to the next ring.
+        assert!((position(&after, v)[2] + 5.0).abs() < 1e-9);
+    }
+    assert_eq!(previewed["cage"]["vertices"], after["vertices"]);
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(cage(&doc, "F1"), before);
+
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "form.slide", "form": "F1", "edges": [[9, 10], [13, 14]], "by": 0.25}),
+    );
+    assert!(error.contains("do not meet"), "{error}");
+    assert_eq!(undo_label(&doc), "Add Form1");
+    assert_eq!(cage(&doc, "F1"), before);
+}

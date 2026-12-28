@@ -32,8 +32,8 @@ fn done(repo: &ProjectRepo, mut command: Value) -> Value {
 }
 
 /// Runs a write that must be refused with `class`, changing nothing:
-/// HEAD and the folder's files stay.
-fn refused(repo: &ProjectRepo, mut command: Value, class: &str) -> Value {
+/// HEAD and the folder's files with their contents stay.
+pub(super) fn refused(repo: &ProjectRepo, mut command: Value, class: &str) -> Value {
     command["author"] = json!(AUTHOR);
     let head = repo.head_commit().unwrap();
     let before = files_of(repo.root());
@@ -408,7 +408,7 @@ fn refused_additions_change_nothing() {
 }
 
 #[test]
-fn files_over_100_mib_are_recorded_only_when_allowed() {
+fn files_over_100_mib_are_refused_without_allow_large() {
     let scratch = Scratch::new("files-large");
     let repo = empty_project(&scratch);
     // A sparse file: large without writing its bytes.

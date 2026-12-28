@@ -256,6 +256,12 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // No pixel of a colour inside a polygon of model points on the screen
     // (mitcad#5779: a region's outline along a curve of another colour).
     {"expect-view-color-absent", 4, -1, TestDriver::kIdle},
+    // Every pixel inside a polygon of model points on the screen near a
+    // colour, or none bluer than its red by more than a limit (mitcad#7104:
+    // what shows in thin specks through a plate).
+    {"expect-view-area", 5, -1, TestDriver::kIdle},
+    // At least ten such pixels there (mitcad#6991: a selected vertex's ball).
+    {"expect-view-color-present", 4, -1, TestDriver::kIdle},
     // Every body's object in the look the body asks for (mitcad#6848).
     {"expect-drawn-looks", 1, 2, TestDriver::kIdle},
     // That comparison and the view's own tried on objects given another
@@ -516,6 +522,9 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
   } else if (name == QLatin1String("capture-view-target")) {
     auto* view = qobject_cast<OcctViewer*>(viewer());
     if (!view || !view->isValid()) { fail(line, QStringLiteral("capture-view-target requires an initialized viewport")); return; }
+    // The view at rest, as capture-view-orientation has it: a glide still on
+    // its way ends where it was going first (mitcad#7005).
+    view->settleCamera();
     const gp_Pnt target = view->camera().target;
     m_vars[a.at(0)] = QStringLiteral("%1,%2,%3").arg(target.X(), 0, 'g', 17)
         .arg(target.Y(), 0, 'g', 17).arg(target.Z(), 0, 'g', 17);
@@ -1201,11 +1210,41 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
                              .arg(samples - wrong)
                              .arg(samples)
                              .arg(lineColor.name(), otherColor.name());
+          // Where the camera puts the line, in device pixels, and the sizes
+          // and the target that place comes from (mitcad#6673): a line drawn
+          // beside it is told from one not drawn. First, as a test runner
+          // quotes only the start of a long line.
+          const QPointF end = start + span;
+          const gp_Pnt target = view->camera().target;
+          m_waitDetail += QStringLiteral(" (line %1,%2 to %3,%4, frame %5x%6, view %7x%8, target %9)")
+                              .arg(start.x(), 0, 'f', 2)
+                              .arg(start.y(), 0, 'f', 2)
+                              .arg(end.x(), 0, 'f', 2)
+                              .arg(end.y(), 0, 'f', 2)
+                              .arg(frame.width())
+                              .arg(frame.height())
+                              .arg(qRound(view->width() * ratio))
+                              .arg(qRound(view->height() * ratio))
+                              .arg(QStringLiteral("%1,%2,%3")
+                                       .arg(target.X(), 0, 'f', 2)
+                                       .arg(target.Y(), 0, 'f', 2)
+                                       .arg(target.Z(), 0, 'f', 2));
           if (wrong > 0) {
-            m_waitDetail += QStringLiteral(", the first other one %1 at %2,%3")
+            // The frame's pixels in a row, 3 columns either side of the
+            // first other one.
+            const auto rowAround = [&frame, &firstWrong](int dy) {
+              QStringList row;
+              for (int dx = -3; dx <= 3; ++dx) {
+                const QPoint around = firstWrong + QPoint(dx, dy);
+                row << (frame.rect().contains(around) ? frame.pixelColor(around).name() : QStringLiteral("-"));
+              }
+              return row.join(QLatin1Char(' '));
+            };
+            m_waitDetail += QStringLiteral(", the first other one %1 at %2,%3, in its row %4")
                                 .arg(firstColour.name())
                                 .arg(firstWrong.x())
-                                .arg(firstWrong.y());
+                                .arg(firstWrong.y())
+                                .arg(rowAround(0));
             m_waitDetail += QStringLiteral(", the longest run %1 pixel(s), at most %2 let through")
                                 .arg(longestRun)
                                 .arg(mostRun);
@@ -1218,12 +1257,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
                                 .arg(place.Y(), 0, 'f', 3)
                                 .arg(place.Z(), 0, 'f', 3);
             for (int dy = -4; dy <= 4; ++dy) {
-              QStringList row;
-              for (int dx = -3; dx <= 3; ++dx) {
-                const QPoint around = firstWrong + QPoint(dx, dy);
-                row << (frame.rect().contains(around) ? frame.pixelColor(around).name() : QStringLiteral("-"));
-              }
-              m_waitDetail += QStringLiteral("; row %1: %2").arg(firstWrong.y() + dy).arg(row.join(QLatin1Char(' ')));
+              m_waitDetail += QStringLiteral("; row %1: %2").arg(firstWrong.y() + dy).arg(rowAround(dy));
             }
           }
           return solid;
@@ -1937,7 +1971,8 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
         6,
         QStringLiteral("the selected face steps in brightness inside (a pattern of its triangles), or is not filled"),
         [this] { qDebug().noquote() << QStringLiteral("TestDriver: view face unstepped: %1").arg(m_waitDetail); });
-  } else if (name == QLatin1String("expect-view-color-absent")) {
+  } else if (name == QLatin1String("expect-view-color-absent") ||
+             name == QLatin1String("expect-view-color-present")) {
     // expect-view-color-absent <colour> <x,y,z> <x,y,z> <x,y,z> [<x,y,z> …]
     // (mitcad#5779): in the view's own frame, no device pixel whose centre
     // lies inside the polygon the model points make on the screen (in
@@ -1946,6 +1981,10 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
     // colour as namedViewColor reads it (a view colour role's name or
     // #rrggbb). For a region's blue outline that showed in stretches along
     // a fully constrained curve of another colour as the view turned.
+    // expect-view-color-present, with the same arguments (mitcad#6991): at
+    // least kLeast pixels there are. For a marker drawn as rings, a selected
+    // vertex's ball, whose middle pixel is not in its colour.
+    const bool present = name == QLatin1String("expect-view-color-present");
     const QColor color = namedViewColor(a.at(0));
     std::vector<gp_Pnt> corners;
     bool parsed = color.isValid();
@@ -1955,11 +1994,11 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
       corners.push_back(point);
     }
     if (!parsed) {
-      fail(line, QStringLiteral("expect-view-color-absent <colour> <x,y,z> <x,y,z> <x,y,z> [<x,y,z> …]"));
+      fail(line, QStringLiteral("%1 <colour> <x,y,z> <x,y,z> <x,y,z> [<x,y,z> …]").arg(name));
       return;
     }
     whenReady(
-        [this, color, corners] {
+        [this, color, corners, present] {
           auto* view = qobject_cast<OcctViewer*>(viewer());
           if (view == nullptr || m_main.isNull()) {
             m_waitDetail = QStringLiteral("no 3D view");
@@ -1978,6 +2017,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           constexpr int kNear = 40;
+          constexpr int kLeast = 10;
           int inside = 0;
           int found = 0;
           QPoint first;
@@ -2008,10 +2048,99 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
                                 .arg(first.x())
                                 .arg(first.y());
           }
-          return inside > 0 && found == 0;
+          return inside > 0 && (present ? found >= kLeast : found == 0);
         },
-        6, QStringLiteral("the view shows %1 inside the polygon").arg(a.at(0)),
-        [this] { qDebug().noquote() << QStringLiteral("TestDriver: view color absent: %1").arg(m_waitDetail); });
+        6,
+        (present ? QStringLiteral("the view does not show %1 inside the polygon")
+                 : QStringLiteral("the view shows %1 inside the polygon"))
+            .arg(a.at(0)),
+        [this, present] {
+          qDebug().noquote() << QStringLiteral("TestDriver: view color %1: %2")
+                                    .arg(present ? QStringLiteral("present") : QStringLiteral("absent"), m_waitDetail);
+        });
+  } else if (name == QLatin1String("expect-view-area")) {
+    // expect-view-area near <colour> <most> <x,y,z> <x,y,z> <x,y,z> […] |
+    // expect-view-area no-bluer <most> <x,y,z> <x,y,z> <x,y,z> […]
+    // (mitcad#7104): in the view's own frame, every device pixel whose
+    // centre lies inside the polygon the model points make on the screen (in
+    // their order; its part inside the frame) is off the colour by at most
+    // <most> (the three channels' differences added up), or has its blue
+    // above its red by at most <most>. A selection or an edge that shows
+    // through a face covers a sample or two of a pixel here and there, which
+    // one probed pixel can miss; the selection's blue adds 30 and more to a
+    // pixel's blue over its red with one sample of four, the grey faces and
+    // their edges stay under 20.
+    const bool byColor = a.at(0) == QLatin1String("near");
+    const int numberAt = byColor ? 2 : 1;
+    const QColor color = byColor ? namedViewColor(a.at(1)) : QColor(Qt::black);
+    std::vector<gp_Pnt> corners;
+    double most = 0.0;
+    bool parsed = (byColor || a.at(0) == QLatin1String("no-bluer")) && color.isValid() &&
+                  toNumber(a.at(numberAt), most) && most >= 0.0;
+    for (int i = numberAt + 1; parsed && i < a.size(); ++i) {
+      gp_Pnt point;
+      parsed = modelPoint(a.at(i), point);
+      corners.push_back(point);
+    }
+    if (!parsed || corners.size() < 3) {
+      fail(line, QStringLiteral("expect-view-area near <colour> <most> | no-bluer <most>, "
+                                "<x,y,z> <x,y,z> <x,y,z> [<x,y,z> …]"));
+      return;
+    }
+    whenReady(
+        [this, byColor, color, most, corners] {
+          auto* view = qobject_cast<OcctViewer*>(viewer());
+          if (view == nullptr || m_main.isNull()) {
+            m_waitDetail = QStringLiteral("no 3D view");
+            return false;
+          }
+          view->settleCamera();
+          const QImage frame = view->grabFramebuffer();
+          const qreal ratio = view->devicePixelRatioF();
+          QPolygonF polygon;
+          for (const gp_Pnt& corner : corners) {
+            polygon << view->toWidgetF(corner) * ratio;
+          }
+          const QRect bounds = polygon.boundingRect().toAlignedRect().intersected(frame.rect());
+          if (frame.isNull() || bounds.isEmpty()) {
+            m_waitDetail = QStringLiteral("the polygon lies outside the view's frame");
+            return false;
+          }
+          int inside = 0;
+          int over = 0;
+          int worst = std::numeric_limits<int>::min();
+          QPoint worstAt;
+          QColor worstColor;
+          for (int y = bounds.top(); y <= bounds.bottom(); ++y) {
+            for (int x = bounds.left(); x <= bounds.right(); ++x) {
+              if (!polygon.containsPoint(QPointF(x + 0.5, y + 0.5), Qt::OddEvenFill)) {
+                continue;
+              }
+              ++inside;
+              const QColor seen = frame.pixelColor(x, y);
+              const int off = byColor ? std::abs(seen.red() - color.red()) + std::abs(seen.green() - color.green()) +
+                                            std::abs(seen.blue() - color.blue())
+                                      : seen.blue() - seen.red();
+              over += off > most ? 1 : 0;
+              if (off > worst) {
+                worst = off;
+                worstAt = QPoint(x, y);
+                worstColor = seen;
+              }
+            }
+          }
+          m_waitDetail = QStringLiteral("%1 pixels inside, %2 over %3, the most %4: %5 at %6,%7")
+                             .arg(inside)
+                             .arg(over)
+                             .arg(most)
+                             .arg(inside > 0 ? worst : 0)
+                             .arg(worstColor.name())
+                             .arg(worstAt.x())
+                             .arg(worstAt.y());
+          return inside > 0 && over == 0;
+        },
+        6, QStringLiteral("the view's pixels inside the polygon are not %1 %2").arg(a.at(0), a.at(numberAt)),
+        [this] { qDebug().noquote() << QStringLiteral("TestDriver: view area: %1").arg(m_waitDetail); });
   }
 }
 

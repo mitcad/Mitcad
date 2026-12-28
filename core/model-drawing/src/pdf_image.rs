@@ -195,7 +195,7 @@ fn jpeg(bytes: &[u8]) -> Result<PdfImage, String> {
                 3 => ("/DeviceRGB", ""),
                 // Adobe's CMYK JPEG files store their samples inverted.
                 4 => ("/DeviceCMYK", " /Decode [1 0 1 0 1 0 1 0]"),
-                n => return Err(format!("a JPEG file of {n} colour components")),
+                n => return Err(format!("a JPEG file of {n} color components")),
             };
             if width == 0 || height == 0 {
                 return Err("the JPEG file has no pixels".to_owned());
@@ -423,7 +423,7 @@ fn decode_png(bytes: &[u8]) -> Result<Raster, String> {
         2 => 3,
         4 => 2,
         6 => 4,
-        other => return Err(format!("a PNG file of colour type {other}")),
+        other => return Err(format!("a PNG file of color type {other}")),
     };
     let valid = match colour {
         0 => matches!(depth, 1 | 2 | 4 | 8 | 16),

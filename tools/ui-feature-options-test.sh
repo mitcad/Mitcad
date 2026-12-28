@@ -67,6 +67,9 @@ ui_expect_log "Panel Fillet input sets.0.knots at" "its knots shown"
 ui_expect_log "Panel Fillet add control at" "the control radii shown"
 ui_step "first control radius 2"           ui_type_in "Panel Fillet input sets.0.radius" "2"
 ui_step "last control radius 4"            ui_type_in "Panel Fillet input sets.0.end" "4"
+# The plus is on the Control Radii row, which a short Command card has
+# scrolled below its view (mitcad#5991): the row revealed first.
+ui_panel_reveal "Panel Fillet input control"
 ui_step "add a control radius"             ui_click_logged "Panel Fillet add control"
 ui_expect_log "Panel Fillet input control.0.radius at" "the control radius row"
 ui_mark

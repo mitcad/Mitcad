@@ -36,4 +36,22 @@ std::vector<ModelCurve> face_outline(const Shape& shape, const std::string& name
 // silhouette seen end on (a line along `direction`) is left out.
 std::vector<ModelCurve> face_silhouettes(const TopoDS_Face& face, const gp_Dir& direction);
 
+// The curves on a face where its draft along `direction` is `angle` (radians,
+// between -90 and 90 degrees; mitcad#7003): where the face's normal out of
+// the material has normal . direction = sin(angle), so that a positive angle
+// is where the face narrows along the direction, as a positive draft does.
+// At 0 they are face_silhouettes' curves, found the same way; a face whose
+// draft is `angle` everywhere (a plane, a cone about the direction) has none.
+// A cylinder's and a cone's are exact lines, those of a surface of revolution
+// about the direction exact circles; those walked over another face are cubic
+// B-splines within 0.0000001 mm of it (isocline_fit.hpp), not the outline
+// edges' approximation. Throws when the search on a face fails.
+std::vector<ModelCurve> face_isoclines(const TopoDS_Face& face, const gp_Dir& direction, double angle);
+
+// face_isoclines of the faces the names resolve to, each face once in that
+// order; no names: of every face of the shape, in its order. The curves of
+// neighbouring faces that meet at an edge are not joined here.
+std::vector<ModelCurve> isoclines(const Shape& shape, const std::vector<std::string>& faces,
+                                  const gp_Dir& direction, double angle);
+
 } // namespace mitcad::geometry

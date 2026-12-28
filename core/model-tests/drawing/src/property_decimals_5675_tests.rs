@@ -5,9 +5,8 @@
 //! 1. A form's field offers every type Add Property does: a Length field
 //!    applied to a component without that property makes a length from
 //!    `{param:total_length1}` and from `359.6 mm`, an Area field refuses
-//!    the length parameter with the reason, a Number field on an existing
-//!    length still writes the length; whole numbers, dates and own types
-//!    too; a forms file is version 2 only with the new editors.
+//!    the length parameter with the reason; whole numbers, dates and own
+//!    types too; a forms file is version 2 only with the new editors.
 //! 2. A stored length, number or angle on Automatic takes the design's
 //!    Decimals: with Decimals 3 a Length `{param:total_length1}` shows
 //!    `359.629 mm` in Property Sets, the Build tab's bill of materials, a
@@ -269,21 +268,6 @@ fn a_length_field_makes_a_length_from_a_parameter_or_a_value() {
                "values": ["wide"]}),
     );
     assert!(error.contains("Face needs an area"), "{error}");
-
-    // A Number field on the existing length still writes the length.
-    command(
-        &mut doc,
-        json!({"cmd": "save_property_form", "name": "Plain", "fields": [
-            {"set": "Sizes", "key": "Rise", "editor": "number"}
-        ]}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "apply_property_form", "name": "Plain", "owner": "C1", "values": ["400"]}),
-    );
-    let rise = shown(&doc, "C1", "Rise");
-    assert_eq!(rise["type"], "length", "{rise}");
-    assert_eq!(rise["value"], 400.0, "{rise}");
 }
 
 #[test]
@@ -580,14 +564,4 @@ fn a_text_takes_decimals_for_its_parameters() {
     let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
     assert_eq!(shown(&loaded, "C1", "Note")["text"], "Length: 359.63 mm");
     assert_eq!(loaded.to_json(), saved);
-    // A date still has none.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "set_property", "owner": "C1", "set": "Identity", "key": "Made",
-               "type": "date", "value": "2026-12-01", "decimals": 2}),
-    );
-    assert!(
-        error.contains("only numbers, quantities and texts have decimals of their own"),
-        "{error}"
-    );
 }

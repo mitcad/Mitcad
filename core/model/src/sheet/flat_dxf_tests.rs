@@ -158,6 +158,8 @@ fn seams_are_joined_and_each_contour_is_written_once() {
     for layer in [CUT_OUTER, CUT_INNER, BEND_UP, BEND_DOWN] {
         assert!(back.layer(layer).is_some(), "{layer}");
     }
+    // The down bends' colour (red, 1), written with the layer.
+    assert_eq!(back.layer(BEND_DOWN).unwrap().color, 1);
     assert_eq!(back.entities.len(), 6);
 }
 
@@ -364,7 +366,7 @@ fn a_curved_contour_is_measured_along_the_curve() {
             SegmentGeometry::Ellipse {
                 center: [0.0, 0.0],
                 major_radius: 5.0,
-                minor_radius: 5.0,
+                minor_radius: 3.0,
                 rotation: 0.3,
             },
         )],
@@ -373,9 +375,8 @@ fn a_curved_contour_is_measured_along_the_curve() {
         loops: vec![ellipse],
     }])
     .unwrap();
-    assert!(
-        (lengths.outer - 10.0 * std::f64::consts::PI).abs() < 1e-6,
-        "{lengths:?}"
-    );
+    // 4 a E(e), the complete elliptic integral of the second kind, for the
+    // radii 5 and 3 (e = 0.8).
+    assert!((lengths.outer - 25.526_998_863).abs() < 1e-6, "{lengths:?}");
     assert_eq!(lengths.inner, 0.0);
 }

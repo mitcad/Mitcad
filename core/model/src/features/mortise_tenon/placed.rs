@@ -71,8 +71,8 @@ pub(crate) fn part<K: Kernel>(
     // on the assembly's structure, which the placements and the body read
     // do not show: an occurrence placed since, or a link, makes the cached
     // result stale (as an Envelope's source, mitcad#1321).
-    ctx.reads.push(crate::recompute::Read::Assembly(
-        super::super::extrude_scope::assembly_key(&ctx.env),
+    ctx.reads.push(crate::recompute::Read::Structure(
+        super::super::extrude_scope::structure_key(&ctx.env),
     ));
     let assembly = ctx.env.assembly;
     let component = crate::joints::path_component(assembly, ctx.component(), &path.0)

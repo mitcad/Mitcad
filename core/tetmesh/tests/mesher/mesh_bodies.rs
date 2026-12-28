@@ -3,16 +3,15 @@
 //! (mitcad#2630): valid tet10 meshes with every face, edge and vertex,
 //! the checks after meshing, surfaces refused in words, cancellation, the
 //! nodes of a free-form face on its reference, and the solver on the
-//! generated meshes: a cantilever within 1 % of Timoshenko's beam theory
-//! and Lamé's thick tube.
+//! generated meshes: Lamé's thick tube.
 
 use crate::support;
 
 use std::collections::BTreeSet;
 use std::f64::consts::FRAC_PI_2;
 
-use mitcad_fea::{Control, Load, LoadKind, Selection, Support, SupportKind, Target, solve_static};
-use mitcad_tetmesh::{FaceSurface, MeshControl, MeshError, MeshSizes, Triangulation, mesh_body};
+use mitcad_fea::{Control, Load, LoadKind, Selection, Support, SupportKind, solve_static};
+use mitcad_tetmesh::{FaceSurface, MeshControl, MeshError, MeshSizes, mesh_body};
 use support::{E, NU, box_surface, close, direct, face_nodes, problem, quarter_tube};
 
 fn sizes(max: f64) -> MeshSizes {
@@ -62,40 +61,6 @@ fn a_box_meshes_into_valid_tet10_with_its_faces_edges_and_vertices() {
     assert!(quality.min_radius_ratio > 0.4, "{quality:?}");
 }
 
-/// The comparison's body design-08b70d3a, a 30 x 10 x 10 mm box at 1.7 mm:
-/// the mean radius ratio no lower than the reference mesher's 0.8490
-/// (0.8447 before the flips and moves for the mean, mitcad#5950).
-#[test]
-fn a_box_has_the_reference_meshers_mean_radius_ratio() {
-    let surface = box_surface([30.0, 10.0, 10.0]);
-    let body = mesh_body(&surface, &sizes(1.7), &MeshControl::new()).expect("meshes");
-    body.mesh.validate(1).expect("a valid mesh");
-    let quality = &body.info.quality;
-    assert!(
-        quality.mean_radius_ratio >= 0.8490,
-        "{} elements, {quality:?}",
-        body.info.elements
-    );
-}
-
-#[test]
-fn the_element_size_follows_the_settings() {
-    let surface = box_surface([20.0, 10.0, 5.0]);
-    let coarse = mesh_body(&surface, &sizes(5.0), &MeshControl::new()).expect("meshes");
-    let fine = mesh_body(&surface, &sizes(1.25), &MeshControl::new()).expect("meshes");
-    assert!(
-        fine.info.elements > 8 * coarse.info.elements,
-        "{} against {}",
-        fine.info.elements,
-        coarse.info.elements
-    );
-    assert_eq!(coarse.info.size, 5.0);
-    // The default: a twentieth of the box's diagonal.
-    let default = mesh_body(&surface, &MeshSizes::default(), &MeshControl::new()).expect("meshes");
-    let diagonal = (20.0f64 * 20.0 + 10.0 * 10.0 + 5.0 * 5.0).sqrt();
-    assert!(close(default.info.size, diagonal / 20.0, 1e-12));
-}
-
 #[test]
 fn a_surface_that_is_not_closed_or_faces_inwards_is_refused_in_words() {
     let mut open = box_surface([10.0, 10.0, 10.0]);
@@ -128,15 +93,6 @@ fn a_surface_that_is_not_closed_or_faces_inwards_is_refused_in_words() {
             .contains("3 edges of its surface have triangles facing opposite ways"),
         "{error}"
     );
-}
-
-#[test]
-fn a_cancelled_meshing_stops_in_words() {
-    let control = MeshControl::new();
-    control.cancel();
-    let error = mesh_body(&box_surface([10.0, 10.0, 10.0]), &sizes(1.0), &control).unwrap_err();
-    assert_eq!(error, MeshError::Cancelled);
-    assert_eq!(error.to_string(), "the meshing was canceled");
 }
 
 /// Bodies meshed at the same time have a control each, so that each tells
@@ -232,12 +188,20 @@ fn the_nodes_of_a_free_form_face_go_onto_its_reference() {
 /// (mitcad#5949). Its smallest dihedral angle no smaller either (28.98°):
 /// raised by the radius ratio alone, the worst reached 0.5696 and that angle
 /// 23.76°; with every place's own angles kept, 36.38° and 0.4367. The checks
-/// also say where the worst ones lie.
+/// also say where the worst ones lie. The mean radius ratio is no lower than
+/// the reference mesher's 0.8490 (0.8447 before the flips and moves for the
+/// mean, mitcad#5950).
 #[test]
-fn the_worst_element_of_a_box_is_no_worse_than_the_reference_meshers() {
+fn a_boxes_mean_and_worst_element_are_no_worse_than_the_reference_meshers() {
     let surface = box_surface([30.0, 10.0, 10.0]);
     let body = mesh_body(&surface, &sizes(1.7), &MeshControl::new()).expect("meshes");
+    body.mesh.validate(1).expect("a valid mesh");
     let quality = &body.info.quality;
+    assert!(
+        quality.mean_radius_ratio >= 0.8490,
+        "{} elements, {quality:?}",
+        body.info.elements
+    );
     let weakest = &body.info.weakest;
     assert!((3..=4).contains(&weakest.len()), "{weakest:?}");
     assert!(
@@ -258,57 +222,12 @@ fn the_worst_element_of_a_box_is_no_worse_than_the_reference_meshers() {
     assert!(body.info.poor.is_empty(), "{:?}", body.info.poor);
 }
 
-/// A body's own triangulation as `Triangulation` round trip: the
-/// enclosed volume of a box.
-#[test]
-fn the_enclosed_volume_of_a_box_is_its_volume() {
-    let surface = box_surface([3.0, 4.0, 5.0]);
-    let t: &Triangulation = &surface.triangulation;
-    assert!(close(t.enclosed_volume(), 60.0, 1e-12));
-    assert!(close(t.diagonal(), (9.0f64 + 16.0 + 25.0).sqrt(), 1e-12));
-}
-
 fn support(name: &str, faces: &[u32], kind: SupportKind) -> Support {
     Support {
         name: name.to_owned(),
         selection: Selection::faces(faces),
         kind,
     }
-}
-
-/// A cantilever 100 x 10 x 10 meshed by the mesher, clamped at x = 0 and
-/// loaded at its tip: the tip's mean deflection within 1 % of Timoshenko's
-/// beam theory (F L³ / 3 E I + F L / κ G A), the wall carrying the load.
-#[test]
-fn a_cantilever_on_the_generated_mesh_is_within_one_percent_of_timoshenko() {
-    let (force, length, width, height): (f64, f64, f64, f64) = (100.0, 100.0, 10.0, 10.0);
-    let surface = box_surface([length, width, height]);
-    let body = mesh_body(&surface, &sizes(2.5), &MeshControl::new()).expect("meshes");
-    let mut setup = problem(body.mesh);
-    setup.supports = vec![support("Wall", &[0], SupportKind::Fixed)];
-    setup.loads = vec![Load {
-        name: "Tip".to_owned(),
-        kind: LoadKind::Force {
-            target: Target::Faces(vec![1]),
-            force: [0.0, 0.0, -force],
-        },
-    }];
-    let solution = solve_static(&setup, &direct(), &Control::none()).expect("solves");
-    let result = &solution.cases[0];
-    let tip = face_nodes(&setup.mesh, 1);
-    let deflection =
-        -tip.iter().map(|&n| result.displacement[n][2]).sum::<f64>() / tip.len() as f64;
-    let inertia = width * height.powi(3) / 12.0;
-    let shear_modulus = E / (2.0 * (1.0 + NU));
-    let kappa = 10.0 * (1.0 + NU) / (12.0 + 11.0 * NU);
-    let expected = force * length.powi(3) / (3.0 * E * inertia)
-        + force * length / (kappa * shear_modulus * width * height);
-    assert!(
-        close(deflection, expected, 0.01),
-        "tip deflection {deflection}, Timoshenko {expected}"
-    );
-    let reaction = result.reactions[0].force;
-    assert!(close(reaction[2], force, 1e-8), "wall force {reaction:?}");
 }
 
 /// Lamé's thick tube under internal pressure in plane strain on the

@@ -208,9 +208,8 @@ chain without the patch; their other bodies are as before the extension.
   pockets; since mitcad#2936 the rounded vase (by hand, 12 faces, the point
   between the side's and the cone's offsets in the wall).
 - `geometry.shell_own_thickness_to_opening`
-  (`test_shell_own_thickness_to_opening.cpp`), MitCad's shell: the vase,
-  the plate and (mitcad#2914) the chamfered vase with their flange top in a
-  row of its own, the volumes, the inside of the flange top's wall at
+  (`test_shell_own_thickness_to_opening.cpp`), MitCad's shell: the vase
+  with its flange top in a row of its own, the volumes, the inside of the flange top's wall at
   8 - own, and at 8 no note (since mitcad#3891: the faces whose inside the
   flange top's wall fills lie within it; before, noted as left solid); at 8.01 the vase and the plate refused in words, the wall reaching
   0.01 mm through the opening (mitcad#2914); the rounded vase (mitcad#2936,

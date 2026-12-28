@@ -66,13 +66,14 @@ EOF
 "$CLI" run "$WORK/bracket.json" --save "$WORK/bracket.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
-# view_dump name: a dump of the screen and the view's place in it.
+# view_dump name: a dump of the screen and the place in it of the view's
+# room no card covers (ui_free_area, mitcad#5991: the cards' own changes
+# are not the view's highlight, and the face check's share is of what
+# the view shows).
 view_dump() {
-  local area
   ui_sync
   xwd -root -silent > "$WORK/$1.xwd" || ui_fail "no screenshot"
-  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-  read -r _ _ VX VY VW VH <<< "$area"
+  read -r VX VY VW VH <<< "$(ui_free_area)"
 }
 
 # changed_in_view name: how many of the view's pixels differ from the dump

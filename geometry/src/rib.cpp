@@ -1692,7 +1692,8 @@ occ::handle<Geom2d_Curve> offset_of(const WebCurve& w, double offset) {
   const occ::handle<Geom2d_Curve> exact = new Geom2d_OffsetCurve(w.flat, -offset, true);
   try {
     Geom2dConvert_ApproxCurve approximation(exact, 1.0e-7, GeomAbs_C1, 400, 9);
-    if (approximation.IsDone() && approximation.HasResult()) {
+    // A result that misses its tolerance is one too (mitcad#7052).
+    if (approximation.IsDone() && approximation.HasResult() && approximation.MaxError() <= 1.0e-6) {
       return occ::handle<Geom2d_Curve>(approximation.Curve());
     }
   } catch (const Standard_Failure&) {

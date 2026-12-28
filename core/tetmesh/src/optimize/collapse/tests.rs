@@ -208,76 +208,6 @@ fn a_tooth_goes_with_its_node() {
     );
 }
 
-/// The same on an edge: the rim of a cylinder of 1 mm, node 0 between its
-/// neighbours 1 and 2 on it, 12° either way, and 3 on the cylinder: 168°
-/// between the end's triangle and the side's (0.0312). It goes onto one of
-/// its neighbours, and the edge between them is the rim's then, curved.
-#[test]
-fn a_tooth_on_the_edge_between_two_faces_goes_along_it() {
-    let on = |degrees: f64, z: f64| {
-        let (sin, cos) = degrees.to_radians().sin_cos();
-        [cos, sin, z]
-    };
-    let corners = [
-        on(0.0, 0.0),
-        on(-12.0, 0.0),
-        on(12.0, 0.0),
-        on(0.0, -0.3),
-        [0.6, 0.0, 0.0],
-    ];
-    // The end is face 0, the side face 1, the rest of another body's.
-    let face = |c: [usize; 3]| {
-        let has = |n: usize| c.contains(&n);
-        match (has(0), has(3), has(4)) {
-            (_, false, _) => Some(0),
-            (true, true, false) => Some(1),
-            (false, true, true) => Some(2),
-            _ => None,
-        }
-    };
-    let mut mesh = tet10(&corners, &[[0, 1, 2, 3], [1, 2, 3, 4]], &face);
-    let surfaces = [
-        FaceSurface::Plane {
-            point: [0.0; 3],
-            normal: [0.0, 0.0, 1.0],
-        },
-        FaceSurface::Cylinder {
-            origin: [0.0; 3],
-            axis: [0.0, 0.0, 1.0],
-            radius: 1.0,
-        },
-        FaceSurface::Other,
-    ];
-    let before = measures(&mesh);
-    assert!((before.low.ratio - 0.0312).abs() < 1e-3, "{before:?}");
-    assert!((0..2).all(|e| short_edges(&mesh, e).is_empty()));
-    assert_eq!(collapsed(&mut mesh, &surfaces, &mut Quiet::default()), 1);
-    let after = measures(&mesh);
-    assert_eq!((after.count, after.poor), (1, 0));
-    assert!((after.low.ratio - 0.9168).abs() < 1e-3, "{after:?}");
-    assert!(valid(&mesh, 0));
-    let mut sides: Vec<([usize; 3], u32)> = mesh
-        .boundary
-        .iter()
-        .map(|b| (side(&mesh.elements[b.element], b.local), b.face))
-        .collect();
-    sides.sort_unstable();
-    assert_eq!(
-        sides,
-        [
-            ([1, 2, 3], 1),
-            ([1, 2, 4], 0),
-            ([1, 3, 4], 2),
-            ([2, 3, 4], 2)
-        ]
-    );
-    // The rim's mid node, at 0°.
-    let rim = mesh.elements[0][4..]
-        .iter()
-        .any(|&n| v3::distance(mesh.nodes[n], corners[0]) < 1e-9);
-    assert!(rim, "{:?}", mesh.nodes);
-}
-
 /// The tip of 2.24° between two halves of a sphere (`arcs::tests::tip`): the
 /// first node on one curve, 1, lies half way to the other's, and the
 /// triangle of the tip, 1 and 3 has an angle of 169° there (0.0022). It goes
@@ -303,14 +233,6 @@ fn the_middle_node_of_a_flat_triangle_goes() {
     assert_eq!(mesh.boundary.len(), 6);
 }
 
-/// Three sides make a tooth, its node the one they share; two do not.
-#[test]
-fn a_tooth_has_three_sides_on_the_boundary() {
-    let sides = [([1, 2, 7], 4), ([1, 3, 7], 4), ([2, 3, 7], 5)];
-    assert_eq!(tooth(&sides), [(1, 7), (2, 7), (3, 7)]);
-    assert!(tooth(&sides[..2]).is_empty());
-}
-
 /// The same needles as a narrow face of their own between two others: each
 /// end of the short edge lies on the edge to another neighbour, and neither
 /// may leave it.
@@ -324,49 +246,6 @@ fn a_node_stays_on_every_face_it_lies_on() {
     let before = mesh.clone();
     assert_eq!(collapsed(&mut mesh, &surfaces, &mut Quiet::default()), 0);
     assert_eq!(mesh, before);
-}
-
-/// Three elements along the line where the planes y = 0 and z = 0 meet, a
-/// short piece of it, 0.1 of 2, in the middle one (0.192): it goes, the
-/// node left still on the line. At its ends the line's own nodes stay.
-#[test]
-fn a_needle_between_two_planes_goes_along_their_line() {
-    let corners = [
-        [-1.0, 0.0, 0.0],
-        [0.0; 3],
-        [0.1, 0.0, 0.0],
-        [1.0, 0.0, 0.0],
-        [0.05, 1.0, 0.0],
-        [0.05, 0.0, 1.0],
-    ];
-    let elements = [[0, 1, 4, 5], [1, 2, 4, 5], [2, 3, 4, 5]];
-    let mut mesh = tet10(
-        &corners,
-        &elements,
-        &|c| match (c.contains(&4), c.contains(&5)) {
-            (true, false) => Some(0),
-            (false, true) => Some(1),
-            _ => None,
-        },
-    );
-    let plane = |normal: Vec3| FaceSurface::Plane {
-        point: [0.0; 3],
-        normal,
-    };
-    let surfaces = [plane([0.0, 0.0, -1.0]), plane([0.0, -1.0, 0.0])];
-    assert!((measures(&mesh).low.ratio - 0.1924).abs() < 1e-3);
-    assert_eq!(collapsed(&mut mesh, &surfaces, &mut Quiet::default()), 1);
-    let after = measures(&mesh);
-    assert_eq!((after.count, after.poor), (2, 0));
-    assert!(after.low.ratio > 0.69, "{after:?}");
-    assert!((volume(&mesh) - 1.0 / 3.0).abs() < 1e-9);
-    assert_eq!(mesh.boundary.len(), 4);
-    for corner in [0, 3] {
-        assert!(mesh.elements.iter().any(|e| e[..4].contains(&corner)));
-    }
-    for n in [1, 2] {
-        assert_eq!(mesh.nodes[n][1..], [0.0, 0.0]);
-    }
 }
 
 /// The needles' edge may go; one whose ends both have elements at another

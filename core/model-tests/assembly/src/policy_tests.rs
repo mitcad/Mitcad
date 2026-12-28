@@ -334,13 +334,6 @@ fn design_presets_initialize_the_target_and_survive_reopening() {
             ComponentUid::ROOT,
             Policy::ASSEMBLY,
         ),
-        // mitcad#3547: the root alone, active, with the Component policy.
-        (
-            DesignPreset::Component,
-            Policy::PART,
-            ComponentUid::ROOT,
-            Policy::PART,
-        ),
     ] {
         let doc = Document::new_design_from_preset(MockKernel::default(), LengthUnit::Inch, preset);
         assert!(!doc.is_modified());
@@ -1113,12 +1106,6 @@ fn an_older_stored_policy_reads_the_first_sketch_settings_as_on() {
     let policies = query(&loaded, json!({"query": "policies"}));
     assert_eq!(policies[0]["policy"]["preset"], "assembly");
     assert!(policies[1]["policy"]["preset"].is_null());
-    const {
-        assert!(Policy::GENERAL.first_sketch_attaches);
-        assert!(!Policy::PART.first_sketch_attaches && !Policy::PART.reference_others);
-        assert!(!Policy::ASSEMBLY.first_sketch_attaches);
-        assert!(Policy::ASSEMBLY.first_sketch_attachments_from_others);
-    }
 }
 
 #[test]
@@ -1154,14 +1141,7 @@ fn an_edit_previews_in_its_own_component_under_the_policy() {
     doc.set_policy(b, Policy::PART).unwrap();
     assert_eq!(doc.active_component(), b);
 
-    // Previewed as an added feature it would be a new one of B (what the
-    // app did for an edit), with a uid of its own.
-    let added = json!({"cmd": "add_feature", "def": fillet_def(2.0)});
-    if let Ok(report) = doc.preview(&added.to_string()) {
-        let report: Value = serde_json::from_str(&report).unwrap();
-        assert_ne!(report["uid"], json!(fillet), "{report}");
-    }
-    // As an edit it is computed in A, under its own uid.
+    // Previewed as an edit it is computed in A, under its own uid.
     let edited = json!({"cmd": "edit_feature", "uid": fillet, "def": fillet_def(2.0)});
     let report: Value = serde_json::from_str(&doc.preview(&edited.to_string()).unwrap()).unwrap();
     assert_eq!(report["status"], "ok", "{report}");

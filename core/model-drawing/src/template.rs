@@ -554,7 +554,7 @@ mod tests {
             .title_block
             .fields
             .iter()
-            .map(|f| fill(&f.text, &mut |k| k.to_uppercase()))
+            .map(|f| fill(&f.text, &mut |k| format!("<{k}>")))
             .collect();
         let mut filled = Filled {
             template: iso,
@@ -576,7 +576,17 @@ mod tests {
         let classes: Vec<&str> = groups.iter().map(|g| g.class).collect();
         assert_eq!(classes, ["frame", "title-block"]);
         let all = texts(&groups);
-        for text in ["TITLE", "TITLE", "MATERIAL", "MASS", "REVISION"] {
+        // Each field's label and its value.
+        for text in [
+            "TITLE",
+            "<title>",
+            "MATERIAL",
+            "<material>",
+            "MASS",
+            "<mass>",
+            "REV",
+            "<revision>",
+        ] {
             assert!(all.iter().any(|t| t == text), "{text}: {all:?}");
         }
         // The frame inside the margins; the block in its lower right corner.
@@ -599,8 +609,13 @@ mod tests {
             .expect("a revision table");
         let all = texts(std::slice::from_ref(table));
         assert!(all.iter().any(|t| t == "DESCRIPTION"));
-        assert!(all.iter().any(|t| t == "change 5"));
-        assert!(!all.iter().any(|t| t == "change 1"), "{all:?}");
+        for (i, there) in [false, false, true, true, true, true]
+            .into_iter()
+            .enumerate()
+        {
+            let change = format!("change {i}");
+            assert_eq!(all.contains(&change), there, "{change}: {all:?}");
+        }
     }
 
     #[test]

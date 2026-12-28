@@ -14,8 +14,6 @@
 expect-ever '^Dock state restored: ' 20
 expect-ever 'View area' 30
 wait-idle
-sleep 500
-wait-idle
 
 expect-dock-area browserDock floating
 expect-dock-area commandDock floating

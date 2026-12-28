@@ -33,6 +33,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/weld-figure.mitcad-ui
 ui_start_display
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== Weld figure, $layout"
   work=$pictures/$layout
   mkdir -p "$work"

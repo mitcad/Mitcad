@@ -22,6 +22,10 @@
 //!   full, so no node is ever idle for the tests that come back. They run
 //!   here and the run finishes; before, they waited for an idle node and
 //!   the run slept for good.
+//! - Two tests that fail on nodes at 80 % load (mitcad#7480) run again once
+//!   a host is calm: the one that passes then gets the timing-sensitive
+//!   mark in the profiles, the one that fails again does not, and the run
+//!   reports both failures.
 //!
 //! The ctest and cmake to run: `MITCAD_TESTRUN_CTEST` and
 //! `MITCAD_TESTRUN_CMAKE` (the build's own), else `ctest` and `cmake` on
@@ -31,53 +35,21 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use crate::tree::{bracket, program, reading, scratch, serve};
 
 /// The nodes' addresses and names.
 const NODES: [(&str, &str); 2] = [("127.0.0.2", "node-a"), ("127.0.0.3", "node-b")];
 /// How long a run may take before it counts as hung and is killed (each
 /// run here takes seconds).
 const RUN_WAIT: Duration = Duration::from_secs(180);
-
-/// What an idle node of 16 GiB and 20 threads tells, with `cpu` % load.
-fn reading(cpu: f64) -> String {
-    let cores = vec!["0.0"; 20].join(", ");
-    format!(
-        "{{\"cpu\": {cpu}, \"cores\": [{cores}], \"mem\": {{\"total\": {}, \"available\": {}}}}}",
-        16_u64 << 30,
-        12_u64 << 30
-    )
-}
-
-fn program(variable: &str, default: &str) -> String {
-    std::env::var(variable)
-        .ok()
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| default.to_owned())
-}
-
-/// A path as a CMake bracket argument.
-fn bracket(path: &Path) -> String {
-    format!("[==[{}]==]", path.display())
-}
-
-/// The scratch folder of a test, empty.
-fn scratch(test: &str) -> PathBuf {
-    let root =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{test}-{}", std::process::id()));
-    if root.exists() {
-        fs::remove_dir_all(&root).unwrap();
-    }
-    fs::create_dir_all(root.join("build")).unwrap();
-    root
-}
 
 /// The build tree: each test sleeps a second.
 fn build_tree(root: &Path, cmake: &str) {
@@ -138,31 +110,6 @@ fn fake_ssh(bin: &Path) {
     fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-/// Answers each connection with the agent's JSON of the moment.
-fn serve(listener: TcpListener, json: Arc<Mutex<String>>) {
-    thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else {
-                continue;
-            };
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
-            let mut request = Vec::new();
-            let mut buffer = [0_u8; 512];
-            while !request.windows(4).any(|w| w == b"\r\n\r\n") {
-                match stream.read(&mut buffer) {
-                    Ok(n) if n > 0 => request.extend_from_slice(&buffer[..n]),
-                    _ => break,
-                }
-            }
-            let body = json.lock().unwrap().clone();
-            let _ = write!(
-                stream,
-                "HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{body}"
-            );
-        }
-    });
-}
-
 /// The fake agents, on one port at both addresses; the port.
 fn agents(json: &Arc<Mutex<String>>) -> u16 {
     agents_each(json, json)
@@ -200,13 +147,25 @@ fn cluster_dir(root: &Path) {
 /// Each test's result and host, by its name.
 type Rows = BTreeMap<String, (String, String)>;
 
-/// One scheduled run into `out` with the cluster on; its exit status, its
-/// output, its report and each test's host.
+/// One scheduled run into `out` with the cluster on that records nothing in
+/// the profiles; its exit status, its output, its report and each test's
+/// host.
 fn run(
     root: &Path,
     out: &str,
     port: u16,
     extra_env: &[(&str, &str)],
+) -> (Option<i32>, String, String, Rows) {
+    run_with(root, out, port, extra_env, &["--no-record"])
+}
+
+/// `run` with these arguments instead of `--no-record`.
+fn run_with(
+    root: &Path,
+    out: &str,
+    port: u16,
+    extra_env: &[(&str, &str)],
+    extra_args: &[&str],
 ) -> (Option<i32>, String, String, Rows) {
     let ctest = program("MITCAD_TESTRUN_CTEST", "ctest");
     let stdout = root.join(format!("{out}.stdout"));
@@ -232,13 +191,13 @@ fn run(
         .arg(root.join("profiles.json"))
         .args([
             "--schedule",
-            "--no-record",
             "--no-cgroup",
             "--disk-floor",
             "0",
             "--ui-max",
             "4",
         ])
+        .args(extra_args)
         .arg("--cluster")
         .arg(root.join("cluster"))
         .arg("--ctest")
@@ -340,7 +299,7 @@ fn by_host(rows: &Rows) -> BTreeMap<String, Vec<String>> {
 
 #[test]
 fn the_nodes_first_this_machine_for_what_stays_and_when_they_are_full() {
-    let root = scratch("the_nodes_first");
+    let root = scratch("the_nodes_first", &["build"]);
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     build_tree(&root, &cmake);
     fake_ssh(&root.join("bin"));
@@ -424,7 +383,7 @@ fn the_nodes_first_this_machine_for_what_stays_and_when_they_are_full() {
 
 #[test]
 fn a_node_left_out_while_it_runs_tests_and_the_run_still_finishes() {
-    let root = scratch("a_node_left_out");
+    let root = scratch("a_node_left_out", &["build"]);
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     build_tree(&root, &cmake);
     fake_ssh(&root.join("bin"));
@@ -469,6 +428,74 @@ fn a_node_left_out_while_it_runs_tests_and_the_run_still_finishes() {
     fs::remove_dir_all(&root).unwrap();
 }
 
+#[test]
+fn a_failure_under_load_runs_again_calm_and_only_a_pass_then_marks_the_test() {
+    let root = scratch("a_failure_under_load", &["build"]);
+    fake_ssh(&root.join("bin"));
+    cluster_dir(&root);
+    // The fake nodes' processor is this machine's: each of its threads
+    // counts in full, so that 80 % load is 0.8 of a node on any machine,
+    // under load and still below the CPU gate (0.9). By the default shares
+    // a hybrid processor is full at 80 %, and no node takes a test.
+    fs::write(
+        root.join("cluster/processor-shares"),
+        "second-thread 1\nefficiency-core 1\n",
+    )
+    .unwrap();
+    // fake.slow fails in its first run only, fake.wrong in every one. Both
+    // run only on nodes, so that the load of this machine decides nothing.
+    let ran = root.join("ran");
+    let tests = format!(
+        "add_test([==[fake.slow]==] sh -c [==[test -e '{0}' && exit 0; : > '{0}'; sleep 2; exit 1]==])\n\
+         add_test([==[fake.wrong]==] sh -c [==[sleep 2; exit 1]==])\n\
+         set_tests_properties([==[fake.slow]==] [==[fake.wrong]==] PROPERTIES LABELS node-only)\n",
+        ran.display()
+    );
+    fs::write(root.join("build/CTestTestfile.cmake"), tests).unwrap();
+    // Both have passed before.
+    let passed = r#"{"runs":[{"when":1,"result":"passed","wall":2,"cpu":0.1,"peak":9000000}]}"#;
+    let profiles = root.join("profiles.json");
+    fs::write(
+        &profiles,
+        format!(r#"{{"format":1,"tests":{{"fake.slow":{passed},"fake.wrong":{passed}}}}}"#),
+    )
+    .unwrap();
+    // The nodes at 80 % load until both have failed there, calm then.
+    let json = Arc::new(Mutex::new(reading(80.0)));
+    let port = agents(&json);
+    let status = root.join("again/status.txt");
+    let calm = thread::spawn(move || {
+        let deadline = Instant::now() + RUN_WAIT;
+        while Instant::now() < deadline {
+            let said = fs::read_to_string(&status).unwrap_or_default();
+            if said.contains("failed\tfake.slow") && said.contains("failed\tfake.wrong") {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        *json.lock().unwrap() = reading(5.0);
+    });
+    let (code, said, report, rows) = run_with(&root, "again", port, &[], &[]);
+    calm.join().unwrap();
+    // The failures stand, each with what its rerun told.
+    assert_eq!(code, Some(1), "{said}");
+    assert_eq!(rows.len(), 2, "{said}");
+    for (result, host) in rows.values() {
+        assert_eq!(result, "failed", "{rows:?}\n{said}");
+        assert_ne!(host, "local", "{rows:?}\n{said}");
+    }
+    assert!(report.contains("so the load was the cause"), "{report}");
+    assert!(report.contains("so not by the load"), "{report}");
+    let text = fs::read_to_string(&profiles).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&text).unwrap();
+    for (name, marked) in [("fake.slow", true), ("fake.wrong", false)] {
+        let test = &saved["tests"][name];
+        assert_eq!(test["sensitive"], marked, "{name}: {text}\n{said}");
+        assert_eq!(test["runs"].as_array().map(Vec::len), Some(3), "{text}");
+    }
+    fs::remove_dir_all(&root).unwrap();
+}
+
 /// What a node of `total` bytes and 20 threads tells, with `cpu` % load and
 /// three quarters of its memory available.
 fn reading_of(cpu: f64, total: u64) -> String {
@@ -497,7 +524,7 @@ const NODE_ONLY_HERE: &str = "is labelled node-only but runs on this machine";
 
 #[test]
 fn a_test_labelled_node_only_waits_for_a_node_and_runs_here_only_when_none_could() {
-    let root = scratch("a_node_only_test");
+    let root = scratch("a_node_only_test", &["build"]);
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     node_only_tree(&root, &cmake);
     fake_ssh(&root.join("bin"));

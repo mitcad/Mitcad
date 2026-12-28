@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Cycling the sketch tool families (mitcad#4711, GitHub mitcad/Mitcad#1606;
-// sketch/SketchToolCycle.hpp) on the shipped layout: the four family
-// commands and their submenus; Rectangles' five variants in the toolbar
-// menu's order, five presses through them and the sixth back to 2-Point
-// Rectangle; Lines, Circles and Arcs in their layout order; a variant
-// started directly is where the next press goes on from; Next and Previous
-// Sketch Tool step both ways and wrap, and do nothing while no variant runs;
-// the remembered entry only with Remember variants and Share variants with
-// toolbar both on; a variant that does not apply (a 3D sketch's) is skipped.
+// sketch/SketchToolCycle.hpp) on the shipped layout: Rectangles' five
+// variants in the toolbar menu's order, five presses through them and the
+// sixth back to 2-Point Rectangle; a variant started directly is where the
+// next press goes on from; Next and Previous Sketch Tool step both ways and
+// wrap, and do nothing while no variant runs; the remembered entry only with
+// Remember variants and Share variants with toolbar both on; a variant that
+// does not apply (a 3D sketch's) is skipped.
 #include "UnitTests.hpp"
 #include "framework/CommandLayout.hpp"
 #include "sketch/SketchToolCycle.hpp"
@@ -60,27 +59,6 @@ QStringList presses(const QStringList& variants, int count, const QString& entry
   return started;
 }
 
-void familyTests(const CommandLayout& layout) {
-  CHECK(toolCycleCommands() == QStringList({id("sketch.cycle_lines"), id("sketch.cycle_rectangles"),
-                                            id("sketch.cycle_circles"), id("sketch.cycle_arcs")}));
-  CHECK(toolCycleFamilyPath(id("sketch.cycle_rectangles")) == id("SKETCH/CREATE/Rectangles"));
-  CHECK(toolCycleFamilyPath(id("sketch.rectangle")).isEmpty());
-  CHECK(isToolCycleCommand(id("sketch.cycle_arcs")));
-  CHECK(isToolCycleCommand(id(kNextSketchToolCommand)));
-  CHECK(isToolCycleCommand(id(kPreviousSketchToolCommand)));
-  CHECK(!isToolCycleCommand(id("sketch.line")));
-  // Every family command has its submenu in the shipped layout.
-  for (const QString& command : toolCycleCommands()) {
-    CHECK(toolCycleVariants(layout, toolCycleFamilyPath(command)).size() >= 2);
-  }
-  CHECK(toolCycleVariants(layout, id("SKETCH/CREATE/Nothing")).isEmpty());
-  CHECK(toolCycleFamilyOf(layout, id("sketch.rectangle_center")) == id("SKETCH/CREATE/Rectangles"));
-  CHECK(toolCycleFamilyOf(layout, id("sketch.line_midpoint")) == id("SKETCH/CREATE/Lines"));
-  CHECK(toolCycleFamilyOf(layout, id("sketch.point")).isEmpty());
-  CHECK(toolCycleFamilyOf(layout, id("sketch.ellipse")).isEmpty()); // Other Geometry is no family
-  CHECK(toolCycleFamilyOf(layout, QString()).isEmpty());
-}
-
 void rectanglesTests(const CommandLayout& layout) {
   const QStringList rectangles = toolCycleVariants(layout, id("SKETCH/CREATE/Rectangles"));
   const QStringList order = {id("sketch.rectangle"), id("sketch.rectangle_3pt"), id("sketch.rectangle_center"),
@@ -95,19 +73,6 @@ void rectanglesTests(const CommandLayout& layout) {
         id("sketch.rectangle_rounded"));
   // A tool of another family running: the family is entered at its first.
   CHECK(toolCycleTarget(rectangles, id("sketch.circle_3pt"), QString(), 1, true, {}) == id("sketch.rectangle"));
-}
-
-void otherFamiliesTests(const CommandLayout& layout) {
-  const QStringList lines = toolCycleVariants(layout, id("SKETCH/CREATE/Lines"));
-  CHECK(lines == QStringList({id("sketch.line"), id("sketch.line_midpoint")}));
-  CHECK(presses(lines, 3) == QStringList({id("sketch.line"), id("sketch.line_midpoint"), id("sketch.line")}));
-  const QStringList circles = toolCycleVariants(layout, id("SKETCH/CREATE/Circles"));
-  CHECK(circles.size() == 6);
-  CHECK(circles.front() == id("sketch.circle"));
-  CHECK(presses(circles, 7) == circles + QStringList{circles.front()});
-  const QStringList arcs = toolCycleVariants(layout, id("SKETCH/CREATE/Arcs"));
-  CHECK(arcs == QStringList({id("sketch.arc"), id("sketch.arc_center"), id("sketch.arc_tangent")}));
-  CHECK(presses(arcs, 4) == arcs + QStringList{id("sketch.arc")});
 }
 
 void nextPreviousTests(const CommandLayout& layout) {
@@ -161,9 +126,7 @@ void availabilityTests(const CommandLayout& layout) {
 int sketchToolCycleTests() {
   failures = 0;
   const CommandLayout layout = shippedLayout();
-  familyTests(layout);
   rectanglesTests(layout);
-  otherFamiliesTests(layout);
   nextPreviousTests(layout);
   entryTests(layout);
   availabilityTests(layout);

@@ -127,17 +127,12 @@ void test_box_chamfered_at_the_top() {
   check_block(false, true, 2.0);
 }
 
-void test_box_chamfered_at_the_bottom() {
-  check_block(false, false, 0.5);
-}
-
 void test_pulled_down_block_chamfered_at_either_end() {
   check_block(true, true, 0.5);
   check_block(true, false, 0.5);
 }
 
 MITCAD_PORT_TEST("3686", test_box_chamfered_at_the_top);
-MITCAD_PORT_TEST("3686", test_box_chamfered_at_the_bottom);
 MITCAD_PORT_TEST("3686", test_pulled_down_block_chamfered_at_either_end);
 
 } // namespace

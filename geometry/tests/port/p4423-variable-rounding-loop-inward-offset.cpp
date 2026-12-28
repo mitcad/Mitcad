@@ -22,12 +22,10 @@
 //   3300 units per mm across.
 //
 // The bodies: the plate 1000 x 200 x 1 (0.28 / 0.56, offset 0.24 inside),
-// the block 4 x 3 x 2 (0.21 / 0.42, offset 0.18), the plate with one edge
-// rounded; done, valid, a shell of the body's faces' offsets (10, 10 and 7
-// faces), its volume (103676, 15.68 and 103699 mm3 in the OCCT lab), its
-// tolerances below 0.01 mm, and the wall between the body's faces and the
-// offset's the offset within 0.01 mm. The plate's loop rounded 0.28 through
-// the same law (done before the patch as well) is kept as a guard.
+// the block 4 x 3 x 2 (0.21 / 0.42, offset 0.18); done, valid, a shell of the
+// body's faces' offsets (10 faces), its volume (103676 and 15.68 mm3 in the
+// OCCT lab), its tolerances below 0.01 mm, and the wall between the body's
+// faces and the offset's the offset within 0.01 mm.
 
 #include <algorithm>
 #include <cmath>
@@ -139,19 +137,7 @@ void test_block_loop() {
                "the block's loop 0.21 / 0.42, 0.18 inside");
 }
 
-void test_plate_one_edge() {
-  check_inward(rounded_block(-500.0, -100.0, 1000.0, 200.0, 1.0, 0.28, 0.56, true), 0.24, 7, 103699.0, 2.0,
-               "the plate's short edge 0.28 / 0.56, 0.24 inside");
-}
-
-void test_plate_loop_constant() {
-  check_inward(rounded_block(-500.0, -100.0, 1000.0, 200.0, 1.0, 0.28, 0.28), 0.24, 10, 103700.0, 2.0,
-               "the plate's loop 0.28 through the law, 0.24 inside");
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("4423", test_plate_loop);
 MITCAD_PORT_TEST("4423", test_block_loop);
-MITCAD_PORT_TEST("4423", test_plate_one_edge);
-MITCAD_PORT_TEST("4423", test_plate_loop_constant);

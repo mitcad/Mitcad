@@ -38,7 +38,7 @@ use mitcad_model_drawing::DrawingCache;
 use mitcad_model_drawing::P2;
 use mitcad_model_drawing::annotate::group_bounds;
 use mitcad_model_drawing::compose::{Bounds, KeptStrokes};
-use mitcad_model_drawing::def::{Drawing, DrawingSheet, LinkedView};
+use mitcad_model_drawing::def::{Drawing, DrawingSheet, LinkedView, ViewKind};
 use mitcad_model_drawing::internal::LinkedDrawn;
 use mitcad_model_drawing::sheet::{Group, Item};
 
@@ -199,12 +199,28 @@ fn draw_in_source<K: Kernel>(
     let mut parent = view.kind.parent();
     while let Some(p) = parent.filter(|p| !lineage.contains(p)) {
         lineage.push(p);
-        parent = sheet.view(p).and_then(|v| v.kind.parent());
+        parent = sheet.known_view(p).and_then(|v| v.kind.parent());
     }
     alone.views.retain(|v| lineage.contains(&v.id));
+    // Those of its drawing's other sheets too (mitcad#6961), which its label
+    // here does not name: they are sheets of another drawing.
+    alone.elsewhere.retain(|e| lineage.contains(&e.view.id));
+    for e in &mut alone.elsewhere {
+        e.reference.clear();
+    }
+    // Its label says no scale its sheet here does not know of
+    // (mitcad#6965): a detail's own always does.
+    let own_label = alone.named_label(view.id);
+    let unnamed = own_label.is_none();
     for v in &mut alone.views {
         v.hidden = v.id != view.id;
+        // Each keeps the scale it has on its sheet, whose first base view
+        // may not be with it.
+        v.sheet_scale = false;
         if v.id == view.id {
+            if !matches!(v.kind, ViewKind::Detail { .. }) {
+                v.label.clone_from(&own_label);
+            }
             v.place = [0.0, 0.0];
             v.scale = Some(scale);
             v.scale_notation = scale_notation.clone();
@@ -214,6 +230,8 @@ fn draw_in_source<K: Kernel>(
     alone.legacy_sketch.clear();
     alone.paper = None;
     alone.linked.clear();
+    // Inspection items are their own drawing's (mitcad#6963).
+    alone.inspection = Default::default();
     alone.template = None;
     alone.annotations.hole_table = false;
     alone.annotations.sketch_dimensions = false;
@@ -234,6 +252,7 @@ fn draw_in_source<K: Kernel>(
         .groups
         .into_iter()
         .filter(|g| !NOT_OF_THE_VIEW.contains(&g.class))
+        .filter(|g| !(unnamed && g.class == "view-label"))
         .collect();
     let mut bounds = Bounds::empty();
     for g in &groups {
@@ -270,7 +289,7 @@ fn draw_in_source<K: Kernel>(
         bounds,
         drawing: drawing.name.clone(),
         kind: view.kind.key().to_owned(),
-        label: sheet.label(view.id),
+        label: own_label,
         model_space: view.model_space_number,
         sheet: si,
         scale,
@@ -501,7 +520,7 @@ pub(super) fn add_linked_view<K: Kernel>(
     let scale = match c.scale.as_ref().map(scale_value).transpose()? {
         None | Some(ScaleInput::Parent) => None,
         Some(ScaleInput::Given(s)) => Some(s),
-        Some(ScaleInput::Fit) => {
+        Some(ScaleInput::Fit | ScaleInput::Sheet) => {
             return Err(ApiError(
                 "a linked view's scale is a ratio or a number, or its own drawing's (\"parent\")"
                     .to_owned(),
@@ -612,7 +631,7 @@ pub(super) fn edit_linked_view<K: Kernel>(
         view.scale = match scale_value(scale)? {
             ScaleInput::Parent => None,
             ScaleInput::Given(s) => Some(s),
-            ScaleInput::Fit => {
+            ScaleInput::Fit | ScaleInput::Sheet => {
                 return Err(ApiError(
                     "a linked view's scale is a ratio or a number, or its own drawing's \
                      (\"parent\")"

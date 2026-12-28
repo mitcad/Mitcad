@@ -11,7 +11,8 @@ axis, its radius 0.69 nm more than the band's), 72 mm up and joins them to
 the body. The report showed its outer wall dented across its chord.
 Checked, at the end of the timeline (the stored design has no marker):
 
-- Upper shell computes; the body gains the profiles' area (2937.1931 mm2: a
+- the chamfer before it (F5) and Upper shell compute, the design one body
+  after it; the body gains the profiles' area (2937.1931 mm2: a
   half ring from radius 39 to 54.5 with two 28 mm legs, less the slot
   between radius 39 and 42.25 under the sketch's line at y = 31) times
   72 mm over the body after the chamfer (F5), and its box keeps that
@@ -38,11 +39,9 @@ On a failure the faces are printed: index, surface, radius and axis, area,
 box and names, each with its meshing in both tiers (mesh-compare's face
 index, the kernel's order as the faces query's), the vertical edges on the
 outer cylinder (where a seam or a piece's side runs) and the geometry
-check's findings. Then mitcad-cli run with extrude_upper_shell_reported.json
-checks the same with the script's expectations. Skipped when the folder or
-the design is not there.
+check's findings. Skipped when the folder or the design is not there.
 
-  python3 extrude-upper-shell-reported-test.py --cli <mitcad-cli> --scripts <tools/cli/tests> --work <folder>
+  python3 extrude-upper-shell-reported-test.py --cli <mitcad-cli> --work <folder>
 """
 
 import argparse
@@ -240,7 +239,6 @@ def diagnosis(faces, meshed, edges, check):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
-    parser.add_argument("--scripts", required=True)
     parser.add_argument("--work", required=True)
     args = parser.parse_args()
     design = find_design()
@@ -266,6 +264,12 @@ def main():
     meshed, mesh_error = meshes(args.cli, os.path.join(args.work, "upper-shell"), copy)
 
     failures = []
+    chamfer = feature_of(chamfered["report"], "F5")
+    if chamfer.get("status") != "ok":
+        failures.append(f"the chamfer's (F5) status is {chamfer.get('status')}: {chamfer.get('error')}")
+    count = len(answers["report"].get("bodies", []))
+    if count != 1:
+        failures.append(f"{count} bodies after Upper shell, not 1")
     shell = feature_of(answers["report"], "F7")
     if shell.get("status") != "ok":
         failures.append(f"Upper shell's status is {shell.get('status')}: {shell.get('error')}")
@@ -321,17 +325,6 @@ def main():
         sys.exit("FAIL: " + "; ".join(failures))
     print(f"ok   Upper shell: a straight 72 mm extrusion of the picked profiles; {len(faces)} faces valid, none "
           f"thin, each meshed in both tiers, the outer wall in {len(outer)} cylinder face(s) from z = 0 to {TOP}")
-
-    # The same with the script's expectations.
-    folder = os.path.join(args.work, "expectations")
-    os.makedirs(folder, exist_ok=True)
-    copy = os.path.join(folder, "reported.mitcad")
-    shutil.copyfile(design, copy)
-    done = subprocess.run([args.cli, "run", os.path.join(args.scripts, "extrude_upper_shell_reported.json"),
-                           "--open", copy], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if done.returncode != 0:
-        sys.exit(f"FAIL: extrude_upper_shell_reported.json ({done.returncode}):\n{done.stdout}{done.stderr}")
-    print("ok   extrude_upper_shell_reported.json's expectations hold")
     return 0
 
 

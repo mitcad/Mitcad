@@ -13,7 +13,7 @@ nothing changes.
 
 | Command | Fields | Result |
 |---|---|---|
-| `set_feature_visible` | `uid`: a feature the view draws that has no bodies of its own: a sketch (planar or 3D), a curve feature (Intersection Curve, Helix Curve, Equation Curve, Curve on Face, Offset Curve, Composite Curve, Curve through Points, Blend Curve, Isoparametric Curve, Reference Edges, a cosmetic weld, a Move of curves), a construction plane, axis or point, a coordinate system or a joint origin; `visible` | undo step `Show Sketch1` / `Hide Plane1` / `Hide 3DSketch1`. Any other feature is refused (`Extrude1 has no visibility of its own; show or hide its bodies`) |
+| `set_feature_visible` | `uid`: a feature the view draws that has no bodies of its own: a sketch (planar or 3D), a curve feature (Intersection Curve, Helix Curve, Equation Curve, Curve on Face, Offset Curve, Composite Curve, Curve through Points, Blend Curve, Isoparametric Curve, Silhouette Curve, Reference Edges, a cosmetic weld, a Move of curves), a construction plane, axis or point, a coordinate system or a joint origin; `visible` | undo step `Show Sketch1` / `Hide Plane1` / `Hide 3DSketch1`. Any other feature is refused (`Extrude1 has no visibility of its own; show or hide its bodies`) |
 | `set_body_visible` | `uid`, `visible`, or `expression`: a condition of parameters, the body shown while it holds (Show When; [Bindings](core.md#bindings-values-from-expressions)) | undo step `Hide Body1` / `Show Body1`, `Show Body1 When` with `expression`; the body must exist at the marker |
 | `set_origin_visible` | `visible`, `opening` (default false: an undo step; true: as a new design opens, with no undo step and no new revision, so the document stays as modified as it was; the application shows the origin of every new design it opens so) | the root's Origin folder shown or hidden; undo step `Show Origin` / `Hide Origin` |
 | `set_isolation` | `items`: `{"body": "F3.b0", "occurrence": "O1"}` (a body, in the occurrence that places it, none for the root's) or `{"occurrence": "O1/O4"}` (an occurrence by its path); none: unisolate | undo step `Isolate 2 item(s)` / `Unisolate`; an occurrence that is not there is refused |
@@ -258,8 +258,7 @@ own light bulb stays so after the folder is hidden, shown, saved and
 opened, the undo steps `Hide Annotations` / `Show Annotations`, another
 component's refused), the UI tests `tools/ui-folder-eyes-test.sh` and
 `tools/ui-annotations-folder-eye-test.sh` (also on Windows and macOS);
-`core.f3d-decode` (`reads_the_light_bulb_of_a_components_folders`,
-`reads_the_light_bulb_of_a_components_sketches_folder`), `core.import`
+`core.f3d-decode` (`reads_the_light_bulb_of_a_components_folders`), `core.import`
 (`a_sketches_folder_the_file_hides_is_hidden_in_the_import_and_its_copies`,
 `the_bodies_and_construction_folders_the_file_hides_are_hidden`).
 
@@ -1037,13 +1036,14 @@ What bodies are made of (`core/model-leaves/src/material.rs`,
 | `variants` | `[{"printer", "nozzle", "filament", "slicer"}]`: its values for other printers and nozzles, each only what differs from the material's own ([A filament's variants per printer and nozzle](printing.md#a-filaments-variants-per-printer-and-nozzle)) |
 | `properties`, `reference` | mechanical and thermal values and where they came from ([Material properties](#material-properties)) |
 | `sheet_process` | `metal`, `board` or `laser_sheet`: how a sheet of it is cut ([Sheet process profiles](sheet-metal.md#sheet-process-profiles)) |
+| `machining` | `{"group", "numbers"}`: how it is machined ([What a material cuts like](#what-a-material-cuts-like)); left out: it has no cutting values |
 | `based_on` | the material it was made from |
 | `version`, `origin` | its version in its library, and `{"library", "id", "version"}`: where the design's copy came from (a library's or an import's; [Print profiles](printing.md#print-profiles)) |
 
 | Command | Fields | Result |
 |---|---|---|
-| `create_material` | `id` (the next free `custom<n>` when left out), `name` (`Material 1`, `Material 2`, ... when left out, never `New …`; a copy `<its source's name> (copy)`, `(copy 2)`, ..., a copy of a copy counted on from its source's name; free among the design's and the libraries' names), `density`, `appearance`, `appearances`, `filament`, `slicer`, `variants`, `class` (stored on the material, but `plastic` for `fdm_plastic` when the material has print settings, which make it an FDM plastic anyway; left out, a copy keeps its source's class and a new one is stored as worked out, see `library_items`; a new `wood` one without `appearance` or `appearances` gets the class's look, `wood_oak`), `sheet_process`, `based_on` (a material whose fields it starts from, by id, or a library's item `{library, id}`: Duplicate, with the appearances it carries; 1 g/cm³ and nothing else without it), `version`, `origin`, `properties`, `reference`, `dataset` (an entry of the [material dataset](#material-properties); not with `based_on`), `library` (`user` or `project`: made as a new item file of that library, [Items where they live](printing.md#print-profiles)), `project` | `id`; undo step `Create Material Acme PETG` (with a library item's appearances, one step). With `library`: `id`, `library`, `version` (1), `path`, the file's undo step; `version` and `origin` refused |
-| `edit_material` | `id`, and the fields that change: `name`, `density`, `appearance` (null: none), `appearances`, `filament` (its keys are set, a key with null removed), `slicer` (a slicer's own keys by slicer id, a key with null removed), `variants` (every variant, in the place of those it has), `variant` (one: `{"printer", "nozzle", "filament"}` sets its values, a key with null removed, and makes it when the material has none of that printer and nozzle; `{"printer", "nozzle", "remove": true}` removes it), `class`, `sheet_process` (null takes it away), `version`, `origin`, `properties`, `reference`; `library`, `project` (that library's item: the change applied key by key on its newest version and the design's copies) | undo step `Edit Material Acme PETG` unless nothing changes; a built-in one is refused (`create_material` with `based_on`, or with its id, makes one the design can change); `dataset` is refused. With `library`: `version` (the library's new one; the old one when nothing changed), `path`, one undo step for the file and the design's copies; `version` and `origin` refused |
+| `create_material` | `id` (the next free `custom<n>` when left out), `name` (`Material 1`, `Material 2`, ... when left out, never `New …`; a copy `<its source's name> (copy)`, `(copy 2)`, ..., a copy of a copy counted on from its source's name; free among the design's and the libraries' names), `density`, `appearance`, `appearances`, `filament`, `slicer`, `variants`, `class` (stored on the material, but `plastic` for `fdm_plastic` when the material has print settings, which make it an FDM plastic anyway; left out, a copy keeps its source's class and a new one is stored as worked out, see `library_items`; a new `wood` one without `appearance` or `appearances` gets the class's look, `wood_oak`), `sheet_process`, `based_on` (a material whose fields it starts from, by id, or a library's item `{library, id}`: Duplicate, with the appearances it carries; 1 g/cm³ and nothing else without it), `version`, `origin`, `machining`, `properties`, `reference`, `dataset` (an entry of the [material dataset](#material-properties); not with `based_on`), `library` (`user` or `project`: made as a new item file of that library, [Items where they live](printing.md#print-profiles)), `project` | `id`; undo step `Create Material Acme PETG` (with a library item's appearances, one step). With `library`: `id`, `library`, `version` (1), `path`, the file's undo step; `version` and `origin` refused |
+| `edit_material` | `id`, and the fields that change: `name`, `density`, `appearance` (null: none), `appearances`, `filament` (its keys are set, a key with null removed), `slicer` (a slicer's own keys by slicer id, a key with null removed), `variants` (every variant, in the place of those it has), `variant` (one: `{"printer", "nozzle", "filament"}` sets its values, a key with null removed, and makes it when the material has none of that printer and nozzle; `{"printer", "nozzle", "remove": true}` removes it), `class`, `sheet_process` (null takes it away), `version`, `origin`, `machining`, `properties`, `reference`; `library`, `project` (that library's item: the change applied key by key on its newest version and the design's copies) | undo step `Edit Material Acme PETG` unless nothing changes; a built-in one is refused (`create_material` with `based_on`, or with its id, makes one the design can change); `dataset` is refused. With `library`: `version` (the library's new one; the old one when nothing changed), `path`, one undo step for the file and the design's copies; `version` and `origin` refused |
 | `delete_material` | `id`; `library`, `project` (that library's item file) | `bodies` and `components` that named it: they use the built-in of the same id when the deleted one took its place, else none of their own; its hand-set purge volumes go with it ([Purge volumes](printing.md#purge-volumes)); undo step `Delete Material Acme PETG`. With `library`: `path` (removed), `kept` (the design's copies that stay, its own unsaved items from then on: those bodies or components use), `removed` (unused copies taken out); one undo step with the file |
 | `set_component_material` | `component` (uid, `C0` the root, or name), `material` (an id, or null: none of its own), `appearance_id` (one of the material's appearances for the component's bodies without one of their own; left out: the material's default; refused without a material), `library` (`base`, `user`, `project`: `material` is that library's item), `project` | `{}`; undo step `Set Default Material of Arm` unless nothing changes; a library's item is copied in first (or the design's copy of it reused) in the same step |
 | `set_body_material` | `uid`, `material` (a built-in id below or one of the design's materials; with `library` that library's item; null: none of its own), `appearance` (`replace`: the material's appearance becomes the body's; `keep`: the body keeps its own; left out: replace unless the body's appearance was set by hand), or `appearance_id` (instead of `appearance`, refused together: the appearance for the body, one the material offers or one that joins its list), `library` (`base`, `user`, `project`), `project`, or `expression` (a text: a material id, else the name of one material; [Bindings](core.md#bindings-values-from-expressions)) | `{}`; undo step `Set Material of Body1` (material, appearance and the material's grown list together; a library's item copied in, or the design's copy of it reused, in the same step); nothing recomputed; the body must exist at the marker |
@@ -1103,6 +1103,14 @@ the comparison), `material::tests`, `tools/ui-material-test.sh`
 | `glass` | | | `glass_clear` |
 | `water` | | | none |
 | `resin_standard` | Resin - Standard | 1.15 | `resin_grey` |
+| `steel_1040` | Steel 1040 | 7.845 | `steel_satin` |
+| `steel_4140` | Alloy Steel 4140 | 7.85 | `steel_satin` |
+| `stainless_316` | Stainless Steel 316 | 8.0 | `steel_polished` |
+| `aluminum_7075` | Aluminum 7075 | 2.81 | `aluminum_anodized` |
+| `pom` | POM | 1.41 | `plastic_white` |
+| `carbon_fiber` | Carbon Fiber (a laminate) | 1.6 | `plastic_black` |
+| `wood_balsa` | Wood - Balsa | 0.16 | `wood_birch` |
+| `wood_spruce` | Wood - Spruce | 0.45 | `wood_pine` |
 
 (`core/model-base/src/analysis.rs`, `core/model-leaves/src/material.rs`). Each
 has the `properties` and the `reference` of an entry
@@ -1110,8 +1118,10 @@ has the `properties` and the `reference` of an entry
 (`carbonsteel/astm_a36/default`), `stainless_steel` AISI 304's,
 `cast_iron` gray iron G2500's, `aluminum` 6061-T6's, `titanium`
 Ti-6Al-4V's (its density too) and the plastics the dataset's printing
-materials'; `copper`, `brass`, `glass`, `water` and `resin_standard`
-MitCad's own entries of their ids
+materials'; `steel_4140`, `stainless_316` and `aluminum_7075` AISI 4140's
+(annealed), AISI 316's and 7075-T6's; `copper`, `brass`, `glass`, `water`,
+`resin_standard`, `steel_1040`, `pom`, `carbon_fiber`, `wood_balsa` and
+`wood_spruce` (typical densities) MitCad's own entries of their ids
 (`core/model-leaves/data/built_in_materials.json`, values from public sources).
 A value no source gives is not given
 ([material-files.md](../../../../docs/material-files.md), "The built-in
@@ -1382,8 +1392,17 @@ libraries and the files below.
   `plywood_birch`, `panel_osb`, …) and its `reference` naming the public
   source its values were checked against
   ([material-files.md](../../../../docs/material-files.md), "The woods and
-  panels"); a value the source does not give is not given. Both are
-  searched and listed as one, the third-party materials first. Their
+  panels"); a value the source does not give is not given. Third come
+  MitCad's European grades (MIT,
+  `core/model-leaves/data/european_materials.json`): 56 steels, stainless
+  steels, cast irons, aluminum and copper alloys, plastics and structural
+  timbers as they are ordered in Europe (`en_steel/s355j2`,
+  `en_stainless/1_4301`, `en_aluminum/en_aw-6082/t6`, `en_plastic/pa66-gf30`,
+  `en_timber/c24`), found by their number and their usual American
+  counterpart too, each value with its source and what it is
+  ([material-files.md](../../../../docs/material-files.md), "The European
+  grades"). All are searched and listed as one, the third-party materials
+  first. The first two parts'
   thermal conductivities are MitCad's own data (MIT,
   `core/model-leaves/data/thermal_conductivity.json`), by entry id, each from a
   public source; an entry no public source gives one for has none
@@ -1425,7 +1444,7 @@ design shows in any case (`steel` beside the built-in `Steel` is `steel
 | Query | Fields | Result |
 |---|---|---|
 | `material_units` | `units` (`metric` or `imperial`: the design's when left out), `temperature` (`C` or `F`, the preferred unit when left out) | `units`, `temperature`, `quantities` (`density`, `stress`, `temperature`, `expansion`, `conductivity`, `strain` (the elongation, %), `specific_heat`, `ratio`: each `{symbol, scale, offset}`, a value in the model's unit shown as `value * scale + offset`: psi's scale is 145.0377), `properties` (`{key, name, group, group_title, quantity, unit}` in their order), `curves` (the stress–strain curve and the S-N curve, whose `strain_name` is Cycles, each `{key, name, group, group_title, strain_name, stress_name, strain_quantity, stress_quantity, unit, max_points}`, `unit` its stresses'), `printing` (the print settings' `temperature` and `bed_temperature`: `{key, name, quantity, unit}`) |
-| `material_dataset` | `search` (words each found material's name, material, grade or id holds, any case; all when left out) | `name`, `license` (the third-party dataset's), `caution` (that the values are typical), `sources` (`{name, license}` of each part: `material-properties dataset`, `Apache-2.0`; `MitCad wood and panel materials`, `MIT`), `count` (all its materials), `materials`: `{id, name, class, density, properties, filament, reference}` in the model's units |
+| `material_dataset` | `search` (words each found material's name, material, grade, id or other names hold, any case; all when left out), `region` (`european` or `american`: only the grades of that region's standards; every material, those of no region too, when left out; another word is refused) | `name`, `license` (the third-party dataset's), `caution` (to check the values against the supplier's data), `sources` (`{name, license}` of each part: `material-properties dataset`, `Apache-2.0`; `MitCad wood and panel materials`, `MIT`; `MitCad European material grades`, `MIT`), `count` (all its materials), `materials`: `{id, name, class, density, properties, filament, reference, appearance}` in the model's units (`appearance`: the look a material made from it gets), with `region` (`european`, or `american` for the third-party dataset's metals; none for the printing materials, woods and panels) and, for a European grade, `other_names` (its number, older names and American counterpart, by which it is found), `values` (by property, `density` too: `{kind, source, of, from, to, gauge}`, `kind` `minimum`, `typical` or `characteristic`, `source` in words with its address, `of` `thickness` or `diameter` and `from`, `to` the sizes in mm the value holds for, `gauge` an elongation's gauge length; what does not apply is left out) and `missing` (the properties no public source gives) |
 | `export_materials` | `format` (`json` or `csv`), `ids` (the design's and built-in materials; the design's own when left out and no `materials` are given), `materials` (materials given whole, as `materials` or `library_items` list them: a library's items), `units` (the design's when left out), `temperature` (the preferred unit when left out) | `text` (the file), `count`, `format`, `units`, `temperature` |
 
 `properties` (Physical Properties) takes `temperature` too and gives each
@@ -1674,7 +1693,9 @@ command below is an undo step that recomputes nothing.
   points are a typed distance apart: the first point stays where it is.
 - **Display:** `opacity` (0 to 1, a new image 0.5), its light bulb
   (`visible`), and `through`: drawn through the bodies (over them) instead
-  of hidden behind them. The view never picks an image.
+  of hidden behind them. The view never picks an image. `model_render`
+  draws the images shown, and the decals, as the view does
+  (`docs/mcp.md`, "Image references and decals").
 - **HEIF** (`.heic`, `.heif`; `image_header/heif.rs`): the file's primary
   image, a still image coded with HEVC (an `hvc1` item, or a `grid` or
   `iden` of `hvc1` tiles), 8 to 10 bits per channel, with or without an
@@ -1730,8 +1751,7 @@ and mirrored, AVIF, other codecs, 12 bits, sequences, files cut short
 and too large refused), `document::image_references::tests` (pixels and
 places, corners turned and flipped), `analysis::image_reference_tests`
 (inserted, calibrated by pixels and by points, edited, hidden, renamed,
-deleted and undone; following a face; a file read by its path; what is
-refused; saved and read back; a HEIF photo inserted upright, saved and
+deleted and undone; following a face; a file read by its path; saved and read back; a HEIF photo inserted upright, saved and
 read back, its `image_info`, and HEIF files refused),
 `tools/ui-image-references-test.sh` and
 `tools/ui-windows-image-references-test.ps1`.
@@ -1985,9 +2005,11 @@ height, data}` (`data` base64); a file whose bytes are not the image its
 fields say, or with a name twice, is refused. They are left out when
 there are none.
 
-**Exports:** the `export` command's 3MF and USDZ files leave decals out:
-when shown decals lie on the bodies written, the export's `warnings` say
-so (`decals are not written to USDZ files: Decal1 left out`). glTF files
+**Exports:** the `export` command's files leave decals out: when shown
+decals lie on the bodies written, the `warnings` of a format that carries
+colours (3MF, USDZ, STEP, IGES, OBJ and URDF) say so
+(`decals are not written to USDZ files: Decal1 left out`); STL and BREP
+files hold shapes alone and say nothing. glTF files
 are imported by the model (`import_file`) and written by the
 application, not by `export`
 ([app/COMMANDS-2.md](../../../../app/COMMANDS-2.md), "glTF files").
@@ -1999,7 +2021,7 @@ following the top when the block grows, turned, flipped, resized with and
 without Lock Aspect, hidden, renamed and deleted as undo steps; one
 wrapped onto a rod's side keeping its width around it when the rod grows
 thicker; saved with its bytes and read back the same; a face that is gone
-giving the reason; the refusals; a decal cut at a block's top's edge and
+giving the reason; a decal cut at a block's top's edge and
 whole when moved onto it; one more than once around a cone refused with
 the reason and one cut at the cone's low end), the model's own tests in
 `decals.rs` (the grid on a plane and a cylinder, Lock Aspect, a decal cut
@@ -2047,6 +2069,8 @@ its own that recomputes nothing.
 | `{"parameter": "width"}` | a parameter, by its name: a rename (`rename_parameter`, or a value slot's `name = expression`) rewrites the target in its own undo step, so the comment follows it and is not orphaned | its name | null |
 | `{"at": [x, y, z], "component": "C3", "occurrence": "O1/O4"}` | a free point in its component's coordinates (`component` empty or left out: the root), following the occurrence as an annotation's `at` does | `Point` | the point placed |
 | `{"design": true}` | the whole design: a request about the design as a whole, also in an empty design before any geometry; alone (no other field, no `occurrence`); always found, so never orphaned; `false` is no target | `Design` | null |
+| `{"cam_setup": 1}`, `{"cam_operation": 4}` | a CAM setup or an operation, by its `id` in `cam_setups`; alone. Ids are not given again, so a renamed or moved one keeps its comments, and a copy of an operation has none | its name, `Pocket 1` | null |
+| `{"cam_pattern": 4}` | the toolpath pattern an operation is in, by that operation's id (a pattern has no id); alone. When the operation leaves the pattern, the target names another of its operations in the same undo step | its name, `Pattern 1` | null |
 
 `occurrence` is optional as in `measure`: left out, the root's, or the
 owner's only placement (a component placed more than once needs one).
@@ -2055,8 +2079,8 @@ pin goes. A target is refused when it is added or retargeted unless it is
 found at the marker (`the comment's target: the face F2:end(…) is gone
 from Body1`, `the feature F9 is gone`, `c99 is gone from Sketch1`,
 `Extrude1 is no sketch`, `the parameter depth is gone`, `the component C5
-is gone`), or when its fields are no target (`a target is {"feature"}, …,
-or {"design": true}`).
+is gone`, `the operation 9 is gone`), or when its fields are no target (`a
+target is {"feature"}, …, or {"design": true}`).
 
 | Command | Fields | Result |
 |---|---|---|
@@ -2113,7 +2137,9 @@ comment's target at the marker and keeps what it found in the design
 without an undo step or a new revision: a target found keeps its `place`
 as the last known one and is no orphan; one gone is `orphaned` and keeps
 its place. Undo takes back a state as it was then (a face the undone
-feature removed is found again). The edits that change occurrence paths
+feature removed is found again). A deleted setup, operation or toolpath
+pattern leaves its comment as an orphan whose `label` is the last name it
+had (kept with the comment as `last_name`). The edits that change occurrence paths
 or body ids carry the targets along in their own undo step: Reparent
 Occurrence (a path through the occurrence goes its new way), Move
 Features into a Component and Move History into Component (a body that
@@ -2144,9 +2170,9 @@ is added. Each is listed as:
 | `name` | the file's name, no folders. |
 
 **The file.** `comments` (each with its stored fields and `place`, the
-last known one; `"orphaned": true` only for an orphan) and `next_comment`
-where it is not one past the largest id listed; a design without comments
-leaves both out. Builds without comment support handle these as
+last known one; `"orphaned": true` only for an orphan; `last_name` only
+with a target of the CAM) and `next_comment` where it is not one past the
+largest id listed; a design without comments leaves both out. Builds without comment support handle these as
 [fields of a newer MitCad](documents.md#fields-of-a-newer-mitcads-design).
 An id twice, an empty text, author, resolution or reply, or fields that
 are no target are refused on load, in words as the application shows it
@@ -2155,7 +2181,10 @@ as the error's detail for agents and the log (`comments[1] (C2): the text
 is empty`); a target that is not found loads as an orphan. A build that
 does not know comments on the whole design refuses a design with one
 (`design` is an unknown field of a target), as it refuses a feature type
-it does not know; there is no compatibility layer.
+it does not know; there is no compatibility layer. So does one that does
+not know the targets of the CAM (`cam_setup`, `cam_operation`,
+`cam_pattern`) with a design that has a comment on one; a design without
+such a comment is written as before.
 
 The images are kept apart from the comments, in `comment_attachments`, in
 the comments' order: `{"comment": "C1", "reply": 2, "id": "A3", "name":
@@ -2179,8 +2208,7 @@ Code: `core/model/src/document/comments.rs` (`Document::edit_comment_entry`,
 resolve, reopen and delete with their undo steps and the filters; every
 kind of target with its label and place, and the refusals; undo, redo and
 `revision`; saved and read back; an orphan after a shell removes its
-face, and retargeting; a model change and its `address_comment` in one
-merged array undone as one step; a comment on the whole design in an
+face, and retargeting; a comment on the whole design in an
 empty design through every command, model changes, a save and a reload;
 images on a comment and a reply, removed, undone and redone, saved and
 read back, bytes that do not match refused on load, an image over the
@@ -2189,7 +2217,11 @@ limit refused, and the query's bytes equal to the stored ones),
 image-only and combined edits of a comment and of a user's and an agent's
 reply, undo and redo, refusals leaving the entry intact, ids after saving
 and reading back, the revision and a live MCP subscriber),
-`document::comments::tests` (the targets' forms, the ids).
+`core/model-tests/cam/src/comments_7223_tests.rs` (comments on a setup, an
+operation and a toolpath pattern: renamed, copied, deleted and undone,
+saved and read back), `document::comments::tests` (the targets' forms, the
+ids), `document::comments_cam::tests` (a pattern followed by its
+operations).
 
 ## Surrounding bodies
 
@@ -2229,7 +2261,7 @@ Code: `core/model-api/src/surrounding.rs` (`surrounding_json`). Tests:
 kernel: a touching body and one 0.8 mm away listed, one 1.5 mm away not
 and not measured, a wider distance, a hidden body listed hidden and left
 hidden, each placement of a component placed twice with its own
-surroundings, the refusals) and `tools/cli/tests/surrounding_bodies.json`
+surroundings) and `tools/cli/tests/surrounding_bodies.json`
 (the OCCT kernel: the same distances between placed cubes, a hidden
 occurrence's plate 0.5 mm away listed without its far sibling, a long
 part turned 45 degrees whose box holds the body measured and left out).
@@ -2641,6 +2673,9 @@ draws it with `Document::render_lines` (`core/model/src/preview/lines.rs`):
   numbers to three decimals, so the same arguments give the same text):
   `<g id="visible">` black and solid, `<g id="hidden">` under it dashed,
   `<g id="highlight">` over everything in the selection blue.
+- Each image reference shown is one grey path, its outline, in
+  `<g id="images">` under the lines (`paths.images` counts
+  them); decals are left out with a warning.
 - `colors` strokes a body's lines in its colour and `highlight` a whole
   body's in the selection blue; a highlighted face's boundary
   (`Kernel::edge_polylines` of the face) and a highlighted edge are drawn
@@ -2657,10 +2692,8 @@ draws it with `Document::render_lines` (`core/model/src/preview/lines.rs`):
 
 Tests: `core.model.drawing` (`render_lines_tests.rs`, mock kernel: the
 groups and paths, the frame, colors, highlight, explode, the refusals),
-`geometry.drawing` (`test_drawing.cpp`: a 30 x 20 x 10 box from the iso
-camera, nine edges seen and three hidden) and `cli.mcp`
-(`test_model_render_line_art`: the same box end to end, nine paths seen
-and three dashed).
+and `cli.mcp` (`test_model_render_line_art`: a 30 x 20 x 10 box from the
+iso camera end to end, nine paths seen and three dashed).
 
 ## In-app tutorials
 
@@ -3132,3 +3165,26 @@ by default) is the default material of a new design's root (`C0`,
 
 Tests: `core.model.appearance` (`start_material_6570_tests.rs`) and
 `core.vcs` (`folders.rs`: `a_new_design_can_start_with_a_default_material`).
+
+## What a material cuts like
+
+A material's `machining` is what the CAM cuts it by:
+
+| Field | Meaning |
+|---|---|
+| `group` | the cutting group whose speeds and chip loads it takes, one of the [words](manufacturing.md#cam-the-stock-is-a-material-of-the-design) (`aluminium_6061`, ...); left out: it has no cutting values |
+| `numbers` | numbers of its own over the shop's and MitCad's for the group, each optional and above zero: `carbide_vc`, `hss_vc`, `carbide_drill_vc`, `hss_drill_vc`, `tap_vc` (cutting speeds, m/min), `carbide_fz10`, `hss_fz10` (a 10 mm mill's chip load, mm per tooth), `carbide_drill_f10`, `hss_drill_f10` (a 10 mm drill's feed, mm per turn) |
+
+`create_material` and `edit_material` take the fields to change: `machining:
+{"group": "titanium_6al4v"}`, `{"numbers": {"carbide_vc": 55, "tap_vc":
+null}}`; null takes one away, `"numbers": null` all numbers, `"machining":
+null` all of it. A copy (`based_on`) keeps its source's; a new material has
+none, whatever its name. Refused: a word that is no group, a number that is
+not above zero, a built-in material.
+
+`materials`, `body_material`, `library_items` and `material_dataset` give
+`machining`; the first two also `cuts_like`, the group's name ("Aluminum
+6061"). Library copies and updates, the [files of
+materials](../../../../docs/material-files.md) and the comparison of versions
+(by the group's name) have it. The design file writes it with the material
+only when it says something.

@@ -1,0 +1,33 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A setup whose stock is From Body (mitcad#7215, tools/cli/cam-stock-material-test.py): a 60 x 40 x 15 block of aluminum (F1.b0) with a 30 x 20 pocket 4 mm deep, a mill with a 10 mm end mill (T1) whose cutting data has rows for Aluminum 6061 and Titanium 6Al-4V, and an 8 mm one (T2) with plain speeds alone; Pocket by its floor with T1, Outline of the block with T2."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 60, "width": 40, "height": 15, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box",
+    "plane": {"type": "fixed", "origin": [0, 0, 11], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "corner": [15, 10], "length": 30, "width": 20, "height": 5, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "set_body_material", "uid": "F1.b0", "material": "aluminum"},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "mill",
+    "machine": {"name": "Mill", "controller": "linuxcnc",
+                "travel": {"min": [0, 0, -300], "max": [600, 400, 0]},
+                "spindle": {"min_rpm": 100, "max_rpm": 12000, "nose_diameter": 60, "nose_length": 80},
+                "max_feed": 8000, "rapid_feed": 15000, "tool_changer": {"kind": "controller"}},
+    "tools": {"tools": [
+      {"number": 1, "name": "10 mm end mill", "shape": {"kind": "flat"}, "diameter": 10, "flute_length": 25,
+       "length": 40, "flutes": 3, "tool_material": "carbide",
+       "cutting": {"spindle_rpm": 5000, "feed": 800, "plunge_feed": 200},
+       "cutting_data": [
+         {"material": "aluminium_6061", "spindle_rpm": 9540, "feed": 2003, "plunge_feed": 600},
+         {"material": "titanium_6al4v", "spindle_rpm": 1270, "feed": 133, "plunge_feed": 40}]},
+      {"number": 2, "name": "8 mm end mill", "shape": {"kind": "flat"}, "diameter": 8, "flute_length": 25,
+       "length": 40, "flutes": 3, "tool_material": "carbide",
+       "cutting": {"spindle_rpm": 4000, "feed": 700, "plunge_feed": 150}}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"machine": "mill"}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"name": "Pocket", "kind": {"type": "pocket"}, "tool": 1,
+    "inputs": [{"kind": "face", "body": "F1.b0", "face": "F2:bottom"}]}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"name": "Outline", "kind": {"type": "contour", "side": "outside"},
+    "tool": 2, "inputs": [{"kind": "face", "body": "F1.b0", "face": "F1:top"}], "depths": {"bottom": -5}}}
+]

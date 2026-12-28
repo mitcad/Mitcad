@@ -8,7 +8,7 @@
 # (mitcad#4632) in the Qt frontend on macOS, as tools/ui-repeat-key-test.sh
 # on Linux: the shared steps tools/ui-scripts/repeat-key.mitcad-ui on a
 # design that mitcad-cli makes (tools/ui-scripts/repeat-key.json): Space
-# given to Repeat in Keyboard Shortcuts (3D View and Sketch) repeats
+# given to Repeat in Keyboard Shortcuts (3D View, Sketch and Drawing) repeats
 # Extrude and Create Sketch in the 3D view, Line in a sketch, Dimension in
 # an open drawing, and nowhere the focus, a tool or a panel keeps it.
 # Usage: tools/ui-macos-repeat-key-test.sh <app> <mitcad-cli> <output>
@@ -31,7 +31,7 @@ design=$MITCAD_TEST_WORK/repeat.mitcad
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run repeat-key.json' >&2; exit 1; }
 MITCAD_TEST_INPUT=$here/ui-scripts/repeat-key.mitcad-ui \
   ui_run_app repeat-key --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
-ui_expect_log '^Keyboard Shortcuts key: Repeat \| 3D View, Sketch = Space$' 'Space given to Repeat in Keyboard Shortcuts'
+ui_expect_log '^Keyboard Shortcuts key: Repeat \| 3D View, Sketch, Drawing = Space$' 'Space given to Repeat in Keyboard Shortcuts'
 ui_expect_log '^Repeat Extrude \(Space\)$' 'Space in the 3D view repeats Extrude'
 ui_expect_log '^Repeat Line \(Space\)$' 'Space in a sketch repeats Line'
 ui_expect_log '^Repeat Create Sketch \(Space\)$' 'Space in the 3D view repeats Create Sketch'

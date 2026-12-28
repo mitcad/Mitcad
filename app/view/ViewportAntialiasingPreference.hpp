@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Preferences › Display › Anti-aliasing (mitcad#5002, GitHub
-// mitcad/Mitcad#1649): the 3D view's multisampling, Auto (the default,
-// four samples, none on Windows with an Intel driver, mitcad#2874), Off,
-// 2x, 4x or 8x (view/ViewportSamples.hpp decides with the driver). Kept in
+// Preferences › Graphics › Anti-aliasing (mitcad#5002, GitHub
+// mitcad/Mitcad#1649): the 3D view's multisampling, Auto (the default, four
+// samples), Off, 2x, 4x or 8x; none on Windows with an Intel driver, whatever
+// is kept (mitcad#2874, mitcad#7299; view/ViewportSamples.hpp decides with
+// the driver). Kept in
 // the user's settings on this computer ("view/viewportAntialiasing":
 // "auto", "off", "2x", "4x" or "8x"); not in an exported settings file, as
 // what a graphics driver draws well belongs to its computer. Every open

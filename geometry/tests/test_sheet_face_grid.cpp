@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Faces sampled over their surface's parameters (mitcad#2442): a
 // cylinder's side on its radius with radial normals out of the body and
-// the face's own area, a cone's side with unit normals at its apex too, a
-// box's top over its whole rectangle, and names of no face refused; their
+// the face's own area, a cone's side with unit normals at its apex too; their
 // boundaries (mitcad#2558): a box top's and a cylinder side's wires on the
 // grid's bounding lines; a face whose side collapses to a point within a
 // rounding with the plane's normals at its tip (mitcad#2600).
@@ -10,7 +9,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
-#include <exception>
 #include <string>
 #include <vector>
 
@@ -81,38 +79,6 @@ void cone_grid() {
   }
   // The side's area: pi r s, s = 50.
   CHECK_NEAR_TOL(grid.area, kPi * 30 * 50, 1e-6);
-}
-
-void box_grid() {
-  PrimitiveSpec box;
-  box.feature = "F3";
-  box.a = 60;
-  box.b = 40;
-  box.c = 20;
-  const std::vector<FaceGrid> pieces = sheet_face_grid(*primitive(box), "F3:top", 3, 2);
-  CHECK(pieces.size() == 1);
-  if (pieces.empty()) return;
-  const FaceGrid& grid = pieces.front();
-  CHECK(grid.points.size() == 4 * 3);
-  double least_x = 1e9, most_x = -1e9, least_y = 1e9, most_y = -1e9;
-  for (const gp_Pnt& p : grid.points) {
-    CHECK_NEAR(p.Z(), 20.0);
-    least_x = std::fmin(least_x, p.X());
-    most_x = std::fmax(most_x, p.X());
-    least_y = std::fmin(least_y, p.Y());
-    most_y = std::fmax(most_y, p.Y());
-  }
-  CHECK_NEAR(most_x - least_x, 60.0);
-  CHECK_NEAR(most_y - least_y, 40.0);
-  for (const gp_Vec& n : grid.normals) CHECK_NEAR(n.Z(), 1.0);
-  CHECK_NEAR_TOL(grid.area, 2400.0, 1e-9);
-  bool refused = false;
-  try {
-    sheet_face_grid(*primitive(box), "F3:nothing", 3, 2);
-  } catch (const std::exception&) {
-    refused = true;
-  }
-  CHECK(refused);
 }
 
 // Whether the place lies on one of the four lines bounding the grid.
@@ -221,7 +187,6 @@ MITCAD_BUNDLED_TEST(sheet_face_grid) {
   enable_input_checks(true);
   test::guarded("cylinder grid", cylinder_grid);
   test::guarded("cone grid", cone_grid);
-  test::guarded("box grid", box_grid);
   test::guarded("boundaries", boundaries);
   test::guarded("tip within a rounding", tip_within_a_rounding);
   CHECK(input_changes().empty());

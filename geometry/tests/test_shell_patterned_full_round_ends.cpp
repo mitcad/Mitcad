@@ -20,9 +20,10 @@
 // every arm, the picked ends open with a ring of wall 2 thick round them,
 // the other ends closed by a wall 2 thick, the top and the kept ends keeping
 // their names outside, nothing added outside the body, no note of a missing
-// wall, and the cavity (the body less the wall) the exact one within 1 %
-// (the plate 16 high from z = -8 less the corners' cylinders of 40 less the
-// tori (40, 8), less at each kept end the 2 mm next to it).
+// wall, and the cavity (the body less the wall) the exact one within 1e-5 of
+// it, 0.4 mm3 where a kept end's wall takes 403 (the plate 16 high from
+// z = -8 less the corners' cylinders of 40 less the tori (40, 8), less at
+// each kept end the 2 mm next to it).
 //
 // All four ends open builds, Sharp and Rounded. With an end kept, a kept
 // end meets the top and the bottom only at a point, the tip of the cusp
@@ -334,7 +335,7 @@ void check_case(const Shape& body, const std::vector<bool>& open_ends, bool roun
   const double hollow = volume_of(body.occt()) - volume_of(wall);
   const double exact = exact_cavity(open_ends);
   std::printf("%s: hollow %.3f mm3, exact cavity %.3f mm3\n", what.c_str(), hollow, exact);
-  CHECK(std::abs(hollow - exact) < 0.01 * exact);
+  CHECK(std::abs(hollow - exact) < 1e-5 * exact);
   // The top and the kept ends keep their names outside the wall.
   CHECK(!result->find_faces(top).empty());
   for (const std::string& name : kept_names) {
@@ -350,11 +351,11 @@ void test_patterned_full_round_plate_shelled_with_ends_open() {
   }
   CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
   CHECK(solids_of(body->occt()) == 1);
-  // The joined plate is the exact one within the fillet's 0.1 %.
+  // The joined plate is the exact one.
   const double exact = volume_of(exact_plate(-10, 20, 10));
   std::printf("the patterned plate: %d faces, %.3f mm3, exact %.3f mm3\n", body->face_count(),
               volume_of(body->occt()), exact);
-  CHECK(std::abs(volume_of(body->occt()) - exact) < 0.01 * exact);
+  CHECK(std::abs(volume_of(body->occt()) - exact) < 1e-5 * exact);
   for (int e = 0; e < 4; ++e) {
     std::printf("end %d: %zu planar faces\n", e, end_faces(*body, e).size());
   }

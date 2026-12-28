@@ -320,10 +320,36 @@ QString displayPlatformDiagnosticsLine(const QString& current, bool crash, const
 // "The imported file": its path ("" for a design not made by an import)
 // and whether that import had errors (importHadErrors), which turns the
 // design and the imported file on when the form opens.
+//
+// An assembly's import read other files too (mitcad#7096): `files`, each
+// with its path as the assembly names it, and how many it did not find.
+struct ImportedPart {
+  QString path;
+  QString saved;
+};
 struct ImportedFile {
   QString path;
   bool errors = false;
+  QList<ImportedPart> files{};
+  int missing = 0;
 };
+
+// The other files an import read, from its answer: its report's `files`
+// with their `path` (an .iam, .sldasm or .asm assembly's), and those
+// without one, which it did not find. Nothing for an import of one file.
+void setImportedFiles(ImportedFile& imported, const QJsonObject& result);
+
+// The files of an imported assembly on the disk now, the assembly itself
+// among them, each once: how many, their size together, and how many are
+// left out (missing at the import or gone since).
+struct ImportedFilesNow {
+  int files = 0;
+  qint64 bytes = 0;
+  int leftOut = 0;
+};
+ImportedFilesNow importedFilesNow(const ImportedFile& imported);
+// "667 files, 233 MB", with ", 2 missing" when some are left out.
+QString importedFilesText(const ImportedFilesNow& now);
 
 // Whether an import's answer (import_file, or the import process's result
 // of an .f3d, .ipt, FreeCAD or other design) says it went wrong in part:

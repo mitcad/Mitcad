@@ -142,3 +142,4 @@ check time: 482
 volume tolerance: 1e-5
 face difference: 8
 own test: up to 251 s in the bundle checks of 22.12.2026 (mitcad#6060)
+file size: 12493873

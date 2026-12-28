@@ -3,7 +3,8 @@
 
 // The part picker (mitcad#418; app/COMMANDS.md, "Component picker"): the
 // library's parts as a grid of pictures, each tile with the part's
-// preview (`library_preview`, read as tiles come into sight), its name
+// preview (`library_preview`, read as tiles come into sight, outside the UI
+// thread), its name
 // and main sizes, a star for the user's favourites and, for the parts the
 // open design uses, how many times. On the left the groups: Favourites,
 // In this design (when it has parts), All parts, then the libraries'
@@ -42,6 +43,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QPixmap>
+#include <QPoint>
 #include <QPointer>
 #include <QRect>
 #include <QSet>
@@ -121,6 +123,7 @@ struct PickerPart {
   // the options under the grid leave it out (mitcad#1950); empty otherwise.
   QString lengthParameter;
   QString refused;      // not choosable: why (greyed, the reason in the tooltip)
+  bool refusedVersion = false; // `refused` is a sentence: its library needs a newer MitCad (mitcad#7272)
 };
 
 // A component of `library_search` or `library_build_candidates` (with
@@ -175,7 +178,8 @@ public:
   // kStarRole set by a presenter other than the tile delegate (the native
   // grid, mitcad#813): starRequested when it differs; nothing else is set.
   bool setData(const QModelIndex& index, const QVariant& value, int role) override;
-  // The part's picture, read now when it is not read yet (the hover's).
+  // The part's picture (the hover's): null until it is read, for which it is
+  // then asked (picturesRead).
   QImage image(const PickerPart& shownPart) const;
   // The tiles' size: the pictures are scaled to it.
   void setTileSize(int size);
@@ -183,8 +187,14 @@ public:
 signals:
   // A tile's star asked on or off through setData: PartGrid toggles it.
   void starRequested(const QString& key);
+  // Pictures that were asked for came.
+  void picturesRead();
 
 private:
+  // Asks for a picture not read yet.
+  void wantPicture(const PickerPart& shownPart) const;
+  // The next few pictures wanted read on another thread, one reading at a
+  // time (TilePictures.hpp, mitcad#7269).
   void loadSome();
 
   QList<PickerPart> m_shown;
@@ -192,6 +202,7 @@ private:
   // The parts whose pictures are wanted, in the order the view asked.
   mutable QStringList m_wanted;
   mutable QHash<QString, PickerPart> m_waiting;
+  QSet<QString> m_reading; // those being read now
   mutable QHash<QString, QPixmap> m_scaled;
   int m_tileSize = 96;
   mutable QTimer m_loader;
@@ -254,6 +265,9 @@ public:
   // shows All parts.
   void showGroup(const QString& group);
   QString groupShown() const { return m_group; }
+  // Whether the key pressed last in the tiles, the search or the groups is
+  // held down (its repeats move the current tile on, mitcad#7269).
+  bool keyHeld() const { return m_keyHeld; }
   // The group the next setParts shows, by its key, in place of the one shown
   // (a group that moved, mitcad#6930): the tiles, the current one and the
   // scroll position go on in it. Signals nothing.
@@ -280,6 +294,8 @@ public:
   QListView* view() const { return m_view; }
   // The keys of the tiles shown, in order.
   QStringList shownKeys() const;
+  // The keys of those of them in sight, a part of one enough, in order.
+  QStringList keysInSight() const;
   // Why no tile is shown although parts are listed (mitcad#1015): the
   // group shown has none of them, under the search and the filters while
   // they are on ("No parts in Wood with this search and these
@@ -386,6 +402,9 @@ private:
   void step(int by);
   void setTileSize(int size);
   void showHover(const QModelIndex& index, const QPoint& global);
+  void showHoverPicture(const QImage& picture);
+  // At its size now, beside the pointer (m_hoverAt) and on the screen.
+  void placeHover();
   void hideHover();
   QString groupName(const QString& group) const;
   // The name on the group's row (without its count).
@@ -444,6 +463,8 @@ private:
   QLabel* m_hoverImage = nullptr;
   QLabel* m_hoverText = nullptr;
   QString m_hoverKey;
+  QPoint m_hoverAt; // the pointer when it opened, on the screen
+  bool m_keyHeld = false;
 };
 
 // What a part-choosing command asks the picker for.

@@ -48,6 +48,8 @@ run_layout() {
 }
 
 ui_start_display
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 run_layout floating
 ui_finish 'UI sketch value error clears'

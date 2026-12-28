@@ -225,18 +225,26 @@ fn a_dimension_with_one_end_hidden_draws_the_other_and_its_line_to_the_value() {
                     assert!(near2(tip, shown), "{what}: {tip:?} at {shown:?}");
                     let pointing_in = len2(sub2(base, hidden)) > len2(sub2(tip, hidden));
                     assert_eq!(pointing_in, side == ArrowSide::Outside, "{what}");
-                    // No extension line at the hidden end: every line's end
-                    // off the dimension line lies on the shown end's
-                    // extension line.
+                    // An extension line at the end shown and none at the
+                    // hidden one: there are lines' ends off the dimension
+                    // line, and each lies on the shown end's extension
+                    // line.
                     let across = perp(towards);
-                    for p in line_ends(&half.group) {
-                        if dot2(sub2(p, fa), across).abs() > 1e-6 {
-                            assert!(
-                                dot2(sub2(p, shown), towards).abs() < 1e-6,
-                                "{what}: {p:?} off the shown extension line: {:?}",
-                                half.group.items
-                            );
-                        }
+                    let off: Vec<P2> = line_ends(&half.group)
+                        .into_iter()
+                        .filter(|p| dot2(sub2(*p, fa), across).abs() > 1e-6)
+                        .collect();
+                    assert!(
+                        !off.is_empty(),
+                        "{what}: no extension line at the end shown: {:?}",
+                        half.group.items
+                    );
+                    for p in off {
+                        assert!(
+                            dot2(sub2(p, shown), towards).abs() < 1e-6,
+                            "{what}: {p:?} off the shown extension line: {:?}",
+                            half.group.items
+                        );
                     }
                     // The line from the arrow to the value and 2 mm past
                     // it: its letters' half width (ISO, along the line), or

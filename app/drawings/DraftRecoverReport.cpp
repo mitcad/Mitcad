@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Recover of a damaged DXF or DWG file (mitcad#5229; see
-// DraftRecoverReport.hpp). Plain Qt Core, read by the unit test
-// draft_recover_report.
+// DraftRecoverReport.hpp). Plain Qt Core.
 #include "DraftRecoverReport.hpp"
 
 #include <QCoreApplication>

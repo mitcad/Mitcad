@@ -341,3 +341,42 @@ fn drop_small(surface: &mut IsoSurface, smallest: f64) {
     surface.points = points;
     surface.triangles = triangles;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ball_of_voxels_becomes_a_closed_surface_of_its_volume() {
+        let grid = VoxelGrid {
+            origin: [0.0; 3],
+            size: 1.0,
+            cells: [20, 20, 20],
+        };
+        let radius = 7.0;
+        let density: Vec<f64> = (0..grid.cell_count())
+            .map(|cell| {
+                let r = v3::distance(grid.cell_centre(grid.cell_coords(cell)), [10.0; 3]);
+                if r < radius { 1.0 } else { 0.0 }
+            })
+            .collect();
+        let surface = iso_surface(&grid, &density, 0.5, 10);
+        assert!(surface.is_closed());
+        let exact = 4.0 / 3.0 * std::f64::consts::PI * f64::powi(radius, 3);
+        let volume = surface.volume();
+        assert!(
+            (volume - exact).abs() < 0.06 * exact,
+            "{volume} against {exact}"
+        );
+        // One sphere: V − E + F = 2.
+        let edges = surface.triangles.len() * 3 / 2;
+        let euler = surface.points.len() as i64 - edges as i64 + surface.triangles.len() as i64;
+        assert_eq!(euler, 2);
+        // A speck of one voxel beside it is dropped.
+        let mut speckled = density.clone();
+        speckled[grid.cell_index([1, 1, 1])] = 1.0;
+        let surface = iso_surface(&grid, &speckled, 0.5, 10);
+        assert_eq!(surface.dropped, 1);
+        assert!(surface.is_closed());
+    }
+}

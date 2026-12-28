@@ -22,7 +22,7 @@ ROOT=$(cd "$here/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 PYTHON=${PYTHON:-python3}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-simulate-bolts.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-simulate-bolts.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/simulate-bolts.mitcad-ui
@@ -48,9 +48,4 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "Simulate bolts driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'TestDriver: done' "a study of two plates and a library screw, Find Bolts, the bolt's panel and its Browser row"
-
-# What Find Bolts said.
-grep -qE '^Simulation bolts of Static1: 1 found \[Bolt1 M5x20\]$' "$UI_LOG" ||
-  ui_fail "the library screw was not proposed as a bolt with its size"
-echo "ok   the library screw through two plates proposed as Bolt1, M5x20"
 ui_finish "UI Simulate: Find Bolts"

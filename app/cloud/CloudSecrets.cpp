@@ -12,6 +12,7 @@
 
 #include "../files/RemoteTask.hpp"
 #include "../framework/AppSettings.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -59,7 +60,7 @@ void keepSecret(const QString& service, CloudSecret secret, const QString& text,
   const SecretAnswered ended = [hold, listener, anyway = context == nullptr,
                                 answered = std::move(answered)](const QString& error) {
     if (!error.isEmpty()) {
-      qWarning().noquote() << QStringLiteral("Cloud: keychain: %1").arg(error);
+      qWarning().noquote() << QStringLiteral("Cloud: keychain: %1").arg(logname::text(error));
     }
     if (answered && (anyway || listener != nullptr)) {
       answered(error);

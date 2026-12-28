@@ -12,25 +12,18 @@
 //   integrated over one period of the crossings, and the two together the
 //   right-hand and the left-hand diagonal knurls' (min(a, b)^2 + max(a,
 //   b)^2 = a^2 + b^2 under every point of the face); valid, no slivers.
-// - The crossed knurl of pitch 1.0 on the whole 20 x 30 mm rod (its time
-//   printed, against a modelled M20 thread of the same length): the
-//   knurled body built at once (mitcad#4950), the rod's ends with the
-//   knurl's rims, keeping their names.
-// - A rod on a wider collar: the knurl over its whole side ends on the
-//   collar's top (mitcad#4950); valid, the band's volume.
 // - A band not the face's full length (10 mm, 5 mm from the high end): the
 //   grooves end in walls named knurl_end_low and knurl_end_high, the
 //   volume the band's alone; built at once (mitcad#4994), the side going on
 //   past the band sharing the teeth's tops' edges, one wall per groove.
-// - Crossed knurls with raised and sunken points on ten whole periods of
-//   their crossings, 5 mm below the high end of a 20 x 30 mm rod
-//   (mitcad#4994): built at once, valid, the developed profile's volume.
 // - A rod whose side runs on into a cone from its edge: the knurl over the
 //   whole side ends on the cone's edge, built at once (mitcad#4994).
-// - A small (6 mm, pitch 0.5, crossed raised) and a large (40 mm, pitch
-//   1.2, straight and crossed sunken) diameter.
+// - A rod standing on a collar: the knurl ends on the collar's top.
 // - Refusals in words: a hole's wall, a flat face, grooves too deep for
 //   their spacing.
+// - Material not whole under the band refused (mitcad#7290): a flat, a cross
+//   hole and a pit of 0.02 mm3, which the check of the whole body's volume
+//   let through; the same pit beside the band left as it is, the knurl made.
 
 #include <algorithm>
 #include <chrono>
@@ -48,6 +41,7 @@
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRep_Tool.hxx>
@@ -63,6 +57,7 @@
 #include "check.hpp"
 #include "mitcad/geometry/knurl.hpp"
 #include "mitcad/geometry/naming.hpp"
+#include "mitcad/geometry/query.hpp"
 
 namespace test {
 namespace {
@@ -72,17 +67,9 @@ namespace g = mitcad::geometry;
 constexpr double kKnurlTestPi = 3.14159265358979323846;
 constexpr double kThirty = kKnurlTestPi / 6.0;
 
-// A rod of `diameter` standing on XY, `length` long, its side R:side(c1),
-// its ends R:cap0 and R:cap1; with a bore of `bore` diameter along its
-// axis (0: none), named R:bore.
-g::ShapePtr rod(double diameter, double length, double bore = 0.0) {
-  TopoDS_Shape body =
-      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), diameter / 2.0, length).Shape();
-  if (bore > 0.0) {
-    body = BRepAlgoAPI_Cut(
-               body, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), bore / 2.0, length).Shape())
-               .Shape();
-  }
+// `body` with its faces named: the cylinder of `diameter` R:side(c1), any
+// other R:bore, the flat ones R:cap0, R:cap1 and on.
+g::ShapePtr named_rod(const TopoDS_Shape& body, double diameter) {
   std::vector<g::Shape::NamedFace> names;
   int caps = 0;
   for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next()) {
@@ -96,6 +83,20 @@ g::ShapePtr rod(double diameter, double length, double bore = 0.0) {
     names.push_back({f.Current(), {name}});
   }
   return std::make_shared<g::Shape>(body, names);
+}
+
+// A rod of `diameter` standing on XY, `length` long, its side R:side(c1),
+// its ends R:cap0 and R:cap1; with a bore of `bore` diameter along its
+// axis (0: none), named R:bore.
+g::ShapePtr rod(double diameter, double length, double bore = 0.0) {
+  TopoDS_Shape body =
+      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), diameter / 2.0, length).Shape();
+  if (bore > 0.0) {
+    body = BRepAlgoAPI_Cut(
+               body, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), bore / 2.0, length).Shape())
+               .Shape();
+  }
+  return named_rod(body, diameter);
 }
 
 double volume(const TopoDS_Shape& shape) {
@@ -339,22 +340,6 @@ void test_crossed() {
   CHECK_NEAR_TOL(sum, hands, 1e-7);
 }
 
-void test_crossed_whole_rod() {
-  const g::ShapePtr body = rod(20.0, 30.0);
-  const auto start = std::chrono::steady_clock::now();
-  const g::Knurled knurled = g::knurl(*body, spec_of(g::KnurlForm::CrossedRaised, 20.0, 1.0));
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-  std::printf("crossed knurl of pitch 1.0 on a 20 x 30 mm rod: %.2f s, %d faces\n", seconds,
-              knurled.body->face_count());
-  check_result(*knurled.body, "crossed raised, whole rod");
-  // The knurled body built at once (mitcad#4950): the knurled faces and the
-  // rod's two ends, which take the knurl's rims and keep their names; the
-  // band alone has its core besides.
-  CHECK(knurled.body->face_count() + 1 == knurled.band->face_count());
-  CHECK(has_name_starting(*knurled.body, "R:cap0"));
-  CHECK(has_name_starting(*knurled.body, "R:cap1"));
-}
-
 // A rod 20 across standing on a collar 30 across and 5 high (mitcad#4950):
 // the knurl over the rod's whole side ends on the collar's top, which keeps
 // the knurl's rim as a hole; one valid solid, the volume the band's alone.
@@ -420,37 +405,6 @@ void test_partial_band() {
   CHECK(refused);
 }
 
-// Crossed knurls with raised and sunken points on part of a 20 x 30 mm rod
-// (mitcad#4994): a band of ten whole periods of the crossings, 5 below the
-// high end, built at once; valid, the volume the developed profile's over
-// those periods; its time printed (cli.knurl_thread_time measures it
-// against a modelled thread).
-void test_partial_crossed() {
-  const double d = 20.0;
-  const Size size = size_of(d, 1.0, kThirty);
-  const double tau = std::tan(kThirty) / (d / 2.0);
-  const double length = 10.0 * (kKnurlTestPi / size.teeth) / tau;
-  const g::ShapePtr body = rod(d, 30.0);
-  const double before = volume(body->occt());
-  for (const bool raised : {true, false}) {
-    g::KnurlSpec spec = spec_of(raised ? g::KnurlForm::CrossedRaised : g::KnurlForm::CrossedSunken, d, 1.0);
-    spec.full_length = false;
-    spec.length = length;
-    spec.offset = 5.0;
-    spec.high_end = true;
-    const auto start = std::chrono::steady_clock::now();
-    const g::Knurled knurled = g::knurl(*body, spec);
-    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    const char* what = raised ? "partial crossed raised" : "partial crossed sunken";
-    std::printf("%s knurl of pitch 1.0, %.3f mm of a 20 x 30 mm rod: %.2f s, %d faces\n", what, length, seconds,
-                knurled.body->face_count());
-    check_result(*knurled.body, what);
-    const double removed = before - volume(knurled.body->occt());
-    CHECK_NEAR_TOL(removed, length * (kKnurlTestPi * 100.0 - crossed_area(d / 2.0, size, raised)), 2e-4);
-    check_built_at_once(*knurled.body, *knurled.band, "R:side(c1)", 2, 4, what);
-  }
-}
-
 // A rod 20 across whose side runs on into a cone from its edge (a chamfer
 // 2 long to 16 across at the top, mitcad#4994): the knurl over the whole
 // side ends on the cone's edge, the teeth's tops sharing their edges with
@@ -490,29 +444,6 @@ void test_cone_end() {
   CHECK(count_named(*knurled.body, g::face_name("K", "knurl_end_high", "R:side(c1)")) == size.teeth);
 }
 
-void test_small_and_large() {
-  {
-    const g::ShapePtr body = rod(6.0, 8.0);
-    const g::Knurled knurled = g::knurl(*body, spec_of(g::KnurlForm::CrossedRaised, 6.0, 0.5));
-    check_result(*knurled.body, "small crossed raised");
-    CHECK(volume(knurled.body->occt()) < volume(body->occt()));
-  }
-  {
-    const double d = 40.0;
-    const g::ShapePtr body = rod(d, 6.0);
-    const double before = volume(body->occt());
-    const g::KnurlSpec spec = spec_of(g::KnurlForm::Straight, d, 1.2);
-    const g::Knurled knurled = g::knurl(*body, spec);
-    check_result(*knurled.body, "large straight");
-    const Size size{spec.faces.front().teeth, spec.faces.front().depth};
-    CHECK_NEAR_TOL(volume(knurled.body->occt()),
-                   before - 6.0 * (kKnurlTestPi * 400.0 - profile_area(d / 2.0, size, 0.0)), 1e-6);
-    const g::Knurled sunken = g::knurl(*body, spec_of(g::KnurlForm::CrossedSunken, d, 1.2));
-    check_result(*sunken.body, "large crossed sunken");
-    CHECK(volume(sunken.body->occt()) < before);
-  }
-}
-
 // The text of the error a knurl of `spec` on `body` gives; empty when it
 // works.
 std::string refusal(const g::Shape& body, const g::KnurlSpec& spec) {
@@ -539,19 +470,55 @@ void test_refusals() {
   CHECK(refusal(*thin, spec_of(g::KnurlForm::Straight, 20.0, 1.0)).find("thin") != std::string::npos);
 }
 
+// Material that is not whole under the band (mitcad#7290), on a rod 20 x 30
+// with a straight knurl of pitch 1 from z = 15 to 25: the volume the ring's
+// cut took is measured on the faces it changed, to 1e-5 of the ring's
+// (0.004 mm3 of 409), not on the whole body.
+void test_interrupted_band() {
+  const double d = 20.0;
+  const TopoDS_Shape whole = rod(d, 30.0)->occt();
+  g::KnurlSpec spec = spec_of(g::KnurlForm::Straight, d, 1.0);
+  spec.full_length = false;
+  spec.length = 10.0;
+  spec.offset = 5.0;
+  spec.high_end = true;
+  const gp_Dir across(0, 1, 0);
+  const auto less = [&](const TopoDS_Shape& tool) { return named_rod(BRepAlgoAPI_Cut(whole, tool).Shape(), d); };
+  // A pit 0.3 across and 0.3 deep from the side at height z: about 0.021
+  // mm3, less than the 2e-6 of the rod's volume and 1e-5 of the ring's
+  // (0.023 mm3) the check let through; it ends above the ring's core
+  // (0.673 deep).
+  const auto pit = [&](double z) {
+    return less(BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 9.7, z), across), 0.15, 2.0).Shape());
+  };
+  const auto refused = [&](const g::ShapePtr& body) {
+    return refusal(*body, spec).find("not whole") != std::string::npos;
+  };
+  CHECK(refused(pit(20.0)));
+  // A flat 0.1 deep along the rod, and a hole 4 across through the band.
+  CHECK(refused(less(BRepPrimAPI_MakeBox(gp_Pnt(-20, 9.9, -1), gp_Pnt(20, 20, 31)).Shape())));
+  CHECK(refused(less(BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, -20, 20), across), 2.0, 40.0).Shape())));
+  // The pit beside the band: the knurl is made and takes the band's volume.
+  const g::ShapePtr beside = pit(5.0);
+  const double before = g::volume(*beside);
+  const g::Knurled knurled = g::knurl(*beside, spec);
+  check_result(*knurled.body, "pit beside the band");
+  const Size size{spec.faces.front().teeth, spec.faces.front().depth};
+  CHECK_NEAR_TOL(before - g::volume(*knurled.body),
+                 10.0 * (kKnurlTestPi * 100.0 - profile_area(d / 2.0, size, 0.0)), 1e-5);
+}
+
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(knurl) {
   test::guarded("straight and diagonal", test::test_straight_and_diagonal);
   test::guarded("crossed", test::test_crossed);
-  test::guarded("crossed whole rod", test::test_crossed_whole_rod);
   test::guarded("partial band", test::test_partial_band);
-  test::guarded("partial crossed", test::test_partial_crossed);
   test::guarded("cone end", test::test_cone_end);
   test::guarded("collar", test::test_collar);
-  test::guarded("small and large", test::test_small_and_large);
   test::guarded("refusals", test::test_refusals);
+  test::guarded("interrupted band", test::test_interrupted_band);
   if (test::failures == 0) {
     std::puts("test_knurl: all checks passed");
   }

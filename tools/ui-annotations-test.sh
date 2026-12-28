@@ -68,6 +68,8 @@
 # <screenshot>-frames.png once the datum label and the frames are drawn)
 
 source "$(dirname "$0")/ui-test-lib.sh"
+# Open replaces the design in the window (the last three designs).
+ui_open_in_current_window
 
 SHOT=${1:-}
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
@@ -352,7 +354,7 @@ for field in '"group": "Shop"' '"group": "Inspect"' '"code": "H7"' '"type": "sym
   grep -qF "$field" "$WORK/axes.mitcad" || ui_fail "the design file has no $field"
 done
 ui_stop_app
-ui_start_app --open "$WORK/axes.mitcad"
+ui_start_app --open "$WORK/axes.mitcad" --no-native-dialogs
 ui_expect_log "| AxisDistance1 axis_distance in Shop | Diameter1 diameter in Inspect" "read back in their groups"
 ui_expect_log "Annotations drawn: AxisDistance1 = 50.00 ±0.1 (#495057) | Diameter1 = Ø10.00 H7 (#495057)" \
   "drawn as they were"
@@ -491,9 +493,11 @@ ui_expect_new "Pick places:" "the places to pick logged"
 # takes nothing, and the view waits on.
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Pick vertex " &&
   ui_fail "vertices offered for a datum label's pick"
-read -r _ _ vx vy vw vh <<< "$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)"
+# In the room the cards over the view leave free (mitcad#5991): a click
+# on a card picks nothing in the view.
+read -r vx vy vw vh <<< "$(ui_free_area)"
 [ -n "$vh" ] || ui_fail "the app did not log its view area"
-ui_step "click beside the bodies"          xdotool mousemove $((X + (vx + 30) * UI_SCALE)) $((Y + (vy + vh / 2) * UI_SCALE)) click 1
+ui_step "click beside the bodies"         xdotool mousemove $((X + (vx + 30) * UI_SCALE)) $((Y + (vy + vh / 2) * UI_SCALE)) click 1
 ui_expect_new "Annotation pick still waited for: DatumA a" "nothing picked, still waiting"
 ui_sync
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Edit Annotation dialog opened: DatumA" &&
@@ -560,6 +564,16 @@ for field in '"letter": "A"' '"characteristic": "perpendicularity"' '"modifier":
 done
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
+# open_design path: another design through Open's file dialog, in the same
+# window; the design before it has nothing to save.
+open_design() {
+  ui_mark
+  ui_step "open (Ctrl+O)"                  ui_key ctrl+o
+  ui_step "type the path, Enter"           ui_type_path "Open" "$1"
+  ui_focus_main
+  ui_expect_new "Opened $1" "the design opened" 20
+}
+
 # wait_disabled "place": until the last "<place> at x,y" line is
 # " (disabled)".
 wait_disabled() {
@@ -592,9 +606,8 @@ cat > "$WORK/rows.json" << EOF
 EOF
 "$CLI" run "$WORK/rows.json" --save "$WORK/rows.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli (the block)"; }
-ui_stop_app
-ui_start_app --open "$WORK/rows.mitcad"
-ui_expect_log "Annotation label Flat at" "the frame drawn under Rise"
+open_design "$WORK/rows.mitcad"
+ui_expect_new "Annotation label Flat at" "the frame drawn under Rise"
 # The labels' places are logged again when the view's layout or the camera
 # moves them: the last ones logged are where they are after the fit.
 ui_step "fit (F6)"                         ui_key F6
@@ -690,9 +703,7 @@ echo "--- A light bulb far down the list: the list stays where it is (mitcad#759
 } > "$WORK/many.json"
 "$CLI" run "$WORK/many.json" --save "$WORK/many.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli (40 annotations)"; }
-ui_stop_app
-ui_start_app --open "$WORK/many.mitcad"
-ui_expect_log "many.mitcad" "the design opened"
+open_design "$WORK/many.mitcad"
 ui_mark
 ui_step "Annotations (search)"             ui_command "Annotations"
 ui_expect_new "Annotations window opened: 40 annotation(s)" "the window lists the 40"
@@ -734,6 +745,9 @@ echo "ok   the list kept its place: Row38's light bulb still at $ax,$ay"
 focus_window
 ui_step "close the window (Escape)"        ui_key Escape
 ui_focus_main
+ui_mark
+ui_step "save (Ctrl+S)"                    ui_key ctrl+s
+ui_expect_new "Saved $WORK/many.mitcad" "saved: nothing asked before the next design"
 
 echo "--- A hole callout from the Make tab's Annotate group (mitcad#902)"
 # A 60 x 40 x 10 plate with four counterbored through holes (the hole
@@ -753,9 +767,8 @@ cat > "$WORK/holes.json" << EOF
 EOF
 "$CLI" run "$WORK/holes.json" --save "$WORK/holes.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli (the plate)"; }
-ui_stop_app
-ui_start_app --open "$WORK/holes.mitcad"
-ui_expect_log "Annotations: none" "the plate opened without annotations"
+open_design "$WORK/holes.mitcad"
+ui_expect_new "Annotations: none" "the plate opened without annotations"
 ui_step "fit (F6)"                         ui_key F6
 ui_mark
 annotate 5 "Hole Callout"

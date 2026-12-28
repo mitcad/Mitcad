@@ -9,7 +9,8 @@
 wait-idle
 expect-ever '^Projects tree: Shop \(cloud' 30
 # The check at the opening fetches first: over before the steps.
-sleep 9000
+expect-ever '^Remote task fetch done$' 60
+wait-idle
 
 # 1. A design only on disk (not recorded): the next free name, selected in
 # an editor that has the focus.

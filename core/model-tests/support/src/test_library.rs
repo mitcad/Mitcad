@@ -836,6 +836,16 @@ impl TestLibrary {
             V1,
             board("Dimensioned 48x98", 98.0, 48.0, &["spruce", "pine"]),
         );
+        // 48 x 98 without rows, in the standard stock lengths and in one
+        // length alone (mitcad#7302).
+        add("timber98", V1, board("Dimensioned 48x98", 98.0, 48.0, &[]));
+        for (id, stock) in [("timber98-5400", 5400), ("timber98-4806", 4806)] {
+            let mut timber = board("Dimensioned 48x98", 98.0, 48.0, &[]);
+            if let Some(build) = &mut timber.build {
+                build["length"]["stock"] = json!([stock]);
+            }
+            add(id, V1, timber);
+        }
         add("wood-screw", V1, wood_screw());
         add(
             "proud-screw",

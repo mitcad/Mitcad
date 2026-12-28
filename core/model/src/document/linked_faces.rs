@@ -530,17 +530,16 @@ pub(super) fn linked_source<K: Kernel>(
     if kernel.body_kind(shape).ok() == Some(crate::exchange::BodyKind::Mesh) {
         return None;
     }
-    let faces: Vec<Vec<String>> = kernel
-        .faces(shape)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|face| face.names)
-        .collect();
+    // The names alone: measuring every face's area too took most of the
+    // time of reading a link of spline faces (mitcad#7297).
+    let faces = crate::features::combine::face_names(kernel, shape);
     Some(LinkedSource {
         body,
         threads: Some(threads(&faces)),
         faces,
         proposed: BTreeSet::new(),
+        // Filled where the shapes are read (mitcad#7242).
+        made_at: None,
     })
 }
 
@@ -1206,6 +1205,12 @@ mod tests {
             renamed(&edge.to_string(), &fates),
             (Some(expected.to_string()), false)
         );
+        let vertex = "V{F3:import(1)|F3:import(2)|F3:import(4)}";
+        let expected = VertexName::new(
+            ["F3:import(1)", "F3:import(7)", "F3:import(12)"].map(|f| f.parse().unwrap()),
+        )
+        .unwrap();
+        assert_eq!(renamed(vertex, &fates), (Some(expected.to_string()), false));
         // A face named after a face of the linked body (a derived copy's).
         assert_eq!(
             renamed("F20:inst1(F3:import(4))", &fates),
@@ -1470,5 +1475,118 @@ mod tests {
         assert!(!telling("F20:inst1(F1:import(3))"));
         assert!(!telling("F1:replaced(F1:import(3))"));
         assert!(!telling(""));
+    }
+
+    // The names of a linked body's faces read alone (mitcad#7297).
+
+    use crate::testing::{MockKernel, MockShape};
+
+    /// A mock kernel that lists the second face of an imported body with
+    /// another name too and the third without a name.
+    fn listing() -> MockKernel {
+        let kernel = MockKernel::default();
+        kernel
+            .face_aliases
+            .lock()
+            .unwrap()
+            .insert("F0:import(1)".to_owned(), vec!["F2:side0".to_owned()]);
+        kernel
+            .unnamed_faces
+            .borrow_mut()
+            .insert("F0:import(2)".to_owned());
+        kernel
+    }
+
+    /// The names [`listing`] gives a body of four faces, one list per face.
+    fn four_faces() -> Vec<Vec<String>> {
+        [
+            &["F0:import(0)"][..],
+            &["F0:import(1)", "F2:side0"],
+            &[],
+            &["F0:import(3)"],
+        ]
+        .iter()
+        .map(|names| names.iter().map(|n| (*n).to_owned()).collect())
+        .collect()
+    }
+
+    /// What [`linked_source`] records of a body, the names its threads were
+    /// recorded by, and which calls read its faces, how often.
+    type Recorded = (
+        Option<LinkedSource>,
+        Vec<Vec<Vec<String>>>,
+        Vec<(&'static str, usize)>,
+    );
+
+    fn recorded(kernel: &MockKernel, history: &str) -> Recorded {
+        let shape = MockShape::imported(history, 4);
+        let asked = RefCell::new(Vec::new());
+        let source = linked_source(kernel, "O1/F2.b0".to_owned(), &shape, &|names| {
+            asked.borrow_mut().push(names.to_vec());
+            crate::LinkedThreads::default()
+        });
+        let reads = kernel.face_reads.lock().unwrap();
+        let reads = reads.iter().map(|(read, n)| (*read, *n)).collect();
+        (source, asked.into_inner(), reads)
+    }
+
+    #[test]
+    fn a_linked_bodys_face_names_are_read_without_measuring_a_face() {
+        let kernel = listing();
+        kernel.names_faces.set(true);
+        // Surfaces are there to be read, and are not.
+        kernel.lists_geometry.set(true);
+        let (source, threads, reads) = recorded(&kernel, "box");
+        let source = source.unwrap();
+        assert_eq!(source.body, "O1/F2.b0");
+        assert_eq!(source.faces, four_faces());
+        assert_eq!(threads, [four_faces()]);
+        assert_eq!(reads, [("face_name_lists", 1)]);
+    }
+
+    #[test]
+    fn a_kernel_that_does_not_read_names_alone_gives_the_same_record() {
+        // Without the call.
+        let kernel = listing();
+        kernel.lists_geometry.set(true);
+        let (source, threads, reads) = recorded(&kernel, "box");
+        assert_eq!(source.unwrap().faces, four_faces());
+        assert_eq!(threads, [four_faces()]);
+        assert_eq!(reads, [("faces", 1)]);
+        // The call fails.
+        let kernel = listing();
+        kernel.names_faces.set(true);
+        kernel.fail.borrow_mut().insert("face_name_lists");
+        let (source, threads, reads) = recorded(&kernel, "box");
+        assert_eq!(source.unwrap().faces, four_faces());
+        assert_eq!(threads, [four_faces()]);
+        assert_eq!(reads, [("face_name_lists", 1), ("faces", 1)]);
+    }
+
+    #[test]
+    fn a_body_whose_faces_no_read_lists_is_recorded_without_them() {
+        let kernel = listing();
+        kernel.names_faces.set(true);
+        kernel
+            .fail
+            .borrow_mut()
+            .extend(["face_name_lists", "faces"]);
+        let (source, threads, reads) = recorded(&kernel, "box");
+        let source = source.unwrap();
+        assert_eq!(source.body, "O1/F2.b0");
+        assert!(source.faces.is_empty(), "{source:?}");
+        assert!(source.threads.is_some());
+        assert_eq!(threads, [Vec::<Vec<String>>::new()]);
+        assert_eq!(reads, [("face_name_lists", 1), ("faces", 1)]);
+    }
+
+    #[test]
+    fn a_mesh_body_records_nothing_and_no_face_of_it_is_read() {
+        let kernel = listing();
+        kernel.names_faces.set(true);
+        let (source, threads, reads) = recorded(&kernel, "mesh");
+        assert_eq!(source, None);
+        assert!(threads.is_empty());
+        assert!(reads.is_empty(), "{reads:?}");
     }
 }

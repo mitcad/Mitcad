@@ -67,6 +67,7 @@
 #endif
 #ifdef WITH_HIP
 #include "device/hip/device.h"
+#include "device/hip/util.h"
 #endif
 #ifdef WITH_ONEAPI
 #include "device/oneapi/device.h"
@@ -2595,14 +2596,52 @@ void initCycles(const std::string& kernelFolder) {
   });
 }
 
+#ifdef WITH_HIP
+// Whether Cycles renders on the HIP runtime's GPU of that number with this
+// installation's kernels (mitcad#7165): it takes RDNA and newer, and each
+// architecture has a kernel of its own (HIPDevice::compile_kernel). Cycles
+// lists a GPU without looking for that file, and would fail at the first
+// render.
+bool hasHipKernel(int number) {
+  return ccl::hipSupportsDevice(number) &&
+         ccl::path_exists(ccl::path_get("lib/kernel_" + ccl::hipDeviceArch(number) + ".fatbin.zst"));
+}
+
+// The names of the HIP runtime's GPUs that have no kernel here. After
+// Device::available_devices, which initialises the runtime.
+std::vector<std::string> hipGpusWithoutKernel() {
+  std::vector<std::string> names;
+  int count = 0;
+  if (hipGetDeviceCount(&count) != hipSuccess) {
+    return names;
+  }
+  for (int number = 0; number < count; ++number) {
+    if (hasHipKernel(number)) {
+      continue;
+    }
+    char name[256] = {};
+    const bool named = hipDeviceGetName(name, static_cast<int>(sizeof(name)) - 1, number) == hipSuccess;
+    names.push_back(named && name[0] != '\0' ? std::string(name) : "AMD " + ccl::hipDeviceArch(number));
+  }
+  return names;
+}
+#endif
+
 // Every device of the devices this build has, without Cycles' combined
-// ones (several GPUs as one, which Mitcad does not offer).
+// ones (several GPUs as one, which Mitcad does not offer) and without AMD
+// GPUs that have no kernel here.
 ccl::vector<ccl::DeviceInfo> allCyclesDevices() {
   ccl::vector<ccl::DeviceInfo> devices;
   for (const ccl::DeviceInfo& info : ccl::Device::available_devices(static_cast<ccl::uint>(ccl::DEVICE_MASK_ALL))) {
-    if (info.type != ccl::DEVICE_MULTI && info.type != ccl::DEVICE_DUMMY && info.type != ccl::DEVICE_NONE) {
-      devices.push_back(info);
+    if (info.type == ccl::DEVICE_MULTI || info.type == ccl::DEVICE_DUMMY || info.type == ccl::DEVICE_NONE) {
+      continue;
     }
+#ifdef WITH_HIP
+    if (info.type == ccl::DEVICE_HIP && !hasHipKernel(info.num)) {
+      continue;
+    }
+#endif
+    devices.push_back(info);
   }
   // The CPU first.
   std::stable_partition(devices.begin(), devices.end(),
@@ -2742,7 +2781,8 @@ std::unique_ptr<Renderer> makeCyclesRenderer(FrameSink& sink, const RendererOpti
 // libcuda through cuew; HIP: the HIP runtime through hipew) and then looks
 // for the kernels' folder (<kernelFolder>/lib); it is false when either is
 // missing, and the folder tells which. Metal and oneAPI have no such step:
-// no device of theirs is "device".
+// no device of theirs is "device". A HIP driver whose GPUs all lack a
+// kernel is "unsupported", with their names (mitcad#7165).
 std::vector<GpuTypeInfo> cyclesGpuTypes(const std::string& kernelFolder) {
   initCycles(kernelFolder);
   const ccl::vector<ccl::DeviceInfo> devices = allCyclesDevices();
@@ -2767,6 +2807,12 @@ std::vector<GpuTypeInfo> cyclesGpuTypes(const std::string& kernelFolder) {
 #endif
 #ifdef WITH_HIP
   add(ccl::DEVICE_HIP, ccl::device_hip_init());
+  if (types.back().missing == kGpuMissingDevice) {
+    types.back().unsupported = hipGpusWithoutKernel();
+    if (!types.back().unsupported.empty()) {
+      types.back().missing = kGpuMissingSupport;
+    }
+  }
 #endif
 #ifdef WITH_METAL
   add(ccl::DEVICE_METAL, true);

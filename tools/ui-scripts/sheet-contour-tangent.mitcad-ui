@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: MIT
+# Contour Flange measured by Tangent Length (mitcad#7307, GitHub
+# mitcad/Mitcad#1996; app/command-notes/contour-flange-tangent-length.md),
+# on sheet-contour-tangent.json: the reported section F7, c1 (0,0)-(40,0),
+# c4 on to (40,30), c6 on to (70,30), t = 2, r = 3, and SheetContourFlange1
+# F5 on a plate's edge.
+#   1. The section picked: Measured is Virtual Sharp, no Position without an
+#      edge, no straights in the view. Tangent Length: the straights 40, 30
+#      and 30 show as dimensions on the preview, where they lie.
+#   2. Add Line, c4 picked, Virtual Sharp: its straight is 22, the others
+#      stay; OK: 20 (184 + 8 pi) mm3.
+#   3. Edited from the timeline: the panel loads both readings; Measured
+#      Virtual Sharp takes the straights out of the view; OK: the sheet as
+#      drawn sharp to sharp, 20 (168 + 8 pi) mm3.
+#   4. SheetContourFlange1 edited: Virtual Sharp and Section Start; Tangent
+#      Length shows 20 and 15; Position Inside keeps them; OK.
+# Run by tools/ui-sheet-contour-tangent-test.sh (Linux) in the Floating and
+# the Docked layout.
+expect-ever 'View area'
+wait-idle 30
+window-resize 1400 990
+command view.home
+wait-idle 30
+# The camera settled before the command logs where the lines are.
+sleep 800
+
+# 1. Measured on a sheet of its own.
+mark
+command sheet.contour_flange
+wait-log '^Command Contour Flange started' 30
+wait-log '^Sketch entity F7/c6 at ' 30
+wait-idle 30
+expect-choice-text length_mode '^Virtual Sharp$'
+expect-choice-text rules '^SheetRules2'
+mark
+click-logged '^Sketch entity F7/c1 at '
+wait-log '^Preview Contour Flange: ok' 60
+wait-idle 30
+mark
+click-logged '^Sketch entity F7/c4 at '
+wait-log '^Preview Contour Flange: ok' 60
+wait-idle 30
+mark
+click-logged '^Sketch entity F7/c6 at '
+wait-log '^Preview Contour Flange: ok' 60
+wait-idle 30
+expect-no-log '^Preview dimension Contour Flange '
+expect-no-log '^Panel Contour Flange input position at (?!.*[(]hidden[)])'
+mark
+qt-choice input_length_mode 'Tangent Length'
+wait-log '^Contour Flange: Measured = Tangent Length$' 30
+wait-log '^Preview dimension Contour Flange line 1: 40 mm from 0[.]000000,0[.]000000,[0-9.]+ to 40[.]000000,0[.]000000,[0-9.]+ at ' 60
+wait-log '^Preview dimension Contour Flange line 2: 30 mm from 43[.]000000,3[.]000000,[0-9.]+ to 43[.]000000,33[.]000000,[0-9.]+ at ' 30
+wait-log '^Preview dimension Contour Flange line 3: 30 mm from 48[.]000000,38[.]000000,[0-9.]+ to 78[.]000000,38[.]000000,[0-9.]+ at ' 30
+wait-idle 30
+
+# 2. One line of its own reading.
+mark
+click-logged '^Panel Contour Flange add lines at '
+wait-log '^Contour Flange: added lines row 1$' 30
+wait-idle 30
+mark
+click-logged '^Sketch entity F7/c4 at '
+wait-log '^Contour Flange Line: 1 ' 30
+wait-log '^Preview Contour Flange: ok' 60
+wait-idle 30
+mark
+qt-choice input_lines.0.length_mode 'Virtual Sharp'
+wait-log '^Preview dimension Contour Flange line 2: 22 mm ' 60
+wait-log '^Preview dimension Contour Flange line 1: 40 mm ' 30
+wait-log '^Preview dimension Contour Flange line 3: 30 mm ' 30
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Added contour flange of 3 line[(]s[)] as a new sheet, distance 20 mm, wall side1, one_side, measured tangent, 1 own line[(]s[)]$' 60
+capture sheet '^Added Contour Flange as (F[0-9]+)$'
+wait-idle 30
+expect-never 'Failed features: [^n]'
+capture-model-number volume '{"query":"properties","bodies":["${sheet}.b0"]}' total.volume
+expect-near ${volume} 4182.654824574367 1e-6 0.01
+
+# 3. Edited: the readings are loaded, and switched back.
+mark
+dblclick-logged '^Timeline SheetContour1 at '
+wait-log '^Editing ${sheet} with Contour Flange$' 30
+wait-log '^Preview dimension Contour Flange line 2: 22 mm ' 60
+wait-idle 30
+expect-choice-text length_mode '^Tangent Length$'
+expect-choice-text lines.0.length_mode '^Virtual Sharp$'
+mark
+qt-choice input_length_mode 'Virtual Sharp'
+wait-log '^Preview Contour Flange: ok' 60
+wait-idle 30
+expect-no-log '^Preview dimension Contour Flange '
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited ${sheet}' 60
+wait-idle 30
+capture-model-number volume '{"query":"properties","bodies":["${sheet}.b0"]}' total.volume
+expect-near ${volume} 3862.654824574367 1e-6 0.01
+
+# 4. On an edge: Measured and Position of a contour flange made before.
+mark
+dblclick-logged '^Timeline SheetContourFlange1 at '
+wait-log '^Editing F5 with Contour Flange$' 30
+wait-log '^Preview Contour Flange: ok' 60
+wait-idle 30
+expect-choice-text length_mode '^Virtual Sharp$'
+expect-choice-text position '^Section Start$'
+mark
+qt-choice input_length_mode 'Tangent Length'
+wait-log '^Preview dimension Contour Flange line 1: 20 mm ' 60
+wait-log '^Preview dimension Contour Flange line 2: 15 mm ' 30
+wait-idle 30
+mark
+qt-choice input_position 'Inside'
+wait-log '^Preview dimension Contour Flange line 1: 20 mm from -195[.]000000,' 60
+wait-log '^Preview dimension Contour Flange line 2: 15 mm ' 30
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F5' 60
+wait-idle 30
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.position' '^inside$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.length' '^tangent$'
+capture-model-number volume '{"query":"properties","bodies":["F3.b0"]}' total.volume
+expect-near ${volume} 4688.230016469244 1e-6 0.01

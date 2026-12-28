@@ -193,7 +193,13 @@ pub(crate) fn collide_pushed<V: Eight>(
     push: &Push<V>,
 ) -> (Lanes<V>, [Lanes<V>; 3]) {
     let (drho, before) = macros(m);
-    let mut u: [Lanes<V>; 3] = std::array::from_fn(|d| before[d] + 0.5 * push.along[d]);
+    // Written out: a build without link-time optimisation leaves a call for
+    // each of an array's closures.
+    let mut u = [
+        before[0] + 0.5 * push.along[0],
+        before[1] + 0.5 * push.along[1],
+        before[2] + 0.5 * push.along[2],
+    ];
     if let Some(resistance) = push.resistance {
         let (r, along) = (resistance.values(), u.map(Lanes::values));
         let share = Lanes::load(&std::array::from_fn(|lane| {
@@ -203,7 +209,11 @@ pub(crate) fn collide_pushed<V: Eight>(
         u = u.map(|v| v * share);
     }
     let rho = 1.0 + drho;
-    let half = std::array::from_fn(|d| rho * (u[d] - before[d]));
+    let half = [
+        rho * (u[0] - before[0]),
+        rho * (u[1] - before[1]),
+        rho * (u[2] - before[2]),
+    ];
     relax(m, rates, drho, u, half);
     (drho, u)
 }

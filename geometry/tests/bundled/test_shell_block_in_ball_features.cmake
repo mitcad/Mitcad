@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Blocks with a notch, two pads or two bosses as wide as twice the wall,
+# Blocks with a notch or two bosses as wide as twice the wall,
 # kept only where they meet a ball centred on the block, shelled inside with
 # no face removed (mitcad#4445): the cavity of the block without its faces on
 # the ball kept inside the ball shrunk by the wall, the wall's volume against

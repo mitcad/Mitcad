@@ -7,8 +7,7 @@
 // import process) into a new design, never written over the file. The
 // answer's `recovered` counts the repairs by kind and Audit's fixes; the
 // status line says them in words (docs/ui-conventions.md "Messages and
-// severity"), where each fault was goes to the log only. Plain Qt Core,
-// read by the unit test draft_recover_report.
+// severity"), where each fault was goes to the log only. Plain Qt Core.
 #pragma once
 
 #include <QJsonObject>

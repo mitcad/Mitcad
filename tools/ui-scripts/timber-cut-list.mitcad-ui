@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: MIT
+# The Cut List of timber (mitcad#7302, GitHub #2028) through the real
+# window, on timber-cut-list.json: a 48 x 98 member 1200 long from stock of
+# 2700 to 5400 mm, the same from 5400 mm alone, and a profile 1000 long.
+#   1. Kerf 3 mm, as the window opens: the stock's offcuts 1497, 4197 and
+#      4997 mm, the lengths used 2700 and 5400 mm.
+#   2. Kerf 6 mm typed: 1494, 4194 and 4994 mm.
+#   3. Copy as CSV, Save as CSV…, Copy as Text and Save as Text…: the
+#      headings Maximum Stock Length and Stock Lengths Used, and the same
+#      lengths; the files hold what was copied.
+#   4. Save as PDF… and Print… (to a PDF in place of the system's dialog)
+#      write the same tables (the Linux runner reads their text).
+# Run by tools/ui-timber-cut-list-test.sh (Linux, Floating and Docked),
+# tools/ui-windows-wood-test.ps1 and tools/ui-macos-wood-test.sh.
+expect-ever 'View area'
+wait-idle
+
+# 1. The window as it opens.
+mark
+command build.cut_list
+focus-dialog '^Cut List$'
+wait-log '^Cut list: .* kerf 3 mm$' 30
+expect-log '^Cut list stock: Timber 48x98, 5400[.]0 mm stock x 1, pieces 1200[.]0, offcut 1497[.]0$'
+expect-log '^Cut list stock: Timber 48x98 long, 5400[.]0 mm stock x 1, pieces 1200[.]0, offcut 4197[.]0$'
+expect-log '^Cut list stock: Profile 30, 6000[.]0 mm stock x 1, pieces 1000[.]0, offcut 4997[.]0$'
+expect-log '^Cut list timber stock: Timber 48x98 : 2700[.]0$'
+expect-log '^Cut list timber stock: Timber 48x98 long : 5400[.]0$'
+expect-widget-property cutListStock rowCount 3
+expect-widget-property cutListStock columnCount 8
+
+# 2. A kerf of 6 mm.
+focus-widget cutListKerf
+key Ctrl+a
+mark
+type '6'
+key Tab
+wait-log '^Cut list: .* kerf 6 mm$' 30
+expect-log '^Cut list stock: Timber 48x98, 5400[.]0 mm stock x 1, pieces 1200[.]0, offcut 1494[.]0$'
+expect-log '^Cut list stock: Timber 48x98 long, 5400[.]0 mm stock x 1, pieces 1200[.]0, offcut 4194[.]0$'
+expect-log '^Cut list stock: Profile 30, 6000[.]0 mm stock x 1, pieces 1000[.]0, offcut 4994[.]0$'
+expect-log '^Cut list timber stock: Timber 48x98 : 2700[.]0$'
+
+# 3. The CSV and the text.
+mark
+button '.*' listCopyCsv
+expect-log '^Build list copied as CSV: '
+expect-clipboard '(?m)^Component,Maximum Stock Length \(mm\),"Pieces \(mm, in cutting order; \| between stock pieces\)",Stock Pieces,Offcut \(mm\),Too Long for the Stock \(mm\),Size,Stock Lengths Used \(mm\)\r$'
+expect-clipboard '(?m)^Timber 48x98,5400[.]0,1200[.]0,1,1494[.]0,,,2700[.]0\r$'
+expect-clipboard '(?m)^Timber 48x98 long,5400[.]0,1200[.]0,1,4194[.]0,,,5400[.]0\r$'
+expect-clipboard '(?m)^Profile 30,6000[.]0,1000[.]0,1,4994[.]0,,,\r$'
+button '.*' listSaveCsv
+focus-dialog '^Save List as CSV$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/timber-cut-list.csv"
+key Return
+expect-dialog-gone '^Save List as CSV$'
+focus-dialog '^Cut List$'
+expect-log '^Build list saved as CSV: '
+expect-clipboard-file "${MITCAD_TEST_WORK}/timber-cut-list.csv"
+mark
+button '.*' listCopyText
+expect-log '^Build list copied as text: '
+expect-clipboard '(?m)^Component +Maximum Stock Length \(mm\)  Pieces \(mm, in cutting order; \| between stock pieces\)  Stock Pieces  Offcut \(mm\)  Too Long for the Stock \(mm\)  Size  Stock Lengths Used \(mm\)\r$'
+expect-clipboard '(?m)^Timber 48x98 +5400[.]0 +1200[.]0 +1 +1494[.]0 +2700[.]0\r$'
+expect-clipboard '(?m)^Timber 48x98 long +5400[.]0 +1200[.]0 +1 +4194[.]0 +5400[.]0\r$'
+button '.*' listSaveText
+focus-dialog '^Save List as Text$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/timber-cut-list.txt"
+key Return
+expect-dialog-gone '^Save List as Text$'
+focus-dialog '^Cut List$'
+expect-log '^Build list saved as text: '
+expect-clipboard-file "${MITCAD_TEST_WORK}/timber-cut-list.txt"
+
+# 4. The PDF and the print.
+mark
+button '.*' listSavePdf
+focus-dialog '^Save Cut List as PDF$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/timber-cut-list.pdf"
+key Return
+expect-dialog-gone '^Save Cut List as PDF$'
+focus-dialog '^Cut List$'
+expect-log '^Build list PDF written: .*timber-cut-list[.]pdf '
+set-env MITCAD_TEST_PRINT_PDF "${MITCAD_TEST_WORK}/timber-cut-list-printed.pdf"
+mark
+button '.*' listPrint
+wait-log '^Printed Cut List: 1 page\(s\) to ' 30
+expect-file "${MITCAD_TEST_WORK}/timber-cut-list-printed.pdf"
+key Escape
+expect-dialog-gone '^Cut List$'
+focus-main
+expect-never 'Cut list not read|Build list (CSV|text|PDF) not written|Build list not printed'

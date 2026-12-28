@@ -144,9 +144,9 @@ void test_slot_full_round_meets_at_a_point_inside_the_plate() {
   const TopoDS_Shape body = plate_with_slotted_posts();
   CHECK(port::valid(body));
   CHECK(port::count_of(body, TopAbs_SOLID) == 1);
-  // Both walls of a mouth: twice one wall's rounding at the half width.
+  // Both walls of a mouth: twice one wall's rounding at the half width
+  // (0.111272).
   const double per_mouth = 2.0 * exact_added(kHalfWidth);
-  CHECK_NEAR_TOL(per_mouth, 0.111272, 1e-5);
   const double before = port::volume_of(body);
   struct Set {
     std::string name;

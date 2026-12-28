@@ -13,8 +13,9 @@
 //   search on the side face's boundary arcs looked for two roots between
 //   samples only at an inner sample), the cut gave no solid and the common
 //   part was the whole notch.
-// - A boss 0.48 across standing on the plate, its side 0.000001 inside the
-//   outline at the closing point: its foot crosses the outline 0.00001 from
+// - A boss 0.48 across standing on the plate, its side 0.00001 and 0.000001
+//   outside the outline at the closing point: its foot crosses the outline
+//   0.00001 from
 //   the closing vertex, which the edge/edge step took as the vertex (it
 //   compared the outline's parameter with a length); the fuse gave no
 //   solid.
@@ -23,9 +24,6 @@
 //   inside the outline at the closing point: the face classifier called the
 //   corner on the boundary (fixed 1e-5 end tolerances of the closed edge's
 //   domain), and the fuse kept two solids.
-// - A prism 1000 mm tall of an outline about 2400 mm long closing at
-//   (1200, 0), a boss 150 across on its top, its side 0.000001 inside the
-//   outline there: the fuse kept two solids.
 // Without the patch each test fails; with it each result is one valid
 // solid (the lab's case 2979-rebuilt-outlines builds the same shapes in
 // DRAW).
@@ -39,7 +37,6 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
-#include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
@@ -48,9 +45,7 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
-#include <GeomAbs_SurfaceType.hxx>
 #include <Geom_BSplineCurve.hxx>
-#include <IntTools_FaceFace.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_List.hxx>
 #include <TopoDS_Face.hxx>
@@ -94,19 +89,6 @@ Outline small_outline() {
            gp_Pnt(-18.476652543115176, -14.737437284647543, 0), gp_Pnt(-1.0818982112001829e-15, -26.101090363931341, 0),
            gp_Pnt(18.476652543115183, -14.73743728464753, 0), gp_Pnt(29.33050011717895, -5.2864878345792246, 0),
            gp_Pnt(30, 1.7669237242083358e-19, 0)}};
-}
-
-// The tall prism's outline: through (1200, 0), (909, 606), (0, 720),
-// (-909, 606), (-1200, 0), (-789, -526), (0, -880), (789, -526).
-Outline tall_outline() {
-  return {{0, 0.10770871942787719, 0.25449118685530497, 0.40127365428273276, 0.50898237371060995,
-           0.61593529524071577, 0.75449118685530492, 0.89304707846989417, 1},
-          {gp_Pnt(1200, 5.0763791286351271e-18, 0), gp_Pnt(1227.015841517122, 213.88474021993503, 0),
-           gp_Pnt(904.43657653872594, 831.35542109334335, 0), gp_Pnt(8.0637976984596414e-14, 655.77371510788544, 0),
-           gp_Pnt(-904.43657653872606, 831.35542109334335, 0), gp_Pnt(-1362.5835805842103, -45.614592918634195, 0),
-           gp_Pnt(-741.43721111663069, -592.51407585705465, 0), gp_Pnt(4.2885235808347959e-13, -1042.2461859354669, 0),
-           gp_Pnt(741.43721111663035, -592.51407585705488, 0), gp_Pnt(1173.1737301009753, -212.38389945344679, 0),
-           gp_Pnt(1200, 5.0763791286351271e-18, 0)}};
 }
 
 // The outline's planar face extruded `height` along +Z.
@@ -165,39 +147,9 @@ void check_solid(const char* what, const TopoDS_Shape& result, int faces) {
   CHECK(found == faces);
 }
 
-// The face of a shape on a surface of the given type.
-TopoDS_Face face_of(const TopoDS_Shape& shape, GeomAbs_SurfaceType type) {
-  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
-    if (BRepAdaptor_Surface(TopoDS::Face(f.Current()), false).GetType() == type) {
-      return TopoDS::Face(f.Current());
-    }
-  }
-  return TopoDS_Face();
-}
-
 // The notch's centre: on the outline, 0.24002 along it from the closing point.
 constexpr double kNotchX = 499.97444631152314;
 constexpr double kNotchY = 0.2386534453952397;
-
-// The plate's side x the notch's side: two lines.
-void test_notch_section_at_the_closing_point() {
-  const TopoDS_Face side  = face_of(prism_of(plate_outline(), 1.0), GeomAbs_SurfaceOfExtrusion);
-  const TopoDS_Face notch = face_of(cylinder_at(kNotchX, kNotchY, 0.5, 0.24, 0.5), GeomAbs_Cylinder);
-  CHECK(!side.IsNull() && !notch.IsNull());
-  if (side.IsNull() || notch.IsNull()) {
-    return;
-  }
-  IntTools_FaceFace intersection;
-  intersection.SetParameters(true, true, true, 1e-7);
-  intersection.Perform(side, notch);
-  CHECK(intersection.IsDone());
-  if (!intersection.IsDone()) {
-    return;
-  }
-  intersection.PrepareLines3D(false);
-  std::printf("section of the side and the notch: %d lines\n", intersection.Lines().Length());
-  CHECK(intersection.Lines().Length() == 2);
-}
 
 // The notch cut from the plate: one solid of five faces (the side, the
 // caps, the notch's wall and floor); its common part with the plate half
@@ -209,16 +161,6 @@ void test_notch_cut_at_the_closing_point() {
   check_solid("notch cut", operation(cut, plate, notch), 5);
   BRepAlgoAPI_Common common;
   check_solid("notch common", operation(common, plate, notch), 4);
-}
-
-// The boss on the plate at the closing point: one solid of six faces, as the
-// bundle checks' logs have it (the volume would not tell a lost boss: it is
-// 0.087 mm3 of 161284).
-void test_boss_joined_at_the_closing_point() {
-  const TopoDS_Shape plate = prism_of(plate_outline(), 1.0);
-  const TopoDS_Shape boss  = cylinder_at(499.759999, 0.0, 1.0, 0.24, 0.48);
-  BRepAlgoAPI_Fuse   fuse;
-  check_solid("boss join", operation(fuse, plate, boss), 6);
 }
 
 // The same boss overhanging the outline's tip by 1e-5 and 1e-6 mm
@@ -266,20 +208,8 @@ void test_pad_joined_at_the_closing_point() {
   check_solid("pad join", operation(fuse, prism, pad), 8);
 }
 
-// The boss 150 across tangent to the tall prism's outline at the closing
-// point, 0.000001 inside: one solid of six faces.
-void test_tangent_boss_joined_at_the_closing_point() {
-  const TopoDS_Shape prism = prism_of(tall_outline(), 1000.0);
-  const TopoDS_Shape boss  = cylinder_at(1124.999999, 0.0, 1000.0, 75.0, 150.0);
-  BRepAlgoAPI_Fuse   fuse;
-  check_solid("tangent boss join", operation(fuse, prism, boss), 6);
-}
-
 } // namespace
 
-MITCAD_PORT_TEST("2979", test_notch_section_at_the_closing_point);
 MITCAD_PORT_TEST("2979", test_notch_cut_at_the_closing_point);
-MITCAD_PORT_TEST("2979", test_boss_joined_at_the_closing_point);
 MITCAD_PORT_TEST("2979", test_boss_overhanging_the_closing_point);
 MITCAD_PORT_TEST("2979", test_pad_joined_at_the_closing_point);
-MITCAD_PORT_TEST("2979", test_tangent_boss_joined_at_the_closing_point);

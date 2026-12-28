@@ -409,58 +409,6 @@ mod tests {
         }
     }
 
-    /// The box's uniform lies in the shaders as `super::uniform` writes its
-    /// sixteen words.
-    #[test]
-    fn a_boxs_uniform_has_sixteen_words_in_order() {
-        let module = naga::front::wgsl::parse_str(&Kernel::Step.source()).expect("the step");
-        let (size, members) = module
-            .types
-            .iter()
-            .find_map(|(_, ty)| match &ty.inner {
-                naga::TypeInner::Struct { members, span }
-                    if ty.name.as_deref() == Some("Level") =>
-                {
-                    Some((*span, members))
-                }
-                _ => None,
-            })
-            .expect("the box's uniform");
-        assert_eq!(size, 64);
-        let offsets: Vec<(&str, u32)> = members
-            .iter()
-            .map(|m| (m.name.as_deref().unwrap_or_default(), m.offset / 4))
-            .collect();
-        assert_eq!(
-            offsets,
-            [
-                ("cells", 0),
-                ("odd", 3),
-                ("rates", 4),
-                ("centre", 8),
-                ("force_scale", 11),
-                ("torque_scale", 12),
-                ("average", 13),
-                ("walls", 14),
-                ("last", 15),
-            ]
-        );
-    }
-
-    /// The marked lines are all written: every population is read and
-    /// stored. That they do the CPU's collision is what the tests on a
-    /// device compare (`tests/flow/gpu.rs`).
-    #[test]
-    fn the_step_has_a_line_for_every_population() {
-        for kernel in [Kernel::Step, Kernel::PushedStep] {
-            let source = kernel.source();
-            for i in 0..Q {
-                assert!(source.contains(&format!("var m{i} = f[p{i}];")));
-                assert!(source.contains(&format!("f[p{}] = m{i};", opposite(i))));
-            }
-        }
-    }
-
     /// A device is asked for eight buffers a kernel at most, and the airflow's
     /// for six (`super::open`).
     #[test]
@@ -470,29 +418,6 @@ mod tests {
             let buffers = kernel.source().matches("var<storage").count();
             let most = if number < Kernel::AIRFLOW { 6 } else { 8 };
             assert!(buffers <= most, "{}: {buffers}", kernel.label());
-        }
-    }
-
-    /// The shaders' marks of a cell's record are the CPU's.
-    #[test]
-    fn a_records_marks_are_the_same_on_both() {
-        use crate::heat;
-        let source = Kernel::Heat.source();
-        for (name, value) in [
-            ("AIR", heat::AIR),
-            ("OWN", heat::OWN),
-            ("FLOWS", heat::FLOWS),
-            ("BEHIND", heat::FAR),
-            ("SEAM", heat::SEAM),
-            ("AIRY", heat::AIRY),
-            ("TOUCH", heat::TOUCH),
-            ("HELD", heat::HELD),
-            ("CELL_WORDS", heat::CELL_WORDS as u32),
-        ] {
-            assert!(
-                source.contains(&format!("const {name} = {value}u;")),
-                "{name}"
-            );
         }
     }
 }

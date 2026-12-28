@@ -54,6 +54,11 @@ AppImage, `MitCad.AppImage cli <command>` runs it.
   "Body1", "volume": 48000}}`. A failed expectation gives exit code 1.
   Examples: [tools/cli/tests](../../tools/cli/tests). Commands:
   [reference/README.md](../../core/model-api/src/reference/README.md).
+  With `--save`, `--export-on-save` also writes the design's [Export on
+  Save](files-and-projects.md#export-on-save) files, named after the saved
+  file, and prints what became of each. A file that is there already stays
+  and gives exit code 1, unless `--replace-exports` is given. The design is
+  saved either way.
 - `import part.step [--unit-mm N] [--structure components|base] [--save result.mitcad]`:
   imports STEP, IGES, BRep, STL or OBJ as a base feature, a STEP
   assembly as components unless `--structure base` ([STEP

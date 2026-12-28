@@ -47,11 +47,23 @@ pub const JOB_QUERIES: &[&str] = &[
     "surface_type_analysis",
 ];
 
+/// The query that runs as a model job only when it searches the folding for
+/// a collision (mitcad#6759): a stage alone is a quick read.
+const FOLDING: &str = "sheet_folding";
+
+/// The query that is a model job but when it only lists the components
+/// (`"check": false`, mitcad#7292).
+const MANUFACTURING: &str = "manufacturing_check";
+
 /// The name of a query that runs as a model job, None for one read inline
 /// (and for a request that is not a query object).
 pub fn job_query(request: &Value) -> Option<&str> {
     let name = request.get("query")?.as_str()?;
-    JOB_QUERIES.contains(&name).then_some(name)
+    let searches =
+        name == FOLDING && request.get("collision").and_then(Value::as_bool) == Some(true);
+    let checks =
+        name == MANUFACTURING && request.get("check").and_then(Value::as_bool) != Some(false);
+    (searches || checks || JOB_QUERIES.contains(&name)).then_some(name)
 }
 
 #[cfg(test)]
@@ -72,9 +84,27 @@ mod tests {
             ),
             Some("assembly_path")
         );
+        // A folding is searched as a job; a stage of it is read inline.
+        assert_eq!(
+            job_query(&json!({"query": "sheet_folding", "body": "F3.b0", "collision": true})),
+            Some("sheet_folding")
+        );
+        assert_eq!(
+            job_query(&json!({"query": "sheet_folding", "body": "F3.b0", "percent": 40})),
+            None
+        );
         assert_eq!(
             job_query(&json!({"query": "contact_check"})),
             Some("contact_check")
+        );
+        // A manufacturing check runs as a job; its list is read inline.
+        assert_eq!(
+            job_query(&json!({"query": "manufacturing_check", "bodies": ["F3.b0"]})),
+            Some("manufacturing_check")
+        );
+        assert_eq!(
+            job_query(&json!({"query": "manufacturing_check", "check": false})),
+            None
         );
     }
 

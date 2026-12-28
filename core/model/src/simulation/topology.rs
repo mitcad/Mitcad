@@ -29,25 +29,33 @@
 //! voxels still carry load). The results keep the densities and
 //! the history ([`mitcad_fea::TopologyResult`]) and the check's static
 //! results as their load cases, on the optimised shape's mesh.
+//!
+//! With the target Lightest ([`super::lightest`], mitcad#6645) the check is
+//! part of the optimisation: every round's body is analysed and steers the
+//! next, and the buckling of the last one is worked out besides.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
+use super::lightest::{self, TargetName};
 use super::problem::{
     BodyInput, SizedBy, join_bodies, solve_error, solver_settings, static_problem,
 };
-use super::{Entities, LoadSpec, SimulationStudy, StudyBody, StudyKind, SupportSpec};
+use super::stage_times;
+use super::{BodyNames, Entities, LoadSpec, SimulationStudy, StudyBody, StudyKind, SupportSpec};
 use crate::ids::BodyUid;
 use crate::topo::FaceName;
 use crate::transform::Transform;
 use mitcad_fea::store::StoredResults;
 use mitcad_fea::topology::iso::{IsoSurface, iso_surface};
+use mitcad_fea::topology::lightest::{Found, LightestEnd, Wanted};
+use mitcad_fea::topology::lightest_shape::{AnalysedShape, optimise_lightest};
 use mitcad_fea::topology::{Surface, VoxelGrid};
 use mitcad_fea::{
-    Control, Direction, Milling, StaticSolution, TopologyIteration, TopologyResult,
-    TopologySettings, Verification,
+    Control, Direction, FeaError, Milling, StaticSolution, TopologyIteration, TopologyResult,
+    TopologySettings, TopologyStatus, Verification,
 };
 use mitcad_tetmesh::{FaceSurface, MeshControl, MeshSizes, SurfaceMesh, Triangulation};
 use mitcad_vec3::{self as v3, Vec3};
@@ -245,6 +253,10 @@ fn is_yes(value: &bool) -> bool {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StudyTopology {
+    /// The least material that holds the lowest safety factor instead of a
+    /// share of the volume or a mass (mitcad#6645); none: those.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<TargetName>,
     /// The share of the design space's volume the result keeps (0 to 1;
     /// the kept regions count).
     #[serde(
@@ -322,14 +334,20 @@ pub struct StudyTopology {
     /// The lowest safety factor (the material's yield strength over the
     /// von Mises stress) the result may have: a stress constraint during
     /// the optimisation (mitcad#4810, the method of moving asymptotes),
-    /// and the checked shape's results say whether it holds there.
+    /// and the checked shape's results say whether it holds there. With
+    /// the target Lightest what the shape must hold, 2 when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_safety_factor: Option<f64>,
+    /// With the target Lightest: how far the loaded faces may move at the
+    /// most, mm; none: not limited (mitcad#6645).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_displacement: Option<f64>,
 }
 
 impl Default for StudyTopology {
     fn default() -> Self {
         Self {
+            target: None,
             volume_fraction: DEFAULT_FRACTION,
             mass: None,
             voxel_size: None,
@@ -349,6 +367,7 @@ impl Default for StudyTopology {
             smoothing: DEFAULT_SMOOTHING,
             verify: true,
             min_safety_factor: None,
+            max_displacement: None,
         }
     }
 }
@@ -358,8 +377,15 @@ impl StudyTopology {
         *self == Self::default()
     }
 
+    /// What the lightest shape must hold; none with another target.
+    pub fn wanted(&self) -> Option<Wanted> {
+        self.target.map(|TargetName::Lightest| {
+            lightest::wanted(self.min_safety_factor, self.max_displacement)
+        })
+    }
+
     /// Why the settings cannot be kept for `study`, in words.
-    pub fn check(&self, study: &SimulationStudy) -> Result<(), String> {
+    pub fn check(&self, study: &SimulationStudy, names: &BodyNames<'_>) -> Result<(), String> {
         let name = &study.name;
         let fraction = self.volume_fraction;
         if !(fraction.is_finite() && fraction > 0.0 && fraction < 1.0) {
@@ -418,14 +444,14 @@ impl StudyTopology {
             && !(1..=MAX_ITERATIONS).contains(&iterations)
         {
             return Err(format!(
-                "{name}: a topology study takes 1 to {MAX_ITERATIONS} iterations"
+                "{name}: a topology optimization takes 1 to {MAX_ITERATIONS} iterations"
             ));
         }
         if let Some(tolerance) = self.tolerance
             && !(tolerance.is_finite() && tolerance > 0.0 && tolerance < 1.0)
         {
             return Err(format!(
-                "{name}: the optimisation's tolerance must be between 0 and 1"
+                "{name}: the optimization's tolerance must be between 0 and 1"
             ));
         }
         if !(self.threshold.is_finite() && self.threshold > 0.0 && self.threshold < 1.0) {
@@ -438,11 +464,26 @@ impl StudyTopology {
                 "{name}: the shape takes at most {MAX_SMOOTHING} smoothing steps"
             ));
         }
-        if !positive(self.min_safety_factor) {
-            return Err(format!("{name}: the safety factor must be positive"));
+        lightest::check_limits(
+            name,
+            self.target.is_some(),
+            self.min_safety_factor,
+            self.max_displacement,
+        )?;
+        if self.target.is_some() {
+            if fraction != DEFAULT_FRACTION || self.mass.is_some() {
+                return Err(format!(
+                    "{name}: the target Lightest finds the volume itself: leave out the volume and the mass to keep"
+                ));
+            }
+            if !self.verify {
+                return Err(format!(
+                    "{name}: the target Lightest always checks the shape, as the check decides what is light enough: leave the check on"
+                ));
+            }
         }
         for (i, kept) in self.keep_bodies.iter().enumerate() {
-            let body = placed_label(kept);
+            let body = names.placed(kept);
             if self.keep_bodies[..i].contains(kept) {
                 return Err(format!("{name}: kept body {body} is listed more than once"));
             }
@@ -453,7 +494,7 @@ impl StudyTopology {
             }
         }
         for (i, obstacle) in self.obstacles.iter().enumerate() {
-            let body = placed_label(obstacle);
+            let body = names.placed(obstacle);
             if self.obstacles[..i].contains(obstacle) {
                 return Err(format!("{name}: obstacle {body} is listed more than once"));
             }
@@ -532,7 +573,7 @@ pub fn problems(study: &SimulationStudy) -> Vec<String> {
     for load in &study.loads {
         if matches!(load.kind, LoadSpec::Gravity { .. }) {
             problems.push(format!(
-                "load {}: a topology study takes no gravity, as its weight changes with its shape",
+                "load {}: a topology optimization takes no gravity, as its weight changes with its shape",
                 load.name
             ));
         }
@@ -542,7 +583,7 @@ pub fn problems(study: &SimulationStudy) -> Vec<String> {
             LoadSpec::Rotation { .. } | LoadSpec::Propeller { .. }
         ) {
             problems.push(format!(
-                "load {}: a topology study takes no rotation and no propeller's load, as its shape and weight change",
+                "load {}: a topology optimization takes no rotation and no propeller's load, as its shape and weight change",
                 load.name
             ));
         }
@@ -552,7 +593,7 @@ pub fn problems(study: &SimulationStudy) -> Vec<String> {
             && [x, y, z].iter().any(|v| v.is_some_and(|v| v != 0.0))
         {
             problems.push(format!(
-                "support {}: a topology study's supports hold at 0: they do not move",
+                "support {}: a topology optimization's supports hold at 0: they do not move",
                 support.name
             ));
         }
@@ -560,10 +601,56 @@ pub fn problems(study: &SimulationStudy) -> Vec<String> {
     // mitcad#6151.
     problems.extend(super::conditions::refused_by_optimization(
         study,
-        "a topology study",
+        "a topology optimization",
     ));
+    problems.extend(manufacturing_problems(&study.topology));
+    if study.topology.target.is_some() {
+        problems.extend(lightest::problems(study));
+    }
     if study.convergence.is_some() {
-        problems.push("a topology study has no mesh convergence; turn it off".to_owned());
+        problems.push("a topology optimization has no mesh convergence; turn it off".to_owned());
+    }
+    problems
+}
+
+/// The manufacturing constraints that undo each other, in words. Each acts
+/// on the densities the one before it left: the symmetry on the variables,
+/// then the milling, which fills under material, then the overhangs, which
+/// take unsupported material away.
+fn manufacturing_problems(topology: &StudyTopology) -> Vec<String> {
+    const NEAR: f64 = 1e-9;
+    let mut problems = Vec::new();
+    let milling = topology.milling.and_then(DirectionSpec::solver);
+    let build = topology.overhang.and_then(|o| o.build.solver());
+    for plane in &topology.symmetry {
+        let axis = plane.axis.index();
+        let name = ["X", "Y", "Z"][axis];
+        // The mirror image of the direction is the direction itself, or its
+        // opposite where the tool comes from both sides.
+        if milling.is_some_and(|direction| {
+            let along = direction.vector()[axis].abs();
+            along > NEAR && !(topology.two_sided_milling && along > 1.0 - NEAR)
+        }) {
+            problems.push(format!(
+                "milling does not keep the shape symmetric across {name}: mill across that axis, \
+                 turn on Two-Sided Milling along it, or turn the symmetry off"
+            ));
+        }
+        if build.is_some_and(|direction| direction.vector()[axis].abs() > NEAR) {
+            problems.push(format!(
+                "3D printing does not keep the shape symmetric across {name}: choose a build \
+                 direction across that axis, or turn the symmetry off"
+            ));
+        }
+    }
+    if let (Some(milling), Some(build)) = (milling, build)
+        && v3::dot(milling.vector(), build.vector()).abs() < 1.0 - NEAR
+    {
+        problems.push(
+            "milling and 3D printing in different directions undo each other: mill along the \
+             build direction, or turn one of them off"
+                .to_owned(),
+        );
     }
     problems
 }
@@ -602,6 +689,62 @@ pub struct TopologyLive {
     pub grid: VoxelGrid,
     pub density: Vec<f64>,
     pub history: Vec<TopologyIteration>,
+    /// Where the search for the lightest shape is (mitcad#6645).
+    pub lightest: Option<LightestLive>,
+    /// The bodies it has analysed, in their order.
+    pub bodies: Vec<TriedBody>,
+}
+
+/// A body that the search for the lightest shape analysed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TriedBody {
+    /// How long its meshing and its analysis took.
+    pub seconds: f64,
+    /// What they found, or why it could not be analysed.
+    pub found: Result<Found, String>,
+    /// Per load case how the loaded node moves that moves the farthest, mm.
+    pub moved: Vec<Vec3>,
+}
+
+impl std::fmt::Display for TriedBody {
+    /// For a log, not for the user.
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{:.1} s: ", self.seconds)?;
+        match &self.found {
+            Ok(found) => write!(
+                f,
+                "factor {:.3}, displacement {:.5}, volume {:.0}",
+                found.lowest(),
+                found.displacement,
+                found.amount
+            )?,
+            Err(why) => f.write_str(why)?,
+        }
+        for [x, y, z] in &self.moved {
+            write!(f, ", moved ({x:.5}, {y:.5}, {z:.5})")?;
+        }
+        Ok(())
+    }
+}
+
+/// Where a running search for the lightest shape is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LightestLive {
+    /// The round, from 1; 0 while the full design space is looked at.
+    pub round: usize,
+    pub step: LightestStep,
+    /// What the last body's analysis found.
+    pub found: Option<Found>,
+}
+
+/// What a round of the search is at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LightestStep {
+    Optimising,
+    /// Analysing the shape as a body.
+    Checking,
+    /// Working out when the last shape buckles.
+    Buckling,
 }
 
 /// What a topology study's solve takes besides its meshed bodies: the
@@ -702,7 +845,7 @@ pub fn solve_topology(
     live: &Mutex<Option<TopologyLive>>,
 ) -> Result<StoredResults, String> {
     if study.kind != StudyKind::Topology {
-        return Err(format!("{} is not a topology study", study.name));
+        return Err(format!("{} is not a topology optimization", study.name));
     }
     let names: Vec<String> = bodies.iter().map(|b| b.name.clone()).collect();
     let joined = join_bodies(bodies)?;
@@ -747,28 +890,137 @@ pub fn solve_topology(
         memory_limit: solver.memory_limit,
         ..defaults
     };
+    let wanted = settings.wanted();
+    if let Some(wanted) = &wanted {
+        fea.min_safety_factor = Some(wanted.safety_factor);
+    }
+    let lock = || match live.lock() {
+        Ok(slot) => slot,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    // What the last body's analysis found, for the progress.
+    let last_found = std::cell::Cell::new(None);
+    let tried = std::cell::RefCell::new(Vec::<TriedBody>::new());
     let observer = |snapshot: &mitcad_fea::TopologySnapshot| {
-        let mut slot = match live.lock() {
-            Ok(slot) => slot,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        *slot = Some(TopologyLive {
+        *lock() = Some(TopologyLive {
             grid: *snapshot.grid,
             density: snapshot.density.to_vec(),
             history: snapshot.history.to_vec(),
+            lightest: wanted.is_some().then(|| LightestLive {
+                round: snapshot.round,
+                step: LightestStep::Optimising,
+                found: last_found.get(),
+            }),
+            bodies: tried.borrow().clone(),
         });
     };
+    let step = |step: LightestStep| {
+        if let Some(at) = lock().as_mut().and_then(|live| live.lightest.as_mut()) {
+            at.step = step;
+            at.found = last_found.get();
+        }
+    };
     control.report(mitcad_fea::Stage::Check, 0.0);
-    let model = mitcad_fea::topology::voxel_model(&problem, &fea, &inputs.obstacles)
+    // Stopped by a cancel between its parts too (mitcad#6426).
+    let model = mitcad_fea::topology::voxel_model_until(&problem, &fea, &inputs.obstacles, control)
         .map_err(|e| solve_error(e, SizedBy::TopologyVoxels))?;
     if let Some(mass) = settings.mass {
         fea.volume_fraction = mass_share(&problem, &model, mass)?;
     }
     let design_space = mitcad_fea::topology::body_volumes(&problem, &model.plan.grid);
+    let filled = mitcad_fea::topology::filled_faces(&problem, &model);
+    let wall = mitcad_fea::topology::rounded_wall(&problem, &model.plan.grid);
     control.check().map_err(|e| e.to_string())?;
-    let mut result = mitcad_fea::topology::optimise_model(&model, &fea, control, Some(&observer))
-        .map_err(|e| solve_error(e, SizedBy::TopologyVoxels))?;
-    let shape = shape_of(&result, settings.threshold, settings.smoothing);
+    let to_check = ToCheck {
+        problem: &problem,
+        model: &model,
+        settings,
+        tolerance: fea.solver_tolerance,
+        solver: &solver,
+        meshing,
+    };
+    let (result, volume, checked) = match wanted {
+        Some(wanted) => {
+            // The checks report no progress of their own: the search's goes
+            // on.
+            let quiet = control.quiet();
+            let mut check = |result: &TopologyResult| -> Result<AnalysedShape<Kept>, FeaError> {
+                step(LightestStep::Checking);
+                let began = std::time::Instant::now();
+                let (volume, checked) = to_check.check(result, &quiet);
+                // A stop during the check says so, not that it failed.
+                control.check()?;
+                let checked = checked.map(|checked| {
+                    let (found, factors) = lightest::found_of(&checked.0, &model, volume);
+                    (checked, found, factors)
+                });
+                let body = TriedBody {
+                    seconds: began.elapsed().as_secs_f64(),
+                    found: checked
+                        .as_ref()
+                        .map(|(_, found, _)| *found)
+                        .map_err(Clone::clone),
+                    moved: checked
+                        .as_ref()
+                        .map(|(checked, _, _)| checked.0.moved.clone())
+                        .unwrap_or_default(),
+                };
+                stage_times::body(tried.borrow().len() + 1, &body);
+                if let Some(live) = lock().as_mut() {
+                    live.bodies.push(body.clone());
+                }
+                tried.borrow_mut().push(body);
+                let (checked, found, factors) = checked.map_err(FeaError::Setup)?;
+                last_found.set(Some(found));
+                Ok(AnalysedShape {
+                    found,
+                    nodes: checked.0.problem.mesh.nodes.clone(),
+                    factors,
+                    moved: checked.0.moved.clone(),
+                    kept: (volume, checked),
+                })
+            };
+            let (mut result, kept) =
+                optimise_lightest(&model, &fea, wanted, control, Some(&observer), &mut check)
+                    .map_err(|e| solve_error(e, SizedBy::TopologyVoxels))?;
+            match kept {
+                Some((volume, checked)) => {
+                    if let Some(search) = result.lightest.as_mut()
+                        && search.end != LightestEnd::Stopped
+                    {
+                        step(LightestStep::Buckling);
+                        search.buckling = lightest::buckling_of(&checked.0, &solver, &quiet);
+                        if control.check().is_err() {
+                            search.end = LightestEnd::Stopped;
+                            result.status = TopologyStatus::Stopped;
+                        }
+                    }
+                    (result, volume, Some(Ok(checked)))
+                }
+                None => {
+                    let why = result
+                        .lightest
+                        .as_ref()
+                        .and_then(|l| l.rounds.get(l.chosen?)?.found.as_ref().err().cloned())
+                        .unwrap_or_else(|| "the shape was not checked".to_owned());
+                    let volume = shape_of(&result, settings.threshold, settings.smoothing).volume();
+                    (result, volume, Some(Err(why)))
+                }
+            }
+        }
+        None => {
+            let result =
+                mitcad_fea::topology::optimise_model(&model, &fea, control, Some(&observer))
+                    .map_err(|e| solve_error(e, SizedBy::TopologyVoxels))?;
+            if settings.verify {
+                let (volume, checked) = to_check.check(&result, control);
+                (result, volume, Some(checked))
+            } else {
+                (result, 0.0, None)
+            }
+        }
+    };
+    let mut result = result;
     let empty = || StaticSolution {
         cases: Vec::new(),
         method: mitcad_fea::Method::Iterative,
@@ -777,59 +1029,35 @@ pub fn solve_topology(
         // The voxel solves run on the CPU (the optimisation's own
         // multigrid); a checked shape names its static solve's device.
         device: "CPU".to_owned(),
+        gpu_full: None,
     };
-    // The body is the design cut at the threshold: it is compared with the
-    // voxels' compliance of that same cut design, not with the grey design
-    // the optimisation ended on.
-    // Its load path only, as the shape.
-    let cut: Vec<f64> = result
-        .load_path(settings.threshold)
-        .iter()
-        .map(|d| if *d > settings.threshold { 1.0 } else { 0.0 })
-        .collect();
-    let (mesh, solution, info, bodies) = if settings.verify {
-        let checked =
-            mitcad_fea::topology::compliance_of(&model, &cut, fea.solver_tolerance, control)
-                .map_err(|e| format!("the cut design cannot be solved on its voxels: {e}"))
-                .and_then(|voxels| {
-                    verify(&problem, &shape, &result, &solver, control, meshing)
-                        .map(|checked| (checked, voxels))
-                });
-        match checked {
-            Ok((checked, voxels)) => {
-                let info =
-                    super::mesh_info_json(&[(format!("{} shape", study.name), checked.info)])
-                        .to_string();
-                result.verification = Some(Verification {
-                    compliance: Ok(checked.compliance),
-                    voxel_compliance: voxels,
-                    volume: shape.volume(),
-                });
-                (
-                    checked.mesh,
-                    checked.solution,
-                    info,
-                    vec![format!("{} shape", study.name)],
-                )
-            }
-            // A stop during the check keeps the optimisation's result.
-            Err(why) => {
-                result.verification = Some(Verification {
-                    compliance: Err(why),
-                    voxel_compliance: result.compliance(),
-                    volume: shape.volume(),
-                });
-                (mitcad_fea::Mesh::default(), empty(), mesh_info, names)
-            }
+    let (mesh, solution, info, bodies) = match checked {
+        Some(Ok((checked, voxels))) => {
+            let name = format!("{} shape", study.name);
+            let info = super::mesh_info_json(&[(name.clone(), checked.info)]).to_string();
+            result.verification = Some(Verification {
+                compliance: Ok(checked.compliance),
+                voxel_compliance: voxels,
+                volume,
+            });
+            (checked.problem.mesh, checked.solution, info, vec![name])
         }
-    } else {
-        (mitcad_fea::Mesh::default(), empty(), mesh_info, names)
+        // A stop during the check keeps the optimisation's result.
+        Some(Err(why)) => {
+            result.verification = Some(Verification {
+                compliance: Err(why),
+                voxel_compliance: result.compliance(),
+                volume,
+            });
+            (mitcad_fea::Mesh::default(), empty(), mesh_info, names)
+        }
+        None => (mitcad_fea::Mesh::default(), empty(), mesh_info, names),
     };
     Ok(StoredResults {
         key,
         mesh,
         bodies,
-        mesh_info: with_design_space(&info, design_space),
+        mesh_info: with_design_space(&info, design_space, (filled, wall), study.topology.overhang),
         solution,
         eigen: None,
         thermal: None,
@@ -841,6 +1069,56 @@ pub fn solve_topology(
         vibration: None,
         impact: None,
     })
+}
+
+/// A checked shape: its volume, its analysis and the voxels' compliance of
+/// the same design.
+type Kept = (f64, (Checked, f64));
+
+/// What the check of a design's shape takes besides the design.
+struct ToCheck<'a> {
+    problem: &'a mitcad_fea::StaticProblem,
+    model: &'a mitcad_fea::topology::VoxelModel,
+    settings: &'a StudyTopology,
+    tolerance: f64,
+    solver: &'a mitcad_fea::SolverSettings,
+    meshing: &'a MeshControl,
+}
+
+impl ToCheck<'_> {
+    /// The volume of a design's shape and the shape's analysis as a body
+    /// with the voxels' compliance of the same design cut at the threshold
+    /// (not the grey design the optimisation ended on), or why it could not
+    /// be analysed.
+    fn check(
+        &self,
+        result: &TopologyResult,
+        control: &Control,
+    ) -> (f64, Result<(Checked, f64), String>) {
+        let threshold = self.settings.threshold;
+        let shape = shape_of(result, threshold, self.settings.smoothing);
+        // Its load path only, as the shape.
+        let cut: Vec<f64> = result
+            .load_path(threshold)
+            .iter()
+            .map(|d| if *d > threshold { 1.0 } else { 0.0 })
+            .collect();
+        let checked =
+            mitcad_fea::topology::compliance_of(self.model, &cut, self.tolerance, control)
+                .map_err(|e| format!("the cut design cannot be solved on its voxels: {e}"))
+                .and_then(|voxels| {
+                    verify(
+                        self.problem,
+                        &shape,
+                        result,
+                        self.solver,
+                        control,
+                        self.meshing,
+                    )
+                    .map(|checked| (checked, voxels))
+                });
+        (shape.volume(), checked)
+    }
 }
 
 /// The share of the design space's voxels that weighs `mass` (kg). The
@@ -874,31 +1152,61 @@ fn mass_share(
 }
 
 /// The mesh's facts with the volumes of the design space's bodies and of
-/// their voxels (mm³; [`mitcad_fea::topology::body_volumes`]).
-fn with_design_space(info: &str, (volume, voxel_volume): (f64, f64)) -> String {
+/// their voxels (mm³; [`mitcad_fea::topology::body_volumes`]), how many of
+/// the bodies' faces the voxels filled in
+/// ([`mitcad_fea::topology::filled_faces`]), the wall whose thickness they
+/// round the most ([`mitcad_fea::topology::rounded_wall`]), and for a
+/// printed design the overhang angle asked and the one the voxels hold
+/// (degrees; [`mitcad_fea::topology::held_overhang`]).
+fn with_design_space(
+    info: &str,
+    (volume, voxel_volume): (f64, f64),
+    (filled_faces, wall): (usize, Option<mitcad_fea::topology::RoundedWall>),
+    overhang: Option<Overhang>,
+) -> String {
     let mut info = serde_json::from_str::<serde_json::Value>(info)
         .ok()
         .filter(serde_json::Value::is_object)
         .unwrap_or_else(|| serde_json::json!({}));
-    info["design_space"] = serde_json::json!({"volume": volume, "voxel_volume": voxel_volume});
+    info["design_space"] = serde_json::json!({
+        "volume": volume,
+        "voxel_volume": voxel_volume,
+        "filled_faces": filled_faces,
+        "wall": wall.map(|w| serde_json::json!({
+            "thickness": w.thickness,
+            "on_voxels": w.on_voxels,
+        })),
+    });
+    if let Some(overhang) = overhang
+        && let Some(build) = overhang.build.solver()
+    {
+        let held = mitcad_fea::topology::held_overhang(build, overhang.angle.to_radians());
+        info["overhang"] = serde_json::json!({"asked": overhang.angle, "held": held.to_degrees()});
+    }
     info.to_string()
 }
 
 /// The optimised shape solved as a body.
 pub struct Checked {
-    pub mesh: mitcad_fea::Mesh,
+    /// The body with its mesh, supports and loads.
+    pub problem: mitcad_fea::StaticProblem,
     pub solution: StaticSolution,
     pub info: mitcad_tetmesh::MeshInfo,
     /// The work of the loads summed over the load cases.
     pub compliance: f64,
+    /// The largest movement of the loaded faces, mm, and per load case that of
+    /// the loaded node that moves the farthest.
+    pub displacement: f64,
+    pub moved: Vec<Vec3>,
 }
 
 /// Checks the optimised shape (see the module): meshed, its faces near
 /// the original ones tagged as they are, solved with
 /// the study's supports (a frictionless one along the original face's
-/// normal), loads (a pressure with its original force) and load cases. Refused in words when the
-/// shape is empty, cannot be meshed, or a support or load is on edges or
-/// vertices (which do not carry onto the shape).
+/// normal), loads (each with its original force along its original line, see
+/// [`carried`]) and load cases. Refused in words when the shape is empty,
+/// cannot be meshed, or a support or load is on edges or vertices (which do
+/// not carry onto the shape).
 pub fn verify(
     problem: &mitcad_fea::StaticProblem,
     shape: &IsoSurface,
@@ -908,7 +1216,7 @@ pub fn verify(
     meshing: &MeshControl,
 ) -> Result<Checked, String> {
     if shape.triangles.is_empty() {
-        return Err("the optimised shape is empty".to_owned());
+        return Err("the optimized shape is empty".to_owned());
     }
     let on_points = problem
         .supports
@@ -925,7 +1233,7 @@ pub fn verify(
         });
     if on_points {
         return Err(
-            "a support or load on edges or vertices does not carry onto the optimised shape"
+            "a support or load on edges or vertices does not carry onto the optimized shape"
                 .to_owned(),
         );
     }
@@ -953,7 +1261,7 @@ pub fn verify(
         ..MeshSizes::default()
     };
     let meshed = mitcad_tetmesh::mesh_body(&surface, &sizes, meshing)
-        .map_err(|e| format!("the optimised shape cannot be meshed: {e}"))?;
+        .map_err(|e| format!("the optimized shape cannot be meshed: {e}"))?;
     control.check().map_err(|e| e.to_string())?;
     let mut mesh = meshed.mesh;
     // Every face of the bodies, not only those with a support or a load: a
@@ -989,7 +1297,7 @@ pub fn verify(
         ))
         .unwrap_or([0.0; 3]);
         face.face = buckets
-            .nearest(&original, centre, normal, 1.5 * h)
+            .nearest(&original, centre, normal, REACH * h)
             .unwrap_or(unused);
     }
     let supports = problem
@@ -1008,12 +1316,23 @@ pub fn verify(
     let loads = problem
         .loads
         .iter()
-        .map(|load| carried_pressure(&problem.mesh, &mesh, load))
+        .map(|load| {
+            // The smoothed shape's facets lie off an area's plane by as much
+            // as they may lie off their own face.
+            let mut load = load.clone();
+            if let mitcad_fea::LoadKind::OnPart {
+                area: Some(area), ..
+            } = &mut load.kind
+            {
+                *area = area.reaching(REACH * h);
+            }
+            carried(&problem.mesh, &mesh, &load)
+        })
         .collect::<Result<_, _>>()?;
     let checked_problem = mitcad_fea::StaticProblem {
         mesh,
         bodies: vec![mitcad_fea::BodySetup {
-            name: "the optimised shape".to_owned(),
+            name: "the optimized shape".to_owned(),
             material: 0,
         }],
         materials: vec![problem.materials[problem.bodies[0].material].clone()],
@@ -1024,7 +1343,7 @@ pub fn verify(
     };
     let solution = mitcad_fea::solve_static(&checked_problem, solver, control).map_err(|e| {
         let why = solve_error(e, SizedBy::TopologyVoxels);
-        format!("the optimised shape cannot be solved: {why}")
+        format!("the optimized shape cannot be solved: {why}")
     })?;
     // The loads' work: Σ f · u per case.
     let density = |_: usize| checked_problem.materials[0].required_density();
@@ -1051,63 +1370,130 @@ pub fn verify(
             }
         }
     }
+    let moved = lightest::loaded_displacements(&forces, &cases, &solution.cases);
     Ok(Checked {
-        mesh: checked_problem.mesh,
+        displacement: lightest::largest(&moved),
+        moved,
+        problem: checked_problem,
         solution,
         info: meshed.info,
         compliance,
     })
 }
 
-/// A load for the shape's `mesh`: a pressure changed so that its force is
-/// the one it has on the original faces, whose facets on the shape have
-/// another area (a rounded rim, a pad's edge by whole facets); any other
-/// load, a total force or moment, as it is. The force along the original
-/// one is kept; where the original pressures cancel each other, as in a
-/// hole, the pressure times the area.
-fn carried_pressure(
+/// How far a facet of the smoothed shape may lie from the face it was made
+/// from, in voxels.
+const REACH: f64 = 1.5;
+
+/// A load for the shape's `mesh`, whose facets of the original faces have
+/// another area and another centre (a rounded rim, of which a facet counts or
+/// not on each side; a pad's edge by whole facets).
+///
+/// A force on whole faces, and a pressure on them that pushes one way, act
+/// through the centre of the original faces: spread evenly over the shape's
+/// facets a pull would also bend a straight bar, by another amount in every
+/// mesh. So they become the force at that point, carried onto the facets with
+/// the same force and moment. A pressure that pushes several ways, as in a
+/// hole, and a pressure on an area or a liquid's are changed so that their
+/// force along the original one is kept; where the original pressures cancel
+/// each other, the sum of the sizes of the nodes' forces. Any other load, a
+/// total force or moment, stays as it is.
+fn carried(
     original: &mitcad_fea::Mesh,
     mesh: &mitcad_fea::Mesh,
     load: &mitcad_fea::Load,
 ) -> Result<mitcad_fea::Load, String> {
-    let mitcad_fea::LoadKind::Pressure { faces, pressure } = &load.kind else {
-        return Ok(load.clone());
+    use mitcad_fea::{LoadKind, PartLoad, Target};
+    let faces = match &load.kind {
+        LoadKind::Force {
+            target: Target::Faces(faces),
+            ..
+        }
+        | LoadKind::Pressure { faces, .. }
+        | LoadKind::OnPart {
+            faces,
+            load: PartLoad::Pressure { .. },
+            ..
+        } => faces,
+        _ => return Ok(load.clone()),
     };
-    let area_of = |mesh: &mitcad_fea::Mesh| -> f64 {
-        mesh.faces_tagged(faces)
-            .map(|face| {
-                let nodes = mesh.face_nodes(face);
-                let [a, b, c] = [nodes[0], nodes[1], nodes[2]].map(|n| mesh.nodes[n]);
-                0.5 * v3::norm(v3::cross(v3::sub(b, a), v3::sub(c, a)))
-            })
-            .sum()
-    };
-    let (area, carried_area) = (area_of(original), area_of(mesh));
-    if carried_area <= 0.0 || area <= 0.0 {
+    if mesh.faces_tagged(faces).next().is_none() {
         return Err(format!(
             "load {}: the optimized shape has no surface left where it acts",
             load.name
         ));
     }
-    let force_of = |mesh: &mitcad_fea::Mesh| {
+    // An area's or a liquid's pressure stays on its own part of the faces.
+    let whole = !matches!(load.kind, LoadKind::OnPart { .. });
+    if whole && let Some((force, point)) = one_way(original, load)? {
+        return Ok(mitcad_fea::Load {
+            kind: LoadKind::Remote {
+                faces: faces.clone(),
+                point,
+                force,
+                moment: [0.0; 3],
+            },
+            ..load.clone()
+        });
+    }
+    if matches!(load.kind, LoadKind::Force { .. }) {
+        return Ok(load.clone());
+    }
+    // The force and the sum of the sizes of the nodes' forces.
+    let pushed = |mesh: &mitcad_fea::Mesh| {
         mitcad_fea::loads::nodal_forces(mesh, load, &|_| Ok(0.0))
-            .map(|forces| forces.into_iter().fold([0.0; 3], v3::add))
+            .map(|forces| {
+                let size: f64 = forces.iter().map(|&f| v3::norm(f)).sum();
+                (forces.into_iter().fold([0.0; 3], v3::add), size)
+            })
             .map_err(|e| e.to_string())
     };
-    let (force, carried) = (force_of(original)?, force_of(mesh)?);
+    let ((force, size), (carried, carried_size)) = (pushed(original)?, pushed(mesh)?);
     let kept = v3::dot(force, carried);
-    let factor = if v3::norm(force) > 0.1 * pressure.abs() * area && kept > 0.0 {
+    let factor = if v3::norm(force) > 0.1 * size && kept > 0.0 {
         v3::dot(force, force) / kept
+    } else if carried_size > 0.0 {
+        size / carried_size
     } else {
-        area / carried_area
+        // A pressure of 0.
+        1.0
     };
-    Ok(mitcad_fea::Load {
-        kind: mitcad_fea::LoadKind::Pressure {
-            faces: faces.clone(),
-            pressure: factor * pressure,
-        },
-        ..load.clone()
-    })
+    let mut changed = load.clone();
+    match &mut changed.kind {
+        LoadKind::Pressure { pressure, .. } => *pressure *= factor,
+        LoadKind::OnPart {
+            load: PartLoad::Pressure { pressure, liquid },
+            ..
+        } => {
+            *pressure *= factor;
+            if let Some(liquid) = liquid {
+                liquid.per_depth *= factor;
+            }
+        }
+        _ => {}
+    }
+    Ok(changed)
+}
+
+/// The force of a load spread over faces of `mesh` that pushes the same way
+/// everywhere, and the point it acts through; none for one that does not, or
+/// that is 0.
+fn one_way(
+    mesh: &mitcad_fea::Mesh,
+    load: &mitcad_fea::Load,
+) -> Result<Option<(Vec3, Vec3)>, String> {
+    let parts = mitcad_fea::loads::face_point_forces(mesh, load, f64::INFINITY)
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
+    let (mut force, mut point, mut sizes) = ([0.0; 3], [0.0; 3], 0.0);
+    for (at, part) in parts {
+        let size = v3::norm(part);
+        force = v3::add(force, part);
+        point = v3::add_scaled(point, at, size);
+        sizes += size;
+    }
+    let same_way = sizes > 0.0 && v3::norm(force) >= (1.0 - 1e-9) * sizes;
+    Ok(same_way.then(|| (force, v3::scale(point, 1.0 / sizes))))
 }
 
 /// The directions a frictionless support on the faces `tags` holds the

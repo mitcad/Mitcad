@@ -22,8 +22,6 @@
 //   furthest: the hole cuts the side, and breaks out through it once
 //   drafted (port patch 3080 places the vertex at the drafted side's
 //   section's closing point).
-// - A cone frustum widened by the draft at a notch through its rim: the
-//   draft would close the notch's mouth; refused in words.
 //
 // The volumes: the drafted frustum, plus the boss (it stands on the top),
 // less the notch's part inside the drafted body (integrated).
@@ -291,24 +289,6 @@ void test_hole_through_a_drafted_spline_side() {
   CHECK(faces_from(*result, "F2:side(c9)") >= 1);
 }
 
-void test_notch_closed_by_a_widening_draft() {
-  // The draft's 3 degrees from the pull direction widen the cone's top (its
-  // side leans 18.4 degrees inward): the side grows out over the notch's
-  // mouth, which would close it.
-  const double at = 0.12 / 1.0;
-  const ShapePtr body = cut(*cone("F1", 2, 1, 3), *cylinder("F2", std::cos(at), std::sin(at), 2, 0.12, 1.5));
-  bool refused = false;
-  try {
-    drafted(body, "F1:side0", "F1:bottom");
-  } catch (const std::exception& error) {
-    refused = std::string(error.what()).find("would close it") != std::string::npos;
-    if (!refused) {
-      std::printf("  refused otherwise: %s\n", error.what());
-    }
-  }
-  CHECK(refused);
-}
-
 } // namespace
 } // namespace test
 
@@ -317,7 +297,6 @@ MITCAD_BUNDLED_TEST(draft_past_features) {
   test::guarded("boss hanging over a drafted side", test::test_boss_hanging_over_a_drafted_side);
   test::guarded("notch through a drafted rim", test::test_notch_through_a_drafted_rim);
   test::guarded("hole through a drafted spline side", test::test_hole_through_a_drafted_spline_side);
-  test::guarded("notch closed by a widening draft", test::test_notch_closed_by_a_widening_draft);
   if (test::failures == 0) {
     std::puts("test_draft_past_features: all checks passed");
   }

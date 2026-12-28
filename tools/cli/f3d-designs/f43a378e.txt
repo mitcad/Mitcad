@@ -26,3 +26,4 @@ check time: 38
 # without limits, took 107 s after the replay before mitcad#4793, 1-4 s
 # after it (15.12.2026).
 after the replay: 15
+file size: 2061782

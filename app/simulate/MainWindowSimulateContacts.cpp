@@ -11,6 +11,8 @@
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
+#include "KeptInUnit.hpp"
 #include "SimulationUnits.hpp"
 
 #include <cmath>
@@ -176,6 +178,8 @@ CommandDef MainWindow::simulationContactCommand() {
           .withLabel([this](const CommandState&) {
             return tr("%1 (%2)").arg(tr("Conductance"), simulate::unitsFor(lengthUnit()).convection.name);
           })
+          .withKept(simulate::keptIn([this] { return simulate::unitsFor(lengthUnit()); },
+                                     &simulate::Units::convection))
           .withAuto([](const CommandState&, const CommandContext&) { return MainWindow::tr("Perfect contact"); })
           .withTooltip(tr("How well heat crosses between the faces; empty: a perfect contact, one temperature "
                           "on both sides"))
@@ -296,7 +300,7 @@ CommandDef MainWindow::simulationContactCommand() {
          replacedIn(current.value(QStringLiteral("contacts")).toArray(), replaced, contact)},
         {QStringLiteral("solver"), solver}};
     if (!runModelCommand(command)) {
-      qInfo().noquote() << QStringLiteral("Simulation contact refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Simulation contact refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     setSimulationStudy(study);
@@ -364,6 +368,8 @@ CommandDef MainWindow::simulationBoltCommand() {
           .withTooltip(tr("The bolt's tension, or how much it is shortened")),
       valueInput(QStringLiteral("force"), tr("Force (N)"), ValueKind::Unitless, QStringLiteral("10000"))
           .withLabel(forceLabel)
+          .withDefaultInUnit(simulate::startsIn(&simulate::Units::force))
+          .withKept(simulate::keptIn([this] { return simulate::unitsFor(lengthUnit()); }, &simulate::Units::force))
           .withTooltip(tr("The bolt's tension after the preload"))
           .withVisible(forcePreload),
       valueInput(QStringLiteral("shortening"), tr("Shortening"), ValueKind::Length, QStringLiteral("0.05 mm"))
@@ -377,7 +383,8 @@ CommandDef MainWindow::simulationBoltCommand() {
     try {
       materials = query({{QStringLiteral("query"), QStringLiteral("materials")}}).toArray();
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation materials not read: %1").arg(QString::fromUtf8(e.what()));
+      qWarning().noquote() << QStringLiteral("Simulation materials not read: %1")
+                                  .arg(logname::text(QString::fromUtf8(e.what())));
     }
     state.setObject(QStringLiteral("simulation"), QJsonObject{{QStringLiteral("materials"), materials}});
   };
@@ -497,7 +504,7 @@ CommandDef MainWindow::simulationBoltCommand() {
       bolt.insert(QStringLiteral("suppressed"), true);
     }
     if (!putSimulationItem(study, QStringLiteral("bolts"), replaced.isEmpty() ? name : replaced, bolt)) {
-      qInfo().noquote() << QStringLiteral("Simulation bolt refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Simulation bolt refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     setSimulationStudy(study);

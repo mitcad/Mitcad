@@ -277,8 +277,11 @@ fn the_svg_writes_bold_and_italic_attributes_and_the_underline_as_a_line() {
     };
     let normal = text("NORMAL");
     assert!(!normal.contains("font-weight") && !normal.contains("font-style"));
-    assert!(text("BOLD").contains(r#"font-weight="bold""#));
-    assert!(text("ITALIC").contains(r#"font-style="italic""#));
+    // Each alone, without the other's attribute.
+    let bold = text("BOLD");
+    assert!(bold.contains(r#"font-weight="bold""#) && !bold.contains("font-style"));
+    let italic = text("ITALIC");
+    assert!(italic.contains(r#"font-style="italic""#) && !italic.contains("font-weight"));
     let all = text("ALL");
     assert!(all.contains(r#"font-weight="bold""#) && all.contains(r#"font-style="italic""#));
     // Two underlines (UNDER and ALL), thin lines.

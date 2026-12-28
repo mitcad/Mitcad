@@ -16,7 +16,7 @@ pub enum PropellerError {
 impl fmt::Display for PropellerError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            PropellerError::Cancelled => f.write_str("the analysis was cancelled"),
+            PropellerError::Cancelled => f.write_str("the analysis was canceled"),
             PropellerError::Refused(why) => f.write_str(why),
         }
     }

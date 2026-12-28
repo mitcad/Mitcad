@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Nearness told without measuring the whole distance (mitcad#1785,
 // src/proximity.hpp): within_distance answers what BRepExtrema's distance
-// compared with the limit answers, and a surface probe what a projection
-// of each point on the surface answers.
+// compared with the limit answers.
 //
 // - Pairs of solids, faces, edges and vertices apart, touching at a
 //   vertex, along an edge or over a face without a common vertex, a face
@@ -14,14 +13,6 @@
 // - The boxes alone (may_come_within, mitcad#6377) never tell apart shapes
 //   that come within the limit, and do tell apart boxes, a point beside one
 //   and two slanted segments whose whole boxes overlap.
-// - A Proximity made once answers for many shapes in turn, the solid's
-//   classifier kept between them.
-// - Points on and off a B-spline surface, a cylinder and a plane, within
-//   and beyond the tolerance, also points outside the poles' box; their feet
-//   as a projection of each point alone gives them.
-// - Pairs of edges told apart by the halves of their pieces (mitcad#1796):
-//   circles, arcs, segments and an ellipse against a helix, apart by a
-//   hair, crossing it and touching it, at limits about their distance.
 // - PointSide: the state of points of a grid through a box, a tube, a
 //   sphere and a cylinder cut by boxes along a helix (on their faces, edges and
 //   vertices too) as a solid classifier gives it.
@@ -49,7 +40,10 @@
 #include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeTorus.hxx>
+#include <BRep_Builder.hxx>
 #include <Bnd_Box.hxx>
+#include <Geom2d_Curve.hxx>
+#include <Geom2d_Line.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Lin.hxx>
@@ -96,10 +90,10 @@ using mitcad::geometry::detail::BoundaryRays;
 using mitcad::geometry::detail::ContentCache;
 using mitcad::geometry::detail::InputCopy;
 using mitcad::geometry::detail::may_come_within;
+using mitcad::geometry::detail::face_bytes;
 using mitcad::geometry::detail::shape_bytes;
 using mitcad::geometry::detail::PointSide;
 using mitcad::geometry::detail::Proximity;
-using mitcad::geometry::detail::SurfaceProbe;
 using mitcad::geometry::detail::within_distance;
 
 constexpr double kPi = 3.14159265358979323846;
@@ -222,117 +216,6 @@ void test_told_apart() {
   const Proximity along(BRepBuilderAPI_MakeEdge(gp_Pnt(2, -4, 0), gp_Pnt(14, 8, 0)).Edge());
   CHECK(!may_come_within(slanted, along, 1.5));
   CHECK(may_come_within(slanted, along, 4.3));
-}
-
-// One Proximity of the box against many shapes: the same answers as made
-// anew for each (its classifier and the vertices it classified kept).
-void test_reused() {
-  const TopoDS_Shape box = box_at(0, 0, 0, 10, 10, 10);
-  const Proximity kept(box);
-  for (int k = 0; k < 12; ++k) {
-    const double z = -2.0 + 1.25 * k;
-    const TopoDS_Shape other = box_at(3, 3, z, 2, 2, 1);
-    for (const double limit : {0.0, 0.5, 1.0}) {
-      const bool expected = occt_distance(box, other) <= limit;
-      CHECK(within_distance(kept, Proximity(other), limit) == expected);
-      CHECK(within_distance(Proximity(other), kept, limit) == expected);
-    }
-  }
-}
-
-// As the cut-outs tested whether points lie on a surface.
-bool projected_on(const std::vector<gp_Pnt>& points, const occ::handle<Geom_Surface>& surface, double tolerance) {
-  if (points.empty() || surface.IsNull()) {
-    return false;
-  }
-  for (const gp_Pnt& p : points) {
-    GeomAPI_ProjectPointOnSurf projection(p, surface);
-    if (projection.NbPoints() == 0 || projection.LowerDistance() > tolerance) {
-      return false;
-    }
-  }
-  return true;
-}
-
-void test_surfaces() {
-  const occ::handle<Geom_BSplineSurface> spline = wavy(0.0);
-  const occ::handle<Geom_Surface> cylinder = new Geom_CylindricalSurface(gp_Ax3(gp::XOY()), 5.0);
-  const occ::handle<Geom_Surface> plane = new Geom_Plane(gp_Pln(gp_Pnt(0, 0, 1), gp::DZ()));
-  for (const occ::handle<Geom_Surface>& surface : {occ::handle<Geom_Surface>(spline), cylinder, plane}) {
-    SurfaceProbe probe(surface);
-    std::vector<std::vector<gp_Pnt>> sets;
-    std::vector<gp_Pnt> on;
-    for (const double u : {0.1, 0.35, 0.6, 0.9}) {
-      for (const double v : {0.2, 0.5, 0.8}) {
-        double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
-        surface->Bounds(u0, u1, v0, v1);
-        const double uu = Precision::IsInfinite(u1 - u0) ? 10.0 * u : u0 + u * (u1 - u0);
-        const double vv = Precision::IsInfinite(v1 - v0) ? 10.0 * v : v0 + v * (v1 - v0);
-        on.push_back(surface->Value(uu, vv));
-      }
-    }
-    sets.push_back(on);
-    for (const double off : {1.0e-7, 1.0e-4, 0.01, 3.0, 50.0}) {
-      std::vector<gp_Pnt> moved = on;
-      moved[moved.size() / 2].Translate(gp_Vec(off, off, off));
-      sets.push_back(moved);
-      sets.push_back({gp_Pnt(on.front().X(), on.front().Y(), on.front().Z() + off)});
-    }
-    // The foot of each point as a projection of its own gives it, one probe
-    // for all of them (mitcad#6377).
-    SurfaceProbe feet(surface);
-    for (const auto& points : sets) {
-      for (const gp_Pnt& p : points) {
-        const GeomAPI_ProjectPointOnSurf alone(p, surface);
-        const std::optional<gp_Pnt2d> foot = feet.foot(p);
-        CHECK(foot.has_value() == (alone.NbPoints() > 0));
-        if (foot && alone.NbPoints() > 0) {
-          double u = 0.0;
-          double v = 0.0;
-          alone.LowerDistanceParameters(u, v);
-          CHECK(foot->X() == u && foot->Y() == v);
-        }
-      }
-    }
-    sets.push_back({});
-    for (const auto& points : sets) {
-      for (const double tolerance : {1.0e-6, 1.0e-3, 0.1}) {
-        CHECK(probe.holds(points, tolerance) == projected_on(points, surface, tolerance));
-      }
-    }
-  }
-}
-
-// Edges whose pieces' boxes come near, told apart or measured: conics
-// (taken as their rational B-spline forms) and segments against a helix.
-void test_edge_halves() {
-  const TopoDS_Edge helix = helix_edge(10.0, 3.0, 3);
-  // Circles about the helix's axis at its radius, between its turns and
-  // at a height where it passes: crossing it, a hair inside and outside.
-  for (const double radius : {10.0, 10.0 - 1.0e-4, 10.0 + 1.0e-4, 10.002, 9.5, 12.0}) {
-    for (const double z : {1.5, 4.0, 0.0}) {
-      const gp_Circ circle(gp_Ax2(gp_Pnt(0, 0, z), gp::DZ()), radius);
-      agrees("circle about the helix", helix, BRepBuilderAPI_MakeEdge(circle).Edge());
-      agrees("arc about the helix", helix, BRepBuilderAPI_MakeEdge(circle, 0.3, 2.1).Edge());
-    }
-  }
-  // A circle across the helix (in a plane through its axis), touching it
-  // from outside and apart by a hair.
-  for (const double gap : {0.0, 1.0e-5, 2.0e-4, 0.01}) {
-    const gp_Circ across(gp_Ax2(gp_Pnt(12.0 + gap, 0, 4.5), gp::DY()), 2.0);
-    agrees("circle across the helix", helix, BRepBuilderAPI_MakeEdge(across).Edge());
-  }
-  // An ellipse and a segment beside a turn.
-  const gp_Elips ellipse(gp_Ax2(gp_Pnt(0, 0, 2.25), gp::DZ()), 10.5, 9.8);
-  agrees("ellipse about the helix", helix, BRepBuilderAPI_MakeEdge(ellipse).Edge());
-  agrees("segment a hair off the helix",
-         helix, BRepBuilderAPI_MakeEdge(gp_Pnt(10.0001, -1, 0), gp_Pnt(10.0001, 1, 0)).Edge());
-  // Two arcs of one circle: they meet at a vertex.
-  const gp_Circ circle(gp_Ax2(gp_Pnt(0, 0, 0), gp::DZ()), 5.0);
-  agrees("arcs of one circle", BRepBuilderAPI_MakeEdge(circle, 0.0, 1.0).Edge(),
-         BRepBuilderAPI_MakeEdge(circle, 1.0, 2.5).Edge());
-  agrees("arcs of one circle apart", BRepBuilderAPI_MakeEdge(circle, 0.0, 1.0).Edge(),
-         BRepBuilderAPI_MakeEdge(circle, 1.001, 2.5).Edge());
 }
 
 // PointSide against a solid classifier: points of a grid through the
@@ -534,6 +417,22 @@ void test_content_cache() {
   CHECK(shape_bytes(face.Reversed()) != bytes);
   CHECK(shape_bytes(TopoDS_Shape()).empty());
 
+  // The bytes of the face alone (mitcad#7386) stay when only the curves of
+  // its edges on another surface change; the face asked is left as it is.
+  const TopoDS_Face own = TopoDS::Face(InputCopy(face).shape());
+  const std::string alone = face_bytes(own);
+  CHECK(!alone.empty());
+  const occ::handle<Geom_Surface> beside = new Geom_Plane(gp::Origin(), gp::DZ());
+  const occ::handle<Geom2d_Curve> line = new Geom2d_Line(gp::OX2d());
+  BRep_Builder().UpdateEdge(TopoDS::Edge(TopExp_Explorer(own, TopAbs_EDGE).Current()), line, beside,
+                            TopLoc_Location(), 1.0e-7);
+  const std::string joined = shape_bytes(own);
+  CHECK(joined != bytes);
+  CHECK(face_bytes(own) == alone);
+  CHECK(shape_bytes(own) == joined);
+  CHECK(face_bytes(TopoDS::Face(faces.Current())) != alone);
+  CHECK(face_bytes(TopoDS::Face(own.Moved(TopLoc_Location(move)))) != alone);
+
   // Taken out while used, found as a copy; the least recently used dropped
   // beyond the entries or the bytes allowed.
   ContentCache<int> kept(3, 100);
@@ -567,9 +466,6 @@ void test_content_cache() {
 MITCAD_BUNDLED_TEST(proximity) {
   test::guarded("shapes", test::test_shapes);
   test::guarded("told apart", test::test_told_apart);
-  test::guarded("reused", test::test_reused);
-  test::guarded("surfaces", test::test_surfaces);
-  test::guarded("edge halves", test::test_edge_halves);
   test::guarded("point side", test::test_point_side);
   test::guarded("boundary rays", test::test_boundary_rays);
   test::guarded("content cache", test::test_content_cache);

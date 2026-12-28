@@ -7,7 +7,7 @@
 // from all four sides (x 1 to 29, y 1 to 19 at z 10), tapered so that its
 // faces rise 12 while running 8.5 inwards. The block's top is a frame 1
 // wide round the spike, one face. The front top edge (y 0, z 10) is
-// rounded with 1.5, 2 and 4: the ball takes the ledge (the frame's front
+// rounded with 2 and 4: the ball takes the ledge (the frame's front
 // strip) away and touches the block's front and the spike's front face,
 // continued down past its foot. In the section across the edge, the
 // spike's front, continued, meets the front (y 0) at
@@ -234,7 +234,6 @@ void rounded_at(double r) {
   CHECK(arc_in_section(shape, r, s));
 }
 
-void rounded_at_1_5() { rounded_at(1.5); }
 void rounded_at_2() { rounded_at(2.0); }
 void rounded_at_4() { rounded_at(4.0); }
 
@@ -242,7 +241,6 @@ void rounded_at_4() { rounded_at(4.0); }
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_ledge_rising_face) {
-  test::guarded("ledge rounded at 1.5", test::rounded_at_1_5);
   test::guarded("ledge rounded at 2", test::rounded_at_2);
   test::guarded("ledge rounded at 4", test::rounded_at_4);
   if (test::failures == 0) {

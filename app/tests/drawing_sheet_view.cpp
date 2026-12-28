@@ -653,6 +653,112 @@ void balloonDragTests() {
   CHECK(moved == 1);
 }
 
+// A text's block and a table's cells are picked anywhere in them
+// (mitcad#7454), after what another annotation draws there: not between a
+// split table's blocks, not in the box of a table's tags or of a note's
+// leader (mitcad#717), and not by a tool.
+void blockPickTests() {
+  using mitcad::drawings::DrawingSheetView;
+  using mitcad::drawings::SheetPick;
+  const auto textItem = [](double x, double y, double width) {
+    return QJsonObject{{QStringLiteral("text"), QStringLiteral("AAA")},
+                       {QStringLiteral("at"), xy(x, y)},
+                       {QStringLiteral("height"), 5.0},
+                       {QStringLiteral("width"), width},
+                       {QStringLiteral("angle"), 0.0},
+                       {QStringLiteral("anchor"), QStringLiteral("start")}};
+  };
+  const auto lineItem = [](double x1, double y1, double x2, double y2) {
+    return QJsonObject{{QStringLiteral("line"), QJsonArray{xy(x1, y1), xy(x2, y2)}}};
+  };
+  QJsonObject drawn = sheetOf(297.0, 210.0);
+  QJsonArray groups = drawn.value(QStringLiteral("groups")).toArray();
+  QJsonArray annotations;
+  const auto add = [&groups, &annotations](int id, const char* type, const QRectF& box, const QJsonArray& items,
+                                           const QJsonObject& grid = QJsonObject()) {
+    groups.append(QJsonObject{{QStringLiteral("id"), QStringLiteral("A%1").arg(id)}, {QStringLiteral("items"), items}});
+    annotations.append(QJsonObject{{QStringLiteral("id"), id},
+                                   {QStringLiteral("view"), 1},
+                                   {QStringLiteral("type"), QString::fromLatin1(type)},
+                                   {QStringLiteral("box"),
+                                    QJsonArray{xy(box.left(), box.top()), xy(box.right(), box.bottom())}},
+                                   {QStringLiteral("grid"), grid}});
+  };
+  // A text of a long line and a short one under it.
+  add(2, "text", QRectF(150.0, 172.0, 60.0, 13.0), {textItem(150.0, 180.0, 60.0), textItem(150.0, 172.0, 15.0)});
+  // A hole table in two blocks with 20 mm between them, its tag on the view.
+  const auto block = [](double left) {
+    return QJsonObject{{QStringLiteral("x"), QJsonArray{left, left + 20.0, left + 50.0}},
+                       {QStringLiteral("top"), 140.0},
+                       {QStringLiteral("bottom"), 110.0}};
+  };
+  QJsonObject grid = block(150.0);
+  grid.insert(QStringLiteral("blocks"), QJsonArray{block(150.0), block(220.0)});
+  QJsonArray cells{textItem(30.0, 40.0, 5.0)};
+  for (const double left : {150.0, 220.0}) {
+    for (const double x : {left, left + 20.0, left + 50.0}) {
+      cells.append(lineItem(x, 110.0, x, 140.0));
+    }
+    cells.append(lineItem(left, 110.0, left + 50.0, 110.0));
+    cells.append(lineItem(left, 140.0, left + 50.0, 140.0));
+  }
+  add(3, "hole_table", QRectF(30.0, 40.0, 240.0, 100.0), cells, grid);
+  // A dimension over a cell of the hole table and one of the custom table.
+  add(4, "linear", QRectF(40.0, 75.0, 215.0, 75.0),
+      {lineItem(255.0, 100.0, 255.0, 150.0), lineItem(40.0, 75.0, 40.0, 115.0)});
+  // A note of two lines on a leader from the view.
+  add(5, "note", QRectF(100.0, 50.0, 95.0, 36.0),
+      {lineItem(100.0, 50.0, 150.0, 80.0), textItem(155.0, 81.0, 40.0), textItem(155.0, 73.0, 12.0)});
+  add(6, "custom_table", QRectF(20.0, 80.0, 70.0, 30.0), {lineItem(20.0, 80.0, 90.0, 80.0)});
+  drawn.insert(QStringLiteral("groups"), groups);
+  drawn.insert(QStringLiteral("annotations"), annotations);
+
+  DrawingSheetView sheet;
+  sheet.resize(800, 600);
+  sheet.show();
+  sheet.setSheet(drawn);
+  const QPointF besideShort(190.0, 174.0);
+  const QPointF emptyCell(185.0, 125.0);
+  const QPointF betweenBlocks(210.0, 125.0);
+  CHECK(sheet.annotationAt(besideShort) == 2);
+  CHECK(sheet.annotationAt(emptyCell) == 3);
+  CHECK(sheet.annotationAt(QPointF(245.0, 125.0)) == 3);
+  CHECK(sheet.annotationAt(betweenBlocks) == 0);
+  CHECK(sheet.annotationAt(QPointF(60.0, 55.0)) == 0);
+  CHECK(sheet.annotationAt(QPointF(180.0, 75.0)) == 5);
+  CHECK(sheet.annotationAt(QPointF(120.0, 78.0)) == 0);
+  CHECK(sheet.annotationAt(QPointF(125.0, 65.0)) == 5);
+  CHECK(sheet.annotationAt(QPointF(65.0, 95.0)) == 6);
+  // The dimension's own line before the tables' cells under it.
+  CHECK(sheet.annotationAt(QPointF(255.5, 125.0)) == 4);
+  CHECK(sheet.annotationAt(QPointF(40.5, 95.0)) == 4);
+  // A tool that picks an annotation takes what it took before.
+  sheet.setPick(SheetPick::Annotation);
+  CHECK(sheet.annotationAt(besideShort) == 0);
+  CHECK(sheet.annotationAt(emptyCell) == 0);
+  CHECK(sheet.annotationAt(QPointF(40.5, 95.0)) == 6);
+  sheet.setPick(SheetPick::None);
+
+  // A drag from there moves it; one from between the blocks selects by a
+  // box and moves nothing.
+  QList<int> moved;
+  QObject::connect(&sheet, &DrawingSheetView::annotationMoved, [&moved](int id, QPointF) { moved << id; });
+  const auto drag = [&sheet](const QPointF& from) {
+    const QPointF on = sheet.toWidget(from);
+    const QPointF to = on + QPointF(12.0, 10.0);
+    mouse(sheet, QEvent::MouseButtonPress, on, Qt::LeftButton, Qt::LeftButton);
+    mouse(sheet, QEvent::MouseMove, to, Qt::NoButton, Qt::LeftButton);
+    mouse(sheet, QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton);
+  };
+  drag(besideShort);
+  CHECK(sheet.selectedAnnotation() == 2);
+  drag(emptyCell);
+  CHECK(sheet.selectedAnnotation() == 3);
+  drag(betweenBlocks);
+  CHECK(sheet.selectedAnnotation() == 0);
+  CHECK((moved == QList<int>{2, 3}));
+}
+
 } // namespace
 
 int drawingSheetViewTests() {
@@ -877,15 +983,15 @@ int drawingSheetViewTests() {
     // asked.
     const QPoint cornerAt = beside + QPoint(0, 40);
     const QPointF cornerOn = sheet.toSheet(QPointF(cornerAt) + QPointF(0.5, 0.5));
-    QJsonObject corner{{QStringLiteral("point"), xy(cornerOn.x(), cornerOn.y())}};
+    QJsonObject cornerItem{{QStringLiteral("point"), xy(cornerOn.x(), cornerOn.y())}};
     QJsonArray madeCorner;
-    madeCorner.append(corner);
+    madeCorner.append(cornerItem);
     sheet.setPickMarks(madeCorner);
     const QColor filled = colourAt(cornerAt);
     CHECK(filled.red() > filled.blue() + 40);
-    corner.insert(QStringLiteral("asked"), true);
+    cornerItem.insert(QStringLiteral("asked"), true);
     QJsonArray askedCorner;
-    askedCorner.append(corner);
+    askedCorner.append(cornerItem);
     sheet.setPickMarks(askedCorner);
     CHECK(qGray(colourAt(cornerAt).rgb()) > 240);
     const QColor ring = colourAt(cornerAt + QPoint(static_cast<int>(DrawingSheetView::kCornerMarkerRadius), 0));
@@ -1031,6 +1137,7 @@ int drawingSheetViewTests() {
   shadeTests();
   shadeLayerTests();
   balloonDragTests();
+  blockPickTests();
   return failures;
 }
 MITCAD_UNIT_TEST(drawingSheetViewTests);

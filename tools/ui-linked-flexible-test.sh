@@ -6,6 +6,7 @@
 # check-all sources: core/model/src/document/link_updates.rs core/model-api/src/components.rs tools/cli
 # check-all sources: tools/ui-scripts/linked-flexible.mitcad-ui tools/ui-scripts/linked-flexible-source.json
 # check-all sources: tools/ui-scripts/linked-flexible-holder.json core/model/src/document/flexible_default.rs
+# check-all sources: core/model/src/document/linked_feature_names.rs app/files/MainWindowLinks.cpp
 # A design linked with its components made Flexible (mitcad#2209, GitHub
 # mitcad/Mitcad#533) through the real UI, the shared input script
 # tools/ui-scripts/linked-flexible.mitcad-ui (also run by
@@ -14,7 +15,8 @@
 # Key sliding along x on a grounded Base) and a design beside it that links
 # it whole, which the app opens: the linked sub-assembly starts Flexible
 # (mitcad#3608), its Browser row's Flexible turns it off and on, and a drag moves the Key along the design's
-# own slider for that occurrence alone.
+# own slider for that occurrence alone. The slider renamed in the design has
+# its new name in the timeline and the Browser after Update Link (mitcad#7367).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-linked-flexible-test.sh

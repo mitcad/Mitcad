@@ -27,6 +27,8 @@ expect-command-enabled edit.invert_selection true
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
 focus-widget shortcutSearch
 type 'Invert Selection'
 key Down
@@ -34,6 +36,10 @@ wait-log '^Keyboard Shortcuts row: Invert Selection \| [^|]+ \| \(none\)$'
 key Return
 wait-log '^Keyboard Shortcuts recording: Invert Selection \| '
 key F7
+# MitCad Default keeps its keys: the change goes into a copy (mitcad#7316).
+focus-dialog '^Save Shortcut Set As$'
+key Return
+focus-dialog '^Keyboard Shortcuts$'
 wait-log '^Keyboard Shortcuts key: Invert Selection \| [^|]+ = F7$'
 focus-widget shortcutSearch
 key Return
@@ -72,7 +78,6 @@ menu 'Edit/Invert Selection'
 wait-log '^Invert Selection: 1 face to 5 faces$'
 wait-log '^Selected: 5 faces \[face F1:[^;]+ of F1\.b0(; face F1:[^;]+ of F1\.b0){4}\]$'
 expect-selection 5 0
-screenshot '${MITCAD_TEST_WORK}/invert-selection-faces.png'
 mark
 command view.unisolate
 wait-log '^Unisolated'
@@ -99,7 +104,6 @@ wait-log '^Invert Selection: 1 sketch curve to 3 sketch curves$'
 wait-log '^Selected: 3 sketch curves \['
 expect-no-log '^Selected: .*sketch curve ${bottom} of F4'
 expect-selection 3 0
-screenshot '${MITCAD_TEST_WORK}/invert-selection-sketch.png'
 mark
 sketch-click 15 60 right
 wait-log '^Context menu: .*Invert Selection'

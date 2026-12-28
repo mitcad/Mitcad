@@ -8,7 +8,6 @@
 
 #include <QAction>
 #include <QCheckBox>
-#include <QComboBox>
 #include <QFont>
 #include <QHBoxLayout>
 #include <QJsonValue>
@@ -24,8 +23,6 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QSettings>
-#include <QStandardItem>
-#include <QStandardItemModel>
 #include <QTreeWidget>
 #include <QVector>
 #include <QWidget>
@@ -36,6 +33,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "PrintKeys.hpp"
 #include "../framework/UiSizes.hpp"
 
@@ -176,9 +174,23 @@ QVector<LibraryItem> itemsOfRows(const QJsonArray& rows, const QString& kind) {
     item.shadowed = row.value(QStringLiteral("shadowed")).toBool();
     item.copy = text(row, "copy");
     item.copyUsed = row.value(QStringLiteral("copy_used")).toBool();
+    QStringList otherNames;
+    for (const QJsonValue& other : row.value(QStringLiteral("other_names")).toArray()) {
+      otherNames << other.toString();
+    }
+    item.otherNames = otherNames.join(QLatin1Char(' '));
     const QJsonObject source = row.value(QStringLiteral("source")).toObject();
     item.sourcePlace = text(source, "place");
     item.sourceName = text(source, "name");
+    if (row.value(QStringLiteral("changes")).isArray()) {
+      // By place its source, else the row's own library item (mitcad#7111).
+      const bool byPlace = !source.isEmpty();
+      const QString from = byPlace ? item.sourcePlace : item.place;
+      const bool ownMaterial = item.kind == QLatin1String("material") && from == QLatin1String("mitcad");
+      const QString name = byPlace ? item.sourceName : item.name;
+      item.changes = libraryChangesOf(row.value(QStringLiteral("changes")).toArray(), from,
+                                      ownMaterial ? shownOwnMaterialName(name) : name);
+    }
     item.hidden = canHide(item) && hiddenIds.contains(item.id);
     if (!item.id.isEmpty()) {
       items.append(item);
@@ -198,6 +210,52 @@ const LibraryItem* findItem(const QVector<LibraryItem>& items, const QString& ke
   return nullptr;
 }
 
+bool isDatasetItem(const LibraryItem& item) { return item.place == datasetPlace(); }
+
+QVector<LibraryItem> queryDatasetItems(const CommandContext& model, const QVector<LibraryItem>& items) {
+  QVector<LibraryItem> found;
+  QJsonArray entries;
+  QVector<Appearance> looks;
+  try {
+    entries = model.queryObject({{QStringLiteral("query"), QStringLiteral("material_dataset")}})
+                  .value(QStringLiteral("materials"))
+                  .toArray();
+    looks = appearancesOf(model.queryArray(QStringLiteral("appearances")));
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Material dataset: %1").arg(logname::text(QString::fromUtf8(e.what())));
+    return found;
+  }
+  QSet<QString> there;
+  for (const LibraryItem& item : items) {
+    there.insert(item.name.trimmed().toLower());
+  }
+  for (const QJsonValue& value : std::as_const(entries)) {
+    const QJsonObject entry = value.toObject();
+    LibraryItem item;
+    item.id = text(entry, "id");
+    item.name = text(entry, "name");
+    if (there.contains(item.name.trimmed().toLower())) {
+      continue;
+    }
+    item.kind = QStringLiteral("material");
+    item.place = datasetPlace();
+    item.library = datasetPlace();
+    item.readOnly = true;
+    item.materialClass = text(entry, "class");
+    QStringList names;
+    for (const QJsonValue& other : entry.value(QStringLiteral("other_names")).toArray()) {
+      names << other.toString();
+    }
+    item.otherNames = names.join(QLatin1Char(' '));
+    if (const Appearance* look = findAppearance(looks, text(entry, "appearance"))) {
+      item.displayColor = look->displayColor;
+    }
+    item.row = QJsonObject{{QStringLiteral("item"), entry}};
+    found.append(item);
+  }
+  return found;
+}
+
 const LibraryItem* findDesignCopy(const QVector<LibraryItem>& items, const QString& designId) {
   if (designId.isEmpty()) {
     return nullptr;
@@ -209,37 +267,6 @@ const LibraryItem* findDesignCopy(const QVector<LibraryItem>& items, const QStri
   }
   return nullptr;
 }
-
-QString placeName(const QString& place) {
-  if (place == QStringLiteral("mitcad")) {
-    return QObject::tr("Built-in"); // mitcad#655: not the program's name
-  }
-  if (place == QStringLiteral("user")) {
-    return QObject::tr("My library");
-  }
-  if (place == QStringLiteral("project")) {
-    return QObject::tr("This project");
-  }
-  return QObject::tr("This design");
-}
-
-QString placeHeading(const QString& place, int count) {
-  return QStringLiteral("%1 (%2)").arg(placeName(place)).arg(count);
-}
-
-QStringList writablePlaces(bool hasDesign, bool inProject) {
-  QStringList places;
-  if (hasDesign) {
-    places << QStringLiteral("design");
-  }
-  if (inProject) {
-    places << QStringLiteral("project");
-  }
-  places << QStringLiteral("user");
-  return places;
-}
-
-QString defaultPlace(bool hasDesign) { return hasDesign ? QStringLiteral("design") : QStringLiteral("user"); }
 
 QString choosePlaceAmong(QWidget* anchor, const QString& logName, const QStringList& places, const QString& current,
                          const QPoint* at) {
@@ -295,9 +322,10 @@ QString editingLine(const LibraryItem& item) {
 
 bool matchesSearch(const LibraryItem& item, const QString& text) {
   const QString wanted = text.trimmed();
-  // The name shown or the stored one (mitcad#1689: Steel finds Teräs).
+  // The name shown or the stored one (mitcad#1689: Steel finds Teräs),
+  // or a European grade's number or American counterpart (mitcad#7235).
   return wanted.isEmpty() || item.shownName().contains(wanted, Qt::CaseInsensitive) ||
-         item.name.contains(wanted, Qt::CaseInsensitive);
+         item.name.contains(wanted, Qt::CaseInsensitive) || item.otherNames.contains(wanted, Qt::CaseInsensitive);
 }
 
 QStringList copyTargets(const LibraryItem& item, bool hasDesign, bool inProject) {
@@ -514,23 +542,8 @@ void styleItemList(QTreeWidget* list) {
   list->setSelectionBehavior(QAbstractItemView::SelectRows);
 }
 
-void addComboHeading(QComboBox* combo, const QString& title) {
-  combo->addItem(title, choiceHeadingPrefix() + title);
-  // As a panel's headings (CommandPanel, mitcad#655).
-  if (auto* model = qobject_cast<QStandardItemModel*>(combo->model())) {
-    QStandardItem* heading = model->item(combo->count() - 1);
-    heading->setFlags(heading->flags() & ~(Qt::ItemIsEnabled | Qt::ItemIsSelectable));
-    QFont font = combo->font();
-    font.setBold(true);
-    if (font.pointSizeF() > 0.0) {
-      font.setPointSizeF(font.pointSizeF() * 0.9);
-    }
-    heading->setFont(font);
-  }
-}
-
 bool confirmDelete(QWidget* parent, const LibraryItem& item, const QString& logName, const QStringList& users,
-                   const QString& fallback) {
+                   const QString& fallback, const QStringList& usedBy) {
   // What follows, in a few words, naming who uses it (mitcad#655); never
   // the root as a component, never a rule.
   const auto any = [&item](const char* field) { return !item.row.value(QLatin1String(field)).toArray().isEmpty(); };
@@ -559,6 +572,15 @@ bool confirmDelete(QWidget* parent, const LibraryItem& item, const QString& logN
                                          .arg(who, fallback);
     }
   }
+  if (!usedBy.isEmpty()) {
+    // A few by name, the rest as a number.
+    constexpr qsizetype kNamed = 4;
+    const QString names = usedBy.mid(0, kNamed).join(QStringLiteral(", "));
+    question += QLatin1Char(' ') +
+                (usedBy.size() > kNamed
+                     ? QObject::tr("Used by %1 and %n more.", nullptr, static_cast<int>(usedBy.size() - kNamed)).arg(names)
+                     : QObject::tr("Used by %1.").arg(names));
+  }
   qDebug().noquote() << QStringLiteral("%1 delete: %2").arg(logName, question);
   // What cannot be undone asks in a Warning dialog (mitcad#1040).
   QMessageBox box(QMessageBox::Warning, QObject::tr("Delete"), question, QMessageBox::Cancel, parent);
@@ -584,8 +606,8 @@ QJsonObject askChangedElsewhere(QWidget* parent, const LibraryItem& item, const 
   qDebug().noquote() << QStringLiteral("%1 changed elsewhere: %2").arg(logName, item.name);
   QMessageBox box(QMessageBox::Question, QObject::tr("Changed in Another Design"), question, QMessageBox::NoButton,
                   parent);
-  QPushButton* use = box.addButton(QObject::tr("&Use the changes"), QMessageBox::AcceptRole);
-  QPushButton* keep = box.addButton(QObject::tr("&Keep this design's settings"), QMessageBox::RejectRole);
+  QPushButton* use = box.addButton(QObject::tr("&Use the Changes"), QMessageBox::AcceptRole);
+  QPushButton* keep = box.addButton(QObject::tr("&Keep This Design's Settings"), QMessageBox::RejectRole);
   box.setDefaultButton(keep);
   box.setEscapeButton(keep);
   prepareModal(&box);
@@ -707,7 +729,10 @@ QString hiddenKey(const QString& kind) { return QStringLiteral("printLibrary/hid
 } // namespace
 
 bool canHide(const LibraryItem& item) {
-  return item.place == QStringLiteral("mitcad") && item.library == QStringLiteral("base");
+  // The print base library's, and MitCad's example machines and common
+  // holders (mitcad#7226).
+  return item.place == QStringLiteral("mitcad") &&
+         (item.library == QStringLiteral("base") || item.library == QStringLiteral("examples"));
 }
 
 QStringList hiddenItemIds(const QString& kind) {

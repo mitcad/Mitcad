@@ -64,8 +64,23 @@ The renderer (mitcad-render.exe)
   under Apache-2.0, BSD and MIT licences; see licenses\cycles (with
   Cycles' CUDA device also cuew, Blender Foundation, Apache License 2.0
   with a stricter trademark clause: cuew-license.txt; it loads the
-  system's NVIDIA driver at run time, nothing of NVIDIA's is shipped; the
-  GPU kernels in bin\cycles\lib are Cycles' code compiled for the GPU).
+  system's NVIDIA driver at run time, nothing of NVIDIA's is shipped; with
+  its HIP device likewise hipew, under the same licence:
+  hipew-license.txt; it loads the system's AMD driver, nothing of AMD's is
+  shipped; the GPU kernels in bin\cycles\lib are Cycles' code compiled for
+  the GPU). With Cycles' oneAPI device also its kernels
+  (cycles_kernel_oneapi_jit.dll) and, linked dynamically, the SYCL runtime
+  of the open source DPC++ compiler (https://github.com/intel/llvm,
+  sycl8.dll): Apache License 2.0 with LLVM exception (sycl-license.txt);
+  the Unified Runtime (ur_loader.dll, ur_win_proxy_loader.dll,
+  ur_adapter_level_zero.dll, ur_adapter_level_zero_v2.dll): Apache License
+  2.0 with LLVM exception (unified-runtime-license.txt), with code of
+  oneAPI Level Zero, MIT (level-zero-license.txt), and of the Unified
+  Memory Framework (https://github.com/oneapi-src/unified-memory-framework):
+  Apache License 2.0 with LLVM exception
+  (unified-memory-framework-license.txt), which contains hwloc,
+  BSD-3-Clause (unified-memory-framework-hwloc-license.txt). They load the
+  system's Intel GPU driver at run time.
   Open Image Denoise (OpenImageDenoise*.dll): Apache License 2.0; see
   licenses\openimagedenoise. Its CUDA device
   (OpenImageDenoise_device_cuda.dll) also contains code of CUTLASS
@@ -143,6 +158,13 @@ statically into mitcad.exe
   The live updates' credentials in Windows' Credential Manager.
   BSD-3-Clause, Copyright (C) 2011-2015 Frank Osterfeld and its
   contributors; see licenses\qtkeychain\COPYING.
+
+SDL 3 (https://www.libsdl.org/), which reads the gamepads of Test Flight
+(SDL3.dll in bin)
+  zlib licence, Copyright (C) 1997-2026 Sam Lantinga; its code also holds
+  parts under the MIT, BSD-3-Clause and Apache-2.0 licences. See
+  licenses\vcpkg\sdl3\copyright. Built by vcpkg's port sdl3, loaded at run
+  time.
 
 Visual C++ runtime (vcruntime*.dll, msvcp*.dll)
   Microsoft Visual C++ Redistributable, redistributed under the terms of

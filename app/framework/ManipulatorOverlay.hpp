@@ -206,7 +206,8 @@ signals:
   // opens. The click never reaches the view (mitcad#1105).
   void handleClicked(const QString& key, const QPoint& at);
   // A toggle was clicked (P9: a pattern's instance).
-  void toggled(const QString& key, int element);
+  // `modifiers`: the keys held at the click.
+  void toggled(const QString& key, int element, Qt::KeyboardModifiers modifiers);
   // A handle's value box was clicked (Manipulator::valueBox, mitcad#656):
   // `at` is the box's centre in the view's coordinates.
   void valueBoxClicked(const QString& key, const QPoint& at);
@@ -235,11 +236,33 @@ private:
     QPointF tip;    // the arrow's head
     QPolygonF ring;
     QRectF box; // the value box (Manipulator::valueBox); empty without one
+    QRectF name; // its zone's name (Manipulator::byName)
     QPolygonF arc; // a ring's angle as an arc from its zero (with a value box)
     QPointF zero;  // the end of a ring's zero line
     bool valid = false;
   };
 
+  // The zones' names as they are drawn (ViewZone::label): each beside its
+  // zone's corner furthest right on the screen, down clear of the one above
+  // and out of the panels over the view. One whose input has a handle
+  // (Manipulator::byName) is that handle.
+  struct ZoneName {
+    QString key;
+    QString text;
+    QColor color;
+    gp_Pnt point;   // the zone's corner
+    QPointF corner; // and on the screen
+    QRectF box;
+    bool held = false; // a handle that drags (nameDrags)
+  };
+  std::vector<ZoneName> zoneNames() const;
+  void drawZoneNames(QPainter& painter) const;
+  // Where an arrow starts, its value `base`: its origin; one held by its
+  // zone's name, on the line through the zone's corner, the same one through
+  // a whole drag.
+  gp_Pnt startOf(const Handle& handle) const;
+  // Whether the pointer is over a zone's name that drags, or drags it.
+  void showNameCursor();
   // Where each value box goes (m_boxes, by handle): off the others and
   // out of the panels floating over the view (mitcad#656).
   void layoutBoxes();
@@ -286,6 +309,10 @@ private:
   // about 15 degrees of the view direction, which takes no press at all.
   // Both are drawn fainter while not hovered or dragged.
   bool seenEdgeOn(const Manipulator& m) const;
+  // Whether the name of `m`'s zone (Manipulator::byName) drags it: not seen
+  // within about 10 degrees of its direction, where a few pixels would move
+  // it far. A click still types the value.
+  bool nameDrags(const Manipulator& m) const;
   void logPlaces();
   void logDragFeedback() const;
   // The live value's box of the handle dragged (Handle::dragBox,
@@ -330,6 +357,7 @@ private:
   QString m_boxKey; // a value box pressed: a click on it edits the value
   int m_boxHover = -1; // the value box under the mouse
   std::vector<QRectF> m_boxes; // layoutBoxes(), by handle; empty: none shown
+  std::vector<bool> m_boxesOverMarks; // those with no room beside a dot, for the log
   std::vector<std::vector<gp_Pnt>> m_lines; // setLines()
   std::vector<ViewZone> m_zones;            // setZones()
   QPointF m_pressAt;
@@ -337,6 +365,9 @@ private:
   double m_dragSent = 0.0;  // the value the drag gave the command last (an arrow, a ring)
   double m_dragStep = 0.0;  // an arrow: the step it rounds to, fixed when the drag began
   QPointF m_grab;           // an arrow: the cursor from the handle then
+  std::optional<gp_Pnt> m_nameStart; // a zone's name dragged: its start (startOf)
+  bool m_nameCursor = false;         // showNameCursor
+  bool m_dragFine = false;  // the fine modifier is held (Manipulator::ringFine)
   bool m_firstMove = false; // the drag's first move is still to come (logged, mitcad#2508)
   double m_angleLast = 0.0; // a ring: the cursor's last angle
   double m_turned = 0.0;    // and how far it turned since the drag began

@@ -18,16 +18,21 @@ The list has one body per line, separated by tabs: its name, its STEP file
 fourth column names the body for a STEP with several. Lines starting with
 '#' are comments. The out folder gets the STEP files copied by their names,
 one <name>.json per body, its mesh as <name>.mesh.json and index.json
-listing them with each file's SHA-256: that folder is what goes into the
-private test files (MITCAD_MESHER_REFERENCE points at it), and index.json's
-SHA-256 is written in mitcad#1335.
+listing them with each file's SHA-256: that folder, without the *.mesh.json
+files, is what goes into the private test files (MITCAD_MESHER_REFERENCE
+points at it), and index.json's SHA-256 is written in mitcad#1335. The meshes
+are read here alone, to solve on them, and by no test; index.json says so as
+"not_stored" (mitcad#7358).
 
 With --cli (mitcad#5180, the rest of criterion 2), MitCad's command line
 solves the agreed static study on Netgen's mesh with MitCad's own solver
 (the simulation_mesh_body query with reference_mesh, the body imported from
 the same STEP file) and the answer's displacements and stresses at the
 agreed points are written as <name>.results.json: the finite element
-results MitCad's own meshes are held to.
+results MitCad's own meshes are held to. A body the study cannot be solved on
+(one that lies flat on no side of its box) keeps its mesh and statistics; why
+it has no results stands in index.json as "no_results" and is printed again at
+the end (mitcad#7318).
 
 Each <name>.json: the tool and its version, the STEP file and its SHA-256,
 the element size, the element and node counts, the faces of the body and
@@ -53,6 +58,13 @@ import shutil
 import subprocess
 import sys
 import time
+
+
+# What index.json says of the meshes, which stay out of the stored set.
+NOT_STORED = {
+    "files": "*.mesh.json",
+    "why": "left out of the stored set: only netgen-reference.py reads them, no test does",
+}
 
 
 def sha256(path):
@@ -131,7 +143,7 @@ def stored_mesh(mesh):
 def solved_on(cli, work, step, size, body, mesh_file):
     """MitCad's solve of the agreed static study on the stored mesh (the
     simulation_mesh_body query with reference_mesh): the reference_results
-    of its answer."""
+    of its answer and None, or None and why it was not solved."""
     script = os.path.join(work, "import.json")
     query = os.path.join(work, "query.json")
     answer = os.path.join(work, "answer.json")
@@ -143,9 +155,13 @@ def solved_on(cli, work, step, size, body, mesh_file):
         asked["body"] = body
     with open(query, "w", encoding="utf-8") as f:
         json.dump(asked, f)
-    subprocess.run([cli, "run", script, "--query", query, answer], check=True)
+    ran = subprocess.run([cli, "run", script, "--query", query, answer],
+                         capture_output=True, text=True, errors="replace")
+    if ran.returncode != 0:
+        said = " ".join((ran.stderr.strip() or ran.stdout.strip()).split())
+        return None, said or f"the command line ended with {ran.returncode}"
     with open(answer, encoding="utf-8") as f:
-        return json.load(f)["reference_results"]
+        return json.load(f)["reference_results"], None
 
 
 def mesh_body(step, size, body):
@@ -231,6 +247,7 @@ def main(argv):
     base = os.path.dirname(os.path.abspath(listing))
     os.makedirs(out, exist_ok=True)
     cases = []
+    unsolved = []
     with open(listing, encoding="utf-8") as f:
         for line in f:
             line = line.rstrip("\n")
@@ -261,16 +278,24 @@ def main(argv):
             if cli is not None:
                 work = os.path.join(out, "work")
                 os.makedirs(work, exist_ok=True)
-                solved = solved_on(cli, work, source, size, body, mesh_file)
-                results = os.path.join(out, name + ".results.json")
-                write_json(results, solved)
-                case.update({"results": name + ".results.json", "results_sha256": sha256(results)})
+                solved, why = solved_on(cli, work, source, size, body, mesh_file)
+                if solved is None:
+                    case["no_results"] = why
+                    unsolved.append(f"{name}: {why}")
+                else:
+                    results = os.path.join(out, name + ".results.json")
+                    write_json(results, solved)
+                    case.update({"results": name + ".results.json", "results_sha256": sha256(results)})
             cases.append(case)
             print(f"{name}: {result['elements']} elements, worst radius ratio "
                   f"{result['quality']['min_radius_ratio']:.3f}, {result['faces_meshed']} of "
                   f"{result['faces']} faces meshed")
+    if cli is not None:
+        print(f"finite element results of {len(cases) - len(unsolved)} of {len(cases)} bodies")
+        for line in unsolved:
+            print(f"  no results: {line}")
     index = os.path.join(out, "index.json")
-    write_json(index, {"tool": "netgen", "cases": cases})
+    write_json(index, {"tool": "netgen", "cases": cases, "not_stored": NOT_STORED})
     print(f"index.json SHA-256 {sha256(index)}")
     return 0
 

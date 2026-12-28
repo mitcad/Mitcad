@@ -94,11 +94,12 @@ inline QString navigationPresetTip(NavigationPreset preset) {
   case NavigationPreset::F:
     return QObject::tr("Middle pans, Shift + middle orbits, Ctrl + Shift + middle zooms; middle double-click fits");
   case NavigationPreset::Fc:
-    return QObject::tr("Middle pans; middle + right (not left) orbits; the wheel zooms; middle click centers the view");
+    return QObject::tr("Middle pans; middle + right, not left, orbits; the wheel zooms; middle click centers the view");
   case NavigationPreset::Bl:
     return QObject::tr("Middle orbits, Shift + middle pans, Ctrl + middle zooms");
   case NavigationPreset::Ca:
-    return QObject::tr("Middle pans; middle + right (not left) orbits; a right tap, then drag, zooms; middle click centers");
+    return QObject::tr("Middle pans; middle + right, not left, orbits; a right tap, then drag, zooms; middle click "
+                       "centers");
   case NavigationPreset::None:
     break;
   }
@@ -1039,7 +1040,7 @@ private:
     mode->addItem(tr("Camera"), int(SpaceMouseMode::Camera));
     mode->addItem(tr("Fly"), int(SpaceMouseMode::Fly));
     mode->setCurrentIndex(std::max(0, mode->findData(int(m_settings.spaceMouse.mode))));
-    mode->setToolTip(tr("What follows the cap: the model (Object) or the camera (Camera, Fly)"));
+    mode->setToolTip(tr("What follows the cap: the model for Object, the camera for Camera and Fly"));
     // What Object mode turns the model about (mitcad#4007): the middle of
     // what is shown, or the selection. In the Navigation mode's row, so
     // that the tab grows no taller (mitcad#1751's limit); Camera and Fly

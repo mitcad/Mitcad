@@ -300,7 +300,7 @@ InvalidCause invalid_boolean_cause(const CheckFinding& finding, const TopoDS_Sha
                   "the edge's tolerance to cover the gap), and the tool body reaches into that gap, where the "
                   "geometry kernel cannot tell where the faces cross";
     cause.detail = "an edge of the body has a tolerance of " + mm(wide->tolerance) +
-                   " and the tool body comes within it (the modelling tolerance is 1e-07 mm)";
+                   " and the tool body comes within it (the modeling tolerance is 1e-07 mm)";
     if (const std::optional<gp_Pnt> at = point_of(wide->edge)) {
       cause.places.push_back(point_place(*at));
     }
@@ -332,7 +332,7 @@ InvalidCause invalid_boolean_cause(const CheckFinding& finding, const TopoDS_Sha
     // mitcad/Mitcad#1842): a tool body a little off the seam, or crossing
     // it, is built; the distance stays in the detail.
     cause.words = "the tool body runs along a curved face of the body right on its seam, the line where the "
-                  "face's surface closes on itself, within a few times the geometry kernel's modelling tolerance "
+                  "face's surface closes on itself, within a few times the geometry kernel's modeling tolerance "
                   "of the face, and the geometry kernel cannot build the faces on both sides of that line; to "
                   "build it, move the tool body about 0.1 mm off that line (with an offset or a sketch dimension "
                   "of the feature) or turn it a little";
@@ -345,9 +345,10 @@ InvalidCause invalid_boolean_cause(const CheckFinding& finding, const TopoDS_Sha
   }
   if (widened_far) {
     cause.words = "the tool body meets the body so closely or at so shallow an angle that the geometry kernel "
-                  "widened the edges where they meet far beyond its modelling tolerance, and the faces there no "
+                  "widened the edges where they meet far beyond its modeling tolerance, and the faces there no "
                   "longer fit together";
     cause.detail = widened_detail;
+    cause.widened = true;
     if (const std::optional<gp_Pnt> at = point_of(widened.shape)) {
       cause.places.push_back(point_place(*at));
     }

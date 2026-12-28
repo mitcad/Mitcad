@@ -40,5 +40,7 @@ families() {
 }
 
 families "Floating" --chrome=floating
-families "Docked" --chrome=docked
+if ui_layout_part docked; then
+  families "Docked" --chrome=docked
+fi
 ui_finish 'UI airfoil families'

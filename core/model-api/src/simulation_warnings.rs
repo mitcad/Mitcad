@@ -4,7 +4,8 @@
 //! and of a thermal study's `over_time`, which the Results panel and the
 //! report show.
 
-use mitcad_fea::quality::{FLAT_AT_PEAK, flat_at_peak};
+use mitcad_fea::EigenKind;
+use mitcad_fea::quality::{FLAT_AT_PEAK, flat_at_peak, thin_for_elements};
 use mitcad_fea::store::StoredResults;
 use mitcad_fea::transient::TransientResults;
 use serde_json::{Value, json};
@@ -121,11 +122,46 @@ pub(super) fn flat_warnings(flat: &[Value]) -> Vec<String> {
         .collect()
 }
 
-/// The warnings of a study over time: typed steps so long that the
-/// second-order method left the range of the temperatures.
-pub(super) fn time_warnings(transient: &TransientResults) -> Vec<String> {
-    if transient.automatic || transient.first_order_steps == 0 {
+/// The bodies whose walls are thin for their elements, in a study of natural
+/// frequencies or of buckling: both come out too high there.
+pub(super) fn wall_warnings(results: &StoredResults) -> Vec<String> {
+    let Some(eigen) = &results.eigen else {
         return Vec::new();
+    };
+    let named = |body: usize| results.bodies.get(body).map_or("", String::as_str);
+    thin_for_elements(&results.mesh)
+        .into_iter()
+        .map(|body| match eigen.kind {
+            EigenKind::Modal => format!(
+                "The frequencies of {} read too high: its elements are more than 8 times as long as its walls are thick. Use a smaller element size.",
+                named(body)
+            ),
+            EigenKind::Buckling => format!(
+                "The load multipliers of {} read too high: its elements are more than 8 times as long as its walls are thick. Use a smaller element size.",
+                named(body)
+            ),
+        })
+        .collect()
+}
+
+/// The warnings of a study over time: typed steps so long that the
+/// second-order method left the range of the temperatures, or moderately too
+/// long (mitcad#6634): its error estimate passes 0.2 of the range where a
+/// warming body is some 4 % of the range off, and 0.4 at 9 %.
+pub(super) fn time_warnings(transient: &TransientResults) -> Vec<String> {
+    if transient.automatic {
+        return Vec::new();
+    }
+    if transient.first_order_steps == 0 {
+        return if transient.step_error > 0.2 {
+            vec![
+                "The time step is long for how fast the temperatures change: just after a change they may be off by 4 to 9 % of their range. \
+                 Leave Time Step empty or type a shorter one."
+                    .to_owned(),
+            ]
+        } else {
+            Vec::new()
+        };
     }
     vec![
         "The time step is too long for how fast the temperatures change, so they may be far off. \
@@ -216,6 +252,7 @@ mod tests {
                 dofs: 0,
                 memory: 0,
                 device: String::new(),
+                gpu_full: None,
             },
             eigen: None,
             thermal: None,
@@ -263,6 +300,53 @@ mod tests {
         }
     }
 
+    /// A sheet of 14 mm elements, one through it (Bryan 1891 against the same
+    /// mesh: 2 % too high at 2 mm, 5 to 6 % at 1 mm).
+    #[test]
+    fn a_sheet_thin_for_its_elements_is_said_with_frequencies_and_buckling() {
+        let sheet = |thickness: f64| {
+            let sound =
+                json!({"bodies": [{"body": "Plate", "quality": {"min_jacobian_ratio": 0.3}}]});
+            let mut results = two_elements(0.5, [0.0, 0.0], sound);
+            let mesh = &mut results.mesh;
+            // A square of the sheet in two triangles, each a tetrahedron from
+            // one side to the other.
+            let square = [[0.0, 0.0], [14.0, 0.0], [14.0, 14.0], [0.0, 14.0]];
+            for (element, corners) in [[0, 1, 2, 0], [0, 2, 3, 2]].iter().enumerate() {
+                for (local, corner) in corners.iter().enumerate() {
+                    let [x, y] = square[*corner];
+                    let z = if local == 3 { thickness } else { 0.0 };
+                    mesh.nodes[10 * element + local] = [x, y, z];
+                }
+            }
+            results
+        };
+        let warned = |thickness: f64, kind: Option<EigenKind>| {
+            let mut results = sheet(thickness);
+            results.eigen = kind.map(|kind| mitcad_fea::EigenSummary {
+                kind,
+                modes: Vec::new(),
+                total_mass: [0.0; 6],
+                centre: [0.0; 3],
+                load_case: None,
+                stress: Vec::new(),
+            });
+            crate::simulation::mesh_summary(&results)["warnings"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        };
+        let modal = warned(1.0, Some(EigenKind::Modal));
+        assert_eq!(modal.len(), 1, "{modal:?}");
+        let said = modal[0].as_str().unwrap();
+        assert!(said.starts_with("The frequencies of Plate"), "{said}");
+        let buckling = warned(1.0, Some(EigenKind::Buckling));
+        let said = buckling[0].as_str().unwrap();
+        assert!(said.starts_with("The load multipliers of Plate"), "{said}");
+        assert!(warned(2.0, Some(EigenKind::Modal)).is_empty());
+        assert!(warned(1.0, None).is_empty());
+    }
+
     #[test]
     fn typed_steps_that_are_too_long_are_said() {
         let mut steps = TransientResults {
@@ -275,6 +359,11 @@ mod tests {
         assert!(time_warnings(&steps).is_empty());
         steps.automatic = false;
         steps.first_order_steps = 0;
+        assert!(time_warnings(&steps).is_empty());
+        steps.step_error = 0.33;
+        let said = time_warnings(&steps);
+        assert!(said.len() == 1 && said[0].contains("4 to 9 %"), "{said:?}");
+        steps.automatic = true;
         assert!(time_warnings(&steps).is_empty());
     }
 }

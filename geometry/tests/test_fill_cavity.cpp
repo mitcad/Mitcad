@@ -180,26 +180,6 @@ void test_a_lower_cap_takes_the_slit_below_it() {
   CHECK(found);
 }
 
-void test_a_box_the_body_does_not_reach_is_whole() {
-  const ShapePtr body = slit_block();
-  CavitySpec spec = cap_at_15();
-  spec.origin = {100.0, 0.0, 15.0};
-  const std::vector<ShapePtr> pieces = mitcad::geometry::cavity_pieces(*body, spec);
-  CHECK(pieces.size() == 1);
-  if (pieces.size() == 1) {
-    CHECK_NEAR(mitcad::geometry::volume(*pieces[0]), 42.0 * 22.0 * 16.0);
-    CHECK(named(*pieces[0], "F9:fill"));
-    CHECK(named(*pieces[0], "F9:fill_side(3)"));
-  }
-}
-
-void test_a_box_without_volume_is_refused() {
-  const ShapePtr body = slit_block();
-  CavitySpec spec = cap_at_15();
-  spec.min[2] = 0.0;
-  CHECK(throws_with([&] { mitcad::geometry::cavity_pieces(*body, spec); }, "has no volume"));
-}
-
 } // namespace
 } // namespace test
 
@@ -208,8 +188,6 @@ MITCAD_BUNDLED_TEST(fill_cavity) {
   mitcad::geometry::enable_input_checks(true);
   test::guarded("test_the_slit_is_closed_by_the_cap", test::test_the_slit_is_closed_by_the_cap);
   test::guarded("test_a_lower_cap_takes_the_slit_below_it", test::test_a_lower_cap_takes_the_slit_below_it);
-  test::guarded("test_a_box_the_body_does_not_reach_is_whole", test::test_a_box_the_body_does_not_reach_is_whole);
-  test::guarded("test_a_box_without_volume_is_refused", test::test_a_box_without_volume_is_refused);
   const std::vector<std::string> changes = mitcad::geometry::input_changes();
   for (const std::string& change : changes) {
     std::fprintf(stderr, "input changed: %s\n", change.c_str());

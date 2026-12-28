@@ -556,6 +556,10 @@ fn a_joint_on_the_pocket_that_places_its_sketchs_occurrence_closes_a_circle() {
         &m.doc,
         json!({"query": "dependencies", "of": {"feature": joint}, "direction": "parents"}),
     );
+    assert!(
+        tree_nodes(&up["parents"]).contains(&key(m.extrusion)),
+        "{up}"
+    );
     assert!(!cycles_to(&up["parents"], &key(m.extrusion)), "{up}");
 }
 
@@ -566,7 +570,10 @@ fn an_unknown_object_is_refused_in_words() {
         .doc
         .query(&json!({"query": "dependencies", "of": {"feature": "F999"}}).to_string())
         .expect_err("no such feature");
-    assert!(!error.to_string().is_empty());
+    assert!(
+        error.to_string().contains("feature F999 does not exist"),
+        "{error}"
+    );
     let error = m
         .doc
         .query(

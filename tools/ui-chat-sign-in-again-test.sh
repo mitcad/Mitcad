@@ -14,7 +14,7 @@
 # Copy; the confirmation's text (scrolling in a short panel, mitcad#1590)
 # and its buttons are shown whole in both layouts. Windows runs the same
 # script as app.ui-windows-chat-sign-in-again,
-# macOS as app.ui-macos-chat-sign-in-again (cmake/SelectionUiTests.cmake),
+# macOS as app.ui-macos-chat-sign-in-again (cmake/ui-tests/shared/ui-chat-sign-in-again.cmake),
 # with the terminal given as MITCAD_TEST_TERMINAL.
 #
 # Usage: tools/ui-chat-sign-in-again-test.sh

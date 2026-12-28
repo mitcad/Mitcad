@@ -142,7 +142,11 @@ top_bar_steps() {
 
 ui_start_display
 top_bar_steps floating false
-top_bar_steps docked false
+if ui_layout_part docked; then
+  top_bar_steps docked false
+fi
 # The old setting of a shown menu bar: no menu bar row either (mitcad#2082).
-top_bar_steps docked true
+if ui_layout_part docked; then
+  top_bar_steps docked true
+fi
 ui_finish "the hidden menu bar"

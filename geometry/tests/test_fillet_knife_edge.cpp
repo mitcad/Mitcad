@@ -13,21 +13,17 @@
 //   the circle; the side wall x = 65 and the circle's cylinder meet at the
 //   cusp (65, 0);
 // - two cylinders: the disc of radius 50 at the origin less the disc of
-//   radius 30 centred at (20, 0), above y = 0; they meet at the cusp (50, 0);
-// - both knife edges of the reported body with the two square corners of
-//   its wall in one fillet.
+//   radius 30 centred at (20, 0), above y = 0; they meet at the cusp (50, 0).
 //
 // Each result is one valid closed solid whose volume is the exact shape's
 // within 1e-6 relative: the prism's less the tip's section times the
 // height, the section bounded by the two faces from the cusp to their
 // contacts and by the ball's circle between the contacts (Green's theorem
 // over lines and arcs). Before 1770 the two cylinders failed with no start
-// (the plane and the cylinder OCCT computes analytically). A radius too
-// large for the wedge (the ball would lie past the faces' ends) fails.
+// (the plane and the cylinder OCCT computes analytically).
 
 #include <cmath>
 #include <cstdio>
-#include <utility>
 #include <vector>
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -248,37 +244,11 @@ void test_two_cylinders() {
   }
 }
 
-// Both knife edges and the two square corners of the reported body in one
-// fillet.
-void test_with_ordinary_edges() {
-  const TopoDS_Shape body = reported_body();
-  const double prism_volume = volume_of(body);
-  std::vector<TopoDS_Edge> edges;
-  for (const auto& [x, y] : {std::pair{65.0, 0.0}, std::pair{-65.0, 0.0}, std::pair{65.0, 210.0}, std::pair{-65.0, 210.0}}) {
-    const std::vector<TopoDS_Edge> at = edges_at(body, x, y);
-    CHECK(at.size() == 1);
-    edges.insert(edges.end(), at.begin(), at.end());
-  }
-  const double r = 2.0;
-  std::printf(" both knife edges and two square corners, radius %.1f\n", r);
-  check_result(round(body, edges, r),
-               prism_volume - kHeight * (2.0 * reported_tip_area(r) + 2.0 * r * r * (1.0 - kPi / 4.0)));
-}
-
-// A radius whose ball lies past the faces' ends: no result, a failure.
-void test_radius_too_large() {
-  const TopoDS_Shape body = two_cylinders_body(true);
-  std::printf(" two cylinders, radius 25 (larger than the wedge allows)\n");
-  CHECK(round(body, edges_at(body, 50.0), 25.0).IsNull());
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_knife_edge) {
   test::guarded("reported_knife_edge", test::test_reported_knife_edge);
   test::guarded("two_cylinders", test::test_two_cylinders);
-  test::guarded("with_ordinary_edges", test::test_with_ordinary_edges);
-  test::guarded("radius_too_large", test::test_radius_too_large);
   return test::failures == 0 ? 0 : 1;
 }

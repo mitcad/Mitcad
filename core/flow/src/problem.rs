@@ -17,7 +17,7 @@
 use mitcad_airfoil::Air;
 use mitcad_vec3::{self as v3, Vec3};
 
-use crate::cuts::{cuts, extent};
+use crate::cuts::{cuts_until, extent};
 use crate::error::FlowError;
 use crate::tank::{Layout, Side, Start, Tank};
 use crate::thin;
@@ -184,10 +184,10 @@ impl Tunnel {
     /// Lays the tunnel out, refusing in words what cannot be solved.
     pub fn new(problem: &Problem) -> Result<Self, FlowError> {
         let Some(wind) = v3::unit(problem.direction) else {
-            return refuse("the wind needs a direction");
+            return refuse("the flow needs a direction");
         };
         if !(problem.speed.is_finite() && problem.speed > 0.0) {
-            return refuse("the wind's speed must be positive");
+            return refuse("the flow's speed must be positive");
         }
         let fluid = problem.fluid;
         let positive = |v: f64| v.is_finite() && v > 0.0;
@@ -196,7 +196,7 @@ impl Tunnel {
         }
         let count: usize = problem.bodies.iter().map(Vec::len).sum();
         if count == 0 {
-            return refuse("the study has no body in the wind");
+            return refuse("the study has no body in the flow");
         }
         if !problem
             .bodies
@@ -209,7 +209,7 @@ impl Tunnel {
             return refuse("a body's surface has a point that is not finite");
         }
         if problem.bodies.iter().any(|body| volume(body) <= 0.0) {
-            return refuse("a body does not enclose a volume: only solid bodies stand in the wind");
+            return refuse("a body does not enclose a volume: only solid bodies stand in the flow");
         }
         let up = if wind[2].abs() < 0.99 {
             [0.0, 0.0, 1.0]
@@ -217,7 +217,7 @@ impl Tunnel {
             [1.0, 0.0, 0.0]
         };
         if problem.ground.is_some() && wind[2].abs() > 1e-6 {
-            return refuse("the ground lies along X and Y: give the wind a direction along it");
+            return refuse("the ground lies along X and Y: give the flow a direction along it");
         }
         let side = v3::unit(v3::cross(up, wind)).unwrap_or([0.0, 1.0, 0.0]);
         let axes = [wind, side, v3::cross(wind, side)];
@@ -256,12 +256,12 @@ impl Tunnel {
         let mach = problem.speed / fluid.sound;
         if mach > MOST_MACH {
             return refuse(format!(
-                "the wind is {mach:.2} times as fast as sound: the airflow study holds the air at one density, which is right up to {MOST_MACH} times"
+                "the flow is {mach:.2} times as fast as sound: the external flow study holds the fluid at one density, which is right up to {MOST_MACH} times"
             ));
         }
         if reynolds < LEAST_REYNOLDS {
             return refuse(format!(
-                "the flow is too slow and sticky for the airflow study (Reynolds number {reynolds:.2}, at least {LEAST_REYNOLDS})"
+                "the flow is too slow and sticky for the external flow study (Reynolds number {reynolds:.2}, at least {LEAST_REYNOLDS})"
             ));
         }
         if let Detail::Cell(size) = problem.detail
@@ -362,6 +362,13 @@ impl Tunnel {
 
     /// The boxes ready to step.
     pub fn tank(&self) -> Result<Tank, FlowError> {
+        self.tank_until(&|| false)
+    }
+
+    /// [`Tunnel::tank`] that ends with [`FlowError::Cancelled`] soon after
+    /// `stop` says so, while it finds the bodies in each box's cells and
+    /// fills them (mitcad#6426).
+    pub fn tank_until(&self, stop: &dyn Fn() -> bool) -> Result<Tank, FlowError> {
         let wind = [self.speed, 0.0, 0.0];
         let far = || Side::Far(wind);
         let floor = if self.ground {
@@ -369,18 +376,21 @@ impl Tunnel {
         } else {
             far()
         };
-        let bodies = |grid: &mitcad_voxel::VoxelGrid| cuts(grid, &self.bodies);
-        Tank::new(&Layout {
-            origin: self.laid.origin,
-            size: self.numbers.cell_size * self.substeps() as f64,
-            cells: self.laid.cells,
-            boxes: self.laid.boxes.clone(),
-            sides: [[far(), Side::Outlet], [far(), far()], [floor, far()]],
-            viscosity: self.viscosity,
-            bodies: &bodies,
-            start: stirred(self.speed, self.low, self.high, self.numbers.length),
-            centre: [0.0; 3],
-        })
+        let bodies = |grid: &mitcad_voxel::VoxelGrid| cuts_until(grid, &self.bodies, stop);
+        Tank::new_until(
+            &Layout {
+                origin: self.laid.origin,
+                size: self.numbers.cell_size * self.substeps() as f64,
+                cells: self.laid.cells,
+                boxes: self.laid.boxes.clone(),
+                sides: [[far(), Side::Outlet], [far(), far()], [floor, far()]],
+                viscosity: self.viscosity,
+                bodies: &bodies,
+                start: stirred(self.speed, self.low, self.high, self.numbers.length),
+                centre: [0.0; 3],
+            },
+            stop,
+        )
     }
 }
 

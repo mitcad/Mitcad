@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/BrowserController.cpp app/browser/BrowserController.hpp app/MainWindow.cpp
-# check-all sources: app/framework/TestDriver.cpp tools/cli
+# check-all sources: app/framework/TestDriver.cpp app/MainWindowVisibility.cpp tools/cli
 # check-all sources: tools/ui-scripts/root-show-hide-all.mitcad-ui tools/ui-scripts/root-show-hide-all.json
 # Hide All and Show All in the Browser's root menu (mitcad#3090, GitHub
 # mitcad/Mitcad#1063) through the real UI, the shared input script
@@ -12,7 +12,10 @@
 # component, one shown by Show When. Hide All hides the root body and the
 # two components without a condition in one undo step; Show All brings
 # them back with the nested items still hidden; sketches, construction and
-# the origin are untouched; Undo takes each back in one step.
+# the origin are untouched; Undo takes each back in one step. Show All,
+# Including Nested (mitcad#7392, GitHub mitcad/Mitcad#1999) on the root
+# shows every level at once, on the nested component's row that component
+# with its hidden parent and nothing else.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-root-show-hide-all-test.sh
@@ -40,5 +43,8 @@ ui_expect_log 'All Root: hidden (3)' 'Hide All hides the root body, Left:1 and M
 ui_expect_log 'Undo: Hide All' 'Hide All is one undo step'
 ui_expect_log 'All Root: shown (3)' 'Show All shows them again'
 ui_expect_log 'Undo: Show All' 'Show All is one undo step'
+ui_expect_log 'All nested Root: shown (6)' 'Show All, Including Nested shows every level'
+ui_expect_log 'All nested O1/O2: shown (3)' 'on Inner:1 it shows Left:1, Inner:1 and its body'
+ui_expect_log 'Undo: Show All, Including Nested' 'Show All, Including Nested is one undo step'
 ui_expect_log 'TestDriver: done' 'root Show All and Hide All'
 ui_finish 'UI root Show All / Hide All'

@@ -33,18 +33,21 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use super::{Document, ModelError, invalid};
+use crate::cam::engine::pattern::CopyPlace;
 use crate::cam::engine::{self, CamError, Program, ProgramOp, Toolpath};
 use crate::cam::library::{self, CamLibrary};
 use crate::cam::outline::{self, Chain, Seg, WorkFrame};
 use crate::cam::{
     AdaptiveSettings, CamBody, CamInput, CamMachine, CamOperation, CamOperationInput, CamSetup,
     CamSetupInput, CamState, CamTool, CamToolInput, CamValue, Entry, LATHE_AXES, MAX_OPERATIONS,
-    MAX_SETUPS, MachineOrigin, OperationKind, SetupRef, Stock, StockPoint, ValueKind, WcsOrigin,
-    check_operation, check_setup,
+    MAX_SETUPS, MachineOrigin, OperationKind, SetupRef, Stock, StockMaterial, StockPoint,
+    ValueKind, WcsOrigin, check_operation, check_setup,
 };
 use crate::cam::{DrillCycleType, ToolKind, TurnDrillCycle};
-// Rest machining from earlier operations' cut (mitcad#2821).
+// Rest machining from earlier operations' cut (mitcad#2821), and the other
+// operations an operation goes by (mitcad#7223).
 use crate::cam::RestSource;
+use crate::cam::earlier::{self, rest_previous, rest_upstream};
 use crate::features::OccurrencePath;
 use crate::features::geom_ref::GeomRef;
 use crate::fingerprint::Fingerprint;
@@ -56,6 +59,7 @@ use mitcad_cam::geom::{Contour, Region};
 use mitcad_cam::ops::RestStockOp;
 use mitcad_cam::ops::{ContourOp, DrillOp, EarlierCut, FaceOp, PocketOp, RestOp, Side};
 use mitcad_cam::stock::{self as sim, HeightMap, MAX_NODES, MIN_STEP, NODES_ACROSS_TOOL};
+use mitcad_model::print_library::{Libraries, LibraryKind};
 // The 3-axis operations (phase 3).
 use crate::exchange::MeshTolerance;
 use mitcad_cam::SpindleDirection;
@@ -94,6 +98,7 @@ use post_selection::PostSelection;
 // Select Chain: the loop of edges round the level face beside an edge
 // (mitcad#3013).
 pub(crate) mod chain;
+pub(crate) mod edge_path;
 // A mill setup's orientation, Y pick and flips (mitcad#3012).
 pub(crate) mod work_axes;
 // The part's bodies cut at a Contour's depths, for its leads and
@@ -139,6 +144,9 @@ pub(crate) mod post_gate;
 // A 3-axis operation's Boundary faces of any shape: the area they cover
 // seen down the tool axis (mitcad#5415).
 pub(crate) mod covered_faces;
+// The Boundary of a 3-axis operation: edges, and the tool inside it, on it
+// or outside it.
+pub(crate) mod boundary;
 // V-Carve's clearance tools (VC4, mitcad#5834).
 pub(crate) mod v_carve;
 // A V-Carve's whole sketches, typed texts and letters, and Edit as Sketch
@@ -150,6 +158,9 @@ pub(crate) mod deburr;
 pub(crate) mod trace;
 // Thread Milling: its thread, places, depth and passes.
 pub(crate) mod thread_mill;
+// The design's threads as CAM reads them, and where an operation's differs
+// (mitcad#7221).
+pub(crate) mod model_threads;
 // Horizontal Finishing: its picked floors and boundary (mitcad#6015).
 pub(crate) mod horizontal;
 // A Contour's holding tabs placed at picked points (mitcad#6197).
@@ -161,6 +172,21 @@ pub(crate) mod round;
 pub(crate) mod tool_changes;
 // Copy and Paste of operations and setups.
 pub(crate) mod paste;
+// Rows on shallow ground, levels round walls.
+pub(crate) mod slope;
+// The stock that stands in its way, said and no more.
+pub(crate) mod not_roughed;
+// The setup sheet's unit, its parts and what heads its pages (mitcad#7224).
+pub(crate) mod sheet_head;
+pub(crate) mod sheet_parts;
+pub(crate) mod sheet_units;
+// Library items copied, renamed and deleted where they live (mitcad#7226).
+pub(crate) mod library_items;
+// The tools a design command's cutter can be taken from (mitcad#7226).
+pub(crate) mod cutters;
+// What a setup says of its Stock Material, and how its stock is cut
+// (mitcad#7215).
+pub(crate) mod stock_material;
 
 /// A setup's work coordinates and stock at the timeline marker.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -611,6 +637,16 @@ fn state(op: &CamOperation, fingerprint: u128) -> &'static str {
     }
 }
 
+/// The fingerprints of a setup's operations found so far, by id.
+#[derive(Default)]
+pub(crate) struct Prints {
+    found: BTreeMap<u32, u128>,
+    /// With the setup's patterns whole in every operation's, as they were
+    /// before an operation left out where its copies are (mitcad#7227): to
+    /// know the operations generated then ([`CamOps::cam_state`]).
+    whole_patterns: bool,
+}
+
 /// What the last Generate of each operation could not compute
 /// (mitcad#2841): per operation id the fingerprint it failed at and the
 /// reason in words. A side cache of the document: never saved or undone.
@@ -782,98 +818,6 @@ fn read<T: DeserializeOwned>(mut value: Value, extra: &Map<String, Value>) -> Re
         }
     }
     serde_json::from_value(value).map_err(|_| "The operation's values cannot be read.".to_owned())
-}
-
-/// The operation before `op` in its setup that cut with the tool a rest
-/// machining is left by (its `from_tool`), not suppressed: its stock to
-/// leave is what the bigger tool left on the walls.
-fn rest_previous<'a>(setup: &'a CamSetup, op: &CamOperation) -> Option<&'a CamOperation> {
-    let OperationKind::Rest {
-        from_tool: Some(from),
-        source: RestSource::BiggerTool,
-    } = op.kind
-    else {
-        return None;
-    };
-    setup
-        .operations
-        .iter()
-        .take_while(|o| o.id != op.id)
-        .filter(|o| o.tool == from && !o.suppressed)
-        .last()
-}
-
-/// The operations whose cut a rest machining works from (mitcad#2821),
-/// in their order: none for a bigger tool; every earlier operation of its
-/// setup that is not suppressed (Previous Operations); or the one chosen,
-/// which must be an earlier operation of the same setup that is not
-/// suppressed. Refused in words, with no clearance assumed instead; an
-/// adaptive clearing after no operation gets none (it clears its whole
-/// area).
-fn rest_upstream<'a>(
-    cam: &'a CamState,
-    setup: &'a CamSetup,
-    op: &CamOperation,
-) -> Result<Option<Vec<&'a CamOperation>>, String> {
-    let Some(source) = op.kind.rest_source() else {
-        return Ok(None);
-    };
-    let earlier = || setup.operations.iter().take_while(|o| o.id != op.id);
-    match source {
-        RestSource::BiggerTool => Ok(None),
-        RestSource::PreviousOperations => {
-            let found: Vec<&CamOperation> = earlier().filter(|o| !o.suppressed).collect();
-            if found.is_empty() && matches!(op.kind, OperationKind::Rest { .. }) {
-                return Err(
-                    "The rest machining follows the earlier operations of its setup, and \
-                            none comes before it: add the roughing before it, or choose another \
-                            source."
-                        .to_owned(),
-                );
-            }
-            Ok(Some(found))
-        }
-        RestSource::Operation { operation: None } => {
-            Err("Choose the operation the rest machining follows.".to_owned())
-        }
-        RestSource::Operation {
-            operation: Some(id),
-        } => {
-            if id == op.id {
-                return Err(
-                    "The rest machining cannot follow itself: choose an earlier operation."
-                        .to_owned(),
-                );
-            }
-            if let Some(found) = earlier().find(|o| o.id == id) {
-                if found.suppressed {
-                    return Err("The operation the rest machining follows is suppressed: \
-                                unsuppress it, or choose another."
-                        .to_owned());
-                }
-                return Ok(Some(vec![found]));
-            }
-            if setup.operations.iter().any(|o| o.id == id) {
-                return Err(
-                    "The operation the rest machining follows comes after it: move \
-                            the rest machining below it, or choose an earlier operation."
-                        .to_owned(),
-                );
-            }
-            if cam
-                .setups
-                .iter()
-                .any(|s| s.operations.iter().any(|o| o.id == id))
-            {
-                return Err(
-                    "The operation the rest machining follows is in another setup: \
-                            choose one of its own setup."
-                        .to_owned(),
-                );
-            }
-            Err("The operation the rest machining follows was deleted: choose another.".to_owned())
-        }
-    }
 }
 
 // What an operation's empty fields work out to, shared by its toolpath
@@ -1178,6 +1122,18 @@ fn left_on_floors(floors: &[([f64; 3], f64)]) -> Option<String> {
     ))
 }
 
+/// 3D Adaptive Clearing's levels down floors with a little fall, put farther
+/// apart than it would like, as they would be too many.
+fn farther_apart(by: Option<f64>) -> Option<String> {
+    by.map(|by| {
+        format!(
+            "Up to {by:.2} mm of metal stays on floors with a little fall: levels closer to each \
+             other would be more than 500. Use a larger tool, or clear those floors in an \
+             operation of their own."
+        )
+    })
+}
+
 /// An Adaptive Clearing's area over the grid its load is measured on.
 const NOT_MEASURED: &str = "An area is too large for this tool's load to be measured: it is planned for the load set, but not checked, and places where the tool goes straight down or leaves metal are not told. Use a larger tool, or clear the area in parts.";
 
@@ -1289,7 +1245,7 @@ const FROM_OUTSIDE: &str = "Cleared from outside the stock on its open side: kee
      clear of it.";
 /// A picked face's holes cut over, not gone round.
 const HOLES_CUT_OVER: &str =
-    "Holes in the floor are cleared over: no clamping screw may stand in them.";
+    "Holes in the floor are cleared over: nothing may stand in them, no clamping screw either.";
 
 /// Where the shank, wider than the cutter, keeps a finishing off the part.
 fn held_by_the_shank(
@@ -1377,6 +1333,16 @@ const OPTIMAL_LOAD: &str =
 /// bodies' surfaces (mm): the toolpaths follow the meshes.
 pub const CAM_SURFACE_DEVIATION: f64 = 0.005;
 
+/// What the 3-axis operations' meshes are made within.
+fn cam_surface_tolerance() -> MeshTolerance {
+    MeshTolerance {
+        deviation: CAM_SURFACE_DEVIATION,
+        angle: 10.0_f64.to_radians(),
+        face_triangles: 0,
+        max_edge: 0.0,
+    }
+}
+
 /// A lathe's own work zero asked of a mill's setup.
 const LATHE_ZERO_ON_MILL: &str = "The front or back of the part and the front of the stock are \
                                   work zeros of a lathe: pick a stock point or a point.";
@@ -1408,11 +1374,14 @@ pub trait CamCommands<K: Kernel> {
     /// `{"error", "refused": true}`; fields it would be kept with but
     /// cannot be machined with (a bar shorter than the part, no spindle
     /// axis, mitcad#2837) give the setup's own work `{"error"}`, as
-    /// `cam_setups` would after OK.
+    /// `cam_setups` would after OK. With it the Stock Material the setup
+    /// would have (`stock_material`, `stock_material_now`, mitcad#7215); one
+    /// of a library (`library_stock`) as it would be once copied in.
     fn cam_setup_work_json(
         &self,
         setup: Option<&SetupRef>,
         input: CamSetupInput,
+        library_stock: Option<(LibraryKind, &Libraries, &str)>,
     ) -> Result<Value, ModelError>;
 
     /// Sets the fields given of a setup (`cam_setup_edit`). Changes of
@@ -1675,9 +1644,15 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
         }
         let id = cam.take_id();
         let mut setup = Self::new_cam_setup(&cam, id);
-        input.apply(&mut setup);
+        let chosen = input.stock_material.is_some();
+        self.with_stock_choice(input)?.apply(&mut setup);
         crate::cam::check_dialect(setup.dialect.as_deref()).map_err(invalid)?;
         self.check_cam_setup(&cam, &setup)?;
+        // From the body, unless the command chose (mitcad#7215); a lathe's
+        // setups have no Stock Material.
+        if !chosen && !self.cam_on_lathe(&setup) {
+            setup.stock_material = Some(self.new_stock(&setup));
+        }
         cam.setups.push(setup);
         self.commit_cam(cam, "Add CAM Setup", id)
     }
@@ -1686,6 +1661,7 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
         &self,
         setup: Option<&SetupRef>,
         input: CamSetupInput,
+        library_stock: Option<(LibraryKind, &Libraries, &str)>,
     ) -> Result<Value, ModelError> {
         let cam = &self.state().cam;
         let mut edited = match setup {
@@ -1697,15 +1673,46 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
             Some(dialect) => crate::cam::check_dialect(dialect.as_deref()).map_err(invalid),
             None => Ok(()),
         };
+        let chosen = input.stock_material.is_some();
+        let patterns = input.patterns.is_some();
         input.apply(&mut edited);
+        // What a new setup of these fields starts with (mitcad#7215).
+        if setup.is_none() && !chosen && !self.cam_on_lathe(&edited) {
+            edited.stock_material = Some(self.new_stock(&edited));
+        }
+        let mut rows = None;
         let work = match dialect.and_then(|()| self.check_cam_setup(cam, &edited)) {
             Err(e) => json!({"error": e.to_string(), "refused": true}),
             Ok(()) if self.cam_on_lathe(&edited) => {
                 Self::turn_frame_json(&self.turn_frame(&edited))
             }
-            Ok(()) => Self::cam_frame_json(&self.cam_setup_frame(&edited)),
+            Ok(()) => {
+                let frame = self.cam_setup_frame(&edited);
+                if let (true, Ok(sf)) = (patterns, &frame) {
+                    let row = |pattern: &crate::cam::CamPattern| {
+                        let mut row = json!(pattern);
+                        self.cam_pattern_row(&edited, pattern, sf, &mut row);
+                        row
+                    };
+                    rows = Some(edited.patterns.iter().map(row).collect::<Vec<Value>>());
+                }
+                Self::cam_frame_json(&frame)
+            }
         };
-        Ok(json!({"work": work}))
+        let mut found = json!({
+            "work": work,
+            "stock_material": self.stock_choice(&edited),
+            "stock_material_now": match library_stock {
+                Some((library, libraries, id)) => {
+                    self.library_stock_json(&edited, libraries, library, id)?
+                }
+                None => self.stock_material_json(&edited),
+            },
+        });
+        if let Some(rows) = rows {
+            found["patterns"] = json!(rows);
+        }
+        Ok(found)
     }
 
     fn edit_cam_setup(&mut self, setup: &SetupRef, input: CamSetupInput) -> Result<(), ModelError> {
@@ -1720,7 +1727,7 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
         if let Some(dialect) = &input.dialect {
             crate::cam::check_dialect(dialect.as_deref()).map_err(invalid)?;
         }
-        input.apply(&mut edited);
+        self.with_stock_choice(input)?.apply(&mut edited);
         // A points profile in use stays (mitcad#2817): its operations named.
         crate::cam::check_profiles_kept(&cam.setups[index], &edited).map_err(invalid)?;
         self.check_cam_setup(&cam, &edited)?;
@@ -1797,6 +1804,7 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
         let mut op = self.new_cam_operation(&cam.setups[s], id, name, kind, tool);
         input.apply(&mut op);
         typed_text::read_font_files(&mut op).map_err(invalid)?;
+        op.threads_told = op.kind.selects_by_thread();
         op.kind
             .settle_turn_cycle(setup_tool(&cam, &cam.setups[s], op.tool));
         self.check_cam_operation(&cam, &cam.setups[s], &op)?;
@@ -1842,7 +1850,11 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
         let flips_given = input.flipped_outlines.is_some();
         let inputs_given = input.inputs.is_some();
         let tool_given = input.tool.is_some();
+        let by_thread = edited.kind.selects_by_thread();
         input.apply(&mut edited);
+        // (Same Thread chosen now finds what it finds: nothing to tell.)
+        edited.threads_told =
+            edited.kind.selects_by_thread() && (edited.threads_told || !by_thread);
         if inputs_given {
             typed_text::read_font_files(&mut edited).map_err(invalid)?;
         }
@@ -1970,7 +1982,7 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
 
     fn put_cam_machine(&mut self, machine: CamMachine) -> Result<(), ModelError> {
         let mut cam = self.state().cam.clone();
-        Self::keep_cam_machine(&mut cam, machine)?;
+        self.keep_cam_machine(&mut cam, machine)?;
         self.commit_cam(cam, "Set CAM Machine", ())
     }
 
@@ -1997,7 +2009,16 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
     ) -> Result<crate::cam::CamTool, ModelError> {
         let index = self.cam_machine_index(machine)?;
         let keep_rows = tool.cutting_data.is_none();
+        let keep_design_rows = !tool.gives_design_rows();
         let tool = tool.resolve(self.parameters()).map_err(invalid)?;
+        // Rows for the design's own materials (mitcad#7215).
+        if let Some(row) = tool
+            .design_cutting_data
+            .iter()
+            .find(|row| self.material(&row.material).is_none())
+        {
+            return Err(invalid(format!("there is no material {}", row.material)));
+        }
         let mut cam = self.state().cam.clone();
         // Lathe tools on a lathe, milling tools on a mill, and live tools on
         // a lathe with a C axis and live tools (mitcad#1869, mitcad#2067).
@@ -2018,12 +2039,16 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
             if keep_rows {
                 tool.cutting_data = previous.cutting_data.clone();
             }
+            if keep_design_rows {
+                tool.design_cutting_data = previous.design_cutting_data.clone();
+            }
         }
         tools.put(tool.clone());
         // A holder of the user's own it names: the design keeps a copy
         // (TL6b).
         if let Some(holder) = tool.holder.as_deref() {
-            part_holders::bring_cam_holder(&mut cam, holder);
+            let project = self.cam_project(None);
+            part_holders::bring_cam_holder(&mut cam, holder, project.as_deref());
         }
         self.commit_cam(cam, "Set CAM Tool", tool)
     }
@@ -2142,6 +2167,9 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
                             .find(|o| o.id == computed.id)
                         {
                             target.generated = Some(hex(computed.fingerprint));
+                            // What it finds since the design's threads are
+                            // read is told once (mitcad#7221).
+                            target.threads_told = target.kind.selects_by_thread();
                         }
                         entry["state"] = json!("up_to_date");
                         if !milled.notes.is_empty() {
@@ -2172,6 +2200,7 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
                 }
                 None => json!([]),
             };
+            let findings = self.cam_with_not_roughed(findings, setup_ref, &run);
             let mut value = json!({
                 "id": setup_ref.id,
                 "name": setup_ref.name,
@@ -2181,6 +2210,17 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
             });
             if only.is_some() || partial {
                 value["checks_partial"] = json!(true);
+            }
+            // Drills larger than their holes, as Post Process warns of them
+            // (mitcad#7220): the operations asked are generated as they are.
+            let warnings: Vec<String> = setup_ref
+                .operations
+                .iter()
+                .filter(|o| run.operations.iter().any(|c| c.id == o.id))
+                .filter_map(|o| self.cam_drill_oversize(setup_ref, o))
+                .collect();
+            if !warnings.is_empty() {
+                value["warnings"] = json!(warnings);
             }
             // No machine is the setup's error once an operation needs one.
             let needs_machine = run.operations.iter().any(|c| c.result.is_some());
@@ -2211,11 +2251,11 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
             let frame = self.cam_setup_frame(setup);
             let without = |uid| (uid != body).then(|| self.body_version(uid)).flatten();
             let version = |uid| self.body_version(uid);
-            let (mut known, mut known_without) = (BTreeMap::new(), BTreeMap::new());
+            let (mut known, mut known_without) = (Prints::default(), Prints::default());
             computed.any(|op| {
                 let now =
                     self.cam_fingerprint_known(setup, &frame, machine, op, &version, &mut known);
-                state(op, now) == "up_to_date"
+                self.cam_state(setup, &frame, machine, op, now) == "up_to_date"
                     && now
                         != self.cam_fingerprint_known(
                             setup,
@@ -2278,7 +2318,9 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
                 let mut value = json!({
                     "id": computed.id,
                     "name": computed.name,
-                    "state": op.map_or("not_generated", |op| state(op, computed.fingerprint)),
+                    "state": op.map_or("not_generated", |op| {
+                        self.cam_state(setup, &run.frame, run.machine, op, computed.fingerprint)
+                    }),
                 });
                 match &computed.result {
                     None => {}
@@ -2362,7 +2404,9 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
         let placed = match copies {
             Some(copies) => Some(
                 self.state().cam.setups[index]
-                    .with_only_copies(copies)
+                    .with_only_copies(copies, |pattern| {
+                        self.cam_pattern_count(&self.state().cam.setups[index], pattern)
+                    })
                     .map_err(invalid)?,
             ),
             None => None,
@@ -2504,12 +2548,21 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
         });
         // Warnings that write anyway (HR1: a drill larger than its holes,
         // not accepted).
-        let warnings: Vec<String> = setup
+        let mut warnings: Vec<String> = setup
             .operations
             .iter()
             .filter(|o| only.is_none_or(|ids| ids.contains(&o.id)))
-            .filter_map(|o| self.cam_drill_oversize(setup, o))
+            .flat_map(|o| {
+                // (A thread that is not the model's, mitcad#7221.)
+                let thread = self.cam_thread_notice(setup, o).and_then(|notice| {
+                    Some(format!("{}: {}", o.name, notice["message"].as_str()?))
+                });
+                self.cam_drill_oversize(setup, o).into_iter().chain(thread)
+            })
             .collect();
+        // And stock that stands in a Slope Finishing's way.
+        let stands = self.cam_not_roughed(setup, &run).into_iter();
+        warnings.extend(stands.map(|(_, message, _)| message));
         if !warnings.is_empty() {
             value["warnings"] = json!(warnings);
         }
@@ -2584,6 +2637,7 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
                     "version": m.version,
                     "tools": m.tools.tools.len(),
                     "path": m.path.display().to_string(),
+                    "revision": crate::cam::places::revision(&m.path),
                     "in_design": in_design,
                 }));
             }
@@ -2678,11 +2732,12 @@ impl<K: Kernel> CamCommands<K> for Document<K> {
         // when the design does not keep it yet (mitcad#2838).
         self.bring_cam_my_post(&controller, library_kind, project)?;
         // The holders of the user's own its tools name (TL6b).
+        let project = self.cam_project(project);
         let mut cam = self.state().cam.clone();
         if let Some(machine) = cam.machine(&kept).cloned() {
             for tool in &machine.tools.tools {
                 if let Some(holder) = tool.holder.as_deref() {
-                    part_holders::bring_cam_holder(&mut cam, holder);
+                    part_holders::bring_cam_holder(&mut cam, holder, project.as_deref());
                 }
             }
         }
@@ -2775,7 +2830,8 @@ pub(crate) trait CamOps<K: Kernel> {
     ) -> Option<([f64; 3], Option<[f64; 3]>)>;
 
     /// The bodies a setup machines, each with its placement: its own,
-    /// else every body as placed in the design but the stock body.
+    /// else every body as placed in the design but the stock body and a
+    /// wing that is only its structure's reference (mitcad#7196).
     fn cam_setup_bodies(&self, setup: &CamSetup) -> Result<Vec<(BodyUid, Transform)>, String>;
 
     /// [`Document::cam_setup_bodies`] with the occurrence each is placed
@@ -2885,6 +2941,19 @@ pub(crate) trait CamOps<K: Kernel> {
         op: &CamOperation,
         done: &[Computed],
     ) -> Result<Option<Program>, String>;
+
+    /// The toolpaths of the operations `upstream` of `op`, in order and at
+    /// the copies of their patterns: those of `done`, else those kept, else
+    /// computed. Refused in words when one of them fails.
+    fn cam_program_upstream(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        machine: &CamMachine,
+        op: &CamOperation,
+        upstream: &[&CamOperation],
+        done: &[Computed],
+    ) -> Result<Program, String>;
 
     /// The stock as the operations a rest machining follows cut it
     /// ([`Self::cam_rest_program`]): the setup's stock on a grid an eighth
@@ -3000,6 +3069,18 @@ pub(crate) trait CamOps<K: Kernel> {
         op: &CamOperation,
     ) -> u128;
 
+    /// An operation's state at its `fingerprint` ([`state`]); one generated
+    /// when fingerprints had the setup's patterns whole (mitcad#7227) is up
+    /// to date while that fingerprint holds.
+    fn cam_state(
+        &self,
+        setup: &CamSetup,
+        sf: &Result<SetupFrame, String>,
+        machine: Option<&CamMachine>,
+        op: &CamOperation,
+        fingerprint: u128,
+    ) -> &'static str;
+
     /// [`Self::cam_fingerprint`] with those of the setup's operations worked
     /// out so far, by id: an operation that follows the ones before it (a
     /// drilling with Auto Top, a rest machining) takes theirs from there.
@@ -3012,7 +3093,7 @@ pub(crate) trait CamOps<K: Kernel> {
         machine: Option<&CamMachine>,
         op: &CamOperation,
         version: &dyn Fn(BodyUid) -> Option<u128>,
-        known: &mut BTreeMap<u32, u128>,
+        known: &mut Prints,
     ) -> u128;
 
     /// The work of [`Self::cam_fingerprint_known`].
@@ -3023,7 +3104,7 @@ pub(crate) trait CamOps<K: Kernel> {
         machine: Option<&CamMachine>,
         op: &CamOperation,
         version: &dyn Fn(BodyUid) -> Option<u128>,
-        known: &mut BTreeMap<u32, u128>,
+        known: &mut Prints,
     ) -> u128;
 
     /// Computes a setup's operations (all, or those of `only`). Fails only
@@ -3075,6 +3156,21 @@ pub(crate) trait CamOps<K: Kernel> {
     /// design's only machine, if it has one.
     fn new_cam_setup(cam: &CamState, id: u32) -> CamSetup;
 
+    /// A setup command's fields with its Stock Material checked and a
+    /// cutting group's word as the material it means (mitcad#7215).
+    fn with_stock_choice(&self, input: CamSetupInput) -> Result<CamSetupInput, ModelError>;
+
+    /// The speeds an operation takes from its tool where it types none, as
+    /// far as they differ from those its setup's word of before gave
+    /// (`CamSetup::cut_as`): what puts the toolpath out of date when the
+    /// stock's material changes. None while they are the same.
+    fn cam_speeds_changed(
+        &self,
+        setup: &CamSetup,
+        op: &CamOperation,
+        tool: Option<&CamTool>,
+    ) -> Option<Vec<Option<f64>>>;
+
     /// A new operation of `kind` cutting with `tool` in `setup`, its values
     /// empty: a contour or drilling on a mill resolves an empty Bottom from
     /// its picks (mitcad#2702; `cam_operation_add` before its fields are set,
@@ -3092,15 +3188,20 @@ pub(crate) trait CamOps<K: Kernel> {
     fn cam_operation_index(&self, operation: u32) -> Result<(usize, usize), ModelError>;
 
     /// Keeps a machine in `cam`, in place of the one of its id.
-    fn keep_cam_machine(cam: &mut CamState, machine: CamMachine) -> Result<(), ModelError>;
+    fn keep_cam_machine(&self, cam: &mut CamState, machine: CamMachine) -> Result<(), ModelError>;
 
     fn cam_machine_index(&self, id: &str) -> Result<usize, ModelError>;
 
-    /// An operation as JSON with its state: `failed` with its `error` while
+    /// An operation as JSON with its `state` ([`Self::cam_state`]): `failed` with its `error` while
     /// the last Generate's failure still holds for its inputs
     /// (mitcad#2841, [`CamFailures`]), unless it is up to date or
     /// suppressed.
-    fn cam_operation_json(&self, op: &CamOperation, fingerprint: u128) -> Value;
+    fn cam_operation_json(
+        &self,
+        op: &CamOperation,
+        fingerprint: u128,
+        state: &'static str,
+    ) -> Value;
 
     /// A setup as JSON: its definition, its work frame (`work`, model
     /// coordinates, or its `error`) and its operations with their states.
@@ -3114,6 +3215,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         }
         let label = label.to_owned();
         self.apply_with(move |state| {
+            state.comments_follow_patterns(&cam);
             state.cam = cam;
             Ok((label, value, false))
         })
@@ -3239,10 +3341,9 @@ impl<K: Kernel> CamOps<K> for Document<K> {
     fn cam_point(&self, at: &GeomRef, occurrence: &OccurrencePath) -> Result<[f64; 3], String> {
         let point = match self.resolve_point(at) {
             Ok(point) => point,
-            Err(_) => self
-                .resolve_axis(at)
-                .map(|axis| axis.origin)
-                .map_err(|_| "A point of the CAM setup or operation cannot be found.".to_owned())?,
+            Err(_) => self.cam_axis(at).map(|axis| axis.origin).ok_or_else(|| {
+                "A point of the CAM setup or operation cannot be found.".to_owned()
+            })?,
         };
         let placement = self.cam_placement(self.cam_ref_owner(at), occurrence)?;
         Ok(placement.apply_point(point))
@@ -3275,7 +3376,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                 Some(placement.apply_vector(plane.x_axis)),
             ));
         }
-        let axis = self.resolve_axis(reference).ok()?;
+        let axis = self.cam_axis(reference)?;
         Some((placement.apply_vector(axis.direction), None))
     }
 
@@ -3320,9 +3421,12 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         // What holds the stock is never machined (FX2).
         let mut left_out = self.cam_fixture_paths(setup)?;
         left_out.extend(stock);
+        // Nor is a wing that is only its structure's reference
+        // (mitcad#7196).
         Ok(self
             .instances()
             .into_iter()
+            .filter(|i| !self.is_reference_body(i.body))
             .filter(|i| {
                 !left_out
                     .iter()
@@ -3592,6 +3696,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         let seen_from_above = self.cam_faces_seen_from_above(op, sf)?;
         let mut covered: Vec<covered_faces::WorkTriangle> = Vec::new();
         let mut face_meshes = covered_faces::FaceMeshCache::new();
+        let mut around: Vec<Seg> = Vec::new();
         for input in &op.inputs {
             // Where the occurrence it was picked in places it, and on a
             // nest's sheet each copy of it there (mitcad#3362).
@@ -3665,6 +3770,11 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                         {
                             out.add_letter_loops(loops, z, letter);
                         }
+                    }
+                    // Round a 3-axis operation's Boundary, at any height:
+                    // joined over all the inputs below.
+                    CamInput::Edges { body, edges, .. } if op.kind.machines_surfaces() => {
+                        around.extend(self.cam_edge_segments(*body, edges, &placement, &sf.frame)?);
                     }
                     CamInput::Edges { body, edges, .. } => {
                         let segs = self.cam_edge_segments(*body, edges, &placement, &sf.frame)?;
@@ -3764,13 +3874,14 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                     }
                     // A body's surfaces, read by the 3-axis operations
                     // (`cam_surface`).
-                    CamInput::Body { .. } => {}
+                    CamInput::Body { .. } | CamInput::Avoid { .. } => {}
                 }
             }
         }
         if seen_from_above {
             Self::cam_add_covered(&mut out, &covered)?;
         }
+        out.add_edges_round(around)?;
         Ok(out)
     }
 
@@ -3808,12 +3919,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                 return Err(ONLY_THE_STOCK.to_owned());
             }
         }
-        let tolerance = MeshTolerance {
-            deviation: CAM_SURFACE_DEVIATION,
-            angle: 10.0_f64.to_radians(),
-            face_triangles: 0,
-            max_edge: 0.0,
-        };
+        let tolerance = cam_surface_tolerance();
         let mut mesh = TriMesh::default();
         for (body, placement) in bodies {
             // A mirrored placement turns the triangles over: back, so that
@@ -3824,7 +3930,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
             })?;
             let part = self
                 .kernel()
-                .triangle_mesh(shape, &tolerance)
+                .measured_triangle_mesh(shape, &tolerance)
                 .map_err(|_| "A body of the operation cannot be meshed.".to_owned())?;
             let base = mesh.vertices.len() as u32;
             mesh.vertices.extend(
@@ -4091,12 +4197,25 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                     .to_owned(),
             );
         }
+        self.cam_program_upstream(setup, sf, machine, op, &upstream, done)
+            .map(Some)
+    }
+
+    fn cam_program_upstream(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        machine: &CamMachine,
+        op: &CamOperation,
+        upstream: &[&CamOperation],
+        done: &[Computed],
+    ) -> Result<Program, String> {
         let chosen = matches!(op.kind.rest_source(), Some(RestSource::Operation { .. }));
         // Toolpaths kept from before ([`CamComputed`]): an adaptive
         // clearing takes a while to make again.
         let kept = self.side_cache::<CamComputed>();
         let mut program = Program::new(&setup.name, sf.safe_z);
-        for earlier in upstream {
+        for &earlier in upstream {
             let computed = done
                 .iter()
                 .find(|c| c.id == earlier.id)
@@ -4135,7 +4254,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
             let cut = self.cam_cut_before(setup, sf, op, earlier, milled.program)?;
             program.operations.extend(cut);
         }
-        Ok(Some(program))
+        Ok(program)
     }
 
     fn cam_rest_stock(
@@ -4373,6 +4492,10 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         let tool = machine.tools.get(op.tool).ok_or_else(|| {
             "The operation's tool is not in the machine's tool library.".to_owned()
         })?;
+        // A tap in a taper pipe thread's hole, with that thread's tap drill
+        // (mitcad#7220).
+        let of_holes = self.cam_tap_of_holes(setup, sf, op, tool);
+        let tool = of_holes.as_ref().unwrap_or(tool);
         // Router Edge milling cuts with the Router Edge's own router bit,
         // shaped ones too (mitcad#2604, step 7).
         let mut engine_tool = match op.kind {
@@ -4389,12 +4512,14 @@ impl<K: Kernel> CamOps<K> for Document<K> {
             }
             // Thread Milling's engine tool follows from the thread's depth.
             OperationKind::ThreadMill { .. } => tool.engine_thread_mill(0.0)?,
+            // A Deburr from below.
+            OperationKind::Deburr { .. } if tool.cuts_from_below() => tool.engine_undercut()?,
             _ => tool.engine()?,
         };
         // The spindle's way: a tapping's the tap's hand (H2b), a Thread
         // Milling's the cutter's (both below).
         let mut spindle = op.spindle;
-        let defaults = tool.speeds_for(setup.stock_material);
+        let defaults = tool.speeds_in(&self.stock_cut(setup));
         let rpm = match self.cam_value(&op.cutting.spindle_rpm, Number)? {
             Some(v) => v,
             None => defaults.map(|c| c.spindle_rpm).ok_or_else(|| {
@@ -4462,6 +4587,17 @@ impl<K: Kernel> CamOps<K> for Document<K> {
             retract,
             feed: feed_height,
         } = self.cam_op_levels_with(op, sf, Some(tool))?;
+        // Between cuts the tool travels at the Clearance Height: at or below
+        // the stock's top it would go through the stock.
+        let stock_top = sf.stock_max[2];
+        if flat && machine.machine.lathe.is_none() && clearance <= stock_top + 1e-9 {
+            let rounded = |v: f64| (v * 1000.0).round() / 1000.0;
+            return Err(format!(
+                "The Clearance Height Z{} mm must be above the stock's top, Z{} mm.",
+                rounded(clearance),
+                rounded(stock_top)
+            ));
+        }
         let stepover = self.cam_value(&op.stepover, Length)?;
         let stock_to_leave = self.cam_value(&op.stock_to_leave, Length)?.unwrap_or(0.0);
         let step_down = self
@@ -4855,15 +4991,21 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                     // in above the bottom); inside a closed chain of the
                     // model's edges or a sketch profile the part's bosses
                     // gone round, the chain refused where the part still
-                    // stands inside it.
+                    // stands inside it. A Pocket without Stock Contours
+                    // cuts over a picked face's holes too.
+                    let pocket_face = flat
+                        && !stock_contours
+                        && matches!(op.kind, OperationKind::Pocket)
+                        && *source == AreaSource::Face;
                     let cut_over;
-                    let region = if flat_unticked {
+                    let region = if flat_unticked || pocket_face {
                         cut_over = self.adaptive_area(
                             setup,
                             sf,
                             &mut open_part,
                             picked,
                             *source,
+                            pocket_face,
                             bottom,
                             tool.diameter / 2.0 + stock_offset.unwrap_or(0.0),
                         )?;
@@ -4871,6 +5013,12 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                     } else {
                         picked
                     };
+                    if pocket_face
+                        && region.islands.len() < picked.islands.len()
+                        && !notes.iter().any(|n| n == HOLES_CUT_OVER)
+                    {
+                        notes.push(HOLES_CUT_OVER.to_owned());
+                    }
                     // An open pocket run out to the stock by the Extension
                     // Method and cleared from outside it in, as with Stock
                     // Contours, whenever that plans.
@@ -5177,8 +5325,9 @@ impl<K: Kernel> CamOps<K> for Document<K> {
             | OperationKind::RoundFinish { .. } => {
                 let surface = self.cam_surface(setup, sf, op)?;
                 let bottom = bottom_given.unwrap_or(sf.stock_min[2]);
-                let boundaries: Vec<Value> = if !outlines.regions.is_empty() {
-                    outlines.regions.iter().map(|(r, _)| json!(r)).collect()
+                let within = self.cam_within(op, &outlines, &engine_tool, &mut notes)?;
+                let boundaries: Vec<Value> = if !within.is_empty() {
+                    within.iter().map(|w| json!(w.region)).collect()
                 } else if matches!(op.kind, OperationKind::WaterlineFinish { .. })
                     // (Stock Contours: the tool comes in from beside the
                     // stock and goes round it.)
@@ -5197,6 +5346,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                 // A round finishing's picked center (mitcad#6017).
                 let centers = self.cam_round_centers(op, sf)?;
                 let mut all = Toolpath::default();
+                let mut areas = boundary::Areas::default();
                 for (k, boundary) in boundaries.into_iter().enumerate() {
                     let path = match &op.kind {
                         OperationKind::Roughing3d {
@@ -5256,12 +5406,14 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                                 }
                             }
                             run::<Roughing3dOp>(value, &extra, |o| {
-                                let (path, told) = engine::ops::roughing_after(
-                                    o,
-                                    &surface,
-                                    &engine_tool,
-                                    &before,
-                                )?;
+                                let mut told = None;
+                                let made =
+                                    engine::ops::roughing_after(o, &surface, &engine_tool, &before);
+                                let path = areas.take(made.map(|(path, tells)| {
+                                    told = Some(tells);
+                                    path
+                                }))?;
+                                let told = told.unwrap_or_default();
                                 if !told.left.is_empty() {
                                     notes.push(left_narrow(told.left.len()));
                                 }
@@ -5271,6 +5423,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                                 notes.extend(over_the_load(told.over));
                                 notes.extend(a_smaller_radius(told.radius));
                                 notes.extend(left_on_floors(&told.floors));
+                                notes.extend(farther_apart(told.farther));
                                 Ok(path)
                             })?
                         }
@@ -5284,7 +5437,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                                    "top": top, "bottom": bottom, "heights": heights,
                                    "stock_to_leave": stock_to_leave, "cutting": cutting}),
                             &extra,
-                            |o| engine::ops::raster(o, &surface, &engine_tool),
+                            |o| areas.take(engine::ops::raster(o, &surface, &engine_tool)),
                         )?,
                         // Its Ramp comes with the engine options (`extra`).
                         OperationKind::WaterlineFinish { slope, ramp: _ } => run::<WaterlineOp>(
@@ -5293,7 +5446,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                                    "stock_to_leave": stock_to_leave,
                                    "direction": op.direction, "cutting": cutting}),
                             &extra,
-                            |o| engine::ops::waterline(o, &surface, &engine_tool),
+                            |o| areas.take(engine::ops::waterline(o, &surface, &engine_tool)),
                         )?,
                         OperationKind::RoundFinish {
                             pattern,
@@ -5302,7 +5455,10 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                             stepover_radius,
                             slope,
                         } => {
-                            let picked = outlines.regions.get(k).map(|(r, _)| r);
+                            let picked = within
+                                .get(k)
+                                .and_then(|w| outlines.regions.get(w.picked))
+                                .map(|(r, _)| r);
                             run::<RoundOp>(
                                 json!({"pattern": pattern, "outside_in": outside_in,
                                        "center": round::center_for(&centers, picked)?,
@@ -5313,13 +5469,16 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                                        "top": top, "bottom": bottom, "heights": heights,
                                        "stock_to_leave": stock_to_leave, "cutting": cutting}),
                                 &extra,
-                                |o| engine::ops::round_finish(o, &surface, &engine_tool),
+                                |o| {
+                                    areas.take(engine::ops::round_finish(o, &surface, &engine_tool))
+                                },
                             )?
                         }
                         _ => unreachable!("a 3-axis operation"),
                     };
                     all.moves.extend(path.moves);
                 }
+                notes.extend(areas.done()?);
                 if !before.is_empty() && all.moves.is_empty() {
                     notes.insert(0, REST_NOTHING.to_owned());
                 }
@@ -5334,6 +5493,28 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                     &all,
                 )?);
                 all
+            }
+            // Rows on the shallow ground, levels round the walls.
+            OperationKind::SlopeFinish { .. } => {
+                let boundaries: Vec<Value> = self
+                    .cam_within(op, &outlines, &engine_tool, &mut notes)?
+                    .iter()
+                    .map(|w| json!(w.region))
+                    .collect();
+                self.cam_slope(
+                    setup,
+                    sf,
+                    op,
+                    &boundaries,
+                    &json!({"direction": op.direction, "top": top,
+                            "bottom": bottom_given.unwrap_or(sf.stock_min[2]),
+                            "heights": heights, "stock_to_leave": stock_to_leave,
+                            "cutting": cutting, "fast_feed": machine.machine.max_feed,
+                            "lowest_way": sf.clamp_z}),
+                    &extra,
+                    &engine_tool,
+                    &mut notes,
+                )?
             }
             // The level areas, each at its own height (mitcad#6015).
             OperationKind::HorizontalFinish => self.cam_horizontal(
@@ -5370,7 +5551,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                             .to_owned(),
                     );
                 }
-                let mut bottom = resolve_bottom(&|| self.cam_drill_bottom(op, sf, top))?;
+                let mut bottom = resolve_bottom(&|| self.cam_drill_bottom(setup, op, sf, top))?;
                 // H2a: the cycle and its values (docs/cam.md, "Drilling
                 // cycles"); none set, as before.
                 // A cycle that only says what peck / chip_break say (the
@@ -6018,8 +6199,31 @@ impl<K: Kernel> CamOps<K> for Document<K> {
             machine,
             op,
             &|body| self.body_version(body),
-            &mut BTreeMap::new(),
+            &mut Prints::default(),
         )
+    }
+
+    fn cam_state(
+        &self,
+        setup: &CamSetup,
+        sf: &Result<SetupFrame, String>,
+        machine: Option<&CamMachine>,
+        op: &CamOperation,
+        fingerprint: u128,
+    ) -> &'static str {
+        let now = state(op, fingerprint);
+        // Generated when the fingerprint had the patterns whole: up to date
+        // while it still finds the same.
+        if now == "out_of_date" && !setup.patterns.is_empty() && setup.patterns_are_plain() {
+            let mut whole = Prints {
+                whole_patterns: true,
+                ..Prints::default()
+            };
+            let version = |body| self.body_version(body);
+            let then = self.cam_fingerprint_known(setup, sf, machine, op, &version, &mut whole);
+            return state(op, then);
+        }
+        now
     }
 
     fn cam_fingerprint_known(
@@ -6029,13 +6233,13 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         machine: Option<&CamMachine>,
         op: &CamOperation,
         version: &dyn Fn(BodyUid) -> Option<u128>,
-        known: &mut BTreeMap<u32, u128>,
+        known: &mut Prints,
     ) -> u128 {
-        if let Some(fingerprint) = known.get(&op.id) {
+        if let Some(fingerprint) = known.found.get(&op.id) {
             return *fingerprint;
         }
         let fingerprint = self.cam_fingerprint_afresh(setup, sf, machine, op, version, known);
-        known.insert(op.id, fingerprint);
+        known.found.insert(op.id, fingerprint);
         fingerprint
     }
 
@@ -6046,7 +6250,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         machine: Option<&CamMachine>,
         op: &CamOperation,
         version: &dyn Fn(BodyUid) -> Option<u128>,
-        known: &mut BTreeMap<u32, u128>,
+        known: &mut Prints,
     ) -> u128 {
         // A drilling's Hole Selection (H1b): the holes it finds now are
         // its inputs (a refusal: the rule as it is, computed again).
@@ -6070,6 +6274,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         }
         let mut op_def = without_width.clone();
         op_def.generated = None;
+        op_def.threads_told = false;
         op_def.suppressed = false;
         // The eye is display state (S4b).
         op_def.visible = true;
@@ -6081,6 +6286,11 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         setup_def.name.clear();
         // The eye is display state.
         setup_def.visible = true;
+        // Not the stock's material but the speeds it gives count
+        // (mitcad#7215, below): here the word of before stands where it
+        // always stood, so that an older design's toolpaths stay up to date.
+        setup_def.stock_material = Self::word_before(setup).map(StockMaterial::Word);
+        setup_def.cut_as = None;
         // The fixtures are only checked (FX2): no toolpath depends on them,
         // but for the bodies machined when the setup names none, and a
         // drilling's hops between holes (B1, below).
@@ -6102,6 +6312,14 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                 profile.visible = true;
             }
         }
+        // Where its patterns' copies are is the program's: of it, an
+        // operation follows only what `cam_copies_fingerprint` says.
+        let apart = !known.whole_patterns && !setup_def.patterns.is_empty();
+        if apart {
+            for pattern in &mut setup_def.patterns {
+                pattern.leave_places();
+            }
+        }
         let setup_values = setup_def.clone();
         // The values count as the parameters evaluate them (below), not as
         // typed: a parameter's rename rewrites their texts and leaves the
@@ -6114,13 +6332,28 @@ impl<K: Kernel> CamOps<K> for Document<K> {
             *value = CamValue::Number(0.0);
         }
         let _ = serde_json::to_writer(&mut f, &(&setup_def, &op_def));
+        if apart {
+            self.cam_copies_fingerprint(setup, sf, op, &mut f);
+        }
         let tool = machine.and_then(|m| m.tools.get(op.tool));
         // The table is only drawn (FX1): no toolpath depends on it.
         let bare = machine.map(|m| crate::cam::engine::machine::Machine {
             table: None,
             ..m.machine.clone()
         });
-        let _ = serde_json::to_writer(&mut f, &(bare.as_ref(), tool));
+        // Its rows for the design's own materials count by the speeds taken
+        // from them.
+        let hashed = tool.map(|t| CamTool {
+            design_cutting_data: Vec::new(),
+            ..t.clone()
+        });
+        let _ = serde_json::to_writer(&mut f, &(bare.as_ref(), hashed.as_ref()));
+        // The speeds the stock's material gives, when they are others than
+        // the word of before gave.
+        if let Some(speeds) = self.cam_speeds_changed(setup, op, tool) {
+            f.str("speeds");
+            let _ = serde_json::to_writer(&mut f, &speeds);
+        }
         let params = self.parameters();
         // A drilling goes from hole to hole along the retract height where
         // the stock and the fixtures leave room for the tool and its
@@ -6163,12 +6396,27 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         if op.kind.adaptive_settings().is_some() {
             f.str("walk");
         }
+        // So does a Pocket over a picked face's holes (mitcad#7120): one
+        // generated while it went round them is out of date, so that no
+        // program goes over a clamping screw without the note.
+        if stock_contours::pocket_over_holes(op) {
+            f.str("holes");
+        }
         // A shank wider than the cutter is kept off the part: one generated
         // before that is out of date.
         if (op.kind.machines_surfaces() || matches!(op.kind, OperationKind::Deburr { .. }))
             && tool.is_some_and(|t| t.shank_diameter.is_some_and(|d| d > t.diameter))
         {
             f.str("shank");
+        }
+        // The surfaces are meshed to the bodies' own (mitcad#6938): one
+        // generated on the coarser mesh is out of date, as its path changes.
+        // So does one that starts from a stock body.
+        if op.kind.machines_surfaces()
+            || matches!(op.kind, OperationKind::Deburr { .. })
+            || (op.kind.follows_stock() && matches!(setup.stock, Stock::Body { .. }))
+        {
+            f.str("measured");
         }
         // A V-Carve follows the clearance tools before it (mitcad#5834):
         // their tools' radii and Allowances in order (none: nothing
@@ -6244,14 +6492,8 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         // those: other drillings' fingerprints are as they were.
         // So is one whose Top and Retract Height are Auto: it starts
         // where they cut the stock down (answer 6b).
-        let auto_top = op.depths.top.is_none() && op.heights.retract.is_none();
-        if drilling && (auto_top || tool.is_some_and(|t| t.pre_hole_diameter().is_some())) {
-            for earlier in setup
-                .operations
-                .iter()
-                .take_while(|o| o.id != op.id)
-                .filter(|o| !o.suppressed)
-            {
+        if earlier::drills_what_is_cut(op, tool) {
+            for earlier in earlier::operations_before(setup, op) {
                 f.u128(u128::from(earlier.id));
                 f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, version, known));
             }
@@ -6260,9 +6502,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         // (mitcad#2821): their own fingerprints in order (editing, moving,
         // suppressing or deleting one changes it, as does a source it
         // cannot follow) and the stock body they cut.
-        if let Some(source) = op.kind.rest_source()
-            && !source.is_bigger_tool()
-        {
+        if op.kind.follows_stock() {
             match rest_upstream(&self.state().cam, setup, op) {
                 Ok(upstream) => {
                     for earlier in upstream.into_iter().flatten() {
@@ -6271,12 +6511,21 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                             self.cam_fingerprint_known(setup, sf, machine, earlier, version, known),
                         );
                         // At every copy of a pattern of its own.
-                        let shifts = sf
+                        let places = sf
                             .as_ref()
                             .ok()
-                            .and_then(|sf| self.cam_shifts_before(setup, sf, op, earlier));
-                        if let Some(shifts) = shifts {
-                            let _ = serde_json::to_writer(&mut f, &shifts);
+                            .and_then(|sf| self.cam_places_before(setup, sf, op, earlier));
+                        match places {
+                            Some(Ok(places)) if places.iter().any(CopyPlace::turns) => {
+                                let _ = serde_json::to_writer(&mut f, &places);
+                            }
+                            // Only moved: their shifts, as before any turned.
+                            Some(places) => {
+                                let shifts = places
+                                    .map(|p| p.iter().map(|p| p.shift).collect::<Vec<[f64; 2]>>());
+                                let _ = serde_json::to_writer(&mut f, &shifts);
+                            }
+                            None => {}
                         }
                     }
                 }
@@ -6314,43 +6563,28 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         // an undercut deeper than its insert cuts is refused. Their own
         // fingerprints (the roughing, its tool, its allowances and the
         // part), in order; suppressing, moving or editing one changes it.
-        if let OperationKind::TurnFinish { side, plunge } = &op.kind
-            && !plunge.is_none()
-        {
-            for earlier in setup.operations.iter().take_while(|o| o.id != op.id) {
-                if !earlier.suppressed
-                    && earlier.sub_spindle == op.sub_spindle
-                    && matches!(&earlier.kind, OperationKind::TurnRough { side: s, .. } if s == side)
-                {
-                    f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, version, known));
-                }
-            }
+        for earlier in earlier::undercut_roughings(setup, op) {
+            f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, version, known));
         }
         // A boring starts in the hole the Turn Drills before it on its
         // spindle left: their own fingerprints, in order.
-        if matches!(
-            &op.kind,
-            OperationKind::TurnRough { side, .. } | OperationKind::TurnFinish { side, .. }
-                if *side == engine::turning::TurnSide::Inside
-        ) {
-            for earlier in setup.operations.iter().take_while(|o| o.id != op.id) {
-                if !earlier.suppressed
-                    && earlier.sub_spindle == op.sub_spindle
-                    && matches!(&earlier.kind, OperationKind::TurnDrill { .. })
-                {
-                    f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, version, known));
-                }
-            }
+        for earlier in earlier::bored_drillings(setup, op) {
+            f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, version, known));
         }
         self.cam_deburr_fingerprint(setup, machine, op, &mut f, version);
-        // A Deburr tells of stock the operations before it left on its edges.
+        // A Deburr tells of stock the operations before it left on its edges;
+        // one from below goes down through what they cut open, at a pattern's
+        // other copies only through what its own cut.
         if matches!(op.kind, OperationKind::Deburr { .. }) {
-            for earlier in setup
-                .operations
-                .iter()
-                .take_while(|o| o.id != op.id)
-                .filter(|o| !o.suppressed)
+            if tool.is_some_and(|t| t.cuts_from_below())
+                && let Some(pattern) = setup.copied_with(op.id)
             {
+                f.str(&pattern.name);
+                for id in &pattern.operations {
+                    f.u128(u128::from(*id));
+                }
+            }
+            for earlier in earlier::operations_before(setup, op) {
                 f.u128(u128::from(earlier.id));
                 f.u128(self.cam_fingerprint_known(setup, sf, machine, earlier, version, known));
             }
@@ -6555,6 +6789,14 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         }
         // Round Finishing follows its picked center (mitcad#6017).
         self.cam_round_fingerprint(op, sf.as_ref().ok(), &mut f);
+        // A Thread Milling with the holes' own thread, where that is read
+        // since mitcad#7221 and was not, or was another: one generated then
+        // is out of date. (A changed thread changes its body's version.)
+        if let Ok(sf) = sf {
+            for thread in self.cam_threads_read_anew(setup, sf, op) {
+                f.str("thread").str(&thread);
+            }
+        }
         f.finish()
     }
 
@@ -6582,7 +6824,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         let mut operations: Vec<Computed> = Vec::new();
         // Toolpaths already computed ([`CamComputed`]).
         let kept = self.side_cache::<CamComputed>();
-        let mut known = BTreeMap::new();
+        let mut known = Prints::default();
         for op in setup
             .operations
             .iter()
@@ -6608,6 +6850,14 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                 Err(_) => (std::borrow::Cow::Borrowed(op), None),
             };
             let op = op.as_ref();
+            // Its pattern's picked direction or axis is gone: it waits for
+            // it, as for a work zero that is gone.
+            let refused = refused.or_else(|| {
+                frame
+                    .as_ref()
+                    .ok()
+                    .and_then(|sf| self.cam_waits_for_pattern(setup, op.id, sf))
+            });
             let key = (setup.id, op.id, fingerprint);
             let result = (!op.suppressed).then(|| match (&frame, machine) {
                 (Err(e), _) => Err(e.clone()),
@@ -6687,6 +6937,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         }
     }
 
+    /// The post settings of a setup, with its probing option.
     fn cam_post_settings(setup: &CamSetup) -> engine::PostSettings {
         let mut value = serde_json::to_value(&setup.post.settings).unwrap_or_else(|_| json!({}));
         if setup.probe_work_zero
@@ -6787,7 +7038,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         if let Some(y) = &setup.wcs.y {
             self.cam_placement(self.cam_ref_owner(y), &setup.wcs.y_occurrence)
                 .map_err(invalid)?;
-            if self.resolve_axis(y).is_err() {
+            if self.cam_axis(y).is_none() {
                 return Err(invalid(
                     "The work Y cannot be found: pick a straight edge or an axis.",
                 ));
@@ -6796,7 +7047,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         if let Some(z) = &setup.wcs.z {
             self.cam_placement(self.cam_ref_owner(z), &setup.wcs.z_occurrence)
                 .map_err(invalid)?;
-            if self.resolve_plane(z).is_err() && self.resolve_axis(z).is_err() {
+            if self.resolve_plane(z).is_err() && self.cam_axis(z).is_none() {
                 return Err(invalid(
                     "The work Z cannot be found: pick a planar face, a plane or an axis.",
                 ));
@@ -6805,7 +7056,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         if let Some(x) = &setup.wcs.x {
             self.cam_placement(self.cam_ref_owner(x), &setup.wcs.x_occurrence)
                 .map_err(invalid)?;
-            if self.resolve_axis(x).is_err() {
+            if self.cam_axis(x).is_none() {
                 return Err(invalid(
                     "The work X cannot be found: pick a straight edge or an axis.",
                 ));
@@ -6848,7 +7099,11 @@ impl<K: Kernel> CamOps<K> for Document<K> {
             }
             setup.check_patterns_together().map_err(invalid)?;
             for pattern in &setup.patterns {
-                self.cam_engine_pattern(pattern, None)
+                // A suppressed one whose pick is gone may stay so.
+                if pattern.suppressed && self.cam_pattern_places(setup, pattern, None).is_err() {
+                    continue;
+                }
+                self.cam_engine_pattern(setup, pattern, None)
                     .and_then(|p| p.validate().map_err(|e| e.message))
                     .map_err(|e| invalid(format!("{}: {e}", pattern.name)))?;
             }
@@ -7210,6 +7465,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                     | OperationKind::ThreadMill { .. }
                     | OperationKind::Deburr { .. }
                     | OperationKind::RoundFinish { .. }
+                    | OperationKind::SlopeFinish { .. }
             )
         {
             return Err(invalid(
@@ -7515,6 +7771,13 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                 "Stock Contours is for pockets and adaptive clearing.",
             ));
         }
+        if (op.tool_containment.is_some() || op.boundary_offset.is_some())
+            && (!op.kind.machines_surfaces() || op.kind == OperationKind::HorizontalFinish)
+        {
+            return Err(invalid(
+                "Tool Containment is for the 3D operations with a Boundary.",
+            ));
+        }
         if op.axial_stock_to_leave.is_some()
             && !matches!(
                 op.kind,
@@ -7541,6 +7804,49 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         Ok(())
     }
 
+    fn with_stock_choice(&self, mut input: CamSetupInput) -> Result<CamSetupInput, ModelError> {
+        input.stock_material = match input.stock_material {
+            Some(Some(given)) => Some(Some(self.given_stock(given)?)),
+            none => none,
+        };
+        Ok(input)
+    }
+
+    fn cam_speeds_changed(
+        &self,
+        setup: &CamSetup,
+        op: &CamOperation,
+        tool: Option<&CamTool>,
+    ) -> Option<Vec<Option<f64>>> {
+        let tool = tool?;
+        if op.kind.is_turning() {
+            return None;
+        }
+        let now = self.stock_cut(setup);
+        let before = Self::stock_cut_before(setup);
+        let taken = |cut: &crate::cam::StockCut| {
+            let speeds = tool.speeds_in(cut);
+            let cutting = &op.cutting;
+            let mut taken = vec![
+                speeds
+                    .filter(|_| cutting.spindle_rpm.is_none())
+                    .map(|s| s.spindle_rpm),
+                speeds.filter(|_| cutting.feed.is_none()).map(|s| s.feed),
+                speeds
+                    .filter(|_| cutting.plunge_feed.is_none())
+                    .map(|s| s.plunge_feed),
+            ];
+            // How deep a pass of a Thread Milling goes in follows the
+            // material too.
+            if let OperationKind::ThreadMill { passes: None, .. } = &op.kind {
+                taken.push(Some(thread_mill::pass_share(cut.group)));
+            }
+            taken
+        };
+        let now = taken(&now);
+        (now != taken(&before)).then_some(now)
+    }
+
     fn new_cam_setup(cam: &CamState, id: u32) -> CamSetup {
         CamSetup {
             patterns: Vec::new(),
@@ -7550,6 +7856,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
             fixtures: Vec::new(),
             stock: Stock::default(),
             stock_material: None,
+            cut_as: None,
             wcs: Default::default(),
             work_offset: 1,
             safe_height: CamValue::Number(15.0),
@@ -7623,10 +7930,13 @@ impl<K: Kernel> CamOps<K> for Document<K> {
             stock_contours: false,
             extension_method: None,
             stock_offset: None,
+            tool_containment: None,
+            boundary_offset: None,
             flipped_outlines: Vec::new(),
             suppressed: false,
             visible: true,
             generated: None,
+            threads_told: false,
             turning: None,
             live: None,
             plane: None,
@@ -7641,13 +7951,14 @@ impl<K: Kernel> CamOps<K> for Document<K> {
             .ok_or_else(|| invalid("There is no such CAM operation."))
     }
 
-    fn keep_cam_machine(cam: &mut CamState, machine: CamMachine) -> Result<(), ModelError> {
+    fn keep_cam_machine(&self, cam: &mut CamState, machine: CamMachine) -> Result<(), ModelError> {
         machine.check().map_err(invalid)?;
+        let project = self.cam_project(None);
         // The holders of the user's own its tools name: the design keeps a
         // copy (TL6b), as for one tool.
         for tool in &machine.tools.tools {
             if let Some(holder) = tool.holder.as_deref() {
-                part_holders::bring_cam_holder(cam, holder);
+                part_holders::bring_cam_holder(cam, holder, project.as_deref());
             }
         }
         match cam.machines.iter_mut().find(|m| m.id == machine.id) {
@@ -7675,7 +7986,12 @@ impl<K: Kernel> CamOps<K> for Document<K> {
     }
 
     // Queries.
-    fn cam_operation_json(&self, op: &CamOperation, fingerprint: u128) -> Value {
+    fn cam_operation_json(
+        &self,
+        op: &CamOperation,
+        fingerprint: u128,
+        state: &'static str,
+    ) -> Value {
         let mut value = serde_json::to_value(op).unwrap_or_else(|_| json!({}));
         // The outlines of a typed text's letters stay in the design: the
         // same text sent back in an edit keeps them (mitcad#6177).
@@ -7689,7 +8005,9 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                 text.remove("glyphs");
             }
         }
-        let state = state(op, fingerprint);
+        if let Some(fields) = value.as_object_mut() {
+            fields.remove("threads_told");
+        }
         let failure = match state {
             "up_to_date" | "suppressed" => None,
             _ => self.side_cache::<CamFailures>().error(op.id, fingerprint),
@@ -7711,7 +8029,7 @@ impl<K: Kernel> CamOps<K> for Document<K> {
             .as_deref()
             .and_then(|m| self.state().cam.machine(m));
         let frame = self.cam_setup_frame(setup);
-        let mut known = BTreeMap::new();
+        let mut known = Prints::default();
         let mut operations: Vec<Value> = setup
             .operations
             .iter()
@@ -7724,7 +8042,14 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                     &|body| self.body_version(body),
                     &mut known,
                 );
-                self.cam_operation_json(op, fingerprint)
+                let state = self.cam_state(setup, &frame, machine, op, fingerprint);
+                let mut value = self.cam_operation_json(op, fingerprint, state);
+                // A drill over its holes, for the Browser: also in a design
+                // just opened (mitcad#7220).
+                if let Some(warning) = self.cam_drill_oversize_kept(setup, op, fingerprint) {
+                    value["warning"] = json!(warning);
+                }
+                value
             })
             .collect();
         // Each operation's tool by name, for the browser's tool row under
@@ -7734,6 +8059,16 @@ impl<K: Kernel> CamOps<K> for Document<K> {
                 if let Some(tool) = machine.tools.tools.iter().find(|t| t.number == op.tool) {
                     value["tool_name"] = json!(tool.name);
                 }
+            }
+        }
+        // Where its thread is not the model's, and what a Same Thread made
+        // before finds now (mitcad#7221).
+        for (op, value) in setup.operations.iter().zip(operations.iter_mut()) {
+            if let Some(notice) = self.cam_thread_notice(setup, op) {
+                value["thread_notice"] = notice;
+            }
+            if let Some(notice) = self.cam_holes_notice(setup, op) {
+                value["holes_notice"] = notice;
             }
         }
         let lathe = self.cam_on_lathe(setup);
@@ -7752,6 +8087,16 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         // Always reported (the file writes it only when off).
         value["visible"] = json!(setup.visible);
         value["operations"] = json!(operations);
+        // The Stock Material (mitcad#7215): the choice, and the material it
+        // means now with what the setup says of it. The word its toolpaths
+        // were made by before stays inside.
+        if let Some(choice) = self.stock_choice(setup) {
+            value["stock_material"] = json!(choice);
+        }
+        value["stock_material_now"] = self.stock_material_json(setup);
+        if let Some(fields) = value.as_object_mut() {
+            fields.remove("cut_as");
+        }
         if lathe {
             // A lathe setup's work: on the spindle axis (mitcad#1869).
             value["work"] = Self::turn_frame_json(&self.turn_frame(setup));
@@ -7759,69 +8104,13 @@ impl<K: Kernel> CamOps<K> for Document<K> {
         } else {
             value["work"] = Self::cam_frame_json(&frame);
             // Each toolpath pattern's copies as they are cut (PT1): numbers
-            // and shifts (work X, Y), the spacings worked out; or its error.
+            // and places, the values worked out; or its error.
             if let (Ok(sf), Some(list)) = (
                 &frame,
                 value.get_mut("patterns").and_then(Value::as_array_mut),
             ) {
                 for (pattern, row) in setup.patterns.iter().zip(list.iter_mut()) {
-                    row["copies"] = match self
-                        .cam_engine_pattern(pattern, Some(sf))
-                        .and_then(|p| p.copies().map_err(|e| e.message).map(|c| (p, c)))
-                    {
-                        Ok((engine_pattern, copies)) => {
-                            row["count"] = json!(engine_pattern.count());
-                            row["spacings"] = match engine_pattern.kind {
-                                engine::pattern::PatternKind::Linear { spacing, .. } => {
-                                    json!([spacing])
-                                }
-                                engine::pattern::PatternKind::Grid {
-                                    spacing, spacing2, ..
-                                } => {
-                                    json!([spacing, spacing2])
-                                }
-                            };
-                            // Copies closer than the stock's size: their
-                            // stock overlaps (a warning, not refused).
-                            let steps = match engine_pattern.kind {
-                                engine::pattern::PatternKind::Linear {
-                                    direction,
-                                    count,
-                                    spacing,
-                                } => vec![(direction, count, spacing)],
-                                engine::pattern::PatternKind::Grid {
-                                    direction,
-                                    count,
-                                    spacing,
-                                    direction2,
-                                    count2,
-                                    spacing2,
-                                } => vec![
-                                    (direction, count, spacing),
-                                    (direction2, count2, spacing2),
-                                ],
-                            };
-                            let overlaps = steps.iter().any(|&(direction, count, spacing)| {
-                                let size = crate::cam::pattern::auto_spacing(
-                                    direction,
-                                    sf.stock_min,
-                                    sf.stock_max,
-                                ) - crate::cam::pattern::AUTO_GAP;
-                                count > 1 && spacing < size - 1e-6
-                            });
-                            if overlaps {
-                                row["warning"] = json!(
-                                    "The copies are closer than the stock is wide: their stock overlaps. \
-                                     Make the spacing at least the stock's size."
-                                );
-                            }
-                            json!(copies)
-                        }
-                        Err(e) => {
-                            row["error"] = json!(e);
-                            json!([])
-                        }
-                    };
+                    self.cam_pattern_row(setup, pattern, sf, row);
                 }
             }
         }
@@ -7877,3 +8166,7 @@ fn non_negative(value: Option<f64>, what: &str) -> Result<f64, String> {
 // The places and heights of the notes and refusals (mitcad#6648).
 #[cfg(test)]
 mod note_places_tests;
+
+// What the Manufacturing Check asks of the setups and the tool libraries
+// (mitcad#7292).
+pub mod part_check;

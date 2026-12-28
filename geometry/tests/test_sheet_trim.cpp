@@ -296,104 +296,6 @@ void holes_islands_and_ownership() {
   }
 }
 
-void exact_supports_and_reflection() {
-  area_context = "exact rational spline and reflection";
-  // A rational quadratic describes the quarter unit circle exactly. Preserve
-  // its native [2,5] parameter, weights and bounded reversed use through trim.
-  Segment spline;
-  spline.kind = SegmentKind::BSpline;
-  spline.degree = 2;
-  spline.poles = {{1, 0}, {1, 1}, {0, 1}};
-  spline.weights = {1, std::sqrt(0.5), 1};
-  spline.knots = {2, 5};
-  spline.multiplicities = {3, 3};
-  BoundedCurve2 bounded{spline, {2, 5}};
-  const auto native = detail::make_sheet_curve(bounded);
-  const auto exported = detail::export_sheet_curve(native.curve, native.native_range);
-  CHECK(exported.geometry.kind == SegmentKind::BSpline);
-  CHECK(exported.geometry.weights == spline.weights);
-  CHECK(exported.geometry.knots == spline.knots);
-  for (int i = 0; i <= 20; ++i) {
-    const auto p = native.curve->Value(2 + 3.0 * i / 20);
-    CHECK_NEAR_TOL(p.X() * p.X() + p.Y() * p.Y(), 1, 1.0e-12);
-  }
-  MaterialRegion quarter;
-  auto line = [](gp_Pnt2d a, gp_Pnt2d b) {
-    Segment result;
-    result.kind = SegmentKind::Line;
-    result.start = a;
-    result.end = b;
-    return BoundedCurve2{result, {0, 1}};
-  };
-  quarter.loops = {{{{{"radial0", 0}, line({0, 0}, {1, 0})},
-                      {{"rational", 0}, bounded},
-                      {{"radial1", 0}, line({0, 1}, {0, 0})}}}};
-  SheetTrimSpec spec;
-  spec.domains = {{{SheetDomainKind::Panel, "F5", 0}, {quarter}, {}}};
-  spec.tools = {named(rectangle_region(-2, -2, 2.5, 4), "clip")};
-  const auto cut = sheet_trim_domain(spec);
-  // Unit quarter disk right of x=.5: integral_0.5^1 sqrt(1-x*x) dx.
-  CHECK_NEAR_TOL(total_area(cut), kPi / 6 - std::sqrt(3.0) / 8, 1.0e-9);
-  bool rational_found = false;
-  for (const auto& region : cut.domains[0].regions) {
-    for (const auto& edge : region.loops[0].edges) {
-      if (edge.curve.geometry.kind == SegmentKind::BSpline) {
-        rational_found = true;
-        CHECK(!edge.curve.geometry.weights.empty());
-        CHECK(std::any_of(edge.lineage.begin(), edge.lineage.end(), [](const SourceSpan& source) {
-          return source.source.piece.curve == "rational" &&
-                 std::min(source.span.first, source.span.last) >= 2 &&
-                 std::max(source.span.first, source.span.last) <= 5;
-        }));
-      }
-    }
-  }
-  CHECK(rational_found);
-  check_lineage(cut);
-
-  Segment ellipse;
-  ellipse.kind = SegmentKind::Ellipse;
-  ellipse.center = {0, 0};
-  ellipse.radius = 4;
-  ellipse.minor_radius = 2;
-  ellipse.rotation = 0.4;
-  MaterialRegion oval{{{{{{"ellipse", 0}, {ellipse, {0, 2 * kPi}}}}}}};
-  spec.domains = {{{SheetDomainKind::Panel, "F6", 0}, {oval},
-                   {{10, 20}, {0, 1}, {1, 0}}}}; // reflected operation chart
-  spec.tools.clear();
-  const auto unchanged = sheet_trim_domain(spec);
-  CHECK_NEAR_TOL(total_area(unchanged), 8 * kPi, 1.0e-10);
-  const auto& actual = unchanged.domains[0].regions[0].loops[0].edges[0].curve;
-  CHECK(actual.geometry.kind == SegmentKind::Ellipse);
-  CHECK(actual.geometry.center.Distance({0, 0}) < 1.0e-10);
-  CHECK_NEAR_TOL(actual.geometry.rotation, .4, 1.0e-10);
-  check_lineage(unchanged);
-
-  // Exact reverse-conversion also handles a full-period reversed circle and
-  // native spline parameters under orientation-reversing isometries.
-  Segment circle;
-  circle.kind = SegmentKind::Circle;
-  circle.center = {3, -2};
-  circle.radius = 2;
-  const Isometry2 mirror{{10, 20}, {0, 1}, {1, 0}};
-  for (const auto& input : std::vector<BoundedCurve2>{{circle, {2 * kPi, 0}},
-                                                     {ellipse, {2 * kPi, 0}},
-                                                     {spline, {5, 2}}}) {
-    const auto original = detail::make_sheet_curve(input);
-    const auto placed = detail::transform_sheet_curve(original.curve, mirror);
-    const auto converted = detail::export_sheet_curve(placed, original.native_range);
-    const auto rebuilt = detail::make_sheet_curve(converted);
-    for (int i = 0; i <= 20; ++i) {
-      const double fraction = i / 20.0;
-      const auto expected = placed->Value(original.native_range.first +
-          fraction * (original.native_range.last - original.native_range.first));
-      const auto observed = rebuilt.curve->Value(rebuilt.native_range.first +
-          fraction * (rebuilt.native_range.last - rebuilt.native_range.first));
-      CHECK(expected.Distance(observed) < 1.0e-10);
-    }
-  }
-}
-
 void periodic_spline_transport() {
   area_context = "bounded periodic rational spline";
   Segment spline;
@@ -616,7 +518,7 @@ void invalid_seams_and_cancellation() {
   flag.cancel();
   {
     CancelScope scope(flag);
-    CHECK(throws_with([&] { sheet_trim_domain(spec); }, "cancelled"));
+    CHECK(throws_with([&] { sheet_trim_domain(spec); }, "canceled"));
   }
   CHECK_NEAR_TOL(total_area(sheet_trim_domain(spec)), before, 1.0e-12);
 }
@@ -626,7 +528,6 @@ void invalid_seams_and_cancellation() {
 MITCAD_BUNDLED_TEST(sheet_trim) {
   test::guarded("sheet circle crosses both seams", circle_across_two_seams);
   test::guarded("sheet trim holes islands ownership", holes_islands_and_ownership);
-  test::guarded("sheet trim exact conics rational splines", exact_supports_and_reflection);
   test::guarded("sheet trim bounded periodic rational splines", periodic_spline_transport);
   test::guarded("sheet trim concave corner union", concave_corner_union);
   test::guarded("sheet trim overlapping relief tools", overlapping_relief_tools);

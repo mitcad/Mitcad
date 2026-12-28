@@ -114,8 +114,8 @@ fn a_linked_component_is_shown_by_its_envelope_and_in_full_again() {
     .unwrap();
     assert_eq!(again["changed"], json!(false), "{again}");
 
-    // The file changes (the second block made 95 wide, 5 mm from the
-    // first, closer than the detail size of 20): read again, the envelope
+    // The file changes (the first block made 95 wide, 5 mm from the
+    // second, closer than the detail size of 20): read again, the envelope
     // is made again.
     command(
         &mut doc,
@@ -134,7 +134,8 @@ fn a_linked_component_is_shown_by_its_envelope_and_in_full_again() {
     );
     let bodies = component_bodies(&doc, linked);
     assert_eq!(bodies.len(), 1);
-    assert_ne!(doc.body_shape(bodies[0]).unwrap().faces.len(), 12);
+    // The gap is closed over: one box.
+    assert_eq!(doc.body_shape(bodies[0]).unwrap().faces.len(), 6);
     let link = doc
         .assembly()
         .component(linked)

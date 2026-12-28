@@ -16,6 +16,7 @@
 #include <QTimer>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "CommandSession.hpp"
 #include "InputPicks.hpp"
 #include "ParameterPicker.hpp"
@@ -139,7 +140,7 @@ QJsonObject CommandSession::focusedPreview(const QJsonObject& def) const {
     return m_def.previewFocused(def, slot->def->id, scopeOf(*slot));
   } catch (const std::exception& e) {
     qWarning().noquote() << QStringLiteral("Preview %1: the focused field's preview failed: %2")
-                                .arg(m_def.name, QString::fromUtf8(e.what()));
+                                .arg(m_def.name, logname::text(QString::fromUtf8(e.what())));
     return def;
   }
 }
@@ -353,7 +354,7 @@ QString CommandSession::limitHint(const QString& key, const QString& text) {
   if (!about.isEmpty()) {
     const QString tooltip = m_state.parameterTooltip(key);
     m_state.setParameterTooltip(key, tooltip.isEmpty() ? about : QString(tooltip + QLatin1Char('\n') + about));
-    qDebug().noquote() << QStringLiteral("%1 %2: %3 %4").arg(m_def.name, own, text, about);
+    qDebug().noquote() << QStringLiteral("%1 %2: %3 %4").arg(m_def.name, own, text, logname::text(about));
   }
   return hint;
 }

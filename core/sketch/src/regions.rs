@@ -12,11 +12,12 @@
 //!    same face on both sides) bound nothing and are dropped, repeatedly.
 //!    Pieces of one curve that meet only each other join again.
 //! 3. Half-edges are sorted around each vertex by direction, ties (touching
-//!    curves) by curvature, and faces are traced keeping the face on the
-//!    left. A counter-clockwise cycle bounds a face; a clockwise one is the
-//!    outside of a connected part, which becomes a hole of the smallest face
-//!    of another part around it. A cycle through a vertex twice is split
-//!    there into loops.
+//!    curves, also those that cross back within the tolerance, mitcad#7298)
+//!    by curvature, and faces are traced keeping the face on the left. A
+//!    counter-clockwise cycle bounds a face; a clockwise one is the outside
+//!    of a connected part, which becomes a hole of the smallest face of
+//!    another part around it. A cycle through a vertex twice is split there
+//!    into loops.
 //! 4. A segment is named by its curve and the other curves at its ends, in
 //!    the curve's direction (`c3[c2,c4]`, `c3[c2+c5,c4]`, `-` for none),
 //!    with `#k` along the curve for repeats; a curve that is a loop by
@@ -307,9 +308,10 @@ fn arranged(curves: &[RegionCurve], bounds: Vec<(P2, P2)>) -> (Vec<Region>, Layo
     // pruning works inwards from them, and what it drops later ends at
     // joins, not at open ends.
     let open_ends = arrangement.open_ends();
-    arrangement.clean();
+    let loop_breaks = arrangement.clean();
     let (regions, mut layout) = arrangement.regions();
     layout.open_ends = open_ends;
+    layout.loop_breaks = loop_breaks;
     (regions, layout)
 }
 
@@ -395,6 +397,7 @@ fn side_by_side(parts: Vec<(Vec<Region>, Layout)>) -> (Vec<Region>, Layout) {
         whole.crossings.extend(layout.crossings);
         whole.automatic.extend(layout.automatic);
         whole.open_ends.extend(layout.open_ends);
+        whole.loop_breaks.extend(layout.loop_breaks);
     }
     (regions.into_iter().map(|(_, _, r)| r).collect(), whole)
 }
@@ -533,6 +536,10 @@ pub fn own_area_regions(own: &[RegionCurve], automatic: &[RegionCurve]) -> OwnAr
     layout
         .open_ends
         .retain(|end| !automatic_ids.contains(&end.curve));
+    layout.loop_breaks.retain_mut(|found| {
+        found.curves.retain(|curve| !automatic_ids.contains(curve));
+        !found.curves.is_empty()
+    });
     // The own area each piece lies in. The arrangement of all the curves
     // refines that of the own curves, so a piece lies in one area or in
     // none, and a point deep inside it tells which.
@@ -1537,6 +1544,44 @@ impl<'a> Arrangement<'a> {
         .expect("a vertex")
     }
 
+    /// The point and derivatives of an edge's curve at the edge's end `t`,
+    /// from which it runs forwards (`sign` 1) or backwards (-1).
+    ///
+    /// At a knot of a spline the derivatives are those of the edge's own
+    /// side: a composite curve's pieces meet at corners there (a QR code's
+    /// contours touching at a corner, mitcad#473). They are taken at the
+    /// knot itself (mitcad#7298): a billionth of the domain along the
+    /// spline the direction has turned by the curvature times the speed,
+    /// more than the 1e-9 rad within which [`Arrangement::sorted_around`]
+    /// takes two directions as equal when the spline bends much for the
+    /// length of its first control segment, so that two curves tangent to
+    /// each other there were sorted the wrong way round.
+    fn eval_leaving(&self, e: usize, t: f64, sign: f64) -> [P2; 3] {
+        let Curve2::Nurbs(n) = self.curve(e) else {
+            return self.eval(e, t);
+        };
+        let (lo, hi) = n.domain();
+        let eps = 1e-12 * (hi - lo).max(1.0);
+        let wrapped = if t > hi { lo + (t - hi) } else { t };
+        let Some(&knot) = n.knots.iter().find(|k| (**k - wrapped).abs() <= eps) else {
+            return self.eval(e, t);
+        };
+        // (Across a closed spline's seam from the other end of the domain.)
+        let at = if sign > 0.0 {
+            n.eval(if knot >= hi { lo } else { knot })
+        } else {
+            n.eval_before(if knot <= lo { hi } else { knot })
+        };
+        let (min, max) = self.bounds[self.edges[e].curve];
+        if norm(at[1]) * (hi - lo) > 1e-9 * dist(min, max) {
+            at
+        } else {
+            // No direction at the knot itself (control points in one
+            // place): that of the curve a little way on.
+            self.eval(e, t + sign * 1e-9 * (hi - lo))
+        }
+    }
+
     /// Direction and signed curvature leaving the origin.
     fn leaving(&self, h: usize) -> (P2, f64) {
         let edge = &self.edges[h / 2];
@@ -1545,26 +1590,7 @@ impl<'a> Arrangement<'a> {
         } else {
             (edge.t1, -1.0)
         };
-        // At a knot of a spline the derivatives are those of the edge's own
-        // side: a composite curve's pieces meet at corners there (a QR
-        // code's contours touching at a corner, mitcad#473).
-        let t = match self.curve(h / 2) {
-            Curve2::Nurbs(n) => {
-                let (lo, hi) = n.domain();
-                let wrapped = if t > hi { lo + (t - hi) } else { t };
-                let at_knot = n
-                    .knots
-                    .iter()
-                    .any(|k| (k - wrapped).abs() <= 1e-12 * (hi - lo).max(1.0));
-                if at_knot {
-                    t + sign * 1e-9 * (hi - lo)
-                } else {
-                    t
-                }
-            }
-            _ => t,
-        };
-        let [_, d1, d2] = self.eval(h / 2, t);
+        let [_, d1, d2] = self.eval_leaving(h / 2, t, sign);
         let d1 = scale(d1, sign);
         let speed = norm(d1);
         let curvature = if speed > 0.0 {
@@ -1642,10 +1668,14 @@ impl<'a> Arrangement<'a> {
                 item.0 = (item.0 - cut).rem_euclid(TAU);
             }
             keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
-            // Equal directions (touching curves) order by curvature.
+            // Equal directions (touching curves) order by curvature, and so
+            // do directions so near that the curves cross back within the
+            // vertex (`crosses_back`).
             let mut groups: Vec<f64> = Vec::with_capacity(n);
             for i in 0..n {
-                let same = i > 0 && (keyed[i].0 - keyed[i - 1].0).abs() <= 1e-9;
+                let same = i > 0
+                    && ((keyed[i].0 - keyed[i - 1].0).abs() <= 1e-9
+                        || self.crosses_back(keyed[i - 1], keyed[i]));
                 groups.push(if same { groups[i - 1] } else { keyed[i].0 });
             }
             let mut order: Vec<usize> = (0..n).collect();
@@ -1659,6 +1689,48 @@ impl<'a> Arrangement<'a> {
             sorted_at.insert(v, list);
         }
         sorted_at
+    }
+
+    /// Whether the half-edge `a` lies left of its neighbour `b` a little way
+    /// from their vertex although `b` leaves it further left (each its
+    /// angle about the vertex, its curvature and the half-edge;
+    /// mitcad#7298): their directions differ by a hair (a tangent join
+    /// solved or stored with that error), and `a` bends towards `b` and
+    /// crosses it `2 δ / Δk` away, `δ` the angle and `Δk` the difference in
+    /// curvature. Between, the curves are at most `δ² / 2Δk` apart; within
+    /// the tolerance the intersections take that stretch as the one point
+    /// where the curves touch, so the pieces have no vertex at the crossing
+    /// and run on in the order they have beyond it, that of their
+    /// curvatures. Looked at twice as far as the crossing, on the pieces
+    /// themselves.
+    fn crosses_back(&self, a: (f64, f64, usize), b: (f64, f64, usize)) -> bool {
+        let (angle, bend) = (b.0 - a.0, a.1 - b.1);
+        // (A NaN curvature, of a piece with no direction, is no crossing.)
+        let near = bend > 0.0 && angle * angle <= 2.0 * self.tol * bend;
+        if !near {
+            return false;
+        }
+        let reach = 4.0 * angle / bend;
+        // The parameter that far along a half-edge, None beyond its end.
+        let along = |h: usize| {
+            let edge = &self.edges[h / 2];
+            let (t, sign) = if h.is_multiple_of(2) {
+                (edge.t0, 1.0)
+            } else {
+                (edge.t1, -1.0)
+            };
+            let step = reach / norm(self.eval_leaving(h / 2, t, sign)[1]);
+            (step <= edge.t1 - edge.t0).then_some((t + sign * step, sign))
+        };
+        let (Some((ta, sign)), Some((tb, _))) = (along(a.2), along(b.2)) else {
+            return false;
+        };
+        let p = self.eval(b.2 / 2, tb)[0];
+        let curve = self.curve(a.2 / 2);
+        let (lo, hi) = curve.domain();
+        let hint = if ta > hi { lo + (ta - hi) } else { ta };
+        let [q, d, _] = curve.eval(curve.closest_near(p, hint).0);
+        sign * cross(d, sub(p, q)) < 0.0
     }
 
     /// The points where two of the sketch's own curves cross through each
@@ -1719,9 +1791,107 @@ impl<'a> Arrangement<'a> {
         cycles
     }
 
+    /// The part of the arrangement each vertex is in (vertices joined by
+    /// live edges), named by its lowest vertex.
+    fn parts(&self) -> Vec<usize> {
+        fn find(parent: &mut [usize], mut i: usize) -> usize {
+            while parent[i] != i {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+            i
+        }
+        let mut parent: Vec<usize> = (0..self.vertices.len()).collect();
+        for edge in self.edges.iter().filter(|e| e.alive) {
+            if let (Some(a), Some(b)) = (edge.v0, edge.v1) {
+                let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
+                if ra != rb {
+                    parent[ra.max(rb)] = ra.min(rb);
+                }
+            }
+        }
+        (0..parent.len()).map(|v| find(&mut parent, v)).collect()
+    }
+
+    /// Where loops are lost although nothing is open (mitcad#7298): `cycles`
+    /// are the live edges' ([`Arrangement::cycles`]). Curves in a plane have
+    /// `V - E + F = 2` in each connected part (Euler); a part with fewer
+    /// faces has the pieces about some vertex in an order no drawing has,
+    /// and the faces that run together there bound no region. The order
+    /// goes wrong where pieces leave a vertex in nearly the same direction,
+    /// so those vertices of the part are given; when it has none, every
+    /// vertex where more than two pieces meet. Each with the sketch's own
+    /// curves that meet so.
+    fn loop_breaks(&self, cycles: &[Vec<usize>]) -> Vec<(usize, LoopBreak)> {
+        /// The angle (radians) between nearly the same directions.
+        const NEAR: f64 = 1e-3;
+        /// Vertices with the curves that meet there.
+        type Joins = Vec<(usize, Vec<CurveId>)>;
+
+        let part = self.parts();
+        // Vertices and faces less edges of each part.
+        let mut euler: BTreeMap<usize, i64> = BTreeMap::new();
+        for (v, _) in self.degrees().iter().enumerate().filter(|(_, d)| **d > 0) {
+            *euler.entry(part[v]).or_default() += 1;
+        }
+        for v in self.edges.iter().filter(|e| e.alive).filter_map(|e| e.v0) {
+            *euler.entry(part[v]).or_default() -= 1;
+        }
+        for cycle in cycles {
+            *euler.entry(part[self.origin(cycle[0])]).or_default() += 1;
+        }
+        if euler.values().all(|n| *n == 2) {
+            return Vec::new();
+        }
+        let own = |halves: &[usize]| -> Vec<CurveId> {
+            let mut curves: Vec<CurveId> = halves
+                .iter()
+                .map(|h| &self.curves[self.edges[h / 2].curve].uid)
+                .filter(|uid| uid.entity().is_some())
+                .cloned()
+                .collect();
+            curves.sort_unstable();
+            curves.dedup();
+            curves
+        };
+        // The nearly tangent joins and the other joins of each lost part.
+        let mut joins: BTreeMap<usize, [Joins; 2]> = BTreeMap::new();
+        for (v, list) in self.sorted_around() {
+            if euler[&part[v]] == 2 || list.len() < 3 {
+                continue;
+            }
+            let leaving: Vec<P2> = list.iter().map(|&h| self.leaving(h).0).collect();
+            let mut near: Vec<usize> = Vec::new();
+            for i in 0..list.len() {
+                let k = (i + 1) % list.len();
+                let (a, b) = (leaving[i], leaving[k]);
+                if cross(a, b).atan2(dot(a, b)).abs() <= NEAR {
+                    near.extend([list[i], list[k]]);
+                }
+            }
+            let found = joins.entry(part[v]).or_default();
+            if near.is_empty() {
+                found[1].push((v, own(&list)));
+            } else {
+                found[0].push((v, own(&near)));
+            }
+        }
+        joins
+            .into_values()
+            .flat_map(|[near, other]| if near.is_empty() { other } else { near })
+            .filter(|(_, curves)| !curves.is_empty())
+            .map(|(v, curves)| {
+                let point = self.vertices[v];
+                (v, LoopBreak { curves, point })
+            })
+            .collect()
+    }
+
     /// Drops dangling pieces and bridges until none are left, then joins
-    /// pieces.
-    fn clean(&mut self) {
+    /// pieces. Returns where loops were lost on the way
+    /// ([`Arrangement::loop_breaks`]).
+    fn clean(&mut self) -> Vec<LoopBreak> {
+        let mut breaks: BTreeMap<usize, LoopBreak> = BTreeMap::new();
         loop {
             self.drop_dangling();
             // A piece with both its half-edges in one cycle (each half-edge's
@@ -1730,11 +1900,15 @@ impl<'a> Arrangement<'a> {
             // 10 000 segments).
             let mut bridges = Vec::new();
             let mut cycle_of = vec![usize::MAX; 2 * self.edges.len()];
-            for (k, cycle) in self.cycles().into_iter().enumerate() {
-                for &h in &cycle {
+            let cycles = self.cycles();
+            for (v, found) in self.loop_breaks(&cycles) {
+                breaks.entry(v).or_insert(found);
+            }
+            for (k, cycle) in cycles.iter().enumerate() {
+                for &h in cycle {
                     cycle_of[h] = k;
                 }
-                for &h in &cycle {
+                for &h in cycle {
                     if h.is_multiple_of(2) && cycle_of[h + 1] == k {
                         bridges.push(h / 2);
                     }
@@ -1748,6 +1922,7 @@ impl<'a> Arrangement<'a> {
             }
         }
         self.join_pieces();
+        breaks.into_values().collect()
     }
 
     /// The key of every live edge.
@@ -1965,28 +2140,12 @@ impl<'a> Arrangement<'a> {
             component: usize,
         }
         let mut loops: Vec<Loop> = Vec::new();
-        // Components: vertices joined by edges.
-        let mut parent: Vec<usize> = (0..self.vertices.len()).collect();
-        fn find(parent: &mut [usize], mut i: usize) -> usize {
-            while parent[i] != i {
-                parent[i] = parent[parent[i]];
-                i = parent[i];
-            }
-            i
-        }
-        for edge in self.edges.iter().filter(|e| e.alive) {
-            if let (Some(a), Some(b)) = (edge.v0, edge.v1) {
-                let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
-                if ra != rb {
-                    parent[ra.max(rb)] = ra.min(rb);
-                }
-            }
-        }
+        let part = self.parts();
         // A face's cycle may touch itself where a hole meets its boundary:
         // the largest part is the outer loop, the others are holes.
         let mut faces: Vec<(usize, Vec<usize>)> = Vec::new();
         for cycle in self.cycles() {
-            let component = find(&mut parent, self.origin(cycle[0]));
+            let component = part[self.origin(cycle[0])];
             let whole = self.outline(&cycle);
             let positive = polygon_area(&whole) > 0.0;
             let mut parts: Vec<Loop> = self
@@ -2245,6 +2404,7 @@ impl<'a> Arrangement<'a> {
             crossings: self.crossings(side),
             automatic: BTreeSet::new(),
             open_ends: Vec::new(),
+            loop_breaks: Vec::new(),
         }
     }
 }
@@ -2275,6 +2435,9 @@ pub struct Layout {
     /// The open ends of the sketch's curves (mitcad#5753,
     /// [`Layout::open_ends`]).
     open_ends: Vec<OpenEnd>,
+    /// Where closed loops bound no region (mitcad#7298,
+    /// [`Layout::loop_breaks`]).
+    loop_breaks: Vec<LoopBreak>,
 }
 
 /// An end of a sketch curve that no other profile curve meets
@@ -2285,6 +2448,18 @@ pub struct OpenEnd {
     /// The curve that ends there.
     pub curve: CurveId,
     /// Where (sketch coordinates): the curve's own end point.
+    pub point: P2,
+}
+
+/// A join at which a closed loop with no open end is lost to the regions
+/// (mitcad#7298): sketch mode's Show Open Ends marks it too, so that a
+/// missing profile never stands beside no mark at all.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoopBreak {
+    /// The sketch's curves that meet there in nearly the same direction, or
+    /// all that meet there when none do; sorted, at least one.
+    pub curves: Vec<CurveId>,
+    /// Where (sketch coordinates).
     pub point: P2,
 }
 
@@ -2346,6 +2521,14 @@ impl Layout {
     /// every end meets another.
     pub fn open_ends(&self) -> &[OpenEnd] {
         &self.open_ends
+    }
+
+    /// The joins at which closed loops are lost although nothing is open
+    /// (mitcad#7298): the pieces about them could not be put in the order
+    /// they lie in, so that faces ran together and bound no region. Empty
+    /// for a sketch whose regions were all found.
+    pub fn loop_breaks(&self) -> &[LoopBreak] {
+        &self.loop_breaks
     }
 
     /// Whether `curve` is an automatic boundary of a face sketch
@@ -2981,3 +3164,9 @@ fn segment_distance(a: P2, b: P2, p: P2) -> f64 {
     };
     dist(p, add(a, scale(ab, t)))
 }
+
+// Splines, arcs and lines tangent to each other at a shared end, sorted
+// round it the right way (mitcad#7298).
+#[cfg(test)]
+#[path = "tangent_ends_7298_tests.rs"]
+mod tangent_ends_7298_tests;

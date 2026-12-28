@@ -122,6 +122,10 @@ public:
   // submenu) that is no repeat, else its first repeat; empty when on no
   // tab.
   LayoutPlace home(const QString& id) const;
+  // The same for every command on a tab, by its id: one walk of the layout
+  // for all of them, not one for each (mitcad#7101). A command on no tab
+  // has no entry.
+  QHash<QString, LayoutPlace> homes() const;
   // Every place that holds the command, the home first: the tabs' places
   // where it is no repeat, then its repeats, then the menus, each in the
   // layout's order, as
@@ -208,8 +212,11 @@ public:
   // has its Assemble changes copied (a 2's are the Solid group's own). 4
   // (the Mesh tab, mitcad#5250): a layer below 4 has its changes of the
   // Solid tab's Mesh menu and Convert Mesh given to the Mesh tab once
-  // (migrateMeshTab).
-  static constexpr int kVersion = 4;
+  // (migrateMeshTab). 5 (the Assembly tab's Inspect group, mitcad#7585): a
+  // layer below 5 has its changes of Motion Study in the Assemble groups
+  // given to the Inspect groups once (moveCommandToGroup) and its order of
+  // the Assembly tab's groups kept beside the new one (keepGroupOrder).
+  static constexpr int kVersion = 5;
   int version = kVersion;
   std::vector<LayoutChange> changes;
   // The commands pinned to the toolbar (mitcad#1001, mitcad#1084), per tab
@@ -408,6 +415,34 @@ public:
   // submenus' button choices stay as they are. True when the layer changed.
   bool migrateMeshTab(const CommandLayout& defaults);
 
+  // A layer saved before a version moved a command between two groups of a
+  // tab (mitcad#7585: Motion Study from ASSEMBLE to INSPECT, on ASSEMBLY and
+  // on SOLID), upgraded once (the caller does it for a layer below version
+  // 5): what the user did with the command in `from` goes to `to`:
+  // - hidden in `from`, it is hidden in `to` as well, unless the user had
+  //   added it to `to` (their own move there);
+  // - its button in `from` is its button in `to`, unless `defaults` gives it
+  //   one there;
+  // - its pin in `from` ("id@ASSEMBLE", or the id alone, which names its one
+  //   place) is its pin in `to` ("id@INSPECT"), at the same place among the
+  //   tab's pins; none where it has a button of its own there.
+  // Changes that say nothing any more go: those the layer had of the command
+  // in `to` while the group did not have it, an addition of it in either
+  // group, its places in `from`'s orders. A command the user added after it
+  // in `from` goes after `before`, the command it followed there. Every
+  // other change stays. Done only while `defaults` has the command at `to`
+  // (no submenu of it) and not at `from`. True when the layer changed.
+  bool moveCommandToGroup(const CommandLayout& defaults, const QString& tab, const QString& id, const QString& from,
+                          const QString& to, const QString& before);
+  // A layer saved before a version gave a tab a new group (mitcad#7585:
+  // ASSEMBLY's INSPECT), upgraded once: the user's order of the tab's other
+  // groups is kept and the new group follows the group it follows in
+  // `defaults`, wherever the user moved that one (the moves alone would put
+  // it at the row's start when they moved the group before it to the end).
+  // Nothing without a move of the tab's groups. True when the layer
+  // changed.
+  bool keepGroupOrder(const CommandLayout& defaults, const QString& tab, const QString& added);
+
   // `base` with the changes applied, in order; a change of a place the
   // layout does not have is skipped with a log line.
   CommandLayout applied(const CommandLayout& base) const;
@@ -446,12 +481,23 @@ public:
   static int loadCount();
 
   const CommandLayout& defaults() const { return m_defaults; }
+  // defaults().home(id), looked up in what load() worked out: a drawing asks
+  // it of every command (MainWindow::leavesDrawing, mitcad#7101).
+  LayoutPlace defaultHome(const QString& id) const { return m_defaultHomes.value(id); }
   // The default with the user's layer.
   const CommandLayout& layout() const { return m_layout; }
   const LayoutUserLayer& userLayer() const { return m_user; }
   // The notice in words when the user's layer could not be read and the
   // default is used (empty when it was read).
   QString notice() const { return m_notice; }
+
+  // The commands left out of layout() for now, whatever the user's layer
+  // says of them (mitcad#7161: Piping without a piping library for
+  // subscribers at hand); a group or a submenu left without commands is not
+  // shown.
+  // defaults() and the layer keep them. changed() follows a change.
+  void setWithheld(const QStringList& ids);
+  const QStringList& withheld() const { return m_withheld; }
 
   // A new layer, saved and applied; changed() follows.
   void setUserLayer(const LayoutUserLayer& layer);
@@ -491,9 +537,11 @@ private:
 
   QString m_defaultPath;
   CommandLayout m_defaults;
+  QHash<QString, LayoutPlace> m_defaultHomes; // m_defaults' homes()
   LayoutUserLayer m_user;
   CommandLayout m_layout;
   QString m_notice;
+  QStringList m_withheld;
   QString m_stored; // the user's layer as the settings had it, read or saved last
 };
 

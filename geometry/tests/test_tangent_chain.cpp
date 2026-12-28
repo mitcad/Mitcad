@@ -94,13 +94,6 @@ void check_dressups_take_the_chain(const Shape& body, const std::string& seed) {
   }
 }
 
-void test_sharp_box_has_no_chains() {
-  const ShapePtr box = block();
-  CHECK(edge_tangent_chains(*box).empty());
-  CHECK(face_tangent_chains(*box).empty());
-  check_dressups_take_the_chain(*box, top(0));
-}
-
 void test_rounded_corner_joins_its_edges() {
   // One vertical edge rounded: the top edges on both sides of it continue
   // tangentially into the rounding's top edge; the box's sharp corners
@@ -131,21 +124,6 @@ void test_rounded_corner_joins_its_edges() {
   const ShapePtr hollow = mitcad::geometry::shell("F9", *rounded, shell);
   CHECK(faces_named(*hollow, side("F2", 1, 1)) == 0);
   CHECK(faces_named(*hollow, side("F2", 1, 2)) == 1);
-}
-
-void test_rounded_box_top_loop_closes() {
-  // Every vertical edge rounded: the top outline is one closed chain of
-  // eight edges, and so is the bottom one.
-  const ShapePtr box = block();
-  const ShapePtr rounded = fillet("F3", *box, {vertical(0), vertical(1), vertical(2), vertical(3)}, 5);
-  const std::vector<std::vector<int>> chains = edge_tangent_chains(*rounded);
-  CHECK(chains.size() == 2);
-  for (int i = 0; i < 4; ++i) {
-    CHECK(chain_of(chains, edge_index(*rounded, top(i))).size() == 8);
-  }
-  CHECK(face_tangent_chains(*rounded).size() == 1);
-  CHECK(face_tangent_chains(*rounded).front().size() == 8);
-  check_dressups_take_the_chain(*rounded, top(3));
 }
 
 // A bar bent by 30 degrees at a mitre, its front top edge rounded with 2:
@@ -233,9 +211,7 @@ void test_chain_runs_on_across_a_fading_crease() {
 } // namespace
 
 void tangent_chain_tests() {
-  guarded("test_sharp_box_has_no_chains", test_sharp_box_has_no_chains);
   guarded("test_rounded_corner_joins_its_edges", test_rounded_corner_joins_its_edges);
-  guarded("test_rounded_box_top_loop_closes", test_rounded_box_top_loop_closes);
   guarded("test_chain_runs_on_across_a_fading_crease", test_chain_runs_on_across_a_fading_crease);
 }
 

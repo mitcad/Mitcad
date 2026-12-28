@@ -28,9 +28,11 @@
 #include "../framework/Json.hpp"
 #include "ExperimentalNotice.hpp"
 #include "SimulationResults.hpp"
+#include "KeptInUnit.hpp"
 #include "SimulationUnits.hpp"
 #include "SolvingText.hpp"
 #include "ThermalTimes.hpp"
+#include "mcp/LogNames.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -150,6 +152,9 @@ CommandDef MainWindow::simulationThermalSettingsCommand() {
           .withLabel([this](const CommandState&) {
             return tr("Starting Temperature (%1)").arg(simulate::unitsFor(lengthUnit()).temperature.name);
           })
+          .withDefaultInUnit(simulate::startsIn(&simulate::Units::temperature))
+          .withKept(simulate::keptIn([this] { return simulate::unitsFor(lengthUnit()); },
+                                     &simulate::Units::temperature))
           .withVisible(uniform)
           .withTooltip(tr("The temperature of every body at the start")),
   };
@@ -220,7 +225,7 @@ CommandDef MainWindow::simulationThermalSettingsCommand() {
                               {QStringLiteral("name"), name},
                               {kOverTime, value}};
     if (!runModelCommand(command)) {
-      qInfo().noquote() << QStringLiteral("Simulation thermal settings refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Simulation thermal settings refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     qInfo().noquote() << QStringLiteral("Simulation thermal settings of %1: %2")
@@ -316,7 +321,7 @@ void MainWindow::importConditionTimes(const QString& command, const QString& stu
   const simulate::QuantityUnit unit = simulationTimeUnit(study);
   const simulate::TimeTable table = simulate::timeTableOfCsv(QString::fromUtf8(file.readAll()), unit);
   if (!table.problem.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Simulation times not imported: %1").arg(table.problem);
+    qInfo().noquote() << QStringLiteral("Simulation times not imported: %1").arg(logname::text(table.problem));
     showStatus(simulate::timesNotImported(name, table.problem, unit), NoticeLevel::Error);
     return;
   }
@@ -426,7 +431,8 @@ void MainWindow::animateSimulationTimes(const QJsonObject& field) {
                                     {QStringLiteral("study"), str(field, "study")}})
                                  .toObject());
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Simulation time animation not started: %1").arg(modelText(e));
+    qWarning().noquote() << QStringLiteral("Simulation time animation not started: %1")
+                                .arg(logname::text(modelText(e)));
     return;
   }
   m_simulationTimeLast = simulate::lastTime(over);
@@ -489,7 +495,7 @@ void MainWindow::showSimulationTimePicture() {
     if (mesh.empty()) {
       // The results are gone, or the study is.
       qInfo().noquote() << QStringLiteral("Simulation time animation: ended, %1")
-                               .arg(why.isEmpty() ? QStringLiteral("no results") : why);
+                               .arg(why.isEmpty() ? QStringLiteral("no results") : logname::text(why));
       m_simulationTimeTimer->stop();
       m_simulationTimeField = QJsonObject();
       m_simulationTimePictures.clear();
@@ -569,7 +575,7 @@ bool MainWindow::simulationTimeUnfinished(const QString& study) {
                                     {QStringLiteral("study"), study}})
                                  .toObject());
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Simulation results not read: %1").arg(modelText(e));
+    qWarning().noquote() << QStringLiteral("Simulation results not read: %1").arg(logname::text(modelText(e)));
   }
   return !over.isEmpty() && !over.value(QStringLiteral("completed")).toBool(true);
 }
@@ -637,7 +643,7 @@ CommandDef MainWindow::simulationTemperatureHistoryCommand() {
                        {QStringLiteral("study"), simulationStudy()}})
                     .toObject();
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation results not read: %1").arg(modelText(e));
+      qWarning().noquote() << QStringLiteral("Simulation results not read: %1").arg(logname::text(modelText(e)));
     }
     state.setObject(QStringLiteral("results"), results);
     const simulate::QuantityUnit temperature = simulate::unitsFor(lengthUnit()).temperature;

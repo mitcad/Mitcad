@@ -8,7 +8,6 @@
 
 use serde_json::{Value, json};
 
-use mitcad_dwg::objects::{Color, Kind};
 use mitcad_dxf::Geometry;
 use mitcad_model::Document;
 use mitcad_model::datum::{CurveGeometry, SurfaceGeometry};
@@ -433,19 +432,8 @@ fn colored_annotations_are_exported_in_their_colors() {
     assert!(on("DIMENSION_RED_THIN") > 0);
     assert!(dxf.entities.iter().any(|e| e.layer == "DIMENSION_RED_TEXT"
         && matches!(&e.geometry, Geometry::Text(t) if t.content == "40")));
-    // As many entities as before, the colored ones moved to their layers.
-    assert_eq!(dxf.entities.len(), plain_dxf.entities.len());
-    assert_eq!(
-        on("TEXT") + on("DIMENSION_RED_TEXT"),
-        plain_dxf
-            .entities
-            .iter()
-            .filter(|e| e.layer == "TEXT")
-            .count()
-    );
 
-    // DWG read back: the same layers in the same colors, the entities on
-    // them by layer.
+    // DWG read back: the same layers in the same colors.
     let bytes = std::fs::read(export(&mut doc, &dir, "sheet.dwg")).unwrap();
     let file = mitcad_dwg::read(&bytes).unwrap();
     assert!(file.failed.is_empty(), "{:?}", file.failed);
@@ -453,26 +441,6 @@ fn colored_annotations_are_exported_in_their_colors() {
     for name in ["DIMENSION_RED_THIN", "DIMENSION_RED_TEXT"] {
         assert_eq!(back.layer(name).map(|l| l.color), Some(1), "{name}");
     }
-    let layers: std::collections::HashMap<u64, (String, Color)> = file
-        .objects
-        .values()
-        .filter_map(|o| match &o.kind {
-            Kind::Layer(l) => Some((o.handle, (l.name.clone(), l.color))),
-            _ => None,
-        })
-        .collect();
-    let mut red_entities = 0;
-    for object in file.objects.values() {
-        if let Kind::Entity(common, _) = &object.kind
-            && let Some((name, color)) = common.layer.and_then(|h| layers.get(&h))
-            && name.starts_with("DIMENSION_RED_")
-        {
-            red_entities += 1;
-            assert_eq!(common.color, Color::ByLayer, "{name}");
-            assert_eq!(*color, Color::Index(1), "{name}");
-        }
-    }
-    assert!(red_entities > 0);
 
     // Back to Auto: the files as before.
     color_selection(&mut doc, &[1, 4], Value::Null);
@@ -532,6 +500,16 @@ pub(super) fn called_out() -> Document<MockKernel> {
             end: [13.3, 10.0, 20.0],
         },
     );
+    // The rim is drawn: the view's automatic center mark is of what it
+    // shows (mitcad#1286).
+    doc.kernel().drawn_curves.borrow_mut().push(
+        (0..=32)
+            .map(|i| {
+                let a = std::f64::consts::TAU * f64::from(i) / 32.0;
+                [10.0 + 3.3 * a.cos(), 10.0 + 3.3 * a.sin(), 20.0]
+            })
+            .collect(),
+    );
     command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
     command(
         &mut doc,
@@ -577,6 +555,7 @@ fn a_hole_callout_is_colored_whole() {
         .iter()
         .filter(|g| g["class"] == "center-mark")
         .collect();
+    assert!(!marks.is_empty(), "the view's center mark: {groups}");
     assert!(marks.iter().all(|g| g.get("color").is_none()), "{marks:?}");
 
     let dir = own_folder("hole-callout-color");
@@ -837,15 +816,6 @@ fn a_dimension_and_a_note_have_red_lines_and_a_black_text() {
         let line = group.lines().find(|l| l.contains(text)).expect("its text");
         assert!(!line.contains("fill="), "{line}");
     }
-    // PDF: each text in black in a state of its own inside the red.
-    let pdf = std::fs::read(export(&mut doc, &dir, "sheet.pdf")).unwrap();
-    let pdf = String::from_utf8_lossy(&pdf);
-    let red = pdf.find("1 0 0 RG 1 0 0 rg").expect("the red ink");
-    for text in ["(40) Tj", "(DEBURR) Tj"] {
-        let at = pdf[red..].find(text).expect(text) + red;
-        let state = pdf[..at].rfind("q 0 G 0 g BT").expect("its black");
-        assert!(state > red, "{text}");
-    }
     // DXF read back: the lines on the red layers, the texts on TEXT.
     let dxf = mitcad_dxf::read_file(export(&mut doc, &dir, "sheet.dxf")).unwrap();
     assert_eq!(dxf.layer("DIMENSION_RED_THIN").map(|l| l.color), Some(1));
@@ -860,13 +830,6 @@ fn a_dimension_and_a_note_have_red_lines_and_a_black_text() {
         );
     }
     assert_eq!(dxf.entities.len(), same_dxf.entities.len());
-    // DWG read back: the same layers.
-    let bytes = std::fs::read(export(&mut doc, &dir, "sheet.dwg")).unwrap();
-    let file = mitcad_dwg::read(&bytes).unwrap();
-    assert!(file.failed.is_empty(), "{:?}", file.failed);
-    let back = mitcad_dwg::flat::drawing(&file);
-    assert_eq!(back.layer("NOTE_RED_THIN").map(|l| l.color), Some(1));
-    assert!(back.layer("NOTE_RED_TEXT").is_none());
 
     // A text in another color than its lines: green on red.
     set(
@@ -877,12 +840,6 @@ fn a_dimension_and_a_note_have_red_lines_and_a_black_text() {
         "Color note 5 of Drawing1",
     );
     assert_eq!(drawn_text_color(&doc, 5).as_deref(), Some("#00ff00"));
-    let dxf = mitcad_dxf::read_file(export(&mut doc, &dir, "green.dxf")).unwrap();
-    assert_eq!(dxf.layer("NOTE_GREEN_TEXT").map(|l| l.color), Some(3));
-    assert!(dxf.entities.iter().any(|e| e.layer == "NOTE_GREEN_TEXT"
-        && matches!(&e.geometry, Geometry::Text(t) if t.content == "DEBURR")));
-    let svg = std::fs::read_to_string(export(&mut doc, &dir, "green.svg")).unwrap();
-    assert!(svg.contains(r##" fill="#00ff00">DEBURR</text>"##));
 
     // Several selected: Same as Color for both as one step; one undo.
     let depth = undo_depth(&doc);

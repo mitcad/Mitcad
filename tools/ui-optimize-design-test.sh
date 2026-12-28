@@ -95,8 +95,10 @@ ui_step "Optimize Design (search)"      ui_command "Optimize Design"
 ui_expect_new "Optimize Design opened: 2 unused items in 2 kinds, " "the window opened with two items"
 ui_expect_new "Optimize Design item Textures of library appearances/Wood - Walnut: " "the walnut set is listed"
 ui_expect_new "Optimize Design item Materials/Spare oak: " "the unused material is listed"
-grep -E "^Optimize Design item [^:]*: [0-9.,]+ (bytes|kB|MB), checked$" "$UI_LOG" | tail -n 2 | grep -q "Spare oak" ||
-  ui_fail "an item is not shown with its size, checked"
+# (The set's line ends with what frees it: the unused material alone uses it.)
+sized=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" |
+  grep -cE "^Optimize Design item [^:]*: [0-9.,]+ (bytes|kB|MB), checked(, freed by Spare oak)?$")
+[ "$sized" = 2 ] || ui_fail "$sized of the 2 items shown with their size, checked"
 echo "ok   each with its size, checked"
 ui_expect_new "Optimize Design frees: Frees " "the line says what the checked items free"
 ui_focus_dialog '^Optimize Design$'
@@ -129,14 +131,16 @@ expect_file '[m["id"] for m in doc["materials"]]' "['spare_oak']" "the material 
 ui_stop_app
 
 echo "--- The Docked layout"
-ui_start_app --chrome=docked --open "$FILE" --no-native-dialogs
-ui_expect_log "Opened $FILE" "the design opened in the Docked layout"
-ui_mark
-ui_step "Optimize Design (search)"      ui_command "Optimize Design"
-ui_expect_new "Optimize Design item Materials/Spare oak: " "the unused material is listed"
-ui_focus_dialog '^Optimize Design$'
-ui_mark
-ui_step "Cancel"                        ui_click_logged "Optimize Design cancel"
-ui_expect_new "Optimize Design canceled" "closed without a change"
+if ui_layout_part docked; then
+  ui_start_app --chrome=docked --open "$FILE" --no-native-dialogs
+  ui_expect_log "Opened $FILE" "the design opened in the Docked layout"
+  ui_mark
+  ui_step "Optimize Design (search)"      ui_command "Optimize Design"
+  ui_expect_new "Optimize Design item Materials/Spare oak: " "the unused material is listed"
+  ui_focus_dialog '^Optimize Design$'
+  ui_mark
+  ui_step "Cancel"                        ui_click_logged "Optimize Design cancel"
+  ui_expect_new "Optimize Design canceled" "closed without a change"
+fi
 
 ui_finish "UI optimize design test"

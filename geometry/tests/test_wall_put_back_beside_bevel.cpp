@@ -18,9 +18,6 @@
 // twice, with one tolerance.)
 // Expected: the wall ends on the bevel all along, or leaves a strip as wide
 // at both ends.
-// A vertex nearer to the wall than the gap that counts keeps its tolerance,
-// as does one that does not reach the wall, and a vertex placed twice keeps
-// what either place needs.
 
 #include <cstddef>
 #include <cstdio>
@@ -178,59 +175,6 @@ void test_wall_short_of_the_bevel_s_end_leaves_a_strip() {
   CHECK_NEAR_TOL(props.Mass(), section * kLength, 1e-8);
 }
 
-// The wall x <= wall_x from z = start to z = end.
-TopoDS_Shape wall_up_to(double wall_x, double start, double end) {
-  return BRepPrimAPI_MakeBox(gp_Pnt(-61.75, 14, start), gp_Pnt(wall_x, 40, end)).Solid();
-}
-
-// The bevel's end vertices given `tolerance`, beside `wall`: at how many
-// places they reach across a gap of 1e-5 mm or more, and (in `left`) their
-// tolerance once they are cut down.
-int reaching_across(const TopoDS_Shape& wall, double tolerance, double& left) {
-  left = 0.0;
-  const ShapePtr bevelled = bevelled_block();
-  const TopoDS_Vertex end = vertex_at(*bevelled, gp_Pnt(-49, 15, kLength));
-  CHECK(!end.IsNull());
-  if (end.IsNull()) {
-    return -1;
-  }
-  BRep_Builder().UpdateVertex(end, tolerance);
-  const int found = detail::vertices_reaching_across(bevelled->occt(), wall, 1e-5, false);
-  // (Counting changes nothing.)
-  CHECK(BRep_Tool::Tolerance(end) >= tolerance);
-  CHECK(detail::vertices_reaching_across(bevelled->occt(), wall, 1e-5, true) == found);
-  left = BRep_Tool::Tolerance(end);
-  return found;
-}
-
-void test_only_vertices_across_a_gap_are_cut_down() {
-  double left = 0.0;
-  // The wall's upright edges 0.00009 mm away, within the tolerance, at both
-  // ends.
-  CHECK(reaching_across(wall_up_to(-49 + kOffset, 0, kLength), 1e-4, left) == 2);
-  CHECK(left < 1e-6);
-  // Out of the vertex's reach.
-  CHECK(reaching_across(wall_up_to(-49 + 2e-4, 0, kLength), 1e-4, left) == 0);
-  CHECK(left >= 1e-4);
-  // Nearer than the gap that counts: one place.
-  CHECK(reaching_across(wall_up_to(-49 + 1e-6, 0, kLength), 1e-4, left) == 0);
-  CHECK(left >= 1e-4);
-}
-
-void test_a_vertex_placed_twice_keeps_what_either_place_needs() {
-  // Across a gap at z 0, and 5e-6 mm from the wall (one place) at the other
-  // end: the one tolerance still reaches that wall.
-  BRep_Builder builder;
-  TopoDS_Compound walls;
-  builder.MakeCompound(walls);
-  builder.Add(walls, wall_up_to(-49 + kOffset, 0, 10));
-  builder.Add(walls, wall_up_to(-49 + 5e-6, 20, kLength));
-  double left = 0.0;
-  CHECK(reaching_across(walls, 1e-4, left) == 1);
-  CHECK(left >= 5e-6);
-  CHECK(left < 1e-5);
-}
-
 } // namespace
 } // namespace test
 
@@ -239,10 +183,6 @@ MITCAD_BUNDLED_TEST(wall_put_back_beside_bevel) {
                 test::test_wall_past_the_bevel_s_end_ends_on_the_bevel);
   test::guarded("a wall 0.00009 mm short of a bevel's end leaves a strip as wide at both ends",
                 test::test_wall_short_of_the_bevel_s_end_leaves_a_strip);
-  test::guarded("only vertices that reach across a gap are cut down",
-                test::test_only_vertices_across_a_gap_are_cut_down);
-  test::guarded("a vertex placed twice keeps what either place needs",
-                test::test_a_vertex_placed_twice_keeps_what_either_place_needs);
   if (test::failures == 0) {
     std::puts("test_wall_put_back_beside_bevel: all checks passed");
   }

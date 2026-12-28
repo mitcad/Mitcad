@@ -5,7 +5,7 @@
 //! its own subclass) are written as `ACAD_PROXY_OBJECT`s of their classes
 //! in every version, R2000 to R2018 (mitcad#5193), whatever comes before
 //! them, and the classes they name are written: the file's, or made after
-//! them. DWG TrueView discarded a drawing with such an object under its
+//! them. A strict reader discarded a drawing with such an object under its
 //! own type. With `MITCAD_DXF_PROBE_DIR` set, each file written is kept
 //! there (`5165/<version>/`) for a strict reader's probe, each test's
 //! files named in its manifest (`5165/manifest-<drawing>.tsv`: file,

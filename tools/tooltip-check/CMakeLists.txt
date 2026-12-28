@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Keeps the app's tooltips to one short line (docs/development.md, code
 # conventions): a command's at most 80 characters, any other control's 100;
-# in some files also a number and its unit together.
+# in some files also a number and its unit together; no key's name written
+# into one (mitcad#7256).
 add_executable(mitcad-check-tooltips check-tooltips.cpp)
 mitcad_utf8_code_page(mitcad-check-tooltips)
 target_link_libraries(mitcad-check-tooltips PRIVATE mitcad_warnings)

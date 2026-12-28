@@ -3,7 +3,7 @@
 # check-all sources: app/browser/Configuration app/browser/TablesPage app/configurations app/platform/macos/NativeRuleCanvas app/framework/Dialogs
 # check-all sources: core/model-base/src/configurations core/model/src/document/configuration_tables core/model-api/src/tables_csv tools/cli
 # Recent table/configuration UI (mitcad#849), through real Qt and AppKit
-# controls in both appearances. The fixture is synthetic and local. It
+# controls (AppKit in both appearances). The fixture is synthetic and local. It
 # exercises text/number column domains, Generate Rows/cancel, an in_table
 # block, native table-name completion, column-map cancel/edit, driven
 # geometry, actual CSV preview/import/move notices and one-step undo.
@@ -31,7 +31,10 @@ M3,5.5,16
 M4,7,26
 M6,10,30
 CSV
-for scheme in light dark; do
+# Nothing in the Qt steps looks at the theme: qt runs light, native both.
+schemes=light
+[ "$frontend" = qt ] || schemes='light dark'
+for scheme in $schemes; do
   rm -rf "$MITCAD_SETTINGS_DIR"
   mkdir -p "$MITCAD_SETTINGS_DIR"
   model=$MITCAD_TEST_WORK/configuration-tables-$frontend-$scheme.mitcad
@@ -80,4 +83,4 @@ print("Verified: table domains, three generated rows, rule mapping, CSV undo, ge
 PY
   [ "$?" -eq 0 ] || exit 1
 done
-echo "PASS: table/configuration UI parity ($frontend, light and dark)"
+echo "PASS: table/configuration UI parity ($frontend, ${schemes/ / and })"

@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: MIT
+# Sketch dimensions whose value is a parameter's name alone show fx:
+# (mitcad#7410), on sketch-parameter-links.json's Sketch1: k1 = 20, k2 =
+# Width (a user parameter of 20 mm), k3 = 12, k4 = 15, k5 driven, k6 =
+# Width / 2 and k7 = 25 named Leg.
+#   1. As it opens, k2 and the formula k6 have fx:, the numbers have not,
+#      also the named one, nor the driven one.
+#   2. k3 set by a click on k1 with its value editor open and Return, k4 by
+#      typing d1: with k1 the three share d1, and all of them have fx:.
+#   3. The step list's row of k3 says the same.
+#   4. Dimension text Name = value: every label whole in the view, clear of
+#      the constraint symbols and picked where it is drawn.
+#   5. Undo twice: k1 is a plain number again, k3 and k4 are 12 and 15.
+#      Redo brings the links back.
+#   6. Show Dimensions on the finished sketch draws the same texts.
+# Run by tools/ui-sketch-parameter-links-test.sh (Linux) in the Floating and
+# the Docked layout.
+expect-ever 'View area'
+wait-idle
+
+# 1. As it opens.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-log '^Dimension texts: k1 20[.]0000, k2 fx: 20[.]0000, k3 12[.]0000, k4 15[.]0000, k5 [(]18[.]0000[)], k6 fx: 10[.]0000, k7 25[.]0000$'
+key F6
+wait-idle
+wait-log '^Dimension k3 text at '
+
+# 2. Picked, then typed.
+mark
+dblclick-logged '^Dimension k3 text at '
+wait-log '^Sketch value editor at '
+click-logged '^Dimension k1 text at '
+wait-log '^Sketch value editor: inserted d1, now d1$'
+key Return
+wait-log '^Dimension k3 = d1 [(]d1[)]$'
+wait-idle
+mark
+dblclick-logged '^Dimension k4 text at '
+wait-log '^Sketch value editor at '
+key ctrl+a
+type d1
+key Return
+wait-log '^Dimension k4 = d1 [(]d1[)]$'
+wait-idle
+expect-sketch-dimension-clear '^fx: 20[.]0000$'
+
+# 3. The step list: eight lines, then the dimensions, k3 the third.
+capture-model-text step '{"query":"sketch","uid":"F1"}' 'steps.10.id'
+mark
+hover-logged '^Sketch step ${step} at '
+wait-log '^Sketch step ${step} hover list: .*k3 length fx: 20[.]0000'
+# The pointer is on the step's cell, not in the list it opened: it leaves
+# the cells.
+leave-widget sketchItemList
+wait-log '^Sketch step hover list closed$'
+wait-idle
+
+# 4. Name = value.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+qt-choice sketchDimensionText 'Name = value'
+focus-widget sketchDimensionText
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Dimension texts: k1 d1 = fx: 20[.]0000, k2 Width = fx: 20[.]0000, k3 d1 = fx: 20[.]0000, k4 d1 = fx: 20[.]0000, k5 [(](d[0-9]+ = )?18[.]0000[)], k6 d[0-9]+ = fx: 10[.]0000, k7 Leg = 25[.]0000$'
+wait-idle
+expect-sketch-dimension-clear '^(d[0-9]+|Width) = fx: '
+mark
+click-logged '^Dimension k3 text at '
+wait-log '^Selected: 1 dimension \[dimension k3 of F1\]$'
+expect-selection 1 0
+
+# 5. Undo twice, and Value again.
+command edit.undo
+wait-idle
+command edit.undo
+wait-idle
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+qt-choice sketchDimensionText 'Value'
+focus-widget sketchDimensionText
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Dimension texts: k1 20[.]0000, k2 fx: 20[.]0000, k3 12[.]0000, k4 15[.]0000, k5 [(]18[.]0000[)], k6 fx: 10[.]0000, k7 25[.]0000$'
+wait-idle
+command edit.redo
+wait-idle
+command edit.redo
+wait-idle
+
+# 6. On the finished sketch.
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+mark
+context-menu-logged '^Timeline Sketch1 at ' 'Show Dimensions'
+wait-log '^Show Dimensions of Sketch1: on'
+wait-log '^Shown dimension texts: Sketch1 k1 fx: 20[.]0000, Sketch1 k2 fx: 20[.]0000, Sketch1 k3 fx: 20[.]0000, Sketch1 k4 fx: 20[.]0000, Sketch1 k5 [(]18[.]0000[)], Sketch1 k6 fx: 10[.]0000, Sketch1 k7 25[.]0000$'
+expect-never 'Recompute failed|TestDriver: FAIL'

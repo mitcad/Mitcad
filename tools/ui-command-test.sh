@@ -82,7 +82,11 @@ echo "--- Keyboard Shortcuts (mitcad#720): Command Search F3 in Sketch, Fit Poin
 ui_mark
 ui_step "Keyboard Shortcuts (F12)"          ui_key F12
 ui_expect_new "Keyboard Shortcuts opened" "the window opened"
+# At the context the window is in (mitcad#7315), from where Home is All.
+ui_expect_new "Keyboard Shortcuts context filter: 3D View" "it opens at 3D View outside sketches"
 ui_focus_dialog '^Keyboard Shortcuts$'
+ui_step "all contexts (Tab, Home)"         ui_key Tab Home shift+Tab
+ui_expect_new "Keyboard Shortcuts context filter: All Contexts" "all contexts shown"
 ui_step "find Command Search"              xdotool type --delay 40 "Command Search"
 ui_step "to its row (Down)"                ui_key Down
 ui_expect_new "Keyboard Shortcuts row: Command Search | All | S" "one row, S in all its contexts"
@@ -114,6 +118,8 @@ echo "--- Keyboard Shortcuts: OK refuses F3 for the spline too"
 ui_mark
 ui_step "Keyboard Shortcuts (F12)"          ui_key F12
 ui_focus_dialog '^Keyboard Shortcuts$'
+ui_step "all contexts (Tab, Home)"         ui_key Tab Home shift+Tab
+ui_expect_new "Keyboard Shortcuts context filter: All Contexts" "all contexts shown"
 ui_step "find Fit Point Spline"            xdotool type --delay 40 "Fit Point Spline"
 ui_step "to its row (Down)"                ui_key Down
 ui_step "record its key (Enter)"           ui_key Return
@@ -185,19 +191,31 @@ ui_step "cancel (Esc)"                     ui_key Escape
 ui_focus_main
 
 echo "--- Selection outside commands: click, Ctrl, Shift"
-ui_step "pick the top face"                ui_view_click 50 50
+# The top face where Chamfer's pick logged it, for every click on it below
+# (the camera does not move until the sketch; mitcad#5991): the view's own
+# middle is on its front edge, which the fillet below makes a rounded
+# edge's, and the middle of the room the Floating layout's cards leave
+# moves when the selection's card comes (it put the second click on a side
+# face). ui_pick_at fails in its own subshell: stop on its status.
+top=$(ui_pick_at "face F2.b0/F2:end(") || ui_fail "no place of the top face logged"
+ui_step "pick the top face"                xdotool mousemove $top click 1
 ui_expect_log "Selected: 1 face [face F2:end(" "top face selected"
+# A side face where Chamfer's pick logged it (the camera has not moved
+# since): a share of the view lands beside the block when the view spans
+# the window (mitcad#5991). ui_pick_at fails in its own subshell: stop on
+# its status.
+side=$(ui_pick_at "face F2.b0/F2:side(c1[c4,c2])") || ui_fail "no place of a side face logged"
 xdotool keydown ctrl
-ui_step "Ctrl+click a side face"           ui_view_click 34 70
+ui_step "Ctrl+click a side face"           xdotool mousemove $side click 1
 xdotool keyup ctrl
 ui_expect_log "Selected: 2 faces" "Ctrl adds a face"
 xdotool keydown shift
-ui_step "Shift+click it again"             ui_view_click 34 70
+ui_step "Shift+click it again"             xdotool mousemove $side click 1
 xdotool keyup shift
 expect_count "Selected: 1 face [face F2:end(" 2 "Shift takes it away again"
 
 echo "--- Context menu: commands that fit a face"
-ui_step "right-click the top face"         ui_view_click 50 50 3
+ui_step "right-click the top face"         xdotool mousemove $top click 3
 ui_expect_log "Context menu: " "context menu opened"
 for entry in "Create Sketch" "Edit Extrude1"; do
   grep "Context menu: " "$UI_LOG" | tail -1 | grep -qF "$entry" ||
@@ -243,7 +261,7 @@ ui_expect_log "Added fillet on 4 edge(s)" "fillet added"
 ui_expect_log "Body Body1 (F2.b0): volume 48000.000 ->" "the body lost volume"
 
 echo "--- Edit from the context menu, inputs filled in from the feature"
-ui_step "right-click the top face"         ui_view_click 50 50 3
+ui_step "right-click the top face"         xdotool mousemove $top click 3
 ui_step "choose Edit Extrude1"             ui_menu_choose "Edit Extrude1"
 ui_expect_log "Editing F2 with Extrude" "editing Extrude1"
 ui_expect_log "Extrude Distance: 20" "the distance came from the feature"
@@ -270,7 +288,7 @@ echo "ok   $(grep -E 'Selected: [0-9]+ edges' "$UI_LOG" | tail -1 | cut -c1-60)"
 ui_step "clear the selection (Esc)"        ui_key Escape
 
 echo "--- Create Sketch on the selected planar face"
-ui_step "pick the top face"                ui_view_click 50 50
+ui_step "pick the top face"                xdotool mousemove $top click 1
 ui_step "create sketch (search)"           ui_command "Create Sketch"
 ui_expect_log 'Sketch started on {"body":"F2.b0","face":"F2:end(' "sketch on the top face"
 ui_expect_log "origin (0, 0, 20)" "the sketch plane is the top face"

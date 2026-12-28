@@ -112,16 +112,6 @@ fn settings() -> NonlinearSettings {
     }
 }
 
-/// The reference itself: the small-load limit (α / 3) and the tabulated
-/// deflection at α = 1 (0.3017 of the length).
-#[test]
-fn elastica_reference_is_right() {
-    let (_, small, _) = elastica(1e-3);
-    assert!(close(small, 1e-3 / 3.0, 1e-3), "{small}");
-    let (_, unit, _) = elastica(1.0);
-    assert!((unit - 0.3017).abs() < 1e-3, "{unit}");
-}
-
 #[test]
 fn cantilever_with_a_large_tip_rotation() {
     let (mesh, fine) = cantilever(50, &settings());

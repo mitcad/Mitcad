@@ -27,6 +27,7 @@
 #include <QtLogging>
 
 #include "../OcctViewer.hpp"
+#include "../mcp/LogNames.hpp"
 #include "SketchOverlay.hpp"
 
 namespace mitcad::sketch {
@@ -420,7 +421,7 @@ bool SketchController::handleEvent(QEvent* event) {
       dragHint = tr("Drag: the objects follow, snapping to points and curves (Shift or Alt: no snap).");
     }
     // For UI tests: the hint the drag shows.
-    qDebug().noquote() << QStringLiteral("Sketch handle drag hint: %1").arg(dragHint);
+    qDebug().noquote() << QStringLiteral("Sketch handle drag hint: %1").arg(logname::text(dragHint));
     hint(dragHint);
     m_overlay->update();
     return true;

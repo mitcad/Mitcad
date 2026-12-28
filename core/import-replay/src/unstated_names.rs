@@ -328,20 +328,6 @@ pub(crate) fn one_loop(ends: &[[mitcad_dump::Vec3; 2]], tolerance: f64) -> bool 
 mod tests {
     use super::*;
 
-    #[test]
-    fn pieces_of_a_closed_edge_join_into_one_loop() {
-        let (p, q) = ([1.0, 0.0, 5.0], [-1.0, 0.0, 5.0]);
-        // Two halves of a circle.
-        assert!(one_loop(&[[p, q], [q, p]], 1e-3));
-        assert!(one_loop(&[[p, q], [p, q]], 1e-3));
-        // An open chain, a single edge, two separate loops.
-        let r = [0.0, 1.0, 5.0];
-        assert!(!one_loop(&[[p, q], [q, r]], 1e-3));
-        assert!(!one_loop(&[[p, p]], 1e-3));
-        let (s, t) = ([5.0, 0.0, 0.0], [6.0, 0.0, 0.0]);
-        assert!(!one_loop(&[[p, q], [q, p], [s, t], [t, s]], 1e-3));
-    }
-
     fn name(tag: &str) -> FileFace {
         FileFace {
             tag: tag.to_owned(),

@@ -157,17 +157,19 @@ wait-idle
 click-logged '^Browser Root/Bodies/cyl at '
 wait-log '^Remove Region Mesh Body: 1 body [[]body F2[.]b0[]]' 30
 wait-idle 30
-view-pointer press 40 25 left
-view-pointer release 40 25 left
+# The corners by their places in the design, 14 mm across and past the mesh's
+# top and bottom (z 0 to 12), in the room the cards leave: percentages of the
+# view are of another area for a corner a card covers, and in session 0's
+# 1024 x 768 window on Windows the fourth corner was not taken.
+view-frame-box -15,-15,-6 15,15,18
+wait-idle 30
+click-view-point -7,0,16
 wait-log '^Remove Region lasso: 1 points' 30
-view-pointer press 60 25 left
-view-pointer release 60 25 left
+click-view-point 7,0,16
 wait-log '^Remove Region lasso: 2 points' 30
-view-pointer press 60 80 left
-view-pointer release 60 80 left
+click-view-point 7,0,-4
 wait-log '^Remove Region lasso: 3 points' 30
-view-pointer press 40 80 left
-view-pointer release 40 80 left
+click-view-point -7,0,-4
 wait-log '^Remove Region lasso: 4 points' 30
 wait-log '^Preview Remove Region: ok' 60
 wait-idle 60

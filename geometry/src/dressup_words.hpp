@@ -81,6 +81,12 @@ struct ResultCheckMeasures {
 };
 ResultCheckMeasures result_check_measures();
 
+// How many distances between two contours on one face this thread's fillets
+// have measured so far to tell which of their edges the geometry kernel
+// rounds apart: none between contours whose boxes already lie farther apart
+// than the roundings reach (mitcad#7266). For tests.
+int contour_distances();
+
 // While one lives on this thread, a fillet makes every build of the kernel
 // again, also one that failed before in it: only for the tests that a build
 // left out changes neither the result nor the error (mitcad#6179).

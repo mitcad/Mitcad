@@ -171,20 +171,54 @@ private:
   double m_vMax;
 };
 
+struct Bounds {
+  double uMin, vMin, uMax, vMax;
+};
+
+Bounds bounds_of(const NCollection_Array1<gp_Pnt2d>& polygon) {
+  Bounds b{polygon.First().X(), polygon.First().Y(), polygon.First().X(), polygon.First().Y()};
+  for (int i = polygon.Lower(); i <= polygon.Upper(); ++i) {
+    b.uMin = std::min(b.uMin, polygon(i).X());
+    b.uMax = std::max(b.uMax, polygon(i).X());
+    b.vMin = std::min(b.vMin, polygon(i).Y());
+    b.vMax = std::max(b.vMax, polygon(i).Y());
+  }
+  return b;
+}
+
+// The bands of V the patch cuts a polygon's height into, half as many as its
+// points.
+int bands_of(const NCollection_Array1<gp_Pnt2d>& polygon) {
+  return polygon.Length() / 2;
+}
+
+// Whether the patch indexes the polygon's segments by the bands: each is
+// entered in every band its height, widened by the tolerance, reaches into,
+// and where that makes more than 8 entries a segment the polygon is tested
+// whole, as before the patch.
+bool indexed(const NCollection_Array1<gp_Pnt2d>& polygon, double tol) {
+  const Bounds bounds = bounds_of(polygon);
+  const double dv = bounds.vMax - bounds.vMin;
+  const int bands = bands_of(polygon);
+  const double reach = tol / dv + 1e-9;
+  const auto band = [bands](double v) {
+    return std::min(bands - 1, std::max(0, static_cast<int>(std::floor(v * bands))));
+  };
+  long long entries = 0;
+  for (int i = polygon.Lower(); i <= polygon.Upper(); ++i) {
+    const double v1 = (polygon(i).Y() - bounds.vMin) / dv;
+    const double v2 = (polygon(i == polygon.Upper() ? polygon.Lower() : i + 1).Y() - bounds.vMin) / dv;
+    entries += band(std::max(v1, v2) + reach) - band(std::min(v1, v2) - reach) + 1;
+  }
+  std::printf("a polygon of %d points: %lld entries in %d bands\n", polygon.Length(), entries, bands);
+  return entries <= 8LL * polygon.Length();
+}
+
 // The classifier and the whole polygon agree on `points` around `polygon`.
 int disagreements(const NCollection_Array1<gp_Pnt2d>& polygon, const std::vector<gp_Pnt2d>& points, double tol) {
-  double uMin = polygon.First().X();
-  double uMax = uMin;
-  double vMin = polygon.First().Y();
-  double vMax = vMin;
-  for (int i = polygon.Lower(); i <= polygon.Upper(); ++i) {
-    uMin = std::min(uMin, polygon(i).X());
-    uMax = std::max(uMax, polygon(i).X());
-    vMin = std::min(vMin, polygon(i).Y());
-    vMax = std::max(vMax, polygon(i).Y());
-  }
-  const CSLib_Class2d classifier(polygon, tol, tol, uMin, vMin, uMax, vMax);
-  const WholePolygon whole(polygon, tol, tol, uMin, vMin, uMax, vMax);
+  const Bounds b = bounds_of(polygon);
+  const CSLib_Class2d classifier(polygon, tol, tol, b.uMin, b.vMin, b.uMax, b.vMax);
+  const WholePolygon whole(polygon, tol, tol, b.uMin, b.vMin, b.uMax, b.vMax);
   int wrong = 0;
   int inside = 0;
   int on = 0;
@@ -206,23 +240,26 @@ int disagreements(const NCollection_Array1<gp_Pnt2d>& polygon, const std::vector
 
 // Points around a polygon: random ones over its box and a little beyond,
 // its vertices, the middles of its segments, and points a fraction of the
-// tolerance and a few tolerances off them.
+// tolerance and a few tolerances off them; and points on the borders of the
+// bands and a tolerance to either side, some at random, some by the
+// polygon's sides.
 std::vector<gp_Pnt2d> probe_points(const NCollection_Array1<gp_Pnt2d>& polygon, double tol, Random& random) {
-  double uMin = polygon.First().X();
-  double uMax = uMin;
-  double vMin = polygon.First().Y();
-  double vMax = vMin;
-  for (int i = polygon.Lower(); i <= polygon.Upper(); ++i) {
-    uMin = std::min(uMin, polygon(i).X());
-    uMax = std::max(uMax, polygon(i).X());
-    vMin = std::min(vMin, polygon(i).Y());
-    vMax = std::max(vMax, polygon(i).Y());
-  }
+  const Bounds box = bounds_of(polygon);
   std::vector<gp_Pnt2d> points;
-  const double du = uMax - uMin;
-  const double dv = vMax - vMin;
+  const double du = box.uMax - box.uMin;
+  const double dv = box.vMax - box.vMin;
   for (int k = 0; k < 20000; ++k) {
-    points.emplace_back(uMin - 0.05 * du + 1.1 * du * random.next(), vMin - 0.05 * dv + 1.1 * dv * random.next());
+    points.emplace_back(box.uMin - 0.05 * du + 1.1 * du * random.next(),
+                        box.vMin - 0.05 * dv + 1.1 * dv * random.next());
+  }
+  const int bands = bands_of(polygon);
+  for (int k = 0; k <= bands; ++k) {
+    const double border = box.vMin + dv * k / bands;
+    for (const double off : {-tol, 0.0, tol}) {
+      points.emplace_back(box.uMin + du * random.next(), border + off);
+      points.emplace_back(box.uMin + 0.02 * du * random.next(), border + off);
+      points.emplace_back(box.uMax - 0.02 * du * random.next(), border + off);
+    }
   }
   for (int i = polygon.Lower(); i <= polygon.Upper(); ++i) {
     const gp_Pnt2d& a = polygon(i);
@@ -237,25 +274,45 @@ std::vector<gp_Pnt2d> probe_points(const NCollection_Array1<gp_Pnt2d>& polygon, 
   return points;
 }
 
-// A star of 3 000 points, and a long thin zigzag strip of 6 000 (a thread
+// A star of n points, its radius from 7 to 8 and 10 to 11 in turn.
+NCollection_Array1<gp_Pnt2d> star_of(int n, Random& random) {
+  NCollection_Array1<gp_Pnt2d> star(1, n);
+  for (int i = 1; i <= n; ++i) {
+    const double angle = 2.0 * test::kPi * (i - 1) / n;
+    const double radius = (i % 2 == 0 ? 10.0 : 7.0) + random.next();
+    star(i) = gp_Pnt2d(radius * std::cos(angle), radius * std::sin(angle));
+  }
+  return star;
+}
+
+// A star of 100 points, whose segments cross several bands each (some 560
+// entries, 800 allowed), and a long thin zigzag strip of 600 (a thread
 // face's boundary in its parameters: two long sides of small steps, joined
-// at its ends): the classifier answers as the whole polygon does, inside,
-// outside and on the boundary.
+// at its ends; 1 198 entries, 4 800 allowed): the classifier answers from its
+// bands as the whole polygon does, inside, outside and on the boundary. A star
+// of 3 000 points has too many entries (some 392 000, 24 000 allowed): the
+// patch tests it whole, and some 500 points show its answers unchanged.
 void test_classifier_answers_as_the_whole_polygon() {
   Random random;
   {
-    const int n = 3000;
-    NCollection_Array1<gp_Pnt2d> star(1, n);
-    for (int i = 1; i <= n; ++i) {
-      const double angle = 2.0 * test::kPi * (i - 1) / n;
-      const double radius = (i % 2 == 0 ? 10.0 : 7.0) + random.next();
-      star(i) = gp_Pnt2d(radius * std::cos(angle), radius * std::sin(angle));
-    }
+    const NCollection_Array1<gp_Pnt2d> star = star_of(100, random);
     const double tol = 1e-3;
+    CHECK(indexed(star, tol));
     CHECK(disagreements(star, probe_points(star, tol, random), tol) == 0);
   }
   {
-    const int side = 3000;
+    const NCollection_Array1<gp_Pnt2d> star = star_of(3000, random);
+    const double tol = 1e-3;
+    CHECK(!indexed(star, tol));
+    const std::vector<gp_Pnt2d> all = probe_points(star, tol, random);
+    std::vector<gp_Pnt2d> some;
+    for (std::size_t i = 0; i < all.size(); i += all.size() / 500) {
+      some.push_back(all[i]);
+    }
+    CHECK(disagreements(star, some, tol) == 0);
+  }
+  {
+    const int side = 300;
     NCollection_Array1<gp_Pnt2d> strip(1, 2 * side);
     for (int i = 0; i < side; ++i) {
       const double v = 785.0 * i / (side - 1);
@@ -263,6 +320,7 @@ void test_classifier_answers_as_the_whole_polygon() {
       strip(2 * side - i) = gp_Pnt2d(3.0 + 0.02 * std::cos(0.1 * i), v);
     }
     const double tol = 1e-5;
+    CHECK(indexed(strip, tol));
     CHECK(disagreements(strip, probe_points(strip, tol, random), tol) == 0);
   }
 }

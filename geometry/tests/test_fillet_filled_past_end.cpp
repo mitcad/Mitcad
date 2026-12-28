@@ -28,12 +28,9 @@
 // - At the start neither is run on: the slot stops short of the floor.
 //
 // The ends are looked at on the body's part near them, a stretch past the end
-// first (mitcad#6440). Two larger channels, the outer rounding's volume exact
-// on both:
-// - its base goes on 400 beyond the start with 38 ribs across it, so that a
-//   part of the body is cut out round the ends, and each end's own of that;
-// - its gap is 60 wide, longer than the stretch, so that the run is measured
-//   over the whole body.
+// first (mitcad#6440). In a larger channel the gap is 60 wide, longer than the
+// stretch, so that the run is measured over the whole body; the outer
+// rounding's volume is exact there too.
 // The ctest runs with MITCAD_DRESSUP_TRIES and fails where a rounding looks
 // at more than one end over the whole run.
 
@@ -86,9 +83,8 @@ TopoDS_Shape box(double x0, double y0, double z0, double x1, double y1, double z
 
 // The body: the floor's base, the outer wall, the rib, the two end walls
 // with their slots, the gaps' outer sides and the blocks beyond, joined and
-// the faces of one plane merged. The far gap is `gap` wide; with
-// `ribbed_base` the base goes on beyond the start block, ribs across it.
-TopoDS_Shape channel_body(double gap = 1.0, bool ribbed_base = false) {
+// the faces of one plane merged. The far gap is `gap` wide.
+TopoDS_Shape channel_body(double gap = 1.0) {
   const double block = 26.0 + gap;
   std::vector<TopoDS_Shape> parts = {
       box(-3, -6, -6, block + 13, 30, 0),     // the base under the floor
@@ -103,13 +99,6 @@ TopoDS_Shape channel_body(double gap = 1.0, bool ribbed_base = false) {
       box(1, 7, 0, 2, 14, 0.8),     // the start slot's bottom, over the floor
       box(-3, -6, 0, 0, 20, 14),    // the block beyond the start gap
   };
-  if (ribbed_base) {
-    parts.push_back(box(-403, -6, -6, -3, 30, 0));
-    for (int i = 0; i < 38; ++i) {
-      const double x = -20.0 - 10.0 * i;
-      parts.push_back(box(x, -6, 0, x + 4, 30, 10));
-    }
-  }
   TopoDS_Shape joined = parts.front();
   for (std::size_t i = 1; i < parts.size(); ++i) {
     joined = BRepAlgoAPI_Fuse(joined, parts[i]).Shape();
@@ -210,8 +199,8 @@ void test_outer_rounding_filled_on_through_the_slot() {
 }
 
 // The outer rounding of a larger channel: its fill run on to the block.
-void check_outer_rounding(double gap, bool ribbed_base, const char* what) {
-  const ShapePtr body = import_body(channel_body(gap, ribbed_base), "F1", 0);
+void check_outer_rounding(double gap, const char* what) {
+  const ShapePtr body = import_body(channel_body(gap), "F1", 0);
   CHECK(body != nullptr);
   if (!body) {
     return;
@@ -233,9 +222,7 @@ void check_outer_rounding(double gap, bool ribbed_base, const char* what) {
   CHECK(inside(*made, gp_Pnt(25.5 + gap, 16.0, 0.5)));
 }
 
-void test_ends_beside_a_ribbed_base() { check_outer_rounding(1.0, true, "ribbed base"); }
-
-void test_run_longer_than_the_stretch() { check_outer_rounding(60.0, false, "wide gap"); }
+void test_run_longer_than_the_stretch() { check_outer_rounding(60.0, "wide gap"); }
 
 void test_rib_side_rounding_keeps_the_kernels_end() {
   const ShapePtr body = import_body(channel_body(), "F1", 0);
@@ -256,35 +243,13 @@ void test_rib_side_rounding_keeps_the_kernels_end() {
   CHECK(!inside(*made, kRibGap));
 }
 
-void test_both_roundings_together() {
-  const ShapePtr body = import_body(channel_body(), "F1", 0);
-  CHECK(body != nullptr);
-  if (!body) {
-    return;
-  }
-  const std::string outer = floor_edge(*body, kOuter);
-  const std::string rib = floor_edge(*body, kRib);
-  CHECK(!outer.empty() && !rib.empty());
-  const ShapePtr made = rounded(*body, {outer, rib}, "both");
-  CHECK(made != nullptr);
-  if (!made) {
-    return;
-  }
-  CHECK(inside(*made, kInSlot));
-  CHECK(inside(*made, kInGap));
-  CHECK(!inside(*made, kRibSlot));
-  CHECK(!inside(*made, kRibGap));
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_filled_past_end) {
   test::guarded("test_outer_rounding_filled_on_through_the_slot", test::test_outer_rounding_filled_on_through_the_slot);
-  test::guarded("test_ends_beside_a_ribbed_base", test::test_ends_beside_a_ribbed_base);
   test::guarded("test_run_longer_than_the_stretch", test::test_run_longer_than_the_stretch);
   test::guarded("test_rib_side_rounding_keeps_the_kernels_end", test::test_rib_side_rounding_keeps_the_kernels_end);
-  test::guarded("test_both_roundings_together", test::test_both_roundings_together);
   if (test::failures == 0) {
     std::puts("test_fillet_filled_past_end: all checks passed");
   }

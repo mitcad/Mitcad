@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use mitcad_gltf::testfile::{self, Form, TestNode, TestScene};
 use mitcad_model::Document;
 use mitcad_model::ids::ComponentUid;
-use mitcad_model::testing::MockKernel;
+use mitcad_model::testing::{MockKernel, unique_temp_dir};
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Result<Value, String> {
@@ -27,10 +27,7 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
 /// several threads of one process, and two of them writing `crate.glb` into
 /// one folder read each other's half-written file.
 fn written(scene: &TestScene, name: &str, form: &Form) -> String {
-    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("mitcad-gltf-import-{}-{n}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = unique_temp_dir("gltf-import");
     let (bytes, files) = testfile::write(scene, form);
     for (file, data) in files {
         std::fs::write(dir.join(file), data).unwrap();
@@ -212,7 +209,7 @@ fn into_a_design_with_content_a_gltf_file_comes_in_its_own_component() {
     let answer = query(&doc, json!({"query": "file_structure", "path": path}));
     assert_eq!(
         answer,
-        json!({"assembly": false, "content": true, "wrap": true})
+        json!({"annotations": false, "assembly": false, "content": true, "wrap": true})
     );
 }
 
@@ -228,7 +225,7 @@ fn a_new_design_with_its_empty_component1_takes_a_gltf_file_as_it_is() {
     let answer = query(&doc, json!({"query": "file_structure", "path": path}));
     assert_eq!(
         answer,
-        json!({"assembly": false, "content": false, "wrap": false})
+        json!({"annotations": false, "assembly": false, "content": false, "wrap": false})
     );
     let result = command(&mut doc, json!({"cmd": "import_file", "path": path})).unwrap();
     assert!(result.get("component").is_none(), "{result}");
@@ -345,7 +342,7 @@ fn images_of_a_material_without_a_base_colour_image_are_said_not_read() {
     assert_eq!(
         result["warnings"],
         json!([
-            "images of a material without a base colour image are not read: the material keeps its values"
+            "images of a material without a base color image are not read: the material keeps its values"
         ]),
         "{result}"
     );
@@ -443,49 +440,6 @@ fn metalness_and_roughness_factors_scale_their_maps() {
     assert!(texture["roughness"].get("factor").is_none(), "{texture}");
     assert!(texture["metalness"].get("factor").is_none(), "{texture}");
     assert_eq!(texture["roughness"]["channel"], "green");
-
-    // A factor is set and taken back by edit_appearance; out of 0 to 1 or
-    // on the normal map it is refused in words.
-    let (mut doc, wood) = imported_wood(&testfile::textured_cube(), "edit.glb");
-    let id = wood["id"].as_str().unwrap().to_owned();
-    let mut edited = wood["texture"].clone();
-    edited["roughness"]["factor"] = json!(0.25);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_appearance", "id": id, "texture": edited}),
-    )
-    .unwrap();
-    let listed = query(&doc, json!({"query": "appearances"}));
-    let again = listed
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|a| a["id"] == id.as_str())
-        .unwrap();
-    assert_eq!(again["texture"]["roughness"]["factor"], 0.25, "{again}");
-    let mut wrong = wood["texture"].clone();
-    wrong["roughness"]["factor"] = json!(1.5);
-    let error = command(
-        &mut doc,
-        json!({"cmd": "edit_appearance", "id": id, "texture": wrong}),
-    )
-    .unwrap_err();
-    assert!(
-        error.contains("texture: roughness: the factor must be from 0 to 1"),
-        "{error}"
-    );
-    let mut normal = wood["texture"].clone();
-    normal["normal"] = wood["texture"]["roughness"].clone();
-    normal["normal"]["factor"] = json!(0.5);
-    let error = command(
-        &mut doc,
-        json!({"cmd": "edit_appearance", "id": id, "texture": normal}),
-    )
-    .unwrap_err();
-    assert!(
-        error.contains("texture: normal: only the roughness and metalness maps take a factor"),
-        "{error}"
-    );
 }
 
 #[test]

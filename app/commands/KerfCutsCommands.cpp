@@ -4,21 +4,20 @@
 // blocklayer.com's kerf spacing calculator does, so that the board bends to
 // a radius when they close. In the Solid tab's Modify group, above Joinery.
 // The panel shows the layout the preview found (the preview report's
-// `kerf_cuts`) and fills the tool's sizes from a tool of the CAM machine
-// library, copied, not linked.
+// `kerf_cuts`); its Tool fills the sizes from a tool of the design's
+// machines or of the tool libraries (CutterChoice.hpp), copied, not linked.
 #include <QCoreApplication>
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonObject>
 
 #include <cmath>
-#include <exception>
-#include <limits>
-#include <memory>
-#include <vector>
 
+#include "../mcp/LogNames.hpp"
+#include "BoardResultLines.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
+#include "CutterChoice.hpp"
 
 // The fixed choices' labels, for the catalogues (docs/translations.md, "Fixed
 // choices"): the panel translates them in the context Choice.
@@ -65,7 +64,6 @@ const QString kAngle = QStringLiteral("angle");
 const QString kWidth = QStringLiteral("width");
 const QString kHeight = QStringLiteral("height");
 const QString kTool = QStringLiteral("tool");
-const QString kLibrary = QStringLiteral("library");
 const QString kKerfWidth = QStringLiteral("kerf_width");
 const QString kFluteLength = QStringLiteral("flute_length");
 const QString kTipWidth = QStringLiteral("tip_width");
@@ -188,114 +186,32 @@ bool tapered(const CommandState& state) { return state.choice(kTool) != kStraigh
 
 bool byAngle(const CommandState& state) { return state.choice(kTaperBy) != QStringLiteral("flute_length"); }
 
-// A tool of the machine library, as `cam_library_machine` gives it, with
-// the machine's name.
-struct LibraryTool {
-  QString key;
-  QString label;
-  QJsonObject tool;
-};
-
-// The library's milling tools Kerf Cuts can use (flat, bull nose and ball
-// end mills, V-bits), read once per panel.
-struct Library {
-  bool read = false;
-  std::vector<LibraryTool> tools;
-};
-
-void readLibrary(Library& library, const CommandContext& context) {
-  if (library.read) {
-    return;
-  }
-  library.read = true;
-  QJsonArray machines;
-  try {
-    machines = context.query({{QStringLiteral("query"), QStringLiteral("cam_library")}})
-                   .toObject()
-                   .value(QStringLiteral("machines"))
-                   .toArray();
-  } catch (const std::exception& e) {
-    qInfo().noquote() << QStringLiteral("Kerf Cuts: the tool library was not read: %1").arg(QString::fromUtf8(e.what()));
-    return;
-  }
-  for (const QJsonValue& value : machines) {
-    const QJsonObject entry = value.toObject();
-    const QString machine = entry.value(QStringLiteral("name")).toString();
-    // One machine that cannot be read leaves the others listed.
-    QJsonObject whole;
-    try {
-      whole = context
-                  .query({{QStringLiteral("query"), QStringLiteral("cam_library_machine")},
-                          {QStringLiteral("library"), entry.value(QStringLiteral("library"))},
-                          {QStringLiteral("id"), entry.value(QStringLiteral("id"))}})
-                  .toObject()
-                  .value(QStringLiteral("machine"))
-                  .toObject();
-    } catch (const std::exception& e) {
-      qInfo().noquote() << QStringLiteral("Kerf Cuts: the machine %1 was not read: %2")
-                               .arg(machine, QString::fromUtf8(e.what()));
-      continue;
-    }
-    for (const QJsonValue& item : whole.value(QStringLiteral("tools")).toArray()) {
-      const QJsonObject tool = item.toObject();
-      const QString kind = tool.value(QStringLiteral("shape")).toObject().value(QStringLiteral("kind")).toString();
-      if (kind != QStringLiteral("flat_end_mill") && kind != QStringLiteral("bull_nose") &&
-          kind != QStringLiteral("ball_end_mill") && kind != QStringLiteral("v_bit")) {
-        continue;
-      }
-      const int number = tool.value(QStringLiteral("number")).toInt();
-      library.tools.push_back(
-          {entry.value(QStringLiteral("library")).toString() + QLatin1Char('/') +
-               entry.value(QStringLiteral("id")).toString() + QLatin1Char('/') + QString::number(number),
-           QStringLiteral("T%1 %2 (%3)").arg(number).arg(tool.value(QStringLiteral("name")).toString(), machine),
-           tool});
-    }
-  }
-}
-
-// Sets a length input to `millimetres`, as a size the panel worked out.
-void setLength(CommandState& state, const QString& id, double millimetres, const CommandContext& context) {
-  state.setText(id, lengthText(millimetres, context));
-  state.setValue(id, std::numeric_limits<double>::quiet_NaN());
-}
-
-// The library tool's sizes into the tool's inputs (mapping in the design:
-// a flat or bull nose end mill is a straight bit, a ball end mill a ball tip
-// without taper, a V-bit a flat tip with its included angle).
+// A chosen tool's sizes into the tool's inputs (mitcad#7226): a flat or
+// bull nose end mill is a straight bit, a ball end mill a ball tip without
+// taper, an engraving cutter (V-bit) or a chamfer mill a flat tip with its
+// included angle.
 void applyTool(const QJsonObject& tool, CommandState& state, const CommandContext& context) {
   const QJsonObject shape = tool.value(QStringLiteral("shape")).toObject();
   const QString kind = shape.value(QStringLiteral("kind")).toString();
   const double diameter = tool.value(QStringLiteral("diameter")).toDouble();
   const double flutes = tool.value(QStringLiteral("flute_length")).toDouble();
-  if (kind == QStringLiteral("flat_end_mill") || kind == QStringLiteral("bull_nose")) {
+  if (kind == QStringLiteral("flat") || kind == QStringLiteral("bull")) {
     state.setChoice(kTool, kStraight);
-    setLength(state, kKerfWidth, diameter, context);
-    setLength(state, kFluteLength, flutes, context);
-  } else if (kind == QStringLiteral("ball_end_mill")) {
+    setCutterLength(state, kKerfWidth, diameter, context);
+    setCutterLength(state, kFluteLength, flutes, context);
+  } else if (kind == QStringLiteral("ball")) {
     state.setChoice(kTool, kTaperedBall);
-    setLength(state, kBallRadius, diameter / 2.0, context);
-    setLength(state, kDiameter, diameter, context);
+    setCutterLength(state, kBallRadius, diameter / 2.0, context);
+    setCutterLength(state, kDiameter, diameter, context);
     state.setChoice(kTaperBy, QStringLiteral("flute_length"));
-    setLength(state, kFluteLength, flutes, context);
-  } else if (kind == QStringLiteral("v_bit")) {
+    setCutterLength(state, kFluteLength, flutes, context);
+  } else if (kind == QStringLiteral("engraver") || kind == QStringLiteral("chamfer")) {
     state.setChoice(kTool, kTaperedFlat);
-    setLength(state, kTipWidth, shape.value(QStringLiteral("tip_diameter")).toDouble(), context);
-    setLength(state, kDiameter, diameter, context);
+    setCutterLength(state, kTipWidth, shape.value(QStringLiteral("tip_diameter")).toDouble(), context);
+    setCutterLength(state, kDiameter, diameter, context);
     state.setChoice(kTaperBy, QStringLiteral("angle"));
-    // The library keeps the included angle in degrees.
-    state.setText(kIncludedAngle, number(shape.value(QStringLiteral("angle")).toDouble()) + QStringLiteral(" deg"));
-    state.setValue(kIncludedAngle, std::numeric_limits<double>::quiet_NaN());
+    setCutterAngle(state, kIncludedAngle, shape.value(QStringLiteral("angle")).toDouble());
   }
-}
-
-// A length for the result line: in the document's unit, without it.
-QString shortNumber(double millimetres, const CommandContext& context) {
-  const double unit = context.unitMillimetres();
-  QString text = QString::number(millimetres / unit, 'f', unit > 1.0 ? 3 : 1);
-  while (text.contains(QLatin1Char('.')) && (text.endsWith(QLatin1Char('0')) || text.endsWith(QLatin1Char('.')))) {
-    text.chop(1);
-  }
-  return text;
 }
 
 // The result line (mitcad/Mitcad#964): what blocklayer says, from the
@@ -305,68 +221,7 @@ InputNote resultNote(const CommandState& state, const CommandContext& context) {
   if (layout.isEmpty()) {
     return InputNote{};
   }
-  const QString unit = context.lengthUnit();
-  const auto length = [&](const char* key) {
-    return shortNumber(layout.value(QLatin1String(key)).toDouble(), context) + QLatin1Char(' ') + unit;
-  };
-  const int count = layout.value(QStringLiteral("count")).toInt();
-  QStringList lines;
-  const QString angle = number(std::round(layout.value(QStringLiteral("angle_deg")).toDouble() * 10.0) / 10.0);
-  // The kerfs' lean from square (the query gives it only when it is not 0).
-  const double kerfAngle = layout.value(QStringLiteral("kerf_angle_deg")).toDouble();
-  const bool slantedKerfs = kerfAngle > 0.0;
-  if (count == 1) {
-    // One kerf may stay open at the bend: the count rounds up.
-    if (layout.value(QStringLiteral("gap_at_target")).toDouble() > 0.001) {
-      lines << QObject::tr("1 cut of %1, %2 open at %3°").arg(length("kerf_width"), length("gap_at_target"), angle);
-    } else {
-      lines << QObject::tr("1 cut of %1, closed at %2°").arg(length("kerf_width"), angle);
-    }
-  } else if (slantedKerfs) {
-    // The spacing is square to the kerfs, the centers are on the center line.
-    const double along = layout.value(QStringLiteral("spacing")).toDouble() / std::cos(kerfAngle * 3.14159265358979323846 / 180.0);
-    // The count as %n (docs/ui-conventions.md, "Counts").
-    lines << QObject::tr("%n cut(s) of %1 · %2 apart square to the kerfs (%3 on the center line) · %4 wood between · "
-                         "kerfs %5 open at %6°",
-                         nullptr, count)
-                 .arg(length("kerf_width"), length("spacing"), shortNumber(along, context) + QLatin1Char(' ') + unit,
-                      length("wood_between"), length("gap_at_target"), angle);
-  } else {
-    // The count as %n (docs/ui-conventions.md, "Counts").
-    lines << QObject::tr("%n cut(s) of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°", nullptr, count)
-                 .arg(length("kerf_width"), length("spacing"), length("wood_between"), length("gap_at_target"), angle);
-  }
-  lines << QObject::tr("Radius %1 outside, %2 inside · arc %3 · cut %4 deep in %5")
-               .arg(length("outside_radius"), length("inside_radius"), length("arc_length"), length("depth"),
-                    length("thickness"));
-  const double included = layout.value(QStringLiteral("included_angle_deg")).toDouble();
-  if (included > 0.0) {
-    lines << QObject::tr("Bit %1° included (%2° per side)")
-                 .arg(number(std::round(included * 100.0) / 100.0),
-                      number(std::round(included * 50.0) / 100.0));
-  }
-  if (slantedKerfs) {
-    const QString lean = number(std::round(kerfAngle * 10.0) / 10.0);
-    if (layout.contains(QStringLiteral("rise"))) {
-      lines << QObject::tr("Helix: kerfs at %1° · rises %2 a turn · %3 between turns · %4 turns · %5 high · uses %6 of "
-                           "board")
-                   .arg(lean, length("rise"), length("turn_gap"), number(layout.value(QStringLiteral("turns")).toDouble()),
-                        length("helix_height"), length("board_length_used"));
-    } else {
-      lines << QObject::tr("Kerfs at %1° from square, %2 hand")
-                   .arg(lean, shownLabel(kHands, layout.value(QStringLiteral("hand")).toString()));
-    }
-  }
-  QStringList centers;
-  for (const QJsonValue& center : layout.value(QStringLiteral("centers")).toArray()) {
-    centers << shortNumber(center.toDouble(), context);
-  }
-  if (slantedKerfs) {
-    lines << QObject::tr("Centers on the center line, from the end (%1): %2 · ± %3 at the edges")
-                 .arg(unit, centers.join(QStringLiteral(", ")), length("edge_offset"));
-  } else {
-    lines << QObject::tr("Centers from the end (%1): %2").arg(unit, centers.join(QStringLiteral(", ")));
-  }
+  const QStringList lines = kerfCutsResultLines(layout, {context.lengthUnit(), context.unitMillimetres()});
   return InputNote{lines.join(QLatin1Char('\n')), {}, {}};
 }
 
@@ -396,7 +251,6 @@ void addValue(QJsonObject& def, const QString& field, const CommandState& state,
 } // namespace
 
 CommandDef kerfCutsCommand(const CommandContext& context) {
-  auto library = std::make_shared<Library>();
   CommandDef def;
   def.id = QStringLiteral("solid.kerf_cuts");
   def.name = QObject::tr("Kerf Cuts");
@@ -484,27 +338,8 @@ CommandDef kerfCutsCommand(const CommandContext& context) {
           .withVisible([](const CommandState& state) {
             return specifies(state, kRadius) || specifies(state, kWidth) || specifies(state, kHeight);
           }),
-      choiceInput(kTool, QObject::tr("Tool"), kTools, kStraight)
+      choiceInput(kTool, QObject::tr("Tool Type"), kTools, kStraight)
           .withTooltip(QObject::tr("The blade or bit that cuts the kerfs, which gives their section")),
-      choiceInput(kLibrary, QObject::tr("From Library"), {{QString(), QStringLiteral("None")}}, QString())
-          .withTooltip(QObject::tr("Fills the tool's sizes from a tool of your CAM machine library (copied, not linked)"))
-          .withChoices([library, &context](const CommandState&) {
-            readLibrary(*library, context);
-            // None in the interface language (the panel shows this list as
-            // it is, mitcad#3938), the library's tools under their names.
-            QVector<QPair<QString, QString>> choices{{QString(), QCoreApplication::translate("Choice", "None")}};
-            for (const LibraryTool& tool : library->tools) {
-              choices.append({tool.key, tool.label});
-            }
-            return choices;
-          })
-          .withOnChange([library](CommandState& state, const CommandContext& model) {
-            for (const LibraryTool& tool : library->tools) {
-              if (tool.key == state.choice(kLibrary)) {
-                applyTool(tool.tool, state, model);
-              }
-            }
-          }),
       valueInput(kKerfWidth, QObject::tr("Kerf Width"), ValueKind::Length, QStringLiteral("2 mm"))
           .withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("The saw blade's or straight bit's cutting width"))
@@ -632,7 +467,6 @@ CommandDef kerfCutsCommand(const CommandContext& context) {
     state.setObject(kLayout, layout);
     return true;
   };
-  def.ended = [library](bool) { *library = Library{}; };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     const QString body = str(feature, "body");
@@ -657,7 +491,6 @@ CommandDef kerfCutsCommand(const CommandContext& context) {
     choice(kTool, kStraight);
     choice(kTaperBy, QStringLiteral("angle"));
     choice(kKerfsClose, QStringLiteral("touching"));
-    state.setChoice(kLibrary, QString());
     for (const QString& field :
          {kDistance, kRadius, kAngle, kKerfAngle, kRise, kTurnGap, kHelixHeight, kTurns, kWidth, kHeight, kKerfWidth, kFluteLength, kDiameter, kIncludedAngle,
           kMinThickness, kGlueGap}) {
@@ -673,6 +506,13 @@ CommandDef kerfCutsCommand(const CommandContext& context) {
         .arg(label(kTools, state.choice(kTool)))
         .arg(state.object(kLayout).value(QStringLiteral("count")).toInt());
   };
+  // The blade's or bit's sizes from the design's machines or the tool
+  // libraries (mitcad#7226).
+  addCutterChoice(def, context, kTool,
+                  {QStringLiteral("kerf_cuts"),
+                   applyTool,
+                   {kTool, kKerfWidth, kTipWidth, kBallRadius, kDiameter, kTaperBy, kIncludedAngle, kFluteLength},
+                   {}});
   return def;
 }
 

@@ -114,8 +114,24 @@ FlightCamera pilotCamera(const FlightPose& pose, double span);
 enum class FlightKey { NoseUp, NoseDown, RollLeft, RollRight, YawLeft, YawRight, ThrottleUp, ThrottleDown };
 constexpr std::size_t kFlightKeys = 8;
 
+// What a gamepad's sticks ask for, -1 to 1 each, 0 in the middle, with the
+// signs of FlightControls.
+struct FlightSticks {
+  double elevator = 0.0;
+  double ailerons = 0.0;
+  double rudder = 0.0;
+  double throttle = 0.0; // more or less, by how fast it is to change
+
+  // The layout most model pilots fly: elevator and ailerons on the right
+  // stick, rudder and throttle on the left. `Y` is positive for a stick
+  // pulled back. The middle eighth of a stick's way counts as let go.
+  static FlightSticks of(double leftX, double leftY, double rightX, double rightY);
+};
+
 // The controls as the held keys move them: gradually out, back to the middle
-// when released; the throttle stays where it was left.
+// when released; the throttle stays where it was left. A gamepad's stick is
+// followed at once while no key of its control is held; its left stick springs
+// back to the middle, so it moves the throttle as the keys do.
 class FlightControls {
 public:
   double elevator = 0.0; // -1 to 1, positive raises the nose
@@ -124,7 +140,8 @@ public:
   double throttle = 0.0; // 0 to 1
 
   void hold(FlightKey key, bool held);
-  void release(); // every key
+  void release(); // every key and stick
+  void steer(const FlightSticks& sticks) { m_sticks = sticks; }
   bool held(FlightKey key) const { return m_held[static_cast<std::size_t>(key)]; }
   // Everything in the middle, the throttle given.
   void reset(double start);
@@ -132,6 +149,7 @@ public:
 
 private:
   std::array<bool, kFlightKeys> m_held{};
+  FlightSticks m_sticks;
 };
 
 // The down arrow raises the nose, as a stick pulled back does; `reversed`:

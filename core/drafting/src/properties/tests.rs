@@ -136,11 +136,13 @@ fn lengths_are_read_in_the_drawing_s_unit_format() {
         center: [0.0, 0.0],
         radius: 1.0,
     }));
-    set_geometry(&mut e, "radius", "2.5", &units).unwrap();
+    // A foot and a half: 18 in a drawing in inches, 457.2 in one in
+    // millimeters.
+    set_geometry(&mut e, "radius", "1'6\"", &units).unwrap();
     let EntityKind::Circle(c) = &e.kind else {
         panic!()
     };
-    assert!(near(c.radius, units.parse_length("2.5").unwrap()));
+    assert!(near(c.radius, 18.0), "{}", c.radius);
 }
 
 #[test]

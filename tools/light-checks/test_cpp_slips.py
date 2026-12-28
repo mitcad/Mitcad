@@ -270,6 +270,234 @@ class Slips(lctest.Case):
             "geometry/tests/bundled/new.cmake": "target_sources(test_geometry_loft PRIVATE tests/test_new.cpp)\n",
             "geometry/tests/test_new.cpp": '#include "check.hpp"\nstatic int rectangle(double a) {\n  return 1;\n}\nint fresh() {\n  return test::half(2) + rectangle(1);\n}\n'}), [])
 
+    # -- E and F: the reader ----------------------------------------------
+
+    def test_a_character_is_an_argument(self):
+        """mitcad#7158: `f('x')` was read as f()."""
+        before = {"app/U.hpp": "#pragma once\nint mark(int a);\n", "app/use.cpp": '#include "U.hpp"\nvoid f() {\n  mark(1);\n}\n'}
+        found = self.told("E", before, {"app/U.hpp": "#pragma once\nint mark(int a, char b);\n",
+                                        "app/use.cpp": '#include "U.hpp"\nvoid f() {\n  mark(1, \'x\');\n  mark(\'(\');\n}\n'})
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("app/use.cpp:4: E: mark() is given 1, as it took before, but takes 2", found[0])
+
+    def test_a_namespace_after_objective_c(self):
+        """mitcad#7158: what follows an @end stands in its namespace."""
+        head = "@class Shown;\n@interface Tile ()\n// The picture.\n- (void)place;\n@end\n\n"
+        found = self.told("S", {"app/mac/a.mm": "\n"}, {
+            "app/mac/a.mm": head + "namespace mitcad::mac {\nint star(int n) {\n  return n;\n}\n}\n\n@implementation Tile\n- (void)place {\n"
+            "  mitcad::mac::star(1);\n}\n@end\n",
+            "app/mac/b.mm": head + "namespace mitcad {\nint moon(int n) {\n  return n;\n}\nnamespace mac {\nint sun();\n}\n}\n\n"
+            "void g() {\n  mitcad::mac::moon(1);\n}\n"})
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("app/mac/b.mm:17: S: mitcad::mac::moon() is called, but moon() stands in mitcad (app/mac/b.mm:8)", found[0])
+
+    def test_qts_own_qhash(self):
+        """A qHash() of ours in a header beside Qt's."""
+        self.assertEqual(self.told("F", {"app/a.cpp": "\n"}, {
+            "app/Item.hpp": "#pragma once\nnamespace mitcad {\ninline size_t qHash(const Item& item) {\n  return 1;\n}\n}\n",
+            "app/a.cpp": "namespace mitcad {\nsize_t f(const QString& text) {\n  return qHash(text);\n}\n}\n"}), [])
+
+    # -- R: bundles 1294 and 1302 -----------------------------------------
+
+    CMD = "#pragma once\nnamespace mitcad::cmd {\nint rules();\n}\n"
+    HELPER = "namespace mitcad {\nnamespace {\nQJsonObject cmd(const char* name) {\n  return {};\n}\nvoid inside() {\n  cmd(\"b\");\n}\n}\n%s}\n"
+
+    def test_a_helper_beside_a_namespace_of_its_name(self):
+        """1294, the Browser's cmd(): the namespace came with a header that a
+        header brings."""
+        before = {"app/Rules.hpp": self.CMD, "app/Panel.hpp": "#pragma once\n",
+                  "app/B.cpp": '#include "Panel.hpp"\n' + self.HELPER % 'void B::go() {\n  run(cmd("a"));\n}\n'}
+        found = self.told("R", before, {"app/Panel.hpp": '#pragma once\n#include "Rules.hpp"\n', "app/B.cpp": before["app/B.cpp"] + "\n"})
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("app/B.cpp:12: R: calls cmd(), which may be the helper at line 4 or the namespace mitcad::cmd (app/Rules.hpp:2)", found[0])
+
+    def test_a_namespace_that_comes_to_a_helper(self):
+        """The change is the header's alone; and a function of the same
+        namespace, an error where it stands."""
+        before = {"app/Rules.hpp": "#pragma once\n",
+                  "app/B.cpp": '#include "Rules.hpp"\n' + self.HELPER % 'void B::go() {\n  run(cmd("a"));\n}\n',
+                  "app/C.cpp": '#include "Rules.hpp"\nnamespace mitcad {\nstatic int cmd() {\n  return 1;\n}\n}\n'}
+        found = self.told("R", before, {"app/Rules.hpp": self.CMD})
+        self.assertEqual(len(found), 2, found)
+        self.assertTrue(any("app/B.cpp:12: R: calls cmd()" in line for line in found), found)
+        self.assertTrue(any("app/C.cpp:3: R: cmd() stands beside the namespace mitcad::cmd" in line for line in found), found)
+
+    def test_a_helper_that_no_namespace_is_beside(self):
+        """Called only inside its own namespace; a namespace elsewhere, or
+        not included; a value and a member of the name."""
+        include = '#include "Rules.hpp"\n'
+        self.assertEqual(self.told("R", {"app/Rules.hpp": self.CMD}, {
+            "app/a.cpp": include + self.HELPER % "",
+            "app/b.cpp": self.HELPER % 'void f() {\n  cmd("a");\n}\n',
+            "app/c.cpp": include + (self.HELPER % 'void f() {\n  cmd("a");\n}\n').replace("namespace mitcad {", "namespace other {"),
+            "app/d.cpp": include + self.HELPER % 'void f() {\n  const auto cmd = [](const char*) { return 1; };\n  cmd("a");\n  x.cmd("a");\n}\n',
+            "app/E.hpp": "#pragma once\nnamespace mitcad {\nclass E {\n  int cmd(const char* name);\n  void go();\n};\n}\n",
+            "app/e.cpp": include + '#include "E.hpp"\n' + self.HELPER % 'void E::go() {\n  cmd("a");\n}\n'}), [])
+
+    # -- S: bundles 1280 and 1288 -----------------------------------------
+
+    GUARD = {"geometry/src/guard.hpp": "#pragma once\nnamespace mitcad::geometry {\nint failed_in_thread();\nint kept();\n}\n",
+             "geometry/src/detail.hpp": '#pragma once\n#include "guard.hpp"\nnamespace mitcad::geometry::detail {\nbool is_valid(int n);\nusing geometry::kept;\n}\n'}
+
+    def test_a_function_of_the_outer_namespace(self):
+        """1288, detail::failed_allocations_in_thread(); and one that a
+        header moved out, called in a file the change leaves alone."""
+        before = dict(self.GUARD, **{"geometry/src/old.cpp": '#include "detail.hpp"\nint old() {\n  return mitcad::geometry::detail::is_valid(1);\n}\n'})
+        found = self.told("S", before, {
+            "geometry/src/detail.hpp": self.GUARD["geometry/src/detail.hpp"].replace("bool is_valid(int n);\n", "int other();\n"),
+            "geometry/src/guard.hpp": self.GUARD["geometry/src/guard.hpp"].replace("int kept();\n", "int kept();\nbool is_valid(int n);\n"),
+            "geometry/src/pattern.cpp": '#include "detail.hpp"\nnamespace mitcad::geometry {\nnamespace {\nint f() {\n'
+            "  return detail::failed_in_thread();\n}\n}\n}\n"})
+        self.assertEqual(len(found), 2, found)
+        self.assertTrue(any("geometry/src/pattern.cpp:5: S: detail::failed_in_thread() is called, but failed_in_thread() stands in "
+                            "mitcad::geometry (geometry/src/guard.hpp:3), not in mitcad::geometry::detail" in line for line in found), found)
+        self.assertTrue(any("geometry/src/old.cpp:3: S: mitcad::geometry::detail::is_valid()" in line for line in found), found)
+
+    def test_a_function_that_the_namespace_has(self):
+        """Its own, one a `using` brings, the outer one by its own path, an
+        alias, another namespace detail, and a function nothing shows."""
+        self.assertEqual(self.told("S", self.GUARD, {
+            "geometry/src/pattern.cpp": '#include "detail.hpp"\nnamespace mitcad::geometry {\nint f() {\n  detail::is_valid(1);\n  detail::kept();\n'
+            "  detail::unknown();\n  geometry::failed_in_thread();\n  return failed_in_thread();\n}\n}\n",
+            "geometry/src/alias.cpp": '#include "detail.hpp"\nnamespace mitcad::geometry {\nvoid f() {\n  namespace detail = mitcad::geometry;\n'
+            "  detail::failed_in_thread();\n}\n}\n",
+            "geometry/src/other.cpp": '#include "detail.hpp"\nnamespace mitcad::io::detail {\nint failed_in_thread();\n}\nnamespace mitcad::io {\nint f() {\n'
+            "  return detail::failed_in_thread();\n}\n}\n"}), [])
+
+    # -- T: bundle 1294 ---------------------------------------------------
+
+    CHECKED = "#define CHECK(expr) check((expr), #expr, __LINE__)\n"
+
+    def test_a_comma_in_braces_in_a_macro(self):
+        """1294, CHECK(… == QJsonArray{pick, second}); the file's own define
+        decides, else that of the header."""
+        found = self.told("T", {"app/tests/check.hpp": "#pragma once\n" + self.CHECKED}, {
+            "app/tests/a.cpp": self.CHECKED + "void f() {\n  CHECK(edges() == QJsonArray{pick, second} &&\n        true);\n}\n",
+            "app/tests/b.cpp": '#include "check.hpp"\nvoid f() {\n  CHECK(QMap<int, int>().isEmpty());\n}\n',
+            "app/tests/c.cpp": "#define CHECK(expr, what) check((expr), (what))\nvoid f() {\n  CHECK(list == QList<int>{1, 2}, \"a, b\");\n}\n"})
+        self.assertEqual(len(found), 3, found)
+        self.assertIn("app/tests/a.cpp:3: T: CHECK takes 1 argument and is given 2", found[0])
+        self.assertIn("app/tests/b.cpp:3: T: CHECK takes 1 argument and is given 2", found[1])
+        self.assertIn("app/tests/c.cpp:3: T: CHECK takes 2 arguments and is given 3", found[2])
+
+    def test_commas_that_a_macro_keeps(self):
+        """In parentheses, a string, a character or a comment; a macro of
+        two arguments or of any number; a function of the name."""
+        self.assertEqual(self.told("T", {"app/tests/check.hpp": "#pragma once\n#define CHECK(...) check(__LINE__, __VA_ARGS__)\n"}, {
+            "app/tests/a.cpp": self.CHECKED + "void f() {\n  CHECK(edges() == (QJsonArray{pick, second}));\n  CHECK(at(1, 2) == ',');\n"
+            '  CHECK(text == "a, b" /* c, d */);\n}\n',
+            "app/tests/b.cpp": '#include "check.hpp"\nvoid f() {\n  CHECK(list == QList<int>{1, 2}, "why");\n}\n',
+            "app/tests/c.cpp": "#define CHECK(expr, what) check((expr), (what))\nvoid f() {\n  CHECK(list, \"why\");\n}\n",
+            "app/tests/d.cpp": "void CHECK(int a, int b);\nvoid f() {\n  CHECK(1, 2);\n}\n"}), [])
+
+    # -- U: mitcad#7067 ---------------------------------------------------
+
+    @staticmethod
+    def literal(size, mark="", kind=""):
+        """A raw string literal of a number of bytes, two of them an ä."""
+        return "const auto text = %sR\"%s(\u00e4%s)%s\";\n" % (kind, mark, (("x" * 79 + "\n") * (size // 80 + 1))[:size - 2], mark)
+
+    def test_a_raw_string_too_long(self):
+        """The usage text of the command line, 17 059 bytes; a wide one of
+        half as many characters."""
+        found = self.told("U", {"tools/cli/main.cpp": self.literal(16100)}, {
+            "tools/cli/main.cpp": "\n" + self.literal(16381), "app/w.cpp": self.literal(8200, "end", "u")})
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("app/w.cpp:1: U: a raw string literal of 16398 bytes: MSVC takes at most 16380", found[0])
+        self.assertIn("tools/cli/main.cpp:2: U: a raw string literal of 16381 bytes: MSVC takes at most 16380", found[1])
+
+    def test_a_raw_string_that_is_nearly_too_long(self):
+        """A warning from 16 000 bytes on, which stops no branch; none for
+        two side by side, or in a comment."""
+        self.base({"app/a.cpp": "\n"})
+        self.commit({"app/a.cpp": self.literal(16000), "app/b.cpp": self.literal(15999),
+                     "app/c.cpp": self.literal(9000).replace(";\n", "\n") + self.literal(9000)[18:], "app/d.cpp": "/*\n" + self.literal(17000) + "*/\n"})
+        status, lines = self.check(CHECK, "--base", "base", "--checks", "U")
+        self.assertEqual((status, len(self.findings(lines))), (3, 1), lines)
+        self.assertIn("app/a.cpp:1: warning: U: a raw string literal of 16000 bytes", lines[0])
+
+    # -- V: bundle 1286 ---------------------------------------------------
+
+    LOFT = "namespace test {\nnamespace {\nShapePtr lofted_body(int turned) {\n  return make(turned);\n}\nvoid outside() {\n  const ShapePtr body = lofted_body(%s);\n}\n}\n}\n"
+
+    def test_a_call_that_no_longer_fits_its_file(self):
+        """1286, lofted_body(): the older side had not even the file. A
+        common name counts too when no class may have it."""
+        found = self.told("V", {"geometry/tests/a.cpp": "\n", "geometry/tests/c.cpp": (self.LOFT % "").replace("int turned", ""),
+                               "geometry/tests/d.cpp": self.LOFT % "first"}, {
+            "geometry/tests/a.cpp": self.LOFT % "",
+            "geometry/tests/b.cpp": "static int size(int a, char b = 'c') {\n  return a;\n}\nstatic int all = size(1, 'b', 3);\n",
+            "geometry/tests/c.cpp": self.LOFT % "",
+            "geometry/tests/d.cpp": self.LOFT % "first,\n      second,\n      third"})
+        self.assertEqual(len(found), 4, found)
+        self.assertIn("geometry/tests/d.cpp:7: V: lofted_body() is given 3, but takes 1", found[3])
+        self.assertIn("geometry/tests/a.cpp:7: V: lofted_body() is given 0, but takes 1 (line 3)", found[0])
+        self.assertIn("geometry/tests/b.cpp:4: V: size() is given 3, but takes 1 to 2 (line 1)", found[1])
+        self.assertIn("geometry/tests/c.cpp:7: V: lofted_body() is given 0", found[2])
+
+    def test_calls_that_fit_their_file(self):
+        """An overload in a header, a default, any number, a value, a macro
+        and a class of the name, a method, Qt's tr(), and what the older side
+        has too."""
+        old = self.LOFT % "1, 2"
+        self.assertEqual(self.told("V", {"app/old.cpp": old, "app/L.hpp": "#pragma once\nint length(int a, int b);\n#define made(a, b) a\n"}, {
+            "app/old.cpp": old + "// more\n",
+            "app/a.cpp": '#include "L.hpp"\nstatic int length(int a) {\n  return a;\n}\nstatic int made(int a) {\n  return a;\n}\n'
+            "template <typename... Args>\nint every(Args&&... args) {\n  return 1;\n}\nstatic int part(int a, int b = 2) {\n  return a;\n}\n"
+            "void f() {\n  length(1, 2);\n  made(1, 2);\n  every(1, 2, 3);\n  part('a');\n  part(1, QMap<int, int>());\n  x.part();\n  y::part();\n}\n",
+            "app/b.cpp": "static int near(int a) {\n  return a;\n}\nvoid f() {\n  const auto near = [](int a, int b) { return a; };\n  near(1, 2);\n}\n"
+            "QString tr(const char* text) {\n  return {};\n}\nvoid Dialog::g() {\n  tr(\"%n\", nullptr, 2);\n}\n"}), [])
+
+    # -- W: bundles 955 and 1321 ------------------------------------------
+
+    UNIT = {"app/CMakeLists.txt": "qt_add_executable(test_app tests/test_app.cpp)\nqt_add_executable(mitcad main.cpp)\n",
+            "app/tests/unit/motion.cmake": "# not files/Old.cpp\ntarget_sources(test_app PRIVATE tests/motion.cpp\n  commands/Motion.cpp commands/Motion.hpp)\n",
+            "app/tests/test_app.cpp": "\n", "app/tests/motion.cpp": "\n", "app/commands/Motion.cpp": '#include "Motion.hpp"\n',
+            "app/commands/Motion.hpp": "#pragma once\n", "app/main.cpp": "\n",
+            "app/CommandSupport.hpp": '#pragma once\n#include "framework/Json.hpp"\n',
+            "app/framework/Json.hpp": '#pragma once\n#include <QString>\n#include "rust/cxx.h"\n'}
+
+    def test_the_bridge_reached_from_test_app(self):
+        """1321: through two headers, by a header's new include; 955: by a
+        source the program newly lists."""
+        found = self.told("W", self.UNIT, {
+            "app/commands/Motion.hpp": '#pragma once\n#include "CommandSupport.hpp"\n',
+            "app/tests/unit/more.cmake": "target_sources(test_app PRIVATE files/More.cpp)\n", "app/files/More.cpp": '#include "framework/Json.hpp"\n'})
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("app/commands/Motion.cpp:1: W: test_app has no bridge, and this source of it reaches "
+                      "commands/Motion.hpp > CommandSupport.hpp > framework/Json.hpp > rust/cxx.h", found[0])
+        self.assertIn("app/files/More.cpp:1: W: ", found[1])
+
+    def test_the_bridge_where_it_is(self):
+        """In the application's own source, under an #if, and in a source of
+        test_app that had it before."""
+        before = dict(self.UNIT, **{"app/tests/motion.cpp": '#include "framework/Json.hpp"\n'})
+        self.assertEqual(self.told("W", before, {
+            "app/main.cpp": '#include "CommandSupport.hpp"\n', "app/tests/motion.cpp": '#include "framework/Json.hpp"\n#include "commands/Motion.hpp"\n',
+            "app/commands/Motion.cpp": '#include "Motion.hpp"\n#ifdef MITCAD_BRIDGE\n#include "CommandSupport.hpp"\n#endif\n'}), [])
+
+    # -- X: bundle 1324 ---------------------------------------------------
+
+    CANCELLED = {"app/framework/Cancelled.hpp": "#pragma once\nnamespace mitcad {\nclass ComputationCancelled {\n};\n}\n",
+                 "app/framework/Worker.hpp": '#pragma once\n#include "Cancelled.hpp"\n', "app/a.cpp": "\n"}
+
+    def test_a_class_without_its_header(self):
+        """1324, ComputationCancelled: caught where nothing brings it."""
+        found = self.told("X", self.CANCELLED, {
+            "app/a.cpp": "// ComputationCancelled in words\nvoid f() {\n  try {\n    run();\n  } catch (const ComputationCancelled&) {\n  }\n}\n"})
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("app/a.cpp:5: X: ComputationCancelled is used without app/framework/Cancelled.hpp", found[0])
+
+    def test_a_class_that_is_known(self):
+        """Through another header, declared ahead, the file's own, nested in
+        a class, of a library, or under an #if."""
+        before = dict(self.CANCELLED, **{"app/Row.hpp": "#pragma once\nclass Table {\npublic:\n  struct Entry {\n    int n;\n  };\n  Entry at() const;\n};\n"})
+        use = "void f() {\n  try {\n  } catch (const ComputationCancelled&) {\n  }\n}\n"
+        self.assertEqual(self.told("X", before, {
+            "app/a.cpp": '#include "framework/Worker.hpp"\n' + use, "app/b.cpp": "class ComputationCancelled;\nvoid g(const ComputationCancelled& c);\n",
+            "app/c.cpp": "struct ComputationCancelled {\n};\n" + use, "app/d.cpp": "void g(const Entry& entry);\nvoid h(const Unheard& other);\n",
+            "app/e.cpp": "#ifdef OTHER\n" + use + "#endif\n", "tools/t.cpp": use}), [])
+
 
 if __name__ == "__main__":
     lctest.main()

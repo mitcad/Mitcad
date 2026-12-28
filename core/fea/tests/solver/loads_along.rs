@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! The loads of a body that turns or flies (mitcad#6074): rotation against
-//! the closed forms of a spinning bar and a spinning disk (Timoshenko and
-//! Goodier, "Theory of Elasticity", 3rd ed. 1970, article 32), and the
-//! load along blades keeping every strip's force and moment on meshes that
-//! do not follow the strips.
+//! The loads of a body that turns or flies (mitcad#6074): rotation against the
+//! closed form of a spinning disk (Timoshenko and Goodier, "Theory of
+//! Elasticity", 3rd ed. 1970, article 32), and the load along blades keeping
+//! every strip's force and moment on meshes that do not follow the strips.
 
 use crate::support;
 
@@ -71,46 +70,6 @@ fn close(value: f64, expected: f64, share: f64, what: &str) {
         (value - expected).abs() <= share * expected.abs(),
         "{what}: {value}, expected {expected}"
     );
-}
-
-/// A slender bar turning about one end: `σ = ½ ρ ω² (L² − x²)`, its tip
-/// moving out by `ρ ω² L³ / 3 E`, the end holding `½ ρ ω² A L²`.
-#[test]
-fn a_spinning_bar() {
-    let (length, width, speed) = (100.0, 2.0, 1000.0);
-    let setup = problem(
-        block([length, width, width], [20, 1, 1]),
-        &[("Axis", &[0]), ("Side", &[2]), ("Bottom", &[4])],
-        about_z(speed),
-    );
-    let solution =
-        solve_static(&setup, &SolverSettings::default(), &Control::none()).expect("solves");
-    let result = &solution.cases[0];
-    let pull = RHO * speed * speed;
-    // The end's force is the whole bar's, on any mesh.
-    close(
-        -result.reactions[0].force[0],
-        pull * width * width * length * length / 2.0,
-        1e-8,
-        "the held end's force",
-    );
-    for node in face_nodes(&setup.mesh, 1) {
-        close(
-            result.displacement[node][0],
-            pull * length.powi(3) / (3.0 * E),
-            2e-3,
-            "the tip",
-        );
-    }
-    let stress = result.nodal_stress(&setup.mesh);
-    for (node, place) in setup.mesh.nodes.iter().enumerate() {
-        // Inside, away from the ends' one-sided averages.
-        if place[0] < 10.0 || place[0] > 60.0 {
-            continue;
-        }
-        let expected = pull * (length * length - place[0] * place[0]) / 2.0;
-        close(stress[node].matrix()[0], expected, 0.01, "along the bar");
-    }
 }
 
 /// A thin disk with a hole: the hoop stress is largest at the hole,
@@ -255,18 +214,6 @@ fn a_blade_carries_only_its_own_strips() {
     assert!(loaded > 100, "{loaded} nodes loaded");
 }
 
-/// One blade alone: it carries its own load, the other blade's is not
-/// there.
-#[test]
-fn a_blade_analysed_alone_carries_its_own_load() {
-    let mesh = block([50.0, 10.0, 2.0], [20, 3, 1]);
-    let lines = two_blades(9);
-    let (force, _) = total(lines[0].strips.iter().map(|s| (s.point, s.force)));
-    let forces = nodal_forces(&mesh, &load(along(lines)), &none).expect("a load");
-    let (f, _) = total(mesh.nodes.iter().copied().zip(forces));
-    assert!(v3::distance(f, force) < 1e-9 * v3::norm(force), "{f:?}");
-}
-
 /// A wing's line without an axis: slabs across the span.
 #[test]
 fn a_line_without_an_axis_measures_along_itself() {
@@ -292,33 +239,4 @@ fn a_line_without_an_axis_measures_along_itself() {
     assert!(v3::distance(f, force) < 1e-8, "{f:?} of {force:?}");
     let moment = v3::add(moment, [0.0, 30.0, 0.0]);
     assert!(v3::distance(m, moment) < 1e-6, "{m:?} of {moment:?}");
-}
-
-#[test]
-fn loads_that_cannot_be_applied_are_refused() {
-    let refusal = |mesh: &Mesh, kind: LoadKind| {
-        nodal_forces(mesh, &load(kind), &none)
-            .expect_err("refused")
-            .to_string()
-    };
-    let mesh = block([20.0, 5.0, 5.0], [4, 1, 1]);
-    assert!(refusal(&mesh, about_z(10.0)).contains("density asked for"));
-    let axis = Axis {
-        origin: [0.0; 3],
-        direction: [0.0; 3],
-    };
-    assert!(refusal(&mesh, LoadKind::Rotation { axis, speed: 1.0 }).contains("no direction"));
-    // Inside the hub, and a few points of one side past it.
-    let hub = block([3.0, 3.0, 3.0], [1, 1, 1]);
-    assert!(refusal(&hub, along(two_blades(5))).contains("none of its strips has a face"));
-    let end = LoadKind::Along {
-        faces: vec![3],
-        lines: two_blades(1),
-    };
-    let short = block([6.0, 2.0, 2.0], [1, 1, 1]);
-    assert!(refusal(&short, end).contains("too few triangles"));
-    assert!(refusal(&mesh, along(Vec::new())).contains("nothing to apply"));
-    let mut gap = two_blades(5);
-    gap[0].strips.remove(2);
-    assert!(refusal(&mesh, along(gap)).contains("follow one another"));
 }

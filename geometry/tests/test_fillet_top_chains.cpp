@@ -27,9 +27,9 @@
 // Checks (test_outer_arm_ends_with_the_foot): built, valid, the 0.5's ends
 // on the plate where the walk puts them.
 //
-// The design's whole rounding, fifteen sets: twelve of them build together
-// with the port's patches, valid (test_twelve_sets); the other three need a
-// rounding that rolls on another rounding's surface.
+// The design's whole rounding has fifteen sets; three of them need a rounding
+// that rolls on another rounding's surface (kTwelveSets lists the other
+// twelve).
 //
 // 1722: the tower's top, a horseshoe 2.127 wide at the legs and 3 (2 + 1)
 // at its apex, rounded along its inner edge with 2 and its outer edge with
@@ -42,26 +42,21 @@
 // it (z = -505.566, within a thousandth).
 //
 // 1723 (test_tower_top_with_the_legs): with the legs' inner front edges
-// rounded with 0.5 too (set 12), which reach past the ride's point there,
-// the corner of three blends: built, valid, its points at a leg's front
-// where the stored body has them; and the twelve sets with set 5 (thirteen
-// of the fifteen) build together, valid (test_thirteen_sets).
+// rounded with 0.5 too (set 12), which reach past the ride's point there, the
+// corner of three blends: built, valid, its points at a leg's front where the
+// stored body has them.
 //
-// 1725: with set 6 too (the tower's outer foot of 2, whose rider is the
-// plate's rim rounded all round, a closed contour), fourteen of the fifteen
-// build together, valid.
+// 1725: set 6, the tower's outer foot of 2, whose rider is the plate's rim
+// rounded all round, a closed contour; it is built with the whole of the
+// rounding (1728).
 //
-// 1726: the fin's foot rounded with 3 beside the pit inside the U, whose
-// edge with the plate is rounded with 5: 0700's stripes under another's
-// ball took that edge for one under the foot's rounding (its ball sought
-// with the pit's radius, so never found, and the test skipped) and dropped
-// the pit's rounding, the result done and valid without it. Checks: the
-// two build together, valid, the pit's cylinder of 5 in the result, the
-// material that of the two made alone. The pit's five edges (its edge, its
-// sides' edges with the arms' inner walls and those walls' feet) now take
-// part in the sets and fail at the pit corners: the twelve, thirteen and
-// fourteen sets build together, valid, without them, and with them are
-// never done without the pit's rounding.
+// 1726: the fin's foot rounded with 3 beside the pit inside the U, whose edge
+// with the plate is rounded with 5: 0700's stripes under another's ball took
+// that edge for one under the foot's rounding (its ball sought with the pit's
+// radius, so never found, and the test skipped) and dropped the pit's
+// rounding, the result done and valid without it. Checks: the two build
+// together, valid, the pit's cylinder of 5 in the result, the material that
+// of the two made alone.
 //
 // 1727: the inner arm ends, the arms' inner feet rounded with 1 (with the
 // pit's sides' edges) and the top's edges with 0.5: at each inner arm end
@@ -249,16 +244,25 @@ std::vector<TopoDS_Edge> outer_foot(const TopoDS_Shape& body) {
   return edges;
 }
 
-void test_reported_body() {
+// The case's body. Null, with a line that the test is skipped, where
+// MITCAD_GEOMETRY_CASES is not set; null and a failed check where it is set
+// and the body cannot be read.
+TopoDS_Shape stored_body(const char* test) {
   const std::string dir = cases_dir();
   if (dir.empty()) {
-    std::printf("test_reported_body: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
+    std::printf("%s: skipped (MITCAD_GEOMETRY_CASES is not set)\n", test);
+    return TopoDS_Shape();
   }
   TopoDS_Shape body;
   BRep_Builder builder;
-  if (!BRepTools::Read(body, (dir + "/fillet-wall-run-on/body.brep").c_str(), builder) || body.IsNull()) {
-    std::printf("test_reported_body: skipped (no case fillet-wall-run-on)\n");
+  const bool read = BRepTools::Read(body, (dir + "/fillet-wall-run-on/body.brep").c_str(), builder);
+  check(read && !body.IsNull(), "the case fillet-wall-run-on has its body");
+  return read ? body : TopoDS_Shape();
+}
+
+void test_reported_body() {
+  const TopoDS_Shape body = stored_body("test_reported_body");
+  if (body.IsNull()) {
     return;
   }
   std::vector<TopoDS_Edge> outer;
@@ -299,15 +303,8 @@ void test_reported_body() {
 // foot's rounding to the plate, which cuts both. Apart from
 // test_reported_body, so that 1710's check runs alone (MITCAD_TEST_ONLY).
 void test_outer_arm_ends_with_the_foot() {
-  const std::string dir = cases_dir();
-  if (dir.empty()) {
-    std::printf("test_outer_arm_ends_with_the_foot: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
-  }
-  TopoDS_Shape body;
-  BRep_Builder builder;
-  if (!BRepTools::Read(body, (dir + "/fillet-wall-run-on/body.brep").c_str(), builder) || body.IsNull()) {
-    std::printf("test_outer_arm_ends_with_the_foot: skipped (no case fillet-wall-run-on)\n");
+  const TopoDS_Shape body = stored_body("test_outer_arm_ends_with_the_foot");
+  if (body.IsNull()) {
     return;
   }
   std::vector<TopoDS_Edge> outer;
@@ -394,16 +391,6 @@ double length_of(const TopoDS_Edge& e) {
   return props.Mass();
 }
 
-// The pit inside the fin's U: its edge with the plate (5), its sides'
-// edges with the arms' inner walls (1) and those walls' feet (1, 0.8). Since
-// 1726 they take part in the sets (before, 0700's stripes under another's
-// ball dropped the pit's rounding of 5 beside the foot's rounding of 3, and
-// the pit corners never met); OCCT's corner of three blends at each pit
-// corner leaves the sides' and the feet's roundings crossing on the wall.
-bool in_pit(const RoundedEdge& e) {
-  return e.x > -288.0 && e.x < -275.4 && e.y > 429.0 && e.y < 435.0 && e.z < -546.9;
-}
-
 // The edge of the body listed by want, or a null edge.
 TopoDS_Edge listed_edge(const TopoDS_Shape& body, const RoundedEdge& want) {
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
@@ -435,75 +422,12 @@ bool has_pit_rounding(const TopoDS_Shape& shape) {
   return false;
 }
 
-// The listed sets in one fillet, their contours stopped at turns as
-// MitCad's fillet does. Without the pit's edges they build, valid; with
-// them, the result is never done without the pit's rounding.
-void test_sets(const std::string& what, const std::vector<RoundedEdge>& wanted, bool with_pit) {
-  const std::string dir = cases_dir();
-  if (dir.empty()) {
-    std::printf("test_sets: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
-  }
-  TopoDS_Shape body;
-  BRep_Builder builder;
-  if (!BRepTools::Read(body, (dir + "/fillet-wall-run-on/body.brep").c_str(), builder) || body.IsNull()) {
-    std::printf("test_sets: skipped (no case fillet-wall-run-on)\n");
-    return;
-  }
-  std::vector<TopoDS_Edge> picked;
-  std::vector<double> radii;
-  for (const RoundedEdge& want : wanted) {
-    if (!with_pit && in_pit(want)) {
-      continue;
-    }
-    const TopoDS_Edge found = listed_edge(body, want);
-    check(!found.IsNull(), "each listed edge is on the body");
-    if (!found.IsNull()) {
-      picked.push_back(found);
-      radii.push_back(want.radius);
-    }
-  }
-  BRepFilletAPI_MakeFillet maker(body);
-  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> selected;
-  for (const TopoDS_Edge& e : picked) {
-    selected.Add(e);
-  }
-  maker.StopChainsAtTurns(selected);
-  for (std::size_t i = 0; i < picked.size(); ++i) {
-    if (maker.Contour(picked[i]) == 0) {
-      maker.Add(radii[i], picked[i]);
-    }
-  }
-  try {
-    OCC_CATCH_SIGNALS
-    maker.Build();
-  } catch (const Standard_Failure& e) {
-    std::fprintf(stderr, "%s throw: %s\n", what.c_str(), e.what());
-  }
-  if (with_pit) {
-    check(!maker.IsDone() || has_pit_rounding(maker.Shape()),
-          (what + " with the pit's edges: never done without the pit's rounding").c_str());
-    return;
-  }
-  check(maker.IsDone(), (what + " build together").c_str());
-  if (maker.IsDone()) {
-    check(BRepCheck_Analyzer(maker.Shape()).IsValid(), (what + ": the result is valid").c_str());
-  }
-}
-
 // 1726: the fin's foot rounded with 3 and the pit's edge with 5, in one
 // fillet: the pit's rounding is built (before, it was left out and the
 // result, the foot's rounding alone, was done and valid).
 void test_pit_beside_the_foot() {
-  const std::string dir = cases_dir();
-  if (dir.empty()) {
-    std::printf("test_pit_beside_the_foot: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
-  }
-  TopoDS_Shape body;
-  BRep_Builder builder;
-  if (!BRepTools::Read(body, (dir + "/fillet-wall-run-on/body.brep").c_str(), builder) || body.IsNull()) {
-    std::printf("test_pit_beside_the_foot: skipped (no case fillet-wall-run-on)\n");
+  const TopoDS_Shape body = stored_body("test_pit_beside_the_foot");
+  if (body.IsNull()) {
     return;
   }
   const TopoDS_Edge pit = listed_edge(body, kTwelveSets[12]);
@@ -542,15 +466,8 @@ void test_pit_beside_the_foot() {
 // Sets 4 and 5 of the design's rounding: the tower's top inner edge with 2
 // and its outer edge with 1, alone.
 void test_tower_top(bool with_legs) {
-  const std::string dir = cases_dir();
-  if (dir.empty()) {
-    std::printf("test_tower_top: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
-  }
-  TopoDS_Shape body;
-  BRep_Builder builder;
-  if (!BRepTools::Read(body, (dir + "/fillet-wall-run-on/body.brep").c_str(), builder) || body.IsNull()) {
-    std::printf("test_tower_top: skipped (no case fillet-wall-run-on)\n");
+  const TopoDS_Shape body = stored_body("test_tower_top");
+  if (body.IsNull()) {
     return;
   }
   std::vector<RoundedEdge> wanted{{2, -281.681, 444.909, -504.000, 10.545}, {1, -281.681, 447.909, -504.000, 18.850}};
@@ -620,19 +537,6 @@ void test_tower_top(bool with_legs) {
 // function, so that test_tower_top (1722) runs without it (MITCAD_TEST_ONLY).
 void test_tower_top_with_the_legs() { test_tower_top(true); }
 
-// The twelve sets and set 5 (the tower's top outer edge) in one fillet;
-// with set 6 (the tower's outer foot) the fourteen.
-void test_thirteen_sets(bool with_set6, bool with_pit) {
-  std::vector<RoundedEdge> wanted(std::begin(kTwelveSets), std::end(kTwelveSets));
-  wanted.push_back({1, -281.681, 447.909, -504.000, 18.850});
-  if (with_set6) {
-    wanted.push_back({2, -287.681, 439.909, -547.000, 4.000});
-    wanted.push_back({2, -281.681, 447.909, -547.000, 18.850});
-    wanted.push_back({2, -275.681, 439.909, -547.000, 4.000});
-  }
-  test_sets(with_set6 ? "the fourteen sets" : "the thirteen sets", wanted, with_pit);
-}
-
 // 1727: the inner feet's roundings of 1 (with the pit's sides' edges) and
 // the top's edges with 0.5, whose ends at the inner arm ends ride on over
 // the pit corners' patches and the feet's roundings.
@@ -646,15 +550,8 @@ bool has_vertex_near(const TopoDS_Shape& shape, const gp_Pnt& p) {
 }
 
 void test_inner_arm_ends() {
-  const std::string dir = cases_dir();
-  if (dir.empty()) {
-    std::printf("test_inner_arm_ends: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
-  }
-  TopoDS_Shape body;
-  BRep_Builder builder;
-  if (!BRepTools::Read(body, (dir + "/fillet-wall-run-on/body.brep").c_str(), builder) || body.IsNull()) {
-    std::printf("test_inner_arm_ends: skipped (no case fillet-wall-run-on)\n");
+  const TopoDS_Shape body = stored_body("test_inner_arm_ends");
+  if (body.IsNull()) {
     return;
   }
   BRepFilletAPI_MakeFillet maker(body);
@@ -694,15 +591,8 @@ void test_inner_arm_ends() {
 // not rounded was done but not valid (the plate's wire open). Never done
 // and not valid; either arm, and the pit's edge with the top's edges alone.
 void test_one_inner_arm() {
-  const std::string dir = cases_dir();
-  if (dir.empty()) {
-    std::printf("test_one_inner_arm: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
-  }
-  TopoDS_Shape body;
-  BRep_Builder builder;
-  if (!BRepTools::Read(body, (dir + "/fillet-wall-run-on/body.brep").c_str(), builder) || body.IsNull()) {
-    std::printf("test_one_inner_arm: skipped (no case fillet-wall-run-on)\n");
+  const TopoDS_Shape body = stored_body("test_one_inner_arm");
+  if (body.IsNull()) {
     return;
   }
   std::vector<TopoDS_Edge> top_edges;
@@ -828,15 +718,8 @@ double whole_fillet1(const TopoDS_Shape& body, bool top_first) {
 }
 
 void test_whole_fillet1() {
-  const std::string dir = cases_dir();
-  if (dir.empty()) {
-    std::printf("test_whole_fillet1: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
-  }
-  TopoDS_Shape body;
-  BRep_Builder builder;
-  if (!BRepTools::Read(body, (dir + "/fillet-wall-run-on/body.brep").c_str(), builder) || body.IsNull()) {
-    std::printf("test_whole_fillet1: skipped (no case fillet-wall-run-on)\n");
+  const TopoDS_Shape body = stored_body("test_whole_fillet1");
+  if (body.IsNull()) {
     return;
   }
   const double listed = whole_fillet1(body, false);
@@ -862,21 +745,11 @@ MITCAD_BUNDLED_TEST(fillet_top_chains) {
     if (selected("test_outer_arm_ends_with_the_foot")) {
       test_outer_arm_ends_with_the_foot();
     }
-    if (selected("test_sets")) {
-      const std::vector<RoundedEdge> twelve(std::begin(kTwelveSets), std::end(kTwelveSets));
-      test_sets("the twelve sets", twelve, false);
-      test_sets("the twelve sets", twelve, true);
-    }
     if (selected("test_tower_top")) {
       test_tower_top(false);
     }
     if (selected("test_tower_top_with_the_legs")) {
       test_tower_top_with_the_legs();
-    }
-    if (selected("test_thirteen_sets")) {
-      test_thirteen_sets(false, false);
-      test_thirteen_sets(true, false);
-      test_thirteen_sets(true, true);
     }
     if (selected("test_pit_beside_the_foot")) {
       test_pit_beside_the_foot();

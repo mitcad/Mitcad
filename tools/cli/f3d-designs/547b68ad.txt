@@ -19,8 +19,7 @@
 # the rim away within a box whose floor runs through the base below it, so
 # that the body filled fell apart and the bevel was refused where its
 # contact reaches exactly to the rim's side; the base's part below that
-# floor now goes with the rim and is put back whole with it
-# (cli.chamfer_rim_on_deeper_base).
+# floor now goes with the rim and is put back whole with it.
 # The housing ends with 286 faces against the file's 282 (a rounding's
 # face and an emboss's sides in pieces); both bodies within 1e-5 in
 # volume.
@@ -56,3 +55,4 @@ parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#1
 inferred: #14,#49
 volume tolerance: 1e-5
 check time: 20
+file size: 955283

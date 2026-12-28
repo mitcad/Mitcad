@@ -502,7 +502,7 @@ impl World {
             return Response::error(
                 400,
                 "unknown_licence",
-                "MitCad Cloud does not take that licence.",
+                "MitCad Cloud does not take that license.",
                 None,
             );
         }

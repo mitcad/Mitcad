@@ -49,6 +49,7 @@
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ResultCache.hpp"
+#include "../framework/WorkerEndText.hpp"
 #include "mitcad_bridge/lib.h"
 
 #include "../framework/Dialogs.hpp"
@@ -943,7 +944,8 @@ void F3dImport::listingFinished(int exitCode, QProcess::ExitStatus status) {
     }
   }
   if (!notListed.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Import %1 of %2 not listed: %3").arg(what, logname::file(name), notListed);
+    qInfo().noquote() << QStringLiteral("Import %1 of %2 not listed: %3")
+                             .arg(what, logname::file(name), logname::text(notListed));
     if (references) {
       finishReferences();
     } else {
@@ -1356,10 +1358,13 @@ QString F3dImport::failure(int exitCode, QProcess::ExitStatus status) const {
   }
   // Otherwise it stopped (a crash, a panic of a reader, memory): said in
   // words with the item it was importing (mitcad#2085); its last raw line
-  // goes to the log only.
+  // goes to the log only, as does how the process ended.
+  qWarning().noquote() << QStringLiteral("Import of %1: the import process ended: %2")
+                              .arg(logname::file(QFileInfo(m_path).fileName()),
+                                   workerEndText(exitCode, status == QProcess::CrashExit));
   if (!m_lastLine.isEmpty()) {
     qWarning().noquote() << QStringLiteral("Import of %1: the import process's last line: %2")
-                                .arg(logname::file(QFileInfo(m_path).fileName()), m_lastLine);
+                                .arg(logname::file(QFileInfo(m_path).fileName()), logname::text(m_lastLine));
   }
   return importWorkerStopped(status == QProcess::CrashExit, exitCode, stoppedItem(), m_lastLine);
 }

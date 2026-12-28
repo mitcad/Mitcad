@@ -5,7 +5,7 @@
 target_sources(test_geometry_base PRIVATE tests/test_guard_occt_frames.cpp)
 add_test(NAME geometry.guard_occt_frames_broken_spline COMMAND test_geometry_base guard_occt_frames broken-spline)
 set_tests_properties(geometry.guard_occt_frames_broken_spline PROPERTIES
-  PASS_REGULAR_EXPRESSION "refused: the distance cannot be measured: an edge's curve has a control point that is not finite.*valid: accepted")
+  PASS_REGULAR_EXPRESSION "refused: the distance cannot be measured: an edge's curve has a control point that is not finite.*valid: accepted.*refusals missing: 0")
 # The recovery of Linux and macOS (guard.cpp; Windows' own is tested by
 # geometry.guard_fault_*).
 if(NOT WIN32)

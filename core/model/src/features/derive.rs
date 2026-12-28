@@ -25,6 +25,7 @@ use std::marker::PhantomData;
 
 use serde::{Deserialize, Serialize};
 
+use super::extras::Extras;
 use super::mapping::map_params;
 use super::{
     BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
@@ -125,6 +126,7 @@ impl FeatureInfo for DeriveDef {
 impl<K: Kernel> Evaluate<K> for DeriveDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let mut changes = Vec::with_capacity(self.bodies.len());
+        let mut places = Vec::with_capacity(self.bodies.len());
         for (j, body) in self.bodies.iter().enumerate() {
             let (shape, transform) = match (self.from_component, self.links.get(body)) {
                 // In its component's own coordinates (mitcad#5521).
@@ -142,9 +144,19 @@ impl<K: Kernel> Evaluate<K> for DeriveDef {
                 .transform_shape(&shape, &transform, Some(instance))
                 .map_err(|e| format!("body {body}: {e}"))?;
             changes.push(BodyChange::Set(BodyUid::new(ctx.uid, j as u32), copy));
+            places.push(transform);
+        }
+        if self.links.is_empty() {
+            places.clear();
         }
         Ok(FeatureOutput {
             changes,
+            // Where the copies are, for what is known of the sources only
+            // (a threaded hole's bore, mitcad#7247).
+            extras: Extras {
+                derived_places: places,
+                ..Extras::default()
+            },
             ..FeatureOutput::default()
         })
     }

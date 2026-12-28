@@ -2,6 +2,7 @@
 // An optimized infill in words (mitcad#6068, simulate/InfillResults.hpp):
 // the Results panel's note, a running solve's progress, the log line and the
 // legend's zones, from answers as the model gives them.
+#include "AskedTexts.hpp"
 #include "UnitTests.hpp"
 #include "simulate/InfillResults.hpp"
 #include "simulate/SimulationResults.hpp"
@@ -77,12 +78,24 @@ void zoneTests() {
 }
 
 void noteTests() {
-  const QStringList lines = infillTriedLines(optimised());
-  CHECK(lines.size() == 4);
-  CHECK(lines.at(1).contains(kept("(chosen): infill 21.4_%, stiffness 1.18, safety 2.10 material, 1.46 layers")));
-  CHECK(!lines.at(0).contains(QStringLiteral("chosen")));
-  CHECK(lines.at(2).endsWith(QStringLiteral(": heavier than the budget")));
-  CHECK(lines.at(3).endsWith(QStringLiteral(": no interior left")));
+  // Each line is one lookup of one sentence, the wall loops with their
+  // plural forms (mitcad#6973).
+  {
+    AskedTexts asked;
+    CHECK(infillTriedLines(optimised()) ==
+          QStringList({kept("2 wall loop(s): infill 21.4_%, stiffness 1.10, safety 2.10 material, 1.46 layers"),
+                       kept("3 wall loop(s) (chosen): infill 21.4_%, stiffness 1.18, safety 2.10 material, 1.46 layers"),
+                       QStringLiteral("4 wall loop(s): heavier than the budget"),
+                       QStringLiteral("5 wall loop(s): no interior left")}));
+    CHECK(asked.take() ==
+          QStringList(
+              {QStringLiteral("%n wall loop(s): infill %1, stiffness %2, safety %3 material, %4 layers [2]"),
+               QStringLiteral("%n wall loop(s) (chosen): infill %1, stiffness %2, safety %3 material, %4 layers [3]"),
+               QStringLiteral("%n wall loop(s): heavier than the budget [4]"),
+               QStringLiteral("%n wall loop(s): no interior left [5]")}));
+    CHECK(infillNote(optimised()).startsWith(QStringLiteral("Optimized infill: 3 wall loop(s)\n")));
+    CHECK(asked.take().value(0) == QStringLiteral("Optimized infill: %n wall loop(s) [3]"));
+  }
 
   const QStringList compared = infillComparisonLines(optimised());
   CHECK(compared.size() == 4);
@@ -99,6 +112,100 @@ void noteTests() {
   QJsonObject stopped = optimised();
   stopped.insert(QStringLiteral("stopped"), true);
   CHECK(infillNote(stopped).split(QLatin1Char('\n')).size() == infillNote(optimised()).split(QLatin1Char('\n')).size() + 1);
+}
+
+// The wall loops tried, 3 of them chosen, without the factor `key`.
+QJsonObject without(const QString& key) {
+  QJsonObject results = optimised();
+  QJsonArray counts;
+  for (const bool chosen : {false, true}) {
+    QJsonObject one = tried(chosen ? 3 : 2, QStringLiteral("solved"), chosen, 1.1);
+    one.insert(key, QJsonValue(QJsonValue::Null));
+    counts.append(one);
+  }
+  results.insert(QStringLiteral("tried"), counts);
+  QJsonObject uniform = results.value(QStringLiteral("uniform")).toObject();
+  uniform.remove(key);
+  results.insert(QStringLiteral("uniform"), uniform);
+  results.insert(QStringLiteral("lower_safety"), QJsonArray());
+  return results;
+}
+
+// A factor the results do not have is a dash in its place, and no line looks
+// up a word for it (mitcad#7143).
+void missingFactorTests() {
+  const QStringList triedTexts = {
+      QStringLiteral("%n wall loop(s): infill %1, stiffness %2, safety %3 material, %4 layers [2]"),
+      QStringLiteral("%n wall loop(s) (chosen): infill %1, stiffness %2, safety %3 material, %4 layers [3]")};
+  const QStringList comparedTexts = {
+      QStringLiteral("%1 stiffer than uniform %2 infill of the same mass"),
+      QStringLiteral("Material safety factor %1, uniform infill %2"),
+      QStringLiteral("Layer adhesion safety factor %1, uniform infill %2"),
+      QStringLiteral("Estimated mass %1, filament %2")};
+  AskedTexts asked;
+
+  const QJsonObject stiffness = without(QStringLiteral("stiffness"));
+  CHECK(infillTriedLines(stiffness) ==
+        QStringList({kept("2 wall loop(s): infill 21.4_%, stiffness –, safety 2.10 material, 1.46 layers"),
+                     kept("3 wall loop(s) (chosen): infill 21.4_%, stiffness –, safety 2.10 material, 1.46 layers")}));
+  CHECK(asked.take() == triedTexts);
+
+  const QJsonObject material = without(QStringLiteral("min_material_safety"));
+  CHECK(infillTriedLines(material) ==
+        QStringList({kept("2 wall loop(s): infill 21.4_%, stiffness 1.10, safety – material, 1.46 layers"),
+                     kept("3 wall loop(s) (chosen): infill 21.4_%, stiffness 1.10, safety – material, 1.46 layers")}));
+  CHECK(asked.take() == triedTexts);
+  CHECK(infillComparisonLines(material).mid(1, 2) ==
+        QStringList({kept("Material safety factor –, uniform infill –"),
+                     kept("Layer adhesion safety factor 1.46, uniform infill 1.60")}));
+  CHECK(asked.take() == comparedTexts);
+
+  const QJsonObject layer = without(QStringLiteral("min_layer_safety"));
+  CHECK(infillTriedLines(layer) ==
+        QStringList({kept("2 wall loop(s): infill 21.4_%, stiffness 1.10, safety 2.10 material, – layers"),
+                     kept("3 wall loop(s) (chosen): infill 21.4_%, stiffness 1.10, safety 2.10 material, – layers")}));
+  CHECK(asked.take() == triedTexts);
+  CHECK(infillComparisonLines(layer).mid(1, 2) ==
+        QStringList({kept("Material safety factor 2.10, uniform infill 2.00"),
+                     kept("Layer adhesion safety factor –, uniform infill –")}));
+  CHECK(asked.take() == comparedTexts);
+
+  // A lower one with nothing to compare it with.
+  QJsonObject lower = without(QStringLiteral("min_layer_safety"));
+  lower.insert(QStringLiteral("lower_safety"), QJsonArray{QStringLiteral("layer")});
+  CHECK(infillComparisonLines(lower).at(2) ==
+        kept("Layer adhesion safety factor –, lower than the uniform infill's –"));
+  CHECK(asked.take().at(2) == QStringLiteral("Layer adhesion safety factor %1, lower than the uniform infill's %2"));
+}
+
+// The lightest print's lines (mitcad#6645) without any factor: a dash too.
+void missingLightestFactorTests() {
+  const auto one = [](int loops, const QString& outcome, bool chosen) {
+    return QJsonObject{{QStringLiteral("wall_loops"), loops}, {QStringLiteral("outcome"), outcome},
+                       {QStringLiteral("chosen"), chosen},    {QStringLiteral("mass"), 14.0},
+                       {QStringLiteral("mean_density"), 21.44}};
+  };
+  const QJsonObject results{
+      {QStringLiteral("wall_loops"), 3},
+      {QStringLiteral("tried"), QJsonArray{one(2, QStringLiteral("too_weak"), false), one(3, QStringLiteral("solved"), true),
+                                           one(4, QStringLiteral("solved"), false)}},
+      {QStringLiteral("lightest"), QJsonObject{{QStringLiteral("less_than_own"), 0.12}}}};
+  AskedTexts asked;
+  CHECK(infillTriedLines(results) ==
+        QStringList({kept("2 wall loop(s): does not hold even at the highest infill, 14.0_g, safety – material, – layers"),
+                     kept("3 wall loop(s) (chosen): holds, 14.0_g, infill 21.4_%, safety – material, – layers"),
+                     kept("4 wall loop(s): holds, 14.0_g, infill 21.4_%, safety – material, – layers")}));
+  CHECK(asked.take() ==
+        QStringList(
+            {QStringLiteral("%n wall loop(s): does not hold even at the highest infill, %1, safety %2 material, "
+                            "%3 layers [2]"),
+             QStringLiteral("%n wall loop(s) (chosen): holds, %1, infill %2, safety %3 material, %4 layers [3]"),
+             QStringLiteral("%n wall loop(s): holds, %1, infill %2, safety %3 material, %4 layers [4]")}));
+  CHECK(infillComparisonLines(results) ==
+        QStringList{kept("12.0_% less plastic than the study's own print settings, whose lowest safety factor is –")});
+  CHECK(asked.take() ==
+        QStringList{QStringLiteral(
+            "%1 less plastic than the study's own print settings, whose lowest safety factor is %2")});
 }
 
 void progressAndLogTests() {
@@ -142,6 +249,8 @@ int infillResultsTests() {
   failures = 0;
   zoneTests();
   noteTests();
+  missingFactorTests();
+  missingLightestFactorTests();
   progressAndLogTests();
   legendTests();
   return failures;

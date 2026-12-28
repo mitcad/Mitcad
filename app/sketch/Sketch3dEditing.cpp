@@ -245,9 +245,8 @@ bool Sketch3dController::toggleConstruction() {
   const QStringList curves = toolActive() ? QStringList() : editSelection().curves;
   if (curves.isEmpty()) {
     setConstruction(!m_construction);
-    // The 2D sketch's words (SketchController::toggleConstruction).
-    const QString hint = m_construction ? SketchController::tr("New geometry is construction geometry (X).")
-                                        : SketchController::tr("New geometry is normal geometry (X).");
+    // The 2D sketch's words (constructionModeHint).
+    const QString hint = m_hooks.constructionModeHint ? m_hooks.constructionModeHint(m_construction) : QString();
     m_host.showHint(hint);
     toolLog(QStringLiteral("3D sketch Construction hint: %1").arg(hint));
     return true;

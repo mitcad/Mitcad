@@ -1571,8 +1571,41 @@ pub fn fillet_crossing(
     turn: f64,
     radius: f64,
 ) -> Option<(P2, [P2; 2], [f64; 2])> {
-    let offset = |(curve, forward): (Curve2, bool), side: f64| Piece {
-        span: curve.domain(),
+    let whole = |(curve, forward): (Curve2, bool)| (curve.domain(), curve, forward);
+    fillets_between(whole(a), whole(b), turn, radius)
+        .into_iter()
+        .min_by(|p, q| p.setback.total_cmp(&q.setback))
+        .map(|f| (f.center, f.touch, f.along))
+}
+
+/// A circle tangent to two curves that leave a shared corner
+/// ([`fillets_between`]).
+pub(crate) struct Touching {
+    pub(crate) center: P2,
+    pub(crate) touch: [P2; 2],
+    /// How far along each curve's span from the corner it touches it, from
+    /// 0 to 1.
+    pub(crate) along: [f64; 2],
+    /// Whether it lies within each curve's own bend where it touches it: on
+    /// a curve's concave side its radius is under the curve's there.
+    pub(crate) within: bool,
+    /// The distances of the touches from the corner, added up.
+    pub(crate) setback: f64,
+}
+
+/// The circles of `radius` tangent to two curves between the corner they
+/// share and their far ends, on the corner's inner side: each curve with
+/// the parameters it runs over, lower first, and whether it leaves the
+/// corner from the lower one; `turn` the cross product of the directions
+/// they leave it in.
+pub(crate) fn fillets_between(
+    a: ((f64, f64), Curve2, bool),
+    b: ((f64, f64), Curve2, bool),
+    turn: f64,
+    radius: f64,
+) -> Vec<Touching> {
+    let offset = |(span, curve, forward): ((f64, f64), Curve2, bool), side: f64| Piece {
+        span,
         curve,
         forward,
         left: if forward {
@@ -1590,7 +1623,7 @@ pub fn fillet_crossing(
         .iter()
         .any(|leg| leg.offset_radius().is_some_and(|r| r <= 0.0))
     {
-        return None;
+        return Vec::new();
     }
     let sample = |leg: &Piece| -> Vec<_> {
         let steps = if leg.is_line() { 1 } else { 96 };
@@ -1615,10 +1648,15 @@ pub fn fillet_crossing(
             }
             let touch = [a.source(u).0, b.source(v).0];
             let setback = dist(a.source(0.0).0, touch[0]) + dist(b.source(0.0).0, touch[1]);
-            Some((setback, (scale(add(ca, cb), 0.5), touch, [u, v])))
+            Some(Touching {
+                center: scale(add(ca, cb), 0.5),
+                touch,
+                along: [u, v],
+                within: a.stretch(a.t(u)) > 0.0 && b.stretch(b.t(v)) > 0.0,
+                setback,
+            })
         })
-        .min_by(|(a, _), (b, _)| a.total_cmp(b))
-        .map(|(_, fillet)| fillet)
+        .collect()
 }
 
 /// The arc about `corner` from `from` to `to`, the short way.

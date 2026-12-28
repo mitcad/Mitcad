@@ -9,8 +9,8 @@ cmake_minimum_required(VERSION 3.24)
 # cuts and joins naming the body each changes, four patterns of vent cuts
 # (each box on a hidden plane of its own), fillets, chamfers, two holes and
 # a text engraved 0.6 into the lid. Checked:
-# - read as format 74 with the newer-design warning (format 74, read up to
-#   63), its check passing: two bodies, each valid by the kernel's
+# - read as format 74 without the newer-design warning (mitcad#7141), its
+#   check passing: two bodies, each valid by the kernel's
 #   checker, with the volume and box MitCad builds (within 1e-4: about
 #   1.4 mm3 on the lid, where the engraving takes about 112 mm3 and the
 #   letters' counters would put back about 18) and within 0.1 % of the
@@ -104,18 +104,14 @@ macro(fail what)
   message(FATAL_ERROR "${what}\n${out}")
 endmacro()
 
-# Read as format 74 with the newer-design warning.
+# Read as format 74 without the newer-design warning.
 string(JSON format GET "${out}" import format)
 if(NOT format EQUAL 74)
   fail("format ${format}, expected 74")
 endif()
-string(JSON newer_format ERROR_VARIABLE no_newer GET "${out}" import newer format)
-if(NOT no_newer STREQUAL "NOTFOUND" OR NOT newer_format EQUAL 74)
-  fail("no newer-design warning of format 74: ${no_newer}")
-endif()
-string(JSON reads_up_to GET "${out}" import newer reads_up_to)
-if(NOT reads_up_to EQUAL 63)
-  fail("the warning says the import reads up to format ${reads_up_to}, expected 63")
+string(JSON newer ERROR_VARIABLE no_newer GET "${out}" import newer)
+if(no_newer STREQUAL "NOTFOUND")
+  fail("the newer-design warning: ${newer}")
 endif()
 string(JSON passed GET "${out}" import check passed)
 if(NOT passed)

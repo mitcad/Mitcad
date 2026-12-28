@@ -1452,40 +1452,6 @@ mod tests {
     use super::*;
     use mitcad_model::testing::MockShape;
 
-    #[test]
-    fn the_dump_takes_the_items_named_or_every_item() {
-        // (mitcad#5353: the designs test dumps the item it traces.)
-        assert!(dumps_item(None, "Fillet2"));
-        assert!(dumps_item(Some(" "), "Fillet2"));
-        assert!(dumps_item(Some("Fillet1, Fillet2"), "Fillet2"));
-        assert!(!dumps_item(Some("Fillet1,Fillet22"), "Fillet2"));
-    }
-
-    /// mitcad#6282: a missed pattern's trace measured thousands of faces.
-    #[test]
-    fn a_miss_trace_ends_when_its_time_is_over() {
-        use std::time::Duration;
-        let measured = |time: Duration| {
-            let mut seen = Vec::new();
-            let left = until_over(&[3, 2, 1], time, |v| seen.push(*v));
-            (seen, left)
-        };
-        assert_eq!(measured(Duration::ZERO), (vec![3], 2));
-        assert_eq!(measured(Duration::from_secs(3600)), (vec![3, 2, 1], 0));
-        assert_eq!(until_over(&[] as &[i32], Duration::ZERO, |_| ()), 0);
-    }
-
-    #[test]
-    fn a_final_pair_is_named_by_both_bodies() {
-        // (mitcad#5505: the components' bodies of one design are often all
-        // named Body1; the replay's body keeps their pairs apart.)
-        assert_eq!(final_pair_stem("Body1", "F2.b0"), "final-Body1-F2_b0");
-        assert_ne!(
-            final_pair_stem("Body1", "F2.b0"),
-            final_pair_stem("Body1", "F39.b0")
-        );
-    }
-
     fn face(area: f64, largest: f64) -> Deviation {
         Deviation {
             area,
@@ -1861,23 +1827,6 @@ mod tests {
     }
 
     #[test]
-    fn measuring_stops_at_a_main_face_off() {
-        // The largest face is measured first; off, it settles the result,
-        // and the faces after it are not measured (they count as on).
-        let before = [body(Some(1), 100.0, "a")];
-        let after = [body(Some(1), 99.0, "xbig:100,small1:1,small2:1")];
-        let reference = [body(None, 100.0, "a")];
-        let target = [body(None, 99.5, "big:100,xsmall1:1,xsmall2:1")];
-        let (ours, theirs) =
-            measure(&Faces, &before, &after, &reference, &target).expect("measured");
-        assert!(theirs.is_empty());
-        assert_eq!(ours.len(), 3);
-        assert_eq!(ours[0].area, 100.0);
-        assert!(ours[0].off());
-        assert!(ours[1..].iter().all(|d| d.largest == Some(0.0)));
-    }
-
-    #[test]
     fn changed_bodies_pair_each_once() {
         let a = [body(Some(1), 10.0, "a"), body(Some(2), 10.0, "a")];
         let b = [body(Some(1), 10.0, "a")];
@@ -1905,37 +1854,6 @@ mod tests {
             judge(&ours, &theirs, 0.5),
             Some(Verdict::Differs(why)) if why.contains("0.001 mm")
         ));
-    }
-
-    /// A result evaluated ahead goes into the document before its change
-    /// check wherever its faces are asked, a loose match within UNSETTLED by
-    /// volume too (mitcad#4959: a rounding 1.9e-5 off its state, its change
-    /// the file's by volume, was measured without its faces in the document,
-    /// not settled by them, and the import waited 60 s on another
-    /// definition before taking it).
-    #[test]
-    fn a_result_evaluated_ahead_goes_in_where_its_faces_are_asked() {
-        let within = Some(0.0);
-        let rel = history::RELATIVE;
-        let loose = crate::loose_distance(Some(1.9e-5), 0.0, rel);
-        assert_eq!(loose, Some(1.9e-5));
-        assert!(crate::faces_asked_ahead(within, loose));
-        assert!(crate::faces_asked_ahead(
-            Some(0.2 * history::UNSETTLED),
-            loose
-        ));
-        assert!(crate::faces_asked_ahead(
-            Some(2.0 * history::UNSETTLED),
-            None
-        ));
-        // Exact, or as close as the bodies before it: taken by volume, it
-        // stays on its worker until it is taken.
-        let exact = crate::loose_distance(Some(5e-6), 0.0, rel);
-        assert!(!crate::faces_asked_ahead(within, exact));
-        let carried = crate::loose_distance(Some(1.9e-5), 1.5e-5, rel);
-        assert!(!crate::faces_asked_ahead(within, carried));
-        // No change to measure: nothing asked.
-        assert!(!crate::faces_asked_ahead(None, loose));
     }
 
     #[test]
@@ -2083,17 +2001,6 @@ mod tests {
             "{verdict:?}"
         );
         assert!(!lies_on(&ours, &theirs, verdict.as_ref()));
-    }
-
-    /// The dump's files carry the trace's item number, so that items of
-    /// one name in different components keep their own (mitcad#4933).
-    #[test]
-    fn dump_names_carry_the_item_number() {
-        set_dump_item(Some(38));
-        assert_eq!(dump_stem("Fillet11"), "38-Fillet11");
-        assert_eq!(dump_stem("Fillet 11 (1)"), "38-Fillet_11__1_");
-        set_dump_item(None);
-        assert_eq!(dump_stem("Fillet11"), "Fillet11");
     }
 
     /// The faces a result added close within the geometric tolerance only

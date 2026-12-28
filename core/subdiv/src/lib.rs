@@ -14,6 +14,8 @@
 //!   extrusion of faces, insertion and removal of edge loops, creases,
 //!   corners, removal of faces and the symmetry plane; each one keeps a
 //!   symmetric cage symmetric.
+//! - [`slide`]: an edge or a loop of edges slid over the faces beside it,
+//!   each vertex along its own edge of the cage.
 //! - [`primitive`]: the cages a Form starts from (a box, a cylinder, a
 //!   sphere, a plane, a polygon such as a face of the model).
 //! - [`mesh`]: Catmull-Clark subdivision (semi-sharp creases after
@@ -41,6 +43,8 @@ pub mod orient;
 pub mod patch;
 pub mod preview;
 pub mod primitive;
+// An edge or loop slid over the faces beside it (mitcad#7440).
+pub mod slide;
 
 pub use cage::{Cage, CageFace, CageVertex, Crease, Full, ON_PLANE, SymmetryPlane};
 pub use patch::{LimitSurface, Patch, limit_surface};

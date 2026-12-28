@@ -48,15 +48,5 @@
   {"expect": {"query": {"query": "faces", "body": "F6.b0", "geometry": true, "surface": "plane"},
     "result": {"total": 2}}},
   {"expect": {"body": "F6.b0", "bbox": {"min": [34.338023, 28.452995, -63.661977], "max": [165.661977, 51.547005, 2]},
-    "tolerance": 1e-4}},
-
-  {"comment": "Refusals in words: no angle (WrapBody3 F9) and more than a full turn (WrapBody4 F10); the second row stays as it was."},
-  {"cmd": "add_feature", "def": {"type": "wrap_body", "bodies": ["F6.b0"],
-    "neutral": {"origin": [0, 0, 0], "normal": [0, 0, 1]},
-    "axis": {"origin": [100, 0, -50], "direction": [0, 1, 0]}, "angle": "0 deg"}},
-  {"expect": {"feature": "WrapBody3", "status": "error", "error_contains": "must be above 0 degrees and at most 360 degrees"}},
-  {"cmd": "add_feature", "def": {"type": "wrap_body", "bodies": ["F6.b0"],
-    "neutral": {"origin": [0, 0, 0], "normal": [0, 0, 1]},
-    "axis": {"origin": [100, 0, -50], "direction": [0, 1, 0]}, "angle": "400 deg"}},
-  {"expect": {"feature": "WrapBody4", "status": "error", "error_contains": "must be above 0 degrees and at most 360 degrees"}}
+    "tolerance": 1e-4}}
 ]

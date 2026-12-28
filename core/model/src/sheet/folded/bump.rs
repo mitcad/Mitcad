@@ -60,7 +60,7 @@ use super::*;
 use crate::features::FeatureInputs;
 use crate::features::sheet::Relief;
 use crate::features::sheet_bump::{DEFAULT_DEVIATION, MAX_HITS, SheetBumpBendDef, values_refusal};
-use crate::features::sheet_contour::{ContourSide, SheetContourDef, rules_of};
+use crate::features::sheet_contour::{ContourSide, SheetContourDef, SheetContourLength, rules_of};
 use crate::sketch::geometry as g2;
 
 type P2 = [f64; 2];
@@ -915,6 +915,8 @@ fn on_profile<K: Kernel>(
         width2: None,
         symmetric: false,
         new_component: false,
+        length: SheetContourLength::VirtualSharp,
+        lines: Vec::new(),
     };
     let corners = inside.len();
     let chain = Chain {

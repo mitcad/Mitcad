@@ -20,6 +20,7 @@
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "ConfigurationsData.hpp"
 #include "DocumentHost.hpp"
 
@@ -138,7 +139,8 @@ void FavoriteParametersCard::run(const QJsonObject& command) {
     blocked = m_host.changeBlockedReason();
   }
   if (!blocked.isEmpty()) {
-    qDebug().noquote() << QStringLiteral("Favorite parameter %1 refused: %2: %3").arg(name, value, blocked);
+    qDebug().noquote() << QStringLiteral("Favorite parameter %1 refused: %2: %3")
+                              .arg(name, value, logname::text(blocked));
     refresh();
     m_form->showRefusal(blocked);
     return;
@@ -151,7 +153,7 @@ void FavoriteParametersCard::run(const QJsonObject& command) {
     // refused: only a refusal read from it is one.
     if (configurations::readRefusal(result.value(QStringLiteral("refused")))) {
       qDebug().noquote() << QStringLiteral("Favorite parameter %1 refused: %2: %3")
-                                .arg(name, value, m_form->noticeText());
+                                .arg(name, value, logname::text(m_form->noticeText()));
       return;
     }
     const forms::Field* field = m_form->form().field(name);
@@ -166,7 +168,8 @@ void FavoriteParametersCard::run(const QJsonObject& command) {
     // The model's reason as the form's error notice; the parameter keeps
     // its value.
     const QString problem = mitcad::modelMessage(m_host.lastError());
-    qDebug().noquote() << QStringLiteral("Favorite parameter %1 refused: %2: %3").arg(name, value, problem);
+    qDebug().noquote() << QStringLiteral("Favorite parameter %1 refused: %2: %3")
+                              .arg(name, value, logname::text(problem));
     refresh();
     m_form->showRefusal(problem);
   }

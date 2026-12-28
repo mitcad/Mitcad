@@ -104,7 +104,7 @@ layers) corrected these points:
   nested chunks are); it checks every length and count against its chunk
   instead. The compressed buffers of meshes carry the CRC of their whole
   uncompressed data, which it checks. The test writer computes chunk CRCs
-  as the format does (`the_writer_computes_crcs_as_the_format_does`).
+  as the format does.
 - **Older class ids:** version 7 files still save B-reps, NURBS curves
   and surfaces and surfaces of revolution under the ids of an older
   library (the `*_TL` ids of `geom::class`), which name the same classes.
@@ -274,13 +274,10 @@ or parameters, a count larger than its chunk, and the models of
 faces as the file means: its loop's sense by its vertices, turned by the
 face's `reversed`; each SubD's net makes a Form's cage). Through OCCT (`tools/cli`): `cli.import_3dm` (the
 sample), `cli.import_3dm_block_in_itself` (the block placed once, the
-instance in itself left out), `cli.render_3dm_plane_surfaces` (the three
-plane surfaces imported facing up and rendered lit from above) and
+instance in itself left out),
 `3dm.corpus` (the models an `index.tsv`
-under `MITCAD_3DM_CORPUS` lists; [development.md](../../docs/development.md#3dm-corpus)),
-`cli.import_3dm_subd` (the SubD cube as a Form feature, built as a solid)
-and `cli.import_3dm_subd_edit` (that Form's cage as the file's, a vertex
-moved with `form.move`).
+under `MITCAD_3DM_CORPUS` lists; [development.md](../../docs/development.md#3dm-corpus)) and
+`cli.import_3dm_subd` (the SubD cube as a Form feature, built as a solid).
 
 `mitcad-3dm-inspect [--convert] [--faces] <file.3dm>` prints a model's
 summary; with `--convert` each B-rep's and extrusion's conversion and its

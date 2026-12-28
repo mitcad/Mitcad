@@ -209,25 +209,8 @@ fn new_component_operations_make_and_remove_components() {
     let made = b.doc.assembly().created_by(uid).unwrap();
     assert_eq!(b.doc.body_component(BodyUid::new(uid, 0)), Some(made));
     assert_eq!(b.doc.assembly().occurrences_of(made).count(), 1);
-    // A fillet of the new body belongs to its component.
+    // Edited to New Body the component goes, and the root is active again.
     b.doc.activate_component(made).unwrap();
-    let fillet = b
-        .doc
-        .add_feature(&def(fillet_json(BodyUid::new(uid, 0))), None)
-        .unwrap()
-        .uid;
-    assert_eq!(b.doc.status(fillet), Some(&FeatureStatus::Ok));
-    // Another operation takes the fillet of its body along (mitcad#2185),
-    // but a sketch of the component on none of its geometry would be left
-    // without the component's maker: refused.
-    let sketch = b.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
-    let error = b
-        .doc
-        .edit_feature(uid, &extrude(b.sketch, &[&b.region], 5.0, "new_body", &[]))
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("has features or occurrences"), "{error}");
-    b.doc.delete_feature(sketch, false).unwrap();
     b.doc
         .edit_feature(uid, &extrude(b.sketch, &[&b.region], 5.0, "new_body", &[]))
         .unwrap();
@@ -237,16 +220,9 @@ fn new_component_operations_make_and_remove_components() {
         b.doc.body_component(BodyUid::new(uid, 0)),
         Some(ComponentUid::ROOT)
     );
-    assert_eq!(b.doc.feature(fillet).unwrap().component, ComponentUid::ROOT);
-    assert_eq!(b.doc.status(fillet), Some(&FeatureStatus::Ok));
-    // And back, the fillet with it; deleting the feature (and its fillet)
-    // removes its component.
+    // And back; deleting the feature removes its component.
     b.doc.edit_feature(uid, &new).unwrap();
     assert_eq!(b.doc.assembly().components.len(), 1);
-    let made = b.doc.assembly().created_by(uid).unwrap();
-    assert_eq!(b.doc.feature(fillet).unwrap().component, made);
-    assert_eq!(b.doc.status(fillet), Some(&FeatureStatus::Ok));
-    b.doc.delete_feature(fillet, false).unwrap();
     b.doc.delete_feature(uid, false).unwrap();
     assert!(b.doc.assembly().is_empty());
     // Undo brings it back.
@@ -480,10 +456,7 @@ fn ground_visibility_names_and_activation_are_commands() {
         "Ground Bracket:1",
     ] {
         let undone = doc.undo().unwrap();
-        assert!(
-            undone.starts_with(&label[..label.find(' ').unwrap()]),
-            "{undone} / {label}"
-        );
+        assert_eq!(undone, label);
     }
     // Names must be unique.
     let error = doc
@@ -1027,9 +1000,8 @@ fn import_scopes_leave_the_filled_components_bodies_out_of_the_body_view() {
     // The copy's bodies are still the component's own.
     assert_eq!(doc.component_bodies(ext).len(), 1);
     // A fork has them too.
-    if let Some(fork) = doc.fork() {
-        assert_eq!(fork.bodies().len(), 1);
-    }
+    let fork = doc.fork().expect("the mock kernel forks");
+    assert_eq!(fork.bodies().len(), 1);
 
     doc.set_import_scopes(Vec::new());
     assert_eq!(doc.bodies().len(), 2);

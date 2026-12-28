@@ -8,10 +8,12 @@
 //! mirrors made of them on the body (mitcad#6706), the thread of a tapped
 //! hole or `Ø` and the drill's diameter, `THRU` or `↧` and the depth, then
 //! the counterbore (`⌴ Ø11 ↧ 6.8`) or countersink (`⌵ Ø12 × 90°`). A copy
-//! that a pattern made in another size or with stepped parameters has its own
-//! sizes (mitcad#6723, `mitcad_model`'s `document/copied_holes.rs`). It is worked
-//! out whenever the annotations are asked for, so it follows the hole's
-//! size, depth and thread. A round face of a thread feature gives the
+//! that a pattern made in another size, with stepped parameters or with a
+//! table's row has its own sizes (mitcad#6723, mitcad#6730, `mitcad_model`'s
+//! `document/copied_holes.rs`), and so has one whose body was scaled after it
+//! (mitcad#7249, `mitcad_model`'s `body_history.rs`): its thread the size the
+//! `threads` query lists there. It is worked out whenever the annotations
+//! are asked for, so it follows the hole's size, depth and thread. A round face of a thread feature gives the
 //! thread; a face of a shaft spline its designation (mitcad#2646); a face
 //! of a shaft groove its designation, width and bottom diameter or depth
 //! (mitcad#6397); any other round face or edge its diameter.
@@ -29,11 +31,11 @@ use mitcad_model::features::{
     thread::CustomSize,
     thread_table::NO_CLASS,
 };
-use mitcad_model::ids::FeatureUid;
+use mitcad_model::ids::{BodyUid, FeatureUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::parameters::ParamId;
 use mitcad_model::topo::{FaceName, RoleKey};
-use mitcad_model::{Document, FeatureStatus, MeasurePick};
+use mitcad_model::{BodyStretch, Document, FeatureStatus, MeasurePick};
 use mitcad_model_drawing::RoundHole;
 use mitcad_model_drawing::Units;
 use mitcad_model_drawing::annotate::BodyGeometry;
@@ -69,12 +71,18 @@ impl HoleName {
     /// Its wall by the name it has as this copy
     /// (`F4:inst2(F3:hole0.wall)`).
     fn wall(&self) -> FaceName {
-        self.copies
-            .iter()
-            .rev()
-            .fold(self.own_wall(), |face, (copier, role)| {
+        self.part("wall")
+    }
+
+    /// Its face `part` (`wall`, `cbore_wall`, `csink`) by the name it has as
+    /// this copy.
+    fn part(&self, part: &str) -> FaceName {
+        self.copies.iter().rev().fold(
+            hole_face(self.feature, self.index, part),
+            |face, (copier, role)| {
                 FaceName::new(*copier, role, Some(RoleKey::Face(Box::new(face))))
-            })
+            },
+        )
     }
 }
 
@@ -126,7 +134,12 @@ impl HoleFace {
 struct BodyHole {
     name: HoleName,
     /// A point of its axis and the axis's direction, from the best of its
-    /// round faces: its wall, else another cylinder, else a cone.
+    /// round faces: its wall, else another cylinder, else a cone. A modeled
+    /// thread with a radial clearance takes the whole wall, but its flat
+    /// crests and roots are cylinders about the hole's axis, named after
+    /// the wall (`F3:thread(F3:hole0.wall)#7`), and copies and moves of the
+    /// body take them along (mitcad#7032). None where no round face is left
+    /// (a thread with rounded crests and roots, right through).
     axis: Option<(Vec3, Vec3)>,
     /// How good the face `axis` is from is, 0 the best.
     rank: u8,
@@ -216,7 +229,8 @@ fn circle_of(holes: &[&BodyHole]) -> Option<HoleCircle> {
 }
 
 /// Whether a pattern builds its copies with parameters at stepped values,
-/// so that a copy of a hole may be of another size than the hole.
+/// or a table's rows' (mitcad#6730), so that a copy of a hole may be of
+/// another size than the hole.
 fn steps_parameters(def: &FeatureDef) -> bool {
     match def {
         FeatureDef::RectangularPattern(p) => std::iter::once(&p.direction1)
@@ -227,6 +241,7 @@ fn steps_parameters(def: &FeatureDef) -> bool {
             !p.param_steps.is_empty() || p.axis2.as_ref().is_some_and(|a| !a.param_steps.is_empty())
         }
         FeatureDef::PathPattern(p) => !p.param_steps.is_empty(),
+        FeatureDef::TablePattern(p) => !p.variables.is_empty(),
         _ => false,
     }
 }
@@ -256,16 +271,20 @@ fn same_sizes(a: &HoleInput, b: &HoleInput) -> bool {
 const UNSCALED: f64 = 1e-9;
 
 /// The size and starts of a thread: a custom one's of its parameters'
-/// values (`value`), else the table's.
+/// values (`value`), else the table's. `own_profile`: the thread gives its
+/// profile's diameters (mitcad#7288).
 fn thread_data(
     size: &ThreadSize,
     custom: Option<&CustomSize>,
+    own_profile: bool,
     starts: Option<ParamId>,
     value: &dyn Fn(ParamId) -> Option<f64>,
 ) -> Option<(ThreadData, u32)> {
     // (A custom one's on its basis, named by its designation, mitcad#4503.)
     let data = match custom {
-        Some(c) => c.data(value(c.major)?, value(c.pitch)?).ok()?,
+        Some(c) => c
+            .data_for(value(c.major)?, value(c.pitch)?, own_profile)
+            .ok()?,
         None => size.data().ok()?,
     };
     let starts = starts
@@ -299,6 +318,17 @@ fn thread_words(size: &ThreadSize, data: &ThreadData, starts: u32) -> String {
     words
 }
 
+/// A hole callout as the sizes it stands for (mitcad#7236: a file has
+/// each as a dimension), with the faces they are of.
+pub(super) struct CalloutSizes {
+    /// How many holes it is of.
+    pub(super) count: usize,
+    pub(super) sizes: HoleInput,
+    pub(super) wall: FaceName,
+    pub(super) counterbore: FaceName,
+    pub(super) countersink: FaceName,
+}
+
 /// The document's methods of this module used across the api, as an
 /// extension trait (mitcad#777).
 pub(super) trait HoleCalloutsOps<K: Kernel> {
@@ -323,6 +353,10 @@ pub(super) trait HoleCalloutsOps<K: Kernel> {
         picks: &MeasuredPicks,
         units: Units,
     ) -> Result<HoleWords, String>;
+
+    /// The sizes a hole callout stands for, of a hole feature's hole
+    /// (mitcad#7236); none for the callout of another round face.
+    fn hole_callout_sizes(&self, pick: &MeasurePick) -> Option<CalloutSizes>;
 
     /// Where a hole callout's arrow points (mitcad#902): on the rim of the
     /// round face picked at the end of it towards `toward` (the side the
@@ -371,15 +405,21 @@ trait HoleCalloutsLocal<K: Kernel> {
         pick: &MeasurePick,
     ) -> Result<(usize, Option<HoleCircle>), String>;
 
-    /// The factor a hole's copies are scaled by (1 for the hole itself).
-    fn hole_scale(&self, hole: &HoleName) -> f64;
+    /// How much wider than its feature gives it a hole is on `body`: by its
+    /// copies' scales and those of the body.
+    fn hole_scale(&self, hole: &HoleName, body: Option<BodyUid>) -> f64;
 
-    /// The length of the wall `face` as the kernel measures it on the
-    /// pick's body.
+    /// How much wider and longer the scales of its bodies made a hole of a
+    /// hole feature on `body`; None where they left it not round.
+    fn hole_stretch(&self, hole: &HoleName, body: Option<BodyUid>) -> Option<BodyStretch>;
+
+    /// The length of the wall `face` on the pick's body: as the hole
+    /// measured it before its thread took all or a part of it
+    /// ([`Document::threaded_bores`], mitcad#7246), else as the kernel
+    /// measures it.
     fn wall_length(&self, pick: &MeasurePick, face: &FaceName) -> Option<f64>;
 
-    /// The direction of the axis of a hole as its feature made it, from its
-    /// wall on whichever body has it.
+    /// The direction of the axis of a hole as its feature made it.
     fn hole_axis(&self, hole: &HoleName) -> Option<Vec3>;
 }
 
@@ -389,26 +429,34 @@ impl<K: Kernel> HoleCalloutsLocal<K> for Document<K> {
     }
 
     fn wall_length(&self, pick: &MeasurePick, face: &FaceName) -> Option<f64> {
-        let shape = self.body_shape(pick.body?)?;
-        self.kernel()
-            .face_cylinder(shape, face)
-            .ok()
+        let body = pick.body?;
+        let shape = self.body_shape(body)?;
+        self.threaded_bores(body)
+            .into_iter()
+            .find(|bore| bore.wall == *face)
+            .map(|bore| bore.cylinder)
+            .or_else(|| self.kernel().face_cylinder(shape, face).ok())
             .map(|c| c.length)
     }
 
     fn hole_axis(&self, hole: &HoleName) -> Option<Vec3> {
-        let wall = hole.own_wall();
-        self.bodies()
-            .iter()
-            .find_map(|body| self.kernel().face_cylinder(body.shape, &wall).ok())
-            .map(|c| c.axis.direction)
+        self.axis_as_made(hole.feature, &hole.own_wall())
     }
 
-    fn hole_scale(&self, hole: &HoleName) -> f64 {
-        hole.copies
+    fn hole_scale(&self, hole: &HoleName, body: Option<BodyUid>) -> f64 {
+        let copied: f64 = hole
+            .copies
             .iter()
             .map(|(copier, role)| self.copy_scale(*copier, role).unwrap_or(1.0))
-            .product()
+            .product();
+        copied * self.hole_stretch(hole, body).map_or(1.0, |s| s.across)
+    }
+
+    fn hole_stretch(&self, hole: &HoleName, body: Option<BodyUid>) -> Option<BodyStretch> {
+        match body {
+            Some(body) => self.stretch_since(hole.feature, body, &hole.copies, &hole.own_wall()),
+            None => Some(BodyStretch::NONE),
+        }
     }
 
     fn holes_alike(
@@ -435,9 +483,9 @@ impl<K: Kernel> HoleCalloutsLocal<K> for Document<K> {
         let Some(this) = holes.iter().find(|h| h.name == *picked) else {
             return Ok((own, None));
         };
-        // A copy built with stepped parameters may be as wide but not as
-        // deep: its wall is measured too. Nor need its counterbore,
-        // countersink or thread be the picked one's.
+        // A copy built with stepped parameters or a row's may be as wide
+        // but not as deep: its wall is measured too. Nor need its
+        // counterbore, countersink or thread be the picked one's.
         let stepped = holes
             .iter()
             .flat_map(|h| &h.name.copies)
@@ -459,11 +507,11 @@ impl<K: Kernel> HoleCalloutsLocal<K> for Document<K> {
         let differ =
             |a: Option<f64>, b: Option<f64>| a.zip(b).is_some_and(|(a, b)| (a - b).abs() > SAME);
         let radius = |hole: &BodyHole| hole.wall.as_ref().map(|(_, radius)| *radius);
-        let (scale, deep) = (self.hole_scale(picked), depth(this));
+        let (scale, deep) = (self.hole_scale(picked, Some(body)), depth(this));
         let alike: Vec<&BodyHole> = holes
             .iter()
             .filter(|hole| {
-                (self.hole_scale(&hole.name) - scale).abs() <= SAME
+                (self.hole_scale(&hole.name, Some(body)) - scale).abs() <= SAME
                     && !differ(radius(hole), radius(this))
                     && !differ(depth(hole), deep)
                     && same(hole)
@@ -489,20 +537,23 @@ impl<K: Kernel> HoleCalloutsLocal<K> for Document<K> {
             );
         }
         // A pattern's copy as the pattern built it (mitcad#6723): with the
-        // values it steps, its diameters times a Size per Step's factor;
-        // then what the finished hole was scaled by, across and along it.
+        // values it steps or its row sets, its diameters times a Size per
+        // Step's factor; then what the finished hole was scaled by, across
+        // and along it, by the pattern and with its body (mitcad#7249).
         let copy = self.copied_hole(picked.feature, &picked.copies);
         let value = |id: ParamId| copy.values().unwrap_or(self.parameters()).value(id);
         let sized = |id: ParamId| value(id).ok_or_else(missing);
-        let (across, along) = copy
+        let (copied_across, copied_along) = copy
             .stretch(|| self.hole_axis(picked))
             .ok_or_else(missing)?;
+        let since = self.hole_stretch(picked, pick.body).ok_or_else(missing)?;
+        let (across, along) = (copied_across * since.across, copied_along * since.along);
         let wide = copy.factor() * across;
         // Its thread: the size the bore was drilled for, and the one it is
         // listed with, none where its series has no size that small.
         let thread = def.thread.as_ref().and_then(|t| {
             let custom = t.custom.as_ref();
-            let (data, starts) = thread_data(&t.size(), custom, t.starts, &value)?;
+            let (data, starts) = thread_data(&t.size(), custom, false, t.starts, &value)?;
             let resized = |factor: f64| {
                 if (factor - 1.0).abs() <= UNSCALED {
                     Some(data.clone())
@@ -510,7 +561,8 @@ impl<K: Kernel> HoleCalloutsLocal<K> for Document<K> {
                     scaled_thread_size(t.standard, custom, &data, factor).ok()
                 }
             };
-            Some((t, resized(copy.factor())?.minor, resized(wide), starts))
+            let listed = resized(copy.factor() * copied_across * since.size_factor());
+            Some((t, resized(copy.factor())?.minor, listed, starts))
         });
         // A tapped hole's bore is its thread's minor diameter (a taper
         // pipe thread's the hole's own, the tap drill).
@@ -523,10 +575,10 @@ impl<K: Kernel> HoleCalloutsLocal<K> for Document<K> {
             HoleExtent::Distance { depth } => (false, sized(*depth)? * along),
             // The copy's own wall; for one of the hole's sizes whose wall is
             // not found by its name, the hole's.
-            HoleExtent::ToObject { .. } => (
+            HoleExtent::ToObject { .. } | HoleExtent::ToNext => (
                 false,
                 self.wall_length(pick, &picked.wall())
-                    .or_else(|| match copy.is_alike() {
+                    .or_else(|| match copy.is_alike() && since == BodyStretch::NONE {
                         true => self.wall_length(pick, &picked.own_wall()),
                         false => None,
                     })
@@ -634,23 +686,50 @@ impl<K: Kernel> HoleCalloutsOps<K> for Document<K> {
             let FeatureDef::Thread(def) = &entry.def else {
                 continue;
             };
-            if self.status(entry.uid) != Some(&FeatureStatus::Ok)
-                || !def
-                    .faces
-                    .iter()
-                    .any(|f| Some(f.body) == pick.body && faces.contains(&f.face))
-            {
+            // On its body, or on one that was joined to it since
+            // (mitcad#7252).
+            let threaded = def.faces.iter().find_map(|f| {
+                let on = pick.body.filter(|_| faces.contains(&f.face))?;
+                let there = f.body == on
+                    || self
+                        .wall_joined_to(entry.uid, f.body, &f.face)
+                        .contains(&on);
+                there.then_some((on, &f.face))
+            });
+            let Some((on, face)) = threaded else {
+                continue;
+            };
+            if self.status(entry.uid) != Some(&FeatureStatus::Ok) {
                 continue;
             }
+            // At the size it has in its body if that was scaled after it
+            // (mitcad#7249); none where that left the face not round.
+            let Some(since) = self.stretch_since(entry.uid, on, &[], face) else {
+                continue;
+            };
             let custom = def.custom.as_ref();
             let value = |id| self.param_value(id);
-            let Some((data, starts)) = thread_data(&def.thread, custom, def.starts, &value) else {
+            let own_profile = def.diameters.is_some();
+            let Some((data, starts)) =
+                thread_data(&def.thread, custom, own_profile, def.starts, &value)
+            else {
                 continue;
+            };
+            let factor = since.size_factor();
+            let data = if factor == 1.0 {
+                data
+            } else {
+                match scaled_thread_size(def.thread.standard, custom, &data, factor) {
+                    Ok(data) => data,
+                    Err(_) => continue,
+                }
             };
             let words = thread_words(&def.thread, &data, starts);
             return Ok(HoleWords::single(vec![
                 match def.length.and_then(|id| self.param_value(id)) {
-                    Some(length) => format!("{words} ↧ {}", units.length(length)),
+                    Some(length) => {
+                        format!("{words} ↧ {}", units.length(length * since.along))
+                    }
                     None => words,
                 },
             ]));
@@ -747,6 +826,25 @@ impl<K: Kernel> HoleCalloutsOps<K> for Document<K> {
             )])),
             None => Err("a hole callout points at a hole: its round face or edge".to_owned()),
         }
+    }
+
+    fn hole_callout_sizes(&self, pick: &MeasurePick) -> Option<CalloutSizes> {
+        picked_faces(pick).iter().find_map(|face| {
+            let HoleFace { hole, .. } = HoleFace::of(face)?;
+            let entry = self.feature(hole.feature)?;
+            let FeatureDef::Hole(def) = &entry.def else {
+                return None;
+            };
+            let sizes = self.hole_input(def, &hole, pick).ok()?;
+            let (count, _) = self.holes_alike(def, &hole, &sizes, pick).ok()?;
+            Some(CalloutSizes {
+                count,
+                sizes,
+                wall: hole.wall(),
+                counterbore: hole.part("cbore_wall"),
+                countersink: hole.part("csink"),
+            })
+        })
     }
 
     fn hole_callout_anchor(
@@ -856,5 +954,67 @@ mod tests {
         assert_eq!(holes[0].axis.unwrap().0, [2.0, 0.0, 0.0]);
         assert_eq!(holes[0].wall.as_ref().unwrap().1, 3.0);
         assert_eq!(holes[1].axis.unwrap().0, [7.0, 0.0, 0.0]);
+    }
+
+    /// A piece of a modeled thread on hole F3's wall, its axis along Z
+    /// through `at`.
+    fn thread_piece(name: &str, at: [f64; 2]) -> mitcad_model_drawing::annotate::RoundFace {
+        mitcad_model_drawing::annotate::RoundFace {
+            face: name.parse().unwrap(),
+            names: vec![name.parse().unwrap()],
+            origin: [at[0], at[1], 0.0],
+            axis: [0.0, 0.0, 1.0],
+            radius: 3.4,
+        }
+    }
+
+    #[test]
+    fn a_modeled_threads_crests_give_the_axis_where_no_wall_is_left() {
+        // mitcad#7032: the crest off the wall, on the hole, a pattern's
+        // copy, a mirror's copy of the hole and one of the copy.
+        let geometry = BodyGeometry {
+            cylinders: vec![
+                thread_piece("F3:low_thread(F3:hole0.wall)#0", [60.0, 0.0]),
+                thread_piece("F3:thread(F3:hole0.wall)#7", [60.0, 0.0]),
+                thread_piece("F4:inst1(F3:thread(F3:hole0.wall)#7)", [0.0, 60.0]),
+                thread_piece("F6:inst1(F3:high_thread(F3:hole0.wall)#0)", [-60.0, 0.0]),
+                thread_piece(
+                    "F6:inst1(F4:inst1(F3:high_thread(F3:hole0.wall)#0))",
+                    [0.0, -60.0],
+                ),
+            ],
+            ..BodyGeometry::default()
+        };
+        let holes = holes_on(&geometry, FeatureUid(3));
+        assert_eq!(holes.len(), 4);
+        assert!(holes.iter().all(|h| h.wall.is_none() && h.axis.is_some()));
+        let circle = circle_of(&holes.iter().collect::<Vec<_>>()).unwrap();
+        assert!((circle.diameter - 120.0).abs() < 1e-9, "{circle:?}");
+        assert!(circle.spacing.is_some_and(|even| even.full), "{circle:?}");
+    }
+
+    #[test]
+    fn a_hole_without_a_round_face_is_counted_and_has_no_circle() {
+        let rounded: FaceName = "F4:inst3(F5:thread(F3:hole0.wall)#7)".parse().unwrap();
+        let geometry = BodyGeometry {
+            cylinders: vec![
+                thread_piece("F3:thread(F3:hole0.wall)#7", [60.0, 0.0]),
+                thread_piece("F4:inst1(F3:thread(F3:hole0.wall)#7)", [0.0, 60.0]),
+                thread_piece("F4:inst2(F3:thread(F3:hole0.wall)#7)", [-60.0, 0.0]),
+            ],
+            curved: vec![mitcad_model_drawing::annotate::CurvedFace {
+                face: rounded.clone(),
+                names: vec![rounded],
+                surface: SurfaceGeometry::Other {
+                    kind: "bspline".to_owned(),
+                },
+            }],
+            ..BodyGeometry::default()
+        };
+        let holes = holes_on(&geometry, FeatureUid(3));
+        assert_eq!(holes.len(), 4);
+        assert!(holes[3].axis.is_none());
+        assert!(circle_of(&holes.iter().collect::<Vec<_>>()).is_none());
+        assert!(circle_of(&holes[..3].iter().collect::<Vec<_>>()).is_some());
     }
 }

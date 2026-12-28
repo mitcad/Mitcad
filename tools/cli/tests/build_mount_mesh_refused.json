@@ -15,12 +15,21 @@
   {"cmd": "activate_component", "component": "Root"},
   {"expect": {"body": "F3.b0", "bbox": {"min": [0, 0, 0], "max": [60, 40, 20]}, "tolerance": 1e-6}},
 
-  {"comment": "Refused in words, nothing changed: the setup, the holes of a face, the mount."},
+  {"comment": "Refused in words, nothing changed: the setup and the mount; the query of its holes finds none."},
   {"expect": {"command": {"cmd": "build_mount_setup", "component": "Meshed",
                           "face": {"body": "F3.b0", "face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"},
                           "holes": [{"body": "F3.b0", "face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"}]},
               "error_contains": "Meshed is a mesh: needs a model with a solid to be mounted"}},
+  {"expect": {"command": {"cmd": "build_mount", "component": "Meshed",
+                          "at": {"occurrence": "O1", "point": [30, 0, 10], "offset": 10, "from": "a"}},
+              "error_contains": "Meshed is a mesh: needs a model with a solid to be mounted"}},
   {"expect": {"query": {"query": "build_mount_holes", "component": "Meshed"},
               "result": {"setup": false, "count": 0}}},
-  {"expect": {"query": {"query": "build_mounts"}, "result": {"count": 0}}}
+  {"expect": {"query": {"query": "build_mounts"}, "result": {"count": 0}}},
+
+  {"comment": "The block, a solid of the root component (C0): its face is taken as the mount face, and only the hole picked, the same flat face, is refused."},
+  {"expect": {"command": {"cmd": "build_mount_setup", "component": "C0",
+                          "face": {"body": "F2.b0", "face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"},
+                          "holes": [{"body": "F2.b0", "face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"}]},
+              "error_contains": "a mount hole is a round edge or a hole's round face; the face picked is not round"}}
 ]

@@ -78,10 +78,12 @@
   {"expect": {"query": {"query": "simulation_check", "study": "Small"}, "result": {"ready": false, "problems": [
     "body Body1 is of rubber, which needs large displacements: turn them on",
     "contact Groove: a contact that opens and slides needs large displacements in a nonlinear study; turn them on, make it bonded or suppress it"]}}},
+  {"comment": "A linear study tells two things of the rubber: that its stiffness is that of a small stretch, and that its Poisson's ratio, 0.49975 by C10 and the bulk modulus, spoils the principal stresses, which the first does not say (mitcad#6634)."},
   {"cmd": "add_simulation_study", "name": "Linear", "bodies": ["F2.b0"],
     "materials": [{"body": "F2.b0", "material": "seal"}],
     "supports": [{"name": "Held", "faces": ["F2:start(r{c1})"], "type": "fixed"}],
     "loads": [{"name": "Push", "faces": ["F2:end(r{c1})"], "type": "force", "force": [0, -0.01, 0]}]},
   {"expect": {"query": {"query": "simulation_check", "study": "Linear"}, "result": {"ready": true, "notes": [
-    "rubber (Body1) is calculated by its stiffness at a small stretch: the results hold only where it stretches by a few percent; a nonlinear study follows its law"]}}}
+    "rubber (Body1) is calculated by its stiffness at a small stretch: the results hold only where it stretches by a few percent; a nonlinear study follows its law",
+    "a Poisson's ratio of 0.45 or more makes the principal stresses and stress components unreliable (Body1): the largest principal stress reads about 5 % too high at 0.45, 70 % at 0.495 and many times too high nearer to 0.5. The von Mises stress and the displacements are reliable"]}}}
 ]

@@ -34,6 +34,8 @@ table of its sizes.
 - **Material Library…**, **Printer Library…** and **Process Library…**
   open the Materials, Printers and Processes managers on My library,
   also with no design open (refer to [Where print items live](appearances-and-rendering.md#where-print-items-live)).
+  **Machine Library…** and **Tool Library…** open the CNC Libraries window
+  on its Machines and Tools tabs (refer to [Where CNC items live](appearances-and-rendering.md#where-cnc-items-live)).
 - **Library Sources…** sets which component libraries MitCad uses, and
   fetches them.
 
@@ -229,8 +231,28 @@ still places a single component at once, and one click followed by
 **Mount Frame** chooses the frame when the component has several,
 **Rotate** turns the component about the frame, **Offset** leaves a gap
 and **Flip** takes the other end of the hole. **Automatic**, the first
-choice, places the component by its first frame, or beside a wall board
-as described below.
+choice, takes the frame that fits what you click, as described next, or
+places the component beside a wall board as described below.
+
+**The end that fits.** A component with several ends, such as a fitting
+with a press end and a threaded end, goes in by the end that fits the place
+you click:
+
+1. an end whose thread fits the thread there;
+2. an end that fits there by its diameter, such as a press end on a pipe;
+3. the first end of the right kind.
+
+You do not have to hit the hole itself. A click on the outer edge or the
+outside of a collar counts for its hole too, and a click on a pipe's end
+for its outside, its thread and its bore. The view highlights the place the
+component goes to. Before you click, the component turns to the end that
+fits as you move the pointer from one place to another. The panel says
+which end it took and why, for example `By its frame End B, into a hole:
+its thread fits G 1` or `By its frame End A, onto a shaft: its diameter
+fits`.
+
+To go in by another end, choose it in **Mount Frame**. It then stays,
+whatever you click, until you choose **Automatic** again.
 
 **Retaining rings and keys.** A ring or a key that is made for a
 standard's groove goes into a groove made with **Shaft Groove** when you
@@ -265,6 +287,10 @@ material, stay as you chose them. The panel also says what chose the size:
   without a thread they take the size whose thread the hole is drilled or
   bored for. A socket, an elbow or a cap that goes onto a pipe takes its
   size from the pipe's end in the same way.
+- **Press ends** and other ends without a thread that go onto a pipe or a
+  shaft take the smallest size that goes on, with at most 0.5 mm to spare.
+  The panel then shows `Size by the round end's diameter: 22`. The size of
+  the component's other end stays as it is.
 
 Click another hole and the size follows. To keep a size, choose it in the
 panel: it then stays, whatever hole you click. A size that came with the
@@ -284,7 +310,10 @@ that you choose.
 such as a pipe plug, goes into a threaded socket until its shoulder stands
 at the socket's rim, or as far out as the component's own default says. It
 does the same in a hole of any body, tapped or plain, and a socket goes the
-same way onto a pipe's end. The
+same way onto a pipe's end. When a component has a threaded end and another
+end, **Automatic** takes the threaded one for a thread, whichever of them
+comes first. A thread that is only a shape, with no thread feature, is not
+known as a thread: its diameter counts. The
 panel tells you when the two threads do not fit. To leave the joint more or
 less open afterwards, edit the joint and set its **Gap**: see [Joints and
 constraints](components-and-assemblies.md#joints-and-constraints).
@@ -310,7 +339,8 @@ turn or flip the board, to place it as on any other face instead.
 library comes with its origin and mount frames hidden, so that the view
 does not fill up with them; placing by them and **Joint** still work.
 Check **Show Origins** in **Place Component** to show them, or later
-choose **Show Origins** (or **Hide Origins**) on the component's row in
+choose **In the View › Show Origins** (or **Hide Origins**) on the
+component's row in
 the browser. The setting is the component's own and is saved with the
 design; it is not **View › Show › Origins**, which shows or hides the
 origins of the whole design.
@@ -694,6 +724,15 @@ later to get newer versions to select from. At the end, a report tells you
 what was updated, and what was not and why. Components that are already in a
 design keep their versions.
 
+A library, or a newer version of it, can need a newer MitCad than yours.
+MitCad then uses the newest version of the library that works in your
+MitCad, and tells you that a newer version needs a newer MitCad. When no
+version works, you see the components of the library and the text
+"… needs MitCad … or newer.", and you cannot insert or download them.
+**Version** marks such a version **(needs MitCad …)**. **Update** does not
+change a version that works to one that does not. To use the newer version,
+update MitCad.
+
 Each linked component keeps the library version that you selected for it.
 When you open the design, MitCad reads that version, also when the
 library has newer versions. Thus the design always rebuilds in the same
@@ -993,15 +1032,25 @@ that selects components.
 
 ### Community library
 
-The Community library of MitCad Cloud holds component libraries that
-other people share. Curators review each version before it is public.
+The Community library of MitCad Cloud holds MitCad's own component
+libraries and those that other people share. Curators review each version
+before it is public.
 While MitCad Cloud is on, **Insert from Library** lists its components
 when **Source** is **All sources** or **Community**, in the same tree of
-groups as your installed libraries, with the library's name and the
-badges **Community** and **Verified**. Each item shows its license and
-the conditions of the license. The licenses are CC0, CC-BY, CC-BY-SA,
-MIT, Apache, BSD and CERN-OHL. MitCad hides items without a license
-unless you ask for them.
+groups as your installed libraries, with the library's name. Each item
+shows its license and the conditions of the license. The licenses are
+CC0, CC-BY, CC-BY-SA, MIT, Apache, BSD and CERN-OHL. MitCad hides items
+without a license unless you ask for them.
+
+The word under the name of a component, and in its details, tells who made
+its library:
+
+- **MitCad**: the library is one of MitCad's own.
+- **Community**: somebody else made the library and shares it.
+
+**Verified** after the word means that the component has the verified mark
+in MitCad Cloud. In **Source**, **Community** lists the components of all
+these libraries, MitCad's own too.
 
 The components come in parts, so in a large library more of them appear
 while you look at the first ones. You can select a group, search or
@@ -1013,7 +1062,8 @@ window. Select **Update** to try again.
 When MitCad Cloud offers you its libraries for subscribers, the window
 has the check box **Show Pro and Enterprise libraries**. Select it to add
 these libraries to the list and their groups to the tree. Clear it to
-take them away.
+take them away, also the libraries that you downloaded. They stay on this
+computer, and your designs do not change.
 
 Before you get its library, a Community component shows its picture,
 the library's version and its number of sizes. **Version** lists the
@@ -1078,6 +1128,7 @@ At the end, a report tells you:
 - which libraries were updated, and to which version
 - which were not, and why: for example, the newer version needs a
   subscription
+- which newer versions need a newer MitCad
 - when your daily download limit is used up, which libraries are left and
   when you can download again
 
@@ -1131,8 +1182,11 @@ details tell you what the library needs before you select **Download**.
   subscription ends, also when you are signed out or offline. You can
   insert its components, change their size and options, and insert them as
   copies. MitCad does not remove it.
-- A version that is on your computer is always in the list, also when the
-  check box is clear.
+- When you clear the check box, the list does not show the libraries on
+  your computer that need a subscription. MitCad does not remove them:
+  select the check box to see them again, with your stars. The components
+  in your designs continue to work, and you can change their size and
+  version in **Components in This Design**.
 - **Version** shows a newer version as **(needs Pro or Enterprise)**.
   MitCad continues to use the version that you have until you select
   another.

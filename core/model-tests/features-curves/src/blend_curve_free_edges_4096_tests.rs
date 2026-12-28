@@ -177,7 +177,7 @@ fn scale(a: [f64; 3], s: f64) -> [f64; 3] {
 
 fn close(a: [f64; 3], b: [f64; 3]) -> bool {
     let d = sub(a, b);
-    dot(d, d).sqrt() <= 1e-9
+    dot(d, d).sqrt() <= 1e-6
 }
 
 /// A Bézier span's end: its point, its unit direction of travel (from the

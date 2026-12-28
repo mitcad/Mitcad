@@ -50,7 +50,6 @@ mark
 hold-logged '^Datum xy at '
 wait-log '^Pick list at [0-9]+,[0-9]+: [0-9]+ items: face F1:top of F1[.]b0 \[Body1: Face\]; plane F2 \[Plane1\]; plane xy \[Origin: XY\]'
 wait-log '^Pick list row [0-9]+ plane xy \[Origin: XY\] at '
-screenshot '${MITCAD_TEST_WORK}/pick-list-sketch-plane-open.png'
 click-logged '^Pick list row [0-9]+ plane xy '
 wait-log '^Pick list chose plane xy '
 wait-log '^Sketch started on xy, origin ' 20
@@ -108,7 +107,6 @@ wait-idle
 mark
 hold-logged '^Datum xy at '
 wait-log '^Pick list row [0-9]+ plane xy \[Origin: XY\] at '
-screenshot '${MITCAD_TEST_WORK}/pick-list-sketch-plane-transparent.png'
 click-logged '^Pick list row [0-9]+ plane xy '
 wait-log '^Pick list chose plane xy '
 wait-log '^Sketch started on xy, origin ' 20

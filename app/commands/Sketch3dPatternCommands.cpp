@@ -427,7 +427,7 @@ QVector<InputDef> rectangularRows(const Controller& controller, bool edit) {
             .withTooltip(QObject::tr("Spacing: from one copy to the next. Extent: from the first copy to the last"))
             .withVisible(used),
         checkInput(symmetric, QObject::tr("Symmetric %1").arg(n), false)
-            .withTooltip(QObject::tr("Copies on both sides of the original (an odd quantity)"))
+            .withTooltip(QObject::tr("Copies on both sides of the original, an odd quantity"))
             .withVisible(used),
         flipInput(QStringLiteral("flip") + k, QObject::tr("Flip %1").arg(n))
             .withTooltip(QObject::tr("Copies the other way along the direction"))

@@ -593,7 +593,8 @@ void CloudSection::finishCheck(const QString& address, const QJsonObject& answer
   setStatus(text, !ok);
   showFixes(cls);
   qInfo().noquote() << QStringLiteral("Cloud check %1: %2")
-                           .arg(address, cls.isEmpty() ? text : QStringLiteral("%1: %2").arg(cls, text));
+                           .arg(address, cls.isEmpty() ? logname::text(text)
+                                                       : QStringLiteral("%1: %2").arg(cls, logname::text(text)));
   emit checked();
 }
 
@@ -699,7 +700,8 @@ bool askTrustServer(QWidget* parent, const QString& host, int port) {
     if (!cls.isEmpty()) {
       text->setText(QCoreApplication::translate("CloudSection", "Could not fetch the identity of %1: %2")
                         .arg(host, errorMessageOf(scan)));
-      qInfo().noquote() << QStringLiteral("Trust This Server: %1 failed (%2): %3").arg(host, cls, errorMessageOf(scan));
+      qInfo().noquote() << QStringLiteral("Trust This Server: %1 failed (%2): %3")
+                               .arg(host, cls, logname::text(errorMessageOf(scan)));
       return;
     }
     QStringList lines;
@@ -785,7 +787,8 @@ bool askTrustServer(QWidget* parent, const QString& host, int port) {
   const QJsonObject answer = trustTask->answer();
   delete trustTask;
   if (!errorClassOf(answer).isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Trust This Server: %1 refused: %2").arg(host, errorMessageOf(answer));
+    qInfo().noquote() << QStringLiteral("Trust This Server: %1 refused: %2")
+                             .arg(host, logname::text(errorMessageOf(answer)));
     sheetWarning(parent, QCoreApplication::translate("CloudSection", "Trust This Server"), errorMessageOf(answer));
     return false;
   }

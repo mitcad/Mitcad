@@ -289,7 +289,7 @@ fn released_values(
         .iter()
         .filter(|(_, id)| !part_options::is_bound(&state.parameters, **id, part))
         .map(|(name, _)| name.as_str());
-    let length = part_options::length_parameter(source.build.as_ref());
+    let length = source.length_parameter().map(str::to_owned);
     part_options::released(&design.configurations, own, given, row, length.as_deref())
 }
 
@@ -309,7 +309,7 @@ pub(super) fn check_change(
         .filter(|(_, value)| value.is_some())
         .map(|(option, _)| option.clone())
         .collect();
-    let length = part_options::length_parameter(source.build.as_ref());
+    let length = source.length_parameter().map(str::to_owned);
     part_options::check_given(&label, configured, &given, length.as_deref()).map_err(invalid)?;
     if let Some(row) = &change.config {
         let kept: BTreeSet<String> = bound
@@ -482,6 +482,7 @@ pub(super) fn file_source(
         supplier_url: String::new(),
         rows: BTreeMap::new(),
         section: None,
+        piping: None,
     })
 }
 
@@ -652,7 +653,14 @@ impl<K: Kernel> Document<K> {
         reuse: bool,
     ) -> Result<Inserted, ModelError> {
         let parts = super::design_parts::chosen_parts(read, part.part.as_deref())?;
-        let source = LibrarySourceDef::from_library(SourceId(0), read).map_err(invalid)?;
+        let mut source = LibrarySourceDef::from_library(SourceId(0), read).map_err(invalid)?;
+        // What the Piping tool reads of the placed part (mitcad#7161).
+        source.piping = self.library_piping(&LibraryRequest {
+            library: read.library.clone(),
+            url: read.url.clone(),
+            rev: read.rev.clone(),
+            component: read.component.clone(),
+        });
         // A design whose components are joined (a hinge), linked: with its
         // components and joints, read in the options (mitcad#2948), as
         // without options (mitcad#2911).
@@ -788,7 +796,7 @@ impl<K: Kernel> Document<K> {
         // Values that no row of the table has together are refused
         // (mitcad#6281).
         if !options.own_values {
-            let length = part_options::length_parameter(source.build.as_ref());
+            let length = source.length_parameter().map(str::to_owned);
             let given: BTreeSet<String> = parameters.keys().cloned().collect();
             part_options::check_given(&source.label(), &configured, &given, length.as_deref())
                 .map_err(invalid)?;
@@ -914,6 +922,8 @@ impl<K: Kernel> Document<K> {
         // The design's joints between two of the parts made (mitcad#2948).
         let joints =
             super::design_parts::part_joints(self, &configured.state, &path, &parts, &all_parts)?;
+        // The overlaps the design accepts (mitcad#7242).
+        let overlaps = configured.state.overlaps_for_links();
         let label = format!("Insert {}", label.unwrap_or_else(|| wanted.clone()));
         self.apply(|state| {
             state.library_sources.keep(&source);
@@ -974,6 +984,7 @@ impl<K: Kernel> Document<K> {
                     board: None,
                     references: linked,
                     policy: true,
+                    overlaps: overlaps.clone(),
                 });
                 component.library = reference
                     .clone()
@@ -1815,6 +1826,9 @@ impl<K: Kernel> Document<K> {
         changes: &[LibraryChange],
     ) -> Result<Vec<String>, ModelError> {
         let mut planned = Vec::with_capacity(changes.len());
+        // The bodies the parts' designs show that could not be built
+        // (mitcad#7200).
+        let mut unbuilt = Vec::new();
         for change in changes {
             let c = self
                 .state
@@ -1842,8 +1856,9 @@ impl<K: Kernel> Document<K> {
             let read = self
                 .library_source(&request)
                 .map_err(|e| invalid(format!("{}: {e}", c.name)))?;
-            let source = LibrarySourceDef::from_library(SourceId(0), &read)
+            let mut source = LibrarySourceDef::from_library(SourceId(0), &read)
                 .map_err(|e| invalid(format!("{}: {e}", c.name)))?;
+            source.piping = self.library_piping(&request);
             if let Some(row) = &change.config {
                 let design = source
                     .design
@@ -1892,15 +1907,23 @@ impl<K: Kernel> Document<K> {
             };
             // The materials and appearances the source gives its bodies at
             // the version and row (mitcad#1923).
-            let looks = match configured_part(&self.state, part, &source, change.config.as_deref())
+            let own = bodies.as_deref().unwrap_or(&[]);
+            let configured = configured_part(&self.state, part, &source, change.config.as_deref());
+            // What another reading left there.
+            let _ = self.take_unbuilt_bodies();
+            let looks = configured
+                .as_ref()
+                .map_err(ModelError::clone)
                 .and_then(|configured| {
-                    self.part_looks(
-                        &configured,
-                        &source,
-                        &library_origin(&source),
-                        bodies.as_deref().unwrap_or(&[]),
-                    )
-                }) {
+                    self.part_looks(configured, &source, &library_origin(&source), own)
+                });
+            // Its bodies there that could not be built (mitcad#7200).
+            if let (Ok(configured), false) =
+                (&configured, matches!(looks, Err(ModelError::Cancelled)))
+            {
+                unbuilt.extend(self.options_unbuilt_lines(&c.name, configured, &read.path, own)?);
+            }
+            let looks = match looks {
                 Ok(looks) => Some(looks),
                 Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
                 Err(e) => {
@@ -1969,6 +1992,7 @@ impl<K: Kernel> Document<K> {
                 }
                 lines.push(line);
             }
+            lines.extend(unbuilt);
             Ok((label, lines))
         })
     }
@@ -1981,7 +2005,9 @@ impl<K: Kernel> Document<K> {
     /// link made before mitcad#1921 (`ExternalLink::looks` false) takes
     /// the materials of its file once, even when the file is unchanged. The
     /// design policies the files give go into `policies` (mitcad#6600: an
-    /// unchanged file's for a link that did not take it yet).
+    /// unchanged file's for a link that did not take it yet). A body the
+    /// changed design shows in the part's row and values that could not be
+    /// built is named with the reason in a line of its own (mitcad#7200).
     pub(super) fn options_file_updates(
         &self,
         base: Option<&Path>,
@@ -2028,7 +2054,7 @@ impl<K: Kernel> Document<K> {
                     && let Ok((design, _)) = crate::file::load_state_at(&text, &resolved)
                     && let Some(taken) = policy_to_take(&design, c.uid, link, false)
                 {
-                    messages.extend(self.state.taken_policy_line(taken, &link.path));
+                    messages.extend(self.state.taken_policy_line(&taken, &link.path));
                     policies.push(taken);
                 }
                 if !link.looks {
@@ -2072,14 +2098,31 @@ impl<K: Kernel> Document<K> {
                 Ok((source, policy)) => {
                     messages.push(format!("{} is updated from {}", c.name, link.path));
                     policies.extend(policy);
+                    // What another reading left there.
+                    let _ = self.take_unbuilt_bodies();
                     let looks = self.update_looks(part, &source, &origin, &c.name, messages)?;
+                    let mut unbuilt = Vec::new();
                     // Its sketches and construction geometry read again in
                     // its row and values (mitcad#4271); a part whose values
                     // the changed design's rules refuse fails with the rule
                     // and keeps them as they were.
                     let references = match configured_part(&self.state, part, &source, None) {
                         Ok(configured) => {
-                            match self.options_reference_update(&self.state, c.uid, &configured) {
+                            let read =
+                                self.options_reference_update(&self.state, c.uid, &configured);
+                            // The part leaves out what its design cannot
+                            // build (mitcad#7200). A design that gives its
+                            // bodies nothing and brings no sketches was not
+                            // evaluated above.
+                            if !matches!(read, Err(ModelError::Cancelled)) {
+                                unbuilt = self.options_unbuilt_lines(
+                                    &c.name,
+                                    &configured,
+                                    &link.path,
+                                    &[],
+                                )?;
+                            }
+                            match read {
                                 Ok(Some((update, lines))) => {
                                     messages.extend(lines);
                                     Some(update)
@@ -2091,6 +2134,7 @@ impl<K: Kernel> Document<K> {
                         }
                         Err(_) => None,
                     };
+                    messages.extend(unbuilt);
                     updates.push(OptionsUpdate {
                         component: c.uid,
                         part,
@@ -2107,6 +2151,30 @@ impl<K: Kernel> Document<K> {
             }
         }
         Ok(updates)
+    }
+
+    /// A line for each body the design `configured` (that of the component
+    /// `name`, linked with options, in its row and values, read from
+    /// `path`) shows and could not build (mitcad#7200): of the evaluation
+    /// that read it just now, else of one made for them. `only`: the
+    /// component's bodies by name when it is one part of a library design of
+    /// several parts (mitcad#2909), else empty.
+    fn options_unbuilt_lines(
+        &self,
+        name: &str,
+        configured: &DocState,
+        path: &str,
+        only: &[String],
+    ) -> Result<Vec<String>, ModelError> {
+        if !self.linked_design_evaluated() {
+            self.recompute_linked(configured, path)?;
+        }
+        let unbuilt = self.take_unbuilt_bodies().unwrap_or_default();
+        Ok(unbuilt
+            .iter()
+            .filter(|body| body.is_one_of(only))
+            .map(|body| body.line(name))
+            .collect())
     }
 
     /// Library parts with options linked before mitcad#1921 (part of

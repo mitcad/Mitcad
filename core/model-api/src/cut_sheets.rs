@@ -44,6 +44,8 @@ use super::dispatch::named_enum;
 use super::drawings::{Shown, groups_json, pens_json};
 use super::prelude::*;
 use mitcad_model::Document;
+use mitcad_model::cam::CamValue;
+use mitcad_model::cam::nest::{PartGrain, StockGrain};
 use mitcad_model::datum::{CurveGeometry, Vec3};
 use mitcad_model::features::OccurrencePath;
 use mitcad_model::ids::{BodyUid, ComponentUid};
@@ -54,7 +56,8 @@ use mitcad_model_build::prelude::*;
 use mitcad_model_drawing::bspline::Spline2;
 use mitcad_model_drawing::cut_sheet::{self, BendLine, OutlineLoop, PartView, Piece, PlacedPart};
 use mitcad_model_drawing::cut_sheet_def::{
-    self as def, CutMark, CutPart, CutSheet, DEFAULT_HEIGHT, DEFAULT_WIDTH, MAX_COUNT, MarkKind,
+    self as def, CutMark, CutOffcut, CutPart, CutSheet, DEFAULT_HEIGHT, DEFAULT_WIDTH, MAX_COUNT,
+    MarkKind,
 };
 use mitcad_model_drawing::def::{Drawing, DrawingSheet, DrawingUid, Subject, SubjectBody};
 use mitcad_model_drawing::shared::SharedDrawing;
@@ -63,6 +66,10 @@ use mitcad_vec3::{cross, dot, unit_div as unit};
 
 // The cutting paths and the plasma program (mitcad#2553).
 pub(super) mod cutting;
+// Where a part's kerf comes from, and the material and the nesting of the
+// parts (mitcad#7222).
+mod kerf;
+mod packing;
 // Parts nested on stock sheets for a CNC router, a setup per sheet and
 // the job's PDF (mitcad#3362).
 pub(super) mod nest;
@@ -71,8 +78,6 @@ fn yes() -> bool {
     true
 }
 
-/// The room left between parts placed automatically, mm.
-const GAP: f64 = 5.0;
 /// The side of the box a part that cannot be worked out keeps, mm.
 const BROKEN_BOX: f64 = 30.0;
 
@@ -89,6 +94,9 @@ pub(super) enum PartBody {
         occurrence: Option<OccurrencePath>,
         #[serde(default)]
         count: Option<u32>,
+        /// Its grain (mitcad#7222); a BUILD panel's own when left out.
+        #[serde(default)]
+        grain: Option<PartGrain>,
     },
 }
 
@@ -103,9 +111,9 @@ pub(super) struct AddCutSheetCommand {
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
-    width: Option<f64>,
+    width: Option<CamValue>,
     #[serde(default)]
-    height: Option<f64>,
+    height: Option<CamValue>,
     #[serde(default)]
     bodies: Vec<PartBody>,
     #[serde(default)]
@@ -113,16 +121,31 @@ pub(super) struct AddCutSheetCommand {
     /// The bodies' Flat Patterns (mitcad#1980).
     #[serde(default)]
     flat: bool,
-    /// The cutting beam's width (mitcad#1939).
-    #[serde(default)]
-    kerf: Option<f64>,
-    /// The parts placed by nesting (mitcad#1939).
+    /// The cutting beam's width (mitcad#1939), 0 for none; null or left
+    /// out: From Rules, each part's own Sheet Rules' (mitcad#7222).
+    #[serde(default, deserialize_with = "present")]
+    kerf: Option<Option<CamValue>>,
+    /// The parts placed by nesting (mitcad#1939), those that do not fit on
+    /// further sheets (mitcad#7222).
     #[serde(default)]
     nest: bool,
-    /// The room between nested parts and from the sheet's edges, mm
-    /// (mitcad#2553); 5 when left out.
+    /// The room between nested parts and from the sheet's edges
+    /// (mitcad#2553); 5 mm when left out.
     #[serde(default)]
-    gap: Option<f64>,
+    gap: Option<CamValue>,
+    /// The room from the sheet's edges when it is not `gap` (mitcad#7222).
+    #[serde(default)]
+    edge: Option<CamValue>,
+    /// The most sheets the nesting may take; as many as needed when left
+    /// out.
+    #[serde(default)]
+    sheets: Option<u32>,
+    /// Which way the material's grain runs.
+    #[serde(default)]
+    grain: StockGrain,
+    /// The offcut the first sheet is cut from: a closed sketch profile.
+    #[serde(default)]
+    offcut: Option<CutOffcut>,
     /// The plasma torch's settings (mitcad#2553); the defaults when left
     /// out.
     #[serde(default)]
@@ -137,12 +160,18 @@ pub(super) struct EditCutSheetCommand {
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
-    width: Option<f64>,
+    width: Option<CamValue>,
     #[serde(default)]
-    height: Option<f64>,
-    /// The cutting beam's width, 0 for none (mitcad#1939).
+    height: Option<CamValue>,
+    /// The cutting beam's width, 0 for none (mitcad#1939); null: From Rules
+    /// (mitcad#7222).
+    #[serde(default, deserialize_with = "present")]
+    kerf: Option<Option<CamValue>>,
     #[serde(default)]
-    kerf: Option<f64>,
+    grain: Option<StockGrain>,
+    /// The offcut the sheet is cut from; null for a whole sheet.
+    #[serde(default, deserialize_with = "present")]
+    offcut: Option<Option<CutOffcut>>,
     /// The plasma torch's settings that change (mitcad#2553); the others
     /// stay.
     #[serde(default)]
@@ -194,6 +223,27 @@ pub(super) struct EditPartCommand {
     /// The sketches marked on it (mitcad#1939), in place of its marks.
     #[serde(default)]
     marks: Option<Vec<CutMark>>,
+    /// Its grain (mitcad#7222); null: a BUILD panel's own, else free.
+    #[serde(default, deserialize_with = "present")]
+    grain: Option<Option<PartGrain>>,
+}
+
+/// `nest_cut_sheet`: the parts of a cut sheet nested, those that do not fit
+/// on further sheets (mitcad#1939, mitcad#7222).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct NestCommand {
+    drawing: String,
+    /// The room between the parts and from the edges; as it was nested
+    /// last when left out, 5 mm the first time.
+    #[serde(default)]
+    gap: Option<CamValue>,
+    /// The room from the edges when it is not `gap`.
+    #[serde(default)]
+    edge: Option<CamValue>,
+    /// The most sheets it may take; as many as needed when left out.
+    #[serde(default)]
+    sheets: Option<u32>,
 }
 
 /// `export_cut_sheet`: the file and its format (from its extension when
@@ -263,12 +313,8 @@ named_enum! {
         },
         "export_cut_sheet" => Export(Box<ExportCutSheetCommand>),
         "export_face_dxf" => ExportFace(Box<ExportFaceDxfCommand>),
-        // The parts laid out by simple automatic nesting (mitcad#1939).
-        "nest_cut_sheet" => Nest {
-            drawing: String,
-            #[serde(default)]
-            gap: Option<f64>,
-        },
+        // The parts laid out by nesting (mitcad#1939).
+        "nest_cut_sheet" => Nest(Box<NestCommand>),
         // The plasma program written to a file (mitcad#2553).
         "post_cut_sheet" => Post(Box<cutting::PostCutSheetCommand>),
     }
@@ -295,6 +341,8 @@ pub(super) struct PartEdit {
     pub(super) face: Option<Option<FaceName>>,
     /// The sketches marked on it (mitcad#1939).
     pub(super) marks: Option<Vec<CutMark>>,
+    /// Its grain (mitcad#7222).
+    pub(super) grain: Option<Option<PartGrain>>,
 }
 
 /// A part laid out on its sheet.
@@ -313,12 +361,32 @@ struct PartState {
     missing: bool,
     off_sheet: bool,
     overlaps: Vec<u32>,
+    /// How wide its cut is, and from where (mitcad#7222).
+    kerf: kerf::PartKerf,
 }
 
 /// A cut sheet's parts laid out, with what is wrong with them.
 struct Layout {
     parts: Vec<PartState>,
     warnings: Vec<String>,
+    /// What it is cut from (mitcad#7222); a stand-in when that has a
+    /// problem.
+    material: packing::Material,
+    /// The sheet's own kerf; none when it is From Rules.
+    own_kerf: Option<f64>,
+    /// Why its material or its kerf cannot be worked out: nothing is
+    /// written then. Among the warnings too.
+    problems: Vec<String>,
+}
+
+impl Layout {
+    /// Refused while the material or the kerf has a problem.
+    fn check(&self) -> Result<(), ApiError> {
+        match self.problems.first() {
+            Some(problem) => Err(ApiError(problem.clone())),
+            None => Ok(()),
+        }
+    }
 }
 
 /// The sheet box of a part, or a box about its place when it is not
@@ -363,14 +431,16 @@ fn loops_json(loops: &[OutlineLoop]) -> Value {
     )
 }
 
-/// The name a new cut sheet takes in a component's Drawings folder.
-fn next_name(drawings: &[SharedDrawing], component: ComponentUid) -> String {
+/// The name a new cut sheet takes in a component's Drawings folder, none of
+/// those `given` to others made with it.
+fn next_name(drawings: &[SharedDrawing], component: ComponentUid, given: &[String]) -> String {
     (1..)
         .map(|n| format!("CutSheet{n}"))
         .find(|name| {
-            !drawings
-                .iter()
-                .any(|d| d.component == component && d.name == *name)
+            !given.contains(name)
+                && !drawings
+                    .iter()
+                    .any(|d| d.component == component && d.name == *name)
         })
         .expect("a free name")
 }
@@ -401,34 +471,6 @@ fn largest(faces: &[(FaceName, f64, Vec3)]) -> Option<(FaceName, Vec3)> {
         });
     }
     best.map(|(face, _, normal)| (face.clone(), *normal))
-}
-
-/// A free place on a sheet for a box of `size` among the boxes there, in
-/// rows from the top left; beside the sheet when there is none.
-fn free_place(width: f64, height: f64, taken: &[(P2, P2)], size: P2) -> P2 {
-    let step = GAP.max(width.max(height) / 200.0);
-    let half = [size[0] / 2.0, size[1] / 2.0];
-    let free = |c: P2| {
-        taken.iter().all(|(lo, hi)| {
-            c[0] + half[0] + GAP <= lo[0]
-                || c[0] - half[0] - GAP >= hi[0]
-                || c[1] + half[1] + GAP <= lo[1]
-                || c[1] - half[1] - GAP >= hi[1]
-        })
-    };
-    let mut y = height - GAP - half[1];
-    while y >= GAP + half[1] {
-        let mut x = GAP + half[0];
-        while x <= width - GAP - half[0] {
-            if free([x, y]) {
-                return [x, y];
-            }
-            x += step;
-        }
-        y -= step;
-    }
-    let right = taken.iter().map(|(_, hi)| hi[0]).fold(width, f64::max);
-    [right + GAP + half[0], height - half[1]]
 }
 
 /// The document's methods of this module used across the api, as an
@@ -473,6 +515,17 @@ pub(super) trait CutSheetsOps<K: Kernel> {
     ) -> Result<Value, ApiError>;
 }
 
+/// Where new parts go.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Placing {
+    /// The first one's middle there, the others in free places.
+    At(P2),
+    /// Each in a free place.
+    Free,
+    /// Nowhere yet: they are nested next.
+    Nested,
+}
+
 /// The document's methods used only in this module.
 trait CutSheetsLocal<K: Kernel> {
     /// A part worked out: its body where it is placed, the face it lies
@@ -482,15 +535,15 @@ trait CutSheetsLocal<K: Kernel> {
     /// A cut sheet's parts laid out with their warnings.
     fn lay_out(&self, drawing: &Drawing) -> Layout;
 
-    /// New parts of bodies, `count` of each, placed at `at` (the first)
-    /// or in free places; with `flat` their Flat Patterns (mitcad#1980).
+    /// New parts of bodies, `count` of each, placed as `at` says; with
+    /// `flat` their Flat Patterns (mitcad#1980).
     fn new_parts(
         &self,
         drawing: &Drawing,
         bodies: &[PartBody],
         face: Option<&FaceName>,
         count: Option<u32>,
-        at: Option<P2>,
+        at: Placing,
         flat: bool,
     ) -> Result<Vec<CutPart>, ApiError>;
 
@@ -506,16 +559,6 @@ trait CutSheetsLocal<K: Kernel> {
     fn export_face_dxf(&self, command: &ExportFaceDxfCommand) -> Result<Value, ApiError>;
 }
 
-/// A kerf as a cut sheet keeps it: none for 0 (mitcad#1939).
-/// The room between nested parts as given, or the default (mitcad#2553).
-fn check_gap(gap: Option<f64>) -> Result<f64, ApiError> {
-    let gap = gap.unwrap_or(GAP);
-    if !gap.is_finite() || gap < 0.0 {
-        return Err(ApiError(format!("the gap must not be negative, got {gap}")));
-    }
-    Ok(gap)
-}
-
 /// Torch settings as given, if they can cut (mitcad#2553).
 fn check_cutting(
     cutting: Option<mitcad_cam::sheet_cut::PlasmaSettings>,
@@ -524,16 +567,6 @@ fn check_cutting(
         settings.check().map_err(|e| ApiError(e.message))?;
     }
     Ok(cutting)
-}
-
-fn check_kerf(kerf: Option<f64>) -> Result<Option<f64>, ApiError> {
-    match kerf {
-        None => Ok(None),
-        Some(k) if (0.0..10.0).contains(&k) => Ok((k > 0.0).then_some(k)),
-        Some(k) => Err(ApiError(format!(
-            "the kerf must be from 0 to 10 mm, got {k}"
-        ))),
-    }
 }
 
 /// How far a face may bend two ways and still be laid flat as a cylinder or
@@ -785,39 +818,6 @@ fn face_only_view<K: Kernel>(
         .map_err(|e| refused(format!("This face cannot be written alone: {e}."), &e))
 }
 
-/// Every part of a cut sheet placed by simple automatic nesting
-/// (mitcad#1939, [`cut_sheet::nest`]); a part that cannot be worked out
-/// keeps its place.
-fn nest_parts<K: Kernel>(
-    doc: &Document<K>,
-    drawing: &mut Drawing,
-    gap: f64,
-) -> Result<(), ApiError> {
-    let component = drawing.component;
-    let Some(cut) = drawing.cut_sheet.as_mut() else {
-        return Err(ApiError(format!("{} is not a cut sheet", drawing.name)));
-    };
-    let mut sizes = Vec::new();
-    let mut nested = Vec::new();
-    for (i, part) in cut.parts.iter().enumerate() {
-        if let Ok(view) = doc.part_view(component, part)
-            && let Some((lo, hi)) = view.outline.bounds()
-        {
-            sizes.push((hi[0] - lo[0], hi[1] - lo[1]));
-            nested.push(i);
-        }
-    }
-    for (k, (place, degrees)) in cut_sheet::nest(&sizes, cut.width, gap)
-        .into_iter()
-        .enumerate()
-    {
-        let part = &mut cut.parts[nested[k]];
-        part.place = place;
-        part.rotation = degrees;
-    }
-    Ok(())
-}
-
 impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
     fn part_view(&self, component: ComponentUid, part: &CutPart) -> Result<Arc<PartView>, String> {
         if part.flat {
@@ -1064,6 +1064,15 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
     fn lay_out(&self, drawing: &Drawing) -> Layout {
         let empty = CutSheet::default();
         let cut = drawing.cut_sheet.as_ref().unwrap_or(&empty);
+        let mut problems = Vec::new();
+        let material = packing::material(self, cut).unwrap_or_else(|e| {
+            problems.push(e);
+            packing::stand_in(cut)
+        });
+        let own_kerf = kerf::own(self, cut).unwrap_or_else(|e| {
+            problems.push(e);
+            Some(0.0)
+        });
         let mut parts: Vec<PartState> = cut
             .parts
             .iter()
@@ -1100,7 +1109,7 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
                 } else {
                     part.body.to_string()
                 };
-                let off_sheet = cut_sheet::off_sheet(&loops, cut.width, cut.height);
+                let off_sheet = material.left_by(&loops);
                 PartState {
                     part: part.clone(),
                     name,
@@ -1111,10 +1120,11 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
                     missing,
                     off_sheet,
                     overlaps: Vec::new(),
+                    kerf: kerf::part_kerf(self, own_kerf, part.body),
                 }
             })
             .collect();
-        let mut warnings = Vec::new();
+        let mut warnings = problems.clone();
         let mut pairs: Vec<(usize, usize)> = Vec::new();
         for (i, a) in parts.iter().enumerate() {
             for (j, b) in parts.iter().enumerate().skip(i + 1) {
@@ -1126,7 +1136,7 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
         for (i, j) in pairs {
             let (a, b) = (parts[i].part.id, parts[j].part.id);
             warnings.push(format!(
-                "part {a} ({}) overlaps part {b} ({})",
+                "component {a} ({}) overlaps component {b} ({})",
                 parts[i].name, parts[j].name
             ));
             parts[i].overlaps.push(b);
@@ -1135,18 +1145,26 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
         for state in &parts {
             match &state.view {
                 Err(e) if state.missing => warnings.push(format!(
-                    "part {} ({}) is missing: {e}",
+                    "component {} ({}) is missing: {e}",
                     state.part.id, state.name
                 )),
-                Err(e) => warnings.push(format!("part {} ({}): {e}", state.part.id, state.name)),
+                Err(e) => {
+                    warnings.push(format!("component {} ({}): {e}", state.part.id, state.name))
+                }
                 Ok(_) if state.off_sheet => warnings.push(format!(
-                    "part {} ({}) leaves the sheet",
+                    "component {} ({}) leaves the sheet",
                     state.part.id, state.name
                 )),
                 Ok(_) => {}
             }
         }
-        Layout { parts, warnings }
+        Layout {
+            parts,
+            warnings,
+            material,
+            own_kerf,
+            problems,
+        }
     }
 
     fn new_parts(
@@ -1155,13 +1173,13 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
         bodies: &[PartBody],
         face: Option<&FaceName>,
         count: Option<u32>,
-        at: Option<P2>,
+        at: Placing,
         flat: bool,
     ) -> Result<Vec<CutPart>, ApiError> {
         let check = |count: u32| {
             if count == 0 || count > MAX_COUNT {
                 Err(ApiError(format!(
-                    "a part is added 1 to {MAX_COUNT} times, not {count}"
+                    "a component is added 1 to {MAX_COUNT} times, not {count}"
                 )))
             } else {
                 Ok(count)
@@ -1175,22 +1193,24 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
         }
         if face.is_some() && flat {
             return Err(ApiError(
-                "a Flat Pattern part lies flat: it takes no face".to_owned(),
+                "a Flat Pattern lies flat: it takes no face".to_owned(),
             ));
         }
         let empty = CutSheet::default();
         let cut = drawing.cut_sheet.as_ref().unwrap_or(&empty);
-        let mut taken: Vec<(P2, P2)> = self.lay_out(drawing).parts.iter().map(part_box).collect();
+        let layout = self.lay_out(drawing);
+        let mut places = packing::FreePlaces::on(&layout);
         let mut next_id = cut.next_part_id();
         let mut out: Vec<CutPart> = Vec::new();
         for input in bodies {
-            let (text, occurrence, own_count) = match input {
-                PartBody::Named(text) => (text, None, None),
+            let (text, occurrence, own_count, grain) = match input {
+                PartBody::Named(text) => (text, None, None, None),
                 PartBody::Placed {
                     body,
                     occurrence,
                     count,
-                } => (body, occurrence.clone(), *count),
+                    grain,
+                } => (body, occurrence.clone(), *count, *grain),
             };
             let count = match own_count {
                 Some(own) => check(own)?,
@@ -1206,25 +1226,24 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
                 rotation: 0.0,
                 flat,
                 marks: Vec::new(),
+                grain,
             };
             let view = self.part_view(drawing.component, &part).map_err(ApiError)?;
-            let (lo, hi) = view
-                .outline
-                .bounds()
-                .ok_or_else(|| ApiError(format!("{text} has no outline")))?;
-            let size = [hi[0] - lo[0], hi[1] - lo[1]];
+            if view.outline.bounds().is_none() {
+                return Err(ApiError(format!("{text} has no outline")));
+            }
+            let kerf = kerf::part_kerf(self, layout.own_kerf, body).width;
             for _ in 0..count {
                 part.id = next_id;
                 next_id += 1;
                 part.place = match at {
-                    Some(at) if out.is_empty() => at,
-                    _ => free_place(cut.width, cut.height, &taken, size),
+                    Placing::At(at) if out.is_empty() => at,
+                    Placing::Nested => [0.0, 0.0],
+                    Placing::At(_) | Placing::Free => places.find(&view, kerf),
                 };
-                let half = [size[0] / 2.0, size[1] / 2.0];
-                taken.push((
-                    [part.place[0] - half[0], part.place[1] - half[1]],
-                    [part.place[0] + half[0], part.place[1] + half[1]],
-                ));
+                if at != Placing::Nested {
+                    places.take(&view, part.place, part.rotation, kerf);
+                }
                 out.push(part.clone());
             }
         }
@@ -1241,6 +1260,7 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
             rotation: 0.0,
             flat: false,
             marks: Vec::new(),
+            grain: None,
         };
         // A cylindrical or conical face laid flat (mitcad#4131); a planar
         // face's body seen along it as before, or the face's own outline
@@ -1324,12 +1344,32 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
                     Some(text) => self.component_by_ref(text)?,
                     None => ComponentUid::ROOT,
                 };
-                let width = c.width.unwrap_or(DEFAULT_WIDTH);
-                let height = c.height.unwrap_or(DEFAULT_HEIGHT);
-                def::check_size(width, height).map_err(ApiError)?;
+                let mut cut = CutSheet {
+                    width: c.width.clone().unwrap_or(DEFAULT_WIDTH.into()),
+                    height: c.height.clone().unwrap_or(DEFAULT_HEIGHT.into()),
+                    cutting: check_cutting(c.cutting.clone())?,
+                    grain: c.grain,
+                    offcut: c.offcut.clone(),
+                    ..CutSheet::default()
+                };
+                packing::rectangle(self, &cut).map_err(ApiError)?;
+                packing::material(self, &cut).map_err(ApiError)?;
+                // From Rules unless a kerf of its own is given.
+                kerf::set(self, &mut cut, Some(&c.kerf.clone().flatten()))?;
+                let ask = packing::Ask {
+                    gap: c.gap.as_ref(),
+                    edge: c.edge.as_ref(),
+                    sheets: c.sheets,
+                };
+                if c.nest {
+                    ask.keep(self, &mut cut)?;
+                } else {
+                    // Checked, though only a nesting uses it.
+                    ask.keep(self, &mut cut.clone())?;
+                }
                 let name = match &c.name {
                     Some(name) => name.clone(),
-                    None => next_name(self.drawings(), component),
+                    None => next_name(self.drawings(), component, &[]),
                 };
                 let mut drawing = Drawing {
                     uid: DrawingUid(0),
@@ -1339,34 +1379,36 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
                     revisions: Vec::new(),
                     exported: 0,
                     defaults: Default::default(),
-                    cut_sheet: Some(CutSheet {
-                        width,
-                        height,
-                        parts: Vec::new(),
-                        kerf: check_kerf(c.kerf)?,
-                        cutting: check_cutting(c.cutting.clone())?,
-                    }),
+                    cut_sheet: Some(cut),
+                    instructions: None,
                     drafting: Default::default(),
                 };
-                let gap = check_gap(c.gap)?;
-                let parts = self.new_parts(&drawing, &c.bodies, None, c.count, None, c.flat)?;
+                let at = if c.nest {
+                    Placing::Nested
+                } else {
+                    Placing::Free
+                };
+                let parts = self.new_parts(&drawing, &c.bodies, None, c.count, at, c.flat)?;
                 let ids: Vec<u32> = parts.iter().map(|p| p.id).collect();
                 if let Some(cut) = &mut drawing.cut_sheet {
                     cut.parts = parts;
                 }
-                if c.nest {
-                    nest_parts(self, &mut drawing, gap)?;
-                }
-                let uid = self.add_drawing(drawing)?;
-                let added = self.find_drawing(&uid.to_string())?.clone();
-                let warnings = self.lay_out(&added).warnings;
-                Ok(json!({
-                    "drawing": uid,
+                let further = if c.nest {
+                    packing::nest_sheet(self, &mut drawing, c.sheets)?
+                } else {
+                    Vec::new()
+                };
+                let label = format!("Add {}", drawing.name.trim());
+                let drawings = kept(self, &label, further, |doc| doc.add_drawing(drawing))?;
+                let added = self.find_drawing(&drawings[0].to_string())?.clone();
+                let mut answer = json!({
+                    "drawing": drawings[0],
                     "name": added.name,
                     "component": added.component,
                     "parts": ids,
-                    "warnings": warnings,
-                }))
+                });
+                sheets_json(self, &drawings, &mut answer)?;
+                Ok(answer)
             }
             CutSheetCommand::EditCutSheet(c) => {
                 let (old, mut cut) = self.find_cut_sheet(&c.drawing)?;
@@ -1374,12 +1416,23 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
                 if let Some(name) = &c.name {
                     changed.name.clone_from(name);
                 }
-                cut.width = c.width.unwrap_or(cut.width);
-                cut.height = c.height.unwrap_or(cut.height);
-                def::check_size(cut.width, cut.height).map_err(ApiError)?;
-                if c.kerf.is_some() {
-                    cut.kerf = check_kerf(c.kerf)?;
+                if let Some(width) = &c.width {
+                    cut.width = width.clone();
                 }
+                if let Some(height) = &c.height {
+                    cut.height = height.clone();
+                }
+                if c.width.is_some() || c.height.is_some() {
+                    packing::rectangle(self, &cut).map_err(ApiError)?;
+                }
+                if let Some(offcut) = &c.offcut {
+                    cut.offcut.clone_from(offcut);
+                    packing::material(self, &cut).map_err(ApiError)?;
+                }
+                if let Some(grain) = c.grain {
+                    cut.grain = grain;
+                }
+                kerf::set(self, &mut cut, c.kerf.as_ref())?;
                 if let Some(changes) = &c.cutting {
                     let mut value = json!(cut.cutting.clone().unwrap_or_default());
                     if let Some(fields) = value.as_object_mut() {
@@ -1396,6 +1449,8 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
                     && c.height.is_none()
                     && c.kerf.is_none()
                     && c.cutting.is_none()
+                    && c.grain.is_none()
+                    && c.offcut.is_none()
                 {
                     format!("Rename {}", old.name)
                 } else {
@@ -1409,15 +1464,16 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
                 if c.bodies.is_empty() {
                     return Err(ApiError("add_cut_sheet_parts needs bodies".to_owned()));
                 }
+                let at = c.at.map_or(Placing::Free, Placing::At);
                 let mut parts =
-                    self.new_parts(&old, &c.bodies, c.face.as_ref(), c.count, c.at, c.flat)?;
+                    self.new_parts(&old, &c.bodies, c.face.as_ref(), c.count, at, c.flat)?;
                 for part in &mut parts {
                     part.marks.clone_from(&c.marks);
                 }
                 let ids: Vec<u32> = parts.iter().map(|p| p.id).collect();
                 let label = match ids.as_slice() {
-                    [one] => format!("Add part {one} to {}", old.name),
-                    _ => format!("Add {} parts to {}", ids.len(), old.name),
+                    [one] => format!("Add component {one} to {}", old.name),
+                    _ => format!("Add {} components to {}", ids.len(), old.name),
                 };
                 cut.parts.extend(parts);
                 let mut changed = old.clone();
@@ -1437,6 +1493,7 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
                     turn: c.turn,
                     face: c.face,
                     marks: c.marks,
+                    grain: c.grain,
                 },
             ),
             CutSheetCommand::DeleteParts { drawing, parts } => {
@@ -1452,15 +1509,25 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
             ),
             CutSheetCommand::ExportFace(c) => self.export_face_dxf(&c),
             CutSheetCommand::Post(c) => cutting::post(self, &c),
-            CutSheetCommand::Nest { drawing, gap } => {
-                let (old, _) = self.find_cut_sheet(&drawing)?;
-                let gap = check_gap(gap)?;
+            CutSheetCommand::Nest(c) => {
+                let (old, mut cut) = self.find_cut_sheet(&c.drawing)?;
+                let ask = packing::Ask {
+                    gap: c.gap.as_ref(),
+                    edge: c.edge.as_ref(),
+                    sheets: c.sheets,
+                };
+                ask.keep(self, &mut cut)?;
                 let mut changed = old.clone();
-                nest_parts(self, &mut changed, gap)?;
-                self.set_drawing(old.uid, format!("Nest the parts of {}", old.name), changed)?;
-                let now = self.find_drawing(&old.uid.to_string())?.clone();
-                let warnings = self.lay_out(&now).warnings;
-                Ok(json!({"drawing": old.uid, "warnings": warnings}))
+                changed.cut_sheet = Some(cut);
+                let further = packing::nest_sheet(self, &mut changed, c.sheets)?;
+                let label = format!("Nest the components of {}", old.name);
+                let step = label.clone();
+                let drawings = kept(self, &label, further, |doc| {
+                    doc.set_drawing(old.uid, step, changed).map(|()| old.uid)
+                })?;
+                let mut answer = json!({"drawing": old.uid});
+                sheets_json(self, &drawings, &mut answer)?;
+                Ok(answer)
             }
         }
     }
@@ -1470,7 +1537,7 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
         let component = old.component;
         let part = cut
             .part_mut(id)
-            .ok_or_else(|| ApiError(format!("{} has no part {id}", old.name)))?;
+            .ok_or_else(|| ApiError(format!("{} has no component {id}", old.name)))?;
         let finite = |p: P2| p[0].is_finite() && p[1].is_finite();
         if let Some(place) = edit.place {
             part.place = place;
@@ -1479,7 +1546,7 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
             part.place = [part.place[0] + by[0], part.place[1] + by[1]];
         }
         if !finite(part.place) {
-            return Err(ApiError("a part's place is two numbers".to_owned()));
+            return Err(ApiError("a component's place is two numbers".to_owned()));
         }
         for degrees in [edit.rotation, edit.turn].into_iter().flatten() {
             if !degrees.is_finite() {
@@ -1497,11 +1564,14 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
         let refaced = edit.face.is_some();
         if edit.face.is_some() && part.flat {
             return Err(ApiError(format!(
-                "part {id} of {} is a Flat Pattern: it takes no face",
+                "component {id} of {} is a Flat Pattern: it takes no face",
                 old.name
             )));
         }
-        let marked = edit.marks.is_some();
+        let marked = edit.marks.is_some() || edit.grain.is_some();
+        if let Some(grain) = edit.grain {
+            part.grain = grain;
+        }
         if let Some(marks) = edit.marks {
             part.marks = marks;
         }
@@ -1511,9 +1581,9 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
             self.part_view(component, &checked).map_err(ApiError)?;
         }
         let label = match (moved, turned, refaced || marked) {
-            (true, false, false) => format!("Move part {id} of {}", old.name),
-            (false, true, false) => format!("Turn part {id} of {}", old.name),
-            _ => format!("Edit part {id} of {}", old.name),
+            (true, false, false) => format!("Move component {id} of {}", old.name),
+            (false, true, false) => format!("Turn component {id} of {}", old.name),
+            _ => format!("Edit component {id} of {}", old.name),
         };
         let mut changed = old.clone();
         changed.cut_sheet = Some(cut);
@@ -1527,12 +1597,12 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
             return Err(ApiError("delete_cut_sheet_parts needs parts".to_owned()));
         }
         if let Some(id) = parts.iter().find(|id| cut.part(**id).is_none()) {
-            return Err(ApiError(format!("{} has no part {id}", old.name)));
+            return Err(ApiError(format!("{} has no component {id}", old.name)));
         }
         cut.parts.retain(|p| !parts.contains(&p.id));
         let label = match parts {
-            [one] => format!("Delete part {one} of {}", old.name),
-            _ => format!("Delete {} parts of {}", parts.len(), old.name),
+            [one] => format!("Delete component {one} of {}", old.name),
+            _ => format!("Delete {} components of {}", parts.len(), old.name),
         };
         let mut changed = old.clone();
         changed.cut_sheet = Some(cut);
@@ -1570,23 +1640,34 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
         };
         check(path).map_err(ApiError)?;
         let layout = self.lay_out(&drawing);
-        let parts: Vec<PlacedPart> = layout
-            .parts
-            .iter()
-            .filter(|s| s.view.is_ok())
-            .map(|s| PlacedPart {
+        layout.check()?;
+        let [width, height] = layout.material.size;
+        let mut slits = 0;
+        let mut parts: Vec<PlacedPart> = Vec::new();
+        for s in layout.parts.iter().filter(|s| s.view.is_ok()) {
+            // A slit the beam cuts in one pass is one line (mitcad#7214).
+            let (loops, lines) = cut_sheet::narrow_slits(&s.loops, s.kerf.width);
+            slits += lines.len();
+            let lines = lines.into_iter().map(|piece| cut_sheet::Mark {
+                kind: MarkKind::Cut,
+                piece,
+            });
+            parts.push(PlacedPart {
                 id: s.part.id,
                 name: s.name.clone(),
                 // The beam's path half the kerf away from the material
                 // (mitcad#1939).
-                loops: cut_sheet::kerf_compensated(&s.loops, cut.kerf.unwrap_or(0.0)),
+                loops: cut_sheet::kerf_compensated(&loops, s.kerf.width),
                 bends: s.bends.clone(),
-                marks: s.marks.clone(),
+                marks: s.marks.iter().cloned().chain(lines).collect(),
                 process: self.sheet_process_of_body(s.part.body),
-            })
-            .collect();
+            });
+        }
         if parts.is_empty() {
-            return Err(ApiError(format!("{} has no part to cut", drawing.name)));
+            return Err(ApiError(format!(
+                "{} has no component to cut",
+                drawing.name
+            )));
         }
         let bytes = if format == "dxf" {
             mitcad_dxf::write_string(
@@ -1596,7 +1677,7 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
             .map_err(|e| ApiError(format!("cannot write {path}: {e}")))?
             .into_bytes()
         } else {
-            cut_sheet::svg(&parts, cut.width, cut.height, labels).into_bytes()
+            cut_sheet::svg(&parts, width, height, labels).into_bytes()
         };
         std::fs::write(path, bytes).map_err(|e| ApiError(format!("cannot write {path}: {e}")))?;
         let outer: usize = parts
@@ -1605,7 +1686,7 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
             .sum();
         let loops: usize = parts.iter().map(|p| p.loops.len()).sum();
         let bends: usize = parts.iter().map(|p| p.bends.len()).sum();
-        Ok(json!({
+        let mut answer = json!({
             "path": path,
             "format": format,
             "drawing": drawing.uid,
@@ -1613,14 +1694,17 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
             "parts": parts.len(),
             "outer": outer,
             "inner": loops - outer,
+            "slits": slits,
             "bends": bends,
             "labels": labels,
             "sheets": 1,
-            "width": cut.width,
-            "height": cut.height,
+            "width": width,
+            "height": height,
             "units": (format == "dxf").then_some(unit.symbol()),
             "warnings": layout.warnings,
-        }))
+        });
+        kerf::put_json(&mut answer, &cut, &layout);
+        Ok(answer)
     }
 
     fn cut_sheet_json(&self, query: &CutSheetQuery) -> Result<Value, ApiError> {
@@ -1659,18 +1743,18 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
                 )),
             }
         }
-        Ok(json!({
+        let mut answer = json!({
             "drawing": drawing.uid,
             "name": drawing.name,
             "component": drawing.component,
             "component_name": self.assembly().name(drawing.component),
             "kind": "cut_sheet",
-            "width": cut.width,
-            "height": cut.height,
             "parts": parts,
             "counts": counts.into_iter().map(|(_, v)| v).collect::<Vec<_>>(),
             "warnings": layout.warnings,
-        }))
+        });
+        material_json(self, &cut, &layout, &mut answer);
+        Ok(answer)
     }
 
     fn cut_sheet_drawing_json(
@@ -1708,18 +1792,18 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
                 process: self.sheet_process_of_body(s.part.body),
             })
             .collect();
+        let [width, height] = layout.material.size;
         let sheet_name = drawing
             .sheets
             .first()
             .map_or_else(|| "Sheet1".to_owned(), |s| s.name.clone());
         let mut sheet = json!({
             "name": sheet_name,
-            "size": format!("{} x {} mm", mitcad_model_drawing::trim_number(cut.width, 3),
-                            mitcad_model_drawing::trim_number(cut.height, 3)),
+            "size": size_text(self, [width, height]),
             "orientation": "landscape",
             "projection": "third_angle",
-            "width": cut.width,
-            "height": cut.height,
+            "width": width,
+            "height": height,
             "title_block": {},
             "template": null,
             "units": "mm",
@@ -1731,9 +1815,22 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
         });
         // The cutting paths over the parts (mitcad#2553).
         let paths =
-            cutting_paths.then(|| cutting::cutting(&layout, cut, &cutting::settings_of(cut, None)));
+            cutting_paths.then(|| cutting::cutting(&layout, &cutting::settings_of(cut, None)));
         if geometry {
-            let mut drawn = cut_sheet::sheet(cut.width, cut.height, &drawing.name, &placed);
+            let mut drawn = cut_sheet::sheet(width, height, &drawing.name, &placed);
+            // An offcut's contour on the sheet (mitcad#7222).
+            if let Some(contour) = &layout.material.offcut {
+                let mut group = mitcad_model_drawing::sheet::Group::new("view");
+                group.id = Some("offcut".to_owned());
+                group
+                    .items
+                    .push(mitcad_model_drawing::sheet::Item::Polyline {
+                        pen: mitcad_model_drawing::sheet::Pen::Thin,
+                        points: contour.clone(),
+                        closed: true,
+                    });
+                drawn.groups.insert(0, group);
+            }
             if let Some(paths) = &paths {
                 drawn.groups.extend(cutting::cutting_groups(paths));
             }
@@ -1746,9 +1843,6 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
             "component": drawing.component,
             "component_name": self.assembly().name(drawing.component),
             "kind": "cut_sheet",
-            "width": cut.width,
-            "height": cut.height,
-            "kerf": cut.kerf.unwrap_or(0.0),
             "cutting": cutting::settings_of(cut, None),
             "sheet": 0,
             "sheets": [sheet],
@@ -1758,11 +1852,117 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
             "decimals": null,
             "text_height": null,
         });
+        material_json(self, cut, &layout, &mut answer);
         if let Some(paths) = &paths {
             answer["cutting_paths"] = cutting::cutting_json(drawing, paths, false);
         }
         answer
     }
+}
+
+/// Keeps a drawing changed or added by `first` and the further cut sheets
+/// made with it, one undo step `label`; their ids, the first's first.
+fn kept<K: Kernel>(
+    doc: &mut Document<K>,
+    label: &str,
+    further: Vec<Drawing>,
+    first: impl FnOnce(&mut Document<K>) -> Result<DrawingUid, mitcad_model::ModelError>,
+) -> Result<Vec<DrawingUid>, ApiError> {
+    if further.is_empty() {
+        return Ok(vec![first(doc)?]);
+    }
+    let depth = doc.undo_depth();
+    doc.all_or_nothing(|doc| {
+        let mut uids = vec![first(doc)?];
+        for drawing in further {
+            uids.push(doc.add_drawing(drawing)?);
+        }
+        doc.merge_undo(depth, label);
+        Ok(uids)
+    })
+}
+
+/// The sheets a command laid out in its answer: `sheets`, each with how
+/// many parts it has and how much of it they cover, and all their
+/// `warnings`.
+fn sheets_json<K: Kernel>(
+    doc: &Document<K>,
+    drawings: &[DrawingUid],
+    answer: &mut Value,
+) -> Result<(), ApiError> {
+    let mut sheets = Vec::new();
+    let mut warnings = Vec::new();
+    for uid in drawings {
+        let drawing = doc.find_drawing(&uid.to_string())?;
+        let layout = doc.lay_out(drawing);
+        sheets.push(json!({
+            "drawing": uid,
+            "name": drawing.name,
+            "parts": layout.parts.len(),
+            "used": packing::used(&layout),
+        }));
+        warnings.extend(layout.warnings);
+    }
+    answer["sheets"] = json!(sheets);
+    answer["warnings"] = json!(warnings);
+    Ok(())
+}
+
+/// A sheet's size in the design's unit (mitcad#7222): `600 x 300 mm`.
+pub(super) fn size_text<K: Kernel>(doc: &Document<K>, [width, height]: P2) -> String {
+    let unit = doc.parameters().context().default_length_unit;
+    // A thousandth of a millimetre, and as fine in a larger unit.
+    let decimals = if unit.millimetres() > 1.0 { 4 } else { 3 };
+    let of = |mm: f64| mitcad_model_drawing::trim_number(mm / unit.millimetres(), decimals);
+    format!("{} x {} {}", of(width), of(height), unit.symbol())
+}
+
+/// A cut sheet's size as the drawings are listed, in the design's unit.
+pub(super) fn listed_size<K: Kernel>(doc: &Document<K>, cut: &CutSheet) -> String {
+    let material = packing::material(doc, cut).unwrap_or_else(|_| packing::stand_in(cut));
+    size_text(doc, material.size)
+}
+
+/// The material, the kerf and the nesting of a cut sheet in a query's
+/// answer (mitcad#7222): the lengths worked out, `expressions` of those
+/// given as one, and why the layout is out of date.
+fn material_json<K: Kernel>(
+    doc: &Document<K>,
+    cut: &CutSheet,
+    layout: &Layout,
+    answer: &mut Value,
+) {
+    let [width, height] = layout.material.size;
+    answer["width"] = json!(width);
+    answer["height"] = json!(height);
+    kerf::put_json(answer, cut, layout);
+    let mut expressions = serde_json::Map::new();
+    let mut length = |name: &str, value: Option<&CamValue>| {
+        let Some(value) = value else {
+            return;
+        };
+        if let CamValue::Expression(text) = value {
+            expressions.insert(name.to_owned(), json!(text));
+        }
+        if !matches!(name, "kerf" | "width" | "height") {
+            answer[name] = json!(kerf::length(doc, value).ok());
+        }
+    };
+    length("width", Some(&cut.width));
+    length("height", Some(&cut.height));
+    length("kerf", cut.kerf.as_ref());
+    length("spacing", cut.spacing.as_ref());
+    length("edge", cut.edge.as_ref());
+    answer["expressions"] = Value::Object(expressions);
+    answer["grain"] = json!(packing::grain_name(cut.grain));
+    if let Some(offcut) = &cut.offcut {
+        // Its box above; the size of the further sheets.
+        answer["offcut"] = json!(offcut);
+        answer["sheet_size"] = json!(packing::rectangle(doc, cut).ok());
+    }
+    answer["used"] = json!(packing::used(layout));
+    answer["nested"] = json!(cut.nested.is_some());
+    answer["out_of_date"] = json!(packing::out_of_date(doc, cut, layout));
 }
 
 /// A part as the queries give it.
@@ -1781,6 +1981,8 @@ fn part_json(s: &PartState, geometry: bool) -> Value {
         "missing": s.missing,
         "off_sheet": s.off_sheet,
         "overlaps": s.overlaps,
+        "kerf": s.kerf.width,
+        "grain": s.part.grain,
     });
     match &s.view {
         Ok(view) => {

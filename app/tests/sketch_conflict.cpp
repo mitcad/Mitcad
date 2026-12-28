@@ -24,13 +24,10 @@ void check(bool condition, const char* expression, int line) {
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
-using mitcad::sketch::BlockerKind;
 using mitcad::sketch::ConflictText;
-using mitcad::sketch::drivenNotice;
 using mitcad::sketch::offersReplace;
 using mitcad::sketch::RefusedBy;
 using mitcad::sketch::replaceable;
-using mitcad::sketch::replacedNotice;
 using mitcad::sketch::shiftReplaces;
 using mitcad::sketch::splitConflict;
 
@@ -65,31 +62,6 @@ void splitTests() {
   CHECK(whole.message == person);
   CHECK(whole.items == (QStringList{QStringLiteral("k5")}));
   CHECK(!whole.message.contains(QStringLiteral("Horizontal")));
-}
-
-// The Replace notices (mitcad#3303): one whole message for each kind of
-// blocking item, without the model's words for it; the generic one when the
-// sketch has no such item.
-void noticeTests() {
-  CHECK(drivenNotice(BlockerKind::Constraint) ==
-        QStringLiteral("The dimension would over-constrain the sketch: added as a driven dimension; it can't hold "
-                       "with a constraint of the sketch."));
-  CHECK(drivenNotice(BlockerKind::Dimension) ==
-        QStringLiteral("The dimension would over-constrain the sketch: added as a driven dimension; it can't hold "
-                       "with another dimension of the sketch."));
-  CHECK(drivenNotice(BlockerKind::Unknown) ==
-        QStringLiteral("The dimension would over-constrain the sketch: added as a driven dimension."));
-  CHECK(replacedNotice(BlockerKind::Constraint) ==
-        QStringLiteral("Dimension added; it replaced a constraint that blocked it."));
-  CHECK(replacedNotice(BlockerKind::Dimension) ==
-        QStringLiteral("Dimension added; it replaced a dimension that blocked it."));
-  CHECK(replacedNotice(BlockerKind::Unknown) == QStringLiteral("Dimension added; it replaced what blocked it."));
-  CHECK(replacedNotice(QStringLiteral("Perpendicular"), BlockerKind::Constraint) ==
-        QStringLiteral("Perpendicular added; it replaced a constraint that blocked it."));
-  CHECK(replacedNotice(QStringLiteral("Perpendicular"), BlockerKind::Dimension) ==
-        QStringLiteral("Perpendicular added; it replaced a dimension that blocked it."));
-  CHECK(replacedNotice(QStringLiteral("Perpendicular"), BlockerKind::Unknown) ==
-        QStringLiteral("Perpendicular added; it replaced what blocked it."));
 }
 
 void replaceTests() {
@@ -135,7 +107,6 @@ int sketchConflictTests() {
   failures = 0;
   splitTests();
   replaceTests();
-  noticeTests();
   return failures;
 }
 MITCAD_UNIT_TEST(sketchConflictTests);

@@ -20,7 +20,6 @@ mark
 hover-logged '^Timeline Shell1 at '
 expect-timeline-hover F3
 expect-timeline-tooltip '(?m)^警告: ${MITCAD_TEST_NOTE}$'
-screenshot '${MITCAD_TEST_WORK}/shell-note-timeline.png'
 timeline-leave
 wait-idle
 
@@ -33,7 +32,6 @@ dblclick-logged '^Timeline Shell1 at '
 wait-log '^Editing F3 with ' 30
 wait-log '^Panel [^ ]+ message box: warning: ' 60
 capture-widget-property panel_note commandMessage plainText
-screenshot '${MITCAD_TEST_WORK}/shell-note-panel.png'
 key Escape
 wait-log '^Command [^ ]+ cancelled' 30
 wait-idle

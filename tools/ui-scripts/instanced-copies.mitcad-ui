@@ -51,8 +51,6 @@ wheel-view-point 265,205,10 3
 wait-idle
 wheel-view-point 265,205,10 3
 wait-idle
-sleep 500
-wait-idle
 # Their top faces' colour as drawn, and the background between copy 262
 # and the next one along X.
 capture-view-point-pixel pickedBefore ${pickedX},${pickedY},10

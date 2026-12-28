@@ -23,9 +23,14 @@ use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
-/// The refusal of a command, which must leave the design as it was.
+/// The refusal of a command in a new design without libraries, which it
+/// must leave as it was.
 fn refused(value: Value) -> String {
-    let mut doc = Document::new(MockKernel::default());
+    refused_in(&mut Document::new(MockKernel::default()), value)
+}
+
+/// The refusal of a command, which must leave the design as it was.
+fn refused_in(doc: &mut Document<MockKernel>, value: Value) -> String {
     let (features, components, depth) = (
         doc.features().count(),
         doc.assembly().components.len(),
@@ -358,8 +363,8 @@ fn a_drawers_slides_go_on_both_sides_by_the_slides_mount_frame() {
 }
 
 /// Hardware the casework has no place for, a field that names no library
-/// part, and a part the library does not have are refused in words and
-/// leave nothing.
+/// part, a part where no library is set up and a part the library does not
+/// have are refused in words and leave nothing.
 #[test]
 fn hardware_without_a_place_or_a_part_is_refused() {
     for (value, words) in [
@@ -400,6 +405,17 @@ fn hardware_without_a_place_or_a_part_is_refused() {
             "{value}: expected {words:?}, got {error:?}"
         );
     }
+    // A library that is set up, without the part asked for.
+    let error = refused_in(
+        &mut hardware_design(),
+        json!({"cmd": "add_casework", "type": "drawer", "width": 400, "depth": 450,
+               "height": 150, "corner": "butt", "slides": hardware_ref("rail")}),
+    );
+    assert!(
+        error.contains("the casework's slides could not be placed")
+            && error.contains("the library has no rail"),
+        "{error}"
+    );
 }
 
 /// Shop drawings (mitcad#2604, step 5): a plywood box with plain corners

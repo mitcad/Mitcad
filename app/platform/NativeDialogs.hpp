@@ -32,6 +32,11 @@ inline constexpr int NativeControlIdentifierRole = Qt::UserRole + 4097;
 // the native cell presenter both show it in the error colours; its reason
 // is the cell's tooltip.
 inline constexpr int NativeRefusedRole = Qt::UserRole + 4098;
+// Optional QSize on an item whose decoration is a picture of that size in
+// logical pixels rather than the view's icon (the Projects panel's design
+// rows with Show Previews, mitcad#7411): the Qt delegate and the native
+// cell give the picture that room and the row its height.
+inline constexpr int NativePictureSizeRole = Qt::UserRole + 4099;
 // Optional QHeaderView property: a QVariantList of QObject* widget editors,
 // one per logical column. Native tables retain these real editing controls
 // in their scrolling header instead of displaying only headerData text.

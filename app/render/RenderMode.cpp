@@ -25,6 +25,7 @@
 #include <Graphic3d_Camera.hxx>
 #include <gp_Trsf.hxx>
 
+#include "../mcp/LogNames.hpp"
 #include "OcctViewer.hpp"
 #include "framework/Diagnostics.hpp"
 #include "framework/ManipulatorOverlay.hpp"
@@ -572,7 +573,7 @@ void RenderMode::sendScene() {
   if (missingText != m_missingTextures) {
     m_missingTextures = missingText;
     if (!missing.isEmpty()) {
-      qInfo().noquote() << QStringLiteral("Render textures not drawn: %1").arg(missingText);
+      qInfo().noquote() << QStringLiteral("Render textures not drawn: %1").arg(logname::text(missingText));
       showMessage(tr("Rendering: a texture image is not drawn (%1).").arg(missingText), NoticeLevel::Warning);
     }
   }
@@ -588,7 +589,8 @@ void RenderMode::sendScene() {
     }
     std::string error;
     if (!m_dir.isValid() || !render::writeMeshFile(meshes, QDir::toNativeSeparators(path).toStdString(), error)) {
-      qWarning().noquote() << QStringLiteral("Render scene not written: %1").arg(QString::fromStdString(error));
+      qWarning().noquote() << QStringLiteral("Render scene not written: %1")
+                                  .arg(logname::text(QString::fromStdString(error)));
       // The worker does not get them: they are sent with the next scene.
       for (const render::MeshData& mesh : fresh) {
         m_workerMeshes.erase(mesh.name);
@@ -852,7 +854,7 @@ bool RenderMode::displayFrame() {
 }
 
 void RenderMode::showMessage(const QString& text, NoticeLevel level) {
-  qWarning().noquote() << QStringLiteral("View message: %1").arg(text);
+  qWarning().noquote() << QStringLiteral("View message: %1").arg(logname::text(text));
   // Its level as every surface logs it (mitcad#1051).
   qDebug().noquote() << QStringLiteral("View message level: %1").arg(noticeLevelName(level));
   if (!m_message) {

@@ -30,7 +30,7 @@ command -v git > /dev/null || { echo "git is required (apt-get install git)" >&2
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-slow-remote.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-slow-remote.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export HOME=$work/home
 mkdir -p "$HOME"

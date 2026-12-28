@@ -121,6 +121,10 @@ pub(crate) fn spec_json(spec: &MountSpec) -> Value {
     if let Some(groove) = &spec.groove {
         value["groove"] = json!(groove);
     }
+    // A pipe end (mitcad#7161).
+    if let Some(port) = &spec.port {
+        value["port"] = json!(port);
+    }
     value
 }
 
@@ -163,7 +167,8 @@ fn thread_json(thread: &MountThread) -> Value {
 /// A plan's fields: the part's frame, its kind and joint, the target, where
 /// the frame goes (`at`, in the design), the new occurrence's placement
 /// (rows, in the active component) and in the design (`world`), and a grid
-/// placement's cells.
+/// placement's cells; `frame_choice` why that frame, when it was MitCad's to
+/// choose.
 pub(crate) fn plan_fields<K: Kernel>(
     doc: &Document<K>,
     plan: &MountPlan,
@@ -189,6 +194,22 @@ pub(crate) fn plan_fields<K: Kernel>(
     }
     if let Some(diameter) = plan.target_diameter {
         out["target"]["diameter"] = json!(diameter);
+    }
+    // Why this frame was taken, when the one that fits was asked for
+    // (mitcad#7310), with the thread or the diameter there that chose it and,
+    // when it is not what was picked, the place: the hole's rim in a collar.
+    if let Some(chosen) = &plan.chosen {
+        let mut why = json!({"by": chosen.by.as_str()});
+        if let Some(thread) = &chosen.thread {
+            why["thread"] = json!(thread);
+        }
+        if let Some(diameter) = chosen.diameter {
+            why["diameter"] = json!(diameter);
+        }
+        if let Some(place) = &chosen.place {
+            why["place"] = json!(place);
+        }
+        out.insert("frame_choice".to_owned(), why);
     }
     // Its threaded end in the target's (mitcad#6756).
     if let Some(seat) = &plan.seat {

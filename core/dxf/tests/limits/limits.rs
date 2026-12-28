@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Hostile block references (mitcad#926): an INSERT array of 10^8 cells and
 //! nested arrays that multiply read in bounded memory and time, with
-//! warnings. Its own test binary: it counts the allocated bytes.
+//! warnings; and counts declared far beyond what a file holds (mitcad#939),
+//! which reserve nothing. Its own test binary: it counts the allocated
+//! bytes.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::Mutex;
@@ -168,6 +170,44 @@ fn an_insert_of_10000_by_10000_cells_reads_in_bounded_memory() {
         }
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn declared_counts_beyond_the_file_reserve_nothing() {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    // mitcad#939: a polyline declaring 2^31 - 1 vertices with two, a spline
+    // declaring a billion knots and control points with a handful, and an
+    // array of 2^31 - 1 by 2^31 - 1 cells, wider than the cell cap.
+    let mut model = vec![
+        (0, "LWPOLYLINE"),
+        (8, "0"),
+        (90, "2147483647"),
+        (10, "0"),
+        (20, "0"),
+        (10, "1"),
+        (20, "1"),
+        (0, "SPLINE"),
+        (8, "0"),
+        (70, "8"),
+        (71, "3"),
+        (72, "1000000000"),
+        (73, "1000000000"),
+        (40, "0"),
+        (40, "1"),
+        (10, "0"),
+        (20, "0"),
+        (10, "1"),
+        (20, "1"),
+    ];
+    model.extend(array("DOT", "2147483647", "2147483647", "1"));
+    let dot = [(0, "POINT"), (10, "0"), (20, "0")];
+    let text = file(&block("DOT", &dot), &model);
+    let (drawing, peak, _) = measured(|| read_str(&text).unwrap());
+    // The billion knots alone would take 8 GB.
+    assert!(peak < 200 << 20, "{peak} bytes");
+    // The polyline's one side and the first row's cells; the spline, whose
+    // counts are not its own, is left out.
+    assert_eq!(drawing.entities.len() as u64, 1 + MAX_ARRAY_CELLS);
 }
 
 #[test]

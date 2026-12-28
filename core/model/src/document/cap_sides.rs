@@ -232,6 +232,17 @@ mod tests {
         assert!(swapped.contains("F2:side(c1[c4,c2])"), "{swapped}");
         // Back again.
         assert_eq!(swap(&swapped).as_deref(), Some(edge.as_str()));
+        // Inside a vertex's faces.
+        let vertex = |cap: &str| {
+            let faces = [cap, "F2:side(c1[c4,c2])", "F2:side(c2[c1,c3])"];
+            VertexName::new(faces.map(|f| f.parse().unwrap()))
+                .unwrap()
+                .to_string()
+        };
+        assert_eq!(
+            swap(&vertex(&format!("F2:end({r})"))),
+            Some(vertex(&format!("F2:start({r})")))
+        );
     }
 
     #[test]

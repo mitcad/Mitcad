@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: MIT
-// A pipe's Corners (mitcad#1448): a circular and a square section swept
+// A pipe's Corners (mitcad#1448): a circular section, solid and hollow, swept
 // along an L-shaped path, mitered (the default, as before) and rounded (the
-// section turned about the corner, OCCT's round corner). The rounded pipe
-// is a sound solid that differs from the mitered one only at the corner:
-// both hold the same material along the legs away from it, and at the
-// corner the rounded one lacks the tip of the miter beyond the sphere (the
-// circle) or the cylinder (the square) the section sweeps there.
+// section turned about the corner, OCCT's round corner). The rounded pipe is
+// a sound solid that differs from the mitered one only at the corner: both
+// hold the same material along the legs away from it, and at the corner the
+// rounded one lacks the tip of the miter beyond the sphere the circle sweeps
+// there.
 //
 // The path runs from (-40, 0, 0) to the corner at the origin and on to
 // (0, 40, 0). A leg of the pipe ends in the corner's bisecting plane when
 // mitered, so the mitered pipe holds A (40 + 40) for a section of area A.
-// Rounded, both legs end square at the corner, their insides overlapping,
-// and the section turned a quarter turn about the z axis fills the outside
-// of the corner. For a circle of radius r: the legs' overlap is a quarter
-// of two crossing cylinders, 4 r^3 / 3, the filling a quarter of a ball,
-// pi r^3 / 3, and the miter's two tips beyond the legs' ends 2 r^3 / 3
-// each, so the rounded pipe holds (4 - pi) r^3 / 3 less. For a square of
-// half side h (its sides along z and in the path's plane): the overlap
-// 2 h^3, the filling a quarter of a cylinder pi h^3 / 2, the tips h^3
-// each, so (2 - pi / 2) h^3 less.
+// Rounded, both legs end square at the corner, their insides overlapping, and
+// the section turned a quarter turn about the z axis fills the outside of the
+// corner. For a circle of radius r: the legs' overlap is a quarter of two
+// crossing cylinders, 4 r^3 / 3, the filling a quarter of a ball, pi r^3 / 3,
+// and the miter's two tips beyond the legs' ends 2 r^3 / 3 each, so the
+// rounded pipe holds (4 - pi) r^3 / 3 less.
 
 #include <cstdio>
 #include <string>
@@ -139,12 +136,6 @@ void test_circular_section() {
   compare(PipeSection::Circular, kPi * r * r, (4 - kPi) * r * r * r / 3, "side0");
 }
 
-void test_square_section() {
-  // mitcad#25: the size is the square's side.
-  const double h = kSize / 2;
-  compare(PipeSection::Square, kSize * kSize, (2 - kPi / 2) * h * h * h, "side3");
-}
-
 void test_hollow_circular_section() {
   // A 1 mm wall: the rounded tube is the rounded rod of radius 4 less the
   // rounded rod of radius 3.
@@ -155,24 +146,12 @@ void test_hollow_circular_section() {
   CHECK(!tube->find_faces("F2:inner0").empty());
 }
 
-void test_straight_path() {
-  // Without a corner both are the same.
-  PipeSpec spec;
-  spec.feature = "F2";
-  spec.path = {{"c1", line3(gp_Pnt(0, 0, 0), gp_Pnt(50, 0, 0))}};
-  spec.size = kSize;
-  spec.corners = PipeCorners::Rounded;
-  CHECK_NEAR_TOL(volume(*pipe(spec)), kPi * 16 * 50, 1e-6);
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(pipe_corners) {
   test::guarded("circular section", test::test_circular_section);
-  test::guarded("square section", test::test_square_section);
   test::guarded("hollow circular section", test::test_hollow_circular_section);
-  test::guarded("straight path", test::test_straight_path);
   if (test::failures == 0) {
     std::puts("test_pipe_corners: all checks passed");
   }

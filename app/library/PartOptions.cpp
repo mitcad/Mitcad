@@ -12,6 +12,8 @@
 #include <QRegularExpression>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
+
 namespace mitcad {
 namespace {
 
@@ -323,7 +325,7 @@ OptionsQuery componentOptionsQuery(const JsonRunner& query, const QString& compo
     }
     OptionsAnswer answer = optionsAnswer(query(request));
     if (!answer.ok()) {
-      qInfo().noquote() << QStringLiteral("Options of %1 refused: %2").arg(component, answer.error);
+      qInfo().noquote() << QStringLiteral("Options of %1 refused: %2").arg(component, logname::text(answer.error));
       if (!tried.isEmpty()) {
         answer.error = triedValuesRefused(answer.error);
       }

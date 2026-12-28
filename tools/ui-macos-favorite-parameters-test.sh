@@ -29,7 +29,7 @@ cli=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
   exit 1
 }
 for layout in floating docked; do
-  MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=70 FAVORITES_LAYOUT=$layout \
+  MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=70 \
     MITCAD_TEST_INPUT=$here/ui-scripts/favorite-parameters.mitcad-ui \
     ui_run_app "favorite-parameters-$layout" --ui=qt --no-recovery --no-mcp --chrome="$layout" \
     --open "$files/favorite-parameters.mitcad"
@@ -38,7 +38,7 @@ for layout in floating docked; do
   ui_expect_log '^Favorite parameters card: none$' "$layout: the empty card"
   ui_expect_log 'TestDriver: done' "Favorite Parameters ($layout)"
   ui_expect_no_log '^TestDriver: FAIL' "$layout: no failed driver assertion"
-  MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=70 FAVORITES_LAYOUT=$layout \
+  MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=70 \
     MITCAD_TEST_INPUT=$here/ui-scripts/favorite-parameters-close-$layout.mitcad-ui \
     ui_run_app "favorite-parameters-close-$layout" --ui=qt --no-recovery --no-mcp --chrome="$layout" \
     --open "$files/favorite-parameters.mitcad"

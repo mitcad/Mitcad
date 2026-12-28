@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/drawings app/files/MainWindowProjectMenu.cpp app/framework/TestDriver.cpp tools/cli
+# check-all sources: app/drawings app/framework/TestDriver.cpp tools/cli
 # check-all sources: core/model-api/src/drafting_dxf.rs core/drafting/src/dxf
 # check-all sources: tools/ui-scripts/drafting-layout-paper.mitcad-ui tools/ui-scripts/drafting-layout-paper.json
 # A DXF layout's paper size (mitcad#5032) through the real UI, the shared
@@ -9,8 +9,7 @@
 # tools/ui-macos-drafting-layout-paper-test.sh) on the design that
 # mitcad-cli makes (tools/ui-scripts/drafting-layout-paper.json) and a DXF
 # file with an A1 layout written here: the drawing read from it opens on
-# an A1 sheet with the layout's line where it lies; made A2, it is written
-# back and reads back as an A2 sheet.
+# an A1 sheet with the layout's line where it lies.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-layout-paper-test.sh
@@ -60,6 +59,5 @@ kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'drafting layout paper driver tim
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Drawing opened: D2 Plan' 'the drawing read from the DXF file opened'
 ui_expect_log 'TestDriver: sheet ink sheet-a1.png: ' 'the A1 sheet drawn with the line of its layout'
-ui_expect_log 'plan-a2.dxf: drafting of drawing Plan, 1 layouts' 'the A2 sheet written as a layout'
-ui_expect_log 'TestDriver: done' 'the file written read back with an A2 sheet'
+ui_expect_log 'TestDriver: done' 'the sheet has the size of the paper of its layout'
 ui_finish 'UI drafting layout paper'

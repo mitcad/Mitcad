@@ -483,7 +483,7 @@ bool closeMitcad(const std::wstring& dir, const std::wstring& bin, DWORD session
     }
     if (answer != kEndAnyway) {
       outcome = L"programs from the installation are still running (" + running +
-                L") and ending them was cancelled, so no file was replaced. Close them, then choose Try Again";
+                L") and ending them was canceled, so no file was replaced. Close them, then choose Try Again";
       return false;
     }
     for (const mitcad::installation::RunningProgram& app : mitcadProcesses(dir, bin, session)) {
@@ -535,7 +535,7 @@ bool offerToEndPrograms(const std::wstring& dir, bool& ending, std::wstring& out
           kEndThemAndInstall) != kEndThemAndInstall) {
     outcome = L"programs from the installation are still running (" +
               mitcad::installation::describePrograms(running) +
-              L") and ending them was cancelled, so no file was replaced. Close them, then choose Try Again";
+              L") and ending them was canceled, so no file was replaced. Close them, then choose Try Again";
     return false;
   }
   if (!closeMitcad(dir, bin, session, outcome)) {

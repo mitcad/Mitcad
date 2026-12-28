@@ -21,10 +21,12 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{CutSheetsLocal, Layout, yes};
+use super::{CutSheetsLocal, Layout, kerf, yes};
 use crate::ApiError;
+use crate::annotations::present;
 use mitcad_cam::sheet_cut::{self, EdgeArc, PlasmaSettings, SheetCutPlan, SheetLoop};
 use mitcad_model::Document;
+use mitcad_model::cam::CamValue;
 use mitcad_model::kernel::Kernel;
 use mitcad_model_drawing::cut_sheet::{self, OutlineLoop, Piece};
 use mitcad_model_drawing::cut_sheet_def::{CutSheet, MarkKind};
@@ -45,9 +47,9 @@ pub(crate) struct CuttingQuery {
     /// Settings to try in place of the cut sheet's (nothing is kept).
     #[serde(default)]
     cutting: Option<PlasmaSettings>,
-    /// A kerf to try in place of the cut sheet's, mm.
-    #[serde(default)]
-    kerf: Option<f64>,
+    /// A kerf to try in place of the cut sheet's; null: From Rules.
+    #[serde(default, deserialize_with = "present")]
+    kerf: Option<Option<CamValue>>,
     /// Each cut's path; left out with false.
     #[serde(default = "yes")]
     geometry: bool,
@@ -62,16 +64,21 @@ pub(crate) struct PostCutSheetCommand {
     /// Settings in place of the cut sheet's (nothing is kept).
     #[serde(default)]
     pub(super) cutting: Option<PlasmaSettings>,
-    /// A kerf in place of the cut sheet's, mm (nothing is kept).
-    #[serde(default)]
-    pub(super) kerf: Option<f64>,
+    /// A kerf in place of the cut sheet's (nothing is kept); null: From
+    /// Rules.
+    #[serde(default, deserialize_with = "present")]
+    pub(super) kerf: Option<Option<CamValue>>,
 }
 
 /// The cut sheet with a kerf asked for in place of its own.
-fn with_kerf(mut cut: CutSheet, kerf: Option<f64>) -> Result<CutSheet, ApiError> {
-    if kerf.is_some() {
-        cut.kerf = super::check_kerf(kerf)?;
-    }
+fn with_kerf<K: Kernel>(
+    doc: &Document<K>,
+    drawing: &mut Drawing,
+    mut cut: CutSheet,
+    asked: Option<&Option<CamValue>>,
+) -> Result<CutSheet, ApiError> {
+    kerf::set(doc, &mut cut, asked)?;
+    drawing.cut_sheet = Some(cut.clone());
     Ok(cut)
 }
 
@@ -86,7 +93,10 @@ pub(super) struct Problem {
 /// A layout's cutting paths and its problems.
 pub(super) struct Cutting {
     pub(super) settings: PlasmaSettings,
-    pub(super) kerf: f64,
+    /// The one of every part; none when they differ (mitcad#7222).
+    pub(super) kerf: Option<f64>,
+    /// Each part's with a kerf, in the parts' order.
+    pub(super) kerfs: Vec<f64>,
     pub(super) plan: SheetCutPlan,
     pub(super) problems: Vec<Problem>,
     /// Bend lines left out of the cut paths.
@@ -162,10 +172,15 @@ fn sheet_loop(part: u32, l: &OutlineLoop) -> SheetLoop {
     }
 }
 
-/// The cutting paths of a laid out cut sheet with `settings`.
-pub(super) fn cutting(layout: &Layout, cut: &CutSheet, settings: &PlasmaSettings) -> Cutting {
-    let kerf = cut.kerf.unwrap_or(0.0);
-    let mut problems = Vec::new();
+/// The cutting paths of a laid out cut sheet with `settings`, each part's
+/// with its own kerf.
+pub(super) fn cutting(layout: &Layout, settings: &PlasmaSettings) -> Cutting {
+    let common = layout.own_kerf.or_else(|| kerf::common(&layout.parts));
+    let mut problems: Vec<Problem> = layout
+        .problems
+        .iter()
+        .map(|e| problem(e, Vec::new()))
+        .collect();
     if let Err(e) = settings.check() {
         problems.push(problem(&e.message, Vec::new()));
     }
@@ -177,6 +192,7 @@ pub(super) fn cutting(layout: &Layout, cut: &CutSheet, settings: &PlasmaSettings
     }
     // Each part that can be cut, with its paths.
     let mut paths: Vec<(u32, Vec<OutlineLoop>)> = Vec::new();
+    let mut kerfs: Vec<f64> = Vec::new();
     let mut bend_lines = 0;
     let mut marks = 0;
     for s in &layout.parts {
@@ -201,6 +217,8 @@ pub(super) fn cutting(layout: &Layout, cut: &CutSheet, settings: &PlasmaSettings
                         vec![id],
                     ));
                 }
+                let kerf = s.kerf.width;
+                kerfs.push(kerf);
                 let compensated = cut_sheet::kerf_compensated(&s.loops, kerf);
                 if kerf > 0.0 && !paths_keep_clear(&s.loops, &compensated, kerf / 2.0) {
                     problems.push(problem(
@@ -239,16 +257,35 @@ pub(super) fn cutting(layout: &Layout, cut: &CutSheet, settings: &PlasmaSettings
             }
         }
     }
+    // A part that should have a kerf and has none (mitcad#7222).
+    for note in kerf::notes(&layout.parts) {
+        if note.missing() {
+            problems.push(problem(note.message, note.parts));
+        }
+    }
     // The beam's paths of two parts that do not overlap still run into
-    // each other when the parts lie closer together than the kerf.
-    if kerf > 0.0 {
+    // each other when the parts lie closer together than the kerf. With two
+    // kerfs the wider cut reaches past the other's path.
+    if kerfs.iter().any(|k| *k > 0.0) {
+        let loops_of = |id: u32| layout.parts.iter().find(|s| s.part.id == id);
+        let cut_into = |a: u32, b: u32, ka: f64, kb: f64| {
+            ka > kb
+                && loops_of(a).zip(loops_of(b)).is_some_and(|(a, b)| {
+                    cut_sheet::overlap(&cut_sheet::kerf_compensated(&a.loops, 2.0 * ka), &b.loops)
+                })
+        };
         for (i, (a, pa)) in paths.iter().enumerate() {
-            for (b, pb) in &paths[i + 1..] {
+            for (j, (b, pb)) in paths.iter().enumerate().skip(i + 1) {
                 let overlapping = layout
                     .parts
                     .iter()
                     .any(|s| s.part.id == *a && s.overlaps.contains(b));
-                if !overlapping && cut_sheet::overlap(pa, pb) {
+                let (ka, kb) = (kerfs[i], kerfs[j]);
+                if !overlapping
+                    && (cut_sheet::overlap(pa, pb)
+                        || cut_into(*a, *b, ka, kb)
+                        || cut_into(*b, *a, kb, ka))
+                {
                     problems.push(problem(
                         "Two components lie closer together than the kerf: leave more room between them.",
                         vec![*a, *b],
@@ -261,10 +298,11 @@ pub(super) fn cutting(layout: &Layout, cut: &CutSheet, settings: &PlasmaSettings
         .iter()
         .flat_map(|(id, loops)| loops.iter().map(move |l| sheet_loop(*id, l)))
         .collect();
-    let plan = sheet_cut::plan(&loops, [cut.width, cut.height], settings);
+    let plan = sheet_cut::plan(&loops, layout.material.size, settings);
     Cutting {
         settings: settings.clone(),
-        kerf,
+        kerf: common,
+        kerfs,
         plan,
         problems,
         bend_lines,
@@ -368,12 +406,14 @@ pub(crate) fn cutting_query<K: Kernel>(
     doc: &Document<K>,
     query: &CuttingQuery,
 ) -> Result<Value, ApiError> {
-    let (drawing, cut) = doc.find_cut_sheet(&query.drawing)?;
-    let cut = with_kerf(cut, query.kerf)?;
+    let (mut drawing, cut) = doc.find_cut_sheet(&query.drawing)?;
+    let cut = with_kerf(doc, &mut drawing, cut, query.kerf.as_ref())?;
     let layout = doc.lay_out(&drawing);
     let settings = settings_of(&cut, query.cutting.as_ref());
-    let c = cutting(&layout, &cut, &settings);
-    Ok(cutting_json(&drawing, &c, query.geometry))
+    let c = cutting(&layout, &settings);
+    let mut answer = cutting_json(&drawing, &c, query.geometry);
+    kerf::put_json(&mut answer, &cut, &layout);
+    Ok(answer)
 }
 
 /// `post_cut_sheet`: the program written to `path`, refused while the
@@ -382,11 +422,11 @@ pub(super) fn post<K: Kernel>(
     doc: &Document<K>,
     command: &PostCutSheetCommand,
 ) -> Result<Value, ApiError> {
-    let (drawing, cut) = doc.find_cut_sheet(&command.drawing)?;
-    let cut = with_kerf(cut, command.kerf)?;
+    let (mut drawing, cut) = doc.find_cut_sheet(&command.drawing)?;
+    let cut = with_kerf(doc, &mut drawing, cut, command.kerf.as_ref())?;
     let layout = doc.lay_out(&drawing);
     let settings = settings_of(&cut, command.cutting.as_ref());
-    let c = cutting(&layout, &cut, &settings);
+    let c = cutting(&layout, &settings);
     if !c.problems.is_empty() {
         let words: Vec<&str> = c.problems.iter().map(|p| p.message.as_str()).collect();
         return Err(ApiError(format!(
@@ -398,16 +438,20 @@ pub(super) fn post<K: Kernel>(
     let notes = vec![
         format!(
             "Sheet {} x {} mm; work zero: its lower left corner on its top surface",
-            trim(cut.width),
-            trim(cut.height)
+            trim(layout.material.size[0]),
+            trim(layout.material.size[1])
         ),
-        if c.kerf > 0.0 {
-            format!(
-                "Kerf {} mm: the paths are moved half of it off the parts",
-                trim(c.kerf)
-            )
-        } else {
-            "No kerf: the paths follow the parts' outlines".to_owned()
+        match c.kerf {
+            Some(kerf) if kerf > 0.0 => format!(
+                "Kerf {} mm: the paths are moved half of it off the components",
+                trim(kerf)
+            ),
+            Some(_) => "No kerf: the paths follow the components' outlines".to_owned(),
+            None => format!(
+                "Kerf by component, {} to {} mm: each component's paths are moved half of its own off it",
+                trim(c.kerfs.iter().copied().fold(f64::INFINITY, f64::min)),
+                trim(c.kerfs.iter().copied().fold(0.0, f64::max))
+            ),
         },
         format!(
             "{} cuts, {} holes; bend lines and marks are not cut",

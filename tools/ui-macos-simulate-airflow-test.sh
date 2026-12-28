@@ -7,8 +7,8 @@
 # macOS: the shared steps tools/ui-scripts/simulate-airflow.mitcad-ui in the
 # Floating layout, and what the Docked toolbar's layout places of them,
 # tools/ui-scripts/simulate-airflow-docked.mitcad-ui, on the round bar mitcad-cli
-# makes (tools/ui-scripts/simulate-airflow.json): the Airflow tab, New Study,
-# Wind with its estimate and warning, Check, Solve on the processor, the
+# makes (tools/ui-scripts/simulate-airflow.json): the External Flow tab, New Study,
+# Incoming Flow with its estimate and warning, Check, Solve on the processor, the
 # results' picture and its choices, a probe, and the flow shown while it is
 # solved. As tools/ui-simulate-airflow-test.sh (Linux) and
 # tools/ui-windows-simulate-airflow-test.ps1 (Windows).
@@ -40,7 +40,7 @@ for chrome in floating docked; do
   # The Floating script waits for the flow shown while it is solved.
   ui_expect_log 'TestDriver: done' "$chrome: an airflow study, its wind, solve and results"
   ui_expect_no_log 'TestDriver: FAIL|OCCT view event failed' "$chrome: all assertions passed"
-  ui_expect_log '^Simulation airflow of Airflow1: settled, drag 0[.]000[0-9]+ N, checked, ' \
+  ui_expect_log '^Simulation airflow of ExternalFlow1: settled, drag 0[.]000[0-9]+ N, checked, ' \
     "$chrome: the drag settled, held to measurements"
 done
 if [ "$UI_FAILURES" -gt 0 ]; then

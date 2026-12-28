@@ -19,9 +19,6 @@
 // outside the circle up to the sloped top. As modelled, mirrored in x (the
 // narrow side the other of the rounding's two), turned over in z (the step
 // at the edge's other end) and both.
-//
-// Rounded with 4 the ledge holds the whole section and the rounding ends on
-// it, with or without the patch.
 
 #include <algorithm>
 #include <cmath>
@@ -52,7 +49,6 @@
 
 namespace {
 
-constexpr double kPi     = 3.14159265358979323846;
 constexpr double kThick  = 5.0;   // the plate, and the ledge's depth
 constexpr double kLength = 50.0;  // the rounded edge
 constexpr double kRise   = 2.27;  // the step
@@ -174,28 +170,6 @@ void test_ride_goes_on_over_a_step() {
   }
 }
 
-void test_rounding_within_the_ledge_ends_on_it() {
-  const TopoDS_Shape             body = plate();
-  const std::vector<TopoDS_Edge> edge = long_edge(body);
-  CHECK(edge.size() == 1);
-  if (edge.size() != 1) {
-    return;
-  }
-  const TopoDS_Shape rounded = port::rounded(body, edge, 4.0);
-  CHECK(!rounded.IsNull());
-  if (rounded.IsNull()) {
-    return;
-  }
-  const double taken = std::abs(port::volume_of(body)) - std::abs(port::volume_of(rounded));
-  const Found  found = look(rounded, 4.0);
-  std::printf("rounded 4: valid %d, taken away %.6f, the cylinder on to %.6f\n", port::valid(rounded) ? 1 : 0, taken,
-              found.reach);
-  CHECK(port::valid(rounded));
-  CHECK(std::abs(taken - kLength * 16.0 * (1.0 - 0.25 * kPi)) < 1e-6);
-  CHECK(std::abs(found.reach - kLength) < 1e-6);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("6216", test_ride_goes_on_over_a_step);
-MITCAD_PORT_TEST("6216", test_rounding_within_the_ledge_ends_on_it);

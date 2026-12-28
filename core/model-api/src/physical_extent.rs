@@ -132,6 +132,9 @@ pub(super) struct PropertiesScope<'a, S> {
     /// The components asked for: `uid`, `name` and, when given, the
     /// `occurrence` (its path name).
     pub components: Vec<Value>,
+    /// The bodies left out though every body, or their component, was
+    /// asked for: wings that only are references (mitcad#7196).
+    pub left_out: Vec<BodyUid>,
 }
 
 /// A body's box and counts; what the kernel cannot give is left out.
@@ -549,7 +552,8 @@ pub(super) fn mass_override_json<K: Kernel>(
 
 /// What the Properties window names, groups and highlights a placed body
 /// by (mitcad#1816): its component (`component`, `component_name` and
-/// `component_bodies`, the component's own body count; none for the root's
+/// `component_bodies`, the component's own body count without a wing that is
+/// only its structure's reference (mitcad#7196); none for the root's
 /// bodies), its occurrence path by uids (`path`, `O1/O4`; none for the
 /// root's), and `part`, a placed part's definition with its values (the
 /// source, row, parameters, ends and cuts) and the body's index as text,
@@ -561,7 +565,7 @@ pub(super) struct BodyIdentities {
 impl BodyIdentities {
     pub fn new<K: Kernel>(doc: &Document<K>) -> Self {
         let mut counts = BTreeMap::new();
-        for view in doc.bodies() {
+        for view in doc.physical_bodies() {
             if let Some(component) = doc.body_component(view.uid) {
                 *counts.entry(component).or_insert(0) += 1;
             }
@@ -643,7 +647,9 @@ pub(super) trait PhysicalExtentOps<K: Kernel> {
     /// order, each with all its placements), then those of `components`
     /// with their sub-components' (in the document's order, placed as the
     /// components are); every body with all its placements when both are
-    /// empty. A body has each occurrence path once.
+    /// empty. A body has each occurrence path once. A wing that only is
+    /// its structure's reference counts when it is in `bodies` only
+    /// (mitcad#7196).
     fn properties_scope(
         &self,
         bodies: &[BodyUid],
@@ -679,7 +685,7 @@ impl<K: Kernel> PhysicalExtentOps<K> for Document<K> {
             }
             return Ok(PropertiesScope {
                 bodies: self
-                    .bodies()
+                    .physical_bodies()
                     .into_iter()
                     .map(|view| {
                         let placed = placements.take(view.uid).unwrap_or_default();
@@ -687,6 +693,7 @@ impl<K: Kernel> PhysicalExtentOps<K> for Document<K> {
                     })
                     .collect(),
                 components: Vec::new(),
+                left_out: self.reference_wing_bodies(),
             });
         }
         // No bodies asked for besides the components: none (an empty list
@@ -703,6 +710,12 @@ impl<K: Kernel> PhysicalExtentOps<K> for Document<K> {
         }
         let assembly = self.assembly();
         let mut described = Vec::new();
+        let references: BTreeSet<BodyUid> = self
+            .reference_wing_bodies()
+            .into_iter()
+            .filter(|body| !named.contains(body))
+            .collect();
+        let mut left_out = BTreeSet::new();
         for arg in components {
             let (component, path) = self.component_scope(arg)?;
             let mut description = json!({"uid": component, "name": assembly.name(component)});
@@ -751,7 +764,11 @@ impl<K: Kernel> PhysicalExtentOps<K> for Document<K> {
                     .map_or(usize::MAX, |k| k + 1),
             };
             for i in instances.iter().filter(|&i| within(i)) {
-                placements.add(i, from(i));
+                if references.contains(&i.body) {
+                    left_out.insert(i.body);
+                } else {
+                    placements.add(i, from(i));
+                }
             }
         }
         let mut scoped: Vec<_> = chosen
@@ -771,6 +788,7 @@ impl<K: Kernel> PhysicalExtentOps<K> for Document<K> {
         Ok(PropertiesScope {
             bodies: scoped,
             components: described,
+            left_out: left_out.into_iter().collect(),
         })
     }
 

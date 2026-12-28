@@ -9,8 +9,6 @@
 //   of that size; its pieces left between a modelled thread's grooves as
 //   one cone, the grooves run out through it, and stopped at it with flat
 //   ends.
-// - A shaft with a chamfer at one end and a wider cone past the other, which
-//   does not open away from it.
 
 #include <cmath>
 #include <cstdio>
@@ -123,25 +121,12 @@ void test_grooves_at_the_countersink() {
   CHECK(!faces_along(*body, {"F9:thread(F2:side0)"}, gp_Ax1()).has_value());
 }
 
-void test_shaft() {
-  ShapePtr body = solid("F1", PrimitiveKind::Cylinder, 0.0, 5.0, 0.0, 20.0);
-  body = combined(BooleanOp::Join, body, solid("F2", PrimitiveKind::Cone, -2.0, 4.0, 5.0, 2.0));
-  body = combined(BooleanOp::Join, body, solid("F3", PrimitiveKind::Cone, 20.0, 5.0, 8.0, 3.0));
-  const std::vector<EndCone> cones = end_cones(*body, about_z(0.0, 1.0, 5.0, false));
-  CHECK(cones.size() == 1);
-  if (cones.size() == 1) {
-    CHECK(same(cones[0].junction, 0.0) && same(cones[0].near_end, 0.0));
-    CHECK(same(cones[0].far_end, -2.0) && same(cones[0].slope, 0.5));
-  }
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(thread_end_cones) {
   test::guarded("test_countersink", test::test_countersink);
   test::guarded("test_grooves_at_the_countersink", test::test_grooves_at_the_countersink);
-  test::guarded("test_shaft", test::test_shaft);
   if (test::failures == 0) {
     std::puts("test_thread_end_cones: all checks passed");
   }

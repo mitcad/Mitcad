@@ -10,6 +10,7 @@
 #include <QDebug>
 #include <QSet>
 
+#include "../mcp/LogNames.hpp"
 #include "Language.hpp"
 #include "ModelMessagePluralTemplates.h"
 
@@ -376,7 +377,7 @@ QString modelMessage(const QString& english) {
   // command's name and its prompt, a hint with its key filled in): that is
   // in the interface language already, no model message left English.
   if (log && !interfaceComposed(english)) {
-    qDebug().noquote() << QStringLiteral("Untranslated model message: %1").arg(english);
+    qDebug().noquote() << QStringLiteral("Untranslated model message: %1").arg(logname::text(english));
   }
   return shown;
 }

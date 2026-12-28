@@ -161,11 +161,9 @@ arc, its front edge rounded with 3. With the face's domain ending at the
 arc, the fillet walk's trace says the contact lies past the end of the
 surface. With the surface extended 3 past the arc by
 `GeomLib::ExtendSurfByLength` and the face still ending at the arc, the
-trace says the contact lies on a tangent extension. Both give a valid
-rounding and say the run is not walked again. On 0870's own block (a plane
-top) the trace says nothing of the kind. The same bodies built in DRAW in
-the lab give those trace lines and valid roundings, with volumes equal to
-the block's.
+trace says the contact lies on a tangent extension. Both give a valid rounding
+and say the run is not walked again. The same bodies built in DRAW in the lab
+give those trace lines and valid roundings, with volumes equal to the block's.
 
 ## 0880: a start across a strip the ball cannot touch
 

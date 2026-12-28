@@ -50,18 +50,26 @@ drag 60 55 45 40 middle shift
 wait-idle 30
 
 # 3. Edited again, the continuity rows removed, Cancel.
+# The rows are at the panel's lower edge: scrolled into view before each
+# click.
 mark
 dblclick-logged '^Timeline BoundarySurface2 at '
 wait-log '^Editing F24 with Boundary Surface' 30
 wait-log '^Preview Boundary Surface: ok' 120
 wait-idle 60
-mark
-click-logged '^Panel Boundary Surface remove own_continuity\.0 at '
-wait-log '^Boundary Surface: removed own_continuity row 1$' 20
+reveal-widget remove_own_continuity.0
 wait-idle 60
 mark
 click-logged '^Panel Boundary Surface remove own_continuity\.0 at '
 wait-log '^Boundary Surface: removed own_continuity row 1$' 20
+wait-idle 60
+reveal-widget remove_own_continuity.0
+wait-idle 60
+mark
+click-logged '^Panel Boundary Surface remove own_continuity\.0 at '
+wait-log '^Boundary Surface: removed own_continuity row 1$' 20
+wait-idle 60
+reveal-widget remove_own_continuity.0
 wait-idle 60
 mark
 click-logged '^Panel Boundary Surface remove own_continuity\.0 at '

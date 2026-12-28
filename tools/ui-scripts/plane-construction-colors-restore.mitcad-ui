@@ -4,7 +4,7 @@
 # plane-construction-colors.mitcad-ui, run before it on the same settings):
 #   1. The design opened again in a new start: the planes in #505a64 with
 #      their outline, the construction lines in #20a0a0, dashed; the
-#      Preferences buttons show the choices.
+#      Preferences buttons show the choices, whole on their pages.
 #   2. Restore Defaults of the 3D View page: the planes in the default
 #      colours again, the construction lines kept.
 #   3. Restore Defaults of the Sketch page: the construction lines in the
@@ -25,6 +25,8 @@ command tools.preferences.view3d
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property planeColor text '#505a64'
+dialog-reveal-widget planeColor
+expect-widget-whole planeColor
 button '^Restore Defaults$' preferencesRestoreDefaults
 popup 'Current Group (3D View)'
 focus-dialog '^(Restore Defaults|Restore the defaults of (the 3D View|all) settings[?])$'
@@ -44,6 +46,8 @@ command tools.preferences.sketch
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property constructionColor text '#20a0a0'
+dialog-reveal-widget constructionColor
+expect-widget-whole constructionColor
 button '^Restore Defaults$' preferencesRestoreDefaults
 popup 'Current Group (Sketch)'
 focus-dialog '^(Restore Defaults|Restore the defaults of (the Sketch|all) settings[?])$'

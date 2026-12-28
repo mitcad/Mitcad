@@ -23,6 +23,7 @@ use mitcad_model::datum::Vec3;
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use mitcad_model::joints::Motion;
+use mitcad_model::kernel::Curve3;
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
@@ -353,12 +354,59 @@ fn block_in(doc: &mut Document<MockKernel>) -> (BodyUid, String) {
     (BodyUid::new(uid, 0), format!("{uid}:end({region})"))
 }
 
+/// The mock's projected face: the 10 mm square of a block's top, in its
+/// component's coordinates.
+fn square() -> Vec<Curve3> {
+    let corners = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+    (0..4)
+        .map(|i| {
+            let (a, b) = (corners[i], corners[(i + 1) % 4]);
+            Curve3::Line {
+                start: [a[0], a[1], 5.0],
+                end: [b[0], b[1], 5.0],
+            }
+        })
+        .collect()
+}
+
+/// The corners of a sketch's only projection (its lines' ends), rounded and
+/// sorted.
+fn projected(doc: &Document<MockKernel>, sketch: &Value) -> Vec<[f64; 2]> {
+    let s = query(doc, json!({"query": "sketch", "uid": sketch}));
+    let ids = s["projections"][0]["entities"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no projection: {s}"));
+    let round = |v: &Value| (v.as_f64().unwrap() * 1e6).round() / 1e6 + 0.0;
+    let mut at: Vec<[f64; 2]> = Vec::new();
+    for e in s["entities"].as_array().unwrap() {
+        if e["type"] != "line" || !ids.contains(&e["id"]) {
+            continue;
+        }
+        for end in ["start", "end"] {
+            let p = &e["geometry"][end];
+            at.push([round(&p[0]), round(&p[1])]);
+        }
+    }
+    at.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    at.dedup();
+    at
+}
+
+fn assert_corners(found: &[[f64; 2]], wanted: &[[f64; 2]], what: &str) {
+    let close = found.len() == wanted.len()
+        && found
+            .iter()
+            .zip(wanted)
+            .all(|(a, b)| (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6);
+    assert!(close, "{what}: {found:?}, not {wanted:?}");
+}
+
 #[test]
 fn a_sketch_on_a_part_inside_flexible_occurrences_sees_it_where_they_have_it() {
     let mut f = frames(false);
     f.flex_first();
     // A block on the Arm, and a sketch of the root on its top face seen
-    // through Frame:1 and Hinge:1.
+    // through Frame:1 and Hinge:1, that face projected into it.
     let arm_component = f.doc.assembly().occurrence(f.arm).unwrap().component;
     f.doc.activate_component(arm_component).unwrap();
     let (body, face) = block_in(&mut f.doc);
@@ -371,6 +419,19 @@ fn a_sketch_on_a_part_inside_flexible_occurrences_sees_it_where_they_have_it() {
                "occurrence": path}),
     )["uid"]
         .clone();
+    *f.doc.kernel().curves.borrow_mut() = square();
+    run(
+        &mut f.doc,
+        json!({"cmd": "sketch.project", "sketch": sketch, "source": face, "body": body,
+               "linked": true, "occurrence": path}),
+    );
+    // The sketch's coordinates are the design's x and y, turned or not:
+    // its frame's origin is the design's, laid on the face.
+    assert_corners(
+        &projected(&f.doc, &sketch),
+        &[[0.0, 0.0], [0.0, 10.0], [10.0, 0.0], [10.0, 10.0]],
+        "the arm's face as the Hinge has it",
+    );
     let origin = |doc: &Document<MockKernel>| -> Vec3 {
         let s = query(doc, json!({"query": "sketch", "uid": sketch}));
         let o = s["frame"]["origin"]
@@ -379,16 +440,35 @@ fn a_sketch_on_a_part_inside_flexible_occurrences_sees_it_where_they_have_it() {
         std::array::from_fn(|i| o[i].as_f64().unwrap())
     };
     let before = origin(&f.doc);
-    // Joint1 driven for Frame:1: the sketch turns with the arm about the
-    // pin, the design's z axis.
+    // Joint1 driven for Frame:1: the projected face turns with the arm
+    // about the pin, the design's z axis. By 30 degrees (x, y) goes to
+    // (c x - y / 2, x / 2 + c y) with c = sqrt 3 / 2: (10, 0) to (8.660, 5),
+    // (10, 10) to (3.660, 13.660) and (0, 10) to (-5, 8.660).
+    run(
+        &mut f.doc,
+        json!({"cmd": "drive_joint", "joint": "Joint1", "occurrence": "Frame:1",
+               "values": {"rz": "30 deg"}}),
+    );
+    let c = 10.0 * (3.0_f64.sqrt() / 2.0);
+    assert_corners(
+        &projected(&f.doc, &sketch),
+        &[[-5.0, c], [0.0, 0.0], [c - 5.0, c + 5.0], [c, 5.0]],
+        "the arm's face turned with it",
+    );
+    // By 90 degrees its corners stay four (mitcad#7154), and the sketch
+    // stays on the face.
     run(
         &mut f.doc,
         json!({"cmd": "drive_joint", "joint": "Joint1", "occurrence": "Frame:1",
                "values": {"rz": "90 deg"}}),
     );
-    let after = origin(&f.doc);
+    assert_corners(
+        &projected(&f.doc, &sketch),
+        &[[-10.0, 0.0], [-10.0, 10.0], [0.0, 0.0], [0.0, 10.0]],
+        "the arm's face turned with it",
+    );
     assert_near(
-        after,
+        origin(&f.doc),
         [-before[1], before[0], before[2]],
         "the sketch on the arm turned with it",
     );

@@ -228,6 +228,15 @@ fn r12_round_trip() {
             "{original:?} missing"
         );
     }
+    // And once each: nothing is added or doubled. (The curves come back
+    // as lines, so the one line drawn is counted as written.)
+    let count =
+        |of: fn(&Geometry) -> bool| back.entities.iter().filter(|e| of(&e.geometry)).count();
+    assert_eq!(count(|g| matches!(g, Geometry::Point(_))), 1);
+    assert_eq!(count(|g| matches!(g, Geometry::Circle { .. })), 1);
+    assert_eq!(count(|g| matches!(g, Geometry::Arc { .. })), 1);
+    assert_eq!(count(|g| matches!(g, Geometry::Text(_))), 1);
+    assert_eq!(text.matches("  0\nLINE\n").count(), 1);
     // Ellipses and splines come back as lines within the tolerance.
     let construction: Vec<_> = back
         .entities
@@ -309,15 +318,15 @@ fn file_round_trip_and_imported_arcs() {
     // A full-circle arc and an arc crossing angle zero survive degrees.
     let mut d = Drawing::new(Units::Millimeters);
     d.push("0", Geometry::arc(p(0.0, 0.0), 1.0, 1.5 * PI, 2.5 * PI));
+    d.push("0", Geometry::arc(p(3.0, 0.0), 1.0, 0.5, 0.5 + TAU));
     let path = std::env::temp_dir().join(format!("mitcad-dxf-test-{}.dxf", std::process::id()));
     write_file(&d, &path, &WriteOptions::default()).unwrap();
     let back = mitcad_dxf::read_file(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
-    assert!(
-        same(&d.entities[0].geometry, &back.entities[0].geometry),
-        "{:?}",
-        back.entities[0]
-    );
+    assert_eq!(back.entities.len(), d.entities.len());
+    for (a, b) in d.entities.iter().zip(&back.entities) {
+        assert!(same(&a.geometry, &b.geometry), "{a:?} came back as {b:?}");
+    }
 }
 
 #[test]

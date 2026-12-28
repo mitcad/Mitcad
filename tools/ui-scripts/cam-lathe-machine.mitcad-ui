@@ -32,9 +32,10 @@ wait-log '^Ribbon tab shown: MAKE_CNC$'
 # 1. New Machine…: a lathe, then its own fields in Edit Machine.
 mark
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM machines dialog: 0 machine\(s\)$'
-button '.*' camNewMachine
+button '.*' camMachinesNew
+popup 'This design'
 focus-dialog '^New Machine$'
 qt-choice camNewMachineKind 'Lathe'
 button '^OK$'
@@ -83,7 +84,7 @@ wait-log '^CAM machine tool change by G30: lathe$'
 
 # 2. The lathe's tools: a turning tool and a parting tool.
 mark
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camAddTool
 focus-dialog '^Add Tool$'
 wait-log '^CAM tool dialog: lathe kinds: turning, boring, grooving, parting, threading, drill, spot_drill, countersink, reamer, tap$'
@@ -91,7 +92,7 @@ button '^OK$'
 wait-log '^CAM tool set: lathe T1 20 mm turning tool$' 30
 
 mark
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camAddTool
 focus-dialog '^Add Tool$'
 wait-log '^CAM tool dialog: lathe kinds: '
@@ -108,7 +109,7 @@ button '^OK$'
 wait-log '^CAM tool set: lathe T2 20 mm parting tool$' 30
 wait-log '^CAM tool offset: lathe T2 offset 13$'
 wait-log '^CAM machine shown: lathe: T1 20 mm turning tool [|] T2 20 mm parting tool$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 key Escape
 wait-log '^CAM machines dialog closed$'
 
@@ -139,13 +140,13 @@ wait-log '^CAM toolpaths drawn: 1 operation\(s\), [1-9][0-9]* moves$' 30
 # 4. The saved library copy retains the zone when the design copy loses it.
 mark
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camSaveMachine
 popup 'My library'
 wait-log '^CAM machine saved: lathe to user library: .*version 1$'
 focus-dialog '^Saved Lathe to your library as version 1[.]$'
 button '^OK$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camEditMachine
 focus-dialog '^Edit Machine$'
 focus-widget camMachineTabs
@@ -155,7 +156,7 @@ mark
 button '^OK$'
 wait-log '^CAM machine set: lathe$'
 wait-log '^CAM machine zones: lathe: \[\]$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 mark
 button '.*' camImportMachine
 focus-dialog '^Import from Library$'
@@ -166,8 +167,9 @@ wait-log '^CAM machine zones: lathe: \[(?=.*"min":\[100,0,-150\])(?=.*"max":\[12
 wait-log '^CAM machine tool change by G30: lathe$'
 
 # 5. A mill has Y bounds. Edit the stored zone on the next opening.
-focus-dialog '^Machines and Tools$'
-button '.*' camNewMachine
+focus-dialog '^CNC Libraries$'
+button '.*' camMachinesNew
+popup 'This design'
 focus-dialog '^New Machine$'
 button '^OK$'
 focus-dialog '^Edit Machine$'
@@ -196,7 +198,7 @@ mark
 button '^OK$'
 wait-log '^CAM machine set: router$'
 wait-log '^CAM machine zones: router: \[(?=.*"min":\[10,20,-10\])(?=.*"max":\[20,30,0\])(?=.*"name":"Vise").*\]$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camEditMachine
 focus-dialog '^Edit Machine$'
 focus-widget camMachineTabs
@@ -213,7 +215,7 @@ mark
 button '^OK$'
 wait-log '^CAM machine set: router$'
 wait-log '^CAM machine zones: router: \[(?=.*"min":\[10,12[.]7,-10\])(?=.*"max":\[20,30,0\])(?=.*"name":"Vise").*\]$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 key Escape
 wait-log '^CAM machines dialog closed$'
 
@@ -222,8 +224,9 @@ wait-log '^CAM machines dialog closed$'
 model-command '{"cmd":"cam_machine_put","machine":{"id":"legacy-lathe","machine":{"name":"Legacy Lathe","controller":"fanuc_turning","travel":{"min":[-5,0,-300],"max":[150,0,200]},"spindle":{"min_rpm":50,"max_rpm":3000,"nose_diameter":0,"nose_length":0},"max_feed":5000,"rapid_feed":20000,"lathe":{"turret_stations":8,"chuck_diameter":160,"chuck_length":50},"zones":[{"name":"Stored Guard","bounds":{"min":[70,-4,-90],"max":[90,7,-70]}}]}}}'
 mark
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
-click-row camMachineList 2
+focus-dialog '^CNC Libraries$'
+# This design's third machine.
+click-row camMachineList 0/2
 wait-log '^CAM lathe shown: legacy-lathe: '
 button '.*' camEditMachine
 focus-dialog '^Edit Machine$'
@@ -241,7 +244,7 @@ mark
 button '^OK$'
 wait-log '^CAM machine set: legacy-lathe$'
 wait-log '^CAM machine zones: legacy-lathe: \[(?=.*"min":\[70,-4,-90\])(?=.*"max":\[90,7,-65\])(?=.*"name":"Stored Guard").*\]$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 key Escape
 wait-log '^CAM machines dialog closed$'
 

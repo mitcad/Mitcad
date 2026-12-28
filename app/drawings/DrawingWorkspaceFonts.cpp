@@ -20,6 +20,7 @@
 
 #include "../browser/DocumentHost.hpp"
 #include "../framework/MessageLog.hpp"
+#include "../mcp/LogNames.hpp"
 #include "DraftFonts.hpp"
 
 namespace mitcad::drawings {
@@ -54,10 +55,10 @@ void DrawingWorkspace::reportDraftFonts() {
   if (m_host.runModelCommand(setup, &configured)) {
     for (const QJsonValue& problem : configured.value(QStringLiteral("problems")).toArray()) {
       qDebug().noquote() << QStringLiteral("Drafting font map %1: %2")
-                                .arg(QDir::toNativeSeparators(mapPath), problem.toString());
+                                .arg(QDir::toNativeSeparators(mapPath), logname::text(problem.toString()));
     }
   } else {
-    qDebug().noquote() << QStringLiteral("Drafting fonts not set up: %1").arg(m_host.lastError());
+    qDebug().noquote() << QStringLiteral("Drafting fonts not set up: %1").arg(logname::text(m_host.lastError()));
   }
 
   QJsonObject answer;
@@ -65,7 +66,8 @@ void DrawingWorkspace::reportDraftFonts() {
     answer = readModel().queryObject(QJsonObject{{QStringLiteral("query"), QStringLiteral("drafting_fonts")},
                                                     {QStringLiteral("drawing"), m_drawing}});
   } catch (const std::exception& error) {
-    qDebug().noquote() << QStringLiteral("Drafting fonts not read: %1").arg(QString::fromUtf8(error.what()));
+    qDebug().noquote() << QStringLiteral("Drafting fonts not read: %1")
+                              .arg(logname::text(QString::fromUtf8(error.what())));
     return;
   }
   const DraftFontReport report = draftFontReport(answer);

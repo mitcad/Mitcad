@@ -23,14 +23,17 @@
 //   the notch's 3 and their 6 offsets, the wall's end on the top), the
 //   wall by construction within 0.01 mm: the body less the cavity (the
 //   outline offset inside in its plane, extruded from that height to the
-//   top, less the notch grown by as much); nothing left of the thick solid
-//   less the construction 10.01 thick, nor of the construction 9.99 thick
-//   less the thick solid (compared by booleans: the volumes integrated over
-//   these faces scatter with the integration's precision, and a cut of the
-//   construction of the wall's own thickness less the thick solid fails on
-//   the spline, "building 2D curve of edge on face has failed": the thick
-//   solid's inside, an offset surface, lies nearly on the construction's
-//   extruded approximated offset curve);
+//   top, less the notch grown by as much). The volumes integrated over these
+//   faces scatter with the integration's precision, so the ellipse is
+//   compared by points, every face of either solid on the other's; the
+//   spline, on which points cost as much, by booleans: no face left of the
+//   thick solid less the construction 10.01 thick, nor of the construction
+//   9.99 thick less the thick solid (a cut of the construction of the wall's
+//   own thickness less the thick solid fails, "building 2D curve of edge on
+//   face has failed": the thick solid's inside, an offset surface, lies
+//   nearly on the construction's extruded approximated offset curve). The
+//   comparison with the construction is held here, not by the tests of
+//   MitCad's Shell on the same bodies;
 // - the cavity (0, 0, 500), under the removed top (0, 0, 995) and the notch
 //   (0, 700, 995) outside it; the bottom wall (0, 0, 5), the notch's back
 //   wall (0, 640, 995) and beside the notch (-80, 700, 995) inside it.
@@ -65,6 +68,7 @@
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
+#include "on_faces_of.hpp"
 #include "port_test.hpp"
 
 namespace {
@@ -147,8 +151,7 @@ TopoDS_Shape wall_by_construction(const TopoDS_Edge& outline, const TopoDS_Shape
   return wall.Shape();
 }
 
-// Whether `a` less `b` leaves nothing: no face, or (a sliver along a
-// common face) under 1e-6 of the bodies' box, 2400 x 1640 x 1000.
+// Whether `a` less `b` leaves nothing: no face.
 bool nothing_left(const TopoDS_Shape& a, const TopoDS_Shape& b, const char* what) {
   BRepAlgoAPI_Cut cut(a, b);
   if (!cut.IsDone() || cut.HasErrors()) {
@@ -158,7 +161,7 @@ bool nothing_left(const TopoDS_Shape& a, const TopoDS_Shape& b, const char* what
   const int faces = port::count_of(cut.Shape(), TopAbs_FACE);
   const double v = faces == 0 ? 0.0 : std::abs(port::volume_of(cut.Shape()));
   std::printf("%s: %d faces, %.6g mm3\n", what, faces, v);
-  return faces == 0 || v < 1e-6 * 2400.0 * 1640.0 * 1000.0;
+  return faces == 0;
 }
 
 TopAbs_State state_at(const TopoDS_Shape& solid, double x, double y, double z) {
@@ -166,7 +169,10 @@ TopAbs_State state_at(const TopoDS_Shape& solid, double x, double y, double z) {
   return classifier.State();
 }
 
-void check_thick_solid(const TopoDS_Edge& outline, const char* what) {
+// How the wall is compared with the construction.
+enum class Compare { Points, Booleans };
+
+void check_thick_solid(const TopoDS_Edge& outline, Compare compare, const char* what) {
   const TopoDS_Shape body = notched_through(outline);
   if (body.IsNull()) {
     return;
@@ -202,14 +208,23 @@ void check_thick_solid(const TopoDS_Edge& outline, const char* what) {
   const int faces = port::count_of(result, TopAbs_FACE);
   std::printf("%s: %d faces\n", what, faces);
   CHECK(faces == 13);
-  // The wall is the construction's within the band: inside the thicker one,
-  // the thinner one inside it.
-  const TopoDS_Shape thicker = wall_by_construction(outline, body, kWall + kBand);
-  const TopoDS_Shape thinner = wall_by_construction(outline, body, kWall - kBand);
-  CHECK(!thicker.IsNull() && !thinner.IsNull());
-  if (!thicker.IsNull() && !thinner.IsNull()) {
-    CHECK(nothing_left(result, thicker, "the thick solid less the construction 0.01 thicker"));
-    CHECK(nothing_left(thinner, result, "the construction 0.01 thinner less the thick solid"));
+  if (compare == Compare::Points) {
+    const TopoDS_Shape expected = wall_by_construction(outline, body, kWall);
+    CHECK(!expected.IsNull());
+    if (!expected.IsNull()) {
+      CHECK(port::on_faces_of(result, expected, "the thick solid on the construction"));
+      CHECK(port::on_faces_of(expected, result, "the construction on the thick solid"));
+    }
+  } else {
+    // The wall is the construction's within the band: inside the thicker one,
+    // the thinner one inside it.
+    const TopoDS_Shape thicker = wall_by_construction(outline, body, kWall + kBand);
+    const TopoDS_Shape thinner = wall_by_construction(outline, body, kWall - kBand);
+    CHECK(!thicker.IsNull() && !thinner.IsNull());
+    if (!thicker.IsNull() && !thinner.IsNull()) {
+      CHECK(nothing_left(result, thicker, "the thick solid less the construction 0.01 thicker"));
+      CHECK(nothing_left(thinner, result, "the construction 0.01 thinner less the thick solid"));
+    }
   }
   CHECK(state_at(result, 0, 0, 500) == TopAbs_OUT);
   CHECK(state_at(result, 0, 0, 995) == TopAbs_OUT);
@@ -220,11 +235,11 @@ void check_thick_solid(const TopoDS_Edge& outline, const char* what) {
 }
 
 void test_elliptic_prism_notch_through_the_height() {
-  check_thick_solid(ellipse(), "the elliptic prism, the notch through the whole height");
+  check_thick_solid(ellipse(), Compare::Points, "the elliptic prism, the notch through the whole height");
 }
 
 void test_spline_notch_through_the_height() {
-  check_thick_solid(spline(), "the spline extrusion, the notch through the whole height");
+  check_thick_solid(spline(), Compare::Booleans, "the spline extrusion, the notch through the whole height");
 }
 
 } // namespace

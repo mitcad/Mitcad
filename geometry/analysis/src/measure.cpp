@@ -519,12 +519,12 @@ Distance min_distance(const TopoDS_Shape& a, const TopoDS_Shape& b, const Messag
     }
   }
   if (scope.UserBreak()) {
-    throw Error("the distance measurement was cancelled");
+    throw Error("the distance measurement was canceled");
   }
   BRepExtrema_DistShapeShape distance(boundary_of(a), boundary_of(b), Extrema_ExtFlag_MINMAX, Extrema_ExtAlgo_Grad,
                                       scope.Next());
   if (scope.UserBreak()) {
-    throw Error("the distance measurement was cancelled");
+    throw Error("the distance measurement was canceled");
   }
   if (!distance.IsDone() || distance.NbSolution() == 0) {
     throw Error("the distance could not be computed");

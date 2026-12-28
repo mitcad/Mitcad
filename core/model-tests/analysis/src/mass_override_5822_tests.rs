@@ -249,20 +249,16 @@ fn a_body_without_a_material_takes_its_measured_values() {
     // The calculated values for comparison.
     near_point(&body["calculated"]["center_of_mass"], [10.0, 10.0, 5.0]);
 
-    // Refused: no mass, a negative one, moments no object has, the root, an
-    // unknown unit; nothing changed.
+    // Refused: no mass, moments no object has, the root, an unknown unit;
+    // nothing changed. (A negative mass and negative moments:
+    // `MassOverride::check`'s own test.)
     let undo_label =
         |doc: &Document<MockKernel>| query(doc, json!({"query": "document"}))["undo"].clone();
     let before = undo_label(&doc);
     for (bad, words) in [
         (json!({"body": "F2.b0", "mass": 0}), "greater than zero"),
-        (json!({"body": "F2.b0", "mass": -2}), "greater than zero"),
         (
             json!({"body": "F2.b0", "mass": 1, "inertia": {"ixx": 1, "iyy": 1, "izz": 3}}),
-            "physically impossible",
-        ),
-        (
-            json!({"body": "F2.b0", "mass": 1, "inertia": {"ixx": -1, "iyy": 2, "izz": 2}}),
             "physically impossible",
         ),
         (json!({"component": "C0", "mass": 1}), "root component"),
@@ -503,54 +499,4 @@ fn edits_keep_the_measured_mass_and_restore_takes_the_current_values() {
     assert!((mass(&doc) - current).abs() <= 1e-12);
     let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
     assert_eq!(file.get("mass_overrides"), None);
-}
-
-/// `check_mass_properties` (mitcad#6172) says what the command would refuse
-/// of values still being typed, each by itself and in the command's own
-/// words, needs no target and changes nothing.
-#[test]
-fn values_are_checked_without_a_target_or_a_change() {
-    let mut doc = design();
-    block(&mut doc, "F1", [0.0, 0.0], 20.0);
-    let before = doc.undo_depth();
-    let problems = |values: Value| {
-        let mut asked = values;
-        asked["query"] = json!("check_mass_properties");
-        query(&doc, asked)["problems"].clone()
-    };
-    for right in [
-        json!({}),
-        json!({"mass": 250, "unit": "g"}),
-        json!({"center": [1, -2, 3]}),
-        json!({"mass": 1, "inertia": {"ixx": 0, "iyy": 1, "izz": 1}}),
-    ] {
-        assert_eq!(problems(right.clone()), json!([]), "{right}");
-    }
-    let impossible = json!({"ixx": 1, "iyy": 1, "izz": 3});
-    let found = problems(json!({"mass": 0, "center": [0, 0, 0], "inertia": impossible}));
-    assert_eq!(found.as_array().unwrap().len(), 2, "{found}");
-    assert_eq!(found[0]["field"], "mass", "{found}");
-    assert_eq!(found[1]["field"], "inertia", "{found}");
-    // The command's own words.
-    for (values, message) in [
-        (json!({"mass": 0}), &found[0]["message"]),
-        (
-            json!({"mass": 1, "inertia": impossible}),
-            &found[1]["message"],
-        ),
-    ] {
-        let mut asked = values;
-        asked["cmd"] = json!("override_mass_properties");
-        asked["body"] = json!("F2.b0");
-        let error = refused(&mut doc, asked);
-        assert!(
-            error.contains(message.as_str().unwrap()),
-            "{error}: {message}"
-        );
-    }
-    assert_eq!(doc.undo_depth(), before);
-    assert_eq!(
-        query(&doc, json!({"query": "mass_overrides"}))["overrides"],
-        json!([])
-    );
 }

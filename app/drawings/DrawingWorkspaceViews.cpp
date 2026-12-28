@@ -34,6 +34,7 @@
 #include "../framework/PanelTree.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "DraftingCanvas.hpp"
 #include "DrawingSheetView.hpp"
 
@@ -128,7 +129,8 @@ void DrawingWorkspace::addDraftViewsSection() {
     answer = readModel().queryObject(QJsonObject{{QStringLiteral("query"), QStringLiteral("drafting_named_views")},
                                                     {QStringLiteral("drawing"), m_drawing}});
   } catch (const std::exception& error) {
-    qDebug().noquote() << QStringLiteral("Drafting named views not read: %1").arg(QString::fromUtf8(error.what()));
+    qDebug().noquote() << QStringLiteral("Drafting named views not read: %1")
+                              .arg(logname::text(QString::fromUtf8(error.what())));
     return;
   }
   const QJsonArray views = answer.value(QStringLiteral("views")).toArray();

@@ -101,8 +101,10 @@ class Crates:
         self.root = root
         names = lclib.git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard",
                           "--", "*.rs", "*Cargo.toml").split("\0")
-        self.files = {name for name in names if name and os.path.isfile(os.path.join(root, name))}
         self.blobs, self.leading = kept.blobs(root), kept.Kept("rust-leads", [os.path.abspath(__file__)])
+        # Git has just looked at the files of `blobs`: they are there.
+        self.files = {name for name in names
+                      if name and (name in self.blobs or os.path.isfile(os.path.join(root, name)))}
         self.manifests = {}
         for name in self.files:
             if posixpath.basename(name) != "Cargo.toml":

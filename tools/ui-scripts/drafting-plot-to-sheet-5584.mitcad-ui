@@ -10,7 +10,8 @@
 #      the frame follows the pointer, and 150,150 typed places it: a model
 #      space viewport at 1:10 (scale 0.1) whose frame is 20 x 10 about
 #      150,150, one undo step.
-#   3. Model Space View on the sheet: two corners 250,100 and 350,150 fit
+#   3. Model Space View on the sheet, Fit chosen (it starts at the sheet's
+#      scale, mitcad#6965): two corners 250,100 and 350,150 fit
 #      the model into the frame at 1:2. Its panel and the Drawings card's
 #      rows and tooltips name the two views Model Space View 1 and 2, never
 #      Base View (mitcad#5591), counted apart from Base View 1
@@ -117,8 +118,12 @@ expect-no-log '^Drawing command refused'
 mark
 command drawing.model_space_view
 wait-log '^Drawing model space view started on sheet 1: extents 0,0 to 200,100$'
-wait-log '^Drafting command line: (?=.*"command":"modelspaceview")(?=.*"prompt":"First corner of the view.s frame")'
+wait-log '^Drafting command line: (?=.*"command":"modelspaceview")(?=.*"prompt":"First corner of the view.s frame at 1:1")'
 focus-widget draft_command_field
+type fit
+key Return
+wait-log '^Drawing model space view scale fit$'
+wait-log '^Drafting command line: (?=.*"command":"modelspaceview")(?=.*"prompt":"First corner of the view.s frame")'
 type 250,100
 key Return
 wait-log '^Drafting command line: (?=.*"command":"modelspaceview")(?=.*"prompt":"Opposite corner of the frame")'
@@ -199,7 +204,9 @@ wait-idle
 look-picture plot-to-sheet-5593-whole-drawing
 mark
 drawing-sheet-click 100 220
-wait-log '^Drawing plot to sheet placed: view [0-9]+ at [-0-9.]+,[-0-9.]+, scale 1:20, frame '
+# (Where it was clicked, within a millimeter: the pointer moves by whole
+# screen pixels.)
+wait-log '^Drawing plot to sheet placed: view [0-9]+ at (99|100)(\.[0-9]+)?,(219|220)(\.[0-9]+)?, scale 1:20, frame '
 wait-log '^Drafting command line: (?=.*"ended":"finished")'
 wait-idle
 expect-model-text '{"query":"document"}' 'undo' '^Add Model Space View$'
@@ -211,7 +218,7 @@ expect-no-log '^Drafting command line: .*Pick the area.s corners on the Model ta
 mark
 command drawing.model_space_view
 wait-log '^Drawing model space view started on sheet 1: extents 0,0 to 200,100$'
-wait-log '^Drafting command line: (?=.*"command":"modelspaceview")(?=.*"prompt":"First corner of the view.s frame")'
+wait-log '^Drafting command line: (?=.*"command":"modelspaceview")(?=.*"prompt":"First corner of the view.s frame at 1:1")'
 focus-widget draft_command_field
 type 1:1
 key Return

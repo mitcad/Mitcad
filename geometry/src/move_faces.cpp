@@ -124,6 +124,52 @@ void free_grown_edges(const TopoDS_Shape& result) {
   }
 }
 
+// The refusal where the faces around the moved ones cannot follow them.
+constexpr const char* kCannotFollow = "the neighboring faces cannot follow the moved faces";
+
+// The refusal where nothing is left of the body.
+constexpr const char* kNoBody = "moving the faces leaves no body";
+
+// `work()`, a failure of the geometry kernel that gives no reason (a
+// Standard_Failure without a message) made one that says what failed: the
+// panel showed only "move faces:" (mitcad#2543 in the rebuild's modifier,
+// mitcad#7151 after it).
+template <class Work>
+auto with_reason(Work&& work) -> decltype(work()) {
+  try {
+    return work();
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const Standard_Failure& failure) {
+    const char* said = failure.what();
+    if (said != nullptr && *said != '\0') {
+      throw;
+    }
+    throw Standard_Failure(kCannotFollow);
+  }
+}
+
+// Whether an edge of a rebuilt body runs backwards: a vertex that moved along
+// the edge's curve with the moved faces went past the edge's other end (a
+// block's top pushed past its bottom, mitcad#7151). No body has such an edge,
+// and OCCT cannot read it: BRepLib::SameParameter loads the edge's range into
+// a GeomAdaptor_Curve, which raises a Standard_ConstructionError without a
+// message where the range ends before it starts (by more than
+// Precision::Confusion(), the bound taken here).
+bool has_turned_edge(const TopoDS_Shape& result) {
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  TopExp::MapShapes(result, TopAbs_EDGE, edges);
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    TopLoc_Location location;
+    double first = 0.0, last = 0.0;
+    const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(TopoDS::Edge(edges(i)), location, first, last);
+    if (!curve.IsNull() && first > last + Precision::Confusion()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // What a moved edge or vertex could not follow, for the trace: the reason,
 // the point and the curve it is not on.
 void trace_off_curve(const char* reason, const gp_Pnt& p, const occ::handle<Geom_Curve>& curve, double first,
@@ -327,7 +373,7 @@ public:
           {at.Transformed(m_motion), along.Transformed(m_motion)}, {at, along}};
       GeomAPI_IntSS intersection(surface(faces[0]), surface(faces[1]), kNear);
       if (!intersection.IsDone() || intersection.NbLines() == 0) {
-        throw std::runtime_error("a moved face no longer meets its neighbour");
+        throw std::runtime_error("a moved face no longer meets its neighbor");
       }
       occ::handle<Geom_Curve> best;
       double distance = std::numeric_limits<double>::infinity();
@@ -346,7 +392,7 @@ public:
         }
       }
       if (best.IsNull() || reference == nullptr) {
-        throw std::runtime_error("a moved face no longer meets its neighbour");
+        throw std::runtime_error("a moved face no longer meets its neighbor");
       }
       // (A trimmed line's parameters are its basis curve's.)
       gp_Pnt p;
@@ -803,24 +849,18 @@ ShapePtr rebuilt(const Shape& body, const std::vector<int>& chosen, const gp_Trs
     moved.Add(copy->face(f));
   }
   std::optional<BRepTools_Modifier> modifier;
-  try {
+  with_reason([&] {
     const occ::handle<MovedFaces> modification = new MovedFaces(copy->occt(), moved, motion);
     modifier.emplace(copy->occt(), modification);
-  } catch (const Standard_OutOfMemory&) {
-    throw;
-  } catch (const Standard_Failure& failure) {
-    // A failure of the geometry kernel that gives no reason (the panel
-    // said only "move faces:"; mitcad#2543) says what failed.
-    const char* said = failure.what();
-    if (said != nullptr && *said != '\0') {
-      throw;
-    }
-    throw Standard_Failure("the neighbouring faces cannot follow the moved faces");
-  }
+  });
   if (!modifier->IsDone()) {
-    throw std::runtime_error("the neighbouring faces cannot follow the moved faces");
+    throw std::runtime_error(kCannotFollow);
   }
   const TopoDS_Shape result = modifier->ModifiedShape(copy->occt());
+  if (has_turned_edge(result)) {
+    throw std::runtime_error("the neighboring faces cannot follow the moved faces: the moved faces would "
+                             "pass the far end of an edge beside them");
+  }
   free_grown_edges(result);
   BRepLib::SameParameter(result, kNear, true);
   const BRepCheck_Analyzer analyzer(result, true, true);
@@ -835,26 +875,26 @@ ShapePtr rebuilt(const Shape& body, const std::vector<int>& chosen, const gp_Trs
       }
       const TopoDS_Shape now = modifier->ModifiedShape(face);
       if (!now.IsSame(face) && !BRepCheck_Analyzer(now, true, true).IsValid()) {
-        throw std::runtime_error("the neighbouring faces cannot follow the moved faces: the moved faces would "
+        throw std::runtime_error("the neighboring faces cannot follow the moved faces: the moved faces would "
                                  "reach past the edge of a face around them");
       }
     }
     // The edges the moved faces brought into a face that stays run past
     // its boundary (mitcad#2543: a boss slid over the edge of its plate).
     if (crosses_a_boundary(analyzer, result)) {
-      throw std::runtime_error("the moved faces would run past the boundary of a neighbouring face");
+      throw std::runtime_error("the moved faces would run past the boundary of a neighboring face");
     }
     try {
       detail::require_valid(result, "moving the faces");
     } catch (const std::exception& error) {
-      throw std::runtime_error(std::string("the neighbouring faces cannot follow the moved faces: ") +
+      throw std::runtime_error(std::string("the neighboring faces cannot follow the moved faces: ") +
                                error.what());
     }
   }
   GProp_GProps props;
   BRepGProp::VolumeProperties(result, props);
   if (!(props.Mass() > 0.0)) {
-    throw std::runtime_error("moving the faces leaves no body");
+    throw std::runtime_error(kNoBody);
   }
   std::vector<Shape::NamedFace> named;
   named.reserve(static_cast<std::size_t>(body.face_count()));
@@ -1013,7 +1053,7 @@ ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body, const
   if (still(motion)) {
     throw std::invalid_argument("the faces' motion moves nothing");
   }
-  return detail::run("move faces", [&] {
+  const auto moving = [&]() -> ShapePtr {
     // Planar faces translated along their normal (mitcad#2548): onto the
     // level of another planar face of the body where they end within
     // detail::kPlanarLevel of it (a typed distance rounded in its last
@@ -1188,11 +1228,37 @@ ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body, const
     // it, which the rebuild cannot do: there that comes first. Where
     // neither works, the rebuild's reason, which says what the faces
     // around cannot do.
+    // (The region the faces sweep into the material may be the whole body: a
+    // block's top pushed past its bottom. Then that is the reason said, not
+    // what the faces around cannot do, mitcad#7151.)
+    bool empties = false;
     const auto across = [&] {
-      return unless_carried(detail::move_planar_faces(body, chosen, *plane, exact.TranslationPart(), feature));
+      try {
+        return unless_carried(detail::move_planar_faces(body, chosen, *plane, exact.TranslationPart(), feature));
+      } catch (const detail::WholeBodyRemoved&) {
+        empties = true;
+        throw;
+      }
     };
-    return or_trimmed([&] { return lands ? detail::first_of(across, own, 1) : detail::first_of(own, across, 0); });
-  });
+    try {
+      return or_trimmed([&] { return lands ? detail::first_of(across, own, 1) : detail::first_of(own, across, 0); });
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::bad_alloc&) {
+      throw;
+    } catch (const Standard_OutOfMemory&) {
+      throw;
+    } catch (const detail::CarriedPast&) {
+      throw;
+    } catch (const std::exception&) {
+      if (!empties) {
+        throw;
+      }
+    }
+    throw std::runtime_error(kNoBody);
+  };
+  // (Whatever raised it: no failure leaves "move faces:" without a reason.)
+  return detail::run("move faces", [&] { return with_reason(moving); });
 }
 
 std::vector<std::vector<int>> features_moving_with(const Shape& body, const std::vector<int>& chosen) {

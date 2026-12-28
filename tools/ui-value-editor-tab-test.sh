@@ -58,5 +58,7 @@ run() {
 }
 
 run floating --chrome=floating
-run docked --chrome=docked
+if ui_layout_part docked; then
+  run docked --chrome=docked
+fi
 ui_finish 'UI value editor Tab'

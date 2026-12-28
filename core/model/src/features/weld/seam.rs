@@ -45,9 +45,9 @@ use crate::profile::SketchFrame;
 use crate::topo::{EdgeName, FaceName};
 
 /// The widest gap (mm) taken for a seam whatever the groove's depth.
-const SEAM_GAP: f64 = 10.0;
+pub(super) const SEAM_GAP: f64 = 10.0;
 /// The widest gap taken for a seam, in groove depths.
-const GAP_DEPTHS: f64 = 3.0;
+pub(super) const GAP_DEPTHS: f64 = 3.0;
 /// How squarely the lips must look at each other: the least cosine between
 /// one's normal and the other's turned back (45 degrees).
 const FACING: f64 = std::f64::consts::FRAC_1_SQRT_2;
@@ -75,7 +75,7 @@ pub(super) type Pair<'a, S> = (&'a Part<S>, &'a Part<S>);
 
 /// The widest gap (mm) this groove is laid across.
 pub(super) fn widest(values: &Values) -> f64 {
-    SEAM_GAP.max(GAP_DEPTHS * values.size).max(values.root())
+    super::widest_gap(values.size).max(values.root())
 }
 
 /// The lip across the seam at a point.
@@ -204,7 +204,7 @@ fn lip_along<K: Kernel>(
         return Ok(None);
     }
     let own_next = own.iter().find(|(_, enters)| *enters).map(|(s, _)| *s);
-    let one_part = part.uid == other.uid;
+    let one_part = part.is(other);
     let gap = if one_part {
         own_next
     } else {
@@ -320,10 +320,12 @@ pub(super) fn seam_of<K: Kernel>(
         contact: contact.clone(),
         nf: start(nf),
         ng: start(ng),
+        read_at: half,
         seam: Some(Seam {
             across: start(over),
             lips,
         }),
+        gap: 0.0,
         path,
     }))
 }

@@ -40,6 +40,5 @@ results, and a nonlinear solve showed nothing until its last load step.
 - **Tests**: ui-simulate-steps-so-far (Linux, Floating) and
   `app.ui-windows-simulate-steps-so-far` on
   `tools/ui-scripts/simulate-steps-so-far.json`;
-  ui-simulate-study-eye-reported on the reported design, when the private test
-  files have it; `app.unit` (the legend); the queries in `core.model.analysis`
+  `app.unit` (the legend); the queries in `core.model.analysis`
   (`simulation_live_steps_tests.rs`).

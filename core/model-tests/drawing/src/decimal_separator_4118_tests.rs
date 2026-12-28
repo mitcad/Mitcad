@@ -258,13 +258,9 @@ fn a_dimension_and_its_tolerance_take_the_drawings_separator() {
         "the DXF's 12,5 ±0,05: {dxf:?}"
     );
 
-    // Point again: as before, in the files too.
+    // Point again: as before.
     separator(&mut doc, "point");
     assert_eq!(entry(&doc, 1)["label"], "12.5 ±0.05");
-    let (pdf, svg, dxf) = exported(&mut doc, "decimal-separator-dimension-point");
-    assert!(has(&pdf, b"(12.5 \xb10.05)"), "the PDF's 12.5 ±0.05");
-    assert!(svg.contains(">12.5 ±0.05<"), "the SVG's 12.5 ±0.05");
-    assert!(dxf.iter().any(|t| t == "12.5 ±0.05"), "{dxf:?}");
 }
 
 /// A design with one component, Plate (a 40 × 30 × 5 mm block, its stored
@@ -397,4 +393,45 @@ fn tables_the_title_block_and_filled_values_take_it_typed_text_stays() {
     let parameters = doc.parameters();
     let gap = parameters.get(parameters.find("Gap").unwrap()).unwrap();
     assert!((gap.value_in_unit() - 2.5).abs() < 1e-12);
+}
+
+/// A detail's default label in the `drawing` query's view and in the
+/// `drawings` query's row is the one the sheet draws (mitcad#7074).
+#[test]
+fn a_details_label_is_listed_as_the_sheet_draws_it() {
+    let mut doc = listed();
+    doc.kernel().cuts_sections.set(true);
+    let detail = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "detail", "parent": 1,
+               "center": [150, 150], "radius": 6, "at": [250, 220], "scale": "2.5:1"}),
+    )["view"]
+        .clone();
+    for (chosen, expected) in [("point", "DETAIL A (2.5:1)"), ("comma", "DETAIL A (2,5:1)")] {
+        separator(&mut doc, chosen);
+        let drawn = texts(&doc);
+        assert!(drawn.iter().any(|t| t == expected), "{drawn:?}");
+        let on_sheet = sheet(&doc);
+        let view = on_sheet["views"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["id"] == detail)
+            .unwrap();
+        assert_eq!(view["label"], expected);
+        let listed = query(&doc, json!({"query": "drawings"}));
+        let row = listed[0]["sheets"][0]["contents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["view"] == detail)
+            .unwrap();
+        assert_eq!(row["label"], expected);
+    }
+    // A label of the user's own stays as typed.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": detail, "label": "BOSS 1.5"}),
+    );
+    assert_eq!(sheet(&doc)["views"][1]["label"], "BOSS 1.5");
 }

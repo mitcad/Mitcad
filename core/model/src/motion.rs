@@ -235,3 +235,34 @@ impl ContactSet {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_interpolate_and_hold() {
+        let key = StudyKey {
+            joint: FeatureUid(1),
+            occurrence: None,
+            motion: Motion::Rz,
+            points: vec![(0.0, 0.0), (10.0, 1.0), (20.0, -1.0)],
+        };
+        assert_eq!(key.value_at(-5.0), Some(0.0));
+        assert_eq!(key.value_at(5.0), Some(0.5));
+        assert_eq!(key.value_at(15.0), Some(0.0));
+        assert_eq!(key.value_at(99.0), Some(-1.0));
+        let empty = StudyKey {
+            points: vec![],
+            ..key.clone()
+        };
+        assert_eq!(empty.value_at(1.0), None);
+        let mut key = key;
+        key.set_point(10.0, 2.0);
+        key.set_point(5.0, 4.0);
+        assert_eq!(
+            key.points,
+            vec![(0.0, 0.0), (5.0, 4.0), (10.0, 2.0), (20.0, -1.0)]
+        );
+    }
+}

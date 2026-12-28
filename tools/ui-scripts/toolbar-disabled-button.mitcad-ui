@@ -37,7 +37,6 @@ wait-log '^Layout: moved the button solid\.revolve in SOLID/CREATE: sketch\.crea
 wait-log '^Ribbon groups made again from the layout$'
 wait-log '^Ribbon button solid\.revolve at '
 wait-idle
-sleep 300
 expect-widget-property ribbon_solid.revolve enabled false
 mark
 context-menu-logged '^Ribbon button solid\.revolve at ' 'Reset This Group' disabled
@@ -49,7 +48,6 @@ wait-log '^Ribbon groups made again from the layout$'
 wait-log '^Ribbon button solid\.revolve at '
 wait-idle
 expect-no-log '^Ribbon group SOLID/CREATE button order: '
-sleep 300
 
 # 2. A pinned button.
 mark
@@ -61,7 +59,6 @@ popup 'Pin to Toolbar'
 wait-log '^Pinned to toolbar: Sweep '
 wait-log '^Ribbon pinned SOLID/CREATE/solid\.sweep at '
 wait-idle
-sleep 300
 expect-widget-property ribbonPinned_solid.sweep enabled false
 mark
 context-menu-logged '^Ribbon pinned SOLID/CREATE/solid\.sweep at ' 'Unpin from Toolbar' disabled
@@ -69,7 +66,6 @@ wait-log '^Toolbar menu SOLID/CREATE solid\.sweep: Unpin from Toolbar .*[|] Rese
 wait-log '^Unpinned: Sweep '
 wait-log '^Ribbon group SOLID/CREATE pinned: none$'
 wait-idle
-sleep 300
 
 # 3. A split button.
 mark
@@ -83,7 +79,6 @@ wait-log '^Customize Toolbar SOLID: solid\.rectangular_pattern on'
 wait-log '^Ribbon groups made again from the layout$'
 wait-log '^Ribbon split SOLID/CREATE/Pattern at '
 wait-idle
-sleep 300
 expect-widget-property ribbon_solid.rectangular_pattern enabled false
 mark
 context-menu-logged '^Ribbon split SOLID/CREATE/Pattern at ' 'Reset This Group' disabled

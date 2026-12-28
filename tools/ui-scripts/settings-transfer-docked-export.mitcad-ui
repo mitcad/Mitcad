@@ -33,7 +33,6 @@ expect-dock-area browserDock right
 dock-area commandDock right
 expect-dock-area commandDock right
 wait-idle
-sleep 300
 dock-close timelineDock
 expect-dock timelineDock hidden
 mark
@@ -44,7 +43,6 @@ expect-dock-area projectsDock left
 expect-dock browserDock shown
 expect-dock commandDock shown
 wait-idle
-sleep 300
 
 # 2. Remove from Toolbar from Revolve's row in Create's menu.
 mark
@@ -58,7 +56,6 @@ wait-log '^Ribbon groups made again from the layout$'
 wait-log '^Ribbon group SOLID/CREATE buttons: '
 expect-no-log '^Ribbon group SOLID/CREATE buttons: .*solid\.revolve'
 wait-idle
-sleep 300
 
 # 3. Export Settings… with the default groups.
 mark
@@ -72,7 +69,6 @@ button '^Export$' settingsTransferAccept
 focus-dialog '^Save Settings File$'
 key ctrl+a
 type '${MITCAD_TEST_WORK}/docked.mitcad-settings'
-sleep 300
 key Return
 # The panels as they are now: the Projects panel at the left, the Browser
 # above the Command panel at the right, the Timeline hidden at the bottom.

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <exception>
 #include <functional>
+#include <memory>
 #include <utility>
 
 #include <QAction>
@@ -33,6 +34,7 @@
 #include <QLineEdit>
 #include <QList>
 #include <QListWidget>
+#include <QLocale>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPair>
@@ -63,8 +65,10 @@
 #include "../framework/IdleCall.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "../platform/NativeDialogs.hpp"
+#include "../print/ComboHeading.hpp"
 #include "../print/PrintLibrary.hpp"
 #include "../print/ProfilePickerRows.hpp"
 #include "../print/SettingField.hpp"
@@ -96,6 +100,34 @@ bool takesDecimals(const QString& base) {
                                  QStringLiteral("volume"), QStringLiteral("mass"),   QStringLiteral("angle"),
                                  QStringLiteral("text")};
   return bases.contains(base);
+}
+
+// What a row takes (mitcad#7004). A property's row: a level's, a set's and
+// a Print settings row is none.
+QVariantMap propertyOf(const QTreeWidgetItem* item) { return item->data(0, kPropertyRole).toMap(); }
+
+bool isProperty(const QTreeWidgetItem* item) {
+  return !item->data(0, kNameRole).toString().isEmpty() &&
+         item->data(0, kLevelRole).toString() != QStringLiteral("print");
+}
+
+// Its value can be set: not one worked out from the design.
+bool isSettable(const QTreeWidgetItem* item) {
+  return isProperty(item) && !propertyOf(item).value(QStringLiteral("read_only")).toBool();
+}
+
+// Stored on its level, so it can be removed or given another type: not a
+// standing row (mitcad#2138), an inherited, a computed or a library's value.
+bool isStored(const QTreeWidgetItem* item) {
+  const QVariantMap property = propertyOf(item);
+  return isSettable(item) && !property.value(QStringLiteral("standing")).toBool() &&
+         !property.value(QStringLiteral("inherited")).toBool() &&
+         property.value(QStringLiteral("source")).toString() != QStringLiteral("library");
+}
+
+// Stored, of a type that has decimals of its own.
+bool hasOwnDecimals(const QTreeWidgetItem* item) {
+  return isStored(item) && takesDecimals(propertyOf(item).value(QStringLiteral("base")).toString());
 }
 
 // The largest number of decimals a property or the design takes (the
@@ -137,8 +169,12 @@ public:
   // A left click on the value cell: the glyph's name, or empty for the
   // value itself.
   using Clicked = std::function<void(const QModelIndex&, const QString&)>;
-  PrintValueDelegate(QObject* parent, Factory factory, Clicked clicked)
-      : QStyledItemDelegate(parent), m_factory(std::move(factory)), m_clicked(std::move(clicked)) {}
+  // Return pressed in a value's text editor, with its text; true when that
+  // is done with and the cell takes nothing.
+  using Entered = std::function<bool(const QModelIndex&, const QString&)>;
+  PrintValueDelegate(QObject* parent, Factory factory, Clicked clicked, Entered entered)
+      : QStyledItemDelegate(parent), m_factory(std::move(factory)), m_clicked(std::move(clicked)),
+        m_enteredAs(std::move(entered)) {}
 
   void activate(const QModelIndex& index, const QString& action) const { m_clicked(index, action); }
 
@@ -170,6 +206,7 @@ public:
   }
 
   QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+    m_entered = false; // of the editor before
     if (QWidget* editor = m_factory(parent, index)) {
       return editor;
     }
@@ -199,6 +236,11 @@ public:
   }
   void setModelData(QWidget* editor, QAbstractItemModel* model, const QModelIndex& index) const override {
     if (!editor->property("printField").toBool()) {
+      // Return, not a click elsewhere, which ends the editor too.
+      const auto* line = qobject_cast<const QLineEdit*>(editor);
+      if (std::exchange(m_entered, false) && line != nullptr && m_enteredAs(index, line->text())) {
+        return;
+      }
       QStyledItemDelegate::setModelData(editor, model, index);
     }
   }
@@ -233,7 +275,8 @@ public:
     // The left button's only (mitcad#761): a right click on ↺ runs nothing.
     // A glyph's click is the glyph's alone; else the value's (mitcad#827).
     if (event->type() == QEvent::MouseButtonRelease &&
-        static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
+        static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton &&
+        static_cast<const PropertyTable*>(option.widget)->clickedOn(static_cast<QMouseEvent*>(event), index)) {
       const QPoint at = static_cast<QMouseEvent*>(event)->position().toPoint();
       QStyleOptionViewItem cell = option;
       QString hit;
@@ -250,9 +293,21 @@ public:
     return QStyledItemDelegate::editorEvent(event, model, option, index);
   }
 
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    // The base class commits Return's text a moment later.
+    if (event->type() == QEvent::KeyPress) {
+      const int key = static_cast<QKeyEvent*>(event)->key();
+      m_entered = key == Qt::Key_Return || key == Qt::Key_Enter;
+    }
+    return QStyledItemDelegate::eventFilter(watched, event);
+  }
+
 private:
   Factory m_factory;
   Clicked m_clicked;
+  Entered m_enteredAs;
+  mutable bool m_entered = false; // Return was the editor's last key
 };
 
 // A profile's drop-down in the Value cell (mitcad#827): `closed` runs once
@@ -399,7 +454,7 @@ private:
       return;
     }
     m_error->setText(mitcad::modelMessage(m_host.lastError()));
-    qDebug().noquote() << QStringLiteral("Add property %1 refused: %2").arg(key, m_host.lastError());
+    qDebug().noquote() << QStringLiteral("Add property %1 refused: %2").arg(key, logname::text(m_host.lastError()));
   }
 
   DocumentHost& m_host;
@@ -412,15 +467,16 @@ private:
   QLabel* m_error;
 };
 
-// Decimals… of a property's row (mitcad#4791): its own decimals, or
-// Automatic: the design's Decimals `design` when it has them (mitcad#5675,
-// shown as `Automatic (3)`), else as many as the value has.
+// Decimals… of a property's row (mitcad#4791), or of `count` rows
+// (mitcad#7004): its own decimals, or Automatic: the design's Decimals
+// `design` when it has them (mitcad#5675, shown as `Automatic (3)`), else as
+// many as the value has.
 class PropertyDecimalsDialog : public QDialog {
   Q_DECLARE_TR_FUNCTIONS(mitcad::PropertyDecimalsDialog)
 
 public:
-  PropertyDecimalsDialog(const QString& key, int current, int design, QWidget* parent) : QDialog(parent) {
-    setWindowTitle(tr("Decimals of %1").arg(key));
+  PropertyDecimalsDialog(const QString& key, int count, int current, int design, QWidget* parent) : QDialog(parent) {
+    setWindowTitle(count > 1 ? tr("Decimals of %n Properties", nullptr, count) : tr("Decimals of %1").arg(key));
     auto* form = new QFormLayout(this);
     m_choice = decimalsChoice(current, design);
     m_choice->setObjectName(QStringLiteral("propertyDecimalsChoice"));
@@ -442,6 +498,68 @@ public:
 private:
   QComboBox* m_choice;
 };
+
+// Type… of a property's row, or of `count` rows (mitcad#7004): one of the
+// standard types or of the design's own (`own`: name and base type).
+class PropertyTypeDialog : public QDialog {
+  Q_DECLARE_TR_FUNCTIONS(mitcad::PropertyTypeDialog)
+
+public:
+  PropertyTypeDialog(const QString& key, int count, const QString& current, const QList<QPair<QString, QString>>& own,
+                     QWidget* parent)
+      : QDialog(parent) {
+    setWindowTitle(count > 1 ? tr("Type of %n Properties", nullptr, count) : tr("Type of %1").arg(key));
+    auto* form = new QFormLayout(this);
+    m_choice = new QComboBox;
+    m_choice->setObjectName(QStringLiteral("propertyTypeChoice"));
+    m_choice->setAccessibleName(tr("Type"));
+    m_choice->setToolTip(tr("The values are kept: a value has to fit the type"));
+    for (const PropertyChoice& type : propertyTypeChoices(own)) {
+      m_choice->addItem(type.text, type.value);
+      m_choice->setItemData(m_choice->count() - 1, type.base, kBaseRole);
+    }
+    m_choice->setCurrentIndex(std::max(0, m_choice->findData(current)));
+    form->addRow(tr("Type"), m_choice);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    buttons->button(QDialogButtonBox::Ok)->setObjectName(QStringLiteral("propertyTypeOk"));
+    form->addRow(buttons);
+    mac::styleDialogButtons(buttons, nullptr, true);
+    mac::styleDialog(this);
+    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    m_choice->setFocus();
+  }
+
+  // The type chosen, by its stored name, and its base type.
+  QString type() const { return m_choice->currentData().toString(); }
+  QString base() const { return m_choice->currentData(kBaseRole).toString(); }
+
+private:
+  static constexpr int kBaseRole = Qt::UserRole + 1;
+
+  QComboBox* m_choice;
+};
+
+// A property's value as `set_property` takes it for a type based on `base`
+// (mitcad#7004): the stored value when the base type stays, a number
+// without its label and unrounded for another kind of number, else as it is
+// written or shown.
+QJsonValue valueForType(const QVariantMap& property, const QString& base) {
+  const QString from = property.value(QStringLiteral("base")).toString();
+  const QVariant value = property.value(QStringLiteral("value"));
+  if (from == base) {
+    return QJsonValue::fromVariant(value);
+  }
+  const QString written = property.value(QStringLiteral("written")).toString();
+  if (!written.isEmpty()) {
+    return written;
+  }
+  if (from == QStringLiteral("number") && base != QStringLiteral("text")) {
+    return QString::number(value.toDouble(), 'g', QLocale::FloatingPointShortest);
+  }
+  const QString plain = property.value(QStringLiteral("edit_text")).toString();
+  return plain.isEmpty() ? property.value(QStringLiteral("text")).toString() : plain;
+}
 
 // Property Types: the design's own types, defined and removed here.
 class PropertyTypesDialog : public QDialog {
@@ -552,7 +670,7 @@ private:
       m_description->clear();
     } else {
       m_error->setText(mitcad::modelMessage(m_host.lastError()));
-      qDebug().noquote() << QStringLiteral("Property type %1 refused: %2").arg(name, m_host.lastError());
+      qDebug().noquote() << QStringLiteral("Property type %1 refused: %2").arg(name, logname::text(m_host.lastError()));
     }
     load();
   }
@@ -617,12 +735,13 @@ PropertySetsDialog::PropertySetsDialog(DocumentHost& host, QWidget* parent) : QD
   top->addWidget(m_computed);
   layout->addLayout(top);
 
-  m_table = new PropertyTable([this](QTreeWidgetItem* item, int column) { edit(item, column); });
+  // After the key's event: the change builds the rows again.
+  m_table = new PropertyTable([this](QTreeWidgetItem* item, int column) { edit(item, column); },
+                              [this] { afterEventWhenIdle(m_host, this, [this] { removeProperties(); }); });
   m_table->setObjectName(QStringLiteral("propertySetsTable"));
   m_table->setColumnCount(4);
   m_table->setHeaderLabels({tr("Property"), tr("Value"), tr("Type"), tr("Source")});
   m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-  m_table->setSelectionMode(QAbstractItemView::SingleSelection);
   m_table->setAlternatingRowColors(true);
   m_table->setUniformRowHeights(true);
   m_table->header()->setStretchLastSection(false);
@@ -674,12 +793,12 @@ PropertySetsDialog::PropertySetsDialog(DocumentHost& host, QWidget* parent) : QD
   connect(m_close, &QPushButton::clicked, this, &QDialog::accept);
   connect(m_forms, &QPushButton::clicked, this, &PropertySetsDialog::openForms);
   connect(m_add, &QPushButton::clicked, this, &PropertySetsDialog::addProperty);
-  connect(m_remove, &QPushButton::clicked, this, &PropertySetsDialog::removeProperty);
+  connect(m_remove, &QPushButton::clicked, this, &PropertySetsDialog::removeProperties);
   connect(m_types, &QPushButton::clicked, this, &PropertySetsDialog::editTypes);
   connect(m_computed, &QCheckBox::toggled, this, &PropertySetsDialog::refresh);
   connect(m_decimals, &QComboBox::currentIndexChanged, this, &PropertySetsDialog::designDecimalsChosen);
   connect(m_thousands, &QCheckBox::toggled, this, &PropertySetsDialog::thousandsToggled);
-  // Decimals… of a row (mitcad#4791).
+  // Decimals… (mitcad#4791), Type… and Remove (mitcad#7004) of the rows.
   m_table->setContextMenuPolicy(Qt::CustomContextMenu);
   connect(m_table, &QWidget::customContextMenuRequested, this, &PropertySetsDialog::rowMenu);
   connect(m_table, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int column) {
@@ -855,7 +974,8 @@ PropertySetsDialog::PropertySetsDialog(DocumentHost& host, QWidget* parent) : QD
                 openPrintMaterial();
               }
             });
-          }));
+          },
+          [this](const QModelIndex& index, const QString& typed) { return enteredAsItWas(index, typed); }));
   // The cells' places again when the Value column changes its width (the
   // window resized, the names' column grown, mitcad#827).
   connect(m_table->header(), &QHeaderView::sectionResized, this,
@@ -939,6 +1059,17 @@ void PropertySetsDialog::refresh() {
   QString current;
   if (QTreeWidgetItem* item = m_table->currentItem(); item != nullptr && !newTarget) {
     current = rowName(item);
+  }
+  // So do the selected rows, when they are others than the current one
+  // alone (mitcad#7004).
+  QSet<QString> selected;
+  if (!newTarget) {
+    const QList<QTreeWidgetItem*> items = m_table->selectedItems();
+    for (const QTreeWidgetItem* item : items) {
+      if (!item->data(kKey, kNameRole).toString().isEmpty()) {
+        selected.insert(rowName(item));
+      }
+    }
   }
   m_building = true;
   m_table->clear();
@@ -1063,6 +1194,16 @@ void PropertySetsDialog::refresh() {
     top->setExpanded(true);
   }
   addPrintSettings(levels, folded, current, rows);
+  if (selected != QSet<QString>{current}) {
+    auto* table = static_cast<PropertyTable*>(m_table);
+    QList<QPersistentModelIndex> again;
+    for (QTreeWidgetItemIterator it(m_table); *it != nullptr; ++it) {
+      if (!(*it)->data(kKey, kNameRole).toString().isEmpty() && selected.contains(rowName(*it))) {
+        again.append(QPersistentModelIndex(table->indexOf(*it, kKey)));
+      }
+    }
+    table->selectRows(again);
+  }
   createNativePrintCells();
   m_title->setText(titles.join(QStringLiteral(" · ")));
   m_building = false;
@@ -1540,7 +1681,8 @@ void PropertySetsDialog::setPrint(const QString& set, const QString& key, const 
       const QString plain = m_keys.plainName(key);
       m_message->setText(QStringLiteral("%1: %2").arg(plain.isEmpty() ? tr("Profile") : plain,
                                                       m_keys.plainText(mitcad::modelMessage(m_host.lastError()))));
-      qDebug().noquote() << QStringLiteral("Property %1: %2 refused: %3").arg(name, shown, m_host.lastError());
+      qDebug().noquote() << QStringLiteral("Property %1: %2 refused: %3")
+                                .arg(name, shown, logname::text(m_host.lastError()));
     }
     refresh();
   });
@@ -1554,10 +1696,17 @@ void PropertySetsDialog::edit(QTreeWidgetItem* item, int /*column*/) {
   if (item == nullptr || item->data(kKey, kNameRole).toString().isEmpty()) {
     return;
   }
+  m_editing.clear();
   const QVariantMap property = item->data(kKey, kPropertyRole).toMap();
   if (property.value(QStringLiteral("read_only")).toBool()) {
     m_message->setText(tr("%1 is worked out from the design; it cannot be set.").arg(item->text(kKey)));
     return;
+  }
+  // One of several selected rows: the value is set on all of them
+  // (mitcad#7004).
+  if (const QList<PropertyRow> rows = rowsWith(item, isSettable); rows.size() > 1) {
+    m_editing = rows;
+    qDebug().noquote() << QStringLiteral("Editing %1 properties together").arg(rows.size());
   }
   QStringList choices = property.value(QStringLiteral("choices")).toStringList();
   if (choices.isEmpty() && property.value(QStringLiteral("base")).toString() == QStringLiteral("boolean")) {
@@ -1591,12 +1740,23 @@ void PropertySetsDialog::editChoice(QTreeWidgetItem* item, const QStringList& ch
   const QString key = item->data(kKey, kNameRole).toString();
   // The model command rebuilds the table, this combo box too: not while
   // it is still handling its change.
-  connect(combo, &QComboBox::currentIndexChanged, this, [this, combo, name, owner, set, key](int) {
+  // For several rows also the value this row has already, chosen for the
+  // others (mitcad#7004).
+  const QList<PropertyRow> together = std::exchange(m_editing, {});
+  const auto chose = together.isEmpty() ? &QComboBox::currentIndexChanged : &QComboBox::activated;
+  connect(combo, chose, this, [this, combo, name, owner, set, key, together](int) {
     const QString chosen = combo->currentData().toString();
     // The rebuild deletes the combo box: the keyboard that chose in it goes
     // on in the table, not in the next widget of the window (typing a row's
     // name and F2 after a choice reached nothing, mitcad#2248).
     const bool keyboard = combo->hasFocus();
+    if (!together.isEmpty()) {
+      setValues(together, chosen);
+      if (keyboard) {
+        afterEventWhenIdle(m_host, this, [this] { m_table->setFocus(Qt::OtherFocusReason); });
+      }
+      return;
+    }
     afterEventWhenIdle(m_host, this, [this, name, owner, set, key, chosen, keyboard] {
       QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("set_property")},
                           {QStringLiteral("owner"), owner},
@@ -1608,7 +1768,8 @@ void PropertySetsDialog::editChoice(QTreeWidgetItem* item, const QStringList& ch
         qDebug().noquote() << QStringLiteral("Property %1 chosen: %2").arg(name, chosen);
       } else {
         m_message->setText(QStringLiteral("%1: %2").arg(key, mitcad::modelMessage(m_host.lastError())));
-        qDebug().noquote() << QStringLiteral("Property %1: %2 refused: %3").arg(name, chosen, m_host.lastError());
+        qDebug().noquote() << QStringLiteral("Property %1: %2 refused: %3")
+                                  .arg(name, chosen, logname::text(m_host.lastError()));
       }
       refresh();
       if (keyboard) {
@@ -1630,89 +1791,214 @@ void PropertySetsDialog::editChoice(QTreeWidgetItem* item, const QStringList& ch
   combo->setFocus();
 }
 
+bool PropertySetsDialog::leftAsItWas(const QTreeWidgetItem* item, const QString& given) {
+  const QVariantMap property = propertyOf(item);
+  const QString typed = given.trimmed();
+  // A value that refers to others left as written (mitcad#4504).
+  const QString written = property.value(QStringLiteral("written")).toString();
+  if (!written.isEmpty() && typed == written.trimmed()) {
+    return true;
+  }
+  // Units are shown with ² and ³ (mitcad#5575): what is typed is compared
+  // as shown.
+  const QString base = property.value(QStringLiteral("base")).toString();
+  const QString shownTyped = propertyShownUnits(propertyTypedUnits(typed, base), base);
+  // A number shown rounded or grouped left as its value (mitcad#4791).
+  const QString plain = property.value(QStringLiteral("edit_text")).toString();
+  return (!plain.isEmpty() && shownTyped == propertyShownUnits(plain.trimmed(), base)) ||
+         shownTyped == propertyShownValue(QJsonObject::fromVariantMap(property));
+}
+
 void PropertySetsDialog::cellEdited(QTreeWidgetItem* item, int column) {
   if (m_building || column != kValue || item->data(kKey, kNameRole).toString().isEmpty() ||
       !item->data(kKey, kPrintKeyRole).toString().isEmpty()) {
     return;
   }
-  const QVariantMap property = item->data(kKey, kPropertyRole).toMap();
-  // Units are shown with ² and ³ (mitcad#5575): what is typed is compared
-  // as shown and set as the model reads it ("mm^2").
-  const QString base = property.value(QStringLiteral("base")).toString();
+  const QList<PropertyRow> editing = std::exchange(m_editing, {});
   const QString typed = item->text(kValue).trimmed();
-  const QString shownTyped = propertyShownUnits(propertyTypedUnits(typed, base), base);
-  const QString shownValue = propertyShownValue(QJsonObject::fromVariantMap(property));
-  // A value that refers to others left as written (mitcad#4504): shown
-  // filled in again, nothing set.
-  const QString written = property.value(QStringLiteral("written")).toString();
-  if (!written.isEmpty() && typed == written.trimmed()) {
+  if (leftAsItWas(item, typed)) {
+    // Shown as before again, nothing set.
     m_building = true;
-    item->setText(kValue, shownValue);
+    item->setText(kValue, propertyShownValue(QJsonObject::fromVariantMap(propertyOf(item))));
     m_building = false;
     return;
   }
-  // A number shown rounded or grouped left as its value (mitcad#4791):
-  // shown so again, nothing set.
-  const QString plain = property.value(QStringLiteral("edit_text")).toString();
-  if (!plain.isEmpty() && shownTyped == propertyShownUnits(plain.trimmed(), base)) {
-    m_building = true;
-    item->setText(kValue, shownValue);
-    m_building = false;
-    return;
-  }
-  if (shownTyped == shownValue) {
-    return;
-  }
-  setValue(item, propertyTypedUnits(typed, base));
+  const PropertyRow row = rowOf(item);
+  const bool together = std::any_of(editing.cbegin(), editing.cend(),
+                                    [&row](const PropertyRow& one) { return one.name == row.name; });
+  setValues(together ? editing : QList<PropertyRow>{row}, typed);
 }
 
-void PropertySetsDialog::setValue(QTreeWidgetItem* item, const QString& typed) {
+bool PropertySetsDialog::enteredAsItWas(const QModelIndex& index, const QString& typed) {
+  const QTreeWidgetItem* item = static_cast<PropertyTable*>(m_table)->itemOf(index);
+  // An empty value left empty never empties the others.
+  if (item == nullptr || typed.trimmed().isEmpty() || !leftAsItWas(item, typed)) {
+    return false;
+  }
   const QString name = rowName(item);
-  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("set_property")},
-                      {QStringLiteral("owner"), item->data(kKey, kOwnerRole).toString()},
-                      {QStringLiteral("set"), item->data(kKey, kSetRole).toString()},
-                      {QStringLiteral("key"), item->data(kKey, kNameRole).toString()},
-                      {QStringLiteral("value"), typed}};
+  QList<PropertyRow> others = std::exchange(m_editing, {});
+  const qsizetype count = others.size();
+  others.removeIf([&name](const PropertyRow& one) { return one.name == name; });
+  if (others.isEmpty() || others.size() == count) {
+    return false;
+  }
+  setValues(others, typed.trimmed());
+  return true;
+}
+
+PropertySetsDialog::PropertyRow PropertySetsDialog::rowOf(const QTreeWidgetItem* item) {
+  const QVariantMap property = propertyOf(item);
   const QString key = item->data(kKey, kNameRole).toString();
+  return PropertyRow{rowName(item),
+                     key,
+                     item->data(kKey, kOwnerRole).toString(),
+                     item->data(kKey, kSetRole).toString(),
+                     key,
+                     property.value(QStringLiteral("base")).toString(),
+                     property};
+}
+
+QList<PropertySetsDialog::PropertyRow> PropertySetsDialog::rowsWith(const QTreeWidgetItem* item, RowTest takes) const {
+  if (!item->isSelected()) {
+    return takes(item) ? QList<PropertyRow>{rowOf(item)} : QList<PropertyRow>();
+  }
+  QList<PropertyRow> rows;
+  QHash<QString, int> keys;
+  // In the table's order, whatever the order they were selected in.
+  for (QTreeWidgetItemIterator it(m_table); *it != nullptr; ++it) {
+    if (!(*it)->isSelected() || !takes(*it)) {
+      continue;
+    }
+    PropertyRow row = rowOf(*it);
+    ++keys[row.key];
+    const QTreeWidgetItem* set = (*it)->parent();
+    const QTreeWidgetItem* level = set != nullptr ? set->parent() : nullptr;
+    if (level != nullptr) {
+      row.label = QStringLiteral("%1 › %2 › %3").arg(level->text(kKey), row.set, row.key);
+    }
+    rows.append(row);
+  }
+  // By its key where no other row has it.
+  for (PropertyRow& row : rows) {
+    if (keys.value(row.key) == 1) {
+      row.label = row.key;
+    }
+  }
+  return rows;
+}
+
+bool PropertySetsDialog::runTogether(const QList<PropertyRow>& rows, const QJsonArray& commands, const QString& step,
+                                     const QString& what) {
+  if (m_host.runModelCommands(commands, step)) {
+    m_message->clear();
+    QStringList names;
+    for (const PropertyRow& row : rows) {
+      names << row.name;
+    }
+    qDebug().noquote() << QStringLiteral("Properties %1 (%2): %3")
+                              .arg(what, QString::number(rows.size()), names.join(QStringLiteral(", ")));
+    return true;
+  }
+  if (m_host.lastCancelled()) {
+    m_message->setText(tr("The change was canceled."));
+    qDebug().noquote() << QStringLiteral("Properties %1 cancelled").arg(what);
+    return false;
+  }
+  const QString reason = mitcad::modelMessage(m_host.lastError());
+  const int at = m_host.refusedCommand();
+  const bool known = at >= 0 && at < rows.size();
+  m_message->setText(known ? QStringLiteral("%1: %2").arg(rows.at(at).label, reason) : reason);
+  qDebug().noquote() << QStringLiteral("Properties %1 refused, none changed: %2: %3")
+                            .arg(what, known ? rows.at(at).name : QString(),
+                                 logname::text(m_host.lastError()));
+  return false;
+}
+
+int PropertySetsDialog::takenNumber(const QList<PropertyRow>& rows, const QString& typed) const {
+  const auto isNumber = [](const PropertyRow& row) {
+    return row.key.compare(QStringLiteral("Part number"), Qt::CaseInsensitive) == 0;
+  };
+  if (typed.trimmed().isEmpty() || std::none_of(rows.cbegin(), rows.cend(), isNumber)) {
+    return -1;
+  }
+  const std::shared_ptr<build::ProjectBomHost> project = m_host.projectBom();
+  if (!project || project->root.isEmpty() || !project->partNumbers) {
+    return -1;
+  }
+  const QJsonObject numbering = project->partNumbers();
+  if (!numbering.value(QStringLiteral("numbering")).isObject()) {
+    return -1;
+  }
+  QVector<QJsonObject> listed;
+  try {
+    for (const QJsonValue& value : m_host.model()
+                                       .queryObject({{QStringLiteral("query"), QStringLiteral("parts_list")},
+                                                     {QStringLiteral("equal_parts"), true}})
+                                       .value(QStringLiteral("rows"))
+                                       .toArray()) {
+      listed.append(value.toObject());
+    }
+  } catch (const std::exception&) {
+    // The saved designs' numbers only.
+  }
+  QVector<build::NumberUse> uses =
+      build::numberUses(numbering.value(QStringLiteral("numbers")).toArray(), listed, project->currentPath);
+  for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
+    if (!isNumber(rows.at(i))) {
+      continue;
+    }
+    if (build::otherUse(uses, typed, project->currentPath, rows.at(i).owner) != nullptr) {
+      return i;
+    }
+    // The next row's part would be the second with it, unless it is an equal
+    // library part.
+    const auto own = std::find_if(uses.cbegin(), uses.cend(), [&](const build::NumberUse& use) {
+      return use.design == project->currentPath && use.owner == rows.at(i).owner;
+    });
+    const QString equal = own == uses.cend() ? QString() : own->equal;
+    uses.append(build::NumberUse{project->currentPath, rows.at(i).owner, typed, QString(), equal});
+  }
+  return -1;
+}
+
+void PropertySetsDialog::setValues(const QList<PropertyRow>& rows, const QString& given) {
   // A part number another part of the project has, refused while the
   // project numbers its parts (mitcad#3538).
-  if (key.compare(QStringLiteral("Part number"), Qt::CaseInsensitive) == 0 && !typed.trimmed().isEmpty()) {
-    if (const std::shared_ptr<build::ProjectBomHost> project = m_host.projectBom();
-        project && !project->root.isEmpty() && project->partNumbers) {
-      const QJsonObject numbering = project->partNumbers();
-      if (numbering.value(QStringLiteral("numbering")).isObject()) {
-        QVector<QJsonObject> rows;
-        try {
-          for (const QJsonValue& value : m_host.model()
-                                             .queryObject({{QStringLiteral("query"), QStringLiteral("parts_list")}})
-                                             .value(QStringLiteral("rows"))
-                                             .toArray()) {
-            rows.append(value.toObject());
-          }
-        } catch (const std::exception&) {
-          // The saved designs' numbers only.
-        }
-        const QVector<build::NumberUse> uses =
-            build::numberUses(numbering.value(QStringLiteral("numbers")).toArray(), rows, project->currentPath);
-        if (build::otherUse(uses, typed, project->currentPath, item->data(kKey, kOwnerRole).toString()) != nullptr) {
-          m_message->setText(
-              tr("Another part of the project has the number %1: give this part another one.").arg(typed.trimmed()));
-          qDebug().noquote() << QStringLiteral("Property %1: %2 refused: the number is taken").arg(name, typed);
-          afterEventWhenIdle(m_host, this, [this] { refresh(); });
-          return;
-        }
-      }
-    }
+  if (const int taken = takenNumber(rows, given); taken >= 0) {
+    const QString reason =
+        tr("Another part of the project has the number %1: give this part another one.").arg(given.trimmed());
+    m_message->setText(rows.size() > 1 ? QStringLiteral("%1: %2").arg(rows.at(taken).label, reason) : reason);
+    qDebug().noquote()
+        << QStringLiteral("Property %1: %2 refused: the number is taken").arg(rows.at(taken).name, given);
+    afterEventWhenIdle(m_host, this, [this] { refresh(); });
+    return;
   }
   // The model command refreshes the window, this table too: not while the
   // table is still handling its edit.
-  afterEventWhenIdle(m_host, this, [this, name, key, typed, command] {
-    if (m_host.runModelCommand(command)) {
-      m_message->clear();
-      qDebug().noquote() << QStringLiteral("Property %1 set: %2").arg(name, typed);
+  afterEventWhenIdle(m_host, this, [this, rows, given] {
+    QJsonArray commands;
+    for (const PropertyRow& row : rows) {
+      // With each row's own type: units typed with ² and ³ as the model
+      // reads them ("mm^2").
+      commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("set_property")},
+                                  {QStringLiteral("owner"), row.owner},
+                                  {QStringLiteral("set"), row.set},
+                                  {QStringLiteral("key"), row.key},
+                                  {QStringLiteral("value"), propertyTypedUnits(given, row.base)}});
+    }
+    if (rows.size() > 1) {
+      runTogether(rows, commands, tr("Set Properties"), QStringLiteral("set: %1").arg(given));
     } else {
-      m_message->setText(QStringLiteral("%1: %2").arg(key, mitcad::modelMessage(m_host.lastError())));
-      qDebug().noquote() << QStringLiteral("Property %1: %2 refused: %3").arg(name, typed, m_host.lastError());
+      const PropertyRow& row = rows.first();
+      const QString typed = propertyTypedUnits(given, row.base);
+      if (m_host.runModelCommand(commands.first().toObject())) {
+        m_message->clear();
+        qDebug().noquote() << QStringLiteral("Property %1 set: %2").arg(row.name, typed);
+      } else {
+        m_message->setText(QStringLiteral("%1: %2").arg(row.key, mitcad::modelMessage(m_host.lastError())));
+        qDebug().noquote() << QStringLiteral("Property %1: %2 refused: %3")
+                                  .arg(row.name, typed, logname::text(m_host.lastError()));
+      }
     }
     refresh();
   });
@@ -1743,73 +2029,131 @@ void PropertySetsDialog::thousandsToggled(bool on) {
 
 void PropertySetsDialog::rowMenu(const QPoint& at) {
   QTreeWidgetItem* item = m_table->itemAt(at);
-  if (item == nullptr || item->data(kKey, kNameRole).toString().isEmpty() ||
-      item->data(kKey, kLevelRole).toString() == QStringLiteral("print")) {
+  if (item == nullptr || !isProperty(item)) {
     return;
   }
-  const QVariantMap property = item->data(kKey, kPropertyRole).toMap();
-  // A stored number, quantity or text (mitcad#5675) of this level: a
+  // The menu is the selected rows' when it opens on one of them, else its
+  // own row's alone (mitcad#7004).
+  if (!item->isSelected()) {
+    m_table->setCurrentItem(item);
+  }
+  // Stored numbers, quantities or texts (mitcad#5675) of this level: a
   // computed, an inherited or a library's value has none of its own.
-  const bool own = takesDecimals(property.value(QStringLiteral("base")).toString()) &&
-                   !property.value(QStringLiteral("read_only")).toBool() &&
-                   !property.value(QStringLiteral("inherited")).toBool() &&
-                   !property.value(QStringLiteral("standing")).toBool() &&
-                   property.value(QStringLiteral("source")).toString() != QStringLiteral("library");
+  QList<PropertyRow> decimalRows = rowsWith(item, hasOwnDecimals);
+  QList<PropertyRow> typeRows = rowsWith(item, isStored);
+  // The dialogs open with the clicked row's own choice.
+  const QString clicked = rowName(item);
+  const auto isOther = [&clicked](const PropertyRow& row) { return row.name != clicked; };
+  std::stable_partition(decimalRows.begin(), decimalRows.end(), std::not_fn(isOther));
+  std::stable_partition(typeRows.begin(), typeRows.end(), std::not_fn(isOther));
   QMenu menu(this);
-  QAction* decimals = menu.addAction(tr("Decimals…"));
-  decimals->setEnabled(own);
-  if (!own) {
-    decimals->setToolTip(tr("Only a number, quantity or text stored on this level has decimals of its own"));
-  }
+  QStringList disabled;
+  const auto add = [&menu, &disabled](const QString& label, bool enabled, const QString& why) {
+    QAction* action = menu.addAction(label);
+    action->setEnabled(enabled);
+    if (!enabled) {
+      action->setToolTip(why);
+      disabled << label;
+    }
+    return action;
+  };
+  QAction* decimals = add(tr("Decimals…"), !decimalRows.isEmpty(),
+                          tr("Only a number, quantity or text stored on this level has decimals of its own"));
+  QAction* type =
+      add(tr("Type…"), !typeRows.isEmpty(), tr("Only a property stored on this level can be given another type"));
+  menu.addSeparator();
+  QAction* remove =
+      add(tr("Remove"), !typeRows.isEmpty(), tr("Only a property stored on this level can be removed"));
+  remove->setIcon(themeIcon(QStringLiteral("delete")));
   menu.setToolTipsVisible(true);
-  qDebug().noquote() << QStringLiteral("Context menu: %1").arg(decimals->text());
-  const QPersistentModelIndex row(static_cast<PropertyTable*>(m_table)->indexOf(item, kKey));
-  if (execMenu(&menu, m_table->viewport()->mapToGlobal(at)) != decimals) {
-    return;
+  if (!disabled.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Context menu disabled: %1").arg(disabled.join(QStringLiteral(" | ")));
   }
+  qDebug().noquote() << QStringLiteral("Context menu: %1 | %2 | %3")
+                            .arg(decimals->text(), type->text(), remove->text());
+  const QAction* chosen = execMenu(&menu, m_table->viewport()->mapToGlobal(at));
   // After the menu has closed.
-  afterEventWhenReadable(this, [this, row] {
-    if (!row.isValid()) {
-      return;
-    }
-    QTreeWidgetItem* chosen = static_cast<PropertyTable*>(m_table)->itemOf(row);
-    if (chosen != nullptr) {
-      editDecimals(chosen);
-    }
-  });
+  if (chosen == decimals) {
+    afterEventWhenReadable(this, [this, decimalRows] { editDecimals(decimalRows); });
+  } else if (chosen == type) {
+    afterEventWhenReadable(this, [this, typeRows] { editType(typeRows); });
+  } else if (chosen == remove) {
+    afterEventWhenIdle(m_host, this, [this] { removeProperties(); });
+  }
 }
 
-void PropertySetsDialog::editDecimals(QTreeWidgetItem* item) {
-  const QVariantMap property = item->data(kKey, kPropertyRole).toMap();
-  const QString key = item->data(kKey, kNameRole).toString();
-  const QString name = rowName(item);
-  const QVariant current = property.value(QStringLiteral("decimals"));
-  PropertyDecimalsDialog dialog(key, current.isValid() ? current.toInt() : -1, m_decimals->currentData().toInt(),
-                                this);
-  qDebug().noquote() << QStringLiteral("Property decimals dialog opened for %1").arg(name);
+void PropertySetsDialog::editDecimals(const QList<PropertyRow>& rows) {
+  const PropertyRow first = rows.first();
+  const int count = static_cast<int>(rows.size());
+  const QVariant current = first.property.value(QStringLiteral("decimals"));
+  PropertyDecimalsDialog dialog(first.key, count, current.isValid() ? current.toInt() : -1,
+                                m_decimals->currentData().toInt(), this);
+  qDebug().noquote() << (count > 1 ? QStringLiteral("Property decimals dialog opened for %1 properties").arg(count)
+                                   : QStringLiteral("Property decimals dialog opened for %1").arg(first.name));
   prepareModal(&dialog);
   if (execDialog(&dialog) != QDialog::Accepted) {
     return;
   }
   const int chosen = dialog.decimals();
-  const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("set_property")},
-                            {QStringLiteral("owner"), item->data(kKey, kOwnerRole).toString()},
-                            {QStringLiteral("set"), item->data(kKey, kSetRole).toString()},
-                            {QStringLiteral("key"), key},
-                            {QStringLiteral("decimals"),
-                             chosen < 0 ? QJsonValue(QJsonValue::Null) : QJsonValue(chosen)}};
-  if (m_host.runModelCommand(command)) {
+  const QString shown = chosen < 0 ? QStringLiteral("automatic") : QString::number(chosen);
+  QJsonArray commands;
+  for (const PropertyRow& row : rows) {
+    commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("set_property")},
+                                {QStringLiteral("owner"), row.owner},
+                                {QStringLiteral("set"), row.set},
+                                {QStringLiteral("key"), row.key},
+                                {QStringLiteral("decimals"),
+                                 chosen < 0 ? QJsonValue(QJsonValue::Null) : QJsonValue(chosen)}});
+  }
+  if (count > 1) {
+    runTogether(rows, commands, tr("Set Decimals"), QStringLiteral("decimals: %1").arg(shown));
+  } else if (m_host.runModelCommand(commands.first().toObject())) {
     m_message->clear();
-    qDebug().noquote() << QStringLiteral("Property %1 decimals: %2")
-                              .arg(name, chosen < 0 ? QStringLiteral("automatic") : QString::number(chosen));
+    qDebug().noquote() << QStringLiteral("Property %1 decimals: %2").arg(first.name, shown);
   } else {
-    m_message->setText(QStringLiteral("%1: %2").arg(key, mitcad::modelMessage(m_host.lastError())));
-    qDebug().noquote() << QStringLiteral("Property %1 decimals refused: %2").arg(name, m_host.lastError());
+    m_message->setText(QStringLiteral("%1: %2").arg(first.key, mitcad::modelMessage(m_host.lastError())));
+    qDebug().noquote() << QStringLiteral("Property %1 decimals refused: %2")
+                              .arg(first.name, logname::text(m_host.lastError()));
   }
   refresh();
 }
 
-void PropertySetsDialog::addProperty() {
+void PropertySetsDialog::editType(const QList<PropertyRow>& rows) {
+  const PropertyRow first = rows.first();
+  const int count = static_cast<int>(rows.size());
+  PropertyTypeDialog dialog(first.key, count, first.property.value(QStringLiteral("type")).toString(), ownTypes(),
+                            this);
+  qDebug().noquote() << (count > 1 ? QStringLiteral("Property type dialog opened for %1 properties").arg(count)
+                                   : QStringLiteral("Property type dialog opened for %1").arg(first.name));
+  prepareModal(&dialog);
+  if (execDialog(&dialog) != QDialog::Accepted) {
+    return;
+  }
+  const QString type = dialog.type();
+  const QString base = dialog.base();
+  QList<PropertyRow> changed;
+  QJsonArray commands;
+  for (const PropertyRow& row : rows) {
+    if (row.property.value(QStringLiteral("type")).toString() == type) {
+      continue; // of that type already
+    }
+    changed.append(row);
+    commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("set_property")},
+                                {QStringLiteral("owner"), row.owner},
+                                {QStringLiteral("set"), row.set},
+                                {QStringLiteral("key"), row.key},
+                                {QStringLiteral("type"), type},
+                                {QStringLiteral("value"), valueForType(row.property, base)}});
+  }
+  if (changed.isEmpty()) {
+    m_message->clear();
+    return;
+  }
+  runTogether(changed, commands, tr("Set Types"), QStringLiteral("type: %1").arg(type));
+  refresh();
+}
+
+QList<QPair<QString, QString>> PropertySetsDialog::ownTypes() const {
   QList<QPair<QString, QString>> own;
   try {
     const QJsonObject answer =
@@ -1820,7 +2164,11 @@ void PropertySetsDialog::addProperty() {
   } catch (const std::exception&) {
     // Standard types only.
   }
-  AddPropertyDialog dialog(m_host, m_answer.value(QStringLiteral("levels")).toArray(), own,
+  return own;
+}
+
+void PropertySetsDialog::addProperty() {
+  AddPropertyDialog dialog(m_host, m_answer.value(QStringLiteral("levels")).toArray(), ownTypes(),
                            m_decimals->currentData().toInt(), this);
   qDebug().noquote() << "Add Property dialog opened";
   prepareModal(&dialog);
@@ -1828,23 +2176,80 @@ void PropertySetsDialog::addProperty() {
   refresh();
 }
 
-void PropertySetsDialog::removeProperty() {
-  QTreeWidgetItem* item = m_table->currentItem();
-  if (item == nullptr || item->data(kKey, kNameRole).toString().isEmpty()) {
+void PropertySetsDialog::removeProperties() {
+  QList<PropertyRow> rows;
+  int computed = 0;
+  int inherited = 0;
+  int library = 0;
+  int standing = 0;
+  for (QTreeWidgetItemIterator it(m_table); *it != nullptr; ++it) {
+    if (!(*it)->isSelected() || !isProperty(*it)) {
+      continue;
+    }
+    const QVariantMap property = propertyOf(*it);
+    if (isStored(*it)) {
+      rows.append(rowOf(*it));
+    } else if (property.value(QStringLiteral("read_only")).toBool()) {
+      ++computed;
+    } else if (property.value(QStringLiteral("inherited")).toBool()) {
+      ++inherited;
+    } else if (property.value(QStringLiteral("standing")).toBool()) {
+      ++standing;
+    } else {
+      ++library;
+    }
+  }
+  // How many stay, and why (mitcad#7004).
+  QStringList stay;
+  if (computed > 0) {
+    stay << tr("%n worked out from the design", nullptr, computed);
+  }
+  if (inherited > 0) {
+    stay << tr("%n inherited from the component", nullptr, inherited);
+  }
+  if (library > 0) {
+    stay << tr("%n from a library", nullptr, library);
+  }
+  if (standing > 0) {
+    stay << tr("%n with no value stored", nullptr, standing);
+  }
+  if (rows.isEmpty() && stay.isEmpty()) {
     return;
   }
-  const QString name = rowName(item);
-  if (m_host.runModelCommand({{QStringLiteral("cmd"), QStringLiteral("remove_property")},
-                              {QStringLiteral("owner"), item->data(kKey, kOwnerRole).toString()},
-                              {QStringLiteral("set"), item->data(kKey, kSetRole).toString()},
-                              {QStringLiteral("key"), item->data(kKey, kNameRole).toString()}})) {
-    m_message->clear();
-    qDebug().noquote() << QStringLiteral("Removed property %1").arg(name);
-  } else {
-    m_message->setText(mitcad::modelMessage(m_host.lastError()));
-    qDebug().noquote() << QStringLiteral("Remove property %1 refused: %2").arg(name, m_host.lastError());
+  bool removed = true;
+  if (rows.size() == 1) {
+    const PropertyRow& row = rows.first();
+    removed = m_host.runModelCommand({{QStringLiteral("cmd"), QStringLiteral("remove_property")},
+                                      {QStringLiteral("owner"), row.owner},
+                                      {QStringLiteral("set"), row.set},
+                                      {QStringLiteral("key"), row.key}});
+    if (removed) {
+      m_message->clear();
+      qDebug().noquote() << QStringLiteral("Removed property %1").arg(row.name);
+    } else {
+      m_message->setText(mitcad::modelMessage(m_host.lastError()));
+      qDebug().noquote() << QStringLiteral("Remove property %1 refused: %2")
+                                .arg(row.name, logname::text(m_host.lastError()));
+    }
+  } else if (!rows.isEmpty()) {
+    QJsonArray commands;
+    for (const PropertyRow& row : rows) {
+      commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("remove_property")},
+                                  {QStringLiteral("owner"), row.owner},
+                                  {QStringLiteral("set"), row.set},
+                                  {QStringLiteral("key"), row.key}});
+    }
+    removed = runTogether(rows, commands, tr("Remove Properties"), QStringLiteral("removed"));
   }
-  refresh();
+  if (removed && !stay.isEmpty()) {
+    m_message->setText(tr("Not removed: %1.").arg(stay.join(QStringLiteral(", "))));
+    const int kept = computed + inherited + library + standing;
+    qDebug().noquote() << QStringLiteral("Properties not removed: %1").arg(kept);
+    qDebug().noquote() << QStringLiteral("Property sets message: %1").arg(logname::text(m_message->text()));
+  }
+  if (!rows.isEmpty()) {
+    refresh();
+  }
 }
 
 void PropertySetsDialog::editTypes() {
@@ -1864,15 +2269,17 @@ void PropertySetsDialog::openForms() {
 }
 
 void PropertySetsDialog::updateButtons() {
-  QTreeWidgetItem* item = m_table->currentItem();
-  // A standing row (mitcad#2138) has nothing stored to remove.
-  const bool own = item != nullptr && !item->data(kKey, kNameRole).toString().isEmpty() &&
-                   !item->data(kKey, kPropertyRole).toMap().value(QStringLiteral("standing")).toBool() &&
-                   !item->data(kKey, kPropertyRole).toMap().value(QStringLiteral("inherited")).toBool() &&
-                   !item->data(kKey, kPropertyRole).toMap().value(QStringLiteral("read_only")).toBool() &&
-                   item->data(kKey, kPropertyRole).toMap().value(QStringLiteral("source")).toString() !=
-                       QStringLiteral("library");
-  m_remove->setEnabled(own);
+  const QList<QTreeWidgetItem*> items = m_table->selectedItems();
+  // Whether Remove has one to remove: a standing row (mitcad#2138) has
+  // nothing stored.
+  m_remove->setEnabled(std::any_of(items.cbegin(), items.cend(), isStored));
+  const qsizetype count = std::count_if(items.cbegin(), items.cend(), isProperty);
+  if (!m_building && count != m_loggedSelection) {
+    m_loggedSelection = count;
+    if (count > 1) {
+      qDebug().noquote() << QStringLiteral("Property sets selected: %1 properties").arg(count);
+    }
+  }
   m_add->setEnabled(!m_answer.value(QStringLiteral("levels")).toArray().isEmpty());
   m_forms->setEnabled(m_add->isEnabled());
 }

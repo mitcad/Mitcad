@@ -549,3 +549,79 @@ fn a_progressive_jpeg_decodes_as_its_baseline() {
         let _ = crate::decode("jpeg", &file[..end]);
     }
 }
+
+// Colours (mitcad#7204).
+
+#[test]
+fn png_and_bmp_files_decode_to_their_colours() {
+    let rgba = png(2, 1, 6, 8, &[vec![255, 0, 0, 255, 10, 20, 30, 40]]);
+    let decoded = crate::decode_rgba("png", &rgba).expect("decoded");
+    assert_eq!((decoded.width, decoded.height), (2, 1));
+    assert_eq!(decoded.pixels, [[255, 0, 0, 255], [10, 20, 30, 40]]);
+    let rgb = png(2, 1, 2, 8, &[vec![1, 2, 3, 200, 100, 50]]);
+    let decoded = crate::decode_rgba("png", &rgb).expect("decoded");
+    assert_eq!(decoded.pixels, [[1, 2, 3, 255], [200, 100, 50, 255]]);
+    let grey = png(2, 1, 4, 8, &[vec![7, 255, 9, 0]]);
+    let decoded = crate::decode_rgba("png", &grey).expect("decoded");
+    assert_eq!(decoded.pixels, [[7, 7, 7, 255], [9, 9, 9, 0]]);
+    let deep = png(1, 1, 2, 16, &[vec![0xff, 0xff, 0x80, 0x80, 0, 0]]);
+    let decoded = crate::decode_rgba("png", &deep).expect("decoded");
+    assert_eq!(decoded.pixels, [[255, 128, 0, 255]]);
+
+    // 1 x 1, 24 bits: blue, green, red.
+    let mut file = b"BM".to_vec();
+    file.extend_from_slice(&58u32.to_le_bytes());
+    file.extend_from_slice(&[0; 4]);
+    file.extend_from_slice(&54u32.to_le_bytes());
+    file.extend_from_slice(&40u32.to_le_bytes());
+    file.extend_from_slice(&1i32.to_le_bytes());
+    file.extend_from_slice(&1i32.to_le_bytes());
+    file.extend_from_slice(&1u16.to_le_bytes());
+    file.extend_from_slice(&24u16.to_le_bytes());
+    file.extend_from_slice(&[0; 24]);
+    file.extend_from_slice(&[30, 20, 10, 0]);
+    let decoded = crate::decode_rgba("bmp", &file).expect("decoded");
+    assert_eq!(decoded.pixels, [[10, 20, 30, 255]]);
+
+    for format in ["webp", "heif", "png", "bmp", "jpeg", "gif"] {
+        assert!(crate::decode_rgba(format, &[]).is_err(), "{format}");
+    }
+}
+
+/// A JPEG's colours: the luma of each pixel is what the tracer reads (where
+/// no colour is cut off at 0 or 255), the progressive file's colours are the
+/// baseline's, and a grey file is grey.
+#[test]
+fn jpeg_files_decode_to_their_colours() {
+    let baseline = crate::decode_rgba("jpeg", &bytes_of(BASELINE)).expect("decoded");
+    let grey = crate::decode("jpeg", &bytes_of(BASELINE)).expect("decoded");
+    assert_eq!((baseline.width, baseline.height), (40, 24));
+    let (mut compared, mut coloured) = (0, 0);
+    for (p, y) in baseline.pixels.iter().zip(&grey.values) {
+        assert_eq!(p[3], 255);
+        let [r, g, b, _] = p.map(f32::from);
+        coloured += usize::from(p[0].abs_diff(p[2]) > 20);
+        if p[..3].iter().all(|c| (1..255).contains(c)) {
+            let luma = 0.299 * r + 0.587 * g + 0.114 * b;
+            assert!((luma - y * 255.0).abs() < 1.0, "{p:?} {y}");
+            compared += 1;
+        }
+    }
+    assert!(compared > 100, "{compared} pixels compared");
+    assert!(coloured > 0, "the picture has colours");
+    let progressive = crate::decode_rgba("jpeg", &bytes_of(PROGRESSIVE)).expect("decoded");
+    assert_eq!(progressive.pixels.len(), baseline.pixels.len());
+    for (p, q) in progressive.pixels.iter().zip(&baseline.pixels) {
+        assert!(
+            p.iter().zip(q).all(|(a, b)| a.abs_diff(*b) <= 1),
+            "{p:?} {q:?}"
+        );
+    }
+    let file = bytes_of(PROGRESSIVE);
+    for end in 0..file.len() {
+        let _ = crate::decode_rgba("jpeg", &file[..end]);
+    }
+    let flat = crate::decode_rgba("jpeg", &flat_jpeg(1, &[64])).expect("decoded");
+    assert!(flat.pixels.iter().all(|p| p[0] == p[1] && p[1] == p[2]));
+    assert!(flat.pixels[0][0].abs_diff(64) <= 1);
+}

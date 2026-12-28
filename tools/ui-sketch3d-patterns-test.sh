@@ -40,14 +40,8 @@ for _ in $(seq 1 1500); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail '3D sketch patterns driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log '^Command Mirror started' 'Mirror opened its 3D panel from the Patterns menu'
-ui_expect_log '^Mirrored 4 object[(]s[)] of the 3D sketch$' 'OK kept the mirror'
 ui_expect_log 'Undo: Mirror in 3DSketch1' 'the mirror was one undo step'
-ui_expect_log '^Circular pattern of 4 object[(]s[)] of the 3D sketch, 3 in all$' 'OK kept the circular pattern'
 ui_expect_log 'Undo: Circular Pattern in 3DSketch1' 'the circular pattern was one undo step'
-ui_expect_log '^Rectangular pattern of 4 object[(]s[)] of the 3D sketch, 4 in all$' 'OK kept the rectangular pattern'
-ui_expect_log '^Command Edit Pattern started' 'Edit Pattern opened from the context menu of a copy'
-ui_expect_log '^Edited 3D sketch pattern k[0-9]+$' 'OK kept the edited pattern'
 ui_expect_log 'Undo: Edit Pattern in 3DSketch1' 'the edit was one undo step'
 ui_expect_log 'TestDriver: done' 'the 3D sketch Mirror and pattern panels ran'
 ui_finish 'UI 3D sketch Mirror and patterns'

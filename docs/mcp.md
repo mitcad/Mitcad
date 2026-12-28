@@ -688,7 +688,9 @@ limit. Give
 `contact_check` and the print and shape analyses (`print_overhangs`,
 `print_thickness`, `print_min_gap`, `draft_analysis`,
 `point_cloud_deviation`, `min_radius_analysis`, `accessibility_analysis`,
-`thickness_analysis`, `symmetry_check`) can run for minutes on a
+`thickness_analysis`, `symmetry_check`), `manufacturing_check` (mitcad#7292;
+not with `"check": false`, which works nothing out), and `sheet_folding`
+with `"collision": true` (mitcad#6759), can run for minutes on a
 large design. They run on the model's worker as a model job, as a
 recompute does: the window keeps drawing and, after a moment, shows the
 progress with its Cancel. The client can cancel the call too (below).
@@ -1002,10 +1004,10 @@ A new bridge can connect again to the same document. `--workspace`,
 | `model_command` | `document`, `command` (an object or an array). Optional `timeline` (`changed` default, `full`, `none`). | `document`, `applied`, native `result`, `failed_features`, `state`, `changes` (with `full` `timeline` and `bodies` instead). For an array also `ran`, `results`, `stopped_at`. In a sketch, also `sketch`. Refer to the command arrays above and [failed features](#transport-errors-and-limits). |
 | `model_export` | `document`, `path` (a new file in a folder for designs, or an existing one with `overwrite`), `format`. Optional `bodies`, `display_state`, `sketch`, `flat_pattern`, `drawing`, `refinement`, `overwrite` (default false), and the print plates and print bed fields (`plates`, `plate`, `dialect`, `on_bed`, `center`, `drop`, `auto_orient`, `bed_face`, `spacing`, `occurrence`, `occurrences`, `whole`), as in headless mode; each file a `file_per_plate` writes is in a folder for designs, new unless `overwrite` is true. | `document`, `path`, `exported`, native export `result`. |
 | `model_insert_board` | `document` (optional), `path` (a `.kicad_pcb` file in a folder for designs), optional `holes`, `copper`, `silkscreen`, `stand_ins`, `bom_excluded`, `name`, as in headless mode; its 3D models are read only from the folders for designs. One undo step labelled (agent). | `document`, `path`, native `result`. |
-| `model_import` | `document` (optional), `path` (a file in a folder for designs), or instead `data` (the file's bytes in base64, at most 4 MiB of file) with `filename`; optional `name`, `unit_mm`, `wrap`, as in headless mode. One undo step labelled (agent); refused while a sketch or command panel is open or the design is busy ([Mesh and CAD files](#mesh-and-cad-files-model_import)). | `document`, `path` (the file read) or `filename` (inline), native `import_file` `result`. |
+| `model_import` | `document` (optional), `path` (a file in a folder for designs), or instead `data` (the file's bytes in base64, at most 4 MiB of file) with `filename`; optional `name`, `unit_mm`, `wrap`, `annotations`, as in headless mode. One undo step labelled (agent); refused while a sketch or command panel is open or the design is busy ([Mesh and CAD files](#mesh-and-cad-files-model_import)). | `document`, `path` (the file read) or `filename` (inline), native `import_file` `result`. |
 | `model_reference` | As in headless mode: none, or one of `section`, `query`, `command`, `feature`, `search`; optional `offset` and `extended`. | As in headless mode ([Look up the reference](#look-up-the-reference)). The protocol answers it, without the document. |
 | `model_render` | As in headless mode, without `quality` and its fields (fast only); `document` optional; `path` a new `.png` file (`.svg` with `format: "svg"`) in a folder for designs. | As in headless mode ([Preview images](#preview-images-model_render)): the same picture as the headless server's for the same design and arguments. |
-| `document_save` | `document`. Optional `path`. Optional `overwrite` (default false). | `document`, `path`, `saved`, `status`, `state`. `status` is the text of the status bar, with the recorded version. Refer to the text below the table. |
+| `document_save` | `document`. Optional `path`. Optional `overwrite` (default false). Optional `export_on_save` (default false). | `document`, `path`, `saved`, `status`, `state`, `exported` with `export_on_save`. `status` is the text of the status bar, with the recorded version. Refer to the text below the table. |
 | `document_open` | `path`. Optional `discard` (default false). | `document` (the new handle), `path`, `name`, `state`, `busy`, `editable`, `opened`, `replaced` (the old handle). Refer to the text below the table. |
 | `document_new` | Optional `name`, `folder`. | `document` (the new design's handle), `path` (null for an untitled design), `name`, `state`, `busy`, `editable`, `created`, `previous` (the calling design's handle, still valid), `recorded` (true when a project recorded it), `note` when the current project's folder could not be used. Refer to the text below the table. |
 | `ui_state` | `{}` | `document`, `name`, `path`, `modified`, `read_only`, `read_only_reason`, `mode`, `busy`, `editable`, `active_component`, `undo`, `redo`, `undo_depth`, `selection`, `hint`, `hint_is_error`, `hint_level`, `message_band` (what the message band shows, or null), `status_line`, `status_line_is_error`, `agents`, `sketch`, `command`, `comments` (`open`: the number of open comments), `app`, `dialog` (the open dialog's `title` and `recovery_at_start`, or null), `blocked_reason` (when not `editable`), `view_locked` (`rotation` or null), `simulation_results` (the simulation study whose results the view shows, its Browser eye on; null when none is). In a 2D sketch, `sketch.plane` (`origin`, `normal`, `x_axis`, `y_axis`) and `sketch.rotation_locked`. Refer to the text below the table and [Scene-aware navigation](#scene-aware-navigation). |
@@ -1796,7 +1798,7 @@ subscribed client is told when that changes, so it does not need to poll
 |---|---|
 | `document` | The design's handle as `document_list` gives it: an opaque id, which changes when the design is replaced. `null` when no design is open. |
 | `workspace` | `DESIGN`, `SIMULATE`, `MAKE`, `DRAWING` or `RENDER`. `null` without a design. |
-| `tab` | The toolbar tab shown, by its layout name (`app/resources/layout/default.json`): `SOLID`, `SURFACE`, `SHEET PARTS`, `ASSEMBLY`, `BUILD`, `MANAGE`, the Simulate workspace's study types `SIMULATE_STATIC`, `SIMULATE_MODAL`, `SIMULATE_BUCKLING`, `SIMULATE_THERMAL`, `SIMULATE_THERMAL_STRESS`, `SIMULATE_NONLINEAR`, `SIMULATE_FATIGUE`, `SIMULATE_TOPOLOGY`, `SIMULATE_PRINT_STRENGTH`, `SIMULATE_AERODYNAMICS`, `SIMULATE_PROPELLER`, `SIMULATE_PUMP` and `SIMULATE_AIRFLOW`, `MAKE_PRINT`, `MAKE_LASER`, `MAKE_CNC`, `DRAWING`, `CUT SHEET`, `RENDER`, `START`, and `SKETCH` while a sketch is open. These names do not change with the interface language. `null` without a design. |
+| `tab` | The toolbar tab shown, by its layout name (`app/resources/layout/default.json`): `SOLID`, `SURFACE`, `SHEET PARTS`, `ASSEMBLY`, `BUILD`, `MANAGE`, the Simulate workspace's study types `SIMULATE_STATIC`, `SIMULATE_MODAL`, `SIMULATE_BUCKLING`, `SIMULATE_THERMAL`, `SIMULATE_THERMAL_STRESS`, `SIMULATE_NONLINEAR`, `SIMULATE_FATIGUE`, `SIMULATE_DROP`, `SIMULATE_VIBRATION`, `SIMULATE_TOPOLOGY`, `SIMULATE_PRINT_STRENGTH`, `SIMULATE_AERODYNAMICS`, `SIMULATE_PROPELLER`, `SIMULATE_PUMP` and `SIMULATE_AIRFLOW`, `MAKE_PRINT`, `MAKE_LASER`, `MAKE_CNC`, `DRAWING`, `CUT SHEET`, `RENDER`, `START`, and `SKETCH` while a sketch is open. These names do not change with the interface language. `null` without a design. |
 | `sketch_editing` | `true` while a 2D or 3D sketch is open for editing, also while a command panel is open in it and when the user shows another tab during the sketch. |
 | `sketch_kind` | `2d`, `3d`, or `null` without a sketch open. |
 
@@ -1906,10 +1908,10 @@ required.
 | `document_close` | `document`, `discard` (default false) | `document`, `closed`. The tool refuses unsaved changes unless `discard` is true. |
 | `model_command` | `document`, `command` (a native JSON object or an array of them), `timeline` (`changed` default, `full`, `none`) | `document`, `applied`, native `result`, `failed_features`, `state`, `changes` (with `full` `timeline` and `bodies` instead); for an array also `ran`, `results`, `stopped_at`. Refer to the command arrays and results under "Live tools" and [failed features](#transport-errors-and-limits). |
 | `model_query` | `document`, `query` (a native JSON object) | `document`, native JSON in `result` |
-| `document_save` | `document`, `path`, `overwrite` (default false) | `document`, canonical `path`, saved `state` |
-| `model_export` | `document`, `path`, `format`. Optional `overwrite` (default false: an existing file is refused). Optional `bodies` (an array of names or UIDs; left out, an STL or a 3MF writes the visible bodies, `[]` every body: see below) or `display_state` (the bodies a Display State shows: see below). Optional `sketch`. For DXF, `flat_pattern`. For a drawing, `drawing`. For STL, OBJ, 3MF and USDZ, `refinement`. For 3MF, `plates`, `plate`, `dialect`, `occurrences`, `whole`; on the print bed of 3MF, STL or OBJ, `on_bed`, `center`, `drop`, `auto_orient`, `bed_face`, `spacing`; for 3MF and STL, `print_textures` (mitcad#6169, [Print appearances](../core/model-api/src/reference/printing.md#print-appearances)); for USDZ, `print_colors` (mitcad#1596); for the bodies' formats, `occurrence`. Refer to the text below the table. | `document`, canonical `path`, native export `result` |
+| `document_save` | `document`, `path`, `overwrite` (default false), `export_on_save` (default false) | `document`, canonical `path`, saved `state`; `exported` with `export_on_save` ([Export on Save by an agent](#export-on-save-by-an-agent)) |
+| `model_export` | `document`, `path`, `format`. Optional `overwrite` (default false: an existing file is refused). Optional `bodies` (an array of names or UIDs; left out, an STL or a 3MF writes the visible bodies, `[]` every body: see below) or `display_state` (the bodies a Display State shows: see below). For STEP, `schema` (`ap214` by default, `ap242`) and, in an AP242 file, `annotations` (true by default) and `hidden_annotations` ([Annotations in STEP AP242 files](../core/model-api/src/reference/import-export.md#annotations-in-step-ap242-files)). Optional `sketch`. For DXF, `flat_pattern`. For a drawing, `drawing`. For STL, OBJ, 3MF and USDZ, `refinement`. For 3MF, `plates`, `plate`, `dialect`, `occurrences`, `whole`; on the print bed of 3MF, STL or OBJ, `on_bed`, `center`, `drop`, `auto_orient`, `bed_face`, `spacing`; for 3MF and STL, `print_textures` (mitcad#6169, [Print appearances](../core/model-api/src/reference/printing.md#print-appearances)); for USDZ, `print_colors` (mitcad#1596); for the bodies' formats, `occurrence`. Refer to the text below the table. | `document`, canonical `path`, native export `result` |
 | `model_insert_board` | `document`, `path` (a `.kicad_pcb` file in the workspace). Optional `holes` (`all` default, `mounting`, `none`), `copper`, `silkscreen` (default false), `stand_ins` (default true), `bom_excluded` (default false; mitcad#3193), `name`. The board is linked with its footprints as components (`insert_board`, reference/manufacturing.md "Circuit boards"); its 3D models are read only from the workspace, a box of its courtyard standing for one outside it (mitcad#2648). | `document`, canonical `path`, native `result` |
-| `model_import` | `document`, and `path` (a file in the workspace) or instead `data` (the file's bytes in base64, at most 4 MiB of file) with `filename` (its extension says the format). Optional `name`, `unit_mm`, `wrap`, passed to `import_file`. Refer to [Mesh and CAD files](#mesh-and-cad-files-model_import). | `document`, canonical `path` or `filename`, native `import_file` `result` |
+| `model_import` | `document`, and `path` (a file in the workspace) or instead `data` (the file's bytes in base64, at most 4 MiB of file) with `filename` (its extension says the format). Optional `name`, `unit_mm`, `wrap`, `annotations`, passed to `import_file`. Refer to [Mesh and CAD files](#mesh-and-cad-files-model_import). | `document`, canonical `path` or `filename`, native `import_file` `result` |
 | `model_reference` | None, or one of `section`, `query`, `command`, `feature`, `search`. Optional `offset` and `extended` (the whole section instead of the brief one). Refer to [Look up the reference](#look-up-the-reference). | The contents and the permitted names, or one part of the reference, at most 64 kB of text |
 | `model_render` | `document`. Optional `view`, `projection`, `fit`, `bodies`, `hidden`, `size`, `edges`, `background`, `path`, `overwrite`, `max_bytes`, `colors`, `highlight`, `section`, `explode`, `print_colors`, `views`, `format` and `hidden_edges` ([Line art](#line-art-as-svg)), `quality` (`"raytrace"` with `samples`, `time_limit_s`, `denoise`: [Ray-traced pictures](#ray-traced-pictures)). Refer to [Preview images](#preview-images-model_render). | An MCP image block (PNG) after the text: `camera`, `width`, `height`, `bytes`, `bodies`, `timing_ms`, `warnings`, ...; with `views` an image block per view and `views`. With `format: "svg"` no image block: the SVG's text in `svg` and its `paths` |
 
@@ -2148,8 +2150,9 @@ sections in `model_render`.
   `filename` gives it (`Import ramp.stl`). A `.gltf` file sent inline
   has no files beside it: one that refers to separate buffers or images
   comes by path.
-- `name`, `unit_mm` (STL and OBJ: millimetres per file unit) and `wrap`
-  are passed to `import_file` as they are. With a `.par`, `.psm` or
+- `name`, `unit_mm` (STL and OBJ: millimetres per file unit), `wrap` and
+  `annotations` (a STEP AP242 file's, in unless false) are passed to
+  `import_file` as they are. With a `.par`, `.psm` or
   `.asm` file they are refused.
 - **Live**, the import is one undo step labelled (agent), refused while a
   sketch or command panel is open, when the design cannot be edited, or
@@ -2177,9 +2180,9 @@ plan; `chat/tests.rs`: the chat's approval),
 `cli.mcp` (`test_model_import_by_path_and_inline`: an STL by path and
 inline, one mesh body in one undo step each, the refusals;
 `test_model_import_of_an_assembly`: an `.asm` with its linked files), the live
-flow `tools/ui-mcp-live.py` (`check_live_import`, Linux and macOS; the
+flow `tools/ui-mcp-live.py` (`check_live_import`, on every platform; the
 refusal while a sketch is open, mitcad#4433) and
-`tools/ui-windows-mcp-test.ps1` (inline).
+`tools/ui-windows-mcp-test.py` (inline, without a folder for designs).
 
 ### Selections by geometry
 
@@ -2405,7 +2408,9 @@ The result is the text block, then an MCP `image` block (`image/png`).
 - `bodies`: the ids of the bodies drawn; `triangles` and `edges`: how
   many were drawn.
 - `timing_ms`: `mesh`, `raster`, `encode` and `total`.
-- `warnings`: for example a body that could not be meshed, or nothing to
+- `warnings`: for example a body that could not be meshed, an image
+  reference or a decal that could not be drawn
+  ([below](#image-references-and-decals)), or nothing to
   frame (an empty design shows the origin).
 - `path`, when the PNG was also written to a file.
 - `overlay`, with an overlay: its summary ([Overlays](#overlays)), and
@@ -2444,7 +2449,10 @@ margin) and to the camera's near plane before they are drawn, so a face
 or edge that runs far past the picture, or close to the eye, is drawn
 along its true line and without gaps. Edges are drawn against the depth
 of the faces with a small tolerance; transparent bodies are drawn
-faintly after the others. As in the 3D view (mitcad#1773), a seam (where
+faintly after the others. With `background: "transparent"` such a body has
+its own shaded color and a quarter of the alpha, so that the picture laid
+over white is the one drawn with `background: "white"` (mitcad#7210). As
+in the 3D view (mitcad#1773), a seam (where
 a round face closes on itself) and the line between pieces of one face
 (faces whose names differ only in their `#k` piece numbers, wherever
 these stand) are not drawn where the surface runs on smoothly across them
@@ -2458,6 +2466,58 @@ model keeps these edges: `edges`, selections and features that name them
 are unchanged.
 Pictures larger than about two million pixels are drawn without the 2x2
 supersampling that smooths the edges of smaller ones.
+
+#### Image references and decals
+
+The picture shows the design's image references and decals (mitcad#7204)
+as the 3D view does, on both servers, so that an agent sees where an image
+lies before it traces it or models from it.
+
+- **An image reference** whose light bulb is on lies on its plane at the
+  corners the `image_references` query gives, `angle` and `flip` included,
+  seen from both sides and unlit. Its pixels are blended by the image's own
+  transparency times its `opacity` (0: not drawn). Without `through` it is
+  hidden behind the opaque bodies and seen through transparent ones; the
+  edges in front of it or on its plane stay over it. With `through` it is
+  drawn over the bodies and their edges. Images that cross or lie behind
+  one another are drawn by their depth, those on one plane in the order
+  they were inserted.
+- **A decal** whose light bulb is on lies on its face, cut at the face's
+  edges and lit as the face is, where the picture draws the face's body: it
+  is left out with the body (`bodies`, `hidden`), moves with it in an
+  `explode` and is cut with it by a `section`. An `overlay` is drawn over
+  it.
+- **What does not change them:** `bodies`, `hidden`, `explode` and
+  `section` are the bodies' and leave the image references as they are.
+- **The camera** does not frame them: `fit: "all"` is the bodies' box. For
+  an image larger than the bodies, or a design without a body, give `fit` a
+  box, for example around the image's `corners`.
+- **Which files:** PNG, BMP and JPEG (baseline and progressive), read by
+  MitCad's own decoders (`core/image-trace`). The pixels of a WebP or HEIF
+  image, a CMYK or 12-bit JPEG image or a broken file are not read, and an
+  image whose plane or a decal whose face is not there at the timeline
+  marker has no place: each is left out with a warning naming it (`image
+  reference Image1 is not drawn: the PNG file is cut short`).
+- **Sampling:** an image of more than 4096 pixels on a side is drawn from a
+  smaller copy, as the 3D view's textures are. One drawn smaller than its
+  pixels is averaged by a power of two, so that thin lines stay, then
+  sampled between its four nearest pixels; the same arguments still give
+  the same bytes.
+- **Line art** (`format: "svg"`) shows an image reference as its outline
+  ([below](#line-art-as-svg)) and leaves decals out, and a ray-traced
+  picture draws neither. Each says so in `warnings`: `image references are
+  not drawn: Image1`, `decals are not drawn: Decal1`.
+
+Code: the scene in `core/model/src/preview/images.rs`, the drawing in
+`core/preview/src/raster/images.rs`, the colours in
+`core/image-trace/src/decode`. Tests: `core/preview/src/raster/images_tests.rs`
+(corners, depth, opacity, order, transparent bodies, a section, an overlay,
+thin lines), `core/model-tests/analysis/src/render_images_7204_tests.rs`
+(an image over and under a box, flipped, hidden, unreadable; a decal; the
+line art), `core/image-trace/src/tests.rs` (the colours of PNG, BMP and
+JPEG files), `tools/cli/mcp-test.py`
+(`test_model_render_image_references`) and `tools/cli/mcp-raytrace-test.py`
+(the warning).
 
 #### Inspection options and several views
 
@@ -2654,12 +2714,16 @@ tangentially are left out, as a drawing's views leave them by default.
 - `colors` strokes a body's lines in its colour, `highlight` a whole
   body's in the selection blue; a highlighted face's boundary and a
   highlighted edge are drawn over everything, as the PNG draws an edge.
+- Each image reference shown (mitcad#7204) is its outline: one grey
+  `<path>`, 1 px, in `<g id="images">` under the lines, whole also where a
+  body hides it. Decals are left out with a warning.
 - `background` a colour is a rectangle under the lines; `theme` and
   `transparent` leave the SVG clear.
 - `section`, `overlay`, `print_colors` and `edges: false` are the PNG's
   and refused, and so is `quality: "raytrace"`.
 - The result has no image block: `svg` (the text), `paths` (`visible`,
-  `hidden`, `highlight`: how many paths), `bytes`, `width`, `height`,
+  `hidden`, `highlight`: how many paths; `images` too when an image
+  reference is outlined), `bytes`, `width`, `height`,
   `camera`, `bodies`, `hidden_edges`, `polygonal` (the kernel projected
   a triangulation), `timing_ms` (`project`, `write`, `total`) and
   `warnings`. With `views`, each view's in its entry of `views`.
@@ -2679,8 +2743,7 @@ tangentially are left out, as a drawing's views leave them by default.
 
 Tests: `render_lines_tests` (`core/model-tests/drawing`: the paths and
 groups, the frame in the picture's pixels, colors, highlight and explode,
-the options refused, on the mock kernel), `geometry/tests/test_drawing.cpp`
-(a box from the iso camera: nine edges seen, three hidden),
+the options refused, on the mock kernel),
 `core/preview/src/tests.rs` (the arguments), `core/mcp/src/tests.rs`
 (the schema, a text answer) and `tools/cli/mcp-test.py`
 (`test_model_render_line_art`: the box from the iso camera end to end,
@@ -2706,7 +2769,9 @@ and its ray-traced picture of the same arguments frame alike: the result's
 | `denoise` | `true` | Denoise the picture |
 
 `colors`, `highlight`, `section`, `explode` and `views` are the fast
-mode's: a ray-traced call with any of them is refused.
+mode's: a ray-traced call with any of them is refused. Image references
+and decals are the fast mode's too: a ray-traced picture leaves them out
+and names them in `warnings` (mitcad#7204).
 `samples`, `time_limit_s`, `denoise`, `size` and `background` replace the
 design's render settings for this picture only; the document does not
 change. `background` `"theme"` is the render settings' background (their
@@ -3068,8 +3133,8 @@ reply. While a model command computes, MitCad measures its memory every
 0.02 s against the tightest limit it runs under (the memory the system has
 left, a cgroup's, `ulimit`'s or a job's limit; headless also
 `--memory-limit`, below). At 85 % of it, when the memory grows so fast
-that it would reach 85 % within 0.1 s (a join of a plate and 38 flattened
-spheres grew by about 6 GiB a second, mitcad#1493), or when an allocation
+that it would reach 85 % within 0.1 s and leave less than 512 MiB (a
+join of a plate and 38 flattened spheres grew by about 6 GiB a second, mitcad#1493), or when an allocation
 inside the geometry kernel fails, the computation stops. The command is
 refused with `isError:true` and an error that starts with `the operation
 ran out of memory` and names the memory (`at 5.9 GiB of 6.9 GiB (memory
@@ -3084,6 +3149,8 @@ the memory and says that the memory was in use before the command: close
 designs or other applications, or save and restart, then try again. A
 sketch edit (`sketch.` and `sketch3d.` commands) stopped while it computes
 gets the same advice instead of the advice to join bodies (mitcad#2437).
+A `document_open` refused so opens nothing; its error starts with `opening
+the design ran out of memory` and gives that advice too (mitcad#7468).
 `import_file` is stopped the same way, during the file's
 transfer (STEP, IGES; the parsing before it cannot be stopped), with an
 error that starts with `the file could not be imported because it needs
@@ -3172,7 +3239,7 @@ computations can still use much time and memory.
   timeline, and `add_feature` with `after` (with `"timeline": "full"`).
 - [tools/cli/mcp-memory-test.cmake](../tools/cli/mcp-memory-test.cmake)
   (`cli.mcp_memory`, no Python) runs the server with `--memory-limit 1`:
-  a command and an array are refused with the memory error, the document
+  a command, an array and an open are refused with the memory error, the document
   stays as it was, and the server answers the next calls (mitcad#1480).
   [tools/cli/mcp-memory-boolean-test.cmake](../tools/cli/mcp-memory-boolean-test.cmake)
   (`cli.mcp_memory_boolean`) runs the boolean that grew fastest
@@ -3201,8 +3268,7 @@ computations can still use much time and memory.
   `ui_guide` (mitcad#2012): a step of no command refused, another
   command held back while a step is shown, a step done by Extrude's panel
   opening and one by its distance typed, both heard through the
-  subscribed `mitcad://ui-guide`, and a step ended; the Windows MCP test
-  (`tools/ui-windows-mcp-test.ps1`) takes the same steps.
+  subscribed `mitcad://ui-guide`, and a step ended.
 - [tools/ui-tutorials-test.py](../tools/ui-tutorials-test.py)
   (`app.ui-linux-tutorials`, `app.ui-windows-tutorials`,
   `app.ui-macos-tutorials`, where the web browser component is built)
@@ -3227,8 +3293,9 @@ computations can still use much time and memory.
   design with known values.
 - The ctest `app.ui-windows-mcp`
   ([tools/ui-windows-mcp-test.ps1](../tools/ui-windows-mcp-test.ps1))
-  runs the same flow on Windows, in session 0 with Mesa, with its own
-  PowerShell client of the bridge.
+  runs the same flow on Windows, in session 0 with Mesa, and before it
+  [tools/ui-windows-mcp-test.py](../tools/ui-windows-mcp-test.py) on a
+  start without a folder for designs.
 - [tools/ui-mcp-files-camera-test.sh](../tools/ui-mcp-files-camera-test.sh)
   (Xvfb, a shell client of the bridge with jq) covers Save As, Open and
   the camera on Linux: an untitled design saved into the folder that
@@ -3291,9 +3358,7 @@ computations can still use much time and memory.
   (its plane, the rotation lock reported and freed) and the reads in a sketch
   and with a command panel open, 1000 moves in about a second that reach
   the last pose without a backlog, one notification for `view.fit` with
-  `cause: "command"`, and the design and its undo history unchanged. The
-  coalescing of poses (at most one per frame, the last one winning) is the
-  `app.unit` test `latest_pose`, without a clock.
+  `cause: "command"`, and the design and its undo history unchanged.
 - [tools/ui-mcp-navigate-test.sh](../tools/ui-mcp-navigate-test.sh)
   (Xvfb, the flow [tools/ui-mcp-navigate.py](../tools/ui-mcp-navigate.py))
   covers `ui_navigate` (mitcad#3226): a stream of calls turns the view,
@@ -3549,9 +3614,12 @@ assistant may read*.
   is not modal.
 - The editors of Project Instructions and Design Instructions and the
   comment editor (Add Comment, Reply) offer **Share with AI assistants**,
-  off by default: checked, the text is approved as the user saves it. An
-  agent's text (`set_design_instructions`, `add_comment` through MCP)
-  never is.
+  off by default: checked, the text is approved as the user saves it.
+  **Add Comment**'s panel has the button **OK and Share with AI** beside
+  OK and Cancel instead (Alt+Enter; mitcad#7113): it adds the comment as OK does and
+  approves it, with its images, as it was sent; OK and Enter approve
+  nothing. An agent's text (`set_design_instructions`, `add_comment`
+  through MCP) never is.
 - The chat's **Instructions** button shows the instructions that apply,
   each scope with its status, and **Review Content…**.
 
@@ -3566,6 +3634,18 @@ its id and status do.
 - No MCP tool or command approves, revokes or enables anything, and
   `ui_command` and `ui_dialog` refuse **Design Instructions…** and
   **Review AI Assistant Content…**.
+- **OK and Share with AI** in Add Comment's panel is for the user alone
+  (mitcad#7113): `ui_click` on it, `ui_type` to it and its keys
+  (Alt+Enter) in `ui_type`, wherever the keyboard is, are refused, also
+  while it is off and in a panel the agent opened or filled in. It is no
+  command and no input, so `ui_command` has nothing to name; an agent's
+  OK (`finish: "ok"`, a click on OK, Enter) is the plain one, and the
+  comment waits for the review. A press of the user's that still waits for
+  the model when an agent clicks, types or fills in an input goes on as a
+  plain OK, and one within half a second after an agent changed the panel
+  adds nothing: MitCad asks the user to look at the comment and press
+  again. Only the comment that press added is approved, by its id, and
+  only while its text and images are the ones sent.
 - The review, the instruction editors, the instructions previews and the
   chat's Instructions view are kept out of every picture an agent gets
   (`ui_screenshot`, the chat's View: blanked, their windows left out),
@@ -3682,3 +3762,27 @@ clicks and pictures nothing it may not) and
 instructions of unknown origin, written here, and none);
 `cli.ai_content_6100`, `core.mcp` (`agent_content_tests.rs`,
 `agent_content_cli_tests.rs`) and `app.unit` (`agent_log_text.cpp`).
+
+## Export on Save by an agent
+
+A design can name STEP, STL and 3MF files that a save writes too (mitcad#7241,
+[Export on
+Save](../core/model-api/src/reference/import-export.md#export-on-save)).
+An agent sets it with `set_export_on_save` through `model_command` and reads
+it with the `export_on_save` query. A save by an agent writes the design
+alone, unless `document_save` has `export_on_save: true`. Then the files are
+written before the answer, and `exported` has them: `files` (each `format`,
+`status`, `path`, and `why` when it failed) and `rolled_back`, or `error`
+with the reason why none was written. The design is saved either way.
+
+- **Where.** The policy for files holds. The live tool checks each path as
+  `model_export`'s before any file is written: a folder that agents may not
+  use gives `error`. A folder that the user chose on this computer is used
+  only when agents may use it. The headless server writes only beside the
+  design or in a folder inside the design's own folder.
+- **Files that are there.** The live tool replaces the file that MitCad wrote
+  last for the design. Another file, and in headless mode every file, needs
+  `overwrite: true`; without it the file stays and its `status` is `foreign`.
+- **Not written:** in headless mode when a feature of the design failed; in
+  the live tool while a sketch edit rolls the timeline back, or while the
+  files of an earlier save are being written.

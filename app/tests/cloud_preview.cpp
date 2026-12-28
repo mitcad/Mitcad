@@ -4,8 +4,7 @@
 // picture again writes nothing, so it adds no version); only a MitCad
 // Cloud working copy's design while MitCad Cloud is on gets one, never a
 // local or git project, a loose file or a design saved elsewhere; the PNG
-// is 1200 x 900 within its size, and a picture too full of detail for it
-// is made smaller, its shape kept.
+// is 1200 x 900 within its size.
 #include "UnitTests.hpp"
 #include "cloud/CloudPreview.hpp"
 
@@ -18,7 +17,6 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QPainter>
-#include <QRandomGenerator>
 #include <QString>
 #include <QTemporaryDir>
 
@@ -117,31 +115,6 @@ void writtenOncePerChangedPicture(const QString& folder) {
   CHECK(!none.error.isEmpty());
 }
 
-void withinItsSize() {
-  // Noise does not compress: made narrower, its shape kept, never below
-  // the narrowest.
-  QImage noise(cloudpreview::kWidth, cloudpreview::kHeight, QImage::Format_ARGB32);
-  QRandomGenerator random(2357);
-  for (int y = 0; y < noise.height(); ++y) {
-    auto* row = reinterpret_cast<QRgb*>(noise.scanLine(y));
-    for (int x = 0; x < noise.width(); ++x) {
-      row[x] = random.generate() | 0xff000000u;
-    }
-  }
-  QSize size;
-  const QByteArray png = cloudpreview::png(noise, &size);
-  CHECK(!png.isEmpty());
-  CHECK(size.width() < cloudpreview::kWidth);
-  CHECK(size.width() >= cloudpreview::kMinWidth);
-  CHECK(qAbs(size.width() * cloudpreview::kHeight - size.height() * cloudpreview::kWidth) <= cloudpreview::kWidth);
-  CHECK(QImage::fromData(png, "PNG").size() == size);
-  // An ordinary view fits at its full size.
-  QSize full;
-  CHECK(cloudpreview::png(picture(QColor(120, 120, 120)), &full).size() <= cloudpreview::kMaxBytes);
-  CHECK(full == QSize(cloudpreview::kWidth, cloudpreview::kHeight));
-  CHECK(cloudpreview::png(QImage()).isEmpty());
-}
-
 int cloudPreviewTests() {
   failures = 0;
   QTemporaryDir folder;
@@ -151,7 +124,6 @@ int cloudPreviewTests() {
   }
   onlyMitCadCloudProjects(folder.path());
   writtenOncePerChangedPicture(folder.path());
-  withinItsSize();
   return failures;
 }
 

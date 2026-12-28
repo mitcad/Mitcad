@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# An offset's distance is shown once in the parameter picker and on the
+# printed sketch (mitcad#7208), on sketch-offset-distance-labels.json:
+# Sketch1 (F1) with two rounded rectangles, the user's own dimension k41 of
+# the first one's bottom line, the first one's One Side offset (one
+# distance) and the second one's Two Sides offset (two distances), each
+# distance held by eight dimensions. Everywhere four labels: k41 and one of
+# each distance, no parameter twice.
+#   1. Extrude: a click into Distance shows the parameter picker's labels.
+#   2. Sketch1 edited: sketch mode draws four, as before. Print Sketch with
+#      Dimensions checked prints four.
+# Run by tools/ui-sketch-offset-distance-labels-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The parameter picker.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-idle
+mark
+click-logged '^Panel Extrude input distance at '
+wait-log '^Parameter labels for Extrude: (?!.* (d[0-9]+),.* \1(?:,|$))Sketch1 k41 d[0-9]+(?:, Sketch1 k[0-9]+ d[0-9]+){3}$'
+wait-idle
+mark
+button '^Cancel$' commandCancel
+wait-log '^Command Extrude cancelled'
+wait-idle
+
+# 2. Sketch mode, then the printed sketch.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Sketch dimension halos: 4 '
+wait-idle
+mark
+command file.print
+focus-dialog '^Print Sketch$'
+wait-log '^Print panel opened: '
+button '^Dimensions$'
+wait-log '^Print Sketch dimensions: (?!.* (d[0-9]+),.* \1(?:,|$))k41 d[0-9]+(?:, k[0-9]+ d[0-9]+){3}$'
+button '^Cancel$'
+wait-log '^Print panel cancelled$'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

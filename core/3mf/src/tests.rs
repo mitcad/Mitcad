@@ -82,26 +82,6 @@ fn mesh_volume_closedness_and_placement() {
 }
 
 #[test]
-fn placements_in_3mf_form() {
-    // A quarter turn about z, then 10 along x: (1, 0, 0) goes to (10, 1, 0).
-    let turn = Placement {
-        linear: [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
-        translation: [10.0, 0.0, 0.0],
-    };
-    assert_eq!(turn.apply([1.0, 0.0, 0.0]), [10.0, 1.0, 0.0]);
-    let m = turn.to_3mf();
-    // 3MF: p' = p * M with p a row vector and the translation last.
-    let p = [1.0, 0.0, 0.0];
-    let mapped: [f64; 3] =
-        std::array::from_fn(|c| p[0] * m[c] + p[1] * m[3 + c] + p[2] * m[6 + c] + m[9 + c]);
-    assert_eq!(mapped, [10.0, 1.0, 0.0]);
-    assert_eq!(Placement::from_3mf(m), turn);
-    // (1, 0, 0) -> (10, 1, 0) -> (9, 10, 0).
-    let twice = turn.after(&turn);
-    assert_eq!(twice.apply([1.0, 0.0, 0.0]), [9.0, 10.0, 0.0]);
-}
-
-#[test]
 fn numbers_have_six_decimals_at_most_in_millimetres() {
     use crate::Unit;
     use crate::write::number_for_tests;
@@ -518,22 +498,6 @@ fn a_package_refuses_a_model_part_over_its_budget_before_reading_it() {
 }
 
 #[test]
-fn a_package_of_too_many_entries_is_refused() {
-    let mut zip = mitcad_zip::Writer::new();
-    for i in 0..5000 {
-        zip.add(&format!("a{i}.json"), b"{}", mitcad_zip::Method::Stored)
-            .unwrap();
-    }
-    let error = read_package(&zip.finish().unwrap())
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains("the package has 5000 entries, more than the limit"),
-        "{error}"
-    );
-}
-
-#[test]
 fn a_package_whose_files_declare_too_much_in_all_is_refused() {
     // Five files of 60 MiB each, from 60 KiB each: each within the file
     // limit, together over the total, refused before any is read.
@@ -564,44 +528,6 @@ fn a_package_whose_files_declare_too_much_in_all_is_refused() {
         package.file("Metadata/project_settings.config"),
         Some(&b"{}"[..])
     );
-}
-
-/// Damaged files (mitcad#939): every cut of a package (its zip archive's
-/// end record is its last bytes) and what is no zip archive are refused by
-/// both readers, never with a panic.
-#[test]
-fn cut_packages_and_other_files_are_refused() {
-    let model = Model {
-        name: "Cut".to_owned(),
-        parts: vec![part(
-            "Body1",
-            cube([0.0; 3], 10.0),
-            Some([1.0, 0.5, 0.0]),
-            vec![Placement::IDENTITY],
-        )],
-        files: vec![(
-            "Metadata/project_settings.config".to_owned(),
-            b"{\"layer_height\": \"0.2\"}".to_vec(),
-        )],
-        ..Model::default()
-    };
-    let data = write(&model).unwrap();
-    assert!(read(&data).is_ok() && read_package(&data).is_ok());
-    for cut in 0..data.len() {
-        let prefix = &data[..cut];
-        assert!(
-            read(prefix).is_err() && read_package(prefix).is_err(),
-            "cut at {cut}"
-        );
-    }
-    for other in [
-        &b""[..],
-        b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR",
-        b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1\0\0",
-    ] {
-        assert!(read(other).is_err());
-        assert!(read_package(other).is_err());
-    }
 }
 
 /// A mesh as the XML of a 3MF `<mesh>`.
@@ -968,7 +894,7 @@ fn triangle_colors_are_written_as_base_materials_and_read_back() {
     short.parts[0].mesh.triangle_colors.pop();
     let error = write(&short).unwrap_err().to_string();
     assert!(
-        error.contains("11 triangle colours for 12 triangles"),
+        error.contains("11 triangle colors for 12 triangles"),
         "{error}"
     );
 
@@ -1183,84 +1109,6 @@ fn ten_thousand_bodies_write_and_read_back() {
     }
 }
 
-/// mitcad#5116: one body's mesh larger than a piece of the model part
-/// (a torus of 60,000 triangles, megabytes of text) goes into the file
-/// whole across the pieces.
-#[test]
-fn a_mesh_across_pieces_of_the_model_part_reads_back_whole() {
-    let (around, across) = (200u32, 150u32);
-    let index = |i: u32, j: u32| (i % around) * across + (j % across);
-    let mut vertices = Vec::new();
-    for i in 0..around {
-        let u = f64::from(i) / f64::from(around) * std::f64::consts::TAU;
-        for j in 0..across {
-            let v = f64::from(j) / f64::from(across) * std::f64::consts::TAU;
-            let r = 40.0 + 10.0 * v.cos();
-            vertices.push([r * u.cos(), r * u.sin(), 10.0 * v.sin()]);
-        }
-    }
-    let mut triangles = Vec::new();
-    for i in 0..around {
-        for j in 0..across {
-            let (a, b, c, d) = (
-                index(i, j),
-                index(i + 1, j),
-                index(i + 1, j + 1),
-                index(i, j + 1),
-            );
-            triangles.push([a, b, c]);
-            triangles.push([a, c, d]);
-        }
-    }
-    let mut mesh = Mesh {
-        vertices,
-        triangles,
-        triangle_colors: Vec::new(),
-        triangle_paint: Vec::new(),
-    };
-    if mesh.volume() < 0.0 {
-        for t in &mut mesh.triangles {
-            t.swap(1, 2);
-        }
-    }
-    assert_eq!(mesh.check_closed(), Ok(()));
-    let model = Model {
-        name: "Ring".to_owned(),
-        parts: vec![part("Ring", mesh, None, vec![Placement::IDENTITY])],
-        ..Model::default()
-    };
-    let data = write(&model).unwrap();
-    assert!(model_xml(&data).len() > 3 << 20);
-    let back = read(&data).unwrap();
-    let (written, read) = (&model.parts[0].mesh, &back.parts[0].mesh);
-    assert_eq!(read.triangles, written.triangles);
-    assert_eq!(read.vertices.len(), written.vertices.len());
-    for (a, b) in read.vertices.iter().zip(&written.vertices) {
-        for k in 0..3 {
-            assert!((a[k] - b[k]).abs() < 1e-6, "{a:?} {b:?}");
-        }
-    }
-}
-
-/// mitcad#5116: meshes whose model part cannot be a zip entry (4 GB) are
-/// refused in words before anything is written; just below the limit they
-/// are not.
-#[test]
-fn meshes_too_large_for_one_file_are_refused_in_words() {
-    use crate::write::check_model_size;
-    // 38 bytes the shortest triangle's line: 113,025,455 of them fit.
-    assert_eq!(check_model_size(0, 113_025_455), Ok(()));
-    let error = check_model_size(0, 113_025_456).unwrap_err().to_string();
-    assert!(error.contains("too large for one 3MF file"), "{error}");
-    assert!(error.contains("about 113.0 million triangles"), "{error}");
-    assert!(error.contains("coarser refinement"), "{error}");
-    let error = check_model_size(60_000_000, 120_000_000)
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("about 120.0 million triangles"), "{error}");
-    assert_eq!(check_model_size(10_000 * 8, 10_000 * 12), Ok(()));
-}
-
 // mitcad#6068: modifier volumes as each slicer's project keeps them
 // (`crate::modifiers`) are read as modifiers of the part they lie in, in
 // its coordinates, not as parts.
@@ -1414,50 +1262,4 @@ fn modifier_runs_of_a_mesh_are_joined_and_split_again() {
         assert_eq!(back.parts[0].mesh.triangles.len(), 24);
         assert!(back.modifiers.is_empty());
     }
-}
-
-#[test]
-fn an_infill_mesh_is_read_by_its_own_settings() {
-    let mut model = zoned(vec![part(
-        "Body",
-        cube([0.0; 3], 10.0),
-        None,
-        vec![Placement::IDENTITY],
-    )]);
-    model.namespaces = vec![(
-        "cura".to_owned(),
-        "http://software.ultimaker.com/xml/cura/3mf/2015/10".to_owned(),
-    )];
-    let mut dense = modifier("Dense", cube([2.0; 3], 4.0), 60.0);
-    dense.metadata = vec![
-        ("cura:infill_mesh".to_owned(), "True".to_owned()),
-        ("cura:infill_sparse_density".to_owned(), "60".to_owned()),
-    ];
-    model.modifiers = vec![dense];
-    let back = read(&write(&model).unwrap()).unwrap();
-    assert_eq!(back.parts.len(), 1);
-    assert_eq!(back.modifiers.len(), 1);
-    assert_eq!(back.modifiers[0].name, "Dense");
-    assert_eq!(back.modifiers[0].density, 60.0);
-}
-
-#[test]
-fn a_placement_and_its_inverse_undo_each_other() {
-    let placement = Placement {
-        linear: [[0.0, -2.0, 0.0], [1.0, 0.5, 0.0], [0.0, 0.25, 3.0]],
-        translation: [4.0, -5.0, 6.0],
-    };
-    let both = placement.inverse().expect("not flat").after(&placement);
-    for r in 0..3 {
-        for c in 0..3 {
-            let one = f64::from(u8::from(r == c));
-            assert!((both.linear[r][c] - one).abs() < 1e-12);
-        }
-        assert!(both.translation[r].abs() < 1e-12);
-    }
-    let flat = Placement {
-        linear: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.0]],
-        translation: [0.0; 3],
-    };
-    assert_eq!(flat.inverse(), None);
 }

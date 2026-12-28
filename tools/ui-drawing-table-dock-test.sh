@@ -57,6 +57,8 @@ run_layout() {
 }
 
 # Docked (ui_start_app's default for tests), then Floating.
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 run_layout floating --chrome=floating
 ui_finish 'UI drawing table dock'

@@ -96,7 +96,7 @@ pub fn encode(key: &str, results: &Results) -> Vec<u8> {
 pub fn decode(bytes: &[u8]) -> Result<(String, Results), FlowError> {
     let mut read = Reader(bytes);
     if read.take(MAGIC.len())? != MAGIC {
-        return Err(damaged("it is not an airflow's results file"));
+        return Err(damaged("it is not an external flow's results file"));
     }
     let version = read.u32()?;
     if version != VERSION {

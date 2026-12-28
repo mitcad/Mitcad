@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Folding (mitcad#6759, the UI test sheet-folding): the channel of tools/cli/tests/sheet_folding.json whose lips cross over each other, F3.b0: walls F4 (40 high) and F6 (25), their lips F5 (45 long) and F7 (35). Bend Order F5, F4, F7, F6: the last fold brings the lower lip down through the higher one."},
+  {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 3, "allowance": {"type": "k_factor", "k": 0.3}, "reference_side": "back", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [-60, 100], "width": 65, "height": 20},
+  {"cmd": "add_feature", "def": {"type": "sheet_face", "rules": "F1", "profiles": [{"sketch": "F2", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c2[c1,c3]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 40}, "position": "inside"}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F4", "slot": 0}, "curve": {"type": "generated", "feature": "F4", "slot": 51}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 45}, "position": "inside"}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c4[c3,c1]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 25}, "position": "inside"}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F6", "slot": 0}, "curve": {"type": "generated", "feature": "F6", "slot": 51}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 35}, "position": "inside"}},
+  {"expect": {"feature": "F7", "status": "ok", "body": "F3.b0"}},
+  {"cmd": "set_bend_order", "body": "F3.b0", "bends": [{"feature": "F5", "slot": 0}, {"feature": "F4", "slot": 0}, {"feature": "F7", "slot": 0}, {"feature": "F6", "slot": 0}]}
+]

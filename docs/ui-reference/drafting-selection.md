@@ -28,6 +28,10 @@ MitCad's the default:
   overlapping entities takes the next of them in the place of the one
   taken. An entity on a layer that is off, frozen or locked is never
   selected (a locked layer's entities stay drawn faded and snapped to).
+- **Delete** (and Backspace) with no command running and nothing typed on
+  the command line erases the selection, as Erase does, in one undo step.
+  With text typed the keys edit the text. While a command runs Delete does
+  nothing and Backspace takes back the last value.
 - **At a command's selection prompt** clicks and windows add whatever
   the rule (Shift takes out), the prompt's default shows how many are
   selected, and Enter gives them, as the classic command lines do. A

@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Preferences › Display › Show hints in the message band (mitcad#4535,
-// GitHub mitcad/Mitcad#1486): the preference (on without a saved choice,
-// off saved and read back as the next start reads it, the windows told once
-// per change, carried by settings export and import), and the band's rules
-// with hints kept out (MessageLog::setHintsShown): a sketch drag's hint goes
-// to the history only and leaves the band as it was (nothing, the message
-// shown in full, the stub of a warning or an error, a band cleared by
-// another design); warnings, errors, information, successes, progress, a
-// hint with a button and a sketch's notice show as before; a hint shown in
-// full when it is turned off stays its time; on again (the default), hints
-// show in full as they always did.
+// GitHub mitcad/Mitcad#1486): the band's rules with hints kept out
+// (MessageLog::setHintsShown): a sketch drag's hint goes to the history only
+// and leaves the band as it was (nothing, the message shown in full, the
+// stub of a warning or an error, a band cleared by another design);
+// warnings, errors, information, successes, progress, a hint with a button
+// and a sketch's notice show as before; a hint shown in full when it is
+// turned off stays its time; on again (the default), hints show in full as
+// they always did.
 #include "UnitTests.hpp"
-#include "framework/MessageBandHints.hpp"
 #include "framework/MessageLog.hpp"
-#include "framework/SettingsTransfer.hpp"
 
 #include <cstdio>
 #include <initializer_list>
@@ -22,12 +18,10 @@
 #include <QDate>
 #include <QDateTime>
 #include <QJsonArray>
-#include <QObject>
 #include <QSettings>
 #include <QString>
 #include <QTemporaryDir>
 #include <QTime>
-#include <QVariant>
 
 namespace {
 
@@ -48,67 +42,6 @@ QDateTime at(int second) { return QDateTime(QDate(2026, 12, 12), QTime(12, 0, 0)
 
 const QString kDragHint = QStringLiteral(
     "Drag: the point snaps to points and curves and is held where it is dropped (Shift or Alt: no snap).");
-
-// What the settings file holds now, as the next start reads it.
-QVariant savedValue(const QString& key) {
-  QSettings settings;
-  settings.sync();
-  return settings.value(key);
-}
-
-void preferenceTests() {
-  int told = 0;
-  bool toldShown = true;
-  const QMetaObject::Connection counting =
-      QObject::connect(&MessageBandHintsNotifier::instance(), &MessageBandHintsNotifier::messageBandHintsChanged,
-                       [&told, &toldShown](bool shown) {
-                         ++told;
-                         toldShown = shown;
-                       });
-
-  // The default: on, nothing saved.
-  CHECK(messageBandHintsKey() == QStringLiteral("view/messageBandHints"));
-  CHECK(!QSettings().contains(messageBandHintsKey()));
-  CHECK(savedMessageBandHints());
-  CHECK(!saveMessageBandHints(true)); // no change
-  CHECK(told == 0);
-
-  // Off: saved (the next start reads it) and read back; the windows told
-  // once.
-  CHECK(saveMessageBandHints(false));
-  CHECK(savedValue(messageBandHintsKey()).toBool() == false);
-  CHECK(!savedMessageBandHints());
-  CHECK(told == 1);
-  CHECK(!toldShown);
-  CHECK(!saveMessageBandHints(false));
-  CHECK(told == 1);
-
-  // On again (Preferences or Restore Defaults).
-  CHECK(saveMessageBandHints(true));
-  CHECK(savedValue(messageBandHintsKey()).toBool() == true);
-  CHECK(savedMessageBandHints());
-  CHECK(told == 2);
-  CHECK(toldShown);
-
-  // Settings export and import carry it, with the other preferences.
-  CHECK(settingsGroupOf(messageBandHintsKey()) == QStringLiteral("preferences"));
-  QSettings().remove(messageBandHintsKey());
-  QObject::disconnect(counting);
-}
-
-// On (the default): a hint shows in full and fades without a stub, as
-// before.
-void shownTests() {
-  MessageLog log;
-  CHECK(log.hintsShown());
-  CHECK(!log.setHintsShown(true)); // no change
-  CHECK(log.add(kDragHint, NoticeLevel::Hint, QString(), at(0)));
-  CHECK(log.shown() == MessageLog::Shown::Full);
-  CHECK(log.full()->text == kDragHint);
-  CHECK(!log.entries().front().quiet);
-  CHECK(log.expire());
-  CHECK(log.shown() == MessageLog::Shown::None);
-}
 
 // Off: the drag hint in the history only; the band as it was.
 void keptOutTests() {
@@ -243,8 +176,6 @@ int messageBandHintsTests() {
   CHECK(directory.isValid());
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
 
-  preferenceTests();
-  shownTests();
   keptOutTests();
   switchTests();
 

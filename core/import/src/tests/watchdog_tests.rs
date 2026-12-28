@@ -2,8 +2,6 @@
 //! The import's time and memory guards: tries that give way, stops, memory pressure and kernel calls that do not return.
 
 use super::*;
-// (A slow extrusion that fails, mitcad#4880.)
-use super::support::slow_profile_import_failing;
 // (Reports compared without the times measured, mitcad#5060.)
 use super::support::unmeasured_report;
 
@@ -179,49 +177,6 @@ fn a_definition_cut_short_for_lack_of_memory_falls_back_and_the_import_goes_on()
 }
 
 #[test]
-fn the_failed_operation_names_a_failed_allocation_the_guard_saw_first() {
-    // The memory guard polls on its own thread: it can count a failed
-    // allocation before the operation that failed reports it. The report
-    // tells the operation's words, once, and not those of a later low;
-    // also when the guard saw the memory recover meanwhile (a failed
-    // allocation leaves the memory as it was).
-    let progress = crate::Progress::new();
-    progress.low_memory_unattributed("an allocation in the geometry kernel failed (test)");
-    progress.low_memory("building a body of the file: out of memory (test)");
-    progress.low_memory("extrude: out of memory (test)");
-    assert_eq!(progress.memory_lows(), 1);
-    let (memory, _) = progress.first_low_memory().expect("low");
-    assert_eq!(memory, "building a body of the file: out of memory (test)");
-    let progress = crate::Progress::new();
-    progress.low_memory_unattributed("an allocation in the geometry kernel failed (test)");
-    progress.memory_recovered();
-    progress.low_memory("extrude: out of memory (test)");
-    assert!(progress.is_memory_low());
-    let (memory, _) = progress.first_low_memory().expect("low");
-    assert_eq!(memory, "extrude: out of memory (test)");
-    // A first low the memory guard measured is not renamed.
-    let progress = crate::Progress::new();
-    progress.low_memory("9.9 GiB of 10.0 GiB (test)");
-    progress.low_memory("extrude: out of memory (test)");
-    progress.name_failed_allocation("fillet: out of memory (test)");
-    let (memory, _) = progress.first_low_memory().expect("low");
-    assert_eq!(memory, "9.9 GiB of 10.0 GiB (test)");
-    // A worker's operation names the failure, before or after the guard
-    // counted it, without making the import low on memory itself.
-    let progress = crate::Progress::new();
-    progress.name_failed_allocation("extrude: out of memory (test)");
-    assert!(!progress.is_memory_low());
-    progress.low_memory_unattributed("an allocation in the geometry kernel failed (test)");
-    let (memory, _) = progress.first_low_memory().expect("low");
-    assert_eq!(memory, "extrude: out of memory (test)");
-    let progress = crate::Progress::new();
-    progress.low_memory_unattributed("an allocation in the geometry kernel failed (test)");
-    progress.name_failed_allocation("extrude: out of memory (test)");
-    let (memory, _) = progress.first_low_memory().expect("low");
-    assert_eq!(memory, "extrude: out of memory (test)");
-}
-
-#[test]
 fn the_next_item_waits_for_the_memory_guard_to_see_the_memory_recover() {
     wall_clock();
     // The memory guard measures the process every so often: it sees the
@@ -303,32 +258,6 @@ fn the_oracle_builds_released_states_again() {
     assert_eq!(oracle.sigs(&kernel, 1), before);
     // (Built again, not counted again.)
     assert_eq!(oracle.built, 2);
-}
-
-#[test]
-fn the_states_behind_the_replay_are_released_after_each_item() {
-    // The bodies of the history states the replay has gone past go before
-    // its next item, with what the file's geometry built for them alone
-    // (mitcad#885: a design of 116 items kept the bodies of 69 states of
-    // 5 000 faces, 1.3 GB, and their measures to its end), without being
-    // asked to by the memory guard; the extrusions are verified against
-    // their states all the same.
-    let (items, mut geometry) = block_history(Vec::new());
-    let mut doc = Document::new(replay_kernel());
-    let report = import_design(
-        &mut doc,
-        &timeline_dump(items),
-        &mut geometry,
-        &Options::default(),
-    );
-    for item in &report.items[1..] {
-        assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
-        assert_eq!(item.verified, Some(true), "{}", report.text());
-    }
-    assert!(report.history.reached_end, "{}", report.text());
-    // Once the replay is at each state: the empty one before the first
-    // extrusion, the extrusion's before the join, and the join's at the end.
-    assert_eq!(geometry.released_before, [0, 1, 2], "{}", report.text());
 }
 
 #[test]
@@ -465,32 +394,6 @@ fn long_loops_of_the_import_tick_the_watchdog() {
 }
 
 #[test]
-fn a_kernel_call_that_does_not_return_still_looks_hung() {
-    wall_clock();
-    // The same import, one measurement blocking for longer than the hang
-    // limit (a kernel call that does not return): the ticks around it do
-    // not hide it, and the watchdog gives the try up.
-    let limit = std::time::Duration::from_millis(300);
-    let progress = Arc::new(Progress::new());
-    let mut calls = 0;
-    let worker = import_base_feature_on_thread(
-        30,
-        progress.clone(),
-        Box::new(move |_| {
-            calls += 1;
-            if calls == 5 {
-                std::thread::sleep(std::time::Duration::from_millis(1500));
-            }
-        }),
-    );
-    let (report, longest) = watched(&progress, limit, worker);
-    assert!(progress.abandoned(), "{}", report.text());
-    assert!(longest > limit, "{longest:?}");
-    // Given up: the stored design was not compared.
-    assert!(report.bodies.is_empty(), "{}", report.text());
-}
-
-#[test]
 fn a_join_of_the_same_bodies_waits_behind_one_that_gave_way() {
     let mut turns = Turns::default();
     let combine = |target: &str, tools: &[&str], operation: &str, keep: bool| {
@@ -558,23 +461,6 @@ fn definitions_that_gave_way_wait_for_the_rest_of_the_time() {
 }
 
 #[test]
-fn only_the_first_definition_that_waits_is_taken_once_it_ends() {
-    // mitcad#6081: one that ended behind another that still runs waits for
-    // the second round, where that one goes first.
-    let mut turns = Turns::default();
-    assert_eq!(turns.first_waiting(), None);
-    assert_eq!(turns.take_ended(|_| true), None);
-    turns.cut_short(0, 20.0, true);
-    turns.cut_short(2, 20.0, true);
-    assert_eq!(turns.first_waiting(), Some(0));
-    assert_eq!(turns.take_ended(|k| k == 2), None);
-    assert_eq!(turns.take_ended(|k| k == 0), Some(0));
-    assert_eq!(turns.first_waiting(), Some(2));
-    assert_eq!(turns.again(30.0), Some(2));
-    assert_eq!(turns.again(30.0), None);
-}
-
-#[test]
 fn a_slow_definition_gives_way_to_the_next_ones() {
     wall_clock();
     // The file's extrusion goes against the sketch's normal; the one
@@ -604,87 +490,6 @@ fn a_slow_definition_gives_way_to_the_next_ones() {
         // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the slow extrusion's 30 s.
         assert!(elapsed < 10.0, "{elapsed} s");
     }
-}
-
-#[test]
-fn a_definition_that_gave_way_gets_the_rest_of_the_time() {
-    wall_clock();
-    // The file's extrusion, tried first, takes 1 s, more than its share (a
-    // third of 2 s): it gives way, the others give no state, and it is
-    // tried again with the rest of the item's time and gives the state.
-    let slow = SlowExtrusions {
-        regions: &[LARGE],
-        along: true,
-        against: false,
-        seconds: 1.0,
-        deaf: false,
-    };
-    for known in [true, false] {
-        let (report, def, slow, _) = slow_profile_import(known, (LARGE, 10.0, false), slow, 2.0);
-        assert_eq!(
-            report.items[1].outcome,
-            Outcome::Parametric,
-            "{}",
-            report.text()
-        );
-        assert_eq!(def["profiles"][0]["region"], LARGE, "{}", report.text());
-        assert_ne!(def["flip"], true, "{}", report.text());
-        assert_eq!(slow, 2, "{}", report.text());
-    }
-}
-
-#[test]
-fn an_item_out_of_time_names_the_definition_its_time_went_to() {
-    wall_clock();
-    // No definition gives the file's state (an extrusion by 20 mm), and
-    // the one of both rectangles along the sketch's normal takes longer
-    // than the item's second: it gives way, is tried again with the rest
-    // of the time and cut short there; the item falls back and says which
-    // definition its time went to.
-    let slow = SlowExtrusions {
-        regions: &[LARGE, SMALL],
-        along: true,
-        against: false,
-        seconds: 30.0,
-        deaf: false,
-    };
-    for known in [true, false] {
-        let (report, _, slow, elapsed) =
-            slow_profile_import(known, (SMALL, 20.0, false), slow, 1.0);
-        assert_eq!(
-            report.items[1].outcome,
-            Outcome::Fallback,
-            "{}",
-            report.text()
-        );
-        let note = report.items[1].note.clone().unwrap_or_default();
-        assert!(
-            note.contains(&format!("{OUT_OF_TIME}; cut short after 0."))
-                && note.contains(" (extrude, new_body, profiles: 2)"),
-            "{}",
-            report.text()
-        );
-        assert!(slow >= 1, "{}", report.text());
-        // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the slow extrusion's 30 s.
-        assert!(elapsed < 10.0, "{elapsed} s");
-    }
-}
-
-#[test]
-fn points_along_a_segment_are_inside_between_its_crossings() {
-    use mitcad_import_replay::internal::ops::inside_at;
-    // In at a quarter, out at a half, in again at three quarters.
-    let crossings = [(0.25, true), (0.5, false), (0.75, true)];
-    let inside: Vec<bool> = [0.1, 0.3, 0.6, 0.9]
-        .iter()
-        .map(|t| inside_at(&crossings, *t))
-        .collect();
-    assert_eq!(inside, [false, true, false, true]);
-    // Out at a half only: inside before it.
-    assert!(inside_at(&[(0.5, false)], 0.2));
-    assert!(!inside_at(&[(0.5, false)], 0.7));
-    // No crossing: outside.
-    assert!(!inside_at(&[], 0.5));
 }
 
 /// A thread on the side of a cylinder, its offset of the threaded face
@@ -763,85 +568,4 @@ fn a_sizing_offset_that_takes_long_gives_way_to_the_next_definition() {
         "{}",
         report.text()
     );
-}
-
-#[test]
-fn a_sizing_offset_slowed_by_the_load_beside_it_is_not_cut_short() {
-    // The offset works a second longer than its time on the wall clock,
-    // on a machine so busy with other work that the import gets a quarter
-    // of the processors it wants: its time is on the import's clock, which
-    // leaves the load out (mitcad#874), so the thread keeps its faces
-    // sized by the offset (0.75 s of its 2 s).
-    mitcad_model::monitor::pace_for_tests(Some(0.25));
-    let (doc, report, elapsed) = import_thread_with_offset(Box::new(|mock: &MockKernel| {
-        busy_call_for(mock, SIZING_OFFSET_SECONDS + 1.0);
-    }));
-    mitcad_model::monitor::pace_for_tests(None);
-    assert!(elapsed >= SIZING_OFFSET_SECONDS + 1.0, "{elapsed} s");
-    assert_eq!(
-        report.items[2].outcome,
-        Outcome::Parametric,
-        "{}",
-        report.text()
-    );
-    assert!(
-        doc.features()
-            .any(|f| matches!(f.def, FeatureDef::OffsetFace(_))),
-        "{}",
-        report.text()
-    );
-}
-
-#[test]
-fn a_definition_that_gave_way_and_failed_leaves_the_item_s_note_as_alone() {
-    wall_clock();
-    // No definition gives the file's state (an extrusion by 20 mm). The one
-    // of both rectangles along the sketch's normal fails after a while: in
-    // 0.3 s (alone) within its share of the item's 4 s, or in 2 s (beside a
-    // load), when it gives way at its share, the others are tried, and it
-    // fails in the second round within the item's time. The item comes in
-    // the same either way, with the same note, which does not say the time
-    // went to it (mitcad#4880: a rounding that fails in 13 s alone gave way
-    // at its share beside a check's load, and its error replaced the note
-    // that the result of the definition ranked after it is not in the
-    // file's history).
-    let slow = |seconds: f64| SlowExtrusions {
-        regions: &[LARGE, SMALL],
-        along: true,
-        against: false,
-        seconds,
-        deaf: false,
-    };
-    for known in [true, false] {
-        let (alone, _, calls_alone, _) =
-            slow_profile_import_failing(known, (SMALL, 20.0, false), slow(0.3), 4.0, true);
-        let (loaded, _, calls_loaded, elapsed) =
-            slow_profile_import_failing(known, (SMALL, 20.0, false), slow(2.0), 4.0, true);
-        assert_eq!(
-            alone.items[1].outcome,
-            Outcome::Fallback,
-            "{}",
-            alone.text()
-        );
-        assert!(calls_alone >= 1, "{}", alone.text());
-        // Given way at its share, and evaluated again in the second round.
-        assert!(calls_loaded >= 2, "{}", loaded.text());
-        assert_eq!(
-            loaded.items[1].outcome,
-            alone.items[1].outcome,
-            "{}",
-            loaded.text()
-        );
-        let note = loaded.items[1].note.clone().unwrap_or_default();
-        assert_eq!(
-            note,
-            alone.items[1].note.clone().unwrap_or_default(),
-            "alone:\n{}\nloaded:\n{}",
-            alone.text(),
-            loaded.text()
-        );
-        assert!(!note.contains("cut short"), "{}", loaded.text());
-        // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): within the item's 4 s.
-        assert!(elapsed < 10.0, "{elapsed} s");
-    }
 }

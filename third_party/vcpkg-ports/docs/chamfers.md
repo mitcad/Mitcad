@@ -62,6 +62,9 @@ chamfer alone. Later chamfer cases from stored designs: 0440 in
   chamfered over a square notch wider than the notch's walls are long
   failed from 100 across (mitcad#3482).
 
+Tests named below that no longer run (taken out on 27.12.2026, their reasons
+in that change's commit): `cli.f3d_slot_bevels_meet`.
+
 ## 0140 to 0149: chamfers wider than a face beside them
 
 The patches 0140 to 0149 continue 0010 to 0019 and 0050 to 0077 for
@@ -1069,10 +1072,7 @@ runs: [opencascade-patch-tests.md](opencascade-patch-tests.md#4161).
   geometry.port.2714: the hole's rim under the notch with its seam at an
   end of the notch's arc, in its middle and inside the floor, plain and
   with the contours stopped at turns, each the body less the cone frustum
-  exactly; the 1.49 chamfer as before) and
-  `geometry/tests/test_chamfer_far_edge_touch_case.cpp` (the import's
-  dumped 31-edge chamfer at once on a design's base: it builds, with the
-  stored state's volume); the OCCT lab's case
+  exactly; the 1.49 chamfer as before); the OCCT lab's case
   2714-hole-rim-under-a-notch.
 - 2933: mitcad#2933 and
   `geometry/tests/port/p2933-chamfer-end-section-at-reflex-vertex.cpp`
@@ -1088,13 +1088,7 @@ runs: [opencascade-patch-tests.md](opencascade-patch-tests.md#4161).
   (ctest geometry.port.2993: the plate's start face and the opening's rim,
   in two orders, at 0.1, 0.3, 0.5 and 1, and the face at 2, with OCCT's
   chamfer alone: one valid solid, every edge bevelled, the volume of the
-  bevels), `geometry/tests/test_chamfer_elliptic_opening.cpp` (MitCad's
-  extrusion of the plate and Chamfer of its start face with the tangent
-  chain at 0.3 and 1: valid, eighteen faces, both boundaries at the
-  distance, the opening through, the volume) and
-  `tools/cli/tests/chamfer_elliptic_opening.json` (cli.chamfer_elliptic_opening:
-  the reported design's sketch rebuilt, chamfered at 0.3, edited to 1 and
-  back); the OCCT lab's case 2993-elliptic-opening-start-face-chamfer.
+  bevels); the OCCT lab's case 2993-elliptic-opening-start-face-chamfer.
 - 3426: mitcad#3426 and
   `geometry/tests/port/p3426-chamfer-across-a-hole-beside-its-edge.cpp`
   (ctest geometry.port.3426: the outline of 30 with its holes chamfered
@@ -1112,10 +1106,8 @@ runs: [opencascade-patch-tests.md](opencascade-patch-tests.md#4161).
   `geometry/tests/port/p3482-square-notch-chamfer-on-a-fitted-outline.cpp`
   (ctest geometry.port.3482: MitCad's outline with the notch chamfered
   100/50 and 128/64 with OCCT's chamfer alone: one valid solid, the volume
-  taken within 2e-3 of the bevel's triangle swept along the top's loop) and
-  `tools/cli/tests/chamfer_square_notch_spline_past_its_walls.json`
-  (cli.chamfer_square_notch_spline_past_its_walls: MitCad's own body
-  chamfered 128/64, the volume of OCCT alone's result); the OCCT lab's
+  taken within 2e-3 of the bevel's triangle swept along the top's loop);
+  the OCCT lab's
   cases 3428-square-notch-chamfer-on-mitcad-outline and
   3482-square-notch-chamfer-volumes-on-mitcad-outline.
 - 4161: mitcad#4161 and
@@ -1123,8 +1115,8 @@ runs: [opencascade-patch-tests.md](opencascade-patch-tests.md#4161).
   (ctest geometry.port.4161: a plate with a ring cut by three slots 3 wide
   standing under it, the underside's edges chamfered 1.5 with OCCT's
   chamfer alone: one valid solid, the underside in the disc of radius 10.5
-  and the square less the disc of radius 16.5; at 1.4 one face as before)
-  and `tools/cli/f3d-slot-bevels-meet-test.cmake` (cli.f3d_slot_bevels_meet:
-  the reported design, Chamfer1 verified and its body with the file's 196
-  faces); the OCCT lab's cases 4161-slot-bevels-meet (the file's stored
-  body) and 4161-slotted-ring-under-a-plate.
+  and the square less the disc of radius 16.5) and
+  `tools/cli/f3d-designs/12ba73d9.txt` (a row of f3d.corpus_designs: the
+  reported design, Chamfer1 verified and its body with the file's 196 faces);
+  the OCCT lab's cases 4161-slot-bevels-meet (the file's stored body) and
+  4161-slotted-ring-under-a-plate.

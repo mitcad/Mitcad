@@ -30,6 +30,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "Dialogs.hpp"
 #include "PanelTree.hpp"
 
@@ -359,7 +360,7 @@ private:
       qDebug().noquote() << QStringLiteral("Move Component parent: %1, %2")
                                 .arg(row.value(QStringLiteral("path")).toString(),
                                      ready ? QStringLiteral("ok")
-                                           : QStringLiteral("unavailable: %1").arg(problems.join(QStringLiteral("; "))));
+                                           : QStringLiteral("unavailable: %1").arg(logname::text(problems.join(QStringLiteral("; ")))));
     }
   }
 

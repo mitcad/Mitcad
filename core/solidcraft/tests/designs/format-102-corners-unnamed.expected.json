@@ -1,0 +1,9 @@
+{
+  "comment": "Worked out by hand (mitcad#7343): 100 x 50 sheets 2 thick, bend radius 2 inside, with two 90 degree walls 20 high on the edges y = 0 and x = 100, the bends inside the edges; the design names no corner, and the file closes it as a butt corner with the rule's gap, 1 (the parameter `slit`). The panel is 96 x 46, the bends 3 pi x 96 and 3 pi x 46 up to where their tangent lines cross, the walls 16 high from their bends, 2 thick, each cut square to its face, its inside edge 1/2 off the plane x + y = 100 that halves the corner: the long wall x 0..98 - 1 / sqrt 2, the short one y 2 + 1 / sqrt 2..50. Left open, the walls are 96 and 46 long. Tray: one flange on both edges. Box: two flanges of two steps, the short wall first. Chute: the second wall leans 60 degrees, a corner MitCad does not close as the file does; the step's note says so (solidcraft-test.cmake), and its volume is not checked.",
+  "volume_tolerance": 1e-06,
+  "body_count": 3,
+  "bodies": [{"name": "Tray", "volume_mm3": 14797.063636, "bbox": {"min": [0, 0, 0], "max": [100, 50, 20]}}, {"name": "Box", "volume_mm3": 14797.063636, "bbox": {"min": [200, 0, 0], "max": [300, 50, 20]}}, {"name": "Chute"}],
+  "valid": true,
+  "parametric": 10,
+  "timeline": [{"name": "Tray outline"}, {"name": "Tray base"}, {"name": "Tray walls"}, {"name": "Box outline"}, {"name": "Box base"}, {"name": "Short wall"}, {"name": "Long wall"}, {"name": "Chute outline"}, {"name": "Chute base"}, {"name": "Upright wall"}, {"name": "Leaning wall"}]
+}

@@ -23,7 +23,7 @@ Ui-StartApp 'space-mouse-buttons' @('--ui=qt', '--no-mcp', '--demo')
 # The handle read while the app runs: without it ExitCode stays empty after
 # the exit (Start-Process -PassThru).
 $null = $script:UiProcess.Handle
-if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail '3D mouse buttons driver timed out' }
+if (-not $script:UiProcess.WaitForExit(210000)) { Ui-Fail '3D mouse buttons driver timed out' }
 $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "3D mouse buttons driver failed (exit code $exitCode)"

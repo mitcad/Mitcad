@@ -5,18 +5,23 @@
 # check-all sources: app/platform/MacTestApplication app/platform/macos/MacChrome
 # Actual macOS Qt/AppKit document workflows. The normal UI harness owns the
 # shared Aqua lock; its client process uses only the real stdio MCP bridge.
+#   frames: the shared Qt UI's document tabs and windows.
+#   mcp: two designs in one application over one bridge
+#     (tools/ui-mcp-documents-test.py).
+# Quit with two changed designs and their recovery after a kill are no
+# system's own: tools/ui-multi-document-recovery-test.sh, on Linux.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"
 if [ "$#" -lt 3 ] || [ "$#" -gt 5 ]; then
-  echo 'usage: ui-macos-multi-document-test.sh <app> <cli> <output> [qt|native] [all|frames|mcp]' >&2
+  echo 'usage: ui-macos-multi-document-test.sh <app> <cli> <output> [qt|native] [frames|mcp]' >&2
   exit 2
 fi
 ui_init "$1" "$3"
 cli=$2
 frontend=${4:-qt}
-mode=${5:-all}
-case "$frontend/$mode" in qt/all|native/all|qt/mcp|native/mcp|qt/frames) ;; *) echo 'expected qt|native all|mcp, or qt frames' >&2; exit 2 ;; esac
+mode=${5:-mcp}
+case "$frontend/$mode" in qt/mcp|native/mcp|qt/frames) ;; *) echo 'expected qt|native mcp, or qt frames' >&2; exit 2 ;; esac
 UI_TIMEOUT=240
 client_pid=""
 multi_cleanup() {
@@ -67,13 +72,6 @@ check_run() {
   ui_expect_no_log 'OCCT view event failed' 'no failed view operation'
   [ "$UI_FAILURES" = 0 ] || { ui_log_tail; exit 1; }
 }
-workflow() {
-  local name=$1 scenario=$2
-  shift 2
-  python3 "$here/ui-scripts/multi-document-script.py" "$MITCAD_TEST_WORK" "$scenario" "$frontend" > "$UI_OUT/$name.mitcad-ui"
-  MITCAD_TEST_INPUT=$UI_OUT/$name.mitcad-ui ui_run_app "$name" --ui="$frontend" --no-native-dialogs --no-mcp "$@"
-  check_run
-}
 
 if [ "$mode" = frames ]; then
   export MITCAD_TEST_DOCUMENT_FRAMES=1
@@ -101,62 +99,6 @@ if [ "$mode" = frames ]; then
   if grep -Eq '^TestDriver: done \([0-9]+ steps\)$' "$UI_LOG_FILE"; then
     ui_fail 'Close All reached the driver exit instead of staying for natural shutdown'
   fi
-elif [ "$mode" = all ]; then
-  new_case current-window
-  workflow current-window current-window --no-recovery --open "$MITCAD_TEST_WORK/first.mitcad"
-  ui_expect_log '^TestDriver: quit' 'actual current-window preference kept the same owner for Open and New'
-  new_case basic
-  workflow basic basic --no-recovery --open "$MITCAD_TEST_WORK/first.mitcad"
-  ui_expect_log '^TestDriver: quit' 'basic independent document workflow completed'
-  new_case quit
-  workflow quit quit --no-recovery --open "$MITCAD_TEST_WORK/first.mitcad"
-  ui_expect_log '^Document windows closed: empty process registry$' 'Quit naturally closed every document'
-  if grep -Eq '^TestDriver: done \([0-9]+ steps\)$' "$UI_LOG_FILE"; then
-    ui_fail 'Quit reached the driver exit instead of staying for natural shutdown'
-  fi
-  new_case recovery
-  workflow crash crash --no-recovery --open "$MITCAD_TEST_WORK/first.mitcad"
-  ui_expect_log '^TestDriver: kill' 'owned process stopped without normal document cleanup'
-  cp -R "$MITCAD_AUTOSAVE_DIR" "$MITCAD_TEST_WORK/crash-autosave"
-  python3 - "$MITCAD_AUTOSAVE_DIR" "$MITCAD_TEST_WORK" <<'PY'
-import json
-from pathlib import Path
-import sys
-folder, work = map(Path, sys.argv[1:])
-records = list(folder.glob('*.json'))
-assert len(records) == 2, records
-sessions = {}
-for record in records:
-    about = json.loads(record.read_text())
-    name = Path(about['path']).stem
-    assert name in ('first', 'second') and Path(about['path']) == work / (name + '.mitcad'), about
-    assert about['format'] == 'mitcad-autosave' and about['version'] == 2, about
-    assert (folder / (about['session'] + '.lock')).is_file(), about
-    snapshot = folder / about['project']
-    assert snapshot.is_file() and snapshot.stat().st_size == about['size'], about
-    document = json.loads(snapshot.read_text())
-    own, other, value = ('firstCrash', 'secondCrash', 11) if name == 'first' else ('secondCrash', 'firstCrash', 22)
-    parameters = {p['name']: p['value'] for p in document['parameters']}
-    assert abs(parameters[own] - value) <= 1e-6 and other not in parameters, parameters
-    sessions[name] = about['session']
-assert set(sessions) == {'first', 'second'} and len(set(sessions.values())) == 2, sessions
-(work / 'crashed-sessions.json').write_text(json.dumps(sessions))
-PY
-  [ "$?" = 0 ] || { ui_fail 'two exact document snapshots and locks'; exit 1; }
-  workflow recovery recovery
-  ui_expect_log '^TestDriver: quit' 'both recovered designs validated and saved'
-  python3 - "$MITCAD_TEST_WORK" <<'PY'
-import json
-from pathlib import Path
-import sys
-work = Path(sys.argv[1])
-for name, own, other, value in [('first', 'firstCrash', 'secondCrash', 11), ('second', 'secondCrash', 'firstCrash', 22)]:
-    doc = json.loads((work / (name + '.mitcad')).read_text())
-    parameters = {p['name']: p['value'] for p in doc['parameters']}
-    assert abs(parameters[own] - value) <= 1e-6 and other not in parameters, parameters
-PY
-  [ "$?" = 0 ] || { ui_fail 'recovered documents saved independently to their original paths'; exit 1; }
-
 fi
 
 if [ "$mode" != frames ]; then

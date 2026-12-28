@@ -131,15 +131,19 @@ ui_step "New"                              ui_click_logged "Materials new"
 ui_expect_new "Materials new menu: Metal | General Plastic | FDM Plastic | Resin | Wood | Other | Browse Material Dataset" \
   "New ends with Browse Material Dataset..."
 ui_step "Browse Material Dataset..."       ui_key Down Down Down Down Down Down Down Return
-ui_expect_new "Material dataset opened: 136 materials" "the dataset opened, offline"
+ui_expect_new "Material dataset opened: 192 materials" "the dataset opened, offline"
 ui_focus_dialog '^Material Dataset$'
 ui_mark
 xdotool type --delay 40 "6061 t6"
 ui_expect_new "Material dataset search: 6061 t6, 1 shown" "the search finds the material and grade"
 ui_expect_new "Material dataset item Aluminum 6061, T6 at " "Aluminum 6061, T6 is listed"
 ui_mark
+# A number and its unit are joined in the window (mitcad#7498): a nonbreaking
+# space, and a word joiner after a unit's slash.
+NBSP=$'\xc2\xa0'
+JOINER=$'\xe2\x81\xa0'
 ui_step "Aluminum 6061, T6"                ui_click_logged "Material dataset item Aluminum 6061, T6"
-ui_expect_new "Material dataset selected: Aluminum 6061, T6: Density: 0.098 lb/in³ | Young's modulus: 10300000 psi | Poisson's ratio: 0.33 | Yield strength: 35000 psi | Tensile strength: 38000 psi" \
+ui_expect_new "Material dataset selected: Aluminum 6061, T6: Density: 0.098${NBSP}lb/${JOINER}in³ | Young's modulus: 10300000${NBSP}psi | Poisson's ratio: 0.33 | Yield strength: 35000${NBSP}psi | Tensile strength: 38000${NBSP}psi" \
   "its values in the design's units"
 ui_mark
 ui_step "Create (Enter)"                   ui_key Return

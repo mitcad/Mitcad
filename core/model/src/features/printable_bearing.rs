@@ -1943,3 +1943,108 @@ pub fn derived_values(layout: &Layout) -> serde_json::Value {
     }
     values
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    fn near(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1.0e-6
+    }
+
+    fn layout_of(value: Value) -> Layout {
+        let def: PrintableBearingDef<f64> = serde_json::from_value(value).unwrap();
+        def.layout(None).unwrap()
+    }
+
+    #[test]
+    fn flanges_rollers_and_printed_balls() {
+        // F608: the flange 25 x 1.5 on the outer race at the face on the plane.
+        let layout = layout_of(json!({"size": "F608"}));
+        assert_eq!(layout.flange, Some((25.0, 1.5)));
+        let outer = outer_race_section(&layout, 11.0);
+        assert!(outer.contains(&[12.5, 0.0]) && outer.contains(&[12.5, 1.5]));
+        assert!(outer.contains(&[11.0, 1.5]));
+        // A flange of its own on a 608.
+        let layout = layout_of(json!({"size": "608", "flange": {"diameter": 26, "thickness": 2}}));
+        assert_eq!(layout.flange, Some((26.0, 2.0)));
+
+        // Rollers in a 6202 (15 x 35 x 11): a 10 mm section, walls max(1.2,
+        // 10 / 6), rollers 10 - 3.3333 - 0.8 = 5.8667 across with 1.4667
+        // chamfers; the lips reach 1.4667 - 0.4 over them.
+        let layout = layout_of(json!({"element": "roller", "size": "6202"}));
+        let d = 10.0 - 2.0 * 10.0 / 6.0 - 0.8;
+        assert!(near(layout.element_diameter, d));
+        assert!(near(layout.relief, d / 4.0));
+        assert!(near(layout.hold, d / 4.0 - 0.4));
+        // The lips at the faces 0.4 along the axis (45 degrees: 0.4 across)
+        // from the chamfers.
+        assert!(
+            near(layout.race[0][0], d / 2.0 - d / 4.0 + 0.4),
+            "{:?}",
+            layout.race
+        );
+
+        // A printed ball of 9 mm in a 20 x 50 x 11 bearing: a sphere with
+        // 45-degree caps cut by the faces (7.778 mm at least to reach the bed,
+        // 11 sin 45).
+        let layout = layout_of(
+            json!({"element": "ball", "bore": 20, "outside_diameter": 50,
+                                      "width": 11, "element_diameter": 9}),
+        );
+        assert!(near(layout.element_diameter, 9.0));
+        // Its flat ends: 4.5 sqrt(2) - 5.5 across the half.
+        let end = 4.5 * 2f64.sqrt() - 5.5;
+        assert!(near(layout.element_wall, 2.0 * end));
+        // The raceway: a flat 0.4 from the equator, flanks 0.4 along the axis
+        // from the caps, so 0.4 beyond the flat ends at the faces.
+        let (lo, hi) = layout.race_range();
+        assert!(near(hi, 4.9));
+        assert!(near(lo, end + 0.4));
+        assert!(near(layout.inner_wall.unwrap(), 17.5 - 4.9 - 10.0));
+        assert!(!layout.section.is_empty());
+    }
+
+    #[test]
+    fn a_raceway_cut_into_a_body_keeps_the_axial_clearance_past_the_faces() {
+        // The body goes on past the bearing's faces: the cutter runs the axial
+        // clearance (0.4) past each face at the raceway's radius there, so the
+        // dumbbells' ends (at z = 0 and 7, out to the pitch radius + r) do not
+        // touch the groove's end walls. In a 22 mm bore (the ring the outer
+        // race) and on a 10 mm shaft (the shaft the inner race).
+        let def: PrintableBearingDef<f64> =
+            serde_json::from_value(json!({"size": "608", "operation": "new_body"})).unwrap();
+        for (radius, internal) in [(11.0, true), (5.0, false)] {
+            let face = GrooveFace { radius, internal };
+            let layout = def.layout(Some(face)).unwrap();
+            let section = groove_section(&layout, face);
+            let (lo, hi) = section
+                .iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+                    (lo.min(p[1]), hi.max(p[1]))
+                });
+            assert!(near(lo, -0.4) && near(hi, 7.4), "{section:?}");
+            // At the ends the cutter reaches the raceway's radius at the faces
+            // (the dumbbell's band and the radial clearance).
+            let rp = layout.pitch_radius;
+            let band = layout.race[0][0];
+            let reach = if internal { rp + band } else { rp - band };
+            for z in [-0.4, 7.4] {
+                assert!(
+                    section.iter().any(|p| near(p[1], z) && near(p[0], reach)),
+                    "{internal}: {section:?}"
+                );
+            }
+            // The elements reach past the face's radius at their ends, so
+            // without the overrun they would touch the body there.
+            let element = layout.element_diameter / 2.0;
+            assert!(if internal {
+                rp + element > radius
+            } else {
+                rp - element < radius
+            });
+        }
+    }
+}

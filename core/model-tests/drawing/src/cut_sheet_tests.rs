@@ -206,7 +206,7 @@ fn a_part_with_a_count_of_two_is_two_views_at_one_to_one() {
                "at": [400, 100]}),
     );
     assert_eq!(more["parts"], json!([3]));
-    assert_eq!(undo_label(&doc), "Add part 3 to CutSheet1");
+    assert_eq!(undo_label(&doc), "Add component 3 to CutSheet1");
     let [lo, hi] = sheet_box(&part(&doc, 3));
     assert!(near(lo[0], 380.0) && near(hi[0], 420.0) && near(lo[1], 85.0) && near(hi[1], 115.0));
     // Refused: no body, no count, a face for several bodies.
@@ -249,7 +249,7 @@ fn a_parameter_change_updates_the_outline() {
     assert!(lo[0] < 0.0);
     assert_eq!(grown["off_sheet"], true);
     let warnings = cut_sheet(&doc)["warnings"].clone();
-    assert_eq!(warnings, json!(["part 1 (Body1) leaves the sheet"]));
+    assert_eq!(warnings, json!(["component 1 (Body1) leaves the sheet"]));
     command(&mut doc, json!({"cmd": "undo"}));
     assert!(near(number(&part(&doc, 1)["size"][0]), 100.0));
 }
@@ -266,13 +266,13 @@ fn parts_move_and_turn_and_overlaps_are_warned() {
         &mut doc,
         json!({"cmd": "edit_cut_sheet_part", "drawing": "D1", "part": 1, "place": [300, 150]}),
     );
-    assert_eq!(undo_label(&doc), "Move part 1 of CutSheet1");
+    assert_eq!(undo_label(&doc), "Move component 1 of CutSheet1");
     // A quarter turn left: 60 wide and 100 high about its middle.
     command(
         &mut doc,
         json!({"cmd": "edit_cut_sheet_part", "drawing": "D1", "part": 1, "turn": 90}),
     );
-    assert_eq!(undo_label(&doc), "Turn part 1 of CutSheet1");
+    assert_eq!(undo_label(&doc), "Turn component 1 of CutSheet1");
     let turned = part(&doc, 1);
     assert_eq!(number(&turned["rotation"]), 90.0);
     let [lo, hi] = sheet_box(&turned);
@@ -303,13 +303,13 @@ fn parts_move_and_turn_and_overlaps_are_warned() {
         &mut doc,
         json!({"cmd": "edit_cut_sheet_part", "drawing": "D1", "part": 2, "place": [at[0] + 10.0, at[1]]}),
     );
-    assert_eq!(undo_label(&doc), "Move part 2 of CutSheet1");
+    assert_eq!(undo_label(&doc), "Move component 2 of CutSheet1");
     let sheet = cut_sheet(&doc);
     assert_eq!(sheet["parts"][0]["overlaps"], json!([2]));
     assert_eq!(sheet["parts"][1]["overlaps"], json!([1]));
     assert_eq!(
         sheet["warnings"],
-        json!(["part 1 (Body1) overlaps part 2 (Body2)"])
+        json!(["component 1 (Body1) overlaps component 2 (Body2)"])
     );
     // Moved away by a drag of the view: no warning.
     command(
@@ -323,7 +323,7 @@ fn parts_move_and_turn_and_overlaps_are_warned() {
         json!({"cmd": "delete_drawing_view", "drawing": "D1", "view": 2}),
     );
     assert_eq!(deleted["deleted"], json!([2]));
-    assert_eq!(undo_label(&doc), "Delete part 2 of CutSheet1");
+    assert_eq!(undo_label(&doc), "Delete component 2 of CutSheet1");
     assert_eq!(cut_sheet(&doc)["parts"].as_array().unwrap().len(), 1);
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(cut_sheet(&doc)["parts"].as_array().unwrap().len(), 2);
@@ -331,7 +331,7 @@ fn parts_move_and_turn_and_overlaps_are_warned() {
         &mut doc,
         json!({"cmd": "delete_cut_sheet_parts", "drawing": "D1", "parts": [9]}),
     );
-    assert!(error.contains("no part 9"), "{error}");
+    assert!(error.contains("no component 9"), "{error}");
 }
 
 #[test]
@@ -375,7 +375,7 @@ fn another_face_is_chosen_and_a_missing_body_is_marked() {
         warnings[0]
             .as_str()
             .unwrap()
-            .starts_with("part 2 (F2.b0) is missing"),
+            .starts_with("component 2 (F2.b0) is missing"),
         "{warnings}"
     );
     let drawn = query(&doc, json!({"query": "drawing", "drawing": "D1"}));

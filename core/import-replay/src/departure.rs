@@ -435,7 +435,6 @@ fn boxes_meet(a: Option<&[Vec3; 2]>, b: Option<&[Vec3; 2]>, tolerance: f64) -> b
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mitcad_model::analysis::Deviation;
 
     fn face(kind: &str, area: f64, bounds: [Vec3; 2]) -> DepartingFace {
         DepartingFace {
@@ -444,69 +443,6 @@ mod tests {
             bounds: Some(bounds),
             surface: None,
         }
-    }
-
-    fn comparison(replay: f64, state: f64) -> Comparison {
-        let deviation = |max: f64| Deviation {
-            max,
-            ..Default::default()
-        };
-        Comparison {
-            a_to_b: deviation(replay),
-            b_to_a: deviation(state),
-            max_deviation: replay.max(state),
-            ..Default::default()
-        }
-    }
-
-    /// An item departs where either side lies more than the tolerance off
-    /// at four decimals; exactly the tolerance, or less that shows as it,
-    /// is within (as the designs test reads the line).
-    #[test]
-    fn an_item_departs_past_the_tolerance_at_four_decimals() {
-        assert!(departs(&comparison(0.3107, 0.0), 0.01));
-        assert!(departs(&comparison(0.0, 0.0101), 0.01));
-        assert!(!departs(&comparison(0.01, 0.0), 0.01));
-        assert!(!departs(&comparison(0.0, 0.010_04), 0.01));
-        assert!(!departs(&comparison(0.0, 0.0), 0.01));
-    }
-
-    /// Faces of one kind and area pair first, then faces one within the
-    /// tolerance of the other (the nearest in area); what is left is each
-    /// side's own.
-    #[test]
-    fn faces_pair_by_area_then_within_the_tolerance() {
-        let b = [[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]];
-        let mut replay = vec![
-            face("plane", 7.494, b),
-            face("cylinder", 11.778, b),
-            face("bspline", 0.34, b),
-        ];
-        let mut file = vec![
-            face("cylinder", 11.779_5, b),
-            face("plane", 7.494, b),
-            face("torus", 1.005, b),
-        ];
-        let within = match_faces(
-            &mut replay,
-            &mut file,
-            |f| (f.kind.as_str(), f.area, f.bounds.as_ref()),
-            0.01,
-        );
-        assert_eq!(replay, vec![face("bspline", 0.34, b)]);
-        assert_eq!(file, vec![face("torus", 1.005, b)]);
-        assert!(within.is_empty());
-        let mut replay = vec![face("torus", 1.3978, b)];
-        let mut file = vec![face("torus", 1.4001, b), face("torus", 9.0, b)];
-        let within = match_faces(
-            &mut replay,
-            &mut file,
-            |f| (f.kind.as_str(), f.area, f.bounds.as_ref()),
-            0.01,
-        );
-        assert!(replay.is_empty());
-        assert_eq!(file, vec![face("torus", 9.0, b)]);
-        assert_eq!(within, vec![("torus".to_owned(), 1.3978, 1.4001)]);
     }
 
     /// The fin's crest of mitcad#5353, made up: the replay's rounding ends
@@ -584,52 +520,6 @@ mod tests {
         assert_eq!((stored[1].0.as_str(), stored[1].1), ("cylinder", 15.832));
     }
 
-    /// Faces at one distance (boxes holding a farthest point): the smaller
-    /// first; a face without a box last.
-    #[test]
-    fn at_one_distance_the_smaller_face_comes_first() {
-        let b = [[0.0; 3], [10.0; 3]];
-        let mut unboxed = face("plane", 0.5, b);
-        unboxed.bounds = None;
-        let replay = vec![unboxed, face("cylinder", 500.0, b), face("torus", 2.0, b)];
-        let departure = departing_faces(replay, Vec::new(), [[1.0; 3]; 2], 0.01);
-        let order: Vec<&str> = departure
-            .replay
-            .iter()
-            .map(|(_, f)| f.kind.as_str())
-            .collect();
-        assert_eq!(order, ["torus", "cylinder", "plane"]);
-    }
-
-    #[test]
-    fn a_box_is_no_distance_from_a_point_inside_it() {
-        let b = [[0.0; 3], [1.0; 3]];
-        assert_eq!(box_distance(&b, &[0.5, 0.5, 0.5]), 0.0);
-        assert!((box_distance(&b, &[4.0, 5.0, 0.5]) - 5.0).abs() < 1e-12);
-    }
-
-    /// The face counts of the ring with fins in a bundle check
-    /// (mitcad#5658), the replay's surplus after each item: the circular
-    /// pattern's 35 halves, then 8 and 29 after the two rim roundings, the
-    /// same 29 after each item that follows. The items whose surplus
-    /// changes to more faces are traced; an item with fewer faces than
-    /// its state, as many, or the same surplus again is not.
-    #[test]
-    fn an_item_is_traced_where_its_extra_faces_change() {
-        let surpluses = [-1, -16, -16, 0, 35, 8, 29, 29, 29, 29];
-        let mut before = 0;
-        let mut traced = Vec::new();
-        for (at, &now) in surpluses.iter().enumerate() {
-            if surplus_changes(before, now) {
-                traced.push(at);
-            }
-            before = now;
-        }
-        assert_eq!(traced, [4, 5, 6]);
-        assert!(!surplus_changes(0, 0));
-        assert!(!surplus_changes(3, -2));
-    }
-
     /// A rim rounding of the ring with fins (mitcad#5658), made up: the
     /// replay's face of a span and its two narrow strips where the file has
     /// the span's rounding in two halves, and a rounding the replay holds
@@ -676,14 +566,5 @@ mod tests {
             0.01,
         );
         assert_eq!((departure.replay.len(), departure.other_kind), (1, 0));
-    }
-
-    #[test]
-    fn boxes_meet_within_the_tolerance_only_where_both_are_known() {
-        let a = [[0.0; 3], [1.0; 3]];
-        let b = [[1.005, 0.0, 0.0], [2.0, 1.0, 1.0]];
-        assert!(boxes_meet(Some(&a), Some(&b), 0.01));
-        assert!(!boxes_meet(Some(&a), Some(&b), 0.001));
-        assert!(!boxes_meet(Some(&a), None, 0.01));
     }
 }

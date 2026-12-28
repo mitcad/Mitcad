@@ -46,6 +46,10 @@ Ui-Mark
 Ui-Step 'Keyboard Shortcuts (F12)'         { Ui-Key 'F12' }
 Ui-ExpectNew 'Keyboard Shortcuts opened' 'the window opened'
 Ui-FocusDialog '^Keyboard Shortcuts$'
+# At the context the window is in (mitcad#7315), from where Home is All.
+Ui-ExpectNew 'Keyboard Shortcuts context filter: 3D View' 'it opens at 3D View outside sketches'
+Ui-Step 'all contexts (Tab, Home)'        { Ui-Key 'Tab', 'Home', 'shift+Tab' }
+Ui-ExpectNew 'Keyboard Shortcuts context filter: All Contexts' 'all contexts shown'
 Ui-Step 'find Command Search'             { Ui-Type 'Command Search' }
 Ui-Step 'to its row (Down)'               { Ui-Key 'Down' }
 Ui-ExpectNew 'Keyboard Shortcuts row: Command Search | All | S' 'one row, S in all its contexts'
@@ -79,6 +83,8 @@ Ui-Step 'Keyboard Shortcuts (F12)'         { Ui-Key 'F12' }
 Ui-ExpectNew 'Keyboard Shortcuts opened' 'the window opened'
 Ui-FocusDialog '^Keyboard Shortcuts$'
 $windows = Ui-Windows '^Keyboard Shortcuts$'
+Ui-Step 'all contexts (Tab, Home)'        { Ui-Key 'Tab', 'Home', 'shift+Tab' }
+Ui-ExpectNew 'Keyboard Shortcuts context filter: All Contexts' 'all contexts shown'
 Ui-Step 'find Fit Point Spline'           { Ui-Type 'Fit Point Spline' }
 Ui-Step 'to its row (Down)'               { Ui-Key 'Down' }
 Ui-Step 'record its key (Enter)'          { Ui-Key 'Return' }

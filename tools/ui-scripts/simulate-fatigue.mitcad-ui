@@ -94,7 +94,6 @@ click-logged '^Panel Load Cycles action events[.]1[.]history[.]0 at '
 focus-dialog '^Load History$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/simulate-fatigue-load.csv"
-sleep 300
 key Return
 focus-main
 wait-log '^Load history of row 2: 2 columns, 0 turning points$' 20

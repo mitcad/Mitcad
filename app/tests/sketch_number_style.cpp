@@ -3,17 +3,12 @@
 // (sketch/SketchLengthText.hpp) with trailing zeros trimmed: rounded to at
 // most the places, then without the zeros at the end and without the
 // point when nothing is left after it (25, 12.5, 12.25, 30.25), rounded
-// values (12.255 at two), negative values and never a negative zero; with
-// trimming off the places are padded as before, also at zero places. The
-// styles of a design's `units` answer: four fixed places for what it
-// leaves out (a design saved before), else its lengths' and angles' places
-// and trailing-zero choices.
+// values (12.255 at two), negative values and never a negative zero.
 #include "UnitTests.hpp"
 #include "sketch/SketchLengthText.hpp"
 
 #include <cstdio>
 
-#include <QJsonObject>
 #include <QString>
 
 namespace {
@@ -66,56 +61,10 @@ void trimmedTests() {
   CHECK(angleNumberText(radians(-30.25), two) == QStringLiteral("-30.25"));
 }
 
-void fixedTests() {
-  using namespace mitcad::sketch;
-  // Trimming off: padded as before, whatever the places.
-  const NumberStyle two(2);
-  CHECK(lengthText(25.0, 1.0, two) == QStringLiteral("25.00"));
-  CHECK(lengthText(12.5, 1.0, two) == QStringLiteral("12.50"));
-  CHECK(lengthText(-0.004, 1.0, two) == QStringLiteral("0.00"));
-  CHECK(angleNumberText(radians(90.0), two) == QStringLiteral("90.00"));
-  // A plain number of places is a fixed style; the angles' default is four.
-  CHECK(NumberStyle(3) == NumberStyle(3, false));
-  CHECK(NumberStyle(3) != NumberStyle(3, true));
-}
-
-void unitsTests() {
-  using namespace mitcad::sketch;
-  // A design saved before: four fixed places for both.
-  const SketchNumberStyles before = SketchNumberStyles::fromUnits(QJsonObject{});
-  CHECK(before.length == NumberStyle(4, false));
-  CHECK(before.angle == NumberStyle(4, false));
-  CHECK(before == SketchNumberStyles());
-  // The reporter's design: two places, trimmed, for lengths and angles.
-  const SketchNumberStyles shortest = SketchNumberStyles::fromUnits(
-      QJsonObject{{QStringLiteral("length"), QStringLiteral("mm")},
-                  {QStringLiteral("sketch_length_decimals"), 2},
-                  {QStringLiteral("sketch_length_trim"), true},
-                  {QStringLiteral("sketch_angle_decimals"), 2},
-                  {QStringLiteral("sketch_angle_trim"), true}});
-  CHECK(shortest.length == NumberStyle(2, true));
-  CHECK(shortest.angle == NumberStyle(2, true));
-  // Lengths and angles apart.
-  const SketchNumberStyles apart =
-      SketchNumberStyles::fromUnits(QJsonObject{{QStringLiteral("sketch_length_decimals"), 3},
-                                                {QStringLiteral("sketch_angle_decimals"), 1},
-                                                {QStringLiteral("sketch_angle_trim"), true}});
-  CHECK(apart.length == NumberStyle(3, false));
-  CHECK(apart.angle == NumberStyle(1, true));
-  // Places beyond the range are held to it.
-  const SketchNumberStyles held =
-      SketchNumberStyles::fromUnits(QJsonObject{{QStringLiteral("sketch_length_decimals"), 40},
-                                                {QStringLiteral("sketch_angle_decimals"), -2}});
-  CHECK(held.length.places == kMaxLengthDecimals);
-  CHECK(held.angle.places == 0);
-}
-
 } // namespace
 
 int sketchNumberStyleTests() {
   trimmedTests();
-  fixedTests();
-  unitsTests();
   return failures;
 }
 

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! ASME callouts and short vertical dimensions on a drawing (mitcad#2621)
-//! on the mock kernel: a radius's and a diameter's leader ends in a short
-//! shoulder beside its text, the first line's middle level with it, on the
-//! side a drag takes it to; a short vertical dimension's value goes
-//! outside on an elbow, to either side; the `drawing` query and the PDF
-//! export write the same texts at the same places, and the annotations keep
-//! their picks. A value drawn past its line's end is dragged from where it
-//! is (mitcad#2669).
+//! on the mock kernel: a radius's leader ends in a short shoulder beside
+//! its text, the text's middle level with it, on the side a drag takes it
+//! to; a short vertical dimension's value goes outside on an elbow; the
+//! `drawing` query and the PDF export write the same texts at the same
+//! places, and the annotations keep their picks. A diameter, texts of
+//! several lines and the elbow to the other side: the layout's own
+//! `annotate_asme_leader_tests`. A value drawn past its line's end is
+//! dragged from where it is (mitcad#2669).
 
 use serde_json::{Value, json};
 
@@ -221,7 +222,7 @@ fn pdf_writes(pdf: &str, words: &str, at: [f64; 2]) -> bool {
 }
 
 #[test]
-fn asme_radius_and_diameter_callouts_end_in_a_shoulder_beside_their_text() {
+fn an_asme_radius_callout_ends_in_a_shoulder_beside_its_text_on_either_side() {
     let (mut doc, names) = asme_drawing();
     let c = circle_center(&doc);
     // A radius placed up and right of the circle.
@@ -278,46 +279,6 @@ fn asme_radius_and_diameter_callouts_end_in_a_shoulder_beside_their_text() {
     assert_eq!(annotation["picks"][0]["edge"], names[2].as_str());
     assert_eq!(annotation["broken"], false);
     assert_eq!(annotation["label"], "R5");
-
-    // A diameter of two lines on the left: the first line's middle level
-    // with the shoulder, the second below it.
-    let diameter = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2, "type": "diameter",
-               "picks": [{"body": "F2.b0", "edge": names[2]}]}),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-    let bend = [c[0] - 12.0, c[1] - 9.0];
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": diameter,
-               "at": bend, "format": {"after": "THRU\n2 PLACES"}}),
-    );
-    let drawn = items(&doc, diameter);
-    let (from, to) = shoulder(&drawn);
-    assert!(near(to[0], bend[0]) && near(from[0], bend[0] - SHOULDER));
-    let lines = texts(&drawn);
-    let place = |w: &str| {
-        lines
-            .iter()
-            .find(|(t, _, _)| t == w)
-            .unwrap_or_else(|| panic!("no {w}: {lines:?}"))
-            .1
-    };
-    let h = lines[0].2;
-    let thru = place("THRU");
-    assert!(near(thru[1] + h / 2.0, bend[1]), "{thru:?}");
-    assert!(
-        near(thru[0] + text_width("THRU", h), from[0] - GAP),
-        "{thru:?}"
-    );
-    let second = place("2 PLACES");
-    assert!(near(second[1], thru[1] - 1.6 * h), "{second:?}");
-    assert!(near(second[0] + text_width("2 PLACES", h), from[0] - GAP));
-    let written = pdf(&mut doc);
-    assert!(pdf_writes(&written, "THRU", thru));
-    assert!(pdf_writes(&written, "2 PLACES", second));
 }
 
 #[test]
@@ -347,20 +308,6 @@ fn a_short_asme_vertical_dimension_takes_its_value_outside_on_an_elbow() {
         near(at[0], to[0] + GAP) && near(at[1] + h / 2.0, to[1]),
         "{at:?}"
     );
-    assert!(pdf_writes(&pdf(&mut doc), "4", *at));
-    // Its text offset's across part to the left: the shoulder to the left.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
-               "text_offset": [0.0, 1.0]}),
-    );
-    let drawn = items(&doc, id);
-    let (left, right) = shoulder(&drawn);
-    assert!(near(right[0], from[0]), "{left:?} {right:?}");
-    let [(_, at, h)] = &texts(&drawn)[..] else {
-        panic!("{drawn:?}")
-    };
-    assert!(near(at[0] + text_width("4", *h), left[0] - GAP), "{at:?}");
     assert!(pdf_writes(&pdf(&mut doc), "4", *at));
 }
 

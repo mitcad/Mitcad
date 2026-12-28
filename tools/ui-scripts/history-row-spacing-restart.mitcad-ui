@@ -12,6 +12,7 @@ expect-ever 'View area'
 wait-idle
 window-resize 1260 860
 wait-idle
+# Time for a line of another spacing, which must not come.
 sleep 300
 
 # 1. Compact kept.

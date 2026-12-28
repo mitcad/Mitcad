@@ -23,8 +23,6 @@ expect-ever '^Dock state restored: ' 20
 expect-ever 'View area' 30
 expect-ever '^Projects panel at the start: shown [(]as chosen[)]$' 30
 wait-idle
-sleep 300
-wait-idle
 
 # 1. As kept.
 expect-dock-area browserDock right
@@ -43,7 +41,6 @@ dock-area timelineDock left
 expect-dock-area timelineDock left
 expect-dock timelineDock shown
 wait-idle
-sleep 300
 
 # 3. Import Settings… of the older file.
 mark
@@ -53,7 +50,6 @@ button '^Import Settings$' preferencesImportSettings
 focus-dialog '^Choose a Settings File$'
 key ctrl+a
 type '${MITCAD_TEST_WORK}/older.mitcad-settings'
-sleep 300
 key Return
 wait-log '^Preferences import settings asked: .*older[.]mitcad-settings: .*\blayout [(][0-9]+[)]'
 focus-dialog '^Import Settings$'

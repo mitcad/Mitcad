@@ -7,7 +7,7 @@
 // (from 0, `x` along the grid's x, `y` along its y). A click toggles a
 // placement, a drag over a block of cells and Fill Free Cells add the free
 // ones that fit, in rows from the first cell, and the problems among them
-// are told before Place. Plain C++ and Qt Core, no window: tests/grid_cells.cpp.
+// are told before Place. Plain C++ and Qt Core, no window.
 
 #include <algorithm>
 #include <cmath>

@@ -264,7 +264,7 @@ fn parts() -> Map<String, Value> {
             "max_size": number("The largest element (mm); left out: a twentieth of each body's box diagonal"),
             "min_size": number("The smallest element (mm)"),
             "curvature": {"type": "number", "default": 4, "description": "Elements per 90° of a curved face's arc"},
-            "growth": {"type": "number", "default": 1.3, "description": "The largest size ratio of neighbouring elements (above 1)"},
+            "growth": {"type": "number", "default": 1.3, "description": "The largest size ratio of neighboring elements (above 1)"},
             "local": {"type": "array", "description": "Local sizes: faces, edges or vertices (as a support names them) or whole bodies (bodies: their uids, each one of the study's bodies) and size (mm); a whole body's size is its element size in place of max_size", "items": {"type": "object"}}
         }, "additionalProperties": false}),
     );
@@ -278,7 +278,7 @@ fn parts() -> Map<String, Value> {
     );
     parts.insert(
         "contact_tolerance".to_owned(),
-        json!({"type": "number", "default": 0.1, "description": "The distance (mm) within which faces of different bodies are bonded"}),
+        json!({"type": "number", "default": 0.1, "description": "The distance (mm) within which faces of different bodies count as touching"}),
     );
     // Modal and buckling studies (mitcad#3276).
     parts.insert(
@@ -404,7 +404,7 @@ fn parts() -> Map<String, Value> {
             "type": "object",
             "properties": {
                 "name": text("The bolt's name, unique in the study"),
-                "bolt": {"type": "string", "enum": ["body", "connector"], "description": "body: a bolt body of the study with a pretension section across its shank; connector: a bolt between two holes' faces with no modelled bolt"},
+                "bolt": {"type": "string", "enum": ["body", "connector"], "description": "body: a bolt body of the study with a pretension section across its shank; connector: a bolt between two holes' faces with no modeled bolt"},
                 "body": text("body: the bolt body's uid"),
                 "section": {"type": "object", "description": "body: the pretension section, a plane through origin across direction (along the shank); left out: the middle of the body's longest outer cylindrical face", "properties": {"origin": point("A point on the section (mm)"), "direction": point("Along the shank")}, "required": ["origin", "direction"], "additionalProperties": false},
                 "ends": {"type": "array", "description": "connector: the faces of each end by their topological names: the hole's wall at the head and at the nut (one hole through every part: its wall in both), over which a head and a nut 1.5 diameters across press; or faces no larger than the head, pressed evenly all over", "items": {"type": "array", "items": {"type": "string"}}, "minItems": 2, "maxItems": 2},
@@ -416,7 +416,7 @@ fn parts() -> Map<String, Value> {
                 "suppressed": {"type": "boolean", "default": false, "description": "Kept, left out of the solve"},
                 "automatic": {"type": "boolean", "default": false, "description": "Found by find_simulation_bolts (mitcad#3355): a fresh finding updates its section and size or drops it"},
                 "nominal": {"type": "object", "description": "A found bolt's nominal size", "properties": {
-                    "source": {"type": "string", "enum": ["library", "thread"], "description": "library: an inserted library fastener; thread: a body with a modelled thread"},
+                    "source": {"type": "string", "enum": ["library", "thread"], "description": "library: an inserted library fastener; thread: a body with a modeled thread"},
                     "designation": text("The size as people read it (M5x20, M8x1.25)"),
                     "diameter": number("The nominal diameter (mm)"),
                     "length": number("A library fastener's nominal length (mm)"),
@@ -445,11 +445,13 @@ fn parts() -> Map<String, Value> {
     };
     parts.insert(
         "topology".to_owned(),
-        json!({"type": "object", "description": "A topology study's settings: minimum compliance for a target share of the design space's volume (or a target mass), with kept regions, obstacles and manufacturing constraints; the whole object replaces the study's", "properties": {
+        json!({"type": "object", "description": "A topology optimization's settings: minimum compliance for a target share of the design space's volume (or a target mass), or the lightest shape that carries the loads (target), with kept regions, obstacles and manufacturing constraints; the whole object replaces the study's", "properties": {
             "volume_fraction": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "default": 0.3, "description": "The share of the design space's volume the result keeps (the kept regions count)"},
             "mass": number("A target mass (kg) instead of the volume fraction"),
+            "target": {"type": "string", "enum": ["lightest"], "description": "lightest: the least volume whose checked body has min_safety_factor in every load case and, when given, max_displacement; not with volume_fraction, mass or verify false. Left out: the stiffest shape of the target volume or mass"},
+            "max_displacement": number("Only with target lightest: the largest displacement (mm) the loaded faces may have in any load case; left out: not limited"),
             "voxel_size": number("The voxels' side (mm); left out: the box in about 60 000 voxels, a whole number of them across its thinnest side. A given size that does not divide a thin side makes it thicker or thinner on the voxels: the results' design_space tells by how much"),
-            "filter_radius": number("The density filter's radius (mm): members are at least about twice it; left out: 1.5 voxels"),
+            "filter_radius": number("The density filter's radius (mm): the thinnest members come out about as thick, some down to half of it; left out: 1.5 voxels"),
             "keep_offset": number("How far around the faces of the supports and loads the material is kept beyond the voxels the faces pass through (mm; a frictionless support's faces are not kept); left out: 0"),
             "keep_faces": ids("More faces kept, by their topological names"),
             "keep_bodies": placed("The study's bodies kept whole: without an occurrence in every placement the study has them in"),
@@ -463,14 +465,14 @@ fn parts() -> Map<String, Value> {
             "tolerance": {"type": "number", "default": 0.01, "description": "The largest change of a density at which the design is done"},
             "threshold": {"type": "number", "default": 0.5, "description": "The density at which the shape's surface lies"},
             "smoothing": {"type": "integer", "minimum": 0, "maximum": 200, "default": 10, "description": "Smoothing steps of the shape"},
-            "verify": {"type": "boolean", "default": true, "description": "Whether the shape is checked with a static analysis after the optimisation"},
-            "min_safety_factor": number("The lowest safety factor (yield strength over von Mises stress) the result may have: a stress constraint during the optimisation (the method of moving asymptotes); needs the material's yield strength")
+            "verify": {"type": "boolean", "default": true, "description": "Whether the shape is checked with a static analysis after the optimization"},
+            "min_safety_factor": number("The lowest safety factor (yield strength over von Mises stress) the result may have: a stress constraint during the optimization (the method of moving asymptotes); needs the material's yield strength. With target lightest the factor the checked body must have; left out: 2")
         }, "additionalProperties": false}),
     );
     // Beams and shells (mitcad#3280).
     parts.insert(
         "idealisations".to_owned(),
-        json!({"type": "array", "description": "Bodies of a static study modelled as beams (along their long axis, their section the body cut across its middle) or shells (on their mid-surface, of the given thickness) instead of solids; the list given replaces the study's, an empty one makes every body solid again", "items": {
+        json!({"type": "array", "description": "Bodies of a static study modeled as beams (along their long axis, their section the body cut across its middle) or shells (on their mid-surface, of the given thickness) instead of solids; the list given replaces the study's, an empty one makes every body solid again", "items": {
             "type": "object",
             "properties": {
                 "body": text("The body's uid, one of the study's bodies"),
@@ -504,16 +506,21 @@ fn parts() -> Map<String, Value> {
             "infill_density": {"type": "number", "minimum": 0, "maximum": 100, "description": "The infill density (%)"},
             "infill_pattern": text("The infill pattern by its print settings name: its stiffness and strength follow the density by laws from the literature, a pattern with a weak direction (grid, rectilinear, line, honeycomb) by that direction's; concentric and lightning carry nothing"),
             "build_direction": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "The direction the layers stack along, in the design's coordinates; its length does not matter"},
-            "shear_strength_z": number("The shear strength along the layers (MPa); left out: 0.6 times the material's tensile strength across the layers")
+            "shear_strength_z": number("The shear strength along the layers (MPa); left out: an estimate, 0.6 times the material's tensile strength across the layers")
         }, "additionalProperties": false}),
     );
     // Its infill optimisation (mitcad#6068).
     parts.insert(
         "infill".to_owned(),
-        json!({"description": "A print strength study's infill optimisation: the wall loops and the infill in zones that make the part stiffest for its loads at the mass its own print has. Takes a study of one body without gravity. true: the defaults (or the settings it has); false: off; the whole object replaces the study's", "oneOf": [
+        json!({"description": "A print strength study's infill optimization: the wall loops and the infill in zones that make the part stiffest for its loads at the mass its own print has, or the lightest print that carries them (target lightest). Takes a study of one body without gravity. true: the defaults (or the settings it has); false: off; the whole object replaces the study's", "oneOf": [
             {"type": "boolean"},
             {"type": "object", "properties": {
-                "target": number("The mean infill density aimed at with the study's own wall loops (%): with the shell the mass kept; left out: the study's infill density"),
+                "target": {"description": "What it aims at", "oneOf": [
+                    number("The stiffest print: the mean infill density aimed at with the study's own wall loops (%), with the shell the mass kept; left out: the study's infill density"),
+                    {"type": "string", "enum": ["lightest"], "description": "The lightest print whose material and layer adhesion safety factors reach min_safety_factor in every load case and, when given, whose loaded faces keep within max_displacement"}
+                ]},
+                "min_safety_factor": number("Only with target lightest: the lowest safety factor the print may have; left out: 2"),
+                "max_displacement": number("Only with target lightest: the largest displacement (mm) the loaded faces may have in any load case; left out: not limited"),
                 "levels": {"type": "integer", "minimum": 2, "maximum": 5, "default": 3, "description": "The densities the infill is printed in"},
                 "floor": {"type": "number", "default": 10, "description": "The lowest infill density (%)"},
                 "cap": {"type": "number", "default": 70, "description": "The highest infill density (%)"},
@@ -540,16 +547,16 @@ fn parts() -> Map<String, Value> {
     // An airflow study's wind (mitcad#6076).
     parts.insert(
         "airflow".to_owned(),
-        json!({"type": "object", "description": "An airflow study's wind; the whole object replaces the study's, each value left out takes its default", "properties": {
-            "direction": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "default": [1, 0, 0], "description": "Where the wind blows to, in the design's coordinates; its length does not matter"},
-            "speed": {"type": "number", "exclusiveMinimum": 0, "default": 10, "description": "The wind's speed (m/s); at most 0.3 times the speed of sound"},
-            "fluid": {"default": "air", "description": "What blows: air, water, or a fluid by its density and viscosity", "oneOf": [
+        json!({"type": "object", "description": "The incoming flow of a study of kind airflow, External Flow in the app; the whole object replaces the study's, each value left out takes its default", "properties": {
+            "direction": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "default": [1, 0, 0], "description": "Where the flow goes to, in the design's coordinates; its length does not matter"},
+            "speed": {"type": "number", "exclusiveMinimum": 0, "default": 10, "description": "The flow's speed (m/s); at most 0.3 times the speed of sound"},
+            "fluid": {"default": "air", "description": "What flows: air, water, or a fluid by its density and viscosity", "oneOf": [
                 {"type": "string", "enum": ["air", "water"]},
                 {"type": "object", "properties": {"density": number("kg/m³"), "viscosity": number("Pa·s")}, "required": ["density", "viscosity"], "additionalProperties": false}
             ]},
             "temperature": {"type": "number", "default": 15, "description": "The air's or the water's temperature (°C)"},
             "height": {"type": "number", "default": 0, "description": "The height above the sea (m), which thins the air"},
-            "ground": number("The gap from the bodies down to a ground that moves with the wind (mm); left out: open air"),
+            "ground": number("The gap from the bodies down to a ground that moves with the flow (mm); left out: none"),
             "detail": {"type": "string", "enum": ["quick", "normal", "fine"], "default": "normal", "description": "The cells across the bodies' middle dimension: 40, 64 or 100"},
             "cell_size": number("The cells' size at the bodies (mm) in place of the detail's")
         }, "additionalProperties": false}),
@@ -577,7 +584,7 @@ fn parts() -> Map<String, Value> {
     // How a test flight starts (mitcad#6077).
     parts.insert(
         "flight".to_owned(),
-        json!({"type": "object", "description": "How an aerodynamics study's test flight starts; the whole object replaces the study's and changing it keeps the results current", "properties": {
+        json!({"type": "object", "description": "How an aircraft study's test flight starts; the whole object replaces the study's and changing it keeps the results current", "properties": {
             "height": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000, "default": 30, "description": "The start height over the ground (m)"},
             "speed": {"type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "The start speed through the air (m/s); left out: the speed at which the aircraft balances hands off"},
             "wind_speed": {"type": "number", "minimum": 0, "maximum": 100, "default": 0, "description": "The wind 2 m over the ground (m/s); it grows with the height"},
@@ -651,7 +658,7 @@ fn drop_part() -> Value {
             "vertices": {"type": "array", "items": {"type": "string"}, "maxItems": 1}
         }, "additionalProperties": false})
     };
-    json!({"type": "object", "description": "A drop study's fall on a hard floor or a hard ball's knock, solved in time; the whole object replaces the study's. It needs a height or a speed, and each body's material its density. A falling study takes no supports, and no drop study uses its loads", "properties": {
+    json!({"type": "object", "description": "A drop test's fall on a hard floor or a hard ball's knock, solved in time; the whole object replaces the study's. It needs a height or a speed, and each body's material its density. A falling study takes no supports, and no drop study uses its loads", "properties": {
         "height": above("The height the bodies, or the ball, fall from (mm)"),
         "speed": above("The speed at the impact (m/s, at most 1000), instead of a height"),
         "direction": direction("The way down to the floor; left out: -Z, or as first tells"),
@@ -702,9 +709,9 @@ fn fatigue() -> Value {
         "mean_stress": {"type": "string", "enum": ["goodman", "gerber", "soderberg", "none"], "default": "goodman", "description": "How a mean tension lowers what the part stands"},
         "finish": {"type": "string", "enum": ["polished", "ground", "machined", "hot_rolled", "as_forged"], "default": "machined", "description": "The surface finish"},
         "diameter": {"type": "number", "exclusiveMinimum": 0, "maximum": 254, "description": "The diameter of the loaded section (mm), for the size's effect; left out: not counted"},
-        "loading": {"type": "string", "enum": ["bending", "axial", "torsion"], "default": "axial", "description": "The kind of loading of the critical section; axial is the careful choice"},
-        "reliability": {"type": "number", "enum": [50, 90, 95, 99, 99.9, 99.99], "default": 99, "description": "The share of parts that live as long (%)"},
-        "notch": {"type": "number", "minimum": 1, "maximum": 10, "default": 1, "description": "The fatigue notch factor of a notch that is not modelled; divides the curve"}
+        "loading": {"type": "string", "enum": ["bending", "axial", "torsion"], "default": "axial", "description": "The kind of loading of the critical section; axial is the careful choice up to 34 mm thick, over that bending with its diameter"},
+        "reliability": {"type": "number", "enum": [50, 90, 95, 99, 99.9, 99.99], "default": 99, "description": "The share of parts that stand the endurance limit (%); fewer live as long as told at short lives"},
+        "notch": {"type": "number", "minimum": 1, "maximum": 10, "default": 1, "description": "The fatigue notch factor of a notch that is not modeled; divides the curve"}
     }, "additionalProperties": false})
 }
 
@@ -717,12 +724,12 @@ fn aerodynamics() -> Value {
         }})
     };
     let share = |description: &str| json!({"type": "number", "minimum": 0, "maximum": 1, "description": description});
-    json!({"type": "object", "description": "An aerodynamics study's aircraft, its flight and its mass; the whole object replaces the study's. A body named here that the study does not have joins it; the study's other bodies (a battery, a motor) count in the mass", "properties": {
+    json!({"type": "object", "description": "An aircraft study's aircraft, its flight and its mass; the whole object replaces the study's. A body named here that the study does not have joins it; the study's other bodies (a battery, a motor) count in the mass", "properties": {
         "surfaces": {"type": "array", "description": "The wings, tailplanes and fins; at least one wing", "items": {"type": "object", "properties": {
             "name": text("Its name, unique in the study"),
             "role": {"type": "string", "enum": ["wing", "tailplane", "fin"], "description": "What it is"},
             "bodies": bodies("Its bodies, without its control surfaces"),
-            "mirror": {"type": "boolean", "default": false, "description": "Only one half is modelled; the other is its mirror image"},
+            "mirror": {"type": "boolean", "default": false, "description": "Only one half is modeled; the other is its mirror image"},
             "stations": {"type": "array", "description": "Values typed over the ones read off the bodies", "items": {"type": "object", "properties": {
                 "at": share("The place from the root (0) to the tip (1)"),
                 "chord": number("The chord there (mm)"),
@@ -754,13 +761,13 @@ fn aerodynamics() -> Value {
         "temperature": {"type": "number", "minimum": -90, "maximum": 60, "default": 15, "description": "The air's temperature there (°C)"},
         "mass": {"type": "number", "exclusiveMinimum": 0, "description": "The whole flying aircraft's mass (kg); left out: the bodies' by their materials and the added masses"},
         "center_of_gravity": point("The center of gravity in the design (mm); left out: from the masses"),
-        "added_masses": {"type": "array", "description": "Masses that are not modelled", "items": {"type": "object", "properties": {
+        "added_masses": {"type": "array", "description": "Masses that are not modeled", "items": {"type": "object", "properties": {
             "name": text("What it is: a battery, a motor"),
             "mass": {"type": "number", "exclusiveMinimum": 0, "description": "kg"},
             "at": point("Its place in the design (mm)")
         }, "required": ["name", "mass", "at"], "additionalProperties": false}},
         "rough_surface": {"type": "boolean", "default": false, "description": "The skin is rough from the nose on, as a 3D printed one"},
-        "extra_drag_area": {"type": "number", "minimum": 0, "default": 0, "description": "The drag of what is not modelled as an area (mm²): a landing gear, wires"},
+        "extra_drag_area": {"type": "number", "minimum": 0, "default": 0, "description": "The drag of what is not modeled as an area (mm²): a landing gear, wires"},
         "target_margin": {"type": "number", "minimum": 0, "maximum": 0.5, "default": 0.1, "description": "The stability margin wanted, by the mean chord: the results say which added mass to move how far for it; changing it keeps the results current"}
     }, "additionalProperties": false})
 }
@@ -840,7 +847,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             );
             properties.insert(
                 "kind".to_owned(),
-                kind("The analysis (default static): linear static, modal, buckling, thermal, thermal stress, nonlinear, topology, print strength, a propeller's performance, the airflow around the bodies, a pump impeller's performance, an aircraft's aerodynamics, the fatigue of a static study's bodies under repeated loads, the vibration of the bodies over a range of frequencies, a drop: the bodies fall on a floor or are struck by a ball, or the temperatures of bodies cooled by still or moving air"),
+                kind("The analysis (default static): linear static, modal, buckling, thermal, thermal stress, nonlinear, topology (Topology Optimization in the app), print strength, a propeller's performance, airflow: the flow of air, water or another fluid around the bodies (External Flow in the app), a pump impeller's performance, how a fixed-wing aircraft flies (aerodynamics; Aircraft in the app), the fatigue of a static study's bodies under repeated loads, the vibration of the bodies over a range of frequencies (a harmonic response or a random vibration), a drop (Drop Test in the app): the bodies fall on a floor or are struck by a ball, or the temperatures of bodies cooled by still or moving air"),
             );
             json!({
                 "description": "Adds a simulation study of bodies of the design: their supports, loads, load cases, material overrides and mesh and solver settings, kept with the design. One undo step that recomputes nothing. Result: name.",
@@ -858,7 +865,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 kind("Another analysis; the study's parts must suit it"),
             );
             json!({
-                "description": "Changes a simulation study: each part given replaces the study's. One undo step (none when nothing changes). Result: name.",
+                "description": "Changes a simulation study: each part given replaces the study's. A body that bodies leaves out takes its own settings (its study material, mesh size, bolt and the like) off the study with it. One undo step (none when nothing changes). Result: name, and settings_off, the settings that went with their bodies.",
                 "properties": properties,
                 "required": ["name"],
                 "examples": [with(json!({"cmd": "edit_simulation_study", "name": "Bracket"}))]
@@ -880,15 +887,15 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "copy_simulation_study", "name": "Bracket", "new_name": "Bracket thicker"}]
         }),
         "solve_simulation_study" => json!({
-            "description": "Solves a simulation study once its check finds nothing (simulation_check): each body meshed by the analysis mesher (quadratic tetrahedra; a body that cannot be meshed is named with the reason), then solved by MitCad's solver for every load case. Result: study, from_cache, file, vtk, report, and the results in brief as simulation_results gives them (the mesh with each body's checks, the solver, per load case the largest displacement and von Mises stress, the lowest safety factor and the reactions). An airflow study is not meshed: the air around its bodies is solved in cells until the drag settles, minutes on a GPU, and its result has the airflow part. Nor is a cooling study: its air is solved in cells until the temperatures settle, minutes to hours, and its result has the cooling part.",
+            "description": "Solves a simulation study once its check finds nothing (simulation_check): each body meshed by the analysis mesher (quadratic tetrahedra; a body that cannot be meshed is named with the reason), then solved by MitCad's solver for every load case. Result: study, from_cache, file, vtk, report, and the results in brief as simulation_results gives them (the mesh with each body's checks, the solver, per load case the largest displacement and von Mises stress, the lowest safety factor and the reactions). An external flow study (kind airflow) is not meshed: the fluid around its bodies is solved in cells until the drag settles, minutes on a GPU, and its result has the airflow part. Nor is a cooling study: its air is solved in cells until the temperatures settle, minutes to hours, and its result has the cooling part.",
             "properties": {
                 "name": text("The study"),
                 "cache": text("A results folder: current results are taken from it and new ones written to it (writes files)"),
-                "vtk": text("A .vtu file to write a load case's results to (writes a file); an airflow or cooling study's .vtm file, its boxes of cells and its surface beside it"),
+                "vtk": text("A .vtu file to write a load case's results to (writes a file); an external flow or cooling study's .vtm file, its boxes of cells and its surface beside it"),
                 "load_case": text("The VTK file's load case; the first when left out"),
-                "time": number("The VTK file's time (s) in a thermal study over time (the last one solved when left out) or in a drop study (the highest stress of the whole time when left out)"),
+                "time": number("The VTK file's time (s) in a thermal study over time (the last one solved when left out) or in a drop test (the highest stress of the whole time when left out)"),
                 "report": text("An HTML file to write the study's report to: its set-up, mesh and results in millimeters, newtons and megapascals (writes a file)"),
-                "gpu": json!({"type": "boolean", "default": true, "description": "Whether the solver may run on the GPU (a large model or an airflow, a GPU that computes); false: the CPU only"})
+                "gpu": json!({"type": "boolean", "default": true, "description": "Whether the solver may run on the GPU (a large model or an external flow, a GPU that computes); false: the CPU only"})
             },
             "required": ["name"],
             "examples": [{"cmd": "solve_simulation_study", "name": "Bracket"}]
@@ -900,16 +907,16 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "find_simulation_contacts", "name": "Bracket"}]
         }),
         "find_simulation_bolts" => json!({
-            "description": "Finds a simulation study's bolts (mitcad#3355): each study body that is an inserted library fastener with a nominal diameter and length (M5x20) or has a modelled external thread, and whose shank passes through holes of at least two other study bodies, becomes a bolt body with its pretension section in the middle of the clamped body under the head and a proposed force preload (70 % of a property class 8.8 bolt's yield strength over its stress area); bolts added by hand stay, a found bolt keeps its name, preload and suppression. One undo step (none when nothing changes). Result: bolts.",
+            "description": "Finds a simulation study's bolts (mitcad#3355): each study body that is an inserted library fastener with a nominal diameter and length (M5x20) or has a modeled external thread, and whose shank passes through holes of at least two other study bodies, becomes a bolt body with its pretension section in the middle of the clamped body under the head and a proposed force preload (70 % of a property class 8.8 bolt's yield strength over its stress area); bolts added by hand stay, a found bolt keeps its name, preload and suppression. One undo step (none when nothing changes). Result: bolts.",
             "properties": {"name": text("The study")},
             "required": ["name"],
             "examples": [{"cmd": "find_simulation_bolts", "name": "Bracket"}]
         }),
         // A topology study's optimised shape made a body (mitcad#3281).
         "make_simulation_topology_body" => json!({
-            "description": "Makes a topology study's optimised shape a solid body of the design: its current results' densities as a surface at the threshold, smoothed, added as a mesh body and converted to a solid (Convert Mesh, Faceted solid), which hides the mesh body. One undo step. Result: mesh_feature, feature, body, body_name, triangles, volume, dropped.",
+            "description": "Makes a topology optimization's shape a solid body of the design: its current results' densities as a surface at the threshold, smoothed, added as a mesh body and converted to a solid (Convert Mesh, Faceted solid), which hides the mesh body. One undo step. Result: mesh_feature, feature, body, body_name, triangles, volume, dropped.",
             "properties": {
-                "name": text("The topology study"),
+                "name": text("The topology optimization"),
                 "threshold": number("The density of the shape's surface (0 to 1); the study's when left out"),
                 "smoothing": {"type": "integer", "minimum": 0, "maximum": 200, "description": "Smoothing steps; the study's when left out"}
             },
@@ -918,7 +925,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
         }),
         // A print strength study's optimised infill used (mitcad#6068).
         "use_simulation_infill" => json!({
-            "description": "Uses a print strength study's optimised infill in the design: its own print values and the wall loops chosen go into its body's print settings, and the zones become the body's Infill Zones feature (infill_zones), or replace those of the one it has. Slicer 3MF exports write the zones as modifier volumes. Needs current results of a study with infill set. One undo step. Result: feature, feature_name, replaced, body, wall_loops, zones (density in %, share, triangles).",
+            "description": "Uses a print strength study's optimized infill in the design: its own print values and the wall loops chosen go into its body's print settings, and the zones become the body's Infill Zones feature (infill_zones), or replace those of the one it has. Slicer 3MF exports write the zones as modifier volumes. Needs current results of a study with infill set. One undo step. Result: feature, feature_name, replaced, body, wall_loops, zones (density in %, share, triangles).",
             "properties": {"name": text("The print strength study")},
             "required": ["name"],
             "examples": [{"cmd": "use_simulation_infill", "name": "PrintStrength1"}]

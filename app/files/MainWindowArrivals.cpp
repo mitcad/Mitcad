@@ -151,7 +151,7 @@ WebImportResult MainWindow::keepWebArrival(const QString& path, ArrivalGate gate
       copy_web_gltf_resources(rustStr(source), rustStr(target));
     } catch (const std::exception& error) {
       qWarning().noquote() << QStringLiteral("Component from Web: %1 could not keep its resources: %2")
-                                 .arg(logname::file(file), errorText(error));
+                                 .arg(logname::file(file), logname::text(errorText(error)));
       copied = false;
     }
   }
@@ -215,7 +215,8 @@ void MainWindow::showWebNote(const QString& note, bool warning) {
   // The window's note (ComponentBrowserHost.hpp, interface 4).
   if (!QMetaObject::invokeMethod(m_componentBrowser.data(), "showHostNote", Qt::DirectConnection,
                                  Q_ARG(QString, note), Q_ARG(bool, warning))) {
-    qWarning().noquote() << QStringLiteral("Component from Web: the browser's note was not set: %1").arg(note);
+    qWarning().noquote() << QStringLiteral("Component from Web: the browser's note was not set: %1")
+                                .arg(logname::text(note));
   }
 }
 
@@ -359,7 +360,7 @@ void MainWindow::bringIn(const Arrival& arrival, ArrivalGate gate) {
     }
     if (!inserted) {
       qInfo().noquote() << QStringLiteral("Component from Web: could not import %1: %2")
-                               .arg(logname::file(list), error);
+                               .arg(logname::file(list), logname::text(error));
     }
     showWebNote(inserted ? tr("Imported %1.").arg(list) : tr("Could not import %1: %2").arg(list, error), !inserted);
     return;

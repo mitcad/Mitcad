@@ -1,0 +1,94 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepCheck_Wire: the edges of a plane face's wire are checked for crossings
+between the ends of their curves, not between the vertices beside them
+(mitcad#7349).
+
+The case: a wedge on a band 0.0001 mm thick, their end faces in one plane. The
+wedge's edge starts 1e-6 mm below the band's top edge, within its vertex's
+tolerance, and rises at 1/100 across it. The boolean makes one edge of the two
+pieces between that vertex and the crossing, within their tolerance
+(BOPAlgo_PaveFiller::ForceInterfEE), and takes the first argument's. Joined
+with the wedge first the solid was valid; with the band first it was the same
+solid, right within its tolerances, and BRepCheck_Analyzer called the outline
+of the wedge's end face a self-intersecting wire.
+
+The origin: BRepCheck_Wire::SelfIntersect intersects the edges' curves on the
+face, each in a domain (IntRes2d_Domain) whose ends are points of the curve,
+given with a tolerance of 1e-10. It took the points from BRep_Tool::UVPoints.
+Where the curve on the face is stored those are its own ends. On a plane
+without a stored curve they are the edge's vertices, projected: up to the
+vertices' tolerance off the curve. The band's piece lies up to 1e-6 mm off its
+vertices, and both of them lie on the line of the wedge's edge beyond. The
+intersection of two lines takes lines for one where both ends of one lie on
+the other (CheckLLCoincidence) and answers with the stretch they share, found
+by carrying one line's parameters over to the other. For lines 0.01 radians
+apart that is wrong by 1 - cos of the angle times the parameter: the band's
+edge is measured from 4 mm away, and the stretch came out 2e-4 mm along the
+wedge's edge, outside the crossing's vertex (3e-5 mm). At 1/200 and flatter it
+fell inside that vertex, which the check forgives.
+
+CurveEnds, new, gives the check the curve's own points at the ends of its
+range. The boolean's own look for such crossings (BOPTools_AlgoTools,
+IntersectCurves2d) takes them so already. It adds no tolerance. Nothing
+changes where the curve on the face is stored, nor at an infinite end.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7349.
+
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Wire.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Wire.cxx
+index 8f2f513f..db7a4408 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Wire.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Wire.cxx
+@@ -1100,6 +1100,32 @@ BRepCheck_Status BRepCheck_Wire::Orientation(const TopoDS_Face& F, const bool Up
+ 
+ //=================================================================================================
+ 
++// (mitcad#7349) The ends of the edge's curve on the face, for the domain in
++// which SelfIntersect intersects it: the curve's own points at theFirst and
++// theLast. BRep_Tool::UVPoints gives those too where the curve is stored, but
++// on a plane without a stored one it gives the edge's vertices, which lie off
++// the curve by up to their tolerance. An infinite end is left as it gives it.
++static void CurveEnds(const TopoDS_Edge&         theEdge,
++                      const TopoDS_Face&         theFace,
++                      const Geom2dAdaptor_Curve& theCurve,
++                      const double               theFirst,
++                      const double               theLast,
++                      gp_Pnt2d&                  thePFirst,
++                      gp_Pnt2d&                  thePLast)
++{
++  BRep_Tool::UVPoints(theEdge, theFace, thePFirst, thePLast);
++  if (!Precision::IsInfinite(theFirst))
++  {
++    thePFirst = theCurve.Value(theFirst);
++  }
++  if (!Precision::IsInfinite(theLast))
++  {
++    thePLast = theCurve.Value(theLast);
++  }
++}
++
++//=================================================================================================
++
+ BRepCheck_Status BRepCheck_Wire::SelfIntersect(const TopoDS_Face& F,
+                                                TopoDS_Edge&       retE1,
+                                                TopoDS_Edge&       retE2,
+@@ -1186,7 +1212,7 @@ BRepCheck_Status BRepCheck_Wire::SelfIntersect(const TopoDS_Face& F,
+         }
+       }
+       //
+-      BRep_Tool::UVPoints(E1, F, pfirst1, plast1);
++      CurveEnds(E1, F, C1, first1, last1, pfirst1, plast1);
+       myDomain1.SetValues(pfirst1, first1, tolint, plast1, last1, tolint);
+       //
+       BndLib_Add2dCurve::Add(C1, first1, last1, Precision::PConfusion(), boxes(i));
+@@ -1290,7 +1316,7 @@ BRepCheck_Status BRepCheck_Wire::SelfIntersect(const TopoDS_Face& F,
+             }
+           }
+           //
+-          BRep_Tool::UVPoints(E2, F, pfirst2, plast2);
++          CurveEnds(E2, F, C2, first2, last2, pfirst2, plast2);
+           tabDom[j - 1].SetValues(pfirst2, first2, tolint, plast2, last2, tolint);
+ 
+           BndLib_Add2dCurve::Add(C2, first2, last2, Precision::PConfusion(), boxes(j));

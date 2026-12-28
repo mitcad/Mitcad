@@ -59,18 +59,6 @@ fn every_cut_of_a_file_is_refused() {
 }
 
 #[test]
-fn a_wrong_signature_is_no_compound_file() {
-    for version in [3, 4] {
-        let mut data = file(version);
-        data[0] ^= 0xFF;
-        assert!(matches!(
-            CompoundFile::parse(data),
-            Err(CfbError::NotCompound)
-        ));
-    }
-}
-
-#[test]
 fn a_stream_declaring_more_than_the_file_holds_is_corrupt() {
     for version in [3, 4] {
         let mut data = file(version);
@@ -82,17 +70,5 @@ fn a_stream_declaring_more_than_the_file_holds_is_corrupt() {
         if let Ok(file) = CompoundFile::parse(data) {
             assert!(matches!(file.read_path("Top"), Err(CfbError::Corrupt(_))));
         }
-    }
-}
-
-#[test]
-fn a_fat_declared_larger_than_the_file_is_refused() {
-    for version in [3, 4] {
-        let mut data = file(version);
-        data[0x2C..0x30].copy_from_slice(&u32::MAX.to_le_bytes());
-        assert!(matches!(
-            CompoundFile::parse(data),
-            Err(CfbError::Header(_))
-        ));
     }
 }

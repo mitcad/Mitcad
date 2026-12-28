@@ -5,6 +5,7 @@
 // a component's, the design's; a file per body named by each body, unique)
 // and the model's `export` command.
 #include "UnitTests.hpp"
+#include "files/LeftOutWings.hpp"
 #include "files/SaveAsMesh.hpp"
 
 #include <cmath>
@@ -249,6 +250,39 @@ int saveAsMeshTests() {
         (QJsonObject{{QStringLiteral("F3.b0"), paths({"O1/O4"})}}));
   CHECK(meshItemsOccurrences({{Kind::Component, QStringLiteral("C1"), QStringLiteral("O1")}}, QJsonArray{hidden}) ==
         (QJsonObject{{QStringLiteral("F3.b0"), paths({"O1/O3"})}}));
+
+  // A wing that is only its structure's reference (mitcad#7196) is written
+  // when it is picked itself, and with its component only where that has no
+  // other body.
+  {
+    QJsonObject wing = instance("F1.b0", {QStringLiteral("O1")});
+    wing.insert(QStringLiteral("reference"), true);
+    const QJsonArray structured{wing, instance("F2.b0", {QStringLiteral("O1")})};
+    const MeshItem component{Kind::Component, QStringLiteral("C1"), QStringLiteral("O1")};
+    CHECK(meshItemsBodies({component}, structured) == QStringList{QStringLiteral("F2.b0")});
+    CHECK(meshItemsBodies({component}, QJsonArray{wing}) == QStringList{QStringLiteral("F1.b0")});
+    CHECK(meshItemsBodies({{Kind::Body, QStringLiteral("F1.b0"), QStringLiteral("O1")}}, structured) ==
+          QStringList{QStringLiteral("F1.b0")});
+
+    // What every file written without it says, with the structure when that
+    // is in the design; nothing where the wing is written or hidden.
+    wing.insert(QStringLiteral("name"), QStringLiteral("Wing1"));
+    const QString linked = QStringLiteral("Left out: \"Wing1\", the reference of its wing structure.");
+    CHECK(leftOutWings({wing, structured.at(1)}) == QStringList{linked});
+    wing.insert(QStringLiteral("reference_of"), QStringLiteral("Wing Structure1"));
+    const QStringList told{QStringLiteral("Left out: \"Wing1\", the reference of \"Wing Structure1\".")};
+    CHECK(leftOutWings({wing, wing}) == told);
+    CHECK(leftOutWings({wing}, {QStringLiteral("F1.b0")}).isEmpty());
+    const QJsonArray placed{wing, structured.at(1)};
+    const MeshItem picked{Kind::Body, QStringLiteral("F1.b0"), QStringLiteral("O1")};
+    CHECK(meshItemsReferences({component}, placed) == told);
+    CHECK(planSaveAsMesh({component}, placed, bodies, components, design).references == told);
+    CHECK(meshItemsReferences({component, picked}, placed).isEmpty());
+    CHECK(meshItemsReferences({picked}, placed).isEmpty());
+    CHECK(meshItemsReferences({component}, QJsonArray{wing}).isEmpty());
+    wing.insert(QStringLiteral("visible"), false);
+    CHECK(meshItemsReferences({component}, QJsonArray{wing, structured.at(1)}).isEmpty());
+  }
 
   // A component picked stands for what is shown in it (mitcad#5366): Plate
   // (F4.b0) in the root; Bracket (C1) placed as O1 with Base (F1.b0) and

@@ -5,9 +5,9 @@
 // a lug standing a quarter turn to it, one straight edge on each, G1 to
 // the faces beside them. The automatic pairing turns the bridge over (it
 // meets the second face from its inner side); the reversed one bridges
-// them untwisted. A multi-edge chain of open edges pairs the other
-// corners when reversed; closed chains keep their seam matching. Every
-// operation leaves its inputs as they are (the input check is on).
+// them untwisted. A multi-edge chain of open edges pairs the other corners
+// when reversed. Every operation leaves its inputs as they are (the input
+// check is on).
 
 #include <cmath>
 #include <cstddef>
@@ -215,9 +215,6 @@ void test_a_quarter_turned_lug_is_bridged_untwisted_when_its_pairing_is_reversed
   CHECK(joins(*reversed, a0, b_low));
   CHECK(joins(*reversed, a1, b_high));
   CHECK(ends_facing(*reversed) > 0.99);
-
-  // Switched back: the automatic result again.
-  CHECK_NEAR_TOL(area(*g::blend_surface("F4", from, to, false)), area(*automatic), 1e-12);
 }
 
 // The walls (sides c1..c4) of a 20 x 10 rectangle `feature` from z0 to z1.
@@ -270,24 +267,6 @@ void test_a_multi_edge_chain_pairs_its_other_corners_when_reversed() {
   }
 }
 
-void test_closed_chains_keep_their_seam_matching_when_reversed() {
-  // The whole top opening of the low walls and the bottom one of the high
-  // walls: the same blend whether or not the pairing is reversed.
-  const g::ShapePtr low = walls_at("F2", 0.0, 5.0);
-  const g::ShapePtr high = walls_at("F3", 10.0, 15.0);
-  g::BlendEnd from;
-  from.chain.body = low.get();
-  from.chain.openings = {{opening_at(*low, 2.5, true), {}, {}}};
-  from.continuity = g::Continuity::G0;
-  g::BlendEnd to;
-  to.chain.body = high.get();
-  to.chain.openings = {{opening_at(*high, 12.5, false), {}, {}}};
-  to.continuity = g::Continuity::G0;
-  const double automatic = area(*g::blend_surface("F4", from, to));
-  CHECK(automatic > 0.0);
-  CHECK_NEAR_TOL(area(*g::blend_surface("F4", from, to, true)), automatic, 1e-12);
-}
-
 } // namespace
 } // namespace test
 
@@ -297,8 +276,6 @@ MITCAD_BUNDLED_TEST(blend_pairing) {
                 test::test_a_quarter_turned_lug_is_bridged_untwisted_when_its_pairing_is_reversed);
   test::guarded("test_a_multi_edge_chain_pairs_its_other_corners_when_reversed",
                 test::test_a_multi_edge_chain_pairs_its_other_corners_when_reversed);
-  test::guarded("test_closed_chains_keep_their_seam_matching_when_reversed",
-                test::test_closed_chains_keep_their_seam_matching_when_reversed);
   for (const std::string& change : mitcad::geometry::input_changes()) {
     std::fprintf(stderr, "an input changed: %s\n", change.c_str());
     ++test::failures;

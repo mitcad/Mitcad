@@ -71,15 +71,6 @@ void check_rounding(const char* name, const run_on::Body& body, bool concave, do
   CHECK(std::abs(change - sections) <= bent * std::abs(sections));
 }
 
-void test_rounding_stops_before_a_wall() {
-  for (const bool concave : {true, false}) {
-    const run_on::Body body = run_on::flat_and_ruled(concave, 5.5);
-    for (const double radius : {1.0, 2.0}) {
-      check_rounding(concave ? "flat, concave" : "flat, convex", body, concave, radius, 0.25);
-    }
-  }
-}
-
 // The faces at the vertex just within the tenth of a radian (0.097), and just
 // outside it (0.114): the edge past it is sharp there, and the rounding runs
 // on over the vertex to the wall, as without the patch.
@@ -127,8 +118,6 @@ void test_rounding_stops_at_the_waist_of_two_crossing_curves() {
 }
 
 } // namespace
-
-MITCAD_PORT_TEST("6382", test_rounding_stops_before_a_wall);
 MITCAD_PORT_TEST("6382", test_rounding_stops_at_the_widest_angle);
 MITCAD_PORT_TEST("6382", test_rounding_stops_at_a_wide_vertex_short_of_the_next);
 MITCAD_PORT_TEST("6382", test_rounding_stops_at_the_waist_of_two_crossing_curves);

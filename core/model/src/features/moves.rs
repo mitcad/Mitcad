@@ -495,6 +495,10 @@ fn check_coordinate_system(ctx: &CheckContext<'_>, frame: &GeomRef) -> Result<()
         GeomRef::FixedPlane {
             x_axis: Some(_), ..
         } => frame.check(ctx, Want::Plane),
+        // A frame Replace Component found no match for, marked on a face no
+        // face is (mitcad#7062, mitcad#7089): the move stays and fails on it
+        // until it is given a new one.
+        GeomRef::Face { .. } if frame.is_marked() => frame.check(ctx, Want::Plane),
         _ => Err(NOT_A_FRAME.to_owned()),
     }
 }
@@ -1258,9 +1262,8 @@ fn add_placed<K: Kernel>(
 /// effect before the feature joins to one of them, as recompute carries
 /// them along (`joints::with_groups`). Each rigid group of the component
 /// before the feature is read (its result), so that a change of its
-/// members evaluates the move again. A group inserted before the move, or
-/// one of whose members change, changes the assembly's key too (its
-/// `JointMotion` joins the members of every rigid group of the timeline),
+/// members evaluates the move again. A group inserted before the move is
+/// told by the key of the component's rigid groups (`Read::RigidGroups`),
 /// so that the move evaluates again although its earlier result read no
 /// such group (mitcad#5642).
 fn moved_together<K: Kernel>(
@@ -1271,8 +1274,12 @@ fn moved_together<K: Kernel>(
     let env = ctx.env;
     // Where the occurrences lead depends on the assembly's structure, which
     // the placements and bodies read do not show.
-    ctx.reads.push(crate::recompute::Read::Assembly(
-        crate::features::extrude_scope::assembly_key(&env),
+    ctx.reads.push(crate::recompute::Read::Structure(
+        crate::features::extrude_scope::structure_key(&env),
+    ));
+    ctx.reads.push(crate::recompute::Read::RigidGroups(
+        component,
+        crate::recompute::rigid_groups_key(&env, component),
     ));
     let mut groups: Vec<Vec<OccurrenceUid>> = Vec::new();
     for result in env.history {
@@ -1529,7 +1536,7 @@ pub(crate) fn place_bodies<K: Kernel>(
         sheets,
         changes,
         made_from,
-        moved: transform.is_rigid().then_some(*transform),
+        moved: Some(*transform),
         ..FeatureOutput::default()
     })
 }
@@ -1702,8 +1709,8 @@ mod tests {
         result.output.as_ref().expect("an output").moved
     }
 
-    /// Move/Copy and Align keep the rigid motion they made, a copy too, also
-    /// in a result read back from the store; a Scale keeps none.
+    /// Move/Copy and Align keep the rigid motion they made, a copy too, and
+    /// a Scale its scale, also in a result read back from the store.
     #[test]
     fn a_move_keeps_its_transform() {
         let folder = std::env::temp_dir().join(format!("mitcad-moved-{}", std::process::id()));
@@ -1730,7 +1737,7 @@ mod tests {
             (shifted, Some(Transform::translation([10.0, 5.0, 0.0]))),
             (copied, Some(Transform::translation([10.0, 5.0, 0.0]))),
             (aligned, Some(Transform::translation([-1.0, -2.0, -3.0]))),
-            (scaled, None),
+            (scaled, Some(Transform::scale([0.0; 3], [2.0; 3]))),
         ];
         for (uid, motion) in expected {
             assert_eq!(moved(&b.doc, uid), motion, "{uid}");

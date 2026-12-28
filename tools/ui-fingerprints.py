@@ -47,7 +47,7 @@ import subprocess
 import sys
 
 SOURCES = re.compile(rb"^# check-all sources: *(.*)$", re.M)
-DOCKED_PASS_OF = re.compile(rb"^# check-all docked pass of: *([a-z0-9-]*)", re.M)
+DOCKED_PASS_OF = re.compile(rb"^# check-all docked pass of: *([A-Za-z0-9_-]*)", re.M)
 PATCH_BODY = re.compile(rb"^(?:diff |--- |Index: )", re.M)
 # What md5sum escapes in a name, and what grep and sort may read by the locale.
 ODD_NAME = re.compile(rb"[^\x20-\x5b\x5d-\x7e]")

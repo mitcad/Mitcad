@@ -64,6 +64,10 @@ bool mountSizeByHand(const QJsonObject& sizes, const QString& frame, const QStri
 // no person has.
 bool mountSizeFollows(const QJsonObject& sizes, const QString& frame, const QStringList& byHand);
 
+// The frames of `sizes` whose size a person holds (mitcad#7310): a
+// placement by any of the component's ends leaves these as they are.
+QStringList mountSizesKept(const QJsonObject& sizes, const QStringList& byHand);
+
 // Whether a frame of the kind goes on an axis (a hole's wall or rim, a
 // shaft) rather than on a plane (a face, a grid).
 bool mountTakesAxes(const QString& kind);

@@ -116,7 +116,7 @@ wait-idle
 
 # 7. Part:1 Unselectable from its Browser row: Part:2 is still picked.
 mark
-context-menu-logged '^Browser Root/Part:1 at ' 'Selectable'
+context-menu-logged '^Browser Root/Part:1 at ' 'In the View/Selectable'
 wait-log '^Selectable Root/Part:1: off$'
 wait-log '^Unselectable in the view: F1[.]b0, occurrence O1$'
 wait-log '^Browser unselectable marker Root/Part:1: shown$'
@@ -135,11 +135,11 @@ click-logged '^Browser Root/Part:1 at '
 wait-log '^Selected: 1 component '
 mark
 context-menu-logged '^Browser Root/Part:1 at ' cancel
-wait-log '^Context menu: .*Selectable'
+wait-log '^Context menu In the View: .*Selectable'
 expect-no-log '^Context menu checked: .*Selectable'
 wait-idle
 mark
-context-menu-logged '^Browser Root/Part:1 at ' 'Selectable'
+context-menu-logged '^Browser Root/Part:1 at ' 'In the View/Selectable'
 wait-log '^Selectable Root/Part:1: on$'
 wait-log '^Unselectable in the view: F1[.]b0$'
 wait-idle
@@ -175,11 +175,11 @@ wait-log '^Pick occurrence face F3[.]b0/[^ ]+ in O2 at ' 20
 expect-no-log '^Pick occurrence [a-z]+ F3[.]b0/[^ ]+ in O1 at '
 mark
 context-menu-logged '^Browser Root/Part:1 at ' cancel
-wait-log '^Context menu: .*Selectable'
+wait-log '^Context menu In the View: .*Selectable'
 expect-no-log '^Context menu checked: .*Selectable'
 wait-idle
 mark
-context-menu-logged '^Browser Root/Part:1 at ' 'Selectable'
+context-menu-logged '^Browser Root/Part:1 at ' 'In the View/Selectable'
 wait-log '^Selectable Root/Part:1: on$'
 wait-log '^Unselectable in the view: F1[.]b0$'
 wait-log '^Browser unselectable marker Root/Part:1: hidden$'

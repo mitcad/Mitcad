@@ -25,11 +25,16 @@
 //! The rulings of an arc run to one centre. Between two straight runs that
 //! centre lies farther from the path than the arc's own ([`SweptSpread`]),
 //! so that they do not meet within a flange wider than the arc's radius: the
-//! turn is laid flat over the arc and a part of both runs. With `r` the
-//! path's distance from the centre, the blank's area up to `v` is, by the
-//! turn's fraction `q`, `|T| r v - T v^2 / 2`. `v = s` there would give
+//! turn is laid flat over the arc and a part of both runs. An arc with one
+//! straight run beside it is laid flat over a part of that one, the centre on
+//! the line square to the path at the arc's other end (mitcad#6926), or over
+//! parts of the runs on both sides, a curve too, about the centre of a circle
+//! that touches both (mitcad#7118). `T` is then the whole turn of the parts it
+//! is laid flat over, each part's `m` taken for the way that part turns. With
+//! `r` the path's distance from the centre, the blank's area up to `v` is, by
+//! the turn's fraction `q`, `|T| r v - T v^2 / 2`. `v = s` there would give
 //!
-//! `E(s) = X s + T (s^2 / 2 - m(s))`
+//! `E(s) = X s + T s^2 / 2 - (the sum of T m(s) over the parts)`
 //!
 //! too little area over the whole turn, `X` the path's length less the
 //! integral of `r` over the turn. `E` is shared over the turn by a weight
@@ -91,17 +96,48 @@ fn turned(v: P2, angle: f64) -> P2 {
 /// each, the arc itself of the radius `arc`, less the integral of the path's
 /// distance from that centre over the turn ([`SweptSpread::excess`]).
 pub(super) fn excess(turn: f64, arc: f64, radius: f64, lead: f64) -> f64 {
+    2.0 * excess_beside(turn / 2.0, arc, radius, lead)
+}
+
+/// [`excess`] of a turn that reaches along one straight run only, its centre
+/// on the line through the arc's at the arc's other end (mitcad#6926): each
+/// half of a turn between two runs is one.
+pub(super) fn excess_beside(turn: f64, arc: f64, radius: f64, lead: f64) -> f64 {
     if lead <= 0.0 {
         return 0.0;
     }
-    let reach = turn / 2.0 - (lead / radius).atan();
-    let apart = (radius - arc) / (turn / 2.0).cos();
-    let round = 2.0
-        * integral(0.0, reach, 16, &|d| {
-            (arc * arc - (apart * d.sin()).powi(2)).max(0.0).sqrt()
+    let reach = turn - (lead / radius).atan();
+    let apart = (radius - arc) / turn.cos();
+    let round = integral(0.0, reach, 16, &|d| {
+        (arc * arc - (apart * d.sin()).powi(2)).max(0.0).sqrt()
+    });
+    let over = radius * (lead / radius).asinh() + apart * reach.sin() + round;
+    lead + arc * turn - over
+}
+
+/// [`excess`] over parts of curves of any kind that follow each other, laid
+/// flat about `centre`, the turn's sign `way` (mitcad#7118). None where a line
+/// from the centre meets them twice.
+pub(super) fn excess_over(parts: &[(&Curve2, ParamSpan)], centre: P2, way: f64) -> Option<f64> {
+    let mut total = 0.0;
+    for (curve, ParamSpan { first, last }) in parts {
+        // How fast the path runs, and how fast square to the lines from the
+        // centre.
+        let speeds = |u: f64| {
+            let [p, d, _] = curve.eval(first + u * (last - first));
+            let (e, d) = (sub(p, centre), scale(d, last - first));
+            (norm(d), -way * cross(e, d) / norm(e).max(1e-300))
+        };
+        const N: usize = 64;
+        if (0..=N).any(|i| speeds(i as f64 / N as f64).1 <= 0.0) {
+            return None;
+        }
+        total += integral(0.0, 1.0, 32, &|u| {
+            let (whole, across) = speeds(u);
+            whole - across
         });
-    let over = 2.0 * radius * (lead / radius).asinh() + 2.0 * apart * reach.sin() + round;
-    2.0 * lead + arc * turn - over
+    }
+    Some(total)
 }
 
 #[derive(Debug, Clone)]
@@ -117,6 +153,30 @@ struct Run {
     /// An arc's own centre and radius.
     arc: Option<(P2, f64)>,
     spread: Option<SweptSpread>,
+    /// The fractions of the runs before and after it that its turn is laid
+    /// flat over too.
+    taken: [f64; 2],
+    /// The fractions of it at its start and its end that the turns beside it
+    /// are laid flat over.
+    given: [f64; 2],
+    over: Over,
+}
+
+/// The part of the path a run's turn is laid flat over.
+#[derive(Debug, Clone, Copy, Default)]
+struct Over {
+    /// The path's length there.
+    length: f64,
+    /// How far the path turns there about centres on the face's side and
+    /// on the flange's, each with its sign ([`SweptRun::turn`]).
+    turns: [f64; 2],
+}
+
+impl Over {
+    /// How far the path turns there altogether.
+    fn turn(&self) -> f64 {
+        self.turns[0] + self.turns[1]
+    }
 }
 
 /// Where a line across the blank leaves the path, and the area it sweeps.
@@ -129,9 +189,18 @@ pub(super) struct Ruling {
     /// v^2 / 2`.
     near: f64,
     widens: f64,
-    /// The area added per step: `spread s + turned (s^2 / 2 - m(s))`.
+    /// The area added per step: `spread s + bent s^2 / 2`, less `m(s)` times
+    /// the turn about centres on the face's side and on the flange's.
     spread: f64,
-    turned: f64,
+    bent: f64,
+    turns: [f64; 2],
+}
+
+impl Ruling {
+    /// Whether it stands square to a straight run.
+    fn plain(&self) -> bool {
+        self.widens == 0.0 && self.bent == 0.0 && self.spread == 0.0 && self.turns == [0.0; 2]
+    }
 }
 
 /// A turn whose blank cannot be formed into the flange.
@@ -203,6 +272,9 @@ impl SweptMap {
                     continued: run.continued,
                     arc,
                     spread: run.spread.clone(),
+                    taken: [0.0; 2],
+                    given: [0.0; 2],
+                    over: Over::default(),
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
@@ -220,7 +292,89 @@ impl SweptMap {
             }
             map.moments[usize::from(outward)] = starts;
         }
+        map.share();
         Ok(map)
+    }
+
+    /// What of each run the turns beside it take, and what each turn is laid
+    /// flat over.
+    fn share(&mut self) {
+        let n = self.runs.len();
+        for i in 0..n {
+            let Some(z) = &self.runs[i].spread else {
+                continue;
+            };
+            let leads = z.leads();
+            let part = |lead: f64, beside: Option<usize>| {
+                beside
+                    .and_then(|k| self.runs.get(k))
+                    .map_or(0.0, |r| lead / r.length)
+            };
+            let taken = z.taken.unwrap_or([
+                part(leads[0], i.checked_sub(1)),
+                part(leads[1], Some(i + 1)),
+            ]);
+            self.runs[i].taken = taken;
+            if let Some(before) = i.checked_sub(1) {
+                self.runs[before].given[1] = taken[0];
+            }
+            if let Some(after) = self.runs.get_mut(i + 1) {
+                after.given[0] = taken[1];
+            }
+        }
+        for i in 0..n {
+            if self.runs[i].turn == 0.0 {
+                continue;
+            }
+            let mut over = Over::default();
+            for (run, from, to) in self.stretches(i) {
+                over.length += self.length_between(run, from, to);
+                let turn = self.turned_to(run, to) - self.turned_to(run, from);
+                over.turns[usize::from(turn > 0.0)] += turn;
+            }
+            self.runs[i].over = over;
+        }
+    }
+
+    /// The parts of the path the turn of a run is laid flat over, in its
+    /// direction: each a run and the fractions of it they lie between.
+    fn stretches(&self, run: usize) -> Vec<(usize, f64, f64)> {
+        let r = &self.runs[run];
+        let mut out = Vec::with_capacity(3);
+        if r.taken[0] > 0.0 && run > 0 {
+            out.push((run - 1, 1.0 - r.taken[0], 1.0));
+        }
+        out.push((run, r.given[0], 1.0 - r.given[1]));
+        if r.taken[1] > 0.0 && run + 1 < self.runs.len() {
+            out.push((run + 1, 0.0, r.taken[1]));
+        }
+        out
+    }
+
+    /// The length of a run between two fractions of it.
+    fn length_between(&self, run: usize, from: f64, to: f64) -> f64 {
+        let r = &self.runs[run];
+        if r.straight || r.arc.is_some() || (from, to) == (0.0, 1.0) {
+            return r.length * (to - from);
+        }
+        let span = r.last - r.first;
+        integral(from, to, 64, &|u| {
+            norm(r.curve.eval(r.first + u * span)[1]) * span.abs()
+        })
+    }
+
+    /// How far the path turns from a run's start to the fraction `u` of it.
+    fn turned_to(&self, run: usize, u: f64) -> f64 {
+        let r = &self.runs[run];
+        if r.turn == 0.0 || r.arc.is_some() {
+            return u * r.turn;
+        }
+        let (start, along) = (self.on_path(run, 0.0).1, self.on_path(run, u).1);
+        let mut angle = -r.turn.signum() * cross(start, along).atan2(dot(start, along));
+        if angle < r.turn.abs() / 2.0 - std::f64::consts::PI {
+            angle += std::f64::consts::TAU;
+        }
+        r.turn.signum() * angle
     }
 
     pub(crate) fn width(&self) -> f64 {
@@ -344,17 +498,18 @@ impl SweptMap {
         }
     }
 
-    /// The fraction of an arc's turn at which a ruling through `p` lies
-    /// (below 0 and above 1 outside it).
+    /// The fraction of an arc's turn, of all it is laid flat over, at which a
+    /// ruling through `p` lies (below 0 and above 1 outside it).
     fn fraction(&self, run: usize, p: P2) -> Option<f64> {
         let (r, z) = (&self.runs[run], self.runs[run].spread.as_ref()?);
+        let whole = r.over.turn().abs();
         let e = sub(p, z.centre);
         let mut angle = -r.turn.signum() * cross(z.start, e).atan2(dot(z.start, e));
         // An arc past half a turn goes on beyond 180 degrees.
-        if angle < r.turn.abs() / 2.0 - std::f64::consts::PI {
+        if angle < whole / 2.0 - std::f64::consts::PI {
             angle += std::f64::consts::TAU;
         }
-        Some(angle / r.turn.abs())
+        Some(angle / whole)
     }
 
     /// The ruling through the path's point `p` in an arc's turn.
@@ -365,24 +520,16 @@ impl SweptMap {
         let distance = norm(e);
         let q = self.fraction(run, p)?.clamp(0.0, 1.0);
         let g = Self::weight(q, r.continued);
+        let turn = r.over.turn();
         Some(Ruling {
             from: p,
             out: scale(e, -r.turn.signum() / distance),
-            near: distance * r.turn.abs(),
-            widens: -r.turn,
+            near: distance * turn.abs(),
+            widens: -turn,
             spread: g * z.excess,
-            turned: g * r.turn,
+            bent: g * turn,
+            turns: r.over.turns.map(|t| g * t),
         })
-    }
-
-    /// How much of a straight run the turns before and after it take.
-    fn leads(&self, run: usize) -> [f64; 2] {
-        let lead = |i: Option<usize>| {
-            i.and_then(|i| self.runs.get(i))
-                .and_then(|r| r.spread.as_ref())
-                .map_or(0.0, |z| z.lead)
-        };
-        [lead(run.checked_sub(1)), lead(Some(run + 1))]
     }
 
     pub(super) fn ruling(&self, run: usize, u: f64) -> Ruling {
@@ -394,38 +541,43 @@ impl SweptMap {
             near: 1.0,
             widens: 0.0,
             spread: 0.0,
-            turned: 0.0,
+            bent: 0.0,
+            turns: [0.0; 2],
         };
+        // Where the turn of a run beside it is laid flat over this one.
+        let [before, after] = r.given;
+        let beside = if u < before {
+            run.checked_sub(1)
+        } else if u > 1.0 - after {
+            Some(run + 1)
+        } else {
+            None
+        };
+        if let Some(ruling) = beside
+            .filter(|i| *i < self.runs.len())
+            .and_then(|i| self.arc_ruling(i, from))
+        {
+            return ruling;
+        }
         if r.straight {
-            let x = u * r.length;
-            let [before, after] = self.leads(run);
-            let turn = if x < before {
-                Some(run - 1)
-            } else if x > r.length - after {
-                Some(run + 1)
-            } else {
-                None
-            };
-            return turn
-                .and_then(|i| self.arc_ruling(i, from))
-                .unwrap_or(straight);
+            return straight;
         }
         if let Some(ruling) = self.arc_ruling(run, from) {
             return ruling;
         }
-        if r.turn == 0.0 {
+        let whole = r.over.turn();
+        if whole.abs() <= 1e-12 {
             return straight;
         }
         // Any other curve, by its length: its rulings square to it.
-        let start = self.on_path(run, 0.0).1;
-        let mut angle = -r.turn.signum() * cross(start, along).atan2(dot(start, along));
-        if angle < r.turn.abs() / 2.0 - std::f64::consts::PI {
-            angle += std::f64::consts::TAU;
-        }
-        let q = (angle / r.turn.abs()).clamp(0.0, 1.0);
+        let turned = self.turned_to(run, u) - self.turned_to(run, before);
+        let added = Self::weight((turned / whole).clamp(0.0, 1.0), r.continued) * curvature;
+        let mut turns = [0.0; 2];
+        turns[usize::from(r.turn > 0.0)] = added;
         Ruling {
             widens: -curvature,
-            turned: Self::weight(q, r.continued) * curvature,
+            bent: added,
+            turns,
             ..straight
         }
     }
@@ -434,42 +586,73 @@ impl SweptMap {
     fn turn_station(&self, run: usize, q: f64) -> Option<(usize, f64)> {
         let r = &self.runs[run];
         let z = r.spread.as_ref()?;
-        let (centre, arc) = r.arc?;
-        let whole = r.turn.abs();
-        let lead_angle = (z.lead / z.radius).atan();
-        if z.lead > 0.0 && q * whole < lead_angle {
-            let before = &self.runs[run - 1];
-            let x = before.length - z.lead + z.radius * (q * whole).tan();
-            return Some((run - 1, (x / before.length).clamp(0.0, 1.0)));
+        let e = turned(z.start, -r.over.turn() * q);
+        let mut stretches = self.stretches(run);
+        let last = stretches.pop()?;
+        for stretch in stretches {
+            if q < self.fraction(run, self.on_path(stretch.0, stretch.2).0)? {
+                return self.crossed(run, z.centre, e, q, stretch);
+            }
         }
-        if z.lead > 0.0 && (1.0 - q) * whole < lead_angle {
-            let after = &self.runs[run + 1];
-            let x = z.lead - z.radius * ((1.0 - q) * whole).tan();
-            return Some((run + 1, (x / after.length).clamp(0.0, 1.0)));
-        }
-        let e = turned(z.start, -r.turn.signum() * q * whole);
-        let apart = sub(z.centre, centre);
-        // Where the line from the turn's centre leaves the arc's circle.
-        let b = dot(apart, e);
-        let distance = -b + (b * b - dot(apart, apart) + arc * arc).max(0.0).sqrt();
-        let p = sub(add(z.centre, scale(e, distance)), centre);
-        let p0 = sub(self.on_path(run, 0.0).0, centre);
-        let mut angle = -r.turn.signum() * cross(p0, p).atan2(dot(p0, p));
-        if angle < whole / 2.0 - std::f64::consts::PI {
-            angle += std::f64::consts::TAU;
-        }
-        Some((run, (angle / whole).clamp(0.0, 1.0)))
+        self.crossed(run, z.centre, e, q, last)
+    }
+
+    /// Where the line from the centre of the turn `run` in the direction `e`,
+    /// the turn's fraction `q`, crosses a part of the path.
+    fn crossed(
+        &self,
+        run: usize,
+        from: P2,
+        e: P2,
+        q: f64,
+        (at, first, last): (usize, f64, f64),
+    ) -> Option<(usize, f64)> {
+        let r = &self.runs[at];
+        let u = if r.straight {
+            let (start, along, _) = self.on_path(at, 0.0);
+            -cross(e, sub(start, from)) / cross(e, along) / r.length
+        } else if let Some((centre, radius)) = r.arc {
+            // The circle's far side where it turns the way of the turn it is
+            // laid flat with, its near side where it turns the other way.
+            let apart = sub(from, centre);
+            let b = dot(apart, e);
+            let half = (b * b - dot(apart, apart) + radius * radius)
+                .max(0.0)
+                .sqrt();
+            let far = (r.turn > 0.0) == (self.runs[run].turn > 0.0);
+            let distance = -b + if far { half } else { -half };
+            let p = sub(add(from, scale(e, distance)), centre);
+            let start = sub(self.on_path(at, 0.0).0, centre);
+            let mut angle = -r.turn.signum() * cross(start, p).atan2(dot(start, p));
+            if angle < r.turn.abs() / 2.0 - std::f64::consts::PI {
+                angle += std::f64::consts::TAU;
+            }
+            angle / r.turn.abs()
+        } else {
+            let (mut low, mut high) = (first, last);
+            for _ in 0..52 {
+                let middle = 0.5 * (low + high);
+                if self.fraction(run, self.on_path(at, middle).0)? < q {
+                    low = middle;
+                } else {
+                    high = middle;
+                }
+            }
+            0.5 * (low + high)
+        };
+        (!u.is_nan()).then(|| (at, u.clamp(first, last)))
     }
 
     /// `n + 1` stations over the turn `run`.
     fn turn_stations(&self, run: usize, n: usize) -> Vec<(usize, f64)> {
+        let [before, after] = self.runs[run].given;
         (0..=n)
             .filter_map(|i| {
                 let q = i as f64 / n as f64;
                 if self.runs[run].spread.is_some() {
                     self.turn_station(run, q)
                 } else {
-                    Some((run, q))
+                    Some((run, before + q * (1.0 - before - after)))
                 }
             })
             .collect()
@@ -479,21 +662,23 @@ impl SweptMap {
 
     /// The area of a ruling's strip up to `s`, and its derivative.
     fn area(&self, r: &Ruling, s: f64) -> (f64, f64) {
-        let outward = r.widens < 0.0;
-        let (m, a) = if r.turned == 0.0 {
-            (0.0, 0.0)
-        } else {
-            (self.moment(s, outward), self.lateral(s, outward))
-        };
+        let (mut m, mut a) = (0.0, 0.0);
+        for outward in [false, true] {
+            let turn = r.turns[usize::from(outward)];
+            if turn != 0.0 {
+                m += turn * self.moment(s, outward);
+                a += turn * self.lateral(s, outward);
+            }
+        }
         (
-            r.near * s + r.widens * s * s / 2.0 + r.spread * s + r.turned * (s * s / 2.0 - m),
-            r.near + r.widens * s + r.spread + r.turned * (s - a),
+            r.near * s + r.widens * s * s / 2.0 + r.spread * s + r.bent * s * s / 2.0 - m,
+            r.near + r.widens * s + r.spread + r.bent * s - a,
         )
     }
 
     /// `v` of `s` on a ruling; None where the strip has no such area.
     pub(super) fn flat(&self, r: &Ruling, s: f64) -> Option<f64> {
-        if r.widens == 0.0 && r.turned == 0.0 && r.spread == 0.0 {
+        if r.plain() {
             return Some(s);
         }
         let area = self.area(r, s).0;
@@ -504,7 +689,7 @@ impl SweptMap {
     /// `s` of `v` on a ruling, within the section.
     fn formed(&self, r: &Ruling, v: f64) -> f64 {
         let width = self.width();
-        if r.widens == 0.0 && r.turned == 0.0 && r.spread == 0.0 {
+        if r.plain() {
             return v.clamp(0.0, width);
         }
         let area = r.near * v + r.widens * v * v / 2.0;
@@ -547,16 +732,20 @@ impl SweptMap {
             let station = if r.straight {
                 let (from, along, _) = self.on_path(run, 0.0);
                 let x = dot(sub(p, from), along);
-                let [before, after] = self.leads(run);
+                let [before, after] = r.given.map(|part| part * r.length);
                 (x >= before - PAST && x <= r.length - after + PAST)
                     .then(|| (run, (x / r.length).clamp(0.0, 1.0)))
             } else if let Some(z) = &r.spread {
-                let past = PAST / (z.radius * r.turn.abs()).max(PAST);
+                let past = PAST / (z.radius * r.over.turn().abs()).max(PAST);
                 self.fraction(run, p)
                     .filter(|q| *q >= -past && *q <= 1.0 + past)
                     .and_then(|q| self.turn_station(run, q.clamp(0.0, 1.0)))
             } else {
-                self.foot(run, p, PAST).map(|u| (run, u))
+                let past = PAST / r.length.max(PAST);
+                let (first, last) = (r.given[0], 1.0 - r.given[1]);
+                self.foot(run, p, PAST)
+                    .filter(|u| *u >= first - past && *u <= last + past)
+                    .map(|u| (run, u.clamp(first, last)))
             };
             let Some((run, u)) = station else {
                 continue;
@@ -743,17 +932,18 @@ impl SweptMap {
     }
 
     /// The parts of a run laid flat alike: the fractions they lie between,
-    /// and which they are: a straight run's [`STRAIGHT`] part or the one
-    /// before or after it that a turn is laid flat over; any other run's
-    /// whole.
+    /// and which they are: a straight run's [`STRAIGHT`] part, 0 and 2 the
+    /// ones before and after it that a turn beside it is laid flat over; any
+    /// other run's own part 0, those of the turns beside it 2 and 3.
     fn parts(&self, run: usize) -> Vec<(f64, f64, u32)> {
         let r = &self.runs[run];
-        if !r.straight {
-            return vec![(0.0, 1.0, 0)];
-        }
-        let [before, after] = self.leads(run);
-        let (a, b) = (before / r.length, 1.0 - after / r.length);
-        [(0.0, a, 0), (a, b, STRAIGHT), (b, 1.0, 2)]
+        let (a, b) = (r.given[0], 1.0 - r.given[1]);
+        let [before, own, after] = if r.straight {
+            [0, STRAIGHT, 2]
+        } else {
+            [2, 0, 3]
+        };
+        [(0.0, a, before), (a, b, own), (b, 1.0, after)]
             .into_iter()
             .filter(|(from, to, _)| (to - from) * r.length > 1e-9)
             .collect()
@@ -847,8 +1037,15 @@ impl SweptMap {
             .enumerate()
             .filter(|(_, r)| r.turn != 0.0)
             .map(|(run, r)| {
-                let outward = r.turn > 0.0;
-                let length = r.length + 2.0 * r.spread.as_ref().map_or(0.0, |z| z.lead);
+                // The formed surface's extent at a developed distance is the
+                // path's less each turn's there.
+                let turned = |at: &dyn Fn(bool) -> f64| -> f64 {
+                    [false, true]
+                        .into_iter()
+                        .map(|outward| r.over.turns[usize::from(outward)] * at(outward))
+                        .sum()
+                };
+                let length = r.over.length;
                 let stations = self.turn_stations(run, STEPS);
                 let path: Vec<P2> = stations
                     .iter()
@@ -863,9 +1060,9 @@ impl SweptMap {
                     run,
                     turn: r.turn,
                     inside: self.chart.runs[run].inside,
-                    formed_area: length * width - r.turn * self.moment(width, outward),
+                    formed_area: length * width - turned(&|outward| self.moment(width, outward)),
                     blank_area: crate::sketch::geometry::polygon_area(&around).abs(),
-                    formed_edge: length - r.turn * self.lateral(width, outward),
+                    formed_edge: length - turned(&|outward| self.lateral(width, outward)),
                     blank_edge: edge.windows(2).map(|w| dist(w[0], w[1])).sum(),
                 }
             })

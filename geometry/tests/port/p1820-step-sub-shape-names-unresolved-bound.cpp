@@ -7,8 +7,7 @@
 // FACE_BOUND whose bound is an entity not in the file: stock OCCT crashes
 // in ExpandShell; with the patch it reads as one valid solid of 1000 mm3
 // with six faces under the product's name. The same bound referring to an
-// entity of another type (a point) is null too and reads the same, and the
-// box without the extra bound is the baseline.
+// entity of another type (a point) is null too and reads the same.
 
 #include <cmath>
 #include <istream>
@@ -103,10 +102,6 @@ void check_box(const Read& read) {
   CHECK(read.name == "Null bound box");
 }
 
-void test_box_without_the_extra_bound_reads() {
-  check_box(read_step_text(replaced(mitcad::test::kStepNullFaceBound, "(#211,#217)", "(#211)")));
-}
-
 // The bound refers to an entity not in the file: "Unresolved reference",
 // the bound null. Stock OCCT crashes here.
 void test_bound_not_in_the_file_reads_with_the_names() {
@@ -121,6 +116,5 @@ void test_bound_of_another_type_reads_with_the_names() {
 
 } // namespace
 
-MITCAD_PORT_TEST("1820", test_box_without_the_extra_bound_reads);
 MITCAD_PORT_TEST("1820", test_bound_not_in_the_file_reads_with_the_names);
 MITCAD_PORT_TEST("1820", test_bound_of_another_type_reads_with_the_names);

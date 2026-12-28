@@ -379,7 +379,7 @@ void releaseOwner(const QString& design, const QString& session) {
     }
     QThread::msleep(kOwnerRetryMs);
   }
-  qWarning().noquote() << QStringLiteral("Design lock not removed: %1").arg(path);
+  qWarning().noquote() << QStringLiteral("Design lock not removed: %1").arg(logname::file(path));
 }
 
 } // namespace mitcad

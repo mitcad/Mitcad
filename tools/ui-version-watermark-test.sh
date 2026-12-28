@@ -6,9 +6,11 @@
 # view", the version watermark), on the demo block:
 #   - The watermark's text is "MitCad <version>" (the version --version
 #     prints); the window title ends in " - MitCad <version>".
-#   - Docked: the watermark sits in the view's lower right (the timeline is
-#     a dock below the view). A click at its place reaches the view: the
-#     selection (Body1, from the browser) is cleared.
+#   - In the window's default layout, the watermark sits at the view's
+#     right, just above the timeline's card (Docked, in the test's Docked
+#     run: in the view's lower right, the timeline a dock below the view).
+#     A click at its place reaches the view: the selection (Body1, from the
+#     browser) is cleared.
 #   - Preferences > 3D View > Show the version in the view (Alt+W) off: the
 #     watermark goes at once (the screen at its place changes), the setting
 #     is saved, the title keeps the version.
@@ -58,9 +60,32 @@ inside() {
   [ "$3" -gt 20 ] && [ "$4" -gt 6 ] || ui_fail "the watermark is only $3x$4"
 }
 
+# cards: the cards over the view the app logged last (none in the layout
+# with docks).
+last_cards() { grep "^Floating cards: " "$UI_LOG" | tail -1; }
+
+# above_timeline: the watermark's box (bx by bw bh) just above the
+# timeline's card, and right of none of it.
+above_timeline() {
+  local cards tx ty tw th floor band
+  cards=$(last_cards)
+  read -r tx ty tw th <<< "$(sed -n 's/.*; timelineDock \([0-9]*\),\([0-9]*\) \([0-9]*\)x\([0-9]*\).*/\1 \2 \3 \4/p' <<< "$cards")"
+  [ -n "$th" ] || ui_fail "no timeline card logged: $cards"
+  # Above the message band's row too while it shows a message (mitcad#1042).
+  floor=$ty
+  band=$(sed -n 's/.*; messageBandRow [0-9]*,\([0-9]*\) .*/\1/p' <<< "$cards")
+  [ -n "$band" ] && [ "$band" -lt "$floor" ] && floor=$band
+  [ $((by + bh)) -le "$floor" ] || ui_fail "the watermark ($bx,$by ${bw}x$bh) reaches the timeline or the message band (from y $floor)"
+  [ $((floor - by - bh)) -le 40 ] || ui_fail "the watermark ($bx,$by ${bw}x$bh) is not just above the timeline or the message band (y $floor)"
+  [ $((bx + bw)) -le $((tx + tw)) ] || ui_fail "the watermark ($bx,$by ${bw}x$bh) is right of the timeline ($tx,$ty ${tw}x$th)"
+  echo "ok   just above the timeline: $bx,$by ${bw}x$bh, the timeline at $tx,$ty ${tw}x$th${band:+, the message band row at y $band}"
+}
+
 ui_start_display
 
-echo "--- 1. Docked: the text, the title and the place"
+echo "--- 1. The text, the title and the place"
+# In the window's default layout: the timeline's card over the view's
+# bottom (mitcad#5991), or a dock below the view.
 ui_start_app --demo
 ui_expect_log "Version watermark '$TEXT' at " "the watermark shows '$TEXT'"
 expect_title
@@ -68,8 +93,12 @@ ui_sync
 read -r bx by bw bh vx vy vw vh <<< "$(placed)"
 [ -n "$vh" ] || ui_fail "no place of the watermark logged"
 inside "$bx" "$by" "$bw" "$bh" "$vx" "$vy" "$vw" "$vh"
-[ $((vy + vh - by - bh)) -le 24 ] || ui_fail "the watermark ($bx,$by ${bw}x$bh) is not at the view's bottom ($vx,$vy ${vw}x$vh)"
-echo "ok   in the view's lower right: $bx,$by ${bw}x$bh in $vx,$vy ${vw}x$vh"
+if [ -n "$(last_cards)" ]; then
+  above_timeline
+else
+  [ $((vy + vh - by - bh)) -le 24 ] || ui_fail "the watermark ($bx,$by ${bw}x$bh) is not at the view's bottom ($vx,$vy ${vw}x$vh)"
+  echo "ok   in the view's lower right: $bx,$by ${bw}x$bh in $vx,$vy ${vw}x$vh"
+fi
 
 echo "--- 2. A click at its place reaches the view"
 ui_mark
@@ -83,6 +112,9 @@ echo "--- 3. The preference turns it off"
 # The pointer away from the watermark's place, which the dumps compare.
 xdotool mousemove $((X + 4)) $((Y + 4))
 ui_sync
+# Its place now: above the message band's row while that shows a message,
+# lower once it is gone (mitcad#5991).
+read -r bx by bw bh vx vy vw vh <<< "$(placed)"
 xwd -root -silent > "$WORK/on.xwd" || ui_fail "no screen dump"
 ui_mark
 ui_step "Preferences: 3D View (search)"  ui_command "Preferences: 3D View"
@@ -106,7 +138,7 @@ ui_stop_app
 
 echo "--- 4. The view's picture has no watermark"
 # shot name: the demo block's --screenshot (the view's framebuffer) with
-# its log, in the Docked layout as above.
+# its log, in the Docked layout.
 shot() {
   (cd "$WORK" && "$UI_APP" --chrome=docked --no-recovery --demo --screenshot "$WORK/$1.png" > "$WORK/$1.log" 2>&1) ||
     { tail -5 "$WORK/$1.log"; ui_fail "the screenshot run ($1) failed"; }
@@ -136,17 +168,22 @@ ui_sync
 read -r bx by bw bh vx vy vw vh <<< "$(placed)"
 [ -n "$vh" ] || ui_fail "no place of the watermark logged"
 inside "$bx" "$by" "$bw" "$bh" "$vx" "$vy" "$vw" "$vh"
-cards=$(grep "^Floating cards: " "$UI_LOG" | tail -1)
-read -r tx ty tw th <<< "$(sed -n 's/.*; timelineDock \([0-9]*\),\([0-9]*\) \([0-9]*\)x\([0-9]*\).*/\1 \2 \3 \4/p' <<< "$cards")"
-[ -n "$th" ] || ui_fail "no timeline card logged: $cards"
-# Above the message band's row too while it shows a message (mitcad#1042).
-floor=$ty
-band=$(sed -n 's/.*; messageBandRow [0-9]*,\([0-9]*\) .*/\1/p' <<< "$cards")
-[ -n "$band" ] && [ "$band" -lt "$floor" ] && floor=$band
-[ $((by + bh)) -le "$floor" ] || ui_fail "the watermark ($bx,$by ${bw}x$bh) reaches the timeline or the message band (from y $floor)"
-[ $((floor - by - bh)) -le 40 ] || ui_fail "the watermark ($bx,$by ${bw}x$bh) is not just above the timeline or the message band (y $floor)"
-[ $((bx + bw)) -le $((tx + tw)) ] || ui_fail "the watermark ($bx,$by ${bw}x$bh) is right of the timeline ($tx,$ty ${tw}x$th)"
-echo "ok   just above the timeline: $bx,$by ${bw}x$bh, the timeline at $tx,$ty ${tw}x$th${band:+, the message band row at y $band}"
+above_timeline
 ui_stop_app
+
+# The window's default layout is Floating (mitcad#5991): part 1 ran in it;
+# the Docked view's lower right in the test's Docked run.
+if ui_layout_part docked; then
+  echo "--- 6. Docked: in the view's lower right"
+  ui_start_app --demo --chrome=docked
+  ui_expect_log "Version watermark '$TEXT' at " "the watermark shows in the Docked layout"
+  ui_sync
+  read -r bx by bw bh vx vy vw vh <<< "$(placed)"
+  [ -n "$vh" ] || ui_fail "no place of the watermark logged"
+  inside "$bx" "$by" "$bw" "$bh" "$vx" "$vy" "$vw" "$vh"
+  [ $((vy + vh - by - bh)) -le 24 ] || ui_fail "the watermark ($bx,$by ${bw}x$bh) is not at the view's bottom ($vx,$vy ${vw}x$vh)"
+  echo "ok   in the view's lower right: $bx,$by ${bw}x$bh in $vx,$vy ${vw}x$vh"
+  ui_stop_app
+fi
 
 ui_finish "Version watermark test"

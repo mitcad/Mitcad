@@ -9,6 +9,8 @@
 #include <QString>
 #include <QStringList>
 
+class QSettings;
+
 namespace mitcad {
 class CommandLayout;
 }
@@ -79,8 +81,9 @@ Listing list(const std::vector<Candidate>& candidates, const QString& text, cons
 // Recent (mitcad#1685).
 constexpr int kRecentCommands = 10;
 QStringList recentCommands();
-// Puts a command just run first in the settings' list.
-void rememberRecentCommand(const QString& id);
+// Puts a command just run first in the settings' list. A command's start
+// calls it through rememberStart (RecentCommandGrid.hpp).
+void rememberRecentCommand(const QString& id, QSettings& settings);
 // The recent list with `id` first (moved there when it was in it), at most
 // `limit` long; an empty id changes nothing.
 QStringList withRecentCommand(const QStringList& recent, const QString& id, int limit = kRecentCommands);
@@ -129,7 +132,7 @@ constexpr int kRecentCommandList = 20;
 bool recordsRecentStart(const QString& id, bool sketchEditing);
 QStringList recentCommandList();
 // Puts a command just started first in the settings' list.
-void rememberRecentListCommand(const QString& id);
+void rememberRecentListCommand(const QString& id, QSettings& settings);
 // Recent Commands' list. `used`: recentCommandList(); `recent`: the
 // search's own list for its order among equal matches. First the commands
 // of `used` that match `text`, in their order of use (each once, an id of
@@ -156,6 +159,6 @@ Listing listRecent(const std::vector<Candidate>& candidates, const QString& text
 bool recordsRecentSketchStart(const QString& id, bool sketchEditing);
 QStringList recentSketchCommandList();
 // Puts a command just started in a sketch first in the settings' list.
-void rememberRecentSketchCommand(const QString& id);
+void rememberRecentSketchCommand(const QString& id, QSettings& settings);
 
 } // namespace mitcad::search

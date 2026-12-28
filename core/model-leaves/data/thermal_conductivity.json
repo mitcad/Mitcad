@@ -3,6 +3,8 @@
   "property": "thermal_conductivity",
   "unit": "W/(m*K)",
   "sources": {
+    "azom-1040": "AZoM - AISI 1040 Carbon Steel (UNS G10400), at 0 C, https://www.azom.com/article.aspx?ArticleID=6525",
+    "smiths-metal-centres-1": "Smiths Metal Centres - Acetal (POM-C and POM-H) data sheet, POM-C column, https://www.smithmetal.com/pdf/plastics/acetal.pdf",
     "aalco-1": "Aalco - Stainless Steel - Austenitic - 201~201L~202~204 datasheet, https://www.aalco.co.uk/datasheets/Stainless-Steel-201201L202204_97.ashx",
     "ahin-kol-h-1": "Şahin Kol, H. (2009) Thermal and dielectric properties of pine wood in the transverse direction, BioResources 4(4) 1663-1669, https://bioresources.cnr.ncsu.edu/BioRes_04/BioRes_04_4_1663_SahinKol_Thermal_Dielec_Prop_Pine_Wood_Trans_Direc_687.pdf",
     "allegheny-ludlum-1": "Allegheny Ludlum - Altemp A286 Alloy Technical Data Blue Sheet (copy hosted by PPPL NCSX project), https://ncsx.pppl.gov/NCSX_Engineering/ModCoil_TF-Coil_VVSA_Fab/Jobs1451_1459_1408/003-Modular%20Coils/003-Type%20C%20Coil/C1/Bolts/al286.pdf",
@@ -173,7 +175,9 @@
     "brass": {"value": 70, "unit": "BTU/(h*ft*F)", "source": "copper-development-assoc-6"},
     "glass": {"value": 0.937, "source": "pilkington-north-america-1"},
     "water": {"value": 0.59803, "source": "engineering-toolbox-3"},
-    "resin_standard": {"value": 0.28, "source": "formlabs-support-1"}
+    "resin_standard": {"value": 0.28, "source": "formlabs-support-1"},
+    "steel_1040": {"value": 51.9, "source": "azom-1040"},
+    "pom": {"value": 0.31, "source": "smiths-metal-centres-1"}
   },
   "missing": [
     "carbonsteel/astm_a516/default",
@@ -192,6 +196,9 @@
     "lowalloysteel/astm_a710/grade_a",
     "lowalloysteel/hy-80/default",
     "lowalloysteel/hy-100/default",
-    "wood/eucalyptus"
+    "wood/eucalyptus",
+    "carbon_fiber",
+    "wood_balsa",
+    "wood_spruce"
   ]
 }

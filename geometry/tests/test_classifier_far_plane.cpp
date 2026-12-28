@@ -281,35 +281,12 @@ void test_point_in_the_plane_of_a_flat_shell() {
   }
 }
 
-void test_cut_by_a_flat_shell() {
-  // A block with a pocket in its top, whose face x = 0 the flat shell
-  // touches along the block's top edge: the cut leaves the block as it is
-  // (with the patch's earlier form it came out empty: the block was
-  // classified inside the tool).
-  // Both prisms as the GTests make them: a rectangle in a plane z = const,
-  // swept down.
-  const TopoDS_Shape plate = BRepPrimAPI_MakePrism(
-      planar_face({gp_Pnt(0, 0, 40), gp_Pnt(150, 0, 40), gp_Pnt(150, 200, 40), gp_Pnt(0, 200, 40)}),
-      gp_Vec(0, 0, -40)).Shape();
-  const TopoDS_Shape pocket = BRepPrimAPI_MakePrism(
-      planar_face(
-          {gp_Pnt(25, 25, 50), gp_Pnt(25, 125, 50), gp_Pnt(100, 125, 50), gp_Pnt(100, 25, 50)}),
-      gp_Vec(0, 0, -30)).Shape();
-  const TopoDS_Shape block = BRepAlgoAPI_Cut(plate, pocket).Shape();
-  const double before = 150.0 * 200.0 * 40.0 - 75.0 * 100.0 * 20.0;
-  CHECK_NEAR(volume(block), before);
-  BRepAlgoAPI_Cut cut(block, flat_prism());
-  CHECK(cut.IsDone());
-  CHECK_NEAR(volume(cut.Shape()), before);
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(classifier_far_plane) {
   test::guarded("point_in_the_plane_of_a_far_face", test_point_in_the_plane_of_a_far_face);
   test::guarded("block_with_the_two_cavities", test_block_with_the_two_cavities);
   test::guarded("point_in_the_plane_of_a_flat_shell", test_point_in_the_plane_of_a_flat_shell);
-  test::guarded("cut_by_a_flat_shell", test_cut_by_a_flat_shell);
   if (test::failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

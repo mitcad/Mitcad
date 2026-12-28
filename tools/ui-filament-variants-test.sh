@@ -25,7 +25,7 @@ trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 export MITCAD_PRINT_LIBRARY_DIR=$WORK/print-library
 export MITCAD_TEST_SLICER_FOLDERS="[{\"dialect\": \"bambu_studio\", \"path\": \"$here/ui-scripts/filament-variants-slicer\"}]"
 ui_start_display
-MITCAD_TEST_INPUT=$here/ui-scripts/filament-variants.mitcad-ui MITCAD_TEST_STEP_MS=70 \
+MITCAD_TEST_INPUT=$here/ui-scripts/filament-variants.mitcad-ui \
   ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$WORK/variants.mitcad"
 for _ in $(seq 1 1500); do
   kill -0 "$UI_RUNNER" 2>/dev/null || break
@@ -34,4 +34,4 @@ done
 kill -0 "$UI_RUNNER" 2>/dev/null && { ui_fail 'filament variants driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'TestDriver: done' 'variants in 3D Print, Import Presets and the Materials window passed'
-echo 'PASS: filament variants'
+ui_finish 'filament variants'

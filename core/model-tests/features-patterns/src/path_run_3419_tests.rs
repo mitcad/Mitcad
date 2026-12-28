@@ -418,6 +418,7 @@ fn the_run_starts_at_the_first_picked_edge_and_turns_through_the_bend() {
         &mut doc,
         &json!({"cmd": "edit_feature", "uid": uid, "def": value}),
     );
+    // Equal, not near: one definition run by one computation twice.
     assert_eq!(edited["path_run"], shown["path_run"], "{edited}");
     assert_eq!(
         edited["element_points"], shown["element_points"],
@@ -578,6 +579,8 @@ fn tangent_chain_gives_the_run_of_the_four_edges_and_it_reopens_the_same() {
         bend: 10.0,
     };
     check_run(&chained, &run, true, "tangent chain");
+    // Equal, not near: the chain is the same four edges, so the run comes
+    // from the same computation; the same below for the reopened pattern.
     assert_eq!(chained["path_run"], four["path_run"], "{chained}");
     assert_eq!(
         chained["element_points"], four["element_points"],

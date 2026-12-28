@@ -12,6 +12,10 @@
 #   0. File > Design Properties... (a shortcut of the test's, mitcad#1088)
 #      sets Title and Author; Property Sets with nothing selected (the
 #      root's) shows them in its set Summary.
+#   0b. Several rows of the root's set Batch (mitcad#7004), selected with
+#      Shift+Down (the test's clicks go to the main window; app.unit covers
+#      Ctrl+click and Shift+click): three removed with Delete, back with one
+#      Undo; one value set on two.
 #   1. Wall:1 selected in the browser, Property Sets (a shortcut of the
 #      test's): the occurrence's and the component's levels, Wall:1's own
 #      Mark over the component's, FireRating inherited.
@@ -58,6 +62,10 @@ Set-Content -Encoding ascii $modelScript (@'
   {"cmd": "copy_occurrence", "occurrence": "Wall:1", "transform": {"translation": [60, 0, 0]}},
   {"cmd": "define_property_type", "name": "FireRating", "base": "text",
    "values": ["EI30", "EI60", "EI90"]},
+  {"cmd": "set_property", "owner": "C0", "set": "Batch", "key": "Alpha", "value": "1"},
+  {"cmd": "set_property", "owner": "C0", "set": "Batch", "key": "Bravo", "value": "1"},
+  {"cmd": "set_property", "owner": "C0", "set": "Batch", "key": "Charlie", "value": "1"},
+  {"cmd": "set_property", "owner": "C0", "set": "Batch", "key": "Delta", "value": "1"},
   {"cmd": "set_property", "owner": "C1", "set": "Pset_WallCommon", "key": "FireRating",
    "type": "FireRating", "value": "EI30"},
   {"cmd": "set_property", "owner": "C1", "set": "Identity", "key": "Mark", "value": "W-12"},
@@ -88,6 +96,40 @@ Ui-Step 'Property Sets, nothing selected (F8)' { Ui-Key 'F8' }
 Ui-ExpectNew 'Property Sets opened for C0' 'the design''s (the root''s)'
 Ui-ExpectNew 'Property sets row: component Summary/Title = Wall study (user)' 'the Title on the root'
 Ui-ExpectNew 'Property sets row: component Summary/Author = A. Maker (user)' 'the Author on the root'
+
+Write-Host '--- 0b. Several rows removed and set at once (mitcad#7004)'
+Ui-FocusDialog '^Property Sets$'
+Ui-Mark
+Ui-Step 'go to Alpha (type its name)'    { Ui-Type 'Alpha' }
+Ui-Step 'and the two below (Shift+Down)' { Ui-Key 'shift+Down'; Ui-Key 'shift+Down' }
+Ui-ExpectNew 'Property sets selected: 3 properties' 'three rows selected'
+Ui-Step 'Delete'                         { Ui-Key 'Delete' }
+Ui-ExpectNew 'Properties removed (3): component Batch/Alpha, component Batch/Bravo, component Batch/Charlie' 'all three removed'
+# Undo is the main window's shortcut: Qt takes it only while that window is
+# the active one, and Property Sets, still open, is (mitcad#7649: the app
+# logged Ctrl+Z and undid nothing). The Linux test's ui_focus_main activates.
+Ui-FocusMain
+Ui-Activate
+Ui-Mark
+Ui-Step 'one Undo (Ctrl+Z)'              { Ui-Key 'ctrl+z' }
+Ui-ExpectNew 'Property sets row: component Batch/Alpha = 1 (user)' 'Alpha is back'
+Ui-ExpectNew 'Property sets row: component Batch/Bravo = 1 (user)' 'and Bravo'
+Ui-ExpectNew 'Property sets row: component Batch/Charlie = 1 (user)' 'and Charlie'
+# The active window again, as a click in it would make it: its editor below
+# takes the keys there.
+Ui-FocusDialog '^Property Sets$'
+if (-not [UiInput]::Activate($script:UiTarget)) { Ui-Fail 'Property Sets could not be made the active window' }
+Ui-SyncOr 300
+Ui-Mark
+Start-Sleep -Milliseconds 800
+Ui-Step 'go to Alpha (type its name)'    { Ui-Type 'Alpha' }
+Ui-Step 'and Bravo (Shift+Down)'         { Ui-Key 'shift+Down' }
+Ui-ExpectNew 'Property sets selected: 2 properties' 'two rows selected'
+Ui-Step 'edit (F2)'                      { Ui-Key 'F2' }
+Ui-ExpectNew 'Editing 2 properties together' 'the value goes to both rows'
+Ui-Step '7 (Enter)'                      { Ui-Key 'ctrl+a'; Ui-Type '7'; Ui-Key 'Return' }
+Ui-ExpectNew 'Properties set: 7 (2): component Batch/Alpha, component Batch/Bravo' 'one value on both'
+Ui-ExpectNew 'Property sets row: component Batch/Bravo = 7 (user)' 'Bravo has it too'
 Ui-FocusDialog '^Property Sets$'
 Ui-Step 'close (Esc)'                    { Ui-Key 'Escape' }
 Ui-FocusMain
@@ -107,7 +149,6 @@ Write-Host '--- 2. A value edited in place'
 Ui-FocusDialog '^Property Sets$'
 Ui-Mark
 Ui-Step 'go to Mark (type its name)'     { Ui-Type 'Mark' }
-Start-Sleep -Milliseconds 800
 Ui-Step 'edit (F2)'                      { Ui-Key 'F2' }
 Ui-ExpectNew 'Editing property occurrence Identity/Mark' 'Wall:1''s Mark in edit'
 Ui-Step 'W-30 (Enter)'                   { Ui-Key 'ctrl+a'; Ui-Type 'W-30'; Ui-Key 'Return' }
@@ -117,9 +158,9 @@ Ui-ExpectNew 'Property sets row: occurrence Identity/Mark = W-30 (user, override
 Write-Host '--- 3. An own type''s value as a choice'
 Ui-FocusDialog '^Property Sets$'
 Ui-Mark
+# The list's type-ahead (400 ms in Qt) ends before the next name.
 Start-Sleep -Milliseconds 800
 Ui-Step 'go to the next FireRating'      { Ui-Type 'FireRating' }
-Start-Sleep -Milliseconds 800
 Ui-Step 'edit (F2)'                      { Ui-Key 'F2' }
 Ui-ExpectNew 'Editing property component Pset_WallCommon/FireRating as a choice: EI30 | EI60 | EI90' 'its type''s values offered'
 Ui-Step 'the next value (Down)'           { Ui-Key 'Down' }
@@ -130,9 +171,9 @@ Ui-ExpectNew 'Property sets row: occurrence Pset_WallCommon/FireRating = EI60 (u
 Write-Host '--- 3b. The standing Part number typed in place (mitcad#2138)'
 Ui-FocusDialog '^Property Sets$'
 Ui-Mark
+# As above.
 Start-Sleep -Milliseconds 800
 Ui-Step 'go to Part number (type its name)' { Ui-Type 'Part' }
-Start-Sleep -Milliseconds 800
 Ui-Step 'edit (F2)'                      { Ui-Key 'F2' }
 Ui-ExpectNew 'Editing property component Identity/Part number' 'the component''s standing row in edit'
 Ui-Step 'WP-100 (Enter)'                 { Ui-Key 'ctrl+a'; Ui-Type 'WP-100'; Ui-Key 'Return' }

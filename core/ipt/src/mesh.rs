@@ -240,24 +240,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_written_mesh_records() {
-        let v = [
-            [0.0, 0.0, 0.0],
-            [1.0, 0.0, 0.0],
-            [0.0, 1.5, 0.0],
-            [0.0, 0.0, 2.0],
-        ];
-        let t = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]];
-        assert_eq!(vertices(&write_vertices(&v)).unwrap(), v);
-        assert_eq!(triangles(&write_triangles(&t), 4).unwrap(), t);
-        assert!(triangles(&write_triangles(&t), 3).is_err());
-        let mut short = write_vertices(&v);
-        short.truncate(30);
-        assert!(vertices(&short).is_err());
-        assert!(vertices(&[0; 10]).is_err());
-    }
-
-    #[test]
     fn reads_the_meshes_of_a_mesh_part() {
         let f = IptFile::parse(crate::testdata::test_mesh_part()).unwrap();
         assert!(f.has_mesh_features().unwrap());

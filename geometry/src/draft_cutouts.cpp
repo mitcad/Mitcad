@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -32,6 +34,7 @@
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
 #include <NCollection_Map.hxx>
 #include <Precision.hxx>
@@ -47,8 +50,11 @@
 #include <TopoDS_Iterator.hxx>
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Solid.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_XYZ.hxx>
 
 #include "face_select.hpp"
 #include "history.hpp"
@@ -83,11 +89,7 @@ std::vector<TopoDS_Shape> children(const TopoDS_Shape& shape, TopAbs_ShapeEnum t
   return found;
 }
 
-double region_volume(const TopoDS_Shape& shape) {
-  GProp_GProps props;
-  BRepGProp::VolumeProperties(shape, props);
-  return props.Mass();
-}
+double region_volume(const TopoDS_Shape& shape) { return detail::closed_volume_of(shape); }
 
 // The wire of the face (as the face holds it) that holds the edge; null for
 // none.
@@ -589,6 +591,80 @@ ShapePtr join_split_edges(const ShapePtr& plain) {
 } // namespace
 
 void draft_trace(const std::string& line) { trace(line); }
+
+bool draft_tracing() { return tracing(); }
+
+void trace_failed_draft(const Shape& body, const std::vector<int>& faces, const std::vector<gp_Pln>& neutrals,
+                        const gp_Dir& pull, double angle, const std::string& why, const TopoDS_Shape& at,
+                        const TopoDS_Shape& made) {
+  if (!tracing()) {
+    return;
+  }
+  const auto told = [](const gp_XYZ& p) {
+    char text[96];
+    std::snprintf(text, sizeof text, "(%.6g, %.6g, %.6g)", p.X(), p.Y(), p.Z());
+    return std::string(text);
+  };
+  std::string line = why;
+  if (!at.IsNull()) {
+    line += std::string(" at a ") + TopAbs::ShapeTypeToString(at.ShapeType());
+    Bnd_Box box;
+    BRepBndLib::Add(at, box);
+    if (!box.IsVoid()) {
+      line += " in " + told(box.CornerMin().XYZ()) + " to " + told(box.CornerMax().XYZ());
+    }
+  }
+  trace("the kernel's draft: " + line);
+  for (int f = 0; !at.IsNull() && f < body.face_count(); ++f) {
+    bool holds = body.face(f).IsSame(at);
+    for (TopExp_Explorer it(body.face(f), at.ShapeType()); it.More() && !holds; it.Next()) {
+      holds = it.Current().IsSame(at);
+    }
+    if (holds) {
+      trace("  held by " + primary_name(body, f));
+    }
+  }
+  char tilt[48];
+  std::snprintf(tilt, sizeof tilt, "%.10g rad", angle);
+  trace("  drafted by " + std::string(tilt) + ", pulled along " + told(pull.XYZ()));
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> numbered;
+  TopExp::MapShapes(body.occt(), TopAbs_FACE, numbered);
+  for (std::size_t i = 0; i < faces.size() && i < neutrals.size(); ++i) {
+    trace("  face " + std::to_string(numbered.FindIndex(body.face(faces[i]))) + "=" + primary_name(body, faces[i]) +
+          " about the plane through " + told(neutrals[i].Location().XYZ()) + " square to " +
+          told(neutrals[i].Axis().Direction().XYZ()));
+  }
+  std::string folder;
+#ifdef _MSC_VER
+  char* value = nullptr;
+  std::size_t length = 0;
+  if (_dupenv_s(&value, &length, "MITCAD_DRAFT_DUMP") == 0 && value != nullptr) {
+    folder = value;
+    std::free(value);
+  }
+#else
+  if (const char* value = std::getenv("MITCAD_DRAFT_DUMP")) {
+    folder = value;
+  }
+#endif
+  if (folder.empty()) {
+    return;
+  }
+  // Numbered within the process, under a stamp of the process's first dump.
+  static const std::string stamp = std::to_string(
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+          .count());
+  static std::atomic<int> count{0};
+  const std::string base = folder + "/draft-" + stamp + "-" + std::to_string(++count);
+  const auto write = [&base](const TopoDS_Shape& shape, const char* what) {
+    const std::string path = base + what;
+    trace((BRepTools::Write(shape, path.c_str()) ? "  wrote " : "  could not write ") + path);
+  };
+  write(body.occt(), "-input.brep");
+  if (!made.IsNull()) {
+    write(made, "-result.brep");
+  }
+}
 
 std::optional<ShapePtr> draft_past_features(const Shape& body, const std::vector<int>& faces,
                                             const std::vector<int>& drafted, double reach, const DraftOf& draft,

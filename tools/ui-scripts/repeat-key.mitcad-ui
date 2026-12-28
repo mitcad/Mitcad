@@ -5,8 +5,8 @@
 #   1. Extrude by E with the rectangle, 10 mm, Enter in its field is OK.
 #   2. No key bound (the default): Space in the 3D view repeats nothing.
 #   3. Keyboard Shortcuts: the search "last command" finds Repeat, whose
-#      row (3D View, Sketch) has no key; Space recorded for it in both
-#      contexts, OK saves it.
+#      row (3D View, Sketch, Drawing) has no key; Space recorded for it in
+#      every one, OK saves it.
 #   4. Space in the focused 3D view: Repeat Extrude, logged with its key;
 #      Space again while the repeated Extrude's panel is open starts
 #      nothing (Repeat is not available there); Esc cancels it.
@@ -49,19 +49,25 @@ wait-idle
 expect-no-log '^Repeat |^Command Extrude started'
 
 # 3. Keyboard Shortcuts: the search finds Repeat by its words; its row has
-# no key; Space given to it in the 3D View and Sketch contexts.
+# no key; Space given to it in the 3D View, Sketch and Drawing contexts.
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
 focus-widget shortcutSearch
 type 'last command'
 key Down
-wait-log '^Keyboard Shortcuts row: Repeat \| 3D View, Sketch \| \(none\)$'
+wait-log '^Keyboard Shortcuts row: Repeat \| 3D View, Sketch, Drawing \| \(none\)$'
 key Return
-wait-log '^Keyboard Shortcuts recording: Repeat \| 3D View, Sketch$'
+wait-log '^Keyboard Shortcuts recording: Repeat \| 3D View, Sketch, Drawing$'
 key space
-wait-log '^Keyboard Shortcuts key: Repeat \| 3D View, Sketch = Space$'
-wait-log '^Keyboard Shortcuts keys of Repeat: 3D View Space, Sketch Space$'
+# MitCad Default keeps its keys: the change goes into a copy (mitcad#7316).
+focus-dialog '^Save Shortcut Set As$'
+key Return
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts key: Repeat \| 3D View, Sketch, Drawing = Space$'
+wait-log '^Keyboard Shortcuts keys of Repeat: 3D View Space, Sketch Space, Drawing Space$'
 focus-widget shortcutSearch
 key Return
 wait-log '^Keyboard Shortcuts saved$'

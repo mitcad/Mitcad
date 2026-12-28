@@ -170,9 +170,9 @@ fn a_mirror_of_a_stepped_pattern_reflects_each_copy_with_its_values() {
     let mut opened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
     opened.recompute();
     assert_eq!(status(&opened, mirror), FeatureStatus::Ok);
-    assert_eq!(
-        spans(&boxes_of(&opened, mirror)),
-        spans(&boxes_of(&doc, mirror))
+    assert_spans(
+        &spans(&boxes_of(&opened, mirror)),
+        &spans(&boxes_of(&doc, mirror)),
     );
 }
 
@@ -252,10 +252,7 @@ fn a_mirror_of_a_pattern_with_distance_and_size_steps_keeps_each_copy_size() {
         (-20.0 - 119.0, 18.0, 9.0),
         (-40.0, 20.0, 10.0),
     ];
-    assert_eq!(got.len(), 3, "{got:?}");
-    for (a, b) in got.iter().zip(expected) {
-        assert!(near(a.0, b.0) && near(a.1, b.1), "{got:?}");
-    }
+    assert_spans(&got, &expected);
 }
 
 /// A 200 × 150 tray floor with corners rounded by 40, as the kernel gives
@@ -298,8 +295,9 @@ fn in_floor(x: f64, y: f64) -> bool {
 
 /// The tray (F2.b0, 200 × 150, its top face's edges the rounded floor's)
 /// and a 6 × 6 peg at (12, 12) raised 10 mm by F4; the pattern of the peg's
-/// feature (`boundary_pattern`) is a 22 × 15 grid 8.5 and 9.5 mm apart
-/// kept inside the floor.
+/// feature (`boundary_pattern`) is an 8 × 5 grid 24 and 33 mm apart kept
+/// inside the floor: two of its places lie within the floor's box but
+/// outside its rounded corners.
 fn tray_and_peg() -> (Document<MockKernel>, String) {
     let mut doc = Document::new(MockKernel::default());
     let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
@@ -348,22 +346,22 @@ fn tray_and_peg() -> (Document<MockKernel>, String) {
 fn boundary_pattern(floor: &str, suppressed: &[u32]) -> Value {
     json!({"type": "rectangular_pattern",
            "objects": {"type": "features", "features": ["F4"]},
-           "direction1": {"axis": axis("x"), "quantity": 22, "distance": 8.5},
-           "direction2": {"axis": axis("y"), "quantity": 15, "distance": 9.5},
+           "direction1": {"axis": axis("x"), "quantity": 8, "distance": 24},
+           "direction2": {"axis": axis("y"), "quantity": 5, "distance": 33},
            "distance_type": "spacing",
            "suppressed_elements": suppressed,
            "boundary": {"type": "face", "face": {"body": "F2.b0", "face": floor}}})
 }
 
-/// The copies inside the floor: element e = i + 22 j at (15 + 8.5 i, 15 +
-/// 9.5 j), the original's place (the middle of the peg's box) carried
+/// The copies inside the floor: element e = i + 8 j at (15 + 24 i, 15 +
+/// 33 j), the original's place (the middle of the peg's box) carried
 /// there.
 fn inside() -> Vec<u32> {
     let mut out = Vec::new();
-    for j in 0..15u32 {
-        for i in 0..22u32 {
-            let e = i + 22 * j;
-            let (x, y) = (15.0 + 8.5 * f64::from(i), 15.0 + 9.5 * f64::from(j));
+    for j in 0..5u32 {
+        for i in 0..8u32 {
+            let e = i + 8 * j;
+            let (x, y) = (15.0 + 24.0 * f64::from(i), 15.0 + 33.0 * f64::from(j));
             if e > 0 && in_floor(x, y) {
                 out.push(e);
             }
@@ -378,11 +376,9 @@ fn a_mirror_and_a_circular_pattern_of_a_bounded_pattern_repeat_only_the_copies_i
     let pattern = add(&mut doc, boundary_pattern(&floor, &[]));
     assert_eq!(status(&doc, pattern), FeatureStatus::Ok);
     let made = inside();
-    assert!(
-        made.len() > 200 && made.len() < 22 * 15 - 1,
-        "{}",
-        made.len()
-    );
+    // All of the grid but the original and the two places in the floor's
+    // rounded corners at the far side.
+    assert_eq!(made.len(), 8 * 5 - 1 - 2);
     assert_eq!(boxes_of(&doc, pattern).len(), made.len());
 
     // Mirrored across y = -20: y goes to -40 - y. One image of the peg and
@@ -440,7 +436,7 @@ fn a_bounded_pattern_shows_no_dot_where_it_makes_no_copy() {
     let points = shown["element_points"]
         .as_array()
         .unwrap_or_else(|| panic!("no element points: {shown}"));
-    assert_eq!(points.len(), 22 * 15);
+    assert_eq!(points.len(), 8 * 5);
     assert!(points[0].is_array(), "the original's: {shown}");
     let made = inside();
     assert!(made.contains(&1));

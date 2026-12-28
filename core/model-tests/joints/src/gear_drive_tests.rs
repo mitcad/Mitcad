@@ -274,25 +274,15 @@ fn a_set_that_cannot_be_assembled_is_refused_and_leaves_nothing() {
     let mut doc = Document::new(MockKernel::default());
     let components = doc.assembly().components.len();
     let depth = doc.undo_depth();
-    let refused = |doc: &mut Document<MockKernel>, drive: Value| {
-        doc.command(&json!({"cmd": "add_gear_drive", "drive": drive}).to_string())
-            .unwrap_err()
-            .to_string()
-    };
-    // 18 + 78 teeth do not divide by five planets.
-    let error = refused(&mut doc, planetary("ring", 5));
+    // 18 + 78 teeth do not divide by five planets. (Every type is checked by
+    // the same first line of the command; the other refusals are asserted
+    // beside the check, in core/model-api/src/gear_drives.rs.)
+    let drive = planetary("ring", 5);
+    let error = doc
+        .command(&json!({"cmd": "add_gear_drive", "drive": drive}).to_string())
+        .unwrap_err()
+        .to_string();
     assert!(error.contains("spaced evenly"), "{error}");
-    // Six planets of 30 teeth round 18 overlap.
-    let error = refused(&mut doc, planetary("ring", 6));
-    assert!(error.contains("touch each other"), "{error}");
-    let mut wide = planetary("ring", 3);
-    wide["sun_bore"] = json!(16);
-    let error = refused(&mut doc, wide);
-    assert!(error.contains("reaches its tooth roots"), "{error}");
-    let mut other = planetary("ring", 3);
-    other["teeth"] = json!([20, 30]);
-    let error = refused(&mut doc, other);
-    assert!(error.contains("takes no teeth"), "{error}");
     assert_eq!(doc.assembly().components.len(), components);
     assert_eq!(doc.undo_depth(), depth);
 }

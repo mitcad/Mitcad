@@ -381,6 +381,22 @@ fn a_library_box_inserted_with_options_keeps_its_hinge_within_the_options_limit(
         reopened.assembly().component(linked).unwrap().link,
         doc.assembly().component(linked).unwrap().link
     );
+
+    // Saved before the design's names were recorded (mitcad#7367), under a
+    // name the design has left behind: the source it keeps gives its own.
+    let mut file: Value = serde_json::from_str(&reopened.to_json()).unwrap();
+    let recorded = file.as_object_mut().unwrap().remove("linked_feature_names");
+    assert!(recorded.is_some(), "no names were recorded");
+    for feature in file["features"].as_array_mut().unwrap() {
+        if feature["uid"] == json!(hinge) {
+            feature["name"] = json!("Old hinge");
+        }
+    }
+    let mut reopened = Document::from_json(&file.to_string(), MockKernel::default()).unwrap();
+    reopened.set_link_resolver(Some(library.clone()));
+    let messages = reopened.update_links(None).unwrap();
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert_eq!(reopened.feature(hinge).unwrap().name, "Hinge");
 }
 
 #[test]
@@ -519,6 +535,10 @@ fn parts_inserted_with_options_take_the_options_limit_and_a_part_alone_no_hinge(
                "component": inserted.component.to_string(),
                "parameters": {"Open": "30 deg"}}),
     );
+    for part in [inserted.component, inserted.others[0].component] {
+        let options = doc.component_options(part).unwrap();
+        assert_eq!(options.parameters["Open"], "30 deg", "{part}");
+    }
     assert!(solved(&doc, hinge));
 
     // A part inserted alone: nothing to join it to.

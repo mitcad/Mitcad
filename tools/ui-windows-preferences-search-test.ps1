@@ -17,7 +17,7 @@ param(
   [string]$QtBin = '')
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 Ui-Init $App $Out $QtBin @{}
-$env:MITCAD_TEST_STEP_MS = '100'
+$env:MITCAD_TEST_STEP_MS = '50'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/preferences-search.mitcad-ui'
 # Closes Preferences once its search field is empty (Cancel: nothing changed).
 $env:MITCAD_TEST_PREFERENCES_DONE = 'Escape'

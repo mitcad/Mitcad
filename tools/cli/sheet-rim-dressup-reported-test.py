@@ -45,7 +45,7 @@ committed, saved into the work folder and reopened:
 - Fillet 0.5 mm constant, Tangent Chain on, the same: likewise;
 - Chamfer and Fillet 0.5 mm with Tangent Chain off, the two edges only: ok,
   the two edges gone and every other edge of their tangent chain still
-  there (the explicit picks respected);
+  there (the explicit picks respected), the body smaller;
 - Fillet 10 mm on the 2 mm sheet's rim (Tangent Chain on): refused, the
   person's message in words (no names or coordinates) with its places on
   the body (the limiting edge or face).
@@ -226,7 +226,7 @@ def rim_of(cli, work, design):
             chain |= set(group)
     print(f"the picked edges: {chosen[0]} and {chosen[1]} (the {outer} side), "
           f"their tangent chain {len(chain)} edges")
-    return chosen, chain, volume_of(bodies)
+    return chosen, chain, volume_of("rim", bodies)
 
 
 def chamfer(edges, size, chain):
@@ -240,19 +240,21 @@ def fillet(edges, size, chain):
         {"edges": edges, "size": {"type": "constant", "radius": size}, "tangent_chain": chain}]}
 
 
-def volume_of(bodies):
+def volume_of(case, bodies):
     """The body's volume in the answer of the bodies query."""
     for b in bodies if isinstance(bodies, list) else bodies.get("bodies", []):
         if b.get("uid") == BODY:
-            return b.get("volume")
-    return None
+            check(isinstance(b.get("volume"), (int, float)), f"{case}: {BODY} has no volume: {b}")
+            return b["volume"]
+    check(False, f"{case}: no body {BODY} in the bodies: {str(bodies)[:400]}")
 
 
-def builds(cli, work, design, case, definition, name, gone, kept):
+def builds(cli, work, design, case, definition, name, gone, kept, before):
     """The preview of `definition` ok, then committed (`name` ok), saved and
     reopened ok: the edges `gone` are no longer in the body, those `kept`
-    still are. The reopened design's edges and the body's volume are asked
-    of that reopening (one run, mitcad#4858); the volume is returned."""
+    still are, and the body is smaller than `before`. The reopened design's
+    edges and the body's volume are asked of that reopening (one run,
+    mitcad#4858)."""
     command = {"cmd": "add_feature", "def": definition}
     preview, _ = run(cli, work, case, design, [], preview=command)
     if preview.get("status") != "ok":
@@ -270,7 +272,8 @@ def builds(cli, work, design, case, definition, name, gone, kept):
     lost = sorted(e for e in kept if e not in after)
     if lost:
         explain(f"{case}: edges dressed that were not picked (Tangent Chain off): {lost}")
-    return volume_of(bodies)
+    after = volume_of(case, bodies)
+    check(after < before, f"{case}: the body's volume {after} is not below {before}")
 
 
 def main():
@@ -293,15 +296,14 @@ def main():
 
     if "chain" in parts:
         for case, make, name in (("chamfer-chain", chamfer, "Chamfer1"), ("fillet-chain", fillet, "Fillet1")):
-            after = builds(cli, work, design, case, make(picked, SIZE, True), name, chain, set())
-            if before is not None and after is not None:
-                check(after < before, f"{case}: the body's volume {after} is not below {before}")
+            builds(cli, work, design, case, make(picked, SIZE, True), name, chain, set(), before)
             print(f"ok   {name} {SIZE} mm with Tangent Chain on: the {len(chain)} rim edges dressed, "
                   f"previewed, committed, saved and reopened")
     for case, make, name in (("chamfer-picks", chamfer, "Chamfer1"), ("fillet-picks", fillet, "Fillet1")):
         # (`picks` both, each also a part of its own, mitcad#4915.)
         if "picks" in parts or case in parts:
-            builds(cli, work, design, case, make(picked, SIZE, False), name, set(picked), chain - set(picked))
+            builds(cli, work, design, case, make(picked, SIZE, False), name, set(picked), chain - set(picked),
+                   before)
             print(f"ok   {name} {SIZE} mm with Tangent Chain off: the two picked edges dressed, "
                   f"the {len(chain) - 2} other edges of their chain kept")
     if "too-big" not in parts:

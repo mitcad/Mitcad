@@ -515,8 +515,9 @@ fn a_sketch_and_a_dimension_on_a_footprint_follow_the_board_s_replacement() {
     let (mut doc, h) = on_header(&dir);
     let old_path = format!("{}/{}", h.board, h.header);
     assert_eq!(dimension_picks(&doc), picks_on(h.body, &old_path, &h.faces));
-    // What the view records it shows of J1, if anything.
+    // What the view records it shows of J1.
     let shown = recorded(&doc, &old_path).len();
+    assert!(shown > 0, "the view records J1's body");
 
     let reply = run(
         &mut doc,

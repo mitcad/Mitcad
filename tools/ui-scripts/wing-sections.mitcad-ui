@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: MIT
+# A wing of several sections built in the panel (mitcad#7196; app/COMMANDS.md
+# "Wing"), in an empty design:
+#   1. A second section added to the single panel and canceled: neither a
+#      body nor a parameter is left.
+#   2. The reference wing: three panels of 400, 350 and 250 mm with the
+#      stations NACA 2415, 2412, 2410 and 0010, a rounded tip and both halves.
+#      The table, the rows and the lines round the selected section go
+#      together, and the camera stays where it is through every preview. A
+#      click on a section's number in the view selects it and places nothing.
+#      No column of the table and no button under it is cut.
+#   3. OK: one body, the spans by the model, and the volume of the same wing
+#      made from its definition.
+#   4. The outer panel's chord along an ellipse and an elliptical tip that
+#      ends on the last panel's quarter chord line, which the view shows with
+#      the end point; the point by the model.
+# Run by tools/ui-wing-sections-test.sh (Linux),
+# tools/ui-windows-wing-sections-test.ps1 (Windows) and
+# tools/ui-macos-wing-sections-test.sh (macOS), in the Floating layout.
+expect-ever 'Browser arrow Root/Origin at' 30
+wait-idle
+
+# 1. One action away from a list, and no trace of it.
+mark
+command solid.wing
+expect-log '^Command Wing started' 30
+click-logged '^Browser arrow Root/Origin at '
+wait-idle 60
+expect-log '^Browser Root/Origin/XY at ' 10
+mark
+click-logged '^Browser Root/Origin/XY at '
+wait-log '^Preview Wing: ok' 30
+wait-idle
+expect-no-log '^Panel Wing input (sections|section_name|root_name) at [0-9]+,[0-9]+$'
+screenshot '${MITCAD_TEST_WORK}/wing-sections-single.png'
+mark
+click-logged '^Panel Wing action add_section[.]0 at '
+wait-log '^Wing: sections row 2 of 2$' 30
+wait-log '^Preview Wing: ok' 30
+expect-log '^Wing section p2 highlighted: 2 lines$' 10
+wait-idle
+expect-input-text span '^200([.]0+)? ?mm$'
+expect-choice-text tip_shape '^Same as Previous Station$'
+mark
+button '^Cancel$'
+wait-log '^Command Wing cancelled' 30
+wait-idle
+expect-model-text '{"query":"bodies"}' '0' '^null$'
+expect-model-text '{"query":"parameters"}' '0' '^null$'
+
+# 2. The reference wing. A section's rows are filled from the last one up,
+# as in wing.mitcad-ui.
+mark
+command solid.wing
+expect-log '^Command Wing started' 30
+click-logged '^Browser Root/Origin/XY at '
+wait-log '^Preview Wing: ok' 30
+wait-idle
+capture-view-height height
+capture-view-target target
+mark
+click-logged '^Panel Wing action add_section[.]0 at '
+wait-log '^Wing: sections row 2 of 2$' 30
+wait-idle
+mark
+click-logged '^Panel Wing action section_actions[.]0 at '
+wait-log '^Wing: sections row 3 of 3$' 30
+expect-log '^Wing section p3 highlighted: 2 lines$' 30
+wait-idle
+# The outer panel, its station driven by its own incidence.
+qt-choice input_tip_shape 'Own Profile'
+wait-idle
+type-in '^Panel Wing input tip_designation at ' 'NACA 0010'
+mark
+qt-choice input_angle_driver 'Incidence'
+wait-log '^Panel Wing input station_incidence_angle at [0-9]+,[0-9]+$' 10
+type-in '^Panel Wing input station_incidence_angle at ' '-2 deg'
+type-in '^Panel Wing input dihedral_angle at ' '12 deg'
+type-in '^Panel Wing input sweep_angle at ' '25 deg'
+mark
+click-logged '^Panel Wing input chord_as_before at '
+wait-log '^Wing: Same Chord as Before = off$' 10
+type-in '^Panel Wing input tip_chord at ' '150 mm'
+type-in '^Panel Wing input span at ' '250 mm'
+type-in '^Panel Wing input station_name at ' 'Tip'
+type-in '^Panel Wing input section_name at ' 'Outer'
+wait-idle
+# The middle one, chosen in the table.
+mark
+click-logged '^Panel Wing input sections=2 at '
+wait-log '^Wing: sections row 2 of 3$' 10
+expect-log '^Wing section p2 highlighted: 2 lines$' 30
+wait-idle
+expect-input-text section_name '^$'
+expect-choice-text angle_driver '^Twist$'
+qt-choice input_tip_shape 'Own Profile'
+wait-idle
+type-in '^Panel Wing input tip_designation at ' 'NACA 2410'
+type-in '^Panel Wing input twist_angle at ' '-2 deg'
+type-in '^Panel Wing input dihedral_angle at ' '5 deg'
+type-in '^Panel Wing input sweep_angle at ' '10 deg'
+mark
+click-logged '^Panel Wing input chord_as_before at '
+wait-log '^Wing: Same Chord as Before = off$' 10
+type-in '^Panel Wing input tip_chord at ' '200 mm'
+type-in '^Panel Wing input span at ' '350 mm'
+type-in '^Panel Wing input section_name at ' 'Middle'
+wait-idle
+# The inner one and the root.
+mark
+click-logged '^Panel Wing input sections=1 at '
+wait-log '^Wing: sections row 1 of 3$' 10
+wait-idle
+qt-choice input_tip_shape 'Own Profile'
+wait-idle
+type-in '^Panel Wing input tip_designation at ' 'NACA 2412'
+type-in '^Panel Wing input root_designation at ' 'NACA 2415'
+type-in '^Panel Wing input root_station_incidence at ' '2 deg'
+type-in '^Panel Wing input root_station_chord at ' '300 mm'
+type-in '^Panel Wing input dihedral_angle at ' '2 deg'
+type-in '^Panel Wing input tip_chord at ' '260 mm'
+type-in '^Panel Wing input span at ' '400 mm'
+type-in '^Panel Wing input section_name at ' 'Inner'
+wait-idle
+# The tip's own values only; both halves.
+mark
+qt-choice input_wingtip 'Rounded'
+wait-log '^Panel Wing input wingtip_extension at [0-9]+,[0-9]+$' 10
+expect-no-log '^Panel Wing input wingtip_(sweep_angle|chord_ratio|height|offset) at [0-9]+,[0-9]+$'
+type-in '^Panel Wing input wingtip_extension at ' '20 mm'
+mark
+qt-choice input_symmetry 'Both Halves'
+wait-log '^Preview Wing: ok' 60
+wait-idle
+expect-ever '^Panel Wing options sections: .*Inner, 400 mm, 260 mm [|] .*Middle, 350 mm, 200 mm [|] .*Outer, 250 mm, 150 mm$' 10
+# Selecting goes through the rows, and nothing moved the camera.
+mark
+click-logged '^Panel Wing input sections=3 at '
+wait-log '^Wing: sections row 3 of 3$' 10
+expect-log '^Wing section p3 highlighted: 2 lines$' 30
+wait-idle
+expect-input-text section_name '^Outer$'
+expect-input-text span '^250([.]0+)? ?mm$'
+expect-input-text tip_designation '^NACA 0010$'
+expect-view-zoom ${height} unchanged
+expect-view-pan ${target} unchanged
+# The whole wing in the view from here on, the selected section's lines and
+# the numbered dots with it.
+command view.fit
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/wing-sections-reference.png'
+# A click on a section's number in the view selects its row, also while
+# Place On takes the picks: the wing stays where it is, and so does the
+# camera. The outer section's number was the filled one.
+click-logged '^Panel Wing input at at '
+wait-idle
+capture-view-height fitted
+capture-view-target middle
+expect-ever '^Manipulator Wing sections[.]3 "3" at ' 10
+mark
+click-logged '^Manipulator Wing sections[.]1 [(]off[)] "1" at '
+wait-log '^Manipulator Wing sections[.]1 toggled$' 10
+wait-log '^Wing: sections row 1 of 3$' 10
+expect-log '^Wing section p1 highlighted: 2 lines$' 30
+expect-log '^Manipulator Wing sections[.]1 "1" at ' 10
+wait-idle
+expect-input-text section_name '^Inner$'
+expect-input-text span '^400([.]0+)? ?mm$'
+expect-no-log '^Place Wing: '
+expect-view-zoom ${fitted} unchanged
+expect-view-pan ${middle} unchanged
+screenshot '${MITCAD_TEST_WORK}/wing-sections-picked.png'
+
+# 3. The wing. Two times 1000 mm of panels and 20 mm of tip.
+mark
+button '^OK$'
+wait-log '^Added wing [(]New Body[)], 3 sections, span 1000, root NACA 2415, wingtip rounded, symmetry both$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"bodies"}' '1' '^null$'
+capture-model-number half '{"query":"wing_info","uid":"F1"}' half_span
+expect-near ${half} 1000 0 1e-6
+capture-model-number wingspan '{"query":"wing_info","uid":"F1"}' wingspan
+expect-near ${wingspan} 2040 0 1e-6
+capture-model-number volume '{"query":"properties","bodies":["F1.b0"]}' total.volume
+model-command '{"cmd":"add_feature","def":{"type":"wing","plane":"xy","root_chord":"300 mm","incidence_angle":"2 deg","root_profile":{"type":"naca_four_digit","camber_ratio":"2 %","camber_position_ratio":"40 %","thickness_ratio":"15 %"},"sections":[{"id":"p1","span":"400 mm","dihedral_angle":"2 deg","chord":"260 mm","incidence_angle":"2 deg","profile":{"type":"naca_four_digit","camber_ratio":"2 %","camber_position_ratio":"40 %","thickness_ratio":"12 %"}},{"id":"p2","span":"350 mm","sweep_angle":"10 deg","dihedral_angle":"5 deg","chord":"200 mm","incidence_angle":"0 deg","profile":{"type":"naca_four_digit","camber_ratio":"2 %","camber_position_ratio":"40 %","thickness_ratio":"10 %"}},{"id":"p3","span":"250 mm","sweep_angle":"25 deg","dihedral_angle":"12 deg","chord":"150 mm","incidence_angle":"-2 deg","profile":{"type":"naca_four_digit","camber_ratio":"0 %","camber_position_ratio":"0 %","thickness_ratio":"10 %"}}],"wingtip":{"type":"rounded","extension":"20 mm"},"symmetry":"both","operation":"new_body"}}'
+wait-idle
+capture-model-number same '{"query":"properties","bodies":["F2.b0"]}' total.volume
+expect-near ${volume} ${same} 1e-6 0
+
+# 4. An elliptical chord and an aligned tip.
+command edit.undo
+wait-idle
+mark
+dblclick-logged '^Timeline Wing1 at '
+wait-log '^Editing F1 with Wing$' 30
+wait-log '^Preview Wing: ok' 60
+wait-idle
+mark
+click-logged '^Panel Wing input sections=3 at '
+wait-log '^Wing: sections row 3 of 3$' 10
+wait-idle
+expect-choice-text chord_distribution '^Linear$'
+mark
+qt-choice input_chord_distribution 'Elliptical'
+wait-log '^Preview Wing: ok' 60
+expect-log '^Wing section p3 highlighted: 2 lines$' 30
+wait-idle
+# The places on the arc are a split's alone.
+expect-no-log '^Panel Wing input chord_arc_(start|end) at [0-9]+,[0-9]+$'
+screenshot '${MITCAD_TEST_WORK}/wing-sections-elliptical.png'
+mark
+qt-choice input_wingtip 'Elliptical'
+wait-log '^Panel Wing input wingtip_alignment at [0-9]+,[0-9]+$' 10
+wait-idle
+expect-choice-text wingtip_alignment '^None$'
+expect-log '^Panel Wing input wingtip_termination_ratio at [0-9]+,[0-9]+$' 10
+mark
+qt-choice input_wingtip_alignment 'Quarter Chord'
+wait-log '^Preview Wing: ok' 60
+wait-log '^Wing tip aligned: a line of [0-9]+ points$' 30
+expect-log '^Pick marker Wing Tip Point world ' 10
+wait-idle
+# The choice's own scrolling logs the places before it: the hidden ones after.
+expect-log '^Panel Wing input wingtip_termination_ratio at [0-9-]+,[0-9-]+ [(]hidden[)]$' 10
+expect-log '^Panel Wing input wingtip_alignment_ratio at [0-9-]+,[0-9-]+ [(]hidden[)]$' 10
+expect-no-log '^Value box Wing .* lies over a dot or its label$'
+screenshot '${MITCAD_TEST_WORK}/wing-sections-alignment.png'
+mark
+button '^OK$'
+wait-log '^Edited F1' 60
+wait-idle
+expect-model-text '{"query":"wing_info","uid":"F1"}' 'panels.2.chord_distribution' '^elliptical$'
+expect-model-text '{"query":"wing_info","uid":"F1"}' 'panels.1.chord_distribution' '^linear$'
+# 350 tan 10 degrees and 250 tan 25 degrees aft at the last station, and
+# 20 tan 25 degrees more at the tip's end.
+capture-model-number aft '{"query":"wing_info","uid":"F1"}' tip_alignment.end_point.0
+expect-near ${aft} 187.617511 0 1e-5
+capture-model-number out '{"query":"wing_info","uid":"F1"}' tip_alignment.end_point.2
+expect-near ${out} 1020 0 1e-6
+# Every column of the table and every button under it was inside the panel.
+expect-never '^Panel Wing inputs clipped: .*(columns|buttons) [(]'
+expect-never 'OCCT view event failed|TestDriver: FAIL|Failed features: [^n]'

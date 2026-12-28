@@ -13,7 +13,8 @@
 //! flexible occurrences (mitcad#6507), which follow renames there too
 //! (mitcad#6508). So do simulation studies (`document/follow_studies.rs`),
 //! and renames reach Isolate, the light bulbs of Display States, analyses,
-//! explode views and contact sets as well (mitcad#6512), and unselectable
+//! explode views and contact sets as well (mitcad#6512), the bodies of
+//! accepted overlaps follow both (mitcad#7242), and unselectable
 //! items and the shown origins of occurrences (mitcad#6520). The places where
 //! sketches were made follow the moves there (mitcad#6523). Reparent Occurrence, Move Features into a Component
 //! (also with an explicit destination, mitcad#2555, and Move History into
@@ -28,6 +29,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::DocState;
+use super::accepted_overlaps::follow_overlaps;
 use super::analysis_references::{RenamedAnalysis, follow_analysis};
 use super::comments::Comment;
 use super::copy::Standing;
@@ -126,6 +128,8 @@ impl DocState {
                 }
                 // Selection set members (mitcad#2219).
                 self.follow_set_paths(old, new);
+                // Accepted overlaps' bodies (mitcad#7242).
+                self.follow_overlap_paths(old, new);
                 // Point clouds placed in it or below it (mitcad#2265): the
                 // placement is in the component, which stays where it is in
                 // the design, so the points do too.
@@ -339,6 +343,7 @@ impl DocState {
     /// kept with its new names stays as it was, and says what is gone.
     fn rename_analyses(&mut self, rename: &dyn Fn(&mut Value) -> bool, standing: &Standing) {
         let mut analyses = std::mem::take(&mut self.analyses);
+        let mut overlaps = std::mem::take(&mut self.accepted_overlaps);
         let stays = |old: BodyUid, new: BodyUid| {
             standing.owner(old).is_some_and(|owner| {
                 self.assembly.exists(owner)
@@ -359,6 +364,9 @@ impl DocState {
                 *analysis = was;
             }
         }
+        // The bodies of accepted overlaps (mitcad#7242), as a check's.
+        follow_overlaps(&mut overlaps, &change);
+        self.accepted_overlaps = overlaps;
         self.analyses = analyses;
     }
 }

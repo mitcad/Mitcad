@@ -24,7 +24,7 @@ mkdir -p "$UI_OUT/files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=70 \
+MITCAD_TEST_STEP_MS=70 \
   MITCAD_TEST_INPUT=$here/ui-scripts/new-component-fillets.mitcad-ui \
   ui_run_app new-component-fillets --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/new-component-fillets.mitcad"
 ui_expect_log 'Timeline feature colors: ' 'the timeline logs its colour marks'

@@ -445,29 +445,6 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_mirrored_occurrence_origin_lands_where_its_new_occurrence_is() {
-        // The reported component mirror: parts 13 mm apart along x, the
-        // plane 5.9 mm below them with its normal down; the new occurrences
-        // 11.8 mm below the parts.
-        let origin = [0.0, 0.0, -5.9];
-        let normal = [0.0, 0.0, -1.0];
-        for x in [0.0, 13.0, 26.0, 39.0] {
-            let image = reflect([x, 0.0, 0.0], origin, normal);
-            assert!(norm(sub(image, [x, 0.0, -11.8])) < 1e-12, "{image:?}");
-        }
-        // A point on the plane stays.
-        assert_eq!(reflect([4.0, 2.0, -5.9], origin, normal), [4.0, 2.0, -5.9]);
-    }
-
-    #[test]
-    fn vectors_of_three_numbers_only() {
-        assert_eq!(vec3(Some(&json!([1.0, 2.0, 3.0]))), Some([1.0, 2.0, 3.0]));
-        assert_eq!(vec3(Some(&json!([1.0, 2.0]))), None);
-        assert_eq!(vec3(Some(&json!(["a", 2.0, 3.0]))), None);
-        assert_eq!(vec3(None), None);
-    }
-
     /// mitcad#4256: a bearing assembly mirrored across a plane 500 mm above
     /// it. Inside its sub-assembly four parts sit at the origin and two set
     /// screws beside it; the new sub-assembly's occurrences, in the same

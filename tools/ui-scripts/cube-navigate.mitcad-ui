@@ -23,6 +23,10 @@
 #      (its fallback below the rows): the controls in the corner, panning.
 #   8. The cube moved to the lower left: the controls go with it and pan;
 #      Reset Cube Position.
+# After a step that moves or resizes the cube the script waits for
+# "Orientation cube at rest: <place>, <size> %", logged after the cube's
+# places at that place and size (mitcad#7184): a line of the places alone can
+# be the last ones before the step.
 # Run by tools/ui-cube-navigate-test.sh (Linux),
 # tools/ui-windows-cube-navigate-test.ps1 and tools/ui-macos-cube-navigate-test.sh.
 wait-idle 30
@@ -98,7 +102,7 @@ wait-log '^Context menu Cube Size: 75 % \| 100 % \| 125 % \| 150 %$'
 popup 'Cube Size/75 %'
 wait-log '^Orientation cube size 75 %$'
 wait-log '^Orientation cube navigation controls 75 %: 16x16 icon 10; clear by [1-9][0-9]* px, inside the corner$'
-wait-log '^Orientation cube front at ' 30
+wait-log '^Orientation cube at rest: top-right 0 0, 75 %$' 30
 wait-idle
 mark
 drag-from '^Orientation cube Pan control at ' 40 20
@@ -111,7 +115,7 @@ wait-log '^Context menu Cube Size: '
 popup 'Cube Size/150 %'
 wait-log '^Orientation cube size 150 %$'
 wait-log '^Orientation cube navigation controls 150 %: 33x33 icon 21; clear by [1-9][0-9]* px, inside the corner$'
-wait-log '^Orientation cube front at ' 30
+wait-log '^Orientation cube at rest: top-right 0 0, 150 %$' 30
 wait-idle
 mark
 drag-from '^Orientation cube Zoom control at ' 0 50
@@ -124,6 +128,7 @@ wait-log '^Context menu Cube Size: '
 popup 'Cube Size/100 %'
 wait-log '^Orientation cube size 100 %$'
 wait-log '^Orientation cube navigation controls 100 %: 22x22 icon 14; clear by [1-9][0-9]* px, inside the corner$'
+wait-log '^Orientation cube at rest: top-right 0 0, 100 %$' 30
 wait-idle
 
 # 5. The Command card on the upper right.
@@ -212,11 +217,20 @@ focus-main
 wait-log '^Preferences: compact view off$'
 wait-idle
 
-# 8. The cube moved to the lower left, then reset.
+# 8. The cube moved to the lower left, then reset. The message band's row
+# freed first (mitcad#7184): the last hint ("Command canceled.") may still
+# show, and as it fades the corner at the bottom moves down by the row, under
+# the pointer that goes to its logged place. The test's own hint takes its
+# place and is cleared.
+mark
+test-status-message hint 'The cube moves to the lower left'
+test-status-message hint ''
+wait-log '^Message band freed: hint The cube moves to the lower left \(cleared\)$'
+wait-idle
 mark
 drag-cube bottom-left 0 0 handle
 wait-log '^Orientation cube moved to bottom-left 0 0$'
-wait-log '^Orientation cube front at ' 30
+wait-log '^Orientation cube at rest: bottom-left 0 0, 100 %$' 30
 wait-idle
 expect-ever '^Orientation cube navigation controls 100 %: 22x22 icon 14; clear by [1-9][0-9]* px, inside the corner$'
 expect-cube-place bottom-left 0 0

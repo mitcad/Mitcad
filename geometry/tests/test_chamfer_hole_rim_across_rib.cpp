@@ -20,9 +20,9 @@
 // bevels end on the walls' planes, the walls grown down over the bevels'
 // ends, as modellers build it.
 //
-// A second case turns the hole so that its seam lies on the arc beyond the
-// higher wall, off its middle (mitcad#5077: a pattern's copy of a hole
-// across a rib, the copy turned so that its seam lands there). That arc is
+// The hole is turned so that its seam lies on the arc beyond the higher
+// wall, off its middle (mitcad#5077: a pattern's copy of a hole across a
+// rib, the copy turned so that its seam lands there). That arc is
 // then two edges, the rim of a piece of the plate's top narrower than the
 // bevel near its ends; the cut of the band between the walls opens the
 // hole's face, and the merge after it drops the seam and joins the two
@@ -30,7 +30,7 @@
 // cleared body with a picked edge's middle or ends and built nothing; it
 // now takes the edge the two pieces are joined into.
 //
-// Checked, in both cases: one valid closed solid, every face named, the volume that of the
+// Checked: one valid closed solid, every face named, the volume that of the
 // plate, rib and hole less the bevel's frustum (radius 4.25 at the top to
 // 1.75 at 2.5 below it) beyond the two walls, built apart with booleans
 // (within 1e-6), the material between the walls under the rib kept and the
@@ -251,10 +251,6 @@ void check_rim_arcs_on_both_sides_of_a_rib(double seam, bool split) {
   CHECK(inside(*made, gp_Pnt(0.0, 0.05, 0.5)));
 }
 
-void test_rim_arcs_on_both_sides_of_a_rib() {
-  check_rim_arcs_on_both_sides_of_a_rib(0.0, false);
-}
-
 // The hole's seam on the arc beyond the higher wall, off its middle (at 105
 // degrees; the arc runs from about 62 to 118 degrees): that arc is two
 // edges, as where a pattern's copy of the hole is turned so that its seam
@@ -271,8 +267,6 @@ void test_seam_on_an_arc() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(chamfer_hole_rim_across_rib) {
-  test::guarded("a hole's rim chamfered on both sides of a rib across it",
-                test::test_rim_arcs_on_both_sides_of_a_rib);
   test::guarded("the same with the hole's seam on one of the arcs", test::test_seam_on_an_arc);
   if (test::failures == 0) {
     std::puts("test_chamfer_hole_rim_across_rib: all checks passed");

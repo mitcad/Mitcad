@@ -51,7 +51,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "drafting_erase", "drawing": "D1", "handles": ["2A"]}]
         }),
         "drafting_units" => json!({
-            "description": "Sets a drawing's 2D drafting unit and formats (mitcad#4900) in one undo step: the unit its model space's lengths are in, which the drafting commands and queries take and give (a sheet's paper space stays in millimetres), and how lengths and angles are typed and shown. The values stay as they are. Fields left out keep theirs. Result: drawing, units.",
+            "description": "Sets a drawing's 2D drafting unit and formats (mitcad#4900) in one undo step: the unit its model space's lengths are in, which the drafting commands and queries take and give (a sheet's paper space stays in millimeters), and how lengths and angles are typed and shown. The values stay as they are. Fields left out keep theirs. Result: drawing, units.",
             "properties": {
                 "drawing": drawing,
                 "unit": {"type": "string", "enum": ["unitless", "inches", "feet", "miles", "millimeters", "centimeters", "meters", "kilometers", "microinches", "mils", "yards", "angstroms", "nanometers", "microns", "decimeters", "decameters", "hectometers", "gigameters", "astronomical_units", "light_years", "parsecs", "us_survey_feet", "us_survey_inches", "us_survey_yards", "us_survey_miles"], "description": "The unit"},

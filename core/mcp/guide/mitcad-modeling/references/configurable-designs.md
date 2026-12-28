@@ -89,7 +89,9 @@ components", "Mount frames").
   `set_occurrence_parameters`.
 - Place it on another design's mount frame with `insert_component`'s
   `mount`; the `mount_preview` query with the same fields shows the
-  placement first.
+  placement first. When it has several ends and you do not know which goes
+  there, give `"frame_choice": "fit"` instead of `frame`: the answer says
+  which end it took and why.
 - A large printed result can be cut for the printer with
   `split_for_bed` ([3d-printing](3d-printing.md)).
 

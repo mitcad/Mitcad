@@ -2,11 +2,12 @@
 //! The threads on copies of a linked body (mitcad#6615) with the mock
 //! kernel, whose cylinders and cones are given by the faces' names
 //! (`MockKernel::face_cylinders`, `face_cones`): a copy has the thread where
-//! the copy is, also cut shorter; a modelled thread, a tapering one and a
-//! cone at a thread's end are on the copy as on the original; one whose face
-//! is gone, one that is scaled and one of a link without a record say why
-//! they have none; and one threaded here has that thread. The joints with
-//! the kernel are `cli.interference_cosmetic_threads` and
+//! the copy is, also cut shorter; a modelled thread and a tapering one are
+//! on the copy as on the original; one whose face is gone and one of a link
+//! without a record say why they have none; and one threaded here has that
+//! thread. A scaled one has the size of its series that suits it, or says
+//! why it has none (mitcad#7033). The joints with the kernel are
+//! `cli.interference_cosmetic_threads` and
 //! `cli.interference_modeled_threads`.
 
 use std::collections::BTreeSet;
@@ -20,7 +21,7 @@ use mitcad_model::ids::BodyUid;
 use mitcad_model::kernel::{Axis, ConeFace, Cylinder};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::thread_mates::{ResolvedThread, ThreadProblem};
-use mitcad_model::{Document, FeatureStatus, FileFormat, InsertOptions};
+use mitcad_model::{Document, FeatureStatus, FileFormat, InsertOptions, LinkedThreads};
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
@@ -213,6 +214,18 @@ fn is_moved(copy: &ResolvedThread, original: &ResolvedThread) {
     back.reach_end = original.reach_end;
     back.on.clone_from(&original.on);
     back.on_grooves.clone_from(&original.on_grooves);
+    // (A modelled thread's bore or shaft goes with it, mitcad#7221.)
+    for (copied, made) in copy
+        .wall
+        .iter()
+        .flatten()
+        .zip(original.wall.iter().flatten())
+    {
+        let moved = [made[0] + 30.0, made[1], made[2]];
+        assert!(mitcad_vec3::distance(*copied, moved) < 1e-9, "{copy:?}");
+    }
+    assert_eq!(copy.wall.is_some(), copy.modeled.is_some());
+    back.wall = original.wall;
     assert_eq!(&back, original);
 }
 
@@ -363,31 +376,6 @@ fn a_tapering_thread_is_on_the_copy_as_on_the_original() {
 }
 
 #[test]
-fn a_thread_reaches_into_a_cone_at_the_copys_end_as_at_the_originals() {
-    let (mut doc, rod, face) = linked_rod("copied-thread-ends");
-    let (copy, copied) = patterned(&mut doc, rod, &face, json!({}));
-    round(&doc, &copied, 30.0, 20.0);
-    // (On every outside thread of the mock.)
-    for (long, reached) in [(1.2, 1.2), (4.0, 1.5)] {
-        let cone = EndCone {
-            junction: 20.0,
-            near: 20.0,
-            far: 20.0 + long,
-            slope: 1.0,
-        };
-        doc.kernel().end_cones.replace(vec![(false, cone)]);
-        let on_copy = thread_on(&doc, copy);
-        assert_eq!(on_copy.end, [30.0, 0.0, 20.0]);
-        assert!(
-            (on_copy.reach_end[2] - 20.0 - reached).abs() < 1e-9,
-            "{on_copy:?}"
-        );
-        assert_eq!(on_copy.reach_start, on_copy.start);
-        is_moved(&on_copy, &thread_on(&doc, rod));
-    }
-}
-
-#[test]
 fn a_copy_threaded_here_has_that_thread_only() {
     let (mut doc, rod, face) = linked_rod("rethreaded-linked-threads");
     let (copy, copied) = patterned(&mut doc, rod, &face, json!({}));
@@ -429,21 +417,95 @@ fn a_copy_without_its_thread_says_why() {
     // Its face is no cylinder any more (none given for its name).
     let (copy, _) = patterned(&mut doc, rod, &face, json!({}));
     assert_eq!(known(&doc, copy), (vec![], vec![ThreadProblem::FaceGone]));
-    // A scaled one.
-    let about = json!({"scale": 0.5, "scale_center": {"type": "origin"}});
-    let (scaled, copied) = patterned(&mut doc, rod, &face, about);
-    round(&doc, &copied, 30.0, 10.0);
+    // A scaled one no size of its series is small enough for: 0.5 mm.
+    let (scaled, copied) = patterned(&mut doc, rod, &face, scaled_by(0.05));
+    round_at(&doc, &copied, [30.0, 0.0, 0.0], 0.25, 1.0);
     assert_eq!(known(&doc, scaled), (vec![], vec![ThreadProblem::Scaled]));
     // A link without the record.
+    let old = with_records(&doc, |_| None);
+    assert_eq!(known(&old, copy), (vec![], vec![ThreadProblem::NotRead]));
+}
+
+/// A pattern's `scale`, about the origin where the rod stands.
+fn scaled_by(factor: f64) -> Value {
+    json!({"scale": factor, "scale_center": {"type": "origin"}})
+}
+
+/// The document with the records of its linked bodies' threads made `into`.
+fn with_records(
+    doc: &Document<MockKernel>,
+    into: impl Fn(LinkedThreads) -> Option<LinkedThreads>,
+) -> Document<MockKernel> {
     let mut state = doc.state().clone();
     for feature in &mut state.features {
         if let FeatureDef::Base(base) = &mut Arc::make_mut(feature).def {
             for source in base.bodies.iter_mut().filter_map(|b| b.source.as_mut()) {
-                source.threads = None;
+                source.threads = source.threads.take().and_then(&into);
             }
         }
     }
     let mut old = Document::from_state(MockKernel::default(), state);
     old.recompute();
+    old
+}
+
+#[test]
+fn a_scaled_copy_has_the_size_of_its_series_that_suits_it() {
+    let (mut doc, rod, face) = linked_rod("scaled-linked-threads");
+    let (copy, copied) = patterned(&mut doc, rod, &face, scaled_by(0.5));
+    round_at(&doc, &copied, [30.0, 0.0, 0.0], 2.5, 10.0);
+    // A countersink's cone counts by the copy's own pitch.
+    let cone = EndCone {
+        junction: 10.0,
+        near: 10.0,
+        far: 14.0,
+        slope: 1.0,
+    };
+    doc.kernel().end_cones.replace(vec![(false, cone)]);
+    let thread = thread_on(&doc, copy);
+    assert_eq!(
+        (thread.designation.as_str(), thread.class.as_str()),
+        ("M5x0.8", "6g")
+    );
+    assert_eq!((thread.major, thread.pitch), (5.0, 0.8));
+    let close = |a: [f64; 3], b: [f64; 3]| assert!(mitcad_vec3::distance(a, b) < 1e-9, "{a:?}");
+    close(thread.start, [30.0, 0.0, 0.0]);
+    close(thread.end, [30.0, 0.0, 10.0]);
+    close(thread.reach_end, [30.0, 0.0, 10.8]);
+    assert!((thread.face_diameter - 5.0).abs() < 1e-9);
+    doc.kernel().end_cones.replace(vec![]);
+    // The view draws it so, and the original as it was.
+    let listed = drawn(&doc, copy);
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert_eq!(listed[0]["designation"], "M5x0.8");
+    assert_eq!(listed[0]["major_diameter"], 5.0);
+    assert_eq!(listed[0]["radius"], 2.5);
+    assert_eq!(drawn(&doc, rod)[0]["designation"], "M10x1.5");
+    // A mirror's copy of it has it too.
+    let mirror = add(
+        &mut doc,
+        json!({"type": "mirror", "objects": {"type": "bodies", "bodies": [copy]}, "plane": "yz"}),
+    );
+    round_at(
+        &doc,
+        &format!("{mirror}:inst1({copied})"),
+        [-30.0, 0.0, 0.0],
+        2.5,
+        10.0,
+    );
+    let image: BodyUid = format!("{mirror}.b0").parse().unwrap();
+    assert_eq!(thread_on(&doc, image).designation, "M5x0.8");
+    // A record made before the sizes given were kept: the body's own thread
+    // is known, the scaled copy's not.
+    let old = with_records(&doc, |mut threads| {
+        threads.revision = 2;
+        for thread in &mut threads.cosmetic {
+            thread.given = None;
+        }
+        Some(threads)
+    });
+    round(&old, &face, 0.0, 20.0);
+    round_at(&old, &copied, [30.0, 0.0, 0.0], 2.5, 10.0);
+    assert_eq!(thread_on(&old, rod).designation, "M10x1.5");
     assert_eq!(known(&old, copy), (vec![], vec![ThreadProblem::NotRead]));
 }

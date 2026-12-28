@@ -25,6 +25,11 @@ wait-idle
 mark
 command inspect.measure
 expect-log '^Command Measure started'
+# Measure's card lies over Frame's box after the first fit (mitcad#5991):
+# fitted again into the room the card leaves.
+wait-idle
+command view.fit
+wait-idle
 click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] in O1 at ' ctrl
 wait-log '^Measure Selection 1: 1 edge'
 mark

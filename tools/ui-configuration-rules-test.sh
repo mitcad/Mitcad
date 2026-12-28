@@ -57,6 +57,16 @@ drag() {
   ui_drag_logged "Rule palette $1" "Rule canvas $2"
 }
 
+# expect_unmarked "rule" "description": the list's last line of the rule has
+# no mark. The list logs a row only when its state changes, and the rename
+# of the still empty rule has logged this one already.
+expect_unmarked() {
+  local last
+  last=$(grep -o "Rules row $1: .*" "$UI_LOG" | tail -1)
+  [ "$last" = "Rules row $1: enabled, ok" ] || ui_fail "$2: ${last:-no line of the row}"
+  echo "ok   $2"
+}
+
 # expect_none "text" "description": nothing logged since the mark contains it.
 expect_none() {
   [ "$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -cF -- "$1")" = 0 ] || ui_fail "$2: '$1' was logged"
@@ -108,7 +118,7 @@ ui_step "type the then"                  xdotool type --delay 40 "then Length ma
 ui_step "Enter"                          ui_key Return
 ui_expect_new "Rules saved: Edit Black is short as text" "the two lines are saved"
 ui_expect_new "Rule as text Black is short: when Color == 'Black' / then Length max 1000 mm" "the rule as text"
-ui_expect_log "Rules row Black is short: enabled, ok" "no mark in the list"
+expect_unmarked "Black is short" "no mark in the list"
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 ui_mark
 ui_step "select all"                     ui_key ctrl+a
@@ -193,7 +203,7 @@ ui_step "Left"                           ui_key Left
 ui_step "Shift+F10"                      ui_key shift+F10
 ui_expect_new "Context menu: " "the context menu opens from the keyboard"
 ui_step "Esc"                            ui_key Escape
-ui_expect_log "Rules row Not too long: enabled, ok" "the rule is listed without a mark"
+expect_unmarked "Not too long" "the rule is listed without a mark"
 ui_mark
 ui_step "Alt+K (Check Rules)"            ui_key alt+k
 ui_expect_new "Check Rules never allowed: Length 2500 mm" "Check Rules lists a value that is never allowed"

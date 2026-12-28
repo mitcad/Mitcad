@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the timber cut list UI test (tools/ui-scripts/timber-cut-list.mitcad-ui, mitcad#7302), run on tools/cli/tests/build_timber_stock.mitcad: a 48 x 98 member 1200 long from the standard stock lengths (S1, 2700 to 5400), the same from 5400 alone (S2) and a profile 1000 long from 6000 (S3)."},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [0, 0, 0]}, "length": 1200},
+  {"cmd": "build_place", "part": {"source": "S2"}, "at": {"point": [500, 0, 0]}, "length": 1200},
+  {"cmd": "build_place", "part": {"source": "S3"}, "at": {"point": [1000, 0, 0]}, "length": 1000},
+  {"expect": {"bodies": 3}}
+]

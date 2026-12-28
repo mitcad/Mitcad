@@ -31,7 +31,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # One folder of its own under build/, written again by each run.
-work=$root/build/ui-sketch-tangent-pairs-view
+work=$root/build/ui-sketch-tangent-pairs-view${UI_PASS_SUFFIX-}
 mkdir -p "$work/floating" "$work/docked"
 ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
@@ -63,5 +63,7 @@ run_layout() {
 
 ui_start_display
 run_layout 'Floating' floating
-run_layout 'Docked' docked
+if ui_layout_part docked; then
+  run_layout 'Docked' docked
+fi
 ui_finish 'UI sketch tangent pairs view'

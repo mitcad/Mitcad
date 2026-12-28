@@ -288,9 +288,11 @@ mass, its appearance, and its print settings for 3D printing (the
 filament type, the temperatures, the cooling, and so on). MitCad has
 built-in materials: Steel, Stainless Steel, Cast Iron, Aluminum, Copper,
 Brass, Titanium, ABS Plastic, PLA Plastic, Nylon, Polycarbonate, Glass,
-Water and Resin - Standard, and in the class *Wood* common woods and
-panels: Wood - Pine, Wood - Oak, Wood - Birch, Plywood - birch and MDF -
-raw, with the values and looks of the bundled material dataset (below).
+Water, Resin - Standard and Carbon Fiber (a laminate), and in the class
+*Wood* common woods and panels: Wood - Balsa and Wood - Spruce with typical
+densities, and Wood - Pine, Wood - Oak, Wood - Birch, Plywood - birch and
+MDF - raw with the values and looks of the bundled material dataset
+(below).
 
 A material is either built-in or your own. The materials that the
 design's bodies use are in bold, with a dot, and the editor says "Used
@@ -302,8 +304,10 @@ the built-in materials: the editor says *Built-in*, with a lock and a
 material. Its panel has a picker button with the material's swatch and
 name: click it and choose in the picker, which lists **Default** (no
 material of its own), the design's materials and those of the libraries
-(built-in, My library, the project's), with a search. A material of a
-library is copied into the design when you press OK. **Appearance** is
+(built-in, My library, the project's), with a search. The search also
+finds the materials of the [Material Dataset](#materials), under a heading
+of their own: type *S355J2*, *1.4301* or *6082*, for example. A material of a
+library or of the dataset is copied into the design when you press OK. **Appearance** is
 the material's default appearance; when the material offers several,
 choose one of them there, as in **Material › PLA Basic › Black** of the
 context menu. Pick the **Bodies** in the view or the Browser, or
@@ -350,9 +354,12 @@ the print settings. A setting that is
 not set is an empty field that reads *Slicer default* in gray: type a
 value in it. There is no filament color among them: the color is the
 appearance's. **↺** clears a
-value. A value that does not fit says what to use under its field, for
-example "Use a value of 0 or more". The fields take what the slicers
-take for that setting, and the design's slicer decides where slicers
+value; in a design's copy of a library material it goes back to the
+library's value instead, and what the copy changes is marked (refer to
+"What a design changes from your library" in
+[Print settings](#print-settings)). A value that does not fit says what
+to use under its field, for example "Use a value of 0 or more". The
+fields take what the slicers take for that setting, and the design's slicer decides where slicers
 differ: Bambu Studio takes -1 ("automatic") in a few settings that
 OrcaSlicer does not.
 
@@ -410,8 +417,8 @@ with Steel again, and MitCad tells you so once.
 When you changed a material of your library in another design, MitCad
 asks once, when this design uses its copy or you edit the copy: "Shop PETG
 was changed in another design. Use the changes or keep this design's
-settings?" **Use the changes** takes them into this design; **Keep
-this design's settings** keeps them, and MitCad does not ask again
+settings?" **Use the Changes** takes them into this design; **Keep
+This Design's Settings** keeps them, and MitCad does not ask again
 until the material changes again.
 
 **Material** in the context menu of a body (in the Browser or in the
@@ -521,17 +528,34 @@ material's properties in these groups:
   temperature. These are the same values as the *Nozzle temperature* and
   *Bed temperature* of the Filament tab: change them in either place.
 - **Rubber:** the law of a rubber or a TPU (below).
+- **Machining:** what the CNC tools cut it like, and cutting values of its
+  own (below).
 
 A value that is not given is an empty field that reads *Not given*; it
 is never taken as 0. Type a value and press Enter or leave the field to
 save it; empty the field to take the value away. Under the fields the
 manager says where the values came from, when it knows, and reminds you
-that the values are typical: check them against your supplier's data.
-[Simulation](simulation.md) calculates with them. They are shown
+to check the values against the supplier's data. Some are typical values,
+others the least ones a standard allows: a material made from a
+[European grade](#european-grades) often has the least strengths.
+[Simulation](simulation.md) calculates with the values. They are shown
 on the material, in **Physical Properties** (the values of each body's
 material), in a bill of materials (type a property's name, for example
 *Young's modulus*, in a Bill of Materials table's **More Columns**) and
 they go with the material into a design, a library and the files below.
+
+**Machining.** **Cuts Like** is the group of materials whose cutting speeds
+and feeds it takes on a mill: oak and birch both cut like *Hardwood*. The
+built-in metals, plastics and woods have theirs; for a material of your own
+choose the nearest one, or leave *Not Set*: it then has no cutting values,
+and a CNC setup of it says so. The fields under it are for numbers of its
+own: cutting speeds of end mills, drills and taps, and their chip loads and
+feeds with a 10 mm tool. An empty field shows in gray the number that applies
+and where it is from: your shop's (the **Cutting Data** tab of the CNC tools'
+**Libraries** window) or MitCad's. A number typed here counts for this
+material only, one typed in Cutting Data for every material that cuts like
+that group. In a design in inches the speeds are in ft/min and the rest in
+inches.
 
 **Stress–strain curve.** The curve of a tensile test, as a table of
 points: *Strain* (the total strain, without a unit: 0.02 is 2 %) and
@@ -586,13 +610,14 @@ Temperatures are in °C or °F as you choose in **Preferences › Design ›
 Temperature unit**, whatever the design's units.
 
 **Browse Material Dataset…** (the last entry of **New ▾**) starts a
-material from MitCad's bundled material dataset: typical values of
+material from MitCad's bundled material dataset, which has the values of
 common steels, stainless steels, cast irons, aluminum, copper and nickel
 alloys, titanium and printing materials (PLA, ABS, PETG, ASA, nylon,
 polycarbonate, HIPS), and in the class *Wood* ten solid woods (birch,
 cedar, cherry, Douglas fir, eucalyptus, maple, oak, pine, teak, walnut)
 and seven panels (chipboard, MDF, OSB/3, birch, eucalyptus, pine and
-spruce plywood), each with a look of its own. It works offline. Type in
+spruce plywood), each with a look of its own, and 56 European grades
+([below](#european-grades)). It works offline. Type in
 its search to find a material and grade, for example *6061 T6*, select
 it to see its values in the design's units, and click **Create**; then
 choose where to make it. To make several at once, pick them with Ctrl
@@ -627,6 +652,34 @@ source, and a value no public source gives is left empty (refer to
 [MitCad's own values](../material-files.md#mitcads-own-values) and the list
 of [values and their sources](../material-values.md)). The elongation at
 break of the metals and of PLA is the dataset's own.
+
+#### European grades
+
+The Material Dataset has the materials European shops order, by the names they
+are ordered by: structural and sheet steels (S235JR to S700MC, DC01, DX51D+Z),
+boiler plate (P235GH, P265GH), engineering steels (C45, 42CrMo4, 34CrNiMo6,
+16MnCr5), stainless steels (1.4301, 1.4404, 1.4571), aluminum (EN AW-5754,
+6082, 7075), cast irons (EN-GJL, EN-GJS), copper alloys, plastics (POM-C, PA6,
+PE-HD, PEEK, PC) and structural timber (C24, GL24h).
+
+- **Find one** by its short name (*S355J2*), its number (*1.0577*), an older name
+  (*St 52-3*) or its usual American counterpart (*A572*). The counterpart is
+  only a search word: the grade has its own values. The Materials window's own
+  search says below the list how many materials of the dataset it finds, for example
+  **1 in the Material Dataset…**: click it to see them.
+- **Grades**, beside the search, lists **All** materials, the **European** ones or
+  the **American** ones only. MitCad remembers your choice.
+- **What a value is** stands beside it: *355 MPa (minimum, up to 16 mm thick)* is
+  the least yield strength of plate up to 16 mm, and thicker plate has less.
+  *Typical* is a usual value that a delivery can miss. *Characteristic* is a
+  timber's strength that 95 of 100 pieces exceed. A timber's values are along the grain:
+  across it, wood is far softer and weaker.
+- **Sources**: the number after a value, *[1]*, is its source in the list under the
+  values; click the link to open it. A value no public source gives says *not
+  given*; type it yourself on the material you made if your supplier gives it.
+
+The grades, all their values and why some are missing are listed in
+[MitCad's own values](../material-values.md#european-grades-mitcad7235).
 
 The built-in materials have these values too: Steel is ASTM A36,
 Stainless Steel AISI 304, Cast Iron gray iron G2500, Aluminum 6061-T6,
@@ -896,6 +949,32 @@ this design is set for the design at once, as one Undo step. Built-in
 ones cannot be changed: Duplicate one. **Copy to**, **Delete** and a
 change in another design work as for materials.
 
+**What a design changes from your library.** A printer, process or
+material of This design that came from a library is the design's own
+copy, and the manager shows what you changed in it. This works the same
+in Printers, Processes and Materials (its print settings):
+
+- The name of a changed setting is in bold, with **↺** beside its field.
+  **↺** goes back to the library's value; point at it to see the value, for
+  example "Back to My library's value: 2". A setting that you added or
+  cleared counts as changed too.
+- Each tab says how many of its settings are changed, for example
+  *Strength (3)*, and a line above the settings says how many there are in
+  all, for example "3 changes from My library's 0.20mm Standard" or
+  "3 changes from the built-in Generic PLA".
+- **Changed only**, beside Advanced, lists only the changed settings, each
+  with the library's value in gray.
+- **Reset All**, beside the line, takes all of them back to the library's
+  values, in one Undo step.
+- In the list, and in the Printer and Process pickers of Send to Slicer,
+  a copy with changes has a `*` before its name.
+
+To clear a setting in such a copy, empty its field, or choose *Slicer
+default* in a drop-down, in the color picker or in the **Edit…** window of
+an outline. The copy is always compared with the item as it is in the
+library now. An item that is in no library, and an item of a library
+itself, have no marks: there **↺** clears the setting.
+
 **Processes by printer.** In the Processes manager, the processes of
 each place are grouped by printer: a group per printer ("Bench X",
 "Bench Y", …) by name, then **Any printer**, each one level
@@ -977,6 +1056,8 @@ window such as "Body1 · Own settings": set a value there, or clear it with
 **↺**. The root has no own settings: its values are the process. A
 design prints on one printer: below the root component it shows as one
 line. Values that are not set show *Slicer default* in gray italics.
+A setting that chooses a pattern (infill, surfaces, ironing, supports)
+shows a small picture of each pattern beside its name.
 Send to Slicer shows the own settings of bodies and components in its **Own
 settings** row, for example "Body1: Walls", or "None"; its pencil opens the own settings of the body you print, or, with
 several, of the one you choose from their names. The
@@ -1074,8 +1155,8 @@ is listed under **This design**, and its library item under its own
 group. A change to the library item reaches this design's copy too; a
 change to the copy changes only this design ("Editing: this design only
 — My library's Shop PETG stays as it is"). Another design with a copy is
-asked once, as for a change in another design: **Use the changes** or
-**Keep this design's settings**. Built-in items are read only: select
+asked once, as for a change in another design: **Use the Changes** or
+**Keep This Design's Settings**. Built-in items are read only: select
 one and click **Duplicate**.
 
 **Hiding built-ins you do not use.** The built-in printers, processes
@@ -1192,6 +1273,78 @@ apply the reviewed values. Local settings absent from the source and
 other variants keep their values. **Undo** restores the library and the
 active design in one step. **Copy** and **Override** still import the
 slicer's appearance along with its settings.
+
+### Where CNC items live
+
+Tools, machines, holders, fixtures, templates and cutting data for CNC
+live in the same places as print items, and the **CNC Libraries** window
+lists them under the same groups:
+
+| Group | Where it is kept | What is there |
+|---|---|---|
+| **This design** | the design's file | the design's machines with their tools, and the holders its tools use |
+| **This project** | the project's folder (`cam-library`) | anything of the kinds above, for every design of the project and everyone who works on it |
+| **My library** | your library on this computer | the same, for every design of yours |
+| **Built-in** | MitCad | example machines, common holders and MitCad's cutting data; read only |
+
+**Open the window** with **Libraries** or **Machines and Tools…** (CNC tab,
+Setup group), or with **Tools › Libraries › Tool Library…** and **Machine
+Library…**, also with no design open. It has six tabs:
+
+- **Tools**: the tool libraries, the machines' tool cribs and the tools of
+  the design's machines.
+- **Machines**: the machines, their settings and their tools.
+- **Holders**: the holders you saved with **Save as Holder…**, and the
+  common ones.
+- **Fixtures**: the fixtures you saved with **Save as Fixture…**. **Insert
+  in Design** puts one under a setup's stock.
+- **Templates**: the operations and setups you saved as templates, with
+  what each one contains.
+- **Cutting Data**: the shop's numbers for *Milling* and *Router*.
+
+Each tab has one list, with a search above it that finds items in all the
+groups. The line above an item's page says where it is edited and whom a
+change reaches. **Copy to ▾** copies it to another place, **Duplicate**
+makes another beside it, and **Delete** asks first and says who uses it.
+A built-in machine or holder that you do not use can be hidden with
+**Hide**, as a built-in print item.
+
+**Share them with a project.** Copy what your project needs to *This
+project*. A machine brings its post and its tools' holders along. Everyone
+who opens the project then has them: the simulation draws the same holder,
+and the fixtures and templates are in the same menus. When you save a
+holder, a fixture or a template in a design of a project, **Save In** asks
+whether it goes to My library or to This project.
+
+**The same name in both places.** A design of the project uses the
+project's one. The window lists both, and says so on yours. A design keeps
+its own copy of the machine, the holders and the post it uses, so a change
+in a library changes no design by itself.
+
+**When someone else saved first.** If another person changed the item
+after you opened it, MitCad does not overwrite it: it says that the item
+was changed elsewhere. Open it again and repeat your change.
+
+**What a tool has changed.** A machine's tool that came from a tool
+library, and a design's tool that came from a machine, can have values of
+their own. The tool's name is then bold with a `*`, and under the table the
+names of the changed values are bold. **↺** beside a value gives the
+library's back, **Reset All** gives all of them back, and **Changed only**
+shows only what differs.
+
+**Cutting data, number by number.** Calculate… uses the project's number
+when it has one, then yours, then MitCad's. In the tab the numbers of the
+place shown are bold, those from My library are in italics and MitCad's
+are gray. Select a number to read from where it is.
+
+**The tool in Router Edge, Kerf Cuts, Dogbone and Mortise and Tenon.**
+These commands have a **Tool** choice above the sizes. It starts at *Sizes
+Typed Here*. The list has the tools that suit the command, from the
+design's machines and from your libraries, under the same groups; choose
+one and its sizes are filled in. The feature keeps the sizes and the tool's
+name. If the tool gets other sizes in the library later, the feature does
+not change: its panel says so, and **Take the New Sizes** takes them. A tool
+whose flutes are shorter than the cut is listed as *Shorter than the cut*.
 
 ### Textures
 
@@ -1703,23 +1856,25 @@ changes the geometry of the design.
 The renderer runs on the CPU or on one GPU. The GPU devices are:
 
 - CUDA on NVIDIA cards, Maxwell and newer
-- HIP for AMD, Metal for Apple and oneAPI for Intel, in builds that
-  include them
+- Metal on Apple Silicon
 
-Apple Silicon builds include the CPU and Metal. The Linux and Windows
-releases ship CUDA. A build without a GPU device renders on the CPU. A
-GPU build also starts on a machine without a GPU or without its driver.
-Then it lists the CPU only.
+The Linux and Windows releases include CUDA. Apple Silicon builds include
+Metal. Every build also renders on the CPU. MitCad starts on a computer
+without such a GPU or without its driver too. Then it lists the CPU only.
 
-On Linux, the release renders on NVIDIA GPUs through CUDA. The GPU must
-be a Maxwell card or newer. NVIDIA's own driver must be installed,
-because it provides the library `libcuda.so.1` that rendering loads.
-Intel and AMD GPUs render on the CPU in the releases. The 3D view still
-draws on them through OpenGL. The Windows release, too, renders on
-NVIDIA GPUs through CUDA only.
+An NVIDIA GPU needs NVIDIA's own driver. On Linux the driver provides the
+library `libcuda.so.1`, which rendering loads.
 
-**Preferences › Graphics › Render device** selects the device. It is a
-setting of the machine, not of the design. A design moves between
+AMD and Intel GPUs render on the CPU in the Linux and Windows releases.
+The 3D view still draws on them through OpenGL.
+
+**Preferences › Graphics › Render device** selects the device for the
+Rendered view (**View › Visual Style › Rendered**) and for **Render
+Image**. The shaded 3D view, Section Analysis and sketches do not use it,
+nor the **Render worker** under it. They draw on your computer's own GPU
+through OpenGL. A note under the two settings says so.
+
+Render device is a setting of the machine, not of the design. A design moves between
 machines, a GPU does not. The setting offers Automatic, the CPU and
 each GPU of this machine. Automatic takes the first GPU. If there is no
 GPU, Automatic takes the CPU. The Automatic item names the device it
@@ -1734,7 +1889,14 @@ MitCad renders on, and says what is missing: no such GPU was found,
 their driver was not found, or the installation lacks the programs that
 render on them. For example: "No GPU for rendering: this MitCad renders
 on NVIDIA CUDA GPUs, but their driver was not found. Rendering uses the
-CPU." **Help › Send Feedback** adds the same to its diagnostics, in the
+CPU."
+
+If your computer's GPU is one that this MitCad does not render on, such
+as an AMD or Intel GPU in the Linux and Windows releases, the note names
+it. For example: "The Rendered view and Render Image use the CPU: this
+MitCad renders on NVIDIA CUDA GPUs only, and this computer's GPU (Radeon
+RX Vega M GH Graphics) is not one. The 3D view still draws on it." You
+need no other driver then. **Help › Send Feedback** adds the same to its diagnostics, in the
 line that starts with "Rendered view:".
 
 If you selected a device earlier and it is not there now, the setting

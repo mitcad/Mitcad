@@ -23,7 +23,6 @@ wait-idle
 
 # The Render workspace's docks in the hidden docks' places.
 window-resize 1400 900
-sleep 300
 wait-idle
 expect-ever '^Ribbon workspace at ' 10
 mark
@@ -53,7 +52,6 @@ wait-idle
 
 window-resize 1000 700
 window-move 10 10
-sleep 300
 wait-idle
 expect-dock-area browserDock left
 expect-dock-area timelineDock bottom
@@ -76,7 +74,10 @@ mark
 command view.chat
 expect-log '^Chat shown$' 10
 expect-dock chatDock shown
-sleep 500
+# The click on the shown tab waits until the Command panel's width after the
+# Chat panel came is logged: the runners compare the last one with the next
+# start's.
+click-logged '^Ribbon tab SOLID at '
 wait-idle
 set-setting commandPanel/dockWidth 560
 expect-never 'TestDriver: FAIL'

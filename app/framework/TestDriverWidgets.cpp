@@ -232,6 +232,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // out), waiting a few seconds for one to go.
     {"capture-widget-property", 3, 3, TestDriver::kIdle},
     {"expect-no-widget", 1, 1, TestDriver::kIdle},
+    // No text of a named widget and of those in it, their tooltips and their
+    // drop-downs' choices included, matches (mitcad#7164).
+    {"expect-texts-without", 2, 2, TestDriver::kIdle},
     // The object the system's input method talks to (mitcad#5556: Command
     // Search's field while it is open).
     {"expect-input-focus", 1, 1, TestDriver::kIdle},
@@ -1086,19 +1089,39 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
     }
     if (drag) {
       // Grabbed at the handle's middle, or with Space at the corner's
-      // middle; moved by as much as the square must move to the place. Both
-      // measured when the drag begins, not when its line is read: the free
-      // area can change in between (a hint fading frees the message band's
-      // row and moves a corner placed at the bottom, 0.82.0-rc2 on Windows).
+      // middle; moved by as much as the square must move to the place. The
+      // start is measured when the drag begins, not when its line is read,
+      // and the end again at each move and at the release: the free area can
+      // change in between (a hint fading frees the message band's row and
+      // moves a corner placed at the bottom, 0.82.0-rc2 on Windows) and
+      // during the drag, which then ended a band's row above the bottom
+      // (mitcad#7184).
       struct CubeDrag {
         QPoint from;
-        QPoint to;
+        QRect square;
         int steps = 8;
+        int pressedLine = 0;
       };
       const auto points = std::make_shared<CubeDrag>();
+      const auto end = [this, points, wanted] {
+        auto* main = qobject_cast<MainWindow*>(m_main.data());
+        if (main == nullptr) {
+          return points->from;
+        }
+        const QRect target = cubeSquareAt(wanted, main->viewer().cubeRoom(), points->square.width());
+        return points->from + (target.topLeft() - points->square.topLeft());
+      };
+      // A place logged while the corner is held is one it only passes, which
+      // the script's next click would take (mitcad#7184).
+      const auto expectNoPlaces = [this, points, line] {
+        static const QRegularExpression places(QStringLiteral("^Orientation cube places:$"));
+        if (findLine(places, points->pressedLine) >= 0) {
+          fail(line, QStringLiteral("the orientation cube's places were logged while it was dragged"));
+        }
+      };
       const bool space = option == QLatin1String("space");
       const KeyPress spaceKey{Qt::Key_Space, Qt::NoModifier, QStringLiteral(" ")};
-      queue([this, points, space, wanted] {
+      queue([this, points, space] {
         auto* main = qobject_cast<MainWindow*>(m_main.data());
         QWidget* shownTop = topWindow();
         if (main == nullptr || shownTop == nullptr) {
@@ -1107,9 +1130,8 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
         OcctViewer& view = main->viewer();
         const QRect square = view.overlayCubeArea();
         const QPoint grab = space ? square.center() : view.cubeHandle()->geometry().center();
-        const QRect target = cubeSquareAt(wanted, view.cubeRoom(), square.width());
+        points->square = square;
         points->from = shownTop->mapFromGlobal(view.mapToGlobal(grab));
-        points->to = points->from + (target.topLeft() - square.topLeft());
         sendMouse(QEvent::MouseMove, points->from, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
       });
       queue([] {}); // the handle shows for the pointer over the corner
@@ -1118,20 +1140,27 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
       }
       queue([this, points] {
         sendMouse(QEvent::MouseButtonPress, points->from, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        points->pressedLine = lineCount();
       });
       for (int i = 1; i <= points->steps; ++i) {
-        queue([this, points, i] {
-          const QPoint at = points->from + (points->to - points->from) * i / points->steps;
+        queue([this, points, end, i] {
+          const QPoint at = points->from + (end() - points->from) * i / points->steps;
           sendMouse(QEvent::MouseMove, at, Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
         });
       }
       if (cancel) {
         const KeyPress escape{Qt::Key_Escape, Qt::NoModifier, QString()};
-        queue([this, escape] { sendKeyHalf(escape, true); });
+        queue([this, escape, expectNoPlaces] {
+          expectNoPlaces();
+          sendKeyHalf(escape, true);
+        });
         queue([this, escape] { sendKeyHalf(escape, false); });
       }
-      queue([this, points] {
-        sendMouse(QEvent::MouseButtonRelease, points->to, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+      queue([this, end, expectNoPlaces, cancel] {
+        if (!cancel) {
+          expectNoPlaces();
+        }
+        sendMouse(QEvent::MouseButtonRelease, end(), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
       });
       if (space) {
         queue([this, spaceKey] { sendKeyHalf(spaceKey, false); });
@@ -1455,6 +1484,44 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
         },
         5, QStringLiteral("%1 is shown").arg(widgetName),
         [this] { qDebug().noquote() << QStringLiteral("TestDriver: no widget: %1").arg(m_waitDetail); });
+  } else if (name == QLatin1String("expect-texts-without")) {
+    // expect-texts-without <object-name> <regex> (mitcad#7164): the texts,
+    // the tooltips and the drop-downs' choices of a shown widget and of every
+    // widget in it, also of the rows hidden now, have no match.
+    QRegularExpression re;
+    if (!regex(a.at(1), re)) return;
+    QWidget* root = namedWidget(targetWindow(), a.at(0));
+    if (root == nullptr || !root->isVisible()) {
+      fail(line, QStringLiteral("no widget %1 is shown").arg(a.at(0)));
+      return;
+    }
+    QList<QWidget*> widgets = root->findChildren<QWidget*>();
+    widgets.prepend(root);
+    int read = 0;
+    for (const QWidget* widget : std::as_const(widgets)) {
+      QStringList texts{widget->toolTip()};
+      for (const char* property : {"text", "title", "placeholderText"}) {
+        texts << widget->property(property).toString();
+      }
+      if (const auto* choices = qobject_cast<const QComboBox*>(widget)) {
+        for (int i = 0; i < choices->count(); ++i) {
+          texts << choices->itemText(i) << choices->itemData(i, Qt::ToolTipRole).toString();
+        }
+      }
+      for (const QString& text : std::as_const(texts)) {
+        read += text.isEmpty() ? 0 : 1;
+        if (re.match(text).hasMatch()) {
+          fail(line, QStringLiteral("%1 says '%2'").arg(widget->objectName(), text));
+          return;
+        }
+      }
+    }
+    if (read == 0) {
+      fail(line, QStringLiteral("%1 has no text").arg(a.at(0)));
+      return;
+    }
+    qDebug().noquote() << QStringLiteral("TestDriver: %1 texts of %2 without '%3'")
+                              .arg(QString::number(read), a.at(0), a.at(1));
   } else if (name == QLatin1String("expect-input-focus")) {
     // The object the system's input method talks to, by its name
     // (mitcad#5556): QGuiApplication::focusObject(), the focus object of

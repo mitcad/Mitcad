@@ -55,6 +55,7 @@
 #include "framework/ModelWorker.hpp"
 #include "framework/TestSync.hpp"
 #include "framework/Theme.hpp"
+#include "mcp/LogNames.hpp"
 #include "sketch/Sketch3dController.hpp"
 #include "sketch/SketchController.hpp"
 
@@ -500,7 +501,7 @@ void MainWindow::followPrintAnalysis() {
     // A body, the bed face or the pull reference gone: red in the browser
     // with the reason.
     showPrintOverlay(QJsonObject());
-    qInfo().noquote() << QStringLiteral("%1 %2: failed: %3").arg(kindOf(shown), name, error);
+    qInfo().noquote() << QStringLiteral("%1 %2: failed: %3").arg(kindOf(shown), name, logname::text(error));
     return;
   }
   // Not inside the refresh: the queries run as model jobs.
@@ -598,7 +599,7 @@ void MainWindow::presentPrintAnalysis(const QString& kind, const QString& name, 
   const QString failure = error.isEmpty() ? result.error : error;
   if (!failure.isEmpty()) {
     showPrintOverlay(QJsonObject());
-    qInfo().noquote() << QStringLiteral("%1 %2: failed: %3").arg(kind, name, failure);
+    qInfo().noquote() << QStringLiteral("%1 %2: failed: %3").arg(kind, name, logname::text(failure));
     return;
   }
   showPrintOverlay(result.printOverlay);

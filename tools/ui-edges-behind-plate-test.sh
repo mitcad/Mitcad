@@ -35,7 +35,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # One folder of its own under build/, written again by each run.
-work=$root/build/ui-edges-behind-plate
+work=$root/build/ui-edges-behind-plate${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
 ui_clear_design_locks "$work"
@@ -44,8 +44,13 @@ export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/edges-behind-plate.mitcad-ui
 "$cli" run "$here/ui-scripts/edges-behind-plate.json" --save "$work/edges-behind-plate.mitcad" > "$work/setup.log" 2>&1 ||
   { cat "$work/setup.log" >&2; exit 1; }
+# The view turns and changes its projection at once, without the glides that
+# no step reads.
+mkdir -p "$UI_CONFIG/Mitcad"
+printf '\n[view]\nanimate=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 ui_start_display
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   echo "--- $chrome"
   export MITCAD_TEST_CHROME=$chrome
   ui_start_app --ui=qt --no-mcp --chrome="$chrome" --open "$work/edges-behind-plate.mitcad"

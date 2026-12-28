@@ -54,7 +54,7 @@
 //! | `Midpoint` of an arc | `abs(m-s) - abs(m-e)`, `n.(m-c)`, `abs(m-c) - abs(s-c)` (3); the sweep side is validated |
 //! | `Midpoint` of a reference curve | `m - target` (3), the target its point halfway along |
 //! | `Tangent` line and arc or circle | `u.(P-c)`, `L u.n` (2) |
-//! | `Tangent` arc or circle and arc or circle | `u_a.(P-c_b)`, `L u_a.n_b` (2) |
+//! | `Tangent` arc or circle and arc or circle | `u_a.(P-c_b)`, `L u_a.n_b` (2; two around one centre point: the second only) |
 //! | `Tangent` otherwise (lines, splines) | `L u.w1`, `L u.w2`, `w1 = unit(v x e)`, `w2 = v x w1` (2), `e` the frame axis least aligned with `v` |
 //! | `Equal` lines / rounds | `abs(d_1) - abs(d_2)` / radius difference (1) |
 //! | `Radius`, `Diameter` | `abs(s-c) - R` (or `r - R`), `2 abs(s-c) - D` (1) |
@@ -1502,7 +1502,7 @@ impl SpatialSystem {
         let (c, a) = (self.pidx(centre)?, self.pidx(major)?);
         if c == a {
             return Err(SpatialError::InvalidValue(
-                "an ellipse needs a centre and a major point that are two points",
+                "an ellipse needs a center and a major point that are two points",
             ));
         }
         if !minor_radius.is_finite() || minor_radius <= SPATIAL_MIN_SEGMENT {
@@ -1515,7 +1515,7 @@ impl SpatialSystem {
                 let (s, e) = (self.pidx(s)?, self.pidx(e)?);
                 if s == e || [s, e].iter().any(|p| *p == c || *p == a) {
                     return Err(SpatialError::InvalidValue(
-                        "an elliptical arc needs two ends apart from its centre and major point",
+                        "an elliptical arc needs two ends apart from its center and major point",
                     ));
                 }
                 Some([s, e])
@@ -1533,15 +1533,16 @@ impl SpatialSystem {
         }))
     }
 
-    /// Adds a full ellipse on a rotated plane (mitcad#1661): as
-    /// [`SpatialSystem::add_ellipse`], its plane square to the unit
-    /// `normal` in place of a frame axis.
+    /// Adds an ellipse on a rotated plane (mitcad#1661), or with `ends` an
+    /// arc of it (mitcad#6979): as [`SpatialSystem::add_ellipse`], its plane
+    /// square to the unit `normal` in place of a frame axis.
     pub fn add_ellipse_along(
         &mut self,
         centre: SpatialPointId,
         major: SpatialPointId,
         minor_radius: f64,
         normal: [f64; 3],
+        ends: Option<[SpatialPointId; 2]>,
     ) -> Result<SpatialCurveId, SpatialError> {
         let len = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
         if !finite3(normal) || (len - 1.0).abs() > 1e-9 {
@@ -1549,7 +1550,7 @@ impl SpatialSystem {
                 "an ellipse's plane takes a unit normal",
             ));
         }
-        let id = self.add_ellipse(centre, major, minor_radius, Axis::Z, None)?;
+        let id = self.add_ellipse(centre, major, minor_radius, Axis::Z, ends)?;
         if let Some(Some(CurveData::Ellipse { dir, .. })) = self.curves.get_mut(id.index()) {
             *dir = Some(normal);
         }
@@ -3698,11 +3699,22 @@ impl SpatialSystem {
                             | CurveData::Circle { c, normal, .. } => (self.pc(c), normal),
                             _ => unreachable!("a round"),
                         };
-                        rows.push(row(owner, |v| RowKind::TanPoint {
-                            u: self.tan(v, u_of, at, classes).expect("checked tangent"),
-                            p: v.p(p),
-                            c: v.p(centre),
-                        }));
+                        // Two arcs around one centre point: the tangent of
+                        // either is square to its radius already, so a row
+                        // for it would only be redundant (mitcad#6979).
+                        let shared = round(u_of).is_some_and(|data| match *data {
+                            CurveData::Arc { c, .. } | CurveData::Circle { c, .. } => {
+                                self.pc(c) == centre
+                            }
+                            _ => false,
+                        });
+                        if !shared {
+                            rows.push(row(owner, |v| RowKind::TanPoint {
+                                u: self.tan(v, u_of, at, classes).expect("checked tangent"),
+                                p: v.p(p),
+                                c: v.p(centre),
+                            }));
+                        }
                         let mut r = row(owner, |v| RowKind::TanNormal {
                             u: self.tan(v, u_of, at, classes).expect("checked tangent"),
                             n: self.nrm(v, normal),

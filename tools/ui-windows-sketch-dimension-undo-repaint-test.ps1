@@ -20,7 +20,8 @@ param(
   [string]$Out = (Join-Path $env:TEMP 'mitcad-ui-windows-sketch-dimension-undo-repaint'),
   [string]$QtBin = '')
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
-Ui-Init $App $Out $QtBin @{}
+# No orientation cube over the picks (the script says why).
+Ui-Init $App $Out $QtBin @{ 'view/orientationCube' = 'false' }
 $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'undo-repaint.mitcad'

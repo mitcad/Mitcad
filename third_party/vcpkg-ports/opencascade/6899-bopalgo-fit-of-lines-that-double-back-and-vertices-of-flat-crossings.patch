@@ -1,0 +1,547 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo, IntTools: no wide section where two surfaces touch, no edge widened
+past its end (mitcad#6899, a follow-up of mitcad#6799).
+
+Two ways to a tolerance wider than the bodies give were left by patch 6799:
+
+- Section lines that double back (IntTools_FaceFace's LeavesItsLine). Where
+  two surfaces touch, a walked line can turn back on itself within a
+  thousandth of a mm. The fit measures its error at the points only: a line
+  0.0003 mm long between two tori gave a curve 0.11 mm off it. Patch 6799
+  looks at the curve between the points only where one piece is nearly the
+  whole line. It now does for every line of three points or more. So that a
+  long line costs no more than its points (mitcad#7507), the curve's poles
+  and the line's points are taken out once, and the piece a point of the
+  curve is near is looked for from the one before it outwards. Taken out for
+  each point, and looked for from the line's start, they were work with the
+  square of the line's length. The answer is the same.
+- Vertices of flat crossings (BOPAlgo_PaveFiller). Two edges that cross at a
+  flat angle, or an edge and a face, stay within their tolerances for a
+  while, and the point found lies somewhere along that. The nearest vertex of
+  the edge is grown to reach it (PerformEE, PerformEF): from 0.003 to
+  0.064 mm between two edges 0.0015 mm apart. That is how long the two run
+  together, but IsExistingPaveBlock took it for the vertex's tolerance: a
+  section 0.062 mm past the end of an edge was matched with that edge, which
+  got 0.066 mm, though it lay on the next one. The filler now keeps the
+  tolerance such a vertex had (CoverIntersectionPoint). A point beside an
+  edge is matched as before, its distance being that of the two. Past the
+  edge's end ComputePE allows the end's vertex its tolerance; IsInReach allows
+  one that was grown so only what it had, or the limit the match has already
+  (ten times the section's tolerance, at most 0.001 mm) where that is larger.
+  A vertex that was not grown keeps its whole tolerance there: with the
+  edge's in its place, two sections of a wrapped ring whose vertices are ten
+  times wider than their edges were not joined.
+
+The defeaturing of a wedge's strips and bottom roundings (mitcad#4956) worked
+only with the wide sections; port patch 6423, which grows the corners' tubes
+to half a turn at most, ended that.
+
+No tolerance is raised and no input changed.
+
+The patch's test and its proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6899.
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
+index 5492667..22b6cbf 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
+@@ -144,6 +144,7 @@ void BOPAlgo_PaveFiller::Clear()
+   // deleted (its indices); kept, a filler run again took an earlier run's
+   // distance for an edge and face of the same indices.
+   myDistances.Clear();
++  myTolsBeforeCover.Clear();
+ }
+ 
+ //=================================================================================================
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+index 1df54a1..73185e6 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+@@ -49,6 +49,8 @@
+ 
+ #include <utility>
+ 
++#include <algorithm>
++
+ class IntTools_Context;
+ class BOPDS_PaveBlock;
+ class gp_Pnt;
+@@ -317,6 +319,7 @@ protected:
+   //! created the section curve.
+   Standard_EXPORT bool IsExistingPaveBlock(const occ::handle<BOPDS_PaveBlock>& thePB,
+                                            const BOPDS_Curve&                  theNC,
++                                           const double                        theTolR3D,
+                                            const NCollection_List<int>&        theLSE,
+                                            int&                                theNEOut,
+                                            double&                             theTolNew);
+@@ -505,6 +508,30 @@ protected:
+   //! @return  DS index of updated vertex.
+   Standard_EXPORT int UpdateVertex(const int nV, const double aTolNew);
+ 
++  //! Grows the tolerance of vertex nV of an edge to cover an intersection
++  //! point of the edge theDist away along it, and keeps the tolerance the
++  //! vertex had (mitcad#6899).
++  Standard_EXPORT void CoverIntersectionPoint(const int nV, const double theDist);
++
++  //! Returns the tolerance theTol of vertex nV; of one grown along its edge
++  //! (CoverIntersectionPoint) no more than theLimit, or than it had before
++  //! where that is larger.
++  double ToleranceBeforeCover(const int nV, const double theTol, const double theLimit = 0.) const
++  {
++    const double* pBefore = myTolsBeforeCover.Seek(nV);
++    return pBefore ? std::min(theTol, std::max(*pBefore, theLimit)) : theTol;
++  }
++
++  //! Returns false when the point of the edge theE at theT, the nearest to
++  //! another point theDist away, is an end of the edge that lies farther than
++  //! theTol and its vertex's tolerance reach, a vertex grown along the edge
++  //! (CoverIntersectionPoint) counting as ToleranceBeforeCover says.
++  Standard_EXPORT bool IsInReach(const TopoDS_Edge& theE,
++                                 const double       theT,
++                                 const double       theDist,
++                                 const double       theTol,
++                                 const double       theLimit) const;
++
+   Standard_EXPORT void UpdatePaveBlocksWithSDVertices();
+ 
+   Standard_EXPORT void UpdateCommonBlocksWithSDVertices();
+@@ -658,6 +685,8 @@ protected: //! Fields
+                                                 //! which has already been extended to cover the real intersection
+                                                 //! points, and should not be extended any longer to be put
+                                                 //! on a section curve.
++  NCollection_DataMap<int, double> myTolsBeforeCover; //!< The tolerances of such vertices before they
++                                                      //! were grown (mitcad#6899)
+   
+   NCollection_DataMap <BOPDS_Pair,
+                        NCollection_List<EdgeRangeDistance>>
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_1.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_1.cxx
+index 08c9a4a..c9416b5 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_1.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_1.cxx
+@@ -169,6 +169,7 @@ int BOPAlgo_PaveFiller::MakeSDVertices(const NCollection_List<int>& theVertIndic
+     aTVertex->Tolerance(BRep_Tool::Tolerance(aVn));
+     aVn = aVSD;
+     nV  = nSD;
++    myTolsBeforeCover.UnBind(nV);
+   }
+   else
+   {
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_10.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_10.cxx
+index 10dd8d9..a7ec3e9 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_10.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_10.cxx
+@@ -25,9 +25,11 @@
+ #include <TopoDS_Iterator.hxx>
+ #include <TopoDS_Vertex.hxx>
+ #include <TopoDS_Edge.hxx>
++#include <TopoDS.hxx>
+ 
+ #include <BRep_Builder.hxx>
+ #include <BRepBndLib.hxx>
++#include <BRep_Tool.hxx>
+ 
+ #include <NCollection_Map.hxx>
+ #include <BOPDS_CommonBlock.hxx>
+@@ -112,6 +114,11 @@ int BOPAlgo_PaveFiller::UpdateVertex(const int nV, const double aTolNew)
+   if (myDS->IsNewShape(nVNew) || myDS->HasShapeSD(nV, nVNew) || !myNonDestructive)
+   {
+     // nV is a new vertex, it has SD or non-destructive mode is not in force
++    double* pBefore = myTolsBeforeCover.ChangeSeek(nVNew);
++    if (pBefore && *pBefore < aTolNew)
++    {
++      *pBefore = aTolNew;
++    }
+     const TopoDS_Vertex& aVSD = *(TopoDS_Vertex*)&myDS->Shape(nVNew);
+     aTolV                     = BRep_Tool::Tolerance(aVSD);
+     if (aTolV < aTolNew)
+@@ -161,6 +168,27 @@ int BOPAlgo_PaveFiller::UpdateVertex(const int nV, const double aTolNew)
+   return nVNew;
+ }
+ 
++//=======================================================================
++// function : CoverIntersectionPoint
++// purpose  : (mitcad#6899) Two edges that cross at a flat angle, or an edge
++//           and a face, stay within their tolerances for a while, and the
++//           point found lies somewhere along that. The vertex of the edge
++//           nearby is grown to reach it. How far that is says how long the
++//           two run together, not how far apart they are.
++//=======================================================================
++void BOPAlgo_PaveFiller::CoverIntersectionPoint(const int nV, const double theDist)
++{
++  int nVWas = nV;
++  myDS->HasShapeSD(nV, nVWas);
++  const double aTolWas =
++    ToleranceBeforeCover(nVWas, BRep_Tool::Tolerance(TopoDS::Vertex(myDS->Shape(nVWas))));
++  const int nVNew = UpdateVertex(nV, theDist);
++  if (aTolWas < BRep_Tool::Tolerance(TopoDS::Vertex(myDS->Shape(nVNew))))
++  {
++    myTolsBeforeCover.Bind(nVNew, aTolWas);
++  }
++}
++
+ //=================================================================================================
+ 
+ void BOPAlgo_PaveFiller::UpdatePaveBlocksWithSDVertices()
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+index 5c902ac..033cac1 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+@@ -505,7 +505,7 @@ void BOPAlgo_PaveFiller::PerformEE(const Message_ProgressRange& theRange)
+                 const gp_Pnt         aP      = BRep_Tool::Pnt(aV);
+                 double               aDistPP = aP.Distance(aPnew);
+                 // Just update the vertex
+-                UpdateVertex(nV[j], aDistPP);
++                CoverIntersectionPoint(nV[j], aDistPP);
+                 myVertsToAvoidExtension.Add(nV[j]);
+               }
+             }
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+index 7c47073..9c1fa70 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+@@ -670,7 +670,7 @@ void BOPAlgo_PaveFiller::PerformEF(const Message_ProgressRange& theRange)
+                 }
+                 if (aDistPP < aMaxDist)
+                 {
+-                  UpdateVertex(nV[j], aDistPP);
++                  CoverIntersectionPoint(nV[j], aDistPP);
+                   myVertsToAvoidExtension.Add(nV[j]);
+                 }
+               }
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+index d5b81df..b0bd6a2 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -67,6 +67,7 @@
+ #include <NCollection_IncAllocator.hxx>
+ #include <Precision.hxx>
+ #include <Standard_Integer.hxx>
++#include <TopExp.hxx>
+ #include <TopExp_Explorer.hxx>
+ #include <TopoDS.hxx>
+ #include <TopoDS_Compound.hxx>
+@@ -1546,7 +1547,7 @@ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+         //
+         int    nEOut;
+         double aTolNew = -1.;
+-        bExist         = IsExistingPaveBlock(aPB, aNC, aLSE, nEOut, aTolNew);
++        bExist         = IsExistingPaveBlock(aPB, aNC, aTolR3D, aLSE, nEOut, aTolNew);
+         if (bExist)
+         {
+           // Update edge with new tolerance
+@@ -2659,10 +2660,64 @@ bool BOPAlgo_PaveFiller::IsExistingVertex(const gp_Pnt&               aP,
+   return !bRet;
+ }
+ 
++//=======================================================================
++// function : MatchLimit
++// purpose  : The largest tolerance an edge gets to be one with a section
++//           curve of the tolerance theTol beside it
++//=======================================================================
++static double MatchLimit(const double theTol)
++{
++  const double aMaxTolAdd   = 0.001; // Maximal tolerance of edge allowed
++  const double aCoeffTolAdd = 10.;   // Coeff to define max. tolerance with help of theTol
++  return std::min(aMaxTolAdd, aCoeffTolAdd * theTol);
++}
++
++//=======================================================================
++// function : IsInReach
++// purpose  : (mitcad#6899) Whether the point of the edge theE at theT, the
++//           nearest to another point theDist away, is one that the match of
++//           a section curve with the edge may go by. At an end of the edge
++//           the other point lies past it, and the distance runs along the
++//           edge as well as across it. IntTools_Context::ComputePE allows
++//           the end's vertex its tolerance there; one grown along its edge
++//           to cover an intersection point has it up to theLimit only, or
++//           what it had before where that is larger. (The end of a closed
++//           edge is none.)
++//=======================================================================
++bool BOPAlgo_PaveFiller::IsInReach(const TopoDS_Edge& theE,
++                                   const double       theT,
++                                   const double       theDist,
++                                   const double       theTol,
++                                   const double       theLimit) const
++{
++  if (BRep_Tool::IsClosed(theE))
++  {
++    return true;
++  }
++  double aT1, aT2;
++  BRep_Tool::Range(theE, aT1, aT2);
++  const double aRes    = BRepAdaptor_Curve(theE).Resolution(Precision::Confusion());
++  const bool   isFirst = theT <= aT1 + aRes;
++  if (!isFirst && theT < aT2 - aRes)
++  {
++    return true;
++  }
++  const TopoDS_Vertex aV = isFirst ? TopExp::FirstVertex(theE) : TopExp::LastVertex(theE);
++  if (aV.IsNull())
++  {
++    return true;
++  }
++  int nV = myDS->Index(aV);
++  myDS->HasShapeSD(nV, nV);
++  const double aTolV = ToleranceBeforeCover(nV, BRep_Tool::Tolerance(aV), theLimit);
++  return theDist <= theTol + std::max(aTolV, BRep_Tool::Tolerance(theE)) + Precision::Confusion();
++}
++
+ //=================================================================================================
+ 
+ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(const occ::handle<BOPDS_PaveBlock>& thePB,
+                                              const BOPDS_Curve&                  theNC,
++                                             const double                        theTolR3D,
+                                              const NCollection_List<int>&        theLSE,
+                                              int&                                theNEOut,
+                                              double&                             theTolNew)
+@@ -2685,6 +2740,11 @@ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(const occ::handle<BOPDS_PaveBlock>&
+   const double aTolV1 = BRep_Tool::Tolerance(aV1), aTolV2 = BRep_Tool::Tolerance(aV2);
+ 
+   aTol = std::max(aTolV1, aTolV2);
++  // (mitcad#6899) The reach past the end of an edge: a vertex grown along
++  // its edge to cover an intersection point lengthens it up to aLimit only
++  const double aLimit   = MatchLimit(theTolR3D + myFuzzyValue);
++  const double aTolPast = std::max(ToleranceBeforeCover(nV1, aTolV1, aLimit),
++                                   ToleranceBeforeCover(nV2, aTolV2, aLimit));
+ 
+   aTm = IntTools_Tools::IntermediatePoint(aT1, aT2);
+   theNC.Curve().D0(aTm, aPm);
+@@ -2707,7 +2767,7 @@ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(const occ::handle<BOPDS_PaveBlock>&
+       aTolE                 = BRep_Tool::Tolerance(aE);
+       aTolCheck             = std::max(aTolE, aTol) + myFuzzyValue;
+       iFlag                 = myContext->ComputePE(aPm, aTolCheck, aE, aTx, aDist);
+-      if (!iFlag)
++      if (!iFlag && IsInReach(aE, aTx, aDist, std::max(aTolE, aTolPast) + myFuzzyValue, aLimit))
+       {
+         theNEOut  = nE;
+         theTolNew = aDist;
+@@ -2783,9 +2843,12 @@ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(
+ 
+   // Some limit values to define "thin" face when iflag1=iflag2=2 and
+   // edge has no common block with any face
+-  double       aMaxTolAdd   = 0.001; // Maximal tolerance of edge allowed
+-  const double aCoeffTolAdd = 10.;   // Coeff to define max. tolerance with help of aTolCheck
+-  aMaxTolAdd                = std::min(aMaxTolAdd, aCoeffTolAdd * aTolCheck);
++  const double aMaxTolAdd = MatchLimit(aTolCheck);
++  // (mitcad#6899) The reach past the end of an edge: a vertex grown along
++  // its edge to cover an intersection point lengthens it up to the limit only
++  const double aTolPast1 = std::max(ToleranceBeforeCover(nV11, aTolV11, aMaxTolAdd),
++                                    ToleranceBeforeCover(nV12, aTolV12, aMaxTolAdd))
++                           + myFuzzyValue;
+ 
+   // Look for the existing pave block closest to the section curve
+   bool bFound = false;
+@@ -2801,6 +2864,9 @@ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(
+     const double aTolV21 = BRep_Tool::Tolerance(TopoDS::Vertex(myDS->Shape(nV21)));
+     const double aTolV22 = BRep_Tool::Tolerance(TopoDS::Vertex(myDS->Shape(nV22)));
+     const double aTolV2  = std::max(aTolV21, aTolV22) + myFuzzyValue;
++    const double aTolPast2 = std::max(ToleranceBeforeCover(nV21, aTolV21, aMaxTolAdd),
++                                      ToleranceBeforeCover(nV22, aTolV22, aMaxTolAdd))
++                             + myFuzzyValue;
+ 
+     const BOPDS_ShapeInfo& aSISp  = myDS->ChangeShapeInfo(aPB->Edge());
+     const TopoDS_Edge&     aSp    = (*(TopoDS_Edge*)(&aSISp.Shape()));
+@@ -2820,14 +2886,18 @@ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(
+     int    aPEStatus = 1;
+ 
+     double aRealTol = aTolCheck;
++    // The reach past the edge's ends (mitcad#6899)
++    double aPastTol = aTolCheck;
+     if (myDS->IsCommonBlock(aPB))
+     {
+       aRealTol = std::max(aRealTol, std::max(aTolV1, aTolV2));
++      aPastTol = std::max(aPastTol, std::max(aTolPast1, aTolPast2));
+       if (theMPBCommon.Contains(aPB))
+       {
+         // for an edge, which is a common block with a face,
+         // increase the chance to coincide with section curve
+         aRealTol *= 2.;
++        aPastTol *= 2.;
+       }
+     }
+     else if (iFlag1 == 2 && iFlag2 == 2)
+@@ -2889,7 +2959,7 @@ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(
+     else if (aPEStatus == 1) // Projection has not been done yet
+     {
+       aPEStatus = myContext->ComputePE(aPm, aRealTol, aSp, aTx, aDistToSp);
+-      if (aPEStatus < 0)
++      if (aPEStatus < 0 || !IsInReach(aSp, aTx, aDistToSp, aPastTol, aMaxTolAdd))
+       {
+         continue;
+       }
+@@ -2897,7 +2967,8 @@ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(
+     //
+     if (iFlag1 == 1)
+     {
+-      iFlag1 = !myContext->ComputePE(aP1, aRealTol, aSp, aTx, aDist);
++      iFlag1 = !myContext->ComputePE(aP1, aRealTol, aSp, aTx, aDist)
++               && IsInReach(aSp, aTx, aDist, aPastTol, aMaxTolAdd);
+       if (iFlag1 && aDistToSp < aDist)
+       {
+         aDistToSp = aDist;
+@@ -2906,7 +2977,8 @@ bool BOPAlgo_PaveFiller::IsExistingPaveBlock(
+     //
+     if (iFlag2 == 1)
+     {
+-      iFlag2 = !myContext->ComputePE(aP2, aRealTol, aSp, aTx, aDist);
++      iFlag2 = !myContext->ComputePE(aP2, aRealTol, aSp, aTx, aDist)
++               && IsInReach(aSp, aTx, aDist, aPastTol, aMaxTolAdd);
+       if (iFlag2 && aDistToSp < aDist)
+       {
+         aDistToSp = aDist;
+diff --git a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
+--- a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
++++ b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
+@@ -17,6 +17,7 @@
+ 
+ #include <BRepTools.hxx>
+ #include <BRep_Tool.hxx>
++#include <BSplCLib.hxx>
+ #include <ElCLib.hxx>
+ #include <ElSLib.hxx>
+ #include <Geom2dAdaptor_Curve.hxx>
+@@ -2798,13 +2799,17 @@
+ // function : LeavesItsLine
+ // purpose  : (mitcad#6799) Whether the fit of the points theFirst..theLast of
+ //           a walked line runs farther from the line through them than its
+-//           longest piece between two neighbouring points is long, where that
+-//           piece is nearly the whole line: the points lie in a cluster and
+-//           one stands apart. The fit measures its error at the points only,
+-//           and nothing holds the curve between: five points within 2.e-6
+-//           and one 0.027 off gave a curve 0.55 out and back, a tolerance of
+-//           0.556 for the section. (Lines whose points are spread are not
+-//           looked at.)
++//           longest piece between two neighbouring points is long. The fit
++//           measures its error at the points only, and nothing holds the
++//           curve between: five points within 2.e-6 and one 0.027 off gave a
++//           curve 0.55 out and back, a tolerance of 0.556 for the section.
++//           Where two surfaces touch, the line can turn back on itself
++//           (mitcad#6899): one 0.0003 long between two tori gave a curve
++//           0.11 off it.
++//           The points and the poles are taken out once, and the piece a
++//           point of the curve is near is looked for from the one before it
++//           on (mitcad#7507): the curve runs along the line, so the work
++//           grows with the line's points, not with their square.
+ //=======================================================================
+ bool LeavesItsLine(const GeomInt_WLApprox&                 theApprox,
+                    const occ::handle<IntPatch_WLine>&      theLine,
+@@ -2814,55 +2819,99 @@
+                    const occ::handle<GeomAdaptor_Surface>& theHS2,
+                    const bool                              theWithPC1)
+ {
+-  double aMaxPiece = 0., aLength = 0.;
+-  for (int i = theFirst; i < theLast; ++i)
++  if (theLast - theFirst < 2)
+   {
+-    const double aPiece = theLine->Point(i).Value().Distance(theLine->Point(i + 1).Value());
+-    aMaxPiece           = std::max(aMaxPiece, aPiece);
+-    aLength += aPiece;
++    return false;
+   }
+-  if (theLast - theFirst < 2 || aMaxPiece < 0.9 * aLength)
++  double                     aMaxPiece = 0.;
++  NCollection_Array1<gp_XYZ> aPnts(theFirst, theLast);
++  for (int i = theFirst; i <= theLast; ++i)
+   {
+-    return false;
++    aPnts(i) = theLine->Point(i).Value().XYZ();
++    if (i > theFirst)
++    {
++      aMaxPiece = std::max(aMaxPiece, (aPnts(i) - aPnts(i - 1)).Modulus());
++    }
+   }
+   const double aLimit = std::max(aMaxPiece, Precision::Confusion());
++  // Whether a point lies within the limit of the piece from point i to i + 1
++  const auto isNearPiece = [&aPnts, aLimit](const gp_XYZ& theP, const int i) {
++    const gp_XYZ aD  = aPnts(i + 1) - aPnts(i);
++    const gp_XYZ aV  = theP - aPnts(i);
++    const double aD2 = aD.SquareModulus();
++    const double aS  = aD2 > gp::Resolution() ? std::max(0., std::min(1., aV.Dot(aD) / aD2)) : 0.;
++    return (aV - aD * aS).SquareModulus() <= aLimit * aLimit;
++  };
+   // With a plane the fit has no 3D curve but the one in the plane's
+   // parameters: the first, or the second one when the plane is the second
+   // surface and the first one's 2D curve is made too (theWithPC1)
+   const bool bPlane1 = theHS1->GetType() == GeomAbs_Plane;
+   const bool bPlane2 = theHS2->GetType() == GeomAbs_Plane;
++  const bool bIn2d   = bPlane1 || bPlane2;
+   const int  iCurve  = !bPlane1 && bPlane2 && theWithPC1 ? 2 : 1;
+-  const int  aNbS    = 8; // points on each span
++  const int  aNbS    = 8;        // points on each span
++  int        aNear   = theFirst; // the piece the point before was near
+   for (int j = 1; j <= theApprox.NbMultiCurves(); ++j)
+   {
+     const AppParCurves_MultiBSpCurve& aFit   = theApprox.Value(j);
+     const NCollection_Array1<double>& aKnots = aFit.Knots();
++    const NCollection_Array1<int>&    aMults = aFit.Multiplicities();
++    NCollection_Array1<gp_Pnt>        aPoles(1, bIn2d ? 1 : aFit.NbPoles());
++    NCollection_Array1<gp_Pnt2d>      aPoles2d(1, bIn2d ? aFit.NbPoles() : 1);
++    if (bIn2d)
++    {
++      aFit.Curve(iCurve, aPoles2d);
++    }
++    else
++    {
++      aFit.Curve(iCurve, aPoles);
++    }
+     for (int k = aKnots.Lower(); k < aKnots.Upper(); ++k)
+     {
+       for (int n = 1; n < aNbS; ++n)
+       {
+         const double aT = aKnots(k) + n * (aKnots(k + 1) - aKnots(k)) / aNbS;
+         gp_Pnt       aP;
+-        if (bPlane1 || bPlane2)
++        if (bIn2d)
+         {
+           gp_Pnt2d aP2d;
+-          aFit.Value(iCurve, aT, aP2d);
++          BSplCLib::D0(aT,
++                       0,
++                       aFit.Degree(),
++                       false,
++                       aPoles2d,
++                       BSplCLib::NoWeights(),
++                       aKnots,
++                       &aMults,
++                       aP2d);
+           aP = (bPlane1 ? theHS1 : theHS2)->Value(aP2d.X(), aP2d.Y());
+         }
+         else
+         {
+-          aFit.Value(iCurve, aT, aP);
++          BSplCLib::D0(aT,
++                       0,
++                       aFit.Degree(),
++                       false,
++                       aPoles,
++                       BSplCLib::NoWeights(),
++                       aKnots,
++                       &aMults,
++                       aP);
+         }
++        // From the last piece outwards, both ways, to the line's ends
+         bool bNear = false;
+-        for (int i = theFirst; i < theLast && !bNear; ++i)
++        for (int d = 0; !bNear && (aNear + d < theLast || aNear - d >= theFirst); ++d)
+         {
+-          const gp_XYZ& aP1 = theLine->Point(i).Value().XYZ();
+-          const gp_XYZ  aD  = theLine->Point(i + 1).Value().XYZ() - aP1;
+-          const gp_XYZ  aV  = aP.XYZ() - aP1;
+-          const double  aD2 = aD.SquareModulus();
+-          const double  aS =
+-            aD2 > gp::Resolution() ? std::max(0., std::min(1., aV.Dot(aD) / aD2)) : 0.;
+-          bNear = (aV - aD * aS).SquareModulus() <= aLimit * aLimit;
++          if (aNear + d < theLast && isNearPiece(aP.XYZ(), aNear + d))
++          {
++            aNear += d;
++            bNear = true;
++          }
++          else if (aNear - d >= theFirst && isNearPiece(aP.XYZ(), aNear - d))
++          {
++            aNear -= d;
++            bNear = true;
++          }
+         }
+         if (!bNear)
+         {

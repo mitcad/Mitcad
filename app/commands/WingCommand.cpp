@@ -1,49 +1,37 @@
 // SPDX-License-Identifier: MIT
-// Wing (mitcad#6185; reference/solid-features.md "Wing", app/COMMANDS.md
-// "Wing"): Solid › Create after Pipe. A solid wing panel from a root and a
-// tip airfoil, placed by a pick as the primitives are (PlaceInputs.hpp):
-// the root's quarter chord lies there, its chord along the placement's x
-// axis and the span along its normal. The airfoils are the shared profile
-// rows (AirfoilInputs.hpp), once for the root and, for a tip of its own,
-// once more; the trailing edge is one for the panel. Every value goes into
-// the definition, so that each is a parameter of the wing.
-#include <algorithm>
+// Wing (mitcad#6185, mitcad#7196; docs/wings.md, reference/solid-features.md
+// "Wing", app/COMMANDS.md "Wing"): Solid › Create after Pipe. A solid wing
+// from airfoils, of one panel or of several sections, placed by a pick as
+// the primitives are (PlaceInputs.hpp): the root's quarter chord lies there,
+// its chord along the placement's x axis and the span along its normal. The
+// rows of the shape are WingSections.hpp's; here are the placement, the
+// handles, the lines round the selected section and the wing's spans. Every
+// value goes into the definition, so that each is a parameter of the wing.
 #include <cmath>
+#include <cstddef>
+#include <exception>
+#include <memory>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
+
+#include <QJsonArray>
+#include <QObject>
+#include <QStringList>
+#include <QtLogging>
 
 #include "AirfoilInputs.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "PlaceInputs.hpp"
-
-// The panel shows a choice's labels translated in the context Choice.
-[[maybe_unused]] static const char* const kWingChoices[] = {
-    QT_TRANSLATE_NOOP("Choice", "Same as Root"),
-    QT_TRANSLATE_NOOP("Choice", "Own Profile"),
-};
+#include "WingSections.hpp"
 
 namespace mitcad::cmd {
 namespace {
-
-const QString kSpan = QStringLiteral("span");
-const QString kRootChord = QStringLiteral("root_chord");
-const QString kTipChord = QStringLiteral("tip_chord");
-const QString kSweep = QStringLiteral("sweep_angle");
-const QString kDihedral = QStringLiteral("dihedral_angle");
-const QString kIncidence = QStringLiteral("incidence_angle");
-const QString kTwist = QStringLiteral("twist_angle");
-const QString kTwistAxis = QStringLiteral("twist_axis_ratio");
-const QString kTipShape = QStringLiteral("tip_shape");
-const QString kAsRoot = QStringLiteral("as_root");
-const QString kOwn = QStringLiteral("own");
-const QString kRootPrefix = QStringLiteral("root_");
-const QString kTipPrefix = QStringLiteral("tip_");
-const QString kProfile = QStringLiteral("profile");
-const QString kRootProfile = QStringLiteral("root_profile");
-const QString kTipProfile = QStringLiteral("tip_profile");
 
 PlacePanel wingPlace() {
   PlacePanel panel;
@@ -53,61 +41,79 @@ PlacePanel wingPlace() {
   return panel;
 }
 
-bool ownTip(const CommandState& state) { return state.choice(kTipShape) == kOwn; }
+// The rows of the panel the handles read, which are made with the rows.
+using SharedRows = std::shared_ptr<std::weak_ptr<const EditedRows>>;
 
-// A chord's or the span's arrow with its value box: the span from the
-// root's quarter chord along the normal, a chord from its quarter chord to
-// its trailing edge, three quarters of it.
-enum class Size { Span, RootChord, TipChord };
+// A chord's or the span's arrow with its value box: the selected section's
+// span from its inner station along the normal, a chord from its quarter
+// chord to its trailing edge, three quarters of it.
+enum class Size { Span, RootChord, Chord };
 
-std::function<std::optional<Manipulator>(const CommandState&, const CommandContext&)> handle(const PlacePanel& place,
-                                                                                             Size size) {
+WingHooks::Handle handle(const PlacePanel& place, const SharedRows& shared, Size size) {
   return [=](const CommandState& state, const CommandContext& model) -> std::optional<Manipulator> {
+    const std::shared_ptr<const EditedRows> rows = shared->lock();
     const auto frame = placeFrame(state, model, place);
-    if (!frame) {
+    const int section = rows ? rows->current(state) : -1;
+    if (!frame || section < 0) {
       return std::nullopt;
     }
-    gp_Pnt at = frame->origin;
-    if (size == Size::TipChord) {
-      const double span = state.value(kSpan);
-      const double x = std::abs(span) * std::tan(state.value(kSweep));
-      const double y = std::abs(span) * std::tan(state.value(kDihedral));
-      if (!std::isfinite(span) || !std::isfinite(x) || !std::isfinite(y)) {
-        return std::nullopt;
-      }
-      at.Translate(gp_Vec(frame->normal) * span + gp_Vec(frame->x) * x + gp_Vec(frame->y) * y);
+    const std::vector<WingStation> stations = wingStations(state, *rows);
+    const int at = size == Size::RootChord ? 0 : size == Size::Chord ? section + 1 : section;
+    const WingStation& station = stations.at(static_cast<std::size_t>(at));
+    if (!std::isfinite(station.x) || !std::isfinite(station.y) || !std::isfinite(station.z)) {
+      return std::nullopt;
     }
-    Manipulator m = arrow(at, size == Size::Span ? frame->normal : frame->x);
+    // The mirrored half alone goes the other way.
+    const double side = state.choice(QStringLiteral("symmetry")) == QLatin1String("mirrored") ? -1.0 : 1.0;
+    gp_Pnt origin = frame->origin;
+    origin.Translate(gp_Vec(frame->normal) * (side * station.z) + gp_Vec(frame->x) * station.x +
+                     gp_Vec(frame->y) * station.y);
+    const gp_Dir outwards = side < 0.0 ? frame->normal.Reversed() : frame->normal;
+    Manipulator m = arrow(origin, size == Size::Span ? outwards : frame->x);
     m.factor = size == Size::Span ? 1.0 : 0.75;
     m.valueBox = true;
     m.boxAtTip = true;
-    // Stepped by the shorter chord (mitcad#1431).
-    for (const QString& chord : {kRootChord, kTipChord}) {
-      const double length = state.value(chord);
-      if (std::isfinite(length) && length > 0.0 && (m.scale <= 0.0 || length < m.scale)) {
-        m.scale = length;
+    // Stepped by the shortest chord (mitcad#1431).
+    for (const WingStation& each : stations) {
+      if (std::isfinite(each.chord) && each.chord > 0.0 && (m.scale <= 0.0 || each.chord < m.scale)) {
+        m.scale = each.chord;
       }
     }
     return m;
   };
 }
 
-// The rows of one airfoil into the definition's `field`.
-bool addProfile(QJsonObject& def, const CommandState& state, const QString& prefix, const QString& field,
-                Built& result) {
-  QJsonObject rows;
-  if (!addAirfoilProfile(rows, state, prefix, result)) {
-    return false;
+// `wing_info`'s answer of an aligned tip.
+const QString kTipAlignment = QStringLiteral("tip_alignment");
+
+// What the model says of the wing the panel shows (`wing_info`): its spans
+// and the lines round its panels, in its component's coordinates; empty
+// while the rows do not make a wing.
+QJsonObject wingInfo(const CommandState& state, const CommandContext& model, const PlacePanel& place,
+                     const EditedRows& rows) {
+  Built built;
+  QJsonObject def{{QStringLiteral("type"), QStringLiteral("wing")}};
+  if (!addPlace(def, state, model, place, built) || !addWingShape(def, state, rows, built)) {
+    return {};
   }
-  def.insert(field, rows.value(kProfile));
-  return true;
+  addOperation(def, state);
+  try {
+    return model.queryObject({{QStringLiteral("query"), QStringLiteral("wing_info")}, {QStringLiteral("def"), def}});
+  } catch (const std::exception&) {
+    return {}; // the preview says what is wrong
+  }
 }
 
-// Whether the panel has rows for a stored airfoil.
-bool showsProfile(const QJsonValue& profile) {
-  const QString type = profile.toObject().value(QStringLiteral("type")).toString();
-  const std::vector<AirfoilType>& types = airfoilTypes();
-  return std::any_of(types.begin(), types.end(), [&type](const AirfoilType& t) { return t.id == type; });
+std::vector<gp_Pnt> lineOf(const QJsonArray& points) {
+  std::vector<gp_Pnt> line;
+  line.reserve(static_cast<std::size_t>(points.size()));
+  for (const QJsonValue& value : points) {
+    const QJsonArray at = value.toArray();
+    if (at.size() == 3) {
+      line.emplace_back(at.at(0).toDouble(), at.at(1).toDouble(), at.at(2).toDouble());
+    }
+  }
+  return line;
 }
 
 } // namespace
@@ -118,71 +124,58 @@ CommandDef wingCommand(const CommandContext& context) {
   def.name = QObject::tr("Wing");
   def.icon = QStringLiteral("wing");
   def.featureType = QStringLiteral("wing");
-  def.tooltip = QObject::tr("A solid wing panel from a root and a tip airfoil");
+  def.tooltip = QObject::tr("A solid wing of one or more panels between airfoils, with a wingtip");
   def.keywords = {QStringLiteral("airfoil"), QStringLiteral("aerofoil"), QStringLiteral("naca"),
-                  QStringLiteral("fin"),     QStringLiteral("blade"),    QStringLiteral("aircraft")};
+                  QStringLiteral("fin"),     QStringLiteral("blade"),    QStringLiteral("aircraft"),
+                  QStringLiteral("winglet"), QStringLiteral("wingtip")};
   const PlacePanel place = wingPlace();
+  const SharedRows shared = std::make_shared<std::weak_ptr<const EditedRows>>();
+  WingHooks hooks;
+  hooks.span = handle(place, shared, Size::Span);
+  hooks.rootChord = handle(place, shared, Size::RootChord);
+  hooks.chord = handle(place, shared, Size::Chord);
+  hooks.placement = [place](const CommandState& state, const CommandContext& model) {
+    QJsonObject placed;
+    Built unplaced;
+    return addPlace(placed, state, model, place, unplaced) ? placed : QJsonObject();
+  };
+  hooks.sectionPlaces = [place, shared](const CommandState& state, const CommandContext& model) {
+    std::vector<EditedRows::Place> places;
+    if (const std::shared_ptr<const EditedRows> sections = shared->lock()) {
+      places = wingSectionPlaces(state, *sections, wingInfo(state, model, place, *sections));
+    }
+    // Where the picked occurrence is seen, as the handles (handlesSeenAt).
+    if (const std::optional<gp_Trsf> seen = placeSeenAt(state, model); seen && !places.empty()) {
+      for (EditedRows::Place& each : places) {
+        each.at.Transform(*seen);
+        if (each.away) {
+          each.away->Transform(*seen);
+        }
+      }
+    }
+    return places;
+  };
+  const WingPanel panel = wingPanel(hooks);
+  const std::shared_ptr<const EditedRows> rows = panel.rows;
+  *shared = rows;
+  def.editedRows = {rows};
   def.inputs = placeInputs(place);
   def.handlesSeenAt = [](const CommandState& state, const CommandContext& model) { return placeSeenAt(state, model); };
-  const QString zero = QStringLiteral("0 deg");
-  def.inputs += {
-      valueInput(kSpan, QObject::tr("Span"), ValueKind::Length, QStringLiteral("200 mm"))
-          .withHeading(QObject::tr("Size"))
-          .withTooltip(QObject::tr("From the root to the tip, square to the root; negative: the other way"))
-          .withManipulator(handle(place, Size::Span)),
-      valueInput(kRootChord, QObject::tr("Root Chord"), ValueKind::Length, QStringLiteral("60 mm"))
-          .withStepMinimum(0.0, true)
-          .withTooltip(QObject::tr("The root's length; its quarter chord lies where the wing is placed"))
-          .withManipulator(handle(place, Size::RootChord)),
-      valueInput(kTipChord, QObject::tr("Tip Chord"), ValueKind::Length, QStringLiteral("40 mm"))
-          .withStepMinimum(0.0, true)
-          .withTooltip(QObject::tr("The tip's length from the leading to the trailing edge; a formula of the root "
-                                   "chord keeps the taper"))
-          .withManipulator(handle(place, Size::TipChord)),
-  };
-  def.inputs += airfoilTrailingEdgeInputs(QString());
-  def.inputs += {
-      valueInput(kSweep, QObject::tr("Sweep Angle"), ValueKind::Angle, zero)
-          .withHeading(QObject::tr("Angles"))
-          .withTooltip(QObject::tr("Of the line through the quarter chords; positive moves the tip towards the "
-                                   "trailing edge")),
-      valueInput(kDihedral, QObject::tr("Dihedral Angle"), ValueKind::Angle, zero)
-          .withTooltip(QObject::tr("Of the line through the quarter chords; positive raises the tip")),
-      valueInput(kIncidence, QObject::tr("Incidence Angle"), ValueKind::Angle, zero)
-          .withTooltip(QObject::tr("The root's; positive raises the leading edge")),
-      valueInput(kTwist, QObject::tr("Twist Angle"), ValueKind::Angle, zero)
-          .withTooltip(QObject::tr("The tip's incidence less the root's; negative, the leading edge down, is "
-                                   "washout")),
-      valueInput(kTwistAxis, QObject::tr("Twist Axis"), ValueKind::Ratio, QStringLiteral("25 %"))
-          .withStepMinimum(0.0)
-          .withTooltip(QObject::tr("The point of each chord it turns about: 0\u00a0% the leading edge, 100\u00a0% the "
-                                   "trailing edge")),
-  };
-  def.inputs += airfoilProfileInputs(kRootPrefix, QObject::tr("Root profile"), nullptr, kRootChord);
-  def.inputs.append(choiceInput(kTipShape, QObject::tr("Shape"),
-                                {{kAsRoot, QStringLiteral("Same as Root")}, {kOwn, QStringLiteral("Own Profile")}},
-                                kAsRoot)
-                        .withHeading(QObject::tr("Tip profile"))
-                        .withTooltip(QObject::tr("Same as Root: the tip follows the root's profile; Own Profile: values of "
-                                                 "its own")));
-  def.inputs += airfoilProfileInputs(kTipPrefix, QString(), ownTip, kTipChord);
+  def.inputs += panel.inputs;
   def.inputs += operationInputs();
-  def.init = [place](CommandState& state, const CommandContext& model) { initPlace(state, model, place); };
+  def.init = [place, rows](CommandState& state, const CommandContext& model) {
+    initPlace(state, model, place);
+    startWing(state, *rows);
+  };
 
-  def.build = [place](const CommandState& state, const CommandContext& model) {
+  def.build = [place, rows](const CommandState& state, const CommandContext& model) {
     Built result;
     result.def = {{QStringLiteral("type"), QStringLiteral("wing")}};
     if (!addPlace(result.def, state, model, place, result)) {
       return result;
     }
-    for (const QString& key :
-         {kSpan, kRootChord, kTipChord, kSweep, kDihedral, kIncidence, kTwist, kTwistAxis}) {
-      result.def.insert(key, state.expression(key));
-    }
     QJsonObject made = result.def;
-    if (!addProfile(made, state, kRootPrefix, kRootProfile, result) ||
-        (ownTip(state) && !addProfile(made, state, kTipPrefix, kTipProfile, result)) ||
-        !addAirfoilTrailingEdge(made, state, QString(), result)) {
+    if (!addWingShape(made, state, *rows, result)) {
       return result;
     }
     addOperation(made, state);
@@ -190,50 +183,107 @@ CommandDef wingCommand(const CommandContext& context) {
     return result;
   };
 
-  def.load = [place](const QJsonObject& feature, CommandState& state, const CommandContext& model) {
-    const QString uid = feature.value(QStringLiteral("uid")).toString();
+  def.load = [place, rows](const QJsonObject& feature, CommandState& state, const CommandContext& model) {
     loadPlace(feature, state, model, place);
-    for (const QString& key : {kSpan, kRootChord, kTipChord, kSweep, kDihedral, kIncidence, kTwist}) {
-      loadValue(state, key, feature.value(key), feature, model);
-    }
-    // What a definition leaves out, as the model takes it: the root's
-    // chord, no angle, the quarter chord.
-    if (!feature.contains(kTipChord)) {
-      const QJsonValue root = feature.value(kRootChord);
-      state.setText(kTipChord, root.isString() ? root.toString() : model.valueText(root, uid));
-    }
-    for (const QString& key : {kSweep, kDihedral, kIncidence, kTwist}) {
-      if (!feature.contains(key)) {
-        state.setText(key, QStringLiteral("0 deg"));
-      }
-    }
-    if (feature.contains(kTwistAxis)) {
-      loadRatio(state, kTwistAxis, feature.value(kTwistAxis), uid, model);
-    } else {
-      state.setText(kTwistAxis, QStringLiteral("25 %"));
-    }
-    loadAirfoilProfile(state, kRootPrefix, {{kProfile, feature.value(kRootProfile)}}, uid, model);
-    const bool own = feature.contains(kTipProfile);
-    state.setChoice(kTipShape, own ? kOwn : kAsRoot);
-    if (own) {
-      loadAirfoilProfile(state, kTipPrefix, {{kProfile, feature.value(kTipProfile)}}, uid, model);
-    }
-    loadAirfoilTrailingEdge(state, QString(), feature, uid, model);
     loadOperation(feature, state);
+    loadWingShape(state, *rows, feature, model);
   };
 
   // A profile the panel has no rows for keeps the wing out of it, as a
   // placement it cannot show does.
   def.canEdit = [&context](const QJsonObject& feature) {
-    return placeShowable(feature, context) && showsProfile(feature.value(kRootProfile)) &&
-           (!feature.contains(kTipProfile) || showsProfile(feature.value(kTipProfile)));
+    return placeShowable(feature, context) && wingShapeShowable(feature);
   };
 
-  def.describe = [](const CommandState& state, const CommandContext&) {
-    return QStringLiteral("Added wing (%1), span %2, root %3, tip %4")
-        .arg(label(kOperations, state.choice(QStringLiteral("operation"))), number(state.value(kSpan)),
-             airfoilProfileText(state, kRootPrefix),
-             ownTip(state) ? airfoilProfileText(state, kTipPrefix) : QStringLiteral("as the root"));
+  // The selected section of several, round its panel and at its outer
+  // station, and the line that an aligned tip ends on.
+  def.viewLines = [place, rows](const CommandState& state,
+                                const CommandContext& model) -> std::vector<std::vector<gp_Pnt>> {
+    const bool aligned = wingTipAligned(state);
+    if (rows->count(state) < 2 && !aligned) {
+      return {};
+    }
+    std::vector<std::vector<gp_Pnt>> lines;
+    const QJsonObject info = wingInfo(state, model, place, *rows);
+    if (aligned) {
+      std::vector<gp_Pnt> line = lineOf(info.value(kTipAlignment).toObject().value(QStringLiteral("line")).toArray());
+      if (line.size() > 1) {
+        qDebug().noquote() << QStringLiteral("Wing tip aligned: a line of %1 points").arg(line.size());
+        lines.push_back(std::move(line));
+      }
+    }
+    if (rows->count(state) < 2) {
+      return lines;
+    }
+    const QString id = state.text(QStringLiteral("section_id"));
+    const QJsonArray panels = info.value(QStringLiteral("panels")).toArray();
+    for (const QJsonValue& value : panels) {
+      const QJsonObject each = value.toObject();
+      if (each.value(QStringLiteral("id")).toString() != id) {
+        continue;
+      }
+      int found = 0;
+      for (const QString& part : {QStringLiteral("outline"), QStringLiteral("station")}) {
+        std::vector<gp_Pnt> line = lineOf(each.value(part).toArray());
+        if (line.size() > 1) {
+          lines.push_back(std::move(line));
+          ++found;
+        }
+      }
+      qDebug().noquote() << QStringLiteral("Wing section %1 highlighted: %2 lines").arg(id).arg(found);
+      break;
+    }
+    return lines;
+  };
+
+  // The point that an aligned tip has at its end: a dot that takes no click,
+  // under the handles and their value boxes.
+  def.pickMarkers = [place, rows](const CommandState& state, const CommandContext& model) {
+    std::vector<PreviewMarker> markers;
+    if (!wingTipAligned(state)) {
+      return markers;
+    }
+    const QJsonValue point =
+        wingInfo(state, model, place, *rows).value(kTipAlignment).toObject().value(QStringLiteral("end_point"));
+    for (const gp_Pnt& at : lineOf(QJsonArray{point})) {
+      PreviewMarker marker;
+      marker.label = QObject::tr("Tip Point");
+      marker.point = at;
+      if (const std::optional<gp_Trsf> seen = placeSeenAt(state, model)) {
+        marker.point.Transform(*seen);
+      }
+      marker.input = QStringLiteral("wingtip_alignment");
+      markers.push_back(marker);
+    }
+    return markers;
+  };
+
+  // The spans, where they are not the one Span field.
+  def.note = [place, rows](const CommandState& state, const CommandContext& model) -> QString {
+    const QString tip = state.choice(QStringLiteral("wingtip"));
+    const bool tipped = !tip.isEmpty() && tip != QLatin1String("flat");
+    const bool both = state.choice(QStringLiteral("symmetry")) == QLatin1String("both");
+    if (rows->count(state) < 2 && !tipped && !both) {
+      return QString();
+    }
+    const QJsonObject info = wingInfo(state, model, place, *rows);
+    if (!info.contains(QLatin1String("wingspan"))) {
+      return QString(); // values that make no wing
+    }
+    const auto length = [&](const char* key) {
+      return lengthText(info.value(QLatin1String(key)).toDouble(), model).replace(QLatin1Char(' '), QChar(0x00a0));
+    };
+    QStringList lines = {QObject::tr("Half span: %1").arg(length("half_span"))};
+    if (tipped) {
+      lines << QObject::tr("Half span with the tip: %1").arg(length("half_span_with_tip"));
+    }
+    lines << QObject::tr("Overall wingspan: %1").arg(length("wingspan"));
+    return lines.join(QLatin1Char('\n'));
+  };
+
+  def.describe = [rows](const CommandState& state, const CommandContext&) {
+    return QStringLiteral("Added wing (%1), %2")
+        .arg(label(kOperations, state.choice(QStringLiteral("operation"))), wingShapeText(state, *rows));
   };
   return def;
 }

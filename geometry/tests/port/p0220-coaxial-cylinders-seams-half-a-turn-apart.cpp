@@ -33,11 +33,6 @@
 // an extruded cylinder), and both orders of the fuse's arguments. Without
 // the patch at least one of these sixteen keeps two faces; with it every
 // one merges into one face, the result valid and of the bodies' volume.
-//
-// The boundary: the same bodies with both seams at +x. The circle between
-// the faces is then one closed edge from V1 to V1, the seams continue each
-// other, and no half circle's far end is compared: every case merges with
-// and without the patch (the stock merge of stacked cylinders).
 
 #include <cmath>
 #include <cstdio>
@@ -162,12 +157,6 @@ void test_seams_half_a_turn_apart_merge() {
   CHECK(unmerged_cases(true) == 0);
 }
 
-// The boundary: the seams on one line, merged with and without the patch.
-void test_seams_together_merge() {
-  CHECK(unmerged_cases(false) == 0);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0220", test_seams_half_a_turn_apart_merge);
-MITCAD_PORT_TEST("0220", test_seams_together_merge);

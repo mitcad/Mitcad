@@ -303,8 +303,8 @@ const GeometryNote kGeometryNotes[] = {
      "size the geometry kernel cannot build it",
      "the fillet is built 0.1 % smaller than asked and leaves a sliver of a face it should take away: at its exact "
      "size the geometry kernel cannot build it"},
-    {"the miter corner type shapes nothing here: no three bevelled edges meet at a vertex",
-     "the miter corner type shapes nothing here: no three bevelled edges meet at a vertex"},
+    {"the miter corner type shapes nothing here: no three beveled edges meet at a vertex",
+     "the miter corner type shapes nothing here: no three beveled edges meet at a vertex"},
     {"the chamfer leaves a small piece of a face it takes away, which could not be removed: check the result",
      "the chamfer leaves a small piece of a face it takes away, which could not be removed: check the result"},
     {"the fillet leaves 2 small pieces of a face it takes away, which could not be removed: check the result",
@@ -662,6 +662,22 @@ int modelMessageTests() {
     CHECK(!seen.contains(QStringLiteral("%1 %2 found again after a change in %3")));
     CHECK(!seen.contains(QStringLiteral("%1%2 %3 found again after a change in %4")));
     CHECK(!seen.contains(QStringLiteral("%1 %2 found as %3 %4 after a change in %5")));
+    // mitcad#7261: a face whole again and an edge on a renumbered piece, and
+    // a tie, name no sketch where none is known to have changed.
+    CHECK(seen.contains(QStringLiteral("a face found again after an earlier change joined its pieces") +
+                        foundAgainWhy("a face")));
+    CHECK(seen.contains(QStringLiteral("%1 faces found again after an earlier change joined their pieces") +
+                        foundAgainWhy("faces")));
+    CHECK(seen.contains(QStringLiteral("an edge found again after an earlier change renumbered the pieces of its "
+                                       "face") +
+                        foundAgainWhy("an edge")));
+    CHECK(seen.contains(QStringLiteral("%1 edges found again after an earlier change renumbered the pieces of their "
+                                       "faces") +
+                        foundAgainWhy("edges")));
+    for (const char* change : {"a sketch change", "an earlier change"}) {
+      CHECK(seen.contains(QStringLiteral("a reference is ambiguous after %1: it could be any of %2 candidates")
+                              .arg(QLatin1String(change), QStringLiteral("%1"))));
+    }
     // mitcad#1688: the same with a loft's section before it, the prefix part
     // of each whole message.
     for (const char* kind : {"faces", "edges", "vertices", "regions"}) {

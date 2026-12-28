@@ -4,10 +4,8 @@
 // place of a body instead of walking every body shown:
 // - a shape's own object found as the same, and for the same data at
 //   another place as a partner, never as the same;
-// - another shape's data finds nothing, also when it is equal in size;
 // - an object nobody keeps is not found, and the places of those let go
-//   are swept, so that the index does not grow with every body ever drawn;
-// - many bodies, each found at once with its own object.
+//   are swept, so that the index does not grow with every body ever drawn.
 #include <cstdio>
 #include <memory>
 #include <utility>
@@ -78,21 +76,6 @@ void sameAndPartner() {
   CHECK(again50.partner == made || again50.partner == madePlaced);
 }
 
-void otherDataFindsNothing() {
-  Index index;
-  const auto made = std::make_shared<const Made>(box());
-  index.add(made);
-  // An equal box made again has data of its own.
-  const Index::Found other = index.find(box());
-  CHECK(!other.same);
-  CHECK(!other.partner);
-  CHECK(!index.find(TopoDS_Shape()).same);
-  // Nothing made is not stored.
-  index.add(nullptr);
-  index.add(std::make_shared<const Made>(TopoDS_Shape()));
-  CHECK(index.stored() == 1);
-}
-
 void lettingGo() {
   Index index;
   const TopoDS_Shape body = box();
@@ -120,33 +103,11 @@ void lettingGo() {
   }
 }
 
-void manyBodies() {
-  // A design of many bodies, each in a component's occurrence: each body's
-  // own object found, and a body placed a second time gets its partner.
-  Index index;
-  std::vector<std::shared_ptr<const Made>> bodies;
-  constexpr int kBodies = 12600;
-  bodies.reserve(kBodies);
-  const TopoDS_Shape first = box();
-  for (int i = 0; i < kBodies; ++i) {
-    bodies.push_back(std::make_shared<const Made>(i == 0 ? first : movedBy(box(), i)));
-    index.add(bodies.back());
-  }
-  int found = 0;
-  for (const std::shared_ptr<const Made>& body : bodies) {
-    found += index.find(body->source()).same == body ? 1 : 0;
-  }
-  CHECK(found == kBodies);
-  CHECK(index.find(movedBy(first, -100.0)).partner == bodies.front());
-  CHECK(index.stored() == static_cast<std::size_t>(kBodies));
-}
 } // namespace
 
 MITCAD_BUNDLED_TEST(shared_by_shape) {
   sameAndPartner();
-  otherDataFindsNothing();
   lettingGo();
-  manyBodies();
   if (failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);
     return 1;

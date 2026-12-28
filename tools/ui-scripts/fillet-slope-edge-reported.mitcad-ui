@@ -90,8 +90,11 @@ wait-log '^Computing preview started' 30
 expect-model-busy true
 click-at-now ${far_x} ${far_y}
 wait-log '^Click while the model computes: taken once it is done$' 10
+# Nothing is taken while the job is held: half a second of it (expect-no-log
+# would wait 60 s for the hold's end).
+sleep 500
 expect-model-busy true
-expect-no-log '^Fillet Edges: '
+expect-no-log-now '^Fillet Edges: '
 mark
 hold-model-preview false
 wait-log '^Click while the model computed: taken, edge E\{' 60

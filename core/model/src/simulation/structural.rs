@@ -230,7 +230,7 @@ pub fn check_idealisations(study: &SimulationStudy) -> Result<(), String> {
     for (i, idealisation) in study.idealisations.iter().enumerate() {
         if !study.bodies.iter().any(|b| b.body == idealisation.body) {
             return Err(format!(
-                "{name}: a beam or shell is made of a body the study does not analyse"
+                "{name}: a beam or shell is made of a body the study does not analyze"
             ));
         }
         if study.idealisations[..i]
@@ -2724,6 +2724,7 @@ pub fn solve_structural(
             dofs: solved.dofs,
             memory: 0,
             device: solved.device.clone(),
+            gpu_full: solved.gpu_full.clone(),
         },
         eigen: None,
         thermal: None,

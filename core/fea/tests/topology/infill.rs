@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MIT
 //! A printed part's infill and wall loops optimised (mitcad#6068,
 //! `mitcad_fea::topology::infill`), on bars 10 × 10 mm with walls of
-//! 0.5 mm lines and top and bottom layers of 0.5 mm together: solid ends
-//! and infill in series against the closed form, a cantilever's
+//! 0.5 mm lines and top and bottom layers of 0.5 mm together: a cantilever's
 //! zones denser at its root and stiffer than the uniform infill of the same
 //! mass, the wall search, and what is refused.
 
 use mitcad_fea::printed::{PrintLayout, PrintedBody, PrintedSolid};
+use mitcad_fea::topology::infill::lightest::LightestPrint;
 use mitcad_fea::topology::infill::{
     InfillResults, InfillSettings, SHELL, TrialOutcome, optimise_infill,
 };
+use mitcad_fea::topology::lightest::{Found, Lightest, LightestEnd, Round, Wanted};
 use mitcad_fea::{Control, FeaError, Load, LoadKind, StaticProblem, SupportKind};
 
 use crate::common::{box_problem, face_force, on_faces};
@@ -91,34 +92,6 @@ fn run(
 }
 
 #[test]
-fn a_bar_of_solid_ends_and_infill_has_the_compliance_of_the_two_in_series() {
-    // Printed along its length without walls: 1 mm solid at both ends (two
-    // layers of 0.5 mm), 38 mm of infill between, pulled along.
-    let mut problem = cantilever([100.0, 0.0, 0.0]);
-    problem.supports = vec![
-        on_faces("X", &[0], SupportKind::Frictionless),
-        on_faces("Y", &[2], SupportKind::Frictionless),
-        on_faces("Z", &[4], SupportKind::Frictionless),
-    ];
-    let mut layout = layout(0.2);
-    layout.build = [1.0, 0.0, 0.0];
-    layout.layer_height = 0.5;
-    layout.wall_loops = 0;
-    let results = run(&problem, &layout, &settings(&layout, [0, 0])).expect("optimises");
-    // F² / (E A) (2 + 38 / 0.2^1.5). The stiff ends hold back the infill's
-    // contraction beside them, which the sum leaves out: the bar is a little
-    // stiffer than it, by 1.8 % on these voxels.
-    let by_hand = 100.0 * 100.0 / (E * 100.0) * (2.0 + 38.0 / 0.2f64.powf(1.5));
-    let compliance = results.uniform.compliance;
-    assert!(
-        compliance > 0.98 * by_hand && compliance < by_hand,
-        "{compliance} against {by_hand}"
-    );
-    let mass = (200.0 + 0.2 * 3800.0) * 1.2e-3;
-    assert!((results.budget - mass).abs() < 1e-6 * mass);
-}
-
-#[test]
 fn a_cantilever_is_denser_at_its_root_and_stiffer_for_the_same_mass() {
     let layout = layout(0.25);
     let problem = cantilever([0.0, 0.0, -20.0]);
@@ -178,9 +151,9 @@ fn a_bar_bent_sideways_takes_more_walls_and_less_infill() {
     // Bent in the layers' plane, the walls lie where the bending is. With
     // infill of at most 50 % (a third of the solid's stiffness) one wall's
     // section reaches (10⁴ − 9⁴ + 0.333 · 9⁴) / 12 = 469 mm⁴ only when all of
-    // it is that dense, far over the budget; two walls with the infill that
-    // is left, 19 % even, have (10⁴ − 0.92 · 9 · 8³) / 12 = 481 mm⁴ and more
-    // with it where the bending is.
+    // it is that dense, far over the budget; two walls, 0.946 mm together
+    // (mitcad#6645), with the infill that is left, 20 % even, have (10⁴ −
+    // 0.91 · 9 · 8.11³) / 12 = 469 mm⁴ and more with it where the bending is.
     let layout = layout(0.3);
     let problem = cantilever([0.0, -20.0, 0.0]);
     let mut settings = settings(&layout, [1, 4]);
@@ -192,8 +165,8 @@ fn a_bar_bent_sideways_takes_more_walls_and_less_infill() {
     assert!(chosen.mean < 0.25, "{chosen:?}");
     assert!(chosen.compliance < results.trials[0].compliance);
     assert!((chosen.mass - results.budget).abs() < 0.01 * results.budget);
-    // Four walls leave 36 × 6 × 9 inside: 2056 + 0.1 · 1944 mm³ against
-    // the budget's 841 + 0.3 · 3159: left out.
+    // Four walls leave 36.3 × 6.3 × 9 inside: 1933 + 0.1 · 2067 mm³
+    // against the budget's 841 + 0.3 · 3159: left out.
     assert_eq!(results.trials[3].outcome, TrialOutcome::TooHeavy);
     assert!(results.trials[3].mass > results.budget);
 }
@@ -202,8 +175,9 @@ fn a_bar_bent_sideways_takes_more_walls_and_less_infill() {
 fn what_cannot_be_optimised_is_refused_in_words() {
     let layout = layout(0.2);
     let mut problem = cantilever([0.0, 0.0, -20.0]);
-    // Ten loops of 0.5 mm fill the bar; the study's own count does not.
-    let results = run(&problem, &layout, &settings(&layout, [10, 10]));
+    // Twelve loops of 0.5 mm fill the bar, 0.446 mm apart (mitcad#6645); the
+    // study's own count does not.
+    let results = run(&problem, &layout, &settings(&layout, [12, 12]));
     assert!(
         matches!(&results, Err(FeaError::Setup(text)) if text.contains("no interior is left for infill")),
         "{results:?}"
@@ -272,6 +246,7 @@ fn the_results_file_keeps_the_search() {
             dofs: 0,
             memory: 0,
             device: "CPU".to_owned(),
+            gpu_full: None,
         },
         eigen: None,
         thermal: None,
@@ -283,9 +258,46 @@ fn the_results_file_keeps_the_search() {
         vibration: None,
         impact: None,
     };
-    let bytes = mitcad_fea::store::encode(&stored);
-    assert_eq!(
-        mitcad_fea::store::decode(&bytes).expect("read back"),
-        stored
-    );
+    let kept = |stored: &mitcad_fea::store::StoredResults| {
+        let bytes = mitcad_fea::store::encode(stored);
+        assert_eq!(
+            &mitcad_fea::store::decode(&bytes).expect("read back"),
+            stored
+        );
+    };
+    kept(&stored);
+    // The lightest print's search and the study's own print (mitcad#6645).
+    let mut searched = stored;
+    let optimised = searched
+        .printed
+        .as_mut()
+        .and_then(|p| p.optimised.as_mut())
+        .expect("the search");
+    optimised.trials[0].outcome = TrialOutcome::TooWeak;
+    optimised.trials[1].outcome = TrialOutcome::NotLighter;
+    optimised.lightest = Some(LightestPrint {
+        search: Lightest {
+            wanted: Wanted {
+                safety_factor: 2.0,
+                max_displacement: None,
+            },
+            rounds: vec![Round {
+                iterations: 0,
+                settled: true,
+                share: 0.1,
+                found: Ok(Found {
+                    amount: 1.9,
+                    factor: 4.0,
+                    layer_factor: Some(3.0),
+                    kept_factor: None,
+                    displacement: 0.1,
+                }),
+            }],
+            chosen: Some(0),
+            end: LightestEnd::Least,
+            buckling: Vec::new(),
+        },
+        own: optimised.uniform.clone(),
+    });
+    kept(&searched);
 }

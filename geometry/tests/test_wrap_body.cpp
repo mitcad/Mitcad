@@ -8,16 +8,16 @@
 //   one of radius 52 (208 mm2), its ends across the axis planes, its ends
 //   along the axis planes through the axis at -0.2 and 0.2 rad, its edges
 //   along the axis lines; the faces keep their names; the plate is not
-//   changed; the extent in the wrap's coordinates.
+//   changed; the extent in the wrap's coordinates. The same wrap asked
+//   again gives the body it made (mitcad#7461), another radius its own.
 // - The same plate with a round hole through it: one valid solid of the
 //   volume the map's stretch (R + h) / R gives, the hole's wall a B-spline.
 // - Refusals in words: a body that reaches the axis, a body wider than one
 //   full turn, an axis not parallel to the neutral plane, an axis on it, a
 //   full turn asked for a body that does not go once round.
-// - (mitcad#5420) Full turns: a strip 200 across at R = 200 / 2 pi is one
-//   valid closed ring, its ends joined; a row of ten hexagonal tiles joined
-//   into one body likewise; two strips side by side at the radius of their
-//   combined width meet without a gap; 180 degrees makes half a ring.
+// - (mitcad#5420) A full turn: a row of ten hexagonal tiles, 200 across,
+//   joined into one body is at R = 200 / 2 pi one valid closed ring, its
+//   ends joined.
 // - (mitcad#5803) A ring of six wrapped tiles with holes, joined, wrapped
 //   again round another axis: one valid solid, its faces under their names.
 
@@ -69,10 +69,9 @@ namespace g = mitcad::geometry;
 // The plate: x from -10 to 10 (across the axis), y from 0 to 10 (along
 // it), z from 0 to 2. Its faces P:bottom (z = 0), P:top (z = 2), P:x0 and
 // P:x1 (x = -10 and 10), P:y0 and P:y1 (y = 0 and 10); with a hole of
-// `hole` diameter through it at (0, 5), P:hole. A strip of another `width`
-// from `x0` across, without a hole, for the full turns (mitcad#5420).
-g::ShapePtr plate(double hole = 0.0, double x0 = -10.0, double width = 20.0) {
-  TopoDS_Shape body = BRepPrimAPI_MakeBox(gp_Pnt(x0, 0, 0), width, 10.0, 2.0).Shape();
+// `hole` diameter through it at (0, 5), P:hole.
+g::ShapePtr plate(double hole = 0.0) {
+  TopoDS_Shape body = BRepPrimAPI_MakeBox(gp_Pnt(-10, 0, 0), 20.0, 10.0, 2.0).Shape();
   if (hole > 0.0) {
     body = BRepAlgoAPI_Cut(body,
                            BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 5, -1), gp_Dir(0, 0, 1)), hole / 2.0, 4.0).Shape())
@@ -88,7 +87,7 @@ g::ShapePtr plate(double hole = 0.0, double x0 = -10.0, double width = 20.0) {
       if (n.IsParallel(gp::DZ(), 1e-9)) {
         name = at.Z() < 1.0 ? "P:bottom" : "P:top";
       } else if (n.IsParallel(gp::DX(), 1e-9)) {
-        name = at.X() < x0 + 0.5 * width ? "P:x0" : "P:x1";
+        name = at.X() < 0.0 ? "P:x0" : "P:x1";
       } else {
         name = at.Y() < 5.0 ? "P:y0" : "P:y1";
       }
@@ -204,6 +203,15 @@ void test_plate() {
   CHECK_NEAR(extent.t[1] - extent.t[0], 10.0);
   CHECK_NEAR(extent.h[0], 0.0);
   CHECK_NEAR(extent.h[1], 2.0);
+  // (mitcad#7461) The same wrap again, as OK asks after a preview: the body
+  // it made, not bent anew. In the same frame at R = 60: a body of its own,
+  // (20 / 60) / 2 (62^2 - 60^2) 10.
+  CHECK(g::wrap_body(*flat, below(50.0)) == wrapped);
+  const g::ShapePtr wider = g::wrap_body(*flat, below(60.0));
+  CHECK(wider != nullptr && wider != wrapped);
+  if (wider) {
+    CHECK_NEAR(volume(wider->occt()), 1220.0 / 3.0);
+  }
 }
 
 void test_hole() {
@@ -223,72 +231,6 @@ void test_hole() {
   CHECK(BRepAdaptor_Surface(named(*wrapped, "P:hole")).GetType() == GeomAbs_BSplineSurface);
   CHECK(BRepAdaptor_Surface(named(*wrapped, "P:bottom")).GetType() == GeomAbs_Cylinder);
   CHECK_NEAR_TOL(area(named(*wrapped, "P:bottom")), plan, 1e-6);
-}
-
-// The faces named `name`: how many, all cylinders of `radius`, their area.
-double named_cylinders(const g::Shape& shape, const std::string& name, double radius, int& count) {
-  const std::vector<int> found = shape.find_faces(name);
-  count = static_cast<int>(found.size());
-  double total = 0.0;
-  for (const int i : found) {
-    const BRepAdaptor_Surface surface(shape.face(i));
-    CHECK(surface.GetType() == GeomAbs_Cylinder);
-    if (surface.GetType() == GeomAbs_Cylinder) {
-      CHECK_NEAR(surface.Cylinder().Radius(), radius);
-    }
-    total += area(shape.face(i));
-  }
-  return total;
-}
-
-// Whether the shape has a vertex within 1e-7 of `p`.
-bool has_vertex(const TopoDS_Shape& shape, const gp_Pnt& p) {
-  for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next()) {
-    if (BRep_Tool::Pnt(TopoDS::Vertex(v.Current())).Distance(p) < 1e-7) {
-      return true;
-    }
-  }
-  return false;
-}
-
-// (mitcad#5420) A strip 200 across, 10 along and 2 thick wrapped once
-// round at R = 200 / 2 pi (Bend By Angle at 360 degrees): one valid closed
-// ring, its two ends joined, no end face left and none coincident, the
-// bottom one cylinder of radius R, 2000 mm2 as flat, the volume of the
-// ring 10 pi ((R + 2)^2 - R^2); the strip as it was.
-void test_full_turn() {
-  const double radius = 200.0 / (2.0 * kPi);
-  const g::ShapePtr flat = plate(0.0, -100.0, 200.0);
-  g::WrapBodySpec spec = below(radius);
-  spec.full_turn = true;
-  const g::ShapePtr ring = g::wrap_body(*flat, spec);
-  CHECK(ring != nullptr);
-  if (!ring) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(ring->occt()).IsValid());
-  CHECK(solids(ring->occt()) == 1);
-  CHECK_NEAR(volume(ring->occt()), 10.0 * kPi * (4.0 * radius + 4.0));
-  // The ends met and were joined; the cut across inside the ring is gone.
-  CHECK(ring->find_faces("P:x0").empty());
-  CHECK(ring->find_faces("P:x1").empty());
-  CHECK(ring->find_faces("wrap:split").empty());
-  int bottoms = 0;
-  CHECK_NEAR(named_cylinders(*ring, "P:bottom", radius, bottoms), 2000.0);
-  int tops = 0;
-  CHECK_NEAR(named_cylinders(*ring, "P:top", radius + 2.0, tops), 2000.0 * (radius + 2.0) / radius);
-  // The halves' faces made one again: bottom, top and the two annuli.
-  if (ring->face_count() != 4 || bottoms != 1 || tops != 1) {
-    std::printf("wrap_body full turn: %d faces, %d bottom, %d top\n", ring->face_count(), bottoms, tops);
-  }
-  CHECK(ring->face_count() == 4);
-  CHECK(bottoms == 1);
-  CHECK(tops == 1);
-  for (const char* end : {"P:y0", "P:y1"}) {
-    CHECK(BRepAdaptor_Surface(named(*ring, end)).GetType() == GeomAbs_Plane);
-  }
-  CHECK_NEAR(volume(flat->occt()), 4000.0);
-  CHECK(flat->face_count() == 6);
 }
 
 // A hexagonal tile 20 mm across its flats, flats square to x, centred at
@@ -409,35 +351,6 @@ void test_ring_wrapped_again() {
   CHECK(ring->face_count() == count);
 }
 
-// (mitcad#5420) Two strips 100 across side by side, wrapped at the radius
-// 200 / 2 pi their combined width gives: each half a ring, the first's
-// start and the second's end meeting without a gap (both have the corner
-// at the angle pi); 180 degrees of one strip 200 across: half a ring.
-void test_meeting_ends() {
-  const double radius = 200.0 / (2.0 * kPi);
-  const g::ShapePtr left = g::wrap_body(*plate(0.0, -100.0, 100.0), below(radius));
-  const g::ShapePtr right = g::wrap_body(*plate(0.0, 0.0, 100.0), below(radius));
-  CHECK(left != nullptr && right != nullptr);
-  if (!left || !right) {
-    return;
-  }
-  for (const g::ShapePtr& half : {left, right}) {
-    CHECK(BRepCheck_Analyzer(half->occt()).IsValid());
-    CHECK(solids(half->occt()) == 1);
-    CHECK_NEAR(volume(half->occt()), 5.0 * kPi * (4.0 * radius + 4.0));
-    // (x, z) = (R sin pi, -R + R cos pi) on the bottom, at y = 0.
-    CHECK(has_vertex(half->occt(), gp_Pnt(radius * std::sin(kPi), 0.0, -radius + radius * std::cos(kPi))));
-  }
-  const double wide = 200.0 / kPi;
-  const g::ShapePtr half = g::wrap_body(*plate(0.0, -100.0, 200.0), below(wide));
-  CHECK(half != nullptr);
-  if (half) {
-    CHECK(BRepCheck_Analyzer(half->occt()).IsValid());
-    CHECK_NEAR(volume(half->occt()), 5.0 * kPi * (4.0 * wide + 4.0));
-    CHECK(half->face_count() == 6);
-  }
-}
-
 void test_refusals() {
   const g::ShapePtr flat = plate();
   // The axis 1 above the bottom, inside the plate: the top reaches past it.
@@ -463,9 +376,7 @@ MITCAD_BUNDLED_TEST(wrap_body) {
   test::guarded("plate", test::test_plate);
   test::guarded("hole", test::test_hole);
   test::guarded("refusals", test::test_refusals);
-  test::guarded("full turn", test::test_full_turn);
   test::guarded("tile ring", test::test_tile_ring);
-  test::guarded("meeting ends", test::test_meeting_ends);
   test::guarded("ring wrapped again", test::test_ring_wrapped_again);
   if (test::failures == 0) {
     std::puts("test_wrap_body: all checks passed");

@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "A design for tools/ui-scripts/drawing-sheet-items.mitcad-ui (mitcad#2620): a 40 x 30 x 20 block and Drawing1 (D1, A3) of two sheets. Sheet1 has the front view at 1:1 (view 1, the block's sides at the sheet's x 80 and 120, its height from y 110 to 130), a section on it (view 2, letter A) and a linear dimension between the front's sides (annotation 1, its line at y 100); Sheet2 has a top view (view 3)."},
+  {"comment": "A design for tools/ui-scripts/drawing-sheet-items.mitcad-ui (mitcad#2620): a 40 x 30 x 20 block and Drawing1 (D1, A3) of two sheets. Sheet1 has the front view at 1:1 (view 1, the block's sides at the sheet's x 80 and 120, its height from y 110 to 130), a section on it (view 2, letter A) and a linear dimension between the front's sides (annotation 1, its line at y 100); Sheet2 has a top view (view 3) and, on no view (mitcad#7451), the texts ALPHA and BETA (annotations 2 and 3), a drawn line (4) and a drawn rectangle; and a hatch drawn in view 3, the last."},
   {"cmd": "sketch.create"},
   {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
   {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
@@ -10,5 +10,10 @@
   {"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1, "line": [[95, 105], [95, 135]], "at": [250, 120]},
   {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear", "picks": [[80, 120], [120, 121]], "at": [100, 100]},
   {"cmd": "add_drawing_sheet", "drawing": "D1"},
-  {"cmd": "add_drawing_view", "drawing": "D1", "sheet": 1, "type": "base", "direction": "top", "at": [150, 150], "scale": "1:1"}
+  {"cmd": "add_drawing_view", "drawing": "D1", "sheet": 1, "type": "base", "direction": "top", "at": [150, 150], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 1, "type": "text", "at": [40, 60], "text": "ALPHA"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 1, "type": "text", "at": [40, 80], "text": "BETA"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 1, "type": "line", "points": [[40, 40], [90, 40]]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 1, "type": "rectangle", "points": [[220, 40], [260, 60]]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 3, "type": "hatch", "at": [150, 150]}
 ]

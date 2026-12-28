@@ -2,6 +2,7 @@
 // The graphics check at start on Linux (mitcad#2292): see GraphicsStart.hpp.
 #include "framework/GraphicsStart.hpp"
 #include "framework/ViewRendererChoice.hpp"
+#include "framework/ProgramFile.hpp"
 #include "framework/OutsideProgram.hpp"
 
 // EGL's headers without Xlib's, whose macros (None, Bool, Status) clash
@@ -23,12 +24,11 @@
 #include <QtGui/qopenglcontext_platform.h>
 #include <QtLogging>
 
-#include <cerrno>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <memory>
-#include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace mitcad {
@@ -560,17 +560,10 @@ QString startAgainWithGraphicsFallback(std::vector<std::string> arguments, const
   setOwnVariable(kGraphicsFallbackVariable, note.toUtf8());
   setOwnVariable(kGraphicsRestartsVariable, QByteArray::number(restarts + 1));
   setOwnVariable(kGraphicsTriedVariable, tried.join(QLatin1Char(',')).toUtf8());
-  std::vector<char*> argv;
-  argv.reserve(arguments.size() + 1);
-  for (std::string& argument : arguments) {
-    argv.push_back(argument.data());
-  }
-  argv.push_back(nullptr);
   std::fflush(nullptr);
   // The same process (an AppImage's runtime waits for it, so its mount
   // stays), no window shown yet, nothing of the user's opened.
-  ::execv("/proc/self/exe", argv.data());
-  return QString::fromLocal8Bit(std::strerror(errno));
+  return startProgramAgain(std::move(arguments));
 }
 
 QString qtEglVendor() {

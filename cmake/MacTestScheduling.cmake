@@ -63,6 +63,22 @@ function(mitcad_macos_headless_tests)
   endif()
 endfunction()
 
+# mitcad_macos_test_deadlines(): each macOS UI test's own TIMEOUT in its
+# environment, by which ui_run_app (tools/ui-macos-lib.sh) ends a hung app
+# itself. After mitcad_scale_test_timeouts(), so that it is the scaled one.
+function(mitcad_macos_test_deadlines)
+  if(APPLE)
+    get_property(tests DIRECTORY PROPERTY TESTS)
+    list(FILTER tests INCLUDE REGEX "^app\\.ui-macos")
+    foreach(test_name IN LISTS tests)
+      get_property(timeout TEST ${test_name} PROPERTY TIMEOUT)
+      if("${timeout}" MATCHES "^[1-9][0-9]*$")
+        set_property(TEST ${test_name} APPEND PROPERTY ENVIRONMENT "MITCAD_TEST_TIMEOUT=${timeout}")
+      endif()
+    endforeach()
+  endif()
+endfunction()
+
 function(mitcad_macos_gui_harnesses)
   if(APPLE AND MITCAD_MACOS_PARALLEL_HARNESSES)
     # Every launch in these audited workflows goes through ui_run_app's

@@ -51,6 +51,7 @@ pub fn export_plan(arguments: &Value, path: &Path) -> Result<ExportPlan, String>
         .chain(BED_FIELDS)
         .chain(BODY_FIELDS)
         .chain(URDF_FIELDS)
+        .chain(STEP_FIELDS)
         .find(|k| given_field(arguments, k))
         {
             return Err(format!("drafting does not take {key}"));
@@ -101,6 +102,7 @@ pub fn export_plan(arguments: &Value, path: &Path) -> Result<ExportPlan, String>
         .chain(BED_FIELDS)
         .chain(BODY_FIELDS)
         .chain(URDF_FIELDS)
+        .chain(STEP_FIELDS)
         .find(|k| given_field(arguments, k))
         {
             return Err(format!("cut_sheet does not take {key}"));
@@ -214,6 +216,7 @@ pub fn export_plan(arguments: &Value, path: &Path) -> Result<ExportPlan, String>
         .chain(BED_FIELDS)
         .chain(BODY_FIELDS)
         .chain(URDF_FIELDS)
+        .chain(STEP_FIELDS)
         .filter(|k| given_field(arguments, k))
         .collect();
     if given.contains(&"refinement") && !matches!(format, "stl" | "obj" | "3mf" | "usdz" | "urdf") {
@@ -258,6 +261,13 @@ pub fn export_plan(arguments: &Value, path: &Path) -> Result<ExportPlan, String>
         return Err(format!(
             "print_textures is for a 3MF or STL export, not {format}"
         ));
+    }
+    // A STEP file's schema and the annotations it has (mitcad#7236),
+    // checked by `export`.
+    if let Some(key) = given.iter().copied().find(|k| STEP_FIELDS.contains(k))
+        && format != "step"
+    {
+        return Err(format!("{key} is for STEP export (format step)"));
     }
     let body_export = drawing.is_none() && sketch.is_none() && flat.is_none();
     if let Some(key) = given.iter().copied().find(|k| THREE_MF_FIELDS.contains(k))
@@ -374,7 +384,7 @@ fn shown_bodies_by_default(
 /// The defaults `model_export`'s schema declares for the fields
 /// `export_plan` checks by whether they are given (`catalog.rs`, the same
 /// as `export`'s and `export_cut_sheet`'s own).
-const EXPORT_DEFAULTS: [(&str, ExportDefault); 12] = [
+const EXPORT_DEFAULTS: [(&str, ExportDefault); 15] = [
     ("labels", ExportDefault::Bool(false)),
     ("construction", ExportDefault::Bool(false)),
     ("points", ExportDefault::Bool(true)),
@@ -387,6 +397,9 @@ const EXPORT_DEFAULTS: [(&str, ExportDefault); 12] = [
     ("effort", ExportDefault::Number(100.0)),
     ("velocity", ExportDefault::Number(1.0)),
     ("print_textures", ExportDefault::Bool(false)),
+    ("schema", ExportDefault::Text("ap214")),
+    ("annotations", ExportDefault::Bool(true)),
+    ("hidden_annotations", ExportDefault::Bool(false)),
 ];
 
 /// A schema default of [`EXPORT_DEFAULTS`].
@@ -394,6 +407,7 @@ const EXPORT_DEFAULTS: [(&str, ExportDefault); 12] = [
 enum ExportDefault {
     Bool(bool),
     Number(f64),
+    Text(&'static str),
 }
 
 /// Whether a `model_export` argument is given (mitcad#4333): present, not
@@ -411,6 +425,7 @@ fn given_field(arguments: &Value, key: &str) -> bool {
     match (default, value) {
         (Some(ExportDefault::Bool(d)), Value::Bool(b)) => *b != d,
         (Some(ExportDefault::Number(d)), Value::Number(n)) => n.as_f64() != Some(d),
+        (Some(ExportDefault::Text(d)), Value::String(s)) => s != d,
         _ => true,
     }
 }
@@ -436,6 +451,11 @@ const THREE_MF_FIELDS: [&str; 5] = ["plates", "plate", "dialect", "occurrences",
 /// The `export` fields of a URDF package that `model_export` passes on
 /// (mitcad#2100).
 const URDF_FIELDS: [&str; 3] = ["package", "effort", "velocity"];
+
+/// The `export` fields of a STEP file that `model_export` passes on
+/// (mitcad#7236): its schema, and whether the design's annotations are in an
+/// AP242 file, the hidden ones too.
+const STEP_FIELDS: [&str; 3] = ["schema", "annotations", "hidden_annotations"];
 
 /// The `export` fields of the print bed (3MF, STL and OBJ) that
 /// `model_export` passes on (mitcad#1490, mitcad#1491).

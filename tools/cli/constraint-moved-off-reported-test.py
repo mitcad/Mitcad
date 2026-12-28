@@ -147,19 +147,16 @@ def main():
                             "error_contains": "no longer holds"}},
                 {"expect": {"feature": "Constraint2", "status": "warning",
                             "error_contains": "no longer holds"}}]
-    _, answer = run(options.cli, work, "saved", design, statuses, query=JOINTS)
-    moved_off("as saved", answer)
-    _, answer = run(options.cli, work, "saved-timeline", design, [],
-                    query={"query": "timeline"})
-    timeline = {f["name"]: f for f in answer["features"]}
+    _, (joints, shown, components) = run(options.cli, work, "saved", design, statuses,
+                                         query=[JOINTS, {"query": "timeline"}, {"query": "components"}])
+    moved_off("as saved", joints)
+    timeline = {f["name"]: f for f in shown["features"]}
     for name in SETS.values():
         check(timeline[name]["status"] == "warning" and timeline[name]["level"] == "warning",
               f"the timeline shows {name} as {timeline[name]}")
     for name in ("Move1", "Move2"):
         check(timeline[name]["status"] == "ok", f"the timeline shows {name} as {timeline[name]}")
-    _, answer = run(options.cli, work, "saved-placements", design, [],
-                    query={"query": "components"})
-    moved, other = worlds("as saved", answer)
+    moved, other = worlds("as saved", components)
     print(f"ok   as saved: both sets warn, marked with Move2 (the moved tube at {moved}, "
           f"the other at {other})")
 
@@ -167,11 +164,10 @@ def main():
     suppressed = [{"cmd": "suppress_feature", "uid": MOVE2, "suppressed": True},
                   {"expect": {"feature": "Constraint1", "status": "ok"}},
                   {"expect": {"feature": "Constraint2", "status": "ok"}}]
-    _, answer = run(options.cli, work, "suppressed", design, suppressed, query=JOINTS)
-    healthy("Move2 suppressed", answer)
-    _, answer = run(options.cli, work, "suppressed-placements", design, suppressed,
-                    query={"query": "components"})
-    before, other_before = worlds("Move2 suppressed", answer)
+    _, (joints, components) = run(options.cli, work, "suppressed", design, suppressed,
+                                  query=[JOINTS, {"query": "components"}])
+    healthy("Move2 suppressed", joints)
+    before, other_before = worlds("Move2 suppressed", components)
     # Move2 keeps its effect: nothing is moved back, the other tube stays.
     check(near(other, other_before), f"the other tube is at {other}, not {other_before}")
     shifted = [before[0] + 145.0, before[1] - 200.0, before[2]]

@@ -15,9 +15,9 @@
 #     at 1280 x 800 the card starts below the orientation cube and scrolls
 #     (mitcad#2872), and rows scrolled out of sight lie under Finish Sketch,
 #     clipped by the view (mitcad#3022).
-#   - The wheel over the palette scrolls it to the end (when the card is
-#     shorter than the rows): then the last row, Finish Sketch, is within
-#     the card.
+#   - Where the palette is higher than its view, the wheel over it scrolls it
+#     to the end; else it is at least its minimum hint high. Then the last
+#     row, Finish Sketch, is within the card.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-palette-floating-test.sh
@@ -40,9 +40,11 @@ EOF
 # check_rows description: the palette rows logged since the mark (waiting
 # for them): each at least as high as its size hint, in the order of their
 # places none overlapping the next, and the palette itself not below its
-# minimum hint when it is not scrolling.
+# minimum hint when it is not scrolling. Sets palette_scrolls: 1 when the
+# palette is higher than its view, else 0.
+palette_scrolls=0
 check_rows() {
-  local rows="" count=0 name y h hh previous="" previous_bottom=-1 palette
+  local rows="" count=0 name y h hh previous="" previous_bottom=-1 palette size minimum
   local -a part
   for _ in $(seq 1 40); do
     rows=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E '^Palette row ' | tail -n 9)
@@ -92,8 +94,22 @@ check_rows() {
   [ "$fy" -ge $((vy + vh)) ] ||
     ui_fail "$1: paletteFinish (y $fy) overlaps the palette's view (bottom $((vy + vh)))"
   echo "ok   $1: the rows keep their size hint and do not overlap, Finish Sketch is below the palette's view"
+  # "Palette size WxH, hint WxH, minimum hint WxH".
   palette=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E '^Palette size ' | tail -n 1)
+  [ -n "$palette" ] || ui_fail "$1: no Palette size line in the log"
   echo "     $palette"
+  read -r _ _ size _ _ _ _ minimum <<< "$palette"
+  h=${size#*x}
+  h=${h%,}
+  hh=${minimum#*x}
+  if [ "$h" -gt "$vh" ]; then
+    palette_scrolls=1
+    echo "     the palette is $h high in a view $vh high: it scrolls"
+  else
+    palette_scrolls=0
+    [ "$h" -ge "$hh" ] || ui_fail "$1: the palette is $h high, below its minimum hint $hh"
+    echo "ok   $1: the palette fits its view and keeps its minimum hint"
+  fi
 }
 
 ui_start_display
@@ -116,14 +132,15 @@ echo "--- Scrolled to the end"
 ui_mark
 ui_step "wheel down over the palette"    xdotool mousemove $(ui_logged_at "Palette paletteGrid") click --repeat 15 --delay 40 5
 ui_sync
-scrolled=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E '^Palette scrolled to ' | tail -n 1)
-if [ -n "$scrolled" ]; then
+if [ "$palette_scrolls" = 1 ]; then
+  ui_expect_new "Palette scrolled to " "the wheel scrolls the palette"
+  scrolled=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E '^Palette scrolled to ' | tail -n 1)
   echo "     $scrolled"
   read -r _ _ _ value _ maximum _ <<< "$scrolled"
   [ "$value" = "$maximum" ] || ui_fail "the palette did not scroll to its end: $scrolled"
   echo "ok   the palette scrolled to its end"
 else
-  echo "ok   the palette fits the card (nothing to scroll)"
+  echo "     nothing to scroll"
 fi
 finish=$(grep -E '^Palette row paletteFinish at ' "$UI_LOG" | tail -n 1)
 [ -n "$finish" ] || ui_fail "no Palette row paletteFinish in the log"
@@ -138,4 +155,4 @@ ch=${csize#*x}
 [ "$fy" -ge "$cy" ] && [ $((fy + fh)) -le $((cy + ch)) ] ||
   ui_fail "Finish Sketch (y $fy, height $fh) is not within the command card (y $cy, height $ch)"
 echo "ok   Finish Sketch, the last row, is within the command card"
-echo "PASS: UI palette floating test"
+ui_finish "UI palette floating test"

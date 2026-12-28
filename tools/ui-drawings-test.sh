@@ -45,7 +45,8 @@
 #     is not read while it computes (mitcad#753).
 #   - The dimension selected by a click, Esc clears the selection; Esc
 #     with nothing to end leaves the drawing open (mitcad#725); a view's
-#     menu, Edit Line… first (mitcad#1546), then Hide Body (mitcad#6258).
+#     menu, Edit Line… first (mitcad#1546), then Hide Edge (mitcad#6952) and
+#     Hide Body (mitcad#6258).
 #   - Tables (phase 3): a top view at 1:1 (Base View's Orientation and
 #     Scale), a hole table of it placed by a click (the hole tagged A1).
 #   - Another sheet (mitcad#759): a top view on a second sheet; Dimension's
@@ -615,13 +616,13 @@ ui_expect_new "Drawing Esc: nothing to end" "the drawing stays"
 grep -q "Drawing closed" <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "Esc closed the drawing"
 # The menu of a view: its tools and its panel's check boxes. Right-clicked
 # just below its top edge (the block's top, 20 mm of paper above the view's
-# middle at 2:1), so Edit Line… comes first (mitcad#1546), then Hide Body
-# (mitcad#6258; no component places the block). Not at its middle:
+# middle at 2:1), so Edit Line… comes first (mitcad#1546), then Hide Edge
+# (mitcad#6952) and Hide Body (mitcad#6258; no component places the block). Not at its middle:
 # only the hole's seam lies there, which the view does not draw and a click
 # does not take (mitcad#3175).
 ui_mark
 ui_step "right-click the projected view's top edge" shifted_click "Drawing view 2" 0 19.5 3
-ui_expect_new "Context menu: Edit Line… | Hide Body | Projected View | Auxiliary View | Section View | Detail View | Break | Rotate 90° Left | Rotate 90° Right | Hidden Edges | Tangent Edges | Shaded | Center Marks | Hide View | Delete View" "the view's menu"
+ui_expect_new "Context menu: Edit Line… | Hide Edge | Hide Body | Projected View | Auxiliary View | Section View | Detail View | Break | Rotate 90° Left | Rotate 90° Right | Hidden Edges | Tangent Edges | Shaded | Center Marks | Convert to Base View | Hide View | Delete View" "the view's menu"
 ui_step "Esc"                              ui_key Escape
 
 echo "--- A hole table on a top view (phase 3)"
@@ -758,7 +759,7 @@ ui_mark
 ui_step "Close Drawing"                    ui_click_logged "Drawing Close Drawing"
 ui_expect_new "Drawing closed" "the 3D view again"
 # Solid and Build back, Solid shown, as before the drawing (mitcad#1008).
-ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown SOLID)" "the model's tabs back, the one it was opened from shown"
+ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown SOLID)" "the model's tabs back, the one it was opened from shown"
 ui_mark
 ui_step "edit Extrude1 (double-click)"     ui_double_click_logged "Timeline Extrude1"
 ui_expect_new " with Extrude" "editing Extrude1"
@@ -812,7 +813,7 @@ echo "--- Saved and opened again"
 ui_mark
 ui_step "back to the model (Close Drawing)" ui_click_logged "Drawing Close Drawing"
 ui_expect_new "Drawing closed" "closed"
-ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown BUILD)" "back on the Build tab it was opened from"
+ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown BUILD)" "back on the Build tab it was opened from"
 ui_focus_main
 ui_step "save (Ctrl+S)"                    ui_key ctrl+s
 ui_expect_log "Saved $FILE" "saved"
@@ -1063,7 +1064,7 @@ ui_step "Close Drawing"                    ui_click_logged "Drawing Close Drawin
 ui_expect_new "Drawing closed" "the 3D view again"
 # The model's tabs and the cards back (mitcad#1008), the Browser's in place
 # of the Drawings card (mitcad#1990).
-ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown SOLID)" "Solid and Build back"
+ui_expect_new "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown SOLID)" "Solid and Build back"
 floating_cards with timelineDock
 floating_cards with browserDock
 floating_cards without drawingsDock
@@ -1160,7 +1161,9 @@ ui_mark
 ui_step "Create Drawing (search)"          ui_command "Create Drawing"
 ui_expect_new "Create Drawing dialog opened" "its dialog"
 ui_focus_dialog '^Create Drawing$'
-ui_step "Kind: Cut Sheet (Alt+K, End)"     ui_key alt+k End
+# By its name, not as the list's last kind (Assembly Instructions comes after
+# it, mitcad#7285). Its first word only: a space opens a combo box's list.
+ui_step "Kind: Cut Sheet (Alt+K, Cut)"     eval 'ui_key alt+k; ui_sync; ui_type_ahead "Cut"'
 ui_step "OK: 600 x 300"                    ui_key Return
 ui_focus_main
 ui_expect_new "Create Drawing dialog: cut sheet 600 x 300" "a cut sheet of 600 x 300 mm asked for"
@@ -1182,7 +1185,7 @@ ui_focus_main
 ui_expect_new '"cmd":"add_cut_sheet_parts"' "the parts asked for"
 ui_expect_new "Drawing sheet drawn: 2 views" "two parts on the sheet"
 ui_expect_new "Drawing view 2 at" "the second part drawn"
-grep -q "Cut sheet warnings: part" <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "the parts were placed overlapping or off the sheet"
+grep -qi "Cut sheet warnings: component" <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "the parts were placed overlapping or off the sheet"
 no_refusal
 ui_mark
 settled "Drawing Export"

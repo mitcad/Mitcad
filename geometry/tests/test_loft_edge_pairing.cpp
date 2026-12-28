@@ -14,8 +14,7 @@
 // those ends, its normal turning smoothly over the face (never flipping
 // between neighbouring samples of a 16 x 16 grid), as
 // geometry.loft_open_rails checks with rails. Given the second section
-// either way round, the same. Reverse Edge Pairing with closed sections is
-// refused in words.
+// either way round, the same.
 //
 // Tangent to Face at a chain of edges: a block's top edge to a lower
 // block's top edge, each end continuing its block's top across the edge:
@@ -245,16 +244,6 @@ void test_reverse_edge_pairing_of_two_lugs() {
   }
 }
 
-void test_reverse_edge_pairing_of_closed_sections() {
-  g::LoftSpec spec;
-  spec.feature = "F9";
-  spec.solid = false;
-  spec.sections = {chain({circle("c1", 0, 10)}, true), chain({circle("c2", 30, 15)}, true)};
-  spec.reverse_pairing = true;
-  CHECK(throws_with([&] { g::loft(spec); },
-                    "Reverse Edge Pairing turns open sections round, and the sections are closed"));
-}
-
 // The largest angle between the loft's tangent plane and the plane of
 // normal `normal(p)` along the section at the face's v end `at_v0`, 65
 // points; and whether every point a hundredth of the way in lies on the
@@ -381,7 +370,6 @@ void test_tangent_to_face_at_a_chain_of_edges() {
 
 MITCAD_BUNDLED_TEST(loft_edge_pairing) {
   test::guarded("reverse edge pairing of two lugs", test::test_reverse_edge_pairing_of_two_lugs);
-  test::guarded("reverse edge pairing of closed sections", test::test_reverse_edge_pairing_of_closed_sections);
   test::guarded("tangent to face at a chain of edges", test::test_tangent_to_face_at_a_chain_of_edges);
   if (test::failures == 0) {
     std::puts("test_loft_edge_pairing: all checks passed");

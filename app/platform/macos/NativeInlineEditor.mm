@@ -229,6 +229,9 @@ public:
 
   bool focused() const { return m_panel.keyWindow && m_field.currentEditor != nil; }
 
+  // Nothing typed: Undo and Redo are the design's (mitcad#7294).
+  bool leavesHistory() const { return m_source && m_source->property("nativeInlineLeavesHistory").toBool(); }
+
   void focus() {
     if (!m_source) return;
     refresh(false);
@@ -445,6 +448,11 @@ bool focusNativeInlineEditor(QLineEdit* presenter) {
 bool nativeInlineEditorFocused(const QLineEdit* presenter) {
   const auto found = editors.constFind(presenter);
   return found != editors.cend() && found.value()->focused();
+}
+bool nativeInlineEditorLeavesHistory() {
+  return std::any_of(editorOrder.cbegin(), editorOrder.cend(), [](const NativeInlineController* editor) {
+    return editor->focused() && editor->leavesHistory();
+  });
 }
 void hideNativeInlineEditor(QLineEdit* presenter) {
   if (auto* editor = editors.value(presenter)) {

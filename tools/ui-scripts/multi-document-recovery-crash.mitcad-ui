@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+# Two changed designs, Quit asked and cancelled, then a kill (mitcad#1172):
+# first.mitcad (a box of 6000 mm3, opened at the start) and second.mitcad
+# (120 mm3) in MITCAD_TEST_WORK, each changed by a parameter of its own.
+#   1. Quit asks for the first design; Cancel keeps both open with their
+#      changes.
+#   2. Each design has its autosaved copy in MITCAD_AUTOSAVE_DIR; the
+#      process then ends without closing them.
+# Run by tools/ui-multi-document-recovery-test.sh, which reads the copies
+# and starts MitCad again with multi-document-recovery.mitcad-ui.
+wait-idle
+capture-document-window first
+expect-document-windows 1
+expect-model-bodies 1 6000
+model-command '{"cmd": "add_parameter", "name": "firstCrash", "unit": "mm", "expression": "11 mm"}'
+open-file '${MITCAD_TEST_WORK}/second.mitcad'
+wait-idle
+capture-document-window second
+expect-model-bodies 1 120
+model-command '{"cmd": "add_parameter", "name": "secondCrash", "unit": "mm", "expression": "22 mm"}'
+expect-document-windows 2
+
+# 1. Quit, cancelled at its first question.
+command file.exit
+focus-dialog '^Save changes to first[.]mitcad[?]$'
+button '^Cancel$'
+focus-main
+expect-document-windows 2
+focus-document-window first
+expect-model-parameter firstCrash 11 user
+expect-model-parameter secondCrash absent
+focus-document-window second
+expect-model-parameter secondCrash 22 user
+expect-model-parameter firstCrash absent
+
+# 2. Both autosaved, then killed.
+expect-files '${MITCAD_AUTOSAVE_DIR}' '*.json' 2 30
+kill

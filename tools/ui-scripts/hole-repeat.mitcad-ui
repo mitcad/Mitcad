@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Repeat runs a value's reaction with the repeated value (mitcad#1844) and
-# keeps typed only what was typed (mitcad#1845), on hole-repeat.json: two
-# boxes 40 x 40 x 20 apart (F1, F2).
+# keeps typed only what was typed (mitcad#1845), on hole-repeat.json:
+# three boxes 40 x 40 x 20 apart (F1, F2, F3).
 #   1. Hole on F1's top face: Countersink, Tapped, Thread Type Custom,
 #      Major Diameter 12 mm. Its sizes are filled for the custom 12 (the
 #      countersink just over the major diameter); OK adds it.
@@ -16,6 +16,10 @@
 #      was kept). Then 24 mm is typed in it, and OK adds the hole on F2.
 #   3. Enter repeats it again: the typed 24 mm stays typed, kept when
 #      Major Diameter changes to 12 mm.
+#   4. A Nut Pocket through F3 for an M6 thin nut, 8 mm inside, its slot
+#      up to the front face (mitcad#3668): the face saved and the slot cut
+#      (the body loses more than the bore and the pocket alone); edited,
+#      its inputs are the saved ones, OK takes them again.
 # Run by tools/ui-hole-repeat-test.sh (Linux),
 # tools/ui-windows-hole-repeat-test.ps1 (Windows) and
 # tools/ui-macos-hole-repeat-test.sh (macOS).
@@ -138,7 +142,12 @@ expect-input-text pocket_offset '^8 mm$'
 mark
 key Return
 wait-log '^Added 1 hole[(]s[)] [(]nut_pocket[)]' 60
+# The bore of 6.4 to 7 mm and the pocket take less than 1000 mm3 of the
+# 32000, the slot, 10 by 3.2 mm out to the front, some 480 more.
+capture pocketed '^Body .* [(]F3[.]b0[)]: volume 32000[.]000 -> ([0-9.]+) mm3' 30
+expect-less ${pocketed} 30900
 wait-idle 60
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.kind.slot_end.face' '^F3:side0$'
 
 # Editing the resulting feature restores the pocket inputs and exit pick.
 mark
@@ -152,6 +161,8 @@ expect-choice-text pocket_slot_mode '^Up to Face$'
 expect-input-text pocket_offset '^8 mm$'
 expect-widget-property input_pocket_slot checked true
 wait-log '^Preview Hole: ok' 60
+mark
 key Return
+wait-log '^Edited F6' 60
 wait-idle 30
 expect-never 'TestDriver: FAIL'

@@ -108,16 +108,6 @@ no_new_since() {
   echo "ok   $2"
 }
 
-expect_exit() {
-  for _ in $(seq 1 50); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: Mitcad did not exit"
-  UI_RUNNER=""
-  echo "ok   $1"
-}
-
 # make_versions project d3...: a project of plate.mitcad (a design whose d3
 # is Extrude1's distance) with a version for each value of d3, made with
 # mitcad-cli and git.

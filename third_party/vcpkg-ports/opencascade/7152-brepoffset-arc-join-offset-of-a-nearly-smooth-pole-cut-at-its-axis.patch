@@ -1,0 +1,136 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offsets inwards: the seam of a face cut at its apex keeps its range, and the
+cut is where the offset crosses the axis (mitcad#7152, follow-up of patches
+2143 and 5056).
+
+The case: a solid of revolution whose top leaves the axis 0.011 rad from
+square to it, its thick solid 2 inside with arc joins, the bottom removed. Up
+to 0.01 rad the offset of the pole is a point (patch 5056). Past it
+BRepOffset_Offset::Init cuts the offset where it crosses the axis (patch 2143,
+the same limit), and the thick solid raised "GeomAdaptor_Surface::EvalD0:
+evaluation failed", at every angle tried up to 0.3 rad; with sharp joins
+Standard_ConstructionError ("V parameters out of range"). An ordinary cone
+offset inwards with arc joins failed too.
+
+- On a face cut at an apex, Init gives the edges that end there new straight
+  curves on the face, from 0 to their length, sets that range on the curve,
+  and on a surface closed in U then puts a seam's two curves on the face in
+  its place. BRep_Builder::UpdateEdge takes a new curve's range from the
+  edge's curve in space, and an offset's seam has none: the seam ran from
+  -2e100 to 2e100. BRepOffset_Tool::Inter3D built its curve in space over
+  that range, evaluating the offset there. The range is now set once more
+  after the last curve.
+- ApexOnIso, new: the cut was at the point of the offset's iso-curve nearest
+  to where its tangent at the pole meets the axis, which is on the axis only
+  where that curve is straight, as a cone's. It is now where the iso-curve
+  itself meets the axis, found from that point by Newton's steps; a point
+  within 1e-7 of the axis stays. At 0.3 rad the pole's vertex had a tolerance
+  of 0.0048 for the miss, now 1e-6. (The sides in V, a revolved face's.)
+
+The limit is where it was. Nothing changes on a face not cut at an apex.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7152.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx
+index 70605c55..162a5d65 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx
+@@ -98,6 +98,54 @@ static int  NbOFFSET = 0;
+ #include <OSD_Environment.hxx>
+ #include <Geom_BSplineSurface.hxx>
+ 
++//=======================================================================
++// function : ApexOnIso
++// purpose  : (mitcad#7152) The parameter in <theFirst> to <theLast> where
++//            the iso-curve <theIso> of an offset surface meets the apex line
++//            <theLine>, from the parameter <theNear> beside it: that of the
++//            point nearest to where the tangent at the pole meets the line,
++//            which is on the line only where the iso-curve is straight, as a
++//            cone's is. A crossing of the two: Newton's steps on the
++//            distance from the line square to it.
++//=======================================================================
++static double ApexOnIso(const occ::handle<Geom_Curve>& theIso,
++                        const occ::handle<Geom_Line>&  theLine,
++                        const double                   theNear,
++                        const double                   theFirst,
++                        const double                   theLast)
++{
++  const gp_Lin aLin   = theLine->Lin();
++  const gp_Vec aDir   = aLin.Direction();
++  const double aStart = aLin.Distance(theIso->Value(theNear));
++  if (aStart <= Precision::Confusion())
++  {
++    return theNear;
++  }
++  double        aT       = theNear;
++  constexpr int aNbSteps = 20;
++  for (int i = 0; i < aNbSteps; ++i)
++  {
++    gp_Pnt aP;
++    gp_Vec aD;
++    theIso->D1(aT, aP, aD);
++    gp_Vec aOff(aLin.Location(), aP);
++    aOff -= aDir * aOff.Dot(aDir);
++    aD -= aDir * aD.Dot(aDir);
++    if (aD.SquareMagnitude() <= gp::Resolution())
++    {
++      break;
++    }
++    const double aNext = std::min(std::max(aT - aOff.Dot(aD) / aD.SquareMagnitude(), theFirst), theLast);
++    const bool   aLast = std::abs(aNext - aT) <= 1.e-3 * Precision::PConfusion();
++    aT                 = aNext;
++    if (aLast)
++    {
++      break;
++    }
++  }
++  return aLin.Distance(theIso->Value(aT)) < aStart ? aT : theNear;
++}
++
+ static gp_Pnt GetFarestCorner(const TopoDS_Wire& aWire)
+ {
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> Vertices;
+@@ -1017,7 +1065,8 @@ void BRepOffset_Offset::Init(
+               aApexCut = Projector.NbPoints() > 0;
+               if (aApexCut)
+               {
+-                double                      NewFirstV = Projector.LowerDistanceParameter();
++                const double NewFirstV =
++                  ApexOnIso(uiso, LineApex, Projector.LowerDistanceParameter(), vf1, vf2);
+                 TheSurf = new Geom_RectangularTrimmedSurface(TheSurf, uf1, uf2, NewFirstV, vf2);
+                 MinApex = TheSurf->Value(uf1, NewFirstV);
+                 // TheSurf = new Geom_RectangularTrimmedSurface(TheSurf, uf1, uf2, vf1+length, vf2);
+@@ -1084,7 +1133,8 @@ void BRepOffset_Offset::Init(
+               aApexCut = Projector.NbPoints() > 0;
+               if (aApexCut)
+               {
+-                double                      NewLastV = Projector.LowerDistanceParameter();
++                const double NewLastV =
++                  ApexOnIso(uiso, LineApex, Projector.LowerDistanceParameter(), vf1, vf2);
+                 TheSurf = new Geom_RectangularTrimmedSurface(TheSurf, uf1, uf2, vf1, NewLastV);
+                 MaxApex = TheSurf->Value(uf1, NewLastV);
+                 // TheSurf = new Geom_RectangularTrimmedSurface(TheSurf, uf1, uf2, vf1, vf2-length);
+@@ -1336,6 +1386,7 @@ void BRepOffset_Offset::Init(
+           C2d = new Geom2d_Line(P2d1, gp_Vec2d(P2d1, P2d2));
+           f   = 0.;
+           l   = P2d1.Distance(P2d2);
++          const double aLength = l;
+           if (MapSS.IsBound(E)) // seam edge
+           {
+             occ::handle<Geom2d_Curve> C2d_1 = BRep_Tool::CurveOnSurface(OE, myFace, f, l);
+@@ -1379,6 +1430,12 @@ void BRepOffset_Offset::Init(
+               UpdateEdge(OE, C2d_1, C2d, myFace, BRep_Tool::Tolerance(E));
+             }
+           }
++          // (mitcad#7152) The range once more: a seam's two curves put on
++          // the face above replace the one the range was set on, and the
++          // edge has no curve in space to take it from. The seam ran from
++          // -2e100 to 2e100, and a curve built on it evaluated the offset
++          // there.
++          myBuilder.Range(OE, myFace, 0., aLength);
+           /*
+           if (!BRep_Tool::Degenerated(E))
+             {

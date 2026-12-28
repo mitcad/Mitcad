@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: MIT
+# Toolpath patterns by picks in the view (mitcad#7227, app/COMMANDS-3.md
+# "Toolpath patterns"), the input script of tools/ui-cam-pattern-axis-test.sh
+# on tools/ui-scripts/cam-pattern-axis.json (a block with a contour and a
+# hole, a guide lying slanted beside it, a round pin, the parameter parts, 3):
+#
+#   1. New Pattern on the two operations: Direction 1 picked on the guide's
+#      long edge, Quantity the parameter; the copies and their stock shown
+#      where they come while the panel is open, light and dark; OK, and the
+#      two generated in their pattern;
+#   2. the parameter changed: one more copy, no toolpath out of date;
+#   3. the pattern edited: Placement Axis, the pin's round edge picked;
+#      Work Offset per Copy off while the copies turn, its box saying why;
+#      four copies turned,
+#      light and dark; OK, their toolpaths drawn turned;
+#   4. edited again: the pick, the quantity and the angle are there;
+#      Rotate Copies cleared, the copies only move; back to Directions,
+#      Picked Direction shown whole in Direction 1 and in Direction 2
+#      (mitcad#7484); Cancel leaves the pattern as it was.
+wait-idle
+color-scheme light
+expect-view-background light
+command view.fit
+wait-idle
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Contour 1 up_to_date, .*; Drill 1 up_to_date, ' 60
+
+# 1. A row along the guide's edge.
+mark
+click-logged '^Browser Root/CAM/Setup 1/Contour 1 at '
+click-logged '^Browser Root/CAM/Setup 1/Drill 1 at ' left ctrl
+command make.cam_pattern
+wait-log '^CAM pattern panel: new in Setup 1 [(]Contour 1, Drill 1[)]$'
+wait-log '^CAM pattern preview: 2 copies, 50 mm apart along X, order by operation; copies at [(]50, 0[)]$' 20
+wait-idle
+type-in '^Panel New Pattern input name at ' 'Plates'
+mark
+qt-choice input_direction 'Picked Direction'
+wait-idle
+click-pick 'edge F2[.]b0/E[{]F2:side0[|]F2:top[}]'
+wait-log '^New Pattern Reference: 1 edge '
+wait-log '^CAM pattern preview: 2 copies, 60 mm apart along the picked direction, order by operation; copies at [(](48, 36|-48, -36)[)]$' 20
+mark
+type-in '^Panel New Pattern input count at ' 'parts'
+wait-log '^CAM pattern preview: 3 copies, 60 mm apart along the picked direction, .*; copies at [(](48, 36|-48, -36)[)], [(](96, 72|-96, -72)[)]$' 20
+wait-idle
+command view.fit
+wait-idle
+mark
+wheel 50 50 -3
+wait-log '^View wheel zoom glided: [1-9][0-9]* wheel step' 30
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/pattern-direction-light.png'
+color-scheme dark
+wait-idle
+expect-view-background dark
+screenshot '${MITCAD_TEST_WORK}/pattern-direction-dark.png'
+color-scheme light
+wait-idle
+expect-view-background light
+mark
+key Return
+wait-log '^CAM pattern added: Plates in Setup 1 [(]Contour 1, Drill 1[)]: 3 copies, 60 mm apart along the picked direction, order by operation$' 20
+wait-log '^CAM pattern copies drawn: 4$' 20
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Contour 1 up_to_date, .*; Drill 1 up_to_date, ' 60
+
+# 2. One more part by the parameter.
+mark
+model-command '{"cmd": "set_parameter", "name": "parts", "expression": "4"}'
+wait-log '^CAM pattern copies drawn: 6$' 20
+expect-no-log 'CAM states: .*out_of_date'
+
+# 3. The same operations round the pin.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Plates at '
+wait-log '^CAM pattern panel: Plates in Setup 1 [(]Contour 1, Drill 1[)]$'
+expect-input-text count '^parts$'
+wait-idle
+mark
+qt-choice input_placement 'Axis'
+wait-idle
+expect-widget-property input_work_offsets enabled false
+expect-widget-property input_work_offsets toolTip 'Not with Rotate Copies: a work offset moves a copy but does not turn it'
+expect-widget-property input_skipped toolTip 'Copies not cut, by number, like 3, 5: numbered round the axis the way the angle goes'
+click-pick 'edge F3[.]b0/E[{]F3:side0[|]F3:top[}]'
+wait-log '^New Pattern Axis: 1 edge '
+wait-log '^CAM pattern preview: 4 copies round an axis over 360°, order by operation; copies at [(]75, -45[)] turned 90, [(]120, 30[)] turned 180, [(]45, 75[)] turned 270$' 20
+wait-idle
+command view.fit
+wait-idle
+mark
+wheel 50 50 -3
+wait-log '^View wheel zoom glided: [1-9][0-9]* wheel step' 30
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/pattern-axis-light.png'
+color-scheme dark
+wait-idle
+expect-view-background dark
+screenshot '${MITCAD_TEST_WORK}/pattern-axis-dark.png'
+color-scheme light
+wait-idle
+expect-view-background light
+mark
+key Return
+wait-log '^CAM pattern edited: Plates in Setup 1 [(]Contour 1, Drill 1[)]: 4 copies round an axis over 360°, order by operation$' 20
+wait-log '^CAM pattern copies drawn: 6$' 20
+expect-no-log 'CAM states: .*out_of_date'
+
+# 4. Opened again, and left as it was.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Plates at '
+wait-log '^CAM pattern panel: Plates in Setup 1 [(]Contour 1, Drill 1[)]$'
+wait-log '^CAM pattern preview: 4 copies round an axis over 360°, order by operation; ' 20
+expect-choice-text placement '^Axis$'
+expect-input-text count '^parts$'
+expect-input-text angle '^360 deg$'
+expect-widget-property input_rotate_copies checked true
+wait-idle
+mark
+click-logged '^Panel New Pattern input rotate_copies at '
+wait-log '^CAM pattern preview: 4 copies round an axis over 360°, not turned, order by operation; copies at [(]40, -40[)], [(]80, 0[)], [(]40, 40[)]$' 20
+expect-widget-property input_work_offsets enabled true
+expect-widget-property input_work_offsets toolTip "Each copy in its own work offset, G55, G56 and so on, with the first copy's coordinates"
+qt-choice input_placement 'Directions'
+wait-idle
+mark
+qt-choice input_direction 'Picked Direction'
+wait-log '^Panel New Pattern inputs: none clipped$' 20
+wait-idle
+expect-no-log '^Panel New Pattern inputs clipped: .*choice [(]'
+reveal-widget input_second
+wait-idle
+click-logged '^Panel New Pattern input second at '
+wait-idle
+expect-widget-property input_second checked true
+mark
+qt-choice input_direction2 'Picked Direction'
+wait-log '^Panel New Pattern inputs: none clipped$' 20
+wait-idle
+expect-no-log '^Panel New Pattern inputs clipped: .*choice [(]'
+expect-choice-text direction '^Picked Direction$'
+expect-choice-text direction2 '^Picked Direction$'
+key Escape
+wait-log '^Command New Pattern cancelled'
+wait-idle
+expect-model-text '{"query":"cam_setups"}' 'setups.0.patterns.0.kind.type' '^circular$'
+expect-model-text '{"query":"cam_setups"}' 'setups.0.patterns.0.kind.count' '^parts$'
+expect-never 'TestDriver: FAIL|CAM pattern refused'

@@ -32,49 +32,49 @@ expect-ever 'View area' 30
 wait-idle
 expect-ever '^Ribbon tab SURFACE at ' 30
 expect-ever '^Ribbon tabs button at ' 30
-expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue 'Drop Test' Vibration Topology 'Print Strength' Aircraft Propeller Pump 'External Flow' '3D Print' Laser CNC Manage
 wait-idle
 
 # 1. Surface hidden from the SOLID tab's right-click menu.
 mark
 context-menu-logged '^Ribbon tab SOLID at ' Surface
-wait-log '^Ribbon tabs menu SOLID: Solid \| Surface \| Mesh \| Sheet Parts \| Assembly \| Build \| Static \| Modal \| Buckling \| Thermal \| Thermal Stress \| Nonlinear \| Fatigue \| Topology \| Print Strength \| Aerodynamics \| Propeller \| Pump \| Airflow \| 3D Print \| Laser \| CNC \| Manage \| - \| Customize Toolbar'
+wait-log '^Ribbon tabs menu SOLID: Solid \| Surface \| Mesh \| Sheet Parts \| Assembly \| Build \| Static \| Modal \| Buckling \| Thermal \| Thermal Stress \| Nonlinear \| Fatigue \| Drop Test \| Vibration \| Topology \| Print Strength \| Aircraft \| Propeller \| Pump \| External Flow \| 3D Print \| Laser \| CNC \| Manage \| - \| Customize Toolbar'
 wait-log '^Ribbon tab SURFACE hidden$'
-wait-log '^Ribbon tabs: START, SOLID, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-expect-ribbon-labels Start Solid Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue 'Drop Test' Vibration Topology 'Print Strength' Aircraft Propeller Pump 'External Flow' '3D Print' Laser CNC Manage
 
 # 2. Surface shown again from the + after the last tab.
-sleep 300
+wait-log '^Ribbon tabs button at '
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Surface
 wait-log '^Ribbon tab SURFACE shown$'
-wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue 'Drop Test' Vibration Topology 'Print Strength' Aircraft Propeller Pump 'External Flow' '3D Print' Laser CNC Manage
 
 # 2b. Assembly (mitcad#2690) hidden and shown again from the + like the
 # other model tabs.
-sleep 300
+wait-log '^Ribbon tabs button at '
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Assembly
 wait-log '^Ribbon tab ASSEMBLY hidden$'
-wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
-sleep 300
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue 'Drop Test' Vibration Topology 'Print Strength' Aircraft Propeller Pump 'External Flow' '3D Print' Laser CNC Manage
+wait-log '^Ribbon tabs button at '
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Assembly
 wait-log '^Ribbon tab ASSEMBLY shown$'
-wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue 'Drop Test' Vibration Topology 'Print Strength' Aircraft Propeller Pump 'External Flow' '3D Print' Laser CNC Manage
 
 # 2c. Mesh (mitcad#5250) hidden and shown again from the + like the other
 # model tabs; its groups, every mesh tool a button; the Solid tab's Mesh
@@ -84,27 +84,27 @@ expect-ever '^Ribbon group MESH/INSERT buttons: insert[.]mesh$' 30
 expect-ever '^Ribbon group MESH/REPAIR buttons: solid[.]mesh_repair, solid[.]mesh_decimate, solid[.]mesh_smooth, solid[.]mesh_remove$' 30
 expect-ever '^Ribbon group MESH/MODIFY buttons: solid[.]mesh_combine, solid[.]mesh_offset, solid[.]mesh_align, solid[.]mesh_plane_cut, solid[.]mesh_segment$' 30
 expect-ever '^Ribbon group MESH/CONVERT buttons: solid[.]convert_mesh, solid[.]mesh_fit_surface, solid[.]mesh_section$' 30
-sleep 300
+wait-log '^Ribbon tabs button at '
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Mesh
 wait-log '^Ribbon tab MESH hidden$'
-wait-log '^Ribbon tabs: START, SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-expect-ribbon-labels Start Solid Surface 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
-sleep 300
+expect-ribbon-labels Start Solid Surface 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue 'Drop Test' Vibration Topology 'Print Strength' Aircraft Propeller Pump 'External Flow' '3D Print' Laser CNC Manage
+wait-log '^Ribbon tabs button at '
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Mesh
 wait-log '^Ribbon tab MESH shown$'
-wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue 'Drop Test' Vibration Topology 'Print Strength' Aircraft Propeller Pump 'External Flow' '3D Print' Laser CNC Manage
 
 # 3. Customize Toolbar…: Sweep gets a button in Create.
-sleep 300
+wait-log '^Ribbon tabs button at '
 mark
 click-logged '^Ribbon tabs button at '
 wait-log '^Ribbon tabs menu SOLID: '
@@ -124,7 +124,6 @@ wait-idle
 # 4. Reset Toolbar from a command row's menu. Asked first (mitcad#6257):
 # Enter is Cancel and changes nothing; Reset gives Create as the default
 # has it.
-sleep 300
 mark
 click-logged '^Ribbon SOLID/CREATE at '
 wait-log '^Ribbon menu SOLID/CREATE: '
@@ -138,7 +137,6 @@ focus-main
 wait-idle
 expect-no-log '^Toolbar reset: SOLID$'
 expect-no-log '^Ribbon groups made again from the layout$'
-sleep 300
 mark
 click-logged '^Ribbon SOLID/CREATE at '
 wait-log '^Ribbon menu SOLID/CREATE: '
@@ -155,24 +153,25 @@ wait-idle
 
 # 4b. The Assemble group on Solid (mitcad#2859, GitHub #910): on by
 # default after Modify, New Component, Joint and Constraint its buttons;
-# the Assembly tab's group wider, then its Insert group. With the Assembly
+# the Assembly tab's group wider, then its Inspect group (mitcad#7585) and
+# its Insert group. With the Assembly
 # tab hidden, New Component starts from Solid's group. Customize Toolbar…
 # of SOLID turns the group off; Reset Toolbar of SOLID brings it back and
 # leaves the Assembly tab hidden as it was.
 expect-ever '^Ribbon groups of SOLID: CREATE, MODIFY, ASSEMBLE, CONSTRUCT, INSPECT, INSERT, SELECT$' 30
 expect-ever '^Ribbon group SOLID/ASSEMBLE buttons: solid.new_component, assemble.joint, assemble.constraint_one, assemble.mode$' 30
-expect-ever '^Ribbon groups of ASSEMBLY: ASSEMBLE, INSERT, SELECT$' 30
+expect-ever '^Ribbon groups of ASSEMBLY: ASSEMBLE, INSPECT, INSERT, SELECT$' 30
 expect-ever '^Ribbon group ASSEMBLY/ASSEMBLE buttons: solid.new_component, assemble.joint, assemble.as_built_joint, assemble.joint_origin, assemble.rigid_group, assemble.constraint_one, assemble.drive_joint, assemble.animate_joint, assemble.explode, assemble.mode$' 30
+expect-ever '^Ribbon group ASSEMBLY/INSPECT buttons: inspect.measure, assemble.motion_study$' 30
 expect-ever '^Ribbon group ASSEMBLY/INSERT buttons: insert.library_component, insert.component$' 30
-sleep 300
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Assembly
 wait-log '^Ribbon tab ASSEMBLY hidden$'
-wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
 wait-idle
-sleep 300
+wait-log '^Ribbon SOLID/ASSEMBLE at '
 mark
 click-logged '^Ribbon SOLID/ASSEMBLE at '
 wait-log '^Ribbon menu SOLID/ASSEMBLE: New Component .*Joint.*Explode'
@@ -183,7 +182,6 @@ key Escape
 wait-log '^Command New Component cancelled' 20
 focus-main
 wait-idle
-sleep 300
 mark
 context-menu-logged '^Ribbon tab SOLID at ' 'Customize Toolbar'
 focus-dialog '^Customize Toolbar$'
@@ -204,10 +202,9 @@ focus-main
 wait-log '^Toolbar reset: SOLID$'
 wait-log '^Ribbon groups of SOLID: CREATE, MODIFY, ASSEMBLE, CONSTRUCT, INSPECT, INSERT, SELECT$'
 wait-idle
-sleep 300
 mark
 click-logged '^Ribbon tabs button at '
-wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, MESH, SHEET PARTS, BUILD, SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
 popup Assembly
 wait-log '^Ribbon tab ASSEMBLY shown$'
 wait-idle

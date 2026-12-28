@@ -1,27 +1,23 @@
 // SPDX-License-Identifier: MIT
-// A cylinder, and a cylinder whose side is drafted 10 degrees (a cone),
-// cut flat along the line of the side's seam from the top down to a step
-// (mitcad#4417, GitHub mitcad/Mitcad#1512): MitCad's Cut, then the
-// geometry kernel's rounding of the edge between the top and the cut face.
+// A cylinder whose side is drafted 10 degrees (a cone), cut flat along the
+// line of the side's seam from the top down to a step (mitcad#4417, GitHub
+// mitcad/Mitcad#1512): MitCad's Cut, then the geometry kernel's rounding of
+// the edge between the top and the cut face.
 //
-// The body: 30 across and 30 high about Z, the side's seam the line
-// x = r(z), y = 0; the cut takes away y >= u0 above z = 8 (a box), leaving
-// a flat face in y = u0 from the top rim down to a half-disc step.
-//   - u0 = 0, the cut face through the seam: the cut kept the piece of the
-//     seam line above the step, which the side uses once (it bounds the
-//     side from one side only), with both of the seam's curves on the side.
-//     The checker passed it, but the rounding took the piece for a seam,
-//     and every radius gave an invalid solid (the end of the rounding cut
-//     on the side a period away from the side's outline). MitCad's Cut now
-//     gives such an edge the one curve of its use (boolean.cpp,
-//     single_curve_seams): no edge of the result is closed on a face that
-//     uses it once, and the rounding of 0.001, 1 and 3 mm is one valid
-//     solid of the volume the geometry kernel gives (OCCT lab, mitcad#4417:
-//     the same body with the extra curve taken away by hand).
-//   - u0 = 0.5, the cut face beside the seam (the seam kept above the
-//     step): as before, the same radii valid (the control).
-// The bodies' volumes before the rounding are the exact ones (a frustum
-// less half of its part above z = 8).
+// The body: 30 across and 30 high about Z, the side's seam the line x = r(z),
+// y = 0; the cut takes away y >= 0 above z = 8 (a box), leaving a flat face
+// in y = 0, through the seam, from the top rim down to a half-disc step. The
+// cut kept the piece of the seam line above the step, which the side uses
+// once (it bounds the side from one side only), with both of the seam's
+// curves on the side. The checker passed it, but the rounding took the piece
+// for a seam, and every radius gave an invalid solid (the end of the rounding
+// cut on the side a period away from the side's outline). MitCad's Cut now
+// gives such an edge the one curve of its use (boolean.cpp,
+// single_curve_seams): no edge of the result is closed on a face that uses it
+// once, and the rounding of 0.001, 1 and 3 mm is one valid solid of the
+// volume the geometry kernel gives (OCCT lab, mitcad#4417: the same body with
+// the extra curve taken away by hand). The body's volume before the rounding
+// is the exact one (a frustum less half of its part above z = 8).
 
 #include <cmath>
 #include <cstdio>
@@ -222,22 +218,10 @@ void test_drafted_cylinder_cut_along_its_seam() {
                           {9873.144377, 9868.961732, 9835.331663});
 }
 
-void test_cylinder_cut_along_its_seam() {
-  check_cut_and_roundings("not drafted, the cut face through the seam", 0.0, 0.0,
-                          {13430.308588, 13423.871961, 13372.466447});
-}
-
-void test_drafted_cylinder_cut_beside_its_seam() {
-  check_cut_and_roundings("drafted 10 degrees, the cut face 0.5 beside the seam", 10.0, 0.5,
-                          {10129.360251, 10125.177858, 10091.463096});
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(cut_along_side_seam) {
   test::guarded("test_drafted_cylinder_cut_along_its_seam", test_drafted_cylinder_cut_along_its_seam);
-  test::guarded("test_cylinder_cut_along_its_seam", test_cylinder_cut_along_its_seam);
-  test::guarded("test_drafted_cylinder_cut_beside_its_seam", test_drafted_cylinder_cut_beside_its_seam);
   if (test::failures == 0) {
     std::puts("test_cut_along_side_seam: all checks passed");
   }

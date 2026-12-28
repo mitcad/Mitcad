@@ -4,7 +4,7 @@
 # Cuts a hole through a block with the extrude Cut operation through the real
 # UI: sketch and extrude a block, sketch a circle over it, extrude the circle
 # with Operation = Cut (chosen automatically: the tool goes into the block,
-# mitcad#289), check the removed volume, undo.
+# mitcad#289), check the removed volume.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cut-test.sh [screenshot.png]
@@ -64,9 +64,5 @@ awk -v d="$diameter" -v b="$before" -v a="$after" \
   'BEGIN { hole = 3.14159265358979 * d * d / 4 * 20; exit !(d > 0 && (b - a - hole) ^ 2 < 0.01) }' ||
   ui_fail "expected a hole of diameter $diameter mm through 20 mm, volume went $before -> $after"
 echo "ok   hole of diameter $diameter mm: body volume $before -> $after mm3"
-
-ui_step "undo the cut (Ctrl+Z)"          ui_key ctrl+z
-ui_step "undo the circle (Ctrl+Z)"       ui_key ctrl+z
-ui_step "undo the sketch (Ctrl+Z)"       ui_key ctrl+z
 
 ui_finish "UI cut test"

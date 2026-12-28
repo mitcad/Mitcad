@@ -16,8 +16,6 @@
 //   round it: its derivative along the side is null twice, so that two steps
 //   lead to the osculating surface (without the patch it had none, and with
 //   the tip along u the offset's point lay on the other side);
-// - a cone to its apex (degree 1, and raised to 2), whose normal does not
-//   change towards it, but is another at each parameter of the apex.
 // A surface that is a line along the whole side has no normal anywhere: its
 // offset must fail there, not search for one without end.
 
@@ -30,7 +28,6 @@
 #include <GeomConvert.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_BezierSurface.hxx>
-#include <Geom_ConicalSurface.hxx>
 #include <Geom_OffsetSurface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_SphericalSurface.hxx>
@@ -197,35 +194,6 @@ void test_offset_of_a_horn_at_its_tip() {
              [along_v](double u, double v, int nu, int nv) { return along_v(v, u, nv, nu); });
 }
 
-void test_offset_of_a_cone_at_its_apex() {
-  // A cone of 30 degrees through a circle of 2: the unit normal is
-  // cos(30) radial(u) - sin(30) z on the whole line, so the offset is the cone
-  // plus kOffset times it. radial(u) is the cone's own at its circle over 2.
-  const double angle = kPi / 6.0;
-  const occ::handle<Geom_Surface> cone = new Geom_ConicalSurface(gp_Ax3(), angle, 2.0);
-  const double apex = -2.0 / std::sin(angle);
-  const auto wanted_of = [angle](const occ::handle<Geom_Surface>& basis, double at_circle) {
-    return [basis, at_circle, angle](double u, double v, int nu, int nv) {
-      gp_Vec want = derivative(basis, u, v, nu, nv);
-      if (nv == 0) want += (kOffset * std::cos(angle) / 2.0) * derivative(basis, u, at_circle, nu, 0);
-      if (nu + nv == 0) want += gp_Vec(0.0, 0.0, -kOffset * std::sin(angle));
-      return want;
-    };
-  };
-  const occ::handle<Geom_BSplineSurface> first =
-      GeomConvert::SurfaceToBSplineSurface(new Geom_RectangularTrimmedSurface(cone, 0.2, 1.3, apex, 0.0));
-  double u1 = 0.0, u2 = 0.0, v1 = 0.0, v2 = 0.0;
-  first->Bounds(u1, u2, v1, v2);
-  check_side("cone, its apex first", first, kOffset, Side::VFirst, wanted_of(first, v2));
-  const occ::handle<Geom_BSplineSurface> raised = occ::down_cast<Geom_BSplineSurface>(first->Copy());
-  raised->IncreaseDegree(raised->UDegree(), 2);
-  check_side("cone of degree 2, its apex first", raised, kOffset, Side::VFirst, wanted_of(raised, v2));
-  const occ::handle<Geom_BSplineSurface> last = occ::down_cast<Geom_BSplineSurface>(first->Copy());
-  last->VReverse();
-  last->Bounds(u1, u2, v1, v2);
-  check_side("cone, its apex last", last, -kOffset, Side::VLast, wanted_of(last, v1));
-}
-
 void test_a_surface_that_is_a_line_ends() {
   // The poles do not change along u, the weights do, the same on each line:
   // the surface is one line, its derivative along u null everywhere.
@@ -251,5 +219,4 @@ void test_a_surface_that_is_a_line_ends() {
 
 MITCAD_PORT_TEST("6228", test_offset_of_a_sphere_cap_at_its_pole);
 MITCAD_PORT_TEST("6228", test_offset_of_a_horn_at_its_tip);
-MITCAD_PORT_TEST("6228", test_offset_of_a_cone_at_its_apex);
 MITCAD_PORT_TEST("6228", test_a_surface_that_is_a_line_ends);

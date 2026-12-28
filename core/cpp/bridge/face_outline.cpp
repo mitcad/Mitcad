@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include <gp_Dir.hxx>
 #include <gp_Vec.hxx>
@@ -90,6 +91,24 @@ rust::Vec<OutlineCurve> face_silhouettes(const geometry::Shape& shape, rust::Str
     for (const geometry::ModelCurve& c : geometry::face_silhouettes(shape.face(f), d)) {
       result.push_back(convert(c));
     }
+  }
+  return result;
+}
+
+rust::Vec<OutlineCurve> isoclines(const geometry::Shape& shape, rust::Slice<const rust::String> faces,
+                                  std::array<double, 3> direction, double angle) {
+  const gp_Vec along(direction[0], direction[1], direction[2]);
+  if (!(along.Magnitude() > 1e-12)) {
+    throw std::invalid_argument("a silhouette needs the direction it is seen along");
+  }
+  std::vector<std::string> names;
+  names.reserve(faces.size());
+  for (const rust::String& face : faces) {
+    names.emplace_back(face);
+  }
+  rust::Vec<OutlineCurve> result;
+  for (const geometry::ModelCurve& c : geometry::isoclines(shape, names, gp_Dir(along), angle)) {
+    result.push_back(convert(c));
   }
   return result;
 }

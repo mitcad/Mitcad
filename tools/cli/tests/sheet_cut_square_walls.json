@@ -51,6 +51,7 @@
   {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F11.b0","boundary":{"panel":{"feature":"F11","slot":0},"curve":{"type":"sketch","sketch":"F10","segment":"c4[c3,c1]"}},"angle":1.2217304763960306,"length":{"mode":"tangent","value":51.44450331310999},"position":"edge","offsets":{"start":5,"end":5}}},
   {"expect":{"feature":"F15","status":"ok","bodies":2,"body":"F11.b0"}},
   {"cmd":"set_flat_pattern","body":"F11.b0"},
+  {"expect":{"query":{"query":"flat_pattern","body":"F11.b0"},"at":"area","keep":"unnotched"}},
   {"comment":"The arc profile on XZ (y = -z): the arc c1 about (350, -122.5) from (380, -35) to (320, -35), counter-clockwise through (350, -30), closed by the lines up to v = -80."},
   {"cmd":"add_feature","def":{"type":"sketch","plane":"xz","entities":[
     {"id":"p2","type":"point","at":[380,-35],"fixed":true},
@@ -69,6 +70,8 @@
   {"comment":"A Flat Pattern that is refused prints its reason here (its diagnostics, empty when valid)."},
   {"expect":{"query":{"query":"flat_pattern","body":"F11.b0"},"result":{"diagnostics":[]}}},
   {"expect":{"query":{"query":"flat_pattern","body":"F11.b0"},"result":{"status":"valid","regions":[{"loops":[{}]}]}}},
+  {"comment":"The notch in the Flat Pattern, in the walls at y = 0 and y = 80: each loses the area over the arc up to its end at z = 50 (60 x 50 less the area under z = 122.5 - sqrt(92.5^2 - (x - 350)^2) = 1101.106742 seen along y), over sin 70 in the wall."},
+  {"expect":{"query":{"query":"flat_pattern","body":"F11.b0"},"at":"area","value_kept":"unnotched","added":-2343.546640,"tolerance":1e-05}},
   {"comment":"The cutter's own walls: no sheet."},
   {"cmd":"edit_feature","uid":"F17","def":{"type":"extrude","profiles":[{"sketch":"F16","region":"r{c1[c5,c9],c5[c1,c7],c7[c5,c9],c9[c7,c1]}"}],"extent":{"type":"symmetric","distance":150},"operation":"cut","participants":["F11.b0"],"sheet_walls":"cutter"}},
   {"expect":{"feature":"F17","status":"warning","error_contains":"the cut keeps the cutter's walls","body":"F11.b0"}},
@@ -98,5 +101,9 @@
   {"expect":{"query":{"query":"sheet_state","body":"F19.b0"},"result":{"status":"invalid","invalidated":{"feature":"F22"}}}},
   {"cmd":"undo"},
   {"cmd":"undo"},
-  {"expect":{"query":{"query":"sheet_state","body":"F19.b0"},"result":{"status":"valid"}}}
+  {"expect":{"query":{"query":"sheet_state","body":"F19.b0"},"result":{"status":"valid"}}},
+  {"comment":"No material of the sheet inside the cutter: a solid cylinder on the circle overlaps none of it."},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F21","region":"r{c1}"}],"extent":{"type":"symmetric","distance":200},"operation":"new_body"}},
+  {"expect":{"feature":"F23","status":"ok","bodies":4,"body":"F23.b0"}},
+  {"expect":{"query":{"query":"interference","bodies":["F19.b0","F23.b0"],"min_volume":0.001},"result":{"bodies":2,"pairs":[]}}}
 ]

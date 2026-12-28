@@ -68,7 +68,6 @@ click-logged '^Browser Root/Construction/Plane1 at '
 wait-log '^Sheet Cut Plane: 1 ' 30
 wait-log '^Preview Sheet Cut: ok' 60
 wait-idle 60
-screenshot '${MITCAD_TEST_WORK}/sheet-cut-plane-preview.png'
 mark
 button '^OK$'
 wait-log '^Added Sheet Cut as F11$' 60

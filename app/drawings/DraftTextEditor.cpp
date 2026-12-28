@@ -209,7 +209,9 @@ DraftTextEditor::DraftTextEditor(QWidget* parent) : QTextEdit(parent) {
   setObjectName(QStringLiteral("draftTextEditor"));
   setAccessibleName(tr("Drafting text"));
   const QString give = QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText);
-  setToolTip(tr("Enter starts a new line; %1 gives the text; Esc closes").arg(give));
+  //: %1 a shortcut, %2 a key's name: "Ctrl+Enter gives the text; Esc closes".
+  setToolTip(tr("Enter starts a new line; %1 gives the text; %2 closes")
+                 .arg(give, QKeySequence(Qt::Key_Escape).toString(QKeySequence::NativeText)));
   setLineWrapMode(QTextEdit::NoWrap);
   setTabChangesFocus(true);
   // Pasted text takes the formatting where the caret is.

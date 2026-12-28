@@ -19,8 +19,6 @@
 expect-ever '^Dock state restored: .*browserDock right.*timelineDock floating ' 20
 expect-ever '^Start page shown$' 30
 wait-idle
-sleep 300
-wait-idle
 
 # 1. Behind the Start page.
 expect-dock browserDock hidden

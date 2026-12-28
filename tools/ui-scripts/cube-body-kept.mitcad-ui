@@ -9,8 +9,8 @@
 #   2. The body made green: the corner's front turns green without a new
 #      mesh, and the copy is kept again; the face's own appearance taken
 #      away: one colour, the right face green too.
-#   3. A new design in a window of its own shows the same body, green; its
-#      regions hover and turn the view there.
+#   3. A new design in a window of its own shows the same body, green (its
+#      regions there: cube-body.mitcad-ui).
 # Run by tools/ui-cube-body-kept-test.sh (Linux),
 # tools/ui-windows-cube-body-kept-test.ps1 (Windows) and
 # tools/ui-macos-cube-body-kept-test.sh (macOS), followed by
@@ -99,14 +99,4 @@ command view.front
 wait-log '^Camera direction -?0 1 -?0 up ' 30
 wait-idle
 expect-view-pixel '^Orientation cube front at ' '#00c000' 130
-mark
-command view.iso
-wait-log '^Camera direction -0\.577 0\.577 -0\.577 up ' 30
-wait-idle
-mark
-hover-logged '^Orientation cube right at '
-wait-log '^Orientation cube hover right$' 10
-click-logged '^Orientation cube right at '
-wait-log '^Camera direction -1 -?0 -?0 up ' 30
-wait-idle
 expect-never 'OCCT view event failed|TestDriver: FAIL|View operation failed'

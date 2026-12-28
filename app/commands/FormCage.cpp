@@ -8,7 +8,9 @@
 #include <initializer_list>
 #include <limits>
 #include <map>
+#include <set>
 #include <utility>
+#include <vector>
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -55,6 +57,130 @@ void addSelection(QJsonObject& command, const Picked& picked) {
   if (!picked.faces.isEmpty()) {
     command.insert(QStringLiteral("faces"), idsJson(picked.faces));
   }
+}
+
+// The cage's connections for a loop or a strip (mitcad#7440): the edges at
+// each vertex and the faces along each edge.
+struct Connections {
+  std::map<qint64, std::vector<qint64>> around;
+  std::map<std::pair<qint64, qint64>, std::vector<const Face*>> along;
+
+  static std::pair<qint64, qint64> key(qint64 a, qint64 b) { return {std::min(a, b), std::max(a, b)}; }
+
+  explicit Connections(const Cage& cage) {
+    for (const Edge& edge : cage.edges) {
+      around[edge.vertices[0]].push_back(edge.vertices[1]);
+      around[edge.vertices[1]].push_back(edge.vertices[0]);
+    }
+    for (const Face& face : cage.faces) {
+      const auto n = face.vertices.size();
+      for (qsizetype k = 0; k < n; ++k) {
+        along[key(face.vertices.at(k), face.vertices.at((k + 1) % n))].push_back(&face);
+      }
+    }
+  }
+
+  std::vector<const Face*> facesOf(qint64 a, qint64 b) const {
+    const auto found = along.find(key(a, b));
+    return found == along.end() ? std::vector<const Face*>() : found->second;
+  }
+
+  // Where the loop goes on at `v`, having come from `prev`: the one edge
+  // that shares no face with the one it came by (as the model's Delete Edge
+  // Loop goes), at a vertex of four edges; along an opening's edge the
+  // opening's next one, at a vertex of three.
+  std::optional<qint64> onward(qint64 prev, qint64 v) const {
+    const auto found = around.find(v);
+    const std::vector<const Face*> came = facesOf(prev, v);
+    if (found == around.end() || came.empty() || came.size() > 2 ||
+        found->second.size() != (came.size() == 2 ? 4U : 3U)) {
+      return std::nullopt;
+    }
+    std::optional<qint64> next;
+    for (const qint64 w : found->second) {
+      const std::vector<const Face*> faces = facesOf(v, w);
+      const bool regular = w != prev && faces.size() == came.size() &&
+                           std::all_of(faces.begin(), faces.end(), [&came](const Face* face) {
+                             return face->vertices.size() == 4 &&
+                                    std::find(came.begin(), came.end(), face) == came.end();
+                           });
+      if (!regular) {
+        continue;
+      }
+      if (next) {
+        return std::nullopt; // no one way on
+      }
+      next = w;
+    }
+    return next;
+  }
+};
+
+// The edge of a quad across from its edge a, b; none in another face.
+std::optional<EdgeIds> acrossQuad(const Face& face, const EdgeIds& edge) {
+  if (face.vertices.size() != 4) {
+    return std::nullopt;
+  }
+  for (int k = 0; k < 4; ++k) {
+    if (sameEdge({face.vertices.at(k), face.vertices.at((k + 1) % 4)}, edge)) {
+      return EdgeIds{face.vertices.at((k + 2) % 4), face.vertices.at((k + 3) % 4)};
+    }
+  }
+  return std::nullopt;
+}
+
+// Whether a point lies in a box, its outline counted (QRectF::contains
+// takes no box without a width or a height).
+bool inBox(const QRectF& box, const QPointF& p) {
+  return p.x() >= box.left() && p.x() <= box.right() && p.y() >= box.top() && p.y() <= box.bottom();
+}
+
+// Whether a line from a to b touches a box: the part of it between the
+// box's sides left over.
+bool meetsBox(const QRectF& box, const QPointF& a, const QPointF& b) {
+  double from = 0.0;
+  double to = 1.0;
+  const auto cut = [&from, &to](double start, double step, double low, double high) {
+    if (step == 0.0) {
+      return start >= low && start <= high;
+    }
+    const double one = (low - start) / step;
+    const double other = (high - start) / step;
+    from = std::max(from, std::min(one, other));
+    to = std::min(to, std::max(one, other));
+    return from <= to;
+  };
+  return cut(a.x(), b.x() - a.x(), box.left(), box.right()) && cut(a.y(), b.y() - a.y(), box.top(), box.bottom());
+}
+
+// Whether a point lies in a polygon (even-odd, as a click on a face reads
+// it).
+bool inPolygon(const std::vector<QPointF>& polygon, const QPointF& p) {
+  bool inside = false;
+  for (std::size_t i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
+    const QPointF& a = polygon[i];
+    const QPointF& b = polygon[j];
+    if ((a.y() > p.y()) != (b.y() > p.y()) && p.x() < (b.x() - a.x()) * (p.y() - a.y()) / (b.y() - a.y()) + a.x()) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+// Whether the box catches what these places outline: a point, a line or a
+// closed polygon.
+bool caughtBy(const QRectF& box, bool crossing, const std::vector<QPointF>& places) {
+  const auto in = [&box](const QPointF& p) { return inBox(box, p); };
+  if (!crossing || places.size() == 1) {
+    return std::all_of(places.begin(), places.end(), in);
+  }
+  const std::size_t lines = places.size() == 2 ? 1 : places.size();
+  for (std::size_t k = 0; k < lines; ++k) {
+    if (meetsBox(box, places[k], places[(k + 1) % places.size()])) {
+      return true;
+    }
+  }
+  return places.size() > 2 && inPolygon(places, box.center()); // the whole box in the face
 }
 
 void addVertex(QVector<qint64>& out, qint64 id) {
@@ -264,6 +390,188 @@ Picked clicked(const Picked& now, Kind kind, qint64 id, const EdgeIds& edge, boo
   return next;
 }
 
+QVector<EdgeIds> edgeLoop(const Cage& cage, const EdgeIds& edge) {
+  if (cage.edge(edge) == nullptr) {
+    return {};
+  }
+  const Connections connections(cage);
+  QVector<EdgeIds> loop{edge};
+  std::set<qint64> met{edge[0], edge[1]};
+  qint64 prev = edge[0];
+  qint64 at = edge[1];
+  while (const std::optional<qint64> next = connections.onward(prev, at)) {
+    if (*next == edge[0] && connections.onward(at, *next) == edge[1]) {
+      loop.append({at, *next}); // closed
+      return loop;
+    }
+    if (!met.insert(*next).second) {
+      break; // it meets itself crosswise
+    }
+    loop.append({at, *next});
+    prev = at;
+    at = *next;
+  }
+  prev = edge[1];
+  at = edge[0];
+  while (const std::optional<qint64> next = connections.onward(prev, at)) {
+    if (!met.insert(*next).second) {
+      break;
+    }
+    loop.append({*next, at});
+    prev = at;
+    at = *next;
+  }
+  return loop;
+}
+
+QVector<qint64> faceStrip(const Cage& cage, qint64 from, qint64 to) {
+  const Face* first = cage.face(from);
+  const Face* second = cage.face(to);
+  if (first == nullptr || second == nullptr || first == second || second->vertices.size() != 4) {
+    return {};
+  }
+  const Connections connections(cage);
+  std::optional<EdgeIds> shared;
+  for (int k = 0; k < 4; ++k) {
+    const EdgeIds edge{second->vertices.at(k), second->vertices.at((k + 1) % 4)};
+    const std::vector<const Face*> beside = connections.facesOf(edge[0], edge[1]);
+    if (std::find(beside.begin(), beside.end(), first) != beside.end()) {
+      if (shared) {
+        return {}; // two ways from the one to the other
+      }
+      shared = edge;
+    }
+  }
+  if (!shared) {
+    return {};
+  }
+  QVector<qint64> strip{from, to};
+  // Where a strip that closes comes back into its first face.
+  const std::optional<EdgeIds> back = acrossQuad(*first, *shared);
+  // On from `face`, entered by `entry`, across the quads; true when it comes
+  // round to the start.
+  const auto follow = [&connections, &strip, &back, first](const Face* face, EdgeIds entry) {
+    while (const std::optional<EdgeIds> way = acrossQuad(*face, entry)) {
+      const std::vector<const Face*> beside = connections.facesOf((*way)[0], (*way)[1]);
+      if (beside.size() != 2) {
+        return false; // the boundary
+      }
+      const Face* next = beside[0] == face ? beside[1] : beside[0];
+      if (next->vertices.size() != 4 || strip.contains(next->id)) {
+        return next == first && back && sameEdge(*back, *way);
+      }
+      strip.append(next->id);
+      face = next;
+      entry = *way;
+    }
+    return false;
+  };
+  if (!follow(second, *shared)) {
+    follow(first, *shared);
+  }
+  return strip;
+}
+
+Picked doubleClicked(const Cage& cage, const Picked& before, Kind kind, qint64 id, const EdgeIds& edge, bool add) {
+  if (kind == Kind::Edges) {
+    const QVector<EdgeIds> loop = edgeLoop(cage, edge);
+    if (!loop.isEmpty()) {
+      Picked next;
+      if (add) {
+        next.edges = before.edges;
+        const auto picked = [&next](const EdgeIds& e) { return next.contains(Kind::Edges, 0, e); };
+        if (std::all_of(loop.begin(), loop.end(), picked)) {
+          Picked caught;
+          caught.edges = loop;
+          return boxPicked(next, caught, kind, true); // taken out
+        }
+      }
+      for (const EdgeIds& e : loop) {
+        if (!next.contains(Kind::Edges, 0, e)) {
+          next.edges.append(e);
+        }
+      }
+      return next;
+    }
+  }
+  if (kind == Kind::Faces && add && before.faces.size() == 1) {
+    Picked strip;
+    strip.faces = faceStrip(cage, before.faces.first(), id);
+    if (!strip.isEmpty()) {
+      return strip;
+    }
+  }
+  return clicked(before, kind, id, edge, add);
+}
+
+Picked boxed(const Cage& cage, Kind kind, const QRectF& box, bool crossing, const ViewPlace& place,
+             const ViewSeen& seen) {
+  Picked caught;
+  const auto catches = [&](const auto& vertices) {
+    std::vector<QPointF> places;
+    for (const qint64 v : vertices) {
+      places.push_back(place(v));
+      if (!std::isfinite(places.back().x()) || !std::isfinite(places.back().y())) {
+        return false;
+      }
+    }
+    return !places.empty() && caughtBy(box, crossing, places);
+  };
+  switch (kind) {
+  case Kind::Vertices:
+    for (const Vertex& v : cage.vertices) {
+      if (seen(kind, v.id, {}) && catches(std::array<qint64, 1>{v.id})) {
+        caught.vertices.append(v.id);
+      }
+    }
+    break;
+  case Kind::Edges:
+    for (const Edge& e : cage.edges) {
+      if (seen(kind, 0, e.vertices) && catches(e.vertices)) {
+        caught.edges.append(e.vertices);
+      }
+    }
+    break;
+  case Kind::Faces:
+    for (const Face& f : cage.faces) {
+      if (seen(kind, f.id, {}) && catches(f.vertices)) {
+        caught.faces.append(f.id);
+      }
+    }
+    break;
+  }
+  return caught;
+}
+
+Picked boxPicked(const Picked& now, const Picked& caught, Kind kind, bool toggle) {
+  if (!toggle) {
+    return caught;
+  }
+  // As one Ctrl+click on each: only picks of the kind stay.
+  Picked next;
+  switch (kind) {
+  case Kind::Faces:
+    next.faces = now.faces;
+    for (const qint64 id : caught.faces) {
+      next = clicked(next, kind, id, {}, true);
+    }
+    break;
+  case Kind::Edges:
+    next.edges = now.edges;
+    for (const EdgeIds& edge : caught.edges) {
+      next = clicked(next, kind, 0, edge, true);
+    }
+    break;
+  case Kind::Vertices:
+    next.vertices = now.vertices;
+    for (const qint64 id : caught.vertices) {
+      next = clicked(next, kind, id, {}, true);
+    }
+    break;
+  }
+  return next;
+}
+
 Picked keptIn(const Picked& picked, const Cage& cage) {
   Picked kept;
   for (const qint64 id : picked.faces) {
@@ -405,13 +713,15 @@ QString actionKey(Action action) {
     return QStringLiteral("bridge");
   case Action::Transform:
     return QStringLiteral("transform");
+  case Action::Slide:
+    return QStringLiteral("slide");
   }
   return QStringLiteral("move");
 }
 
 std::optional<Action> actionOf(const QString& key) {
   for (const Action action : {Action::Transform, Action::Move, Action::Rotate, Action::Scale, Action::Extrude,
-                              Action::InsertLoop, Action::DeleteLoop, Action::Crease, Action::Uncrease,
+                              Action::Slide, Action::InsertLoop, Action::DeleteLoop, Action::Crease, Action::Uncrease,
                               Action::DeleteFaces, Action::Symmetry, Action::FillHole, Action::Bridge}) {
     if (actionKey(action) == key) {
       return action;
@@ -429,10 +739,15 @@ std::optional<Kind> onlyKind(Action action) {
   case Action::DeleteLoop:
   case Action::FillHole:
   case Action::Bridge:
+  case Action::Slide:
     return Kind::Edges;
   default:
     return std::nullopt;
   }
+}
+
+bool takesOneEdge(Action action) {
+  return action == Action::InsertLoop || action == Action::DeleteLoop || action == Action::FillHole;
 }
 
 bool takesKind(Action action, Kind kind) {
@@ -480,6 +795,8 @@ QString stepName(Action action) {
     return QStringLiteral("Bridge");
   case Action::Transform:
     return QStringLiteral("Transform");
+  case Action::Slide:
+    return QStringLiteral("Slide Edge");
   }
   return QString();
 }
@@ -624,6 +941,15 @@ QJsonObject editCommand(const QString& form, const Edit& edit, const Picked& pic
     }
     return command;
   }
+  case Action::Slide: {
+    if (picked.edges.isEmpty() || edit.slide == 0.0 || !(std::abs(edit.slide) <= kSlideMost)) {
+      return {};
+    }
+    command.insert(QStringLiteral("cmd"), QStringLiteral("form.slide"));
+    command.insert(QStringLiteral("edges"), edgesJson(picked.edges));
+    command.insert(QStringLiteral("by"), edit.slide);
+    return command;
+  }
   case Action::Symmetry: {
     command.insert(QStringLiteral("cmd"), QStringLiteral("form.symmetry"));
     const QString plane = edit.plane;
@@ -664,6 +990,14 @@ QString editRefusal(const Edit& edit, const Picked& picked) {
                                     : QString();
   case Action::DeleteLoop:
     return picked.edges.size() != 1 ? QObject::tr("Pick one edge of the loop to delete.") : QString();
+  case Action::Slide:
+    if (picked.edges.isEmpty()) {
+      return QObject::tr("Pick an edge or an edge loop of the cage to slide.");
+    }
+    if (!(std::abs(edit.slide) <= kSlideMost)) {
+      return QObject::tr("Slide goes from -0.99 to 0.99: short of the next edge on either side.");
+    }
+    return QString();
   case Action::Crease:
   case Action::Uncrease:
     if (picked.edges.isEmpty() && picked.vertices.isEmpty()) {
@@ -694,6 +1028,57 @@ QString editRefusal(const Edit& edit, const Picked& picked) {
     return QString();
   }
   return QString();
+}
+
+std::optional<SlideWay> slideWay(const Cage& cage, const Picked& picked) {
+  if (picked.edges.isEmpty()) {
+    return std::nullopt;
+  }
+  const EdgeIds& edge = picked.edges.first();
+  const Vertex* a = cage.vertex(edge[0]);
+  const Vertex* b = cage.vertex(edge[1]);
+  if (a == nullptr || b == nullptr) {
+    return std::nullopt;
+  }
+  // The face on the edge's left runs along it from a to b, the one on its
+  // right from b to a; its next edges lead away from both ends.
+  std::optional<Point> left;
+  std::optional<Point> right;
+  for (const Face& face : cage.faces) {
+    const auto n = face.vertices.size();
+    for (qsizetype k = 0; k < n; ++k) {
+      const EdgeIds side{face.vertices.at(k), face.vertices.at((k + 1) % n)};
+      if (!sameEdge(side, edge)) {
+        continue;
+      }
+      const Vertex* before = cage.vertex(face.vertices.at((k + n - 1) % n));
+      const Vertex* after = cage.vertex(face.vertices.at((k + 2) % n));
+      const Vertex* from = cage.vertex(side[0]);
+      const Vertex* to = cage.vertex(side[1]);
+      if (before == nullptr || after == nullptr || from == nullptr || to == nullptr) {
+        continue;
+      }
+      Point way{};
+      for (std::size_t i = 0; i < 3; ++i) {
+        way[i] = (before->at[i] - from->at[i] + after->at[i] - to->at[i]) / 2.0;
+      }
+      (side[0] == edge[0] ? left : right) = way;
+    }
+  }
+  if (!left && !right) {
+    return std::nullopt;
+  }
+  SlideWay slide;
+  const Point way = left ? *left : Point{-(*right)[0], -(*right)[1], -(*right)[2]};
+  slide.length = std::sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+  if (!(slide.length > 1e-9)) {
+    return std::nullopt;
+  }
+  for (std::size_t i = 0; i < 3; ++i) {
+    slide.from[i] = (a->at[i] + b->at[i]) / 2.0;
+    slide.direction[i] = way[i] / slide.length;
+  }
+  return slide;
 }
 
 QString dragText(const Drag& drag) {

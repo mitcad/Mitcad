@@ -38,8 +38,10 @@
 #include "../framework/PanelTree.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "../platform/NativeDialogs.hpp"
+#include "LibraryPlaceList.hpp"
 #include "ProfilePickerRows.hpp"
 #include "SettingsForm.hpp"
 #include "SlicerImport.hpp"
@@ -48,11 +50,11 @@
 namespace mitcad {
 namespace {
 
-constexpr int kKeyRole = Qt::UserRole; // a row's key; empty on a heading
-// A place heading's count of items (a process under two printers once);
-// a process row's and a printer heading's printer (mitcad#1216).
-constexpr int kCountRole = Qt::UserRole + 1;
-constexpr int kPrinterRole = Qt::UserRole + 2;
+// The rows' data (LibraryPlaceList.hpp): the group a row is under is a
+// process's printer (mitcad#1216).
+const int kKeyRole = librarylist::keyRole();
+const int kPrinterRole = librarylist::groupRole();
+const int kNameRole = librarylist::nameRole();
 
 QString text(const QJsonObject& object, const char* field) {
   return object.value(QLatin1String(field)).toString();
@@ -209,25 +211,9 @@ ProfilesPanel::ProfilesPanel(PrintItemsHost& host, const QString& kind, const QS
   m_search->setAccessibleName(tr("Search"));
   m_search->setClearButtonEnabled(true);
   sideBox->addWidget(m_search);
-  m_list = new QTreeWidget;
-  m_list->setObjectName(QStringLiteral("printProfilesList"));
-  m_list->setAccessibleName(isPrinter(kind) ? tr("Printers by place") : tr("Processes by place"));
-  m_list->setColumnCount(2);
-  m_list->setHeaderHidden(true);
-  m_list->setUniformRowHeights(true);
-  m_list->setSelectionMode(QAbstractItemView::SingleSelection);
-  m_list->header()->setStretchLastSection(false);
-  // The mark of the design's one right after the names (mitcad#655).
-  m_list->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-  m_list->header()->setSectionResizeMode(1, QHeaderView::Stretch);
-  styleItemList(m_list);
+  m_list = librarylist::makeList(QStringLiteral("printProfilesList"),
+                                 isPrinter(kind) ? tr("Printers by place") : tr("Processes by place"));
   m_list->installEventFilter(this);
-  mac::styleListTree(m_list);
-  // The places' headings keep their fold arrows, in the grouped list's
-  // step (mitcad#1214).
-  panel::setCompactIndentation(m_list, panel::Indent::GroupedList);
-  // A row's Duplicate, Hide or Delete (mitcad#1270).
-  m_list->setContextMenuPolicy(Qt::CustomContextMenu);
   sideBox->addWidget(m_list, 1);
   // The hidden built-ins listed, grayed, with Unhide (mitcad#1270).
   // At its own width: a check box takes clicks on its box and label only,
@@ -332,6 +318,10 @@ ProfilesPanel::ProfilesPanel(PrintItemsHost& host, const QString& kind, const QS
                                          : (printKey != nullptr ? printValueText(*printKey, value)
                                                                 : value.toVariant().toString());
     edit({{QStringLiteral("values"), QJsonObject{{key, value}}}}, QStringLiteral("%1 = %2").arg(key, shown), key);
+  });
+  connect(m_form, &SettingsForm::resetAllRequested, this, [this](const QJsonObject& values) {
+    edit({{QStringLiteral("values"), values}},
+         QStringLiteral("reset all: %1").arg(values.keys().join(QStringLiteral(", "))));
   });
   connect(m_form, &SettingsForm::layoutChanged, this, &ProfilesPanel::scheduleLogPlaces);
   connect(m_copyTo, &QPushButton::clicked, this, &ProfilesPanel::copyTo);
@@ -550,13 +540,10 @@ void ProfilesPanel::rebuildList() {
   m_list->clear();
   QTreeWidgetItem* selected = nullptr;
   bool selectedUnderPrinter = false; // the selected key's row under m_currentPrinter
-  const QString wanted = m_search->text();
   const auto addRow = [this, &selected, &selectedUnderPrinter](QTreeWidgetItem* under, const LibraryItem& item,
                                                                const QString& printer) {
-    auto* row = new QTreeWidgetItem(under, {item.name, QString()});
-    row->setData(0, kKeyRole, item.key());
+    QTreeWidgetItem* row = librarylist::addItem(under, item, QStringLiteral("printManager.item.") + item.key());
     row->setData(0, kPrinterRole, printer);
-    row->setData(0, NativeControlIdentifierRole, QStringLiteral("printManager.item.") + item.key());
     markInDesign(row, usedByDesign(item), tr("Used in this design"));
     if (item.hidden) {
       markHiddenRow(row, m_list->palette()); // listed by Show hidden (mitcad#1270)
@@ -576,19 +563,8 @@ void ProfilesPanel::rebuildList() {
   // then Any printer; a process for several printers under each.
   const bool byPrinter = !isPrinter(m_kind);
   for (const QString& place : std::as_const(m_places)) {
-    int count = 0;
-    for (const LibraryItem& item : std::as_const(m_items)) {
-      count += item.place == place && listed(item) ? 1 : 0;
-    }
-    auto* heading = new QTreeWidgetItem(m_list, {placeHeading(place, count)});
-    heading->setData(0, NativeControlIdentifierRole, QStringLiteral("printManager.group.") + place);
-    heading->setFlags(Qt::ItemIsEnabled);
-    heading->setFirstColumnSpanned(true);
-    heading->setData(1, kKeyRole, place);
-    heading->setData(0, kCountRole, count);
-    QFont bold = heading->font(0);
-    bold.setBold(true);
-    heading->setFont(0, bold);
+    QTreeWidgetItem* heading = librarylist::addPlace(
+        m_list, place, librarylist::listedCount(m_items, place, m_search->text(), m_showHidden));
     if (!byPrinter) {
       for (const LibraryItem& item : std::as_const(m_items)) {
         if (item.place == place && listed(item)) {
@@ -623,14 +599,8 @@ void ProfilesPanel::rebuildList() {
     }
     for (const QString& printer : std::as_const(printers)) {
       const QString title = printer.isEmpty() ? anyPrinterTitle() : printer;
-      auto* group = new QTreeWidgetItem(heading, {title});
-      group->setFlags(Qt::ItemIsEnabled);
-      group->setFirstColumnSpanned(true);
-      group->setData(1, kKeyRole, place);
-      group->setData(0, kPrinterRole, title);
-      group->setData(0, NativeControlIdentifierRole,
-                     QStringLiteral("printManager.printer.") + place + QLatin1Char('.') + title);
-      group->setForeground(0, themeColor(ColorRole::TextSecondary, m_list->palette()));
+      QTreeWidgetItem* group = librarylist::addGroup(
+          heading, title, place, QStringLiteral("printManager.printer.") + place + QLatin1Char('.') + title);
       for (const LibraryItem& item : std::as_const(m_items)) {
         if (item.place != place || !listed(item)) {
           continue;
@@ -651,38 +621,19 @@ void ProfilesPanel::rebuildList() {
   // but the folded ones (mitcad#1270: Built-in while the user has their
   // own); a search shows every match, and the selected item's group stays
   // open.
-  m_list->expandAll();
-  if (wanted.trimmed().isEmpty()) {
-    for (int index = 0; index < m_list->topLevelItemCount(); ++index) {
-      QTreeWidgetItem* heading = m_list->topLevelItem(index);
-      const QString place = heading->data(1, kKeyRole).toString();
-      QTreeWidgetItem* top = selected;
-      while (top != nullptr && top->parent() != nullptr) {
-        top = top->parent();
-      }
-      if (top == heading) {
-        m_folded.remove(place);
-      } else if (m_folded.contains(place)) {
-        heading->setExpanded(false);
-      }
-    }
-  }
+  librarylist::unfold(m_list, m_folded, selected, !m_search->text().trimmed().isEmpty());
   if (selected != nullptr) {
     m_list->setCurrentItem(selected);
   } else {
     m_list->setCurrentItem(nullptr);
   }
-  // Show hidden while one is hidden, or while it is on.
-  const bool anyHidden = std::any_of(m_items.cbegin(), m_items.cend(), [](const LibraryItem& item) {
-    return item.hidden;
-  });
-  m_showHidden->setVisible(anyHidden || m_showHidden->isChecked());
+  librarylist::offerShowHidden(m_showHidden, m_items);
   m_building = false;
   scheduleLogPlaces();
 }
 
 bool ProfilesPanel::listed(const LibraryItem& item) const {
-  return matchesSearch(item, m_search->text()) && (!item.hidden || m_showHidden->isChecked());
+  return librarylist::listed(item, m_search->text(), m_showHidden);
 }
 
 void ProfilesPanel::toggleHidden() {
@@ -773,7 +724,8 @@ void ProfilesPanel::showCurrent() {
   m_form->setKeys(m_keys, item->kind, m_dialect);
   m_form->setReadOnly(!editable);
   const QJsonObject values = fields.value(QStringLiteral("values")).toObject();
-  m_form->setValues(values);
+  // What a copy changes from its library item, marked (mitcad#7111).
+  m_form->setValues(values, item->changes);
   // The design's profile: the own values bodies, occurrences or components
   // set show beside the fields, "4 on Body1" (mitcad#655).
   QHash<QString, QVector<QPair<QString, QJsonValue>>> ownValues;
@@ -826,7 +778,7 @@ bool ProfilesPanel::run(const QJsonObject& command, QJsonObject* result) {
                true); // plain words (mitcad#655)
   }
   qDebug().noquote() << QStringLiteral("%1: %2 refused: %3").arg(m_log)
-                            .arg(command.value(QStringLiteral("cmd")).toString(), mitcad::modelMessage(m_host->lastError()));
+                            .arg(command.value(QStringLiteral("cmd")).toString(), logname::text(mitcad::modelMessage(m_host->lastError())));
   return false;
 }
 
@@ -1032,7 +984,7 @@ void ProfilesPanel::askChanges() {
     return;
   }
   const LibraryItem target = *item;
-  // Use the changes or Keep these, one undo step either way (mitcad#655).
+  // Use the Changes or Keep This Design's Settings, one undo step (mitcad#655).
   const QJsonObject command = askChangedElsewhere(this, target, m_log, project());
   if (run(command)) {
     qDebug().noquote() << QStringLiteral("Profile %1: %2").arg(target.name, command.value(QStringLiteral("cmd")).toString());
@@ -1054,22 +1006,10 @@ void ProfilesPanel::logRows() {
   }
   // The hidden ones the list shows, grayed, and the folded groups
   // (mitcad#1270).
-  QStringList grayed;
-  for (QTreeWidgetItemIterator it(m_list); *it != nullptr; ++it) {
-    const LibraryItem* item = findItem(m_items, (*it)->data(0, kKeyRole).toString());
-    if (item != nullptr && item->hidden && !grayed.contains(item->name)) {
-      grayed << item->name;
-    }
-  }
-  QStringList foldedGroups;
-  for (int i = 0; i < m_list->topLevelItemCount(); ++i) {
-    QTreeWidgetItem* heading = m_list->topLevelItem(i);
-    if (heading->childCount() > 0 && !heading->isExpanded()) {
-      foldedGroups << placeName(heading->data(1, kKeyRole).toString());
-    }
-  }
+  const QStringList grayed = librarylist::grayed(m_list, m_items);
+  const QStringList foldedGroups = librarylist::foldedPlaces(m_list);
   // The groups as the list shows them (mitcad#1135), "This design 1 | ...".
-  QStringList groups;
+  const QStringList groups = librarylist::counts(m_list);
   // A process manager's sub-groups by printer (mitcad#1216): "Processes
   // printers: My library: Bench X 3 | Any printer 1", then each one's
   // items, "Processes printer group: My library › Bench X: Fine, Shared".
@@ -1078,7 +1018,6 @@ void ProfilesPanel::logRows() {
   for (int i = 0; i < m_list->topLevelItemCount(); ++i) {
     QTreeWidgetItem* heading = m_list->topLevelItem(i);
     const QString place = placeName(heading->data(1, kKeyRole).toString());
-    groups << QStringLiteral("%1 %2").arg(place).arg(heading->data(0, kCountRole).toInt());
     QStringList counts;
     for (int j = 0; j < heading->childCount(); ++j) {
       QTreeWidgetItem* group = heading->child(j);
@@ -1089,7 +1028,7 @@ void ProfilesPanel::logRows() {
       counts << QStringLiteral("%1 %2").arg(printer).arg(group->childCount());
       QStringList names;
       for (int k = 0; k < group->childCount(); ++k) {
-        names << group->child(k)->text(0);
+        names << group->child(k)->data(0, kNameRole).toString();
       }
       printerGroups << QStringLiteral("%1 › %2: %3").arg(place, printer, names.join(QStringLiteral(", ")));
     }
@@ -1180,17 +1119,22 @@ void ProfilesPanel::logPlaces() {
       continue;
     }
     const QString place = at(m_list->viewport(), QPoint(60, rect.center().y()));
-    if (!named.contains(row->text(0))) {
-      named.insert(row->text(0));
-      lines << QStringLiteral("%1 item %2 at %3").arg(m_log).arg(row->text(0), place);
+    const QString name = row->data(0, kNameRole).toString();
+    if (!named.contains(name)) {
+      named.insert(name);
+      lines << QStringLiteral("%1 item %2 at %3").arg(m_log).arg(name, place);
     }
-    lines << QStringLiteral("%1 %2 item %3 at %4").arg(m_log, key.section(QLatin1Char('/'), 0, 0), row->text(0), place);
+    lines << QStringLiteral("%1 %2 item %3 at %4").arg(m_log, key.section(QLatin1Char('/'), 0, 0), name, place);
+    if (row->text(0) != name) { // a copy with changes (mitcad#7111)
+      lines << QStringLiteral("%1 %2 item %3 shown as %4")
+                   .arg(m_log, key.section(QLatin1Char('/'), 0, 0), name, row->text(0));
+    }
     // Under a printer (mitcad#1216): "Processes design › Bench Y item
     // Shared at x,y", one line for each printer it is under.
     const QString printer = row->data(0, kPrinterRole).toString();
     if (!printer.isEmpty()) {
       lines << QStringLiteral("%1 %2 › %3 item %4 at %5")
-                   .arg(m_log, key.section(QLatin1Char('/'), 0, 0), printer, row->text(0), place);
+                   .arg(m_log, key.section(QLatin1Char('/'), 0, 0), printer, name, place);
     }
   }
   QVector<std::pair<QString, QWidget*>> widgets{{QStringLiteral("search"), m_search},

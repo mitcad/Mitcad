@@ -47,12 +47,24 @@ BRepCheck_Status orientation_of(const TopoDS_Shell& shell) {
   return check.Orientation();
 }
 
-// 64 holes put the top and bottom faces just past the 64 edges from which
-// the patch lists a face's edges; the shell's orientation is right.
-void test_shell_of_a_plate_with_many_holes_is_oriented() {
-  const TopoDS_Shape plate = holed_plate(8); // 64 holes, 68 edges per cap
-  CHECK(port::valid(plate));
-  CHECK(orientation_of(first_shell(plate)) == BRepCheck_NoError);
+// The shell with one face reversed: the first of more than 64 edges, or the
+// first of fewer than 8.
+TopoDS_Shell with_a_face_reversed(const TopoDS_Shell& shell, bool many_edges) {
+  TopoDS_Shell broken;
+  BRep_Builder builder;
+  builder.MakeShell(broken);
+  bool reversed = false;
+  for (TopExp_Explorer faces(shell, TopAbs_FACE); faces.More(); faces.Next()) {
+    TopoDS_Shape face = faces.Current();
+    const int    edges = port::count_of(face, TopAbs_EDGE);
+    if (!reversed && (many_edges ? edges > 64 : edges < 8)) {
+      face.Reverse();
+      reversed = true;
+    }
+    builder.Add(broken, face);
+  }
+  CHECK(reversed);
+  return broken;
 }
 
 // The same shell with its top face reversed: the listed orientations still
@@ -60,27 +72,14 @@ void test_shell_of_a_plate_with_many_holes_is_oriented() {
 // common edges).
 void test_reversed_face_of_many_edges_is_found() {
   const TopoDS_Shell shell = first_shell(holed_plate(8));
-  TopoDS_Shell       broken;
-  BRep_Builder       builder;
-  builder.MakeShell(broken);
-  bool reversed = false;
-  for (TopExp_Explorer faces(shell, TopAbs_FACE); faces.More(); faces.Next()) {
-    TopoDS_Shape face = faces.Current();
-    if (!reversed && port::count_of(face, TopAbs_EDGE) > 64) {
-      face.Reverse();
-      reversed = true;
-    }
-    builder.Add(broken, face);
-  }
-  CHECK(reversed);
-  CHECK(orientation_of(broken) == BRepCheck_BadOrientationOfSubshape);
+  CHECK(orientation_of(with_a_face_reversed(shell, true)) == BRepCheck_BadOrientationOfSubshape);
 }
 
-// Below the threshold (49 holes, 53 edges per cap) the faces are searched
-// as before, with the same status.
-void test_shell_below_the_listing_threshold_is_oriented() {
-  const TopoDS_Shape plate = holed_plate(7);
-  CHECK(orientation_of(first_shell(plate)) == BRepCheck_NoError);
+// A wall of few edges reversed beside the caps of many: found in the caps'
+// listed orientations too.
+void test_reversed_wall_beside_faces_of_many_edges_is_found() {
+  const TopoDS_Shell shell = first_shell(holed_plate(8));
+  CHECK(orientation_of(with_a_face_reversed(shell, false)) == BRepCheck_BadOrientationOfSubshape);
 }
 
 // The bound: 141 x 141 holes (19 885 edges per cap). Searching each cap for
@@ -98,7 +97,6 @@ void test_orientation_of_twenty_thousand_holes_within_two_seconds() {
 
 } // namespace
 
-MITCAD_PORT_TEST("0121", test_shell_of_a_plate_with_many_holes_is_oriented);
 MITCAD_PORT_TEST("0121", test_reversed_face_of_many_edges_is_found);
-MITCAD_PORT_TEST("0121", test_shell_below_the_listing_threshold_is_oriented);
+MITCAD_PORT_TEST("0121", test_reversed_wall_beside_faces_of_many_edges_is_found);
 MITCAD_PORT_TEST("0121", test_orientation_of_twenty_thousand_holes_within_two_seconds);

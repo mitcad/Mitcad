@@ -119,6 +119,7 @@ toolbar_choose() {
 ui_start_display
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== The $layout layout"
   settings
   ui_start_app --chrome="$layout"

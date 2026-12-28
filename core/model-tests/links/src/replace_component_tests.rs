@@ -37,6 +37,9 @@
 //!   replacement's body and still builds;
 //! - a derive of a body the replacement does not have fails in words, and
 //!   the design reads back.
+//!
+//! And (mitcad#7094): a projection that sees the face in a saved Position is
+//! re-pointed, else marked and listed, as any other, and keeps the Position.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -1252,4 +1255,120 @@ fn all_occurrences_replaced_by_a_placed_component_have_numbers_of_their_own() {
     assert_eq!(names(&doc, [first, second]), ["New:3", "New:2"], "{reply}");
     let opened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
     assert_eq!(names(&opened, [first, second]), ["New:3", "New:2"]);
+}
+
+/// Has the first projection of `sketch` see its source in a saved Position
+/// (`Low`, which keeps a parameter): the Position's id.
+fn seen_in_a_position(doc: &mut Document<MockKernel>, sketch: FeatureUid) -> Value {
+    run(
+        doc,
+        json!({"cmd": "add_parameter", "name": "travel", "expression": "40 mm"}),
+    );
+    let low = run(
+        doc,
+        json!({"cmd": "capture_assembly_position", "name": "Low", "parameters": ["travel"]}),
+    );
+    run(
+        doc,
+        json!({"cmd": "set_projection_position", "sketch": sketch, "projection": 0,
+               "position": "Low"}),
+    );
+    let id = low["id"].clone();
+    assert!(id.is_u64(), "{low}");
+    assert_eq!(projected(doc, sketch).2["position"], id);
+    id
+}
+
+#[test]
+fn a_projection_seen_in_a_saved_position_follows_and_keeps_the_position() {
+    let dir = saved("7094-position", &bracket(8.0, true));
+    let mut doc = Document::new(MockKernel::default());
+    let (old, first) = insert(&mut doc, &dir);
+    let copied = run(
+        &mut doc,
+        json!({"cmd": "copy_occurrence", "occurrence": first.to_string(),
+               "transform": {"translation": [0.0, 50.0, 0.0]}}),
+    );
+    let second: OccurrenceUid = copied["occurrence"].as_str().unwrap().parse().unwrap();
+    let b = bodies(&doc, old)[1];
+    let face_b = doc.body_shape(b).unwrap().faces[0].to_string();
+    let sketch = projection(&mut doc, second, b, &face_b);
+    let position = seen_in_a_position(&mut doc, sketch);
+    let old_feature = link_feature(&doc, old);
+    let (_, _, link) = projected(&doc, sketch);
+
+    for all in [false, true] {
+        let mut copy = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+        copy.kernel()
+            .curves
+            .borrow_mut()
+            .clone_from(&doc.kernel().curves.borrow());
+        copy.recompute();
+        let reply = run(
+            &mut copy,
+            json!({"cmd": "replace_component", "occurrence": second.to_string(), "all": all,
+                   "path": "Bracket_v2.mitcad", "base": base(&dir)}),
+        );
+        assert_eq!(reply["unmatched"], 0, "{reply}");
+        let row = row_of(&reply, sketch);
+        assert_eq!(row["matched"], "name", "{reply}");
+        assert_eq!(row["slot"], "projections 1", "{reply}");
+        let new_feature = link_feature(&copy, component_of(&reply));
+        let (source, body, now) = projected(&copy, sketch);
+        assert_eq!(
+            source,
+            renamed(&face_b, old_feature, new_feature),
+            "all: {all}"
+        );
+        assert_eq!(body, BodyUid::new(new_feature, 1).to_string(), "all: {all}");
+        assert_eq!(now["position"], position, "all: {all}");
+        assert_eq!(now, link, "all: {all}");
+        assert_eq!(error_of(&copy, sketch), None, "all: {all}");
+    }
+}
+
+#[test]
+fn a_projection_seen_in_a_saved_position_without_a_match_is_marked_and_listed() {
+    let dir = saved("7094-unmatched", &bracket(5.0, false));
+    let mut doc = Document::new(MockKernel::default());
+    let (old, occurrence) = insert(&mut doc, &dir);
+    let a = bodies(&doc, old)[0];
+    // A round face; the replacement has a flat one of that name.
+    let face_a = first_face(
+        &doc,
+        a,
+        SurfaceGeometry::Cylinder {
+            origin: [5.0, 5.0, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            radius: 2.0,
+        },
+    );
+    later_surface(
+        &doc,
+        link_feature(&doc, old),
+        0,
+        plane([25.0, 5.0, 5.0], [0.0, 0.0, 1.0]),
+    );
+    let sketch = projection(&mut doc, occurrence, a, &face_a);
+    let position = seen_in_a_position(&mut doc, sketch);
+    let (_, _, link) = projected(&doc, sketch);
+
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
+               "path": "Bracket_v2.mitcad", "base": base(&dir)}),
+    );
+    assert_eq!(reply["removed"], true, "{reply}");
+    assert_eq!(reply["unmatched"], 1, "{reply}");
+    let row = row_of(&reply, sketch);
+    assert_eq!(row["matched"], Value::Null, "{reply}");
+    assert_eq!(row["slot"], "projections 1", "{reply}");
+    let message = row["message"].as_str().unwrap();
+    assert!(message.contains("no face that matches it"), "{message}");
+    let new_feature = link_feature(&doc, component_of(&reply));
+    let (source, body, now) = projected(&doc, sketch);
+    assert_eq!(source, format!("{new_feature}:replaced({face_a})"));
+    assert_eq!(body, BodyUid::new(new_feature, 0).to_string());
+    assert_eq!(now["position"], position);
+    assert_eq!(now, link);
 }

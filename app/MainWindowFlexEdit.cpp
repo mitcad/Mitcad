@@ -195,6 +195,13 @@ bool MainWindow::featureDoubleClicked(const Selection& items, Qt::KeyboardModifi
     editFeatureAtClick(uid);
     return true;
   }
+  // An item of a placed pipe or fitting: Piping with its choices
+  // (mitcad#7161).
+  if (const QString placed = items.front().occurrence; editsPiping(placed)) {
+    qDebug().noquote() << QStringLiteral("Double-click on a piping component opens its edit (%1)").arg(placed);
+    editPiping(placed);
+    return true;
+  }
   // An item of a mounted component, or of a screw its mount added: Mount
   // Component with that mount (mitcad#4533), by the mount's joint.
   const QString mount = mountFeatureOfItem(items.front(), model());

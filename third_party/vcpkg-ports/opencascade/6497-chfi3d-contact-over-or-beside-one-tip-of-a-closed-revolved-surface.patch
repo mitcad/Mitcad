@@ -1,0 +1,260 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding whose contact line runs over the tip of a surface of revolution, or a
+hair beside it (mitcad#6497): at some radii the body had the right volume but was
+not valid. Two causes, and a third with patch 6309.
+
+1. A contact that crosses the seam 1.2e-4 beside the tip was taken for one that
+ends at the tip. The usual walk passes the tip in one step, in which the turn on
+the surface goes by nearly half a turn, and the line that gives the contact on
+the face's parameters is known only coarsely there, to 1.05e-4 to 1.5e-4. An end
+within that of a vertex becomes the vertex (ChFi3d_FilCommonPoint): the contact's
+two pieces ended at the tip, which they do not run through, and the face's
+outline did not close. A walk that passes a tip nearer than half its step there,
+so that its turn goes by more than a quarter within the step
+(ChFi3d_PassesCloseToTip new), is now done again in the coordinates of patches
+6246, 6310 and 6344, which are smooth over the tip, as one that finds no way on
+is: the same surface, the same ball, the same start and ends. Where that walk is
+not to be had, the first one stands, as before. It is not to be had where a piece
+starts on the seam: the seam is no edge in those coordinates, and a start that
+has to lie on one was moved to the face's rim, 0.4 away on a half ball whose seam
+meets the rim close beside the contact, so that the piece before was rounded
+twice (ChFi3d_StartsOnSeamOnly new; on the seam and off the rim by the walk's own
+tolerance).
+
+2. A contact over the tip that touches the seam there was cut twice. Its
+approximation passes the tip 8e-9 beside it and goes to and fro over the seam, so
+that ChFi3d_ContactOverTip found a crossing 1e-5 from the tip, and made a piece of
+that length whose two ends lie in one vertex. A crossing within the vertex the
+contact gets at the tip is none now, and a contact that comes in to the tip a
+little past the end of the tip's edge ends at that end, not at the other one, a
+turn on. A little is 0.001 (in radians): 4.2e-7 was measured, and
+a contact that bends as a ball of 0.1 turns by 1e-4 within the vertex's 1e-5.
+
+3. Patch 6309 tells a piece that ends at a vertex of the seam along the seam from
+twice as far, as that was decided at its end on the face's rim. The seam ends at
+the tip too, but a contact leaves the tip in any direction, so that nothing is
+decided there: such an end counts no more (ChFi3d_ContactsAlongFaceEdges). The
+piece from the tip to a crossing of the seam 0.1 degrees past the contact's
+direction was taken along the seam with it, and the body was not valid.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6497.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index df8ab8a5..d49cabae 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -4251,11 +4251,17 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+         }
+       }
+       // (An end at the vertex of a seam: the contact was taken along it there,
+-      // mitcad#6309, and is not told beside it here by a hair.)
++      // mitcad#6309, and is not told beside it here by a hair. An end at a tip
++      // tells nothing of the kind, though the seam ends there too: the contact
++      // may leave the tip in any direction, mitcad#6497.)
+       const auto aTolAlong = [&](const TopoDS_Edge& theE) {
+         for (const bool isFirst : {true, false})
+         {
+           const ChFiDS_CommonPoint& CP = Fd->Vertex(isFirst, ons);
++          if (CP.IsOnArc() && BRep_Tool::Degenerated(CP.Arc()))
++          {
++            continue;
++          }
+           for (TopExp_Explorer exv(theE, TopAbs_VERTEX); exv.More() && CP.IsVertex(); exv.Next())
+           {
+             if (exv.Current().IsSame(CP.Vertex()) && ChFi3d_GoesOnAcross(F, theE, EFMap))
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+index ce624f8a..1aacee10 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+@@ -2592,6 +2592,88 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+                            const occ::handle<ChFi3d_TipChart>&                 theChart,
+                            const double                                        theTol);
+ 
++// (mitcad#6497) A walk whose contact passes a tip of a face nearer than half its step there: its turn round
++// the tip goes by more than a quarter between two neighbouring points, close to the tip by nearly half a
++// turn. The line that gives the contact on the face's parameters is then too coarse there to tell where it
++// crosses the seam: a crossing a hair beside the tip was taken for the tip's vertex.
++static bool ChFi3d_PassesCloseToTip(const occ::handle<BRepBlend_Line>&      theLine,
++                                    const occ::handle<BRepAdaptor_Surface>& theS1,
++                                    const occ::handle<BRepAdaptor_Surface>& theS2)
++{
++  if (theLine.IsNull() || theLine->NbPoints() < 2)
++  {
++    return false;
++  }
++  for (int aSide = 1; aSide <= 2; aSide++)
++  {
++    const occ::handle<BRepAdaptor_Surface>& aS = aSide == 1 ? theS1 : theS2;
++    if (!ChFi3d_TipChartOf(aS).IsNull())
++    {
++      continue; // (this is that walk)
++    }
++    for (TopExp_Explorer anExp(aS->Face(), TopAbs_EDGE); anExp.More(); anExp.Next())
++    {
++      const TopoDS_Edge& anE = TopoDS::Edge(anExp.Current());
++      if (!BRep_Tool::Degenerated(anE))
++      {
++        continue;
++      }
++      const TopoDS_Vertex aVertex = TopExp::FirstVertex(anE);
++      if (aVertex.IsNull())
++      {
++        continue;
++      }
++      const gp_Pnt aTip = BRep_Tool::Pnt(aVertex);
++      const auto   aPnt = [&](const int i) {
++        return aSide == 1 ? theLine->Point(i).PointOnS1() : theLine->Point(i).PointOnS2();
++      };
++      // (The longest step near the tip: the last one is cut short where the walk ends beside it.)
++      double aStep = 0., aNear = RealLast();
++      for (int i = 2; i <= theLine->NbPoints(); i++)
++      {
++        const gp_Pnt aP = aPnt(i - 1);
++        const gp_Vec aD(aP, aPnt(i)), aT(aP, aTip);
++        const double l = aD.Magnitude();
++        const double t = l > gp::Resolution() ? std::min(std::max(aT.Dot(aD) / (l * l), 0.), 1.) : 0.;
++        const double d = aTip.Distance(aP.Translated(aD * t));
++        aNear          = std::min(aNear, d);
++        if (d < l)
++        {
++          aStep = std::max(aStep, l);
++        }
++      }
++      if (aNear < 0.5 * aStep)
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
++// (mitcad#6497) Whether a piece starts on the seam of face theS and off its rim, at theP: in the
++// coordinates smooth over the tip (theTool classifies there, theAt is the place) the seam is no edge, and
++// a start that has to lie on one would be moved to another, as far away as that is.
++static bool ChFi3d_StartsOnSeamOnly(const BRepAdaptor_Surface&              theS,
++                                    const gp_Pnt2d&                         theP,
++                                    const occ::handle<Adaptor3d_TopolTool>& theTool,
++                                    const gp_Pnt2d&                         theAt,
++                                    const double                            theTol)
++{
++  const gp_Pnt aP = theS.Value(theP.X(), theP.Y());
++  for (TopExp_Explorer anExp(theS.Face(), TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    const TopoDS_Edge& anE      = TopoDS::Edge(anExp.Current());
++    bool               isInside = false;
++    if (!BRep_Tool::Degenerated(anE) && ChFi3d_IsSeamOf(anE, theS.Face())
++        && ChFi3d_LiesOnEdge(anE, aP, theTol, isInside))
++    {
++      return theTool->Classify(theAt, std::min(theS.UResolution(theTol), theS.VResolution(theTol))) == TopAbs_IN;
++    }
++  }
++  return false;
++}
++
+ //=================================================================================================
+ 
+ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& SeqData,
+@@ -2679,6 +2761,11 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+       const gp_Pnt2d                         aP = aChart->ToChart(Soldep(k), Soldep(k + 1));
+       aStart(k)                                 = aP.X();
+       aStart(k + 1)                             = aP.Y();
++      if ((aSide == 1 ? RecOnS1 : RecOnS2)
++          && ChFi3d_StartsOnSeamOnly(*aHS, gp_Pnt2d(Soldep(k), Soldep(k + 1)), aIC, aP, tolapp3d))
++      {
++        continue; // (not the same start there: this walk is not to be had, mitcad#6497)
++      }
+       NCollection_Sequence<occ::handle<ChFiDS_SurfData>> aSeq;
+       aSeq.Append(new ChFiDS_SurfData());
+       First = aFirst0;
+@@ -2834,7 +2921,7 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+     ChFi3d_ResultChron(ch, t_computedata); // result perf ComputeData
+ #endif
+ 
+-    if (!done || anEndsOnTip())
++    if (!done || anEndsOnTip() || ChFi3d_PassesCloseToTip(lin, S1, S2))
+     {
+       const bool aWalked = done;
+       if (anOverTip())
+@@ -2908,7 +2995,7 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+     ChFi3d_ResultChron(ch, t_computedata); // result perf ComputeData
+ #endif
+ 
+-    if (!done || anEndsOnTip())
++    if (!done || anEndsOnTip() || ChFi3d_PassesCloseToTip(lin, S1, S2))
+     {
+       const bool aWalked = done;
+       if (anOverTip())
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+index ccade5e5..e2712927 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+@@ -458,6 +458,17 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+     return aC;
+   };
+ 
++  // A place of the contact within the vertex it gets at a tip it is cut at.
++  const auto isAtTip = [&](const ContactCut& theCut, const double theT) {
++    if (theCut.Tip == 0)
++    {
++      return false;
++    }
++    const TipSide& aTip = aTips[theCut.Tip];
++    return DStr.Curve(aFi.LineIndex()).Curve()->Value(theT).Distance(BRep_Tool::Pnt(aTip.Vertex))
++           <= std::max({aLineTol, BRep_Tool::Tolerance(aTip.Vertex), aTip.Off});
++  };
++
+   // Where it crosses the seam between the tips it runs over.
+   if (!aSeams.empty())
+   {
+@@ -515,7 +526,14 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+           const double t                = 0.5 * (lo + hi);
+           (aPast(t) * a > 0. ? lo : hi) = t;
+         }
+-        aCrossed.Append({0.5 * (lo + hi), 0});
++        const double aCross = 0.5 * (lo + hi);
++        // (Within the vertex the contact gets at the tip it runs over it crosses nothing: it touches the
++        // seam there, and its approximation goes to and fro over it, mitcad#6497.)
++        if ((k > 0 && isAtTip(aCuts[k - 1], aCross)) || (k < aCuts.Length() && isAtTip(aCuts[k], aCross)))
++        {
++          continue;
++        }
++        aCrossed.Append({aCross, 0});
+       }
+     }
+     // (On a dome a contact that runs over the tip crosses its seam nowhere else, and one beside it once.)
+@@ -656,21 +674,24 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+         const occ::handle<Geom2d_Curve> aC = BRep_Tool::CurveOnSurface(aTip.Edge, aF, f, l);
+         const double                    uf = aC->Value(f).X(), ul = aC->Value(l).X();
+         anArc     = aTip.Edge;
+-        double aU = u;
+-        while (aU < std::min(uf, ul) - Precision::PConfusion())
++        // (A contact that touches the seam at the tip may come in a little past the edge's end: that end is
++        // its place, not the other one a turn on, mitcad#6497.)
++        constexpr double aPast = 1.e-3;
++        double           aU    = u;
++        while (aU < std::min(uf, ul) - aPast)
+         {
+           aU += 2. * M_PI;
+         }
+-        while (aU > std::max(uf, ul) + Precision::PConfusion())
++        while (aU > std::max(uf, ul) + aPast)
+         {
+           aU -= 2. * M_PI;
+         }
+         aW = f + (l - f) * (aU - uf) / (ul - uf);
+-        if (aU < std::min(uf, ul) - Precision::PConfusion() || aU > std::max(uf, ul) + Precision::PConfusion())
++        if (aU < std::min(uf, ul) - aPast || aU > std::max(uf, ul) + aPast)
+         {
+           return false;
+         }
+-        // (Along a seam it is the tip's edge's end, a hair past it, mitcad#6270.)
++        // (Past an end it is that end, mitcad#6270.)
+         aW = std::min(std::max(aW, std::min(f, l)), std::max(f, l));
+         aCP.SetVertex(aTip.Vertex);
+         aCP.SetPoint(BRep_Tool::Pnt(aTip.Vertex));

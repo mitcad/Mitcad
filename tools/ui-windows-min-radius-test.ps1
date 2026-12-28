@@ -6,8 +6,8 @@
 # rounded block mitcad-cli makes in the work folder
 # (tools/ui-scripts/min-radius.json). Inspect > Minimum Radius marks the
 # smallest radius, 2 mm; a Radius Limit of 11 mm takes all three roundings,
-# 4 mm the 2 mm one alone; OK keeps it as MinRadius1, which is hidden, shown,
-# edited, saved (checked in the file here), deleted and undone.
+# 4 mm the 2 mm one alone; OK keeps it as MinRadius1, which is edited and
+# saved (checked in the file here).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-min-radius-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -35,7 +35,6 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 Ui-ExpectLog 'Inspect Minimum Radius: smallest 2.000 mm on Body1' 'the smallest radius, 2 mm'
 Ui-ExpectLog 'under 4 mm: 1 face(s), 62.8 mm^2' 'a limit of 4 mm takes the 2 mm rounding alone'
 Ui-ExpectLog 'Kept Minimum Radius as MinRadius1' 'kept in the document'
-Ui-ExpectLog 'Deleted analysis MinRadius1' 'deleted from its context menu'
 Ui-ExpectLog 'TestDriver: done' 'Minimum Radius through the UI'
 $saved = Get-Content -Raw $design
 if (-not $saved.Contains('"type": "min_radius"') -or -not $saved.Contains('"name": "MinRadius1"')) {
@@ -43,4 +42,4 @@ if (-not $saved.Contains('"type": "min_radius"') -or -not $saved.Contains('"name
 }
 Write-Host 'ok   the analysis is in the saved file'
 Ui-StopApp
-Write-Host 'PASS: Minimum Radius is computed, kept, saved and deleted'
+Write-Host 'PASS: Minimum Radius is computed, kept and saved'

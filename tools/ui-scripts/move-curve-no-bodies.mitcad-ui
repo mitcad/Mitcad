@@ -40,7 +40,6 @@ type-in '^Panel Move/Copy input tz at ' '20 mm'
 wait-log '^Preview Move/Copy: ok'
 wait-idle
 expect-no-log '^Panel Move/Copy error: '
-screenshot-view '${MITCAD_TEST_WORK}/move-curve-no-bodies.png'
 mark
 key Return
 wait-log '^Moved 1 bodies [(]' 30

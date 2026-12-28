@@ -42,7 +42,7 @@
     "b": {"occurrence": "Frame:1", "geometry": {"point": [0, 600, 5]}},
     "limits": {"tx": {"min": -50, "max": 50}}, "start": {"tx": 0}},
 
-  {"comment": "The new Rigid Group, made last, after the rails: Slide3:1, on Rail3, and Slide7:1, which no joint places. It records where they are and holds them there; nothing moves. The design is saved here; github929_rigid_group_reopened.json drives it."},
+  {"comment": "The new Rigid Group, made last, after the rails: Slide3:1, on Rail3, and Slide7:1, which no joint places. It records where they are and holds them there; nothing moves. The design is saved here."},
   {"cmd": "add_rigid_group", "occurrences": ["Slide3:1", "Slide7:1"], "name": "LateGroup"},
   {"expect": {"feature": "EarlyGroup", "status": "ok"}},
   {"expect": {"feature": "LateGroup", "status": "ok"}},

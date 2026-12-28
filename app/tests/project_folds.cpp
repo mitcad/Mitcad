@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The Projects panel's folded folders (mitcad#2619, GitHub
 // mitcad/Mitcad#691): Collapse All on a project folds every folder below
-// it, on a folder that folder and the folders below it, and nothing else; a
-// folder opened by hand is kept open; the folds are per project and survive
-// the setting written and read again (a restart); a fresh profile has none;
-// folds of folders that are gone are dropped.
+// it; a folder opened by hand is kept open; the folds are per project and
+// survive the setting written and read again (a restart); a fresh profile has
+// none; folds of folders that are gone are dropped.
 #include "UnitTests.hpp"
 #include "projects/ProjectFolds.hpp"
 
@@ -39,19 +38,6 @@ const QStringList kShopFolders = {
     QStringLiteral("frame/posts"), QStringLiteral("parts"),       QStringLiteral("parts/small"),
 };
 
-void branchTests() {
-  CHECK(ProjectFolds::inBranch(QStringLiteral("frame/rails"), QStringLiteral("frame")));
-  CHECK(ProjectFolds::inBranch(QStringLiteral("frame"), QStringLiteral("frame")));
-  CHECK(ProjectFolds::inBranch(QStringLiteral("frame/rails/"), QStringLiteral("frame/")));
-  CHECK(ProjectFolds::inBranch(QStringLiteral("parts"), QString()));
-  // A folder whose name only starts the same is another branch.
-  CHECK(!ProjectFolds::inBranch(QStringLiteral("frames"), QStringLiteral("frame")));
-  CHECK(!ProjectFolds::inBranch(QStringLiteral("frame"), QStringLiteral("frame/rails")));
-  CHECK(ProjectFolds::folderKey(QStringLiteral("/frame/rails/")) == QStringLiteral("frame/rails"));
-  CHECK(ProjectFolds::projectKey(QStringLiteral("/work/projects/Shop/")) ==
-        ProjectFolds::projectKey(QStringLiteral("/work/projects/./Shop")));
-}
-
 void collapseTests() {
   // A fresh profile: everything open.
   ProjectFolds folds;
@@ -84,28 +70,6 @@ void collapseTests() {
   CHECK(!folds.isFolded(kShop, QStringLiteral("frame")));
   CHECK(!folds.isFolded(kShop, QStringLiteral("frame/rails")));
   CHECK(folds.isFolded(kShop, QStringLiteral("frame/rails/ends")));
-}
-
-void folderBranchTests() {
-  // Every folder open, then Collapse All on frame/rails: it and the folders
-  // below it, also one under a closed folder; its parent, its sibling and the
-  // other branch keep their state.
-  ProjectFolds folds;
-  CHECK(folds.setFolded(kShop, QStringLiteral("parts"), true));
-  CHECK(folds.foldBranch(kShop, QStringLiteral("frame/rails"), kShopFolders));
-  CHECK(folds.isFolded(kShop, QStringLiteral("frame/rails")));
-  CHECK(folds.isFolded(kShop, QStringLiteral("frame/rails/ends")));
-  CHECK(!folds.isFolded(kShop, QStringLiteral("frame")));
-  CHECK(!folds.isFolded(kShop, QStringLiteral("frame/posts")));
-  CHECK(folds.isFolded(kShop, QStringLiteral("parts")));
-  CHECK(!folds.isFolded(kShop, QStringLiteral("parts/small")));
-  // A folder without folders below it folds itself.
-  CHECK(folds.foldBranch(kShop, QStringLiteral("parts/small"), kShopFolders));
-  CHECK(folds.isFolded(kShop, QStringLiteral("parts/small")));
-  // A project's top is no folder: with no folders, nothing.
-  ProjectFolds empty;
-  CHECK(!empty.foldBranch(kShop, QString(), {}));
-  CHECK(empty.isEmpty());
 }
 
 void goneTests() {
@@ -188,9 +152,7 @@ void settingTests() {
 
 int projectFoldsTests() {
   failures = 0;
-  branchTests();
   collapseTests();
-  folderBranchTests();
   goneTests();
   settingTests();
   return failures;

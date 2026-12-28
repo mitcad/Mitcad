@@ -214,6 +214,8 @@ mod checks_partial_5405_tests;
 // A 3-axis operation's Boundary of curved faces: the area they cover seen
 // from above (mitcad#5415).
 mod boundary_faces_5415_tests;
+// Its Boundary of edges at any height, the tool inside, on or outside it.
+mod boundary_edges_tests;
 // A Contour's holding tabs laid out by their spacing (mitcad#5661).
 mod tab_spacing_5661_tests;
 // A Contour's holding tabs placed at picked points, and triangular ones
@@ -246,6 +248,8 @@ mod horizontal_finish_6015_tests;
 // Round Finishing: a spiral or radii over a dome, simulated, its picked
 // center followed (mitcad#6017).
 mod round_finish_6017_tests;
+// Slope Finishing: rows on shallow ground, levels round the walls.
+mod slope_finish_tests;
 // The font of a V-Carve's typed text: a font file kept with its letters, no
 // font and a family that is not installed (mitcad#6177).
 mod v_carve_font_file_6177_tests;
@@ -262,6 +266,7 @@ mod trace_tests;
 mod thread_mill_tests;
 // Deburr: every sharp edge a chamfer mill reaches, only the picked or all but
 // them, clear of the fixtures, and what is left in words.
+mod deburr_below_tests;
 mod deburr_tests;
 // Adaptive Clearing's Rest Machining and Predrill Positions.
 mod adaptive_predrill_tests;
@@ -296,3 +301,25 @@ mod out_of_date_6617_tests;
 // A turning operation edited into another lathe setup follows the points
 // profile named there, with that lathe's tool (mitcad#6641).
 mod points_profile_6641_tests;
+// Setups and operations in the design's dependencies: from a sketch, a
+// parameter and a fixture to them and back, and a deletion's impact
+// (mitcad#7223).
+mod dependencies_7223_tests;
+// Comments on setups, operations and toolpath patterns (mitcad#7223).
+mod comments_7223_tests;
+// Pieces of the stock cut free with nothing holding them, told by Simulate
+// and holding no post (mitcad#7308).
+mod loose_pieces_7308_tests;
+// The threads of the setup's bodies from the design's own resolver: linked
+// and library parts, copies at another size, Thread features, and where an
+// operation's thread is not the model's (mitcad#7221).
+mod model_threads_7221_tests;
+// The CNC items in the user's library and the project's, and the cutters a
+// design command can take (mitcad#7226).
+mod cnc_places_7226_tests;
+// A setup's stock is a material of the design, from the body or picked by
+// hand, and designs from before keep their speeds (mitcad#7215).
+mod stock_material_7215_tests;
+// A nest's lengths as expressions, and what puts its layout out of date
+// (mitcad#7222).
+mod nest_lengths_7222_tests;

@@ -101,8 +101,9 @@ wake, no water, no noise.
 
 ## Tests
 
-`tests/propeller/`, one binary (`core.propeller`): the actuator disk, a second
+`tests/propeller/`, one binary (`core.propeller`): a second
 formulation (Drela's vortex form) within 3 %, rings of every shape, Technical
-Note 626, blades built and read back, refusals, cancelling. The measured
+Note 626, blades built and read back, refusals. The measured
 propellers are read from the folder `MITCAD_PROPELLER_DATA` names (its form in
-`measured.rs`); without it that test says so and passes.
+`measured.rs`); without the variable that test says so and passes, and with it a
+missing or empty file is a failure.

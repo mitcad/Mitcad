@@ -38,6 +38,7 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "CommandSupport.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -285,7 +286,7 @@ CommandDef buildEndCapCommand(DocumentHost& host, const CommandContext& context)
       answer = model.queryObject(query);
     } catch (const std::exception& error) {
       result.error = errorText(error);
-      result.log = QStringLiteral("not previewed: %1").arg(modelText(error));
+      result.log = QStringLiteral("not previewed: %1").arg(logname::text(modelText(error)));
       return result;
     }
     QStringList lines;
@@ -357,7 +358,7 @@ CommandDef buildEndCapCommand(DocumentHost& host, const CommandContext& context)
                      .arg(ends.size())
                      .arg(logged.join(QStringLiteral(", ")), state.choice(kDirection), state.expression(kThickness))
                      .arg(problems.size())
-                     .arg(refused.isEmpty() ? QString() : QStringLiteral(": ") + refused.join(QStringLiteral(" ")))
+                     .arg(refused.isEmpty() ? QString() : QStringLiteral(": ") + logname::text(refused.join(QStringLiteral(" "))))
                      .arg(markers.size());
     return result;
   };

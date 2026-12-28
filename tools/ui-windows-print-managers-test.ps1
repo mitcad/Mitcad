@@ -167,7 +167,7 @@ Ui-ExpectNew "Processes editing: Editing: this project's library" 'the editor sa
 Ui-ExpectNew 'every design of the project uses it' 'and whom it reaches'
 Ui-ExpectNew 'Processes name at ' 'its name has its place'
 Ui-Mark
-Ui-Step 'its name'                       { Click-InWindow 'Processes name'; Start-Sleep -Milliseconds 200; Ui-Key 'ctrl+a'; Ui-Type 'Draft Fine'; Ui-Key 'Return' }
+Ui-Step 'its name'                       { Click-InWindow 'Processes name'; Ui-Sync; Ui-Key 'ctrl+a'; Ui-Type 'Draft Fine'; Ui-Key 'Return' }
 Ui-ExpectNew 'Profile Draft (project) name = Draft Fine' 'renamed where it lives'
 Ui-ExpectItem $draft 'profile.name' 'Draft Fine' "the project's library has the new name"
 $text = @"
@@ -197,7 +197,7 @@ Ui-ExpectNew 'Materials groups: This design 0 | This project 0 | My library 0 | 
 Ui-ExpectNew 'Materials search at ' 'the search above the list'
 Ui-FocusDialog '^Materials$'
 Ui-Mark
-Ui-Step 'search PLA Plastic'             { Click-InWindow 'Materials search'; Start-Sleep -Milliseconds 200; Ui-Type 'PLA Plastic' }
+Ui-Step 'search PLA Plastic'             { Click-InWindow 'Materials search'; Ui-Sync; Ui-Type 'PLA Plastic' }
 Ui-ExpectNew 'Materials mitcad item PLA Plastic at ' "Built-in's PLA has its place"
 Ui-Mark
 Ui-Step 'PLA Plastic'                    { Click-InWindow 'Materials mitcad item PLA Plastic' }

@@ -287,6 +287,7 @@ void repeatEnvironmentTests() {
   CHECK(!repeatRemembers(QStringLiteral("assemble.finish_edit_in_place")));
   CHECK(!repeatRemembers(QStringLiteral("drawing.export_pdf")));
   CHECK(!repeatRemembers(QStringLiteral("drawing.snap_grid")));
+  CHECK(!repeatRemembers(QStringLiteral("drawing.fillable_fields")));
 
   // The 3D view: Extrude and Create Sketch are its last command.
   RepeatStart start;

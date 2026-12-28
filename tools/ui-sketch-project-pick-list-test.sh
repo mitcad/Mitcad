@@ -53,6 +53,7 @@ run_once() {
 }
 
 for layout in Floating Docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== Project's list of picks, $layout"
   chrome=$(echo "$layout" | tr '[:upper:]' '[:lower:]')
   run_once "$layout" sketch-project-pick-list --chrome="$chrome"
@@ -60,6 +61,8 @@ for layout in Floating Docked; do
   ui_expect_log 'Project pick in the sketch highlighted: sketch curve c' "$layout: a row's hover highlights what its pick added"
 done
 echo "=== Project's list of picks, Docked and wide"
-run_once Docked sketch-project-pick-list-wide --chrome=docked
-ui_expect_log 'TestDriver: widgets level: ' "Docked and wide: the list and the check box level"
+if ui_layout_part docked; then
+  run_once Docked sketch-project-pick-list-wide --chrome=docked
+  ui_expect_log 'TestDriver: widgets level: ' "Docked and wide: the list and the check box level"
+fi
 ui_finish "UI sketch Project's list of picks and its check box"

@@ -124,7 +124,10 @@
 // (the Command key on macOS), shift, alt, meta, joined with +.
 //
 // Input (waits until the app computes nothing; steps for the main window
-// wait while a modal dialog is open). While a widget has grabbed the mouse
+// wait while a modal dialog is open; a step's events that a job begun after
+// it finds wait while the job's wait keeps the user's input back, until the
+// job ends or its progress dialog shows, TestSync::InputHeld, mitcad#5991;
+// the "-now" steps' do not). While a widget has grabbed the mouse
 // or the keyboard (QWidget::grabMouse, grabKeyboard: Send Feedback on a
 // Region's overlay, mitcad#2616), the mouse steps' events, or the keys,
 // go to it, as Qt delivers the platforms' input:
@@ -174,7 +177,10 @@
 //                           corner with Space held, moves, with cancel Esc
 //                           pressed and let go before the release
 //                           (mitcad#3453), the release
-//                           (and Space let go); the drop snaps as a user's
+//                           (and Space let go); the drop snaps as a user's;
+//                           the free area as it is at each move and at the
+//                           release; fails when the cube's places are
+//                           logged while it is held (mitcad#7184)
 //   expect-cube-place <anchor> <dx> <dy> [clamped|moved-off|kept-clear]
 //                           wait until the view's place and the saved one
 //                           are that place, the corner shown there (or
@@ -246,7 +252,11 @@
 //   expect-ribbon-labels <label>...  actual workspace labels, including
 //                           accessibility, and no all-caps group captions
 //                           (but the acronyms listed in testRibbonLabels,
-//                           CNC, which are the group's name)
+//                           CNC, which are the group's name). A label
+//                           `tr:<English name>` is the catalogue's word for
+//                           that tab, and fails when it has none; a tab
+//                           whose word is the English one is written as is
+//                           (mitcad#7166)
 //   expect-ribbon-scroll <none|start|scrolled>  the shown Classic page's
 //                           actual range, arrow state, exposure and accessibility
 //   expect-design-chrome    the design in front shows its ribbon (Docked:
@@ -395,7 +405,9 @@
 //                           pass: no run of others longer than one logical
 //                           pixel and at most 2 % of them (a line and its
 //                           halo at one depth may round apart); logs
-//                           "TestDriver: view line solid: ..."
+//                           "TestDriver: view line solid: ...", with the
+//                           line's ends on the screen, the frame's and the
+//                           view's size and the camera's target
 //   expect-view-line-color <x,y,z> <x,y,z> <beside x,y,z> <line colour>
 //                           <other colour>  wait until the OCCT framebuffer
 //                           shows the segment between the first two model
@@ -646,6 +658,11 @@
 //                           coordinates, as dialog-click-logged); `none`:
 //                           no menu is to open, nothing is chosen (Edit
 //                           Parameters' headings, mitcad#3435)
+//   context-menu-key        the context menu of the widget with the focus,
+//                           as the system asks for it by the Menu key; the
+//                           menu stays open for the next steps
+//                           (expect-popup-entries, popup, key Escape;
+//                           mitcad#7264)
 //   test-body-highlights none|default|opaque|no-boundaries
 //                           diagnostic overlays for exactly 15 shown bodies;
 //                           fixes navigation in this test process only
@@ -774,6 +791,17 @@
 //                           clear of them and of the pointer, over its value,
 //                           no leader; off-pointer: on its value it would
 //                           cover the pointer, and it does not
+//   sketch-beside click|dblclick|move left|right <dx> <dy>  the pointer at
+//                           view pixels off the inner edge of the tallest
+//                           card at that side of the view, at its middle;
+//                           off the view's edge, at the view's middle,
+//                           without a card there (mitcad#6950)
+//   expect-sketch-value-clear <field>|editor kept-off|clear   a drawing
+//                           tool's value field with its label, or the open
+//                           value editor, whole in the view, off the cards
+//                           over it, its whole text showing; kept-off: on
+//                           its value a card or the view's edge would hide
+//                           a part of it (mitcad#6950)
 //   sketch-pointer press|move|release <x> <y> [mods]  separate held left-drag
 //                           events; mods (shift, alt, ...) held on that event
 //                           only, e.g. Shift during a drag (mitcad#1538)
@@ -782,6 +810,9 @@
 //                           (mm), or Esc, inside the event loop of its wait
 //                           (mitcad#6161); the job must outlast 50 ms
 //                           (MITCAD_TEST_JOB_SLEEP_MS)
+//   key-after-job <label> <key>   the key pressed as the next job <label>
+//                           ends, before the calls and the kept clicks'
+//                           picks that waited for it (mitcad#7012)
 //   drawing-sheet-pointer press|move|release <x> <y> [mods]  the same
 //                           left-drag events at drawing sheet millimetres
 //   drawing-sheet-move <x> <y> [mods]  the pointer moved to a drawing sheet
@@ -845,6 +876,9 @@
 //                           choice shown as a row of icon buttons
 //                           (InputDef::choiceIcons, mitcad#4784): click
 //                           its shown, enabled button of that label
+//   qt-choice-now <id> <label> the same without waiting for the model to be
+//                           idle (a panel's choice changed while its
+//                           preview computes, mitcad#7287)
 //   expect-input-text <id> <regex> check the actual Qt or AppKit field text
 //   expect-choice-text <id> <regex> check the option a Qt panel choice shows
 //                           (a combo's text, an icon row's pressed button)
@@ -1131,11 +1165,24 @@
 //                           main window toggled as Control+Command+F and the
 //                           green button toggle it (NSWindow toggleFullScreen:,
 //                           animated; mitcad#3150)
+//   system-menu <regex>     macOS: the first enabled item of the system's
+//                           menu bar whose title matches, chosen as a click
+//                           chooses it ('^Settings' of the MitCad menu,
+//                           which "menu" does not reach; mitcad#7289)
+//   watch-active-space      macOS: from now on each switch to another Space
+//                           is logged, "TestDriver: the active Space changed"
+//   expect-settings-placed over|ordinary  macOS: the window focus-dialog
+//                           chose and the design's window, both shown in the
+//                           active Space, waited for: "over" the design in
+//                           the system's full screen and the window attached
+//                           above it, "ordinary" neither in full screen and
+//                           the window on its own (mitcad#7289)
 //   expect-viewport         check the real framebuffer dimensions against
 //                           the viewport's backing scale; log GL version,
 //                           logical screen size and reported refresh rate
 //                           MITCAD_UI_REQUIRE_RETINA=1 additionally requires 2x
-//   capture-view-target <var> record actual OCCT camera target
+//   capture-view-target <var> record actual OCCT camera target; a glide
+//                           still on its way ends first
 //   expect-view-pan <before> changed|unchanged compare target in mm
 //   expect-view-pan-along <from> <to> <since> same|opposite the target's
 //                           move since <since> goes the way of <from> to
@@ -1175,6 +1222,13 @@
 //                           While a press of it is held, move and release
 //                           are off the pressed place, whatever was logged
 //                           since (a dragged handle logs its place anew)
+//   press-moved <regex> <dx> <dy> hold|release
+//                           the left button pressed at a logged place and moved
+//                           dx, dy pixels in one tick, so that no slow frame
+//                           between them makes it a press held still (the view's
+//                           pick list, after 500 ms); then held as pointer-logged
+//                           holds one, or released there: a click whose pointer
+//                           moved a little
 //   pointer-window <name>|design  the logged places of the pointer steps
 //                           after it (hover-logged, click-logged,
 //                           dblclick-logged, pointer-logged, tooltip-logged)
@@ -1196,7 +1250,8 @@
 //   expect-view-buttons none|left|right|middle inspect OCCT's actual held buttons
 //   expect-selection <total> <profiles> inspect the actual shared selection
 //   expect-view-projection orthographic|perspective|stereo check the actual view
-//   capture-view-height <var> record the actual OCCT camera height in mm
+//   capture-view-height <var> record the actual OCCT camera height in mm; a
+//                           glide still on its way ends first
 //   view-frame-box <x,y,z> <x,y,z>  the view fitted at once to the box
 //                           between two model points, along its direction,
 //                           in the part no card covers (as Fit frames the
@@ -1492,7 +1547,8 @@
 //                           (mitcad#1590); logs "TestDriver: widget whole: …"
 //   expect-texts-whole [<object-name>] every visible text of the focused Qt
 //                           dialog (else the main window), or of its visible
-//                           widgets of that name (commandPanel), shown whole:
+//                           widgets of that name (commandPanel; a check box
+//                           itself, mitcad#7396), shown whole:
 //                           labels, push buttons, check boxes, radio buttons
 //                           and closed drop-downs' chosen entries as wide as
 //                           their text needs (a wrapped label as high), a
@@ -1652,6 +1708,8 @@
 //                           open popup menu drawn over it at its place, a
 //                           submenu over the menus it was opened from,
 //                           mitcad#5577)
+//   screenshot-now <png>    the same at once, also while a job computes the
+//                           model (mitcad#7292: a check under way)
 //   screenshot-view <png>   the 3D view's framebuffer, as --screenshot
 //   screenshot-screen <png> macOS: what the window server shows of the
 //                           application's windows, the floating panels' child
@@ -1677,6 +1735,9 @@
 //                           exposed yes|no, saved as <png>": the hidden
 //                           display draws no title bars, so a look script
 //                           names each picture's window from it)
+//   screenshot-tooltip <png>  the tooltip on show (after tooltip-logged);
+//                           its text logged as "Tooltip shown: <text>",
+//                           which wait-log reads; fails with none on show
 //   quit [code]           end at once, with exit code <code> (0)
 //   kill                    end the process at once, as a killed app would
 //                           (no cleanup, autosave files stay), exit code 0
@@ -1877,6 +1938,7 @@ private:
   bool sketchPlacesSettled(const QElapsedTimer& since) const;
   bool drawingSheetPoint(double x, double y, QPoint& out) const;
   bool viewPoint(double xPercent, double yPercent, QPoint& out) const;
+  bool fitBesideCards(const QString& why);
 
   // Events. Gestures and keys are queued, one event per tick.
   void queue(std::function<void()> action);
@@ -1910,6 +1972,10 @@ private:
   // its place (0.81.0 on macOS).
   void queueClickFollowing(const QString& logged, const QPoint& at, Qt::MouseButton button,
                            Qt::KeyboardModifiers modifiers, int clicks);
+  // As queueClick at a drawing sheet's point (mm), aimed at where the sheet
+  // shows it right before the move and the press.
+  void queueSheetClick(double x, double y, const QPoint& at, Qt::MouseButton button, Qt::KeyboardModifiers modifiers,
+                       int clicks);
   void queueDialogClick(const QPoint& at, int clicks, Qt::KeyboardModifiers modifiers = Qt::NoModifier);
   // A left drag in the focused dialog from `from` to `to` (top window
   // coordinates), the press's widget getting every move and the release.
@@ -1924,7 +1990,7 @@ private:
   void testDialogControls(const QString& kind);
   void testMacToolButtons();
   void testSketchFinishLayout();
-  void testRibbonLabels(const QStringList& expected);
+  void testRibbonLabels(const QStringList& labels);
   void testRibbonScroll(const QString& expected);
   void testDesignChrome();
   void testInterfaceSize(double ratio);
@@ -2129,6 +2195,10 @@ private:
   mutable QPointer<QWidget> m_viewer;
 
   std::deque<std::function<void()>> m_micro;
+  // The kind (StepKind) of the step taken last, whose events m_micro holds:
+  // a step's other than kPlain wait while a job's wait keeps the user's
+  // input back (TestSync::InputHeld, mitcad#5991).
+  int m_microKind = kPlain;
   // The keys of a key sequence pressed so far (G of G, L), waiting for the
   // rest of it (mitcad#2095), and the window they were pressed in. A
   // `type` step or a key in another window drops them (mitcad#2096).

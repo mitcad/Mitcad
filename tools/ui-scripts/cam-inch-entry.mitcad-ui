@@ -13,6 +13,10 @@
 #   3. Turning's Surface Speed in ft/min: 400 typed is 121.92 m/min in the
 #      operation, 400 again when it is edited, and the made default is the
 #      same speed in millimeters (121.92 m/min).
+#   4. Make Hole Operations on a hole tapped 1/2-14 NPT (mitcad#7220): its
+#      tap drill is the Hole panel's 17.473 mm, not 19.52, and of a 17.5 and
+#      a 19.5 mm drill the 17.5 mm one is suggested and drills it; with the
+#      19.5 mm one the Browser and Generate say that it is too large.
 wait-idle
 command view.fit
 wait-idle
@@ -126,4 +130,43 @@ expect-input-text surface_speed '^121[.]92$'
 mark
 key Escape
 wait-log '^Command Turn Roughing cancelled'
+
+# 4. A taper pipe thread's tap drill: a 60 x 60 x 25 block (F5.b0) with a
+# hole tapped 1/2-14 NPT through it (F6), on a router with a 19.5 and a
+# 17.5 mm drill.
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,100],"length":60,"width":60,"height":25,"operation":"new_body"}}'
+model-command '{"cmd":"add_feature","def":{"type":"hole","placement":{"type":"face","body":"F5.b0","face":"F5:top","points":[[30,130,25]]},"diameter":17.473,"extent":{"type":"through_all"},"thread":{"standard":"npt","designation":"1/2-14 NPT","taper":true}}}'
+model-command '{"cmd":"cam_machine_put","machine":{"id":"pipe","machine":{"name":"Pipe router","controller":"grbl","travel":{"min":[0,0,-120],"max":[600,400,0]},"spindle":{"min_rpm":1000,"max_rpm":24000,"spin_up_seconds":2,"nose_diameter":50,"nose_length":80},"max_feed":5000,"rapid_feed":6000,"tool_changer":{"kind":"manual"}},"tools":{"tools":[{"number":1,"name":"19.5 mm drill","shape":{"kind":"drill","point_angle":118},"diameter":19.5,"flute_length":40,"length":60,"cutting":{"spindle_rpm":1000,"feed":200,"plunge_feed":100}},{"number":2,"name":"17.5 mm drill","shape":{"kind":"drill","point_angle":118},"diameter":17.5,"flute_length":40,"length":60,"cutting":{"spindle_rpm":1000,"feed":200,"plunge_feed":100}}]}}}'
+model-command '{"cmd":"cam_setup_add","setup":{"bodies":["F5.b0"],"machine":"pipe","stock":{"kind":"around_bodies","side":0,"top":0,"bottom":0}}}'
+wait-idle
+# (Setups and operations share their ids: Setup 3 is not setup 3.)
+capture-model-number pipeSetup '{"query":"cam_setups"}' setups.2.id
+capture-model-number pipeTapDrill '{"query":"cam_hole_plan","setup":${pipeSetup},"spot":false}' rows.0.drill_diameter
+expect-near ${pipeTapDrill} 17.473 1e-9 1e-6
+mark
+context-menu-logged '^Browser Root/CAM/Setup 3 at ' 'Make Hole Operations…'
+wait-log '^CAM Make Hole Operations plan: ' 30
+focus-dialog '^Make Hole Operations$'
+mark
+button '.*' camHolePlanSpot
+wait-log '^CAM Make Hole Operations plan: 1 operation for 1 group of holes[.]$' 30
+expect-widget-property camHolePlanTool0 currentText 'Suggested: T2 17.5 mm drill'
+button '.*' camHolePlanOk
+wait-log '^CAM Make Hole Operations made 1 operations, 0 tools$'
+expect-dialog-gone '^Make Hole Operations$'
+focus-main
+wait-log '^CAM generate Setup 3: Drill 1/2-14 NPT [(]Ø17[.]5[)] up_to_date, ' 60
+wait-idle
+expect-no-log '^CAM generate warning |^Browser CAM drill warnings: Setup 3'
+# The 19.5 mm drill in its place: the Browser and Generate say it is too
+# large, and the operation keeps it.
+capture-model-number pipeDrill '{"query":"cam_operations","setup":${pipeSetup}}' operations.0.id
+mark
+model-command '{"cmd":"cam_operation_edit","operation":${pipeDrill},"changes":{"tool":1}}'
+wait-log '^Browser CAM drill warnings: Setup 3/Drill 1/2-14 NPT [(]Ø17[.]5[)] [(]Drill 1/2-14 NPT [(]Ø17[.]5[)]: the Ø19[.]5 drill is over the tap drill Ø17[.]473 of its 1/2-14 NPT holes: the thread would be shallow[.][)]$' 30
+mark
+context-menu-logged '^Browser Root/CAM/Setup 3 at ' 'Generate'
+wait-log '^CAM generate warning Setup 3: Drill 1/2-14 NPT [(]Ø17[.]5[)]: the Ø19[.]5 drill is over the tap drill Ø17[.]473 of its 1/2-14 NPT holes: the thread would be shallow[.]$' 60
+wait-log '^Status warning: .*the Ø19[.]5 drill is over the tap drill Ø17[.]473 of its 1/2-14 NPT holes: the thread would be shallow[.]' 30
+expect-model-text '{"query":"cam_operations","setup":${pipeSetup}}' 'operations.0.tool' '^1$'
 expect-never 'TestDriver: FAIL|CAM operation refused|CAM Make Hole Operations refused|CAM generate .* failed'

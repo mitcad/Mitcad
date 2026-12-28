@@ -40,7 +40,9 @@ def menu(choice):
     if native:
         add(f"native-popup slicerImportButton '{choice}'")
     else:
-        add("button '^Import from Slicer'", f"popup '{choice}'")
+        # Open the menu with the pointer in the Processes dialog so the
+        # widget receives the same press and release as a user click.
+        add("dialog-click-logged '^Processes import at '", f"popup '{choice}'")
 
 
 def tick(kind, name):

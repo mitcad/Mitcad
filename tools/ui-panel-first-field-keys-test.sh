@@ -52,9 +52,13 @@ first_field_keys() {
 }
 
 first_field_keys "Floating" panel-first-field-keys.mitcad-ui --chrome=floating
-first_field_keys "Docked" panel-first-field-keys.mitcad-ui --chrome=docked
+if ui_layout_part docked; then
+  first_field_keys "Docked" panel-first-field-keys.mitcad-ui --chrome=docked
+fi
 # The floated panel's window is activated by the app: its log says what the
 # X server did with the keyboard (TestInputTime, mitcad#4381).
 export MITCAD_LOG_X_FOCUS=1
-first_field_keys "Docked, the Command panel floated" panel-first-field-keys-floated.mitcad-ui --chrome=docked
+if ui_layout_part docked; then
+  first_field_keys "Docked, the Command panel floated" panel-first-field-keys-floated.mitcad-ui --chrome=docked
+fi
 ui_finish 'UI first value field keys'

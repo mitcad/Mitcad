@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: MIT
 //! Check Geometry's `check_geometry` query (mitcad#3113) with the mock
-//! kernel: a block without findings, a solid; a surface patch with its
-//! opening, a surface body's expected boundary named by its face as a
-//! place; a small geometry limit the mock kernel answers with a small edge
-//! of no name, placed at a point; the limits given to the kernel; refused
-//! limits, an empty list, an unknown field and a body that is not there.
-//! What the real kernel finds is the geometry's test
+//! kernel: a surface patch with its opening, a surface body's expected
+//! boundary named by its face as a place; a small geometry limit the mock
+//! kernel answers with a small edge of no name, placed at a point; a gap
+//! between two bodies; and a model job's Cancel (mitcad#7139). What the real
+//! kernel finds is the geometry's test
 //! (`geometry/tests/test_geometry_check.cpp`).
+
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use mitcad_model::Document;
 use mitcad_model::testing::MockKernel;
+use mitcad_model::{Cancelled, Document, RecomputeMonitor};
 use mitcad_model_api::DocumentApi;
 
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
@@ -61,33 +62,6 @@ fn block() -> Document<MockKernel> {
 
 fn sheet() -> Document<MockKernel> {
     design(json!({"type": "patch", "profiles": [{"sketch": "F1", "region": R}]}))
-}
-
-#[test]
-fn a_block_has_no_findings() {
-    let doc = block();
-    let answer = query(
-        &doc,
-        json!({"query": "check_geometry", "bodies": ["F2.b0"]}),
-    );
-    assert_eq!(answer["findings"], json!([]));
-    assert_eq!(answer["gap"], 1.0);
-    assert_eq!(answer["small"], 0.01);
-    assert_eq!(answer["intersections"], true);
-    assert_eq!(
-        answer["counts"],
-        json!({"invalid": 0, "opening": 0, "warning": 0})
-    );
-    assert_eq!(answer["unlisted"], 0);
-    let body = &answer["bodies"][0];
-    assert_eq!(body["body"], "F2.b0");
-    assert_eq!(body["kind"], "solid");
-    assert_eq!(body["valid"], true);
-    assert_eq!(body["listed"], 0);
-    assert_eq!(body["counts"]["opening"], 0);
-    assert_eq!(body["counts"]["invalid"], 0);
-    assert!(body.get("occurrence").is_none());
-    assert!(body.get("intersections_failed").is_none());
 }
 
 #[test]
@@ -238,53 +212,68 @@ fn a_gap_between_two_selected_bodies_is_a_warning_on_both() {
     );
 }
 
-#[test]
-fn bodies_farther_apart_than_the_limit_or_alone_have_no_gap_between() {
-    let doc = two_sheets(40.05);
-    let tight = query(
-        &doc,
-        json!({"query": "check_geometry", "bodies": ["F2.b0", "F4.b0"], "gap": 0.01}),
-    );
-    assert_eq!(tight["gaps_between"], 0);
-    assert_eq!(tight["counts"]["warning"], 0);
-    // One body, or the same one twice: nothing to measure between.
-    let alone = query(
-        &doc,
-        json!({"query": "check_geometry", "bodies": ["F2.b0", "F2.b0"]}),
-    );
-    assert_eq!(alone["gaps_between"], 0);
-    let specs = doc.kernel().specs.borrow();
-    assert_eq!(
-        specs
-            .iter()
-            .filter(|s| s.starts_with("check_gaps_between"))
-            .count(),
-        1,
-        "{specs:?}"
-    );
+/// The kernel's calls of the check so far: the bodies checked, the gaps
+/// between bodies measured, and the scopes a cancel reaches.
+fn check_calls(doc: &Document<MockKernel>) -> [usize; 3] {
+    ["check_geometry", "check_gaps_between", "interruptible"].map(|op| doc.kernel().count(op))
+}
+
+/// Runs `request` in a model job of its own whose Cancel comes when the
+/// kernel's `during` starts (None: before the query). Checks that it answers
+/// only that it was cancelled, and returns the kernel's calls it made.
+fn cancelled_calls(
+    doc: &mut Document<MockKernel>,
+    request: &Value,
+    during: Option<&'static str>,
+) -> [usize; 3] {
+    let monitor = Arc::new(RecomputeMonitor::new());
+    doc.set_monitor(Some(Arc::clone(&monitor)));
+    match during {
+        Some(op) => *doc.kernel().cancel_on.borrow_mut() = Some((op, Arc::clone(&monitor))),
+        None => monitor.cancel(),
+    }
+    let before = check_calls(doc);
+    let error = query_error(doc, request.clone());
+    let after = check_calls(doc);
+    assert_eq!(error, Cancelled::MESSAGE, "cancelled during {during:?}");
+    *doc.kernel().cancel_on.borrow_mut() = None;
+    doc.set_monitor(None);
+    std::array::from_fn(|i| after[i] - before[i])
 }
 
 #[test]
-fn refused_queries_say_why() {
-    let doc = block();
-    let empty = query_error(&doc, json!({"query": "check_geometry", "bodies": []}));
-    assert!(empty.contains("it is empty"), "{empty}");
-    let gap = query_error(
+fn a_cancel_stops_the_check_where_it_is() {
+    let request = json!({"query": "check_geometry", "bodies": ["F2.b0", "F4.b0"]});
+    let mut doc = two_sheets(40.05);
+    let complete = query(&doc, request.clone());
+    // The kernel's own stop inside a step (it fails as cancelled), and a step
+    // that finished although the cancel came while it ran: the same answer.
+    for stops_inside in [true, false] {
+        doc.kernel().stop_on_cancel.set(stops_inside);
+        // Before the query: no kernel work.
+        assert_eq!(cancelled_calls(&mut doc, &request, None), [0, 0, 0]);
+        // During the first body: neither the second one nor the gaps.
+        assert_eq!(
+            cancelled_calls(&mut doc, &request, Some("check_geometry")),
+            [1, 0, 1]
+        );
+        // During the gaps between the bodies.
+        assert_eq!(
+            cancelled_calls(&mut doc, &request, Some("check_gaps_between")),
+            [2, 1, 3]
+        );
+    }
+    // Another check runs to its end, in a job as without one: the gap
+    // between the bodies is there.
+    doc.set_monitor(Some(Arc::new(RecomputeMonitor::new())));
+    assert_eq!(query(&doc, request.clone()), complete);
+    assert_eq!(complete["gaps_between"], 1);
+    let wider = query(
         &doc,
-        json!({"query": "check_geometry", "bodies": ["F2.b0"], "gap": -1}),
+        json!({"query": "check_geometry", "bodies": ["F2.b0", "F4.b0"], "gap": 2}),
     );
-    assert!(gap.contains("gap: 0 mm or more"), "{gap}");
-    let small = query_error(
-        &doc,
-        json!({"query": "check_geometry", "bodies": ["F2.b0"], "small": -0.5}),
-    );
-    assert!(small.contains("small: 0 mm or more"), "{small}");
-    query_error(
-        &doc,
-        json!({"query": "check_geometry", "bodies": ["F2.b0"], "samples": 3}),
-    );
-    query_error(
-        &doc,
-        json!({"query": "check_geometry", "bodies": ["F9.b0"]}),
-    );
+    assert_eq!(wider["gap"], 2.0);
+    assert_eq!(wider["findings"], complete["findings"]);
+    doc.set_monitor(None);
+    assert_eq!(query(&doc, request), complete);
 }

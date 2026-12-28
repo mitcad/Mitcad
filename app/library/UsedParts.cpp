@@ -10,6 +10,7 @@
 #include <QtLogging>
 
 #include "../framework/Command.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -62,7 +63,7 @@ QList<UsedPart> usedLibraryParts(const CommandContext& context) {
     answer = context.query(QJsonObject{{QStringLiteral("query"), QStringLiteral("library_usage")}}).toObject();
   } catch (const std::exception& error) {
     qWarning().noquote() << QStringLiteral("Part picker: the design's library parts not read: %1")
-                                .arg(mitcad::modelMessage(error.what()));
+                                .arg(logname::text(mitcad::modelMessage(error.what())));
     return parts;
   }
   for (const QJsonValue& value : answer.value(QStringLiteral("parts")).toArray()) {

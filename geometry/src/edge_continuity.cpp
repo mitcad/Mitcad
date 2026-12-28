@@ -17,6 +17,7 @@
 #include <BRepLProp_SLProps.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <Precision.hxx>
 #include <Standard_Failure.hxx>
 #include <TopAbs_Orientation.hxx>
 #include <TopExp_Explorer.hxx>
@@ -88,11 +89,19 @@ public:
 
   // The face's point and normal at the edge's parameter t, and its normal
   // curvature along `across` when given; none where the normal is not
-  // defined (a pole).
+  // defined: at a pole, where the point stands still along one parameter. A
+  // derivative that would take it no farther than the confusion distance
+  // over the face's whole range is so: the rounding of a row of equal poles
+  // has some direction too, and the normal it gave lay the wrong way round
+  // (a loft's face at the corner two of its sections share, mitcad#7066).
   std::optional<SidePoint> at(double t, const gp_Vec* across, std::optional<double>* curvature) const {
     const gp_Pnt2d uv = m_curve.Value(t);
     BRepLProp_SLProps props(m_surface, uv.X(), uv.Y(), 2, 1e-9);
-    if (!props.IsNormalDefined()) {
+    const double along_u =
+        props.D1U().Magnitude() * (m_surface.LastUParameter() - m_surface.FirstUParameter());
+    const double along_v =
+        props.D1V().Magnitude() * (m_surface.LastVParameter() - m_surface.FirstVParameter());
+    if (along_u <= Precision::Confusion() || along_v <= Precision::Confusion() || !props.IsNormalDefined()) {
       return std::nullopt;
     }
     SidePoint side;

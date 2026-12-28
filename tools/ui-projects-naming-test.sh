@@ -8,8 +8,9 @@
 # Windows counterpart is tools/ui-windows-projects-naming-test.ps1). A Cloud
 # project of the projects folder (a bare repository in a folder stands in
 # for the cloud, no network) with Design1 and Design2 recorded and
-# Design3.mitcad only on disk; a git of the test's own takes some seconds
-# for a project's fetch, so that a remote fetch runs while a name is typed:
+# Design3.mitcad only on disk; in Floating a git of the test's own takes some
+# seconds for a project's fetch after the first, so that a remote fetch runs
+# while a name is typed:
 #   1. Floating: New Design proposes Design4, also while a fetch runs; a
 #      design written after the rows were read (Design4, by this script) is
 #      not proposed (Design5); a name that is there already keeps the editor
@@ -37,7 +38,7 @@ CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 real_git=$(command -v git)
 
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-projects-naming.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-projects-naming.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export HOME=$work/home
 mkdir -p "$HOME"
@@ -72,11 +73,13 @@ cli run "$work/block.json" --save "$shop/Design3.mitcad"
 echo "ok   the project is made"
 
 # git for MitCad: a project's fetch (fetch --prune --progress, the remote
-# check's) takes some seconds; everything else as git does it.
+# check's) takes some seconds, but for the first, the check at the opening,
+# which the steps only wait for; everything else as git does it.
 cat > "$work/slow-git" << SLOW
 #!/bin/sh
 case " \$* " in
-  *" fetch --prune --progress "*) sleep 6 ;;
+  *" fetch --prune --progress "*)
+    if [ -e "$work/fetched-once" ]; then sleep 6; else : > "$work/fetched-once"; fi ;;
 esac
 exec "$real_git" "\$@"
 SLOW
@@ -121,10 +124,14 @@ for name in Plate Gear Bracket; do
   [ -f "$shop/$name.mitcad" ] || ui_fail "$name.mitcad is not in the project"
 done
 echo "ok   Plate, Gear and Bracket made"
+# No step of the Docked script needs a fetch that takes long.
+unset MITCAD_GIT
 
 echo "--- 2. Docked: the hidden dock shown for the name and hidden again"
-run_script "docked" projects-naming-docked.mitcad-ui docked
-[ -f "$shop/Design5.mitcad" ] || ui_fail "Design5.mitcad is not in the project"
-echo "ok   Design5 made"
+if ui_layout_part docked; then
+  run_script "docked" projects-naming-docked.mitcad-ui docked
+  [ -f "$shop/Design5.mitcad" ] || ui_fail "Design5.mitcad is not in the project"
+  echo "ok   Design5 made"
+fi
 
 ui_finish "UI projects naming test"

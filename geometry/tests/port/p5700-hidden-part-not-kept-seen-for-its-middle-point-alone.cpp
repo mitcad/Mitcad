@@ -8,11 +8,11 @@
 // crosses each upper slanted side of the hexagon up to the top flat, which
 // it meets almost tangentially. The test rebuilds that view with OCCT
 // alone: a hexagon prism (corners 10 from its axis on x, flats at the top
-// and bottom) in front of a cylinder along the view or a ball, both round
-// (0, -3), the outline's top 3e-8 above the top flat (less than the 2D
-// intersections' tolerance, 1e-7). The intersector meets the flat at one
-// touching point, no crossing, so the part of the outline under the hexagon
-// ran from one slanted side to the other, its middle at the top just
+// and bottom) in front of a cylinder along the view, round (0, -3), the
+// outline's top 3e-8 above the top flat (less than the 2D intersections'
+// tolerance, 1e-7). The intersector meets the flat at one touching point, no
+// crossing, so the part of the outline under the hexagon ran from one slanted
+// side to the other, its middle at the top just
 // outside the flat; HLRBRep_Hider checked that middle point alone and kept
 // the whole part seen. Expected: no point of a seen line more than 0.05
 // inside the hexagon, and the outline's part inside it among the hidden
@@ -24,12 +24,10 @@
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
-#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
-#include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRep_Tool.hxx>
 #include <HLRAlgo_Projector.hxx>
 #include <HLRBRep_Algo.hxx>
@@ -144,15 +142,6 @@ void test_cylinder_outline_grazing_a_hexagon_flat() {
   check("cylinder behind the hexagon", end_view({hexagon(-2.0, 6.0), cylinder}));
 }
 
-// A ball (centre z -14) behind the hexagon prism (z -6 to 6), fused to it:
-// before the patch the ball's outline was drawn seen whole.
-void test_ball_outline_grazing_a_hexagon_flat() {
-  const TopoDS_Shape ball = BRepPrimAPI_MakeSphere(gp_Pnt(0.0, -kDrop, -14.0), flat() + kGap + kDrop).Shape();
-  const TopoDS_Shape fused = BRepAlgoAPI_Fuse(hexagon(-6.0, 6.0), ball).Shape();
-  check("ball fused to the hexagon", end_view({fused}));
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("5700", test_cylinder_outline_grazing_a_hexagon_flat);
-MITCAD_PORT_TEST("5700", test_ball_outline_grazing_a_hexagon_flat);

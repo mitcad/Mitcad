@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Test Flight in the Simulate workspace (mitcad#6077, app/COMMANDS.md "The
-// Simulate workspace: Aerodynamics"): the aircraft of the shown aerodynamics
-// study flown with the keyboard over a ground of lines, from a height, at a
-// speed and in a wind. The flight is the model's (prepare_flight,
-// core/flight); this file gives it the keys and the time, and the view its
-// camera (view/FlightView.cpp). It changes nothing of the design; how it
+// Simulate workspace: Aircraft"): the aircraft of the shown aerodynamics
+// study flown with the keyboard or a gamepad (platform/Gamepad.hpp) over a
+// ground of lines, from a height, at a speed and in a wind. The flight is the
+// model's (prepare_flight, core/flight); this file gives it the keys, the
+// sticks and the time, and the view its camera (view/FlightView.cpp). It changes nothing of the design; how it
 // starts is kept with the study (edit_simulation_study `flight`), an
 // ordinary edit made only when the user changes a value of the panel.
 //
@@ -14,9 +14,11 @@
 #include "../MainWindow.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/Json.hpp"
+#include "../platform/Gamepad.hpp"
 #include "FlightDock.hpp"
 #include "FlightMath.hpp"
 #include "SimulationUnits.hpp"
+#include "mcp/LogNames.hpp"
 
 #include <algorithm>
 #include <exception>
@@ -52,6 +54,10 @@ struct MainWindow::TestFlight {
   bool playing = false;
   bool over = false;
   bool stalled = false; // as last logged
+  // Read also while the flight is paused, for the Start button.
+  std::unique_ptr<Gamepad> gamepad;
+  QTimer gamepadTimer;
+  GamepadState pad; // as last read
 };
 
 CommandDef MainWindow::testFlightCommand() {
@@ -59,12 +65,12 @@ CommandDef MainWindow::testFlightCommand() {
   def.id = QStringLiteral("simulate.test_flight");
   def.name = tr("Test Flight");
   def.icon = QStringLiteral("test-flight");
-  def.tooltip = tr("Flies the study's aircraft with the keyboard in the 3D view");
+  def.tooltip = tr("Flies the study's aircraft with the keyboard or a gamepad in the 3D view");
   def.kind = CommandDef::Kind::Action;
   def.mode = CommandDef::Mode::Model;
   def.keywords = {QStringLiteral("aerodynamics"), QStringLiteral("aircraft"), QStringLiteral("fly"),
                   QStringLiteral("simulator"),    QStringLiteral("pilot"),    QStringLiteral("wind"),
-                  QStringLiteral("keyboard")};
+                  QStringLiteral("keyboard"),     QStringLiteral("gamepad")};
   def.run = [this] { openTestFlight(); };
   return def;
 }
@@ -139,6 +145,43 @@ void MainWindow::openTestFlight() {
   m_viewer->beginFlightView(aircraft.span, true, aircraft.images);
   m_viewer->setFocus(Qt::OtherFocusReason);
   resetTestFlight(QStringLiteral("ready"));
+  m_flightDock->setGamepad(false, QString());
+  const GamepadLibrary library = GamepadLibrary::load(gamepadLibraryName());
+  if (!library.loaded) {
+    qInfo().noquote() << QStringLiteral("Test flight without gamepads: %1").arg(logname::text(library.error));
+    return;
+  }
+  own->gamepad = std::make_unique<Gamepad>(library);
+  if (!own->gamepad->ready()) {
+    qInfo().noquote() << QStringLiteral("Test flight without gamepads: SDL did not start");
+    own->gamepad.reset();
+    return;
+  }
+  connect(&own->gamepadTimer, &QTimer::timeout, this, [this] { readTestFlightGamepad(); });
+  own->gamepadTimer.start(kFrame);
+}
+
+void MainWindow::readTestFlightGamepad() {
+  if (!m_testFlight || !m_testFlight->gamepad || m_flightDock == nullptr) {
+    return;
+  }
+  TestFlight& own = *m_testFlight;
+  const GamepadState before = std::exchange(own.pad, own.gamepad->read());
+  const GamepadState& pad = own.pad;
+  if (pad.connected != before.connected || pad.name != before.name) {
+    m_flightDock->setGamepad(pad.connected, pad.name);
+    qInfo().noquote() << QStringLiteral("Test flight gamepad: %1")
+                             .arg(pad.connected ? logname::text(pad.name) : QStringLiteral("none"));
+  }
+  // Another window's application may be the one it is held for.
+  if (!pad.connected || !isActiveWindow()) {
+    own.controls.steer({});
+    return;
+  }
+  own.controls.steer(simulate::FlightSticks::of(pad.leftX, pad.leftY, pad.rightX, pad.rightY));
+  if (pad.start && !before.start) {
+    playTestFlight(!own.playing);
+  }
 }
 
 void MainWindow::fillFlightDock() {
@@ -185,7 +228,7 @@ void MainWindow::putFlightStart() {
   if (!runModelCommand({{QStringLiteral("cmd"), QStringLiteral("edit_simulation_study")},
                         {QStringLiteral("name"), flight->study},
                         {QStringLiteral("flight"), settings}})) {
-    qInfo().noquote() << QStringLiteral("Test flight start refused: %1").arg(m_lastError);
+    qInfo().noquote() << QStringLiteral("Test flight start refused: %1").arg(logname::text(m_lastError));
     if (m_testFlight == flight) {
       m_flightDock->setMessage(m_lastError);
     }
@@ -212,7 +255,7 @@ void MainWindow::resetTestFlight(const QString& what) {
     own.flight.emplace(idleDocument().prepare_flight(rustStr(own.study.toUtf8())));
   } catch (const std::exception& e) {
     own.over = true;
-    qInfo().noquote() << QStringLiteral("Test flight of %1 refused: %2").arg(own.study, modelText(e));
+    qInfo().noquote() << QStringLiteral("Test flight of %1 refused: %2").arg(own.study, logname::text(modelText(e)));
     m_flightDock->setPlaying(false, true);
     m_flightDock->setMessage(errorText(e));
     m_flightDock->setThrottle(-1.0);
@@ -354,6 +397,7 @@ void MainWindow::endTestFlight(const QString& why, bool keepDock) {
     return;
   }
   m_testFlight->timer.stop();
+  m_testFlight->gamepadTimer.stop();
   const QString study = m_testFlight->study;
   m_testFlight.reset(); // first: closing the dock asks for the end again
   m_viewer->endFlightView();

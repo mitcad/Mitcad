@@ -2,9 +2,8 @@
 //! The bundled material dataset (mitcad#1213): typical mechanical,
 //! thermal and printing values of common metals and printing materials,
 //! offline, from which the user picks a material and grade to start a
-//! material of their own (`create_material`'s `dataset`). The values are
-//! typical: the application says so, to be checked against the supplier's
-//! data.
+//! material of their own (`create_material`'s `dataset`). The application
+//! says to check the values against the supplier's data.
 //!
 //! The data is third-party (Apache-2.0): `third_party/material-properties`
 //! keeps it with its licence, its notice and how it was converted. It is
@@ -38,15 +37,22 @@
 //! MitCad's own where a public source gives it ([`SUPPLEMENTS`], one file
 //! per property, each value with its source, an entry without one listed
 //! as missing). The built-in materials take their values from here
-//! (`crate::material::BUILT_IN_DATASET`), five of them from MitCad's own
+//! (`crate::material::BUILT_IN_DATASET`), ten of them from MitCad's own
 //! entries of their ids ([`own_entries`]), which the search does not list.
+//!
+//! mitcad#7235: the European grades (`crate::european_materials`, MitCad's
+//! own data) are the dataset's third part, after the woods and panels. Each
+//! of their values has its own source and says what it is; a grade is found
+//! by its number and its American counterpart too, and the grades of one
+//! [`Region`] alone can be listed.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use crate::material::{Material, property_def};
+use crate::european_materials;
+use crate::material::{Material, MaterialReference, property_def};
 use crate::material_exchange::{self, FileFormat, MaterialRow};
 use crate::material_units::{model_unit, parse_unit, significant};
 
@@ -66,8 +72,9 @@ pub const NOTICE: &str = include_str!("../../../third_party/material-properties/
 pub const NAME: &str = "material-properties dataset";
 /// Its licence's SPDX identifier.
 pub const LICENSE_ID: &str = "Apache-2.0";
-/// What the application says of its values, in one line.
-pub const CAUTION: &str = "Typical values: check them against the supplier's data.";
+/// What the application says of its values, in one line. Not that they are
+/// typical: a European grade's are often a standard's least (mitcad#7500).
+pub const CAUTION: &str = "Check the values against the supplier's data.";
 
 /// The third-party entries without a tensile strength (mitcad#3353): the
 /// source gives none for the first two, and the third's is below its own
@@ -80,15 +87,59 @@ pub const TENSILE_STRENGTH_MISSING: [&str; 3] = [
 ];
 
 /// The dataset's sources, `(name, SPDX licence)`, in its order.
-pub fn sources() -> [(&'static str, &'static str); 2] {
-    [(NAME, LICENSE_ID), (WOOD_NAME, WOOD_LICENSE_ID)]
+pub fn sources() -> [(&'static str, &'static str); 3] {
+    [
+        (NAME, LICENSE_ID),
+        (WOOD_NAME, WOOD_LICENSE_ID),
+        (european_materials::NAME, european_materials::LICENSE_ID),
+    ]
+}
+
+/// Where a grade is from (mitcad#7235): whose standards name it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Region {
+    European,
+    American,
+}
+
+impl Region {
+    /// Its id in queries: `european` or `american`.
+    pub fn id(self) -> &'static str {
+        match self {
+            Region::European => "european",
+            Region::American => "american",
+        }
+    }
+
+    /// A region by its id (any case).
+    pub fn from_id(text: &str) -> Option<Region> {
+        [Region::European, Region::American]
+            .into_iter()
+            .find(|r| r.id().eq_ignore_ascii_case(text.trim()))
+    }
+}
+
+/// Where an entry's grade is from: MitCad's European grades, or the
+/// third-party dataset's metals, which are American grades. None for the
+/// printing materials, the woods and the panels, which are no region's
+/// grades, and for an id the dataset has not.
+pub fn region(id: &str) -> Option<Region> {
+    if id.starts_with(european_materials::ID_PREFIX) {
+        return entry(id).map(|_| Region::European);
+    }
+    let no_grade = ["3dprinting/", "wood/", "panel/"];
+    if no_grade.iter().any(|part| id.starts_with(part)) {
+        return None;
+    }
+    entry(id).map(|_| Region::American)
 }
 
 /// The dataset's materials, each with its entry id (`aluminum/2014/t6`,
-/// `wood/oak`), in its order (the third-party ones, then the woods and
-/// panels), in the model's units, with MitCad's own values of the
-/// properties their files do not give ([`SUPPLEMENTS`]: the thermal
-/// conductivities of mitcad#3333, the values of mitcad#5713).
+/// `wood/oak`, `en_steel/s355j2`), in its order (the third-party ones, the
+/// woods and panels, then the European grades of mitcad#7235), in the
+/// model's units, with MitCad's own values of the properties the first two
+/// parts' files do not give ([`SUPPLEMENTS`]: the thermal conductivities of
+/// mitcad#3333, the values of mitcad#5713).
 pub fn entries() -> &'static [MaterialRow] {
     static ENTRIES: LazyLock<Vec<MaterialRow>> = LazyLock::new(|| {
         [DATA, WOOD_DATA]
@@ -99,17 +150,20 @@ pub fn entries() -> &'static [MaterialRow] {
                     .unwrap_or_default()
             })
             .map(supplemented)
+            .chain(european_materials::rows())
             .collect()
     });
     &ENTRIES
 }
 
 /// A row with MitCad's own values of the properties it does not give,
-/// by its id ([`SUPPLEMENTS`]); a value the row gives stays.
+/// by its id ([`SUPPLEMENTS`]); a value the row gives stays. And with what
+/// it cuts like (mitcad#7215, `crate::material_machining`).
 fn supplemented(mut row: MaterialRow) -> MaterialRow {
     let Some(id) = row.id.clone() else {
         return row;
     };
+    row.machining = crate::material_machining::bundled_machining(&id);
     for (key, _) in SUPPLEMENTS {
         if row.properties.get(key).is_none()
             && let Some(value) = supplement_values(key).get(&id)
@@ -313,9 +367,10 @@ pub fn conductivities_missing() -> Vec<String> {
 
 /// MitCad's own materials behind the built-in ones the third-party dataset
 /// has none of (mitcad#5713, `core/model-leaves/data/built_in_materials.json`,
-/// MIT): copper, brass, glass, water and standard resin, by the built-in's
-/// id, with their density and source; their other values are the
-/// supplements' ([`SUPPLEMENTS`]). Not entries of the dataset's search.
+/// MIT): copper, brass, glass, water, standard resin, carbon fiber, balsa,
+/// spruce and, since mitcad#7215, Steel 1040 and POM, by the built-in's id,
+/// with their density and source; their other values are the supplements'
+/// ([`SUPPLEMENTS`]). Not entries of the dataset's search.
 const BUILT_IN_DATA: &str = include_str!("../data/built_in_materials.json");
 
 /// MitCad's own materials behind the built-in ones (mitcad#5713), in the
@@ -342,14 +397,33 @@ pub fn entry(id: &str) -> Option<&'static MaterialRow> {
     entries().iter().find(|r| r.id.as_deref() == Some(id))
 }
 
-/// The entries a search finds: those whose name, material, grade or id
-/// holds every word of `text` (any case); all for an empty text.
+/// The other names a search finds an entry by (mitcad#7235): a European
+/// grade's number, other writings and usual American counterpart. None for
+/// the other entries.
+pub fn other_names(id: &str) -> &'static [String] {
+    european_materials::details(id)
+        .map(|d| d.names.as_slice())
+        .unwrap_or_default()
+}
+
+/// The entry a material was made from, by the reference it keeps; none when
+/// it names no entry (a data sheet of the user's own, or one edited since).
+pub fn entry_of(reference: &MaterialReference) -> Option<&'static MaterialRow> {
+    entries()
+        .iter()
+        .find(|row| row.reference.as_ref() == Some(reference))
+}
+
+/// The entries a search finds: those whose name, material, grade, id or
+/// other names ([`other_names`]) hold every word of `text` (any case); all
+/// for an empty text.
 pub fn search(text: &str) -> Vec<&'static MaterialRow> {
     let words: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
     entries()
         .iter()
         .filter(|row| {
             let reference = row.reference.as_ref();
+            let names = other_names(row.id.as_deref().unwrap_or("")).iter();
             let haystack = [
                 Some(row.name.as_str()),
                 row.id.as_deref(),
@@ -358,6 +432,7 @@ pub fn search(text: &str) -> Vec<&'static MaterialRow> {
             ]
             .into_iter()
             .flatten()
+            .chain(names.map(String::as_str))
             .collect::<Vec<_>>()
             .join(" ")
             .to_lowercase()
@@ -398,11 +473,14 @@ const WOOD_LOOKS: &[(&str, &str)] = &[
     ("wood/walnut", "wood_walnut"),
 ];
 
-/// The library's appearance of an entry: a wood's or a panel's own look,
-/// else by its file: anodized aluminium, polished stainless steel, cast
-/// iron, copper, white plastic for the printing materials, else satin
-/// steel.
-fn appearance_of(id: &str) -> &'static str {
+/// The library's appearance of an entry: a wood's or a panel's own look, a
+/// European grade's from its file (mitcad#7235), else by its file: anodized
+/// aluminium, polished stainless steel, cast iron, copper, white plastic for
+/// the printing materials, else satin steel.
+pub fn appearance_of(id: &str) -> &'static str {
+    if let Some(details) = european_materials::details(id) {
+        return &details.look;
+    }
     if let Some((_, look)) = WOOD_LOOKS.iter().find(|(entry, _)| *entry == id) {
         return look;
     }
@@ -423,8 +501,18 @@ mod tests {
     use super::*;
     use crate::material::MaterialClass;
 
-    /// How many of the dataset's 136 entries have each property
-    /// (mitcad#5713), in `crate::material::PROPERTY_DEFS`' order.
+    /// The dataset's entries without the European grades (mitcad#7235),
+    /// whose own values and lists `crate::european_materials` tests.
+    fn first_two_parts() -> impl Iterator<Item = &'static MaterialRow> {
+        let european = |r: &MaterialRow| {
+            r.id.as_deref()
+                .is_some_and(|id| id.starts_with(european_materials::ID_PREFIX))
+        };
+        entries().iter().filter(move |r| !european(r))
+    }
+
+    /// How many of their 136 entries have each property (mitcad#5713), in
+    /// `crate::material::PROPERTY_DEFS`' order.
     const EXPECTED_COUNTS: [(&str, usize); 13] = [
         ("youngs_modulus", 136),
         ("poissons_ratio", 125),
@@ -444,6 +532,25 @@ mod tests {
         ("specific_heat", 107),
     ];
 
+    /// How many European grades there are and how many have each property
+    /// (mitcad#7235).
+    const EUROPEAN_GRADES: usize = 56;
+    const EUROPEAN_COUNTS: [(&str, usize); 13] = [
+        ("youngs_modulus", 51),
+        ("poissons_ratio", 49),
+        ("yield_strength", 49),
+        ("tensile_strength", 51),
+        ("elongation", 54),
+        ("tensile_strength_xy", 0),
+        ("tensile_strength_z", 0),
+        ("youngs_modulus_z", 0),
+        ("endurance_limit", 0),
+        ("max_service_temperature", 22),
+        ("thermal_expansion", 54),
+        ("thermal_conductivity", 49),
+        ("specific_heat", 54),
+    ];
+
     #[test]
     fn the_dataset_reads_whole_in_the_models_units() {
         let read = material_exchange::read(DATA, FileFormat::Json).unwrap();
@@ -452,7 +559,8 @@ mod tests {
         let wood = material_exchange::read(WOOD_DATA, FileFormat::Json).unwrap();
         assert!(wood.errors.is_empty(), "{:?}", wood.errors);
         assert_eq!(wood.rows.len(), 17);
-        assert_eq!(entries().len(), 119 + 17);
+        let european = european_materials::rows().len();
+        assert_eq!(entries().len(), 119 + 17 + european);
         for (i, row) in entries().iter().enumerate() {
             let id = row.id.as_deref().unwrap();
             assert!(crate::material::valid_id(id), "{id}");
@@ -522,7 +630,7 @@ mod tests {
     fn every_entry_has_each_supplemented_value_or_is_listed_as_missing() {
         let raw = raw_rows();
         assert_eq!(raw.len(), 119 + 17 + own_entries().len());
-        let all: Vec<&MaterialRow> = entries().iter().chain(own_entries()).collect();
+        let all: Vec<&MaterialRow> = first_two_parts().chain(own_entries()).collect();
         for (key, text) in SUPPLEMENTS {
             let file: SupplementFile =
                 serde_json::from_str(text).unwrap_or_else(|e| panic!("{key}: {e}"));
@@ -605,22 +713,27 @@ mod tests {
     }
 
     /// mitcad#5713: how many entries of the dataset (the third-party ones
-    /// and the woods and panels) have each property, by its key: a value
+    /// and the woods and panels) have each property, by its key, and how
+    /// many of the European grades (mitcad#7235): a value
     /// that disappears from a file, or one added without its count here,
     /// fails.
     #[test]
     fn the_dataset_has_its_count_of_values_per_property() {
-        let count = |key: &str| {
-            entries()
+        let counts = |rows: &[&MaterialRow]| -> Vec<(&str, usize)> {
+            crate::material::PROPERTY_DEFS
                 .iter()
-                .filter(|r| r.properties.get(key).is_some())
-                .count()
+                .map(|d| {
+                    let given = |r: &&&MaterialRow| r.properties.get(d.key).is_some();
+                    (d.key, rows.iter().filter(given).count())
+                })
+                .collect()
         };
-        let counts: Vec<(&str, usize)> = crate::material::PROPERTY_DEFS
-            .iter()
-            .map(|d| (d.key, count(d.key)))
-            .collect();
-        assert_eq!(counts, EXPECTED_COUNTS);
+        let first: Vec<&MaterialRow> = first_two_parts().collect();
+        assert_eq!(counts(&first), EXPECTED_COUNTS);
+        let european = european_materials::rows();
+        let european: Vec<&MaterialRow> = european.iter().collect();
+        assert_eq!(european.len(), EUROPEAN_GRADES);
+        assert_eq!(counts(&european), EUROPEAN_COUNTS);
         // The elongation is the source's (a share of 1) in %: 7 % for
         // aluminum 2014-T6, 21 % for ASTM A36.
         let elongation = |id: &str| entry(id).unwrap().properties.elongation;
@@ -637,7 +750,7 @@ mod tests {
         for id in TENSILE_STRENGTH_MISSING {
             assert!(entry(id).is_some(), "{id} is no dataset entry");
         }
-        for (i, row) in entries().iter().enumerate() {
+        for (i, row) in first_two_parts().enumerate() {
             let id = row.id.as_deref().unwrap();
             let third_party = i < 119;
             let listed = TENSILE_STRENGTH_MISSING.contains(&id);
@@ -679,6 +792,66 @@ mod tests {
         assert_eq!(names("oak"), ["Wood - Oak"]);
         assert_eq!(names("quercus"), ["Wood - Oak"]);
         assert_eq!(names("plywood birch"), ["Plywood - birch"]);
+    }
+
+    /// mitcad#7235: a European grade is found by its short name, its number,
+    /// an older name and its American counterpart, which is a grade of its
+    /// own and keeps its own values.
+    #[test]
+    fn a_european_grade_is_found_by_its_names_and_number() {
+        let ids = |text: &str| -> Vec<&str> {
+            search(text)
+                .iter()
+                .map(|r| r.id.as_deref().unwrap())
+                .collect()
+        };
+        for text in ["S355J2", "s355j2", "1.0577", "St 52-3 N"] {
+            assert_eq!(ids(text), ["en_steel/s355j2"], "{text}");
+        }
+        assert_eq!(ids("1.4301"), ["en_stainless/1_4301"]);
+        assert_eq!(ids("X5CrNi18-10"), ["en_stainless/1_4301"]);
+        assert_eq!(ids("1.7225"), ["en_steel/42crmo4/qt"]);
+        assert_eq!(ids("6082"), ["en_aluminum/en_aw-6082/t6"]);
+        assert!(ids("CW614N").iter().all(|id| id.starts_with("en_copper/")));
+        assert_eq!(ids("CW614N").len(), 1);
+        let found = ids("304");
+        assert!(found.contains(&"en_stainless/1_4301"), "{found:?}");
+        assert!(
+            found.contains(&"stainlesssteel/aisi_304/default"),
+            "{found:?}"
+        );
+        let density = |id: &str| entry(id).unwrap().density.unwrap();
+        assert!(
+            density("en_stainless/1_4301") != density("stainlesssteel/aisi_304/default"),
+            "a counterpart lends no value"
+        );
+        // Where each part's grades are from.
+        assert_eq!(region("en_steel/s355j2"), Some(Region::European));
+        assert_eq!(region("aluminum/6061/t6"), Some(Region::American));
+        for id in [
+            "wood/oak",
+            "panel/osb3",
+            "3dprinting/pla/default",
+            "en_x",
+            "x",
+        ] {
+            assert_eq!(region(id), None, "{id}");
+        }
+        let american = entries()
+            .iter()
+            .filter(|r| region(r.id.as_deref().unwrap()) == Some(Region::American))
+            .count();
+        assert_eq!(american, 112);
+        assert_eq!(Region::from_id("European"), Some(Region::European));
+        assert_eq!(Region::from_id("asian"), None);
+        // A material made of an entry names it by its reference.
+        let made = material("en_steel/s355j2").unwrap().reference.unwrap();
+        assert_eq!(
+            entry_of(&made).unwrap().id.as_deref(),
+            Some("en_steel/s355j2")
+        );
+        assert!(other_names("en_steel/s355j2").iter().any(|n| n == "1.0577"));
+        assert!(other_names("aluminum/6061/t6").is_empty());
     }
 
     /// mitcad#1552: the woods and panels, each in the class Wood with its
@@ -799,6 +972,7 @@ mod tests {
         let woods: Vec<&MaterialRow> = entries()
             .iter()
             .filter(|r| r.class == Some(MaterialClass::Wood))
+            .filter(|r| region(r.id.as_deref().unwrap()).is_none())
             .collect();
         assert_eq!(woods.len(), expected.len());
         let mut looks = Vec::new();

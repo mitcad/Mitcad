@@ -37,7 +37,7 @@ fn part(top: &[[f64; 2]], wide: f64) -> TriMesh {
 }
 
 /// A plate with a round hole through it, 40 square, its top at 0.
-fn drilled(radius: f64, n: usize) -> TriMesh {
+pub(super) fn drilled(radius: f64, n: usize) -> TriMesh {
     drilled_in(radius, n, &[], |_| 0.0)
 }
 
@@ -105,7 +105,7 @@ fn mill(angle: f64, diameter: f64, tip: f64) -> Tool {
     }
 }
 
-fn op() -> DeburrOp {
+pub(super) fn op() -> DeburrOp {
     DeburrOp {
         width: 0.5,
         tip_offset: 0.5,
@@ -142,6 +142,7 @@ fn run(op: &DeburrOp, tool: &Tool, bodies: &TriMesh) -> Deburred {
             bodies,
             others: None,
             fixtures: None,
+            stock: None,
         },
     )
     .unwrap()
@@ -486,6 +487,7 @@ fn a_vise_jaw_and_the_holder_are_kept_clear_of() {
             bodies: &block,
             others: None,
             fixtures: Some(&jaw),
+            stock: None,
         },
     )
     .unwrap();
@@ -531,6 +533,7 @@ fn passes_grow_to_the_width_and_refusals_are_in_words() {
         bodies: &block,
         others: None,
         fixtures: None,
+        stock: None,
     };
     let wide = DeburrOp { width: 4.0, ..op() };
     let e = deburr(&wide, &mill(90.0, 6.0, 0.0), on).unwrap_err();
@@ -761,6 +764,7 @@ fn a_ball_goes_round_a_hole_and_leaves_one_it_does_not_fit() {
             bodies: &drilled(5.0, 72),
             others: None,
             fixtures: None,
+            stock: None,
         },
     )
     .unwrap_err();
@@ -869,6 +873,7 @@ fn a_break_much_narrower_than_asked_is_told() {
             bodies: &step,
             others: Some(&floor),
             fixtures: None,
+            stock: None,
         },
     )
     .unwrap();
@@ -893,6 +898,7 @@ fn stock_left_over_the_edges_is_measured() {
         bodies: &block,
         others: None,
         fixtures: None,
+        stock: None,
     };
     let along = |beside: f64, top: f64| {
         let grid = Grid::covering([-beside, -beside], [40.0 + beside, 20.0 + beside], 0.2);

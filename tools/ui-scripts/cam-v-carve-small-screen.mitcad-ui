@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: MIT
+# V-Carve's panel and rows on a small screen (mitcad#6351), the input script
+# of tools/ui-cam-v-carve-small-screen-test.sh, on the design of
+# tools/ui-scripts/cam-v-carve.json with three V-Carves more
+# (tools/ui-scripts/cam-v-carve-small-screen.json), whose rows a Browser on
+# a 1024 x 768 screen does not show at once, and a folder of fonts, fonts,
+# in the test's own folder. What the pointer has to reach there; what the
+# V-Carves carve is tested by tools/ui-cam-v-carve-test.sh.
+#
+#   1. The Browser as it opens: Collapse All, the arrows of CAM, Setup 1 and
+#      Sketches, each row scrolled into sight first; Sketch2 edited from its
+#      row, its text clicked in the view.
+#   2. V-Carve 2 edited from its row, its typed text shown; cancelled.
+#   3. V-Carve with the block framed beside the panel: Sketch2's text
+#      picked, Preserve Order and a Flat Depth in the panel's lower rows, OK.
+#   4. V-Carve of a typed text: Text, Font and Place At in the rows below;
+#      cancelled.
+wait-log '^Browser opened (folded|expanded): ' 30
+wait-idle
+command view.fit
+wait-idle
+# The V-Carve's rows open whichever section holds them: their own V-Carve
+# section (open at the start) or, where the panel has none for them, the
+# More section, opened here as a click on its heading would save it.
+set-setting panelSections/cam_op.more true
+# Preferences' font folders, as its Fonts page saves them.
+set-setting fonts/folders '${MITCAD_TEST_WORK}/fonts'
+
+# 1. The Browser's rows; Sketch2 from its row, its text in the view.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/CAM at '
+wait-log '^Browser row expanded: Root/CAM$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/CAM/Setup 1 at '
+wait-log '^Browser row expanded: Root/CAM/Setup 1$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Sketches at '
+wait-log '^Browser row expanded: Root/Sketches$' 10
+wait-idle
+mark
+dblclick-logged '^Browser Root/Sketches/Sketch2 at '
+wait-log '^Editing sketch F3 [(]Sketch2[)]'
+key F6
+wait-idle
+mark
+sketch-click-text '^MitCad$'
+expect-selection 1 0
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 2. A V-Carve from its row.
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/V-Carve 2 at '
+wait-log '^Editing CAM operation V-Carve 2 with V-Carve$'
+expect-input-text vcarve_text '^MitCad$'
+key Escape
+wait-log '^Command V-Carve cancelled'
+wait-idle
+
+# 3. The text picked whole, Preserve Order, the Flat Depth's Flat Stepover.
+mark
+command make.cam_v_carve
+wait-log '^Command V-Carve started'
+qt-choice input_setup 'Setup 1'
+# The block beside the panel (mitcad#6351).
+view-frame-box 0,0,0 100,60,10
+# A sketch curve's place is logged as "Sketch entity <sketch>/<id> at x,y"
+# when an input that takes sketch curves is active.
+click-logged '^Panel V-Carve input geometry at '
+wait-idle 30
+click-logged '^Sketch entity F3/t1 at '
+wait-log '^V-Carve Areas: 1 '
+click-logged '^Panel V-Carve input vcarve_preserve_order at '
+expect-no-widget input_vcarve_flat_stepover
+type-in '^Panel V-Carve input vcarve_flat_depth at ' '2 mm'
+expect-widget-property input_vcarve_flat_stepover visible true
+key Return
+wait-log '^CAM operation added: V-Carve [0-9]+ to Setup 1' 30
+
+# 4. A typed text on the block's top.
+mark
+command make.cam_v_carve
+wait-log '^Command V-Carve started'
+qt-choice input_setup 'Setup 1'
+type-in '^Panel V-Carve input vcarve_text at ' 'MitCad'
+wait-log '^Panel V-Carve input vcarve_text_at at ' 30
+expect-choice-text vcarve_font '^Droid Sans$'
+qt-choice input_vcarve_font 'Liberation Sans (LiberationSans-Regular.ttf)'
+wait-log '^V-Carve: Font = Liberation Sans [(]LiberationSans-Regular[.]ttf[)]$'
+wait-idle
+click-logged '^Panel V-Carve input vcarve_text_at at '
+click-pick 'face F2[.]b0/F2:end'
+wait-log '^V-Carve Place At: 1 '
+wait-idle
+key Escape
+wait-log '^Command V-Carve cancelled'
+expect-never 'TestDriver: FAIL|CAM operation refused'

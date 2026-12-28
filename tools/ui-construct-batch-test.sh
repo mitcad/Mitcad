@@ -11,14 +11,12 @@
 # two faces adds an axis through each as one undo step, one face still
 # adds one axis and its edit keeps one face; Shift + click on Axis Through
 # Two Planes' OK adds the axis and opens the command again with its picks
-# empty, a plain click, Enter and a secondary click do not, and Cancel in
-# the run it opened keeps the axis added. The one-pick construction
-# commands, Point Offset from Plane or Face and Coordinate System do the
-# same (mitcad#5784: Offset Plane with its Distance kept, Point at Body
-# Center of Mass, Point Offset from Plane or Face with its Offset kept,
-# Coordinate System), an edit offers no Shift-click, and Points from
-# Coordinates keeps OK's plain tooltip. In the Docked layout, then in the
-# Floating one.
+# empty, a plain click, Enter and a secondary click do not. Offset Plane
+# (for the one-pick construction commands, its Distance kept), Point Offset
+# from Plane or Face (its Offset kept) and Coordinate System do the same
+# (mitcad#5784), and Cancel in the run they opened keeps what was added; an
+# edit offers no Shift-click, and Points from Coordinates keeps OK's plain
+# tooltip. In the Docked layout, then in the Floating one.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-construct-batch-test.sh
@@ -59,6 +57,8 @@ run() {
   ui_expect_log 'TestDriver: done' "the construction batches ($layout)"
 }
 
-run docked
+if ui_layout_part docked; then
+  run docked
+fi
 run floating --chrome=floating
 ui_finish 'UI construction batches'

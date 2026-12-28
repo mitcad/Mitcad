@@ -25,7 +25,7 @@ wait-log '^Simulation solve Block started$' 60
 wait-log '^Message log entry [0-9]+: progress Solving Block: meshing Body1, (reading|dividing|filling|sizing|refining) ' 60
 wait-log '^Message log entry [0-9]+: progress Solving Block: meshing Body1, (refining|improving) the elements, round [1-9]' 60
 command simulate.cancel
-wait-log '^Simulation solve Block stopped: .*cancelled$' 60
+wait-log '^Simulation solve Block stopped: .*cancell?ed$' 60
 wait-idle
 
 # 2. The mesh alone, to its end.

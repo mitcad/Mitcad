@@ -392,8 +392,8 @@ enum Kind {
 
 /// The whole table's overrides of its style (before R2010), in the
 /// flags' order as the specification gives them: each flag's bit, how its
-/// value is stored and its DXF code. The header's left-out flag (281)
-/// follows the title's whatever the flags.
+/// value is stored and its DXF code. The header's left-out flag (281,
+/// [`HEADER_LEFT_OUT`]) has no value: the flag alone says it.
 const TABLE_OVERRIDES: [(i32, Kind, i32); 22] = [
     (0x1, Kind::Bit, 280),
     (0x4, Kind::Short, 70),
@@ -418,6 +418,11 @@ const TABLE_OVERRIDES: [(i32, Kind, i32); 22] = [
     (0x200000, Kind::Double, 140),
     (0x400000, Kind::Double, 140),
 ];
+
+/// The flag of the whole table's overrides that leaves its header out
+/// (281): the specification gives it no data, it is true where it is set.
+/// A bit read or written for it moves everything after it (mitcad#6601).
+pub(crate) const HEADER_LEFT_OUT: i32 = 0x2;
 
 /// The whole table's overrides as read: the groups before their text
 /// styles, how many text styles' handles follow the cells', the groups
@@ -477,10 +482,9 @@ fn table_overrides(o: &mut Obj) -> Result<TableOverrides, DwgError> {
                     Kind::Style => out.styles += 1,
                 }
             }
-            if k == 0 {
-                // The header's left-out flag, whatever the flags.
-                let x = o.data.bit()?;
-                out.before.i(281, i64::from(x));
+            // After the title's, as the flags are ordered.
+            if k == 0 && flags & HEADER_LEFT_OUT != 0 {
+                out.before.i(281, 1);
             }
         }
     }

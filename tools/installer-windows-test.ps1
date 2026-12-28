@@ -33,15 +33,19 @@
 #      vcpkg, Rust, Visual Studio) removed from PATH from here on.
 #   3. mitcad.exe --version loads Qt with its plugins; mitcad.exe
 #      --chat-references says it reads WebP and PDF files (Qt's WebP
-#      plugin and Qt PDF installed, mitcad#5480). The render worker
+#      plugin and Qt PDF installed, mitcad#5480); mitcad.exe --gamepads
+#      says it reads gamepads (SDL3.dll installed, mitcad#7318). The render worker
 #      (mitcad#51): mitcad-render.exe, Open Image Denoise's DLLs and the
 #      renderer's licences are installed, and the worker renders its test
 #      scene headless. A build with Cycles' CUDA device (mitcad#202) has
 #      every GPU kernel of the build folder in bin\cycles\lib and cuew's
 #      licence; a build configured with MITCAD_RENDER_REQUIRED_DEVICES
-#      naming CUDA (a release) must have them. The installed worker lists
-#      its devices (the CPU at least: the CUDA driver is loaded at run
-#      time, and a VM has no NVIDIA GPU).
+#      naming CUDA (a release) must have them. A build with HIP's kernels
+#      has hipew's licence, one with the oneAPI device its DLLs with the
+#      SYCL runtime's licences (mitcad#7165). The installed worker lists
+#      its devices (the CPU at least: the GPU drivers are loaded at run
+#      time, and a VM has no such GPU) and, in a release, CUDA among its
+#      GPU types.
 #   4. with -MesaDir: mitcad.exe --demo --screenshot renders the demo block
 #      (Mesa is copied next to the installed copy, as a VM has no GPU).
 #   5. with -MesaDir, the automatic update (mitcad#9) in each scope: the
@@ -221,6 +225,16 @@ function Test-Registered([string]$In, [string]$Install, [string]$When) {
   if (Test-Path $shortcut) { Pass "${When}: Start menu shortcut $shortcut" } else { Fail "${When}: no $shortcut" }
   Test-ThumbnailHandler $In $Install $When
   Test-OpenWith $In $Install $When
+  if (Test-CrashModule $In $Install) { Pass "${When}: the crash module is registered ($($hive[$In]))" }
+  else { Fail "${When}: $Install\bin\mitcad-crash.dll is not registered in $($hive[$In])\$crashModuleKey" }
+}
+
+# The crash module (mitcad#7060): Windows Error Reporting loads it when a
+# value named by its path is under this key.
+$crashModuleKey = 'Software\Microsoft\Windows\Windows Error Reporting\RuntimeExceptionHelperModules'
+function Test-CrashModule([string]$In, [string]$Install) {
+  $key = Get-Item "$($hive[$In])\$crashModuleKey" -ErrorAction SilentlyContinue
+  return [bool]($key -and $key.GetValueNames() -contains "$Install\bin\mitcad-crash.dll")
 }
 
 # MitCad under Explorer's Open with for the files it imports (mitcad#2527,
@@ -312,6 +326,9 @@ function Test-Unregistered([string]$In, [string]$Install) {
     } | ForEach-Object { ".$_" })
   if ($openWith.Count -eq 0) { Pass "no Open with value Mitcad.Import left in $($hive[$In])" }
   else { Fail "Open with values Mitcad.Import left in $classes for $($openWith -join ', ')" }
+  # The scope's value, and the one MitCad wrote for the user as it ran.
+  if ((Test-CrashModule $In $Install) -or (Test-CrashModule 'user' $Install)) { Fail 'the crash module is still registered' }
+  else { Pass 'the crash module is no longer registered' }
   $folder = Join-Path $startMenu[$In] 'MitCad'
   if (Test-Path $folder) { Fail "the Start menu folder $folder remains" } else { Pass 'Start menu folder removed' }
 }
@@ -324,13 +341,13 @@ function Test-Programs([string]$Install) {
                 'Qt6OpenGL.dll', 'Qt6OpenGLWidgets.dll', 'Qt6Svg.dll', 'Qt6Network.dll', 'Qt6PrintSupport.dll',
                 '..\plugins\platforms\qwindows.dll', '..\plugins\tls\qschannelbackend.dll',
                 'TKernel.dll', 'TKService.dll', 'TKOpenGl.dll', 'vcruntime140.dll', 'msvcp140.dll',
-                'mitcad-thumbnails.dll')
+                'mitcad-thumbnails.dll', 'mitcad-crash.dll', 'SDL3.dll')
   foreach ($file in $required) {
     if (Test-Path (Join-Path $bin $file)) { Pass "bin\$file" } else { Fail "bin\$file is missing" }
   }
   foreach ($file in 'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'Uninstall.exe', 'licenses\droid-sans\LICENSE.txt',
                     'licenses\relief-singleline\OFL.txt',
-                    'licenses\qtkeychain\COPYING') {
+                    'licenses\qtkeychain\COPYING', 'licenses\vcpkg\sdl3\copyright') {
     if (Test-Path (Join-Path $Install $file)) { Pass $file } else { Fail "$file is missing" }
   }
   # The render worker (every build has it) with its libraries and licences.
@@ -364,10 +381,26 @@ function Test-Programs([string]$Install) {
       $size = ($builtKernels | Measure-Object -Sum Length).Sum
       Pass "$($builtKernels.Count) GPU kernels in bin\cycles\lib ($([math]::Round($size / 1MB, 1)) MB)"
     } else { Fail "GPU kernels missing from bin\cycles\lib: $($missingKernels.Name -join ', ')" }
-    if (Test-Path (Join-Path $Install 'licenses\cycles\cuew-license.txt')) { Pass 'licenses\cycles\cuew-license.txt' }
-    else { Fail 'licenses\cycles\cuew-license.txt is missing' }
   } else {
     Pass 'no GPU kernels (a build without GPU devices)'
+  }
+  # The drivers' loaders' licences, and the oneAPI device: its DLLs next to
+  # the worker, as in the build folder, with their licences (mitcad#7165).
+  $fatbins = @($builtKernels | Where-Object { $_.Name -like 'kernel_gfx*.fatbin.zst' })
+  $gpuLicences = @()
+  if ($cubins.Count -gt 0) { $gpuLicences += 'cuew' }
+  if ($fatbins.Count -gt 0) { $gpuLicences += 'hipew' }
+  $oneApi = $builtWorker -and (Test-Path (Join-Path (Split-Path $builtWorker) 'cycles_kernel_oneapi_jit.dll'))
+  if ($oneApi) {
+    foreach ($dll in 'cycles_kernel_oneapi_jit.dll', 'sycl8.dll', 'ur_loader.dll', 'ur_win_proxy_loader.dll',
+                     'ur_adapter_level_zero.dll', 'ur_adapter_level_zero_v2.dll') {
+      if (Test-Path (Join-Path $bin $dll)) { Pass "bin\$dll" } else { Fail "bin\$dll is missing" }
+    }
+    $gpuLicences += 'sycl', 'unified-runtime', 'unified-memory-framework', 'unified-memory-framework-hwloc', 'level-zero'
+  }
+  foreach ($name in $gpuLicences) {
+    $file = "licenses\cycles\$name-license.txt"
+    if (Test-Path (Join-Path $Install $file)) { Pass $file } else { Fail "$file is missing" }
   }
   $licenseFiles = @(Get-ChildItem (Join-Path $Install 'licenses\vcpkg') -Recurse -Filter copyright -ErrorAction SilentlyContinue)
   if ($licenseFiles.Count -gt 0) { Pass "$($licenseFiles.Count) vcpkg licence texts" } else { Fail 'no vcpkg licence texts' }
@@ -449,6 +482,15 @@ function Test-Programs([string]$Install) {
   if ($proc.ExitCode -eq 0 -and $referencesText -cmatch 'Chat references: WebP readable, PDF readable;') {
     Pass "mitcad.exe --chat-references: $($referencesText.Trim())"
   } else { Fail "the installed MitCad does not read both WebP and PDF files: exit code $($proc.ExitCode), output '$referencesText'" }
+  # Test Flight's gamepads (mitcad#7318): the installed program loads the
+  # SDL 3 beside it and finds every function it calls.
+  $gamepadsOut = Join-Path $Out 'gamepads.txt'
+  $proc = Start-Process -FilePath (Join-Path $bin 'mitcad.exe') -ArgumentList '--gamepads' `
+    -RedirectStandardOutput $gamepadsOut -RedirectStandardError (Join-Path $Out 'gamepads-err.txt') -Wait -PassThru
+  $gamepadsText = if (Test-Path $gamepadsOut) { (Get-Content $gamepadsOut -Raw) } else { '' }
+  if ($proc.ExitCode -eq 0 -and $gamepadsText -cmatch '^Gamepads: readable') {
+    Pass "mitcad.exe --gamepads: $($gamepadsText.Trim())"
+  } else { Fail "the installed MitCad cannot read gamepads: exit code $($proc.ExitCode), output '$gamepadsText'" }
   # The render worker with the installation's libraries only (no OpenGL).
   $renderLog = Join-Path $Out 'render.log'
   $proc = Start-Process -FilePath (Join-Path $bin 'mitcad-render.exe') `
@@ -465,6 +507,11 @@ function Test-Programs([string]$Install) {
   $types = @(try { ($devicesText | ConvertFrom-Json).devices | ForEach-Object { $_.type } } catch { })
   if ($proc.ExitCode -eq 0 -and $types -contains 'CPU') { Pass "mitcad-render.exe --list-devices: $($types -join ', ')" }
   else { Fail "mitcad-render.exe --list-devices exit code $($proc.ExitCode), output '$devicesText'" }
+  # The GPU type a release renders on, CUDA (mitcad#7165), listed without
+  # such a GPU too.
+  $gpuTypes = @(try { ($devicesText | ConvertFrom-Json).gpu_types | ForEach-Object { $_.type } } catch { })
+  if (-not $requireCuda -or $gpuTypes -contains 'CUDA') { Pass "mitcad-render.exe's GPU types: $($gpuTypes -join ', ')" }
+  else { Fail "a release's mitcad-render.exe does not list CUDA among its GPU types: '$devicesText'" }
 
   # 4. Rendering, when a software OpenGL is given (Mesa next to the
   # installed copy, also for the update test; removed before the uninstall).
@@ -755,10 +802,10 @@ function Test-FilesInUse([string]$Install, [string]$Work) {
     $last = Get-LastLine $log
     if ($asked -and $proc.ExitCode -eq 1 -and $last -and
         $last.StartsWith('programs from the installation are still running') -and $last.Contains('mitcad-cli.exe') -and
-        $last.Contains('cancelled')) {
-      Pass "mitcad-updater, cancelled, installs nothing: $last"
+        $last.Contains('canceled')) {
+      Pass "mitcad-updater, canceled, installs nothing: $last"
     } else {
-      Fail "mitcad-updater cancelled with mitcad-cli running: exit code $($proc.ExitCode), last line '$last'"
+      Fail "mitcad-updater canceled with mitcad-cli running: exit code $($proc.ExitCode), last line '$last'"
     }
     if (Select-String -Path $log -Pattern '^Running .* /S ' -Quiet) { Fail 'mitcad-updater ran the installer after Cancel' }
     $changed = Get-Changed $before (Get-Files $Install)
@@ -885,9 +932,9 @@ function Test-EndMitcad([string]$Install, [string]$Work) {
     if (-not (Answer-Updater $proc $log 2 'MitCad is still running' 'Cancel' 90)) { return }
     if (-not $proc.WaitForExit(60000)) { $proc.Kill(); Fail 'mitcad-updater did not end after Cancel'; return }
     $last = Get-LastLine $log
-    if ($proc.ExitCode -eq 1 -and $last -and $last.Contains('mitcad.exe') -and $last.Contains('cancelled')) {
-      Pass "mitcad-updater, cancelled, installs nothing: $last"
-    } else { Fail "mitcad-updater cancelled with MitCad running: exit code $($proc.ExitCode), last line '$last'" }
+    if ($proc.ExitCode -eq 1 -and $last -and $last.Contains('mitcad.exe') -and $last.Contains('canceled')) {
+      Pass "mitcad-updater, canceled, installs nothing: $last"
+    } else { Fail "mitcad-updater canceled with MitCad running: exit code $($proc.ExitCode), last line '$last'" }
     if ($script:UiProcess.HasExited) { Fail 'MitCad was ended' } else { Pass 'MitCad still runs: it was not ended' }
     if (Select-String -Path $log -Pattern '^Ended MitCad' -Quiet) { Fail 'the updater says it ended MitCad' }
     $changed = Get-Changed $before (Get-Files $Install)

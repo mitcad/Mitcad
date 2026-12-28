@@ -364,6 +364,7 @@ fn the_reporters_two_by_two_table_is_built_with_custom_table() {
     );
     let (x, y) = grid(&doc, id);
     assert_eq!((x.len(), y.len()), (4, 4));
+    assert_eq!(lines(&items(&doc, id)), 4);
     table_edit(&mut doc, id, json!({"remove_column": 0}));
     assert_eq!(
         undo_label(&doc),

@@ -2,23 +2,33 @@
 // Toolpath patterns in the application (PT2; core/model-api/src/reference/manufacturing.md
 // "Toolpath patterns", app/COMMANDS.md "Pattern"): the panel that
 // puts some of a mill setup's operations (Pattern… on their Browser rows) in
-// a new pattern, or edits a pattern (its Browser row's Edit). The copies go
-// along the setup's work X or Y, the spacing left empty the stock's size
-// plus 10 mm (shown in the empty field), Order by Operation (each operation
+// a new pattern, or edits a pattern (its Browser row's Edit). Placement, as
+// in the design's patterns, says where the copies go: Directions, along the
+// setup's work X or Y or along an edge, a line, an axis or a flat face's
+// normal picked in the view (mitcad#7227), a second direction making a grid;
+// or Axis, round one picked in the view, each copy turned with it unless
+// Rotate Copies is off. The spacing left empty is the stock's size plus
+// 10 mm (shown in the empty field), Order by Operation (each operation
 // on every copy before the next) unless Preserve Order (every operation on
 // a copy before the next copy) or Order by Tool (as by operation, the
-// operations sorted by tool first: PT3); a second direction makes a grid.
+// operations sorted by tool first: PT3).
 // New Pattern on the CNC tab's Setup group takes the operations selected in the Browser.
-// It picks nothing in the view. OK runs cam_setup_edit with the setup's
-// patterns, one undo step; the model refuses in words what cannot be cut.
+// While the panel is open the view shows the copies and their stock's
+// outlines where the model puts them (cam_setup_work). OK runs
+// cam_setup_edit with the setup's patterns, one undo step; the model refuses
+// in words what cannot be cut.
 //
 // Messages a person sees say what is wrong in words; the log lines carry
 // the names and numbers UI tests read.
 #include "../MainWindow.hpp"
 #include "../framework/Json.hpp"
 
+#include <array>
 #include <cmath>
+#include <exception>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include <QCoreApplication>
 #include <QJsonArray>
@@ -32,7 +42,14 @@
 #include "../browser/BrowserController.hpp"
 #include "../browser/BrowserPanel.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/Selection.hpp"
+#include "../framework/UserText.hpp"
+#include "../mcp/LogNames.hpp"
+#include "CamMessages.hpp"
 #include "CamPatterns.hpp"
+#include "CamStock.hpp"
+#include "CamTabPositions.hpp"
+#include "CamToolpaths.hpp"
 #include "CamUnitTexts.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
@@ -42,6 +59,8 @@
     QT_TRANSLATE_NOOP("Choice", "Along −X"), QT_TRANSLATE_NOOP("Choice", "Along −Y"),
     QT_TRANSLATE_NOOP("Choice", "As Set"),   QT_TRANSLATE_NOOP("Choice", "Order by Operation"),
     QT_TRANSLATE_NOOP("Choice", "Preserve Order"), QT_TRANSLATE_NOOP("Choice", "Order by Tool"),
+    QT_TRANSLATE_NOOP("Choice", "Picked Direction"), QT_TRANSLATE_NOOP("Choice", "Directions"),
+    QT_TRANSLATE_NOOP("Choice", "Axis"),
 };
 
 namespace mitcad {
@@ -87,74 +106,178 @@ QStringList operationNames(const CommandState& state) {
   return names;
 }
 
-// The direction choices; "As Set" only for a pattern whose direction is
-// none of them (set through the model's commands), kept as it is. In the
-// interface language: the panel shows this list as it is (mitcad#3938).
-Choices directionChoices(const CommandState& state, const char* key) {
+// What Placement and the direction rows say.
+const QString kPlacement = QStringLiteral("placement");
+const QString kAroundAxis = QStringLiteral("axis");
+const QString kPicked = QStringLiteral("pick");
+const QString kRotateCopies = QStringLiteral("rotate_copies");
+
+bool roundAxis(const CommandState& state) { return state.choice(kPlacement) == kAroundAxis; }
+bool alongRows(const CommandState& state) { return !roundAxis(state); }
+// A work offset moves a program, it does not turn it.
+bool turnsCopies(const CommandState& state) { return roundAxis(state) && state.checked(kRotateCopies); }
+bool secondRows(const CommandState& state) { return alongRows(state) && state.checked(QStringLiteral("second")); }
+
+// One of the pattern's two directions: its inputs in the panel, its key in
+// the model and its place among the worked-out ones.
+struct Along {
+  const char* key;     // the choice, and the model's key
+  const char* pick;    // the pick in the view
+  const char* flip;    // its other way
+  const char* spacing; // the copies' spacing along it
+  const char* count;
+  int place;
+};
+constexpr Along kFirst{"direction", "direction_pick", "flip", "spacing", "count", 0};
+constexpr Along kSecond{"direction2", "direction2_pick", "flip2", "spacing2", "count2", 1};
+
+QString inputId(const char* name) { return QString::fromLatin1(name); }
+
+bool picksAlong(const CommandState& state, const Along& along) {
+  return (along.place == 0 ? alongRows(state) : secondRows(state)) && state.choice(inputId(along.key)) == kPicked;
+}
+
+// The edited pattern's `kind` as the setup has it.
+QJsonObject editedKind(const CommandState& state) {
+  return editedOf(state).value(QStringLiteral("kind")).toObject();
+}
+
+// The direction choices; "As Set" only for a pattern whose direction is in
+// numbers and none of them (set through the model's commands), kept as it
+// is. In the interface language: the panel shows this list as it is
+// (mitcad#3938).
+Choices directionChoices(const CommandState& state, const Along& along) {
   Choices choices{{QStringLiteral("x"), QCoreApplication::translate("Choice", "Along X")},
                   {QStringLiteral("y"), QCoreApplication::translate("Choice", "Along Y")},
                   {QStringLiteral("-x"), QCoreApplication::translate("Choice", "Along −X")},
-                  {QStringLiteral("-y"), QCoreApplication::translate("Choice", "Along −Y")}};
-  const QJsonObject kind = editedOf(state).value(QStringLiteral("kind")).toObject();
-  if (kind.contains(QLatin1String(key)) &&
-      cam::patternDirectionChoice(kind.value(QLatin1String(key)).toArray()) == QStringLiteral("other")) {
+                  {QStringLiteral("-y"), QCoreApplication::translate("Choice", "Along −Y")},
+                  {kPicked, QCoreApplication::translate("Choice", "Picked Direction")}};
+  if (cam::patternDirectionChoice(editedKind(state).value(QLatin1String(along.key)), QString()) ==
+      QStringLiteral("other")) {
     choices.append({QStringLiteral("other"), QCoreApplication::translate("Choice", "As Set")});
   }
   return choices;
 }
 
-QJsonArray directionOf(const CommandState& state, const QString& input, const char* key) {
-  const QString choice = state.choice(input);
-  if (choice == QStringLiteral("other")) {
-    return editedOf(state).value(QStringLiteral("kind")).toObject().value(QLatin1String(key)).toArray();
+// A pick as the model keeps it: its reference, in the occurrence it was
+// picked in.
+QJsonObject pickFields(const SelectionItem& item) {
+  QJsonObject fields{{QStringLiteral("at"), item.reference()}};
+  if (!item.occurrence.isEmpty()) {
+    fields.insert(QStringLiteral("occurrence"), item.occurrence);
   }
-  return cam::patternDirection(choice);
+  return fields;
 }
 
-// The stock's size along a direction plus 10 mm: the spacing the model
-// takes when the field is empty (core/model/src/cam/pattern.rs's
-// auto_spacing).
-// The stock's size along a direction (mm), none when not known.
-std::optional<double> stockSizeAlong(const CommandState& state, const QString& input, const char* key) {
+// A stored pick in its selection row; none for a direction or an axis in
+// numbers.
+void loadPick(CommandState& state, const QString& input, const QJsonValue& stored, const CommandContext& context) {
+  const QJsonObject fields = stored.toObject();
+  const QJsonValue at = fields.value(QStringLiteral("at"));
+  const QString occurrence = fields.value(QStringLiteral("occurrence")).toString();
+  if (fields.isEmpty()) {
+    return;
+  }
+  // A place or an axis of its own (its sketch or construction geometry went
+  // into a component above) stays picked, so that OK keeps it.
+  SelectionItem item = cam::placeItem(at, occurrence);
+  if (!item.isValid()) {
+    item = cmd::itemOf(at, context);
+    item.occurrence = occurrence;
+  }
+  if (!item.isValid()) {
+    item = fixedDirectionItem(at, occurrence);
+  }
+  if (item.isValid()) {
+    state.setItems(input, Selection{item});
+  }
+}
+
+// The direction as the model keeps it: numbers for the work axes, a pick's
+// reference; null for a pick not made.
+QJsonValue directionFields(const CommandState& state, const Along& along) {
+  const QString choice = state.choice(inputId(along.key));
+  if (choice == QStringLiteral("other")) {
+    return editedKind(state).value(QLatin1String(along.key));
+  }
+  if (choice != kPicked) {
+    return cam::patternDirection(choice);
+  }
+  const Selection& picks = state.items(inputId(along.pick));
+  if (picks.isEmpty()) {
+    return QJsonValue(QJsonValue::Null);
+  }
+  QJsonObject fields = pickFields(picks.first());
+  if (state.checked(inputId(along.flip))) {
+    fields.insert(QStringLiteral("flip"), true);
+  }
+  return fields;
+}
+
+// The direction in the work X and Y (of unit length): a picked one's as the
+// panel's preview has it (`row`); none while it is not known.
+std::optional<std::array<double, 2>> unitAlong(const CommandState& state, const QJsonObject& row, const Along& along) {
+  const QJsonArray direction =
+      state.choice(inputId(along.key)) == kPicked
+          ? row.value(QStringLiteral("directions")).toArray().at(along.place).toArray()
+          : directionFields(state, along).toArray();
+  const double x = direction.at(0).toDouble();
+  const double y = direction.at(1).toDouble();
+  const double length = std::hypot(x, y);
+  if (direction.size() < 2 || !(length > 1e-12)) {
+    return std::nullopt;
+  }
+  return std::array<double, 2>{x / length, y / length};
+}
+
+// The stock's size along the work X and Y (mm), none when not known.
+std::optional<std::array<double, 2>> stockSize(const CommandState& state) {
   const QJsonObject work = setupOf(state).value(QStringLiteral("work")).toObject();
   const QJsonArray min = work.value(QStringLiteral("stock_min")).toArray();
   const QJsonArray max = work.value(QStringLiteral("stock_max")).toArray();
   if (min.size() < 2 || max.size() < 2) {
     return std::nullopt;
   }
-  const QJsonArray direction = directionOf(state, input, key);
-  const double x = direction.at(0).toDouble();
-  const double y = direction.at(1).toDouble();
-  const double length = std::hypot(x, y);
-  if (!(length > 1e-12)) {
-    return std::nullopt;
+  return std::array<double, 2>{max.at(0).toDouble() - min.at(0).toDouble(),
+                               max.at(1).toDouble() - min.at(1).toDouble()};
+}
+
+// The stock's size along the direction plus 10 mm: the spacing the model
+// takes when the field is empty (core/model/src/cam/pattern.rs's
+// auto_spacing).
+QString autoSpacing(const CommandState& state, const QJsonObject& row, const CommandContext& context,
+                    const Along& along) {
+  const auto size = stockSize(state);
+  const auto unit = unitAlong(state, row, along);
+  if (!size || !unit) {
+    return {};
   }
-  return std::abs(x / length) * (max.at(0).toDouble() - min.at(0).toDouble()) +
-         std::abs(y / length) * (max.at(1).toDouble() - min.at(1).toDouble());
+  return cmd::lengthText(std::abs((*unit)[0]) * (*size)[0] + std::abs((*unit)[1]) * (*size)[1] + 10.0, context);
 }
 
-QString autoSpacing(const CommandState& state, const CommandContext& context, const QString& input, const char* key) {
-  const std::optional<double> size = stockSizeAlong(state, input, key);
-  return size ? cmd::lengthText(*size + 10.0, context) : QString();
-}
-
-// The spacings typed closer than the stock is wide (their copies' stock
-// overlaps), each with its fix (idea A1): the field cleared,
-// so it takes the automatic spacing, the stock's size plus 10 mm.
-QStringList overlappingSpacings(const CommandState& state) {
+// The spacings typed so close that a copy's stock overlaps the next one's,
+// each with its fix (idea A1): the field cleared, so it takes the automatic
+// spacing, the stock's size plus 10 mm.
+QStringList overlappingSpacings(const CommandState& state, const QJsonObject& row) {
   QStringList ids;
-  const auto check = [&](const char* spacing, const char* direction, const char* count) {
-    const QString id = QString::fromLatin1(spacing);
-    const double value = state.value(id);
-    const std::optional<double> size = stockSizeAlong(state, QString::fromLatin1(direction), direction);
-    if (!state.text(id).trimmed().isEmpty() && std::isfinite(value) && size && value < *size - 1e-6 &&
-        state.value(QString::fromLatin1(count)) > 1.5) {
-      ids << id;
+  const auto size = stockSize(state);
+  if (!size || roundAxis(state)) {
+    return ids;
+  }
+  const auto check = [&](const Along& along) {
+    const QString spacing = inputId(along.spacing);
+    const double value = state.value(spacing);
+    const auto unit = unitAlong(state, row, along);
+    // Both ways across: a slanted row is clear as soon as one of them is.
+    if (!state.text(spacing).trimmed().isEmpty() && std::isfinite(value) && unit &&
+        value * std::abs((*unit)[0]) < (*size)[0] - 1e-6 && value * std::abs((*unit)[1]) < (*size)[1] - 1e-6 &&
+        state.value(inputId(along.count)) > 1.5) {
+      ids << spacing;
     }
   };
-  check("spacing", "direction", "count");
-  if (state.checked(QStringLiteral("second"))) {
-    check("spacing2", "direction2", "count2");
+  check(kFirst);
+  if (secondRows(state)) {
+    check(kSecond);
   }
   return ids;
 }
@@ -184,16 +307,20 @@ QJsonObject patternFields(const CommandState& state, const QString& unit, QStrin
     pattern.remove(QStringLiteral("name"));
   }
   pattern.insert(QStringLiteral("operations"), operationsOf(state));
-  const auto count = [&](const QString& id, const QString& label) -> int {
+  const auto refuse = [&](const QString& words, const QString& about) {
+    if (why->isEmpty()) {
+      *why = words;
+      *input = about;
+    }
+  };
+  // A whole number, or an expression kept so that it follows its parameters.
+  const auto count = [&](const QString& id, const QString& label) -> QJsonValue {
     const double value = state.value(id);
     if (!std::isfinite(value) || value < 1.0 || std::abs(value - std::round(value)) > 1e-9) {
-      if (why->isEmpty()) {
-        *why = MainWindow::tr("%1: give a whole number of copies, 1 or more.").arg(label);
-        *input = id;
-      }
-      return 1;
+      refuse(MainWindow::tr("%1: give a whole number of copies, 1 or more.").arg(label), id);
+      return QJsonValue(QJsonValue::Null);
     }
-    return static_cast<int>(std::lround(value));
+    return cam::patternQuantity(state.expression(id));
   };
   const auto spacing = [&](const QString& id, const QString& label) -> QJsonValue {
     if (state.text(id).trimmed().isEmpty()) {
@@ -201,28 +328,57 @@ QJsonObject patternFields(const CommandState& state, const QString& unit, QStrin
     }
     const double value = state.value(id);
     if (!std::isfinite(value) || value <= 0.0) {
-      if (why->isEmpty()) {
-        *why = cam::spacingProblem(label, unit);
-        *input = id;
-      }
+      refuse(cam::spacingProblem(label, unit), id);
       return QJsonValue(QJsonValue::Null);
     }
     return state.expression(id);
   };
-  const bool grid = state.checked(QStringLiteral("second"));
-  QJsonObject kind{{QStringLiteral("type"), grid ? QStringLiteral("grid") : QStringLiteral("linear")},
-                   {QStringLiteral("direction"), directionOf(state, QStringLiteral("direction"), "direction")},
-                   {QStringLiteral("count"), count(QStringLiteral("count"), MainWindow::tr("Quantity"))}};
-  const QJsonValue first = spacing(QStringLiteral("spacing"), MainWindow::tr("Spacing"));
-  if (!first.isNull()) {
-    kind.insert(QStringLiteral("spacing"), first);
-  }
-  if (grid) {
-    kind.insert(QStringLiteral("direction2"), directionOf(state, QStringLiteral("direction2"), "direction2"));
-    kind.insert(QStringLiteral("count2"), count(QStringLiteral("count2"), MainWindow::tr("Quantity 2")));
-    const QJsonValue second = spacing(QStringLiteral("spacing2"), MainWindow::tr("Spacing 2"));
-    if (!second.isNull()) {
-      kind.insert(QStringLiteral("spacing2"), second);
+  QJsonObject kind;
+  if (roundAxis(state)) {
+    kind.insert(QStringLiteral("type"), QStringLiteral("circular"));
+    const Selection& axis = state.items(QStringLiteral("axis"));
+    const QJsonValue asSet = editedKind(state).value(QStringLiteral("axis"));
+    if (!axis.isEmpty()) {
+      kind.insert(QStringLiteral("axis"), pickFields(axis.first()));
+    } else if (asSet.isArray()) {
+      kind.insert(QStringLiteral("axis"), asSet);
+    } else {
+      refuse(MainWindow::tr("Axis: pick a round edge, a cylinder's face, an axis or a point."),
+             QStringLiteral("axis"));
+    }
+    kind.insert(QStringLiteral("count"), count(QStringLiteral("count"), MainWindow::tr("Quantity")));
+    const QString angle = QStringLiteral("angle");
+    if (!std::isfinite(state.value(angle))) {
+      refuse(MainWindow::tr("Total Angle: give an angle, 360° for a full circle."), angle);
+    } else if (!cam::isFullCircle(state.text(angle))) {
+      kind.insert(angle, state.expression(angle));
+    }
+    if (!state.checked(kRotateCopies)) {
+      kind.insert(kRotateCopies, false);
+    }
+  } else {
+    const auto direction = [&](const Along& along, const QString& refusal) {
+      const QJsonValue fields = directionFields(state, along);
+      if (fields.isNull()) {
+        refuse(refusal, inputId(along.pick));
+      }
+      kind.insert(inputId(along.key), fields);
+    };
+    const bool grid = secondRows(state);
+    kind.insert(QStringLiteral("type"), grid ? QStringLiteral("grid") : QStringLiteral("linear"));
+    direction(kFirst, MainWindow::tr("Direction 1: pick a straight edge, a sketch line, an axis or a flat face."));
+    kind.insert(QStringLiteral("count"), count(QStringLiteral("count"), MainWindow::tr("Quantity")));
+    const QJsonValue first = spacing(QStringLiteral("spacing"), MainWindow::tr("Spacing"));
+    if (!first.isNull()) {
+      kind.insert(QStringLiteral("spacing"), first);
+    }
+    if (grid) {
+      direction(kSecond, MainWindow::tr("Direction 2: pick a straight edge, a sketch line, an axis or a flat face."));
+      kind.insert(QStringLiteral("count2"), count(QStringLiteral("count2"), MainWindow::tr("Quantity 2")));
+      const QJsonValue second = spacing(QStringLiteral("spacing2"), MainWindow::tr("Spacing 2"));
+      if (!second.isNull()) {
+        kind.insert(QStringLiteral("spacing2"), second);
+      }
     }
   }
   pattern.insert(QStringLiteral("kind"), kind);
@@ -234,9 +390,8 @@ QJsonObject patternFields(const CommandState& state, const QString& unit, QStrin
   }
   QString skippedWhy;
   const QList<int> skipped = cam::skippedCopies(state.text(QStringLiteral("skipped")), &skippedWhy);
-  if (!skippedWhy.isEmpty() && why->isEmpty()) {
-    *why = skippedWhy;
-    *input = QStringLiteral("skipped");
+  if (!skippedWhy.isEmpty()) {
+    refuse(skippedWhy, QStringLiteral("skipped"));
   }
   if (skipped.isEmpty()) {
     pattern.remove(QStringLiteral("skipped"));
@@ -247,7 +402,7 @@ QJsonObject patternFields(const CommandState& state, const QString& unit, QStrin
     }
     pattern.insert(QStringLiteral("skipped"), numbers);
   }
-  if (state.checked(QStringLiteral("work_offsets"))) {
+  if (state.checked(QStringLiteral("work_offsets")) && !turnsCopies(state)) {
     pattern.insert(QStringLiteral("work_offsets"), true);
   } else {
     pattern.remove(QStringLiteral("work_offsets"));
@@ -271,7 +426,24 @@ CommandDef MainWindow::camPatternCommand() {
                   QStringLiteral("parts"),   QStringLiteral("grid"),   QStringLiteral("operation")};
   def.editedKind = QStringLiteral("CAM pattern");
   def.enabled = [this] { return !m_snapshot.camSetups.isEmpty(); };
-  const auto shownWithSecond = [](const CommandState& state) { return state.checked(QStringLiteral("second")); };
+  // The pattern as the preview worked it out: a picked direction's numbers.
+  const auto previewed = [this] { return m_camPatternPreview ? m_camPatternPreview->row : QJsonObject(); };
+  const auto pickInput = [](const Along& along, const QString& label) {
+    return selectionInput(inputId(along.pick), label,
+                          SelectKind::Axis | SelectKind::Edge | SelectKind::SketchCurve | SelectKind::Face |
+                              SelectKind::Plane,
+                          0, 1)
+        .withAccepts([](const SelectionItem& item) { return cmd::isStraightLine(item) || cmd::isPlanar(item); })
+        .withActiveWhenShown()
+        .withPicksWhileEmpty()
+        .withTooltip(tr("A straight edge, a sketch line, an axis or a flat face's normal, across the work Z"))
+        .withVisible([along](const CommandState& state) { return picksAlong(state, along); });
+  };
+  const auto pickFlip = [](const Along& along, const QString& label) {
+    return flipInput(inputId(along.flip), label)
+        .withTooltip(tr("Copies against the direction"))
+        .withVisible([along](const CommandState& state) { return picksAlong(state, along); });
+  };
   def.inputs = {
       noteInput(
           QStringLiteral("operations"),
@@ -291,38 +463,68 @@ CommandDef MainWindow::camPatternCommand() {
           },
           {}, tr("Operations")),
       textInput(QStringLiteral("name"), tr("Name")).withTooltip(tr("Empty: Pattern")),
+      choiceInput(kPlacement, tr("Placement"),
+                  {{QStringLiteral("directions"), QStringLiteral("Directions")}, {kAroundAxis, QStringLiteral("Axis")}},
+                  QStringLiteral("directions"))
+          .withTooltip(tr("Directions: a row or a grid of copies; Axis: copies round an axis")),
       choiceInput(QStringLiteral("direction"), tr("Direction 1"), {}, QStringLiteral("x"))
-          .withChoices([](const CommandState& state) { return directionChoices(state, "direction"); })
-          .withTooltip(tr("Along the setup's work X or Y")),
+          .withChoices([](const CommandState& state) { return directionChoices(state, kFirst); })
+          .withTooltip(tr("Along the setup's work X or Y, or a direction you pick"))
+          .withVisible(alongRows),
+      pickInput(kFirst, tr("Reference")),
+      pickFlip(kFirst, tr("Flip")),
+      selectionInput(QStringLiteral("axis"), tr("Axis"), cmd::kAxisKinds | cmd::kPointKinds, 0, 1)
+          .withAccepts([](const SelectionItem& item) { return cmd::isAxial(item) || cmd::isPointLike(item); })
+          .withActiveWhenShown()
+          .withPicksWhileEmpty()
+          .withTooltip(tr("A round edge, a cylinder's face or an axis along the work Z, or a point it goes through"))
+          .withVisible(roundAxis),
       valueInput(QStringLiteral("count"), tr("Quantity"), ValueKind::Unitless, QStringLiteral("2"))
-          .withTooltip(tr("How many copies along it, the operations where they are counted as the first")),
+          .withStepMinimum(1)
+          .withTooltip(tr("How many copies along it, the operations where they are counted as the first"))
+          .withTooltipFor([](const CommandState& state) {
+            return roundAxis(state)
+                       ? MainWindow::tr("How many about the axis, the operations where they are counted as the first")
+                       : MainWindow::tr("How many copies along it, the operations where they are counted as the first");
+          }),
+      valueInput(QStringLiteral("angle"), tr("Total Angle"), ValueKind::Angle, QStringLiteral("360 deg"))
+          .withTooltip(tr("The angle the copies spread over; a full turn spaces them evenly; below 0: clockwise"))
+          .withVisible(roundAxis),
+      checkInput(kRotateCopies, tr("Rotate Copies"), true)
+          .withTooltip(tr("Each copy turned about the axis; off: only moved, as parts all clamped the same way"))
+          .withVisible(roundAxis),
       valueInput(QStringLiteral("spacing"), tr("Spacing"), ValueKind::Length, QString())
-          .withAuto([](const CommandState& state, const CommandContext& context) {
-            return autoSpacing(state, context, QStringLiteral("direction"), "direction");
+          .withAuto([previewed](const CommandState& state, const CommandContext& context) {
+            return autoSpacing(state, previewed(), context, kFirst);
           })
           .withTooltip(cam::copySpacingTooltip(QStringLiteral("mm")))
-          .withTooltipFor([this](const CommandState&) { return cam::copySpacingTooltip(lengthUnit()); }),
+          .withTooltipFor([this](const CommandState&) { return cam::copySpacingTooltip(lengthUnit()); })
+          .withVisible(alongRows),
       checkInput(QStringLiteral("second"), tr("Second Direction"))
-          .withTooltip(tr("Copies along a second direction too: a grid of parts")),
+          .withTooltip(tr("Copies along a second direction too: a grid of parts"))
+          .withVisible(alongRows),
       choiceInput(QStringLiteral("direction2"), tr("Direction 2"), {}, QStringLiteral("y"))
-          .withChoices([](const CommandState& state) { return directionChoices(state, "direction2"); })
-          .withTooltip(tr("The second direction: along the setup's work X or Y"))
-          .withVisible(shownWithSecond),
+          .withChoices([](const CommandState& state) { return directionChoices(state, kSecond); })
+          .withTooltip(tr("The second direction: along the setup's work X or Y, or one you pick"))
+          .withVisible(secondRows),
+      pickInput(kSecond, tr("Reference 2")),
+      pickFlip(kSecond, tr("Flip 2")),
       valueInput(QStringLiteral("count2"), tr("Quantity 2"), ValueKind::Unitless, QStringLiteral("2"))
+          .withStepMinimum(1)
           .withTooltip(tr("How many rows along the second direction, the first row counted"))
-          .withVisible(shownWithSecond),
+          .withVisible(secondRows),
       valueInput(QStringLiteral("spacing2"), tr("Spacing 2"), ValueKind::Length, QString())
-          .withAuto([](const CommandState& state, const CommandContext& context) {
-            return autoSpacing(state, context, QStringLiteral("direction2"), "direction2");
+          .withAuto([previewed](const CommandState& state, const CommandContext& context) {
+            return autoSpacing(state, previewed(), context, kSecond);
           })
           .withTooltip(cam::rowSpacingTooltip(QStringLiteral("mm")))
           .withTooltipFor([this](const CommandState&) { return cam::rowSpacingTooltip(lengthUnit()); })
-          .withVisible(shownWithSecond),
+          .withVisible(secondRows),
       noteInput(
           QStringLiteral("spacing_fix"),
-          [](const CommandState& state) {
+          [previewed](const CommandState& state) {
             InputNote note;
-            const QStringList ids = overlappingSpacings(state);
+            const QStringList ids = overlappingSpacings(state, previewed());
             if (ids.isEmpty()) {
               return note;
             }
@@ -335,8 +537,8 @@ CommandDef MainWindow::camPatternCommand() {
             return note;
           },
           nullptr)
-          .withNoteEdit([](int action, CommandState& state, const CommandContext&) {
-            const QStringList ids = overlappingSpacings(state);
+          .withNoteEdit([previewed](int action, CommandState& state, const CommandContext&) {
+            const QStringList ids = overlappingSpacings(state, previewed());
             if (action < 0 || action >= ids.size()) {
               return;
             }
@@ -352,11 +554,37 @@ CommandDef MainWindow::camPatternCommand() {
           .withHeading(tr("More"))
           .withTooltip(tr("By operation: each on all copies, then the next; Preserve: copy by copy; By tool: grouped by tool")),
       textInput(QStringLiteral("skipped"), tr("Skipped Copies"))
-          .withTooltip(tr("Copies not cut, by number (like 3, 5): numbered along Direction 1, row by row along "
-                          "Direction 2")),
+          .withTooltip(tr("Copies not cut, by number, like 3, 5: numbered along Direction 1, row by row along "
+                          "Direction 2"))
+          .withTooltipFor([](const CommandState& state) {
+            return roundAxis(state)
+                       ? MainWindow::tr("Copies not cut, by number, like 3, 5: numbered round the axis the way the "
+                                        "angle goes")
+                       : MainWindow::tr("Copies not cut, by number, like 3, 5: numbered along Direction 1, row by row "
+                                        "along Direction 2");
+          }),
       checkInput(QStringLiteral("work_offsets"), tr("Work Offset per Copy"))
-          .withTooltip(tr("Each copy in its own work offset (G55, G56 …) with the first copy's coordinates")),
+          .withTooltip(tr("Each copy in its own work offset, G55, G56 and so on, with the first copy's coordinates"))
+          .withTooltipFor([](const CommandState& state) {
+            return turnsCopies(state)
+                       ? MainWindow::tr("Not with Rotate Copies: a work offset moves a copy but does not turn it")
+                       : MainWindow::tr("Each copy in its own work offset, G55, G56 and so on, with the first copy's "
+                                        "coordinates");
+          })
+          .withEnabled([](const CommandState& state) { return !turnsCopies(state); }),
   };
+  // An axis in numbers (set through the model's commands) is kept while
+  // none is picked.
+  for (InputDef& input : def.inputs) {
+    if (input.id == QStringLiteral("axis")) {
+      input.emptyShows = [](const CommandState& state) {
+        const bool asSet = editedKind(state).value(QStringLiteral("axis")).isArray();
+        return std::make_pair(asSet ? QCoreApplication::translate("Choice", "As Set") : QString(), QColor());
+      };
+    }
+  }
+  // The empty spacings' values and the overlap note follow the preview.
+  def.autoTextsFollowInputs = true;
   const auto fill = [](CommandState& state, const CommandContext& context) {
     const QJsonObject pattern = editedOf(state);
     state.setText(QStringLiteral("name"), pattern.value(QStringLiteral("name")).toString());
@@ -364,20 +592,31 @@ CommandDef MainWindow::camPatternCommand() {
     if (kind.isEmpty()) {
       return;
     }
-    state.setChoice(QStringLiteral("direction"),
-                    kind.contains(QStringLiteral("direction"))
-                        ? cam::patternDirectionChoice(kind.value(QStringLiteral("direction")).toArray())
-                        : QStringLiteral("x"));
-    state.setText(QStringLiteral("count"), QString::number(kind.value(QStringLiteral("count")).toInt(2)));
+    const QString type = kind.value(QStringLiteral("type")).toString();
+    const auto loadDirection = [&](const Along& along, const QString& none) {
+      const QJsonValue stored = kind.value(QLatin1String(along.key));
+      state.setChoice(inputId(along.key), cam::patternDirectionChoice(stored, none));
+      state.setChecked(inputId(along.flip), stored.toObject().value(QStringLiteral("flip")).toBool());
+      loadPick(state, inputId(along.pick), stored, context);
+    };
+    loadDirection(kFirst, QStringLiteral("x"));
+    if (type == QStringLiteral("circular")) {
+      state.setChoice(kPlacement, kAroundAxis);
+      loadPick(state, QStringLiteral("axis"), kind.value(QStringLiteral("axis")), context);
+      const QJsonValue angle = kind.value(QStringLiteral("angle"));
+      state.setText(QStringLiteral("angle"),
+                    angle.isString()
+                        ? angle.toString()
+                        : QString::number(angle.toDouble(360.0), 'g', 12) + QStringLiteral(" deg"));
+      state.setChecked(kRotateCopies, kind.value(kRotateCopies).toBool(true));
+    }
+    state.setText(QStringLiteral("count"), cam::patternQuantityText(kind.value(QStringLiteral("count"))));
     loadSpacing(state, QStringLiteral("spacing"), kind.value(QStringLiteral("spacing")), context);
-    const bool grid = kind.value(QStringLiteral("type")).toString() == QStringLiteral("grid");
+    const bool grid = type == QStringLiteral("grid");
     state.setChecked(QStringLiteral("second"), grid);
     if (grid) {
-      state.setChoice(QStringLiteral("direction2"),
-                      kind.contains(QStringLiteral("direction2"))
-                          ? cam::patternDirectionChoice(kind.value(QStringLiteral("direction2")).toArray())
-                          : QStringLiteral("y"));
-      state.setText(QStringLiteral("count2"), QString::number(kind.value(QStringLiteral("count2")).toInt(2)));
+      loadDirection(kSecond, QStringLiteral("y"));
+      state.setText(QStringLiteral("count2"), cam::patternQuantityText(kind.value(QStringLiteral("count2"))));
       loadSpacing(state, QStringLiteral("spacing2"), kind.value(QStringLiteral("spacing2")), context);
     }
     const QString order = pattern.value(QStringLiteral("order")).toString();
@@ -389,15 +628,11 @@ CommandDef MainWindow::camPatternCommand() {
                   cam::skippedCopiesText(pattern.value(QStringLiteral("skipped")).toArray()));
     state.setChecked(QStringLiteral("work_offsets"), pattern.value(QStringLiteral("work_offsets")).toBool());
   };
-  // A new pattern (Pattern… on Browser rows): the setup and the
-  // operations patternCamOperations left; started any other way, none (the
-  // panel says how).
+  // A new pattern: the setup and the operations patternCamOperations left
+  // (Add to New Pattern on Browser rows) or, from the toolbar or the search,
+  // those selected in the Browser, which startFeatureCommand read before the
+  // selection went (mitcad#7227); none: the panel says how.
   def.init = [this](CommandState& state, const CommandContext&) {
-    // From the toolbar or the search: the CAM operations selected in the
-    // Browser (one mill setup's, in its order).
-    if (m_camPatternStart.isEmpty()) {
-      m_camPatternStart = camPatternSelection();
-    }
     const QJsonObject place = m_camPatternStart;
     m_camPatternStart = QJsonObject();
     state.setObject(kSetup, place.value(QStringLiteral("setup")).toObject());
@@ -424,18 +659,128 @@ CommandDef MainWindow::camPatternCommand() {
       state.setObject(kSetup, now);
     }
   };
-  def.build = [](const CommandState& state, const CommandContext& context) -> Built {
+  def.build = [previewed](const CommandState& state, const CommandContext& context) -> Built {
     QString why;
     QString input;
     const QJsonObject fields = patternFields(state, context.lengthUnit(), &why, &input);
     if (!why.isEmpty()) {
       return Built::failure(why, input);
     }
-    return Built::of(fields);
+    // What the preview asks the model about.
+    return Built::of({{QStringLiteral("setup"), setupOf(state).value(QStringLiteral("id"))},
+                      {QStringLiteral("index"), placeOf(state)},
+                      {QStringLiteral("pattern"), fields},
+                      {QStringLiteral("overlap_said"), !overlappingSpacings(state, previewed()).isEmpty()}});
+  };
+  def.acceptPreview = [this](const QJsonObject& asked) { return previewCamPattern(asked); };
+  // Copies whose stock overlaps, where the spacings' own note does not say
+  // it: round an axis, or across a grid's slanted rows.
+  def.acceptWarning = [this] {
+    return !m_camPatternPreview || m_camPatternPreview->overlapSaid
+               ? QString()
+               : cam::camMessage(userText(str(m_camPatternPreview->row, "warning")), lengthUnit());
   };
   def.accept = [this](const CommandState& state, const CommandContext&) { return acceptCamPattern(state); };
   def.ended = [this](bool) { drawCamScene(); };
   return def;
+}
+
+QString MainWindow::previewCamPattern(const QJsonObject& asked) {
+  if (asked.isEmpty() && !m_camPatternPreview) {
+    return {};
+  }
+  m_camPatternPreview.reset();
+  QString refused;
+  if (!asked.isEmpty()) {
+    CamPatternPreview preview;
+    preview.setup = asked.value(QStringLiteral("setup")).toInt();
+    preview.index = asked.value(QStringLiteral("index")).toInt(-1);
+    preview.overlapSaid = asked.value(QStringLiteral("overlap_said")).toBool();
+    const QJsonArray patterns = cam::patternsWith(m_snapshot.camSetup(preview.setup), preview.index,
+                                                  asked.value(QStringLiteral("pattern")).toObject());
+    try {
+      const QJsonObject answer = query({{QStringLiteral("query"), QStringLiteral("cam_setup_work")},
+                                        {QStringLiteral("setup"), preview.setup},
+                                        {QStringLiteral("changes"),
+                                         QJsonObject{{QStringLiteral("patterns"), patterns}}}})
+                                     .toObject();
+      const QJsonObject work = answer.value(QStringLiteral("work")).toObject();
+      const QJsonArray rows = answer.value(QStringLiteral("patterns")).toArray();
+      preview.row = rows.at(preview.index < 0 ? rows.size() - 1 : preview.index).toObject();
+      // (A setup in error has no places to show; its row says why.)
+      refused = work.value(QStringLiteral("refused")).toBool() ? str(work, "error") : str(preview.row, "error");
+    } catch (const std::exception& e) {
+      refused = QString::fromUtf8(e.what());
+    }
+    if (refused.isEmpty() && !preview.row.isEmpty()) {
+      QStringList places;
+      for (const cam::CopyPlace& place : cam::copyPlaces(preview.row)) {
+        QString words = QStringLiteral("(%1, %2)").arg(cam::shortNumber(place.x), cam::shortNumber(place.y));
+        if (place.turn != 0.0) {
+          words += QStringLiteral(" turned %1").arg(cam::shortNumber(place.turn));
+        }
+        places << words;
+      }
+      qInfo().noquote() << QStringLiteral("CAM pattern preview: %1; copies at %2")
+                               .arg(cam::patternWords(preview.row),
+                                    places.isEmpty() ? QStringLiteral("none") : places.join(QStringLiteral(", ")));
+      m_camPatternPreview = preview;
+    } else if (!refused.isEmpty()) {
+      qInfo().noquote() << QStringLiteral("CAM pattern preview refused: %1").arg(logname::text(refused));
+    }
+  }
+  placeCamCopies();
+  drawCamScene();
+  return refused.isEmpty() ? QString() : cam::camMessage(userText(refused), lengthUnit());
+}
+
+int MainWindow::placeCamCopies() {
+  m_camCopyLines.clear();
+  int drawn = 0;
+  for (const QJsonValue& entry : m_snapshot.camSetups) {
+    const QJsonObject setup = entry.toObject();
+    const int setupId = setup.value(QStringLiteral("id")).toInt();
+    const QJsonObject work = setup.value(QStringLiteral("work")).toObject();
+    const cam::WorkFrame frame = cam::WorkFrame::of(work);
+    if (!frame.valid) {
+      continue;
+    }
+    const bool previewed = m_camPatternPreview && m_camPatternPreview->setup == setupId;
+    QJsonArray patterns = setup.value(QStringLiteral("patterns")).toArray();
+    if (previewed) {
+      const int index = m_camPatternPreview->index;
+      if (index >= 0 && index < patterns.size()) {
+        patterns.replace(index, m_camPatternPreview->row);
+      } else {
+        patterns.append(m_camPatternPreview->row);
+      }
+      // The stock at each copy, the pattern being placed.
+      const cam::UncutStock stock = cam::uncutStock(work);
+      for (const cam::CopyPlace& place : cam::copyPlaces(m_camPatternPreview->row)) {
+        cam::appendCopy(stock.edges, frame, place, m_camCopyLines);
+      }
+    }
+    for (const QJsonValue& value : patterns) {
+      const QJsonObject pattern = value.toObject();
+      if (pattern.value(QStringLiteral("suppressed")).toBool()) {
+        continue;
+      }
+      const std::vector<cam::CopyPlace> places = cam::copyPlaces(pattern);
+      const QJsonArray members = pattern.value(QStringLiteral("operations")).toArray();
+      for (const CamLines& lines : m_camLines) {
+        if (lines.setup != setupId || !members.contains(QJsonValue(lines.operation))) {
+          continue;
+        }
+        for (const cam::CopyPlace& place : places) {
+          for (const std::vector<float>* part : {&lines.lines.feeds, &lines.lines.entries, &lines.lines.ramps}) {
+            cam::appendCopy(*part, frame, place, m_camCopyLines);
+          }
+          ++drawn;
+        }
+      }
+    }
+  }
+  return drawn;
 }
 
 bool MainWindow::acceptCamPattern(const CommandState& state) {
@@ -450,11 +795,14 @@ bool MainWindow::acceptCamPattern(const CommandState& state) {
   // The setup as it is now: its other patterns as they are.
   const QJsonObject setup = m_snapshot.camSetup(setupId);
   const int place = placeOf(state);
+  // The design draws the copies from here on, not the preview.
+  const std::optional<CamPatternPreview> preview = std::exchange(m_camPatternPreview, std::nullopt);
   if (!runModelCommand({{QStringLiteral("cmd"), QStringLiteral("cam_setup_edit")},
                         {QStringLiteral("setup"), setupId},
                         {QStringLiteral("changes"),
                          QJsonObject{{QStringLiteral("patterns"), cam::patternsWith(setup, place, pattern)}}}})) {
-    qInfo().noquote() << QStringLiteral("CAM pattern refused: %1").arg(m_lastError);
+    m_camPatternPreview = preview;
+    qInfo().noquote() << QStringLiteral("CAM pattern refused: %1").arg(logname::text(m_lastError));
     return false;
   }
   m_camCurrentSetup = setupId;

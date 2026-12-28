@@ -29,7 +29,7 @@ on a mesh's triangles, the outlines), `core/model/src/exchange/support_marks.rs`
 | `regions` | 1 to 100 regions, in order; a later region overrides an earlier one where they overlap |
 | `regions[].state` | `enforcer` or `blocker` |
 | `regions[].faces` | whole faces of the body by their names (they follow the design's changes as other features' faces do) |
-| `regions[].profiles` | sketch profiles (`{"sketch", "region"}`, of a sketch of the body's own component) projected along the sketch's normal onto the body |
+| `regions[].profiles` | sketch profiles (`{"sketch", "region"}`, of a sketch of the body's own component; `r{t<n>}` a whole text's letters) projected along the sketch's normal onto the body |
 
 A region needs faces, profiles or both; with both it takes what its
 profiles cover of its faces (a sketch profile projected onto a face). A
@@ -123,7 +123,8 @@ triangles, both read back by MitCad's 3MF reader; the body unchanged;
 a plain 3MF, Cura, STL and OBJ without marks; the feature suppressed marks
 nothing; a profile marks the bottom triangle under it and, its circle
 made larger, both after the recompute; the preview's `support_outlines`;
-the refusals), `core/model-leaves/src/mesh_tools/support_marks.rs` (faces, a
+a whole text's letters, followed as the text changes; the refusals),
+`core/model-leaves/src/mesh_tools/support_marks.rs` (faces, a
 later region, profiles above, below and through a box, a hole, faces
 with profiles, the outlines), `core/model/src/features/support_regions.rs`
 (the definition's checks and file form), `core/3mf/src/paint.rs` (the
@@ -372,8 +373,7 @@ print, not a bought one (bought bearings are library parts). The
 application's Bearing panel makes them
 ([app/COMMANDS.md](../../../../app/COMMANDS-2.md#notes-on-particular-commands)).
 Tests: `features::printable_bearing_tests`, `tools/cli/tests/bearings.json`
-(`cli.bearings`, and `cli.bearings_3mf`: the 608's bodies as the parts of
-one 3MF object).
+(`cli.bearings`).
 
 ```json
 {"type": "printable_bearing", "element": "dumbbell", "size": "608", "plane": "xy", "center": [0, 0],
@@ -832,7 +832,7 @@ is no command of its own:
 |---|---|---|
 | `print_profiles` | | the design's profiles: their fields (without `raw`), `raw_slicers`, `chosen_by` (the owners that chose each) |
 | `print_settings` | `body` (uid or name) with `occurrence` (the path that places it), or `occurrence` (a path), or `component`; the root's when none is given; `plate` (a [print plate](#print-plates)'s id or name: the settings on that plate; left out, a body's or an occurrence's own plate) | `levels` (`owner`, `level`, `name`: nearest first), `plate` (`{id, name}` of the plate it prints on, null without plates), `printer` and `process`: `profile` (`id`, `name`, `owner`, `level`, `owner_name`: the nearest chosen) and `values`, `filament`: `material` (`id`, `name`), `appearance` (the one it prints with: its own, else that of the component whose default material it is made of, else the material's default), `variant` (`{"printer", "nozzle", "label", "match"}`, `label` "Bench X, 0.4 mm nozzle", `match` `exact` or `printer`; null: the base), `variants` (how many the material has) and `values`; each value `key`, `name`, `value`, `text`, `unit`, `from` (`property`: `owner`, `level`, `owner_name`; `profile`: `profile`, `profile_name`, `owner`, `level`, `owner_name`; `material`: `material`, `material_name`; `plate`: `plate`, `level` `plate`, `owner_name`), and `variant` (its label) for a value the variant gives; `slicer`: each slicer key's `slicer`, `key`, `value` and where it comes from |
-| `build_volume` | | the root's printer: `printer` (`id`, `name`) or null, `bed` (its outline moved so that its middle is on the origin; null without one), `excluded`, `height`, `shift` (what the bed was moved by), `outside`: the shown bodies whose box is beyond the bed's outline or height, below the bed or over an excluded area: `body`, `occurrence` (uids `O1/O4`), `name`, `path_name`, `min`, `max`, `reasons` |
+| `build_volume` | | the root's printer: `printer` (`id`, `name`) or null, `bed` (its outline moved so that its middle is on the origin; null without one), `excluded`, `height`, `shift` (what the bed was moved by), `outside`: the shown bodies (a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) only when a plate has it) whose box is beyond the bed's outline or height, below the bed or over an excluded area: `body`, `occurrence` (uids `O1/O4`), `name`, `path_name`, `min`, `max`, `reasons` |
 
 ### Print libraries
 
@@ -915,6 +915,25 @@ built-in (read-only) or the user's own, saved in a library or not yet.
   with `update_from_print_library`, the design's values kept with
   `decline_print_library_update` (asked again only when the library
   changes again). An edit made here keeps a declined change declined.
+- **Changed in the design.** The row of a design's copy of a library
+  item lists the settings in which the copy differs from that item as it
+  is now: `changes`, in the key table's order, each `{"key", "value",
+  "library"}` with the copy's and the library's value, null where one of
+  them does not set it (`[]`: no differences). The library's current
+  item counts, also when the design declined its newer version, so
+  `changes` and `changed` are independent of each other. Values are
+  compared as the key's values: 2 and 2.0 are the same. Only settings with
+  a plain name count (`print_keys`): not a slicer's own keys, a printer's
+  or a process's preset names per slicer, or a material's density and
+  color. A filament's `filament_settings_id` is compared slicer by slicer,
+  each difference an entry with its `slicer`. A row without a library item
+  (made in the design, imported into it, its library item deleted) and a
+  library's own row by place have no `changes`. To reset settings, give
+  `edit_print_profile`'s `values` or `edit_material`'s `filament` their
+  `library` values (null clears), all in one command and undo step; for
+  `filament_settings_id` give the whole object with that slicer's entry
+  replaced. Tests: `library_changes_7111_tests` (`core/model-tests/print`)
+  and `library_changes::tests`.
 - **Deleted from its library.** `delete_material` and
   `delete_print_profile` with `library` remove the item's file. A design
   copy that bodies or components use (a material) or an owner chose (a
@@ -955,7 +974,7 @@ are in their rows above):
 
 | Query | Fields | Result |
 |---|---|---|
-| `library_items` | `kind` (`material`, `printer` or `process`), `project`, `by_place` (see *By place* below) | `items`, each row: `kind`, `id` (where it lives: the library's id, else the design's), `name`, `place` (`mitcad`, `user`, `project`, `design`), `library` (`base`, `user`, `project`; null for a built-in material and the design's own: give its id alone), `read_only` (the `mitcad` place), `in_design` (the design's copy's id, null when it has none; a built-in material's own id), `changed` (the library item was changed elsewhere: see above), `chosen` (a profile the design, the root, chose), `item` (its fields: the design copy's when it has one, else the library's; a profile's without `raw`); a material also `class` (`metal`, `plastic`, `fdm_plastic`, `resin`, `other`: `fdm_plastic` for a material with print settings, `filament` values, `slicer` keys or `variants`, whatever it stores; else the material's own; a material that stores no class is `metal` or `resin` when it is a built-in metal or resin or based on one, `plastic` when it is based on a built-in plastic, else `other`), `class_fixed` (true when print settings make it an FDM plastic: the Class cannot change) and `group`, its class's (`metals`, `plastics` (General Plastic), `fdm_plastics` with the filaments, `resins`, `wood`, `other`), `display_color`, `appearances` (every appearance it offers, its default first), `bodies` and `components` (that use the design's copy); a library material row also `carried_appearances` (`id`, `name`, `base_color`, `display_color`: the appearances its file carries, so that they are named and coloured before the design has them); a profile also `chosen_by` (the owners that chose the design's copy), the design's chosen one `overrides` (the owners below the root that set values of its set, `{owner, name, keys, values}`); for `printer` and `process` also `print_overrides`, the same owners whatever the design chose (also with Slicer default, when no row is chosen; the export writes their values all the same); a printer row also `bare_name`, `name_nozzle`, `printer_names`, `variant_printer` and `nozzle`, a process row `bare_name`, `for_printer` and `printers` (below); `problems` (library files that could not be read) |
+| `library_items` | `kind` (`material`, `printer` or `process`), `project`, `by_place` (see *By place* below) | `items`, each row: `kind`, `id` (where it lives: the library's id, else the design's), `name`, `place` (`mitcad`, `user`, `project`, `design`), `library` (`base`, `user`, `project`; null for a built-in material and the design's own: give its id alone), `read_only` (the `mitcad` place), `in_design` (the design's copy's id, null when it has none; a built-in material's own id), `changed` (the library item was changed elsewhere: see above), `changes` (only with a copy of a library item: the settings in which it differs from that item, see *Changed in the design* above), `chosen` (a profile the design, the root, chose), `item` (its fields: the design copy's when it has one, else the library's; a profile's without `raw`); a material also `class` (`metal`, `plastic`, `fdm_plastic`, `resin`, `other`: `fdm_plastic` for a material with print settings, `filament` values, `slicer` keys or `variants`, whatever it stores; else the material's own; a material that stores no class is `metal` or `resin` when it is a built-in metal or resin or based on one, `plastic` when it is based on a built-in plastic, else `other`), `class_fixed` (true when print settings make it an FDM plastic: the Class cannot change) and `group`, its class's (`metals`, `plastics` (General Plastic), `fdm_plastics` with the filaments, `resins`, `wood`, `other`), `display_color`, `other_names` (only of a material made from a European grade of the bundled dataset, whose `reference` it keeps: the grade's number, older names and American counterpart, by which a search finds it), `appearances` (every appearance it offers, its default first), `bodies` and `components` (that use the design's copy); a library material row also `carried_appearances` (`id`, `name`, `base_color`, `display_color`: the appearances its file carries, so that they are named and coloured before the design has them); a profile also `chosen_by` (the owners that chose the design's copy), the design's chosen one `overrides` (the owners below the root that set values of its set, `{owner, name, keys, values}`); for `printer` and `process` also `print_overrides`, the same owners whatever the design chose (also with Slicer default, when no row is chosen; the export writes their values all the same); a printer row also `bare_name`, `name_nozzle`, `printer_names`, `variant_printer` and `nozzle`, a process row `bare_name`, `for_printer` and `printers` (below); `problems` (library files that could not be read) |
 
 **The parts of a profile's name** (the 3D Print panel's Printer and
 Process picker). A printer row of `library_items` also gives
@@ -993,8 +1012,9 @@ where it lives and nowhere else, the managers' one list model:
 
 - first every item of the kind the design has (`place` `design`, `library`
   null), a copy of a library item too: its `source` names that item
-  (`library`, `place`, `id`, `name`) while the library has it, and its
-  `changed` says that the library item was changed elsewhere; `chosen`,
+  (`library`, `place`, `id`, `name`) while the library has it, its
+  `changed` says that the library item was changed elsewhere, and its
+  `changes` lists the settings in which the copy differs from it; `chosen`,
   `chosen_by`, `bodies` and `components` are the design's as above;
 - then each library item with its own fields, never its copy's: the
   project's (with `project`), the user's, then MitCad's (the built-in
@@ -1050,7 +1070,7 @@ slicer's presets are (below): from the slicer data folder the file lies
 in, else from the installed slicers' system presets (those of the
 dialect first); when none has its base, the values it inherits are
 reported as left out. The report's `log` has a line per filament,
-`Slicer import: <preset> inherits <chain>, colour <#RRGGBB|#RRGGBBAA|none>` (the
+`Slicer import: <preset> inherits <chain>, color <#RRGGBB|#RRGGBBAA|none>` (the
 chain the nearest first, `A > B`, a base not found as `C (missing)`,
 `nothing` when it inherits nothing); the application writes them to its
 log. Keys the map has become MitCad's values; other keys are
@@ -1367,7 +1387,8 @@ reports; exports of each dialect read back), `3mf.corpus` (real slicer
 projects under `MITCAD_3MF_CORPUS`, checked against their index rows and
 read back after an export; `docs/development.md`), `core.3mf`
 (`settings_go_with_the_model_and_read_back`),
-`tools/ui-print-settings-test.sh`.
+`tools/ui-print-settings-test.sh`,
+`tools/ui-print-settings-properties-test.sh`.
 
 ## Purge volumes
 
@@ -1440,7 +1461,7 @@ mm³, which the 3MF export writes for the slicers that keep one.
 
 | Query | Fields | Result |
 |---|---|---|
-| `purge_volumes` | `bodies` (uids of the bodies printed, in order; the design's when left out) | `multiplier`; `slots`: `{material, name, color, appearance, purge_into, purge_out, bodies}` (the export's slots, above; the values used: the material's own or its colour's); `volumes[from][to]`: `{computed, volume, edited}` (`volume` the one used, `edited` set by hand) |
+| `purge_volumes` | `bodies` (uids of the bodies printed, in order; the design's but a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) when left out) | `multiplier`; `slots`: `{material, name, color, appearance, purge_into, purge_out, bodies}` (the export's slots, above; the values used: the material's own or its colour's); `volumes[from][to]`: `{computed, volume, edited}` (`volume` the one used, `edited` set by hand) |
 | `purge_defaults` | `color` (`#RRGGBB`; mid grey when left out) | `{purge_into, purge_out}`: what a material of that colour without its own values takes (the material editor's empty fields) |
 
 The design file keeps the pairs set by hand as `"purge_volumes": [{"from",
@@ -1593,8 +1614,8 @@ Tests: `api::print_bed_tests` (a component of two bodies, each with a
 bed face: the plan lists both, a body placed three times turned
 differently three, one face none; either face chosen puts the piece on
 it at z = 0 with the bodies together, whole or not; the refusals),
-`tools/ui-print-test.sh` (3D Print asks, a click sends on that face, Esc
-as assembled).
+`tools/ui-print-bed-question-test.sh` (3D Print asks, a click sends on
+that face, Esc ends the question, Send as assembled).
 
 ## Centered, dropped and oriented on the bed
 
@@ -1921,7 +1942,8 @@ and `app.ui-macos-filament-appearance`. A library material without its
 own color: `library_own_colour_tests` (`core/model-tests/print`:
 renamed, its density and a print setting changed, each carrying the color
 made again; another missing default kept with a warning; a Duplicate; the
-design's copy taking the edit) and the Materials window's rename in
+design's copy taking the edit), the Materials window's density in
+`tools/ui-libraries-menu-test.sh` and its rename in
 `tools/ui-library-material-own-colour-test.sh` and
 `app.ui-windows-library-material-own-colour`.
 
@@ -1953,7 +1975,8 @@ print, with each plate's own settings.
   other exports. A body item keeps its rule (its first shown placement,
   else its first), so a hidden body put on a plate on purpose
   prints; an occurrence item prints its shown placements, all of them
-  when none is shown. The `print_plates` query, `plate_layout`, the
+  when none is shown. A wing that a wing structure stands in the place of
+  prints only by a body item of its own. The `print_plates` query, `plate_layout`, the
   export and Send to Slicer's plates follow.
 - **Layout:** automatic within each plate by the export's arranger ([Print
   bed faces](#print-bed-faces)): each piece on its print bed face (or by
@@ -2322,7 +2345,7 @@ cut or changed for it.
 | Query | Fields | Result |
 |---|---|---|
 | `filament_changes` | `plate` (id or name; the design's own schedule when left out), `trial` (one event as `set_filament_changes` takes it, not in the schedule: below) | `plate` (`{id, name}` or null), `inherited` (the plate takes the design's), `layer_height`, `first_layer_height` (the plate's process), `start` (the filament the plate starts with: its first body's `{material, appearance, name}`), `choices` (what a change can change to: each of the design's own materials in each appearance it offers, `{material, appearance, name, color}`; Send to Slicer's rows), `changes`: `[{height, kind, material, appearance, message, material_name, color, boundary, print_z, layer, source, place, at, body, places, left_out, warning, found_as, event}]` (`height` the height used: given, or worked out, null when left out; `boundary` the layer boundary it happens at, `print_z` what the slicer gets, `layer` that layer's number from 1; `source` `height`, `plane` or `face`; `place` where it is, in words: `10 mm`, `Plane3`, `a face of Body1`; `at`, `body` and a face's `places` for an event at a plane or face; `left_out` and its `warning` in words, `left_out` also for the earlier of two on one boundary; `found_as` a face an edit renamed, by the name it is found as; `event` the event as the schedule keeps it, to edit and set again; `error` for an unknown material), `notes`, `schedules`: `[{plate, name, events}]` of the whole design; with `trial` also `trial`: `{height, place, body, warning}` |
-| `filament_change_preview` | `bodies` (uids; every shown printed body when left out) | What Send to Slicer draws over the view while its Filament changes section is open: `bands` (`[{color: "#RRGGBB", triangles: [x, y, z, …]}]`, nine numbers per triangle, design mm: each shown placement cut at its plate's layer boundaries in the colours it prints with, as `print_colors`), `rings` (six numbers per segment: where each change's boundary crosses the placement), `notes` (events left out) |
+| `filament_change_preview` | `bodies` (uids; when left out every shown printed body, a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) only when a plate has it) | What Send to Slicer draws over the view while its Filament changes section is open: `bands` (`[{color: "#RRGGBB", triangles: [x, y, z, …]}]`, nine numbers per triangle, design mm: each shown placement cut at its plate's layer boundaries in the colours it prints with, as `print_colors`), `rings` (six numbers per segment: where each change's boundary crosses the placement), `notes` (events left out) |
 
 **A trial event.** The `filament_changes` query's `trial` is one event
 that is not in the schedule (Filament Change's plane or face picked,
@@ -2812,7 +2835,11 @@ orientation](#centered-dropped-and-oriented-on-the-bed)).
   orientation as a direction in the linked body's coordinates (a face by
   its outward normal there, as the linked body's faces are named anew),
   when the linked body has none of its own: one set on it in the holding
-  design stays when the link is read again.
+  design stays when the link is read again. A design linked as its one
+  component gives them in that component's coordinates, also where its root
+  turns the component; a link with its sketches made before that took the
+  direction as the root has it, and takes the right one when its file is
+  next read.
 
 The application: the Make tab's body card shows and sets it (**On the
 bed**, **Lay Flat**, [app/COMMANDS.md](../../../../app/COMMANDS.md)); the
@@ -2826,7 +2853,9 @@ face; a parameter of the design changed keeps the orientation, face and
 direction, and the export lays the new shape so; a print plate's layout;
 Print Analysis' direction), `core/model-tests/links/src/inserted_print_orientation_tests.rs`
 (a linked design brings a direction and a face as directions, one set
-here stays; a copy keeps both), `app/tests/print_analysis.cpp` (the
+here stays; a copy keeps both),
+`core/model-tests/analysis/src/thread_joint_placed_7255_tests.rs` (a linked
+design's one component turned in its root), `app/tests/print_analysis.cpp` (the
 overhang query without a direction), `tools/ui-make-card-lay-flat-test.sh`,
 `tools/ui-windows-make-card-lay-flat-test.ps1` and
 `tools/ui-macos-make-card-lay-flat-test.sh` (the shared script
@@ -3035,7 +3064,7 @@ before.
 
 Tests: `core/model-tests/print/src/infill_zones_6068_tests.rs` (every
 dialect written and read back, import, estimate, print settings),
-`core/3mf/src/tests.rs`, `cli.simulation_infill_zones`.
+`core/3mf/src/tests.rs`, `ui-simulate-optimize-infill`.
 
 ## Bodies sent as one part
 
@@ -3044,7 +3073,8 @@ One Part) writes the bodies as one part: a 3MF file's bodies are one
 object of one part with one mesh, an STL file's one mesh. The solid
 bodies, each at every placement written, are joined as Combine's Join
 joins them (the kernel's union, within the design's join tolerance when
-it has one); bodies that do not touch stay apart in the mesh, still one
+it has one, or the widest that a copied component of the bodies
+[keeps](solid-features.md#join-tolerance-of-imported-designs)); bodies that do not touch stay apart in the mesh, still one
 part. The join is the export's alone: the design's bodies and their
 shapes stay as they are. Mesh bodies, surface bodies and solids the union
 cannot take go into the part as they are (a body the union of all fails
@@ -3182,13 +3212,13 @@ it.
 
 | Kind | The faces |
 |---|---|
-| `holes` | of Hole features, and every hollow cylinder or cone that goes half way round its axis or more, whatever made it |
-| `threads` | of modeled threads, and faces with a cosmetic one, outside threads too, and the copies of such a face that the `threads` query lists |
-| `machine_elements` | of gears, pulleys, bearings, shaft splines and shaft grooves |
-| `fits_and_joints` | of snap fits, lips and grooves, finger joints, mortises and tenons, T-nut slots and wood joints |
+| `holes` | of Hole features, but not a face that is a plain one of the body too; and every hollow cylinder or cone that goes half way round its axis or more, whatever made it |
+| `threads` | of modeled threads, and faces with a cosmetic one, outside threads too, and the copies of such a face that the `threads` query lists; also those that a pattern or mirror of a cosmetic Thread feature alone puts it on ([A thread patterned alone](holes-machine-elements.md#a-thread-patterned-alone)), what the thread made of them, and what a pattern or mirror makes by repeating a Thread feature, modeled or cosmetic, with the feature of its face or alone (thread faces, end chamfers, undercuts, cones); the copies of all these with the body; and the crests of a modeled thread that lie on the face it is cut into, along the thread only (below). A flat face only when nothing but threads made it: not a plate's top, a hole's floor or a gear's side that the thread ends flush with |
+| `machine_elements` | of gears, pulleys, bearings, shaft splines and shaft grooves; not a flat face that is a plain one of the body too |
+| `fits_and_joints` | of snap fits, lips and grooves, finger joints, mortises and tenons, T-nut slots and wood joints; not a face that is a plain one of the body too |
 | `print_bed_face` | the body lies on as the export lays it on the bed |
-| `fillets_and_chamfers` | of fillets and chamfers |
-| `emboss` | of embosses |
+| `fillets_and_chamfers` | of fillets and chamfers, and what a pattern or mirror makes by repeating a Fillet or Chamfer feature on its copies; not a face that is a plain one of the body too |
+| `emboss` | of embosses; not a face that is a plain one of the body too |
 
 ```json
 {"cmd": "set_print_appearance", "uid": "F1.b0", "setting": {"depth": 0.4, "faces": ["F1:top"]}}
@@ -3201,6 +3231,27 @@ it.
   features that made a face (through patterns, mirrors and splits) and its
   geometry, so a hole added after the setting stays smooth. Only planes
   and cylinders have relief; the others stay smooth whatever is excluded.
+- **A modeled thread's crests** may be the face the thread is cut into
+  itself (an M10x1.5 without a class on a 10 mm shaft), one face with the
+  plain part of the shaft where the thread goes along some of it. With
+  `threads` excluded such a face is smooth from one end of the thread's
+  grooves to the other and has relief on the rest. It counts among `relief`
+  and among `kinds`' `threads`; its triangles in `mesh` are in the groups
+  `smooth` and `relief`. A face that is crests only is `left_out`.
+- **Flush faces.** Where a feature's own face lies flush with a face of the
+  body the two are one face, with the names of both features, and it has
+  relief or none as a whole. It is then the body's face: a thread along a
+  whole boss ends in the plate's top, a lip along a rim's outer edge goes on
+  from the outer walls, a gear may be as thick as the plate it is joined to,
+  and the plate's top, the walls and the plate's sides keep their relief. A
+  plain face is one that no feature of the kinds in the table made. Two
+  exceptions: a round face stays of `threads` or `machine_elements` whatever
+  shares it, as the roots of a thread or of a gear's teeth may run on into a
+  shaft of the same diameter, and relief there would keep the parts from
+  fitting; and a face that features of several kinds share, without a plain
+  one, is of each of these kinds (a flat one of `threads` only as the table
+  says). Where a joint's mating face is flush with the body's (a tenon as
+  thick as its board), leave that face out by `faces`.
 - **The relief** stands outwards from the modeled face. A plane takes the
   image where the rendered view shows it; a cylinder is unrolled round its
   axis, the repeat of a full one adjusted to a whole number round it. The
@@ -3253,12 +3304,25 @@ it.
 Code: `core/model/src/document/print_appearance.rs` (the setting),
 `core/model/src/exchange/print_textures.rs` (the faces and heights),
 `core/model-leaves/src/mesh_tools/relief.rs` (the mesh),
+`core/model-leaves/src/mesh_tools/thread_crests.rs` (a modeled thread's crests),
 `core/model-api/src/print_appearances.rs`. Tests:
 `core/model-tests/print/src/print_appearance_6169_tests.rs`,
+`core/model-tests/print/src/print_placed_threads_6744_tests.rs` (a thread
+patterned alone),
+`core/model-tests/print/src/print_repeated_threads_6746_tests.rs` (a thread
+repeated with its boss or hole),
+`core/model-tests/print/src/print_repeated_roundings_6749_tests.rs` (a fillet
+and a chamfer repeated),
+`core/model-tests/print/src/print_flush_faces_6871_tests.rs` (faces flush with
+the body's),
 `core/model-tests/links/src/inserted_print_appearance_6169_tests.rs`
 (copies, saving, links), the unit tests beside the code and
 `cli.print_appearance` (the kernel's bodies: each kind alone, smooth faces
-to the last bit, the files byte for byte).
+to the last bit, the files byte for byte), `cli.print_repeated_threads`
+(the copies of a threaded boss and hole), `cli.print_exclude_copies` (the
+copies of a rounded boss, a modeled thread's crests) and
+`cli.print_flush_faces` (a thread, a lip and a gear flush with the body's
+faces).
 
 ## Translucent filament colours
 

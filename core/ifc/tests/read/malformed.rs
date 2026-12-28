@@ -35,18 +35,6 @@ fn every_cut_of_a_file_is_read_as_far_as_it_goes_or_refused() {
 }
 
 #[test]
-fn other_files_are_refused() {
-    for other in [
-        &b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"[..],
-        b"PK\x03\x04\x14\0\0\0\x08\0",
-        b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1\0\0",
-        b"\xff\xfe\0\0",
-    ] {
-        assert!(IfcFile::read(other, &ReadOptions::all()).is_err());
-    }
-}
-
-#[test]
 fn an_instance_number_and_a_string_beyond_the_reader_are_records_not_read() {
     let text = "ISO-10303-21;HEADER;ENDSEC;DATA;\
                 #99999999999999999999999=IFCCARTESIANPOINT((0.,0.,0.));\

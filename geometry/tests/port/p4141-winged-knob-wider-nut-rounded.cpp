@@ -23,7 +23,7 @@
 // put before that step, so the cut's curve hooked back over its end and
 // crossed the hub's rounding's boundary (a self-intersecting wire). The
 // patch's other half, the guide adjusted at one end only, shows on the
-// import's own body of the design (cli.f3d_reported_3765), whose surfaces
+// import's own body of the design (mitcad#3765), whose surfaces
 // are parametrised as the replay builds them: there the guide of a side
 // wall's chain to its tip lay up to 1.7 mm off its edges and the walk along
 // the tip was refused as twisted.
@@ -217,7 +217,7 @@ void test_winged_knob_with_a_wider_nut_rounded() {
   }
   const double volume = port::volume_of(body);
   std::printf("body %.3f, %d faces\n", volume, port::count_of(body, TopAbs_FACE));
-  CHECK_NEAR_TOL(volume, 6215.64, 0.01);
+  CHECK(std::abs(volume - 6215.635) < 0.01); // mm3
   CHECK(port::count_of(body, TopAbs_FACE) == 21);
   const std::vector<TopoDS_Edge> edges = top_wall_edges(body);
   CHECK(edges.size() == 21);
@@ -231,7 +231,7 @@ void test_winged_knob_with_a_wider_nut_rounded() {
     }
     const double taken = volume - port::volume_of(results[i]);
     std::printf("rounded %s: %.3f taken away, %d faces\n", makers[i], taken, port::count_of(results[i], TopAbs_FACE));
-    CHECK_NEAR_TOL(taken, 95.02, 0.05);
+    CHECK(std::abs(taken - 95.016) < 0.01); // mm3
     CHECK(port::count_of(results[i], TopAbs_FACE) == 42);
   }
 }

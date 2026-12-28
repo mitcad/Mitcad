@@ -22,10 +22,12 @@ const QHash<QString, OpSection>& sectionTable() {
     };
     put(OpSection::Header, {"setup", "name"});
     put(OpSection::Geometry,
-        {"bodies", "live", "plane_c", "plane_b", "sub_spindle", "spindle_order", "geometry", "text_left_out",
-         "hole_mode", "hole_min", "hole_max", "hole_same_depth", "hole_same_top", "hole_partial", "hole_fix",
+        {"bodies", "live", "plane_c", "plane_b", "sub_spindle", "spindle_order", "geometry", "open_boundary",
+         "text_left_out", "hole_mode", "hole_min", "hole_max", "hole_same_depth", "hole_same_top", "hole_partial", "hole_fix",
          "stock_contours", "extension_method", "stock_offset", "side", "flipped_outlines", "rest_machining",
-         "rest_source", "rest_operation", "from_tool", "slope", "chamfer_width", "chamfer_tip_offset", "chamfer_clearance",
+         "rest_source", "rest_operation", "from_tool", "tool_containment", "boundary_offset", "slope_areas", "slope",
+         "overlap", "slope_exclude_flats", "slope_from", "slope_to", "avoid_faces", "avoid_clearance",
+         "chamfer_width", "chamfer_tip_offset", "chamfer_clearance",
          // A V-Carve Clearance's V-Carve (mitcad#5844).
          "vcarve_of",
          // Round Finishing's center (mitcad#6017).
@@ -54,7 +56,8 @@ const QHash<QString, OpSection>& sectionTable() {
          "finishing_count", "finishing_stepover", "finish_feedrate", "repeat_finishing_pass", "finishing_overlap",
          "finish_only_at_final_depth", "bore_pitch", "bore_angle", "bore_finish", "bore_finish_stock", "bore_finish_feed",
          "direction", "order_by_depth", "order_by_step", "facing_rows", "one_way",
-         "round_pattern", "round_order", "stepover_radius", "trace_both_ways", "trace_repeat",
+         "round_pattern", "round_order", "stepover_radius", "cusp", "slope_order", "slope_by_depth", "slope_spiral_steep", "slope_shallow",
+         "slope_spiral_shallow", "trace_both_ways", "trace_repeat",
          "trace_preserve_order", "deburr_passes", "deburr_clearance", "thread_tip_radius", "thread_depth", "thread_passes", "thread_schedule",
          "thread_spring_passes", "thread_break_through", "thread_already_drilled"});
     put(OpSection::Drilling,

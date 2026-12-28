@@ -17,4 +17,9 @@ std::shared_ptr<geometry::Shape> wrap_body(const geometry::Shape& body, rust::Sl
                                            rust::Slice<const double> along, rust::Slice<const double> away,
                                            double radius, bool full_turn);
 
+// geometry::wrap_extent of the same axis and plane: the least s, t and h,
+// then the greatest ones, six numbers.
+rust::Vec<double> wrap_extent(const geometry::Shape& body, rust::Slice<const double> origin,
+                              rust::Slice<const double> along, rust::Slice<const double> away, double radius);
+
 } // namespace mitcad::bridge

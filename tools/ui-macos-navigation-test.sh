@@ -27,52 +27,45 @@ case "$frontend" in
   *) echo 'frontend must be qt or native' >&2; exit 2 ;;
 esac
 for chrome in floating docked; do
-  for appearance in light dark; do
-    name=$chrome-$appearance
-    export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$name
-    export MITCAD_TEST_SHOTS=$UI_OUT/$name
-    mkdir -p "$MITCAD_SETTINGS_DIR" "$MITCAD_TEST_SHOTS"
-    script=$UI_OUT/$name-configure.mitcad-ui
-    cat "$here/ui-scripts/navigation-configure.mitcad-ui" > "$script"
-    if [ "$name" = floating-light ]; then
-      echo 'expect-navigation-runtime' >> "$script"
-      cat "$here/ui-scripts/navigation-release.mitcad-ui" >> "$script"
-    fi
-    # Keys, scrolls and the activation during a press (mitcad#1571-#1573),
-    # in both layouts: the shared steps of the Linux and Windows tests.
-    configure_timeout=$UI_TIMEOUT
-    if [ "$appearance" = light ]; then
-      cat "$here/ui-scripts/navigation-gesture-state.mitcad-ui" >> "$script"
-      echo 'expect-macos-three-finger-navigation' >> "$script"
-      # These cases render the full gesture exercise in the slow VM.
-      configure_timeout=300
-    fi
-    UI_TIMEOUT=$configure_timeout MITCAD_TEST_COLOR_SCHEME=$appearance MITCAD_TEST_INPUT=$script \
-      ui_run_app "$name-configure" --ui=qt --chrome="$chrome" --no-recovery --no-mcp --demo
-    ui_expect_log 'Navigation controls: configure' "$name: custom bindings and speeds apply immediately"
-    ui_expect_log 'TestDriver: done' "$name: configure completed"
-    ui_expect_no_log '^TestDriver: FAIL' "$name: configure assertions passed"
-    if [ "$name" = floating-light ]; then
-      ui_expect_log 'Navigation runtime: actual pan, orbit, wheel zoom and trackpad camera motion follows speed' \
-        'speed controls change the actual camera through real input events'
-    fi
-    if [ "$appearance" = light ]; then
-      ui_expect_log 'Navigation gesture state: a deactivated window ended F4, Option and scroll drags' \
-        "$name: keys, scrolls and deactivation during a press keep or end it as they should"
-      ui_expect_log 'Pointer move navigation: Shift panned, Alt orbited' \
-        "$name: pan, orbit and zoom by pointer moves with every button up (mitcad#2784)"
-      ui_expect_log 'macOS three-finger navigation: raw contacts orbited' \
-        "$name: macOS touchpad contacts orbit and release the drag (mitcad#3622)"
-    fi
-    [ "$UI_FAILURES" = 0 ] || exit 1
-    MITCAD_TEST_COLOR_SCHEME=$appearance MITCAD_TEST_INPUT=$here/ui-scripts/navigation-restored.mitcad-ui \
-      ui_run_app "$name-restored" --ui=qt --chrome="$chrome" --no-recovery --no-mcp --demo
-    ui_expect_log 'Navigation controls: restored' "$name: custom bindings and speeds survive a new process"
-    ui_expect_log 'Navigation controls: reset' "$name: all four resets restore default speeds"
-    ui_expect_log 'TestDriver: done' "$name: restore completed"
-    ui_expect_no_log '^TestDriver: FAIL' "$name: restored assertions passed"
-    [ "$UI_FAILURES" = 0 ] || exit 1
-  done
+  # The steps look at no colour: light only.
+  name=$chrome
+  export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$name
+  export MITCAD_TEST_SHOTS=$UI_OUT/$name
+  mkdir -p "$MITCAD_SETTINGS_DIR" "$MITCAD_TEST_SHOTS"
+  script=$UI_OUT/$name-configure.mitcad-ui
+  cat "$here/ui-scripts/navigation-configure.mitcad-ui" > "$script"
+  if [ "$chrome" = floating ]; then
+    echo 'expect-navigation-runtime' >> "$script"
+    cat "$here/ui-scripts/navigation-release.mitcad-ui" >> "$script"
+  fi
+  # Keys, scrolls and the activation during a press (mitcad#1571-#1573),
+  # in both layouts: the shared steps of the Linux and Windows tests.
+  cat "$here/ui-scripts/navigation-gesture-state.mitcad-ui" >> "$script"
+  echo 'expect-macos-three-finger-navigation' >> "$script"
+  # These cases render the full gesture exercise in the slow VM.
+  UI_TIMEOUT=300 MITCAD_TEST_COLOR_SCHEME=light MITCAD_TEST_INPUT=$script \
+    ui_run_app "$name-configure" --ui=qt --chrome="$chrome" --no-recovery --no-mcp --demo
+  ui_expect_log 'Navigation controls: configure' "$name: custom bindings and speeds apply immediately"
+  ui_expect_log 'TestDriver: done' "$name: configure completed"
+  ui_expect_no_log '^TestDriver: FAIL' "$name: configure assertions passed"
+  if [ "$chrome" = floating ]; then
+    ui_expect_log 'Navigation runtime: actual pan, orbit, wheel zoom and trackpad camera motion follows speed' \
+      'speed controls change the actual camera through real input events'
+  fi
+  ui_expect_log 'Navigation gesture state: a deactivated window ended F4, Option and scroll drags' \
+    "$name: keys, scrolls and deactivation during a press keep or end it as they should"
+  ui_expect_log 'Pointer move navigation: Shift panned, Alt orbited' \
+    "$name: pan, orbit and zoom by pointer moves with every button up (mitcad#2784)"
+  ui_expect_log 'macOS three-finger navigation: raw contacts orbited' \
+    "$name: macOS touchpad contacts orbit and release the drag (mitcad#3622)"
+  [ "$UI_FAILURES" = 0 ] || exit 1
+  MITCAD_TEST_COLOR_SCHEME=light MITCAD_TEST_INPUT=$here/ui-scripts/navigation-restored.mitcad-ui \
+    ui_run_app "$name-restored" --ui=qt --chrome="$chrome" --no-recovery --no-mcp --demo
+  ui_expect_log 'Navigation controls: restored' "$name: custom bindings and speeds survive a new process"
+  ui_expect_log 'Navigation controls: reset' "$name: all four resets restore default speeds"
+  ui_expect_log 'TestDriver: done' "$name: restore completed"
+  ui_expect_no_log '^TestDriver: FAIL' "$name: restored assertions passed"
+  [ "$UI_FAILURES" = 0 ] || exit 1
 done
 # Reverse vertical pan (mitcad#1873, GitHub mitcad/Mitcad#340): the shared
 # steps of tools/ui-navigation-reverse-pan-test.sh, its setting read back by

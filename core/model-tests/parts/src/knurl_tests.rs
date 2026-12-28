@@ -118,6 +118,22 @@ fn a_crossed_knurl_closes_its_teeth_round_the_bar() {
         "{:?}",
         shape.faces
     );
+    // The tool a preview of the same knurl on another bar shows: the
+    // knurled band.
+    let mut preview = Document::new(MockKernel::default());
+    let (body, _, side) = bar(&mut preview);
+    preview
+        .preview_add(
+            &def(knurl(
+                &body,
+                &side,
+                json!({"form": "crossed_raised", "pitch": 1.0}),
+            )),
+            None,
+        )
+        .unwrap();
+    let tool = preview.preview_tool().expect("the knurled band");
+    assert_eq!(tool.history, format!("knurl_band({side})"));
 }
 
 #[test]

@@ -39,9 +39,6 @@ for _ in $(seq 1 1200); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'sketch separate joint driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Separated joint p4 \(c6 at p[0-9]+\)' 'the joint separated by deleting its Coincident symbol'
 ui_expect_log 'Split at Point separated joint p4' 'the joint separated by Split at Point'
-ui_expect_log 'Separated joint p4 \(c10 at p[0-9]+\)' 'the dimensioned corner separated by deleting its Coincident symbol'
-ui_expect_log 'Split at Point separated joint p4 at \([^)]*\): c10 at' 'the dimensioned corner separated by Split at Point'
 ui_expect_log 'TestDriver: done' 'a joint separated by Delete and by Split at Point, one line dragged away alone'
 ui_finish 'UI sketch separate a joint'

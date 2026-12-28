@@ -104,6 +104,9 @@ use mcp::{mcp_import_done, mcp_import_plan};
 // The rolled-back features evaluated in the background (mitcad#1267).
 mod background;
 use background::BackgroundRun;
+// Export on Save (mitcad#7241).
+mod export_on_save;
+use export_on_save::ExportRun;
 // The memory guard of model commands (mitcad#1480).
 mod command_memory;
 use command_memory::guard_command_memory;
@@ -123,13 +126,16 @@ mod cloud;
 use cloud::{cloud_command, cloud_set_app_version, cloud_test_server};
 // Edit in Place: a linked component edited inside its holder (mitcad#2321).
 mod edit_in_place;
-use edit_in_place::{begin_edit_in_place, finish_edit_in_place};
+use edit_in_place::{begin_edit_in_place, finish_edit_in_place, in_place_target};
 // What a tutorial's page reads of its design (mitcad#2371).
 mod tutorial_bridge;
 use tutorial_bridge::tutorial_query;
 // The view's display normals of mesh bodies (mitcad#2795; a bridge of its
 // own, mitcad_bridge/mesh_shading.h).
 mod mesh_shading;
+// What the view shows, in groups that no view can show together
+// (mitcad#7093; a bridge of its own, mitcad_bridge/view_groups.h).
+mod view_groups;
 // The conversation saved with a design (mitcad#3289).
 mod conversation;
 // Export Drawing Pack: a project's deliverables in one run (mitcad#3493).
@@ -172,6 +178,10 @@ mod ffi {
         /// changes nothing. `limit_mib`: a limit of their own beside the
         /// process's limits (0 for none).
         fn guard_command_memory(limit_mib: f64);
+        /// The processor time every thread of this process has used so
+        /// far, in milliseconds; negative on a system without that clock
+        /// (mitcad#7559: mitcad-cli's stage lines).
+        fn process_cpu_ms() -> f64;
         /// Plan a preserving local assistant configuration edit; no filesystem IO.
         /// `leading`: a JSON array of the bridge's arguments before
         /// `mcp --connect` (`["cli"]` for an AppImage, mitcad#1170), or empty.
@@ -447,6 +457,11 @@ mod ffi {
 
         /// Shape of a body at the timeline marker, or null.
         fn body_shape(self: &Document, uid: &str) -> SharedPtr<Shape>;
+        /// Shape of a body as a feature found it, before the feature, from
+        /// the last recompute (mitcad#7005: what the feature picked on it,
+        /// also where the feature or a later one took it away); null when
+        /// the body was not there yet.
+        fn body_shape_before(self: &Document, feature: &str, uid: &str) -> SharedPtr<Shape>;
         /// The face of an evaluated profile region, or null: the region a
         /// reference with the key means (the best match when the key changed
         /// with the sketch, as features find it).
@@ -679,7 +694,7 @@ mod ffi {
 
         fn new_job_control() -> Box<JobControl>;
         /// Asks the job to stop before the next feature; what the job ran
-        /// then fails with "the computation was cancelled" and changes
+        /// then fails with "the computation was canceled" and changes
         /// nothing. A control stays cancelled.
         fn cancel(self: &JobControl);
         fn is_cancelled(self: &JobControl) -> bool;
@@ -1162,6 +1177,36 @@ mod ffi {
         fn base_revision(self: &BackgroundRun) -> u64;
     }
 
+    // Export on Save (mitcad#7241, export_on_save.rs;
+    // app/files/ExportOnSaveWriter.cpp): a save's STEP, STL and 3MF files,
+    // written from a copy of the saved document on another thread.
+
+    extern "Rust" {
+        type ExportRun;
+        /// Whether a save writes other files besides the design.
+        fn exports_on_save(self: &Document) -> bool;
+        /// The files of the save just made, for another thread; `request`
+        /// is `write_export_on_save`'s, without `cmd`. Made on the thread
+        /// that owns the idle document.
+        fn export_on_save_run(
+            self: &Document,
+            request: &str,
+            control: &JobControl,
+        ) -> Result<Box<ExportRun>>;
+        /// Whether every file is as it was: nothing to write.
+        fn is_settled(self: &ExportRun) -> bool;
+        /// Writes the files not written yet on the calling thread (the
+        /// worker's), and tells what became of each, as
+        /// `write_export_on_save` answers.
+        fn run(self: &mut ExportRun) -> String;
+        /// The files another save wrote since the run was made, as the
+        /// request's `written`: known as this design's then.
+        fn know(self: &mut ExportRun, written: &str) -> Result<()>;
+        /// The user lets the files that MitCad did not write be replaced:
+        /// the next run writes those alone.
+        fn replace(self: &mut ExportRun);
+    }
+
     // model_render's ray-traced picture on the headless MCP server
     // (mitcad#1489, mcp/raytrace.rs): mitcad-cli renders it through the
     // Cycles render worker (tools/cli/mcp-raytrace.cpp).
@@ -1272,6 +1317,11 @@ mod ffi {
     // reference/linked-designs.md's "Edit in Place".
 
     extern "Rust" {
+        /// Which design's file `component` of `holder` is edited in, or
+        /// opened from with `open` (mitcad#7205): through the linked
+        /// designs, whose files are read; `request`: `component`, `base`
+        /// (the holder's folder), `open`. JSON answer.
+        fn in_place_target(holder: &Document, request: &str) -> Result<String>;
         /// `linked` (the design of the holder's linked component) shows the
         /// assembly around it without an undo step;
         /// `request`: `component`, `holder` (its name). JSON answer.
@@ -1657,7 +1707,7 @@ mod ffi {
         fn run(self: &SimulationMeshing) -> Result<String>;
         fn cancel(self: &SimulationMeshing);
         /// JSON (mitcad#6747): bodies, done, the body under way with the
-        /// mesher's step and its round, least_elements; null when the
+        /// mesher's step and its round, about_elements; null when the
         /// study's mesh is taken as it is.
         fn progress(self: &SimulationMeshing) -> String;
         /// A `simulation_mesh_estimate` query prepared with copies of the
@@ -1671,10 +1721,15 @@ mod ffi {
         fn run(self: &SimulationMeshEstimate) -> String;
 
         // The GPU of a study's solve (mitcad#3882).
-        /// Why the GPU stopped last while a study was solved, in the
-        /// device's own words, for the log; taken, and empty when none
-        /// has stopped since.
+        /// Why the GPU stopped last while a study was solved, or that its
+        /// memory was full, in the device's own words, for the log; taken,
+        /// and empty when neither has happened since.
         fn take_gpu_fault() -> String;
+
+        // Stopping a mesh estimate (mitcad#6426).
+        /// Asks a running `run` to stop soon; the bodies it did not count
+        /// are refused.
+        fn cancel(self: &SimulationMeshEstimate);
     }
 
     // Look At on a plane or a planar face (mitcad#6565, look_at.rs).
@@ -1942,6 +1997,10 @@ fn new_demo_document() -> Box<Document> {
 
 fn load_document(json: &str) -> Result<Box<Document>, mitcad_model::FileError> {
     mitcad_ffi_commands::from_json(json).map(Document::boxed)
+}
+
+fn process_cpu_ms() -> f64 {
+    mitcad_test_time::process_cpu_time().map_or(-1.0, |time| time.as_secs_f64() * 1e3)
 }
 
 fn load_design(path: &str) -> Result<Box<Document>, mitcad_model::DesignError> {
@@ -2422,12 +2481,25 @@ impl Document {
         shared(uid.and_then(|uid| self.0.body_shape(uid)))
     }
 
+    fn body_shape_before(&self, feature: &str, uid: &str) -> SharedPtr<Shape> {
+        let (Ok(feature), Ok(uid)) = (feature.parse::<FeatureUid>(), uid.parse::<BodyUid>()) else {
+            return SharedPtr::null();
+        };
+        shared(self.0.body_before(feature, uid))
+    }
+
     fn profile_shape(&self, sketch: &str, region: &str) -> SharedPtr<Shape> {
         use mitcad_model::Kernel;
         let (Ok(sketch), Ok(region)) = (sketch.parse::<FeatureUid>(), region.parse::<RegionKey>())
         else {
             return SharedPtr::null();
         };
+        // A 3D sketch's profile out of its sketch plane (mitcad#7383).
+        if let Some(found) = self.0.spatial_loop(sketch, &region) {
+            return OcctKernel
+                .profile(&found.frame, std::slice::from_ref(&found.region))
+                .unwrap_or_else(|_| SharedPtr::null());
+        }
         // Every piece of a region a sketch change split (mitcad#407).
         self.0
             .profile_pieces(sketch, &region)
@@ -2443,6 +2515,11 @@ impl Document {
         else {
             return String::new();
         };
+        // A 3D sketch's profile out of its sketch plane (mitcad#7383), as
+        // the `spatial_profiles` query hashes it.
+        if let Some(found) = self.0.spatial_loop(sketch, &region) {
+            return mitcad_model_api::profile_hash(&found.frame, &found.region);
+        }
         // Each piece's hash (with the frame), as profile_shape takes them;
         // kept per sketch evaluation (mitcad#5714: asked on the window's
         // thread for every profile shape a panel's arrow or highlight takes).
@@ -2674,6 +2751,13 @@ impl Document {
         else {
             return Box::new(PreparedProfile(None));
         };
+        // A 3D sketch's profile out of its sketch plane (mitcad#7383).
+        if let Some(found) = self.0.spatial_loop(sketch, &region) {
+            return Box::new(PreparedProfile(Some((
+                kernel::profile::frame(&found.frame),
+                vec![kernel::profile::region(&found.region)],
+            ))));
+        }
         // Every piece of a region a sketch change split (mitcad#407), as
         // profile_shape takes them.
         Box::new(PreparedProfile(self.0.profile_pieces(sketch, &region).map(

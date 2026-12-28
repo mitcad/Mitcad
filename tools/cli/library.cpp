@@ -317,6 +317,8 @@ int library(const std::vector<std::string>& args) {
     return run(R"({"cmd": "library_list"})", json);
   }
   if (what == "show" && count == 2) {
+    // Every component with its sizes is listed: the whole library is asked,
+    // not one component (mitcad#7269).
     const std::string& which = a.positional[1];
     const bool url = which.find('/') != std::string::npos || which.find('\\') != std::string::npos ||
                      which.find(':') != std::string::npos;

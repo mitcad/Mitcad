@@ -1,0 +1,316 @@
+# SPDX-License-Identifier: MIT
+# Threads with diameters of their own in the Thread panel (mitcad#7288,
+# GitHub mitcad/Mitcad#2012), on thread-profile.json: a rod 20 mm across and
+# 30 mm long with one turn of a custom thread, crests 20, root 10 and 15 at
+# the pitch diameter, its Major Diameter 35 mm (Cylinder1 F2, Thread1 F3); a
+# shaft with an M10x1.5 6g thread of its class's diameters, turned 30
+# degrees, with whole faces and flat ends (Cylinder2 F4, Thread2 F5); and a
+# cosmetic 1/2-14 NPT thread with the diameters where it starts (Cylinder3
+# F6, Thread3 F7).
+#   1. Thread1 opens with Profile Size Custom and its three diameters, apart
+#      from Major Diameter and Pitch. The preview and an unchanged OK leave
+#      the solid, the parameters and their names as they were, without a
+#      warning.
+#   2. Each diameter typed reaches its own parameter. A minor diameter over
+#      the pitch diameter is refused, and Cancel leaves the thread. With
+#      20 mm as Major Diameter the first diameters give the first solid
+#      again; From Thread Size leaves no core there.
+#   3. Thread2 made left-hand keeps what the panel does not show. Another
+#      designation, or a cosmetic thread, waits until the kept values are
+#      cleared or the change is taken back.
+#   4. Thread3 made left-hand keeps the diameters where it starts.
+#   5. Saved, closed and opened again: all of it is there, and Thread1's
+#      preview and an unchanged OK, now at a Major Diameter of 20 mm, still
+#      give the first solid.
+# Run by tools/ui-thread-profile-test.sh (Linux),
+# tools/ui-windows-thread-profile-test.ps1 (Windows) and
+# tools/ui-macos-thread-profile-test.sh (macOS), in the Floating and the
+# Docked layout.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The reported thread: opened, previewed and saved unchanged.
+capture-shown-body base F2.b0 -
+expect-near ${base_volume} 5814.91 0.0001
+capture-model-text t1_size '{"query":"feature","uid":"F3"}' def.custom.major
+capture-model-text t1_turn '{"query":"feature","uid":"F3"}' def.custom.pitch
+capture-model-text t1_major '{"query":"feature","uid":"F3"}' def.diameters.major
+capture-model-text t1_pitch '{"query":"feature","uid":"F3"}' def.diameters.pitch
+capture-model-text t1_minor '{"query":"feature","uid":"F3"}' def.diameters.minor
+mark
+dblclick-logged '^Timeline Thread1 at '
+wait-log '^Editing F3 with Thread' 30
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+expect-no-log '^Preview Thread: ok, warning'
+expect-choice-text profile_size '^Custom$'
+expect-input-text thread_major '^35 mm$'
+expect-input-text thread_pitch '^30 mm$'
+expect-input-text profile_major '^20 mm$'
+expect-input-text profile_pitch '^15 mm$'
+expect-input-text profile_minor '^10 mm$'
+expect-shown-body F2.b0 - ${base_volume}
+mark
+button '^OK$'
+wait-log '^Edited F3' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F3"}' status '^ok$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.custom.major '^${t1_size}$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.custom.pitch '^${t1_turn}$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.diameters.major '^${t1_major}$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.diameters.pitch '^${t1_pitch}$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.diameters.minor '^${t1_minor}$'
+expect-model-parameter ${t1_size} 35 model
+expect-model-parameter ${t1_turn} 30 model
+expect-model-parameter ${t1_major} 20 model
+expect-model-parameter ${t1_pitch} 15 model
+expect-model-parameter ${t1_minor} 10 model
+expect-shown-body F2.b0 - ${base_volume}
+
+# 2. Each diameter typed, its own parameter changed.
+mark
+dblclick-logged '^Timeline Thread1 at '
+wait-log '^Editing F3 with Thread' 30
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+reveal-widget input_profile_major
+wait-idle
+type-in '^Panel Thread input profile_major at ' '19.9 mm'
+wait-idle 60
+reveal-widget input_profile_pitch
+wait-idle
+type-in '^Panel Thread input profile_pitch at ' '14.5 mm'
+wait-idle 60
+reveal-widget input_profile_minor
+wait-idle
+mark
+type-in '^Panel Thread input profile_minor at ' '9 mm'
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F3' 60
+wait-idle 60
+expect-model-parameter ${t1_size} 35 model
+expect-model-parameter ${t1_turn} 30 model
+expect-model-parameter ${t1_major} 19.9 model
+expect-model-parameter ${t1_pitch} 14.5 model
+expect-model-parameter ${t1_minor} 9 model
+
+# A minor diameter over the pitch diameter, and Cancel.
+mark
+dblclick-logged '^Timeline Thread1 at '
+wait-log '^Editing F3 with Thread' 30
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+reveal-widget input_profile_minor
+wait-idle
+mark
+type-in '^Panel Thread input profile_minor at ' '16 mm'
+wait-log '^Preview Thread: failed: .*diameters must grow' 60
+wait-idle 30
+mark
+key Escape
+wait-log '^Command Thread cancelled'
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F3"}' def.diameters.minor '^${t1_minor}$'
+expect-model-parameter ${t1_minor} 9 model
+
+# The first diameters again, with the face's diameter as Major Diameter.
+mark
+dblclick-logged '^Timeline Thread1 at '
+wait-log '^Editing F3 with Thread' 30
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+reveal-widget input_thread_major
+wait-idle
+type-in '^Panel Thread input thread_major at ' '20 mm'
+wait-idle 60
+reveal-widget input_profile_major
+wait-idle
+type-in '^Panel Thread input profile_major at ' '20 mm'
+wait-idle 60
+reveal-widget input_profile_pitch
+wait-idle
+type-in '^Panel Thread input profile_pitch at ' '15 mm'
+wait-idle 60
+reveal-widget input_profile_minor
+wait-idle
+mark
+type-in '^Panel Thread input profile_minor at ' '10 mm'
+wait-log '^Preview Thread: ok$' 60
+wait-idle 60
+expect-shown-body F2.b0 - ${base_volume}
+mark
+button '^OK$'
+wait-log '^Edited F3' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F3"}' status '^ok$'
+expect-model-parameter ${t1_size} 20 model
+expect-model-parameter ${t1_major} 20 model
+expect-model-parameter ${t1_pitch} 15 model
+expect-model-parameter ${t1_minor} 10 model
+expect-shown-body F2.b0 - ${base_volume}
+
+# The profile calculated from 20 mm and a pitch of 30 mm has no core.
+mark
+dblclick-logged '^Timeline Thread1 at '
+wait-log '^Editing F3 with Thread' 30
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+mark
+qt-choice input_profile_size 'From Thread Size'
+wait-log '^Thread: Profile Size = From Thread Size$'
+wait-log '^Preview Thread: failed: .*leaves no core' 60
+wait-idle 30
+mark
+key Escape
+wait-log '^Command Thread cancelled'
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F3"}' def.diameters.minor '^${t1_minor}$'
+
+# 3. The class's diameters, the rotation, whole faces and flat ends.
+capture-model-text t2_major '{"query":"feature","uid":"F5"}' def.diameters.major
+capture-model-text t2_pitch '{"query":"feature","uid":"F5"}' def.diameters.pitch
+capture-model-text t2_minor '{"query":"feature","uid":"F5"}' def.diameters.minor
+capture-model-text t2_angle '{"query":"feature","uid":"F5"}' def.angle
+mark
+dblclick-logged '^Timeline Thread2 at '
+wait-log '^Editing F5 with Thread' 30
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+mark
+qt-choice input_direction 'Left Hand'
+wait-log '^Thread: Direction = Left Hand$'
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F5' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F5"}' def.thread.right_handed '^false$'
+expect-model-text '{"query":"feature","uid":"F5"}' def.diameters.major '^${t2_major}$'
+expect-model-text '{"query":"feature","uid":"F5"}' def.diameters.pitch '^${t2_pitch}$'
+expect-model-text '{"query":"feature","uid":"F5"}' def.diameters.minor '^${t2_minor}$'
+expect-model-text '{"query":"feature","uid":"F5"}' def.angle '^${t2_angle}$'
+expect-model-text '{"query":"feature","uid":"F5"}' def.whole_faces '^true$'
+expect-model-text '{"query":"feature","uid":"F5"}' def.ends '^flat$'
+expect-model-parameter ${t2_minor} 8.141 model
+
+# Another designation: the kept diameters block it until they are cleared.
+mark
+dblclick-logged '^Timeline Thread2 at '
+wait-log '^Editing F5 with Thread' 30
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+mark
+qt-choice input_designation 'M10x1.25'
+wait-log '^Thread: Designation = M10x1[.]25$'
+wait-log '^Preview Thread: not built: This thread keeps its own profile diameters, which belong to the size' 30
+wait-idle 30
+reveal-widget input_kept_note
+wait-idle
+mark
+click-logged '^Panel Thread action kept_note[.]0 at '
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Thread cancelled'
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F5"}' def.thread.designation '^M10x1[.]5$'
+expect-model-text '{"query":"feature","uid":"F5"}' def.diameters.minor '^${t2_minor}$'
+
+# Modeled off: blocked, and back on it keeps everything.
+mark
+dblclick-logged '^Timeline Thread2 at '
+wait-log '^Editing F5 with Thread' 30
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+reveal-widget input_modeled
+wait-idle
+mark
+click-logged '^Panel Thread input modeled at '
+wait-log '^Thread: Modeled = off$'
+wait-log '^Preview Thread: not built: This thread keeps its own profile diameters and its rotation' 30
+wait-idle 30
+reveal-widget input_modeled
+wait-idle
+mark
+click-logged '^Panel Thread input modeled at '
+wait-log '^Thread: Modeled = on$'
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F5' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F5"}' def.modeled '^true$'
+expect-model-text '{"query":"feature","uid":"F5"}' def.diameters.minor '^${t2_minor}$'
+expect-model-text '{"query":"feature","uid":"F5"}' def.angle '^${t2_angle}$'
+expect-model-text '{"query":"feature","uid":"F5"}' def.ends '^flat$'
+
+# 4. The diameters where a taper pipe thread starts.
+capture-model-text t3_major '{"query":"feature","uid":"F7"}' def.diameters.major
+capture-model-text t3_pitch '{"query":"feature","uid":"F7"}' def.diameters.pitch
+capture-model-text t3_minor '{"query":"feature","uid":"F7"}' def.diameters.minor
+mark
+dblclick-logged '^Timeline Thread3 at '
+wait-log '^Editing F7 with Thread' 30
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+mark
+qt-choice input_direction 'Left Hand'
+wait-log '^Thread: Direction = Left Hand$'
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F7' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F7"}' def.thread.right_handed '^false$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.taper '^true$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.diameters.major '^${t3_major}$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.diameters.pitch '^${t3_pitch}$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.diameters.minor '^${t3_minor}$'
+expect-model-parameter ${t3_major} 20.7 model
+
+# 5. Saved and opened again.
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle 30
+command file.close
+expect-document-frame-design none
+open-file '${MITCAD_TEST_WORK}/thread-profile.mitcad'
+expect-document-frame-design open
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F3"}' status '^ok$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.diameters.minor '^${t1_minor}$'
+expect-model-text '{"query":"feature","uid":"F5"}' def.angle '^${t2_angle}$'
+expect-model-text '{"query":"feature","uid":"F5"}' def.whole_faces '^true$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.diameters.pitch '^${t3_pitch}$'
+expect-shown-body F2.b0 - ${base_volume}
+mark
+dblclick-logged '^Timeline Thread1 at '
+wait-log '^Editing F3 with Thread' 30
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+expect-choice-text profile_size '^Custom$'
+expect-no-log '^Preview Thread: ok, warning'
+expect-input-text thread_major '^20 mm$'
+expect-input-text profile_minor '^10 mm$'
+expect-shown-body F2.b0 - ${base_volume}
+mark
+button '^OK$'
+wait-log '^Edited F3' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F3"}' status '^ok$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.custom.major '^${t1_size}$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.diameters.major '^${t1_major}$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.diameters.pitch '^${t1_pitch}$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.diameters.minor '^${t1_minor}$'
+expect-shown-body F2.b0 - ${base_volume}
+expect-never 'TestDriver: FAIL'

@@ -1,0 +1,480 @@
+# SPDX-License-Identifier: MIT
+# The start values of the Simulate panels in a metric and in an inch design,
+# and their made defaults (mitcad#7325, app/command-notes/simulate-start-values.md),
+# the input script of tools/ui-simulate-start-values-test.sh on
+# tools/ui-scripts/simulate-start-values.json (a steel block with a static, a
+# thermal, a vibration and a drop study):
+#
+#   1. a metric design: the panels start as they always have (1 MPa, 100 N,
+#      10000 N);
+#   2. the design set to inches: at the same quantities in its units, also a
+#      pressure changed to a liquid and back and a stiffness changed to one per
+#      area and back;
+#   3. a force made the default in inches is the same force in millimeters;
+#   4. made in millimeters: a pressure, a stiffness, a bolt's diameter typed
+#      without a unit, the highest value of the results' fixed range, a fluid
+#      temperature and a drop's speed;
+#   5. the same quantities in inches; the pressure's OK gives the model 2 MPa.
+wait-idle
+command view.fit
+wait-idle
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+
+# 1. A metric design.
+mark
+ribbon-tab SIMULATE_VIBRATION
+wait-log '^Ribbon tab shown: SIMULATE_VIBRATION$'
+wait-idle
+mark
+command simulate.vibration_shaking
+wait-log '^Command Shaking started'
+wait-idle
+expect-input-text speed '^10$'
+mark
+key Escape
+wait-log '^Command Shaking cancelled'
+wait-idle
+mark
+ribbon-tab SIMULATE_DROP
+wait-log '^Ribbon tab shown: SIMULATE_DROP$'
+wait-idle
+mark
+command simulate.drop
+wait-log '^Command Drop Test started'
+wait-idle
+expect-input-text speed '^5$'
+expect-input-text mass '^0[.]5$'
+mark
+key Escape
+wait-log '^Command Drop Test cancelled'
+wait-idle
+mark
+ribbon-tab SIMULATE_STATIC
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+mark
+command simulate.pressure
+wait-log '^Command Pressure started'
+wait-idle
+expect-input-text pressure '^1$'
+qt-choice input_distribution 'Liquid'
+wait-idle
+expect-input-text pressure '^0$'
+qt-choice input_distribution 'Uniform'
+wait-idle
+expect-input-text pressure '^1$'
+mark
+key Escape
+wait-log '^Command Pressure cancelled'
+wait-idle
+mark
+command simulate.force
+wait-log '^Command Force started'
+wait-idle
+expect-input-text fx '^0$'
+expect-input-text fz '^-100$'
+qt-choice input_direction 'Along Axis or Edge'
+wait-idle
+expect-input-text size '^100$'
+mark
+key Escape
+wait-log '^Command Force cancelled'
+wait-idle
+mark
+command simulate.remote
+wait-log '^Command Remote Load started'
+wait-idle
+expect-input-text fz '^-100$'
+mark
+key Escape
+wait-log '^Command Remote Load cancelled'
+wait-idle
+mark
+command simulate.moment
+wait-log '^Command Moment started'
+wait-idle
+expect-input-text moment '^1000$'
+mark
+key Escape
+wait-log '^Command Moment cancelled'
+wait-idle
+mark
+command simulate.elastic
+wait-log '^Command Elastic Support started'
+wait-idle
+expect-input-text stiffness '^1000$'
+qt-choice input_over 'Per Area'
+wait-idle
+expect-input-text stiffness '^1000$'
+qt-choice input_over 'All Faces Together'
+wait-idle
+expect-input-text stiffness '^1000$'
+mark
+key Escape
+wait-log '^Command Elastic Support cancelled'
+wait-idle
+mark
+command simulate.point_mass
+wait-log '^Command Point Mass started'
+wait-idle
+expect-input-text mass '^1$'
+mark
+key Escape
+wait-log '^Command Point Mass cancelled'
+wait-idle
+mark
+command simulate.bolt
+wait-log '^Command Bolt Preload started'
+wait-idle
+expect-input-text force '^10000$'
+mark
+key Escape
+wait-log '^Command Bolt Preload cancelled'
+wait-idle
+
+# 2. The same in inches: 1 MPa is 145 psi, 100 N 22.5 lbf, 10000 N 2250 lbf,
+# 1000 N/mm 5710 lbf/in and 1000 N/mm³ 3680000 lbf/in³. A drop starts at usual
+# values of its own, 15 ft/s and a ball of 1 lb.
+model-command '{"cmd": "set_units", "length": "in"}'
+wait-idle
+mark
+ribbon-tab SIMULATE_VIBRATION
+wait-log '^Ribbon tab shown: SIMULATE_VIBRATION$'
+wait-idle
+mark
+command simulate.vibration_shaking
+wait-log '^Command Shaking started'
+wait-idle
+expect-input-text speed '^0[.]394$'
+mark
+key Escape
+wait-log '^Command Shaking cancelled'
+wait-idle
+mark
+ribbon-tab SIMULATE_DROP
+wait-log '^Ribbon tab shown: SIMULATE_DROP$'
+wait-idle
+mark
+command simulate.drop
+wait-log '^Command Drop Test started'
+wait-idle
+expect-input-text speed '^15$'
+expect-input-text mass '^1$'
+mark
+key Escape
+wait-log '^Command Drop Test cancelled'
+wait-idle
+mark
+ribbon-tab SIMULATE_STATIC
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+mark
+command simulate.pressure
+wait-log '^Command Pressure started'
+wait-idle
+expect-input-text pressure '^145$'
+qt-choice input_distribution 'Liquid'
+wait-idle
+expect-input-text pressure '^0$'
+qt-choice input_distribution 'Uniform'
+wait-idle
+expect-input-text pressure '^145$'
+mark
+key Escape
+wait-log '^Command Pressure cancelled'
+wait-idle
+mark
+command simulate.force
+wait-log '^Command Force started'
+wait-idle
+expect-input-text fx '^0$'
+expect-input-text fz '^-22[.]5$'
+qt-choice input_direction 'Along Axis or Edge'
+wait-idle
+expect-input-text size '^22[.]5$'
+mark
+key Escape
+wait-log '^Command Force cancelled'
+wait-idle
+mark
+command simulate.remote
+wait-log '^Command Remote Load started'
+wait-idle
+expect-input-text fz '^-22[.]5$'
+mark
+key Escape
+wait-log '^Command Remote Load cancelled'
+wait-idle
+mark
+command simulate.moment
+wait-log '^Command Moment started'
+wait-idle
+expect-input-text moment '^8[.]85$'
+mark
+key Escape
+wait-log '^Command Moment cancelled'
+wait-idle
+mark
+command simulate.elastic
+wait-log '^Command Elastic Support started'
+wait-idle
+expect-input-text stiffness '^5710$'
+qt-choice input_over 'Per Area'
+wait-idle
+expect-input-text stiffness '^3680000$'
+qt-choice input_over 'All Faces Together'
+wait-idle
+expect-input-text stiffness '^5710$'
+mark
+key Escape
+wait-log '^Command Elastic Support cancelled'
+wait-idle
+mark
+command simulate.point_mass
+wait-log '^Command Point Mass started'
+wait-idle
+expect-input-text mass '^2[.]2$'
+mark
+key Escape
+wait-log '^Command Point Mass cancelled'
+wait-idle
+mark
+command simulate.bolt
+wait-log '^Command Bolt Preload started'
+wait-idle
+expect-input-text force '^2250$'
+mark
+key Escape
+wait-log '^Command Bolt Preload cancelled'
+wait-idle
+
+# 3. -50 lbf made the default: -222.4 N in a metric design.
+mark
+command simulate.force
+wait-log '^Command Force started'
+wait-idle
+type-in '^Panel Force input fz at ' '-50'
+wait-idle
+mark
+context-menu-logged '^Panel Force input fz at ' 'Make Default'
+wait-log '^Make Default Force Force Z [(]N[)]: -222[.]411080763025$'
+wait-idle
+mark
+key Escape
+wait-log '^Command Force cancelled'
+wait-idle
+model-command '{"cmd": "set_units", "length": "mm"}'
+wait-idle
+mark
+command simulate.force
+wait-log '^Command Force started'
+wait-idle
+expect-input-text fz '^-222[.]411080763$'
+mark
+key Escape
+wait-log '^Command Force cancelled'
+wait-idle
+
+# 4. Made in millimeters.
+mark
+command simulate.pressure
+wait-log '^Command Pressure started'
+wait-idle
+type-in '^Panel Pressure input pressure at ' '2'
+wait-idle
+mark
+context-menu-logged '^Panel Pressure input pressure at ' 'Make Default'
+wait-log '^Make Default Pressure Pressure [(]MPa[)]: 2$'
+wait-idle
+mark
+key Escape
+wait-log '^Command Pressure cancelled'
+wait-idle
+mark
+command simulate.elastic
+wait-log '^Command Elastic Support started'
+wait-idle
+type-in '^Panel Elastic Support input stiffness at ' '500'
+wait-idle
+mark
+context-menu-logged '^Panel Elastic Support input stiffness at ' 'Make Default'
+wait-log '^Make Default Elastic Support Stiffness [(]N/mm[)]: 500$'
+wait-idle
+mark
+key Escape
+wait-log '^Command Elastic Support cancelled'
+wait-idle
+mark
+command simulate.bolt
+wait-log '^Command Bolt Preload started'
+wait-idle
+qt-choice input_bolt 'Connector'
+wait-idle
+type-in '^Panel Bolt Preload input diameter at ' '10'
+wait-idle
+mark
+context-menu-logged '^Panel Bolt Preload input diameter at ' 'Make Default'
+wait-log '^Make Default Bolt Preload Diameter: 10 mm$'
+wait-idle
+mark
+key Escape
+wait-log '^Command Bolt Preload cancelled'
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solved Static1: 1 load case[(]s[)], (solved|from the cache)$' 60
+wait-idle
+mark
+command simulate.results
+wait-log '^Simulation results panel: Static1, solved$'
+wait-idle
+qt-choice input_range 'Fixed'
+wait-idle
+type-in '^Panel Results input range_max at ' '200'
+wait-idle
+mark
+context-menu-logged '^Panel Results input range_max at ' 'Make Default'
+wait-log '^Make Default Results Highest: 200$'
+wait-idle
+# Back to the automatic range: what the study showed last comes first.
+qt-choice input_range 'Automatic'
+wait-idle
+mark
+key Escape
+wait-log '^Command Results cancelled'
+wait-idle
+mark
+ribbon-tab SIMULATE_THERMAL
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+wait-idle
+mark
+command simulate.convection
+wait-log '^Command Convection started'
+wait-idle
+type-in '^Panel Convection input ambient at ' '22'
+wait-idle
+mark
+context-menu-logged '^Panel Convection input ambient at ' 'Make Default'
+wait-log '^Make Default Convection Fluid Temperature [(]°C[)]: 22$'
+wait-idle
+mark
+key Escape
+wait-log '^Command Convection cancelled'
+wait-idle
+mark
+ribbon-tab SIMULATE_DROP
+wait-log '^Ribbon tab shown: SIMULATE_DROP$'
+wait-idle
+mark
+command simulate.drop
+wait-log '^Command Drop Test started'
+wait-idle
+qt-choice input_given 'Speed'
+wait-idle
+type-in '^Panel Drop Test input speed at ' '4'
+wait-idle
+mark
+context-menu-logged '^Panel Drop Test input speed at ' 'Make Default'
+wait-log '^Make Default Drop Test Speed [(]m/s[)]: 4$'
+wait-idle
+mark
+key Escape
+wait-log '^Command Drop Test cancelled'
+wait-idle
+
+# 5. The same quantities in inches.
+model-command '{"cmd": "set_units", "length": "in"}'
+wait-idle
+mark
+command simulate.drop
+wait-log '^Command Drop Test started'
+wait-idle
+expect-input-text speed '^13[.]1233595801$'
+mark
+key Escape
+wait-log '^Command Drop Test cancelled'
+wait-idle
+mark
+ribbon-tab SIMULATE_THERMAL
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
+wait-idle
+mark
+command simulate.convection
+wait-log '^Command Convection started'
+wait-idle
+expect-input-text ambient '^71[.]6$'
+mark
+key Escape
+wait-log '^Command Convection cancelled'
+wait-idle
+mark
+ribbon-tab SIMULATE_STATIC
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+mark
+command simulate.force
+wait-log '^Command Force started'
+wait-idle
+expect-input-text fz '^-50$'
+mark
+key Escape
+wait-log '^Command Force cancelled'
+wait-idle
+mark
+command simulate.elastic
+wait-log '^Command Elastic Support started'
+wait-idle
+expect-input-text stiffness '^2855[.]07357737$'
+qt-choice input_over 'Per Area'
+wait-idle
+expect-input-text stiffness '^1841979[.]26917$'
+qt-choice input_over 'All Faces Together'
+wait-idle
+expect-input-text stiffness '^2855[.]07357737$'
+mark
+key Escape
+wait-log '^Command Elastic Support cancelled'
+wait-idle
+mark
+command simulate.bolt
+wait-log '^Command Bolt Preload started'
+wait-idle
+expect-input-text diameter '^10 mm$'
+mark
+key Escape
+wait-log '^Command Bolt Preload cancelled'
+wait-idle
+# 200 MPa of a stress, and 200 mm once the displacement is shown.
+mark
+command simulate.results
+wait-log '^Simulation results panel: Static1, solved$'
+wait-idle
+qt-choice input_range 'Fixed'
+wait-idle
+expect-input-text range_max '^29007[.]547546$'
+qt-choice input_quantity 'Displacement'
+wait-idle
+expect-input-text range_max '^7[.]87401574803$'
+qt-choice input_range 'Automatic'
+wait-idle
+mark
+key Escape
+wait-log '^Command Results cancelled'
+wait-idle
+mark
+command simulate.pressure
+wait-log '^Command Pressure started'
+wait-idle
+expect-input-text pressure '^290[.]07547546$'
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Simulation load added in Static1: Pressure1 pressure$'
+wait-idle
+capture-model-number pressed '{"query":"simulation_studies"}' 0.loads.1.pressure
+expect-near ${pressed} 2 1e-9 1e-9
+expect-never 'TestDriver: FAIL|Simulation (study|support|load) refused|does not evaluate here|Simulation solve [^ ]+ (refused|stopped)'

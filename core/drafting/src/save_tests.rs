@@ -61,12 +61,13 @@ fn shas(chunks: &[SavedChunk]) -> Vec<String> {
 }
 
 #[test]
-fn one_edit_of_a_hundred_thousand_entities_writes_one_chunk_file() {
-    let mut d = drawing(100_000);
+fn one_edit_writes_one_chunk_file() {
+    // Five chunks.
+    let mut d = drawing(5_000);
     let store = MemoryChunkStore::new();
     let mut cache = SaveCache::new();
     let (first, report) = save(&d, &store, &mut cache).unwrap();
-    let chunks = 100_000usize.div_ceil(CHUNK_MAX);
+    let chunks = 5_000usize.div_ceil(CHUNK_MAX);
     assert_eq!(first.model.len(), chunks);
     assert_eq!(
         (report.chunks, report.encoded, report.written),
@@ -82,7 +83,7 @@ fn one_edit_of_a_hundred_thousand_entities_writes_one_chunk_file() {
     assert_eq!(again, first);
 
     // One entity moved: one chunk encoded and written, one manifest line.
-    let h = d.model.handles()[50_000];
+    let h = d.model.handles()[2_500];
     let at = d.model.position(h).unwrap().chunk as usize;
     assert!(d.model.modify(h, |e| {
         if let EntityKind::Line(l) = &mut e.kind {

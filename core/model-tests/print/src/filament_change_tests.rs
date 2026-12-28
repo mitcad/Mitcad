@@ -311,7 +311,7 @@ fn each_slicer_s_project_gets_the_change_as_its_reader_takes_it() {
     assert!(config.contains("; filament_colour = #FF0000\n"), "{config}");
     // The same material in another colour: no settings change to warn of.
     assert!(
-        warnings(&result).iter().all(|w| !w.contains("colour only")),
+        warnings(&result).iter().all(|w| !w.contains("color only")),
         "{result}"
     );
 

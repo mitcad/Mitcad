@@ -268,6 +268,7 @@ ParameterEditScope MainWindow::parameterScope() const {
       scope.editedFeature = m_session->editUid();
       const DocumentSnapshot::Feature* feature = m_snapshot.feature(scope.editedFeature);
       scope.editedName = feature != nullptr ? feature->name : QString();
+      scope.editedShownName = feature != nullptr ? feature->shownName() : QString();
     }
   }
   return scope;
@@ -284,7 +285,7 @@ bool MainWindow::runParameterCommand(const QJsonObject& command) {
     resolveMessages(QStringLiteral("parameter"));
   } else if (!lastCancelled()) {
     qDebug().noquote() << QStringLiteral("Parameter command %1 refused: %2")
-                              .arg(command.value(QStringLiteral("cmd")).toString(), agentText(m_lastModelError));
+                              .arg(command.value(QStringLiteral("cmd")).toString(), logname::text(agentText(m_lastModelError)));
   }
   return done;
 }
@@ -309,7 +310,8 @@ bool MainWindow::runParameterCommandIn(const QJsonObject& command, const QString
       m_lastError = reason;
       m_lastCancelled = false;
       showError(reason);
-      qInfo().noquote() << QStringLiteral("Parameter change refused during %1: %2").arg(scope.describe(), reason);
+      qInfo().noquote() << QStringLiteral("Parameter change refused during %1: %2")
+                               .arg(scope.describe(), logname::text(reason));
       return false;
     }
   }

@@ -131,6 +131,11 @@ enum MotionPreview {
         values: BTreeMap<Motion, ValueInput>,
         #[serde(default)]
         from: Option<BTreeMap<Motion, f64>>,
+        /// As the `drive_joint` command keeps it (Drive Joint's panel,
+        /// mitcad#7018): refused where that is, its limits and links as
+        /// there; not with `from`.
+        #[serde(default)]
+        as_command: bool,
     },
 }
 
@@ -327,7 +332,35 @@ impl<K: Kernel> MotionCrateOps<K> for Document<K> {
             MotionPreview::DriveJoint {
                 joint,
                 values,
+                from: None,
+                as_command: true,
+            } => {
+                let uid = self.study_joint(&joint)?;
+                let values = values.into_iter().map(|(m, v)| (m, Some(v))).collect();
+                let (mut report, contact) = self.preview_drive_joint(uid, &values)?;
+                // The drive's own warnings only, as its answer has them:
+                // the joint's are the timeline's to show.
+                if report.status.is_ok() {
+                    report.warnings.clear();
+                    report.warning_places.clear();
+                    report.infos.clear();
+                    report.remarks.clear();
+                }
+                return Ok(Some((report, self.driven_preview_json(uid, contact))));
+            }
+            MotionPreview::DriveJoint {
+                as_command: true, ..
+            } => {
+                return Err(ApiError(
+                    "a drive previewed as the command starts where the joint is: leave out from"
+                        .to_owned(),
+                ));
+            }
+            MotionPreview::DriveJoint {
+                joint,
+                values,
                 from,
+                as_command: false,
             } => {
                 let uid = self.study_joint(&joint)?;
                 let mut to = BTreeMap::new();
@@ -440,6 +473,8 @@ trait MotionLocal<K: Kernel> {
     fn contact_body_json(&self, body: &ContactBody) -> Value;
 
     fn outcome_json(&self, outcome: &MotionOutcome) -> Value;
+
+    fn driven_preview_json(&self, joint: FeatureUid, contact: Option<(ContactHit, f64)>) -> Value;
 }
 
 impl<K: Kernel> MotionLocal<K> for Document<K> {
@@ -529,6 +564,24 @@ impl<K: Kernel> MotionLocal<K> for Document<K> {
         }
         if let Some(hit) = &outcome.contact {
             value["contact"] = self.contact_json(hit, outcome.fraction);
+        }
+        value
+    }
+
+    /// What the preview of a drive as the command keeps it adds to the
+    /// report (mitcad#7018): the joint's values and frames where the
+    /// preview has it (Drive Joint's handle stands on them), and the
+    /// contact that stopped it, which the panel warns of as `drive_joint`'s
+    /// answer does.
+    fn driven_preview_json(&self, joint: FeatureUid, contact: Option<(ContactHit, f64)>) -> Value {
+        let mut value = json!({});
+        if let Some(result) = self.preview_joint_result(joint) {
+            value["values"] = crate::joints::values_json(result.values.as_ref());
+            value["frames"] = crate::joints::frames_json(result);
+        }
+        if let Some((hit, fraction)) = &contact {
+            value["contact"] = self.contact_json(hit, *fraction);
+            value["warnings"] = json!([value["contact"]["message"]]);
         }
         value
     }

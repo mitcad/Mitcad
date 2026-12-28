@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Programs the crate's unit tests write and then start (mitcad#5265).
+//! Programs the crate's unit tests write and then start (mitcad#5265), and
+//! files that no other test's child process may hold open (mitcad#7040).
 //!
 //! The unit tests run on parallel threads of one process, and many of them
 //! start child processes. Linux refuses to start a program while any process
@@ -18,15 +19,19 @@
 //! threads start meanwhile. The integration tests (`tests/`) are not
 //! concerned: ctest runs each of them in a process of its own
 //! (core/cargo-tests.cmake).
+//!
+//! [`write_file`] does the same for a plain file: a test that asks which
+//! processes hold its files (`scratch::holders`) would otherwise find such a
+//! child holding one that the test itself has closed (mitcad#7040).
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-/// Writes `text` into the program `path` (created or replaced) through
-/// `sh`'s `printf`, and makes it executable.
-pub(crate) fn write_program(path: &Path, text: &str) {
+/// Writes `text` into the file `path` (created or replaced) through `sh`'s
+/// `printf`.
+pub(crate) fn write_file(path: &Path, text: &str) {
     let status = Command::new("sh")
         .args(["-c", "printf '%s' \"$1\" > \"$2\"", "sh", text])
         .arg(path)
@@ -38,6 +43,12 @@ pub(crate) fn write_program(path: &Path, text: &str) {
         "cannot write {}: {status}",
         path.display()
     );
+}
+
+/// Writes `text` into the program `path` (`write_file`) and makes it
+/// executable.
+pub(crate) fn write_program(path: &Path, text: &str) {
+    write_file(path, text);
     // chmod opens nothing for writing.
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }

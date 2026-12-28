@@ -31,7 +31,13 @@
 //!   an expression showing `$378.00`, the cell storing no text) and the
 //!   field list;
 //! - in [`drawing_with_views`] only, a view table of a model space view
-//!   and a paper space view (mitcad#5226).
+//!   and a paper space view (mitcad#5226);
+//! - in [`drawing_with_bodies`] only, 3D entities with their bodies
+//!   (mitcad#6601): a polyface mesh with a vertex, a face and its end,
+//!   first in the model space; a 3D solid on `Walls` after the line, with
+//!   an extension dictionary; a 3D face in the block `Bolt`; and no table
+//!   (nor its block and fields), as a reference with one cannot be edited
+//!   in place.
 
 use std::collections::BTreeMap;
 
@@ -107,6 +113,15 @@ pub mod handles {
     pub const VIEW_CONTROL: u64 = 0x72;
     pub const VIEW_MODEL: u64 = 0x73;
     pub const VIEW_PAPER: u64 = 0x74;
+    /// In [`super::drawing_with_bodies`] only: the solid and its extension
+    /// dictionary, the 3D face, the mesh with its parts and end.
+    pub const SOLID: u64 = 0x80;
+    pub const SOLID_XDIC: u64 = 0x81;
+    pub const FACE: u64 = 0x82;
+    pub const MESH: u64 = 0x83;
+    pub const MESH_PARTS: [u64; 3] = [0x84, 0x85, 0x86];
+    /// The bare 3D solid every drawing has.
+    pub const BARE_SOLID: u64 = 0x41;
 }
 
 use handles::*;
@@ -265,6 +280,19 @@ fn entity_common(w: &mut ObjectWriter, at: At, layer: u64, color: i16) {
 
 /// The common entity data with an extension dictionary (`xdic`).
 fn entity_common_with(w: &mut ObjectWriter, at: At, layer: u64, color: i16, xdic: Option<u64>) {
+    entity_common_stored(w, at, layer, color, xdic, false);
+}
+
+/// [`entity_common_with`] of an entity whose body is in the data storage
+/// (R2013 on, `stored`).
+fn entity_common_stored(
+    w: &mut ObjectWriter,
+    at: At,
+    layer: u64,
+    color: i16,
+    xdic: Option<u64>,
+    stored: bool,
+) {
     let v = w.v;
     w.data.bb(match at {
         At::Owner(_) => 0,
@@ -276,7 +304,7 @@ fn entity_common_with(w: &mut ObjectWriter, at: At, layer: u64, color: i16, xdic
         w.data.bit(xdic.is_none());
     }
     if v >= Version::R2013 {
-        w.data.bit(false);
+        w.data.bit(stored);
     }
     if v <= Version::R14 {
         w.data.bit(true);
@@ -1312,14 +1340,13 @@ fn variable_field(v: Version, handle: u64, owner: u64) -> Vec<u8> {
     w.finish(false)
 }
 
-/// The field list: the drawing's four fields and its bit (clear).
-fn field_list(v: Version) -> Vec<u8> {
+/// The field list: the drawing's fields and its bit (clear).
+fn field_list(v: Version, fields: &[u64]) -> Vec<u8> {
     let mut w = ObjectWriter::new(v, 508, FIELD_LIST, false);
     object_common(&mut w, ROOT);
-    let fields = [TEXT_FIELD, TEXT_FIELD_VALUE, CELL_FIELD, CELL_FIELD_VALUE];
     w.data.bl(fields.len() as i32).bit(false);
     for f in fields {
-        w.h(4, f);
+        w.h(4, *f);
     }
     w.finish(false)
 }
@@ -1563,7 +1590,7 @@ pub fn drawing(v: Version) -> Vec<u8> {
 /// The drawing in the version `v`, its object of class 501 of the DXF
 /// name `data` ([`classes_with`]).
 pub fn drawing_with(v: Version, data: &str) -> Vec<u8> {
-    build(v, data, [0.0, 0.0, 1.0], [0.0; 3], false)
+    build(v, data, [0.0, 0.0, 1.0], [0.0; 3], false, None)
 }
 
 /// The drawing in the version `v` (R2000 on), its layout's viewport onto
@@ -1571,14 +1598,14 @@ pub fn drawing_with(v: Version, data: &str) -> Vec<u8> {
 /// mixed drawing of 3D and 2D content whose layout shows the model in 3D
 /// (mitcad#4752).
 pub fn drawing_viewed_from(v: Version, direction: [f64; 3]) -> Vec<u8> {
-    build(v, "MITCADDATA", direction, [0.0; 3], false)
+    build(v, "MITCADDATA", direction, [0.0; 3], false, None)
 }
 
 /// The drawing in the version `v` (R2000 on), its layout's viewport seen
 /// from above with the view target `target` (mitcad#6841): it shows the
 /// model 120 wide and 80 high about the point 40,20 from the target.
 pub fn drawing_with_view_target(v: Version, target: [f64; 3]) -> Vec<u8> {
-    build(v, "MITCADDATA", [0.0, 0.0, 1.0], target, false)
+    build(v, "MITCADDATA", [0.0, 0.0, 1.0], target, false, None)
 }
 
 /// The drawing in the version `v` with a view table (mitcad#5226): the
@@ -1587,7 +1614,82 @@ pub fn drawing_with_view_target(v: Version, target: [f64; 3]) -> Vec<u8> {
 /// with a UCS saved, its origin 5,5 and its x axis along 1,1) and the paper
 /// space's view `Title` (its middle 200,40, 50 high and 80 wide).
 pub fn drawing_with_views(v: Version) -> Vec<u8> {
-    build(v, "MITCADDATA", [0.0, 0.0, 1.0], [0.0; 3], true)
+    build(v, "MITCADDATA", [0.0, 0.0, 1.0], [0.0; 3], true, None)
+}
+
+/// The drawing in the version `v` with 3D entities beside its 2D content,
+/// but for the table (mitcad#6601), the solid's body ([`solid_body`]) in
+/// the entity up to R2010 and in the data storage from R2013 on; `lost`:
+/// not there, though the entity says so (R2013 on).
+pub fn drawing_with_bodies(v: Version, lost: bool) -> Vec<u8> {
+    build(
+        v,
+        "MITCADDATA",
+        [0.0, 0.0, 1.0],
+        [0.0; 3],
+        false,
+        Some(lost),
+    )
+}
+
+/// The solid's body in the binary form: its magic, bytes of every value
+/// and its end marker (what a modeller reads in them is not the file's
+/// matter).
+pub fn solid_body() -> Vec<u8> {
+    let mut body = b"ASM BinaryFile4".to_vec();
+    body.extend((0..1000u32).map(|k| (k * 11 % 256) as u8));
+    body.extend_from_slice(b"\x0e\x03End\x0e\x02of\x0e\x03ASM\x0d\x04data");
+    body
+}
+
+/// The 3D entities of [`drawing_with_bodies`].
+fn bodies(v: Version, o: &mut BTreeMap<u64, Vec<u8>>) {
+    let mut w = ObjectWriter::new(v, 0x26, SOLID, true);
+    let stored = v >= Version::R2013;
+    let xdic = Some(SOLID_XDIC);
+    entity_common_stored(&mut w, At::Model, LAYER_WALLS, 3, xdic, stored);
+    if stored {
+        w.data.bit(true);
+    } else {
+        w.data.bit(false).bit(false).bs(2).bytes(&solid_body());
+    }
+    // No wireframe or silhouettes.
+    w.data.bit(false).bl(0);
+    if v >= Version::R2007 {
+        w.data.bl(0);
+        w.h(5, 0);
+    }
+    o.insert(SOLID, w.finish(stored));
+    o.insert(SOLID_XDIC, dictionary(v, SOLID_XDIC, SOLID, &[]));
+    let mut w = ObjectWriter::new(v, 0x1C, FACE, true);
+    entity_common(&mut w, At::Owner(BOLT), LAYER_0, 256);
+    for p in [[0.0; 3], [1.0, 0.0, 0.0], [1.0, 1.0, 2.0], [0.0, 1.0, 2.0]] {
+        w.data.bd3(p);
+    }
+    o.insert(FACE, w.finish(false));
+    let [vertex, face, end] = MESH_PARTS;
+    let mut w = ObjectWriter::new(v, 0x1D, MESH, true);
+    entity_common(&mut w, At::Model, LAYER_0, 256);
+    w.data.bs(1).bs(1);
+    if v >= Version::R2004 {
+        w.data.bl(2);
+        w.h(3, vertex);
+        w.h(3, face);
+    } else {
+        w.h(4, vertex);
+        w.h(4, face);
+    }
+    w.h(3, end);
+    o.insert(MESH, w.finish(false));
+    let mut w = ObjectWriter::new(v, 0x0D, vertex, true);
+    entity_common(&mut w, At::Owner(MESH), LAYER_0, 256);
+    w.data.rc(192).bd3([1.0, 2.0, 3.0]);
+    o.insert(vertex, w.finish(false));
+    let mut w = ObjectWriter::new(v, 0x0E, face, true);
+    entity_common(&mut w, At::Owner(MESH), LAYER_0, 256);
+    w.data.bs(1).bs(1).bs(1).bs(0);
+    o.insert(face, w.finish(false));
+    o.insert(end, seqend(v, end, MESH));
 }
 
 /// A view record of the view table.
@@ -1651,7 +1753,17 @@ fn view_record(v: Version, handle: u64, name: &str, paper: bool) -> Vec<u8> {
     w.finish(false)
 }
 
-fn build(v: Version, data: &str, looking_from: [f64; 3], target: [f64; 3], views: bool) -> Vec<u8> {
+/// The drawing's file; `with_bodies`: with the 3D entities of
+/// [`drawing_with_bodies`] instead of the table, and whether the solid's
+/// body is lost.
+fn build(
+    v: Version,
+    data: &str,
+    looking_from: [f64; 3],
+    target: [f64; 3],
+    views: bool,
+    with_bodies: Option<bool>,
+) -> Vec<u8> {
     let mut o: BTreeMap<u64, Vec<u8>> = BTreeMap::new();
     if views {
         o.insert(
@@ -1661,11 +1773,15 @@ fn build(v: Version, data: &str, looking_from: [f64; 3], target: [f64; 3], views
         o.insert(VIEW_MODEL, view_record(v, VIEW_MODEL, "Detail", false));
         o.insert(VIEW_PAPER, view_record(v, VIEW_PAPER, "Title", true));
     }
-    let model: Vec<u64> = (0x30..=0x45).collect();
-    o.insert(
-        BLOCK_CONTROL,
-        control(v, 0x30, BLOCK_CONTROL, &[MODEL, PAPER, BOLT, TABLE_BLOCK]),
-    );
+    let with_table = with_bodies.is_none();
+    let model: Vec<u64> = (0x30..=0x45)
+        .filter(|h| with_table || *h != TABLE)
+        .collect();
+    let mut records = vec![MODEL, PAPER, BOLT];
+    if with_table {
+        records.push(TABLE_BLOCK);
+    }
+    o.insert(BLOCK_CONTROL, control(v, 0x30, BLOCK_CONTROL, &records));
     o.insert(
         DIMSTYLE_CONTROL,
         control(v, 0x44, DIMSTYLE_CONTROL, &[ISO25]),
@@ -1692,11 +1808,18 @@ fn build(v: Version, data: &str, looking_from: [f64; 3], target: [f64; 3], views
     o.insert(ACAD, appid(v, ACAD, "ACAD"));
     o.insert(MITCADTEST, appid(v, MITCADTEST, "MITCADTEST"));
     // The model space's entities: those it owns directly.
-    let owned: Vec<u64> = model
+    let mut owned: Vec<u64> = model
         .iter()
         .copied()
         .filter(|h| ![0x37, 0x38, 0x3E, 0x3F, 0x40].contains(h))
         .collect();
+    let mut in_bolt = vec![0x21, 0x22];
+    if with_bodies.is_some() {
+        bodies(v, &mut o);
+        // After the line, and the mesh before it.
+        owned.splice(0..1, [MESH, LINE, SOLID]);
+        in_bolt.push(FACE);
+    }
     o.insert(
         MODEL,
         block_record(v, MODEL, "*Model_Space", &owned, MODEL_LAYOUT, 0x1B, 0x1C),
@@ -1706,29 +1829,32 @@ fn build(v: Version, data: &str, looking_from: [f64; 3], target: [f64; 3], views
         PAPER,
         block_record(v, PAPER, "*Paper_Space", &paper, LAYOUT1, 0x1D, 0x1E),
     );
-    o.insert(
-        BOLT,
-        block_record(v, BOLT, "Bolt", &[0x21, 0x22], 0, 0x1F, 0x20),
-    );
-    o.insert(
-        TABLE_BLOCK,
-        block_record(v, TABLE_BLOCK, "*T1", &[TABLE_LINE], 0, 0x24, 0x25),
-    );
-    let w = line(
-        v,
-        TABLE_LINE,
-        At::Owner(TABLE_BLOCK),
-        LAYER_0,
-        [0.0, -40.0, 0.0],
-        [50.0, -40.0, 0.0],
-    );
-    o.insert(TABLE_LINE, w.finish(false));
+    o.insert(BOLT, block_record(v, BOLT, "Bolt", &in_bolt, 0, 0x1F, 0x20));
+    if with_table {
+        o.insert(
+            TABLE_BLOCK,
+            block_record(v, TABLE_BLOCK, "*T1", &[TABLE_LINE], 0, 0x24, 0x25),
+        );
+        let w = line(
+            v,
+            TABLE_LINE,
+            At::Owner(TABLE_BLOCK),
+            LAYER_0,
+            [0.0, -40.0, 0.0],
+            [50.0, -40.0, 0.0],
+        );
+        o.insert(TABLE_LINE, w.finish(false));
+        o.insert(TABLE, table(v));
+    }
     for (record, begin, name) in [
         (MODEL, 0x1B, "*Model_Space"),
         (PAPER, 0x1D, "*Paper_Space"),
         (BOLT, 0x1F, "Bolt"),
         (TABLE_BLOCK, 0x24, "*T1"),
     ] {
+        if !records.contains(&record) {
+            continue;
+        }
         o.insert(begin, block_end(v, 4, begin, record, name));
         o.insert(begin + 1, block_end(v, 5, begin + 1, record, name));
     }
@@ -1773,7 +1899,6 @@ fn build(v: Version, data: &str, looking_from: [f64; 3], target: [f64; 3], views
     o.insert(PROXY, bare(v, 500, PROXY, Some(proxy_graphics())));
     o.insert(ARC_DIMENSION, arc_dimension(v));
     o.insert(MLEADER, mleader(v));
-    o.insert(TABLE, table(v));
     o.insert(
         PAPER_VIEWPORT,
         viewport(
@@ -1864,15 +1989,19 @@ fn build(v: Version, data: &str, looking_from: [f64; 3], target: [f64; 3], views
             TEXT_FIELD_VALUE,
             variable_field(v, TEXT_FIELD_VALUE, TEXT_FIELD),
         );
-        o.insert(
-            CELL_FIELD,
-            text_field(v, CELL_FIELD, TABLE, CELL_FIELD_VALUE),
-        );
-        o.insert(
-            CELL_FIELD_VALUE,
-            expression_field(v, CELL_FIELD_VALUE, CELL_FIELD),
-        );
-        o.insert(FIELD_LIST, field_list(v));
+        let mut fields = vec![TEXT_FIELD, TEXT_FIELD_VALUE];
+        if with_table {
+            fields.extend([CELL_FIELD, CELL_FIELD_VALUE]);
+            o.insert(
+                CELL_FIELD,
+                text_field(v, CELL_FIELD, TABLE, CELL_FIELD_VALUE),
+            );
+            o.insert(
+                CELL_FIELD_VALUE,
+                expression_field(v, CELL_FIELD_VALUE, CELL_FIELD),
+            );
+        }
+        o.insert(FIELD_LIST, field_list(v, &fields));
     }
     let header = HeaderVars {
         insunits: Some(4),
@@ -1886,5 +2015,9 @@ fn build(v: Version, data: &str, looking_from: [f64; 3], target: [f64; 3], views
         splinesegs: None,
         splinetype: None,
     };
-    container(v, &header, &classes_with(data), &o, &[])
+    let stored = match with_bodies {
+        Some(false) => vec![(SOLID, solid_body())],
+        _ => Vec::new(),
+    };
+    container(v, &header, &classes_with(data), &o, &stored)
 }

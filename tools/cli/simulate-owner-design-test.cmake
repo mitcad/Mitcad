@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.24)
 # digits of its SHA-256) and copied with its project's store (.mitcad/) into
 # WORK, so that nothing is written beside the private files. mitcad-cli run
 # sets a static study of one of its bodies up and solves it
-# (tests/simulation_owner_design.json: checked ready, meshed and solved, its
+# (tests/opened-design/simulation_owner_design.json: checked ready, meshed and solved, its
 # mesh, report and results read), its results kept in WORK/results, and
 # saves it. mitcad-cli simulate on the saved study with the same results
 # folder takes those results as current, without solving again, and writes
@@ -84,7 +84,7 @@ file(COPY_FILE "${design}" "${project}/design.mitcad")
 mitcad_slow_steps_env(traced)
 string(TIMESTAMP began "%s" UTC)
 execute_process(COMMAND ${traced} MITCAD_MESH_STAGES=1 MITCAD_SOLVE_STAGES=1
-                        "${CLI}" run "${SCRIPTS}/simulation_owner_design.json" --open "${project}/design.mitcad"
+                        "${CLI}" run "${SCRIPTS}/opened-design/simulation_owner_design.json" --open "${project}/design.mitcad"
                         --save "${project}/study.mitcad" --timings
                 WORKING_DIRECTORY "${WORK}"
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)

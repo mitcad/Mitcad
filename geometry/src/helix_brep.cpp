@@ -955,4 +955,10 @@ std::vector<occ::handle<Geom_Surface>> screwed_surfaces(const NamedWire& loop, c
   return surfaces;
 }
 
+bool is_screwed(const occ::handle<Geom_Surface>& surface) {
+  // (Helices::from: the family starts two turns before the loop.)
+  const auto spline = occ::down_cast<Geom_BSplineSurface>(surface);
+  return !spline.IsNull() && spline->VDegree() == 3 && std::abs(spline->VKnot(1) + 2.0 * kTwoPi) <= 1.0e-9;
+}
+
 } // namespace mitcad::geometry::detail

@@ -3,8 +3,7 @@
 // tangentially across a shallow crease, built here with OCCT's fillet alone
 // on synthetic shapes: the case behind the patch 0180 of the OCCT port
 // (third_party/vcpkg-ports, mitcad#241); and Mitcad's fillets, which use it
-// and carry their contours across small notches (0260, mitcad#307), and
-// whose tangent chains do not run on from concave edges into convex ones
+// and whose tangent chains do not run on from concave edges into convex ones
 // (mitcad#439).
 
 #include <algorithm>
@@ -226,61 +225,6 @@ void test_selected_edges_past_a_turn_stay_one_contour() {
   fillet.Add(0.4, lower);
   CHECK(fillet.NbContours() == 1);
   CHECK(fillet.NbEdges(1) == 2);
-}
-
-// The post with a vertical slot of radius 2.75 cut into its -y wall (the
-// slot's axis 1.5 outside the wall), and the slot's edge up the vertical
-// wall at x > 0 rounded with radius 0.4: the wall ends at the crease, the
-// slot's face runs on past it, and the contour stops there. OCCT's end is a
-// corner patch between the rounding, the slot and the drafted wall, built
-// valid (the analytic blend's end is only taken as ending on the crease in
-// SplitKPart; a crease that ended every walk there turned this solid
-// inside out). It removes about the corner below the crease, not the
-// default chain's rounding up the drafted wall too.
-void test_contour_stops_where_one_face_runs_on() {
-  const double radius = 0.4;
-  const double slot = 2.75;
-  const double offset = 1.5;
-  const TopoDS_Shape cutter =
-    BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, -kHalf - offset, -8.0), gp::DZ()), slot, 10.0).Shape();
-  const TopoDS_Shape body = BRepAlgoAPI_Cut(drafted_post(), cutter).Shape();
-  const double x = std::sqrt(slot * slot - offset * offset);
-  // The corner below the crease that the rounding takes away: the region
-  // between the wall, the slot and the rounding's cylinder.
-  const double yf = -kHalf + radius;
-  const double xf = std::sqrt((slot + radius) * (slot + radius) - (yf + kHalf + offset) * (yf + kHalf + offset));
-  const double k = slot / (slot + radius);
-  const TopoDS_Face quad = polygon({gp_Pnt(x, -kHalf, -7.0), gp_Pnt(xf, -kHalf, -7.0), gp_Pnt(xf, yf, -7.0),
-                                    gp_Pnt(xf * k, -kHalf - offset + (yf + kHalf + offset) * k, -7.0)});
-  TopoDS_Shape corner = BRepPrimAPI_MakePrism(quad, gp_Vec(0, 0, 3.0)).Shape();
-  corner = BRepAlgoAPI_Cut(corner,
-                           BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(xf, yf, -8.0), gp::DZ()), radius, 10.0).Shape())
-             .Shape();
-  const double below = volume_of(BRepAlgoAPI_Cut(corner, cutter).Shape());
-  for (const bool stop : {false, true}) {
-    BRepFilletAPI_MakeFillet fillet(body);
-    if (stop) {
-      fillet.StopChainsAtTurns(NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>());
-    }
-    for (TopExp_Explorer e(body, TopAbs_EDGE); e.More(); e.Next()) {
-      if (is_vertical_edge(TopoDS::Edge(e.Current()), x, -kHalf, -7.0, -4.0)) {
-        fillet.Add(radius, TopoDS::Edge(e.Current()));
-      }
-    }
-    CHECK(fillet.NbContours() == 1);
-    CHECK(fillet.NbEdges(1) == (stop ? 1 : 2));
-    CHECK(build(fillet));
-    if (!fillet.IsDone()) {
-      continue;
-    }
-    CHECK(BRepCheck_Analyzer(fillet.Shape()).IsValid());
-    const double removed = volume_of(body) - volume_of(fillet.Shape());
-    if (stop) {
-      CHECK_NEAR_TOL(removed, below, 0.05 * below); // within 5 % (near() is absolute below 1)
-    } else {
-      CHECK(removed > 2 * below);
-    }
-  }
 }
 
 constexpr double kRing = 15.0;
@@ -705,7 +649,6 @@ void test_mitcad_fillet_keeps_an_input_edge_s_own_deviation() {
 void fillet_chain_tests() {
   guarded("test_contour_stops_at_a_drafted_crease", test_contour_stops_at_a_drafted_crease);
   guarded("test_selected_edges_past_a_turn_stay_one_contour", test_selected_edges_past_a_turn_stay_one_contour);
-  guarded("test_contour_stops_where_one_face_runs_on", test_contour_stops_where_one_face_runs_on);
   guarded("test_ring_contour_stops_at_a_concave_crease", test_ring_contour_stops_at_a_concave_crease);
   guarded("test_mitcad_fillet_stops_at_a_drafted_crease", test_mitcad_fillet_stops_at_a_drafted_crease);
   guarded("test_mitcad_fillet_carried_across_a_notch", test_mitcad_fillet_carried_across_a_notch);

@@ -31,6 +31,7 @@
 
 namespace mitcad::geometry {
 struct HelixSweepSpec;
+struct SweepSpec;
 }
 
 namespace mitcad::geometry::detail {
@@ -226,6 +227,32 @@ struct ScrewedWire {
   std::vector<std::pair<TopoDS_Edge, std::vector<TopoDS_Shape>>> faces;
 };
 ScrewedWire screwed_wire(const TopoDS_Wire& wire, const HelixSweepSpec& spec);
+
+// A chain of curves joined into a wire, each edge with its curve's name, in
+// order along the wire.
+struct SweptChain {
+  TopoDS_Wire wire;
+  std::vector<std::pair<TopoDS_Edge, std::string>> edges;
+};
+
+// The walls each chain sweeps by the spec's guide rails, guide surfaces,
+// twist, taper or end scale (path_sweep.cpp, mitcad#6975; its regions are not
+// used, its frame places the chains' plane), without caps, by the solid
+// sweep's laws: a closed chain that bounds an area is swept as a profile and
+// loses its caps; an open one's copies are placed as the profile's
+// (placed_copies) and lofted into a sheet, or a pipe shell turns it with the
+// guide surfaces' normal. An open chain's taper offsets it as a profile's
+// sides lean, away from the area between it and the line joining its ends,
+// or from the path where it bounds none, its ends square to it; round a
+// corner of the path the walls are cut by the plane halving it (mitcad#7216).
+// Faces "<feature>:side(<curve>)".
+std::vector<ShapePtr> swept_walls(const SweepSpec& spec, const std::vector<SweptChain>& chains);
+
+// An open chain moved `distance` (> 0) in `plane` to its left (seen against
+// the plane's normal, along the chain) or right (sweep.cpp): one edge per
+// curve in the chain's order, running as it does, corners sharp, the ends
+// square to it. Throws where a curve or the chain folds up.
+SweptChain offset_chain(const gp_Pln& plane, const SweptChain& chain, double distance, bool left);
 
 // True when the target is a face that is not planar: an extrusion's start
 // the profile is projected onto (mitcad#1848).

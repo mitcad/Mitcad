@@ -53,6 +53,11 @@ mod sheets;
 // quality mesher on it (mitcad#sim-mend-mesh).
 mod field;
 mod quality;
+// FieldCraft's smoothing, flips and improvement on several cores, the mesh
+// the same (mitcad#7201).
+mod improving;
+mod removals;
+mod smoothing;
 
 pub use checks::{MeshInfo, Quality};
 pub use entities::{Corner, EdgeChain};
@@ -127,12 +132,14 @@ pub(crate) fn finish(
     // volume mesher kept straight on analytic surfaces that now reach
     // theirs (mitcad#5951).
     let (straightened, reached) =
-        curved::place(&mut volume, &surface.surfaces, reference.as_ref())?;
+        curved::place(&mut volume, &surface.surfaces, reference.as_ref(), control)?;
     volume.straightened = volume.straightened.saturating_sub(reached);
     control.check()?;
     compact(&mut volume);
     let (chains, corners) = entities::find(&volume);
-    let info = checks::check(&volume, surface, reference.as_ref(), straightened)?;
+    control.check()?;
+    let info = checks::check(&volume, surface, reference.as_ref(), straightened, control)?;
+    control.check()?;
     stages::mark("edges-curved-and-checks");
     let mesh = mitcad_fea::Mesh {
         nodes: volume.nodes,

@@ -28,6 +28,9 @@
 #      Public, the team's reply.
 #   6. The answer to the team sent from My Reports: the report is New again
 #      with both replies.
+#   7. A file added to that report with Add Files… (mitcad#7096), without a
+#      text: sent with Send Answer, private (the wrapper looks at the
+#      stand-in's copy).
 # Screenshots of every step go to ${MITCAD_FEEDBACK_SHOTS} for the
 # reviewer of the journeys (a15-*, w37-*, w46-*).
 # Run by tools/ui-feedback-cloud-test.sh (Linux),
@@ -201,6 +204,31 @@ wait-log '^My reports answer sent: Bug: Fillet preview flickers$' 30
 wait-log '^My reports row: Bug: Fillet preview flickers; New; Public; 2 replies$' 30
 wait-log "^My reports detail: Bug: Fillet preview flickers; New; Public; replies: Mia Example, MitCad's team: Thank you[.] Which version of the design shows it[?] [|] Ada Example: It is the bracket design[.]$" 30
 screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w37-my-reports-answered.png
+
+# 7. A file for the report already sent (mitcad#7096).
+expect-ever '^My reports: the service takes files$'
+expect-ever '^My reports Add Files at '
+mark
+button '^Add Files$' myReportsAddFiles
+focus-dialog '^Add Files to the Report$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_FEEDBACK_DESIGN}"
+key Return
+wait-log '^My reports files: 1$' 30
+focus-dialog '^My Reports$'
+expect-widget-property myReportsFilesNote visible true
+expect-widget-property myReportsSendAnswer enabled true
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w37-my-reports-files.png
+mark
+button '^Send Answer$' myReportsSendAnswer
+wait-log '^My reports files sending: 1 files, [0-9]+ bytes$'
+wait-log '^My reports files sent$' 60
+wait-log '^My reports row: Bug: Fillet preview flickers; New; Public; 2 replies$' 30
+wait-log '^My reports detail: Bug: Fillet preview flickers; New; Public; replies: Mia Example' 30
+expect-widget-property myReportsSendAnswer enabled false
+expect-widget-property myReportsFilesNote visible false
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w37-my-reports-files-sent.png
 button '^Close$'
 focus-dialog '^Send Feedback to MitCad Cloud$'
 button '^Cancel$'

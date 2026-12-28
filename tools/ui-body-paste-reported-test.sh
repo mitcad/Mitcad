@@ -51,9 +51,8 @@ if [ -z "$design" ] && [ -n "$(find "$reported" -maxdepth 1 -type f \( -name '*.
   ui_fail "the test files' folder of the report holds neither the archive fd7416fc nor the design c5ae922d"
 fi
 if [ -z "$design" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/cloud-1541)"
-  echo "PASS: Copy and Paste of bodies into the reported design (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files is not here (MITCAD_MITCAD_REPORTED/cloud-1541)"
+  exit 77
 fi
 cp "$design" "$work/reported.mitcad"
 "$cli" run "$here/ui-scripts/body-paste-library.json" --save "$work/library.mitcad" || exit 1

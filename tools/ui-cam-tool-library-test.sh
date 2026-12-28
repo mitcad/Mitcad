@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/CamMachinesDialog.cpp app/cam/CamMachinesDialog.hpp app/cam/CamToolTable.cpp app/cam/CamMachinesShared.hpp
+# check-all sources: app/cam/ToolTargets.cpp app/cam/ToolTargets.hpp app/cam/CamToolLibraryDialog.cpp
 # check-all sources: app/cam/MainWindowCam.cpp core/model-cam/src/cam/tool_files.rs core/model/src/cam/library.rs core/model-cam/src/document/cam/tools.rs tools/cli
+# check-all sources: app/cam/CamLibrariesDialog.cpp app/cam/CamLibraryPanel.cpp app/cam/CamLibraryItems.cpp
+# check-all sources: app/cam/CamToolLibraryDialog.cpp
 # check-all sources: tools/ui-scripts/cam-tool-library.mitcad-ui tools/ui-scripts/cam-tool-library-no-design.mitcad-ui
 # Machines and Tools…' tool table and the machine libraries edited in place
 # (mitcad#2839, GitHub mitcad/Mitcad#902, app/COMMANDS.md "The CNC

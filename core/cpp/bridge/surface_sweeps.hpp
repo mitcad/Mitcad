@@ -8,6 +8,7 @@
 #include <memory>
 
 #include "bridge/shape.hpp"
+#include "bridge/sweeps.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad_bridge/kernel/sweeps.h"
 #include "rust/cxx.h"
@@ -39,11 +40,13 @@ std::shared_ptr<geometry::Shape> revolve_sheet(rust::Str feature, rust::Slice<co
                                                rust::Slice<const double> origin,
                                                rust::Slice<const double> direction, double angle1,
                                                double angle2);
-// geometry::sweep_sheet.
-std::shared_ptr<geometry::Shape> sweep_sheet(rust::Str feature, rust::Slice<const SweepCurve> curves,
-                                             rust::Slice<const std::size_t> chains,
-                                             rust::Slice<const SweepCurve> path, rust::Slice<const double> plane,
-                                             rust::Slice<const double> extents, bool parallel);
+// geometry::sweep_sheet of the chains with the sweep's options (`input`, the
+// guide surfaces' bodies in `bodies`; mitcad#6975), a fixed binormal among
+// them (mitcad#6994).
+std::shared_ptr<geometry::Shape> sweep_sheet(rust::Str feature, const Frame& frame,
+                                             rust::Slice<const SweepCurve> curves,
+                                             rust::Slice<const std::size_t> chains, const SweepInput& input,
+                                             const ShapeList& bodies);
 // geometry::loft_sheet; `merge_tangent`: Tangent Edges Merge (mitcad#2162).
 std::shared_ptr<geometry::Shape> loft_sheet(rust::Str feature, rust::Slice<const SweepCurve> curves,
                                             rust::Slice<const std::size_t> chains, bool ruled, bool closed,

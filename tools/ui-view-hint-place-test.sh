@@ -25,7 +25,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-view-hint.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-view-hint.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 export MITCAD_LIBRARIES_DIR=$WORK/cache
 LIB=$WORK/test-profiles
@@ -126,31 +126,35 @@ waits_for_next() {
 
 ui_start_display
 
-echo "=== Docked"
-ui_start_app --no-native-dialogs
-ui_mark
-ui_step "Profile (command search)"         ui_command "Profile"
-ui_expect_new "Command Profile started" "Profile started"
-ui_expect_new "View hint Profile: Click a plane or a face, or press Enter" "the view's hint for the first part"
-ui_expect_new "View hint at " "the hint placed"
-area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-[ -n "$area" ] || ui_fail "the app did not log its view area"
-read -r _ _ _ vy _ _ <<< "$area"
-top=$(hint_top)
-[ "$top" -eq $((vy + 16)) ] || ui_fail "Docked: the hint at y $top, not 16 px below the view's top ($vy)"
-echo "ok   Docked: the hint 16 px below the view's top (y $top)"
-ui_step "60 mm long"                       ui_type_in "Panel Profile input length" "60"
-ui_mark
-ui_step "standing (Z)"                     ui_click_logged "Panel Profile input axis=z"
-ui_expect_new "; along z" "Docked: the preview standing on its end"
-ui_mark
-ui_step "Place without a pick (Enter)"     ui_key Return
-ui_expect_new "Placed Profile 20 test as " "Docked: placed at the origin by Enter" 30
-ui_expect_new "View hint Profile: Click a profile's side or end" "Docked: the view's hint for the next one"
-waits_for_next "Docked"
-ui_step "Close (Escape)"                   ui_key Escape
-ui_crashed && ui_fail "the application crashed"
-ui_stop_app
+# The window's default layout is Floating (mitcad#5991): the Docked part
+# chooses its layout and runs in the test's Docked run.
+if ui_layout_part docked; then
+  echo "=== Docked"
+  ui_start_app --no-native-dialogs --chrome=docked
+  ui_mark
+  ui_step "Profile (command search)"         ui_command "Profile"
+  ui_expect_new "Command Profile started" "Profile started"
+  ui_expect_new "View hint Profile: Click a plane or a face, or press Enter" "the view's hint for the first part"
+  ui_expect_new "View hint at " "the hint placed"
+  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
+  [ -n "$area" ] || ui_fail "the app did not log its view area"
+  read -r _ _ _ vy _ _ <<< "$area"
+  top=$(hint_top)
+  [ "$top" -eq $((vy + 16)) ] || ui_fail "Docked: the hint at y $top, not 16 px below the view's top ($vy)"
+  echo "ok   Docked: the hint 16 px below the view's top (y $top)"
+  ui_step "60 mm long"                       ui_type_in "Panel Profile input length" "60"
+  ui_mark
+  ui_step "standing (Z)"                     ui_click_logged "Panel Profile input axis=z"
+  ui_expect_new "; along z" "Docked: the preview standing on its end"
+  ui_mark
+  ui_step "Place without a pick (Enter)"     ui_key Return
+  ui_expect_new "Placed Profile 20 test as " "Docked: placed at the origin by Enter" 30
+  ui_expect_new "View hint Profile: Click a profile's side or end" "Docked: the view's hint for the next one"
+  waits_for_next "Docked"
+  ui_step "Close (Escape)"                   ui_key Escape
+  ui_crashed && ui_fail "the application crashed"
+  ui_stop_app
+fi
 
 echo "=== Floating"
 ui_start_app --no-native-dialogs --chrome=floating

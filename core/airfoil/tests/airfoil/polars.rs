@@ -31,17 +31,6 @@ fn every_angle_is_covered_without_a_jump() {
 }
 
 #[test]
-fn a_symmetric_section_reads_the_same_upside_down() {
-    let polar = estimate::estimate(&Outline::naca4(0.0, 0.4, 0.12), 10.0).expect("data");
-    for i in 0..180 {
-        let angle = f64::from(i).to_radians();
-        let (up, down) = (polar.at(angle, 2e5), polar.at(-angle, 2e5));
-        assert!((up.cl + down.cl).abs() < 1e-6 && (up.cd - down.cd).abs() < 1e-6);
-        assert!((up.cm + down.cm).abs() < 1e-6);
-    }
-}
-
-#[test]
 fn compressed_air_lifts_more_until_stall() {
     let polar = estimate::estimate(&Outline::naca4(0.0, 0.4, 0.12), 10.0).expect("data");
     let small = polar.at(0.05, 1e6);

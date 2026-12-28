@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 
 use super::ApiError;
 use super::physical_extent::{Counted, PhysicalExtentOps, PlacedProperties, resolve_masses};
+use super::wing_structures::WingStructuresOps;
 use mitcad_model::analysis;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::{Document, MaterialSource};
@@ -91,6 +92,7 @@ impl<K: Kernel> CenterOfMassOps<K> for Document<K> {
         if totals.center_unknown > 0 {
             result["center_unavailable"] = json!(true);
         }
+        self.tell_left_out(&scope.left_out, &mut result);
         Ok(result)
     }
 }

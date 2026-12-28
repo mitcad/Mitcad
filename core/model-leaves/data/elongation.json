@@ -3,6 +3,8 @@
   "property": "elongation",
   "unit": "%",
   "sources": {
+    "azom-1040": "AZoM - AISI 1040 Carbon Steel (UNS G10400), https://www.azom.com/article.aspx?ArticleID=6525",
+    "smiths-metal-centres-1": "Smiths Metal Centres - Acetal (POM-C and POM-H) data sheet, POM-C column, https://www.smithmetal.com/pdf/plastics/acetal.pdf",
     "copper-development-assoc-1": "Copper Development Association - alloys.copper.org, C11000 data, https://alloys.copper.org/alloy/C11000",
     "copper-development-assoc-2": "Copper Development Association - alloys.copper.org, C26000 data, https://alloys.copper.org/alloy/C26000",
     "covestro-1": "Covestro - Makrolon 2405 product data sheet (ISO values; copy hosted by OKW), https://www.okw.ch/it/PC/RW_Makrolon_2405_en.pdf",
@@ -22,7 +24,9 @@
     "3dprinting/polycarbonate/default": {"value": 125, "source": "covestro-1"},
     "copper": {"value": 45, "source": "copper-development-assoc-1"},
     "brass": {"value": 62, "source": "copper-development-assoc-2"},
-    "resin_standard": {"value": 13, "source": "formlabs-1"}
+    "resin_standard": {"value": 13, "source": "formlabs-1"},
+    "steel_1040": {"value": 25, "source": "azom-1040"},
+    "pom": {"value": 30, "source": "smiths-metal-centres-1"}
   },
   "missing": [
     "castiron/astm_a159/g1800",
@@ -48,6 +52,9 @@
     "wood/teak",
     "wood/walnut",
     "glass",
-    "water"
+    "water",
+    "carbon_fiber",
+    "wood_balsa",
+    "wood_spruce"
   ]
 }

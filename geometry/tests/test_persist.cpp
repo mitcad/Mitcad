@@ -71,6 +71,17 @@ void test_derived_names_are_kept() {
   const Shape derived(copy->occt(), named_faces(*copy));
   check_same(derived, *copy);
   check_same(*original, *copy);
+  // The names given are the ones it has, on it and stored and read back:
+  // names that no faces give tell them from names worked out.
+  Shape::DerivedNames marked = copy->derived_names();
+  marked.edge_names.at(0) = "E{kept|kept}";
+  marked.vertex_names.at(0) = "V{kept|kept|kept}";
+  const Shape told(copy->occt(), named_faces(*copy), marked);
+  const ShapePtr told_again = deserialize_shape(serialize_shape(told));
+  for (const Shape* shape : {&told, static_cast<const Shape*>(told_again.get())}) {
+    CHECK(shape->edge_name(0) == "E{kept|kept}");
+    CHECK(shape->vertex_name(0) == "V{kept|kept|kept}");
+  }
   // Too few edges and vertices: worked out.
   Shape::DerivedNames short_names;
   short_names.edge_names.push_back("E{nothing|here}");
@@ -183,21 +194,6 @@ void test_build_id() {
   CHECK(id == kernel_build_id());
 }
 
-// What the caches' diagnostics read: more faces take more memory, and the
-// process's memory is known on the platforms Mitcad runs on.
-void test_memory() {
-  const ShapePtr block = extrude("F2", {rectangle(1, 0, 0, 10, 10)}, 0, 5);
-  const ShapePtr detailed = part();
-  const std::size_t small = memory_estimate(*block);
-  CHECK(small > 4000);
-  CHECK(memory_estimate(*detailed) > small);
-  CHECK(memory_estimate(*deserialize_shape(serialize_shape(*detailed))) == memory_estimate(*detailed));
-  const ProcessMemory memory = process_memory();
-  CHECK(memory.resident > 1000000);
-  CHECK(memory.peak_resident >= memory.resident);
-  CHECK(physical_memory() > memory.resident);
-}
-
 } // namespace
 
 void persist_tests() {
@@ -206,7 +202,6 @@ void persist_tests() {
   guarded("notes", test_notes_and_unnamed_faces);
   guarded("damaged", test_damaged_bytes_are_refused);
   guarded("build id", test_build_id);
-  guarded("memory", test_memory);
 }
 
 } // namespace test

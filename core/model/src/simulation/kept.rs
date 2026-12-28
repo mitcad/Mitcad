@@ -214,7 +214,7 @@ impl SimulationStudy {
         let name = &self.name;
         if !compares(self.kind) && !(self.parameters.is_empty() && self.kept_results.is_empty()) {
             return Err(format!(
-                "{name}: only a propeller, pump, airflow or aerodynamics study lists the design's parameters and keeps results"
+                "{name}: only a propeller, pump, external flow or aircraft study lists the design's parameters and keeps results"
             ));
         }
         if self.parameters.len() > MAX_PARAMETERS {

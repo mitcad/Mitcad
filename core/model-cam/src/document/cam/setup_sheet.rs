@@ -12,6 +12,10 @@
 //!
 //! Its words are English; the application gives them translated in
 //! `labels` (setup sheets SS0): every one is in [`SHEET_LABELS`].
+//!
+//! Each setup's page is in its Program Units ([`super::sheet_units`]) and
+//! names the parts it machines ([`super::sheet_parts`]) and the design's
+//! version ([`super::sheet_head`], mitcad#7224).
 
 #[allow(unused_imports)]
 use crate::ops::*;
@@ -20,16 +24,20 @@ use serde_json::{Map, Value, json};
 
 use super::super::{Document, ModelError, invalid};
 use super::my_post;
+use super::sheet_head::SheetHead;
+use super::sheet_parts::parts_html;
+use super::sheet_units::{SheetUnits, degrees};
 use crate::cam::ValueKind;
 use crate::cam::engine::Coolant;
+use crate::cam::sheet_version::SheetVersion;
 use crate::cam::{
     CamOperation, CamSetup, OperationKind, SetupRef, StockPoint, ToolKind, WcsOrigin,
 };
 use crate::kernel::Kernel;
 
 /// Every word the sheet writes that the application translates (SS0), in
-/// English; `labels` maps each to its translation. The application keeps
-/// the same list (`kCamSheetLabels`, `app/cam/MainWindowCam.cpp`).
+/// English; `labels` maps each to its translation. The application asks for
+/// the list (`cam_setup_sheet_labels`) and translates each as a message.
 pub const SHEET_LABELS: &[&str] = &[
     "Setup notes",
     "Setup sheet",
@@ -107,7 +115,27 @@ pub const SHEET_LABELS: &[&str] = &[
     "Copy number",
     "Shift in X",
     "Shift in Y",
+    "Turn angle",
     "Made by MitCad from the setup's program as it posts now.",
+    // The unit, the parts and the version (mitcad#7224).
+    "All lengths in millimeters, feeds in mm/min",
+    "All lengths in inches, feeds in in/min",
+    "Program units",
+    "Design version",
+    "Design saved on",
+    "Design not saved",
+    "Part name",
+    "Part number",
+    "Part revision",
+    "Part description",
+    "Part material",
+    "Material cut",
+    "Part quantity",
+    "Count in the setup",
+    "Project name",
+    "Part author",
+    "The setup cuts another material than the part's own:",
+    "The part's own material, by the design:",
 ];
 
 /// One setup's part of a sheet, and what the job summary lists of it.
@@ -119,6 +147,8 @@ pub(crate) struct SheetSection {
     html: String,
     code: Option<String>,
     machine: String,
+    /// The unit its page is in.
+    units: SheetUnits,
     work_offset: String,
     /// Its cycle time (s).
     total: f64,
@@ -129,17 +159,20 @@ pub(crate) struct SheetSection {
 }
 
 /// The job summary (SS5) heading a sheet of several setups: the setups
-/// with their machine, work offset, program code, cycle time and post
-/// state, the total cycle time, and every tool with the setups it cuts in.
-fn job_summary(title: &str, sections: &[SheetSection], w: &Words<'_>) -> String {
+/// with their machine, program units, work offset, program code, cycle
+/// time and post state, the total cycle time, and every tool with the
+/// setups it cuts in.
+fn job_summary(title: &str, head: &SheetHead, sections: &[SheetSection], w: &Words<'_>) -> String {
     let mut html = format!(
-        "<h1>{}</h1>\n<h2>{}</h2>\n<table>\n<tr>",
+        "<h1>{}</h1>\n<h2>{}</h2>\n{}<table>\n<tr>",
         esc(title),
-        esc(&w.t("Job summary"))
+        esc(&w.t("Job summary")),
+        head.version_line()
     );
     for h in [
         "Setup name",
         "Machine name",
+        "Program units",
         "Work offset",
         "Program code",
         "Cycle time",
@@ -150,9 +183,10 @@ fn job_summary(title: &str, sections: &[SheetSection], w: &Words<'_>) -> String 
     html.push_str("</tr>\n");
     for s in sections {
         html.push_str(&format!(
-            "<tr><td class=\"text\">{}</td><td class=\"text\">{}</td><td>{}</td><td class=\"code-cell\">{}</td><td>{}</td><td class=\"text{}\">{}</td></tr>\n",
+            "<tr><td class=\"text\">{}</td><td class=\"text\">{}</td><td>{}</td><td>{}</td><td class=\"code-cell\">{}</td><td>{}</td><td class=\"text{}\">{}</td></tr>\n",
             esc(&s.name),
             esc(&s.machine),
+            s.units.name(),
             esc(&s.work_offset),
             esc(s.code.as_deref().unwrap_or("")),
             clock(s.total),
@@ -203,7 +237,13 @@ fn job_summary(title: &str, sections: &[SheetSection], w: &Words<'_>) -> String 
 pub(crate) struct Words<'a>(Option<&'a Map<String, Value>>);
 
 impl Words<'_> {
-    fn t(&self, english: &str) -> String {
+    /// The words as they are, for a test.
+    #[cfg(test)]
+    pub(super) fn english() -> Self {
+        Words(None)
+    }
+
+    pub(super) fn t(&self, english: &str) -> String {
         debug_assert!(SHEET_LABELS.contains(&english), "{english}");
         self.0
             .and_then(|m| m.get(english))
@@ -234,11 +274,14 @@ pub trait CamSetupSheetCommands<K: Kernel> {
     /// none on a lathe). `labels`: the sheet's words translated
     /// ([`SHEET_LABELS`]); `pictures`: places for the setups' pictures
     /// (SS4); `current`: the setup whose program was just posted, marked
-    /// "This program".
+    /// "This program" and in the units it was posted in; `version`: the
+    /// design's version, named on every page (without it the day the
+    /// design was saved, or that it is not).
     fn cam_setup_sheet_json(
         &self,
         setups: &[SetupRef],
         design: Option<&str>,
+        version: Option<&SheetVersion>,
         labels: Option<&Map<String, Value>>,
         pictures: bool,
         current: Option<&SetupRef>,
@@ -263,11 +306,13 @@ impl<K: Kernel> CamSetupSheetCommands<K> for Document<K> {
         &self,
         setups: &[SetupRef],
         design: Option<&str>,
+        version: Option<&SheetVersion>,
         labels: Option<&Map<String, Value>>,
         pictures: bool,
         current: Option<&SetupRef>,
     ) -> Result<Value, ModelError> {
         let w = Words(labels);
+        let head = SheetHead::new(self, design, version, &w);
         if setups.is_empty() {
             return Err(invalid("No setup to make a sheet of."));
         }
@@ -280,7 +325,7 @@ impl<K: Kernel> CamSetupSheetCommands<K> for Document<K> {
             }
             let made = self.sheet_section(
                 index,
-                design,
+                &head,
                 &w,
                 pictures,
                 current == Some(index),
@@ -292,23 +337,27 @@ impl<K: Kernel> CamSetupSheetCommands<K> for Document<K> {
                 // never the whole job's sheet refused (SS5: a Post writes
                 // it).
                 Err(ModelError::Invalid(why)) if setups.len() > 1 => {
-                    self.sheet_section_refused(index, design, &why)
+                    self.sheet_section_refused(index, &head, &why, current == Some(index))
                 }
                 made => made?,
             });
         }
-        let design = design.map(str::trim).filter(|d| !d.is_empty());
-        let title = match (sections.as_slice(), design) {
+        let title = match (sections.as_slice(), &head.design) {
             ([one], _) => one.title.clone(),
-            (_, Some(d)) => d.to_owned(),
+            (_, Some(d)) => d.clone(),
             (_, None) => w.t("Setup sheet"),
         };
+        let one_code = match sections.as_slice() {
+            [one] => one.code.as_deref(),
+            _ => None,
+        };
         let mut html = format!(
-            "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>{t}</title>\n<style>\n{STYLE}</style></head><body>\n",
-            t = esc(&title)
+            "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>{t}</title>\n<style>\n{STYLE}{foot}</style></head><body>\n",
+            t = esc(&title),
+            foot = head.paper_foot(&title, one_code)
         );
         if sections.len() > 1 {
-            html.push_str(&job_summary(&title, &sections, &w));
+            html.push_str(&job_summary(&title, &head, &sections, &w));
         }
         for section in &sections {
             html.push_str(&section.html);
@@ -337,7 +386,17 @@ impl<K: Kernel> CamSetupSheetCommands<K> for Document<K> {
 pub(crate) trait CamSetupSheetOps<K: Kernel> {
     /// A setup's page in a sheet of several when its part cannot be made:
     /// its name and the reason, its post status the reason.
-    fn sheet_section_refused(&self, index: usize, design: Option<&str>, why: &str) -> SheetSection;
+    fn sheet_section_refused(
+        &self,
+        index: usize,
+        head: &SheetHead,
+        why: &str,
+        current: bool,
+    ) -> SheetSection;
+
+    /// The unit of a setup's page: its Program Units; for the program just
+    /// posted (`current`) those it was posted in.
+    fn sheet_units(&self, setup: &CamSetup, current: bool) -> crate::cam::engine::Units;
 
     /// One setup's part of the sheet (the module's documentation): its
     /// heading, facts, pictures' places, copies, tools and operations, in a
@@ -346,7 +405,7 @@ pub(crate) trait CamSetupSheetOps<K: Kernel> {
     fn sheet_section(
         &self,
         index: usize,
-        design: Option<&str>,
+        head: &SheetHead,
         w: &Words<'_>,
         pictures: bool,
         current: bool,
@@ -359,6 +418,7 @@ pub(crate) trait CamSetupSheetOps<K: Kernel> {
     fn sheet_tool_pictures(
         &self,
         tools: &[(u32, &crate::cam::CamTool, Option<f64>)],
+        units: SheetUnits,
         w: &Words<'_>,
         html: &mut String,
     );
@@ -375,7 +435,12 @@ pub(crate) trait CamSetupSheetOps<K: Kernel> {
 
     /// An operation's stock to leave (wall, floor) and step down, as it
     /// set them (empty where it left them to the defaults).
-    fn sheet_leave_and_step(&self, op: &CamOperation, w: &Words<'_>) -> (String, String);
+    fn sheet_leave_and_step(
+        &self,
+        op: &CamOperation,
+        units: SheetUnits,
+        w: &Words<'_>,
+    ) -> (String, String);
 
     /// The copies of the setup's toolpath patterns (PT1) as a table: each
     /// copy's work offset and where it is from copy 1.
@@ -384,39 +449,61 @@ pub(crate) trait CamSetupSheetOps<K: Kernel> {
         setup: &CamSetup,
         run: Option<&super::SetupRun<'_>>,
         timeline: &Value,
+        units: SheetUnits,
         w: &Words<'_>,
         html: &mut String,
     );
 }
 
 impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
-    fn sheet_section_refused(&self, index: usize, design: Option<&str>, why: &str) -> SheetSection {
+    fn sheet_units(&self, setup: &CamSetup, current: bool) -> crate::cam::engine::Units {
+        let mut posted = self.state().cam.posted.iter();
+        posted
+            .find(|p| current && p.setup == setup.id)
+            .map_or_else(|| Self::cam_post_settings(setup).units, |p| p.units)
+    }
+
+    fn sheet_section_refused(
+        &self,
+        index: usize,
+        head: &SheetHead,
+        why: &str,
+        current: bool,
+    ) -> SheetSection {
         let setup = &self.state().cam.setups[index];
-        let title = match design.map(str::trim).filter(|d| !d.is_empty()) {
-            Some(d) => format!("{d} - {}", setup.name),
-            None => setup.name.clone(),
-        };
+        let title = head.title(&setup.name);
         let machine = setup
             .machine
             .as_deref()
-            .and_then(|m| self.state().cam.machine(m))
-            .map(|m| m.machine.name.clone())
-            .unwrap_or_default();
+            .and_then(|m| self.state().cam.machine(m));
+        // The names in the reason stay as written, its lengths are the
+        // sheet's.
+        let units = SheetUnits::from(self.sheet_units(setup, current));
+        let mut names: Vec<String> = setup.operations.iter().map(|op| op.name.clone()).collect();
+        names.push(setup.name.clone());
+        if let Some(machine) = machine {
+            names.push(machine.machine.name.clone());
+            names.extend(machine.tools.tools.iter().map(|t| t.name.clone()));
+        }
+        let why = units.sentence(why, &names);
+        let machine = machine.map(|m| m.machine.name.clone()).unwrap_or_default();
         SheetSection {
             index,
             id: setup.id,
             name: setup.name.clone(),
             html: format!(
-                "<section class=\"setup paged\">\n<h1>{}</h1>\n<p class=\"warn\">{}</p>\n</section>\n",
+                "<section class=\"setup paged\">\n<h1>{}</h1>\n<p class=\"warn\">{}</p>\n{}</section>\n",
                 esc(&title),
-                esc(why)
+                esc(&why),
+                head.version_line()
             ),
             title,
             code: None,
             machine,
+            units,
             work_offset: String::new(),
             total: 0.0,
-            post_status: (why.to_owned(), true),
+            post_status: (why, true),
             tools: Vec::new(),
         }
     }
@@ -424,7 +511,7 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
     fn sheet_section(
         &self,
         index: usize,
-        design: Option<&str>,
+        head: &SheetHead,
         w: &Words<'_>,
         pictures: bool,
         current: bool,
@@ -440,10 +527,9 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
             .as_deref()
             .and_then(|m| self.state().cam.machine(m))
             .ok_or_else(|| invalid(super::NO_MACHINE))?;
-        let title = match design.map(str::trim).filter(|d| !d.is_empty()) {
-            Some(d) => format!("{d} - {}", setup.name),
-            None => setup.name.clone(),
-        };
+        let title = head.title(&setup.name);
+        let program_units = self.sheet_units(setup, current);
+        let units = SheetUnits::from(program_units);
         // The milling program as it posts now: its operations line up with
         // the timeline's, and its code is the one the post writes.
         let run = match lathe {
@@ -467,7 +553,7 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
             my_post::program_code(
                 &Self::cam_program_fingerprint_for_code(p),
                 &code_dialect,
-                Self::cam_post_settings(setup).units,
+                program_units,
             )
         });
         // Where each program operation's toolpath goes (work coordinates,
@@ -508,7 +594,11 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
         if let Some(code) = &code {
             html.push_str(&format!(" <span class=\"code\">{}</span>", esc(code)));
         }
-        html.push_str("</h1>\n");
+        html.push_str(&head.version_in_heading());
+        html.push_str(&format!(
+            "</h1>\n<p class=\"unit\">{}</p>\n",
+            esc(&w.t(units.line()))
+        ));
         // The setup's notes for the operator (SS2), as written.
         if !setup.notes.trim().is_empty() {
             html.push_str(&format!(
@@ -517,6 +607,9 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
                 esc(setup.notes.trim())
             ));
         }
+
+        // The parts it machines, by the design's properties.
+        html.push_str(&parts_html(self, setup, head.design.as_deref(), w));
 
         // The setup at a glance.
         let mut rows: Vec<(String, String, bool)> = vec![
@@ -540,30 +633,46 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
         ];
         if let Some(sf) = run.as_ref().and_then(|r| r.frame.as_ref().ok()) {
             let size: Vec<String> = (0..3)
-                .map(|k| mm(sf.stock_max[k] - sf.stock_min[k]))
+                .map(|k| units.number(sf.stock_max[k] - sf.stock_min[k]))
                 .collect();
             rows.push((
                 w.t("Stock size"),
-                format!("X {} x Y {} x Z {} mm", size[0], size[1], size[2]),
+                format!(
+                    "X {} x Y {} x Z {} {}",
+                    size[0],
+                    size[1],
+                    size[2],
+                    units.name()
+                ),
                 false,
             ));
             rows.push((
                 w.t("Stock top"),
-                format!("Z {} mm", mm(sf.stock_max[2])),
+                format!("Z {}", units.length(sf.stock_max[2])),
                 false,
             ));
         }
-        if let Some(material) = setup.stock_material {
-            rows.push((w.t("Stock material"), material.word().to_owned(), false));
+        // The design's material by its name (mitcad#7215), never its cutting
+        // group's.
+        if let Some(material) = self.stock_found(setup).material() {
+            rows.push((w.t("Stock material"), material.name.clone(), false));
         }
         if !lathe {
             if let Ok(Some(safe)) =
                 self.cam_value(&Some(setup.safe_height.clone()), ValueKind::Length)
             {
-                rows.push((w.t("Safe Height"), format!("Z {} mm", mm(safe)), false));
+                rows.push((
+                    w.t("Safe Height"),
+                    format!("Z {}", units.length(safe)),
+                    false,
+                ));
             }
             if let Ok(Some(clamp)) = self.cam_value(&setup.clamp_height, ValueKind::Length) {
-                rows.push((w.t("Clamp Height"), format!("Z {} mm", mm(clamp)), false));
+                rows.push((
+                    w.t("Clamp Height"),
+                    format!("Z {}", units.length(clamp)),
+                    false,
+                ));
             }
             if setup.probe_work_zero {
                 rows.push((
@@ -581,12 +690,16 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
             }
         }
         if let Some((lo, hi)) = whole {
-            rows.push((w.t("Lowest point"), format!("Z {} mm", mm(lo[2])), false));
+            rows.push((
+                w.t("Lowest point"),
+                format!("Z {}", units.length(lo[2])),
+                false,
+            ));
             for (k, label) in ["Range in X", "Range in Y", "Range in Z"]
                 .iter()
                 .enumerate()
             {
-                rows.push((w.t(label), range(lo[k], hi[k]), false));
+                rows.push((w.t(label), units.range(lo[k], hi[k]), false));
             }
         }
         rows.push((
@@ -675,7 +788,7 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
 
         // The toolpath patterns' copies: where each is and its work offset.
         if !lathe {
-            self.sheet_copies(setup, run.as_ref(), &timeline, w, &mut html);
+            self.sheet_copies(setup, run.as_ref(), &timeline, units, w, &mut html);
         }
 
         let ops = timeline["operations"]
@@ -747,15 +860,15 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
                 continue;
             };
             pictured.push((number, tool, deepest.zip(stock_top).map(|(z, top)| top - z)));
-            let mut diameter = format!("{} mm", mm(tool.diameter));
+            let mut diameter = units.length(tool.diameter);
             if let ToolKind::Bull { corner_radius } = tool.shape {
-                diameter.push_str(&format!(", R{}", mm(corner_radius)));
+                diameter.push_str(&format!(", R{}", units.number(corner_radius)));
             }
             // How deep below the stock's top it cuts, against its flutes.
             let (deep, deep_class) = match deepest {
                 Some(z) => {
                     let too_deep = stock_top.is_some_and(|top| top - z > tool.flute_length + 1e-6);
-                    let mut cell = format!("Z {} mm", mm(z));
+                    let mut cell = format!("Z {}", units.length(z));
                     if too_deep {
                         cell.push_str(&format!(
                             "<br>{}",
@@ -779,18 +892,18 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
                 })
                 .unwrap_or_default();
             html.push_str(&format!(
-                "<tr><td>T{number}</td><td class=\"text\">{description}</td><td>{}</td><td>{}</td><td>{} mm</td><td>{} mm</td><td{deep_class}>{deep}</td><td>{}</td><td>{}</td><td class=\"text\">{operations}</td><td>{time}</td></tr>\n",
+                "<tr><td>T{number}</td><td class=\"text\">{description}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td{deep_class}>{deep}</td><td>{}</td><td>{}</td><td class=\"text\">{operations}</td><td>{time}</td></tr>\n",
                 esc(&diameter),
                 if tool.flutes > 0 { tool.flutes.to_string() } else { String::new() },
-                mm(tool.length),
-                mm(tool.flute_length),
+                units.length(tool.length),
+                units.length(tool.flute_length),
                 esc(tool.holder.as_deref().unwrap_or("")),
                 esc(&vendor),
             ));
         }
         html.push_str("</table>\n");
 
-        self.sheet_tool_pictures(&pictured, w, &mut html);
+        self.sheet_tool_pictures(&pictured, units, w, &mut html);
 
         // The operations in the program's order, the manual G-code blocks
         // among them where they are written.
@@ -843,22 +956,28 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
             } else {
                 String::new()
             };
+            // Under its name the threads it cuts.
+            let mut name = esc(o["name"].as_str().unwrap_or(""));
+            if let Some(op) = op {
+                let taps = machine
+                    .tools
+                    .get(o["tool"]["number"].as_u64().unwrap_or(0) as u32)
+                    .is_some_and(|tool| matches!(tool.shape, ToolKind::Tap { .. }));
+                let threads = self.cam_operation_threads(setup, op, taps);
+                if !threads.is_empty() {
+                    name.push_str(&format!("<br>{}", esc(&threads.join(", "))));
+                }
+            }
             let mut cells = vec![
                 (k + 1).to_string(),
-                esc(o["name"].as_str().unwrap_or("")),
+                name,
                 format!("T{}", o["tool"]["number"].as_u64().unwrap_or(0)),
                 speed,
             ];
             if !lathe {
                 let (feed, plunge) = op
                     .and_then(|op| self.sheet_feeds(setup, machine, op))
-                    .map(|(f, p)| {
-                        (
-                            f.map(|f| format!("{} mm/min", f.round()))
-                                .unwrap_or_default(),
-                            format!("{} mm/min", p.round()),
-                        )
-                    })
+                    .map(|(f, p)| (f.map(|f| units.feed(f)).unwrap_or_default(), units.feed(p)))
                     .unwrap_or_default();
                 let coolant = program_ops
                     .and_then(|list| list.get(k))
@@ -875,18 +994,22 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
                     .get(k)
                     .copied()
                     .flatten()
-                    .map(|z| format!("Z {} mm", mm(z)))
+                    .map(|z| format!("Z {}", units.length(z)))
                     .unwrap_or_default();
                 let xy = bounds
                     .get(k)
                     .copied()
                     .flatten()
                     .map(|(lo, hi)| {
-                        format!("X {}<br>Y {}", range(lo[0], hi[0]), range(lo[1], hi[1]))
+                        format!(
+                            "X {}<br>Y {}",
+                            units.range(lo[0], hi[0]),
+                            units.range(lo[1], hi[1])
+                        )
                     })
                     .unwrap_or_default();
                 let (leave, step) = op
-                    .map(|op| self.sheet_leave_and_step(op, w))
+                    .map(|op| self.sheet_leave_and_step(op, units, w))
                     .unwrap_or_default();
                 cells.extend([feed, plunge, esc(&coolant), low, xy, esc(&leave), step]);
             }
@@ -931,6 +1054,7 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
             html,
             code,
             machine: machine.machine.name.clone(),
+            units,
             work_offset: timeline["work_offset"].as_str().unwrap_or("").to_owned(),
             total: timeline["total"].as_f64().unwrap_or(0.0),
             post_status,
@@ -941,6 +1065,7 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
     fn sheet_tool_pictures(
         &self,
         tools: &[(u32, &crate::cam::CamTool, Option<f64>)],
+        units: SheetUnits,
         w: &Words<'_>,
         html: &mut String,
     ) {
@@ -949,7 +1074,7 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
             .iter()
             .filter(|(_, tool, _)| tool.profile().is_some())
             .map(|(number, tool, depth)| {
-                let holder = holder_outline(&self.cam_tool_holder(tool, false).0);
+                let holder = holder_outline(&self.cam_tool_holder(tool, false, None).0);
                 (*number, *tool, *depth, holder)
             })
             .collect();
@@ -973,20 +1098,20 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
             } else {
                 TALL / length
             };
-            let Some(svg) = tool_svg(tool, holder.as_ref(), *depth, scale) else {
+            let Some(svg) = tool_svg(tool, holder.as_ref(), *depth, scale, units) else {
                 continue;
             };
             let mut caption = vec![format!("<b>T{number}</b>")];
             caption.push(format!(
-                "{} {} mm",
+                "{} {}",
                 esc(&w.t("Tool stick-out")),
-                mm(tool.length)
+                units.length(tool.length)
             ));
             if let Some((_, gauge)) = holder {
                 caption.push(format!(
-                    "{} {} mm",
+                    "{} {}",
                     esc(&w.t("Gauge length")),
-                    mm(tool.length + gauge)
+                    units.length(tool.length + gauge)
                 ));
             } else {
                 caption.push(esc(&w.t("Holder not known")));
@@ -1015,7 +1140,7 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
         op: &CamOperation,
     ) -> Option<(Option<f64>, f64)> {
         let tool = machine.tools.get(op.tool)?;
-        let defaults = tool.speeds_for(setup.stock_material);
+        let defaults = tool.speeds_in(&self.stock_cut(setup));
         let plunge = match self
             .cam_value(&op.cutting.plunge_feed, ValueKind::Length)
             .ok()?
@@ -1033,18 +1158,23 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
         Some((Some(feed), plunge))
     }
 
-    fn sheet_leave_and_step(&self, op: &CamOperation, w: &Words<'_>) -> (String, String) {
+    fn sheet_leave_and_step(
+        &self,
+        op: &CamOperation,
+        units: SheetUnits,
+        w: &Words<'_>,
+    ) -> (String, String) {
         let length =
             |v: &Option<crate::cam::CamValue>| self.cam_value(v, ValueKind::Length).ok().flatten();
         let mut leave = Vec::new();
         if let Some(v) = length(&op.stock_to_leave).filter(|v| *v != 0.0) {
-            leave.push(format!("{} {} mm", w.t("On walls"), mm(v)));
+            leave.push(format!("{} {}", w.t("On walls"), units.length(v)));
         }
         if let Some(v) = length(&op.axial_stock_to_leave).filter(|v| *v != 0.0) {
-            leave.push(format!("{} {} mm", w.t("On floors"), mm(v)));
+            leave.push(format!("{} {}", w.t("On floors"), units.length(v)));
         }
         let step = length(&op.depths.step_down)
-            .map(|v| format!("{} mm", mm(v)))
+            .map(|v| units.length(v))
             .unwrap_or_default();
         (leave.join(", "), step)
     }
@@ -1054,6 +1184,7 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
         setup: &CamSetup,
         run: Option<&super::SetupRun<'_>>,
         timeline: &Value,
+        units: SheetUnits,
         w: &Words<'_>,
         html: &mut String,
     ) {
@@ -1063,25 +1194,38 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
         let base = timeline["work_offset"].as_str().unwrap_or("G54");
         let base_number = base.trim_start_matches('G').parse::<u32>().unwrap_or(54);
         let mut rows = Vec::new();
-        for pattern in setup.patterns.iter().filter(|p| !p.suppressed) {
-            let Ok(engine_pattern) = self.cam_engine_pattern(pattern, Some(sf)) else {
-                continue;
-            };
-            let Ok(copies) = engine_pattern.copies() else {
-                continue;
-            };
+        let cut: Vec<_> = setup
+            .patterns
+            .iter()
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| {
+                let made = self.cam_engine_pattern(setup, p, Some(sf)).ok()?;
+                Some((p, made.copies().ok()?))
+            })
+            .collect();
+        // A copy turned about an axis: its turn about the work zero, before
+        // it is shifted. No such column without one.
+        let turned = cut
+            .iter()
+            .any(|(_, copies)| copies.iter().any(|c| c.turn != 0.0));
+        for (pattern, copies) in cut {
             for copy in copies {
+                let turn = if turned {
+                    format!("<td>{}</td>", degrees(copy.turn))
+                } else {
+                    String::new()
+                };
                 let offset = if pattern.work_offsets {
                     format!("G{}", base_number + copy.number - 1)
                 } else {
                     base.to_owned()
                 };
                 rows.push(format!(
-                    "<tr><td>{}</td><td>{}</td><td>{offset}</td><td>{} mm</td><td>{} mm</td></tr>\n",
+                    "<tr><td>{}</td><td>{}</td><td>{offset}</td>{turn}<td>{}</td><td>{}</td></tr>\n",
                     esc(&pattern.name),
                     copy.number,
-                    mm(copy.shift[0]),
-                    mm(copy.shift[1]),
+                    units.length(copy.shift[0]),
+                    units.length(copy.shift[1]),
                 ));
             }
         }
@@ -1089,11 +1233,16 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
             return;
         }
         html.push_str(&format!(
-            "<h2>{}</h2>\n<table>\n<tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr>\n",
+            "<h2>{}</h2>\n<table>\n<tr><th>{}</th><th>{}</th><th>{}</th>{}<th>{}</th><th>{}</th></tr>\n",
             esc(&w.t("Pattern copies")),
             esc(&w.t("Pattern name")),
             esc(&w.t("Copy number")),
             esc(&w.t("Work offset")),
+            if turned {
+                format!("<th>{}</th>", esc(&w.t("Turn angle")))
+            } else {
+                String::new()
+            },
             esc(&w.t("Shift in X")),
             esc(&w.t("Shift in Y")),
         ));
@@ -1224,15 +1373,12 @@ fn comment_of(line: &str) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-/// A range of one axis: from its low to its high end.
-fn range(lo: f64, hi: f64) -> String {
-    format!("{} \u{2026} {} mm", mm(lo), mm(hi))
-}
-
 /// The sheet's look: plain, black on white, fits a printed page.
 const STYLE: &str = "body{font-family:sans-serif;font-size:10pt;margin:1.5cm;color:#000}\n\
 h1{font-size:16pt;margin:0 0 .4cm}h2{font-size:13pt;margin:.6cm 0 .2cm}\n\
 h1 .code{float:right;font-family:monospace;font-size:20pt;border:2px solid #000;padding:0 .2cm}\n\
+h1 .version{float:right;font-size:9pt;font-weight:normal;padding:.15cm .3cm 0 0}p.version{margin:0 0 .3cm}\n\
+p.unit{clear:both;font-weight:bold;margin:0 0 .3cm}table.parts{margin:0 0 .4cm}p.own-material{margin:0 0 .4cm}\n\
 table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:3px 6px;text-align:left;vertical-align:top}\n\
 th{background:#eee}table.facts{width:auto}table.facts th{width:9em}\n\
 td{white-space:nowrap}td.text{white-space:normal}td.notes{white-space:pre-wrap}td.warn{font-weight:bold;border:2px solid #000}\n\
@@ -1246,14 +1392,6 @@ td.code-cell{font-family:monospace;font-size:11pt}td.text.warn{font-weight:bold}
 div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margin:0 0 .4cm;font-size:11pt}p.foot{font-size:8pt;color:#555;margin-top:.6cm}\n\
 @media print{body{margin:0}}\n";
 
-/// A length to 0.01 mm, without trailing zeros.
-fn mm(v: f64) -> String {
-    let r = (v * 100.0).round() / 100.0;
-    let s = format!("{r:.2}");
-    let s = s.trim_end_matches('0').trim_end_matches('.').to_owned();
-    if s == "-0" { "0".to_owned() } else { s }
-}
-
 /// Seconds as m:ss (h:mm:ss from an hour).
 fn clock(seconds: f64) -> String {
     let s = seconds.max(0.0).round() as u64;
@@ -1265,7 +1403,7 @@ fn clock(seconds: f64) -> String {
 }
 
 /// Text for HTML.
-fn esc(text: &str) -> String {
+pub(super) fn esc(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -1275,8 +1413,8 @@ fn esc(text: &str) -> String {
 /// The work zero in words for the operator.
 fn work_zero_words(origin: &WcsOrigin) -> String {
     let corner = |p: &StockPoint| {
-        let x = ["left (X min)", "centre (X)", "right (X max)"][(p.x + 1).clamp(0, 2) as usize];
-        let y = ["front (Y min)", "centre (Y)", "back (Y max)"][(p.y + 1).clamp(0, 2) as usize];
+        let x = ["left (X min)", "center (X)", "right (X max)"][(p.x + 1).clamp(0, 2) as usize];
+        let y = ["front (Y min)", "center (Y)", "back (Y max)"][(p.y + 1).clamp(0, 2) as usize];
         let z = ["bottom", "middle (Z)", "top"][(p.z + 1).clamp(0, 2) as usize];
         format!("{z}, {x}, {y}")
     };
@@ -1295,11 +1433,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn numbers_and_text_for_the_sheet() {
-        assert_eq!(mm(10.0), "10");
-        assert_eq!(mm(2.505), "2.51");
-        assert_eq!(mm(0.1), "0.1");
-        assert_eq!(mm(-0.001), "0");
+    fn times_and_text_for_the_sheet() {
         assert_eq!(clock(65.4), "1:05");
         assert_eq!(clock(3725.0), "1:02:05");
         assert_eq!(esc("<a & \"b\">"), "&lt;a &amp; &quot;b&quot;&gt;");
@@ -1308,6 +1442,12 @@ mod tests {
                 corner: StockPoint::TOP_FRONT_LEFT
             }),
             "Stock box: top, left (X min), front (Y min)"
+        );
+        assert_eq!(
+            work_zero_words(&WcsOrigin::Model {
+                corner: StockPoint { x: 0, y: 0, z: 1 }
+            }),
+            "Part (model box): top, center (X), center (Y)"
         );
     }
 

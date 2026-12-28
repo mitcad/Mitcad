@@ -33,7 +33,7 @@ command -v git > /dev/null || { echo "git is required (apt-get install git)" >&2
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-projects-collapse.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-projects-collapse.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export HOME=$work/home
 mkdir -p "$HOME"
@@ -109,6 +109,7 @@ before=$(snapshot)
 
 ui_start_display
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   echo "--- $chrome: Collapse All on a project and on a folder, then a restart"
   fresh_profile
   run_script "$chrome" projects-collapse.mitcad-ui "$chrome"

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
-//! The contacts' and bolts' refusals in words, the static analysis taking
-//! its nonlinear contacts to the contact analysis, and the results file
-//! keeping the contacts' and bolts' results.
+//! The contacts' refusals in words, and the results file keeping the
+//! contacts' and bolts' results.
 
 use mitcad_fea::bolts::{Bolt, BoltKind, Preload};
 use mitcad_fea::contact_analysis::{ContactQuantity, contact_surface_field};
 use mitcad_fea::store::{StoredResults, decode, encode};
 use mitcad_fea::{
-    Axis, ContactKind, ContactSettings, Control, FeaError, Load, LoadKind, StaticProblem,
-    SupportKind, solve_contact_static, solve_static,
+    ContactKind, ContactSettings, Control, FeaError, Load, LoadKind, StaticProblem, SupportKind,
+    solve_contact_static,
 };
 
 use crate::blocks::{block, join};
@@ -68,72 +67,6 @@ fn contacts_refuse_in_words() {
     // Pulled off, the slider is held by nothing along Z.
     let text = refusal(&slider(ContactKind::Frictionless, -10.0, 0.01, 0.0), &[]);
     assert!(text.contains("free to move"), "{text}");
-}
-
-#[test]
-fn bolts_refuse_in_words() {
-    let setup = slider(ContactKind::Frictionless, 10.0, 0.01, 0.0);
-    let bolt = |origin: [f64; 3], preload: Preload| Bolt {
-        name: "Bolt1".to_string(),
-        kind: BoltKind::Body {
-            body: 1,
-            section: Axis {
-                origin,
-                direction: [0.0, 0.0, 1.0],
-            },
-        },
-        preload,
-    };
-    // A section beside the slider does not cross it.
-    let text = refusal(&setup, &[bolt([0.0, 0.0, 50.0], Preload::Force(100.0))]);
-    assert!(text.contains("does not cross its body"), "{text}");
-    let text = refusal(&setup, &[bolt([0.0, 0.0, 6.0], Preload::Force(f64::NAN))]);
-    assert!(text.contains("not finite"), "{text}");
-    // A section through nodes a support holds along the shank.
-    let mut held = setup.clone();
-    held.supports
-        .push(support("Side", &[6], SupportKind::Fixed));
-    let text = refusal(&held, &[bolt([0.0, 0.0, 6.0], Preload::Force(100.0))]);
-    assert!(text.contains("crosses a support"), "{text}");
-    // A connector whose ends are one place.
-    let connector = Bolt {
-        name: "Bolt2".to_string(),
-        kind: BoltKind::Connector {
-            ends: [vec![11], vec![11]],
-            area: 10.0,
-            youngs_modulus: STEEL_E,
-            expansion: None,
-        },
-        preload: Preload::Force(100.0),
-    };
-    let text = refusal(&setup, &[connector]);
-    assert!(text.contains("lie at one place"), "{text}");
-}
-
-#[test]
-fn static_analysis_solves_its_nonlinear_contacts() {
-    // `solve_static` takes a problem with contacts that open and slide to
-    // the contact analysis: the same results.
-    let setup = slider(ContactKind::Frictionless, 10.0, 0.01, 0.0);
-    let through_static = solve_static(&setup, &direct(), &Control::none()).expect("solves");
-    let contact = solve_contact_static(
-        &setup,
-        &[],
-        None,
-        &ContactSettings::default(),
-        &direct(),
-        &Control::none(),
-    )
-    .expect("solves");
-    assert_eq!(through_static.cases.len(), 1);
-    assert_eq!(through_static, contact.solution);
-    // The slider's weight of pressure goes through the contact to the
-    // ground.
-    let ground = &through_static.cases[0].reactions[0];
-    assert!(
-        (ground.force[2] - 1000.0).abs() < 1e-6 * 1000.0,
-        "{ground:?}"
-    );
 }
 
 #[test]

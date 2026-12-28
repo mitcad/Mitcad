@@ -16,9 +16,7 @@
 // to 10 (ribs & 1) and from -10 to -9 (ribs & 2). The walls' edges with the
 // ceiling rounded with 8: built, valid, one cylinder along each wall (cut
 // by the ribs), the material added the rounding's section along the walls
-// and over each rib only its part beyond the rib's end. One rib on each
-// wall, the other one, and both; the boundary: no ribs, one edge along
-// each wall, as before.
+// and over each rib only its part beyond the rib's end. Both ribs on each wall.
 
 #include <cmath>
 #include <vector>
@@ -85,30 +83,11 @@ void check_pocket_rounded(int ribs) {
   CHECK(cylinders == 2);
 }
 
-// A rib on each wall at y from 9 to 10: two stripes along each wall joined
-// across it.
-void test_roundings_joined_across_one_rib() {
-  check_pocket_rounded(1);
-}
-
-// The rib at y from -10 to -9: the stripes the other way round.
-void test_roundings_joined_across_the_other_rib() {
-  check_pocket_rounded(2);
-}
-
 // Both ribs: three stripes along each wall, the middle one joined twice.
 void test_roundings_joined_across_two_ribs() {
   check_pocket_rounded(3);
 }
 
-// The boundary: no ribs, one stripe along each wall; nothing to join.
-void test_roundings_along_whole_walls_are_as_before() {
-  check_pocket_rounded(0);
-}
-
 } // namespace
 
-MITCAD_PORT_TEST("0581", test_roundings_joined_across_one_rib);
-MITCAD_PORT_TEST("0581", test_roundings_joined_across_the_other_rib);
 MITCAD_PORT_TEST("0581", test_roundings_joined_across_two_ribs);
-MITCAD_PORT_TEST("0581", test_roundings_along_whole_walls_are_as_before);

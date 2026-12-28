@@ -2,7 +2,8 @@
 //! A square box of air whose lid slides: the speeds on its middle line
 //! against Ghia, Ghia and Shin, "High-Re solutions for incompressible flow
 //! using the Navier-Stokes equations and a multigrid method", J. Comput.
-//! Phys. 48 (1982) 387-411, table I (129 cells a side).
+//! Phys. 48 (1982) 387-411, table I (129 cells a side). The long benchmarks
+//! (`benchmarks.rs`) ask for it.
 
 use mitcad_flow::Backend;
 use mitcad_flow::cpu::Cpu;
@@ -75,11 +76,4 @@ pub fn difference(n: usize, column: usize, slides: f64) -> f64 {
             (value - row[column + 1]).abs()
         })
         .fold(0.0, f64::max)
-}
-
-#[test]
-fn the_air_under_a_sliding_lid_turns_as_published() {
-    let off = difference(48, 0, 20.0);
-    println!("Re 100, 48 cells: {:.2} % of the lid's speed", 100.0 * off);
-    assert!(off < 0.02, "{off}");
 }

@@ -23,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-build-line-frame-fixture.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-build-line-frame.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-build-line-frame.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 make_build_line_frame_fixture "$cli" "$here/ui-scripts" "$work" > "$work/setup.log" 2>&1 || {
   cat "$work/setup.log" >&2

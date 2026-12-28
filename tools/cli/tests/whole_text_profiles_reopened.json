@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The design of whole_text_profiles.json (mitcad#7368) saved and opened again: Extrude and Emboss hold the text as one reference, the openings of B and O are still open, and a letter added goes into both (69.90872820218398 mm^2 for 'BOBO') and into the outline of the perforated sheet (mitcad#7533: 43 holes instead of 36)."},
+  {"expect": {"query": {"query": "feature", "uid": "F2"}, "result": {"def": {"profiles": [{"sketch": "F1", "region": "r{t1}"}]}}}},
+  {"expect": {"query": {"query": "feature", "uid": "F5"}, "result": {"def": {"profiles": [{"sketch": "F1", "region": "r{t1}"}]}}}},
+  {"comment": "The text's three letters, the plate and the two sheets."},
+  {"expect": {"feature": "F2", "status": "ok", "bodies": 6, "total_volume": 23104.86293867723, "tolerance": 1e-6}},
+  {"expect": {"feature": "F5", "status": "ok", "body": "F4.b0", "volume": 18052.931462725005, "tolerance": 1e-6}},
+  {"cmd": "set_parameter", "name": "MyText", "expression": "\"BOBO\""},
+  {"expect": {"feature": "F2", "status": "ok", "bodies": 7, "total_volume": 23205.736929854433, "tolerance": 1e-6}},
+  {"expect": {"feature": "F16", "status": "ok", "body": "F12.b0", "volume": 2504.104728182833, "tolerance": 1e-6}},
+  {"expect": {"feature": "F5", "status": "ok", "body": "F4.b0", "volume": 18069.908728202184, "tolerance": 1e-6}}
+]

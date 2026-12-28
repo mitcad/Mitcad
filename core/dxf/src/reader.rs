@@ -1016,7 +1016,9 @@ mod tests {
 
     #[test]
     fn rejects_binary_and_bad_codes() {
-        assert!(read(b"Example Binary DXF\r\n\x1a\x00").is_err());
+        // Refused as what it is, not as text with a bad group code.
+        let error = read(b"Example Binary DXF\r\n\x1a\x00").unwrap_err();
+        assert!(error.message.contains("binary DXF"), "{error}");
         let error = read_str("0\nSECTION\nxx\nENTITIES\n").unwrap_err();
         assert_eq!(error.line, Some(3));
     }

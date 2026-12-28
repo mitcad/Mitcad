@@ -48,7 +48,7 @@ setup version save "$MITCAD_PROJECTS_DIR/Team/bolt.mitcad" -m "Add the bolt" --a
 setup project settings "$MITCAD_PROJECTS_DIR/Team" --set '{"local": {"name": "Team"}}' --author "$author"
 "$cli" cloud test-server --address-file "$work/address" --scenario groups > "$work/server.log" 2>&1 &
 server=$!
-trap 'kill "$server" 2> /dev/null' EXIT
+trap 'kill "$server" 2> /dev/null; ui_cleanup' EXIT
 for _ in $(seq 1 100); do
   [ -s "$work/address" ] && break
   sleep 0.1

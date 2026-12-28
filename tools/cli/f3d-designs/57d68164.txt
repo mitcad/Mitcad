@@ -16,3 +16,4 @@ inferred: #5,#7,#10,#13
 check memory: 2682
 check time: 119
 own test: up to 70 s in the bundle checks of 22.12.2026 (mitcad#6060)
+file size: 453069

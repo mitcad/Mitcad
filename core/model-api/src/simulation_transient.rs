@@ -65,7 +65,7 @@ pub(super) fn check_time<K: Kernel>(
 
 fn no_times(study: &str) -> ApiError {
     ApiError(format!(
-        "{study} has no times to choose: it is neither a thermal study over time nor a drop study"
+        "{study} has no times to choose: it is neither a thermal study over time nor a drop test"
     ))
 }
 
@@ -128,6 +128,7 @@ pub(super) fn heat_at<'a>(
             dofs: thermal.dofs,
             memory: thermal.memory,
             device: thermal.device.clone(),
+            gpu_full: thermal.gpu_full.clone(),
             transient: None,
         }
     };
@@ -340,7 +341,7 @@ pub(super) fn report_html(out: &mut String, thermal: &Value) {
     if over["completed"] == json!(false) {
         let _ = writeln!(
             out,
-            "<p class=\"warning\">The solve was cancelled before the end time, {}.</p>",
+            "<p class=\"warning\">The solve was canceled before the end time, {}.</p>",
             time_words(over["end"].as_f64().unwrap_or(0.0))
         );
     }
@@ -462,7 +463,7 @@ mod tests {
         let mut out = String::new();
         report_html(&mut out, &thermal);
         assert!(out.contains("Solved from 0 to 100 s in 400 step(s), 101 time(s) kept."));
-        assert!(out.contains("cancelled before the end time, 3.333 min"));
+        assert!(out.contains("canceled before the end time, 3.333 min"));
         for cells in [
             "<td>Highest temperature of the whole time</td><td>70.0 °C after 100 s</td>",
             "<td>Heat brought in by Heater</td><td>1.5000e3 J</td>",

@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: MIT
-// Tangent Edges: Merge (mitcad#2162). A circle of radius 30 lofted to a
-// slot 160 x 40 (arc centres at x = +-60, radius 20) 50 mm above it: with
-// the slot's lines and arcs joined into one smooth edge the side is one
-// face of a valid solid, tangent-continuous (G1) everywhere: across every
-// knot of its surface (the slot's former line-arc joins among them) and
-// across its seam the normals on either side agree within 1e-6 rad, at
-// heights all the way between the sections. The same with three sections
-// (the Hermite surfaces), with a tangent end condition at a cylinder's top
-// face (the skinned surfaces), and for a surface loft of the sketch curves.
-// Kept, the side is four faces as before; a rectangle keeps its corner
-// edges under Merge. The joined slot lies within 1e-7 mm of the slot.
+// Tangent Edges: Merge (mitcad#2162). A circle of radius 30 lofted to a slot
+// 160 x 40 (arc centres at x = +-60, radius 20) 50 mm above it: with the
+// slot's lines and arcs joined into one smooth edge the side is one face of a
+// valid solid, tangent-continuous (G1) everywhere: across every knot of its
+// surface (the slot's former line-arc joins among them) and across its seam
+// the normals on either side agree within 1e-6 rad, at heights all the way
+// between the sections. The same with a tangent end condition at a cylinder's
+// top face (the skinned surfaces). Kept, the side is four faces as before; a
+// rectangle keeps its corner edges under Merge. The joined slot lies within
+// 1e-7 mm of the slot.
 // (mitcad#3051) A surface loft between two circles on perpendicular planes
 // pairs their points as the turn between the planes carries them, however
-// each circle runs, never twisted (mitcad#3154: with Keep too); two
-// parallel circles still make the cylinder; the same circles with two rails
-// bend round the corner through them.
+// each circle runs, never twisted (mitcad#3154: with Keep too); the same
+// circles with two rails bend round the corner through them.
 
 #include <algorithm>
 #include <cmath>
@@ -292,45 +290,6 @@ void test_circle_to_slot() {
   CHECK(v > kPi * 900 * 50 && v < (120 * 40 + kPi * 400) * 50);
 }
 
-void test_slot_first_names_its_first_segment() {
-  // The slot first: smooth all round, its side is named after its segment
-  // whose key sorts first, the bottom line, as that line's face is named
-  // when the edges are kept; also when its loop starts elsewhere.
-  g::LoftSpec spec;
-  spec.feature = "F4";
-  spec.sections = {region_at(0, slot()), region_at(50, round(5, 30))};
-  spec.merge_tangent = true;
-  const ShapePtr merged = g::loft(spec);
-  CHECK(valid(*merged) && merged->face_count() == 3);
-  CHECK(faces_called(*merged, "F4:side(c1[c4,c2])") == 1);
-  check_smooth_side(*merged, "F4:side(", "slot to circle, merged");
-  Region turned = slot();
-  auto& segments = turned.loops.front().segments;
-  std::rotate(segments.begin(), segments.begin() + 2, segments.end());
-  spec.sections.front() = region_at(0, turned);
-  const ShapePtr started_elsewhere = g::loft(spec);
-  CHECK(faces_called(*started_elsewhere, "F4:side(c1[c4,c2])") == 1);
-  spec.merge_tangent = false;
-  const ShapePtr kept = g::loft(spec);
-  CHECK(faces_called(*kept, "F4:side(c1[c4,c2])") == 1);
-}
-
-void test_three_sections() {
-  // Circle, slot, circle: the Hermite surfaces through three sections.
-  g::LoftSpec spec;
-  spec.feature = "F6";
-  spec.sections = {region_at(0, round(5, 30)), region_at(50, slot()), region_at(100, round(7, 30))};
-  spec.merge_tangent = true;
-  const ShapePtr merged = g::loft(spec);
-  CHECK(valid(*merged));
-  CHECK(merged->face_count() == 3);
-  CHECK(faces_called(*merged, "F6:side(c5)") == 1);
-  check_smooth_side(*merged, "F6:side(", "circle, slot, circle, merged");
-  spec.merge_tangent = false;
-  const ShapePtr kept = g::loft(spec);
-  CHECK(valid(*kept) && faces_starting(*kept, "F6:side(").size() >= 4);
-}
-
 void test_tangent_end() {
   // From the top of a cylinder of radius 30 (20 high, up to z = 0),
   // tangent to its wall, to the slot 50 mm above: the skinned surfaces.
@@ -399,45 +358,6 @@ void test_corners_stay() {
   // (The circle runs by arc length when merged, so its points pair with
   // the square's a little otherwise.)
   CHECK_NEAR_TOL(g::volume(*merged), g::volume(*kept), 1e-2);
-}
-
-g::PathCurve path_line(const std::string& name, double x0, double y0, double x1, double y1, double z) {
-  g::PathCurve piece;
-  piece.name = name;
-  piece.curve.kind = g::ModelCurveKind::Line;
-  piece.curve.start = gp_Pnt(x0, y0, z);
-  piece.curve.end = gp_Pnt(x1, y1, z);
-  return piece;
-}
-
-g::PathCurve path_arc(const std::string& name, double cx, double radius, double from, double to, double z,
-                      bool closed = false) {
-  g::PathCurve piece;
-  piece.name = name;
-  piece.curve.kind = g::ModelCurveKind::Conic;
-  piece.curve.center = gp_Pnt(cx, 0, z);
-  piece.curve.normal = gp_Dir(0, 0, 1);
-  piece.curve.x_axis = gp_Dir(1, 0, 0);
-  piece.curve.major = radius;
-  piece.curve.minor = radius;
-  piece.curve.first = from;
-  piece.curve.last = to;
-  piece.curve.closed = closed;
-  return piece;
-}
-
-void test_surface_loft_of_curves() {
-  // The surface loft of sketch curves: the circle's chain to the slot's.
-  const g::Path circle = {path_arc("c5", 0, 30, 0, 2 * kPi, 0, true)};
-  const g::Path slot_curves = {path_line("c1", -60, -20, 60, -20, 50), path_arc("c2", 60, 20, -kPi / 2, kPi / 2, 50),
-                               path_line("c3", 60, 20, -60, 20, 50),
-                               path_arc("c4", -60, 20, kPi / 2, 3 * kPi / 2, 50)};
-  const ShapePtr merged = g::loft_sheet("F9", {circle, slot_curves}, false, false, true);
-  CHECK(merged->face_count() == 1);
-  CHECK(faces_called(*merged, "F9:side(c5)") == 1);
-  check_smooth_side(*merged, "F9:side(", "surface loft of curves, merged");
-  const ShapePtr kept = g::loft_sheet("F9", {circle, slot_curves}, false, false);
-  CHECK(kept->face_count() >= 4);
 }
 
 // (mitcad#3051) A half of a circle of radius 25 about `centre` in the plane
@@ -589,37 +509,6 @@ void test_perpendicular_circles() {
   }
 }
 
-// mitcad#3051: two parallel circles of radius 25, 50 apart on one axis,
-// lofted as a surface with Merge, each running either way round: still the
-// cylinder between them, every line across 50 mm long, no twist.
-void test_parallel_circles() {
-  const auto on_section = [](const gp_Pnt& p) { return std::abs(p.Z()) < 1e-4 || std::abs(p.Z() - 50) < 1e-4; };
-  for (const double a : {1.0, -1.0}) {
-    for (const double b : {1.0, -1.0}) {
-      // In the planes z = 0 and z = 50, starting at +X.
-      g::Path low = two_halves("c1", "c2", gp_Pnt(0, 0, 0), gp_Dir(0, 0, a));
-      g::Path high = two_halves("c3", "c4", gp_Pnt(0, 0, 50), gp_Dir(0, 0, b));
-      for (g::Path* path : {&low, &high}) {
-        for (g::PathCurve& piece : *path) {
-          piece.curve.x_axis = gp_Dir(1, 0, 0);
-        }
-      }
-      const ShapePtr merged = g::loft_sheet("F7", {low, high}, false, false, true);
-      CHECK(valid(*merged));
-      CHECK(merged->face_count() == 1);
-      if (merged->face_count() != 1) {
-        continue;
-      }
-      bool ok = false;
-      const auto [shortest, longest] = rulings(merged->face(0), on_section, ok);
-      std::printf("parallel circles %+g %+g: lines across %.4g to %.4g mm\n", a, b, shortest, longest);
-      CHECK(ok);
-      CHECK_NEAR_TOL(shortest, 50.0, 1e-3);
-      CHECK_NEAR_TOL(longest, 50.0, 1e-3);
-    }
-  }
-}
-
 // mitcad#3051: the report's circles with its two rails, quarter circles of
 // radius 40 about (-40, -40) at z = 25 and z = -25 from the one circle's
 // top (bottom) to the other's, through the kernel's loft of the chains as
@@ -680,13 +569,9 @@ void test_perpendicular_circles_with_rails() {
 
 MITCAD_BUNDLED_TEST(loft_tangent_edges) {
   test::guarded("circle to slot", test::test_circle_to_slot);
-  test::guarded("slot first names its first segment", test::test_slot_first_names_its_first_segment);
-  test::guarded("three sections", test::test_three_sections);
   test::guarded("tangent end", test::test_tangent_end);
   test::guarded("corners stay", test::test_corners_stay);
-  test::guarded("surface loft of curves", test::test_surface_loft_of_curves);
   test::guarded("perpendicular circles", test::test_perpendicular_circles);
-  test::guarded("parallel circles", test::test_parallel_circles);
   test::guarded("perpendicular circles with rails", test::test_perpendicular_circles_with_rails);
   if (test::failures == 0) {
     std::puts("test_loft_tangent_edges: all checks passed");

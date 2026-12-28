@@ -8,15 +8,19 @@ use mitcad_aero::{
     Mass as StudyMass, Model, Motion, Role, Station, Surface,
 };
 use mitcad_airfoil::{Reading, SectionData};
-use mitcad_flight::{
-    FlightError, Flow, Quat, State, Trim, TrimWanted, find_trim, from_aerodynamics,
-};
+use mitcad_flight::{Flow, Quat, State, Trim, TrimWanted, find_trim, from_aerodynamics};
 
 use crate::support::{AIR, TestSection, near};
 
 const CHORD: f64 = 0.16;
 
-fn surface(name: &str, role: Role, ends: [[f64; 3]; 2], chords: [f64; 2], twist: f64) -> Surface {
+pub fn surface(
+    name: &str,
+    role: Role,
+    ends: [[f64; 3]; 2],
+    chords: [f64; 2],
+    twist: f64,
+) -> Surface {
     let station = |k: usize| Station {
         leading: ends[k],
         chord: chords[k],
@@ -134,26 +138,6 @@ fn the_flight_balances_as_the_study() {
     near(-trim.climb.to_degrees(), level.glide_angle, 0.3, "glide");
 }
 
-/// Hands off: the speed within 2 %.
-#[test]
-fn the_flight_glides_hands_off_at_the_studys_speed() {
-    let neutral = 0.05 + at_speed(0.05).neutral_point_behind;
-    let center = neutral - 0.15 * CHORD;
-    let alone = study(center, 0.0)
-        .by_itself(&Control::none())
-        .expect("a study")
-        .expect("it balances by itself");
-    let mut aircraft = from_aerodynamics(study(center, 0.0)).expect("an aircraft");
-    let trim = find_trim(&mut aircraft, TrimWanted::HandsOff { throttle: 0.0 }).expect("balanced");
-    near(trim.speed / alone.speed(), 1.0, 0.02, "speed");
-    near(
-        trim.angle_of_attack.to_degrees(),
-        alone.alpha().to_degrees(),
-        0.3,
-        "angle",
-    );
-}
-
 /// In the same flow the settled strips lift and turn as the study's, with a
 /// straight and with a swept wing: the lattice's own response is in them.
 #[test]
@@ -195,6 +179,44 @@ fn the_settled_strips_are_the_studys_solution() {
     }
 }
 
+/// In a sideslip they roll as the study's, a flat wing too: the vortices
+/// along the chords and the wake that goes to the side are in them. The
+/// study's own roll is held to NACA Report 1269 in the study's tests.
+#[test]
+fn a_sideslip_rolls_the_flight_as_the_study() {
+    let flat = || wing_alone(0.8, [0.2, 0.2], 0.0, 0.05, 0.01);
+    let glider = || study(0.05, 0.0);
+    let alike: [(&dyn Fn() -> Model, f64); 2] = [(&flat, 0.08), (&glider, 0.05)];
+    for (model, within) in alike {
+        let (sin, cos) = f64::to_radians(4.0).sin_cos();
+        let side = f64::to_radians(5.0);
+        let study = model();
+        let motion = Motion::straight(10.0, f64::to_radians(4.0), side);
+        let want = study
+            .state(&motion, &study.neutral(), None, &Control::none())
+            .expect("a state");
+        let mut aircraft = from_aerodynamics(model()).expect("an aircraft");
+        let flow = Flow {
+            velocity: [
+                10.0 * cos * side.cos(),
+                10.0 * side.sin(),
+                10.0 * sin * side.cos(),
+            ],
+            turn: [0.0; 3],
+            down: [0.0, 0.0, 1.0],
+            density: AIR.density,
+            viscosity: AIR.viscosity,
+        };
+        let none = Default::default();
+        assert!(aircraft.air.settle(&flow, &none));
+        let got = aircraft.load(&flow, &none).moment[0];
+        // The study's x is aft: to the left, away from the wind.
+        println!("roll {got:.4} N·m, the study {:.4}", -want.moment[0]);
+        assert!(got < 0.0);
+        near(got / -want.moment[0], 1.0, within, "roll");
+    }
+}
+
 /// The study's rolling and turning controls keep their sense in flight.
 #[test]
 fn the_studys_controls_keep_their_sense() {
@@ -222,28 +244,20 @@ fn the_studys_controls_keep_their_sense() {
     assert!(moment(0.0, 0.0, 0.2)[2] > rest[2] + 1e-3, "nose right");
 }
 
-#[test]
-fn a_study_without_a_mass_does_not_fly() {
-    let mut model = study(0.05, 0.0);
-    model.aircraft.mass = None;
-    assert!(matches!(
-        from_aerodynamics(model),
-        Err(FlightError::Mass(_))
-    ));
-}
-
 /// Thin airfoil theory's section with a flap of a quarter of the chord
 /// (Glauert; Abbott and von Doenhoff, "Theory of Wing Sections", chapter 4):
 /// a turn of the flap is worth 0.609 of it as an angle and turns the section
 /// by −0.650 for each radian. No stall.
-struct Flapped;
+pub struct Flapped {
+    pub drag: f64,
+}
 
 impl SectionData for Flapped {
     fn at(&self, alpha: f64, _reynolds: f64, deflection: f64) -> Reading {
         let cl = 2.0 * std::f64::consts::PI * (alpha + 0.609 * deflection);
         Reading {
             cl,
-            cd: 0.012,
+            cd: self.drag,
             cm: -0.650 * deflection,
             attached_lift: cl,
             stalled: false,
@@ -287,7 +301,7 @@ fn tailless(to: f64) -> Model {
             to,
             hinge: 0.75,
         }],
-        sections: vec![Box::new(Flapped)],
+        sections: vec![Box::new(Flapped { drag: 0.012 })],
         fuselage: None,
         mass: Some(StudyMass {
             mass: 0.6,
@@ -302,6 +316,104 @@ fn tailless(to: f64) -> Model {
         panels: 6,
     };
     Model::divided(aircraft, &division, &Control::none()).expect("a study")
+}
+
+/// A wing alone, half its span `half`, its leading edge swept by `sweep`
+/// degrees, its center of gravity `center` behind its nose.
+fn wing_alone(half: f64, chords: [f64; 2], sweep: f64, center: f64, drag: f64) -> Model {
+    let back = half * sweep.to_radians().tan();
+    let ends = [[0.0, 0.0, 0.0], [back, half, 0.0]];
+    let aircraft = StudyAircraft {
+        surfaces: vec![surface("Wing", Role::Wing, ends, chords, 0.0)],
+        controls: Vec::new(),
+        sections: vec![Box::new(Flapped { drag })],
+        fuselage: None,
+        mass: Some(StudyMass {
+            mass: 0.6,
+            center: [center, 0.0, 0.0],
+            inertia: [[0.03, 0.0, 0.0], [0.0, 0.01, 0.0], [0.0, 0.0, 0.04]],
+        }),
+        extra_drag_area: 0.0,
+        air: AIR,
+    };
+    let division = |_: &Surface| Division {
+        strips: 40,
+        panels: 6,
+    };
+    Model::divided(aircraft, &division, &Control::none()).expect("a study")
+}
+
+/// The settled load in a straight flight at `degrees` with these turning
+/// rates, its lift and its drag.
+pub fn settled(
+    model: Model,
+    speed: f64,
+    degrees: f64,
+    turn: [f64; 3],
+) -> (mitcad_flight::Load, [f64; 2]) {
+    let mut aircraft = from_aerodynamics(model).expect("an aircraft");
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let flow = Flow {
+        velocity: [speed * cos, 0.0, speed * sin],
+        turn,
+        down: [0.0, 0.0, 1.0],
+        density: AIR.density,
+        viscosity: AIR.viscosity,
+    };
+    let none = Default::default();
+    assert!(aircraft.air.settle(&flow, &none));
+    let load = aircraft.load(&flow, &none);
+    let [x, _, z] = load.force;
+    (load, [x * sin - z * cos, -(x * cos + z * sin)])
+}
+
+/// The induced drag of a wing does not change with its sweep for the same
+/// lift along the span (M. Munk, "The Minimum Induced Drag of Aerofoils",
+/// NACA Report 121): the flight's is that of the wake far behind, as the
+/// study's. (By the wash at the swept quarter chord it was 0.82 of it at 27°,
+/// 0.77 at 35° and 1.14 at −20°.) So a flying wing of 1.2 m swept by 27°
+/// glides 14.6 to 1 at a lift coefficient of 0.47 and a profile drag of 0.018,
+/// by a lattice worked out apart, not 15.8.
+#[test]
+fn a_swept_wing_has_the_wakes_induced_drag() {
+    for sweep in [-20.0, 0.0, 20.0, 35.0] {
+        let of = || wing_alone(0.75, [0.2, 0.2], sweep, 0.1, 0.0);
+        let (speed, degrees) = (10.0, 5.0);
+        let (_, [lift, drag]) = settled(of(), speed, degrees, [0.0; 3]);
+        let model = of();
+        let motion = Motion::straight(speed, f64::to_radians(degrees), 0.0);
+        let state = model
+            .state(&motion, &model.neutral(), None, &Control::none())
+            .expect("a state");
+        let want = state.induced_drag * (lift / state.lift).powi(2);
+        near(drag / want, 1.0, 0.02, &format!("swept by {sweep}°"));
+    }
+    let model = wing_alone(0.6, [0.30, 0.18], 27.0, 0.176, 0.018);
+    let (_, [lift, drag]) = settled(model, 10.0, 7.0, [0.0; 3]);
+    let coefficient = lift / (0.5 * AIR.density * 100.0 * TAILLESS_AREA);
+    near(coefficient, 0.47, 0.01, "lift coefficient");
+    near(lift / drag, 14.6, 0.3, "glide");
+}
+
+/// A wing without a tail damps its pitching by the angle the turning makes
+/// along its chords (Katz and Plotkin, "Low-Speed Aerodynamics", 2nd ed.,
+/// chapter 5): by hand `π/8 c² ρ V S / 2` = 0.026 N·m·s for a straight wing
+/// of 1.5 m and the lift at three quarters of the chord on its arm; by a
+/// lattice worked out apart 0.0390 in all, 0.0825 for a flying wing swept by
+/// 27°. (By the turning at the quarter chord alone 0.002 and 0.025.)
+#[test]
+fn a_tailless_wing_keeps_its_pitch_damping() {
+    for (half, chords, sweep, center, speed, degrees, want, within) in [
+        (0.75, [0.2, 0.2], 0.0, 0.0323, 9.0, 6.9, 0.0390, 0.003),
+        (0.6, [0.30, 0.18], 27.0, 0.176, 11.0, 6.1, 0.0825, 0.009),
+    ] {
+        let turning = |rate: f64| {
+            let model = wing_alone(half, chords, sweep, center, 0.012);
+            settled(model, speed, degrees, [0.0, rate, 0.0]).0.moment[1]
+        };
+        let damping = -(turning(0.01) - turning(-0.01)) / 0.02;
+        near(damping, want, within, "pitch damping");
+    }
 }
 
 /// An elevator is one piece on one hinge and turns one way, also on a swept

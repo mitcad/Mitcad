@@ -133,6 +133,7 @@ geometry::ExtrudeFeatureSpec extrude_spec(rust::Str feature, const Frame& frame,
   if (input.two_sides) {
     spec.side2 = side(input.side2, bodies);
   }
+  spec.direction_by_offset = input.direction_by_offset;
   return spec;
 }
 
@@ -231,7 +232,8 @@ std::shared_ptr<geometry::Shape> hole_tool(rust::Str feature, const HoleInput& i
   }
   switch (input.extent) {
   case 1:
-    spec.extent = geometry::HoleExtent::ThroughAll;
+  case 4:
+    spec.extent = input.extent == 4 ? geometry::HoleExtent::ToNext : geometry::HoleExtent::ThroughAll;
     for (std::size_t i = 0; i < input.through; ++i) {
       spec.bodies.push_back(body_at(bodies, i));
     }

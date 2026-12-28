@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowFlexEdit.cpp app/MainWindowContextMenu.cpp app/MainWindow.cpp app/MainWindow.hpp
 # check-all sources: app/OcctViewer.cpp app/framework/Selection.cpp app/framework/TestDriver.cpp
+# check-all sources: app/framework/CardSecondPress.cpp app/framework/CardSecondPress.hpp
 # check-all sources: tools/ui-scripts/double-click-edit.mitcad-ui tools/ui-scripts/double-click-edit.json tools/cli
 # A double-click in the 3D view edits the feature that made the item
 # (mitcad#4143) through the real UI, the shared input script

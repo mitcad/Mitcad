@@ -123,3 +123,78 @@ fn a_study_without_the_assumption_says_nothing() {
     );
     assert!(notes(&wood, "S").is_empty());
 }
+
+/// Near a Poisson's ratio of 0.5 the stress components are not reliable, and
+/// Check says so (mitcad#6634).
+#[test]
+fn a_study_of_a_nearly_incompressible_material_says_so() {
+    let mut doc = block("steel");
+    for (id, ratio, said) in [("firm", 0.44, 0), ("soft", 0.48, 1)] {
+        command(
+            &mut doc,
+            json!({"cmd": "create_material", "id": id, "name": id, "density": 1.1,
+                   "class": "plastic",
+                   "properties": {"youngs_modulus": 500, "poissons_ratio": ratio}}),
+        );
+        command(
+            &mut doc,
+            json!({"cmd": "edit_simulation_study", "name": "S",
+                   "materials": [{"body": "F1.b0", "material": id}]}),
+        );
+        let notes = notes(&doc, "S");
+        let found = notes.iter().filter(|n| n.contains("Poisson's ratio"));
+        assert_eq!(found.count(), said, "{notes:?}");
+    }
+}
+
+/// What a study's supports and conditions leave out is said with its numbers
+/// and in the report before them, not in Check alone (mitcad#6634): the modes
+/// a frictionless support hides, the heat that faces send each other.
+#[test]
+fn the_results_say_what_the_supports_and_conditions_leave_out() {
+    let mut doc = block("steel");
+    command(
+        &mut doc,
+        json!({"cmd": "add_simulation_study", "name": "Sway", "kind": "modal", "bodies": ["F1.b0"],
+               "supports": [{"name": "Foot", "faces": ["F1:bottom"], "type": "fixed"},
+                            {"name": "Middle", "faces": ["F1:side0"], "type": "frictionless"}],
+               "eigen": {"modes": 1}, "mesh": {"max_size": 5}}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_simulation_study", "name": "Glow", "kind": "thermal", "bodies": ["F1.b0"],
+               "thermal": [{"name": "Hot", "faces": ["F1:bottom"], "type": "temperature",
+                            "temperature": 100},
+                           {"name": "Sides", "faces": ["F1:top"], "type": "radiation",
+                            "emissivity": 0.9, "ambient": 20}],
+               "mesh": {"max_size": 5}}),
+    );
+    for (study, said) in [
+        ("S", None),
+        (
+            "Sway",
+            Some("modes that move across a frictionless support"),
+        ),
+        (
+            "Glow",
+            Some("each face radiates as if it saw only the surroundings"),
+        ),
+    ] {
+        command(
+            &mut doc,
+            json!({"cmd": "solve_simulation_study", "name": study, "gpu": false}),
+        );
+        let results = query(&doc, json!({"query": "simulation_results", "study": study}));
+        let notes = results["method_notes"].as_array().expect("an array");
+        assert_eq!(
+            notes.len(),
+            usize::from(said.is_some()),
+            "{study}: {notes:?}"
+        );
+        if let Some(said) = said {
+            assert!(notes[0].as_str().unwrap().starts_with(said), "{notes:?}");
+            let report = query(&doc, json!({"query": "simulation_report", "study": study}));
+            assert!(report.to_string().contains(said), "{study}");
+        }
+    }
+}

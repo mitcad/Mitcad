@@ -223,7 +223,10 @@ mod tests {
         let off = farthest(&mesh);
         assert!((off - 0.6117).abs() < 1e-3, "{off}");
         // The finish puts them onto the triangulation, 0.0014 mm inside.
-        assert_eq!(place(&mut mesh, &surfaces, Some(&fine)), Ok((0, 0)));
+        assert_eq!(
+            place(&mut mesh, &surfaces, Some(&fine), &control),
+            Ok((0, 0))
+        );
         assert!(farthest(&mesh) < 2e-3, "{}", farthest(&mesh));
         assert!((0..4).all(|e| element_valid(&mesh, e) == Ok(true)));
     }

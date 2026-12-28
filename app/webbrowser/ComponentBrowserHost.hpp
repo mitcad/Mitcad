@@ -13,6 +13,8 @@
 // without the component. The same module shows the in-app tutorials' pages
 // (mitcad#2012, TutorialPage below).
 
+#include <atomic>
+
 #include <QColor>
 #include <QPoint>
 #include <QSize>
@@ -127,5 +129,13 @@ inline constexpr char kCreateComponentBrowserSymbol[] = "mitcad_create_component
 // page does).
 using CreateTutorialPageFunction = TutorialPage* (*)(TutorialPageHost* host, const QString& folder, QWidget* parent);
 inline constexpr char kCreateTutorialPageSymbol[] = "mitcad_create_tutorial_page";
+
+// Outside the interface (mitcad#7048): where the module reads whether the
+// application's log takes the marks of the names out (mcp/LogNames.hpp), a
+// switch that lives as long as the application. Without the entry point a
+// module that does not share the application's variables logs its names
+// without a mark.
+using LogMarksFunction = void (*)(const std::atomic<bool>* marking);
+inline constexpr char kLogMarksSymbol[] = "mitcad_browser_log_marks";
 
 } // namespace mitcad

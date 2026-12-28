@@ -28,7 +28,6 @@ mark
 command solid.box
 expect-log '^Command Box started$' 10
 wait-idle
-sleep 300
 expect-log '^Floating cards: .*; commandDock [0-9]+,[0-9]+ ([6-9][0-9][0-9]|[0-9][0-9][0-9][0-9]+)x[0-9]+' 10
 key Escape
 wait-idle

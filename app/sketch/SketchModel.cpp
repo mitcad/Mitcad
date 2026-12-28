@@ -463,6 +463,7 @@ bool SketchModel::load(const QJsonObject& sketch) {
     // A driving dimension's parameter, a driven one's reference (mitcad#231).
     d.parameter = k.value(d.driven ? QStringLiteral("reference") : QStringLiteral("value")).toString();
     d.expression = k.value(QStringLiteral("expression")).toString();
+    d.parameterLink = flag(k, "parameter_link");
     d.comment = k.value(QStringLiteral("comment")).toString();
     d.limited = k.value(QStringLiteral("limited")).toString();
     d.limitMessage = k.value(QStringLiteral("limit_message")).toString();
@@ -676,6 +677,7 @@ bool SketchModel::load(const QJsonObject& sketch) {
     o.symmetric = flag(k, "symmetric");
     offsets.push_back(o);
   }
+  addDerivedOffsetLabels(sketch);
   // Equation curves' formulas (mitcad#2237).
   equations.clear();
   for (const QJsonValue& value : sketch.value(QStringLiteral("equations")).toArray()) {
@@ -691,6 +693,7 @@ bool SketchModel::load(const QJsonObject& sketch) {
     e.tolerance = q.value(QStringLiteral("tolerance")).toDouble(0.01);
     e.pointCount = q.value(QStringLiteral("point_count")).toInt();
     e.variableUnit = q.value(QStringLiteral("variable_unit")).toString(QStringLiteral("none"));
+    e.expressionUnits = q.value(QStringLiteral("expression_units")).toObject();
     equations.push_back(e);
   }
   // Linked Convert to Curve records (mitcad#4153): `"auto"` or a number for

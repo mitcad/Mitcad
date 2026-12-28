@@ -2,7 +2,9 @@
 //! Whole cooling solves (mitcad#6431), on few cells: what they give, that it
 //! adds up, and what is refused.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::channel;
+use std::time::{Duration, Instant};
 
 use mitcad_flow::cooling_solve::{Warming, solve_cooling_with};
 use mitcad_flow::openings::{fan_pressure, vent_loss};
@@ -17,22 +19,42 @@ use crate::common::{Body, block, off};
 /// base's thickness (Y); `fins`: how many, how thick, how deep. Each face has
 /// its triangles' number.
 pub fn sink(size: [f64; 3], fins: (usize, f64, f64)) -> (Body, Vec<u32>) {
-    let [width, height, base] = size;
     let (count, thick, deep) = fins;
-    let pitch = (width - thick) / (count - 1) as f64;
+    let pitch = (size[0] - thick) / (count - 1) as f64;
+    let places: Vec<[f64; 2]> = (0..count)
+        .map(|k| {
+            let left = k as f64 * pitch;
+            let right = if k + 1 == count {
+                size[0]
+            } else {
+                left + thick
+            };
+            [left, right]
+        })
+        .collect();
+    finned(size, &places, deep)
+}
+
+/// [`sink`] with its fins' sides, from the first to the last along X.
+pub fn finned(size: [f64; 3], fins: &[[f64; 2]], deep: f64) -> (Body, Vec<u32>) {
+    let [width, height, base] = size;
     // Its outline from above, counter-clockwise.
     let mut outline = vec![[0.0, 0.0], [width, 0.0]];
-    for k in (0..count).rev() {
-        let left = if k == 0 { 0.0 } else { k as f64 * pitch };
-        let right = if k + 1 == count { width } else { left + thick };
-        if k + 1 < count {
-            outline.push([right, base]);
+    if fins.last().is_some_and(|[_, right]| *right < width) {
+        outline.push([width, base]);
+    }
+    for [left, right] in fins.iter().rev() {
+        if *right < width {
+            outline.push([*right, base]);
         }
-        outline.push([right, base + deep]);
-        outline.push([left, base + deep]);
-        if k > 0 {
-            outline.push([left, base]);
+        outline.push([*right, base + deep]);
+        outline.push([*left, base + deep]);
+        if *left > 0.0 {
+            outline.push([*left, base]);
         }
+    }
+    if fins.first().is_some_and(|[left, _]| *left > 0.0) {
+        outline.push([0.0, base]);
     }
     let mut body = Body::new();
     let mut faces = Vec::new();
@@ -54,10 +76,8 @@ pub fn sink(size: [f64; 3], fins: (usize, f64, f64)) -> (Body, Vec<u32>) {
         }
     };
     cap([0.0, 0.0], [width, base]);
-    for k in 0..count {
-        let left = k as f64 * pitch;
-        let right = if k + 1 == count { width } else { left + thick };
-        cap([left, base], [right, base + deep]);
+    for [left, right] in fins {
+        cap([*left, base], [*right, base + deep]);
     }
     (body, faces)
 }
@@ -109,7 +129,7 @@ fn a_small_heat_sink_gives_the_heat_made_in_it() {
         }],
         4.0,
     );
-    let results =
+    let mut results =
         solve_cooling_with(&problem, &Control::none(), &SHORT, Compute::Cpu).expect("a cooling");
     let sink = results.bodies[0];
     println!(
@@ -176,6 +196,22 @@ fn a_small_heat_sink_gives_the_heat_made_in_it() {
             Err(FlowError::Damaged(_))
         ));
     }
+
+    // Were its cells fine enough and its end reached, it would be checked in a
+    // measured range that has its Rayleigh number, and not beside that range,
+    // nor in a wind.
+    let rayleigh = results.rayleigh;
+    assert!(rayleigh > 1e3, "{rayleigh}");
+    let around = Some((0.5 * rayleigh, 2.0 * rayleigh));
+    assert!(!results.checked_in(around));
+    (results.numbers.thin, results.numbers.narrow) = (None, false);
+    results.flow.ended = Ended::Settled;
+    assert!(results.checked_in(around));
+    assert!(!results.checked_in(Some((2.0 * rayleigh, 4.0 * rayleigh))));
+    assert!(!results.checked_in(Some((0.2 * rayleigh, 0.5 * rayleigh))));
+    assert!(!results.checked_in(None));
+    results.windy = true;
+    assert!(!results.checked_in(around));
 }
 
 /// A case with a heater on its floor, a vent in one end and a fan in the other:
@@ -272,6 +308,119 @@ fn a_stopped_cooling_keeps_what_it_has() {
     // The faces along the wind and ahead of it are cooled best.
     let heat = |face: usize| kept.faces[face].air / kept.faces[face].area;
     assert!(heat(2) > heat(3), "ahead {}, behind {}", heat(2), heat(3));
+}
+
+/// A cancel reaches every part of laying the cells out (mitcad#7063): finding
+/// the bodies in them, filling them, their heat, and what the bodies' surface
+/// sees.
+#[test]
+fn laying_a_cooling_out_stops_at_each_of_its_looks() {
+    let (surface, faces) = sink([40.0, 40.0, 6.0], (3, 5.0, 20.0));
+    let sink = CooledBody {
+        surface,
+        faces,
+        conductivity: 200.0,
+        emissivity: 0.9,
+        heat: BodyHeat::Power(4.0),
+    };
+    let room = Room::new(&problem(vec![sink], 4.0), 1.0).expect("a room");
+    // Laid out until its look number `after`; how often it looked.
+    let laid = |after: usize| {
+        let looks = AtomicUsize::new(0);
+        let stop = || looks.fetch_add(1, Ordering::Relaxed) >= after;
+        let made = room.warm_tank_until(&stop).map(|_| ());
+        (made, looks.load(Ordering::Relaxed))
+    };
+    let (made, total) = laid(usize::MAX);
+    assert_eq!(made, Ok(()));
+    assert!(total > 20, "it looks only {total} times");
+    let every = (total / 12).max(1);
+    for after in (0..total).step_by(every).chain([total - 1]) {
+        let (made, looks) = laid(after);
+        assert_eq!(made, Err(FlowError::Cancelled), "look {after} of {total}");
+        // Nothing more is done than what ends each part.
+        assert!(looks <= after + 4, "{looks} looks, stopped at {after}");
+    }
+}
+
+/// The whole solve ends there too, not only once its cells are laid out.
+#[test]
+fn a_cooling_cancelled_while_its_cells_are_laid_out_ends_there() {
+    let cube = body(block([0.0; 3], [40.0; 3]), 200.0, 0.2, BodyHeat::Power(5.0));
+    let problem = problem(vec![cube], 2.0);
+    let room = Room::new(&problem, 1.0).expect("a room");
+    let began = Instant::now();
+    room.warm_tank().expect("a tank");
+    let whole = began.elapsed();
+    // Cancelled a tenth of the way through, three times: the computer may be
+    // busy with other tests.
+    let waited = [0; 3].map(|_| {
+        let flag = AtomicBool::new(false);
+        let (send, receive) = channel();
+        std::thread::scope(|scope| {
+            let set = &flag;
+            let cancel = scope.spawn(move || {
+                // The room is known: the cells come next.
+                let _ = receive.recv_timeout(Duration::from_secs(20));
+                std::thread::sleep(whole.mul_f64(0.1));
+                set.store(true, Ordering::Relaxed);
+                Instant::now()
+            });
+            let watch = |_: Progress| {
+                let _ = send.send(());
+            };
+            let control = Control::none()
+                .with_cancel(&flag)
+                .with_progress(&watch)
+                .with_threads(1);
+            let ended = solve_cooling_with(&problem, &control, &Warming::default(), Compute::Cpu);
+            let returned = Instant::now();
+            assert_eq!(ended.err(), Some(FlowError::Cancelled));
+            returned.saturating_duration_since(cancel.join().expect("the cancel"))
+        })
+    });
+    let least = waited.iter().min().copied().unwrap_or(Duration::MAX);
+    println!("cancelled: {waited:?} of {whole:?} to lay the cells out");
+    assert!(least < whole.mul_f64(0.6), "{least:?} of {whole:?}");
+}
+
+/// Whenever the cancel comes, in the cells, the first state or the steps, the
+/// solve ends within the airflow's two seconds (mitcad#7126).
+#[test]
+fn a_cooling_cancelled_at_any_time_ends_within_two_seconds() {
+    let cube = body(block([0.0; 3], [40.0; 3]), 200.0, 0.2, BodyHeat::Power(5.0));
+    let problem = problem(vec![cube], 4.0);
+    // Long enough that nothing ends it but the cancel.
+    let plan = Warming {
+        settle: 1000.0,
+        most: 3000.0,
+        ..Warming::default()
+    };
+    for delay in [0, 1, 5, 20, 80] {
+        let flag = AtomicBool::new(false);
+        let (ended, waited) = std::thread::scope(|scope| {
+            let cancel = scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(delay));
+                let at = Instant::now();
+                flag.store(true, Ordering::Relaxed);
+                at
+            });
+            let control = Control::none().with_cancel(&flag).with_gpu(false);
+            let ended = solve_cooling_with(&problem, &control, &plan, Compute::Cpu);
+            let returned = Instant::now();
+            let set = cancel.join().expect("the cancel");
+            (ended, returned.saturating_duration_since(set))
+        });
+        assert!(
+            waited < Duration::from_secs(2),
+            "cancelled after {delay} ms, it ended {waited:?} later"
+        );
+        match ended {
+            Err(FlowError::Cancelled) => {}
+            Ok(results) => assert_eq!(results.flow.ended, Ended::Stopped),
+            Err(other) => panic!("cancelled after {delay} ms, it ended with {other}"),
+        }
+    }
 }
 
 #[test]

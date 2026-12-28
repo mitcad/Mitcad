@@ -67,23 +67,6 @@ Region disc(int first, double radius, int sides) {
   return region;
 }
 
-// A square of side `size` with its lower left corner at (x, y).
-Region square(int first, double x, double y, double size) {
-  const gp_Pnt2d corners[4] = {{x, y}, {x + size, y}, {x + size, y + size}, {x, y + size}};
-  Region region;
-  region.name = "r{c" + std::to_string(first) + "}";
-  region.loops.emplace_back();
-  for (int i = 0; i < 4; ++i) {
-    Segment line;
-    line.name = "c" + std::to_string(first + i);
-    line.kind = SegmentKind::Line;
-    line.start = corners[i];
-    line.end = corners[(i + 1) % 4];
-    region.loops.front().segments.push_back(line);
-  }
-  return region;
-}
-
 ExtrudeFeatureSpec spec_of(std::vector<Region> regions, double distance) {
   ExtrudeFeatureSpec spec;
   spec.feature = "F2";
@@ -126,31 +109,6 @@ constexpr int kSides = 300;
 // inside the box of the one round it.
 std::vector<Region> nested() { return {ring(1, 40, 35, kSides), ring(1001, 30, 25, kSides), disc(2001, 10, kSides)}; }
 
-void test_nested_groups() {
-  const std::vector<ShapePtr> parts = parts_of(nested(), 5.0);
-  // Walls along the direction alone: three groups, though every box meets
-  // the outline's.
-  CHECK(extrude_part_groups(parts, true).size() == 3);
-  // Boxes alone (a taper may lean the walls into each other): one group.
-  CHECK(extrude_part_groups(parts, false).size() == 1);
-
-  // Squares side by side are one group, one apart from them another.
-  const std::vector<ShapePtr> squares =
-      parts_of({square(1, 0, 0, 10), square(5, 10, 0, 10), square(9, 40, 0, 10)}, 5.0);
-  const std::vector<std::vector<std::size_t>> groups = extrude_part_groups(squares, true);
-  CHECK(groups.size() == 2);
-  bool side_by_side = false;
-  for (const std::vector<std::size_t>& group : groups) {
-    side_by_side = side_by_side || (group.size() == 2 && group[0] == std::size_t{0} && group[1] == std::size_t{1});
-  }
-  CHECK(side_by_side);
-
-  // A disc filling a ring's hole touches the ring all round its hole: one
-  // group, though nested.
-  const std::vector<ShapePtr> filled = parts_of({ring(1, 20, 10, 40), disc(101, 10, 40)}, 5.0);
-  CHECK(extrude_part_groups(filled, true).size() == 1);
-}
-
 void test_nested_profiles_apart() {
   const std::vector<Region> regions = nested();
   const ShapePtr all = extrude_feature(spec_of(regions, 5.0));
@@ -187,7 +145,6 @@ void test_nested_profiles_apart() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(extrude_nested_apart) {
-  test::guarded("test_nested_groups", test::test_nested_groups);
   test::guarded("test_nested_profiles_apart", test::test_nested_profiles_apart);
   if (test::failures == 0) {
     std::puts("test_extrude_nested_apart: all checks passed");

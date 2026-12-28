@@ -124,6 +124,9 @@ ui_mark
 ui_step "Keyboard Shortcuts (F12)"          ui_key F12
 ui_expect_new "Keyboard Shortcuts opened" "the window opened"
 ui_focus_dialog '^Keyboard Shortcuts$'
+# It opens at 3D View (mitcad#7315); the key is given in every context.
+ui_step "all contexts (Tab, Home)"         ui_key Tab Home shift+Tab
+ui_expect_new "Keyboard Shortcuts context filter: All Contexts" "all contexts shown"
 ui_step "find Hide/Show"                   xdotool type --delay 40 "Hide/Show"
 # The filter also finds Hide/Show Bodies of sketches (mitcad#3236, V in
 # the Sketch and Command Panel contexts): Down until the 3D view's row.
@@ -131,17 +134,17 @@ row=""
 for _ in 1 2 3 4; do
   ui_step "to the next row (Down)"         ui_key Down
   ui_sync
-  if grep -qF -- "Keyboard Shortcuts row: Hide/Show | 3D View | V" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG"); then
+  if grep -qF -- "Keyboard Shortcuts row: Hide/Show | 3D View, Drawing | V" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG"); then
     row=found
     break
   fi
 done
-[ -n "$row" ] || ui_fail "its row: no 'Keyboard Shortcuts row: Hide/Show | 3D View | V' among the rows found"
+[ -n "$row" ] || ui_fail "its row: no 'Keyboard Shortcuts row: Hide/Show | 3D View, Drawing | V' among the rows found"
 echo "ok   its row: V in the 3D view"
 ui_step "record its key (Enter)"           ui_key Return
-ui_expect_new "Keyboard Shortcuts recording: Hide/Show | 3D View" "recording the key"
+ui_expect_new "Keyboard Shortcuts recording: Hide/Show | 3D View, Drawing" "recording the key"
 ui_step "F8"                               ui_key F8
-ui_expect_new "Keyboard Shortcuts key: Hide/Show | 3D View = F8" "F8 for Hide/Show"
+ui_expect_new "Keyboard Shortcuts key: Hide/Show | 3D View, Drawing = F8" "F8 for Hide/Show"
 ui_step "OK (Enter in the search)"         ui_key shift+Tab shift+Tab Return
 ui_expect_new "Keyboard Shortcuts saved" "OK passed"
 grep -qF "Conflicting saved shortcuts" "$UI_LOG" && ui_fail "the saved shortcuts conflict"

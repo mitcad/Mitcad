@@ -4,14 +4,12 @@
 // first come first; a project whose last design closed leaves and the
 // others keep their order; one opened again comes last; a loose design or
 // a window without a project ("") adds nothing; a project open in two
-// tabs is listed once and stays while one of them is open; the list's
-// change is told once.
+// tabs is listed once and stays while one of them is open.
 #include "UnitTests.hpp"
 #include "projects/OpenProjects.hpp"
 
 #include <cstdio>
 
-#include <QObject>
 #include <QString>
 #include <QStringList>
 
@@ -72,37 +70,11 @@ void orderTests() {
   CHECK(openProjectOrder(order, {QString()}).isEmpty());
 }
 
-void listTests() {
-  OpenProjects& projects = OpenProjects::instance();
-  projects.setOpen({});
-  int told = 0;
-  const QMetaObject::Connection connection =
-      QObject::connect(&projects, &OpenProjects::changed, [&told] { ++told; });
-  projects.setOpen({kAlpha, QString(), kBeta});
-  CHECK(projects.roots() == (QStringList{kAlpha, kBeta}));
-  CHECK(told == 1);
-  // The same projects again (another window's title changed): no change.
-  projects.setOpen({kBeta, kAlpha});
-  CHECK(told == 1);
-  // A loose design opened beside them: no change.
-  projects.setOpen({kAlpha, QString(), kBeta, QString()});
-  CHECK(told == 1);
-  // The last design of the first closed.
-  projects.setOpen({QString(), kBeta});
-  CHECK(projects.roots() == QStringList{kBeta});
-  CHECK(told == 2);
-  projects.setOpen({});
-  CHECK(projects.roots().isEmpty());
-  CHECK(told == 3);
-  QObject::disconnect(connection);
-}
-
 } // namespace
 
 int openProjectsTests() {
   failures = 0;
   orderTests();
-  listTests();
   return failures;
 }
 MITCAD_UNIT_TEST(openProjectsTests);

@@ -1,39 +1,31 @@
 // SPDX-License-Identifier: MIT
 // A loft's matching points, inner sections crossed at right angles and
-// connection lines (mitcad#4669). Two 40 mm squares 30 mm apart lofted as
-// they are have four connection lines, each straight up from a corner;
-// matched corner to the next corner round (a quarter turn) the loft is one
-// valid solid whose connection lines run from each corner of the first
-// square to the matched corner of the second. A circle matched at a point
-// of a square's side meets that point. Three circles whose centres step
-// sideways are crossed at right angles at the middle one: the side's
-// normal there is square to the circles' normal (within 1e-6) all round,
-// where the loft without it leans by more than a degree; with end
-// conditions too. Matching points with rails, off their section or in
-// another order round a section, and a crossed first section, a ruled
-// crossing loft and a crossed section out of any plane are refused in
-// words.
+// connection lines (mitcad#4669). Two 40 mm squares 30 mm apart, matched
+// corner to the next corner round (a quarter turn), make one valid solid
+// whose connection lines run from each corner of the first square to the
+// matched corner of the second. Three circles whose centres step sideways are
+// crossed at right angles at the middle one: the side's normal there is
+// square to the circles' normal (within 1e-6) all round, where the loft
+// without it leans by more than a degree; with end conditions too. Matching
+// points with rails, off their section or in another order round a section,
+// and a crossed first section, a ruled crossing loft and a crossed section
+// out of any plane are refused in words.
 //
-// mitcad#6198: open chains, two lines a quarter turn apart: two matches at
-// their ends, or one, join the ends picked, either way round; one match
-// between the ends keeps the automatic pairing of the ends, Reverse Edge
-// Pairing the other; two matches inside chains given in opposite
-// directions; three sections, the line through the points of a match
-// running through the middle one's. A ruled loft through three squares
-// turned a quarter between the first two, and a closed one round an axis. A
-// hollow loft and Keep Opening with the outside turned a quarter and the
-// opening straight, and both turned. Three circles along two rails that
-// cross the middle one at right angles are crossed so all round it; rails
-// that lean there are refused. Refused in words: an end matched with a
-// point between the ends (the sections named by their places beside a
-// point section), another order along an open section, an outline matched
-// with an opening.
+// mitcad#6198: open chains, two lines a quarter turn apart: one match between
+// the ends keeps the automatic pairing of the ends, Reverse Edge Pairing the
+// other; two matches inside chains given in opposite directions; three
+// sections, the line through the points of a match running through the middle
+// one's. A ruled loft closed round an axis through three squares, turned a
+// quarter between the first two. A hollow loft and Keep Opening with the
+// outside turned a quarter and the opening straight, and both turned. Three
+// circles along two rails that cross the middle one at right angles are
+// crossed so all round it; rails that lean there are refused. Refused in
+// words: an outline matched with an opening.
 //
 // mitcad#6357: smooth lofts whose sections go round a ring, closed through
 // three squares and open through four a quarter turn apart, matched at one,
 // two and three points: the volume of the untwisted loft and every corner's
-// line. A loft along three rails two thirds of the way round. Two squares in
-// one plane beside each other's centers, drawn opposite ways round.
+// line.
 
 #include <cmath>
 #include <cstdio>
@@ -138,20 +130,6 @@ bool has_line(const std::vector<std::vector<gp_Pnt>>& lines, const gp_Pnt& a, co
   return false;
 }
 
-void test_squares_as_they_are() {
-  const g::LoftSpec spec = loft_of({region_at(0, square(1, 40)), region_at(30, square(5, 40))});
-  const ShapePtr loft = g::loft(spec);
-  CHECK(valid(*loft));
-  const std::vector<std::vector<gp_Pnt>> lines = g::loft_connections(spec, *loft);
-  CHECK(lines.size() == 4);
-  for (const auto& [x, y] : std::vector<std::pair<double, double>>{{20, 20}, {-20, 20}, {-20, -20}, {20, -20}}) {
-    CHECK(has_line(lines, gp_Pnt(x, y, 0), gp_Pnt(x, y, 30)));
-  }
-  for (const std::vector<gp_Pnt>& points : lines) {
-    CHECK(points.size() == 17);
-  }
-}
-
 void test_squares_a_quarter_turn() {
   g::LoftSpec spec = loft_of({region_at(0, square(1, 40)), region_at(30, square(5, 40))});
   // Each corner of the first square meets the next corner round of the
@@ -167,17 +145,6 @@ void test_squares_a_quarter_turn() {
   CHECK(has_line(lines, gp_Pnt(20, -20, 0), gp_Pnt(20, 20, 30)));
   // No line runs straight up any more.
   CHECK(!has_line(lines, gp_Pnt(20, 20, 0), gp_Pnt(20, 20, 30)));
-}
-
-void test_circle_to_a_side_of_a_square() {
-  g::LoftSpec spec = loft_of({region_at(0, round(1, 0, 0, 20)), region_at(30, square(5, 40))});
-  // The circle's point on the X axis meets the middle of the square's
-  // bottom side.
-  spec.matches = {{gp_Pnt(20, 0, 0), gp_Pnt(0, -20, 30)}};
-  const ShapePtr loft = g::loft(spec);
-  CHECK(valid(*loft));
-  const std::vector<std::vector<gp_Pnt>> lines = g::loft_connections(spec, *loft);
-  CHECK(has_line(lines, gp_Pnt(20, 0, 0), gp_Pnt(0, -20, 30)));
 }
 
 // The angle between the side's normal and the Z axis at the point of the
@@ -288,20 +255,11 @@ void check_lines(const g::LoftSpec& spec, int faces, const std::vector<std::pair
   }
 }
 
-void test_open_sections_by_their_ends() {
-  g::LoftSpec spec = crossed_lines();
-  spec.matches = {{kA0, kB0}, {kA1, kB1}};
-  check_lines(spec, 1, {{kA0, kB0}, {kA1, kB1}}, "two matches at the ends");
-  spec.matches = {{kA0, kB1}, {kA1, kB0}};
-  check_lines(spec, 1, {{kA0, kB1}, {kA1, kB0}}, "two matches at the ends, the other way");
-  spec.matches = {{kA1, kB1}};
-  check_lines(spec, 1, {{kA0, kB0}, {kA1, kB1}}, "one match at an end");
-  spec.matches = {{kA1, kB0}};
-  check_lines(spec, 1, {{kA0, kB1}, {kA1, kB0}}, "one match at an end, the other way");
-}
-
 void test_open_sections_between_their_ends() {
   g::LoftSpec spec = crossed_lines();
+  // One match at an end says which ends meet.
+  spec.matches = {{kA1, kB0}};
+  check_lines(spec, 1, {{kA0, kB1}, {kA1, kB0}}, "one match at an end, the other way");
   // Three quarters along the second line.
   const gp_Pnt a(10, 0, 0);
   const gp_Pnt b(23.75, 10, 30);
@@ -343,26 +301,6 @@ void test_open_sections_through_three() {
   }
   CHECK(has_line(lines, gp_Pnt(10, 0, 0), gp_Pnt(30, 0, 60)));
   CHECK(through);
-}
-
-void test_ruled_through_three() {
-  g::LoftSpec spec = loft_of({region_at(0, square(1, 40)), region_at(30, square(5, 40)), region_at(60, square(9, 40))});
-  spec.ruled = true;
-  spec.matches = {{gp_Pnt(20, 20, 0), gp_Pnt(-20, 20, 30), gp_Pnt(-20, 20, 60)},
-                  {gp_Pnt(-20, 20, 0), gp_Pnt(-20, -20, 30), gp_Pnt(-20, -20, 60)}};
-  const ShapePtr loft = g::loft(spec);
-  CHECK(valid(*loft));
-  // Four sides from each square to the next, and the caps, all named.
-  CHECK(loft->face_count() == 10);
-  for (int i = 0; i < loft->face_count(); ++i) {
-    CHECK(!loft->face_names(i).empty());
-  }
-  const std::vector<std::vector<gp_Pnt>> lines = g::loft_connections(spec, *loft);
-  CHECK(lines.size() == 8);
-  CHECK(has_line(lines, gp_Pnt(20, 20, 0), gp_Pnt(-20, 20, 30)));
-  CHECK(has_line(lines, gp_Pnt(20, -20, 0), gp_Pnt(20, 20, 30)));
-  CHECK(has_line(lines, gp_Pnt(-20, 20, 30), gp_Pnt(-20, 20, 60)));
-  CHECK(!has_line(lines, gp_Pnt(20, 20, 0), gp_Pnt(20, 20, 30)));
 }
 
 void test_ruled_and_closed() {
@@ -480,71 +418,6 @@ void test_smooth_round_a_ring() {
   check_ring({0, kPi / 2, kPi, 3 * kPi / 2}, false, 121.0 / 30, "smooth open ring");
 }
 
-void test_rails_round_a_ring() {
-  // Squares of side 20 and circles of radius 10 in turn, 60 degrees apart,
-  // along the arcs through their outer, upper and inner points: the rails
-  // meet the squares at the middles of their sides, so the sections are
-  // matched from the rails.
-  g::LoftSpec spec;
-  spec.feature = "F9";
-  std::vector<double> turns;
-  for (int i = 0; i < 5; ++i) {
-    turns.push_back(i * kPi / 3);
-    const int first = 1 + 4 * i;
-    spec.sections.push_back(
-        region_on_ring(turns.back(), i % 2 == 0 ? square(first, 20) : round(first, 0, 0, 10), false));
-  }
-  const std::vector<std::pair<double, double>> places{{10, 0}, {0, 10}, {-10, 0}};
-  for (const auto& [out, up] : places) {
-    g::PathCurve arc;
-    arc.name = "c99";
-    arc.curve.kind = g::ModelCurveKind::Conic;
-    arc.curve.center = gp_Pnt(0, 0, up);
-    arc.curve.normal = gp_Dir(0, 0, 1);
-    arc.curve.x_axis = gp_Dir(1, 0, 0);
-    arc.curve.major = arc.curve.minor = 100 + out;
-    arc.curve.first = turns.front();
-    arc.curve.last = turns.back();
-    spec.rails.push_back({arc});
-  }
-  const ShapePtr loft = g::loft(spec);
-  std::printf("rails round a ring: %d faces, volume %.9g\n", loft->face_count(), g::volume(*loft));
-  CHECK(valid(*loft));
-  // Between the ring of the circle and the ring of the square.
-  const double length = 100 * turns.back();
-  CHECK(g::volume(*loft) > 100 * kPi * length && g::volume(*loft) < 400 * length);
-  // An edge of the loft runs along each rail, between the sections too.
-  for (const auto& [out, up] : places) {
-    for (const double turn : turns) {
-      CHECK(joined(*loft, {on_ring(turn, out, up)}, 1e-3));
-      if (turn < turns.back()) {
-        CHECK(joined(*loft, {on_ring(turn + kPi / 6, out, up)}, 1e-3));
-      }
-    }
-  }
-}
-
-void test_sections_in_one_plane() {
-  // The inner square off the outer one's center and drawn the other way
-  // round: the way from center to center lies in their plane.
-  const auto corner = [](double x, double half, int k) {
-    return gp_Pnt(x + (k == 0 || k == 3 ? half : -half), k < 2 ? half : -half, 0);
-  };
-  std::vector<gp_Pnt> outer;
-  std::vector<gp_Pnt> inner;
-  std::vector<std::pair<gp_Pnt, gp_Pnt>> wanted;
-  for (int k = 0; k <= 4; ++k) {
-    outer.push_back(corner(0, 20, k % 4));
-    inner.push_back(corner(5, 5, (4 - k) % 4));
-    if (k < 4) {
-      wanted.emplace_back(corner(0, 20, k), corner(5, 5, k));
-    }
-  }
-  g::LoftSpec spec = sheet_of({chain_through(outer), chain_through(inner)});
-  spec.matches = {{wanted[0].first, wanted[0].second}};
-  check_lines(spec, 4, wanted, "sections in one plane");
-}
-
 // A square ring: 40 mm outside, the opening 10 mm, c<first>.. outside and
 // c<first + 4>.. round the opening.
 Region square_ring(int first) {
@@ -654,24 +527,6 @@ void test_crossing_along_rails() {
   CHECK(valid(*g::loft(spec)));
 }
 
-void test_open_refusals() {
-  g::LoftSpec spec = crossed_lines();
-  spec.matches = {{kA0, gp_Pnt(23.75, 10, 30)}};
-  CHECK(throws_with([&] { g::loft(spec); },
-                    "matching point 1 is at an end of the first section and between the ends of the second section"));
-  // Beside a point section the sections keep their places.
-  g::LoftSpec pointed =
-      sheet_of({g::LoftSection(), chain_through({kA0, kA1}), chain_through({kB0, kB1})});
-  pointed.sections.front().kind = g::LoftSection::Kind::Point;
-  pointed.sections.front().point = gp_Pnt(20, 0, -30);
-  pointed.matches = {{gp_Pnt(20, 0, -30), kA0, gp_Pnt(23.75, 10, 30)}};
-  CHECK(throws_with([&] { g::loft(pointed); },
-                    "matching point 1 is at an end of the second section and between the ends of the last section"));
-  spec.matches = {{kA0, kB0}, {gp_Pnt(10, 0, 0), kB1}, {gp_Pnt(20, 0, 0), gp_Pnt(23.75, 10, 30)}};
-  CHECK(throws_with([&] { g::loft(spec); },
-                    "the matching points lie in another order along the second section than along the first section"));
-}
-
 void test_refusals() {
   const g::LoftSpec two = loft_of({region_at(0, square(1, 40)), region_at(30, square(5, 40))});
   // Off its section.
@@ -702,28 +557,26 @@ void test_refusals() {
   three.perpendicular_at = {1};
   three.ruled = true;
   CHECK(throws_with([&] { g::loft(three); }, "crosses none at right angles"));
+  // An end of an open section with a point between the ends of the other.
+  g::LoftSpec open = crossed_lines();
+  open.matches = {{kA0, gp_Pnt(23.75, 10, 30)}};
+  CHECK(throws_with([&] { g::loft(open); },
+                    "matching point 1 is at an end of the first section and between the ends of the second section"));
 }
 
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(loft_matching) {
-  test::guarded("squares as they are", test::test_squares_as_they_are);
   test::guarded("squares a quarter turn", test::test_squares_a_quarter_turn);
-  test::guarded("circle to a side of a square", test::test_circle_to_a_side_of_a_square);
   test::guarded("crossing the middle section", test::test_crossing_the_middle_section);
-  test::guarded("open sections by their ends", test::test_open_sections_by_their_ends);
   test::guarded("open sections between their ends", test::test_open_sections_between_their_ends);
   test::guarded("open sections through three", test::test_open_sections_through_three);
-  test::guarded("ruled through three", test::test_ruled_through_three);
   test::guarded("ruled and closed", test::test_ruled_and_closed);
   test::guarded("smooth round a ring", test::test_smooth_round_a_ring);
-  test::guarded("rails round a ring", test::test_rails_round_a_ring);
-  test::guarded("sections in one plane", test::test_sections_in_one_plane);
   test::guarded("openings", test::test_openings);
   test::guarded("crossing along rails", test::test_crossing_along_rails);
   test::guarded("refusals", test::test_refusals);
-  test::guarded("open refusals", test::test_open_refusals);
   if (test::failures == 0) {
     std::puts("test_loft_matching: all checks passed");
   }

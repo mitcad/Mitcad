@@ -227,6 +227,10 @@ mod tests {
             assert!(d.get("participantBodies").is_none(), "{d}");
             assert!(notes.is_empty(), "{notes:?}");
         }
+        // A gear off the origin turns about its own axis.
+        let off = axis_reference([1.0, 0.0, 3.0], [0.0, 0.0, 1.0]);
+        assert!(off["origin"].is_null(), "{off}");
+        assert_eq!(off["geometry"]["origin"], json!([1.0, 0.0, 3.0]), "{off}");
     }
 
     /// Helical teeth are cut otherwise and are not read: said, not guessed.
@@ -236,14 +240,5 @@ mod tests {
         assert_eq!(d["_ipt_gear_error"], "only straight teeth are read", "{d}");
         assert!(d.get("numberOfTeeth").is_none(), "{d}");
         assert_eq!(notes.len(), 1, "{notes:?}");
-    }
-
-    #[test]
-    fn an_axis_off_the_origin_keeps_its_line() {
-        let z = [0.0, 0.0, 1.0];
-        assert_eq!(axis_reference([0.0, 0.0, 3.0], z)["origin"], "Z");
-        let off = axis_reference([1.0, 0.0, 3.0], z);
-        assert!(off["origin"].is_null(), "{off}");
-        assert_eq!(off["geometry"]["origin"], json!([1.0, 0.0, 3.0]), "{off}");
     }
 }

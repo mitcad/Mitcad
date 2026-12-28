@@ -686,20 +686,12 @@ fn welds_that_do_not_fit_are_refused_in_words() {
             "only a groove weld has an angle",
         ),
         (
-            weld("groove", 5.0, json!({"angle": 0})),
-            "a square groove (an angle of 0) needs a root gap",
-        ),
-        (
             weld(
                 "groove",
                 5.0,
                 json!({"bevel1": "90 deg", "bevel2": "30 deg"}),
             ),
             "each bevel angle of the groove must be from 0 to 85 degrees",
-        ),
-        (
-            weld("groove", 5.0, json!({"bevel1": 0, "bevel2": 0})),
-            "a square groove (an angle of 0) needs a root gap",
         ),
         (
             weld("groove", 5.0, json!({"root_gap1": 1, "root_gap2": -1})),
@@ -1165,4 +1157,98 @@ fn plates_apart_by_a_root_gap_are_welded_across_it() {
     assert_eq!(status(&doc, uid), FeatureStatus::Ok);
     let row = &welds(&doc)["welds"][0];
     assert!(near(row["section"].as_f64().unwrap(), vee(6.0, 20.0)));
+}
+
+/// Two plates as [`plates_apart`], each the body of a component of its own:
+/// the right one (F1.b0) placed at x = `gap`, the left one (F2.b0) at
+/// x = -100. Returns the document and the right and the left occurrence.
+fn plates_placed(gap: f64) -> (Document<MockKernel>, String, String) {
+    let mut doc = Document::new(MockKernel::default());
+    let kernel = doc.kernel();
+    kernel.box_faces.set(true);
+    kernel.box_edges.set(true);
+    kernel.copies_by_bounds.set(true);
+    let mut placed = Vec::new();
+    for (name, x) in [("Right", gap), ("Left", -100.0)] {
+        let made = command(
+            &mut doc,
+            json!({"cmd": "create_component", "name": name,
+                   "transform": {"translation": [x, 0, 0]}}),
+        );
+        placed.push(made["occurrence"].as_str().unwrap().to_owned());
+        add(
+            &mut doc,
+            json!({"type": "box", "plane": {"type": "origin", "plane": "xy"},
+                   "corner": [0, -50], "length": 100, "width": 100, "height": 10,
+                   "operation": "new_body"}),
+        )
+        .unwrap();
+        command(
+            &mut doc,
+            json!({"cmd": "activate_component", "component": "C0"}),
+        );
+    }
+    let left = placed.pop().unwrap();
+    let right = placed.pop().unwrap();
+    (doc, right, left)
+}
+
+#[test]
+fn a_square_groove_fills_the_gap_between_two_components() {
+    let (mut doc, right, left) = plates_placed(3.0);
+    let links = json!({"F2.b0": {"source": left}, "F1.b0": {"source": right}});
+    let square = json!({"angle": 0, "root_gap": 3, "links": links});
+    let uid = add(&mut doc, weld("groove", 6.0, square)).unwrap();
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+    let section = |doc: &Document<MockKernel>| {
+        let row = &welds(doc)["welds"][0];
+        assert!(near(row["length"].as_f64().unwrap(), 100.0), "{row}");
+        row["section"].as_f64().unwrap()
+    };
+    assert!(near(section(&doc), 18.0), "{}", section(&doc));
+    // Its bead is a body, and the plates are as they were.
+    assert!(body_uids(&doc).contains(&format!("{uid}.b0")));
+    for plate in ["F1.b0", "F2.b0"] {
+        assert!(history(&doc, plate).starts_with("box("), "{plate}");
+    }
+    // The plates farther apart: the bead fills the wider gap.
+    let place = |doc: &mut Document<MockKernel>, x: f64| {
+        command(
+            doc,
+            json!({"cmd": "set_occurrence_transform", "occurrence": right,
+                   "transform": {"translation": [x, 0, 0]}}),
+        );
+    };
+    place(&mut doc, 4.0);
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+    assert!(near(section(&doc), 24.0), "{}", section(&doc));
+    // Nearer than the root gap it would cut into them.
+    let words = "a solid groove weld cuts its preparation into both parts, so both must be parts \
+                 of the weld's own component";
+    place(&mut doc, 2.0);
+    assert_eq!(error(&doc, uid), words);
+    // Without a root gap of its own it is as wide as they are apart, nearer
+    // too (mitcad#7511); where they meet there is nothing to fill.
+    let follows = weld("groove", 6.0, json!({"angle": 0, "links": links}));
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": uid, "def": follows}),
+    );
+    assert!(near(section(&doc), 12.0), "{}", section(&doc));
+    place(&mut doc, 1.0);
+    assert!(near(section(&doc), 6.0), "{}", section(&doc));
+    place(&mut doc, 0.0);
+    let none = "no edge of the part lies on the other part where this weld fits: a square groove \
+                (an angle of 0) needs a root gap";
+    assert_eq!(error(&doc, uid), none);
+    // So does a V, which is drawn only.
+    let (mut doc, right, left) = plates_placed(3.0);
+    let links = json!({"F2.b0": {"source": left}, "F1.b0": {"source": right}});
+    let vee = json!({"root_gap": 3, "links": links});
+    let uid = add(&mut doc, weld("groove", 6.0, vee.clone())).unwrap();
+    assert_eq!(error(&doc, uid), words);
+    let mut drawn = vee;
+    drawn["bead"] = json!("cosmetic");
+    let uid = add(&mut doc, weld("groove", 6.0, drawn)).unwrap();
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
 }

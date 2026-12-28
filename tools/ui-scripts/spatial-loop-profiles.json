@@ -1,0 +1,47 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#7383: the closed flat loops of a 3D sketch out of its sketch plane as profiles. Sketch1 (F1) on XY: the triangle (0, 0), (30, 0), (10, 20), 300 mm2, extruded 5 mm down (Extrude1 F2, 1500 mm3) and shown again. 3DSketch1 (F3) on XY: the triangle c13, c14, c15 on the same base line, leaning up to (15, 15, 12) in front of Sketch1's, 288.140591 mm2; the same one 32.0156 mm along its normal and 45 mm aside (c16, c17, c18); two lines (c19, c20) of a third one that lacks its base; and a triangle in the sketch plane (c21, c22, c23), the profile the commands start with. Sketch2 (F4) on XZ: the line c3 from (0, 0, 0) 40 mm up Z, a path. Sketch3 (F5) on XY: the line c3 from (35, 0) to (50, 0), on the line of the leaning triangle's base, an axis."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [0, 0]},
+      {"id": "p2", "type": "point", "at": [30, 0]},
+      {"id": "p3", "type": "point", "at": [10, 20]},
+      {"id": "c4", "type": "line", "start": "p1", "end": "p2"},
+      {"id": "c5", "type": "line", "start": "p2", "end": "p3"},
+      {"id": "c6", "type": "line", "start": "p3", "end": "p1"}]}},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profile_curves": [{"sketch": "F1", "curves": ["c4", "c5", "c6"]}],
+    "extent": {"type": "distance", "distance": 5}, "flip": true, "operation": "new_body"}},
+  {"cmd": "set_feature_visible", "uid": "F1", "visible": true},
+  {"cmd": "add_feature", "def": {"type": "spatial_sketch", "support": "xy",
+    "points": [
+      {"id": "p1", "at": [0, 0, 0]}, {"id": "p2", "at": [30, 0, 0]}, {"id": "p3", "at": [15, 15, 12]},
+      {"id": "p4", "at": [45, -20, 25]}, {"id": "p5", "at": [75, -20, 25]}, {"id": "p6", "at": [60, -5, 37]},
+      {"id": "p7", "at": [0, 30, 0]}, {"id": "p8", "at": [30, 30, 0]}, {"id": "p9", "at": [15, 45, 12]},
+      {"id": "p10", "at": [-35, 0, 0]}, {"id": "p11", "at": [-5, 0, 0]}, {"id": "p12", "at": [-20, 15, 0]}],
+    "curves": [
+      {"id": "c13", "type": "line", "start": "p1", "end": "p2"},
+      {"id": "c14", "type": "line", "start": "p2", "end": "p3"},
+      {"id": "c15", "type": "line", "start": "p3", "end": "p1"},
+      {"id": "c16", "type": "line", "start": "p4", "end": "p5"},
+      {"id": "c17", "type": "line", "start": "p5", "end": "p6"},
+      {"id": "c18", "type": "line", "start": "p6", "end": "p4"},
+      {"id": "c19", "type": "line", "start": "p7", "end": "p9"},
+      {"id": "c20", "type": "line", "start": "p9", "end": "p8"},
+      {"id": "c21", "type": "line", "start": "p10", "end": "p11"},
+      {"id": "c22", "type": "line", "start": "p11", "end": "p12"},
+      {"id": "c23", "type": "line", "start": "p12", "end": "p10"}]}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xz",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [0, 0]},
+      {"id": "p2", "type": "point", "at": [0, -40]},
+      {"id": "c3", "type": "line", "start": "p1", "end": "p2"}]}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [35, 0]},
+      {"id": "p2", "type": "point", "at": [50, 0]},
+      {"id": "c3", "type": "line", "start": "p1", "end": "p2"}]}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"feature": "F5", "status": "ok"}}
+]

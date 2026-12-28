@@ -34,7 +34,6 @@ run_layout() {
   echo "--- $layout"
   local files=$work/$layout
   mkdir -p "$files"
-  export MITCAD_TEST_WORK=$files
   (cd "$files" && "$cli" run "$here/ui-scripts/print-regions-panel.json" --save "$files/print-regions.mitcad") || exit 1
   ui_start_app --ui=qt --no-mcp --chrome="$layout" --open "$files/print-regions.mitcad"
   for _ in $(seq 1 3000); do
@@ -52,5 +51,7 @@ run_layout() {
 }
 
 run_layout floating
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 ui_finish 'UI Print Regions panel'

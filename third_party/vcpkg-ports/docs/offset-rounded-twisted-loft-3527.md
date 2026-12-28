@@ -237,6 +237,6 @@ straight cup builds at 1 mm either way.
   (`BRepOffsetAPI_ThruSections`, `BRepFilletAPI_MakeFillet`,
   `BRepOffset_MakeOffset`).
 - Tests: geometry.port.3527; geometry.shell_twisted_sweep (MitCad's sweep
-  and roundings: the cup without its rim's rounding builds its wall, the
-  reported one builds it or refuses in words); cli.shell_twisted_sweep_reported
+  and roundings: the reported cup builds its wall 2 and 1 mm inside);
+  cli.shell_twisted_sweep_reported
   (the reporter's design before Fillet2, its preview and feature).

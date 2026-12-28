@@ -24,12 +24,15 @@
 // Each result is one valid solid with no more self-interferences than the
 // notched plate itself (the notch floor's vertex 1e-4 from the seam, its
 // tolerance 0.0019), and in boxes above the notch's floor it is the plate's
-// rounding less the notch. Booleans of these bodies across the sliver of the
-// side between the seam and the notch's wall are not reliable (the notched
-// plate's own commons with boxes 2 and 1 across about the notch come out
-// empty): the 6 mm box about the notch is compared where its common is not
-// empty, and two boxes beside the notch, short of the closing point and past
-// it, always.
+// rounding less the notch: a box of 6 mm about the notch, and two beside it,
+// short of the closing point and past it (the notched plate's own commons
+// with boxes 2 and 1 across about the notch come out empty, across the sliver
+// of the side between the seam and the notch's wall).
+//
+// The radii: 0.05 the narrowest, which failed as 0.08 and 0.09 did, and 0.2
+// the widest whose contact is run on, which built a filled corner interfering
+// with itself (as from 0.1 on). 0.28, whose corner is patch 3739's, is p4066's
+// first case.
 
 #include <cmath>
 #include <cstdio>
@@ -170,12 +173,11 @@ void test_outline_rounded_narrower_than_the_notch_at_the_closing_point() {
   struct Box {
     const char* name;
     double      x, y, dx, dy;
-    bool        required;
   };
-  const Box boxes[] = {{"6 mm about the notch", kX - 3.0, kY - 3.0, 6.0, 6.0, false},
-                       {"beside the notch short of the closing point", kX - 2.0, kY - 1.0, 2.0, 2.0, true},
-                       {"over the rim past the closing point", kX - 1.0, kY - 2.2, 1.9, 1.9, true}};
-  for (const double r : {0.05, 0.08, 0.09, 0.1, 0.12, 0.15, 0.2, 0.28}) {
+  const Box boxes[] = {{"6 mm about the notch", kX - 3.0, kY - 3.0, 6.0, 6.0},
+                       {"beside the notch short of the closing point", kX - 2.0, kY - 1.0, 2.0, 2.0},
+                       {"over the rim past the closing point", kX - 1.0, kY - 2.2, 1.9, 1.9}};
+  for (const double r : {0.05, 0.2}) {
     const TopoDS_Shape result = rounded(notched, outline, r);
     const bool         ok     = port::valid(result) && port::count_of(result, TopAbs_SOLID) == 1;
     std::printf("rounded %g: %s\n", r, ok ? "one valid solid" : "not one valid solid");
@@ -196,12 +198,8 @@ void test_outline_rounded_narrower_than_the_notch_at_the_closing_point() {
       const double v  = volume_in_box(result, b.x, b.y, b.dx, b.dy);
       const double vr = volume_in_box(less, b.x, b.y, b.dx, b.dy);
       std::printf("  box %s: %.9f, the plate's rounding less the notch %.9f\n", b.name, v, vr);
-      if (b.required) {
-        CHECK(v > 0.0 && vr > 0.0);
-      }
-      if (v > 0.0 && vr > 0.0) {
-        CHECK(std::abs(v - vr) < 1e-5);
-      }
+      CHECK(v > 0.0 && vr > 0.0);
+      CHECK(std::abs(v - vr) < 1e-5);
     }
   }
 }

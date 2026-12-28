@@ -3,7 +3,8 @@
 # render-batch.json, in a 1024 x 768 window: Ctrl+Alt+E saves the view at
 # its own size, without a dialog, as the next numbered file in the
 # design's folder: render-batch_001.png in the Solid tab, _002 in the
-# Render workspace (the rendered view), _003 in the Make workspace.
+# Render workspace (the rendered view), _003 in the Make workspace; with
+# Preferences › General › Quick Snapshot format JPEG, render-batch_001.jpg.
 # Run by tools/ui-quick-snapshot-test.sh, which checks the sizes.
 expect-ever 'View area' 60
 window-resize 1024 768
@@ -44,4 +45,11 @@ mark
 key ctrl+alt+e
 wait-log '^Quick snapshot saved .*render-batch_003[.]png: [0-9]+ x [0-9]+, the view of ' 60
 expect-files "${MITCAD_TEST_WORK}" 'render-batch_*.png' 3 30
+
+# 4. The format JPEG, read at each snapshot.
+set-setting view/quick_snapshot_format jpeg
+mark
+key ctrl+alt+e
+wait-log '^Quick snapshot saved .*render-batch_001[.]jpg: [0-9]+ x [0-9]+, the view of ' 60
+expect-files "${MITCAD_TEST_WORK}" 'render-batch_*.jpg' 1 30
 expect-never 'TestDriver: FAIL'

@@ -626,6 +626,17 @@ impl World {
         });
     }
 
+    /// Whether an event stream follows `id`: a test waits for it before the
+    /// change its stream is to tell of.
+    pub fn follows(&self, id: &str) -> bool {
+        self.listeners.iter().any(|(_, followed, _)| {
+            followed
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .contains(id)
+        })
+    }
+
     /// An event to every stream of `account`, whatever they follow
     /// (`notification.created`, mitcad#2347).
     fn notify_account(&mut self, account: &str, event: Value) {
@@ -978,7 +989,7 @@ impl World {
                     return Response::error(
                         400,
                         "unknown_licence",
-                        "MitCad Cloud does not take that licence.",
+                        "MitCad Cloud does not take that license.",
                         None,
                     );
                 }
@@ -1768,6 +1779,10 @@ impl World {
                             // What was fetched or forked so far: a link
                             // cancelled fetches nothing (mitcad#2403).
                             "blob_reads": self.log.iter().filter(|l| l.starts_with("GET ") && l.contains("/blobs/")).count(),
+                            // Library pictures asked for with an account's
+                            // sign-in and without one (mitcad#7304).
+                            "preview_reads": {"signed_in": self.libraries.preview_reads.0,
+                                              "without": self.libraries.preview_reads.1},
                             "forks": self.log.iter().filter(|l| l.starts_with("POST ") && l.ends_with("/fork")).count(),
                             // Tutorial courses (mitcad#2401): their ids by
                             // title, and the packages served (a refused try

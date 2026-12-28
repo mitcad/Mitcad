@@ -7,9 +7,7 @@
 //! changed design's bodies with a load warning naming the file; while it is
 //! open, the `links` query says which linked file changed, and
 //! `update_link` reads it again as one undo step (Update Link) or every
-//! linked design (Update All Links). The owner's reported pair is read by
-//! the ctest `cli.linked_design_update_reported`
-//! (`tools/cli/linked-design-update-test.cmake`).
+//! linked design (Update All Links).
 
 use std::path::Path;
 

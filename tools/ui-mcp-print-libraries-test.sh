@@ -158,6 +158,8 @@ expect_result '.result.items | any(.id == "bench-x" and .place == "user" and .li
   "library_items lists Bench X in My library"
 expect_result '.result.items | any(.id == "bench-x" and .in_design == null)' "the design has no copy of it yet"
 
+mcp_tool model_query "$(jq -cn --arg d "$DOC" '{document: $d, query: {query: "document"}}')"
+UNDO_DEPTH=$(jq '.result.undo_depth' "$WORK/result.json")
 mcp_tool model_command "$(jq -cn --arg d "$DOC" '{document: $d, command: {cmd: "set_property", owner: "C0",
   set: "Print Printer", key: "profile", value: "bench-x", library: "user"}}')"
 expect_result '.applied == true' "set_property chooses Bench X from My library"
@@ -165,7 +167,8 @@ mcp_tool model_query "$(jq -cn --arg d "$DOC" '{document: $d, query: {query: "li
 expect_result '.result.items | any(.id == "bench-x" and .in_design != null and .chosen == true)' \
   "the design's root chose its copy of Bench X"
 mcp_tool model_query "$(jq -cn --arg d "$DOC" '{document: $d, query: {query: "document"}}')"
-expect_result '.result.undo | endswith("(agent)")' "one undo step labelled (agent)"
+expect_result '.result.undo | endswith("(agent)")' "its undo step is labelled (agent)"
+expect_result ".result.undo_depth == $UNDO_DEPTH + 1" "the choice with its copy is one undo step"
 
 mcp_refused model_query "$(jq -cn --arg d "$DOC" --arg p "$WORK/other" \
   '{document: $d, query: {query: "library_items", kind: "printer", project: $p}}')" \

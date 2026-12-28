@@ -56,6 +56,8 @@ void registerModifyCommands(CommandRegistry& registry, const CommandContext& con
   // Its two shapes, right after it.
   registry.add(flattenBoardCommand(context, host, selection));
   registry.add(bendAgainCommand(context, host, selection));
+  // Living Hinge, the last of the boards and plates that bend.
+  registry.add(livingHingeCommand(context)); // mitcad#7214
   // Joinery.
   registry.add(dogboneCommand(context));      // mitcad#1011
   registry.add(mortiseTenonCommand(context)); // mitcad#1012

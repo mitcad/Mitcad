@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::feedback::control;
-use super::{cmd, ok, sign_in};
+use super::{cmd, ok, sign_in, wait_for_stream};
 use crate::fake::{FakeService, seeded_activity};
 
 fn kinds(answer: &Value) -> Vec<String> {
@@ -138,14 +138,7 @@ fn a_new_entry_comes_as_a_live_event() {
     let space = fake.world().accounts[0].personal_space.clone();
     ok(json!({"cmd": "watch", "service": fake.address, "resource_ids": [space]}));
     let deadline = Instant::now() + Duration::from_secs(10);
-    while !ok(json!({"cmd": "events", "service": fake.address}))["connected"]
-        .as_bool()
-        .unwrap_or(false)
-    {
-        assert!(Instant::now() < deadline, "the event stream did not open");
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    std::thread::sleep(Duration::from_millis(300));
+    wait_for_stream(&fake, &space, deadline);
     let added = control(
         &fake,
         "activity-add",

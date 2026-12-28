@@ -12,6 +12,9 @@
 #      space: the projected line and the line held to it follow.
 #   5. Drawing Sketch on the view: Sketch2 has the line, the circle and the
 #      block's line at once.
+#   6. Rotate 90° Left on the view (mitcad#6837): the sheet draws the drafting
+#      and the frame turned about the frame's middle, nothing where they were;
+#      inside the view a drag up moves the model up.
 # Sheet points are in sheet millimetres (y up).
 # Run by tools/ui-drawing-sketch-model-space-test.sh (Linux, hidden Xvfb).
 wait-idle
@@ -112,6 +115,33 @@ screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/model-space-2.png'
 mark
 command sketch.finish
 wait-log '^Drawing sketch editor: closed$'
+wait-idle
+
+# 6. The view turned to the left: the drafted line upwards from 210,110 to
+# 210,140, the frame 160,90 to 240,210. Nothing selected for the picture.
+mark
+drawing-sheet-context-menu 200 185 'Rotate 90° Left'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"rotation":90)'
+wait-idle
+drawing-sheet-click 380 40
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/model-space-turned.png'
+expect-sheet-ink '${MITCAD_TEST_WORK}/model-space-turned.png' 70 100 210,113 210,137
+expect-sheet-ink '${MITCAD_TEST_WORK}/model-space-turned.png' 70 100 160,95 160,205
+expect-sheet-ink '${MITCAD_TEST_WORK}/model-space-turned.png' 0 0 140,115 140,185
+expect-sheet-ink '${MITCAD_TEST_WORK}/model-space-turned.png' 0 0 225,168.66 230,170 235,168.66
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'warnings.0' '^null$'
+mark
+drawing-sheet-dblclick 195 125
+wait-log '^Drawing model space view 1 entered$'
+wait-idle
+drawing-sheet-drag 195 125 195 135
+wait-log '^Drawing model space view 1 inside: \{"pan":\[-(10([.][0-9]+)?|9[.][5-9][0-9]*),'
+wait-idle
+expect-model-text '{"query":"drafting_viewport_curve","drawing":"D1","view":1,"at":[210,147]}' 'seen' '^line$'
+focus-widget drawingSheet
+key Escape
+wait-log '^Drawing model space view 1 left: '
 wait-idle
 expect-no-log '^Drawing command refused'
 expect-never 'TestDriver: FAIL'

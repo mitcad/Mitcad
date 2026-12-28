@@ -6,7 +6,9 @@
 //! exists, and no heading or text of the reference names a ticket.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read as _;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
 
@@ -217,78 +219,145 @@ fn normal_path(path: &Path) -> PathBuf {
     out
 }
 
-/// The repository's text files that may link to the reference, without
-/// the folders in `skip`.
-fn text_files(folder: &Path, skip: &[PathBuf], out: &mut Vec<PathBuf>) {
+/// How many files or folders are read at a time. The tree has some 19000
+/// text files, on the check nodes over a network file system: one after
+/// another, each waited for the one before (mitcad#7436).
+const READERS: usize = 12;
+
+/// `work` of each item, in the items' order, on `READERS` threads.
+fn side_by_side<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = AtomicUsize::new(0);
+    let mut done: Vec<(usize, R)> = std::thread::scope(|scope| {
+        let readers: Vec<_> = (0..READERS.min(items.len()))
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut own = Vec::new();
+                    loop {
+                        let at = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(at) else {
+                            return own;
+                        };
+                        own.push((at, work(item)));
+                    }
+                })
+            })
+            .collect();
+        readers
+            .into_iter()
+            .flat_map(|reader| reader.join().expect("a reader of the files"))
+            .collect()
+    });
+    done.sort_by_key(|(at, _)| *at);
+    done.into_iter().map(|(_, result)| result).collect()
+}
+
+/// A folder's subfolders and its text files that may link to the
+/// reference. The kinds come with the listing, without a look at each entry
+/// (a symbolic link to a folder is not followed).
+fn listed(folder: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let (mut folders, mut files) = (Vec::new(), Vec::new());
     let Ok(entries) = std::fs::read_dir(folder) else {
-        return;
+        return (folders, files);
     };
     for entry in entries.flatten() {
-        let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
         if name.starts_with('.') || name == "target" || name == "node_modules" {
             continue;
         }
-        if path.is_dir() {
-            if !skip.contains(&path) {
-                text_files(&path, skip, out);
-            }
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            folders.push(entry.path());
         } else if [
             ".md", ".rs", ".cpp", ".hpp", ".h", ".mm", ".py", ".sh", ".ps1", ".cmake", ".txt",
         ]
         .iter()
         .any(|suffix| name.ends_with(suffix))
-            && entry.metadata().is_ok_and(|meta| meta.len() < 4_000_000)
         {
-            out.push(path);
+            files.push(entry.path());
         }
     }
+    (folders, files)
+}
+
+/// The repository's text files that may link to the reference, sorted,
+/// without the folders in `skip`.
+fn text_files(root: &Path, skip: &[PathBuf]) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut level = vec![root.to_owned()];
+    while !level.is_empty() {
+        let mut below = Vec::new();
+        for (folders, files) in side_by_side(&level, |folder| listed(folder)) {
+            below.extend(folders.into_iter().filter(|path| !skip.contains(path)));
+            out.extend(files);
+        }
+        level = below;
+    }
+    out.sort();
+    out
+}
+
+/// The text of a file under 4 MB.
+fn small_text(file: &Path) -> Option<String> {
+    let mut open = std::fs::File::open(file).ok()?;
+    if open.metadata().ok()?.len() >= 4_000_000 {
+        return None;
+    }
+    let mut text = String::new();
+    open.read_to_string(&mut text).ok()?;
+    Some(text)
+}
+
+/// The links of a text that may go to a heading of the reference or to one
+/// of its old files.
+fn reference_links(text: &str, in_reference: bool) -> Vec<String> {
+    let mut links = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("](") {
+        rest = &rest[at + 2..];
+        let end = rest
+            .find(|c: char| c == ')' || c == '(' || c.is_whitespace())
+            .unwrap_or(rest.len());
+        let url = &rest[..end];
+        let (target, anchor) = url.split_once('#').unwrap_or((url, ""));
+        let name = target.rsplit('/').next().unwrap_or(target);
+        let old = OLD_FILES.contains(&name);
+        // A link to a whole file: only one to an old file, which is gone.
+        if anchor.is_empty() && !old {
+            continue;
+        }
+        let topic = target.ends_with(".md")
+            && (target.contains("reference/") || (in_reference && !target.contains('/')));
+        if old || topic || (target.is_empty() && in_reference) {
+            links.push(url.to_owned());
+        }
+    }
+    links
 }
 
 #[test]
 fn every_link_to_a_heading_of_the_reference_resolves() {
     let root = normal_path(&root());
-    let reference = root.join("core/model-api/src/reference");
-    let mut files = Vec::new();
+    let source = root.join("core/model-api/src");
+    let reference = source.join("reference");
     // Build output and the code of others.
     let skip = [root.join("build"), root.join("third_party")];
-    text_files(&root, &skip, &mut files);
+    let files = text_files(&root, &skip);
+    let links = side_by_side(&files, |file| {
+        let in_reference = file.parent() == Some(reference.as_path());
+        small_text(file).map_or_else(Vec::new, |text| reference_links(&text, in_reference))
+    });
     let mut known: BTreeMap<PathBuf, Option<BTreeSet<String>>> = BTreeMap::new();
     let mut broken = Vec::new();
     let mut checked = 0;
-    for file in &files {
-        let Ok(text) = std::fs::read_to_string(file) else {
-            continue;
-        };
-        if !text.contains("](") {
-            continue;
-        }
-        let in_reference = file.parent() == Some(reference.as_path());
-        let mut rest = text.as_str();
-        while let Some(at) = rest.find("](") {
-            rest = &rest[at + 2..];
-            let end = rest
-                .find(|c: char| c == ')' || c == '(' || c.is_whitespace())
-                .unwrap_or(rest.len());
-            let url = &rest[..end];
+    for (file, urls) in files.iter().zip(&links) {
+        for url in urls {
+            let url = url.as_str();
             let (target, anchor) = url.split_once('#').unwrap_or((url, ""));
-            let name = target.rsplit('/').next().unwrap_or(target);
-            let old = OLD_FILES.contains(&name);
-            // A link to a whole file: only one to an old file, which is gone.
-            if anchor.is_empty() && !old {
-                continue;
-            }
-            let topic = target.ends_with(".md")
-                && (target.contains("reference/") || (in_reference && !target.contains('/')));
-            if !(old || topic || (target.is_empty() && in_reference)) {
-                continue;
-            }
             let path = if target.is_empty() {
                 file.clone()
             } else {
                 normal_path(&file.parent().unwrap_or(&root).join(target))
             };
-            if !path.starts_with(root.join("core/model-api/src")) {
+            if !path.starts_with(&source) {
                 continue;
             }
             checked += 1;

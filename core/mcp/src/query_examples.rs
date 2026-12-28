@@ -330,6 +330,15 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
     ),
     ("build_end_caps", r#"{"query": "build_end_caps"}"#),
     (
+        "build_piping_choices",
+        r#"{"query": "build_piping_choices", "choice": {"material": "Stainless steel", "joint": "press", "shape": "elbow_90"}, "at": {"occurrence": "O1", "frame": "end_b"}}"#,
+    ),
+    ("build_piping_ends", r#"{"query": "build_piping_ends"}"#),
+    (
+        "build_piping_part",
+        r#"{"query": "build_piping_part", "occurrence": "O2"}"#,
+    ),
+    (
         "build_clashes",
         r#"{"query": "build_clashes", "components": ["C12"]}"#,
     ),
@@ -402,6 +411,10 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
         r#"{"query": "board_options", "component": "C2"}"#,
     ),
     (
+        "cam_lathe_code",
+        r#"{"query": "cam_lathe_code", "code": "MGEHR2020-3; MGMN300-M"}"#,
+    ),
+    (
         "cam_thread_standard",
         r#"{"query": "cam_thread_standard", "standard": "iso_metric", "designation": "M10x1.5"}"#,
     ),
@@ -457,6 +470,10 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
     (
         "cam_edge_chain",
         r#"{"query": "cam_edge_chain", "setup": 1, "body": "F2.b0", "edge": "E{F2:end_b|F2:side(c1)}"}"#,
+    ),
+    (
+        "cam_edge_path",
+        r#"{"query": "cam_edge_path", "setup": 1, "body": "F2.b0", "picked": ["E{F2:end_b|F2:side(c1)}"], "to": "E{F2:end_b|F2:side(c3)}"}"#,
     ),
     (
         "surrounding_bodies",
@@ -547,15 +564,15 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
     ),
     (
         "simulation_airflow_estimate",
-        r#"{"query": "simulation_airflow_estimate", "study": "Airflow1"}"#,
+        r#"{"query": "simulation_airflow_estimate", "study": "ExternalFlow1"}"#,
     ),
     (
         "simulation_flow_lines",
-        r#"{"query": "simulation_flow_lines", "study": "Airflow1", "count": 40}"#,
+        r#"{"query": "simulation_flow_lines", "study": "ExternalFlow1", "count": 40}"#,
     ),
     (
         "simulation_vortices",
-        r#"{"query": "simulation_vortices", "study": "Airflow1", "strength": 1}"#,
+        r#"{"query": "simulation_vortices", "study": "ExternalFlow1", "strength": 1}"#,
     ),
     (
         "simulation_cooling_estimate",
@@ -567,19 +584,19 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
     ),
     (
         "simulation_surfaces",
-        r#"{"query": "simulation_surfaces", "study": "Aerodynamics1"}"#,
+        r#"{"query": "simulation_surfaces", "study": "Aircraft1"}"#,
     ),
     (
         "simulation_flight",
-        r#"{"query": "simulation_flight", "study": "Aerodynamics1", "seconds": 20, "every": 0.5, "controls": [{"t": 0, "elevator": 0}, {"t": 2, "elevator": 0.3}, {"t": 3, "elevator": 0}]}"#,
+        r#"{"query": "simulation_flight", "study": "Aircraft1", "seconds": 20, "every": 0.5, "controls": [{"t": 0, "elevator": 0}, {"t": 2, "elevator": 0.3}, {"t": 3, "elevator": 0}]}"#,
     ),
     (
         "simulation_flight_modes",
-        r#"{"query": "simulation_flight_modes", "study": "Aerodynamics1"}"#,
+        r#"{"query": "simulation_flight_modes", "study": "Aircraft1"}"#,
     ),
     (
         "simulation_air_forces",
-        r#"{"query": "simulation_air_forces", "study": "Aerodynamics1", "speed": 10, "angle": 4, "sideslip": 0, "controls": {"Elevator": -3}}"#,
+        r#"{"query": "simulation_air_forces", "study": "Aircraft1", "speed": 10, "angle": 4, "sideslip": 0, "controls": {"Elevator": -3}}"#,
     ),
     (
         "simulation_parameters",
@@ -608,6 +625,48 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
     (
         "rubber_fit",
         r#"{"query": "rubber_fit", "rubber": {"law": "mooney_rivlin", "curve": [[1, 0], [1.2, 0.5], [1.6, 1.1], [2, 1.5]]}}"#,
+    ),
+    (
+        "simulation_bodies_off",
+        r#"{"query": "simulation_bodies_off", "study": "Bracket", "bodies": ["F1.b0"]}"#,
+    ),
+    (
+        "sheet_folding",
+        r#"{"query": "sheet_folding", "body": "F3.b0", "fold": 2, "degrees": 45, "collision": true}"#,
+    ),
+    (
+        "wing_sections",
+        r#"{"query": "wing_sections", "uid": "F1", "op": "split", "section": "p1", "at_ratio": "40 %"}"#,
+    ),
+    ("wing_info", r#"{"query": "wing_info", "uid": "F1"}"#),
+    (
+        "wing_structure_info",
+        r#"{"query": "wing_structure_info", "uid": "F2"}"#,
+    ),
+    (
+        "motion_pose",
+        r#"{"query": "motion_pose", "motion": {"joint": "Hinge", "motion": "rz"}, "at": 0.5}"#,
+    ),
+    ("flow_data", r#"{"query": "flow_data", "component": "C2"}"#),
+    (
+        "thread_profile",
+        r#"{"query": "thread_profile", "major": 20, "pitch": 4, "basis": "trapezoidal"}"#,
+    ),
+    (
+        "tolerance_stack",
+        r#"{"query": "tolerance_stack", "name": "ToleranceStack1"}"#,
+    ),
+    (
+        "manufacturing_check",
+        r#"{"query": "manufacturing_check", "bodies": ["F3.b0"], "method": "Milling", "limits": {"smallest_cutter": 4}}"#,
+    ),
+    (
+        "delete_plan",
+        r#"{"query": "delete_plan", "uids": ["F2", "F3", "F5"]}"#,
+    ),
+    (
+        "spatial_profiles",
+        r#"{"query": "spatial_profiles", "sketch": "F2"}"#,
     ),
 ];
 

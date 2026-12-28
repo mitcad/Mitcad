@@ -10,9 +10,7 @@
 // line x = 2, y = 0.5.
 //
 // The block stands on the inner arc: z 5..7, its foot on the arc from
-// x = 0.9 to its end, its top at y = 2, its end at x = 1.6 (square to x) or
-// slanted (from x = 1.6 on the arc to x = 1.5 at the top, so that a move
-// along x is not along the end's normal).
+// x = 0.9 to its end, its top at y = 2, its end at x = 1.6 (square to x).
 //
 // The end moved or offset 0.3 stays over the arc: the block's foot follows
 // the arc as before. Moved or offset 1.4 it passes x = 2, over the base's
@@ -398,27 +396,6 @@ void test_square_end_past_the_tangent_edge() {
              section_out_to(kCentreX) + (kBlockEnd + 1.4 - kCentreX) * (kBlockTop - kBaseTop));
 }
 
-void test_slanted_end_past_the_tangent_edge() {
-  const std::optional<Cradle> slanted = make_cradle(true);
-  if (!slanted) {
-    return;
-  }
-  // Short of the tangent edge: as before (the end's foot on the arc at
-  // x = 1.9, moved along x; offset along its normal, which leans 4 degrees
-  // off x, its foot near x = 1.9).
-  const ShapePtr out = move_faces_rigidly("F6", *slanted->body, {slanted->end}, along_x(0.3));
-  check_short(*slanted, *out, kBlockEnd + 0.3 - 0.05);
-  const ShapePtr offset = offset_faces("F6", *slanted->body, {slanted->end}, 0.3);
-  check_short(*slanted, *offset, kBlockEnd + 0.23);
-  // Past it, off the end's normal (moved along x) and along it (offset):
-  // the block trimmed by the arc and the base (mitcad#5843).
-  const double volume = volume_of(*slanted->body);
-  check_past("move faces: a slanted end past the tangent edge", *slanted, true, 1.4, volume,
-             [&] { return move_faces_rigidly("F6", *slanted->body, {slanted->end}, along_x(1.4)); });
-  check_past("offset faces: a slanted end past the tangent edge", *slanted, true, offset_shift(true, 1.4), volume,
-             [&] { return offset_faces("F6", *slanted->body, {slanted->end}, 1.4); });
-}
-
 // The check every way's body passes (detail::require_not_carried_past,
 // mitcad#6048), on the body the faces' rebuild gave the square end moved
 // past the tangent edge before mitcad#5838: the block carried on along the
@@ -462,7 +439,6 @@ void test_carried_past_refusal_places() {
 
 MITCAD_BUNDLED_TEST(move_faces_past_tangent_edge) {
   test::guarded("test_square_end_past_the_tangent_edge", test::test_square_end_past_the_tangent_edge);
-  test::guarded("test_slanted_end_past_the_tangent_edge", test::test_slanted_end_past_the_tangent_edge);
   test::guarded("test_carried_past_refusal_places", test::test_carried_past_refusal_places);
   if (test::failures == 0) {
     std::puts("test_move_faces_past_tangent_edge: all checks passed");

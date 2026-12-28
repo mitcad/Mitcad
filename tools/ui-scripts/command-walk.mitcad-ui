@@ -11,12 +11,14 @@
 # the log of untranslated texts; the interface languages have their start
 # checks (language-start.mitcad-ui).
 #
-# Windows, macOS and tools/ui-command-walk.sh run the whole walk. On Linux
+# macOS and tools/ui-command-walk.sh run the whole walk. On Linux
 # check-all runs it in parts (mitcad#4802: in one piece it grew to 500 s
-# and more), each a UI test of its own with its own time limit: a "# part:"
+# and more), each a UI test of its own with its own time limit, and so does
+# Windows ("menus" and "view" in one test): a "# part:"
 # line starts a section of the parts it names ("all": every part), and a
 # part runs the sections that name it, in this order
-# (tools/ui-command-walk-lib.sh). Every part named here has its test, and
+# (tools/ui-command-walk-lib.sh, tools/ui-windows-command-walk-test.ps1).
+# Every part named here has its test, and
 # every command lies in one part's walk: the "other" part walks every
 # command the others do not.
 # part: all

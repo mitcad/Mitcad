@@ -46,7 +46,6 @@ use crate::ids::BodyUid;
 use crate::kernel::{Kernel, WrapBodySpec};
 use crate::notice::NoticePlace;
 use crate::parameters::ParamId;
-use crate::transform::Transform;
 use mitcad_vec3::{cross, dot, scale, sub, unit};
 
 /// The sine of the largest angle between the axis and the neutral face
@@ -187,17 +186,6 @@ pub fn wrap_frame(
     })
 }
 
-/// The map from model coordinates into the wrap's: x across the axis (s),
-/// y along it (t), z away from it (h).
-pub fn to_wrap_coordinates(spec: &WrapBodySpec) -> Transform {
-    let across = cross(spec.along, spec.away);
-    let rows = [across, spec.along, spec.away];
-    Transform {
-        linear: rows,
-        translation: rows.map(|row| -dot(row, spec.origin)),
-    }
-}
-
 /// A number for a message: at most `places` decimals, trailing zeros off.
 fn rounded(value: f64, places: usize) -> String {
     let text = format!("{value:.places$}");
@@ -307,16 +295,15 @@ impl<K: Kernel> Evaluate<K> for WrapBodyDef {
         };
         // The bodies' boxes in the wrap's coordinates, (s, t, h): they do
         // not depend on the radius.
-        let to_wrap = to_wrap_coordinates(&spec);
         let mut shapes = Vec::with_capacity(self.bodies.len());
         let mut across: Option<(f64, f64)> = None;
         for body in &self.bodies {
             let shape = ctx.surface_body(*body)?;
-            let placed = ctx
+            let Some(extent) = ctx
                 .kernel
-                .move_shape(&shape, &to_wrap, None)
-                .map_err(kernel_error)?;
-            let Some(extent) = ctx.kernel.bounding_box(&placed).map_err(kernel_error)? else {
+                .wrap_extent(&shape, &spec)
+                .map_err(kernel_error)?
+            else {
                 return Err("the body is empty: there is nothing to wrap".to_owned());
             };
             across = Some(match across {
@@ -425,7 +412,7 @@ mod tests {
         assert!(near(flipped.away, [0.0, 0.0, -1.0]));
         assert!(near(flipped.origin, [3.0, 7.0, 0.0]));
         // The wrap's coordinates: x across (y × z = x), y along, z away.
-        let t = to_wrap_coordinates(&spec);
+        let t = spec.to_local();
         assert!(near(t.apply_point([13.0, 9.0, 2.0]), [10.0, 2.0, 2.0]));
     }
 

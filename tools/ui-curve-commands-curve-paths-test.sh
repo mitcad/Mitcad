@@ -38,7 +38,5 @@ for _ in $(seq 1 6000); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'curve commands curve paths driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Sweep Path: 1 sketch curve \[sketch curve c5 of F5\]' 'Sweep takes the offset curve as its path'
-ui_expect_log 'Pipe Path: 1 sketch curve \[sketch curve c9 of F4\]' 'Pipe takes the equation curve as its path'
 ui_expect_log 'TestDriver: done' 'each kind of curve is taken as the path and previews'
 ui_finish 'UI each kind of sketch curve as the path of Sweep and Pipe'

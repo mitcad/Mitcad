@@ -148,6 +148,7 @@ run_app() {
 # timeline's height.
 declare -A limit=([docked]=24 [floating]=14)
 for chrome in docked floating; do
+  ui_layout_pass "$chrome" || continue
   run_app $chrome sketch-item-list.mitcad-ui
   ui_expect_log "Sketch item list in the timeline's place" "$chrome: the step list in the timeline's place in sketch mode"
   ui_expect_log ' project x' "$chrome: the face projected as one Project step"
@@ -181,6 +182,7 @@ done
 # right, and the Floating one; both Sketch steps settings.
 declare -A reach=([docked]=sketch-item-list-reach-docked.mitcad-ui [floating]=sketch-item-list-reach.mitcad-ui)
 for chrome in docked floating; do
+  ui_layout_pass "$chrome" || continue
   run_app $chrome "${reach[$chrome]}" reach.mitcad
   ui_expect_log 's5 add_constraint x1, s6 add_dimension x1' "$chrome: the Coincident and the Sketch Dimension as steps of their own"
   ui_expect_log 'Sketch step s5 hover list gap at ' "$chrome: the gap between the Coincident's cell and its list"

@@ -9,8 +9,8 @@
 # tools/ui-macos-drafting-dimensions-test.sh) on the design that mitcad-cli
 # makes (tools/ui-scripts/drafting-dimensions.json: Drawing1 with one A3
 # sheet, a line in its paper space): Linear typed by its alias, clicks on
-# the line's ends and above them making a dimension of 100, Dimension
-# Override setting three decimals on it, each as one undo step.
+# the line's ends and above them making a dimension of 100, and Aligned on
+# the line clicked away from its ends, each as one undo step.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-dimensions-test.sh

@@ -45,7 +45,6 @@ wait-log '^Panel Pattern on Path pick bodies hovered: 2[.] Body2$' 30
 wait-log '^Pattern on Path pick highlighted: body F2[.]b0$' 30
 wait-idle 30
 expect-no-log '^Pattern on Path pick highlighted: body F[13][.]b0'
-screenshot '${MITCAD_TEST_WORK}/input-picks-hover.png'
 mark
 leave-widget order_bodies
 wait-log '^Panel Pattern on Path pick bodies left$' 30
@@ -150,7 +149,6 @@ hover-logged '^Panel Rectangular Pattern input direction1 at '
 wait-log '^Panel Rectangular Pattern pick direction1 hovered: field ' 30
 wait-log '^Rectangular Pattern field direction1 highlighted in #[0-9a-f]{6}: axis [^;]+$' 30
 wait-idle 30
-screenshot '${MITCAD_TEST_WORK}/input-picks-field-hover.png'
 mark
 leave-widget select_direction1
 wait-log '^Panel Rectangular Pattern pick direction1 left$' 30

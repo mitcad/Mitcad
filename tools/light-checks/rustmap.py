@@ -15,8 +15,11 @@ import tomllib
 
 import treelib
 
-TOKEN = re.compile(r"""//[^\n]*|/\*|(?<![A-Za-z0-9_])b?r(?P<hashes>\#*)"|"(?:[^"\\]|\\.)*"?"""
-                   r"""|'(?:\\u\{[0-9a-fA-F_]+\}|\\x[0-9a-fA-F]{2}|\\.|[^\\'\n])'""", re.S)
+# Each begins with a character of its own, so that a search passes over the
+# others quickly; what stands before a `"` says whether its string is raw.
+TOKEN = re.compile(r"""//[^\n]*|/\*|"|'(?:\\u\{[0-9a-fA-F_]+\}|\\x[0-9a-fA-F]{2}|\\.|[^\\'\n])'""", re.S)
+STRING = re.compile(r'[^"\\]*(?:\\.[^"\\]*)*', re.S)
+RAW = re.compile(r"(?<![A-Za-z0-9_])b?r(#*)")
 NESTED = re.compile(r"/\*|\*/")
 NOT_NEWLINE = re.compile(r"[^\n]")
 WORD = re.compile(r"\w+")
@@ -27,6 +30,21 @@ def spaces(piece):
     return NOT_NEWLINE.sub(" ", piece) if "\n" in piece else " " * len(piece)
 
 
+def raw_hashes(src, at, low):
+    """The `#`s before the `"` at an index when its string is raw, else
+    None; `low`: where the text not read yet starts."""
+    if src[at - 1:at] not in ("r", "#"):
+        return None
+    first = at
+    while first > low and src[first - 1] == "#":
+        first -= 1
+    for start in (first - 2, first - 1):        # br, r
+        match = RAW.match(src, start, at) if start >= low else None
+        if match and match.end() == at:
+            return match.group(1)
+    return None
+
+
 def blank(src):
     """The source with its comments and the contents of its strings as
     spaces, every character where it was."""
@@ -35,6 +53,7 @@ def blank(src):
         match = TOKEN.search(src, i)
         if not match:
             break
+        low = i
         start, i = match.span()
         text = match.group(0)
         if text.startswith("//"):
@@ -49,14 +68,16 @@ def blank(src):
                 depth += 1 if nested.group(0) == "/*" else -1
                 i = nested.end()
             wipe = (start, i)
-        elif match.group("hashes") is not None:
-            close = '"' + match.group("hashes")
-            end = src.find(close, i)
-            end = n if end < 0 else end
+        elif text == '"':
+            hashes = raw_hashes(src, start, low)
+            if hashes is None:
+                end, close = STRING.match(src, i).end(), '"'
+            else:
+                close = '"' + hashes
+                end = src.find(close, i)
+                end = n if end < 0 else end
             wipe = (i, end)
             i = min(n, end + len(close))
-        elif text[0] == '"':
-            wipe = (start + 1, i - 1 if len(text) > 1 and text[-1] == '"' else i)
         else:
             wipe = (start + 1, i - 1)
         if wipe[1] > wipe[0]:
@@ -732,11 +753,15 @@ class World:
         self.libraries = {}     # a crate's name in paths -> its library's Crate
         self.memo = {}
         self._placed = {}
+        self._named = {}
         self._elsewhere = None
         self._macro_items = None
         self._exported = None
         self._impls = {}
         self.read_crates()
+        self._roots = {}        # a folder -> the crates' root files in it
+        for root in self.crates:
+            self._roots.setdefault(posixpath.dirname(root), []).append(root)
 
     def file(self, path):
         key = self.tree.key(path) if path else None
@@ -843,6 +868,22 @@ class World:
                             self._elsewhere.setdefault(target, []).append(name)
         return self._elsewhere
 
+    def named_by(self, parent):
+        """{a file: (the inline module of the line, the module's name or
+        nothing for an include!)} of the files that a file's `mod name;` and
+        include! lines name, the first line of each: a folder's root is
+        asked once for every file beside it."""
+        if parent not in self._named:
+            named = self._named[parent] = {}
+            file = self.file(parent)
+            for inner, part in file.parts.items() if file else ():
+                for item in part.items:
+                    if item.kind == "mod" and not item.body:
+                        named.setdefault(self.child_file(parent, inner, item), (inner, (item.name,)))
+                for given in part.includes:
+                    named.setdefault(posixpath.normpath(posixpath.join(posixpath.dirname(parent), given)), (inner, ()))
+        return self._named[parent]
+
     def place(self, path):
         """(crate, module path) of a file; None when no module line leads to it."""
         if path in self._placed:
@@ -856,24 +897,13 @@ class World:
         above = folder if name != "mod" else posixpath.dirname(folder)
         parents = list(self.elsewhere().get(path, ()))
         parents += [posixpath.join(above, root) for root in ("mod.rs", "lib.rs", "main.rs")] + [above + ".rs"]
-        parents += [root for root in self.crates if posixpath.dirname(root) == above]
+        parents += self._roots.get(above, ())
         for parent in parents:
-            file = self.file(parent) if parent != path else None
-            if file is None:
-                continue
-            for inner, part in file.parts.items():
-                for item in part.items:
-                    if item.kind == "mod" and not item.body and self.child_file(parent, inner, item) == path:
-                        placed = self.place(parent)
-                        if placed:
-                            self._placed[path] = (placed[0], placed[1] + inner + (item.name,))
-                            return self._placed[path]
-                for given in part.includes:
-                    if posixpath.normpath(posixpath.join(posixpath.dirname(parent), given)) == path:
-                        placed = self.place(parent)
-                        if placed:
-                            self._placed[path] = (placed[0], placed[1] + inner)
-                            return self._placed[path]
+            named = self.named_by(parent).get(path) if parent != path else None
+            placed = self.place(parent) if named else None
+            if placed:
+                self._placed[path] = (placed[0], placed[1] + named[0] + named[1])
+                return self._placed[path]
         return None
 
     def exported(self, crate):

@@ -2,7 +2,8 @@
 //! Sketch blocks (mitcad#2110): a block from a selection, instances placed
 //! and turned by constraints, an edited block's instances following, a
 //! lost constraint, explode, nesting, the refusals and equation curves;
-//! curves drawn in an open block from points outside it (mitcad#6912).
+//! curves drawn in an open block from points outside it (mitcad#6912), and
+//! their offsets (mitcad#7073).
 
 use std::f64::consts::FRAC_PI_6;
 
@@ -865,6 +866,23 @@ fn a_pattern_in_the_block_keeps_its_copies_when_its_curve_gets_a_point() {
         [false, false],
     )
     .unwrap();
+    // The copied lines, and where each starts.
+    let starts = |def: &SketchDef, lines: &[EntityUid]| -> Vec<P2> {
+        let index = EntityIndex::new(&def.entities);
+        lines
+            .iter()
+            .map(|line| index.point(start_of(def, *line)).unwrap())
+            .collect()
+    };
+    let copies: Vec<EntityUid> = edit.def.patterns[0]
+        .copies
+        .iter()
+        .flat_map(|copy| copy.entities.values())
+        .filter(|made| !made.is_point())
+        .map(|made| made.uid())
+        .collect();
+    assert_eq!(copies.len(), 2);
+    let before = starts(&edit.def, &copies);
     let closed = edit.close_block(id).unwrap();
     names_its_own_points(&closed.content);
     // The line and its two copies, three entities each.
@@ -872,14 +890,14 @@ fn a_pattern_in_the_block_keeps_its_copies_when_its_curve_gets_a_point() {
         closed.content.entities.len(),
         block.content.entities.len() + 9
     );
-    let own = start_of(&edit.def, line);
-    for copy in &edit.def.patterns[0].copies {
-        assert!(copy.entities.contains_key(&Ref::Point(own)));
-        assert!(!copy.entities.contains_key(&Ref::Point(on)));
+    // They are plain lines of the block, which no pattern makes again
+    // (mitcad#6919).
+    assert!(edit.def.patterns.is_empty());
+    let (def, _) = edit.finish().unwrap();
+    assert_ne!(start_of(&def, line), on);
+    for (was, now) in before.into_iter().zip(starts(&def, &copies)) {
+        assert!(near(was, now), "a copy went from {was:?} to {now:?}");
     }
-    let before = edit.def.entities.len();
-    edit.sync_patterns().unwrap();
-    assert_eq!(edit.def.entities.len(), before, "no copy is made again");
 }
 
 /// The Coincident constraints of `def` that hold a point on `curve`.
@@ -988,4 +1006,186 @@ fn a_canceled_trim_of_the_blocks_own_line_keeps_what_the_sketch_holds_on_it() {
     assert!(near(left, [-20.0, 0.0]) && near(right, [20.0, 0.0]));
     assert_eq!(held_on(&def, upright), 1);
     assert!(def.blocks[0].lost.is_empty());
+}
+
+#[test]
+fn a_fillet_of_an_arc_and_a_line_beside_the_open_block_stays_in_the_sketch() {
+    for cancel in [true, false] {
+        let mut params = Parameters::default();
+        let (def, block) = slot_block(&mut params);
+        let id = def.blocks[0].id;
+        let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
+        let center = edit.add_point([100.0, 0.0]);
+        let corner = edit.add_point([110.0, 0.0]);
+        let top = edit.add_point([100.0, 10.0]);
+        let far = edit.add_point([130.0, 0.0]);
+        let arc = edit.add_curve(EntityKind::Arc {
+            center,
+            start: corner,
+            end: top,
+        });
+        let line = edit.add_curve(EntityKind::Line {
+            start: corner,
+            end: far,
+            centerline: false,
+        });
+        edit.open_block(id, &block, false).unwrap();
+        let fillet = edit.fillet(arc, line, &ValueInput::Number(2.0)).unwrap();
+        let points = edit.def.entity(fillet).unwrap().kind.points();
+        if cancel {
+            edit.cancel_block(id, &block).unwrap();
+        } else {
+            let closed = edit.close_block(id).unwrap();
+            assert_eq!(
+                closed.content.entities.len(),
+                block.content.entities.len(),
+                "nothing of the fillet goes into the block"
+            );
+        }
+        let (def, _) = edit.finish().unwrap();
+        assert!(def.entity(fillet).is_some(), "cancel {cancel}");
+        assert!(def.entity(corner).is_some(), "cancel {cancel}");
+        assert!(points.iter().all(|p| def.entity(*p).is_some()));
+        assert!(matches!(
+            def.entity(line).unwrap().kind,
+            EntityKind::Line { start, .. } if points.contains(&start)
+        ));
+        assert!(
+            def.blocks[0]
+                .entities
+                .values()
+                .all(|r| r.uid() != fillet && !points.contains(&r.uid()))
+        );
+    }
+}
+
+/// The offset of the block's own slot, whose lines touch its arcs, made
+/// while the block is open: in the block its tangent corners are
+/// constraints, and nothing there repeats another when it opens again.
+#[test]
+fn an_offset_inside_the_block_becomes_constraints_that_repeat_nothing() {
+    let mut params = Parameters::default();
+    let (_, curves) = slot_sketch(&mut params);
+    let mut params = Parameters::default();
+    let (def, block) = slot_block(&mut params);
+    let id = def.blocks[0].id;
+    let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
+    edit.open_block(id, &block, false).unwrap();
+    edit.offset(&curves, &ValueInput::Number(2.0)).unwrap();
+    assert_eq!(edit.def.offsets.len(), 1);
+    let closed = edit.close_block(id).unwrap();
+    assert!(edit.def.offsets.is_empty());
+    let (def, report) = edit.finish().unwrap();
+    assert_eq!(report.status.dof, 3);
+    assert!(def.constraints.is_empty(), "{:?}", def.constraints);
+    assert!(def.dimensions.is_empty(), "{:?}", def.dimensions);
+    let tangents = |block: &SketchBlock| {
+        block
+            .content
+            .constraints
+            .iter()
+            .filter(|c| matches!(c.kind, ConstraintKind::Tangent { .. }))
+            .count()
+    };
+    let block = SketchBlock {
+        content: closed.content,
+        instances: closed.instances,
+        ..block
+    };
+    assert_eq!(tangents(&block), 8, "the slot's four and the offset's");
+    assert!(
+        block
+            .content
+            .dimensions
+            .iter()
+            .all(|d| matches!(d.kind, DimensionKind::Length { .. }))
+    );
+    assert_eq!(block.content.dimensions.len(), 2, "each arc's distance");
+
+    let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
+    edit.open_block(id, &block, false).unwrap();
+    let (_, report) = edit.finish().unwrap();
+    assert!(
+        report.status.redundant.is_empty(),
+        "{:?}",
+        report.status.redundant
+    );
+}
+
+/// Offsets of curves drawn in the open block on points outside it
+/// (mitcad#7073): the block holds their distance on points of its own, and
+/// nothing there repeats another when it opens again.
+#[test]
+fn an_offset_of_a_curve_on_points_outside_the_block_keeps_its_distance_in_it() {
+    for (name, own_dimension) in [
+        ("circle", "length"),
+        ("circle about the base", "length"),
+        ("arc", "length"),
+        ("line", "line_distance"),
+    ] {
+        let mut params = Parameters::default();
+        let (def, block) = slot_block(&mut params);
+        let instance = def.blocks[0].clone();
+        let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
+        let on = edit.add_point([50.0, 5.0]);
+        let start = edit.add_point([60.0, 5.0]);
+        edit.open_block(instance.id, &block, false).unwrap();
+        let source = match name {
+            "circle" | "circle about the base" => {
+                let center = if name == "circle" { on } else { instance.base };
+                edit.add_curve(EntityKind::Circle {
+                    center,
+                    radius: 7.0,
+                    start: 0.0,
+                })
+            }
+            "arc" => {
+                let end = edit.add_point([50.0, 15.0]);
+                edit.add_curve(EntityKind::Arc {
+                    center: on,
+                    start,
+                    end,
+                })
+            }
+            _ => line_between(&mut edit, on, start),
+        };
+        let (_, made) = edit.offset(&[source], &ValueInput::Number(2.0)).unwrap();
+        let closed = edit.close_block(instance.id).unwrap();
+        names_its_own_points(&closed.content);
+        let (def, report) = edit.finish().unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(def.offsets.is_empty(), "{name}");
+        assert!(def.dimensions.is_empty(), "{name}: {:?}", def.dimensions);
+        assert!(
+            report.notes.iter().all(|n| !n.contains("no longer linked")),
+            "{name}: {:?}",
+            report.notes
+        );
+        assert!(report.status.conflicts.is_empty(), "{name}");
+        assert!(report.status.redundant.is_empty(), "{name}");
+        assert!(
+            def.blocks[0].entities.values().any(|r| r.uid() == made[0]),
+            "{name}"
+        );
+        let distances: Vec<(&str, f64)> = closed
+            .content
+            .dimensions
+            .iter()
+            .skip(block.content.dimensions.len())
+            .map(|d| (d.kind.type_name(), d.value.as_ref().unwrap().value))
+            .collect();
+        assert_eq!(distances, [(own_dimension, 2.0)], "{name}");
+
+        let block = SketchBlock {
+            content: closed.content,
+            ..block
+        };
+        let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
+        edit.open_block(instance.id, &block, false).unwrap();
+        let (_, report) = edit.finish().unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(
+            report.status.redundant.is_empty(),
+            "{name}: {:?}",
+            report.status.redundant
+        );
+    }
 }

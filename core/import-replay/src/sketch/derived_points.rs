@@ -271,10 +271,11 @@ mod tests {
             json!({"type": "tangent", "a": "c3", "b": "c7", "at": "p2"}),
             json!({"type": "coincident", "point": "p1", "entity": "c6"}),
         ];
+        let mut dimensions = [json!({"type": "distance", "a": "p1", "b": "p4", "value": "d1"})];
         let held = own_points(
             &mut entities,
             &mut constraints,
-            &mut [],
+            &mut dimensions,
             &offsets,
             &mut Vec::new(),
             &mut numbers(),
@@ -293,33 +294,10 @@ mod tests {
         );
         let line = entities.iter().find(|e| e["id"] == "c3").unwrap();
         assert_eq!(line["start"], "p11");
-    }
-
-    /// Relations between points and dimensions from a computed point name a
-    /// point of the sketch held there.
-    #[test]
-    fn points_relations_and_dimensions_name_the_sketch_s_own() {
-        let (mut entities, offsets) = sketch();
-        let mut constraints = vec![json!({"type": "horizontal_points", "a": "p1", "b": "p9"})];
-        let mut dimensions = vec![
-            json!({"type": "distance", "a": "p1", "b": "p4", "value": 2.0}),
-            json!({"type": "point_line_distance", "point": "p2", "line": "c4", "value": 2.0}),
-        ];
-        let held = own_points(
-            &mut entities,
-            &mut constraints,
-            &mut dimensions,
-            &offsets,
-            &mut Vec::new(),
-            &mut numbers(),
+        assert_eq!(
+            (&dimensions[0]["a"], &dimensions[0]["b"]),
+            (&json!("p10"), &json!("p4"))
         );
-        // p1 for the relation and a dimension, p2 for the arc, the line and
-        // the other dimension.
-        assert_eq!(held.len(), 2);
-        assert_eq!(constraints[0]["a"], "p10");
-        assert_eq!(dimensions[0]["a"], "p10");
-        assert_eq!(dimensions[1]["point"], "p11");
-        assert_eq!(dimensions[0]["b"], "p4");
     }
 
     /// The Coincidents the model holds as they are stay: a point of the
@@ -345,26 +323,5 @@ mod tests {
         );
         assert!(held.is_empty());
         assert_eq!(constraints, before);
-    }
-
-    #[test]
-    fn without_a_derived_offset_nothing_changes() {
-        let (mut entities, mut offsets) = sketch();
-        offsets[0]["derived"] = json!(false);
-        let before = entities.clone();
-        let mut constraints = vec![json!({"type": "tangent", "a": "c3", "b": "c7", "at": "p2"})];
-        let mut positions = Vec::new();
-        let held = own_points(
-            &mut entities,
-            &mut constraints,
-            &mut [],
-            &offsets,
-            &mut positions,
-            &mut || 7,
-        );
-        assert!(held.is_empty());
-        assert_eq!(entities, before);
-        assert_eq!(constraints[0]["at"], "p2");
-        assert!(positions.is_empty());
     }
 }

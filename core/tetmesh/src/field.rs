@@ -539,26 +539,6 @@ mod tests {
         }
     }
 
-    /// Every size times 0.7 gives a field 0.7 times as large at the fillet
-    /// (the grid's went to 0.84, 0.87, 0.89 and 0.91 of the one before).
-    #[test]
-    fn a_finer_setting_is_finer_at_a_small_fillet() {
-        let side = 360.0 / 3f64.sqrt();
-        let at = |factor: f64| {
-            let size = std::f64::consts::FRAC_PI_2 / 4.0 * factor;
-            let faces: Vec<_> = fillet(1.0, 100.0, 6)
-                .into_iter()
-                .map(|t| (t, size))
-                .collect();
-            Field::new(18.0 * factor, &[], &faces, &[], [0.0; 3], [side; 3], 0.3)
-                .size([50.0, 1.0, 0.0])
-        };
-        for step in 0..4 {
-            let ratio = at(0.7f64.powi(step + 1)) / at(0.7f64.powi(step));
-            assert!((ratio - 0.7).abs() < 1e-6, "{ratio}");
-        }
-    }
-
     /// A typed local size is read back at its region and grows from it: a
     /// box, a ball and a face, each 0.1 mm on a body of 360 mm.
     #[test]

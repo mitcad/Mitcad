@@ -28,6 +28,10 @@
 //! variation, `p ∫ (δw div u + w div δu) dA`, is the matrix above where the
 //! edges are held, and at a free end it leaves the whole force its direction,
 //! as Euler's column has it.
+//!
+//! **A nonlinear analysis** with rubber or with contacts that open has the
+//! matrix of the first formula in its tangent, on the faces as they have moved
+//! ([`Turning`], mitcad#7034).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -41,7 +45,7 @@ use crate::mesh::{BoundaryFace, Mesh, TET10_FACES};
 use crate::setup::{Load, LoadKind};
 
 /// An element's matrix in its nodes' global components.
-type Matrix = Box<[[f64; 30]; 30]>;
+pub(crate) type Matrix = Box<[[f64; 30]; 30]>;
 
 /// A boundary triangle by its element and which of its faces it is.
 type FaceKey = (usize, usize);
@@ -196,10 +200,51 @@ pub(crate) fn of_loads(
                 .entry(face.element)
                 .or_insert_with(|| Box::new([[0.0; 30]; 30]));
             let on_flat = flat.contains(&(face.element, face.local));
-            add_point(mesh, face, point, (factor, on_flat), traction, matrix);
+            let x = mesh.face_nodes(face).map(|node| mesh.nodes[node]);
+            add_point(&x, face.local, point, (factor, on_flat), traction, matrix);
         };
         loads::face_load(mesh, load, &mut Out::Each(&mut each))?;
     }
+    make_symmetric(&mut matrices);
+    Ok(matrices)
+}
+
+/// The stiffness of pressures on the faces as they have moved, taken up point
+/// by point as their forces are integrated.
+pub(crate) struct Turning<'a> {
+    mesh: &'a Mesh,
+    /// The nodes' places now.
+    moved: &'a [Vec3],
+    matrices: BTreeMap<usize, Matrix>,
+}
+
+impl<'a> Turning<'a> {
+    pub(crate) fn new(mesh: &'a Mesh, moved: &'a [Vec3]) -> Self {
+        Self {
+            mesh,
+            moved,
+            matrices: BTreeMap::new(),
+        }
+    }
+
+    /// Takes up an integration point of a moved face with its traction.
+    pub(crate) fn add(&mut self, face: &BoundaryFace, point: &SurfacePoint, traction: Vec3) {
+        let x = self.mesh.face_nodes(face).map(|node| self.moved[node]);
+        let matrix = self
+            .matrices
+            .entry(face.element)
+            .or_insert_with(|| Box::new([[0.0; 30]; 30]));
+        add_point(&x, face.local, point, (1.0, false), traction, matrix);
+    }
+
+    /// Per element that has a pressed face its matrix, made symmetric.
+    pub(crate) fn matrices(mut self) -> BTreeMap<usize, Matrix> {
+        make_symmetric(&mut self.matrices);
+        self.matrices
+    }
+}
+
+fn make_symmetric(matrices: &mut BTreeMap<usize, Matrix>) {
     for matrix in matrices.values_mut() {
         for a in 0..30 {
             for b in 0..a {
@@ -209,22 +254,20 @@ pub(crate) fn of_loads(
             }
         }
     }
-    Ok(matrices)
 }
 
-/// Adds the part of one integration point, whose pressure is `factor`
-/// times the one that gives `traction`; on a flat area (`on_flat`) twice
-/// its part along the normal, which made symmetric is that area's own (see
-/// the module).
+/// Adds the part of one integration point of the face `local` of its element.
+/// The face's nodes are at `x`, the pressure is `factor` times the one that
+/// gives `traction`; on a flat area (`on_flat`) twice its part along the
+/// normal, which made symmetric is that area's own (see the module).
 fn add_point(
-    mesh: &Mesh,
-    face: &BoundaryFace,
+    x: &[Vec3; 6],
+    local: usize,
     point: &SurfacePoint,
     (factor, on_flat): (f64, bool),
     traction: Vec3,
     matrix: &mut [[f64; 30]; 30],
 ) {
-    let x = mesh.face_nodes(face).map(|node| mesh.nodes[node]);
     // The point's place in the triangle, from its shape functions.
     let n = &point.shape;
     let (s, t) = (n[1] + 0.5 * (n[3] + n[4]), n[2] + 0.5 * (n[4] + n[5]));
@@ -242,7 +285,7 @@ fn add_point(
     let pressure = -factor * v3::dot(traction, point.normal);
     let weight = pressure * point.area / size;
     let [turn_s, turn_t] = along.map(cross_matrix);
-    let local = TET10_FACES[face.local];
+    let local = TET10_FACES[local];
     let normal = point.normal;
     for b in 0..6 {
         // How a movement of node b changes `n dA`, by component.

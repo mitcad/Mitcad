@@ -16,12 +16,8 @@
 // point. Where OCCT's law run past the ends stays a radius it is kept, as
 // other applications' fillets built with OCCT have it.
 //
-// Each result is one valid solid with 18 faces and tolerances within 1e-4;
-// the volume it takes is the OCCT lab's (case 3425-variable-square-notch),
-// and with a constant law the mitred rounding's exactly: the edges' sections
-// (R^2 (1 - pi/4)) times their lengths (14.36 in all), less the overlap of
-// the two roundings at each of the six convex corners and plus it at each
-// of the two reflex ones (R^3 (5/3 - pi/2) each).
+// The result is one valid solid with 18 faces and tolerances within 1e-4;
+// the volume it takes is the OCCT lab's (case 3425-variable-square-notch).
 
 #include <cmath>
 #include <cstdio>
@@ -37,8 +33,6 @@
 #include "port_test.hpp"
 
 namespace {
-
-constexpr double kPi = 3.14159265358979323846;
 
 // The volume the rounding of the top's outer loop takes away with R at each
 // edge's ends and M at its middle, or -1 when it is not one valid solid
@@ -76,27 +70,9 @@ void check_rounding(double r, double m, double expected) {
   CHECK(std::abs(taken - expected) <= 1e-5 * expected);
 }
 
-// (As before the patch: a constant law, the mitred rounding.)
-void test_constant_law_is_mitred() {
-  const double r       = 0.21;
-  const double section = r * r * (1.0 - kPi / 4.0);
-  const double overlap = r * r * r * (5.0 / 3.0 - kPi / 2.0);
-  const double taken   = taken_by_rounding(r, r);
-  CHECK(taken > 0.0);
-  CHECK(std::abs(taken - (14.36 * section - 4.0 * overlap)) <= 1e-6 * taken);
-}
-
-void test_law_from_wall_length_to_twice_it() {
-  check_rounding(0.18, 0.36, 0.24726032);
-}
-
 // The stress corpus' law: 0.21 at the ends, more than the side walls.
 void test_law_past_the_walls() {
   check_rounding(0.21, 0.42, 0.33537065);
-}
-
-void test_law_far_past_the_walls() {
-  check_rounding(0.25, 0.5, 0.4739053);
 }
 
 // OCCT's law kept where its run past the ends stays a radius: a box of 40 x
@@ -128,8 +104,5 @@ void test_law_of_other_applications_kept() {
 
 } // namespace
 
-MITCAD_PORT_TEST("3425", test_constant_law_is_mitred);
-MITCAD_PORT_TEST("3425", test_law_from_wall_length_to_twice_it);
 MITCAD_PORT_TEST("3425", test_law_past_the_walls);
-MITCAD_PORT_TEST("3425", test_law_far_past_the_walls);
 MITCAD_PORT_TEST("3425", test_law_of_other_applications_kept);

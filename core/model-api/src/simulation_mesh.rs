@@ -94,15 +94,15 @@ impl PreparedMeshing {
         }
     }
 
-    /// How far the meshing is ([`meshing_json`]), with `least_elements`,
-    /// about the fewest elements the mesh will have; `null` when the study's
-    /// mesh is taken as it is.
+    /// How far the meshing is ([`meshing_json`]), with `about_elements`,
+    /// about how many elements the mesh will have by the bodies' volume and
+    /// area; `null` when the study's mesh is taken as it is.
     pub fn progress(&self) -> Value {
         let Some(job) = self.job() else {
             return Value::Null;
         };
         let mut answer = meshing_json(&job.progress());
-        answer["least_elements"] = json!(job.least_elements().round());
+        answer["about_elements"] = json!(job.about_elements().round());
         answer
     }
 }
@@ -263,6 +263,13 @@ impl<K: Kernel> PreparedMeshEstimate<K> {
     /// Answers as the query does.
     pub fn run(&self, kernel: &K) -> Value {
         estimate_answer(&self.study, &self.job.run(kernel))
+    }
+
+    /// Asks a running [`run`](Self::run) to stop soon (mitcad#6426): the
+    /// bodies it did not count are refused with "the estimate was
+    /// canceled".
+    pub fn cancel(&self) {
+        self.job.cancel();
     }
 }
 

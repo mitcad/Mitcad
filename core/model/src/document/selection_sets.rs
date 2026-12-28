@@ -183,10 +183,50 @@ fn transfer_path(
     Some(to.clone())
 }
 
+/// A transfer feature's bodies and link, and whether it works.
+type TransferMove<'a> = (&'a [BodyUid], &'a OccurrenceLink, bool);
+
+/// The path that places `body` in its component `owner` now, when `path`
+/// places it in another it was in: back through the `former` transfers and
+/// forward through the `current` ones that work.
+fn transferred_path(
+    assembly: &Assembly,
+    body: BodyUid,
+    path: &OccurrencePath,
+    owner: Option<ComponentUid>,
+    former: &[TransferMove<'_>],
+    current: &[TransferMove<'_>],
+) -> Option<OccurrencePath> {
+    let owner = owner?;
+    let placed_in = |path: &OccurrencePath| {
+        crate::joints::path_component(assembly, ComponentUid::ROOT, &path.0).ok()
+    };
+    if placed_in(path) == Some(owner) {
+        return None;
+    }
+    let mut path = path.clone();
+    for &(bodies, link, _) in former.iter().rev().chain(current.iter().rev()) {
+        if bodies.contains(&body)
+            && let Some(source) = transfer_path(assembly, &path, &link.target, &link.source)
+        {
+            path = source;
+        }
+    }
+    for &(bodies, link, worked) in current {
+        if worked
+            && bodies.contains(&body)
+            && let Some(target) = transfer_path(assembly, &path, &link.source, &link.target)
+        {
+            path = target;
+        }
+    }
+    (placed_in(&path) == Some(owner)).then_some(path)
+}
+
 fn transfer_moves<'a, S>(
     features: &'a [Arc<FeatureEntry>],
     result: &'a Recomputed<S>,
-) -> impl DoubleEndedIterator<Item = (&'a [BodyUid], &'a OccurrenceLink, bool)> {
+) -> impl DoubleEndedIterator<Item = TransferMove<'a>> {
     features
         .iter()
         .zip(&result.results)
@@ -295,7 +335,7 @@ impl DocState {
         previous: Option<(&Self, &Recomputed<S>)>,
         result: &Recomputed<S>,
     ) {
-        if self.selection_sets.is_empty() {
+        if self.selection_sets.is_empty() && self.accepted_overlaps.is_empty() {
             return;
         }
         let former: Vec<_> = previous
@@ -313,40 +353,29 @@ impl DocState {
                 let SetMember::Body { body, occurrence } = member else {
                     continue;
                 };
-                let Some(owner) = result.owners.get(body).copied() else {
-                    continue;
-                };
-                let placed_in = |path: &OccurrencePath| {
-                    crate::joints::path_component(&self.assembly, ComponentUid::ROOT, &path.0).ok()
-                };
-                if placed_in(occurrence) == Some(owner) {
-                    continue;
-                }
-                let mut path = occurrence.clone();
-                for &(bodies, link, _) in former.iter().rev().chain(current.iter().rev()) {
-                    if bodies.contains(body)
-                        && let Some(source) =
-                            transfer_path(&self.assembly, &path, &link.target, &link.source)
-                    {
-                        path = source;
-                    }
-                }
-                for &(bodies, link, worked) in &current {
-                    if worked
-                        && bodies.contains(body)
-                        && let Some(target) =
-                            transfer_path(&self.assembly, &path, &link.source, &link.target)
-                    {
-                        path = target;
-                    }
-                }
-                if placed_in(&path) == Some(owner) {
+                let owner = result.owners.get(body).copied();
+                if let Some(path) =
+                    transferred_path(&self.assembly, *body, occurrence, owner, &former, &current)
+                {
                     *occurrence = path;
                 }
             }
             set.members = distinct(std::mem::take(&mut set.members));
         }
         self.selection_sets = sets;
+        // The bodies of accepted overlaps (mitcad#7242); where the overlap
+        // is on them does not change ([`Document::overlap_base`]).
+        let mut overlaps = std::mem::take(&mut self.accepted_overlaps);
+        for side in overlaps.iter_mut().flat_map(|o| &mut o.bodies) {
+            let owner = result.owners.get(&side.body).copied();
+            if let Some(path) = &side.occurrence
+                && let Some(path) =
+                    transferred_path(&self.assembly, side.body, path, owner, &former, &current)
+            {
+                side.occurrence = Some(path);
+            }
+        }
+        self.accepted_overlaps = overlaps;
     }
 
     /// The members that are the body `old` are `new`, which took its place

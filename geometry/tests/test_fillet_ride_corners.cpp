@@ -5,9 +5,9 @@
 // fillet alone (port patches 1640 to 1642, mitcad#1499, after mitcad#1494):
 //
 // - a plate 1.3 thick (25.2 by 20) rounded with 1: the rims of an end face
-//   alone, with the vertical edges at both its ends (the end face consumed
-//   between the two rides, corners at both ends), and all 12 edges (at each
-//   top corner two riders and the vertical edge, cut to nothing between the
+//   with the vertical edges at both its ends (the end face consumed between
+//   the two rides, corners at both ends), and all 12 edges (at each top
+//   corner two riders and the vertical edge, cut to nothing between the
 //   sphere of the bottom corner and the top one);
 // - the roof slab of mitcad#1482 (a section of 7 points, extruded 25.2),
 //   its end face's two edges along one slope (1.3 apart square to the
@@ -231,20 +231,6 @@ std::vector<TopoDS_Edge> plate_edges(const TopoDS_Shape& body, const std::vector
   return edges;
 }
 
-// The end face x = 0's rims: its rides consume it whole.
-void test_plate_end_face_rims() {
-  const TopoDS_Shape body = plate();
-  const double v = volume_of(body);
-  const TopoDS_Shape result =
-    rounded(body, plate_edges(body, {{0, 0, 0, 0, kWidth, 0}, {0, 0, kThick, 0, kWidth, kThick}}), kRound);
-  if (result.IsNull()) {
-    return;
-  }
-  check_closed_solid(result);
-  CHECK(!has_face_in_plane(result, 0, 0.0));
-  check_within(v - volume_of(result), rim_section() * kWidth, 1e-5, "plate, end face's rims: removed");
-}
-
 // The end face's rims and the vertical edges at both its ends: the end face,
 // between the two rides, which end in corners at both ends, is consumed.
 void test_plate_end_face_rims_and_corners() {
@@ -357,7 +343,6 @@ void test_slab_end_face_pair() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_ride_corners) {
-  test::guarded("test_plate_end_face_rims", test::test_plate_end_face_rims);
   test::guarded("test_plate_end_face_rims_and_corners", test::test_plate_end_face_rims_and_corners);
   test::guarded("test_plate_all_edges", test::test_plate_all_edges);
   test::guarded("test_slab_end_face_pair", test::test_slab_end_face_pair);

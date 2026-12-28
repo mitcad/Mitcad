@@ -95,9 +95,7 @@ Only the arc join, and only at such a vertex; elsewhere nothing changes.
 - MitCad: geometry.shell_patterned_full_round_ends (the plate as a joined
   Circular Pattern of a rounded quadrant, Sharp and Rounded with one, two
   beside each other, two opposite, three and all four ends open, each
-  checked in full) and cli.shell_full_round_ends_reported (the reporter's
-  design, the same selections, Rounded too, previewed and committed, the
-  wall checked by volume and sections).
+  checked in full).
 - MitCad's refusal of a wall that fails where two kept faces meet only at
   a point (`point_meeting_error`) stays for the cases the kernel still
   cannot build.

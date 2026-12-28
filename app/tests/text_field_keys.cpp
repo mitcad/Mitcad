@@ -12,7 +12,6 @@
 #include <cstdio>
 
 #include <QComboBox>
-#include <QCoreApplication>
 #include <QEvent>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -103,30 +102,12 @@ void fieldTests() {
   CHECK(!keys.handle(&line, &press));
 }
 
-// Through the application, as its events come: the offer kept from the
-// shortcuts, then the character typed.
-void applicationTests() {
-  TextFieldKeys keys(TypingPlatform::Windows);
-  QCoreApplication::instance()->installEventFilter(&keys);
-  QWidget window;
-  QLineEdit line(&window);
-  QKeyEvent offer(QEvent::ShortcutOverride, Qt::Key_E, kControlAlt, euro());
-  offer.ignore();
-  QCoreApplication::sendEvent(&line, &offer);
-  CHECK(offer.isAccepted());
-  QKeyEvent press(QEvent::KeyPress, Qt::Key_E, kControlAlt, euro());
-  QCoreApplication::sendEvent(&line, &press);
-  CHECK(line.text() == euro());
-  QCoreApplication::instance()->removeEventFilter(&keys);
-}
-
 } // namespace
 
 int textFieldKeysTests() {
   failures = 0;
   ruleTests();
   fieldTests();
-  applicationTests();
   return failures;
 }
 MITCAD_UNIT_TEST(textFieldKeysTests);

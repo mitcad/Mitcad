@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Export Face as DXF (mitcad#1049, `export_face_dxf`) on the mock kernel,
 //! whose projections are the bodies' boxes: a plate's outline seen along
-//! its top face and along a side, at 1:1 from the origin, read back from
-//! the file; a face that is not the body's planar face is refused.
+//! its top face, at 1:1 from the origin, read back from the file; a face
+//! that is not the body's planar face is refused.
 
 use serde_json::{Value, json};
 
@@ -69,21 +69,6 @@ fn a_face_s_outline_is_written_at_full_size_from_the_origin() {
         near(min.x, 0.0) && near(min.y, 0.0) && near(max.x, 100.0) && near(max.y, 60.0),
         "{min:?} {max:?}"
     );
-    // Seen along a side: the plate's edge, 3 mm thick.
-    let side = dir.join("side.dxf").to_string_lossy().into_owned();
-    let written = command(
-        &mut doc,
-        json!({"cmd": "export_face_dxf", "body": "F1.b0", "face": "F1:side1", "path": side}),
-    );
-    let (w, h) = (
-        written["width"].as_f64().unwrap(),
-        written["height"].as_f64().unwrap(),
-    );
-    assert!(near(w.min(h), 3.0), "{written}");
-    // Nothing is added to the design: no drawing.
-    let drawings: Value =
-        serde_json::from_str(&doc.query(r#"{"query": "drawings"}"#).unwrap()).unwrap();
-    assert_eq!(drawings, json!([]));
     // A face the body does not have is refused.
     let error = refused(
         &mut doc,

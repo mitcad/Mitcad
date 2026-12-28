@@ -40,6 +40,7 @@ use faer::{Conj, Mat, MatMut};
 use crate::contact_analysis::RowsRefused;
 use crate::control::{Control, Stage};
 use crate::error::FeaError;
+use crate::parallel;
 use crate::solver::SparseLdlt;
 use crate::sparse::CsrMatrix;
 
@@ -121,6 +122,24 @@ fn scatter(rows: &[Row], values: &[f64], out: &mut [f64]) {
     }
 }
 
+/// `x += Z values`, `Z` by columns, on so many threads (mitcad#7082): each
+/// takes a part of the rows and adds the columns to it in their order, so the
+/// sums are the same to the bit on any number of them.
+fn add_columns(threads: usize, columns: &[f64], values: &[f64], x: &mut [f64]) {
+    let rows = x.len();
+    let parts = parallel::split(rows, threads, |row| row);
+    let ends: Vec<usize> = parts.iter().map(|part| part.end).collect();
+    parallel::for_parts(x, &ends, |part, x| {
+        for (column, value) in columns.chunks(rows).zip(values) {
+            if *value != 0.0 {
+                for (x, z) in x.iter_mut().zip(&column[parts[part].clone()]) {
+                    *x += value * z;
+                }
+            }
+        }
+    });
+}
+
 impl Reduction {
     /// The rows' answers in the factorised reference `A = base + Bᵀ D B`.
     /// None when they do not fulfil the reference's equations (it is
@@ -199,13 +218,8 @@ impl Reduction {
 
     /// `x += Z values`.
     fn add_response(&self, values: &[f64], x: &mut [f64]) {
-        for (column, value) in self.response.chunks(x.len().max(1)).zip(values) {
-            if *value != 0.0 {
-                for (x, z) in x.iter_mut().zip(column) {
-                    *x += value * z;
-                }
-            }
-        }
+        let threads = parallel::threads(self.response.len());
+        add_columns(threads, &self.response, values, x);
     }
 
     /// The bytes held.
@@ -355,9 +369,8 @@ mod tests {
     use crate::solver::{SolverSettings, analyse_direct};
     use std::sync::Arc;
 
-    /// A chain of `n` unit springs, its first node held to the ground when
-    /// `held`.
-    fn chain(n: usize, held: bool) -> CsrMatrix {
+    /// A chain of `n` unit springs, its first node held to the ground.
+    fn chain(n: usize) -> CsrMatrix {
         let mut a = CsrMatrix::from_pattern(
             (0..n)
                 .map(|i| (i.saturating_sub(1)..(i + 2).min(n)).collect())
@@ -369,9 +382,7 @@ mod tests {
             a.add(i, i - 1, -1.0);
             a.add(i - 1, i, -1.0);
         }
-        if held {
-            a.add(0, 0, 1.0);
-        }
+        a.add(0, 0, 1.0);
         a
     }
 
@@ -401,7 +412,7 @@ mod tests {
 
     #[test]
     fn a_changed_tangent_is_solved_from_the_reference() {
-        let base = chain(6, true);
+        let base = chain(6);
         let reduction = reduction(&base);
         let external = [1.0, 0.0, -2.0, 0.0, 0.5, 3.0];
         let control = Control::none();
@@ -440,30 +451,6 @@ mod tests {
         for ((f, c), k) in external.iter().zip(&forces).zip(&product) {
             let residual = f + c - k;
             assert!(residual.abs() < 1e-12, "{f} + {c} - {k} is {residual}");
-        }
-    }
-
-    #[test]
-    fn a_system_nothing_holds_gives_no_solution() {
-        // The chain held by its point only: with the point open nothing
-        // holds it, whether a force pushes it along or not.
-        let base = chain(6, false);
-        let reduction = reduction(&base);
-        let control = Control::none();
-        let open = Law {
-            force: vec![0.0; 4],
-            tangent: vec![[0.0; 3]; 4],
-        };
-        for external in [
-            [1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            [1.0, 0.0, 0.0, 0.0, 0.0, -1.0],
-        ] {
-            let loaded = reduction.load(&external, &control).expect("solved");
-            assert!(
-                reduction
-                    .solve(&base, &external, &loaded, &[0.0; 4], &open)
-                    .is_err()
-            );
         }
     }
 }

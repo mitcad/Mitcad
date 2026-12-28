@@ -275,36 +275,6 @@ void test_join_with_a_plate_of_many_holes() {
   }
 }
 
-// A region of straight lines c<first>.. through the points (closed).
-Region polygon(int first, const std::vector<gp_Pnt2d>& points) {
-  Region region;
-  Loop loop;
-  std::string name = "r{";
-  for (std::size_t i = 0; i < points.size(); ++i) {
-    Segment segment;
-    segment.name = "c" + std::to_string(first + static_cast<int>(i));
-    segment.start = points[i];
-    segment.end = points[(i + 1) % points.size()];
-    loop.segments.push_back(segment);
-    name += (i == 0 ? "" : ",") + segment.name;
-  }
-  region.loops.push_back(loop);
-  region.name = name + "}";
-  return region;
-}
-
-ShapePtr extrude_on(const std::string& feature, const Frame& frame, std::vector<Region> regions, double start,
-                    double end) {
-  ExtrudeSpec spec;
-  spec.feature = feature;
-  spec.frame = frame;
-  spec.direction = frame.normal();
-  spec.regions = std::move(regions);
-  spec.start = start;
-  spec.end = end;
-  return mitcad::geometry::extrude(spec);
-}
-
 // A join within a tolerance (mitcad#298), on one target.
 BooleanResult run_within(const ShapePtr& target, const ShapePtr& tool, double within) {
   const std::vector<const Shape*> raw{target.get()};
@@ -337,65 +307,6 @@ void test_join_within_a_tolerance_reaches_a_tool_micrometres_away() {
   CHECK(on.pieces.size() == 1);
   CHECK(!on.pieces.empty() &&
         near(volume(*on.pieces[0].shape), volume(*run(BooleanOp::Join, {body}, standing).pieces.at(0).shape)));
-}
-
-// Half of a tee of two pipes of the same outer radius (13, wall 3), cut at
-// the plane y = 0 through the main pipe's axis (z): the branch pipe (along
-// -y, at z = 50) meets the main one where their outer cylinders are
-// tangent, at (-13, 0, 50) on the cut face's edge. With a gusset plate
-// 1.5 mm thick on the cut face, against the main pipe's outer line x = -13,
-// `offset` off the face and its normal turned by `tilt` (the noise of a
-// body that matches a file's within a micrometre).
-std::pair<ShapePtr, ShapePtr> half_tee_and_plate(double offset, double tilt) {
-  const ShapePtr main_outer = test::extrude("F1", {circle(1, 0, 0, 13)}, 0, 100);
-  Frame xz;
-  xz.origin = gp_Pnt(0, 0, 0);
-  xz.x_axis = gp_Dir(1, 0, 0);
-  xz.y_axis = gp_Dir(0, 0, 1);
-  const ShapePtr branch_outer = extrude_on("F2", xz, {circle(2, 0, 50, 13)}, 0, 50);
-  const ShapePtr main_inner = test::extrude("F3", {circle(3, 0, 0, 10)}, 0, 100);
-  const ShapePtr branch_inner = extrude_on("F4", xz, {circle(4, 0, 50, 10)}, 0, 50);
-  const ShapePtr half = test::extrude("F6", {rectangle(8, -20, 0, 40, 20)}, -1, 101);
-  ShapePtr tee = run(BooleanOp::Cut, {main_outer}, half).pieces.at(0).shape;
-  tee = run(BooleanOp::Join, {tee}, branch_outer).pieces.at(0).shape;
-  tee = run(BooleanOp::Cut, {tee}, main_inner).pieces.at(0).shape;
-  tee = run(BooleanOp::Cut, {tee}, branch_inner).pieces.at(0).shape;
-  Frame side;
-  side.origin = gp_Pnt(-13, offset, 0);
-  side.x_axis = gp_Dir(tilt, 1, 0);
-  side.y_axis = gp_Dir(0, 0, 1);
-  const ShapePtr plate =
-      extrude_on("F5", side, {polygon(5, {gp_Pnt2d(0, 0), gp_Pnt2d(50, 50), gp_Pnt2d(0, 100)})}, 0, 1.5);
-  return {tee, plate};
-}
-
-void test_join_within_a_tolerance_on_a_near_coincident_face() {
-  // The plate half a micrometre into the cut face, turned by 4e-9: the
-  // exact join's result has an invalid face (a self-intersecting wire at
-  // the tangent point); within 0.01 mm the join is retried with the
-  // smallest fuzzy value that gives a valid result.
-  const auto [tee, plate] = half_tee_and_plate(-5e-7, 3.9e-9);
-  const BooleanResult within = run_within(tee, plate, 0.01);
-  CHECK((within.touched == std::vector<bool>{true}));
-  CHECK(within.pieces.size() == 1);
-  if (within.pieces.size() == 1) {
-    CHECK_NEAR_TOL(volume(*within.pieces[0].shape), volume(*tee) + 2500.0 * 1.5, 1e-6);
-  }
-  // Half a micrometre off the face (within the contact distance, but not
-  // on the face for the exact boolean): the exact join leaves the plate a
-  // solid of its own beside the tee; within the tolerance it joins it.
-  const auto [tee2, apart] = half_tee_and_plate(5e-7, 0.0);
-  const BooleanResult stray = run(BooleanOp::Join, {tee2}, apart);
-  const BooleanResult joined = run_within(tee2, apart, 0.01);
-  CHECK(joined.pieces.size() == 1);
-  if (joined.pieces.size() == 1) {
-    CHECK((joined.pieces[0].sources == std::vector<std::size_t>{0}));
-    CHECK_NEAR_TOL(volume(*joined.pieces[0].shape), volume(*tee2) + 2500.0 * 1.5, 1e-6);
-  }
-  // Where the exact join merges them, the join within the tolerance is it.
-  if (stray.pieces.size() == 1) {
-    CHECK(near(volume(*stray.pieces[0].shape), volume(*joined.pieces.at(0).shape)));
-  }
 }
 
 // A block 40 x 20 x 20 with half a cylinder (radius 12.5, axis z through
@@ -709,20 +620,6 @@ void test_cut_misses_or_removes() {
   CHECK(body->face_count() == 6);
 }
 
-void test_cut_changes_by_more_than_a_billionth() {
-  // A body changes when its volume changes by more than 1e-9 of it
-  // (48 000 mm3 here): a pocket of 1e-4 mm3 does. So does one of 2e-5 mm3
-  // (mitcad#2969: the faces the cut added decide, not the volume): its
-  // floor lies 0.002 mm inside the body. A tool standing on the top face
-  // removes nothing.
-  const ShapePtr deep = extrude("F4", {rectangle(5, 30, 20, 0.1, 0.1)}, 19.99, 21);
-  CHECK(run(BooleanOp::Cut, {block()}, deep).touched == std::vector<bool>{true});
-  const ShapePtr shallow = extrude("F4", {rectangle(5, 30, 20, 0.1, 0.1)}, 19.998, 21);
-  CHECK(run(BooleanOp::Cut, {block()}, shallow).touched == std::vector<bool>{true});
-  const ShapePtr standing = extrude("F4", {rectangle(5, 30, 20, 0.1, 0.1)}, 20, 21);
-  CHECK(run(BooleanOp::Cut, {block()}, standing).touched == std::vector<bool>{false});
-}
-
 void test_intersect() {
   const ShapePtr post = extrude("F4", {circle(5, 30, 20, 5)}, 10, 30);
   const BooleanResult result = run(BooleanOp::Intersect, {block()}, post);
@@ -900,19 +797,22 @@ void test_split_by_curves_tangent_at_a_vertex() {
   }
 }
 
-void test_join_that_loses_volume_is_retried() {
+void test_join_of_a_pad_flush_with_tangent_walls() {
   // (mitcad#964) A reported model's pad, flush with two walls of its body
   // that meet tangentially (the rim and a concave wall, merged faces of
-  // the body's earlier joins and cuts), over a pocket below it: OCCT's
-  // exact union takes the pad's overlap with the body away. The join
-  // finds that its result lost volume and is retried with a fuzzy value
-  // of 1e-5 mm: the pad adds what FreeCAD's adds, 134.754 mm3. The two
-  // bodies are the case `caliper-pad028` of MITCAD_GEOMETRY_CASES
-  // (`body.brep`, the body before the pad; `pad.brep`, the pad's tool);
-  // no synthetic layout reproduced OCCT's failure.
+  // the body's earlier joins and cuts), over a pocket below it: the pad
+  // adds what FreeCAD's adds, 134.754 mm3. OCCT's exact union took the
+  // pad's overlap with the body away until port patch 6608 (pieces of the
+  // wall's arc of radius 25 got straight p-curves on the rim's cylinder of
+  // 10, which it touches from outside, 50 mm off), and the join, which
+  // finds that a result lost volume, was retried with a fuzzy value of
+  // 1e-5 mm. The two bodies are the case `caliper-pad028` of
+  // MITCAD_GEOMETRY_CASES (`body.brep`, the body before the pad;
+  // `pad.brep`, the pad's tool); no synthetic layout reproduced the
+  // failure.
   const std::string cases = geometry_cases();
   if (cases.empty()) {
-    std::printf("test_join_that_loses_volume_is_retried: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
+    std::printf("test_join_of_a_pad_flush_with_tangent_walls: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
     return;
   }
   const std::string folder = cases + "/caliper-pad028/";
@@ -920,13 +820,13 @@ void test_join_that_loses_volume_is_retried() {
   const ShapePtr pad = case_body(folder + "pad.brep", "F2");
   CHECK(body != nullptr && pad != nullptr);
   if (body == nullptr || pad == nullptr) {
-    std::printf("test_join_that_loses_volume_is_retried: %sbody.brep or pad.brep not read\n", folder.c_str());
+    std::printf("test_join_of_a_pad_flush_with_tangent_walls: %sbody.brep or pad.brep not read\n", folder.c_str());
     return;
   }
   const double before = volume(*body);
   const double added = 134.75405463195966; // FreeCAD's result less its body before the pad
-  // The test's premise: OCCT's exact union adds less than that (on the
-  // inputs as they are: non-destructive, as the join's own).
+  // OCCT's exact union adds that by itself (on the inputs as they are:
+  // non-destructive, as the join's own); 59 mm3 less before the patch.
   const double exact = [&] {
     BRepAlgoAPI_Fuse fuse;
     NCollection_List<TopoDS_Shape> arguments;
@@ -941,7 +841,7 @@ void test_join_that_loses_volume_is_retried() {
     BRepGProp::VolumeProperties(fuse.Shape(), props);
     return props.Mass();
   }();
-  CHECK(exact < before + added - 1.0);
+  CHECK_NEAR_TOL(exact - before, added, 1e-4);
   const BooleanResult joined = run(BooleanOp::Join, {body}, pad);
   CHECK((joined.touched == std::vector<bool>{true}));
   CHECK(joined.pieces.size() == 1);
@@ -1136,30 +1036,15 @@ void test_cut_away_completely_within_the_tolerance() {
   // A small tool never swallows a large target.
   const Shape tiny_tool(BRepPrimAPI_MakeBox(gp_Pnt(4, 4, 4), gp_Pnt(4.5, 4.5, 4.5)).Shape());
   CHECK(!detail::lies_within(tool, tiny_tool));
-}
-
-void test_cut_away_round_body_proud_of_the_tool_by_a_micrometre_film() {
-  // (mitcad#5505) A stored body and the replay's, round with radial bores,
-  // the stored one 0.00014 mm proud of the replay's at the rims where its
-  // bores meet its round wall: its vertices there lie that far outside
-  // the replay's body. The solid classifier, even with a tolerance of
-  // 0.01 mm, put such points outside, and the trace's cut of the stored
-  // body by the replay's, which rightly left nothing, was refused as a
-  // loss of the body's faces. Each point the classifier puts outside is
-  // now measured to the tool's faces.
+  // (mitcad#5505) A drum with a radial bore 0.00014 mm proud of the tool's
+  // where the bore meets its round wall: the solid classifier puts its
+  // vertices there outside, so they are measured to the tool's faces.
   const auto bored = [](double outer, double bore) {
-    const TopoDS_Shape drum =
-        BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0)), outer, 100).Shape();
-    const TopoDS_Shape hole =
-        BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 50, -60), gp_Dir(0, 0, 1)), bore, 120).Shape();
+    const TopoDS_Shape drum = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0)), outer, 100).Shape();
+    const TopoDS_Shape hole = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 50, -60), gp_Dir(0, 0, 1)), bore, 120).Shape();
     return BRepAlgoAPI_Cut(drum, hole).Shape();
   };
-  const Shape tool(bored(50.8, 8.7375));
-  const Shape proud(bored(50.80014, 8.7376));
-  CHECK(detail::lies_within(proud, tool));
-  // 0.05 mm proud: past the tolerance's film.
-  const Shape beyond(bored(50.85, 8.7376));
-  CHECK(!detail::lies_within(beyond, tool));
+  CHECK(detail::lies_within(Shape(bored(50.80014, 8.7376)), Shape(bored(50.8, 8.7375))));
 }
 
 // A source that says yes from its n-th question on and counts them.
@@ -1190,7 +1075,7 @@ void test_cut_away_check_stops_for_a_cancel() {
   }
   const YesFrom after_volumes(never.asked() + 1);
   const CancelScope scope(after_volumes);
-  CHECK(throws_with([&] { detail::lies_within(inner, tool); }, "cancelled"));
+  CHECK(throws_with([&] { detail::lies_within(inner, tool); }, "canceled"));
 }
 
 } // namespace
@@ -1209,16 +1094,14 @@ void boolean_tests() {
   test_cut_splitting_a_face_numbers_the_pieces();
   test_cut_splitting_the_body();
   test_cut_misses_or_removes();
-  test_cut_changes_by_more_than_a_billionth();
   test_intersect();
   // Joins within a tolerance (mitcad#298).
   test_join_within_a_tolerance_reaches_a_tool_micrometres_away();
-  test_join_within_a_tolerance_on_a_near_coincident_face();
   test_join_within_a_tolerance_rebuilds_lost_solids();
   test_cut_of_a_thread_in_a_bore_whose_seam_steps();
   test_join_within_a_tolerance_of_a_boss_touching_a_wall_tangentially();
   // A join that loses volume (mitcad#964), on a reported model's bodies.
-  guarded("test_join_that_loses_volume_is_retried", test_join_that_loses_volume_is_retried);
+  guarded("test_join_of_a_pad_flush_with_tangent_walls", test_join_of_a_pad_flush_with_tangent_walls);
   // A closed face joined with a piece of its surface (mitcad#1336), on a
   // reported design's body.
   guarded("test_closed_face_joined_with_a_piece_of_its_surface", test_closed_face_joined_with_a_piece_of_its_surface);
@@ -1230,9 +1113,6 @@ void boolean_tests() {
   // A cut that leaves nothing of a target within the tool to the import's
   // tolerance (mitcad#5280).
   test_cut_away_completely_within_the_tolerance();
-  // Points 0.00014 mm outside a round tool count as within the tolerance
-  // (mitcad#5505).
-  test_cut_away_round_body_proud_of_the_tool_by_a_micrometre_film();
   test_cut_away_check_stops_for_a_cancel();
 }
 

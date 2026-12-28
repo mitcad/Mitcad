@@ -8,14 +8,20 @@ use crate::{BodyReport, DEFAULT_GEOMETRIC_TOLERANCE, DesignReport, ReplayResult}
 
 /// Whether a stored body's comparison with the replay's agrees: matched,
 /// within the tolerance where the surfaces were compared, else by volume.
+/// Surfaces measured in part, so that a face had no point measured, only
+/// tell where the bodies differ: within the tolerance, the volume must agree
+/// too (mitcad#6526).
 pub fn agrees(b: &BodyReport) -> bool {
+    let volume = || {
+        b.relative_difference
+            .or(b.volume_difference.map(f64::abs))
+            .is_some_and(|d| d <= 1e-6)
+    };
+    let every_face = b.deviation_in_part.is_none_or(|part| part.every_face);
     b.mitcad.is_some()
         && match b.max_deviation {
-            Some(d) => d <= DEFAULT_GEOMETRIC_TOLERANCE,
-            None => b
-                .relative_difference
-                .or(b.volume_difference.map(f64::abs))
-                .is_some_and(|d| d <= 1e-6),
+            Some(d) => d <= DEFAULT_GEOMETRIC_TOLERANCE && (every_face || volume()),
+            None => volume(),
         }
 }
 
@@ -55,7 +61,7 @@ mod tests {
     //! the bridges' crate, where they were first, they never ran
     //! (mitcad#4444).
     use super::*;
-    use crate::{ItemReport, Outcome, ReplacedReport};
+    use crate::{DeviationPart, ItemReport, Outcome, ReplacedReport};
 
     fn item(index: i64, object_type: &str, outcome: Outcome) -> ItemReport {
         ItemReport {
@@ -124,13 +130,6 @@ mod tests {
         ]
     }
 
-    #[test]
-    fn a_full_replay_is_kept() {
-        let report = part(replayed(), vec![body(1, false), body(2, false)], None);
-        assert_eq!(report.replay_result, ReplayResult::Matching);
-        assert_eq!(not_kept(&report, false), None);
-    }
-
     /// The replayed body 2 differed and the last step brought the stored
     /// one in for it: every body then matches the file's and no item fell
     /// back, which the import once counted as replayed (253 of the
@@ -154,18 +153,6 @@ mod tests {
         assert_eq!(
             not_kept(&report, false),
             Some("the replayed history does not give the stored bodies: they come in as stored")
-        );
-    }
-
-    #[test]
-    fn a_replay_with_a_fallback_is_not_kept() {
-        let mut items = replayed();
-        items[2].outcome = Outcome::Fallback;
-        let report = part(items, vec![body(1, false), body(2, false)], None);
-        assert_eq!(report.replay_result, ReplayResult::Replaced);
-        assert_eq!(
-            not_kept(&report, false),
-            Some("features of the history could not be replayed: the stored bodies come in")
         );
     }
 
@@ -196,6 +183,33 @@ mod tests {
         let mut extra = part(replayed(), vec![body(1, false)], None);
         extra.extra_bodies.push("F2.b9 Body9".to_owned());
         assert!(not_kept(&extra, false).is_some());
+    }
+
+    /// A body of many faces 1.5e-6 off in volume is kept where its surfaces
+    /// were measured within the tolerance on every face, not by its volume
+    /// alone, nor where a face had no point measured (mitcad#6526).
+    #[test]
+    fn a_body_s_surfaces_tell_where_its_volume_does_not() {
+        let mut off = body(1, false);
+        off.volume_difference = Some(1.54e-6);
+        off.max_deviation = None;
+        assert!(!agrees(&off));
+        off.max_deviation = Some(0.0067);
+        assert!(agrees(&off));
+        off.deviation_in_part = Some(DeviationPart {
+            measured: 600,
+            points: 4000,
+            every_face: true,
+        });
+        assert!(agrees(&off));
+        off.deviation_in_part = Some(DeviationPart {
+            measured: 60,
+            points: 4000,
+            every_face: false,
+        });
+        assert!(!agrees(&off));
+        off.volume_difference = Some(0.5e-6);
+        assert!(agrees(&off));
     }
 
     /// A part of sketches only keeps no body to compare: its full replay

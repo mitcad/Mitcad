@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Rich multiline texts of 2D drafting (mitcad#5222) on
-# drafting-mtext-rich.json: Drawing1 with one A3 sheet.
+# drafting-mtext-rich.json: Drawing1 with one A3 sheet, a line from 20,58
+# to 80,58 on it.
 #   1. The command line takes the keys.
 #   2. Multiline Text (T) with its Columns option: two static columns with a
 #      gutter, then the in-place editor takes a numbered list, a stacked
@@ -12,7 +13,7 @@
 #      selected and made bold with Ctrl+B and underlined with the
 #      formatting toolbar's button (mitcad#5248): the text stays open with
 #      the keyboard, and has the codes of both.
-#   4. A line, then a multiline text over it given a background mask (the
+#   4. A multiline text over the line given a background mask (the
 #      Properties palette's Background Mask, set as its command does): the
 #      line's ink is hidden under the mask and shows beside it.
 # Run by tools/ui-windows-drafting-mtext-rich-test.ps1 (Windows),
@@ -119,23 +120,12 @@ expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[101,1
 expect-no-log '^Drawing command refused'
 wait-idle
 
-# 4. A line, a text 6 mm tall over it (its baseline 2 mm above the
+# 4. A text 6 mm tall over the design's line (its baseline 2 mm above the
 #    line), the text's background mask on: the mask reaches half its height
 #    past its box (the factor 1.5) and hides the line under it.
 mark
 focus-widget draft_command_field
 expect-focus-widget draft_command_field
-type l
-key Return
-wait-log '^Drafting command line: (?=.*"command":"line")'
-type 20,58
-key Return
-wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"ask":"point")'
-type 80,58
-key Return
-wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"ask":"point")'
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the paper space of Sheet1 of Drawing1")'
 type t
 key Return
 wait-log '^Drafting command line: (?=.*"command":"mtext")(?=.*"prompt":"First corner")'

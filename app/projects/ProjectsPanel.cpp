@@ -2,6 +2,7 @@
 #include "ProjectsPanel.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <utility>
 
@@ -23,6 +24,7 @@
 #include <QHideEvent>
 #include <QItemSelectionModel>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QLineEdit>
 #include <QLocale>
 #include <QMainWindow>
@@ -60,6 +62,7 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/WindowStyle.hpp"
 #include "../platform/NativeDialogs.hpp"
+#include "DesignPreviews.hpp"
 #include "FileTypeIcon.hpp"
 #include "ProjectRowText.hpp"
 #include "ProjectRowDrag.hpp"
@@ -79,6 +82,18 @@ constexpr int kTipRole = Qt::UserRole + 4;   // a project row's tooltip lines wi
 constexpr int kMarksRole = Qt::UserRole + 5; // the row's marks as the log shows them (RowMarks::logged)
 constexpr int kDefaultWidth = 240;
 
+// Show Previews (mitcad#7411): the slot of a design row's picture, 3:2, at
+// this run's Icon size, and the room above and below it in the row.
+constexpr int kPreviewRoom = 2;
+QSize previewSlot() { return uiIconSize(72, 48); }
+// The pictures' pixels: the slot on the screen of the most pixels, so that
+// the panel floated onto another screen shows them as sharp there.
+QSize previewPixels() {
+  const double ratio = std::max(1.0, qGuiApp->devicePixelRatio());
+  const QSize slot = previewSlot();
+  return QSize(static_cast<int>(std::ceil(slot.width() * ratio)), static_cast<int>(std::ceil(slot.height() * ratio)));
+}
+
 const QString kSuffix = QStringLiteral(".mitcad");
 
 // A design's name as the panel shows it: its file's name without .mitcad.
@@ -96,12 +111,13 @@ void collectFolders(const QTreeWidgetItem* item, int folderType, QVector<QTreeWi
   }
 }
 
-// What a name typed in place is for, as the log names it.
+// What a name typed in place is for, as the log names it: for log lines
+// only, as the name is marked (mitcad#7044).
 QString namingWhat(bool isNew, bool folder, const QString& from) {
   if (isNew) {
     return folder ? QStringLiteral("new folder") : QStringLiteral("new design");
   }
-  return QStringLiteral("rename of %1").arg(from);
+  return QStringLiteral("rename of %1").arg(logname::file(from));
 }
 
 // Delete deletes; on macOS the delete key of the keyboard (Backspace) too.
@@ -286,7 +302,31 @@ public:
   }
 
   QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
-    return m_bands ? PanelRowDelegate::sizeHint(option, index) : QStyledItemDelegate::sizeHint(option, index);
+    QSize size = m_bands ? PanelRowDelegate::sizeHint(option, index) : QStyledItemDelegate::sizeHint(option, index);
+    if (const QSize picture = index.data(NativePictureSizeRole).toSize(); picture.isValid()) {
+      size.setHeight(std::max(size.height(), picture.height() + 2 * kPreviewRoom));
+    }
+    return size;
+  }
+
+protected:
+  // A design row's picture in its own size (mitcad#7411), not the tree's
+  // icon size.
+  void initStyleOption(QStyleOptionViewItem* option, const QModelIndex& index) const override {
+    PanelRowDelegate::initStyleOption(option, index);
+    if (const QSize picture = index.data(NativePictureSizeRole).toSize(); picture.isValid()) {
+      option->decorationSize = picture;
+    }
+  }
+
+  // Its name editor stays a line high beside the picture.
+  QRect editorRect(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+    QRect rect = PanelRowDelegate::editorRect(option, index);
+    if (index.data(NativePictureSizeRole).toSize().isValid()) {
+      const int height = std::min(rect.height(), option.fontMetrics.height() + 8);
+      rect = QRect(rect.left(), rect.top() + (rect.height() - height) / 2, rect.width(), height);
+    }
+    return rect;
   }
 
 private:
@@ -360,6 +400,9 @@ public:
     }
     return item->text(column);
   }
+
+  // The height a row takes, laid out or not.
+  int heightHint(const QTreeWidgetItem* item) const { return indexRowSizeHint(indexFromItem(item)); }
 
   bool cancelEdit() {
     if (!editing()) {
@@ -489,7 +532,7 @@ protected:
       if (m_drag.move(at, QApplication::startDragDistance())) {
         if (!wasDragging) {
           qInfo().noquote() << QStringLiteral("Projects panel: dragging %1")
-                                  .arg(m_panel.keyOf(itemFromIndex(m_drag.item())));
+                                  .arg(loggedRowKey(m_panel.keyOf(itemFromIndex(m_drag.item()))));
         }
         // Out of the rows over the 3D view: a design is inserted there.
         if (onView(event)) {
@@ -632,7 +675,7 @@ private:
     if (over) {
       QApplication::setOverrideCursor(Qt::DragCopyCursor);
       qInfo().noquote() << QStringLiteral("Projects panel: dragging %1 over the 3D view")
-                               .arg(m_panel.keyOf(itemFromIndex(m_drag.item())));
+                               .arg(loggedRowKey(m_panel.keyOf(itemFromIndex(m_drag.item()))));
       m_panel.showDropHint(itemFromIndex(m_drag.item()));
     } else {
       QApplication::restoreOverrideCursor();
@@ -809,7 +852,9 @@ ProjectsPanel::ProjectsPanel(Host host, QWidget* parent) : QWidget(parent), m_ho
   m_newFolder->setObjectName(QStringLiteral("projectsNewFolder"));
   // Rename has no button (a crowded toolbar): F2 and the rows' context menu.
   m_delete = action("delete", tr("Delete"),
-                    tr("Deletes the selected design, file or folder as a new version: the history keeps it (Del)"),
+                    //: %1 a key's name: "… the history keeps it (Del)".
+                    tr("Deletes the selected design, file or folder as a new version: the history keeps it (%1)")
+                        .arg(QKeySequence(Qt::Key_Delete).toString(QKeySequence::NativeText)),
                     [this] { deleteCurrent(); });
   m_delete->setObjectName(QStringLiteral("projectsDelete"));
   m_history = action("version-history", tr("Version History"), tr("The selected design's versions"), [this] {
@@ -829,8 +874,9 @@ ProjectsPanel::ProjectsPanel(Host host, QWidget* parent) : QWidget(parent), m_ho
     QTreeWidgetItem* item = m_tree->currentItem();
     const QString root = settingsRoot(item);
     qInfo().noquote() << QStringLiteral("Projects panel: settings of %1%2")
-                             .arg(root.isEmpty() ? QStringLiteral("no project") : root,
-                                  item == nullptr ? QString() : QStringLiteral(" (%1 selected)").arg(keyOf(item)));
+                             .arg(root.isEmpty() ? QStringLiteral("no project") : logname::file(root),
+                                  item == nullptr ? QString()
+                                                  : QStringLiteral(" (%1 selected)").arg(loggedRowKey(keyOf(item))));
     if (!root.isEmpty()) {
       emit projectSettingsRequested(root);
     }
@@ -850,7 +896,7 @@ ProjectsPanel::ProjectsPanel(Host host, QWidget* parent) : QWidget(parent), m_ho
   QAction* addFiles = entry("add", tr("Add Files…"), [this] {
     QTreeWidgetItem* item = m_tree->currentItem();
     if (!settingsRoot(item).isEmpty()) {
-      qInfo().noquote() << QStringLiteral("Projects panel: add files to %1").arg(keyOf(item));
+      qInfo().noquote() << QStringLiteral("Projects panel: add files to %1").arg(loggedRowKey(keyOf(item)));
       emit addFilesRequested(rootOf(item), folderFor(item), {});
     }
   });
@@ -858,7 +904,7 @@ ProjectsPanel::ProjectsPanel(Host host, QWidget* parent) : QWidget(parent), m_ho
     QTreeWidgetItem* item = m_tree->currentItem();
     const QString path = typeOf(item) == RowType::File ? pathOf(item) : folderFor(item);
     if (!settingsRoot(item).isEmpty()) {
-      qInfo().noquote() << QStringLiteral("Projects panel: record the changes of %1").arg(keyOf(item));
+      qInfo().noquote() << QStringLiteral("Projects panel: record the changes of %1").arg(loggedRowKey(keyOf(item)));
       emit recordRequested(rootOf(item), path);
     }
   });
@@ -877,7 +923,20 @@ ProjectsPanel::ProjectsPanel(Host host, QWidget* parent) : QWidget(parent), m_ho
       emit removeProjectRequested(rootOf(item));
     }
   });
+  // The designs' saved previews in their rows (mitcad#7411).
+  more->addSeparator();
+  m_showPreviews = ProjectsSettings::load().previews;
+  m_previews = new DesignPreviews([this](const QStringList& designs) { previewsFound(designs); }, this);
+  m_previewsAction = more->addAction(tr("Show Previews"));
+  m_previewsAction->setObjectName(QStringLiteral("projectsShowPreviews"));
+  m_previewsAction->setCheckable(true);
+  m_previewsAction->setChecked(m_showPreviews);
+  connect(m_previewsAction, &QAction::triggered, this, [this](bool on) { setShowPreviews(on); });
+  if (m_showPreviews) {
+    qInfo().noquote() << QStringLiteral("Projects panel: previews on (remembered)");
+  }
   connect(more, &QMenu::aboutToShow, this, [this, show, removeEntry, addFiles, record] {
+    m_previewsAction->setChecked(m_showPreviews);
     QTreeWidgetItem* item = m_tree->currentItem();
     addFiles->setEnabled(!settingsRoot(item).isEmpty());
     const QString changesAt = typeOf(item) == RowType::File ? pathOf(item) : folderFor(item);
@@ -890,7 +949,7 @@ ProjectsPanel::ProjectsPanel(Host host, QWidget* parent) : QWidget(parent), m_ho
   });
   m_more = m_toolbar->addAction(themeIcon(QStringLiteral("new-project")), tr("Projects"));
   m_more->setToolTip(
-      tr("New, open or add a project; Add Files, Record Changes, Show in Folder, Remove Project"));
+      tr("New, open or add a project; Add Files, Record Changes, Show in Folder, Remove Project, Show Previews"));
   m_more->setMenu(more);
   if (auto* button = qobject_cast<QToolButton*>(m_toolbar->widgetForAction(m_more))) {
     button->setPopupMode(QToolButton::InstantPopup);
@@ -910,7 +969,7 @@ ProjectsPanel::ProjectsPanel(Host host, QWidget* parent) : QWidget(parent), m_ho
     const QString key = keyOf(item);
     if (!key.isEmpty() && key != m_loggedSelection) {
       m_loggedSelection = key;
-      qInfo().noquote() << QStringLiteral("Projects panel selected %1").arg(key);
+      qInfo().noquote() << QStringLiteral("Projects panel selected %1").arg(loggedRowKey(key));
     }
   });
   connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &ProjectsPanel::limitSelection);
@@ -1063,10 +1122,10 @@ void ProjectsPanel::readFinished(RemoteTask* task) {
   task->deleteLater();
   if (answer.contains(QStringLiteral("error"))) {
     qWarning().noquote() << QStringLiteral("Projects panel: the projects could not be read: %1")
-                                .arg(answer.value(QStringLiteral("error"))
-                                         .toObject()
-                                         .value(QStringLiteral("message"))
-                                         .toString());
+                                .arg(logname::text(answer.value(QStringLiteral("error"))
+                                                       .toObject()
+                                                       .value(QStringLiteral("message"))
+                                                       .toString()));
   }
   const QVector<ProjectRow> rows = projectRows(answer);
   if (rowsHeld()) {
@@ -1094,6 +1153,9 @@ void ProjectsPanel::applyWaitingRows() {
       applyMarks();
     }
   }
+  if (m_previewsWaiting && !m_rowsWaiting) {
+    applyPreviews(); // waits on while the rows are held
+  }
   if (!m_rowsWaiting || rowsHeld()) {
     return;
   }
@@ -1118,6 +1180,10 @@ void ProjectsPanel::rebuild() {
   const QString current = m_host.currentRoot ? m_host.currentRoot() : QString();
   // The folds as kept (another window's panel may have changed them).
   m_folds = ProjectFolds::load();
+  // Show Previews likewise (mitcad#7411): the rows are built with it.
+  m_showPreviews = ProjectsSettings::load().previews;
+  m_previewsWaiting = false;
+  m_tree->setUniformRowHeights(!m_showPreviews);
   m_building = true;
   m_tree->clear();
   m_messageItem = nullptr; // not there while a name is typed (the rows wait)
@@ -1196,10 +1262,11 @@ void ProjectsPanel::rebuild() {
   m_building = false;
   if (select != nullptr && keyOf(select) != m_loggedSelection) {
     m_loggedSelection = keyOf(select);
-    qInfo().noquote() << QStringLiteral("Projects panel selected %1").arg(m_loggedSelection);
+    qInfo().noquote() << QStringLiteral("Projects panel selected %1").arg(loggedRowKey(m_loggedSelection));
   }
   applyMarks();
   updateActions();
+  lookForPreviews();
   // Each read logs the folders' state again (the UI tests look after a
   // refresh and a restart, mitcad#2619).
   m_loggedFolders.clear();
@@ -1212,7 +1279,7 @@ void ProjectsPanel::rebuild() {
       startNew(m_pending.folder, m_pending.root, m_pending.parent, m_pending.preset);
     } else {
       qInfo().noquote() << QStringLiteral("Projects panel: %1 is not listed: nothing to name")
-                               .arg(joinPath(m_pending.root, m_pending.parent));
+                               .arg(logname::file(joinPath(m_pending.root, m_pending.parent)));
       scheduleNamingEnd();
     }
   }
@@ -1307,6 +1374,9 @@ QTreeWidgetItem* ProjectsPanel::addProjectRow(const ProjectRow& row, const QStri
     item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable);
     item->setToolTip(kName, designTip(row.root, design));
     item->setToolTip(kState, designTip(row.root, design));
+    if (m_showPreviews) {
+      showPreview(item, design); // as kept from an earlier read, at once
+    }
   }
   // Other files (mitcad#2204): after the designs of their folder, with the
   // system's icon for their type, asked once per type (mitcad#5372).
@@ -1331,6 +1401,102 @@ QTreeWidgetItem* ProjectsPanel::addProjectRow(const ProjectRow& row, const QStri
     }
   }
   return top;
+}
+
+QString ProjectsPanel::designFile(const QTreeWidgetItem* item) const {
+  return QDir::cleanPath(QDir(rootOf(item)).filePath(pathOf(item)));
+}
+
+void ProjectsPanel::setShowPreviews(bool on) {
+  if (on == m_showPreviews) {
+    return;
+  }
+  m_showPreviews = on;
+  ProjectsSettings settings = ProjectsSettings::load();
+  settings.previews = on;
+  settings.save();
+  qInfo().noquote() << (on ? QStringLiteral("Projects panel: previews on")
+                           : QStringLiteral("Projects panel: previews off"));
+  applyPreviews();
+}
+
+void ProjectsPanel::applyPreviews() {
+  if (rowsHeld()) {
+    // Not under the name being typed (a changed row sets its editor's text
+    // again) or the row being dragged.
+    m_previewsWaiting = true;
+    return;
+  }
+  m_previewsWaiting = false;
+  // Without pictures every row has the same height, with them the design
+  // rows a height of their own.
+  m_tree->setUniformRowHeights(!m_showPreviews);
+  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+    if (const ProjectDesignRow* design = designOf(*it)) {
+      showPreview(*it, *design);
+    }
+  }
+  m_tree->doItemsLayout();
+  lookForPreviews();
+  emit contentHeightChanged();
+  scheduleLayoutLog();
+}
+
+void ProjectsPanel::lookForPreviews() {
+  QStringList designs;
+  if (m_showPreviews) {
+    for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+      if (typeOf(*it) == RowType::Design) {
+        designs << designFile(*it);
+      }
+    }
+  }
+  m_previews->setDesigns(designs, previewPixels());
+}
+
+void ProjectsPanel::previewSaved(const QString& path) {
+  if (!m_showPreviews) {
+    return;
+  }
+  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+    if (typeOf(*it) == RowType::Design && sameRoot(designFile(*it), path)) {
+      m_previews->look(designFile(*it));
+      return;
+    }
+  }
+}
+
+void ProjectsPanel::previewsFound(const QStringList& designs) {
+  if (!m_showPreviews) {
+    return;
+  }
+  if (rowsHeld()) {
+    m_previewsWaiting = true;
+    return;
+  }
+  // These rows only, in place: their height is the slot's already.
+  const QSet<QString> found(designs.cbegin(), designs.cend());
+  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+    if (typeOf(*it) != RowType::Design || !found.contains(designFile(*it))) {
+      continue;
+    }
+    if (const ProjectDesignRow* design = designOf(*it)) {
+      showPreview(*it, *design);
+    }
+  }
+  scheduleLayoutLog();
+}
+
+void ProjectsPanel::showPreview(QTreeWidgetItem* item, const ProjectDesignRow& design) {
+  const QIcon preset = themeIcon(designPresetIcon(design.presetRead ? design.preset : QString()));
+  if (!m_showPreviews) {
+    item->setData(kName, NativePictureSizeRole, QVariant());
+    item->setIcon(kName, preset);
+    return;
+  }
+  const QSize slot = previewSlot();
+  item->setData(kName, NativePictureSizeRole, slot);
+  item->setIcon(kName, designRowIcon(m_previews->picture(designFile(item)), preset, slot, uiIconSize(16)));
 }
 
 void ProjectsPanel::updateMarks() {
@@ -1400,6 +1566,9 @@ void ProjectsPanel::logTree() {
   const QString open = m_host.openDesign ? m_host.openDesign() : QString();
   const QString current = m_host.currentRoot ? m_host.currentRoot() : QString();
   const ProjectIndicator::Remote remote = m_host.currentRemote ? m_host.currentRemote() : ProjectIndicator::Remote();
+  // The lines hold the names marked (mitcad#7044); the lines kept to
+  // compare the next ones with hold the same marks, so an unchanged line
+  // stays unlogged.
   QStringList projects;
   QStringList names;
   QHash<QString, QString> lines;
@@ -1417,22 +1586,22 @@ void ProjectsPanel::logTree() {
       continue;
     }
     const QString key = keyOf(item);
-    projects << key;
+    projects << loggedRowKey(key);
     for (const ProjectDesignRow& design : row->designs) {
-      presets << QStringLiteral("%1/%2 %3").arg(key, design.path,
-                                                !design.presetRead      ? QStringLiteral("unread")
-                                                : design.preset.isEmpty() ? QStringLiteral("custom")
-                                                                          : design.preset);
+      presets << QStringLiteral("%1 %2").arg(logname::file(QStringLiteral("%1/%2").arg(key, design.path)),
+                                             !design.presetRead      ? QStringLiteral("unread")
+                                             : design.preset.isEmpty() ? QStringLiteral("custom")
+                                                                       : design.preset);
     }
-    names << QStringLiteral("%1 = %2%3").arg(key, item->text(kName),
+    names << QStringLiteral("%1 = %2%3").arg(loggedRowKey(key), logname::project(item->text(kName)),
                                              row->displayName.isEmpty() ? QString() : QStringLiteral(" (set)"));
     const bool isCurrent = !current.isEmpty() && sameRoot(row->root, current);
     QStringList entries;
     for (const QString& folder : row->folders) {
-      entries << folder + QLatin1Char('/');
+      entries << logname::file(folder) + QLatin1Char('/');
     }
     for (const ProjectDesignRow& design : row->designs) {
-      QString entry = QStringLiteral("%1 %2").arg(design.path, designState(design).words);
+      QString entry = QStringLiteral("%1 %2").arg(logname::file(design.path), designState(design).words);
       if (!open.isEmpty() && sameRoot(QDir(row->root).filePath(design.path), open)) {
         entry += QStringLiteral(", open");
       }
@@ -1440,13 +1609,13 @@ void ProjectsPanel::logTree() {
     }
     // Other files (mitcad#2204): "<path> file, <state>".
     for (const ProjectFileRow& file : row->files) {
-      entries << QStringLiteral("%1 file, %2").arg(file.path, fileMarks(file).words);
+      entries << QStringLiteral("%1 file, %2").arg(logname::file(file.path), fileMarks(file).words);
     }
     if (entries.isEmpty()) {
       entries << QStringLiteral("no designs");
     }
     lines.insert(key, QStringLiteral("Projects tree: %1 (%2%3): %4")
-                          .arg(key, projectState(*row, isCurrent ? &remote : nullptr).words,
+                          .arg(loggedRowKey(key), projectState(*row, isCurrent ? &remote : nullptr).words,
                                isCurrent ? QStringLiteral(", current") : QString(),
                                entries.join(QStringLiteral(" | "))));
   }
@@ -1463,7 +1632,7 @@ void ProjectsPanel::logTree() {
   // their order; nothing else.
   QStringList topRows;
   for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
-    topRows << keyOf(m_tree->topLevelItem(i));
+    topRows << loggedRowKey(keyOf(m_tree->topLevelItem(i)));
   }
   const QString top = QStringLiteral("Projects top rows: %1").arg(topRows.join(QStringLiteral(" | ")));
   if (!topRows.isEmpty() && top != m_loggedTopRows) {
@@ -1521,11 +1690,11 @@ void ProjectsPanel::logLayout() {
     if (!viewport.intersects(row)) {
       // Scrolled away (mitcad#3072): logged so, so that a UI test does not
       // click the place an earlier layout logged for it.
-      lines << QStringLiteral("Projects row %1 out of sight").arg(keyOf(*it));
+      lines << QStringLiteral("Projects row %1 out of sight").arg(loggedRowKey(keyOf(*it)));
       continue;
     }
     const QPoint point = GlassCard::mapToHost(m_tree->viewport(), row.center());
-    lines << QStringLiteral("Projects row %1 at %2,%3").arg(keyOf(*it)).arg(point.x()).arg(point.y());
+    lines << QStringLiteral("Projects row %1 at %2,%3").arg(loggedRowKey(keyOf(*it))).arg(point.x()).arg(point.y());
   }
   for (QAction* action : m_toolbar->actions()) {
     QWidget* button = m_toolbar->widgetForAction(action);
@@ -1580,10 +1749,26 @@ void ProjectsPanel::logLayout() {
     if (shown.isEmpty()) {
       continue; // in a folded folder
     }
-    const QString marks = item->data(kName, kMarksRole).toString();
+    QString marks = item->data(kName, kMarksRole).toString();
+    if (marks.isEmpty()) {
+      marks = QStringLiteral("none");
+    }
+    // With Show Previews on, whether a design has one (mitcad#7411), once
+    // it was looked for.
+    if (m_showPreviews && typeOf(item) == RowType::Design && m_previews->known(designFile(item))) {
+      marks += m_previews->picture(designFile(item)).isNull() ? QStringLiteral(", no preview")
+                                                              : QStringLiteral(", preview");
+    }
+    // Marked for a report's log (mitcad#7044). A folder's, design's or
+    // file's name as shown is `text`: elided anew at each width, it is no
+    // name to remember for the other lines. The tooltip has paths, a
+    // remote's address and people.
     const QString line = QStringLiteral("Projects text %1: \"%2\" %3; tooltip: %4")
-                             .arg(keyOf(item), shown, marks.isEmpty() ? QStringLiteral("none") : marks,
-                                  item->toolTip(kName).split(QLatin1Char('\n')).join(QStringLiteral(" / ")));
+                             .arg(loggedRowKey(keyOf(item)),
+                                  typeOf(item) == RowType::Project ? logname::project(shown) : logname::text(shown),
+                                  marks,
+                                  logname::text(
+                                      item->toolTip(kName).split(QLatin1Char('\n')).join(QStringLiteral(" / "))));
     if (m_loggedTexts.value(keyOf(item)) != line) {
       m_loggedTexts.insert(keyOf(item), line);
       qInfo().noquote() << line;
@@ -1593,16 +1778,24 @@ void ProjectsPanel::logLayout() {
 
 int ProjectsPanel::contentHeight() const {
   int rows = 0;
+  int pictures = 0; // the design rows of Show Previews (mitcad#7411)
+  const QTreeWidgetItem* picture = nullptr;
   for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
     bool shown = true;
     for (QTreeWidgetItem* up = (*it)->parent(); up != nullptr && shown; up = up->parent()) {
       shown = up->isExpanded();
     }
-    rows += shown ? 1 : 0;
+    if (shown && (*it)->data(kName, NativePictureSizeRole).isValid()) {
+      ++pictures;
+      picture = *it;
+    } else {
+      rows += shown ? 1 : 0;
+    }
   }
   const int rowHeight = std::max(m_tree->sizeHintForRow(0), fontMetrics().height() + 6);
   // No project open (mitcad#2469): the words that say so in sight.
-  const int body = std::max(std::max(rows, 2) * rowHeight, m_tree->emptyTextHeight());
+  const int pictureRows = picture != nullptr ? pictures * std::max(m_tree->heightHint(picture), rowHeight) : 0;
+  const int body = std::max({rows * rowHeight + pictureRows, 2 * rowHeight, m_tree->emptyTextHeight()});
   return m_toolbar->sizeHint().height() + 2 + body + 2 * m_tree->frameWidth() + 4;
 }
 
@@ -1639,7 +1832,8 @@ bool ProjectsPanel::settingsOnDoubleClick(QTreeWidgetItem* item) {
     return false; // a Local project expands
   }
   m_tree->setCurrentItem(item);
-  qInfo().noquote() << QStringLiteral("Projects panel: settings of %1 (double-click on %2)").arg(root, keyOf(item));
+  qInfo().noquote() << QStringLiteral("Projects panel: settings of %1 (double-click on %2)")
+                           .arg(logname::file(root), loggedRowKey(keyOf(item)));
   emit projectSettingsRequested(root);
   return true;
 }
@@ -1766,7 +1960,9 @@ void ProjectsPanel::filesDropped(QTreeWidgetItem* over, const QStringList& paths
   if (!fileDropTarget(over, &folder) || paths.isEmpty()) {
     return;
   }
-  qInfo().noquote() << QStringLiteral("Projects panel: %1 file(s) dropped on %2").arg(paths.size()).arg(keyOf(over));
+  qInfo().noquote() << QStringLiteral("Projects panel: %1 file(s) dropped on %2")
+                           .arg(paths.size())
+                           .arg(loggedRowKey(keyOf(over)));
   emit addFilesRequested(rootOf(over), folder, paths);
 }
 
@@ -1851,7 +2047,7 @@ void ProjectsPanel::startNew(bool folder, const QString& root, const QString& pa
     }
     qInfo().noquote() << QStringLiteral("Projects panel: a new %1 in %2 is named once the projects are read")
                              .arg(folder ? QStringLiteral("folder") : QStringLiteral("design"),
-                                  joinPath(QDir::cleanPath(root), parent));
+                                  logname::file(joinPath(QDir::cleanPath(root), parent)));
     return;
   }
   for (QTreeWidgetItem* up = host; up != nullptr; up = up->parent()) {
@@ -1872,7 +2068,8 @@ void ProjectsPanel::startNew(bool folder, const QString& root, const QString& pa
   m_tree->scrollToItem(item);
   // The name proposed (mitcad#1268), as the editor shows it.
   const QString line = QStringLiteral("Projects panel: naming a new %1 in %2: %3")
-                           .arg(folder ? QStringLiteral("folder") : QStringLiteral("design"), keyOf(host), name);
+                           .arg(folder ? QStringLiteral("folder") : QStringLiteral("design"),
+                                loggedRowKey(keyOf(host)), logname::file(name));
   openEditor(item, line);
   emit contentHeightChanged();
   scheduleLayoutLog();
@@ -2041,7 +2238,8 @@ void ProjectsPanel::logEditor(QTreeWidgetItem* item) {
   const bool inSight = editor != nullptr && editor->isVisible() && isVisible() &&
                        m_tree->viewport()->rect().intersects(m_tree->visualItemRect(item));
   qInfo().noquote() << QStringLiteral("Projects panel: name editor on %1: \"%2\", %3, %4, %5")
-                           .arg(keyOf(item), field != nullptr ? field->text() : item->text(kName),
+                           .arg(loggedRowKey(keyOf(item)),
+                                logname::file(field != nullptr ? field->text() : item->text(kName)),
                                 focused ? QStringLiteral("focused") : QStringLiteral("not focused"),
                                 selected ? QStringLiteral("all selected") : QStringLiteral("not all selected"),
                                 inSight ? QStringLiteral("in sight") : QStringLiteral("not in sight"));
@@ -2068,7 +2266,7 @@ void ProjectsPanel::startRename(QTreeWidgetItem* item) {
   m_isEditing = true;
   ++m_editSerial;
   m_tree->setCurrentItem(item);
-  openEditor(item, QStringLiteral("Projects panel: renaming %1").arg(keyOf(item)));
+  openEditor(item, QStringLiteral("Projects panel: renaming %1").arg(loggedRowKey(keyOf(item))));
 }
 
 bool ProjectsPanel::cancelEditing() {
@@ -2160,7 +2358,8 @@ void ProjectsPanel::editingClosed(bool accepted) {
     showRefusal(editing.item, message);
     ++m_editSerial;
     openEditor(editing.item,
-               QStringLiteral("Projects panel: %1 refused at %2: %3").arg(what, keyOf(editing.item), message));
+               QStringLiteral("Projects panel: %1 refused at %2: %3")
+                   .arg(what, loggedRowKey(keyOf(editing.item)), logname::text(message)));
     return;
   }
   const QString file = editing.folder || editing.file ? name : name + kSuffix;
@@ -2173,7 +2372,8 @@ void ProjectsPanel::editingClosed(bool accepted) {
     return;
   }
   if (editing.kind == RowType::NewItem) {
-    qInfo().noquote() << QStringLiteral("Projects panel: %1 %2 in %3").arg(what, logname::file(path), editing.root);
+    qInfo().noquote() << QStringLiteral("Projects panel: %1 %2 in %3")
+                             .arg(what, logname::file(path), logname::file(editing.root));
   } else {
     qInfo().noquote() << QStringLiteral("Projects panel: rename %1 to %2")
                              .arg(logname::file(editing.from), logname::file(path));
@@ -2253,7 +2453,8 @@ bool ProjectsPanel::nameRefused(const QString& root, const QString& path, const 
   m_tree->setCurrentItem(item);
   m_tree->scrollToItem(item);
   const QString what = namingWhat(editing.kind == RowType::NewItem, editing.folder, editing.from);
-  openEditor(item, QStringLiteral("Projects panel: %1 refused at %2: %3").arg(what, keyOf(item), message));
+  openEditor(item, QStringLiteral("Projects panel: %1 refused at %2: %3")
+                       .arg(what, loggedRowKey(keyOf(item)), logname::text(message)));
   emit contentHeightChanged();
   scheduleLayoutLog();
   return true;
@@ -2266,7 +2467,7 @@ void ProjectsPanel::openCurrent() {
   QTreeWidgetItem* item = m_tree->currentItem();
   switch (typeOf(item)) {
   case RowType::Design:
-    qInfo().noquote() << QStringLiteral("Projects panel: open %1").arg(keyOf(item));
+    qInfo().noquote() << QStringLiteral("Projects panel: open %1").arg(loggedRowKey(keyOf(item)));
     emit openRequested(QDir::cleanPath(QDir(rootOf(item)).filePath(pathOf(item))));
     break;
   case RowType::Project:
@@ -2281,7 +2482,7 @@ void ProjectsPanel::openCurrent() {
     break;
   case RowType::File:
     // With the system's app (mitcad#2204).
-    qInfo().noquote() << QStringLiteral("Projects panel: open %1").arg(keyOf(item));
+    qInfo().noquote() << QStringLiteral("Projects panel: open %1").arg(loggedRowKey(keyOf(item)));
     emit openFileRequested(QDir::cleanPath(QDir(rootOf(item)).filePath(pathOf(item))));
     break;
   case RowType::NewItem:
@@ -2306,7 +2507,7 @@ void ProjectsPanel::deleteCurrent() {
       (type != RowType::Design && type != RowType::Folder && type != RowType::File)) {
     return;
   }
-  qInfo().noquote() << QStringLiteral("Projects panel: delete %1").arg(keyOf(item));
+  qInfo().noquote() << QStringLiteral("Projects panel: delete %1").arg(loggedRowKey(keyOf(item)));
   emit deleteRequested(rootOf(item), pathOf(item), type == RowType::Folder);
 }
 
@@ -2328,14 +2529,15 @@ void ProjectsPanel::contextMenu(const QPoint& at) {
   // Changes of a file, a folder or a project (enabled when there are some).
   const auto addFiles = [&](const QString& into) {
     menu.add(QStringLiteral("add"), tr("Add Files…"), [this, root, into] {
-      qInfo().noquote() << QStringLiteral("Projects panel: add files to %1").arg(joinPath(root, into));
+      qInfo().noquote() << QStringLiteral("Projects panel: add files to %1").arg(logname::file(joinPath(root, into)));
       emit addFilesRequested(root, into, {});
     });
   };
   const auto recordChanges = [&](const QString& changed) {
     if (hasFileChanges(root, changed)) {
       menu.add(QString(), tr("Record Changes"), [this, root, changed] {
-        qInfo().noquote() << QStringLiteral("Projects panel: record the changes of %1").arg(joinPath(root, changed));
+        qInfo().noquote() << QStringLiteral("Projects panel: record the changes of %1")
+                                 .arg(logname::file(joinPath(root, changed)));
         emit recordRequested(root, changed);
       });
     }
@@ -2477,7 +2679,7 @@ void ProjectsPanel::collapseAll(QTreeWidgetItem* item) {
   item->setExpanded(type == RowType::Project);
   m_folding = false;
   qInfo().noquote() << QStringLiteral("Projects panel: collapse all in %1 (%2 folder(s) folded)")
-                           .arg(keyOf(item))
+                           .arg(loggedRowKey(keyOf(item)))
                            .arg(below.size() + (type == RowType::Folder ? 1 : 0));
   logFolders();
   emit contentHeightChanged();
@@ -2511,11 +2713,13 @@ void ProjectsPanel::logFolders() {
               [this](const QTreeWidgetItem* a, const QTreeWidgetItem* b) { return pathOf(a) < pathOf(b); });
     QStringList states;
     for (const QTreeWidgetItem* folder : std::as_const(folders)) {
-      states << QStringLiteral("%1/ %2").arg(pathOf(folder), folder->isExpanded() ? QStringLiteral("open")
-                                                                                   : QStringLiteral("folded"));
+      states << QStringLiteral("%1/ %2").arg(logname::file(pathOf(folder)), folder->isExpanded()
+                                                                                ? QStringLiteral("open")
+                                                                                : QStringLiteral("folded"));
     }
     const QString key = keyOf(project);
-    const QString line = QStringLiteral("Projects folders %1: %2").arg(key, states.join(QStringLiteral(", ")));
+    const QString line =
+        QStringLiteral("Projects folders %1: %2").arg(loggedRowKey(key), states.join(QStringLiteral(", ")));
     if (m_loggedFolders.value(key) != line) {
       m_loggedFolders.insert(key, line);
       qInfo().noquote() << line;
@@ -2579,8 +2783,9 @@ void ProjectsPanel::dropped(QTreeWidgetItem* dragged, QTreeWidgetItem* over) {
   QString folder;
   if (!dropTarget(dragged, over, &folder)) {
     qInfo().noquote() << QStringLiteral("Projects panel: drop of %1 refused%2")
-                             .arg(keyOf(dragged), over != nullptr ? QStringLiteral(" on %1").arg(keyOf(over))
-                                                                  : QString());
+                             .arg(loggedRowKey(keyOf(dragged)),
+                                  over != nullptr ? QStringLiteral(" on %1").arg(loggedRowKey(keyOf(over)))
+                                                  : QString());
     if (over != nullptr && dragged != nullptr && !rootOf(over).isEmpty() && !sameRoot(rootOf(over), rootOf(dragged))) {
       const ProjectRow* here = project(rootOf(dragged));
       emit statusMessage(typeOf(dragged) != RowType::Design
@@ -2594,12 +2799,13 @@ void ProjectsPanel::dropped(QTreeWidgetItem* dragged, QTreeWidgetItem* over) {
   }
   const QString from = pathOf(dragged);
   if (!sameRoot(rootOf(over), rootOf(dragged))) {
-    qInfo().noquote() << QStringLiteral("Projects panel: drag %1 to %2 of another project").arg(keyOf(dragged), keyOf(over));
+    qInfo().noquote() << QStringLiteral("Projects panel: drag %1 to %2 of another project")
+                             .arg(loggedRowKey(keyOf(dragged)), loggedRowKey(keyOf(over)));
     emit moveToProjectRequested(rootOf(dragged), from, rootOf(over), folder);
     return;
   }
   const QString to = joinPath(folder, lastPart(from));
-  qInfo().noquote() << QStringLiteral("Projects panel: drag %1 to %2").arg(from, to);
+  qInfo().noquote() << QStringLiteral("Projects panel: drag %1 to %2").arg(logname::file(from), logname::file(to));
   emit moveRequested(rootOf(dragged), from, to, typeOf(dragged) == RowType::Folder);
 }
 
@@ -2646,7 +2852,7 @@ void ProjectsPanel::droppedOnView(QTreeWidgetItem* dragged, const QPoint& global
   QStringList keys;
   for (const QTreeWidgetItem* design : designsOfDrag(dragged)) {
     paths << fileOf(design);
-    keys << keyOf(design);
+    keys << loggedRowKey(keyOf(design));
   }
   qInfo().noquote() << QStringLiteral("Projects panel: drop of %1 on the 3D view").arg(keys.join(QStringLiteral(" | ")));
   // The dragged row alone stays selected (mitcad#6692): the next drag of a
@@ -2659,7 +2865,7 @@ void ProjectsPanel::droppedOnView(QTreeWidgetItem* dragged, const QPoint& global
   m_tree->selectionModel()->select(row, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
   QStringList left;
   for (const QTreeWidgetItem* design : selectedDesigns()) {
-    left << keyOf(design);
+    left << loggedRowKey(keyOf(design));
   }
   qInfo().noquote() << QStringLiteral("Projects panel: selected after the drop: %1").arg(left.join(QStringLiteral(" | ")));
   m_host.designDroppedOnView(paths, global);
@@ -2700,7 +2906,7 @@ void ProjectsPanel::limitSelection() {
   if (kept.size() > 1) {
     QStringList keys;
     for (const QTreeWidgetItem* design : kept) {
-      keys << keyOf(design);
+      keys << loggedRowKey(keyOf(design));
     }
     qInfo().noquote() << QStringLiteral("Projects panel selected %1 designs: %2")
                              .arg(kept.size())
@@ -2770,7 +2976,8 @@ void ProjectsPanel::setNativeDragging(const QModelIndex& dragged, bool dragging)
   }
   m_nativeDragging = dragging;
   if (dragging) {
-    qInfo().noquote() << QStringLiteral("Projects panel: dragging %1").arg(keyOf(m_tree->itemOf(dragged)));
+    qInfo().noquote() << QStringLiteral("Projects panel: dragging %1")
+                             .arg(loggedRowKey(keyOf(m_tree->itemOf(dragged))));
   } else {
     applyWaitingRows();
   }

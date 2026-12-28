@@ -63,6 +63,7 @@
 #include "../view/PointClouds.hpp"
 #include "CommandSupport.hpp"
 #include "SketchNormal.hpp"
+#include "mcp/LogNames.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
 // looks them up in the context Choice (mitcad#2737).
@@ -974,7 +975,7 @@ CommandDef pointCloudAlignCommand(DocumentHost& host, ChosenCloud chosen) {
       // The next click is guidance in the panel too, not a failure
       // (mitcad#2854); a pair the wrong way round stays an error.
       result.asks = built.asks;
-      result.log = QStringLiteral("waiting: %1").arg(built.error);
+      result.log = QStringLiteral("waiting: %1").arg(logname::text(built.error));
       return result;
     }
     QJsonObject request = built.def;
@@ -984,7 +985,7 @@ CommandDef pointCloudAlignCommand(DocumentHost& host, ChosenCloud chosen) {
       answer = slowQuery(context, request);
     } catch (const std::exception& error) {
       result.error = errorText(error);
-      result.log = QStringLiteral("not aligned: %1").arg(modelText(error));
+      result.log = QStringLiteral("not aligned: %1").arg(logname::text(modelText(error)));
       return result;
     }
     result.text = alignmentText(built.def, answer, context);
@@ -1154,6 +1155,7 @@ CommandDef pointCloudReconstructCommand(ChosenCloud chosen) {
                   QStringLiteral("rebuild"), QStringLiteral("reconstruct"), QStringLiteral("point cloud"),
                   QStringLiteral("triangulate")};
   def.modelCommand = true;
+  def.makesFeature = QStringLiteral("base"); // named in the panel (mitcad#6699)
   def.inputs = {
       choiceInput(kCloud, QObject::tr("Point Cloud"), {}, QString())
           .withChoices(cloudChoices)
@@ -1283,6 +1285,7 @@ QVector<InputDef> boundaryInputs() {
       rectangleInput(1, true),
       selectionInput(kProfiles, QObject::tr("Profiles"), SelectKind::Profile, 0, 0)
           .withTooltip(QObject::tr("Closed sketch profiles: the ground inside them, seen from above, is taken"))
+          .withWholeTexts() // mitcad#7533
           .withVisible(byProfiles),
   };
 }
@@ -1447,7 +1450,7 @@ CommandDef pointCloudTerrainVolumeCommand(ChosenCloud chosen) {
     const Built built = terrainVolumeRequest(state);
     if (!built.error.isEmpty()) {
       result.error = built.error;
-      result.log = QStringLiteral("waiting: %1").arg(built.error);
+      result.log = QStringLiteral("waiting: %1").arg(logname::text(built.error));
       return result;
     }
     QJsonObject answer;
@@ -1455,7 +1458,7 @@ CommandDef pointCloudTerrainVolumeCommand(ChosenCloud chosen) {
       answer = terrainQuery(context, built.def);
     } catch (const std::exception& error) {
       result.error = errorText(error);
-      result.log = QStringLiteral("not measured: %1").arg(modelText(error));
+      result.log = QStringLiteral("not measured: %1").arg(logname::text(modelText(error)));
       return result;
     }
     const QString unit = context.lengthUnit();
@@ -1782,7 +1785,8 @@ CommandDef pointCloudDisplayCommand(PointCloudDisplayLink link, ChosenCloud chos
       valueInput(kPointSize, QObject::tr("Point Size"), ValueKind::Unitless, QStringLiteral("2"))
           .withTooltip(QObject::tr("In the screen's own pixels, 1 to 20: 1 draws each point as a single pixel")),
       choiceInput(kColors, QObject::tr("Colors"), colors, QStringLiteral("file"))
-          .withTooltip(QObject::tr("The file's colors (the theme's gray without them), the theme's gray, or one color")),
+          .withTooltip(QObject::tr("The file's colors, or without them the theme's gray; always the theme's gray; or "
+                                   "one color")),
       textInput(kColor, QObject::tr("Color"), QString())
           .withTooltip(QObject::tr("A color as #RRGGBB or a color name"))
           .withVisible(customColor),

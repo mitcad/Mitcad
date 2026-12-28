@@ -61,8 +61,12 @@ run_script() {
     echo "ok   MitCad ran on with no design open ($1, $2)"
   else
     grep -q 'TestDriver: done' "$UI_LOG" && ui_fail "the driver reached its end: MitCad did not quit ($1, $2)"
-    ui_expect_log 'Last design closed: quitting' "the last design closed with the preference on ($1, $2)"
-    ui_expect_log 'Document windows closed: empty process registry' "MitCad quit ($1, $2)"
+    grep -q '^Last design closed: quitting$' "$UI_LOG" ||
+      ui_fail "MitCad did not log that it quits with the last design ($1, $2)"
+    echo "ok   the last design closed with the preference on ($1, $2)"
+    grep -q '^Document windows closed: empty process registry$' "$UI_LOG" ||
+      ui_fail "MitCad did not log the end of its last window ($1, $2)"
+    echo "ok   MitCad quit ($1, $2)"
     session=$(ls "$MITCAD_DEBUG_LOG_DIR"/session-*.log 2> /dev/null | head -1)
     [ -n "$session" ] || ui_fail "no session log in $MITCAD_DEBUG_LOG_DIR ($1, $2)"
     [ -n "$session" ] && { tail -1 "$session" | grep -q '^--- The session ended: ' ||

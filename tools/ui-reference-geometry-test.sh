@@ -31,7 +31,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # The design stays in the git-ignored build folder.
-work=$root/build/ui-reference-geometry
+work=$root/build/ui-reference-geometry${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
 ui_clear_design_locks "$work"
@@ -69,5 +69,7 @@ references() {
 }
 
 references "Floating" --chrome=floating
-references "Docked" --chrome=docked
+if ui_layout_part docked; then
+  references "Docked" --chrome=docked
+fi
 ui_finish 'UI Reference Geometry and Reference Edges'

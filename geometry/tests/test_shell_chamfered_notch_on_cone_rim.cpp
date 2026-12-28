@@ -15,8 +15,7 @@
 // keeps every edge of the body, fails there, and before, the shell ran past
 // two minutes through the cavity's steps that run that offset again.
 //
-// Expected: the shell builds a valid hollow solid or refuses in words that
-// the inside of the wall would turn back on itself, within a minute.
+// Expected: the shell builds a valid hollow solid within a minute.
 
 #include <chrono>
 #include <cmath>
@@ -41,6 +40,7 @@
 #include "check.hpp"
 #include "mitcad/geometry/faceops.hpp"
 #include "mitcad/geometry/shape.hpp"
+#include "test_time_scale.hpp"
 
 namespace test {
 namespace {
@@ -132,9 +132,9 @@ void test_closed_sharp_shell() {
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   std::printf("chamfered notch on the cone's rim, shelled %g: %s after %.1f s\n", kWall,
               result ? "built" : refusal.c_str(), seconds);
-  CHECK(seconds < 60.0);
+  CHECK(mitcad::test_time::within(seconds, 60.0, "the shell of 48"));
+  CHECK(result != nullptr);
   if (!result) {
-    CHECK(refusal.find("would turn back on itself") != std::string::npos);
     return;
   }
   const TopoDS_Shape& wall = result->occt();

@@ -50,5 +50,5 @@
   {"expect": {"parameter": "edge_length", "value": 60}},
   {"expect": {"feature": "Sweep1", "status": "ok", "body": "F4.b0", "volume": 188.49555921538757, "tolerance": 1e-4}},
   {"expect": {"feature": "Pipe1", "status": "ok", "body": "F6.b0", "volume": 188.49555921538757, "tolerance": 1e-4}},
-  {"comment": "Saved linked (edge_length 60) for cli.reference_geometry_curves_reopened."}
+  {"comment": "Saved linked (edge_length 60)."}
 ]

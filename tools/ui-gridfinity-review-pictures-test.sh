@@ -10,8 +10,8 @@
 # so the review's pictures were left to hand runs. This test runs it with
 # the test's folder as its <dir> (MITCAD_UI_LOG_DIR/ui-gridfinity-review-
 # pictures when check-all gives a log folder, else
-# build/ui-gridfinity-review-pictures; the library it builds is kept there
-# for the next run), so that every picture the look script names is taken
+# build/ui-gridfinity-review-pictures), so that every picture the look script
+# names is taken
 # (<window>-<layout>-<width>-<theme>.png, in the Floating and the Docked
 # layout, narrow and wide, light and dark), and checks that this run took
 # Place Component's card while Place On takes the picks in each of the
@@ -22,6 +22,10 @@
 # width differ. A look review takes the pictures from there (look-reviews/
 # in the test files) and judges them against docs/ui-conventions.md.
 #
+# The library the look builds is in the test's own temporary folder when it
+# has one (TMPDIR), not with the pictures, which a node writes over the
+# network (mitcad#7534); without one it is kept beside them for the next run.
+#
 # In the bundle checks (mitcad#5989, tests over 100 s): the narrow window
 # of the Floating layout (of the Docked one in its -docked run), light and
 # dark, without the loading tiles, about a quarter of the look's starts.
@@ -31,13 +35,20 @@
 #
 # Runs headless on Xvfb (see ui-test-lib.sh, through the look script).
 # Usage: tools/ui-gridfinity-review-pictures-test.sh
+#
+# The -docked run (tools/ui-gridfinity-review-pictures-docked-test.sh, in
+# the twice-daily checks) is the Docked split's twin (mitcad#5991), kept as
+# it is by tools/ui-docked-split.py (OWN_TWIN): this script chooses its
+# Docked work by the run's name. A run under another name (UI_PASS_SUFFIX)
+# keeps a folder of its own: two runs side by side emptied each other's list
+# of the dialogs' titles.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 if [ -n "${MITCAD_UI_LOG_DIR:-}" ]; then
-  pictures=$MITCAD_UI_LOG_DIR/ui-gridfinity-review-pictures
+  pictures=$MITCAD_UI_LOG_DIR/ui-gridfinity-review-pictures${UI_PASS_SUFFIX-}
 else
-  pictures=$root/build/ui-gridfinity-review-pictures
+  pictures=$root/build/ui-gridfinity-review-pictures${UI_PASS_SUFFIX-}
 fi
 # The variants this run takes: every one in the -all run (in a folder of
 # its own, beside this one's in the same check), else the narrow window's
@@ -62,6 +73,12 @@ fail() {
   echo "FAIL $*" >&2
   exit 1
 }
+
+if [ -n "${TMPDIR:-}" ]; then
+  GRIDFINITY_REVIEW_WORK=$(mktemp -d "$TMPDIR/ui-gridfinity-review.XXXXXX") || exit 2
+  export GRIDFINITY_REVIEW_WORK
+  trap 'rm -rf -- "${GRIDFINITY_REVIEW_WORK:?}"' EXIT
+fi
 
 # The look's own failure pictures and kept logs apart from the pictures.
 if [ -n "${MITCAD_UI_LOG_DIR:-}" ]; then

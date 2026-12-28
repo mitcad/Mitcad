@@ -10,6 +10,9 @@
 //!   the faces it runs along. The continuity of the whole loop is kept,
 //!   single edges' where they have names; the points are kept. The crown
 //!   is left out (a loop in a plane is filled by the plane either way).
+//!   A loop of a sketch's 3D curves is a `boundary_surface` of the curves
+//!   the file saves for it (format 102, mitcad#7141); one saved by its
+//!   place among the sketch's loops alone is not mapped.
 //! - A stitch is a `stitch` of the bodies, the first keeping its name; a
 //!   tolerance of 0 (SolidCraft's own, from the bodies' size) is Mitcad's
 //!   own precision.
@@ -65,23 +68,22 @@ impl<K: Kernel> Importer<'_, '_, K> {
 
     fn patch(&mut self, f: &Feature, component: ComponentUid) -> MapResult {
         let p: k::Patch = f.typed()?;
-        // Loops of a sketch's 3D curves (format 52), which this import does
-        // not bring in.
-        if !p.profiles_3d.is_empty() {
-            return Err(NotMapped::Unmapped(
-                "it patches loops of a sketch's 3D curves, which this import does not bring in"
-                    .to_owned(),
-            ));
-        }
         let mut notes = Vec::new();
         let mut def = json!({"type": "patch"});
-        if let Some(sketch) = p.sketch {
+        let loops = self.loops_3d(&p, &mut notes)?;
+        // No regions picked beside 3D loops: only those.
+        let regions = loops.is_empty()
+            || !matches!(&p.profiles, k::ProfileSel::Indices { indices } if indices.is_empty());
+        if let Some(sketch) = p.sketch
+            && regions
+        {
             def["profiles"] = json!(self.profiles(sketch, &p.profiles)?);
         }
         if !p.edges.is_empty() {
             def["boundary"] = self.patch_boundary(f, component, &p, &mut notes)?;
         }
-        if def.get("profiles").is_none() && def.get("boundary").is_none() {
+        let planar = def.get("profiles").is_some() || def.get("boundary").is_some();
+        if !planar && loops.is_empty() {
             return Err("a patch needs a sketch region or a loop of edges".into());
         }
         if p.crown != 0.0 {
@@ -91,8 +93,60 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 p.crown
             ));
         }
-        self.add(&def, Some(&f.name), component)?;
+        if planar {
+            self.add(&def, Some(&f.name), component)?;
+        }
+        for (i, curves) in loops.iter().enumerate() {
+            let name = if planar || i > 0 {
+                format!("{} ({})", f.name, i + 1)
+            } else {
+                f.name.clone()
+            };
+            let def = json!({"type": "boundary_surface", "boundary": [curves]});
+            self.add(&def, Some(&name), component)?;
+        }
         Ok(Mapped::partial(notes))
+    }
+
+    /// The loops of a sketch's 3D curves a patch fills, by the curves saved
+    /// for each.
+    fn loops_3d(&self, p: &k::Patch, notes: &mut Vec<String>) -> Result<Vec<Value>, NotMapped> {
+        if p.profiles_3d.is_empty() {
+            return Ok(Vec::new());
+        }
+        let sketch = p.sketch.ok_or("its 3D loops name no sketch")?;
+        let made = self
+            .sketches
+            .get(&sketch)
+            .ok_or("the patch's sketch did not come in")?;
+        let spatial = made
+            .spatial
+            .as_ref()
+            .ok_or("the 3D curves of the patch's sketch did not come in")?;
+        let mut loops = Vec::new();
+        let mut used: Vec<&String> = Vec::new();
+        for (i, index) in p.profiles_3d.iter().enumerate() {
+            let saved = p
+                .loops_3d
+                .get(i)
+                .filter(|l| l.sketch == sketch && l.index == *index && !l.curves.is_empty());
+            let Some(saved) = saved else {
+                return Err(NotMapped::Unmapped(
+                    "a loop of a sketch's 3D curves it knows only by its number, which MitCad does not number the same way"
+                        .to_owned(),
+                ));
+            };
+            let path = spatial.path(&saved.curves)?;
+            loops.push(json!({"sketch": path["spatial_sketch"], "curves": path["curves"]}));
+            used.extend(&saved.curves);
+        }
+        if spatial.wires.iter().any(|w| !used.contains(&&w.id)) {
+            notes.push(
+                "its 3D loops are filled whole: an opening its sketch may draw inside one is not kept"
+                    .to_owned(),
+            );
+        }
+        Ok(loops)
     }
 
     /// The loop of a patch: the named edges at the picks, or the opening

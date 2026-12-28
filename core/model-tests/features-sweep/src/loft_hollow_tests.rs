@@ -120,6 +120,34 @@ fn two_rings_loft_into_one_body_with_the_openings_side() {
     assert_eq!(doc.status(ruled), Some(&FeatureStatus::Ok));
 }
 
+/// The rings as profiles of their circles (mitcad#7383: a 3D sketch's loop
+/// with a hole out of its sketch plane comes so): the opening too, not the
+/// refusal such sections gave before.
+#[test]
+fn rings_given_as_profiles_of_curves_loft_hollow() {
+    let mut doc = rings();
+    let ring = |sketch: &str| {
+        json!({"type": "profile_curves",
+               "entries": [{"sketch": sketch, "curves": ["c1", "c3"]}]})
+    };
+    let mut value = loft("F1", "F3", json!({}));
+    value["sections"] = json!([ring("F1"), ring("F3")]);
+    let uid = doc.add_feature(&def(value), None).unwrap().uid;
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+    assert_eq!(loft_count(&doc), 1);
+    let faces: Vec<String> = doc
+        .body_shape(BodyUid::new(uid, 0))
+        .expect("the hollow loft's body")
+        .faces
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    for name in ["side(c1)", "side(c3)"] {
+        let name = format!("{uid}:{name}");
+        assert!(faces.contains(&name), "{name} in {faces:?}");
+    }
+}
+
 #[test]
 fn editing_either_outline_lofts_again() {
     let mut doc = rings();

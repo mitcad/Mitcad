@@ -18,6 +18,7 @@
 //! [`SheetCurves`], [`check_sheet_inputs`]).
 
 use super::extrude::{Operation, ProfileRef, check_profiles};
+use super::geom_ref::PathRef;
 use super::path::{self, SketchCurves};
 use super::sheet_curves::SheetCurves;
 use super::{BodyChange, CheckContext, EvalContext, FeatureOutput};
@@ -27,6 +28,14 @@ use crate::sweeps::PathCurve;
 
 /// The roles of a sweep's caps, which its surface leaves out.
 pub(crate) const CAPS: &[&str] = &["start", "end", "mid"];
+
+/// The curves of a surface sweep to check.
+#[derive(Clone, Copy)]
+pub(crate) enum SweptInput<'a> {
+    Sketch(&'a SketchCurves),
+    /// Curves Replace Component marked (mitcad#7068), of no sketch.
+    Replaced(&'a PathRef),
+}
 
 /// Checks the inputs of a surface sweep (`what`: "extrusion"): a new body
 /// or component, profiles or curves of one sketch; without `surface`, no
@@ -38,7 +47,7 @@ pub(crate) fn check_inputs(
     surface: bool,
     operation: Operation,
     profiles: &[ProfileRef],
-    curves: Option<&SketchCurves>,
+    curves: Option<SweptInput<'_>>,
     what: &str,
     in_space: bool,
 ) -> Result<(), String> {
@@ -59,6 +68,11 @@ pub(crate) fn check_inputs(
     if !profiles.is_empty() {
         check_profiles(ctx, profiles)?;
     }
+    let curves = match curves {
+        Some(SweptInput::Replaced(path)) => return path.check(ctx),
+        Some(SweptInput::Sketch(curves)) => Some(curves),
+        None => None,
+    };
     if let Some(curves) = curves {
         // A 3D sketch's in its sketch plane too (mitcad#1550); `in_space`
         // (a surface extrusion along a direction of its own) its reference
@@ -98,7 +112,7 @@ pub(crate) fn check_sheet_inputs(
                 surface,
                 operation,
                 profiles,
-                Some(curves),
+                Some(SweptInput::Sketch(curves)),
                 what,
                 in_space,
             );

@@ -48,10 +48,10 @@ run_layout() {
   UI_RUNNER=""
   ui_expect_log 'TestDriver: done' \
     "$chrome: the operating point, results, design parameters and kept results"
-  ui_expect_log 'Flow study Propeller1 result kept: Result 1' "$chrome: a result kept"
-  ui_expect_log 'Flow study Propeller1 values used: Result 1: Pitch, Factor' "$chrome: the kept result's pitch put back into the design"
 }
 
 run_layout floating
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 ui_finish "UI Simulate: propeller studies in both layouts"

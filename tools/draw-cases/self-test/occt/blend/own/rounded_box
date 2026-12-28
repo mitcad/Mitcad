@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT
+# A cube of 10 with one edge rounded by 2: passes, and opens a view as OCCT's
+# cases do, which must do nothing.
+smallview
+fit
+blend result b 2 b_1
+puts [vprops result]

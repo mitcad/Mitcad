@@ -243,41 +243,34 @@ box or a cylinder about the notch shares no solid with the hollow itself
 in OCCT's common there (as the notched plate's own commons with the small
 boxes of patch 4066's case). Patch 4171's case uses the two boxes of lab
 case 4044 beside the notch instead, which do not cross the side's 1e-4
-sliver; geometry.port.4180 compares q10's inner rounding in those two
-boxes with the full round less the outer rounding's take (mitcad#4230),
-and so does the lab case's q10 "notch" row: on the chain with 4171 they
-agree to 3e-8 in both boxes. That is the identity patch 4171's case checks on the hand-built hollow
-(the full round as each rounding's take), so the two agree where both
-run.
+sliver; the lab case's q10 "notch" row compares q10's inner rounding in those
+two boxes with the full round less the outer rounding's take (mitcad#4230): on
+the chain with 4171 they agree to 3e-8 in both boxes. That is the identity
+patch 4171's case checks on the hand-built hollow (the full round as each
+rounding's take), so the two agree where both run.
 
 ## Reports and tests
 
 - geometry.port.4043 (geometry/tests/port/p4043-rim-full-round-parting-round-a-notch.cpp,
-  OCCT alone): the stadium's rim and the spline plate's rim with the notch
-  3 and 20 mm from the closing point, rounded 0.1 on both chains as MitCad
-  builds it: one valid solid each, near the notch the walls less each
-  rounding's take, along the rim the un-notched hollow's full round; the
-  un-notched stadium's two loops: one valid solid, the walls less each
-  loop's take.
+  OCCT alone): the stadium's rim rounded 0.1 on both chains as MitCad builds
+  it: one valid solid, each chain alone too, near the notch and in the whole
+  the walls less each rounding's take; the un-notched stadium's two loops: one
+  valid solid, the walls less each loop's take.
 - The lab case `4043-rim-full-round-parting-round-a-notch` (the same
   bodies with DRAW's `mitcadblend`).
 - geometry.port.4171 (geometry/tests/port/p4171-rim-full-round-at-the-closing-point.cpp,
   OCCT alone): the spline plate's rim with the notch 1e-4 from the closing
-  point, hollowed by hand and by the offset, rounded 0.1 on both chains as
-  MitCad builds it: one valid solid each with no more self-interferences
-  than the hollow, along the rim the un-notched hollow's full round, by
-  the notch the walls less each rounding's take (by hand) and the
-  hand-built result (by the offset).
+  point, hollowed by hand, rounded 0.1 on both chains as MitCad builds it: one
+  valid solid with no more self-interferences than the hollow, along the rim
+  and by the notch the hollow's walls less each rounding's take; the inner
+  edges alone one valid solid too. The hollow by the offset:
+  core.notched_plate_hollow_rim.
 - The lab case `4171-rim-full-round-stripes-part-at-other-points` (the same
   bodies, and the notch 3 mm away, with `mitcadblend`).
 - geometry.port.4180 (geometry/tests/port/p4180-rim-inner-rounding-alone-round-a-notch.cpp,
-  OCCT alone): the stadium's rim and the spline plate's rim with the notch
-  1e-4, 3 and 20 mm from the closing point, the inner edges alone rounded
-  0.1 as MitCad builds it: one valid solid each, the top's curves of
-  different wires apart for the 2D intersector; near the notch the full
-  round less the outer rounding's take (at 1e-4 in patch 4171's two boxes
-  beside the notch), for the stadium in the whole too; along the spline
-  plate's rim the un-notched hollow's inner loop rounded 0.1.
+  OCCT alone): the 2D intersector on the spline plate's outline against its
+  offsets by 0.1 and -0.1 (apart: nothing), against the -0.1 offset moved 0.2
+  across and against itself (intersections).
 - The lab case `4180-rim-inner-rounding-alone-round-a-notch` (the same
   bodies with DRAW's `mitcadblend`; at 1e-4 the same two boxes beside the
   notch).

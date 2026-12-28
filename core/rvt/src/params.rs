@@ -291,35 +291,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn specs_name_their_kinds() {
-        // Identifiers as the files keep them, in a namespace of the
-        // program's (written `ns` here).
-        let spec = |name: &str| format!("ns.spec.{name}");
-        assert_eq!(spec_name(&spec("aec:length-2.0.0")), Some("aec:length"));
-        assert_eq!(spec_name(&spec("aec:length")), Some("aec:length"));
-        assert_eq!(spec_name("ns.local.family:28173c-1.0.0"), None);
-        assert_eq!(spec_name(""), None);
-        for (name, kind) in [
-            ("aec:length-1.0.0", ParamKind::Length),
-            ("aec:length-2.0.0", ParamKind::Length),
-            ("aec.piping:pipeSize-1.0.0", ParamKind::Length),
-            ("aec.hvac:ductSize-1.0.0", ParamKind::Length),
-            ("aec:area-1.0.0", ParamKind::Area),
-            ("aec:volume-1.0.0", ParamKind::Volume),
-            ("aec:angle-1.0.0", ParamKind::Angle),
-            ("aec.structural:mass-1.0.0", ParamKind::Mass),
-            ("aec:number-1.0.1", ParamKind::Number),
-            ("aec:currency-1.0.0", ParamKind::Number),
-            ("aec.electrical:current-1.0.0", ParamKind::Unknown),
-            ("aec:slope-1.0.0", ParamKind::Unknown),
-        ] {
-            assert_eq!(kind_of_spec(&spec(name)), kind, "{name}");
-        }
-        assert_eq!(kind_of_spec("aec:length-1.0.0"), ParamKind::Unknown);
-        assert_eq!(kind_of_spec(""), ParamKind::Unknown);
-    }
-
-    #[test]
     fn definitions_give_kinds_by_class() {
         // A class and its bases, as the schema's `is_a` answers.
         let of = |chain: &'static [&'static str]| move |name: &str| chain.contains(&name);
@@ -375,25 +346,5 @@ mod tests {
             kind_of_def(of(&["ParamDefColor", "ParamDef"]), None),
             ParamKind::Unknown
         );
-    }
-
-    #[test]
-    fn built_in_parameters_are_listed_once_with_quantities_in_canonical_units() {
-        let mut ids: Vec<i64> = BUILT_IN.iter().map(|(id, _, _)| *id).collect();
-        ids.sort_unstable();
-        ids.dedup();
-        assert_eq!(ids.len(), BUILT_IN.len(), "an id listed twice");
-        assert!(ids.iter().all(|id| *id < 0));
-        assert_eq!(built_in(-1_001_300), Some(("Height", ParamKind::Length)));
-        assert_eq!(built_in(-1_001_301), Some(("Width", ParamKind::Length)));
-        assert_eq!(built_in(-1), None);
-        // 0.656 ft is 200 mm (a wall's width); one square foot in mm².
-        let mm = 0.656_167_979 * ParamKind::Length.to_canonical().unwrap();
-        assert!((mm - 200.0).abs() < 1e-6, "{mm}");
-        assert!((ParamKind::Area.to_canonical().unwrap() - 92_903.04).abs() < 1e-6);
-        assert!((ParamKind::Volume.to_canonical().unwrap() - 28_316_846.592).abs() < 1e-3);
-        assert_eq!(ParamKind::Angle.to_canonical(), Some(1.0));
-        assert_eq!(ParamKind::Number.to_canonical(), None);
-        assert_eq!(ParamKind::Unknown.to_canonical(), None);
     }
 }

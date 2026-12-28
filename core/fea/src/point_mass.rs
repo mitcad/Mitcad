@@ -15,7 +15,9 @@
 //! the Sherman–Morrison–Woodbury formula ([`Pencil`]; Golub and Van Loan,
 //! "Matrix Computations", section 2.1.4). Its negative eigenvalues, which
 //! tell that no mode was missed, follow from the factor's by Haynsworth's
-//! inertia additivity (1968).
+//! inertia additivity (1968). The softening of a turning prestress
+//! ([`Turning`]) goes through the same formula: it takes rows of the same
+//! kind from `K`. A turning mass' own inertia adds no stiffness there.
 
 use mitcad_vec3::{self as v3, Vec3};
 
@@ -135,6 +137,60 @@ pub(crate) fn pulls(loads: &[Load], acting: &Load) -> Result<Vec<CarriedLoad>, F
     Ok(pulls)
 }
 
+/// What the rotations of a load case take from the stiffness (mitcad#6634).
+/// In the turning frame a mass that moves by `u` away from the axis is
+/// pulled out by `ρ ω² u` more, so the stiffness loses `ω² M` across the
+/// axis (W. Carnegie, Journal of Mechanical Engineering Science 1(3),
+/// 1959). The Coriolis force is not in it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Turning {
+    /// `Σ ω² (I − a aᵀ)` over the rotations about unit axes `a`.
+    pub(crate) by: [Vec3; 3],
+}
+
+impl Turning {
+    /// Of a load case's loads with their factors; none when it turns
+    /// nothing.
+    pub(crate) fn of(loads: &[Load], case: &[(usize, f64)]) -> Option<Self> {
+        let mut by = [[0.0; 3]; 3];
+        for (load, factor) in case {
+            let LoadKind::Rotation { axis, speed } = &loads[*load].kind else {
+                continue;
+            };
+            let Some(a) = v3::unit(axis.direction) else {
+                continue;
+            };
+            let squared = factor * speed * speed;
+            for i in 0..3 {
+                for j in 0..3 {
+                    let own = if i == j { 1.0 } else { 0.0 };
+                    by[i][j] += squared * (own - a[i] * a[j]);
+                }
+            }
+        }
+        by.iter()
+            .flatten()
+            .any(|v| *v != 0.0)
+            .then_some(Self { by })
+    }
+
+    /// What it adds to an element's stiffness, from its mass `m_ab`
+    /// ([`crate::dynamics::mass`]).
+    pub(crate) fn element(&self, mass: &[[f64; 10]; 10]) -> [[f64; 30]; 30] {
+        let mut k = [[0.0; 30]; 30];
+        for a in 0..10 {
+            for b in 0..10 {
+                for i in 0..3 {
+                    for j in 0..3 {
+                        k[3 * a + i][3 * b + j] = -mass[a][b] * self.by[i][j];
+                    }
+                }
+            }
+        }
+        k
+    }
+}
+
 /// The point masses' part of a mass matrix as its rows: nodal fields `f`
 /// with `uᵀ M_p u = Σ (Σ f · u)²`.
 #[derive(Clone, Debug, Default)]
@@ -143,9 +199,17 @@ pub(crate) struct PointMasses {
     pub(crate) fields: Vec<Vec<Vec3>>,
     /// Each row on the equations.
     rows: Vec<Vec<f64>>,
+    /// What a turning prestress takes from the stiffness, `Σ s r rᵀ`: each
+    /// row with its sign `s`.
+    softening: Vec<(f64, Vec<f64>)>,
 }
 
 impl PointMasses {
+    /// Whether there is any.
+    pub(crate) fn any(&self) -> bool {
+        !self.rows.is_empty()
+    }
+
     /// The point masses among `loads`; `on_equations` gives a nodal field's
     /// part on each equation.
     pub(crate) fn of(
@@ -198,9 +262,58 @@ impl PointMasses {
         Ok(masses)
     }
 
-    /// Whether there is any.
-    pub(crate) fn any(&self) -> bool {
-        !self.rows.is_empty()
+    /// Takes from the stiffness what `turning` does to the point masses
+    /// among `loads`.
+    pub(crate) fn soften(
+        &mut self,
+        mesh: &Mesh,
+        loads: &[Load],
+        turning: &Turning,
+        on_equations: &dyn Fn(&[Vec3]) -> Vec<f64>,
+    ) -> Result<(), FeaError> {
+        let flat: Vec<f64> = turning.by.iter().flatten().copied().collect();
+        let (values, vectors) = symmetric_eigen(&flat, 3);
+        let largest = values.iter().fold(0.0, |m: f64, v| m.max(v.abs()));
+        for load in loads {
+            let LoadKind::PointMass {
+                faces, point, mass, ..
+            } = &load.kind
+            else {
+                continue;
+            };
+            for (value, vector) in values.iter().zip(&vectors) {
+                if value.abs() <= 1e-12 * largest {
+                    continue;
+                }
+                let axis = [vector[0], vector[1], vector[2]];
+                let mut field = vec![[0.0; 3]; mesh.nodes.len()];
+                remote(
+                    mesh,
+                    &load.name,
+                    faces,
+                    *point,
+                    v3::scale(axis, (mass * value.abs()).sqrt()),
+                    [0.0; 3],
+                    &mut Out::Nodes(&mut field),
+                )?;
+                self.softening.push((value.signum(), on_equations(&field)));
+            }
+        }
+        Ok(())
+    }
+
+    /// What is taken from the sparse part of `K − shift · M`, `Σ s r rᵀ`:
+    /// each row `r` with its sign `s`.
+    fn taken(&self, shift: f64) -> Vec<(f64, Vec<f64>)> {
+        let mut taken = self.softening.clone();
+        if shift != 0.0 {
+            let size = shift.abs().sqrt();
+            taken.extend(self.rows.iter().map(|row| {
+                let scaled = row.iter().map(|v| size * v).collect();
+                (shift.signum(), scaled)
+            }));
+        }
+        taken
     }
 
     /// Adds `M_p x` to `y`.
@@ -218,17 +331,17 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
-/// `K − σ (M + R Rᵀ)` solved with the factor of `K − σ M`.
+/// `A − U D Uᵀ` solved with the factor of `A = K − σ M`, `U` the rows and `D`
+/// the signs of [`PointMasses::taken`].
 pub(crate) struct Pencil {
     factor: SparseLdlt,
-    shift: f64,
-    masses: Vec<Vec<f64>>,
-    /// The factor's solutions of the masses' rows.
+    rows: Vec<Vec<f64>>,
+    /// The factor's solutions of the rows.
     solved: Vec<Vec<f64>>,
-    /// The inverse of `S = I − σ Rᵀ (K − σ M)⁻¹ R`, by rows.
+    /// The inverse of `S = D − Uᵀ A⁻¹ U`, by rows.
     inverse: Vec<f64>,
-    /// The negative eigenvalues of `S`.
-    negative: usize,
+    /// The negative eigenvalues of `S`, and those of `D`.
+    negative: (usize, usize),
 }
 
 impl Pencil {
@@ -241,26 +354,27 @@ impl Pencil {
     ) -> Result<Self, FeaError> {
         let mut pencil = Self {
             factor,
-            shift,
-            masses: Vec::new(),
+            rows: Vec::new(),
             solved: Vec::new(),
             inverse: Vec::new(),
-            negative: 0,
+            negative: (0, 0),
         };
-        if shift == 0.0 || !masses.any() {
+        let (signs, rows): (Vec<f64>, Vec<Vec<f64>>) = masses.taken(shift).into_iter().unzip();
+        if rows.is_empty() {
             return Ok(pencil);
         }
-        pencil.masses.clone_from(&masses.rows);
-        for row in &pencil.masses {
+        pencil.rows = rows;
+        for row in &pencil.rows {
             pencil.solved.push(pencil.factor.solve(row, control)?);
         }
-        let k = pencil.masses.len();
+        let k = pencil.rows.len();
         let mut s = vec![0.0; k * k];
         for i in 0..k {
             for j in 0..k {
-                let both = dot(&pencil.masses[i], &pencil.solved[j])
-                    + dot(&pencil.masses[j], &pencil.solved[i]);
-                s[i * k + j] = f64::from(u8::from(i == j)) - shift * both / 2.0;
+                let both = dot(&pencil.rows[i], &pencil.solved[j])
+                    + dot(&pencil.rows[j], &pencil.solved[i]);
+                let sign = if i == j { signs[i] } else { 0.0 };
+                s[i * k + j] = sign - both / 2.0;
             }
         }
         let (values, vectors) = symmetric_eigen(&s, k);
@@ -273,7 +387,10 @@ impl Pencil {
                 component: 0,
             });
         }
-        pencil.negative = values.iter().filter(|v| **v < 0.0).count();
+        pencil.negative = (
+            values.iter().filter(|v| **v < 0.0).count(),
+            signs.iter().filter(|v| **v < 0.0).count(),
+        );
         pencil.inverse = vec![0.0; k * k];
         for (value, vector) in values.iter().zip(&vectors) {
             for i in 0..k {
@@ -288,10 +405,10 @@ impl Pencil {
     /// The solution for the right-hand side `b`.
     pub(crate) fn solve(&self, b: &[f64], control: &Control) -> Result<Vec<f64>, FeaError> {
         let mut x = self.factor.solve(b, control)?;
-        let k = self.masses.len();
-        let along: Vec<f64> = self.masses.iter().map(|row| dot(row, &x)).collect();
+        let k = self.rows.len();
+        let along: Vec<f64> = self.rows.iter().map(|row| dot(row, &x)).collect();
         for (i, solved) in self.solved.iter().enumerate() {
-            let share: f64 = self.shift * dot(&self.inverse[i * k..(i + 1) * k], &along);
+            let share: f64 = dot(&self.inverse[i * k..(i + 1) * k], &along);
             for (value, w) in x.iter_mut().zip(solved) {
                 *value += share * w;
             }
@@ -301,10 +418,7 @@ impl Pencil {
 
     /// The pencil's negative eigenvalues, when the factor has `negative`.
     pub(crate) fn negative(&self, negative: usize) -> usize {
-        if self.shift > 0.0 {
-            negative + self.negative
-        } else {
-            negative.saturating_sub(self.negative)
-        }
+        let (of_s, of_d) = self.negative;
+        (negative + of_s).saturating_sub(of_d)
     }
 }

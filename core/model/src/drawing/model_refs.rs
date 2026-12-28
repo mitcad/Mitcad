@@ -18,6 +18,7 @@ use super::def::{
     LocalSection, Subject, SubjectBody,
 };
 use super::hatch_def::HatchChoice;
+use super::instructions_def::Instructions;
 use super::review_def::SubjectScope;
 use super::shared::Shared;
 use crate::features::OccurrencePath;
@@ -222,6 +223,8 @@ fn picked<'a>(pick: &'a mut ViewPick, out: &mut Vec<ModelRef<'a>>) {
         bend,
         crossing,
         along: _,
+        // A leg of the view's own section line.
+        leg: _,
     } = pick;
     out.push(ModelRef {
         body: Some(body),
@@ -284,8 +287,9 @@ fn of_view<'a>(view: &'a mut DrawingView, out: &mut Vec<ModelRef<'a>>) {
         rotation: _,
         sketch,
         lines,
-        // An explode view, by its name.
+        // An explode view, by its name, and its step.
         explode: _,
+        explode_step_id: _,
         hidden: _,
         scope,
         frame: _,
@@ -298,6 +302,8 @@ fn of_view<'a>(view: &'a mut DrawingView, out: &mut Vec<ModelRef<'a>>) {
         model_space_number: _,
         hidden_placements,
         show_zone: _,
+        sheet_scale: _,
+        given_direction: _,
     } = view;
     match subject {
         Some(Subject::Occurrence { occurrence }) => {
@@ -374,6 +380,7 @@ fn of_view<'a>(view: &'a mut DrawingView, out: &mut Vec<ModelRef<'a>>) {
             pattern: _,
             shown: _,
             color: _,
+            plain: _,
         } = line;
         out.push(ModelRef {
             edge: edge.as_mut(),
@@ -433,7 +440,14 @@ impl DrawingSheet {
             // Views of another design's drawing, by its file.
             linked: _,
             drawn_annotations: _,
+            // Inspection items name annotations and views, not the model.
+            inspection: _,
             links,
+            // A page of assembly instructions names its own items.
+            page: _,
+            // Other sheets' views, named there; taken over from them again
+            // once the drawing is changed (`Drawing::link_sheets`).
+            elsewhere: _,
         } = self;
         let mut out = Vec::new();
         for view in views {
@@ -465,6 +479,31 @@ impl DrawingSheet {
     }
 }
 
+impl Instructions {
+    /// Every place where the instructions name the model (mitcad#7285), to
+    /// change in place.
+    pub(crate) fn model_refs(&mut self) -> Vec<ModelRef<'_>> {
+        let Self {
+            explode: _,
+            size: _,
+            orientation: _,
+            steps_per_page: _,
+            parts_page: _,
+            cover: _,
+            words: _,
+            steps: _,
+            bodies,
+            unplaced,
+            hidden,
+        } = self;
+        let mut out = Vec::new();
+        for body in bodies.iter_mut().chain(unplaced).chain(hidden) {
+            recorded(body, &mut out);
+        }
+        out
+    }
+}
+
 impl CutSheet {
     /// Every place where the cut sheet names the model, to change in place.
     pub(crate) fn model_refs(&mut self) -> Vec<ModelRef<'_>> {
@@ -474,8 +513,19 @@ impl CutSheet {
             parts,
             kerf: _,
             cutting: _,
+            kerf_from_rules: _,
+            spacing: _,
+            edge: _,
+            grain: _,
+            offcut,
+            nested: _,
         } = self;
         let mut out = Vec::new();
+        // The offcut's sketch (mitcad#7222).
+        if let Some(offcut) = offcut {
+            let super::cut_sheet_def::CutOffcut { sketch, region: _ } = offcut;
+            out.push(ModelRef::feature(sketch));
+        }
         for part in parts {
             let CutPart {
                 id: _,
@@ -486,6 +536,7 @@ impl CutSheet {
                 rotation: _,
                 flat: _,
                 marks,
+                grain: _,
             } = part;
             out.push(ModelRef {
                 body: Some(body),
@@ -523,6 +574,9 @@ impl Drawing {
         }
         if let Some(cut) = &mut self.cut_sheet {
             changed |= each(cut.model_refs());
+        }
+        if let Some(instructions) = &mut self.instructions {
+            changed |= each(instructions.model_refs());
         }
         changed
     }
@@ -583,9 +637,11 @@ mod tests {
                            "first": {"on": "view", "view": 1, "pick": pick(edge)},
                            "second": {"on": "sheet", "at": [0, 0]}}],
             }],
-            "cut_sheet": {"width": 100, "height": 100, "parts": [
+            "cut_sheet": {"width": 100, "height": 100,
+                          "offcut": {"sketch": "F2", "region": "r{c1}"}, "parts": [
                 of(json!({"id": 1, "place": [0, 0], "face": "F2:side(c1)",
                           "marks": [{"sketch": "F2", "kind": "engrave"}]}))]},
+            "instructions": {"explode": "Explode1", "bodies": [body], "unplaced": [body]},
         }))
         .unwrap()
     }

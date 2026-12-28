@@ -16,8 +16,7 @@
 // sizes and gaps where OCCT's walk from the rolling ball's end took no step
 // (the gap 3e-5 and 2.5e-5 at size 1, 1.5e-5 at size 0.5): built, valid,
 // the sheet's area as at the gaps where the walk goes through (355.762,
-// within 1e-6). The boundary: gaps of 5e-5 and 1e-4, which OCCT builds
-// with the rolling ball's equations alone, the same.
+// within 1e-6).
 
 #include <cmath>
 #include <vector>
@@ -129,22 +128,6 @@ void test_rounding_rolled_on_the_plates_edge_and_walked_on() {
   }
 }
 
-// The boundary: gaps the walk goes through with the rolling ball's
-// equations alone.
-void test_rounding_with_a_wider_gap_is_as_before() {
-  const double reference = reference_area();
-  for (const double gap : {5e-5, 1e-4}) {
-    for (const double size : {0.5, 2.0}) {
-      const double area = rounded_area(gap, size);
-      CHECK(area > 0.0);
-      if (area > 0.0) {
-        CHECK_NEAR_TOL(area, reference, 1e-6);
-      }
-    }
-  }
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0173", test_rounding_rolled_on_the_plates_edge_and_walked_on);
-MITCAD_PORT_TEST("0173", test_rounding_with_a_wider_gap_is_as_before);

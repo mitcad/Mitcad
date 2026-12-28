@@ -21,24 +21,24 @@ use mitcad_model::testing::MockKernel;
 use super::purchased_items_tests::{case, command, query};
 
 /// The parts list's purchased rows of a view (`list`, `parts`): (the
-/// row's designation, its component's name) → quantity.
+/// row's designation, its component's name) → quantity. Each is listed in
+/// one row.
 pub(super) fn rows(doc: &Document<MockKernel>, view: &str) -> BTreeMap<(String, String), u64> {
-    query(doc, json!({"query": "parts_list", "view": view}))["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|r| r["purchased"] == true)
-        .map(|r| {
-            let uid: ComponentUid = r["component"].as_str().unwrap().parse().unwrap();
-            (
-                (
-                    r["designation"].as_str().unwrap().to_owned(),
-                    doc.assembly().name(uid),
-                ),
-                r["quantity"].as_u64().unwrap(),
-            )
-        })
-        .collect()
+    let list = query(doc, json!({"query": "parts_list", "view": view}))["rows"].clone();
+    let mut rows = BTreeMap::new();
+    for r in list.as_array().unwrap() {
+        if r["purchased"] != true {
+            continue;
+        }
+        let uid: ComponentUid = r["component"].as_str().unwrap().parse().unwrap();
+        let key = (
+            r["designation"].as_str().unwrap().to_owned(),
+            doc.assembly().name(uid),
+        );
+        let before = rows.insert(key, r["quantity"].as_u64().unwrap());
+        assert!(before.is_none(), "{view}: a second row of {r} in {list}");
+    }
+    rows
 }
 
 pub(super) fn row(designation: &str, component: &str) -> (String, String) {

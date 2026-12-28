@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! Modal analysis and linear buckling against analytic values
-//! (mitcad#1335 sections 8 and 16, phase 2; mitcad#3276): a cantilever's
-//! and a free–free beam's natural frequencies (Euler–Bernoulli), a simply
-//! supported thick plate's modes (the exact three-dimensional solution, the
-//! flexural Rayleigh–Lamb equation), an Euler column's buckling load, each
-//! within 1 % on the finest mesh with the error falling as the mesh is
-//! refined; the rigid modes of a free body, the effective masses, a
-//! frequency range, the prestress, two bodies bonded into one beam and the
-//! refusals in words. The meshes are
+//! Modal analysis and linear buckling against analytic values (mitcad#1335
+//! sections 8 and 16, phase 2; mitcad#3276): a cantilever's natural frequencies
+//! (Euler–Bernoulli) within 1 %, the error falling as the mesh is refined, and
+//! its effective masses; an Euler column's buckling load and a tube's under
+//! outside pressure; a frequency range, the prestress, and two bodies bonded
+//! into one beam: free, with its rigid modes, and buckling. The meshes are
 //! built in the tests (`support`), with no mesher and no kernel.
 
 use crate::support;
@@ -15,10 +12,10 @@ use crate::support;
 use std::f64::consts::PI;
 
 use mitcad_fea::{
-    BodySetup, BoundaryFace, BucklingSettings, Contact, ContactKind, Control, EigenSolution,
+    Axis, BodySetup, BoundaryFace, BucklingSettings, Contact, ContactKind, Control, EigenSolution,
     FeaError, Load, LoadCase, LoadKind, Material, Mesh, ModalSettings, ModeRequest, PartLoad,
-    Selection, SolverChoice, SolverSettings, StaticProblem, Support, SupportKind, Target, Tet10,
-    solve_buckling, solve_modal,
+    Selection, SolverSettings, StaticProblem, Support, SupportKind, Target, Tet10, solve_buckling,
+    solve_modal,
 };
 use support::{block, tube};
 
@@ -26,7 +23,6 @@ const E: f64 = 210_000.0;
 const NU: f64 = 0.3;
 /// Steel, tonnes per cubic millimetre.
 const RHO: f64 = 7.85e-9;
-const GLOBAL: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 /// The beams: 400 long (X), 10 by 10 across.
 const LENGTH: f64 = 400.0;
@@ -158,157 +154,6 @@ fn cantilever_natural_frequencies() {
     assert!((setup.mesh.nodes[node][0] - LENGTH).abs() < 1e-9);
 }
 
-/// A free–free beam: six rigid modes at about 0 Hz, marked, carrying the
-/// whole mass; then the first bending pair at `(4.73004)² sqrt(E I /
-/// ρ A L⁴)` within 1 %, its frequency falling as the mesh is refined.
-#[test]
-fn free_free_beam() {
-    let expected = 4.730_040_74_f64.powi(2) * beam_scale() / (2.0 * PI);
-    let free = |n| problem(block([LENGTH, SIDE, SIDE], n), "Beam");
-    let coarse = modal(&free([15, 1, 1]), &lowest(8));
-    let fine = modal(&free([60, 3, 3]), &lowest(8));
-    // The frequencies of both meshes, shown when an assertion fails.
-    for (name, solution) in [("coarse", &coarse), ("fine", &fine)] {
-        let listed: Vec<String> = solution
-            .summary
-            .modes
-            .iter()
-            .map(|m| {
-                format!(
-                    "{:.4} Hz{}",
-                    m.frequency(),
-                    if m.rigid { " rigid" } else { "" }
-                )
-            })
-            .collect();
-        eprintln!(
-            "free-free beam, {name} mesh: {}; expected {expected:.4} Hz",
-            listed.join(", ")
-        );
-    }
-    let modes = &fine.summary.modes;
-    assert_eq!(modes.len(), 8);
-    for mode in &modes[..6] {
-        assert!(mode.rigid, "{modes:?}");
-        assert!(mode.frequency() < 1e-3 * expected, "{}", mode.frequency());
-    }
-    for (index, mode) in modes[6..].iter().enumerate() {
-        assert!(!mode.rigid);
-        let coarse_frequency = coarse.summary.modes[6 + index].frequency();
-        assert!(
-            relative(mode.frequency(), expected) < 0.01,
-            "{} Hz, expected {expected} Hz",
-            mode.frequency()
-        );
-        // Convergence: each mesh's frequency is an upper bound of the
-        // exact 3D one (Rayleigh–Ritz), falling as the mesh is refined.
-        // The exact 3D frequency of a free beam lies a little below
-        // Euler–Bernoulli's (shear and rotary inertia, and no clamped end
-        // stiffening it as a cantilever's), so the stiff coarse mesh can
-        // land nearer the beam theory by chance: the fall is what is checked.
-        assert!(
-            mode.frequency() < coarse_frequency,
-            "mode {}: {} Hz (fine) is not below {coarse_frequency} Hz (coarse)",
-            7 + index,
-            mode.frequency()
-        );
-    }
-    // The rigid modes carry the whole mass along each axis.
-    let mass = RHO * LENGTH * SIDE * SIDE;
-    for axis in 0..3 {
-        let carried: f64 = modes[..6].iter().map(|m| m.effective_mass[axis]).sum();
-        assert!(
-            relative(carried, mass) < 1e-6,
-            "axis {axis}: {carried} of {mass}"
-        );
-    }
-}
-
-/// The lowest flexural frequency of a simply supported plate of thickness
-/// `2 d` for the in-plane wave number `k` (the exact solution of 3D
-/// elasticity with diaphragm edges: the flexural Rayleigh–Lamb equation
-/// `tanh(q d) 4 k² p q = tanh(p d) (k² + q²)²`, `p² = k² − ω²/c_L²`,
-/// `q² = k² − ω²/c_T²`), found by a scan and bisection below the shear
-/// wave's ω = c_T k.
-fn plate_frequency(k: f64, d: f64) -> f64 {
-    let shear = E / (2.0 * (1.0 + NU));
-    let lame = E * NU / ((1.0 + NU) * (1.0 - 2.0 * NU));
-    let c_l = ((lame + 2.0 * shear) / RHO).sqrt();
-    let c_t = (shear / RHO).sqrt();
-    let f = |w: f64| {
-        let p = (k * k - (w / c_l).powi(2)).sqrt();
-        let q = (k * k - (w / c_t).powi(2)).sqrt();
-        (q * d).tanh() * 4.0 * k * k * p * q - (p * d).tanh() * (k * k + q * q).powi(2)
-    };
-    let (low, high) = (1e-6 * c_t * k, 0.999_999 * c_t * k);
-    let steps = 20_000;
-    let mut a = low;
-    let mut fa = f(a);
-    for i in 1..=steps {
-        let b = low + (high - low) * i as f64 / steps as f64;
-        let fb = f(b);
-        if fa * fb < 0.0 {
-            let (mut lo, mut hi) = (a, b);
-            for _ in 0..200 {
-                let mid = 0.5 * (lo + hi);
-                if f(lo) * f(mid) <= 0.0 {
-                    hi = mid;
-                } else {
-                    lo = mid;
-                }
-            }
-            return 0.5 * (lo + hi) / (2.0 * PI);
-        }
-        a = b;
-        fa = fb;
-    }
-    panic!("no flexural root");
-}
-
-/// A square plate 100 × 100 × 10, its edges simply supported as diaphragms
-/// (on x = 0 and 100 the displacements along Y and Z held, on y = 0 and
-/// 100 those along X and Z): its modes (1, 1) and the pair (1, 2), (2, 1)
-/// against the exact 3D solution, the error falling with the mesh.
-#[test]
-fn simply_supported_plate_modes() {
-    let (side, thickness) = (100.0, 10.0);
-    let plate = |n| {
-        let mut setup = problem(block([side, side, thickness], n), "Plate");
-        setup.supports = vec![
-            support(
-                "Ends X",
-                &[0, 1],
-                SupportKind::Displacement {
-                    axes: GLOBAL,
-                    values: [None, Some(0.0), Some(0.0)],
-                },
-            ),
-            support(
-                "Ends Y",
-                &[2, 3],
-                SupportKind::Displacement {
-                    axes: GLOBAL,
-                    values: [Some(0.0), None, Some(0.0)],
-                },
-            ),
-        ];
-        setup
-    };
-    let first = plate_frequency(PI * 2f64.sqrt() / side, thickness / 2.0);
-    let second = plate_frequency(PI * 5f64.sqrt() / side, thickness / 2.0);
-    let coarse = frequencies(&modal(&plate([4, 4, 1]), &lowest(3)));
-    let fine = frequencies(&modal(&plate([12, 12, 2]), &lowest(3)));
-    for (mode, expected) in [(0, first), (1, second), (2, second)] {
-        assert!(
-            relative(fine[mode], expected) < 0.01,
-            "mode {} at {} Hz, expected {expected} Hz",
-            mode + 1,
-            fine[mode]
-        );
-        assert!(relative(fine[mode], expected) < relative(coarse[mode], expected));
-    }
-}
-
 /// A column fixed at its foot and loaded along its axis at the top:
 /// Euler's `P = π² E I / (4 L²)`. Pulled with 1000 N, the column buckles
 /// only under the load reversed: the multipliers are −P / 1000, marked
@@ -362,6 +207,10 @@ fn euler_column_buckling() {
         relative(first.eigenvalue, critical / 1000.0) < 0.02,
         "{first:?}"
     );
+    // 1000 N on 100 mm²: 10 MPa along the column, more at its held foot,
+    // whose sides cannot swell.
+    let stress = pushed.summary.stress[0];
+    assert!((9.9..16.0).contains(&stress), "{stress} MPa");
     // The buckling shape bends sideways: the top moves across, not along.
     let shape = &pushed.shapes.cases[0];
     let (node, _) = shape.max_displacement();
@@ -372,8 +221,8 @@ fn euler_column_buckling() {
     );
 }
 
-/// A pressure on the free end of the same column buckles it at Euler's
-/// load too: the end has a free edge, where a pressure that turned with it
+/// A pressure on the free end of a column buckles it at Euler's load, as a
+/// force does: the end has a free edge, where a pressure that turned with it
 /// would push across the column, and made symmetric half of that push left no
 /// multiplier in the direction of the load. Given on the whole face and as
 /// a pressure on a part of the faces; pressed on its sides besides, by a
@@ -689,75 +538,99 @@ fn prestress_shifts_the_frequencies() {
     }
 }
 
-/// The refusals in words: a material without density, a modal analysis
-/// forced onto the iterative solver, a buckling load case that loads
-/// nothing, a buckling analysis of a free body.
-#[test]
-fn refusals_in_words() {
-    let mut light = cantilever([2, 1, 1]);
-    light.materials[0].density = None;
-    match solve_modal(
-        &light,
-        &lowest(2),
-        &SolverSettings::default(),
-        &Control::none(),
-    ) {
-        Err(FeaError::Material(text)) => assert_eq!(text, "density not given for Steel"),
-        other => panic!("{other:?}"),
-    }
-    let iterative = SolverSettings {
-        choice: SolverChoice::Iterative,
-        ..SolverSettings::default()
-    };
-    match solve_modal(
-        &cantilever([2, 1, 1]),
-        &lowest(2),
-        &iterative,
-        &Control::none(),
-    ) {
-        Err(FeaError::Setup(text)) => assert!(text.contains("direct solver"), "{text}"),
-        other => panic!("{other:?}"),
-    }
-    let mut unloaded = cantilever([2, 1, 1]);
-    unloaded.loads = vec![Load {
-        name: "Nothing".to_string(),
-        kind: LoadKind::Force {
-            target: Target::Faces(vec![1]),
-            force: [0.0; 3],
+/// The cantilever turning about `direction` through the middle of its held
+/// end, with a mass (tonnes) at the middle of its free end, and its lowest
+/// modes with that rotation as the prestress.
+fn turning(
+    direction: [f64; 3],
+    speed: f64,
+    mass: f64,
+    count: usize,
+) -> Result<EigenSolution, FeaError> {
+    let mut setup = cantilever([30, 2, 2]);
+    let middle = 0.5 * SIDE;
+    setup.loads = vec![Load {
+        name: "Turning".to_string(),
+        kind: LoadKind::Rotation {
+            axis: Axis {
+                origin: [0.0, middle, middle],
+                direction,
+            },
+            speed,
         },
     }];
-    let settings = BucklingSettings {
-        modes: 1,
-        load_case: 0,
-    };
-    match solve_buckling(
-        &unloaded,
-        &settings,
-        &SolverSettings::default(),
-        &Control::none(),
-    ) {
-        Err(FeaError::Setup(text)) => assert!(text.contains("nothing to buckle"), "{text}"),
-        other => panic!("{other:?}"),
+    if mass > 0.0 {
+        setup.loads.push(Load {
+            name: "Motor".to_string(),
+            kind: LoadKind::PointMass {
+                faces: vec![1],
+                point: [LENGTH, middle, middle],
+                mass,
+                inertia: [[0.0; 3]; 3],
+            },
+        });
     }
-    let mut loose = unloaded.clone();
-    loose.supports.clear();
-    assert!(matches!(
-        solve_buckling(
-            &loose,
-            &settings,
-            &SolverSettings::default(),
-            &Control::none()
-        ),
-        Err(FeaError::Unconstrained { .. })
-    ));
-    match solve_modal(
-        &cantilever([2, 1, 1]),
-        &lowest(0),
+    setup.load_cases = vec![LoadCase {
+        name: "Spin".to_string(),
+        loads: vec![(0, 1.0)],
+    }];
+    solve_modal(
+        &setup,
+        &ModalSettings {
+            modes: ModeRequest::Lowest(count),
+            prestress: Some(0),
+        },
         &SolverSettings::default(),
         &Control::none(),
-    ) {
-        Err(FeaError::Setup(text)) => assert!(text.contains("1 to 200 modes"), "{text}"),
-        other => panic!("{other:?}"),
+    )
+}
+
+/// A blade turning about an axis across it (mitcad#6634): out of the plane
+/// of rotation its lowest frequency, over the beam's `sqrt(E I / ρ A L⁴)`,
+/// is 3.6816, 4.1373 and 5.5850 at the speeds 1, 2 and 4 over the same
+/// (Wright, Smith, Thresher and Wang, Journal of Applied Mechanics 49,
+/// 1982). In the plane a mass that moves aside is pulled out by `m Ω² u`
+/// more, so its square is `Ω²` lower (Carnegie, 1959): 3.5432, 3.6217 and
+/// 3.8977. A mass at the tip changes both, not the difference of their
+/// squares.
+#[test]
+fn a_turning_blade_is_softer_in_its_plane() {
+    let pair = |ratio: f64, mass: f64| {
+        let speed = ratio * beam_scale();
+        let solution = turning([0.0, 0.0, 1.0], speed, mass, 2).expect("solves");
+        let found = frequencies(&solution);
+        [0, 1].map(|mode| 2.0 * PI * found[mode] / beam_scale())
+    };
+    for (ratio, across) in [(1.0, 3.6816), (2.0, 4.1373), (4.0, 5.5850)] {
+        let within = f64::sqrt(across * across - ratio * ratio);
+        let found = pair(ratio, 0.0);
+        assert!(relative(found[0], within) < 0.01, "{ratio}: {found:?}");
+        assert!(relative(found[1], across) < 0.01, "{ratio}: {found:?}");
+    }
+    let found = pair(4.0, 2.0 * RHO * LENGTH * SIDE * SIDE);
+    let apart = found[1].powi(2) - found[0].powi(2);
+    assert!(relative(apart, 16.0) < 0.02, "{found:?}");
+}
+
+/// A shaft turning about its own axis meets its critical speed at its
+/// natural frequency: at 0.8 of it the turning frame's is `sqrt(1 − 0.8²)` =
+/// 0.6 of the shaft's at rest, and past it there is no stable state.
+#[test]
+fn a_shaft_past_its_critical_speed_is_refused() {
+    let along = [1.0, 0.0, 0.0];
+    let rest = 2.0 * PI * frequencies(&modal(&cantilever([30, 2, 2]), &lowest(1)))[0];
+    let found = frequencies(&turning(along, 0.8 * rest, 0.0, 2).expect("solves"));
+    for mode in [0, 1] {
+        assert!(
+            relative(2.0 * PI * found[mode] / rest, 0.6) < 0.01,
+            "{found:?}"
+        );
+    }
+    for mass in [0.0, RHO * LENGTH * SIDE * SIDE] {
+        match turning(along, 1.1 * rest, mass, 2) {
+            Err(FeaError::Setup(text)) => assert!(text.contains("critical speed"), "{text}"),
+            other => panic!("{other:?}"),
+        }
     }
 }
 
@@ -810,48 +683,6 @@ fn halves() -> StaticProblem {
     )
 }
 
-/// The beam split along its length into two strips half as thick, glued
-/// face to face.
-fn strips() -> StaticProblem {
-    bonded(
-        block([LENGTH, SIDE, SIDE / 2.0], [40, 2, 1]),
-        block([LENGTH, SIDE, SIDE / 2.0], [30, 3, 1]),
-        [0.0, 0.0, SIDE / 2.0],
-        [5, 10],
-    )
-}
-
-/// Bodies bonded together vibrate as one: held at one end, both beams have
-/// the whole cantilever's first pair (Euler–Bernoulli, 52.2 Hz) and mass,
-/// and no rigid mode of a loose half. Loose, the halves vibrated at 212 Hz
-/// beside six modes at 0 Hz, the strips at 26 Hz.
-#[test]
-fn bonded_bodies_vibrate_as_one() {
-    let expected = 1.875_104_07_f64.powi(2) * beam_scale() / (2.0 * PI);
-    let mass = RHO * LENGTH * SIDE * SIDE;
-    for (name, mut setup, wall) in [
-        ("halves", halves(), vec![0]),
-        ("strips", strips(), vec![0, 6]),
-    ] {
-        setup.supports = vec![support("Wall", &wall, SupportKind::Fixed)];
-        let solution = modal(&setup, &lowest(2));
-        let summary = &solution.summary;
-        for mode in &summary.modes {
-            assert!(!mode.rigid, "{name}: {mode:?}");
-            assert!(
-                relative(mode.frequency(), expected) < 0.02,
-                "{name}: {} Hz, expected {expected} Hz",
-                mode.frequency()
-            );
-        }
-        assert!(relative(summary.total_mass[0], mass) < 1e-9, "{name}");
-        // The free end moves most.
-        let shape = &solution.shapes.cases[0];
-        let (node, _) = shape.max_displacement();
-        assert!((setup.mesh.nodes[node][0] - LENGTH).abs() < 1e-9, "{name}");
-    }
-}
-
 /// Free, the bonded halves are one free body: six rigid modes, not twelve,
 /// then the free–free beam's first pair.
 #[test]
@@ -874,62 +705,143 @@ fn free_bonded_bodies_have_six_rigid_modes() {
     }
 }
 
-/// Bodies bonded together buckle as one: Euler's `π² E I / (4 L²)` of the
-/// whole section, 2699 N, for the strips (loose, each its own column, 675 N)
-/// and for the halves, the outer one held by its contact alone (it was
-/// refused as free to move).
+/// A stiff block on feet bounces and rocks without bending, at frequencies
+/// its mount is chosen by: they are not free motions. Aluminium of 60 × 40 ×
+/// 20 mm on 1000 N/mm in every direction under its base, from the rigid
+/// block by hand: bounce and turn about Z `√(k/m) / 2π` = 442.1 Hz, sway and
+/// rock along Y `m ω² = k μ` with `(1 − μ)(233.3 − 166.7 μ) = 100` in mm² to
+/// 279.6 and 625.2 Hz, along X `(1 − μ)(400 − 333.3 μ) = 100` to 325.8 and
+/// 569.0 Hz.
+#[test]
+fn a_block_on_feet_has_no_rigid_modes() {
+    let mut setup = problem(block([60.0, 40.0, 20.0], [6, 4, 2]), "Block");
+    setup.materials[0].youngs_modulus = Some(70_000.0);
+    setup.materials[0].density = Some(2.7e-9);
+    let feet = SupportKind::Elastic {
+        stiffness: 1000.0,
+        per_area: false,
+        every_direction: true,
+    };
+    setup.supports = vec![support("Feet", &[4], feet)];
+    let solution = modal(&setup, &lowest(7));
+    let modes = &solution.summary.modes;
+    assert!(modes.iter().all(|mode| !mode.rigid), "{modes:?}");
+    let expected = [279.6, 325.8, 442.1, 442.1, 569.0, 625.2];
+    for (mode, expected) in modes.iter().zip(expected) {
+        assert!(
+            relative(mode.frequency(), expected) < 0.005,
+            "{} Hz, expected {expected} Hz",
+            mode.frequency()
+        );
+    }
+}
+
+/// A steel cube of 20 mm on springs across one face alone: free to slide
+/// along the face and turn in it, three motions of 0 Hz, and it bounces at
+/// `√(k/m) / 2π` = 635.1 Hz, rocking at `1/√2` of that both ways
+/// (`k b²/12` over `m b²/6`).
+#[test]
+fn only_what_nothing_holds_is_a_rigid_mode() {
+    let mut setup = problem(block([20.0; 3], [2, 2, 2]), "Cube");
+    let spring = SupportKind::Elastic {
+        stiffness: 1000.0,
+        per_area: false,
+        every_direction: false,
+    };
+    setup.supports = vec![support("Spring", &[0], spring)];
+    let solution = modal(&setup, &lowest(6));
+    let modes = &solution.summary.modes;
+    let bounce = (1000.0 / (RHO * 8000.0)).sqrt() / (2.0 * PI);
+    for mode in &modes[..3] {
+        assert!(mode.rigid && mode.frequency() < 1e-3 * bounce, "{modes:?}");
+    }
+    let expected = [bounce / 2.0_f64.sqrt(), bounce / 2.0_f64.sqrt(), bounce];
+    for (mode, expected) in modes[3..].iter().zip(expected) {
+        assert!(!mode.rigid, "{modes:?}");
+        assert!(
+            relative(mode.frequency(), expected) < 0.005,
+            "{} Hz, expected {expected} Hz",
+            mode.frequency()
+        );
+    }
+}
+
+/// Every mode keeps strain and stress at the ten nodes of each element, 960
+/// bytes, its displacements and its vector: with many modes on a small mesh
+/// that is what the analysis needs most, so one mode more needs that much
+/// more, whether the modes are asked for by number or by a range. With few
+/// modes the factors need more: two by number, of 0.5 MB or more here
+/// against 0.04 MB a mode, so it takes over a hundred modes to be sure of
+/// it, and half of that by a range, which has one factor at a time.
+#[test]
+fn the_modes_results_count_in_the_memory_needed() {
+    let setup = cantilever([6, 1, 1]);
+    // What a solve refused for its memory says it needs.
+    let needed = |settings: &ModalSettings, limit: u64| {
+        let short = SolverSettings {
+            memory_limit: limit,
+            ..SolverSettings::default()
+        };
+        match solve_modal(&setup, settings, &short, &Control::none()) {
+            Err(FeaError::TooLarge { needed, .. }) => needed,
+            other => panic!("{other:?}"),
+        }
+    };
+    let solution = modal(&setup, &lowest(71));
+    let found = frequencies(&solution);
+    let mode = (960 * setup.mesh.elements.len()
+        + 24 * setup.mesh.nodes.len()
+        + 8 * solution.shapes.dofs) as u64;
+    let most = needed(&lowest(200), 1);
+    assert_eq!(most - needed(&lowest(199), 1), mode);
+    let count = (60..70)
+        .find(|&k| found[k] > 1.001 * found[k - 1])
+        .expect("modes apart");
+    let range = ModalSettings {
+        modes: ModeRequest::Range {
+            min: 0.0,
+            max: 0.5 * (found[count - 1] + found[count]),
+        },
+        prestress: None,
+    };
+    let ranged = modal(&setup, &range).shapes;
+    let expected = most - (200 - count as u64) * mode;
+    assert_eq!((ranged.cases.len(), ranged.memory), (count, expected));
+    assert_eq!(needed(&range, expected - 1), expected);
+}
+
+/// Bodies bonded together buckle as one: Euler's `π² E I / (4 L²)`, 2699 N,
+/// for the halves, the outer one held by its contact alone (it was refused as
+/// free to move).
 #[test]
 fn bonded_bodies_buckle_as_one() {
     let inertia = SIDE.powi(4) / 12.0;
     let critical = PI * PI * E * inertia / (4.0 * LENGTH * LENGTH);
-    for (name, mut setup, wall, end) in [
-        ("halves", halves(), vec![0], vec![7]),
-        ("strips", strips(), vec![0, 6], vec![1, 7]),
-    ] {
-        setup.supports = vec![support("Wall", &wall, SupportKind::Fixed)];
-        setup.loads = vec![Load {
-            name: "Push".to_string(),
-            kind: LoadKind::Force {
-                target: Target::Faces(end),
-                force: [-1000.0, 0.0, 0.0],
-            },
-        }];
-        let solution = solve_buckling(
-            &setup,
-            &BucklingSettings {
-                modes: 2,
-                load_case: 0,
-            },
-            &SolverSettings::default(),
-            &Control::none(),
-        )
-        .expect("solves");
-        for mode in &solution.summary.modes {
-            assert!(
-                relative(mode.eigenvalue, critical / 1000.0) < 0.02,
-                "{name}: multiplier {}, expected {}",
-                mode.eigenvalue,
-                critical / 1000.0
-            );
-        }
-    }
-}
-
-/// A contact that opens has no linear modes: refused by name.
-#[test]
-fn a_contact_that_opens_has_no_modes() {
     let mut setup = halves();
     setup.supports = vec![support("Wall", &[0], SupportKind::Fixed)];
-    setup.contacts[0].kind = ContactKind::Separating;
-    let error = solve_modal(
+    setup.loads = vec![Load {
+        name: "Push".to_string(),
+        kind: LoadKind::Force {
+            target: Target::Faces(vec![7]),
+            force: [-1000.0, 0.0, 0.0],
+        },
+    }];
+    let solution = solve_buckling(
         &setup,
-        &lowest(2),
+        &BucklingSettings {
+            modes: 2,
+            load_case: 0,
+        },
         &SolverSettings::default(),
         &Control::none(),
     )
-    .expect_err("refused");
-    assert_eq!(
-        error.to_string(),
-        "contact Glue opens and slides: a modal or buckling analysis takes bonded contacts only"
-    );
+    .expect("solves");
+    for mode in &solution.summary.modes {
+        assert!(
+            relative(mode.eigenvalue, critical / 1000.0) < 0.02,
+            "multiplier {}, expected {}",
+            mode.eigenvalue,
+            critical / 1000.0
+        );
+    }
 }

@@ -159,7 +159,7 @@ fn quarters(rotate: f64) -> i64 {
 }
 
 /// A value negated: a number's sign, an expression in brackets.
-fn negated(value: &ValueInput) -> ValueInput {
+pub(crate) fn negated(value: &ValueInput) -> ValueInput {
     match value {
         ValueInput::Number(n) => ValueInput::Number(-n + 0.0),
         ValueInput::Name(text) => ValueInput::Name(format!("-({text})")),

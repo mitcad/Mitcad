@@ -508,6 +508,10 @@ QJsonObject FormulaEditor::help(int position, int end) const {
       m_options.variableUnit != QLatin1String("none")) {
     query.insert(QStringLiteral("variable_unit"), m_options.variableUnit);
   }
+  // A copied curve's own units (mitcad#6908).
+  if (!m_options.variable.isEmpty() && !m_options.expressionUnits.isEmpty()) {
+    query.insert(QStringLiteral("expression_units"), m_options.expressionUnits);
+  }
   return m_source.query(query);
 }
 

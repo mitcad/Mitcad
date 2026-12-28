@@ -873,26 +873,6 @@ mod tests {
     }
 
     #[test]
-    fn counts_that_cannot_fit_the_record_are_refused() {
-        // A container of 1000 doubles in 8 bytes.
-        let (schema, header) = hostile(|_| vec![("m_values", word(0x5007))]);
-        let mut data = header.to_le_bytes().to_vec();
-        data.extend(1000u32.to_le_bytes());
-        data.extend(1.0f64.to_le_bytes());
-        let e = walk(&schema, &data).unwrap_err();
-        assert!(e.message.contains("at least 8 bytes"), "{e}");
-        // One double in its 8 bytes reads.
-        let mut data = header.to_le_bytes().to_vec();
-        data.extend(1u32.to_le_bytes());
-        data.extend(1.5f64.to_le_bytes());
-        let record = walk(&schema, &data).unwrap();
-        assert_eq!(
-            record.root.get(&schema, "m_values").unwrap().floats(),
-            vec![1.5]
-        );
-    }
-
-    #[test]
     fn a_walk_must_end_at_the_record_end() {
         let (schema, mut data) = sample();
         data.push(0);

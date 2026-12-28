@@ -5,8 +5,10 @@
 # hole, Plate 30 x 10 placed twice, both of sheet metal):
 #   1. Nest Flat Patterns…: both components checked, the Bracket once and
 #      the Plate twice, onto a new 200 x 100 cut sheet 6 mm apart with a
-#      kerf of 1.5: parts 1 (Bracket, its box 6..46 x 6..26), 2 (Plate,
-#      52..82 x 6..16) and 3 (Plate, 88..118 x 6..16); the cut sheet opens.
+#      kerf of its own, 1.5: the spacing is between the cuts (mitcad#7222), so
+#      parts 1 (Bracket, its box 7.5..47.5 x 7.5..27.5), 2 (Plate,
+#      56.5..86.5 x 7.5..17.5) and 3 (Plate, 95.5..125.5 x 7.5..17.5); the cut
+#      sheet opens.
 #   2. Part 2 dragged onto the Bracket: the overlap is said in words, and
 #      Cutting Program… says why it cannot be cut and offers no Save.
 #   3. Part 2 dragged back: Show Cutting Paths draws the four loops (the
@@ -40,6 +42,15 @@ focus-widget nestGap
 key Ctrl+a
 type '6'
 key Tab
+focus-widget nestEdge
+key Ctrl+a
+type '6'
+key Tab
+# The rules have no kerf: said, and an own value is offered.
+expect-widget-property nestKerfSource currentText 'From Rules'
+expect-widget-property nestKerfNote visible true
+qt-choice nestKerfSource 'Own Value'
+expect-widget-property nestKerfNote visible false
 focus-widget nestKerf
 key Ctrl+a
 type '1.5'
@@ -47,6 +58,7 @@ key Tab
 expect-widget-property nestWidth value 200
 expect-widget-property nestHeight value 100
 expect-widget-property nestGap value 6
+expect-widget-property nestEdge value 6
 expect-widget-property nestKerf value 1.5
 mark
 button '.*' nestFlatPatternsOk
@@ -63,7 +75,7 @@ drawing-sheet-pointer move 60 14
 drawing-sheet-pointer move 46 20
 drawing-sheet-pointer release 46 20
 wait-log '^Drawing view 2 dragged by ' 30
-wait-log '^Cut sheet warnings: .*overlaps part 2' 60
+wait-log '^Cut sheet warnings: .*overlaps component 2' 60
 wait-idle
 mark
 command cut_sheet.post

@@ -14,6 +14,8 @@
 #include <QUrl>
 #include <QtLogging>
 
+#include "../../mcp/LogNames.hpp"
+
 namespace mitcad::cef {
 
 std::string bridgePrefix(const QString& folder) {
@@ -85,7 +87,7 @@ bool BridgeHandler::OnQuery(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, in
     if (!m_limitLogged) {
       m_limitLogged = true;
       qInfo().noquote() << QStringLiteral("Tutorial bridge: refused %1: %2")
-                               .arg(tutorialrules::logSafeText(name, tutorialrules::kLoggedCallName), reason);
+                               .arg(tutorialrules::logSafeText(name, tutorialrules::kLoggedCallName), logname::text(reason));
     }
     callback->Failure(429, reason.toStdString());
     return true;

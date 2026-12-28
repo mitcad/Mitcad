@@ -202,6 +202,10 @@ mitcad-cli import-f3d part.f3d --time-limit 300 --report report.json
   a parameter change of an imported design in one import command, as the
   import lab runs them; the document report shows each feature that fails
   after it.
+- `mitcad-cli import-f3d --item-time S` (the command's `item_seconds`,
+  `Options::item_seconds`, mitcad#7056) tries one item's definitions for
+  S seconds instead of 60: for a large design whose long items run out of
+  their time. `--time-limit` is the whole import's.
 - `mitcad-cli import-f3d --own-start-time-scale F` (the command's
   `own_start_time_scale`, `Options::own_start_scale`, mitcad#847) tries
   an item from its own start, the route tried first, F times as long as
@@ -224,9 +228,8 @@ mitcad-cli import-f3d part.f3d --time-limit 300 --report report.json
   faces it sizes (2 s, mitcad#874: 0.9 s alone in a debug build). The
   times are on the import's clock, which leaves the machine's load out
   ([time limits](docs/f3d-performance.md#time-limit-stop-and-hangs)).
-- The ctest `f3d.corpus_timeline` (`core/CMakeLists.txt`) runs `--every 4
-  --max-items 30 --time-limit 60` to stay quick in debug builds. Run the
-  full corpus with the release build, e.g. `--time-limit 300 --hang-limit
+- No ctest runs it (`f3d.corpus_designs` checks the designs item by
+  item). Run the corpus with the release build, e.g. `--time-limit 300 --hang-limit
   300` per design.
 - Each file (each model with `--models`) is imported in a child process of
   its own, `--jobs N` at a time (default: the cores / 4, bounded by the

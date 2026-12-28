@@ -36,6 +36,22 @@ void readKeys(const QJsonValue& list, bool state, QHash<QString, bool>& into) {
   }
 }
 
+QJsonArray sortedKeys(const QSet<QString>& keys) {
+  QStringList sorted(keys.cbegin(), keys.cend());
+  sorted.sort();
+  return QJsonArray::fromStringList(sorted);
+}
+
+QSet<QString> keysOf(const QJsonValue& list) {
+  QSet<QString> keys;
+  for (const QJsonValue& key : list.toArray()) {
+    if (const QString text = key.toString(); !text.isEmpty()) {
+      keys.insert(text);
+    }
+  }
+  return keys;
+}
+
 } // namespace
 
 bool designFoldsRemembered() { return qgetenv("MITCAD_REMEMBER_DESIGN_FOLDS").trimmed() != "0"; }
@@ -61,6 +77,8 @@ QString DesignFolds::toText() const {
   add(QStringLiteral("folded"), keysWith(rows, false));
   add(QStringLiteral("openGroups"), keysWith(groups, false));
   add(QStringLiteral("foldedGroups"), keysWith(groups, true));
+  add(QStringLiteral("openMountSets"), sortedKeys(openMountSets));
+  add(QStringLiteral("openMounts"), sortedKeys(openMounts));
   return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
 }
 
@@ -71,6 +89,8 @@ DesignFolds DesignFolds::fromText(const QString& text) {
   readKeys(object.value(QStringLiteral("folded")), false, folds.rows);
   readKeys(object.value(QStringLiteral("openGroups")), false, folds.groups);
   readKeys(object.value(QStringLiteral("foldedGroups")), true, folds.groups);
+  folds.openMountSets = keysOf(object.value(QStringLiteral("openMountSets")));
+  folds.openMounts = keysOf(object.value(QStringLiteral("openMounts")));
   return folds;
 }
 

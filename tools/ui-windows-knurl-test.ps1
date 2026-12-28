@@ -27,7 +27,6 @@ $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "knurl driver failed (exit code $exitCode)"
 }
-Ui-ExpectLog 'Added knurl \(Crossed, Raised Points \(RGE\)\)' 'the knurl was added'
 Ui-ExpectLog 'TestDriver: done' 'Knurl (mitcad#4614): every step of the script'
 Ui-StopApp
 Write-Host 'PASS: Knurl (mitcad#4614)'

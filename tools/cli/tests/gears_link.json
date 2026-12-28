@@ -35,7 +35,11 @@
   {"expect": {"query": {"query": "joints"},
     "result": {"links": [{"name": "MotionLink1", "coupling": "gear", "ratio": -0.6666666666666666, "solved": true}]}}},
 
-  {"comment": "Gear1 turned by a tooth and a half: Gear2 follows and the teeth still clear each other."},
+  {"comment": "Gear1 turned by a tooth and a half, 27 degrees: Gear2 follows 18 the other way and the teeth still clear each other."},
   {"cmd": "drive_joint", "joint": "Joint1", "values": {"rz": "27 deg"}},
-  {"expect": {"query": {"query": "joints"}, "result": {"links": [{"solved": true}]}}}
+  {"expect": {"query": {"query": "joints"}, "tolerance": 1e-5, "result": {
+    "joints": [{"name": "Joint1", "values": {"rz": 0.471238898038469}},
+               {"name": "Joint2", "values": {"rz": -0.3141592653589793}}],
+    "links": [{"solved": true}]}}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F3.b0", "F4.b0"]}, "result": {"pairs": []}}}
 ]

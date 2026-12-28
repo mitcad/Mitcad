@@ -5,7 +5,7 @@
   "tools": [
     {
       "id": "t-mm-hss-1",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "1 mm HSS-Co drill",
@@ -72,6 +72,18 @@
             "spindle_rpm": 10000,
             "feed": 600,
             "plunge_feed": 600
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 2540,
+            "feed": 45,
+            "plunge_feed": 45
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 6360,
+            "feed": 286,
+            "plunge_feed": 286
           }
         ],
         "cutting": {
@@ -83,7 +95,7 @@
     },
     {
       "id": "t-mm-hss-1p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "1.5 mm HSS-Co drill",
@@ -150,6 +162,18 @@
             "spindle_rpm": 8480,
             "feed": 508,
             "plunge_feed": 508
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1690,
+            "feed": 30,
+            "plunge_feed": 30
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 4240,
+            "feed": 190,
+            "plunge_feed": 190
           }
         ],
         "cutting": {
@@ -161,7 +185,7 @@
     },
     {
       "id": "t-mm-hss-2",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "2 mm HSS-Co drill",
@@ -228,6 +252,18 @@
             "spindle_rpm": 6360,
             "feed": 381,
             "plunge_feed": 381
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1270,
+            "feed": 22,
+            "plunge_feed": 22
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3180,
+            "feed": 143,
+            "plunge_feed": 143
           }
         ],
         "cutting": {
@@ -239,7 +275,7 @@
     },
     {
       "id": "t-mm-hss-2p05",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "2.05 mm HSS-Co drill",
@@ -306,6 +342,18 @@
             "spindle_rpm": 6210,
             "feed": 372,
             "plunge_feed": 372
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1240,
+            "feed": 22,
+            "plunge_feed": 22
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3100,
+            "feed": 139,
+            "plunge_feed": 139
           }
         ],
         "cutting": {
@@ -317,7 +365,7 @@
     },
     {
       "id": "t-mm-hss-2p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "2.5 mm HSS-Co drill",
@@ -384,6 +432,18 @@
             "spindle_rpm": 5090,
             "feed": 305,
             "plunge_feed": 305
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1010,
+            "feed": 18,
+            "plunge_feed": 18
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 2540,
+            "feed": 114,
+            "plunge_feed": 114
           }
         ],
         "cutting": {
@@ -395,7 +455,7 @@
     },
     {
       "id": "t-mm-hss-2p8",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "2.8 mm HSS-Co drill",
@@ -462,6 +522,18 @@
             "spindle_rpm": 4540,
             "feed": 272,
             "plunge_feed": 272
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 900,
+            "feed": 16,
+            "plunge_feed": 16
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 2270,
+            "feed": 102,
+            "plunge_feed": 102
           }
         ],
         "cutting": {
@@ -473,7 +545,7 @@
     },
     {
       "id": "t-mm-hss-3",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "3 mm HSS-Co drill",
@@ -540,6 +612,18 @@
             "spindle_rpm": 4240,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 840,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 2120,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -551,7 +635,7 @@
     },
     {
       "id": "t-mm-hss-3p3",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "3.3 mm HSS-Co drill",
@@ -618,6 +702,18 @@
             "spindle_rpm": 3850,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 770,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1920,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -629,7 +725,7 @@
     },
     {
       "id": "t-mm-hss-3p4",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "3.4 mm HSS-Co drill",
@@ -696,6 +792,18 @@
             "spindle_rpm": 3740,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 740,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1870,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -707,7 +815,7 @@
     },
     {
       "id": "t-mm-hss-3p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "3.5 mm HSS-Co drill",
@@ -774,6 +882,18 @@
             "spindle_rpm": 3630,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 720,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1810,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -785,7 +905,7 @@
     },
     {
       "id": "t-mm-hss-3p7",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "3.7 mm HSS-Co drill",
@@ -852,6 +972,18 @@
             "spindle_rpm": 3440,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 680,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1720,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -863,7 +995,7 @@
     },
     {
       "id": "t-mm-hss-4",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "4 mm HSS-Co drill",
@@ -930,6 +1062,18 @@
             "spindle_rpm": 3180,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 630,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1590,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -941,7 +1085,7 @@
     },
     {
       "id": "t-mm-hss-4p2",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "4.2 mm HSS-Co drill",
@@ -1008,6 +1152,18 @@
             "spindle_rpm": 3030,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 600,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1510,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -1019,7 +1175,7 @@
     },
     {
       "id": "t-mm-hss-4p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "4.5 mm HSS-Co drill",
@@ -1086,6 +1242,18 @@
             "spindle_rpm": 2820,
             "feed": 253,
             "plunge_feed": 253
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 560,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1410,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -1097,7 +1265,7 @@
     },
     {
       "id": "t-mm-hss-4p6",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "4.6 mm HSS-Co drill",
@@ -1164,6 +1332,18 @@
             "spindle_rpm": 2760,
             "feed": 253,
             "plunge_feed": 253
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 550,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1380,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -1175,7 +1355,7 @@
     },
     {
       "id": "t-mm-hss-5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "5 mm HSS-Co drill",
@@ -1242,6 +1422,18 @@
             "spindle_rpm": 2540,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 500,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1270,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -1253,7 +1445,7 @@
     },
     {
       "id": "t-mm-hss-5p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "5.5 mm HSS-Co drill",
@@ -1320,6 +1512,18 @@
             "spindle_rpm": 2310,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 460,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1150,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -1331,7 +1535,7 @@
     },
     {
       "id": "t-mm-hss-5p6",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "5.6 mm HSS-Co drill",
@@ -1398,6 +1602,18 @@
             "spindle_rpm": 2270,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 450,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1130,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -1409,7 +1625,7 @@
     },
     {
       "id": "t-mm-hss-6",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "6 mm HSS-Co drill",
@@ -1476,6 +1692,18 @@
             "spindle_rpm": 2120,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 420,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 1060,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -1487,7 +1715,7 @@
     },
     {
       "id": "t-mm-hss-6p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "6.5 mm HSS-Co drill",
@@ -1554,6 +1782,18 @@
             "spindle_rpm": 1950,
             "feed": 253,
             "plunge_feed": 253
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 390,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 970,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -1565,7 +1805,7 @@
     },
     {
       "id": "t-mm-hss-6p6",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "6.6 mm HSS-Co drill",
@@ -1632,6 +1872,18 @@
             "spindle_rpm": 1920,
             "feed": 253,
             "plunge_feed": 253
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 380,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 960,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -1643,7 +1895,7 @@
     },
     {
       "id": "t-mm-hss-6p8",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "6.8 mm HSS-Co drill",
@@ -1710,6 +1962,18 @@
             "spindle_rpm": 1870,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 370,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 930,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -1721,7 +1985,7 @@
     },
     {
       "id": "t-mm-hss-7",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "7 mm HSS-Co drill",
@@ -1788,6 +2052,18 @@
             "spindle_rpm": 1810,
             "feed": 253,
             "plunge_feed": 253
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 360,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 900,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -1799,7 +2075,7 @@
     },
     {
       "id": "t-mm-hss-7p4",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "7.4 mm HSS-Co drill",
@@ -1866,6 +2142,18 @@
             "spindle_rpm": 1720,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 340,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 860,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -1877,7 +2165,7 @@
     },
     {
       "id": "t-mm-hss-7p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "7.5 mm HSS-Co drill",
@@ -1944,6 +2232,18 @@
             "spindle_rpm": 1690,
             "feed": 253,
             "plunge_feed": 253
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 330,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 840,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -1955,7 +2255,7 @@
     },
     {
       "id": "t-mm-hss-8",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "8 mm HSS-Co drill",
@@ -2022,6 +2322,18 @@
             "spindle_rpm": 1590,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 310,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 790,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -2033,7 +2345,7 @@
     },
     {
       "id": "t-mm-hss-8p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "8.5 mm HSS-Co drill",
@@ -2100,6 +2412,18 @@
             "spindle_rpm": 1490,
             "feed": 253,
             "plunge_feed": 253
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 290,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 740,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -2111,7 +2435,7 @@
     },
     {
       "id": "t-mm-hss-9",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "9 mm HSS-Co drill",
@@ -2178,6 +2502,18 @@
             "spindle_rpm": 1410,
             "feed": 253,
             "plunge_feed": 253
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 280,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 700,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -2189,7 +2525,7 @@
     },
     {
       "id": "t-mm-hss-9p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "9.5 mm HSS-Co drill",
@@ -2256,6 +2592,18 @@
             "spindle_rpm": 1340,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 260,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 670,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -2267,7 +2615,7 @@
     },
     {
       "id": "t-mm-hss-10",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "10 mm HSS-Co drill",
@@ -2334,6 +2682,18 @@
             "spindle_rpm": 1270,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 250,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 630,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -2345,7 +2705,7 @@
     },
     {
       "id": "t-mm-hss-10p2",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "10.2 mm HSS-Co drill",
@@ -2412,6 +2772,18 @@
             "spindle_rpm": 1240,
             "feed": 252,
             "plunge_feed": 252
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 240,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 620,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -2423,7 +2795,7 @@
     },
     {
       "id": "t-mm-hss-10p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "10.5 mm HSS-Co drill",
@@ -2490,6 +2862,18 @@
             "spindle_rpm": 1210,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 240,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 600,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -2501,7 +2885,7 @@
     },
     {
       "id": "t-mm-hss-11",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "11 mm HSS-Co drill",
@@ -2568,6 +2952,18 @@
             "spindle_rpm": 1150,
             "feed": 253,
             "plunge_feed": 253
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 230,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 570,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -2579,7 +2975,7 @@
     },
     {
       "id": "t-mm-hss-11p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "11.5 mm HSS-Co drill",
@@ -2646,6 +3042,18 @@
             "spindle_rpm": 1100,
             "feed": 253,
             "plunge_feed": 253
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 220,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 550,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -2657,7 +3065,7 @@
     },
     {
       "id": "t-mm-hss-12",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "12 mm HSS-Co drill",
@@ -2724,6 +3132,18 @@
             "spindle_rpm": 1060,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 210,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 530,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -2735,7 +3155,7 @@
     },
     {
       "id": "t-mm-hss-12p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "12.5 mm HSS-Co drill",
@@ -2802,6 +3222,18 @@
             "spindle_rpm": 1010,
             "feed": 252,
             "plunge_feed": 252
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 200,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 500,
+            "feed": 93,
+            "plunge_feed": 93
           }
         ],
         "cutting": {
@@ -2813,7 +3245,7 @@
     },
     {
       "id": "t-mm-hss-13",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "13 mm HSS-Co drill",
@@ -2880,6 +3312,18 @@
             "spindle_rpm": 970,
             "feed": 252,
             "plunge_feed": 252
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 190,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 480,
+            "feed": 93,
+            "plunge_feed": 93
           }
         ],
         "cutting": {
@@ -2891,7 +3335,7 @@
     },
     {
       "id": "t-mm-hss-13p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "13.5 mm HSS-Co drill",
@@ -2958,6 +3402,18 @@
             "spindle_rpm": 940,
             "feed": 253,
             "plunge_feed": 253
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 180,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 470,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -2969,7 +3425,7 @@
     },
     {
       "id": "t-mm-hss-14",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "14 mm HSS-Co drill",
@@ -3036,6 +3492,18 @@
             "spindle_rpm": 900,
             "feed": 252,
             "plunge_feed": 252
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 180,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 450,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -3047,7 +3515,7 @@
     },
     {
       "id": "t-mm-hss-14p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "14.5 mm HSS-Co drill",
@@ -3114,6 +3582,18 @@
             "spindle_rpm": 870,
             "feed": 252,
             "plunge_feed": 252
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 170,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 430,
+            "feed": 93,
+            "plunge_feed": 93
           }
         ],
         "cutting": {
@@ -3125,7 +3605,7 @@
     },
     {
       "id": "t-mm-hss-15",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "15 mm HSS-Co drill",
@@ -3192,6 +3672,18 @@
             "spindle_rpm": 840,
             "feed": 252,
             "plunge_feed": 252
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 160,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 420,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -3203,7 +3695,7 @@
     },
     {
       "id": "t-mm-hss-15p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "15.5 mm HSS-Co drill",
@@ -3270,6 +3762,18 @@
             "spindle_rpm": 820,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 160,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 410,
+            "feed": 95,
+            "plunge_feed": 95
           }
         ],
         "cutting": {
@@ -3281,7 +3785,7 @@
     },
     {
       "id": "t-mm-hss-16",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "16 mm HSS-Co drill",
@@ -3348,6 +3852,18 @@
             "spindle_rpm": 790,
             "feed": 252,
             "plunge_feed": 252
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 150,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 390,
+            "feed": 93,
+            "plunge_feed": 93
           }
         ],
         "cutting": {
@@ -3359,7 +3875,7 @@
     },
     {
       "id": "t-mm-hss-16p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "16.5 mm HSS-Co drill",
@@ -3426,6 +3942,18 @@
             "spindle_rpm": 770,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 150,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 380,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -3437,7 +3965,7 @@
     },
     {
       "id": "t-mm-hss-17",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "17 mm HSS-Co drill",
@@ -3504,6 +4032,18 @@
             "spindle_rpm": 740,
             "feed": 251,
             "plunge_feed": 251
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 140,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 370,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -3515,7 +4055,7 @@
     },
     {
       "id": "t-mm-hss-17p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "17.5 mm HSS-Co drill",
@@ -3582,6 +4122,18 @@
             "spindle_rpm": 720,
             "feed": 252,
             "plunge_feed": 252
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 140,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 360,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -3593,7 +4145,7 @@
     },
     {
       "id": "t-mm-hss-18",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "18 mm HSS-Co drill",
@@ -3660,6 +4212,18 @@
             "spindle_rpm": 700,
             "feed": 252,
             "plunge_feed": 252
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 140,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 350,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -3671,7 +4235,7 @@
     },
     {
       "id": "t-mm-hss-18p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "18.5 mm HSS-Co drill",
@@ -3738,6 +4302,18 @@
             "spindle_rpm": 680,
             "feed": 251,
             "plunge_feed": 251
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 130,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 340,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -3749,7 +4325,7 @@
     },
     {
       "id": "t-mm-hss-19",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "19 mm HSS-Co drill",
@@ -3816,6 +4392,18 @@
             "spindle_rpm": 670,
             "feed": 254,
             "plunge_feed": 254
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 130,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 330,
+            "feed": 94,
+            "plunge_feed": 94
           }
         ],
         "cutting": {
@@ -3827,7 +4415,7 @@
     },
     {
       "id": "t-mm-hss-19p5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "19.5 mm HSS-Co drill",
@@ -3894,6 +4482,18 @@
             "spindle_rpm": 650,
             "feed": 253,
             "plunge_feed": 253
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 130,
+            "feed": 15,
+            "plunge_feed": 15
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 320,
+            "feed": 93,
+            "plunge_feed": 93
           }
         ],
         "cutting": {
@@ -3905,7 +4505,7 @@
     },
     {
       "id": "t-mm-hss-20",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "20 mm HSS-Co drill",
@@ -3972,6 +4572,18 @@
             "spindle_rpm": 630,
             "feed": 252,
             "plunge_feed": 252
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 120,
+            "feed": 14,
+            "plunge_feed": 14
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 310,
+            "feed": 93,
+            "plunge_feed": 93
           }
         ],
         "cutting": {
@@ -3983,7 +4595,7 @@
     },
     {
       "id": "t-mm-cdrill-3",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "3 mm carbide drill",
@@ -4050,6 +4662,18 @@
             "spindle_rpm": 10000,
             "feed": 750,
             "plunge_feed": 750
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 2970,
+            "feed": 71,
+            "plunge_feed": 71
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 8910,
+            "feed": 534,
+            "plunge_feed": 534
           }
         ],
         "cutting": {
@@ -4061,7 +4685,7 @@
     },
     {
       "id": "t-mm-cdrill-4",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "4 mm carbide drill",
@@ -4128,6 +4752,18 @@
             "spindle_rpm": 10000,
             "feed": 1000,
             "plunge_feed": 1000
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 2220,
+            "feed": 71,
+            "plunge_feed": 71
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 6680,
+            "feed": 534,
+            "plunge_feed": 534
           }
         ],
         "cutting": {
@@ -4139,7 +4775,7 @@
     },
     {
       "id": "t-mm-cdrill-5",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "5 mm carbide drill",
@@ -4206,6 +4842,18 @@
             "spindle_rpm": 10000,
             "feed": 1250,
             "plunge_feed": 1250
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1780,
+            "feed": 71,
+            "plunge_feed": 71
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 5340,
+            "feed": 534,
+            "plunge_feed": 534
           }
         ],
         "cutting": {
@@ -4217,7 +4865,7 @@
     },
     {
       "id": "t-mm-cdrill-6",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "6 mm carbide drill",
@@ -4284,6 +4932,18 @@
             "spindle_rpm": 9280,
             "feed": 1392,
             "plunge_feed": 1392
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1480,
+            "feed": 71,
+            "plunge_feed": 71
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 4450,
+            "feed": 534,
+            "plunge_feed": 534
           }
         ],
         "cutting": {
@@ -4295,7 +4955,7 @@
     },
     {
       "id": "t-mm-cdrill-8",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "8 mm carbide drill",
@@ -4362,6 +5022,18 @@
             "spindle_rpm": 6960,
             "feed": 1392,
             "plunge_feed": 1392
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 1110,
+            "feed": 71,
+            "plunge_feed": 71
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 3340,
+            "feed": 534,
+            "plunge_feed": 534
           }
         ],
         "cutting": {
@@ -4373,7 +5045,7 @@
     },
     {
       "id": "t-mm-cdrill-10",
-      "version": 1,
+      "version": 2,
       "tool": {
         "number": 0,
         "name": "10 mm carbide drill",
@@ -4440,6 +5112,18 @@
             "spindle_rpm": 5570,
             "feed": 1392,
             "plunge_feed": 1392
+          },
+          {
+            "material": "titanium_6al4v",
+            "spindle_rpm": 890,
+            "feed": 71,
+            "plunge_feed": 71
+          },
+          {
+            "material": "cast_iron_gray",
+            "spindle_rpm": 2670,
+            "feed": 534,
+            "plunge_feed": 534
           }
         ],
         "cutting": {

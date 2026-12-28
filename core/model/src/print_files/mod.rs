@@ -334,11 +334,11 @@ pub struct FilamentNote {
 }
 
 impl FilamentNote {
-    /// The log line: `Slicer import: <preset> inherits <chain>, colour
+    /// The log line: `Slicer import: <preset> inherits <chain>, color
     /// <hex|none>`.
     pub fn line(&self) -> String {
         format!(
-            "Slicer import: {} inherits {}, colour {}",
+            "Slicer import: {} inherits {}, color {}",
             self.preset,
             installed::chain_text(&self.inherits, self.missing.as_deref()),
             self.colour.as_deref().unwrap_or("none")
@@ -667,6 +667,7 @@ pub(crate) fn material_from_filament(
         origin: None,
         properties: Default::default(),
         reference: None,
+        machining: None,
     };
     (material, appearance, colour)
 }
@@ -854,16 +855,16 @@ pub(crate) fn keeps_alpha(dialect: Dialect) -> bool {
 /// The export's warning when a face colour's filament slot is past the
 /// last one a slicer paints ([`mitcad_3mf::paint::MAX_STATE`],
 /// mitcad#4348): those faces print in the body's own filament.
-pub const PAINTED_BEYOND_STATES: &str = "some faces in colours of their own need more \
+pub const PAINTED_BEYOND_STATES: &str = "some faces in colors of their own need more \
      filaments than the slicer paints with, so they print in the body's own filament: use fewer \
-     colours or fewer materials";
+     colors or fewer materials";
 
 /// The export's warning when a body's faces coloured on their own go out
 /// as geometry only (mitcad#4348): no filament is sent, so they print in
 /// the slicer's one filament.
-pub const PAINTED_GEOMETRY_ONLY: &str = "the faces in colours of their own are sent as \
-     colours of the geometry only and print in one filament: choose a material for the body to \
-     send a print project that prints each colour with a filament of its own";
+pub const PAINTED_GEOMETRY_ONLY: &str = "the faces in colors of their own are sent as \
+     colors of the geometry only and print in one filament: choose a material for the body to \
+     send a print project that prints each color with a filament of its own";
 
 /// A warning of a slicer's export about the slicer's keys (mitcad#4397,
 /// `docs/ui-conventions.md` "What a text says"): `text` is the warning as

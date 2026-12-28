@@ -309,6 +309,7 @@ fn plotted(s: &PlotStyle) -> (Option<[u8; 3]>, bool, u8, Option<f64>, Option<u8>
 /// own (`monochrome.ctb`, `grayscale.ctb`) plots as MitCad's. Skipped when
 /// the variable is unset.
 #[test]
+#[ignore = "needs the tables of MITCAD_PLOT_STYLES (the ctest core.drafting-plot-styles)"]
 fn the_plot_style_tables_corpus_reads() {
     let Some(root) = std::env::var_os("MITCAD_PLOT_STYLES") else {
         eprintln!("MITCAD_PLOT_STYLES is not set: the plot style table corpus is skipped");

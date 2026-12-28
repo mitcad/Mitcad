@@ -80,8 +80,10 @@ case $look in
 esac
 
 echo "--- A click selects what it is about, the view goes there"
-# Zoomed in at the view's corner: the sketch leaves the view.
-read -r cx cy <<< "$(ui_view_at 4 6)"
+# Zoomed in near the view's top left corner: the sketch leaves the view.
+# Below the toolbar panel and right of the Browser card, which lie over
+# the view's corner in the default layout (mitcad#5991).
+read -r cx cy <<< "$(ui_view_at 24 22)"
 for _ in $(seq 1 15); do
   xdotool mousemove "$cx" "$cy" click 4
   sleep 0.05

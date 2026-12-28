@@ -28,12 +28,15 @@ expect-setting panels/extrudeDropDowns true
 command view.fit
 wait-idle
 
-# 1. Box's panel: the narrow panel.
+# 1. Box's panel: the narrow panel. Laid out once its own width is logged, in
+# both layouts, each time a panel opens; the Docked panel's width ("Command
+# panel width 600 (at least 600)") is logged only when it changes, here
+# already when the window was resized above, before the mark.
 mark
 command solid.box
 wait-log '^Command Box started'
 wait-idle
-sleep 300
+wait-log '^Panel Box width [0-9]+ of [0-9]+$' 10
 focus-main
 mark
 key Escape
@@ -57,7 +60,6 @@ mark
 qt-choice input_direction 'Two Sides'
 wait-log '^Extrude: Direction = Two Sides'
 wait-idle
-sleep 300
 expect-widget-property input_extent2 visible true
 wait-log '^Panel Extrude inputs: none clipped$' 10
 expect-no-log '^Panel Extrude inputs clipped: '
@@ -101,7 +103,6 @@ mark
 qt-choice input_extent 'To Object'
 wait-log '^Extrude: Extent = To Object'
 wait-idle
-sleep 300
 expect-widget-property input_object visible true
 wait-log '^Panel Extrude inputs: none clipped$' 10
 expect-no-log '^Panel Extrude inputs clipped: '

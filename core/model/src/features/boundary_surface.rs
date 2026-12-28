@@ -37,6 +37,11 @@
 //! curves or a feature's curve the face `to_face` names, a face of a solid
 //! or of a surface body that runs along the curve. An inner curve stays
 //! G0: the surface runs through it on both sides.
+//!
+//! An outer curve of a network that is sketch curves or a feature's curve,
+//! and a loop's sketch curves, may instead leave a plane they lie in at
+//! right angles (`normal_to`, mitcad#6981, GitHub mitcad/Mitcad#1961), so
+//! that the half of a symmetric part and its mirror image join smoothly.
 
 use std::marker::PhantomData;
 
@@ -45,6 +50,7 @@ use serde::{Deserialize, Serialize};
 
 use super::curve_loop::{self, CurvePortion, Piece};
 use super::face_refs::{add_faces, check_faces, kernel_error};
+use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::path::{self, SketchCurves};
 use super::sheet_edges::{self, OpeningEdgesRef, ResolvedChain};
@@ -56,7 +62,7 @@ use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
 use crate::surface_modelling::{
-    BodyEdges, BoundaryCurve, BoundaryCurves, BoundarySpec, CurveFace, OpeningEdges,
+    BodyEdges, BoundaryCurve, BoundaryCurves, BoundarySpec, CurveFace, NormalPlane, OpeningEdges,
 };
 use crate::surfaces::PatchContinuity;
 use crate::sweeps::PathCurve;
@@ -137,6 +143,13 @@ pub struct BoundaryCurveRef {
     /// a solid or of a surface body that runs along the curve.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_face: Option<CurveFaceRef>,
+    /// The plane (an origin plane, a construction plane, a planar face)
+    /// that the surface leaves at right angles along the curve, with G1 or
+    /// G2 (mitcad#6981): for an outer curve of a network as `to_face`, and
+    /// for sketch curves of a loop in place of their sketch's plane. The
+    /// curve lies in the plane.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normal_to: Option<GeomRef>,
 }
 
 /// A face of a body (mitcad#4571): the face a curve of a network meets.
@@ -301,6 +314,31 @@ impl BoundaryCurveRef {
             ctx.body(to_face.body)?;
             check_faces(ctx, std::slice::from_ref(&to_face.face), "face")?;
         }
+        // The plane the surface leaves at right angles (mitcad#6981).
+        if let Some(plane) = &self.normal_to {
+            if self.to_face.is_some() {
+                return Err(
+                    "a curve of a boundary surface meets a face along it or a plane at right \
+                     angles, not both"
+                        .to_owned(),
+                );
+            }
+            if self.sketch.is_none() && self.feature.is_none() {
+                return Err(
+                    "a plane to leave at right angles is picked for sketch curves or a feature's \
+                     curve; edges meet the face beside them"
+                        .to_owned(),
+                );
+            }
+            if self.continuity.is_g0() {
+                return Err(
+                    "a plane to leave at right angles goes with G1 or G2: with G0 the surface \
+                     runs through the curve only"
+                        .to_owned(),
+                );
+            }
+            plane.check(ctx, Want::Plane)?;
+        }
         Ok(())
     }
 }
@@ -330,6 +368,10 @@ impl FeatureInfo for BoundarySurfaceDef {
                 references.body(to_face.body);
                 add_faces(&mut references, std::slice::from_ref(&to_face.face));
             }
+            // The plane it leaves at right angles (mitcad#6981).
+            if let Some(plane) = &curve.normal_to {
+                plane.add_to(&mut references);
+            }
         }
         references
     }
@@ -352,7 +394,7 @@ impl FeatureInfo for BoundarySurfaceDef {
             if guide.sketch.is_some() && guide.curves.is_empty() {
                 return Err("a guide curve of a boundary loop needs its curves".to_owned());
             }
-            if !guide.continuity.is_g0() || guide.to_face.is_some() {
+            if !guide.continuity.is_g0() || guide.to_face.is_some() || guide.normal_to.is_some() {
                 return Err(
                     "a guide curve has no continuity: the surface runs through it".to_owned(),
                 );
@@ -501,13 +543,14 @@ impl FeatureInfo for BoundarySurfaceDef {
 /// The continuity of a network's curves of one way (mitcad#4571): only the
 /// first and the last may meet a face with G1 or G2, as the surface runs
 /// through an inner curve on both sides; sketch curves and a feature's
-/// curve with G1 or G2 name the face they meet, and a face goes with G1 or
-/// G2. Refused in words (the curve by number for agents).
+/// curve with G1 or G2 name the face they meet or the plane they leave at
+/// right angles (mitcad#6981), and a face goes with G1 or G2. Refused in
+/// words (the curve by number for agents).
 fn check_network_continuity(curves: &[BoundaryCurveRef]) -> Result<(), String> {
     let last = curves.len().saturating_sub(1);
     for (i, curve) in curves.iter().enumerate() {
         let outer = i == 0 || i == last;
-        let met = !curve.continuity.is_g0() || curve.to_face.is_some();
+        let met = !curve.continuity.is_g0() || curve.to_face.is_some() || curve.normal_to.is_some();
         if met && !outer {
             return Err(crate::notice::said(
                 "an inner curve of a network has no continuity: the surface runs through it on \
@@ -521,7 +564,8 @@ fn check_network_continuity(curves: &[BoundaryCurveRef]) -> Result<(), String> {
             ));
         }
         let picked = curve.sketch.is_some() || curve.feature.is_some();
-        if picked && !curve.continuity.is_g0() && curve.to_face.is_none() {
+        let meets = curve.to_face.is_some() || curve.normal_to.is_some();
+        if picked && !curve.continuity.is_g0() && !meets {
             return Err(
                 "a sketch curve or a feature's curve of a network meets a face with its \
                  continuity: pick the face it meets"
@@ -549,6 +593,8 @@ enum Read<S> {
         /// The face a network's curve meets (mitcad#4571): its body's
         /// shape and the face's name on it.
         face: Option<(S, FaceName)>,
+        /// The plane the surface leaves at right angles (mitcad#6981).
+        normal_to: Option<NormalPlane>,
     },
     Edges(ResolvedChain<S>, PatchContinuity),
     Point([f64; 3]),
@@ -566,6 +612,22 @@ fn read_face<K: Kernel>(
     let shape = ctx.surface_body(to_face.body)?;
     let face = ctx.face_on(to_face.body, &shape, &to_face.face)?;
     Ok(Some((shape, face)))
+}
+
+/// The plane the surface leaves at right angles along a curve
+/// (mitcad#6981), resolved.
+fn read_normal_to<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    plane: &Option<GeomRef>,
+) -> Result<Option<NormalPlane>, String> {
+    let Some(plane) = plane else {
+        return Ok(None);
+    };
+    let frame = ctx.plane(plane)?;
+    Ok(Some(NormalPlane {
+        origin: frame.origin,
+        normal: frame.normal(),
+    }))
 }
 
 /// A curve of a network read (a loop's are read by [`read_loop`]).
@@ -593,6 +655,7 @@ fn read<K: Kernel>(
             normal: [0.0, 0.0, 1.0],
             continuity: curve.continuity,
             face: read_face(ctx, &curve.to_face)?,
+            normal_to: read_normal_to(ctx, &curve.normal_to)?,
         });
     }
     let curves = curve
@@ -605,6 +668,7 @@ fn read<K: Kernel>(
         normal: frame.normal(),
         continuity: curve.continuity,
         face: read_face(ctx, &curve.to_face)?,
+        normal_to: read_normal_to(ctx, &curve.normal_to)?,
     })
 }
 
@@ -670,15 +734,18 @@ fn read_loop<K: Kernel>(
         path::chain(pieces)?;
         return Ok(Vec::new());
     }
-    read_runs(&frame, pieces, curve.continuity)
+    let normal_to = read_normal_to(ctx, &curve.normal_to)?;
+    read_runs(&frame, pieces, curve.continuity, normal_to)
 }
 
 /// An entry's sketch curves (on the sketch placed by `frame`) as the runs
-/// they make, each a chain of its own.
+/// they make, each a chain of its own, all leaving `normal_to` at right
+/// angles when given.
 fn read_runs<S>(
     frame: &crate::profile::SketchFrame,
     pieces: Vec<PathCurve>,
     continuity: PatchContinuity,
+    normal_to: Option<NormalPlane>,
 ) -> Result<Vec<Read<S>>, String> {
     runs(pieces)
         .into_iter()
@@ -689,6 +756,7 @@ fn read_runs<S>(
                 normal: frame.normal(),
                 continuity,
                 face: None,
+                normal_to,
             })
         })
         .collect()
@@ -737,7 +805,11 @@ fn read_cut_loop<K: Kernel>(
         if own.is_empty() {
             continue;
         }
-        entries.push((names[i].clone(), read_runs(frame, own, curve.continuity)?));
+        let normal_to = read_normal_to(ctx, &curve.normal_to)?;
+        entries.push((
+            names[i].clone(),
+            read_runs(frame, own, curve.continuity, normal_to)?,
+        ));
     }
     Ok(Some(entries))
 }
@@ -767,6 +839,7 @@ fn read_guide<K: Kernel>(
         normal: frame.normal(),
         continuity: PatchContinuity::G0,
         face: None,
+        normal_to: None,
     })
 }
 
@@ -963,12 +1036,14 @@ fn curves_of<'a, S>(
                 normal,
                 continuity,
                 face,
+                normal_to,
             } => BoundaryCurve::Curves {
                 chain,
                 origin: *origin,
                 normal: *normal,
                 continuity: *continuity,
                 face: face.as_ref().map(|(body, face)| CurveFace { body, face }),
+                normal_to: *normal_to,
             },
             Read::Edges(chain, continuity) => BoundaryCurve::Edges {
                 edges: BodyEdges {

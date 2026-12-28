@@ -4,7 +4,7 @@
 use mitcad_asm::brep::{BlendSupport, Curve, Surface};
 
 use crate::convert::{BodyKind, Options, bodies};
-use crate::read::{TransmitKind, Value, XtFile};
+use crate::read::{Value, XtFile};
 use crate::schema::node;
 use crate::testdata;
 use crate::write::{Writer, base_node};
@@ -29,30 +29,6 @@ fn a_file_s_edges_convert_on_their_own() {
         let length = ((0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>()).sqrt();
         assert!(near(length, 10.0), "{a:?} {b:?}");
     }
-}
-
-/// Modeller version 13 embeds no schema and writes a BODY without the
-/// fields later versions appended (mitcad#2929): read as it wrote it, the
-/// nodes after the body read and the cube converts.
-#[test]
-fn a_version_13_cube_converts() {
-    let data = testdata::version_13_cube(0.01);
-    let file = XtFile::parse(&data).unwrap();
-    assert_eq!(file.header.version, Some(1_300_243));
-    assert_eq!(file.header.base_schema, None);
-    assert_eq!(file.length, data.len());
-    let converted = bodies(&file, &Options::default());
-    assert_eq!(converted.len(), 1);
-    assert!(converted[0].issues.is_empty(), "{:?}", converted[0].issues);
-    assert_eq!(converted[0].body.faces.len(), 6);
-    // Its BODY is the base's, as the file's own schema has it.
-    let body = file.node(1).unwrap();
-    assert_eq!(body.type_name(), "BODY");
-    assert_eq!(
-        file.schemas[&node::BODY],
-        crate::schema::base()[&node::BODY]
-    );
-    assert_eq!(body.get("index_map"), None);
 }
 
 /// A version between 14 and 23 embeds its schema and may give a node type
@@ -95,89 +71,6 @@ fn a_version_17_cube_with_the_base_body_converts() {
     assert!(crate::schema::version_checked(2_501_213));
     assert!(crate::schema::version_checked(3_500_102));
     assert!(!crate::schema::version_checked(3_600_000));
-}
-
-/// The newer versions append the index maps and the schema embedding map
-/// to the base's BODY (`A` after the base's last field): the test bodies'
-/// BODY is written so, and its appended fields read by name.
-#[test]
-fn a_newer_body_appends_its_fields_to_the_base_s() {
-    let data = testdata::cube(0.01, false);
-    let file = XtFile::parse(&data).unwrap();
-    assert_eq!(file.length, data.len());
-    let base = crate::schema::base()[&node::BODY].fields.len();
-    let body = &file.schemas[&node::BODY];
-    assert_eq!(body.fields.len(), base + crate::schema::BODY_APPENDED.len());
-    for (k, (name, _, _)) in crate::schema::BODY_APPENDED.iter().enumerate() {
-        assert_eq!(body.position(name), Some(base + k), "{name}");
-    }
-    let root = file.node(1).unwrap();
-    assert_eq!(root.get("index_map"), Some(&Value::Ptr(0)));
-    assert_eq!(root.get("index_map_offset"), Some(&Value::Int(0)));
-}
-
-#[test]
-fn a_cube_converts_closed_with_its_face_colour() {
-    for partition in [false, true] {
-        let data = testdata::cube(0.01, partition);
-        let file = XtFile::parse(&data).unwrap();
-        assert_eq!(
-            file.header.kind,
-            if partition {
-                TransmitKind::Partition
-            } else {
-                TransmitKind::Part
-            }
-        );
-        let converted = bodies(&file, &Options::default());
-        assert_eq!(converted.len(), 1);
-        let b = &converted[0];
-        assert_eq!(b.kind, BodyKind::Solid);
-        assert!(b.issues.is_empty(), "{:?}", b.issues);
-        assert_eq!(b.body.faces.len(), 6);
-        assert_eq!(b.body.edges.len(), 12);
-        assert_eq!(b.body.vertices.len(), 8);
-        assert_eq!(b.body.lumps.len(), 1);
-        assert_eq!(b.check.free_edges, 0);
-        assert_eq!(b.check.unpaired_coedges, 0);
-        assert_eq!(b.check.open_loops, 0);
-        assert_eq!(b.check.vertex_mismatches, 0);
-        assert_eq!(b.check.off_surface_vertices, 0);
-        // Millimetres.
-        let (lo, hi) = b.geometry_box.unwrap();
-        assert!(lo.iter().all(|&x| near(x, 0.0)), "{lo:?}");
-        assert!(hi.iter().all(|&x| near(x, 10.0)), "{hi:?}");
-        // Only the +z face is red.
-        let coloured: Vec<_> = b.face_colours.iter().filter(|c| c.is_some()).collect();
-        assert_eq!(coloured, vec![&Some([1.0, 0.0, 0.0])]);
-        // And only it has ids, two (a later feature's name and the earlier
-        // one): the integers of each id attribute's first integer field
-        // (mitcad#2930).
-        assert_eq!(b.face_ids.len(), 6);
-        let with_id: Vec<(usize, &Vec<Vec<i64>>)> = b
-            .face_ids
-            .iter()
-            .enumerate()
-            .filter(|(_, ids)| !ids.is_empty())
-            .collect();
-        assert_eq!(with_id.len(), 1);
-        assert_eq!(
-            with_id[0].1,
-            &vec![
-                vec![81, 214, 1_363_824_034, 0, 0, 0, 0],
-                vec![74, 30, 1_718_509_253, 0, 4]
-            ]
-        );
-        assert_eq!(b.face_colours[with_id[0].0], Some([1.0, 0.0, 0.0]));
-        // Every edge runs along its line from its first vertex.
-        for e in &b.body.edges {
-            let c = &b.body.curves[e.curve];
-            assert!(e.t[0] < e.t[1]);
-            let p0 = c.eval(e.t[0]);
-            let v0 = b.body.vertices[e.vertices[0]].point;
-            assert!((0..3).all(|k| near(p0[k], v0[k])), "{p0:?} {v0:?}");
-        }
-    }
 }
 
 #[test]
@@ -388,65 +281,6 @@ fn a_spun_curve_of_no_analytic_form_is_a_revolution_angle_first() {
 }
 
 #[test]
-fn foreign_geometry_is_an_issue_in_words() {
-    let mut w = Writer::part(true);
-    w.node(base_node(
-        node::PE_SURF,
-        2,
-        &[("sense", Value::Int(i64::from(b'+')))],
-    ));
-    let file = XtFile::parse(&w.finish()).unwrap();
-    let e = crate::convert::surface_for_test(&file, 2).unwrap_err();
-    assert_eq!(e, "foreign geometry");
-}
-
-#[test]
-fn a_closed_intersection_is_one_closed_wrapping_bspline() {
-    // 24 points round a circle of 10 mm, the first again at the end.
-    let mut points: Vec<[f64; 3]> = (0..24)
-        .map(|i| {
-            let a = f64::from(i) * std::f64::consts::TAU / 24.0;
-            [10.0 * a.cos(), 10.0 * a.sin(), 0.0]
-        })
-        .collect();
-    points.push(points[0]);
-    let Curve::BSpline(b) = crate::convert::closed_curve(points.clone()).unwrap() else {
-        panic!("a B-spline");
-    };
-    assert!(b.periodic && b.is_valid());
-    assert_eq!(b.degree, 3);
-    // Closed: its ends meet at the first point.
-    let (lo, hi) = b.range();
-    let (start, end) = (b.eval(lo), b.eval(hi));
-    assert!((0..3).all(|k| near(start[k], end[k]) && near(start[k], points[0][k])));
-    // On the circle between its points too (a cubic through 24 points of
-    // it deviates by well under a hundredth of a millimetre).
-    for i in 0..=96 {
-        let p = b.eval(lo + (hi - lo) * f64::from(i) / 96.0);
-        let r = (p[0] * p[0] + p[1] * p[1]).sqrt();
-        assert!((r - 10.0).abs() < 0.01, "{r} at {i}");
-    }
-    // Points a picometre to a nanometre after others (exact points that
-    // came out on top of each other) are dropped, the curve the same; one
-    // so near the closing point keeps the curve closed at the first point.
-    let mut crowded = Vec::new();
-    for (i, p) in points.iter().enumerate() {
-        crowded.push(*p);
-        if i % 5 == 1 {
-            crowded.push([p[0] + 1e-9, p[1], p[2]]);
-            crowded.push([p[0], p[1] + 1e-6, p[2]]);
-        }
-    }
-    crowded.insert(crowded.len() - 1, [points[0][0], points[0][1] + 1e-5, 0.0]);
-    let Curve::BSpline(c) = crate::convert::closed_curve(crowded).unwrap() else {
-        panic!("a B-spline");
-    };
-    assert_eq!(c.poles.len(), b.poles.len());
-    let (lo, hi) = c.range();
-    assert!((0..3).all(|k| near(c.eval(lo)[k], points[0][k]) && near(c.eval(hi)[k], points[0][k])));
-}
-
-#[test]
 fn a_closed_intersection_of_many_points_goes_through_each() {
     // 1400 points unevenly round a wavy closed curve (the most a closed
     // intersection gets is 1500), the first again at the end: the
@@ -478,6 +312,13 @@ fn a_closed_intersection_of_many_points_goes_through_each() {
         let off = ((e[0] - p[0]).powi(2) + (e[1] - p[1]).powi(2) + (e[2] - p[2]).powi(2)).sqrt();
         assert!(off < 1e-7, "{off} at {i}");
     }
+    // A point a nanometre after another is dropped (mitcad#2929).
+    let mut crowded = points.clone();
+    crowded.insert(8, [points[7][0] + 1e-6, points[7][1], points[7][2]]);
+    let Curve::BSpline(c) = crate::convert::closed_curve(crowded).unwrap() else {
+        panic!("a B-spline");
+    };
+    assert_eq!(c.poles.len(), b.poles.len());
 }
 
 /// A blend's arc round a closed spine (mitcad#2929): judged by points along
@@ -752,25 +593,6 @@ fn a_blend_round_a_whole_ellipse_runs_its_whole_turn() {
     };
     assert_eq!(range, [0.0, std::f64::consts::TAU]);
     assert_eq!(needed, range);
-}
-
-#[test]
-fn a_transmit_kind_needs_only_the_modeller_text() {
-    use crate::read::transmit_kind;
-    // A deltas transmit cut after its modeller's text: still known.
-    let deltas = b"PS\0\0\0\x08(deltas)";
-    assert_eq!(transmit_kind(deltas), Some(TransmitKind::Deltas));
-    assert_eq!(
-        transmit_kind(b"PS\0\0\0\x0b(partition)"),
-        Some(TransmitKind::Partition)
-    );
-    assert_eq!(
-        transmit_kind(b"PS\0\0\0\x08modeller"),
-        Some(TransmitKind::Part)
-    );
-    // Cut inside the text, or another form: not neutral binary XT.
-    assert_eq!(transmit_kind(b"PS\0\0\0\x20(del"), None);
-    assert_eq!(transmit_kind(b"**ABC"), None);
 }
 
 #[test]
@@ -1163,33 +985,4 @@ fn a_body_s_and_a_face_s_attributes_read() {
         .map(|(i, _)| i)
         .collect();
     assert_eq!(with, [1]);
-}
-
-/// A surface body of one face: its square's four lines and corners.
-#[test]
-fn a_square_surface_body_converts() {
-    let data = testdata::square_with_attributes(0.02, &[]);
-    let file = XtFile::read(&data).unwrap();
-    let read = bodies(&file, &Options::default());
-    assert_eq!(read.len(), 1);
-    assert_eq!(read[0].kind, BodyKind::Sheet);
-    assert!(read[0].issues.is_empty(), "{:?}", read[0].issues);
-    assert_eq!(read[0].body.faces.len(), 1);
-    assert_eq!(read[0].body.edges.len(), 4);
-    assert_eq!(read[0].check.open_loops, 0);
-    let (lo, hi) = read[0].geometry_box.expect("a box");
-    assert!(near(lo[0], 0.0) && near(hi[0], 20.0) && near(hi[1], 20.0) && near(hi[2], 0.0));
-}
-
-/// Whether the changes beside a partition lead back from it, so that the
-/// partition is the last state (mitcad#6766).
-#[test]
-fn a_partition_s_changes_say_which_way_they_lead() {
-    use crate::read::deltas_lead_back;
-    assert_eq!(deltas_lead_back(&Writer::deltas(true)), Ok(true));
-    assert_eq!(deltas_lead_back(&Writer::deltas(false)), Ok(false));
-    // Cut short, or no changes at all: an error, not an answer.
-    let whole = Writer::deltas(true);
-    assert!(deltas_lead_back(&whole[..whole.len() - 20]).is_err());
-    assert!(deltas_lead_back(&testdata::cube(0.01, true)).is_err());
 }

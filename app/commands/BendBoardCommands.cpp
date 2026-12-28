@@ -15,11 +15,10 @@
 #include <QStringList>
 #include <QVector>
 
-#include <algorithm>
-#include <cmath>
 #include <exception>
 #include <limits>
 
+#include "BoardResultLines.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 
@@ -144,63 +143,14 @@ void listRows(CommandState& state, const CommandContext& context) {
   }
 }
 
-// A number with three significant digits and no trailing zeros ("1.1",
-// "0.09", "280").
-QString plainNumber(double value) {
-  if (!(value > 0.0) || !std::isfinite(value)) {
-    return QStringLiteral("0");
-  }
-  const int decimals = std::min(6, std::max(0, 2 - static_cast<int>(std::floor(std::log10(value)))));
-  QString text = QString::number(value, 'f', decimals);
-  while (text.contains(QLatin1Char('.')) && (text.endsWith(QLatin1Char('0')) || text.endsWith(QLatin1Char('.')))) {
-    text.chop(1);
-  }
-  return text;
-}
-
-// A length for the result line: in the document's unit.
-QString lengthIn(double millimetres, const CommandContext& context) {
-  return plainNumber(millimetres / context.unitMillimetres()) + QLatin1Char(' ') + context.lengthUnit();
-}
-
-// An angle in degrees, to a tenth.
-QString degrees(double value) { return number(std::round(value * 10.0) / 10.0); }
-
 // The result lines, one per bend, from the preview's report.
 InputNote resultNote(const CommandState& state, const CommandContext& context) {
+  const ResultUnit unit{context.lengthUnit(), context.unitMillimetres()};
   const QJsonArray bends = state.object(kReport).value(QStringLiteral("bends")).toArray();
   QStringList lines;
   for (const QJsonValue& value : bends) {
     const QJsonObject bend = value.toObject();
-    const double turned = bend.value(QStringLiteral("turned_deg")).toDouble();
-    const double target = bend.value(QStringLiteral("target_deg")).toDouble();
-    const bool partial = turned < target - 1e-6;
-    const bool otherWay = bend.value(QStringLiteral("other_way")).toBool();
-    QStringList parts;
-    if (target > 360.0 + 1e-6) {
-      // A helix: in turns.
-      const QString turns = number(std::round(turned / 360.0 * 100.0) / 100.0);
-      parts << (partial ? QObject::tr("bent %1 of %2 turns").arg(turns, number(std::round(target / 360.0 * 100.0) / 100.0))
-                        : QObject::tr("bent %1 turns").arg(turns));
-    } else {
-      parts << (partial ? (otherWay ? QObject::tr("bent %1° of %2° the other way") : QObject::tr("bent %1° of %2°"))
-                              .arg(degrees(turned), degrees(target))
-                        : (otherWay ? QObject::tr("bent %1° the other way") : QObject::tr("bent %1°"))
-                              .arg(degrees(turned)));
-    }
-    if (partial) {
-      // The count as %n (docs/ui-conventions.md, "Counts").
-      parts << QObject::tr("%n hinge(s) at %1°", nullptr, bend.value(QStringLiteral("hinges")).toInt())
-                   .arg(degrees(bend.value(QStringLiteral("per_hinge_deg")).toDouble()));
-    }
-    const double opening = bend.value(QStringLiteral("opening")).toDouble();
-    parts << (opening > 1e-6 ? QObject::tr("kerfs %1 open").arg(lengthIn(opening, context)) : QObject::tr("kerfs closed"));
-    const QJsonValue radius = bend.value(QStringLiteral("radius"));
-    if (!partial && radius.isDouble()) {
-      parts << QObject::tr("radius %1").arg(lengthIn(radius.toDouble(), context));
-    }
-    const QString uid = bend.value(QStringLiteral("kerf_cuts")).toString();
-    lines << QStringLiteral("%1: %2").arg(context.featureName(uid), parts.join(QStringLiteral(" · ")));
+    lines << bendResultLine(bend, context.featureName(bend.value(QStringLiteral("kerf_cuts")).toString()), unit);
   }
   if (lines.isEmpty()) {
     return InputNote{};
@@ -234,7 +184,7 @@ CommandDef bendBoardCommand(const CommandContext& context) {
                  valueInput(kAmount, QObject::tr("Amount"), ValueKind::Unitless, QStringLiteral("100"))
                      .withSlider(0, 100, 0)
                      .withStepMinimum(0.0)
-                     .withTooltip(QObject::tr("How far this Kerf Cuts' bend is made, in per cent: 0 is flat, 100 the "
+                     .withTooltip(QObject::tr("How far this Kerf Cuts' bend is made, in percent: 0 is flat, 100 the "
                                               "Kerf Cuts' angle"))},
                 QString(), QObject::tr("Bend %1"), 0),
       choiceInput(kFixed, QObject::tr("Fixed"), kFixes, kFromEnd)

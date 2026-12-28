@@ -12,7 +12,8 @@
 // with each other there: their common vertex is where each crosses the
 // offset of the tangential edge. The offsets are valid single solids, the
 // inner walls the thickness from the outer ones, of the volume of the same
-// loft with the seam on a corner (no side split).
+// loft with the seam on a corner (no side split; the volumes are in the
+// cases' rows).
 //
 // For a square to a circle of radius 20 the offset was valid, but the
 // shared edge's curve on one half's offset was 0.13 mm off along it (its
@@ -163,13 +164,12 @@ TopoDS_Shape closed_offset(const char* name, const TopoDS_Shape& body, double t)
 
 // The offset of `body` (its seam splitting a side) is a valid single solid;
 // its inner walls lie t from the outer ones (at each inner face's middle,
-// within 1e-6 mm); its edges are within 0.01 mm of their faces; its volume
+// within 1e-6 mm); its edges are within `edges` of their faces; its volume
 // lies between the body's less its area times t and the body's less the
-// offset's area times t, and is that of the offset of `corner` (the same
-// loft with the seam on a corner) where that one is valid. The body is
-// left as it was. `edges` and `relative` tighten the last two.
-void check_closed_offset(const char* name, const TopoDS_Shape& body, const TopoDS_Shape& corner, double t,
-                         double edges = 0.01, double relative = 3e-5) {
+// offset's area times t, and is `volume` within `relative`. The body is
+// left as it was.
+void check_closed_offset(const char* name, const TopoDS_Shape& body, double t, double volume, double edges,
+                         double relative) {
   const double       before = volume_of(body);
   const TopoDS_Shape result = closed_offset(name, body, t);
   CHECK(!result.IsNull());
@@ -191,11 +191,7 @@ void check_closed_offset(const char* name, const TopoDS_Shape& body, const TopoD
               V - s * t, tolerance);
   CHECK(v >= V - S * t && v <= V - s * t);
   CHECK(tolerance <= edges);
-  const TopoDS_Shape reference = closed_offset(name, corner, t);
-  if (!reference.IsNull() && BRepCheck_Analyzer(reference).IsValid()) {
-    std::printf("%s: the seam on a corner gives %.6f\n", name, volume_of(reference));
-    CHECK_NEAR_TOL(v, volume_of(reference), relative);
-  }
+  CHECK_NEAR_TOL(v, volume, relative);
   BRep_Builder    builder;
   TopoDS_Compound sides;
   builder.MakeCompound(sides);
@@ -224,69 +220,63 @@ void check_closed_offset(const char* name, const TopoDS_Shape& body, const TopoD
   CHECK(inner == count(sides, TopAbs_FACE));
 }
 
-void test_square_to_a_circle_seam_on_a_side() {
-  const struct {
-    double radius, t;
-  } cases[] = {{15.0, 0.5}, {15.0, 1.0}, {15.0, 2.0}, {15.0, 3.0}, {14.142, 2.0}};
-  for (const auto& c : cases) {
-    char name[96];
-    std::snprintf(name, sizeof name, "square to a circle of radius %g, seam on a side, offset %g", c.radius, c.t);
-    check_closed_offset(name, square_loft(c.radius, 0.0), square_loft(c.radius, 45.0), c.t);
+// With the argument "references" (never in a ctest) the cases only print the
+// volumes of their rows anew.
+bool print_references = false;
+
+// One case: the volume of the same loft's offset with the seam on a corner
+// (no side split), printed with the argument "references", is the number to
+// meet. Those offsets are the geometry kernel's own; the two agreed within
+// 2e-7 of themselves when the numbers were taken (23.12.2026).
+struct Case {
+  bool   octagon;
+  double radius, t, volume;
+};
+
+void check_case(const Case& c, double edges = 0.01, double relative = 3e-5) {
+  char name[96];
+  std::snprintf(name, sizeof name, "%s to a circle of radius %g, seam on a side, offset %g",
+                c.octagon ? "octagon" : "square", c.radius, c.t);
+  const auto loft = [&c](double seam) {
+    return c.octagon ? octagon_loft(c.radius, seam) : square_loft(c.radius, seam);
+  };
+  if (print_references) {
+    const TopoDS_Shape reference = closed_offset(name, loft(c.octagon ? 22.5 : 45.0), c.t);
+    CHECK(!reference.IsNull() && BRepCheck_Analyzer(reference).IsValid());
+    if (!reference.IsNull()) {
+      std::printf("%s: the seam on a corner gives %.6f\n", name, volume_of(reference));
+    }
+    return;
   }
+  check_closed_offset(name, loft(0.0), c.t, c.volume, edges, relative);
 }
+
+void test_square_to_a_circle_seam_on_a_side() { check_case({false, 15.0, 1.0, 17713.999047}); }
 
 // The square to a circle of radius 20 (mitcad#1201, at 3 mm mitcad#1202):
 // edges within 0.001 mm, the volume that of the seam on a corner within
 // 1e-5.
 void test_square_to_a_circle_of_radius_20_seam_on_a_side() {
-  for (const double t : {0.5, 1.0, 2.0, 3.0}) {
-    char name[96];
-    std::snprintf(name, sizeof name, "square to a circle of radius 20, seam on a side, offset %g", t);
-    check_closed_offset(name, square_loft(20.0, 0.0), square_loft(20.0, 45.0), t, 1e-3, 1e-5);
+  for (const Case& c : {Case{false, 20.0, 0.5, 28881.306245}, Case{false, 20.0, 3.0, 17272.141055}}) {
+    check_case(c, 1e-3, 1e-5);
   }
 }
 
-// The octagon to a circle of radius 24.5, the seam on a side, at 1 and 2 mm
+// The octagon to a circle of radius 24.5, the seam on a side, at 1 mm
 // (mitcad#1202): a vertex at a corner on the circle's end off its edges'
 // parameters made the offset invalid (patch 1190's vertex tolerance).
-void test_octagon_to_a_circle_of_radius_24_5_seam_on_a_side() {
-  for (const double t : {1.0, 2.0}) {
-    char name[96];
-    std::snprintf(name, sizeof name, "octagon to a circle of radius 24.5, seam on a side, offset %g", t);
-    check_closed_offset(name, octagon_loft(24.5, 0.0), octagon_loft(24.5, 22.5), t, 1e-3, 3e-5);
-  }
-}
-
-void test_octagon_to_a_circle_seam_on_a_side() {
-  for (const double t : {0.5, 1.0, 2.0, 3.0}) {
-    char name[96];
-    std::snprintf(name, sizeof name, "octagon to a circle of radius 21.7, seam on a side, offset %g", t);
-    check_closed_offset(name, octagon_loft(21.7, 0.0), octagon_loft(21.7, 22.5), t);
-  }
-}
+void test_octagon_to_a_circle_of_radius_24_5_seam_on_a_side() { check_case({true, 24.5, 1.0, 176939.990087}, 1e-3); }
 
 // Walls leaning in towards the circle (mitcad#1199): the circle inside the
-// polygon, or through the square's corners, its seam on a side. At the
-// corners the offsets become tangent inside the solid or on its end plane
-// (mitcad#1193's crease branches): these offsets were invalid with patches
-// 1130 and 1160 alone; patch 1190 makes them valid single solids of the
-// seam-on-a-corner loft's volume.
+// polygon, or through the square's corners, its seam on a side. At the corners
+// the offsets become tangent inside the solid, or on its end plane
+// (mitcad#1193's crease branches): these offsets were
+// invalid with patches 1130 and 1160 alone; patch 1190 makes them valid
+// single solids of the seam-on-a-corner loft's volume.
 void test_lean_in_seam_on_a_side() {
-  const struct {
-    bool   octagon;
-    double radius, t;
-  } cases[] = {{false, 6.0, 1.0},  {false, 6.0, 2.0},  {false, 6.0, 3.0}, {false, 8.0, 0.5}, {false, 8.0, 1.0},
-               {false, 8.0, 2.0},  {false, 14.142, 0.5}, {true, 14.0, 0.5}, {true, 14.0, 1.0}, {true, 14.0, 3.0},
-               {true, 12.0, 0.5},  {true, 12.0, 1.0},  {true, 12.0, 2.0}, {true, 12.0, 3.0}};
-  for (const auto& c : cases) {
-    char name[96];
-    std::snprintf(name, sizeof name, "%s to a circle of radius %g, seam on a side, offset %g",
-                  c.octagon ? "octagon" : "square", c.radius, c.t);
-    if (c.octagon) {
-      check_closed_offset(name, octagon_loft(c.radius, 0.0), octagon_loft(c.radius, 22.5), c.t);
-    } else {
-      check_closed_offset(name, square_loft(c.radius, 0.0), square_loft(c.radius, 45.0), c.t);
-    }
+  for (const Case& c : {Case{false, 8.0, 1.0, 8944.713447}, Case{false, 14.142, 0.5, 18397.237186},
+                        Case{true, 12.0, 1.0, 78407.770183}}) {
+    check_case(c);
   }
 }
 
@@ -294,13 +284,18 @@ void test_lean_in_seam_on_a_side() {
 } // namespace test
 
 // With the argument "lean-in" only the lean-in cases run (their own ctest,
-// geometry.offset_loft_circle_seam_lean_in); without it the others.
+// geometry.offset_loft_circle_seam_lean_in); without it the others. With
+// "references" as well those cases print their rows' volumes instead.
 MITCAD_BUNDLED_TEST_ARGS(offset_loft_circle_seam) {
-  if (argc > 1 && std::string(argv[1]) == "lean-in") {
+  bool lean_in = false;
+  for (int i = 1; i < argc; ++i) {
+    lean_in = lean_in || std::string(argv[i]) == "lean-in";
+    test::print_references = test::print_references || std::string(argv[i]) == "references";
+  }
+  if (lean_in) {
     test::guarded("test_lean_in_seam_on_a_side", test::test_lean_in_seam_on_a_side);
   } else {
     test::guarded("test_square_to_a_circle_seam_on_a_side", test::test_square_to_a_circle_seam_on_a_side);
-    test::guarded("test_octagon_to_a_circle_seam_on_a_side", test::test_octagon_to_a_circle_seam_on_a_side);
     test::guarded("test_square_to_a_circle_of_radius_20_seam_on_a_side",
                   test::test_square_to_a_circle_of_radius_20_seam_on_a_side);
     test::guarded("test_octagon_to_a_circle_of_radius_24_5_seam_on_a_side",

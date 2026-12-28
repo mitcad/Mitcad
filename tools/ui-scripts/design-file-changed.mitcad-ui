@@ -14,7 +14,8 @@
 #      stays, the design is copy.mitcad, its lock with it.
 #   4. copy.mitcad changed outside twice: a warning each; changed once more
 #      while the question is open, Overwrite asks again, then writes the
-#      design, and the next save asks nothing.
+#      design, and the next save asks nothing. This window's own Save As
+#      and Overwrite are told as no change.
 #   5. File › Close takes the owner file away.
 # Run by tools/ui-design-file-lock-test.sh (Linux) and
 # tools/ui-macos-design-file-lock-test.sh (macOS), each with the lock on
@@ -47,7 +48,6 @@ mark
 replace-file '${MITCAD_TEST_WORK}/part.mitcad' '${MITCAD_TEST_WORK}/outside-40.mitcad'
 wait-log '^Design changed outside this window: ${MITCAD_TEST_WORK:re}/part[.]mitcad$'
 wait-log '^Message band: warning part[.]mitcad changed on disk since you opened it[.] Save asks before writing over it[.]$'
-screenshot '${MITCAD_TEST_WORK}/changed-on-disk.png'
 expect-model-parameter Span 31
 mark
 replace-file '${MITCAD_TEST_WORK}/part.mitcad' '${MITCAD_TEST_WORK}/outside-40.mitcad'
@@ -59,7 +59,6 @@ mark
 command file.save
 focus-dialog '^MitCad$|^part[.]mitcad has changed since you opened it[.]'
 wait-log '^Save conflict: ${MITCAD_TEST_WORK:re}/part[.]mitcad changed since it was opened$'
-screenshot-dialog '${MITCAD_TEST_WORK}/save-question.png'
 button '^Cancel$'
 wait-log '^Save conflict: cancelled$'
 focus-main
@@ -78,7 +77,7 @@ wait-log '^Save conflict: save as$'
 focus-dialog '^Save As$'
 key ctrl+a
 type '${MITCAD_TEST_WORK}/copy.mitcad'
-sleep 300
+wait-log '^File dialog Save As: ${MITCAD_TEST_WORK:re}/copy[.]mitcad$'
 key Return
 focus-main
 wait-log '^Saved ${MITCAD_TEST_WORK:re}/copy[.]mitcad$'
@@ -88,8 +87,10 @@ expect-document-modified no
 expect-files '${MITCAD_TEST_WORK}' '.part.mitcad.mitcad-lock' 0
 expect-files '${MITCAD_TEST_WORK}' '.copy.mitcad.mitcad-lock' ${MITCAD_TEST_LOCK_FILES}
 
-# 4. The new file is watched: each change told, Overwrite writes.
+# 4. The new file is watched: this window's own save is no change, each
+# change of the other one is told, Overwrite writes.
 sleep 1000
+expect-no-log '^Design changed outside this window: '
 mark
 replace-file '${MITCAD_TEST_WORK}/copy.mitcad' '${MITCAD_TEST_WORK}/outside-40.mitcad'
 wait-log '^Design changed outside this window: ${MITCAD_TEST_WORK:re}/copy[.]mitcad$'
@@ -103,6 +104,7 @@ command file.save
 focus-dialog '^MitCad$|^copy[.]mitcad has changed since you opened it[.]'
 # Saved again by the other one while the question is open: asked again.
 replace-file '${MITCAD_TEST_WORK}/copy.mitcad' '${MITCAD_TEST_WORK}/outside-40.mitcad'
+wait-log '^Design changed outside this window: ${MITCAD_TEST_WORK:re}/copy[.]mitcad$'
 mark
 button '^Overwrite$'
 wait-log '^Save conflict: overwrite$'
@@ -118,6 +120,7 @@ focus-main
 wait-idle
 expect-same-bytes '${MITCAD_TEST_WORK}/copy.mitcad' '${MITCAD_TEST_WORK}/outside-40.mitcad' no
 sleep 1500
+expect-no-log '^Design changed outside this window: '
 model-command '{"cmd":"set_parameter","name":"Span","value":56}'
 wait-idle
 mark

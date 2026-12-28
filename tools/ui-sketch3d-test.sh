@@ -208,6 +208,39 @@ $badges"
   echo "ok   $1"
 }
 
+# palette_click "Palette <name>": a click on a box of the Sketch Palette,
+# wheeled first into the palette's view when it lies outside it: the
+# Command card can be shorter than the palette, which scrolls in it
+# (mitcad#2872, mitcad#5991), and its scroll logs the places again (as
+# tools/ui-sketch-hide-bodies-test.sh and Ui-PaletteReveal do).
+palette_click() {
+  local view vxy vsize vx vy vh y button
+  for _ in $(seq 1 12); do
+    view=$(grep -E '^Palette view at ' "$UI_LOG" | tail -1)
+    y=$(grep -E "^$1 at " "$UI_LOG" | tail -1 | sed 's/.* at [0-9]*,\([0-9]*\)$/\1/')
+    [ -n "$view" ] && [ -n "$y" ] || break
+    read -r _ _ _ vxy _ vsize <<< "$view"
+    vx=${vxy%,*}
+    vy=${vxy#*,}
+    vh=${vsize#*x}
+    if [ "$y" -lt $((vy + 8)) ]; then
+      button=4 # above the view: wheel up
+    elif [ "$y" -gt $((vy + vh - 8)) ]; then
+      button=5 # below it: wheel down
+    else
+      break
+    fi
+    ui_mark
+    # Near its left edge, over the boxes' labels: not over Dimension text's
+    # drop-down or Look At on the right, which would take the wheel.
+    xdotool mousemove $((X + (vx + 12) * UI_SCALE)) $((Y + (vy + vh / 2) * UI_SCALE)) click "$button"
+    ui_expect_new "Palette scrolled to " "the palette scrolled towards ${1#Palette }"
+    ui_sync
+  done
+  ui_mark
+  ui_click_logged "$1"
+}
+
 ui_start_display
 # Keys of the test's own for some tools without one (Fit Point Spline goes
 # through the command search, which S opens).
@@ -416,11 +449,14 @@ echo "--- A Fit Point Spline and a Tangent Arc"
 ui_mark
 ui_step "Fit Point Spline (search)"      ui_command "Fit Point Spline"
 ui_expect_new "3D sketch tool Fit Point Spline: started" "the spline tool draws in the 3D sketch"
-ui_step "click its first point"          ui_view_click 42 62
+# In percent of the room the cards leave, where the view fitted the model
+# (mitcad#5991): in percent of the whole window the spline's end lay on
+# the place of the box's face that the On Face step below clicks.
+UI_VIEW_FREE=1 ui_step "click its first point"  ui_view_click 42 62
 ui_expect_new "3D sketch Fit Point Spline: pending point 1" "a pending point"
-ui_step "click its second point"         ui_view_click 50 55
+UI_VIEW_FREE=1 ui_step "click its second point" ui_view_click 50 55
 ui_expect_new "3D sketch Fit Point Spline: pending point 2" "a second"
-ui_step "click its third point"          ui_view_click 58 60
+UI_VIEW_FREE=1 ui_step "click its third point"  ui_view_click 58 60
 ui_expect_new "3D sketch Fit Point Spline: pending point 3" "a third"
 ui_mark
 ui_step "Enter (ends it)"                ui_key Return
@@ -663,7 +699,7 @@ ui_expect_new "Sketch editor follows the history: Sketch1 is a 2D sketch" "the 2
 ui_expect_new "Palette palette3dSketch at" "the Sketch Palette's 3D Sketch box"
 [ -n "$SHOT" ] && ui_capture "${SHOT%.png}-before-conversion.png"
 ui_mark
-ui_step "check 3D Sketch"                ui_click_logged "Palette palette3dSketch"
+ui_step "check 3D Sketch"                palette_click "Palette palette3dSketch"
 ui_expect_new "Palette: 3D Sketch checked for F3" "the box asks for the conversion"
 ui_expect_new "Converted Sketch1 (F3) to a 3D sketch: dof 0" "converted again"
 ui_expect_new "3D Sketch Palette 3D Sketch at" "the 3D Sketch Palette's box placed afresh"

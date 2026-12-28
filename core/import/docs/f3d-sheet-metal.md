@@ -280,9 +280,8 @@ features*), each checked against its own history state as any other item:
   through the setback and the relief's depth past it: 827.4 mm³ in all)*.
   Hems do not take it. The relief's side on the line of the corner's
   other side is one side face with it, as the file's body has
-  (mitcad#3877; `cli.f3d_sheet_relief_size` and
-  `cli.f3d_sheet_relief_straight` check the edge flanges at an L-shaped
-  notch's inner corner for the stored 18 faces).
+  (mitcad#3877; `cli.f3d_sheet_relief_size` checks the edge flange at an
+  L-shaped notch's inner corner for the stored 18 faces).
 - An `.f3d` flange's edge that is not found in the replay names the first
   deviation in its note: where the decoder found the edge in the file's
   history, its middle and length there, and the replay's nearest edge to

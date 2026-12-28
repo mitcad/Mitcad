@@ -21,7 +21,6 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'new-component-fillets.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/new-component-fillets.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
-$env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/new-component-fillets.mitcad-ui'
 Ui-StartApp 'new-component-fillets' @('--ui=qt', '--no-mcp', '--chrome=floating', '--open', $design)

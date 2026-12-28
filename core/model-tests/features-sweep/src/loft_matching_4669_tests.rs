@@ -315,6 +315,7 @@ fn open_curves_with_one_match_and_with_two_reach_the_kernels_loft() {
         assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
         let spec = last_loft(&doc);
         assert!(spec.starts_with("loft "), "{spec}");
+        assert!(spec.contains(" surface"), "{spec}");
         assert!(spec.ends_with(&end), "{spec}");
         assert_eq!(feature_def(&doc, uid)["matching"], matching);
     }

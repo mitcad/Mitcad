@@ -21,7 +21,6 @@ command file.import
 focus-dialog '^Import$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/plate.dxf"
-sleep 300
 key Return
 wait-log '^Insert DXF drawing: unit mm, layers Outline \(4\) \| Holes \(1\) off \| Notes \(1\)$'
 wait-log '^Insert DXF offers one sketch per layer$'

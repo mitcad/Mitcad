@@ -791,7 +791,7 @@ impl<'a> Holds<'a> {
             _ => return Err(refusal(id, Ref::Curve(c))),
         };
         let centre = point_at(center)
-            .ok_or_else(|| format!("{id}: {} has no centre", Ref::Curve(circle)))?;
+            .ok_or_else(|| format!("{id}: {} has no center", Ref::Curve(circle)))?;
         let r = match radius {
             Some(r) => r,
             None => others

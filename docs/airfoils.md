@@ -408,6 +408,12 @@ no file. A command gives the file's text, a design file has the section:
   its shape is; `name` is only for showing. A designation applied as a
   preset replaces the whole section.
 
+- **A blend.** `FileSection::from_curves` stores the curves of a section
+  between two profiles, which no designation names, with the `stations` of
+  their knots beside them: a wing's panel split where one profile runs into
+  another ([wings.md](wings.md)). A wing fitted with it has the same curves to
+  rounding.
+
 ### The fit
 
 One smooth cubic curve is fitted round the whole section by least squares
@@ -498,8 +504,7 @@ with `file`, which reads and checks without changing anything. The panels'
 rows are in [app/COMMANDS.md](../app/COMMANDS.md) ("Airfoil profile rows").
 The tests are `core/sketch/src/airfoil/file_section_tests.rs` (reading and fit),
 `sketch_airfoil_file_6186_tests.rs` and `wing_file_6186_tests.rs` (commands),
-`cli.airfoil_file` and `cli.airfoil_file_reopened` (real geometry, reopening
-without the file) and the UI test `airfoil-file`. Every file in them is
+`cli.airfoil_file` (real geometry) and the UI test `airfoil-file`. Every file in them is
 synthetic.
 
 ## References and tests

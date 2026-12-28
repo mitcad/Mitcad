@@ -55,5 +55,7 @@ orbit() {
 }
 
 orbit "Floating" --chrome=floating
-orbit "Docked" --chrome=docked
+if ui_layout_part docked; then
+  orbit "Docked" --chrome=docked
+fi
 ui_finish 'UI 3D mouse Orbit center Selection'

@@ -136,7 +136,7 @@ class Tree:
         blobs = [name for name in names if self.rev is not None and not self.files[name].startswith("disk:")]
         if self.rev is None:
             for name in names:
-                yield name, self.read_disk(name)
+                yield name, self.texts[name] if name in self.texts else self.read_disk(name)
             return
         for start in range(0, len(blobs), 200):
             part = blobs[start:start + 200]
@@ -193,6 +193,20 @@ def places(text, word):
                 not (text[at + long:at + long + 1].isalnum() or text[at + long:at + long + 1] == "_"):
             yield at
         at = text.find(word, at + long)
+
+
+def word_before(text, at, start=0):
+    """(where it starts, the word) that ends before an index, spaces
+    between them or not; the word is empty where there is none after
+    `start`. A search for what follows a name, and then this, takes a small
+    part of the time of an expression that begins with the name, which is
+    tried at every word of a text."""
+    while at > start and text[at - 1].isspace():
+        at -= 1
+    first = at
+    while first > start and (text[first - 1].isalnum() or text[first - 1] == "_"):
+        first -= 1
+    return first, text[first:at]
 
 
 def line_of(text, at, bare=False):

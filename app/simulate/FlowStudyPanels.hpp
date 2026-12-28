@@ -63,7 +63,10 @@ struct FlowResults {
   QString name;    // "Propeller Results"
   QString tooltip;
   QStringList keywords;
-  // The kind's own inputs, first in the panel.
+  // The kind's own inputs, first in the panel. With Color Scale among them
+  // (MainWindow::simulationColorScaleInput, mitcad#6725) the panel fills it
+  // and puts its key in the display as "colors", which `show` reads with
+  // colorScaleOf.
   std::vector<InputDef> inputs;
   // Fills them, after the shared inputs, when the panel opens and again when
   // the study is solved or the design changes. `results` is the

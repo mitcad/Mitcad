@@ -16,7 +16,7 @@
 // one type of concavity, ChFiDS_Spine::SetTypeOfConcavity), so its walk
 // along such an edge stops where the rounding vanishes: the ball's contact
 // runs off its face over the edge itself, and the walk rolling on that edge
-// fails ("stops part of the way where it rolls on an edge of a neighbouring
+// fails ("stops part of the way where it rolls on an edge of a neighboring
 // face"). At a vertex where the faces come tangent its contours stop, and
 // the roundings that end there vanish into it, each in a point (port
 // patches 0771, 1402, 2142 and PerformFilletOnVertex). So the edge is split
@@ -31,6 +31,7 @@
 
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Shape.hxx>
 
 #include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/shape.hpp"
@@ -43,6 +44,16 @@ namespace mitcad::geometry::detail {
 // than 1e-3 mm from the edge's ends. Empty where the edge keeps one
 // convexity, or its faces' normals cannot be worked out along it.
 std::vector<double> vanishing_parameters(const TopoDS_Edge& edge, const TopoDS_Face& a, const TopoDS_Face& b);
+
+// `input` with each edge of `at` (its index in the input) split at the
+// parameters given for it (inside its range, increasing), its faces with
+// their names, or null where the split body is not valid (`why`, when given,
+// then says so): split by the kernel's splitter, else by the edges' pieces put
+// in their place. The input is not changed. `faces` gets the image of each
+// input face, by its index. (mitcad#5367: the shell's offset takes an edge as
+// convex or concave all along too, changing_edges.hpp.)
+ShapePtr with_edges_split(const Shape& input, const std::map<int, std::vector<double>>& at,
+                          std::vector<TopoDS_Shape>& faces, std::string* why = nullptr);
 
 // A body with edges split where their roundings vanish, and the fillet's
 // sets for it.

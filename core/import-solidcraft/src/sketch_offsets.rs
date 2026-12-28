@@ -35,6 +35,7 @@
 use std::collections::HashSet;
 
 use mitcad_model::Kernel;
+use mitcad_solidcraft::inputs::Kind;
 use mitcad_solidcraft::sketch::{
     Constraint, ConstraintKind, CurveKind, FreeformChainOffset, FreeformOffset, OffsetChain, Sketch,
 };
@@ -405,7 +406,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
             // Driving: every curve's distance the parameter; driven: the
             // first one's read by a driven dimension.
             let value = if driven {
-                (k == 0).then(|| Distance::Driven(distance.and_then(|c| c.param.clone())))
+                (k == 0).then(|| {
+                    Distance::Driven(distance.and_then(|c| c.reference().map(str::to_owned)))
+                })
             } else if k == 0 {
                 first_value.clone().map(Distance::Value)
             } else {
@@ -524,9 +527,12 @@ impl<K: Kernel> Importer<'_, '_, K> {
             .unwrap_or_else(|| format!("{}", value.abs()));
         if value < 0.0 {
             self.params
-                .slot_of(self.doc, c.param.as_deref(), &expr, |n| format!("abs({n})"))
+                .slot_of(self.doc, c.param.as_deref(), &expr, Kind::Length, |n| {
+                    format!("abs({n})")
+                })
         } else {
-            self.params.slot(self.doc, c.param.as_deref(), &expr)
+            self.params
+                .slot(self.doc, c.param.as_deref(), &expr, Kind::Length)
         }
     }
 

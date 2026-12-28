@@ -515,6 +515,7 @@ fn save_as_in_another_project_folder_keeps_the_original_link() {
             exported: 0,
             defaults: Default::default(),
             cut_sheet: None,
+            instructions: None,
             drafting: Default::default(),
         })
         .unwrap();
@@ -1037,5 +1038,54 @@ fn display_states_stay_in_the_design_in_a_project() {
     other.apply_display_state("Review").unwrap();
     assert_eq!(other.display().isolated, isolated);
     assert_eq!(other.undo_label(), Some("Apply Display State Review"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A save makes the design's text once (mitcad#7379): it was made a second
+/// time with the new statistics and preview, and a large assembly's text is
+/// most of its save. The file is the text a whole write gives, alone and in
+/// a project, and a save that changes nothing leaves its bytes.
+#[test]
+fn a_save_makes_the_designs_text_once() {
+    let written = |save: &mut dyn FnMut()| {
+        let before = v2::DEFINITIONS_WRITTEN.get();
+        save();
+        v2::DEFINITIONS_WRITTEN.get() - before
+    };
+    let dir = scratch("text-once");
+    let root = dir.join("project");
+    Project::init(&root).unwrap();
+    for path in [dir.join("bracket.mitcad"), root.join("bracket.mitcad")] {
+        let mut doc = with_bases();
+        let mut stamp = SaveStamp::now();
+        let mut text = String::new();
+        let mut save = |doc: &Document<MockKernel>, stamp: &SaveStamp| {
+            written(&mut || {
+                text = doc
+                    .save_file_stamped(&path, FileFormat::Auto, stamp)
+                    .unwrap();
+            })
+        };
+        assert_eq!(save(&doc, &stamp), 1);
+        doc.add_feature(
+            &def(json!({"type": "base", "bodies": [{"brep": brep("5 plate")}]})),
+            None,
+        )
+        .unwrap();
+        stamp.by = "anna".to_owned();
+        assert_eq!(save(&doc, &stamp), 1);
+        let on_disk = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(value(&on_disk)["statistics"]["last_saved_by"], "anna");
+        // Nothing changed: the stamp of another user is not written.
+        stamp.by = "ben".to_owned();
+        assert_eq!(save(&doc, &stamp), 1);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), on_disk);
+        assert_eq!(text, on_disk);
+        let whole = match Project::find(&path) {
+            Some(project) => doc.to_project_json(&project.store()).unwrap(),
+            None => doc.to_json(),
+        };
+        assert_eq!(whole, on_disk);
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

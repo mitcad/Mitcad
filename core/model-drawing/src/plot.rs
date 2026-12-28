@@ -8,14 +8,15 @@
 //! Each viewport is drawn at the plot's resolution (a hundredth of a
 //! millimeter on paper) with its scale (`$PSLTSCALE`'s dashes, its
 //! annotation scale's representations) and the layers it freezes, then
-//! placed on the sheet and clipped to its window. The sheet's own items
+//! placed on the sheet, turned as its view is (mitcad#6837), and clipped to
+//! its frame, a detail of one to its circle (mitcad#6960). The sheet's own items
 //! (lines, arcs, texts and hatches of its paper space, mitcad#729) are
 //! drawn by the sheet and left out here, as are the frames of its views
 //! with Show Frame off (mitcad#5813).
 
 use mitcad_model::drafting::plot::{PlotPens, PlotSettings, plot_view, settings_of};
 use mitcad_model::drafting::render::{PenGroup, ViewSpec};
-use mitcad_model::drafting::{Drafting, Handle, Rect, SpaceId};
+use mitcad_model::drafting::{Drafting, Handle, Rect, SpaceId, Turn};
 
 use super::P2;
 use super::def::Drawing;
@@ -45,12 +46,17 @@ pub struct PlotLayer {
     /// The viewport's view; None for the paper space.
     pub view: Option<u32>,
     /// The space's coordinates to the sheet's millimeters: times
-    /// `scale`, then moved by `offset`.
+    /// `scale`, turned by `turn` (mitcad#6837), then moved by `offset`.
     pub scale: f64,
+    pub turn: Turn,
     pub offset: P2,
-    /// The viewport's window on the sheet (its corners, min and max), which
+    /// The viewport's frame on the sheet (its corners, min and max), which
     /// its drawing is clipped to; None for the paper space.
     pub clip: Option<[P2; 2]>,
+    /// A detail's circle on the sheet, its centre and radius
+    /// (mitcad#6960), which its drawing is clipped to in place of `clip`,
+    /// the square round it.
+    pub circle: Option<(P2, f64)>,
     /// What it draws, in the space's coordinates, each group one pen.
     pub groups: Vec<PenGroup>,
 }
@@ -58,10 +64,13 @@ pub struct PlotLayer {
 impl PlotLayer {
     /// A point of the space on the sheet.
     pub fn place(&self, x: f64, y: f64) -> P2 {
-        [
-            x * self.scale + self.offset[0],
-            y * self.scale + self.offset[1],
-        ]
+        let [x, y] = self.span([x, y]);
+        [x + self.offset[0], y + self.offset[1]]
+    }
+
+    /// A length along a direction of the space on the sheet.
+    pub fn span(&self, v: P2) -> P2 {
+        self.turn.apply([v[0] * self.scale, v[1] * self.scale])
     }
 }
 
@@ -188,38 +197,42 @@ pub fn sheet_plot(drawing: &Drawing, si: usize, width: f64, height: f64) -> Opti
         layers.push(PlotLayer {
             view: None,
             scale: 1.0,
+            turn: Turn::NONE,
             offset: [0.0, 0.0],
             clip: None,
+            circle: None,
             groups: groups(drafting, &space, &spec, &pens, true, &hidden),
         });
     }
-    // Each model space viewport shown, at its scale.
-    let mm = drawing.drafting.units().to_mm(1.0);
+    // Each model space viewport shown, at its scale, and each detail of one
+    // at its own (mitcad#6960).
     for view in sheet.views.iter().filter(|v| !v.hidden) {
-        let subject = sheet.subject(view.id);
-        let Some((window, scale, frozen)) = subject.model_space() else {
+        let Some(seen) = drawing.model_space_shown(si, view.id) else {
             continue;
         };
+        let look = seen.look;
         // Sheet millimeters per model unit.
-        let k = scale * mm;
+        let k = look.per_unit();
         if !(k.is_finite() && k > 0.0) {
             continue;
         }
-        let middle = window.center();
-        let offset = [view.place[0] - middle[0] * k, view.place[1] - middle[1] * k];
+        // Where the model space's origin lies.
+        let offset = look.to_sheet([0.0, 0.0]);
+        let frame = look.frame();
         let spec = ViewSpec {
-            window: *window,
+            window: look.window,
             pixel: PLOT_PIXEL / k,
-            viewport_scale: Some(scale),
-            frozen_layers: frozen.to_vec(),
+            viewport_scale: Some(look.scale),
+            frozen_layers: seen.frozen_layers,
             view_height: None,
         };
-        let place = |p: P2| [p[0] * k + offset[0], p[1] * k + offset[1]];
         layers.push(PlotLayer {
             view: Some(view.id),
             scale: k,
+            turn: look.turn,
             offset,
-            clip: Some([place(window.min), place(window.max)]),
+            clip: Some([frame.min, frame.max]),
+            circle: seen.radius.map(|r| (look.place, r * k)),
             groups: groups(drafting, &SpaceId::Model, &spec, &pens, false, &[]),
         });
     }

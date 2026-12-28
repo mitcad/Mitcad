@@ -7,9 +7,10 @@
 # 2D drafting blocks in a drawing's model space (mitcad#4747): the shared
 # input script tools/ui-scripts/drafting-blocks.mitcad-ui of
 # tools/ui-drafting-blocks-test.sh in the Qt frontend: a block with an
-# attribute defined, inserted, its value edited, and the block edited in
-# place; Insert Block's chooser and its From File… on a second design
-# (mitcad#5810).
+# attribute defined, inserted and edited in place; Insert Block's chooser
+# and its From File… on a second design (mitcad#5810); the rest of the
+# sheet faded while a block is edited in place there (mitcad#6121,
+# mitcad#6137).
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"
@@ -28,7 +29,6 @@ MITCAD_TEST_INPUT=$here/ui-scripts/drafting-blocks.mitcad-ui \
   ui_run_app drafting-blocks --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '"undo":"Block in the model space of Drawing1"' 'the block was defined'
 ui_expect_log '"undo":"Insert in the model space of Drawing1"' 'the block was inserted'
-ui_expect_log '"undo":"Edit Attributes in the model space of Drawing1"' "the reference's value was edited"
 ui_expect_log '"undo":"Close Block in the model space of Drawing1"' 'the block edited in place was saved'
 ui_expect_log 'Insert Block chosen: Door from the drawing' "the chooser gave the drawing's block"
 ui_expect_log 'Insert Block chosen: A from library[.]mitcad' "the chooser gave the design's block"

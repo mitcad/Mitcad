@@ -1,0 +1,239 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_PaveFiller::PostTreatFF, ForceInterfEE: the sections a face makes with
+the faces on the two sides of an edge are not taken for one edge by the reach
+of their vertices (mitcad#7446).
+
+The case: a wedge on a band 0.0001 mm thick, their end faces in one plane. The
+wedge's edge lies 1e-6 mm below the band's top, its vertices are 6.4e-6 mm
+wide, and its side rises at 1/5 to 1/20, so it crosses the band's edge 5e-6 to
+2e-5 mm from the vertex. That is too near for a vertex of its own; the vertex
+is widened to reach it (8.5e-6 to 2.8e-5 mm). The band cut from the wedge was
+one solid with two edges not on two faces, and the two joined were two solids
+that shared an edge.
+
+The origin: both faces beside the wedge's edge cut the band's top, in two lines
+7e-6 to 2.2e-5 mm apart, and with the crossing taken into the vertex both lines
+run between the same two vertices, as the wedge's edge itself does. PostTreatFF
+intersects the new section edges with each other, each as an argument of its
+own, and ForceInterfEE there takes edges between the same vertices for one when
+they are within twice the vertices' tolerance. Between edges of one argument
+that share its own vertices it does not ask; sections have no argument to go
+by. So the two sections became one edge, and the wedge's edge, below the band's
+top by more than its own tolerance, stayed another: its two faces ended on
+different edges.
+
+PostTreatFF now finds such pairs before it intersects the section edges
+(FindSectionsBesideAnEdge): sections of one face with two others, where those
+two meet in an edge between the same two vertices as the sections and that edge
+is not on the first face. ForceInterfEE compares them by their own tolerances
+and the fuzzy value only, as it does with edges at more than 25 degrees. How
+wide the vertices are says nothing about them: they are the two sides of what
+the edge between them cuts out of the face. No tolerance is added. Where the
+edge lies on the face there is no section beside it, and nothing changes; nor
+for sections with faces that do not meet in such an edge.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7446.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+index b3ea26fe..48e0614f 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+@@ -694,6 +694,9 @@ protected: //! Fields
+                        NCollection_List<EdgeRangeDistance>>
+                                             myDistances; //!< Map to store minimal distances between shapes
+                                                          //!  which have no real intersections
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
++    myEdgesApart; //!< Edges among the arguments, each with those that are not taken for one with
++                  //!  it only because the vertices both have reach over the two (mitcad#7446)
+   // clang-format on
+ };
+ 
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+index 033cac19..b8ec2c37 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+@@ -1054,6 +1054,33 @@ void BOPAlgo_PaveFiller::UpdateVerticesOfCB()
+ 
+ //=================================================================================================
+ 
++//=======================================================================
++// function: AreEdgesApart
++// purpose : (mitcad#7446) Whether theMap has the edge theE2 for theE1
++//=======================================================================
++static bool AreEdgesApart(
++  const NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
++                      theMap,
++  const TopoDS_Shape& theE1,
++  const TopoDS_Shape& theE2)
++{
++  const NCollection_List<TopoDS_Shape>* pList = theMap.Seek(theE1);
++  if (!pList)
++  {
++    return false;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator it(*pList); it.More(); it.Next())
++  {
++    if (it.Value().IsSame(theE2))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//=================================================================================================
++
+ void BOPAlgo_PaveFiller::ForceInterfEE(const Message_ProgressRange& theRange,
+                                        const NCollection_Map<int>*  theVertices)
+ {
+@@ -1249,7 +1276,8 @@ void BOPAlgo_PaveFiller::ForceInterfEE(const Message_ProgressRange& theRange,
+         // Check the angle between edges in the middle point.
+         // If the angle is more than 25 degrees, do not use the additional
+         // tolerance, as it may lead to undesired unification of edges
+-        bool bUseAddTol = true;
++        // (mitcad#7446: nor for the sections on the two sides of an edge)
++        bool bUseAddTol = !AreEdgesApart(myEdgesApart, aE1, aE2);
+         {
+           BRepAdaptor_Curve aBAC2(aE2);
+           if (aBAC1.GetType() != GeomAbs_Line || aBAC2.GetType() != GeomAbs_Line)
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+index 26e11bb7..395d9873 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -1837,6 +1837,125 @@ void BOPAlgo_PaveFiller::MakeSDVerticesFF(
+ 
+ //=================================================================================================
+ 
++//=======================================================================
++// function: HasEdgeBetween
++// purpose : (mitcad#7446) Whether the faces nA and nB meet in an edge between
++//           the vertices of thePair that is not on the face nT
++//=======================================================================
++static bool HasEdgeBetween(BOPDS_DS*         theDS,
++                           const int         nA,
++                           const int         nB,
++                           const int         nT,
++                           const BOPDS_Pair& thePair)
++{
++  if (!theDS->HasFaceInfo(nA) || !theDS->HasFaceInfo(nB) || !theDS->HasFaceInfo(nT))
++  {
++    return false;
++  }
++  const NCollection_IndexedMap<occ::handle<BOPDS_PaveBlock>>& aMOnA =
++    theDS->FaceInfo(nA).PaveBlocksOn();
++  const NCollection_IndexedMap<occ::handle<BOPDS_PaveBlock>>& aMOnB =
++    theDS->FaceInfo(nB).PaveBlocksOn();
++  const BOPDS_FaceInfo& aFIT = theDS->FaceInfo(nT);
++  for (int i = 1; i <= aMOnA.Extent(); ++i)
++  {
++    const occ::handle<BOPDS_PaveBlock>& aPB = aMOnA(i);
++    if (!aMOnB.Contains(aPB) || aFIT.PaveBlocksOn().Contains(aPB)
++        || aFIT.PaveBlocksIn().Contains(aPB))
++    {
++      continue;
++    }
++    int nV1, nV2;
++    aPB->Indices(nV1, nV2);
++    theDS->HasShapeSD(nV1, nV1);
++    theDS->HasShapeSD(nV2, nV2);
++    if (BOPDS_Pair(nV1, nV2).IsEqual(thePair))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function: FindSectionsBesideAnEdge
++// purpose : (mitcad#7446) The pairs of section edges that a face makes with
++//           two faces on the two sides of an edge of theirs, all three edges
++//           between the same two vertices. The edge passes by the face
++//           within the vertices' reach, so the two sections are beside each
++//           other, but they bound different faces: taken for one, with the
++//           edge between them left as it is, the faces no longer close.
++//=======================================================================
++static void FindSectionsBesideAnEdge(
++  BOPDS_DS*                                                     theDS,
++  const NCollection_IndexedDataMap<TopoDS_Shape, BOPDS_CoupleOfPaveBlocks, TopTools_ShapeMapHasher>&
++    theMSCPB,
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
++    theEdgesApart)
++{
++  // The new section edges by their vertices
++  NCollection_IndexedDataMap<BOPDS_Pair, NCollection_List<int>> aMVE;
++  for (int i = 1; i <= theMSCPB.Extent(); ++i)
++  {
++    const occ::handle<BOPDS_PaveBlock>& aPB = theMSCPB(i).PaveBlock1();
++    if (theMSCPB.FindKey(i).ShapeType() != TopAbs_EDGE || aPB.IsNull() || aPB->HasEdge())
++    {
++      continue;
++    }
++    int nV1, nV2;
++    aPB->Indices(nV1, nV2);
++    theDS->HasShapeSD(nV1, nV1);
++    theDS->HasShapeSD(nV2, nV2);
++    const BOPDS_Pair       aPair(nV1, nV2);
++    NCollection_List<int>* pList = aMVE.ChangeSeek(aPair);
++    if (!pList)
++    {
++      pList = &aMVE(aMVE.Add(aPair, NCollection_List<int>()));
++    }
++    pList->Append(i);
++  }
++  //
++  const NCollection_DynamicArray<BOPDS_InterfFF>& aFFs = theDS->InterfFF();
++  for (int i = 1; i <= aMVE.Extent(); ++i)
++  {
++    const BOPDS_Pair& aPair = aMVE.FindKey(i);
++    for (NCollection_List<int>::Iterator it1(aMVE(i)); it1.More(); it1.Next())
++    {
++      int nF1[2];
++      aFFs(theMSCPB(it1.Value()).IndexInterf()).Indices(nF1[0], nF1[1]);
++      NCollection_List<int>::Iterator it2 = it1;
++      for (it2.Next(); it2.More(); it2.Next())
++      {
++        int nF2[2];
++        aFFs(theMSCPB(it2.Value()).IndexInterf()).Indices(nF2[0], nF2[1]);
++        bool isApart = false;
++        for (int j = 0; j < 4 && !isApart; ++j)
++        {
++          const int nT = nF1[j / 2], nA = nF1[1 - j / 2], nB = nF2[1 - j % 2];
++          isApart = nT == nF2[j % 2] && nA != nB && HasEdgeBetween(theDS, nA, nB, nT, aPair);
++        }
++        if (!isApart)
++        {
++          continue;
++        }
++        const TopoDS_Shape* aE[2] = {&theMSCPB.FindKey(it1.Value()),
++                                     &theMSCPB.FindKey(it2.Value())};
++        for (int j = 0; j < 2; ++j)
++        {
++          NCollection_List<TopoDS_Shape>* pList = theEdgesApart.ChangeSeek(*aE[j]);
++          if (!pList)
++          {
++            pList = theEdgesApart.Bound(*aE[j], NCollection_List<TopoDS_Shape>());
++          }
++          pList->Append(*aE[1 - j]);
++        }
++      }
++    }
++  }
++}
++
++//=================================================================================================
++
+ void BOPAlgo_PaveFiller::PostTreatFF(
+   NCollection_IndexedDataMap<TopoDS_Shape, BOPDS_CoupleOfPaveBlocks, TopTools_ShapeMapHasher>&
+     theMSCPB,
+@@ -2066,6 +2185,7 @@ void BOPAlgo_PaveFiller::PostTreatFF(
+   // 2 Fuse shapes
+   aPF.SetRunParallel(myRunParallel);
+   aPF.SetArguments(aLS);
++  FindSectionsBesideAnEdge(myDS, theMSCPB, aPF.myEdgesApart);
+   aPF.Perform(aPS.Next());
+   if (aPF.HasErrors())
+   {

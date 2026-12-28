@@ -2036,7 +2036,7 @@ SheetChartGeometry sheet_shape(const SheetChartShapeSpec& spec) {
     detail::require_positive("sheet thickness", spec.thickness);
     detail::require_positive("sheet tolerance", spec.tolerance);
     if (spec.thickness <= std::max(spec.tolerance, Precision::Confusion())) {
-      throw std::invalid_argument("sheet thickness must exceed the modelling tolerance");
+      throw std::invalid_argument("sheet thickness must exceed the modeling tolerance");
     }
     if (spec.patches.empty()) throw std::invalid_argument("sheet shape has no material charts");
     // The existing base-face constructor deliberately unions adjacent labelled

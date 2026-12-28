@@ -296,6 +296,9 @@ struct ProjectsSettings {
   // folder and a folder in it ("" its top); "" none.
   QString browseRoot;
   QString browseFolder;
+  // Show Previews (mitcad#7411, the setting projects/previews): the design
+  // rows show the designs' saved previews; off until it is turned on.
+  bool previews = false;
 
   static ProjectsSettings load();
   void save() const;

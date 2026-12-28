@@ -435,15 +435,7 @@ fn adding_and_deleting_a_hole_callout_are_one_undo_step_each() {
 }
 
 #[test]
-fn a_tapped_hole_gives_its_thread_and_a_round_face_its_diameter() {
-    // A tapped hole: its thread and depth, the hole's lines.
-    let (mut doc, _) = holed_drawing(json!({"extent": {"type": "distance", "depth": 12},
-        "thread": {"designation": "M6x1", "class": "6H"}}));
-    let id = add_callout(&mut doc);
-    let callout = annotation(&doc, id);
-    assert_eq!(callout["lines"], json!(["M6x1 - 6H ↧ 12"]), "{callout}");
-    assert_eq!(callout["label"], "M6x1 - 6H ↧ 12", "{callout}");
-
+fn a_round_face_of_no_hole_gives_its_diameter() {
     // A round face of no hole, seen from the side in the front view: its
     // diameter.
     let (mut doc, _) = counterbored();
@@ -458,10 +450,17 @@ fn a_tapped_hole_gives_its_thread_and_a_round_face_its_diameter() {
 }
 
 #[test]
-fn a_tapped_hole_of_a_fine_pitch_of_optics_gives_its_designation() {
-    // mitcad#3869: the callout writes the thread table's designation with
-    // its fine pitch, M50x0.75 and M42x1, as it does every other size.
-    for (designation, class) in [("M50x0.75", "6H"), ("M42x1", "5H"), ("M30x1", "6H")] {
+fn a_tapped_hole_gives_its_thread_and_depth() {
+    // The thread table's designation with its class and the depth: a common
+    // size, and the fine pitches of optics, M50x0.75 and M42x1
+    // (mitcad#3869) and M36x1 (mitcad#3908).
+    for (designation, class) in [
+        ("M6x1", "6H"),
+        ("M50x0.75", "6H"),
+        ("M42x1", "5H"),
+        ("M30x1", "6H"),
+        ("M36x1", "6H"),
+    ] {
         let (mut doc, _) = holed_drawing(json!({"extent": {"type": "distance", "depth": 12},
             "thread": {"designation": designation, "class": class}}));
         let id = add_callout(&mut doc);

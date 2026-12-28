@@ -15,12 +15,8 @@
 # Usage: tools/ui-preview-transparency-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
-mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-preview-transparency.XXXXXX")
-trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work
+trap 'ui_cleanup' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/preview-transparency.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp
@@ -30,6 +26,6 @@ for _ in $(seq 1 600); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'preview transparency driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { grep -E 'TestDriver|View new body' "$UI_LOG" | tail -12 >&2; exit 1; }
-grep -E '^View new body |^TestDriver: view (smooth|stepped): ' "$UI_LOG" | sed 's/^/     /'
+grep -E '^View new body |^TestDriver: view smooth: ' "$UI_LOG" | sed 's/^/     /'
 ui_expect_log 'TestDriver: done' 'a sphere preview see-through without a pattern of triangles'
 ui_finish 'UI preview transparency'

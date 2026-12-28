@@ -5,6 +5,7 @@
 // parameter's kind by its unit, the answers of simulation_comparison and
 // simulation_range as a table and a chart, a range's time in words, and what
 // the view draws beside the bodies in the log's words.
+#include "AskedTexts.hpp"
 #include "UnitTests.hpp"
 #include "framework/NoteChart.hpp"
 #include "framework/NoteTable.hpp"
@@ -62,6 +63,13 @@ QString shown(const char* name, double value, const char* unit, const Units& uni
 void kindTests() {
   CHECK(flowKinds().size() == 4);
   CHECK(isFlowKind(QStringLiteral("propeller")) && !isFlowKind(QStringLiteral("static")) && !isFlowKind(QString()));
+  // With no bodies picked: the air flows round a wing that is only its
+  // structure's reference, and the structure carries the load in its place.
+  const auto taken = [](const char* kind, bool mesh, bool reference) {
+    return takesUnpicked(QString::fromLatin1(kind), mesh, reference);
+  };
+  CHECK(taken("aerodynamics", false, true) && taken("airflow", true, false));
+  CHECK(taken("static", false, false) && !taken("static", false, true) && !taken("static", true, false));
   // An airflow waits for Solve.
   CHECK(solvesAtOnce(QStringLiteral("propeller")) && solvesAtOnce(QStringLiteral("pump")));
   CHECK(!solvesAtOnce(QStringLiteral("airflow")) && !solvesAtOnce(QStringLiteral("static")));
@@ -198,14 +206,33 @@ void rangeTests() {
   // not read alike by every compiler.
   const QJsonObject timed = parsed(R"({"steps": 5, "seconds": 12})");
   const QJsonObject untimed = parsed(R"({"steps": 5, "seconds": null})");
-  CHECK(rangeEstimateText(timed).endsWith(QStringLiteral(", about 12\u00a0s")));
-  CHECK(!rangeEstimateText(untimed).isEmpty() && !rangeEstimateText(untimed).contains(QStringLiteral("about")));
+  const QJsonObject quick = parsed(R"({"steps": 5, "seconds": 0.4})");
+  // Each text is one lookup of one sentence (mitcad#6973).
+  AskedTexts asked;
+  CHECK(rangeEstimateText(timed) == QStringLiteral("5 step(s), about 12\u00a0s"));
+  CHECK(asked.take() == QStringList{QStringLiteral("%n step(s), about %1 [5]")});
+  CHECK(rangeEstimateText(untimed) == QStringLiteral("5 step(s)"));
+  CHECK(asked.take() == QStringList{QStringLiteral("%n step(s) [5]")});
+  CHECK(rangeEstimateText(quick) == QStringLiteral("5 step(s), less than a second"));
+  CHECK(asked.take() == QStringList{QStringLiteral("%n step(s), less than a second [5]")});
   CHECK(rangeEstimateText(QJsonObject()).isEmpty());
+  CHECK(rangeAddsText(5, {QStringLiteral("Pitch"), QStringLiteral("Blades")}) ==
+        QStringLiteral("5 step(s). Solve Range also adds Pitch, Blades to the study's design parameters."));
+  CHECK(asked.take() ==
+        QStringList{QStringLiteral("%n step(s). Solve Range also adds %1 to the study's design parameters. [5]")});
+  const QString study = QStringLiteral("Propeller1");
   const QJsonObject second = parsed(R"({"steps": 5, "done": 1, "seconds_left": 12})");
+  const QJsonObject nearEnd = parsed(R"({"steps": 5, "done": 4, "seconds_left": 0.4})");
   const QJsonObject ending = parsed(R"({"steps": 5, "done": 5})");
-  CHECK(rangeProgressText(second) == QStringLiteral("step 2 of 5, about 12\u00a0s left"));
+  CHECK(rangeSolvingText(study, second) ==
+        QStringLiteral("Solving Propeller1's range: step 2 of 5, about 12\u00a0s left"));
+  CHECK(asked.take() == QStringList{QStringLiteral("Solving %1's range: step %2 of %3, about %4 left")});
+  CHECK(rangeSolvingText(study, nearEnd) ==
+        QStringLiteral("Solving Propeller1's range: step 5 of 5, less than a second left"));
+  CHECK(asked.take() == QStringList{QStringLiteral("Solving %1's range: step %2 of %3, less than a second left")});
   // The last step stays the last one while it ends.
-  CHECK(rangeProgressText(ending) == QStringLiteral("step 5 of 5"));
+  CHECK(rangeSolvingText(study, ending) == QStringLiteral("Solving Propeller1's range: step 5 of 5"));
+  CHECK(asked.take() == QStringList{QStringLiteral("Solving %1's range: step %2 of %3")});
 }
 
 void sceneTests() {

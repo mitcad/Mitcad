@@ -15,7 +15,7 @@ param(
   [string]$QtBin = '')
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 Ui-Init $App $Out $QtBin @{}
-$env:MITCAD_TEST_STEP_MS = '100'
+$env:MITCAD_TEST_STEP_MS = '50'
 $env:MITCAD_LOG_ORIENTATION_CUBE = '1'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/cube-size.mitcad-ui'
 Ui-StartApp 'cube-size' @('--ui=qt', '--no-mcp', '--chrome=floating')

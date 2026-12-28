@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-pipe-flow"
+description = "The flow data of components: the evaluated block's reader and a small reference calculation of pipework (mitcad#7193)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_pipe_flow"
+
+# Below the model: no OCCT, no kernel, no model types. It reads evaluated
+# flow blocks (JSON) and nothing else.
+[dependencies]
+serde_json.workspace = true
+
+[[test]]
+name = "pipe_flow"
+path = "tests/pipe_flow/main.rs"

@@ -11,7 +11,7 @@
 #   3. With the Line tool active, the Manage tab's Edit Parameters button
 #      opens the same table beside the sketch; gap = 45 mm reshapes it; OK
 #      goes back to the sketch. The navigation bar's pin is still the
-#      sketch's entry (sketch.parameters), which opens the table too.
+#      sketch's entry (sketch.parameters).
 #   4. Finish Sketch: the Quick Access button stays enabled in the model.
 # Run by tools/ui-parameters-in-sketch-test.sh (Linux).
 expect-ever 'View area'
@@ -72,18 +72,6 @@ type '45 mm'
 key Return
 wait-log '^Parameter gap expression: 45 mm = '
 wait-log '^Sketch Sketch1 dimensions after the parameter change: .*\bd1 45[.]000\b'
-button '^OK$'
-focus-main
-wait-log '^Parameters closed: back to Sketch1$'
-expect-no-log '^Sketch finished'
-wait-idle
-# The sketch's own entry still opens it (the navigation bar's pin).
-mark
-click-logged '^Navigation bar Edit Parameters at '
-wait-log '^Navigation bar: Edit Parameters$'
-wait-log '^Parameters dialog opened$'
-focus-dialog '^Parameters( |$)'
-expect-parameter-cell gap 2 '^45$' visible
 button '^OK$'
 focus-main
 wait-log '^Parameters closed: back to Sketch1$'

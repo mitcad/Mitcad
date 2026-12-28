@@ -723,6 +723,26 @@ pub(super) fn value_text_as(
     (words, label.warning)
 }
 
+/// The tolerance of a dimension on a drawing's view alone in words, as the
+/// sheet writes it after the value (mitcad#6963: an inspection table's
+/// tolerance): `±0.05`, `+0.2/-0.1`, `H7`; the two sizes of limits. Also of
+/// a dimension whose text is replaced, which the sheet writes without it.
+pub(super) fn tolerance_text(
+    kind: MeasureKind,
+    format: &AnnotationFormat,
+    tolerance: &Tolerance,
+    value: f64,
+    units: Units,
+) -> String {
+    let mut annotation = Annotation::new("", kind, "#000000", MeasurePick::default());
+    annotation.format = AnnotationFormat {
+        replace: None,
+        ..format.clone()
+    };
+    annotation.tolerance = Some(tolerance.clone());
+    dimension_label_as(&annotation, value, units, false, None).tolerance
+}
+
 /// A feature control frame's cells (the symbol's text first) and all of
 /// them on one line, as the model's frames have them, with the warning for
 /// a datum referred to that no datum label has (`datums`: those there are).
@@ -817,6 +837,10 @@ pub(super) trait AnnotationsOps<K: Kernel> {
     /// (null for the automatic one), the height in use, the automatic one
     /// and the ISO 3098 series it is taken from.
     fn annotation_text_height_json(&self) -> Value;
+
+    /// Whether a note, a datum label or a frame on a leader has a point to
+    /// stand at, or why not (as `add_annotation` asks; mitcad#7236).
+    fn leader_stands(&self, annotation: &Annotation, picks: &MeasuredPicks) -> Result<(), String>;
 
     /// The shown annotations that are not broken, as a drawing's views
     /// bring them in (mitcad#1406), in the order of the `annotations`
@@ -1217,6 +1241,11 @@ impl<K: Kernel> AnnotationsOps<K> for Document<K> {
             "automatic": automatic,
             "series": TEXT_HEIGHTS,
         })
+    }
+
+    fn leader_stands(&self, annotation: &Annotation, picks: &MeasuredPicks) -> Result<(), String> {
+        feature_pick(annotation.kind, &annotation.a, picks)?;
+        self.shape_of(annotation, picks).map(|_| ())
     }
 
     fn model_items(&self, units: Units) -> Vec<ModelItem> {
@@ -1817,7 +1846,15 @@ impl<K: Kernel> AnnotationsLocal<K> for Document<K> {
         }
         value["drawing"] = drawing;
         if let Some(found) = measured {
-            let label = dimension_label(annotation, found.value, units);
+            let mut label = dimension_label(annotation, found.value, units);
+            // A number in place of the value that is not the geometry's
+            // (mitcad#7236: a file's value that disagrees with it).
+            if label.warning.is_none()
+                && let Some(warning) = disagreement(annotation, found.value, units)
+            {
+                label.warning = Some(warning);
+                value["disagrees"] = json!(true);
+            }
             if let Some((upper, lower)) = label.deviations {
                 value["deviations"] = json!({"upper": upper + 0.0, "lower": lower + 0.0});
             }
@@ -3521,6 +3558,106 @@ fn dimension_label_as(
     };
     label.text = joined(&joined(&label.main, &stack), &label.after);
     label
+}
+
+/// The value (mm or radians) that a dimension's own text in place of its
+/// value states (mitcad#7236): a plain number in the unit shown, with or
+/// without the dimension's prefix and unit; none for other words.
+pub(super) fn stated_value(annotation: &Annotation, units: Units) -> Option<f64> {
+    stated_number(annotation, units).map(|(value, _)| value)
+}
+
+/// [`stated_value`] with the decimals it is written with.
+fn stated_number(annotation: &Annotation, units: Units) -> Option<(f64, u8)> {
+    let format = &annotation.format;
+    let text = format.replace.as_deref()?.trim();
+    let angle = annotation.kind.is_angle();
+    let units = if angle { units } else { units.own(format) };
+    let prefix = format
+        .prefix
+        .as_deref()
+        .unwrap_or(annotation.kind.default_prefix());
+    let text = text.strip_prefix(prefix).unwrap_or(text).trim_start();
+    let unit = if angle { "°" } else { units.symbol };
+    let text = text.strip_suffix(unit).unwrap_or(text).trim_end();
+    if !text
+        .chars()
+        .all(|c| c.is_ascii_digit() || matches!(c, '.' | '-'))
+    {
+        return None;
+    }
+    let number: f64 = text.parse().ok()?;
+    let decimals = text
+        .split_once('.')
+        .map_or(0, |(_, rest)| u8::try_from(rest.len()).unwrap_or(u8::MAX));
+    let value = if angle {
+        number.to_radians()
+    } else {
+        number * units.drawing().mm
+    };
+    Some((value, decimals))
+}
+
+/// Whether two values (mm or radians) are the same number at `decimals` in
+/// the unit shown (mitcad#7236), but for their rounding.
+pub(super) fn same_shown(kind: MeasureKind, a: f64, b: f64, decimals: u8, units: Units) -> bool {
+    const SAME: f64 = 1e-6;
+    let shown = |v: f64| {
+        if kind.is_angle() {
+            v.to_degrees()
+        } else {
+            v / units.drawing().mm
+        }
+    };
+    let (a, b) = (shown(a), shown(b));
+    let at = |v: f64| fixed(v, Some(decimals.min(9)), 9);
+    (a - b).abs() <= SAME || at(a) == at(b)
+}
+
+/// The decimals that write a value (mm or radians) whole in the unit
+/// shown, up to six and at least `least` (mitcad#7236).
+pub(super) fn whole_decimals(kind: MeasureKind, value: f64, least: Option<u8>, units: Units) -> u8 {
+    let shown = if kind.is_angle() {
+        value.to_degrees()
+    } else {
+        value / units.drawing().mm
+    };
+    needed(shown, usize::from(mitcad_model::MAX_DECIMALS)).max(least.unwrap_or(0))
+}
+
+/// What is said of a dimension whose own number is not what its geometry
+/// measures now; none where it is, and for other texts.
+fn disagreement(annotation: &Annotation, value: f64, units: Units) -> Option<String> {
+    let (stated, decimals) = stated_number(annotation, units)?;
+    let own = if annotation.kind.is_angle() {
+        units
+    } else {
+        units.own(&annotation.format)
+    };
+    if same_shown(annotation.kind, stated, value, decimals, own) {
+        return None;
+    }
+    let measured = Annotation {
+        format: AnnotationFormat {
+            replace: None,
+            before: String::new(),
+            after: String::new(),
+            alternate_units: None,
+            ..annotation.format.clone()
+        },
+        tolerance: None,
+        ..annotation.clone()
+    };
+    let measured = dimension_label(&measured, value, units).text;
+    let stated = annotation
+        .format
+        .replace
+        .as_deref()
+        .unwrap_or_default()
+        .trim();
+    Some(format!(
+        "the text gives {stated}, the geometry measures {measured}"
+    ))
 }
 
 /// The decimals of an alternate unit's value (mitcad#5022): as many as it

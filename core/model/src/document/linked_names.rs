@@ -51,7 +51,7 @@ fn given_name(body: &BaseBody) -> Option<&str> {
 }
 
 /// A name a design gives a body, unless it is empty or a generated one.
-fn own_name(name: &str) -> Option<&str> {
+pub(super) fn own_name(name: &str) -> Option<&str> {
     let name = name.trim();
     (!name.is_empty() && !super::components::is_default_body_name(name)).then_some(name)
 }

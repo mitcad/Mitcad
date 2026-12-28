@@ -5,7 +5,7 @@
 # check-all sources: app/framework/AppTheme.cpp app/framework/AppTheme.hpp
 # The timeline in a light and a dark theme (mitcad#14): the history marker
 # and the playback buttons' glyphs follow the palette, also when the theme
-# changes while Mitcad runs; so does the Docked window's style (mitcad#251),
+# changes while MitCad runs; so does the Docked window's style (mitcad#251),
 # whose one accent colour is the marker's handle.
 #   1. A light theme: the marker is dark (#2b3a4a), so are the buttons'
 #      glyphs; the window's style is light, the handle #1a6ee0.
@@ -19,12 +19,12 @@
 #      to the dark scheme (color-scheme dark) after the row was styled: its
 #      name in the dark theme's (#d0d4da), and the light one's again
 #      after a switch back ("Browser row colours: ...").
-#   4. A panel's error box follows a switch of the theme (mitcad#1152): Box
-#      on the XY plane with its length 0 shows its error in the light
-#      theme's box (#b00020 on #fbe3e3); after the switch to dark the box
-#      is the dark theme's (#ff9c9c on #4a2025), not the light fill under
-#      the dark text, and the light one's again after a switch back (the
-#      message widget's style sheet, expect-widget-property).
+#   4. In the same window, a panel's error box follows a switch of the theme
+#      (mitcad#1152): Box on the XY plane with its length 0 shows its error
+#      in the light theme's box (#b00020 on #fbe3e3); after the switch to
+#      dark the box is the dark theme's (#ff9c9c on #4a2025), not the light
+#      fill under the dark text, and the light one's again after a switch
+#      back (the message widget's style sheet, expect-widget-property).
 #   5. The test's dark scheme (MITCAD_TEST_COLOR_SCHEME=dark) where the
 #      platform keeps its light palette (mitcad#2404; Qt's generic platform
 #      theme here, as the GTK one under Xvfb with the caller's desktop
@@ -47,7 +47,7 @@ unset GTK_THEME MITCAD_TEST_COLOR_SCHEME
 
 # shot name: a screenshot (and a PNG of it in the screenshot directory).
 shot() {
-  sleep 1
+  ui_sync
   xwd -root -silent > "$WORK/$1.xwd" || ui_fail "no screenshot"
   if [ -n "$SHOTS" ]; then
     python3 "$(dirname "$0")/xwd2png.py" "$WORK/$1.xwd" "$SHOTS/theme-$1.png"
@@ -92,15 +92,20 @@ echo "--- A light theme"
 ui_start_app --demo
 ui_expect_log "Timeline marker at" "the timeline is logged"
 ui_expect_log "Timeline colours: light, marker #2b3a4a, buttons the style's" "light: the marker is dark"
-ui_expect_log "Window style: light, " "the window's style is light (mitcad#251)"
-expect_line "Timeline colours: light, .*, handle #1a6ee0" "light: the marker's handle in the accent colour"
+# The window's style, whose accent colour is the handle's, is the Docked
+# layout's (mitcad#251); the window's default layout is Floating
+# (mitcad#5991): checked in the test's Docked run.
+if ui_layout_part docked; then
+  ui_expect_log "Window style: light, " "the window's style is light (mitcad#251)"
+  expect_line "Timeline colours: light, .*, handle #1a6ee0" "light: the marker's handle in the accent colour"
+fi
 shot light
 check light
 more "the marker's bar is dark" "$MARKER_dark" 20
 more "the button's glyph is dark" "$BUTTON_dark" 5
 ui_stop_app
 
-echo "--- The theme turns dark while Mitcad runs"
+echo "--- The theme turns dark while MitCad runs"
 MITCAD_TEST_COLOR_SCHEME=dark ui_start_app --demo
 ui_expect_log "Timeline colours: light, marker #2b3a4a" "light at first"
 ui_expect_log "Asking the platform for the dark colour scheme" "the desktop switches to dark"
@@ -109,8 +114,10 @@ ui_expect_log "Timeline colours: dark, marker #c8d0da" "dark: the marker is ligh
 grep -q "Timeline colours: dark, marker #c8d0da, buttons #" "$UI_LOG" ||
   ui_fail "the buttons' glyphs are not in the text colour: $(grep 'Timeline colours: dark' "$UI_LOG")"
 echo "ok   the buttons' glyphs take the text colour"
-ui_expect_log "Window style: dark, " "the window's style turns dark (mitcad#251)"
-expect_line "Timeline colours: dark, marker #c8d0da, .*, handle #5aa2ff" "dark: the handle in the dark theme's accent colour"
+if ui_layout_part docked; then
+  ui_expect_log "Window style: dark, " "the window's style turns dark (mitcad#251)"
+  expect_line "Timeline colours: dark, marker #c8d0da, .*, handle #5aa2ff" "dark: the handle in the dark theme's accent colour"
+fi
 shot dark
 check dark
 more "the marker's bar is light" "$MARKER_light" 20
@@ -119,8 +126,10 @@ ui_step "hover over the timeline"        xdotool mousemove $(ui_logged_at "Timel
 ui_crashed && ui_fail "crashed"
 ui_stop_app
 
-echo "--- A hidden body's row when the theme switches (mitcad#1104)"
-cat > "$WORK/hidden-row.mitcad-ui" << 'EOF'
+echo "--- A hidden body's row (mitcad#1104) and a panel's error box (mitcad#1152) when the theme switches"
+LIGHT_BOX='QTextEdit { color: #b00020; background: #fbe3e3; border-radius: 6px; padding: 5px 6px; }'
+DARK_BOX='QTextEdit { color: #ff9c9c; background: #4a2025; border-radius: 6px; padding: 5px 6px; }'
+cat > "$WORK/theme-switch.mitcad-ui" << EOF
 # Body1 hidden by its light bulb in the light theme; the scheme switched to
 # dark and back after its row was styled.
 expect-ever 'Browser eye Root/Bodies/Body1 at' 30
@@ -134,31 +143,12 @@ expect-log 'Browser row colours: dark, hidden #d0d4da: [^;]*Root/Bodies/Body1' 1
 mark
 color-scheme light
 expect-log 'Browser row colours: light, hidden #4c525c: [^;]*Root/Bodies/Body1' 10
-EOF
-MITCAD_TEST_INPUT="$WORK/hidden-row.mitcad-ui" ui_start_app --chrome=floating --demo
-for _ in $(seq 1 300); do
-  kill -0 "$UI_RUNNER" 2> /dev/null || break
-  sleep 0.2
-done
-kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the hidden row's script timed out"
-wait "$UI_RUNNER" ||
-  ui_fail "the hidden row's script failed: $(grep -E 'TestDriver|Browser row colours' "$UI_LOG" | tail -6)"
-ui_expect_log "TestDriver: done" "the hidden row's script ran"
-grep -q "Browser row colours: dark, hidden #d0d4da: [^;]*Root/Bodies/Body1" "$UI_LOG" ||
-  ui_fail "the hidden row did not take the dark theme's colour"
-echo "ok   the hidden row's name in the dark theme's TextHidden after the switch"
 
-echo "--- A panel's error box when the theme switches (mitcad#1152)"
-LIGHT_BOX='QTextEdit { color: #b00020; background: #fbe3e3; border-radius: 6px; padding: 5px 6px; }'
-DARK_BOX='QTextEdit { color: #ff9c9c; background: #4a2025; border-radius: 6px; padding: 5px 6px; }'
-cat > "$WORK/error-box.mitcad-ui" << EOF
 # Box placed on the XY plane by its row in the browser, its length 0: the
 # panel's error box in the light theme; the scheme switched to dark and
 # back under it.
+wait-idle
 expect-ever 'Browser arrow Root/Origin at' 30
-color-scheme light
-expect-ever 'Timeline colours: light, ' 30
-sleep 500
 mark
 command solid.box
 expect-log 'Command Box started' 30
@@ -176,25 +166,24 @@ expect-widget-property commandMessage styleSheet '$LIGHT_BOX'
 mark
 color-scheme dark
 expect-log 'Timeline colours: dark, ' 10
-wait-idle
-sleep 1000
+expect-widget-theme commandMessage dark
 expect-widget-property commandMessage styleSheet '$DARK_BOX'
 mark
 color-scheme light
 expect-log 'Timeline colours: light, ' 10
-wait-idle
-sleep 1000
+expect-widget-theme commandMessage light
 expect-widget-property commandMessage styleSheet '$LIGHT_BOX'
 EOF
-MITCAD_TEST_INPUT="$WORK/error-box.mitcad-ui" ui_start_app --chrome=floating --demo
-for _ in $(seq 1 300); do
+MITCAD_TEST_INPUT="$WORK/theme-switch.mitcad-ui" ui_start_app --chrome=floating --demo
+for _ in $(seq 1 600); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
   sleep 0.2
 done
-kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the error box's script timed out"
+kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the script of the theme's switches timed out"
 wait "$UI_RUNNER" ||
-  ui_fail "the error box's script failed: $(grep -E 'TestDriver|Panel Box|Timeline colours' "$UI_LOG" | tail -6)"
-ui_expect_log "TestDriver: done" "the error box's script ran"
+  ui_fail "the script of the theme's switches failed: $(grep -E 'TestDriver|Browser row colours|Panel Box|Timeline colours' "$UI_LOG" | tail -6)"
+ui_expect_log "TestDriver: done" "the script of the theme's switches ran"
+echo "ok   the hidden row's name in the dark theme's TextHidden after the switch"
 echo "ok   the error box's fill and text in the dark theme's colours after the switch, the light ones after it"
 
 echo "--- The test's dark scheme where the platform keeps its light palette (mitcad#2404)"

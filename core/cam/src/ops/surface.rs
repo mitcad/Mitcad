@@ -146,9 +146,13 @@ impl SurfaceCutter {
             ToolShape::BullNose { corner_radius } => {
                 Ok(SurfaceCutter::bull(tool.radius(), corner_radius))
             }
-            ToolShape::Drill { .. } | ToolShape::VBit { .. } | ToolShape::Router { .. } => Err(
-                CamError::new("The operation needs a flat, ball or bull nose end mill."),
-            ),
+            ToolShape::Drill { .. }
+            | ToolShape::VBit { .. }
+            | ToolShape::Router { .. }
+            | ToolShape::Lollipop { .. }
+            | ToolShape::Dovetail { .. } => Err(CamError::new(
+                "The operation needs a flat, ball or bull nose end mill.",
+            )),
         }
     }
 
@@ -177,7 +181,7 @@ impl SurfaceCutter {
     pub fn grown(&self, by: f64) -> SurfaceCutter {
         SurfaceCutter {
             radius: self.radius + by,
-            corner: self.corner + by,
+            corner: (self.corner + by).max(0.0),
             flank: self.flank,
             shank: self.shank.map(|[radius, over]| [radius + by, over]),
         }
@@ -281,6 +285,40 @@ struct Facet {
     top: f64,
 }
 
+impl Facet {
+    /// Whether it lies over a box its own box meets.
+    fn meets(&self, [lo, hi]: [[f64; 2]; 2]) -> bool {
+        let mid = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
+        let half = [(hi[0] - lo[0]) / 2.0, (hi[1] - lo[1]) / 2.0];
+        // Apart from it as seen along one of its sides?
+        !(0..3).any(|k| {
+            let (a, b) = (self.p[k], self.p[(k + 1) % 3]);
+            let across = [a[1] - b[1], b[0] - a[0]];
+            let at = |x: f64, y: f64| (x - mid[0]) * across[0] + (y - mid[1]) * across[1];
+            let (side, tip) = (at(a[0], a[1]), self.p[(k + 2) % 3]);
+            let tip = at(tip[0], tip[1]);
+            let reach = half[0] * across[0].abs() + half[1] * across[1].abs();
+            let slack = 1e-9 * (1.0 + reach);
+            side.min(tip) > reach + slack || side.max(tip) < -reach - slack
+        })
+    }
+
+    /// No contact of a cutter at `xy` with it is higher than this: its
+    /// highest corner seen from the nearest place of its box.
+    fn ceiling(&self, cutter: &SurfaceCutter, xy: [f64; 2]) -> f64 {
+        ceiling(cutter, xy, [self.lo, self.hi], self.top)
+    }
+}
+
+/// The highest the tip of a cutter at `xy` can be on something in a box
+/// seen from above, no higher than `top`.
+fn ceiling(cutter: &SurfaceCutter, xy: [f64; 2], [lo, hi]: [[f64; 2]; 2], top: f64) -> f64 {
+    let off = |k: usize| (lo[k] - xy[k]).max(xy[k] - hi[k]).max(0.0);
+    cutter
+        .height_at(off(0).hypot(off(1)))
+        .map_or(f64::NEG_INFINITY, |over| top - over)
+}
+
 /// A triangle mesh in the work coordinates, indexed in XY for the
 /// drop-cutter.
 #[derive(Clone, Debug)]
@@ -292,6 +330,10 @@ pub struct Surface {
     nx: usize,
     ny: usize,
     bins: Vec<Vec<u32>>,
+    /// The highest corner of each bin's triangles, and the highest one that
+    /// lies in the bin.
+    tops: Vec<f64>,
+    peaks: Vec<Option<P3>>,
 }
 
 fn cross(a: P3, b: P3) -> P3 {
@@ -319,6 +361,9 @@ pub(crate) struct LevelArea {
 /// faces (0.005 mm).
 const CURVED_SAG: f64 = 0.006;
 
+/// The least a normal goes up on a floor that is nearly level: 3 degrees.
+const NEARLY_LEVEL: f64 = 0.998_629_5;
+
 /// The most a mesh turns from one triangle of a curved face to the next
 /// (radians): a little more than the bodies' meshes do (10 degrees).
 const GENTLE: f64 = 0.21;
@@ -332,6 +377,24 @@ fn edge_key(a: P3, b: P3) -> EdgeKey {
     if a <= b { (a, b) } else { (b, a) }
 }
 
+/// The area seen from above of what of a triangle lies below `z`.
+fn area_below(p: &[P3; 3], z: f64) -> f64 {
+    let whole = 0.5 * cross(sub(p[1], p[0]), sub(p[2], p[0]))[2].abs();
+    let mut h = p.map(|p| p[2]);
+    h.sort_by(f64::total_cmp);
+    let [low, mid, high] = h;
+    whole
+        * if z >= high {
+            1.0
+        } else if z <= low {
+            0.0
+        } else if z <= mid {
+            (z - low).powi(2) / ((mid - low) * (high - low))
+        } else {
+            1.0 - (high - z).powi(2) / ((high - mid) * (high - low))
+        }
+}
+
 /// The distance from `q` to a triangle, both seen from above.
 pub(crate) fn plan_distance(p: &[P3; 3], q: [f64; 2]) -> f64 {
     if inside_triangle(p, q) {
@@ -341,6 +404,35 @@ pub(crate) fn plan_distance(p: &[P3; 3], q: [f64; 2]) -> f64 {
         .map(|k| {
             let (a, b) = (p[k], p[(k + 1) % 3]);
             segment_distance(q, [a[0], a[1]], [b[0], b[1]])
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+fn dot(a: P3, b: P3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// The distance from `q` to the triangle `p` with the unit normal `n`.
+fn triangle_distance(p: &[P3; 3], n: [f64; 3], q: P3) -> f64 {
+    let sides = [0, 1, 2].map(|k| {
+        let (a, b) = (p[k], p[(k + 1) % 3]);
+        (a, sub(b, a), sub(q, a))
+    });
+    let turns = sides.map(|(_, e, v)| dot(cross(e, v), n));
+    if turns.iter().all(|&t| t >= 0.0) || turns.iter().all(|&t| t <= 0.0) {
+        return dot(sides[0].2, n).abs();
+    }
+    sides
+        .iter()
+        .map(|(_, e, v)| {
+            let len2 = dot(*e, *e);
+            let t = if len2 > 0.0 {
+                (dot(*v, *e) / len2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let d = [v[0] - t * e[0], v[1] - t * e[1], v[2] - t * e[2]];
+            dot(d, d).sqrt()
         })
         .fold(f64::INFINITY, f64::min)
 }
@@ -413,13 +505,28 @@ impl Surface {
             nx,
             ny,
             bins: Vec::new(),
+            tops: vec![f64::NEG_INFINITY; nx * ny],
+            peaks: vec![None; nx * ny],
         };
         for (index, f) in facets.iter().enumerate() {
             let (i0, j0) = surface.bin_of(f.lo);
             let (i1, j1) = surface.bin_of(f.hi);
             for j in j0..=j1 {
                 for i in i0..=i1 {
+                    // A long thin triangle's box covers much it does not.
+                    if (i0, j0) != (i1, j1) && !f.meets(surface.bin_box(j * nx + i)) {
+                        continue;
+                    }
                     bins[j * nx + i].push(index as u32);
+                    let top = &mut surface.tops[j * nx + i];
+                    *top = top.max(f.top);
+                }
+            }
+            for v in &f.p {
+                let (i, j) = surface.bin_of([v[0], v[1]]);
+                let peak = &mut surface.peaks[j * nx + i];
+                if peak.is_none_or(|p| p[2] < v[2]) {
+                    *peak = Some(*v);
                 }
             }
         }
@@ -575,6 +682,25 @@ impl Surface {
         })
     }
 
+    /// The triangles within `reach` of `p`, by their number, with their
+    /// normals turned up; those without area left out.
+    pub(crate) fn at(&self, p: P3, reach: f64) -> Vec<(u32, [f64; 3])> {
+        let (lo, hi) = ([p[0] - reach, p[1] - reach], [p[0] + reach, p[1] + reach]);
+        self.candidates(lo, hi)
+            .into_iter()
+            .filter_map(|index| {
+                let f = &self.facets[index as usize];
+                let n = f.n?;
+                let away = f.lo[0] > hi[0]
+                    || f.hi[0] < lo[0]
+                    || f.lo[1] > hi[1]
+                    || f.hi[1] < lo[1]
+                    || f.top < p[2] - reach;
+                (!away && triangle_distance(&f.p, n, p) <= reach).then_some((index, n))
+            })
+            .collect()
+    }
+
     /// The triangles near the box `[lo, hi]` in XY, by their number.
     pub(crate) fn touching(&self, lo: [f64; 2], hi: [f64; 2]) -> Vec<u32> {
         self.candidates(lo, hi)
@@ -635,6 +761,69 @@ impl Surface {
         out
     }
 
+    /// Heights at most `apart` one below the other over the areas of at
+    /// least `area` (mm2) that are nearly level ([`NEARLY_LEVEL`]) but not
+    /// quite: a floor with a fall. The highest is at the area's top.
+    pub(crate) fn falling_floors(&self, area: f64, apart: f64) -> Vec<f64> {
+        let gentle: Vec<&Facet> = self
+            .facets
+            .iter()
+            .filter(|f| f.up && f.n.is_some_and(|n| n[2] >= NEARLY_LEVEL))
+            .collect();
+        let mut beside: HashMap<EdgeKey, Vec<usize>> = HashMap::new();
+        for (i, f) in gentle.iter().enumerate() {
+            for k in 0..3 {
+                let key = edge_key(f.p[k], f.p[(k + 1) % 3]);
+                beside.entry(key).or_default().push(i);
+            }
+        }
+        let mut seen = vec![false; gentle.len()];
+        let mut out = Vec::new();
+        for start in 0..gentle.len() {
+            if std::mem::replace(&mut seen[start], true) {
+                continue;
+            }
+            let mut one = vec![start];
+            let mut next = 0;
+            while let Some(&i) = one.get(next) {
+                next += 1;
+                let p = &gentle[i].p;
+                for k in 0..3 {
+                    for &j in &beside[&edge_key(p[k], p[(k + 1) % 3])] {
+                        if !std::mem::replace(&mut seen[j], true) {
+                            one.push(j);
+                        }
+                    }
+                }
+            }
+            // How much of it, seen from above, lies below a height.
+            let below = |z: f64| -> f64 {
+                let of = |&i: &usize| area_below(&gentle[i].p, z);
+                one.iter().map(of).sum()
+            };
+            if below(f64::INFINITY) < area {
+                continue;
+            }
+            let heights = || one.iter().flat_map(|&i| gentle[i].p.map(|p| p[2]));
+            let lo = heights().fold(f64::INFINITY, f64::min);
+            let hi = heights().fold(f64::NEG_INFINITY, f64::max);
+            if hi - lo <= 1e-3 {
+                continue;
+            }
+            let n = ((hi - lo) / apart).ceil().max(1.0);
+            for k in 0..n as usize {
+                let z = hi - (hi - lo) * k as f64 / n;
+                // (Not for a last little corner of it.)
+                if below(z) < area {
+                    break;
+                }
+                out.push(z);
+            }
+        }
+        out.sort_by(|a, b| b.total_cmp(a));
+        out
+    }
+
     /// The triangles whose boxes meet the box `[lo, hi]` in XY.
     fn candidates(&self, lo: [f64; 2], hi: [f64; 2]) -> Vec<u32> {
         let (i0, j0) = self.bin_of(lo);
@@ -648,6 +837,53 @@ impl Surface {
         out.sort_unstable();
         out.dedup();
         out
+    }
+
+    /// The bins the box `[lo, hi]` meets.
+    fn bins_round(
+        &self,
+        lo: [f64; 2],
+        hi: [f64; 2],
+    ) -> impl Iterator<Item = usize> + Clone + use<> {
+        let (i0, j0) = self.bin_of(lo);
+        let (i1, j1) = self.bin_of(hi);
+        let nx = self.nx;
+        (j0..=j1).flat_map(move |j| (i0..=i1).map(move |i| j * nx + i))
+    }
+
+    /// The triangles in these bins `cutter` at `xy` may touch with its tip
+    /// at `least` or higher, some of them more than once.
+    fn within(
+        &self,
+        cutter: &SurfaceCutter,
+        xy: [f64; 2],
+        bins: impl Iterator<Item = usize>,
+        least: f64,
+    ) -> Vec<u32> {
+        let mut out = Vec::new();
+        for b in bins {
+            if ceiling(cutter, xy, self.bin_box(b), self.tops[b]) < least {
+                continue;
+            }
+            let reached = |&&index: &&u32| self.facets[index as usize].ceiling(cutter, xy) >= least;
+            out.extend(self.bins[b].iter().filter(reached));
+        }
+        out
+    }
+
+    /// The box of a bin, wide enough for what the bins at the rim take from
+    /// beyond it.
+    fn bin_box(&self, b: usize) -> [[f64; 2]; 2] {
+        let (i, j) = (b % self.nx, b / self.nx);
+        let lo = [
+            self.min[0] + i as f64 * self.cell,
+            self.min[1] + j as f64 * self.cell,
+        ];
+        let slack = 1e-9 * (1.0 + self.cell);
+        [
+            [lo[0] - slack, lo[1] - slack],
+            [lo[0] + self.cell + slack, lo[1] + self.cell + slack],
+        ]
     }
 
     /// Where `cutter` comes to rest when it comes down its axis at `xy`:
@@ -673,8 +909,30 @@ impl Surface {
         {
             return None;
         }
+        // It rests at least as high as on any corner: most triangles are
+        // out of reach from there, without working out their contacts.
+        let on_corner = |v: &P3| {
+            cutter
+                .height_at((v[0] - x).hypot(v[1] - y))
+                .map_or(f64::NEG_INFINITY, |over| v[2] - over)
+        };
+        let round = self.bins_round([x - rr, y - rr], [x + rr, y + rr]);
+        let least = round
+            .clone()
+            .filter_map(|b| self.peaks[b].as_ref().map(on_corner))
+            .fold(f64::NEG_INFINITY, f64::max);
+        let mut near = self.within(cutter, xy, round, least - CLEAR);
+        let least = near
+            .iter()
+            .flat_map(|&index| &self.facets[index as usize].p)
+            .map(on_corner)
+            .fold(least, f64::max)
+            - CLEAR;
+        near.retain(|&index| self.facets[index as usize].ceiling(cutter, xy) >= least);
+        near.sort_unstable();
+        near.dedup();
         let mut best: Option<Contact> = None;
-        for index in self.candidates([x - rr, y - rr], [x + rr, y + rr]) {
+        for index in near {
             let f = &self.facets[index as usize];
             if f.hi[0] < x - rr || f.lo[0] > x + rr || f.hi[1] < y - rr || f.lo[1] > y + rr {
                 continue;
@@ -707,7 +965,7 @@ struct LevelHeight {
 }
 
 impl Surface {
-    /// Whether `cutter` comes to rest higher than `z` at `xy`: what
+    /// Whether `cutter` at `xy` comes to rest above `z`: what
     /// [`Surface::drop_cutter`] says, sooner.
     pub(crate) fn rests_above(&self, cutter: &SurfaceCutter, xy: [f64; 2], z: f64) -> bool {
         self.end_rests_above(cutter, xy, z)
@@ -719,41 +977,87 @@ impl Surface {
     fn end_rests_above(&self, cutter: &SurfaceCutter, xy: [f64; 2], z: f64) -> bool {
         let [x, y] = xy;
         let rr = cutter.radius + RIM;
-        if x + rr < self.min[0]
-            || x - rr > self.max[0]
-            || y + rr < self.min[1]
-            || y - rr > self.max[1]
+        let mut round = self.bins_round([x - rr, y - rr], [x + rr, y + rr]);
+        let over = |v: &P3| {
+            cutter
+                .height_at((v[0] - x).hypot(v[1] - y))
+                .is_some_and(|h| v[2] - h > z)
+        };
+        if round
+            .clone()
+            .any(|b| self.peaks[b].as_ref().is_some_and(over))
         {
-            return false;
+            return true;
         }
-        let above = |found: Option<Contact>| found.is_some_and(|c| c.z > z);
-        let (i0, j0) = self.bin_of([x - rr, y - rr]);
-        let (i1, j1) = self.bin_of([x + rr, y + rr]);
-        (j0..=j1).any(|j| {
-            (i0..=i1).any(|i| {
-                self.bins[j * self.nx + i].iter().any(|&index| {
+        round.any(|b| {
+            ceiling(cutter, xy, self.bin_box(b), self.tops[b]) > z
+                && self.bins[b].iter().any(|&index| {
                     let f = &self.facets[index as usize];
-                    // No contact with a triangle can be above its highest
-                    // corner. (In several bins: once, in its first here.)
-                    if f.top <= z
-                        || f.hi[0] < x - rr
-                        || f.lo[0] > x + rr
-                        || f.hi[1] < y - rr
-                        || f.lo[1] > y + rr
-                    {
-                        return false;
-                    }
-                    let (fi, fj) = self.bin_of(f.lo);
-                    if (fi.max(i0), fj.max(j0)) != (i, j) {
-                        return false;
-                    }
-                    (0..3).any(|k| {
-                        above(vertex_contact(cutter, xy, f.p[k]))
-                            || above(edge_contact(cutter, xy, f.p[k], f.p[(k + 1) % 3]))
-                    }) || above(facet_contact(cutter, xy, f))
+                    f.ceiling(cutter, xy) > z
+                        && (f.p.iter().any(over)
+                            || facet_contact(cutter, xy, f).is_some_and(|c| c.z > z)
+                            || (0..3).any(|k| {
+                                edge_contact(cutter, xy, f.p[k], f.p[(k + 1) % 3])
+                                    .is_some_and(|c| c.z > z)
+                            }))
                 })
-            })
         })
+    }
+
+    /// What `cutter` at `xy` with its tip at `z` runs into: of the
+    /// triangles it would have to be lifted off, the one with the least
+    /// lift; none when it is free there. The ground beside the cutter at
+    /// that height, where [`Surface::drop_cutter`] may rest on a ledge
+    /// higher up.
+    pub(crate) fn run_into(&self, cutter: &SurfaceCutter, xy: [f64; 2], z: f64) -> Option<Contact> {
+        let end = self.end_runs_into(cutter, xy, z);
+        let shank = cutter.shank.and_then(|[radius, over]| {
+            self.end_runs_into(&SurfaceCutter::flat(radius), xy, z + over)
+                .map(|c| Contact { z: c.z - over, ..c })
+        });
+        match (end, shank) {
+            (Some(e), Some(s)) if s.z < e.z => Some(s),
+            (end, shank) => end.or(shank),
+        }
+    }
+
+    fn end_runs_into(&self, cutter: &SurfaceCutter, xy: [f64; 2], z: f64) -> Option<Contact> {
+        let [x, y] = xy;
+        let rr = cutter.radius + RIM;
+        let mut least: Option<Contact> = None;
+        let round = self.bins_round([x - rr, y - rr], [x + rr, y + rr]);
+        let mut near = self.within(cutter, xy, round, z - CLEAR);
+        near.sort_unstable();
+        near.dedup();
+        for index in near {
+            let f = &self.facets[index as usize];
+            if f.top <= z
+                || f.hi[0] < x - rr
+                || f.lo[0] > x + rr
+                || f.hi[1] < y - rr
+                || f.lo[1] > y + rr
+            {
+                continue;
+            }
+            let mut rest: Option<Contact> = None;
+            for k in 0..3 {
+                better(&mut rest, vertex_contact(cutter, xy, f.p[k]));
+                better(
+                    &mut rest,
+                    edge_contact(cutter, xy, f.p[k], f.p[(k + 1) % 3]),
+                );
+            }
+            better(&mut rest, facet_contact(cutter, xy, f));
+            if let Some(c) = rest
+                && c.z > z
+                && least.is_none_or(|l| {
+                    c.z < l.z - TIE || ((c.z - l.z).abs() <= TIE && c.normal[2] < l.normal[2])
+                })
+            {
+                least = Some(c);
+            }
+        }
+        least
     }
 }
 
@@ -801,6 +1105,10 @@ pub fn held_by_shank(
     }
     Ok(held)
 }
+/// How far a triangle must be out of reach to be passed over (mm): more
+/// than the rounding of a contact, which counts most at the rim, where the
+/// end is upright.
+const CLEAR: f64 = 1e-5;
 
 /// Contacts this close in height are the same height (mm).
 const TIE: f64 = 1e-12;
@@ -1555,6 +1863,34 @@ pub(crate) mod tests {
                 assert!(surface.rests_above(&cutter, [x, y], z - 1e-6));
             }
         }
+    }
+
+    #[test]
+    fn a_floor_with_a_fall_gives_heights_down_it() {
+        // 100 mm long, 2 mm down along it; `up`: which way it faces.
+        let floor = |fall: f64, up: bool| {
+            let at = |x: f64, y: f64| [x, y, -fall * x / 100.0];
+            let (a, b, c, d) = (at(0.0, 0.0), at(100.0, 0.0), at(100.0, 20.0), at(0.0, 20.0));
+            let vertices = vec![a, b, c, d];
+            let triangles = if up {
+                vec![[0, 1, 2], [0, 2, 3]]
+            } else {
+                vec![[0, 2, 1], [0, 3, 2]]
+            };
+            Surface::new(&TriMesh {
+                vertices,
+                triangles,
+            })
+            .unwrap()
+        };
+        let heights = floor(2.0, true).falling_floors(200.0, 0.8);
+        assert_eq!(heights.len(), 3, "{heights:?}");
+        assert!((heights[0]).abs() < 1e-9 && (heights[1] + 2.0 / 3.0).abs() < 1e-9);
+        // Smaller than asked, level, steeper than 3 degrees or an underside.
+        assert!(floor(2.0, true).falling_floors(3000.0, 0.8).is_empty());
+        assert!(floor(0.0, true).falling_floors(200.0, 0.8).is_empty());
+        assert!(floor(6.0, true).falling_floors(200.0, 0.8).is_empty());
+        assert!(floor(2.0, false).falling_floors(200.0, 0.8).is_empty());
     }
 
     #[test]

@@ -9,12 +9,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use super::remote::{
-    AUTHOR, bare, connected, error_class, fake_ssh, new_version, run, system_git, tip,
+    AUTHOR, bare, cancel_once_ssh_hangs, connected, error_class, fake_ssh, new_version, run,
+    system_git, tip,
 };
 use super::*;
 use crate::remote::sync::{copy_path, stamp};
@@ -913,10 +913,7 @@ fn a_cancelled_sync_changes_nothing() {
     p.a.set_git(fake_ssh(&p.scratch, &system_git().unwrap(), "hang"));
     let control = Control::new();
     let stopped = thread::scope(|scope| {
-        scope.spawn(|| {
-            thread::sleep(Duration::from_millis(300));
-            control.cancel();
-        });
+        scope.spawn(|| cancel_once_ssh_hangs(&p.scratch, &control));
         p.a.sync(&SyncOptions::default(), Some(&author()), Some(&control))
             .unwrap()
     });

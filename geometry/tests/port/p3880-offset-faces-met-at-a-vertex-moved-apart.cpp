@@ -108,9 +108,10 @@ TopoDS_Face face_at(const TopoDS_Shape& shape, const gp_Pnt& p) {
 
 // One move: `s` 1 for the body, -1 for its mirror image in y; the end
 // face (and the pin hole's end) moved by `end`, the cut's wedge side and
-// cylinder by `cut` (0: not moved); the top's edges and its step's length
-// expected (0: none).
-void check_move(const TopoDS_Shape& body, double s, double end, double cut, int top_edges, double step) {
+// cylinder by `cut` (0: not moved); the top's edges, its step's length (0:
+// none) and the volume expected.
+void check_move(const TopoDS_Shape& body, double s, double end, double cut, int top_edges, double step,
+                double expected_volume) {
   BRepOffset_MakeOffset maker;
   maker.Initialize(body, 0.0, 1e-6, BRepOffset_Skin, false, false, GeomAbs_Intersection, false, false);
   if (end != 0.0) {
@@ -150,12 +151,14 @@ void check_move(const TopoDS_Shape& body, double s, double end, double cut, int 
   for (TopExp_Explorer v(result, TopAbs_VERTEX); v.More(); v.Next()) {
     vertex_tolerance = std::max(vertex_tolerance, BRep_Tool::Tolerance(TopoDS::Vertex(v.Current())));
   }
-  const bool valid = port::valid(result);
+  const bool   valid  = port::valid(result);
+  const double volume = port::volume_of(result);
   std::printf("s %g, end %g, cut %g: valid %d, %d shells, %d faces, volume %.4f, largest vertex tolerance %g, "
               "the top's edges %d, step %.6f\n",
               s, end, cut, valid ? 1 : 0, port::count_of(result, TopAbs_SHELL), port::count_of(result, TopAbs_FACE),
-              port::volume_of(result), vertex_tolerance, edges, length);
+              volume, vertex_tolerance, edges, length);
   CHECK(valid);
+  CHECK(std::abs(volume - expected_volume) < 1e-3); // mm3
   CHECK(port::count_of(result, TopAbs_SHELL) == 1);
   CHECK(port::count_of(result, TopAbs_FACE) == 12);
   CHECK(vertex_tolerance < 1e-5);
@@ -174,16 +177,16 @@ void test_faces_met_at_a_vertex_moved_apart() {
   mirror.SetMirror(gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 1.0, 0.0)));
   const TopoDS_Shape mirrored = BRepBuilderAPI_Transform(body, mirror, true).Shape();
   // As the reported stand's OffsetFace1: both into the body.
-  check_move(body, 1.0, -0.3, -0.3, 6, 0.3);
+  check_move(body, 1.0, -0.3, -0.3, 6, 0.3, 7235.5378);
   // Its mirror image, whose faces are reversed.
-  check_move(mirrored, -1.0, -0.3, -0.3, 6, 0.3);
+  check_move(mirrored, -1.0, -0.3, -0.3, 6, 0.3, 7235.5378);
   // Both out of the body, and the end in while the cut goes out.
-  check_move(body, 1.0, 0.3, 0.3, 6, 0.3);
-  check_move(body, 1.0, -0.3, 0.3, 6, 0.3);
+  check_move(body, 1.0, 0.3, 0.3, 6, 0.3, 7386.1508);
+  check_move(body, 1.0, -0.3, 0.3, 6, 0.3, 7291.4758);
   // The cut alone: the top and the end face stay, and still come apart.
-  check_move(body, 1.0, 0.0, -0.3, 6, 0.3);
+  check_move(body, 1.0, 0.0, -0.3, 6, 0.3, 7285.0590);
   // The end face alone: the top's edges stay in line, with no step.
-  check_move(body, 1.0, -0.3, 0.0, 5, 0.0);
+  check_move(body, 1.0, -0.3, 0.0, 5, 0.0, 7263.4654);
 }
 
 } // namespace

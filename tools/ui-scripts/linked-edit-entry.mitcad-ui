@@ -59,7 +59,6 @@ expect-model-bodies 2 9000
 expect-log '^Message band: info Editing shared source part[.]mitcad[.] '
 # Finish Edit in Place in the toolbar; clean, it returns at once.
 wait-log '^Toolbar Finish Edit in Place shown at '
-screenshot '${MITCAD_TEST_WORK}/linked-edit-entry-toolbar.png'
 mark
 click-logged '^Toolbar Finish Edit in Place shown at '
 wait-log '^Finish Edit in Place C[0-9]+: unchanged, saved; no undo step$'
@@ -81,7 +80,6 @@ expect-log '^Edit of linked part refused; Edit in Place and Open Linked Design o
 expect-no-log '^Message band: error part is linked from'
 wait-log '^Message band action Open Linked Design at '
 wait-log '^Message band action Edit in Place at '
-screenshot '${MITCAD_TEST_WORK}/linked-edit-entry-notice.png'
 mark
 click-logged '^Message band action Edit in Place at '
 wait-log '^Message band action Edit in Place pressed: part is linked from part[.]mitcad$'

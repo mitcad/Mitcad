@@ -13,10 +13,10 @@
 # Simulate in the player (the turned stock drawn as its section revolved,
 # its summary, nothing cut into the part, the operation jumps and the
 # end); Post
-# Process… to the Fanuc turning dialect: the file's program number, its
-# modes (millimetres, feeds per revolution), the constant surface speed
-# under its limit, the cycles G71, G70 and G76 and the threading's constant
-# speed, X written as a diameter, M30 and the tape mark at the end.
+# Process… to the Fanuc turning dialect: the file written with New
+# Setup's program number, the five operations, M30 and the tape mark at its
+# end. The program's codes are the model's, tested in
+# core/model-tests/cam/src/turning_tests.rs.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-turning-test.sh
@@ -43,23 +43,14 @@ kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "CAM turning driver timed out"; e
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'TestDriver: done' "a lathe setup, five turning operations, generate, simulate and post"
 
-# The Fanuc turning program.
+# The program of the setup made in the panel, written whole.
 FILE=$WORK/setup1.nc
 [ -s "$FILE" ] || ui_fail "no program written"
 [ "$(sed -n 1p "$FILE")" = "%" ] || ui_fail "the program does not start with the tape mark: $(head -2 "$FILE")"
 [ "$(sed -n 2p "$FILE")" = "O1000 (SETUP 1)" ] || ui_fail "the program's number is not first: $(sed -n 2p "$FILE")"
-grep -qx 'G21 G18 G40 G99' "$FILE" || ui_fail "no millimetres and feeds per revolution in the header"
-grep -qx 'G50 S3000' "$FILE" || ui_fail "no spindle limit before the constant surface speed"
-grep -qx 'G96 S200 M3' "$FILE" || ui_fail "no constant surface speed"
-grep -qE '^G71 U[0-9.]+ R[0-9.]+$' "$FILE" || ui_fail "no roughing cycle"
-grep -qE '^G70 P[0-9]+ Q[0-9]+$' "$FILE" || ui_fail "no finishing cycle"
-grep -qE '^G97 S[1-9][0-9]* M3$' "$FILE" || ui_fail "the thread is not cut at a constant speed"
-grep -qE '^G76 P010060 ' "$FILE" || ui_fail "no threading cycle"
-# X as a diameter: the bar's 44 mm plus the clearance outside it.
-grep -qE '^G0 X48[.] Z' "$FILE" || ui_fail "X is not written as a diameter"
 for name in "TURN FACING 1" "TURN ROUGHING 1" "TURN FINISHING 1" "THREADING 1" "PARTING OFF 1"; do
   grep -qxF "($name)" "$FILE" || ui_fail "no $name in the program"
 done
 [ "$(tail -n 2 "$FILE" | tr '\n' '|')" = "M30|%|" ] || ui_fail "the program does not end with M30 and the tape mark"
-echo "ok   the Fanuc turning program: number, modes, G50/G96/G97, G71, G70, G76, diameters"
+echo "ok   the program: its number, the five operations, M30 and the tape mark at the end"
 ui_finish "UI CAM turning: the lathe operations in the CNC group"

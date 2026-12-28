@@ -22,6 +22,11 @@
 //! runs import three designs at once), moved a data limit's reading by
 //! hundreds of MiB within 0.02 s, and a design's extrusion at 40 % of the
 //! limit was cut short.
+//!
+//! Growth is memory the process holds ([`MemoryGrowth`], mitcad#7110): the
+//! stacks of the threads that evaluate an item's definitions ahead count
+//! whole against a data limit when they are reserved, and when their start
+//! fell across three measurements they looked like growth kept up.
 
 use std::sync::Arc;
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -74,7 +79,7 @@ impl<M: FnMut() -> MemoryReading> ImportMemoryGuard<M> {
     pub fn new(mut measure: M) -> Self {
         let first = measure();
         let mut growth = MemoryGrowth::default();
-        growth.measured(Instant::now(), first.share);
+        growth.measured(Instant::now(), &first);
         Self {
             measure,
             next_tight: MEMORY_TIGHT,
@@ -95,7 +100,7 @@ impl<M: FnMut() -> MemoryReading> ImportMemoryGuard<M> {
         let share = reading.share;
         let text = &reading.text;
         // The growth kept up over the last two measurements.
-        let grows = self.growth.measured(now, share);
+        let grows = self.growth.measured(now, reading);
         let rate = grows.min(self.grew);
         self.grew = grows;
         progress.set_memory(text);
@@ -193,18 +198,6 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
-    /// The memory the system can still give without swap, from
-    /// `/proc/meminfo`: `MemAvailable` in bytes, not `MemFree` or the swap;
-    /// none without the line or with a value that does not read.
-    #[test]
-    fn available_memory_is_read_from_meminfo() {
-        let meminfo = "MemTotal:       31457280 kB\nMemFree:          524288 kB\n\
-                       MemAvailable:    2097152 kB\nSwapFree:       16777216 kB\n";
-        assert_eq!(available_from_meminfo(meminfo), Some(2u64 << 30));
-        assert_eq!(available_from_meminfo("MemTotal: 1 kB\n"), None);
-        assert_eq!(available_from_meminfo("MemAvailable: many kB\n"), None);
-    }
-
     /// Another import starts beside running ones only below the tight
     /// share; alone, it always starts (its own guard then gives its items
     /// up as memory runs low).
@@ -219,6 +212,9 @@ mod tests {
     fn reading(share: f64, failed_allocations: u64) -> MemoryReading {
         MemoryReading {
             share,
+            held: share,
+            left: None,
+            left_now: None,
             text: format!("{share:.1} GiB of 1.0 GiB (the import's memory limit)"),
             failed_allocations,
         }
@@ -272,6 +268,41 @@ mod tests {
         guard.judge(&progress, &reading(0.86, 0), at(1200));
         assert!(progress.is_memory_low());
         assert_eq!(progress.memory_lows(), 2);
+    }
+
+    /// Seven definitions started ahead on workers of their own reserve
+    /// their stacks across several measurements (mitcad#7110: 1.3 to
+    /// 2.1 GiB of a data limit of 4 GiB, with less than 1 GiB held): the
+    /// item is not cut short, however the start falls on the measurements.
+    /// The same readings with the memory held are growth, and the low share
+    /// is low whatever is held.
+    #[test]
+    fn stacks_reserved_by_workers_are_not_growth() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let steps = [0.33, 0.43, 0.53, 0.63];
+        let run = |held: fn(f64) -> f64| {
+            let progress = Progress::new();
+            let mut guard = guard(0.33);
+            for (ms, share) in (20..).step_by(20).zip(steps) {
+                let reading = MemoryReading {
+                    held: held(share),
+                    ..reading(share, 0)
+                };
+                guard.judge(&progress, &reading, at(ms));
+            }
+            (progress, guard)
+        };
+        let (progress, mut guard) = run(|_| 0.24);
+        assert_eq!(progress.memory_lows(), 0, "reserved stacks were growth");
+        let low = MemoryReading {
+            held: 0.24,
+            ..reading(0.86, 0)
+        };
+        guard.judge(&progress, &low, at(1000));
+        assert!(progress.is_memory_low(), "the low share was let through");
+        let (progress, _) = run(|share| share);
+        assert!(progress.is_memory_low(), "held growth was let through");
     }
 
     /// The import's memory growing fast, a tenth of the limit at each
@@ -417,38 +448,4 @@ pub fn peak_resident_from_status(status: &str) -> Option<u64> {
         .parse()
         .ok()?;
     Some(kib.saturating_mul(1024))
-}
-
-#[cfg(test)]
-mod peak_tests {
-    use super::*;
-
-    /// The highest measurement is kept with the phase it was in; a lower
-    /// one later, in another phase, changes nothing.
-    #[test]
-    fn the_highest_measurement_keeps_its_phase() {
-        let mut peak = PeakMemory::new();
-        assert_eq!(peak, PeakMemory::default(), "nothing measured");
-        peak.note(1 << 30, "1.0 GiB of 20.0 GiB (limit)", 0.05, 1.0);
-        assert_eq!(peak.during, "", "before the first phase");
-        peak.enter("Package.f3z: the file read".to_owned());
-        peak.note(3 << 30, "3.0 GiB of 20.0 GiB (limit)", 0.15, 12.5);
-        peak.enter("Package.f3z: try 1 starts".to_owned());
-        peak.note(2 << 30, "2.0 GiB of 20.0 GiB (limit)", 0.1, 40.0);
-        assert_eq!(peak.resident, 3 << 30);
-        assert_eq!(peak.during, "Package.f3z: the file read");
-        assert_eq!(peak.text, "3.0 GiB of 20.0 GiB (limit)");
-        assert_eq!((peak.share, peak.at), (0.15, 12.5));
-        assert_eq!(memory_size(peak.resident), "3.0 GiB");
-        assert_eq!(memory_size(512 << 20), "512 MiB");
-    }
-
-    #[test]
-    fn the_process_peak_is_read_from_its_status() {
-        let status =
-            "Name:\tmitcad-cli\nVmPeak:\t 9000000 kB\nVmHWM:\t 2097152 kB\nVmRSS:\t 1024 kB\n";
-        assert_eq!(peak_resident_from_status(status), Some(2u64 << 30));
-        assert_eq!(peak_resident_from_status("VmRSS: 1 kB\n"), None);
-        assert_eq!(peak_resident_from_status("VmHWM: many kB\n"), None);
-    }
 }

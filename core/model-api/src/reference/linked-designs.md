@@ -1,6 +1,6 @@
 # Linked designs and libraries
 
-The model API reference of linked designs, component libraries, Replace Component, Mount Component and purchased items. [README.md](README.md) lists every topic file.
+The model API reference of linked designs, component libraries, Replace Component, Mount Component, purchased items and flow data. [README.md](README.md) lists every topic file.
 
 ## Linked designs
 
@@ -72,6 +72,54 @@ link).
   (the root, a component of this design, a library part) is refused:
   "<name> is not a linked design; only a design linked from a file is read
   again".
+- **Bodies that could not be built.** A body the linked design shows whose
+  feature fails when the design is read is named in `messages` after the
+  design's own line, with the feature and the reason: "<component>: the
+  body <body> of its design could not be read, as <feature> could not be
+  built: <reason>" (`core/model/src/document/unbuilt_bodies.rs`). The
+  design's other bodies come in. When none could be built the component
+  keeps the bodies it has ("<component>: <path> has no bodies to show; it
+  keeps the bodies saved with the project"), is not in `updated` (there is
+  no undo step, unless the design gives it other properties) and its link
+  stays `changed`, also when the design is linked with its sketches and
+  construction geometry, until the design builds again; a file that is then
+  the one its bodies were read from is up to date. A design linked with its
+  components takes what was built. A hidden body, and one whose feature is
+  suppressed, rolled back or deleted, is not named.
+  - A link of chosen parts names those in its parts, by the same line; one
+    elsewhere in the design is not named. A chosen body of the design's
+    root whose feature fails keeps its saved shape and its id; the line
+    "… is no longer in …" is only for a part that is gone from the design.
+  - A design linked with options and no components (a derived part) names
+    those it shows in the part's row and values. The part's other bodies
+    come in; when none could be built the part itself fails with the
+    reason.
+  - `update_links` and Finish Edit in Place give the same lines, and the
+    application shows each as a warning. So do `set_link_parts` in its
+    `messages`, the library parts read again or taken to another version
+    or row, in their lines, and an insert of a linked design or library
+    part, Show as Envelope and in Full, and Edit Options of a design linked
+    with its components, in the answer's `link_messages`. Inserting a
+    derived part and changing its options do not name them yet.
+- **Names of joints and other relationships.** The joints, as-built joints,
+  rigid groups, constraint sets and motion links of a design linked with its
+  components take their names there, as the design spells them, together with
+  their definitions, whatever reads the design again (`update_link`,
+  `update_links`, Edit in Place, chosen parts, options, a library part's
+  version). They are followed by their uids in the design, so names may be
+  shared or swapped, and their uids here stay.
+  - One renamed here (`rename_feature`) keeps that name; given the design's
+    name again, it follows the design again.
+  - A design saved before MitCad recorded the names cannot tell the two
+    apart. Its links take the names of their designs once, also from an
+    unchanged file (read without evaluating it), with a line for each that
+    was called otherwise: "<component>: <old> is now called <new>, as in
+    <file>; if you chose the old name in this design, rename it again".
+  - The design file has the names at its top level, `linked_feature_names`
+    (`{"F12": "Hinge"}`, by the uid of the feature here), so that a MitCad
+    before them opens the design, with the warning of a field it did not
+    read. Code: `core/model/src/document/linked_feature_names.rs`; tests:
+    `core/model-tests/links/src/linked_feature_names_7367_tests.rs`.
 - **The same reading.** `update_links` and `update_link` read a file the
   same way (`core/model/src/document/link_updates.rs`): its digest against
   the link's, its design with its B-rep data from the store of the project
@@ -119,9 +167,7 @@ Tests: `core/model-tests/assembly/src/link_update_tests.rs` (a holder and
 its linked designs saved in a project, opened, changed while open, Update
 Link and Update All Links undone),
 `core/model-tests/assembly/src/empty_link_update_6191_tests.rs` (a link
-that holds no bodies yet read again), the ctest
-`cli.linked_design_update_reported` (a reported holder whose linked file
-changed after it was saved, under `MITCAD_MITCAD_REPORTED`).
+that holds no bodies yet read again).
 
 ## Faces of a linked design followed when it is read again
 
@@ -145,15 +191,20 @@ new ones as follows.
   apart) and the names of each of its faces there, sorted, in the body's
   face order (face `i` is `import(<first face + i>)`), unpainted faces too.
   A record only: it changes neither the body nor its evaluation; the
-  reference renames pass over it. A mesh body records none; a kernel that
+  reference renames pass over it. The names are read alone
+  (`Kernel::face_name_lists`), without the areas and surfaces of the faces,
+  which take long on spline faces; a kernel without that call gives them
+  through `Kernel::faces`. A mesh body records none; a kernel that
   cannot list faces' names records a body without faces. `threads` beside
   them has the body's threads, cosmetic and modelled, as the design gives
   them (their size, their span in this body's coordinates, how far they
   reach into the cones at their ends and the places of their faces), for [mating threads in the interference
   check](construction-measure.md#threaded-joints-in-the-interference-check);
   a link without them, with the cosmetic ones alone (`revision` below
-  1) or without those on that design's own copies of linked bodies (below
-  2), gets them as it gets the names. A link shown by
+  1), without those on that design's own copies of linked bodies (below
+  2), without the sizes the threads were given, from which scaled copies
+  take theirs (below 3), or with threads that may lie where the design's
+  root places its one component (below 4), gets them as it gets the names. A link shown by
   its envelope, a board and a design without bodies record nothing.
 - **Found by its names first.** A face is the one face of the new body of
   the same id that has a name only it had among the old body's faces and
@@ -226,7 +277,12 @@ a gone face not taken for its neighbour; a proposal only at its place in a
 body of as many faces; `import(…)` names tell nothing),
 `core/model-tests/links/src/linked_face_names_3643_tests.rs` (the record,
 kept in the file, given once to a link without a record when the design
-opens and not by Update Link), `cli.link_flange_faces_reported` (a
+opens and not by Update Link),
+`core/model-tests/links/src/linked_face_reads_7297_tests.rs` (every reading
+of a link leaves the same design whether the kernel gives the names alone or
+with the faces' measures), `cli.linked_face_names.*` (the names, surfaces,
+areas and boxes of linked bodies' faces are the design's, in its order),
+`cli.link_flange_faces_reported` (a
 reported bracket linked and grounded, blocks joined to a renumbered face,
 a changed but kept face and a face that goes, a third flange taken by
 Update Link: the joints keep their frames and the blocks their places, the
@@ -315,7 +371,7 @@ held with that dimension alone listed, then broken alone).
   bodies record no source keeps numbering by places. `set_link_parts` from
   the whole design to chosen parts takes each body's number by its source
   too (`document/linked_numbers.rs`: `keep_source_numbers`,
-  `number_from`).
+  `keep_part_numbers`).
 - **Ids of chosen parts** ([Linked parts of a
   design](#linked-parts-of-a-design)): each part's bodies keep their
   numbers in the base feature and their face names where they can, so
@@ -327,11 +383,24 @@ held with that dimension alone listed, then broken alone).
   suppresses a root body before it, or a file that gained one, gives it no
   other id; a body chosen anew takes its place among the design's shown
   root bodies, after those kept.
+- **Ids of a chosen part's bodies in a flat link.** Each body of a chosen
+  occurrence keeps its number by where it comes from in the design when
+  others of the occurrence go or come back (`keep_part_numbers`). The part
+  records its bodies in the design file (`sources`: each a `number` and the
+  `body` of the design, `O1/F3.b0`), also one the design does not give now
+  (its feature fails, or it is hidden or suppressed): that body has its old
+  id when it is back, and a new body takes a number after every one the
+  parts have had. `sources` is optional: in a link saved before it the
+  sources of the bodies themselves tell, and where these record none the
+  part's bodies go by their order once, and that reading records them
+  (`update_links` when the design is opened, also of an unchanged file;
+  `update_link` only of a changed one).
 
 Tests: `core/model-tests/links/src/skeleton_mixed_3800_tests.rs` (names on
 insert, renames followed with a local name kept, the second surface's id
 kept when the first is deleted and when a surface is gained, after
-reopening) and the unit tests of `document/linked_numbers.rs`.
+reopening), `core/model-tests/links/src/chosen_body_numbers_7203_tests.rs`
+(chosen occurrences) and the unit tests of `document/linked_numbers.rs`.
 
 ## Sketches and construction geometry of linked designs
 
@@ -528,8 +597,7 @@ Code: `core/model/src/document/link_updates.rs` (`file_link_updates`,
 `boardLayersLeftOutText`). Tests: `core/model-tests/links/src/board_link_tests.rs`
 (`a_board_read_again_without_a_layer_that_cannot_be_built_says_which`:
 the reader's sample board, its top copper failing in the mock kernel on
-Update Link, Board Options and opening, then read with every layer) and
-`app.unit` (`board_layers_left_out.cpp`).
+Update Link, Board Options and opening, then read with every layer).
 
 ## Lines of linked designs read again in an edit
 
@@ -591,8 +659,9 @@ bodies of the design's root by their uids.
   chosen occurrence the design hides brings nothing while it is hidden.
 - **The link records them** (`ExternalLink::parts`, in the design file as
   the component link's `parts`: each `occurrence` (uids from the design's
-  root) or `body`, its `name` there and the numbers of the bodies it gave,
-  `bodies`). A design file without `parts` links the whole design.
+  root) or `body`, its `name` there, the numbers of the bodies it gave,
+  `bodies`, and which body of the design each number is, `sources`). A
+  design file without `parts` links the whole design.
 - **With `copy_into_project`**: the parts are resolved against the copy,
   which has the file's occurrences and body uids, so the `link_parts`
   query of the file asked for (before anything is copied) gives the paths
@@ -607,7 +676,11 @@ bodies of the design's root by their uids.
   links the same parts of the same file.
 - **A chosen part the design no longer has** keeps its saved bodies, and
   the read's messages say so in words, with no ids or paths:
-  `Bracket:1 is no longer in board.mitcad; its saved shape is kept`.
+  `Bracket:1 is no longer in board.mitcad; its saved shape is kept`. A
+  chosen body of the root that the design still has, but whose feature
+  fails, keeps its saved shape too, and the messages name it with the
+  reason instead (Bodies that could not be built, in [Linked designs read
+  again while open](#linked-designs-read-again-while-open)).
 - **Body ids stay** ([Names and ids of a linked design's
   bodies](#names-and-ids-of-a-linked-designs-bodies)).
 - **Refused:** `parts` with `"link": false` (a copy takes the whole design),
@@ -622,7 +695,7 @@ fields and answers as without, plus `parts` (below).
 
 | Command | Fields | Result |
 |---|---|---|
-| `set_link_parts` | `component` (a linked component: uid or name), `parts` (as `insert_component`'s; null or left out: the whole design), `base` (the folder of a relative link path; left out: the design file's) | `component`, `changed` (false: it linked those parts already, no undo step), `parts`, `messages` (a line per chosen part the design no longer has, and per relationship of a linked tree dropped), `bodies` (the component's bodies now) |
+| `set_link_parts` | `component` (a linked component: uid or name), `parts` (as `insert_component`'s; null or left out: the whole design), `base` (the folder of a relative link path; left out: the design file's) | `component`, `changed` (false: it linked those parts already, no undo step), `parts`, `messages` (a line per chosen part the design no longer has, per body of the parts that could not be built, and per relationship of a linked tree dropped), `bodies` (the component's bodies now) |
 
 | Query | Fields | Result |
 |---|---|---|
@@ -1216,10 +1289,10 @@ Code: `core/import-replay/src/report.rs` (`ReferenceItemReport`,
 `DesignReport::item_notes`), `core/ffi-imports/src/f3d_references.rs`
 (`import_reference`). Tests: `core.import-replay`
 (`linked_documents_list_their_items_with_their_causes`) and
-`cli.f3d_package_item_notes` (the smaller corpus package under
-`MITCAD_F3D_CORPUS`: every linked document lists as many items as it
-counts, each partial and fallback item with its cause, and the text names
-each partial item; skipped without the corpus).
+`cli.f3d_reported_package_item_notes` (a document of a reported package:
+every linked document lists as many items as it counts, each partial and
+fallback item with its cause, and the text names each partial item;
+skipped without the package).
 
 ## Linked designs from outside the project
 
@@ -1298,11 +1371,13 @@ file. Two documents take part: the holder and the linked design's own
 document. Their start and end are therefore functions of both
 (`mitcad_model_api::begin_edit_in_place`, `finish_edit_in_place`; the
 bridge's functions of the same names, `core/ffi/src/edit_in_place.rs`),
-not commands of one, and neither is open to external clients. The model's
+not commands of one, and none of the functions below is open to external
+clients. The model's
 side is `core/model/src/document/edit_in_place.rs`.
 
 | Function | Request | Answer |
 |---|---|---|
+| `in_place_target(holder, request)` | `component` (the holder's linked component, or one inside a design linked with its components), `base` (the holder's folder; left out: the one it was read from), `open` (optional: the design is to be opened, not edited in place) | `component` (the holder's component that stands for the design), `file` (the file of the design to give `begin_edit_in_place`; it need not be there), `through` (the files of the linked designs between, the outermost first; empty for a design the holder links itself) |
 | `begin_edit_in_place(linked, holder, request)` | `component` (the holder's linked component, uid), `holder` (the holder's name in the messages; left out: its root's name) | `component`, `name` (its name in the holder), `context` (the component of `linked` that shows the assembly), `occurrence` (its occurrence), `feature` (its base feature; null when the assembly has no other body), `bodies` (the assembly's bodies in `linked`), `active` (the component active in `linked`: its root, or the sub-assembly edited) |
 | `finish_edit_in_place(holder, linked, request)` | `component`, `base` (the holder's folder; left out: the one it was read from), `discard` (optional), `keep_pending` (optional) | `changed` (the design changed in the mode), `saved` (its file holds it), `updated` (the components that took it), `messages` (a line each, as `update_link`'s: `<name> takes the edits made in place`), `label` (the holder's undo step, null without one) |
 
@@ -1317,6 +1392,18 @@ side is `core/model/src/document/edit_in_place.rs`.
   ([An assembly's datums and patterns of components](assemblies.md#datums-and-patterns-of-components-in-an-assembly));
   one the design no longer has is refused ("<name> is no longer in the
   design of <design>; Update Link reads it again").
+- **A component the linked design links in turn** from another file is
+  edited in that file, since it changes only there: `in_place_target`
+  follows the links from file to file, each from the folder of the design
+  that has it, to the design that owns the component. The assembly is then
+  shown around the holder's component that stands for that design, and
+  `active` is that design's root, or its own component. A level that is not
+  edited in place is refused with its file and the reason above ("in
+  sub.mitcad, Screw is a library part; it changes only in its library"),
+  and so is a file that cannot be read. With `open` the chain ends at the
+  last design that can be opened, and a design linked with options or shown
+  by its envelope is followed too. Code:
+  `core/model/src/document/in_place_chain.rs`.
 - **The assembly around it.** `begin_edit_in_place` takes from the holder
   every other visible body as it is placed now (the component's own
   occurrences left out), in the coordinates of the component where its
@@ -1380,7 +1467,22 @@ side is `core/model/src/document/edit_in_place.rs`.
   `keep_pending: true` to end the mode with recoverable source changes.
   Only explicitly saved source changes are applied to the holder as an
   undoable link update (the faces of the linked bodies followed as on
-  Update Link). The holder's Save writes the holder only.
+  Update Link). Edits the design had before the mode (a lending tab's, or
+  those kept from an earlier mode) are among them once they are saved in
+  the mode, and `changed` is then true. A body the design shows that could
+  not be built is named in `messages`, as `update_link` names it ([Linked
+  designs read again while open](#linked-designs-read-again-while-open)).
+  The holder's Save writes the holder only.
+- **Finish of a design linked in turn.** The holder takes the edit through
+  the linked design, which is read from its file with the edited design in
+  it, as its own Update Link would leave it: the holder shows the edit at
+  once, in one undo step `Edit in Place <name of the edited component>`. The
+  files between are not written. Each has a line in `messages` ("sub.mitcad
+  takes the change when it is next opened or updated"), and the `links`
+  query of the file as it was saved says that its link changed. The
+  holder's own link counts as up to date, as the linked design's file is
+  the one it read; it is offered again once that file is saved with the
+  edit.
 - The application's Edit in Place, Finish Edit in Place and their saving
   (`app/COMMANDS.md`, "Linked designs"). The edit lock of a design saved
   in place is held for the whole mode and released after it; a mode is
@@ -1392,6 +1494,7 @@ side is `core/model/src/document/edit_in_place.rs`.
   the lock is free.
 
 ```json
+{"component": "C4", "base": "/projects/lamp/assembly"}
 {"component": "C2", "holder": "holder.mitcad"}
 {"component": "C2", "base": "/projects/lamp/assembly"}
 ```
@@ -1404,8 +1507,17 @@ its own; Undo in the mode only through its own steps; the holder's step
 undone after the part was saved, the link changed, Update; discarding
 source edits and preserving explicit saves; the refusals; the timeline in
 the mode without the assembly, its marker, reorder and `can_reorder`
-positions the design's) and the UI tests
-`tools/ui-scripts/edit-in-place.mitcad-ui` (Linux
+positions the design's), `edit_in_place_sheet_6946_tests.rs` beside it (a
+linked sheet metal design keeps its flange's body through sketches made in
+the mode; a body that could not be built is named; edits made before the
+mode and saved in it are taken), `linked_failed_bodies_7200_tests.rs` beside
+it (such a body of a chosen part, of a design linked with options, and in
+the other readings), `nested_link_edit_7205_tests.rs` beside it
+(a part linked into a linked design, two and three levels deep, edited from
+the outermost assembly; the levels that are refused) and the UI tests
+`tools/ui-nested-link-edit-test.sh` (the same with the geometry kernel),
+`tools/ui-edit-in-place-sheet-test.sh` (a bent Contour Flange with the
+geometry kernel), `tools/ui-scripts/edit-in-place.mitcad-ui` (Linux
 `tools/ui-edit-in-place-test.sh`, Windows `app.ui-windows-edit-in-place`;
 no timeline row of the assembly, the assembly faded) and
 `tools/ui-edit-in-place-project-test.sh` (a project version and the edit
@@ -1471,7 +1583,8 @@ linked component's `tree` is kept. Its purchased items come along
     ([Sketch profiles of other
     components](sketch-projections.md#profile-links-through-copies-moves-saves-and-replacements));
   - a construction plane, axis or point on other components' geometry
-    (`links`, `datum_links`) becomes a `fixed` one where it is now;
+    (`links`, `datum_links`, `origin_links`) becomes a `fixed` one where it
+    is now;
   - bodies of other components a feature reads (a combine's tools, an
     extrusion's or revolution's objects, a sweep's path and guide
     surfaces, a split's tools, a derive's bodies, a pulley's, gear's or
@@ -1548,7 +1661,10 @@ linked component's `tree` is kept. Its purchased items come along
 - A joint, bound length or pattern of the component's own that names an
   occurrence outside it cannot be frozen: the command is refused, naming
   them (`Box cannot be saved as a design: Joint3 refers to Plate:1; edit
-  them to refer to geometry inside it first`).
+  them to refer to geometry inside it first`). So are sketch profiles and
+  paths outside that cannot be copied or fixed, each with its reason
+  ([Paths along curves of another
+  component](#paths-along-curves-of-another-component)).
 - The file is a single-file design (version 2), written whole or not at
   all. Without `replace` nothing in this design changes and there is no
   undo step.
@@ -1559,7 +1675,9 @@ linked component's `tree` is kept. Its purchased items come along
   with the occurrences placed in it; a base feature where its first
   feature was holds the bodies it shows (the visible bodies of it and of
   the components inside it, where its first occurrence places them, in
-  its coordinates, keeping their materials and appearances); the feature
+  its coordinates, keeping their materials and appearances); its mount
+  frames and those of the components inside it, each name once, become
+  joint origins on fixed planes, as those of an inserted link; the feature
   of another component that made it goes (a new-component operation) or
   takes its bodies out of the design (`remove_body`, for Create
   Components from Bodies), and so does a body transfer's source. Its
@@ -1673,14 +1791,17 @@ parts' records and faces' appearances. A bare
 `<F>` (a comment on the part) becomes the feature of its first body; an
 asymmetric fillet's or chamfer's edges whose new names sort their faces
 the other way keep their sides (their set split and flipped, as Paste New
-does):
+does), and a flange whose length or width runs to one of the part's mount
+frames, which it reads as a point, reads the joint origin in its place as a
+point too and keeps its size (`to_point`, `from_point`:
+[picked sizes](sheet-metal.md#flange-sizes-from-picked-geometry)):
 
 | The part's | Becomes |
 |---|---|
 | `<F>:part(<source face>)` | the copied feature's face of the same source name |
 | `<F>:end_a`, `<F>:end_b` | the square end's face of the extrusion (its start or end), or the mitre box's `bottom` |
 | `<F>:cut_a(<F>:<face>)`, `<F>:cut_b(...)`, `<F>:joint_<k>(...)` | that face of the end's or the joinery's box |
-| `{"mount": "<F>:mount(<name>)"}` | the copied joint origin (`"F23"`) |
+| `{"mount": "<F>:mount(<name>)"}` | the copied joint origin (`"F23"`), which is a plane, a line (its z axis) and a point (its origin) as the frame was: a construction axis or point, a Flex item's node or a Curve on Face's end on the frame stays, and so does a joint on a fixed point (`{"point": [x, y, z]}`) whose `direction` is along the frame |
 | the part's link in a feature's `datum_links` (`{"<F>": {"source": "O1"}}`) | the same link for each joint origin the feature then names (`{"F23": {"source": "O1"}}`), so that a construction plane of another component on the part's frame stays where it was and follows the part; a link the feature used for no frame goes |
 | `<F>.b<i>` | the copied features' i-th body |
 
@@ -1750,7 +1871,9 @@ Code: `core/model-commands/src/document/convert_derived.rs`
 `core/model-api/src/convert_derived.rs`. Tests: `core.model.build-timber`
 (`convert_tests.rs`), `core.model.links` (`convert_keeps_6308_tests.rs`: what
 the design keeps of the part's bodies; `convert_frame_links_6940_tests.rs`:
-the links of its mount frames), the UI test
+the links of its mount frames; `convert_flange_frame_6945_tests.rs`:
+flanges that run to its mount frames; `convert_frame_line_point_6942_tests.rs`:
+its mount frames as lines and points), the UI test
 `tools/ui-scripts/convert-features.mitcad-ui`.
 
 ## Replace Component
@@ -1834,10 +1957,18 @@ component's name, then the replacement's as inserted).
   (a projection's `link`, a combine tool's or a pattern point's
   `occurrence`, an edge frame's or a body transfer's for the whole
   feature), the one beside its field (`plane_link`, `from_occurrence`,
-  `axis_occurrence`, `path_occurrence`, `plane_occurrence`), or
+  `axis_occurrence`, `path_occurrence`, `plane_occurrence`; for the
+  `support` of a 3D sketch converted from a planar one its
+  `planar.plane_link`, so that plane goes where a planar sketch's goes;
+  tests: `core/model-tests/links/src/replace_component_7076_tests.rs`), or
   the map of links by body or feature (`links`, `tool_links`,
-  `object_links`, `body_links`, `datum_links`); a pick with none is the
-  feature's own component's, as its evaluation reads it, and stays. So a
+  `object_links`, `body_links`, `datum_links`); a link that sees its
+  geometry in a [saved Position](assemblies.md#positions-of-an-assembly)
+  keeps its `position`; a pick with none is the
+  feature's own component's, as its evaluation reads it, and stays; but one
+  in the sketch of the feature's linked profiles (a surface sweep's
+  `curves`, the axis of a revolution, a path) is read through the profiles'
+  link, and goes where they go. So a
   feature that sees the component both through the occurrence replaced
   and through one that keeps it (This one; a sketch projecting a face of
   each) has the picks through the replaced occurrence re-pointed and the
@@ -1848,7 +1979,13 @@ component's name, then the replacement's as inserted).
   is marked, and the feature stays and fails on the timeline (a
   projection is lost) until it is given other geometry:
   - a face, edge or vertex becomes one on the replacement that no face
-    is (`F12:replaced(F7:import(3))`);
+    is (`F12:replaced(F7:import(3))`); a Flex item whose end was at such a
+    face (`port`) stays where it was and warns that the end is gone. So does
+    one whose end was at a face the replacement matches with a face that is
+    no end of a pipe or of a Flex item (an imported body's): only that `port`
+    is marked, other picks of the face go to the match, and its row says so
+    ("the replacement's face there is not an end of a pipe or of a flex item;
+    it stays, marked as broken, until it is given new geometry");
   - a body becomes a body of the replacement that is not there, one for
     each body (`BodyUid::missing`, `core/model-base/src/ids.rs`: indices
     counted down from 4294967294, which a design file reads back); the
@@ -1858,17 +1995,58 @@ component's name, then the replacement's as inserted).
   - a sketch, sketch curve or point, construction geometry or mount frame
     the feature map finds nothing for becomes a face of the replacement's
     first body that no face is (`{"body": "F12.b0", "face":
-    "F12:replaced"}`), keeping its own link; a projection of a sketch's
-    geometry becomes a projection of that face (its `source` the face, its
-    `body` beside it), a sketch's plane on construction geometry a plane
-    on that face, and a link a map by feature kept (`datum_links`) moves
-    to the map by body (`links`) under that body. The path of a Pattern on
+    "F12:replaced"}`), keeping its own link. A field that takes no face (a
+    line's, a point's) gets the edge between that face and itself instead
+    (`{"body": "F12.b0", "edge": "E{F12:replaced|F12:replaced}"}`), each
+    field by itself, so a feature may name one frame both as a plane and as
+    a point; a path (a Pipe's, a Sweep's, a Loft's center line, a plane's or
+    a point's along a path, the curve an end of a Curve on Face meets) gets a
+    path along that edge (`"edges": [...]`), and so do the `curves` of a
+    surface sweep ([Surface sweeps](sweeps-surfaces.md#surface-sweeps)),
+    which fails with `the curves it sweeps are on a sketch of a replaced
+    component that the replacement does not have; give it other curves`. A
+    point of a 3D sketch attached to such geometry (a construction point, a
+    sketch's point, the start, middle or end of a curve) gets the vertex of
+    that face alone (`{"body": "F12.b0", "vertex": "V{F12:replaced}"}`), its
+    own link kept: the 3D sketch fails with `the source of an attachment: the
+    component it was on no longer has it; attach the point to another one`
+    (`sketch3d.replace_reference` gives it one). A Move/Copy's start or target frame
+    ([Coordinate System to Coordinate
+    System](solid-features.md#coordinate-system-to-coordinate-system)) takes
+    the marker face. A projection of a sketch's or construction geometry
+    (a datum; also one that a sketch turned into a 3D sketch keeps) becomes a
+    projection of that face (its `source` the face, its
+    `body` beside it), a sketch's plane on construction geometry a plane on that
+    face, and a link a map by feature kept (`datum_links`) moves to the map
+    by body (`links`) under that body; a Pipe or a Loft has no such map, and
+    the link goes. The path of a Pattern on
     Path of components becomes a path along an edge of that body that no
     edge is (`{"body": "F12.b0", "edges": ["E{F12:replaced|F12:replaced}"]}`):
     the pattern fails with `its path is on a sketch of a replaced component
     that the replacement does not have; give it another path`. Its row says so
     in words ("the replacement has no sketch geometry that matches it; it stays,
     marked as broken, until it is given new geometry");
+  - a profile, which has no place for a face or an edge, names a sketch no
+    design has (`FeatureUid::MISSING`, `core/model-base/src/ids.rs`), its
+    link gone and its region or curves kept: a region (`{"sketch":
+    "F18446744073709551614", "region": "r{c5,c6}"}`; the `profiles` of an
+    Extrude, a Revolve, a Sweep, a sheet feature and the others that take
+    them, a Cell Grid's `keepouts`, a Loft's `profile` section, a Flex item's
+    profile, the `boundary` of a Rectangular Pattern), an entry of
+    `profile_curves` (a Sweep's, a Loft's section's) and a Loft's section of
+    a sketch's or a curve feature's curves. The `curves` beside marked
+    `profiles` are marked so too, both being of one sketch. The feature
+    fails with `its profiles or curves are of a replaced component and the
+    replacement does not have them; give it others`; its panel opens without
+    them;
+  - a mark no longer says which sketch or point it was, so two picks may get
+    equal marks: two sections of a Loft, two points of a Sweep
+    (`profile_points`), a profile and a keep-out of a Cell Grid. Both stay,
+    and are not taken for one picked twice, which is refused as ever. Marks
+    of two bodies' faces or edges may go to one body of the replacement: two
+    `sources` of a Reference Faces or Reference Edges on it stay likewise.
+    And one of a body whose other faces matched may go to another body: a
+    Curve on Face over several faces stays with them on two bodies;
   - the mate of a hub's Shaft Spline (`slot` `mate`) goes to the
     replacement's shaft spline by the feature map; a spline that mates
     itself is no counterpart. Without one, `mate` names a feature of the
@@ -1877,8 +2055,34 @@ component's name, then the replacement's as inserted).
     spline: pick the shaft's spline`) until it is given another mate. The
     mate of a hub's keyway goes to the replacement's keyway likewise; a
     ring's groove is no counterpart of a keyway;
-  - a pick into a component inside the replaced one is marked likewise,
-    its link cut at the replaced occurrence.
+  - a pick into a component inside the replaced one that has no
+    counterpart is marked likewise, its link cut at the replaced
+    occurrence;
+  - an origin plane, axis or point of a component inside the replaced one
+    goes to that of the replacement's component paired with it, whether
+    that has bodies or not: the definition stays, the link or path goes
+    through the new component ("its origin plane is that of the
+    replacement's component of the same name"). Such an origin is one a
+    construction plane links in its `origin_links` ([Another component's
+    origin planes and axes in a construction
+    plane](construction-measure.md#another-components-origin-planes-and-axes-in-a-construction-plane)),
+    and one read through the link or occurrence path beside its field or
+    its object's own: a sketch's `plane` (`plane_link`), a projected
+    `datum`, a move's axis, points, pivot point and frames, the axes of a
+    Circular or Rectangular Pattern of components with what the latter
+    measures `from` and `to`, the plane of a Mirror of components, a point
+    of a Pattern at Points. Without a counterpart it is marked: a plane as
+    a face of the replacement's first body that no face is, an axis or a
+    point as an edge that no edge is (`{"body": "F12.b0", "edge":
+    "E{F12:replaced|F12:replaced}"}`), a projection as above; its path is
+    cut at the replaced occurrence, and its link in `origin_links` goes to
+    `links` under that body. It is never read from the replacement's own
+    origin. An origin of the replaced component itself stays as it is,
+    without a row, as a joint's does. Tests:
+    `core/model-tests/links/src/replace_component_origins_7081_tests.rs`
+    (construction planes) and
+    `core/model-tests/links/src/replace_component_origin_paths_7089_tests.rs`
+    (patterns, mirrors, moves and sketches).
 - **The pattern a pattern of components follows.** A Rectangular,
   Circular or Path Pattern of components that follows a pattern on a
   replaced occurrence (`follow`, [Patterns of
@@ -1976,12 +2180,16 @@ component's name, then the replacement's as inserted).
   the component it replaces in all its places; `parameters` with `with`,
   or with a STEP, IGES or board file (`options are for a design file or a
   library part, not for a STEP, IGES or circuit board file`); `structure`
-  with any file but a STEP or IGES one; a pick of a sketch or construction
-  geometry without a counterpart in a field whose form has no place for
-  the marker face (a sweep's curve list, a 3D sketch's point on a
-  curve: `Sketch3 uses a sketch or construction geometry of Bracket that
-  Bracket_v2 has no counterpart for, where it cannot stay marked; edit it
-  to use other geometry first`); and, in all occurrences, while a feature
+  with any file but a STEP or IGES one; a pick without a counterpart that
+  has to be marked while the replacement has no bodies, as the mark is on
+  one of them (`Bracket_v2 has no bodies of its own for the joints on
+  Bracket to stay on, marked, where it has nothing to match them`; the
+  pattern a pattern of components follows needs none); a pick of a sketch or
+  construction geometry without a counterpart in a field that takes none of
+  the marks above (`Sweep3 uses a sketch or construction geometry of Bracket
+  that Bracket_v2 has no counterpart for, where it cannot stay marked; edit
+  it to use other geometry first`), which no profile, boundary, curve, path,
+  line, plane or point is; and, in all occurrences, while a feature
   still uses the old component's geometry in a way none of the above
   re-points (`Bracket cannot be replaced in all its places while … use
   its geometry; edit them to use other geometry first`).
@@ -2012,7 +2220,8 @@ and listed in both modes; This one with a sketch projecting through both
 occurrences re-points the one and keeps the other; a sketch projecting a
 derived body's face follows the derive to the replacement and builds; a
 derive of a body the replacement does not have fails in words and the
-design reads back), `core/model-tests/links/src/replace_component_files_4113_tests.rs`
+design reads back; a projection seen in a saved Position follows, or stays
+marked and listed, with its Position kept), `core/model-tests/links/src/replace_component_files_4113_tests.rs`
 (mock kernel: a component imported from a STEP file with a joint on its top
 face, replaced by a copy of the file written again with the part moved 10
 mm along x and its faces in another order: the joint stays on the top face,
@@ -2028,8 +2237,16 @@ paired](#how-mount-frames-are-paired)),
 kernel: the axes of a Circular Pattern, the path of a Pattern on Path and
 the plane of a Mirror of components go to the replacement's, the copies
 with them; without a counterpart each is counted, marked and said; an axis
-on an occurrence that keeps the component stays), the unit tests of
-the matching, of the marked picks and the derived names
+on an occurrence that keeps the component stays),
+`core/model-tests/links/src/replace_component_7075_tests.rs` (mock kernel:
+features of a linked region, and a sweep and lofts of curves as a profile,
+marked; a surface sweep's curves and a revolution's axis follow the region
+to the replacement's sketch; each undone),
+`core/model-tests/links/src/replace_component_7250_tests.rs` (mock kernel: a
+pattern's boundary, two equal marks in a loft, a sweep and a cell grid, and a
+Flex item's port matched to a face that is no end, each kept, marked and
+undone; the same section, point or region picked twice refused), the unit
+tests of the matching, of the marked picks and the derived names
 (`replace_component/picks.rs`) and of
 the missing body's ids (`core/model-base/src/ids.rs`); the application's
 panel in `app/COMMANDS.md`, "Replace Component".
@@ -2133,15 +2350,40 @@ inserted components](#origins-of-inserted-components)).
 
 | Query | Fields | Result |
 |---|---|---|
-| `parts_list` | `properties` (a list of keys `Key` or `Set/Key`, [Properties](parameters.md#properties)); `view` (`list`, the default: every component; `structured`: as the assembly nests them; `parts`: the parts the design is made of; another is refused: `there is no view tree; ...`); `kind` (kinds, any case, `Sheet metal` read as `Sheet part`: only rows of these; every kind when empty or left out; a kind that is none is refused: `there is no kind Gadget; the kinds are Sheet part, ...`); `bom_structure` (structures, any case: only rows of these; every one when empty or left out; one that is none is refused: `there is no BOM Structure Ghost; the structures are Normal, ...`); `group_identical` (default false; true: equal measured parts combined); `welds` (true: the `welds` query's rows beside); `order` (true: each row's `order_parts`, [Order lists](#order-lists)) | `rows`, one per component other than the root in the order they were made, each with `component`, `name`, `designation` (a library part's, else the name), `quantity` (how many times the design places it, through every occurrence of the components it is in), `linked`, `library`, `version`, `config`, `license`, `license_name` (the licence as the lists name it; both null for a component under the MitCad Part Library Licence, which asks nothing of the design), `authors`, `url`, `supplier`, `part_number`, `supplier_url`, `supplier_parts` and `supplier_parts_text`, `kind`, `bom_structure`, `owner` with `edit` (or `owners`), a component with options its `options` (as `library_parts`' gives them), a gear drive's parts `gear_drive`, and with `properties` each row's `properties` (the text of each key's value or null) and, while the digit group separator is on, `properties_plain`; then the purchased rows; `group_identical` as read; with `view` `structured` or `parts` the view's rows and `view`, `totals`; a filtered answer `kinds` and `bom_structures`; with `welds`, `welds` |
+| `parts_list` | `properties` (a list of keys `Key` or `Set/Key`, [Properties](parameters.md#properties)); `view` (`list`, the default: every component; `structured`: as the assembly nests them; `parts`: the parts the design is made of; another is refused: `there is no view tree; ...`); `kind` (kinds, any case, `Sheet metal` read as `Sheet part`: only rows of these; every kind when empty or left out; a kind that is none is refused: `there is no kind Gadget; the kinds are Sheet part, ...`); `bom_structure` (structures, any case: only rows of these; every one when empty or left out; one that is none is refused: `there is no BOM Structure Ghost; the structures are Normal, ...`); `group_identical` (default false; true: equal measured parts combined); `welds` (true: the `welds` query's rows beside); `order` (true: each row's `order_parts`, [Order lists](#order-lists)); `equal_parts` (true: each row's `equal_parts`, below) | `rows`, one per component other than the root in the order they were made, each with `component`, `name`, `designation` (a library part's, else the name), `quantity` (how many times the design places it, through every occurrence of the components it is in), `linked`, `library`, `version`, `config`, `license`, `license_name` (the licence as the lists name it; both null for a component under the MitCad Part Library Licence, which asks nothing of the design), `authors`, `url`, `supplier`, `part_number`, `supplier_url`, `supplier_parts` and `supplier_parts_text`, `kind`, `bom_structure`, `owner` with `edit` (or `owners`), a component with options its `options` (as `library_parts`' gives them), a gear drive's parts `gear_drive`, and with `properties` each row's `properties` (the text of each key's value or null) and, while the digit group separator is on, `properties_plain`; then the purchased rows; `group_identical` as read; with `view` `structured` or `parts` the view's rows and `view`, `totals`; a filtered answer `kinds` and `bom_structures`; with `welds`, `welds` |
 
 - **Rows.** Components with options count in one row by source, values
-  (per-occurrence ones left out) and designation. With `group_identical`
+  (per-occurrence ones left out) and designation. Equal library parts
+  inserted linked are one row in every view, whether one component placed
+  several times or components of their own (a part that keeps its
+  components and joints makes one at every insert): the same library,
+  version, component, row and designation. An option or a typed value that
+  the designation does not name, a joint's position and Modeled Threads
+  leave them one row. A `Part number`, `Supplier` or `Description` of the
+  component's own, another BOM Structure, material or cut length makes a
+  row of its own. The parts that BUILD places keep a row each. The row is
+  the first component's, with `owners` in place of `owner` and `edit`; what
+  equal parts hold is combined the same way where a view lists it
+  (`counted_as` in `core/model/src/document/bom_parts.rs`). A drawing's
+  parts list and its balloons do the same. With `group_identical`
   equal measured parts are combined, components and bodies as [Read-only
   BOM grouping](drawing-annotations.md#bills-of-materials)
   and [Group identical parts in the Bill of Materials'
   views](drawing-annotations.md#bills-of-materials)
   say.
+- **Equal parts whatever their numbers.** With `equal_parts` true, a row of
+  a library part that the design has several equal components of has
+  `equal_parts`: all of them, the row's own too, in the same order in each
+  of their rows, each `{owner, part_number, edit}` (the number it is listed
+  with, `""` for none; `edit` the `{set, key}` its Part number is set as,
+  or null). They are equal as above, but a `Part number` of their own does
+  not keep them apart, so a part inserted after its equal was numbered is
+  found; what they hold is listed the same way, a body listed on its own
+  too. A row without equals, or one that `group_identical` combined of
+  other parts, has none. The application numbers a project's parts by it
+  ([Part numbering](documents.md#part-numbering)). `equal_library_parts` in
+  `core/model/src/document/bom_parts.rs`; test:
+  `core/model-tests/links/src/library_numbers_7323_tests.rs`.
 - **Suppliers.** `supplier`, `part_number` and `supplier_url` are a BUILD
   part's from its source and an inserted library part's as the library
   gave them ([Sources](build.md#sources)); a component's own Identity
@@ -2160,6 +2402,12 @@ inserted components](#origins-of-inserted-components)).
   and [BOM Structure and the Bill of Materials'
   views](drawing-annotations.md#bills-of-materials)
   say.
+- **Manufacturing Method.** Each row's `manufacturing_method` is how its
+  component is made: `method` (`Milling`), `automatic` (true: worked out,
+  not chosen) and `text` (`Milling (automatic)`); null where no method is
+  worked out and for a purchased or reference component. As a column it is
+  the key `Manufacturing Method`
+  ([Properties](parameters.md#properties)).
 - **Editing.** `owner` is the row's component's id (`C3`, shared by its
   occurrences) or, for a body listed on its own, the body's (`F7.b0`);
   `edit` gives `part_number`, `supplier` and, in `properties`, each
@@ -2397,6 +2645,15 @@ parts list and looks are those of the source:
   `<part>:end_a` or `<part>:end_b`, as the part names it. The link's
   `given` records them per body (`faces`: appearance ids by the part's
   face name).
+- **A reference wing** (`source_use` of a [Wing
+  Structure](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing)): a body that the source
+  design counts only as a reference is one here too, so the wing and its
+  structure are not both in the masses, parts lists, exports and prints. Its
+  entry of the base feature's `bodies` has `"reference": true`, and the wing's
+  and its structure's have the same `wing`, a text that tells the wings apart
+  when their bodies are copied (`copy_bodies`); a component
+  linked with options takes it from the source as its part evaluates it. It
+  is read again with the link.
 - **A copy** (`"link": false`) brings the materials and appearances with
   its bodies and components as every copy of a design does: a body's own
   material stays the body's, a component's default its copy's (the
@@ -2633,7 +2890,7 @@ wall and its refusals, the names),
 a rivet nut hole and its refusals, the 2 mm tube wall), the generator's
 rows in `tools/cli/fastener-tables-test.py` (`check_rivet_nuts`), the
 library made, checked and a rivet nut M5 and its screw seated in a 2 mm
-sheet in `tools/cli/library-test.cmake`.
+sheet in `tools/cli/library-every-size-test.cmake`.
 
 ### Library commands
 
@@ -2648,11 +2905,11 @@ with `error` (`class`, `message`, `detail`, as the remote commands') and
 |---|---|---|
 | `library_fetch` | `url` (https, ssh, a file:// URL or a folder; never with credentials), `use_git` (default false: every address through the installed git program; off, https:// and http:// are fetched without git, folders and file:// with git, and an SSH address is `unsupported`, "needs the installed git program") | `kind` (`library`, `tutorials`), `id`, `name`, `url`, `dir`, `cloned`, `head`, `versions`, `problems` (`errors`, `warnings`), `transport` (`built_in` or `git`), `error`, `log`: a bare clone into the cache (as `git clone --bare` makes it), or new branches and tags fetched into it; a repository that is neither a library nor a tutorials repository, or larger than 500 MB, is refused and leaves nothing (a git community index, `mitcad-index.json`, is refused as `not_a_project`: MitCad Cloud's Community library takes its place). An update that would make the clone larger than 500 MB is `too_large` and is not taken: its references (fetched to `refs/incoming/` first) and new object files are removed, the versions fetched before stay |
 | `library_list` | | `root`, `libraries`: `dir`, `url`, `kind`, `versions`, `removed`, and a library's `id`, `name`, `description`, `license`, `access` (its newest version's, [Libraries for Pro and Enterprise subscribers](#libraries-for-pro-and-enterprise-subscribers)), `authors`, `components` (count), `problems`; a clone that is no library or tutorials repository (an old community index's) has `kind` `unknown` |
-| `library_show` | `url` or `id`, `rev` (default: the newest version) | `dir`, `url`, `rev`, `labels`, `versions`; a library's `access` (that version's, [Libraries for Pro and Enterprise subscribers](#libraries-for-pro-and-enterprise-subscribers)), `manifest`, `problems` and `components` (`id`, `name`, `path`, `category` (its home category), `categories` (every one, the home first), `groups` (per category `{"category", "path", "order"}`: the group's names from the top and each name's place in the manifest's list, [Groups](../../../../docs/libraries.md#groups); of a library got from MitCad Cloud the curated groups, each `order` 100000, by the placement kept beside its clone, a category it lacks as the manifest has it, while `category` and `categories` stay the manifest's), `standard`, `description`, `keywords`, `license`, `license_note`, `preview`, `designation`, `supplier`, `part_number`, `supplier_url`, `build` (as the manifest has it, or null), `mounts` (likewise), `parts` (a design of several parts: each part with its `frames`), `non_printable`, `threads` and `modeled_threads` ([Modeled Threads of a library component](#modeled-threads-of-a-library-component)), `configurations`: `selectors`, `selector_values`, `default`, `rows` with `name`, `select` and, when the row has them, its own `part_number`, `supplier_url` and `designation`) |
-| `library_search` | `text` (words that must all match name, id, standard, description, categories, keywords, supplier, part number, the library), `role` and `system` (BUILD parts only, [BUILD parts](../../../../docs/libraries.md#build-components): the role, and the slot system as `{"type", "slot", "grid"}` or text `B/8/30`, a series left out matching any; a linear part's `kind` and `size`), `supplier` (the same, without case), `part_number` (the component's or a row's own, without case), `licenses` (SPDX ids an item may have; left out: any), `unlicensed` (default false: items without a licence are hidden), `category` (any of a component's categories), `libraries` (ids or URLs), `sources` | `components` (of fetched libraries at their newest versions: as `library_show`'s with `library`, `library_name`, `url`, `rev`, `version`, `authors`), `hidden` (left out for their licence), `left_out`, `clones` |
-| `library_preview` | `url` or `id`, `rev`, `component`, `config` (a row: its own preview when it has one, `row_previews`) | `png` (base64) or null |
+| `library_show` | `url` or `id`, `rev` (default: the newest version), `component` (optional, an id: `components` has only that one and only its design is read; none for an id the version does not have, so that `""` asks for the library and its versions alone, for which no design is read), `manifest_components` (default true; false leaves the list `components` out of `manifest`), `read_designs` (default true; false reads no design: a component whose design is neither kept nor in the index comes as `library_search` gives it) | `dir`, `url`, `rev`, `labels`, `versions`; a library's `access` (that version's, [Libraries for Pro and Enterprise subscribers](#libraries-for-pro-and-enterprise-subscribers)), `manifest`, `problems` and `components` (`id`, `name`, `path`, `category` (its home category), `categories` (every one, the home first), `groups` (per category `{"category", "path", "order"}`: the group's names from the top and each name's place in the manifest's list, [Groups](../../../../docs/libraries.md#groups); of a library got from MitCad Cloud the curated groups, each `order` 100000, by the placement kept beside its clone, a category it lacks as the manifest has it, while `category` and `categories` stay the manifest's), `standard`, `description`, `keywords`, `license`, `license_note`, `preview`, `designation`, `supplier`, `part_number`, `supplier_url`, `build` (as the manifest has it, or null), `mounts` (likewise), `parts` (a design of several parts: each part with its `frames`), `non_printable`, `threads` and `modeled_threads` ([Modeled Threads of a library component](#modeled-threads-of-a-library-component)), `flow` ([Flow data of components](#flow-data-of-components)), `configurations`: `selectors`, `selector_values`, `default`, `rows` with `name`, `select` and, when the row has them, its own `part_number`, `supplier_url` and `designation`) |
+| `library_search` | `text` (words that must all match name, id, standard, description, categories, keywords, supplier, part number, the library), `role` and `system` (BUILD parts only, [BUILD parts](../../../../docs/libraries.md#build-components): the role, and the slot system as `{"type", "slot", "grid"}` or text `B/8/30`, a series left out matching any; a linear part's `kind` and `size`), `supplier` (the same, without case), `part_number` (the component's or a row's own, without case), `licenses` (SPDX ids an item may have; left out: any), `unlicensed` (default false: items without a licence are hidden), `category` (any of a component's categories), `libraries` (ids or URLs), `sources`, `read_designs` (default true; false: `supplier` and `part_number` are answered from the indexes and the designs already kept, and no design is read) | `components` (of fetched libraries at their newest versions: as `library_show`'s with `library`, `library_name`, `url`, `rev`, `version`, `authors`), `hidden` (left out for their licence), `left_out`, `clones`; with `read_designs` false `designs_unread`: true when a design that was not read could change the answer |
+| `library_preview` | `url` or `id`, `rev`, `component`, `config` (a row: its own preview when it has one, `row_previews`); or `pictures`, a list of `{"component", "config"}` of that version, read with one opening of the repository | `png` (base64) or null; for `pictures` the list `pictures` in the same order, each with its `component`, `config` and `png` (null also for one that cannot be read) |
 | `library_diff` | `id`, `url`, `from`, `to`, `parts` ([{`component`, `config`}]) | `from`, `to` (commits), `from_labels`, `to_labels`, `library` (licence and version changes), `parts`: `changed`, `missing` (the component or row is not in `to`), `lines` (the row's value changes), `text`, `design` (the comparison of the design without its table) |
-| `library_check` | `dir` (a library folder) | `id`, `components`, `ok`, `errors`, `warnings`: the manifest, the files it names (there, no symbolic links, designs that open and link no other files, PNG previews of at most 512 KB), a licence file; for BUILD parts the block's rules ([BUILD parts](../../../../docs/libraries.md#build-components)), the design's parameters and `mount:<name>` joint origins, a profile's layout, and library references that resolve (in the folder, else in the fetched libraries; one not fetched is a warning); a component's `mounts` against its rules and the design's mount frames ([Mount frames](../../../../docs/libraries.md#mount-frames)), with their `diameter`, `system`, `systems` and `system_options`; its `parts`; the rows' standards and suppliers; an index that does not match the designs ([The index of a library](#the-index-of-a-library)) |
+| `library_check` | `dir` (a library folder) | `id`, `components`, `ok`, `errors`, `warnings`: the manifest, the files it names (there, no symbolic links, designs that open and link no other files, PNG previews of at most 512 KB), a licence file; for BUILD parts the block's rules ([BUILD parts](../../../../docs/libraries.md#build-components)), the design's parameters and `mount:<name>` joint origins, a profile's layout, and library references that resolve (in the folder, else in the fetched libraries; one not fetched is a warning); a component's `mounts` against its rules and the design's mount frames ([Mount frames](../../../../docs/libraries.md#mount-frames)), with their `diameter`, `system`, `systems` and `system_options`; its `parts`; the rows' standards and suppliers; an index that does not match the designs ([The index of a library](#the-index-of-a-library)); the designs' [flow data](#flow-data-of-components) in every row, with `drops`, the drop of each of their paths at 1 m/s in words |
 | `library_init` | `dir`, `id`, `name`, `description`, `license`, `authors`, `homepage` | `dir`, `id`, `written`: the manifest, a `LICENSE` note naming the licence, a README, and a MitCad project with a git repository (no version yet) |
 | `library_add` | `dir`, `text` (a single-file design), `id`, `name`, `place` (a path of group names, the group picker's: the category that has it, else a new one made for it; comes before `category`), `category` (an id, or a list of them, the first its home; `categories` adds more), `category_name` and `category_parent` (a new home category's name, which may be a path, `Wood/Boards`, and its parent's id; the other new categories are named by their ids), `standard`, `description`, `keywords`, `license`, `designation`, `preview` (a PNG, base64), `path` (default `<category>/<id>.mitcad`), `supplier`, `part_number`, `supplier_url`, `build` (left out: those of the component it replaces), `mounts` (left out: the design's mount frames for a part without `build`, [Mount frames](#mount-frames)), `parts` | `component`, `written`, `errors`, `warnings` (a check of the folder); a component of the same id is replaced |
 | `licenses` | | `licenses`: the licences MitCad knows, each with its `id` (SPDX), `name` for people, `note` for users and `offered`: true for those it accepts for shared libraries, false for the MitCad Part Library Licence (last, with the `url` of its text), which only MitCad's own libraries have ([Libraries for Pro and Enterprise subscribers](#libraries-for-pro-and-enterprise-subscribers)) |
@@ -2676,8 +2933,9 @@ git program, plain errors, SSH refused, `use_git`),
 (libraries made, tagged and fetched from folders and file:// URLs,
 versions, the resolver, comparisons, checks, a community index refused, parts recorded
 under a library's old id and address; skipped without git), ctest `cli.library` (`tools/cli/library-test.cmake`: the generator,
-fetch, insert, parts list, diff, update, every fastener size M1.6 to M24
-with the smallest and largest rows inserted; needs git and Python),
+fetch, insert, parts list, diff, update; needs git and Python), ctest
+`cli.library_every_size` (`tools/cli/library-every-size-test.cmake`: every
+fastener size M1.6 to M24 with the smallest and largest rows inserted),
 ctest `cli.fastener-tables` (`tools/cli/fastener-tables-test.py`: the
 fastener generator's tables and rows),
 `core/vcs/src/tests/library_build.rs` (BUILD parts: the manifest's fields,
@@ -2789,12 +3047,12 @@ is sent).
 |---|---|---|
 | `community_groups` | `service`, `q` (optional, at most 100 characters) | `items`: the curated Community tree (each `id`, `parent_id`, `name`, `path`, `depth`, `synonyms`, `former_paths`: the paths it had before the curators moved it, left out by an older service, `components`: how many listed components it and its subgroups have, those for Pro and Enterprise subscribers counted while they are shown to this caller), sorted by path; with `q` only the groups whose name or synonyms hold it, any case; `subscriber_libraries_shown`: whether the application shows this caller MitCad's Pro and Enterprise libraries, false when MitCad Cloud does not say it ([Libraries for Pro and Enterprise subscribers](#libraries-for-pro-and-enterprise-subscribers)) |
 | `library_components` | `service`, `q`, `category` (a group's id or path, any case; its subgroups' components too; one that names no group finds nothing), `library`, `subscriber` (true: MitCad's libraries for Pro and Enterprise subscribers too, [Libraries for Pro and Enterprise subscribers](#libraries-for-pro-and-enterprise-subscribers); left out: the open ones only), `cursor`, `limit` (1 to 48, default 24), all optional | the service's `ComponentPage`: `items` (each `library` (`key`, `name`, `official`, `version`, `access`), `key`, `name`, `standard`, `category` (the manifest's home path), `group` (its curated home group, null until placed), `licence`, `tags`, `rows`, `verified`, `preview_url` when the version has a preview picture, …), `next_cursor` (null on the last page; else the `cursor` of the next one, with the other fields as they were. A page may come empty, and MitCad Cloud ends a listing after 480 components: a `category` or `library` lists further) |
-| `library_info` | `service`, `library` (its id) | `library` (the service's `Library`, its `versions` newest first with their review `state`, `access`, `licence` and `can_fetch`: whether this account may download it now, null when not known), `review` (the newest version sent: `version`, `state` `in_review`, `approved` or `rejected`, `reason` the curator's words, `rejected` the components a rejection names with their `reason`), `approved` (the newest approved version, "" none). `not_found` for a library nobody may see yet |
+| `library_info` | `service`, `library` (its id), `cache` (optional: the library cache's folder, [Libraries for a newer MitCad](#libraries-for-a-newer-mitcad)) | `library` (the service's `Library`, its `versions` newest first with their review `state`, `access`, `licence` and `can_fetch`: whether this account may download it now, null when not known), `review` (the newest version sent: `version`, `state` `in_review`, `approved` or `rejected`, `reason` the curator's words, `rejected` the components a rejection names with their `reason`), `approved` (the newest approved version, "" none), `offered` (the version that this MitCad would get) and `needs_mitcad`, `newer_needs_mitcad` and `notes` ([Libraries for a newer MitCad](#libraries-for-a-newer-mitcad)). `not_found` for a library nobody may see yet |
 | `my_libraries` | `service` | the service's `MyLibraryList`: the account's libraries with `version` (approved), `newest_version`, `newest_state`, `newest_reason` |
 | `library_placement` | `service`, `library`, `cache` (optional: the library cache's folder) | `library`, `version`, `items` (each `category`, `path`, `group` (`id`, `name`, `path`), `version`, `updated_at`): where the curators put the library's categories; empty for a library never approved. With `cache` it is also kept beside the library's clone there, when the library is there, for the `groups` of `library_show`, `library_search` and `library_build_candidates`, also offline; `changed`: whether it differs from the one kept before. A failed reading, or an answer without a `version`, leaves the one kept |
 | `library_changes` | `service`, `dir` | against the last approved version: `added`, `removed`, `changed` (component ids; changed: its manifest entry or a file of its own), `fields` (`name`, `description`, `licence`, `homepage`, `authors`), `base_version` ("" none); `missing` (as `library_manifest`'s, and a version sent before); `version`, `library`, `review` (as `library_info`'s, null for a library not sent), `published` |
 | `library_submit` | `service`, `dir`, `stage` (the folder of the library's MitCad Cloud project on this computer), `notes` (optional, at most 4000 characters), `parent_id` (optional: a space root or folder for a new project; default the personal space) | `library` (the service's `Library`), `review` (the version sent, `in_review`), `project_id`, `root`, `queued`, `uploaded`. The library's files (the manifest, its LICENSE, each component's design and previews, a B-rep store when it has one) are copied into the working copy `stage` (made the first time: a public project named and licensed as the library), uploaded, and the project's files sent as a version (`POST /projects/{id}/library-versions`). Refused before anything is sent: `invalid` with the first of `missing` (all in `detail.missing`); by the service in its own words: the library check, a version sent before, an id another project publishes |
-| `community_library_fetch` | `service`, `library`, `version` (optional, default the current one), `cache` (the library cache's folder) | `library`, `name`, `licence`, `version`, `access`, `url` (`<service>/libraries/<id>`), `rev` (the version's commit), `tag` (`v<version>`), `files`, `cached`, `placed` (whether the library's placement was read and kept with it, as `library_placement` with `cache` keeps it): the version's snapshot and its blobs fetched and kept as a commit of the cache's clone of `url` (`LibraryCache::keep_snapshot`: no parent, a fixed author, the version's time, so the same commit on every computer), so `insert_component` with `library` `{id, url, rev, component}` reads it as any library component. A version whose tag the cache already has is answered from the cache without downloading a file (`cached` true; `LibraryCache::kept_snapshot`); without `version` the library's page is asked for its current version first. One fetch of a library at a time: a second one waits and finds the version kept; a cancelled one keeps nothing. Refused with `subscription_required` before any file is downloaded when the version needs a subscription the account does not have ([Libraries for Pro and Enterprise subscribers](#libraries-for-pro-and-enterprise-subscribers)) |
+| `community_library_fetch` | `service`, `library`, `version` (optional, default the newest that this MitCad can use, [Libraries for a newer MitCad](#libraries-for-a-newer-mitcad)), `cache` (the library cache's folder) | `library`, `name`, `licence`, `version`, `access`, `url` (`<service>/libraries/<id>`), `rev` (the version's commit), `tag` (`v<version>`), `files`, `cached`, `placed` (whether the library's placement was read and kept with it, as `library_placement` with `cache` keeps it): the version's snapshot and its blobs fetched and kept as a commit of the cache's clone of `url` (`LibraryCache::keep_snapshot`: no parent, a fixed author, the version's time, so the same commit on every computer), so `insert_component` with `library` `{id, url, rev, component}` reads it as any library component. A version whose tag the cache already has is answered from the cache without downloading a file (`cached` true; `LibraryCache::kept_snapshot`); without `version` the library's page is asked for its current version first. One fetch of a library at a time: a second one waits and finds the version kept; a cancelled one keeps nothing. Refused with `subscription_required` before any file is downloaded when the version needs a subscription the account does not have ([Libraries for Pro and Enterprise subscribers](#libraries-for-pro-and-enterprise-subscribers)) |
 
 The stand-in (`fake`, `cloud test-server --scenario libraries`): the
 seeded world with the curated tree Fasteners (synonym hardware),
@@ -2808,8 +3066,11 @@ preview picture (`preview_url`,
 without a sign-in, as the service does) when the version has one; the Hex
 bolt has one. Its `ETag` is the picture's hash and a request with
 `If-None-Match` naming it gets `304`; `/fake/library-previews` (`library`)
-renders the current version's pictures again without a new version. A
-version sent is in review: the catalog and others do not see it, its
+renders the current version's pictures again without a new version, and
+with `too_many` has every picture refused with `429` and that many seconds
+of `Retry-After` (0: no more); `/fake/state` counts the pictures asked for
+with an account's sign-in and without one (`preview_reads`: `signed_in`,
+`without`). A version sent is in review: the catalog and others do not see it, its
 publisher does. Its control `/fake/library-review` is the curator
 (`library`, `version`, `decision` `approve` or `reject`, `reason`,
 `components`, `groups`: a manifest path → the group it goes to, else the
@@ -3269,6 +3530,9 @@ Paste New of a linked part copies its bodies only, not its frames.
 ```
 
 - `frame`: the part's frame (its name; the first frame when left out).
+- `frame_choice`: `"fit"`, instead of `frame`: the frame that fits what was
+  picked ([The frame that fits](#the-frame-that-fits)). With `frame` it
+  changes nothing.
 - `at`: what was picked, as a joint's origin from the active component:
   `occurrence` (a path, uids or names; empty: its own geometry),
   `geometry`, the click's `point` and the way `toward` the viewer, both in
@@ -3278,9 +3542,14 @@ Paste New of a linked part copies its bodies only, not its frames.
 - `rotate` (an angle about the frame's z; a number is radians), `offset`
   (a length along it: a gap) and `flip` (the target turned over: a
   plane's other side, a hole's other end).
+- `gap` (mm, 0 or more): the joint's Gap where two threaded ends meet
+  ([Gap](assemblies.md#gap-joints-of-threaded-ends)); left out: the ends'
+  default. Unused elsewhere.
 - `size`: `"by_diameter"` or `"by_hole"`, the part's size from the hole it
   goes into, its thread or its diameter ([Placing on a hole
   frame](#placing-on-a-hole-frame)); left out: as its row and options say.
+- `size_kept`: with `size` and `frame_choice`, the names of the frames
+  whose size does not follow the hole, because a person set it.
 
 The part goes into the active component as without `mount`, placed where
 its frame meets the target face to face, and a joint of the frame's
@@ -3321,7 +3590,7 @@ was.
 | Query | Fields | Result |
 |---|---|---|
 | `mount_frames` | `occurrence` (a path from the active component; empty: its own) | `component`, `frames`: the mount frames at the marker of the component the path ends in and of those placed in it, each `name`, `kind`, `joint`, `pitch`, `cells`, `footprint`, `height` (when given; the number its value gives now), `system` (a grid's) or `systems` (a foot's), as the names they are now, `feature`, `occurrence` (its path name), `path`, `frame` (`{origin, x_axis, y_axis, z_axis}` in the design) |
-| `mount_preview` | `insert_component`'s fields (`link`, `name`, `transform` taken, not used; `show_origins` taken, not used; `parameters` and `config` configure the part as the insert does, so that its frames, their cells and its shape follow the options); `looks` (true: also what its bodies show, [What a placed part shows](#what-a-placed-part-shows)); `sizes` (true: also `sizes`, the frames whose size a hole can choose, [Placing on a hole frame](#placing-on-a-hole-frame)) | the part's `name` and `frames` (each `frame` in the part's coordinates, in those options; a grid's `system` and a foot's `systems`); with `mount` what the placement would do: `frame`, `kind`, `joint`, `target` (`occurrence`, `path`, `geometry`, `frame_override` and `name`: side `b`), `at` (where the frame goes, in the design), `placement` (rows, in the active component), `world` (4x4, in the design), `grid` (a foot's: `feature`, `occurrence`, `path`, `pitch`, `cells`, `cell`, `footprint`, `turns`, `covers`: its cells, `height`: the grid's free height (the number its value gives now) or null, `part_height`: how high the part reaches above its foot, its foot's `height` or measured, or null), `edge` (an edge placement, [Edge to edge](#edge-to-edge); null for any other), `zones` (a foot aimed at a grid, also when refused: [A foot's cells and the grid's zones](#a-foots-cells-and-the-grids-zones)), or `problems` with the refusal (a part too tall for the grid's `height` too); nothing changes |
+| `mount_preview` | `insert_component`'s fields (`link`, `name`, `transform` taken, not used; `show_origins` taken, not used; `parameters` and `config` configure the part as the insert does, so that its frames, their cells and its shape follow the options); `looks` (true: also what its bodies show, [What a placed part shows](#what-a-placed-part-shows)); `sizes` (true: also `sizes`, the frames whose size a hole can choose, [Placing on a hole frame](#placing-on-a-hole-frame)) | the part's `name` and `frames` (each `frame` in the part's coordinates, in those options; a grid's `system` and a foot's `systems`); with `mount` what the placement would do: `frame` (with `frame_choice`, why it was taken, when that was asked for: [The frame that fits](#the-frame-that-fits)), `kind`, `joint`, `target` (`occurrence`, `path`, `geometry`, `frame_override` and `name`: side `b`), `at` (where the frame goes, in the design), `placement` (rows, in the active component), `world` (4x4, in the design), `grid` (a foot's: `feature`, `occurrence`, `path`, `pitch`, `cells`, `cell`, `footprint`, `turns`, `covers`: its cells, `height`: the grid's free height (the number its value gives now) or null, `part_height`: how high the part reaches above its foot, its foot's `height` or measured, or null), `edge` (an edge placement, [Edge to edge](#edge-to-edge); null for any other), `zones` (a foot aimed at a grid, also when refused: [A foot's cells and the grid's zones](#a-foots-cells-and-the-grids-zones)), or `problems` with the refusal (a part too tall for the grid's `height` too); nothing changes |
 
 `analysis_shape` with `{"shape": "mount_preview", ...}` and the same
 fields gives the part's bodies where the placement puts them, in the
@@ -3459,7 +3728,7 @@ Code: `core/model/src/features/joint.rs` (`MountText`, `MountSpec`'s
 `core/model/src/document/mounts.rs` (`grid_target`, `edge_target`),
 `core/vcs/src/library/mounts.rs`. Tests: `core.model-tests.joints`
 (`mount_system_3997_tests.rs`), `core/vcs` (`library::mounts`), app.unit
-(`tests/mount_systems.cpp`, `tests/grid_cells.cpp`),
+(`tests/mount_systems.cpp`),
 `tools/ui-place-edge-test.sh` and `app.ui-macos-place-edge`,
 `tools/ui-place-cells-test.sh` and `app.ui-macos-place-cells`.
 
@@ -3477,13 +3746,19 @@ one component gets a component of its own with no frames.
 - A joint origin on a fixed point or the origin point of the link goes on
   into the new occurrence with its direction when that is a fixed or
   origin axis (`DocState::deepen_fixed_origins`).
-- A mount frame is a frame, not an axis, so a direction along one is
-  refused when the joint is made (`… is a construction plane, not an
-  axis, …`) and when a file is read: a point cannot go on into the new
-  occurrence while its direction stays on the frame. Should a direction
-  that stays with the linked component be there all the same,
-  `deepen_fixed_origins` marks it as Replace Component marks a direction
-  it finds no match for (on a face of the one component's bodies no face
+- A mount frame here is a joint origin, which stays with the linked
+  component, so a joint or an as-built joint on a fixed point aimed along one
+  is refused when it is made, or edited to be so (`a point of a linked design
+  given by its coordinates takes no direction along a mount frame of that
+  design, …`): a point cannot go on into the new occurrence while its
+  direction stays on the frame. It is so for every linked design and the
+  components in it. A joint origin of a component of the design itself, such
+  as one Convert to Features made, gives a fixed point its direction as a
+  part's own frame does.
+- A design whose file has a direction that stays with the linked component
+  all the same opens, and its joint holds and can be edited. When the link
+  comes back whole, `deepen_fixed_origins` marks it as Replace Component
+  marks a direction it finds no match for (on a face of the one component's bodies no face
   is): the joint keeps its direction field and fails with `the geometry
   its direction was along is gone: …`, and the update's line lists it
   (`<joint>: its point goes on into <component>, but the geometry its
@@ -3493,12 +3768,15 @@ one component gets a component of its own with no frames.
   re-pointing](assemblies.md#joint-references-through-copies-and-replacements).
 
 Code: `core/model/src/document/link_tree.rs` (`deepen_fixed_origins`,
-`lost_direction`, `DocState::open_top`). Tests:
+`lost_direction`, `DocState::open_top`), `core/model/src/document.rs`
+(`DocState::check_fixed_point_frames`). Tests:
 `core/model-tests/links/src/origin_direction_3480_tests.rs` (a
 one-component link with a mount frame: a direction along the frame
 refused before and after the link comes back whole; a joint on the frame
 and one on a fixed point aimed along the origin X axis held where they
-were).
+were; a direction along the frame in a design's file, said to be lost) and
+`convert_frame_direction_7218_tests.rs` beside it (a joint on a fixed point
+aimed along a part's `end_b`, the part converted, moved and undone).
 
 ## Mount Component
 
@@ -3515,18 +3793,19 @@ hole](#mount-component-a-shaft-into-a-hole)).
 
 | Command | Fields | Result |
 |---|---|---|
-| `build_mount_setup` | `component`, `face` (a flat face of its bodies), `holes` (round edges, hole faces or slots), `name` (the face frame's; `base` when left out) | `{component, face: {feature, name}, holes: [{feature, name, diameter}]}`; one undo step `Mount Setup of <name>` ([Mount setup](#mount-setup)) |
-| `build_mount` | `component`, `at`, `side`, `across`, `rotate`, `flip`, `face`, `holes`, `hole`, `hardware`, `repeat`, `copy` ([Mounting](#mounting)) | `{component, occurrence, joint, points, holes, hardware, copies, warnings}`; one undo step `Mount <name>` |
+| `build_mount_setup` | `component` (uid or name; the root by its name or `C0`), `face` (a flat face of its bodies), `holes` (round edges, hole faces or slots), `name` (the face frame's; `base` when left out) | `{component, face: {feature, name}, holes: [{feature, name, diameter}]}`; one undo step `Mount Setup of <name>` ([Mount setup](#mount-setup)) |
+| `build_mount` | `component`, `at`, `side`, `across`, `rotate`, `flip`, `face`, `holes`, `hole`, `hardware`, `repeat`, `copy`, `series` ([Mounting](#mounting)) | `{component, occurrence, joint, points, holes, hardware, copies, warnings}`; one undo step `Mount <name>` |
 | `build_mount_edit` | `component` and any of `build_mount`'s `at`, `across`, `rotate`, `flip`, `side`, `face`, `holes`, `hole` and `hardware` (null for `side`, `across`, `rotate`, `face`, `holes` and `hardware` clears what the record keeps), `repeat` (the whole set), or `pattern` alone; another field is refused. A shaft mount takes `hole` and `flip` (its other fields through `build_mount_shaft` again) | as `build_mount`'s; one undo step `Edit <name>` (`Pattern <name>` for a pattern) ([Editing and keeping a mount up to date](#editing-and-keeping-a-mount-up-to-date)) |
-| `build_mount_refresh` | `component` | `component`; its points and holes moved to the marker, one undo step `Bring the holes of <name> along` |
-| `build_mount_dissolve` | `component` (uid or name) | `component`, `dissolved` (the components whose mounts were dissolved), `features` (the features the mounts made, kept: joints, points, holes, the hardware's derived parts and joints), `hardware`; one undo step `Dissolve the mount of <name>` ([A mount dissolved or removed](#a-mount-dissolved-or-removed)) |
-| `build_mount_remove` | `component` (uid or name) | `component`, `unmounted` (the components), `removed`: `features`, `components` (the hardware); one undo step `Remove the mount of <name>` |
+| `build_mount_refresh` | `component`, `set` (true: every mount of its operation that is out of date) | `component`, with `set` also `refreshed` (the components whose holes were moved); its points and holes moved to the marker, one undo step `Bring the holes of <name> along` |
+| `build_mount_take_out` | `component` (uid or name) | `component`, `rest`, `rest_kind`; one undo step `Take <name> out of <n> mounts` ([The mounts of one operation](#the-mounts-of-one-operation)) |
+| `build_mount_dissolve` | `component` (uid or name), `set` ([which mounts](#a-mount-dissolved-or-removed)) | `component`, `dissolved` (the components whose mounts were dissolved), `features` (the features the mounts made, kept: joints, points, holes, the hardware's derived parts and joints), `hardware`; one undo step `Dissolve the mount of <name>` ([A mount dissolved or removed](#a-mount-dissolved-or-removed)) |
+| `build_mount_remove` | `component` (uid or name), `set` | `component`, `unmounted` (the components), `removed`: `features`, `components` (the hardware); one undo step `Remove the mount of <name>` |
 
 | Query | Fields | Result |
 |---|---|---|
 | `build_mount_holes` | `component`, `face` (optional), `like` (optional, a hole pick) | `holes`: the round hole faces of the face whose axes cross it square and open on it, each once, with `centre` (the component's coordinates), `world` (where the component is first placed), `diameter`, `edge` (the rim on the face) and `face`; a slot once with `slot: true`, `face` one of its walls and no `edge`; with `like`, those of its diameter (within 0.01 mm): picking one hole offers all holes of its size. `count`; `setup` (whether the component has its mount setup: a face frame and a hole frame with a diameter); without `face` only `setup`, with no holes |
 | `build_mount_preview` | `build_mount`'s fields; `setup` (`{face, holes}`: the picks `build_mount_setup` would take, for a component without its setup) | what `build_mount` would do, nothing changed: `component`, `name`, `profile`, `side`, `face`, `from`, `offset`, `from_ends` (`{a, b}`: where the profile's end A and end B are), `lift`, `placement` (`origin`, `x`, `y`, `z` in the design), `holes` (each `frame`, `diameter`, `kind`, `size`, `drill`, `thread`, `depth`, `over_slot`, `at`, `screw_length`, `crossings`, `hardware`, `rivet_nut`), `warnings`; `moved` and `occurrence` for a component in the design; `copies` with `repeat` ([The preview](#the-preview)) |
-| `build_mounts` | none | `mounts`: each mounted component with `component`, `name`, `occurrence`, `joint`, `adds`, `features`, `mount`, `out_of_date`, `message`, `hardware`, `set`, `setup`, `component_features`, `copied`; `count` ([The mounts listed](#the-mounts-listed)) |
+| `build_mounts` | none | `mounts`: each mounted component with `component`, `name`, `occurrence`, `joint`, `adds`, `features`, `mount`, `out_of_date`, `message`, `hardware`, `set`, `operation`, `operation_kind`, `breaks_spacing`, `setup`, `component_features`, `copied`; `count` ([The mounts listed](#the-mounts-listed)) |
 
 ### Mount setup
 
@@ -3637,10 +3916,25 @@ changes nothing):
   records' `set` the first; one undo step. The first mount's record keeps
   the `repeat` (`count`, `distance`), as `build_mounts` lists it in
   `mount`.
+- **A hole past an end of the profile** (beyond its length and its bodies
+  along the side) is refused, whatever its kind and depth: `a hole of the
+  component lies past an end of the profile: choose another Offset`; of a
+  repeat's copy `a hole of copy 10 of 10 lies past an end of the profile:
+  choose a lower Count, a smaller Spacing or another Offset`, the copies
+  counted as `count` does, the first mount 1. The preview, `build_mount`
+  and `build_mount_edit` with `repeat` say the same. A hole within the
+  profile's length that meets no wall (beside it) is refused as `the hole
+  meets no wall of … there: choose Through Profile or a distance`. With
+  hole kind `none` nothing is cut, and a component past an end is only
+  warned of.
 - `copy: true` (Shift+Mount's next side): a component mounted already has
   its occurrence pasted as a new component, which carries its mount setup,
   and the copy is mounted with the fields, in one undo step; the answer's
   `component` is the copy. A component not mounted yet is mounted itself.
+- `series`: a mounted component whose operation the mount joins, in the
+  same undo step ([The mounts of one
+  operation](#the-mounts-of-one-operation)); each mount keeps its own
+  settings. Another component is refused in words.
 - The answer: `{component, occurrence, joint, points, holes, hardware,
   copies, warnings}`; the record's `mount` keeps the fields (without the
   click) to mount again. One undo step `Mount <name>`.
@@ -3691,8 +3985,9 @@ changes nothing):
   `washer` (ISO 7089; none under a countersunk head), `nut` (ISO 4032
   behind a drilled hole, its bearing face against the first wall's
   inside), `slot_nut` (a library part held by its `slot` frame, for Slot
-  nut holes), `screw_part`/`washer_part` (another library's part, in the
-  row given), `length` (mm), `size`. The length when left out: the
+  nut holes), `screw_part`/`washer_part` (another library's part, or one
+  the design holds already by its `source`, with or without a `build`
+  block, in the row given), `length` (mm), `size`. The length when left out: the
   component's wall at the hole (measured beside the hole, as connectors'
   walls are), the washer, then 1.5 d in a tapped hole, the slot nut's
   height, the rivet nut's reach, or the first wall and the nut behind a
@@ -3814,7 +4109,7 @@ changes nothing):
   each copy goes, as `build_mount`'s repeat mounts them, so that the
   application draws the copies before Mount: `copies`, one entry per copy
   after the first, in order, each with its `offset` (mm, from the first's
-  `from`: the first's offset plus k times the distance, less from end B),
+  `from`: the first's offset plus k times the distance, from end B too),
   its `side` and its `moved` (the rigid move, as the first's `moved`, from
   where the component is now to where the copy goes; left out when the
   mount makes a new occurrence). Without `repeat`, or with `count` 1,
@@ -3922,8 +4217,10 @@ changes nothing):
   (`The holes of <name> are out of date: a later step moved it. Bring them
   along to cut them where it is now.`); `build_mount_refresh`
   (`component`) moves its points and holes to the marker, after that
-  step, one undo step `Bring the holes of <name> along`. The application
-  marks such components and offers it (app/COMMANDS.md).
+  step, one undo step `Bring the holes of <name> along`; with `"set":
+  true` those of every mount of its operation that is out of date (`Bring
+  the holes of <n> mounts of <name> along`). The application marks such
+  components and offers it (app/COMMANDS.md).
 - `build_remove` of a mounted component takes its points, holes and
   hardware with it (as a connector's), and a joint on a frame of a
   component inside it.
@@ -3941,10 +4238,9 @@ mount first.
   occurrence and its joint, the linked points, the holes, and the screws,
   washers and nuts, each still a Build fastener of its own but not added
   by the mount (`added_by` cleared). Nothing in the timeline changes. One
-  undo step, `Dissolve the mount of Bracket`. The mounts of a repeated set
-  are edited as one set, so a mount of a set dissolves the whole set.
-  Refused in words for a component that is not mounted (`Bracket is not
-  mounted by Mount Component: there is no mount to dissolve`). Afterwards
+  undo step, `Dissolve the mount of Bracket`. Refused in words for a
+  component that is not mounted (`Bracket is not mounted by Mount
+  Component: there is no mount to dissolve`). Afterwards
   `build_mounts` does not list it and `build_mount_edit` refuses it
   (`Bracket is no mounted component`).
 - **`build_mount_remove`** `{"component": "Bracket"}`, the timeline cell's
@@ -3952,11 +4248,16 @@ mount first.
   points, the holes it cut into the profile and its screws, washers and
   nuts (as `build_remove` takes a part: its derived part and joint) go,
   with the features that depend on them; the component stays where the
-  mount put it (its occurrence held there), without a Build record. A
-  mount of a repeated set is removed for the whole set. One undo step,
-  `Remove the mount of Bracket`, which brings everything back. Refused in
-  words for a component that is not mounted (`Bracket is not mounted by
-  Mount Component: there is no mount to remove`).
+  mount put it (its occurrence held there), without a Build record. One
+  undo step, `Remove the mount of Bracket`, which brings everything back.
+  Refused in words for a component that is not mounted (`Bracket is not
+  mounted by Mount Component: there is no mount to remove`).
+- **Which mounts**, for both: `"set": true` takes every mount of its
+  [operation](#the-mounts-of-one-operation) (undo step `Dissolve the <n>
+  mounts of <name>`, `Remove the <n> mounts of <name>`), `"set": false`
+  that mount alone, the others staying joined as when it is taken out;
+  left out, that mount with the others of its repeated or patterned set
+  (`set`), and one of a series alone.
 - Neither takes the setup frames or a copy's own features: a removed
   copy's mount leaves the copy, its features and its setup in the design,
   unmounted, and they are in no list of [The mounts
@@ -3970,7 +4271,10 @@ mount first.
   Build host, as `at.occurrence` names a path from it), `joint` (the joint
   that places it), `mount` (the record's fields, with a repeated set's
   `repeat`; a shaft mount's with `kind` `shaft`), `out_of_date` and
-  `message` (above);
+  `message` (above). A set measured from end B whose stored copies lie
+  towards end B although its `distance` is positive (older versions made
+  such) has its `repeat`'s `distance` listed with the sign turned, the way
+  the copies lie, so that editing the set keeps them there;
 - `adds`: what the mount made, its construction points and holes (`F12`)
   and its hardware (`C5`); an application opens the mount's panel on any
   of them and loads it from `mount`;
@@ -3980,6 +4284,9 @@ mount first.
 - `hardware`: each part the mount added with its `component`, `name`,
   `part` (its derived part) and `joint` (the joint that places it);
 - `set`: the lead of the repeated set or pattern it is in (null for none);
+- `operation`, `operation_kind` and `breaks_spacing`: the [operation that
+  made it with others](#the-mounts-of-one-operation) (null, null and false
+  for a mount alone);
 - `setup`: the mounted component's mount setup frames (its
   `mount:<frame>` joint origins, `build_mount_setup`'s or carried by a
   copy, in the component or a component placed in it, `F12`); a setup is
@@ -4054,7 +4361,8 @@ Code: `core/model/src/document/mount_setup.rs` (`mount_setup`,
 `build_mount_refresh`, `build_follow_replace`, `build_follow_replace_later`,
 `build_mount_set_edit`, `build_mount_pattern`, `landing`; `screw_size_for`,
 `screw_length`, `slot_nut_for`; `ProfileHole::RivetNut`, `RivetNutInput`,
-`MountRivetNut`, `rivet_nut_for`, `plan_hole`, `rivet_nut_piece`,
+`MountRivetNut`, `rivet_nut_for`, `plan_hole`, `past_end`,
+`copy_refusal`, `rivet_nut_piece`,
 `plan_hardware`'s reach, `hole_json`'s `rivet_nut`; `repeat_plans`,
 exported as `mount_repeat_plans`), `core/model-build/src/mount_dissolve.rs`,
 `core/model-build/src/mount_cell.rs` (`mount_folds`),
@@ -4096,11 +4404,21 @@ out of date until `build_mount_refresh`), `mount_edit_4533_tests.rs`,
 `mount_dissolve_4578_tests.rs`, `mount_cell_4578_tests.rs`,
 `mount_repeat_4606_tests.rs` (three from end A at 100, 100 apart: copies
 at 200 and 300, each moved 100 more along the standing profile; from end
-B at 300: 200 and 100; count 1 none; the mount then puts them there; 1001
-refused), `mount_face_holes_6095_tests.rs` (a plate with two face frames,
+B at 300: 400 and 500, towards end A, as are the copies of a set's edit and
+of a pattern; a set stored with its copies towards end B stays there when
+edited; count 1 none; the mount then puts them there; 1001
+refused), `mount_past_end_7311_tests.rs` (a plate 69.85 long on a tube
+1000 long: ten from end A at 50, 100 apart, and five from the middle, 200
+apart, refused with the copy's number by the preview, the mount and the
+set's edit; the first past an end; a hole beside the tube),
+`mount_face_holes_6095_tests.rs` (a plate with two face frames,
 the second with the holes, and a pin's hole frame: mounted, edited and
 taken by Replace on the second with its four holes; `face` and `holes`
 given win; a component with one face as before);
+`cli.build_mount_end_b_sides` (three from end B on each of the four sides
+of a tube joined from another's side, the real kernel: centred on the side,
+every hole through the near wall) and `cli.mount_end_b_reported` (the
+fifth tube of a reported frame);
 `cli.pneumatic_cylinders_library` (the library's foot and flange on a
 profile without a setup step); `cli.build_mount_mesh_refused`
 (`tools/cli/tests/build_mount_mesh_refused.json`, the real kernel: a
@@ -4116,7 +4434,7 @@ component is not changed; the mount is one joint in the Build host.
 
 | Command | Fields | Result |
 |---|---|---|
-| `build_mount_shaft` | `component`, `shaft`, `hole`, `depth`, `joint`, `angle`, `clearance`, `flip` (below) | as `build_mount`'s: `component`, `occurrence`, `joint`, empty `points`, `holes` and `hardware`, `warnings`; one undo step `Mount <name>` (`Edit <name>` when it mounts a shaft mount again) |
+| `build_mount_shaft` | `component`, `shaft`, `hole`, `depth`, `joint`, `angle`, `clearance`, `flip`, `series` (below) | as `build_mount`'s: `component`, `occurrence`, `joint`, empty `points`, `holes` and `hardware`, `warnings`; one undo step `Mount <name>` (`Edit <name>` when it mounts a shaft mount again) |
 
 | Query | Fields | Result |
 |---|---|---|
@@ -4163,6 +4481,12 @@ component is not changed; the mount is one joint in the Build host.
   number in radians, or a text with its unit).
 - `clearance` (mm, 0.5 when left out): how much smaller than the hole the
   shaft may be without a warning.
+- `series`: a mounted component, on a profile or as a shaft, whose
+  operation the mount joins in the same undo step ([The mounts of one
+  operation](#the-mounts-of-one-operation)). A shaft that is in that
+  operation already stays the one mount it is, one of another operation
+  leaves that one. Another component is refused in words; the preview does
+  not read it.
 - `point` (top level): the preview's only, refused by the command.
 
 The joint: side `a` on the shaft (the round edge at its tip, else a fixed
@@ -4184,7 +4508,8 @@ The record: the component's Build record (role `mounted`) keeps the joint
 and no `adds`, its `mount` the fields with `kind` `shaft`
 (`build_mounts`' `mount.kind`). `build_mounts` lists it, the timeline's
 mount cell holds its joint, `build_mount_dissolve` and `build_mount_remove`
-take it as any mount. `build_mount_edit` (and Build's edit of a mounted
+take it as any mount, also in an operation of several, where a shaft
+mounted again stays. `build_mount_edit` (and Build's edit of a mounted
 component) mounts it again with the fields given over its record's
 (`hole`, `flip`; a profile mount's field is refused in words: `a shaft
 mount is changed by its shaft, hole, depth, joint, angle, flip and
@@ -4227,6 +4552,21 @@ a construction feature's datums are:
   a 3D sketch's curves by the sketch's link (`CurvePath::resolve_linked`).
   So the path follows that component's changes (a skeleton's parameters
   after Update Link, opening the design) and its occurrence's moves.
+- The link is the sketch's in the whole feature: a Sweep's `curves` and
+  `profile_curves`, and a Loft's sections of curves, areas curves bound and
+  points, of a sketch linked for a path lie where the link shows them, as
+  the path does (`SketchCurves::curves_in_place`); a `portions` point (`at`)
+  is in the coordinates of the sketch's component and moves with them. A
+  profile takes its own `link`; one of another component without it is seen
+  through the sketch's link here. A sketch no path runs along is still
+  refused for them, as below. A Perpendicular end of a loft at curves of a
+  linked sketch on a curved face leaves that face, on its body in the other
+  component, and the loft preview's connection lines run between the
+  sections where the link shows them. Tests:
+  `core/model-tests/links/src/swept_curves_7076_tests.rs` (mock kernel: each
+  feature made in the sketch's component and through its occurrence, moved
+  and turned) and `linked_profile_curves_7079_tests.rs` beside it (both
+  components moved and turned, a Perpendicular end, the preview).
 - Without the link a curve of another component is refused (`Spline1 is
   in Skeleton; a feature of Part cannot use it`); a link of a sketch or
   curve no path of the feature runs along is refused (`the feature links
@@ -4234,6 +4574,18 @@ a construction feature's datums are:
   along`); a link whose occurrence shows another component fails the
   feature, as other links do.
 - The field is left out for paths of the feature's own component.
+- A Sweep's `profiles` region and a Loft's `profile` section of another
+  component's sketch, given without a `link` of their own beside a path
+  that `datum_links` links to the same sketch, get that link when the
+  feature is added or edited, and when a design saved so is opened: the
+  region lies where the design shows the sketch, as the path does, a
+  surface sweep's `curves` beside it too, and the `feature` query shows the
+  `link` on the region. From then on it is the region's own link. A
+  region of the feature's own component's sketch gets none and stays where
+  it is, also where a path runs along that sketch seen at another
+  occurrence of the component. A loft that would have one region as two
+  sections so is refused (`section 2: it is listed more than once`); a
+  design saved with one opens, both sections at the one place.
 - The operations that move occurrences, features or components carry the
   links as a construction feature's `datum_links`: copies, an occurrence
   moved to another parent, Move Features into a Component, Replace with a
@@ -4249,6 +4601,29 @@ a construction feature's datums are:
   result, or hold a piece no fixed path holds, stays as it is and is listed
   as left out with its reason (`… : its path along Skeleton:1, left out:
   its curves have no result to freeze`).
+- Where a Sweep or a Loft takes more of a linked sketch than a path (a
+  Sweep's `curves`, `profile_curves` and profiles without a `link` of
+  their own, a Loft's sections of the sketch), Save Component as Design and
+  Edit in Place copy the sketch where the link shows it, as they copy the
+  sketch of an extrusion's profiles ([Profile links through copies, moves,
+  saves and
+  replacements](sketch-projections.md#profile-links-through-copies-moves-saves-and-replacements)):
+  the feature picks its path and all of these in the one copy, without a
+  link, and `references` lists a `profile` and a `path`. Features that read
+  a sketch through the same link take the same copy. A wall named after the
+  sketch's curves (`F5:side(s4.c1)`, a profile of curves of several
+  sketches) is named after the copy's in the features after it. A 3D
+  sketch, a curve feature, or a sketch on a curved face cannot be copied:
+  the feature stays as it is and both are listed as left out with the
+  reason (`… : its profiles of Frame:1, left out: only a 2D sketch can be
+  copied`).
+- A path or profiles left out refuse Save Component as Design: the feature
+  would name a sketch or a curve the new design does not have. The refusal
+  (the query's `blocked`) has the line of each with its reason: `Part
+  cannot be saved as a design: Sweep1: its path along Frame:1, left out:
+  …; edit them to refer to geometry inside it first`. Edit in Place lists
+  them in `in_place_notices`.
+  Tests: `core/model-tests/links/src/save_swept_curves_7081_tests.rs`.
 - The Pipe, Sweep, Loft, Surface Sweep and Surface Loft panels write the
   links for a path, a guide rail, a rail or a centerline picked in another
   component's occurrence and keep them when such a feature is edited, also
@@ -4273,7 +4648,10 @@ save and reopen, refused without the link;
 `a_loft_along_a_linked_spline_follows_the_skeleton`;
 `a_sweep_with_a_linked_auxiliary_curve_is_written_again_unchanged`;
 `save_component_freezes_pipes_along_curves_outside`), and the app's unit
-test `path_links_edit`.
+test `path_links_edit`. Regions without a link:
+`document/profile_links.rs` (`DocState::link_profiles`,
+`link_saved_profiles`), tests in
+`core/model-tests/links/src/linked_profile_regions_7083_tests.rs`.
 
 ## The linked parameter beside a driven dimension
 
@@ -4388,8 +4766,12 @@ command `library_index` ([Library commands](#library-commands)) writes it:
 
 Code: `core/model-commands/src/file/choices.rs` (`design_choices`: the parameters
 and the table of a design as a design file without features),
-`core/vcs/src/library/index.rs` (the file, and `Designs`, through which
-the lists read a component's design). Tests:
+`core/vcs/src/library/index.rs` (the file) and
+`core/vcs/src/library/kept_designs.rs` (`Designs`, through which the lists
+read a component's design, each once for the last few versions,
+[docs/libraries.md](../../../../docs/libraries.md#what-is-kept-of-a-version)).
+Tests: `core/vcs/src/tests/library_show_7269.rs` (one component asked, what
+is read again and what not),
 `core/vcs/src/tests/library_index_6102.rs` (the answers with and without
 an index, an index and a design changed after it, `library_add`, a design
 that cannot be read), the unit tests of `choices.rs`,
@@ -4738,8 +5120,9 @@ downloaded, and the libraries on the computer stay. A design with such a
 part opens in them, with the licence shown by its id and without a note.
 
 The stand-in's scenario `subscriber-libraries` (`cloud test-server`) has
-`precision-pins` 1.0.0 for Pro and `machine-pins` 1.0.0 for Enterprise
-beside the scenario `libraries`; the account that signs in has no
+`precision-pins` 1.0.0 for Pro and `machine-pins` 1.0.0 for Enterprise,
+both marked as MitCad's own (`official` true), beside the scenario
+`libraries`, whose library is not; the account that signs in has no
 subscription. Its controls: `/fake/library-subscription` (`level` `pro` or
 `enterprise`; without it the subscription ends; `on` turns the
 subscriptions on or off; `email` another account), `/fake/library-shown`
@@ -4806,8 +5189,14 @@ countersink's rim, whichever of them is picked.
 | The component's frame | Its size |
 |---|---|
 | a **threaded pipe end**: a frame with a `thread`, or whose `diameter` is a pipe thread's of one of the design's thread features (`G`, `R`, `Rp`, `Rc`, `NPT`) | the size whose thread goes with the hole's, as joined threads are judged ([Gap: joints of threaded ends](assemblies.md#gap-joints-of-threaded-ends)). For a hole without a thread, the size whose inside thread's bore or outside diameter the hole has, or anything between them; where two sizes' ranges meet, the one with the nearer bore. The same the other way: a socket, an elbow or a cap on the thread, else on the diameter, of a pipe's end |
+| a **bore**: another `hole` frame with a `diameter` (a press or a push-fit end, a hub) | the smallest size that goes onto the round end with at most 0.5 mm to spare. A thread on the end does not count |
 | a **pin** or an axle: another `shaft` frame with a `diameter` | the largest size that goes into the hole with at most 0.5 mm to spare (the clearance `build_mount_shaft` allows without a warning). A thread in the hole does not count |
 | a **screw**: a `shaft` frame without a `diameter`, with an outside metric or inch thread on its axis | the size of the thread the screw goes to, diameter and pitch; without one, the largest size that goes through the hole, of one diameter the coarse pitch |
+
+A size chosen at one end leaves the component's other ends as they are, also
+where one option names the sizes of both (`22 x 3/4`): the row with the same
+pipe is taken. The ends of a component whose sizes go together, a nipple's,
+change together.
 
 Wood screws, nails, rivet nuts, nuts and washers have no size a hole
 chooses.
@@ -4832,11 +5221,12 @@ of `size_problem`:
 |---|---|
 | `no size of Pin fits the hole, which is 7 mm in diameter` | no size has such a diameter |
 | `no size of Screw fits the hole's thread M6x0.75` | no size has that thread, its pitch included |
+| `no size of Elbow fits the round end, which is 30 mm in diameter`, `no size of Elbow fits the round end's thread G 2` | the same of a component that goes onto a round end (the two below say `round end` there too) |
 | `Pin has a size for this hole, but not with the other options chosen: change them or choose the size` | the size is there, not in the length asked for (or a rule forbids it) |
 | `more than one size of Pin fits this hole: choose the size` | several rows with the size and the other options asked for; of a screw the table's first is taken |
 | `the hole's diameter is not known, so By Diameter cannot choose a size: click the hole's rim or choose the size` | the frame gives no `diameter` and no wall or rim was picked; as `size_problem`: `The hole's diameter is not known, so the size stays: click the hole's rim or choose the size.` |
 | `Pin does not give its diameter, so By Diameter cannot choose its size: choose the size` | the component's own frame has no `diameter` and no thread; a refusal only |
-| `By Diameter sizes a component that goes into a hole, and Hub does not go into one by this mount frame` | the frame it is placed by is no `shaft` and has no thread; a refusal only |
+| `By Diameter sizes a component that goes into a hole, and Hub does not go into one by this mount frame` | the frame it is placed by is no `shaft` and has no thread and no `diameter`; a refusal only |
 
 The size is chosen once, when the component is placed: a hole made larger
 later moves the pin with it but does not change the pin's size
@@ -5182,8 +5572,15 @@ multi-start thread's `starts` and `lead`, and a tapering one's `taper`,
   of one body for each.
 - A copy of a linked body that a pattern, a mirror, a Derive or a Move with
   Copy made here has the body's threads, listed for the body the copy is or
-  was joined to. One whose threaded face is gone, or that is scaled, has
-  none.
+  was joined to. One a pattern scaled has the size of the thread's series
+  that suits it, as the query lists the design's own (M10x1.5 at 90 %:
+  M9x1.25). One whose threaded face is gone, or that no size is small enough
+  for, has none.
+- So has a linked body that was scaled here, or joined to another body: the
+  threads are listed for the joined body, where they are now and as long as
+  what is left of their faces, at the size a scaled body gives them (M10x1.5
+  scaled by 1.2: M12x1.75; within 5 % its own size). A scale that leaves a
+  thread oval leaves none.
 - A thread whose size is given by a row (`custom` in the library's design)
   has the `standard` of its basis and the name of the standard's size that
   it has: `M6x1`, `1/4-20 UNC`.
@@ -5222,14 +5619,18 @@ other order keeps its neighbours at the ends they were on.
   by feature (`datum_links`) the part's one link becomes one for each
   feature its frames went to.
   - A derived part's frame is also an axis (its z) and a point (its
-    origin); a joint origin is only a plane. A feature that reads the frame
-    as an axis or a point (a circular pattern's axis) has it marked as
-    broken where only a joint origin stands for it, `matched` null: "the
-    replacement's frame for the mount frame End B is a joint origin, which
-    gives a plane but no axis and no point; it stays, marked as broken,
-    until it is given new geometry". The marker is then an edge that is not
-    there (`{"body": "F12.b0", "edge": "E{F12:replaced|F12:replaced}"}`),
-    as not every field for an axis or a point takes a face.
+    origin), and so is the joint origin: a feature that reads the frame as
+    one of them (a circular pattern's axis) follows it to the joint origin
+    as one that reads it as a plane does, and a feature may name it as more
+    than one.
+  - Only a joint origin's `direction` at a fixed point (`{"point": [x, y,
+    z]}`) along a part's frame takes no joint origin of a linked design
+    ([why](#a-one-component-link-that-comes-back-whole)). It is marked as
+    broken, `matched` null: "the replacement is a linked design, whose mount
+    frames give a fixed point no direction; its direction along the mount
+    frame End B is lost, and the joint fails until it is given a new one".
+    With a copy (`link: false`) or a component of the design it goes to the
+    joint origin as any other reference does.
 - **Where the frame is looked for.** A design linked with its
   components has the frames of its parts on those parts, so a fitting's
   `end_b` may be on itself in one design and on a nut in another. The name
@@ -5260,7 +5661,9 @@ other order keeps its neighbours at the ends they were on.
   is the right one". It is not counted in `unmatched`.
 - **No frame left**: the reference is marked as broken, `matched` null:
   "the replacement has no mount frame for End B; it stays, marked as broken,
-  until it is given new geometry".
+  until it is given new geometry". A feature with several such picks (a
+  midplane between two planes of the old component, a measured distance
+  between two of its points) stays too, each of them marked.
 - The messages name a frame in words: `end_b` is End B (`_`, and a `-`
   between two letters or digits, is a space; each word has a capital).
 - Other features need no such rule: a linked skeleton's sketches and
@@ -5287,4 +5690,424 @@ turned; an offset measured from a frame on another part), and
 on it, and a mirror, on a derived part's own `end_b`, the part replaced by a
 linked file with the frame on itself, on a component inside it, under another
 name and without one, and by library parts with options, each undone; a
-pattern about the frame's axis).
+pattern about the frame's axis), and
+`replace_component_frames_7062_tests.rs` (a circular pattern about a derived
+part's own `end_b` turns about the linked replacement's; construction planes
+that name it both as a plane or a point and as an axis, on the new frame and,
+without one, marked in the form each field takes; a midplane and a distance
+between two lost picks; Move/Copy from and onto it,
+and from a coordinate system, a joint origin and a construction plane of the
+replaced component, marked; paths along its sketch, a measured point and a
+projected one, marked; a fixed point's direction along the frame, marked with
+a linked replacement and on the new frame with a copied one; each undone). The
+marker's form: `replace_component/marks.rs`. Tests of the
+marked points and curves:
+`core/model-tests/links/src/replace_component_7068_tests.rs` (mock kernel: 3D
+sketches' points attached to a construction point, a sketch's point and a
+curve's end, a reference curve, a converted sketch's kept projection, a Flex
+item's port, and
+surface sweeps of a planar and a 3D sketch's curves, the component replaced by
+a linked file without them: marked, read back from the file, each undone).
+
+## The mounts of one operation
+
+One Mount Component often mounts several components. `build_mounts` gives
+each of them the operation that made it, so that an application shows them
+as one (the timeline's one cell with its mounted components as a tree):
+
+- `operation`: the component of the operation's first mount (the one
+  mounted first, whichever component was made first), the same for every
+  mount of it; null for a mount alone;
+- `operation_kind`:
+  - `repeat`: a Count set (`build_mount`'s and `build_mount_edit`'s
+    `repeat`), edited as one set by any of its mounts;
+  - `pattern`: a pattern's or a mirror's copies with the mount they copy
+    (`build_mount_edit`'s `pattern`); each is edited alone;
+  - `series`: what one panel mounted one after the other (`build_mount`'s
+    and `build_mount_shaft`'s `series`), on profiles and as shafts in
+    holes; each keeps its own settings. A Count set or a pattern joined to
+    a series is in it whole, and is still edited as one set;
+- `breaks_spacing`: true for a mount between the first and the last of a
+  Count set, without which the others are no longer evenly spaced.
+
+`build_mount` and `build_mount_shaft` with `"series": "Bracket"` mount the
+component and join the operation of the mounted component named, in one undo
+step. A `series` is
+kept with the design in the records (`{"series": "C5"}` in the first
+mount's `spacing`, with the component of the series' first mount); a design
+made before has none, so its Count sets and patterns are operations and its
+other mounts are alone.
+
+`build_mount_take_out` `{"component": "Bracket"}` takes one mount out of its
+operation: it is a mount of its own from then on, its place, joint, points,
+holes and screws as they are, edited by `build_mount_edit` alone. Only
+records change. One undo step `Take Bracket out of 5 mounts`. The answer:
+`rest`, the components that stay, the first one first, and `rest_kind`,
+what joins them now. The others stay joined:
+
+- without its first or its last mount a Count set is a Count set of one
+  fewer, `repeat`'s count with it; where the first left, the next one is
+  the set's first;
+- without one from between a Count set is a `series` of mounts, each at its
+  own place and with its own settings;
+- a pattern stays a `pattern` and a series a `series`, led by the next one
+  when the first left;
+- one left alone is a single mount (`rest_kind` null).
+
+Refused in words for a component that is not mounted (`Plate is not mounted
+by Mount Component: there is no mount to take out`) and for a mount alone
+(`Bracket is mounted on its own: there is no set to take it out of`).
+`build_mount_dissolve` and `build_mount_remove` with `"set": false`, and
+Replace Component, leave the others joined by the same rules.
+
+Code: `core/model-build/src/mount_sets.rs` (`mount_operations`, `join`,
+`join_alone`, `leave`), `mount_dissolve.rs` (`MountsAsked`,
+`build_mount_take_out`), `mount.rs` (`mount_in_series`,
+`build_mount_refresh_all`), `mount_shaft.rs` (`apply_shaft`),
+`core/model-api/src/build.rs` (`mounts_json`). Tests:
+`core/model-tests/build-frames/src/mount_sets_7328_tests.rs` (a Count set, a
+Circular Pattern, a Mirror and a series, also saved and opened; a design
+without a series; a mount taken out of the middle, the start, the end, a set
+of two, a pattern and a series with every place, hole and screw where it
+was; the count changed afterwards; dissolved and removed one by one and all;
+undo and redo of each; the holes of two mounts brought along) and
+`mount_shaft_series_7457_tests.rs` (two shafts and a bracket as one series in
+two orders, a shaft mounted again, taken out, dissolved, removed and joined
+to another operation).
+
+## The sign-in of a library's pictures
+
+A command of MitCad Cloud (as the Community library's above; `cloud
+command` of mitcad-cli runs it). The application fetches the pictures of the
+catalogue's `preview_url` itself and asks for each with the account's
+sign-in, so that the service counts it as the account's and not as a
+visitor's.
+
+| Command | Fields | Answer |
+|---|---|---|
+| `picture_sign_in` | `service`, `refused` (optional: the access token the service just answered `401` to) | `bearer`: the account's access token for `Authorization: Bearer`, null without an account and with the application's own identity |
+
+The token is renewed as for every other command: before it runs out, and
+when `refused` is still the one in use. A refresh token rotated by it comes
+in `session` as with any answer. When it cannot be renewed the answer has
+the `error` (`sign_in_ended`, `network`); the picture is then asked for
+without a sign-in. The token goes to the service's own scheme, host and port
+only, never along a redirect to another host, and is never logged.
+
+## Libraries for a newer MitCad
+
+A library's version may need a newer MitCad than the running one: its
+manifest names the oldest MitCad that can use it in `min_mitcad`
+(docs/libraries.md, "Versions for a newer MitCad"). Such a version is
+listed, but neither downloaded from MitCad Cloud nor inserted, and
+the newest version that this MitCad can use is taken in its place. The
+answers say so in two fields, each null when there is nothing to say:
+
+```json
+{"needs_mitcad": {"library": "Example bolts", "mitcad": "0.97.0",
+                  "text": "Example bolts needs MitCad 0.97.0 or newer."},
+ "newer_needs_mitcad": null}
+```
+
+- **`needs_mitcad`**: the version answered is for a newer MitCad. For a
+  library: no version of it works in this one, and its newest is listed.
+- **`newer_needs_mitcad`**: the version answered works; a newer one waits for
+  the MitCad named (`A newer version of Example bolts needs MitCad 0.97.0 or
+  newer.`; of several, what the newest needs).
+
+`library` is the library's name for people, `mitcad` the version of MitCad.
+
+| Where | What it says |
+|---|---|
+| `library_list`, `library_fetch`, `installed_libraries` | both fields of each library, for the version used here (`rev`) |
+| `library_show` | both, for the version shown: `rev` when given, else the one used here |
+| `library_search` | both on each component; the components of a library without a version that works are listed with `needs_mitcad` |
+| `library_build_candidates` | components come only from versions that work; one that would fit, of a library without such a version, is in `refused` with the `reason` and `needs_mitcad` |
+| `library_configure` | `needs_mitcad` of the version read |
+| every `versions` list, `link_target`'s too | `needs_mitcad` on each version from the newest down to the first that works; the older ones are not looked at and have null |
+| `library_info` | both for the library, `needs_mitcad` on its `versions`, and `offered`: the newest approved version that this MitCad can use and the account may download, "" for none (`approved` stays the newest approved of all) |
+
+**What is refused.** `insert_component` and `update_library_parts` with a
+version for a newer MitCad fail with `Example bolts needs MitCad 0.97.0 or
+newer`, and nothing changes; without a version, or with `HEAD`, they take
+the newest that works. A design whose component is of such a version keeps
+the bodies saved with it, and `update_links` says why.
+`community_library_fetch` without a version gets the newest that works;
+named, one for a newer MitCad is refused before any file of it is
+downloaded, also when the cache has it:
+
+```json
+{"error": {"class": "needs_mitcad",
+  "message": "Example bolts needs MitCad 0.97.0 or newer",
+  "detail": {"library": "Example bolts", "mitcad": "0.97.0"}}}
+```
+
+**Where `library_info` reads it.** From the version's `min_mitcad` when the
+service gives it; else from the library cache's manifest of that version,
+when `cache` names the folder; else from `GET
+/libraries/{ref}/versions/{version}`, whose answer has the manifest without
+the files. A version is asked for once while MitCad runs, and one that could
+not be read stops nothing: the download then says it.
+
+**A field that is no version.** A missing or empty `min_mitcad` stops
+nothing. A value that is no version stops nothing either; `library_list`,
+`library_show`, `library_search`, `library_build_candidates` and
+`library_info` name it in `notes`, a list of sentences (`Example bolts:
+min_mitcad "soon" is not a version of MitCad and is not used`), which the
+application writes into its log once each.
+
+Code: `core/vcs/src/library/needs.rs` (`NeedsMitcad`, `VersionHead`: the
+field is read also from a manifest that this MitCad cannot read otherwise,
+`LibraryRepo::used`), `core/cloud/src/libraries.rs` (`offer`). Tests:
+`core/vcs/src/tests/library_needs_7272.rs`,
+`core/cloud/src/tests/library_needs_7272.rs`,
+`tools/ui-library-needs-mitcad-test.sh`. The stand-in's control
+`/fake/library-newer` takes `min_mitcad`, and its list of versions does not
+give the field, as the service's does not.
+
+## The frame that fits
+
+A component with several mount frames, a press end and a threaded end, goes
+in by the one that fits what was picked when the placement asks for it with
+`frame_choice` `"fit"` instead of naming a `frame` (`insert_component` and
+`mount_preview`; Place Component's Mount Frame *Automatic* asks so). Without
+`frame` and `frame_choice` the first frame is used.
+
+```json
+{"query": "mount_preview", "library": {"id": "test-fittings", "component": "fitting", "config": "22 x 3/4"},
+ "mount": {"frame_choice": "fit", "size": "by_hole",
+           "at": {"occurrence": "Elbow:1", "geometry": {"body": "F1.b0", "edge": "E{F2:side0|F2:top}"}, "toward": [0, 0, 1]}}}
+→ {"frame": "end_b", "frame_choice": {"by": "thread", "thread": "G 1", "diameter": 30.291,
+   "place": {"body": "F1.b0", "edge": "E{F2:top|F3:hole0.wall}"}}, "size": {"config": "22 x 1", "…": "…"}, "…": "…"}
+```
+
+**The order.** What the target alone decides goes first, as without
+`frame_choice`: a shaft groove's frame, the edge frames of [boards edge to
+edge](#edge-to-edge), a foot on a grid or on a flat face. Then every frame
+is compared with what the pick offers, and the first of these is taken:
+
+| `by` | The frame |
+|---|---|
+| `thread` | a threaded end whose thread goes with the thread there: an outside one into a hole, an inside one onto a pipe's end |
+| `diameter` | an end that fits by its diameter: a `shaft` into a hole, a `hole` onto a round end, a threaded end where there is no thread |
+| `kind` | the first frame of a kind that goes on what was picked. At a thread the first threaded end of the side that goes there, though its size does not fit: `size_problem` then says so |
+| `first` | none goes there: the component's first frame, and the placement is refused as before |
+
+"Fits" is judged as [the size by the hole](#placing-on-a-hole-frame): in the
+size the component has or, with `size` `"by_hole"` or `"by_diameter"`, in any
+size it has. A size it has goes before another, then the side that was
+picked before the other one, and of equal ends (a nipple's) the first in the
+component's order. For the frames in `size_kept`, and without `size`, only
+the size it has counts. The size is chosen for the frame taken.
+
+**What a pick offers.** The end of a collar, a pipe or a nipple is a ring
+with a round outside and a hole on one axis. A pick on its outer edge, its
+outer round face, its flat face, the hole's rim or its wall offers both
+sides, the one picked first. The two are one end when nothing goes on over
+either of them and they end within the ring's width of each other, so that
+a chamfer or a countersink changes nothing, and a flange under a neck is no
+end. The way out of a round outside is its own, whatever side it is seen
+from. When a thread took the only round face of the other side, the
+component's own `hole` or `shaft` frame at that end is used. Of a thread
+that is only a shape, its diameter counts.
+
+A mount frame that is picked, by `at.frame` or as its joint origin, offers
+its own thread, diameter and kind, and nothing else.
+
+A component that is taken for the other side stands as if that had been
+picked: on the hole's axis, to its shoulder, with its gap; the joint is on
+the hole's rim.
+
+**The answer.** `frame` has the name of the frame taken, and the placed
+component's joint is on that frame; the wish is not kept. Replace
+Component, Edit Joint and Mount Component keep the frame there is.
+`frame_choice` says why it was taken:
+
+| Field of `frame_choice` | Value |
+|---|---|
+| `by` | `thread`, `diameter`, `kind` or `first`, as above |
+| `thread` | the thread there that the end goes with (`G 1`), by `thread` only |
+| `diameter` | the diameter of the hole or the round end there, mm; left out where it is not known, and by `kind` and `first` |
+| `place` | the geometry the component goes on, when that is the other side of what was picked: the hole's rim (`target.geometry` has it too). Left out otherwise |
+
+A size that a person set and that does not fit gives one of these as
+`size_problem`, for a hole or a `round end`: `Fitting in this size does not
+fit the hole's thread G 1`, `Fitting in this size does not fit the hole,
+which is 30.3 mm in diameter`.
+
+Code: `core/model/src/document/mount_choice.rs` (the order),
+`core/model/src/document/mount_ends.rs` (what a pick offers),
+`core/model/src/document/mount_size.rs` (`fits`, `kept_size`),
+`core/model-api/src/mounts.rs`. Tests:
+`core/model-tests/joints/src/frame_choice_7310_tests.rs` and, for boards,
+feet and grooves, `mount_system_3997_tests.rs` and `mount_groove_tests.rs`
+beside it (mock kernel), `cli.mount_frame_choice` (the real kernel) and
+`tools/ui-mount-frame-choice-test.sh`.
+
+## Flow data of components
+
+What a component tells about the flow of a liquid or a gas through it:
+its ends (its mount frames), the laws of the paths between them, junctions and stores. The format of a block, with an example of each
+kind of part, is in
+[docs/libraries.md](../../../../docs/libraries.md#flow-data). The design keeps a
+block as it is written. Its values are worked out when they are read, so
+they follow every change of a parameter, a row or a component's options.
+MitCad does not calculate flows with them yet.
+
+| Command | Fields | Effect |
+|---|---|---|
+| `set_flow_data` | `component` (uid or name; the design's root when left out), `data` (the block), `sources` (an object by ids, merged into the design's sources; a null takes one out) | sets the component's block in the place of what it had; undo step `Set Flow Data of Pump`, nothing recomputes; expressions are kept trimmed, with decimal points; refused in words: a value that cannot be worked out (`the path main: a value cannot be worked out: …`), an end without a mount frame (`the end end_c: there is no mount frame of its name`), a list that is not one, a path without an id or with one that is there already, a linked component, and a component made from a design with options that has flow data (`the flow data of … are those of the design it is made from; they change only there`); an unknown key or kind is kept; result the component's entry as the query gives it |
+| `edit_flow_data` | `component`, `changes` (keys of the block with their new values, a null takes a key out), `sources` | changes these keys whole, what is left out stays; undo step `Edit Flow Data of Pump` (none when nothing changes); refused as `set_flow_data` is, and for a component without flow data (`… has no flow data`); result the entry |
+| `remove_flow_data` | `component` | removes the block with the sources that no other block names; undo step `Remove Flow Data of Pump`; result `component` |
+
+| Query | Fields | Result |
+|---|---|---|
+| `flow_data` | `component` (uid or name) or `occurrence` (its component's), or neither | the component's entry (refused without flow data: `… has no flow data`); without fields `components`, the entries of all that the design uses, each component once |
+
+An entry has:
+
+- `component`, `name`;
+- `origin`: `own` (its own block, which the commands change), `design` (the
+  design it is linked from gave it), `options` (its source design's, in its
+  row and options) or `mirrored`;
+- `row` (its configuration row, or null) and `options` (its options as
+  written);
+- `written`: the block as written, or null; `sources`: the sources that it
+  names;
+- `evaluated`: the block with numbers only, points inline and its
+  `sources` in it, without the paths, junctions and stores whose `when` does not
+  hold and without suppressed ends and the paths to them. A part that
+  gives no value has `not_calculated` with why;
+- `problems`: the parts whose values are not worked out, each `part` (`end`,
+  `position`, `path`, `junction`, `store`, `block`), `id` and `text`;
+- `not_calculated`: every part that a calculation gives no number for, in the
+  same form: the problems, a path whose loss is not known, an unknown key or
+  kind;
+- `replaced_by`: the component around it whose flow data take the place of
+  its own (`component`, `name`), or null.
+
+- **Renames and deletes:** renaming a mount frame, a parameter, a table or
+  a column rewrites the blocks. A parameter, a table, a column or a mount
+  frame that a block uses cannot be deleted (`… is used by the flow data of
+  Pump`), and a feature's parameter that a block uses stays as a user
+  parameter when the feature goes. The `tables` query lists no problem for a
+  table whose rows a block picks by a key, because each point of a curve
+  repeats it.
+- **Inserts:** the data go with a component as [purchased
+  items](#purchased-items-of-a-design) do. A design inserted with options
+  gives them from its kept source in the component's row and options. A
+  linked design, and a copy without its features, has the evaluated block,
+  which is read again with the design's file, a new version of the library or
+  another row. A copy with its features (Insert as a copy, Paste, Make
+  Unique, Convert to Features, Save Component as Design) keeps the block as
+  written, and the parameters and tables it reads come along under the names
+  they get.
+- **A design taken as one body** (linked without its components, or a
+  part with options) gives its own block, or that of its only component with
+  one. When several components inside it have flow data and it has none itself,
+  they are not calculated, because it is not known how they are connected.
+- **A mirrored component** has no mount frames, so its entry says that it is
+  not calculated.
+- **Libraries:** `library_check` looks at the data in every row; its answer
+  has `drops`, each path's drop at 1 m/s in words. A component in the
+  answers of `library_show` has `flow`: `laws` (the kinds of its laws) and
+  `all_known` (whether every path is known in every row), or null without
+  flow data and while the design is not read.
+
+Code: the format `core/model/src/flow_data.rs`, the document
+`core/model/src/document/flow_data.rs`, what goes with an insert
+`document/given_facts.rs`, the check `core/model/src/flow_data/check.rs` and
+`core/vcs/src/library/flow.rs`, the commands `core/model-api/src/flow_data.rs`.
+The reference calculation that proves the format reads only `evaluated`:
+`core/pipe-flow`. Tests: `core/model-tests/links/src/flow_data_7193_tests.rs`,
+`core/vcs/src/tests/flow_data_7193.rs`, `core/pipe-flow/tests`, `cli.flow_data`.
+
+## Pipe ends
+
+A mount frame ([Mount frames](#mount-frames)) may say that it is an end of
+a piping component: `mount.port`. The Piping tool
+([Piping](build.md#piping)) joins components by these ends; a frame without it is as before.
+
+```json
+{"type": "joint_origin", "geometry": "F5",
+ "mount": {"name": "end_a", "kind": "hole",
+           "port": {"joint": "press", "side": "inside", "size": "Size", "diameter": "D", "depth": "Depth"}}}
+{"type": "joint_origin", "geometry": "xy", "flip": true,
+ "mount": {"name": "face", "kind": "face",
+           "port": {"joint": "flange", "size": "DN 50", "class": "PN 16", "standard": "EN 1092-1", "gap": 2,
+                    "bolts": {"count": 4, "circle": 125, "hole": 18, "size": "M16", "thickness": 18}}}}
+```
+
+| Field of `port` | Value |
+|---|---|
+| `joint` | `thread`, `press`, `butt_weld`, `socket_weld`, `flange`, `solder`, `compression`, `push_fit`, `glue` or `groove`; required |
+| `side` | `outside` or `inside`; none for `butt_weld` and `flange`, required for the others |
+| `size`, `class`, `standard` | texts: the size as the library writes it, a flange's pressure class, the standard |
+| `diameter` | the pipe's outside diameter; required but for `thread` and `flange` |
+| `wall` | the wall of a welded end, less than half the diameter |
+| `depth` | the insertion depth, required for an `inside` end; not for `thread`, `butt_weld` and `flange` |
+| `gap` | a butt weld's root gap or a flange's gasket, 0 or more |
+| `bolts` | a flange's, required there: `count` (2 to 200), `circle`, `size`, optionally `hole` and `thickness` |
+
+- The frame lies at the end with its z out of the component; a flange's x
+  axis lies midway between two bolt holes.
+- Every value is a number or a text, or a parameter or an expression of
+  them: a plain string that is a text of the design's parameters is taken as
+  one, as a grid's `system` is.
+- A `thread` end has the frame's `thread` ([Threaded ends](#threaded-ends))
+  on the same side; no other end has one.
+- `mount_frames`, `mount_preview` and `insert_component` give a frame's
+  `port` with the values of its row.
+- A library's `mounts` have the same `port` with the numbers of the design as
+  saved, and its `piping` block says what the component is
+  ([docs/libraries.md](../../../../docs/libraries.md#piping-components)). A
+  component placed with options keeps the block in its library source
+  (`piping`), beside `build`.
+- Refused in words, such as `a socket gives its insertion depth`, `a
+  flange gives its bolts` and `a pipe end gives the pipe's outside diameter`.
+
+An end may have other joint origins of its own, such as a mount frame at the
+stop of a socket: one on its axis that points the same way, from the rim to
+the `depth`, is the same end, so a joint on it takes the end.
+
+Which ends go together (`core/model/src/pipe_fit.rs`): threads as
+`thread_mates` compares them; a plain pipe end (`press`, `solder`,
+`compression`, `push_fit`, outside) into any of their sockets of its
+outside diameter; a butt weld's or an outside socket weld's end into a
+socket weld; `glue` and `groove` into their own; butt welds by the outside
+diameter, with a note where the walls differ; flanges by size, pressure
+class, standard and bolt circle.
+
+**The piping libraries.** `library_piping` (a library command) lists the
+libraries on this computer with piping components, each at the version that
+this MitCad uses (one that has only versions for a newer MitCad is left out,
+as in `build_piping_choices`): `libraries`, each with its `id` and `closed`
+(true for one for Pro or Enterprise subscribers), and `designs_read`, how many
+designs of libraries were read for their ends since the program started (an
+index has them, so none is). With `offers` false it also forgets what
+`piping_libraries` kept.
+`piping_libraries` (a MitCad Cloud command; `service`, `cache`: the library
+cache's folder) asks which of MitCad Cloud's the account may download: those
+with a component in the curated group Piping and a version that it can fetch
+and this MitCad can use, the newest such one. It answers `shown` (one of them
+is for Pro or Enterprise) and `libraries` (each `library`, `name`, `version`,
+`access`, `on_computer`), and keeps the components of those that are not on
+this computer in the cache (`mitcad-piping-offers.json`), from their manifests
+and indexes alone, so that `build_piping_choices` lists them
+(`picked.offered`: the version to get with `community_library_fetch` before it
+is placed). While `subscriber_libraries_shown` is false it answers `shown`
+false and offers nothing. A library without an index is not offered.
+
+```json
+{"cmd": "library_piping"}
+```
+```json
+{"cmd": "piping_libraries", "service": "https://cloud.mitcad.org", "cache": "/home/me/libraries"}
+```
+
+Code: `core/model/src/features/mount_port.rs` (`MountPort`),
+`core/model/src/pipe_fit.rs`, `core/model/src/piping_parts.rs` (the block
+and a design's ends in every size), `core/vcs/src/library/piping.rs`,
+`core/cloud/src/piping.rs`. Tests: the unit tests of the first two,
+`core/vcs/src/tests/library_piping_7161.rs` and
+`core/cloud/src/tests/piping_7161.rs`.

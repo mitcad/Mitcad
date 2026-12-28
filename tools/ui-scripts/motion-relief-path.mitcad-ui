@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+# The camera path of tools/ui-motion-relief-test.sh (mitcad#7385), the same
+# in its run with every frame in full and in the one with lighter frames: an
+# orbit of the whole assembly with the middle button.
+expect-ever 'View area' 60
+wait-idle 60
+command view.style.visible_edges
+view-navigation middle-pan
+command view.iso
+wait-idle 60
+command view.fit
+wait-idle 60
+mark
+view-pointer press 45 50 middle shift
+view-pointer move 46 50 middle shift
+view-pointer move 47 51 middle shift
+view-pointer move 48 51 middle shift
+view-pointer move 49 52 middle shift
+view-pointer move 50 52 middle shift
+view-pointer move 51 53 middle shift
+view-pointer move 52 53 middle shift
+view-pointer move 53 54 middle shift
+view-pointer move 54 54 middle shift
+view-pointer move 55 55 middle shift
+view-pointer move 56 55 middle shift
+view-pointer move 57 56 middle shift
+view-pointer move 58 56 middle shift
+view-pointer release 58 56 middle shift
+wait-log '^View navigation cost: ' 60
+wait-idle 60

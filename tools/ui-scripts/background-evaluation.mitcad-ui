@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # The rolled-back features evaluated in the background (mitcad#1267) on
 # background-evaluation.json: the marker after Sketch2, Fillet1 and Fillet2
-# rolled back. Each background evaluation is made 4 s longer per feature
-# (MITCAD_TEST_RECOMPUTE_DELAY_MS="background evaluation=4000"), so that a
+# rolled back. Each background evaluation is made 2 s longer per feature
+# (MITCAD_TEST_RECOMPUTE_DELAY_MS="background evaluation=2000"), so that a
 # command can start while one runs.
 #   1. A join added before the marker: at the idle point after it the
 #      background evaluates the rolled-back fillets anew and the document

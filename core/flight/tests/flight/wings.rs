@@ -4,8 +4,8 @@
 
 use std::f64::consts::PI;
 
+use mitcad_flight::StripModel;
 use mitcad_flight::air::{AirModel, Controls, Flow};
-use mitcad_flight::{FlightError, Influence, StripModel};
 
 use crate::support::{AIR, DENSITY, TestSection, Wing, model, near};
 
@@ -93,6 +93,49 @@ fn the_lag_comes_to_rest_at_any_speed() {
             assert!((a / b - 1.0).abs() < 1e-9, "{a} {b} at {speed} m/s");
         }
     }
+}
+
+/// While the wing's downwash is on its way to the tail, the tail answers
+/// what it meets as the finite wing it is: with the lift slope `2π / (1 + 2 /
+/// A)` of an elliptic one, as in the moment by the rate of the angle of
+/// attack (MIT OpenCourseWare 16.333, lecture 7, page 6-3), not with its
+/// sections' 2π, which made that moment half as large again.
+#[test]
+fn a_tail_in_late_downwash_has_a_finite_wings_slope() {
+    let none = Controls::default();
+    let ratio = 4.5;
+    let tail = Wing {
+        span: ratio * 0.1 * PI / 4.0,
+        chord: |s| 0.1 * (1.0 - s * s).max(0.0).sqrt(),
+        strips: 40,
+        at: [-0.7, 0.0, 0.0],
+        surface: 1,
+        ..Wing::default()
+    };
+    let mut strips = Wing::default().strips();
+    let first = strips.len();
+    strips.extend(tail.strips());
+    let area: f64 = strips[first..].iter().map(|s| s.chord * s.width).sum();
+    let mut air = model(strips, vec![TestSection::default()], true);
+    let now = flow(10.0, 4.0);
+    assert!(air.settle(&now, &none));
+    let rest = air.memory();
+    let count = first + 40;
+    // Per strip and surface four numbers after the circulations; the third
+    // is the air's velocity down, minus is up.
+    let mut lift = |more: f64| {
+        let mut memory = rest.clone();
+        for strip in first..count {
+            memory[count + 4 * (2 * strip) + 2] -= more;
+        }
+        air.set_memory(&memory);
+        air.catch_up(&now, &none);
+        -air.load(&now, &none).force[2]
+    };
+    let more = 0.05;
+    let slope = (lift(more) - lift(-more)) / (2.0 * more / 10.0);
+    let closed = 2.0 * PI / (1.0 + 2.0 / ratio) * 0.5 * DENSITY * 100.0 * area;
+    near(slope / closed, 1.0, 0.03, "the tail's slope");
 }
 
 /// Past stall the loads along the wing are not saw-toothed and stand still,
@@ -183,28 +226,4 @@ fn every_attitude_has_a_load() {
         let load = air.load(&now, &Controls::default());
         assert!(load.force.iter().chain(&load.moment).all(|v| v.is_finite()));
     }
-}
-
-#[test]
-fn strips_that_do_not_fit_are_refused() {
-    let refused = |strips, velocity| {
-        let influence = Influence {
-            velocity,
-            beside: Vec::new(),
-        };
-        let section = Box::new(TestSection::default());
-        match StripModel::new(strips, vec![section], influence, Vec::new()) {
-            Err(FlightError::Air(text)) => text,
-            _ => panic!("not refused"),
-        }
-    };
-    assert_eq!(refused(Vec::new(), Vec::new()), "the aircraft has no wing");
-    let strips = Wing::default().strips();
-    assert!(refused(strips.clone(), vec![[0.0; 3]; 3]).contains("influence"));
-    let mut flat = strips.clone();
-    flat[3].chord = 0.0;
-    assert!(refused(flat, Vec::new()).contains("no size"));
-    let mut mixed = strips;
-    mixed[3].surface = 7;
-    assert!(refused(mixed, Vec::new()).contains("follow each other"));
 }

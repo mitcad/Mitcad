@@ -4,7 +4,7 @@
 # binary cache before a configure needs them (mitcad#4806;
 # docs/development.md, "Building a port chain before the check").
 #
-#   tools/port-prebuild.sh [--preset NAME] [--no-wait] <checkout>
+#   tools/port-prebuild.sh [--preset NAME] [--draw] [--no-wait] <checkout>
 #
 # It runs the checkout's own configure with the preset (default dev, the
 # check's), stopped after vcpkg's manifest install (MITCAD_VCPKG_PORTS_ONLY,
@@ -30,10 +30,15 @@
 #     lock         one prebuild at a time on the machine (flock(1); where
 #                  there is no flock, as on macOS, the folder lock.d)
 #   <checkout>/build/port-prebuild/   the CMake folder and port-prebuild.log
+#                (build/port-prebuild-draw/ with --draw)
 # ccache's base folder is that folder, so the port builds' compiles have the
 # same relative paths as under vcpkg's root and share the compiler cache.
 #
 #   --preset NAME  the configure preset (default dev)
+#   --draw         the port with OCCT's test program DRAWEXE, for a build
+#                  configured with MITCAD_OCCT_DRAW=ON (mitcad#7077): its
+#                  package has another hash than the one without. Not needed
+#                  when the preset itself turns MITCAD_OCCT_DRAW on.
 #   --no-wait      exit 3 at once when another prebuild runs
 #
 # Exit status: 0 the ports are in the binary cache (built now, restored or
@@ -47,6 +52,7 @@ usage() {
 }
 
 preset=dev
+draw=0
 wait=1
 tree=""
 while [ $# -gt 0 ]; do
@@ -55,6 +61,10 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || usage
       preset=$2
       shift 2
+      ;;
+    --draw)
+      draw=1
+      shift
       ;;
     --no-wait)
       wait=0
@@ -78,6 +88,19 @@ fi
 if ! grep -q 'MITCAD_VCPKG_PORTS_ONLY' "$tree/CMakeLists.txt"; then
   echo "port-prebuild: $tree's CMakeLists.txt has no MITCAD_VCPKG_PORTS_ONLY (a checkout before mitcad#4806)" >&2
   exit 2
+fi
+
+# With --draw a CMake folder of its own: the option would stay in the other
+# one's cache and turn the feature on in the next prebuild without --draw.
+name=port-prebuild
+options=()
+if [ "$draw" = 1 ]; then
+  if ! grep -q 'MITCAD_OCCT_DRAW' "$tree/CMakeLists.txt"; then
+    echo "port-prebuild: $tree's CMakeLists.txt has no MITCAD_OCCT_DRAW (a checkout before mitcad#7077)" >&2
+    exit 2
+  fi
+  name=port-prebuild-draw
+  options+=(-DMITCAD_OCCT_DRAW=ON)
 fi
 
 dir=${MITCAD_PORT_PREBUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/mitcad/port-prebuild}
@@ -136,14 +159,14 @@ else
   done
 fi
 
-build=$tree/build/port-prebuild
+build=$tree/build/$name
 mkdir -p "$build"
 log=$build/port-prebuild.log
 export CCACHE_BASEDIR=$dir
 start=$(date +%s)
 echo "port-prebuild: $tree, preset $preset (log $log)"
 if ! (cd "$tree" && cmake --preset "$preset" -B "$build" \
-  -DMITCAD_VCPKG_PORTS_ONLY=ON \
+  -DMITCAD_VCPKG_PORTS_ONLY=ON ${options[@]+"${options[@]}"} \
   "-DVCPKG_INSTALLED_DIR=$dir/installed" \
   "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=$dir/buildtrees;--x-packages-root=$dir/packages") \
   > "$log" 2>&1 9>&-; then

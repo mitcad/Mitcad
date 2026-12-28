@@ -9,7 +9,7 @@
 # tools/ui-cut-length-library-test.sh, with the same steps. A slot profile
 # and a rail made by tools/libraries/make-profile-library.py from supplier
 # files made here (tools/ui-scripts/cut-length-*.json written as STEP),
-# fetched from a local git repository; skipped where git is not installed:
+# fetched from a local git repository (git is needed).
 # The lengths are on Place Component's card, where Insert leads
 # (mitcad#6923); its lists cannot open in session 0, so the wheel chooses.
 # Not a typed digit: a character posted without its key passes the guard
@@ -38,11 +38,7 @@ param(
 Ui-Init $App $Out $QtBin @{ 'insert.library_component' = 'F12' } -StepPause 0
 
 $git = Get-Command git -ErrorAction SilentlyContinue
-if (-not $git) {
-  Write-Host 'note: git is not installed; libraries cannot be fetched, nothing to test'
-  Write-Host 'PASS: UI Windows cut length library test (skipped)'
-  exit 0
-}
+if (-not $git) { Ui-Fail 'git is not installed: the libraries cannot be fetched' }
 if (-not $Cli) {
   $Cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
     ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1

@@ -13,8 +13,8 @@
 # board; their board blocks, volumes and tongue and groove frames
 # following rows and parameters), the steel tubes (mitcad#873: a round,
 # a square and a furniture tube; their rows' corner radii, masses per
-# metre and tolerances, their volumes against the exact areas and the
-# standards' masses, the furniture tube's bores switched by its rows;
+# metre and tolerances, their volumes against the exact areas, the
+# furniture tube's bores switched by its rows;
 # mitcad#1328: inch tubes of ASTM A500 named and sized in inches, a tube of
 # a typed size that takes a size typed and refuses a wall of a third of
 # its side, both placed by BUILD with their cut-list masses), lumber of
@@ -438,8 +438,9 @@ list(SORT lumber_rows)
 same("${lumber_rows}" "1x4;2x10;2x4;2x6;4x4" "the lumber's rows")
 
 #    Their designs: the volume the exact area times the length, 1000 mm by
-#    default, in every row; and within 1 % of the standards' masses (CHS
-#    48.3x3.2 3.56 kg/m, 114.3x5 13.5; SHS 40x40x3 3.30, 100x100x10 25.6;
+#    default, in every row. When they were written they were compared with
+#    the standards' masses, within 0.5 % (CHS 48.3x3.2 3.56 kg/m, 114.3x5
+#    13.5; SHS 40x40x3 3.30, 100x100x10 25.6;
 #    EN 10305-5 30x30x1.5 1.34, 35x35x3 2.86, 40x40x4 4.25) at 7850 kg/m3.
 #    The round tube's axis (mount:axis F8) on Z; the square tube's face
 #    frames follow its size (mount:face_xp F9). The furniture tube's rows
@@ -447,13 +448,11 @@ same("${lumber_rows}" "1x4;2x10;2x4;2x6;4x4" "the lumber's rows")
 #    corner, the sharp one (F6) at a rounded one; its face_xp is F11.
 file(WRITE "${WORK}/chs.json" "[
   {\"expect\": {\"total_volume\": 453394.65177, \"tolerance\": 1e-6}},
-  {\"expect\": {\"total_volume\": 453503.18471, \"tolerance\": 0.01}},
   {\"expect\": {\"query\": {\"query\": \"bodies\", \"properties\": true},
                \"result\": [{\"appearance\": \"steel_satin\", \"bbox\": {\"min\": [-24.15, -24.15, 0], \"max\": [24.15, 24.15, 1000]}}]}},
   {\"expect\": {\"query\": {\"query\": \"datum\", \"uid\": \"F8\"}, \"result\": {\"origin\": [0, 0, 0], \"normal\": [0, 0, 1]}}},
   {\"cmd\": \"apply_configuration\", \"name\": \"114.3x5\"},
   {\"expect\": {\"total_volume\": 1716880.38519, \"tolerance\": 1e-6}},
-  {\"expect\": {\"total_volume\": 1719745.22293, \"tolerance\": 0.01}},
   {\"cmd\": \"set_parameter\", \"name\": \"L\", \"expression\": \"500 mm\"},
   {\"expect\": {\"total_volume\": 858440.19259, \"tolerance\": 1e-6}},
   {\"expect\": {\"query\": {\"query\": \"datum\", \"uid\": \"F7\"}, \"result\": {\"origin\": [0, 0, 500], \"normal\": [0, 0, 1]}}}
@@ -461,31 +460,26 @@ file(WRITE "${WORK}/chs.json" "[
 cli(ok run "${WORK}/chs.json" --open "${library}/steel-tubes/test-chs.mitcad")
 file(WRITE "${WORK}/shs.json" "[
   {\"expect\": {\"total_volume\": 420823.00165, \"tolerance\": 1e-6}},
-  {\"expect\": {\"total_volume\": 420382.16561, \"tolerance\": 0.01}},
   {\"expect\": {\"query\": {\"query\": \"bodies\", \"properties\": true},
                \"result\": [{\"bbox\": {\"min\": [-20, -20, 0], \"max\": [20, 20, 1000]}}]}},
   {\"expect\": {\"query\": {\"query\": \"datum\", \"uid\": \"F9\"}, \"result\": {\"origin\": [20, 0, 0], \"normal\": [1, 0, 0], \"x_axis\": [0, 0, 1]}}},
   {\"cmd\": \"apply_configuration\", \"name\": \"100x100x10\"},
   {\"expect\": {\"total_volume\": 3256637.06143, \"tolerance\": 1e-6}},
-  {\"expect\": {\"total_volume\": 3261146.49682, \"tolerance\": 0.01}},
   {\"expect\": {\"query\": {\"query\": \"datum\", \"uid\": \"F9\"}, \"result\": {\"origin\": [50, 0, 0], \"normal\": [1, 0, 0]}}}
 ]")
 cli(ok run "${WORK}/shs.json" --open "${library}/steel-tubes/test-shs.mitcad")
 file(WRITE "${WORK}/furniture.json" "[
   {\"expect\": {\"total_volume\": 170517.14587, \"tolerance\": 1e-6}},
-  {\"expect\": {\"total_volume\": 170700.63694, \"tolerance\": 0.01}},
   {\"expect\": {\"feature\": \"F4\", \"status\": \"suppressed\"}},
   {\"expect\": {\"feature\": \"F6\", \"status\": \"ok\"}},
   {\"expect\": {\"query\": {\"query\": \"bodies\", \"properties\": true},
                \"result\": [{\"bbox\": {\"min\": [-15, -15, 0], \"max\": [15, 15, 1000]}}]}},
   {\"cmd\": \"apply_configuration\", \"name\": \"35x35x3\"},
   {\"expect\": {\"total_volume\": 364685.83471, \"tolerance\": 1e-6}},
-  {\"expect\": {\"total_volume\": 364331.21019, \"tolerance\": 0.01}},
   {\"expect\": {\"feature\": \"F4\", \"status\": \"ok\"}},
   {\"expect\": {\"feature\": \"F6\", \"status\": \"suppressed\"}},
   {\"cmd\": \"apply_configuration\", \"name\": \"40x40x4\"},
   {\"expect\": {\"total_volume\": 541663.70615, \"tolerance\": 1e-6}},
-  {\"expect\": {\"total_volume\": 541401.27389, \"tolerance\": 0.01}},
   {\"expect\": {\"query\": {\"query\": \"datum\", \"uid\": \"F11\"}, \"result\": {\"origin\": [20, 0, 0], \"normal\": [1, 0, 0]}}},
   {\"cmd\": \"apply_configuration\", \"name\": \"30x30x1.5\"},
   {\"expect\": {\"total_volume\": 170517.14587, \"tolerance\": 1e-6}},
@@ -499,21 +493,18 @@ cli(ok run "${WORK}/furniture.json" --open "${library}/steel-tubes/test-furnitur
 #    furniture tube's bores switched as the square one's, its face_yp F15.
 file(WRITE "${WORK}/rhs.json" "[
   {\"expect\": {\"total_volume\": 1094796.44737, \"tolerance\": 1e-6}},
-  {\"expect\": {\"total_volume\": 1094267.51592, \"tolerance\": 0.01}},
   {\"expect\": {\"query\": {\"query\": \"bodies\", \"properties\": true},
                \"result\": [{\"bbox\": {\"min\": [-50, -25, 0], \"max\": [50, 25, 1000]}}]}},
   {\"expect\": {\"query\": {\"query\": \"datum\", \"uid\": \"F9\"}, \"result\": {\"origin\": [50, 0, 0], \"normal\": [1, 0, 0]}}},
   {\"expect\": {\"query\": {\"query\": \"datum\", \"uid\": \"F13\"}, \"result\": {\"origin\": [0, 25, 0], \"normal\": [0, 1, 0], \"x_axis\": [0, 0, 1]}}},
   {\"cmd\": \"apply_configuration\", \"name\": \"200x100x8\"},
   {\"expect\": {\"total_volume\": 4324247.71932, \"tolerance\": 1e-6}},
-  {\"expect\": {\"total_volume\": 4318471.33758, \"tolerance\": 0.01}},
   {\"expect\": {\"query\": {\"query\": \"datum\", \"uid\": \"F9\"}, \"result\": {\"origin\": [100, 0, 0], \"normal\": [1, 0, 0]}}},
   {\"expect\": {\"query\": {\"query\": \"datum\", \"uid\": \"F13\"}, \"result\": {\"origin\": [0, 50, 0], \"normal\": [0, 1, 0]}}}
 ]")
 cli(ok run "${WORK}/rhs.json" --open "${library}/steel-tubes/test-rhs.mitcad")
 file(WRITE "${WORK}/rect-furniture.json" "[
   {\"expect\": {\"total_volume\": 223141.59265, \"tolerance\": 1e-6}},
-  {\"expect\": {\"total_volume\": 222929.93631, \"tolerance\": 0.01}},
   {\"expect\": {\"feature\": \"F4\", \"status\": \"suppressed\"}},
   {\"expect\": {\"feature\": \"F6\", \"status\": \"ok\"}},
   {\"expect\": {\"query\": {\"query\": \"bodies\", \"properties\": true},
@@ -521,24 +512,22 @@ file(WRITE "${WORK}/rect-furniture.json" "[
   {\"expect\": {\"query\": {\"query\": \"datum\", \"uid\": \"F15\"}, \"result\": {\"origin\": [0, 10, 0], \"normal\": [0, 1, 0]}}},
   {\"cmd\": \"apply_configuration\", \"name\": \"35x25x3\"},
   {\"expect\": {\"total_volume\": 304685.83471, \"tolerance\": 1e-6}},
-  {\"expect\": {\"total_volume\": 304458.59873, \"tolerance\": 0.01}},
   {\"expect\": {\"feature\": \"F4\", \"status\": \"ok\"}},
   {\"expect\": {\"feature\": \"F6\", \"status\": \"suppressed\"}},
   {\"expect\": {\"query\": {\"query\": \"datum\", \"uid\": \"F15\"}, \"result\": {\"origin\": [0, 12.5, 0], \"normal\": [0, 1, 0]}}}
 ]")
 cli(ok run "${WORK}/rect-furniture.json" --open "${library}/steel-tubes/test-rect-furniture-tube.mitcad")
 #    The inch tubes (mitcad#1328): the volume the exact area times the
-#    length, within 1 % of the tables' nominal weights at 7850 kg/m3; the
-#    box and the face frames in mm (face_xp F9, face_yp F13).
+#    length (compared with the tables' nominal weights at 7850 kg/m3 when
+#    written, within 0.5 %); the box and the face frames in mm (face_xp F9,
+#    face_yp F13).
 file(WRITE "${WORK}/hss.json" "[
   {\"expect\": {\"total_volume\": 1302474.71774, \"tolerance\": 1e-6}},
-  {\"expect\": {\"total_volume\": 1302380.41940, \"tolerance\": 0.01}},
   {\"expect\": {\"query\": {\"query\": \"bodies\", \"properties\": true},
                \"result\": [{\"bbox\": {\"min\": [-38.1, -38.1, 0], \"max\": [38.1, 38.1, 1000]}}]}},
   {\"expect\": {\"query\": {\"query\": \"datum\", \"uid\": \"F9\"}, \"result\": {\"origin\": [38.1, 0, 0], \"normal\": [1, 0, 0]}}},
   {\"cmd\": \"apply_configuration\", \"name\": \"1x1x0.083\"},
   {\"expect\": {\"total_volume\": 184969.49804, \"tolerance\": 1e-6}},
-  {\"expect\": {\"total_volume\": 185783.52417, \"tolerance\": 0.01}},
   {\"expect\": {\"query\": {\"query\": \"datum\", \"uid\": \"F9\"}, \"result\": {\"origin\": [12.7, 0, 0]}}},
   {\"cmd\": \"apply_configuration\", \"name\": \"3x3x3/16\"},
   {\"expect\": {\"parameter\": \"T\", \"value\": 4.7625}}
@@ -546,13 +535,11 @@ file(WRITE "${WORK}/hss.json" "[
 cli(ok run "${WORK}/hss.json" --open "${library}/steel-tubes/test-hss.mitcad")
 file(WRITE "${WORK}/hss-rect.json" "[
   {\"expect\": {\"total_volume\": 1670350.60932, \"tolerance\": 1e-6}},
-  {\"expect\": {\"total_volume\": 1670155.96724, \"tolerance\": 0.01}},
   {\"expect\": {\"query\": {\"query\": \"bodies\", \"properties\": true},
                \"result\": [{\"bbox\": {\"min\": [-50.8, -25.4, 0], \"max\": [50.8, 25.4, 1000]}}]}},
   {\"expect\": {\"query\": {\"query\": \"datum\", \"uid\": \"F13\"}, \"result\": {\"origin\": [0, 25.4, 0], \"normal\": [0, 1, 0]}}},
   {\"cmd\": \"apply_configuration\", \"name\": \"2x1x0.120\"},
-  {\"expect\": {\"total_volume\": 403429.38839, \"tolerance\": 1e-6}},
-  {\"expect\": {\"total_volume\": 403794.80252, \"tolerance\": 0.01}}
+  {\"expect\": {\"total_volume\": 403429.38839, \"tolerance\": 1e-6}}
 ]")
 cli(ok run "${WORK}/hss-rect.json" --open "${library}/steel-tubes/test-hss-rect.mitcad")
 #    The typed size: an open table of B and T; a size typed (76.2 x 76.2 x

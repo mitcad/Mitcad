@@ -66,7 +66,6 @@ type 'Brackets'
 focus-widget publishNotes
 type 'A garden bench.'
 wait-idle
-screenshot ${MITCAD_CLOUD_SHOTS}/publish-library.png
 mark
 button '^Publish$' publishPublish
 wait-log '^Publish to Library: library garden-parts [(]new[)]$' 30
@@ -79,7 +78,6 @@ expect-file '${MITCAD_TEST_WORK}/projects/Libraries/garden-parts/mitcad-library.
 expect-widget-property publishResult text 'Sent Garden Parts 0.1.0 to MitCad Cloud: in review; it is public once a curator approves it.'
 expect-widget-property publishLibrary currentText 'Garden Parts'
 expect-widget-property publishComponentId text 'Id: bench-2'
-screenshot ${MITCAD_CLOUD_SHOTS}/published-library.png
 
 # 3. Git library (advanced): opened, its fields shown; closed again.
 mark

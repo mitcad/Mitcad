@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The design of spatial_loop_profiles.json saved and opened again (mitcad#7383): the features of the 3D sketch's loops keep them, and their panels find each loop again."},
+  {"expect": {"feature": "Extrude1", "status": "ok", "body": "F3.b0", "volume": 2881.405907, "tolerance": 1e-5}},
+  {"expect": {"feature": "Loft1", "status": "ok", "body": "F7.b0", "volume": 9225, "tolerance": 1e-5}},
+  {"expect": {"query": {"query": "spatial_profiles", "profile_curves": [{"sketch": "F1", "curves": ["c13", "c14", "c15"]}]},
+    "result": [{"sketch": "F1", "area": 288.140591}]}}
+]

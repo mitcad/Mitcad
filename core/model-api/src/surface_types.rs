@@ -183,7 +183,7 @@ impl<K: Kernel> SurfaceTypeOps<K> for Document<K> {
         }
         let tolerance = print_tolerance(query.deviation)?;
         let bodies = if query.bodies.is_empty() && query.faces.is_empty() {
-            self.bodies().iter().map(|b| b.uid).collect()
+            self.physical_bodies().iter().map(|b| b.uid).collect()
         } else {
             query.bodies.clone()
         };

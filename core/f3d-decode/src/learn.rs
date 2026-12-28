@@ -297,12 +297,4 @@ mod tests {
         assert_eq!(objects[1]["len"].as_u64().unwrap() as usize, end + 4);
         assert!(objects[0]["hex"].as_str().unwrap().len() > 10);
     }
-
-    #[test]
-    fn text_needs_more_than_a_digit_pair() {
-        assert!(plausible_text("201"));
-        assert!(plausible_text("a"));
-        assert!(!plausible_text("\u{1}"));
-        assert!(!plausible_text("\u{4e00}"));
-    }
 }

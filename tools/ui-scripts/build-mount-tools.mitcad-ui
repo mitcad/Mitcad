@@ -19,7 +19,9 @@
 #   3. Mount Setup: Replace Component with Plate, a component of the design
 #      without a mount setup; OK opens Mount Setup on it: its top face and
 #      its four hole rims picked, Replace replaces the bracket and cuts
-#      the holes again, one mount listed.
+#      the holes again, one mount listed. While the face is asked for the
+#      view shows the replacement alone, 45 degrees to its top face; the
+#      face picked, the camera is where it was (mitcad#7326).
 # Run by tools/ui-build-mount-tools-test.sh (Linux),
 # tools/ui-windows-build-mount-tools-test.ps1 (Windows) and
 # tools/ui-macos-build-mount-tools-test.sh (macOS).
@@ -124,16 +126,28 @@ focus-dialog '^Replace Component$' 20
 qt-choice replaceComponentWith 'Plate'
 wait-log '^Replace Component preview: .* needs its mount setup$' 60
 wait-idle
+capture-view-orientation way
+capture-view-target middle
+capture-view-height height
 focus-dialog '^Replace Component$' 20
+mark
 button '^OK$'
 focus-main
 wait-log '^Replace Component: .* needs its mount setup$' 30
 wait-log '^Command Mount Setup started' 30
+wait-log '^Mount Component: the view goes to O3 for its mount face$' 30
+wait-log '^Mount Component: the view for the mount face: 45[.]0 degrees to its face, ' 30
 wait-idle
+expect-view-angle 1,0,0 45 5
+expect-view-fill 50 70
 mark
-click-pick 'occurrence face F2[.]b0/F2:top in O3 '
+click-logged '^Mount Component: the view for the mount face: .* the face at '
 wait-log '^Inspect Mount Setup: asks: Pick the replacement.s mount holes' 30
+wait-log '^Mount Component: the view goes back to where it was$' 30
 wait-idle
+expect-view-orientation ${way} unchanged
+expect-view-pan ${middle} unchanged
+expect-view-zoom ${height} unchanged
 # Seen from the right the hole walls are edge-on: their rims on the top
 # face, of the replaced occurrence (O3; O2 is the design's own plate).
 mark

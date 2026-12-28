@@ -8,8 +8,9 @@
 # Sourced after ui-test-lib.sh.
 #
 #   timber_library NAME [nail]
-#                         the work folder build/NAME.XXXXXX (WORK, removed
-#                         at the end), the library made and fetched (LIB,
+#                         the work folder NAME.XXXXXX (WORK, removed at the
+#                         end) in TMPDIR, without one in build/, the
+#                         library made and fetched (LIB,
 #                         MITCAD_LIBRARIES_DIR), CLI; with "nail" a ring
 #                         nail too (TIMBER_WOOD: the wood fasteners, 1 or 2)
 #
@@ -56,7 +57,10 @@ design() { # design FILE: the script on stdin saved as a design
 
 timber_library() {
   mkdir -p "$ROOT/build"
-  WORK=$(mktemp -d "$ROOT/build/$1.XXXXXX")
+  # Not in the build folder, which a node reaches over the network
+  # (mitcad#7444). macOS sets TMPDIR with a trailing slash.
+  local parent=${TMPDIR:-$ROOT/build}
+  WORK=$(mktemp -d "${parent%/}/$1.XXXXXX") || exit 2
   trap 'ui_cleanup; rm -rf "$WORK"' EXIT
   export MITCAD_LIBRARIES_DIR=$WORK/cache
   LIB=$WORK/test-timber
@@ -152,12 +156,18 @@ mid_view() {
   read -r _ _ vx vy vw vh <<< "$area"
   xdotool mousemove $((X + (vx + vw / 2) * UI_SCALE)) $((Y + (vy + vh / 2) * UI_SCALE))
 }
+# a_moment: how long the checks below wait for what must not come: a few
+# lengths of the command's timers (its preview's 150 ms, its refinement's
+# 250 ms; app/framework/CommandSession.cpp), then the sync key's answer.
+a_moment() {
+  sleep 0.6
+  ui_sync
+}
 # no_inspect CMD DESCRIPTION: a moment after the mouse moved, no "Inspect
 # CMD:" line since the mark: the hover runs no placement and no inspection
 # (mitcad#508).
 no_inspect() {
-  sleep 1.5
-  ui_sync
+  a_moment
   ! tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Inspect $1: " ||
     ui_fail "$2: $(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Inspect $1: " | head -1)"
   echo "ok   $2"
@@ -169,8 +179,7 @@ last_end_a() { grep -F "Inspect $1: " "$UI_LOG" | tail -1 | sed -n 's/.*; end A 
 # TEXT" line since the mark: nothing previewed at the default place on top
 # of what was just placed (mitcad#513).
 no_ghost() {
-  sleep 1.5
-  ui_sync
+  a_moment
   ! tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Inspect $1: $2" ||
     ui_fail "$3: $(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Inspect $1: $2" | head -1)"
   echo "ok   $3"
@@ -191,8 +200,7 @@ moved_once() {
     sleep 0.2
   done
   # A moment more: a preview still following the mouse would add places.
-  sleep 1
-  ui_sync
+  a_moment
   places=$(end_a_since "$1")
   [ -n "$places" ] || ui_fail "$3: no 'Inspect $1:' line with end A since the mark"
   [ "$(printf '%s\n' "$places" | wc -l)" -eq 1 ] || ui_fail "$3: end A at more than one place: $(tr '\n' ' ' <<< "$places")"
@@ -204,12 +212,6 @@ moved_once() {
 new_bodies() {
   tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n 's/^New body .* (\(F[0-9]*\.b[0-9]*\)): volume.*/\1/p' |
     LC_ALL=C sort -u | tr '\n' ' '
-}
-# largest_body: the body of the largest volume made since the mark (a
-# wall's plate).
-largest_body() {
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n -E 's/^New body .* \((F[0-9]+\.b[0-9]+)\): volume ([0-9.]+) mm3$/\2 \1/p' |
-    sort -g | tail -1 | cut -d' ' -f2
 }
 # largest_bodies: every body of the largest volume made since the mark (a
 # wall's two plates), separated by spaces.
@@ -333,12 +335,20 @@ no_fasteners() {
 # (600), butting and without fasteners unless they say so
 # (core/model-api/src/reference/build.md, "BUILD: timber frames"). @LEAD1@ in
 # them is Wall 1's lead, for a wall that joins it (each wall is a run of its
-# own, as its fields name what the one before made). wall_bodies gives Wall
-# 1's bodies.
+# own, as its fields name what the one before made). With WALL_HOST=NAME
+# before it the walls go into a component of that name, made first and
+# active, as they do in a new design's Component1; else into the root.
+# wall_bodies gives a wall's bodies.
 wall_design() {
   local name=$1 n=0 lead="" fields out
   local -a open=()
   shift
+  if [ -n "${WALL_HOST:-}" ]; then
+    printf '[{"cmd": "create_component", "name": "%s"}]\n' "$WALL_HOST" > "$WORK/$name.host.json"
+    "$CLI" run "$WORK/$name.host.json" --save "$WORK/$name.host.mitcad" > "$WORK/cli.log" 2>&1 ||
+      { cat "$WORK/cli.log"; ui_fail "mitcad-cli: $WALL_HOST of $name"; }
+    open=(--open "$WORK/$name.host.mitcad")
+  fi
   printf '{"query": "bodies", "volumes": true}\n' > "$WORK/bodies-query.json"
   for fields in "$@"; do
     n=$((n + 1))
@@ -355,10 +365,11 @@ wall_design() {
   done
   cp "$out.mitcad" "$WORK/$name.mitcad" && cp "$out.bodies" "$WORK/$name.bodies" || ui_fail "no design $name"
 }
-# wall_bodies NAME all|studs|largest: the bodies of wall_design's Wall 1 as
-# the design has them at the end, separated by spaces: all of them, its
-# 2304 mm studs (stud_bodies' volume), or those of the largest volume (its
-# plates; its top plate when a door cuts the bottom one).
+# wall_bodies NAME all|studs|largest [N]: the bodies of wall_design's Wall N
+# (1 when left out) as the design has them at the end, separated by spaces:
+# all of them, its 2304 mm studs (stud_bodies' volume), or those of the
+# largest volume (its plates; its top plate when a door cuts the bottom
+# one).
 wall_bodies() {
   local bodies
   bodies=$(python3 -I -c '
@@ -368,8 +379,8 @@ bodies = [(b["uid"], b["volume"]) for b in json.load(open(sys.argv[2])) if b.get
 largest = max((v for _, v in bodies), default=0)
 keep = {"all": lambda v: True, "studs": lambda v: abs(v - 10838016) < 1, "largest": lambda v: abs(v - largest) < 1}
 print(" ".join(uid for uid, v in bodies if keep[sys.argv[3]](v)))
-' "$WORK/$1.wall1.answers" "$WORK/$1.bodies" "$2")
-  [ -n "$bodies" ] || ui_fail "no bodies ($2) of Wall 1 in $1"
+' "$WORK/$1.wall${3:-1}.answers" "$WORK/$1.bodies" "$2")
+  [ -n "$bodies" ] || ui_fail "no bodies ($2) of Wall ${3:-1} in $1"
   echo "$bodies"
 }
 

@@ -207,6 +207,17 @@ fn a_gear_pair_whose_boxes_meet_drags_through_as_one_step() {
     let wheel = rig.value(rig.wheel_joint, Motion::Rz);
     assert!(near(knob.abs(), 0.5, 1e-3), "{knob}");
     assert!(near(wheel, -2.0 * knob, 1e-6), "{knob} {wheel}");
+    // The grabbed point of the knob (its own coordinates) went to the
+    // target: the knob turned the way it was pulled.
+    let grabbed = rig
+        .doc
+        .placement(rig.knob)
+        .unwrap()
+        .apply_point([10.0, 5.0, 2.5]);
+    assert!(
+        (0..3).all(|i| near(grabbed[i], target[i], 5e-3)),
+        "{grabbed:?}, not {target:?}"
+    );
     assert_eq!(rig.doc.undo_label(), Some("Drag Knob:1"));
     rig.doc.undo();
     assert!(near(rig.value(rig.knob_joint, Motion::Rz), 0.0, 1e-9));

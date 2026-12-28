@@ -460,6 +460,10 @@ pub struct CoilSpec {
     pub position: CoilPosition,
     pub size: f64,
     pub ends: [f64; 4],
+    /// Each side face also named as it was before the coil was built in
+    /// pieces of a third of a turn (`side0_whole`, mitcad#7056): for a coil
+    /// saved without the choice, whose references may mean the whole faces.
+    pub whole_names: bool,
 }
 
 /// Where the thickness of a rib or a web lies: both ways from its curves,

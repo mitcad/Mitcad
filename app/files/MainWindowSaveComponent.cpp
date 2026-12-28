@@ -39,6 +39,7 @@
 #include "../framework/Json.hpp"
 #include "../projects/ProjectPicker.hpp"
 #include "FileDialogs.hpp"
+#include "LeftOutWings.hpp"
 #include "NewDesignPreset.hpp"
 #include "OwnDesignPresets.hpp"
 #include "Projects.hpp"
@@ -152,7 +153,8 @@ std::optional<OutsideSaveChoice> askOutsideSave(QWidget* parent, const QString& 
                             .arg(logName, logname::file(name),
                                  inProject ? QStringLiteral("project") : QStringLiteral("folder"),
                                  intoLabel, thereLabel, messageIconName(box));
-  qDebug().noquote() << QStringLiteral("%1 outside the project text: %2 %3").arg(logName, text, more);
+  qDebug().noquote() << QStringLiteral("%1 outside the project text: %2 %3")
+                            .arg(logName, logname::text(text), logname::text(more));
   prepareModal(&box);
   execDialog(&box);
   std::optional<OutsideSaveChoice> chosen;
@@ -220,7 +222,7 @@ void MainWindow::saveComponentAsDesign(const QString& component, const QString& 
                     {QStringLiteral("component"), component}})
                  .toObject();
   } catch (const rust::Error& error) {
-    qInfo().noquote() << QStringLiteral("Save Component as Design refused: %1").arg(modelText(error));
+    qInfo().noquote() << QStringLiteral("Save Component as Design refused: %1").arg(logname::text(modelText(error)));
     sheetWarning(this, tr("Save Component as Design"),
                  tr("Could not save the component as a design: it is no longer in the design."));
     return;
@@ -229,7 +231,7 @@ void MainWindow::saveComponentAsDesign(const QString& component, const QString& 
   const QString blocked = listed.value(QStringLiteral("blocked")).toString();
   if (listed.isEmpty() || !blocked.isEmpty()) {
     const QString why = blocked.isEmpty() ? m_lastError : blocked;
-    qDebug().noquote() << QStringLiteral("Save Component as Design blocked: %1").arg(why);
+    qDebug().noquote() << QStringLiteral("Save Component as Design blocked: %1").arg(logname::text(why));
     sheetWarning(this, tr("Save Component as Design"), tr("Could not save %1 as a design: %2").arg(shown, why));
     return;
   }
@@ -360,7 +362,7 @@ QString MainWindow::askComponentDesignFile(const QString& title, const QString& 
                            {QStringLiteral("path"), absolute},
                            {QStringLiteral("base"), base}});
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("%1: the link not checked: %2").arg(logName, errorText(e));
+      qWarning().noquote() << QStringLiteral("%1: the link not checked: %2").arg(logName, logname::text(errorText(e)));
     }
     const QString folder = check.value(QStringLiteral("folder")).toString();
     if (check.value(QStringLiteral("followed")) == QJsonValue(false) && !folder.isEmpty()) {
@@ -423,7 +425,7 @@ bool MainWindow::newComponentInOwnFile(const QString& requested, bool editAfter)
       names << value.toObject().value(QStringLiteral("name")).toString();
     }
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("%1: the components not read: %2").arg(logName, errorText(e));
+    qWarning().noquote() << QStringLiteral("%1: the components not read: %2").arg(logName, logname::text(errorText(e)));
   }
   QString name = requested.trimmed();
   if (name.isEmpty()) {
@@ -497,7 +499,7 @@ bool MainWindow::newComponentInOwnFile(const QString& requested, bool editAfter)
     takeBack(steps);
     refreshScene();
     qDebug().noquote() << QStringLiteral("%1: not written, taken back: %2")
-                              .arg(logName, QString(error).replace(QLatin1Char('\n'), QLatin1Char(' ')));
+                              .arg(logName, logname::text(QString(error).replace(QLatin1Char('\n'), QLatin1Char(' '))));
     sheetCritical(this, title,
                   tr("Could not save %1 as %2:\n%3").arg(name, QDir::toNativeSeparators(absolute), error));
     return false;
@@ -573,7 +575,7 @@ void MainWindow::saveAsSingleBody(const QString& occurrence, const QString& name
                             : plan.value(QStringLiteral("name")).toString(name);
   const QString blocked = plan.value(QStringLiteral("blocked")).toString();
   if (!blocked.isEmpty()) {
-    qDebug().noquote() << QStringLiteral("Save as Single Body blocked: %1").arg(blocked);
+    qDebug().noquote() << QStringLiteral("Save as Single Body blocked: %1").arg(logname::text(blocked));
     sheetWarning(this, title, tr("Nothing was saved: %1").arg(blocked));
     return;
   }
@@ -640,6 +642,11 @@ void MainWindow::saveAsSingleBody(const QString& occurrence, const QString& name
   if (leftOut > 0) {
     status += QLatin1Char(' ') +
               tr("%n surface or mesh body(s) left out: only solid bodies go into the single body.", nullptr, leftOut);
+    problem = true;
+  }
+  for (const QString& wing : leftOutWings(result.value(QStringLiteral("left_out")).toArray())) {
+    qInfo().noquote() << QStringLiteral("Save as Single Body: %1").arg(wing);
+    status += QLatin1Char(' ') + wing; // mitcad#7196
     problem = true;
   }
   if (project) {

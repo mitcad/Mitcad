@@ -6,9 +6,8 @@
 # Basic ▸ an appearance for bodies and the root, a long material name shown
 # in full in the Materials window's list, General's list of a material's
 # appearances with Add… (the appearance library's popover), Make Default
-# and Remove) through the Qt frontend in the
-# macOS VM, in the light and the dark appearance; the pictures stay in the
-# output folder.
+# and Remove) through the Qt frontend in the macOS VM, light as on
+# Windows; the pictures stay in the output folder.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"
@@ -25,11 +24,9 @@ mkdir -p "$UI_OUT/files"
 }
 export MITCAD_PRINT_LIBRARY_DIR=$UI_OUT/files/print-library
 export MITCAD_TEST_WORK=$UI_OUT/files
-for scheme in light dark; do
-  MITCAD_TEST_COLOR_SCHEME=$scheme MITCAD_TEST_STEP_MS=70 MITCAD_TEST_SETTLE_MS=150 \
-    MITCAD_TEST_INPUT=$here/ui-scripts/filament-appearance.mitcad-ui \
-    ui_run_app "$scheme" --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$UI_OUT/files/appearance.mitcad"
-  ui_expect_log 'TestDriver: done' "$scheme: Material ▸ material ▸ appearance and the Materials window's appearances passed"
-  ui_expect_no_log '^TestDriver: FAIL' "$scheme: no failed driver assertion"
-  [ "$UI_FAILURES" = 0 ] || exit 1
-done
+MITCAD_TEST_COLOR_SCHEME=light MITCAD_TEST_STEP_MS=70 MITCAD_TEST_SETTLE_MS=150 \
+  MITCAD_TEST_INPUT=$here/ui-scripts/filament-appearance.mitcad-ui \
+  ui_run_app light --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$UI_OUT/files/appearance.mitcad"
+ui_expect_log 'TestDriver: done' "Material ▸ material ▸ appearance and the Materials window's appearances passed"
+ui_expect_no_log '^TestDriver: FAIL' "no failed driver assertion"
+[ "$UI_FAILURES" = 0 ] || exit 1

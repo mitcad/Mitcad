@@ -47,9 +47,11 @@
 //! design) updates everything in place: bodies, placements, grounding,
 //! joints (whose uids stay, so a flexible occurrence keeps its own values
 //! of them, within their new limits), new components, occurrences and
-//! joints come in, and those the design no longer has go. A part gone
-//! that a feature of this design uses (a joint of the parent on it) stays
-//! where it was, with its saved bodies and a message; a flexible
+//! joints come in, and those the design no longer has go. The joints and
+//! the other relationships take their names there with their definitions,
+//! unless they were renamed here (mitcad#7367, `linked_feature_names.rs`).
+//! A part gone that a feature of this design uses (a joint of the parent on
+//! it) stays where it was, with its saved bodies and a message; a flexible
 //! occurrence's own values of a joint gone are dropped with a message.
 //! The design's components and occurrences are followed by their numbers
 //! there, which it gives to no others once a file has had them, also after
@@ -85,6 +87,7 @@ use super::board_link::board_properties;
 use super::copy::CopySource;
 use super::linked_looks::SourceLook;
 use super::mounts::SourceMount;
+use super::unbuilt_bodies::{UnbuiltRoot, unbuilt_root_bodies};
 use super::{ComponentCopy, DocState, Document, ModelError, invalid};
 use crate::assembly::{
     Assembly, ExternalLink, Flex, Instance, LinkPart, LinkTop, LinkTree, LinkedComponent,
@@ -106,7 +109,9 @@ use crate::transform::Transform;
 /// mount frames, its components, occurrences and joints.
 pub(super) struct TreeRead {
     /// The root's own visible bodies, in its coordinates, and what the
-    /// design gives each (mitcad#1921).
+    /// design gives each (mitcad#1921). Among them the saved shapes of the
+    /// chosen ones whose features failed, which it gives nothing now
+    /// (mitcad#7200, [`TreeRead::kept_root`]).
     pub root: Vec<BaseBody>,
     pub root_looks: Vec<SourceLook>,
     /// The design's mount frames (mitcad#525), as a flat link has them.
@@ -120,9 +125,28 @@ pub(super) struct TreeRead {
     /// component, its components those placed in it.
     pub top: Option<LinkTop>,
     /// The purchased items the linked component lists per placement
-    /// (mitcad#2941): the design's root's (and its one component's), none
-    /// for chosen parts.
-    pub root_purchased: Vec<super::PurchasedRow>,
+    /// (mitcad#2941) and its flow data (mitcad#7193): the design's root's
+    /// (and its one component's), none for chosen parts.
+    pub root_given: super::given_facts::GivenFacts,
+}
+
+impl TreeRead {
+    /// The numbers of the root's bodies that are saved shapes: those of the
+    /// chosen parts whose features failed (mitcad#7200).
+    fn kept_root(&self) -> BTreeSet<u32> {
+        let gone: BTreeSet<String> = self
+            .parts
+            .iter()
+            .flatten()
+            .filter(|part| part.gone)
+            .filter_map(|part| part.body.map(|body| body.to_string()))
+            .collect();
+        self.root
+            .iter()
+            .filter(|b| b.source.as_ref().is_some_and(|s| gone.contains(&s.body)))
+            .filter_map(|b| b.number)
+            .collect()
+    }
 }
 
 /// A component of the design placed in it, with its own visible bodies in
@@ -140,8 +164,9 @@ pub(super) struct ReadComponent {
     /// design file's.
     pub properties: Vec<crate::properties::PropertyGroup>,
     /// The purchased items it lists per placement in the design
-    /// (mitcad#2941), which the component made for it keeps.
-    pub purchased: Vec<super::PurchasedRow>,
+    /// (mitcad#2941) and its flow data (mitcad#7193), which the component
+    /// made for it keeps.
+    pub given: super::given_facts::GivenFacts,
 }
 
 /// An occurrence of the design: where the design places it at its marker.
@@ -471,10 +496,15 @@ pub(super) fn rest_pose<K: Kernel>(
 }
 
 /// Resolved part names for the picker and a message for each missing part.
+/// A chosen body of the root that the design shows and whose feature failed
+/// (`unbuilt`, mitcad#7200) has none: `Document::unbuilt_lines` names it. It
+/// is `gone` only for its saved shape to stay; one the design hides brings
+/// nothing, as any hidden body.
 fn tree_parts(
     assembly: &Assembly,
     root_bodies: &[BodyUid],
     names: &BTreeMap<BodyUid, String>,
+    unbuilt: &BTreeMap<BodyUid, UnbuiltRoot>,
     file: &str,
     chosen: Option<&[LinkPart]>,
 ) -> (Option<Vec<LinkPart>>, Vec<String>) {
@@ -484,8 +514,15 @@ fn tree_parts(
             .iter()
             .cloned()
             .map(|mut part| {
+                let failed = part
+                    .body
+                    .filter(|_| part.occurrence.is_empty())
+                    .and_then(|body| unbuilt.get(&body));
                 part.gone = !super::link_parts::part_in(assembly, root_bodies, &part);
-                if !part.gone {
+                if let Some(root) = failed {
+                    part.gone = root.shown;
+                    part.name.clone_from(&root.name);
+                } else if !part.gone {
                     part.name = part.body.map_or_else(
                         || assembly.path_name(&part.occurrence),
                         |body| names.get(&body).cloned().unwrap_or_default(),
@@ -1131,6 +1168,9 @@ impl<K: Kernel> Document<K> {
         let names = super::display_names(source, &result);
         // What its copies were made from, for their looks (mitcad#3623).
         let made = super::made_from::made_from_map(&result);
+        // And the materials its Wing Structures give (mitcad#7196).
+        let with_materials = super::wing_structures::with_materials(source, &result);
+        let source: &DocState = &with_materials;
         let a = source.assembly.at_placements(&result.placements);
         let root_bodies: Vec<_> = result
             .owners
@@ -1138,7 +1178,12 @@ impl<K: Kernel> Document<K> {
             .filter(|(_, c)| c.is_root())
             .map(|(body, _)| *body)
             .collect();
-        let (parts, mut messages) = tree_parts(&a, &root_bodies, &names, path, chosen);
+        let unbuilt = if chosen.is_some() {
+            unbuilt_root_bodies(source, &result)
+        } else {
+            BTreeMap::new()
+        };
+        let (parts, mut messages) = tree_parts(&a, &root_bodies, &names, &unbuilt, path, chosen);
         messages.extend(rest_line);
         let envelope_body = |component, body| {
             a.component(component)
@@ -1175,8 +1220,25 @@ impl<K: Kernel> Document<K> {
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
+        // Those of them whose features failed (mitcad#7200) keep their saved
+        // shapes, each with its face count.
+        let mut saved_root = Vec::new();
+        for (uid, _) in unbuilt.iter().filter(|(uid, root)| {
+            let chosen = |part: &LinkPart| part.body == Some(**uid);
+            root.shown && parts.iter().flatten().any(chosen)
+        }) {
+            let from = uid.to_string();
+            let saved = before_root
+                .iter()
+                .find(|b| b.source.as_ref().is_some_and(|s| s.body == from));
+            if let Some(body) = saved {
+                saved_root.push((*uid, body.clone(), self.saved_faces(body)?));
+            }
+        }
         // The bodies' cosmetic threads (mitcad#6575).
         let threads = self.design_threads(source, &result);
+        // And how those with an accepted overlap lie (mitcad#7242).
+        let accepted = source.overlap_bodies();
         // A component's own visible bodies, in its coordinates.
         let own =
             |selected: &SelectedComponent| -> Result<(Vec<BaseBody>, Vec<SourceLook>), ModelError> {
@@ -1184,7 +1246,9 @@ impl<K: Kernel> Document<K> {
                 let mut bodies = Vec::new();
                 let mut looks = Vec::new();
                 let mut numbers = Vec::new();
+                let mut uids = Vec::new();
                 let mut sources = Vec::new();
+                let mut wings = Vec::new();
                 let mut number = 0;
                 let mut first_face = Some(0u32);
                 for body in &result.bodies_of(c) {
@@ -1233,25 +1297,50 @@ impl<K: Kernel> Document<K> {
                     looks.push(super::linked_looks::whole_look(
                         kernel,
                         source,
+                        &result,
                         &made,
                         &instance,
                         &shape.value,
                         origin,
                     ));
                     // Its faces' names there (mitcad#3643).
-                    sources.push(super::linked_faces::linked_source(
+                    let mut linked = super::linked_faces::linked_source(
                         kernel,
                         body.to_string(),
                         &shape.value,
                         // Its threads, in its component (mitcad#6575).
                         &|names| threads.recorded(*body, &Transform::IDENTITY, names),
+                    );
+                    if let Some(linked) = &mut linked {
+                        linked.made_at =
+                            source.overlap_made_at(&result, &accepted, *body, &Transform::IDENTITY);
+                    }
+                    sources.push(linked);
+                    wings.push(super::wing_structures::wing_mark(
+                        source,
+                        &result,
+                        *body,
+                        &selected.example,
                     ));
                     numbers.push(index);
+                    uids.push(*body);
                 }
                 let mut bodies = self.base_bodies(&bodies)?;
                 // Each records where its faces come from (mitcad#3643).
                 super::linked_faces::give_sources(&mut bodies, sources);
+                super::wing_structures::mark_wings(&mut bodies, wings);
                 if c.is_root() && parts.is_some() {
+                    // The saved ones where the design has them, in the
+                    // order of their ids as the others.
+                    for (uid, body, faces) in &saved_root {
+                        let at = uids.partition_point(|other| other < uid);
+                        uids.insert(at, *uid);
+                        numbers.insert(
+                            at,
+                            (body.number.unwrap_or(0), body.first_face, Some(*faces)),
+                        );
+                        bodies.insert(at, body.clone());
+                    }
                     // By their places, a body the link held keeping its
                     // number (mitcad#3958: a preset that hides or
                     // suppresses another body renumbers nothing).
@@ -1278,7 +1367,7 @@ impl<K: Kernel> Document<K> {
                     bodies,
                     looks,
                     properties: board_properties(source, c.uid),
-                    purchased: source.purchased_rows_of(c.uid),
+                    given: source.facts_of(c.uid),
                 });
             }
         }
@@ -1453,10 +1542,10 @@ impl<K: Kernel> Document<K> {
         // The design's own purchased items, with its one component's when
         // it stands for that (mitcad#2941); chosen parts list those of the
         // components chosen only.
-        let root_purchased = if parts.is_some() {
-            Vec::new()
+        let root_given = if parts.is_some() {
+            Default::default()
         } else {
-            source.inserted_purchased_rows(top.map_or(ComponentUid::ROOT, |t| t.component))
+            source.inserted_facts(top.map_or(ComponentUid::ROOT, |t| t.component))
         };
         Ok(TreeRead {
             root,
@@ -1468,7 +1557,7 @@ impl<K: Kernel> Document<K> {
             parts,
             messages,
             top: top.copied(),
-            root_purchased,
+            root_given,
         })
     }
 }
@@ -1557,7 +1646,7 @@ impl DocState {
         };
         // The design's own purchased items (mitcad#2941).
         if let Some(c) = self.assembly.component_mut(made) {
-            c.purchased = read.root_purchased.clone();
+            c.take_given(read.root_given.clone());
         }
         let mut placed = PlacedTree::new(made);
         for c in &read.components {
@@ -1589,6 +1678,7 @@ impl DocState {
             tree.features.push(LinkedFeature {
                 source: f.source,
                 feature,
+                name: self.entry(feature).map(|e| e.name.clone()),
             });
         }
         self.take_inner_flex(read, &placed);
@@ -1666,7 +1756,7 @@ impl DocState {
         self.follow_board_properties(component, &c.properties);
         // Its purchased items in the design (mitcad#2941).
         if let Some(def) = self.assembly.component_mut(component) {
-            def.purchased = c.purchased.clone();
+            def.take_given(c.given.clone());
         }
         Ok(LinkedComponent {
             source: c.source,
@@ -1774,12 +1864,15 @@ impl DocState {
 
     /// A base feature of the tree takes new bodies, with what the design
     /// gives them (mitcad#1921) and their names there (mitcad#3623; not an
-    /// envelope's, read without looks).
+    /// envelope's, read without looks). Those numbered in `kept` are saved
+    /// shapes and keep what they have (mitcad#7200); `looks` has none of
+    /// them.
     fn set_tree_bodies(
         &mut self,
         feature: FeatureUid,
         mut bodies: Vec<BaseBody>,
         looks: &[SourceLook],
+        kept: &BTreeSet<u32>,
     ) -> Result<(), ModelError> {
         let position = self.require(feature)?;
         let mut entry = (*self.features[position]).clone();
@@ -1790,11 +1883,14 @@ impl DocState {
             if !looks.is_empty() {
                 super::linked_numbers::keep_source_numbers(&base.bodies, &mut bodies, &mut looks);
             }
-            let looks = looks.as_slice();
-            self.give_linked_looks(feature, &base.bodies, &mut bodies, looks);
-            if !looks.is_empty() {
-                self.give_linked_names(feature, &base.bodies, &bodies);
-            }
+            super::link_parts::give_chosen_looks(
+                self,
+                feature,
+                &base.bodies,
+                &mut bodies,
+                &looks,
+                kept,
+            );
             base.bodies = bodies;
             base.linked_tree = true;
         }
@@ -2294,7 +2390,8 @@ impl DocState {
         let prior_assembly = self.assembly.clone();
         // The root's own bodies (its mount frames once the components are
         // placed, mitcad#4955).
-        self.set_tree_bodies(link.feature, read.root.clone(), &read.root_looks)?;
+        let kept = read.kept_root();
+        self.set_tree_bodies(link.feature, read.root.clone(), &read.root_looks, &kept)?;
         // A board's bodies keep the names its design gives them
         // (mitcad#3006).
         if link.board.is_some() {
@@ -2302,10 +2399,10 @@ impl DocState {
         }
         // The design's own purchased items now (mitcad#2941).
         if let Some(c) = self.assembly.component_mut(made) {
-            c.purchased = read.root_purchased.clone();
+            c.take_given(read.root_given.clone());
         }
         for (feature, bodies) in envelopes {
-            self.set_tree_bodies(feature, bodies, &[])?;
+            self.set_tree_bodies(feature, bodies, &[], &BTreeSet::new())?;
         }
 
         // The components: taken again, or new.
@@ -2325,7 +2422,7 @@ impl DocState {
                 Some(i) => {
                     let (component, feature) =
                         (tree.components[i].component, tree.components[i].feature);
-                    self.set_tree_bodies(feature, c.bodies.clone(), &c.looks)?;
+                    self.set_tree_bodies(feature, c.bodies.clone(), &c.looks, &BTreeSet::new())?;
                     self.follow_board_properties(component, &c.properties);
                     // Renamed in the design: renamed here.
                     if tree.components[i].name != c.name {
@@ -2336,7 +2433,7 @@ impl DocState {
                     }
                     // Its purchased items in the design now (mitcad#2941).
                     if let Some(def) = self.assembly.component_mut(component) {
-                        def.purchased = c.purchased.clone();
+                        def.take_given(c.given.clone());
                     }
                     self.assembly.set_policy(component, c.policy);
                     tree.components[i].name = c.name.clone();
@@ -2466,11 +2563,14 @@ impl DocState {
                             e.component == component && e.def.type_name() == def.type_name()
                         })
                 })
-                .map(|row| row.feature);
+                .cloned();
+            // The name goes with the definition (mitcad#7367).
+            let mut named = None;
             let feature = match same {
-                Some(uid) => {
-                    self.edit_feature(uid, &def)?;
-                    uid
+                Some(row) => {
+                    named = Some(self.follow_feature_name(&row, row.feature, &f.name)?);
+                    self.edit_feature(row.feature, &def)?;
+                    row.feature
                 }
                 None => {
                     let feature = self.add_tree_feature(f, component, &def)?;
@@ -2505,11 +2605,20 @@ impl DocState {
                         .is_some_and(|e| Some(e.component) == owner)
             }) && old.feature != feature
             {
+                // It takes the place of one that may have been renamed here.
+                named = Some(self.follow_feature_name(old, feature, &f.name)?);
                 replacements.entry(old.feature).or_default().push(feature);
+            }
+            if let Some(old) = named.as_ref().and_then(|n| n.replaced.as_ref()) {
+                messages.push(self.replaced_name_line(made, old, &f.name, &file));
             }
             kept.push(LinkedFeature {
                 source: f.source,
                 feature,
+                name: match named {
+                    Some(named) => Some(named.given),
+                    None => self.entry(feature).map(|e| e.name.clone()),
+                },
             });
         }
         let gone: BTreeSet<FeatureUid> = tree
@@ -2630,10 +2739,10 @@ impl DocState {
         // design uses stay where they are, with their saved bodies and a
         // line; the others go, with the components no longer placed.
         // A part the design no longer has lists none of its purchased
-        // items (mitcad#2941).
+        // items (mitcad#2941) and has none of its flow data.
         for record in tree.components.iter().filter(|t| t.gone) {
             if let Some(def) = self.assembly.component_mut(record.component) {
-                def.purchased.clear();
+                def.take_given(Default::default());
             }
         }
         let used = self.used_outside(&tree, made);

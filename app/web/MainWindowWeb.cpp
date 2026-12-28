@@ -88,7 +88,8 @@ NewestVersion newestVersion(const Project& project, const QString& path) {
             QDateTime::fromSecsSinceEpoch(newest.value(QStringLiteral("time")).toInteger()).toUTC(),
             newest.value(QStringLiteral("blob")).toString()};
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Web viewer: no history of %1: %2").arg(path, errorText(e));
+    qWarning().noquote() << QStringLiteral("Web viewer: no history of %1: %2")
+                                .arg(logname::file(path), logname::text(errorText(e)));
     return {};
   }
 }
@@ -187,7 +188,7 @@ void MainWindow::writeWebViewer(bool turnOn) {
       newest[static_cast<std::size_t>(i)] = newestVersion(*project, QDir(root).filePath(designs[i]));
     }
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Web viewer: %1: %2").arg(root, errorText(e));
+    qWarning().noquote() << QStringLiteral("Web viewer: %1: %2").arg(logname::file(root), logname::text(errorText(e)));
   }
   // The pages, from the files as saved, on the worker (each design is
   // loaded and computed without a window); Cancel stops between designs.
@@ -212,7 +213,7 @@ void MainWindow::writeWebViewer(bool turnOn) {
   }
   if (!done) {
     qInfo().noquote() << QStringLiteral("Web viewer: %1")
-                             .arg(failure.isEmpty() ? QStringLiteral("cancelled") : failure);
+                             .arg(failure.isEmpty() ? QStringLiteral("cancelled") : logname::text(failure));
     if (failure.isEmpty()) {
       showHint(tr("%1 canceled: nothing recorded.").arg(title));
     } else {
@@ -228,12 +229,13 @@ void MainWindow::writeWebViewer(bool turnOn) {
     const NewestVersion& version = newest[static_cast<std::size_t>(i)];
     if (!page.ok) {
       qWarning().noquote() << QStringLiteral("Web viewer: could not write the page of %1: %2")
-                                  .arg(logname::file(designs[i]), page.error);
+                                  .arg(logname::file(designs[i]), logname::text(page.error));
       failed << QStringLiteral("%1: %2").arg(designs[i], page.error);
       continue;
     }
     for (const QString& warning : page.warnings) {
-      qWarning().noquote() << QStringLiteral("Web viewer: %1: %2").arg(logname::file(designs[i]), warning);
+      qWarning().noquote() << QStringLiteral("Web viewer: %1: %2")
+                                  .arg(logname::file(designs[i]), logname::text(warning));
     }
     web::DesignCard card;
     card.name = QFileInfo(designs[i]).completeBaseName();
@@ -247,14 +249,14 @@ void MainWindow::writeWebViewer(bool turnOn) {
       paths << QDir(folder).filePath(card.thumbnailFile());
     }
     qInfo().noquote() << QStringLiteral("Web viewer: page of %1: %2 (%3 bytes%4)")
-                             .arg(logname::file(designs[i]), card.page())
+                             .arg(logname::file(designs[i]), logname::file(card.page()))
                              .arg(page.bytes)
                              .arg(card.thumbnail ? QStringLiteral(", thumbnail") : QString());
     cards.push_back(card);
   }
   const web::FolderUpdate update = web::writeIndex(folder, name, cards);
   if (!update.error.isEmpty()) {
-    qWarning().noquote() << QStringLiteral("Web viewer: %1").arg(update.error);
+    qWarning().noquote() << QStringLiteral("Web viewer: %1").arg(logname::text(update.error));
     sheetWarning(this, title, tr("Could not write the web viewer of %1: %2").arg(name, update.error));
     return;
   }
@@ -307,17 +309,17 @@ QString MainWindow::recordWebViewer(const QString& root, QJsonObject command, co
     command.insert(QStringLiteral("author"), *author);
     answer = vcsCommand(*project, command);
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Web viewer: not recorded: %1").arg(errorText(e));
+    qWarning().noquote() << QStringLiteral("Web viewer: not recorded: %1").arg(logname::text(errorText(e)));
     sheetWarning(this, title, tr("The web viewer is written, but it could not be recorded as a version:\n%1")
                                   .arg(errorText(e)));
     return {};
   }
   for (const QJsonValue& warning : answer.value(QStringLiteral("warnings")).toArray()) {
-    qWarning().noquote() << QStringLiteral("Version warning: %1").arg(warning.toString());
+    qWarning().noquote() << QStringLiteral("Version warning: %1").arg(logname::text(warning.toString()));
   }
   const QString skipped = answer.value(QStringLiteral("skipped")).toString();
   if (!skipped.isEmpty()) {
-    qWarning().noquote() << QStringLiteral("Web viewer: not recorded: %1").arg(skipped);
+    qWarning().noquote() << QStringLiteral("Web viewer: not recorded: %1").arg(logname::text(skipped));
     return {};
   }
   const QString commit = answer.value(QStringLiteral("commit")).toString();
@@ -334,7 +336,7 @@ QString MainWindow::recordWebViewer(const QString& root, QJsonObject command, co
 // Save
 
 QStringList MainWindow::webViewerOnSave(const Project& project, const QString& path, const QString& author,
-                                        bool renamed) {
+                                        bool renamed, const QImage& shown) {
   QString root;
   QJsonObject status;
   try {
@@ -342,7 +344,7 @@ QStringList MainWindow::webViewerOnSave(const Project& project, const QString& p
     root = QDir::cleanPath(info.value(QStringLiteral("root")).toString());
     status = vcsCommand(project, {{QStringLiteral("cmd"), QStringLiteral("status")}, {QStringLiteral("path"), path}});
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Web viewer: %1").arg(errorText(e));
+    qWarning().noquote() << QStringLiteral("Web viewer: %1").arg(logname::text(errorText(e)));
     return {};
   }
   const QJsonObject inspection = inspectFolder(root);
@@ -353,14 +355,14 @@ QStringList MainWindow::webViewerOnSave(const Project& project, const QString& p
   const QString relative = QDir(root).relativeFilePath(path);
   if (!state.updateOnSave) {
     qInfo().noquote() << QStringLiteral("Web viewer: not updated on Save of %1 (off in Project Settings)")
-                             .arg(relative);
+                             .arg(logname::file(relative));
     return {};
   }
   // A Save that records no version (nothing changed) leaves the page, which
   // would differ by its time only.
   const QString blob = status.value(QStringLiteral("file")).toString();
   if (!renamed && blob == status.value(QStringLiteral("head")).toString()) {
-    qInfo().noquote() << QStringLiteral("Web viewer: %1 unchanged, its page kept").arg(relative);
+    qInfo().noquote() << QStringLiteral("Web viewer: %1 unchanged, its page kept").arg(logname::file(relative));
     return {};
   }
   QStringList designs = designPaths(inspection);
@@ -388,14 +390,14 @@ QStringList MainWindow::webViewerOnSave(const Project& project, const QString& p
   }
   if (!written.ok) {
     qWarning().noquote() << QStringLiteral("Web viewer: could not write the page of %1: %2")
-                                .arg(logname::file(relative), written.error);
+                                .arg(logname::file(relative), logname::text(written.error));
     return {};
   }
   for (const QString& warning : std::as_const(written.warnings)) {
-    qWarning().noquote() << QStringLiteral("Web viewer: %1: %2").arg(relative, warning);
+    qWarning().noquote() << QStringLiteral("Web viewer: %1: %2").arg(logname::file(relative), logname::text(warning));
   }
   // The version's preview (kept for Version History too), as the thumbnail.
-  saveVersionThumbnail(blob);
+  saveVersionThumbnail(blob, shown);
   saved.thumbnail = placeThumbnail(blob, QDir(folder).filePath(saved.thumbnailFile()));
   // The other designs as the index had them, while they are there with the
   // same page.
@@ -413,7 +415,7 @@ QStringList MainWindow::webViewerOnSave(const Project& project, const QString& p
   const QString name = QFileInfo(root).fileName();
   const web::FolderUpdate update = web::writeIndex(folder, name, cards);
   if (!update.error.isEmpty()) {
-    qWarning().noquote() << QStringLiteral("Web viewer: %1").arg(update.error);
+    qWarning().noquote() << QStringLiteral("Web viewer: %1").arg(logname::text(update.error));
   }
   QStringList paths{page};
   if (saved.thumbnail) {

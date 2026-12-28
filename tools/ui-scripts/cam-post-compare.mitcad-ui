@@ -30,7 +30,7 @@ wait-log '^Ribbon tab shown: MAKE_CNC$'
 # 1. Save as My Post from Edit Machine's Controller.
 mark
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM machine shown: router: '
 button '.*' camEditMachine
 focus-dialog '^Edit Machine$'
@@ -64,7 +64,7 @@ mark
 button '^OK$'
 wait-log '^CAM machine set: router$'
 expect-model-text '{"query": "cam_machines"}' machines.id=router.machine.controller '^my:my-grbl$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 key Escape
 wait-log '^CAM machines dialog closed$'
 

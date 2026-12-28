@@ -43,14 +43,22 @@
 # where the file's removes 1757.433. It ends at the ribs with port patch
 # 6282.
 # The seven open items of the check of 23.12.2026 and their causes. In the
-# check of 24.12.2026 (622 s, 2922 MiB) two of them are parametric, #19 and
-# #176; #36, #49, #51, #53 and #252 still fall back:
+# check of 26.12.2026 (683 s, 2894 MiB) three of them are parametric, #19,
+# #176 and #252: 233 parametric, 4 fallback (#36, #49, #51 and #53), 19
+# skipped, and no stored body replaces the replay's at its end:
 # - #252 CutPasteBodies2 copied another piece of Split1 (249516 mm3) than the
 #   file's (277908 mm3): the replay keeps the split body's id on another piece
 #   than the file, and a body that a cut and paste moves was looked for by the
-#   index alone. Its record gives the file's piece. Open: `recorded_piece`,
-#   meant to take it, does not where the item itself is read, so the index's
-#   piece is copied still; the trace does not say which condition it misses.
+#   index alone. Its record gives the file's piece. `recorded_piece` took it
+#   only with both pieces in one component, and #250 has moved the index's
+#   piece into the destination by then; it takes it now where the record's
+#   piece is not in the destination. The bodies #251 and #252 move leave the
+#   root's later states too (`retire_moved_cut`), which hold them still: #254
+#   would have had no definition that gives its state otherwise. While #252
+#   fell back, the stored bodies replaced two more that differ from the file's
+#   at the end; those two show now, up to 0.134 mm off at the corners of the
+#   roundings of #141 Fillet21 (#165 mirrors the body), whose check takes
+#   corner faces that differ where the main faces lie on the file's.
 # - #176 Split2, by a sketch's line across a face's projected outline: the
 #   line was swept from outline to outline (z -605.0 to -575.2) and the body
 #   reaches farther (-606.0 to -574.9). The line itself is swept there
@@ -59,11 +67,24 @@
 #   touches. Since #47 comes in, the ring is the replay's own, its centre 7e-15
 #   mm farther from the line than the radius, and the kernel takes its side for
 #   a torus, whose outline crossed itself (port patch 6282-brepsweep). The
-#   ring is built now. Open: its join with the body is refused, as it leaves
-#   out part of the body, or widens the edges where the two meet.
-# - #51 Extrude15 and #53 Fillet5 were built on the body that stood in for
-#   #49: one new face of 346.55 mm2 0.0104 mm off, the tolerance being 0.01.
-#   Both were parametric with #49 on 8.12.2026.
+#   ring is built now. Open: the file's definition (the line c12, the
+#   negative angle) is tried and its join refused: a wire that crosses itself
+#   and a tolerance of 11.1 mm. The ring runs to a point on its axis there,
+#   from the end of a straight ring of the same section to a flange's; the
+#   other lines tried cut through the ring and are not the file's. The trace
+#   writes the join's two operands as BREP text now ("boolean-trace: operand").
+# - #51 Extrude15 agrees with the file on the body standing in for #49 but
+#   for one point: its join merges the bore's cylinder with a sliver of 0.002
+#   mm2 beside it, and a point taken for that face lay 0.25 mm past the line
+#   where the bore meets the elbow, 0.0104 mm from the elbow (0.25^2 / 6) on
+#   the replay's body before the item, on the file's before and after it alike.
+#   The points are told by the edges' curves now, not by polygons of them
+#   alone (`inside_the_curves`); no check has shown the item yet.
+#   Where its trace counts no point left out ("lie outside it by its edges'
+#   curves"), the merged face's own outline reaches past the line.
+# - #53 Fillet5 is built on the stored body that stood in for #51: with all its
+#   edges the kernel's rounding makes a face whose outline crosses itself.
+#   Open; it was parametric on 8.12.2026, on the replay's own body.
 # - #19 R-Pattern1 (1077 copies) ran out of its item's time: the join looked
 #   for each of the 1071 bosses in the whole body anew, 14 s of a join's 16,
 #   and two definitions without the bosses' roundings were tried before the
@@ -73,9 +94,14 @@
 #   splines, 30.62 mm3: the profile is read exactly, four regions of 12.36
 #   and 0.80 mm2, two on either side; the boolean fails in the file's
 #   direction with every definition that has the second 0.80 mm2 region, c682
-#   and c683, and with none tried that has the first in its place. Open: the
+#   and c683, and with none tried that has the first in its place: the
 #   kernel's builder fails (BOPAlgo_AlertBuilderFailed) after it found no
-#   curve on a face of 5 edges, 0.04 by 20 by 2.31 mm.
+#   curve for an edge on the tool's wall along the spline c683 (0.04 by 20 by
+#   2.31 mm). The spline is an arc of the bore of radius 16, projected from
+#   that edge, and its first two control points are one: the wall has no width
+#   there, and the projection of the edge onto it threw. Port patch
+#   6282-projlib starts the projection there, and the item is parametric (the
+#   check of bundle-dev-1315).
 # Two check runs before it did not get through: the first ended at item 80,
 # where an allocation of 22 MiB failed under its limit of 4 GiB (hence
 # `check memory:`), the second ran out of its time in the trace of one missed
@@ -86,5 +112,6 @@ parametric: #0,#2,#4,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21
 inferred: #40,#49,#65,#72,#87,#121,#151
 check time: 649
 check memory: 2952
-diagnosis: Extrude9, Revolve1, Extrude15, Fillet5 and CutPasteBodies2 fall back (mitcad#6282)
+diagnosis: Revolve1, Extrude15 and Fillet5 fall back (mitcad#6282)
 own test: 649 s in the coverage run of 8.12.2026 (mitcad#6282)
+file size: 25322014

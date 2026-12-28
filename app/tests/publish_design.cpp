@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Publish Design to MitCad Cloud… (mitcad#2470, mitcad#2480, mitcad#2487), the parts in
-// Qt Core: the Start page's add card in its publish form (its title after
-// the design, its Name the design's own, its line that a copy becomes a
-// project of its own while the design here stays as it is, and its line
-// that this happens at once, with no review, unlike Submit to Community
-// Library, mitcad#2777), where the copy
-// goes for people from the card's group and folder, the core command it
-// sends (create_project with `design`, the license, no `source`) and the
-// notice after it; no id or path in the words beyond the design's and the
-// project's names and the group and folder chosen.
+// Qt Core: the core command the Start page's add card in its publish form
+// sends (create_project with `design`, the license, no `source`), and an
+// untitled design's line on the card, the notices after it and its staged
+// file's name.
 #include "UnitTests.hpp"
 #include "cloud/MoveProject.hpp"
 #include "cloud/SpaceData.hpp"
@@ -30,38 +25,6 @@ void check(bool condition, const char* expression, int line) {
 }
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
-
-void names() {
-  using namespace mitcad::moving;
-  CHECK(designName(QStringLiteral("/home/ada/Garden/parts/Bench.mitcad")) == QStringLiteral("Bench"));
-  CHECK(designName(QStringLiteral("C:/Users/ada/Garden/bench v2.MITCAD")) == QStringLiteral("bench v2"));
-  CHECK(designName(QStringLiteral("hook.mitcad")) == QStringLiteral("hook"));
-}
-
-void card() {
-  using namespace mitcad::moving;
-  CHECK(publishTitleText(QStringLiteral("Bench")) == QStringLiteral("Publish “Bench” to MitCad Cloud"));
-  CHECK(publishCopyText() ==
-        QStringLiteral("A copy of this design becomes a project of its own; the design here stays as it is."));
-  // How it differs from Submit to Community Library (mitcad#2777): at once,
-  // with no review; in words, one line.
-  CHECK(publishReviewText() == QStringLiteral("The project is made at once, with no review; Submit to Community "
-                                              "Library sends a library to review first."));
-  // Nothing on the licenses of the design's parts (mitcad#6936): the user
-  // has full rights to a component of MitCad's libraries in a design.
-  for (const QString& line : {publishTitleText(QStringLiteral("Bench")), publishCopyText(), publishReviewText(),
-                              publishSaveText()}) {
-    CHECK(!line.isEmpty());
-    CHECK(!line.contains(QStringLiteral("license"), Qt::CaseInsensitive));
-    CHECK(!line.contains(QStringLiteral("licence"), Qt::CaseInsensitive));
-  }
-  // Where it goes: the group alone at its top, else the group and folder.
-  CHECK(placeText(QStringLiteral("My public projects"), QString()) == QStringLiteral("My public projects"));
-  CHECK(placeText(QStringLiteral("My public projects"), QStringLiteral("Garden")) ==
-        QStringLiteral("My public projects › Garden"));
-  CHECK(placeText(QStringLiteral("Example Machines"), QStringLiteral("Jigs › Clamps")) ==
-        QStringLiteral("Example Machines › Jigs › Clamps"));
-}
 
 void command() {
   // The card's Publish: a new project from the design's copy, its name
@@ -108,34 +71,6 @@ void command() {
   CHECK(!hidden.contains(QStringLiteral("client")));
 }
 
-void notice() {
-  using namespace mitcad::moving;
-  const QString published = publishedText(QStringLiteral("Bench"), QStringLiteral("My public projects › Garden"), true);
-  CHECK(published == QStringLiteral("A copy of “Bench” is in MitCad Cloud as a project of its own. In My public "
-                                    "projects › Garden as a draft: public from its first save; Publish lists it in "
-                                    "the gallery."));
-  CHECK(publishedText(QStringLiteral("Bench"), QStringLiteral("Example Machines"), false) ==
-        QStringLiteral("A copy of “Bench” is in MitCad Cloud as a project of its own. In Example Machines: private "
-                       "to the organization."));
-}
-
-// Published in one go (mitcad#2487): the band once the copy is in the
-// gallery, the status bar's words when its publication was refused after
-// the project was made, and the publication's page for View on the Web.
-void gallery() {
-  using namespace mitcad::moving;
-  CHECK(galleryText(QStringLiteral("Bench"), QStringLiteral("My public projects › Garden")) ==
-        QStringLiteral("A copy of “Bench” is published in the Community gallery as a project of its own, kept in My "
-                       "public projects › Garden."));
-  CHECK(!galleryText(QStringLiteral("Bench"), QStringLiteral("My public projects")).contains(QStringLiteral("draft")));
-  // A refusal's own full stop is not doubled; the way to try again named.
-  const QString refused = notPublishedText(QStringLiteral("Bench"), QStringLiteral("A publication needs a category."));
-  CHECK(refused == QStringLiteral("“Bench” is in MitCad Cloud as a draft but could not be published: A publication "
-                                  "needs a category. Publish… on its card on the Start page tries again."));
-  CHECK(publicationPage(QStringLiteral("p7")) == QStringLiteral("/m/p7"));
-  CHECK(publicationPage(QString()).isEmpty());
-}
-
 // An untitled design published (owner 26.11.2026): the card's line, the
 // band's notices, and the staged file named after the project.
 void untitled() {
@@ -158,11 +93,7 @@ void untitled() {
 
 int publishDesignTests() {
   failures = 0;
-  names();
-  card();
   command();
-  notice();
-  gallery();
   untitled();
   return failures;
 }

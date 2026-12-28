@@ -5,6 +5,7 @@
 # check-all sources: core/model-leaves/src/features/gear_profile/crown.rs core/model-leaves/src/features/gear_profile/lantern.rs
 # check-all sources: core/model-leaves/src/features/gear_profile/hypocycloid.rs core/model-leaves/src/features/gear_profile/spherical.rs
 # check-all sources: app/commands/PlaceInputs.cpp core/model/src/features/seat.rs core/model-api/src/seats.rs tools/cli
+# check-all sources: tools/ui-windows-next-design-lib.ps1
 # Input-driven Windows UI test of Gear (mitcad#472) in the build VM
 # (tools/ui-windows-lib.ps1 says how the input is posted); the Linux
 # counterpart is tools/ui-gear-test.sh. The Backlash and the Bore Clearance
@@ -56,6 +57,8 @@
 #  10. Worm picked in the Type list, Throated on, placed on XY: the note
 #      shows the pair's ratio (20 teeth on one start); OK makes the worm
 #      and the wheel that wraps round it.
+# One start of MitCad: each design is opened (Ctrl+O) or made (Ctrl+N) in
+# the running application, as on Linux.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-gear-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -64,6 +67,7 @@ param(
   [string]$QtBin = '')
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
+. (Join-Path $PSScriptRoot 'ui-windows-next-design-lib.ps1')
 
 Ui-Init $App $Out $QtBin @{ 'solid.gear' = 'F7' } -StepPause 0
 
@@ -86,7 +90,6 @@ $output = Ui-Run $cli run $shaftJson --save $shaft
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 Ui-StartApp 'gear'
-Start-Sleep -Milliseconds 800
 
 Write-Host '--- A spur gear on XY'
 Ui-Mark
@@ -123,9 +126,9 @@ Ui-ExpectNew 'Added gear (Rack), 10 teeth, module 2' 'the rack added' 30
 Ui-ExpectVolume 'New body \S+ \(F2\.b0\): volume ([0-9.]+) mm3' 6173.320 'the rack' 1e-5
 
 Write-Host '--- A spur gear on a shaft (mitcad#578)'
-Ui-StartApp 'gear-shaft' @('--open', $shaft)
+Ui-OpenNext $shaft
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
-Ui-ExpectLog 'Bodies shown: F1.b0' 'the shaft shown'
+Ui-ExpectDesign 'Bodies shown: F1.b0' 'the shaft shown'
 Ui-Mark
 Ui-Step 'gear (F7)'                      { Ui-Key 'F7' }
 Ui-ExpectNew 'Command Gear started' 'the panel opened, waiting for a pick' 30
@@ -149,6 +152,8 @@ Write-Host "     $note"
 Ui-Mark
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Added gear (Spur), 20 teeth, module 2' 'the gear on the shaft added' 30
+# Not the rack's line, F2.b0 of the design before.
+Ui-ExpectNew ' (F2.b0): volume ' 'its volume logged' 30
 Ui-ExpectVolume 'New body \S+ \(F2\.b0\): volume ([0-9.]+) mm3' 11754.992 'the gear with the shaft''s bore' 1e-5
 
 # The steps parts 4 to 10 share (mitcad#3639).
@@ -182,7 +187,11 @@ function Gear-MeshWith([string]$Feature, [string]$What) {
   Ui-Mark
   Ui-Step 'Mesh With'                    { Ui-ClickLogged 'Panel Gear input mesh_with' }
   Ui-ExpectNew 'Pick places:' 'the picks are logged'
-  Ui-ExpectNew "Pick face ${Feature}.b0/${Feature}:" "a face of $What can be picked"
+  # A gear at a distance along an axis can lie outside the view or under a
+  # card: Ui-PickAt then fits the view once (F6) into the room the cards
+  # leave, and the face is read from the places logged after it.
+  $null = Ui-PickAt "face ${Feature}.b0/${Feature}:"
+  Write-Host "ok   a face of $What can be picked"
   $face = Ui-LastMatch "Pick face ${Feature}\.b0/(${Feature}:[a-z_]+\(\d+\)) at"
   if (-not $face) { Ui-Fail "no face of $What to pick" }
   Ui-Mark
@@ -201,11 +210,11 @@ function Gear-Ok([string]$Added, [string]$Description) {
 }
 
 function Gear-NoRecomputeFailure {
-  if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
+  if (Ui-DesignLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
 }
 
 Write-Host '--- Cycloidal teeth (mitcad#2607): a gear and a rack meshing it'
-Ui-StartApp 'gear-cycloid'
+Ui-NewNext
 Gear-Open
 Gear-Kind 'cycloid' 'Cycloid'
 Ui-PlaceOnXy 'Gear'
@@ -221,7 +230,7 @@ Gear-Ok 'Added gear (Cycloid Rack), 10 teeth, module 2' 'the cycloid rack added'
 Gear-NoRecomputeFailure
 
 Write-Host '--- A worm and its wheel (mitcad#2607)'
-Ui-StartApp 'gear-worm'
+Ui-NewNext
 Gear-Open
 Gear-Kind 'worm' 'Worm'
 Ui-PlaceOnXy 'Gear'
@@ -231,7 +240,7 @@ Gear-Ok 'Added gear (Worm), 1 starts, module 2' 'the worm and its wheel added'
 Gear-NoRecomputeFailure
 
 Write-Host '--- A crown gear and its pinion (mitcad#2607)'
-Ui-StartApp 'gear-crown'
+Ui-NewNext
 Gear-Open
 Gear-Kind 'crown' 'Crown'
 Ui-Step 'teeth 40'                       { Ui-TypeIn 'Panel Gear input teeth' '40' }
@@ -243,7 +252,7 @@ Gear-Ok 'Added gear (Crown), 40 teeth, module 2' 'the crown gear and its pinion 
 Gear-NoRecomputeFailure
 
 Write-Host '--- A lantern gear and its driver (mitcad#2607)'
-Ui-StartApp 'gear-lantern'
+Ui-NewNext
 Gear-Open
 Gear-Kind 'lantern' 'Lantern'
 Ui-PlaceOnXy 'Gear'
@@ -261,7 +270,7 @@ Gear-Ok 'Added gear (Lantern Driver), 30 teeth, module 2' 'the driver added'
 Gear-NoRecomputeFailure
 
 Write-Host '--- A hypocycloid disc and its pin rings (mitcad#2607)'
-Ui-StartApp 'gear-hypocycloid'
+Ui-NewNext
 Gear-Open
 Gear-Kind 'hypocycloid_disc' 'Hypocycloid Disc'
 Ui-PlaceOnXy 'Gear'
@@ -287,7 +296,7 @@ Gear-Ok 'Added gear (Lantern), 12 pins, module 2' 'the lantern gear around the d
 Gear-NoRecomputeFailure
 
 Write-Host '--- A spiral bevel pair (mitcad#2607)'
-Ui-StartApp 'gear-spiral-bevel'
+Ui-NewNext
 Gear-Open
 Gear-Kind 'spiral_bevel' 'Spiral Bevel'
 Gear-Check 'left_handed' 'Left-Handed on' 'Gear: Left-Handed = on' 'a left-hand spiral'
@@ -303,7 +312,7 @@ Gear-Ok 'Added gear (Spiral Bevel), 20 teeth, module 2' 'the spiral bevel gear a
 Gear-NoRecomputeFailure
 
 Write-Host '--- A worm and its throated wheel (mitcad#2607)'
-Ui-StartApp 'gear-worm-throated'
+Ui-NewNext
 Gear-Open
 Gear-Kind 'worm' 'Worm'
 Gear-Check 'throated' 'Throated on' 'Gear: Throated = on' 'the wheel the pair makes throated'

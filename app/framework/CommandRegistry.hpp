@@ -3,6 +3,7 @@
 
 #include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include <QHash>
@@ -13,12 +14,15 @@
 
 #include "Command.hpp"
 #include "ShortcutBindings.hpp"
+#include "ShortcutSets.hpp"
 
 class QAction;
 class QSettings;
 class QWidget;
 
 namespace mitcad {
+
+class SavedShortcuts;
 
 // Every command of the application with its action: the toolbar, the menus,
 // the command search and the context menu use the same actions, and their
@@ -33,6 +37,9 @@ public:
   // Adds a command; its action is made by createActions().
   void add(const CommandDef& def);
   const std::vector<std::unique_ptr<CommandDef>>& commands() const { return m_commands; }
+  // Offers a command in the UI or withholds it (CommandDef::withheld,
+  // mitcad#7161); the toolbar and the menus follow the layout's setWithheld.
+  void setOffered(const QString& id, bool on);
   // A command by its id, or by an id it replaced (alias()).
   const CommandDef* find(const QString& id) const;
   // `oldId` is a former id of the command `id` (mitcad#503: Move to a
@@ -55,10 +62,24 @@ public:
   QAction* action(const QString& id) const { return m_actions.value(m_aliases.value(id, id)); }
 
   // The contexts a command's keys live in (ShortcutContext bits): Model,
-  // Sketch or both by its mode, a profile feature's Sketch too, and During
-  // commands for one that runs beside a panel. A command of several
-  // contexts has a key in each (mitcad#720), the same one unless changed.
+  // Sketch or both by its mode, a profile feature's Sketch too, During
+  // commands for one that runs beside a panel, and Drawing for one that runs
+  // in an open drawing (CommandDef::inDrawing, mitcad#6800). A command of
+  // several contexts has a key in each (mitcad#720), the same one unless
+  // changed.
   unsigned shortcutContexts(const QString& id) const;
+  // Marks the commands that run beside an open drawing (`works`) as
+  // InDrawing::Works, unless they are the drawing's own or a sketch's. Once,
+  // after every command is added.
+  void noteDrawingCommands(const std::function<bool(const CommandDef&)>& works);
+  // A command's name in Keyboard Shortcuts and its messages, and wherever
+  // commands are named without their place on the toolbar: a drawing's
+  // command with the name of another command says where it is, "Dimension
+  // (Drawing)", "Line (Drafting)" (mitcad#6800); any other its name.
+  QString shortcutName(const CommandDef& def) const;
+  // The same for a button or a row that follows the command's action: its
+  // text where that says what the command does for now, else shortcutName().
+  QString shownName(const CommandDef& def) const;
   // The context whose keys the actions carry (MainWindow: by its mode).
   // A command of several contexts that is not in it carries its first
   // context's key (its action is disabled there).
@@ -70,6 +91,14 @@ public:
   // other commands' actions drop the same keys meanwhile (Turn View Up's
   // Up). Logged "Shortcut overlay: 3D Sketch Tool" ("none") when it changes.
   void setShortcutOverlay(unsigned contexts);
+  unsigned shortcutOverlay() const { return m_overlay; }
+  // While a drawing is open (mitcad#6800), the commands that would leave it
+  // do not install the keys that are, start or go on from a key of the
+  // commands that run in it: D is the drawing's Dimension there and the 3D
+  // view's Dimension elsewhere, also when both are enabled. Nor do they
+  // install any shortcut of several keys, which would leave the drawing: the
+  // drawing can keep only single keys from them (mitcad#7189).
+  void setDrawingOpen(bool open);
 
   // A command's key in one context: saved for that context, else saved for
   // every context, else its default.
@@ -90,6 +119,9 @@ public:
   // (mitcad#6104).
   const CommandDef* commandWithShortcut(const QKeySequence& key, unsigned contexts,
                                         const std::function<bool(const CommandDef&)>& accepts) const;
+  // Whether `key` is or starts a key of an enabled command with keys in
+  // `contexts`: G of G, L too.
+  bool startsShortcut(const QKeySequence& key, unsigned contexts) const;
   // `proposed`: keys by command and context; the others as saved.
   QList<ShortcutConflict> shortcutConflicts(const QHash<QString, ContextShortcuts>& proposed = {}) const;
   // Registered defaults, independent of any saved user overrides.
@@ -99,12 +131,18 @@ public:
   // would work now (the current context and overlay; mitcad#3804,
   // disabledShortcutConflicts); `longer`: a disabled key starts with it.
   QList<ShortcutConflict> disabledShortcutConflicts(const QKeySequence& typed, bool* longer = nullptr) const;
+  // A command's name with its present key, "Extrude (E)"; its name alone when
+  // it has none (texts with it: CommandKeyTexts.hpp).
   QString shortcutHint(const QString& id) const;
+  // The key alone, to stand after words about the command: " (X)", with the
+  // space before it; empty when it has none.
+  QString shortcutAside(const QString& id) const;
   // Applies one complete proposal so swaps do not create intermediate
   // conflicts. A command's contexts left out keep their keys; one key in
   // all its contexts is saved as before ("shortcuts/<id>"), different keys
   // per context ("shortcuts.model/<id>", "shortcuts.sketch/<id>",
-  // "shortcuts.commands/<id>").
+  // "shortcuts.commands/<id>", "shortcuts.drawing/<id>"). The change is one
+  // of the set in use; with MitCad Default in use it makes a set.
   void setShortcuts(const QHash<QString, ContextShortcuts>& proposal);
   // Changes a shortcut in every context of the command and saves it; an
   // empty sequence removes it.
@@ -114,8 +152,29 @@ public:
 
   // The actions' keys as the settings have them now, after the settings
   // changed outside this registry (Preferences › Import Settings,
-  // mitcad#1889); logs "Shortcuts reloaded from the settings: N saved".
-  void reloadShortcuts();
+  // mitcad#1889); logs "Shortcuts reloaded from the settings: N saved". Keys
+  // of no set are a new set from now on (ShortcutSets::follow, mitcad#7316).
+  void reloadShortcuts(ShortcutsFrom from = ShortcutsFrom::Settings);
+
+  // The named sets of shortcuts and the one in use (mitcad#7316), with the
+  // keys the settings have now.
+  ShortcutSets shortcutSets() const;
+  // Each command's keys in its contexts with a set's `keys`, those the
+  // organization locks as they are now.
+  QHash<QString, ContextShortcuts> shortcutsOf(const ShortcutOverrides& keys) const;
+  // A set's keys with a proposal's in them, as setShortcuts saves one; a
+  // locked command's stay.
+  ShortcutOverrides changedShortcuts(const ShortcutOverrides& keys,
+                                     const QHash<QString, ContextShortcuts>& proposal) const;
+  // Saves the sets, and the keys of the one in use as the keys that work
+  // from now on, but for the organization's.
+  void setShortcutSets(ShortcutSets sets);
+  // The settings an organization's profile locks (SettingLocks.hpp), asked
+  // each time.
+  void setShortcutLocks(std::function<bool(const QString& key)> locked) { m_shortcutLocks = std::move(locked); }
+  // Whether the profile locks one of a command's keys, which no set then
+  // changes.
+  bool shortcutLocked(const QString& id) const;
 
   // Enables the actions of the commands `available` accepts. A command
   // with its own `disabledReason` that its own `enabled` turns off has the
@@ -125,6 +184,12 @@ public:
   void updateEnabled(const std::function<bool(const CommandDef&)>& available);
   // The same for one command: its action on or off, with its reason.
   void updateEnabled(const CommandDef& def, bool on);
+
+  // Another name and tooltip for a command whose action does something else
+  // for now (mitcad#6725: Show Mesh is Hide Mesh while the mesh is shown), in
+  // its action, its buttons and rows and the command search. `shortLabel` is
+  // its button's label under the icon.
+  void rename(const QString& id, const QString& name, const QString& tooltip, const QString& shortLabel);
 
 signals:
   // setShortcutContext or setShortcutOverlay changed what the keys are
@@ -137,12 +202,19 @@ private:
   unsigned contextsOf(const CommandDef& def) const;
   // The context whose key a command of `contexts` carries now.
   unsigned activeContext(unsigned contexts) const;
-  QKeySequence savedShortcut(const QSettings& settings, const CommandDef& def, unsigned context) const;
+  // The functions with `saved` take the settings (QSettings) or a set's
+  // keys (ShortcutOverrides).
+  QKeySequence savedShortcut(const SavedShortcuts& saved, const CommandDef& def, unsigned context) const;
+  // The setting that has a command's key in `context`: that context's own,
+  // else every context's; empty when it has its default. In a drawing the 3D
+  // view's own comes between, which was the drawing's key too before the
+  // drawing had a context (mitcad#6800).
+  QString savedKeyName(const SavedShortcuts& saved, const CommandDef& def, unsigned context) const;
   // A command whose default key gives way (CommandDef::defaultKeyYields,
   // mitcad#3100), without a key of its own saved for `context`, while
   // another command has a key of its own saved there that is the default
   // or starts it or that it starts: no key there for now.
-  bool defaultKeyTaken(const QSettings& settings, const CommandDef& def, unsigned context) const;
+  bool defaultKeyTaken(const SavedShortcuts& saved, const CommandDef& def, unsigned context) const;
   // `contexts`' binding: with the command's alternates when they work in
   // each of `contexts` (CommandDef::alternateContexts, mitcad#4127).
   ShortcutBinding binding(const CommandDef& def, unsigned contexts, const QKeySequence& primary) const;
@@ -150,10 +222,22 @@ private:
   // have them.
   QList<ShortcutBinding> bindings(const CommandDef& def, const ContextShortcuts& keys) const;
   QList<QKeySequence> effectiveKeys(const CommandDef& def, const QSettings& settings) const;
+  // `keys` with the locked commands' as `active` has them.
+  ShortcutOverrides withLockedShortcuts(const ShortcutOverrides& keys, const ShortcutOverrides& active) const;
+  // The sets as saved, a former id's keys under the command's own.
+  ShortcutSets savedShortcutSets(const QSettings& settings) const;
+  // Takes the settings' keys into `sets` (ShortcutSets::follow).
+  bool followShortcuts(ShortcutSets& sets, const QSettings& settings, ShortcutsFrom from) const;
+  // The same, saved.
+  void followShortcuts(ShortcutsFrom from);
   void refreshShortcuts();
   void applyShortcut(const CommandDef& def, const QSettings& settings);
   // The keys of the active overlay context's commands (m_overlayKeys).
   void updateOverlayKeys(const QSettings& settings);
+  // The keys of the commands that run in the open drawing (m_drawingKeys).
+  void updateDrawingKeys(const QSettings& settings);
+  // Those and the keys of the commands that would leave it.
+  void applyDrawingKeys(const QSettings& settings);
 
   std::vector<std::unique_ptr<CommandDef>> m_commands;
   QHash<QString, QAction*> m_actions;
@@ -164,9 +248,12 @@ private:
   // and key), which updateEnabled puts back when a reason goes.
   QHash<QString, QString> m_tips;
   QStringList m_shortcutWarnings;
+  std::function<bool(const QString& key)> m_shortcutLocks;
   unsigned m_context = ModelShortcutContext;
   unsigned m_overlay = 0;              // mitcad#1661
   QList<QKeySequence> m_overlayKeys; // its commands' keys
+  bool m_drawingOpen = false;          // mitcad#6800
+  QList<QKeySequence> m_drawingKeys; // the keys of the commands that run in it
   // The commands whose alternatesActive said no at the last updateEnabled
   // (mitcad#4127): their alternate keys are not installed.
   QSet<QString> m_alternatesOff;

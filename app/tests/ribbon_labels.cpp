@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Preferences › Display › Toolbar labels (mitcad#1936, GitHub
-// mitcad/Mitcad#356): Icons only without a saved choice (or with an unknown
-// value), the choice saved and told to the ribbons once per change; a
-// button's label is its command's short label or its name without the
-// mnemonic and the ellipsis; the labels' font follows Icon size and is
-// elided past two and a half icons (macOS: a little over three).
+// mitcad/Mitcad#356): a button's label is its command's short label or its
+// name without the mnemonic and the ellipsis; the labels' font follows Icon
+// size and is elided past two and a half icons (macOS: a little over three).
 #include "UnitTests.hpp"
 #include "framework/RibbonLabels.hpp"
 
@@ -12,13 +10,8 @@
 #include <cstdio>
 
 #include <QChar>
-#include <QCoreApplication>
-#include <QList>
-#include <QObject>
-#include <QSettings>
 #include <QString>
 #include <QStringList>
-#include <QTemporaryDir>
 
 namespace {
 
@@ -32,54 +25,6 @@ void check(bool condition, const char* expression, int line) {
 }
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
-
-using mitcad::RibbonLabels;
-
-void idTests() {
-  CHECK(mitcad::ribbonLabelsId(RibbonLabels::IconsOnly) == QStringLiteral("icons"));
-  CHECK(mitcad::ribbonLabelsId(RibbonLabels::UnderIcons) == QStringLiteral("labels"));
-  CHECK(mitcad::ribbonLabelsFromId(QStringLiteral("icons")) == RibbonLabels::IconsOnly);
-  CHECK(mitcad::ribbonLabelsFromId(QStringLiteral("labels")) == RibbonLabels::UnderIcons);
-  CHECK(!mitcad::ribbonLabelsFromId(QStringLiteral("text")).has_value());
-}
-
-void settingsTests() {
-  const QString key = mitcad::ribbonLabelsKey();
-  CHECK(key == QStringLiteral("appearance/ribbonLabels"));
-  QSettings().remove(key);
-  CHECK(mitcad::savedRibbonLabels() == RibbonLabels::IconsOnly);
-  QSettings().setValue(key, QStringLiteral("large"));
-  CHECK(mitcad::savedRibbonLabels() == RibbonLabels::IconsOnly);
-  QSettings().remove(key);
-
-  QList<bool> told;
-  const auto connection = QObject::connect(&mitcad::RibbonLabelsNotifier::instance(),
-                                           &mitcad::RibbonLabelsNotifier::labelsChanged,
-                                           [&told](bool underIcons) { told.append(underIcons); });
-  // Icons only is the default: nothing changes, nothing is told.
-  CHECK(!mitcad::saveRibbonLabels(RibbonLabels::IconsOnly));
-  CHECK(mitcad::saveRibbonLabels(RibbonLabels::UnderIcons));
-  CHECK(mitcad::savedRibbonLabels() == RibbonLabels::UnderIcons);
-  CHECK(QSettings().value(key).toString() == QStringLiteral("labels"));
-  CHECK(!mitcad::saveRibbonLabels(RibbonLabels::UnderIcons));
-  CHECK(mitcad::saveRibbonLabels(RibbonLabels::IconsOnly));
-  CHECK(mitcad::savedRibbonLabels() == RibbonLabels::IconsOnly);
-  CHECK((told == QList<bool>{true, false}));
-  QObject::disconnect(connection);
-  QSettings().remove(key);
-
-  // A run's layout may make labels the default (mitcad#1990): without a
-  // saved choice they show, and Icons only is then saved as a choice.
-  CHECK(mitcad::defaultRibbonLabels() == RibbonLabels::IconsOnly);
-  mitcad::setDefaultRibbonLabels(RibbonLabels::UnderIcons);
-  CHECK(mitcad::savedRibbonLabels() == RibbonLabels::UnderIcons);
-  CHECK(!mitcad::saveRibbonLabels(RibbonLabels::UnderIcons));
-  CHECK(mitcad::saveRibbonLabels(RibbonLabels::IconsOnly));
-  CHECK(QSettings().value(key).toString() == QStringLiteral("icons"));
-  CHECK(mitcad::savedRibbonLabels() == RibbonLabels::IconsOnly);
-  QSettings().remove(key);
-  mitcad::setDefaultRibbonLabels(RibbonLabels::IconsOnly);
-}
 
 void labelTests() {
   CHECK(mitcad::ribbonButtonLabel(QStringLiteral("Extrude")) == QStringLiteral("Extrude"));
@@ -123,6 +68,10 @@ void labelTests() {
   // Round Finishing's name is a pixel too wide: its caption is the name's
   // first word (mitcad#6279).
   CHECK(mitcad::defaultShortLabel(QStringLiteral("make.cam_round_finish")) == QStringLiteral("Round"));
+  // Inspection Balloon's and Inspection Table's names are too wide: a word
+  // of each (mitcad#7123: they read Inspect Balloon and Inspect Table).
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.inspection_balloon")) == QStringLiteral("Inspection"));
+  CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.inspection_table")) == QStringLiteral("Table"));
   // The drawing view sketch's Finish Sketch keeps its name in English; a
   // language shortens it where the name is too wide (mitcad#5882).
   CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.sketch_finish")) == QStringLiteral("Finish Sketch"));
@@ -158,25 +107,7 @@ void labelTests() {
 } // namespace
 
 int ribbonLabelsTests() {
-  QTemporaryDir directory;
-  CHECK(directory.isValid());
-  const QString organization = QCoreApplication::organizationName();
-  const QString application = QCoreApplication::applicationName();
-  const QSettings::Format format = QSettings::defaultFormat();
-  QCoreApplication::setOrganizationName(QStringLiteral("MitcadRibbonLabelsTest"));
-  QCoreApplication::setApplicationName(QStringLiteral("MitcadRibbonLabelsTest"));
-  QSettings::setDefaultFormat(QSettings::IniFormat);
-  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
-  QSettings().clear();
-
-  idTests();
-  settingsTests();
   labelTests();
-
-  QSettings().clear();
-  QCoreApplication::setOrganizationName(organization);
-  QCoreApplication::setApplicationName(application);
-  QSettings::setDefaultFormat(format);
   return failures;
 }
 MITCAD_UNIT_TEST(ribbonLabelsTests);

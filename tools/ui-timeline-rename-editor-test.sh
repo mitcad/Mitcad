@@ -76,6 +76,7 @@ check_editor() {
 }
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "--- $layout: renaming the last item"
   ui_start_app --ui=qt --no-mcp --chrome=$layout --open "$work/rename-editor.mitcad"
   for _ in $(seq 1 900); do

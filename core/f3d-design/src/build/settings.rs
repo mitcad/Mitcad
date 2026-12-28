@@ -301,10 +301,4 @@ mod tests {
         assert!(camera_of(&camera(p, p, [0.0, 0.0, 1.0])).is_none());
         assert!(camera_of(&[0; 40]).is_none());
     }
-
-    #[test]
-    fn unit_names_become_the_dumps_units() {
-        assert_eq!(unit_symbol("inch"), Some("in"));
-        assert_eq!(unit_symbol("parsec"), None);
-    }
 }

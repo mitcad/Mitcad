@@ -27,6 +27,7 @@
 #include "framework/TestSync.hpp"
 #include "framework/Theme.hpp"
 
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 
 namespace mitcad {
@@ -149,7 +150,7 @@ void OpeningsWindow::open(const Target& target) {
   QString problem;
   m_rows = build::openingRows(target.text, target.floor, &problem);
   if (!problem.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Openings text not read: %1").arg(problem);
+    qInfo().noquote() << QStringLiteral("Openings text not read: %1").arg(logname::text(problem));
   }
   m_written = target.text;
   m_selected = 0;
@@ -385,7 +386,7 @@ void OpeningsWindow::check() {
     }
     if (!problems[i].isEmpty()) {
       any = true;
-      qInfo().noquote() << QStringLiteral("Openings row %1: %2").arg(i + 1).arg(problems[i]);
+      qInfo().noquote() << QStringLiteral("Openings row %1: %2").arg(i + 1).arg(logname::text(problems[i]));
     }
   }
   if (!any) {

@@ -44,6 +44,8 @@ pub mod edit;
 // paths the sketch and its callers have always used.
 pub use mitcad_geom2d::geometry;
 pub use mitcad_geom2d::intersect;
+// Regions with many holes cut into triangles (mitcad#6759).
+pub use mitcad_geom2d::region_triangles;
 pub mod legacy;
 pub mod modify;
 pub mod project;
@@ -101,8 +103,9 @@ pub mod driven;
 // its constraints and dimensions carried over (mitcad#1303).
 pub mod again;
 // Sketch Fillet at corners of arcs (mitcad#1192); its geometry is in
-// `mitcad-geom2d` (mitcad#4730).
-use mitcad_geom2d::fillet;
+// `mitcad-geom2d` (mitcad#4730). A Swept Flange's path is rounded with it
+// (mitcad#6926).
+pub use mitcad_geom2d::fillet;
 // The closed loop a double-click on a curve selects (mitcad#1541).
 pub mod loops;
 // 3D sketches: points and lines in a support-relative frame, solved by the
@@ -197,6 +200,12 @@ pub mod airfoil;
 pub mod sketch_airfoil;
 #[cfg(test)]
 mod sketch_airfoil_6184_tests;
+// Curves in space: where they meet, their pieces (mitcad#6979).
+pub mod space_curve;
+#[cfg(test)]
+mod space_curve_6979_tests;
+#[cfg(test)]
+mod spatial_cut_6979_tests;
 
 // A refusal or note of a sketch edit that names the sketch's ids
 // (mitcad#1612, `docs/ui-conventions.md` "What a message says"): `said`
@@ -358,6 +367,8 @@ mod offset_carry_3554_tests;
 pub mod offset_labels;
 #[cfg(test)]
 mod offset_labels_3468_tests;
+#[cfg(test)]
+mod offset_labels_7206_tests;
 // Convert to Curve: a path of joined pieces replaced by one smooth
 // spline within a tolerance (mitcad#3633).
 pub mod to_curve;
@@ -3559,6 +3570,13 @@ pub mod gives_same;
 pub mod known_solve;
 #[cfg(test)]
 mod known_solve_6627_tests;
+// A linked projection of a square turned about its corner keeps its four
+// corners (mitcad#7154).
+#[cfg(test)]
+mod project_turned_7154_tests;
+// Which of the sketch's parameters its dimensions only use, by name
+// (mitcad#7410).
+pub mod parameter_links;
 
 /// Point ids that denote the same source join when ordering an offset.
 pub type OffsetPointAliases = BTreeMap<EntityUid, EntityUid>;

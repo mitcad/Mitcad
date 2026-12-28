@@ -232,13 +232,6 @@ wall, cut out; lab case
   1e-4, 0.1 and 0.5 clear of the seam, its rim and the notch's edge
   chamfered 2 across and 1 down: one valid solid each, the exact mitre's
   volume within 1e-6.
-- `cli.fillet_cone_rim_beside_seam_sliver`: the frustum of 2 to 1 with the
-  notch 1e-4 from the seam rounded 0.1 with MitCad's commands, ok, the same
-  volume as the frustum with the notch turned away.
-- `cli.chamfer_cone_rim_and_notch_clear_of_the_seam` (mitcad#3573): the
-  frustum of 25 to 10 with the notch 1e-4 and 0.1 clear of the seam,
-  chamfered 2 across the top and 1 down with MitCad's commands: ok, the
-  exact mitre's volume 50951.7422.
 - OCCT lab case `3573-cone-notch-chamfer-and-hollowed-items-beside-the-seam`:
   the chamfer table and the hollowed items above.
 - OCCT lab case `3433-rim-sliver-between-seam-and-notch`: the table above,

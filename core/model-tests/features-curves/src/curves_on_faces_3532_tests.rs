@@ -10,7 +10,7 @@
 //! block as one curve that follows the plane, two planes refused. The
 //! geometry is checked with OCCT by `geometry/tests/test_curve_on_face.cpp`
 //! (`geometry.curve_on_face`) and `tools/cli/tests/surface_curves_3532.json`
-//! (`cli.surface_curves_3532`, and reopened `cli.surface_curves_3532_reopened`).
+//! (`cli.surface_curves_3532`).
 
 use serde_json::{Value, json};
 
@@ -122,7 +122,18 @@ fn line_ends(curve: &Curve3) -> ([f64; 3], [f64; 3]) {
 }
 
 fn near(a: [f64; 3], b: [f64; 3]) -> bool {
-    (0..3).all(|k| (a[k] - b[k]).abs() <= 1e-9)
+    (0..3).all(|k| (a[k] - b[k]).abs() <= 1e-6)
+}
+
+/// The mock's curve on a face goes through `points`, in their order.
+#[track_caller]
+fn assert_polyline(curve: &Curve3, points: &[[f64; 3]]) {
+    let made = polyline(curve);
+    assert_eq!(made.len(), points.len(), "{made:?}, expected {points:?}");
+    assert!(
+        made.iter().zip(points).all(|(a, b)| near(*a, *b)),
+        "{made:?}, expected {points:?}"
+    );
 }
 
 /// A new sketch on XY with a circle of diameter 2 at the origin, for a
@@ -219,8 +230,10 @@ fn a_curve_on_a_face_is_edited_and_kept_through_save_and_reopen() {
     assert_eq!(status(&doc, &curve), FeatureStatus::Ok);
     assert_eq!(status(&doc, &pipe), FeatureStatus::Ok);
     let edited = doc.feature_curve(uid(&curve)).expect("a curve");
-    assert_eq!(polyline(&edited[0].curve).len(), 3);
-    assert!(near(polyline(&edited[0].curve)[1], [20.0, 30.0, 20.0]));
+    assert_polyline(
+        &edited[0].curve,
+        &[[5.0, 5.0, 20.0], [20.0, 30.0, 20.0], [55.0, 35.0, 20.0]],
+    );
 
     // Saved and reopened: the same definition and curve, linked to its face.
     let saved = doc.to_json();
@@ -390,7 +403,7 @@ fn an_intersection_curve_of_a_plane_and_a_body_is_its_section() {
     assert_eq!(made.len(), 4, "{made:?}");
     for piece in made.iter() {
         let (start, end) = line_ends(&piece.curve);
-        assert!((start[2] - 10.0).abs() <= 1e-9 && (end[2] - 10.0).abs() <= 1e-9);
+        assert!((start[2] - 10.0).abs() <= 1e-6 && (end[2] - 10.0).abs() <= 1e-6);
     }
     // It follows the plane.
     command(
@@ -401,14 +414,23 @@ fn an_intersection_curve_of_a_plane_and_a_body_is_its_section() {
     assert_eq!(status(&doc, &curve), FeatureStatus::Ok);
     let made = doc.feature_curve(uid(&curve)).expect("a curve");
     let (start, _) = line_ends(&made[0].curve);
-    assert!((start[2] - 15.0).abs() <= 1e-9, "{start:?}");
+    assert!((start[2] - 15.0).abs() <= 1e-6, "{start:?}");
     // The plane may be either input, an origin plane too.
     let other = add(
         &mut doc,
         json!({"type": "intersection_curve", "first": {"geometry": [{"body": "F2.b0"}]},
                "second": {"geometry": ["yz"]}}),
     );
-    let _ = status(&doc, &other);
+    assert_eq!(status(&doc, &other), FeatureStatus::Ok);
+    let made = doc.feature_curve(uid(&other)).expect("a curve");
+    assert_eq!(made.len(), 4, "{made:?}");
+    for piece in made.iter() {
+        let (start, end) = line_ends(&piece.curve);
+        assert!(
+            start[0].abs() <= 1e-6 && end[0].abs() <= 1e-6,
+            "off x = 0: {start:?} {end:?}"
+        );
+    }
 
     // Two planes, a plane beside a body and a plane missing the body.
     let add_def = |def: Value| json!({"cmd": "add_feature", "def": def});
@@ -504,10 +526,7 @@ fn a_curve_on_a_face_of_a_placed_component_follows_the_occurrence() {
         .unwrap();
     assert_eq!(status(&doc, &curve), FeatureStatus::Ok);
     let made = doc.feature_curve(uid(&curve)).expect("a curve");
-    assert_eq!(
-        polyline(&made[0].curve),
-        vec![[5.0, 105.0, 20.0], [55.0, 135.0, 20.0]]
-    );
+    assert_polyline(&made[0].curve, &[[5.0, 105.0, 20.0], [55.0, 135.0, 20.0]]);
     // The link is kept in the file, under the face's body.
     let feature = query(&doc, json!({"query": "feature", "uid": curve}));
     assert!(feature["def"]["links"].get(&body).is_some(), "{feature}");

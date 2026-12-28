@@ -64,7 +64,7 @@
 //!   wins); release the copy to delete it, make it unique or give it a
 //!   component or a parent of its own.
 
-use std::collections::VecDeque;
+use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
@@ -1104,29 +1104,83 @@ fn contents_of<K: Kernel>(
     })
 }
 
-/// How many of the kernel's symmetry answers a document keeps.
+/// How many of the kernel's symmetry answers a document keeps besides
+/// those the recompute going on and the one before it asked for.
 const KEPT_ANSWERS: usize = 64;
 
 /// What the kernel answered of the symmetry of mirrored components'
 /// contents ([`Kernel::symmetric_plane`]), by the fingerprint of all it
-/// depends on, the newest last (mitcad#6117, `recompute::Cache::symmetry`).
+/// depends on (mitcad#6117, `recompute::Cache::symmetry`). A mirror asks at
+/// every recompute, for each source in the same order: an answer used by
+/// the recompute going on or the one before it is never dropped, however
+/// many sources there are (mitcad#7018: dropping the oldest of more than
+/// [`KEPT_ANSWERS`] dropped each just before it was asked for again), and
+/// of the others those used last stay.
 #[derive(Debug, Default)]
 #[doc(hidden)]
-pub struct SymmetryAnswers(Mutex<VecDeque<(u128, SymmetricPlane)>>);
+pub struct SymmetryAnswers(Mutex<KeptAnswers>);
+
+#[derive(Debug, Default)]
+struct KeptAnswers {
+    /// Each answer with the round and the turn it was last used in.
+    answers: BTreeMap<u128, (SymmetricPlane, u64, u64)>,
+    /// The recompute going on, counted ([`SymmetryAnswers::next_round`]).
+    round: u64,
+    turn: u64,
+    /// Recomputes inside the one going on count with it.
+    held: bool,
+}
 
 impl SymmetryAnswers {
     fn known(&self, key: u128) -> Option<SymmetricPlane> {
-        let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        kept.iter().find(|(k, _)| *k == key).map(|(_, a)| *a)
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.turn += 1;
+        let (round, turn) = (kept.round, kept.turn);
+        let (answer, used, at) = kept.answers.get_mut(&key)?;
+        (*used, *at) = (round, turn);
+        Some(*answer)
     }
 
     fn keep(&self, key: u128, answer: SymmetricPlane) {
         let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        kept.retain(|(k, _)| *k != key);
-        kept.push_back((key, answer));
-        while kept.len() > KEPT_ANSWERS {
-            kept.pop_front();
+        kept.turn += 1;
+        let (round, turn) = (kept.round, kept.turn);
+        kept.answers.insert(key, (answer, round, turn));
+    }
+
+    /// A recompute begins: the answers neither of the last two used go but
+    /// for the [`KEPT_ANSWERS`] used last.
+    pub(crate) fn next_round(&self) {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept.held {
+            return;
         }
+        kept.round += 1;
+        let recent = kept.round.saturating_sub(2);
+        let mut older: Vec<(u64, u128)> = kept
+            .answers
+            .iter()
+            .filter(|(_, (_, round, _))| *round < recent)
+            .map(|(key, (_, _, turn))| (*turn, *key))
+            .collect();
+        older.sort_unstable();
+        let gone = older.len().saturating_sub(KEPT_ANSWERS);
+        for (_, key) in older.into_iter().take(gone) {
+            kept.answers.remove(&key);
+        }
+    }
+
+    /// Whether the recomputes that begin from here on are part of the one
+    /// going on: the saved Positions' (`recompute/positions.rs`).
+    pub(crate) fn hold_round(&self, held: bool) {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.held = held;
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.answers.len()
     }
 }
 
@@ -1382,3 +1436,51 @@ pub(crate) fn instance(
 #[cfg(test)]
 #[path = "component_pattern_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod symmetry_answers_tests {
+    use super::*;
+
+    fn answer() -> SymmetricPlane {
+        SymmetricPlane::default()
+    }
+
+    /// Mirrors with many more sources than are kept otherwise ask for each
+    /// at every recompute, in the same order: all are known from the
+    /// second on (mitcad#7018).
+    #[test]
+    fn every_answer_a_recompute_asks_for_again_is_known() {
+        let sources = 3 * KEPT_ANSWERS as u128;
+        let kept = SymmetryAnswers::default();
+        let recompute = || {
+            kept.next_round();
+            let mut asked = 0;
+            for key in 0..sources {
+                if kept.known(key).is_none() {
+                    asked += 1;
+                    kept.keep(key, answer());
+                }
+            }
+            asked
+        };
+        assert_eq!(recompute(), sources);
+        for _ in 0..4 {
+            assert_eq!(recompute(), 0);
+        }
+    }
+
+    /// Answers nothing asks for any more go, but for the last ones used.
+    #[test]
+    fn answers_no_longer_asked_for_go() {
+        let kept = SymmetryAnswers::default();
+        for round in 0..10_u128 {
+            kept.next_round();
+            for key in 0..100 {
+                kept.keep(1000 * round + key, answer());
+            }
+        }
+        assert!(kept.len() <= 300 + KEPT_ANSWERS, "{}", kept.len());
+        assert!(kept.known(9099).is_some());
+        assert!(kept.known(0).is_none());
+    }
+}

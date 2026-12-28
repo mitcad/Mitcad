@@ -40,7 +40,7 @@ namespace {
 
 // A check stopped by its range's user break (mitcad#2540).
 [[noreturn]] void stopped() {
-  throw Error("the interference check was cancelled");
+  throw Error("the interference check was canceled");
 }
 
 // How far inside both bodies a point must lie before it shows that they

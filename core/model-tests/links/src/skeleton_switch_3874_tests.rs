@@ -18,10 +18,10 @@
 //!   hidden sketch come in, linked as its one component through its
 //!   sketches' record, no longer as a design with components.
 //! - A link with bodies, sketches and construction geometry whose file
-//!   cannot be read, or no longer holds a design, says in words that its
-//!   linked bodies, sketches and construction geometry could not be read
-//!   (no path); one without bodies keeps its line about its sketches and
-//!   construction geometry.
+//!   cannot be read says in words that its linked bodies, sketches and
+//!   construction geometry could not be read (no path); one without bodies
+//!   keeps its line about its sketches and construction geometry. (A file
+//!   that no longer holds a design: `skeleton_switch_3920_tests`.)
 
 use std::path::Path;
 
@@ -411,20 +411,6 @@ fn an_unreadable_skeleton_with_bodies_says_its_bodies_are_kept_too() {
     assert_eq!(linked_features(&part, linked).len(), 1);
     let bodies = part.component_bodies(linked);
     assert_eq!(bodies.len(), 2);
-
-    // No longer a design: its bodies, sketches and construction geometry
-    // could not be read, and stay.
-    std::fs::write(dir.join(FILE), "not a design").unwrap();
-    let done = part.update_link(Some(linked), Some(&dir)).unwrap();
-    assert!(done.updated.is_empty());
-    assert!(
-        done.messages.iter().any(|m| m
-            .contains("its linked bodies, sketches and construction geometry could not be read")
-            && m.contains("it keeps those saved with the project")),
-        "{:?}",
-        done.messages
-    );
-    assert_eq!(part.component_bodies(linked), bodies);
 
     // The file gone: said in words, without its path.
     std::fs::rename(dir.join(FILE), dir.join("moved.txt")).unwrap();

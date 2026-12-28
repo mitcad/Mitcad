@@ -28,6 +28,9 @@ constexpr qint64 kDotPicture = 40;
 constexpr qint64 kDotRest = 3;
 constexpr double kDotStepTime = 500.0;
 constexpr double kDotMostAdvance = 0.25;
+// Qt's plural forms take an int: a larger count of cells is said as more
+// than this.
+constexpr int kMostCounted = 2000000000;
 
 std::vector<float> floatsOf(const QJsonValue& value) {
   const QJsonArray array = value.toArray();
@@ -336,14 +339,29 @@ QString memoryText(double bytes) {
                   QCoreApplication::translate("AirflowStudy", "MB"));
 }
 
-QString cellsText(double cells) {
-  const QLocale locale;
-  if (cells >= 1e6) {
-    return QCoreApplication::translate("AirflowStudy", "%1 million cells")
-        .arg(locale.toString(cells / 1e6, 'f', cells < 1e7 ? 1 : 0));
+double cellsShown(double cells) {
+  const double step = cells >= 1e7 ? 1e6 : cells >= 1e6 ? 1e5 : cells >= 1e4 ? 1e3 : 1.0;
+  return std::round(cells / step) * step;
+}
+
+QString flowCaption(const QJsonObject& flow, const Units& units) {
+  const QuantityUnit unit = flowUnit(QStringLiteral("m/s"), units, QStringLiteral("airflow"));
+  const double speed = toShown(flow.value(QStringLiteral("speed")).toDouble(10.0), unit);
+  // Three digits, or every digit before the decimal point: "10", "0.25",
+  // "1458".
+  const QString number = std::abs(speed) < 999.5 ? QString::number(speed, 'g', 3) : QString::number(speed, 'f', 0);
+  const QString shown = withUnit(number, unit.name);
+  const QJsonValue fluid = flow.value(QStringLiteral("fluid"));
+  if (fluid.isObject()) {
+    //: Beside the arrow of a fluid given by its density and viscosity; %1 its speed with its unit ("2 m/s").
+    return QCoreApplication::translate("AirflowStudy", "Flow %1").arg(shown);
   }
-  const double rounded = cells >= 1e4 ? std::round(cells / 1e3) * 1e3 : std::round(cells);
-  return QCoreApplication::translate("AirflowStudy", "%1 cells").arg(locale.toString(rounded, 'f', 0));
+  if (fluid.toString() == QStringLiteral("water")) {
+    //: Beside the arrow of the water flowing in; %1 its speed with its unit ("2 m/s").
+    return QCoreApplication::translate("AirflowStudy", "Water %1").arg(shown);
+  }
+  //: Beside the arrow of the air flowing in; %1 its speed with its unit ("10 m/s").
+  return QCoreApplication::translate("AirflowStudy", "Air %1").arg(shown);
 }
 
 QStringList airflowEstimateLines(const QJsonObject& estimate, const Units& units) {
@@ -352,17 +370,35 @@ QStringList airflowEstimateLines(const QJsonObject& estimate, const Units& units
   }
   const QuantityUnit& length = units.length;
   QStringList lines;
-  lines << QCoreApplication::translate("AirflowStudy", "%1 of %2, %3 of memory")
-               .arg(cellsText(estimate.value(QStringLiteral("cells")).toDouble()),
-                    legendValue(toShown(estimate.value(QStringLiteral("cell_size")).toDouble(), length), length.name),
-                    memoryText(estimate.value(QStringLiteral("memory")).toDouble()));
+  const double cells = cellsShown(estimate.value(QStringLiteral("cells")).toDouble());
+  const QString size =
+      legendValue(toShown(estimate.value(QStringLiteral("cell_size")).toDouble(), length), length.name);
+  const QString memory = memoryText(estimate.value(QStringLiteral("memory")).toDouble());
+  if (cells > static_cast<double>(kMostCounted)) {
+    //: %Ln the cells the fluid is divided into, %1 a cell's size and %2 the memory, both with their unit ("0.31 mm").
+    lines << QCoreApplication::translate("AirflowStudy", "More than %Ln cell(s) of %1, %2 of memory", nullptr,
+                                         kMostCounted)
+                 .arg(size, memory);
+  } else {
+    //: %Ln the cells the fluid is divided into, %1 a cell's size and %2 the memory, both with their unit ("0.31 mm").
+    lines << QCoreApplication::translate("AirflowStudy", "%Ln cell(s) of %1, %2 of memory", nullptr,
+                                         static_cast<int>(cells))
+                 .arg(size, memory);
+  }
   const QString device = estimate.value(QStringLiteral("device")).toString();
   const QJsonValue seconds = estimate.value(QStringLiteral("seconds"));
-  lines << (seconds.isDouble()
-                ? QCoreApplication::translate("AirflowStudy", "At most %1 on %2")
-                      .arg(durationText(seconds.toDouble()), device)
-                : QCoreApplication::translate("AirflowStudy", "Solved on %1; the time is known after the first solve")
-                      .arg(device));
+  if (!seconds.isDouble()) {
+    lines << QCoreApplication::translate("AirflowStudy", "Solved on %1; the time is known after the first solve")
+                 .arg(device);
+  } else if (seconds.toDouble() < 1.0) {
+    // durationText has words here, not a value with its unit.
+    //: %1 the processor or the graphics card.
+    lines << QCoreApplication::translate("AirflowStudy", "Less than a second on %1").arg(device);
+  } else {
+    //: %1 a time with its unit ("5 min"), %2 the processor or the graphics card.
+    lines << QCoreApplication::translate("AirflowStudy", "At most %1 on %2")
+                 .arg(durationText(seconds.toDouble()), device);
+  }
   return lines;
 }
 
@@ -380,44 +416,44 @@ QString airflowSolvingText(const QString& study, const QJsonObject& progress, co
   const QString time = left.isDouble() && !ending ? durationText(left.toDouble()) : QString();
   if (!drag.isDouble()) {
     if (ending) {
-      //: %1 the study, %Ln how many times the body's own length the wind has gone.
+      //: %1 the study, %Ln how many times the body's own length the flow has gone.
       return QCoreApplication::translate(
                  "AirflowStudy",
-                 "Solving %1: the wind has traveled %Ln body length(s), less than a second left", nullptr, lengths)
+                 "Solving %1: the flow has traveled %Ln body length(s), less than a second left", nullptr, lengths)
           .arg(study);
     }
     if (time.isEmpty()) {
-      //: %1 the study, %Ln how many times the body's own length the wind has gone.
-      return QCoreApplication::translate("AirflowStudy", "Solving %1: the wind has traveled %Ln body length(s)",
+      //: %1 the study, %Ln how many times the body's own length the flow has gone.
+      return QCoreApplication::translate("AirflowStudy", "Solving %1: the flow has traveled %Ln body length(s)",
                                          nullptr, lengths)
           .arg(study);
     }
-    //: %1 the study, %Ln how many times the body's own length the wind has gone, %2 a time with its unit ("3 min").
+    //: %1 the study, %Ln how many times the body's own length the flow has gone, %2 a time with its unit ("3 min").
     return QCoreApplication::translate(
-               "AirflowStudy", "Solving %1: the wind has traveled %Ln body length(s), at most %2 left", nullptr,
+               "AirflowStudy", "Solving %1: the flow has traveled %Ln body length(s), at most %2 left", nullptr,
                lengths)
         .arg(study, time);
   }
   const QString force = flowText(QStringLiteral("drag"), drag.toDouble(), QStringLiteral("N"), units);
   if (ending) {
-    //: %1 the study, %Ln how many times the body's own length the wind has gone, %2 the drag with its unit ("0.42 N").
+    //: %1 the study, %Ln how many times the body's own length the flow has gone, %2 the drag with its unit ("0.42 N").
     return QCoreApplication::translate(
                "AirflowStudy",
-               "Solving %1: the wind has traveled %Ln body length(s), drag %2, less than a second left", nullptr,
+               "Solving %1: the flow has traveled %Ln body length(s), drag %2, less than a second left", nullptr,
                lengths)
         .arg(study, force);
   }
   if (time.isEmpty()) {
-    //: %1 the study, %Ln how many times the body's own length the wind has gone, %2 the drag with its unit ("0.42 N").
+    //: %1 the study, %Ln how many times the body's own length the flow has gone, %2 the drag with its unit ("0.42 N").
     return QCoreApplication::translate("AirflowStudy",
-                                       "Solving %1: the wind has traveled %Ln body length(s), drag %2", nullptr,
+                                       "Solving %1: the flow has traveled %Ln body length(s), drag %2", nullptr,
                                        lengths)
         .arg(study, force);
   }
-  //: %1 the study, %Ln how many times the body's own length the wind has gone, %2 the drag with its unit ("0.42 N"),
+  //: %1 the study, %Ln how many times the body's own length the flow has gone, %2 the drag with its unit ("0.42 N"),
   //: %3 a time with its unit ("3 min").
   return QCoreApplication::translate(
-             "AirflowStudy", "Solving %1: the wind has traveled %Ln body length(s), drag %2, at most %3 left", nullptr,
+             "AirflowStudy", "Solving %1: the flow has traveled %Ln body length(s), drag %2, at most %3 left", nullptr,
              lengths)
       .arg(study, force, time);
 }
@@ -461,7 +497,7 @@ QString airProbeText(const QString& name, const QJsonObject& probe, const Quanti
                      const QuantityUnit& pressure) {
   const QJsonValue air = probe.value(QStringLiteral("air_speed"));
   if (!air.isDouble()) {
-    return QCoreApplication::translate("AirflowStudy", "%1: in a body or outside the air solved").arg(name);
+    return QCoreApplication::translate("AirflowStudy", "%1: in a body or outside the flow solved").arg(name);
   }
   return QStringLiteral("%1: %2, %3")
       .arg(name, legendValue(toShown(air.toDouble(), speed), speed.name),

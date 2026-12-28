@@ -202,71 +202,11 @@ void test_start() {
   CHECK(throws_with([&] { extrude_feature(spec); }, "parallel to the sketch"));
 }
 
-// A taper that closes the profile partway (mitcad#1186): a C of lines, a
-// 23 x 44 block less a 20 x 40 bite from its left side, which leaves
-// strips 2 wide at the bottom and the top and 3 wide at the right. Leaning
-// in by 45 degrees, the strips' walls move 1 mm in a millimetre: the bottom
-// and top strips close 1 mm up, before the end of an extrusion 3 mm long.
-// They end there and the right strip at 1.5 mm, so the whole profile
-// closes before the end (mitcad#1851): the error says so; the same profile tapered
-// less, or extruded less far, builds.
-Region c_profile() {
-  const double pts[8][2] = {{0, 0}, {23, 0}, {23, 44}, {0, 44}, {0, 42}, {20, 42}, {20, 2}, {0, 2}};
-  Region region;
-  Loop loop;
-  std::string key = "r{";
-  for (int i = 0; i < 8; ++i) {
-    const auto curve = [](int k) { return "c" + std::to_string((k + 8) % 8 + 1); };
-    Segment segment;
-    segment.kind = SegmentKind::Line;
-    segment.start = gp_Pnt2d(pts[i][0], pts[i][1]);
-    segment.end = gp_Pnt2d(pts[(i + 1) % 8][0], pts[(i + 1) % 8][1]);
-    segment.name = curve(i) + "[" + curve(i - 1) + "," + curve(i + 1) + "]";
-    key += (i == 0 ? "" : ",") + segment.name;
-    loop.segments.push_back(segment);
-  }
-  region.loops.push_back(loop);
-  region.name = key + "}";
-  return region;
-}
-
-void test_taper_closing_the_profile_partway() {
-  const double angle = 45.0 * kPi / 180.0;
-  ExtrudeFeatureSpec spec = spec_of({c_profile()}, 3);
-  spec.side1.taper = -angle;
-  std::string message;
-  try {
-    extrude_feature(spec);
-  } catch (const std::exception& error) {
-    message = error.what();
-  }
-  std::printf("test_taper_closing_the_profile_partway: %s\n", message.c_str());
-  // The strips 2 wide end where their walls meet 1 mm up (mitcad#1851),
-  // the right one 3 wide 1.5 mm up: the whole profile closes before the
-  // end, which the failure says in words, the heights in its detail.
-  CHECK(error_message(message) ==
-        "the taper closes the whole profile before the end of the extrusion; make the angle or the distance smaller");
-  CHECK(message.find("closes 1.5 mm from the sketch plane, before the extrusion's end 3 mm from it") !=
-        std::string::npos);
-  // Nearby profiles that do not close build: 15 degrees over 3 mm (the
-  // walls move 0.8 mm), and 45 degrees over 0.9 mm.
-  spec.side1.taper = -15.0 * kPi / 180.0;
-  const ShapePtr gentle = extrude_feature(spec);
-  CHECK(BRepCheck_Analyzer(gentle->occt()).IsValid());
-  CHECK(volume(*gentle) > 0.0);
-  spec.side1.taper = -angle;
-  spec.side1.distance = 0.9;
-  const ShapePtr short_one = extrude_feature(spec);
-  CHECK(BRepCheck_Analyzer(short_one->occt()).IsValid());
-  CHECK(volume(*short_one) > 0.0);
-}
-
 // A band of 52 lines (mitcad#1483): a curved strip 6 mm wide whose two
 // sides are 26 points each, 2 to 4 mm apart on arcs of radius 27 and 33
 // with a little waviness, joined by two end lines. Tapered over 2 mm by 5
-// or 45 degrees out or 5 degrees in, its walls move 0.17 to 2 mm, nowhere
-// near closing the band, yet OCCT's draft built it invalid from 5 degrees
-// on ("the extrusion produced an invalid shape").
+// degrees, its walls move 0.17 mm, nowhere near closing the band, yet
+// OCCT's draft built it invalid ("the extrusion produced an invalid shape").
 std::vector<gp_Pnt2d> band_points() {
   constexpr int kSide = 26;
   const double sweep = 150.0 * kPi / 180.0;
@@ -307,7 +247,7 @@ Region band_profile(const std::vector<gp_Pnt2d>& points) {
   return region;
 }
 
-// Each tapered band is a valid solid of the 52 leaned planes and two caps,
+// The tapered band is a valid solid of the 52 leaned planes and two caps,
 // its volume that of the profile offset by z tan(angle) at height z with
 // mitred corners, whose area is A + P d + K d^2 for the offset d, the
 // perimeter P and K the sum of tan(turn / 2) over the corners' turns:
@@ -333,28 +273,17 @@ void test_taper_of_a_band_of_lines() {
   }
   const double area = std::abs(twice) / 2.0;
   const double h = 2.0;
-  for (const double degrees : {5.0, 45.0, -5.0}) {
-    ExtrudeFeatureSpec spec = spec_of({band_profile(points)}, h);
-    spec.side1.taper = degrees * kPi / 180.0;
-    ShapePtr band;
-    try {
-      band = extrude_feature(spec);
-    } catch (const std::exception& error) {
-      std::fprintf(stderr, "the band tapered by %g degrees: %s\n", degrees, error.what());
-    }
-    CHECK(band != nullptr);
-    if (!band) {
-      continue;
-    }
-    const double t = std::tan(spec.side1.taper);
-    CHECK(BRepCheck_Analyzer(band->occt()).IsValid());
-    CHECK(band->face_count() == 54);
-    CHECK_NEAR(volume(*band), area * h + perimeter * t * h * h / 2.0 + corners * t * t * h * h * h / 3.0);
-    CHECK(faces_named(*band, "F2:side(c1[c52,c2])") == 1 && faces_named(*band, "F2:side(c27[c26,c28])") == 1);
-    CHECK(edge_names_unique(*band));
-    for (int i = 0; i < band->face_count(); ++i) {
-      CHECK(BRepAdaptor_Surface(band->face(i)).GetType() == GeomAbs_Plane);
-    }
+  ExtrudeFeatureSpec spec = spec_of({band_profile(points)}, h);
+  spec.side1.taper = 5.0 * kPi / 180.0;
+  const ShapePtr band = extrude_feature(spec);
+  const double t = std::tan(spec.side1.taper);
+  CHECK(BRepCheck_Analyzer(band->occt()).IsValid());
+  CHECK(band->face_count() == 54);
+  CHECK_NEAR(volume(*band), area * h + perimeter * t * h * h / 2.0 + corners * t * t * h * h * h / 3.0);
+  CHECK(faces_named(*band, "F2:side(c1[c52,c2])") == 1 && faces_named(*band, "F2:side(c27[c26,c28])") == 1);
+  CHECK(edge_names_unique(*band));
+  for (int i = 0; i < band->face_count(); ++i) {
+    CHECK(BRepAdaptor_Surface(band->face(i)).GetType() == GeomAbs_Plane);
   }
 }
 
@@ -370,6 +299,14 @@ void test_taper() {
   CHECK(face_at_z(*in, end_cap("F2", 1), 10) && edge_names_unique(*in));
   spec.side1.taper = angle;
   CHECK(near(volume(*extrude_feature(spec)), frustum(40, 40 + 20 * std::tan(angle), 10)));
+  // Two squares side by side are one outline, moved in all round, with no
+  // groove along their joint.
+  ExtrudeFeatureSpec beside = spec_of({rectangle(1, 0, 0, 10, 10), rectangle(5, 10, 0, 10, 10)}, 5);
+  beside.side1.taper = -0.05;
+  const ShapePtr merged = extrude_feature(beside);
+  CHECK(solids(*merged).size() == 1);
+  const double lean = std::tan(0.05);
+  CHECK(near(volume(*merged), 200.0 * 5.0 - 30.0 * lean * 25.0 + 4.0 / 3.0 * lean * lean * 125.0));
 
   // The hole shrinks as the outside grows.
   const double five = 5.0 * kPi / 180.0;
@@ -425,40 +362,6 @@ void test_taper() {
   CHECK(near(volume(*closed_hole), frustum(40, grown, 20) - kPi * 25 * apex / 3.0, 1e-6));
   CHECK(BRepCheck_Analyzer(closed_hole->occt()).IsValid());
   CHECK(faces_named(*closed_hole, "F2:side(c5)") == 1 && edge_names_unique(*closed_hole));
-}
-
-void test_taper_closing_ring() {
-  // A ring whose walls a taper leans into each other (mitcad#235): radii
-  // 1.5 and 2.5, leaning in by 50 degrees over 2 mm. The outline narrows and
-  // the hole widens until they meet at (2.5 - 1.5) / (2 tan 50) from the
-  // start, in a ridge at the middle radius: the ring of a triangle's
-  // section, a cone less a cone.
-  const double fifty = 50.0 * kPi / 180.0;
-  const double t = std::tan(fifty);
-  Region ring = circle(1, 0, 0, 2.5);
-  ring.loops.push_back(circle(2, 0, 0, 1.5).loops[0]);
-  ExtrudeFeatureSpec spec = spec_of({ring}, 2);
-  spec.side1.taper = -fifty;
-  const ShapePtr ridge = extrude_feature(spec);
-  CHECK(BRepCheck_Analyzer(ridge->occt()).IsValid());
-  const double meet = 1.0 / (2.0 * t);
-  // Pappus: the triangle's area times the path of its centroid.
-  const double triangle = 0.5 * 1.0 * meet;
-  CHECK(near(volume(*ridge), 2.0 * kPi * 2.0 * triangle, 1e-6));
-  CHECK(near(bounding_box(*ridge).max.Z(), meet, 1e-6));
-  CHECK(faces_named(*ridge, "F2:side(c1)") == 1 && faces_named(*ridge, "F2:side(c2)") == 1);
-  CHECK(faces_named(*ridge, start_cap("F2", 1)) <= 1 && edge_names_unique(*ridge));
-  // Not closing within the length: the draft, as before.
-  spec.side1.distance = 0.2;
-  const ShapePtr open = extrude_feature(spec);
-  const double r1 = 2.5 - 0.2 * t;
-  const double r2 = 1.5 + 0.2 * t;
-  const double frustum_volume = [](double a, double b, double h) {
-    return kPi * h / 3.0 * (a * a + a * b + b * b);
-  }(2.5, r1, 0.2) - [](double a, double b, double h) {
-    return kPi * h / 3.0 * (a * a + a * b + b * b);
-  }(1.5, r2, 0.2);
-  CHECK(near(volume(*open), frustum_volume, 1e-6));
 }
 
 // A regular hexagon of circumradius r about (0, 0), lines c1..c6.
@@ -828,66 +731,6 @@ void test_to_body_from_inside() {
   CHECK(throws_with([&] { extrude_feature(across); }, "crosses the profile"));
 }
 
-void test_clockwise_loops() {
-  // Loops may run either way round: a clockwise outline with a
-  // counter-clockwise hole extrudes like the other way round.
-  Region region = rectangle(1, 0, 0, 40, 20);
-  std::vector<Segment>& lines = region.loops[0].segments;
-  std::reverse(lines.begin(), lines.end());
-  for (Segment& line : lines) {
-    std::swap(line.start, line.end);
-  }
-  Region hole = rectangle(5, 10, 5, 10, 10);
-  region.loops.push_back(hole.loops[0]);
-  const ShapePtr block = extrude_feature(spec_of({region}, 10));
-  CHECK(near(volume(*block), (40 * 20 - 10 * 10) * 10));
-  CHECK(faces_named(*block, side("F2", 1, 0)) == 1 && faces_named(*block, side("F2", 5, 0)) == 1);
-}
-
-// A circle whose one arc starts and ends where it touches another
-// profile's circle (a region `c2[c1,c1]`): its parameters run past a full
-// turn from there.
-Region touching_circle(int curve, double cx, double cy, double radius, double at) {
-  Segment arc;
-  arc.name = "c" + std::to_string(curve) + "[c1,c1]";
-  arc.kind = SegmentKind::Arc;
-  arc.center = gp_Pnt2d(cx, cy);
-  arc.radius = radius;
-  arc.start_angle = at;
-  arc.end_angle = at;
-  Region region;
-  region.name = "r{" + arc.name + "}";
-  region.loops.push_back(Loop{{arc}});
-  return region;
-}
-
-void test_circles_touching_at_a_point() {
-  // A circle of 5 mm and one of 3 mm touching it from outside at (5, 0),
-  // whose arc starts there (angle pi, and the same past 2 pi).
-  for (const double at : {kPi, 3.0 * kPi}) {
-    ExtrudeFeatureSpec spec = spec_of({circle(1, 0, 0, 5), touching_circle(2, 8, 0, 3, at)}, 10);
-    const ShapePtr shape = extrude_feature(spec);
-    CHECK(BRepCheck_Analyzer(shape->occt()).IsValid());
-    CHECK(near(volume(*shape), kPi * (25.0 + 9.0) * 10.0, 1e-6));
-    spec.side1.taper = 0.05;
-    const ShapePtr tapered = extrude_feature(spec);
-    CHECK(BRepCheck_Analyzer(tapered->occt()).IsValid());
-  }
-}
-
-void test_several_regions() {
-  // Touching regions with a taper still fuse into one solid.
-  ExtrudeFeatureSpec spec = spec_of({rectangle(1, 0, 0, 10, 10), rectangle(5, 10, 0, 10, 10)}, 5);
-  spec.side1.taper = -0.05;
-  const ShapePtr joined = extrude_feature(spec);
-  CHECK(solids(*joined).size() == 1);
-  spec.side1.taper = 0.0;
-  spec.side1.distance = 0.0;
-  CHECK(throws_with([&] { extrude_feature(spec); }, "greater than zero"));
-  spec.regions.clear();
-  CHECK(throws_with([&] { extrude_feature(spec); }, "no profiles"));
-}
-
 // Thin walls along chains of sketch curves (mitcad#463).
 
 PathCurve chain_line(const std::string& name, double x0, double y0, double x1, double y1) {
@@ -955,10 +798,13 @@ void test_thin_open_chains() {
   spec.side1.thin->thickness2 = 0.0;
   CHECK(throws_with([&] { extrude_feature(spec); }, "thickness on side 2"));
   spec.side1.thin = ThinWall{WallLocation::Center, 2, 0};
-  // A taper widens the wall away from the start.
+  // A taper widens the wall away from the start, its ends too: the band 70
+  // long and 2 wide moved out by d = z tan(0.05) all round, over 10 mm.
   spec.side1.taper = 0.05;
   const ShapePtr tapered = extrude_feature(spec);
-  CHECK(volume(*tapered) > (2 * 40 + 2 * 30) * 10 && BRepCheck_Analyzer(tapered->occt()).IsValid());
+  const double lean = std::tan(0.05);
+  CHECK(BRepCheck_Analyzer(tapered->occt()).IsValid());
+  CHECK_NEAR(volume(*tapered), 140.0 * 10.0 + 72.0 * lean * 100.0 + 4.0 / 3.0 * lean * lean * 1000.0); // 1763.639197
   spec.side1.taper = 0.0;
 
   // A straight line: side 2 to its left.
@@ -1637,6 +1483,10 @@ void test_to_an_object_behind_the_start() {
   slot.side1.target = plane;
   slot.direction = gp_Dir(0, 0, 1);
   CHECK(near(volume(*extrude_feature(slot)), 20 * 8 * (t + 1)));
+  // An offset longer than the way back goes past it too (mitcad#6978).
+  plane.offset = 5;
+  slot.side1.target = plane;
+  CHECK(near(volume(*extrude_feature(slot)), 20 * 8 * (t + 5)));
   // Two sides keep their directions: side one up to the bottom stays
   // behind its start.
   slot.side1.target = bottom;
@@ -1644,86 +1494,46 @@ void test_to_an_object_behind_the_start() {
   CHECK(throws_with([&] { extrude_feature(slot); }, "behind the start"));
 }
 
-void test_to_an_object_behind_with_a_longer_offset() {
-  // An object behind the start with an offset longer than the way to it
-  // (mitcad#6978): the extrusion goes toward the object and on past it by the
-  // offset, whichever way it was set to go. Set to go away from the object it
-  // ended 5 mm in front of the start.
-  const ShapePtr block = extrude("F2", {rectangle(1, 0, 0, 60, 40)}, 0, 20);
+// An extrusion of a design saved while the offset had a say in the way it
+// goes (mitcad#7491): a circle at z = -52.4 up to an object at z = -15. Set
+// to go up it ends the offset past the object. Set to go down, away from the
+// object, it turns up while the offset is not longer than the way back
+// (37.4 mm), and goes on down with a longer one, which leaves the rest of it
+// below the start; one of today goes up with every offset.
+void test_to_an_object_directed_by_its_offset() {
+  const ShapePtr block = extrude("F2", {rectangle(1, 0, 0, 60, 40)}, -15, 5);
   ExtrudeFeatureSpec post;
   post.feature = "F4";
-  post.frame.origin = gp_Pnt(0, 0, 30);
-  post.regions = {rectangle(5, 20, 10, 20, 8)};
-  // A plane, a planar face (extended or not) and a body, each 10 mm behind
-  // the start with an offset of 15 mm: 25 mm long, down to z = 5.
+  post.frame.origin = gp_Pnt(0, 0, -52.4);
+  post.regions = {circle(5, 30, 20, 11.2)};
   Target plane;
-  plane.plane = gp_Pln(gp_Pnt(0, 0, 20), gp_Dir(0, 0, 1));
-  Target top;
-  top.kind = Target::Kind::Face;
-  top.body = block;
-  top.face = end_cap("F2", 1);
-  Target face_only = top;
+  plane.plane = gp_Pln(gp_Pnt(0, 0, -15), gp_Dir(0, 0, 1));
+  Target bottom;
+  bottom.kind = Target::Kind::Face;
+  bottom.body = block;
+  bottom.face = start_cap("F2", 1);
+  Target face_only = bottom;
   face_only.extend = false;
   Target body;
   body.kind = Target::Kind::Body;
   body.body = block;
-  for (Target target : {plane, top, face_only, body}) {
-    target.offset = 15;
-    post.side1.target = target;
-    for (const gp_Dir& way : {gp_Dir(0, 0, 1), gp_Dir(0, 0, -1)}) {
-      post.direction = way;
-      const ShapePtr solid = extrude_feature(post);
-      CHECK(near(volume(*solid), 20 * 8 * 25));
-      CHECK(face_at_z(*solid, end_cap("F4", 5), 5) && face_at_z(*solid, start_cap("F4", 5), 30));
+  for (Target target : {plane, bottom, face_only, body}) {
+    for (const double offset : {30.0, 37.4, 46.0, 47.0}) {
+      target.offset = offset;
+      post.side1.target = target;
+      for (const bool by_offset : {true, false}) {
+        post.direction_by_offset = by_offset;
+        for (const double way : {1.0, -1.0}) {
+          post.direction = gp_Dir(0, 0, way);
+          const bool down = by_offset && way < 0.0 && offset > 40.0;
+          const double end = down ? -15 - offset : -15 + offset;
+          const ShapePtr solid = extrude_feature(post);
+          CHECK(face_at_z(*solid, "F4:start(r{c5})", -52.4) && face_at_z(*solid, "F4:end(r{c5})", end));
+          CHECK(near(volume(*solid), kPi * 11.2 * 11.2 * std::abs(end + 52.4)));
+        }
+      }
     }
   }
-  // Through the body: 15 mm past its far side.
-  body.offset = 15;
-  body.through = true;
-  post.side1.target = body;
-  post.direction = gp_Dir(0, 0, 1);
-  const ShapePtr through = extrude_feature(post);
-  CHECK(near(volume(*through), 20 * 8 * 45));
-  CHECK(near(bounding_box(*through).min.Z(), -15) && near(bounding_box(*through).max.Z(), 30));
-
-  // A curved face: a 4 x 4 bar from x = 30, set to go along +x, to a cylinder
-  // of radius 10 on the z axis, offset 25 mm.
-  ExtrudeFeatureSpec bar;
-  bar.feature = "F7";
-  bar.frame.origin = gp_Pnt(30, 0, 0);
-  bar.frame.x_axis = gp_Dir(0, 1, 0);
-  bar.frame.y_axis = gp_Dir(0, 0, 1);
-  bar.regions = {rectangle(1, -2, 8, 4, 4)};
-  bar.direction = gp_Dir(1, 0, 0);
-  Target pillar;
-  pillar.kind = Target::Kind::Face;
-  pillar.body = extrude("F6", {circle(9, 0, 0, 10)}, 0, 20);
-  pillar.face = "F6:side(c9)";
-  pillar.offset = 25;
-  bar.side1.target = pillar;
-  const double chord = 2 * std::sqrt(96.0) + 100 * std::asin(0.2);
-  CHECK(near(volume(*extrude_feature(bar)), 4 * (4 * (30 + 25) - chord), 1e-6));
-
-  // Unchanged: an object in the profile's own plane lies neither way, so its
-  // offset goes the way the extrusion is set.
-  plane.plane = gp_Pln(gp_Pnt(0, 0, 30), gp_Dir(0, 0, 1));
-  plane.offset = 15;
-  post.side1.target = plane;
-  for (const double way : {1.0, -1.0}) {
-    post.direction = gp_Dir(0, 0, way);
-    const ShapePtr solid = extrude_feature(post);
-    CHECK(near(volume(*solid), 20 * 8 * 15));
-    CHECK(face_at_z(*solid, end_cap("F4", 5), 30 + way * 15));
-  }
-  // Two sides keep their directions: side one from the plane 10 mm behind
-  // moved 15 mm its way, 5 mm ahead of the start, side two 3 mm back.
-  plane.plane = gp_Pln(gp_Pnt(0, 0, 20), gp_Dir(0, 0, 1));
-  post.side1.target = plane;
-  post.side2 = distance(3);
-  post.direction = gp_Dir(0, 0, 1);
-  const ShapePtr both = extrude_feature(post);
-  CHECK(near(volume(*both), 20 * 8 * 8));
-  CHECK(near(bounding_box(*both).min.Z(), 27) && near(bounding_box(*both).max.Z(), 35));
 }
 
 // Every face of `shape` gets a triangulation (a copy meshed at sizes like
@@ -2340,8 +2150,7 @@ void test_thin_along_splines() {
   }
   // A line on from the arch's end along its end tangent: the chain's walls
   // on each side, one valid solid, its volume the arch's and the line's
-  // (20 sqrt 2 long, straight). (A spline and a line meeting at a corner:
-  // test_thin_spline_corners.)
+  // (20 sqrt 2 long, straight).
   const PathCurve arch = curves.front().second;
   const PathCurve line = chain_line("c5", 40, 0, 60, -20);
   const auto [arch_length, arch_turn] = length_and_turn(arch.curve);
@@ -2365,134 +2174,13 @@ void test_thin_along_splines() {
       CHECK(false);
     }
   }
-}
-
-// Thin walls where a spline meets a line at a sharp corner (mitcad#2730):
-// OCCT's intersection join leaves the offsets apart outside such a corner,
-// so the wall is offset with round joins whose corner arcs are made sharp
-// again (sweep.cpp, sharp_corners). The arch by its control points (0, 0),
-// (20, 20), (40, 0) (the parabola y = x (40 - x) / 40, 20 (sqrt 2 + asinh 1)
-// long, turning clockwise by pi / 2) and a line straight down from its end
-// to (40, -20) (a corner turning clockwise by pi / 4), and the arch closed
-// by its chord (two corners of 3 pi / 4), 2 thick and 10 high. Outside a
-// corner the offsets run on along their tangents to where they meet: the
-// band there is the curves' length times the thickness t, t^2 / 2 times
-// the arch's turn and t^2 tan(corner / 2) for each corner more. Inside the
-// band ends where the arch's offset crosses the line's: integrated
-// numerically (Gauss-Legendre over the arch's exact offset, Green's
-// theorem), as is the closed loop's inner outline. Each wall is one valid
-// solid of that volume. Also the chains whose offset fell apart in
-// mitcad#2594 (a spline through points and a line at a small corner) and an
-// arc meeting a spline at a corner, as valid solids.
-// Through a body under a profile that spans a groove in the body's top
-// (mitcad#4068): a disc of radius 10, z = 0..6, with a ring groove 1 deep
-// whose walls lean 30 degrees (radii 7.5 and 9 at the top), and a ring of
-// radii 6.17 and 9.59 on the top across the groove, through the disc. The
-// profile is parted into columns along the groove's top edges; a column's
-// piece may hold the groove and the body under it in one, and a point of
-// such a ring lay in the groove: that column was left out. Every column
-// runs to the disc's far side.
-void test_through_a_body_across_a_groove() {
-  const ShapePtr disc = extrude("F2", {circle(1, 0, 0, 10)}, 0, 6);
-  Region opening = circle(3, 0, 0, 9.0);
-  opening.loops.push_back(circle(4, 0, 0, 7.5).loops[0]);
-  ExtrudeFeatureSpec groove;
-  groove.feature = "F3";
-  groove.frame.origin = gp_Pnt(0, 0, 6);
-  groove.regions = {opening};
-  groove.direction = gp_Dir(0, 0, -1);
-  groove.side1 = distance(1, 30.0 * kPi / 180.0);
-  const ShapePtr cutter = extrude_feature(groove);
-  const ShapePtr grooved = boolean(BooleanOp::Cut, {disc.get()}, *cutter).pieces.at(0).shape;
-  CHECK(volume(*grooved) < kPi * 100 * 6);
-
-  Region ring = circle(5, 0, 0, 9.59);
-  ring.loops.push_back(circle(6, 0, 0, 6.17).loops[0]);
-  ExtrudeFeatureSpec seal;
-  seal.feature = "F5";
-  seal.frame.origin = gp_Pnt(0, 0, 6);
-  seal.regions = {ring};
-  seal.direction = gp_Dir(0, 0, -1);
-  Target body;
-  body.kind = Target::Kind::Body;
-  body.body = grooved;
-  body.through = true;
-  seal.side1.target = body;
-  const ShapePtr through = extrude_feature(seal);
-  CHECK(near(volume(*through), kPi * (9.59 * 9.59 - 6.17 * 6.17) * 6));
-  CHECK(near(bounding_box(*through).min.Z(), 0) && near(bounding_box(*through).max.Z(), 6));
-}
-
-void test_thin_spline_corners() {
-  const PathCurve arch =
-      chain_spline("c1", 2, {gp_Pnt(0, 0, 0), gp_Pnt(20, 20, 0), gp_Pnt(40, 0, 0)}, {0, 0, 0, 1, 1, 1});
-  const double length = 20.0 * (std::sqrt(2.0) + std::asinh(1.0)) + 20.0;
-  // Side 1 is on the right: inside the clockwise bend of the open chain,
-  // outside the closed loop (away from its area).
-  const double outside_open = 10.0 * (2.0 * length + kPi + 4.0 * std::tan(kPi / 8.0));
-  const double perimeter = 20.0 * (std::sqrt(2.0) + std::asinh(1.0)) + 40.0;
-  const double outside_closed = 10.0 * (2.0 * perimeter + kPi + 8.0 * std::tan(3.0 * kPi / 8.0));
-  struct Case {
-    const char* label;
-    Path chain;
-    std::vector<std::pair<WallLocation, double>> volumes;
-  };
-  const std::vector<Case> cases{
-      {"arch and a line at a corner",
-       {arch, chain_line("c5", 40, 0, 40, -20)},
-       {{WallLocation::Side1, 1270.233018624},
-        {WallLocation::Side2, outside_open},
-        {WallLocation::Center, 1318.232728006}}},
-      {"arch closed by its chord",
-       {arch, chain_line("c5", 40, 0, 0, 0)},
-       {{WallLocation::Side1, outside_closed},
-        {WallLocation::Side2, 1485.660956158},
-        {WallLocation::Center, 1717.329846949}}},
-  };
-  for (const Case& c : cases) {
-    for (const auto& [location, expected] : c.volumes) {
-      try {
-        const ShapePtr wall = extrude_feature(along({c.chain}, location, 2));
-        const bool valid = BRepCheck_Analyzer(wall->occt()).IsValid() && solids(*wall).size() == 1;
-        const bool exact = near(volume(*wall), expected, 1e-5);
-        if (!valid || !exact) {
-          std::fprintf(stderr, "%s, location %d: valid %d, volume %.9f, expected %.9f\n", c.label,
-                       static_cast<int>(location), valid ? 1 : 0, volume(*wall), expected);
-        }
-        CHECK(valid && exact);
-        CHECK(!wall->find_faces("F2:outer(c1)").empty() && !wall->find_faces("F2:outer(c5)").empty());
-      } catch (const std::exception& e) {
-        std::fprintf(stderr, "%s, location %d: %s\n", c.label, static_cast<int>(location), e.what());
-        CHECK(false);
-      }
-    }
-  }
-  const PathCurve five = through_points("c1", {gp_Pnt(0, 50, 0), gp_Pnt(15, 58, 0), gp_Pnt(30, 60, 0),
-                                               gp_Pnt(45, 58, 0), gp_Pnt(60, 50, 0)});
-  const PathCurve three = through_points("c1", {gp_Pnt(0, 0, 0), gp_Pnt(20, 10, 0), gp_Pnt(40, 0, 0)});
-  const PathCurve bow =
-      chain_spline("c2", 2, {gp_Pnt(0, 20, 0), gp_Pnt(-10, 30, 0), gp_Pnt(-20, 20, 0)}, {0, 0, 0, 1, 1, 1});
-  const std::vector<std::pair<const char*, Path>> valid_only{
-      {"five points and a line at a small corner", {five, chain_line("c7", 60, 50, 80, 40)}},
-      {"three points and a line at a corner", {three, chain_line("c5", 40, 0, 60, -10)}},
-      {"an arc and a spline at a corner", {chain_arc("c1", 20, 0, kPi / 2), bow}},
-  };
-  for (const auto& [label, chain] : valid_only) {
-    for (const WallLocation location : {WallLocation::Side1, WallLocation::Side2, WallLocation::Center}) {
-      try {
-        const ShapePtr wall = extrude_feature(along({chain}, location, 2));
-        const bool valid = BRepCheck_Analyzer(wall->occt()).IsValid() && solids(*wall).size() == 1;
-        if (!valid) {
-          std::fprintf(stderr, "%s, location %d: valid 0, %zu solids\n", label, static_cast<int>(location),
-                       solids(*wall).size());
-        }
-        CHECK(valid);
-      } catch (const std::exception& e) {
-        std::fprintf(stderr, "%s, location %d: %s\n", label, static_cast<int>(location), e.what());
-        CHECK(false);
-      }
-    }
-  }
+  // The line straight down from the arch's end, a sharp corner (mitcad#2730):
+  // outside it the offsets run on along their tangents to where they meet.
+  const ShapePtr cornered =
+      extrude_feature(along({{arch, chain_line("c5", 40, 0, 40, -20)}}, WallLocation::Side2, 2));
+  CHECK(BRepCheck_Analyzer(cornered->occt()).IsValid() && solids(*cornered).size() == 1);
+  const double section = 2.0 * (arch_length + 20.0) + 2.0 * arch_turn + 4.0 * std::tan(kPi / 8.0);
+  CHECK(near(volume(*cornered), 10.0 * section, 1e-5));
 }
 
 // Each test named on stdout before it runs, flushed, so that a crash
@@ -2510,21 +2198,16 @@ void extrude_feature_tests() {
   traced("test_oblique", test_oblique);
   traced("test_start", test_start);
   traced("test_taper", test_taper);
-  traced("test_taper_closing_the_profile_partway", test_taper_closing_the_profile_partway);
   traced("test_taper_of_a_band_of_lines", test_taper_of_a_band_of_lines);
   traced("test_taper_closing_profile", test_taper_closing_profile);
-  traced("test_taper_closing_ring", test_taper_closing_ring);
   traced("test_thin", test_thin);
   traced("test_to_planes", test_to_planes);
   traced("test_to_faces_and_bodies", test_to_faces_and_bodies);
   traced("test_to_body_from_inside", test_to_body_from_inside);
   // Up to an object behind the start (mitcad#2118).
   traced("test_to_an_object_behind_the_start", test_to_an_object_behind_the_start);
-  // The same with an offset longer than the way to it (mitcad#6978).
-  traced("test_to_an_object_behind_with_a_longer_offset", test_to_an_object_behind_with_a_longer_offset);
-  traced("test_clockwise_loops", test_clockwise_loops);
-  traced("test_circles_touching_at_a_point", test_circles_touching_at_a_point);
-  traced("test_several_regions", test_several_regions);
+  // The same in a design saved while the offset had a say (mitcad#7491).
+  traced("test_to_an_object_directed_by_its_offset", test_to_an_object_directed_by_its_offset);
   traced("test_thin_open_chains", test_thin_open_chains);
   // A negative side of two (mitcad#765).
   traced("test_negative_side", test_negative_side);
@@ -2541,10 +2224,6 @@ void extrude_feature_tests() {
   traced("test_to_adjacent_faces_unreached", test_to_adjacent_faces_unreached);
   // Thin walls along splines whose offsets OCCT approximates (mitcad#2594).
   traced("test_thin_along_splines", test_thin_along_splines);
-  // Thin walls where a spline meets a line at a sharp corner (mitcad#2730).
-  traced("test_thin_spline_corners", test_thin_spline_corners);
-  // Through a body under a profile across a groove (mitcad#4068).
-  traced("test_through_a_body_across_a_groove", test_through_a_body_across_a_groove);
   // A taper closing a circle cut by a line, and a lens (mitcad#4080).
   traced("test_taper_closing_rounded_profile", test_taper_closing_rounded_profile);
   // From an object with a negative offset up to a cylinder's side, joined

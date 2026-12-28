@@ -148,6 +148,10 @@ std::unique_ptr<AnalysisClips> analysis_clip_all(const ShapeList& shapes,
 // model job may write into meanwhile.
 std::unique_ptr<AnalysisClips> analysis_detach_all(const ShapeList& shapes,
                                                    rust::Slice<const AnalysisPlane> planes);
+// Copies that share no sub-shape with the shapes, made together
+// (geometry::independent_copies), for an export on another thread
+// (mitcad#7241).
+std::unique_ptr<ShapeList> analysis_independent_copies(const ShapeList& shapes);
 AnalysisComparison analysis_compare_step(const ShapeList& bodies, rust::Str path,
                                          rust::Str step_body, std::size_t samples, double fuzzy,
                                          double seconds, double booleans_above);
@@ -173,6 +177,9 @@ bool analysis_face_point(const geometry::Shape& shape, const std::vector<int>& f
                          const std::array<double, 3>& near, std::array<double, 3>& point,
                          std::array<double, 3>& normal);
 rust::Vec<bool> analysis_points_inside(const geometry::Shape& shape, rust::Slice<const double> points);
+// How many rays without an end analysis_points_inside has cast, since the
+// process started; for tests (mitcad#7456).
+std::size_t analysis_endless_rays();
 // Where a segment (two x, y, z triples) crosses the shape's faces: pairs of
 // the fraction along it and -1 where it enters the material, +1 where it
 // leaves, in order along it.

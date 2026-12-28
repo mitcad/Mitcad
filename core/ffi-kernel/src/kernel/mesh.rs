@@ -24,12 +24,16 @@ pub mod ffi {
         /// The body triangulated within the surface deviation (mm) and the
         /// angle between neighbouring facets (radians), on a copy; a mesh
         /// body's own triangles. At most about `face_triangles`
-        /// triangles a doubly curved face (0: no limit; mitcad#398).
+        /// triangles a doubly curved face (0: no limit; mitcad#398). With
+        /// `measured`, each face's triangles are measured against its
+        /// surface and split where they are more than twice the deviation
+        /// off it.
         fn triangle_mesh(
             shape: &Shape,
             deviation: f64,
             angle: f64,
             face_triangles: u64,
+            measured: bool,
         ) -> Result<TriangleMesh>;
 
         /// A mesh body (as an STL file gives) of triangles: `vertices` x,
@@ -49,4 +53,28 @@ pub mod ffi {
             uvs: &[f64],
         ) -> Result<SharedPtr<Shape>>;
     }
+}
+
+/// The body's triangles within `tolerance`, each with its face; `measured`
+/// against its faces' surfaces, or as the mesher leaves them.
+pub(super) fn triangle_mesh(
+    shape: &cxx::SharedPtr<super::shape::ffi::Shape>,
+    tolerance: &mitcad_model::exchange::MeshTolerance,
+    measured: bool,
+) -> Result<mitcad_model::exchange::FacedTriangleMesh, super::KernelError> {
+    let mesh = ffi::triangle_mesh(
+        super::occt(shape)?,
+        tolerance.deviation,
+        tolerance.angle,
+        tolerance.face_triangles,
+        measured,
+    )
+    .map_err(super::failed)?;
+    Ok(mitcad_model::exchange::FacedTriangleMesh {
+        mesh: mitcad_model::exchange::TriangleMesh {
+            vertices: mesh.vertices.as_chunks::<3>().0.to_vec(),
+            triangles: mesh.triangles.as_chunks::<3>().0.to_vec(),
+        },
+        faces: mesh.faces,
+    })
 }

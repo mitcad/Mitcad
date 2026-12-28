@@ -5,6 +5,7 @@
 #include "BrowserPolicy.hpp"
 // The shape badge on a bent board's row.
 #include "BrowserBoard.hpp"
+#include "DeleteRows.hpp"
 #include "framework/ModelMessages.hpp"
 
 #include <algorithm>
@@ -19,6 +20,7 @@
 #include <vector>
 
 #include <QApplication>
+#include <QByteArray>
 #include <QCursor>
 #include <QFont>
 #include <QFontMetrics>
@@ -39,14 +41,17 @@
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QSet>
+#include <QSignalBlocker>
 #include <QStyledItemDelegate>
 #include <QTimer>
 #include <QToolTip>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
+#include <QVariant>
 #include <QtLogging>
 
+#include "../agent/PrivateMark.hpp"
 #include "../framework/BusyTurns.hpp"
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/Diagnostics.hpp"
@@ -56,6 +61,7 @@
 #include "../framework/KeyPosition.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../framework/NoticeLevel.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../view/ViewToolTip.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/ParameterField.hpp"
@@ -64,8 +70,10 @@
 #include "../framework/Theme.hpp"
 #include "../framework/WindowStyle.hpp"
 #include "../files/DesignPresetIcons.hpp"
+#include "../files/ExportOnSaveText.hpp"
 #include "Bindings.hpp"
 #include "BrowserVariants.hpp"
+#include "CamRows.hpp"
 #include "EyeSwipe.hpp"
 #include "ComponentColors.hpp"
 #include "ComponentOrigin.hpp"
@@ -144,7 +152,8 @@ constexpr int kComponentColorRole = Qt::UserRole + 16;
 constexpr int kEyeParentRole = Qt::UserRole + 17;
 // The text a rename starts with when it is not the row's label
 // (mitcad#2692): an occurrence row's component name, `Bracket` on the row
-// `Bracket:2`; none for every other row.
+// `Bracket:2`, a mount frame's joint origin's, `mount:end_a` on the row
+// `End A` (mitcad#7050); none for every other row.
 constexpr int kEditNameRole = Qt::UserRole + 18;
 // An occurrence row of a component's variants or of a component that keeps
 // values per occurrence (mitcad#2691): the name its text shows
@@ -210,6 +219,9 @@ constexpr int kConstructionGrayRole = Qt::UserRole + 31;
 // "bent", BrowserBoard.hpp), the badge after its name, which a click
 // switches; none on other rows.
 constexpr int kBoardRole = Qt::UserRole + 32;
+// A row whose item has comments (mitcad#7223, BrowserPanel::setCommentMarks):
+// the comments, its mark's tooltip; none on other rows.
+constexpr int kCommentsRole = Qt::UserRole + 33;
 // The letters of a board's name (of average width) that its shape badge
 // leaves room for, or it gives way.
 constexpr int kBoardNameRoom = 8;
@@ -223,7 +235,7 @@ constexpr int kRowRoles[] = {kEyeRole,      kRadioRole, kLinkedRole,         kBi
                              kEditNameRole, kValuesRole, kOptionsRole, kIsolatedTargetRole, kSketchButtonsRole,
                              kUnselectableRole, kGeometryLinksRole, kAssemblyPoseRole, kLinkedControlRole,
                              kLinkedTipRole, kNameFormulaRole, kPolicyRole, kPolicyTipRole,
-                             kConstructionGrayRole, kBoardRole};
+                             kConstructionGrayRole, kBoardRole, kCommentsRole};
 constexpr bool rowRolesDistinct() {
   for (std::size_t i = 0; i < std::size(kRowRoles); ++i) {
     for (std::size_t j = i + 1; j < std::size(kRowRoles); ++j) {
@@ -235,6 +247,13 @@ constexpr bool rowRolesDistinct() {
   return true;
 }
 static_assert(rowRolesDistinct(), "two browser row roles share a number (mitcad#1143)");
+// The roles a rebuild sets on the rows once they are all there, comparing
+// them with what each row has (applyMakeMarkers, applyGeometryLinks,
+// applyCommentMarks, applyOwnerMarks): a row that is kept keeps its value until then
+// (mitcad#7018).
+constexpr bool addedLater(int role) {
+  return role == kMakeRole || role == kGeometryLinksRole || role == kCommentsRole || role == kOwnerMarkRole;
+}
 
 // The light bulb's tooltip of a row hidden with an occurrence above it
 // (mitcad#1995): its name, and what a click does.
@@ -285,8 +304,12 @@ int linkMarkSide(int iconSide) { return std::max(10, iconSide * 3 / 4); }
 // row does not open a sketch, and a small one between two buttons.
 constexpr int kSketchButtonsLead = 12;
 constexpr int kSketchButtonGap = 2;
-// The width of `count` sketch buttons of `side`, one each.
-int sketchButtonsWidth(int side, int count) { return count * side + std::max(0, count - 1) * kSketchButtonGap; }
+// The width of `count` sketch buttons of `side`, one each, with `eyes` each
+// followed by its sketch's Show eye, as wide (mitcad#7398).
+int sketchButtonsWidth(int side, int count, bool eyes) {
+  const int each = side + (eyes ? kSketchButtonGap + side : 0);
+  return count * each + std::max(0, count - 1) * kSketchButtonGap;
+}
 // The width of the one button with the list of `count` sketches: a sketch's
 // icon and the count after it, in the fx badge's font.
 int sketchListWidth(const QFont& font, int side, int count) {
@@ -435,9 +458,11 @@ QString isolatedMarkerTip(const std::function<QVariant(int)>& data) {
   const QString isolated = data(kIsolatedTargetRole).toString();
   const QString pose = data(kAssemblyPoseRole).toString();
   if (isolated.isEmpty() && !data(kUnselectableRole).toBool() && !pose.isEmpty()) {
-    // mitcad#3494: what the Assembly Pose shows, and what a click does.
+    // mitcad#3494: what the Assembly Pose shows, and what a click does. The
+    // move arrows' (mitcad#7377) names the click's result alone: the pose is
+    // kept, and the component may be where it is built already.
     return pose == QStringLiteral("on")
-               ? BrowserPanel::tr("Assembly Pose on: drag it in the view to pose it. Click to turn it off")
+               ? BrowserPanel::tr("Click to turn off Assembly Pose and show the component as built")
                : BrowserPanel::tr("Assembly Pose off: shown where it is built. Click to turn it on");
   }
   return isolated;
@@ -835,6 +860,8 @@ public:
     QRect make;  // the Make tab's marker (mitcad#1049; empty without one)
     // The geometry link marker (mitcad#3288; empty without one).
     QRect links;
+    // The comments' mark (mitcad#7223; empty without one).
+    QRect comments;
     // A configurable component's gear (mitcad#2778; empty without one): its
     // place is kept whether it shows or not, so that nothing moves when it
     // comes with the pointer.
@@ -847,9 +874,15 @@ public:
     bool sketchList = false;
     int sketchCount = 0;
     // The sketch button at a point: its place in `sketches`, -1 on none.
-    int sketchAt(const QPoint& at) const {
-      for (int i = 0; i < sketches.size(); ++i) {
-        if (sketches.at(i).contains(at)) {
+    int sketchAt(const QPoint& at) const { return placeAt(sketches, at); }
+    // The Show eye after each sketch button (mitcad#7398), in the buttons'
+    // order; empty while they are off and beside the list's button.
+    QVector<QRect> sketchEyes;
+    // The sketch eye at a point: its place in `sketchEyes`, -1 on none.
+    int sketchEyeAt(const QPoint& at) const { return placeAt(sketchEyes, at); }
+    static int placeAt(const QVector<QRect>& places, const QPoint& at) {
+      for (int i = 0; i < places.size(); ++i) {
+        if (places.at(i).contains(at)) {
           return i;
         }
       }
@@ -934,6 +967,10 @@ public:
   // General has them; off, the default, the rows as before.
   void setSketchButtons(bool on) { m_sketchButtons = on; }
   bool sketchButtons() const { return m_sketchButtons; }
+  // The Show eye after each sketch button (mitcad#7398): on while
+  // Preferences has it, and only with the buttons.
+  void setSketchEyes(bool on) { m_sketchEyes = on; }
+  bool sketchEyes() const { return m_sketchButtons && m_sketchEyes; }
   // The design policy's badges (mitcad#4042): on while Preferences >
   // General has them; off, the default, the rows as before.
   void setShowPolicy(bool on) { m_showPolicy = on; }
@@ -1189,6 +1226,13 @@ public:
           .paint(painter, at.links, Qt::AlignCenter,
                  option.state & QStyle::State_Selected ? QIcon::Selected : QIcon::Normal);
     }
+    // The comments' mark (mitcad#7223): the Comments panel's icon after the
+    // name, its tooltip the comments. Not a button.
+    if (!editing(index) && !at.comments.isEmpty()) {
+      themeIcon(QStringLiteral("comment"))
+          .paint(painter, at.comments, Qt::AlignCenter,
+                 option.state & QStyle::State_Selected ? QIcon::Selected : QIcon::Normal);
+    }
     // A feature row's sketch buttons (mitcad#3199): each sketch's icon as
     // its row shows it, or the list's button (the first sketch's icon and
     // how many); the one under the pointer on a faint box.
@@ -1208,9 +1252,19 @@ public:
         }
         const QModelIndex sketch = index.model()->index(at.sketchList ? 0 : i, kName, index);
         const int side = button.height();
-        sketch.data(Qt::DecorationRole)
-            .value<QIcon>()
-            .paint(painter, QRect(button.left(), button.top(), side, side), Qt::AlignCenter, mode);
+        QIcon icon = sketch.data(Qt::DecorationRole).value<QIcon>();
+        // With the eyes a hidden sketch's button is faded as its row's icon
+        // is (mitcad#7398, initStyleOption).
+        if (const QVariant role = sketch.data(kTextRole);
+            i < at.sketchEyes.size() && role.isValid() && role.toInt() == static_cast<int>(ColorRole::TextHidden)) {
+          icon = QIcon(new FadedIconEngine(icon));
+        }
+        icon.paint(painter, QRect(button.left(), button.top(), side, side), Qt::AlignCenter, mode);
+        // Its Show eye after it (mitcad#7398): the bulb the sketch's own row
+        // has, open or crossed, dimmed while a parent or Isolate hides it.
+        if (i < at.sketchEyes.size()) {
+          QIcon(eyeEngine(opt, sketch, QIcon())).paint(painter, at.sketchEyes.at(i), Qt::AlignCenter, mode);
+        }
         if (at.sketchList) {
           painter->save();
           painter->setFont(bindingsFont(opt.font));
@@ -1250,12 +1304,15 @@ public:
     if (!index.data(kGeometryLinksRole).toString().isEmpty()) {
       size.rwidth() += kGap + linkMarkSide(option.decorationSize.height()); // mitcad#3288
     }
+    if (!index.data(kCommentsRole).toString().isEmpty()) {
+      size.rwidth() += kGap + linkMarkSide(option.decorationSize.height()); // mitcad#7223
+    }
     if (index.data(kOptionsRole).toBool()) {
       size.rwidth() += kGap + option.decorationSize.height(); // the gear (mitcad#2778)
     }
     // The sketch buttons (mitcad#3199), one each.
     if (const int sketches = m_sketchButtons ? index.data(kSketchButtonsRole).toInt() : 0; sketches > 0) {
-      size.rwidth() += kSketchButtonsLead + sketchButtonsWidth(option.decorationSize.height(), sketches);
+      size.rwidth() += kSketchButtonsLead + sketchButtonsWidth(option.decorationSize.height(), sketches, sketchEyes());
     }
     return size;
   }
@@ -1274,18 +1331,9 @@ public:
         // inside a component's row.
         tip = unselectableMarkerTip(index.data(kUnselectableRole));
       } else if (at.eye.contains(event->pos())) {
-        // A conditioned row's bulb says what a click does to it (mitcad#863).
-        // Left out by Isolate alone (mitcad#1700): a click shows it too and
-        // changes no light bulb, conditioned or not.
-        // Hidden with an occurrence above it (mitcad#1995): a click shows
-        // that occurrence.
-        tip = index.data(kEyeIsolatedRole).toBool() ? BrowserPanel::tr("Hidden by Isolate: click to show it too")
-              : index.data(kEyeParentRole).isValid()
-                  ? hiddenWithTip(index.data(kEyeParentRole).toString())
-                  : index.data(kEyeTipRole).toString();
-        if (tip.isEmpty()) {
-          tip = index.data(kEyeRole).toBool() ? BrowserPanel::tr("Hide") : BrowserPanel::tr("Show");
-        }
+        tip = eyeTip(index);
+      } else if (const int eye = at.sketchEyeAt(event->pos()); eye >= 0) {
+        tip = eyeTip(index.model()->index(eye, kName, index)); // mitcad#7398: as the sketch's own row's
       } else if (at.radio.contains(event->pos())) {
         // A linked component's control says what it does, or why it does
         // nothing (mitcad#3617).
@@ -1301,6 +1349,8 @@ public:
         tip = index.data(kMakeRole).toString(); // mitcad#1049
       } else if (at.links.contains(event->pos())) {
         tip = index.data(kGeometryLinksRole).toString(); // mitcad#3288
+      } else if (at.comments.contains(event->pos())) {
+        tip = index.data(kCommentsRole).toString(); // mitcad#7223
       } else if (at.gear.contains(event->pos())) {
         tip = BrowserPanel::tr("Edit Options"); // mitcad#2778
       } else if (const int button = at.sketchAt(event->pos()); button >= 0) {
@@ -1334,6 +1384,9 @@ public:
         // never in the way of a click on the next row (mitcad#4105): the
         // 3D view's tips' helper.
         showViewToolTip(event->globalPos(), tip, view->viewport(), option.rect);
+        if (at.comments.contains(event->pos())) {
+          agent::markToolTipPrivateFromAgents(tip); // the comments' texts, as a pin's (mitcad#7223)
+        }
         return true;
       }
     }
@@ -1428,6 +1481,24 @@ private:
     const bool highlighted =
         option.state.testFlag(QStyle::State_Selected) && option.palette.color(QPalette::Highlight).alpha() > 0;
     return highlighted ? option.palette.color(QPalette::HighlightedText) : accentColor(option.palette);
+  }
+
+  // The tooltip of a row's light bulb: what a click on it does.
+  static QString eyeTip(const QModelIndex& index) {
+    // A conditioned row's bulb says what a click does to it (mitcad#863).
+    // Left out by Isolate alone (mitcad#1700): a click shows it too and
+    // changes no light bulb, conditioned or not.
+    // Hidden with an occurrence above it (mitcad#1995): a click shows
+    // that occurrence.
+    const QString tip = index.data(kEyeIsolatedRole).toBool()
+                            ? BrowserPanel::tr("Hidden by Isolate: click to show it too")
+                        : index.data(kEyeParentRole).isValid()
+                            ? hiddenWithTip(index.data(kEyeParentRole).toString())
+                            : index.data(kEyeTipRole).toString();
+    if (!tip.isEmpty()) {
+      return tip;
+    }
+    return index.data(kEyeRole).toBool() ? BrowserPanel::tr("Hide") : BrowserPanel::tr("Show");
   }
 
   // The light bulb of a row with one, before `icon` (none: the bulb alone),
@@ -1541,9 +1612,10 @@ private:
     const int gear = index.data(kOptionsRole).toBool() ? side : 0; // mitcad#2778
     // mitcad#3288
     const int chain = index.data(kGeometryLinksRole).toString().isEmpty() ? 0 : linkMarkSide(side);
+    const int comments = index.data(kCommentsRole).toString().isEmpty() ? 0 : linkMarkSide(side); // mitcad#7223
     int room = textWidth - 2 * margin - (radioAfterName ? kGap + side : 0) - (badge > 0 ? kGap + badge : 0) -
                (policy > 0 ? kGap + policy : 0) - (board > 0 ? kGap + board : 0) - (mark > 0 ? kGap + mark : 0) -
-               (chain > 0 ? kGap + chain : 0) - (gear > 0 ? kGap + gear : 0);
+               (chain > 0 ? kGap + chain : 0) - (comments > 0 ? kGap + comments : 0) - (gear > 0 ? kGap + gear : 0);
     // The name comes first: where it would keep neither all its letters nor
     // kBoardNameRoom of them, the board's badge gives its room back. The
     // row's menu still switches the board, its tooltip and accessible
@@ -1569,7 +1641,7 @@ private:
     bool sketchList = false;
     int listWidth = 0;
     if (sketchCount > 0) {
-      const int each = kSketchButtonsLead + sketchButtonsWidth(side, sketchCount);
+      const int each = kSketchButtonsLead + sketchButtonsWidth(side, sketchCount, sketchEyes());
       listWidth = sketchListWidth(opt.font, side, sketchCount);
       sketchList =
           !natural && sketchCount > 1 && room - each < opt.fontMetrics.horizontalAdvance(opt.text);
@@ -1607,6 +1679,11 @@ private:
       parts.links = QRect(right + 1 + kGap, opt.rect.top() + (opt.rect.height() - chain) / 2, chain, chain);
       right = parts.links.right();
     }
+    if (comments > 0) {
+      parts.comments =
+          QRect(right + 1 + kGap, opt.rect.top() + (opt.rect.height() - comments) / 2, comments, comments);
+      right = parts.comments.right();
+    }
     if (badge > 0) {
       const int height = std::min(opt.rect.height() - 4, QFontMetrics(bindingsFont(opt.font)).height() + 3);
       const int left = right + 1 + kGap;
@@ -1628,9 +1705,13 @@ private:
         for (int i = 0; i < sketchCount; ++i) {
           parts.sketches.append(QRect(left, top, side, side));
           left += side + kSketchButtonGap;
+          if (sketchEyes()) { // its Show eye right after it (mitcad#7398)
+            parts.sketchEyes.append(QRect(left, top, side, side));
+            left += side + kSketchButtonGap;
+          }
         }
       }
-      right = parts.sketches.last().right();
+      right = parts.sketchEyes.isEmpty() ? parts.sketches.last().right() : parts.sketchEyes.last().right();
     }
     parts.end = right;
     if (column > 0) {
@@ -1662,6 +1743,7 @@ private:
   QPersistentModelIndex m_dropName;                          // mitcad#3194
   QColor m_dropNameColor;
   bool m_sketchButtons = false;                              // mitcad#3199
+  bool m_sketchEyes = false;                                 // mitcad#7398
   bool m_showPolicy = false;                                 // mitcad#4042
   bool m_fadeHidden = false;                                 // mitcad#4126
   ColorRole m_hiddenName = ColorRole::TextHidden;            // mitcad#4676
@@ -1911,7 +1993,7 @@ QString jointTooltip(const DocumentSnapshot& snapshot, const DocumentSnapshot::F
   }
   const QJsonObject joint = snapshot.joint(feature.uid);
   if (joint.isEmpty()) {
-    return feature.name;
+    return feature.shownName(); // a joint origin too (mitcad#7050)
   }
   QStringList parts{joint.value(QStringLiteral("kind")).toString(), joint.value(QStringLiteral("state")).toString()};
   const QJsonObject values = joint.value(QStringLiteral("values")).toObject();
@@ -1957,12 +2039,20 @@ QString analysisIcon(const QString& type) {
          : type == QStringLiteral("symmetry") ? QStringLiteral("symmetry-check")
          // Surface Type Analysis (mitcad#5960).
          : type == QStringLiteral("surface_type") ? QStringLiteral("surface-type-analysis")
+         // Tolerance Stack (mitcad#7237).
+         : type == QStringLiteral("tolerance_stack") ? QStringLiteral("tolerance-stack")
+         // Manufacturing Check (mitcad#7292).
+         : type == QStringLiteral("manufacturing") ? QStringLiteral("manufacturing-check")
                                                   : QStringLiteral("section-analysis");
 }
 
 // An analysis that is not drawn in the view (an interference check,
-// mitcad#2664): no light bulb, never dimmed as hidden.
-bool analysisDrawn(const QString& type) { return type != QStringLiteral("interference"); }
+// mitcad#2664; a tolerance stack, mitcad#7237; a manufacturing check,
+// mitcad#7292): no light bulb, never dimmed as hidden.
+bool analysisDrawn(const QString& type) {
+  return type != QStringLiteral("interference") && type != QStringLiteral("tolerance_stack") &&
+         type != QStringLiteral("manufacturing");
+}
 
 // Esc during an eye swipe (mitcad#5167), wherever the keyboard is: it
 // cancels the swipe and goes nowhere else (no command's panel, no shortcut
@@ -1990,6 +2080,8 @@ private:
 };
 
 } // namespace
+
+QString BrowserNode::shownName() const { return DocumentSnapshot::Feature::shownName(featureType, name); }
 
 SelectionItem BrowserNode::item() const {
   SelectionItem item;
@@ -2087,6 +2179,8 @@ public:
     m_renameTimer.stop();
     m_renamePress = false;
   }
+
+  bool isEditing() const { return state() == QAbstractItemView::EditingState; }
 
   bool cancelEdit() {
     if (state() != QAbstractItemView::EditingState) {
@@ -2210,6 +2304,12 @@ public:
     scheduleDelayedItemsLayout(); // the rows' size hints changed
     viewport()->update();
   }
+  // The Show eye after each of them (mitcad#7398), the same way.
+  void setSketchEyes(bool on) {
+    m_delegate->setSketchEyes(on);
+    scheduleDelayedItemsLayout(); // the rows' size hints changed
+    viewport()->update();
+  }
   // The sketch button at a point of the viewport: its row's item and its
   // place in the row's Parts::sketches; -1 on none.
   int sketchButtonAt(const QPoint& at, QTreeWidgetItem** item = nullptr) const {
@@ -2221,6 +2321,17 @@ public:
       return -1;
     }
     return partsOf(row).sketchAt(at);
+  }
+  // The sketch whose menu a right click at a point asks for: its button's,
+  // or its Show eye's (mitcad#7398), as a right click on the eye of the
+  // sketch's own row gives that row's menu; -1 on neither.
+  int sketchMenuAt(const QPoint& at) const {
+    const int button = sketchButtonAt(at);
+    if (button >= 0 || !m_delegate->sketchEyes() || state() == QAbstractItemView::EditingState) {
+      return button;
+    }
+    QTreeWidgetItem* const row = itemAt(at);
+    return row != nullptr ? partsOf(row).sketchEyeAt(at) : -1;
   }
   // The pointer at `at` (outside the viewport: none): the sketch button
   // under it on its faint box.
@@ -2561,7 +2672,7 @@ protected:
       }
       // A sketch button's menu is its sketch's (mitcad#3199): the feature's
       // row is not selected for it.
-      if (sketchButtonAt(at) >= 0) {
+      if (sketchMenuAt(at) >= 0) {
         event->accept();
         return;
       }
@@ -3217,6 +3328,14 @@ private:
       }
       return true;
     }
+    // The Show eye after a sketch button (mitcad#7398): each press shows or
+    // hides the sketch, as one on the eye of the sketch's own row; whatever
+    // click opens a sketch. No eye swipe starts from it: the rows a swipe
+    // passes are not the sketch's.
+    if (const int eye = parts.sketchEyeAt(at); eye >= 0) {
+      m_panel.clickSketchEye(item, eye, doubleClick);
+      return true;
+    }
     return false;
   }
 
@@ -3433,8 +3552,8 @@ BrowserPanel::BrowserPanel(QWidget* parent) : QWidget(parent), m_tree(new Browse
     }
     // A sketch button (mitcad#3199): its sketch row's own menu; the list's
     // button the list, whose choice shows its sketch's menu. No row is
-    // selected for either.
-    if (const int button = m_tree->sketchButtonAt(at); button >= 0) {
+    // selected for either. A button's Show eye (mitcad#7398): the same menu.
+    if (const int button = m_tree->sketchMenuAt(at); button >= 0) {
       const BrowserDelegate::Parts parts = m_tree->partsOf(item);
       const QRect place = parts.sketches.at(button);
       if (parts.sketchList) {
@@ -3665,6 +3784,29 @@ void BrowserPanel::setSketchButtons(bool on, SketchButtonClick click) {
   TestSync::singleShot(0, this, [this] { logLayout(); });
 }
 
+void BrowserPanel::setSketchEyes(bool on) {
+  if (on == m_sketchEyes) {
+    return;
+  }
+  m_sketchEyes = on;
+  m_tree->setSketchEyes(on);
+  qDebug().noquote() << QStringLiteral("Browser sketch eyes %1").arg(on ? QStringLiteral("on") : QStringLiteral("off"));
+  // As for the buttons: the boxes, the card's width and the logged places.
+  queueRowsRegion();
+  TestSync::singleShot(0, this, [this] { logLayout(); });
+}
+
+void BrowserPanel::clickSketchEye(QTreeWidgetItem* feature, int button, bool doubleClick) {
+  const BrowserNode sketch = sketchButtonNode(feature, button);
+  if (!sketch.isValid()) {
+    return;
+  }
+  // As a press on the eye of the sketch's own row (mitcad#7398).
+  qDebug().noquote() << QStringLiteral("Browser sketch eye click %1 (%2)")
+                            .arg(sketch.path, doubleClick ? QStringLiteral("double-click") : QStringLiteral("press"));
+  emit eyeClicked(sketch);
+}
+
 BrowserNode BrowserPanel::sketchButtonNode(QTreeWidgetItem* feature, int button) const {
   if (feature == nullptr || button < 0 || button >= feature->data(kName, kSketchButtonsRole).toInt() ||
       button >= feature->childCount()) {
@@ -3892,6 +4034,7 @@ BrowserPanel::RowPlaces BrowserPanel::rowPlaces(const QString& path) const {
     found.elided = parts.elided;
     found.sketches = parts.sketches; // mitcad#3199
     found.sketchList = parts.sketchList;
+    found.sketchEyes = parts.sketchEyes; // mitcad#7398
     found.policy = parts.policy; // mitcad#4042
     found.board = parts.board;
     break;
@@ -4239,23 +4382,24 @@ void BrowserPanel::setSketchCurves(const QHash<QString, QVector<BrowserSketchCur
   // In place, without a rebuild: each sketch row's curve rows taken away
   // and added again as the map has them now.
   QVector<QTreeWidgetItem*> sketchRows;
-  QVector<QTreeWidgetItem*> curveRows;
   for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
     if (it.value().type == BrowserNode::Type::Sketch) {
       sketchRows.append(it.key());
-    } else if (it.value().type == BrowserNode::Type::SketchCurve) {
-      curveRows.append(it.key());
     }
   }
   const bool wasBuilding = m_building;
   m_building = true; // no selection or rename signals while the rows change
   {
     const QSignalBlocker blocker(m_tree);
-    for (QTreeWidgetItem* row : std::as_const(curveRows)) {
-      m_nodes.remove(row);
-      delete row; // takes itself out of its sketch's row
-    }
     for (QTreeWidgetItem* row : std::as_const(sketchRows)) {
+      deleteRows(row, [this](QTreeWidgetItem* child) {
+        const auto node = m_nodes.constFind(child);
+        if (node == m_nodes.cend() || node.value().type != BrowserNode::Type::SketchCurve) {
+          return false;
+        }
+        m_nodes.erase(node);
+        return true;
+      });
       addCurveRows(row);
     }
   }
@@ -4434,6 +4578,8 @@ QString BrowserPanel::keyOf(const BrowserNode& node) const {
     return QStringLiteral("settings");
   case BrowserNode::Type::Units:
     return QStringLiteral("units");
+  case BrowserNode::Type::ExportOnSave:
+    return QStringLiteral("export-on-save");
   case BrowserNode::Type::NamedViews:
     return QStringLiteral("views");
   case BrowserNode::Type::NamedView:
@@ -4630,7 +4776,8 @@ bool BrowserPanel::markLevel(QTreeWidgetItem* row, const DocumentSnapshot::Featu
     level = QStringLiteral("acknowledged");
   }
   if (feature.warningAcknowledged()) {
-    row->setToolTip(kName, QStringLiteral("%1: %2").arg(feature.name, acknowledgedWarningText(feature.error)));
+    row->setToolTip(kName,
+                    QStringLiteral("%1: %2").arg(feature.shownName(), acknowledgedWarningText(feature.error)));
   }
   if (m_loggedLevels.value(path) != level) {
     m_loggedLevels.insert(path, level);
@@ -4645,7 +4792,7 @@ bool BrowserPanel::markLevel(QTreeWidgetItem* row, const DocumentSnapshot::Featu
   setNameRole(row, noticeTextRole(notice));
   row->setIcon(kName, QIcon(new LinkedIconEngine(row->icon(kName), noticeIcon(notice))));
   // A warning Auto Fix can fix says where it is (mitcad#1677).
-  QString tip = QStringLiteral("%1: %2").arg(feature.name, noticeLevelText(notice, feature.error));
+  QString tip = QStringLiteral("%1: %2").arg(feature.shownName(), noticeLevelText(notice, feature.error));
   if (feature.autoFix > 0) {
     tip += QLatin1Char('\n') + autoFixHint(feature.autoFix);
   }
@@ -4653,12 +4800,33 @@ bool BrowserPanel::markLevel(QTreeWidgetItem* row, const DocumentSnapshot::Featu
   return true;
 }
 
+void BrowserPanel::markLostSheet(QTreeWidgetItem* row, bool lost) {
+  // A log line for the UI tests ("Browser level Root/Bodies/Body1: warning").
+  const QString path = m_nodes.value(row).path;
+  const QString level = lost ? noticeLevelName(NoticeLevel::Warning) : QString();
+  if (m_loggedLevels.value(path) != level) {
+    m_loggedLevels.insert(path, level);
+    qDebug().noquote() << QStringLiteral("Browser level %1: %2")
+                              .arg(path, level.isEmpty() ? QStringLiteral("none") : level);
+  }
+  if (lost) {
+    setNameRole(row, noticeTextRole(NoticeLevel::Warning));
+    row->setIcon(kName, QIcon(new LinkedIconEngine(row->icon(kName), noticeIcon(NoticeLevel::Warning))));
+  }
+}
+
 QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode& node,
                                       const QString& icon, const QString& tooltip) {
-  auto* item = parent != nullptr ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(m_tree);
+  auto* item = parent != nullptr     ? new QTreeWidgetItem(parent)
+               : m_beside != nullptr ? new QTreeWidgetItem(m_beside)
+                                     : new QTreeWidgetItem(m_tree);
   BrowserNode stored = node;
   stored.path = parent != nullptr ? m_nodes.value(parent).path + QLatin1Char('/') + node.name : node.name;
-  item->setText(kName, node.name);
+  const QString shownText = node.shownName();
+  if (shownText != node.name && stored.editName.isEmpty()) {
+    stored.editName = node.name; // a rename starts with the stored name (mitcad#7050)
+  }
+  item->setText(kName, shownText);
   item->setIcon(kName, themeIcon(icon));
   if (node.hasEye) {
     // What the view shows (mitcad#1700): off while Isolate leaves the row
@@ -4812,6 +4980,7 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
   // bodies, sketches, joints, the occurrences in it) takes its component's;
   // the design's own rows (Design Settings, Named Views) have none.
   const bool designRow = node.type == BrowserNode::Type::Settings || node.type == BrowserNode::Type::Units ||
+                         node.type == BrowserNode::Type::ExportOnSave ||
                          node.type == BrowserNode::Type::NamedViews || node.type == BrowserNode::Type::NamedView ||
                          node.type == BrowserNode::Type::SelectionSets || node.type == BrowserNode::Type::SelectionSet ||
                          node.type == BrowserNode::Type::DisplayStates || node.type == BrowserNode::Type::DisplayState;
@@ -4846,8 +5015,8 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
   if (renamable) {
     item->setFlags(item->flags() | Qt::ItemIsEditable);
     // What the rename editor starts with (mitcad#2692, BrowserDelegate::setEditorData).
-    if (!node.editName.isEmpty()) {
-      item->setData(kName, kEditNameRole, node.editName);
+    if (!stored.editName.isEmpty()) {
+      item->setData(kName, kEditNameRole, stored.editName);
     }
     // Rename's fx on a component's or a body's row (mitcad#3861): the
     // row's name formula, if it has one.
@@ -4878,8 +5047,16 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
                     node.type == BrowserNode::Type::Positions ||         // mitcad#3705
                     node.type == BrowserNode::Type::PurchasedItems ||    // mitcad#5005
                     node.type == BrowserNode::Type::DisplayStates;       // mitcad#5530
-  item->setExpanded(m_expanded.value(key, open));
+  openRow(item, m_expanded.value(key, open));
   return item;
+}
+
+void BrowserPanel::openRow(QTreeWidgetItem* item, bool open) {
+  if (m_beside != nullptr) {
+    m_openBeside.insert(item, open); // no tree yet that could open it
+  } else {
+    item->setExpanded(open);
+  }
 }
 
 void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnapshot& snapshot,
@@ -4973,9 +5150,16 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
     if (!node.boardShape.isEmpty()) {
       tip += QLatin1Char('\n') + tr("Board: %1").arg(browserBoardText(node.boardShape));
     }
+    // Sheet metal until a feature took that away: which and why, as a sheet
+    // feature on it is refused (mitcad#7363).
+    const QString lostSheet = snapshot.sheet(uid).value(QStringLiteral("reason")).toString();
+    if (!lostSheet.isEmpty()) {
+      tip += QLatin1Char('\n') + noticeLevelText(NoticeLevel::Warning, modelMessage(lostSheet));
+    }
     // A solid's cube, a surface body's sheet or a mesh body's triangles
     // (mitcad#4534).
     QTreeWidgetItem* row = addRow(into, node, body.icon(), tip);
+    markLostSheet(row, !lostSheet.isEmpty());
     gray(row, drawn);
     // Bindings (mitcad#809).
     if (body.bound()) {
@@ -5196,16 +5380,17 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
 
   // Sketches and construction geometry: features of the component before
   // the marker, but those in a construction set (mitcad#2514).
+  const QVector<const DocumentSnapshot::Feature*> own = snapshot.featuresOf(component);
   for (const bool sketches : {true, false}) {
     QVector<const DocumentSnapshot::Feature*> features;
     bool held = false;
-    for (const DocumentSnapshot::Feature& feature : snapshot.features) {
-      if (feature.component == component && feature.isActive() &&
-          (sketches ? feature.isAnySketch() && !users.contains(feature.uid) : feature.isConstruction())) {
-        if (setOf.contains(feature.uid)) {
+    for (const DocumentSnapshot::Feature* feature : own) {
+      if (feature->isActive() &&
+          (sketches ? feature->isAnySketch() && !users.contains(feature->uid) : feature->isConstruction())) {
+        if (setOf.contains(feature->uid)) {
           held = true;
         } else {
-          features.append(&feature);
+          features.append(feature);
         }
       }
     }
@@ -5316,9 +5501,9 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
   // origins (datums, with light bulbs) and rigid groups before the marker;
   // the folder's tooltip has the component's degrees of freedom.
   QVector<const DocumentSnapshot::Feature*> joints;
-  for (const DocumentSnapshot::Feature& feature : snapshot.features) {
-    if (feature.component == component && feature.isActive() && feature.isJoint()) {
-      joints.append(&feature);
+  for (const DocumentSnapshot::Feature* feature : own) {
+    if (feature->isActive() && feature->isJoint()) {
+      joints.append(feature);
     }
   }
   if (joints.isEmpty()) {
@@ -5373,7 +5558,7 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
     node.hasEye = origin || jointEye;
     const bool failed = feature->status == QStringLiteral("error");
     QTreeWidgetItem* row = addRow(jointRows, node, featureIcon(feature->type),
-                                  failed ? QStringLiteral("%1: %2").arg(feature->name, feature->error)
+                                  failed ? feature->noticeLine()
                                          : jointTooltip(snapshot, *feature));
     if (!markLevel(row, *feature)) {
       gray(row, shown && (node.visible || jointEye) && !snapshot.kindHidden(*feature, occurrence)); // View › Show (mitcad#1287)
@@ -5395,9 +5580,9 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
   // Motion links (mitcad#466): the component's links before the marker,
   // in a folder of their own beside the joints.
   QVector<const DocumentSnapshot::Feature*> links;
-  for (const DocumentSnapshot::Feature& feature : snapshot.features) {
-    if (feature.component == component && feature.isActive() && feature.isMotionLink()) {
-      links.append(&feature);
+  for (const DocumentSnapshot::Feature* feature : own) {
+    if (feature->isActive() && feature->isMotionLink()) {
+      links.append(feature);
     }
   }
   if (links.isEmpty()) {
@@ -5449,12 +5634,13 @@ void BrowserPanel::setConsumeSketches(bool on) {
 
 QHash<QString, int> BrowserPanel::sketchUsers(const DocumentSnapshot& snapshot, const QString& component) {
   QHash<QString, int> users;
-  for (const DocumentSnapshot::Feature& feature : snapshot.features) {
-    if (feature.component != component || !listedAsFeature(feature)) {
+  const QVector<const DocumentSnapshot::Feature*> own = snapshot.featuresOf(component);
+  for (const DocumentSnapshot::Feature* feature : own) {
+    if (!listedAsFeature(*feature)) {
       continue;
     }
     QSet<QString> counted; // a sketch it uses twice (a profile and a path) counts once
-    for (const QString& uid : feature.sketches) {
+    for (const QString& uid : feature->sketches) {
       if (counted.contains(uid)) {
         continue;
       }
@@ -5566,9 +5752,10 @@ void BrowserPanel::addFeaturesFolder(QTreeWidgetItem* parent, const DocumentSnap
                                      const QString& component, const QString& occurrence, bool shown,
                                      const SketchUses& uses, const QHash<QString, int>& users) {
   QVector<const DocumentSnapshot::Feature*> features;
-  for (const DocumentSnapshot::Feature& feature : snapshot.features) {
-    if (feature.component == component && listedAsFeature(feature)) {
-      features.append(&feature);
+  const QVector<const DocumentSnapshot::Feature*> own = snapshot.featuresOf(component);
+  for (const DocumentSnapshot::Feature* feature : own) {
+    if (listedAsFeature(*feature)) {
+      features.append(feature);
     }
   }
   if (features.isEmpty()) {
@@ -5677,10 +5864,9 @@ void BrowserPanel::addFeatureRows(QTreeWidgetItem* parent, const DocumentSnapsho
 void BrowserPanel::addInfillRows(QTreeWidgetItem* bodyRow, const DocumentSnapshot& snapshot, const BrowserNode& body,
                                  bool shown) {
   bool any = false;
-  for (const DocumentSnapshot::Feature& feature : snapshot.features) {
-    if (feature.infillBody.isEmpty() || feature.infillBody != body.uid) {
-      continue;
-    }
+  const QVector<const DocumentSnapshot::Feature*> infills = snapshot.infillsOf(body.uid);
+  for (const DocumentSnapshot::Feature* infill : infills) {
+    const DocumentSnapshot::Feature& feature = *infill;
     any = true;
     BrowserNode node;
     node.type = BrowserNode::Type::Feature;
@@ -5706,7 +5892,7 @@ void BrowserPanel::addInfillRows(QTreeWidgetItem* bodyRow, const DocumentSnapsho
   }
   // In sight, as a sheet-metal body's rows, until the user folds the body.
   if (any) {
-    bodyRow->setExpanded(m_expanded.value(keyOf(body), true));
+    openRow(bodyRow, m_expanded.value(keyOf(body), true));
   }
 }
 
@@ -5822,39 +6008,34 @@ void BrowserPanel::addSheetRows(QTreeWidgetItem* bodyRow, const DocumentSnapshot
       setNameRole(flatRow, ColorRole::TextHidden);
     }
   }
-  bodyRow->setExpanded(m_expanded.value(keyOf(body), true));
+  openRow(bodyRow, m_expanded.value(keyOf(body), true));
 }
 
 void BrowserPanel::addConstraintRows(const DocumentSnapshot& snapshot, const DocumentSnapshot::Feature& feature,
                                      QTreeWidgetItem* parent, bool shown) {
-  for (const QJsonValue& value : snapshot.joints.value(QStringLiteral("constraints")).toArray()) {
-    const QJsonObject set = value.toObject();
-    if (set.value(QStringLiteral("uid")).toString() != feature.uid) {
-      continue;
-    }
-    for (const QJsonValue& rowValue : set.value(QStringLiteral("rows")).toArray()) {
-      const QJsonObject row = rowValue.toObject();
-      QString type = row.value(QStringLiteral("type")).toString();
-      type = type == QStringLiteral("insert_axis") ? tr("Insert (Axis)") : type.left(1).toUpper() + type.mid(1);
-      const auto side = [&row](const char* key) {
-        return row.value(QLatin1String(key)).toObject().value(QStringLiteral("occurrence")).toString();
-      };
-      BrowserNode node;
-      node.type = BrowserNode::Type::None;
-      node.component = feature.component;
-      node.name = tr("%1 (%2, %3)").arg(type, side("a"), side("b"));
-      const bool holds = row.value(QStringLiteral("holds")).toBool(true);
-      QTreeWidgetItem* item =
-          addRow(parent, node, QStringLiteral("constraint"),
-                 holds ? tr("Row %1 of %2").arg(row.value(QStringLiteral("row")).toInt()).arg(feature.name)
-                       : tr("Row %1 of %2: does not hold at the marker")
-                             .arg(row.value(QStringLiteral("row")).toInt())
-                             .arg(feature.name));
-      if (!holds) {
-        setNameRole(item, ColorRole::ErrorText);
-      } else if (!shown) {
-        setNameRole(item, ColorRole::TextHidden);
-      }
+  const QJsonArray rows = snapshot.joint(feature.uid).value(QStringLiteral("rows")).toArray();
+  for (const QJsonValue& rowValue : rows) {
+    const QJsonObject row = rowValue.toObject();
+    QString type = row.value(QStringLiteral("type")).toString();
+    type = type == QStringLiteral("insert_axis") ? tr("Insert (Axis)") : type.left(1).toUpper() + type.mid(1);
+    const auto side = [&row](const char* key) {
+      return row.value(QLatin1String(key)).toObject().value(QStringLiteral("occurrence")).toString();
+    };
+    BrowserNode node;
+    node.type = BrowserNode::Type::None;
+    node.component = feature.component;
+    node.name = tr("%1 (%2, %3)").arg(type, side("a"), side("b"));
+    const bool holds = row.value(QStringLiteral("holds")).toBool(true);
+    QTreeWidgetItem* item =
+        addRow(parent, node, QStringLiteral("constraint"),
+               holds ? tr("Row %1 of %2").arg(row.value(QStringLiteral("row")).toInt()).arg(feature.name)
+                     : tr("Row %1 of %2: does not hold at the marker")
+                           .arg(row.value(QStringLiteral("row")).toInt())
+                           .arg(feature.name));
+    if (!holds) {
+      setNameRole(item, ColorRole::ErrorText);
+    } else if (!shown) {
+      setNameRole(item, ColorRole::TextHidden);
     }
   }
 }
@@ -5910,6 +6091,119 @@ BrowserNode setMemberNode(const QJsonObject& member, const QString& set, QString
 }
 
 } // namespace
+
+QByteArray BrowserPanel::itemsOf(const DocumentSnapshot& snapshot) {
+  QByteArray items;
+  const auto add = [&items](const QString& text) { items.append(text.toUtf8()).append('\n'); };
+  const auto count = [&items](qsizetype size) { items.append(QByteArray::number(size)).append('\n'); };
+  for (const DocumentSnapshot::Component& component : snapshot.components) {
+    add(component.uid);
+    add(component.bodies.join(QLatin1Char(' ')));
+  }
+  const std::function<void(const QVector<DocumentSnapshot::Occurrence>&)> place =
+      [&](const QVector<DocumentSnapshot::Occurrence>& level) {
+        for (const DocumentSnapshot::Occurrence& occurrence : level) {
+          add(occurrence.path);
+          add(occurrence.component);
+          add(occurrence.folder);
+          place(occurrence.children);
+        }
+      };
+  place(snapshot.occurrences);
+  for (const DocumentSnapshot::Feature& feature : snapshot.features) {
+    add(feature.uid);
+    count(feature.isActive() ? 1 : 0);
+  }
+  for (const QJsonArray* list : {&snapshot.namedViews, &snapshot.analyses, &snapshot.motionStudies,
+                                 &snapshot.contactSets, &snapshot.assemblyPositions, &snapshot.measurements,
+                                 &snapshot.drawings, &snapshot.imageReferences, &snapshot.sketchBlocks,
+                                 &snapshot.selectionSets, &snapshot.pointClouds, &snapshot.decals,
+                                 &snapshot.explodeViews, &snapshot.constructionSets, &snapshot.camSetups,
+                                 &snapshot.simulationStudies, &snapshot.displayStates, &snapshot.purchasedItems}) {
+    count(list->size());
+  }
+  return items;
+}
+
+bool BrowserPanel::takeRows(QTreeWidgetItem& beside, const QHash<QTreeWidgetItem*, BrowserNode>& shown) {
+  // The same rows in the same order, each by its key.
+  QVector<QPair<QTreeWidgetItem*, QTreeWidgetItem*>> rows; // the tree's and the new one
+  const std::function<bool(QTreeWidgetItem*, QTreeWidgetItem*)> pair = [&](QTreeWidgetItem* row, QTreeWidgetItem* made) {
+    const BrowserNode was = shown.value(row);
+    const BrowserNode now = m_nodes.value(made);
+    if (was.type != now.type || keyOf(was) != keyOf(now) || row->childCount() != made->childCount()) {
+      return false;
+    }
+    rows.append(qMakePair(row, made));
+    for (int i = 0; i < row->childCount(); ++i) {
+      if (!pair(row->child(i), made->child(i))) {
+        return false;
+      }
+    }
+    return true;
+  };
+  if (m_tree->topLevelItemCount() != beside.childCount()) {
+    return false;
+  }
+  for (int i = 0; i < beside.childCount(); ++i) {
+    if (!pair(m_tree->topLevelItem(i), beside.child(i))) {
+      return false;
+    }
+  }
+  int changed = 0;
+  QHash<QTreeWidgetItem*, BrowserNode> nodes;
+  nodes.reserve(rows.size());
+  for (const auto& [row, made] : std::as_const(rows)) {
+    nodes.insert(row, m_nodes.value(made));
+    bool touched = false;
+    {
+      const QSignalBlocker blocker(m_tree); // not a rename
+      if (row->flags() != made->flags()) {
+        row->setFlags(made->flags());
+        touched = true;
+      }
+      const auto take = [&touched, row = row, made = made](int role) {
+        const QVariant now = made->data(kName, role);
+        const QVariant was = row->data(kName, role);
+        const bool same = role == Qt::DecorationRole
+                              ? was.value<QIcon>().cacheKey() == now.value<QIcon>().cacheKey()
+                              : was.isValid() == now.isValid() && was == now;
+        if (!same) {
+          row->setData(kName, role, now);
+          touched = true;
+        }
+      };
+      for (const int role : {static_cast<int>(Qt::DisplayRole), static_cast<int>(Qt::DecorationRole),
+                             static_cast<int>(Qt::ToolTipRole), static_cast<int>(Qt::FontRole),
+                             static_cast<int>(Qt::AccessibleTextRole),
+                             static_cast<int>(Qt::AccessibleDescriptionRole)}) {
+        take(role);
+      }
+      for (const int role : kRowRoles) {
+        if (!addedLater(role)) {
+          take(role);
+        }
+      }
+    }
+    if (const bool open = m_openBeside.value(made); row->isExpanded() != open) {
+      row->setExpanded(open);
+    }
+    changed += touched ? 1 : 0;
+  }
+  m_nodes = std::move(nodes);
+  // A study's mark as being solved (mitcad#6426), made on the row beside, is
+  // the tree row's now.
+  QHash<QTreeWidgetItem*, std::pair<QIcon, QString>> working;
+  for (const auto& [row, made] : std::as_const(rows)) {
+    const auto base = m_workingRowBase.constFind(made);
+    if (base != m_workingRowBase.cend()) {
+      working.insert(row, base.value());
+    }
+  }
+  m_workingRowBase = std::move(working);
+  m_rowsTaken = changed;
+  return true;
+}
 
 void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
   // What to keep: the selected rows and the scroll position.
@@ -6029,8 +6323,86 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     markerSlotCount = 1;
   }
   m_tree->setMarkerSlots(markerSlotCount);
-  m_tree->clear();
-  m_nodes.clear();
+  // The same items as the rows there are (mitcad#7018: a light bulb, a
+  // moved component, an edited value): the new rows are made beside the
+  // tree, and the tree's own rows take what is new about each. Not while a
+  // rename is open, which a rebuild ends.
+  const QByteArray items = itemsOf(snapshot);
+  bool kept = false;
+  if (items == m_itemsShown && m_tree->topLevelItemCount() > 0 && !m_tree->isEditing()) {
+    QTreeWidgetItem beside;
+    const QHash<QTreeWidgetItem*, BrowserNode> shown = std::exchange(m_nodes, {});
+    m_openBeside.clear();
+    m_beside = &beside;
+    // The marks of a study being solved (mitcad#6426) are made anew, on the
+    // rows beside; takeRows hands them to the tree's.
+    m_workingRowBase.clear();
+    addRows(snapshot, originShown);
+    m_beside = nullptr;
+    kept = takeRows(beside, shown);
+    m_openBeside.clear();
+  }
+  if (!kept) {
+    m_rowsTaken = -1;
+    m_tree->clear();
+    m_nodes.clear();
+    m_workingRowBase.clear(); // its rows went with the tree (mitcad#6426)
+    addRows(snapshot, originShown);
+  }
+  m_itemsShown = items;
+
+  // The selection sets' eyes (mitcad#3263): their members' own rows are
+  // all built now.
+  applySetEyes();
+  // A pasted copy's rows as its source's (mitcad#3665).
+  if (m_carryFold && !m_carriedFoldTarget.isEmpty()) {
+    applyCarriedFold(m_carriedFoldTarget);
+  }
+  // An inserted component's rows folded, its parents open (mitcad#5418):
+  // by the first rebuild that adds occurrences after the insert named it;
+  // the uids it did not add are forgotten.
+  if (!m_foldInserted.isEmpty() && !m_addedOccurrences.isEmpty()) {
+    applyInsertedFold(m_foldInserted);
+    m_foldInserted.clear();
+  }
+  restoreRows(selected, current);
+  m_building = false;
+  // The Show eyes on the feature rows (mitcad#7398) show what the sketch
+  // rows under them say: a folded one that changed repaints nothing itself.
+  if (m_sketchButtons && m_sketchEyes) {
+    m_tree->viewport()->update();
+  }
+  applyGeometryLinks(snapshot); // mitcad#3288
+  applyMakeMarkers(); // the new rows' markers (mitcad#1049)
+  applyCommentMarks(); // and the comments' marks (mitcad#7223)
+  applyOwnerMarks();  // and the owners' marks (mitcad#1704)
+  // The joint row the 3D view's pointer is on, on its new row (mitcad#4351).
+  pointFromView(m_viewPointedJoint, m_viewPointedOccurrence);
+  logRowColours();    // mitcad#1104
+  logComponentColors(); // mitcad#1876
+  // For the UI tests (mitcad#3637): the rows whose Activate radio button is
+  // on (the root's, or each occurrence of the active component), by their
+  // paths, when they change.
+  QStringList activeRows;
+  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+    if ((*it)->data(kName, kRadioRole).toBool()) {
+      activeRows << nodeOf(*it).path;
+    }
+  }
+  const QString activeLine =
+      QStringLiteral("Browser active component: %1").arg(activeRows.join(QStringLiteral(", ")));
+  if (activeLine != m_loggedActiveComponent) {
+    m_loggedActiveComponent = activeLine;
+    qDebug().noquote() << activeLine;
+  }
+  m_tree->verticalScrollBar()->setValue(scroll);
+  updateDatumUnderPointer();
+  emit contentHeightChanged();
+  QTimer::singleShot(0, this, &BrowserPanel::logLayout);
+  queueFit(); // a design opened: its rows are here now (designOpened)
+}
+
+void BrowserPanel::addRows(const DocumentSnapshot& snapshot, bool originShown) {
   // The components' bars (mitcad#1876), by component uid: the timeline's
   // colours, the root's orange; an occurrence's rows take its component's,
   // so that every placement of a component has the same.
@@ -6070,6 +6442,11 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
   node.type = BrowserNode::Type::Units;
   node.name = tr("Units: %1").arg(snapshot.lengthUnit);
   addRow(settings, node, QStringLiteral("units"), tr("Double-click to change the design's unit"));
+  // The files each save writes besides the design (mitcad#7241).
+  node.type = BrowserNode::Type::ExportOnSave;
+  node.name = export_on_save::rowText(snapshot.exportOnSave);
+  addRow(settings, node, QStringLiteral("export-on-save"),
+         tr("Double-click to choose the files each save of the design writes"));
 
   node.type = BrowserNode::Type::NamedViews;
   node.name = tr("Named Views");
@@ -6187,7 +6564,8 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
         const bool active = member.value(QStringLiteral("exists")).toBool(true) &&
                             member.value(QStringLiteral("active")).toBool(true);
         const QString placed = member.value(QStringLiteral("path_name")).toString();
-        QString tip = placed.isEmpty() ? memberNode.name : tr("%1 in %2").arg(memberNode.name, placed);
+        const QString shownMember = memberNode.shownName();
+        QString tip = placed.isEmpty() ? shownMember : tr("%1 in %2").arg(shownMember, placed);
         if (!active) {
           tip = tr("%1: suppressed, rolled back or gone").arg(tip);
         }
@@ -6738,9 +7116,20 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     // The setups marked for a changed crib, for the UI tests: "Browser CAM
     // crib changed: Setup 1 (T3)", or none.
     QStringList cribLogged;
+    // The setups whose Stock Material asks to be seen to (mitcad#7215), for
+    // the UI tests: "Browser CAM stock material: Setup 1 (The body …)", or
+    // none.
+    QStringList stockLogged;
+    // The nests' sheets out of date, for the UI tests: "Browser CAM nest
+    // out of date: Nest 1 S01", or none.
+    QStringList nestLogged;
     // The patterns' folders, for the UI tests (PT2): "Browser CAM
     // patterns: Setup 1/Plates (3 copies, 50 mm apart along X, order by operation)".
     QStringList patternsLogged;
+    // The operations whose drill is over their holes (mitcad#7220), for the
+    // UI tests: "Browser CAM drill warnings: Setup 1/Drill 1 (Drill 1: the
+    // Ø19.5 drill is over the tap drill …)", or none.
+    QStringList drillsLogged;
     const auto logError = [&](QTreeWidgetItem* item) {
       errorRows << QStringLiteral("%1 (%2)").arg(m_nodes.value(item).path, item->toolTip(kName));
     };
@@ -6783,16 +7172,42 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
                             ? QStringLiteral("%1: %2").arg(row.name, error)
                             : tr("%1: %n operation(s)", nullptr, static_cast<int>(operations.size())).arg(row.name);
       if (!changedUsed.isEmpty()) {
-        tooltip += QStringLiteral("\n") + tr("The machine's crib has other values for %1: Update Tools from Crib… "
-                                             "in its menu shows them; the toolpaths change only then.")
+        tooltip += QStringLiteral("\n") + tr("The machine's crib has other values for %1; Update Tools from Crib… "
+                                             "in its menu shows them")
                                               .arg(changedUsed.join(QStringLiteral(", ")));
         cribLogged << QStringLiteral("%1 (%2)").arg(row.name, changedUsed.join(QLatin1Char(' ')));
+      }
+      // Its Stock Material's own warning, the setup panel's (mitcad#7215).
+      const QString stockWarning = mitcad::cam::camMessage(
+          mitcad::userText(setup.value(QStringLiteral("stock_material_now"))
+                               .toObject()
+                               .value(QStringLiteral("warning"))
+                               .toString()),
+          snapshot.lengthUnit);
+      if (!stockWarning.isEmpty()) {
+        tooltip += QLatin1Char('\n') + stockWarning;
+        stockLogged << QStringLiteral("%1 (%2)").arg(row.name, stockWarning);
+      }
+      // A nest's sheet whose parts or lengths have changed since they were
+      // nested (mitcad#7222): nothing moves until Nest Again.
+      const QJsonArray nestChanges = setup.value(QStringLiteral("nest"))
+                                         .toObject()
+                                         .value(QStringLiteral("out_of_date"))
+                                         .toArray();
+      if (!nestChanges.isEmpty()) {
+        QStringList reasons;
+        for (const QJsonValue& reason : nestChanges) {
+          reasons << mitcad::modelMessage(mitcad::userText(reason.toString()));
+        }
+        tooltip += QStringLiteral("\n") +
+                   tr("%1 Nest Again in its menu lays the components out anew.").arg(reasons.join(QLatin1Char(' ')));
+        nestLogged << row.name;
       }
       QTreeWidgetItem* setupItem = addRow(cam, row, QStringLiteral("cnc-setup"), tooltip);
       if (!error.isEmpty()) {
         setNameRole(setupItem, ColorRole::ErrorText);
         logError(setupItem);
-      } else if (!changedUsed.isEmpty()) {
+      } else if (!changedUsed.isEmpty() || !stockWarning.isEmpty() || !nestChanges.isEmpty()) {
         setNameRole(setupItem, ColorRole::WarningText);
       } else if (!row.visible) {
         setNameRole(setupItem, ColorRole::TextHidden);
@@ -6858,7 +7273,11 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
           if (patternSuppressed) {
             patternTip += QStringLiteral("\n") + tr("Suppressed: its operations are cut once, where they are");
           }
-          patternItem = addRow(setupItem, folderRow, QStringLiteral("rectangular-pattern"), patternTip);
+          const bool round = about.value(QStringLiteral("kind")).toObject().value(QStringLiteral("type")).toString() ==
+                             QStringLiteral("circular");
+          patternItem = addRow(setupItem, folderRow,
+                               round ? QStringLiteral("circular-pattern") : QStringLiteral("rectangular-pattern"),
+                               patternTip);
           if (!patternError.isEmpty()) {
             setNameRole(patternItem, ColorRole::ErrorText);
             logError(patternItem);
@@ -6890,10 +7309,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
         // inputs are as they were then (mitcad#2841): red, the model's
         // reason in its tooltip.
         const bool failed = op.camState == QStringLiteral("failed");
-        const QString icon = op.camState == QStringLiteral("up_to_date")    ? QStringLiteral("cnc-op-current")
-                             : op.camState == QStringLiteral("out_of_date") ? QStringLiteral("cnc-op-outdated")
-                             : suppressed                                   ? QStringLiteral("cnc-op-suppressed")
-                                                                            : QStringLiteral("cnc-op-pending");
+        const QString icon = camOperationIcon(op.camState);
         const QString failure = mitcad::cam::camMessage(
             mitcad::userText(operation.value(QStringLiteral("error")).toString()), snapshot.lengthUnit);
         const QString words = op.camState == QStringLiteral("up_to_date")
@@ -6914,6 +7330,25 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
           opTip += QStringLiteral("\n") + tr("Its tool T%1 has other values in the machine's crib: Update Tools "
                                              "from Crib… on its setup.")
                                               .arg(opTool);
+        }
+        // Its drill is larger than its holes (mitcad#7220): in the
+        // warning's color, also in a design just opened.
+        const QString drillOver = operation.value(QStringLiteral("warning")).toString();
+        if (!drillOver.isEmpty()) {
+          opTip += QStringLiteral("\n") + mitcad::cam::camMessage(mitcad::userText(drillOver), snapshot.lengthUnit);
+          drillsLogged << QStringLiteral("%1/%2 (%3)")
+                              .arg(row.name, op.name, logname::text(mitcad::agentText(drillOver)));
+        }
+        // Its thread is not the model's, or a Same Thread made before finds
+        // other holes now (mitcad#7221): a warning until it is answered.
+        QStringList told;
+        for (const char* key : {"thread_notice", "holes_notice"}) {
+          const QString message =
+              operation.value(QLatin1String(key)).toObject().value(QStringLiteral("message")).toString();
+          if (!message.isEmpty()) {
+            told << message;
+            opTip += QStringLiteral("\n") + mitcad::cam::camMessage(mitcad::userText(message), snapshot.lengthUnit);
+          }
         }
         QTreeWidgetItem* opItem = addRow(opParent, op, icon, opTip);
         // Its tool under it (2026-12-12): which tool cuts it, without
@@ -6940,7 +7375,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
         } else if (!problem.isEmpty() || failed) {
           setNameRole(opItem, ColorRole::ErrorText);
           logError(opItem);
-        } else if (toolChanged) {
+        } else if (toolChanged || !drillOver.isEmpty() || !told.isEmpty()) {
           setNameRole(opItem, ColorRole::WarningText);
         } else if (!op.visible || !row.visible) {
           // Hidden, or its setup hidden: greyed as a hidden body.
@@ -6950,7 +7385,10 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
         const QString reason = mitcad::agentText(
             !problem.isEmpty() ? operation.value(QStringLiteral("problem")).toString()
                                : operation.value(QStringLiteral("error")).toString());
-        const QString shownState = op.visible ? op.camState : op.camState + QStringLiteral(" hidden");
+        QString shownState = op.visible ? op.camState : op.camState + QStringLiteral(" hidden");
+        if (!told.isEmpty()) {
+          shownState += QStringLiteral(" warned: ") + told.join(QLatin1Char(' '));
+        }
         states << (reason.isEmpty() ? QStringLiteral("%1 %2").arg(op.name, shownState)
                                     : QStringLiteral("%1 %2 (%3)").arg(op.name, shownState, reason));
         addManual(at + 1, opParent);
@@ -7012,11 +7450,31 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
       m_loggedCamErrors = errorsLine;
       qDebug().noquote() << errorsLine;
     }
+    const QString nestLine = QStringLiteral("Browser CAM nest out of date: %1")
+                                 .arg(nestLogged.isEmpty() ? QStringLiteral("none") : nestLogged.join(QStringLiteral(", ")));
+    if (nestLine != m_loggedCamNest) {
+      m_loggedCamNest = nestLine;
+      qDebug().noquote() << nestLine;
+    }
     const QString cribLine = QStringLiteral("Browser CAM crib changed: %1")
                                  .arg(cribLogged.isEmpty() ? QStringLiteral("none") : cribLogged.join(QStringLiteral(", ")));
     if (cribLine != m_loggedCamCrib) {
       m_loggedCamCrib = cribLine;
       qDebug().noquote() << cribLine;
+    }
+    const QString stockLine = QStringLiteral("Browser CAM stock material: %1")
+                                  .arg(stockLogged.isEmpty() ? QStringLiteral("none")
+                                                             : stockLogged.join(QStringLiteral("; ")));
+    if (stockLine != m_loggedCamStock) {
+      m_loggedCamStock = stockLine;
+      qDebug().noquote() << stockLine;
+    }
+    const QString drillsLine = QStringLiteral("Browser CAM drill warnings: %1")
+                                   .arg(drillsLogged.isEmpty() ? QStringLiteral("none")
+                                                               : drillsLogged.join(QStringLiteral("; ")));
+    if (drillsLine != m_loggedCamDrills && (!drillsLogged.isEmpty() || !m_loggedCamDrills.isEmpty())) {
+      m_loggedCamDrills = drillsLine;
+      qDebug().noquote() << drillsLine;
     }
   }
 
@@ -7118,13 +7576,16 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
               ? tr("%1: print strength of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
           // Flow studies (mitcad#6074).
           : studyKind == QStringLiteral("aerodynamics")
-              ? tr("%1: aerodynamics of an aircraft of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
+              ? tr("%1: aircraft of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
           : studyKind == QStringLiteral("propeller")
               ? tr("%1: propeller performance of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
           : studyKind == QStringLiteral("pump")
               ? tr("%1: pump performance of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
           : studyKind == QStringLiteral("airflow")
-              ? tr("%1: airflow past %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
+              ? tr("%1: external flow around %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
+          // Cooling studies (mitcad#6431).
+          : studyKind == QStringLiteral("cooling")
+              ? tr("%1: cooling of %n body(s) by air", nullptr, static_cast<int>(bodies)).arg(row.name)
           // Fatigue studies (mitcad#6150): a static study's bodies.
           : studyKind == QStringLiteral("fatigue")
               ? tr("%1: fatigue under the loads of %2")
@@ -7135,7 +7596,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
               ? tr("%1: vibration of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
           // Drop studies (mitcad#6432).
           : studyKind == QStringLiteral("drop")
-              ? tr("%1: fall or knock of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
+              ? tr("%1: drop test of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
               : tr("%1: static analysis of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name);
       tooltip += problems.isEmpty() ? tr("; ready to solve")
                                     : tr("; not ready: %1").arg(problems.join(QStringLiteral("; ")));
@@ -7185,6 +7646,13 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
                                                                       : tr("; before the last change: %1"))
                        .arg(modelMessage(fatigue.value(QStringLiteral("verdict")).toString()));
       }
+      // A vibration study's verdict (mitcad#6852).
+      const QJsonObject vibration = study.value(QStringLiteral("vibration_results")).toObject();
+      if (!vibration.isEmpty()) {
+        tooltip += (vibration.value(QStringLiteral("current")).toBool() ? QStringLiteral("; %1")
+                                                                        : tr("; before the last change: %1"))
+                       .arg(modelMessage(vibration.value(QStringLiteral("verdict")).toString()));
+      }
       // The materials it uses (mitcad#5925): each body's, an override
       // marked as the study's own; a flow study uses none.
       const QJsonArray bodyMaterials = simulate::isFlowKind(studyKind)
@@ -7214,6 +7682,8 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
                            QIcon(new LinkedIconEngine(studyItem->icon(kName), noticeIcon(NoticeLevel::Warning))));
         setNameRole(studyItem, noticeTextRole(NoticeLevel::Warning));
       }
+      // Being solved (mitcad#6426).
+      markSimulationWorking(studyItem, row.uid);
       QStringList items;
       const auto addItems = [&](const QJsonArray& list, const QString& kind) {
         for (const QJsonValue& entry : list) {
@@ -7665,50 +8135,6 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
       qDebug().noquote() << line;
     }
   }
-
-  // The selection sets' eyes (mitcad#3263): their members' own rows are
-  // all built now.
-  applySetEyes();
-  // A pasted copy's rows as its source's (mitcad#3665).
-  if (m_carryFold && !m_carriedFoldTarget.isEmpty()) {
-    applyCarriedFold(m_carriedFoldTarget);
-  }
-  // An inserted component's rows folded, its parents open (mitcad#5418):
-  // by the first rebuild that adds occurrences after the insert named it;
-  // the uids it did not add are forgotten.
-  if (!m_foldInserted.isEmpty() && !m_addedOccurrences.isEmpty()) {
-    applyInsertedFold(m_foldInserted);
-    m_foldInserted.clear();
-  }
-  restoreRows(selected, current);
-  m_building = false;
-  applyGeometryLinks(snapshot); // mitcad#3288
-  applyMakeMarkers(); // the new rows' markers (mitcad#1049)
-  applyOwnerMarks();  // and the owners' marks (mitcad#1704)
-  // The joint row the 3D view's pointer is on, on its new row (mitcad#4351).
-  pointFromView(m_viewPointedJoint, m_viewPointedOccurrence);
-  logRowColours();    // mitcad#1104
-  logComponentColors(); // mitcad#1876
-  // For the UI tests (mitcad#3637): the rows whose Activate radio button is
-  // on (the root's, or each occurrence of the active component), by their
-  // paths, when they change.
-  QStringList activeRows;
-  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
-    if ((*it)->data(kName, kRadioRole).toBool()) {
-      activeRows << nodeOf(*it).path;
-    }
-  }
-  const QString activeLine =
-      QStringLiteral("Browser active component: %1").arg(activeRows.join(QStringLiteral(", ")));
-  if (activeLine != m_loggedActiveComponent) {
-    m_loggedActiveComponent = activeLine;
-    qDebug().noquote() << activeLine;
-  }
-  m_tree->verticalScrollBar()->setValue(scroll);
-  updateDatumUnderPointer();
-  emit contentHeightChanged();
-  QTimer::singleShot(0, this, &BrowserPanel::logLayout);
-  queueFit(); // a design opened: its rows are here now (designOpened)
 }
 
 void BrowserPanel::restoreRows(const QSet<QString>& selected, const QString& current) {
@@ -7774,6 +8200,44 @@ void BrowserPanel::setMakeMarkers(const QHash<QString, QString>& markers) {
   emit rowsRestyled(); // the AppKit outline's markers (mitcad#1352)
 }
 
+void BrowserPanel::setCommentMarks(const QVector<std::pair<BrowserNode, QString>>& marks) {
+  QHash<QString, QString> byKey;
+  for (const auto& [node, tip] : marks) {
+    byKey.insert(keyOf(node), tip);
+  }
+  if (byKey == m_commentMarks) {
+    return;
+  }
+  m_commentMarks = byKey;
+  applyCommentMarks();
+}
+
+void BrowserPanel::applyCommentMarks() {
+  // Nothing marked now nor before: no walk over the rows.
+  if (m_commentMarks.isEmpty() && m_loggedCommentMarks.isEmpty()) {
+    return;
+  }
+  // Not a rename: the tree's itemChanged is the name's.
+  const QSignalBlocker blocker(m_tree);
+  QStringList logged;
+  for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
+    const QString tip = m_commentMarks.isEmpty() ? QString() : m_commentMarks.value(keyOf(it.value()));
+    if (it.key()->data(kName, kCommentsRole).toString() != tip) {
+      it.key()->setData(kName, kCommentsRole, tip.isEmpty() ? QVariant() : QVariant(tip));
+    }
+    if (!tip.isEmpty()) {
+      logged << it.value().path;
+    }
+  }
+  logged.sort();
+  const QString line = logged.join(QStringLiteral(" | "));
+  if (line != m_loggedCommentMarks) {
+    m_loggedCommentMarks = line;
+    qDebug().noquote() << QStringLiteral("Browser comment marks: %1").arg(line.isEmpty() ? QStringLiteral("none") : line);
+  }
+  m_tree->viewport()->update();
+}
+
 void BrowserPanel::setAnalysisNotes(const QHash<QString, AnalysisNote>& notes) {
   if (notes == m_analysisNotes) {
     return;
@@ -7815,10 +8279,18 @@ void BrowserPanel::styleAnalysisRow(QTreeWidgetItem* item, const QJsonObject& an
                        : type == QStringLiteral("curvature_comb")        ? tr("Curvature Comb")        // mitcad#3636
                        : type == QStringLiteral("symmetry")              ? tr("Symmetry Check")        // mitcad#3867
                        : type == QStringLiteral("surface_type")  ? tr("Surface Type Analysis") // mitcad#5960
+                       : type == QStringLiteral("tolerance_stack") ? tr("Tolerance Stack") // mitcad#7237
+                       : type == QStringLiteral("manufacturing") ? tr("Manufacturing Check")   // mitcad#7292
                                                                          : tr("Section Analysis");
   const QIcon icon = themeIcon(analysisIcon(type));
   // A plane that cannot be found stays the error it is (mitcad#1230).
-  const AnalysisNote note = error.isEmpty() ? m_analysisNotes.value(name) : AnalysisNote{};
+  AnalysisNote note = error.isEmpty() ? m_analysisNotes.value(name) : AnalysisNote{};
+  // A kept check over a motion whose result may be another one now
+  // (mitcad#7238): what it was made of has changed.
+  if (error.isEmpty() && analysis.value(QStringLiteral("changed")).toBool()) {
+    note = {true, tr("The design has changed since this check: run it again")};
+    qDebug().noquote() << QStringLiteral("Browser analysis %1: the design has changed since").arg(name);
+  }
   // The model's reason names what is missing by its id (a body, a face, a
   // plane): the row says it in words, the reason goes to the log
   // (mitcad#4158; docs/ui-conventions.md, "What a text says").
@@ -7828,7 +8300,7 @@ void BrowserPanel::styleAnalysisRow(QTreeWidgetItem* item, const QJsonObject& an
   if (!error.isEmpty() && m_loggedAnalysisErrors.value(name) != error) {
     m_loggedAnalysisErrors.insert(name, error);
     qDebug().noquote() << QStringLiteral("Browser analysis %1 not shown: %2")
-                              .arg(name, analysis.value(QStringLiteral("error")).toString());
+                              .arg(name, logname::text(analysis.value(QStringLiteral("error")).toString()));
   }
   if (!note.text.isEmpty()) {
     tooltip += QLatin1Char('\n') + note.text;
@@ -7981,11 +8453,13 @@ void BrowserPanel::applyGeometryLinks(const DocumentSnapshot& snapshot) {
       }
     }
   }
-  const auto nameOf = [&snapshot](const QString& uid) {
+  // `stored`: the name as it is, for the log (mitcad#7050).
+  const auto nameOf = [&snapshot](const QString& uid, bool stored) {
     const DocumentSnapshot::Feature* feature = snapshot.feature(uid);
-    return feature != nullptr ? feature->name : QString();
+    return feature == nullptr ? QString() : stored ? feature->name : feature->shownName();
   };
   QHash<QTreeWidgetItem*, QStringList> lines;
+  QHash<QTreeWidgetItem*, QStringList> storedLines;
   for (auto end = ends.cbegin(); end != ends.cend(); ++end) {
     const QString feature = endFeature.value(end.key());
     const QString occurrence = end.key().mid(feature.size() + 1);
@@ -8010,20 +8484,26 @@ void BrowserPanel::applyGeometryLinks(const DocumentSnapshot& snapshot) {
         rows.append(occurrenceRows.value(occurrence));
       }
     }
-    const QString name = nameOf(feature);
-    QStringList said;
-    for (const Counterpart& other : end.value()) {
-      const QString otherName = nameOf(other.feature);
-      if (otherName.isEmpty() || name.isEmpty()) {
-        continue;
+    const auto saidOf = [&](bool stored) {
+      const QString name = nameOf(feature, stored);
+      QStringList said;
+      for (const Counterpart& other : end.value()) {
+        const QString otherName = nameOf(other.feature, stored);
+        if (otherName.isEmpty() || name.isEmpty()) {
+          continue;
+        }
+        const QString where = occurrenceWords(snapshot, other.occurrence);
+        said << (standIn ? (other.endUses ? tr("%1 uses %2 in %3") : tr("%1 is used by %2 in %3"))
+                               .arg(name, otherName, where)
+                         : (other.endUses ? tr("Uses %1 in %2") : tr("Used by %1 in %2")).arg(otherName, where));
       }
-      const QString where = occurrenceWords(snapshot, other.occurrence);
-      said << (standIn ? (other.endUses ? tr("%1 uses %2 in %3") : tr("%1 is used by %2 in %3"))
-                             .arg(name, otherName, where)
-                       : (other.endUses ? tr("Uses %1 in %2") : tr("Used by %1 in %2")).arg(otherName, where));
-    }
+      return said;
+    };
+    const QStringList said = saidOf(false);
+    const QStringList stored = saidOf(true);
     for (QTreeWidgetItem* row : std::as_const(rows)) {
       lines[row] += said;
+      storedLines[row] += stored;
     }
   }
   // Not a rename: the tree's itemChanged is the name's.
@@ -8038,7 +8518,10 @@ void BrowserPanel::applyGeometryLinks(const DocumentSnapshot& snapshot) {
       it.key()->setData(kName, kGeometryLinksRole, tip.isEmpty() ? QVariant() : QVariant(tip));
     }
     if (!tip.isEmpty()) {
-      logged << QStringLiteral("%1: %2").arg(it.value().path, said.join(QStringLiteral("; ")));
+      QStringList stored = storedLines.value(it.key());
+      stored.removeDuplicates();
+      stored.sort();
+      logged << QStringLiteral("%1: %2").arg(it.value().path, stored.join(QStringLiteral("; ")));
     }
   }
   // For UI tests: every marked row with its lines, when they change
@@ -8536,6 +9019,7 @@ void BrowserPanel::designOpened(const QHash<QString, bool>& folds) {
   m_fittedFolds.clear();
   m_foldedSelection.clear();
   m_occurrenceIds.clear(); // its occurrences moved nowhere (mitcad#3632)
+  m_itemsShown.clear(); // nor are the rows there its own (mitcad#7018)
   m_newOccurrences.clear();
   m_addedOccurrences.clear(); // nor inserted into this one (mitcad#5418)
   m_foldInserted.clear();
@@ -9183,6 +9667,47 @@ void BrowserPanel::setSimulationResultsShown(const QString& study) {
   }
 }
 
+void BrowserPanel::setSimulationWorking(const QString& study, const QString& text) {
+  if (study == m_simulationWorking && text == m_simulationWorkingText) {
+    return;
+  }
+  m_simulationWorking = study;
+  m_simulationWorkingText = text;
+  for (auto it = m_nodes.begin(); it != m_nodes.end(); ++it) {
+    if (it.value().type == BrowserNode::Type::SimulationStudy) {
+      markSimulationWorking(it.key(), it.value().uid);
+    }
+  }
+  m_tree->viewport()->update();
+  const QString line =
+      QStringLiteral("Browser study working: %1").arg(study.isEmpty() ? QStringLiteral("none") : text);
+  if (line != m_loggedStudyWorking) {
+    m_loggedStudyWorking = line;
+    qDebug().noquote() << line;
+  }
+}
+
+void BrowserPanel::markSimulationWorking(QTreeWidgetItem* item, const QString& study) {
+  const bool on = !m_simulationWorking.isEmpty() && study == m_simulationWorking;
+  const auto base = m_workingRowBase.find(item);
+  if (base != m_workingRowBase.end()) {
+    // Its own icon and tooltip back first: the words may have changed.
+    item->setIcon(kName, base->first);
+    item->setToolTip(kName, base->second);
+    m_workingRowBase.erase(base);
+  }
+  if (!on) {
+    return;
+  }
+  // Solve's icon as its badge, where a study that is not ready has the
+  // warning's (the progress level has no icon of its own).
+  m_workingRowBase.insert(item, {item->icon(kName), item->toolTip(kName)});
+  item->setIcon(kName, QIcon(new LinkedIconEngine(item->icon(kName), themeIcon(QStringLiteral("simulate-solve")))));
+  const QString tooltip = item->toolTip(kName);
+  item->setToolTip(kName, tooltip.isEmpty() ? m_simulationWorkingText
+                                            : QStringLiteral("%1. %2").arg(m_simulationWorkingText, tooltip));
+}
+
 BrowserNode BrowserPanel::nodeOfKey(const QString& key) const {
   if (key.isEmpty()) {
     return BrowserNode();
@@ -9509,10 +10034,11 @@ void BrowserPanel::itemEdited(QTreeWidgetItem* item, int column) {
   }
   const BrowserNode node = nodeOf(item);
   if (node.isValid() && !node.editName.isEmpty()) {
-    // An occurrence row's editor held its component's name and gave the
-    // edited one back in kEditNameRole (mitcad#2692): the label
-    // (`Bracket:2`) stays until the model's answer relabels the rows; the
-    // same name, or none, is no rename.
+    // An occurrence row's editor held its component's name, a mount
+    // frame's origin's its stored one (mitcad#7050), and gave the edited
+    // one back in kEditNameRole (mitcad#2692): the label (`Bracket:2`,
+    // `End A`) stays until the model's answer relabels the rows; the same
+    // name, or none, is no rename.
     const QString edited = item->data(kName, kEditNameRole).toString();
     if (edited == node.editName) {
       return;
@@ -9735,6 +10261,9 @@ void BrowserPanel::logLayout() {
     if (!parts.links.isEmpty()) {
       place(QStringLiteral("Browser geometry link marker %1").arg(node.path), parts.links); // mitcad#3288
     }
+    if (!parts.comments.isEmpty()) {
+      place(QStringLiteral("Browser comment mark %1").arg(node.path), parts.comments); // mitcad#7223
+    }
     // The Root row's preset icon, which opens Design Policy for the root
     // (mitcad#3547), with the conditions of its click (clickPart), for the
     // UI test that clicks it (mitcad#3621): "Browser preset icon Root at x,y".
@@ -9759,6 +10288,22 @@ void BrowserPanel::logLayout() {
       lines << QStringLiteral("Browser sketch buttons %1: %2%3")
                    .arg(node.path, names.join(QStringLiteral(", ")),
                         parts.sketchList ? QStringLiteral(" as a list") : QString());
+    }
+    // The Show eye after each button (mitcad#7398), by its sketch row's
+    // path, and what each shows (dimmed: hidden by a parent or Isolate).
+    if (!parts.sketchEyes.isEmpty()) {
+      QStringList states;
+      for (int i = 0; i < parts.sketchEyes.size() && i < item->childCount(); ++i) {
+        const QTreeWidgetItem* sketch = item->child(i);
+        place(QStringLiteral("Browser sketch eye %1").arg(nodeOf(sketch).path), parts.sketchEyes.at(i));
+        const bool dimmed =
+            sketch->data(kName, kEyeIsolatedRole).toBool() || sketch->data(kName, kEyeParentRole).isValid();
+        states << QStringLiteral("%1 %2").arg(sketch->text(kName),
+                                              dimmed                                    ? QStringLiteral("dimmed")
+                                              : sketch->data(kName, kEyeRole).toBool() ? QStringLiteral("shown")
+                                                                                        : QStringLiteral("hidden"));
+      }
+      lines << QStringLiteral("Browser sketch eyes %1: %2").arg(node.path, states.join(QStringLiteral(", ")));
     }
     // A feature row whose result is in another component (mitcad#177).
     if (const QString linked = item->data(kName, kLinkedRole).toString(); !linked.isEmpty()) {
@@ -9880,7 +10425,8 @@ void BrowserPanel::placeLeftScrollBar() {
 static_assert(browserRows::kEyeRole == kEyeRole && browserRows::kBindingsRole == kBindingsRole &&
                   browserRows::kEyeTipRole == kEyeTipRole && browserRows::kTextRole == kTextRole &&
                   browserRows::kOwnerMarkRole == kOwnerMarkRole &&
-                  browserRows::kComponentColorRole == kComponentColorRole,
+                  browserRows::kComponentColorRole == kComponentColorRole &&
+                  browserRows::kEditNameRole == kEditNameRole,
               "BrowserRows.hpp's roles are the browser rows' (mitcad#2427)");
 
 QStyledItemDelegate* browserRows::installDelegate(QAbstractItemView* view) {

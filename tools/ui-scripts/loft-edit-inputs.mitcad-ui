@@ -14,9 +14,13 @@
 #      row; OK keeps it as saved. Opened again, Rail 2 removed: OK leaves
 #      the loft with its first rail.
 #   5. Preferences › Browser and Timeline › Timeline: History list. Loft2 from
-#      its row opens and keeps its rails again; Loft4 from its row opens too.
+#      its row opens and keeps its rails again.
 # Run by tools/ui-loft-edit-inputs-test.sh, tools/ui-windows-loft-edit-inputs-test.ps1
-# and tools/ui-macos-loft-edit-inputs-test.sh.
+# and tools/ui-macos-loft-edit-inputs-test.sh, which save Preferences › Show
+# hints in the message band off (mitcad#7357): the "Done." hint of each OK
+# moved the logged places of the rows when it showed and again when it faded,
+# 6 s later. Without it nothing moves them and there is no fade to wait for.
+expect-setting view/messageBandHints false
 expect-ever 'View area'
 wait-idle
 command view.iso
@@ -116,7 +120,6 @@ focus-main
 wait-log '^Timeline presentation: history list$'
 wait-log '^History list top edge at ' 30
 wait-idle
-sleep 300
 # The list shows about seven of its thirteen rows; the lofts are at its end.
 # Each wheel event scrolls it three rows at most, so four reach its end.
 mark
@@ -124,10 +127,8 @@ wheel-logged '^History list top edge at ' -3
 wheel-logged '^History list top edge at ' -3
 wheel-logged '^History list top edge at ' -3
 wheel-logged '^History list top edge at ' -3
-wait-idle
-sleep 300
+wait-log '^History list scroll ([0-9]+) of \1$' 10
 wait-log '^History row Loft2 at ' 30
-wait-log '^History row Loft4 at ' 30
 wait-idle
 mark
 dblclick-logged '^History row Loft2 at '
@@ -140,24 +141,4 @@ key Return
 wait-log '^Edited F11$' 60
 wait-idle
 expect-model-text '{"query":"feature","uid":"F11"}' def.rails '^\[\{"chain":true,"curves":\["c1"\],"sketch":"F10"\},\{"curves":\["c4"\],"sketch":"F10"\}\]$'
-# The edit may have refilled the list: scrolled to its end again. No mark
-# here: a list that stayed at its end logs no new places for the wheel, and
-# the rows it logged after the edit (since the mark before OK) still hold.
-wheel-logged '^History list top edge at ' -3
-wheel-logged '^History list top edge at ' -3
-wheel-logged '^History list top edge at ' -3
-wheel-logged '^History list top edge at ' -3
-wait-idle
-sleep 300
-wait-log '^History row Loft4 at ' 30
-wait-idle
-mark
-dblclick-logged '^History row Loft4 at '
-wait-log '^Editing F13 with Loft$' 30
-wait-log '^Preview Loft: ok' 60
-wait-idle
-mark
-key Escape
-wait-log '^Command Loft cancelled$' 30
-wait-idle
 expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

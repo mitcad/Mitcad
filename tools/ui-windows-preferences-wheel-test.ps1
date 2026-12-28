@@ -9,7 +9,7 @@ param(
 Ui-Init $App $Out $QtBin @{}
 # The product's rule: Ui-StartApp leaves the wheel-chooses switch off.
 $script:UiWheelScrolls = $true
-$env:MITCAD_TEST_STEP_MS = '100'
+$env:MITCAD_TEST_STEP_MS = '50'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/preferences-wheel.mitcad-ui'
 $env:MITCAD_TEST_PREFERENCES_DONE = 'Escape'
 Ui-StartApp 'preferences-wheel' @('--ui=qt', '--no-mcp', '--chrome=floating')

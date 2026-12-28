@@ -222,7 +222,7 @@ fn parts<K: Kernel>(doc: &Document<K>, c: &AddShopDrawings) -> Result<Vec<Part>,
             all.extend(joined);
             // Every body of wood or a wood-based panel (a Casework's
             // bottom and lid, held in grooves, too).
-            for b in doc.bodies() {
+            for b in doc.physical_bodies() {
                 if material_class(doc.body_material(b.uid, None).0) == MaterialClass::Wood {
                     all.push(b.uid);
                 }

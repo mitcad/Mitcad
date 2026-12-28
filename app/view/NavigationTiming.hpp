@@ -22,15 +22,30 @@
 // long draw at the scene. The view's drawn size and samples say what each
 // frame filled.
 //
-// Pure, so that the unit test (tests/navigation_timing.cpp) checks it from
-// given times; OcctViewer::paintView feeds it.
+// What its frames of the whole scene cost (mitcad#7385), those drawn in full
+// apart from the lighter ones of a slow large view (view/MotionRelief.hpp),
+// each kind's average frame:
+//
+//   View navigation cost: 3 full frame(s), 96.1 ms each (events 1.0, redraw
+//   60.1, presenting 35.0), 3560 body draws; 58 lighter frame(s), 28.0 ms
+//   each (events 1.0, redraw 17.0, presenting 10.0), 890 body draws, 40
+//   without edges
+//
+// Presenting is what follows the drawing until Qt has presented the frame:
+// the driver's queue, Qt's composition and the wait for the screen's
+// refresh. A body draw is one pass of one body's faces or edges.
+//
+// Pure; OcctViewer::paintView feeds it.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 #include <QSize>
 #include <QString>
 #include <QStringList>
+
+#include "MotionRelief.hpp"
 
 namespace mitcad {
 
@@ -69,6 +84,57 @@ public:
       m_slowestDrawMs = std::max(m_slowestDrawMs, drawMs);
     }
     m_kinds |= kind;
+  }
+
+  // The frame drew the whole scene with `look`: the time of its events and
+  // of its redraw (ms), and the passes of bodies it drew.
+  void cost(MotionLook look, double eventsMs, double redrawMs, int bodyDraws) {
+    m_last = look == MotionLook::Full ? 0 : 1;
+    Cost& cost = m_costs[static_cast<std::size_t>(m_last)];
+    ++cost.frames;
+    cost.eventsMs += eventsMs;
+    cost.redrawMs += redrawMs;
+    cost.bodyDraws += bodyDraws;
+    m_withoutEdges += look == MotionLook::NoEdges ? 1 : 0;
+  }
+  // That frame was presented so long after it was drawn.
+  void presented(double ms) {
+    if (m_last < 0) {
+      return;
+    }
+    Cost& cost = m_costs[static_cast<std::size_t>(m_last)];
+    ++cost.presented;
+    cost.presentMs += ms;
+    m_last = -1;
+  }
+  int lighterFrames() const { return m_costs[1].frames; }
+
+  // The costs' line; empty for a navigation that drew no whole scene.
+  QString costLine() const {
+    QStringList parts;
+    for (std::size_t i = 0; i < m_costs.size(); ++i) {
+      const Cost& cost = m_costs[i];
+      if (cost.frames == 0) {
+        continue;
+      }
+      const double events = cost.eventsMs / cost.frames;
+      const double redraw = cost.redrawMs / cost.frames;
+      const double present = cost.presented > 0 ? cost.presentMs / cost.presented : 0.0;
+      QString part = QStringLiteral("%1 %2 frame(s), %3 ms each (events %4, redraw %5, presenting %6), %7 body draws")
+                         .arg(cost.frames)
+                         .arg(i == 0 ? QStringLiteral("full") : QStringLiteral("lighter"))
+                         .arg(events + redraw + present, 0, 'f', 1)
+                         .arg(events, 0, 'f', 1)
+                         .arg(redraw, 0, 'f', 1)
+                         .arg(present, 0, 'f', 1)
+                         .arg(cost.bodyDraws / cost.frames);
+      if (i == 1) {
+        part += QStringLiteral(", %1 without edges").arg(m_withoutEdges);
+      }
+      parts << part;
+    }
+    return parts.isEmpty() ? QString()
+                           : QStringLiteral("View navigation cost: ") + parts.join(QStringLiteral("; "));
   }
 
   int frames() const { return m_frames; }
@@ -122,6 +188,17 @@ public:
   }
 
 private:
+  struct Cost {
+    int frames = 0;
+    int presented = 0;
+    long long bodyDraws = 0;
+    double eventsMs = 0.0;
+    double redrawMs = 0.0;
+    double presentMs = 0.0;
+  };
+  std::array<Cost, 2> m_costs{}; // the full frames', the lighter ones'
+  int m_last = -1;               // whose presentation is awaited
+  int m_withoutEdges = 0;
   int m_frames = 0;
   double m_lastBeganMs = 0.0;
   double m_lastedMs = 0.0;

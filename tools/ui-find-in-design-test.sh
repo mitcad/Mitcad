@@ -190,6 +190,15 @@ ui_expect_new "Selected: 1 component" "selecting a row selects it in the view"
 echo "--- A double-click reveals the row in the browser"
 ui_mark
 ui_step "double-click the first row"     ui_double_click_logged "Find in Design row 1"
-ui_expect_new "in the browser" "the row is revealed in the browser"
+# Not only "in the browser": the status of a row not found has it too
+# ("Nothing in the browser stands for it.").
+found=""
+for i in $(seq 1 45); do
+  found=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E '^Found .* in the browser$')
+  [ -n "$found" ] && break
+  ui_poll_pause "$i"
+done
+[ -n "$found" ] || ui_fail "the row is not revealed in the browser"
+echo "ok   the row is revealed in the browser ($found)"
 
 ui_finish "UI Find in Design"

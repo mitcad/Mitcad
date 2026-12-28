@@ -20,6 +20,7 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../mcp/LogNames.hpp"
 #include "SymbolPicture.hpp"
 #include "SymbolTexts.hpp"
 
@@ -296,7 +297,7 @@ void SymbolExportCard::refuse(const QString& why) {
     setHeights(heightForContent(content()->sizeHint().height()), 0);
   }
   if (!why.isEmpty()) {
-    qDebug().noquote() << QStringLiteral("Export as Symbol refused: %1").arg(why);
+    qDebug().noquote() << QStringLiteral("Export as Symbol refused: %1").arg(logname::text(why));
   }
 }
 

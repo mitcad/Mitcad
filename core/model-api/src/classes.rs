@@ -509,6 +509,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("form.set_cage", Model),
     // Edit Form's Transform: a turn and a move as one edit (mitcad#5529).
     ("form.transform", Model),
+    // Edit Form's Slide Edge (mitcad#7440).
+    ("form.slide", Model),
     // An occurrence whose component's joints move in its parent
     // (mitcad#1793).
     ("set_occurrence_flexible", Model),
@@ -593,6 +595,10 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("delete_decal", Model),
     // End caps of profiles (mitcad#2243).
     ("build_end_cap", Model),
+    // Piping (mitcad#7161): its components are those of the libraries on
+    // this computer.
+    ("build_piping", Model),
+    ("build_piping_edit", Model),
     // Exploded views of assemblies (mitcad#2113).
     ("add_explode_view", Model),
     ("edit_explode_view", Model),
@@ -682,11 +688,16 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("cam_tool_library_delete", FileIo),
     ("cam_tool_library_tool_put", FileIo),
     ("cam_tool_library_tool_delete", FileIo),
+    ("cam_default_tools_add", FileIo),
     ("cam_crib_add", FileIo),
     ("cam_crib_update", FileIo),
     ("cam_crib_back_to_library", FileIo),
     ("cam_tool_library_from_cribs", FileIo),
     ("cam_design_tool_update", FileIo),
+    // Library items of any kind where they live (mitcad#7226).
+    ("cam_item_copy", FileIo),
+    ("cam_item_rename", FileIo),
+    ("cam_item_delete", FileIo),
     // Panel joints: BUILD panels cut and grown (mitcad#2604).
     ("build_panel_joint", Model),
     // A planar sketch pasted as a sketch of its own (mitcad#2904).
@@ -758,6 +769,9 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("pose_occurrence", Model),
     ("reset_assembly_pose", Model),
     ("pose_by_move", Model),
+    ("pose_occurrences", Model),
+    ("undo_pose", Model),
+    ("redo_pose", Model),
     // Convert to Curve: a sketch path as one smooth spline (mitcad#3633).
     ("sketch.convert_to_curve", Model),
     // Re-attach's Use Proposed on a feature (mitcad#3643).
@@ -840,6 +854,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("sketch.project_sketch_again", Model),
     // A shaft mounted into a hole (mitcad#4605).
     ("build_mount_shaft", Model),
+    // A mount taken out of its set (mitcad#7328).
+    ("build_mount_take_out", Model),
     // Move to User Parameters of any model parameter (mitcad#4788).
     ("move_to_user_parameters", Model),
     // 2D drafting in a drawing's spaces (mitcad#4734).
@@ -938,6 +954,12 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // `drawing_table_formats.rs`).
     ("save_drawing_table_format", Model),
     ("apply_drawing_table_format", Model),
+    // Inspection balloons, fiducials and inspection tables (mitcad#6963,
+    // `drawing_annotations/inspection.rs`).
+    ("add_inspection_balloons", Model),
+    ("renumber_inspection_balloons", Model),
+    ("add_fiducial", Model),
+    ("add_inspection_table", Model),
     // Sketch interop of 2D drafting (mitcad#4754).
     ("drafting_from_sketch", Model),
     ("drafting_to_sketch", Model),
@@ -1060,6 +1082,11 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("export_quote_package", FileIo),
     // Move/Copy in a 3D sketch (mitcad#6144).
     ("sketch3d.move", Model),
+    // Trim, Extend, Break and Offset in a 3D sketch (mitcad#6979).
+    ("sketch3d.trim", Model),
+    ("sketch3d.extend", Model),
+    ("sketch3d.break", Model),
+    ("sketch3d.offset", Model),
     // My Part Numbers (mitcad#6168): a file of the user's library folder.
     ("import_my_part_numbers", FileIo),
     ("remove_my_part_numbers", FileIo),
@@ -1088,6 +1115,42 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // Keep as Placement: a Move of components folded into their own
     // placements (mitcad#6688).
     ("fold_occurrence_move", Model),
+    // Sheet rules kept in libraries (mitcad#6984): their files read and
+    // written; a design's rules detached from theirs read none.
+    ("sheet_rules_library.new", FileIo),
+    ("sheet_rules_library.edit", FileIo),
+    ("sheet_rules_library.delete", FileIo),
+    ("sheet_rules_library.duplicate", FileIo),
+    ("sheet_rules_library.save", FileIo),
+    ("sheet_rules_library.import", FileIo),
+    ("sheet_rules_library.export", FileIo),
+    ("sheet_rules_library.update", FileIo),
+    ("sheet_rules_library.keep", FileIo),
+    ("sheet_rules_library.detach", Model),
+    // A drawing's projected view made a base view and the other way
+    // (mitcad#6966, `drawing_convert_view.rs`).
+    ("convert_drawing_view", Model),
+    // A wing's sections (mitcad#7196).
+    ("edit_wing_sections", Model),
+    // Views moved to another sheet of their drawing (mitcad#6961).
+    ("move_drawing_views", Model),
+    // Flow data of components (mitcad#7193).
+    ("set_flow_data", Model),
+    ("edit_flow_data", Model),
+    ("remove_flow_data", Model),
+    // A copy of an analysis (mitcad#7237).
+    ("duplicate_analysis", Model),
+    // Export on Save (mitcad#7241): the setting is the design's; writing
+    // the files is the caller's word.
+    ("set_export_on_save", Model),
+    ("write_export_on_save", FileIo),
+    // Accepted overlaps (mitcad#7242): measured by the kernel, no files.
+    ("accept_overlap", Model),
+    ("edit_accepted_overlap", Model),
+    ("remove_accepted_overlap", Model),
+    // A drawing of assembly instructions made of an exploded view
+    // (mitcad#7285).
+    ("add_assembly_instructions", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1406,6 +1469,11 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("decal_outline", Model),
     // The design's end caps and a preview of capping ends (mitcad#2243).
     ("build_end_caps", Model),
+    // Piping's choices, the design's pipe ends and a placed component
+    // (mitcad#7161).
+    ("build_piping_choices", Model),
+    ("build_piping_ends", Model),
+    ("build_piping_part", Model),
     // The connectors' fasteners that touch (mitcad#6316).
     ("build_clashes", Model),
     // Exploded views (mitcad#2113).
@@ -1420,6 +1488,7 @@ const QUERIES: &[(&str, ApiClass)] = &[
     // A lathe tool's insert and holder worked out without keeping the tool
     // (mitcad#2502).
     ("cam_tool_shape", Model),
+    ("cam_lathe_code", Model),
     // The holder library (TL6a): tables, nothing read or kept.
     ("cam_holders", Model),
     ("cam_holder_from_body", Model),
@@ -1491,7 +1560,10 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_tool_uses", Model),
     ("cam_tool_libraries", FileIo),
     ("cam_cutting_data", FileIo),
+    ("cam_item_uses", FileIo),
+    ("cam_cutters", FileIo),
     ("cam_crib_changes", FileIo),
+    ("cam_default_tools", FileIo),
     ("cam_crib_groups", FileIo),
     ("cam_design_tool_changes", FileIo),
     ("cam_cutting_calculate", Model),
@@ -1508,6 +1580,7 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_contour_outlines", Model),
     // The loop of an edge for a contour's Select Chain (mitcad#3013).
     ("cam_edge_chain", Model),
+    ("cam_edge_path", Model),
     // A Kerf Cuts feature's layout (mitcad/Mitcad#964).
     ("kerf_cuts", Model),
     // A sketch curve's ends in space, for Blend Curve's picks (mitcad#3116).
@@ -1757,6 +1830,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("airfoil_profile", Model),
     // A rubber's constants, fitted or estimated (mitcad#6434).
     ("rubber_fit", Model),
+    // The settings that go with bodies taken off a study (mitcad#7014).
+    ("simulation_bodies_off", Model),
     // The drafted line, arc or circle a click on a model space view picks
     // (mitcad#6831).
     ("drafting_viewport_curve", Model),
@@ -1764,6 +1839,39 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("bend_board", Model),
     // The boards a Bend Board bent and the shape each has.
     ("board_states", Model),
+    // A sheet part between its flat pattern and its finished shape
+    // (mitcad#6759).
+    ("sheet_folding", Model),
+    // A command panel's name field (mitcad#6699).
+    ("default_feature_name", Model),
+    // Sheet rules kept in libraries (mitcad#6984): their files read.
+    ("sheet_rules_library", FileIo),
+    ("sheet_rules_library_import", FileIo),
+    // A wing's sections edited in a definition, and its numbers and lines
+    // (mitcad#7196).
+    ("wing_sections", Model),
+    ("wing_info", Model),
+    // A Wing Structure's ribs, spars and findings (mitcad#7196).
+    ("wing_structure_info", Model),
+    // Interference over a motion: a position of it (mitcad#7238).
+    ("motion_pose", Model),
+    // Flow data of components (mitcad#7193).
+    ("flow_data", Model),
+    // A custom thread's calculated profile (mitcad#7288).
+    ("thread_profile", Model),
+    // A tolerance stack's gap (mitcad#7237).
+    ("tolerance_stack", Model),
+    // Whether components can be made by their Manufacturing Methods
+    // (mitcad#7292); with a project's folder its tool libraries are read
+    // (`query_class_with`).
+    ("manufacturing_check", Model),
+    // What a save writes besides the design (mitcad#7241).
+    ("export_on_save", Model),
+    // What deleting a selection of features takes and what of it stays
+    // (mitcad#7409).
+    ("delete_plan", Model),
+    // A 3D sketch's loops out of its sketch plane (mitcad#7383).
+    ("spatial_profiles", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {
@@ -1904,6 +2012,11 @@ pub fn command_class_with(request: &serde_json::Value) -> Option<ApiClass> {
         && (request.pointer("/def/custom/library_size").is_some()
             || request.pointer("/def/thread/custom/library_size").is_some())
     {
+        return Some(FileIo);
+    }
+    // Sheet rules chosen from a library, for a sheet or as rules of their
+    // own, read the libraries' files (mitcad#6984).
+    if names_library_rules(request) {
         return Some(FileIo);
     }
     if matches!(
@@ -2072,8 +2185,17 @@ fn installed_library_form(request: &serde_json::Value) -> bool {
         })
 }
 
+/// Whether a definition takes sheet rules from a library (mitcad#6984), as
+/// rules of their own or as a sheet's.
+fn names_library_rules(request: &serde_json::Value) -> bool {
+    request.pointer("/def/library_rules").is_some()
+        || request.pointer("/def/rules/library_rules").is_some()
+}
+
 /// The class of a query with its fields: `mount_preview` of a library's
 /// component reads no design file and is the model's own (mitcad#2691);
+/// `default_feature_name` of library sheet rules reads their files
+/// (mitcad#7174), `manufacturing_check` with `project` its tool libraries;
 /// others as [`query_class`].
 pub fn query_class_with(request: &serde_json::Value) -> Option<ApiClass> {
     let name = request.get("query")?.as_str()?;
@@ -2095,9 +2217,19 @@ pub fn query_class_with(request: &serde_json::Value) -> Option<ApiClass> {
     {
         return Some(FileIo);
     }
+    // The name a copy of a library's sheet rules gets is read from the
+    // library's files (mitcad#7174), as the command that adds it reads them.
+    if name == "default_feature_name" && names_library_rules(request) {
+        return Some(FileIo);
+    }
     // `simulation_results` with a results folder reads its files
     // (mitcad#5924).
     if name == "simulation_results" && request.get("cache").is_some() {
+        return Some(FileIo);
+    }
+    // A Manufacturing Check with a project's folder reads the tool libraries
+    // there (mitcad#7292).
+    if name == "manufacturing_check" && request.get("project").is_some_and(|p| !p.is_null()) {
         return Some(FileIo);
     }
     query_class(name)
@@ -2951,6 +3083,33 @@ mod tests {
                                        "block": "B", "at": [0, 0]})),
             Some(Model)
         );
+    }
+
+    /// Sheet rules chosen from a library (mitcad#6984).
+    #[test]
+    fn sheet_rules_chosen_from_a_library_are_file_io() {
+        let chosen = json!({"library_rules": {"library": "user", "id": "t1"}});
+        let face = |rules: serde_json::Value| {
+            command_class_with(&json!({"cmd": "add_feature",
+                                       "def": {"type": "sheet_face", "rules": rules}}))
+        };
+        assert_eq!(face(chosen), Some(FileIo));
+        assert_eq!(face(json!("F2")), Some(Model));
+        assert_eq!(
+            command_class_with(&json!({"cmd": "add_feature", "def": {"type": "sheet_rules",
+                                       "library_rules": {"library": "user", "id": "t1"}}})),
+            Some(FileIo)
+        );
+        // The name such a copy gets (mitcad#7174).
+        let name = |def: serde_json::Value| {
+            query_class_with(&json!({"query": "default_feature_name", "def": def}))
+        };
+        assert_eq!(
+            name(json!({"type": "sheet_rules",
+                        "library_rules": {"library": "user", "id": "t1"}})),
+            Some(FileIo)
+        );
+        assert_eq!(name(json!({"type": "sheet_rules"})), Some(Model));
     }
 
     /// Images and PDF underlays of a drawing (mitcad#5219).

@@ -163,6 +163,11 @@ Ui-Step 'send (Enter)'                   { Ui-Key 'Return' }
 Ui-ExpectNew '3D Print: print settings for bambu_studio, filaments 1' 'Bambu Studio''s settings, one filament' 30
 for ($i = 0; $i -lt 100 -and -not (Test-Path $slicerArgs); $i++) { Start-Sleep -Milliseconds 200 }
 if (-not (Test-Path $slicerArgs)) { Ui-Fail 'the slicer was not started' }
+$sent = "$(@(Get-Content $slicerArgs) | Select-Object -Last 1)"
+$expected = Join-Path $printTemp 'mitcad-print\box\box.3mf'
+if (-not $sent -or [IO.Path]::GetFullPath($sent) -ne [IO.Path]::GetFullPath($expected)) {
+  Ui-Fail "the slicer got '$sent', not $expected"
+}
 Write-Host 'ok   the slicer got the 3MF'
 $settings = Project-Settings
 $ids = @($settings.filament_settings_id) -join '|'

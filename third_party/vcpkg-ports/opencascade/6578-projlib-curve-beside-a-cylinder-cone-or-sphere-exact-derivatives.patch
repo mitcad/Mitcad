@@ -1,0 +1,113 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ProjLib_ComputeApprox: the derivatives of the p-curve of a curve beside a
+cylinder, a cone or a sphere (mitcad#6578).
+
+The approximation of a p-curve fits points and tangents. The points are the
+parameters under the curve's points, but Function_D1 took the tangents from
+the surface's derivatives at the point under the curve. Beside the surface
+these are off by the distance over the radius: U changes by the speed along
+the parallel over the point's own distance from the axis, not over the
+surface's radius there, and a sphere's V likewise by the distance from its
+centre. No curve has both those points and those tangents, so the fit split
+the curve until it ran out of pieces: 7002 poles.
+
+Port patch 6423 took a torus's derivatives at the curve's own point. The same
+now holds for the cylinder, the cone and the sphere, in the same code. On the
+surface both are the same. The tolerances and the most pieces allowed are as
+before. It needs port patch 6423 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6578.
+
+diff --git a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx
+index 0964f32d..59c93d4d 100644
+--- a/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx
++++ b/src/ModelingData/TKGeomBase/ProjLib/ProjLib_ComputeApprox.cxx
+@@ -325,10 +325,7 @@ static bool Function_D1(const double                          U,
+ 
+   switch (Type)
+   {
+-    case GeomAbs_Plane:
+-    case GeomAbs_Cone:
+-    case GeomAbs_Cylinder:
+-    case GeomAbs_Sphere: {
++    case GeomAbs_Plane: {
+       gp_Vec D1U, D1V;
+       gp_Vec T;
+       myCurve->D1(U, P3d, T);
+@@ -350,32 +347,60 @@ static bool Function_D1(const double                          U,
+     }
+     break;
+ 
++    case GeomAbs_Cone:
++    case GeomAbs_Cylinder:
++    case GeomAbs_Sphere:
+     case GeomAbs_Torus: {
+-      // The derivatives of the parameters at the curve's own point, not at
+-      // the torus's under it as above: 0.017 mm beside a torus those were
++      // The derivatives of the parameters at the curve's own point, not the
++      // surface's at the point under it: 0.017 mm beside a torus those were
+       // 0.2 % off, the approximation could not follow the points and these
+       // tangents together, and an arc got a p-curve of 1000 pieces, with
+-      // 7002 poles (mitcad#6423).
+-      const gp_Torus aTorus = mySurface->Torus();
+-      const gp_Ax3&  aPos   = aTorus.Position();
+-      gp_Vec         T;
++      // 7002 poles (mitcad#6423; a cylinder, a cone and a sphere: mitcad#6578).
++      const gp_Ax3 aPos = Type == GeomAbs_Cone       ? mySurface->Cone().Position()
++                          : Type == GeomAbs_Cylinder ? mySurface->Cylinder().Position()
++                          : Type == GeomAbs_Sphere   ? mySurface->Sphere().Position()
++                                                     : mySurface->Torus().Position();
++      gp_Vec       T;
+       myCurve->D1(U, P3d, T);
+       const gp_Vec aOP(aPos.Location(), P3d);
+       const gp_Vec aOut = std::cos(P.X()) * gp_Vec(aPos.XDirection())
+                           + std::sin(P.X()) * gp_Vec(aPos.YDirection());
+       const gp_Vec anAlong = std::cos(P.X()) * gp_Vec(aPos.YDirection())
+                              - std::sin(P.X()) * gp_Vec(aPos.XDirection());
+-      const double aRho = aOP.Dot(aOut); // negative on the opposite sheet
+-      const double aW   = aRho - aTorus.MajorRadius();
+-      const double aZ   = aOP.Dot(aPos.Direction());
+-      const double aSqV = aW * aW + aZ * aZ;
+-      if (aRho * aRho < Epsilon(1.) || aSqV < Epsilon(1.))
++      // Negative where U is that of the opposite half plane: a torus's
++      // opposite sheet, a cone past its apex, a sphere past its pole
++      const double aRho = aOP.Dot(aOut);
++      if (aRho * aRho < Epsilon(1.))
+       {
+         return false;
+       }
+       dU = T.Dot(anAlong) / aRho;
+-      dV = (aW * T.Dot(aPos.Direction()) - aZ * T.Dot(aOut)) / aSqV;
+-      D  = gp_Vec2d(dU, dV);
++
++      // The point's distance from the axis and its height change at these rates
++      const double aDRho = T.Dot(aOut);
++      const double aDZ   = T.Dot(aPos.Direction());
++      if (Type == GeomAbs_Cylinder)
++      {
++        dV = aDZ;
++      }
++      else if (Type == GeomAbs_Cone)
++      {
++        const double anAngle = mySurface->Cone().SemiAngle();
++        dV                   = std::sin(anAngle) * aDRho + std::cos(anAngle) * aDZ;
++      }
++      else
++      {
++        // V is an angle about the centre of the sphere or of the torus's tube
++        const double aW   = Type == GeomAbs_Torus ? aRho - mySurface->Torus().MajorRadius() : aRho;
++        const double aZ   = aOP.Dot(aPos.Direction());
++        const double aSqV = aW * aW + aZ * aZ;
++        if (aSqV < Epsilon(1.))
++        {
++          return false;
++        }
++        dV = (aW * aDZ - aZ * aDRho) / aSqV;
++      }
++      D = gp_Vec2d(dU, dV);
+     }
+     break;
+ 

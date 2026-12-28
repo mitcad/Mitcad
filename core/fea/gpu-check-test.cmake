@@ -52,7 +52,7 @@ function(expect name require root rows ends)
   set(ENV{GPU_CHECK_ROWS} "${rows}")
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -DLIST=unused "-DRUNNER=${WORK}/stand-in.cmake"
-            "-DRECORD=${WORK}/${name}.md" "-DROOT=${root}" -P "${check}"
+            "-DRECORD=${WORK}/${name}.md" "-DROOT=${root}" ${crates} -P "${check}"
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
   set(ended passed)
   if(NOT result EQUAL 0)
@@ -92,6 +92,13 @@ expect(not_a_number hardware "" "${gpu} | NaN | NO&${gpu} | 2.40e-12 | yes" fail
 expect(one_silent hardware "" "${gpu} | 1.93e-11 | yes&none" failed "recorded no comparison")
 expect(silent hardware "" "none&none" failed "no comparison was recorded")
 expect(off 0 "" "none&none" passed "${skipped} (MITCAD_FEA_REQUIRE_GPU=0")
+# The crates named for the check script's fingerprint are those compared.
+set(crates -DPACKAGE=mitcad-fea,mitcad-tetmesh)
+expect(named hardware "" "${gpu} | 1.93e-11 | yes&${gpu} | 2.40e-12 | yes" passed "${criterion}")
+set(crates -DPACKAGE=mitcad-fea)
+expect(one_not_named hardware "" "${gpu} | 1.93e-11 | yes&${gpu} | 2.40e-12 | yes" failed
+  "mitcad-tetmesh is compared but not named in PACKAGE")
+unset(crates)
 
 # What a Linux machine's files make of an unset variable.
 if(CMAKE_HOST_UNIX AND NOT CMAKE_HOST_APPLE)

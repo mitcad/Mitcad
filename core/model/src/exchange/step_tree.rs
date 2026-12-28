@@ -24,11 +24,15 @@
 //!   bodies that are each one solid or one sheet, mitcad#2897, or several,
 //!   mitcad#2958, under names that keep them apart), in the coordinate
 //!   system's frame when one is asked for.
+//! - 3D annotations (mitcad#7236, `step_annotations`) are of the definition
+//!   of the occurrence they are at: an occurrence with annotations of its
+//!   own is a definition of its own.
 //! - Every file is written as before ([`Kernel::write_file`]) when the
 //!   kernel has no component trees.
 
 use std::collections::BTreeMap;
 
+use super::step_annotations::{AnnotationsWritten, ExportAnnotation, Placed, report_written};
 use super::{
     BodyPlacement, ExportBody, ExportDefinition, ExportInstance, ExportOptions, ExportTree,
     kernel_error,
@@ -36,6 +40,7 @@ use super::{
 use crate::document::{Document, ModelError};
 use crate::ids::{ComponentUid, OccurrenceUid};
 use crate::kernel::{Kernel, KernelError};
+use crate::step_annotations::FilePick;
 use crate::transform::Transform;
 
 /// What one occurrence path places: the bodies written there (by index)
@@ -47,13 +52,37 @@ struct PathNode {
 }
 
 /// What makes two occurrences' contents one definition: the component, its
-/// bodies, and each instance's occurrence, definition and placement
-/// (exactly).
+/// bodies, each instance's occurrence, definition and placement
+/// (exactly), and the annotations at it.
 type DefinitionKey = (
     ComponentUid,
     Vec<usize>,
     Vec<(OccurrenceUid, usize, [u64; 12])>,
+    Vec<usize>,
 );
+
+/// The annotations a tree is written with (mitcad#7236).
+pub(super) struct TreeAnnotations<'a> {
+    /// The list given to the export.
+    pub given: &'a [ExportAnnotation],
+    /// Where each goes.
+    pub placed: &'a [Placed],
+    /// Whether the named views are written with them.
+    pub views: bool,
+    pub report: &'a mut AnnotationsWritten,
+}
+
+/// A pick by its body's place among the definition's bodies, which
+/// `bodies` lists by their indexes.
+fn local_pick(pick: &FilePick, bodies: &[usize]) -> Option<FilePick> {
+    let body = bodies.iter().position(|b| *b == pick.body())?;
+    Some(match *pick {
+        FilePick::Body { .. } => FilePick::Body { body },
+        FilePick::Face { face, .. } => FilePick::Face { body, face },
+        FilePick::Edge { edge, .. } => FilePick::Edge { body, edge },
+        FilePick::Vertex { vertex, .. } => FilePick::Vertex { body, vertex },
+    })
+}
 
 /// A placement's numbers exactly, -0 as 0.
 fn transform_bits(t: &Transform) -> [u64; 12] {
@@ -76,6 +105,8 @@ impl<K: Kernel> Document<K> {
     /// writes the file then). `own_products` tells, in `bodies` order, the
     /// bodies that alone in a component are a part of their own named
     /// after them ([`ExportDefinition::body_product`], mitcad#3441).
+    /// The annotations' report says what became of each.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn write_step_tree(
         &self,
         path: &str,
@@ -84,6 +115,7 @@ impl<K: Kernel> Document<K> {
         paths: &[Vec<Vec<OccurrenceUid>>],
         frame: Option<Transform>,
         options: &ExportOptions,
+        annotations: TreeAnnotations<'_>,
     ) -> Result<bool, ModelError> {
         // What each occurrence path places.
         let mut nodes: BTreeMap<Vec<OccurrenceUid>, PathNode> = BTreeMap::new();
@@ -130,7 +162,11 @@ impl<K: Kernel> Document<K> {
             bodies: Vec::new(),
             instances: Vec::new(),
             body_product: false,
+            annotations: Vec::new(),
         }];
+        // By definition: each annotation's index in the list given, and
+        // what is known of it.
+        let mut homes = vec![Vec::new()];
         let mut known: BTreeMap<DefinitionKey, usize> = BTreeMap::new();
         let mut of_path: BTreeMap<Vec<OccurrenceUid>, usize> = BTreeMap::new();
         for occurrences in order {
@@ -160,6 +196,16 @@ impl<K: Kernel> Document<K> {
                 })
                 .collect();
             let placements: &[BodyPlacement] = if design { &framed[..] } else { &framed[..0] };
+            let here: Vec<&Placed> = annotations
+                .placed
+                .iter()
+                .filter(|a| a.path == occurrences)
+                .collect();
+            let picks = |all: &[FilePick]| -> Vec<FilePick> {
+                all.iter()
+                    .filter_map(|pick| local_pick(pick, &node.bodies))
+                    .collect()
+            };
             let made = ExportDefinition {
                 name: if design {
                     String::new()
@@ -195,9 +241,23 @@ impl<K: Kernel> Document<K> {
                         }
                         _ => false,
                     },
+                annotations: here
+                    .iter()
+                    .map(|placed| {
+                        let mut file = placed.file.clone();
+                        file.a = picks(&placed.file.a);
+                        file.b = picks(&placed.file.b);
+                        file.on = file
+                            .on
+                            .and_then(|on| here.iter().position(|other| other.index == on));
+                        file
+                    })
+                    .collect(),
             };
+            let home: Vec<_> = here.iter().map(|a| (a.index, a.gap)).collect();
             if design {
                 definitions[0] = made;
+                homes[0] = home;
                 continue;
             }
             let key: DefinitionKey = (
@@ -209,16 +269,27 @@ impl<K: Kernel> Document<K> {
                         (*child, *definition, transform_bits(transform))
                     })
                     .collect(),
+                here.iter().map(|a| a.index).collect(),
             );
             let index = *known.entry(key).or_insert_with(|| {
                 definitions.push(made);
+                homes.push(home);
                 definitions.len() - 1
             });
             of_path.insert(occurrences, index);
         }
-        let tree = ExportTree { definitions };
+        let shown = definitions[0].annotations.len();
+        let views = if annotations.views && shown > 0 {
+            self.file_views(frame, shown)
+        } else {
+            Vec::new()
+        };
+        let tree = ExportTree { definitions, views };
         match self.kernel().write_step_tree(path, &tree, options) {
-            Ok(()) => Ok(true),
+            Ok(unwritten) => {
+                report_written(annotations.given, &homes, &unwritten, annotations.report);
+                Ok(true)
+            }
             Err(KernelError::Unsupported(_)) => Ok(false),
             Err(e) => Err(kernel_error(e)),
         }

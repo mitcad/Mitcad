@@ -254,7 +254,7 @@ pub(crate) fn dressup_corners<K: Kernel>(
              flat outline, as Corner Round does"
         ),
         CornerSize::Chamfer(_) | CornerSize::ChamferAngle(..) => format!(
-            "{name} bevels a corner beside a bend: bevelled through the thickness in the sheet's \
+            "{name} bevels a corner beside a bend: beveled through the thickness in the sheet's \
              flat outline, as Corner Chamfer does"
         ),
     });

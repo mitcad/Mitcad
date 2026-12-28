@@ -209,6 +209,9 @@ pub struct ThermalSolution {
     /// The device the linear solves ran on (mitcad#3882): `CPU`, or the
     /// GPU's adapter with its graphics interface.
     pub device: String,
+    /// The GPU whose memory did not hold the system, so that the CPU solved
+    /// it in its place (mitcad#7295); `None` otherwise.
+    pub gpu_full: Option<String>,
     /// The temperatures over time of a study over time (mitcad#6152); the
     /// solution's own are then those of the last time solved. `None` for a
     /// steady one.
@@ -808,7 +811,7 @@ fn system(
 /// absolute zero would otherwise start Newton's method where radiation's
 /// tangent vanishes (mitcad#3332), and from above it comes down to the
 /// solution without overshooting below absolute zero.
-fn first_guess(problem: &ThermalProblem, checked: &Checked) -> f64 {
+pub(crate) fn first_guess(problem: &ThermalProblem, checked: &Checked) -> f64 {
     let given: Vec<f64> = problem
         .conditions
         .iter()
@@ -968,6 +971,7 @@ pub fn solve_thermal(
     let mut solver_iterations = 0;
     let mut memory = 0;
     let mut device = String::new();
+    let mut gpu_full: Option<String>;
     // With radiation the linear solver runs once per iteration: the
     // iteration is told, not the stages of each run (mitcad#6789).
     let inner = if radiation { control.quiet() } else { *control };
@@ -990,6 +994,7 @@ pub fn solve_thermal(
         solver_iterations += linear;
         memory = memory.max(prepared.memory());
         prepared.device().clone_into(&mut device);
+        gpu_full = prepared.gpu_full();
         let mut next: Vec<f64> = (0..mesh.nodes.len())
             .map(|node| match equations[node] {
                 Some(number) => x[number],
@@ -1036,6 +1041,7 @@ pub fn solve_thermal(
         dofs: count,
         memory,
         device,
+        gpu_full,
         transient: None,
     })
 }
@@ -1257,8 +1263,8 @@ pub fn thermal_node_values(
     }
 }
 
-/// The temperature and the heat flux of the element's own field at a
-/// located point (not averaged); no flux for a solution kept without it.
+/// The temperature and the heat flux at a located point, the flux between the
+/// averages at the element's nodes as the shown colors are; no flux for a solution kept without it.
 pub fn thermal_values_at(
     mesh: &Mesh,
     solution: &ThermalSolution,
@@ -1266,13 +1272,18 @@ pub fn thermal_values_at(
 ) -> (f64, Vec3) {
     let n = element::shape(location.natural);
     let element = &mesh.elements[location.element];
-    let mut temperature = 0.0;
-    let mut flux = [0.0; 3];
-    for (local, weight) in n.iter().enumerate() {
-        temperature += weight * solution.temperature[element.nodes[local]];
-        if let Some(values) = solution.flux.get(location.element) {
-            flux = v3::add_scaled(flux, values[local], *weight);
-        }
-    }
+    let temperature: f64 = element
+        .nodes
+        .iter()
+        .zip(n)
+        .map(|(node, weight)| weight * solution.temperature[*node])
+        .sum();
+    let flux = if solution.flux.len() == mesh.elements.len() {
+        crate::probe::averaged_at(mesh, location, |element, local| {
+            solution.flux[element][local]
+        })
+    } else {
+        [0.0; 3]
+    };
     (temperature, flux)
 }

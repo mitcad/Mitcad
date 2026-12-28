@@ -182,6 +182,13 @@ fn grip_edit_drags_chooses_and_flips_one_undo_step_each() {
     let r = line(&mut doc, json!({"input": "point", "at": at}));
     assert_eq!(r["prompt"]["prompt"], "Door Sizes", "{r}");
     assert_eq!(r["prompt"]["default"], "Wide", "{r}");
+    let options: Vec<&str> = r["prompt"]["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(options, ["Narrow", "Wide"], "{r}");
     let r = typed(&mut doc, "narrow");
     assert_eq!(r["ended"], "finished", "{r}");
     assert_eq!(value(&doc, "Width"), json!(24.0));

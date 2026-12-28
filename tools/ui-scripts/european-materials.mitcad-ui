@@ -1,0 +1,166 @@
+# SPDX-License-Identifier: MIT
+# The European grades of the bundled material dataset (mitcad#7235) through
+# the real Qt controls; shared by tools/ui-european-materials-test.sh (Linux,
+# Xvfb), tools/ui-windows-wood-test.ps1 and tools/ui-macos-wood-test.sh. The
+# design is european-materials.json: one box of the default material. Pictures
+# go to ${MITCAD_TEST_WORK}.
+#   1. A search for the number 1.0577 in the Materials window finds no
+#      material there and one in the dataset: its button opens the dataset on
+#      the same search, S355J2 alone, with what each value is and its sources,
+#      each number joined to its unit (\x{00A0} a nonbreaking space, \x{2060}
+#      a word joiner after a unit's slash, mitcad#7498).
+#      A picture.
+#   2. Grades: European and American narrow the list, All shows every one;
+#      the narrowed list starts at its first grade. A picture of the European
+#      list.
+#   3. S355J2 made in This design, one undo step; the same search now finds it
+#      in the design by its number, and by its American counterpart.
+#   4. The dataset opened again: the grades chosen last are remembered.
+#   5. The Material tool: its picker lists the dataset only while searching;
+#      1.4301 is found, which OK makes and gives Body1 in one undo step.
+# The dark pictures are european-materials-dark.mitcad-ui's (Linux).
+wait-idle
+window-resize 1280 860
+focus-main
+capture-undo-depth start
+mark
+
+# 1. The number, in the Materials window.
+command solid.materials
+focus-dialog '^Materials$'
+wait-idle
+mark
+focus-widget printManagerSearch
+type '1.0577'
+expect-log '^Materials search: 1\.0577, 0 shown$'
+expect-log '^Materials search in the dataset: 1\.0577, 1 found$'
+wait-idle
+mark
+# "1 in the Material Dataset…": the driver matches a label without its dots.
+button '^1 in the Material Dataset$'
+expect-log '^Material dataset opened: 1 materials$'
+expect-log '^Material dataset sources: .*MitCad European material grades \(MIT\)$'
+focus-dialog '^Material Dataset$'
+wait-idle
+mark
+focus-widget materialDatasetList
+key Home
+expect-log '^Material dataset selected: S355J2: Density: 7\.85\x{00A0}g/\x{2060}cm³ .* \| Yield strength: 355\x{00A0}MPa \(minimum, up to 16\x{00A0}mm thick\) \[[0-9]+\] \| Tensile strength: 470\x{00A0}MPa \(minimum, 3 to 100\x{00A0}mm thick\)'
+expect-log '^Material dataset selected: S355J2: .* 11\.5\x{00A0}.m/\x{2060}\(m·.*, up to 16\x{00A0}mm thick \| '
+# No number is left with an ordinary space before its unit.
+expect-no-log '^Material dataset selected: S355J2: .*[0-9] (mm|MPa|%|g/|.m/|W/|J/)'
+expect-log '^Material dataset selected: S355J2: .*Source: MitCad European material grades, S355J2 '
+expect-log '^Material dataset selected: S355J2: .* \| \[1\] .*https://'
+expect-log '^Material dataset picked: 1: S355J2$'
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/european-s355j2-light.png'
+
+# 2. Where the grades are from.
+mark
+focus-widget materialDatasetSearch
+key Ctrl+a
+key Delete
+wait-idle
+mark
+qt-choice materialDatasetRegion 'American'
+expect-log '^Material dataset grades: American, 112 shown$'
+wait-idle
+mark
+qt-choice materialDatasetRegion 'All'
+expect-log '^Material dataset grades: All, 192 shown$'
+wait-idle
+mark
+qt-choice materialDatasetRegion 'European'
+expect-log '^Material dataset grades: European, 56 shown$'
+expect-log '^Material dataset item S235JR at '
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/european-list-light.png'
+
+# 3. S355J2 made in the design, then found there.
+mark
+focus-widget materialDatasetSearch
+type 'S355J2'
+expect-log '^Material dataset search: S355J2, 1 shown$'
+expect-log '^Material dataset row: S355J2 \| Metal$'
+wait-idle
+mark
+focus-widget materialDatasetList
+key Home
+expect-log '^Material dataset picked: 1: S355J2$'
+wait-idle
+mark
+key Return
+expect-log '^Materials dataset menu: This design'
+popup 'This design'
+expect-log '^Material created from the dataset: S355J2 \(en_steel/s355j2\) as .+ in design$'
+expect-undo-depth ${start} 1
+focus-dialog '^Materials$'
+wait-idle
+expect-log '^Materials properties: S355J2: .*Yield strength 355 MPa'
+# The search typed before is still there: emptied first, since the window
+# logs its rows only when they change.
+focus-widget printManagerSearch
+key Ctrl+a
+key Delete
+wait-idle
+mark
+type '1.0577'
+expect-log '^Materials search: 1\.0577, 1 shown$'
+expect-log '^Materials row: metals/.+ S355J2 \(design\)$'
+wait-idle
+mark
+key Ctrl+a
+type 'A572'
+expect-log '^Materials search: A572, 1 shown$'
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/materials-s355j2.png'
+
+# 4. The dataset again: still the European grades.
+mark
+key Ctrl+a
+key Delete
+wait-idle
+button '^New'
+popup 'Browse Material Dataset…'
+expect-log '^Material dataset opened: 56 materials$'
+focus-dialog '^Material Dataset$'
+wait-idle
+mark
+qt-choice materialDatasetRegion 'All'
+expect-log '^Material dataset grades: All, 192 shown$'
+wait-idle
+key Escape
+focus-dialog '^Materials$'
+wait-idle
+button '^Close$'
+focus-main
+wait-idle
+
+# 5. The Material tool on Body1.
+mark
+click-logged '^Browser [^/ ]+/.+/Body1 at '
+expect-log '^Browser selected: .+/Body1$'
+command solid.material
+wait-idle
+mark
+click-logged '^Panel [^ ]+ input material at '
+expect-log '^Material picker opened: [0-9]+ entries, current Default [(]Steel[)]$'
+expect-no-log '^Material picker sections: .*Material Dataset'
+focus-dialog '^Material Picker$'
+type '1.4301'
+expect-log '^Material picker search: 1\.4301, first 1\.4301$'
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/material-picker-1.4301.png'
+mark
+key Return
+expect-log '^Material picker chose: 1\.4301$'
+expect-log '^Panel [^ ]+ tile material: 1\.4301'
+focus-main
+wait-idle
+mark
+key Return
+# One entry of two lines in the log: no $ after the first.
+expect-log '^Material tool: 1\.4301/.+ to 1 bodies'
+expect-log 'Material en_stainless/1_4301 set for 1 body'
+wait-idle
+expect-undo-depth ${start} 2

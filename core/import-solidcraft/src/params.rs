@@ -2,8 +2,10 @@
 //! The file's named values as Mitcad parameters: user parameters, the
 //! model parameters of sketch dimensions (`d1`) and the parameters of
 //! feature inputs (`param_names`). Each keeps its name where Mitcad allows
-//! it (a name Mitcad reserves gets `_` appended) and its expression,
-//! translated.
+//! it (a name Mitcad reserves gets `_` appended, the dots of a name in a
+//! namespace become `_`) and its expression, translated. Areas and volumes
+//! are powers of Mitcad's lengths; a mass has no Mitcad unit, so a
+//! parameter of one does not come in and says so.
 //!
 //! A dimension's or input's parameter is made by its slot (`d3 = height`):
 //! it belongs to the Mitcad feature, as in the file. A value is made when
@@ -11,14 +13,28 @@
 //! parameters are all made at the end. One needed before the feature that
 //! owns it (a user parameter that names a later dimension) becomes a user
 //! parameter, which that slot then uses by name.
+//!
+//! A number without a unit beside a length (`w - 1`) is in a unit that
+//! depends on where the file has the expression ([`Reads`]), and MitCad
+//! reads it in the unit of the parameter or of the design. Where the two
+//! differ the number gets its unit (mitcad#7173); an expression whose parts
+//! cannot be told apart stays as it is, and the report says so
+//! ([`Params::unclear`]). `floor`, `ceil`, `round` and `trunc` of a length
+//! round in that same unit (mitcad#7185); one of something that cannot be
+//! told is an error where the two differ.
 
 use std::collections::{HashMap, HashSet};
 
 use mitcad_model::expr::Unit;
 use mitcad_model::{Document, Kernel};
-use mitcad_solidcraft::Design;
-use mitcad_solidcraft::expr::{references, translate};
+use mitcad_solidcraft::expr::{
+    self, Measure, Reading, length_unit, measured, references, translate_reading,
+};
 use mitcad_solidcraft::inputs::{self, Kind};
+use mitcad_solidcraft::sketch::{Constraint, WireConstraint, WireConstraintKind};
+use mitcad_solidcraft::{Design, Feature};
+use serde::Deserialize;
+use serde_json::Value;
 
 use super::report::{ParameterReport, SolidcraftReport};
 
@@ -31,7 +47,48 @@ struct Def {
     kind: &'static str,
 }
 
+/// Where the file has an expression, which tells the unit it reads a
+/// number without one in beside a length (SolidCraft's `val`, `rule_expr`,
+/// `eval_def`, `Params::eval` and an equation curve's `defaults`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Reads {
+    /// A feature: a length in the design's unit, a lone number in
+    /// millimetres; a count or an angle in millimetres.
+    Feature(Kind),
+    /// A sheet metal or plastic rule: as a feature's, in the unit the rule
+    /// was typed in (its `units`; none: millimetres).
+    Rule(String, Kind),
+    /// A joint or an occurrence's move: millimetres.
+    Assembly(Kind),
+    /// A parameter of this unit: its own unit, and the design's beside
+    /// what it does not measure itself.
+    Parameter(String),
+    /// An equation curve's formula: a length in the design's unit, a lone
+    /// number too. `degrees`: its sines take plain numbers in degrees.
+    Formula { degrees: bool },
+    /// The start or the end of an equation curve's range, a length or not.
+    Range { length: bool },
+}
+
+/// A name an expression has of its own (`Thickness` in a plastic rule, an
+/// equation curve's variable), before any value the file has of that name.
+#[derive(Debug, Clone)]
+pub(crate) struct Local {
+    pub name: &'static str,
+    /// What it is in MitCad's language.
+    pub text: String,
+    pub measure: Measure,
+}
+
+const MILLIMETRES: (&str, f64) = ("mm", 1.0);
+
 pub(crate) struct Params {
+    /// The design's length unit and its size in mm.
+    design: (&'static str, f64),
+    /// An expression that came in adds a number without a unit to
+    /// something that could not be told to be a length or not, where the
+    /// file and MitCad read such a number in different units.
+    pub unclear: bool,
     defs: HashMap<String, Def>,
     /// The file's order of its parameters (user ones first).
     order: Vec<String>,
@@ -39,6 +96,8 @@ pub(crate) struct Params {
     made: HashMap<String, String>,
     /// Being made (a cycle is an error).
     making: HashSet<String>,
+    /// The slots given out that define their value (`name = expression`).
+    issued: HashSet<String>,
     /// Slots of the feature being added that name parameters: made when
     /// the feature is.
     pending: Vec<(String, String, String)>,
@@ -47,6 +106,39 @@ pub(crate) struct Params {
     /// name (`d<n>` past every `d<n>` of the file), so that no name Mitcad
     /// would give it collides with one of the file's.
     next: usize,
+}
+
+/// The named driven dimensions of a sketch, planar and 3D (format 75,
+/// `driven-dimension-parameters`): the parameter's name, the value the file
+/// measured and whether it is an angle.
+fn driven_values(f: &Feature) -> Vec<(String, f64, bool)> {
+    let list = |key: &str| {
+        f.def
+            .pointer(key)
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    };
+    let planar = list("/sketch/constraints")
+        .iter()
+        .filter_map(|v| Constraint::deserialize(v).ok())
+        .filter(|c| c.driven)
+        .map(|c| (c.driven_param, c.kind.value(), c.kind.is_angle()));
+    let spatial = list("/sketch/wire_constraints")
+        .iter()
+        .filter_map(|v| WireConstraint::deserialize(v).ok())
+        .filter(|c| c.driven)
+        .map(|c| {
+            let angle = matches!(
+                c.kind,
+                WireConstraintKind::Angle { .. } | WireConstraintKind::PlaneAngle { .. }
+            );
+            (c.driven_param, c.kind.value(), angle)
+        });
+    planar
+        .chain(spatial)
+        .filter_map(|(name, value, angle)| Some((name.filter(|n| !n.is_empty())?, value?, angle)))
+        .collect()
 }
 
 impl Params {
@@ -90,6 +182,25 @@ impl Params {
                 );
             }
         }
+        for (name, value, angle) in design.features.iter().flat_map(driven_values) {
+            if defs.contains_key(&name) {
+                continue;
+            }
+            order.push(name.clone());
+            defs.insert(
+                name,
+                Def {
+                    expr: if angle {
+                        format!("{} deg", value.to_degrees())
+                    } else {
+                        format!("{value} mm")
+                    },
+                    unit: if angle { "deg" } else { "mm" }.to_owned(),
+                    comment: String::new(),
+                    kind: "dimension",
+                },
+            );
+        }
         let next = defs
             .keys()
             .filter_map(|n| n.strip_prefix('d')?.parse::<usize>().ok())
@@ -97,10 +208,13 @@ impl Params {
             .unwrap_or(0)
             + 1;
         Self {
+            design: length_unit(&design.units).unwrap_or(MILLIMETRES),
+            unclear: false,
             defs,
             order,
             made: HashMap::new(),
             making: HashSet::new(),
+            issued: HashSet::new(),
             pending: Vec::new(),
             reports: Vec::new(),
             next,
@@ -112,74 +226,230 @@ impl Params {
         if let Some(m) = self.made.get(name) {
             return m.clone();
         }
+        self.own_name(name)
+    }
+
+    /// The Mitcad name a file's name gets: a name in a namespace (format
+    /// 82, `Plate.Width`) as one word, unless the file has that word too.
+    fn own_name(&self, name: &str) -> String {
+        if name.contains('.') {
+            let word = name.replace('.', "_");
+            if !self.defs.contains_key(&word) && mitcad_model::expr::is_valid_name(&word) {
+                return word;
+            }
+        }
         valid_name(name)
     }
 
-    /// `expr` in Mitcad's language, every value it names made first.
+    /// What a word of an expression that is no value of the file is in
+    /// Mitcad: an area's or a volume's unit (format 70) as a power.
+    fn word(&self, name: &str) -> String {
+        if !self.defs.contains_key(name)
+            && let Some((length, power)) = power_unit(name)
+        {
+            return format!("((1 {length})^{power})");
+        }
+        self.own_name(name)
+    }
+
+    /// A mass among the words of an expression, which Mitcad has no unit
+    /// for: a unit word (format 70) that is no value of the file.
+    fn no_mass(&self, words: &[String]) -> Result<(), String> {
+        if words
+            .iter()
+            .any(|w| is_mass(w) && !self.defs.contains_key(w))
+        {
+            return Err(MASS.to_owned());
+        }
+        Ok(())
+    }
+
+    /// Whether a word of an expression is a unit of an area, a volume or a
+    /// mass (format 70) and no value of the file: with the number before it
+    /// it is one value (mitcad#7185).
+    fn is_unit(&self, name: &str) -> bool {
+        !self.defs.contains_key(name) && (power_unit(name).is_some() || is_mass(name))
+    }
+
+    /// What a value the file names measures.
+    fn measure_of(&self, name: &str) -> Measure {
+        match self.defs.get(name) {
+            Some(def) => unit_measure(def.unit.trim()),
+            None => power_unit(name).map_or(Measure::OTHER, |(_, p)| Measure::length_power(p)),
+        }
+    }
+
+    /// Where the file has a value: a feature's input, else a parameter.
+    fn reads_of(def: &Def) -> Reads {
+        if def.kind != "input" {
+            return Reads::Parameter(def.unit.clone());
+        }
+        Reads::Feature(match def.unit.as_str() {
+            "mm" => Kind::Length,
+            "deg" => Kind::Angle,
+            _ => Kind::Unitless,
+        })
+    }
+
+    /// The units to write in an expression where MitCad reads a number
+    /// without one beside a length in `ours` mm.
+    fn reading(&self, reads: &Reads, ours: f64) -> Reading {
+        let design = self.design;
+        let of_kind = |unit, kind: &Kind| match kind {
+            Kind::Length => ([MILLIMETRES, unit, MILLIMETRES, MILLIMETRES], true),
+            Kind::Angle | Kind::Unitless => ([MILLIMETRES; 4], false),
+        };
+        let ([lone, length, area, volume], wants_length) = match reads {
+            Reads::Feature(kind) => of_kind(design, kind),
+            Reads::Rule(units, kind) => of_kind(length_unit(units).unwrap_or(MILLIMETRES), kind),
+            Reads::Assembly(kind) => of_kind(MILLIMETRES, kind),
+            Reads::Formula { .. } => ([design; 4], true),
+            Reads::Range { length } => ([design; 4], *length),
+            Reads::Parameter(unit) => {
+                let unit = unit.trim();
+                let sized = |name| length_unit(name).unwrap_or(design);
+                match (length_unit(unit), power_unit(unit)) {
+                    (Some(own), _) => ([own, own, design, design], true),
+                    (None, Some((own, 2))) => ([design, design, sized(own), design], false),
+                    (None, Some((own, _))) => ([design, design, design, sized(own)], false),
+                    (None, None) => ([design; 4], unit_measure(unit) == Measure::LENGTH),
+                }
+            }
+        };
+        let other =
+            |(unit, size): (&'static str, f64)| ((size - ours).abs() > 1e-9 * ours).then_some(unit);
+        Reading {
+            lone: other(lone),
+            length: other(length),
+            area: other(area),
+            volume: other(volume),
+            wants_length,
+            degrees: *reads == Reads::Formula { degrees: true },
+        }
+    }
+
+    /// `expr` in Mitcad's language, every value it names made first, for a
+    /// value MitCad reads in the design's own units (a feature's slot).
     pub fn expression<K: Kernel>(
         &mut self,
         doc: &mut Document<K>,
         expr: &str,
+        reads: &Reads,
     ) -> Result<String, String> {
-        for r in references(expr) {
-            self.ensure(doc, &r)?;
-        }
-        let made = &self.made;
-        translate(expr, &|n| {
-            made.get(n).cloned().unwrap_or_else(|| valid_name(n))
-        })
+        self.expression_with(doc, expr, reads, &[])
     }
 
-    /// [`Params::expression`] with names of its own (`Thickness` in a
-    /// plastic rule, mitcad#459) standing for the Mitcad names given,
-    /// unless the file has a value of that name.
+    /// [`Params::expression`] with names of its own.
     pub fn expression_with<K: Kernel>(
         &mut self,
         doc: &mut Document<K>,
         expr: &str,
-        local: &[(&str, String)],
+        reads: &Reads,
+        local: &[Local],
     ) -> Result<String, String> {
-        let local: Vec<(String, String)> = local
-            .iter()
-            .filter(|(n, _)| !self.defs.contains_key(*n))
-            .map(|(n, m)| ((*n).to_owned(), m.clone()))
+        let ours = default_length(doc).1;
+        let reading = self.reading(reads, ours);
+        self.read(doc, expr, &reading, local)
+    }
+
+    fn read<K: Kernel>(
+        &mut self,
+        doc: &mut Document<K>,
+        expr: &str,
+        reading: &Reading,
+        local: &[Local],
+    ) -> Result<String, String> {
+        let own = |n: &str| local.iter().find(|l| l.name == n);
+        let words: Vec<String> = references(expr)
+            .into_iter()
+            .filter(|r| own(r).is_none())
             .collect();
-        for r in references(expr) {
-            if !local.iter().any(|(n, _)| *n == r) {
-                self.ensure(doc, &r)?;
-            }
+        self.no_mass(&words)?;
+        for r in &words {
+            self.ensure(doc, r)?;
         }
-        let made = &self.made;
-        translate(expr, &|n| {
-            local
-                .iter()
-                .find(|(l, _)| l == n)
-                .map(|(_, m)| m.clone())
-                .or_else(|| made.get(n).cloned())
-                .unwrap_or_else(|| valid_name(n))
+        let read = translate_reading(
+            expr,
+            &|n| {
+                own(n)
+                    .map(|l| l.text.clone())
+                    .or_else(|| self.made.get(n).cloned())
+                    .unwrap_or_else(|| self.word(n))
+            },
+            &|n| own(n).map_or_else(|| self.measure_of(n), |l| l.measure),
+            &|n| own(n).is_none() && self.is_unit(n),
+            *reading,
+        )?;
+        self.unclear |= read.unclear;
+        Ok(read.text)
+    }
+
+    /// Whether the file has a value of this name.
+    pub fn has(&self, name: &str) -> bool {
+        self.defs.contains_key(name)
+    }
+
+    /// What an expression of the file measures as the file reads it.
+    pub fn measure(&self, expr: &str) -> Measure {
+        measured(expr, &|n| self.measure_of(n), &|n| self.is_unit(n))
+    }
+
+    /// The design's length unit where MitCad's design is in another: one
+    /// of it (`(1 in)`), and how many of MitCad's it is.
+    pub fn other_unit<K: Kernel>(&self, doc: &Document<K>) -> Option<(String, String)> {
+        let (symbol, ours) = default_length(doc);
+        let (unit, size) = self.design;
+        ((size - ours).abs() > 1e-9 * ours).then(|| {
+            let one = expr::one(unit);
+            let ratio = format!("({one} / (1 {symbol}))");
+            (one, ratio)
         })
+    }
+
+    /// A length of a sheet metal or plastic rule typed in `units`, to be
+    /// put into the rule's other expressions: the units of its numbers
+    /// written where those are not millimetres. `Thickness` in it is a
+    /// length.
+    pub fn rule_length(&self, expr: &str, units: &str) -> String {
+        match length_unit(units) {
+            Some((unit, size)) if size != 1.0 => {
+                let of = |n: &str| match n {
+                    "Thickness" => Measure::LENGTH,
+                    _ => self.measure_of(n),
+                };
+                expr::as_length(expr, unit, &of, &|n| self.is_unit(n))
+            }
+            _ => expr.to_owned(),
+        }
     }
 
     /// The value of a slot: `name = expression` for a named value the
     /// feature makes, the name for one made before, else the expression.
+    /// `kind`: what the feature wants there.
     pub fn slot<K: Kernel>(
         &mut self,
         doc: &mut Document<K>,
         name: Option<&str>,
         expr: &str,
+        kind: Kind,
     ) -> Result<String, String> {
-        let e = self.expression(doc, expr)?;
+        let reads = name
+            .and_then(|n| self.defs.get(n))
+            .map_or(Reads::Feature(kind), Self::reads_of);
+        let e = self.expression(doc, expr, &reads)?;
         let Some(name) = name.filter(|n| !n.is_empty()) else {
             return Ok(self.unnamed(doc, &e));
         };
         if let Some(m) = self.made.get(name) {
             return Ok(m.clone());
         }
-        let m = valid_name(name);
+        let m = self.own_name(name);
         self.claim(doc, &m)?;
         self.pending
             .push((name.to_owned(), m.clone(), expr.to_owned()));
-        Ok(format!("{m} = {e}"))
+        let slot = format!("{m} = {e}");
+        self.issued.insert(slot.clone());
+        Ok(slot)
     }
 
     /// A slot of a Mitcad expression the file does not name: a name of
@@ -195,7 +465,54 @@ impl Params {
         };
         self.pending
             .push((String::new(), name.clone(), e.to_owned()));
-        format!("{name} = {e}")
+        let slot = format!("{name} = {e}");
+        self.issued.insert(slot.clone());
+        slot
+    }
+
+    /// A definition with every value defined once: the model refuses a
+    /// second `name = expression`, so a slot used again (in a later set, or
+    /// in the feature of the next body) names the value. `None` when it has
+    /// no slot twice.
+    pub fn defined_once<K: Kernel>(&self, doc: &Document<K>, def: &Value) -> Option<Value> {
+        fn walk(v: &mut Value, name_of: &mut impl FnMut(&str) -> Option<String>) -> bool {
+            match v {
+                Value::String(s) => match name_of(s) {
+                    Some(name) => {
+                        *s = name;
+                        true
+                    }
+                    None => false,
+                },
+                // Every item is walked, also after one that changed.
+                Value::Array(items) => {
+                    let mut changed = false;
+                    for item in items {
+                        changed |= walk(item, name_of);
+                    }
+                    changed
+                }
+                Value::Object(map) => {
+                    let mut changed = false;
+                    for item in map.values_mut() {
+                        changed |= walk(item, name_of);
+                    }
+                    changed
+                }
+                _ => false,
+            }
+        }
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut once = def.clone();
+        walk(&mut once, &mut |s: &str| {
+            if !self.issued.contains(s) {
+                return None;
+            }
+            let (name, _) = s.split_once(" = ")?;
+            let again = !seen.insert(name.to_owned()) || doc.parameters().find(name).is_some();
+            again.then(|| name.to_owned())
+        })
+        .then_some(once)
     }
 
     /// A Mitcad name for a value of the file: a parameter that has it and
@@ -224,6 +541,7 @@ impl Params {
         doc: &mut Document<K>,
         name: Option<&str>,
         expr: &str,
+        kind: Kind,
         f: impl Fn(&str) -> String,
     ) -> Result<String, String> {
         match name.filter(|n| !n.is_empty()) {
@@ -234,7 +552,7 @@ impl Params {
                 Ok(self.unnamed(doc, &g))
             }
             None => {
-                let e = self.expression(doc, expr)?;
+                let e = self.expression(doc, expr, &Reads::Feature(kind))?;
                 let g = f(&format!("({e})"));
                 Ok(self.unnamed(doc, &g))
             }
@@ -280,6 +598,19 @@ impl Params {
         self.pending.clear();
     }
 
+    /// A feature that did not come in was taken back: the values made with
+    /// it are not made any more.
+    pub fn forget_undone<K: Kernel>(&mut self, doc: &Document<K>) {
+        let reports = &mut self.reports;
+        self.made.retain(|name, m| {
+            let there = doc.parameters().find(m).is_some();
+            if !there {
+                reports.retain(|r| r.error.is_some() || r.name != *name);
+            }
+            there
+        });
+    }
+
     /// How many slots are pending now, for [`Self::forget_pending_since`].
     pub fn pending_mark(&self) -> usize {
         self.pending.len()
@@ -315,19 +646,24 @@ impl Params {
         name: &str,
         def: &Def,
     ) -> Result<(), String> {
-        let e = match self.expression(doc, &def.expr) {
+        let unit = unit(&def.unit);
+        let reading = self.reading(&Self::reads_of(def), read_in(doc, unit));
+        let e = match self.read(doc, &def.expr, &reading, &[]) {
+            Ok(_) if is_mass(def.unit.trim()) => {
+                self.report_error(name, def, MASS);
+                return Err(MASS.to_owned());
+            }
             Ok(e) => e,
             Err(error) => {
                 self.report_error(name, def, &error);
                 return Err(error);
             }
         };
-        let m = valid_name(name);
+        let m = self.own_name(name);
         if let Err(error) = self.claim(doc, &m) {
             self.report_error(name, def, &error);
             return Err(error);
         }
-        let unit = unit(&def.unit);
         let comment = if def.kind == "user" {
             def.comment.clone()
         } else if def.comment.is_empty() {
@@ -400,13 +736,23 @@ impl Params {
             .get(name)
             .cloned()
             .ok_or_else(|| format!("no parameter {name} came in"))?;
-        let e = self.expression(doc, expr)?;
+        let parameters = doc.parameters();
+        let own = parameters
+            .find(&m)
+            .and_then(|id| parameters.get(id))
+            .map_or(Unit::MM, |p| p.unit());
+        let reads = self
+            .defs
+            .get(name)
+            .map_or(Reads::Feature(Kind::Length), Self::reads_of);
+        let reading = self.reading(&reads, read_in(doc, own));
+        let e = self.read(doc, expr, &reading, &[])?;
         doc.set_parameter_expression(&m, &e, None)
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
 
-    /// The value of a file's expression in mm or radians (`kind`), its
+    /// The value of a feature's expression in mm or radians (`kind`), its
     /// names made first.
     pub fn value<K: Kernel>(
         &mut self,
@@ -414,18 +760,80 @@ impl Params {
         expr: &str,
         kind: Kind,
     ) -> Result<f64, String> {
-        let e = self.expression(doc, expr)?;
+        self.value_in(doc, expr, kind, &Reads::Feature(kind))
+    }
+
+    /// [`Params::value`] of an expression the file has elsewhere.
+    pub fn value_in<K: Kernel>(
+        &mut self,
+        doc: &mut Document<K>,
+        expr: &str,
+        kind: Kind,
+        reads: &Reads,
+    ) -> Result<f64, String> {
         let unit = match kind {
             Kind::Length => Unit::MM,
             Kind::Angle => unit("deg"),
             Kind::Unitless => Unit::NONE,
         };
+        let reading = self.reading(reads, read_in(doc, unit));
+        let e = self.read(doc, expr, &reading, &[])?;
         doc.parameters()
             .table()
             .evaluate(&e, unit)
             .map(|q| q.value)
             .map_err(|e| e.to_string())
     }
+}
+
+/// The length unit of MitCad's design: its symbol and its size in mm.
+fn default_length<K: Kernel>(doc: &Document<K>) -> (&'static str, f64) {
+    let unit = doc.parameters().table().context().default_length_unit;
+    (unit.symbol(), unit.millimetres())
+}
+
+/// How many mm MitCad reads a number without a unit as beside a length in
+/// the expression of a value in `unit`: its own length unit, else the
+/// design's.
+fn read_in<K: Kernel>(doc: &Document<K>, unit: Unit) -> f64 {
+    unit.length()
+        .map_or_else(|| default_length(doc).1, |(own, _)| own.millimetres())
+}
+
+/// What a parameter of the unit `unit` measures.
+fn unit_measure(unit: &str) -> Measure {
+    match unit {
+        "" | "none" | "unitless" => Measure::PLAIN,
+        "deg" | "rad" | "°" | "degree" | "degrees" => Measure::ANGLE,
+        u if is_mass(u) => Measure::OTHER,
+        // (SolidCraft reads a unit it does not know as a length's.)
+        u => power_unit(u).map_or(Measure::LENGTH, |(_, p)| Measure::length_power(p)),
+    }
+}
+
+/// Why a mass does not come in.
+const MASS: &str = "a mass, which MitCad's parameters have no unit for";
+
+/// Whether a unit is a mass's (format 70).
+fn is_mass(unit: &str) -> bool {
+    matches!(unit, "g" | "kg" | "lb")
+}
+
+/// An area's or a volume's unit (format 70) as a length's power.
+fn power_unit(unit: &str) -> Option<(&'static str, i8)> {
+    Some(match unit {
+        "ml" | "cm³" => ("cm", 3),
+        "mm³" => ("mm", 3),
+        "m³" => ("m", 3),
+        "in³" => ("in", 3),
+        "ft³" => ("ft", 3),
+        "mm²" => ("mm", 2),
+        "cm²" => ("cm", 2),
+        "m²" => ("m", 2),
+        "in²" => ("in", 2),
+        "ft²" => ("ft", 2),
+        _ => return None,
+    })
 }
 
 /// A name Mitcad takes as a parameter's: the file's, or with `_` appended
@@ -454,6 +862,9 @@ pub(crate) fn valid_name(name: &str) -> String {
 
 /// A file's parameter unit as Mitcad's (`mm`, `deg`, empty: unitless).
 fn unit(u: &str) -> Unit {
+    if let Some((length, power)) = power_unit(u.trim()) {
+        return Unit::parse(&format!("{length}^{power}")).unwrap_or(Unit::MM);
+    }
     match u.trim() {
         "" | "none" | "unitless" => Unit::NONE,
         "°" | "degree" | "degrees" => Unit::parse("deg").unwrap_or(Unit::NONE),

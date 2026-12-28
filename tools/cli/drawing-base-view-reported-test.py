@@ -18,37 +18,33 @@ aside for them, over the face's nodes, and crashed on one (on Linux the
 placement was refused with "drawing view: SIGSEGV ..."); port patch 3296
 fixes it.
 
-For each of two drawings, the commands the application sends are run with
-`mitcad-cli run` on a copy of the design:
+The commands the application sends are run with one `mitcad-cli run` on a
+copy of the design, for two drawings in turn:
 
 - the reporter's Drawing1: the Base View clicked in the middle of its sheet;
 - a drawing made with Create Drawing of the stairs' component (ISO, A3), its
   Base View clicked in the middle of that sheet.
 
-Each must end normally (a crash, a signal, a run past TIMEOUT or an exit
-without the saved design fails the test, said so in words with the drawing
-trace's last lines, which show the step it got to: with
-`MITCAD_DRAWING_TRACE=phases` a line per phase of each projection; a fault
-in the kernel, which OCCT's handlers turn into the error `drawing view:
-SIGSEGV …`, is run again under gdb where gdb is there and its stack printed)
-and give a view: the saved
-drawing holds view 1, a base view along -y with a scale. Its sheet is then
-written as SVG by export-drawing with the drawing trace on: every
-projection of the view projects bodies and none fails, and the Front view's
-group draws lines.
+Each drawing is then written as SVG by `export_drawing` in the same run, as
+the application exports it. The run must end normally (a crash, a signal, a
+run past TIMEOUT or an exit without the saved design fails the test, said so
+in words with the drawing trace's last lines, which show the drawing and the
+step it got to: with `MITCAD_DRAWING_TRACE=phases` a line per phase of each
+projection; a fault in the kernel, which OCCT's handlers turn into the error
+`drawing view: SIGSEGV …`, is run again under gdb where gdb is there and its
+stack printed) and give each drawing a view: the saved drawing holds view 1,
+a base view along -y with a scale. By the run's trace every projection of
+the drawing's view projects bodies and none fails, and the Front view's
+group in its SVG draws lines.
 
-`--drawing reporter|component` runs only that drawing: each is a ctest of
-its own (cli.drawing_base_view_reported.<drawing>, mitcad#4858: both one
-after another took five minutes). Each placement and export prints its
-time and the features that took a second or more: both open the design,
-which rebuilds its 234 features, and that is most of the test (mitcad#6506:
-joining the rings of the steps' round rods one by one made it three times
-as long).
+The run prints its time and the features that took a second or more: opening
+the design rebuilds its 234 features, and that is most of the test, so it is
+opened once (mitcad#6506: joining the rings of the steps' round rods one by
+one made it three times as long).
 
 Skipped when the folder or the design is not there.
 
   python3 drawing-base-view-reported-test.py --cli <mitcad-cli> --work <folder>
-                                             [--drawing reporter|component]
 """
 
 import argparse
@@ -68,7 +64,8 @@ import test_time_scale
 DESIGN = "15cde325"  # the reporter's design
 FOLDER = "github-658-base-view-crash"
 SKIP = "drawing base view reported: skipped"
-# One placement or export, seconds (the ctest's TIMEOUT is longer than all).
+# The run, and one more under gdb after a fault, seconds each (the ctest's
+# TIMEOUT is longer than both).
 TIMEOUT = test_time_scale.limit(900)
 
 # The Base View tool's settings, as the application sends them (DrawingTools.cpp
@@ -76,7 +73,12 @@ TIMEOUT = test_time_scale.limit(900)
 # scale), no hidden or tangent edges, not shaded.
 STYLE = {"hidden_lines": False, "tangent_edges": False, "shaded": False}
 
+COMPONENT_DRAWING = "Component Drawing"
+
 PROJECT = re.compile(r"drawing-trace: project (\d+) bodies (\w+)")
+# A sheet's views worked out: the projections traced before it, since the
+# line before of its kind, are that drawing's.
+SHEET_VIEWS = re.compile(r"drawing-trace: views of sheet \d+ of (.*?): \d+ views, ")
 
 
 def content_id(path):
@@ -182,7 +184,7 @@ def run(what, command, env):
 
 def run_commands(cli, work, name, steps, opened):
     """Runs the command script on the opened design and saves it: the saved
-    design."""
+    design and the run's trace."""
     script = os.path.join(work, name + ".json")
     with open(script, "w", encoding="utf-8") as f:
         json.dump(steps, f, indent=1)
@@ -198,7 +200,23 @@ def run_commands(cli, work, name, steps, opened):
     ended(f"the commands of {name}", r, command, env)
     if not os.path.isfile(saved):
         sys.exit(f"the commands of {name} ended without saving the design:\n{clipped(r.stdout)}{clipped(r.stderr)}")
-    return saved
+    return saved, r.stderr
+
+
+def projections_of(trace):
+    """The projections the trace lists, (bodies, how), by the name of the
+    drawing whose sheet's views they were made for."""
+    made = {}
+    waiting = []
+    for line in trace.splitlines():
+        project = PROJECT.match(line)
+        if project:
+            waiting.append(project.groups())
+        views = SHEET_VIEWS.match(line)
+        if views:
+            made.setdefault(views.group(1), []).extend(waiting)
+            waiting = []
+    return made
 
 
 def load(path):
@@ -223,11 +241,20 @@ def base_view(drawing, at):
             "at": at, "style": STYLE}
 
 
-def check_view(cli, work, name, saved, drawing_name):
-    """The placed view in the saved design and on its exported sheet: the
-    failures."""
+def svg_path(work, name):
+    return os.path.abspath(os.path.join(work, name + ".svg"))
+
+
+def export(work, name, drawing):
+    """The step that writes the drawing as SVG, as the application does."""
+    return {"cmd": "export_drawing", "path": svg_path(work, name), "drawing": drawing, "title": name}
+
+
+def check_view(work, name, design, drawing_name, projections):
+    """The placed view in the saved design, its projections and its exported
+    sheet: the failures."""
     failures = []
-    drawing = next((d for d in load(saved).get("drawings", []) if d.get("name") == drawing_name), None)
+    drawing = next((d for d in design.get("drawings", []) if d.get("name") == drawing_name), None)
     if drawing is None:
         return [f"{name}: the saved design has no {drawing_name}"]
     views = drawing["sheets"][0].get("views", [])
@@ -235,19 +262,15 @@ def check_view(cli, work, name, saved, drawing_name):
     if view is None:
         return [f"{name}: {drawing_name} holds no view 1 after the Base View"]
     if not (isinstance(view.get("scale"), (int, float)) and view["scale"] > 0):
-        failures.append(f"{name}: the base view has no scale: {view.get('scale')}")
-    svg = os.path.join(work, name + ".svg")
-    env = dict(os.environ, MITCAD_DRAWING_TRACE="1")
-    r = run(f"export-drawing of {name}", [cli, "export-drawing", saved, svg, "--drawing", drawing_name], env)
-    ended(f"export-drawing of {name}", r)
-    projections = PROJECT.findall(r.stderr)
+        return [f"{name}: the base view has no scale: {view.get('scale')}"]
     if not projections:
-        failures.append(f"{name}: export-drawing traced no projection:\n{clipped(r.stderr)}")
+        failures.append(f"{name}: the run traced no projection for {drawing_name}")
     for bodies, how in projections:
         if how == "failed":
             failures.append(f"{name}: a projection of the view failed ({bodies} bodies)")
         if int(bodies) == 0:
             failures.append(f"{name}: a projection of the view projected no bodies")
+    svg = svg_path(work, name)
     with open(svg, encoding="utf-8") as f:
         text = f.read()
     start = text.find('id="view-front">')
@@ -267,8 +290,6 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
     parser.add_argument("--work", required=True)
-    parser.add_argument("--drawing", choices=("reporter", "component"),
-                        help="only this drawing (each a ctest of its own, mitcad#4858); both without it")
     args = parser.parse_args()
     found = find_design()
     if found is None:
@@ -277,34 +298,31 @@ def main():
     design = os.path.join(args.work, "design.mitcad")
     shutil.copyfile(found, design)
     stored = load(design)
+    reporters = next(d for d in stored["drawings"] if d["name"] == "Drawing1")
+    # The stairs' component: the occurrence shown in the root.
+    shown = next(o for o in stored["occurrences"] if o.get("parent") == "C0" and o.get("visible", True))
+    component = next(c["name"] for c in stored["components"] if c["uid"] == shown["component"])
+    steps = [
+        # The reporter's Drawing1: the Base View in the middle of its sheet.
+        base_view("Drawing1", sheet_middle(reporters)),
+        export(args.work, "reporter", "Drawing1"),
+        # Create Drawing of the stairs' component, then its Base View in the
+        # middle of the A3 sheet.
+        {"cmd": "add_drawing", "component": component, "name": COMPONENT_DRAWING, "template": "iso", "size": "A3"},
+        base_view(COMPONENT_DRAWING, [210.0, 148.5]),
+        export(args.work, "component", COMPONENT_DRAWING),
+    ]
+    saved, trace = run_commands(args.cli, args.work, "both-drawings", steps, design)
+    result = load(saved)
+    projections = projections_of(trace)
     failures = []
-
-    # The reporter's Drawing1: the Base View clicked in the middle of its sheet.
-    if args.drawing in (None, "reporter"):
-        reporters = next(d for d in stored["drawings"] if d["name"] == "Drawing1")
-        saved = run_commands(args.cli, args.work, "reporter", [base_view("Drawing1", sheet_middle(reporters))],
-                             design)
-        failures += check_view(args.cli, args.work, "reporter", saved, "Drawing1")
-
-    # Create Drawing of the stairs' component (the occurrence shown in the
-    # root), then its Base View in the middle of the A3 sheet.
-    if args.drawing in (None, "component"):
-        shown = next(o for o in stored["occurrences"] if o.get("parent") == "C0" and o.get("visible", True))
-        component = next(c["name"] for c in stored["components"] if c["uid"] == shown["component"])
-        steps = [
-            {"cmd": "add_drawing", "component": component, "name": "Component Drawing", "template": "iso",
-             "size": "A3"},
-            base_view("Component Drawing", [210.0, 148.5]),
-        ]
-        saved = run_commands(args.cli, args.work, "component", steps, design)
-        failures += check_view(args.cli, args.work, "component", saved, "Component Drawing")
+    for name, drawing in (("reporter", "Drawing1"), ("component", COMPONENT_DRAWING)):
+        failures += check_view(args.work, name, result, drawing, projections.get(drawing, []))
 
     if failures:
         print("\n".join(failures))
         return 1
-    which = f"the {args.drawing}'s drawing" if args.drawing == "reporter" else \
-        "the component's drawing" if args.drawing else "both drawings"
-    print(f"ok   the Base View of the reported stairs placed and drawn in {which}")
+    print("ok   the Base View of the reported stairs placed and drawn in both drawings")
     return 0
 
 

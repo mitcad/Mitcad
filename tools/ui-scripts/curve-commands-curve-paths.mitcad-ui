@@ -26,6 +26,13 @@ wait-idle
 # clicked
 model-command '{"cmd":"set_body_visible","uid":"F9.b0","visible":false}'
 wait-idle
+# Nearer, about the curves' middle (1.75 times): fitted, the circles of 3 mm
+# are 6 pixels wide in the 1024 x 768 screen, and the points of the offset
+# curve beside Sketch13's, which Sweep's profiles draw and pick too, took
+# every click on that circle (mitcad#7648). All the curves stay between the
+# Browser and the command's card.
+wheel-view-point 10,50,0 4
+wait-idle
 
 # --- Sweep along the spline (Sketch1 c1), Sketch9's circle
 mark
@@ -111,10 +118,16 @@ key Escape
 wait-log '^Command Sweep cancelled' 20
 wait-idle
 
-# --- Sweep along the equation curve (Sketch4 c9), Sketch12's circle
+# --- Sweep along the equation curve (Sketch4 c9), Sketch12's circle. The
+# view looks at the two circles and the curve from near: beside the command's
+# card in a small window (session 0's 1024 x 768 on Windows) the whole design
+# shows Sketch12's circle, 3 mm across, a few pixels wide, and no click takes
+# its profile.
 mark
 command solid.sweep
 expect-log '^Command Sweep started'
+wait-idle
+view-frame-box 0,72,-4 20,101,4
 wait-idle
 mark
 click-logged '^Panel Sweep input profiles at '
@@ -137,6 +150,8 @@ wait-idle 60
 mark
 key Escape
 wait-log '^Command Sweep cancelled' 20
+wait-idle
+command view.fit
 wait-idle
 
 # --- Sweep along the offset curve (Sketch5 c5), Sketch13's circle, taken

@@ -254,6 +254,16 @@ pub fn infill_layer_strength(law: InfillLaw, density: f64) -> f64 {
     law.layers.at(density.clamp(0.0, 1.0)).max(INFILL_FLOOR)
 }
 
+/// The slope of [`infill_strength`] by the density; zero at solid.
+pub fn infill_strength_slope(law: InfillLaw, density: f64) -> f64 {
+    law.strength.slope(density.clamp(0.0, 1.0))
+}
+
+/// The slope of [`infill_layer_strength`] by the density; zero at solid.
+pub fn infill_layer_slope(law: InfillLaw, density: f64) -> f64 {
+    law.layers.slope(density.clamp(0.0, 1.0))
+}
+
 /// The relative factor of an element `fraction` in the shell, the rest
 /// infill of relative stiffness or strength `infill`: `f + (1 − f) ·
 /// infill` (manual §4.4).
@@ -518,9 +528,18 @@ pub struct PrintLayout {
 }
 
 impl PrintLayout {
-    /// The walls' thickness: `wall_loops · line_width` (manual §4.4).
+    /// The walls' thickness: the first line's width and, for every further
+    /// one, the lines' spacing. A line is printed as a flat strip with round
+    /// ends, `layer_height` high; the slicer sets the next so close that the
+    /// two fill the gap their round ends leave between them, `layer_height ·
+    /// (1 − π/4)` nearer than a width (mitcad#6645).
     pub fn wall_thickness(&self) -> f64 {
-        f64::from(self.wall_loops) * self.line_width
+        if self.wall_loops == 0 {
+            return 0.0;
+        }
+        let overlap = self.layer_height * (1.0 - std::f64::consts::FRAC_PI_4);
+        let spacing = (self.line_width - overlap).max(0.0);
+        self.line_width + f64::from(self.wall_loops - 1) * spacing
     }
 
     /// The top skin's thickness: `top_layers · layer_height` (manual §4.4).
@@ -633,32 +652,8 @@ impl PrintedSafety {
     }
 }
 
-/// Where a boundary face of outward normal `normal` belongs: a top skin
-/// (facing along the build direction), a bottom skin (facing against it)
-/// or a wall. Within 45° of the build direction a face is a skin. The
-/// manual's §4.4 names the bands without their limit; 45° splits the
-/// directions evenly between a face printed as layers stacked over it and
-/// one printed as perimeters beside it.
-fn face_side(normal: [f64; 3], build: [f64; 3]) -> usize {
-    let n = unit(normal);
-    let b = unit(build);
-    let along = n[0] * b[0] + n[1] * b[1] + n[2] * b[2];
-    let limit = std::f64::consts::FRAC_1_SQRT_2;
-    if along >= limit {
-        SIDE_TOP
-    } else if along <= -limit {
-        SIDE_BOTTOM
-    } else {
-        SIDE_WALL
-    }
-}
-
-const SIDE_WALL: usize = 0;
-const SIDE_TOP: usize = 1;
-const SIDE_BOTTOM: usize = 2;
-
-/// Boundary triangles in a uniform grid, for the distance from a point to
-/// the nearest of them.
+/// Boundary triangles in a uniform grid, for the distances from a point to
+/// those near it.
 struct TriangleGrid {
     cell: f64,
     cells: std::collections::HashMap<[i64; 3], Vec<usize>>,
@@ -710,27 +705,11 @@ impl TriangleGrid {
         }
     }
 
-    /// The distance from `p` to the nearest triangle within `radius`;
-    /// infinite when none is.
-    fn nearest(&self, p: [f64; 3], radius: f64) -> f64 {
-        let mut best = f64::INFINITY;
-        self.visit(p, radius, |squared| {
-            best = best.min(squared);
-            false
-        });
-        let distance = best.sqrt();
-        if distance <= radius {
-            distance
-        } else {
-            f64::INFINITY
-        }
-    }
-
-    /// Gives the squared distance from `p` to each triangle of the cells
-    /// within `radius` to `found` until it says it is done; whether it did.
-    fn visit(&self, p: [f64; 3], radius: f64, mut found: impl FnMut(f64) -> bool) -> bool {
+    /// Gives each triangle of the cells within `radius` of `p`, by its
+    /// index and the squared distance from `p` to it, to `found`.
+    fn visit(&self, p: [f64; 3], radius: f64, mut found: impl FnMut(usize, f64)) {
         if self.triangles.is_empty() || radius <= 0.0 {
-            return false;
+            return;
         }
         let low: [i64; 3] = std::array::from_fn(|k| ((p[k] - radius) / self.cell).floor() as i64);
         let high: [i64; 3] = std::array::from_fn(|k| ((p[k] + radius) / self.cell).floor() as i64);
@@ -742,14 +721,11 @@ impl TriangleGrid {
                     };
                     for &index in list {
                         let [a, b, c] = self.triangles[index];
-                        if found(triangle_distance_squared(p, a, b, c)) {
-                            return true;
-                        }
+                        found(index, triangle_distance_squared(p, a, b, c));
                     }
                 }
             }
         }
-        false
     }
 }
 
@@ -825,8 +801,8 @@ fn triangle_distance_squared(p: [f64; 3], a: [f64; 3], b: [f64; 3], c: [f64; 3])
 const SAMPLE_ORDER: usize = 4;
 
 /// Each element's covered fraction of the shell (manual §4.4): the share
-/// of its volume within the walls' thickness of a wall face and within the
-/// skins' thickness of a top or bottom face ([`ShellBands::shell`]).
+/// of its volume within the walls' and the skins' thickness of the faces
+/// they lie along ([`ShellBands::shell`]).
 pub fn shell_fractions(mesh: &Mesh, layout: &PrintLayout) -> Vec<f64> {
     element_shells(mesh, layout)
         .iter()
@@ -856,9 +832,9 @@ const WHOLE: f64 = 1.0 - 1e-9;
 /// An element's shares in the shell: by its walls, and by its walls and
 /// skins together.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct ElementShell {
-    wall: f64,
-    whole: f64,
+pub(crate) struct ElementShell {
+    pub wall: f64,
+    pub whole: f64,
 }
 
 /// An element's corners.
@@ -975,19 +951,73 @@ pub(crate) struct Thicknesses {
     pub bottom: f64,
 }
 
-/// A mesh's boundary by where it belongs in the print (walls, top and
-/// bottom skins), for the shell's covered fraction of a set of points.
+impl Thicknesses {
+    /// The largest of the three.
+    fn largest(self) -> f64 {
+        self.wall.max(self.top).max(self.bottom)
+    }
+}
+
+/// How a boundary face lies in the print: the sine of its angle from level
+/// (1 an upright face, 0 a level one) and the cosine, positive on a face
+/// that looks along the build direction.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Slope {
+    across: f64,
+    along: f64,
+}
+
+impl Slope {
+    fn new(normal: [f64; 3], build: [f64; 3]) -> Self {
+        let n = unit(normal);
+        let b = unit(build);
+        let along = (n[0] * b[0] + n[1] * b[1] + n[2] * b[2]).clamp(-1.0, 1.0);
+        Self {
+            across: (1.0 - along * along).max(0.0).sqrt(),
+            along,
+        }
+    }
+
+    /// The shell's thicknesses square to the face (mitcad#6645): its walls
+    /// are `thickness.wall` thick in the layers' plane, its skins as thick
+    /// along the build direction, so on a face at the angle `θ` from level
+    /// `wall · sin θ` and `skin · cos θ`. The two lie over each other, so
+    /// the shell there is the thicker one.
+    fn thicknesses(self, thickness: Thicknesses) -> (f64, f64) {
+        let skin = if self.along >= 0.0 {
+            thickness.top
+        } else {
+            thickness.bottom
+        };
+        (thickness.wall * self.across, skin * self.along.abs())
+    }
+}
+
+/// Which band of the shell a point's depth is under: the faces where the
+/// walls make the shell, the top and the bottom faces where the skins do,
+/// and every face's walls, also where a skin is thicker.
+const BAND_WALL: usize = 0;
+const BAND_TOP: usize = 1;
+const BAND_BOTTOM: usize = 2;
+const BAND_SIDES: usize = 3;
+
+/// A shell thinner than this (mm) on a face is none: rounding on a level or
+/// an upright one.
+const NO_SHELL: f64 = 1e-6;
+
+/// A mesh's boundary with how each face lies in the print, for the shell's
+/// covered fraction of a set of points.
 pub(crate) struct ShellBands {
-    walls: TriangleGrid,
-    tops: TriangleGrid,
-    bottoms: TriangleGrid,
+    faces: TriangleGrid,
+    slopes: Vec<Slope>,
 }
 
 impl ShellBands {
     /// The boundary of `mesh` printed along `build`, for thicknesses of
     /// about `thickness` (larger ones take longer, no more).
     pub(crate) fn new(mesh: &Mesh, build: [f64; 3], thickness: Thicknesses) -> Self {
-        let mut sides: [Vec<[[f64; 3]; 3]>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+        let mut faces = Vec::new();
+        let mut slopes = Vec::new();
         for (element, local) in crate::surface::outer_faces(mesh) {
             let nodes = mesh.elements[element].nodes;
             let face = crate::mesh::TET10_FACES[local];
@@ -1003,22 +1033,50 @@ impl ShellBands {
                 u[2] * v[0] - u[0] * v[2],
                 u[0] * v[1] - u[1] * v[0],
             ];
-            sides[face_side(normal, build)].push(t);
+            faces.push(t);
+            slopes.push(Slope::new(normal, build));
         }
-        let [walls, tops, bottoms] = sides;
         Self {
-            walls: TriangleGrid::new(walls, thickness.wall),
-            tops: TriangleGrid::new(tops, thickness.top),
-            bottoms: TriangleGrid::new(bottoms, thickness.bottom),
+            faces: TriangleGrid::new(faces, thickness.largest()),
+            slopes,
         }
     }
 
+    /// How far `p` is from the inner side of each band of the shell (below
+    /// zero inside it), at most `reach`.
+    fn depths(&self, p: [f64; 3], reach: f64, thickness: Thicknesses) -> [f64; 4] {
+        let mut least = [reach; 4];
+        let far = reach + thickness.largest();
+        self.faces.visit(p, far, |index, squared| {
+            if squared >= far * far {
+                return;
+            }
+            let distance = squared.sqrt();
+            let slope = self.slopes[index];
+            let (wall, skin) = slope.thicknesses(thickness);
+            if wall > NO_SHELL {
+                least[BAND_SIDES] = least[BAND_SIDES].min(distance - wall);
+            }
+            let (band, thick) = if wall >= skin {
+                (BAND_WALL, wall)
+            } else if slope.along >= 0.0 {
+                (BAND_TOP, skin)
+            } else {
+                (BAND_BOTTOM, skin)
+            };
+            if thick > NO_SHELL {
+                least[band] = least[band].min(distance - thick);
+            }
+        });
+        least
+    }
+
     /// An element's shares of the shell: the volume within the walls'
-    /// thickness of a wall face, and within the skins' of a top or bottom
-    /// face, joined piece by piece as `1 − (1 − f_w)(1 − f_s)` (manual
-    /// §4.4). In each of its 64 pieces the distance to the faces is taken as
-    /// even between the corners, so that the share is exact beside a flat
-    /// face however thin the band is.
+    /// thickness of a face they make the shell of, and within the skins' of
+    /// a top or bottom face, joined piece by piece as `1 − (1 − f_w)(1 −
+    /// f_s)` (manual §4.4). In each of its 64 pieces the distance to the
+    /// faces is taken as even between the corners, so that the share is
+    /// exact beside a flat face however thin the band is.
     fn shell(
         &self,
         pieces: &Pieces,
@@ -1034,44 +1092,26 @@ impl ShellBands {
                 longest = longest.max(squared.sqrt());
             }
         }
-        let centre = sample_point(corners, &[0.25; 4]);
-        // Each band's distances at the points; none for one that does not
-        // reach the element, whose points are all within its longest edge
-        // of its centre.
-        let distances = |grid: &TriangleGrid, t: f64| -> Option<Vec<f64>> {
-            if t <= 0.0 || !grid.nearest(centre, t + longest).is_finite() {
-                return None;
-            }
-            // A piece is within half the longest edge: beyond that from the
-            // band the distance does not matter.
-            let reach = t + 0.5 * longest;
-            Some(
-                pieces
-                    .points
-                    .iter()
-                    .map(|w| grid.nearest(sample_point(corners, w), reach).min(reach))
-                    .collect(),
-            )
-        };
-        let walls = distances(&self.walls, thickness.wall);
-        let tops = distances(&self.tops, thickness.top);
-        let bottoms = distances(&self.bottoms, thickness.bottom);
-        if walls.is_none() && tops.is_none() && bottoms.is_none() {
+        // No band reaches the element, whose points are all within its
+        // longest edge of its centre.
+        let centre = self.depths(sample_point(corners, &[0.25; 4]), longest, thickness);
+        if centre.iter().all(|depth| *depth >= longest) {
             return ElementShell::default();
         }
+        // A piece is within half the longest edge: beyond that from the band
+        // the distance does not matter.
+        let depths: Vec<[f64; 4]> = pieces
+            .points
+            .iter()
+            .map(|w| self.depths(sample_point(corners, w), 0.5 * longest, thickness))
+            .collect();
         let mut sum = ElementShell::default();
         for piece in &pieces.pieces {
-            let covered = |distances: &Option<Vec<f64>>, t: f64| {
-                distances
-                    .as_ref()
-                    .map_or(0.0, |d| share_below(piece.map(|corner| d[corner]), t))
-            };
-            let wall = covered(&walls, thickness.wall);
+            let covered = |band: usize| share_below(piece.map(|corner| depths[corner][band]), 0.0);
             // Opposite skins add and clamp (manual §4.4).
-            let skin =
-                (covered(&tops, thickness.top) + covered(&bottoms, thickness.bottom)).min(1.0);
-            sum.wall += wall;
-            sum.whole += 1.0 - (1.0 - wall) * (1.0 - skin);
+            let skin = (covered(BAND_TOP) + covered(BAND_BOTTOM)).min(1.0);
+            sum.wall += covered(BAND_SIDES);
+            sum.whole += 1.0 - (1.0 - covered(BAND_WALL)) * (1.0 - skin);
         }
         let count = pieces.pieces.len() as f64;
         ElementShell {
@@ -1080,51 +1120,52 @@ impl ShellBands {
         }
     }
 
-    /// The covered fraction of a cube of side `size` about `centre`
-    /// (mitcad#6068), joined as [`ShellBands::shell`]: a cube wholly
-    /// inside or outside every band by its centre's distance at once, any
-    /// other the mean of its `3 × 3 × 3` cells' (the manual's §4.5 samples a
-    /// cell so), each covered as far as the band's inner side, a plane at
-    /// that distance, reaches through it: exact for faces along the grid
-    /// however thin the band is.
-    pub(crate) fn cube_fraction(&self, centre: [f64; 3], size: f64, thickness: Thicknesses) -> f64 {
+    /// The shares of a cube of side `size` about `centre` (mitcad#6068),
+    /// joined as [`ShellBands::shell`]: a cube wholly inside or outside
+    /// every band by its centre's distance at once, any other the mean of
+    /// its `3 × 3 × 3` cells' (the manual's §4.5 samples a cell so), each
+    /// covered as far as the band's inner side, a plane at that distance,
+    /// reaches through it: exact for faces along the grid however thin the
+    /// band is.
+    pub(crate) fn cube_shell(
+        &self,
+        centre: [f64; 3],
+        size: f64,
+        thickness: Thicknesses,
+    ) -> ElementShell {
         let half = size * 3f64.sqrt() / 2.0;
-        let bands = [
-            (&self.walls, thickness.wall),
-            (&self.tops, thickness.top),
-            (&self.bottoms, thickness.bottom),
-        ];
-        let mut touched = false;
-        for (grid, t) in bands {
-            if t <= 0.0 {
-                continue;
-            }
-            let d = grid.nearest(centre, t + half);
-            if d <= t - half {
-                return 1.0;
-            }
-            touched |= d.is_finite();
+        let middle = self.depths(centre, half, thickness);
+        if middle.iter().all(|depth| *depth >= half) {
+            return ElementShell::default();
         }
-        if !touched {
-            return 0.0;
+        if middle[BAND_SIDES] <= -half {
+            return ElementShell {
+                wall: 1.0,
+                whole: 1.0,
+            };
         }
         let cell = size / 3.0;
-        let (mut wall, mut skin) = (0.0, 0.0);
+        let (mut wall, mut skin, mut sides) = (0.0, 0.0, 0.0);
         for i in 0..27 {
             let step = [i % 3, (i / 3) % 3, i / 9];
             let p = std::array::from_fn(|d| centre[d] + (step[d] as f64 - 1.0) * cell);
-            let cover = |(grid, t): (&TriangleGrid, f64)| {
-                if t <= 0.0 {
-                    return 0.0;
-                }
-                let d = grid.nearest(p, t + cell);
-                (0.5 + (t - d) / cell).clamp(0.0, 1.0)
-            };
-            wall += cover(bands[0]);
+            let cover = self
+                .depths(p, cell, thickness)
+                .map(|depth| (0.5 - depth / cell).clamp(0.0, 1.0));
+            wall += cover[BAND_WALL];
             // Opposite skins add and clamp (manual §4.4).
-            skin += (cover(bands[1]) + cover(bands[2])).min(1.0);
+            skin += (cover[BAND_TOP] + cover[BAND_BOTTOM]).min(1.0);
+            sides += cover[BAND_SIDES];
         }
-        1.0 - (1.0 - wall / 27.0) * (1.0 - skin / 27.0)
+        let inside = middle[..BAND_SIDES].iter().any(|depth| *depth <= -half);
+        ElementShell {
+            wall: sides / 27.0,
+            whole: if inside {
+                1.0
+            } else {
+                1.0 - (1.0 - wall / 27.0) * (1.0 - skin / 27.0)
+            },
+        }
     }
 }
 
@@ -1381,6 +1422,19 @@ impl PrintedResults {
             }
         }
         best
+    }
+
+    /// The lowest safety factor of each node over every load case, whatever
+    /// breaks first, at most [`SAFETY_CAP`].
+    pub fn lowest_by_node(&self, mesh: &Mesh, cases: &[StaticResult]) -> Vec<f64> {
+        let mut lowest = vec![SAFETY_CAP; mesh.nodes.len()];
+        for result in cases {
+            let factors = self.node_safety(mesh, result, PrintedSafety::Worst);
+            for (low, factor) in lowest.iter_mut().zip(factors) {
+                *low = low.min(factor);
+            }
+        }
+        lowest
     }
 
     /// The printed part's mass in grams: each element's volume times its

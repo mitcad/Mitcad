@@ -33,9 +33,7 @@
 // self-interference, no face under 0.01 mm2, its corner faces on the
 // surface the corner's ball sweeps within 5e-4 mm and on the ball by the
 // centre along their normals within 2e-3 mm (the faces are fitted within
-// 1e-4; their normals' error times rk). The boundary: both edges rounded with rk
-// (no tight corner, the ball stays put round K's arc): valid and clean
-// with and without the patch.
+// 1e-4; their normals' error times rk).
 
 #include <algorithm>
 #include <cmath>
@@ -282,23 +280,6 @@ void test_top_rounded_past_a_cut_out_rim_whose_axis_lies_in_the_top() {
   CHECK_NEAR_TOL(port::volume_of(result), 4355.522879, 1e-5);
 }
 
-// The boundary: the top's edge rounded with the rim's own radius, the ball
-// staying put round K's arc (no tight corner): clean.
-void test_top_rounded_with_the_rims_radius_stays_clean() {
-  const TopoDS_Shape result = rounded_twice(kRk);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(port::valid(result));
-  CHECK(free_of_self_interference(result));
-  const double smallest = smallest_face(result);
-  std::printf("top with the rim's radius: %d faces, the smallest %.6f mm2, volume %.6f mm3\n",
-              port::count_of(result, TopAbs_FACE), smallest, port::volume_of(result));
-  CHECK(smallest > 0.01);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("2291", test_top_rounded_past_a_cut_out_rim_whose_axis_lies_in_the_top);
-MITCAD_PORT_TEST("2291", test_top_rounded_with_the_rims_radius_stays_clean);

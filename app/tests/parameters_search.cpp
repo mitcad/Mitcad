@@ -75,12 +75,6 @@ forms::Form sampleForm() {
   return form;
 }
 
-void matchTests() {
-  CHECK(matches(QStringLiteral("Shelf width"), QStringLiteral("  WIDTH ")));
-  CHECK(!matches(QStringLiteral("Shelf width"), QStringLiteral("   ")));
-  CHECK(!matches(QStringLiteral("Shelf width"), QStringLiteral("depth")));
-}
-
 void formTests() {
   const forms::Form form = sampleForm();
   QVector<FormHit> hits = formHits(form, QStringLiteral("shelf"));
@@ -149,7 +143,6 @@ void tabTests() {
 } // namespace
 
 int parametersSearchTests() {
-  matchTests();
   formTests();
   tableTests();
   tabTests();

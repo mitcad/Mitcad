@@ -14,6 +14,9 @@
 #   2. Mirror of Body1 across YZ: Ctrl held alone and a Ctrl + middle button
 #      drag keep its preview drawn; OK adds the mirror.
 #   3. Turned on again in Preferences.
+# Parts 1 and 2 run with the Middle Orbit navigation, in which Ctrl + middle
+# pans (nothing in the default one): the camera's target tells that each drag
+# moved the view.
 # Preferences is a dialog on Linux (applied with OK):
 # MITCAD_TEST_PREFERENCES_DONE is the key that closes it keeping the
 # changes. Run by tools/ui-ctrl-hides-preview-off-test.sh.
@@ -40,6 +43,8 @@ expect-setting panels/ctrlHidesPreview false
 wait-idle
 
 # 1. Extrude on three circles; the newest profile it starts with cleared.
+# Ctrl + middle pans from here on.
+view-navigation middle-orbit
 mark
 command solid.extrude
 expect-log '^Command Extrude started'
@@ -81,9 +86,11 @@ wait-idle 30
 wait-log '^Preview bodies: (?=(?:.*? new(?:;|$)){4})(?!(?:.*? new(?:;|$)){5})' 30
 # A Ctrl + middle button drag over the block, Ctrl still down: the view
 # moves, the preview stays.
+capture-view-target before_drag
 mark
 drag-view-point 10,50,10 40 20 middle ctrl
 wait-idle 30
+expect-view-pan ${before_drag} changed
 expect-no-log '^Preview hidden|^Preview bodies: |^Preview hold refused'
 mark
 key-up ctrl
@@ -130,12 +137,14 @@ wait-log '^Preview Mirror: ok' 60
 wait-idle 60
 expect-log '^Preview bodies: .* new(;|$)'
 # Ctrl held alone, then a Ctrl + middle button drag: refused, the mirrored
-# body stays drawn.
+# body stays drawn, the view moves.
+capture-view-target before_drag
 mark
 key-down ctrl
 wait-log '^Preview hold refused: turned off in Preferences$'
 drag-view-point 10,50,10 -30 10 middle ctrl
 wait-idle 30
+expect-view-pan ${before_drag} changed
 expect-no-log '^Preview hidden|^Preview bodies: '
 mark
 key-up ctrl
@@ -148,6 +157,7 @@ wait-idle 60
 expect-model-bodies 6 11107.256360
 
 # 3. On again.
+view-navigation middle-pan
 mark
 command tools.preferences.design
 focus-dialog '^(Preferences|Settings)$'

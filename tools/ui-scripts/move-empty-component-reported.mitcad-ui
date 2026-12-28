@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MIT
+# Move/Copy of the reported empty child (mitcad#7371, GitHub
+# mitcad/Mitcad#2039), the input script of
+# tools/ui-move-empty-component-reported-test.sh on the reporter's design:
+# ParentComponent:1 (O1) active with its disc, 25 mm wide and 5 mm high,
+# ChildComponent:1 (O1/O2) with only its Origin. As reported: Move Object
+# Components, the child's Browser row, Free Move with Pivot Middle. The
+# handles sit at the child's origin, the Z arrow drags, and Z Distance 5 mm
+# and OK record one Move in ParentComponent; the disc stays. (Before, the
+# panel said "Select what moves." with the child in Objects.) Saved: the
+# wrapper sketches in the child with
+# move-empty-component-reported-check.json.
+wait-idle
+key F6
+wait-idle
+expect-ever '^Browser opened (folded|expanded): ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/ParentComponent:1 at '
+wait-log '^Browser Root/ParentComponent:1/ChildComponent:1 at ' 30
+wait-idle
+expect-model-text '{"query":"components"}' 'active' '^C1$'
+capture-undo-depth baseline
+
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+wait-idle
+mark
+click-logged '^Browser Root/ParentComponent:1/ChildComponent:1 at '
+wait-log '^Move/Copy Objects: 1 component \[component C2 in O1/O2\]$'
+wait-log '^Handle world Move/Copy rx: center '
+wait-idle
+expect-choice-text type '^Free Move$'
+expect-choice-text pivot_kind '^Middle$'
+expect-no-log 'Select what moves'
+capture x '^Handle world Move/Copy rx: center ([-0-9.]+),'
+capture y '^Handle world Move/Copy rx: center [-0-9.]+,([-0-9.]+),'
+capture z '^Handle world Move/Copy rx: center [-0-9.]+,[-0-9.]+,([-0-9.]+),'
+expect-near ${x} 0 0 0.000001
+expect-near ${y} 0 0 0.000001
+expect-near ${z} 0 0 0.000001
+mark
+drag-from '^Manipulator Move/Copy tz at ' 0 -40
+wait-log '^Manipulator Move/Copy tz dragged to '
+expect-no-log '^Manipulator Move/Copy tz dragged to 0$'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+mark
+type-in '^Panel Move/Copy input tz at ' '5 mm'
+wait-log '^Preview Move/Copy: ok'
+wait-log '^Handle world Move/Copy rx: center '
+wait-idle
+capture z '^Handle world Move/Copy rx: center [-0-9.]+,[-0-9.]+,([-0-9.]+),'
+expect-near ${z} 5 0 0.000001
+mark
+key Return
+wait-log '^Moved 1 components \(Free Move\)$'
+wait-idle
+expect-undo-depth ${baseline} 1
+capture-model-number oz '{"query":"components"}' occurrences.0.children.0.world.2.3
+expect-near ${oz} 5 0 0.000001
+command file.save
+wait-log '^Saved '
+expect-never 'Select what moves|Recompute failed|TestDriver: FAIL'

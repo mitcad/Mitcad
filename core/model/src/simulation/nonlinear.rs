@@ -23,7 +23,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::problem::{SizedBy, solve_error};
-use super::{SimulationStudy, StudyKind, SupportSpec};
+use super::{BodyNames, SimulationStudy, StudyKind, SupportSpec};
 use crate::ids::BodyUid;
 use crate::material::MaterialProperties;
 use mitcad_fea::{
@@ -198,7 +198,7 @@ impl StudyNonlinear {
     }
 
     /// Why the settings cannot be kept for `study`, in words.
-    pub fn check(&self, study: &SimulationStudy) -> Result<(), String> {
+    pub fn check(&self, study: &SimulationStudy, names: &BodyNames<'_>) -> Result<(), String> {
         let name = &study.name;
         if let Some(steps) = self.steps
             && !(1..=mitcad_fea::nonlinear::MAX_STEPS).contains(&steps)
@@ -237,28 +237,33 @@ impl StudyNonlinear {
             return Err(format!("{name}: there is no load case {case}"));
         }
         for (i, plastic) in self.plastic.iter().enumerate() {
-            let body = plastic.body;
-            if self.plastic[..i].iter().any(|p| p.body == body) {
+            let uid = plastic.body;
+            let body = || names.body(uid);
+            if self.plastic[..i].iter().any(|p| p.body == uid) {
                 return Err(format!(
-                    "{name}: plastic body {body} is listed more than once"
+                    "{name}: plastic body {} is listed more than once",
+                    body()
                 ));
             }
-            if !study.bodies.iter().any(|b| b.body == body) {
+            if !study.bodies.iter().any(|b| b.body == uid) {
                 return Err(format!(
-                    "{name}: plastic body {body} is not one of the study's bodies"
+                    "{name}: plastic body {} is not one of the study's bodies",
+                    body()
                 ));
             }
             let positive = |value: Option<f64>| value.is_none_or(|v| v.is_finite() && v > 0.0);
             if !positive(plastic.yield_strength) {
                 return Err(format!(
-                    "{name}: the yield strength of plastic body {body} must be positive"
+                    "{name}: the yield strength of plastic body {} must be positive",
+                    body()
                 ));
             }
             if let Some(tangent) = plastic.tangent_modulus
                 && !(tangent.is_finite() && tangent >= 0.0)
             {
                 return Err(format!(
-                    "{name}: the tangent modulus of plastic body {body} must be 0 or more"
+                    "{name}: the tangent modulus of plastic body {} must be 0 or more",
+                    body()
                 ));
             }
             // Neither a tangent modulus nor a curve: the material's curve
@@ -266,17 +271,20 @@ impl StudyNonlinear {
             // study's cannot replace.
             if plastic.tangent_modulus.is_some() && !plastic.curve.is_empty() {
                 return Err(format!(
-                    "{name}: plastic body {body} takes a tangent modulus or a stress–strain curve, not both"
+                    "{name}: plastic body {} takes a tangent modulus or a stress–strain curve, not both",
+                    body()
                 ));
             }
             if plastic.takes_material_law() && plastic.yield_strength.is_some() {
                 return Err(format!(
-                    "{name}: plastic body {body}: a yield strength of its own goes with a tangent modulus; without one it takes its material's stress–strain curve"
+                    "{name}: plastic body {}: a yield strength of its own goes with a tangent modulus; without one it takes its material's stress–strain curve",
+                    body()
                 ));
             }
             if !plastic.curve.is_empty() && plastic.yield_strength.is_some() {
                 return Err(format!(
-                    "{name}: plastic body {body}: a stress–strain curve starts at its own yield point, so it takes no yield strength"
+                    "{name}: plastic body {}: a stress–strain curve starts at its own yield point, so it takes no yield strength",
+                    body()
                 ));
             }
         }

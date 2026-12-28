@@ -308,7 +308,19 @@ fn auto_explode_slides_along_a_joint_and_out_from_the_centre() {
     let views = query(&rig.doc, json!({"query": "explode_views"}));
     let longer = views[0]["steps"].as_array().unwrap();
     assert_eq!(longer.len(), 5);
-    assert_eq!(longer[..4], steps[..], "the steps it had, in their order");
+    // Their numbers in the assembly instructions, whose first step is the
+    // view's last, move on by the added one (mitcad#7285).
+    let numbers = |steps: &[Value]| -> Vec<u64> {
+        let number = |s: &Value| s["instruction"].as_u64().unwrap();
+        steps.iter().map(number).collect()
+    };
+    assert_eq!(numbers(steps), [4, 3, 2, 1]);
+    assert_eq!(numbers(longer), [5, 4, 3, 2, 1]);
+    let mut had = steps.clone();
+    for step in &mut had {
+        step["instruction"] = json!(step["instruction"].as_u64().unwrap() + 1);
+    }
+    assert_eq!(longer[..4], had[..], "the steps it had, in their order");
     assert_eq!(longer[4]["distance"], "30 mm");
     let explode = query(
         &rig.doc,

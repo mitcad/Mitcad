@@ -46,7 +46,7 @@ fn near(a: f64, b: f64) -> bool {
 /// The block on a lathe (`controller`) with a full-profile threading tool
 /// (1), a partial-profile one (2, tip radius 0.05), a manual 55-degree one
 /// (3) and an inside one (4); cycles on.
-fn threaded(controller: &str) -> Document<MockKernel> {
+pub(crate) fn threaded(controller: &str) -> Document<MockKernel> {
     let mut doc = Document::new(MockKernel::default());
     command(
         &mut doc,
@@ -132,7 +132,7 @@ fn deepest(passes: &[([f64; 2], [f64; 2])], crest_end: f64) -> f64 {
 
 /// The face picked: the block's side (named, as the mock names it, with
 /// its neighbours), measured outside and in a bore.
-fn face_input() -> Value {
+pub(crate) fn face_input() -> Value {
     json!({"kind": "face", "body": "F2.b0", "face": "F2:side(c1[c4,c2])"})
 }
 

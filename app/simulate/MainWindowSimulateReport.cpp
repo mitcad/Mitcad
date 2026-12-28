@@ -9,6 +9,8 @@
 //   element's quality (the radius ratio) on the results' scale, the element
 //   edges over it and the worst elements marked with their quality; the
 //   panel's note lists the mesh's checks per body and the worst elements.
+//   While the mesh is shown the command is Hide Mesh and takes it off
+//   (mitcad#6725).
 // - Save Report…: the simulation_report page with the views chosen for it
 //   (or a picture of the view as shown when none was chosen), written as an
 //   HTML page (the pictures inside it) or a PDF; with the file type that says
@@ -24,7 +26,9 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../printing/PaperPrint.hpp"
+#include "MeshNotes.hpp"
 #include "NonlinearSteps.hpp"
 #include "ReportPicture.hpp"
 #include "SimulationResults.hpp"
@@ -41,6 +45,7 @@
 
 #include <QBuffer>
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QImage>
@@ -94,6 +99,10 @@ QString meshNote(const QJsonObject& answer, int worst) {
                      : MainWindow::tr("Solved on %1 by the iterative solver, %2 unknowns"))
                  .arg(device)
                  .arg(solver.value(QStringLiteral("dofs")).toInteger());
+    // Why not on the GPU (mitcad#7295).
+    if (const QString fallback = simulate::fallbackNote(solver); !fallback.isEmpty()) {
+      lines << fallback;
+    }
   }
   for (const QJsonValue& value : mesh.value(QStringLiteral("bodies")).toArray()) {
     const QJsonObject body = value.toObject();
@@ -345,7 +354,7 @@ MainWindow::simulationReportView(const QString& study, const simulate::ReportInc
     QString why;
     const simulate::ResultsMesh lined = simulationFieldMesh(field, why);
     if (lined.empty()) {
-      qWarning().noquote() << QStringLiteral("Simulation report view without mesh edges: %1").arg(why);
+      qWarning().noquote() << QStringLiteral("Simulation report view without mesh edges: %1").arg(logname::text(why));
     } else {
       mesh = lined;
     }
@@ -430,12 +439,21 @@ CommandDef MainWindow::simulationShowMeshCommand() {
   def.name = tr("Show Mesh");
   def.icon = QStringLiteral("grid");
   def.tooltip = tr("Shows the current study's mesh colored by its elements' quality");
+  // While that mesh is shown the command is Hide Mesh (mitcad#6725).
+  def.runsAtOnce = [this] {
+    if (!showMeshHides()) {
+      return false;
+    }
+    hideSimulationResults(QStringLiteral("Hide Mesh"));
+    return true;
+  };
   def.keywords = {QStringLiteral("simulation"), QStringLiteral("mesh"),    QStringLiteral("element"),
                   QStringLiteral("quality"),    QStringLiteral("worst"),   QStringLiteral("tetrahedra"),
-                  QStringLiteral("sliver"),     QStringLiteral("dihedral")};
+                  QStringLiteral("sliver"),     QStringLiteral("dihedral"), QStringLiteral("hide mesh"),
+                  QStringLiteral("show mesh")};
   def.inputs = {
       checkInput(QStringLiteral("quality"), tr("Color by Quality"), true)
-          .withTooltip(tr("Colors each element by its radius ratio, from blue (poor) to violet (regular)")),
+          .withTooltip(tr("Colors each element by its radius ratio, from blue for poor to violet for regular")),
       valueInput(QStringLiteral("worst"), tr("Worst Elements"), ValueKind::Unitless, QStringLiteral("10"))
           .withTooltip(tr("How many of the poorest elements are marked in the view and listed")),
       noteInput(QStringLiteral("info"),
@@ -446,7 +464,7 @@ CommandDef MainWindow::simulationShowMeshCommand() {
                     // How the mesh OK keeps in the view goes again
                     // (mitcad#6728).
                     note.text += QLatin1Char('\n') +
-                                 MainWindow::tr("OK keeps it in the view; Hide Results takes it off.");
+                                 MainWindow::tr("OK keeps it in the view; Hide Mesh takes it off.");
                   }
                   return note;
                 },
@@ -460,7 +478,8 @@ CommandDef MainWindow::simulationShowMeshCommand() {
                                                {QStringLiteral("worst"), kMostWorst}}))
                    .toObject();
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation mesh not read: %1").arg(QString::fromUtf8(e.what()));
+      qWarning().noquote() << QStringLiteral("Simulation mesh not read: %1")
+                                  .arg(logname::text(QString::fromUtf8(e.what())));
     }
     state.setObject(QStringLiteral("mesh"), answer);
     qInfo().noquote() << QStringLiteral("Simulation mesh panel: %1, %2")
@@ -517,6 +536,28 @@ CommandDef MainWindow::simulationShowMeshCommand() {
   return def;
 }
 
+bool MainWindow::showMeshHides() const {
+  return !m_session && !m_simulationShown.empty() &&
+         m_simulationShown.quantity == QLatin1String("element_quality") && m_simulationShown.study == simulationStudy();
+}
+
+void MainWindow::syncShowMeshAction() {
+  const QString id = QStringLiteral("simulate.show_mesh");
+  const CommandDef* def = m_registry->find(id);
+  const bool hides = showMeshHides();
+  const QString name = hides ? tr("Hide Mesh") : tr("Show Mesh");
+  if (def == nullptr || def->name == name) {
+    return;
+  }
+  m_registry->rename(id, name,
+                     hides ? tr("Takes the mesh off the view")
+                           : tr("Shows the current study's mesh colored by its elements' quality"),
+                     hides ? QCoreApplication::translate("RibbonLabel", "Hide Mesh")
+                           : QCoreApplication::translate("RibbonLabel", "Show Mesh"));
+  qInfo().noquote() << QStringLiteral("Simulation mesh command: %1")
+                           .arg(hides ? QStringLiteral("Hide Mesh") : QStringLiteral("Show Mesh"));
+}
+
 QString MainWindow::showSimulationMesh(const QJsonObject& request) {
   animateSimulationMode(QJsonObject());
   animateSimulationSteps(QJsonObject());
@@ -564,7 +605,8 @@ bool MainWindow::simulationReportDocument(const QString& study, const std::vecto
                           {QStringLiteral("pictures"), shown}}))
                  .toObject();
   } catch (const std::exception& e) {
-    qInfo().noquote() << QStringLiteral("Simulation report refused: %1").arg(QString::fromUtf8(e.what()));
+    qInfo().noquote() << QStringLiteral("Simulation report refused: %1")
+                             .arg(logname::text(QString::fromUtf8(e.what())));
     showStatus(tr("Could not make the report of %1: %2").arg(study, errorText(e)), NoticeLevel::Error);
     return false;
   }
@@ -604,7 +646,7 @@ void MainWindow::saveSimulationReport(const QString& study) {
     return;
   }
   const auto failed = [this, &path](const QString& why) {
-    qInfo().noquote() << QStringLiteral("Simulation report not saved: %1").arg(why);
+    qInfo().noquote() << QStringLiteral("Simulation report not saved: %1").arg(logname::text(why));
     showStatus(tr("Could not save the report as %1: %2").arg(QFileInfo(path).fileName(), why), NoticeLevel::Error);
   };
   if (asPdf) {
@@ -695,7 +737,7 @@ bool MainWindow::saveSimulationReportViews(const QString& report, const std::vec
       if (!why.isEmpty()) {
         qInfo().noquote() << QStringLiteral("Simulation report not saved: view %1 as %2: %3")
                                  .arg(static_cast<int>(i) + 1)
-                                 .arg(suffix, why);
+                                 .arg(suffix, logname::text(why));
         showStatus(tr("Could not save the view as %1: %2").arg(QFileInfo(path).fileName(), why), NoticeLevel::Error);
         return false;
       }

@@ -26,8 +26,6 @@
 #     view.fit sends one notification, its cause command;
 #   - the camera and query calls leave the design and its undo history as
 #     they were.
-# The coalescing (at most one pose per frame, the last one winning) is the
-# app.unit test latest_pose's, without a clock.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-mcp-navigation-test.sh
@@ -50,9 +48,16 @@ ui_expect_log "View area " "the 3D view is laid out"
 ui_wait_idle
 ui_focus_main
 ui_sync
-# The 3D view's corners on the screen, for the pointer.
-read -r VX0 VY0 <<< "$(ui_view_at 0 0)"
-read -r VX1 VY1 <<< "$(ui_view_at 100 100)"
+# The 3D view's corners on the screen, for the pointer: the whole view's,
+# as its normalized coordinates span it, also where cards lie over its
+# corners (ui_view_at would take those in the room the cards leave free,
+# mitcad#5991).
+read -r _ _ vx vy vw vh <<< "$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)"
+[ -n "$vh" ] || ui_fail "the app did not log its view area"
+VX0=$((X + vx * UI_SCALE))
+VY0=$((Y + vy * UI_SCALE))
+VX1=$((X + (vx + vw) * UI_SCALE))
+VY1=$((Y + (vy + vh) * UI_SCALE))
 
 echo "--- Scene-aware navigation through the bridge"
 ui_mark

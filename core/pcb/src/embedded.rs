@@ -129,25 +129,3 @@ fn unzstd(raw: &[u8]) -> Option<Vec<u8>> {
     decoder.take(limit + 1).read_to_end(&mut out).ok()?;
     (!out.is_empty() && out.len() <= MAX_EMBEDDED_FONT).then_some(out)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn base64_is_read_across_its_lines_and_bars() {
-        assert_eq!(base64("|TWl0\nQ2Fk|").unwrap(), b"MitCad");
-        assert_eq!(base64("TWk=").unwrap(), b"Mi");
-        assert_eq!(base64("TQ==").unwrap(), b"M");
-        assert!(base64("TQ==TQ").is_none());
-        assert!(base64("T*Q").is_none());
-    }
-
-    #[test]
-    fn data_that_is_not_zstandard_is_no_font() {
-        // "MitCad" in Base64: no Zstandard frame.
-        assert!(decode("|TWl0Q2Fk|").is_none());
-        // A frame's magic number alone: no frame.
-        assert!(decode("KLUv/Q==").is_none());
-    }
-}

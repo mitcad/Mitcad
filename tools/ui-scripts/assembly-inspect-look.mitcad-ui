@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: MIT
+# How the Assembly tab looks with its Inspect group (mitcad#7585): the steps
+# of tools/ui-assembly-inspect-look-test.sh in one window of a layout, on
+# assembly-inspect.json: the tab with the Inspect menu open, in a 1024 px wide
+# window and in a wide one, in the light and the dark theme. ASCII only.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+ribbon-tab ASSEMBLY
+expect-ever '^Ribbon tab shown: ASSEMBLY$' 20
+wait-idle
+
+# --- Light.
+color-scheme light
+wait-idle
+sleep 500
+expect-widget-theme modelBrowserTree light
+window-resize 1024 768
+wait-idle
+mark
+click-logged '^Ribbon ASSEMBLY/INSPECT at '
+wait-log '^Ribbon menu ASSEMBLY/INSPECT: ' 20
+screenshot '${MITCAD_TEST_WORK}/look-light-1024.png'
+key Escape
+focus-main
+wait-idle
+window-resize 1600 900
+wait-idle
+mark
+click-logged '^Ribbon ASSEMBLY/INSPECT at '
+wait-log '^Ribbon menu ASSEMBLY/INSPECT: ' 20
+screenshot '${MITCAD_TEST_WORK}/look-light-wide.png'
+key Escape
+focus-main
+wait-idle
+
+# --- Dark.
+color-scheme dark
+wait-idle
+sleep 500
+expect-widget-theme modelBrowserTree dark
+window-resize 1024 768
+wait-idle
+mark
+click-logged '^Ribbon ASSEMBLY/INSPECT at '
+wait-log '^Ribbon menu ASSEMBLY/INSPECT: ' 20
+screenshot '${MITCAD_TEST_WORK}/look-dark-1024.png'
+key Escape
+focus-main
+wait-idle
+window-resize 1600 900
+wait-idle
+mark
+click-logged '^Ribbon ASSEMBLY/INSPECT at '
+wait-log '^Ribbon menu ASSEMBLY/INSPECT: ' 20
+screenshot '${MITCAD_TEST_WORK}/look-dark-wide.png'
+key Escape
+focus-main
+wait-idle
+expect-never 'OCCT view event failed|TestDriver: FAIL'

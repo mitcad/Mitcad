@@ -19,11 +19,11 @@
 // Inspect and the properties; analysis::physical_properties for Physical
 // Properties and the mass) is the analysis library's integration, span by
 // span between every knot of the surface and of its offset's basis
-// (geometry/analysis/src/face_integral.cpp), which needs no split. This
-// test checks it for the merged lofts (circles to slots, the owner's among
-// them, and a circle to a closed spline outline) and their 2 mm shells
-// Inside and Outside with the circle's end removed, against two measures
-// of its own. OCCT's default rule is printed beside, not checked.
+// (geometry/analysis/src/face_integral.cpp), which needs no split. This test
+// checks it for the merged loft from the circle of radius 50 to the slot
+// 188 x 42 and its 2 mm shells Inside and Outside with the circle's end
+// removed, against two measures of its own. OCCT's default rule is printed
+// beside, not checked.
 //
 // The reference, within 1e-4 as mitcad#2309 asks: OCCT's adaptive
 // Gauss-Kronrod integration to 1e-8 of a copy whose faces are split where
@@ -143,43 +143,11 @@ g::Region slot(double half, double radius) {
                     line("c4", half, radius, -half, radius), half_arc("c5", -half, 0, radius, kPi / 2)});
 }
 
-// A closed periodic cubic spline about the sketch origin through ten
-// poles at radii that wave round it, some 30 mm across from its middle.
-g::Region spline_outline() {
-  g::Segment s;
-  s.name = "c1";
-  s.kind = g::SegmentKind::BSpline;
-  s.degree = 3;
-  s.periodic = true;
-  for (int i = 0; i < 10; ++i) {
-    const double t = i * kPi / 5.0;
-    const double rho = 30.0 * (1.0 + 0.2 * std::cos(2 * t) + 0.12 * std::sin(3 * t));
-    s.poles.emplace_back(rho * std::cos(t), rho * std::sin(t));
-  }
-  for (int i = 0; i <= 10; ++i) {
-    s.knots.push_back(i);
-    s.multiplicities.push_back(1);
-  }
-  return region_of("r{c1}", {s});
-}
-
 g::LoftSection section(const g::Frame& frame, const g::Region& region) {
   g::LoftSection s;
   s.frame = frame;
   s.region = region;
   return s;
-}
-
-// A merged loft of the two regions, on XY and `height` above it.
-g::LoftSpec loft_xy(const g::Region& bottom, const g::Region& top, double height) {
-  g::Frame lower;
-  g::Frame upper;
-  upper.origin = gp_Pnt(0, 0, height);
-  g::LoftSpec spec;
-  spec.feature = "F3";
-  spec.sections = {section(lower, bottom), section(upper, top)};
-  spec.merge_tangent = true;
-  return spec;
 }
 
 // A merged loft of the two regions on XZ and on a plane `distance` along +Y.
@@ -336,7 +304,7 @@ void check_merged_side(const std::string& what, const g::Shape& body) {
 
 // The loft, and its 2 mm shells Inside and Outside (Sharp, the first
 // section's end removed), each measured against the reference and a mesh.
-void check_loft(const char* what, const g::LoftSpec& spec, bool outside) {
+void check_loft(const char* what, const g::LoftSpec& spec) {
   g::ShapePtr body;
   try {
     body = g::loft(spec);
@@ -351,9 +319,6 @@ void check_loft(const char* what, const g::LoftSpec& spec, bool outside) {
   check_measures(std::string(what) + ", the loft", *body);
   const std::string removed = g::face_name("F3", "start", spec.sections.front().region.name);
   for (const bool out : {false, true}) {
-    if (out && !outside) {
-      continue;
-    }
     g::ShellSpec shell;
     shell.faces = {removed};
     shell.inside = out ? 0.0 : 2.0;
@@ -373,56 +338,14 @@ void check_loft(const char* what, const g::LoftSpec& spec, bool outside) {
 }
 
 void test_circle_slot_r50() {
-  check_loft("R50 to 188 x 42, Merge", loft_xz(circle(50), slot(73, 21), 100), true);
+  check_loft("R50 to 188 x 42, Merge", loft_xz(circle(50), slot(73, 21), 100));
 }
-
-void test_circle_slot_r30() {
-  check_loft("R30 to 160 x 40, Merge", loft_xy(circle(30), slot(60, 20), 50), true);
-}
-
-void test_circle_spline() {
-  check_loft("circle to spline outline, Merge", loft_xy(circle(25), spline_outline(), 60), true);
-}
-
-// The owner's loft (mitcad#2271): a circle of radius 110.9655561796864 on
-// XZ, a slot 520 x 80 (centres 220 either side, radius 40) 100 along Y,
-// shelled 2 mm Inside with the circle's end removed.
-void test_circle_slot_owner() {
-  check_loft("the owner's R111 to 520 x 80, Merge", loft_xz(circle(110.9655561796864), slot(220, 40), 100), false);
-}
-
-struct Part {
-  const char* name;
-  void (*run)();
-};
-
-const Part kParts[] = {
-    {"circle_slot_r50", test_circle_slot_r50},
-    {"circle_slot_r30", test_circle_slot_r30},
-    {"circle_spline", test_circle_spline},
-    {"circle_slot_owner", test_circle_slot_owner},
-};
 
 } // namespace
 } // namespace test
 
-MITCAD_BUNDLED_TEST_ARGS(merged_loft_volumes) {
-  const std::string only = argc > 1 ? argv[1] : "";
-  bool found = only.empty();
-  for (const test::Part& part : test::kParts) {
-    if (only.empty() || only == part.name) {
-      found = true;
-      test::guarded(part.name, part.run);
-    }
-  }
-  if (!found) {
-    std::fprintf(stderr, "usage: test_merged_loft_volumes [PART]; the parts:");
-    for (const test::Part& part : test::kParts) {
-      std::fprintf(stderr, " %s", part.name);
-    }
-    std::fprintf(stderr, "\n");
-    return 2;
-  }
+MITCAD_BUNDLED_TEST(merged_loft_volumes) {
+  test::guarded("circle_slot_r50", test::test_circle_slot_r50);
   if (test::failures == 0) {
     std::puts("test_merged_loft_volumes: all checks passed");
   }

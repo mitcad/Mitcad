@@ -1,0 +1,10 @@
+{
+  "comment": "Worked out by hand (mitcad#7335): 100 x 50 sheets 2 thick, bend radius 2 inside, with two 90 degree flanges 20 high on the edges y = 0 and x = 100, the bends inside the edges: the panel 96 x 46, the bends 3 pi x 96 and 3 pi x 46 up to where their tangent lines cross, the walls 16 high from their bends, 2 thick. The corner's gap is 1, the parameter `slit`. Tray: two flanges and the corner closed by a step of its own, `butt`: each wall is cut square to its face, its inside edge 1/2 off the plane x + y = 100 that halves the corner: the long wall x 0..98 - 1 / sqrt 2, the short one y 2 + 1 / sqrt 2..50. Lid: one flange on both edges that closes its corner itself, `full_overlap`: the long wall covers the other's whole thickness, x 0..100, the short one ends 1 short of it, y 3..50.",
+  "volume_tolerance": 1e-06,
+  "body_count": 2,
+  "total": {"volume_mm3": 29671.382107},
+  "bodies": [{"name": "Tray", "volume_mm3": 14797.063636, "bbox": {"min": [0, 0, 0], "max": [100, 50, 20]}}, {"name": "Lid", "volume_mm3": 14874.31847, "bbox": {"min": [200, 0, 0], "max": [300, 50, 20]}}],
+  "valid": true,
+  "parametric": 8,
+  "timeline": [{"name": "Outline"}, {"name": "Tray base"}, {"name": "Long wall"}, {"name": "Short wall"}, {"name": "Corner"}, {"name": "Lid outline"}, {"name": "Lid base"}, {"name": "Lid walls"}]
+}

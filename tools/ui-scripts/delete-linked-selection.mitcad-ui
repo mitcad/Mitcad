@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: MIT
+# Delete of a timeline selection that belongs in part to linked designs
+# (mitcad#7409, cloud report #2523), on delete-linked-selection-holder.json:
+# Outline and Holes of the linked common.mitcad, then the design's own
+# sketches First and Second, all four selected as reported. By Shift and by
+# Ctrl, by the Delete key and by the menu, one question lists what goes and
+# what stays, Cancel is its default, and one Undo brings back both. A
+# selection of linked features alone deletes nothing and says so, beside the
+# linked design's actions. The same from the view, the Browser's rows and the
+# History list. All geometry is synthetic. macOS native substitutes the
+# timeline's clicks and leaves out the lines from QT_ONLY to QT_ONLY_END.
+wait-idle
+window-resize 1260 900
+wait-idle
+expect-model-bodies 3 2008
+capture-undo-depth baseline
+
+# Ctrl picks and the Delete key: Return takes the default, Cancel.
+click-logged '^Timeline Outline at '
+click-logged '^Timeline Holes at ' ctrl
+click-logged '^Timeline First at ' ctrl
+click-logged '^Timeline Second at ' ctrl
+wait-log '^Timeline selected: F5, F6, F7, F8$'
+focus-main
+focus-widget timelineStrip
+mark
+key Delete
+wait-log '^Delete First, Second: Outline, Holes stay[?]$'
+focus-dialog '^Delete( 2 features[?])?$'
+screenshot '${MITCAD_TEST_WORK}/mixed-question.png'
+key Return
+wait-log '^Delete First, Second cancelled$'
+focus-main
+expect-no-log '^Deleted '
+expect-undo-depth ${baseline} 0
+
+# Confirmed: the two own sketches, one undo step.
+focus-widget timelineStrip
+mark
+key Delete
+wait-log '^Delete First, Second: Outline, Holes stay[?]$'
+focus-dialog '^Delete( 2 features[?])?$'
+button '^Delete$'
+wait-log '^Deleted First, Second$'
+focus-main
+expect-no-log 'Nothing was deleted'
+expect-undo-depth ${baseline} 1
+mark
+command edit.undo
+wait-log '^Timeline First at '
+expect-undo-depth ${baseline} 0
+expect-model-bodies 3 2008
+
+# The Shift range and the menu's Delete: the same targets. The menu has no
+# entry for the one sketch under the pointer.
+click-logged '^Timeline Outline at '
+click-logged '^Timeline Second at ' shift
+wait-log '^Timeline selected: F5, F6, F7, F8$'
+mark
+context-menu-logged '^Timeline Holes at ' 'Delete'
+expect-log '^Context menu: Suppress Features [|] Delete [|] Create Group [|] Roll Timeline Marker Here( [|] Show Warning History)?$'
+wait-log '^Delete First, Second: Outline, Holes stay[?]$'
+focus-dialog '^Delete( 2 features[?])?$'
+button '^Delete$'
+wait-log '^Deleted First, Second$'
+focus-main
+expect-undo-depth ${baseline} 1
+mark
+command edit.undo
+wait-log '^Timeline First at '
+expect-undo-depth ${baseline} 0
+
+# Linked features alone: nothing is deleted, and the message says so with
+# the linked design's actions; none runs by itself.
+click-logged '^Timeline Outline at '
+click-logged '^Timeline Holes at ' ctrl
+focus-main
+focus-widget timelineStrip
+mark
+key Delete
+wait-log '^Message band: info Nothing was deleted[.] Outline, Holes belong to common, which is linked from common[.]mitcad$'
+expect-log '^Message band action: Edit in Place$'
+expect-log '^Message band action: Open Linked Design$'
+expect-no-log '^Delete .* stay[?]$'
+expect-no-log '^Edit in Place C[0-9]+: '
+expect-document-windows 1
+expect-undo-depth ${baseline} 0
+screenshot '${MITCAD_TEST_WORK}/nothing-deleted.png'
+
+# A component inside a linked subassembly, with an own sketch whose
+# extrusion would go too.
+click-logged '^Timeline Inner at '
+click-logged '^Timeline Profile at ' ctrl
+focus-main
+focus-widget timelineStrip
+mark
+key Delete
+wait-log '^Delete Profile: also Boss[?]$'
+expect-log '^Delete Profile: Inner stay[?]$'
+focus-dialog '^Delete( Profile[?])?$'
+key Escape
+wait-log '^Delete Profile cancelled$'
+focus-main
+expect-undo-depth ${baseline} 0
+click-logged '^Timeline Inner at '
+focus-main
+focus-widget timelineStrip
+mark
+key Delete
+wait-log '^Message band: info Nothing was deleted[.] Inner belongs to Bracket in sub, which is linked from sub[.]mitcad$'
+expect-undo-depth ${baseline} 0
+
+# The view's Delete takes the same targets.
+click-logged '^Timeline Outline at '
+click-logged '^Timeline Second at ' shift
+focus-main
+focus-widget modelView
+mark
+key Delete
+wait-log '^Delete First, Second: Outline, Holes stay[?]$'
+focus-dialog '^Delete( 2 features[?])?$'
+key Escape
+wait-log '^Delete First, Second cancelled$'
+focus-main
+expect-undo-depth ${baseline} 0
+
+# Own features alone: no question.
+click-logged '^Timeline First at '
+click-logged '^Timeline Second at ' ctrl
+focus-main
+focus-widget timelineStrip
+mark
+key Delete
+wait-log '^Deleted First, Second$'
+expect-no-log '^Delete First, Second: '
+expect-undo-depth ${baseline} 1
+mark
+command edit.undo
+wait-log '^Timeline First at '
+expect-undo-depth ${baseline} 0
+
+# QT_ONLY
+# The Browser's rows of the same sketches.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/common:1 at '
+wait-log '^Browser arrow Root/common:1/Sketches at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/common:1/Sketches at '
+wait-log '^Browser Root/common:1/Sketches/Outline at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/Sketches at '
+wait-log '^Browser Root/Sketches/First at ' 30
+wait-idle
+click-logged '^Browser Root/common:1/Sketches/Outline at '
+click-logged '^Browser Root/Sketches/First at ' ctrl
+click-logged '^Browser Root/Sketches/Second at ' ctrl
+focus-main
+focus-widget modelBrowserTree
+mark
+key Delete
+wait-log '^Delete First, Second: Outline stay[?]$'
+focus-dialog '^Delete( 2 features[?])?$'
+key Escape
+wait-log '^Delete First, Second cancelled$'
+focus-main
+expect-undo-depth ${baseline} 0
+
+# Refused only when it runs: a linked body cannot be taken out, so the own
+# sketch deleted before it is back, and the message says so.
+mark
+click-logged '^Browser arrow Root/sub:1 at '
+wait-log '^Browser arrow Root/sub:1/Bracket:1 at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/sub:1/Bracket:1 at '
+wait-log '^Browser arrow Root/sub:1/Bracket:1/Bodies at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/sub:1/Bracket:1/Bodies at '
+wait-log '^Browser Root/sub:1/Bracket:1/Bodies/[^/]+ at ' 30
+wait-idle
+click-logged '^Browser Root/sub:1/Bracket:1/Bodies/[^/]+ at '
+click-logged '^Browser Root/Sketches/First at ' ctrl
+focus-main
+focus-widget modelBrowserTree
+mark
+key Delete
+wait-log '^Message band: info Nothing was deleted[.] Bracket is part of sub, which is linked from sub[.]mitcad$'
+expect-no-log '^Deleted '
+expect-undo-depth ${baseline} 0
+expect-model-bodies 3 2008
+
+# The History list in place of the strip: its key and its rows' menu.
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'History list'
+key Return
+wait-log '^Preferences: timeline list$'
+focus-main
+wait-log '^History row Outline at ' 30
+wait-idle
+click-logged '^History row Outline at '
+# The rows go from Outline to Second, the last one, which can lie below the
+# list's edge (session 0's 1024 x 768 window on Windows): the list scrolled to
+# its end, three rows at most a wheel event.
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wait-log '^History list scroll ([0-9]+) of \1$' 10
+wait-log '^History row Second at ' 30
+wait-idle
+click-logged '^History row Second at ' shift
+focus-main
+focus-widget timelineHistoryList
+mark
+key Delete
+wait-log '^Delete First, Second: Outline, Holes stay[?]$'
+focus-dialog '^Delete( 2 features[?])?$'
+key Escape
+wait-log '^Delete First, Second cancelled$'
+focus-main
+mark
+context-menu-logged '^History row Holes at ' 'Delete'
+wait-log '^Delete First, Second: Outline, Holes stay[?]$'
+focus-dialog '^Delete( 2 features[?])?$'
+key Escape
+wait-log '^Delete First, Second cancelled$'
+focus-main
+expect-undo-depth ${baseline} 0
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'Strip'
+key Return
+wait-log '^Preferences: timeline strip$'
+focus-main
+# QT_ONLY_END

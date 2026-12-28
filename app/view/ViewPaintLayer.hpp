@@ -120,6 +120,13 @@ public:
   // the view draws them).
   static QString widgetReason();
 
+  // A picture of a few clear pixels, displayed as the layers' pictures are
+  // (mitcad#6489): the first picture of a session makes its shader program
+  // as it is drawn, 0.1 to 0.2 s with a software renderer, which came in
+  // sketch mode's first frame. The caller removes it after a frame
+  // (OcctViewer::warmLooks). Null where the layers are widgets.
+  static occ::handle<AIS_InteractiveObject> displayClearPicture(const occ::handle<AIS_InteractiveContext>& context);
+
   // For OcctViewer::handleViewRedraw. Before OCCT draws a frame: paints the
   // picture again if update() asked for it or the camera, the size or the
   // ratio changed.

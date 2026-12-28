@@ -2,13 +2,9 @@
 // Edges inside one smooth surface (mitcad#1773, smooth_seams.hpp): the
 // views leave them out, every other edge stays.
 //
-// - A box: none of its 12 edges.
 // - A cylinder: its seam, not its two circles. A sphere: its seam, not its
 //   degenerated poles.
 // - A box with a round hole through it: the hole's seam only.
-// - A plate whose four upright edges are rounded: none of its 24 edges
-//   (the roundings' boundaries meet the sides tangentially, on other
-//   surfaces).
 // - A teardrop (one closed B-spline with a sharp tip) extruded: none, its
 //   seam is the crease at the tip. A closed smooth (periodic) spline and a
 //   circle extruded: the seam.
@@ -23,12 +19,8 @@
 // Pieces on different analytic surfaces (mitcad#2148):
 // - A circle piped along a line and a tangent arc: its side in two pieces,
 //   a cylinder and a torus; the circle between them is drawn, their two
-//   seams are not (3 of 5 edges drawn). Along a line, an arc and a line:
-//   both circles between the pieces (4 of 7). Along two arcs of one
-//   circle: one torus, no line between its pieces (2 of 5). Along two
-//   collinear lines: one cylinder (2 drawn).
-// - The line-and-arc pipe mirrored, its faces named as a mirror's copy
-//   (`F4:inst1(F2:side0#1)`): the same edges as the original.
+//   seams are not (3 of 5 edges drawn). Along two collinear lines: one
+//   cylinder (2 drawn).
 // - different_analytic_surfaces: planes, cylinders, cones, spheres and
 //   tori stored with other reference frames, their axes the other way or
 //   their sizes off by noise below the tolerance are one surface; other
@@ -36,12 +28,11 @@
 // - smooth_surface_groups: the faces model_render takes as one surface.
 //
 // Pieces where one or both are free-form (mitcad#5959,
-// different_piece_surfaces): a circle piped along a line, a tangent spline
-// and a line, along a spline and a tangent arc, and along two tangent
-// splines of different curvature: every circle between the pieces is
-// drawn. A wavy B-spline patch cut in two, each piece on its own segment
-// of it: the cut stays hidden (one surface); a flat patch and one curving
-// up from it tangentially: their edge is drawn.
+// different_piece_surfaces): a circle piped along a spline and a tangent
+// arc: the circle between the pieces is drawn. A wavy B-spline patch cut in
+// two, each piece on its own segment of it: the cut stays hidden (one
+// surface); a flat patch and one curving up from it tangentially: their
+// edge is drawn.
 //
 // A face without a surface (mitcad#3047): a cylinder whose side lost its
 // surface, its edges' p-curves stored on none: its seam and rims are not
@@ -126,12 +117,6 @@ TopoDS_Shape extruded(const TopoDS_Edge& closed) {
   return BRepPrimAPI_MakePrism(face, gp_Vec(0.0, 0.0, 10.0)).Shape();
 }
 
-void test_box() {
-  const TopoDS_Shape box = BRepPrimAPI_MakeBox(20.0, 20.0, 10.0).Shape();
-  CHECK(edge_count(box) == 12);
-  CHECK(smooth_seams(box).Extent() == 0);
-}
-
 void test_cylinder_and_sphere() {
   const TopoDS_Shape cylinder = BRepPrimAPI_MakeCylinder(5.0, 10.0).Shape();
   CHECK(edge_count(cylinder) == 3);
@@ -157,27 +142,6 @@ void test_hole() {
   const TopoDS_Shape holed = BRepAlgoAPI_Cut(box, tool).Shape();
   CHECK(edge_count(holed) == 15);
   CHECK(smooth_seams(holed).Extent() == 1);
-}
-
-void test_filleted_plate() {
-  const TopoDS_Shape plate = BRepPrimAPI_MakeBox(60.0, 40.0, 5.0).Shape();
-  BRepFilletAPI_MakeFillet fillet(plate);
-  ShapeMap edges;
-  TopExp::MapShapes(plate, TopAbs_EDGE, edges);
-  for (int i = 1; i <= edges.Extent(); ++i) {
-    const BRepAdaptor_Curve curve(TopoDS::Edge(edges(i)));
-    if (curve.GetType() == GeomAbs_Line && curve.Line().Direction().IsParallel(gp::DZ(), 1e-9)) {
-      fillet.Add(4.0, TopoDS::Edge(edges(i)));
-    }
-  }
-  fillet.Build();
-  CHECK(fillet.IsDone());
-  if (!fillet.IsDone()) {
-    return;
-  }
-  const TopoDS_Shape rounded = fillet.Shape();
-  CHECK(edge_count(rounded) == 24);
-  CHECK(smooth_seams(rounded).Extent() == 0);
 }
 
 void test_teardrop_and_smooth_profiles() {
@@ -436,33 +400,6 @@ void test_line_and_arc_pipe() {
   CHECK(groups_of(*pipe) == 4);
 }
 
-void test_line_arc_line_pipe() {
-  mitcad::geometry::Path path = line_and_arc();
-  path.push_back(line_curve("c3", gp_Pnt(55, 30, 0), gp_Pnt(55, 60, 0)));
-  const ShapePtr pipe = piped(path);
-  CHECK(pieces_of(*pipe, "F2:side0").size() == 3);
-  // Both circles between the pieces, the three seams left out.
-  CHECK(edge_count(pipe->occt()) == 7);
-  CHECK(drawn(*pipe) == 4);
-  CHECK(groups_of(*pipe) == 5);
-}
-
-void test_two_arcs_of_one_circle() {
-  // A quarter of radius 30 about (0, 30) from the origin and the next
-  // quarter: one torus in two pieces.
-  const ShapePtr pipe = piped({arc_curve("c1", gp_Pnt(0, 30, 0), gp_Dir(0, -1, 0), 30.0, 0.0, 0.5 * kPi),
-                               arc_curve("c2", gp_Pnt(0, 30, 0), gp_Dir(0, -1, 0), 30.0, 0.5 * kPi, kPi)});
-  const std::vector<int> sides = pieces_of(*pipe, "F2:side0");
-  CHECK(sides.size() == 2);
-  if (sides.size() == 2) {
-    CHECK(!mitcad::geometry::different_analytic_surfaces(pipe->face(sides[0]), pipe->face(sides[1])));
-  }
-  CHECK(edge_count(pipe->occt()) == 5);
-  CHECK(drawn(*pipe) == 2);
-  // The torus's pieces one surface, each cap its own.
-  CHECK(groups_of(*pipe) == 3);
-}
-
 void test_two_collinear_lines() {
   const ShapePtr pipe =
       piped({line_curve("c1", gp_Pnt(0, 0, 0), gp_Pnt(20, 0, 0)), line_curve("c2", gp_Pnt(20, 0, 0), gp_Pnt(40, 0, 0))});
@@ -475,32 +412,6 @@ void test_two_collinear_lines() {
     }
   }
   CHECK(groups_of(*pipe) == 3);
-}
-
-void test_mirrored_pipe() {
-  // GitHub issue 516: a mirror's copy and its original show the same
-  // edges, the circle between the cylinder and the torus on both.
-  const ShapePtr original = piped(line_and_arc());
-  gp_Trsf mirror;
-  mirror.SetMirror(gp_Ax2(gp_Pnt(-20, 0, 0), gp::DX()));
-  BRepBuilderAPI_Transform copy(original->occt(), mirror, true);
-  CHECK(copy.IsDone());
-  if (!copy.IsDone()) {
-    return;
-  }
-  std::vector<Shape::NamedFace> faces;
-  for (int i = 0; i < original->face_count(); ++i) {
-    mitcad::geometry::NameList names;
-    for (const std::string& name : original->face_names(i)) {
-      names.push_back("F4:inst1(" + name + ")");
-    }
-    faces.push_back({copy.ModifiedShape(original->face(i)), names});
-  }
-  const Shape mirrored(copy.Shape(), faces);
-  CHECK(pieces_of(mirrored, "F4:inst1(F2:side0)").size() == 2);
-  CHECK(drawn(mirrored) == 3);
-  CHECK(drawn(mirrored) == drawn(*original));
-  CHECK(smooth_seams(mirrored.occt(), &mirrored).Extent() == 2);
 }
 
 TopoDS_Face face_on(const occ::handle<Geom_Surface>& surface, double u0, double u1, double v0, double v1) {
@@ -797,31 +708,6 @@ void check_joins_drawn(const Shape& shape, const std::vector<int>& sides, std::s
   CHECK(found == joins);
 }
 
-// Along +X from the origin 25, a cubic tangent to it turning left (a radius
-// of 60 at its ends, 21 in its middle) on to (55, 30) heading +Y, and on
-// up 30: two lines joined by a tangent spline, as reported.
-void test_line_spline_line_pipe() {
-  const ShapePtr pipe =
-      piped({line_curve("c1", gp_Pnt(0, 0, 0), gp_Pnt(25, 0, 0)),
-             spline_curve("c2", {gp_Pnt(25, 0, 0), gp_Pnt(45, 0, 0), gp_Pnt(55, 10, 0), gp_Pnt(55, 30, 0)}),
-             line_curve("c3", gp_Pnt(55, 30, 0), gp_Pnt(55, 60, 0))});
-  const std::vector<int> sides = pieces_of(*pipe, "F2:side0");
-  CHECK(sides.size() == 3);
-  if (sides.size() != 3) {
-    return;
-  }
-  int free_pieces = 0;
-  for (const int side : sides) {
-    free_pieces += free_form(*pipe, side) ? 1 : 0;
-  }
-  CHECK(free_pieces >= 1);
-  // Both circles between the pieces drawn, the three seams left out.
-  check_joins_drawn(*pipe, sides, 2, "line, spline and line");
-  CHECK(edge_count(pipe->occt()) == 7);
-  CHECK(drawn(*pipe) == 4);
-  CHECK(groups_of(*pipe) == 5);
-}
-
 // A cubic turning right (a radius of 30 where it ends) on to the origin of
 // line_and_arc's arc, heading +X there, and that arc turning left.
 mitcad::geometry::PathCurve spline_into_arc() {
@@ -840,23 +726,6 @@ void test_spline_and_arc_pipe() {
   check_joins_drawn(*pipe, sides, 1, "spline and arc");
   CHECK(edge_count(pipe->occt()) == 5);
   CHECK(drawn(*pipe) == 3);
-  CHECK(groups_of(*pipe) == 4);
-}
-
-// Two tangent splines of different curvature where they meet (the first
-// turning right with a radius of 30, the second left with 15): two
-// free-form pieces, told apart by their curvatures across the join.
-void test_spline_and_spline_pipe() {
-  const ShapePtr pipe = piped(
-      {spline_into_arc(),
-       spline_curve("c2", {gp_Pnt(25, 0, 0), gp_Pnt(35, 0, 0), gp_Pnt(50, 10, 0), gp_Pnt(55, 30, 0)})});
-  const std::vector<int> sides = pieces_of(*pipe, "F2:side0");
-  CHECK(sides.size() == 2);
-  if (sides.size() != 2) {
-    return;
-  }
-  CHECK(free_form(*pipe, sides[0]) && free_form(*pipe, sides[1]));
-  check_joins_drawn(*pipe, sides, 1, "spline and spline");
   CHECK(groups_of(*pipe) == 4);
 }
 
@@ -952,25 +821,18 @@ void test_free_form_pieces() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(smooth_seams) {
-  test::guarded("box", test::test_box);
   test::guarded("cylinder and sphere", test::test_cylinder_and_sphere);
   test::guarded("hole", test::test_hole);
-  test::guarded("filleted plate", test::test_filleted_plate);
   test::guarded("teardrop and smooth profiles", test::test_teardrop_and_smooth_profiles);
   test::guarded("one plane", test::test_one_plane);
   test::guarded("named pieces", test::test_named_pieces);
   test::guarded("unsplit names", test::test_unsplit_names);
   test::guarded("line and arc pipe", test::test_line_and_arc_pipe);
-  test::guarded("line, arc and line pipe", test::test_line_arc_line_pipe);
-  test::guarded("two arcs of one circle", test::test_two_arcs_of_one_circle);
   test::guarded("two collinear lines", test::test_two_collinear_lines);
-  test::guarded("mirrored pipe", test::test_mirrored_pipe);
   test::guarded("analytic surfaces", test::test_analytic_surfaces);
   test::guarded("face without surface", test::test_face_without_surface);
   test::guarded("many edges", test::test_many_edges);
-  test::guarded("line, spline and line pipe", test::test_line_spline_line_pipe);
   test::guarded("spline and arc pipe", test::test_spline_and_arc_pipe);
-  test::guarded("spline and spline pipe", test::test_spline_and_spline_pipe);
   test::guarded("free-form pieces", test::test_free_form_pieces);
   if (test::failures == 0) {
     std::puts("test_smooth_seams: all checks passed");

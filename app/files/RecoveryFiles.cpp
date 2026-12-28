@@ -205,7 +205,8 @@ RecoveryFiles::Copy RecoveryFiles::writeHeld() {
   } catch (const std::exception& e) {
     error = QString::fromUtf8(e.what());
   }
-  qWarning().noquote() << QStringLiteral("Recovery copy of %1 failed: %2").arg(logname::design(held.name), error);
+  qWarning().noquote() << QStringLiteral("Recovery copy of %1 failed: %2")
+                              .arg(logname::design(held.name), logname::text(error));
   return Copy::Failed;
 }
 

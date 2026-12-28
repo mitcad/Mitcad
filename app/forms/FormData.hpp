@@ -181,6 +181,10 @@ Form readForm(const QJsonObject& form);
 // one, whose bare name says nothing there, and for one a field of the form
 // shows already.
 QString cardDesignation(const Form& form);
+// Whether a tool card's form shows a designation itself (mitcad#7050), so
+// that the card adds no line of its own with it: in the row under the
+// fields, in a field, or as the name of the row its chooser shows.
+bool cardShowsDesignation(const Form& form, const QString& designation);
 
 // The commands an edit sends: `configure` with one value, `null` to put a
 // driven default's formula back, `apply_configuration` for a row.

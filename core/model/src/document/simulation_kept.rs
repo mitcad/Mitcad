@@ -69,7 +69,7 @@ impl<K: Kernel> Document<K> {
         let study = self.simulation_study(name)?;
         if !kept::compares(study.kind) {
             return Err(invalid(format!(
-                "{name} is not a propeller, pump, airflow or aerodynamics study: only these list the design's parameters and keep results"
+                "{name} is not a propeller, pump, external flow or aircraft study: only these list the design's parameters and keep results"
             )));
         }
         Ok(study)
@@ -176,7 +176,7 @@ impl<K: Kernel> Document<K> {
     ) -> Result<(), ModelError> {
         let mut study = self.flow_study(name)?.clone();
         change(&mut study);
-        study.check().map_err(invalid)?;
+        self.check_study_itself(&study).map_err(invalid)?;
         self.apply_with(|state| {
             if let Some(own) = state
                 .simulation

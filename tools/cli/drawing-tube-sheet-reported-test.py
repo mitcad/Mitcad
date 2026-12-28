@@ -2,29 +2,30 @@
 """A Y tube's drawing at 1:2 on the sheet: the lines the projection draws
 are all drawn (mitcad#2976, GitHub mitcad/Mitcad#982; never committed).
 
-The design is the one of GitHub #686 (mitcad#2447), whose archive is in
-`github-686/` under MITCAD_MITCAD_REPORTED, found by its content id (the
-first 8 hex digits of its SHA-256), the design in it by its own, unpacked
-into the work folder: a circle swept along a line and an arc, mirrored and
-joined into a Y of two bent tubes, the crotch where their tori meet rounded
-by a free-form fillet, shelled 2 mm with the three ends open. GitHub #982
-sent the same body again with its drawing at 1:2 (a front view, a projected
-view below it with Hidden Edges and Tangent Edges, one to its right, an
-isometric view with Tangent Edges): in the view from above the fillet's
-tangent edges were drawn in pieces with Hidden Edges on, and in the
-isometric view a tangent edge stopped short of the outline and the outer
-contour had a gap where it runs over the crotch. The projection drew them
-whole (cli.drawing_tube_reported checks its views at 1:2 against the
-body); the sheet's conventions for lines finer than the pen
-(core/model-drawing/src/convention.rs) left pieces out: tangent edge pieces
-within the pen of a hidden line, and runs of contour pieces each shorter
-than the pen.
+The reporter's design is in an archive in `github-982/` under
+MITCAD_MITCAD_REPORTED (mitcad#3271), found by its content id (the first 8
+hex digits of its SHA-256) and copied into the work folder. It is the body
+of GitHub #686 (mitcad#2447): a circle swept along a line and an arc,
+mirrored and joined into a Y of two bent tubes, the crotch where their tori
+meet rounded by a free-form fillet, shelled 2 mm with the three ends open.
+Its Drawing1 is at 1:2 (a front view, a projected view below it with Hidden
+Edges and Tangent Edges, one to its right, an isometric view with Tangent
+Edges): in the view from above the fillet's tangent edges were drawn in
+pieces with Hidden Edges on, and in the isometric view a tangent edge
+stopped short of the outline and the outer contour had a gap where it runs
+over the crotch. The projection drew them whole; the sheet's conventions for
+lines finer than the pen (core/model-drawing/src/convention.rs) left pieces
+out: tangent edge pieces within the pen of a hidden line, and runs of
+contour pieces each shorter than the pen.
 
-The design's Drawing1 is given the report's views (`edit_drawing_view`:
-the base views at 1:2, the styles below) and written as SVG and PDF by
-export-drawing with `MITCAD_DRAWING_TRACE=strokes`; for each view the test
-reads the lines the projection gives the sheet (`stroke shown`) and those
-the sheet draws (`stroke sheet`, both in view millimetres) and checks:
+Three cases, each one `mitcad-cli run` on the design: the drawing as saved;
+Hidden Edges off in every view; Tangent Edges off in every view
+(`edit_drawing_view`, the styles below). The run then writes the drawing as
+SVG and as PDF (`export_drawing`) with `MITCAD_DRAWING_TRACE=strokes`; for
+each view the test reads the lines the projection gives the sheet (`stroke
+shown`) and those the sheet draws (`stroke sheet`, both in view
+millimetres), of the last time the run worked the sheet's views out (each
+edit does too), and checks:
 
 - every seen line of the projection is drawn seen on the sheet, within
   half its pen's width, except for stretches no longer than its pen is
@@ -34,37 +35,28 @@ the sheet draws (`stroke sheet`, both in view millimetres) and checks:
 - hidden lines are drawn with Hidden Edges on (in the top view) and none
   with it off, in the trace, the SVG and the PDF.
 
-The cases: the report's styles; Hidden Edges off in every view; Tangent
-Edges off in every view. The reporter's own design of GitHub #982, whose
-archive is in `github-982/` under MITCAD_MITCAD_REPORTED (mitcad#3271),
-holds the same body (only its paint and the order of the Shell's removed
-ends differ) with the report's drawing as saved: its Drawing1 is written
-as it is, without an edit, and checked as the report's styles are. A
-failing case keeps its whole trace in the work folder and prints the lines
+A failing case keeps its whole trace in the work folder and prints the lines
 of each stage near every stretch the sheet leaves out, and the first one
-the isometric view's lines one by one (mitcad#5396). Each
-design is skipped when its folder or archive is not there, the test when
-neither is.
+the isometric view's lines one by one (mitcad#5396). Each run prints its
+time and the features that took a second or more. Skipped when the folder or
+the design is not there.
 
   python3 drawing-tube-sheet-reported-test.py --cli <mitcad-cli> --work <folder>
 """
 
 import argparse
-import hashlib
 import json
 import math
 import os
 import re
-import subprocess
 import sys
-import zipfile
 
+import drawing_trace
+import reported_designs
 import test_time_scale
 
-# The reports' folders under MITCAD_MITCAD_REPORTED, each with the content
-# ids of the reporter's archive and of the design in it.
-GITHUB_686 = ("github-686", "da176d16", "ddf7f403")  # given the report's views by edits
-GITHUB_982 = ("github-982", "5d7e18ee", "523cdb36")  # the report's drawing as saved
+FOLDER = "github-982"
+DESIGN = "523cdb36"  # the reporter's design, by its content id
 SKIP = "drawing tube sheet reported: skipped"
 TIMEOUT = test_time_scale.limit(600)
 DRAWING = "D1"
@@ -78,15 +70,12 @@ SCALE = 0.5
 TANGENT_VIEWS = [1, 2, 4]
 HIDDEN_VIEWS = [2]
 
-BOTH = {"hidden_lines": True, "tangent_edges": True}
-TANGENT = {"tangent_edges": True}
-HIDDEN = {"hidden_lines": True}
-# Each case: its name, each view's style, and whether hidden lines and
-# tangent edges are drawn.
+# Each case: its name, the style every view is given (None: the drawing as
+# saved), and whether hidden lines and tangent edges are drawn.
 CASES = [
-    ("as reported", {1: BOTH, 2: BOTH, 3: {}, 4: TANGENT}, True, True),
-    ("hidden edges off", {1: TANGENT, 2: TANGENT, 3: TANGENT, 4: TANGENT}, False, True),
-    ("tangent edges off", {1: HIDDEN, 2: HIDDEN, 3: HIDDEN, 4: HIDDEN}, True, False),
+    ("as saved", None, True, True),
+    ("hidden edges off", {"hidden_lines": False, "tangent_edges": True}, False, True),
+    ("tangent edges off", {"hidden_lines": True, "tangent_edges": False}, True, False),
 ]
 
 # The pens' widths on the sheet (mm): seen sharp edges and outlines, and
@@ -113,104 +102,48 @@ def clipped(text):
     return text[:1500] + "\n...\n" + text[-1500:]
 
 
-def cli(args, env=None):
-    r = subprocess.run(args, capture_output=True, text=True, env=env, timeout=TIMEOUT)
+def run_case(cli, work, design, index, name, style):
+    """One `mitcad-cli run`: every view given the style (none with None),
+    then the drawing written as SVG and as PDF. The run's stroke trace, the
+    SVG's text and the PDF's."""
+    svg = os.path.join(work, f"case{index}.svg")
+    pdf = os.path.join(work, f"case{index}.pdf")
+    steps = [{"cmd": "edit_drawing_view", "drawing": DRAWING, "view": view, "style": style}
+             for view in VIEWS] if style is not None else []
+    steps += [{"cmd": "export_drawing", "path": os.path.abspath(path), "drawing": DRAWING, "title": f"case{index}"}
+              for path in (svg, pdf)]
+    script = os.path.join(work, f"case{index}.json")
+    with open(script, "w", encoding="utf-8") as f:
+        json.dump(steps, f, indent=1)
+    r = reported_designs.timed_run(name, [cli, "run", script, "--open", design], timeout=TIMEOUT,
+                                   env=dict(os.environ, MITCAD_DRAWING_TRACE="strokes"))
     if r.returncode != 0:
-        sys.exit(f"{' '.join(args[1:3])} failed ({r.returncode}):\n{clipped(r.stdout)}{clipped(r.stderr)}")
+        sys.exit(f"{name}: mitcad-cli run failed ({r.returncode}):\n{clipped(r.stdout)}{clipped(r.stderr)}")
     # (With MITCAD_IMPORT_TRACE set, what the geometry's trace says of the
     # faces joined while the body is built, mitcad#5044.)
     if os.environ.get("MITCAD_IMPORT_TRACE"):
         lines = [line for line in r.stderr.splitlines() if line.startswith("geometry:")]
-        print(f"trace of {' '.join(args[1:3])}: {len(lines)} geometry lines")
+        print(f"trace of {name}: {len(lines)} geometry lines")
         for line in lines[:300]:
             print("  " + line[:400])
-    return r
-
-
-def content_id(path):
-    with open(path, "rb") as f:
-        return hashlib.sha256(f.read()).hexdigest()[:8]
-
-
-def find_design(work, source):
-    """The design of a report's archive, unpacked into a folder of its own
-    in WORK (both reports' designs have the same file name), or None when
-    the folder or the archive is not there."""
-    name, archive_id, design_id = source
-    reported = os.environ.get("MITCAD_MITCAD_REPORTED", "")
-    folder = os.path.join(reported, name)
-    if not reported or not os.path.isdir(folder):
-        print(f"not run: MITCAD_MITCAD_REPORTED/{name} is not there")
-        return None
-    archives = [os.path.join(folder, n) for n in sorted(os.listdir(folder)) if n.endswith(".zip")]
-    archive = next((a for a in archives if content_id(a) == archive_id), None)
-    if archive is None:
-        print(f"not run: no archive {archive_id} in {folder}")
-        return None
-    unpacked = os.path.join(work, "unpacked", name)
-    os.makedirs(unpacked, exist_ok=True)
-    with zipfile.ZipFile(archive) as z:
-        z.extractall(unpacked)
-    for root, _, names in os.walk(unpacked):
-        for n in names:
-            path = os.path.join(root, n)
-            if n.endswith(".mitcad") and content_id(path) == design_id:
-                return path
-    sys.exit(f"the archive {archive_id} holds no design {design_id}")
-
-
-def styled(cli_path, work, design, index, styles):
-    """A copy of the design with the report's scale and the case's styles."""
-    commands = []
-    for view in VIEWS:
-        command = {"cmd": "edit_drawing_view", "drawing": DRAWING, "view": view, "style": styles[view]}
-        if view in (1, 4):
-            command["scale"] = "1:2"
-        commands.append(command)
-    script = os.path.join(work, f"case{index}.json")
-    with open(script, "w", encoding="utf-8") as f:
-        json.dump(commands, f)
-    saved = os.path.join(work, f"case{index}.mitcad")
-    cli([cli_path, "run", script, "--open", design, "--save", saved])
-    return saved
-
-
-def export(cli_path, work, design, index):
-    """The drawing written as SVG (with the stroke trace) and as PDF: the
-    trace, the SVG's text and the PDF's."""
-    env = dict(os.environ, MITCAD_DRAWING_TRACE="strokes")
-    svg = os.path.join(work, f"case{index}.svg")
-    trace = cli([cli_path, "export-drawing", design, svg, "--drawing", DRAWING], env).stderr
-    pdf = os.path.join(work, f"case{index}.pdf")
-    cli([cli_path, "export-drawing", design, pdf, "--drawing", DRAWING])
     with open(svg, encoding="utf-8") as f:
         svg_text = f.read()
     with open(pdf, "rb") as f:
         pdf_text = f.read().decode("latin-1")
-    return trace, svg_text, pdf_text
+    return r.stderr, svg_text, pdf_text
 
 
 def traced(trace):
     """Each stage's lines of each view, {(stage, view): [(seen, kind,
-    points)]}, from the first pass that traced them (a sheet laid out again
-    traces them again)."""
+    points)]}, as the last file has them."""
     blocks = {}
-    done = set()
-    current = None
-    for line in trace.splitlines():
+    for line in drawing_trace.last_views(trace).splitlines():
         m = STROKE.match(line.strip())
         if not m:
             continue
-        key = (m.group(1), int(m.group(2)))
-        if key != current:
-            if current is not None:
-                done.add(current)
-            current = key
-        if key in done:
-            continue
         points = [tuple(float(v) for v in p.split(",")) for p in m.group(5).split(";") if p]
         if len(points) >= 2:
-            blocks.setdefault(key, []).append((m.group(3) == "1", m.group(4), points))
+            blocks.setdefault((m.group(1), int(m.group(2))), []).append((m.group(3) == "1", m.group(4), points))
     return blocks
 
 
@@ -377,24 +310,13 @@ def main():
     ap.add_argument("--work", required=True)
     args = ap.parse_args()
     os.makedirs(args.work, exist_ok=True)
-    design = find_design(args.work, GITHUB_686)
-    saved = find_design(args.work, GITHUB_982)
-    if design is None and saved is None:
-        print(f"{SKIP} (neither report's archive is there)")
+    design = reported_designs.find_design(args.work, FOLDER, SKIP, ids=(DESIGN,))
+    if design is None:
         return 0
     failures = []
-    runs = []
-    if design is not None:
-        for index, (name, styles, hidden, tangent) in enumerate(CASES, start=1):
-            runs.append((name, styled(args.cli, args.work, design, index, styles), index, hidden, tangent))
-    if saved is not None:
-        # The reporter's drawing as saved has the report's styles: hidden
-        # and tangent edges as the first case sets them.
-        _, _, hidden, tangent = CASES[0]
-        runs.append(("GitHub #982's drawing as saved", saved, "982", hidden, tangent))
     notes = []
-    for name, path, index, hidden, tangent in runs:
-        trace, svg, pdf = export(args.cli, args.work, path, index)
+    for index, (name, style, hidden, tangent) in enumerate(CASES, start=1):
+        trace, svg, pdf = run_case(args.cli, args.work, design, index, name, style)
         blocks = traced(trace)
         found, summary, near = check(name, blocks, svg, pdf, hidden, tangent)
         failures += found

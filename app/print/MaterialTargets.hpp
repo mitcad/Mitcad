@@ -55,6 +55,10 @@ struct MaterialTargets {
   // A Material edit goes to the source design: Edit in Place or Open
   // Linked Design, never an override set here.
   bool routesToSource() const { return sourceEdits && !sourceLink.isEmpty(); }
+  // The component those two actions take (mitcad#7209): the one every body
+  // is of, which a linked design may have as its own or link in turn from
+  // another file; for bodies of several, sourceLink.
+  QString sourceComponent() const;
   // A pick asks first: the bodies are made of different materials, or a
   // binding drives one of them.
   bool asksFirst() const { return mixed || bindings > 0; }

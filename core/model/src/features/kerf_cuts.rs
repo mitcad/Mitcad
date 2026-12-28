@@ -206,6 +206,9 @@ pub struct KerfCutsDef<P = ParamId> {
     /// The helix's turns (In Longer Board).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turns: Option<P>,
+    /// The tool the sizes were taken from (mitcad#7226): for the panel only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cutter: Option<super::CutterOrigin>,
 }
 
 impl<P> KerfCutsDef<P> {
@@ -243,6 +246,7 @@ impl<P> KerfCutsDef<P> {
             turn_gap: option,
             helix_height: option,
             turns: option,
+            cutter: clone,
         }
     }
 }

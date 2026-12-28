@@ -88,6 +88,9 @@ expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0
 expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.groups '"text":"GR-400"'
 
 # 4. Undo of the quantity; Edit Purchased Item… from the Browser row.
+# (The mark before the undo: a Browser tall enough for every row, mitcad#5991,
+# logs the item's place with the undo's rows and does not scroll for End.)
+mark
 command edit.undo
 wait-idle
 expect-model-text '{"query":"purchased_items"}' items.0.quantity '^1$'
@@ -95,7 +98,6 @@ wait-log '^Browser purchased items: \(last row of the root\); Grease EP2, 400 g 
 # The item, the Browser's last row, is below the rows in sight: brought
 # into sight with End in the tree, as a person scrolls to it; the Browser
 # logs its rows' places again when they move.
-mark
 focus-widget modelBrowserTree
 key End
 wait-log '^Browser Root/Purchased Items/Grease EP2, 400 g cartridge at ' 10

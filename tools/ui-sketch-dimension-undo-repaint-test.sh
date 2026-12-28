@@ -36,6 +36,9 @@ export MITCAD_TEST_WORK=$work MITCAD_LOG_TIMING=1
 export QT_SCALE_FACTOR=1.25
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-dimension-undo-repaint.mitcad-ui
 "$cli" run "$here/ui-scripts/sketch-dimension-undo-repaint.json" --save "$work/undo-repaint.mitcad" || exit 1
+# No orientation cube over the picks (the script says why).
+mkdir -p "$UI_CONFIG/Mitcad"
+printf '[view]\norientationCube=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/undo-repaint.mitcad"
 for _ in $(seq 1 900); do

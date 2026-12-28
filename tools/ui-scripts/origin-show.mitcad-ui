@@ -15,6 +15,9 @@
 #      shown, not hidden unseen.
 #   4. Both off (as a design may be saved): the eye shows the origin in one
 #      undo step, and so does View › Show › Origins; Undo hides it again.
+#   5. The Origin folder's context menu in the four states of the light bulb
+#      and View › Show › Origins: Show All while the origin is not drawn,
+#      Hide All while it is, and each does so.
 # Run by tools/ui-origin-show-test.sh (Linux) and
 # tools/ui-windows-origin-show-test.ps1 (Windows).
 wait-idle

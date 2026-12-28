@@ -15,21 +15,19 @@
 #      its picks empty (OK disabled), one undo step.
 #   4. In the run it opened: XY and YZ, a secondary click on OK does
 #      nothing, Enter adds the axis along Y and ends the command.
-#   5. Another Shift + click on OK, then Cancel in the run it opened: the
-#      axis added by the Shift + click stays.
-#   The one-pick construction commands, Point Offset from Plane or Face
-#   and Coordinate System (mitcad#5784):
-#   6. Offset Plane: Shift + click on OK adds the plane at 15 mm and opens
-#      the command again, Distance kept, its pick empty.
-#   7. Its edit: OK's plain tooltip, no Shift-click.
-#   8. Point at Body Center of Mass: Shift + click on OK on Body1, Enter
-#      on Body2 in the run it opened adds the second point and ends.
-#   9. Point Offset from Plane or Face: Shift + click on OK, the run it
+#   A one-pick construction command, Point Offset from Plane or Face and
+#   Coordinate System (mitcad#5784), the three places of
+#   ConstructCommands.cpp that offer Shift-click; the panel's Shift + click
+#   itself is the same code for every command:
+#   5. Offset Plane: Shift + click on OK adds the plane at 15 mm and opens
+#      the command again, Distance kept, its pick empty; Cancel there keeps
+#      the plane.
+#   6. Its edit: OK's plain tooltip, no Shift-click.
+#   7. Point Offset from Plane or Face: Shift + click on OK, the run it
 #      opened keeps the Offset, Place On empty.
-#  10. Coordinate System on the first center point: Shift + click on OK,
-#      the run it opened with Origin empty.
-#  11. OK's tooltip in Point at Vertex and Point Along Path tells of
-#      Shift-click; Points from Coordinates keeps the plain one.
+#   8. Coordinate System on that point: Shift + click on OK, the run it
+#      opened with Origin empty.
+#   9. Points from Coordinates keeps OK's plain tooltip.
 # Run by tools/ui-construct-batch-test.sh in the Docked and the Floating
 # layout.
 expect-ever 'View area'
@@ -162,31 +160,7 @@ wait-idle 30
 expect-no-log ' again [(]Shift[+]click on OK[)]|^Command Axis Through Two Planes started'
 expect-undo-depth ${planes} 2
 
-# 5. Shift + click on OK, then Cancel in the next one: the first stays.
-mark
-command construct.axis_two_planes
-wait-log '^Command Axis Through Two Planes started' 30
-wait-idle
-click-logged '^Browser Root/Origin/XZ at '
-wait-log '^Axis Through Two Planes Plane 1: 1 ' 20
-wait-idle
-click-logged '^Browser Root/Origin/YZ at '
-wait-log '^Axis Through Two Planes Plane 2: 1 ' 20
-wait-log '^Preview Axis Through Two Planes: ok' 30
-wait-idle 30
-mark
-click-logged '^Panel Axis Through Two Planes OK at ' shift
-wait-log '^Added axis Axis[0-9]+: origin [(]0, 0, [-0-9.e]+[)], direction [(]0, 0, -?1[)]$' 30
-wait-log '^Axis Through Two Planes again [(]Shift[+]click on OK[)]$' 30
-wait-log '^Command Axis Through Two Planes started' 30
-wait-idle 30
-mark
-key Escape
-wait-log '^Command Axis Through Two Planes cancelled' 30
-wait-idle 30
-expect-undo-depth ${planes} 3
-
-# 6. Offset Plane, one pick (mitcad#5784): XY at 15 mm, Shift + click on
+# 5. Offset Plane, one pick (mitcad#5784): XY at 15 mm, Shift + click on
 # OK adds the plane and opens the command again, its Distance kept, its
 # pick empty; Cancel there keeps the plane.
 capture-undo-depth one
@@ -222,7 +196,7 @@ wait-log '^Command Offset Plane cancelled' 30
 wait-idle 30
 expect-undo-depth ${one} 1
 
-# 7. An edit of that plane offers no Shift-click: OK's plain tooltip.
+# 6. An edit of that plane offers no Shift-click: OK's plain tooltip.
 expect-ever '^Timeline Plane[0-9]+ at ' 30
 mark
 dblclick-logged '^Timeline Plane[0-9]+ at '
@@ -237,48 +211,7 @@ wait-idle 30
 expect-no-log ' again [(]Shift[+]click on OK[)]'
 expect-undo-depth ${one} 1
 
-# 8. Point at Body Center of Mass, one pick: Shift + click on OK on Body1,
-# then Enter in the run it opened on Body2 adds the second point and ends.
-expect-ever '^Browser Root/Bodies/Body1 at ' 30
-mark
-command construct.point_body_center
-wait-log '^Command Point at Body Center of Mass started' 30
-wait-log '^Panel Point at Body Center of Mass OK at ' 30
-wait-idle
-expect-widget-property commandOk toolTip "Create the feature (Enter; Shift-click: create it and start another)"
-mark
-click-logged '^Browser Root/Bodies/Body1 at '
-wait-log '^Point at Body Center of Mass Body: 1 body [[]body F1[.]b0[]]' 30
-wait-log '^Preview Point at Body Center of Mass: ok' 30
-wait-idle 30
-mark
-click-logged '^Panel Point at Body Center of Mass OK at ' shift
-wait-log '^Panel Point at Body Center of Mass OK Shift-clicked$' 20
-wait-log '^Added Point at Body Center of Mass as F[0-9]+$' 30
-capture centre1 '^Added Point at Body Center of Mass as (F[0-9]+)$'
-wait-log '^Point at Body Center of Mass again [(]Shift[+]click on OK[)]$' 30
-wait-log '^Command Point at Body Center of Mass started' 30
-wait-idle 30
-expect-undo-depth ${one} 2
-expect-widget-property commandOk enabled false
-capture-model-number c1z '{"query":"datum","uid":"${centre1}"}' point.2
-expect-near ${c1z} 15
-mark
-click-logged '^Browser Root/Bodies/Body2 at '
-wait-log '^Point at Body Center of Mass Body: 1 body [[]body F2[.]b0[]]' 30
-wait-log '^Preview Point at Body Center of Mass: ok' 30
-wait-idle 30
-mark
-key Return
-wait-log '^Added Point at Body Center of Mass as F[0-9]+$' 30
-capture centre2 '^Added Point at Body Center of Mass as (F[0-9]+)$'
-wait-idle 30
-expect-no-log ' again [(]Shift[+]click on OK[)]|^Command Point at Body Center of Mass started'
-expect-undo-depth ${one} 3
-capture-model-number c2x '{"query":"datum","uid":"${centre2}"}' point.0
-expect-near ${c2x} 40
-
-# 9. Point Offset from Plane or Face: XY at 5 mm, Shift + click on OK, the
+# 7. Point Offset from Plane or Face: XY at 5 mm, Shift + click on OK, the
 # run it opened keeps the Offset with Place On empty; Cancel there.
 mark
 command construct.point_offset_face
@@ -303,7 +236,7 @@ capture offsetPoint '^Added Point Offset from Plane or Face as (F[0-9]+)$'
 wait-log '^Point Offset from Plane or Face again [(]Shift[+]click on OK[)]$' 30
 wait-log '^Command Point Offset from Plane or Face started' 30
 wait-idle 30
-expect-undo-depth ${one} 4
+expect-undo-depth ${one} 2
 expect-widget-property commandOk enabled false
 expect-input-text offset '^5 mm$'
 capture-model-number opz '{"query":"datum","uid":"${offsetPoint}"}' point.2
@@ -312,10 +245,10 @@ mark
 key Escape
 wait-log '^Command Point Offset from Plane or Face cancelled' 30
 wait-idle 30
-expect-undo-depth ${one} 4
+expect-undo-depth ${one} 2
 
-# 10. Coordinate System on the first center point: Shift + click on OK,
-# the run it opened with Origin empty; Cancel there keeps the frame. The
+# 8. Coordinate System on that point (Point1): Shift + click on OK, the
+# run it opened with Origin empty; Cancel there keeps the frame. The
 # Construction folder's points are below the Browser's visible rows: the
 # Origin and Bodies folders closed first move them up into view.
 mark
@@ -344,35 +277,16 @@ wait-log '^Added Coordinate System as F[0-9]+$' 60
 wait-log '^Coordinate System again [(]Shift[+]click on OK[)]$' 30
 wait-log '^Command Coordinate System started' 30
 wait-idle 30
-expect-undo-depth ${one} 5
+expect-undo-depth ${one} 3
 expect-widget-property commandOk enabled false
 mark
 key Escape
 wait-log '^Command Coordinate System cancelled' 30
 wait-idle 30
-expect-undo-depth ${one} 5
+expect-undo-depth ${one} 3
 
-# 11. OK's tooltip in Point at Vertex and Point Along Path tells of
-# Shift-click; Points from Coordinates (Add Point instead) keeps the
-# plain one.
-mark
-command construct.point_vertex
-wait-log '^Command Point at Vertex started' 30
-wait-log '^Panel Point at Vertex OK at ' 30
-wait-idle
-expect-widget-property commandOk toolTip "Create the feature (Enter; Shift-click: create it and start another)"
-key Escape
-wait-log '^Command Point at Vertex cancelled' 30
-wait-idle 30
-mark
-command construct.point_along_path
-wait-log '^Command Point Along Path started' 30
-wait-log '^Panel Point Along Path OK at ' 30
-wait-idle
-expect-widget-property commandOk toolTip "Create the feature (Enter; Shift-click: create it and start another)"
-key Escape
-wait-log '^Command Point Along Path cancelled' 30
-wait-idle 30
+# 9. Points from Coordinates (Add Point instead of Shift-click) keeps OK's
+# plain tooltip.
 mark
 command construct.points_coordinates
 wait-log '^Command Points from Coordinates started' 30
@@ -382,5 +296,5 @@ expect-widget-property commandOk toolTip "Create the feature (Enter)"
 key Escape
 wait-log '^Command Points from Coordinates cancelled' 30
 wait-idle 30
-expect-undo-depth ${one} 5
+expect-undo-depth ${one} 3
 expect-never 'Recompute failed|TestDriver: FAIL'

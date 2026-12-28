@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The top assembly of tools/ui-material-nested-link-test.sh (mitcad#7209), run in the folder of sub.mitcad (tools/ui-scripts/material-nested-sub.json): a plate of its own (80 x 40 x 5 in the component Plate, 16000 mm3) and sub.mitcad linked with its components on it at z = 5 (3000 mm3). The root follows the Assembly policy, so a linked design's materials are set in that design."},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Plate"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0],
+    "length": 80, "width": 40, "height": 5, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "insert_component", "path": "sub.mitcad", "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 5]]},
+  {"cmd": "set_policy", "component": "C0", "preset": "assembly"},
+  {"expect": {"bodies": 4, "world_volume": 19000}}
+]

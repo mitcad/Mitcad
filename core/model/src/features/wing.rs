@@ -18,18 +18,34 @@
 //! are the panel's five (four with a sharp trailing edge), and its volume is
 //! the panel's own.
 //!
+//! That is a wing of one panel with a flat end on one side. One with more
+//! sections, a wingtip, both halves or separate bodies (mitcad#7196,
+//! docs/wings.md) is made of the surfaces of the evaluated wing
+//! (`mitcad_wing`, by [`stations`]), sewn by [`shell`].
+//!
 //! Faces: `upper`, `lower`, `trailing_edge` (not of a sharp one), `root` and
 //! `tip`, whatever the values are, so that what a later feature refers to
-//! stays through every change of size, angle and profile.
+//! stays through every change of size, angle and profile. The other panels'
+//! and the mirrored half's have a key ([`shell`]).
 
 /// The panel's checked values and the sections of its loft.
 mod panel;
+/// Sections, wingtips, halves and bodies in a definition.
+mod parts;
+/// The edits of a definition's sections.
+pub mod sections;
+/// The solids of a wing that is no single panel.
+mod shell;
+/// The definition as the evaluated wing takes it.
+mod stations;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use mitcad_model_base::segments::NamedSegment;
 use mitcad_vec3::{add, scale};
+use mitcad_wing::Wing;
 
 use super::face_refs::kernel_error;
 use super::geom_ref::GeomRef;
@@ -49,6 +65,33 @@ use crate::sketch::airfoil::{AirfoilProfile, AirfoilSection, TrailingEdge};
 use crate::sweeps::{LoftEnd, LoftSection, LoftSpec};
 use crate::topo::{FaceName, RegionKey, SegmentKey};
 use panel::Panel;
+pub use parts::{
+    ChordDistribution, SectionId, SectionProfile, TipAlignment, WingBodies, WingSection,
+    WingSymmetry, Wingtip,
+};
+pub(crate) use shell::{body_name, body_numbers};
+pub use stations::{Half, ROOT_NAME, panel_name, spec, station_name};
+
+fn map_sections<P, Q, E>(
+    sections: &[WingSection<P>],
+    f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
+) -> Result<Vec<WingSection<Q>>, E> {
+    sections
+        .iter()
+        .map(|section| section.map_params(f))
+        .collect()
+}
+
+/// A flat end is what a wing without a wingtip has: it is not kept.
+fn map_wingtip<P, Q, E>(
+    wingtip: &Option<Box<Wingtip<P>>>,
+    f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
+) -> Result<Option<Box<Wingtip<Q>>>, E> {
+    match wingtip.as_deref() {
+        None | Some(Wingtip::Flat) => Ok(None),
+        Some(tip) => tip.map_params(f).map(|tip| Some(Box::new(tip))),
+    }
+}
 
 /// The trailing edge of a definition that names none.
 fn standard<P>() -> TrailingEdge<P> {
@@ -89,8 +132,11 @@ pub struct WingDef<P = ParamId> {
     #[serde(default = "origin")]
     pub center: [Coord<P>; 2],
     /// From the root to the tip along the plane's normal, against it when
-    /// negative: the projected span, not the length along the panel.
-    pub span: P,
+    /// negative: the projected span, not the length along the panel. Of a
+    /// single panel, as the tip's chord, profile and the angles but the
+    /// incidence: a wing with `sections` has none of them.
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub span: Option<P>,
     pub root_chord: P,
     /// Left out: the root's chord.
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
@@ -121,7 +167,7 @@ pub struct WingDef<P = ParamId> {
     /// Left out: the root's profile.
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub tip_profile: Option<Box<AirfoilProfile<P>>>,
-    /// Of the whole panel; a custom thickness is the same along the span.
+    /// Of every station that has none of its own; a custom thickness is the same along the span.
     #[serde(
         default = "standard",
         skip_serializing_if = "TrailingEdge::is_standard"
@@ -138,6 +184,24 @@ pub struct WingDef<P = ParamId> {
     /// primitive's.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub links: BTreeMap<BodyUid, OccurrenceLink>,
+    /// What the root's station is called.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root_name: Option<String>,
+    /// The panels from the root outwards (mitcad#7196); empty for a wing
+    /// whose single panel is in the fields above.
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub sections: Vec<WingSection<P>>,
+    /// None: a flat end.
+    #[serde(
+        default = "Default::default",
+        deserialize_with = "parts::read_wingtip",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub wingtip: Option<Box<Wingtip<P>>>,
+    #[serde(default, skip_serializing_if = "WingSymmetry::is_default")]
+    pub symmetry: WingSymmetry,
+    #[serde(default, skip_serializing_if = "WingBodies::is_default")]
+    pub bodies: WingBodies,
 }
 
 impl<P> WingDef<P> {
@@ -148,7 +212,7 @@ impl<P> WingDef<P> {
         WingDef {
             plane: clone,
             center: with(map_center),
-            span: param,
+            span: option,
             root_chord: param,
             tip_chord: option,
             sweep_angle: option,
@@ -163,6 +227,11 @@ impl<P> WingDef<P> {
             participants: clone,
             at: with(map_at),
             links: clone,
+            root_name: clone,
+            sections: with(map_sections),
+            wingtip: with(map_wingtip),
+            symmetry: copy,
+            bodies: copy,
         }
     }
 }
@@ -181,19 +250,39 @@ impl WingDef {
     }
 }
 
+impl WingDef<f64> {
+    /// The evaluated wing, refused in the words the feature refuses the
+    /// values with: also for a single panel, whose loft takes less twist
+    /// than the evaluated wing's faces do.
+    pub fn evaluated(&self) -> Result<Wing, String> {
+        self.check_form()?;
+        if self.is_single_panel() {
+            Panel::new(self)?;
+            Wing::new(&self.spec()?)
+        } else {
+            shell::checked(self)
+        }
+    }
+}
+
 impl FeatureInfo for WingDef {
     fn references(&self) -> References {
         self.common().references()
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
-        self.common().check(ctx)
+        self.common().check(ctx)?;
+        self.check_form()
     }
 
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         check_point("wing", &self.center, value)?;
         let values = self.map_params(&mut |_, id| Ok::<f64, String>(value(*id)))?;
-        Panel::new(&values).map(|_| ())
+        if self.is_single_panel() {
+            Panel::new(&values).map(|_| ())
+        } else {
+            shell::checked(&values).map(|_| ())
+        }
     }
 
     fn creates_bodies(&self) -> bool {
@@ -222,18 +311,37 @@ impl<K: Kernel> Evaluate<K> for WingDef {
         // A face of another component's body to stand on, as a primitive's.
         ctx.geom_links.clone_from(&self.links);
         let values = self.map_params(&mut |_, id| ctx.param(*id))?;
-        let panel = Panel::new(&values)?;
         let common = self.common();
+        if !values.is_single_panel() {
+            values.check_form()?;
+            let parts = shell::parts(&values)?;
+            let frame = common.frame(ctx)?;
+            let output = if self.several_bodies() {
+                shell::bodies(ctx, &frame, &parts)
+            } else {
+                let tool = shell::solid(ctx.kernel, ctx.uid, &frame, &parts[0])?;
+                common.evaluate(ctx, tool)
+            };
+            return output.map(|output| placed(output, frame));
+        }
+        let panel = Panel::new(&values)?;
         let frame = common.frame(ctx)?;
         let tool = solid(ctx.kernel, ctx.uid, &frame, &panel)?;
-        common.evaluate(ctx, tool)
+        common
+            .evaluate(ctx, tool)
+            .map(|output| placed(output, frame))
     }
 }
 
-/// A section as the kernel's profile region: the outline from the leading
-/// edge, its curves numbered by what they are, the same in every section.
-fn region(section: &AirfoilSection) -> Result<ProfileRegion, String> {
-    let segments = section.segments();
+/// The result with where the root lies, for what is made in the wing.
+fn placed<S>(mut output: FeatureOutput<S>, frame: SketchFrame) -> FeatureOutput<S> {
+    output.extras.wing_frame = Some(frame);
+    output
+}
+
+/// A section's outline from the leading edge as the kernel's profile region,
+/// its curves numbered by what they are, the same in every section.
+fn region(segments: Vec<NamedSegment>) -> Result<ProfileRegion, String> {
     let count = segments.len();
     // The curves' numbers only join the outline up; the faces are renamed.
     let id = |i: usize| -> Result<EntityUid, String> {
@@ -280,7 +388,10 @@ fn solid<K: Kernel>(
             ..*frame
         })
         .collect();
-    let regions: Vec<ProfileRegion> = sections.iter().map(region).collect::<Result<_, _>>()?;
+    let regions: Vec<ProfileRegion> = sections
+        .iter()
+        .map(|section| region(section.segments()))
+        .collect::<Result<_, _>>()?;
     // The points that belong together on every section: the leading edge and
     // the trailing edge's corners.
     let mut corners = vec![
@@ -359,43 +470,40 @@ fn solid<K: Kernel>(
     check_solid(
         kernel,
         &shape,
-        panel,
         names.into_iter().map(|(_, name)| name),
+        panel.volume()?,
+        panel.volume_tolerance()?,
+        "the wing's solid does not match its sections: change the twist, the chords or the \
+         profiles",
     )?;
     Ok(shape)
 }
 
-/// The loft is the panel: its faces are the named ones, each once, and its
-/// volume is the panel's.
+/// The solid is the wing: its faces are the named ones, each once, and its
+/// volume is `volume` within `tolerance`. Else the error is `wrong`.
 fn check_solid<K: Kernel>(
     kernel: &K,
     shape: &K::Shape,
-    panel: &Panel,
-    names: impl Iterator<Item = FaceName>,
+    names: impl IntoIterator<Item = FaceName>,
+    volume: f64,
+    tolerance: f64,
+    wrong: &str,
 ) -> Result<(), String> {
-    const WRONG: &str = "the wing's solid does not match its sections: change the \
-                         twist, the chords or the profiles";
     let mut faces: Vec<String> = kernel
         .faces(shape)
         .map_err(kernel_error)?
         .into_iter()
         .map(|face| face.names.join(" "))
         .collect();
-    let mut wanted: Vec<String> = names.map(|name| name.to_string()).collect();
+    let mut wanted: Vec<String> = names.into_iter().map(|name| name.to_string()).collect();
     faces.sort_unstable();
     wanted.sort_unstable();
     if faces != wanted {
-        return Err(WRONG.to_owned());
+        return Err(wrong.to_owned());
     }
     match kernel.mass_properties(shape) {
-        Ok(found) => {
-            let off = (found.volume - panel.volume()?).abs();
-            if off <= panel.volume_tolerance()? {
-                Ok(())
-            } else {
-                Err(WRONG.to_owned())
-            }
-        }
+        Ok(found) if (found.volume - volume).abs() <= tolerance => Ok(()),
+        Ok(_) => Err(wrong.to_owned()),
         // A kernel that measures nothing (the model tests').
         Err(KernelError::Unsupported(_)) => Ok(()),
         Err(e) => Err(kernel_error(e)),

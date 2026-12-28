@@ -41,6 +41,10 @@
 //   design's part; to the issue list it goes into the design's zip under
 //   `mitcad-report/imported/`, or without the zip is copied into a folder
 //   of `reports` that Send opens. The log names it by its kind and size.
+//   An assembly goes to MitCad Cloud with the other files its import read
+//   (mitcad#7096): one zip the core packs in the background when the
+//   report is sent (feedback_send's `imported_files`), the window free
+//   meanwhile. Over the limit once packed, the report can go without them.
 // - Include the logs (mitcad#1896): Send Feedback's form can ask for this
 //   session's and the previous session's log files
 //   (framework/SessionLog.hpp): in the design's zip when there is one,
@@ -62,7 +66,8 @@
 //   report and its files resumably with progress, the duplicate key
 //   grouping crashes; the issue's page is offered after. A report that
 //   cannot go now waits in `reports/outbox` and is sent later. Help › My
-//   Reports lists the user's reports with their status and replies. Not
+//   Reports lists the user's reports with their status and replies, and
+//   takes files for a report already sent (mitcad#7096). Not
 //   signed in, the tracker's path is as it was, with Sign In… beside it.
 // - Without an account (mitcad-cloud#36): Send Feedback's Send Without an
 //   Account takes the form to MitCad Cloud without contacting it; at the
@@ -79,9 +84,12 @@
 // model-worker crashes the application once it shows (on the UI thread or
 // on the model's worker thread), import-worker or render-worker that
 // worker when it starts (main.cpp, RenderWorker.cpp); app-exception
-// throws an exception nothing catches out of a slot (mitcad#773).
+// throws an exception nothing catches out of a slot (mitcad#773); on
+// Windows app-, import-worker- and render-worker- with an end after it
+// (app-fast-fail; crash::testEndRequested) end that process so.
 
 #include <functional>
+#include <optional>
 
 #include <QByteArray>
 #include <QImage>
@@ -341,11 +349,12 @@ private:
   // the previous session's logs (mitcad#1896); `screenshotPrivate`: the
   // screenshot starts private in MitCad Cloud's Who Sees It (a region's,
   // mitcad#2616).
-  // `importedFile`: the file the open design was imported from
-  // (mitcad#4670), "" when the form did not ask for it.
+  // `imported`: the file the open design was imported from (mitcad#4670)
+  // with the other files its import read, no path when the form did not
+  // ask for it.
   bool previewAndSend(const report::Report& report, const QImage& screenshot, QWidget* parent,
                       bool includeDesign = false, bool includeLogs = false, const QStringList& files = QStringList(),
-                      bool screenshotPrivate = false, const QString& importedFile = QString());
+                      bool screenshotPrivate = false, const report::ImportedFile& imported = report::ImportedFile());
   // `designZip`: where the design's zip goes, "" for none; `sessionLogs`:
   // the session logs to attach (in the zip when there is one);
   // `importedFile`: the imported file (mitcad#4670), in the zip when there
@@ -388,11 +397,17 @@ private:
   // Runs `loop` until it quits; false when the window closed meanwhile,
   // after which nothing more is shown or asked.
   bool waitForCloud(QEventLoop& loop);
-  // `importedFile` (mitcad#4670): an attachment of the design's part,
-  // private always, sent as it is.
-  void deliverToCloud(const report::Report& report, const QImage& screenshot, QWidget* parent, const QString& logFile,
+  // `imported` (mitcad#4670): an attachment of the design's part, private
+  // always, sent as it is; an assembly with the other files of its import
+  // (mitcad#7096) as one zip. False when the user went back to the form:
+  // the files did not fit, or their packing was cancelled.
+  bool deliverToCloud(const report::Report& report, const QImage& screenshot, QWidget* parent, const QString& logFile,
                       const QString& designZip, const QStringList& sessionLogs, const QStringList& files,
-                      const report::ReportPreviewDialog& choices, const QString& importedFile = QString());
+                      const report::ReportPreviewDialog& choices, const report::ImportedFile& imported);
+  // Sends `command` with its progress and Cancel; the answer, none when the
+  // window closed meanwhile (the report goes on without it). `windowFree`:
+  // the window takes input meanwhile (an assembly's files take a while).
+  std::optional<QJsonObject> sendToCloud(const QJsonObject& command, QWidget* owner, bool windowFree);
   void showCloudSent(const QJsonObject& sent, QWidget* parent);
   // The issue a duplicate key belongs to, when the user may see it
   // (feedback_known, waited for a few seconds); empty when none or offline.
@@ -401,6 +416,9 @@ private:
   // times, being fixed.").
   static QString knownIssueText(const QJsonObject& known);
   static QString outboxFolder();
+  // Where files added to a sent report keep how far their upload got
+  // (mitcad#7096): `reports/added`.
+  static QString additionsFolder();
   // The folder of the screenshots and design zips: `reports` in the local
   // application data.
   static QString reportsFolder();
@@ -441,6 +459,12 @@ private:
   QPointer<report::FeedbackDialog> m_feedbackForm;
   QString m_feedbackAccount; // the account the open form sends as ("" none)
   bool m_feedbackPreviewing = false; // the open form's preview is shown
+  // The form closed while its preview was under way (mitcad#7095): nothing
+  // more is shown or sent for it.
+  bool m_feedbackClosed = false;
+  // A report goes with an assembly's files (mitcad#7096): its form is
+  // hidden, the window takes input, and no other form opens until it ends.
+  bool m_sendingFiles = false;
   AiHooks m_ai;
   CommandRegistry* m_registry = nullptr; // the command's key (registerCommands)
   QPointer<report::RegionPicker> m_regionPicker; // while a region is picked

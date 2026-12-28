@@ -41,6 +41,7 @@
 #include "../framework/Json.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "CloudSection.hpp"
 #include "ProjectSettingsFields.hpp"
@@ -985,7 +986,7 @@ void NewProjectDialog::finished(RemoteTask* task, bool asCloud) {
   }
   setBusy(false);
   const QString cls = errorClassOf(answer);
-  qInfo().noquote() << QStringLiteral("New Project failed (%1): %2").arg(cls, errorMessageOf(answer));
+  qInfo().noquote() << QStringLiteral("New Project failed (%1): %2").arg(cls, logname::text(errorMessageOf(answer)));
   updateState();
   if (cls == QLatin1String("cancelled")) {
     m_problem->setText(Text::tr("Canceled: the folder is as it was."));
@@ -1222,7 +1223,7 @@ void OpenFromCloudDialog::updateState() {
   if (logged != m_loggedAction && (!kind.isEmpty() || !why.isEmpty())) {
     m_loggedAction = logged;
     qInfo().noquote() << QStringLiteral("Open from Cloud dialog: %1%2")
-                             .arg(logged, why.isEmpty() ? QString() : QStringLiteral(": %1").arg(why));
+                             .arg(logged, why.isEmpty() ? QString() : QStringLiteral(": %1").arg(logname::text(why)));
   }
 }
 
@@ -1318,7 +1319,8 @@ void OpenFromCloudDialog::finished(RemoteTask* task, const QString& action) {
     widget->setEnabled(true);
   }
   m_progress->hide();
-  qInfo().noquote() << QStringLiteral("Open from Cloud failed (%1): %2").arg(cls, errorMessageOf(answer));
+  qInfo().noquote() << QStringLiteral("Open from Cloud failed (%1): %2")
+                           .arg(cls, logname::text(errorMessageOf(answer)));
   m_problem->setText(cls == QLatin1String("cancelled") ? Text::tr("Canceled: nothing was opened.")
                                                        : errorMessageOf(answer));
   setErrorStyleSheet(m_problem);
@@ -1384,7 +1386,7 @@ std::optional<QString> askChangeAddress(QWidget* parent, const QString& root, co
   QObject::connect(section, &CloudSection::checked, &dialog, [&] {
     update();
     if (!section->answerOk()) {
-      qInfo().noquote() << QStringLiteral("Change Address refused: %1").arg(section->statusText());
+      qInfo().noquote() << QStringLiteral("Change Address refused: %1").arg(logname::text(section->statusText()));
     }
   });
   QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);

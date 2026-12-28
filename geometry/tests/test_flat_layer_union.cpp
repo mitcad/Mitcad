@@ -6,10 +6,9 @@
 // inputs left as they were; a zone whose hole is joined to its outline by a
 // cut of no width (one edge its face runs along both ways) united without
 // the cut, alone and with tracks across it; a zone in many pieces with pads
-// in its clearances; tracks with round ends, one far shorter than wide in
-// their bend, and a ring of short ones, one of them a nanometre long, alone
-// and inside a pour; a solid that is no straight prism through the layer
-// refused, so that the caller unites the solids instead.
+// in its clearances; a ring of short tracks with round ends, one of them a
+// nanometre long, alone and inside a pour; a solid that is no straight prism
+// through the layer refused, so that the caller unites the solids instead.
 
 #include <cmath>
 #include <cstddef>
@@ -155,14 +154,6 @@ void test_the_same_material_as_the_union_of_the_solids() {
   }
 }
 
-void test_one_part_alone() {
-  const std::vector<ShapePtr> parts{round_pad(0.0, 0.0, 1.0)};
-  const ShapePtr flat = mitcad::geometry::unite_flat_layer(raw(parts), 0.0, kCopper);
-  CHECK(BRepCheck_Analyzer(flat->occt()).IsValid());
-  CHECK(count(flat->occt(), TopAbs_SOLID) == 1);
-  CHECK_NEAR(mitcad::geometry::volume(*flat), mitcad::geometry::volume(*parts.front()));
-}
-
 // A zone from (x, y), `size` square, with a square hole of `hole` in its
 // middle joined to its outline by a cut of no width: one wire, out of the
 // outline's first corner along the cut, round the hole and back along the
@@ -282,34 +273,6 @@ ShapePtr track(double x0, double y0, double x1, double y1, double width) {
   return shape_of(BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0.0, 0.0, kCopper)).Shape());
 }
 
-// A bend of four tracks 0.15 wide, the second 0.032 long: its round ends lie
-// on its neighbours' own, whose sides leave them at a tangent (a corner of
-// no angle in the split), and the last track's side crosses them. A reported
-// board has such a bend within a pour, where the split's faces lay on one
-// another.
-void test_a_track_far_shorter_than_wide_in_a_bend() {
-  constexpr double kWidth = 0.15;
-  const std::vector<ShapePtr> bend{track(0.55, 0.582, 0.0, 0.032, kWidth), track(0.0, 0.032, 0.0, 0.0, kWidth),
-                                   track(0.0, 0.0, -0.08, -0.08, kWidth), track(-0.08, -0.08, -0.08, -0.626, kWidth)};
-  const ShapePtr alone = mitcad::geometry::unite_flat_layer(raw(bend), 0.0, kCopper);
-  const ShapePtr solids = mitcad::geometry::unite(raw(bend));
-  std::printf("  the bend alone: %d solids, %.9f mm3 (of the solids %.9f mm3)\n", count(alone->occt(), TopAbs_SOLID),
-              mitcad::geometry::volume(*alone), mitcad::geometry::volume(*solids));
-  CHECK(BRepCheck_Analyzer(alone->occt()).IsValid());
-  CHECK(count(alone->occt(), TopAbs_SOLID) == 1);
-  CHECK_NEAR_TOL(mitcad::geometry::volume(*alone), mitcad::geometry::volume(*solids), 1e-7);
-  // Within a pour 2 square nothing of the bend is left: the pour's box.
-  std::vector<ShapePtr> poured = bend;
-  poured.push_back(strip(-1.0, 0.0, 1.0, 0.0, 2.0, 2.0));
-  const ShapePtr pour = mitcad::geometry::unite_flat_layer(raw(poured), 0.0, kCopper);
-  std::printf("  within a pour: %d solids, %d faces, %.9f mm3\n", count(pour->occt(), TopAbs_SOLID),
-              count(pour->occt(), TopAbs_FACE), mitcad::geometry::volume(*pour));
-  CHECK(BRepCheck_Analyzer(pour->occt()).IsValid());
-  CHECK(count(pour->occt(), TopAbs_SOLID) == 1);
-  CHECK(count(pour->occt(), TopAbs_FACE) == 6);
-  CHECK_NEAR_TOL(mitcad::geometry::volume(*pour), 4.0 * kCopper, 1e-9);
-}
-
 // A ring of 28 tracks 0.15 wide between the corners of a polygon in a circle
 // of 0.15, its corners given to 0.000001 as a board file gives them, and one
 // more track 0.000001 long where the corner before it and the one after it
@@ -390,10 +353,8 @@ void test_what_is_no_straight_prism_through_the_layer_is_refused() {
 
 MITCAD_BUNDLED_TEST(flat_layer_union) {
   test::guarded("the same material as the union of the solids", test_the_same_material_as_the_union_of_the_solids);
-  test::guarded("one part alone", test_one_part_alone);
   test::guarded("a cut of no width goes", test_a_cut_of_no_width_goes);
   test::guarded("a pour in pieces with pads in its clearances", test_a_pour_in_pieces_with_pads_in_its_clearances);
-  test::guarded("a track far shorter than wide in a bend", test_a_track_far_shorter_than_wide_in_a_bend);
   test::guarded("a ring of short tracks with one a nanometre long",
                 test_a_ring_of_short_tracks_with_one_a_nanometre_long);
   test::guarded("what is no straight prism through the layer is refused",

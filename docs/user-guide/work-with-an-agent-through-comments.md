@@ -16,11 +16,16 @@ saved with the design, so they wait for the next session.
    opens a small panel: click what the comment is about in **On** (a
    face, an edge, a vertex, a body, a shown sketch's curve or point, or a
    construction plane, axis or point), write the text in **Comment** and
-   press Enter. **At the Point Clicked** pins it to the spot you clicked
+   press Enter. The comment then waits for your review; **OK and Share
+   with AI** (Alt+Enter, Option+Return on macOS) adds it and lets the AI assistants on this computer read it,
+   with its images, at once. **At the Point Clicked** pins it to the spot you clicked
    on a face or an edge instead of the whole face or edge. A feature's or
    a sketch's row in the browser or the timeline, a body's row, and a
    user parameter's row in **Edit Parameters…** have **Add Comment…** in
-   their context menus too. For a request about the design as a whole
+   their context menus too; so have a setup's, an operation's and a
+   toolpath pattern's row under **CAM**. Such a comment has no pin: its
+   row in the browser has the comment's mark after the name, and a click
+   on the comment in the Comments panel selects the row. For a request about the design as a whole
    ("plan a wall bracket for a 40 mm pipe"), check **Whole Design** in
    the panel instead of picking, or use **Add Comment…** in the menu of
    the browser's top row; this works in an empty design too. Such a
@@ -125,7 +130,12 @@ approved on this computer, piece by piece:
    back. Changed text waits for review again and shows what you approved
    before. Moving or editing geometry keeps your approvals.
 3. When you write instructions, a comment or a reply yourself, **Share
-   with AI assistants** approves it as you save it.
+   with AI assistants** approves it as you save it. In the **Add Comment**
+   panel the **OK and Share with AI** button does the same with one click;
+   **OK** and Enter add the comment without approving it. Only you can
+   press that button: an assistant's click on it, or its keys, are
+   refused. If an assistant has just changed the panel, MitCad asks you to
+   look at the comment and press again.
 4. The chat's **Instructions** button shows which instructions the agent
    gets.
 

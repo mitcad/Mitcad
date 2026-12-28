@@ -69,13 +69,16 @@ private:
   double m_stickOut = 0.0;
 };
 
-// A turning tool's or boring bar's insert on its holder, from
+// A lathe tool's insert on its holder, from
 // `cam_tool_shape`'s `outline` (`[x, z]` polygons from the controlled
 // point): Z to the right and X up, the controlled point marked.
 class CamInsertPicture : public QWidget {
 public:
   explicit CamInsertPicture(QWidget* parent = nullptr);
   void setOutline(const QJsonObject& outline);
+  // Whether the tool has insert and holder codes (a turning tool or boring
+  // bar), for what is said when there is no outline.
+  void setCoded(bool coded);
 
 protected:
   void paintEvent(QPaintEvent* event) override;
@@ -83,6 +86,7 @@ protected:
 private:
   QPolygonF m_insert;
   QPolygonF m_holder;
+  bool m_coded = true;
 };
 
 struct CamToolEditorOptions {
@@ -97,10 +101,14 @@ struct CamToolEditorOptions {
   QJsonObject libraryTool; // its library tool as stored, for Library Value
   std::function<QJsonValue(const QJsonObject&)> query; // the model's
   // The machines the speeds and feeds calculator may work for (a label and
-  // the machine as stored: spindle, max_feed, rigidity), and the work
-  // material it starts at (a setup's stock material; empty: the first).
+  // the machine as stored: spindle, max_feed, rigidity), and the cutting
+  // group it starts at (what a setup's stock cuts like; empty: the first).
   QList<std::pair<QString, QJsonObject>> machines;
   QString material;
+  // The design's materials with cutting values of their own (mitcad#7215),
+  // id and name: a design's tool can have a row for them; empty in a
+  // library's.
+  QList<std::pair<QString, QString>> designMaterials;
   // The design's length unit, which the model reads a bare number in: the
   // sizes, the feeds and their labels are in it (mitcad#6456). The tool is
   // kept in mm and mm/min.

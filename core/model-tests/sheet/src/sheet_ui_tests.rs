@@ -143,8 +143,7 @@ fn stored_corners_give_the_edges_they_lie_on() {
     // Corner Round or Corner Chamfer highlights for each stored corner, in
     // the body at the marker. The mock kernel lists no edges between the
     // sheet's walls, so a corner between two walls is the edge of their
-    // names; curves that do not meet have none. (A corner beside a bend:
-    // the CLI fixture sheet_corner_beside_bend_fillet.)
+    // names; curves that do not meet have none.
     let (doc, body) = face_with_rules();
     let wall = |segment: &str| format!("F3:sheet_side0(F1:sheet_curve({segment}))");
     let edge = format!("E{{{}|{}}}", wall("c2[c1,c3]"), wall("c3[c2,c4]"));

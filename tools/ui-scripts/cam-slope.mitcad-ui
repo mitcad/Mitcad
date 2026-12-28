@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: MIT
+# Slope Finishing's panel (app/command-notes/slope-finishing.md), the input
+# script of tools/ui-cam-slope-test.sh, on the block of
+# tools/ui-scripts/cam-slope.json (its top rises along X, a pocket through
+# it, a saved 3D Roughing):
+#
+#   1. the empty fields show what they come to; a click on an edge of the
+#      pocket's rim picks it as the Boundary, Select Chain adds the other
+#      three, though the rim is not level; Tool Containment and Additional
+#      Offset show with it;
+#   2. edited: the pocket's floor is a face to avoid, which shows the Avoid
+#      Clearance;
+#   3. edited again it opens with those values; all generate.
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The rim of the pocket as the Boundary.
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+mark
+command make.cam_slope_finish
+wait-log '^Command Slope Finishing started'
+qt-choice input_setup 'Setup 1'
+wait-idle
+wait-log '^Panel Slope Finishing placeholder slope: Auto [(]30°[)]$' 30
+wait-log '^Panel Slope Finishing placeholder cusp: Auto [(]0[.]005 mm[)]$' 30
+expect-no-widget input_tool_containment
+click-logged '^Panel Slope Finishing input geometry at '
+wait-idle
+click-pick 'edge F2[.]b0/E[{]F2:side.c7.c4,c10..[|]F3:side0[}] at '
+wait-log '^Slope Finishing Boundary: 1 edge '
+mark
+click-logged '^Pick edge F2[.]b0/E[{]F2:side.c7.c4,c10..[|]F3:side0[}] at ' right
+wait-log '^Context menu: Select Chain '
+popup 'Select Chain'
+wait-log '^Select Chain: 4 edges ' 30
+wait-log '^Slope Finishing Boundary: 4 edges ' 30
+wait-idle
+expect-widget-property input_tool_containment currentText 'Tool Center on Boundary'
+screenshot '${MITCAD_TEST_WORK}/slope-1.png'
+key Return
+wait-log '^CAM operation added: Slope Finishing 1 to Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.kind.type' '^slope_finish$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.inputs.0.edges.3' '^E[{]'
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Saved roughing up_to_date, [1-9][0-9]* moves, .*; Slope Finishing 1 up_to_date, [1-9][0-9]* moves, ' 120
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/slope-2.png'
+
+# 2. The pocket's floor avoided by 2 mm, whatever stands is cut.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Slope Finishing 1 at '
+wait-log '^Editing CAM operation Slope Finishing 1 with Slope Finishing$'
+wait-log '^Slope Finishing Boundary: 4 edges ' 30
+expect-no-widget input_avoid_clearance
+reveal-widget input_avoid_faces
+click-logged '^Panel Slope Finishing input avoid_faces at '
+wait-idle
+click-pick 'face F2[.]b0/F3:bottom at '
+wait-log '^Slope Finishing Avoid Faces: 1 face '
+wait-idle
+type-in '^Panel Slope Finishing input avoid_clearance at ' '2 mm'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/slope-3.png'
+key Return
+wait-log '^CAM operation edited: Slope Finishing 1 in Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.kind.avoid_clearance' '^2( mm)?$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.inputs.1.kind' '^avoid$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.inputs.1.face' '^F3:bottom$'
+
+# 3. It opens with them; both generate.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Slope Finishing 1 at '
+wait-log '^Editing CAM operation Slope Finishing 1 with Slope Finishing$'
+wait-log '^Slope Finishing Avoid Faces: 1 face ' 30
+expect-input-text avoid_clearance '^2( mm)?$'
+key Escape
+wait-idle
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Saved roughing up_to_date, [1-9][0-9]* moves, .*; Slope Finishing 1 up_to_date, [1-9][0-9]* moves, ' 120
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/slope-4.png'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM generate Setup 1: .*failed'

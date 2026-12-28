@@ -112,8 +112,14 @@ fn written(drawing: &Drawing) -> (String, String) {
     (String::from_utf8_lossy(&bytes).into_owned(), text)
 }
 
+/// A new folder: its name counts the calls beside the process.
 fn folder() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("mitcad-plot-image-5219-{}", std::process::id()));
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "mitcad-plot-image-5219-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -134,11 +140,14 @@ fn an_image_s_kind_and_tones_are_read() {
 
 #[test]
 fn an_image_is_plotted_through_a_viewport_clipped_faded_and_brightened() {
-    let file = folder().join("site.png");
-    let (pdf, svg) = written(&image_drawing(Some(&file), true));
-    // The PDF: an image object drawn, clipped even-odd, half faded, its
-    // tones lifted (brightness 70: every tone plus 0.4).
-    assert!(pdf.contains("/Im0 Do") || pdf.contains("/Im1 Do"), "{pdf}");
+    let dir = folder();
+    let (pdf, svg) = written(&image_drawing(Some(&dir.join("site.png")), true));
+    std::fs::remove_dir_all(&dir).unwrap();
+    // The PDF: the image object with its tones lifted (brightness 70:
+    // every tone plus 0.4) is the one drawn, not the file's own; clipped
+    // even-odd, half faded.
+    assert!(pdf.contains("/Im1 Do"), "{pdf}");
+    assert!(!pdf.contains("/Im0 Do"), "{pdf}");
     assert!(pdf.contains("/Subtype /Image"));
     assert!(pdf.contains("W* n"));
     assert!(pdf.contains("/Gf500 gs"));

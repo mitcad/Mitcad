@@ -8,7 +8,10 @@
 #include "mitcad/geometry/wrap_body.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -168,6 +171,52 @@ WrapExtent extent_of(const Shape& body, const WrapFrame& f) {
   extent.t = {y0, y1};
   extent.h = {z0, z1};
   return extent;
+}
+
+// What a body keeps of its last wrap (Shape::kept_wrap, mitcad#7461): the
+// frame it was asked in, its extent there and, once it was bent, the wrapped
+// body with the rest of what told it.
+struct KeptWrap {
+  std::array<double, 9> frame{};
+  WrapExtent extent;
+  double radius = 0.0;
+  bool full_turn = false;
+  ShapePtr wrapped;
+};
+
+// The frame as it was asked: the origin, along and away.
+std::array<double, 9> asked_frame(const WrapBodySpec& spec) {
+  std::array<double, 9> frame{};
+  for (std::size_t i = 0; i < 3; ++i) {
+    frame[i] = spec.origin[i];
+    frame[i + 3] = spec.along[i];
+    frame[i + 6] = spec.away[i];
+  }
+  return frame;
+}
+
+// What the body keeps of a wrap in the frame of `spec`, its extent measured
+// where it keeps none.
+std::shared_ptr<const KeptWrap> kept_in_frame(const Shape& body, const WrapBodySpec& spec, const WrapFrame& f) {
+  const std::array<double, 9> frame = asked_frame(spec);
+  if (auto kept = std::static_pointer_cast<const KeptWrap>(body.kept_wrap()); kept && kept->frame == frame) {
+    return kept;
+  }
+  auto measured = std::make_shared<KeptWrap>();
+  measured->frame = frame;
+  measured->extent = extent_of(body, f);
+  body.keep_wrap(measured);
+  return measured;
+}
+
+// The refusals of what is no body to wrap.
+void require_body(const Shape& body) {
+  if (body.occt().IsNull()) {
+    throw std::invalid_argument("there is no body to wrap");
+  }
+  if (detail::has_mesh_faces(body.occt())) {
+    throw std::invalid_argument("a mesh body cannot be wrapped: convert it to a solid first");
+  }
 }
 
 // The refusals of a body the map cannot wrap.
@@ -453,19 +502,20 @@ ShapePtr closed_ring(const Shape& body, const WrapFrame& f, const WrapExtent& ex
 } // namespace
 
 WrapExtent wrap_extent(const Shape& body, const WrapBodySpec& spec) {
-  return detail::run("wrap body", [&] { return extent_of(body, frame_of(spec)); });
+  const WrapFrame f = frame_of(spec);
+  require_body(body);
+  return detail::run("wrap body", [&] { return kept_in_frame(body, spec, f)->extent; });
 }
 
 ShapePtr wrap_body(const Shape& body, const WrapBodySpec& spec) {
   WrapFrame f = frame_of(spec);
-  if (body.occt().IsNull()) {
-    throw std::invalid_argument("there is no body to wrap");
-  }
-  if (detail::has_mesh_faces(body.occt())) {
-    throw std::invalid_argument("a mesh body cannot be wrapped: convert it to a solid first");
-  }
+  require_body(body);
   return detail::run("wrap body", [&] {
-    const WrapExtent extent = extent_of(body, f);
+    const std::shared_ptr<const KeptWrap> kept = kept_in_frame(body, spec, f);
+    if (kept->wrapped && kept->radius == spec.radius && kept->full_turn == spec.full_turn) {
+      return kept->wrapped;
+    }
+    const WrapExtent extent = kept->extent;
     if (spec.full_turn) {
       f = once_round(f, extent);
     }
@@ -475,10 +525,14 @@ ShapePtr wrap_body(const Shape& body, const WrapBodySpec& spec) {
                                   (extent.t[1] - extent.t[0]) * (extent.t[1] - extent.t[0]) +
                                   (extent.h[1] - extent.h[0]) * (extent.h[1] - extent.h[0]));
     // A surface body's ends meet edge to edge; a solid's are joined.
-    if (spec.full_turn && only_solids(body.occt())) {
-      return closed_ring(body, f, extent, size);
-    }
-    return bent(body, f, size);
+    const ShapePtr wrapped = spec.full_turn && only_solids(body.occt()) ? closed_ring(body, f, extent, size)
+                                                                       : bent(body, f, size);
+    auto made = std::make_shared<KeptWrap>(*kept);
+    made->radius = spec.radius;
+    made->full_turn = spec.full_turn;
+    made->wrapped = wrapped;
+    body.keep_wrap(made);
+    return wrapped;
   });
 }
 

@@ -10,8 +10,8 @@
 # held Tangent, that mitcad-cli makes
 # (tools/ui-scripts/curve-on-face-component-edit.json). The curve reopened
 # from the timeline shows its points where the occurrence shows the top;
-# an inner point dragged there and kept with OK, reopened, two more
-# dragged and kept, reopened again with them.
+# an inner point dragged there and kept with OK, reopened with it, two
+# more dragged and kept.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-curve-on-face-component-edit-test.sh

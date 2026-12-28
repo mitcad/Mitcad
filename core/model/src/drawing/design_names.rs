@@ -9,7 +9,8 @@
 //! ([`Drawing::add_design_reads`]) and reads them by their names in the
 //! copy ([`Drawing::follow_copied_names`]). In the design itself the
 //! dimensions follow a rename of a parameter, a table or a column, as the
-//! texts follow a parameter's.
+//! texts follow a parameter's. A cut sheet's lengths (mitcad#7222) are read
+//! and followed the same way.
 //!
 //! [`ViewSketch::dimensions`]: super::view_sketch_def::ViewSketch::dimensions
 
@@ -17,6 +18,7 @@ use mitcad_drafting::constraint::copied::Reads;
 
 use super::def::Drawing;
 use super::parameter_text;
+use crate::cam::CamValue;
 use crate::expr::{Expr, replace_references, replace_table_references};
 
 impl Drawing {
@@ -25,7 +27,10 @@ impl Drawing {
     /// have).
     pub(crate) fn add_design_reads(&self, reads: &mut Reads) {
         self.read_texts(&mut |text| reads.parameters.extend(parameter_text::references(text)));
-        for value in self.view_sketch_values() {
+        for value in self
+            .view_sketch_values()
+            .chain(self.cut_sheet_expressions())
+        {
             let Ok(expr) = Expr::parse(value) else {
                 continue;
             };
@@ -55,6 +60,68 @@ impl Drawing {
             })
         });
         self.change_view_sketch_values(expression);
+        self.change_cut_sheet_values(&|value| {
+            if let CamValue::Expression(text) = value {
+                *text = expression(text);
+            }
+        });
+    }
+
+    /// The expressions among a cut sheet's lengths (mitcad#7222).
+    fn cut_sheet_expressions(&self) -> impl Iterator<Item = &str> {
+        self.cut_sheet
+            .iter()
+            .flat_map(|cut| cut.values())
+            .filter_map(|(value, _)| match value {
+                CamValue::Expression(text) => Some(text.as_str()),
+                CamValue::Number(_) => None,
+            })
+    }
+
+    /// Changes a cut sheet's lengths; whether any changed.
+    fn change_cut_sheet_values(&mut self, change: &dyn Fn(&mut CamValue)) -> bool {
+        let mut changed = false;
+        for (value, _) in self.cut_sheet.iter_mut().flat_map(|cut| cut.values_mut()) {
+            let before = value.clone();
+            change(value);
+            changed |= *value != before;
+        }
+        changed
+    }
+
+    /// Whether a length of the cut sheet it is names the parameter `name`
+    /// (mitcad#7222).
+    pub fn cut_sheet_reads_parameter(&self, name: &str) -> bool {
+        self.cut_sheet
+            .iter()
+            .flat_map(|cut| cut.values())
+            .any(|(value, _)| value.uses_parameter(name))
+    }
+
+    /// Whether a length of the cut sheet it is looks a value up in the
+    /// table `table`, in its column `column` when given.
+    pub fn cut_sheet_reads_table(&self, table: &str, column: Option<&str>) -> bool {
+        self.cut_sheet
+            .iter()
+            .flat_map(|cut| cut.values())
+            .any(|(value, _)| value.uses_table(table, column))
+    }
+
+    /// The parameter `old` renamed `new` in a cut sheet's lengths; whether
+    /// any changed.
+    pub(super) fn rename_parameter_in_cut_sheet(&mut self, old: &str, new: &str) -> bool {
+        self.change_cut_sheet_values(&|value| value.rename_parameter(old, new))
+    }
+
+    /// The table `table` (`column` None) or its column renamed `new` in a
+    /// cut sheet's lengths; whether any changed.
+    pub(crate) fn rename_table_in_cut_sheet(
+        &mut self,
+        table: &str,
+        column: Option<&str>,
+        new: &str,
+    ) -> bool {
+        self.change_cut_sheet_values(&|value| value.rename_table(table, column, new))
     }
 
     /// The parameter `old` renamed `new` in its drawing sketches'

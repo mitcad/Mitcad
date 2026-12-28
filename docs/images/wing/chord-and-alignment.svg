@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Written by tools/wing-structure-guide-pictures.py; do not edit by hand. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1050 480" width="1050" height="480" role="img" aria-labelledby="title">
+  <title id="title">A panel with an elliptical chord beside the same one with a linear chord, and an elliptical wingtip that ends on the line of the quarter chords and on the trailing edge's</title>
+  <defs>
+    <style>
+    text { font: 13px sans-serif; fill: #2b3a4a }
+    .head { font-weight: bold; font-size: 15px }
+    .small { font-size: 12px; fill: #5a6775 }
+    .value { fill: #b45309; font-weight: bold }
+    .axisname { fill: #1f5fc0; font-weight: bold }
+    path { fill: none; stroke-linejoin: round }
+    .body { fill: #c9ddf6; stroke: #2b3a4a; stroke-width: 1.5 }
+    .tip { fill: #9cc0ec; stroke: #2b3a4a; stroke-width: 1.5 }
+    .axis { stroke: #1f5fc0; stroke-width: 1.2; marker-end: url(#axis) }
+    .chord { stroke: #2b3a4a; stroke-width: 1; stroke-dasharray: 9 3 2 3 }
+    .ghost { stroke: #5a6775; stroke-width: 1; stroke-dasharray: 4 3 }
+    .dim { stroke: #b45309; stroke-width: 1.2; marker-start: url(#value); marker-end: url(#value) }
+    .turn { stroke: #b45309; stroke-width: 1.6; marker-end: url(#value) }
+    .place { fill: #e07b1a; stroke: #2b3a4a; stroke-width: 1 }
+    .rib { fill: #e8c98f; stroke: #8a6420; stroke-width: 0.8 }
+    .ply { fill: #b98645; stroke: #5f4214; stroke-width: 0.8 }
+    .tube { fill: #5a6775; stroke: #2b3a4a; stroke-width: 0.6 }
+    .bar { fill: #d9a75c; stroke: #7a5a1e; stroke-width: 0.6 }
+    .hole { fill: #ffffff; stroke: #8a6420; stroke-width: 1 }
+    .outer { fill: #eef4fc; stroke: #2b3a4a; stroke-width: 1.2 }
+    .skin { fill: #c9ddf6; stroke: #2b3a4a; stroke-width: 1.2 }
+    </style>
+    <marker id="axis" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" fill="#1f5fc0" style="fill: #1f5fc0"/></marker>
+    <marker id="value" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" fill="#b45309" style="fill: #b45309"/></marker>
+  </defs>
+  <rect width="1050" height="480" fill="#ffffff"/>
+  <text x="80.0" y="30.0" text-anchor="start" class="head">Chord Distribution, from above</text>
+  <path d="M80.0 80.5 L87.6 81.2 L95.1 81.9 L102.7 82.6 L110.2 83.3 L117.8 84.0 L125.4 84.8 L132.9 85.6 L140.5 86.4 L148.1 87.2 L155.6 88.1 L163.2 88.9 L170.8 89.8 L178.3 90.7 L185.9 91.7 L193.4 92.6 L201.0 93.6 L208.6 94.6 L216.1 95.6 L223.7 96.6 L231.2 97.7 L238.8 98.8 L246.4 99.9 L253.9 101.1 L261.5 102.2 L269.1 103.4 L276.6 104.6 L284.2 105.9 L291.8 107.2 L299.3 108.5 L306.9 109.9 L314.4 111.2 L322.0 112.7 L329.6 114.1 L337.1 115.7 L344.7 117.2 L352.2 118.8 L359.8 120.5 L367.4 122.2 L374.9 124.0 L382.5 125.8 L390.1 127.8 L397.6 129.8 L405.2 131.9 L412.8 134.2 L420.3 136.6 L427.9 139.2 L435.4 142.1 L443.0 145.3 L443.0 211.3 L435.4 218.2 L427.9 224.1 L420.3 229.2 L412.8 233.8 L405.2 238.0 L397.6 241.7 L390.1 245.2 L382.5 248.3 L374.9 251.3 L367.4 254.0 L359.8 256.5 L352.2 258.8 L344.7 261.0 L337.1 263.0 L329.6 264.9 L322.0 266.7 L314.4 268.3 L306.9 269.8 L299.3 271.2 L291.8 272.6 L284.2 273.8 L276.6 274.9 L269.1 275.9 L261.5 276.8 L253.9 277.7 L246.4 278.5 L238.8 279.2 L231.2 279.8 L223.7 280.3 L216.1 280.8 L208.6 281.2 L201.0 281.6 L193.4 281.8 L185.9 282.0 L178.3 282.2 L170.8 282.3 L163.2 282.3 L155.6 282.2 L148.1 282.1 L140.5 281.9 L132.9 281.7 L125.4 281.4 L117.8 281.1 L110.2 280.7 L102.7 280.2 L95.1 279.7 L87.6 279.1 L80.0 278.5 Z" class="body"/>
+  <path d="M80.0 80.5 L443.0 145.3" class="ghost"/>
+  <path d="M80.0 278.5 L443.0 211.3" class="ghost"/>
+  <path d="M80.0 130.0 L443.0 161.8" class="chord"/>
+  <path d="M68.0 80.5 L68.0 278.5" class="dim"/>
+  <text x="62.0" y="183.5" text-anchor="end" class="value">180 mm</text>
+  <path d="M455.0 145.3 L455.0 211.3" class="dim"/>
+  <text x="463.0" y="182.3" text-anchor="start" class="value">60 mm</text>
+  <text x="463.0" y="165.3" text-anchor="start" class="small">Outer Chord</text>
+  <text x="261.5" y="169.9" text-anchor="middle" class="small">the line that Sweep Of names stays straight</text>
+  <text x="322.5" y="289.9" text-anchor="start" class="value">Elliptical</text>
+  <text x="223.0" y="243.0" text-anchor="middle" class="small">Linear</text>
+  <text x="620.0" y="30.0" text-anchor="start" class="head">An Elliptical wingtip, from above</text>
+  <path d="M620.0 78.8 L807.0 132.2 L807.0 242.2 L620.0 243.8 Z" class="body"/>
+  <path d="M807.0 132.2 L809.7 133.0 L812.4 133.8 L815.1 134.7 L817.8 135.6 L820.4 136.4 L823.1 137.4 L825.7 138.3 L828.4 139.2 L830.9 140.2 L833.5 141.2 L836.1 142.2 L838.6 143.2 L841.0 144.2 L843.5 145.2 L845.9 146.3 L848.2 147.3 L850.6 148.4 L852.8 149.4 L855.1 150.5 L857.2 151.5 L859.3 152.6 L861.4 153.6 L863.4 154.7 L865.3 155.7 L867.2 156.8 L869.0 157.8 L870.8 158.8 L872.5 159.8 L874.1 160.9 L875.6 161.9 L877.1 162.8 L878.4 163.8 L879.8 164.8 L881.0 165.7 L882.1 166.7 L883.2 167.6 L884.2 168.5 L885.1 169.4 L885.9 170.2 L886.7 171.1 L887.3 171.9 L887.9 172.7 L888.4 173.5 L888.8 174.3 L889.1 175.1 L889.3 175.8 L889.5 176.6 L889.5 177.3 L889.5 177.3 L889.5 179.4 L889.3 181.5 L889.1 183.5 L888.8 185.5 L888.4 187.6 L887.9 189.6 L887.3 191.5 L886.7 193.5 L885.9 195.4 L885.1 197.3 L884.2 199.2 L883.2 201.1 L882.1 202.9 L881.0 204.7 L879.8 206.5 L878.4 208.3 L877.1 210.0 L875.6 211.8 L874.1 213.4 L872.5 215.1 L870.8 216.7 L869.0 218.3 L867.2 219.9 L865.3 221.4 L863.4 222.9 L861.4 224.3 L859.3 225.7 L857.2 227.1 L855.1 228.4 L852.8 229.7 L850.6 230.9 L848.2 232.1 L845.9 233.2 L843.5 234.3 L841.0 235.3 L838.6 236.2 L836.1 237.1 L833.5 238.0 L830.9 238.7 L828.4 239.4 L825.7 240.1 L823.1 240.6 L820.4 241.1 L817.8 241.5 L815.1 241.8 L812.4 242.0 L809.7 242.2 L807.0 242.2 Z" class="tip"/>
+  <path d="M620.0 120.0 L889.5 177.3" class="axis"/>
+  <circle cx="889.5" cy="177.3" r="4" class="place"/>
+  <text x="903.5" y="181.3" text-anchor="start" class="small">the tip's end</text>
+  <text x="620.0" y="66.8" text-anchor="start" class="value">Tip Alignment: Quarter Chord</text>
+  <path d="M620.0 298.8 L807.0 352.2 L807.0 462.2 L620.0 463.8 Z" class="body"/>
+  <path d="M807.0 352.2 L809.7 353.1 L812.4 354.0 L815.1 355.1 L817.8 356.2 L820.4 357.5 L823.1 358.9 L825.7 360.3 L828.4 361.9 L830.9 363.5 L833.5 365.3 L836.1 367.1 L838.6 368.9 L841.0 370.9 L843.5 372.9 L845.9 375.0 L848.2 377.2 L850.6 379.4 L852.8 381.6 L855.1 383.9 L857.2 386.3 L859.3 388.7 L861.4 391.1 L863.4 393.6 L865.3 396.1 L867.2 398.7 L869.0 401.3 L870.8 403.9 L872.5 406.5 L874.1 409.1 L875.6 411.8 L877.1 414.5 L878.4 417.2 L879.8 419.9 L881.0 422.6 L882.1 425.4 L883.2 428.1 L884.2 430.9 L885.1 433.6 L885.9 436.4 L886.7 439.2 L887.3 442.0 L887.9 444.8 L888.4 447.6 L888.8 450.4 L889.1 453.2 L889.3 456.0 L889.5 458.8 L889.5 461.6 L889.5 461.6 L889.5 461.6 L889.3 461.6 L889.1 461.6 L888.8 461.6 L888.4 461.6 L887.9 461.6 L887.3 461.6 L886.7 461.6 L885.9 461.6 L885.1 461.6 L884.2 461.6 L883.2 461.6 L882.1 461.6 L881.0 461.7 L879.8 461.7 L878.4 461.7 L877.1 461.7 L875.6 461.7 L874.1 461.7 L872.5 461.7 L870.8 461.7 L869.0 461.7 L867.2 461.8 L865.3 461.8 L863.4 461.8 L861.4 461.8 L859.3 461.8 L857.2 461.8 L855.1 461.9 L852.8 461.9 L850.6 461.9 L848.2 461.9 L845.9 461.9 L843.5 462.0 L841.0 462.0 L838.6 462.0 L836.1 462.0 L833.5 462.0 L830.9 462.1 L828.4 462.1 L825.7 462.1 L823.1 462.1 L820.4 462.1 L817.8 462.2 L815.1 462.2 L812.4 462.2 L809.7 462.2 L807.0 462.2 Z" class="tip"/>
+  <path d="M620.0 463.8 L889.5 461.6" class="axis"/>
+  <circle cx="889.5" cy="461.6" r="4" class="place"/>
+  <text x="903.5" y="465.6" text-anchor="start" class="small">the tip's end</text>
+  <text x="620.0" y="286.8" text-anchor="start" class="value">Tip Alignment: Trailing Edge</text>
+</svg>

@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A Surface Sweep of a level sketch line, 20 mm long, along a quarter of a circle of radius 50 in a plane tilted 20 degrees about X (mitcad#6994), with the geometry kernel. The sketch's plane meets the arc at its start only. With the binormal up the line stays level: at the arc's top it lies at the path's height, 50 sin 20 degrees."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [40, 0], "end": [60, 0]},
+  {"cmd": "add_feature", "def": {"type": "sweep", "surface": true, "operation": "new_body", "binormal": [0, 0, 1], "curves": {"sketch": "F1", "curves": ["c1"]}, "path": {"fixed_curves": [{"type": "conic", "center": [0, 0, 0], "normal": [0, -0.3420201433256687, 0.9396926207859084], "x_axis": [1, 0, 0], "major": 50, "minor": 50, "start": 0, "end": 1.5707963267948966}]}}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F2.b0", "faces": 1, "min": [0, 0, 0], "max": [60, 56.9846, 17.1010], "tolerance": 0.01}},
+  {"comment": "Without a binormal the line stays in the arc's plane and leans with it: its outer end rises to 60 sin 20 degrees."},
+  {"cmd": "add_feature", "def": {"type": "sweep", "surface": true, "operation": "new_body", "curves": {"sketch": "F1", "curves": ["c1"]}, "path": {"fixed_curves": [{"type": "conic", "center": [0, 0, 0], "normal": [0, -0.3420201433256687, 0.9396926207859084], "x_axis": [1, 0, 0], "major": 50, "minor": 50, "start": 0, "end": 1.5707963267948966}]}}},
+  {"expect": {"feature": "F3", "status": "ok", "body": "F3.b0", "faces": 1, "min": [0, 0, 0], "max": [60, 56.3816, 20.5212], "tolerance": 0.01}}
+]

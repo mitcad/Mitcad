@@ -429,7 +429,7 @@ void DrawingWorkspace::addDraftDefaultsSection() {
   // Transparency: ByLayer, ByBlock or a percent typed.
   QComboBox* transparency = typedChoice({}, value("CETRANSPARENCY"));
   transparency->setObjectName(QStringLiteral("draftDefaultTransparency"));
-  transparency->setToolTip(tr("ByLayer, ByBlock or a percent from 0 (opaque) to 90"));
+  transparency->setToolTip(tr("ByLayer, ByBlock or a percent from 0 for opaque to 90"));
   addFittedRow(tr("Transparency"), transparency);
   connect(transparency, &QComboBox::activated, this,
           [transparency, set] { set(QStringLiteral("CETRANSPARENCY"), typedValue(transparency)); });

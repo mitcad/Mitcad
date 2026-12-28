@@ -169,6 +169,8 @@ round() {
 }
 
 ui_start_display
-round "Docked"
+if ui_layout_part docked; then
+  round "Docked"
+fi
 round "Floating" --chrome=floating
 ui_finish "UI selection create"

@@ -22,10 +22,7 @@ $work = Join-Path $script:UiOut 'files'
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
 $git = Get-Command git -ErrorAction SilentlyContinue
-if (-not $git) {
-  Write-Host 'note: git is not installed; the library cannot be fetched, Convert to Features is not tested'
-  exit 0
-}
+if (-not $git) { Ui-Fail 'git is not installed: the library cannot be fetched' }
 function Run-Cli([string]$What, [string[]]$Arguments) {
   $output = Ui-Run $Cli @Arguments
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli ${What}: $($output -join ' / ')" }

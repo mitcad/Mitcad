@@ -59,25 +59,27 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/flex-edit-busy.mitcad-ui
 ui_start_display
 # Docked: the panel beside the view, so that the script's click in the view
 # lands on the view.
-ui_start_app --ui=qt --no-mcp --chrome=docked --open "$work/hose.mitcad"
-for _ in $(seq 1 600); do
-  kill -0 "$UI_RUNNER" 2> /dev/null || break
-  sleep 0.2
-done
-kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the driver timed out"
-wait "$UI_RUNNER" || {
-  cat "$UI_LOG" >&2
-  ui_fail "the driver failed"
-}
-UI_RUNNER=""
-ui_expect_log 'Preview Flex: refining the display meshes' "the first end node's preview refined in a job of its own"
-ui_expect_log 'Flex edit: end ports read once the model is idle' "the next node's edit did not read the busy document"
-ui_expect_log 'Flex edit: end ports read, ' "the ports read once the job was let go"
-ui_expect_log 'Flex: Flex handles: delete n4 taken' "Delete during the refinement taken once the job was let go"
-ui_expect_log 'TestDriver: done' "the next end node added and a node deleted while the display refinement runs"
-# The app's message at the start of its line: the driver's logged step
-# (expect-never '...') only names it.
-if grep -q "^The document was read while a job computes it" "$UI_LOG"; then
-  ui_fail "the document was read while a job computed it"
+if ui_layout_part docked; then
+  ui_start_app --ui=qt --no-mcp --chrome=docked --open "$work/hose.mitcad"
+  for _ in $(seq 1 600); do
+    kill -0 "$UI_RUNNER" 2> /dev/null || break
+    sleep 0.2
+  done
+  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the driver timed out"
+  wait "$UI_RUNNER" || {
+    cat "$UI_LOG" >&2
+    ui_fail "the driver failed"
+  }
+  UI_RUNNER=""
+  ui_expect_log 'Preview Flex: refining the display meshes' "the first end node's preview refined in a job of its own"
+  ui_expect_log 'Flex edit: end ports read once the model is idle' "the next node's edit did not read the busy document"
+  ui_expect_log 'Flex edit: end ports read, ' "the ports read once the job was let go"
+  ui_expect_log 'Flex: Flex handles: delete n4 taken' "Delete during the refinement taken once the job was let go"
+  ui_expect_log 'TestDriver: done' "the next end node added and a node deleted while the display refinement runs"
+  # The app's message at the start of its line: the driver's logged step
+  # (expect-never '...') only names it.
+  if grep -q "^The document was read while a job computes it" "$UI_LOG"; then
+    ui_fail "the document was read while a job computed it"
+  fi
 fi
 ui_finish "UI Flex end node added while the model refines the display"

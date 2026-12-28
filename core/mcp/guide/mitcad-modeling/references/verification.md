@@ -82,8 +82,15 @@ along the path. Without `bodies`, `interference` checks each body where
 the design places it, once per shown occurrence; a body uid alone is the
 body in its component's coordinates, so name an occurrence's body as
 `{"body", "occurrence"}`. On a large design give `interference` the
-`bodies` that can meet (its answer warns over 1000 pairs). An `assembly_path` answer
+`bodies` that can meet (its answer warns over 1000 pairs). Overlaps the
+design accepts as meant (press fits) are listed apart, under `accepted`;
+one that got worse is back in `pairs` with `grown`. Use `accept_overlap`
+only for an overlap the design intends, with a `note` that says why;
+never to make a check pass. An `assembly_path` answer
 with `stopped` is partial: it covers the path only up to `checked_to`.
+Whether parts still fit when each is off within its tolerance is a
+`tolerance_stack`: rows of dimensions that open or close a gap, by worst
+case and by statistics.
 
 Read `parameters` to verify that named sizes drive geometry. For a
 parameter with a min and a max, run `parameter_range`: it evaluates the
@@ -111,6 +118,9 @@ relations. In the live application use `ui_camera` and `ui_screenshot`.
 Use `model_render` for a headless design or reproducible model picture.
 Look up camera and body-selection fields first. Include the bodies under
 review; another body must not hide a missing or misplaced detail.
+`model_render` draws image references too: check an image's place, scale
+and direction that way before tracing it, with `fit` a box around its
+`corners`, since the camera frames the bodies only.
 
 Pictures reveal shape and placement errors aggregate numbers miss.
 Numbers establish sizes that perspective and pixels cannot. Never

@@ -3,8 +3,7 @@
 # input script of tools/ui-favorite-parameters-test.sh (Linux),
 # tools/ui-windows-favorite-parameters-test.ps1 (Windows) and
 # tools/ui-macos-favorite-parameters-test.sh (macOS), run in the Floating
-# and in the Docked layout (FAVORITES_LAYOUT: floating or docked, in the
-# pictures' names) on favorite-parameters.json saved as
+# and in the Docked layout on favorite-parameters.json saved as
 # favorite-parameters.mitcad in the work folder: width = 1200 mm (600 mm
 # to 2400 mm in 10 mm steps, strict, shown as a slider), depth = width / 20
 # and shelves = 4, none starred. The card is the design's form, compact
@@ -13,7 +12,8 @@
 #   1. MANAGE > Favorite Parameters with nothing starred: the empty card,
 #      its Open Parameters... opens the Parameters window, where width and
 #      depth are starred: their rows come, width with its slider, depth
-#      read-only by its formula. Pictures, light and dark.
+#      read-only by its formula. The card follows the light and the
+#      dark theme.
 #   2. 900 typed into width's field and Enter: 900 mm (the unit added),
 #      one undo step; depth follows.
 #   3. Width's slider dragged: the field shows the value at the handle;
@@ -39,7 +39,6 @@ wait-log '^Favorite parameters card: none$' 20
 wait-log '^Favorite parameters open at ' 20
 expect-setting favoriteParameters/shown true
 wait-idle
-screenshot-widget favoriteParametersDock '${MITCAD_TEST_WORK}/favorite-parameters-empty-${FAVORITES_LAYOUT}.png'
 mark
 click-logged '^Favorite parameters open at '
 wait-log '^Favorite parameters: Open Parameters$' 20
@@ -66,18 +65,14 @@ expect-ever '^Favorite parameters width slider handle at ' 20
 expect-ever '^Favorite parameters depth at ' 20
 expect-never '^Favorite parameters depth slider handle at '
 wait-idle
-screenshot-widget favoriteParametersDock '${MITCAD_TEST_WORK}/favorite-parameters-light-${FAVORITES_LAYOUT}.png'
-# The card must really be in that theme before its picture: a platform
-# that ignores the request fails here (the Linux wrapper uses Qt's GTK
-# platform theme, the generic one has no dark scheme).
+# The card follows the theme asked for: a platform that ignores the request
+# fails here (the Linux wrapper uses Qt's GTK platform theme, the generic
+# one has no dark scheme).
 color-scheme dark
 wait-idle
-sleep 500
 expect-widget-theme favoriteParametersDock dark
-screenshot-widget favoriteParametersDock '${MITCAD_TEST_WORK}/favorite-parameters-dark-${FAVORITES_LAYOUT}.png'
 color-scheme light
 wait-idle
-sleep 500
 expect-widget-theme favoriteParametersDock light
 wait-idle
 
@@ -104,7 +99,6 @@ pointer-logged press '^Favorite parameters width slider handle at ' left
 pointer-logged move '^Favorite parameters width slider handle at ' left 20 0
 pointer-logged move '^Favorite parameters width slider handle at ' left 40 0
 wait-log '^Favorite parameters width at the handle: [0-9]+ mm$' 20
-screenshot-widget favoriteParametersDock '${MITCAD_TEST_WORK}/favorite-parameters-drag-${FAVORITES_LAYOUT}.png'
 capture handle '^Favorite parameters width at the handle: ([0-9]+) mm$'
 expect-no-log '^Favorite parameter width set: '
 pointer-logged release '^Favorite parameters width slider handle at ' left 40 0

@@ -1,5 +1,5 @@
 [
-  {"comment": "SPDX-License-Identifier: MIT. Bump Bending of a bend that meets another at a corner (mitcad#6029): rules F1 that relieve flange corners (a rectangular corner relief 2 x 2), an 800 x 800 Face F3, a Flange F4 over its edge c1 turning 90 degrees about 100 mm and a Flange F5 over the next edge c2 (radius 1, 30 mm), which cuts the corner's relief: cut with the bends developed, it takes the last 2 mm of F4's bend off across its whole width up to its wall, so the bend meets the base 798 mm long and its wall, 800 mm long, over 798 mm. Each wall runs on over the 798 mm where the bend met it. Nine hits of a 2 mm tool replace F4's bend: the first hit lies 98 tan(5 deg) = 8.57 mm past the old bend's line, farther from F5's bend than the corner relief reaches, so the corner's notch stays beside F5's bend's end and no new corner relief is cut; the sheet keeps F5's bend and the nine hits, one flat blank."},
+  {"comment": "SPDX-License-Identifier: MIT. Bump Bending of a bend that meets another at a corner (mitcad#6029): rules F1 that relieve flange corners (a rectangular corner relief 2 x 2), an 800 x 800 Face F3, a Flange F4 over its edge c1 turning 90 degrees about 100 mm and a Flange F5 over the next edge c2 (radius 1, 30 mm), which cuts the corner's relief: cut with the bends developed, it takes the last 2 mm of F4's bend off across its whole width up to its wall, so the bend meets the base 798 mm long and its wall, 800 mm long, over 798 mm. Each wall runs on over the 798 mm where the bend met it. Nine hits of a 2 mm tool replace F4's bend: the first hit lies 98 tan(5 deg) = 8.57 mm past the old bend's line, farther from F5's bend than the corner relief reaches, so the corner's notch stays beside F5's bend's end and no new corner relief is cut; the sheet keeps F5's bend and the nine hits, one flat blank. Beside F4's bend 798 mm wide nothing of the blank changes: it grows by 798 times what the hits and flats, 18 x 8.5739 + 9 (pi/18)(2 + 0.88) = 158.8539, are longer than the bend's allowance, (pi/2)(100 + 0.88) = 158.4619; a new corner relief or a filled notch would take or give at least 4 mm2."},
   {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 1, "allowance": {"type": "k_factor", "k": 0.44}, "reference_side": "back", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "rectangular", "width": 2, "depth": 2}, "flange_corner_relief": true}},
   {"cmd": "sketch.create"},
   {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [0, 0], "width": 800, "height": 800},
@@ -7,10 +7,12 @@
   {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c1[c4,c2]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 192}, "position": "edge", "radius": 100}},
   {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c2[c1,c3]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 30}, "position": "edge"}},
   {"expect": {"feature": "F5", "status": "ok", "bodies": 1}},
+  {"cmd": "set_flat_pattern", "body": "F3.b0"},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "at": "area", "keep": "flange_blank"}},
   {"cmd": "add_feature", "def": {"type": "sheet_bump_bend", "body": "F3.b0", "bend": {"feature": "F4", "slot": 0}, "tooling_radius": 2, "count": 9}},
   {"expect": {"feature": "F6", "status": "ok", "bodies": 1}},
   {"expect": {"feature": "F5", "status": "ok"}},
-  {"cmd": "set_flat_pattern", "body": "F3.b0"},
   {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "result": {"status": "valid", "regions": [{}]}}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "at": "area", "value_kept": "flange_blank", "added": 312.786022}},
   {"expect": {"query": {"query": "bend_table", "body": "F3.b0"}, "result": {"bends": 10}}}
 ]

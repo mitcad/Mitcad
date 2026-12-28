@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! Assembly Pose (mitcad#3494, `mitcad_model::Document::pose_occurrence`;
 //! see `reference/assemblies.md`, "Assembly Pose"): `set_assembly_pose`,
-//! `pose_occurrence`, `reset_assembly_pose` and `pose_by_move`. Each
-//! occurrence of the `components` query's tree has its `assembly_pose`.
-//! None is an undo step or a timeline feature, and no file keeps a pose.
+//! `pose_occurrence`, `reset_assembly_pose` and `pose_by_move`; and a
+//! drag's `pose_occurrences`, which `undo_pose` and `redo_pose` take back
+//! and make again (mitcad#7378). Each occurrence of the `components`
+//! query's tree has its `assembly_pose`. None is an undo step or a timeline
+//! feature, and no file keeps a pose.
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -12,10 +14,10 @@ use super::ApiError;
 use super::components::{TransformInput, placement_by};
 use super::dispatch::named_enum;
 use super::prelude::*;
-use mitcad_model::Document;
 use mitcad_model::features::{FeatureDef, ValueInput};
 use mitcad_model::ids::OccurrenceUid;
 use mitcad_model::kernel::Kernel;
+use mitcad_model::{Document, PoseStepTaken};
 
 named_enum! {
     #[derive(Debug, Deserialize)]
@@ -45,6 +47,20 @@ named_enum! {
             #[serde(default)]
             component: Option<String>,
         },
+        /// Occurrences moved together by `by`, a drag's release: one step
+        /// of the poses' history (mitcad#7378).
+        "pose_occurrences" => PoseSeveral {
+            occurrences: Vec<String>,
+            #[serde(deserialize_with = "placement_by")]
+            by: TransformInput,
+        },
+        /// The newest drag's poses taken back, or those of `step`.
+        "undo_pose" => UndoPose {
+            #[serde(default)]
+            step: Option<u64>,
+        },
+        /// The drag taken back last made again.
+        "redo_pose" => RedoPose {},
     }
 }
 
@@ -64,6 +80,16 @@ fn state_json<K: Kernel>(doc: &Document<K>, path: &[OccurrenceUid]) -> Value {
     json!({
         "occurrence": doc.assembly().path_name(path),
         "assembly_pose": {"on": state.on, "posed": state.posed, "joined": state.joined},
+    })
+}
+
+/// What `undo_pose` and `redo_pose` answer: null for both when there was
+/// nothing to take.
+fn taken_json(taken: Option<PoseStepTaken>) -> Value {
+    json!({
+        "label": taken.as_ref().map(|t| t.label.as_str()),
+        "step": taken.as_ref().map(|t| t.step),
+        "occurrences": taken.map(|t| t.occurrences).unwrap_or_default(),
     })
 }
 
@@ -100,5 +126,20 @@ pub(crate) fn run<K: Kernel>(
             let names: Vec<String> = posed.iter().map(|o| a.occurrence_name(*o)).collect();
             Ok(json!({"posed": posed, "names": names}))
         }
+        AssemblyPoseCommand::PoseSeveral { occurrences, by } => {
+            let paths = occurrences
+                .iter()
+                .map(|text| path_of(doc, text))
+                .collect::<Result<Vec<_>, _>>()?;
+            let by = by.transform()?;
+            let step = doc.pose_occurrences(&paths, &by)?;
+            let states: Vec<Value> = paths.iter().map(|path| state_json(doc, path)).collect();
+            Ok(json!({"step": step, "occurrences": states}))
+        }
+        AssemblyPoseCommand::UndoPose { step } => Ok(taken_json(match step {
+            Some(step) => doc.take_back_pose(step)?,
+            None => doc.undo_pose()?,
+        })),
+        AssemblyPoseCommand::RedoPose {} => Ok(taken_json(doc.redo_pose()?)),
     }
 }

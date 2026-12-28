@@ -3,6 +3,9 @@
 //! `build_mount_preview` with `repeat` answers where each copy goes (its
 //! offset and its move from where the component is now), so that the panel
 //! draws the copies; the mount made with the same fields puts them there.
+//! From end B the copies go towards end A (mitcad#7306: they ran off end B),
+//! however the set is made: by the mount, by the set's edit (as the panel
+//! makes it) or by a pattern; a set stored the old way stays where it is.
 //!
 //! The bracket is a plate 40 x 40 x 4 on XY lying on its underside, the
 //! face frame `base` there, as in the Mount Component tests of mitcad#4345.
@@ -113,10 +116,26 @@ fn the_preview_of_a_repeat_says_where_each_copy_goes_and_the_mount_puts_them_the
         assert_eq!(copy["side"], preview["side"], "{copy}");
     }
 
-    // From end B the copies go towards end A.
+    // From end B the copies go towards end A: farther from end B, each
+    // moved 100 further down the standing profile than the one before.
     let mut asked = fields(&profile, made, "b", 300.0, 3);
     asked["query"] = json!("build_mount_preview");
-    assert_eq!(offsets(&query(&doc, asked)), vec![200.0, 100.0]);
+    let preview = query(&doc, asked);
+    assert_eq!(offsets(&preview), vec![400.0, 500.0], "{preview}");
+    let first_at = translation(&preview["moved"]);
+    for (k, copy) in preview["copies"].as_array().unwrap().iter().enumerate() {
+        let at = translation(&copy["moved"]);
+        let expected = [
+            first_at[0],
+            first_at[1],
+            first_at[2] - 100.0 * (k + 1) as f64,
+        ];
+        assert!(
+            distance(at, expected) < EPS,
+            "copy {} from end B moved to {at:?}, not {expected:?}",
+            k + 1
+        );
+    }
 
     // Count 1: no copies to show.
     let mut asked = fields(&profile, made, "a", 100.0, 1);
@@ -150,4 +169,125 @@ fn the_preview_of_a_repeat_says_where_each_copy_goes_and_the_mount_puts_them_the
     asked["query"] = json!("build_mount_preview");
     let refused = doc.query(&asked.to_string()).unwrap_err().to_string();
     assert!(refused.contains("at most 1000 copies"), "{refused}");
+}
+
+/// The standing p40, 1000 long, with the bracket mounted `offset` from end
+/// B on its x+ side, its copies still to make: the design, the bracket and
+/// its occurrence.
+fn mounted_from_end_b(offset: f64) -> (Document<MockKernel>, ComponentUid, Value) {
+    let mut doc = design();
+    let profile = first(&mut doc, "p40", [0.0, 0.0, 0.0], 1000.0);
+    let made = bracket(&mut doc);
+    let mut mount = fields(&profile, made, "b", offset, 1);
+    mount["cmd"] = json!("build_mount");
+    let answer = command(&mut doc, mount).unwrap();
+    all_ok(&doc);
+    let occurrence = answer["occurrence"].clone();
+    (doc, made, occurrence)
+}
+
+/// Each mount's offset from end B, the first's then its copies' in their
+/// order, and the distance the first's `repeat` lists.
+fn set_from_end_b(doc: &Document<MockKernel>) -> (Vec<f64>, Option<f64>) {
+    let answer = query(doc, json!({"query": "build_mounts"}));
+    let mounts = answer["mounts"].as_array().unwrap();
+    let placed = mounts
+        .iter()
+        .map(|m| {
+            assert_eq!(m["mount"]["at"]["from"], "b", "{m}");
+            m["mount"]["at"]["offset"].as_f64().unwrap()
+        })
+        .collect();
+    (placed, mounts[0]["mount"]["repeat"]["distance"].as_f64())
+}
+
+#[test]
+fn a_set_from_end_b_made_as_the_panel_makes_it_stays_on_the_profile() {
+    // The report's values (mitcad#7306): 50 from end B, 9 of them 100 apart
+    // on a profile 1000 long; the mount first, its copies as the set's edit.
+    let (mut doc, made, _) = mounted_from_end_b(50.0);
+    command(
+        &mut doc,
+        json!({"cmd": "build_mount_edit", "component": made.to_string(),
+               "repeat": {"count": 9, "distance": 100}}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    let nine: Vec<f64> = (0..9).map(|k| 50.0 + 100.0 * f64::from(k)).collect();
+    assert_eq!(set_from_end_b(&doc), (nine, Some(100.0)));
+
+    // Fewer, further apart: the same way.
+    command(
+        &mut doc,
+        json!({"cmd": "build_mount_edit", "component": made.to_string(),
+               "repeat": {"count": 3, "distance": 150}}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    assert_eq!(
+        set_from_end_b(&doc),
+        (vec![50.0, 200.0, 350.0], Some(150.0))
+    );
+}
+
+#[test]
+fn a_pattern_from_end_b_towards_end_a_is_a_repeat_of_that_distance() {
+    let (mut doc, made, occurrence) = mounted_from_end_b(300.0);
+    command(
+        &mut doc,
+        json!({"cmd": "build_mount_edit", "component": made.to_string(),
+               "pattern": {"type": "path_pattern",
+                           "objects": {"type": "components", "occurrences": [occurrence]},
+                           "path": {"type": "line", "start": [20.0, 0.0, 1000.0],
+                                    "end": [20.0, 0.0, 0.0]},
+                           "quantity": 3, "distance": 200, "distance_type": "extent"}}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    assert_eq!(
+        set_from_end_b(&doc),
+        (vec![300.0, 400.0, 500.0], Some(100.0))
+    );
+}
+
+#[test]
+fn a_set_stored_with_its_copies_towards_end_b_stays_there_when_edited() {
+    // As a design made before mitcad#7306 has it: 100 apart from end B, the
+    // copies at 200 and 100 from it.
+    let (mut doc, made, _) = mounted_from_end_b(300.0);
+    let answer = command(
+        &mut doc,
+        json!({"cmd": "build_mount_edit", "component": made.to_string(),
+               "repeat": {"count": 3, "distance": 100}}),
+    )
+    .unwrap();
+    for (copy, offset) in answer["copies"].as_array().unwrap()[1..]
+        .iter()
+        .zip([200, 100])
+    {
+        command(
+            &mut doc,
+            json!({"cmd": "build_mount_edit", "component": copy,
+                   "at": {"offset": offset, "from": "b"}}),
+        )
+        .unwrap();
+    }
+    all_ok(&doc);
+
+    // Listed the way it lies, and one more of it goes on that way.
+    assert_eq!(
+        set_from_end_b(&doc),
+        (vec![300.0, 200.0, 100.0], Some(-100.0))
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "build_mount_edit", "component": made.to_string(),
+               "repeat": {"count": 4}}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    assert_eq!(
+        set_from_end_b(&doc),
+        (vec![300.0, 200.0, 100.0, 0.0], Some(-100.0))
+    );
 }

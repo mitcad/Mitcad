@@ -17,6 +17,7 @@
 
 #include "framework/Json.hpp"
 #include "framework/ModelBusyDrop.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -34,7 +35,8 @@ QString runOpenStep(const QString& what, Step&& step) {
     dropWhenModelBusy(what, std::forward<Step>(step));
     return {};
   } catch (const std::exception& error) {
-    qWarning().noquote() << QStringLiteral("Open: %1 stopped by an error: %2").arg(what, modelText(error));
+    qWarning().noquote() << QStringLiteral("Open: %1 stopped by an error: %2")
+                                .arg(what, logname::text(modelText(error)));
     return errorText(error);
   }
 }

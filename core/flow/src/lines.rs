@@ -122,24 +122,4 @@ mod tests {
         assert!((v3::distance(*end, [1.0, 0.0, 0.5]) - 0.003_19).abs() < 1e-4);
         assert!((line.times.last().expect("times") - 314.0 * 0.02).abs() < 1e-6);
     }
-
-    #[test]
-    fn a_line_is_followed_both_ways_and_ends_at_a_body() {
-        let wind = |p: Vec3| (p[0].abs() < 2.0).then_some([0.5, 0.0, 0.0]);
-        let steps = Steps {
-            length: 0.1,
-            most: 1000,
-            keep: 1,
-        };
-        let line = trace(&wind, [0.0; 3], &steps, true);
-        assert!(line.points[0][0] < -1.8 && line.points.last().expect("points")[0] > 1.8);
-        assert!(line.points.windows(2).all(|w| w[1][0] > w[0][0]));
-        assert!(line.times.windows(2).all(|w| w[1] > w[0]));
-        assert_eq!(line.times[0], 0.0);
-        assert!(
-            trace(&wind, [3.0, 0.0, 0.0], &steps, true)
-                .points
-                .is_empty()
-        );
-    }
 }

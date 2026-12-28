@@ -72,7 +72,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-library.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-library.XXXXXX") || exit 2
 LIBRARIES_PID=""
 # The process that makes the libraries ends first: it writes into the folder.
 trap 'wait "$LIBRARIES_PID" 2> /dev/null; ui_cleanup; rm -rf "$WORK"' EXIT

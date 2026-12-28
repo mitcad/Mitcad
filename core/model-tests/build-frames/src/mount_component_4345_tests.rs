@@ -34,6 +34,8 @@
 //!
 //! The preview with a setup still to be made reads the frames the component
 //! has as well, as the mount will (mitcad#6095).
+//!
+//! The root is found by its name as by `C0` (mitcad#7157).
 
 use std::collections::BTreeSet;
 
@@ -891,4 +893,51 @@ fn the_setups_preview_is_where_the_mount_puts_a_component_with_another_face() {
         same(&before["holes"][0]["at"], &after["holes"][0]["at"]),
         "{before}\n{after}"
     );
+}
+
+/// `build_mount_setup` of `component` in a design whose plate is in the
+/// root, which is called `root`: the answer or the refusal, and the
+/// document.
+fn root_set_up(root: &str, component: &str) -> (Document<MockKernel>, Result<Value, String>) {
+    let mut doc = design();
+    doc.add_feature(
+        &def(json!({"type": "box", "plane": "xy", "corner": [-20, -20],
+                    "length": 40, "width": 40, "height": 4, "operation": "new_body"})),
+        None,
+    )
+    .unwrap();
+    doc.rename_component(ComponentUid::ROOT, root).unwrap();
+    let (face, hole) = plate_picks(&mut doc, ComponentUid::ROOT);
+    let done = command(
+        &mut doc,
+        json!({"cmd": "build_mount_setup", "component": component,
+               "face": face, "holes": [hole]}),
+    );
+    (doc, done)
+}
+
+#[test]
+fn the_root_is_found_by_its_name_and_by_its_uid() {
+    // By its name as the design was made, by its uid, and by a name given
+    // to it (mitcad#7157: "no component Root").
+    for (root, component) in [("Root", "Root"), ("Root", "C0"), ("Stand", "Stand")] {
+        let (doc, done) = root_set_up(root, component);
+        let done = done.unwrap_or_else(|e| panic!("{component}: {e}"));
+        assert_eq!(done["component"], "C0", "{component}: {done}");
+        assert_eq!(done["holes"].as_array().unwrap().len(), 1, "{done}");
+        // The frame is the root's own.
+        let frame = doc.feature(uid(&done["face"]["feature"])).unwrap();
+        assert_eq!(frame.component, ComponentUid::ROOT, "{component}");
+    }
+    // A name no component has, the root's old one too, is still refused and
+    // changes nothing.
+    for (root, component) in [("Root", "Missing"), ("Stand", "Root")] {
+        let (doc, refused) = root_set_up(root, component);
+        let refused = refused.unwrap_err();
+        assert!(
+            refused.contains(&format!("no component {component}")),
+            "{refused}"
+        );
+        assert_eq!(doc.state().features.len(), 1, "{component}");
+    }
 }

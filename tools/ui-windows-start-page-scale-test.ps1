@@ -9,11 +9,11 @@
 # mitcad-cli makes, put in the recent list by
 # start-page-open-fixture.mitcad-ui, then MitCad on the Start tab with
 # those settings at each scale (QT_SCALE_FACTOR) and layout:
-#   - Floating at 1, at 1.25 in German (the reporter's locale) and at 1.5;
+#   - Floating at 1.25 in German (the reporter's locale);
 #   - Docked at 1.25.
-# Session 0's 1024 x 768 screen is 819 x 614 logical pixels at 1.25 and
-# 683 x 512 at 1.5; the steps make the window 820 x 520 (the driver's
-# smallest), so there it reaches past the screen's edge.
+# The scales 1 and 1.5 are the Linux test's.
+# Session 0's 1024 x 768 screen is 819 x 614 logical pixels at 1.25; the
+# steps make the window 820 x 520 (the driver's smallest).
 # The steps (start-page-scale.mitcad-ui): the page at launch, open-a's
 # card, the design's view drawn (the block's top unlike the background
 # beside it), Home, a repaint of the whole window, the window made smaller
@@ -28,6 +28,10 @@
 #     driver's request (at launch, after Home, after the resize): the Start
 #     page painted and presented, nothing shown left unpainted or not
 #     presented, no opaque widgets over the whole window (mitcad#4349).
+# Session 0, where the ctest runs, never exposes the window, so nothing is
+# painted there: of the last two only the scale and the opaque widgets are
+# checked then, and the PASS line says so. The painting itself is checked by
+# the Linux test and by a run in an interactive Windows session.
 # The VM draws with Mesa: what the reporter's Intel driver showed on the
 # screen is not seen here (the session log's lines above are what a
 # report's log gives).
@@ -154,16 +158,12 @@ $fixture = Join-Path $work 'fixture.ini'
 Copy-Item -Force $settings $fixture
 $env:MITCAD_START_PAGE = '1'
 
-foreach ($run in @(@('floating', '1', ''), @('floating', '1.25', 'de'), @('floating', '1.5', ''),
-                   @('docked', '1.25', ''))) {
+$exposed = $true
+foreach ($run in @(@('floating', '1.25', 'de'), @('docked', '1.25', ''))) {
   $chrome, $scale, $language = $run
   $title = "$chrome at scale $scale"
   Copy-Item -Force $fixture $settings
-  if ($scale -eq '1') {
-    Remove-Item Env:QT_SCALE_FACTOR -ErrorAction SilentlyContinue
-  } else {
-    $env:QT_SCALE_FACTOR = $scale
-  }
+  $env:QT_SCALE_FACTOR = $scale
   $arguments = @("--chrome=$chrome")
   if ($language) {
     # The reporter's system locale too (Qt reads LANG before the user's region).
@@ -176,6 +176,7 @@ foreach ($run in @(@('floating', '1', ''), @('floating', '1.25', 'de'), @('float
   Run-Script "start-page-scale-$chrome-$scale" 'start-page-scale.mitcad-ui' $arguments
   Ui-ExpectLog 'Start page chosen: open open-a.mitcad' "${title}: open-a's card chosen at launch"
   Check-Run $title $scale
+  if ("$(Ui-LogText)".Contains('(the window not exposed, ')) { $exposed = $false }
 }
 
 Remove-Item Env:QT_SCALE_FACTOR -ErrorAction SilentlyContinue
@@ -184,4 +185,8 @@ Remove-Item Env:MITCAD_START_PAGE -ErrorAction SilentlyContinue
 Remove-Item Env:MITCAD_TEST_INPUT -ErrorAction SilentlyContinue
 Remove-Item Env:MITCAD_PROJECTS_DIR -ErrorAction SilentlyContinue
 Ui-StopApp
-Write-Host 'PASS: the Start page drawn and answering at display scales 1, 1.25 and 1.5, Floating and Docked, and the design opened from it drawn'
+if ($exposed) {
+  Write-Host 'PASS: the Start page drawn and answering at the display scale 1.25, Floating and Docked, and the design opened from it drawn'
+} else {
+  Write-Host 'PASS: the Start page in its place and answering at the display scale 1.25, Floating and Docked, and the design opened from it (its painting not checked: this session does not expose the window)'
+}

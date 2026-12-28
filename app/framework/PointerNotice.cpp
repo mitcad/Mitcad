@@ -34,6 +34,7 @@
 #include <QWindow>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "UiSizes.hpp"
 
 namespace mitcad {
@@ -365,7 +366,8 @@ bool PointerNotice::present(const QString& text, NoticeLevel level, const Pointe
     screen = origin.widget->screen();
   }
   if (screen == nullptr) {
-    qDebug().noquote() << QStringLiteral("Pointer notice: none (no room) %1 %2").arg(noticeLevelName(level), text);
+    qDebug().noquote() << QStringLiteral("Pointer notice: none (no room) %1 %2")
+                              .arg(noticeLevelName(level), logname::text(text));
     dismiss();
     return false;
   }
@@ -396,7 +398,8 @@ bool PointerNotice::present(const QString& text, NoticeLevel level, const Pointe
   const std::optional<QRect> place = placePointerNotice(size(), origin.pointer, pointerCursorBox(origin.pointer),
                                                         zone, available, warnings.place);
   if (!place) {
-    qDebug().noquote() << QStringLiteral("Pointer notice: none (no room) %1 %2").arg(noticeLevelName(level), text);
+    qDebug().noquote() << QStringLiteral("Pointer notice: none (no room) %1 %2")
+                              .arg(noticeLevelName(level), logname::text(text));
     dismiss();
     return false;
   }
@@ -416,7 +419,7 @@ bool PointerNotice::present(const QString& text, NoticeLevel level, const Pointe
                               .arg(zone.height());
   }
   qDebug().noquote() << QStringLiteral("Pointer notice: %1 %2 at %3,%4 %5x%6 near %7,%8 (%9, %10 ms)")
-                            .arg(noticeLevelName(level), text)
+                            .arg(noticeLevelName(level), logname::text(text))
                             .arg(place->x())
                             .arg(place->y())
                             .arg(place->width())

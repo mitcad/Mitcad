@@ -23,7 +23,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-home-title-block.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-home-title-block.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_PROJECTS_DIR=$work/projects
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-home-title-block.mitcad-ui
@@ -34,6 +34,7 @@ mkdir -p "$MITCAD_PROJECTS_DIR"
 ui_start_display
 
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   ui_start_app --ui=qt --no-mcp --chrome="$chrome" --open "$work/sheets.mitcad"
   for _ in $(seq 1 600); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break

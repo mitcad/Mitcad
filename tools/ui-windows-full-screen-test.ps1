@@ -10,9 +10,10 @@
 # input scripts as tools/ui-full-screen-test.sh runs them on Linux:
 #   1. full-screen, a fresh profile: F11 and View > Full Screen enter and
 #      leave full screen from a normal window (back at its place and size)
-#      and from a maximized one (maximized again, as the system has it:
-#      session 0 does not maximize the window, which comes back normal
-#      there; capture-window-state); the check mark follows a
+#      and, in an interactive session, from a maximized one (maximized
+#      again). Session 0, where the ctest runs, does not maximize the
+#      window: the script's part 3 would play parts 1 and 2 again there and
+#      is left out, which the test says. The check mark follows a
 #      full screen set on the window itself; a command's panel stays usable
 #      through the change; in full screen the workspace list, Command
 #      Search, the Create drop-down, a sketch palette's drop-down and the
@@ -41,11 +42,29 @@ $env:MITCAD_TEST_STEP_MS = '100'
 
 # Run-Full layout script name: one start of MitCad in the layout running
 # tools/ui-scripts/full-screen<script>.mitcad-ui; the app ends with it.
+$scripts = Join-Path $PSScriptRoot 'ui-scripts'
+$maximizes = (Get-Process -Id $PID).SessionId -ne 0
+if (-not $maximizes) {
+  # Part 3 (from "# 3." to "# 4.") as empty lines, so that the others keep
+  # their line numbers.
+  $part = 0
+  $steps = @(Get-Content -Encoding UTF8 (Join-Path $scripts 'full-screen.mitcad-ui') | ForEach-Object {
+    if ($_ -match '^# ([0-9]+)\. ') { $part = [int]$Matches[1] }
+    if ($part -eq 3) { '' } else { $_ }
+  })
+  if (@($steps | Where-Object { $_ -match '^window-state maximized' }).Count -ne 0 -or $part -lt 4) {
+    Ui-Fail 'the maximized part of full-screen.mitcad-ui was not found'
+  }
+  $scripts = $script:UiOut
+  [IO.File]::WriteAllLines((Join-Path $scripts 'full-screen.mitcad-ui'), [string[]]$steps)
+  Copy-Item -Force (Join-Path $PSScriptRoot 'ui-scripts\full-screen-custom-key.mitcad-ui') $scripts
+  Write-Host 'note: session 0 does not maximize a window: full screen from a maximized one is not checked'
+}
 $script:Runs = 0
 function Run-Full([string]$Layout, [string]$Script, [string]$Name) {
   Write-Host "--- $Name"
   $script:Runs++
-  $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot "ui-scripts/full-screen$Script.mitcad-ui"
+  $env:MITCAD_TEST_INPUT = Join-Path $scripts "full-screen$Script.mitcad-ui"
   Ui-StartApp ("full-screen-$($script:Runs)-$Layout") @('--ui=qt', '--no-mcp', "--chrome=$Layout")
   $null = $script:UiProcess.Handle
   if (-not $script:UiProcess.WaitForExit(180000)) { Ui-Fail "$($Name): the full screen driver timed out" }
@@ -68,7 +87,8 @@ function Run-Full([string]$Layout, [string]$Script, [string]$Name) {
 
 foreach ($layout in @('floating', 'docked')) {
   Set-Content -Encoding ascii $ini @('[shortcuts]')
-  Run-Full $layout '' "$($layout): F11 and View > Full Screen from a normal and a maximized window"
+  $from = if ($maximizes) { 'a normal and a maximized window' } else { 'a normal window' }
+  Run-Full $layout '' "$($layout): F11 and View > Full Screen from $from"
   Set-Content -Encoding ascii $ini @('[shortcuts]', 'view.toolbar_panel=F11')
   Run-Full $layout '-custom-key' "$($layout): F11 kept as the user's Toolbar Panel key"
 }

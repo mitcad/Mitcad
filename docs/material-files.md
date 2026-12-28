@@ -7,7 +7,9 @@ the Materials window's **Export…** and **Import…**, the commands
 The bundled material dataset is kept in the same JSON format
 ([third_party/material-properties](../third_party/material-properties/README.md)),
 and so are MitCad's own woods and panels beside it
-(`core/model-leaves/data/wood_materials.json`, [below](#the-woods-and-panels));
+(`core/model-leaves/data/wood_materials.json`, [below](#the-woods-and-panels))
+and MitCad's European grades (`core/model-leaves/data/european_materials.json`,
+[below](#the-european-grades));
 the entries' thermal conductivities, specific heats and the other values
 the dataset lacks are MitCad's own, kept beside them
 ([below](#thermal-conductivities), [below](#mitcads-own-values)).
@@ -56,6 +58,9 @@ temperatures in the unit the user prefers.
 | `rubber_shore_a` | | The Shore A hardness, 20 to 95, for a rough estimate. |
 | `rubber_bulk_modulus` | stress | The bulk modulus, above the shear modulus. |
 | `rubber_max_stretch` | | The largest stretch the constants hold for, above 1. |
+| `machining_group` | | What it cuts like in CAM (mitcad#7215): a cutting group's word, `steel_1040`, `aluminium_6061`, ... ([the list](../core/model-api/src/reference/manufacturing.md#cam-the-stock-is-a-material-of-the-design)). Another word makes the material an error. |
+| `machining_carbide_vc`, `machining_hss_vc`, `machining_carbide_drill_vc`, `machining_hss_drill_vc`, `machining_tap_vc` | | Its own cutting speeds, over its group's, always in m/min: carbide and HSS mills, carbide and HSS drills, taps. Above 0. |
+| `machining_carbide_fz10`, `machining_hss_fz10`, `machining_carbide_drill_f10`, `machining_hss_drill_f10` | | Its own chip loads (mm per tooth) and drill feeds (mm per turn) at a 10 mm tool, always in mm. Above 0. |
 
 A value that is not given is left out (JSON) or empty (CSV), never 0.
 The printing values are the material's print settings, the same values as
@@ -189,6 +194,11 @@ pairs in CSV, `1000 324; 1000000 180`. `endurance_limit` is the stress under
 which the specimen never breaks; without one the curve goes on falling. A
 fatigue study counts with both.
 
+Give the curve of the mean, the one half of the specimens reach: the study's
+Reliability lowers it from there. For a design curve that already has a margin
+choose 50 % in Fatigue Settings, or the margin counts twice (19 % too low with
+99 %).
+
 The bundled dataset gives neither. A fatigue study estimates a steel's curve
 from its tensile strength and says so; the estimate is never written into the
 material.
@@ -218,8 +228,8 @@ contribution; each value was checked against the public source its
 does not give is left out (no Young's modulus for the panels, no other
 property for any of them; mitcad#5713 added the panels' moduli and the
 thermal values from other public sources, [below](#mitcads-own-values)).
-The values are typical: the application says
-so, to be checked against the supplier's data.
+The values are typical ones; the application says
+to check them against the supplier's data.
 
 | Id | Name | Density | Young's modulus | Source |
 |---|---|---|---|---|
@@ -390,6 +400,57 @@ the others come from these files. No entry has a stress–strain curve: no
 public source found publishes one for these materials, and none is made
 up.
 
+## The European grades
+
+The third part of the bundled dataset (mitcad#7235): 56 materials as they are
+ordered in Europe, `core/model-leaves/data/european_materials.json`, MitCad's
+own data under MIT, compiled into the model
+(`core/model-leaves/src/european_materials.rs`).
+
+| Entries | Grades |
+|---|---|
+| `en_steel/…` | S235JR, S275JR, S355J2, S355MC, S420MC, S500MC, S700MC, DC01, DX51D+Z, P235GH, P265GH, C15E, C45 +N, C45 +QT, 42CrMo4 +QT, 34CrNiMo6 +QT, 16MnCr5, 11SMnPb30 |
+| `en_stainless/…` | 1.4301, 1.4307, 1.4401, 1.4404, 1.4571, 1.4016, 1.4462 |
+| `en_castiron/…` | EN-GJL-200, EN-GJL-250, EN-GJS-400-15, EN-GJS-500-7 |
+| `en_aluminum/…` | EN AW-1050A H14, EN AW-5754 H22, EN AW-5083 H111, EN AW-6060 T66, EN AW-6082 T6, EN AW-7075 T651, EN AC-42100 T6 |
+| `en_copper/…` | Cu-ETP R250, CuZn39Pb3 R430, CuZn37 R350, CuSn8 R450, CuSn12-C |
+| `en_plastic/…` (General Plastic) | POM-C, PA6, PA66, PA66-GF30, PE-HD, PE-UHMW, PP-H, PVC-U, PTFE, PEEK, PMMA, PC, PET |
+| `en_timber/…` (Wood, along the grain) | C24, GL24h |
+
+The file's `materials` are in the format above, each `reference` naming the
+grade with its number and what its strengths are (`Hot rolled; least
+strengths, up to 16 mm thick`), which a material made from the entry keeps and
+an export writes. What the format has no fields for stands beside them:
+
+- `sources`: the publisher, document, edition or date and address, by a short key.
+- `details`, by entry id: `look` (its appearance in the appearance library),
+  `names` (the other names a search finds it by: the number, older names and the
+  usual American counterpart, which lends no value), `values` and `missing`.
+- `values`, by property: the `source`'s key and the value's `kind`, `minimum`
+  (the least one a standard or maker promises), `typical` or `characteristic` (a
+  timber's: 95 of 100 pieces have more); `of` (`thickness` or `diameter`), `from` and
+  `to`, the sizes in mm it holds for; `gauge`, an elongation's gauge length (`A`,
+  `A80`, `A50`).
+- `missing`: the properties no public source gives for the grade. None is
+  computed, guessed or taken from a similar grade.
+
+The values, their sources, what they hold for and why some are missing:
+[material-values.md](material-values.md#european-grades-mitcad7235). Tests check
+that each entry gives or lists each property and each value has its source
+(`european_materials.rs`), and that every value is one its family can have
+(`material_values_tests.rs`).
+
+The grades can be listed by region: European, or American (the third-party
+dataset's metals). The printing materials, woods and panels are of no region.
+The built-in materials keep their values, and a material made from an entry of
+any part stays as it was made.
+
+**Licence policy** ([development.md](development.md#licence-policy)): the file
+holds single published figures, each credited to its source. No text, table
+layout or picture of a source is copied and no standard's text is quoted; the
+sources are makers' and stockholders' data sheets, associations' and research
+publications anyone can read. A maker is named only in the list of sources.
+
 ## The built-in materials' values
 
 Each built-in material takes the properties and the source of an entry
@@ -404,7 +465,15 @@ built-in woods and panels do; it keeps its id, name, look and density:
 | Aluminum | `aluminum/6061/t6` |
 | Titanium | `titanium/ti-6al-4v/grade_5` |
 | ABS Plastic, PLA Plastic, Nylon, Polycarbonate | `3dprinting/abs/default`, `pla`, `nylon`, `polycarbonate` |
-| Copper, Brass, Glass, Water, Resin - Standard | MitCad's own entries of their ids (`core/model-leaves/data/built_in_materials.json`): C11000 copper, C26000 brass, soda-lime float glass, water at 20 °C, a standard photopolymer resin |
+| Alloy Steel 4140 | `lowalloysteel/aisi_4140/annealed` |
+| Stainless Steel 316 | `stainlesssteel/aisi_316/default` |
+| Aluminum 7075 | `aluminum/7075/t6` |
+| Copper, Brass, Glass, Water, Resin - Standard, Steel 1040, POM | MitCad's own entries of their ids (`core/model-leaves/data/built_in_materials.json`): C11000 copper, C26000 brass, soda-lime float glass, water at 20 °C, a standard photopolymer resin, AISI 1040 carbon steel, acetal copolymer (POM-C) |
+| Carbon Fiber, Wood - Balsa, Wood - Spruce | MitCad's own entries of their ids too (mitcad#7196): typical densities, 1.6, 0.16 and 0.45 g/cm³, round figures that no published source is cited for, and for the woods the thermal values of wood in general |
+
+Steel 1040, Alloy Steel 4140, Stainless Steel 316, Aluminum 7075 and POM are
+built in since mitcad#7215, so that what the CAM has speeds for is there for
+bodies too. A design's own material of one of these names opens as it was.
 
 The densities stay the built-ins' where the entry's differs only by its
 rounding (the dataset gives lb/in³ to three decimals). Titanium's changed
@@ -421,6 +490,12 @@ the spread of the material family.
 Every built-in material has Young's modulus, Poisson's ratio, the thermal
 conductivity, the thermal expansion and the specific heat, except where no
 public source gives one: Water (a liquid: no Young's modulus or Poisson's
-ratio, and only a volumetric expansion), Resin - Standard's and Wood -
+ratio, and only a volumetric expansion), Resin - Standard's, POM's and Wood -
 Pine's Poisson's ratio, and Plywood - birch's and MDF - raw's Poisson's
-ratio, thermal expansion and specific heat.
+ratio, thermal expansion and specific heat. Carbon Fiber has only its
+density, and Wood - Balsa and Wood - Spruce have no Young's modulus,
+Poisson's ratio or thermal conductivity: give a copy the values of your
+material for a study.
+
+What each one cuts like is in `core/model-leaves/data/machining.json`, by its
+alloy ([cam.md](cam.md#what-a-material-cuts-like)).

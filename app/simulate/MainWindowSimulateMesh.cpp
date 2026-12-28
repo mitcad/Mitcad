@@ -17,6 +17,7 @@
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/TestSync.hpp"
+#include "../mcp/LogNames.hpp"
 #include "MeshCountText.hpp"
 #include "MeshingText.hpp"
 #include "SimulationUnits.hpp"
@@ -58,10 +59,11 @@ QString gigabytes(double bytes) {
 // about how many elements it will make, and what the worker brought back.
 struct MainWindow::SimulationMeshRun {
   QString study;
-  simulate::MeshSize size;
+  double elements = 0.0;
   std::optional<rust::Box<SimulationMeshing>> prepared;
   QByteArray answer;
   QString error;
+  std::function<void()> cancelCount; // of the estimate counted beside it
 
   // How far it is, by the model; empty when the study's mesh is taken as it
   // is.
@@ -79,6 +81,7 @@ struct MainWindow::SimulationMeshEstimateRun {
   QByteArray answered;
   QJsonObject answer; // empty with `refused`: why there is none
   QString refused;
+  std::function<void()> cancel; // of the count that runs
 };
 
 void MainWindow::registerSimulateMeshCommands() {
@@ -110,22 +113,31 @@ void MainWindow::generateSimulationMesh(const QString& study) {
   try {
     run->prepared.emplace(idleDocument().prepare_simulation_mesh(rustStr(compactJson(command))));
   } catch (const std::exception& e) {
-    qInfo().noquote() << QStringLiteral("Simulation mesh of %1 refused: %2").arg(study, modelText(e));
+    qInfo().noquote() << QStringLiteral("Simulation mesh of %1 refused: %2").arg(study, logname::text(modelText(e)));
     showStatus(errorText(e), NoticeLevel::Error);
     return;
   }
   m_simulationMeshing = run;
-  updateActions();
+  m_simulationMeshStudy = study;
+  m_simulationMeshOf = {study, simulationIdentity(study)};
+  m_simulationMeshCanceling = false;
+  updateActions(); // Solve is its Cancel Solve (mitcad#6426)
   qInfo().noquote() << QStringLiteral("Simulation mesh of %1 started").arg(study);
-  // What the bodies' volume alone needs is known at once; the estimate,
-  // which reads their surfaces too, takes its place when it comes.
+  // About how many elements the bodies' volume takes is known at once; the
+  // estimate, which reads their surfaces too, takes its place when it comes.
   const QJsonObject first = run->progress();
-  run->size = {first.value(QStringLiteral("least_elements")).toDouble(), true};
-  showStatus(simulate::meshingText(study, run->size, first), NoticeLevel::Progress);
+  run->elements = first.value(QStringLiteral("about_elements")).toDouble();
+  // Cancel beside the progress (mitcad#6426).
+  showSimulationProgress(simulate::meshingText(study, run->elements, first), SimulationWork::Solve);
   auto* timer = new QTimer(this);
   timer->setInterval(250);
   connect(timer, &QTimer::timeout, this, [this, run] {
-    showStatus(simulate::meshingText(run->study, run->size, run->progress()), NoticeLevel::Progress);
+    if (m_simulationMeshing != run) {
+      return; // let go with its design (detachSimulationWork)
+    }
+    showSimulationProgress(simulate::meshingText(simulationWorkName(m_simulationMeshStudy, m_simulationMeshOf),
+                                                 run->elements, run->progress()),
+                           SimulationWork::Solve);
   });
   QThread* thread = QThread::create([run] {
     try {
@@ -136,17 +148,29 @@ void MainWindow::generateSimulationMesh(const QString& study) {
     }
   });
   thread->setObjectName(QStringLiteral("simulation mesh"));
+  keepSimulationThread(thread); // waited for when the window closes (mitcad#6426)
   connect(thread, &QThread::finished, this, [this, run, thread, timer] {
     timer->stop();
     timer->deleteLater();
     thread->deleteLater();
+    if (m_simulationMeshing != run) { // its design closed before it stopped
+      qInfo().noquote() << QStringLiteral("Simulation mesh of %1 ended after its design closed").arg(run->study);
+      return;
+    }
+    const bool gone = m_simulationMeshStudy.isEmpty(); // its study was deleted (mitcad#7414)
+    run->study = gone ? m_simulationMeshOf.name : m_simulationMeshStudy;
     m_simulationMeshing.reset();
+    m_simulationMeshStudy.clear();
+    m_simulationMeshCanceling = false;
     m_simulationMeshedKnown.clear(); // Show Mesh has something to show now
     updateActions();
     if (!run->error.isEmpty()) {
-      const bool cancelled = run->error.endsWith(QStringLiteral("the analysis was cancelled"));
-      qInfo().noquote() << QStringLiteral("Simulation mesh of %1 stopped: %2").arg(run->study, run->error);
-      showStatus(cancelled ? tr("Meshing %1 was canceled.").arg(run->study) : userText(run->error),
+      const bool cancelled = run->error.endsWith(QStringLiteral("the analysis was canceled"));
+      qInfo().noquote() << QStringLiteral("Simulation mesh of %1 stopped: %2")
+                               .arg(run->study, logname::text(run->error));
+      // A meshing stopped keeps no mesh; one made before stays (mitcad#6426).
+      showStatus(cancelled ? tr("Meshing %1 was canceled: no new mesh is kept.").arg(run->study)
+                           : userText(run->error),
                  cancelled ? NoticeLevel::Information : NoticeLevel::Error);
       return;
     }
@@ -157,9 +181,17 @@ void MainWindow::generateSimulationMesh(const QString& study) {
                              .arg(elements)
                              .arg(answer.value(QStringLiteral("from_cache")).toBool() ? QStringLiteral("as it was")
                                                                                      : QStringLiteral("meshed"));
+    if (gone) {
+      showStatus(tr("%1 was deleted meanwhile: Undo brings it back with its mesh.").arg(run->study),
+                 NoticeLevel::Information);
+      return;
+    }
     showStatus(simulate::meshedText(run->study, elements), NoticeLevel::Success);
     // Shown at once, unless the user went on to something else meanwhile.
     if (m_mode == Mode::Idle && !m_session && run->study == simulationStudy()) {
+      if (showMeshHides()) {
+        clearSimulationShown(); // the mesh before this one; the command is Show Mesh again
+      }
       if (const CommandDef* def = m_registry->find(QStringLiteral("simulate.show_mesh"))) {
         startFeatureCommand(*def, QString(), QJsonObject());
       }
@@ -171,30 +203,40 @@ void MainWindow::generateSimulationMesh(const QString& study) {
     return;
   }
   // The meshing runs meanwhile, and does not wait for the answer.
-  countSimulationElements(
+  run->cancelCount = countSimulationElements(
       compactJson(QJsonObject{{QStringLiteral("study"), study}}),
       [run](const QJsonObject& answer, const QString& refused) {
+        run->cancelCount = nullptr;
         if (!refused.isEmpty()) {
-          qInfo().noquote() << QStringLiteral("Simulation mesh of %1 not estimated: %2").arg(run->study, refused);
+          qInfo().noquote() << QStringLiteral("Simulation mesh of %1 not estimated: %2")
+                                   .arg(run->study, logname::text(refused));
           return;
         }
         qInfo().noquote() << QStringLiteral("Simulation mesh of %1: %2 elements estimated")
                                  .arg(run->study)
                                  .arg(answer.value(QStringLiteral("elements")).toInteger());
-        // Fewer than the volume needs when a body could not be counted.
-        const double elements = answer.value(QStringLiteral("elements")).toDouble();
-        if (elements >= run->size.elements) {
-          run->size = {elements, answer.value(QStringLiteral("at_least")).toBool()};
+        // A body that could not be counted is missing from it: the volume's
+        // number stays then.
+        const QJsonArray bodies = answer.value(QStringLiteral("bodies")).toArray();
+        for (const QJsonValue& body : bodies) {
+          if (!str(body.toObject(), "refused").isEmpty()) {
+            return;
+          }
         }
+        run->elements = answer.value(QStringLiteral("elements")).toDouble();
       });
 }
 
 bool MainWindow::cancelSimulationMeshing() {
-  if (!m_simulationMeshing) {
+  if (!m_simulationMeshing || m_simulationMeshCanceling) {
     return false;
   }
+  m_simulationMeshCanceling = true; // Cancel Solve disabled until it stops (mitcad#6426)
   qInfo().noquote() << QStringLiteral("Simulation mesh of %1 cancelling").arg(m_simulationMeshing->study);
   (*m_simulationMeshing->prepared)->cancel();
+  if (m_simulationMeshing->cancelCount) {
+    m_simulationMeshing->cancelCount();
+  }
   return true;
 }
 
@@ -216,7 +258,8 @@ bool MainWindow::simulationTabStudyMeshed() {
                    .value(QStringLiteral("meshed"))
                    .toBool();
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation mesh of %1 not read: %2").arg(study, errorText(e));
+      qWarning().noquote() << QStringLiteral("Simulation mesh of %1 not read: %2")
+                                  .arg(study, logname::text(errorText(e)));
     }
   }
   m_simulationMeshedKnown.insert(study, meshed);
@@ -247,7 +290,10 @@ void MainWindow::askSimulationMeshEstimate(const QString& study, const QJsonObje
 }
 
 void MainWindow::dropSimulationMeshEstimate() {
-  // A count that runs ends by itself, and its answer is nobody's.
+  // A count that runs is stopped, and its answer is nobody's.
+  if (m_simulationMeshEstimate && m_simulationMeshEstimate->cancel) {
+    m_simulationMeshEstimate->cancel();
+  }
   m_simulationMeshEstimate.reset();
 }
 
@@ -263,6 +309,7 @@ void MainWindow::countSimulationMesh() {
   const QByteArray asked = run->asked;
   const auto done = [this, run, asked](const QJsonObject& answer, const QString& refused) {
     run->running = false;
+    run->cancel = nullptr;
     run->answered = asked;
     run->answer = answer;
     run->refused = refused;
@@ -279,16 +326,16 @@ void MainWindow::countSimulationMesh() {
                                     .arg(answer.value(QStringLiteral("elements")).toInteger())
                                     .arg(answer.value(QStringLiteral("fits")).toBool() ? QStringLiteral("fits")
                                                                                        : QStringLiteral("too large"))
-                              : QStringLiteral("Simulation mesh estimate refused: %1").arg(refused));
+                              : QStringLiteral("Simulation mesh estimate refused: %1").arg(logname::text(refused)));
     if (m_session && m_session->def().id == kMeshSettings) {
       m_session->refreshInputs();
     }
   };
   run->running = true;
-  countSimulationElements(asked, done);
+  run->cancel = countSimulationElements(asked, done);
 }
 
-void MainWindow::countSimulationElements(
+std::function<void()> MainWindow::countSimulationElements(
     const QByteArray& request, const std::function<void(const QJsonObject& answer, const QString& refused)>& done) {
   struct Count {
     std::optional<rust::Box<SimulationMeshEstimate>> prepared;
@@ -300,7 +347,7 @@ void MainWindow::countSimulationElements(
     count->prepared.emplace(idleDocument().prepare_simulation_mesh_estimate(rustStr(request)));
   } catch (const std::exception& e) {
     done(QJsonObject(), errorText(e));
-    return;
+    return {};
   }
   QThread* thread = QThread::create([count] {
     try {
@@ -311,11 +358,13 @@ void MainWindow::countSimulationElements(
     }
   });
   thread->setObjectName(QStringLiteral("simulation mesh estimate"));
+  keepSimulationThread(thread);
   connect(thread, &QThread::finished, this, [thread, count, done] {
     thread->deleteLater();
     done(QJsonDocument::fromJson(count->answer).object(), count->error.isEmpty() ? QString() : userText(count->error));
   });
   thread->start();
+  return [count] { (*count->prepared)->cancel(); };
 }
 
 InputDef MainWindow::simulationMeshEstimateInput() {

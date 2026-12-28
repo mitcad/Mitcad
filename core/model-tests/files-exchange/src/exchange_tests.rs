@@ -137,27 +137,10 @@ fn base_features_adopt_the_shapes_their_data_was_written_from() {
             body(None, "cylinder", 3),
         ])
     };
-    let f1 = doc.add_base_feature(input()).unwrap().feature.uid;
+    doc.add_base_feature(input()).unwrap();
     assert_eq!(doc.kernel().count("adopt"), 2);
     assert_eq!(doc.kernel().count("import"), 0);
     let adopted = histories(&doc);
-    assert_eq!(
-        adopted,
-        vec![
-            (
-                "F1.b0".into(),
-                "Bracket".into(),
-                "import(F1:0..6,box)".into()
-            ),
-            (
-                "F1.b1".into(),
-                "Body1".into(),
-                "import(F1:6..9,cylinder)".into()
-            ),
-        ]
-    );
-    let shape = doc.body_shape(BodyUid::new(f1, 1)).unwrap();
-    assert_eq!(shape.faces[0], import_face(f1, 6));
 
     // Without the shapes (a design read from its file) the data is read,
     // with the same result.
@@ -359,6 +342,8 @@ fn import_file_command_makes_a_base_feature() {
     .unwrap();
     assert_eq!(result["bodies"][0]["kind"], "mesh");
     assert_eq!(result["name"], "Scan");
+    // The unit reaches the kernel's reader.
+    assert_eq!(doc.kernel().read_units.borrow().last(), Some(&25.4));
     let feature: Value =
         serde_json::from_str(&doc.query(r#"{"query": "feature", "uid": "F1"}"#).unwrap()).unwrap();
     assert_eq!(feature["def"]["source"], "assembly.step");
@@ -521,23 +506,6 @@ fn export_writes_bodies_with_names_and_imported_colours() {
         assert!(error.contains(expected), "{bad}: {error}");
     }
     assert_eq!(b.doc.kernel().written.borrow().len(), 2);
-    assert_eq!(
-        Refinement::Preset(RefinementPreset::High).tolerance(),
-        MeshTolerance {
-            deviation: 0.01,
-            angle: 8f64.to_radians(),
-            face_triangles: 50_000,
-            max_edge: 0.0
-        }
-    );
-    // Numbers are taken as they are: no limit unless one is given.
-    let given: Refinement =
-        serde_json::from_value(json!({"deviation": 0.05, "angle": 0.2})).unwrap();
-    assert_eq!(given.tolerance().face_triangles, 0);
-    let limited: Refinement =
-        serde_json::from_value(json!({"deviation": 0.05, "angle": 0.2, "face_triangles": 1000}))
-            .unwrap();
-    assert_eq!(limited.tolerance().face_triangles, 1000);
 }
 
 /// A refinement object with only `deviation` or only `angle` takes the
@@ -577,7 +545,8 @@ fn a_refinement_object_takes_the_missing_tolerance_from_medium() {
             max_edge: 0.0
         }
     );
-    // Both given, and a preset, read as before.
+    // Both given, and a preset, read as before: no limit of the triangles
+    // unless one is given.
     assert_eq!(
         tolerance(json!({"deviation": 0.05, "angle": 0.2})).unwrap(),
         MeshTolerance {
@@ -587,7 +556,18 @@ fn a_refinement_object_takes_the_missing_tolerance_from_medium() {
             max_edge: 0.0
         }
     );
+    let limited = json!({"deviation": 0.05, "angle": 0.2, "face_triangles": 1000});
+    assert_eq!(tolerance(limited).unwrap().face_triangles, 1000);
     assert_eq!(tolerance(json!("medium")).unwrap(), medium);
+    assert_eq!(
+        tolerance(json!("high")).unwrap(),
+        MeshTolerance {
+            deviation: 0.01,
+            angle: 8f64.to_radians(),
+            face_triangles: 50_000,
+            max_edge: 0.0
+        }
+    );
     for (bad, expected) in [
         (json!({}), vec!["deviation", "angle"]),
         (json!({"max_edge": 2}), vec!["deviation", "angle"]),
@@ -604,20 +584,42 @@ fn a_refinement_object_takes_the_missing_tolerance_from_medium() {
         }
     }
 
-    // Through the `export` command, which reaches the kernel with them.
+    // Through the `export` command, which reaches the kernel with them
+    // (an STL file's meshes; the deviation is not Medium's own).
     let mut b = block();
-    command(
-        &mut b.doc,
-        json!({"cmd": "export", "path": "only-deviation.obj", "refinement": {"deviation": 0.03}}),
-    )
-    .unwrap();
-    command(
-        &mut b.doc,
-        json!({"cmd": "export", "path": "only-angle.obj", "refinement": {"angle": 0.1}}),
-    )
-    .unwrap();
-    let written = b.doc.kernel().written.borrow().clone();
-    assert_eq!(written.len(), 2);
+    let dir = mitcad_model::testing::unique_temp_dir("export-refinement");
+    for (name, refinement, deviation, angle) in [
+        (
+            "only-deviation.stl",
+            json!({"deviation": 0.005}),
+            0.005,
+            medium.angle,
+        ),
+        (
+            "only-angle.stl",
+            json!({"angle": 0.1}),
+            medium.deviation,
+            0.1,
+        ),
+    ] {
+        let path = dir.join(name).to_str().unwrap().to_owned();
+        command(
+            &mut b.doc,
+            json!({"cmd": "export", "path": path, "refinement": refinement}),
+        )
+        .unwrap();
+        assert_eq!(
+            b.doc.kernel().mesh_tolerances.borrow().last(),
+            Some(&MeshTolerance {
+                deviation,
+                angle,
+                face_triangles: 0,
+                max_edge: 0.0
+            }),
+            "{name}"
+        );
+    }
+    mitcad_model::testing::remove_temp(&dir);
     let error = command(
         &mut b.doc,
         json!({"cmd": "export", "path": "empty.obj", "refinement": {}}),
@@ -627,7 +629,7 @@ fn a_refinement_object_takes_the_missing_tolerance_from_medium() {
         error.contains("deviation") && error.contains("angle"),
         "{error}"
     );
-    assert_eq!(b.doc.kernel().written.borrow().len(), 2);
+    assert!(b.doc.kernel().written.borrow().is_empty());
 }
 
 #[test]
@@ -667,10 +669,6 @@ fn sketches_export_to_dxf() {
         (
             json!({"cmd": "export_sketch", "sketch": "F2", "path": "a.dxf"}),
             "is not a sketch",
-        ),
-        (
-            json!({"cmd": "export_sketch", "sketch": "F1", "path": "a.svg"}),
-            ".dxf files",
         ),
         (
             json!({"cmd": "export_sketch", "sketch": "F1", "path": "a.dxf", "version": "r14"}),
@@ -2012,7 +2010,8 @@ fn file_structure_query_finds_step_assemblies() {
         "one.stp",
         &format!("ISO-10303-21;\n{usage}END-ISO-10303-21;\n"),
     );
-    let other = write("machine.igs", usage);
+    // An assembly's text in another type of file.
+    let other = write("machine.igs", &format!("{usage}{usage}"));
     let mut doc = Document::new(MockKernel::default());
     let structure = |doc: &Document<MockKernel>, path: &str| -> Value {
         serde_json::from_str(

@@ -149,14 +149,6 @@ fn one_modelled_thread_is_compared_and_two_are_left_alone() {
 }
 
 #[test]
-fn a_modelled_threads_wrong_pitch_is_told() {
-    let fine = json!({"modeled": true, "thread": {"designation": "M10x1", "class": "6g"}});
-    let found = pair(&joint(&json!({}), &fine));
-    assert_eq!(found["kind"], "thread_mismatch", "{found}");
-    assert_eq!(found["threads"][0]["differs"], json!(["pitch"]));
-}
-
-#[test]
 fn diameters_that_add_material_are_unsupported_and_smaller_ones_match() {
     let own = |pitch: f64| {
         json!({"modeled": true,

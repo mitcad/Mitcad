@@ -40,7 +40,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use super::copy::CopySource;
+use super::copy::{CopySource, DrawnOn};
 use super::{ComponentCopy, Document, ModelError, invalid};
 use crate::assembly::Assembly;
 use crate::features::FeatureDef;
@@ -184,6 +184,7 @@ impl<K: Kernel> Document<K> {
                 &HashMap::new(),
                 &shared,
                 &[],
+                DrawnOn::Copied,
             )?;
             state.note_copied_within(&source_state, &source_path, into, &shared, &copy, maps);
             let label = format!("Copy into {}", state.assembly.name(into));
@@ -350,16 +351,20 @@ impl<K: Kernel> Document<K> {
                     }
                     Read::BodyIn(c, _, _) | Read::BodiesIn(c, _) => reach.note(f.uid, Some(*c)),
                     // (Not those that cancel out of its links' transforms.)
-                    Read::Placement(o, _) if cancelling.contains(o) => {}
-                    Read::Placement(o, _) => reach.note(f.uid, a.occurrence(*o).map(|o| o.parent)),
+                    Read::Placement(o, _) | Read::Available(o, _) if cancelling.contains(o) => {}
+                    Read::Placement(o, _) | Read::Available(o, _) => {
+                        reach.note(f.uid, a.occurrence(*o).map(|o| o.parent));
+                    }
                     Read::Flexed(..)
                     | Read::Assembly(_)
+                    | Read::Structure(_)
+                    | Read::RigidGroups(..)
                     | Read::InPosition(..)
                     | Read::PositionProblem(..)
                     | Read::CutScope(..) => reach.read_around(f.uid),
                     Read::Param(..)
                     | Read::Formula(..)
-                    | Read::JoinTolerance(_)
+                    | Read::JoinTolerance(..)
                     | Read::Source(..)
                     | Read::PrintLayer(_)
                     | Read::Gravity(_)
@@ -380,10 +385,10 @@ impl<K: Kernel> Document<K> {
 /// (mitcad#5053): those on the part of a link's source path and target
 /// path (the stored one and the one it resolves to) that both share from
 /// the root, `T = placement(target)⁻¹ · placement(source)` (`links.rs`).
-/// The evaluation reads their placements as it reads the others' (so that
-/// the recompute cache sees an occurrence of the paths go), but the
-/// result does not depend on them. An occurrence that a link passes
-/// through after the shared part is not among them.
+/// The evaluation reads that they are there (`Read::Available`, so that
+/// the recompute cache sees an occurrence of the paths go), not where. An
+/// occurrence that a link passes through after the shared part is not
+/// among them.
 pub(super) fn cancelling_placements(
     a: &Assembly,
     def: &FeatureDef,

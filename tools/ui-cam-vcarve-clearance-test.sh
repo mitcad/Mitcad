@@ -62,5 +62,7 @@ clearance() {
 }
 
 clearance "Floating" --chrome=floating
-clearance "Docked" --chrome=docked
+if ui_layout_part docked; then
+  clearance "Docked" --chrome=docked
+fi
 ui_finish 'UI V-Carve Clearance: the V-Carve panel adds, keeps and deletes its clearance tools'

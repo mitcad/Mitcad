@@ -119,8 +119,7 @@ conversion on meshes built there, the feature on the mock kernel),
 rounded corners and a slot through it, arcs that would reach across a
 wall), `cli.f3d_reported_enclosure_meshes` (a reported design's converted
 meshes: the analytic one with rounded corners and slots has the file's
-faces), `cli.mesh_convert` and
-`cli.mesh_convert_reopen` (`tools/cli/tests/mesh_convert.json`: an STL
+faces), `cli.mesh_convert` (`tools/cli/tests/mesh_convert.json`: an STL
 file's plate through the OCCT kernel), the `.solidcraft` test design
 `mesh-convert` (`cli.import_solidcraft`) and `solidcraft::tests`
 (`core.import`).
@@ -302,28 +301,6 @@ dimple written to a 3MF file and to an STL file, each read back and
 converted at the defaults (0.01 mm, 0.5 degrees) into a valid closed
 solid with the design's volume and box; the 3MF mesh with its upward
 triangles taken away is refused as open, in words, and stays as it was.
-`cli.mesh_convert_corpus` (`tools/cli/mesh-convert-corpus-test.py`) runs
-six STL files of OCCT's published test data from `MITCAD_OCCT_TEST_DATA`
-(skipped without it) as a reporter did: each imported, converted at a
-weld of 0.1 mm and exported to STEP; each must convert and export a
-closed shell, or be refused by the conversion with a message in words (no
-ids, numbered faces or points; the kernel's first note is the agents'
-detail only), and the test prints one result line per file.
-`cli.mesh_weld_closed_reported` (`tools/cli/mesh-weld-closed-reported-test.py`)
-runs the five STL files of a report (found by content id under
-`MITCAD_MITCAD_REPORTED`, skipped without them), each closed and manifold
-as read, as Insert Mesh with Convert to solid does: imported in mm,
-converted at 0.01 and 0.1 mm and 0.5 degrees (0.001 mm too where one is
-refused) and merged into one undo step. All five must convert at the
-defaults (two of them are files a nearest-vertex weld opens); a
-conversion must keep the file's volume within twice the weld tolerance
-times its area and its box within twice the tolerance, keep the mesh body
-hidden and come out with one undo; no file may be refused by the weld,
-and any other refusal must be in words. One line per run gives the
-outcome and the stage that refused (weld, orientation, faces, boundary
-build, validity, volume). One of the two, once with one triangle removed
-and once with a closed tent of four triangles on an edge, is refused by
-the weld as open and as not manifold.
 
 ## Import and export
 
@@ -342,8 +319,8 @@ exports by format, then the imports of design files with their history
 
 | Command | Fields | Result |
 |---|---|---|
-| `import_file` | `path` (.step/.stp, .iges/.igs, .brep/.brp, .stl, .obj, .glb/.gltf: [glTF import](#gltf-import), .3mf: [3MF import](#3mf-import), .serp: [.serp import](#serp-import)), `name` (of the feature, optional), `unit_mm` (STL and OBJ: mm per file unit, default 1), `structure` (STEP: `components` default, `base`; [STEP assemblies as components](#step-assemblies-as-components)), `wrap` (into a new component named after the file; default true for STEP, IGES, BRep, glTF and .serp files into a design with content, else false; [Imports into a component of their own](#imports-into-a-component-of-their-own)), `repeated_parts` (bool, default false: Find Repeated Parts on the imported base features in the import's undo step, [Find Repeated Parts](assemblies.md#find-repeated-parts)), `to_origin` (bool, default false: moved so that its box's middle is at the origin in X and Y and its bottom at Z = 0, [Move to origin of an import](#move-to-origin-of-an-import)) | `uid`, `name`, `bodies`: `uid`, `name`, `kind`; `warnings` when empty bodies were left out; a STEP assembly kept also `structure`, `components`, `occurrences`; wrapped also `component`: `uid`, `name`, `occurrence`; with `repeated_parts` also `repeated_parts`; with `to_origin` also `to_origin`: `offset`, `features` |
-| `export` | `path`, `bodies` (uids or names; all at the marker when left out), `visible` (with no `bodies`: only the bodies the design shows, [Export of the visible bodies](#export-of-the-visible-bodies)), `format` (by extension when left out: `step`, `iges`, `stl`, `obj`, `brep`, `3mf`, `usdz`, `urdf`: a ROS 2 package, [URDF](#urdf)), `schema` (`ap214` default, `ap242`), `unit` (STEP, IGES, STL, OBJ, 3MF: `mm` default, `cm`, `m`, `in`, `ft`; [Mesh files](#mesh-files-in-a-unit-with-a-longest-edge)), `refinement` (STL, OBJ, 3MF, USDZ: `low`, `medium` default, `high` or `{"deviation": mm, "angle": radians, "face_triangles": n, "max_edge": mm}`; see [Mesh refinement](#mesh-refinement)), `ascii` (STL), `colors` (body uid or name: sRGB in [0, 1]), `coordinates` (`design` default, `component`, or `{"frame": <coordinate system>}`: [Coordinate System](construction-measure.md#coordinate_system)), `occurrence` (a path), `design_folder` (USDZ: the folder relative texture paths are relative to, the design file's), `dialect` (3MF: the slicer whose print settings go with the bodies, [Print profiles](printing.md#print-profiles)), `on_bed` (3MF, STL, OBJ: on the print bed faces, [Print bed faces](printing.md#print-bed-faces)), `center`, `drop` and `auto_orient` (on the bed, each true by default: [Centered, dropped and oriented on the bed](printing.md#centered-dropped-and-oriented-on-the-bed)), `spacing` (on the bed: mm between neighbouring pieces beyond their brims, 5 default; [Spacing beyond the brims](printing.md#spacing-beyond-the-brims)), `occurrences` (every format, per body: the placements written, [Coordinates and placements of exports](#coordinates-and-placements-of-exports)) and `whole` (3MF: the occurrences sent whole, [Export by occurrences](#export-by-occurrences)), `animation` (USDZ: time-sampled placements, [Animated USDZ](#animated-usdz)), `print_colors` (USDZ: the print colours by height, [Filament changes at print heights](printing.md#filament-changes-at-print-heights)), `print_textures` (3MF, STL: the relief of the bodies' print appearances, false by default; with `design_folder` for images beside the design, [Print appearances](printing.md#print-appearances)) | `path`, `format`, `bodies` (uids); 3MF also `meshes`, `skipped`, and with `dialect` `dialect`, `filaments`, `warnings`, `printed` ([Print profiles](printing.md#print-profiles)), `filament_changes` (the events written); USDZ also `materials`, `skipped`, `warnings`, and with `animation` `animation` (`fps`, `start`, `end`, `frames`, `moved`) |
+| `import_file` | `path` (.step/.stp, .iges/.igs, .brep/.brp, .stl, .obj, .glb/.gltf: [glTF import](#gltf-import), .3mf: [3MF import](#3mf-import), .serp: [.serp import](#serp-import)), `name` (of the feature, optional), `unit_mm` (STL and OBJ: mm per file unit, default 1), `structure` (STEP: `components` default, `base`; [STEP assemblies as components](#step-assemblies-as-components)), `wrap` (into a new component named after the file; default true for STEP, IGES, BRep, glTF and .serp files into a design with content, else false; [Imports into a component of their own](#imports-into-a-component-of-their-own)), `repeated_parts` (bool, default false: Find Repeated Parts on the imported base features in the import's undo step, [Find Repeated Parts](assemblies.md#find-repeated-parts)), `to_origin` (bool, default false: moved so that its box's middle is at the origin in X and Y and its bottom at Z = 0, [Move to origin of an import](#move-to-origin-of-an-import)), `annotations` (STEP AP242, default true: the file's annotations too, [Annotations in STEP AP242 files](#annotations-in-step-ap242-files)) | `uid`, `name`, `bodies`: `uid`, `name`, `kind`; `warnings` when empty bodies were left out; a STEP assembly kept also `structure`, `components`, `occurrences`; wrapped also `component`: `uid`, `name`, `occurrence`; with `repeated_parts` also `repeated_parts`; with `to_origin` also `to_origin`: `offset`, `features`; of a STEP file with annotations also `annotations`: `added`, `names`, `kinds`, `as_notes`, `disagree`, `left_out`, `pictures_only`, `remarks` |
+| `export` | `path`, `bodies` (uids or names; all at the marker when left out), `visible` (with no `bodies`: only the bodies the design shows, [Export of the visible bodies](#export-of-the-visible-bodies)), `format` (by extension when left out: `step`, `iges`, `stl`, `obj`, `brep`, `3mf`, `usdz`, `urdf`: a ROS 2 package, [URDF](#urdf)), `schema` (`ap214` default, `ap242`), `unit` (STEP, IGES, STL, OBJ, 3MF: `mm` default, `cm`, `m`, `in`, `ft`; [Mesh files](#mesh-files-in-a-unit-with-a-longest-edge)), `refinement` (STL, OBJ, 3MF, USDZ: `low`, `medium` default, `high` or `{"deviation": mm, "angle": radians, "face_triangles": n, "max_edge": mm}`; see [Mesh refinement](#mesh-refinement)), `ascii` (STL), `colors` (body uid or name: sRGB in [0, 1]), `coordinates` (`design` default, `component`, or `{"frame": <coordinate system>}`: [Coordinate System](construction-measure.md#coordinate_system)), `occurrence` (a path), `design_folder` (USDZ: the folder relative texture paths are relative to, the design file's), `dialect` (3MF: the slicer whose print settings go with the bodies, [Print profiles](printing.md#print-profiles)), `on_bed` (3MF, STL, OBJ: on the print bed faces, [Print bed faces](printing.md#print-bed-faces)), `center`, `drop` and `auto_orient` (on the bed, each true by default: [Centered, dropped and oriented on the bed](printing.md#centered-dropped-and-oriented-on-the-bed)), `spacing` (on the bed: mm between neighbouring pieces beyond their brims, 5 default; [Spacing beyond the brims](printing.md#spacing-beyond-the-brims)), `occurrences` (every format, per body: the placements written, [Coordinates and placements of exports](#coordinates-and-placements-of-exports)) and `whole` (3MF: the occurrences sent whole, [Export by occurrences](#export-by-occurrences)), `animation` (USDZ: time-sampled placements, [Animated USDZ](#animated-usdz)), `print_colors` (USDZ: the print colours by height, [Filament changes at print heights](printing.md#filament-changes-at-print-heights)), `print_textures` (3MF, STL: the relief of the bodies' print appearances, false by default; with `design_folder` for images beside the design, [Print appearances](printing.md#print-appearances)), `annotations` (STEP AP242: the annotations the design shows, true by default there; true is refused for every other file) and `hidden_annotations` (bool, default false: the hidden ones too; [Annotations in STEP AP242 files](#annotations-in-step-ap242-files)) | `path`, `format`, `bodies` (uids); a STEP AP242 file of a design with annotations also `annotations`: `written`, `names`, `hidden`, `rolled_back`, `broken`, `not_exported`, `not_data`, and `warnings`; 3MF also `meshes`, `skipped`, and with `dialect` `dialect`, `filaments`, `warnings`, `printed` ([Print profiles](printing.md#print-profiles)), `filament_changes` (the events written); USDZ also `materials`, `skipped`, `warnings`, and with `animation` `animation` (`fps`, `start`, `end`, `frames`, `moved`) |
 | `export_sketch` | `sketch` (uid or name; of a shared name the only sketch, [Feature names are not unique](core.md#feature-names-are-not-unique)), `path` (.dxf, or .igs or .iges for the curves as wire geometry, [IGES](sketch-geometry.md#a-sketchs-curves-in-an-iges-file)), `version` (`r2000` default, `r12`), `units` (the file's length unit, `mm`, `in`, … as `set_units` reads them; the design's when left out, [DXF exports](#dxf-exports)), `construction` (bool, default false: also the construction curves and center lines, on the layer `construction`; [DXF exports](#dxf-exports)), `points` (bool, default true: the free-standing points as POINT entities on the layer `POINTS`; [DXF exports](#dxf-exports)) | `path`, `entities`, `units` (the unit written), `construction` (whether construction geometry was written), `points` (whether the points were written); of an IGES file `path`, `format` (`iges`), `curves`, `units`, `construction`, `points` (false) |
 
 - `import_file` adds one base feature: a body per STEP part or solid,
@@ -417,7 +394,8 @@ Instead of a path, it takes the file's bytes in base64 (`data`, at most
 named `filename`, imported and removed, so the base feature's `source`
 and the undo step (`Import ramp.stl`) name the file as the agent sent it.
 
-`name`, `unit_mm` and `wrap` are `import_file`'s, passed on as they are.
+`name`, `unit_mm`, `wrap` and `annotations` are `import_file`'s, passed on as
+they are.
 The formats are `import_file`'s ([Files](#files)); the imports of
 designs with their history are not among them. The answer holds
 `import_file`'s result. Live, the import is one undo step labelled
@@ -489,7 +467,10 @@ the reader `geometry/io` `read_step_structured`, the kernel's
 The query `{"query": "file_structure", "path": "machine.step"}` answers
 `{"assembly": true}` for a STEP file with two assembly usages or more
 (it reads the file as text, without the kernel), so that an application
-can offer the choice first; other files: `false`. It also answers `wrap`,
+can offer the choice first; other files: `false`. It also answers
+`annotations`, whether a STEP file has annotations as data
+([Annotations in STEP AP242
+files](#annotations-in-step-ap242-files)), `wrap`,
 whether `import_file` would wrap the file in a component of its own
 ([Imports into a component of their
 own](#imports-into-a-component-of-their-own)), and `content`, whether the
@@ -1138,9 +1119,21 @@ state the design does not have is refused (`there is no display state
 Review`). See [Display States in renders, drawing views and
 exports](app-and-agents.md#display-states-in-renders-drawing-views-and-exports).
 
-In the application: File › Export's **Visible bodies (n)** for STL and 3MF
-files without plates (`app/COMMANDS.md`, "Export: Visible bodies for STL
-and 3MF"). Through MCP: `model_export` of an STL or a 3MF
+In a STEP file, AP214 or AP242, `visible` leaves the rest out of the
+component tree too ([STEP files of the component
+tree](#step-files-of-the-component-tree)): the file has no component,
+instance or name of a body that is not shown, but for the components a
+shown placement lies in, and a component placed several times is
+instanced at its shown placements only. The unit, the coordinates and
+the annotations are those of any STEP export of the bodies written.
+
+```json
+{"cmd": "export", "path": "body.step", "schema": "ap242", "visible": true}
+```
+
+In the application: File › Export's **Visible bodies (n)** for STEP, STL
+and 3MF files without plates (`app/COMMANDS-3.md`, "Export: Visible bodies
+for STL and 3MF"). Through MCP: `model_export` of an STL or a 3MF
 without `bodies`, `plates`, `plate`, `occurrence`, `occurrences` and
 `whole` sends `"visible": true` (with `dialect` and `on_bed` too); listed
 `bodies` write hidden ones too, `"bodies": []` every body (`docs/mcp.md`).
@@ -1156,11 +1149,14 @@ mock kernel: STL and 3MF of three overlapping bodies with two hidden, a
 hidden occurrence in both coordinates, nothing shown, the refusals),
 `core/model-tests/files-exchange/src/visible_export_isolated_4280_tests.rs`
 (a body isolated, an occurrence isolated, nothing isolated, an isolation
-of hidden bodies only, the `instances` query's `shown`) and
+of hidden bodies only, the `instances` query's `shown`),
 `cli.visible_export_reported` (`tools/cli/visible-export-reported-test.py`:
 the reported design from the test files under `MITCAD_MITCAD_REPORTED`,
 with the real kernel: the cut bevels the shown body, STL and 3MF of the
-visible bodies hold that body alone, All bodies the hidden ones too).
+visible bodies hold that body alone, All bodies the hidden ones too) and
+`cli.visible_step_export` (`tools/cli/visible-step-export-test.py`: STEP
+AP214 and AP242 written and read back, with a hidden body, a hidden parent
+and one placement of a component placed twice isolated).
 
 ### STEP files of the component tree
 
@@ -1501,7 +1497,7 @@ meshes in the design's component hierarchy, with their appearances.
   `face_meshes` gives as `uvs`; USD's `st` runs up the image as MitCad's v
   does), a body without them as box. An image that cannot be read leaves
   the material in its base colour and adds a `warnings` line (`Wood: the
-  texture image /path/wood.png cannot be read (...); its base colour is
+  texture image /path/wood.png cannot be read (...); its base color is
   written`).
 - The result adds `materials` (their names, in order: appearance ids,
   `color rrggbb`, `default look`), `skipped` (`body`, `name`, `reason`)
@@ -1814,8 +1810,7 @@ the print bed and as a print plate's 3MF, closed, no triangle without an
 area, the same triangles and volume; `test_untriangulated_face_named`:
 the face's name in the export's error), `core.model` (`exchange_tests`:
 the presets' tolerances), `app.view_tessellation` (the view's meshes of
-the dome, also meshed with another body; `checkTank`: a tank's turn in the
-view, kept) and
+the dome, also meshed with another body) and
 [tools/ui-large-mesh-test.sh](../../../../tools/ui-large-mesh-test.sh).
 
 ### Mesh files in a unit with a longest edge
@@ -2201,12 +2196,12 @@ A row has `row` (`design`, `component`, `body`), `name`, `stem`,
 
 | Field | Items |
 |---|---|
-| `step`, `3mf` | an item (`{"kind": "step", "bodies": [...], "stem"}`), or null: the design's has no `bodies` (all of them, as File › Export…'s All bodies), a component's the bodies it places (its own and those of the components placed in it), a body's itself |
+| `step`, `3mf` | an item (`{"kind": "step", "bodies": [...], "stem"}`), or null: the design's has no `bodies` (all of them, as File › Export…'s All bodies), a component's the bodies it places (its own and those of the components placed in it, without a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing), which the item's `left_out` lists), a body's itself |
 | `drawings` | the drawings of the design (all) or of the component (its own), each `{"kind": "drawing", "drawing", "name", "stem"}`; cut sheets are not offered; a body row has none |
 | `flat_patterns` | the sheet-metal bodies of the row with a Flat Pattern that is valid (or none yet, which its export makes with a new item's settings), each `{"kind": "flat_dxf", "body", "name", "stem"}` |
 | `face_stem` | a body row's: the stem of its faces' DXF files (`<stem> face`) |
 | `faces` | a body row's planar faces, each face the kernel names and gives a plane of (as `export_face_dxf` takes it), the largest first (equal areas by name): `{"kind": "face_dxf", "body", "face", "name" (the body's), "index" (from 1 in that order), "area" (mm²), "stem"}`, the stem `<face_stem> <index>` (`face_stem` alone for a body's only planar face). So a design read without a window offers its faces as the one open in a window does |
-| `notes` | why a kind is not offered, in words: `step` (`the design has no bodies`, `the component places no bodies`), `drawings` (`the design has no drawings`, `the component has no drawings`, `drawings belong to the design or a component`), `flat_patterns` (`the design has no sheet-metal body`, `the component places no sheet-metal body`, `the body is not sheet metal`, `the Flat Pattern of Bracket is not valid`), a body's `faces` (`the body has no planar face`) |
+| `notes` | why a kind is not offered, in words: `step` (`the design has no bodies`, `the component places no bodies`, `the component places only the wing that a wing structure is made in`), `drawings` (`the design has no drawings`, `the component has no drawings`, `drawings belong to the design or a component`), `flat_patterns` (`the design has no sheet-metal body`, `the component places no sheet-metal body`, `the body is not sheet metal`, `the Flat Pattern of Bracket is not valid`), a body's `faces` (`the body has no planar face`) |
 
 A stem is what the item's files are named after: the design's or a
 component's `Part number`, else its name (the design's file name); a body
@@ -2239,7 +2234,8 @@ in the folder; it was left as it is`) unless the item has `replace`. An
 item that fails is that item's `error` (the refusal as the application
 reads it, its names in the detail) and the others are still written. The
 answer: `items` (each `kind`, `path`, `written`, and `result`, the
-command's answer, or `error`), `written`, `failed`. Nothing is added to
+command's answer with the item's `left_out`, or `error`), `written`,
+`failed`. Nothing is added to
 the design and nothing is an undo step; a request that is not one is
 refused.
 
@@ -2305,8 +2301,9 @@ whose root holds one body. This design does not change.
 
 - **What goes in.** Every visible solid body of the occurrence and of the
   components inside it (`Document::instances`: its light bulb, its
-  occurrences' and its component's Bodies folder shown), placed as it is
-  shown: the evaluated placements at the timeline marker, which hold the
+  occurrences' and its component's Bodies folder shown), but a
+  [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing)
+  where anything else is shown, placed as it is shown: the evaluated placements at the timeline marker, which hold the
   joints' pose (a step of a motion study kept by `play_study`, a
   `drive_joint`) and flexible occurrences as they flex. A component
   placed more than once gives one solid for each placement. `solids`
@@ -2320,10 +2317,12 @@ whose root holds one body. This design does not change.
 - **Its coordinates.** The occurrence's origin and axes as it is placed
   at the time of saving (`Document::path_transform`); the design's for
   the root.
-- **Left out.** Surface and mesh bodies (`surfaces`, `meshes`;
-  `left_out` says so in words: `one surface or mesh body is left out:
-  only solid bodies go into the single body`, `<n> surface or mesh bodies
-  are left out: …` for several, null when nothing is). Nothing else of
+- **Left out.** Surface and mesh bodies (counted in `surfaces` and
+  `meshes`) and the reference wing. `left_out` lists each body once with
+  `body`, `name` and `reason` (`only solid bodies go into the single
+  body`, or the wing's), a wing's row as an
+  [export's](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing);
+  null when nothing is. Nothing else of
   the source goes with the body: no components or occurrences, joints,
   motion studies, contact sets, features, sketches, parameters or links
   back to the source, so that the new design is a snapshot that changes
@@ -2397,7 +2396,8 @@ teardrop, rope and double hems as flanges with that `hem` form
 | `time_limit` | seconds; after them the remaining items take the file's bodies without trying definitions. One limit from the start of the import, reading the file included: the documents the design refers to and every try `hang_limit` runs again have what is left of it, not the whole limit again (a try run again after it says so in a warning); bringing in the stored bodies and saving come after it. It also ends the reading of the file: the import then fails and the document stays as it was. Every file may be read for 30 s however little of the limit is left; a document the design refers to that takes longer is reported as failed and its components stay empty. A cancel of the document's job ends the reading of the design opened at once, that of the documents it refers to after 30 s |
 | `last_item` | a timeline index (`mitcad-cli import-f3d --last-item`): the timeline is replayed up to that item, and the modelling items after it take the file's bodies without trying definitions, as after a stop (the report's `stopped` and its warning name the first of them; the final bodies are compared by volume only). For tests that check items before the end of a long timeline. Not passed on to the documents the design refers to |
 | `replay_items` | ranges of timeline indices, `[[75, 79], [121, 121]]` (`mitcad-cli import-f3d --replay-items 75-79,121`): only the items in them are replayed. The modelling items outside them take the file's bodies without trying definitions, those in a row as one base feature right before the next item replayed, which so starts from the file's state before it; sketches, planes and the assembly's items outside them are still made, on the bodies as they are then. A warning says that only some items were replayed. It uses the file's history, so it does not go with `no_verify`. For tests that check some items of a long timeline. Not passed on to the documents the design refers to |
-| `own_start_time_scale` | a factor above 0 (default 1) on the time an item is first tried from its own start, the state before the operations no item names right before its own (half of the item's 60 s): the checks of a debug build give its slowdown (`mitcad-cli import-f3d --own-start-time-scale`), so that an item that gives its state that way does not hang on the build or the load beside it. It scales a thread's sizing offset's 2 s too, the other short time of a route tried first. The item's other routes keep their times. Passed on to the documents the design refers to |
+| `own_start_time_scale` | a factor above 0 (default 1) on the time an item is first tried from its own start, the state before the operations no item names right before its own (half of `item_seconds`: 30 s): the checks of a debug build give its slowdown (`mitcad-cli import-f3d --own-start-time-scale`), so that an item that gives its state that way does not hang on the build or the load beside it. It scales a thread's sizing offset's 2 s too, the other short time of a route tried first. The item's other routes keep their times. Passed on to the documents the design refers to |
+| `item_seconds` | seconds above 0 (default 60; `mitcad-cli import-f3d --item-time`) one timeline item's definitions are tried; an item out of its time takes the file's bodies. The first route, from the item's own start, has half of it, times `own_start_time_scale`. `time_limit` still ends the whole import, and one kernel operation has the kernel's own limit (300 s) whatever the item's time. Passed on to the documents the design refers to |
 | `hang_limit` | seconds without progress after which the import is taken to hang in the geometry kernel (a new document only; the import makes progress between kernel calls, also in its own long loops, so only a kernel call that does not return counts): the import runs on a thread of its own and is run again with the item it hung on taking the file's bodies (hung comparing the final bodies: by volume only; elsewhere: the stored bodies without the timeline); the report warns. The try given up stops once its kernel call returns (before its next item or definition; a definition's long kernel operations stop inside) and its result is dropped. While it still runs after another `hang_limit`, the next try starts beside it only below 70 % of the tightest memory limit, waiting up to `hang_limit` again for it; at 85 % the import ends with an error and the document stays as it was. Hung before the first item once `time_limit` is over, the timeline runs again with every modeling item taking the file's bodies before the stored bodies alone are tried. Reading the file is under the limit too: where it makes no progress for that long, the import fails and the document stays as it was; a slow file that is read on is no hang |
 | `text` | `import_f3d_timeline` returns a readable report |
 | `report_path` | also write the JSON report to this file |
@@ -2741,7 +2741,8 @@ those the file's history suggests without them.
 | `MoveFeature` | `move` | bodies of `inputEntities`; `transform` (rigid, cm) → `free` matrix, or `moveFeatureDefinition` (`TranslateXYZ`, `TranslateAlongEntity`, `Rotate`, `PointToPoint`, `PointToPosition`) to keep it editable; moves of faces are unsupported |
 | `CopyPasteBody` | `move` with `copy: true` | `sourceBody` (decoded from the file's item inputs), an identity `free` move; a cut and paste into another component is not translated, and one whose body the file lost keeps the cached result |
 | Align (not in the API) | `move` (`free`) or `align` | |
-| `ScaleFeature` | `scale` | `inputEntities` (bodies), `point` (origin point → origin, vertex, else fixed), `isUniform`, `scaleFactor`, `xScale`, `yScale`, `zScale` |
+| `ScaleFeature` | `scale` | `inputEntities` (bodies), `point` (origin point → origin, vertex, else fixed), `isUniform`, `scaleFactor`, `xScale`, `yScale`, `zScale`; `_about_centre` of the `.sldprt` decoder → a `construction_point` `body_center` of its body before the scale, which is about that point |
+| `SurfaceCutFeature`, `SurfaceTrimFeature`, `SurfaceExtendFeature` of the `.sldprt` decoder | `split_body` with `keep`; a `trim_surface` per trimmed surface; `extend_surface` | [core/sldprt](../../../sldprt/README.md#what-the-history-reads-since-mitcad6547) |
 | `Box/Cylinder/Sphere/TorusFeature` | `box`, `cylinder`, `sphere`, `torus` | sizes from `parameters.model` by `createdBy` (`DistanceX` the width and `DistanceY` the length of a box); the placement (not in the API) from the stream decoder: `plane` (the plane or face), `frame` and `placement` (4x4 matrices in cm: the point `p` of the primitive's own frame is at `frame * placement * p`; the box's width along its x, its length along y, its height along z; the cylinder's, sphere's and torus' base or centre at the origin, the axis z), `operation`, `participantBodies`, a torus' `torusPosition`; the matrices are expressed in the frame MitCad gives the plane (a box whose edges run along it and whose base lies in it, an axis along its normal), a face the replay has not (the history state lacks it) by the replay's planar face in the same plane |
 | `SweepFeature` | `sweep` | `profile` → `profiles` (as for extrude), `path` → `path`, `guideRail` → `guide_rail` with `rail_point` `plane`, `orientation` (Perpendicular/ParallelOrientationType), `twistAngle` → `twist_angle`, `taperAngle` → `taper_angle`, `profileScaling` (SweepProfileScale/Stretch/NoScalingOption) → `profile_scaling`, `distanceOne`/`distanceTwo` → `extent` `partial` unless both 1, `isDirectionFlipped` → `flip` (with a guide rail the other way first; then the other direction where a partial extent or a rail makes it differ), `operation`, `participantBodies`; `guideSurfaces` → `guide_surfaces` (each face found by its fingerprint, as other face inputs, with every piece of it the replay splits; a `guideRail` given with them is not used; perpendicular only; faces without geometry → fallback); a path or guide surface on another component's body → `body_links`, the sweep in its profile's component; a path edge the replay splits → its pieces in order; `extent` FullExtents and `isSolid` false → fallback. From the stream decoder, which gives a profile's sketch only and neither `orientation`, `profileScaling` nor `isDirectionFlipped`, the history picks among the sketch's regions, `distanceTwo` 0 as none or as given, both directions, perpendicular then parallel (scale, then stretch and none with a rail) |
 | `LoftFeature` | `loft` | `loftSections[]` by `index`: `entity` a profile → `profile`, a face → `face`, a path of a body's edges (`PathEntity` items of `BRepEdge`s, or one edge; the section of tangent and smooth conditions) → `face`, the face of that body the edges go round (each of them borders it and it has no others), a sketch point, a construction point or a vertex → `point`; first and last `endCondition`: `LoftFreeEndCondition` → none, `LoftPointSharpEndCondition` → `point_sharp`, `LoftDirectionEndCondition` → `direction` (`angle`, `weight`, `"fit": "quarters"`), `LoftTangentEndCondition` → `tangent`, `LoftSmoothEndCondition` → `smooth`, `LoftPointTangentEndCondition` → `point_tangent` (`weight`); `centerLineOrRails` with `isCenterLine` → `centerline`, else `rails`; `isClosed` → `closed`, `isSolid` false → `surface`; `operation`, `participantBodies` (the IR has no ruled loft). A loft with end conditions or rails is kept when it matches the history within 0.5 % (see [loft](sweeps-surfaces.md#loft)). A profile without its area (the stream decoder gives its sketch only) is each of the sketch's regions in turn, the history picking, at most twelve choices of all sections |
@@ -2910,8 +2911,6 @@ Code: `core/import-replay/src/report.rs` (`ItemReport::seconds`,
 (`compare_bodies`), `core/ffi-imports/src/sldprt_import.rs`
 (`import_part_report`), `core/ffi-imports/src/sldprt_history.rs`,
 `tools/cli/f3d-designs.cmake`, `tools/cli/sldprt-corpus.cmake`. Tests:
-`core/import/src/tests/item_seconds_4796_tests.rs` (the items' times;
-`the_definitions_part_of_an_items_time_stays_within_it`);
 `core/import/src/tests/ahead_tests.rs` compares the items without them.
 
 #### Build steps of stored bodies
@@ -3001,8 +3000,7 @@ stored bodies replace is not a replayed one*.
 Tests: `core.import-replay`
 (`the_replay_result_tells_a_replaced_replay_from_a_matching_one`),
 `core.import`
-(`a_replay_that_matches_the_stored_bodies_is_reported_as_matching`,
-`a_replay_whose_body_the_stored_one_replaces_is_not_reported_as_replayed`),
+(`a_replay_whose_body_the_stored_one_replaces_is_not_reported_as_replayed`),
 `core.import-base`
 (`a_replay_the_stored_bodies_replace_is_not_reported_as_replayed`,
 `a_part_whose_replay_the_stored_bodies_replace_is_a_warning`).
@@ -3095,9 +3093,7 @@ on)`.
 
 Tests: `core.model` (`document::import_notes`: status, message, save and
 reopen, an edit clearing the note), `core.import` (`timeline_note_tests`:
-fallbacks, partial sketches and placeholders of an `.f3d` design;
-`a_suppressed_feature_becomes_a_placeholder` and the fallback's note of a
-FreeCAD Body), and
+fallbacks, partial sketches and placeholders of an `.f3d` design), and
 [tools/ui-import-status-test.sh](../../../../tools/ui-import-status-test.sh).
 
 ### FreeCAD import (.FCStd)
@@ -3375,7 +3371,7 @@ The result: `file`, `design` (the document's label), `items` (objects),
   a difference is listed as not compared (MitCad integrates faces bounded
   by B-splines of many spans more exactly).
 
-Tests: `core/freecad/tests/read/parse.rs`, `core/freecad/tests/read/sketch_corpus.rs`,
+Tests: `core/freecad/tests/read/parse.rs`,
 `core/import-fcstd/src/tests.rs` (mock kernel), `cli.import_fcstd`
 (`tools/cli/fcstd-test.cmake`), `freecad.corpus` (`MITCAD_FCSTD_CORPUS`;
 [core/import-fcstd/docs/freecad.md](../../../import-fcstd/docs/freecad.md#tests)) and
@@ -3555,7 +3551,14 @@ json)` for the report alone) imports an `.iam` assembly (stage 4;
   stored box is not tight (curved faces make it larger), so how much
   larger it is (`box_slack`) is information only. The stored centre of the
   placed range box is compared too, for information only: the file does
-  not always keep it up to date.
+  not always keep it up to date. A file that keeps no display transforms
+  has `display.compared` 0, and the text says that the placements could not
+  be compared.
+- Components placed absurdly far from the rest, so that Fit leaves them out
+  of the view, stay where the file has them; one warning says how many, its
+  notice's `places` are their occurrences, and the report's
+  `far_components` has their `count` and per component its `occurrence`,
+  `name`, `bodies` and `distance` (mm).
 - With `history`: a part whose replay fails (the `.ipt` import's error,
   also a replay the hang watchdog gave up on in every try) comes in as
   its stored bodies instead, as without `history` (not with
@@ -3637,7 +3640,7 @@ uid, `grounded`, `hidden`, `copied`, `checks`); `warnings`; `seconds`.
 
 Tests: `core/ipt` (`core.ipt`: the reader on assemblies made by
 `mitcad_ipt::testassembly`), `core.model` (`add_component_copy`),
-`cli.iam_files`, `cli.import_iam`, `cli.info_iam`, `cli.import_ipt_iam`
+`cli.iam_files`, `cli.import_iam`, `cli.info_iam`
 (a test project of those assemblies: a sub-assembly, parts found relative
 to the assembly and by name, a missing one; hidden, grounded and
 suppressed occurrences), `cli.import_iam_history_parts` and
@@ -3646,7 +3649,7 @@ and progress lines; `MITCAD_TEST_IAM_REPLAY_FAIL=<file name>` makes that
 part's replay fail, for tests), `cli.import_iam_mirrored` and
 `cli.info_iam_mirrored` (placements that mirror or scale a part and a
 sub-assembly, copied where the file has them), `cli.import_iam_converted`
-and `cli.import_ipt_listed` (an assembly converted from a building model:
+(an assembly converted from a building model:
 parts without geometry, one its translation report says so of, and a part
 whose result lists a body its B-rep record lacks), and
 `iam.corpus`
@@ -3817,7 +3820,7 @@ per occurrence), `warnings`, `low_memory`, `seconds`, `read_seconds`,
 
 Tests: `core.ifc` (the reader), `core.import` (`ifc::`: the test building
 on the mock kernel, every product's outcome), `core.model`
-(`add_features_with`), `cli.ifc_file`, `cli.import_ifc`, `cli.info_ifc`
+(`add_features_with`), `cli.ifc_file`, `cli.import_ifc`
 (the test building with OCCT: volumes, the opening cut, the window type's
 occurrences), and `ifc.corpus`
 ([tools/cli/ifc-corpus.cmake](../../../../tools/cli/ifc-corpus.cmake),
@@ -4047,7 +4050,7 @@ box; the mesh of a placed type's B-rep; the house variant of the project
 with a gable roof over a wall attached to it, its top under both slopes,
 a door's opening and a window type that cannot cut, counted in the
 report), `core.exchange` (`core/tests/test_exchange.cpp`),
-`cli.import_rvt`, `cli.import_rfa`, `cli.import_rvt_building`,
+`cli.import_rvt_building`,
 `rvt.corpus` (`MITCAD_RVT_CORPUS`, with `MITCAD_IFC_CORPUS` the IFC
 export of the MIT-licensed project: every wall, slab and column agreed
 with; and a link) and `tools/ui-rvt-import-test.sh`.
@@ -4093,11 +4096,11 @@ with their counts; notes; and `check` with `expected`.
   that is no design container), before anything is imported. File ›
   Open, Import, drag and drop and the system's open refuse it so before
   the import starts (the bridge's `solidcraft_file_check`).
-- Formats: any `solidcraft/N` (or the legacy `solvecraft/N`) up to 63
-  (SolidCraft 0.45.0's), and a design saved while changes were pending
+- Formats: any `solidcraft/N` (or the legacy `solvecraft/N`) up to 102
+  (SolidCraft 0.73.0's), and a design saved while changes were pending
   (`format_pending`); upgraded first by SolidCraft's own steps
-  (`third_party/solidcraft/format.rs`). A design a newer SolidCraft saved
-  (a format past 63, or changes this import does not know) opens with a
+  (`third_party/solidcraft`). A design a newer SolidCraft saved
+  (a format past 102, or changes this import does not know) opens with a
   warning that names its format and says features may build differently
   (the first warning of `notices`, and the report's `newer`: `format`,
   `reads_up_to`, `unknown_changes`, `left_out`, `warning`): what the
@@ -4111,14 +4114,25 @@ with their counts; notes; and `check` with `expected`.
   and each feature input's parameter keep their names (a name MitCad
   reserves gets `_` appended) and their expressions in MitCad's language
   (`mitcad_solidcraft::expr`: SolidCraft's juxtaposed products, units as
-  values, mixed numbers and decimal commas, `pi`, `log10`, `hypot`, `mod`,
-  `trunc` and its signum `sign` translated). A dimension's or input's
+  values, a number and its unit as one (`w / 10 mm`), feet with inches,
+  mixed numbers and decimal commas, `pi`, `log10`, `hypot`, `mod`, its
+  signum `sign`, its hyperbolic functions of plain numbers, and `floor`,
+  `ceil`, `round` and `trunc` in the file's unit translated). A
+  dimension's or input's
   parameter is its slot's (`d3 = height`), owned by the MitCad feature;
   where MitCad's slot is a function of the file's value (a cylinder's
   diameter of its radius, a symmetric revolve's half angle) the file's
   parameter is a user parameter and the slot that function of it. Slots
   the file does not name get names of the import's own (`d<n>` past the
   file's), so that MitCad's names never collide with the file's.
+- Positions: a position, origin, anchor or axis given by expressions
+  follows its parameters (a primitive's corner, base or centre, a hole's
+  point, a plane's origin, a joint's origin and the rest), through the
+  feature's own values or hidden construction geometry; one given by plain
+  numbers stays numbers. Holes, cylinders and cones placed by distances
+  from edges keep the edges and the distances. The few places that stay
+  fixed have a note
+  ([which](../../../import-solidcraft/docs/solidcraft.md#positions-that-follow-their-parameters)).
 - References: a face or edge is found by SolidCraft's persistent name
   where the import translates it (extrusion caps by their height over the
   sketch, sides by their sketch curve, box and cylinder faces, roundings
@@ -4176,10 +4190,8 @@ record. What maps to what: `core/import-solidcraft/docs/solidcraft.md`
 `sketch.rs` (`profiles`, the retry in `sketch`).
 
 Tests: `core.solidcraft` (the reader, formats and upgrades, the container;
-`tests/read/sc_extension.rs`: every test design copied to `.sc` reads as
-its original, other programs' `.sc` files refused),
-`core.import-solidcraft` (`tests/import/sc_extension.rs`: a `.sc` copy
-imports as its original, mock kernel; `src/frames_tests.rs`: 3D curves,
+`tests/read/sc_extension.rs`: other programs' `.sc` files refused),
+`core.import-solidcraft` (`src/frames_tests.rs`: 3D curves,
 3D relations and a parameter, linked pieces, pipes and sweeps of frame
 members on the mock kernel; `src/appearances_tests.rs`: body, face and
 component colours as appearances, a design without colours, the undo
@@ -4369,10 +4381,8 @@ short and damaged; the models of `MITCAD_3DM_CORPUS` read and converted),
 `cli.import_3dm_block_in_itself`, `3dm.corpus` (the models an
 `index.tsv` under `MITCAD_3DM_CORPUS` lists, through OCCT; its SubD model
 written by the format's own application imports as an editable Form with
-the file's cage), `cli.render_3dm_plane_surfaces` (plane surfaces drawn
-facing up in each of the file's forms come in facing up and render lit
-from above), `cli.import_3dm_subd` and `cli.import_3dm_subd_edit` (a SubD
-cube of the test writer as an editable Form).
+the file's cage), `cli.import_3dm_subd` (a SubD cube of the
+test writer as an editable Form).
 
 ### glTF import
 
@@ -4560,8 +4570,7 @@ folders, hidden bodies, units, blocks as components, the summary of what
 is left out, refusals, wrapping, one undo step), `cli.import_serp` (the
 test file of `mitcad-cli serp-test-file` through OCCT: B-reps OCCT
 wrote, a B-spline surface, a mesh, a block placed twice;
-`tools/cli/tests/serp_sample.json`), `cli.import_serp_newer` (a newer
-version refused in words), `tools/ui-serp-test.sh` (File › Open and
+`tools/cli/tests/serp_sample.json`), `tools/ui-serp-test.sh` (File › Open and
 File › Import), `serp.corpus` (real files under `MITCAD_SERP_CORPUS`,
 each checked by its script;
 [development.md](../../../../docs/development.md#serp-corpus)).
@@ -4718,9 +4727,9 @@ test bodies converted: a cube with a coloured face, a cylinder's ring
 edges, the cone's and the spun surface's parameters), `core.sldprt` (both
 containers, configurations, imported features' bodies, the instance tree;
 the corpus test reads `MITCAD_SLDPRT_CORPUS` and skips without it),
-`cli.import_sldprt_*` (the test files through OCCT: a part, a part's two
-configurations, an imported feature's body, an assembly with a
-sub-assembly, a hidden, a suppressed and a missing part, the file list),
+`cli.import_sldprt_*` (the test files through OCCT: an assembly with a
+sub-assembly, a hidden, a suppressed and a missing part, the file list,
+an assembly's mates),
 `cli.import_sldprt_sibling_folder` and `cli.import_sldprt_same_name` (moved
 projects with two parts of one name; the search itself in
 `core.import-base`, `file_search`),
@@ -4743,8 +4752,15 @@ as the `.f3d` import replays a design (`core/ffi-imports/src/sldprt_history.rs`)
 The reader's full rules, feature kind by feature kind, are in
 [core/sldprt: The feature history](../../../sldprt/README.md#the-feature-history).
 
-- **Translated:** sketches whose plane is read (points, lines, arcs and
-  circles, with the driving dimensions their geometry measures, and the
+- **Translated:** (also lofts, sweeps along 3D sketches, deleted, moved and
+  copied bodies, Move Face, split lines and surface offsets of curved faces,
+  variable fillets, named parameters and equations: [the
+  list](../../../sldprt/README.md#what-the-history-reads-since-mitcad6526);
+  and surface extrusions, surface cuts, scales, trimmed and extended surfaces
+  and boundaries between two sections: [their
+  records](../../../sldprt/README.md#what-the-history-reads-since-mitcad6547))
+  sketches whose plane is read (points, lines, arcs, circles and ellipses,
+  with the driving dimensions their geometry measures, and the
   horizontal, vertical and coincident relations they keep,
   `history::dims`: distances, circles' sizes and angles between two
   lines; in newer parts, from their feature stream, also diameters across
@@ -4752,13 +4768,14 @@ The reader's full rules, feature kind by feature kind, are in
   (adding or cutting; blind to their first depth, mid-plane, through all,
   up to a face, up to a vertex or up to the next face; adding along the
   sketch's normal, cutting against it, the file's reverse flag turning
-  either round; only the first side is taken, a second direction or a
-  taper noted as not read); revolutions (their angle; their axis the
+  either round; both sides, their tapers, a start off the sketch and a
+  direction of their own); revolutions (their angle; their axis the
   sketch line the file names, a centre line or a profile edge, else
   looked for among the sketch's lines and the origin axes), each on the
   profile of the sketch right before it. Hole wizard holes (simple,
   tapped as their drilled hole, counterbore, countersink; their sizes and
-  drill angle from the hole's named values, blind to their depth):
+  drill angle from the hole's named values, blind to their depth, a through
+  hole that ends in a bore `to_next`):
   their centres are the points of their placement sketch that lie on the
   axis of a cylindrical face of the stored bodies with the hole's radius,
   drilled into the face the sketch lies on; a hole whose centres lie on
@@ -5387,8 +5404,10 @@ as a new mesh body:
    8000), each paired with the target's nearest point (a tree of boxes
    over its triangles), pairs farther apart than three times the median
    left out, the small rotation and shift that most reduce the distances
-   along the target's normals applied; until the move is below a
-   billionth of the size (at most 200 iterations; stopping there warns).
+   along the target's normals applied, or along the way to the nearest
+   point where that lies on an edge or a corner of the target; until the
+   move is below a billionth of the size (at most 200 iterations;
+   stopping there warns).
 
 Point pairs, best fit or both; refused: fewer than three pairs, pairs on
 one line, the target the mesh itself, too few points near the target for
@@ -5401,7 +5420,8 @@ points; [Align a point cloud](#align-a-point-cloud)).
 
 Tests: `core/model-leaves/src/mesh_tools/shape_tests.rs` (a box moved 25 degrees
 and 40 mm is brought back within 0.0001 mm by three rough pairs and best
-fit, and by best fit alone from 3 degrees); `cli.mesh_shape_tools`
+fit, and by best fit alone from 3 degrees; a box of 8 corners 0.06 mm off
+along any axis); `cli.mesh_shape_tools`
 (aligned back).
 
 ### Plane Cut: mesh_plane_cut
@@ -5917,7 +5937,9 @@ Each profile's loops go through its sketch's frame and its component's
 first placement into the design and are seen from above (Z left out),
 curves followed within a twentieth of the cell. A cell is inside when its
 middle lies in a profile, inside its outer loop and outside its holes;
-several profiles add up. Refused in words: a sketch that is not in the
+several profiles add up. A reference takes every region it means now: a
+whole sketch text (`r{t<n>}`) each of its letters, the openings in them
+left out. Refused in words: a sketch that is not in the
 design or no sketch, a profile its sketch does not have (or a sketch
 suppressed or after the marker: "the boundary's sketch profile is not
 found: …"), a profile that "encloses no area seen from above" (on an
@@ -5992,8 +6014,7 @@ m³ per m³ over the whole cloud and a boundary; Extract Contours at
 0/500/1000/1500 mm, the 1500 mm contour the stockpile's, one undo step),
 `core/model-tests/analysis/src/survey_point_cloud_tests.rs` (a full
 import from a path, saved and reopened after the scan file is moved,
-volume, contours and a crop on the reopened design; a sampled import in
-feet; a damaged file and a cancel leaving the design and the data folder
+volume, contours and a crop on the reopened design; a damaged file and a cancel leaving the design and the data folder
 as they were; Terrain Volume and Extract Contours inside a ring profile,
 recomputed; the refusals; an unsaved full import swept, a saved one
 keeping its copy beside the design, orphans swept unless recent, named
@@ -6002,8 +6023,7 @@ by an autosave or held),
 coloured PLY of 10 million points, larger than the test's cap of
 128 MiB, inserted with Most Points 500000 and with All Points while the
 test thread's memory stays under the cap, every valid point and colour
-read back; `survey_acceptance_of_a_large_file`, ignored, the one-off run
-on about 10 GB under a memory limited job), `core/vcs`
+read back), `core/vcs`
 `point_data_folders_stay_out_of_the_project`, and
 `tools/ui-survey-point-clouds-test.sh`.
 
@@ -6122,7 +6142,8 @@ form and in neutral binary read to the same nodes, a version-13 cube
 too, whose text form has no user field size; the text form's
 tokens as the format reference writes them; machine-dependent data
 refused in words; an assembly's structure, transforms and names; a face
-on foreign geometry an issue), `cli.import_xt_*`
+on foreign geometry an issue), `cli.import_xt_text` and
+`cli.import_xt_assembly_x_t`
 (`tools/cli/ctests/import-xt.cmake`: the test files through OCCT),
 `cli.import_xt_version_13_text_reported` (a reported text file of the
 version-13 schema: an assembly of one part, one solid of 305 faces),
@@ -6210,8 +6231,8 @@ under the guard of the model commands, as they do alone.
 Code: `mitcad_import_base::whole_import`, `Document::guarded_import`
 (`core/ffi-imports/src/guarded_import.rs`). Tests: `core.import-base`
 (`whole_import`), `core.import_memory.start`, `.half_way`, `.array` and
-`.layout` (the document's commands), `cli.import_memory_low_*` and
-`cli.import_fcstd` (each import in `mitcad-cli`), and the UI test `sldprt-import` (Locate
+`.layout` (the document's commands), `cli.import_memory_low_sldprt`,
+`cli.import_memory_low_iam` and `cli.import_fcstd` (imports in `mitcad-cli`), and the UI test `sldprt-import` (Locate
 Missing File in the application).
 
 ## .par, .psm and .asm import
@@ -6281,6 +6302,230 @@ Tests: `core.par` and `core.xt` (the readers), `cli.import_par_*`
 (`tools/cli/ctests/import-par.cmake`: the test files through OCCT),
 `cli.par_reported_components` and `cli.par_reported_assembly` (reported
 files, against volumes, boxes and a distance worked out apart from
-MitCad; skipped without them), `cli.import_memory_low_par` and
-`cli.import_memory_low_asm`, `app.unit` `file_formats`, and the UI test
+MitCad; skipped without them), `app.unit` `file_formats`, and the UI test
 `par-import`.
+
+## Annotations in STEP AP242 files
+
+The design's [annotations](drawing-annotations.md#annotations) go into a
+STEP AP242 file and come in from one: dimensions with their tolerances
+and fits, datums, feature control frames and notes, as data tied to the
+faces and edges they are about, so that a machine tool's, an inspection's
+or another design program can read them, and each as a picture of itself
+for programs that only show them. AP214 has no entities for them.
+
+### Writing them
+
+`export` with `"schema": "ap242"` writes the annotations the design shows
+unless `"annotations": false`; `"hidden_annotations": true` adds those it
+hides. Without annotations (none in the design, or `false`) the file is
+the one it always was. For another schema or format `"annotations": true`
+is refused; an AP214 file of a design that shows annotations says in
+`warnings` how many are not in it. `mitcad-cli export … --schema ap242
+[--annotations shown|all|none]`; MCP's `model_export` takes `schema`,
+`annotations` and `hidden_annotations`; in the application File › Export
+has **Include annotations** and **Include hidden annotations**.
+
+```json
+{"cmd": "export", "path": "bracket.step", "schema": "ap242"}
+→ {"path": "bracket.step", "format": "step", "bodies": ["F2.b0"],
+   "annotations": {"written": 4, "names": ["Height", "Bore", "DatumA", "Position"],
+     "hidden": ["Note2"], "rolled_back": [], "broken": [], "not_exported": [],
+     "not_data": [{"name": "Overhang", "reason": "two_components", "picture": true,
+                   "text": "Overhang: in the file as a picture only, as …"}]},
+   "warnings": ["an annotation is left out: it is hidden in the design", …]}
+```
+
+- `written` and `names`: those that are data in the file.
+- `hidden`, `rolled_back` and `broken` (`name`, `reason`): not in the
+  file. A frame under a hidden dimension is hidden.
+- `not_exported`: about a body that is not among the ones exported.
+- `not_data`: the others, each with why (`reason`) and whether its
+  picture is in the file: `construction` (about a plane, an axis or a
+  sketch), `two_components` (its picks are in two components: data ties an
+  annotation to one part), `pick_not_written` (the face, edge or point has
+  no entity of its own in the file), `datum_missing` (a frame's datum has
+  no label in the same component) and `kind_unknown`.
+- `warnings` says the same in words, counted where they are many.
+
+Every occurrence has its own annotations at its place: a component placed
+several times is one part in the file while its places have the same
+annotations, and one with annotations of its own a part of its own. The
+picture is the annotation as the view draws it, its lines and its texts
+as strokes in its plane. Named views that show annotations of the
+design's own bodies are written as saved views with them.
+
+### Reading them
+
+`import_file` brings the annotations in on the faces and edges of the
+imported bodies, in the import's undo step, unless `"annotations":
+false`; from MitCad's own files and from other programs'. The query
+`file_structure` answers `annotations` true for a STEP file that has some
+as data. `mitcad-cli import … [--annotations all|none]`; in the
+application the import asks. Design files imported earlier do not change.
+
+```json
+{"cmd": "import_file", "path": "bracket.step"}
+→ {…, "annotations": {"added": 5, "names": ["Height", …],
+     "kinds": {"diameter": 1, "note": 2, "offset": 2}, "as_notes": 1, "disagree": 1,
+     "left_out": 0, "pictures_only": 2,
+     "remarks": [{"name": "Height", "text": "the file gives 20.25, the geometry measures 20"},
+                 {"text": "2 pictures of annotations have no data in the file and did not come in"}]}}
+```
+
+- A value that the geometry does not have (compared at the file's
+  decimals, else at three) stays as the file gives it, counts in
+  `disagree` and is marked as an own text that disagrees is
+  ([`annotations`](drawing-annotations.md#annotations-1)); its tolerance is
+  written after it. A dimension with two sizes and no value of its own
+  keeps the two sizes.
+- What the design has no kind for comes in as a note with its words
+  where it is, counted in `as_notes`; what has no place is in `left_out`.
+- A datum whose letter the design has already takes a free one, and the
+  frames that refer to it follow.
+- Pictures without data are counted in `pictures_only`, not drawn.
+- `remarks`: whatever came in otherwise than the file has it, or did not:
+  `name` (none for a count) and `text`.
+
+### Annotations as STEP data, kind by kind
+
+| Annotation | In the file | Back in the design |
+|---|---|---|
+| A length between two picks | data: `DIMENSIONAL_LOCATION` with its value; which measure it is (offset, distance of axes, along X …) in the description | the same kind |
+| An angle | data: `ANGULAR_LOCATION` | the same |
+| A radius, a diameter | data: `DIMENSIONAL_SIZE` `radius`, `diameter` | the same |
+| Symmetric and unequal deviations | data: `PLUS_MINUS_TOLERANCE`, each with its sign | the same |
+| Two limits | data: the items `upper limit` and `lower limit` beside the nominal value | the same |
+| An ISO 286 fit | data: `LIMITS_AND_FITS` (class, grade, hole or shaft) and its deviations | the class; one whose deviations in the file are not the class's comes in as words after the value |
+| Decimals of a value | data (`NR2`), in millimetre files and not of angles | the same |
+| Own text before, after or in place of the value | text: a descriptive item of the dimension | the same |
+| A datum | data: `DATUM_FEATURE` and `DATUM`, one per letter and part | the same |
+| A feature control frame, each of the 14 characteristics | data: the characteristic's tolerance entity, Ø as a cylindrical zone, Ⓜ and Ⓛ as its modifiers, the datums in order in a `DATUM_SYSTEM`; under a dimension tied to it | the same |
+| A hole callout | data: its diameters, depths and angles as sizes of the hole's faces; the thread as text | its diameters as dimensions; depths, the countersink's angle and the thread as notes |
+| A note, a material note, a process note | text: `semantic text` of the faces it points at | a note |
+| Every one of them | picture: tessellated lines in an annotation plane | not read |
+| A named view with annotations | a camera with the annotations it shows | not read |
+
+From other programs' files also come in as notes, with their words: a
+size with a name of its own (a thickness, a curve length, a hole's
+depth), a frame with what the design's frames have no place for (a
+modifier of a datum, a common datum A-B, a projected or unequal zone, a
+unit area, the lower line of a composite tolerance), and a count such as
+`2X` that the file has as a note. Surface texture and weld symbols are
+not written: in a design they are drawing symbols, not annotations of the
+model.
+
+What is not kept: the plane, the place of the text and the colour (an
+annotation that comes in stands where a new one would); whether a fit's
+deviations are shown; the faces beyond the first of an annotation about
+several, on one body or more (a face comes before a loose curve), which
+`remarks` says; and the other places of a component placed more than
+once, whose annotations stand at its first place, also said.
+
+### Annotations in STEP files: code and tests
+
+<!-- mcp: internal -->
+
+OCCT's STEP translators have a mode for them that is not used, neither
+way: MitCad makes and reads the entities itself with OCCT's STEP classes
+(`geometry/io`). As of OCCT 8.0.1 that mode, writing, does not convert
+values, tolerances and places to the file's unit, makes one datum of the
+datums of one letter in different parts, writes a runout zone for every
+tolerance with a zone's form and the middle of two limits as the nominal
+value; reading, it drops the sign of a lower deviation and leaves an
+angle's deviations in another unit than its value. Some entities have no
+class of their own (a dimension with a datum feature, tolerances of a
+unit area without a datum), and a set of items inside a usage is read as
+an empty one: those records are read from the parameters OCCT keeps. The
+lists OCCT makes of what a tolerance zone and a qualified value refer to
+leave out the zone's form and the qualifiers, which the writer adds
+itself. OCCT has no classes for AP242's surface texture and weld symbols.
+
+Code: `geometry/io/src/step_annotations_write.cpp`,
+`step_annotations_read.cpp`, `core/model/src/exchange/step_annotations.rs`
+(which definition an annotation belongs to),
+`core/model-api/src/step_annotations.rs` (the design's kinds to the
+file's and back, the words), `annotation_pictures.rs` (the pictures).
+Tests: `geometry.io.annotations_kinds`, `geometry.io.annotations_tree`
+and `geometry.io.annotations_files` (the MBE PMI validation test cases of
+NIST, in the public domain and not in the repository, against the counts
+the files publish of themselves; skipped without them), `core.exchange`
+(`step_annotations_7236_tests`), `cli.step_annotations`, and the UI test
+`step-annotations`.
+
+## Export on Save
+
+A design can write its STEP, STL and 3MF on each save, so that the files
+are never older than the design. The design keeps which
+formats, their options and the folder; in a new design nothing is ticked.
+
+| Command | Fields | Result |
+|---|---|---|
+| `set_export_on_save` | optional `formats` (all the formats written, each with its options or null: `{"step": {"schema": "ap242"}, "stl": {}}`; `{}` turns it off; left out keeps them), optional `folder` (left out keeps it; null is beside the design) | `on`, `written`, `formats`, `folder` as the query's, `changed`. One undo step, `Export on Save`; no step when nothing changed. Nothing is written |
+| `write_export_on_save` | `design` (the design file's absolute path: the files are named after it), optional `project` (its project's folder), `folder` (the folder this computer's user chose), `formats` (only these of the design's), `colors` (3MF, as `export`'s), `written` (what the caller knows of the files, below), `replace` (true, or a list of formats: a file that is there may be replaced, whoever wrote it; default false), `plan` (true: only which files, where) | `files`, `rolled_back`. No undo step |
+
+| Query | Fields | Result |
+|---|---|---|
+| `export_on_save` | | `on`, `written` (the formats a save writes), `formats` (each with its options), `folder` |
+
+**The options** are those of `export`, without a path or bodies: STEP
+`schema`, `unit`, `coordinates`; STL `refinement`, `ascii`, `coordinates`;
+3MF `refinement`, `coordinates`, `dialect`, `on_bed`, `center`, `drop`,
+`plates` (`one_file`) and `plate`. The bodies are the ones the design shows
+(`export` with `visible`), or the plates' with `plates` or `plate`. A format
+or an option of a newer MitCad stays in the design and is not written.
+
+**The folder** (`in`): `beside` the design file; `design` with the `path` of a
+folder inside the design's own folder; `project` with the `path` of a folder
+of its project (empty: the project's own); `computer`, a folder each
+computer's user chooses, which the design never names. The paths are
+relative, with `/` between names. A path that leads out of the design's
+folder or its project is refused by `set_export_on_save`, and by the write
+too when a design file has one, also through a link.
+A folder kept in the design is made when it is not there; one of this
+computer is not.
+
+**Each file** of `write_export_on_save`: `format`, `path`, `signature` and
+`status`:
+
+- `written`: also `sha256`, `bodies` (their number) and `warnings`.
+- `unchanged`: `written` has the same `signature` for the path, and the file
+  is there. The signature covers the shown bodies, their names and looks and
+  the options; of a 3MF for a slicer, on the print bed or of print plates
+  also the print settings, the plates, the features and the hidden bodies,
+  which a plate may hold.
+- `foreign`: a file is there that is not the one in `written`, and `replace`
+  does not allow it. It stays.
+- `failed`: the older file stays. `why` is `folder_not_chosen`, `no_project`,
+  `folder_outside`, `folder_missing`, `folder_not_made`, `not_allowed`,
+  `disk_full`, `in_use`, `is_folder`, `read_only`, `unfinished`, `export` (the
+  bodies cannot be written) or `other`; `detail` is the system's or the
+  export's text.
+- `stopped`: the application's run was given up. `planned`: with `plan`.
+
+`written` is an object by format: `path`, `sha256`, `signature`, and `replace`
+(the user let this file be replaced). A file is written in a temporary folder
+beside its place and put there when it is whole. `rolled_back` tells that the
+marker is not at the end: the files have what is shown there.
+
+```json
+{"cmd": "set_export_on_save", "formats": {"step": {"schema": "ap242"}, "3mf": {}},
+ "folder": {"in": "design", "path": "to print"}}
+{"cmd": "write_export_on_save", "design": "/designs/Bracket.mitcad"}
+```
+
+A save by a command, `mitcad-cli` or MCP writes the design alone. The files
+follow when the caller asks: `write_export_on_save` after the save,
+`mitcad-cli run … --save <file> --export-on-save` or `document_save`'s
+`export_on_save` ([docs/mcp.md](../../../../docs/mcp.md)).
+
+The application writes after a save the user made, on a thread of its own,
+from a copy taken right after the design file was written
+(`prepare_export_on_save`, `Document::fork_for_export`).
+
+Code: `core/model/src/document/export_on_save.rs`,
+`core/model-api/src/export_on_save.rs`. Tests:
+`core/model-tests/files-exchange/src/export_on_save_7241_tests.rs`,
+`cli.export_on_save` (the files against File › Export's of the same state);
+the application's: [the command
+note](../../../../app/command-notes/export-on-save.md).

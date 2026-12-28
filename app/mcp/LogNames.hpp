@@ -28,6 +28,8 @@
 // only, so that every program that has a logging file links.
 
 #include <atomic>
+#include <cstddef>
+#include <cstring>
 #include <vector>
 
 #include <QHash>
@@ -36,6 +38,7 @@
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QStringView>
 #include <QtGlobal>
 
 namespace mitcad::logname {
@@ -63,8 +66,47 @@ constexpr char16_t kFirst = 0xFDD0;
 constexpr int kKinds = 5;
 constexpr char16_t kEnd = kFirst + kKinds;
 
+// Where the next mark is in the message, from `from` on; its size without
+// one. Every logged line goes through here whole, also one of megabytes
+// that the ring cuts afterwards, so the characters are not looked at one by
+// one: memchr looks for the high byte that all marks have, and only a
+// character with that byte in it is compared (mitcad#7530).
+inline qsizetype nextMark(const QString& message, qsizetype from) {
+  constexpr int kMarkByte = kFirst >> 8;
+  static_assert(kMarkByte == kEnd >> 8, "every mark has the same high byte");
+  const char* const bytes = reinterpret_cast<const char*>(message.constData());
+  const qsizetype size = message.size();
+  while (from < size) {
+    const void* const hit =
+        std::memchr(bytes + from * 2, kMarkByte, static_cast<std::size_t>(size - from) * sizeof(char16_t));
+    if (hit == nullptr) {
+      return size;
+    }
+    const qsizetype at = (static_cast<const char*>(hit) - bytes) / 2;
+    const char16_t unit = message.at(at).unicode();
+    if (unit >= kFirst && unit <= kEnd) {
+      return at;
+    }
+    from = at + 1;
+  }
+  return size;
+}
+
 // Whether a handler takes the marks out (the log ring is installed).
 inline std::atomic<bool> g_marking{false};
+
+// The web browser module (webbrowser/ComponentBrowserHost.hpp) is a library
+// of its own. On Linux the loader gives it the application's variables, as
+// the application exports them; elsewhere it has its own g_marking, which
+// nothing sets. So the application tells it where its g_marking is
+// (mitcad#7048). A place and not a function that asks: where the two share
+// these variables, a function that reads this one would call itself.
+inline std::atomic<const std::atomic<bool>*> g_markingAt{nullptr};
+
+inline bool marking() {
+  const std::atomic<bool>* const at = g_markingAt.load();
+  return at != nullptr ? at->load() : g_marking.load();
+}
 
 // The names the application has read in this run, by kind.
 struct Remembered {
@@ -99,7 +141,7 @@ inline void remember(Kind kind, const QString& name) {
 namespace detail {
 
 inline QString marked(Kind kind, const QString& name) {
-  if (name.isEmpty() || !g_marking.load()) {
+  if (name.isEmpty() || !marking()) {
     return name;
   }
   if (kind != Kind::Text) {
@@ -147,37 +189,32 @@ struct Unmarked {
 };
 
 inline Unmarked unmarked(const QString& message, qsizetype* position = nullptr) {
-  const auto isMark = [](QChar c) { return c.unicode() >= detail::kFirst && c.unicode() <= detail::kEnd; };
   Unmarked found;
-  qsizetype first = 0;
-  while (first < message.size() && !isMark(message.at(first))) {
-    ++first;
-  }
-  if (first == message.size()) {
+  qsizetype at = detail::nextMark(message, 0);
+  if (at == message.size()) {
     found.text = message;
     return found;
   }
   const qsizetype place = position != nullptr ? *position : -1;
-  found.text = message.left(first);
   found.text.reserve(message.size());
+  qsizetype copied = 0;
   int depth = 0;
-  for (qsizetype at = first; at < message.size(); ++at) {
-    const QChar c = message.at(at);
-    if (!isMark(c)) {
-      found.text.append(c);
-      continue;
-    }
+  for (; at < message.size(); at = detail::nextMark(message, copied)) {
+    found.text.append(QStringView(message).mid(copied, at - copied));
+    copied = at + 1;
     if (at < place) {
       --*position;
     }
-    if (c.unicode() == detail::kEnd) {
+    const char16_t mark = message.at(at).unicode();
+    if (mark == detail::kEnd) {
       if (depth > 0 && --depth == 0) {
         found.names.back().length = found.text.size() - found.names.back().from;
       }
     } else if (depth++ == 0) {
-      found.names.push_back(Span{static_cast<Kind>(c.unicode() - detail::kFirst), found.text.size(), 0});
+      found.names.push_back(Span{static_cast<Kind>(mark - detail::kFirst), found.text.size(), 0});
     }
   }
+  found.text.append(QStringView(message).mid(copied));
   if (depth > 0) {
     found.names.back().length = found.text.size() - found.names.back().from;
   }

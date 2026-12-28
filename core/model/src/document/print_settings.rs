@@ -1318,13 +1318,14 @@ impl<K: Kernel> Document<K> {
     /// effective one) as the view draws it, its bed centred on the origin
     /// with its surface at Z = 0, and the shown bodies that do not fit
     /// (their box beyond the bed's outline or its height, below the bed, or
-    /// over an excluded area).
+    /// over an excluded area). A wing that is only its structure's reference
+    /// is not printed, unless a plate has it (mitcad#7196).
     pub fn build_volume_json(&self) -> Value {
         self.build_volume_in_json(
             &PrintTarget::Component(ComponentUid::ROOT),
             self.instances()
                 .into_iter()
-                .filter(|instance| instance.visible)
+                .filter(|instance| instance.visible && !self.left_off_plates(instance.body))
                 .collect(),
         )
     }

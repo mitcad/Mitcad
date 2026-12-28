@@ -19,7 +19,6 @@ mark
 hover-logged '^Timeline Plate at '
 wait-log '^Notice hover highlighted: timeline: region r[{][^ ]* of F1, region r[{][^ ]* of F1, region r[{][^ ]* of F1 [(]3 drawn[)]$' 10
 wait-log '^Notice hover bounds: x 70[.]0 to 130[.]0, y -20[.]0 to 20[.]0, ' 10
-screenshot '${MITCAD_TEST_SHOTS}/notice-places-region.png'
 mark
 timeline-leave
 wait-log '^Notice hover highlighted: none$' 10

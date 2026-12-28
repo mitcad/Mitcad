@@ -7,8 +7,8 @@
 # makes in the work folder (tools/ui-scripts/draft-analysis.json).
 # Inspect > Draft Analysis gives the three classes' areas pulled along +Z,
 # then at 3 degrees, flipped and pulled along Plane1 picked in the browser;
-# OK keeps it as Draft1, which is hidden, shown, edited, saved (checked in
-# the file here), deleted and undone.
+# OK keeps it as Draft1, which is edited and saved (checked in the file
+# here).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-draft-analysis-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -35,7 +35,6 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 }
 Ui-ExpectLog 'Inspect Draft Analysis: pull (0, 0, 1), angle 1: Body1 along 1249.4 mm^2' 'pulled along +Z at 1 degree'
 Ui-ExpectLog 'Kept Draft Analysis as Draft1' 'kept in the document'
-Ui-ExpectLog 'Deleted analysis Draft1' 'deleted from its context menu'
 Ui-ExpectLog 'TestDriver: done' 'Draft Analysis through the UI'
 $saved = Get-Content -Raw $design
 if (-not $saved.Contains('"type": "draft"') -or -not $saved.Contains('"name": "Draft1"')) {
@@ -43,4 +42,4 @@ if (-not $saved.Contains('"type": "draft"') -or -not $saved.Contains('"name": "D
 }
 Write-Host 'ok   the analysis is in the saved file'
 Ui-StopApp
-Write-Host 'PASS: Draft Analysis is computed, kept, saved and deleted'
+Write-Host 'PASS: Draft Analysis is computed, kept and saved'

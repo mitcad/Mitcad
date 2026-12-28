@@ -28,6 +28,16 @@
 //   the stored body lie on each other within 0.001 mm. Without the port's
 //   patches 1350 to 1352 the ball rolled on the crease: 14 faces more, the
 //   stored body 0.013 mm off the result.
+// - The same rounding at the fin's end (mitcad#1345), whose end face, an
+//   extrusion of a profile's spline stretch, goes on from the top's arc
+//   tangentially and falls away from it. Each side's rounding ends at the
+//   vertex where the top's arc, its chamfer and the end face meet; the
+//   stored body runs each side's torus on past that vertex, cut by the end
+//   face up to where it meets the chamfer's edge with the end face: within
+//   the box of `fin-end.txt` (of the case `fin-end-rounding`) the result
+//   lies on the stored body within 0.002 mm. Without the port's patch 1310
+//   one side's torus ended at the vertex and a corner closed it, 0.013 off
+//   the stored body.
 //
 // OCCT's own solids cannot model the fin's spline profile with its
 // creases, so the case is the reported body.
@@ -141,9 +151,25 @@ TopoDS_Compound top_faces(const TopoDS_Shape& shape, const Bnd_Box& region) {
   return out;
 }
 
-// The farthest of points inside the faces of `from` about the fin's top
-// from the faces of `to` there.
-double farthest(const TopoDS_Shape& from, const TopoDS_Shape& to, const Bnd_Box& region) {
+// A box from a line of six numbers (its corners), void when there is none.
+Bnd_Box read_box(const std::string& path) {
+  Bnd_Box       box;
+  std::ifstream in(path);
+  double        x0 = 0., y0 = 0., z0 = 0., x1 = 0., y1 = 0., z1 = 0.;
+  if (in >> x0 >> y0 >> z0 >> x1 >> y1 >> z1) {
+    box.Update(x0, y0, z0, x1, y1, z1);
+  }
+  return box;
+}
+
+// The farthest of points inside the faces of `from` within the region from
+// the faces of `to` about it: `steps` + 1 points each way of a face, a
+// `margin` of its parameters off its borders.
+double farthest(const TopoDS_Shape& from,
+                const TopoDS_Shape& to,
+                const Bnd_Box&      region,
+                int                 steps  = 6,
+                double              margin = 0.05) {
   Bnd_Box wider = region;
   wider.Enlarge(1.);
   const TopoDS_Compound target = top_faces(to, wider);
@@ -153,10 +179,10 @@ double farthest(const TopoDS_Shape& from, const TopoDS_Shape& to, const Bnd_Box&
     double            u0 = 0., u1 = 0., v0 = 0., v1 = 0.;
     BRepTools::UVBounds(face, u0, u1, v0, v1);
     const BRepAdaptor_Surface s(face);
-    for (int i = 0; i <= 6; ++i) {
-      for (int j = 0; j <= 6; ++j) {
-        const double u = u0 + (u1 - u0) * (0.05 + 0.9 * i / 6.);
-        const double v = v0 + (v1 - v0) * (0.05 + 0.9 * j / 6.);
+    for (int i = 0; i <= steps; ++i) {
+      for (int j = 0; j <= steps; ++j) {
+        const double u = u0 + (u1 - u0) * (margin + (1. - 2. * margin) * i / steps);
+        const double v = v0 + (v1 - v0) * (margin + (1. - 2. * margin) * j / steps);
         if (BRepClass_FaceClassifier(face, gp_Pnt2d(u, v), 1e-7).State() != TopAbs_IN) {
           continue;
         }
@@ -283,59 +309,66 @@ void test_chamfer_faces_are_generated_by_their_edges() {
   CHECK(missing == 0);
 }
 
-void test_rounding_across_the_creases() {
+// The top of `body.brep` rounded, with the stored body after it and the
+// rounded edges' box; `result` null where a file or the rounding is missing.
+struct RoundedTop {
+  TopoDS_Shape after;
+  TopoDS_Shape result;
+  Bnd_Box      region;
+};
+
+RoundedTop make_rounded_top(const std::string& cases) {
+  RoundedTop         made;
+  const std::string  dir  = cases + "/fin-top-chamfer-rounding/";
+  const TopoDS_Shape body = read(dir + "body.brep");
+  const auto         list = read_indices(dir + "edges.txt");
+  made.after              = read(dir + "after.brep");
+  CHECK(!body.IsNull() && !made.after.IsNull() && list.size() == 12);
+  if (!body.IsNull() && !made.after.IsNull() && list.size() == 12) {
+    made.result = round_top(body, list, made.region);
+    CHECK(!made.result.IsNull() && closed(made.result));
+  }
+  return made;
+}
+
+// The rounded top, made once for the tests that measure it at different
+// places; null, with a line that the test is skipped, where
+// MITCAD_GEOMETRY_CASES is not set, and after a failed check where it could
+// not be made.
+const RoundedTop* rounded_top(const char* test) {
   const std::string cases = geometry_cases();
   if (cases.empty()) {
-    std::printf("test_rounding_across_the_creases: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
+    std::printf("%s: skipped (MITCAD_GEOMETRY_CASES is not set)\n", test);
+    return nullptr;
+  }
+  static const RoundedTop made = make_rounded_top(cases);
+  CHECK(!made.result.IsNull());
+  return made.result.IsNull() ? nullptr : &made;
+}
+
+void test_rounding_across_the_creases() {
+  const RoundedTop* made = rounded_top("test_rounding_across_the_creases");
+  if (made == nullptr) {
     return;
   }
-  const std::string  dir   = cases + "/fin-top-chamfer-rounding/";
-  const TopoDS_Shape body  = read(dir + "body.brep");
-  const TopoDS_Shape after = read(dir + "after.brep");
-  const auto         list  = read_indices(dir + "edges.txt");
-  CHECK(!body.IsNull() && !after.IsNull() && list.size() == 12);
-  if (body.IsNull() || after.IsNull() || list.size() != 12) {
-    return;
-  }
-  Bnd_Box            region;
-  const TopoDS_Shape result = round_top(body, list, region);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(closed(result));
   // The stored body on the result round the fin's top (the rounded edges'
   // box, above the root's roundings).
   double x0 = 0., y0 = 0., z0 = 0., x1 = 0., y1 = 0., z1 = 0.;
-  region.Get(x0, y0, z0, x1, y1, z1);
+  made->region.Get(x0, y0, z0, x1, y1, z1);
   Bnd_Box top;
   top.Update(x0, y0, std::max(z0, z1 - 20.), x1, y1, z1);
-  const double back = farthest(after, result, top);
+  const double back = farthest(made->after, made->result, top);
   std::printf("the stored body on the result within %.6f mm\n", back);
   CHECK(back <= 0.01);
 }
 
 void test_transitions_cut_by_their_pieces() {
-  const std::string cases = geometry_cases();
-  if (cases.empty()) {
-    std::printf("test_transitions_cut_by_their_pieces: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
+  const RoundedTop* made = rounded_top("test_transitions_cut_by_their_pieces");
+  if (made == nullptr) {
     return;
   }
-  const std::string  dir   = cases + "/fin-top-chamfer-rounding/";
-  const TopoDS_Shape body  = read(dir + "body.brep");
-  const TopoDS_Shape after = read(dir + "after.brep");
-  const auto         list  = read_indices(dir + "edges.txt");
-  CHECK(!body.IsNull() && !after.IsNull() && list.size() == 12);
-  if (body.IsNull() || after.IsNull() || list.size() != 12) {
-    return;
-  }
-  Bnd_Box            region;
-  const TopoDS_Shape result = round_top(body, list, region);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(closed(result));
+  const TopoDS_Shape& after  = made->after;
+  const TopoDS_Shape& result = made->result;
   // One face at each transition, the piece of the chamfer grown round the
   // roundings' ends: the stored body's faces.
   const int faces = face_count(result), stored = face_count(after);
@@ -360,6 +393,27 @@ void test_transitions_cut_by_their_pieces() {
   }
 }
 
+void test_top_rounding_runs_past_the_fin_end() {
+  const RoundedTop* made = rounded_top("test_top_rounding_runs_past_the_fin_end");
+  if (made == nullptr) {
+    return;
+  }
+  const Bnd_Box end = read_box(geometry_cases() + "/fin-end-rounding/fin-end.txt");
+  CHECK(!end.IsVoid());
+  if (end.IsVoid()) {
+    return;
+  }
+  // The result on the stored body about the fin's end, and back.
+  const double out  = farthest(made->result, made->after, end, 8, 0.02);
+  const double back = farthest(made->after, made->result, end, 8, 0.02);
+  std::printf("about the fin's end: the result on the stored body within %.6f mm, the stored body on it within "
+              "%.6f mm\n",
+              out,
+              back);
+  CHECK(out <= 0.002);
+  CHECK(back <= 0.002);
+}
+
 } // namespace
 } // namespace test
 
@@ -367,6 +421,7 @@ MITCAD_BUNDLED_TEST(fillet_fin_top_creases) {
   test::guarded("test_chamfer_faces_are_generated_by_their_edges", test::test_chamfer_faces_are_generated_by_their_edges);
   test::guarded("test_rounding_across_the_creases", test::test_rounding_across_the_creases);
   test::guarded("test_transitions_cut_by_their_pieces", test::test_transitions_cut_by_their_pieces);
+  test::guarded("test_top_rounding_runs_past_the_fin_end", test::test_top_rounding_runs_past_the_fin_end);
   if (test::failures == 0) {
     std::puts("test_fillet_fin_top_creases: all checks passed");
   }

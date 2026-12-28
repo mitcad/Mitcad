@@ -470,6 +470,125 @@ fn a_new_linear_dimensions_text_lands_on_its_views_grid_nearest_its_middle() {
 }
 
 #[test]
+fn center_dimension_text_keeps_a_linear_dimensions_text_in_the_middle() {
+    let (mut doc, names) = front_view_with(27.0);
+    grid_on(&mut doc);
+    let place = view_place(&doc, 1);
+    let pick = |edge: usize| json!({"body": "F2.b0", "edge": names[edge]});
+    let add = json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear",
+                     "picks": [pick(0), pick(1)], "at": [93.7, 88.8], "on_grid": true});
+    // Off, the default: its text on the grid, off the middle.
+    let dimension = command(&mut doc, add.clone())["annotation"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(drawing(&doc)["center_dimension_text"], false);
+    assert!(text_along(&annotation(&doc, dimension)).is_some());
+    let edit = |more: Value| {
+        let mut edit = json!({"cmd": "edit_drawing_annotation", "drawing": "D1",
+                              "annotation": dimension});
+        for (key, value) in more.as_object().unwrap() {
+            edit[key] = value.clone();
+        }
+        edit
+    };
+    // `on_grid` changes nothing of a drag while it is off.
+    let drag = edit(json!({"move": [2.0, -6.4]}));
+    let off = snap(&doc, &drag, false);
+    assert!(text_along(&off).is_some(), "{off}");
+
+    // On: a click puts the line on a row of its view's grid, the text in
+    // the middle, the preview as the command.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing", "drawing": "D1", "center_dimension_text": true}),
+    );
+    assert_eq!(drawing(&doc)["center_dimension_text"], true);
+    // The one there stays until it is moved.
+    assert!(text_along(&annotation(&doc, dimension)).is_some());
+    let answer = snap(&doc, &add, false);
+    let (a, b) = (point(&answer["ends"][0]), point(&answer["ends"][1]));
+    let text = point(&answer["text_at"]);
+    assert!(near(text[0], (a[0] + b[0]) / 2.0), "{answer}");
+    assert!(on_step(text[1], place[1]), "{place:?} {answer}");
+    assert!((text[1] - 88.8).abs() <= STEP / 2.0, "{answer}");
+    let mut placed = add.clone();
+    placed["at"] = answer["at"].clone();
+    let own = command(&mut doc, placed)["annotation"].as_u64().unwrap();
+    let own = annotation(&doc, own);
+    assert_eq!(text_along(&own), None, "{own}");
+    assert!(
+        near(number(&own["line_offset"]), number(&answer["line_offset"])),
+        "{own} {answer}"
+    );
+    // Free (Alt): where it is clicked.
+    assert_eq!(snap(&doc, &add, true)["at"], json!([93.7, 88.8]));
+
+    // The first one's line is on the grid; `offset` from it by whole rows.
+    let first = number(&annotation(&doc, dimension)["line_offset"]);
+    let on_row = |offset: f64| on_step(offset, first);
+    // Dragged: back in the middle, its line a row further out.
+    let answer = snap(&doc, &drag, false);
+    let mut moved = drag.clone();
+    moved["move"] = answer["move"].clone();
+    moved["on_grid"] = json!(true);
+    command(&mut doc, moved);
+    let made = annotation(&doc, dimension);
+    assert_eq!(text_along(&made), None, "{made}");
+    let offset = number(&made["line_offset"]);
+    assert!(near(offset, number(&answer["line_offset"])), "{answer}");
+    assert!(
+        on_row(offset) && near((offset - first).abs(), STEP),
+        "{made}"
+    );
+
+    // Re-attached with its line between two rows and its text aside: on
+    // the nearest row, in the middle.
+    let aside = edit(json!({"line_offset": offset + 1.7, "text_offset": [6.0, 0.0]}));
+    command(&mut doc, aside.clone());
+    command(
+        &mut doc,
+        edit(json!({"picks": [pick(1), pick(0)], "type": "dimension", "on_grid": true})),
+    );
+    let made = annotation(&doc, dimension);
+    assert_eq!(text_along(&made), None, "{made}");
+    assert!(near(number(&made["line_offset"]), offset), "{made}");
+
+    // Center Text: the same, in one step.
+    command(&mut doc, aside.clone());
+    command(&mut doc, edit(json!({"center_text": true})));
+    let made = annotation(&doc, dimension);
+    assert_eq!(text_along(&made), None, "{made}");
+    assert!(near(number(&made["line_offset"]), offset), "{made}");
+    command(&mut doc, json!({"cmd": "undo"}));
+    let back = annotation(&doc, dimension);
+    assert!(near(text_along(&back).unwrap(), 6.0), "{back}");
+    // With Snap to Grid off the text alone.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing", "drawing": "D1", "snap_grid": false}),
+    );
+    command(&mut doc, edit(json!({"center_text": true})));
+    let made = annotation(&doc, dimension);
+    assert_eq!(text_along(&made), None, "{made}");
+    assert!(near(number(&made["line_offset"]), offset + 1.7), "{made}");
+
+    // Another kind has no middle between extension lines.
+    let note = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "note",
+               "picks": [pick(0)], "text": "A", "at": [41.2, 96.1]}),
+    )["annotation"]
+        .as_u64()
+        .unwrap();
+    let refused = doc.command(
+        &json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": note,
+                "center_text": true})
+        .to_string(),
+    );
+    assert!(refused.is_err(), "{refused:?}");
+}
+
+#[test]
 fn a_text_on_the_sheet_snaps_to_the_sheets_grid() {
     let (mut doc, _) = front_view();
     grid_on(&mut doc);

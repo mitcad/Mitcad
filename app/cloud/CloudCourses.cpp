@@ -8,6 +8,7 @@
 #include <QUrl>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "CloudClient.hpp"
 
 namespace mitcad {
@@ -34,7 +35,8 @@ QVector<CloudLesson> installedCloudLessons(const QString& root) {
     const QJsonObject course = value.toObject();
     const QString publication = course.value(QStringLiteral("publication")).toString();
     for (const QJsonValue& problem : course.value(QStringLiteral("problems")).toArray()) {
-      qWarning().noquote() << QStringLiteral("Tutorials: MitCad Cloud course %1: %2").arg(publication, problem.toString());
+      qWarning().noquote() << QStringLiteral("Tutorials: MitCad Cloud course %1: %2")
+                                  .arg(publication, logname::text(problem.toString()));
     }
     CloudLesson lesson;
     lesson.course = publication;

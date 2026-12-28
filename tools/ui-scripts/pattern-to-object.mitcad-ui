@@ -68,7 +68,6 @@ mark
 type-in '^Panel Rectangular Pattern input quantity1 at ' '5'
 wait-log '^Preview Rectangular Pattern: ok' 60
 wait-idle 60
-screenshot '${MITCAD_TEST_WORK}/pattern-to-object-preview.png'
 mark
 button '^OK$'
 wait-log '^Added rectangular pattern of 1 bodies: direction 1 one direction, quantity 5, to object$' 60

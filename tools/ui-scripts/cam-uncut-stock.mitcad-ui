@@ -190,13 +190,16 @@ wait-idle
 capture-view-point-tint millFrontDark 20,-10,12.5 65,-10,12.5
 expect-near ${millFrontDark} ${millTopDark} 0 6
 
-# 3. Generate, then Simulate the lathe setup (the last one): the stock as
+# 3. Generate, then Simulate the lathe setup, its row selected: the stock as
 #    cut drawn by itself, the uncut stock set aside.
 mark
 command make.cam_generate
 wait-log '^CAM states: Setup 1: no operations; Setup 2: Turn Facing 1 up_to_date, Turn Roughing 1 up_to_date$' 60
 wait-log '^CAM toolpaths drawn: 2 operation\(s\), [1-9][0-9]* moves$' 30
 expect-never 'CAM generate .* failed'
+mark
+click-logged '^Browser Root/CAM/Setup 2 at '
+wait-log '^Browser selected: Root/CAM/Setup 2$'
 mark
 command make.cam_simulate
 wait-log '^CAM player: Setup 2, 2 operations, [1-9][0-9]* moves, [0-9.]+ s, [1-9][0-9]* tool change\(s\)$' 30

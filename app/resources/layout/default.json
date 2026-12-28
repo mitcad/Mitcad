@@ -33,6 +33,7 @@
             "solid.coil",
             "solid.pipe",
             "solid.wing",
+            "solid.wing_structure",
             "-",
             {
               "submenu": "Pattern",
@@ -45,7 +46,7 @@
             "-",
             {
               "submenu": "Curves",
-              "entries": ["solid.intersection_curve", "solid.projected_curve", "solid.helix_curve", "solid.equation_curve", "solid.isoparametric_curve", "solid.blend_curve", "solid.composite_curve", "solid.curve_through_points", {"command": "surface.curve_on_face", "repeat": true}, {"command": "surface.offset_curve", "repeat": true}]
+              "entries": ["solid.intersection_curve", "solid.projected_curve", "solid.helix_curve", "solid.equation_curve", "solid.isoparametric_curve", "solid.blend_curve", "solid.composite_curve", "solid.curve_through_points", {"command": "surface.curve_on_face", "repeat": true}, {"command": "surface.offset_curve", "repeat": true}, {"command": "surface.silhouette_curve", "repeat": true}]
             },
             "-",
             "solid.plastic",
@@ -108,6 +109,7 @@
             "solid.bend_board",
             "solid.flatten_board",
             "solid.bend_again",
+            "solid.living_hinge",
             {
               "submenu": "Joinery",
               "entries": ["solid.dogbone", "solid.mortise_tenon"]
@@ -141,7 +143,6 @@
             {"command": "assemble.flex_hang", "repeat": true},
             "-",
             {"command": "assemble.animate_joint", "repeat": true},
-            {"command": "assemble.motion_study", "repeat": true},
             {"command": "assemble.explode", "repeat": true},
             "-",
             {"command": "assemble.mode", "button": true, "repeat": true}
@@ -188,6 +189,9 @@
           "entries": [
             {"command": "inspect.measure", "button": true},
             "inspect.interference",
+            {"command": "assemble.motion_study", "repeat": true},
+            "inspect.tolerance_stack",
+            "inspect.manufacturing_check",
             {"command": "inspect.section", "button": true},
             {"command": "inspect.print_analysis", "repeat": true},
             "inspect.draft_analysis",
@@ -280,6 +284,7 @@
             "-",
             "surface.match",
             "surface.fair",
+            "surface.rebuild",
             "-",
             {"command": "surface.thicken", "button": true},
             {"command": "solid.boundary_fill", "repeat": true}
@@ -293,6 +298,7 @@
             "-",
             {"command": "solid.blend_curve", "button": true, "repeat": true},
             {"command": "solid.intersection_curve", "button": true, "repeat": true},
+            {"command": "surface.silhouette_curve"},
             {"command": "solid.projected_curve", "repeat": true},
             "-",
             {"command": "surface.offset_curve", "button": true},
@@ -450,6 +456,7 @@
             "-",
             {"command": "sheet.bend", "button": true},
             "sheet.fold",
+            "sheet.jog",
             "sheet.bump_bend"
           ]
         },
@@ -537,6 +544,12 @@
           ]
         },
         {
+          "group": "INSPECT",
+          "entries": [
+            {"command": "sheet.folding", "button": true}
+          ]
+        },
+        {
           "group": "SELECT",
           "entries": [
             {"extra": "solid.selection"}
@@ -571,10 +584,27 @@
             "assemble.flex_hang",
             "-",
             {"command": "assemble.animate_joint", "button": true},
-            "assemble.motion_study",
             {"command": "assemble.explode", "button": true},
             "-",
             {"command": "assemble.mode", "button": true}
+          ]
+        },
+        {
+          "group": "INSPECT",
+          "entries": [
+            {"command": "inspect.measure", "button": true, "repeat": true},
+            {"command": "inspect.interference", "repeat": true},
+            {"command": "assemble.motion_study", "button": true},
+            {"command": "inspect.minimum_distance", "repeat": true},
+            {"command": "inspect.tolerance_stack", "repeat": true},
+            {"command": "inspect.manufacturing_check", "repeat": true},
+            "-",
+            {"command": "inspect.section", "repeat": true},
+            "-",
+            {"command": "inspect.properties", "repeat": true},
+            {"command": "inspect.center_of_mass", "repeat": true},
+            "-",
+            {"command": "comment.add", "repeat": true}
           ]
         },
         {
@@ -650,6 +680,12 @@
             {"command": "build.cut_list", "button": true},
             {"command": "build.parts_list", "button": true},
             {"command": "build.welds", "button": true}
+          ]
+        },
+        {
+          "group": "PIPING",
+          "entries": [
+            {"command": "build.piping", "button": true}
           ]
         }
       ]
@@ -1184,6 +1220,148 @@
       ]
     },
     {
+      "tab": "SIMULATE_DROP",
+      "groups": [
+        {
+          "group": "STUDY",
+          "entries": [
+            {"command": "simulate.new_study", "button": true, "repeat": true},
+            {"command": "simulate.edit_study", "repeat": true},
+            {"command": "simulate.copy_study", "repeat": true},
+            {"command": "simulate.drop", "button": true}
+          ]
+        },
+        {
+          "group": "MATERIALS",
+          "entries": [
+            {"command": "simulate.material", "button": true, "repeat": true}
+          ]
+        },
+        {
+          "group": "SUPPORTS",
+          "entries": [
+            {"command": "simulate.fixed", "button": true, "repeat": true},
+            {"command": "simulate.frictionless", "repeat": true},
+            {"command": "simulate.displacement", "repeat": true},
+            {"command": "simulate.pin", "repeat": true}
+          ]
+        },
+        {
+          "group": "CONTACTS",
+          "entries": [
+            {"command": "simulate.contact", "button": true, "repeat": true}
+          ]
+        },
+        {
+          "group": "MESH",
+          "entries": [
+            {"command": "simulate.mesh_settings", "button": true, "repeat": true},
+            {"command": "simulate.generate_mesh", "repeat": true},
+            {"command": "simulate.show_mesh", "repeat": true}
+          ]
+        },
+        {
+          "group": "SOLVE",
+          "keep": true,
+          "entries": [
+            {"command": "simulate.check", "button": true, "repeat": true},
+            {"command": "simulate.solve", "button": true, "repeat": true},
+            {"command": "simulate.cancel", "repeat": true}
+          ]
+        },
+        {
+          "group": "RESULTS",
+          "entries": [
+            {"command": "simulate.drop_results", "button": true},
+            {"command": "simulate.hide_results", "repeat": true},
+            "-",
+            {"command": "simulate.report", "repeat": true},
+            {"command": "simulate.print_report", "repeat": true},
+            {"command": "simulate.add_report_view", "repeat": true},
+            {"command": "simulate.clear_report_views", "repeat": true}
+          ]
+        }
+      ]
+    },
+    {
+      "tab": "SIMULATE_VIBRATION",
+      "groups": [
+        {
+          "group": "STUDY",
+          "entries": [
+            {"command": "simulate.new_study", "button": true, "repeat": true},
+            {"command": "simulate.edit_study", "repeat": true},
+            {"command": "simulate.copy_study", "repeat": true},
+            {"command": "simulate.vibration_shaking", "button": true},
+            {"command": "simulate.vibration_damping", "button": true}
+          ]
+        },
+        {
+          "group": "MATERIALS",
+          "entries": [
+            {"command": "simulate.material", "button": true, "repeat": true}
+          ]
+        },
+        {
+          "group": "SUPPORTS",
+          "entries": [
+            {"command": "simulate.fixed", "button": true, "repeat": true},
+            {"command": "simulate.frictionless", "repeat": true},
+            {"command": "simulate.displacement", "repeat": true},
+            {"command": "simulate.pin", "repeat": true},
+            {"command": "simulate.elastic", "repeat": true}
+          ]
+        },
+        {
+          "group": "LOADS",
+          "entries": [
+            {"command": "simulate.force", "button": true, "repeat": true},
+            {"command": "simulate.pressure", "button": true, "repeat": true},
+            "-",
+            {"command": "simulate.moment", "repeat": true},
+            {"command": "simulate.remote", "repeat": true},
+            {"command": "simulate.bearing", "repeat": true},
+            {"command": "simulate.point_mass", "repeat": true}
+          ]
+        },
+        {
+          "group": "CONTACTS",
+          "entries": [
+            {"command": "simulate.contact", "button": true, "repeat": true}
+          ]
+        },
+        {
+          "group": "MESH",
+          "entries": [
+            {"command": "simulate.mesh_settings", "button": true, "repeat": true},
+            {"command": "simulate.generate_mesh", "repeat": true},
+            {"command": "simulate.show_mesh", "repeat": true}
+          ]
+        },
+        {
+          "group": "SOLVE",
+          "keep": true,
+          "entries": [
+            {"command": "simulate.check", "button": true, "repeat": true},
+            {"command": "simulate.solve", "button": true, "repeat": true},
+            {"command": "simulate.cancel", "repeat": true}
+          ]
+        },
+        {
+          "group": "RESULTS",
+          "entries": [
+            {"command": "simulate.vibration_results", "button": true},
+            {"command": "simulate.hide_results", "repeat": true},
+            "-",
+            {"command": "simulate.report", "repeat": true},
+            {"command": "simulate.print_report", "repeat": true},
+            {"command": "simulate.add_report_view", "repeat": true},
+            {"command": "simulate.clear_report_views", "repeat": true}
+          ]
+        }
+      ]
+    },
+    {
       "tab": "SIMULATE_TOPOLOGY",
       "groups": [
         {
@@ -1581,6 +1759,8 @@
           "entries": [
             {"command": "inspect.measure", "button": true},
             "inspect.interference",
+            "inspect.tolerance_stack",
+            "inspect.manufacturing_check",
             {"command": "inspect.section", "button": true},
             "inspect.properties",
             "inspect.center_of_mass",
@@ -1631,6 +1811,8 @@
           "entries": [
             {"command": "inspect.measure", "button": true, "repeat": true},
             {"command": "inspect.interference", "repeat": true},
+            {"command": "inspect.tolerance_stack", "repeat": true},
+            {"command": "inspect.manufacturing_check", "repeat": true},
             {"command": "inspect.section", "button": true, "repeat": true},
             {"command": "inspect.properties", "repeat": true},
             {"command": "inspect.center_of_mass", "repeat": true},
@@ -1681,6 +1863,7 @@
             "make.cam_waterline_finish",
             "make.cam_horizontal_finish",
             "make.cam_round_finish",
+            "make.cam_slope_finish",
             "make.cam_deburr"
           ]
         },
@@ -1730,6 +1913,8 @@
           "entries": [
             {"command": "inspect.measure", "button": true, "repeat": true},
             {"command": "inspect.interference", "repeat": true},
+            {"command": "inspect.tolerance_stack", "repeat": true},
+            {"command": "inspect.manufacturing_check", "repeat": true},
             {"command": "inspect.section", "repeat": true},
             {"command": "inspect.properties", "repeat": true},
             {"command": "inspect.center_of_mass", "repeat": true},
@@ -1799,6 +1984,7 @@
           "entries": [
             {"command": "manage.recompute_all", "button": true},
             {"command": "manage.units", "button": true},
+            {"command": "manage.export_on_save", "button": true},
             "-",
             {"command": "file.design_properties", "button": true},
             {"command": "file.optimize_design", "button": true}
@@ -2081,6 +2267,10 @@
             {"command": "drawing.parts_list", "button": true},
             "drawing.bend_table",
             "drawing.balloon",
+            "drawing.inspection_balloon",
+            "drawing.inspection_table",
+            "drawing.fiducial",
+            "drawing.renumber_inspection",
             "drawing.custom_table"
           ]
         },
@@ -2094,6 +2284,7 @@
             "drawing.export_drafting_dxf",
             "drawing.write_block",
             "drawing.include_view_warnings",
+            "drawing.fillable_fields",
             "-",
             {"command": "file.print", "button": true}
           ]
@@ -2521,6 +2712,7 @@
             "-",
             "tools.material_library",
             "tools.thread_library",
+            "tools.sheet_rules_library",
             "tools.symbol_library",
             "tools.printer_library",
             "tools.process_library",
@@ -2680,6 +2872,7 @@
     "view.selection_filter_only_sketch_points",
     "view.selection_filter_only_construction",
     "build.mount_setup",
+    "build.piping_edit",
     "window.open_designs",
     "window.next_design",
     "window.previous_design",
@@ -2729,7 +2922,10 @@
     "drafting.export_symbol",
     "drafting.update_symbol",
     "assemble.open_linked_design",
-    "sketch.edit_airfoil"
+    "sketch.edit_airfoil",
+    "sketch.place_text",
+    "view.toggle_transparent",
+    "view.show_all_including_nested"
   ],
   "optional": [
     "file.render_image",

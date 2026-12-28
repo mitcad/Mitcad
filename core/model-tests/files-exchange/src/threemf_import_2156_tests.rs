@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use mitcad_3mf::{Mesh, Model, Part, Placement};
 use mitcad_model::Document;
-use mitcad_model::testing::MockKernel;
+use mitcad_model::testing::{MockKernel, unique_temp_dir};
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Result<Value, String> {
@@ -20,14 +20,9 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
 }
 
-/// `data` written as `name` into a folder of its own (the tests run on
-/// several threads of one process).
+/// `data` written as `name` into a folder of its own.
 fn written(data: &[u8], name: &str) -> String {
-    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("mitcad-3mf-import-{}-{n}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+    let path = unique_temp_dir("3mf-import").join(name);
     std::fs::write(&path, data).unwrap();
     path.to_string_lossy().into_owned()
 }

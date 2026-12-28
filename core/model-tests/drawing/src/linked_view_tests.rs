@@ -809,3 +809,36 @@ fn a_copied_components_view_keeps_its_linked_component() {
     assert_eq!(view_of(&pasted, id)["component"], brace);
     mitcad_model::testing::remove_temp(&dir);
 }
+
+/// A linked view is labelled as before at any scale (mitcad#6965): its
+/// sheet here has a scale of its own, and its source's is not this one's.
+#[test]
+fn a_linked_view_takes_no_scale_label() {
+    let (dir, mut main) = project("linked-scale-label");
+    let mut source = open(&dir, "brace.mitcad", &main);
+    command(
+        &mut source,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "scale": "1:4"}),
+    );
+    // On its own sheet it says so.
+    assert_eq!(view_of(&sheet(&source), 2)["label"], "SCALE 1:4");
+    save(&dir, "brace.mitcad", &source);
+    let added = command(
+        &mut main,
+        json!({"cmd": "add_linked_drawing_view", "drawing": "D1", "source": "brace.mitcad",
+               "source_drawing": "D1", "source_view": 2, "at": [120, 150], "scale": "1:2",
+               "base": base(&dir)}),
+    );
+    let id = added["view"].as_u64().unwrap();
+    for scale in ["1:5", "parent"] {
+        command(
+            &mut main,
+            json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id, "scale": scale}),
+        );
+        let drawn = sheet(&main);
+        assert_ne!(view_of(&drawn, id)["broken"], true);
+        assert!(texts(&drawn, id).is_empty(), "{:?}", texts(&drawn, id));
+        assert_eq!(view_of(&drawn, id)["source_label"], Value::Null);
+    }
+    mitcad_model::testing::remove_temp(&dir);
+}

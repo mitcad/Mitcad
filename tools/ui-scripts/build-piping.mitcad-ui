@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: MIT
+# Piping (mitcad#7161) on build-piping.json: a press pipe 500 up from the
+# origin (O1), a coupling 600 off facing the line of an elbow on it (O2) and
+# a welded pipe at x = -400 (O3). The library they are of is not on the
+# computer when the application starts, and its licence says that it is for
+# subscribers. MITCAD_TEST_FINE is the key of a value's fine step (ctrl, on
+# macOS alt).
+#   1. Without the library Build has no Piping; with it, got while the
+#      application runs, the group is there.
+#   2. The panel opens without reading a library's design. Joint and Shape
+#      narrow: tiles the material lacks are dimmed, a choice that is gone
+#      goes to the nearest, Other End, Component and Standard show where
+#      there is more than one.
+#   3. A click on the pipe's end gives the size and the depth; F takes the
+#      component's other end; the angle steps by 45 and 5 degrees; Enter
+#      places in one undo step, and the line goes on from the next end.
+#   4. A pipe to the coupling's end, as long as it is to there.
+#   5. A Shift+click places at the end clicked.
+#   6. What is chosen by hand stays at another end; a flange with its other
+#      half, gasket and bolts and a weld seam, one undo step.
+#   7. A double-click on the pipe opens its edit: its new length moves the
+#      flange on it; Undo takes both back.
+# Run by tools/ui-build-piping-test.sh (Linux),
+# tools/ui-windows-build-piping-test.ps1 (Windows) and
+# tools/ui-macos-build-piping-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+
+# 1. No piping library, no Piping; then the design's missing library.
+expect-ever '^Piping libraries here: none [(]0 design[(]s[)] read[)]$' 20
+expect-command-enabled build.piping false
+ribbon-tab BUILD
+wait-idle
+expect-never '^Ribbon groups of BUILD: .*PIPING'
+mark
+command tools.library_parts
+focus-dialog '^Components in This Design$'
+button '^Get Missing Libraries$'
+focus-dialog '^Get Missing Libraries$'
+button '^Yes$'
+wait-log '^Library fetched: library Test piping [(]test-piping[)] from ' 30
+wait-log '^Piping libraries here: test-piping [(]0 design[(]s[)] read[)]$' 20
+wait-log '^Piping: shown$' 20
+focus-dialog '^Components in This Design$'
+key Escape
+focus-main
+wait-idle
+wait-log '^Ribbon groups of BUILD: .*PIPING' 20
+expect-command-enabled build.piping true
+command view.fit
+wait-idle
+
+# 2. The panel, and the choices narrowing.
+mark
+command build.piping
+wait-log '^Piping opened: 2 material[(]s[)], 6 end[(]s[)] in the design, 0 library design[(]s[)] read$' 20
+wait-log '^Panel Piping dimmed joint: Welded [|] Flanged$' 10
+wait-idle
+mark
+qt-choice input_joint 'Press'
+qt-choice input_shape 'Coupling'
+# The size of the one before stays where there is one: the adapter's 22.
+wait-log '^Inspect Piping: Stainless steel, press, coupling, size 22: press-coupling of test-piping$' 20
+wait-log '^Panel Piping input component at [0-9]+,[0-9]+$' 10
+wait-log '^Panel Piping input standard at [0-9]+,[0-9]+$' 10
+wait-idle
+mark
+qt-choice input_standard 'Standard 2'
+wait-log '^Inspect Piping: .*, coupling, size 22: press-coupling-2 of test-piping$' 20
+wait-idle
+mark
+qt-choice input_shape 'Elbow 90'
+wait-log '^Inspect Piping: .*, elbow_90, size 22: press-elbow of test-piping$' 20
+wait-log '^Panel Piping input other_end at [0-9]+,[0-9]+$' 10
+wait-idle
+mark
+qt-choice input_other_end 'Outside'
+wait-log '^Inspect Piping: .*, elbow_90, size 22: press-street-elbow of test-piping$' 20
+wait-idle
+mark
+qt-choice input_material 'Steel'
+wait-log '^Piping: moved to the nearest possible: joint' 20
+wait-log '^Panel Piping dimmed joint: Press$' 10
+wait-log '^Panel Piping input other_end at .* [(]hidden[)]$' 10
+expect-choice-text joint '^Welded$'
+expect-choice-text shape '^Elbow 90$'
+wait-idle
+mark
+qt-choice input_material 'Stainless steel'
+wait-log '^Inspect Piping: Stainless steel, press, elbow_90, ' 20
+expect-choice-text joint '^Press$'
+wait-idle
+
+# 3. On the pipe's end: its size, the depth, the other end, the angle.
+mark
+qt-choice input_other_end 'Inside'
+click-logged '^Panel Piping input connect_to at '
+wait-idle
+click-view-point 0,0,500
+wait-log '^Inspect Piping: Stainless steel, press, elbow_90, size 22: press-elbow of test-piping by end_a on Press pipe 22:1 end_b, rotate 0, insertion_depth 21$' 30
+wait-log '^Panel Piping input component at .* [(]hidden[)]$' 10
+expect-choice-text size '^22$'
+wait-idle
+# (F before the angle is typed: a field being typed in keeps its keys.)
+mark
+move-view-point 0,0,250
+key F
+wait-log '^Piping: F steps Connected End to end_b$' 10
+wait-log '^Inspect Piping: .*: press-elbow of test-piping by end_b on ' 20
+wait-idle
+key F
+wait-log '^Inspect Piping: .*: press-elbow of test-piping by end_a on ' 20
+wait-idle
+mark
+click-logged '^Panel Piping input rotate at '
+wheel-logged '^Panel Piping input rotate at ' 1
+wait-log '^Inspect Piping: .* end_b, rotate 45, ' 20
+wheel-logged '^Panel Piping input rotate at ' 1 ${MITCAD_TEST_FINE}
+wait-log '^Inspect Piping: .* end_b, rotate 50, ' 20
+type-in '^Panel Piping input rotate at ' '0'
+wait-log '^Inspect Piping: .* end_b, rotate 0, ' 20
+wait-idle
+capture-undo-depth start
+mark
+key Return
+wait-log '^Piping placed Press elbow 90.* [(]O4[)]: .* by end_a on Press pipe 22:1 end_b' 60
+wait-log '^Piping: next end Press elbow 90.*:1 end_b$' 10
+wait-idle 30
+expect-undo-depth ${start} 1
+
+# 4. A pipe from there to the coupling's end, by its own first end: the
+#    elbow shown before it went into the socket by its end B.
+mark
+qt-choice input_shape 'Pipe'
+wait-log '^Inspect Piping: .*, pipe, size 22: press-pipe of test-piping by end_a on Press elbow 90.*:1 end_b, rotate 0, insertion_depth 21, length 500[.]000$' 30
+wait-idle
+# (To lies on the lower edge of the panel's view.)
+reveal-widget input_to
+wait-idle
+click-logged '^Panel Piping input to at '
+wait-idle
+click-view-point 563,0,516
+wait-log '^Inspect Piping: .*, length 568[.]000 to an end$' 30
+wait-idle
+mark
+key Return
+wait-log '^Piping placed Press pipe 22.* [(]O5[)]: .*, length 568[.]000 to an end$' 60
+wait-log '^Piping: no next end$' 10
+wait-idle 30
+expect-undo-depth ${start} 2
+capture-model-number length '{"query": "build_piping_part", "occurrence": "O5"}' length
+expect-near ${length} 568
+
+# 5. A coupling on the first pipe's other end by a Shift+click.
+mark
+qt-choice input_shape 'Coupling'
+wait-log '^Inspect Piping: .*, coupling, size 22: press-coupling' 20
+wait-idle
+click-logged '^Panel Piping input connect_to at '
+wait-idle
+click-view-point 0,0,0 left shift
+# (Its library names no designation for it, only a standard: the component
+# is named by the standard and the size.)
+wait-log '^Piping placed Standard 1 22.* [(]O6[)]: .*: press-coupling of test-piping by end_a on Press pipe 22:1 end_a, ' 60
+wait-idle 30
+expect-undo-depth ${start} 3
+
+# 6. At the welded pipe the material and the joint chosen by hand stay;
+#    then a flange with all that goes with it.
+mark
+click-logged '^Panel Piping input connect_to at '
+wait-idle
+click-view-point -400,0,200
+wait-log '^Inspect Piping: failed: These two ends are joined in different ways[.]' 30
+wait-idle
+mark
+qt-choice input_material 'Steel'
+qt-choice input_shape 'Flange'
+wait-log '^Inspect Piping: Steel, welded, flange, size DN 50: flange of test-piping by end_a on Welded pipe DN 50:1 end_b, rotate 0, root_gap 2$' 30
+wait-idle
+click-logged '^Panel Piping input flange_set at '
+wait-idle
+click-logged '^Panel Piping input weld_seam at '
+wait-idle
+capture-undo-depth flanges
+mark
+key Return
+wait-log '^Piping placed Weld neck flange' 60
+wait-log '^Piping flange set: gasket, flange(, bolt){4}(, nut){4}$' 10
+wait-log '^Piping weld seams: 1$' 10
+wait-log '^Piping: next end Weld neck flange.* end_a$' 10
+expect-no-log '^Piping warnings: '
+wait-idle 60
+expect-undo-depth ${flanges} 1
+expect-model-text '{"query": "build_piping_ends"}' ends.frame=face.at.origin.2 '^(247([.]0{6}.*)?|246[.]9{6}.*)$'
+key Escape
+wait-idle
+
+# 7. The welded pipe longer: the flange goes with it. Then Undo.
+mark
+dblclick-pick 'face [^ ]+ in O3 '
+wait-log '^Double-click on a piping component opens its edit [(]O3[)]$' 10
+wait-log '^Piping edits Welded pipe DN 50: ' 20
+wait-idle
+type-in '^Panel Edit Piping input length at ' '300'
+wait-log '^Inspect Edit Piping: .*, length 300[.]000$' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Piping changed Welded pipe DN 50 [(]O3[)]: .*, length 300[.]000$' 60
+wait-idle 60
+expect-undo-depth ${flanges} 2
+expect-model-text '{"query": "build_piping_ends"}' ends.frame=face.at.origin.2 '^(347([.]0{6}.*)?|346[.]9{6}.*)$'
+command edit.undo
+wait-idle 60
+command edit.undo
+wait-idle 60
+expect-undo-depth ${flanges} 0
+expect-never 'TestDriver: FAIL'

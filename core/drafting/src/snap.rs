@@ -463,7 +463,28 @@ pub fn snap_in_viewport(
     store: &Store<Entity>,
     ask: &SnapAsk<'_>,
 ) -> Snapped {
-    snap_with(store, Some(points::Shown { tables, frozen }), ask)
+    let shown = points::Shown {
+        tables,
+        frozen,
+        except: &[],
+    };
+    snap_with(store, Some(shown), ask)
+}
+
+/// [`snap_in`] passing over the entities `except` of the space
+/// (mitcad#7453): what a drag moves does not snap to where it was.
+pub fn snap_in_except(
+    tables: &Tables,
+    except: &[Handle],
+    store: &Store<Entity>,
+    ask: &SnapAsk<'_>,
+) -> Snapped {
+    let shown = points::Shown {
+        tables,
+        frozen: &[],
+        except,
+    };
+    snap_with(store, Some(shown), ask)
 }
 
 fn snap_with(

@@ -20,3 +20,4 @@ volume tolerance: 1e-4
 # checks of 15.-16.12.2026 (6 to 9 s); the row had none and counted the
 # default 30 s.
 check time: 8
+file size: 272156

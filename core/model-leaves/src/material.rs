@@ -45,6 +45,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::analysis;
+use crate::material_machining::{self, Machining, MachiningChange};
 use crate::material_rubber::RubberProperties;
 pub use crate::material_units::Quantity;
 use crate::print_files::user_preset::{self, UserPresets};
@@ -124,6 +125,11 @@ pub struct Material {
     /// dataset's material and grade, or a source the user named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<MaterialReference>,
+    /// How it is machined (mitcad#7215): the cutting group whose speeds and
+    /// chip loads it takes, and its own numbers. None: it has no cutting
+    /// values. Designs and library files from before have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machining: Option<Machining>,
 }
 
 /// A material's mechanical and thermal properties (mitcad#1213), each
@@ -1018,6 +1024,10 @@ pub struct MaterialChange {
     /// name is taken) and remembering it in its `reference`.
     #[serde(default)]
     pub dataset: Option<String>,
+    /// How it is machined (mitcad#7215): the fields given; a `null` in it
+    /// takes one away, `null` in its place all of them.
+    #[serde(default, deserialize_with = "some")]
+    pub machining: Option<Option<MachiningChange>>,
     /// The user presets an import's values came from (mitcad#6767), added
     /// to the material's; never a command's.
     #[serde(skip)]
@@ -1165,6 +1175,11 @@ impl MaterialChange {
         if let Some(process) = self.sheet_process {
             material.sheet_process = process;
         }
+        match &self.machining {
+            Some(Some(machining)) => machining.apply_to(&mut material.machining),
+            Some(None) => material.machining = None,
+            None => {}
+        }
         user_preset::add(&mut material.user_presets, &self.user_presets);
         // With print settings it is an FDM plastic all the same: stored as
         // `plastic`, which older versions read (mitcad#1102).
@@ -1221,6 +1236,14 @@ const BUILT_IN_LOOKS: &[(&str, Option<&str>, Option<&str>)] = &[
     ("glass", Some("glass_clear"), None),
     ("water", None, None),
     ("resin_standard", Some("resin_grey"), None),
+    ("steel_1040", Some("steel_satin"), None),
+    ("steel_4140", Some("steel_satin"), None),
+    ("stainless_316", Some("steel_polished"), None),
+    ("aluminum_7075", Some("aluminum_anodized"), None),
+    ("pom", Some("plastic_white"), None),
+    ("carbon_fiber", Some("plastic_black"), None),
+    ("wood_balsa", Some("wood_birch"), None),
+    ("wood_spruce", Some("wood_pine"), None),
 ];
 
 /// The built-in woods and panels (mitcad#1706): each one's id and the
@@ -1241,8 +1264,9 @@ pub const BUILT_IN_WOODS: [(&str, &str); 5] = [
 /// whose properties and source it takes, as the woods do; it keeps its
 /// id, name, density and look. The others take MitCad's own entry of
 /// their id ([`crate::material_dataset::own_entries`]: copper, brass,
-/// glass, water and standard resin, which the dataset has none of).
-pub const BUILT_IN_DATASET: [(&str, &str); 9] = [
+/// glass, water, standard resin, Steel 1040, POM, carbon fiber, balsa and
+/// spruce, which the dataset has none of).
+pub const BUILT_IN_DATASET: [(&str, &str); 12] = [
     ("steel", "carbonsteel/astm_a36/default"),
     ("stainless_steel", "stainlesssteel/aisi_304/default"),
     ("cast_iron", "castiron/astm_a159/g2500"),
@@ -1252,6 +1276,10 @@ pub const BUILT_IN_DATASET: [(&str, &str); 9] = [
     ("pla", "3dprinting/pla/default"),
     ("nylon", "3dprinting/nylon/default"),
     ("polycarbonate", "3dprinting/polycarbonate/default"),
+    // The alloys the CAM cuts by a row of their own (mitcad#7215).
+    ("steel_4140", "lowalloysteel/aisi_4140/annealed"),
+    ("stainless_316", "stainlesssteel/aisi_316/default"),
+    ("aluminum_7075", "aluminum/7075/t6"),
 ];
 
 /// The dataset's or MitCad's own entry a built-in material of the fixed
@@ -1298,11 +1326,14 @@ pub fn built_in() -> &'static [Material] {
                     user_presets: Default::default(),
                     appearances: Vec::new(),
                     based_on: None,
-                    class: None,
+                    // The others' classes follow from their ids and print
+                    // settings ([`material_class`]).
+                    class: (m.id == "pom").then_some(MaterialClass::Plastic),
                     version: None,
                     origin: None,
                     properties: values.map(|v| v.properties.clone()).unwrap_or_default(),
                     reference: values.and_then(|v| v.reference.clone()),
+                    machining: material_machining::bundled_machining(m.id),
                 }
             })
             .chain(woods)
@@ -1317,7 +1348,7 @@ pub fn built_in_material(id: &str) -> Option<&'static Material> {
 }
 
 /// The built-in metals.
-const METALS: [&str; 7] = [
+const METALS: [&str; 11] = [
     "steel",
     "stainless_steel",
     "cast_iron",
@@ -1325,10 +1356,18 @@ const METALS: [&str; 7] = [
     "copper",
     "brass",
     "titanium",
+    "steel_1040",
+    "steel_4140",
+    "stainless_316",
+    "aluminum_7075",
 ];
 
 /// The built-in resins (mitcad#1102).
 const RESINS: [&str; 1] = ["resin_standard"];
+
+/// The built-in woods of the fixed list (mitcad#7196); the others,
+/// [`BUILT_IN_WOODS`], have their class from the dataset.
+const WOODS: [&str; 2] = ["wood_balsa", "wood_spruce"];
 
 /// The sheet process profile a material's sheet parts default to
 /// (mitcad#1939): its own `sheet_process`, else the one its class gives
@@ -1342,10 +1381,10 @@ pub fn material_sheet_process(material: &Material) -> Option<crate::sheet::proce
 /// A material's class (mitcad#655, mitcad#1102): with print settings
 /// (filament values, a slicer's own keys or variants per printer) an FDM
 /// plastic, whatever it stores; else its own; without one (a design or a
-/// library file from before classes) a built-in metal's or resin's id, or
-/// the built-in it is based on, makes it a metal or a resin, being based
-/// on a built-in plastic a General Plastic, else other. Worked out when
-/// read: the stored class is not rewritten.
+/// library file from before classes) a built-in metal's, resin's or wood's
+/// id, or the built-in it is based on, makes it a metal, a resin or a wood,
+/// being based on a built-in plastic a General Plastic, else other. Worked
+/// out when read: the stored class is not rewritten.
 pub fn material_class(material: &Material) -> MaterialClass {
     if material.has_print_settings() {
         return MaterialClass::FdmPlastic;
@@ -1355,10 +1394,13 @@ pub fn material_class(material: &Material) -> MaterialClass {
     }
     let metal = |id: &str| METALS.contains(&id);
     let resin = |id: &str| RESINS.contains(&id);
+    let wood = |id: &str| WOODS.contains(&id);
     if metal(&material.id) || material.based_on.as_deref().is_some_and(metal) {
         MaterialClass::Metal
     } else if resin(&material.id) || material.based_on.as_deref().is_some_and(resin) {
         MaterialClass::Resin
+    } else if wood(&material.id) || material.based_on.as_deref().is_some_and(wood) {
+        MaterialClass::Wood
     } else if material
         .based_on
         .as_deref()
@@ -1581,6 +1623,12 @@ impl Material {
                 self.id
             ));
         }
+        // Its machining values (mitcad#7215).
+        if let Some(machining) = &self.machining {
+            machining
+                .check()
+                .map_err(|e| format!("material {}: machining: {e}", self.id))?;
+        }
         for (key, value) in &self.filament {
             check_filament_value(key, value)
                 .map_err(|e| format!("material {}: filament: {e}", self.id))?;
@@ -1604,8 +1652,8 @@ impl Material {
                 // own (mitcad#1054).
                 if key == "filament_colour" {
                     return Err(format!(
-                        "{what}: the colour is the material's own; a filament whose colours print \
-                         differently is a material per colour"
+                        "{what}: the color is the material's own; a filament whose colors print \
+                         differently is a material per color"
                     ));
                 }
                 check_filament_value(key, value).map_err(|e| format!("{what}: {e}"))?;
@@ -1738,7 +1786,8 @@ mod tests {
     /// Water is a liquid: no Young's modulus, no Poisson's ratio, and only
     /// a volumetric expansion. No source gives a Poisson's ratio for a
     /// standard resin, Scots pine or the panels, nor the panels' expansion
-    /// and specific heat.
+    /// and specific heat. Carbon fiber, balsa and spruce (mitcad#7196) have
+    /// a density, and the woods what holds for wood in general.
     const BUILT_IN_GAPS: &[(&str, &str)] = &[
         ("water", "youngs_modulus"),
         ("water", "poissons_ratio"),
@@ -1751,6 +1800,18 @@ mod tests {
         ("mdf_raw", "poissons_ratio"),
         ("mdf_raw", "thermal_expansion"),
         ("mdf_raw", "specific_heat"),
+        ("pom", "poissons_ratio"),
+        ("carbon_fiber", "youngs_modulus"),
+        ("carbon_fiber", "poissons_ratio"),
+        ("carbon_fiber", "thermal_conductivity"),
+        ("carbon_fiber", "thermal_expansion"),
+        ("carbon_fiber", "specific_heat"),
+        ("wood_balsa", "youngs_modulus"),
+        ("wood_balsa", "poissons_ratio"),
+        ("wood_balsa", "thermal_conductivity"),
+        ("wood_spruce", "youngs_modulus"),
+        ("wood_spruce", "poissons_ratio"),
+        ("wood_spruce", "thermal_conductivity"),
     ];
 
     /// How far a built-in's density may be from its entry's, as a share:
@@ -1790,84 +1851,39 @@ mod tests {
     }
 
     /// mitcad#1706: the common woods and panels are built in, of the class
-    /// Wood, with the dataset's density, a solid wood's Young's modulus
-    /// and nothing the dataset does not give, its look and its source.
+    /// Wood, with the density and the properties of the dataset's entry
+    /// (their numbers are `material_dataset`'s test's), its look and its
+    /// source.
     #[test]
     fn the_built_in_woods_and_panels_are_the_datasets() {
-        // (id, name, g/cm³, MPa, look, source)
-        type Expected = (
-            &'static str,
-            &'static str,
-            f64,
-            Option<f64>,
-            &'static str,
-            &'static str,
-        );
-        let expected: [Expected; 5] = [
-            (
-                "wood_pine",
-                "Wood - Pine",
-                0.55,
-                Some(10_080.0),
-                "wood_pine",
-                "The Wood Database",
-            ),
-            (
-                "wood_oak",
-                "Wood - Oak",
-                0.755,
-                Some(12_150.0),
-                "wood_oak",
-                "The Wood Database",
-            ),
+        // (id, name, look, source)
+        let expected = [
+            ("wood_pine", "Wood - Pine", "wood_pine", "The Wood Database"),
+            ("wood_oak", "Wood - Oak", "wood_oak", "The Wood Database"),
             (
                 "wood_birch",
                 "Wood - Birch",
-                0.69,
-                Some(13_860.0),
                 "wood_birch",
                 "The Wood Database",
             ),
-            (
-                "plywood_birch",
-                "Plywood - birch",
-                0.68,
-                Some(10_048.0),
-                "plywood_birch",
-                "WISA",
-            ),
-            (
-                "mdf_raw",
-                "MDF - raw",
-                0.736,
-                Some(2_200.0),
-                "panel_mdf",
-                "OEKOBAUDAT",
-            ),
+            ("plywood_birch", "Plywood - birch", "plywood_birch", "WISA"),
+            ("mdf_raw", "MDF - raw", "panel_mdf", "OEKOBAUDAT"),
         ];
         let woods: Vec<&Material> = built_in()
             .iter()
             .filter(|m| material_class(m) == MaterialClass::Wood)
+            // Of the fixed list, checked below (mitcad#7196).
+            .filter(|m| !WOODS.contains(&m.id.as_str()))
             .collect();
         assert_eq!(woods.len(), expected.len());
         for (i, wood) in woods.into_iter().enumerate() {
-            let (id, name, density, modulus, look, source) = expected[i];
+            let (id, name, look, source) = expected[i];
             let (own, entry) = BUILT_IN_WOODS[i];
             assert_eq!((wood.id.as_str(), own), (id, id));
             assert_eq!(built_in_material(id), Some(wood));
             assert_eq!(wood.name, name, "{id}");
             assert_eq!(wood.class, Some(MaterialClass::Wood), "{id}");
             assert_eq!(material_group(wood), "wood", "{id}");
-            assert!((wood.density - density).abs() < 1e-9, "{id}");
-            match modulus {
-                Some(mpa) => assert!(
-                    (wood.properties.youngs_modulus.unwrap() - mpa).abs() < 1e-6,
-                    "{id}"
-                ),
-                None => assert_eq!(wood.properties.youngs_modulus, None, "{id}"),
-            }
-            // No yield strength: no source gives one (mitcad#5713).
-            assert_eq!(wood.properties.yield_strength, None, "{id}");
             assert_eq!(wood.appearance.as_deref(), Some(look), "{id}");
             assert_eq!(wood.reference.as_ref().unwrap().source, source, "{id}");
             assert!(!wood.has_print_settings(), "{id}");
@@ -1879,6 +1895,24 @@ mod tests {
             // An id no library item (a slug) and no design's own takes.
             assert!(valid_id(id) && id.contains('_'), "{id}");
             assert!(analysis::material(id).is_none(), "{id}");
+        }
+    }
+
+    /// mitcad#7196: what model aircraft are built of, with the typical
+    /// densities asked for, the woods in the class Wood; their ids are ones
+    /// no library item (a slug) takes.
+    #[test]
+    fn the_materials_of_model_aircraft_are_built_in() {
+        for (id, density, class) in [
+            ("carbon_fiber", 1.6, MaterialClass::Other),
+            ("wood_balsa", 0.16, MaterialClass::Wood),
+            ("wood_spruce", 0.45, MaterialClass::Wood),
+            ("plywood_birch", 0.68, MaterialClass::Wood),
+        ] {
+            let material = built_in_material(id).unwrap();
+            assert!((material.density - density).abs() < 1e-9, "{id}");
+            assert_eq!(material_class(material), class, "{id}");
+            assert!(!material.has_print_settings() && id.contains('_'), "{id}");
         }
     }
 
@@ -1941,6 +1975,90 @@ mod tests {
         assert_eq!(steel.properties.elongation, Some(21.0));
         // Titanium's density is Ti-6Al-4V's, whose values it takes.
         assert_eq!(built_in_material("titanium").unwrap().density, 4.43);
+    }
+
+    /// mitcad#7215: the alloys and the plastic the CAM cuts by a row of
+    /// their own are built in, with their class, their density and what
+    /// their sources say they are.
+    #[test]
+    fn the_alloys_of_the_cutting_table_are_built_in() {
+        for (id, name, density, class, source, yields) in [
+            (
+                "steel_1040",
+                "Steel 1040",
+                7.845,
+                MaterialClass::Metal,
+                "AISI 1040 carbon steel",
+                415.0,
+            ),
+            (
+                "steel_4140",
+                "Alloy Steel 4140",
+                7.85,
+                MaterialClass::Metal,
+                "AISI_4140",
+                413.7,
+            ),
+            (
+                "stainless_316",
+                "Stainless Steel 316",
+                8.0,
+                MaterialClass::Metal,
+                "AISI_316",
+                206.8,
+            ),
+            (
+                "aluminum_7075",
+                "Aluminum 7075",
+                2.81,
+                MaterialClass::Metal,
+                "7075",
+                468.8,
+            ),
+            (
+                "pom",
+                "POM",
+                1.41,
+                MaterialClass::Plastic,
+                "Acetal copolymer (POM-C)",
+                67.0,
+            ),
+        ] {
+            let material = built_in_material(id).unwrap_or_else(|| panic!("no {id}"));
+            assert_eq!((material.name.as_str(), material.density), (name, density));
+            assert_eq!(material_class(material), class, "{id}");
+            assert_eq!(
+                material.reference.as_ref().unwrap().material.as_deref(),
+                Some(source),
+                "{id}"
+            );
+            let strength = material.properties.yield_strength.unwrap();
+            assert!((strength - yields).abs() < 0.1, "{id}: {strength}");
+            assert!(material.appearance.is_some(), "{id}");
+            assert!(!material.has_print_settings(), "{id}");
+        }
+    }
+
+    /// mitcad#7215: a material made from another keeps what it cuts like
+    /// until the change says otherwise, and a number no cut can have is
+    /// refused.
+    #[test]
+    fn machining_values_are_changed_and_checked() {
+        let mut m = built_in_material("aluminum").unwrap().clone();
+        let change = |value: Value| -> MaterialChange { serde_json::from_value(value).unwrap() };
+        change(json!({"name": "Shop aluminum"})).apply_to(&mut m);
+        assert_eq!(
+            m.machining,
+            built_in_material("aluminum").unwrap().machining
+        );
+        change(json!({"machining": {"numbers": {"carbide_vc": 250}}})).apply_to(&mut m);
+        assert_eq!(m.machining.unwrap().numbers.carbide_vc, Some(250.0));
+        m.check().unwrap();
+        change(json!({"machining": {"numbers": {"carbide_vc": 0}}})).apply_to(&mut m);
+        assert!(m.check().unwrap_err().contains("carbide_vc"));
+        change(json!({"machining": null})).apply_to(&mut m);
+        assert_eq!(m.machining, None);
+        m.check().unwrap();
     }
 
     #[test]
@@ -2072,7 +2190,7 @@ mod tests {
         m.variants[0]
             .filament
             .insert("filament_colour".to_owned(), json!("#FF0000"));
-        assert!(m.check().unwrap_err().contains("colour"));
+        assert!(m.check().unwrap_err().contains("color"));
         let mut m = pla_with_variants();
         m.variants[1].nozzle = Some(0.0);
         assert!(m.check().is_err());

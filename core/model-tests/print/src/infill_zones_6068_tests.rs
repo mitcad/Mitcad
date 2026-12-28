@@ -14,13 +14,14 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use mitcad_fea::mesh::TET10_EDGES;
 use mitcad_fea::printed::{PrintedResults, PrintedStrength};
 use mitcad_fea::store::StoredResults;
 use mitcad_fea::topology::VoxelGrid;
 use mitcad_fea::topology::infill::{
     InfillResults, InfillTrial, InfillZone, OUTSIDE, SHELL, TrialOutcome, UniformInfill,
 };
-use mitcad_fea::{Mesh, Method, StaticSolution};
+use mitcad_fea::{Mesh, Method, StaticResult, StaticSolution, SymTensor, Tet10};
 use mitcad_model::test_support::{fails_and_leaves_redo, undo_a_step};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, ModelError, RecomputeMonitor, SimulationResults};
@@ -417,6 +418,7 @@ fn optimised() -> InfillResults {
         filter_radius: 3.2,
         history: vec![1.3, 1.0],
         stopped: false,
+        lightest: None,
     }
 }
 
@@ -449,6 +451,7 @@ fn solved_with(optimised: InfillResults) -> Document<MockKernel> {
             dofs: 0,
             memory: 0,
             device: String::new(),
+            gpu_full: None,
         },
         eigen: None,
         thermal: None,
@@ -475,9 +478,134 @@ fn solved_with(optimised: InfillResults) -> Document<MockKernel> {
         vibration: None,
         impact: None,
     };
+    let id = doc.simulation_study("Print").unwrap().identity.id();
     doc.side_cache::<SimulationResults>()
-        .put("Print", Arc::new(results));
+        .put(id, Arc::new(results));
     doc
+}
+
+/// A probe says the value of the color under it, whatever is shown, the
+/// infill and the printed factors too, which once said the stress there
+/// (mitcad#6634). One element reaches from the middle at 60 % out into the
+/// 10 % round it, every node with a stress of its own.
+#[test]
+fn a_probe_says_the_color_under_it_in_every_quantity() {
+    let doc = solved();
+    let mut results = (*doc.simulation_results("Print").expect("the results")).clone();
+    let mut nodes = vec![
+        [11.0, 11.0, 11.0],
+        [3.0, 17.0, 3.0],
+        [17.0, 3.0, 3.0],
+        [3.0, 3.0, 17.0],
+    ];
+    for [a, b] in TET10_EDGES {
+        nodes.push([0, 1, 2].map(|d| 0.5 * (nodes[a][d] + nodes[b][d])));
+    }
+    let tensor = |size: f64| -> [SymTensor; 10] {
+        std::array::from_fn(|n| {
+            let n = n as f64;
+            SymTensor(
+                [
+                    3.0 + 0.7 * n,
+                    1.0 - 0.3 * n,
+                    2.0 + 0.3 * n,
+                    0.5 * n,
+                    0.4,
+                    0.2 * n,
+                ]
+                .map(|v| size * v),
+            )
+        })
+    };
+    results.solution.cases = vec![StaticResult {
+        load_case: "Load case 1".to_owned(),
+        displacement: (0..10)
+            .map(|n| [0.01, -0.02, 0.003].map(|v| v * f64::from(n)))
+            .collect(),
+        strain: vec![tensor(1e-4)],
+        stress: vec![tensor(1.0)],
+        reactions: Vec::new(),
+        iterations: 0,
+        applied: mitcad_fea::Applied::default(),
+    }];
+    let probes: Vec<Value> = nodes
+        .iter()
+        .enumerate()
+        .map(|(n, at)| json!({"name": format!("P{n}"), "at": at}))
+        .collect();
+    results.mesh = Mesh {
+        nodes: nodes.clone(),
+        elements: vec![Tet10 {
+            nodes: std::array::from_fn(|n| n),
+            body: 0,
+        }],
+        ..Mesh::default()
+    };
+    let printed = results.printed.as_mut().expect("a printed part");
+    printed.fraction = vec![0.4];
+    printed.relative = vec![0.6];
+    printed.layers = vec![Some(0.5)];
+    let id = doc.simulation_study("Print").unwrap().identity.id();
+    doc.side_cache::<SimulationResults>()
+        .put(id, Arc::new(results));
+
+    let field = |quantity: &str| {
+        query(
+            &doc,
+            json!({"query": "simulation_field", "study": "Print", "quantity": quantity,
+                   "scale": 0, "probes": probes}),
+        )
+    };
+    for quantity in [
+        "displacement",
+        "displacement_x",
+        "displacement_y",
+        "displacement_z",
+        "von_mises",
+        "tresca",
+        "max_principal",
+        "mid_principal",
+        "min_principal",
+        "stress_xx",
+        "stress_zz",
+        "stress_xy",
+        "strain_xx",
+        "strain_zx",
+        "equivalent_strain",
+        "material_safety",
+        "layer_safety",
+        "print_safety",
+        "infill_density",
+        "infill_zones",
+    ] {
+        let answer = field(quantity);
+        let points: Vec<f64> = serde_json::from_value(answer["points"].clone()).expect("points");
+        let colors: Vec<f64> = serde_json::from_value(answer["values"].clone()).expect("values");
+        assert_eq!(points.len(), 3 * colors.len());
+        assert_eq!(colors.len(), 10, "{quantity}");
+        let (low, high) = colors
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
+                (low.min(*v), high.max(*v))
+            });
+        assert!(high > low, "{quantity} is {high} everywhere");
+        for (place, color) in points.chunks(3).zip(&colors) {
+            let probe = nodes
+                .iter()
+                .position(|node| (0..3).all(|d| (node[d] - place[d]).abs() < 1e-9))
+                .expect("a node");
+            let value = answer["probes"][probe]["value"]
+                .as_f64()
+                .unwrap_or_else(|| panic!("{quantity}: {}", answer["probes"][probe]));
+            assert!(
+                (value - color).abs() < 1e-9 * high.abs().max(low.abs()),
+                "{quantity} at {place:?}: the probe says {value}, the color is of {color}"
+            );
+        }
+    }
+    let zones = field("infill_zones");
+    assert!((zones["probes"][0]["value"].as_f64().unwrap() - 60.0).abs() < 1e-9);
+    assert!((zones["probes"][1]["value"].as_f64().unwrap() - 10.0).abs() < 1e-9);
 }
 
 #[test]

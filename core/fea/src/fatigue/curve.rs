@@ -180,6 +180,7 @@ impl PartFactors {
             },
             reliability: self.reliability.factor(),
             notch: self.notch,
+            sheared: self.loading == Loading::Torsion && !shear_counted,
         }
     }
 }
@@ -193,9 +194,29 @@ pub struct FactorValues {
     pub loading: f64,
     pub reliability: f64,
     pub notch: f64,
+    /// The stress is a shear stress read as itself: the material's strengths
+    /// in shear count, not those in a pull.
+    pub sheared: bool,
 }
 
+/// A steel's strength in shear as a share of its tensile strength (Shigley
+/// Eq. 6-58).
+const SHEAR_TENSILE: f64 = 0.67;
+/// Its yield strength in shear as a share of the one in a pull (Shigley Eq.
+/// 5-21, by von Mises).
+const SHEAR_YIELD: f64 = 0.577;
+
 impl FactorValues {
+    /// What the static strengths are multiplied by: the tensile strength,
+    /// with it the curve up to 10³ cycles, and the yield strength.
+    pub fn strengths(&self) -> [f64; 2] {
+        if self.sheared {
+            [SHEAR_TENSILE, SHEAR_YIELD]
+        } else {
+            [1.0, 1.0]
+        }
+    }
+
     /// The product that lowers the endurance limit, without the notch.
     pub fn product(&self) -> f64 {
         self.finish * self.size * self.loading * self.reliability
@@ -301,17 +322,18 @@ impl SnCurve {
 
     /// The specimen's own curve, for the chart.
     pub fn specimen(&self) -> PartCurve {
-        self.lowered(1.0, 1.0)
+        self.lowered(1.0, 1.0, 1.0)
     }
 
     /// The part's curve.
     pub fn part(&self, factors: &FactorValues) -> PartCurve {
-        self.lowered(factors.product(), factors.notch)
+        let [strength, _] = factors.strengths();
+        self.lowered(strength, factors.product(), factors.notch)
     }
 
-    /// The curve with `product` on its endurance limit and all of it
-    /// divided by `notch`.
-    fn lowered(&self, product: f64, notch: f64) -> PartCurve {
+    /// The curve with `strength` on it up to 10³ cycles, `product` on its
+    /// endurance limit and all of it divided by `notch`.
+    fn lowered(&self, strength: f64, product: f64, notch: f64) -> PartCurve {
         // The specimen's line in log cycles and log stress, with a point at
         // 10³ and at 10⁶, where the factors begin and end to act.
         let mut line: Vec<[f64; 2]> = self
@@ -336,11 +358,11 @@ impl SnCurve {
         for at in [FREE, FULL] {
             insert(&mut line, at);
         }
-        let logged = product.log10();
+        let (short, long) = (strength.log10(), product.log10());
         let notch_log = notch.log10();
         for point in &mut line {
             let share = ((point[0] - FREE) / (FULL - FREE)).clamp(0.0, 1.0);
-            point[1] += share * logged - notch_log;
+            point[1] += (1.0 - share) * short + share * long - notch_log;
         }
         let limit = self.limit.map(|limit| limit * product / notch);
         // Where the measured or estimated line comes down to its limit from.

@@ -11,7 +11,8 @@
 # a feature without sketches, the list's button on a row too narrow for a
 # button each; a double-click opens a sketch, a right click gives its menu,
 # the list and Alt+Down choose one; with a single click chosen, a click
-# opens it; off again, no buttons.
+# opens it; with the eyes on (mitcad#7398), a click on the eye after a
+# button shows or hides its sketch; off again, no buttons.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-browser-sketch-buttons-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -48,6 +49,7 @@ Ui-ExpectLog 'Editing sketch F5 (Sketch3)' "the list's choice opens its sketch"
 Ui-ExpectLog 'Browser sketch list Root/Features/Sweep1: ' 'Alt+Down shows the list'
 Ui-ExpectLog 'Browser sketch buttons on, open with a single click' 'a single click chosen in Preferences'
 Ui-ExpectLog 'Browser sketch button open Root/Features/Extrude1/Sketch1' 'a single click opens the sketch'
+Ui-ExpectLog 'Browser sketch eye click Root/Features/Extrude1/Sketch1' "a click on a button's eye shows and hides the sketch"
 Ui-ExpectLog 'Browser sketch buttons off, open with a single click' 'turned off again'
 Ui-ExpectLog 'TestDriver: done' 'the feature rows open their sketches from their buttons'
 Ui-StopApp

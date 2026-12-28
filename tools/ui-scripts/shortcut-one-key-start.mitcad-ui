@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: MIT
 # One key that starts two-key shortcuts (mitcad#6711, GitHub
 # mitcad/Mitcad#1935) on shortcut-one-key-start.json, as reported: D is the
-# drawing's Dimension by default (the 3D View context, enabled only with a
-# drawing open), and D, F for Fillet, D, C for Chamfer and D, S for Shell
-# are saved (the wrapper writes the settings).
+# drawing's Dimension by default (the Drawing context), and D, F for Fillet, D, C for Chamfer and D, S for Shell
+# are saved (the wrapper writes the settings), with G, L for the 3D view's
+# Dimension, G, F for Fit and G, N for the drawing's Line (mitcad#7189).
 #   1. Keyboard Shortcuts marks no conflict; D, S recorded again for Shell,
 #      and OK saves the keys.
 #   2. In the 3D view D, F starts Fillet, D, C Chamfer and D, S Shell; D
 #      alone starts nothing, as no Dimension has it there.
 #   3. In the drawing D starts Dimension at once: the model's D, F, which
 #      would leave the drawing, does not hold it back.
+#   4. G, L does nothing in the drawing, which stays open; there G, N starts
+#      Line and G, F fits the sheet. After Close Drawing G, L starts the 3D
+#      view's Dimension.
 # shortcut-one-key-start-pause.mitcad-ui has D for the 3D view's Dimension.
 # Run by tools/ui-shortcut-one-key-start-test.sh.
 wait-idle 30
@@ -19,6 +22,8 @@ expect-ever '^Timeline Extrude1 at '
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
 wait-log '^Keyboard Shortcuts marked conflicts: none$'
 focus-widget shortcutSearch
 type "D, S"
@@ -78,4 +83,42 @@ key d
 wait-log '^Drawing tool: Dimension$'
 wait-idle
 expect-no-log '^Shortcut sequence '
+key Escape
+wait-log '^Drawing tool: selection$'
+wait-idle
+
+# 4. G, L in the drawing: nothing, for longer than the pause.
+focus-widget drawingSheet
+mark
+key g l
+sleep 1500
+wait-idle
+expect-no-log '^Drawing closed$|^Command .+ started$|^Drawing tool: |^Shortcut sequence '
+# The sequences that work there, on the sheet still open.
+key g n
+wait-log '^Drawing tool: Line$'
+key Escape
+wait-log '^Drawing tool: selection$'
+wait-idle
+drawing-sheet-wheel 200 150 1 4
+wait-idle
+sleep 800
+focus-widget drawingSheet
+mark
+key g f
+wait-log '^Drawing sheet origin '
+wait-idle
+expect-no-log '^Drawing closed$|^Command .+ started$'
+# Back in the 3D view.
+mark
+command drawing.close
+wait-log '^Drawing closed$'
+wait-idle
+focus-widget modelView
+mark
+key g l
+wait-log '^Command Dimension started$'
+key Escape
+wait-log '^Command Dimension cancelled$'
+wait-idle
 expect-never 'Conflicting saved shortcuts are disabled|Disabled shortcut pressed|TestDriver: FAIL'

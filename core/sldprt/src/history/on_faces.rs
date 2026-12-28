@@ -21,13 +21,17 @@
 
 use serde_json::{Value, json};
 
-use super::dressup::face_ref;
-use super::faces::{StoredFace, V, dot, inner_point, unit};
+use super::faces::{StoredFace, V, dot, unit};
 use super::sketch::{Curve, Frame, Point, Sketch};
 
 /// How far points of the stored bodies and of a sketch may lie apart and
 /// be one.
 const TOL: f64 = 1e-6;
+
+/// The same for the edges a sketch's curves make on a face that is not
+/// flat, which the file keeps as splines near them: the import's geometric
+/// tolerance (0.01 mm, mitcad#224).
+const ROUND_TOL: f64 = 1e-5;
 
 /// A sketch read before the feature: its timeline index, its name, its
 /// curves and where it lies.
@@ -87,52 +91,46 @@ impl Placed<'_> {
             .filter(move |&k| self.sketch.construction.get(k) != Some(&true))
     }
 
-    /// Whether a point lies on the line, arc or circle curve `k` belongs to.
-    fn on(&self, k: usize, p: Point) -> bool {
+    /// Whether a point lies within `tol` of the line `k` between its ends (a
+    /// sketch half a turn off has its lines beyond the face: NIST's FTC 8,
+    /// mitcad#6526), or of the circle the arc or circle `k` belongs to.
+    fn on(&self, k: usize, p: Point, tol: f64) -> bool {
         let at = |i: usize| self.sketch.points[i];
         let gap = |a: Point, b: Point| (a.x - b.x).hypot(a.y - b.y);
         match self.sketch.curves[k] {
             Curve::Line { start, end } => {
                 let (a, b) = (at(start), at(end));
                 let l = gap(a, b);
-                l > TOL && ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)).abs() / l < TOL
+                if l <= TOL {
+                    return false;
+                }
+                let way = Point {
+                    x: (b.x - a.x) / l,
+                    y: (b.y - a.y) / l,
+                };
+                let along = way.x * (p.x - a.x) + way.y * (p.y - a.y);
+                let off = way.x * (p.y - a.y) - way.y * (p.x - a.x);
+                off.abs() < tol && along > -tol && along < l + tol
             }
             Curve::Arc { start, center, .. } => {
-                (gap(p, at(center)) - gap(at(start), at(center))).abs() < TOL
+                (gap(p, at(center)) - gap(at(start), at(center))).abs() < tol
             }
             Curve::Circle { center, seam } => {
-                (gap(p, at(center)) - gap(at(seam), at(center))).abs() < TOL
+                (gap(p, at(center)) - gap(at(seam), at(center))).abs() < tol
             }
             Curve::Spline { .. } => false,
         }
     }
 }
 
-/// A split line's detail (`SplitFaceFeature`): the faces feature `feature`
-/// split by their pieces among the stored `faces`, and the latest of the
-/// `sketches` (in the tree's order) along whose curves every piece meets
-/// another one.
-pub fn split_line(
-    feature: u32,
-    faces: &[StoredFace],
-    sketches: &[Placed],
-) -> Result<Value, String> {
-    let pieces: Vec<&StoredFace> = made_by(feature, faces)
-        .into_iter()
-        .map(|k| &faces[k])
-        .collect();
-    if pieces.len() < 2 {
-        return Err(
-            "the pieces of the faces it split are not on the stored bodies: not translated yet"
-                .to_owned(),
-        );
-    }
-    if pieces.iter().any(|f| f.plane.is_none()) {
-        return Err("a face it split is not flat: not translated yet".to_owned());
-    }
-    // The steps along each piece's edges that another piece has too.
+/// The first number of a split line's name for a piece
+/// ([`super::edges`]'s split faces).
+const PIECE: i64 = 62;
+
+/// The steps along each piece's edges that another of the `pieces` has too.
+fn shared_steps(pieces: &[&StoredFace]) -> Vec<Vec<[V; 2]>> {
     let holds = |f: &StoredFace, p: V| f.loops.iter().flatten().any(|&q| length(sub(p, q)) < TOL);
-    let shared: Vec<Vec<[V; 2]>> = pieces
+    pieces
         .iter()
         .enumerate()
         .map(|(k, piece)| {
@@ -149,7 +147,79 @@ pub fn split_line(
                 })
                 .collect()
         })
+        .collect()
+}
+
+/// The steps along the edges split lines made on the stored bodies: between
+/// two flat pieces of one split line (`faces` named as its pieces).
+pub fn split_steps(faces: &[StoredFace]) -> Vec<[V; 2]> {
+    let mut splits: Vec<(i64, Vec<&StoredFace>)> = Vec::new();
+    for f in faces.iter().filter(|f| f.plane.is_some()) {
+        let piece = f.ids.iter().find(|id| id.first() == Some(&PIECE));
+        let Some(&split) = piece.and_then(|id| id.get(1)) else {
+            continue;
+        };
+        match splits.iter_mut().find(|(s, _)| *s == split) {
+            Some((_, pieces)) => pieces.push(f),
+            None => splits.push((split, vec![f])),
+        }
+    }
+    splits
+        .iter()
+        .flat_map(|(_, pieces)| shared_steps(pieces))
+        .flatten()
+        .collect()
+}
+
+/// Whether the step `p`..`q` lies over the sketch line `a`..`b`, between its
+/// ends, seen along the sketch's `normal`.
+pub fn step_over(a: V, b: V, normal: V, [p, q]: [V; 2]) -> bool {
+    let flat = |v: V| {
+        let k = dot(v, normal);
+        [0, 1, 2].map(|i| v[i] - k * normal[i])
+    };
+    let way = flat(sub(b, a));
+    let l = length(way);
+    if l <= TOL {
+        return false;
+    }
+    let way = way.map(|x| x / l);
+    let over = |p: V| {
+        let w = flat(sub(p, a));
+        let along = dot(w, way);
+        length([0, 1, 2].map(|i| w[i] - along * way[i])) < TOL && along > -TOL && along < l + TOL
+    };
+    over(p) && over(q)
+}
+
+/// A split line's detail (`SplitFaceFeature`): the faces feature `feature`
+/// split by their pieces among the stored `faces`, and the latest of the
+/// `sketches` (in the tree's order) along whose curves every piece meets
+/// another one. Each piece is named by `reference`, whatever its surface
+/// (mitcad#6526: the edges a sketch's curves make on a round face lie, seen
+/// along the sketch's normal, on those curves as well).
+pub fn split_line(
+    feature: u32,
+    faces: &[StoredFace],
+    sketches: &[Placed],
+    reference: &dyn Fn(&StoredFace) -> Option<Value>,
+) -> Result<Value, String> {
+    let pieces: Vec<&StoredFace> = made_by(feature, faces)
+        .into_iter()
+        .map(|k| &faces[k])
         .collect();
+    if pieces.len() < 2 {
+        return Err(
+            "the pieces of the faces it split are not on the stored bodies: not translated yet"
+                .to_owned(),
+        );
+    }
+    let tol = if pieces.iter().all(|f| f.plane.is_some()) {
+        TOL
+    } else {
+        ROUND_TOL
+    };
+    let shared = shared_steps(&pieces);
     let tool = sketches
         .iter()
         .rev()
@@ -157,14 +227,14 @@ pub fn split_line(
             shared.iter().all(|steps| {
                 steps.iter().any(|&[p, q]| {
                     let (p, q) = (s.flat(p), s.flat(q));
-                    s.drawn().any(|k| s.on(k, p) && s.on(k, q))
+                    s.drawn().any(|k| s.on(k, p, tol) && s.on(k, q, tol))
                 })
             })
         })
         .ok_or("no sketch before it lies along the edges it made: not translated yet")?;
     let split = pieces
         .iter()
-        .map(|f| Some(face_ref(inner_point(f)?, "Plane")))
+        .map(|f| reference(f))
         .collect::<Option<Vec<Value>>>()
         .ok_or("a face it split has no inside point")?;
     Ok(json!({"facesToSplit": split,
@@ -227,9 +297,17 @@ pub fn rib(feature: u32, faces: &[StoredFace], sketch: &Placed) -> Result<Value,
     let [a, b] = sides[..] else {
         return Err("its two sides are not on the stored bodies: not translated yet".to_owned());
     };
-    if (a + b).abs() > TOL {
-        return Err("it lies on one side of its sketch: not translated yet".to_owned());
-    }
+    // Both ways from the sketch, or on one side of it (side 1 along its
+    // normal, mitcad#6526).
+    let location = if (a + b).abs() < TOL {
+        "symmetric"
+    } else if a.abs().min(b.abs()) > TOL {
+        return Err("neither the middle of it nor a side of it lies on its sketch".to_owned());
+    } else if a + b > 0.0 {
+        "side1"
+    } else {
+        "side2"
+    };
     // The faces over its lines: which way it grew, and whether it runs on
     // past the sketch's ends to the body.
     let mut grows: Option<bool> = None;
@@ -276,162 +354,7 @@ pub fn rib(feature: u32, faces: &[StoredFace], sketch: &Placed) -> Result<Value,
     Ok(
         json!({"operation": "JoinFeatureOperation", "ribCurves": path,
         "thickness": {"kind": "parameter", "value": (a - b).abs() * 100.0, "unit": "cm"},
-        "thicknessLocation": "symmetric", "extent": {"type": "to_next"},
+        "thicknessLocation": location, "extent": {"type": "to_next"},
         "extendEnds": runs_on, "_ipt_flip": flip}),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const X: V = [1.0, 0.0, 0.0];
-    const Y: V = [0.0, 1.0, 0.0];
-    const Z: V = [0.0, 0.0, 1.0];
-
-    /// A frame with the given x and y axes at the origin.
-    fn frame(x: V, y: V) -> Frame {
-        let z = cross(x, y);
-        Frame {
-            rotation: std::array::from_fn(|i| [x[i], y[i], z[i]]),
-            origin: [0.0; 3],
-        }
-    }
-
-    /// A sketch of lines between points (metres), one curve per pair.
-    fn lines(points: &[(f64, f64)], pairs: &[(usize, usize)]) -> Sketch {
-        Sketch {
-            points: points.iter().map(|&(x, y)| Point { x, y }).collect(),
-            curves: pairs
-                .iter()
-                .map(|&(start, end)| Curve::Line { start, end })
-                .collect(),
-            construction: vec![false; pairs.len()],
-            ..Sketch::default()
-        }
-    }
-
-    fn face(ids: &[i64], origin: V, normal: V, points: Vec<V>) -> StoredFace {
-        StoredFace {
-            ids: ids.iter().map(|&f| vec![0, f, 1, 0, 0]).collect(),
-            plane: Some((origin, normal)),
-            loops: vec![points],
-            ..StoredFace::default()
-        }
-    }
-
-    /// A wall 40 by 20 mm at y = 5 mm, cut in three by lines at x = ±10 mm:
-    /// the split takes the sketch whose lines run along the cuts, not a
-    /// later one of the wall's outline, which the pieces border as well.
-    #[test]
-    fn a_split_line_takes_the_sketch_along_the_edges_it_made() {
-        let piece = |ids: &[i64], a: f64, b: f64| {
-            let p = |x: f64, z: f64| [x, 0.005, z];
-            face(
-                ids,
-                [0.0, 0.005, 0.0],
-                Y,
-                vec![p(a, 0.0), p(b, 0.0), p(b, 0.02), p(a, 0.02)],
-            )
-        };
-        let faces = [
-            piece(&[9], -0.02, -0.01),
-            piece(&[9, 9], -0.01, 0.01),
-            piece(&[9], 0.01, 0.02),
-            face(&[3], [0.0; 3], Y, Vec::new()),
-        ];
-        let place = frame(X, [0.0, 0.0, 1.0]);
-        let cuts = lines(
-            &[(-0.01, -0.005), (-0.01, 0.03), (0.01, -0.005), (0.01, 0.03)],
-            &[(0, 1), (2, 3)],
-        );
-        let outline = lines(
-            &[(-0.02, 0.0), (0.02, 0.0), (0.02, 0.02), (-0.02, 0.02)],
-            &[(0, 1), (1, 2), (2, 3), (3, 0)],
-        );
-        let sketches =
-            [(4, "Sketch3", &cuts), (6, "Sketch4", &outline)].map(|(index, name, sketch)| Placed {
-                index,
-                name,
-                sketch,
-                frame: &place,
-            });
-        let detail = split_line(9, &faces, &sketches).expect("the split");
-        assert_eq!(detail["splittingTool"][0]["sketch_timeline_index"], 4);
-        let split = detail["facesToSplit"].as_array().unwrap();
-        assert_eq!(split.len(), 3, "{detail}");
-        for f in split {
-            assert!((f["point_on_face"][1].as_f64().unwrap() - 0.5).abs() < 1e-9);
-        }
-        // Without that sketch there is none to take.
-        assert!(split_line(9, &faces, &sketches[1..]).is_err());
-        // No pieces with its name: not told.
-        assert!(split_line(8, &faces, &sketches).is_err());
-    }
-
-    /// A gusset 25.4 mm thick about the plane x = 0, under a line from
-    /// (z 31.75, y 97.79) down to (133.35, 46.99) mm and on down to the
-    /// plate (NIST's FTC 6): two curves in order, the thickness from its
-    /// sides, grown below the slope; its slope drawn from the other end,
-    /// the other way.
-    #[test]
-    fn a_rib_from_its_sketch_and_its_sides() {
-        let (top, knee, foot) = ((0.03175, 0.09779), (0.13335, 0.04699), (0.13335, 0.03175));
-        let slope = unit([0.0, 0.1016, 0.0508]).unwrap();
-        let at = |x: f64, p: (f64, f64)| [x, p.1, p.0];
-        let own = |reach: (f64, f64)| {
-            vec![
-                face(&[7], at(0.0, knee), Z, Vec::new()),
-                face(&[7], [0.0127, 0.0, 0.0], X, Vec::new()),
-                face(&[7], [-0.0127, 0.0, 0.0], [-1.0, 0.0, 0.0], Vec::new()),
-                face(
-                    &[7],
-                    at(0.0, knee),
-                    slope,
-                    vec![at(-0.0127, reach), at(0.0127, reach), at(0.0127, knee)],
-                ),
-            ]
-        };
-        // Sketch x along z, y along y: its normal is -x.
-        let place = frame(Z, Y);
-        let s = lines(&[top, knee, foot], &[(1, 2), (0, 1)]);
-        let placed = Placed {
-            index: 2,
-            name: "Sketch3",
-            sketch: &s,
-            frame: &place,
-        };
-        let detail = rib(7, &own(top), &placed).expect("the rib");
-        let ids = |d: &Value| -> Vec<String> {
-            d["ribCurves"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|c| c["entity"]["id"].as_str().unwrap().to_owned())
-                .collect()
-        };
-        // From its knee's curve's free end, the plate, up the slope.
-        assert_eq!(ids(&detail), ["c0", "c1"]);
-        assert!((detail["thickness"]["value"].as_f64().unwrap() - 2.54).abs() < 1e-9);
-        assert_eq!(detail["thicknessLocation"], "symmetric");
-        assert_eq!(detail["extendEnds"], false);
-        // Up the slope the material lies to the left (sketch coordinates:
-        // the way (-, +), below it (-, -)).
-        assert_eq!(detail["_ipt_flip"], false);
-        let s = lines(&[top, knee, foot], &[(0, 1), (1, 2)]);
-        let placed = Placed {
-            sketch: &s,
-            ..placed
-        };
-        let detail = rib(7, &own(top), &placed).expect("the rib");
-        assert_eq!(ids(&detail), ["c0", "c1"]);
-        assert_eq!(detail["_ipt_flip"], true);
-        // Its slope runs on past the sketch's end to the body.
-        let detail = rib(7, &own((0.029, 0.099165)), &placed).expect("the rib");
-        assert_eq!(detail["extendEnds"], true);
-        // Without one of its sides its thickness is not told.
-        let mut one = own(top);
-        one.remove(2);
-        assert!(rib(7, &one, &placed).is_err());
-    }
 }

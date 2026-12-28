@@ -65,5 +65,7 @@ autoselect() {
 }
 
 autoselect "Floating" --chrome=floating
-autoselect "Docked" --chrome=docked
+if ui_layout_part docked; then
+  autoselect "Docked" --chrome=docked
+fi
 ui_finish 'UI Show Autoselect after sketching'

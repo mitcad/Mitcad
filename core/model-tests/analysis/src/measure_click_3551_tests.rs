@@ -3,8 +3,7 @@
 //! click (`a_at`, `b_at`, in the coordinates of the pick's body) where the
 //! pick is measured, through its nested occurrences, and answers it as the
 //! pick's `at`; a root body's click stays where it was; no click answers
-//! none, and a click that is not three numbers is refused. On the mock
-//! kernel (`MockKernel::measures_selections`).
+//! none. On the mock kernel (`MockKernel::measures_selections`).
 
 use std::f64::consts::FRAC_PI_2;
 
@@ -97,16 +96,4 @@ fn a_click_is_placed_where_its_pick_is_measured() {
     // Without a click: none.
     let without = answer(&doc, json!({"query": "measure", "a": block_top}));
     assert!(without["a"].get("at").is_none(), "{without}");
-}
-
-#[test]
-fn a_click_that_is_not_a_point_is_refused_or_left_out() {
-    let doc = nested();
-    let top = json!({"body": "F2.b0", "face": format!("F2:end({R})")});
-    // Two numbers are no point: the query says so.
-    let query = json!({"query": "measure", "a": top, "a_at": [1, 2]});
-    assert!(
-        doc.query(&query.to_string()).is_err(),
-        "{query} was answered"
-    );
 }

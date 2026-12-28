@@ -101,7 +101,14 @@ const PROCESS_COMMANDS: &[(&str, &[SheetProcess])] = &[
     ("sheet.flat_pack", &[SheetProcess::LaserSheet]),
     // A sheet folded back on itself (mitcad#2112): metal's.
     ("sheet.hem", &[SheetProcess::Metal]),
+    // A step in a folded sheet (mitcad#7240).
+    ("sheet.jog", &[SheetProcess::Metal, SheetProcess::Board]),
 ];
+
+/// Why a sheet of the laser-sheet process takes no bends but a kerf bend
+/// (a Jog's refusal, mitcad#7240).
+pub const NO_FOLDS: &str = "A sheet of the Laser Sheet process does not fold: draw a Kerf Bend \
+     there, or set the Process of its sheet rules to Metal or Board.";
 
 /// Every command the profiles filter, in the table's order.
 pub fn filtered_commands() -> impl Iterator<Item = &'static str> {
@@ -116,6 +123,9 @@ pub fn fits(process: SheetProcess, command: &str) -> Result<(), String> {
     };
     if allowed.contains(&process) {
         return Ok(());
+    }
+    if command == "sheet.jog" {
+        return Err(NO_FOLDS.to_owned());
     }
     let what = match command {
         "sheet.corner_relief" => "Corner reliefs",
@@ -340,6 +350,13 @@ mod tests {
         );
         let reason = fits(SheetProcess::LaserSheet, "sheet.corner_relief").unwrap_err();
         assert!(reason.contains("metal sheet"), "{reason}");
+        // A step folds as a Fold does: not in laser sheet (mitcad#7240).
+        assert!(fits(SheetProcess::Metal, "sheet.jog").is_ok());
+        assert!(fits(SheetProcess::Board, "sheet.jog").is_ok());
+        assert_eq!(
+            fits(SheetProcess::LaserSheet, "sheet.jog"),
+            Err(NO_FOLDS.to_owned())
+        );
         // Hems are metal's (mitcad#2112).
         assert!(fits(SheetProcess::Metal, "sheet.hem").is_ok());
         let reason = fits(SheetProcess::Board, "sheet.hem").unwrap_err();

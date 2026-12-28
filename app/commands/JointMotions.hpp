@@ -6,6 +6,7 @@
 // availability nor its picks need.
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QString>
 #include <QStringList>
 
 namespace mitcad {
@@ -24,6 +25,15 @@ QStringList jointMotions(const QJsonObject& joint);
 // Whether a joint of the design has a free motion: Drive Joint and Motion
 // Link are available then.
 bool anyFreeMotion(const CommandContext& context);
+
+// Whether a free motion ("rz") is a turn; else a slide.
+bool isTurn(const QString& motion);
+
+// A free motion as the panels name it: "Turn Z", "Slide X".
+QString motionLabel(const QString& motion);
+
+// The joint of `uid` in that list; empty when there is none.
+QJsonObject jointOf(const QString& uid, const CommandContext& context);
 
 } // namespace cmd
 } // namespace mitcad

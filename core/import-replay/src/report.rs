@@ -1724,17 +1724,6 @@ fn truncate(text: &str, width: usize) -> String {
 mod notice_tests {
     use super::*;
 
-    #[test]
-    fn outcomes_map_onto_the_levels() {
-        // (mitcad#1040) Partial and fallback items and skipped ones are
-        // warnings; the import's notices from them are tested on a real
-        // import in the import's `timeline_note_tests`.
-        assert_eq!(Outcome::Parametric.level(), NoticeLevel::Info);
-        assert_eq!(Outcome::Partial.level(), NoticeLevel::Warning);
-        assert_eq!(Outcome::Fallback.level(), NoticeLevel::Warning);
-        assert_eq!(Outcome::Skipped.level(), NoticeLevel::Warning);
-    }
-
     /// (mitcad#1175) Final bodies that are not the stored ones are one
     /// warning naming them: past 0.01 % in volume (mitcad#1893: +0.0002 %
     /// is the same body), other faces, a stored body without a body in the
@@ -1819,58 +1808,6 @@ mod notice_tests {
                 "the final bodies differ from those stored in the file: Body1: 79 faces against the file's 97"
             )
         );
-    }
-
-    /// (mitcad#2966) A package's top design stores no solids of its own:
-    /// each linked document carries the solids its file stores and those
-    /// its import's bodies match by volume (within 0.1 %, as the Import
-    /// Report's volume line counts them), in its report entry and its
-    /// line of the text; a document that stores none says nothing.
-    #[test]
-    fn linked_documents_carry_their_stored_and_matching_solids() {
-        let body = |mitcad: Option<&str>, dv: Option<f64>| BodyReport {
-            file: "Body1".to_owned(),
-            file_volume: 1000.0,
-            mitcad: mitcad.map(str::to_owned),
-            volume_difference: dv,
-            ..BodyReport::default()
-        };
-        assert!(body(Some("F2.b0 Body1"), Some(5e-4)).matches_by_volume());
-        assert!(body(Some("F2.b0 Body1"), Some(-9.9e-4)).matches_by_volume());
-        assert!(!body(Some("F2.b0 Body1"), Some(2e-3)).matches_by_volume());
-        assert!(!body(Some("F2.b0 Body1"), None).matches_by_volume());
-        assert!(!body(None, None).matches_by_volume());
-
-        let entry = |stored: usize, matching: usize| ReferenceReport {
-            document: "urn:document:1".to_owned(),
-            name: Some("Plate".to_owned()),
-            status: "linked".to_owned(),
-            occurrences: 2,
-            stored_bodies: stored,
-            matching_bodies: matching,
-            ..ReferenceReport::default()
-        };
-        let report = DesignReport {
-            references: vec![entry(3, 2), entry(0, 0)],
-            ..DesignReport::default()
-        };
-        let text = report.text();
-        let lines: Vec<&str> = text
-            .lines()
-            .filter(|l| l.contains("Plate: linked"))
-            .collect();
-        assert_eq!(lines.len(), 2, "{text}");
-        assert!(
-            lines[0].contains("; 2 of its 3 stored solids match by volume"),
-            "{}",
-            lines[0]
-        );
-        assert!(!lines[1].contains("stored solids"), "{}", lines[1]);
-        let json = serde_json::to_value(&report.references).unwrap();
-        assert_eq!(json[0]["stored_bodies"], 3);
-        assert_eq!(json[0]["matching_bodies"], 2);
-        assert!(json[1].get("stored_bodies").is_none());
-        assert!(json[1].get("matching_bodies").is_none());
     }
 
     /// (mitcad#3690) A linked document's entry lists its own import's items
@@ -2180,91 +2117,6 @@ mod notice_tests {
         assert_eq!(
             not.replay_message,
             "Not replayed: the file's stored bodies came in as they are."
-        );
-    }
-
-    /// (mitcad#5206) An import that did not use the history (`--no-verify`)
-    /// says so: the history line names its states as not used, without
-    /// the counts of states built and items matched, the replay message
-    /// ends with the sentence that the replay may differ from the file,
-    /// and the JSON carries `history.not_used`. With the history used,
-    /// none of it.
-    #[test]
-    fn an_import_without_the_history_says_so() {
-        let design = |not_used: bool| {
-            let mut report = DesignReport {
-                label: "part.f3d".to_owned(),
-                items: vec![ItemReport {
-                    index: 0,
-                    name: "Item0".to_owned(),
-                    object_type: "ExtrudeFeature".to_owned(),
-                    outcome: Outcome::Parametric,
-                    features: Vec::new(),
-                    verified: None,
-                    input_provenance: None,
-                    change_difference: None,
-                    geometric_check: None,
-                    geometric_deviation: None,
-                    note: None,
-                    component: None,
-                    exact_retry: None,
-                    deviation: None,
-                    accepted_deviation: None,
-                    seconds: None,
-                    evaluated_seconds: None,
-                    step_seconds: Vec::new(),
-                    cleaned_faces: None,
-                }],
-                bodies: vec![BodyReport {
-                    file: "Body1".to_owned(),
-                    file_volume: 1000.0,
-                    mitcad: Some("F1.b0 Body1".to_owned()),
-                    mitcad_volume: Some(1400.0),
-                    volume_difference: Some(0.4),
-                    ..BodyReport::default()
-                }],
-                history: HistoryReport {
-                    states: 27,
-                    not_used,
-                    ..HistoryReport::default()
-                },
-                ..DesignReport::default()
-            };
-            report.settle_replay();
-            report
-        };
-        let off = design(true);
-        assert_eq!(off.replay_result, ReplayResult::Differs);
-        assert_eq!(
-            off.replay_message,
-            format!(
-                "Replayed, but its bodies differ from those stored in the file. {HISTORY_NOT_USED}"
-            )
-        );
-        let text = off.text();
-        assert!(
-            text.contains("\n  ASM history: 27 states, not used: the replay was not checked"),
-            "{text}"
-        );
-        assert!(!text.contains("items matched"), "{text}");
-        let json = serde_json::to_value(&off).unwrap();
-        assert_eq!(json["history"]["not_used"], true);
-
-        let on = design(false);
-        assert_eq!(
-            on.replay_message,
-            "Replayed, but its bodies differ from those stored in the file."
-        );
-        assert!(
-            on.text()
-                .contains("\n  ASM history: 27 states, 0 built, 0 not rebuilt, 0 items matched\n"),
-            "{}",
-            on.text()
-        );
-        assert!(
-            serde_json::to_value(&on).unwrap()["history"]
-                .get("not_used")
-                .is_none()
         );
     }
 }

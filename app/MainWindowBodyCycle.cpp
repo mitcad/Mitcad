@@ -85,7 +85,7 @@ void MainWindow::registerBodyCycle() {
   const QString tips[] = {
       tr("Cycle Bodies selects each body in turn and changes no look"),
       tr("Cycle Bodies draws the body in turn see-through"),
-      tr("Cycle Bodies draws every other shown body see-through and the body in turn opaque")};
+      tr("Cycle Bodies draws every other shown body see-through, the body in turn opaque")};
   for (int i = 0; i < 3; ++i) {
     CommandDef choice;
     choice.id = QString::fromLatin1(kStepCommands[i].id);

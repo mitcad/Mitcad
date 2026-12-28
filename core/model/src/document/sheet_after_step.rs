@@ -32,6 +32,16 @@ fn followed(from: &Drawing, to: &Drawing, index: usize) -> Option<usize> {
     if let Some(same) = to.sheets.iter().position(|s| SharedSheet::ptr_eq(s, sheet)) {
         return Some(same);
     }
+    // A sheet that shows something of the others' views changes with their
+    // places too (mitcad#6961): the one of its name that has its views.
+    if !sheet.elsewhere.is_empty() {
+        let ids = |s: &SharedSheet| s.views.iter().map(|v| v.id).collect::<Vec<_>>();
+        let own = ids(sheet);
+        let same = |s: &SharedSheet| s.name == sheet.name && ids(s) == own;
+        if let Some(place) = to.sheets.iter().position(same) {
+            return Some(place);
+        }
+    }
     // Changed by the step, or gone: only a sheet of `to` that `from` does
     // not have too can be it.
     let changed = |s: &SharedSheet| !from.sheets.iter().any(|f| SharedSheet::ptr_eq(f, s));

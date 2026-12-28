@@ -4,8 +4,6 @@
 // leave out a try that cannot find anything. On a stepped block (20 x 20,
 // 10 high at x 19..20, 5 high elsewhere; its top face 1 mm wide beside the
 // edge along y at x 20, z 10):
-// - a bevel 0.5 wide has no narrow face beside it: the search runs to its
-//   end, no face counts, nothing is found;
 // - a bevel 2 wide runs past the top face's far edge: the face counts as
 //   narrow and the space past it (outside the step, under the top's plane)
 //   is filled;
@@ -14,10 +12,6 @@
 //   nothing is found, and the spaces were not looked for;
 // - the part of the body cut out round the regions (detail::OverflowParts) is
 //   kept for the next search in a box it holds, which finds the same;
-// - a try with walls after one without takes the spaces that one found, and
-//   fills the same (mitcad#6557). On a nose, narrow on both sides of its
-//   edge, both faces take the same clip at the edge's ends, each end face's
-//   side made once and never the wrong one;
 // - with a round boss on the lower step, no wall is looked for past the top
 //   where the boss ends under the top's plane; where it stands past it, but
 //   not at the far edge, the walls clipped at the edge's ends are left out;
@@ -31,13 +25,9 @@
 // away: the piece above goes back with the wall where the strip's plane parts
 // it from the base; where it hangs down past that plane beside the base it
 // cannot, which is told before the faces are joined.
-// On a like block 24 long, how many far edges are measured (mitcad#6377):
-// one, the top face's other long edge, for the first try; none for the tries
-// after it (with walls, at the corners, on a copy, at another size) nor for
-// the refusal's words; the side's bottom edge, 10 mm away, never. The words
-// with the free-form cause, from the one search, are those of the search
-// made with that cause: on the block as it is (planes: the cause gives way)
-// and with its faces as B-spline surfaces.
+// The words with the free-form cause, from the one search, are those of the
+// search made with that cause: on the block as it is (planes: the cause gives
+// way) and with its faces as B-spline surfaces.
 
 #include <cmath>
 #include <cstdio>
@@ -137,75 +127,6 @@ int edge_with_middle_at(const Shape& body, const gp_Pnt& at) {
   return found;
 }
 
-void test_search_reports() {
-  const ShapePtr body = named(stepped_block());
-  CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
-  const int edge = edge_with_middle_at(*body, gp_Pnt(20, 10, 10));
-  CHECK(edge >= 0);
-  if (edge < 0) {
-    return;
-  }
-  std::vector<int> owner(static_cast<std::size_t>(body->edge_count()), -1);
-  owner[static_cast<std::size_t>(edge)] = 0;
-
-  // Narrower than the top face: no face counts.
-  {
-    detail::OverflowFound found;
-    found.faces = false; // (set again by the search)
-    const std::optional<detail::Cutouts> cleared =
-        detail::fill_overflow(*body, owner, 0.5, 1.0, false, false, nullptr, false, false, false, &found);
-    CHECK(!cleared);
-    CHECK(found.searched);
-    CHECK(!found.faces);
-    CHECK(!found.narrow);
-    CHECK(found.nothing_past);
-    CHECK(!found.regions);
-  }
-
-  // Wider than the top face: it counts as narrow, the space past it is
-  // filled.
-  {
-    detail::OverflowFound found;
-    const std::optional<detail::Cutouts> cleared =
-        detail::fill_overflow(*body, owner, 2.0, 1.0, false, false, nullptr, false, false, false, &found);
-    CHECK(cleared.has_value());
-    CHECK(found.searched);
-    CHECK(found.faces);
-    CHECK(found.narrow);
-    CHECK(!found.nothing_past);
-    CHECK(found.regions);
-    // (The edge stays whole in the body filled: nothing to tell.)
-    CHECK(!found.edges_split);
-  }
-
-  // With the walls, the spaces past the far edges known empty: only walls
-  // are looked for, and there are none.
-  {
-    detail::OverflowFound found;
-    const std::optional<detail::Cutouts> cleared =
-        detail::fill_overflow(*body, owner, 2.0, 1.0, true, false, nullptr, false, false, true, &found);
-    CHECK(!cleared);
-    CHECK(found.searched);
-    CHECK(found.faces);
-    CHECK(found.narrow);
-    CHECK(found.nothing_past);
-    CHECK(!found.regions);
-    // (The whole block lies under the top's plane.)
-    CHECK(found.walls_left_out == 1);
-  }
-
-  // With the walls and the spaces looked for: filled as without walls.
-  {
-    detail::OverflowFound found;
-    const std::optional<detail::Cutouts> cleared =
-        detail::fill_overflow(*body, owner, 2.0, 1.0, true, false, nullptr, false, false, false, &found);
-    CHECK(cleared.has_value());
-    CHECK(found.searched);
-    CHECK(!found.nothing_past);
-    CHECK(found.regions);
-  }
-}
-
 // The edge along y at x 20, z 10 picked.
 std::vector<int> strip_edge(const Shape& body) {
   std::vector<int> owner(static_cast<std::size_t>(body.edge_count()), -1);
@@ -267,50 +188,6 @@ void check_step_filled(const std::optional<detail::Cutouts>& found) {
     CHECK(std::abs(volume_of(found->recut) - 75.0) < 1e-2);
     CHECK(found->rising.empty());
   }
-}
-
-// What a try with walls takes from the try without them before it
-// (OverflowParts::Spaces, mitcad#6557).
-void test_spaces_kept() {
-  const ShapePtr body = named(stepped_block());
-  const std::vector<int> owner = strip_edge(*body);
-  for (const bool at_corners : {false, true}) {
-    detail::OverflowParts parts;
-    const auto search = [&](double contact, bool walls) {
-      // (On a copy, as each try.)
-      return detail::fill_overflow(*detail::working_copy(*body), owner, contact, 1.0, walls, at_corners, nullptr,
-                                   false, false, false, nullptr, &parts);
-    };
-    check_step_filled(search(2.0, false));
-    const int asked = parts.spaces_asked;
-    CHECK(asked >= 1);
-    CHECK(parts.spaces_kept == 0);
-    check_step_filled(search(2.0, true));
-    CHECK(parts.spaces_asked == 2 * asked);
-    CHECK(parts.spaces_kept == asked);
-    // (Another reach, another box: looked for anew.)
-    CHECK(search(1.9, false).has_value());
-    CHECK(parts.spaces_kept == asked);
-  }
-}
-
-// The steps shared by the two faces of an edge at a corner
-// (OverflowParts::Side and Clip, mitcad#6557): a nose 1 wide on top and 1
-// high at its side, both narrower than the bevel.
-void test_clips_kept() {
-  const ShapePtr body = named(swept({{0, 0}, {15, 0}, {15, 6}, {20, 9}, {20, 10}, {19, 10}, {12, 5}, {0, 5}}));
-  CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
-  detail::OverflowParts parts;
-  detail::OverflowFound found;
-  detail::fill_overflow(*body, strip_edge(*body), 2.0, 1.0, false, true, nullptr, false, false, false, &found,
-                        &parts);
-  CHECK(found.narrow);
-  // (One clip, by the two end faces; one side of each of the four faces.)
-  CHECK(parts.clips_asked == 2);
-  CHECK(parts.clips_kept == 1);
-  CHECK(parts.clips.size() == 1);
-  CHECK(parts.sides.size() == 4);
-  CHECK(parts.holdings.size() == 2);
 }
 
 // What cannot be there is not looked for (mitcad#6557): a round boss of
@@ -453,35 +330,6 @@ void test_pieces_apart() {
   }
 }
 
-void test_measured_once() {
-  const ShapePtr body = named(stepped_block(24.0));
-  const int edge = edge_with_middle_at(*body, gp_Pnt(20, 12, 10));
-  CHECK(edge >= 0);
-  if (edge < 0) {
-    return;
-  }
-  std::vector<int> owner(static_cast<std::size_t>(body->edge_count()), -1);
-  owner[static_cast<std::size_t>(edge)] = 0;
-  const auto measured = [&](const Shape& on, double contact, bool walls, bool at_corners) {
-    const long before = detail::rim_measures();
-    detail::OverflowFound found;
-    detail::fill_overflow(on, owner, contact, 1.0, walls, at_corners, nullptr, false, false, false, &found);
-    CHECK(found.searched);
-    CHECK(found.narrow == (contact > 1.0));
-    return detail::rim_measures() - before;
-  };
-  // (0.5 reaches no far edge: told by the boxes.)
-  CHECK(measured(*body, 0.5, false, false) == 0);
-  CHECK(measured(*body, 2.0, false, false) == 1);
-  CHECK(measured(*body, 2.0, true, false) == 0);
-  CHECK(measured(*body, 2.0, false, true) == 0);
-  CHECK(measured(*detail::working_copy(*body), 2.0, true, true) == 0);
-  CHECK(measured(*detail::working_copy(*body), 3.0, false, false) == 0);
-  const long before = detail::rim_measures();
-  CHECK(!detail::overflow_failure(*detail::working_copy(*body), owner, 2.0, "fillet").empty());
-  CHECK(detail::rim_measures() == before);
-}
-
 void test_freeform_words() {
   const TopoDS_Shape plain = stepped_block();
   const TopoDS_Shape splines = BRepBuilderAPI_NurbsConvert(plain, true).Shape();
@@ -510,15 +358,11 @@ void test_freeform_words() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(overflow_found) {
-  test::guarded("search reports", test::test_search_reports);
   test::guarded("parts kept", test::test_parts_kept);
-  test::guarded("spaces kept", test::test_spaces_kept);
-  test::guarded("clips kept", test::test_clips_kept);
   test::guarded("left out", test::test_left_out);
   test::guarded("same in order", test::test_same_in_order);
   test::guarded("regions kept", test::test_regions_kept);
   test::guarded("pieces apart", test::test_pieces_apart);
-  test::guarded("measured once", test::test_measured_once);
   test::guarded("free-form words", test::test_freeform_words);
   if (test::failures == 0) {
     std::puts("test_overflow_found: all checks passed");

@@ -245,16 +245,25 @@ pub(super) struct Adjusted {
     pub(super) transparent: bool,
 }
 
+/// A new folder for one plotted file: tests run at the same time, so its
+/// name counts the calls beside the process.
 fn folder() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("mitcad-plot-image-5318-{}", std::process::id()));
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "mitcad-plot-image-5318-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
 
 /// The PDF and the SVG of a sheet whose model space viewport shows the
-/// image file `bytes`, written as `name` and attached at 10,10.
+/// image file `bytes`, written as `name` and attached at 10,10. The file
+/// and its folder are gone again after it.
 pub(super) fn plotted(bytes: &[u8], name: &str, adjusted: Option<Adjusted>) -> (Vec<u8>, String) {
-    let file = folder().join(name);
+    let dir = folder();
+    let file = dir.join(name);
     std::fs::write(&file, bytes).unwrap();
     let stored = file.to_string_lossy().into_owned();
     let info = image_info(bytes).unwrap();
@@ -329,6 +338,7 @@ pub(super) fn plotted(bytes: &[u8], name: &str, adjusted: Option<Adjusted>) -> (
     };
     let pdf_bytes = pdf::write_plotted(std::slice::from_ref(&page), &[Some(plot.clone())], "Plot");
     let svg_text = svg::write_plotted(&page, Some(&plot));
+    std::fs::remove_dir_all(&dir).unwrap();
     (pdf_bytes, svg_text)
 }
 
@@ -475,7 +485,9 @@ fn a_bmp_tiff_or_gif_image_is_clipped_faded_brightened_and_transparent_as_a_png_
             !pdf.contains("q 1 g"),
             "{name}: transparent, no white under it"
         );
-        assert!(pdf.contains(" Do"), "{name}: drawn");
+        // The toned image is the one drawn, not the file's own.
+        assert!(pdf.contains("/Im1 Do"), "{name}: drawn");
+        assert!(!pdf.contains("/Im0 Do"), "{name}: its own tones");
         // Opaque under white when not transparent.
         let (pdf_bytes, _) = plotted(&file, name, Some(Adjusted::default()));
         assert!(

@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 use super::ApiError;
 use super::dispatch::named_enum;
 use super::drafting_images::load_image_files;
+use super::drawings::DrawingsOps as _;
 // Recover (mitcad#5229).
 use super::drafting_purge::audit_json;
 use mitcad_model::Document;
@@ -36,23 +37,27 @@ use mitcad_model::drafting::dxf::constraints::{export_notes, not_carried};
 use mitcad_model::drafting::dxf::{
     DxfVersion, LayoutOut, LayoutPaper, LayoutRead, LeftOut, PaperOut, ViewportOut, WblockPaths,
     WblockSource, WriteOptions, in_version, layout_object, layout_paper, read_file,
-    regions_left_out, viewport_ucs, viewport_window, write_bytes, write_wblock, written_version,
+    regions_left_out, untwisted, viewport_ucs, viewport_window, write_bytes, write_wblock,
+    written_version,
 };
-use mitcad_model::drafting::entity::EntityKind;
+use mitcad_model::drafting::entity::{Circle, Common, EntityKind, Lineweight, Text};
 use mitcad_model::drafting::handle::Handle;
 use mitcad_model::drafting::named_views::ViewWindow;
 use mitcad_model::drafting::recover::{self, Recovery};
 use mitcad_model::drafting::rect::Rect;
 use mitcad_model::drafting::space::{Drafting, SpaceId};
+use mitcad_model::drafting::turn::Turn;
 use mitcad_model::drafting::ucs::UcsSet;
 use mitcad_model::drafting::xref::load_opened_files;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::kernel::Kernel;
+use mitcad_model_drawing::compose::{DetailMark, detail_circle};
 use mitcad_model_drawing::def::{
     Drawing, DrawingDefaults, DrawingSheet, DrawingUid, DrawingView, StandardView, Subject,
     ViewDirection, ViewFrame, ViewKind,
 };
 use mitcad_model_drawing::drafting_def::DrawingDrafting;
+use mitcad_model_drawing::sheet::{Anchor, Group, Item, LineWidths};
 use mitcad_model_drawing::{Orientation, SheetSize};
 
 named_enum! {
@@ -172,6 +177,11 @@ struct Part {
 }
 
 impl Part {
+    /// The whole drawing, its layouts with it.
+    fn is_whole(&self) -> bool {
+        self.block.is_none() && self.handles.is_none() && self.space.is_none()
+    }
+
     /// The Write Block source, if one is asked for, with its paths: those
     /// of the design and the new file's folder.
     fn source(
@@ -292,6 +302,7 @@ fn import<K: Kernel>(
         exported: 0,
         defaults: DrawingDefaults::default(),
         cut_sheet: None,
+        instructions: None,
         drafting: DrawingDrafting::of(drafting),
     };
     let uid = doc.add_drawing(drawing)?;
@@ -340,7 +351,8 @@ pub(crate) fn recovered_json(uid: &DrawingUid, recovery: &Recovery) -> Value {
 
 /// The sheets of a file's layouts, in tab order, each with its paper space
 /// and a model space viewport for each of its plain `VIEWPORT`s (their own
-/// UCSs set in the header); one sheet when the file has no layout.
+/// UCSs set in the header), those turned by quarter turns made plain, their
+/// view turned (mitcad#6837); one sheet when the file has no layout.
 pub(crate) fn sheets_of(drafting: &mut Drafting, layouts: &[LayoutRead]) -> Vec<DrawingSheet> {
     let mm = drafting.mm_per_unit(&SpaceId::Model);
     let mut sheets = Vec::with_capacity(layouts.len().max(1));
@@ -350,13 +362,29 @@ pub(crate) fn sheets_of(drafting: &mut Drafting, layouts: &[LayoutRead]) -> Vec<
         let mut sheet = DrawingSheet::new(layout.name.clone());
         sheet.paper = Some(layout.key.clone());
         (sheet.size, sheet.orientation) = sheet_size_of(layout.paper);
+        let turns = untwist_viewports(drafting, &layout.key);
         if let Some(paper) = drafting.papers.get(&layout.key) {
             for e in paper.iter() {
                 let EntityKind::Viewport(vp) = &e.kind else {
                     continue;
                 };
-                let Some((window, scale)) = viewport_window(vp, mm) else {
+                let Some((shown, scale)) = viewport_window(vp, mm) else {
                     continue;
+                };
+                // A turned one's window is as wide as its frame is high.
+                let turn = turns
+                    .iter()
+                    .find(|(h, _)| *h == e.handle)
+                    .map_or(Turn::NONE, |(_, turn)| *turn);
+                let [w, h] = turn.size([shown.width(), shown.height()]);
+                let window = if turn.swaps_sides() {
+                    let c = shown.center();
+                    Rect::new(
+                        [c[0] - w / 2.0, c[1] - h / 2.0],
+                        [c[0] + w / 2.0, c[1] + h / 2.0],
+                    )
+                } else {
+                    shown
                 };
                 let id = next_view;
                 next_view += 1;
@@ -369,9 +397,9 @@ pub(crate) fn sheets_of(drafting: &mut Drafting, layouts: &[LayoutRead]) -> Vec<
                     .copied()
                     .filter(|h| !h.is_none())
                     .collect();
-                sheet
-                    .views
-                    .push(model_space_view(id, vp.center, window, scale, frozen));
+                let mut view = model_space_view(id, vp.center, window, scale, frozen);
+                view.rotation = turn.degrees();
+                sheet.views.push(view);
             }
         }
         sheets.push(sheet);
@@ -386,6 +414,45 @@ pub(crate) fn sheets_of(drafting: &mut Drafting, layouts: &[LayoutRead]) -> Vec<
         sheets.push(DrawingSheet::new("Sheet1"));
     }
     sheets
+}
+
+/// Makes a layout's viewports turned by quarter turns plain ones, as the
+/// frames of MitCad's turned views are (mitcad#6837); which, and the turn
+/// of each, above -180 and up to 180 degrees. The DXF writer turns them
+/// again.
+fn untwist_viewports(drafting: &mut Drafting, key: &str) -> Vec<(Handle, Turn)> {
+    let turned: Vec<_> = drafting
+        .papers
+        .get(key)
+        .into_iter()
+        .flat_map(|paper| paper.iter())
+        .filter_map(|e| match &e.kind {
+            EntityKind::Viewport(vp) => untwisted(vp).map(|(plain, turn)| (e.handle, plain, turn)),
+            _ => None,
+        })
+        .collect();
+    let mut turns = Vec::with_capacity(turned.len());
+    if turned.is_empty() {
+        return turns;
+    }
+    let Some(paper) = drafting.papers.get_mut(key) else {
+        return turns;
+    };
+    for (handle, plain, turn) in turned {
+        paper.modify(handle, |e| {
+            if let EntityKind::Viewport(vp) = &mut e.kind {
+                **vp = plain;
+            }
+        });
+        let degrees = turn.degrees().rem_euclid(360.0);
+        let degrees = if degrees > 180.0 {
+            degrees - 360.0
+        } else {
+            degrees
+        };
+        turns.push((handle, Turn::of(degrees)));
+    }
+    turns
 }
 
 /// The part of a sheet a fitted model space viewport takes.
@@ -490,7 +557,9 @@ pub(crate) fn model_space_view(
         hidden_marks: Vec::new(),
         hidden_placements: Vec::new(),
         show_zone: false,
+        given_direction: None,
         explode: None,
+        explode_step_id: None,
         hidden: false,
         scope: None,
         frame: ViewFrame::default(),
@@ -499,6 +568,7 @@ pub(crate) fn model_space_view(
         thread_symbols: true,
         // Given by the document (mitcad#6105).
         model_space_number: None,
+        sheet_scale: false,
     }
 }
 
@@ -585,7 +655,10 @@ fn write_options(drawing: &Drawing, d: &Drafting) -> WriteOptions {
                 .iter()
                 .filter(|v| !v.hidden)
                 .filter_map(|v| {
-                    let (window, scale, frozen) = v.subject.as_ref()?.model_space()?;
+                    // A model space view, or a detail of one cut to its
+                    // circle (mitcad#6960).
+                    let seen = drawing.model_space_shown(si, v.id)?;
+                    let round = seen.radius.is_some();
                     let ucs = d
                         .header
                         .ucs
@@ -593,9 +666,21 @@ fn write_options(drawing: &Drawing, d: &Drafting) -> WriteOptions {
                         .get(&v.id)
                         .map(|p| p.current.clone())
                         .filter(|s| *s != UcsSet::default());
-                    let mut out =
-                        ViewportOut::of_window(v.place, window, scale, mm, frozen.to_vec(), ucs);
-                    if v.subject.as_ref().is_some_and(Subject::frame_hidden) {
+                    let look = seen.look;
+                    // Turned as the view is (mitcad#6837), a detail as the
+                    // view it is made from.
+                    let mut out = ViewportOut::of_window(
+                        look.place,
+                        &look.window,
+                        look.scale,
+                        mm,
+                        seen.frozen_layers,
+                        ucs,
+                    )
+                    .turned(look.turn);
+                    out.round = round;
+                    // A detail has no frame on its sheet.
+                    if round || v.subject.as_ref().is_some_and(Subject::frame_hidden) {
                         out.layer = defpoints;
                     }
                     Some(out)
@@ -621,7 +706,7 @@ fn write_options(drawing: &Drawing, d: &Drafting) -> WriteOptions {
 const DEFPOINTS: &str = "Defpoints";
 
 /// The drawing written when a model space view's frame is hidden
-/// (mitcad#5813) and its drafting has no `Defpoints` layer: a copy with
+/// (mitcad#5813), as a detail's is (mitcad#6960), and its drafting has no `Defpoints` layer: a copy with
 /// one (not plotted); None when it needs none. The drawing itself does not
 /// change.
 fn with_defpoints(drawing: &Drawing) -> Result<Option<Drawing>, ApiError> {
@@ -629,10 +714,11 @@ fn with_defpoints(drawing: &Drawing) -> Result<Option<Drawing>, ApiError> {
         return Ok(None);
     };
     let hides = drawing.sheets.iter().any(|sheet| {
-        sheet
-            .views
-            .iter()
-            .any(|v| !v.hidden && v.subject.as_ref().is_some_and(Subject::frame_hidden))
+        sheet.views.iter().any(|v| {
+            !v.hidden
+                && (v.subject.as_ref().is_some_and(Subject::frame_hidden)
+                    || sheet.is_model_space_detail(v.id))
+        })
     });
     if !hides || d.tables.layers.by_name(DEFPOINTS).is_some() {
         return Ok(None);
@@ -647,6 +733,120 @@ fn with_defpoints(drawing: &Drawing) -> Result<Option<Drawing>, ApiError> {
     }
     drafting.seed = seed;
     Ok(Some(copy))
+}
+
+/// The drawing written when a sheet shows details of its model space views
+/// (mitcad#6960): a copy with each one's circle and letter on its parent
+/// and its label under it, as the sheet draws them, in the sheets' paper
+/// spaces, where a layout has them; None when there is no such detail. The
+/// drawing itself does not change.
+fn with_detail_marks<K: Kernel>(
+    doc: &Document<K>,
+    drawing: &Drawing,
+) -> Result<Option<Drawing>, ApiError> {
+    let mut copy: Option<Drawing> = None;
+    for (si, sheet) in drawing.sheets.iter().enumerate() {
+        // Its own, and those on other sheets of its views (mitcad#6961),
+        // whose circle it draws, their sheet named beside the letter.
+        let own = sheet.views.iter().map(|v| (v, None));
+        let elsewhere = sheet.children_elsewhere().map(|e| {
+            let named = Some(e.reference.clone()).filter(|r| !r.is_empty());
+            (&e.view, named)
+        });
+        let details: Vec<(&DrawingView, Option<String>)> = own
+            .chain(elsewhere)
+            .filter(|(v, _)| !v.hidden && sheet.is_model_space_detail(v.id))
+            .collect();
+        if details.is_empty() {
+            continue;
+        }
+        let evaluated = doc.evaluate_views(drawing, si);
+        let height = drawing.defaults.label_height();
+        let mut groups: Vec<Group> = Vec::new();
+        for (view, reference) in details {
+            let ViewKind::Detail {
+                parent,
+                center,
+                radius,
+                letter,
+            } = &view.kind
+            else {
+                continue;
+            };
+            let shown = sheet.view(*parent).is_some_and(|p| !p.hidden);
+            if let Some(&on) = evaluated.index_of.get(parent).filter(|_| shown) {
+                let mark = DetailMark {
+                    on,
+                    center: *center,
+                    radius: *radius,
+                    letter: letter.clone(),
+                    letter_height: height,
+                    letter_offset: view.letter_offsets[0],
+                    reference,
+                };
+                groups.push(detail_circle(&evaluated.views[on], &mark));
+            }
+            if let Some(&i) = evaluated.index_of.get(&view.id) {
+                groups.extend(evaluated.views[i].label_group());
+            }
+        }
+        let written = copy.get_or_insert_with(|| drawing.clone());
+        written.space_mut(Some(si)).map_err(ApiError)?;
+        let space = written.space_id(Some(si)).map_err(ApiError)?;
+        let widths = LineWidths::of_drawing(&drawing.defaults);
+        let drafting = written.drafting_for_commands().map_err(ApiError)?;
+        let layer = drafting
+            .tables
+            .layers
+            .by_name("0")
+            .map_or(Handle::NONE, |l| l.handle);
+        for item in groups.iter().flat_map(|g| &g.items) {
+            let mut common = Common::on(layer);
+            let kind = match item {
+                Item::Arc {
+                    pen,
+                    center,
+                    radius,
+                    ..
+                } => {
+                    let hundredths = (pen.width_in(&widths) * 100.0).round() as i64;
+                    common.lineweight = Lineweight::from_dxf(hundredths).unwrap_or_default();
+                    EntityKind::Circle(Circle {
+                        center: *center,
+                        radius: *radius,
+                    })
+                }
+                Item::Text {
+                    at,
+                    height,
+                    angle,
+                    anchor,
+                    text,
+                    ..
+                } => EntityKind::Text(Text {
+                    at: *at,
+                    align_at: (*anchor != Anchor::Start).then_some(*at),
+                    height: *height,
+                    text: text.clone(),
+                    rotation: *angle,
+                    width_factor: 1.0,
+                    oblique: 0.0,
+                    style: drafting.tables.current_text_style,
+                    // DXF 72: left, centered or right on the baseline.
+                    halign: match anchor {
+                        Anchor::Start => 0,
+                        Anchor::Middle => 1,
+                        Anchor::End => 2,
+                    },
+                    valign: 0,
+                    flags: 0,
+                }),
+                _ => continue,
+            };
+            drafting.add(&space, common, kind);
+        }
+    }
+    Ok(copy)
 }
 
 /// A version's name read (mitcad#5131).
@@ -683,6 +883,14 @@ fn export<K: Kernel>(
     // drawing has none (mitcad#5813).
     let defpoints = with_defpoints(drawing)?;
     let drawing: &Drawing = defpoints.as_ref().unwrap_or(drawing);
+    // The circles, letters and labels of the details of its model space
+    // views (mitcad#6960), in the whole drawing's layouts.
+    let marked = if part.is_whole() {
+        with_detail_marks(doc, drawing)?
+    } else {
+        None
+    };
+    let drawing: &Drawing = marked.as_ref().unwrap_or(drawing);
     let empty;
     let d: &Drafting = match drawing.drafting.get() {
         Some(d) => d,

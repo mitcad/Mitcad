@@ -32,6 +32,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/curve-through-points.mitcad-ui
 ui_start_display
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   cp -f "$work/points.mitcad" "$work/points-$layout.mitcad"
   ui_start_app --ui=qt --no-mcp --chrome=$layout --open "$work/points-$layout.mitcad"
   for _ in $(seq 1 900); do

@@ -19,6 +19,7 @@
 #include <QtLogging>
 
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "CloudCommunity.hpp"
 
@@ -476,7 +477,7 @@ void CommunityPicker::signIn() {
 void CommunityPicker::setStatus(const QString& text, bool failure) {
   m_status->setText(text);
   if (failure) {
-    qInfo().noquote() << QStringLiteral("Insert from Community failed: %1").arg(text);
+    qInfo().noquote() << QStringLiteral("Insert from Community failed: %1").arg(logname::text(text));
   }
 }
 

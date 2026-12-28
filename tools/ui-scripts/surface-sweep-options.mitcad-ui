@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: MIT
+# Surface Sweep's Type, Guide Rail, Taper Angle and Twist Angle (mitcad#6975,
+# GitHub mitcad/Mitcad#1956), on surface-sweep-options.json (a path, a rail
+# beside it and an open spline as the section):
+#   Type Path + Guide Rail shows Guide Rail; the section, the path and the
+#   rail are clicked, the preview is computed and OK adds the sweep;
+#   the sweep edited from the timeline opens in its panel with the rail, is
+#   turned into a Single Path with a Twist Angle and rebuilt;
+#   edited again it opens with that angle, and a Taper Angle is added.
+# Run by tools/ui-surface-sweep-options-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+mark
+command surface.sweep
+wait-log '^Command Surface Sweep started'
+wait-idle
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Surface Sweep Profiles: 1 sketch curve \[sketch curve c1 of F3\]' 30
+wait-idle
+mark
+click-logged '^Panel Surface Sweep input path at '
+wait-idle
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Surface Sweep Path: 1 sketch curve \[sketch curve c1 of F1\]' 30
+wait-log '^Preview Surface Sweep: ok' 60
+wait-idle 60
+mark
+qt-choice input_type 'Path + Guide Rail'
+wait-log '^Panel Surface Sweep input rail at [0-9]+,[0-9]+$' 30
+wait-idle
+click-logged '^Panel Surface Sweep input rail at '
+wait-idle
+mark
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Surface Sweep Guide Rail: 1 sketch curve \[sketch curve c1 of F2\]' 30
+wait-log '^Preview Surface Sweep: ok' 60
+wait-idle 60
+expect-no-log '^Panel Surface Sweep error: '
+mark
+button '^OK$'
+wait-log '^Added surface sweep of 0 profiles and 1 curves' 60
+wait-log '^Timeline Sweep1 at ' 30
+wait-idle 60
+
+# Edited: the panel opens with the rail; a twist instead of it.
+mark
+dblclick-logged '^Timeline Sweep1 at '
+wait-log '^Editing F4 with Surface Sweep$' 30
+wait-log '^Panel Surface Sweep input rail at [0-9]+,[0-9]+$' 30
+wait-idle 60
+mark
+qt-choice input_type 'Single Path'
+wait-log '^Panel Surface Sweep input twist at [0-9]+,[0-9]+$' 30
+wait-idle 60
+mark
+type-in '^Panel Surface Sweep input twist at ' '90 deg'
+wait-log '^Preview Surface Sweep: ok' 60
+wait-idle 60
+expect-no-log '^Panel Surface Sweep error: '
+mark
+button '^OK$'
+wait-log '^Edited F4' 60
+wait-idle 60
+
+# Edited again: a taper beside the twist.
+mark
+dblclick-logged '^Timeline Sweep1 at '
+wait-log '^Editing F4 with Surface Sweep$' 30
+wait-log '^Panel Surface Sweep input taper at [0-9]+,[0-9]+$' 30
+wait-idle 60
+mark
+type-in '^Panel Surface Sweep input taper at ' '5 deg'
+wait-log '^Preview Surface Sweep: ok' 60
+wait-idle 60
+expect-no-log '^Panel Surface Sweep error: '
+mark
+button '^OK$'
+wait-log '^Edited F4' 60
+wait-idle 60
+mark
+command file.save
+wait-log 'Saved .*surface-sweep-options[.]mitcad' 30
+wait-idle
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

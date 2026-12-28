@@ -1,0 +1,57 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch_RstInt: the direction of a long intersection line at a crossing is
+found in a time by the line's length, not by its square (mitcad#7245).
+
+Where an intersection line crosses a face's edge, PutVertexOnLine puts a vertex
+on it. Its transition needs the line's direction there, and where the points
+beside the crossing lie closer together than the edge's tolerance, VerifyTgline
+goes along the line for one farther off, comparing each with the point at the
+crossing. It asked the line for that point again at every step. The points are
+an NCollection_Sequence, which looks for an element from the one asked for
+last, so each step went over all the points between the two and back.
+
+In the removal of the narrow strip a fillet leaves, one pair of faces that touch
+along an edge took 45 s so, 97 % of it in NCollection_BaseSequence::Find, and
+the pair is intersected twice.
+
+The point at the crossing is now taken once, before the loop. The points
+compared, their order and the direction found are the same.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7245.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_RstInt.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_RstInt.cxx
+index 3309b734..1d0bfee0 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_RstInt.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_RstInt.cxx
+@@ -187,13 +187,18 @@ static void VerifyTgline(const occ::handle<IntPatch_WLine>& wlin,
+     //-- (Eviter des points tres proches ds Walking)
+     int  i, n, nbpt = wlin->NbPnts();
+     bool forward = (nbpt - param) >= (param - 1);
++    // The point at <param> is taken once: the line's points are a sequence,
++    // found from the one asked for last, so that asked for in turn with the
++    // point <i> each was looked for over all the points between the two, and
++    // the search took the square of their number (mitcad#7245).
++    const gp_Pnt aPAtParam = wlin->Point(param).Value();
+     for (n = 2; n > 0; n--, forward = !forward)
+     {
+       if (forward)
+       {
+         for (i = param + 1; i <= nbpt; i++)
+         {
+-          gp_Vec T(wlin->Point(param).Value(), wlin->Point(i).Value());
++          gp_Vec T(aPAtParam, wlin->Point(i).Value());
+           if (std::abs(T.X()) >= Tol || std::abs(T.Y()) >= Tol || std::abs(T.Z()) >= Tol)
+           {
+             Tgl = T;
+@@ -205,7 +210,7 @@ static void VerifyTgline(const occ::handle<IntPatch_WLine>& wlin,
+       {
+         for (i = param - 1; i >= 1; i--)
+         {
+-          gp_Vec T(wlin->Point(i).Value(), wlin->Point(param).Value());
++          gp_Vec T(wlin->Point(i).Value(), aPAtParam);
+           if (std::abs(T.X()) >= Tol || std::abs(T.Y()) >= Tol || std::abs(T.Z()) >= Tol)
+           {
+             Tgl = T;

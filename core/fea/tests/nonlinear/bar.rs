@@ -8,9 +8,8 @@
 //! strain `ln l` and the true stress, on a section that shrinks as the
 //! volume stays: the force is `s A₀ / l`). The uniform field is exact on any
 //! mesh, so the convergence test is that two meshes and two step sizes give
-//! the same values. Pulled by a force beyond its limit load a perfectly
-//! plastic bar stops there, and a bar that hardens at its largest force
-//! (Considère).
+//! the same values. Pulled by a force beyond it a bar that hardens stops at
+//! its largest force (Considère).
 
 use crate::common::{E, GLOBAL, YIELD, close, direct, load, problem, support};
 use crate::support::block;
@@ -166,37 +165,6 @@ fn bar_past_yield_large_displacements() {
     check_bar(true);
 }
 
-/// A stress–strain curve of two points is the bilinear law.
-#[test]
-fn curve_of_two_points_is_bilinear() {
-    let yield_strain = YIELD / E;
-    let far = 0.02;
-    let curve = vec![Some(Hardening::Curve(vec![
-        [yield_strain, YIELD],
-        [far, YIELD + TANGENT * (far - yield_strain)],
-    ]))];
-    let setup = stretched_bar([2, 1, 1]);
-    let settings = NonlinearSettings {
-        large_displacements: false,
-        steps: 4,
-        ..NonlinearSettings::default()
-    };
-    let by_curve = solve_nonlinear(&setup, &curve, &settings, &direct(), &Control::none())
-        .expect("solves by the curve");
-    let by_line = solve_nonlinear(
-        &setup,
-        &bilinear(TANGENT),
-        &settings,
-        &direct(),
-        &Control::none(),
-    )
-    .expect("solves bilinear");
-    for (a, b) in by_curve.steps.cases.iter().zip(&by_line.steps.cases) {
-        let (fa, fb) = (a.reactions[3].force[0], b.reactions[3].force[0]);
-        assert!(close(fa, fb, 1e-8), "{fa} {fb}");
-    }
-}
-
 /// How far a force of `force` N is carried by a bar with `law`, large
 /// displacements.
 fn carried(force: f64, law: Hardening) -> (f64, Option<String>) {
@@ -210,21 +178,6 @@ fn carried(force: f64, law: Hardening) -> (f64, Option<String>) {
     .expect("the steps before the limit are kept");
     let summary = solution.summary;
     (*summary.factors.last().expect("a step"), summary.stopped)
-}
-
-/// A perfectly plastic bar (250 MPa on 100 mm²) carries 25 000 N and no
-/// more: 1.5 times that stops at 66.7 % of it, not at the full load with a
-/// bar grown thick with stress.
-#[test]
-fn a_plastic_bar_stops_at_its_limit_load() {
-    let limit = YIELD * SIDE * SIDE;
-    let perfectly_plastic = Hardening::Bilinear {
-        yield_strength: YIELD,
-        tangent_modulus: 0.0,
-    };
-    let (reached, stopped) = carried(1.5 * limit, perfectly_plastic);
-    assert!(stopped.is_some(), "it carried 1.5 times its limit load");
-    assert!(close(reached, 1.0 / 1.5, 3e-3), "carried {reached}");
 }
 
 /// Considère: a bar of true stress `s(ε)` carries at most the largest

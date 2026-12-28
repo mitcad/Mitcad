@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "bridge/cancel.hpp"
 
+#include <exception>
+#include <string>
 #include <utility>
 
 #include "mitcad/geometry/cancel.hpp"
@@ -15,6 +17,13 @@ public:
 
   bool cancel_requested() const noexcept override { return m_check->cancel_requested(); }
   void progressed() const noexcept override { m_check->progressed(); }
+  void failed_so_far(const std::string& failure) const noexcept override {
+    try {
+      m_check->failed_so_far(rust::Str(failure.data(), failure.size()));
+    } catch (const std::exception&) {
+      // (A text that is no UTF-8 is not kept.)
+    }
+  }
 
 private:
   rust::Box<CancelCheck> m_check;

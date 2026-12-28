@@ -8,11 +8,11 @@
 # through the real UI, the shared input script
 # tools/ui-scripts/cube-style.mitcad-ui (also run by
 # app.ui-windows-cube-style), in the Floating and the Docked layout:
-# Preferences > Display > Style Plain drawn at once and put back by Cancel,
+# Preferences > 3D View > Style Plain drawn at once and put back by Cancel,
 # saved with OK, over a white and a dark background, the hover on a face,
 # an edge and a corner, Glass again as before, and a click on the top face
 # in Plain still turning the view to Top. The view's pictures are kept in
-# build/ui-cube-style/ (overwritten by the next run).
+# build/ui-cube-style${UI_PASS_SUFFIX-}/ (overwritten by the next run).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cube-style-test.sh
@@ -21,7 +21,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 trap 'ui_cleanup' EXIT
-work=$root/build/ui-cube-style
+work=$root/build/ui-cube-style${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50 MITCAD_LOG_ORIENTATION_CUBE=1
 export MITCAD_TEST_INPUT=$here/ui-scripts/cube-style.mitcad-ui
@@ -52,5 +52,7 @@ run_layout() {
 }
 
 run_layout floating
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 ui_finish 'UI cube style'

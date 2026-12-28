@@ -1,0 +1,169 @@
+# SPDX-License-Identifier: MIT
+# The pointer over components that drag, and Undo and Redo of the drags
+# that posed them (mitcad#7378, GitHub mitcad/Mitcad#2013) on
+# drag-warning.json: Base:1 (O1, grounded), Stem:1 on it by a slider and
+# Loose:1 (O3) beside them, held by no joint. MITCAD_LOG_PICKS_ONLY names
+# the edges, vertices and faces of the base and the loose component (of the
+# base only the top edge and its vertex show, the wider stem is around it).
+#   1. Over an edge, a vertex and a face of Loose:1 the pointer picks: the
+#      hint says what a drag would do, a click that moves 3 pixels selects
+#      the highlighted item, and the move cursor never shows.
+#   2. A drag from the edge shows the move cursor until the release; Esc, a
+#      release the window never gets and a grounded component's refusal
+#      leave the picking pointer, no pose and no Undo step.
+#   3. Undo and Redo, also with nothing else to undo, go through two drags
+#      and an edit after them in order; the drags change no design.
+#   4. In Play, Undo takes a drag back and not the edit before it.
+# Run by tools/ui-drag-warning-test.sh, ui-windows-drag-undo-test.ps1 and
+# ui-macos-drag-undo-test.sh.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.fit
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick edge F3[.]b0/' 20
+wait-log '^Pick vertex F3[.]b0/' 20
+wait-log '^Pick face F3[.]b0/' 20
+wait-log '^Pick edge F1[.]b0/' 20
+capture-undo-depth start
+capture-model-number x0 '{"query":"components"}' occurrences.2.world.0.3
+expect-command-enabled edit.undo false
+
+# 1. Hover and click.
+mark
+pointer-logged move '^Pick edge F3[.]b0/.* at ' none 0 0
+wait-log '^Drag hint: Drag to pose Loose:1' 10
+wait-log '^Idle hover: edge .* of F3[.]b0 in O3$' 10
+# In one tick: a press held still for 500 ms lists what is under it.
+press-moved '^Pick edge F3[.]b0/.* at ' 3 0 release
+wait-log '^Selected: 1 edge \[edge .* of F3[.]b0 in O3\]$' 10
+key Escape
+wait-idle
+pointer-logged move '^Pick vertex F3[.]b0/.* at ' none 0 0
+wait-log '^Idle hover: vertex .* of F3[.]b0 in O3$' 10
+click-logged '^Pick vertex F3[.]b0/.* at '
+wait-log '^Selected: 1 vertex \[vertex .* of F3[.]b0 in O3\]$' 10
+key Escape
+wait-idle
+pointer-logged move '^Pick face F3[.]b0/.* at ' none 0 0
+wait-log '^Idle hover: face .* of F3[.]b0 in O3$' 10
+click-logged '^Pick face F3[.]b0/.* at '
+wait-log '^Selected: 1 face \[face .* of F3[.]b0 in O3\]$' 10
+key Escape
+wait-idle
+expect-no-log '^3D view cursor: move|^Drag of |^Posed '
+
+# 2. Canceled, cut off and refused.
+mark
+press-moved '^Pick edge F3[.]b0/.* at ' 40 0 hold
+wait-log '^Drag of Loose:1 started ' 10
+wait-log '^3D view cursor: move$' 10
+key Escape
+wait-log '^3D view cursor: arrow$' 10
+wait-log '^Drag of Loose:1 cancelled$' 10
+pointer-logged release '^Pick edge F3[.]b0/.* at ' left 40 0
+wait-idle
+mark
+press-moved '^Pick edge F3[.]b0/.* at ' 40 0 hold
+wait-log '^3D view cursor: move$' 10
+# The release went elsewhere: the next move comes with no button down.
+pointer-logged move '^Pick edge F3[.]b0/.* at ' none 42 0
+wait-log '^3D view cursor: arrow$' 10
+wait-log '^Drag of Loose:1 cancelled$' 10
+pointer-logged release '^Pick edge F3[.]b0/.* at ' left 0 0
+wait-idle
+mark
+# The wider stem hides the base's faces: its top edge is what shows.
+drag-from '^Pick edge F1[.]b0/.* at ' 40 0
+wait-log '^Drag refused: Base:1 is grounded$' 10
+wait-idle
+expect-no-log '^3D view cursor: move|^Drag of '
+expect-never '^Posed '
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${x0} 1e-9 1e-6
+expect-command-enabled edit.undo false
+
+# 3. Two drags and an edit, back and forth.
+mark
+drag-from '^Pick edge F3[.]b0/.* at ' 40 0
+wait-log '^3D view cursor: move$' 10
+wait-log '^3D view cursor: arrow$' 10
+wait-log '^Posed Loose:1 by \(' 30
+wait-idle
+capture-model-number x1 '{"query":"components"}' occurrences.2.world.0.3
+expect-less ${x0} ${x1}
+expect-command-enabled edit.undo true
+mark
+drag-from '^Body F3[.]b0 in O3 at ' 30 0
+wait-log '^Posed Loose:1 by \(' 30
+wait-idle
+capture-model-number x2 '{"query":"components"}' occurrences.2.world.0.3
+expect-less ${x1} ${x2}
+expect-undo-depth ${start} 0
+expect-document-modified no
+model-command '{"cmd": "create_component", "name": "Later", "activate": false}'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+key ctrl+z
+wait-log '^Undo: ' 30
+wait-idle
+expect-no-log '^Undo: Pose '
+expect-undo-depth ${start} 0
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${x2} 1e-9 1e-6
+mark
+key ctrl+z
+wait-log '^Undo: Pose Loose:1$' 30
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${x1} 1e-9 1e-6
+mark
+key ctrl+z
+wait-log '^Undo: Pose Loose:1$' 30
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${x0} 1e-9 1e-6
+expect-command-enabled edit.undo false
+expect-document-modified no
+mark
+key ctrl+y
+wait-log '^Redo: Pose Loose:1$' 30
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${x1} 1e-9 1e-6
+mark
+key ctrl+y
+wait-log '^Redo: Pose Loose:1$' 30
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${x2} 1e-9 1e-6
+mark
+key ctrl+y
+wait-log '^Redo: ' 30
+wait-idle
+expect-no-log '^Redo: Pose '
+expect-undo-depth ${start} 1
+expect-command-enabled edit.redo false
+
+# 4. Play keeps the design as it is; a pose is none of it.
+command assemble.mode_play
+wait-idle
+expect-command-enabled edit.undo false
+mark
+drag-from '^Body F3[.]b0 in O3 at ' -30 0
+wait-log '^Posed Loose:1 by \(' 30
+wait-idle
+expect-command-enabled edit.undo true
+mark
+key ctrl+z
+wait-log '^Undo: Pose Loose:1$' 30
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${x2} 1e-9 1e-6
+expect-command-enabled edit.undo false
+expect-undo-depth ${start} 1
+expect-never 'TestDriver: FAIL'

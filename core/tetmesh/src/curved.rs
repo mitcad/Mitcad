@@ -31,7 +31,11 @@ use crate::onto::Onto;
 use crate::optimize::SPLIT_BELOW;
 use crate::reference::Reference;
 use crate::surface::FaceSurface;
-use crate::volume::{MeshError, VolumeMesh};
+use crate::volume::{MeshControl, MeshError, VolumeMesh};
+
+/// The edges placed, or elements checked, between two looks at the cancel
+/// (mitcad#6426).
+const EDGES_PER_LOOK: usize = 4096;
 
 /// The fractions of the way to the surface a moved node backs off to, one
 /// after the other.
@@ -109,6 +113,7 @@ fn back_off(
     moved: &mut Moved,
     around: &HashMap<usize, Vec<usize>>,
     mut check: Vec<usize>,
+    control: &MeshControl,
 ) -> Result<(), MeshError> {
     // Each node backs off at most BACK_OFF.len() times, so this ends.
     for _ in 0..=BACK_OFF.len() * moved.len() {
@@ -116,7 +121,10 @@ fn back_off(
             break;
         }
         let mut next = Vec::new();
-        for &e in &check {
+        for (n, &e) in check.iter().enumerate() {
+            if n % EDGES_PER_LOOK == 0 {
+                control.check()?;
+            }
             if element_valid(mesh, e)? {
                 continue;
             }
@@ -144,7 +152,10 @@ fn back_off(
 /// their middles, whatever curved them (mitcad#6764); returns the mid nodes
 /// that backed off. An element with all its edges straight is as good as its
 /// corners, so none is left.
-fn straighten_flat(mesh: &mut VolumeMesh) -> Result<HashSet<usize>, MeshError> {
+fn straighten_flat(
+    mesh: &mut VolumeMesh,
+    control: &MeshControl,
+) -> Result<HashSet<usize>, MeshError> {
     let flat: Vec<usize> = (0..mesh.elements.len())
         .filter(|&e| crate::optimize::curved(mesh, e) && nearly_flat(mesh, e))
         .collect();
@@ -166,7 +177,7 @@ fn straighten_flat(mesh: &mut VolumeMesh) -> Result<HashSet<usize>, MeshError> {
         }
     }
     let around = elements_around(mesh, &moved);
-    back_off(mesh, &mut moved, &around, flat)?;
+    back_off(mesh, &mut moved, &around, flat, control)?;
     Ok(moved
         .into_iter()
         .filter_map(|(node, (_, _, backed))| (backed > 0).then_some(node))
@@ -191,6 +202,7 @@ pub fn place(
     mesh: &mut VolumeMesh,
     surfaces: &[FaceSurface],
     reference: Option<&Reference>,
+    control: &MeshControl,
 ) -> Result<(usize, usize), MeshError> {
     let other = |f: u32| surfaces.get(f as usize).is_some_and(|s| !s.is_analytic());
     let exact: Vec<Option<AnalyticSurface>> =
@@ -202,7 +214,10 @@ pub fn place(
     let mut on_analytic: HashSet<usize> = HashSet::new();
     let mut edges: Vec<((usize, usize), BoundaryEdge)> = boundary_edges(mesh).into_iter().collect();
     edges.sort_by_key(|(key, _)| *key);
-    for ((a, b), edge) in edges {
+    for (n, ((a, b), edge)) in edges.into_iter().enumerate() {
+        if n % EDGES_PER_LOOK == 0 {
+            control.check()?;
+        }
         let at = mesh.nodes[edge.mid];
         let length = v3::distance(mesh.nodes[a], mesh.nodes[b]);
         let (target, analytic) = match edge.faces[..] {
@@ -248,8 +263,9 @@ pub fn place(
     let mut check: Vec<usize> = around.values().flatten().copied().collect();
     check.sort_unstable();
     check.dedup();
-    back_off(mesh, &mut moved, &around, check)?;
-    let flat = straighten_flat(mesh)?;
+    back_off(mesh, &mut moved, &around, check, control)?;
+    control.check()?;
+    let flat = straighten_flat(mesh, control)?;
     let short = |node: &usize, backed: usize| backed > 0 || flat.contains(node);
     let free_form_short = moved
         .iter()
@@ -572,13 +588,14 @@ mod tests {
     #[test]
     fn a_nearly_flat_element_has_its_edge_backed_off() {
         let surfaces = [FaceSurface::Other];
+        let control = MeshControl::new();
         // The ratio at the corner is 4 reach - 1.
         let reach = |ratio: f64| (1.0 + ratio) / 4.0;
         let mut mesh = one_moved(reach(2e-4));
         assert_eq!(positive(&mesh, 0), Ok(true));
         assert_eq!(element_valid(&mesh, 0), Ok(false));
         let mid = mesh.elements[0][4];
-        assert_eq!(place(&mut mesh, &surfaces, None), Ok((1, 0)));
+        assert_eq!(place(&mut mesh, &surfaces, None, &control), Ok((1, 0)));
         assert_eq!(element_valid(&mesh, 0), Ok(true));
         let points = mesh.elements[0].map(|n| mesh.nodes[n]);
         let ratio = smallest_jacobian_ratio(&points, f64::INFINITY);
@@ -587,7 +604,7 @@ mod tests {
 
         let sound = one_moved(reach(0.12));
         let mut same = sound.clone();
-        assert_eq!(place(&mut same, &surfaces, None), Ok((0, 0)));
+        assert_eq!(place(&mut same, &surfaces, None, &control), Ok((0, 0)));
         assert_eq!(same, sound);
     }
 }

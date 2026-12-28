@@ -1,0 +1,39 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#7373 (MitCad Cloud report #2569): the reporter's design (mitcad-reported/cloud-2569/), opened. The main pipe Body1 (F3.b0, 90 round outside, 84 inside, along x) and two branches, Body3 (F11.b0) and Body4 (F13.b0), 58 round outside, on one axis at 60 degrees to the main pipe's and 16 below it, each extruded to the main pipe's outer face from its own side. As 29 + 16 = 45, each branch touches the main pipe's side at (0, 0, -45): there the pipes' faces lie flat to each other, and the outer seam, 236.0096 mm long, has a corner. Body3's seam is in four edges: it is split there, on the line along Body3 where its round face closes, and twice on the main pipe's own such line (y = 45, z = 0). Body4 is on the main pipe's other side, away from that line: its seam is in two edges. The faces leave no corner for a fillet (more than 168.5 degrees between them) 8.376 mm along the seam to one side of that point and 8.349 mm to the other. So of the seam 219.284 mm are welded, about 799.0 mm3 with 3 mm legs (both from the two cylinders themselves)."},
+  {"expect": {"bodies": 3}},
+  {"expect": {"body": "F3.b0", "keep": "main"}},
+  {"expect": {"body": "F11.b0", "keep": "first"}},
+  {"expect": {"body": "F13.b0", "keep": "second"}},
+
+  {"comment": "A 3 mm fillet on Body3's four outer seam edges, picked as the reporter picked them (Weld1, F14; Arrow Side, Solid): refused before. The preview says before OK that the weld leaves places out, with the two of them, one at the end of each edge that ends where the pipes touch."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "weld", "kind": "fillet", "body": "F11.b0", "other": "F3.b0", "size": 3,
+    "edges": ["E{F11:end(r{c4})|F11:side(c4)}#0", "E{F11:end(r{c4})|F11:side(c4)}#1", "E{F11:end(r{c4})|F11:side(c4)}#2", "E{F11:end(r{c4})|F11:side(c4)}#3"],
+    "side": "arrow", "bead": "solid"}},
+   "result": {"notices": [{"level": "warning", "places": [{"kind": "box"}, {"kind": "box"}]}]}},
+  {"cmd": "add_feature", "def": {"type": "weld", "kind": "fillet", "body": "F11.b0", "other": "F3.b0", "size": 3,
+    "edges": ["E{F11:end(r{c4})|F11:side(c4)}#0", "E{F11:end(r{c4})|F11:side(c4)}#1", "E{F11:end(r{c4})|F11:side(c4)}#2", "E{F11:end(r{c4})|F11:side(c4)}#3"],
+    "side": "arrow", "bead": "solid"}},
+  {"expect": {"feature": "Weld1", "status": "warning", "error_contains": "it leaves out the places"}},
+  {"expect": {"body": "F14.b0", "volume": 799.0, "tolerance": 0.01}},
+
+  {"comment": "The other branch, its joint edges found (Weld2, F15): the same weld, not the bore's edges."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "weld", "kind": "fillet", "body": "F13.b0", "other": "F3.b0", "size": 3}},
+   "result": {"notices": [{"level": "warning", "places": [{"kind": "box"}, {"kind": "box"}]}]}},
+  {"cmd": "add_feature", "def": {"type": "weld", "kind": "fillet", "body": "F13.b0", "other": "F3.b0", "size": 3}},
+  {"expect": {"feature": "Weld2", "status": "warning", "error_contains": "it leaves out the places"}},
+  {"expect": {"body": "F15.b0", "volume": 799.0, "tolerance": 0.01}},
+
+  {"comment": "Two valid beads that overlap neither the pipes nor each other; the pipes as they were; the gaps in no length and no weld all around."},
+  {"expect": {"bodies": 5}},
+  {"expect": {"body": "F3.b0", "volume_kept": "main", "tolerance": 1e-9}},
+  {"expect": {"body": "F11.b0", "volume_kept": "first", "tolerance": 1e-9}},
+  {"expect": {"body": "F13.b0", "volume_kept": "second", "tolerance": 1e-9}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F14.b0", "F15.b0"], "intersections": false},
+    "result": {"bodies": [{"valid": true}, {"valid": true}]}}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F3.b0", "F11.b0", "F13.b0", "F14.b0", "F15.b0"], "min_volume": 0.1},
+    "result": {"bodies": 5, "pairs": []}}},
+  {"expect": {"query": {"query": "welds"}, "tolerance": 3e-3, "result": {"count": 2, "length": 438.569, "welds": [
+    {"name": "Weld1", "status": "ok", "joints": 4, "welds": 4, "all_around": false, "length": 219.284, "gaps": [{}, {}]},
+    {"name": "Weld2", "status": "ok", "joints": 2, "welds": 2, "all_around": false, "length": 219.284, "gaps": [{}, {}]}]}}}
+]

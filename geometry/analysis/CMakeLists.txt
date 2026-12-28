@@ -10,6 +10,8 @@ add_library(mitcad_geometry_analysis STATIC
   src/failed_pairs.cpp
   src/failed_pairs.hpp
   src/interference.cpp
+  src/kept_integrals.cpp
+  src/kept_integrals.hpp
   src/left_beyond.cpp
   src/left_beyond.hpp
   src/measure.cpp
@@ -47,9 +49,9 @@ endif()
 if(BUILD_TESTING)
   # Where the boolean differences of two nearly coincident bodies spend
   # their time, stage by stage and face pair by face pair, on bodies written
-  # as the kernel's B-rep data (mitcad#5280): run by the ctest
-  # cli.f3d_compare_booleans_probe, or by hand on the final bodies an import
-  # writes with MITCAD_IMPORT_DUMP.
+  # as the kernel's B-rep data (mitcad#5280): run by hand on the
+  # final bodies an import writes with MITCAD_IMPORT_DUMP
+  # (tools/cli/f3d-compare-booleans-probe-test.py).
   add_executable(test_probe_compare_booleans tests/probe_compare_booleans.cpp)
   target_link_libraries(test_probe_compare_booleans PRIVATE TKernel TKMath TKBRep TKG3d TKGeomBase TKGeomAlgo
                                                             TKTopAlgo TKBO mitcad_warnings)

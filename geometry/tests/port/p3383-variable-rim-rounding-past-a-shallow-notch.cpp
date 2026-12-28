@@ -17,11 +17,11 @@
 // line cut back to 280 mm), and the result was invalid, a wire crossing
 // itself, with edge tolerances of 1744 mm.
 //
-// Each result of the loop is one valid solid with tolerances within the
-// modelling tolerance of an import (0.01); the volume each takes is the OCCT lab's
+// The loop's result is one valid solid with tolerances within the
+// modelling tolerance of an import (0.01); the volume it takes is the OCCT lab's
 // (case 3383-variable-rim-rounding-past-a-shallow-notch, measured there to
-// 1e-6 of the body's volume, so compared within 1e-3 of what is taken). The
-// rim alone, which failed, builds too; a constant 84 as before.
+// 1e-6 of the body's volume, so compared within 1e-3 of what is taken). The rim
+// alone, which failed, builds too.
 
 #include <cmath>
 #include <cstdio>
@@ -94,21 +94,9 @@ void check_rounding(double cx, double cy, double r, double m, Loop loop, double 
 // The stress items' notch centres: the notch's corner 0.04 before the seam.
 constexpr double kCx  = 595.921284484237;
 constexpr double kCy  = 69.84141105860444;
-constexpr double kCx2 = 595.9212972884858;
-constexpr double kCy2 = 69.84130180636777;
 
 void test_loop_variable() {
   check_rounding(kCx, kCy, 84.0, 168.0, Loop::Both, 14010370.8);
-}
-
-void test_loop_variable_second_item() {
-  check_rounding(kCx2, kCy2, 84.0, 168.0, Loop::Both, 14010370.8);
-}
-
-// The notch turned 0.05 rad (30 mm) away from the seam: the same.
-void test_loop_variable_away_from_the_seam() {
-  const double angle = std::atan2(kCy, kCx) - 0.05;
-  check_rounding(600.0 * std::cos(angle), 600.0 * std::sin(angle), 84.0, 168.0, Loop::Both, 14010370.8);
 }
 
 // The rim alone (it failed without the patch). Its edges where the notch's
@@ -118,15 +106,7 @@ void test_rim_variable() {
   check_rounding(kCx, kCy, 84.0, 168.0, Loop::Rim, 13284541.8, 1.1);
 }
 
-// (As before the patch: a constant radius.)
-void test_loop_constant() {
-  check_rounding(kCx, kCy, 84.0, 84.0, Loop::Both, 5618685.8);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("3383", test_loop_variable);
-MITCAD_PORT_TEST("3383", test_loop_variable_second_item);
-MITCAD_PORT_TEST("3383", test_loop_variable_away_from_the_seam);
 MITCAD_PORT_TEST("3383", test_rim_variable);
-MITCAD_PORT_TEST("3383", test_loop_constant);

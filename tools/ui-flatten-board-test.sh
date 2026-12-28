@@ -221,74 +221,76 @@ grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_stop_app
 
 echo "=== Docked: three boards"
-ui_start_app --chrome=docked --open "$BOARDS"
-ui_expect_log "Browser board Root/Bodies/Body1: Bent" "Body1 bent"
-ui_expect_log "Browser board Root/Bodies/Body3: Bent" "and Body3"
-ui_mark
-ui_step "open the Modify menu"             ui_click_logged "Ribbon SOLID/MODIFY"
-ui_expect_new "Ribbon menu SOLID/MODIFY: " "the Modify menu opened"
-ui_step "close it (Esc)"                   ui_key Escape
-for entry in "Flatten Board" "Bend Again"; do
-  grep "^Ribbon menu disabled SOLID/MODIFY: " "$UI_LOG" | tail -1 | grep -qF "$entry" ||
-    ui_fail "$entry can be chosen with three boards and none selected"
-done
-echo "ok   neither can be chosen: three boards, none selected"
+if ui_layout_part docked; then
+  ui_start_app --chrome=docked --open "$BOARDS"
+  ui_expect_log "Browser board Root/Bodies/Body1: Bent" "Body1 bent"
+  ui_expect_log "Browser board Root/Bodies/Body3: Bent" "and Body3"
+  ui_mark
+  ui_step "open the Modify menu"             ui_click_logged "Ribbon SOLID/MODIFY"
+  ui_expect_new "Ribbon menu SOLID/MODIFY: " "the Modify menu opened"
+  ui_step "close it (Esc)"                   ui_key Escape
+  for entry in "Flatten Board" "Bend Again"; do
+    grep "^Ribbon menu disabled SOLID/MODIFY: " "$UI_LOG" | tail -1 | grep -qF "$entry" ||
+      ui_fail "$entry can be chosen with three boards and none selected"
+  done
+  echo "ok   neither can be chosen: three boards, none selected"
 
-echo "--- Wood joined across the bend: refused, nothing added"
-ui_mark
-ui_step "click Body1's Bent"               ui_click_logged "Browser board badge Root/Bodies/Body1"
-ui_expect_new "Message band: error Box4 joins wood across the bend of KerfCuts1: join it to one side of the bend" \
-  "the switch refused in the model's words" 30
-ui_wait_idle
-grep -q "Browser board Root/Bodies/Body1: Flat" "$UI_LOG" && ui_fail "the refused board shows Flat"
-grep -q "Timeline FlattenBoard1 at" "$UI_LOG" && ui_fail "the refused switch left a step"
-echo "ok   Body1 stays bent, no step added"
-shot refused
+  echo "--- Wood joined across the bend: refused, nothing added"
+  ui_mark
+  ui_step "click Body1's Bent"               ui_click_logged "Browser board badge Root/Bodies/Body1"
+  ui_expect_new "Message band: error Box4 joins wood across the bend of KerfCuts1: join it to one side of the bend" \
+    "the switch refused in the model's words" 30
+  ui_wait_idle
+  grep -q "Browser board Root/Bodies/Body1: Flat" "$UI_LOG" && ui_fail "the refused board shows Flat"
+  grep -q "Timeline FlattenBoard1 at" "$UI_LOG" && ui_fail "the refused switch left a step"
+  echo "ok   Body1 stays bent, no step added"
+  shot refused
 
-echo "--- A cut only in the stretched wood: a warning, the board flat"
-ui_mark
-ui_step "click Body2's Bent"               ui_click_logged "Browser board badge Root/Bodies/Body2"
-ui_expect_new "Board Body2: flat (added FlattenBoard1)" "Body2 flattened" 30
-ui_expect_new "Feature warnings: FlattenBoard1: " "its warning on the timeline and in the badge"
-ui_expect_new "Message band: warning Flatten Board on Body2: Box5 cuts only the wood stretched by the bend of KerfCuts2: there is nothing of it on the flat board" \
-  "and said as a message"
-shot warning
+  echo "--- A cut only in the stretched wood: a warning, the board flat"
+  ui_mark
+  ui_step "click Body2's Bent"               ui_click_logged "Browser board badge Root/Bodies/Body2"
+  ui_expect_new "Board Body2: flat (added FlattenBoard1)" "Body2 flattened" 30
+  ui_expect_new "Feature warnings: FlattenBoard1: " "its warning on the timeline and in the badge"
+  ui_expect_new "Message band: warning Flatten Board on Body2: Box5 cuts only the wood stretched by the bend of KerfCuts2: there is nothing of it on the flat board" \
+    "and said as a message"
+  shot warning
 
-echo "--- Two boards selected: the menu cannot switch"
-ui_step "click Body2"                      ui_click_logged "Browser Root/Bodies/Body2"
-ui_step "Ctrl+click Body3"                 xdotool mousemove $(ui_logged_at "Browser Root/Bodies/Body3") keydown ctrl click 1 keyup ctrl
-ui_wait_idle
-row_menu "Root/Bodies/Body3"
-ui_expect_new "Context menu disabled: Flatten Board" "Flatten Board cannot be chosen"
-ui_step "close it (Esc)"                   ui_key Escape
+  echo "--- Two boards selected: the menu cannot switch"
+  ui_step "click Body2"                      ui_click_logged "Browser Root/Bodies/Body2"
+  ui_step "Ctrl+click Body3"                 xdotool mousemove $(ui_logged_at "Browser Root/Bodies/Body3") keydown ctrl click 1 keyup ctrl
+  ui_wait_idle
+  row_menu "Root/Bodies/Body3"
+  ui_expect_new "Context menu disabled: Flatten Board" "Flatten Board cannot be chosen"
+  ui_step "close it (Esc)"                   ui_key Escape
 
-echo "--- The row of saw kerfs, 37.5°, by its badge there and back"
-ui_step "nothing selected (Esc)"           ui_key Escape
-ui_wait_idle
-ui_mark
-ui_step "click Body3's Bent"               ui_click_logged "Browser board badge Root/Bodies/Body3"
-ui_expect_new "Board Body3: flat (added FlattenBoard2)" "Body3 flattened" 30
-ui_expect_new "Browser board Root/Bodies/Body3: Flat" "the row shows Flat"
-shot saw-kerfs-flat
-ui_mark
-ui_key ctrl+s
-ui_expect_new "Saved $BOARDS" "saved"
-# 700 x 100 x 18 less five kerfs, 2 x 15 x 100 each.
-cat > "$WORK/check.json" << 'EOS'
+  echo "--- The row of saw kerfs, 37.5°, by its badge there and back"
+  ui_step "nothing selected (Esc)"           ui_key Escape
+  ui_wait_idle
+  ui_mark
+  ui_step "click Body3's Bent"               ui_click_logged "Browser board badge Root/Bodies/Body3"
+  ui_expect_new "Board Body3: flat (added FlattenBoard2)" "Body3 flattened" 30
+  ui_expect_new "Browser board Root/Bodies/Body3: Flat" "the row shows Flat"
+  shot saw-kerfs-flat
+  ui_mark
+  ui_key ctrl+s
+  ui_expect_new "Saved $BOARDS" "saved"
+  # 700 x 100 x 18 less five kerfs, 2 x 15 x 100 each.
+  cat > "$WORK/check.json" << 'EOS'
 [
   {"expect": {"query": {"query": "kerf_cuts", "uid": "F8"}, "result": {"count": 5, "angle_deg": 37.5}, "tolerance": 1e-06}},
   {"expect": {"body": "F7.b0", "volume": 1245000}},
   {"expect": {"body": "F7.b0", "bbox": {"min": [0, 400, 0], "max": [700, 500, 18]}, "tolerance": 1e-06}}
 ]
 EOS
-"$CLI" run "$WORK/check.json" --open "$BOARDS" > "$WORK/check.log" 2>&1 ||
-  { cat "$WORK/check.log"; ui_fail "the saved Body3 is not the flat board"; }
-echo "ok   Body3 saved flat"
-ui_mark
-ui_step "click Body3's Flat"               ui_click_logged "Browser board badge Root/Bodies/Body3"
-ui_expect_new "Board Body3: bent (removed FlattenBoard2)" "bent again, the step gone" 30
-ui_expect_new "Browser board Root/Bodies/Body3: Bent" "the row shows Bent"
-shot saw-kerfs-bent
-grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+  "$CLI" run "$WORK/check.json" --open "$BOARDS" > "$WORK/check.log" 2>&1 ||
+    { cat "$WORK/check.log"; ui_fail "the saved Body3 is not the flat board"; }
+  echo "ok   Body3 saved flat"
+  ui_mark
+  ui_step "click Body3's Flat"               ui_click_logged "Browser board badge Root/Bodies/Body3"
+  ui_expect_new "Board Body3: bent (removed FlattenBoard2)" "bent again, the step gone" 30
+  ui_expect_new "Browser board Root/Bodies/Body3: Bent" "the row shows Bent"
+  shot saw-kerfs-bent
+  grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+fi
 
 ui_finish "UI flatten board test"

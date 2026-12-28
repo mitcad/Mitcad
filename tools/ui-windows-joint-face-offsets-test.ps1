@@ -33,7 +33,7 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 }
 Ui-ExpectLog 'Joint origin a: Corner on face' 'a corner of a face picked as origin A'
 Ui-ExpectLog 'Joint X Offset snapped flush: face of Box:1 to face of Plate:1' 'the drag snapped flush and the row took the faces'
-Ui-ExpectLog 'Joint Y Offset snapped at 5 mm: face of Box:1 to face of Plate:1' 'the drag of a row at 5 mm snapped to another pair 5 mm apart (mitcad#5927)'
+Ui-ExpectLog 'Joint X Offset snapped at 5 mm: face of Box:1 to face of Plate:1' 'the drag of a row at 5 mm snapped to another pair 5 mm apart (mitcad#5927)'
 Ui-ExpectLog 'TestDriver: done' 'face points, offsets from faces and the icon rows'
 Ui-StopApp
 Write-Host 'PASS: joint face points and offsets from faces'

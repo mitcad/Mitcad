@@ -23,15 +23,15 @@ use crate::drawing::DecimalSeparator;
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use crate::kernel::{Kernel, MassProperties};
 use crate::properties::{
-    BOM_SET, BOM_STRUCTURE_KEY, BaseType, COMPUTED_SET, DisplayUnit, LIBRARY_SET, Property,
-    PropertyFilter, PropertyOwner, PropertyStore, PropertyType, PropertyValue, Source, check_key,
-    check_own_decimals, check_set_name, format_value, has_own_decimals, parameter_reference,
-    parse_value, same_name, takes_own_decimals,
+    BOM_SET, BOM_STRUCTURE_KEY, BaseType, COMPUTED_SET, DisplayUnit, LIBRARY_SET,
+    MANUFACTURING_METHOD_KEY, Property, PropertyFilter, PropertyOwner, PropertyStore, PropertyType,
+    PropertyValue, Source, check_key, check_own_decimals, check_set_name, format_value,
+    has_own_decimals, parameter_reference, parse_value, same_name, takes_own_decimals,
 };
 
 /// The keys the document works out (in [`COMPUTED_SET`]); `Kind` a
 /// component's form and origin (mitcad#1980); `Thickness` a sheet metal
-/// body's and its component's (mitcad#4504); `File name` the design's or
+/// body's or a rib's and its component's (mitcad#4504); `File name` the design's or
 /// a linked component's file (mitcad#6006).
 const COMPUTED_KEYS: [&str; 8] = [
     "Volume",
@@ -347,6 +347,11 @@ impl<K: Kernel> Document<K> {
         };
         if source == Source::Computed {
             return Err(invalid("computed values are not stored"));
+        }
+        // A component's Manufacturing Method (mitcad#7292): Automatic or
+        // one of its methods.
+        if is_manufacturing_method(set, key) {
+            return self.set_manufacturing_method(owner, value, source);
         }
         // A component's Part number or Description emptied (mitcad#2138),
         // or a body's Part number (mitcad#3538): nothing stays stored; its
@@ -820,8 +825,8 @@ impl<K: Kernel> Document<K> {
                     );
                 }
                 // A sheet metal body has its Sheet Rules' thickness
-                // (mitcad#4504).
-                if let Some(thickness) = self.sheet_thickness(b) {
+                // (mitcad#4504), a wing's rib its own (mitcad#7196).
+                if let Some(thickness) = self.part_thickness(b) {
                     push(
                         COMPUTED_SET,
                         "Thickness",
@@ -867,6 +872,23 @@ impl<K: Kernel> Document<K> {
                 library: None,
                 library_source: Source::Library,
                 filled: None,
+            });
+            // Its Manufacturing Method (mitcad#7292): Automatic, shown as
+            // the method it works out.
+            out.push(ShownProperty {
+                set: BOM_SET.to_owned(),
+                property: Property::new(
+                    MANUFACTURING_METHOD_KEY,
+                    BaseType::Text,
+                    PropertyValue::Text(super::AUTOMATIC_METHOD.to_owned()),
+                    Source::Computed,
+                ),
+                read_only: false,
+                inherited: false,
+                overrides: false,
+                library: None,
+                library_source: Source::Library,
+                filled: Some(self.automatic_method_text(c, row)),
             });
         }
         out
@@ -914,6 +936,13 @@ impl<K: Kernel> Document<K> {
             .map(|rules| rules.value.thickness)
     }
 
+    /// The thickness of a body made of a sheet: a sheet metal body's, or
+    /// that of a rib of a Wing Structure (mitcad#7196).
+    fn part_thickness(&self, body: BodyUid) -> Option<f64> {
+        self.sheet_thickness(body)
+            .or_else(|| self.structure_part(body)?.thickness)
+    }
+
     /// The bodies a component's computed Volume, Area and Mass count
     /// (mitcad#4789): its own and those of every occurrence below it, at
     /// every depth, each placement once (a component placed twice counts
@@ -923,19 +952,20 @@ impl<K: Kernel> Document<K> {
     /// bodies), as Physical Properties takes them: a machined occurrence
     /// counts its pieces, a linked design's envelope its shared body.
     /// The component's first placement stands for it; a component placed
-    /// nowhere counts its own bodies alone.
+    /// nowhere counts its own bodies alone. A wing's outer shape that only
+    /// is its structure's reference counts nowhere (mitcad#7196).
     fn counted_bodies(&self, c: ComponentUid) -> Vec<(BodyUid, Option<Vec<OccurrenceUid>>)> {
         let assembly = self.assembly();
         let Ok(placed) = crate::links::first_path(assembly, c, None) else {
             return self
-                .component_bodies(c)
+                .physical_component_bodies(c)
                 .into_iter()
                 .map(|body| (body, None))
                 .collect();
         };
         let machined = &self.result.machined;
         let bodies = |path: &[OccurrenceUid], component: ComponentUid| {
-            machined.shown(path, self.component_bodies(component))
+            machined.shown(path, self.physical_component_bodies(component))
         };
         // Where the bodies are placed does not change what they measure.
         assembly
@@ -966,8 +996,8 @@ impl<K: Kernel> Document<K> {
         let mut kg = 0.0;
         let mut measured = 0;
         let mut without_material = 0;
-        // Its own sheet metal bodies' thicknesses (mitcad#4504): one when
-        // they all have the same.
+        // Its own sheet metal bodies' and ribs' thicknesses (mitcad#4504):
+        // one when they all have the same.
         let mut thicknesses: Vec<f64> = Vec::new();
         // The design's bodies, each measured once however often it is
         // placed; bodies of imports in progress are no bodies of the
@@ -975,7 +1005,7 @@ impl<K: Kernel> Document<K> {
         let mut shapes: HashMap<BodyUid, (&K::Shape, Option<MassProperties>)> = HashMap::new();
         for body in self.bodies() {
             if self.body_component(body.uid) == Some(c)
-                && let Some(thickness) = self.sheet_thickness(body.uid)
+                && let Some(thickness) = self.part_thickness(body.uid)
                 && !thicknesses.iter().any(|t| (t - thickness).abs() < 1e-9)
             {
                 thicknesses.push(thickness);
@@ -1205,6 +1235,13 @@ impl<K: Kernel> Document<K> {
                 None => shown.push(derived),
             }
         }
+        // Only a component that is made here has a Manufacturing Method
+        // (mitcad#7292).
+        let made = matches!(owner, PropertyOwner::Component(c)
+            if self.has_manufacturing_method(c, row));
+        if !made {
+            shown.retain(|s| !is_manufacturing_method(&s.set, &s.property.key));
+        }
         shown
     }
 
@@ -1223,6 +1260,8 @@ impl<K: Kernel> Document<K> {
             .into_iter()
             .map(|mut s| {
                 s.inherited = true;
+                // An occurrence has no method of its own (mitcad#7292).
+                s.read_only |= is_manufacturing_method(&s.set, &s.property.key);
                 s
             })
             .collect();
@@ -1308,7 +1347,14 @@ impl<K: Kernel> Document<K> {
         }
         // The value as written, and the names it refers to that name
         // nothing (mitcad#4504).
-        if let Some(filled) = &shown.filled {
+        if is_manufacturing_method(&shown.set, &p.key) {
+            // Automatic is shown as what it works out, and chosen by its
+            // own name (mitcad#7292).
+            let plain = text(&p.value);
+            if plain != value["text"] {
+                value["edit_text"] = json!(plain);
+            }
+        } else if let Some(filled) = &shown.filled {
             value["written"] = json!(text(&p.value));
             if !filled.missing.is_empty() {
                 value["missing"] = json!(filled.missing);
@@ -1347,6 +1393,8 @@ impl<K: Kernel> Document<K> {
                     .map(|s| s.as_str())
                     .collect::<Vec<_>>()
             );
+        } else if is_manufacturing_method(&shown.set, &p.key) {
+            value["choices"] = json!(super::manufacturing_method_choices());
         }
         // A print setting's plain name (mitcad#640); the key is its tooltip.
         if let Some(name) = super::print_key_name(&shown.set, &p.key) {
@@ -1426,7 +1474,13 @@ impl<K: Kernel> Document<K> {
             if is_bom_structure(set, name) {
                 return Some((BOM_SET.to_owned(), BOM_STRUCTURE_KEY.to_owned()));
             }
+            if is_manufacturing_method(set, name) {
+                return self.method_cell_target(owner);
+            }
             return Some((set.to_owned(), name.to_owned()));
+        }
+        if same_name(name, MANUFACTURING_METHOD_KEY) {
+            return self.method_cell_target(owner);
         }
         if same_name(name, BOM_STRUCTURE_KEY) {
             return matches!(owner, PropertyOwner::Component(c) if !c.is_root())
@@ -1477,6 +1531,14 @@ impl<K: Kernel> Document<K> {
             shared.unwrap_or_else(|| IDENTITY_SET.to_owned()),
             name.to_owned(),
         ))
+    }
+
+    /// Where a bill of materials' Manufacturing Method cell is set
+    /// (mitcad#7292): in the component; none for a component that has no
+    /// method and for a body, which shows its component's.
+    fn method_cell_target(&self, owner: PropertyOwner) -> Option<(String, String)> {
+        matches!(owner, PropertyOwner::Component(c) if self.has_manufacturing_method(c, None))
+            .then(|| (BOM_SET.to_owned(), MANUFACTURING_METHOD_KEY.to_owned()))
     }
 
     /// The text of an owner's own property `Key` or `Set/Key` as the
@@ -1886,6 +1948,19 @@ impl<K: Kernel> Document<K> {
 /// Whether a set and key name a component's BOM Structure (mitcad#1985).
 fn is_bom_structure(set: &str, key: &str) -> bool {
     same_name(set, BOM_SET) && same_name(key, BOM_STRUCTURE_KEY)
+}
+
+/// Whether a set and key name a component's Manufacturing Method
+/// (mitcad#7292).
+fn is_manufacturing_method(set: &str, key: &str) -> bool {
+    same_name(set, BOM_SET) && same_name(key, MANUFACTURING_METHOD_KEY)
+}
+
+/// Whether a column's `key` (`Key` or `Set/Key`) is a component's
+/// Manufacturing Method (mitcad#7292).
+pub fn is_method_column(key: &str) -> bool {
+    let (set, name) = set_and_key(key);
+    is_manufacturing_method(set.unwrap_or(BOM_SET), name)
 }
 
 /// A property's `Set/Key` or `Key` split, trimmed.

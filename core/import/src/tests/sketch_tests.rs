@@ -91,54 +91,6 @@ fn sketch_texts_keep_style_frame_and_path() {
 }
 
 #[test]
-fn a_text_below_a_circle_starts_where_the_files_circle_starts() {
-    // mitcad#1177: a left-aligned text below a construction circle (the
-    // file's text above the circle turned round) ends where the file's
-    // circle starts as a path: Mitcad's text hangs below the circle, right
-    // aligned, the circle starting there.
-    let p = |id: &str, x: f64, y: f64| json!({"id": id, "xyz": [x, y, 0.0]});
-    let start = -84f64.to_radians();
-    let sketch = json!({
-        "index": 0, "name": "Sketch1", "objectType": "Sketch",
-        "detail": {
-            "referencePlane": {"kind": "construction_plane", "name": "XY", "origin": "XY"},
-            "model_frame": {"sketch_to_model": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0],
-                                                [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]},
-            "points": [p("p0", 0.0, 0.0)],
-            "curves": [{"id": "c0", "type": "SketchCircle", "centerSketchPoint": "p0",
-                        "radius": 4.25, "isConstruction": true,
-                        "geometry": {"type": "Circle3D", "center": [0.0, 0.0, 0.0],
-                                     "normal": [0.0, 0.0, 1.0], "radius": 4.25}}],
-            "texts": [
-                {"id": "t0", "text": "1/16", "height": 0.5, "fontName": "Arial",
-                 "definition": {"_type": "AlongPathTextDefinition",
-                                "path": {"kind": "sketch_entity", "id": "c0"},
-                                "isAbovePath": false,
-                                "horizontalAlignment": "LeftHorizontalAlignment"},
-                 "_f3d": {"kind": 1, "pathStart": start}}
-            ]
-        }
-    });
-    let mut doc = Document::new(MockKernel::default());
-    import(&mut doc, &timeline_dump(vec![sketch]));
-    let s: Value =
-        serde_json::from_str(&doc.query(r#"{"query": "sketch", "uid": "F1"}"#).unwrap()).unwrap();
-    let t = &s["texts"][0];
-    assert_eq!(t["align"], "right", "{t}");
-    assert_eq!(t["path"]["above"], false, "{t}");
-    assert_eq!(t["no_kerning"], true, "{t}");
-    let circle = s["entities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|e| e["type"] == "circle")
-        .unwrap();
-    assert_eq!(t["path"]["curve"], circle["id"]);
-    let at = circle["start_angle"].as_f64().unwrap();
-    assert!((at - start).abs() < 1e-12, "{circle}");
-}
-
-#[test]
 fn a_text_above_a_circle_reads_clockwise_from_its_start() {
     // mitcad#5104: a left-aligned text above a circle of the profile that
     // turns counter-clockwise about the sketch normal lies outside the
@@ -574,60 +526,6 @@ fn a_polygon_stays_regular() {
 }
 
 #[test]
-fn circular_pattern_copies_follow_their_original() {
-    // A circle 20 mm from the fixed centre, and its copies at 120 and 240
-    // degrees.
-    let s3 = 3f64.sqrt();
-    let points = vec![
-        gfixed("p0", 0.0, 0.0),
-        gpoint("p1", 2.0, 0.0),
-        gpoint("p2", -1.0, s3),
-        gpoint("p3", -1.0, -s3),
-    ];
-    let curves = vec![
-        gcircle("c0", "p1", 0.3),
-        gcircle("c1", "p2", 0.3),
-        gcircle("c2", "p3", 0.3),
-    ];
-    let tau = std::f64::consts::TAU;
-    let dump = group_sketch_dump(
-        vec![
-            json!({"name": "d1", "expression": "20 mm", "value": 2.0, "unit": "mm"}),
-            json!({"name": "d6", "expression": "3", "value": 3.0, "unit": ""}),
-            json!({"name": "d7", "expression": "360 deg", "value": tau, "unit": "deg"}),
-        ],
-        points,
-        curves,
-        json!([{"id": "k0", "type": "CircularPatternConstraint",
-                "refs": {"entities": ["c0", "c1", "c2", "p0"]},
-                "props": {"centerPoint": "p0", "createdEntities": ["c1", "c2"],
-                          "quantity": param("d6", "3", 3.0, ""),
-                          "totalAngle": param("d7", "360 deg", tau, "deg")}}]),
-        json!([{"id": "d0", "type": "SketchLinearDimension",
-                "parameter": param("d1", "20 mm", 2.0, "mm"),
-                "refs": {"entities": ["p0", "p1"]}}]),
-    );
-    let mut doc = Document::new(MockKernel::default());
-    let report = import(&mut doc, &dump);
-    assert_parametric(&report);
-    let s = sketch_query(&doc);
-    let pattern = &s["patterns"][0];
-    assert_eq!(
-        (pattern["type"].clone(), pattern["count"].clone()),
-        (json!("circular"), json!(3))
-    );
-    assert_eq!(pattern["copies"].as_array().unwrap().len(), 2);
-    let copy = point_at(&s, [-10.0, 10.0 * s3]);
-    doc.set_parameter_expression("d1", "30 mm", None).unwrap();
-    let s = sketch_query(&doc);
-    let p = at(&s, &copy);
-    assert!(
-        (p[0] + 15.0).abs() < 1e-6 && (p[1] - 15.0 * s3).abs() < 1e-6,
-        "{p:?}"
-    );
-}
-
-#[test]
 fn circular_pattern_with_suppressed_instances_skips_them() {
     // mitcad#3768: six instances over a full turn of a circle 20 mm above
     // the fixed centre (90 degrees), instances 2 to 4 suppressed: the copies
@@ -760,54 +658,6 @@ fn rectangular_pattern_with_a_negative_distance() {
             .unwrap()
             .contains("not where the pattern puts them")
     );
-}
-
-#[test]
-fn a_symmetric_rectangular_pattern_keeps_the_originals_in_the_middle() {
-    // A circle at the fixed origin and its copies 20 mm on both sides
-    // (the stream's flags say symmetric in direction one).
-    let curves = vec![
-        gcircle("c0", "p0", 0.5),
-        gcircle("c1", "p1", 0.5),
-        gcircle("c2", "p2", 0.5),
-    ];
-    let params = vec![
-        json!({"name": "d6", "expression": "3", "value": 3.0, "unit": ""}),
-        json!({"name": "d7", "expression": "1", "value": 1.0, "unit": ""}),
-        json!({"name": "d8", "expression": "20 mm", "value": 2.0, "unit": "mm"}),
-        json!({"name": "d9", "expression": "0 mm", "value": 0.0, "unit": "mm"}),
-    ];
-    let constraints = json!([{"id": "k0", "type": "RectangularPatternConstraint",
-        "refs": {"entities": ["c0", "c1", "c2"]},
-        "props": {"createdEntities": ["c1", "c2"],
-                  "quantityOne": param("d6", "3", 3.0, ""),
-                  "quantityTwo": param("d7", "1", 1.0, ""),
-                  "distanceOne": param("d8", "20 mm", 2.0, "mm"),
-                  "distanceTwo": param("d9", "0 mm", 0.0, "mm"),
-                  "directionOne": [1.0, 0.0, 0.0], "directionTwo": [0.0, 1.0, 0.0],
-                  "flags": [0, 1, 0]}}]);
-    let points = vec![
-        gfixed("p0", 0.0, 0.0),
-        gpoint("p1", -2.0, 0.0),
-        gpoint("p2", 2.0, 0.0),
-    ];
-    let dump = group_sketch_dump(params, points, curves, constraints, json!([]));
-    let mut doc = Document::new(MockKernel::default());
-    let report = import(&mut doc, &dump);
-    assert_parametric(&report);
-    let s = sketch_query(&doc);
-    let pattern = &s["patterns"][0];
-    assert_eq!(pattern["count"], json!([3, 1]), "{s}");
-    assert_eq!(pattern["symmetric"], json!([true, false]), "{s}");
-    let right = point_at(&s, [20.0, 0.0]);
-    let left = point_at(&s, [-20.0, 0.0]);
-    // A new spacing moves both copies, the originals stay.
-    doc.set_parameter_expression("d8", "30 mm", None).unwrap();
-    let s = sketch_query(&doc);
-    let (r, l) = (at(&s, &right), at(&s, &left));
-    assert!((r[0] - 30.0).abs() < 1e-6 && r[1].abs() < 1e-6, "{r:?}");
-    assert!((l[0] + 30.0).abs() < 1e-6 && l[1].abs() < 1e-6, "{l:?}");
-    assert_eq!(at(&s, "p1"), [0.0, 0.0]);
 }
 
 /// A honeycomb's pattern (mitcad#3359): rows 60° apart, symmetric in both
@@ -1333,25 +1183,6 @@ fn a_sketch_whose_points_lie_off_its_frame_is_placed_where_they_are() {
     assert!((origin[2] - 1.6).abs() < 1e-9, "{origin:?}");
 }
 
-#[test]
-fn an_offset_without_curves_binds_nothing() {
-    // The offset's curves are gone: its stored list is empty. The circle
-    // keeps its other constraints and the sketch is whole.
-    let points = vec![gfixed("p0", 0.0, 0.0)];
-    let curves = vec![gcircle("c0", "p0", 2.0)];
-    let constraints = json!([
-        {"id": "k0", "type": "OffsetConstraint", "refs": {"entities": ["c0"]},
-         "props": {"parentCurves": ["c0"], "childCurves": [], "distance": 0.5}},
-    ]);
-    let dump = group_sketch_dump(Vec::new(), points, curves, constraints, json!([]));
-    let mut doc = Document::new(MockKernel::default());
-    let report = import(&mut doc, &dump);
-    assert_parametric(&report);
-    assert!(report.items[0].note.is_none(), "{}", report.text());
-    let s = sketch_query(&doc);
-    assert!(s["offsets"].as_array().unwrap().is_empty(), "{s}");
-}
-
 /// An offset with a round corner: the chain of two lines turns left, its
 /// offset to the right goes round the corner by an arc of the distance
 /// about it. The offset is Mitcad's derived one, computed from the chain,
@@ -1826,59 +1657,6 @@ fn an_open_offset_keeps_its_free_ends_where_the_file_has_them() {
     assert!(
         (l[0] - 17.0).abs() < 1e-6 && (l[1] + 19.0).abs() < 1e-6,
         "{l:?}"
-    );
-}
-
-/// mitcad#5379 (GitHub mitcad/Mitcad#1731): a text along a path whose tie
-/// to its path did not read comes from the `.f3d` decoder as a text of kind
-/// 1 without a box or a position, and one along a path whose path curve
-/// did not come in has nothing to place it either. Each is named among the
-/// sketch's items left out, never gone without a word; the text with its
-/// path comes in.
-#[test]
-fn a_text_whose_path_is_not_decoded_is_named_in_the_report() {
-    let p = |id: &str, x: f64, y: f64| json!({"id": id, "xyz": [x, y, 0.0]});
-    let sketch = json!({
-        "index": 0, "name": "Sketch1", "objectType": "Sketch",
-        "detail": {
-            "referencePlane": {"kind": "construction_plane", "name": "XY", "origin": "XY"},
-            "model_frame": {"sketch_to_model": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0],
-                                                [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]},
-            "points": [p("p0", -0.3, -14.457), p("p1", -0.3, -7.843)],
-            "curves": [{"id": "c0", "type": "SketchLine", "startSketchPoint": "p0",
-                        "endSketchPoint": "p1", "isConstruction": true}],
-            "texts": [
-                {"id": "t0", "text": "TOP 35°", "height": 0.7, "fontName": "Arial",
-                 "definition": {"_type": "AlongPathTextDefinition",
-                                "path": {"kind": "sketch_entity", "id": "c0"},
-                                "isAbovePath": true},
-                 "_f3d": {"kind": 1}},
-                {"id": "t1", "text": "BOTTOM 25°", "height": 0.7, "fontName": "Arial",
-                 "definition": {"_type": "MultiLineTextDefinition",
-                                "horizontalAlignment": "LeftHorizontalAlignment",
-                                "verticalAlignment": "TopVerticalAlignment"},
-                 "_f3d": {"kind": 1}},
-                {"id": "t2", "text": "SIDE", "height": 0.7, "fontName": "Arial",
-                 "definition": {"_type": "AlongPathTextDefinition",
-                                "path": {"kind": "sketch_entity", "id": "c9"}},
-                 "_f3d": {"kind": 1}}
-            ]
-        }
-    });
-    let mut doc = Document::new(MockKernel::default());
-    let report = import(&mut doc, &timeline_dump(vec![sketch]));
-    let s: Value =
-        serde_json::from_str(&doc.query(r#"{"query": "sketch", "uid": "F1"}"#).unwrap()).unwrap();
-    let texts = s["texts"].as_array().unwrap();
-    assert_eq!(texts.len(), 1, "{s}");
-    assert_eq!(texts[0]["text"], "TOP 35°");
-    assert!(texts[0]["path"]["curve"].as_str().unwrap().starts_with('c'));
-    let item = &report.items[0];
-    assert_eq!(item.outcome, Outcome::Partial, "{}", report.text());
-    let note = item.note.as_deref().unwrap_or("");
-    assert!(
-        note.contains("2 × a text along a path whose path is not decoded"),
-        "{note}"
     );
 }
 

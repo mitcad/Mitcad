@@ -347,3 +347,97 @@ pub fn bent_sheet(thick: f64, inner: f64, flange: f64, width: f64, arc: usize) -
         ),
     }
 }
+
+/// The boundary of the cells of a grid that `solid` keeps: the grid's lines
+/// along X, Y and Z, two triangles a cell side. One plane face for each side
+/// of a grid plane, so the sides kept on one must be one piece.
+pub fn cells_surface(lines: [&[f64]; 3], solid: &dyn Fn([usize; 3]) -> bool) -> SurfaceMesh {
+    let count = lines.map(|l| l.len() - 1);
+    let mut t = Triangulation::default();
+    let mut surfaces = Vec::new();
+    let mut index: HashMap<[usize; 3], u32> = HashMap::new();
+    let mut faces: HashMap<(usize, bool, usize), u32> = HashMap::new();
+    let mut volume = 0.0;
+    for i in 0..count[0] {
+        for j in 0..count[1] {
+            for k in 0..count[2] {
+                let cell = [i, j, k];
+                if !solid(cell) {
+                    continue;
+                }
+                volume += (0..3)
+                    .map(|n| lines[n][cell[n] + 1] - lines[n][cell[n]])
+                    .product::<f64>();
+                for axis in 0..3 {
+                    for up in [false, true] {
+                        let mut beside = cell;
+                        let outside = if up {
+                            beside[axis] += 1;
+                            beside[axis] == count[axis]
+                        } else if beside[axis] == 0 {
+                            true
+                        } else {
+                            beside[axis] -= 1;
+                            false
+                        };
+                        if !outside && solid(beside) {
+                            continue;
+                        }
+                        // Counterclockwise seen from the side's outside.
+                        let (a, b) = if up {
+                            ((axis + 1) % 3, (axis + 2) % 3)
+                        } else {
+                            ((axis + 2) % 3, (axis + 1) % 3)
+                        };
+                        let at = cell[axis] + usize::from(up);
+                        let ids = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(da, db)| {
+                            let mut g = cell;
+                            g[axis] = at;
+                            g[a] += da;
+                            g[b] += db;
+                            *index.entry(g).or_insert_with(|| {
+                                t.points.push([0, 1, 2].map(|n| lines[n][g[n]]));
+                                (t.points.len() - 1) as u32
+                            })
+                        });
+                        let face = *faces.entry((axis, up, at)).or_insert_with(|| {
+                            let (mut point, mut normal) = ([0.0; 3], [0.0; 3]);
+                            point[axis] = lines[axis][at];
+                            normal[axis] = if up { 1.0 } else { -1.0 };
+                            surfaces.push(plane(point, normal));
+                            (surfaces.len() - 1) as u32
+                        });
+                        t.triangles
+                            .extend([[ids[0], ids[1], ids[2]], [ids[0], ids[2], ids[3]]]);
+                        t.faces.extend([face, face]);
+                    }
+                }
+            }
+        }
+    }
+    SurfaceMesh {
+        triangulation: t,
+        surfaces,
+        reference: None,
+        volume: Some(volume),
+    }
+}
+
+/// A frame `length` by `width` mm with walls 2 mm thick and 15 mm high, and a
+/// rim below them 2 mm wide and 5 mm deep that stands 1 mm out: a ledge 1 mm
+/// wide goes round it outside and another inside. 20 plane faces.
+pub fn stepped_frame(length: f64, width: f64) -> SurfaceMesh {
+    let across = |l: f64| [-1.0, 0.0, 1.0, 2.0, l - 2.0, l - 1.0, l, l + 1.0];
+    let (x, y) = (across(length), across(width));
+    // The rim is the first two of the grid's strips from outside, the wall
+    // the second and the third.
+    let inwards = |i: usize| i.min(6 - i);
+    cells_surface([&x, &y, &[-5.0, 0.0, 15.0]], &|[i, j, k]| {
+        let ring = inwards(i).min(inwards(j));
+        if k == 0 {
+            ring < 2
+        } else {
+            ring == 1 || ring == 2
+        }
+    })
+}

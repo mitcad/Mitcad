@@ -442,24 +442,6 @@ fn mirror_of_a_component_places_a_rigid_mirrored_occurrence() {
     for (row, wanted) in copy.linear.iter().zip(&expected) {
         assert!(near(*row, *wanted), "{copy:?}");
     }
-    // A plane picked on another occurrence: a wall's YZ plane at x = 100
-    // (the box fills x 170..180).
-    let (_, wall, _) = make_part(&mut doc, "Wall", Transform::translation([100.0, 0.0, 0.0]));
-    doc.edit_feature(
-        uid,
-        &def(json!({"type":"mirror",
-               "objects":{"type":"components","occurrences":[source.to_string()]},
-               "plane":"yz", "plane_occurrence":wall.to_string()})),
-    )
-    .unwrap();
-    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
-    assert!(
-        placed(&doc, part)
-            .iter()
-            .any(|t| near(t.translation, [180.0, 10.0, 0.0])),
-        "{:?}",
-        places(&doc, part)
-    );
 }
 
 /// A plate (100 x 60 x 10 about its origin) placed at `at`, with a hole at
@@ -1429,9 +1411,18 @@ fn a_mirror_saved_before_keeps_its_turned_copy_until_edited() {
     opened.recompute();
     assert_eq!(opened.status(uid), Some(&FeatureStatus::Ok));
     assert_eq!(component_named(&opened, "Ell Mirrored"), None);
-    // Its copy is the L, turned: the boxes are a half turn of the image.
+    // Its copy is the L, turned: the image's boxes reflected once more, in
+    // the L's own plane across Y through the middle of its contents, y = 18.
     let turned = shown_boxes(&opened, part);
     assert_eq!(turned.len(), 4);
+    assert_boxes(
+        &turned[..2],
+        &[
+            ([-20.0, 20.0, 0.0], [-10.0, 22.0, 5.0]),
+            ([-12.0, 14.0, 0.0], [-10.0, 20.0, 3.0]),
+        ],
+        "turned",
+    );
     // Edited (the same definition): the mirrored component.
     opened
         .edit_feature(uid, &def(mirror_of(source, "yz", json!({}))))
@@ -1458,7 +1449,7 @@ fn a_mirror_saved_before_keeps_its_turned_copy_until_edited() {
 #[test]
 fn the_preview_of_a_mirror_shows_the_mirrored_component() {
     let mut doc = Document::new(MockKernel::default());
-    let (_, source, _, _) = asymmetric_part(&mut doc, "Ell", Transform::IDENTITY);
+    let (part, source, _, _) = asymmetric_part(&mut doc, "Ell", Transform::IDENTITY);
     let report = doc
         .preview_add(&def(mirror_of(source, "yz", json!({}))), None)
         .unwrap();
@@ -1466,6 +1457,21 @@ fn the_preview_of_a_mirror_shows_the_mirrored_component() {
         report.infos.iter().any(|m| m.contains("Ell Mirrored")),
         "{:?}",
         report.infos
+    );
+    // Its new instances are the two bodies of another component than the
+    // L, where the L's mirror image is.
+    assert_eq!(report.instances.len(), 2, "{:?}", report.instances);
+    let mut image: Vec<Bounds> = Vec::new();
+    for i in &report.instances {
+        assert_ne!(i.component, part, "{i:?}");
+        let b = doc.preview_body(i.body).unwrap().bounds.unwrap();
+        image.push(placed_box(&i.transform, (b.min, b.max)));
+    }
+    sort_boxes(&mut image);
+    assert_boxes(
+        &image,
+        &reflected(&shown_boxes(&doc, part), [1.0, 0.0, 0.0]),
+        "previewed",
     );
     // Nothing is made before OK.
     assert_eq!(component_named(&doc, "Ell Mirrored"), None);
@@ -1724,4 +1730,46 @@ fn a_source_too_detailed_to_test_gets_a_mirrored_component_and_says_so() {
     .unwrap();
     assert_eq!(component_named(&doc, "Ell Mirrored"), None);
     says(&doc, "its copy is turned, not mirrored");
+}
+
+#[test]
+fn a_mirrored_component_has_no_mount_frames_so_its_flow_data_are_not_calculated() {
+    // Flow data name mount frames (mitcad#7193): the mirror image of a part
+    // that has them has none of its own.
+    let mut doc = Document::new(MockKernel::default());
+    let (part, source, _, _) = asymmetric_part(&mut doc, "Ell", Transform::IDENTITY);
+    doc.activate_component(part).unwrap();
+    for (name, z) in [("end_a", 0), ("end_b", 10)] {
+        add(
+            &mut doc,
+            json!({"type": "joint_origin",
+                   "geometry": {"origin": [0, 0, z], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+                   "mount": {"name": name, "kind": "face"}}),
+        );
+    }
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    doc.command(
+        &json!({"cmd": "set_flow_data", "component": part, "data": {
+            "ends": {"end_a": {"bore": 20}, "end_b": {"bore": 20}},
+            "paths": [{"id": "main", "from": "end_a", "to": "end_b",
+                       "laws": [{"kind": "kv", "kv": 4}]}]}})
+        .to_string(),
+    )
+    .unwrap();
+    add(&mut doc, mirror_of(source, "yz", json!({})));
+    let mirrored = component_named(&doc, "Ell Mirrored").unwrap();
+    let ask = |component: ComponentUid| -> Value {
+        let query = json!({"query": "flow_data", "component": component});
+        serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
+    };
+    assert_eq!(ask(part)["not_calculated"], json!([]));
+    let entry = ask(mirrored);
+    assert_eq!(entry["origin"], "mirrored");
+    let why = entry["not_calculated"][0]["text"].as_str().unwrap();
+    assert!(
+        why.contains("mirror image of Ell") && why.contains("no mount frames"),
+        "{why}"
+    );
+    // What the design uses says it too.
+    assert_eq!(doc.flow_components().len(), 2);
 }

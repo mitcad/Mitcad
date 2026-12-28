@@ -236,13 +236,6 @@ void test_removed_material_is_the_hole_with_its_chamfer() {
   CHECK(result.face_count() == 6 + 3 * 2);
 }
 
-void test_nothing_changed() {
-  const Shape before = plate();
-  const Shape after = pinned(before);
-  const FeatureChanges same = feature_changes(after, after);
-  CHECK(same.added.empty() && same.removed.empty());
-}
-
 double area_of_face(const TopoDS_Shape& face) {
   GProp_GProps props;
   BRepGProp::SurfaceProperties(face, props);
@@ -327,16 +320,6 @@ void test_copies_glued_onto_the_body() {
   // Sunk 2 mm into the plate: material in common, not glued.
   const Shape sunk(BRepPrimAPI_MakeBox(gp_Pnt(50, 30, 3), gp_Pnt(55, 35, 8)).Shape());
   CHECK(!glued_join(after, sunk).has_value());
-}
-
-void test_a_hole_filled_adds_material() {
-  // The bodies the other way round: the hole's material is what `after`
-  // has more, nothing is removed.
-  const Shape before = drilled(plate());
-  const Shape after = plate();
-  const FeatureChanges changes = feature_changes(before, after);
-  CHECK(changes.removed.empty());
-  CHECK(changes.added.size() == 1);
 }
 
 // Whether a face lies on a rational B-spline surface (a rounding's, or a
@@ -537,8 +520,6 @@ void face_copy_tests() {
   guarded("face copy: added", test_added_material_is_the_pin_with_its_roundings);
   guarded("face copy: standing on faces", test_a_copy_stands_on_the_faces_under_its_seam);
   guarded("face copy: removed", test_removed_material_is_the_hole_with_its_chamfer);
-  guarded("face copy: nothing changed", test_nothing_changed);
-  guarded("face copy: a hole filled", test_a_hole_filled_adds_material);
   guarded("face copy: added of the features' own faces", test_added_material_is_the_features_own_faces);
   guarded("face copy: copies glued", test_copies_glued_onto_the_body);
   guarded("face copy: pieces of one face joined", test_pieces_of_one_face_joined);

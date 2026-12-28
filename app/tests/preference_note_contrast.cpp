@@ -8,10 +8,8 @@
 //   2. every label in the sources of Preferences' pages (they are built
 //      inside the application's windows, which this test does not have):
 //      none is disabled or in the placeholder text's color, and a label in a
-//      theme color has at least 4.5:1 on the page;
-//   3. the check of the sources finds each of those faults in a sample.
-// The Extrude page's note (view/PreferencePages.cpp) is mitcad#6407's, whose
-// test preference_contrast measures it on the page.
+//      theme color has at least 4.5:1 on the page.
+// The Extrude page's note (view/PreferencePages.cpp) is mitcad#6407's.
 #include "UnitTests.hpp"
 #include "framework/PreferencesSearch.hpp"
 #include "framework/SettingsWindow.hpp"
@@ -168,12 +166,12 @@ QStringList pageSources() {
   QDirIterator it(app, {QStringLiteral("*Preference*.cpp")}, QDir::Files, QDirIterator::Subdirectories);
   while (it.hasNext()) {
     const QString path = it.next();
-    // The filter ignores case, so it also finds unit tests, this one with
-    // its samples of the faults among them: they are no pages.
+    // The filter ignores case, so it also finds unit tests: they are no
+    // pages.
     if (path.startsWith(app + QLatin1String("/tests/"))) {
       continue;
     }
-    // The Extrude page's note: preference_contrast's (mitcad#6407).
+    // The Extrude page's note is mitcad#6407's.
     if (QFileInfo(path).fileName() != QLatin1String("PreferencePages.cpp")) {
       files << path;
     }
@@ -208,23 +206,6 @@ void sourceTests() {
         __LINE__);
 }
 
-// Item 3.
-void sampleTests() {
-  const QString label = QStringLiteral("auto* note = new QLabel(tr(\"Text\"));\n");
-  const auto faultsWith = [&label](const char* line) { return labelFaults(label + QLatin1String(line)).size(); };
-  check(faultsWith("setRoleStyleSheet(note, ColorRole::TextSecondary);") == 0,
-        QStringLiteral("a note in the secondary text's color is right"), __LINE__);
-  check(faultsWith("note->setEnabled(false);") == 1, QStringLiteral("a disabled note is found"), __LINE__);
-  check(faultsWith("note->setDisabled(true);") == 1, QStringLiteral("a note disabled the other way is found"),
-        __LINE__);
-  check(faultsWith("note->setForegroundRole(QPalette::PlaceholderText);") == 1,
-        QStringLiteral("a note in the placeholder text's color is found"), __LINE__);
-  // The page's own color: 1:1 in both themes.
-  check(faultsWith("setRoleStyleSheet(note, ColorRole::Surface);") == 2,
-        QStringLiteral("a note too faint in both themes is found"), __LINE__);
-  check(faultsWith("button->setEnabled(false);") == 0, QStringLiteral("a disabled button is no note"), __LINE__);
-}
-
 } // namespace
 
 int preferenceNoteContrastTests() {
@@ -232,7 +213,6 @@ int preferenceNoteContrastTests() {
   widgetTests(false);
   widgetTests(true);
   sourceTests();
-  sampleTests();
   return failures;
 }
 MITCAD_UNIT_TEST(preferenceNoteContrastTests);

@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The UI test simulate-stop (mitcad#6426, tools/ui-simulate-stop-test.sh): a round bar 20 mm across and 20 mm long (Cylinder1, F1, along Z) with two studies, each solved for minutes, so that every stop comes while it runs: an airflow on cells of 0.8 mm, and a static one meshed at 0.6 mm."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
+    "center": [0, 0], "diameter": 20, "height": 20, "operation": "new_body"}},
+  {"cmd": "create_material", "id": "shop_steel", "name": "Shop steel", "density": 7.85, "class": "metal",
+    "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235}},
+  {"cmd": "add_simulation_study", "kind": "airflow", "name": "Airflow1", "bodies": ["F1.b0"],
+    "airflow": {"direction": [1, 0, 0], "speed": 1, "cell_size": 0.8,
+                "fluid": {"density": 1.2, "viscosity": 2.5e-4}}},
+  {"cmd": "add_simulation_study", "name": "Static1", "bodies": ["F1.b0"],
+    "materials": [{"body": "F1.b0", "material": "shop_steel"}],
+    "supports": [{"name": "Base", "faces": ["F1:bottom"], "type": "fixed"}],
+    "loads": [{"name": "Push", "faces": ["F1:top"], "type": "force", "force": [0, 0, -100]}],
+    "mesh": {"max_size": 0.6}},
+  {"expect": {"bodies": 1}}
+]

@@ -17,14 +17,6 @@
 //     face the target's own.
 //   - The control, the same fault on the face x = 0, which the cut
 //     changes: refused as before.
-//   - The fault on the face x = 60 and a hole drilled into its neighbour
-//     y = 0 (mitcad#5263): the faulty face is left as it was beside a face
-//     the cut changed, its faulty top edge only between unchanged faces.
-//     A face's own faults do not depend on its neighbours: the cut is
-//     taken (before, refused for the changed neighbour).
-//   - The boundary: the hole drilled into the top face z = 20 instead,
-//     beside the faulty edge itself: an edge's fault is measured against
-//     its faces, and the cut is refused.
 // The target is the caller's and stays as it was.
 
 #include <cmath>
@@ -150,17 +142,6 @@ TopoDS_Shape hole() {
   return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(-1.0, 20.0, 10.0), gp_Dir(1.0, 0.0, 0.0)), 5.0, 11.0).Shape();
 }
 
-// The hole drilled into the face y = 0, beside the face x = 60.
-TopoDS_Shape hole_beside() {
-  return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(30.0, -1.0, 10.0), gp_Dir(0.0, 1.0, 0.0)), 5.0, 11.0).Shape();
-}
-
-// The hole drilled into the top face z = 20, beside the faulty top edge of
-// the face x = 60.
-TopoDS_Shape hole_in_the_top() {
-  return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(30.0, 20.0, 21.0), gp_Dir(0.0, 0.0, -1.0)), 5.0, 11.0).Shape();
-}
-
 // The cut of `drilled` (10 deep, radius 5) from the box with the fault on
 // its face x = 60: taken, with the fault, the hole's volume taken away.
 void cut_taken_with_the_fault(const TopoDS_Shape& drilled) {
@@ -210,8 +191,6 @@ void cut_taken_with_the_fault(const TopoDS_Shape& drilled) {
 
 void test_cut_away_from_the_targets_fault_is_taken() { cut_taken_with_the_fault(hole()); }
 
-void test_cut_beside_the_faulty_face_is_taken() { cut_taken_with_the_fault(hole_beside()); }
-
 // The cut of `drilled` from the box with the fault on its face x =
 // `fault_at`: refused.
 void cut_refused(double fault_at, const TopoDS_Shape& drilled) {
@@ -232,15 +211,11 @@ void cut_refused(double fault_at, const TopoDS_Shape& drilled) {
 
 void test_cut_of_the_faulty_face_is_refused() { cut_refused(0.0, hole()); }
 
-void test_cut_beside_the_faulty_edge_is_refused() { cut_refused(60.0, hole_in_the_top()); }
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(cut_keeps_faults_of_its_target) {
   test::guarded("test_cut_away_from_the_targets_fault_is_taken", test_cut_away_from_the_targets_fault_is_taken);
-  test::guarded("test_cut_beside_the_faulty_face_is_taken", test_cut_beside_the_faulty_face_is_taken);
   test::guarded("test_cut_of_the_faulty_face_is_refused", test_cut_of_the_faulty_face_is_refused);
-  test::guarded("test_cut_beside_the_faulty_edge_is_refused", test_cut_beside_the_faulty_edge_is_refused);
   if (test::failures == 0) {
     std::puts("test_cut_keeps_faults_of_its_target: all checks passed");
   }

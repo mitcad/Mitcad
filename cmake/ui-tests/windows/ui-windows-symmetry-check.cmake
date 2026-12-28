@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Symmetry Check (mitcad#3867): a 20 mm box centred on the origin checked
 # about the origin's YZ plane, every face symmetric within 0.01 mm; kept as
-# Symmetry1, hidden, shown, edited, saved, deleted and undone. The Linux
-# test's shared input script (tools/ui-symmetry-check-test.sh).
+# Symmetry1, edited and saved. The Linux test's shared input script
+# (tools/ui-symmetry-check-test.sh).
 add_test(NAME app.ui-windows-symmetry-check
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-symmetry-check-test.ps1"

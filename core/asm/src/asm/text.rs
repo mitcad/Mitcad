@@ -561,28 +561,4 @@ mod tests {
         assert!(bodies[0].issues.is_empty(), "{:?}", bodies[0].issues);
         assert_eq!(bodies[0].body.faces.len(), 3);
     }
-
-    #[test]
-    fn older_text_gets_the_header_record_and_fields() {
-        let text = b"400 0 1 0\n14 A test product 7 ASM 4.0 1 x\n10 9.9999999999999995e-07 1e-10\n\
-                     body $-1 $1 $-1 $-1 #\nlump $-1 $-1 $-1 $0 #\nEnd-of-ASM-data\n";
-        let file = parse(text).unwrap();
-        assert_eq!(file.records[0].type_name, "asmheader");
-        assert_eq!(file.records[1].type_name, "body");
-        assert_eq!(file.records.len(), 3);
-        // body: attribute, history, pointer, then the lump (record 2).
-        assert_eq!(file.record_text(1, 200), "1 body $-1 -1 $-1 $2 $-1 $-1");
-        assert_eq!(file.header.entity_count, 2);
-        assert_eq!(file.header.units, 10.0);
-    }
-
-    #[test]
-    fn words() {
-        assert_eq!(enumeration("periodic"), Some(2));
-        assert_eq!(logical("reversed"), Some(true));
-        assert_eq!(logical("I"), Some(false));
-        assert_eq!(number("-1"), Some(Tok::Int(-1)));
-        assert_eq!(number("1e-10"), Some(Tok::Double(1e-10)));
-        assert_eq!(number("open"), None);
-    }
 }

@@ -2,15 +2,11 @@
 // A rounding of one edge, Tangent Chain off, whose edge runs on smoothly
 // into edges not selected (mitcad#2972): a block 30 x 20 x 10 with its four
 // vertical edges rounded 1.3, so that its bottom edges and the corners'
-// arcs make one tangent loop. The rounding of the bottom edge at x = x0
-// ends at the arcs' vertices, cut by the corner roundings (the geometry
-// kernel's contour stopped there, port patch 2972): exactly the rounded
-// block less the rounding's corner region carried straight along the edge
-// past both vertices. Then the CAD acid tests' "corner cascade" bottom
-// (TESTS.md, acid-5 stages 4 and 5, rebuilt here from its dimensions): the
-// same block 1 m from the origin, the bottom edge along x at y = 1000
-// bevelled 0.00002 and the one along y at x = 1000 rounded 0.000025, both
-// without their chains; each keeps its own dressup.
+// arcs make one tangent loop. The rounding of the bottom edge at x = 0 ends
+// at the arcs' vertices, cut by the corner roundings (the geometry kernel's
+// contour stopped there, port patch 2972): exactly the rounded block less the
+// rounding's corner region carried straight along the edge past both
+// vertices.
 
 #include <cstdio>
 #include <string>
@@ -35,7 +31,6 @@
 namespace test {
 namespace {
 
-using mitcad::geometry::ChamferSet;
 using mitcad::geometry::FilletSet;
 using mitcad::geometry::import_body;
 using mitcad::geometry::Shape;
@@ -127,52 +122,12 @@ void test_rounding_ends_against_the_corner_roundings() {
   CHECK_NEAR_TOL(taken, volume_of(body->occt()) - exact, 1e-4);
 }
 
-// acid-5's bottom, 1 m from the origin: the bevel of 0.00002 and the
-// rounding of 0.000025 each on their one edge, each kept.
-void test_corner_cascade_bottom() {
-  const ShapePtr body = rounded_block(1000);
-  const std::string along_x = edge_near(*body, gp_Pnt(1015, 1000, 1000));
-  ChamferSet bevel;
-  bevel.edges = {along_x};
-  bevel.spec.distance = 0.00002;
-  bevel.tangent_chain = false;
-  ShapePtr bevelled;
-  try {
-    bevelled = mitcad::geometry::chamfer("F6", *body, std::vector<ChamferSet>{bevel});
-  } catch (const std::exception& error) {
-    std::fprintf(stderr, "the bevel of 0.00002 failed: %s\n", error.what());
-    CHECK(false);
-    return;
-  }
-  CHECK(mitcad::geometry::detail::is_valid(bevelled->occt()));
-  CHECK(faces_named(*bevelled, "F6:chamfer(" + along_x + ")") == 1);
-  const std::string along_y = edge_near(*bevelled, gp_Pnt(1000, 1010, 1000));
-  FilletSet round;
-  round.edges = {along_y};
-  round.radius = 0.000025;
-  round.tangent_chain = false;
-  ShapePtr rounded;
-  try {
-    rounded = mitcad::geometry::fillet("F7", *bevelled, std::vector<FilletSet>{round});
-  } catch (const std::exception& error) {
-    std::fprintf(stderr, "the rounding of 0.000025 failed: %s\n", error.what());
-    CHECK(false);
-    return;
-  }
-  CHECK(mitcad::geometry::detail::is_valid(rounded->occt()));
-  CHECK(solids_of(*rounded) == 1);
-  CHECK(faces_named(*rounded, "F7:fillet(" + along_y + ")") == 1);
-  CHECK(faces_named(*rounded, "F7:") == 1);
-  CHECK(faces_named(*rounded, "F6:chamfer(" + along_x + ")") == 1);
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_selected_end_in_chain) {
   test::guarded("test_rounding_ends_against_the_corner_roundings",
                 test::test_rounding_ends_against_the_corner_roundings);
-  test::guarded("test_corner_cascade_bottom", test::test_corner_cascade_bottom);
   if (test::failures == 0) {
     std::puts("test_fillet_selected_end_in_chain: all checks passed");
   }

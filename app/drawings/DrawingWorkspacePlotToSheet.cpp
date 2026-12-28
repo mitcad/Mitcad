@@ -264,6 +264,10 @@ QJsonObject DrawingWorkspace::beginPlot(bool fromSheet) {
     m_plot.window = *extents;
     m_plot.areaChosen = true;
     m_plot.step = PlotStep::FrameCorner;
+    // At the sheet's scale where the sheet has a base view (mitcad#6965).
+    if (!sheetScaleView(m_plot.sheet).isEmpty()) {
+      m_plot.scale = QStringLiteral("sheet");
+    }
     fetchPlotTiles(*extents);
     qDebug().noquote() << QStringLiteral("Drawing model space view started on sheet %1: extents %2")
                               .arg(m_sheet + 1)
@@ -340,16 +344,20 @@ QJsonObject DrawingWorkspace::plotPrompt(const QString& message) const {
     text = tr("Scale, such as 1:10 or 2:1");
     ask = QStringLiteral("text");
     options.append(plotOptionJson(QStringLiteral("fit"), tr("Fit")));
-    answerDefault = plotFits() ? tr("Fit") : m_plot.scale;
+    // The sheet's, followed as it changes (mitcad#6965).
+    if (!sheetScaleView(m_plot.sheet).isEmpty()) {
+      options.append(plotOptionJson(QStringLiteral("sheetscale"), tr("Sheet's Scale")));
+    }
+    answerDefault = plotFits() ? tr("Fit") : plotAtSheetScale() ? tr("Sheet's Scale") : m_plot.scale;
     break;
   case PlotStep::Place: {
     if (m_plot.basePoint) {
       // Placed by its base point (mitcad#5816).
       text = plotFits() && plotRatio() > 0.0
                  ? tr("Point on the sheet for the base point, fitted at %1").arg(viewportScaleText(plotRatio()))
-                 : tr("Point on the sheet for the base point at %1").arg(m_plot.scale);
+                 : tr("Point on the sheet for the base point at %1").arg(plotScaleText());
     } else if (!plotFits()) {
-      text = tr("Center of the view at %1").arg(m_plot.scale);
+      text = tr("Center of the view at %1").arg(plotScaleText());
     } else if (plotRatio() > 0.0) {
       text = tr("Center of the view, fitted at %1").arg(viewportScaleText(plotRatio()));
     } else {
@@ -377,7 +385,7 @@ QJsonObject DrawingWorkspace::plotPrompt(const QString& message) const {
     break;
   case PlotStep::FrameCorner:
     text = plotFits() ? tr("First corner of the view's frame")
-                      : tr("First corner of the view's frame at %1").arg(m_plot.scale);
+                      : tr("First corner of the view's frame at %1").arg(plotScaleText());
     options.append(plotOptionJson(QStringLiteral("scale"), tr("Scale")));
     if (!plotFits()) {
       options.append(plotOptionJson(QStringLiteral("fit"), tr("Fit")));
@@ -626,6 +634,15 @@ QJsonObject DrawingWorkspace::plotOption(const QString& id) {
     }
     return plotPrompt();
   }
+  if (id == QLatin1String("sheetscale")) {
+    if (!setPlotScale(QStringLiteral("sheet"))) {
+      return plotPrompt(tr("The sheet has no base view yet, whose scale the view could follow."));
+    }
+    if (m_plot.step == PlotStep::Scale) {
+      m_plot.step = m_plot.afterScale;
+    }
+    return plotPrompt();
+  }
   // Base Point (mitcad#5816): a point of the drafting picked on the Model
   // tab, with its snaps (a block reference's too), goes where the sheet
   // is clicked; Center places it by its middle again.
@@ -826,7 +843,11 @@ void DrawingWorkspace::fetchPlotTiles(const QRectF& window) {
 
 bool DrawingWorkspace::setPlotScale(const QString& value) {
   bool fit = false;
-  if (!viewportScaleOf(value, &fit)) {
+  if (value == QStringLiteral("sheet")) {
+    if (sheetScaleView(m_plot.sheet).isEmpty()) {
+      return false;
+    }
+  } else if (!viewportScaleOf(value, &fit)) {
     return false;
   }
   m_plot.scale = fit ? QStringLiteral("fit") : value;
@@ -838,9 +859,21 @@ bool DrawingWorkspace::setPlotScale(const QString& value) {
   return true;
 }
 
+QString DrawingWorkspace::plotScaleText() const {
+  return plotAtSheetScale() ? viewportScaleText(plotRatio()) : m_plot.scale;
+}
+
+QJsonValue DrawingWorkspace::plotScaleJson() const {
+  return plotAtSheetScale() ? QJsonValue(m_plot.scale) : QJsonValue(plotRatio());
+}
+
 void DrawingWorkspace::fitPlot() {
   m_plot.fitScale = 0.0;
   m_plot.fitPlace = QPointF();
+  // Another sheet, without a scale to follow (mitcad#6965).
+  if (plotAtSheetScale() && sheetScaleView(m_plot.sheet).isEmpty()) {
+    m_plot.scale = QStringLiteral("fit");
+  }
   if (m_plot.fromSheet || !m_plot.areaChosen || !plotFits() || m_modelShown) {
     return;
   }
@@ -866,6 +899,9 @@ void DrawingWorkspace::fitPlot() {
 }
 
 double DrawingWorkspace::plotRatio() const {
+  if (plotAtSheetScale()) {
+    return sheetScaleView(m_plot.sheet).value(QStringLiteral("scale")).toDouble();
+  }
   if (!plotFits()) {
     bool fit = false;
     return viewportScaleOf(m_plot.scale, &fit).value_or(0.0);
@@ -985,11 +1021,11 @@ QJsonObject DrawingWorkspace::placePlot(std::optional<QPointF> at) {
     command.insert(QStringLiteral("anchor"),
                    QJsonObject{{QStringLiteral("model"), QJsonArray{model.x(), model.y()}},
                                {QStringLiteral("at"), QJsonArray{at->x(), at->y()}}});
-    command.insert(QStringLiteral("scale"), ratio);
+    command.insert(QStringLiteral("scale"), plotScaleJson());
   } else if (at) {
     place = *at;
     command.insert(QStringLiteral("place"), QJsonArray{place.x(), place.y()});
-    command.insert(QStringLiteral("scale"), ratio);
+    command.insert(QStringLiteral("scale"), plotScaleJson());
   } else {
     // Enter at Fit: where the model's fit puts it, in the free area.
     place = m_plot.fitPlace;
@@ -1064,10 +1100,9 @@ QJsonObject DrawingWorkspace::placeModelSpaceView(const QRectF& frame) {
   } else {
     // The whole extents at the scale, centred between the corners: the
     // frame drawn says where, the scale how large (mitcad#5593).
-    const double ratio = plotRatio();
     command.insert(QStringLiteral("window"), rectCornersJson(m_plot.window));
     command.insert(QStringLiteral("place"), QJsonArray{frame.center().x(), frame.center().y()});
-    command.insert(QStringLiteral("scale"), ratio);
+    command.insert(QStringLiteral("scale"), plotScaleJson());
   }
   QJsonObject result;
   if (!run(command, &result)) {
@@ -1160,12 +1195,9 @@ void DrawingWorkspace::paintPlacedView(QPainter& painter, const std::function<QP
   painter.setBrush(Qt::NoBrush);
   if (tiles != nullptr) {
     // The model's curves in the frame, as the sheet draws a viewport's
-    // (paintSheetDrafting): a model point p at place + (p - middle) × k.
-    const double k = placement.scale * mmPerUnit;
-    const QPointF middle = placement.window.center();
-    const QTransform toSheet = QTransform::fromTranslate(-middle.x(), -middle.y()) * QTransform::fromScale(k, k) *
-                               QTransform::fromTranslate(placement.place.x(), placement.place.y());
-    const QTransform toDevice = toSheet * plotTransformOf(toWidget);
+    // (paintSheetDrafting).
+    const QTransform toDevice =
+        viewportTransform(placement, placement.scale * mmPerUnit) * plotTransformOf(toWidget);
     QPainterPath clip;
     clip.addRect(placement.window);
     painter.save();
@@ -1224,7 +1256,7 @@ void DrawingWorkspace::paintPlotPreview(QPainter& painter, const std::function<Q
 }
 
 QString DrawingWorkspace::plotStepText() const {
-  const QString scale = plotFits() ? QString() : m_plot.scale;
+  const QString scale = plotFits() ? QString() : plotScaleText();
   if (m_plot.fromSheet) {
     switch (m_plot.step) {
     case PlotStep::FrameCorner:
@@ -1381,7 +1413,9 @@ void DrawingWorkspace::fillPlotPanel() {
   // The scale: the list a model space view's panel has, Fit first; any
   // ratio typed.
   QComboBox* scale = plotCombo(
-      viewportScaleChoices(m_plot.fromSheet ? tr("Fit to the Frame") : tr("Fit to the Sheet")), m_plot.scale);
+      viewportScaleChoices(m_plot.fromSheet ? tr("Fit to the Frame") : tr("Fit to the Sheet"),
+                           sheetScaleLabel(sheetScaleView(m_plot.sheet).value(QStringLiteral("scale_text")).toString())),
+      m_plot.scale);
   scale->setObjectName(QStringLiteral("plotScale"));
   scale->setToolTip(m_plot.fromSheet
                         ? tr("The whole drawing fitted into the frame, or the scale it is shown at whole")

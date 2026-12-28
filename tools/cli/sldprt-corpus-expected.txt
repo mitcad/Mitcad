@@ -23,6 +23,11 @@
 #                      output), or with `any` one of its sketches, holds an
 #                      offset MitCad computes; the part is imported with
 #                      --save for it, and the test prints how many it holds
+#   trace              the part's history does not replay yet: it is imported
+#                      with the import's trace, whose telling lines the test
+#                      prints and keeps in its work folder (`<id>.traced.txt`,
+#                      the whole in `<id>.traced.log`); fails nothing
+#                      (mitcad#7117)
 #
 # Every listed import must also end with exit 0 (its --check passes). In the
 # output's lines `;` reads as `,`, `[ ]` as `( )` and a backslash as `/`:
@@ -470,3 +475,387 @@ c95301ff 322560
   none left out: .*patterns and offsets the file's own positions do not keep
   derived any
   seconds 60
+
+# Parts the stored bodies replaced on 26.12.2026 (mitcad#7117).
+# Two brackets with a hole whose plane only a later cut's face keeps on the
+# stored bodies.
+20c34430 211456
+  replayed
+  row HoleFeature +parametric
+9c5ca99f 208384
+  replayed
+  row HoleFeature +parametric
+# Additions whose region lists name curves gone from their sketch, or a
+# region by a box older than the sketch: each region by its points or by its
+# box. The second has a pattern of one hole drawn in its first extrusion, and
+# a step whose wall a convex and a concave fillet took away whole.
+6f9db4cb 329728
+  replayed
+b837e625 344064
+  replayed
+# A revolution of one of two tubes on one axis, which a later extrusion joins.
+28b56c40 142132
+  replayed
+# A cut whose window's corner beyond a drawn line a later fillet filled again.
+4e112667 498688
+  replayed
+# An extrusion whose file lists a piece of its sketch's disc.
+0e87834e 1094656
+  replayed
+# A pattern that leaves copies out, and an engraved text with line breaks
+# after it.
+cba17ad9 13823488
+  replayed
+# Parts whose history does not replay in the last check (bundle-dev-1313), the
+# first item that differs and why; mitcad#7117 carries them. The first three
+# are mended since, which no check has shown: a check that replays one makes
+# its line `replayed`.
+# A rib drawn on a pocket's floor and extruded 95 mm, its first 14 mm inside
+# an earlier web (Boss-Extrude3): nothing new was seen near its sketch, and the
+# pocket beside the rib was filled, with it five edges of Fillet1.
+387477c6 446464
+  trace
+# Fillet2's third edge, beside a spoke's wall of 0.17 mm that its 1.5 mm
+# rolled over onto a spline, was not read: 2.3 mm3 of 16722 short.
+8e1fb57a 407552
+  trace
+# Boss-Extrude5 left out a corner of 0.8 mm2 that Fillet4 rounded away, and
+# Boss-Extrude4's sketch lay half a turn round on its face, beside it.
+1a217dde 2876416
+  trace
+# Boss-Extrude1's list names a region by a point where the stored body has
+# nothing, and the counterbored holes then meet no body. Not mended.
+1d147441 1603072
+  trace
+
+# Parts whose region lists were not read until mitcad#7130 (an edge of the
+# face under the sketch closes a region) and which replayed before: a list
+# newly read does not make a part worse. A miss prints the region of the list
+# that disagrees with the stored bodies, and by how much.
+00e84990 1209856
+  replayed
+02cf6b5f 507392
+  replayed
+03a77939 1647616
+  replayed
+047abd35 152064
+  replayed
+056dfbf5 398848
+  replayed
+06d04b6c 134144
+  replayed
+082f03d2 570368
+  replayed
+0a1ca4b2 565248
+  replayed
+0bbdebb8 2117120
+  replayed
+0c8185bc 1035264
+  replayed
+0e18e62e 508416
+  replayed
+0ea97f0e 1367552
+  replayed
+10179183 1281536
+  replayed
+10e6d466 627200
+  replayed
+15ce8103 380416
+  replayed
+15e2a104 493056
+  replayed
+17104039 596992
+  replayed
+18bd9ad5 592384
+  replayed
+1a5c2c7c 1153536
+  replayed
+1e82acf0 420352
+  replayed
+1f93107b 373760
+  replayed
+20344ef5 634368
+  replayed
+270a80a1 991744
+  replayed
+2850e442 1419264
+  replayed
+2b1634f3 1292800
+  replayed
+2b6f9fce 1105408
+  replayed
+2bb26593 373760
+  replayed
+2e2e4a69 741888
+  replayed
+30fbb306 553472
+  replayed
+315fa63f 628736
+  replayed
+331aa5c6 7830528
+  replayed
+334f6cb4 1415168
+  replayed
+35a31e9e 1376256
+  replayed
+368a8836 805888
+  replayed
+3a0b84e7 593408
+  replayed
+3d8cd6ad 1379328
+  replayed
+3dabc62c 615936
+  replayed
+40cfcc2c 1272320
+  replayed
+422c3f41 940032
+  replayed
+42a86b6c 913408
+  replayed
+4398bfab 1006592
+  replayed
+444952d7 923136
+  replayed
+447139b5 205312
+  replayed
+44c84ed1 3216384
+  replayed
+47a6203b 2049536
+  replayed
+48e016b9 1008640
+  replayed
+4907fd33 384512
+  replayed
+4a154772 1306112
+  replayed
+4a901040 503296
+  replayed
+503c4a57 615424
+  replayed
+504322f8 2139136
+  replayed
+50a8ad0e 1094144
+  replayed
+50d8bffb 1041408
+  replayed
+5296107e 596992
+  replayed
+5340a24c 1110528
+  replayed
+53f8c8c8 1301504
+  replayed
+  row Cut-Extrude2 .*the regions the file lists
+54303ece 492544
+  replayed
+547180f2 889344
+  replayed
+553135d7 662528
+  replayed
+55755b0c 875520
+  replayed
+5735e68c 1144320
+  replayed
+59e36f4e 608768
+  replayed
+5c75bab3 922112
+  replayed
+5cc4fd1e 579584
+  replayed
+60065ae2 974336
+  replayed
+60a09c87 457216
+  replayed
+626da18a 868352
+  replayed
+62ae9aed 1253376
+  replayed
+67613cf1 718336
+  replayed
+68e45d08 1196032
+  replayed
+694f36a0 386560
+  replayed
+6af71278 642560
+  replayed
+6c3a17b7 705536
+  replayed
+6d3992c2 370688
+  replayed
+6f1b1712 1086464
+  replayed
+6fc85ebb 760832
+  replayed
+746fa22a 1132032
+  replayed
+760c316e 485888
+  replayed
+778bc825 1123840
+  replayed
+77ae733f 965120
+  replayed
+77ff01c0 1202176
+  replayed
+7a8a87a1 404992
+  replayed
+7ca87e3a 899072
+  replayed
+7d4fac39 1089536
+  replayed
+7e645310 650752
+  replayed
+895d185d 1220608
+  replayed
+895f6387 1147392
+  replayed
+8b683559 1111552
+  replayed
+8c32872d 830464
+  replayed
+8c41679a 339968
+  replayed
+8d9230ce 1082368
+  replayed
+8fb330ee 1031680
+  replayed
+90ca8039 958976
+  replayed
+91649485 423936
+  replayed
+93e5a80b 431104
+  replayed
+97cbca69 1209856
+  replayed
+9b158b3c 634880
+  replayed
+9c23bb80 599552
+  replayed
+a2d394d5 1060352
+  replayed
+a393ef6e 1138688
+  replayed
+a3b1c168 335360
+  replayed
+a493dbc0 552448
+  replayed
+a78511df 806400
+  replayed
+a7c90b3b 662528
+  replayed
+a80cdb41 967168
+  replayed
+a8bfe41e 1084416
+  replayed
+a91134ca 1405440
+  replayed
+acc7dddf 278528
+  replayed
+b1028397 1542656
+  replayed
+b44f64a3 1236992
+  replayed
+b657b88f 544256
+  replayed
+b71d3127 601600
+  replayed
+b9ce095e 937984
+  replayed
+bd6f99ce 913408
+  replayed
+bfd7f222 340992
+  replayed
+c1f4b450 631296
+  replayed
+c52fb3ba 366080
+  replayed
+c57633d9 1030656
+  replayed
+c8535097 1416192
+  replayed
+ca454864 714240
+  replayed
+ca566151 3307008
+  replayed
+ca78953a 543744
+  replayed
+cee8c921 403968
+  replayed
+cf1d878e 265728
+  replayed
+d01ac0a9 1321984
+  replayed
+d1ac91df 2043904
+  replayed
+d69cc879 259584
+  replayed
+d8288d84 1319936
+  replayed
+d8743712 671744
+  replayed
+d89a7dca 1261568
+  replayed
+d964395e 2009088
+  replayed
+db4d7215 154112
+  replayed
+dfc0b06f 1200640
+  replayed
+e0232470 599040
+  replayed
+e4d1633f 412160
+  replayed
+  row Cut-Extrude3 .*the regions the file lists
+e63bc7d4 1086464
+  replayed
+e8acdb63 1367040
+  replayed
+e9666237 1224192
+  replayed
+eb5040b9 1199104
+  replayed
+ed68c115 1134592
+  replayed
+ed6cd0a3 1089024
+  replayed
+efb50ac7 378880
+  replayed
+f0de1e32 542720
+  replayed
+f4ebc2df 1117184
+  replayed
+f5b705a1 1369600
+  replayed
+fce5a864 1063424
+  replayed
+fdcc25a1 421888
+  replayed
+ff3ff66b 966144
+  replayed
+
+# A bar whose end's cut empties a piece between two of its walls, a later
+# cut taking the regions its file lists elsewhere: the piece goes with the
+# cut, not left as a body of its own (mitcad#6490).
+013f9b4e 1896448
+  counts extrude 8/8, fillet 4/4, sketch 10/10
+  replayed
+  row Cut-Extrude5 +ExtrudeFeature +parametric
+
+# A bearing mount whose last cut lists four corner pieces beside its bore's
+# edge, which the sketch does not draw: the cut takes the region its walls
+# lie in, not the two caps alone (mitcad#6490).
+95422818 714240
+  counts circular pattern 1/1, extrude 2/2, revolve 1/1, sketch 3/3
+  replayed
+  row Cut-Extrude2 +ExtrudeFeature +parametric
+
+# Parts with such a list that the stored bodies replaced on 26.12.2026: what
+# their lists give now, and the first item that deviates.
+169b374f 848896
+  trace
+19940050 301056
+  trace
+8524d4b1 289280
+  trace
+a6b5a94b 306688
+  trace
+bcedeb94 2749440
+  trace

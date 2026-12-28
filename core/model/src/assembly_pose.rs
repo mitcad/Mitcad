@@ -10,8 +10,9 @@
 //! hold has its Assembly Pose on by default: it shows where they place it,
 //! and turned off it shows where it was before they placed it (as built).
 //!
-//! The poses are not part of the design: no file keeps them, no undo step
-//! takes them back, and two states that differ only in them are the same
+//! The poses are not part of the design: no file keeps them, no step of its
+//! undo counts them (a drag's pose is taken back by a history of its own,
+//! `document/pose_history.rs`), and two states that differ only in them are the same
 //! design ([`AssemblyPoses`] compares equal to any other). They are kept in
 //! the assembly so that a recompute starts each posed occurrence where it
 //! is posed (`recompute.rs`): every query, pick and preview then sees the
@@ -60,6 +61,23 @@ impl PartialEq for AssemblyPoses {
     }
 }
 
+/// An occurrence's Assembly Pose as it is seen: on or off, and its pose
+/// (mitcad#7378: what a drag's step in the poses' history goes back to).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PoseEntry {
+    on: bool,
+    pose: Option<Transform>,
+}
+
+/// An occurrence's Assembly Pose as it is kept: the user's setting, None
+/// the default, and its pose (mitcad#7378: what a step of the design did to
+/// it).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct KeptPose {
+    setting: Option<bool>,
+    pose: Option<Transform>,
+}
+
 /// What the Browser and the view show of an occurrence's Assembly Pose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AssemblyPoseState {
@@ -82,6 +100,15 @@ impl AssemblyPoses {
     /// without joints has nothing to settle.
     pub fn is_unused(&self) -> bool {
         self.is_empty() && self.joined.is_empty()
+    }
+
+    /// Whether a recompute starts every occurrence where it starts it with
+    /// `other` ([`Self::start`]). (`==` holds for any two.)
+    pub(crate) fn start_as(&self, other: &Self) -> bool {
+        self.poses
+            .keys()
+            .chain(other.poses.keys())
+            .all(|uid| self.start(*uid) == other.start(*uid))
     }
 
     /// Where a recompute starts `uid`: its pose while its Assembly Pose is
@@ -141,6 +168,57 @@ impl AssemblyPoses {
     /// Assembly Pose stays as it is. True when there was one.
     pub fn reset(&mut self, uid: OccurrenceUid) -> bool {
         self.poses.remove(&uid).is_some()
+    }
+
+    /// The Assembly Pose of `uid` as it is seen.
+    pub(crate) fn entry(&self, uid: OccurrenceUid) -> PoseEntry {
+        PoseEntry {
+            on: self.is_on(uid),
+            pose: self.pose(uid),
+        }
+    }
+
+    /// Makes the Assembly Pose of `uid` what [`Self::entry`] gave.
+    pub(crate) fn put(&mut self, uid: OccurrenceUid, entry: PoseEntry) {
+        match entry.pose {
+            Some(pose) => self.poses.insert(uid, pose),
+            None => self.poses.remove(&uid),
+        };
+        self.set_on(uid, entry.on);
+    }
+
+    /// The occurrences with a setting or a pose of their own (some twice).
+    pub(crate) fn kept(&self) -> impl Iterator<Item = OccurrenceUid> + '_ {
+        self.settings.keys().chain(self.poses.keys()).copied()
+    }
+
+    /// What is kept of `uid`. A pose shown because joints hold it, on by
+    /// default, is said to be on: brought back with the occurrence, a
+    /// recompute starts from it before it knows the joints.
+    pub(crate) fn kept_of(&self, uid: OccurrenceUid) -> KeptPose {
+        let pose = self.pose(uid);
+        let shown = pose.is_some() && self.is_on(uid);
+        KeptPose {
+            setting: self
+                .settings
+                .get(&uid)
+                .copied()
+                .or_else(|| shown.then_some(true)),
+            pose,
+        }
+    }
+
+    /// Keeps for `uid` what [`Self::kept_of`] gave; the next recompute
+    /// settles it ([`Self::settle`]).
+    pub(crate) fn put_kept(&mut self, uid: OccurrenceUid, kept: KeptPose) {
+        match kept.setting {
+            Some(on) => self.settings.insert(uid, on),
+            None => self.settings.remove(&uid),
+        };
+        match kept.pose {
+            Some(pose) => self.poses.insert(uid, pose),
+            None => self.poses.remove(&uid),
+        };
     }
 
     /// The occurrences whose Assembly Pose is off while joints or

@@ -100,6 +100,11 @@ bool isShapeTool(Sketch3dTool tool) {
   case Sketch3dTool::SplineFit:
   case Sketch3dTool::SplineControl:
   case Sketch3dTool::Fillet:
+  case Sketch3dTool::Trim:
+  case Sketch3dTool::Extend:
+  case Sketch3dTool::Break:
+  case Sketch3dTool::Split:
+  case Sketch3dTool::Offset:
     break;
   }
   return false;

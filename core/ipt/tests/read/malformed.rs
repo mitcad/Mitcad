@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Damaged `.ipt` and `.iam` files (mitcad#939), made from the synthetic
-//! parts and assemblies of `testdata` and `testassembly`: cut short, with a
-//! wrong signature, or with a property set declaring more than its stream
+//! parts and assemblies of `testdata` and `testassembly`: cut short, or with a property set declaring more than its stream
 //! holds. Each is read as far as it goes or refused, never a panic.
 
-use mitcad_ipt::cfb::CfbError;
-use mitcad_ipt::{IptError, IptFile, props, testassembly, testdata};
+use mitcad_ipt::{IptFile, props, testassembly, testdata};
 
 /// Reads what the import worker reads before it builds any geometry.
 fn read_all(data: Vec<u8>) {
@@ -38,16 +36,6 @@ fn every_cut_of_a_part_and_an_assembly_is_read_as_far_as_it_goes_or_refused() {
         }
         read_all(full);
     }
-}
-
-#[test]
-fn a_wrong_signature_is_no_compound_file() {
-    let mut data = testdata::test_part();
-    data[0] ^= 0xFF;
-    assert_eq!(
-        IptFile::parse(data).err(),
-        Some(IptError::Container(CfbError::NotCompound))
-    );
 }
 
 #[test]

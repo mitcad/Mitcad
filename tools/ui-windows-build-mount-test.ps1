@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BuildMountCommand.cpp app/commands/BuildCommands.cpp app/build/BuildModel.cpp app/framework/Selection.cpp app/MainWindow.cpp app/framework/TestDriver.cpp core/model-build core/model-api/src/build.rs tools/cli tools/ui-scripts/build-mount.mitcad-ui tools/ui-scripts/build-mount.json tools/ui-scripts/build-side-middle-profile.json tools/ui-scripts/build-side-middle-library.json
+# check-all sources: app/commands/BuildMountCommand.cpp app/commands/BuildCommands.cpp app/build/BuildModel.cpp app/framework/Selection.cpp app/MainWindow.cpp app/framework/TestDriver.cpp core/model-build core/model-api/src/build.rs tools/cli tools/ui-scripts/build-mount.mitcad-ui tools/ui-scripts/build-mount.json tools/ui-scripts/build-side-middle-profile.json tools/ui-scripts/build-mount-library.json tools/ui-scripts/build-mount-cap-screw.json tools/ui-scripts/build-mount-slot-screw.json
 # Mount Component (mitcad#4345, mitcad#4374) in the build VM, as
 # tools/ui-build-mount-test.sh on Linux: the shared steps
-# tools/ui-scripts/build-mount.mitcad-ui, with the side-middle test's
-# library of one synthetic 20x40 profile made here by mitcad-cli and
-# fetched from a local git repository, and a design of one profile standing
+# tools/ui-scripts/build-mount.mitcad-ui, with a library of the
+# side-middle test's synthetic 20x40 profile, a cap screw and a slot screw
+# made here by mitcad-cli and fetched from a local git repository, and a design of one profile standing
 # and a bracket with its mount setup beside it: a click on the bracket
 # hides its setup picks, a click on the profile's side previews four
 # drilled M5 clearance holes, Mount puts the bracket on the side and cuts
@@ -35,15 +35,20 @@ $env:GIT_CONFIG_GLOBAL = $gitConfig
 $env:GIT_CONFIG_NOSYSTEM = '1'
 $env:MITCAD_LIBRARIES_DIR = Join-Path $work 'cache'
 
-# The library: the profile's design and the manifest, tagged and fetched.
+# The library: the parts' designs and the manifest, tagged and fetched.
 $library = Join-Path $work 'test-profiles'
 Run-Cli 'library init' @('library', 'init', $library, '--id', 'test-profiles', '--name', 'Test profiles', '--license', 'MIT')
 New-Item -ItemType Directory -Force (Join-Path $library 'profiles') | Out-Null
+New-Item -ItemType Directory -Force (Join-Path $library 'fasteners') | Out-Null
 Run-Cli 'profile' @('run', (Join-Path $PSScriptRoot 'ui-scripts/build-side-middle-profile.json'), '--save',
                     (Join-Path $library 'profiles\p-two-slot-test.mitcad'))
-Copy-Item -Force (Join-Path $PSScriptRoot 'ui-scripts/build-side-middle-library.json') (Join-Path $library 'mitcad-library.json')
+foreach ($screw in @('cap', 'slot')) {
+  Run-Cli "$screw screw" @('run', (Join-Path $PSScriptRoot "ui-scripts/build-mount-$screw-screw.json"), '--save',
+                           (Join-Path $library "fasteners\$screw-screw-test.mitcad"))
+}
+Copy-Item -Force (Join-Path $PSScriptRoot 'ui-scripts/build-mount-library.json') (Join-Path $library 'mitcad-library.json')
 & git -C $library -c user.name=T -c user.email=t@example.invalid add -A 2>&1 | Out-Null
-& git -C $library -c user.name=T -c user.email=t@example.invalid commit -q -m 'Test part' 2>&1 | Out-Null
+& git -C $library -c user.name=T -c user.email=t@example.invalid commit -q -m 'Test parts' 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the library was not committed' }
 & git -C $library tag v1.0.0 2>&1 | Out-Null
 Run-Cli 'library fetch' @('library', 'fetch', $library)

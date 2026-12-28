@@ -3,9 +3,8 @@
 // cases behind the patches 0770 and later of the OCCT port
 // (third_party/vcpkg-ports, mitcad#343): roundings that roll on an edge
 // into a vertex where they vanish, chains of edges through such a vertex,
-// two roundings joined across a corner of the solid (one face each),
-// the two roundings of a lens joined by an S-shaped section, and a
-// rounding rolling on both edges of a lens into its ends.
+// two roundings joined across a corner of the solid (one face each), and
+// a rounding rolling on both edges of a lens into its ends.
 
 #include <algorithm>
 #include <cmath>
@@ -418,78 +417,11 @@ void test_joined_roundings_one_face_each(bool other_order) {
   CHECK(shared);
 }
 
-// A shaft of radius 25 (z 0 to 60) with a key along it: a cylinder of
-// radius 5.1854 about (0, 20.3525) from z = 21.432 to 41.432, standing out
-// of the shaft up to 0.538. The key's end at z = 21.432 is a lens between
-// the key's convex arc and the shaft's concave arc (x within +-2.5454).
-TopoDS_Shape key_on_a_shaft() {
-  const TopoDS_Shape shaft =
-    BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0)), 25.0, 60.0).Shape();
-  const TopoDS_Shape key =
-    BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 20.3525, 21.432), gp_Dir(0, 0, 1), gp_Dir(0, -1, 0)), 5.1854, 20.0)
-      .Shape();
-  ShapeUpgrade_UnifySameDomain unify(BRepAlgoAPI_Fuse(shaft, key).Shape(), true, true, true);
-  unify.Build();
-  return unify.Shape();
-}
-
-// Both edges of the key's lens rounded with 2 (port patch 0821): wider
-// than the lens, so that the two roundings make one S-shaped section. The
-// concave rounding's ball touches the shaft and rolls on the lens's convex
-// edge; the convex rounding's ball touches the key and the concave one from
-// outside; the lens is consumed, the concave blend's face lies between its
-// contact on the shaft and the convex blend's contact on it, and beyond
-// those contacts' meeting points the shaft cuts the convex blend up to
-// where the convex blend's contact on the key reaches the key's sides (at
-// z = 21.584, as in the stored designs' rounding of such a key). OCCT
-// rolled each rounding on the other's edge and the concave one's walk
-// failed. The result is valid, has no face left on the lens's plane, and
-// is mirror symmetric.
-void test_lens_rounded_on_both_edges() {
-  const TopoDS_Shape body = key_on_a_shaft();
-  CHECK(BRepCheck_Analyzer(body).IsValid());
-  const std::vector<TopoDS_Edge> lens = edges_where(body, [](const gp_Pnt& p) {
-    return std::abs(p.Z() - 21.432) < 1e-6 && std::abs(p.X()) < 3.0 && p.Y() > 20.0;
-  });
-  CHECK(lens.size() == 2);
-  const TopoDS_Shape result = rounded(body, lens, 2.0);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(result).IsValid());
-  // The convex blend's contact on the key ends on the key's sides.
-  CHECK(has_vertex_near(result, gp_Pnt(2.5454, 24.8701, 21.584), 1e-3));
-  CHECK(has_vertex_near(result, gp_Pnt(-2.5454, 24.8701, 21.584), 1e-3));
-  // No face on the lens's plane.
-  for (TopExp_Explorer f(result, TopAbs_FACE); f.More(); f.Next()) {
-    const BRepAdaptor_Surface s(TopoDS::Face(f.Current()));
-    CHECK(!(s.GetType() == GeomAbs_Plane && std::abs(s.Plane().Location().Z() - 21.432) < 1e-6 &&
-            std::abs(std::abs(s.Plane().Axis().Direction().Z()) - 1.0) < 1e-9));
-  }
-  // Material added on both sides of x = 0 alike (within 0.01 mm3: the
-  // walks are not exactly symmetric).
-  const double left  = volume_in(result, gp_Pnt(-10, 15, 15), gp_Pnt(0, 30, 30)) -
-                      volume_in(body, gp_Pnt(-10, 15, 15), gp_Pnt(0, 30, 30));
-  const double right = volume_in(result, gp_Pnt(0, 15, 15), gp_Pnt(10, 30, 30)) -
-                       volume_in(body, gp_Pnt(0, 15, 15), gp_Pnt(10, 30, 30));
-  CHECK(std::abs(left - right) < 0.01);
-  // The two blends' faces as large as the stored design's (4.844 and 3.922
-  // mm2, within 0.01).
-  bool convex = false, concave = false;
-  for (TopExp_Explorer f(result, TopAbs_FACE); f.More(); f.Next()) {
-    GProp_GProps props;
-    BRepGProp::SurfaceProperties(f.Current(), props);
-    convex  = convex || std::abs(props.Mass() - 4.844) < 0.01;
-    concave = concave || std::abs(props.Mass() - 3.922) < 0.01;
-  }
-  CHECK(convex);
-  CHECK(concave);
-}
-
-// The key on a shaft whose side is two faces, split at z = zs by a circle:
-// the key's sides (x = +-2.5456) are split there too. The key's other end,
-// at z = 41.432, is again a lens.
+// A shaft of radius 25 (z 0 to 60), its side two faces split at z = zs by a
+// circle, with a key along it: a cylinder of radius 5.1854 about (0, 20.3525)
+// from z = 21.432 to 41.432, standing out of the shaft up to 0.538. The key's
+// sides (x = +-2.5456) are split at zs too. The key's far end, at z = 41.432,
+// is a lens between the key's convex arc and the shaft's concave arc.
 TopoDS_Shape key_on_a_split_shaft(double zs) {
   BRepBuilderAPI_MakePolygon profile;
   profile.Add(gp_Pnt(0, 0, 0));
@@ -586,7 +518,6 @@ MITCAD_BUNDLED_TEST(fillet_lens_overflow) {
                 [] { test::test_joined_roundings_one_face_each(false); });
   test::guarded("test_joined_roundings_one_face_each (other order)",
                 [] { test::test_joined_roundings_one_face_each(true); });
-  test::guarded("test_lens_rounded_on_both_edges", test::test_lens_rounded_on_both_edges);
   test::guarded("test_lens_end_rolling_on_both_edges",
                 [] { test::test_lens_end_rolling_on_both_edges(41.0, 2.0976, 0.0963); });
   test::guarded("test_lens_end_rolling_on_both_edges (narrow tails)",

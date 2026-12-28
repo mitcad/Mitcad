@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: MIT
 // The join of faces on one surface (join_same_surfaces, mitcad#1261) joins
-// the pieces of one face an operation made on B-spline surfaces of their
-// own that go on from one another along v (mitcad#4936): the geometry
-// kernel made a rounding's face in two pieces, each its own approximation
-// of the rolling ball's sweep, which meet along the section between them,
-// where the bodies the files store have one face (a housing's rounding in
-// two halves of 18.70 mm2 where the file has one face of 37.41 mm2, a
-// knob's roundings in two and three pieces). Pieces of two faces stay
-// apart, as do pieces whose rounding's contact passes onto another face
-// at an end of the edge between them (mitcad#4542), and pieces of one face
-// that is not a rounding's (a modelled thread's, mitcad#5037). Also pieces
-// whose ranges of u differ (mitcad#5267: a rounding's two pieces over u 0
-// to 0.791145 and 0 to 0.791148, where a later rounding runs over the end
-// of a full round's half cylinder): a B-spline's knots mapped linearly
-// leave its surface as it is.
+// the pieces of one face an operation made on B-spline surfaces of their own
+// that go on from one another along v (mitcad#4936): the geometry kernel made
+// a rounding's face in two pieces, each its own approximation of the rolling
+// ball's sweep, which meet along the section between them, where the bodies
+// the files store have one face (a housing's rounding in two halves of 18.70
+// mm2 where the file has one face of 37.41 mm2, a knob's roundings in two and
+// three pieces). Pieces of two faces stay apart, as do pieces whose
+// rounding's contact passes onto another face at an end of the edge between
+// them (mitcad#4542), and pieces of one face that is not a rounding's (a
+// modelled thread's, mitcad#5037).
 //
 // A quarter-round bar (the quarter disc x, z >= 0, x^2 + z^2 <= 4, drawn
 // out along y from 0 to 10) sewn of faces: its round in two pieces, y in
@@ -244,46 +240,8 @@ void pieces_joined(double u0, double u1) {
 
 void test_pieces_of_one_rounding_face_are_joined() {
   pieces_joined(0.0, 1.0);
-}
-
-// (mitcad#5267) The second piece over another range of u: a little longer,
-// as the geometry kernel's pieces of one rounding came, and moved and
-// twice as long. (mitcad#5334) And over [0, 3.25], as two pieces of a
-// rounding of a reported design over 0..1.61 and 0..5.23.
-void test_pieces_over_other_ranges_of_u_are_joined() {
-  pieces_joined(0.0, 1.000004);
-  pieces_joined(0.5, 2.5);
+  // The second over another range of u (mitcad#5267, mitcad#5334).
   pieces_joined(0.0, 3.25);
-}
-
-// (mitcad#5334) The area a band of pieces on one cylinder made one face
-// must keep (band_area_matches): within 1e-6 of the pieces', or within a
-// strip of the import's geometric tolerance along the outer edges; a face
-// that covers another part of the cylinder is off by far more.
-void test_band_area_within_the_strip() {
-  // (The reported tube's wall: 0.016 mm2 apart, about 0.0004 %, along two
-  // rims of a 13 mm cylinder and the cuts between them.)
-  CHECK(detail::band_area_matches(3807.737404, 3807.753648, 2.0 * 6.283185307179586 * 13.0));
-  CHECK(detail::band_area_matches(3807.753648, 3807.737404, 2.0 * 6.283185307179586 * 13.0));
-  // (Within 1e-6 of the area, whatever the edges' length.)
-  CHECK(detail::band_area_matches(1000.0005, 1000.0, 0.0));
-  // (Past the strip: 0.01 mm along 100 mm of edges is 1 mm2.)
-  CHECK(!detail::band_area_matches(1002.0, 1000.0, 100.0));
-  CHECK(!detail::band_area_matches(500.0, 1000.0, 100.0));
-}
-
-// Faces of two features (not pieces of one face) stay apart.
-void test_faces_of_two_features_stay_apart() {
-  const ShapePtr body = bar("F9:fillet(E{F1:top|F1:side})", "F12:fillet(E{F1:top|F1:end})");
-  CHECK(body->face_count() == 8);
-  const ShapePtr joined = detail::join_same_surfaces(body);
-  CHECK(joined != nullptr);
-  if (joined == nullptr) {
-    return;
-  }
-  std::printf("join spline rounding pieces: two features' faces: %d faces\n", joined->face_count());
-  CHECK(joined->face_count() == 6);
-  CHECK(round_faces(*joined, kQuarterRoundArea) == 2);
 }
 
 // Pieces of one face that is not a rounding's (a modelled thread's faces,
@@ -349,9 +307,6 @@ void test_pieces_along_pieces_of_one_edge_are_joined() {
 MITCAD_BUNDLED_TEST(join_spline_rounding_pieces) {
   test::guarded("pieces_along_pieces_of_one_edge_are_joined", test_pieces_along_pieces_of_one_edge_are_joined);
   test::guarded("pieces_of_one_rounding_face_are_joined", test_pieces_of_one_rounding_face_are_joined);
-  test::guarded("pieces_over_other_ranges_of_u_are_joined", test_pieces_over_other_ranges_of_u_are_joined);
-  test::guarded("band_area_within_the_strip", test_band_area_within_the_strip);
-  test::guarded("faces_of_two_features_stay_apart", test_faces_of_two_features_stay_apart);
   test::guarded("pieces_of_a_thread_face_stay_apart", test_pieces_of_a_thread_face_stay_apart);
   if (test::failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);

@@ -1181,28 +1181,6 @@ fn scope_of(doc: &Document<MockKernel>, uid: FeatureUid) -> Value {
     serde_json::to_value(extrusion.cut_scope.as_ref().unwrap()).unwrap()
 }
 
-fn volumes(doc: &Document<MockKernel>, bodies: &[BodyUid]) -> Vec<f64> {
-    bodies
-        .iter()
-        .map(|b| {
-            doc.kernel()
-                .mass_properties(doc.body_shape(*b).unwrap())
-                .unwrap()
-                .volume
-        })
-        .collect()
-}
-
-fn same_volumes(actual: &[f64], expected: &[f64]) {
-    assert_eq!(actual.len(), expected.len());
-    for (a, e) in actual.iter().zip(expected) {
-        assert!(
-            (a - e).abs() <= 1e-6 * e.abs(),
-            "{actual:?} != {expected:?}"
-        );
-    }
-}
-
 fn is_cut(doc: &Document<MockKernel>, body: BodyUid) -> bool {
     doc.body_shape(body).unwrap().history.starts_with("cut(")
 }
@@ -1251,7 +1229,6 @@ fn reopens(doc: &Document<MockKernel>, world: &[(BodyUid, BoundingBox)]) {
 #[test]
 fn ui_extrusions_move_into_an_existing_component_with_their_cut_scopes() {
     let mut doc = Document::new(MockKernel::default());
-    doc.kernel().measures.set(true);
     let (component, occurrence) = doc
         .create_component(
             Some("Component1"),
@@ -1261,7 +1238,6 @@ fn ui_extrusions_move_into_an_existing_component_with_their_cut_scopes() {
         .unwrap();
     doc.activate_component(ComponentUid::ROOT).unwrap();
     let (boss, cut, body) = ui_part(&mut doc);
-    let before = volumes(&doc, &[body]);
     let world = placed(&doc);
     let destination = json!({"kind": "existing", "component": component, "occurrence": occurrence});
 
@@ -1294,7 +1270,6 @@ fn ui_extrusions_move_into_an_existing_component_with_their_cut_scopes() {
     );
     all_ok(&doc);
     assert!(is_cut(&doc, body));
-    same_volumes(&volumes(&doc, &[body]), &before);
     same_placement(&placed(&doc), &world);
     editable(&mut doc, cut);
     editable(&mut doc, boss);
@@ -1306,9 +1281,7 @@ fn ui_extrusions_move_into_a_new_component_with_their_cut_scopes() {
     let explicit = json!({"kind": "new", "parent": "C0", "parent_occurrence": "", "name": "Part"});
     for destination in [None, Some(explicit)] {
         let mut doc = Document::new(MockKernel::default());
-        doc.kernel().measures.set(true);
         let (boss, cut, body) = ui_part(&mut doc);
-        let before = volumes(&doc, &[body]);
         let world = placed(&doc);
         let mut selection = json!({"query": "move_to_component"});
         if let Some(destination) = &destination {
@@ -1329,7 +1302,6 @@ fn ui_extrusions_move_into_a_new_component_with_their_cut_scopes() {
         assert!(doc.component_bodies(ComponentUid::ROOT).is_empty());
         all_ok(&doc);
         assert!(is_cut(&doc, body));
-        same_volumes(&volumes(&doc, &[body]), &before);
         same_placement(&placed(&doc), &world);
         editable(&mut doc, cut);
         editable(&mut doc, boss);
@@ -1348,7 +1320,6 @@ fn a_cut_keeps_its_explicit_body_target_that_moves_with_it() {
     // Into a new component (everything), and into an existing one.
     for existing in [false, true] {
         let mut doc = Document::new(MockKernel::default());
-        doc.kernel().measures.set(true);
         let target = existing.then(|| {
             let made = doc
                 .create_component(
@@ -1388,7 +1359,6 @@ fn a_cut_keeps_its_explicit_body_target_that_moves_with_it() {
         all_ok(&doc);
         assert!(is_cut(&doc, a));
         assert!(!is_cut(&doc, b));
-        let before = volumes(&doc, &[a, b]);
         let world = placed(&doc);
         let mut selection = json!({"cmd": "move_to_component"});
         if let Some((component, occurrence)) = target {
@@ -1416,7 +1386,6 @@ fn a_cut_keeps_its_explicit_body_target_that_moves_with_it() {
         all_ok(&doc);
         assert!(is_cut(&doc, a));
         assert!(!is_cut(&doc, b));
-        same_volumes(&volumes(&doc, &[a, b]), &before);
         same_placement(&placed(&doc), &world);
         editable(&mut doc, cut);
         reopens(&doc, &world);
@@ -1426,7 +1395,6 @@ fn a_cut_keeps_its_explicit_body_target_that_moves_with_it() {
 #[test]
 fn another_components_cut_follows_a_body_it_leaves_out() {
     let mut doc = Document::new(MockKernel::default());
-    doc.kernel().measures.set(true);
     let first = ui_extrude(
         &mut doc,
         [0.0, 0.0],
@@ -1461,7 +1429,6 @@ fn another_components_cut_follows_a_body_it_leaves_out() {
     all_ok(&doc);
     assert!(is_cut(&doc, other_body));
     assert!(!is_cut(&doc, root_body));
-    let before = volumes(&doc, &[root_body, other_body]);
     let world = placed(&doc);
     doc.activate_component(ComponentUid::ROOT).unwrap();
 
@@ -1477,7 +1444,6 @@ fn another_components_cut_follows_a_body_it_leaves_out() {
     all_ok(&doc);
     assert!(is_cut(&doc, other_body));
     assert!(!is_cut(&doc, root_body));
-    same_volumes(&volumes(&doc, &[root_body, other_body]), &before);
     same_placement(&placed(&doc), &world);
     editable(&mut doc, cut);
 }

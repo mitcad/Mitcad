@@ -19,7 +19,9 @@
 //! detail's letter becomes the next free one, and a copied datum label's
 //! letter the next free datum letter, the frames copied with it following
 //! it. An item whose parent view or owner is neither copied with it nor on
-//! the sheet it is pasted on is refused in words, the drawing unchanged.
+//! the sheet it is pasted on is refused in words, the drawing unchanged;
+//! a view that is on another sheet than its parent (mitcad#6961) is copied
+//! with the same parent.
 //!
 //! Views of linked designs' drawings on the sheet (mitcad#3661) are copied
 //! and pasted as the views are, each with a fresh view id (mitcad#3893).
@@ -43,6 +45,9 @@ use super::drawn_def::DrawnAnnotation;
 /// copied without what it picks.
 const NO_DRAWN: &str = "a dimension of lines or circles drawn on the sheet needs them: copy \
                         them together";
+/// Why inspection items alone are not copied (mitcad#6963).
+const NO_INSPECTION: &str = "inspection balloons, fiducials and inspection tables are not copied: \
+                             each inspection item is numbered once in its drawing";
 use super::sheet_names::is_default_sheet_name;
 use crate::notice::FeatureError;
 
@@ -375,7 +380,21 @@ impl DrawingSheet {
             found.push(drawn.id());
             out.drawn_annotations.push(drawn.clone());
         }
-        if let Some(gone) = annotations.iter().find(|id| !found.contains(id)) {
+        // Inspection items (mitcad#6963) are not copied, as each is
+        // numbered once in its drawing: left out of what is copied with
+        // them, refused alone.
+        let inspection: Vec<u32> = self.inspection.ids().collect();
+        if found.is_empty()
+            && out.views.is_empty()
+            && out.linked.is_empty()
+            && annotations.iter().any(|id| inspection.contains(id))
+        {
+            return Err(NO_INSPECTION.to_owned());
+        }
+        if let Some(gone) = annotations
+            .iter()
+            .find(|id| !found.contains(id) && !inspection.contains(id))
+        {
             return Err(FeatureError::new("an item to copy is not on this sheet")
                 .with_detail(format!("annotation {gone} is not on the sheet"))
                 .text());
@@ -395,6 +414,16 @@ impl DrawingSheet {
 }
 
 impl Drawing {
+    /// Whether the views `id` and `parent` are on two sheets of the drawing
+    /// (mitcad#6961): a copy of such a view may be on another sheet than
+    /// its parent too.
+    fn is_apart(&self, id: u32, parent: u32) -> bool {
+        match (self.find_view(id), self.find_view(parent)) {
+            (Some((own, _)), Some((of, _))) => own != of,
+            _ => false,
+        }
+    }
+
     /// Pastes copied items onto its sheet `sheet`, moved by `offset` (sheet
     /// mm; what is drawn in a view and the annotations on a view keep
     /// their place on it), each with a fresh id (mitcad#3651). `datum`
@@ -465,6 +494,7 @@ impl Drawing {
             if let Some(parent) = view.kind.parent()
                 && !views.contains_key(&parent)
                 && (!same || target.view(parent).is_none())
+                && !(same && self.is_apart(view.id, parent))
             {
                 let detail = format!("view {}'s parent view {parent} is not there", view.id);
                 let why = if same { NO_PARENT } else { NO_PARENT_ELSEWHERE };
@@ -583,6 +613,8 @@ impl Drawing {
             pasted.views.push(view.id);
             self.sheets[sheet].views.push(view);
         }
+        // The copies' parents on other sheets (mitcad#6961).
+        self.link_sheets();
         for (source, id) in items.linked.iter().zip(linked_ids) {
             pasted.views.push(id);
             self.sheets[sheet].linked.push(LinkedView {
@@ -677,8 +709,14 @@ impl Drawing {
             // Leaders and offsets between views (mitcad#5816) name the
             // views of their own sheet: the copy's views take new ids.
             links: Vec::new(),
+            // Each inspection item is numbered once in the drawing
+            // (mitcad#6963): the copy starts without any.
+            inspection: Default::default(),
             // A paper space of its own, given when its items are pasted.
             paper: None,
+            // The copy of a page of assembly instructions is the user's own
+            // sheet (mitcad#7285): the pages stay one of each.
+            page: None,
             ..DrawingSheet::clone(&source)
         };
         let at = index + 1;

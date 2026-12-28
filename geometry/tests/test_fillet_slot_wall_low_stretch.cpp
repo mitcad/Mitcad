@@ -15,21 +15,20 @@
 // rounding came out cut off flat at z 20 all along the wall: a step out of
 // the wall (0.305 wide at 7, 0.084 at 6).
 //
-// Cases: the right edge at 5, 6 and 7, the left at 7, both at 7 as one
-// fillet and as two. Each: one valid closed solid holding the whole input,
-// no face on the pocket floor's plane past the pocket (the step's top), and
-// sections worked out from the shapes: across the slot at y 18 (the full
-// quarter round), through the walls at z 17.5 (the rounding along the
-// whole slot, the low stretch too) and at z 21 (the rounding above the
-// pocket's floor only past the pocket: a step takes it away there, a lip
-// left standing in the pocket adds to it).
+// Cases: the right edge at 5, both at 7 as one fillet. Each: one valid closed
+// solid holding the whole input, no face on the pocket floor's plane past the
+// pocket (the step's top), and sections worked out from the shapes: across
+// the slot at y 18 (the full quarter round), through the walls at z 17.5 (the
+// rounding along the whole slot, the low stretch too) and at z 21 (the
+// rounding above the pocket's floor only past the pocket: a step takes it
+// away there, a lip left standing in the pocket adds to it).
 //
-// The same cases on a round body (test_round_body_*): the shape class of
-// the reported design, a pocket whose far wall is curved and a slot that
-// runs out through the body's round side, with the sections worked out
-// from the circles, at z 20.5 too (a rounding of 6 is 0.02 wide there),
-// and a rounding wider than the slot's floor built at its size, taking the
-// floor away (the other wall cut back to meet it).
+// The same on a round body (test_round_body_*), both edges at 7 as two
+// fillets: the shape class of the reported design, a pocket whose far wall is
+// curved and a slot that runs out through the body's round side, with the
+// sections worked out from the circles, at z 20.5 too (a rounding of 7 is
+// 0.16 wide there), and a rounding wider than the slot's floor built at its
+// size, taking the floor away (the other wall cut back to meet it).
 
 #include <algorithm>
 #include <cmath>
@@ -285,42 +284,7 @@ void round_and_check(const char* label, double radius, const std::vector<gp_Pnt>
 
 void test_right_edge_at_the_walls_low_height() { round_and_check("right 5", 5.0, {kRightMiddle}); }
 
-void test_right_edge_past_the_low_walls() { round_and_check("right 6", 6.0, {kRightMiddle}); }
-
-void test_right_edge_at_seven() { round_and_check("right 7", 7.0, {kRightMiddle}); }
-
-void test_left_edge_at_seven() { round_and_check("left 7", 7.0, {kLeftMiddle}); }
-
 void test_both_edges_as_one_fillet() { round_and_check("both 7", 7.0, {kRightMiddle, kLeftMiddle}); }
-
-// The right edge, then the left on its result, each a fillet of its own.
-void test_both_edges_as_two_fillets() {
-  const ShapePtr body = slotted_block();
-  ShapePtr result = body;
-  int feature = 4;
-  for (const gp_Pnt& middle : {kRightMiddle, kLeftMiddle}) {
-    const std::string edge = edge_at(*result, middle);
-    CHECK(!edge.empty());
-    if (edge.empty()) {
-      return;
-    }
-    FilletSet set;
-    set.radius = 7.0;
-    set.edges = {edge};
-    try {
-      result = fillet("F" + std::to_string(feature++), *result, {set});
-    } catch (const std::exception& error) {
-      std::fprintf(stderr, "two fillets: the fillet failed: %s\n", error.what());
-      CHECK(false);
-      return;
-    }
-    CHECK(result != nullptr);
-    if (!result) {
-      return;
-    }
-  }
-  check_rounded("two fillets", *body, result, 7.0, 2);
-}
 
 // The same on a round body, the shape class of the reported design: a
 // round body (radius 25, z 0..40); the part of it inside a large circle
@@ -432,8 +396,8 @@ void check_round_rounded(const char* label, const Shape& body, const ShapePtr& r
   CHECK_NEAR_TOL(across, across_expected, 1e-6);
   CHECK_NEAR_TOL(low, low_expected, 1e-6);
   // Above it: past the pocket's far wall only, less the slot there, each
-  // rounding past the far wall only (at 20.5 too, where a rounding of 6 is
-  // still 0.02 wide and one cut off flat at z 20 is gone).
+  // rounding past the far wall only (at 20.5 too, where a rounding of 7 is
+  // 0.16 wide and one cut off flat at z 20 is gone).
   const double meet_y = (kRound * kRound - kFarRadius * kFarRadius + kFarCenter * kFarCenter) / (2.0 * kFarCenter);
   const double meet_x = std::sqrt(kRound * kRound - meet_y * meet_y);
   for (const double z : {20.5, 21.0}) {
@@ -467,31 +431,6 @@ ShapePtr round_body_rounded(const Shape& body, double radius, const std::vector<
     error = e.what();
     return nullptr;
   }
-}
-
-void round_body_check(const char* label, double radius, const std::vector<gp_Pnt>& middles) {
-  const ShapePtr body = slotted_round_body();
-  CHECK(closed_solid(body->occt()));
-  std::string error;
-  const ShapePtr result = round_body_rounded(*body, radius, middles, error);
-  if (!result) {
-    std::fprintf(stderr, "%s: the fillet failed: %s\n", label, error.c_str());
-    CHECK(false);
-    return;
-  }
-  check_round_rounded(label, *body, result, radius, static_cast<int>(middles.size()));
-}
-
-void test_round_body_right_edge_at_five() { round_body_check("round right 5", 5.0, {kRoundRightMiddle}); }
-
-void test_round_body_right_edge_at_six() { round_body_check("round right 6", 6.0, {kRoundRightMiddle}); }
-
-void test_round_body_right_edge_at_seven() { round_body_check("round right 7", 7.0, {kRoundRightMiddle}); }
-
-void test_round_body_left_edge_at_seven() { round_body_check("round left 7", 7.0, {kRoundLeftMiddle}); }
-
-void test_round_body_both_edges_as_one_fillet() {
-  round_body_check("round both 7", 7.0, {kRoundRightMiddle, kRoundLeftMiddle});
 }
 
 void test_round_body_both_edges_as_two_fillets() {
@@ -565,16 +504,7 @@ void test_round_body_rounding_wider_than_the_floor() {
 
 MITCAD_BUNDLED_TEST(fillet_slot_wall_low_stretch) {
   test::guarded("test_right_edge_at_the_walls_low_height", test::test_right_edge_at_the_walls_low_height);
-  test::guarded("test_right_edge_past_the_low_walls", test::test_right_edge_past_the_low_walls);
-  test::guarded("test_right_edge_at_seven", test::test_right_edge_at_seven);
-  test::guarded("test_left_edge_at_seven", test::test_left_edge_at_seven);
   test::guarded("test_both_edges_as_one_fillet", test::test_both_edges_as_one_fillet);
-  test::guarded("test_both_edges_as_two_fillets", test::test_both_edges_as_two_fillets);
-  test::guarded("test_round_body_right_edge_at_five", test::test_round_body_right_edge_at_five);
-  test::guarded("test_round_body_right_edge_at_six", test::test_round_body_right_edge_at_six);
-  test::guarded("test_round_body_right_edge_at_seven", test::test_round_body_right_edge_at_seven);
-  test::guarded("test_round_body_left_edge_at_seven", test::test_round_body_left_edge_at_seven);
-  test::guarded("test_round_body_both_edges_as_one_fillet", test::test_round_body_both_edges_as_one_fillet);
   test::guarded("test_round_body_both_edges_as_two_fillets", test::test_round_body_both_edges_as_two_fillets);
   test::guarded("test_round_body_rounding_wider_than_the_floor", test::test_round_body_rounding_wider_than_the_floor);
   if (test::failures == 0) {

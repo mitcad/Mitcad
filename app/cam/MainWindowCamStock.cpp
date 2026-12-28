@@ -31,6 +31,7 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CamMessages.hpp"
 #include "CamSimulateDialog.hpp"
 #include "CamStock.hpp"
@@ -78,7 +79,8 @@ void MainWindow::loadCamStock(int setup, const QString& name, const cam::WorkFra
                     {QStringLiteral("max_nodes"), kStockNodes}})
                  .toObject();
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("CAM stock of %1 not read: %2").arg(name, QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("CAM stock of %1 not read: %2")
+                                .arg(name, logname::text(QString::fromUtf8(e.what())));
     return;
   }
   // A lathe setup's stock is its turned section (mitcad#1869): drawn as the
@@ -173,14 +175,16 @@ void MainWindow::loadCamStock(int setup, const QString& name, const cam::WorkFra
     const QJsonArray subHits = answer.value(QStringLiteral("sub_spindle_hits")).toArray();
     qInfo().noquote() << QStringLiteral("CAM sub-spindle hits: %1: %2").arg(name).arg(subHits.size());
     for (const QJsonValue& hit : subHits) {
-      qInfo().noquote() << QStringLiteral("CAM sub-spindle hit %1: %2").arg(name, str(hit.toObject(), "message"));
+      qInfo().noquote() << QStringLiteral("CAM sub-spindle hit %1: %2")
+                               .arg(name, logname::text(str(hit.toObject(), "message")));
     }
     // The turret's body running into the main chuck or a fixed zone
     // (mitcad#2412), in words as the sub-spindle's.
     const QJsonArray turretHits = answer.value(QStringLiteral("turret_hits")).toArray();
     qInfo().noquote() << QStringLiteral("CAM turret hits: %1: %2").arg(name).arg(turretHits.size());
     for (const QJsonValue& hit : turretHits) {
-      qInfo().noquote() << QStringLiteral("CAM turret hit %1: %2").arg(name, str(hit.toObject(), "message"));
+      qInfo().noquote() << QStringLiteral("CAM turret hit %1: %2")
+                               .arg(name, logname::text(str(hit.toObject(), "message")));
     }
     if (m_camSimulate != nullptr) {
       const QString cut = gouges > 0 ? tr("The tools cut into the part.") : tr("No tool cuts into the part.");
@@ -242,11 +246,23 @@ void MainWindow::loadCamStock(int setup, const QString& name, const cam::WorkFra
   // A rapid that cuts the stock is a fault of the program.
   const QJsonArray cuts = answer.value(QStringLiteral("rapid_cuts")).toArray();
   for (const QJsonValue& cut : cuts) {
-    qInfo().noquote() << QStringLiteral("CAM stock rapid cut: %1").arg(str(cut.toObject(), "message"));
+    qInfo().noquote() << QStringLiteral("CAM stock rapid cut: %1").arg(logname::text(str(cut.toObject(), "message")));
   }
+  // The pieces cut free with nothing holding them (mitcad#7308): each named.
+  QStringList pieces;
+  for (const QJsonValue& piece : answer.value(QStringLiteral("loose_pieces")).toArray()) {
+    pieces << str(piece.toObject(), "message");
+    qInfo().noquote() << QStringLiteral("CAM stock loose piece: %1").arg(logname::text(pieces.last()));
+  }
+  QStringList found;
   if (!cuts.isEmpty()) {
-    showWarning(tr("The simulation found a problem. %1")
-                    .arg(cam::camMessage(userText(str(cuts.first().toObject(), "message")), lengthUnit())));
+    found << cam::camMessage(userText(str(cuts.first().toObject(), "message")), lengthUnit());
+  }
+  if (!pieces.isEmpty()) {
+    found << cam::loosePiecesText(pieces, lengthUnit());
+  }
+  if (!found.isEmpty()) {
+    showWarning(tr("The simulation found a problem. %1").arg(found.join(QLatin1Char(' '))));
   }
   m_camStock = std::move(stock);
   drawCamStock();

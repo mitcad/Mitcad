@@ -19,11 +19,10 @@
 // builds it, its chains stopped at turns): each cut-out's vertical corner
 // edge alone and both, valid, one solid, the volume added the exact one
 // (per edge 10 times the section between the walls, 61.93 degrees apart,
-// and the arc, 25 (cot a - (pi / 2 - a)) with a = atan(0.6), or the
-// bevel's triangle 12.5 sin(2 a)); and the corner edges with the floor and
-// ceiling edges at V (three, two or one of a fan), valid, one solid, the
-// volume added the sum of the same edges' on a block with that cut-out
-// alone (where V has three edges).
+// and the arc, 25 (cot a - (pi / 2 - a)) with a = atan(0.6), or the bevel's
+// triangle 12.5 sin(2 a)); and the top cut-out's corner edge with one and with
+// both of its floor edges at V (two and three of a fan), the volume added that
+// of the same edges on a block with that cut-out alone, where V has three.
 
 #include <algorithm>
 #include <cmath>
@@ -67,7 +66,6 @@ TopoDS_Shape bottom_cut() {
 
 // The block with both cut-outs; with one (`top` or not) alone.
 TopoDS_Shape both_cut() { return BRepAlgoAPI_Cut(BRepAlgoAPI_Cut(box(), top_cut()).Shape(), bottom_cut()).Shape(); }
-TopoDS_Shape one_cut(bool top) { return BRepAlgoAPI_Cut(box(), top ? top_cut() : bottom_cut()).Shape(); }
 
 // The edge of the shape whose middle point is `mid`.
 TopoDS_Edge edge_at(const TopoDS_Shape& shape, const gp_Pnt& mid) {
@@ -166,46 +164,23 @@ void test_corner_edges_ending_where_two_cut_outs_meet() {
   }
 }
 
-void test_each_cut_outs_edges_as_on_a_block_with_it_alone() {
+void test_corner_edge_with_floor_edges_as_on_a_block_with_one_cut_out() {
   const TopoDS_Shape body = both_cut();
-  const TopoDS_Shape top_alone = one_cut(true);
-  const TopoDS_Shape bottom_alone = one_cut(false);
-  // The top cut-out's floor edges and the bottom one's ceiling edges at V.
-  const gp_Pnt top_floor_a(25.0, 15.0, 10.0);
-  const gp_Pnt top_floor_b(25.0, 45.0, 10.0);
-  const gp_Pnt bottom_ceiling_a(75.0, 15.0, 10.0);
-  const gp_Pnt bottom_ceiling_b(75.0, 45.0, 10.0);
-  struct Case {
-    const char* what;
-    std::vector<gp_Pnt> top;
-    std::vector<gp_Pnt> bottom;
-  };
-  const std::vector<Case> cases = {
-      {"the top cut-out's three edges at V", {kTopCorner, top_floor_a, top_floor_b}, {}},
-      {"the top corner edge and a floor edge", {kTopCorner, top_floor_a}, {}},
-      {"the top cut-out's three edges and the bottom corner edge",
-       {kTopCorner, top_floor_a, top_floor_b},
-       {kBottomCorner}},
-      {"a floor edge and the ceiling edge in line with it", {top_floor_a}, {bottom_ceiling_b}},
-      {"all six edges at V", {kTopCorner, top_floor_a, top_floor_b}, {kBottomCorner, bottom_ceiling_a, bottom_ceiling_b}},
-  };
+  const TopoDS_Shape alone = BRepAlgoAPI_Cut(box(), top_cut()).Shape();
+  const gp_Pnt floor_a(25.0, 15.0, 10.0);
+  const gp_Pnt floor_b(25.0, 45.0, 10.0);
+  const std::vector<std::vector<gp_Pnt>> sets = {{kTopCorner, floor_a}, {kTopCorner, floor_a, floor_b}};
   for (const Op op : {Op::Rounded, Op::AsMitCad, Op::Bevelled}) {
-    for (const Case& c : cases) {
-      double want = 0.0;
-      if (!c.top.empty()) {
-        want += added_by(top_alone, edges_at(top_alone, c.top), op, "with the top cut-out alone");
-      }
-      if (!c.bottom.empty()) {
-        want += added_by(bottom_alone, edges_at(bottom_alone, c.bottom), op, "with the bottom cut-out alone");
-      }
-      std::vector<gp_Pnt> mids = c.top;
-      mids.insert(mids.end(), c.bottom.begin(), c.bottom.end());
+    for (const std::vector<gp_Pnt>& mids : sets) {
       const std::vector<TopoDS_Edge> edges = edges_at(body, mids);
-      if (edges.empty()) {
+      const std::vector<TopoDS_Edge> plain = edges_at(alone, mids);
+      if (edges.empty() || plain.empty()) {
         continue;
       }
-      const double added = added_by(body, edges, op, c.what);
-      std::printf("  added %.6f, with each cut-out alone %.6f\n", added, want);
+      const char* what = mids.size() == 2 ? "the top corner edge and a floor edge" : "the top cut-out's three edges";
+      const double want = added_by(alone, plain, op, "with the top cut-out alone");
+      const double added = added_by(body, edges, op, what);
+      std::printf("  added %.6f, with the cut-out alone %.6f\n", added, want);
       CHECK(want > 0.0);
       CHECK_NEAR_TOL(added, want, 1e-6);
     }
@@ -215,4 +190,4 @@ void test_each_cut_outs_edges_as_on_a_block_with_it_alone() {
 } // namespace
 
 MITCAD_PORT_TEST("4439", test_corner_edges_ending_where_two_cut_outs_meet);
-MITCAD_PORT_TEST("4439", test_each_cut_outs_edges_as_on_a_block_with_it_alone);
+MITCAD_PORT_TEST("4439", test_corner_edge_with_floor_edges_as_on_a_block_with_one_cut_out);

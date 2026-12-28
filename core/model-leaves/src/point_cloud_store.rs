@@ -1157,17 +1157,11 @@ impl StoreReader {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn dir(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("mitcad-point-store-{name}-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        dir
-    }
+    use crate::testing::TempFolder;
 
     #[test]
     fn a_file_keeps_every_point_and_colour_in_chunks() {
-        let dir = dir("round-trip");
+        let dir = TempFolder::new("point-store-round-trip");
         let mut writer = StoreWriter::create(&dir, 1000).unwrap();
         writer.set_colored(true);
         // Far from the origin: a survey's coordinates, a millimetre apart.
@@ -1248,7 +1242,7 @@ mod tests {
 
     #[test]
     fn an_unfinished_file_is_removed() {
-        let dir = dir("unfinished");
+        let dir = TempFolder::new("point-store-unfinished");
         let mut writer = StoreWriter::create(&dir, 10).unwrap();
         writer.push([1.0, 2.0, 3.0], None).unwrap();
         let partial = dir.join(format!("{}.{EXTENSION}.partial", writer.id()));
@@ -1264,25 +1258,35 @@ mod tests {
 
     #[test]
     fn a_damaged_file_is_refused() {
-        let dir = dir("damaged");
+        let dir = TempFolder::new("point-store-damaged");
         let mut writer = StoreWriter::create(&dir, 10).unwrap();
         for i in 0..100 {
             writer.push([f64::from(i), 0.0, 0.0], None).unwrap();
         }
         let stored = writer.finish().unwrap();
         let path = locate(&stored).unwrap();
-        let mut bytes = fs::read(&path).unwrap();
-        bytes.truncate(bytes.len() - 1);
-        let cut = dir.join("cut.mcpoints");
-        fs::write(&cut, &bytes).unwrap();
-        assert!(StoreReader::open(&cut).is_err());
-        fs::write(&cut, b"not a point data file at all, but long enough to have a header of 128 bytes ........................................").unwrap();
-        assert!(StoreReader::open(&cut).is_err());
+        let bytes = fs::read(&path).unwrap();
+        let other = dir.join("other.mcpoints");
+        let refused = |bytes: &[u8]| {
+            fs::write(&other, bytes).unwrap();
+            match StoreReader::open(&other) {
+                Ok(_) => panic!("a wrong file was opened"),
+                Err(error) => error.to_string(),
+            }
+        };
+        // One byte short.
+        let error = refused(&bytes[..bytes.len() - 1]);
+        assert!(error.contains("is damaged"), "{error}");
+        // Whole, but by its first bytes another kind of file.
+        let mut foreign = bytes.clone();
+        foreign[..8].copy_from_slice(b"FOREIGN!");
+        let error = refused(&foreign);
+        assert!(error.contains("is no point data file"), "{error}");
     }
 
     #[test]
     fn a_file_is_placed_beside_its_design_and_found_there() {
-        let dir = dir("beside");
+        let dir = TempFolder::new("point-store-beside");
         let mut writer = StoreWriter::create(&dir.join("cache"), 10).unwrap();
         for i in 0..10 {
             writer.push([f64::from(i), 1.0, 2.0], None).unwrap();

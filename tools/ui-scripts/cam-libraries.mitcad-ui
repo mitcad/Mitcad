@@ -1,0 +1,194 @@
+# SPDX-License-Identifier: MIT
+# The CNC Libraries window (mitcad#7226, app/command-notes/cnc-libraries.md)
+# on the design of cam-libraries.json, saved in a project whose library is
+# empty; My library has one item of each kind. Shared by
+# tools/ui-cam-libraries-test.sh (Linux, light and dark),
+# tools/ui-windows-cam-libraries-test.ps1 and
+# tools/ui-macos-cam-libraries-test.sh. Pictures of every tab go to
+# ${MITCAD_TEST_WORK}.
+#
+#   1. Tools: the design's copy of Shop Router, T1 with two changed values;
+#      Changed only; the arrow beside Stick-Out gives the library's back,
+#      Reset All the rest.
+#   2. Machines: the library's copied to This project; its holder comes
+#      along; the user's one says that the project's is used.
+#   3. Holders: the project's duplicated, named and deleted; a delete of one
+#      a tool names says who uses it.
+#   4. Fixtures and Templates copied to This project.
+#   5. Cutting Data: This project's table has My library's number, takes one
+#      of its own and says from where each is.
+#   6. Undone: Reset All, a step of the design.
+set scheme ${MITCAD_TEST_COLOR_SCHEME}
+expect-ever 'View area'
+wait-idle
+window-resize 1280 860
+focus-main
+
+# 1. Tools: the design's copy, marked.
+mark
+command tools.cam_tool_library
+focus-dialog '^CNC Libraries$'
+wait-log '^CAM libraries opened on tools$'
+wait-log '^CNC Tools groups: This design 1 [|] This project 0 [|] My library 2 [|] Built-in [0-9]+$'
+wait-log '^CNC Tools selected: Shop Router [(]design[)]$'
+wait-log '^CNC Tools changed copies: Shop Router 1$'
+wait-log '^CNC Tools changed values: T1 2$'
+expect-widget-property camToolValue_diameter text '8 mm'
+expect-widget-property camToolReset_diameter visible true
+expect-widget-property camToolReset_length visible true
+expect-widget-property settingsResetAll visible true
+wait-idle
+screenshot-dialog ${MITCAD_TEST_WORK}/cam-libraries-${scheme}-tools.png
+mark
+focus-widget settingsChangedOnly
+key space
+wait-log '^CNC Tools changed only: on$'
+expect-widget-property camToolValue_diameter visible true
+# A nonbreaking space (U+00A0) joins a number and its unit.
+expect-widget-property camToolNote_diameter text 'My library: 6 mm'
+expect-widget-property camToolNote_length text 'My library: 30 mm'
+wait-idle
+screenshot-dialog ${MITCAD_TEST_WORK}/cam-libraries-${scheme}-changed-only.png
+mark
+button '.*' camToolReset_length
+wait-log '^CNC Tools reset: T1 length$'
+wait-log '^CNC Tools changed values: T1 1$'
+mark
+button '.*' settingsResetAll
+wait-log '^CNC Tools reset: T1 all$'
+wait-log '^CNC Tools changed values: none$'
+wait-log '^CNC Tools changed copies: none$'
+mark
+focus-widget settingsChangedOnly
+key space
+wait-log '^CNC Tools changed only: off$'
+expect-widget-property camToolValue_diameter text '6 mm'
+# The tool library of My library, in the same list.
+mark
+focus-widget camToolsSearch
+type 'Shop Tools'
+wait-log '^CNC Tools groups: This design 0 [|] This project 0 [|] My library 1 [|] Built-in 0$'
+click-row camToolLibraryTree 2/0/0
+wait-log '^CNC Tools selected: Shop Tools [(]user[)]$'
+button '.*' camToolsCopyTo
+wait-log '^CNC Tools copied to project: Shop Tools$'
+wait-log '^CNC Tools groups: This design 0 [|] This project 1 [|] My library 1 [|] Built-in 0$'
+
+# 2. Machines.
+mark
+focus-widget camLibrariesTabs
+key Right
+wait-log '^CAM libraries tab: machines$'
+wait-log '^CNC Machines groups: This design 1 [|] This project 0 [|] My library 1 [|] Built-in [0-9]+$'
+wait-log '^CNC Machines selected: Shop Router [(]design[)]$'
+mark
+click-row camMachineList 2/0
+wait-log '^CNC Machines selected: Shop Router [(]user[)]$'
+button '.*' camMachinesCopyTo
+popup 'This project'
+wait-log '^CNC Machines copied to project: Shop Router$'
+wait-log '^CNC Machines: Copied Shop Router to This project[.] Copied with it: Shop ER16[.]$'
+wait-log '^CNC Machines groups: This design 1 [|] This project 1 [|] My library 1 [|] Built-in [0-9]+$'
+wait-idle
+screenshot-dialog ${MITCAD_TEST_WORK}/cam-libraries-${scheme}-machines.png
+mark
+click-row camMachineList 2/0
+wait-log '^CNC Machines editing: Editing: My library .*This project.s own of the name is the one its designs use[.]$'
+
+# 3. Holders.
+mark
+focus-widget camLibrariesTabs
+key Right
+wait-log '^CAM libraries tab: holders$'
+wait-log '^CNC Holders groups: This design 1 [|] This project 1 [|] My library 1 [|] Built-in [0-9]+$'
+mark
+click-row camHolderTree 1/0
+wait-log '^CNC Holders selected: Shop ER16 [(]project[)]$'
+wait-log '^CAM libraries holder shown: Shop ER16$'
+wait-idle
+screenshot-dialog ${MITCAD_TEST_WORK}/cam-libraries-${scheme}-holders.png
+mark
+button '.*' camHoldersDelete
+wait-log '^CNC Holders delete: Delete Shop ER16 from this project.s library[?].* Used by T2 4 mm flat on Shop Router[.]$'
+focus-dialog '^Delete Shop ER16 from this project.s library[?]'
+button '^Cancel$'
+wait-log '^CNC Holders delete cancelled$'
+mark
+focus-dialog '^CNC Libraries$'
+button '.*' camHoldersDuplicate
+wait-log '^CNC Holders duplicated as: Shop ER16 [(]2[)]$'
+wait-log '^CNC Holders groups: This design 1 [|] This project 2 [|] My library 1 '
+mark
+focus-widget camHoldersName
+key ctrl+a
+type 'Slim chuck'
+key Return
+wait-log '^CNC Holders renamed: Shop ER16 [(]2[)] to Slim chuck$'
+mark
+button '.*' camHoldersDelete
+focus-dialog '^Delete Slim chuck from this project.s library[?]'
+button '^Delete$'
+wait-log '^CNC Holders deleted: Slim chuck [(]project[)]$'
+wait-log '^CNC Holders groups: This design 1 [|] This project 1 [|] My library 1 '
+
+# 4. Fixtures and templates.
+mark
+focus-dialog '^CNC Libraries$'
+focus-widget camLibrariesTabs
+key Right
+wait-log '^CAM libraries tab: fixtures$'
+wait-log '^CNC Fixtures selected: Vise [(]user[)]$'
+button '.*' camFixturesCopyTo
+wait-log '^CNC Fixtures copied to project: Vise$'
+wait-log '^CNC Fixtures groups: This project 1 [|] My library 1$'
+wait-log '^CAM libraries fixture shown: Vise, 1 bodies$'
+wait-idle
+screenshot-dialog ${MITCAD_TEST_WORK}/cam-libraries-${scheme}-fixtures.png
+mark
+focus-widget camLibrariesTabs
+key Right
+wait-log '^CAM libraries tab: templates$'
+wait-log '^CNC Templates selected: Face it [(]user[)]$'
+button '.*' camTemplatesCopyTo
+wait-log '^CNC Templates copied to project: Face it$'
+wait-log '^CAM libraries template shown: Face it, 1 operations, 1 tools$'
+wait-idle
+screenshot-dialog ${MITCAD_TEST_WORK}/cam-libraries-${scheme}-templates.png
+
+# 5. Cutting data: number by number.
+mark
+focus-widget camLibrariesTabs
+key Right
+wait-log '^CAM libraries tab: cutting data$'
+wait-log '^CNC Cutting Data groups: This project 2 [|] My library 2 [|] Built-in 1$'
+wait-log '^CAM cutting data shown: project mill_materials, 2 materials, 0 of its own, 1 from user$'
+# The project's own hint: the tests that run this script look for its
+# sentence in the log (a step does not see the driver's own lines).
+capture-widget-property cuttingDataHint camCuttingDataHint text
+mark
+focus-widget camCuttingDataTable
+key ctrl+Home
+key Right
+key F2
+key ctrl+a
+type '111'
+key Return
+wait-log '^CAM cutting data shown: project mill_materials, 2 materials, 1 of its own, 1 from user$'
+button '.*' camCuttingDataSave
+wait-log '^CAM cutting data saved: version 1, project$'
+wait-idle
+screenshot-dialog ${MITCAD_TEST_WORK}/cam-libraries-${scheme}-cutting-data.png
+key Escape
+wait-log '^CAM tool library closed$'
+
+# 6. What was given back in the design is undone as any step.
+focus-main
+mark
+command edit.undo
+wait-idle
+command tools.cam_tool_library
+focus-dialog '^CNC Libraries$'
+wait-log '^CNC Tools changed values: T1 1$'
+key Escape
+wait-log '^CAM tool library closed$'
+expect-never 'TestDriver: FAIL|CNC [A-Za-z ]+: [a-z_]+ refused: '

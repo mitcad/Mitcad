@@ -182,15 +182,20 @@ shot shaded
 # (off its edge), below the orientation cube's corner and above the
 # version watermark (at the view's lower right, not in the image: with
 # the taller top bar of mitcad#2082 the view is shorter and the frame
-# reaches down beside it).
-read -r _ _ vx vy _ _ <<< "$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)"
-top=$((fy + 3 > vy + 200 ? fy + 3 : vy + 200))
-bottom=$((fy + fh - 3))
+# reaches down beside it), and in the room no card covers (ui_free_area,
+# mitcad#5991: the cards' pixels would count as the block's), whose top
+# corner the cube sits in.
+read -r ax ay aw ah <<< "$(ui_free_area)"
+[ -n "$ah" ] || ui_fail "the app did not log its view area"
+top=$((fy + 3 > ay + 200 ? fy + 3 : ay + 200))
+bottom=$((fy + fh - 3 < ay + ah - 10 ? fy + fh - 3 : ay + ah - 10))
+left=$((fx + 3 > ax + 10 ? fx + 3 : ax + 10))
+right=$((fx + fw - 3 < ax + aw - 10 ? fx + fw - 3 : ax + aw - 10))
 # The watermark's last place, "box x,y wxh" in the window, unless hidden since.
 wy=$(grep -E "^Version watermark ('.*' at |hidden)" "$UI_LOG" | tail -1 |
   sed -nE 's/.*: box -?[0-9]+,(-?[0-9]+) [0-9]+x[0-9]+, view .*/\1/p')
 [ -n "$wy" ] && [ $((wy - 4)) -lt "$bottom" ] && bottom=$((wy - 4))
-json=$(python3 "$STATS" --image-silhouette "$WORK/shaded.xwd" $((X + fx + 3)) $((Y + top)) $((fw - 6)) \
+json=$(python3 "$STATS" --image-silhouette "$WORK/shaded.xwd" $((X + left)) $((Y + top)) $((right - left)) \
   $((bottom - top)) "$WORK/render.png" $((X + fx)) $((Y + fy)) "$fw" "$fh")
 echo "     image against the shaded view: $json"
 python3 -c '

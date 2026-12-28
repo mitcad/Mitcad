@@ -189,9 +189,9 @@ fn an_occurrence_folder_is_set_renamed_cleared_saved_and_undone() {
         listed(&doc),
         pairs(&[("Rail:1", ""), ("Post:1", ""), ("Panel:1", "")])
     );
-    // The commands recomputed nothing; each undo recomputes the state it
-    // restores, as every undo does (`Document::step`).
-    assert_eq!(doc.recompute_count(), before.2 + 5);
+    // The commands recomputed nothing, and neither did their undo: no
+    // evaluation reads the folders (mitcad#7018).
+    assert_eq!(doc.recompute_count(), before.2);
 }
 
 #[test]

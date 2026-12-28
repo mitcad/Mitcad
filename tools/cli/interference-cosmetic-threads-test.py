@@ -101,14 +101,21 @@ class Runner:
 
     def ask(self, name, steps, request, design=None):
         """The answer of `request` after `steps`, saved as `design`."""
-        self.write(f"{name}.json", steps)
-        self.write(f"{name}-query.json", request)
-        args = ["run", f"{name}.json", "--query", f"{name}-query.json", f"{name}-answer.json"]
+        return self.ask_all(name, steps, [request], design)[0]
+
+    def ask_all(self, name, steps, requests, design=None):
+        """The answers of `requests` after `steps`, all in one run."""
+        args = ["run", self.write(f"{name}.json", steps)]
+        for i, request in enumerate(requests):
+            args += ["--query", self.write(f"{name}-query{i}.json", request), f"{name}-answer{i}.json"]
         if design:
             args += ["--save", design]
         self.call(args, name)
-        with open(os.path.join(self.work, f"{name}-answer.json"), encoding="utf-8") as f:
-            return json.load(f)
+        answers = []
+        for i in range(len(requests)):
+            with open(os.path.join(self.work, f"{name}-answer{i}.json"), encoding="utf-8") as f:
+                answers.append(json.load(f))
+        return answers
 
 
 def check(name, condition, told):
@@ -263,12 +270,41 @@ def linked_rods(run):
     print("ok   both kept checks, opened again with the linked rod")
 
 
+def placed_rod(run):
+    """The rod in the one component of its design, which the design's root
+    places away from its origin and turned, with a construction plane shown,
+    so that it comes in with it: linked and as a copy (mitcad#7255). An
+    insert moves the component from where the root places it: here back to
+    the origin and 15 mm down, into the hole."""
+    away, angle = [30.0, -12.0, 8.0], math.radians(70.0)
+    placed = {"translation": away, "rotation": {"axis": [0, 1, 0], "angle": angle}}
+    back = turned(-angle, [-v for v in away])
+    into = {"translation": [back[0], back[1], back[2] - 15.0], "rotation": {"axis": [0, 1, 0], "angle": -angle}}
+    steps = [{"cmd": "create_component", "name": "Rod", "transform": placed},
+             add("F1", {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 10, "height": 20,
+                        "operation": "new_body"}),
+             add("F2", thread("F1")),
+             add("F3", {"type": "construction_plane",
+                        "definition": {"type": "offset", "plane": "xy", "distance": 7}})]
+    run.write("placed-rod.json", steps)
+    run.call(["run", "placed-rod.json", "--save", "placed-rod.mitcad"], "the placed rod")
+    for name, link in (("linked", True), ("inserted", False)):
+        name = f"placed rod {name}"
+        insert = {"cmd": "insert_component", "path": "placed-rod.mitcad", "link": link, "transform": into}
+        answer = run.ask(name.replace(" ", "-"), plate() + [insert], {"query": "interference"})
+        check(name, len(answer["pairs"]) == 1 and "uncomputed" not in answer, answer)
+        pair = answer["pairs"][0]
+        check(name, pair["kind"] == "thread" and texts(pair) == MATCH and "diagnostics" not in pair, pair)
+        check(name, close(pair["volume"], 5 * RING) and close(pair["excused_volume"], 5 * RING), pair)
+        print(f"ok   {name}: a threaded joint")
+
+
 def copied_rods(run):
     """The rod in one hole of a plate with several, taken into the plate's
     component and copied into the others by a pattern, by a mirror and by a
     mirror of the pattern's copies (mitcad#6615): a linked rod, one linked
     with options and an inserted one alike. The joints, and what is left
-    where a copy was changed after."""
+    where a copy was changed after. And copied at another size (mitcad#7033)."""
     upright = [{"cmd": "add_parameter", "name": "Length", "value": "30 mm"},
                add("F1", {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 10, "height": "Length",
                           "operation": "new_body"}),
@@ -299,7 +335,9 @@ def copied_rods(run):
 
     def joints(name, steps, count):
         """The pairs of the plate and each rod, by the rod's id."""
-        answer = run.ask(name.replace(" ", "-"), steps, {"query": "interference"})
+        return paired(name, run.ask(name.replace(" ", "-"), steps, {"query": "interference"}), count)
+
+    def paired(name, answer, count):
         found = {}
         for pair in answer["pairs"]:
             check(name, "F1.b0" in (pair["a"], pair["b"]), pair)
@@ -312,16 +350,63 @@ def copied_rods(run):
               close(pair["excused_volume"], volume) and close(pair["remaining_volume"], 0.0) and
               texts(pair) == MATCH and "diagnostics" not in pair, pair)
 
+    def scaled_copies(way, steps, uid):
+        """The rod copied at 90 % into the hole tapped M9x1.25, and at a size
+        no thread has into the plate beside it: each copy's pair, and the
+        sizes of the threads drawn on it."""
+        # About its middle, 5 mm below the plate: 4 mm of it are in the hole.
+        ninety = along_x(uid)
+        ninety["def"]["direction1"]["size_step"] = 90
+        minor = (9 - 1.25 * math.sin(math.radians(60.0)) * 1.25) / 2
+        joint = 4 * math.pi * (4.5**2 - minor**2)
+        # About the origin: 0.9 mm across, 0.45 mm of it in the plate.
+        least = along_x(uid)
+        least["def"].update({"scale": 0.09, "scale_center": {"type": "origin"}})
+        overlap = 0.45 * math.pi * 0.45**2
+        # (The query the view reads the threads of linked bodies with.)
+        listed = {"query": "threads"} if way == "inserted" else {"query": "threads", "linked": True}
+        results = []
+        for name, copy, volume, kind, threaded in (
+                (f"{way} rod scaled", ninety, joint, "thread",
+                 [("matching", "M9x1.25 6H", "M9x1.25 6g", None)]),
+                (f"{way} rod too small", least, overlap, "solid", [])):
+            answer, threads = run.ask_all(name.replace(" ", "-"), steps + [copy], [{"query": "interference"}, listed])
+            found = paired(name, answer, 2)
+            whole(name, found[uid])
+            (small,) = set(found) - {uid}
+            pair = found[small]
+            excused = volume if threaded else 0.0
+            check(name, pair["kind"] == kind and texts(pair) == threaded and close(pair["volume"], volume) and
+                  close(pair["excused_volume"], excused) and close(pair["remaining_volume"], volume - excused), pair)
+            notes = pair.get("diagnostics", [])
+            check(name, len(notes) == (0 if threaded else 1) and
+                  all(note.startswith("Threads were not compared") for note in notes), pair)
+            drawn = [t for t in threads if t["body"] == small]
+            check(name, len(drawn) == len(threaded), drawn)
+            results.append((pair, [[t["designation"], t["class"], t["major_diameter"], t["pitch"],
+                                    round(t["radius"], 6), round(math.dist(t["start"], t["end"]), 6)]
+                                   for t in drawn]))
+        check(way, results[0][1] == [["M9x1.25", "6g", 9, 1.25, 4.5, 18]], results[0][1])
+        print(f"ok   {way} rod: a copy at 90 % joined at its size, one too small for any left as it is")
+        return results
+
     two, four = [(-10, 0), (10, 0)], [(x, y) for x in (-10, 10) for y in (-10, 10)]
     ways = {"inserted": {"path": "upright.mitcad", "link": False},
             "linked": {"path": "upright.mitcad", "link": True},
             "options": {"path": "options.mitcad", "link": True, "parameters": {"Length": "20 mm"}}}
     linked = None
+    scaled = {}
+    # The second hole, tapped for a rod of 9 mm.
+    m9 = feature({"type": "hole", "diameter": 7.6, "extent": {"type": "through_all"},
+                  "placement": {"type": "face", "body": "F1.b0", "face": "F1:top", "points": [[10, 0, 5]]},
+                  "thread": {"designation": "M9x1.25", "class": "6H"}})
     for way, of in ways.items():
-        def taken_in(points):
-            """The plate with the rod in its first hole, and the rod's id."""
+        def taken_in(points, more=()):
+            """The plate, with the features `more`, and the rod in its first
+            hole; and the rod's id."""
             x, y = points[0]
-            steps = holed(points) + [{"cmd": "insert_component", **of, "transform": {"translation": [x, y, -15]}}]
+            steps = holed(points) + list(more) + [
+                {"cmd": "insert_component", **of, "transform": {"translation": [x, y, -15]}}]
             (uid,) = joints(f"{way} rod alone", steps, 1)
             return steps + [{"cmd": "transfer_bodies", "bodies": [uid], "destination": {"component": "C0"}}], uid
 
@@ -343,6 +428,15 @@ def copied_rods(run):
         for pair in joints(f"{way} rods in a row mirrored", steps + [across("xz", [uid, other])], 4).values():
             whole(f"{way} rods in a row mirrored", pair)
         print(f"ok   {way} rod: patterned, mirrored, and the copies mirrored: all threaded joints")
+        scaled[way] = scaled_copies(way, *taken_in(two[:1], [m9]))
+    for way in ("linked", "options"):
+        for (small, small_drawn), (own, own_drawn) in zip(scaled[way], scaled["inserted"]):
+            check(f"{way} rod scaled", small["kind"] == own["kind"] and texts(small) == texts(own) and
+                  small.get("diagnostics") == own.get("diagnostics") and
+                  all(close(small[key], own[key]) for key in ("volume", "excused_volume", "remaining_volume")),
+                  (small, own))
+            check(f"{way} rod scaled, drawn", small_drawn == own_drawn, (small_drawn, own_drawn))
+    print("ok   scaled copies: the linked rods' as the inserted one's")
 
     steps, uid, copy = linked
 
@@ -367,6 +461,83 @@ def copied_rods(run):
     check("copy turned down", len(notes) == 1 and notes[0].startswith("Threads were not compared") and
           copy not in notes[0], pair)
     print("ok   a linked rod's copy cut shorter, and one without its threaded face")
+
+
+def joined_rods(run):
+    """The linked rod and the one made with options, 20 mm long, joined beside
+    the plate to a head that takes 2 mm of it, moved into the plate's hole and
+    scaled by 1.2 there (mitcad#7418): an M12x1.75 as long as what is left of
+    its face, a threaded joint with the hole tapped so."""
+    minor = (12.0 - 1.25 * math.sin(math.radians(60.0)) * 1.75) / 2.0
+    volume = 5 * math.pi * (6.0**2 - minor**2)
+    tapped = plate()
+    tapped[1]["def"].update({"diameter": 10.2, "thread": {"designation": "M12x1.75", "class": "6H"}})
+    ways = {"linked": {"path": "upright.mitcad"},
+            "options": {"path": "options.mitcad", "parameters": {"Length": "20 mm"}}}
+    for way, of in ways.items():
+        name = f"{way}-rod-joined"
+        steps = tapped + [{"cmd": "insert_component", "link": True, **of, "transform": {"translation": [40, 0, -20]}}]
+        (rod_uid,) = {b["uid"] for b in run.ask(f"{name}-bodies", steps, {"query": "bodies"})} - {"F1.b0"}
+        head = {"type": "fixed", "origin": [0, 0, -25], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}
+        steps += [{"cmd": "transfer_bodies", "bodies": [rod_uid], "destination": {"component": "C0"}},
+                  add("F20", {"type": "cylinder", "plane": head, "center": [40, 0], "diameter": 16, "height": 7,
+                              "operation": "new_body"}),
+                  add("F21", {"type": "combine", "target": "F20.b0", "tools": [rod_uid], "operation": "join"}),
+                  add("F22", {"type": "move", "bodies": ["F20.b0"],
+                              "transform": {"type": "translate_xyz", "x": -40, "y": 0, "z": 10}}),
+                  add("F23", {"type": "scale", "bodies": ["F20.b0"],
+                              "point": {"type": "fixed", "point": [0, 0, 0]},
+                              "scale": {"type": "uniform", "factor": 1.2}})]
+        answer, drawn = run.ask_all(name, steps, [{"query": "interference"}, {"query": "threads", "linked": True}])
+        check(name, len(answer["pairs"]) == 1 and "uncomputed" not in answer, answer)
+        (pair,) = answer["pairs"]
+        check(name, {pair["a"], pair["b"]} == {"F1.b0", "F20.b0"} and pair["kind"] == "thread" and
+              texts(pair) == [("matching", "M12x1.75 6H", "M12x1.75 6g", None)] and "diagnostics" not in pair and
+              close(pair["volume"], volume) and close(pair["excused_volume"], volume), pair)
+        check(name, len(drawn) == 1 and drawn[0]["body"] == "F20.b0" and close(drawn[0]["radius"], 6.0), drawn)
+        ends = sorted([drawn[0]["start"], drawn[0]["end"]], key=lambda point: point[2])
+        check(name, all(math.dist(end, [0, 0, z]) < CLOSE for end, z in zip(ends, (-9.6, 12.0))), drawn)
+        print(f"ok   {way} rod: joined to a head, moved and scaled: a threaded joint at its size there")
+
+
+def own_joined_rod(run):
+    """The design's own rod in the same way (mitcad#7420), threaded all along
+    and on 15 mm from its low end, of which the head takes 2: the thread is
+    listed on the joined body from where the head ends, and the part ends
+    where it did, also where the head is joined into the rod."""
+    minor = (12.0 - 1.25 * math.sin(math.radians(60.0)) * 1.75) / 2.0
+    volume = 5 * math.pi * (6.0**2 - minor**2)
+    tapped = plate()
+    tapped[1]["def"].update({"diameter": 10.2, "thread": {"designation": "M12x1.75", "class": "6H"}})
+    head = {"type": "fixed", "origin": [0, 0, -25], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}
+
+    def joined(target, tool):
+        return [add("F20", {"type": "cylinder", "plane": head, "center": [40, 0], "diameter": 16, "height": 7,
+                            "operation": "new_body"}),
+                add("F21", {"type": "combine", "target": target, "tools": [tool], "operation": "join"}),
+                add("F22", {"type": "move", "bodies": [target],
+                            "transform": {"type": "translate_xyz", "x": -40, "y": 0, "z": 10}}),
+                add("F23", {"type": "scale", "bodies": [target],
+                            "point": {"type": "fixed", "point": [0, 0, 0]},
+                            "scale": {"type": "uniform", "factor": 1.2}})]
+
+    low = {"length": 15, "location": "low_end"}
+    for name, part, high, body, tool in (("own-rod-joined", {}, 12.0, "F20.b0", "F3.b0"),
+                                         ("own-rod-part-joined", low, 6.0, "F20.b0", "F3.b0"),
+                                         ("head-joined-into-own-rod-part", low, 6.0, "F3.b0", "F20.b0")):
+        steps = tapped + rod(origin=[40, 0, -20], **part) + joined(body, tool)
+        answer, listed = run.ask_all(name, steps, [{"query": "interference"}, {"query": "threads"}])
+        check(name, len(answer["pairs"]) == 1 and "uncomputed" not in answer, answer)
+        (pair,) = answer["pairs"]
+        check(name, {pair["a"], pair["b"]} == {"F1.b0", body} and pair["kind"] == "thread" and
+              texts(pair) == [("matching", "M12x1.75 6H", "M12x1.75 6g", None)] and "diagnostics" not in pair and
+              close(pair["volume"], volume) and close(pair["excused_volume"], volume), pair)
+        outside = [t for t in listed if not t["internal"]]
+        check(name, len(outside) == 1 and outside[0]["body"] == body and outside[0]["feature"] == "F4" and
+              outside[0]["designation"] == "M12x1.75" and close(outside[0]["radius"], 6.0), listed)
+        ends = sorted([outside[0]["start"], outside[0]["end"]], key=lambda point: point[2])
+        check(name, all(math.dist(end, [0, 0, z]) < CLOSE for end, z in zip(ends, (-9.6, high))), outside)
+        print(f"ok   {name}: the design's own thread on the joined body, a threaded joint at its size there")
 
 
 def unresolved_thread(run):
@@ -474,7 +645,10 @@ def main():
     threads_off_the_line(run)
     blind_holes(run)
     linked_rods(run)
+    placed_rod(run)
     copied_rods(run)
+    joined_rods(run)
+    own_joined_rod(run)
     unresolved_thread(run)
     plain_bodies(run)
     moved_rods(run)

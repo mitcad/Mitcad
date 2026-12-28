@@ -21,6 +21,14 @@ own Reynolds number.
 - `lattice`: the matrix, factorised once. Its legs trail along the aircraft's
   axis, so speeds, angles, turning rates, twist and deflections are only other
   sums of the same solutions. Induced drag is taken far behind the aircraft.
+  In a sideslip the vortices along the chords carry a force, and the wake goes
+  to the side with the air (NACA Report 1269): so a wing's lift rolls it also
+  without dihedral.
+- `junction`: where a fin stands on a tailplane or a wing, both begin their
+  strips anew and share one point, and the vortices of the two act on each
+  other in full. A vortex that only passes another surface has a core of half
+  its strip's width. A fin that ends farther from the tailplane's line than a
+  tenth of the tailplane's chord counts as one that stands free.
 - A swept strip's section works in the air across its quarter-chord line: its
   lift and its own moment are `cos²` of the sweep times the section's. That
   air meets a chord shorter by `cos` and the same heights, so a section cut
@@ -30,15 +38,15 @@ own Reynolds number.
   gives is one of the section across the sweep.
 - `coupling`: one unknown turn for each strip (Mukherjee and Gopalarathnam,
   2006), found by Newton's method, with a smoothing term past stall.
-- `fuselage`: friction drag, the turning moment of a slender body, the drag of
-  the flow across it.
+- `fuselage`: friction drag, the drag of a cut-off tail's base (Hoerner), the
+  turning moment of a slender body, the drag of the flow across it.
 - `aircraft`: forces of a state, trim, the highest lift, the stall speed.
 - `results`: everything above as one result, with its limits and warnings in
   words, and what the test flight (mitcad#6077) takes: strips, controls, mass
   and `influence`, the velocity at each strip by a unit vortex on each strip.
 - `live`: a solved aircraft at any angle, sideslip, speed and deflection from
   the matrix its solve left (mitcad#6077), for numbers that follow a slider:
-  below a million multiplications near the solved flight, at most about six
+  about a million multiplications near the solved flight, at most about nine
   farther off, where it goes there in parts. Refused in words outside the
   range the curves by angle cover, 15° of sideslip, 25° of deflection, a
   Reynolds number of 20,000 and 0.3 times the speed of sound.
@@ -67,6 +75,9 @@ need no edge at a hinge.
 | Induced drag of the lifting line series' circulation, five wings | exact | −0.1 % |
 | Lift slope against the lifting line, aspect ratio 100 | 6.082 | 6.057 |
 | Swept wing, 45°, aspect ratio 5, the textbook's own panels (Bertin and Smith) | 3.443 | 3.444 |
+| Fin on a tailplane of about three times its height, lift slope (own lattice, refined) | 2.98 | 2.98 |
+| Roll by sideslip of a flat wing, aspect ratio 8, by its lift (NACA Report 1269; own lattice) | −0.044; −0.055 | −0.053 |
+| The same with 5° of dihedral at a lift of 0.4 (own lattice) | −0.096 | −0.095 |
 | NACA 4415 wing, aspect ratio 12, Reynolds number 250,000 (SERI/STR-217-2559): highest lift | 1.39 | 1.36 |
 | The same, lift slope per degree | 0.081 | 0.074 |
 | Aspect ratio 6: highest lift | 1.18 | 1.31 |
@@ -125,7 +136,9 @@ No measurement of a whole small aircraft with its neutral point was found. Wing
 and tail are held to the textbooks' two-surface formula within 5 % of the chord.
 
 These numbers were computed with a separate calculation of the same equations;
-`tests/aero/` holds the crate to them.
+`tests/aero/` holds the crate to them, but for the series' induced drag, the
+wing of aspect ratio 6 and the seven wings by the model, which were compared
+once.
 
 ## Limits
 
@@ -136,6 +149,11 @@ a lattice on its bent surface, worked out apart, gave 0.08 to 0.12. So a study
 of a wing swept by more than 15° without a tailplane says that the real one
 flies faster or needs its elevator turned up. No measured swept tailless
 aircraft was compared.
+
+A control surface's shares of lift are those of a sealed hinge. With an open gap
+of 1 % of the chord 76 % of its lift was left on a NACA 0009 with a plain flap of
+30 % of the chord (Sears, "Wind-Tunnel Investigation of Control-Surface
+Characteristics I", NACA, 1941); a smaller gap loses less.
 
 `results::LIMITS` goes with every result: rigid fixed-wing models in air below
 Mach 0.3 up to the first stall. A warning below a Reynolds number of 60,000 of

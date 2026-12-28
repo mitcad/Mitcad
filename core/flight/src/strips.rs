@@ -12,6 +12,18 @@
 //! the lifting line's nonlinear solution, or, with the part of [`Influence`]
 //! that only the sections' angles see, on a vortex lattice's.
 //!
+//! **Turning.** Where the aircraft turns, the air's angle changes along a
+//! strip's chord as if its section were bent (Katz and Plotkin, "Low-Speed
+//! Aerodynamics", 2nd ed., chapter 5): the lift follows the angle at three
+//! quarters of the chord, and the section has a moment `−π/8 c ω / V` of its
+//! own about its quarter chord. On a wing without a tail that is most of the
+//! pitch damping.
+//!
+//! **Sideslip.** Air from the side meets the vortices along the chords, and
+//! the wake goes with it to the side: so a wing's lift rolls it also without
+//! dihedral (NACA Report 1269). Both come from the lattice with
+//! [`Influence::legs`] and [`Influence::aside`].
+//!
 //! **Lag.** The induced velocity follows its steady value with a first-order
 //! lag of our own: a surface's effect on itself within half a chord's way,
 //! another surface's effect in the time the air travels between them. The
@@ -32,6 +44,8 @@
 //! stays below `1 + μ k²`, that is when `μ` is above `g² / 64`. The term has a length (about a third
 //! of a chord for a sharp stall), not a number of strips, so it does not
 //! grow with the refinement and leaves a dropping wing alone.
+
+use std::f64::consts::PI;
 
 use mitcad_airfoil::{Reading, SectionData};
 use mitcad_vec3::{Vec3, add, add_scaled, cross, distance, dot, norm, scale, unit};
@@ -70,6 +84,20 @@ pub struct Influence {
     /// angle sees: what a surface with a chord does over a lifting line.
     /// Empty: none.
     pub beside: Vec<f64>,
+    /// What comes to `beside` as the wake turns to the right, by the tangent
+    /// of the turn. Empty: none.
+    pub aside: Vec<f64>,
+    /// Each strip's vortices along its chords, from its quarter-chord line's
+    /// left and right ends to the trailing edge. Empty: none.
+    pub legs: Vec<[Leg; 2]>,
+}
+
+/// A vortex along a chord, straight back from `from` (body axes about the
+/// centre of mass).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Leg {
+    pub from: Vec3,
+    pub length: f64,
 }
 
 /// A strip of a surface; lengths in metres, body axes about the centre of
@@ -111,6 +139,8 @@ pub struct StripModel {
     surfaces: Vec<usize>,
     /// At strip `i` by a unit vortex on strip `j`, row by row.
     influence: Vec<Wash>,
+    aside: Vec<f64>,
+    legs: Vec<[Leg; 2]>,
     /// The way from each surface's middle to each strip, along the length of
     /// the aircraft (m), at least the strip's half chord: strip by strip.
     way: Vec<f64>,
@@ -119,6 +149,14 @@ pub struct StripModel {
     circulation: Vec<f64>,
     /// At each strip by each surface.
     induced: Vec<Wash>,
+}
+
+/// The flow the strips' equations are solved in.
+struct Around<'a> {
+    flow: &'a Flow,
+    controls: &'a Controls,
+    /// [`StripModel::influence`] with the wake where the flow takes it.
+    influence: &'a [Wash],
 }
 
 /// What a strip does in a flow.
@@ -195,10 +233,18 @@ impl StripModel {
             .iter()
             .flatten()
             .chain(&influence.beside)
+            .chain(&influence.aside)
+            .chain(influence.legs.iter().flatten().flat_map(|l| &l.from))
+            .chain(influence.legs.iter().flatten().map(|l| &l.length))
             .all(|v| v.is_finite());
-        if !fits(influence.velocity.len()) || !fits(influence.beside.len()) || !finite {
+        let fitting = fits(influence.velocity.len())
+            && fits(influence.beside.len())
+            && fits(influence.aside.len())
+            && (influence.legs.is_empty() || influence.legs.len() == n);
+        if !fitting || !finite {
             return refuse("the wing strips' influence on each other does not fit the strips");
         }
+        let (aside, legs) = (influence.aside, influence.legs);
         let influence = (0..n * n)
             .map(|k| {
                 let [x, y, z] = influence.velocity.get(k).copied().unwrap_or_default();
@@ -254,6 +300,8 @@ impl StripModel {
             bodies,
             surfaces,
             influence,
+            aside,
+            legs,
             way,
             area,
         })
@@ -267,15 +315,68 @@ impl StripModel {
         self.surfaces.len() - 1
     }
 
-    /// The air that meets each strip without any downwash.
+    /// The air that meets each strip without any downwash; what a turning
+    /// aircraft's section meets more at three quarters of its chord than at
+    /// a quarter is for its angle only.
     fn free_wind(&self, flow: &Flow) -> Vec<Wash> {
         self.strips
             .iter()
             .map(|s| {
                 let [x, y, z] = add(flow.velocity, cross(flow.turn, s.at));
-                [-x, -y, -z, 0.0]
+                // Along the aircraft, as the lattice's panels lie.
+                let back = [-0.5 * s.chord / square(s.span()).sqrt(), 0.0, 0.0];
+                let more = -dot(cross(flow.turn, back), s.up);
+                [-x, -y, -z, more]
             })
             .collect()
+    }
+
+    /// The influences with the wake turned to the side by the flow; none
+    /// where it stays straight behind.
+    fn blown(&self, flow: &Flow) -> Option<Vec<Wash>> {
+        if self.aside.is_empty() {
+            return None;
+        }
+        // The wake goes to the right where the aircraft goes to the left.
+        let side: Vec<f64> = self
+            .strips
+            .iter()
+            .map(|s| {
+                let [ahead, right, _] = add(flow.velocity, cross(flow.turn, s.at));
+                if ahead > 0.0 {
+                    (-right / ahead).clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        if side.iter().all(|s| *s == 0.0) {
+            return None;
+        }
+        let mut influence = self.influence.clone();
+        for (k, (wash, aside)) in influence.iter_mut().zip(&self.aside).enumerate() {
+            wash[3] += aside * side[k % side.len()];
+        }
+        Some(influence)
+    }
+
+    /// The force and moment of the air on strip `i`'s vortices along its
+    /// chords, `ρ V × Γ`: in along the left end's, out along the right one's.
+    fn along_chords(&self, i: usize, circulation: f64, flow: &Flow) -> Load {
+        let Some(legs) = self.legs.get(i) else {
+            return Load::default();
+        };
+        legs.iter().zip([-circulation, circulation]).fold(
+            Load::default(),
+            |sum, (leg, circulation)| {
+                let back = [-leg.length, 0.0, 0.0];
+                let at = add_scaled(leg.from, back, 0.5);
+                let air = scale(add(flow.velocity, cross(flow.turn, at)), -1.0);
+                let force = scale(cross(air, back), flow.density * circulation);
+                let moment = cross(at, force);
+                sum.plus(Load { force, moment })
+            },
+        )
     }
 
     /// What strip `i` meets with the memory as it is.
@@ -345,16 +446,21 @@ impl StripModel {
         range: std::ops::Range<usize>,
         base: &[Wash],
         share: &[f64],
-        (flow, controls): (&Flow, &Controls),
+        around: &Around<'_>,
         gamma: &mut [f64],
         damping: f64,
     ) -> f64 {
         let n = self.strips.len();
+        let &Around {
+            flow,
+            controls,
+            influence,
+        } = around;
         let (from, size) = (range.start, range.len());
         let mut a = vec![0.0; size * size];
         let mut b = vec![0.0; size];
         for i in range.clone() {
-            let row = &self.influence[i * n..(i + 1) * n];
+            let row = &influence[i * n..(i + 1) * n];
             let own = range
                 .clone()
                 .fold([0.0; 4], |sum, j| plus(sum, row[j], gamma[j]));
@@ -388,13 +494,46 @@ impl StripModel {
             gamma[from + k] += damping * change;
             most = most.max(change.abs());
         }
-        let largest = gamma[range].iter().fold(1e-12_f64, |m, g| m.max(g.abs()));
+        let largest = gamma.iter().fold(1e-12_f64, |m, g| m.max(g.abs()));
         most / largest
     }
 
+    /// The circulations of the strips `range` at rest in the air `base`,
+    /// starting from those in `gamma`; false when they do not come to rest
+    /// (past stall).
+    fn rest(
+        &self,
+        range: std::ops::Range<usize>,
+        base: &[Wash],
+        around: &Around<'_>,
+        gamma: &mut [f64],
+    ) -> bool {
+        let whole = vec![1.0; self.strips.len()];
+        let mut damping = 1.0;
+        let mut before = f64::INFINITY;
+        for _ in 0..200 {
+            let left = self.improve(range.clone(), base, &whole, around, gamma, damping);
+            if !left.is_finite() {
+                gamma[range].fill(0.0);
+                return false;
+            }
+            if left < 1e-12 {
+                return true;
+            }
+            // Past stall the steps swing: shorter ones.
+            damping = if left > 0.7 * before {
+                (0.7 * damping).max(0.05)
+            } else {
+                (1.2_f64 * damping).min(1.0)
+            };
+            before = left;
+        }
+        false
+    }
+
     /// At strip `i` by the surface `s` with these circulations.
-    fn by_surface(&self, i: usize, s: usize, gamma: &[f64]) -> Wash {
-        let row = &self.influence[i * self.strips.len()..];
+    fn by_surface(&self, i: usize, s: usize, influence: &[Wash], gamma: &[f64]) -> Wash {
+        let row = &influence[i * self.strips.len()..];
         (self.surfaces[s]..self.surfaces[s + 1])
             .fold([0.0; 4], |sum, j| plus(sum, row[j], gamma[j]))
     }
@@ -439,12 +578,22 @@ impl AirModel for StripModel {
             // turn about the way across it, on an arm longer by `1 / cos`
             // than the strip's chord.
             let span = strip.span();
+            // The section's own damping, `−π/8 c ω / V` as a coefficient.
+            let turning = -PI / 16.0
+                * flow.density
+                * at.speed
+                * strip.chord
+                * area
+                * strip.chord
+                * dot(strip.across(), flow.turn);
             let moment = add_scaled(
                 cross(strip.at, force),
                 span,
-                pressure * strip.chord * c.cm / square(span),
+                (pressure * strip.chord * c.cm + turning) / square(span),
             );
             sum = sum.plus(Load { force, moment });
+            let circulation = 0.5 * at.speed * strip.chord * c.cl;
+            sum = sum.plus(self.along_chords(i, circulation, flow));
         }
         sum
     }
@@ -453,6 +602,8 @@ impl AirModel for StripModel {
         let count = self.surface_count();
         let speed = norm(flow.velocity);
         let wind = self.free_wind(flow);
+        let blown = self.blown(flow);
+        let influence = blown.as_deref().unwrap_or(&self.influence);
         let n = self.strips.len();
         // The share of the way to the steady value in this step.
         let share = |way: f64| -(-dt * speed / way).exp_m1();
@@ -468,7 +619,7 @@ impl AirModel for StripModel {
                     own[i] = share(0.5 * self.strips[i].chord);
                     base[i] = plus(base[i], d, 1.0 - own[i]);
                 } else {
-                    let target = self.by_surface(i, s, &self.circulation);
+                    let target = self.by_surface(i, s, influence, &self.circulation);
                     let next = plus(d, plus(target, d, -1.0), phi);
                     self.induced[i * count + s] = next;
                     base[i] = plus(base[i], next, 1.0);
@@ -484,12 +635,16 @@ impl AirModel for StripModel {
                 range.clone(),
                 &base,
                 &own,
-                (flow, controls),
+                &Around {
+                    flow,
+                    controls,
+                    influence,
+                },
                 &mut gamma,
                 1.0,
             );
             for i in range {
-                let target = self.by_surface(i, s, &gamma);
+                let target = self.by_surface(i, s, influence, &gamma);
                 let d = self.induced[i * count + s];
                 self.induced[i * count + s] = plus(d, plus(target, d, -1.0), own[i]);
             }
@@ -500,39 +655,58 @@ impl AirModel for StripModel {
     fn settle(&mut self, flow: &Flow, controls: &Controls) -> bool {
         let n = self.strips.len();
         let wind = self.free_wind(flow);
-        let whole = vec![1.0; n];
+        let blown = self.blown(flow);
+        let influence = blown.as_deref().unwrap_or(&self.influence);
+        let around = Around {
+            flow,
+            controls,
+            influence,
+        };
         // From a flow without downwash, so that the result does not depend
         // on what was asked before.
         let mut gamma = vec![0.0; n];
-        let mut damping = 1.0;
-        let mut before = f64::INFINITY;
-        let mut settled = false;
-        for _ in 0..200 {
-            let left = self.improve(0..n, &wind, &whole, (flow, controls), &mut gamma, damping);
-            if !left.is_finite() {
-                gamma = vec![0.0; n];
-                break;
-            }
-            if left < 1e-12 {
-                settled = true;
-                break;
-            }
-            // Past stall the steps swing: shorter ones.
-            damping = if left > 0.7 * before {
-                (0.7 * damping).max(0.05)
-            } else {
-                (1.2_f64 * damping).min(1.0)
-            };
-            before = left;
-        }
+        let settled = self.rest(0..n, &wind, &around, &mut gamma);
         let count = self.surface_count();
         for i in 0..n {
             for s in 0..count {
-                self.induced[i * count + s] = self.by_surface(i, s, &gamma);
+                self.induced[i * count + s] = self.by_surface(i, s, influence, &gamma);
             }
         }
         self.circulation = gamma;
         settled
+    }
+
+    /// Each surface's own circulations in the wash of the others as it is
+    /// remembered: a finite wing answers it with its own downwash, not with
+    /// its sections' slope.
+    fn catch_up(&mut self, flow: &Flow, controls: &Controls) {
+        let count = self.surface_count();
+        let mut base = self.free_wind(flow);
+        for (i, air) in base.iter_mut().enumerate() {
+            for s in 0..count {
+                if !(self.surfaces[s]..self.surfaces[s + 1]).contains(&i) {
+                    *air = plus(*air, self.induced[i * count + s], 1.0);
+                }
+            }
+        }
+        let blown = self.blown(flow);
+        let influence = blown.as_deref().unwrap_or(&self.influence);
+        let around = Around {
+            flow,
+            controls,
+            influence,
+        };
+        let mut gamma = self.circulation.clone();
+        for s in 0..count {
+            let range = self.surfaces[s]..self.surfaces[s + 1];
+            if !self.rest(range.clone(), &base, &around, &mut gamma) {
+                gamma[range.clone()].copy_from_slice(&self.circulation[range.clone()]);
+            }
+            for i in range {
+                self.induced[i * count + s] = self.by_surface(i, s, influence, &gamma);
+            }
+        }
+        self.circulation = gamma;
     }
 
     fn memory(&self) -> Vec<f64> {
@@ -553,8 +727,8 @@ impl AirModel for StripModel {
     }
 
     /// A surface's effect on itself is behind by a few thousandths of a
-    /// second and is left out here; what counts is the wing's downwash on
-    /// its way to the tail.
+    /// second and is left out here ([`AirModel::catch_up`] keeps it at
+    /// rest); what counts is the wing's downwash on its way to the tail.
     fn memory_lag(&self, flow: &Flow) -> Vec<f64> {
         let speed = norm(flow.velocity).max(1e-6);
         let count = self.surface_count();
@@ -594,7 +768,7 @@ impl AirModel for StripModel {
             .iter()
             .map(|s| {
                 let across = unit(s.across()).map_or(0.0, |a| a[1].abs());
-                0.25 * std::f64::consts::PI * density * s.chord * s.chord * s.width * across
+                0.25 * PI * density * s.chord * s.chord * s.width * across
             })
             .sum()
     }

@@ -7,7 +7,8 @@
 # test's log folder as <dir>, mitcad#5767). The Gridfinity designs
 # of tools/libraries/gridfinity are built into a library of the look's own
 # (tools/libraries/script_designs.py, once: kept in <dir>/library for the
-# next run), with an author and a web address (mitcad#5612), tagged and
+# next run, or in the folder the picture tests give, GRIDFINITY_REVIEW_WORK,
+# mitcad#7534), with an author and a web address (mitcad#5612), tagged and
 # fetched, and the windows and panels that mitcad#2691 and mitcad#2778 added
 # or changed are captured in the Floating and the Docked layout, in a narrow
 # and a wide main window (and dialog), on the light and the dark theme (Qt's
@@ -137,9 +138,11 @@ trap 'ui_cleanup' EXIT
 # scheme (tools/ui-theme-test.sh).
 export QT_QPA_PLATFORMTHEME=gtk3
 unset GTK_THEME MITCAD_TEST_COLOR_SCHEME
-export MITCAD_LIBRARIES_DIR=$DIR/cache
+# The library and its cache: in <dir>, or in the folder the picture tests give.
+WORK=${GRIDFINITY_REVIEW_WORK:-$DIR}
+export MITCAD_LIBRARIES_DIR=$WORK/cache
 export GIT_CONFIG_NOSYSTEM=1 PYTHONDONTWRITEBYTECODE=1
-lib=$DIR/library
+lib=$WORK/library
 # The review library's author and web address (mitcad#5612: without them
 # Insert from Library's attribution read "by unknown authors").
 author="MitCad developers"
@@ -243,11 +246,13 @@ review_variant() { [ -z "${REVIEW_VARIANTS:-}" ] || [[ " $REVIEW_VARIANTS " == *
 ui_start_display
 
 # The library: the four Gridfinity designs with every row, built once.
+built=""
 if [ ! -f "$lib/gridfinity/gridfinity-baseplate.mitcad" ]; then
+  built=1
   "$cli" library init "$lib" --id review-gridfinity --name "Gridfinity review" --license MIT --author "$author" \
     --homepage "$homepage" > /dev/null || ui_fail 'library init'
   python3 "$here/libraries/script_designs.py" --cli "$cli" --out "$lib" --designs "$here/libraries/gridfinity" \
-    --work "$DIR/designs-work" --no-render > "$DIR/designs.log" 2>&1 ||
+    --work "$WORK/designs-work" --no-render > "$DIR/designs.log" 2>&1 ||
     { cat "$DIR/designs.log"; ui_fail 'script_designs.py failed'; }
 fi
 # A library an earlier run made without an author or a web address gets
@@ -268,8 +273,9 @@ if not manifest.get("authors") or not manifest.get("homepage"):
 EOF
 # Their thumbnails, made once: Publish to Library's preview of each design
 # (mitcad#5612; an earlier run's were the raw view), but the carry case's,
-# which keeps the placeholder of a design without one.
-if [ ! -f "$DIR/thumbnail-gridfinity-bin-preview.png" ]; then
+# which keeps the placeholder of a design without one. A library built by
+# this run has none yet, though <dir> has an earlier run's previews.
+if [ -n "$built" ] || [ ! -f "$DIR/thumbnail-gridfinity-bin-preview.png" ]; then
   for id in gridfinity-bin gridfinity-baseplate gridfinity-drawer; do
     cp -f "$lib/gridfinity/$id.mitcad" "$DIR/thumbnail-$id.mitcad"
     export MITCAD_TEST_COLOR_SCHEME=light REVIEW_VARIANT=$id REVIEW_THUMBNAIL=$DIR/thumbnail-$id-preview.png

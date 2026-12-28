@@ -16,7 +16,11 @@ bool nameCharacter(QChar c) { return c.isLetterOrNumber() || c == QLatin1Char('_
 
 bool ParameterEditScope::operator==(const ParameterEditScope& other) const {
   return sketch == other.sketch && command == other.command && editedFeature == other.editedFeature &&
-         editedName == other.editedName;
+         editedName == other.editedName && editedShownName == other.editedShownName;
+}
+
+QString ParameterEditScope::shownEdited() const {
+  return !editedShownName.isEmpty() ? editedShownName : editedName.isEmpty() ? editedFeature : editedName;
 }
 
 QString ParameterEditScope::describe() const {
@@ -48,13 +52,13 @@ QString ParameterEditScope::note() const {
   QString text = editedFeature.isEmpty()
                      ? QObject::tr("%1 stays open. Its preview follows each change.").arg(command)
                      : QObject::tr("The edit of %1 stays open. Its preview follows each change.")
-                           .arg(editedName.isEmpty() ? editedFeature : editedName);
+                           .arg(shownEdited());
   text += QLatin1Char(' ');
   text += QObject::tr("A change stays when you cancel the panel. OK returns to the panel.");
   if (!editedFeature.isEmpty()) {
     text += QLatin1Char(' ');
     text += QObject::tr("Change the names and expressions of %1 in its panel.")
-                .arg(editedName.isEmpty() ? editedFeature : editedName);
+                .arg(shownEdited());
   }
   return text;
 }
@@ -67,7 +71,7 @@ bool ParameterEditScope::holds(const QJsonObject& parameter) const {
 
 QString ParameterEditScope::holdReason(const QString& name) const {
   return QObject::tr("%1 is a value of %2, whose panel is open: change it there.")
-      .arg(name, editedName.isEmpty() ? editedFeature : editedName);
+      .arg(name, shownEdited());
 }
 
 bool ParameterEditScope::refuses(const QJsonObject& modelCommand, const QString& owner, QString* reason) const {

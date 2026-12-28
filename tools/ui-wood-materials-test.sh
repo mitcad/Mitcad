@@ -9,13 +9,11 @@
 # tools/ui-scripts/wood-materials.mitcad-ui (shared with the Windows test;
 # it says what it does: the five built-in woods and panels in the Built-in
 # group's Wood class, the Materials window's New menu with Wood, Browse
-# Material Dataset… with its two sources, "oak" found in the class Wood
+# Material Dataset… with its three sources, "oak" found in the class Wood
 # with its values and source, three of the four plywoods picked and
 # created into the design's Wood group in one undo step, and Select All of
 # the plywoods skipping every name there already) on a design mitcad-cli
-# makes from tools/ui-scripts/wood-materials.json. The pictures of the
-# dataset and the Materials window stay in build/ui-wood-materials-pictures
-# (UI_PICTURES).
+# makes from tools/ui-scripts/wood-materials.json.
 # Usage: tools/ui-wood-materials-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -24,8 +22,6 @@ CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 ROOT=$(cd "$here/.." && pwd)
 mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-wood-materials.XXXXXX")
-PICTURES=${UI_PICTURES:-$ROOT/build/ui-wood-materials-pictures}
-mkdir -p "$PICTURES"
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 "$CLI" run "$here/ui-scripts/wood-materials.json" --save "$WORK/wood.mitcad" > "$WORK/setup.log" 2>&1 || {
   cat "$WORK/setup.log" >&2
@@ -33,9 +29,8 @@ trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 }
 # The user's library in the test's own folder: no materials of the user's.
 export MITCAD_PRINT_LIBRARY_DIR=$WORK/print-library
-export MITCAD_TEST_WORK=$PICTURES
 ui_start_display
-MITCAD_TEST_INPUT=$here/ui-scripts/wood-materials.mitcad-ui MITCAD_TEST_STEP_MS=70 \
+MITCAD_TEST_INPUT=$here/ui-scripts/wood-materials.mitcad-ui \
   ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$WORK/wood.mitcad"
 for _ in $(seq 1 1500); do
   kill -0 "$UI_RUNNER" 2>/dev/null || break
@@ -45,4 +40,4 @@ kill -0 "$UI_RUNNER" 2>/dev/null && { ui_fail "wood materials driver timed out";
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 UI_RUNNER=""
 ui_expect_log 'TestDriver: done' "the built-in woods listed, three plywoods made at once and the names there skipped"
-echo "PASS: wood materials (pictures in $PICTURES)"
+ui_finish "wood materials"

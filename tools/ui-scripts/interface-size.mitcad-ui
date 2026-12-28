@@ -23,7 +23,6 @@ mark
 command solid.box
 expect-log '^Command Box started$' 10
 wait-idle
-sleep 300
 expect-interface-size 1.5
 key Escape
 wait-idle

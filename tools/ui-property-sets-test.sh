@@ -10,9 +10,17 @@
 #     command; Property Sets (nothing selected) shows them on the root as
 #     its set Summary; the file, written by mitcad-cli without statistics,
 #     shows them unknown, and Save writes them, Created still unknown.
+#   - Several rows of the root's set Batch (mitcad#7004): Shift+click selects
+#     three, Delete removes them in one step and one Undo brings them back; a
+#     value typed on one of two rows (Ctrl+click) sets both, or none when the
+#     own type of one does not allow it; Type… and Decimals… of the row menu
+#     set both.
 #   - The browser's menu of Wall:1 opens Property Sets with the occurrence's
 #     and the component's levels: Wall:1 overrides the component's Mark,
 #     and shows its FireRating as inherited.
+#   - Wall:1's Mark removed together with two inherited rows and an empty
+#     standing one: those stay, and the message says how many and why
+#     (mitcad#7219); one Undo brings the Mark back.
 #   - The component's Mark edited in place (W-20); FireRating picked from
 #     its own type's values (EI60), as a choice.
 #   - The component's standing Part number and Description rows (empty,
@@ -59,6 +67,11 @@ cat > "$WORK/model.json" << EOF
    "type": "FireRating", "value": "EI30"},
   {"cmd": "set_property", "owner": "C1", "set": "Identity", "key": "Mark", "value": "W-12"},
   {"cmd": "set_property", "owner": "O1", "set": "Identity", "key": "Mark", "value": "W-13"},
+  {"cmd": "set_property", "owner": "C0", "set": "Batch", "key": "Alpha", "value": "1"},
+  {"cmd": "set_property", "owner": "C0", "set": "Batch", "key": "Bravo", "value": "1"},
+  {"cmd": "set_property", "owner": "C0", "set": "Batch", "key": "Charlie", "value": "1"},
+  {"cmd": "set_property", "owner": "C0", "set": "Batch", "key": "Delta", "value": "1"},
+  {"cmd": "set_property", "owner": "C0", "set": "Batch", "key": "Rating", "type": "FireRating", "value": "EI30"},
   {"cmd": "set_property", "owner": "F2.b0", "set": "Identity", "key": "Reference", "value": "R-1",
    "source": "ifc"},
   {"cmd": "add_parameter", "name": "WallHeight", "value": "10 mm"},
@@ -83,6 +96,21 @@ edit_value() {
   ui_key ctrl+a
   xdotool type --delay 40 "$2"
   ui_key Return
+}
+
+# click_with key "level set/key": a click on a value with ctrl or shift held.
+click_with() {
+  local at
+  at=$(ui_logged_at "Property sets $2 value") || ui_failed_within "$at"
+  xdotool mousemove $at keydown "$1" click 1 keyup "$1"
+}
+
+# focus_titled "title": the dialog with exactly this title (the window search
+# of ui_focus_dialog does not tell capitals from small letters).
+focus_titled() {
+  ui_focus_dialog "^$1\$"
+  [ "$UI_DIALOG_TITLE" = "$1" ] || ui_fail "the dialog's title is '$UI_DIALOG_TITLE', expected '$1'"
+  echo "ok   the dialog's title is $1"
 }
 
 # search "text": the Find in Design window's field.
@@ -114,6 +142,62 @@ ui_step "Property Sets (search)"         ui_command "Property Sets"
 ui_expect_new "Property Sets opened for C0" "the design's (the root's), nothing selected"
 ui_expect_new "Property sets row: component Summary/Title = Wall study (user)" "the Title on the root"
 ui_expect_new "Property sets row: component Summary/Author = A. Maker (user)" "the Author on the root"
+
+echo "--- Several rows: removed, set, and none when one refuses (mitcad#7004)"
+ui_focus_dialog '^Property Sets$'
+ui_mark
+ui_step "click Alpha"                    ui_click_logged "Property sets component Batch/Alpha value"
+ui_step "Shift+click Charlie"            click_with shift "component Batch/Charlie"
+ui_expect_new "Property sets selected: 3 properties" "the range is selected"
+ui_step "Delete"                         ui_key Delete
+ui_expect_new "Properties removed (3): component Batch/Alpha, component Batch/Bravo, component Batch/Charlie" \
+  "all three removed"
+ui_focus_main
+ui_mark
+ui_step "one Undo (Ctrl+Z)"              ui_key ctrl+z
+ui_expect_new "Property sets row: component Batch/Alpha = 1 (user)" "Alpha is back"
+ui_expect_new "Property sets row: component Batch/Bravo = 1 (user)" "and Bravo"
+ui_expect_new "Property sets row: component Batch/Charlie = 1 (user)" "and Charlie"
+ui_mark
+ui_step "click Alpha"                    ui_click_logged "Property sets component Batch/Alpha value"
+ui_step "Ctrl+click Delta"               click_with ctrl "component Batch/Delta"
+ui_expect_new "Property sets selected: 2 properties" "two rows apart are selected"
+ui_step "Alpha = 7, for both"            edit_value "component Batch/Alpha" "7"
+ui_expect_new "Properties set: 7 (2): component Batch/Alpha, component Batch/Delta" "one value on both"
+ui_expect_new "Property sets row: component Batch/Delta = 7 (user)" "Delta has it too"
+ui_focus_main
+ui_mark
+ui_step "one Undo (Ctrl+Z)"              ui_key ctrl+z
+ui_expect_new "Property sets row: component Batch/Alpha = 1 (user)" "Alpha as before"
+ui_expect_new "Property sets row: component Batch/Delta = 1 (user)" "and Delta"
+ui_mark
+ui_step "click Bravo"                    ui_click_logged "Property sets component Batch/Bravo value"
+ui_step "Ctrl+click Rating"              click_with ctrl "component Batch/Rating"
+ui_expect_new "Property sets selected: 2 properties" "Bravo and Rating are selected"
+ui_step "Bravo = 7, refused by Rating"   edit_value "component Batch/Bravo" "7"
+ui_expect_new "Properties set: 7 refused, none changed: component Batch/Rating: FireRating allows EI30, EI60, EI90" \
+  "the own type of one row refuses it for both"
+ui_step "click Alpha"                    ui_click_logged "Property sets component Batch/Alpha value"
+ui_mark
+ui_step "Ctrl+click Delta"               click_with ctrl "component Batch/Delta"
+ui_expect_new "Property sets selected: 2 properties" "Alpha and Delta are selected"
+ui_step "right-click Alpha"              ui_click_logged "Property sets component Batch/Alpha value" 3
+ui_expect_new "Context menu: Decimals… | Type… | Remove" "the rows' menu"
+ui_step "choose Type…"                   ui_menu_choose "Type…"
+ui_expect_new "Property type dialog opened for 2 properties" "one dialog for both"
+focus_titled "Type of 2 Properties"
+ui_step "Number (after Text and Integer)" ui_key Down Down Return
+ui_expect_new "Properties type: number (2): component Batch/Alpha, component Batch/Delta" "both are numbers"
+ui_focus_dialog '^Property Sets$'
+ui_mark
+ui_step "right-click Alpha"              ui_click_logged "Property sets component Batch/Alpha value" 3
+ui_expect_new "Context menu: Decimals… | Type… | Remove" "the rows' menu, the two still selected"
+ui_step "choose Decimals…"               ui_menu_choose "Decimals…"
+ui_expect_new "Property decimals dialog opened for 2 properties" "one dialog for both"
+focus_titled "Decimals of 2 Properties"
+ui_step "2 (after Automatic, 0 and 1)"   ui_key Down Down Down Return
+ui_expect_new "Properties decimals: 2 (2): component Batch/Alpha, component Batch/Delta" "decimals on both"
+ui_expect_new "Property sets row: component Batch/Delta = 1.00 (user) decimals 2" "Delta shows them"
 ui_focus_dialog '^Property Sets$'
 ui_step "close"                          ui_click_logged "Property sets close"
 ui_focus_main
@@ -134,6 +218,25 @@ ui_expect_new "Property sets component Identity/Mark value at" "its cells are lo
 ui_expect_new "Property sets row: component Identity/Part number =  ()" \
   "the component's standing Part number row, empty, nothing stored (mitcad#2138)"
 ui_expect_new "Property sets row: component Identity/Description =  ()" "and its Description row"
+
+echo "--- A row that can be removed together with rows that stay (mitcad#7219)"
+ui_focus_dialog '^Property Sets$'
+ui_mark
+ui_step "click Wall:1's Mark"            ui_click_logged "Property sets occurrence Identity/Mark value"
+ui_step "Ctrl+click its FireRating"      click_with ctrl "occurrence Pset_WallCommon/FireRating"
+ui_step "Ctrl+click its Height"          click_with ctrl "occurrence Dimensions/Height"
+ui_step "Ctrl+click the Part number"     click_with ctrl "component Identity/Part number"
+ui_expect_new "Property sets selected: 4 properties" "one stored, two inherited and one empty row are selected"
+ui_step "Delete"                         ui_key Delete
+ui_expect_new "Removed property occurrence Identity/Mark" "Wall:1's own Mark is removed"
+ui_expect_new "Property sets message: Not removed: 2 inherited from the component, 1 with no value stored." \
+  "the message counts the rows that stay, with the reason"
+ui_expect_new "Property sets row: occurrence Identity/Mark = W-12 (user, inherited)" \
+  "Wall:1 inherits the component's Mark"
+ui_focus_main
+ui_mark
+ui_step "one Undo (Ctrl+Z)"              ui_key ctrl+z
+ui_expect_new "Property sets row: occurrence Identity/Mark = W-13 (user, overrides)" "Wall:1's own Mark is back"
 
 echo "--- A value edited in place"
 ui_mark
@@ -242,6 +345,9 @@ expect_file '[.properties[].sets[].name] | index("Computed")' 'null' "no compute
 expect_file '.property_types[0].values' '["EI30","EI60","EI90"]' "the own type saved"
 expect_file '[.properties[] | select(.owner == "C0") | .sets[] | select(.name == "Summary") | .properties[] | [.key, .value]]' \
   '[["Title","Wall study"],["Author","A. Maker"]]' "Design Properties' summary saved on the root"
+expect_file '[.properties[] | select(.owner == "C0") | .sets[] | select(.name == "Batch") | .properties[] | [.key, (.value == 1), (.value == "1")]]' \
+  '[["Alpha",true,false],["Bravo",false,true],["Charlie",false,true],["Delta",true,false],["Rating",false,false]]' \
+  "Alpha and Delta are numbers, the refused value set on neither row (mitcad#7004)"
 # The file mitcad-cli wrote had no statistics: Save writes the last save,
 # its creation stays unknown (mitcad#1088).
 expect_file '.statistics | [has("created"), has("last_saved"), (.last_saved_with | startswith("MitCad "))]' \

@@ -160,8 +160,8 @@ if [ -z "$DRAWING_1836" ]; then
   HAVE_1836=0
 fi
 if [ "$HAVE_1285" = 0 ] && [ "$HAVE_1836" = 0 ]; then
-  echo "PASS: the reporter's drawing and design timed in the window (skipped)"
-  exit 0
+  echo "skipped: neither report's files are here (MITCAD_MITCAD_REPORTED/github-1285 and github-1836)"
+  exit 77
 fi
 
 now_ms() { echo $(($(date +%s%N) / 1000000)); }
@@ -615,8 +615,8 @@ reported_1836() {
   ui_stop_app
 
   # The raises only on request (minutes of the model's work, mitcad#5889:
-  # cli.dense_dxf_raise_timing_reported times the Extrude Join raise in the
-  # model, tools/cli/dense-dxf-timing-test.py --raises-1836-all both).
+  # tools/cli/dense-dxf-timing-test.py --raises-1836 times the Extrude Join
+  # raise in the model, --raises-1836-all both).
   if [ "${UI_DENSE_DXF_REPORTED_RAISES:-0}" != 1 ]; then
     echo "skip GitHub #1836's raises by Extrude and Emboss (on request: UI_DENSE_DXF_REPORTED_RAISES=1)"
     return 0

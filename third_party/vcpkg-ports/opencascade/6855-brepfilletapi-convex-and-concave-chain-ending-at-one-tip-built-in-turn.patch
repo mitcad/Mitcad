@@ -1,0 +1,980 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a convex and a concave chain that end at the tip a face narrows to,
+both in one build (mitcad#6855).
+
+The case: port patch 6582's floor, a plane that narrows to a tip between the
+roundings of a pocket's rim above it and of a boss's rim below it. Its convex
+and its concave chain both end at the tip. The convex one was built, and the
+concave one after it in a build of its own; both in one build failed, both
+contours with ChFiDS_Error.
+
+The cause: towards the tip the plane is narrower than the two roundings reach
+on it, so their contacts there cross before it. From the crossing on each
+rounding rolls on the other's surface, not on the plane: the convex one is cut
+at the tip by the pocket's rounding, and the concave one then runs along that
+cut and fades to a point. In one computation every contour is walked on the
+faces of the body as it was given, where neither other surface is, and
+ChFi3d_Builder refuses such a pair as overlapping, for its caller to build the
+convex one first and the concave one on its result. BRepFilletAPI_MakeFillet
+handed that on to its own caller.
+
+BRepFilletAPI_MakeFillet::BuildTipChainsInTurn, asked after a failed
+computation as BuildOverSlotMouths is: where a convex and a concave contour of
+constant radius end at one vertex, their last edges there border one face and
+leave the vertex in one direction, every other edge at it is smooth, and the
+computation failed at one of the two or at that corner, all the other contours
+are rounded first and those concave ones on the result, on what is left of
+their edges, from where the contour runs on along the first roundings' cuts.
+Each pass is the usual computation at the radius asked for. Which comes first
+is read from the body, never tried: the order the edges are given in changes
+nothing, and each chain is walked from its first edge in the body. The result
+is that of the convex chain in one fillet and the concave one in the next. It
+is taken only when it is valid and has no tolerance over a hundredth of the
+radius that the body did not have: a wider one hides a gap (fourteen edges
+round the tips of a thin web, the lab's case 4024, came out valid with a vertex
+of 3.4 mm at a radius of 0.5). Where a pass fails or its result is not taken,
+the build fails with what the computation of all contours said.
+
+BuildTipChains(false) leaves the failure to a caller that builds the two one
+after the other itself, as MitCad's fillet does (concave_after_convex in
+geometry/src/dressup.cpp), whose faces are named from each pass's own edges.
+
+The history (Modified, Generated, IsDeleted) goes from the body given to the
+result over both passes; the second roundings' faces along the first ones'
+cuts are generated from the nearest edge of their contour that the body has.
+A rounding along several edges of a contour is generated from each of them:
+ChFi3d_Builder::Generated leaves the last edge of a guide out there
+(PerformSetOfSurf's map, left as it is for the fillets in one pass, whose
+callers know their faces by it), and ChFi3d_Builder::FacesAlong finds the
+face by the piece's stretch of the spine.
+ChFi3d_Builder::TakeSettings gives a pass the settings of the build asked for
+(parameters, continuity, where contours stop and run on), its edges as they
+are on that pass's body.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6855.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx
+index 3f0a6ed6..41804ff8 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx
+@@ -396,6 +396,10 @@ occ::handle<TopOpeBRepBuild_HBuilder> BRepFilletAPI_MakeFillet::Builder() const
+ void BRepFilletAPI_MakeFillet::Build(const Message_ProgressRange& theRange)
+ {
+   mySlotMouthHistory.Nullify();
++  myTipChainStops.Clear();
++  // (The contours before the computation, which adds stripes of its own.)
++  NCollection_List<AskedContour> aContours;
++  ContoursAsAsked(aContours);
+   // (A user break of theRange stops the build inside, mitcad#5210: it is
+   // not done, and nothing else is tried.) The range's scope is this
+   // thread's for the whole build (Message_ThreadUserBreak, mitcad#5376), so
+@@ -407,7 +411,7 @@ void BRepFilletAPI_MakeFillet::Build(const Message_ProgressRange& theRange)
+   Message_ProgressScope           aPS(theRange, "Fillets", 1);
+   Message_ThreadUserBreak::Sentry aUserBreakScope(aPS);
+   myBuilder.Compute(aPS.Next());
+-  if (!myBuilder.IsDone() && (aPS.UserBreak() || BuildOverSlotMouths()))
++  if (!myBuilder.IsDone() && (aPS.UserBreak() || BuildOverSlotMouths() || BuildTipChainsInTurn(aContours)))
+   {
+     return;
+   }
+@@ -431,6 +435,7 @@ void BRepFilletAPI_MakeFillet::Reset()
+ {
+   NotDone();
+   mySlotMouthHistory.Nullify();
++  myTipChainStops.Clear();
+   myBuilder.Reset();
+   myMap.Clear();
+ }
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx
+index 50467e46..2b30b56c 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx
+@@ -37,10 +37,10 @@
+ #include <ChFiDS_CircSection.hxx>
+ #include <NCollection_HArray1.hxx>
+ #include <ChFiDS_ErrorStatus.hxx>
++#include <TopoDS_Edge.hxx>
++#include <TopoDS_Vertex.hxx>
+ class TopoDS_Shape;
+-class TopoDS_Edge;
+ class Law_Function;
+-class TopoDS_Vertex;
+ class TopOpeBRepBuild_HBuilder;
+ class Geom_Surface;
+ 
+@@ -131,12 +131,20 @@ public:
+     myBuilder.RideOnContactLines(theOnContactLines);
+   }
+ 
++  //! Whether Build itself rounds a convex and a concave contour that end at
++  //! the tip a face narrows to, where the computation reports them as
++  //! overlapping (by default, mitcad#6855): the convex one first, the concave
++  //! one on its result. With false the failure is reported, for a caller that
++  //! builds the two so itself, each pass with its own names. A setting: Reset
++  //! keeps it.
++  void BuildTipChains(const bool theOn) { myIsTipChains = theOn; }
++
+   //! The vertices where StopChainsAtTurns stopped a contour. In the result
+   //! such a vertex can stay between two pieces of the edge of the face
+   //! beyond the crease, which grew up to where it cuts the fillet.
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& ChainTurnStops() const
+   {
+-    return myBuilder.ChainTurnStops();
++    return myTipChainStops.IsEmpty() ? myBuilder.ChainTurnStops() : myTipChainStops;
+   }
+ 
+   //! Carries the contours of constant radius added so far on across notches
+@@ -486,10 +494,36 @@ private:
+   //! the slots' ends grown up to them. True when it built the result.
+   bool BuildOverSlotMouths();
+ 
++  //! A contour as it was asked for: its edges, its radius (negative where it
++  //! is not constant) and, where it is open, its first and last vertex.
++  struct AskedContour
++  {
++    NCollection_List<TopoDS_Edge> Edges;
++    double                        Radius = -1.;
++    TopoDS_Vertex                 Ends[2];
++  };
++
++  //! Appends the contours as they stand.
++  void ContoursAsAsked(NCollection_List<AskedContour>& theContours);
++
++  //! Where the computation failed at a convex and a concave chain that end at
++  //! the tip a face narrows to, every other edge there smooth (mitcad#6855):
++  //! the contacts of the two roundings on that face cross before the tip, so
++  //! that each ends on the other. Rounds all the chains but such concave
++  //! ones, then those on the result, where they run on along the first
++  //! roundings' cuts; the order is read from the body, not from the order the
++  //! edges were given in. True when it built the result, a valid one.
++  bool BuildTipChainsInTurn(const NCollection_List<AskedContour>& theContours);
++
+   ChFi3d_FilBuilder                                      myBuilder;
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myMap;
+-  //! The history of BuildOverSlotMouths' result, null otherwise.
++  //! The history of BuildOverSlotMouths' or BuildTipChainsInTurn's result,
++  //! null otherwise.
+   occ::handle<BRepTools_History> mySlotMouthHistory;
++  //! BuildTipChains: its setting.
++  bool myIsTipChains = true;
++  //! ChainTurnStops of BuildTipChainsInTurn's result, both passes'.
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myTipChainStops;
+ };
+ 
+ #endif // _BRepFilletAPI_MakeFillet_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_TipChains.cxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_TipChains.cxx
+new file mode 100644
+index 00000000..4a28fc4b
+--- /dev/null
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_TipChains.cxx
+@@ -0,0 +1,645 @@
++// MitCad's addition to OCCT 8.0.1, under OCCT's licence:
++// SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
++//
++// A convex and a concave chain that end at the tip a face narrows to, both in
++// one build (mitcad#6855). See BRepFilletAPI_MakeFillet.hxx,
++// BuildTipChainsInTurn.
++
++#include <BRepFilletAPI_MakeFillet.hxx>
++
++#include <BRepAdaptor_Curve.hxx>
++#include <BRepCheck_Analyzer.hxx>
++#include <BRep_Tool.hxx>
++#include <ChFi3d.hxx>
++#include <ChFiDS_TypeOfConcavity.hxx>
++#include <Message_ThreadUserBreak.hxx>
++#include <NCollection_DataMap.hxx>
++#include <NCollection_DynamicArray.hxx>
++#include <NCollection_IndexedDataMap.hxx>
++#include <NCollection_IndexedMap.hxx>
++#include <NCollection_List.hxx>
++#include <NCollection_Map.hxx>
++#include <Standard_ConstructionError.hxx>
++#include <Standard_ErrorHandler.hxx>
++#include <Standard_Failure.hxx>
++#include <Standard_NotImplemented.hxx>
++#include <StdFail_NotDone.hxx>
++#include <TopExp.hxx>
++#include <TopExp_Explorer.hxx>
++#include <TopTools_ShapeMapHasher.hxx>
++#include <TopoDS.hxx>
++#include <TopoDS_Face.hxx>
++#include <gp_Pnt.hxx>
++#include <gp_Vec.hxx>
++
++#include <algorithm>
++#include <initializer_list>
++#include <typeinfo>
++
++namespace
++{
++typedef NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
++                                                                      AncestorMap;
++typedef NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> ShapeSet;
++typedef NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>        ShapeMap;
++
++// The sine under which an edge's faces count as tangent (as MitCad asks
++// ChFi3d::DefineConnectType), and the angle within which the two chains
++// leave the tip in one direction: the fillets' own 0.1 rad for tangent.
++constexpr double THE_TANGENT_SINE = 1.0e-4;
++constexpr double THE_TIP_ANGLE    = 0.1;
++
++// The widest tolerance of a result, as a part of the smallest radius.
++constexpr double THE_WIDEST_TOLERANCE = 0.01;
++
++//! OCCT's reports of a computation it cannot make (as in
++//! BRepFilletAPI_MakeFillet_SlotMouths.cxx, mitcad#1986).
++bool isNoComputation(const Standard_Failure& theFailure)
++{
++  return typeid(theFailure) == typeid(Standard_Failure)
++         || dynamic_cast<const StdFail_NotDone*>(&theFailure) != nullptr
++         || dynamic_cast<const Standard_ConstructionError*>(&theFailure) != nullptr
++         || dynamic_cast<const Standard_NotImplemented*>(&theFailure) != nullptr;
++}
++
++//! The two faces of theE; false where it has not two.
++bool facesOf(const TopoDS_Edge& theE, const AncestorMap& theEF, TopoDS_Face& theF1, TopoDS_Face& theF2)
++{
++  const int i = theEF.FindIndex(theE);
++  if (i == 0 || theEF(i).Extent() != 2)
++  {
++    return false;
++  }
++  theF1 = TopoDS::Face(theEF(i).First());
++  theF2 = TopoDS::Face(theEF(i).Last());
++  return true;
++}
++
++//! Whether the chain is convex or concave all along (its edges between
++//! tangent faces left out); ChFiDS_Other where it is neither.
++ChFiDS_TypeOfConcavity kindOf(const NCollection_List<TopoDS_Edge>& theEdges, const AncestorMap& theEF)
++{
++  ChFiDS_TypeOfConcavity aKind = ChFiDS_Other;
++  for (NCollection_List<TopoDS_Edge>::Iterator it(theEdges); it.More(); it.Next())
++  {
++    TopoDS_Face aF1, aF2;
++    if (!facesOf(it.Value(), theEF, aF1, aF2))
++    {
++      return ChFiDS_Other;
++    }
++    const ChFiDS_TypeOfConcavity aType =
++      ChFi3d::DefineConnectType(it.Value(), aF1, aF2, THE_TANGENT_SINE, false);
++    if (aType == ChFiDS_Tangential)
++    {
++      continue;
++    }
++    if ((aType != ChFiDS_Convex && aType != ChFiDS_Concave) || (aKind != ChFiDS_Other && aKind != aType))
++    {
++      return ChFiDS_Other;
++    }
++    aKind = aType;
++  }
++  return aKind;
++}
++
++//! The direction theE leaves its end theV in.
++bool directionFrom(const TopoDS_Edge& theE, const TopoDS_Vertex& theV, gp_Vec& theDir)
++{
++  const BRepAdaptor_Curve aC(theE);
++  const bool              isFirst = TopExp::FirstVertex(theE).IsSame(theV);
++  gp_Pnt                  aP;
++  aC.D1(isFirst ? aC.FirstParameter() : aC.LastParameter(), aP, theDir);
++  if (!isFirst)
++  {
++    theDir.Reverse();
++  }
++  return theDir.Magnitude() > gp::Resolution();
++}
++
++//! Whether theV is the tip of a face between the chains' last edges theE1 and
++//! theE2: both border the face and leave theV in one direction, and every
++//! other edge there is smooth.
++bool isTip(const TopoDS_Vertex& theV,
++           const TopoDS_Edge&   theE1,
++           const TopoDS_Edge&   theE2,
++           const AncestorMap&   theVE,
++           const AncestorMap&   theEF)
++{
++  TopoDS_Face aF[4];
++  if (theE1.IsSame(theE2) || !facesOf(theE1, theEF, aF[0], aF[1]) || !facesOf(theE2, theEF, aF[2], aF[3])
++      || !(aF[0].IsSame(aF[2]) || aF[0].IsSame(aF[3]) || aF[1].IsSame(aF[2]) || aF[1].IsSame(aF[3])))
++  {
++    return false;
++  }
++  gp_Vec aD1, aD2;
++  if (!directionFrom(theE1, theV, aD1) || !directionFrom(theE2, theV, aD2) || aD1.Angle(aD2) > THE_TIP_ANGLE)
++  {
++    return false;
++  }
++  const int iv = theVE.FindIndex(theV);
++  if (iv == 0)
++  {
++    return false;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator it(theVE(iv)); it.More(); it.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(it.Value());
++    if (aE.IsSame(theE1) || aE.IsSame(theE2) || BRep_Tool::Degenerated(aE))
++    {
++      continue;
++    }
++    const int ie = theEF.FindIndex(aE);
++    if (ie != 0 && theEF(ie).Extent() == 1 && BRep_Tool::IsClosed(aE, TopoDS::Face(theEF(ie).First())))
++    {
++      continue; // a seam
++    }
++    TopoDS_Face aA, aB;
++    if (!facesOf(aE, theEF, aA, aB) || !ChFi3d::IsTangentFaces(aE, aA, aB))
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//! Whether theList holds theS, in whichever orientation.
++bool holds(const NCollection_List<TopoDS_Shape>& theList, const TopoDS_Shape& theS)
++{
++  for (NCollection_List<TopoDS_Shape>::Iterator it(theList); it.More(); it.Next())
++  {
++    if (it.Value().IsSame(theS))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//! What theS became in theResult, the result of theFillet: its pieces there,
++//! or itself.
++NCollection_List<TopoDS_Shape> imagesOf(BRepFilletAPI_MakeFillet& theFillet,
++                                        const ShapeSet&           theResult,
++                                        const TopoDS_Shape&       theS)
++{
++  NCollection_List<TopoDS_Shape> aImages;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(theFillet.Modified(theS)); it.More(); it.Next())
++  {
++    if (theResult.Contains(it.Value()) && !holds(aImages, it.Value()))
++    {
++      aImages.Append(it.Value());
++    }
++  }
++  if (aImages.IsEmpty() && theResult.Contains(theS))
++  {
++    aImages.Append(theS);
++  }
++  return aImages;
++}
++
++//! theMap's shapes as they are in theResult.
++ShapeMap mapImages(BRepFilletAPI_MakeFillet& theFillet, const ShapeSet& theResult, const ShapeMap& theMap)
++{
++  ShapeMap aImages;
++  for (ShapeMap::Iterator it(theMap); it.More(); it.Next())
++  {
++    for (const TopoDS_Shape& aImage : imagesOf(theFillet, theResult, it.Key()))
++    {
++      aImages.Add(aImage);
++    }
++  }
++  return aImages;
++}
++
++//! The faces of theFrom, a list as it stands.
++NCollection_List<TopoDS_Shape> facesAmong(const NCollection_List<TopoDS_Shape>& theFrom)
++{
++  NCollection_List<TopoDS_Shape> aFaces;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(theFrom); it.More(); it.Next())
++  {
++    if (it.Value().ShapeType() == TopAbs_FACE)
++    {
++      aFaces.Append(it.Value());
++    }
++  }
++  return aFaces;
++}
++
++//! theFace as generated from theFrom, once.
++void addGenerated(BRepTools_History& theHistory, const TopoDS_Shape& theFrom, const TopoDS_Shape& theFace)
++{
++  if (!holds(theHistory.Generated(theFrom), theFace))
++  {
++    theHistory.AddGenerated(theFrom, theFace);
++  }
++}
++} // namespace
++
++//=================================================================================================
++
++void BRepFilletAPI_MakeFillet::ContoursAsAsked(NCollection_List<AskedContour>& theContours)
++{
++  for (int ic = 1; ic <= myBuilder.NbElements(); ic++)
++  {
++    AskedContour aC;
++    for (int ie = 1; ie <= NbEdges(ic); ie++)
++    {
++      aC.Edges.Append(Edge(ic, ie));
++    }
++    aC.Radius = myBuilder.IsConstant(ic) ? myBuilder.Radius(ic) : -1.;
++    if (!myBuilder.Closed(ic) && !aC.Edges.IsEmpty())
++    {
++      aC.Ends[0] = myBuilder.FirstVertex(ic);
++      aC.Ends[1] = myBuilder.LastVertex(ic);
++    }
++    theContours.Append(aC);
++  }
++}
++
++//=================================================================================================
++
++bool BRepFilletAPI_MakeFillet::BuildTipChainsInTurn(const NCollection_List<AskedContour>& theContours)
++{
++  const TopoDS_Shape& aBody = myBuilder.InitialShape();
++  if (!myIsTipChains || aBody.IsNull() || theContours.Extent() < 2 || Message_ThreadUserBreak::UserBreak())
++  {
++    return false;
++  }
++  // Two contours that end at one vertex, or there is nothing to look at.
++  bool     isShared = false;
++  ShapeMap aEnds;
++  for (const AskedContour& aC : theContours)
++  {
++    if (aC.Radius <= 0.)
++    {
++      return false; // (constant radii only)
++    }
++    if (aC.Ends[0].IsNull() || aC.Ends[1].IsNull())
++    {
++      continue;
++    }
++    isShared = !aEnds.Add(aC.Ends[0]) || isShared;
++    if (!aC.Ends[1].IsSame(aC.Ends[0]))
++    {
++      isShared = !aEnds.Add(aC.Ends[1]) || isShared;
++    }
++  }
++  if (!isShared)
++  {
++    return false;
++  }
++  try
++  {
++    OCC_CATCH_SIGNALS
++    // What the build failed at: contours, by their edges, and corners.
++    ShapeMap aFailed;
++    for (int i = 1; i <= myBuilder.NbFaultyContours(); i++)
++    {
++      const int ic = myBuilder.FaultyContour(i);
++      for (int ie = 1; ie <= NbEdges(ic); ie++)
++      {
++        aFailed.Add(Edge(ic, ie));
++      }
++    }
++    for (int i = 1; i <= myBuilder.NbFaultyVertices(); i++)
++    {
++      aFailed.Add(myBuilder.FaultyVertex(i));
++    }
++    const auto hasFailed = [&aFailed](const AskedContour& theC) {
++      for (const TopoDS_Edge& aE : theC.Edges)
++      {
++        if (aFailed.Contains(aE))
++        {
++          return true;
++        }
++      }
++      return false;
++    };
++    AncestorMap aVE, aEF;
++    TopExp::MapShapesAndUniqueAncestors(aBody, TopAbs_VERTEX, TopAbs_EDGE, aVE);
++    TopExp::MapShapesAndUniqueAncestors(aBody, TopAbs_EDGE, TopAbs_FACE, aEF);
++    NCollection_DynamicArray<AskedContour>           aContours;
++    NCollection_DynamicArray<ChFiDS_TypeOfConcavity> aKinds;
++    NCollection_DynamicArray<bool>                   isLater;
++    for (const AskedContour& aC : theContours)
++    {
++      aContours.Append(aC);
++      aKinds.Append(kindOf(aC.Edges, aEF));
++      isLater.Append(false);
++    }
++    // The concave chains that share a tip with a convex one, where one such
++    // pair has failed or the corner there has: every one then, whichever the
++    // computation stopped at (that can depend on the contours' order).
++    bool isAny = false;
++    for (int i = 0; i < aContours.Length(); i++)
++    {
++      for (int j = 0; j < aContours.Length(); j++)
++      {
++        if (aKinds[i] != ChFiDS_Concave || aKinds[j] != ChFiDS_Convex)
++        {
++          continue;
++        }
++        for (int k = 0; k < 4; k++)
++        {
++          const TopoDS_Vertex& aV = aContours[i].Ends[k / 2];
++          const TopoDS_Vertex& aW = aContours[j].Ends[k % 2];
++          if (aV.IsNull() || aW.IsNull() || !aV.IsSame(aW))
++          {
++            continue;
++          }
++          const TopoDS_Edge& aE1 = k / 2 == 0 ? aContours[i].Edges.First() : aContours[i].Edges.Last();
++          const TopoDS_Edge& aE2 = k % 2 == 0 ? aContours[j].Edges.First() : aContours[j].Edges.Last();
++          if (isTip(aV, aE1, aE2, aVE, aEF))
++          {
++            isLater[i] = true;
++            isAny      = isAny || aFailed.Contains(aV) || hasFailed(aContours[i]) || hasFailed(aContours[j]);
++          }
++        }
++      }
++    }
++    if (!isAny)
++    {
++      return false;
++    }
++    // A concave chain that joins a later one in a corner at its other end
++    // comes with it.
++    for (bool isMore = true; isMore;)
++    {
++      isMore = false;
++      for (int i = 0; i < aContours.Length(); i++)
++      {
++        for (int j = 0; j < aContours.Length() && !isLater[i]; j++)
++        {
++          if (!isLater[j] || aKinds[i] != ChFiDS_Concave)
++          {
++            continue;
++          }
++          for (int k = 0; k < 4; k++)
++          {
++            const TopoDS_Vertex& aV = aContours[i].Ends[k / 2];
++            const TopoDS_Vertex& aW = aContours[j].Ends[k % 2];
++            if (!aV.IsNull() && !aW.IsNull() && aV.IsSame(aW))
++            {
++              isLater[i] = true;
++              isMore     = true;
++            }
++          }
++        }
++      }
++    }
++    const double aWidestBefore =
++      std::max(BRep_Tool::MaxTolerance(aBody, TopAbs_EDGE), BRep_Tool::MaxTolerance(aBody, TopAbs_VERTEX));
++    // 1. Every other chain, the convex ones among them.
++    BRepFilletAPI_MakeFillet aFirst(aBody, myBuilder.GetFilletShape());
++    aFirst.myBuilder.TakeSettings(myBuilder);
++    // (The edges in the body's order here and below, whichever the caller gave
++    // first: the walk starts in the edge a contour is started from.)
++    NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> aContourOf;
++    for (int i = 0; i < aContours.Length(); i++)
++    {
++      for (const TopoDS_Edge& aE : aContours[i].Edges)
++      {
++        aContourOf.Bind(aE, i);
++      }
++    }
++    for (int e = 1; e <= aEF.Extent(); e++)
++    {
++      const TopoDS_Edge& aE = TopoDS::Edge(aEF.FindKey(e));
++      const int*         i  = aContourOf.Seek(aE);
++      if (i != nullptr && !isLater[*i] && aFirst.Contour(aE) == 0)
++      {
++        aFirst.Add(aContours[*i].Radius, aE);
++      }
++    }
++    for (int i = 0; i < aContours.Length(); i++)
++    {
++      for (const TopoDS_Edge& aE : aContours[i].Edges)
++      {
++        if ((aFirst.Contour(aE) == 0) != isLater[i])
++        {
++          return false; // (not the chains asked for)
++        }
++      }
++    }
++    aFirst.Build();
++    if (!aFirst.IsDone() || Message_ThreadUserBreak::UserBreak())
++    {
++      return false;
++    }
++    const TopoDS_Shape aBetween = aFirst.Shape();
++    ShapeSet           aInBetween;
++    TopExp::MapShapes(aBetween, aInBetween);
++    // The first roundings' cuts: their faces' edges that no edge of the body
++    // is left in.
++    ShapeMap aCuts;
++    for (int ic = 1; ic <= aFirst.NbContours(); ic++)
++    {
++      for (int ie = 1; ie <= aFirst.NbEdges(ic); ie++)
++      {
++        const TopoDS_Edge aE = aFirst.Edge(ic, ie);
++        for (const TopoDS_Shape& aFrom :
++             {TopoDS_Shape(aE), TopoDS_Shape(TopExp::FirstVertex(aE)), TopoDS_Shape(TopExp::LastVertex(aE))})
++        {
++          for (const TopoDS_Shape& aFace : facesAmong(aFirst.Generated(aFrom)))
++          {
++            for (TopExp_Explorer aEx(aFace, TopAbs_EDGE); aEx.More(); aEx.Next())
++            {
++              aCuts.Add(aEx.Current());
++            }
++          }
++        }
++      }
++    }
++    for (int i = 1; i <= aEF.Extent(); i++)
++    {
++      for (const TopoDS_Shape& aImage : imagesOf(aFirst, aInBetween, aEF.FindKey(i)))
++      {
++        aCuts.Remove(aImage);
++      }
++    }
++    // 2. The concave chains on that body, on what is left of their edges.
++    // From there a contour runs on along the first roundings' cuts.
++    BRepFilletAPI_MakeFillet aSecond(aBetween, myBuilder.GetFilletShape());
++    aSecond.myBuilder.TakeSettings(
++      myBuilder,
++      [&](const ShapeMap& theMap) { return mapImages(aFirst, aInBetween, theMap); },
++      aCuts);
++    NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aOrigin;
++    NCollection_Map<int> aBegun;
++    for (int e = 1; e <= aEF.Extent(); e++)
++    {
++      const TopoDS_Edge aE = TopoDS::Edge(aEF.FindKey(e));
++      const int*        i  = aContourOf.Seek(aE);
++      if (i == nullptr || !isLater[*i])
++      {
++        continue;
++      }
++      for (const TopoDS_Shape& aImage : imagesOf(aFirst, aInBetween, aE))
++      {
++        aOrigin.Bind(aImage, aE);
++        if (aSecond.Contour(TopoDS::Edge(aImage)) == 0)
++        {
++          aSecond.Add(aContours[*i].Radius, TopoDS::Edge(aImage));
++        }
++        if (aSecond.Contour(TopoDS::Edge(aImage)) != 0)
++        {
++          aBegun.Add(*i);
++        }
++      }
++    }
++    for (int i = 0; i < aContours.Length(); i++)
++    {
++      if (isLater[i] && !aBegun.Contains(i))
++      {
++        return false; // (the first roundings took it away: not both built)
++      }
++    }
++    aSecond.Build();
++    if (!aSecond.IsDone() || Message_ThreadUserBreak::UserBreak())
++    {
++      return false;
++    }
++    const TopoDS_Shape aResult = aSecond.Shape();
++    // (A tolerance wider than a hundredth of the smallest radius, where the
++    // body has none so wide, hides a gap that the check of validity then
++    // passes: such a result is none.)
++    double aWidest = 0.;
++    for (const AskedContour& aC : theContours)
++    {
++      aWidest = aWidest == 0. ? THE_WIDEST_TOLERANCE * aC.Radius
++                              : std::min(aWidest, THE_WIDEST_TOLERANCE * aC.Radius);
++    }
++    aWidest = std::max(aWidest, aWidestBefore);
++    if (BRep_Tool::MaxTolerance(aResult, TopAbs_EDGE) > aWidest
++        || BRep_Tool::MaxTolerance(aResult, TopAbs_VERTEX) > aWidest)
++    {
++      return false;
++    }
++    if (!BRepCheck_Analyzer(aResult).IsValid() || Message_ThreadUserBreak::UserBreak())
++    {
++      return false;
++    }
++    ShapeSet aInResult;
++    TopExp::MapShapes(aResult, aInResult);
++    // The faces a pass made along or at theS: a rounding along more than one
++    // edge of a contour is one of each of them, also where Generated tells of
++    // it from the edges before only.
++    const auto madeFrom = [](BRepFilletAPI_MakeFillet& thePass, const TopoDS_Shape& theS) {
++      NCollection_List<TopoDS_Shape> aFaces = facesAmong(thePass.Generated(theS));
++      if (aFaces.IsEmpty() && theS.ShapeType() == TopAbs_EDGE && thePass.Contour(TopoDS::Edge(theS)) != 0)
++      {
++        aFaces = facesAmong(thePass.myBuilder.FacesAlong(TopoDS::Edge(theS)));
++      }
++      return aFaces;
++    };
++    // The history from the body to the result, over the body between.
++    occ::handle<BRepTools_History> aHistory = new BRepTools_History();
++    ShapeSet                       aInBody;
++    TopExp::MapShapes(aBody, aInBody);
++    for (int i = 1; i <= aInBody.Extent(); i++)
++    {
++      const TopoDS_Shape& aS = aInBody(i);
++      if (aS.ShapeType() < TopAbs_FACE || aS.ShapeType() == TopAbs_WIRE)
++      {
++        continue;
++      }
++      bool isKept = false;
++      for (const TopoDS_Shape& aMid : imagesOf(aFirst, aInBetween, aS))
++      {
++        for (const TopoDS_Shape& aImage : imagesOf(aSecond, aInResult, aMid))
++        {
++          isKept = true;
++          if (!aImage.IsSame(aS))
++          {
++            aHistory->AddModified(aS, aImage);
++          }
++        }
++      }
++      if (!isKept)
++      {
++        aHistory->Remove(aS);
++      }
++      // The first roundings' faces, as the second ones left them.
++      if (aS.ShapeType() != TopAbs_FACE)
++      {
++        for (const TopoDS_Shape& aMid : madeFrom(aFirst, aS))
++        {
++          for (const TopoDS_Shape& aImage : imagesOf(aSecond, aInResult, aMid))
++          {
++            addGenerated(*aHistory, aS, aImage);
++          }
++        }
++      }
++    }
++    // The second roundings' faces: from the body's edge that theirs is left
++    // of; along the first roundings' cuts from the nearest such one in the
++    // contour.
++    for (int ic = 1; ic <= aSecond.NbContours(); ic++)
++    {
++      const int aNb = aSecond.NbEdges(ic);
++      for (int ie = 1; ie <= aNb; ie++)
++      {
++        TopoDS_Shape aFrom;
++        for (int d = 0; d < aNb && aFrom.IsNull(); d++)
++        {
++          for (const int je : {ie - d, ie + d})
++          {
++            if (aFrom.IsNull() && je >= 1 && je <= aNb && aOrigin.IsBound(aSecond.Edge(ic, je)))
++            {
++              aFrom = aOrigin.Find(aSecond.Edge(ic, je));
++            }
++          }
++        }
++        if (aFrom.IsNull())
++        {
++          continue;
++        }
++        const TopoDS_Edge aE = aSecond.Edge(ic, ie);
++        for (const TopoDS_Shape& aFace : madeFrom(aSecond, aE))
++        {
++          if (aInResult.Contains(aFace))
++          {
++            addGenerated(*aHistory, aFrom, aFace);
++          }
++        }
++        for (const TopoDS_Vertex& aV : {TopExp::FirstVertex(aE), TopExp::LastVertex(aE)})
++        {
++          for (const TopoDS_Shape& aFace : facesAmong(aSecond.Generated(aV)))
++          {
++            if (aInResult.Contains(aFace))
++            {
++              addGenerated(*aHistory, aInBody.Contains(aV) ? TopoDS_Shape(aV) : aFrom, aFace);
++            }
++          }
++        }
++      }
++    }
++    myTipChainStops = myBuilder.ChainTurnStops();
++    for (const BRepFilletAPI_MakeFillet* aMaker : {&aFirst, &aSecond})
++    {
++      for (ShapeMap::Iterator it(aMaker->ChainTurnStops()); it.More(); it.Next())
++      {
++        myTipChainStops.Add(it.Key());
++      }
++    }
++    myShape = aResult;
++    myMap.Clear();
++    for (int i = 1; i <= aInResult.Extent(); i++)
++    {
++      if (aInResult(i).ShapeType() == TopAbs_FACE)
++      {
++        myMap.Add(aInResult(i));
++      }
++    }
++    mySlotMouthHistory = aHistory;
++    Done();
++    return true;
++  }
++  catch (Standard_Failure const& anException)
++  {
++    if (!isNoComputation(anException))
++    {
++      throw;
++    }
++    return false;
++  }
++}
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/FILES.cmake b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/FILES.cmake
+index 533c0538..d47dcb0f 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/FILES.cmake
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/FILES.cmake
+@@ -8,6 +8,7 @@ set(OCCT_BRepFilletAPI_FILES
+   BRepFilletAPI_MakeFillet.cxx
+   BRepFilletAPI_MakeFillet.hxx
+   BRepFilletAPI_MakeFillet_SlotMouths.cxx
++  BRepFilletAPI_MakeFillet_TipChains.cxx
+   BRepFilletAPI_MakeFillet2d.cxx
+   BRepFilletAPI_MakeFillet2d.hxx
+   BRepFilletAPI_MakeFillet2d.lxx
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index 0d79a73a..6835989a 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -40,6 +40,8 @@
+ #include <Message_ProgressRange.hxx>
+ #include <gp_Pnt.hxx>
+ 
++#include <functional>
++
+ class TopOpeBRepDS_HDataStructure;
+ class TopOpeBRepBuild_HBuilder;
+ class TopoDS_Edge;
+@@ -158,6 +160,24 @@ public:
+     theFleche   = fleche;
+   }
+ 
++  //! Takes theOther's settings (mitcad#6855): its parameters, its continuity
++  //! and where its contours stop and run on, for a rounding of its shape in
++  //! more than one pass. Where this one's shape is a later one, theImages
++  //! gives the edges and vertices of a map as they are there, and theCuts
++  //! are the edges the passes before made, which a contour that stops at its
++  //! edges' ends (StopChainsAtEndsOf) goes on into as into edges asked for.
++  Standard_EXPORT void TakeSettings(
++    const ChFi3d_Builder& theOther,
++    const std::function<NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>(
++      const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&)>& theImages = nullptr,
++    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&      theCuts =
++      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>());
++
++  //! The faces of the result that run along theE, an edge of a contour
++  //! (mitcad#6855). Generated tells of a piece along more than one edge only
++  //! from the first ones, and of none from the last edge of its guide.
++  Standard_EXPORT NCollection_List<TopoDS_Shape> FacesAlong(const TopoDS_Edge& theE) const;
++
+   //! The shape being filleted (mitcad#1204).
+   const TopoDS_Shape& InitialShape() const { return myShape; }
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+index ae050b0e..00ad5b51 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -31,6 +31,7 @@
+ #include <ChFi3d_Builder_0.hxx>
+ #include <ChFiDS_ErrorStatus.hxx>
+ #include <ChFiDS_FilSpine.hxx>
++#include <ElCLib.hxx>
+ #include <ChFiDS_SurfData.hxx>
+ #include <NCollection_Sequence.hxx>
+ #include <NCollection_HSequence.hxx>
+@@ -484,6 +485,99 @@ void ChFi3d_Builder::SetContinuity(const GeomAbs_Shape InternalContinuity,
+ 
+ //=================================================================================================
+ 
++void ChFi3d_Builder::TakeSettings(
++  const ChFi3d_Builder& theOther,
++  const std::function<NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>(
++    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&)>& theImages,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&      theCuts)
++{
++  const auto anImages = [&theImages](const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theMap) {
++    return theImages ? theImages(theMap) : theMap;
++  };
++  angular            = theOther.angular;
++  tolesp             = theOther.tolesp;
++  tol2d              = theOther.tol2d;
++  tolapp3d           = theOther.tolapp3d;
++  tolapp2d           = theOther.tolapp2d;
++  fleche             = theOther.fleche;
++  myConti            = theOther.myConti;
++  tolappangle        = theOther.tolappangle;
++  myTangentEdges     = theOther.myTangentEdges;
++  myContactLineRides = theOther.myContactLineRides;
++  myRollOnLimited    = theOther.myRollOnLimited;
++  myRollOnInto       = anImages(theOther.myRollOnInto);
++  myStopAtTurns      = theOther.myStopAtTurns;
++  myTurnThrough      = anImages(theOther.myTurnThrough);
++  myEndStopEdges     = anImages(theOther.myEndStopEdges);
++  myVanishingEnds    = anImages(theOther.myVanishingEnds);
++  if (!myEndStopEdges.IsEmpty())
++  {
++    for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator it(theCuts); it.More(); it.Next())
++    {
++      myTurnThrough.Add(it.Key());
++    }
++  }
++}
++
++//=================================================================================================
++
++NCollection_List<TopoDS_Shape> ChFi3d_Builder::FacesAlong(const TopoDS_Edge& theE) const
++{
++  NCollection_List<TopoDS_Shape> aFaces;
++  if (!done || theE.IsNull() || myCoup.IsNull())
++  {
++    return aFaces;
++  }
++  for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itS(myListStripe); itS.More(); itS.Next())
++  {
++    const occ::handle<ChFiDS_Spine>& aSpine = itS.Value()->Spine();
++    if (aSpine.IsNull() || itS.Value()->SetOfSurfData().IsNull())
++    {
++      continue;
++    }
++    for (int ie = 1; ie <= aSpine->NbEdges(); ie++)
++    {
++      if (!aSpine->Edges(ie).IsSame(theE))
++      {
++        continue;
++      }
++      const double aF = aSpine->FirstParameter(ie), aL = aSpine->LastParameter(ie);
++      const double aMiddle = 0.5 * (aF + aL);
++      for (const occ::handle<ChFiDS_SurfData>& aSD : itS.Value()->SetOfSurfData()->Sequence())
++      {
++        // (The piece runs past the edge's middle, or lies along the edge: one
++        // that only reaches over the edge's end by a hair does neither.)
++        const double aP1 = aSD->FirstSpineParam(), aP2 = aSD->LastSpineParam();
++        double       aOnPiece = aMiddle, aOnEdge = 0.5 * (aP1 + aP2);
++        if (aSpine->IsPeriodic())
++        {
++          aOnPiece = ElCLib::InPeriod(aOnPiece, aP1, aP1 + aSpine->Period());
++          aOnEdge  = ElCLib::InPeriod(aOnEdge, aF, aF + aSpine->Period());
++        }
++        if ((aOnPiece < aP1 || aOnPiece > aP2) && (aOnEdge < aF || aOnEdge > aL))
++        {
++          continue;
++        }
++        for (NCollection_List<TopoDS_Shape>::Iterator itF(myCoup->NewFaces(aSD->Surf())); itF.More(); itF.Next())
++        {
++          bool isSeen = false;
++          for (NCollection_List<TopoDS_Shape>::Iterator itA(aFaces); itA.More() && !isSeen; itA.Next())
++          {
++            isSeen = itA.Value().IsSame(itF.Value());
++          }
++          if (!isSeen)
++          {
++            aFaces.Append(itF.Value());
++          }
++        }
++      }
++    }
++  }
++  return aFaces;
++}
++
++//=================================================================================================
++
+ void ChFi3d_Builder::StopChainsAtTurns(
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theThrough)
+ {

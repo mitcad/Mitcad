@@ -265,8 +265,8 @@ function Remove-QuickItem([string]$Id, [string[]]$Ids) {
 function No-Remove([string]$Leading) {
   Ui-Mark
   Ui-Step "right-click $Leading"           { Ui-ClickLogged "Quick access leading $Leading" 3 }
-  Ui-Sync
-  Start-Sleep -Milliseconds 500
+  # The group's own menu came: a click that opens nothing offers nothing.
+  Ui-ExpectNew ' | Reset to Default | ' "${Leading}'s right-click opens the group's menu"
   $offered = @(Ui-NewLines | Where-Object { $_ -like 'Quick access item menu: *' -or $_ -like 'Context menu: *Remove from Quick Access*' -or $_ -like 'Context menu: *Move Button*' })
   if ($offered.Count -gt 0) { Ui-Fail "$Leading offers Remove from Quick Access or a move: $($offered[0])" }
   Ui-Key 'Escape'

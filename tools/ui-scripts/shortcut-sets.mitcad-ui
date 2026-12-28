@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: MIT
+# Named shortcut sets in Keyboard Shortcuts (mitcad#7316, GitHub
+# mitcad/Mitcad#2006), on shortcut-sequences.json with Shift+C saved for
+# Chamfer from before there were sets and the text at 150 % (the wrappers
+# write the settings):
+#   1. The window opens on the set Custom with that key. At its smallest
+#      size the chooser, Save As… and the rest are shown whole. With the
+#      keyboard alone: MitCad Default chosen, Save As… to Desk with G, L for
+#      Keyboard and Mouse Overview and Extrude's E cleared, then from MitCad
+#      Default to Travel with F7 for the overview; a name taken is refused;
+#      Desk chosen, OK.
+#   2. Right after OK: G, L opens the overview, which lists G, L; E starts
+#      nothing.
+#   3. MitCad Default: G, L opens nothing, E starts Extrude, the overview has
+#      no key.
+#   4. Travel: F7 opens the overview, which lists F7; E starts Extrude.
+#   5. Desk again, as in 2.
+# shortcut-sets-restart.mitcad-ui goes on after a restart. Run by
+# tools/ui-shortcut-sets-test.sh (Linux),
+# tools/ui-windows-shortcut-sets-test.ps1 (Windows) and
+# tools/ui-macos-shortcut-sets-test.sh (macOS).
+wait-idle 30
+command view.fit
+wait-idle
+
+# 1. Desk and Travel made with the keyboard.
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts set: Custom$'
+# It opens at the context the window is in (mitcad#7315); the keys below are
+# given in every context.
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
+dialog-resize 300 200
+wait-idle
+expect-dialog-fits
+expect-texts-whole
+expect-widget-whole shortcutSetChooser
+expect-widget-whole shortcutSetSaveAs
+expect-accessible-name shortcutSetChooser '^Shortcut set$'
+look-picture shortcut-sets-narrow dialog
+# Tab goes from the chooser to Save As… (on a Mac whose Tab stops at text
+# fields only, to the search).
+tab-focus-value next shortcutSetSaveAs shortcutSearch
+focus-widget shortcutSetChooser
+key Tab
+expect-focus-widget ${next}
+focus-widget shortcutSetChooser
+mark
+key Home
+wait-log '^Keyboard Shortcuts set: MitCad Default$'
+focus-widget shortcutSetSaveAs
+key space
+focus-dialog '^Save Shortcut Set As$'
+expect-dialog-fits
+expect-texts-whole
+type Desk
+key Return
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts set: Desk$'
+focus-widget shortcutSearch
+type Overview
+key Down
+wait-log '^Keyboard Shortcuts row: Keyboard and Mouse Overview \| [^|]+ \| \(none\)$'
+key Return
+wait-log '^Keyboard Shortcuts recording: Keyboard and Mouse Overview \| '
+key g l Return
+wait-log '^Keyboard Shortcuts key: Keyboard and Mouse Overview \| [^|]+ = G, L$'
+focus-widget shortcutSearch
+key Ctrl+a
+type Extrude
+key Down
+wait-log '^Keyboard Shortcuts row: Extrude \| [^|]+ \| E$'
+key Delete
+wait-log '^Keyboard Shortcuts key: Extrude \| [^|]+ = \(none\)$'
+# Travel, from MitCad Default.
+mark
+focus-widget shortcutSetChooser
+key Home
+wait-log '^Keyboard Shortcuts set: MitCad Default$'
+focus-widget shortcutSetSaveAs
+key space
+focus-dialog '^Save Shortcut Set As$'
+type desk
+wait-log '^Shortcut set name: taken$'
+expect-widget-property shortcutSetNameSave enabled false
+key Ctrl+a
+type Travel
+expect-widget-property shortcutSetNameSave enabled true
+key Return
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts set: Travel$'
+focus-widget shortcutSearch
+key Ctrl+a
+type Overview
+key Down
+wait-log '^Keyboard Shortcuts row: Keyboard and Mouse Overview \| [^|]+ \| \(none\)$'
+key Return
+wait-log '^Keyboard Shortcuts recording: Keyboard and Mouse Overview \| '
+key F7 Return
+wait-log '^Keyboard Shortcuts key: Keyboard and Mouse Overview \| [^|]+ = F7$'
+# Desk by its first letter; its keys are still there.
+mark
+focus-widget shortcutSetChooser
+type d
+wait-log '^Keyboard Shortcuts set: Desk$'
+wait-log '^Keyboard Shortcuts selection kept: Keyboard and Mouse Overview \| '
+focus-widget shortcutSearch
+key Return
+wait-log '^Keyboard Shortcuts set in use: Desk$'
+wait-log '^Keyboard Shortcuts saved$'
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+expect-no-log '^Keyboard Shortcuts conflict'
+
+# 2. Desk's keys at once.
+focus-widget modelView
+mark
+key e
+sleep 1500
+wait-idle
+expect-no-log '^Command Extrude started'
+key g l
+wait-log '^Shortcut overview: [0-9]+ command shortcuts$'
+focus-dialog '^Keyboard and Mouse Overview$'
+focus-widget shortcutOverviewFilter
+type 'and Mouse Overview'
+wait-log '^Shortcut overview found: .*Keyboard and Mouse Overview = G, L($| [|])'
+key Escape
+expect-dialog-gone '^Keyboard and Mouse Overview$'
+focus-main
+
+# 3. MitCad Default.
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts set: Desk$'
+qt-choice shortcutSetChooser 'MitCad Default'
+wait-log '^Keyboard Shortcuts set: MitCad Default$'
+focus-widget shortcutSearch
+key Return
+wait-log '^Keyboard Shortcuts set in use: MitCad Default$'
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+focus-widget modelView
+mark
+key g l
+sleep 1500
+wait-idle
+expect-no-log '^Shortcut overview: '
+key Escape
+wait-idle
+focus-widget modelView
+mark
+key e
+wait-log '^Command Extrude started'
+key Escape
+wait-log '^Command Extrude cancelled$'
+wait-idle
+mark
+command help.shortcuts
+focus-dialog '^Keyboard and Mouse Overview$'
+focus-widget shortcutOverviewFilter
+type 'and Mouse Overview'
+wait-log '^Shortcut overview found: '
+expect-no-log 'Keyboard and Mouse Overview = '
+key Escape
+expect-dialog-gone '^Keyboard and Mouse Overview$'
+focus-main
+
+# 4. Travel.
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutSetChooser Travel
+wait-log '^Keyboard Shortcuts set: Travel$'
+focus-widget shortcutSearch
+key Return
+wait-log '^Keyboard Shortcuts set in use: Travel$'
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+focus-widget modelView
+mark
+key e
+wait-log '^Command Extrude started'
+key Escape
+wait-log '^Command Extrude cancelled$'
+wait-idle
+focus-widget modelView
+mark
+key F7
+wait-log '^Shortcut overview: [0-9]+ command shortcuts$'
+focus-dialog '^Keyboard and Mouse Overview$'
+focus-widget shortcutOverviewFilter
+type 'and Mouse Overview'
+wait-log '^Shortcut overview found: .*Keyboard and Mouse Overview = F7($| [|])'
+key Escape
+expect-dialog-gone '^Keyboard and Mouse Overview$'
+focus-main
+
+# 5. Desk again.
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutSetChooser Desk
+wait-log '^Keyboard Shortcuts set: Desk$'
+focus-widget shortcutSearch
+key Return
+wait-log '^Keyboard Shortcuts set in use: Desk$'
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+focus-widget modelView
+mark
+key g l
+wait-log '^Shortcut overview: [0-9]+ command shortcuts$'
+focus-dialog '^Keyboard and Mouse Overview$'
+key Escape
+expect-dialog-gone '^Keyboard and Mouse Overview$'
+focus-main
+expect-never 'Conflicting saved shortcuts are disabled|TestDriver: FAIL'

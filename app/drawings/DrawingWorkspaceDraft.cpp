@@ -55,6 +55,7 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/ResultRows.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../sketch/SketchClipboard.hpp"
 #include "../view/SelectionLook.hpp"
 #include "DraftBackground.hpp"
@@ -65,6 +66,8 @@
 #include "DraftSnapToggles.hpp"
 #include "DraftingCanvas.hpp"
 #include "DrawingSheetView.hpp"
+#include "ViewName.hpp"
+#include "ViewportPlacing.hpp"
 
 namespace mitcad::drawings {
 namespace {
@@ -141,13 +144,13 @@ private:
 // fine enough for the sheet zoomed in far, so that its zoom asks nothing.
 constexpr double kSheetPixel = 0.05;
 
-// A sheet's model space viewports: their view ids.
+// A sheet's model space viewports and the details of them (mitcad#6960):
+// their view ids.
 QList<int> modelSpaceViews(const QJsonObject& sheet) {
   QList<int> ids;
   for (const QJsonValue& value : sheet.value(QStringLiteral("views")).toArray()) {
     const QJsonObject view = value.toObject();
-    if (view.value(QStringLiteral("subject")).toObject().value(QStringLiteral("type")).toString() ==
-        QLatin1String("model_space")) {
+    if (showsModelSpace(view)) {
       ids << view.value(QStringLiteral("id")).toInt();
     }
   }
@@ -341,12 +344,39 @@ void DrawingWorkspace::setUpDraftSnaps() {
   if (m_sheetView != nullptr) {
     m_draftSnapper->setView(m_sheetView);
     DrawingSheetView::DraftHooks hooks;
-    hooks.move = [this](const QPointF& at, double mmPerPixel) { return m_draftSnapper->move(at, mmPerPixel); };
-    hooks.press = [this](const QPointF& at, double mmPerPixel) {
+    // Shift or Alt held: free of every snap, as the sheet's own tools
+    // (mitcad#7453).
+    hooks.move = [this](const QPointF& at, double mmPerPixel, Qt::KeyboardModifiers modifiers) {
+      m_draftFree = DrawingSheetView::dragsFreely(modifiers);
+      return m_draftSnapper->move(at, mmPerPixel);
+    };
+    hooks.press = [this](const QPointF& at, double mmPerPixel, Qt::KeyboardModifiers modifiers) {
+      m_draftFree = DrawingSheetView::dragsFreely(modifiers);
       return draftSnapPress(m_draftSnapper, at, mmPerPixel, true);
     };
     hooks.leave = [this] { m_draftSnapper->leave(); };
+    // Esc by a right click, Enter, and the paper space's entities picked
+    // with no command running (mitcad#7453, DrawingWorkspaceSheetSelect.cpp).
+    hooks.running = [this] { return isOpen() && !m_modelShown && !m_draftLine->runningCommand().isEmpty(); };
+    hooks.key = [this](QKeyEvent* event) { return sheetDraftKey(event); };
+    hooks.take = [this](const QPointF& at, double mmPerPixel, Qt::KeyboardModifiers modifiers) {
+      return sheetDraftTake(at, mmPerPixel, modifiers);
+    };
+    hooks.drag = [this](const QPointF& at, double mmPerPixel, Qt::KeyboardModifiers modifiers) {
+      sheetDraftDragged(at, mmPerPixel, modifiers);
+    };
+    hooks.drop = [this](const QPointF& at, double mmPerPixel, Qt::KeyboardModifiers modifiers, bool moved) {
+      sheetDraftDropped(at, mmPerPixel, modifiers, moved);
+    };
+    hooks.hover = [this](const std::optional<QPointF>& at, double mmPerPixel) {
+      return sheetDraftHover(at, mmPerPixel);
+    };
+    hooks.menu = [this](const QPointF& at, double mmPerPixel) { return sheetDraftMenu(at, mmPerPixel); };
+    hooks.erase = [this] { return sheetDraftErase(); };
+    connect(m_sheetView, &DrawingSheetView::dragCancelled, this, [this] { sheetDraftDragCancelled(); });
     hooks.paint = [this](QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget) {
+      // What of the paper space is selected and hovered, under the rest.
+      paintSheetSelection(painter, toWidget);
       // The paper space's constraints (mitcad#4753) over the sheet's
       // picture, never into it (nor into a print), under the snap.
       paintSheetConstraintMarks(painter, toWidget);
@@ -495,6 +525,18 @@ QJsonObject DrawingWorkspace::draftSnapQuery(const QPointF& at, double aperture,
                     {QStringLiteral("aperture"), aperture}};
   if (onSheet) {
     query.insert(QStringLiteral("sheet"), m_sheet);
+    // The views' points and the drawing's Snap to Grid too, Shift or Alt
+    // free of them; what a drag moves does not snap to where it was
+    // (mitcad#7453).
+    if (draftSnapsOnViews()) {
+      query.insert(QStringLiteral("sheet_snaps"), true);
+      if (m_draftFree) {
+        query.insert(QStringLiteral("free"), true);
+      }
+      if (!m_sheetMoving.isEmpty()) {
+        query.insert(QStringLiteral("except"), QJsonArray::fromStringList(m_sheetMoving));
+      }
+    }
   }
   if (time) {
     query.insert(QStringLiteral("time"), *time);
@@ -502,7 +544,7 @@ QJsonObject DrawingWorkspace::draftSnapQuery(const QPointF& at, double aperture,
   try {
     return readModel().queryObject(query);
   } catch (const std::exception& e) {
-    qDebug().noquote() << QStringLiteral("Drafting snap not asked: %1").arg(QString::fromUtf8(e.what()));
+    qDebug().noquote() << QStringLiteral("Drafting snap not asked: %1").arg(logname::text(QString::fromUtf8(e.what())));
     return {};
   }
 }
@@ -524,7 +566,8 @@ bool DrawingWorkspace::draftInputWaits(std::function<void()> give) {
 bool DrawingWorkspace::draftSnapPress(DraftSnapper* snapper, QPointF at, double pixel, bool onSheet) {
   // The click waits, not only the point it gives: its snap is the model's
   // answer too. By then the step may ask for something else than a point.
-  if (draftAsksPoint() && draftInputWaits([this, snapper, at, pixel, onSheet] {
+  if (draftAsksPoint() && draftInputWaits([this, snapper, at, pixel, onSheet, freely = m_draftFree] {
+        m_draftFree = freely; // as clicked
         if (!snapper->press(at, pixel)) {
           draftPoint(at, pixel, onSheet);
         }
@@ -639,7 +682,7 @@ void DrawingWorkspace::readDraftAliases() {
   // each logged.
   const QJsonArray problems = result.value(QStringLiteral("problems")).toArray();
   for (const QJsonValue& problem : problems) {
-    qDebug().noquote() << QStringLiteral("Drafting alias file %1: %2").arg(path, problem.toString());
+    qDebug().noquote() << QStringLiteral("Drafting alias file %1: %2").arg(path, logname::text(problem.toString()));
   }
   // The user's hatch patterns (mitcad#4746), read with the aliases.
   const QString patternPath = draftPatternPath();
@@ -659,7 +702,8 @@ void DrawingWorkspace::readDraftAliases() {
     }
   }
   for (const QJsonValue& problem : patternProblems) {
-    qDebug().noquote() << QStringLiteral("Drafting pattern file %1: %2").arg(patternPath, problem.toString());
+    qDebug().noquote() << QStringLiteral("Drafting pattern file %1: %2")
+                              .arg(patternPath, logname::text(problem.toString()));
   }
   if (!problems.isEmpty()) {
     setStatus(mitcad::modelMessage(problems.first().toString()), true);
@@ -798,6 +842,8 @@ void DrawingWorkspace::showModelSpace(bool shown) {
   if (shown) {
     m_draftCanvas->setDrawing(m_drawing);
     m_draftCanvas->setGrid(m_snapGrid, m_gridStep);
+    // One space's selection at a time (mitcad#7453).
+    dropSheetSelection();
     m_sheetView->hide();
     m_draftCanvas->show();
     m_draftCanvas->setFocus(Qt::OtherFocusReason);
@@ -850,7 +896,7 @@ QJsonObject DrawingWorkspace::draftingQuery(const QJsonObject& query) const {
   try {
     return readModel().queryObject(query);
   } catch (const std::exception& e) {
-    qDebug().noquote() << QStringLiteral("Drafting view refused: %1").arg(QString::fromUtf8(e.what()));
+    qDebug().noquote() << QStringLiteral("Drafting view refused: %1").arg(logname::text(QString::fromUtf8(e.what())));
     return QJsonObject();
   }
 }
@@ -955,6 +1001,12 @@ void DrawingWorkspace::refreshDrafting(const QJsonObject& sheet) {
     qDebug().noquote() << QStringLiteral("Drawing sheet drafting: %1 tiles, %2 viewports").arg(tiles).arg(views.size());
     m_sheetView->draftingChanged();
   }
+  // The paper space's selection as the change left it, or another sheet's
+  // (mitcad#7453): asked for the sheet shown now, which lets the other's go.
+  dropSheetHover();
+  if (m_sheetSelection.count > 0) {
+    sheetSelectionChanged();
+  }
 }
 
 void DrawingWorkspace::paintSheetDrafting(QPainter& painter, const QTransform& toWidget,
@@ -972,15 +1024,21 @@ void DrawingWorkspace::paintSheetDrafting(QPainter& painter, const QTransform& t
     if (window.size() != 2 || !(scale > 0.0)) {
       continue;
     }
-    const QPointF middle = pointOf(viewport.value(QStringLiteral("middle")));
-    const QPointF place = pointOf(viewport.value(QStringLiteral("place")));
-    // A model point p lies on the sheet at place + (p - middle) * scale.
-    const QTransform toSheet = QTransform::fromTranslate(-middle.x(), -middle.y()) *
-                               QTransform::fromScale(scale, scale) * QTransform::fromTranslate(place.x(), place.y());
+    ViewportPlacement placement;
+    placement.window = QRectF(pointOf(window.at(0)), pointOf(window.at(1))).normalized();
+    placement.scale = scale; // sheet millimetres per unit
+    placement.place = pointOf(viewport.value(QStringLiteral("place")));
+    // Turned as the view is (mitcad#6837).
+    placement.rotation = viewport.value(QStringLiteral("rotation")).toDouble();
+    const QTransform toSheet = viewportTransform(placement, scale);
     const QTransform toDevice = toSheet * toWidget;
-    // Clipped to its window.
+    // Clipped to its window, a detail to its circle (mitcad#6960).
     QPainterPath clip;
-    clip.addRect(QRectF(pointOf(window.at(0)), pointOf(window.at(1))).normalized());
+    if (viewport.contains(QStringLiteral("circle"))) {
+      clip.addEllipse(placement.window);
+    } else {
+      clip.addRect(placement.window);
+    }
     painter.save();
     painter.setClipPath(toDevice.map(clip), Qt::IntersectClip);
     // Panned or zoomed inside the view (mitcad#5584): the model moved in its
@@ -1019,6 +1077,14 @@ void DrawingWorkspace::draftResponded(const QJsonObject& response) {
   symbolAsked(response); // Add Symbol's search (mitcad#6225)
   takeDraftRecover(response);
   takeDraftOpen(response);
+  // On a sheet (mitcad#7453): a drag's command that ended leaves what it
+  // moved selected; what the pointer was over may have changed; the views'
+  // points a new command's clicks snap to worked out ahead.
+  if (m_draftLine->runningCommand().isEmpty()) {
+    sheetDraftCommandEnded();
+  }
+  dropSheetHover();
+  prepareDraftSnaps();
   const QJsonObject change = response.value(QStringLiteral("view")).toObject();
   if (change.isEmpty()) {
     return;

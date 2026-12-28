@@ -106,6 +106,8 @@ pub mod trials;
 pub mod history;
 // Work that keeps something here, one at a time by its name (mitcad#6498).
 mod turns;
+// The piping libraries that the account may download (mitcad#7161).
+pub mod piping;
 
 #[cfg(any(test, feature = "fake-server"))]
 pub mod fake;

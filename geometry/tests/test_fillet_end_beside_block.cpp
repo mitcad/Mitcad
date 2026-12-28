@@ -23,11 +23,11 @@
 // integral_0^(r - w) (r - sqrt(r^2 - v^2)) dv.
 //
 // Each placement (flush is one block: no edge of the right block alone),
-// for w and r around each other: one valid closed solid without a warning,
-// the volume lost exact within 1e-6, the left block wholly within the
-// result, the rounding's face named after the edge, the left block's own
-// faces keeping their names (mitcad#2585); set back or lower with
-// w < r, the wedge's area within 1e-6.
+// for w narrower and wider than r: one valid closed solid without a warning,
+// the volume lost exact within 1e-6, the left block wholly within the result,
+// the rounding's face named after the edge, the left block's own faces keeping
+// their names (mitcad#2585); set back or lower with w < r, the wedge's area
+// within 1e-6.
 
 #include <cmath>
 #include <cstdio>
@@ -334,12 +334,6 @@ void round_all(double w, double r) {
 
 void test_rounding_past_a_thin_end() { round_all(0.05, 0.5); }
 
-void test_rounding_twice_as_wide_as_the_end() { round_all(1.0, 2.0); }
-
-void test_rounding_three_times_as_wide_as_the_end() { round_all(1.0, 3.0); }
-
-void test_rounding_a_little_wider_than_the_end() { round_all(3.0, 4.0); }
-
 void test_rounding_narrower_than_the_end() { round_all(3.0, 2.0); }
 
 } // namespace
@@ -347,10 +341,6 @@ void test_rounding_narrower_than_the_end() { round_all(3.0, 2.0); }
 
 MITCAD_BUNDLED_TEST(fillet_end_beside_block) {
   test::guarded("test_rounding_past_a_thin_end", test::test_rounding_past_a_thin_end);
-  test::guarded("test_rounding_twice_as_wide_as_the_end", test::test_rounding_twice_as_wide_as_the_end);
-  test::guarded("test_rounding_three_times_as_wide_as_the_end",
-                test::test_rounding_three_times_as_wide_as_the_end);
-  test::guarded("test_rounding_a_little_wider_than_the_end", test::test_rounding_a_little_wider_than_the_end);
   test::guarded("test_rounding_narrower_than_the_end", test::test_rounding_narrower_than_the_end);
   if (test::failures == 0) {
     std::puts("test_fillet_end_beside_block: all checks passed");

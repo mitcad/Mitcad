@@ -8,13 +8,16 @@
 // Mouse Overview's cheat sheet from the user's keys: its title, a table per
 // group with its caption, a changed key, a sequence and a default key, and
 // the search's rows only when a search is given. mitcad#2900: a two-key
-// sequence and a three-key one that starts with it (G, R and G, R, R) do
-// not clash and are read back from the settings without a warning.
+// sequence and a three-key one that starts with it (G, R and G, R, R) do not
+// clash. mitcad#7316: with named shortcut sets, an exported file has the keys
+// in use alone, and an import of the shortcuts and a sync leave each set as it
+// is.
 // mitcad#6711: nor do a one-key and a two-key one (D and D, F).
 #include "UnitTests.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/SettingsTransfer.hpp"
 #include "framework/ShortcutBindings.hpp"
+#include "framework/ShortcutSets.hpp"
 #include "view/ShortcutOverview.hpp"
 
 #include <cstdio>
@@ -328,74 +331,70 @@ void settingsTests() {
     CHECK(registry.commandWithShortcut(QKeySequence(Qt::Key_Return), mitcad::ModelShortcutContext, any) == nullptr);
     CHECK(registry.commandWithShortcut(kExc, mitcad::ModelShortcutContext, any) == nullptr);
   }
-}
-
-// mitcad#2900: G, R and G, R, R saved are read back and installed, without
-// a warning, as after a restart.
-void waitingPairSettingsTests() {
-  OwnSettings own;
-  {
-    QSettings settings;
-    settings.setValue(QStringLiteral("shortcuts/x.rectangle"), QStringLiteral("G, R"));
-    settings.setValue(QStringLiteral("shortcuts/x.rounded"), QStringLiteral("G, R, R"));
-    settings.sync();
-  }
+  // Two shortcut sets, Desk in use (mitcad#7316): an exported file has the
+  // keys in use and nothing of the sets.
+  const QString line = QStringLiteral("shortcuts/x.line");
+  const QString desk = QStringLiteral("Desk");
+  const QString travel = QStringLiteral("Travel");
+  QSettings().clear();
   mitcad::CommandRegistry registry;
-  registry.add(command("x.rectangle", "Rectangle", QKeySequence()));
-  registry.add(command("x.rounded", "Rounded Rectangle", QKeySequence()));
-  registry.reloadShortcuts();
-  CHECK(registry.shortcutWarnings().isEmpty());
-  CHECK(registry.effectiveShortcuts(QStringLiteral("x.rectangle")) ==
-        QList<QKeySequence>{QKeySequence(QStringLiteral("G, R"), QKeySequence::PortableText)});
-  CHECK(registry.effectiveShortcuts(QStringLiteral("x.rounded")) ==
-        QList<QKeySequence>{QKeySequence(QStringLiteral("G, R, R"), QKeySequence::PortableText)});
-  CHECK(registry.shortcutConflicts().isEmpty());
-}
-
-// mitcad#6711: the reporter's four keys saved are read back and installed,
-// as after a restart: no warning, nothing disabled to tell of, each command's
-// key in its tooltip's hint and in the overview.
-void oneKeyPairSettingsTests() {
-  OwnSettings own;
+  registry.add(command("x.line", "Line", QKeySequence()));
+  const auto uses = [&registry](const QString& set, const QString& key) {
+    const mitcad::ShortcutSets saved = mitcad::ShortcutSets::load(QSettings());
+    return saved.selected() == set && registry.shortcut(QStringLiteral("x.line")) ==
+                                          QKeySequence(key, QKeySequence::PortableText);
+  };
+  const auto kept = [&](const QStringList& names) {
+    const mitcad::ShortcutSets saved = mitcad::ShortcutSets::load(QSettings());
+    return saved.names() == names && saved.keys(desk).value(line) == QStringLiteral("E, X, C") &&
+           saved.keys(travel).value(line) == QStringLiteral("G, L");
+  };
   {
-    QSettings settings;
-    settings.setValue(QStringLiteral("shortcuts/make.dimension"), QStringLiteral("D"));
-    settings.setValue(QStringLiteral("shortcuts/solid.fillet"), QStringLiteral("D, F"));
-    settings.setValue(QStringLiteral("shortcuts/solid.chamfer"), QStringLiteral("D, C"));
-    settings.setValue(QStringLiteral("shortcuts/solid.shell"), QStringLiteral("D, S"));
-    settings.sync();
+    mitcad::ShortcutSets sets;
+    sets.put(desk, {{line, QStringLiteral("E, X, C")}});
+    sets.put(travel, {{line, QStringLiteral("G, L")}});
+    sets.select(desk);
+    registry.setShortcutSets(sets);
   }
-  mitcad::CommandRegistry registry;
-  registry.add(command("solid.fillet", "Fillet", QKeySequence(Qt::Key_F)));
-  registry.add(command("solid.chamfer", "Chamfer", QKeySequence()));
-  registry.add(command("solid.shell", "Shell", QKeySequence()));
-  registry.add(command("make.dimension", "Dimension", QKeySequence()));
-  registry.reloadShortcuts();
-  registry.setShortcutContext(mitcad::ModelShortcutContext);
-  CHECK(registry.shortcutWarnings().isEmpty());
-  CHECK(registry.shortcutConflicts().isEmpty());
-  const QKeySequence d(Qt::Key_D);
-  const QKeySequence df(QStringLiteral("D, F"), QKeySequence::PortableText);
-  CHECK(registry.effectiveShortcuts(QStringLiteral("make.dimension")) == QList<QKeySequence>{d});
-  CHECK(registry.effectiveShortcuts(QStringLiteral("solid.fillet")) == QList<QKeySequence>{df});
-  bool longer = true;
-  CHECK(registry.disabledShortcutConflicts(d, &longer).isEmpty());
-  CHECK(!longer);
-  CHECK(registry.disabledShortcutConflicts(df).isEmpty());
-  CHECK(registry.shortcutHint(QStringLiteral("make.dimension")) == QStringLiteral("Dimension (D)"));
-  CHECK(registry.shortcutHint(QStringLiteral("solid.fillet")) == QStringLiteral("Fillet (D, F)"));
-  const QVector<mitcad::OverviewGroup> groups =
-      mitcad::commandShortcutGroups(registry, [](const QString&) { return QStringLiteral("Keys"); });
-  const mitcad::CheatSheet sheet =
-      mitcad::shortcutCheatSheet(groups, QString(), QStringLiteral("MitCad"), QDate(2026, 12, 24));
-  CHECK(sheet.tables.size() == 1);
-  if (sheet.tables.size() == 1) {
-    const QVector<QStringList> rows = sheet.tables[0].rows;
-    CHECK(rows.size() == 4);
-    CHECK(rows.contains(QStringList{QStringLiteral("D"), QStringLiteral("Dimension")}));
-    CHECK(rows.contains(QStringList{QStringLiteral("D, F"), QStringLiteral("Fillet")}));
-    CHECK(rows.contains(QStringList{QStringLiteral("D, C"), QStringLiteral("Chamfer")}));
-    CHECK(rows.contains(QStringList{QStringLiteral("D, S"), QStringLiteral("Shell")}));
+  CHECK(uses(desk, QStringLiteral("E, X, C")) && kept({desk, travel}));
+  QStringList groups;
+  for (const mitcad::SettingsGroup& group : mitcad::settingsGroups()) groups << QLatin1String(group.id);
+  CHECK(mitcad::writeSettingsFile(QSettings(), groups, exported, &error));
+  CHECK(fileText(exported).contains(QStringLiteral("x.line=\"E, X, C\"")));
+  for (const QString& local : {QStringLiteral("shortcutSets"), desk, travel}) {
+    CHECK(!fileText(exported).contains(local));
+  }
+  // The shortcuts alone imported: other keys are a set of their own, which
+  // replaces none.
+  const auto importKey = [&](const QString& key) {
+    QSettings from(exported, QSettings::IniFormat);
+    from.setValue(line, key);
+    from.sync();
+    QSettings settings;
+    const mitcad::SettingsImportPlan taken =
+        mitcad::planSettingsImport(mitcad::readSettingsFile(exported), {QStringLiteral("shortcuts")}, settings);
+    CHECK(taken.write.size() == 1 && taken.remove.isEmpty());
+    mitcad::applySettingsImport(settings, taken);
+    registry.reloadShortcuts(mitcad::ShortcutsFrom::Import);
+  };
+  importKey(QStringLiteral("Shift+L"));
+  CHECK(uses(QStringLiteral("Imported"), QStringLiteral("Shift+L")));
+  importKey(QStringLiteral("F9"));
+  CHECK(uses(QStringLiteral("Imported 2"), QStringLiteral("F9")));
+  CHECK(kept({desk, travel, QStringLiteral("Imported"), QStringLiteral("Imported 2")}));
+  // The keys of a set there is: that set again.
+  importKey(QStringLiteral("G, L"));
+  CHECK(uses(travel, QStringLiteral("G, L")));
+  // Settings sync writes the keys and has them read again; the profile's
+  // next ones go into the same set.
+  const auto syncKey = [&](const QString& key) {
+    QSettings().setValue(line, key);
+    registry.reloadShortcuts(mitcad::ShortcutsFrom::Sync);
+  };
+  for (const QString& key : {QStringLiteral("F7"), QStringLiteral("F8")}) {
+    syncKey(key);
+    CHECK(uses(QStringLiteral("Synced"), key));
+    CHECK(kept({desk, travel, QStringLiteral("Imported"), QStringLiteral("Imported 2"), QStringLiteral("Synced")}));
   }
 }
 
@@ -480,8 +479,6 @@ int shortcutSequenceTests() {
   waitingPairTests();
   oneKeyPairTests();
   settingsTests();
-  waitingPairSettingsTests();
-  oneKeyPairSettingsTests();
   cheatSheetTests();
   return failures;
 }

@@ -28,8 +28,10 @@ on, found from the build itself rather than from a list kept by hand:
   whole shared library); with them the build files (BUILD_FILES, excluding
   UI test registrations), the compiler and the build's options;
 - for a crate's tests (core/cargo-tests.cmake run <package>, the fixture
-  build, the doctests' cargo test --doc -p ...) the Rust closure of each
-  package: the folders of the workspace crates it depends on (with dev-
+  build, the doctests' cargo test --doc -p ..., a script that runs them
+  through its -DRUNNER=<core/cargo-tests.cmake> for its
+  -DPACKAGE=<package>,...: core/fea/gpu-check.cmake, mitcad#7063) the Rust
+  closure of each package: the folders of the workspace crates it depends on (with dev-
   dependencies at the top), the files they include with include_str! or
   include_bytes!, the modules they take in from outside their folder with
   #[path = "..."] (mitcad#6482), the resolved external crates with their
@@ -128,11 +130,13 @@ RUST_LINKED = {"mitcad_bridge": "mitcad_ffi"}
 # built from all of it.
 SHARED_CORE = "mitcad_core"
 # The test categories (mitcad#4909): where a test runs. "bundle" is every
-# check's (the default of a test not in the file), "twice-daily" the
-# category the two carrying bundle checks a day run with the rest; the
-# file's other words declare numbered groups (<stem>.<number>): "family"
-# (numbered parts of one test, which change category only as a whole, by
-# a "<stem>.*" line) or "distinct" (distinct tests that only share a stem).
+# check's, "twice-daily" the category the two carrying bundle checks a day
+# run with the rest. A test with no line of its own follows the longest
+# "<beginning>*" line that fits its name, and "*" fits every name (without
+# such a line: bundle). The file's other words declare numbered groups
+# (<stem>.<number>): "family" (numbered parts of one test, which change
+# category only as a whole, by a "<stem>.*" line) or "distinct" (distinct
+# tests that only share a stem).
 CATEGORIES = ("bundle", "twice-daily")
 GROUP_KINDS = ("family", "distinct")
 NUMBERED = re.compile(r"^(.+)\.(\d+)$")
@@ -482,6 +486,9 @@ def cargo_packages(command):
             return [rest[1]]
         if rest and rest[0] in ("build", "doc"):
             return [w for w in rest[1:] if not w.startswith("-")]
+    elif any(w.startswith("-DRUNNER=") and n == "cargo-tests.cmake" for w, n in zip(command, names)):
+        # A script that runs the crates' tests itself (mitcad#7063).
+        return [p for w in command if w.startswith("-DPACKAGE=") for p in path_value(w).split(",") if p]
     if command and re.match(r"^cargo(\.exe)?$", names[0]) and "--doc" in command:
         return [command[i + 1] for i, w in enumerate(command[:-1]) if w in ("-p", "--package")]
     return None
@@ -577,14 +584,17 @@ def fingerprint_lines(tests, tree, cmake, cargo):
 
 
 class Categories:
-    """tools/test-categories.tsv (mitcad#4909): a line per test or family,
-    "<name or stem.*> TAB <category or group kind> TAB <since> TAB <reason>";
-    # comments. names: {name: category}, families: {stem: category} of the
-    "<stem>.*" lines, groups: {stem: "family" | "distinct"}; problems: the
-    lines that say nothing valid, one text each."""
+    """tools/test-categories.tsv (mitcad#4909): a line per test, family or
+    beginning of names, "<name, stem.* or beginning*> TAB <category or group
+    kind> TAB <since> TAB <reason>"; # comments. names: {name: category},
+    families: {stem: category} of the declared families' "<stem>.*" lines,
+    patterns: {beginning: category} of the other lines that end in "*" (""
+    of the line "*", the default), groups: {stem: "family" | "distinct"};
+    problems: the lines that say nothing valid, one text each."""
 
     def __init__(self, text=""):
         self.names, self.families, self.groups, self.problems = {}, {}, {}, []
+        self.patterns = {}
         for number, line in enumerate(text.splitlines(), 1):
             if not line.strip() or line.lstrip().startswith("#"):
                 continue
@@ -593,15 +603,16 @@ class Categories:
             stem = name[:-2] if name.endswith(".*") else None
             if word in GROUP_KINDS and stem:
                 self.groups[stem] = word
-            elif word in CATEGORIES and stem:
-                self.families[stem] = word
+            elif word in CATEGORIES and name.endswith("*") and "*" not in name[:-1]:
+                self.patterns[name[:-1]] = word
             elif word in CATEGORIES and name and "*" not in name:
                 self.names[name] = word
             else:
                 self.problems.append(f"line {number}: {line.strip()}")
-        for stem in self.families:
-            if self.groups.get(stem) != "family":
-                self.problems.append(f"{stem}.* has a category but is not declared a family")
+        # A family's declaration may stand after its category's line.
+        for stem, kind in self.groups.items():
+            if kind == "family" and stem + "." in self.patterns:
+                self.families[stem] = self.patterns.pop(stem + ".")
         for name in self.names:
             m = NUMBERED.match(name)
             if m and self.groups.get(m.group(1)) == "family":
@@ -616,12 +627,17 @@ class Categories:
             return cls()
 
     def of(self, name):
-        """The test's category: its own line, else its family's, else bundle.
-        A part of a family follows the family alone."""
+        """The test's category: its own line, else that of the longest
+        beginning that fits, else bundle. A part of a family has no line of
+        its own: the family's counts for it."""
         m = NUMBERED.match(name)
         if m and self.groups.get(m.group(1)) == "family":
-            return self.families.get(m.group(1), "bundle")
-        return self.names.get(name, "bundle")
+            if m.group(1) in self.families:
+                return self.families[m.group(1)]
+        elif name in self.names:
+            return self.names[name]
+        fits = [beginning for beginning in self.patterns if name.startswith(beginning)]
+        return self.patterns[max(fits, key=len)] if fits else "bundle"
 
 
 def read_changes(path):
@@ -792,12 +808,23 @@ def registered_sources(test, graph, tree):
     return out
 
 
-def own_changed(test, graph, tree, changes):
+def own_crates(test, tree, cargo):
+    """The folders of the crates whose tests the test runs (core.*: its
+    command names the package, not the folder)."""
+    if cargo is None or not cargo.ok:
+        return []
+    ids = [cargo.by_name.get(name) for name in cargo_packages(test.get("command") or [""]) or []]
+    folders = [tree.rel(os.path.dirname(cargo.packages[pid]["manifest_path"])) for pid in ids if pid]
+    return [folder for folder in folders if folder and folder != "."]
+
+
+def own_changed(test, graph, tree, changes, cargo=None):
     """Whether the checked tree changes the test's own files: what its
     command and REQUIRED_FILES name (a folder: anything under it), the
-    sources its registration file of its own adds with target_sources
-    (registered_sources), or its registration (a changed line naming it, or
-    the line of its add_test call or of a call that led there)."""
+    crate whose tests it runs (own_crates), the sources its registration
+    file of its own adds with target_sources (registered_sources), or its
+    registration (a changed line naming it, or the line of its add_test
+    call or of a call that led there)."""
     ranges, texts = changes
     if not ranges:
         return False
@@ -811,6 +838,8 @@ def own_changed(test, graph, tree, changes):
         if any(p == rel or p.startswith(rel + "/") for p in ranges):
             return True
     if any(rel in ranges for rel in registered_sources(test, graph, tree)):
+        return True
+    if any(p.startswith(folder + "/") for folder in own_crates(test, tree, cargo) for p in ranges):
         return True
     named = re.compile(r"(?<![\w.-])" + re.escape(test["name"]) + r"(?![\w.-])")
     for path, line in registration(test, graph, tree):
@@ -865,7 +894,7 @@ def plan(args):
 
         category = categories.of(name) if categories is not None else "bundle"
         own = (wanted is not None and category not in wanted
-               and own_changed(test, graph, tree, changes))
+               and own_changed(test, graph, tree, changes, cargo))
         decided = decision(name, extra_slow(test), fingerprint, passed_with, forced=name in forced,
                            forced_only=args.forced_only, mode=args.mode,
                            extra=getattr(args, "extra_slow", "leave"),

@@ -10,7 +10,7 @@
 #     (width = d2 / 2), an angle for a length (d3 = 30 deg).
 #   - Rename width: the expressions that use it follow; its delete button
 #     is disabled while d1 uses it; a comment.
-#   - A favourite (P9): the star lists width under Favorites, also after
+#   - A favourite (P9): the star lists width under Published, also after
 #     the rename.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -70,7 +70,7 @@ ui_mark
 ui_focus_dialog '^Parameters( |$)'
 ui_step "star width"                     ui_click_logged "Parameters width favorite"
 ui_expect_new "Parameter width favorite: on" "width is a favourite"
-ui_expect_new "Parameters favorites: width" "listed first, under Favorites"
+ui_expect_new "Parameters favorites: width" "listed first, under Published"
 
 echo "--- Expressions"
 # d1, d2 and d3 are the demo's model parameters: on Model Parameters,

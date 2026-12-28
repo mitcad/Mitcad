@@ -7,9 +7,10 @@
 # (tools/ui-scripts/build-ground-offset.mitcad-ui, the same script as the
 # Linux and Windows tests'), with the library of one synthetic BUILD
 # profile of the mitering test made here and fetched from a local git
-# repository: on a leg's bottom face Offset 20 mm and Rotate 30 deg are
-# previewed and placed, then Placement moves the profile to Offset 50 mm
-# and Rotate 45 deg in one undo step.
+# repository: on a leg's bottom face a profile runs along the face's normal
+# (mitcad#2000), Offset 20 mm and Rotate 30 deg are previewed and placed,
+# then Placement moves the profile to Offset 50 mm and Rotate 45 deg in one
+# undo step; on the XY plane Direction -Z runs a second one down.
 # Usage: tools/ui-macos-build-ground-offset-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -45,7 +46,8 @@ ui_expect_log 'BUILD face picked: Direction Face normal, at the ' 'a face picked
 ui_expect_log '; end A at 120[.]0, 230[.]0, -20[.]0; offset 20 mm, rotate 30 deg' 'the preview stands 20 off the face, turned 30 deg'
 ui_expect_log '^Placement of C[0-9]+: offset 50 mm, rotate 45 deg$' 'Placement moved it to offset 50 mm, rotate 45 deg'
 ui_expect_log '^BUILD rotate C[0-9]+: 45 deg to 135 deg$' 'Rotate 90 deg turned it a quarter further'
-ui_expect_log 'TestDriver: done' 'a profile placed off a face and edited with Placement'
+ui_expect_log '; along -z; runs 0[.]000, 0[.]000, -1[.]000; ' '-Z on the XY plane runs it down'
+ui_expect_log 'TestDriver: done' 'a profile placed off a face and edited with Placement, one on a plane along -Z'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1
 echo 'PASS: Qt build-ground-offset'

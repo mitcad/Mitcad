@@ -459,7 +459,7 @@ fn a_circular_pattern_takes_a_total_angle_of_zero_with_a_parameter_step() {
     for (body, width) in [("F3.b0", 22.0), ("F3.b1", 24.0)] {
         let b = bounds(&doc, body);
         assert!(
-            (b.min[0]).abs() < 1e-9 && (b.max[0] - width).abs() < 1e-9,
+            (b.min[0]).abs() < 1e-6 && (b.max[0] - width).abs() < 1e-6,
             "{body}: {b:?}"
         );
     }

@@ -355,6 +355,14 @@ enum StoredRead {
     // How a parameter follows those a pattern's copies set (mitcad#6729):
     // it, those and the ones its formula names by their names.
     Formula(String, Vec<String>, Option<(Vec<String>, Hex)>),
+    // The join tolerance of a component's features (mitcad#7119); the
+    // root's is the design's, as JoinTolerance has always been stored.
+    JoinToleranceIn(ComponentUid, Option<u64>),
+    // Whether an occurrence is placed, the assembly's structure and the
+    // rigid groups of a component (mitcad#7018).
+    Available(OccurrenceUid, bool),
+    Structure(Hex),
+    RigidGroups(ComponentUid, Hex),
 }
 
 impl StoredRead {
@@ -378,7 +386,8 @@ impl StoredRead {
             ),
             Read::Placement(uid, bits) => Self::Placement(*uid, *bits),
             Read::Assembly(key) => Self::Assembly(Hex(*key)),
-            Read::JoinTolerance(bits) => Self::JoinTolerance(*bits),
+            Read::JoinTolerance(ComponentUid::ROOT, bits) => Self::JoinTolerance(*bits),
+            Read::JoinTolerance(component, bits) => Self::JoinToleranceIn(*component, *bits),
             Read::Source(id, v) => Self::Source(*id, hex(v)),
             Read::Pieces(uid, fits) => Self::Pieces(*uid, fits.iter().map(|f| Hex(*f)).collect()),
             Read::PrintBed(uid, face) => Self::PrintBed(*uid, face.clone()),
@@ -411,6 +420,9 @@ impl StoredRead {
                     formula.as_ref().map(|f| (names(&f.named), Hex(f.text))),
                 )
             }
+            Read::Available(uid, there) => Self::Available(*uid, *there),
+            Read::Structure(key) => Self::Structure(Hex(*key)),
+            Read::RigidGroups(component, key) => Self::RigidGroups(*component, Hex(*key)),
         }
     }
 
@@ -436,7 +448,8 @@ impl StoredRead {
             ),
             Self::Placement(uid, bits) => Read::Placement(*uid, *bits),
             Self::Assembly(key) => Read::Assembly(key.0),
-            Self::JoinTolerance(bits) => Read::JoinTolerance(*bits),
+            Self::JoinTolerance(bits) => Read::JoinTolerance(ComponentUid::ROOT, *bits),
+            Self::JoinToleranceIn(component, bits) => Read::JoinTolerance(*component, *bits),
             Self::Source(id, v) => Read::Source(*id, version(v)),
             Self::Pieces(uid, fits) => Read::Pieces(*uid, fits.iter().map(|f| f.0).collect()),
             Self::PrintBed(uid, face) => Read::PrintBed(*uid, face.clone()),
@@ -477,6 +490,9 @@ impl StoredRead {
                 };
                 Read::Formula(params.find(name)?, ids(set)?, formula)
             }
+            Self::Available(uid, there) => Read::Available(*uid, *there),
+            Self::Structure(key) => Read::Structure(key.0),
+            Self::RigidGroups(component, key) => Read::RigidGroups(*component, key.0),
         })
     }
 }
@@ -543,6 +559,10 @@ struct VariantHead {
     /// (mitcad#436).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     threaded_walls: Vec<crate::features::hole::ThreadedWall>,
+    /// The faces a pattern or mirror put a cosmetic Thread feature on by
+    /// their places (mitcad#6742).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    placed_threads: Vec<crate::features::thread::PlacedThread>,
     /// A thread's faces that do not fit it (mitcad#1632), so that Auto Fix
     /// finds them after a warm open.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -587,8 +607,8 @@ struct VariantHead {
     /// show their source's material and appearance after a warm open.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     made_from: BTreeMap<BodyUid, BodyUid>,
-    /// The rigid motion a Move/Copy or an Align made, so that a later
-    /// feature can follow it back after a warm open.
+    /// The motion a Move/Copy or an Align made, or a Scale's scale, so that
+    /// a later feature can follow it back after a warm open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     moved: Option<crate::transform::Transform>,
     /// Edges this evaluation found, so restoring it also records them.
@@ -607,6 +627,24 @@ struct VariantHead {
     /// splines find them after a warm open.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     mounts: BTreeMap<String, ([[f64; 3]; 3], [f64; 3])>,
+    /// What became of a Rebuild Surface's faces (mitcad#6976), so that its
+    /// result is not computed again at each open.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    rebuilt: Vec<crate::kernel::FaceRebuild>,
+    /// Where a Derive through placements put its copies (mitcad#7247), and
+    /// a Combine its tools of other components (mitcad#7251).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    derived_places: Vec<Transform>,
+    /// How deep a feature's cutter goes (mitcad#7226).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cut_depth: Option<f64>,
+    /// Where a Wing's root lies and what a Wing Structure's bodies are
+    /// (mitcad#7196), so that structures, names, materials and bills of
+    /// materials find them after a warm open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wing_frame: Option<crate::profile::SketchFrame>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wing_structure: Option<crate::features::wing_structure::record::WingStructureRecord>,
 }
 
 /// A stored result: its head and its shapes, zlib-compressed.
@@ -862,6 +900,7 @@ fn held_whole<S>(output: &Output<S>) -> bool {
         split_pieces: _,
         changed_pieces: _,
         threaded_walls: _,
+        placed_threads: _,
         thread_fits: _,
         inputs: _,
         machined: _,
@@ -1239,6 +1278,7 @@ impl ResultStore {
                 split_pieces: output.split_pieces.as_deref().cloned(),
                 changed_pieces: output.changed_pieces.clone(),
                 threaded_walls: output.threaded_walls.clone(),
+                placed_threads: output.placed_threads.clone(),
                 thread_fits: output.thread_fits.clone(),
                 inputs: output.inputs.clone(),
                 machined: output.machined.clone(),
@@ -1261,6 +1301,11 @@ impl ResultStore {
                     .flat_map(|mounts| mounts.iter())
                     .map(|(name, t)| (name.clone(), (t.linear, t.translation)))
                     .collect(),
+                rebuilt: output.extras.rebuilt.clone(),
+                derived_places: output.extras.derived_places.clone(),
+                cut_depth: output.extras.cut_depth,
+                wing_frame: output.extras.wing_frame,
+                wing_structure: output.extras.wing_structure.as_deref().cloned(),
             },
             shapes,
         };
@@ -1605,6 +1650,7 @@ fn restore<K: Kernel>(
         split_pieces: head.split_pieces.clone().map(std::sync::Arc::new),
         changed_pieces: head.changed_pieces.clone(),
         threaded_walls: head.threaded_walls.clone(),
+        placed_threads: head.placed_threads.clone(),
         thread_fits: head.thread_fits.clone(),
         inputs: head.inputs.clone(),
         machined: head.machined.clone(),
@@ -1621,18 +1667,25 @@ fn restore<K: Kernel>(
         edge_places: head.edge_places.clone(),
         kept_faces: head.kept_faces.clone(),
         // (The rest is empty: `held_whole` keeps other results out.)
-        extras: Extras::of_mounts(
-            head.mounts
-                .iter()
-                .map(|(name, (linear, translation))| {
-                    let frame = Transform {
-                        linear: *linear,
-                        translation: *translation,
-                    };
-                    (name.clone(), frame)
-                })
-                .collect(),
-        ),
+        extras: Extras {
+            rebuilt: head.rebuilt.clone(),
+            derived_places: head.derived_places.clone(),
+            cut_depth: head.cut_depth,
+            wing_frame: head.wing_frame,
+            wing_structure: head.wing_structure.clone().map(std::sync::Arc::new),
+            ..Extras::of_mounts(
+                head.mounts
+                    .iter()
+                    .map(|(name, (linear, translation))| {
+                        let frame = Transform {
+                            linear: *linear,
+                            translation: *translation,
+                        };
+                        (name.clone(), frame)
+                    })
+                    .collect(),
+            )
+        },
         ..Output::empty(
             version,
             def_fp,

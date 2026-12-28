@@ -28,8 +28,6 @@ foreach ($chrome in @('floating', 'docked')) {
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) {
     Ui-Fail "mitcad-cli: the design was not made ($chrome): $($output -join ' / ')"
   }
-  $env:MITCAD_TEST_WORK = $work
-  $env:MITCAD_TEST_CHROME = $chrome
   $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/project-sketch-again.mitcad-ui'
   $env:MITCAD_TEST_STEP_MS = '100'
   Ui-StartApp "project-sketch-again-$chrome" @('--ui=qt', '--no-mcp', '--no-recovery', "--chrome=$chrome",

@@ -111,3 +111,29 @@ mod table_condition_6715_tests;
 // Hole callouts on a pattern's copies write the copies' own sizes
 // (mitcad#6723).
 mod copied_hole_callouts_6723_tests;
+// Hole callouts on a Table Pattern's copies, and the threads of copies scaled
+// whole (mitcad#6730).
+mod copied_hole_rows_6730_tests;
+// The threads of copies built with a step's or a table row's values, of
+// Table Patterns, and tapering ones on scaled copies (mitcad#6736).
+mod copied_threads_6736_tests;
+// Thread features on the copies a pattern or mirror scaled, cut at the size
+// each copy takes (mitcad#6741).
+mod scaled_thread_features_6741_tests;
+// The threads of a Thread feature that a pattern or mirror repeats alone, on
+// the faces at its places (mitcad#6742).
+mod placed_threads_6742_tests;
+// A mirror or pattern of a hole, its pattern, its Thread feature and the
+// thread's own pattern (mitcad#6745).
+mod repeated_placed_threads_6745_tests;
+// The tool of an Extrude's preview is made once for all its evaluations
+// (mitcad#6402).
+mod previewed_tool_6402_tests;
+// The threads that a pattern puts on scaled copies by their places
+// (mitcad#7129).
+mod scaled_placed_threads_7129_tests;
+// Callouts on threads in bodies scaled after them (mitcad#7249).
+mod scaled_body_callouts_7249_tests;
+// Hole callouts on holes whose modelled thread took all or a part of their
+// wall (mitcad#7246).
+mod threaded_callouts_7246_tests;

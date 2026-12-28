@@ -40,9 +40,8 @@ if [ -z "$design_source" ]; then
   done
 fi
 if [ -z "$design_source" ] && [ -z "$archive" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/cloud-1531)"
-  echo "PASS: UI one Flange on the reported four edges that do not meet (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files is not here (MITCAD_MITCAD_REPORTED/cloud-1531)"
+  exit 77
 fi
 
 mkdir -p "$root/build"

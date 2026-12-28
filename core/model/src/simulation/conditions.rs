@@ -333,7 +333,7 @@ pub fn problems(study: &SimulationStudy) -> Vec<String> {
     out
 }
 
-/// What a topology study (`"a topology study"`) or an infill optimization
+/// What a topology study (`"a topology optimization"`) or an infill optimization
 /// does not take of them, in words.
 pub fn refused_by_optimization(study: &SimulationStudy, what: &str) -> Vec<String> {
     let supports = study

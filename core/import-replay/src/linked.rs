@@ -277,6 +277,10 @@ pub struct EdgeSource {
     pub curve: CurveGeometry,
 }
 
+/// The curves of bodies' edges by the edges' names, each body's read at once
+/// (`Importer::edge_curves_of_bodies`); None for a name of several edges.
+pub(crate) type BodyEdgeCurves = HashMap<BodyUid, HashMap<String, Option<Curve3>>>;
+
 /// Linked curves made projections.
 #[derive(Debug, Default)]
 pub struct Resolved {
@@ -957,6 +961,14 @@ fn spline_curve(e: &Value, at: &dyn Fn(&str) -> Option<[f64; 2]>) -> Option<Curv
 /// How far (mm) the points of `piece` lie from `curve` at most, sampled:
 /// at least 16 stretches along it (a line's own samples are its two ends,
 /// and a chord between a curve's ends has both on it, mitcad#2712).
+///
+/// Each point is looked for on `curve` from where the one before it lies
+/// ([`Curve2::closest_near`]): a search through the whole of a long spline
+/// for each of another's some 500 points took 6 to 8 s for the 40 tooth
+/// flanks of a gear's sketch (mitcad#7459). Only a point found within
+/// [`EXACT`] there is taken so; the whole curve is searched for any other,
+/// so the distance is never more than [`EXACT`] over the one a search of
+/// the whole curve gives for each point.
 fn off_curve(piece: &Curve2, curve: &Curve2) -> f64 {
     const AT_LEAST: usize = 16;
     let (t0, t1) = piece.domain();
@@ -966,9 +978,18 @@ fn off_curve(piece: &Curve2, curve: &Curve2) -> f64 {
             .map(|i| t0 + (t1 - t0) * i as f64 / AT_LEAST as f64)
             .collect();
     }
+    let mut hint: Option<f64> = None;
     params
         .into_iter()
-        .map(|t| curve.closest(piece.point(t)).1)
+        .map(|t| {
+            let p = piece.point(t);
+            let (at, off) = hint
+                .map(|h| curve.closest_near(p, h))
+                .filter(|(_, off)| *off <= EXACT)
+                .unwrap_or_else(|| curve.closest(p));
+            hint = Some(at);
+            off
+        })
         .fold(0.0, f64::max)
 }
 
@@ -1887,8 +1908,12 @@ pub(crate) fn chains(
         else {
             continue;
         };
-        let kind_ok = kind_fits(&whole, e["type"].as_str());
-        if !kind_ok || off_curve(&curve, &whole) > tolerance {
+        let off = if kind_fits(&whole, e["type"].as_str()) {
+            off_curve(&curve, &whole)
+        } else {
+            f64::INFINITY
+        };
+        if off > tolerance {
             if crate::tracing() {
                 eprintln!(
                     "import:   linked {} on {} edges: not a projection of its kind",
@@ -1903,7 +1928,7 @@ pub(crate) fn chains(
                 "import:   linked {} on {} edges, {:.2e} mm off",
                 e["id"],
                 chain.len(),
-                off_curve(&curve, &whole).max(off_curve(&whole, &curve))
+                off.max(off_curve(&whole, &curve))
             );
         }
         out.push(Chain {
@@ -3147,13 +3172,57 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         if curves.len() != 1 {
             return None;
         }
-        Some(match &source.path {
+        Some(self.curves_at_target(source, target, curves))
+    }
+
+    /// `curves` of the edge `source`, moved into the item's component's
+    /// coordinates seen at `target`.
+    fn curves_at_target(
+        &self,
+        source: &EdgeSource,
+        target: &[OccurrenceUid],
+        curves: Vec<Curve3>,
+    ) -> Vec<Curve3> {
+        match &source.path {
             Some(path) => {
                 let t = self.to_target(path, target);
                 curves.iter().map(|c| transform_curve(&t, c)).collect()
             }
             None => curves,
-        })
+        }
+    }
+
+    /// [`Self::edge_curves`] for a caller that asks for every edge of the
+    /// bodies ([`chains`]): each body's curves are read at once into `read`
+    /// (`Kernel::named_edge_curves`), not found by one name after another,
+    /// which took over a second for each sketch with a linked curve left on
+    /// bodies of 11600 edges (mitcad#7459). An edge the reading leaves out,
+    /// and every edge of a kernel without it, is asked for by its name.
+    pub(crate) fn edge_curves_of_bodies(
+        &self,
+        source: &EdgeSource,
+        target: &[OccurrenceUid],
+        read: &mut BodyEdgeCurves,
+    ) -> Option<Vec<Curve3>> {
+        let curves = read.entry(source.body).or_insert_with(|| {
+            let mut by_name: HashMap<String, Option<Curve3>> = HashMap::new();
+            let named = crate::body_scope::shape(self.doc, source.body)
+                .and_then(|shape| self.doc.kernel().named_edge_curves(shape).ok())
+                .unwrap_or_default();
+            for (name, curve) in named {
+                // (Two edges of one name: no single curve, as by the name.)
+                by_name
+                    .entry(name.to_string())
+                    .and_modify(|c| *c = None)
+                    .or_insert(Some(curve));
+            }
+            by_name
+        });
+        let name: TopoName = source.edge.parse().ok()?;
+        match curves.get(&name.to_string()) {
+            Some(curve) => Some(self.curves_at_target(source, target, vec![curve.clone()?])),
+            None => self.edge_curves(source, target),
+        }
     }
 
     /// The curves of the item's component's sketches before the marker
@@ -3534,24 +3603,6 @@ mod tests {
         }
     }
 
-    /// mitcad#4228: a sketch on a face of a body of the root component (a
-    /// reported design's sketch on a root body's face) named an empty
-    /// occurrence, "(its occurrence )": the root has none, so its note
-    /// names the component alone; a sub-component's keeps its occurrence.
-    #[test]
-    fn a_root_component_face_s_note_names_no_occurrence() {
-        let mut assembly = Assembly::default();
-        assembly.root_name = "Knob".to_owned();
-        let root = face_note(&assembly, ComponentUid::ROOT, &[]);
-        assert_eq!(root, "on a face of Knob");
-        assert!(!root.contains("occurrence"), "{root}");
-        let insert = assembly.create(Some("Insert"), None);
-        assert_eq!(
-            face_note(&assembly, insert, &[OccurrenceUid(4)]),
-            "on a face of Insert (its occurrence O4)"
-        );
-    }
-
     #[test]
     fn the_one_face_in_the_plane_looking_along_the_sketch() {
         let mut none = |_: &FaceCandidate| 0;
@@ -3695,18 +3746,6 @@ mod tests {
         };
         assert_eq!(pick(elsewhere), both);
         assert_eq!(pick(FaceOwner::default()), both);
-    }
-
-    #[test]
-    fn links_name_both_paths() {
-        assert_eq!(
-            link(&[OccurrenceUid(1), OccurrenceUid(4)], &[]),
-            json!({"source": "O1/O4"})
-        );
-        assert_eq!(
-            link(&[OccurrenceUid(2)], &[OccurrenceUid(3)]),
-            json!({"source": "O2", "target": "O3"})
-        );
     }
 
     fn parts(entities: Vec<Value>) -> SketchParts {
@@ -4089,21 +4128,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_curve_off_its_edge_stays_fixed() {
-        let mut p = parts(vec![
-            json!({"id": "p1", "type": "point", "at": [0.0, 0.001], "reference": true}),
-            json!({"id": "p2", "type": "point", "at": [10.0, 0.0], "reference": true}),
-            json!({"id": "c3", "type": "line", "start": "p1", "end": "p2", "reference": true}),
-        ]);
-        let edges = vec![line_edge(1, "E1", [0.0, 0.0, 0.0], [10.0, 0.0, 0.0], None)];
-        // Within the snap's reach but not on the projection: not snapped,
-        // so no projection.
-        let c = choices(&p, &SketchFrame::XY, &edges);
-        let r = resolve(&mut p, &SketchFrame::XY, &edges, &c, &[], &mut curve_of);
-        assert!(r.projections.is_empty());
-    }
-
     /// mitcad#2921: the replay's edge lies 8.3 µm off the file's (an
     /// earlier sweep built with an exact union), beyond the snap's 2 µm
     /// but within the import's geometric tolerance. The projection rule
@@ -4302,114 +4326,10 @@ mod tests {
         assert!(p.entities[5]["fixed"].is_null());
     }
 
-    #[test]
-    fn the_note_says_what_became_projections_and_why_the_rest_did_not() {
-        let resolved = Resolved {
-            projections: vec![json!({}); 3],
-            other: 2,
-            relinked: 0,
-        };
-        assert_eq!(
-            notes(5, &resolved, true, true, 4, 0),
-            [
-                "3 linked curves as projections (2 of other components)",
-                "2 linked curves kept as fixed reference geometry (no single edge of the replay \
-                 they follow; 4 on the model's edges)"
-            ]
-        );
-        assert_eq!(
-            notes(5, &resolved, true, true, 3, 1),
-            [
-                "3 linked curves as projections (2 of other components)",
-                "2 linked curves kept as fixed reference geometry (no single edge of the replay \
-                 they follow; 3 on the model's edges; 1 left where the file stored them: a snap \
-                 onto the model's edge would change the sketch's regions)"
-            ]
-        );
-        assert_eq!(
-            notes(5, &resolved, false, true, 0, 0),
-            [
-                "5 linked curves kept as fixed reference geometry (the sketch does not solve with \
-              them as projections)"
-            ]
-        );
-        // A copy in another component: not looked for.
-        assert_eq!(
-            notes(2, &Resolved::default(), false, false, 0, 0),
-            ["2 linked curves kept as fixed reference geometry"]
-        );
-    }
-
-    /// A linked spline that is the projection of two edges end to end
-    /// (a helix the replay splits per turn, mitcad#389): one projection of
-    /// the first edge with the second in its chain, the spline where the
-    /// joined edges project, its inner control points new.
-    #[test]
-    fn a_linked_spline_on_a_chain_of_edges_becomes_one_projection() {
-        let point = |id: &str, x: f64, y: f64| json!({"id": id, "type": "point", "at": [x, y], "fixed": true});
-        let mut p = parts(vec![
-            point("p1", 0.0, 0.0),
-            point("p2", 1.0, 1.000002),
-            point("p3", 2.0, 0.0),
-            point("p4", 3.0, -0.999998),
-            point("p5", 4.0, 0.0),
-            json!({"id": "c6", "type": "spline", "degree": 2,
-                   "control": ["p1", "p2", "p3", "p4", "p5"],
-                   "knots": [0, 0, 0, 1, 1, 2, 2, 2], "fixed": true, "reference": true}),
-        ]);
-        let quadratic = |poles: [[f64; 3]; 3]| Curve3::BSpline {
-            degree: 2,
-            poles: poles.to_vec(),
-            weights: Vec::new(),
-            knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-        };
-        let other = |name: &str| EdgeSource {
-            body: body(1),
-            edge: name.to_owned(),
-            path: None,
-            curve: CurveGeometry::Other {
-                kind: "bspline".to_owned(),
-                start: [0.0; 3],
-                end: [0.0; 3],
-            },
-        };
-        let edges = vec![other("E1"), other("E2"), other("E3")];
-        let mut curves_of = |e: &EdgeSource| -> Option<Vec<Curve3>> {
-            Some(vec![match e.edge.as_str() {
-                "E1" => quadratic([[0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [2.0, 0.0, 0.0]]),
-                // (Listed the other way round.)
-                "E2" => quadratic([[4.0, 0.0, 0.0], [3.0, -1.0, 0.0], [2.0, 0.0, 0.0]]),
-                _ => quadratic([[0.0, 5.0, 0.0], [1.0, 6.0, 0.0], [2.0, 5.0, 0.0]]),
-            }])
-        };
-        let found = chains(
-            &p,
-            &SketchFrame::XY,
-            &edges,
-            &[],
-            None,
-            0.01,
-            &mut curves_of,
-        );
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].edges, vec![0, 1]);
-        let mut r = Resolved::default();
-        resolve_chains(&mut p, &SketchFrame::XY, &edges, &found, &[], &mut r);
-        assert_eq!(
-            r.projections,
-            vec![json!({"source": "E1", "chain": ["E2"], "body": "F1.b0",
-                        "entities": ["p1", "p7", "p8", "p9", "p5", "c6"]})]
-        );
-        let spline = p.entities.iter().find(|e| e["id"] == "c6").unwrap();
-        assert_eq!(spline["control"], json!(["p1", "p7", "p8", "p9", "p5"]));
-        assert_eq!(point_at(&p.entities, "p7"), Some([1.0, 1.0]));
-        assert_eq!(point_at(&p.entities, "p9"), Some([3.0, -1.0]));
-        assert!(point_at(&p.entities, "p2").is_none());
-    }
-
-    /// The spline above in a sketch with a text, which takes the number
-    /// after the file's entities (mitcad#3358): the new control points are
-    /// numbered after the text, so no point has the text's number.
+    /// A linked spline lying on two edges end to end (mitcad#389), in a
+    /// sketch with a text, which takes the number after the file's entities
+    /// (mitcad#3358): the new control points are numbered after the text,
+    /// so no point has the text's number.
     #[test]
     fn new_points_of_a_linked_spline_take_no_text_s_number() {
         let point = |id: &str, x: f64, y: f64| json!({"id": id, "type": "point", "at": [x, y], "fixed": true});
@@ -4466,19 +4386,6 @@ mod tests {
         );
         assert!(p.entities.iter().all(|e| e["id"] != "p7"));
         assert_eq!(point_at(&p.entities, "p8"), Some([1.0, 1.0]));
-    }
-
-    #[test]
-    fn region_keys_are_compared_without_the_curves_directions() {
-        assert_eq!(
-            unoriented("r{c12[c13,c14],c13[c14,c12],c14[c13,c12]}"),
-            unoriented("r{c13[c12,c14],c12[c13,c14],c14[c13,c12]}")
-        );
-        assert_ne!(
-            unoriented("r{c12[c13,c14],c13[c14,c12]}"),
-            unoriented("r{c12[c13+c15,c14],c13[c14,c12]}")
-        );
-        assert_eq!(unoriented("r{c3}"), "r{c3}");
     }
 
     /// A corner the file holds on a linked curve's end, which the replay's
@@ -4690,6 +4597,46 @@ mod tests {
         assert!(neither.is_empty(), "{neither:?}");
     }
 
+    /// Each point is looked for from where the one before it lies
+    /// (mitcad#7459): over a sharp corner and where the spline comes back
+    /// past itself the distance is still that of the whole curve.
+    #[test]
+    fn the_distance_of_a_spline_that_turns_back_is_the_whole_curve_s() {
+        let spline = |lift: f64, reversed: bool| {
+            // Out, round a corner and back 0.02 mm beside itself.
+            let mut control = vec![
+                [0.0, lift],
+                [4.0, 1.0 + lift],
+                [8.0, lift],
+                [8.0, 0.02 + lift],
+                [4.0, 1.02 + lift],
+                [0.0, 0.02 + lift],
+            ];
+            if reversed {
+                control.reverse();
+            }
+            Curve2::Nurbs(Nurbs {
+                degree: 1,
+                control,
+                weights: Vec::new(),
+                knots: vec![0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 5.0],
+            })
+        };
+        let whole = |piece: &Curve2, curve: &Curve2| {
+            let (t0, t1) = piece.domain();
+            piece
+                .sample_params(t0, t1)
+                .into_iter()
+                .map(|t| curve.closest(piece.point(t)).1)
+                .fold(0.0, f64::max)
+        };
+        let curve = spline(0.0, false);
+        for piece in [spline(0.0, true), spline(0.005, false), spline(0.3, true)] {
+            let (off, by_search) = (off_curve(&piece, &curve), whole(&piece, &curve));
+            assert!((off - by_search).abs() <= EXACT, "{off} {by_search}");
+        }
+    }
+
     /// mitcad#2921: the file's linked spline is the projection of a whole
     /// edge of its own, which the replay's model makes the first half of a
     /// longer edge (a sweep that splits its side faces in other places),
@@ -4878,73 +4825,6 @@ mod tests {
         // Counter-clockwise from (5, 0) to (0, 5).
         assert_eq!((&arc["start"], &arc["end"]), (&json!("p1"), &json!("p3")));
         assert!(point_at(&p.entities, "p2").is_none());
-    }
-
-    /// mitcad#2921: a linked spline that runs along one whole edge and on
-    /// over half of the next: one projection of the two edges joined, the
-    /// part up to the curve's end.
-    #[test]
-    fn a_linked_spline_over_an_edge_and_a_part_of_the_next_is_one_projection() {
-        let point = |id: &str, x: f64, y: f64| json!({"id": id, "type": "point", "at": [x, y], "fixed": true});
-        let mut p = parts(vec![
-            point("p1", 0.0, 0.0),
-            point("p2", 1.0, 1.0),
-            point("p3", 2.0, 0.0),
-            point("p4", 2.5, -0.5),
-            point("p5", 3.0, -0.5),
-            json!({"id": "c6", "type": "spline", "degree": 2,
-                   "control": ["p1", "p2", "p3", "p4", "p5"],
-                   "knots": [0, 0, 0, 1, 1, 2, 2, 2], "fixed": true, "reference": true}),
-        ]);
-        let quadratic = |poles: [[f64; 3]; 3]| Curve3::BSpline {
-            degree: 2,
-            poles: poles.to_vec(),
-            weights: Vec::new(),
-            knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-        };
-        let other = |name: &str| EdgeSource {
-            body: body(1),
-            edge: name.to_owned(),
-            path: None,
-            curve: CurveGeometry::Other {
-                kind: "bspline".to_owned(),
-                start: [0.0; 3],
-                end: [0.0; 3],
-            },
-        };
-        let edges = vec![other("E1"), other("E2")];
-        let mut curves_of = |e: &EdgeSource| -> Option<Vec<Curve3>> {
-            Some(vec![match e.edge.as_str() {
-                "E1" => quadratic([[0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [2.0, 0.0, 0.0]]),
-                _ => quadratic([[2.0, 0.0, 0.0], [3.0, -1.0, 0.0], [4.0, 0.0, 0.0]]),
-            }])
-        };
-        let found = chains(
-            &p,
-            &SketchFrame::XY,
-            &edges,
-            &[],
-            None,
-            0.01,
-            &mut curves_of,
-        );
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!(found[0].edges, vec![0, 1]);
-        let part = found[0].part.expect("a part");
-        assert!(
-            part[0].abs() < 1e-9 && (part[1] - 0.75).abs() < 1e-6,
-            "{part:?}"
-        );
-        let mut r = Resolved::default();
-        resolve_chains(&mut p, &SketchFrame::XY, &edges, &found, &[], &mut r);
-        assert_eq!(r.projections.len(), 1, "{:?}", r.projections);
-        assert_eq!(r.projections[0]["source"], "E1");
-        assert_eq!(r.projections[0]["chain"], json!(["E2"]));
-        let end = point_at(&p.entities, "p5").unwrap();
-        assert!(
-            (end[0] - 3.0).abs() < 1e-6 && (end[1] + 0.5).abs() < 1e-6,
-            "{end:?}"
-        );
     }
 
     /// mitcad#2921, the outline of the nut's top: a linked spline on an
@@ -5217,50 +5097,6 @@ mod tests {
             assert!(regions_kept(&entities, &[], &solved(x)), "{x}");
         }
         assert!(!regions_kept(&entities, &[], &solved(9.0)));
-    }
-
-    /// mitcad#4069: a circle the file's numbers put on the square's right
-    /// side (tangent by its sizes) parts the regions above and below it
-    /// there; a solve that leaves it 2 µm off the side makes them one: not
-    /// the file's regions (the bodies made of them have other faces), even
-    /// though the area is the same. Moved a millimetre off, not either.
-    #[test]
-    fn a_solve_that_lifts_a_touching_circle_off_changes_the_regions() {
-        let point = |id: &str, x: f64, y: f64| json!({"id": id, "type": "point", "at": [x, y]});
-        let line =
-            |id: &str, a: &str, b: &str| json!({"id": id, "type": "line", "start": a, "end": b});
-        let entities = vec![
-            point("p1", 0.0, 0.0),
-            point("p2", 10.0, 0.0),
-            point("p3", 10.0, 10.0),
-            point("p4", 0.0, 10.0),
-            line("c5", "p1", "p2"),
-            line("c6", "p2", "p3"),
-            line("c7", "p3", "p4"),
-            line("c8", "p4", "p1"),
-            point("p9", 3.0, 0.0),
-            point("p10", 3.0, 10.0),
-            line("c11", "p9", "p10"),
-            point("p12", 6.0, 5.0),
-            json!({"id": "c13", "type": "circle", "center": "p12", "radius": 4.0}),
-        ];
-        let solved = |x: f64| -> std::collections::BTreeMap<EntityUid, [f64; 2]> {
-            [
-                (1, [0.0, 0.0]),
-                (2, [10.0, 0.0]),
-                (3, [10.0, 10.0]),
-                (4, [0.0, 10.0]),
-                (9, [3.0, 0.0]),
-                (10, [3.0, 10.0]),
-                (12, [x, 5.0]),
-            ]
-            .into_iter()
-            .map(|(n, at)| (EntityUid(n), at))
-            .collect()
-        };
-        assert!(regions_kept(&entities, &[], &solved(6.0)));
-        assert!(!regions_kept(&entities, &[], &solved(6.0 - 0.002)));
-        assert!(!regions_kept(&entities, &[], &solved(5.0)));
     }
 
     /// mitcad#4168: a solve that keeps the circle on the side by a

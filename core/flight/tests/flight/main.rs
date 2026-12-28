@@ -6,6 +6,7 @@
 
 mod free_body;
 mod glider;
+mod layouts;
 mod published;
 mod sessions;
 mod study;

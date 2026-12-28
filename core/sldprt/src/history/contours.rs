@@ -11,7 +11,13 @@
 //! u16 kind (1 where it lists contours only), and where M is not 0 an
 //! array (`suObArray`, a u16 count M) of the contours (`moSketchChain_c`)
 //! *(the private corpus' 1614 parts: 1,060 choosers of regions, 560 of
-//! contours; every count of contours followed by itself plus one)*.
+//! contours; every count of contours followed by itself plus one)*. The
+//! contours are numbered: M is the last number given (each contour ends with
+//! its own), M + 1 the next one, so an array may hold fewer. The contours
+//! picked before follow in arrays of their own; the first array is the
+//! choice *(NIST's FTC 7: a cut whose arrays list segment 8, then 7, its one
+//! wall on the stored bodies named after segment 8; a corpus part's circle
+//! before the outline picked first; mitcad#6526)*.
 //!
 //! **The sketch's own regions.** Before the chooser a sketch keeps a table
 //! of its regions, each a region object behind its number, a u32 from
@@ -33,25 +39,37 @@
 //! in its hole; others' boxes were kept before an edit of the sketch moved
 //! the region, a part copied from another whose sketch's plane moved since
 //! keeps them on the old plane, 11 mm off along its normal on three
-//! sprocket parts)*. An edge's body holds 20 bytes (`01 00 00 00`, a zero u32,
-//! `05 00 00 00`, a u16 and zeros), an 8-byte id written twice, two zero
-//! bytes and four references to the sketch's segments: each a class tag,
+//! sprocket parts)*. An edge's body holds 20 bytes (a u32,
+//! 1 unless a point was picked on the edge, a second u32, a u32 count of
+//! pointers, 5 or 4, a u16 and zeros), an 8-byte id written twice, two zero
+//! bytes or the object of a picked point, that many pointers and a tail of 4
+//! zero bytes, 8 in newer files *(NIST's FTC 7 and FTC 10; mitcad#2930)* or,
+//! in the newest seen, `00 00 00 00`, `00 00 00 00`, a u32 7000 and four
+//! zero bytes *(one part's six edges, mitcad#7130)*. A pointer is null (two
+//! zero bytes) or a reference to a segment of the sketch: a class tag,
 //! `00 00`, a class tag, an object reference, the sketch's feature id, a
-//! stamp, the segment's id (the u32 before its record's number,
-//! `Sketch::segment_ids`), then a u16 0 (the first) or a u32 0 (the
-//! others); four zero bytes end the edge, eight in newer files *(NIST's
-//! FTC 7 and FTC 10; mitcad#2930)*. An edge whose first word is 2 and whose
-//! references all name segment 0 is no curve of the sketch and is left out
-//! *(two before the four curves of FTC 10's Boss-Extrude4, which end after
-//! four zero bytes)*. The first edge of a stream may
-//! write the objects its references refer to in full (a feature with its
-//! configuration's name and the file's path among its strings), so the
-//! references are found by the sketch's id and stamp they all share. The
-//! first names segment 0, the second the segment before the edge along
-//! the region's boundary, the third the one after it, the fourth the
-//! edge's own *(the 1044-face sign's three cuts of one sketch, their
-//! listed edges all running end to end along the sketch's curves; a
-//! mounting plate's cut whose region is trimmed by a circle)*. The edges
+//! stamp and the segment's id (the u32 before its record's number,
+//! `Sketch::segment_ids`), which a zero u32 follows unless it is 0. Four
+//! references: the first names segment 0, a null after it where the count is
+//! 5; then the segment before the edge along the region's boundary, the one
+//! after it and the edge's own. Segment 0 is no curve of the sketch but an
+//! edge of the face the sketch lies on, by which the file closes its
+//! regions too, so an edge whose own is 0 ends four bytes sooner, and the
+//! curve beside it names 0 before or after it *(mitcad#7130: 185 lists of 168
+//! parts were not read, most of them for those four bytes; all 1,225 lists
+//! of the corpus' parts are now, copies of a part counted once)*. A region
+//! leaves such edges out and tells that it had one ([`Region::on_face`]), or
+//! a curve that ends on one. A point picked
+//! on a closed curve cuts it into pieces, each an edge of its own: the
+//! point's object is a class tag, eight `ff`, a u32 count, eight bytes, two
+//! doubles, two zero bytes, that many references or object numbers and two
+//! u32, the second 0 *(mitcad#7117: a ring's rims)*. The first edge of a
+//! stream may write the objects its references refer to in full (a feature
+//! with its configuration's name and the file's path among its strings), so
+//! there the references are found by the sketch's id and stamp they all
+//! share *(the 1044-face sign's three cuts of one sketch, their listed edges
+//! all running end to end along the sketch's curves; a mounting plate's cut
+//! whose region is trimmed by a circle)*. The edges
 //! run with the region on their left: its outer boundary counter-clockwise,
 //! its holes clockwise. A region keeps some of its edges only: the sign's
 //! border band 50 of its 60 (its outer boundary whole, its hole in part),
@@ -73,12 +91,21 @@
 //! and its way alone (a line across a circle that names the circle before
 //! and after it does not: either side of it may be the region's); the
 //! point lies beside that piece's middle on its left, halfway to the
-//! nearest curve there. Where no edge of a region tells its piece, or one
-//! names a segment the sketch no longer has (drawn again since the regions
-//! were chosen), their boxes are read (`_profile_region_boxes`: per region
-//! its box's centre in the part's space and its diagonal, cm). A box the
-//! sketch's later edit left stale fits none of its regions, and the replay
-//! does not use it.
+//! nearest curve there. An edge that names a segment the sketch no longer
+//! has (drawn again since the regions were chosen) tells no piece; the
+//! region's other edges still may (mitcad#7117). Where no edge of any region
+//! tells its piece, their boxes are read (`_profile_region_boxes`: per region
+//! its box's centre in the part's space and its diagonal, cm); where only
+//! some regions have such an edge, those by their points and the others by
+//! their boxes (`_profile_region_points_and_boxes`, mitcad#7117: a bracket
+//! whose listed block was drawn longer since, its box the old one's, while
+//! its edges are all there). A box the sketch's later edit left stale fits
+//! none of its regions, and the replay does not use it. A region that edges
+//! of the face the sketch lies on close too is one piece of a region of the
+//! sketch: it is given by its point and its box both, the point for the
+//! region and the box for the piece of it (mitcad#7130). Where all its curves
+//! are closed ones, or two that close each other, nothing tells which side of
+//! them it lies on, and its box alone is given.
 //!
 //! **Contours.** A contour (`moSketchChain_c`) is a u16 count n and n
 //! segment ids, a chain of whole curves end to end, then `01 00`, a u16,
@@ -106,12 +133,13 @@
 //! its last object: 28 zero bytes when it starts on its sketch's plane,
 //! then a u32 1 or -1 *(the private corpus: 1,180 of about 1,220 declared
 //! start conditions begin with the zeros, -1 after them on 972, 1 on 186;
-//! the sign's three cuts so, with 1)*. Other
-//! starts (an offset, a face) keep other bytes there, not decoded yet:
-//! the double 1e-5 at offset 20 and a u32 0 at 28 (30 parts' first
+//! the sign's three cuts so, with 1)*. One that starts off its sketch
+//! keeps the offset's dimension there and which way it goes
+//! ([`super::extents`], mitcad#6526). Other starts keep other bytes, not
+//! decoded: the double 1e-5 at offset 20 and a u32 0 at 28 (30 parts' first
 //! declared one), a u32 1 at offset 20 (6 parts), `fe ff ff ff` at offset
-//! 4 (13 parts) and three others; none of their parts names an offset or a
-//! start face by which their layout could be told.
+//! 4 (13 parts) and three others; none of their parts names a start face by
+//! which their layout could be told.
 
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::{PI, TAU};
@@ -137,11 +165,15 @@ pub struct Bounds {
     pub diagonal: f64,
 }
 
-/// A region a chooser lists: its edges, and its box where it keeps one.
+/// A region a chooser lists: its edges along curves of the sketch, and its
+/// box where it keeps one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Region {
     pub edges: Vec<Edge>,
     pub bounds: Option<Bounds>,
+    /// Edges of the face the sketch lies on close it too (left out of
+    /// `edges`; mitcad#7130).
+    pub on_face: bool,
 }
 
 /// What a chooser lists: regions, or contours (each its segment ids in
@@ -167,10 +199,13 @@ const EDGE_REACH: usize = 8000;
 const BOX: usize = 62;
 /// How far after a contour's segment ids the next contour may start.
 const CHAIN_GAP: usize = 400;
-/// An edge's first word where it may name no curve of the sketch.
-const NO_CURVE: u32 = 2;
+/// The segment id that names no curve of the sketch, but an edge of the face
+/// the sketch lies on.
+const FACE_EDGE: u32 = 0;
 /// The most box objects a region keeps.
 const MAX_BOXES: usize = 16;
+/// The most references a picked point's object keeps.
+const MAX_PICKED: u32 = 64;
 /// The number of the first region of a sketch's own table of regions.
 const FIRST_REGION_NUMBER: u32 = 100_000;
 /// Points of a contour's curves this near (metres) meet.
@@ -192,15 +227,104 @@ fn head_at(d: &[u8], at: usize, class: Option<&[u8]>) -> Option<usize> {
     (tag & 0x8000 != 0 && tag != 0xffff).then_some(2)
 }
 
+/// What an edge keeps where one of its pointers stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pointer {
+    /// None (a zero u16).
+    Null,
+    /// An object written before, by its number.
+    Object,
+    /// A reference to a segment of the sketch.
+    Segment(u32),
+}
+
+/// The pointer at `p` of an edge on the sketch whose feature id is `key`, and
+/// where it ends (see the module docs); None where an object is written there
+/// in full or otherwise.
+fn pointer_at(d: &[u8], p: usize, key: &[u8; 4]) -> Option<(Pointer, usize)> {
+    let tag = u16_at(d, p)?;
+    if tag == 0 {
+        return Some((Pointer::Null, p + 2));
+    }
+    if tag & 0x8000 == 0 {
+        return Some((Pointer::Object, p + 2));
+    }
+    if tag == 0xffff || u16_at(d, p + 2)? != 0 || d.get(p + 8..p + 12)? != key {
+        return None;
+    }
+    let segment = u32_at(d, p + 16)?;
+    // A zero u32 follows a segment's id, nothing the 0 of a face's edge.
+    match segment {
+        FACE_EDGE => Some((Pointer::Segment(segment), p + 20)),
+        _ if u32_at(d, p + 20)? == 0 => Some((Pointer::Segment(segment), p + 24)),
+        _ => None,
+    }
+}
+
+/// Where the object of a point picked on an edge ends that starts at `p` (see
+/// the module docs).
+fn picked_point_end(d: &[u8], p: usize, key: &[u8; 4]) -> Option<usize> {
+    let q = p + head_at(d, p, None)?;
+    if d.get(q..q + 8)? != [0xff; 8] {
+        return None;
+    }
+    let count = u32_at(d, q + 8)?;
+    if count == 0 || count > MAX_PICKED {
+        return None;
+    }
+    let mut at = q + 38;
+    for _ in 0..count {
+        match pointer_at(d, at, key)? {
+            (Pointer::Null, _) => return None,
+            (_, end) => at = end,
+        }
+    }
+    (u32_at(d, at + 4)? == 0).then_some(at + 8)
+}
+
+/// An edge whose body starts at `p`, none of its objects written in full: the
+/// segments it names and where its last pointer ends.
+fn plain_edge_at(d: &[u8], p: usize, key: &[u8; 4]) -> Option<(Edge, usize)> {
+    let mut at = match u16_at(d, p + 36)? {
+        0 => p + 38,
+        _ => picked_point_end(d, p + 36, key)?,
+    };
+    let count = u32_at(d, p + 8)?;
+    if !matches!(count, 4 | 5) {
+        return None;
+    }
+    let mut segments = Vec::with_capacity(4);
+    for _ in 0..count {
+        let (pointer, end) = pointer_at(d, at, key)?;
+        match pointer {
+            Pointer::Null => {}
+            Pointer::Object => return None,
+            Pointer::Segment(id) => segments.push(id),
+        }
+        at = end;
+    }
+    let [0, prev, next, own] = segments[..] else {
+        return None;
+    };
+    Some((Edge { prev, next, own }, at))
+}
+
 /// An edge whose body starts at `p` on the sketch whose feature id is
-/// `key`: the segments it names and where it ends. Its references are the
-/// first one naming segment 0 and the next three with the same sketch id
-/// and stamp.
+/// `key`: the segments it names and where its last pointer ends. Where one of
+/// its objects is written in full, its references are the first one naming
+/// segment 0 and the next three with the same sketch id and stamp; after a
+/// picked point's object (see the module docs) the last such one.
 fn edge_at(d: &[u8], p: usize, key: &[u8; 4]) -> Option<(Edge, usize)> {
     if d.get(p + 20..p + 28)? != d.get(p + 28..p + 36)? {
         return None;
     }
+    if let Some(plain) = plain_edge_at(d, p, key) {
+        return Some(plain);
+    }
     let within = |from: usize| &d[..from.saturating_add(EDGE_REACH).min(d.len())];
+    // An edge with a point picked on it: an object where others keep two zero
+    // bytes, and a group of references of its own before the edge's.
+    let pointed = d.get(p + 36..p + 38)? != [0, 0];
     let mut from = p + 38;
     while let Some(first) = find(within(p), key, from) {
         from = first + 1;
@@ -227,27 +351,44 @@ fn edge_at(d: &[u8], p: usize, key: &[u8; 4]) -> Option<(Edge, usize)> {
                 next: u32_at(d, at[2] + 8)?,
                 own: u32_at(d, at[3] + 8)?,
             };
-            return Some((edge, at[3] + 20));
+            if pointed && edge.prev == 0 && (edge.next != 0 || edge.own != 0) {
+                // The zeros that end the point's group.
+                continue;
+            }
+            let end = at[3] + if edge.own == FACE_EDGE { 12 } else { 16 };
+            return Some((edge, end));
         }
     }
     None
 }
 
-/// Where the edge of a region whose end [`edge_at`] reads as `p` ends: four
-/// zero bytes further in newer files (NIST's FTC 10, mitcad#2930), where the
-/// region's next edge or, after its `last` one, its boxes follow them.
-fn edge_end(d: &[u8], p: usize, last: bool) -> usize {
-    let q = p + 4;
-    let follows = if last {
-        u16_at(d, q).is_some_and(|n| (1..=MAX_BOXES).contains(&usize::from(n)))
-            && head_at(d, q + 2, None).is_some()
-    } else {
-        head_at(d, q, Some(EDGE_CLASS)).is_some()
+/// Where the edge of a region ends whose last pointer ends at `p` (see the
+/// module docs): the first of the tails the files keep that the region's next
+/// edge or, after its `last` one, its boxes follow.
+fn edge_end(d: &[u8], p: usize, last: bool) -> Option<usize> {
+    let follows = |q: usize| {
+        if last {
+            u16_at(d, q).is_some_and(|n| (1..=MAX_BOXES).contains(&usize::from(n)))
+                && head_at(d, q + 2, None).is_some()
+        } else {
+            head_at(d, q, Some(EDGE_CLASS)).is_some()
+        }
     };
-    if follows && u32_at(d, p) == Some(0) {
-        q
+    let zero = |q: usize| u32_at(d, q) == Some(0);
+    if !zero(p) {
+        return None;
+    }
+    if follows(p + 4) {
+        Some(p + 4)
+    } else if zero(p + 4) && follows(p + 8) {
+        Some(p + 8)
+    } else if zero(p + 4) && zero(p + 12) && follows(p + 16) {
+        Some(p + 16)
+    } else if last && u16_at(d, p + 4) == Some(0) {
+        // A region that keeps no box.
+        Some(p + 4)
     } else {
-        p
+        None
     }
 }
 
@@ -295,20 +436,17 @@ fn chooser_at(d: &[u8], c: usize, key: &[u8; 4]) -> Option<Chooser> {
             return None;
         }
         let mut edges = Vec::with_capacity(n);
+        let mut on_face = false;
         for k in 0..n {
             p += head_at(d, p, Some(EDGE_CLASS))?;
             let (edge, end) = edge_at(d, p, key)?;
-            // One that names no segment is no curve of the sketch (see the
-            // module docs).
-            let none = Edge {
-                prev: 0,
-                next: 0,
-                own: 0,
-            };
-            if u32_at(d, p) != Some(NO_CURVE) || edge != none {
+            // An edge of the face the sketch lies on is no curve of the
+            // sketch (see the module docs).
+            on_face |= [edge.prev, edge.next, edge.own].contains(&FACE_EDGE);
+            if edge.own != FACE_EDGE {
                 edges.push(edge);
             }
-            p = edge_end(d, end, k + 1 == n);
+            p = edge_end(d, end, k + 1 == n)?;
         }
         let boxes = usize::from(u16_at(d, p)?);
         p += 2;
@@ -333,11 +471,15 @@ fn chooser_at(d: &[u8], c: usize, key: &[u8; 4]) -> Option<Chooser> {
             }
             p = body + BOX;
         }
-        regions.push(Region { edges, bounds });
+        regions.push(Region {
+            edges,
+            bounds,
+            on_face,
+        });
     }
     // Its contours after them; regions read keep their reading where the
     // rest is laid out otherwise (as mitcad#5199 read them).
-    match contours_at(d, p) {
+    match contours_at(d, p, regions.is_empty()) {
         Some(contours) => Some(Chooser { regions, contours }),
         None if !regions.is_empty() => Some(Chooser {
             regions,
@@ -348,9 +490,10 @@ fn chooser_at(d: &[u8], c: usize, key: &[u8; 4]) -> Option<Chooser> {
 }
 
 /// A chooser's contours, its tail after its regions starting at `p`: a u32
-/// 0 or 1, a reference, the count M, M + 1, a u16 and, where M is not 0,
-/// the array of M contours.
-fn contours_at(d: &[u8], mut p: usize) -> Option<Vec<Vec<u32>>> {
+/// 0 or 1, a reference, the last contour's number M, M + 1, a u16 and, where
+/// M is not 0, the array of the contours chosen. One of fewer than M is read
+/// where the chooser lists contours only (`alone`).
+fn contours_at(d: &[u8], mut p: usize, alone: bool) -> Option<Vec<Vec<u32>>> {
     let contours_count = u32_at(d, p + 6)?;
     if u32_at(d, p)? > 1
         || contours_count as usize > MAX_COUNT
@@ -362,11 +505,12 @@ fn contours_at(d: &[u8], mut p: usize) -> Option<Vec<Vec<u32>>> {
     let mut contours = Vec::new();
     if contours_count > 0 {
         p += head_at(d, p, Some(ARRAY_CLASS))?;
-        if u32::from(u16_at(d, p)?) != contours_count {
+        let listed = u32::from(u16_at(d, p)?);
+        if listed == 0 || listed > contours_count || (listed < contours_count && !alone) {
             return None;
         }
         p += 2;
-        for k in 0..contours_count {
+        for k in 0..listed {
             let found = if k == 0 {
                 contour_at(d, p)
             } else {
@@ -435,12 +579,23 @@ pub fn choosers(d: &[u8], from: usize, to: usize, sketch: u32) -> Vec<(usize, Ch
     found
 }
 
-/// The last chooser in `d[from..to]` (see [`choosers`]) where it lists the
-/// regions of the first, by their edges' own segments, and more *(a first
-/// use's span often keeps the list as it grew: NIST's FTC 10, whose
-/// Cut-Extrude2 cuts the two slots its last list names, the first one of
-/// them; mitcad#2930)*.
-pub fn fuller(d: &[u8], from: usize, to: usize, sketch: u32) -> Option<Chooser> {
+/// How the last list of a first use's span goes on from its first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Last {
+    /// It holds the first's regions, by their edges' own segments, and more.
+    Fuller,
+    /// It lists other regions, neither holding the other's.
+    Other,
+}
+
+/// The last chooser in `d[from..to]` (see [`choosers`]) where it lists other
+/// regions than the first, and how *(a first use's span can keep more than
+/// one list. Of 397 first uses with a list of regions in a sample of 482 of
+/// the private corpus' parts 101 kept one list, in 231 the last held the
+/// first, in 64 neither held the other and in one both were the same,
+/// mitcad#6526; most of those first lists were entries of the sketch's own
+/// table of regions, which are no longer read as lists, mitcad#6490)*.
+pub fn last_list(d: &[u8], from: usize, to: usize, sketch: u32) -> Option<(Chooser, Last)> {
     let mut all = choosers(d, from, to, sketch);
     let last = all.pop()?.1;
     let first = &all.first()?.1;
@@ -458,7 +613,13 @@ pub fn fuller(d: &[u8], from: usize, to: usize, sketch: u32) -> Option<Chooser> 
             .collect()
     };
     let (few, more) = (regions(first), regions(&last));
-    (few.len() < more.len() && few.is_subset(&more)).then_some(last)
+    if few.len() < more.len() && few.is_subset(&more) {
+        Some((last, Last::Fuller))
+    } else if !few.is_subset(&more) && !more.is_subset(&few) {
+        Some((last, Last::Other))
+    } else {
+        None
+    }
 }
 
 /// The first chooser in `d[from..to]` (see [`chooser`]) and where its
@@ -838,6 +999,9 @@ fn faces(
 ) -> Result<Vec<(usize, Vec<usize>)>, String> {
     let curve_of = curves_by_segment(s);
     let curve = |id: u32| -> Result<usize, String> {
+        if id == FACE_EDGE {
+            return Err("an edge of the face under the sketch bounds a region".to_owned());
+        }
         curve_of
             .get(&id)
             .copied()
@@ -935,6 +1099,47 @@ fn face_profile(all: &[Loop], outer: usize, holes: &[usize]) -> Value {
             .map(|&h| json!({"outer": false, "curves": all[h].records(false)})),
     );
     json!({"loops": listed, "children": []})
+}
+
+/// The outlines an extrusion fills of its sketch as polygons: those of the
+/// regions it lists where they read as loops of the sketch (`taken`), else,
+/// where it lists none, all of the sketch's (mitcad#6526). None at all where
+/// its regions read otherwise.
+pub fn outlines(s: &Sketch, taken: Option<&Taken>) -> Vec<Vec<Point>> {
+    let (all, _) = loops(s);
+    let Some(taken) = taken else {
+        return all.into_iter().map(|l| l.polygon).collect();
+    };
+    if taken.key != "_f3d_profile_loops" {
+        return Vec::new();
+    }
+    let listed = taken
+        .value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|profile| profile["loops"].as_array())
+        .flatten();
+    let mut out = Vec::new();
+    for l in listed {
+        let mut curves: Vec<u64> = l["curves"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|c| c["primary"].as_u64())
+            .collect();
+        curves.sort_unstable();
+        let found = all.iter().find(|a| {
+            let mut own: Vec<u64> = a.curves.iter().map(|&(k, _)| k as u64).collect();
+            own.sort_unstable();
+            own == curves
+        });
+        let Some(found) = found else {
+            return Vec::new();
+        };
+        out.push(found.polygon.clone());
+    }
+    out
 }
 
 /// The decoded loops (`_f3d_profile_loops`, `core/import-replay`'s
@@ -1251,9 +1456,9 @@ impl Path {
 /// between where the curve before it and the one after it meet it, no
 /// other curve meeting it between them; the point beside that piece's
 /// middle on the region's side (its left), halfway to the nearest curve
-/// that side. None where an edge names a curve the sketch no longer has, or
-/// none of a region's edges tells its piece alone.
-pub fn region_points(s: &Sketch, chosen: &[Vec<Edge>]) -> Option<Vec<Point>> {
+/// that side. None for a region none of whose edges tells its piece alone;
+/// one that names a curve the sketch no longer has tells none.
+pub fn region_points(s: &Sketch, chosen: &[Vec<Edge>]) -> Vec<Option<Point>> {
     let curve_of = curves_by_segment(s);
     let drawn: Vec<usize> = (0..s.curves.len())
         .filter(|&k| s.construction.get(k) != Some(&true))
@@ -1265,16 +1470,17 @@ pub fn region_points(s: &Sketch, chosen: &[Vec<Edge>]) -> Option<Vec<Point>> {
     chosen
         .iter()
         .map(|edges| {
-            let mut ks = Vec::with_capacity(edges.len());
-            for e in edges {
-                ks.push((
+            // (A curve that ends on an edge of the face under the sketch: where
+            // on it is not told.)
+            let whole = |e: &&Edge| e.prev != FACE_EDGE && e.next != FACE_EDGE;
+            edges.iter().filter(whole).find_map(|e| {
+                piece_point(
+                    &paths,
                     *curve_of.get(&e.own)?,
                     *curve_of.get(&e.prev)?,
                     *curve_of.get(&e.next)?,
-                ));
-            }
-            ks.iter()
-                .find_map(|&(k, prev, next)| piece_point(&paths, k, prev, next))
+                )
+            })
         })
         .collect()
 }
@@ -1363,12 +1569,16 @@ fn piece_point(paths: &HashMap<usize, Path>, k: usize, prev: usize, next: usize)
 #[derive(Debug, Clone, PartialEq)]
 pub struct Taken {
     /// The item detail's key: `_f3d_profile_loops`,
-    /// `_profile_region_points` or `_profile_region_boxes`.
+    /// `_profile_region_points`, `_profile_region_boxes` or
+    /// `_profile_region_points_and_boxes`.
     pub key: &'static str,
     /// What the chooser listed: `regions` (read as faces of the sketch's
     /// loops), `points` (regions read by a point inside each), `boxes`,
-    /// `contours`, or `regions_and_contours` (a chooser that lists both,
-    /// its regions read as faces and its contours' regions after them,
+    /// `points_and_boxes` (each region by a `point` inside it or, where its
+    /// edges tell none, its box; both where an edge of the face under the
+    /// sketch closes it too, mitcad#7130), `contours`, or
+    /// `regions_and_contours` (a chooser that lists both, its regions read as
+    /// faces and its contours' regions after them,
     /// mitcad#5733).
     pub kind: &'static str,
     pub value: Value,
@@ -1384,9 +1594,11 @@ pub struct Taken {
 /// (`_f3d_profile_loops`; the segments they name are the file's own
 /// reference, which a box kept since an edit of the sketch need not
 /// match), else by a point inside each (`_profile_region_points`, sketch
-/// space in cm: [`region_points`]), else their boxes
+/// space in cm: [`region_points`]; with its box where an edge of the face
+/// under the sketch closes the region too), else their boxes
 /// (`_profile_region_boxes`: per region its box's centre, the part's space
-/// in cm, and its diagonal in cm); contours as the regions they bound
+/// in cm, and its diagonal in cm), or each by the one of the two that it
+/// has (`_profile_region_points_and_boxes`); contours as the regions they bound
 /// (`_f3d_profile_loops`). Why not, where none reads.
 pub fn taken(s: &Sketch, chosen: &Chooser) -> Result<Taken, String> {
     if chosen.regions.is_empty() {
@@ -1398,7 +1610,16 @@ pub fn taken(s: &Sketch, chosen: &Chooser) -> Result<Taken, String> {
         });
     }
     let edges: Vec<Vec<Edge>> = chosen.regions.iter().map(|r| r.edges.clone()).collect();
-    let why = match profiles(s, &edges) {
+    // A region that edges of the face under the sketch close too and whose
+    // curves do not tell which way they run: it may lie inside them or
+    // around them.
+    let untold = |r: &Region| r.on_face && r.edges.iter().all(|e| e.prev == e.next);
+    let read = if chosen.regions.iter().any(untold) {
+        Err("which side of a closed curve a region lies on is not told".to_owned())
+    } else {
+        profiles(s, &edges)
+    };
+    let why = match read {
         // A chooser that lists contours besides its regions (mitcad#5733):
         // the regions they bound too, as one list
         // (`regions_and_contours`), which the replay checks against the stored bodies as
@@ -1432,28 +1653,49 @@ pub fn taken(s: &Sketch, chosen: &Chooser) -> Result<Taken, String> {
     // Each region by a point inside it, from an edge read as the piece of
     // its curve between where the curves before and after it meet it
     // (mitcad#5499): sketch space, cm.
-    if let Some(points) = region_points(s, &edges) {
+    let inside: Vec<Option<Value>> = region_points(s, &edges)
+        .iter()
+        .map(|p| p.map(|p| json!([p.x * 100.0, p.y * 100.0])))
+        .collect();
+    // A region that edges of the face under the sketch close too is a piece of
+    // the sketch's region: its box tells which.
+    let piece = |r: &Region| r.on_face && r.bounds.is_some();
+    if inside.iter().all(Option::is_some) && !chosen.regions.iter().any(piece) {
         return Ok(Taken {
             key: "_profile_region_points",
             kind: "points",
-            value: Value::Array(
-                points
-                    .iter()
-                    .map(|p| json!([p.x * 100.0, p.y * 100.0]))
-                    .collect(),
-            ),
+            value: Value::Array(inside.into_iter().flatten().collect()),
             why: Some(why),
         });
     }
-    let boxes: Option<Vec<Value>> = chosen
+    // Those without such a point by their boxes; all of them where none has
+    // one.
+    let some_inside = inside.iter().any(Option::is_some);
+    let each: Option<Vec<Value>> = chosen
         .regions
         .iter()
-        .map(|r| {
-            let b = r.bounds?;
-            Some(json!({"centre": b.centre.map(|v| v * 100.0), "diagonal": b.diagonal * 100.0}))
+        .zip(inside)
+        .map(|(r, point)| {
+            let boxed = r.bounds.map(
+                |b| json!({"centre": b.centre.map(|v| v * 100.0), "diagonal": b.diagonal * 100.0}),
+            );
+            match (point, boxed) {
+                (Some(point), Some(mut both)) if r.on_face => {
+                    both["point"] = point;
+                    Some(both)
+                }
+                (Some(point), _) => Some(json!({"point": point})),
+                (None, boxed) => boxed,
+            }
         })
         .collect();
-    match boxes {
+    match each {
+        Some(each) if some_inside => Ok(Taken {
+            key: "_profile_region_points_and_boxes",
+            kind: "points_and_boxes",
+            value: Value::Array(each),
+            why: Some(why),
+        }),
         Some(boxes) => Ok(Taken {
             key: "_profile_region_boxes",
             kind: "boxes",
@@ -1483,20 +1725,55 @@ mod tests {
         r
     }
 
-    /// An edge's body as the sign's cuts keep it: its head of 20 bytes, its
-    /// id twice, two zero bytes, its four references and four zero bytes.
-    fn edge(prev: u32, next: u32, own: u32) -> Vec<u8> {
-        let mut e = vec![1, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 6, 3, 0, 0, 0, 0, 0, 0];
+    /// An edge's body as the files keep it: its head of 20 bytes, its id
+    /// twice, two zero bytes, `count` pointers (its four references, a null
+    /// after the first where there are 5) and four zero bytes. A zero u32
+    /// follows a reference to a segment, nothing one to an edge of the face
+    /// (0).
+    fn counted_edge(count: u8, (prev, next, own): (u32, u32, u32)) -> Vec<u8> {
+        let mut e = vec![1, 0, 0, 0, 0, 0, 0, 0];
+        e.extend([count, 0, 0, 0, 4, 3, 0, 0, 0, 0, 0, 0]);
         let id = [0x7d, 0xc3, 0x94, 0x25, 0xad, 0x49, 0xb2, 0x54];
         e.extend(id);
         e.extend(id);
         e.extend([0, 0]);
-        e.extend(reference(0x88b0, 0, 2));
-        e.extend(reference(0x88b5, prev, 4));
-        e.extend(reference(0x88be, next, 4));
-        e.extend(reference(0x88b5, own, 4));
+        e.extend(reference(0x88b0, 0, if count == 5 { 2 } else { 0 }));
+        for (tag, segment) in [(0x88b5, prev), (0x88be, next), (0x88b5, own)] {
+            e.extend(reference(tag, segment, if segment == 0 { 0 } else { 4 }));
+        }
         e.extend([0; 4]);
+        e
+    }
+
+    /// An edge along a curve of the sketch as the sign's cuts keep it.
+    fn edge(prev: u32, next: u32, own: u32) -> Vec<u8> {
+        let e = counted_edge(5, (prev, next, own));
         assert_eq!(e.len(), 136);
+        e
+    }
+
+    /// An edge cut out of a closed curve at a point picked on it: the
+    /// point's object after its ids and a group of references before its own
+    /// (mitcad#7117).
+    fn pointed_edge(prev: u32, next: u32, own: u32) -> Vec<u8> {
+        let plain = edge(prev, next, own);
+        let mut e = plain[..36].to_vec();
+        e[0] = 2;
+        e.extend(0x8323u16.to_le_bytes());
+        e.extend([0xff; 8]);
+        e.extend(4u32.to_le_bytes());
+        e.extend(12u32.to_le_bytes());
+        e.extend([0; 4]);
+        e.extend(85.02f64.to_le_bytes());
+        e.extend(49.05f64.to_le_bytes());
+        e.extend([0, 0]);
+        e.extend(reference(0x88b5, own, 4));
+        e.extend(reference(0x88b5, own, 4));
+        e.extend(reference(0x88b0, 0, 0));
+        e.extend(reference(0x88b0, 0, 0));
+        e.extend(2u32.to_le_bytes());
+        e.extend([0; 4]);
+        e.extend_from_slice(&plain[38..]);
         e
     }
 
@@ -1649,6 +1926,141 @@ mod tests {
         }
     }
 
+    /// A ring whose outer rim is cut at two points picked on it
+    /// (mitcad#7117): the pieces' own references are read, not those of
+    /// their points' groups, and the region's other edges after them.
+    #[test]
+    fn a_chooser_reads_edges_with_a_picked_point() {
+        let mut d = vec![0u8; 16];
+        d.extend(declaration(CHOOSER_CLASS));
+        d.extend(1u16.to_le_bytes());
+        d.extend(declaration(CONTOUR_CLASS));
+        d.extend(4u16.to_le_bytes());
+        d.extend(declaration(EDGE_CLASS));
+        d.extend(edge(10, 10, 10));
+        for _ in 0..2 {
+            d.extend(0x96cfu16.to_le_bytes());
+            d.extend(pointed_edge(15, 15, 15));
+        }
+        d.extend(0x96cfu16.to_le_bytes());
+        d.extend(edge(12, 13, 9));
+        d.extend(1u16.to_le_bytes());
+        d.extend(0x96b1u16.to_le_bytes());
+        d.extend(box_body(([0.0; 3], 0.155)));
+        d.extend(1u32.to_le_bytes());
+        d.extend(0x0104u16.to_le_bytes());
+        d.extend(0u32.to_le_bytes());
+        d.extend(1u32.to_le_bytes());
+        d.extend(2u16.to_le_bytes());
+        d.extend([0u8; 16]);
+        let read = chooser(&d, 0, d.len(), 22).expect("the chooser reads");
+        assert_eq!(read.regions.len(), 1);
+        assert_eq!(
+            read.regions[0].edges,
+            [e(10, 10, 10), e(15, 15, 15), e(15, 15, 15), e(12, 13, 9)]
+        );
+        assert!(read.regions[0].bounds.is_some());
+    }
+
+    /// The body of a chooser of two regions and no contour after its class:
+    /// the first of the edges `first` (bodies without their tails), the
+    /// second a triangle of the curves 21 to 23, each edge with `tail` after
+    /// it and each region with its box.
+    fn listed_with(first: &[Vec<u8>], tail: &[u8]) -> Vec<u8> {
+        let triangle: Vec<Vec<u8>> = [(23, 22, 21), (21, 23, 22), (22, 21, 23)]
+            .iter()
+            .map(|&named| bare(counted_edge(5, named)))
+            .collect();
+        let mut d = vec![0u8; 16];
+        d.extend(declaration(CHOOSER_CLASS));
+        d.extend(2u16.to_le_bytes());
+        for (c, edges) in [first, &triangle[..]].into_iter().enumerate() {
+            if c == 0 {
+                d.extend(declaration(CONTOUR_CLASS));
+            } else {
+                d.extend(0x96cdu16.to_le_bytes());
+            }
+            d.extend((edges.len() as u16).to_le_bytes());
+            for (i, body) in edges.iter().enumerate() {
+                if c == 0 && i == 0 {
+                    d.extend(declaration(EDGE_CLASS));
+                } else {
+                    d.extend(0x96cfu16.to_le_bytes());
+                }
+                d.extend(body);
+                d.extend(tail);
+            }
+            d.extend(1u16.to_le_bytes());
+            d.extend(0x96b1u16.to_le_bytes());
+            d.extend(box_body(([0.01, 0.02, c as f64], 0.05)));
+        }
+        d.extend(1u32.to_le_bytes());
+        d.extend(0x0104u16.to_le_bytes());
+        d.extend(0u32.to_le_bytes());
+        d.extend(1u32.to_le_bytes());
+        d.extend(2u16.to_le_bytes());
+        d.extend([0u8; 16]);
+        d
+    }
+
+    /// An edge's body without the four zero bytes that end it.
+    fn bare(mut e: Vec<u8>) -> Vec<u8> {
+        e.truncate(e.len() - 4);
+        e
+    }
+
+    /// The tails an edge ends with: older files', newer ones' and the
+    /// newest seen (mitcad#7130).
+    fn tails() -> [Vec<u8>; 3] {
+        let mut newest = vec![0; 8];
+        newest.extend(7000u32.to_le_bytes());
+        newest.extend([0; 4]);
+        [vec![0; 4], vec![0; 8], newest]
+    }
+
+    /// An edge of the face cut at a point picked on it, the point's object
+    /// keeping a reference of its own or the numbers of objects written
+    /// before it (mitcad#7130): the edge's own references are read.
+    #[test]
+    fn a_chooser_reads_edges_of_the_face_with_a_picked_point() {
+        let picked = |objects: &[Vec<u8>], count: u8, named: (u32, u32, u32)| {
+            let plain = counted_edge(count, named);
+            let mut e = plain[..36].to_vec();
+            e[0] = 2;
+            e.extend(0x8315u16.to_le_bytes());
+            e.extend([0xff; 8]);
+            e.extend((objects.len() as u32).to_le_bytes());
+            e.extend([4, 0, 0, 0, 0, 0, 0, 0]);
+            e.extend(12.94f64.to_le_bytes());
+            e.extend(50.0f64.to_le_bytes());
+            e.extend([0, 0]);
+            e.extend(objects.concat());
+            e.extend([0; 8]);
+            e.extend_from_slice(&plain[38..]);
+            bare(e)
+        };
+        let numbers = |n: u16| -> Vec<Vec<u8>> {
+            (0..n)
+                .map(|k| (0x01fa + 2 * k).to_le_bytes().to_vec())
+                .collect()
+        };
+        let edges = [
+            picked(&[reference(0x82e3, 0, 0)], 4, (0, 0, 0)),
+            picked(&numbers(1), 4, (0, 0, 8)),
+            picked(&numbers(5), 5, (0, 0, 8)),
+            picked(&numbers(5), 4, (0, 8, 0)),
+            bare(counted_edge(5, (6, 6, 6))),
+        ];
+        for tail in tails() {
+            let d = listed_with(&edges, &tail);
+            let read = chooser(&d, 0, d.len(), 22).expect("the chooser reads");
+            assert_eq!(read.regions.len(), 2, "{read:?}");
+            assert_eq!(read.regions[0].edges, [e(0, 0, 8), e(0, 0, 8), e(6, 6, 6)]);
+            assert!(read.regions[0].on_face);
+            assert_eq!(read.regions[1].edges.len(), 3);
+        }
+    }
+
     /// A newer file's list (mitcad#2930): eight zero bytes end an edge, and
     /// two entries that name no segment come before the region's curves.
     #[test]
@@ -1671,9 +2083,10 @@ mod tests {
                 } else {
                     d.extend(0x96cfu16.to_le_bytes());
                 }
-                let mut none = edge(0, 0, 0);
+                let mut none = counted_edge(4, (0, 0, 0));
                 none[0] = 2;
                 d.extend(none);
+                d.extend([0; 4]);
             }
             for &(p, n, o) in &square {
                 d.extend(0x96cfu16.to_le_bytes());
@@ -1693,6 +2106,7 @@ mod tests {
         let read = chooser(&d, 0, d.len(), 22).expect("the chooser reads");
         assert_eq!(read.regions.len(), 2);
         for r in &read.regions {
+            assert!(r.on_face);
             assert_eq!(r.edges, square.map(|(p, n, o)| e(p, n, o)));
             assert_eq!(
                 r.bounds,
@@ -1703,31 +2117,6 @@ mod tests {
             );
         }
         assert!(read.contours.is_empty());
-    }
-
-    #[test]
-    fn regions_keep_their_reading_where_the_contours_after_them_do_not_read() {
-        let square = [(4, 2, 1), (1, 3, 2), (2, 4, 3), (3, 1, 4)];
-        // A contour whose tail is laid out otherwise (its last four bytes).
-        let broken = |with_region: bool| {
-            let regions = if with_region {
-                vec![(&square[..], None)]
-            } else {
-                Vec::new()
-            };
-            let mut d = chooser_bytes(&regions, &[&[1, 2, 3, 4]], false);
-            let tail = d.windows(4).rposition(|w| w == [0xff; 4]).unwrap();
-            d[tail..tail + 4].fill(0);
-            d
-        };
-        let d = broken(true);
-        let read = chooser(&d, 0, d.len(), 22).expect("the regions read");
-        assert_eq!(read.regions.len(), 1);
-        assert_eq!(read.regions[0].edges.len(), 4);
-        assert!(read.contours.is_empty());
-        // Contours alone that do not read: no chooser.
-        let d = broken(false);
-        assert_eq!(chooser(&d, 0, d.len(), 22), None);
     }
 
     #[test]
@@ -1760,36 +2149,6 @@ mod tests {
         assert_eq!(chooser(&own, 0, own.len(), 22), None);
     }
 
-    #[test]
-    fn every_chooser_of_a_span_is_found_for_the_trace() {
-        // A chooser of one region, then one of a contour behind a class
-        // tag (mitcad#5733: the trace names what each lists).
-        let square = [(4, 2, 1), (1, 3, 2), (2, 4, 3), (3, 1, 4)];
-        let mut d = chooser_bytes(&[(&square[..], None)], &[], false);
-        let second = chooser_bytes(&[], &[&[9]], false);
-        let at = second
-            .windows(CHOOSER_CLASS.len())
-            .position(|w| w == CHOOSER_CLASS)
-            .unwrap();
-        d.extend(0x88aau16.to_le_bytes());
-        d.extend_from_slice(&second[at + CHOOSER_CLASS.len()..]);
-        let all = choosers(&d, 0, d.len(), 22);
-        assert_eq!(all.len(), 2, "{all:?}");
-        assert!(all[0].0 < all[1].0);
-        assert_eq!(all[0].1.regions.len(), 1);
-        assert!(all[0].1.contours.is_empty());
-        assert!(all[1].1.regions.is_empty());
-        assert_eq!(all[1].1.contours, [vec![9]]);
-        // The first is the one an extrusion takes.
-        assert_eq!(chooser(&d, 0, d.len(), 22), Some(all[0].1.clone()));
-        // Regions name their sketch, contours do not: for another sketch
-        // only the contour's chooser is found.
-        let other = choosers(&d, 0, d.len(), 23);
-        assert_eq!(other.len(), 1, "{other:?}");
-        assert!(other[0].1.regions.is_empty(), "{other:?}");
-        assert_eq!(other[0].1.contours, [vec![9]]);
-    }
-
     /// A first use's list as it grew (mitcad#2930).
     #[test]
     fn a_last_list_that_holds_the_first_s_regions_and_more_is_the_fuller_one() {
@@ -1803,13 +2162,14 @@ mod tests {
                 let regions: Vec<_> = regions.iter().map(|r| (*r, None)).collect();
                 d.extend(chooser_bytes(&regions, &[], false));
             }
-            fuller(&d, 0, d.len(), 22).map(|c| c.regions.len())
+            last_list(&d, 0, d.len(), 22).map(|(c, how)| (c.regions.len(), how))
         };
-        assert_eq!(after(&[&[&one], &[&two, &one]]), Some(2));
-        // One list, a shorter last one, or one of other regions: none.
+        assert_eq!(after(&[&[&one], &[&two, &one]]), Some((2, Last::Fuller)));
+        // One of other regions (mitcad#6526).
+        assert_eq!(after(&[&[&one], &[&two]]), Some((1, Last::Other)));
+        // One list or a shorter last one: none.
         assert_eq!(after(&[&[&one]]), None);
         assert_eq!(after(&[&[&two, &one], &[&one]]), None);
-        assert_eq!(after(&[&[&one], &[&two]]), None);
     }
 
     #[test]
@@ -1949,19 +2309,19 @@ mod tests {
         );
     }
 
-    #[test]
-    fn edges_that_are_pieces_of_curves_or_unknown_segments_are_not_read() {
-        let s = nested();
-        // An edge of the square whose neighbours do not meet its ends.
-        assert!(profiles(&s, &[vec![e(5, 7, 1)]]).is_err());
-        // A segment the sketch does not have.
-        assert!(profiles(&s, &[vec![e(4, 2, 99)]]).is_err());
-    }
-
     fn region(edges: &[Edge], bounds: Option<([f64; 3], f64)>) -> Region {
         Region {
             edges: edges.to_vec(),
             bounds: bounds.map(|(centre, diagonal)| Bounds { centre, diagonal }),
+            on_face: false,
+        }
+    }
+
+    /// A region that an edge of the face under the sketch closes too.
+    fn on_face(region: Region) -> Region {
+        Region {
+            on_face: true,
+            ..region
         }
     }
 
@@ -2065,45 +2425,6 @@ mod tests {
         assert!(not(&[&[1, 2, 3, 40]]));
     }
 
-    #[test]
-    fn a_chooser_of_regions_and_contours_takes_both() {
-        // The frame between the squares listed as a region, the circle's
-        // disc as a contour (mitcad#5733): both, as one list the replay
-        // checks.
-        let s = nested();
-        let frame = [e(4, 2, 1), e(1, 3, 2), e(2, 4, 3), e(3, 1, 4)];
-        let chosen = Chooser {
-            regions: vec![region(&frame, None)],
-            contours: vec![vec![9]],
-        };
-        let Taken {
-            key,
-            kind,
-            value,
-            why,
-        } = taken(&s, &chosen).expect("both read");
-        assert_eq!(
-            (key, kind, why),
-            ("_f3d_profile_loops", "regions_and_contours", None)
-        );
-        let read: Vec<_> = value.as_array().unwrap().iter().map(loop_curves).collect();
-        assert_eq!(
-            read,
-            [
-                vec![(true, vec![0, 1, 2, 3]), (false, vec![4, 5, 6, 7])],
-                vec![(true, vec![8])],
-            ]
-        );
-        // A contour that does not read: the regions alone, as before.
-        let chosen = Chooser {
-            regions: vec![region(&frame, None)],
-            contours: vec![vec![1, 2, 3]],
-        };
-        let t = taken(&s, &chosen).expect("the regions read");
-        assert_eq!(t.kind, "regions");
-        assert_eq!(t.value.as_array().unwrap().len(), 1);
-    }
-
     /// A 100 mm square (curves 0 to 3, segments 1 to 4, counter-clockwise)
     /// split by a line across it at x = 50 mm from below to above it
     /// (curve 4, segment 5), and a circle of 30 mm about (50, 250) mm
@@ -2154,19 +2475,19 @@ mod tests {
         let s = split();
         // The square's left half by the bottom's piece from the left side
         // to the line across: beside its middle, halfway to the top.
-        let left = region_points(&s, &[vec![e(4, 5, 1)]]).expect("the piece reads");
-        assert!(near(left[0], 25.0, 50.0), "{left:?}");
+        let left = region_points(&s, &[vec![e(4, 5, 1)]])[0].expect("the piece reads");
+        assert!(near(left, 25.0, 50.0), "{left:?}");
         // By the line's piece from the bottom up to the top: its left is
         // the left half too, halfway to the left side.
-        let up = region_points(&s, &[vec![e(1, 3, 5)]]).expect("the piece reads");
-        assert!(near(up[0], 25.0, 50.0), "{up:?}");
+        let up = region_points(&s, &[vec![e(1, 3, 5)]])[0].expect("the piece reads");
+        assert!(near(up, 25.0, 50.0), "{up:?}");
         // Down from the top to the bottom: the right half.
-        let down = region_points(&s, &[vec![e(3, 1, 5)]]).expect("the piece reads");
-        assert!(near(down[0], 75.0, 50.0), "{down:?}");
+        let down = region_points(&s, &[vec![e(3, 1, 5)]])[0].expect("the piece reads");
+        assert!(near(down, 75.0, 50.0), "{down:?}");
         // The right side whole, between the bottom and the top: the right
         // half, halfway to the line across.
-        let right = region_points(&s, &[vec![e(1, 3, 2)]]).expect("the side reads");
-        assert!(near(right[0], 75.0, 50.0), "{right:?}");
+        let right = region_points(&s, &[vec![e(1, 3, 2)]])[0].expect("the side reads");
+        assert!(near(right, 75.0, 50.0), "{right:?}");
         // As the chooser's regions: by their points (cm), the edges not
         // being whole curves.
         let chosen = Chooser {
@@ -2185,17 +2506,92 @@ mod tests {
     }
 
     #[test]
-    fn a_piece_its_neighbours_do_not_tell_alone_gives_no_point() {
+    fn regions_are_read_by_their_points_or_their_boxes_each() {
         let s = split();
-        // A half disc: the line through the circle's centre names the
-        // circle before and after it (either side may be the region's), and
-        // the circle's arc names the line both ways (where the line meets it
-        // at a point the circle is sampled at too).
-        assert_eq!(region_points(&s, &[vec![e(6, 6, 7), e(7, 7, 6)]]), None);
-        // A curve the sketch no longer has.
-        assert_eq!(region_points(&s, &[vec![e(4, 5, 99)]]), None);
-        // An edge of the square whose neighbours do not meet it.
-        assert_eq!(region_points(&s, &[vec![e(5, 7, 1)]]), None);
+        // The left half, one of its edges naming a curve drawn again since:
+        // another of its edges tells its point. A half disc, whose edges tell
+        // none, by its box (mitcad#7117).
+        let half_disc = ([0.05, 0.265, 0.0], 0.067);
+        let chosen = Chooser {
+            regions: vec![
+                region(&[e(4, 5, 99), e(4, 5, 1)], Some(([0.0; 3], 1.0))),
+                region(&[e(6, 6, 7), e(7, 7, 6)], Some(half_disc)),
+            ],
+            contours: Vec::new(),
+        };
+        let t = taken(&s, &chosen).expect("the regions read");
+        assert_eq!(
+            (t.key, t.kind),
+            ("_profile_region_points_and_boxes", "points_and_boxes")
+        );
+        let each = t.value.as_array().unwrap();
+        assert_eq!(each.len(), 2);
+        let point = &each[0]["point"];
+        assert!((point[0].as_f64().unwrap() - 2.5).abs() < 1e-7, "{point}");
+        assert!((point[1].as_f64().unwrap() - 5.0).abs() < 1e-7, "{point}");
+        assert!(each[0]["centre"].is_null() && each[1]["point"].is_null());
+        assert!((each[1]["diagonal"].as_f64().unwrap() - 6.7).abs() < 1e-9);
+        // One with neither: the list does not read.
+        let chosen = Chooser {
+            regions: vec![region(&[e(4, 5, 1)], None), region(&[e(6, 6, 7)], None)],
+            contours: Vec::new(),
+        };
+        assert!(taken(&s, &chosen).is_err());
+    }
+
+    /// A region that edges of the face under the sketch close too is a piece
+    /// of the sketch's region (mitcad#7130): given by the point its other
+    /// edges tell and by its box, by the box alone where they tell none.
+    #[test]
+    fn a_region_the_face_closes_too_gives_its_point_and_its_box() {
+        let s = split();
+        let left = ([0.03, 0.05, 0.0], 0.107);
+        let disc = ([0.05, 0.25, 0.0], 0.085);
+        let edges = [e(5, 0, 3), e(4, 5, 1), e(0, 4, 2)];
+        let read = |regions: Vec<Region>| {
+            let t = taken(
+                &s,
+                &Chooser {
+                    regions,
+                    contours: Vec::new(),
+                },
+            )
+            .expect("the regions read");
+            (t.kind, t.why, t.value.as_array().unwrap().clone())
+        };
+        let (kind, why, each) = read(vec![
+            on_face(region(&edges, Some(left))),
+            region(&[e(3, 1, 5)], Some(left)),
+            on_face(region(&[e(6, 6, 6)], Some(disc))),
+        ]);
+        assert_eq!(kind, "points_and_boxes");
+        assert_eq!(
+            why.as_deref(),
+            Some("which side of a closed curve a region lies on is not told")
+        );
+        let about = |v: &Value, x: f64| (v.as_f64().unwrap() - x).abs() < 1e-7;
+        assert!(about(&each[0]["point"][0], 2.5), "{each:?}");
+        assert!(about(&each[0]["point"][1], 5.0), "{each:?}");
+        assert!(about(&each[0]["centre"][0], 3.0), "{each:?}");
+        assert!(about(&each[0]["diagonal"], 10.7), "{each:?}");
+        assert!(each[1]["diagonal"].is_null() && about(&each[1]["point"][0], 7.5));
+        assert!(each[2]["point"].is_null() && about(&each[2]["diagonal"], 8.5));
+        // Without the disc the cause is the face's edge; a region without a
+        // box by its point alone.
+        let (kind, why, each) = read(vec![on_face(region(&edges, None))]);
+        assert_eq!((kind, each.len()), ("points", 1));
+        assert_eq!(
+            why.as_deref(),
+            Some("an edge of the face under the sketch bounds a region")
+        );
+        // Curves that tell their loop and the way round it read as before
+        // (NIST's FTC 10, mitcad#2930).
+        let frame = [e(4, 2, 1), e(1, 3, 2), e(2, 4, 3), e(3, 1, 4)];
+        let chosen = Chooser {
+            regions: vec![on_face(region(&frame, Some(left)))],
+            contours: Vec::new(),
+        };
+        assert_eq!(taken(&nested(), &chosen).unwrap().kind, "regions");
     }
 
     #[test]

@@ -24,7 +24,7 @@ drag 40 50 60 55 middle
 expect-log '^Guide: step orbit view panned, not its orbit$' 20
 click 50 50 middle shift
 wait-idle
-sleep 1
+sleep 500
 expect-no-log '^Guide: step orbit done'
 expect-no-log '^Guide: input held back'
 expect-widget-property guideCallout visible true
@@ -36,7 +36,7 @@ expect-widget-property guideCallout visible false
 mark
 drag 60 55 40 50 middle shift
 wait-idle
-sleep 1
+sleep 500
 expect-no-log '^Guide: step orbit'
 
 # Right orbit: the right button orbits, Shift + middle does not.
@@ -50,7 +50,7 @@ drag 40 50 60 55 middle shift
 wheel 50 50 -2
 expect-log '^Guide: step orbit2 view zoomed, not its orbit$' 20
 wait-idle
-sleep 1
+sleep 500
 expect-no-log '^Guide: step orbit2 done'
 expect-widget-property guideCallout visible true
 mark

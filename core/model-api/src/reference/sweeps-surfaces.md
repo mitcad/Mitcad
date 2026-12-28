@@ -47,7 +47,9 @@ sweeps](#surface-sweeps).
   the path is swept as it is placed against it.
 - `path`: a [path](core.md#paths). A 3D sketch's curves are taken in the
   typed path form ([Pipe and Sweep along 3D sketch
-  curves](sketch-3d.md#3d-sketch-curves-as-paths)).
+  curves](sketch-3d.md#3d-sketch-curves-as-paths)). Curves that Chain
+  Selection adds along the profile itself are left out ([A chained path
+  that ends along the profile](#a-chained-path-that-ends-along-the-profile)).
   Along a fixed helix (a spiral stair's rail) a perpendicular profile
   keeps its angle to the helix's axis as it turns about it
   (`tools/cli/tests/f3_sweep.json`, Sweep6); the [helix](#helix) and
@@ -71,7 +73,9 @@ sweeps](#surface-sweeps).
   `profile_scaling` `scale` (default) sizes it by the rail's distance
   from the path, `stretch` only towards the rail, `none` not at all.
   Twist and taper are ignored with a rail. A rail that meets the path is
-  an error (`the guide rail meets the path; it must run beside it`).
+  an error (`the guide rail meets the path; it must run beside it`), but
+  for one that ends with it ([A rail that ends with the
+  path](#a-rail-that-ends-with-the-path)).
 - `rail_point` (only with a guide rail: `a rail point is only taken with
   a guide rail`): where the rail's point is for each place along the
   path.
@@ -85,8 +89,10 @@ sweeps](#surface-sweeps).
     path's length) of a plane counts as crossing it; a rail that does not
     reach the plane of every place of the swept part fails the sweep
     (`the guide rail does not reach the plane square to the path …% of
-    the way along the swept part`). The `.f3d` and `.solidcraft` imports
-    and the Sweep command take `plane`.
+    the way along the swept part`), but for a rail that ends with a
+    straight path ([A rail that ends with the
+    path](#a-rail-that-ends-with-the-path)). The `.f3d` and `.solidcraft`
+    imports and the Sweep command take `plane`.
   - `fraction` (left out): the point at the same fraction of the rail's
     length as the place is of the path's, taken into the plane square to
     the path.
@@ -122,9 +128,11 @@ sweeps](#surface-sweeps).
   frame of the path's tangent and the surface's normal where the path
   runs, so it turns with the surface (a thread's profile swept along a
   helical edge of the thread's flank keeps its angle to the flank). A
-  path on the faces (within 1e-4 mm) takes their normal where it runs; a
-  path beside them (a thread's crest guided by its flank) takes their
-  normal at their points nearest to it. The orientation must be
+  path on the faces (within 1e-4 mm) takes their normal where it runs,
+  each of its curves the normal of the face it lies on (a path round a
+  wall of flat and rounded faces); a path beside them (a thread's crest
+  guided by its flank) takes their normal at their points nearest to it.
+  The orientation must be
   perpendicular (`guide surfaces need the perpendicular orientation`);
   twist and taper are ignored. The path is usually an edge of the faces,
   or sketch curves on them. A sweep that passes over itself (a profile
@@ -148,7 +156,9 @@ sweeps](#surface-sweeps).
   each with the occurrence it was picked at, `{"F12": {"source": "O1"}}`
   (as a Curve on Face's): read in its component and moved into the
   sweep's coordinates by the placements at its point of the timeline.
-  Left out for curves of the sweep's own component; a link of a curve no
+  The sweep's `curves`, `profile_curves` and profiles of such a sketch lie
+  where the link shows them too. Left out for curves of the sweep's own
+  component; a link of a curve no
   path runs along is refused ([Paths along curves of another
   component](linked-designs.md#paths-along-curves-of-another-component)).
 - `extent`: `{"type": "full"}` (default: the whole path both ways from
@@ -283,10 +293,14 @@ surfaces`), a twist or a taper (`a fixed binormal is not taken with a
 twist or a taper`) and an end scale. It fails where the path runs along
 the binormal or turns at a corner (`unsupported: a fixed binormal along a
 path with corners`: the frames either side of a corner do not meet in a
-mitre). The geometry sweeps the profile with the path's curves on the
-surfaces they sweep along the binormal, whose normals give the frames
-(`geometry/src/path_sweep.cpp`; `test_fixed_binormal` in
-`geometry/tests/test_sweeps.cpp`).
+mitre). A [surface sweep](#surface-sweeps) follows it with its `profiles`
+and with its `curves`, `profile_curves` and `fixed_curves` alike, and fails
+at the same paths. The geometry sweeps the profile with the path's curves on
+the surfaces they sweep along the binormal, whose normals give the frames
+(`binormal_support` and `require_binormal_frames` in
+`geometry/src/spine.cpp`; `test_fixed_binormal` in
+`geometry/tests/test_sweeps.cpp`, for curves
+`geometry.surface_sweep_binormal`).
 
 #### A Frenet or auxiliary frame
 
@@ -449,6 +463,41 @@ Code: `core/model/src/features/sweep.rs` (`profile_points`,
 kernel) and `cli.sweep_point_tips_reported` (a reported design under
 `MITCAD_MITCAD_REPORTED`).
 
+#### A rail that ends with the path
+
+A wing's airfoil between its leading and its trailing edge: a straight
+`path` and one `guide_rail` that start at two points of the profile's
+outline and end in one point, the tip. Where the planes square to the path
+do not serve (the airfoil stands oblique to the path, so that they miss the
+rail's start; or the rail meets the path at the tip), the sweep follows both
+curves in planes parallel to the profile instead:
+
+- In each plane the profile is moved to the path's point, turned in the
+  plane towards the rail's point and scaled evenly by the distance between
+  the two against that at the profile. The profile itself stays as it is,
+  and both curves lie on the body all along. The sides are exact B-spline
+  surfaces, one for each profile segment and rail curve (`#k` pieces).
+- The whole path (`fraction` 1) ends in the tip, one vertex, without an
+  `end` face. A part of it ends in a flat `end` face, the profile scaled.
+- It takes `rail_point` `plane`, `profile_scaling` `scale`, one rail, one
+  profile without holes and a straight path (one line or several in a row)
+  with the profile at one of its ends. The path and the rail start on the
+  profile's outline and end together within a millionth of the longer of
+  the two; the rail's direction does not matter.
+- Each plane between the profile and the tip must meet the rail once. A rail
+  that runs back, one that stops short of the tip and any other pair of
+  curves fail as before, as does a rail that meets the path before the tip
+  (`the guide rail meets the path; it must run beside it`).
+- A sweep that the planes square to the path do build keeps them. So do
+  `fraction`, `stretch`, `none`, a second rail and surface sweeps.
+
+Code: `geometry/src/shared_tip_sweep.cpp` (`shared_tip_sweep`), asked by
+`geometry/src/path_sweep.cpp` (`sweep_of`). Tests:
+`geometry.sweep_shared_tip`,
+`core/model-tests/features-sweep/src/sweep_shared_tip_7388_tests.rs` (mock
+kernel) and `cli.sweep_shared_tip_reported` (a reported design under
+`MITCAD_MITCAD_REPORTED`).
+
 #### A profile that passes through itself
 
 A perpendicular sweep of sketch profiles without a twist, a taper, an end
@@ -468,11 +517,47 @@ a path in no plane along a tight bend of a helix between straight legs,
 is built from its tube as a pipe is. Where it is not built in pieces (a
 tight bend of another curve, or of such a curve under another profile; a
 path in no plane with other curves than lines and arcs, for a profile
-that is not a circle about the path) it is swept in one piece; where
-that fails, it is refused with `the sweep passes through itself along its
-path and could not be built in pieces there`, or `the sweep's path turns
-right back at a corner, where no mitered corner can be built`. Test:
+that is not a circle about the path) the sweep in one piece is kept with a
+warning where it is a sound solid, and refused where it is not, as
+[below](#varied-sweeps-that-pass-through-themselves): never given without a
+word, as the kernel's check does not see a face that crosses itself. A path
+that turns right back is refused with `the sweep's path turns right back at a
+corner, where no mitered corner can be built`. A sweep with a twist, a taper,
+an end scale or guide rails: [Varied sweeps that pass through
+themselves](#varied-sweeps-that-pass-through-themselves). One along guide
+surfaces or in a frame of its own, and one along a path in no plane with
+other curves than lines and arcs under a profile that is not a circle about
+it: [Sweeps in a frame of their own that pass through
+themselves](#sweeps-in-a-frame-of-their-own-that-pass-through-themselves).
+Test:
 `geometry.pipe_folds`, `f3_tests` (mock kernel).
+
+Along one arc alone, the faces at the two ends are `start(<region>)` and
+`end(<region>)` (a pipe's `start` and `end`), as of every sweep. Designs
+saved before each end had its own name call both pieces of the start,
+`F3:start(<region>)#0` and `#1` (of the end where the profile lies at the
+path's end). The faces carry those numbers too, as
+`F3:was_start(<region>)#k` (`was_end`), and a reference by such a number
+finds its face, edge or corner. It does so without a warning: MitCad gave
+the face its new name, no sketch was changed. (A sketch edit that renames
+another face of the edge or corner warns as it does everywhere.) Where a
+sketch edit changed the profile's region and the sweep takes the new one
+(`auto_fix`, or the profile picked again), the ends are named by the new
+region, and the reference finds the
+end that has its number by the likeness of the regions, as every renamed
+face is found: with the warning of a sketch change, and `auto_fix` writes
+the face's own name. Refer to the faces by `start` and `end`. Where the
+start is several faces, their numbers begin after the former ones. Test:
+`cli.sweep_former_end_names_after_edit`.
+
+Where the path runs on beyond such an arc at its start or end, the face
+at that end can have a number (`F3:end(<region>)#0`; `F3:end(<region>)`
+finds it too). The other number is the arc's face at the joint, bare where
+the profile's far side turns backwards: `F3:was_end(<region>)#1`
+(`was_start` at the start), once a piece of the end, by whose name it is
+still found, without a warning too. Tests:
+`geometry.sweep_ends_past_bend_axis`, `cli.sweep_ends_past_bend_axis`,
+`core/model/src/features/turned_ends.rs`.
 
 #### A sweep's profile around a near pass
 
@@ -546,10 +631,7 @@ above).
 
 Code: `geometry/src/path_sweep.cpp` (`profile_on_path`, `path_helix`,
 `screwed_sweep`, `guided_sweep`). Tests: `geometry/tests/test_sweeps.cpp`,
-`test_guided_helix_over_itself` (a band and tooth taller than the pitch
-beside a helix that passes it equally near on either side: the profile at
-the first crossing, the union's volume, valid) and `test_guide_surfaces`
-(a rectangle taller than the pitch on a cylinder).
+`test_guide_surfaces` (a rectangle taller than the pitch on a cylinder).
 
 #### Surface sweeps
 
@@ -571,14 +653,23 @@ modelling](#surface-modelling).
 - `curves`: sketch curves (of the profiles' sketch; `chain` adds the
   curves joined to them) in chains of curves that meet end to end, open
   or closed; each curve's wall is `<feature>:side(<curve>)` (`#k` pieces
-  along the curves of the path). A sweep of curves takes its path,
-  extent, orientation and flip; an end scale does not apply to the
-  curves, and a twist, taper, guide rail or guide surfaces are refused
-  (`a surface sweep of curves takes no twist, taper, guide rail or guide
-  surfaces`); `Kernel::sweep_sheet`. With both, the profiles' walls are
-  the first new body (`<feature>.b0`), the curves' walls the second.
+  along the curves of the path). A sweep of curves takes the solid
+  sweep's options too: extent, orientation, flip, guide rails, guide
+  surfaces, twist, taper and end scale, but no `frame` ([Surface sweeps
+  of curves with a sweep's
+  options](#surface-sweeps-of-curves-with-a-sweeps-options)), and a
+  [fixed binormal](#a-fixed-binormal) (the curves keep their angle to it
+  as a solid sweep's profile does: a level line stays level along a sloped
+  path), which takes none of twist, taper, end scale, guide rail or guide
+  surfaces; `Kernel::sweep_sheet`. With both, the profiles' walls are the
+  first new body (`<feature>.b0`), the curves' walls the second.
+  Curves of a replaced component that the replacement does not have are
+  written `{"body", "edges"}`, the mark of [Replace
+  Component](linked-designs.md#replace-component) (beside `profiles` they
+  are marked as the profiles are); a body's other edges are
+  refused (`a surface sweep's curves are a sketch's, not a body's edges`).
 - `profile_curves` with `surface` sweep their loops and open chains, as
-  `curves`, with the same refusals.
+  `curves`, with the same options.
 - A surface sweep of curves follows the frames of [Frames along paths
   that run straight at a point](#frames-along-paths-that-run-straight-at-a-point).
 - A 3D sketch's curves are swept in its sketch plane; a conversion of the
@@ -593,7 +684,9 @@ no sketch can hold, lying in no plane, into walls without caps, as a
 surface sweep's `curves`: their chains (open or closed) along the path,
 faces `side(fixed<n>)` by the curves' places in the list. The sweep
 starts where the path meets the plane through the first curve's start
-square to the path at its start. Refused with `profiles`, `curves` or
+square to the path at its start (to its exact tangent there, so curves
+that start beside the start of a bent path, in that plane, are swept from
+the path's start). Refused with `profiles`, `curves` or
 `profile_face` (`fixed curves are a surface sweep's alone: no profiles,
 sketch curves or body …`), a solid sweep, a join or cut, a twist, a
 taper, guide rails, guide surfaces or a frame (`a surface sweep of fixed
@@ -642,12 +735,12 @@ listed more than once`):
 - `profile`: a sketch region (`link`: the occurrence it was picked at, for
   a sketch of another component).
 - `profile_curves` (`{"type": "profile_curves", "entries": [...]}`): the
-  area of one closed loop of sketch curves of one sketch or several, cut
+  area of one closed profile of sketch curves of one sketch or several, cut
   at their joins and assembled as `extrude`'s `profile_curves` are
   ([Portions of sketch curves and profiles assembled across
-  sketches](sketch-projections.md#portions-of-sketch-curves-and-profiles-assembled-across-sketches)),
-  without holes (`a loft section of curves is one closed loop of them,
-  without holes`); a section as a `profile` is.
+  sketches](sketch-projections.md#portions-of-sketch-curves-and-profiles-assembled-across-sketches));
+  two areas are refused (`a loft section of curves is one closed profile of
+  them`); a section as a `profile` is, its holes too.
 - `face`: a face of a body, its outer boundary.
 - `point` (`{"type": "point", "point": …}`: the origin, a construction
   point, a vertex, a sketch point `{"sketch": "F3", "point": "p5"}` or a
@@ -709,7 +802,7 @@ refused as unsupported, naming the sections, all of which have a hole:
 three or more rings (`sections 1, 2 and 3: unsupported: a hollow loft
 through more than two sections`), a closed loft, a centre line or rails
 (`sections 1 and 2: unsupported: a hollow loft that is closed, along a
-centre line or through rails`), end conditions (`sections 1 and 2:
+center line or through rails`), end conditions (`sections 1 and 2:
 unsupported: end conditions of a hollow loft`). The geometry kernel's
 `loft` decides alike: regions of one hole each in a solid make the hollow
 loft, any other regions with holes loft their outer loops. Where the
@@ -859,10 +952,11 @@ slot edited into a rectangle and back).
   within 1e-7 mm; the FreeCAD import's pipes through several sections in
   the Fixed mode).
 - End conditions along a centre line are unsupported (`unsupported: end
-  conditions of a loft along a centre line`).
+  conditions of a loft along a center line`).
 - `datum_links`: the sketches, 3D sketches and curve features of other
   components the `centerline`, the `rails` and the auxiliary curve run
-  along, each with the occurrence it was picked at, as a sweep's
+  along, each with the occurrence it was picked at, as a sweep's; the
+  sections of such a sketch lie where the link shows them too
   ([Paths along curves of another
   component](linked-designs.md#paths-along-curves-of-another-component)).
 
@@ -1020,6 +1114,11 @@ End conditions with rails:
   rail's point as the rail does, the bends leave the section without a
   slope of their own, and the surface meets the face at 90° within 1e-6
   rad all along the section, on curved faces between the rails too.
+  A side between two points the sections share, whose edges differ between
+  them, turns with the rails about the line through the two points: its
+  takeoff is as long as the rails' turn there times the distance from that
+  line, of the point of the section and the one of the next section
+  together, so it leaves at 90° too and slows to nothing at the points.
   `weight` then sets nothing. Every rail must leave the section along the
   face's normal, to the loft's side, within 5e-7 rad; else the loft is
   refused (`rail 1 leaves the start section 36.9 degrees off the face's
@@ -1082,6 +1181,32 @@ unsupported: `unsupported: loft rails with a point section`).
   moves every section with it (circles through one bent rail give the
   cylinder shifted along it). With end conditions too, the rails decide
   where they run.
+- **Points the sections share.** Where all the sections meet at a point (a
+  wingtip: an airfoil and a tip profile standing at right angles on the
+  airfoil's trailing edge), the loft stays at that point: it counts as a
+  rail that does not move, so with one rail too the loft is stretched
+  between the rail and the shared point, and the rail's bend fades out
+  towards it (towards the line through the shared points where there are
+  several, as along a shared edge). A point's share of the way is measured
+  on the sections and runs linearly from one to the next. The sections are matched at their
+  shared points as at the rails (a corner of one that lies on the others,
+  or the point where two sections touch between their corners), and an
+  end condition's takeoff vanishes there. A side along an edge that all
+  the sections share has no area: the loft has no such face, and its caps
+  meet along that edge. Through three or more sections a point that only
+  some neighbouring ones share holds the loft between those, and the loft
+  goes on from the last of them as its rails do, with one tangent plane on
+  either side of that section. A side along an edge that only two
+  neighbouring sections share has no area between them and starts (or ends)
+  at the second one. So the side faces are cut at the sections where a point
+  or an edge starts or stops being shared, all round: each side is then in
+  several pieces of one name, numbered `#0`, `#1` as split faces are, their
+  common edges marked smooth where the pieces are tangent. Where the sections
+  share two points but have different edges between them (a trailing edge
+  curved on one profile and straight on the next), the side there has a face,
+  which ends in the two points and runs through every inner section with one
+  tangent plane, as the sides beside it do: there it goes on as the parabola
+  through the three neighbouring sections does.
 - **Tangent across rails.** Where every section runs on smoothly through
   a rail's point (a closed spline cut at its rails), the two faces on
   either side of the rail are tangent along it, between the sections too,
@@ -1091,7 +1216,11 @@ unsupported: `unsupported: loft rails with a point section`).
   is nothing at every section (and leaves an end condition's derivatives
   as they are), fitted along the loft in the face's own basis (finer where
   the fit misses). So the rails and the sections stay on the loft, and the
-  edges along such rails are marked smooth. Without it the faces met at
+  edges along such rails are marked smooth. Where the sides are cut at a
+  section (above) and only one of the two faces is held by a shared point
+  on one side of the cut, that face keeps its tangent plane and the other
+  one is turned into it, so that the pieces stay tangent across the cut
+  too. Without it the faces met at
   creases between the sections wherever the rails cut the sections in
   different shares of their lengths or the neighbouring rails stretched
   the two faces differently (up to 24 degrees on a surface loft through
@@ -1176,21 +1305,37 @@ unsupported: `unsupported: loft rails with a point section`).
 
 Tests: `geometry/tests/test_skin.cpp` (`test_loft_rails_four_sections`:
 four sections, mirrored spline rails, Merge and Keep, its own mirror image
-within 1e-6 mm, the rails on it within 1e-4 mm; `test_loft_rails_chained`:
+within 1e-6 mm, the rails on it and its outermost lines within 1e-4 mm;
+`test_loft_rails_chained`:
 rails of a spline and a line, smooth at the joint and with a corner,
 together and each alone; `test_loft_rail_not_followed`: the error in
 words), `geometry.loft_open_rails` (`geometry/tests/test_loft_open_rails.cpp`:
 two lugs' facing edges with tangent blend curves as rails, the second edge
 given either way round: one valid face, both rails on its boundary within
 1e-4 mm, no normal flip on a 16 x 16 grid; a rail 0.5 mm off refused
-naming rail 2 and the second section; one rail at the end of open half
-circles), the CLI tests `cli.loft_rails_reported.<part>`
+naming rail 2 and the second section), `geometry.loft_rail_shared_edge`
+(`geometry/tests/test_loft_rail_shared_edge.cpp`: a wingtip and other
+sections turned about an edge or a point they share, one rail: closed,
+clean in Check Geometry, the volumes worked out by hand),
+`geometry.loft_rail_part_shared_edge`
+(`geometry/tests/test_loft_rail_part_shared_edge.cpp`: three sections of which
+only two neighbours share an edge, along one rail and two, the same checks,
+the side faces tangent across the section where they are cut),
+`geometry.loft_rail_held_side` (`geometry/tests/test_loft_rail_held_side.cpp`:
+profiles that share two points with arcs of different depths, or a straight
+edge, between them: one tangent plane through the inner section within 1e-5
+rad, where the points are let go too), `geometry.loft_rail_held_perpendicular`
+(`geometry/tests/test_loft_rail_held_perpendicular.cpp`: such profiles with
+`perpendicular` ends: every side at right angles to the section within
+1e-5 rad, the one between the two points too), the CLI tests
+`cli.loft_rail_shared_edge_reported`
+(`tools/cli/loft-rail-shared-edge-reported-test.py`: the reported wingtip
+under `MITCAD_MITCAD_REPORTED`, skipped without it: clean in Check Geometry,
+its profiles meeting along the edge they share, its volume and two sections
+as worked out apart from the kernel), `cli.loft_rails_reported.<part>`
 (`tools/cli/loft-rails-reported-test.py`: reported designs under
-`MITCAD_MITCAD_REPORTED`, skipped without them) and
-`cli.loft_rails_four_sections` (`tools/cli/tests/loft_rails_four_sections.json`,
-the four-section case built from scratch; both place points of the rails
-as fixed construction points worked out from the rails' sketch exported
-to DXF), `core.lug_bridges.loft` (a reported design: a surface loft
+`MITCAD_MITCAD_REPORTED`, skipped without them), `core.lug_bridges.loft` (a
+reported design: a surface loft
 through two lugs' facing edges along two blend curves, one valid face,
 start-cap corners joined to each other, a section the rails miss refused
 naming both; skipped without the design under `MITCAD_MITCAD_REPORTED`),
@@ -1319,15 +1464,6 @@ two lugs paired both ways with Perpendicular to Face at both ends; two
 blocks' tops and a post's round wall continued tangentially),
 `core/model-tests/features-sweep/src/loft_pairing_4438_tests.rs`,
 `app.unit` (`blend_sides.cpp`: the end choices at a chain of edges),
-`cli.surface_loft_circles_reported`
-(`tools/cli/surface-loft-circles-reported-test.py`, a reported design
-under `MITCAD_MITCAD_REPORTED`, skipped without it: its Loft1 with Merge,
-Keep and Merge again, and the same loft made anew from two sketches'
-circles on perpendicular planes with Merge and with Keep, without and with
-two quarter-circle rails, each previewed, committed and recomputed; every
-sheet runs through both whole circles within 1e-5 mm, without rails the
-middles of its untwisted lines across lie on it within 0.01 mm, with rails
-the rails lie on it within 1e-3 mm),
 `core/model-tests/features-surface/src/curve_feature_sheets_5021_tests.rs`
 (a Curve on Face, an Intersection Curve and a Helix Curve lofted).
 
@@ -1573,9 +1709,11 @@ counts once, as a tube bent that tightly holds it.
   section's plane at both ends of the piece, an edge as thin as a knife
   that the kernel's union of the sides does not build reliably. The pipe
   in one piece stays, with the warnings, where it builds; where it does
-  not, the pipe is refused with `the pipe passes through itself along its
-  path and could not be built in pieces there`, its place the point where
-  it folds, or (a corner turning back) with `the pipe's path turns right
+  not, the pipe is refused: at a bend whose center the section reaches in
+  the words of [A profile that reaches the center of a
+  bend](#a-profile-that-reaches-the-center-of-a-bend), else with `the pipe
+  passes through itself along its path and could not be built in pieces
+  there`, its place the point where it folds, or (a corner turning back) with `the pipe's path turns right
   back at a corner, where no mitered corner can be built`, its place the
   corner.
 - A union of the pieces that holds less than its largest piece or more
@@ -1701,6 +1839,25 @@ neither grows (no angle, not a spiral) nor has flat ends. Over a turn or
 more each side is then split every third of a turn into pieces on that
 one cylinder, `side<i>#k`, as a helix's; a cut or join with the coil
 merges the pieces it leaves into one face.
+
+`whole_names` (optional): whether each piece also has the name its side had
+as one face, `side<i>_whole`, numbered only where a later feature cuts the
+side. A coil added without it gets `false`; an edit without it keeps the
+coil's. A coil of a design saved before the option gets `true` when the
+design is opened, and the design's names of its sides are settled by the
+program that saved it last: one before 0.89.0 (whole sides) had the names
+of whole faces, and they are written so (`F2:side0#1`, the second piece a
+slot left, becomes `F2:side0_whole#1`). A later one's can be of either
+kind.
+
+`unsure_names` (optional, set when such a design is opened and the program
+does not tell): the names that can be of either kind, a list of `feature`
+(the one that holds them; the coil itself for appearances and other settings
+outside the features) and `names`. They mean what they find now. Only where
+a whole face of that name is another one, the feature warns that it is not
+certain which was picked; [Auto Fix](core.md#auto-fix) keeps the one used
+and takes the feature off the list, and picking another one ends it too. An
+edit without `unsure_names` keeps the list.
 
 ### helix
 
@@ -2419,12 +2576,10 @@ moved frame and regions), `geometry.emboss` (`test_emboss.cpp`: a square
 projected onto a sphere and onto a B-spline face, its top 1 mm off them
 within 1e-6 mm; a slanted direction; the taper's square top within 1e-6
 mm and its volume by the divergence theorem over its faces, sunk too; a
-cone; a circle, a holed rectangle and letters; a square projected onto a
-plane as the frustum and onto a ball; letters projected;
+square projected onto a plane as the frustum;
 `test_the_reported_triangle_reaches_its_depth`: the triangle above at -45
 degrees to 4.5 and 4.51 mm and at -30 to 5 and 8 mm, its top on the
-radius 50 + depth within 1e-6 mm, refused at 4.52, 4.55 and 8.1 mm; a
-rectangle on a cone at -40 degrees built and at -60 refused; the
+radius 50 + depth within 1e-6 mm, refused at 4.52, 4.55 and 8.1 mm; the
 refusals), `geometry.emboss_faces` (`geometry/tests/test_emboss_faces.cpp`:
 a rectangle on a side plane projected across the edge between the two
 spline faces of a revolved body, refused on one face, raised and sunk 1
@@ -2515,7 +2670,10 @@ body.
 - A crossed knurl's cells are placed along the axis so that no corner
   lies near a band's end (no slivers).
 - Material under the face that is not whole all round the band (a flat, a
-  cross hole, a wall thinner than the knurl is deep) is refused.
+  cross hole, a wall thinner than the knurl is deep) is refused: the volume
+  the ring's cut took must be the whole ring's, within 1e-5. It is measured
+  on the faces the cut changed (`changed_volume`), so nothing elsewhere on
+  the body, a modelled thread on a stud say, takes part.
 
 The bodies keep their ids; the knurl's faces are
 `<feature>:knurl(<face>)#k`, the grooves' end walls
@@ -2525,7 +2683,7 @@ The feature's tool (the preview) is the knurled bands.
 Code: `core/model/src/features/knurl.rs`, `Kernel::knurl`
 (`core/model-base/src/kernel.rs`), `core/ffi-kernel/src/kernel/knurl.rs`,
 `core/cpp/bridge/knurl.cpp`, `geometry/src/knurl.cpp`.
-Tests: `geometry.knurl`, `cli.knurls`, `knurl_tests`
+Tests: `geometry.knurl`, `cli.knurls`, `cli.knurl_after_thread_reported`, `knurl_tests`
 (`core/model-tests/parts`), `app.ui-windows-knurl`, `app.ui-macos-knurl`
 and the Linux UI script `knurl.mitcad-ui`.
 
@@ -2656,9 +2814,10 @@ Emboss's taper is bent), the exact faces laid on their cylinders and
 planes and the exact edges given by `LaidCurves`; the model
 (`core/model/src/features/wrap_body.rs`) resolves the plane and the axis
 (`wrap_frame`), measures each body's box in the wrap's coordinates
-(`to_wrap_coordinates`, `Kernel::move_shape` and `Kernel::bounding_box`)
-for the refusals and the remark, and sets each body to its wrapped
-shape.
+(`Kernel::wrap_extent`, the box `Kernel::wrap_body` goes by too) for the
+refusals and the remark, and sets each body to its wrapped shape. The
+kernel keeps a body's last wrap with the body: OK after a preview of the
+same wrap takes the previewed body and does not bend it again.
 
 Code: `core/model/src/features/wrap_body.rs`, `Kernel::wrap_body`
 (`core/model-base/src/kernel.rs`), `core/ffi-kernel/src/kernel/wrap_body.rs`,
@@ -2672,12 +2831,8 @@ corner at 0.2 rad, the plate unchanged; a plate with a hole, its volume
 `cli.wrap_body` (`tools/cli/tests/wrap_body.json`: the plate above on the
 real kernel; a plate wrapped to a sixth of a turn and closed by Circular
 Pattern into one solid ring of 2400 + 40π mm³; the refusals),
-`cli.wrap_body_reported` (`tools/cli/wrap-body-reported-test.py`: a
-reported tile wrapped round an axis parallel to its flat back at the
-radius where six copies close a ring, its faces and names kept, the
-copies meeting at the seams and joining into one solid of six panels'
-volume; skipped without the design), `wrap_body_tests`
-(`core/model-tests/parts`, the mock kernel: the spec, the remarks, Flip
+`wrap_body_tests` (`core/model-tests/parts`, the mock kernel: the spec, the
+remarks, Flip
 and the refusals) and `features::wrap_body::tests`.
 Bend By Angle and full turns: `geometry.wrap_body` (a strip
 200 across closed into a ring at R = 200 / 2π, one valid solid of
@@ -3125,8 +3280,8 @@ alone), `geometry.boundary_fill` (`geometry/tests/test_boundary_fill.cpp`,
 OCCT: four untrimmed, overlapping surfaces and two planes enclose one
 box; a surface across a solid, the chosen cell cut out; a region open on
 one side; planes alone), `cli.boundary_fill`
-(`tools/cli/tests/boundary_fill.json`, a plane across a body too, saved
-and opened again by `cli.boundary_fill_info`), the `.solidcraft` test
+(`tools/cli/tests/boundary_fill.json`, a plane across a body too), the
+`.solidcraft` test
 design `boundary-fill` (`cli.import_solidcraft`), and the panel's UI test
 `tools/ui-boundary-fill-test.sh` (`app.ui-windows-boundary-fill`,
 `app.ui-macos-boundary-fill`).
@@ -3357,9 +3512,7 @@ edge where the neighbour cannot be continued: it turns back into the face
 strip's two sides would cross before the end line.
 
 Tests: `geometry/tests/test_surface_modelling.cpp`
-(`test_a_trimmed_plane_is_extended_past_one_edge`: a trapezoid extended
-past its bottom and its slanted edge, picked by a point each, the long edges
-continued; `test_a_trimmed_plane_is_extended_round_a_corner`: two adjacent
+(`test_a_trimmed_plane_is_extended_round_a_corner`: two adjacent
 edges of a rectangle, one larger rectangle;
 `test_a_trimmed_plane_falls_back_to_square_sides`: a reflex corner and a
 neighbour under the angle limit) and the ctest
@@ -3394,8 +3547,7 @@ Tests: `geometry/tests/test_surface_modelling.cpp`
 rounded slab, its corners spheres on tilted axes trimmed inside their
 parameter ranges, and the same offset outwards, extended by 3 around the
 whole rim as one joined surface, at one curved corner alone with the
-neighbouring rims in place, and along one straight side;
-`test_a_plane_is_extended_past_a_curved_edge`: a half disc past its arc)
+neighbouring rims in place, and along one straight side)
 and the ctest `cli.extend_rounded_rim_reported` (the reported offset shell
 under `MITCAD_MITCAD_REPORTED`, extended 5 mm past its rounded rim whole, at
 one curved corner alone and along one straight side alone).
@@ -3537,7 +3689,7 @@ opposite them, the same points, before it is refused (test:
 Tests of the curve tool: `curve_feature_cut_5358_tests.rs`
 (`core/model-tests/features-surface`, mock kernel),
 `core/model/src/features/cut_tool.rs`, `geometry.surface_modelling`
-(`test_curves_on_a_surface_trim_it`, `test_curves_on_faces_split_them`)
+(`test_curves_on_faces_split_them`)
 and the Linux UI test `tools/ui-curve-feature-tools-test.sh`.
 Inputs, code and tests: [Surface modelling](#surface-modelling).
 
@@ -3655,7 +3807,9 @@ Forms:
 - `boundary`: a closed loop of curves (one closed chain, or chains end to
   end), filled (`BRepOffsetAPI_MakeFilling`). Each meets the face beside
   its edges, or along sketch curves the sketch's plane, with its
-  `continuity` (`g0`, the default, `g1`, `g2`). No points. See [A loop
+  `continuity` (`g0`, the default, `g1`, `g2`); sketch curves that lie in a
+  plane `normal_to` leave it at right angles instead ([Leaving a plane at
+  right angles](#leaving-a-plane-at-right-angles)). No points. See [A loop
   through several sketches](#a-loop-through-several-sketches) and [A loop
   over the edges of several bodies](#a-loop-over-the-edges-of-several-bodies).
 - `guides` (with `boundary` only): curves inside the loop that the face
@@ -3673,8 +3827,10 @@ Forms:
   edges the face beside them (`face` where an edge lies between two),
   sketch curves and a feature's curve the face `to_face` names (`{"body",
   "face"}`): [A network meeting faces along its outer
-  curves](#a-network-meeting-faces-along-its-outer-curves). An inner curve
-  has no continuity.
+  curves](#a-network-meeting-faces-along-its-outer-curves); or, sketch
+  curves and a feature's curve, leave the plane `normal_to` at right angles
+  ([Leaving a plane at right angles](#leaving-a-plane-at-right-angles)). An
+  inner curve has no continuity.
 
 Refused when added, in words:
 
@@ -3697,9 +3853,12 @@ Refused when added, in words:
   feature's curve; edges meet the face beside them`) or in a loop or on a
   guide (`a face to meet is for an outer curve of a network; a boundary
   loop meets the faces beside its edges or its sketches' planes`);
+- `normal_to` beside `to_face`, on edges or a point, with `g0`, on a guide,
+  or naming anything but a plane ([Leaving a plane at right
+  angles](#leaving-a-plane-at-right-angles));
 - in a network: a continuity or a face on an inner curve, a sketch curve or
-  feature's curve with `g1` or `g2` but no `to_face`, a `to_face` with
-  `g0` ([A network meeting faces along its outer
+  feature's curve with `g1` or `g2` but neither `to_face` nor `normal_to`,
+  a `to_face` with `g0` ([A network meeting faces along its outer
   curves](#a-network-meeting-faces-along-its-outer-curves)); `portions`
   (`portions to keep are for the curves of a boundary loop; a network runs
   through whole curves`);
@@ -4018,8 +4177,8 @@ curves do. A bridge between two separate surfaces, their free edges tangent
   curve of two stretches apart as a guide and as a boundary curve),
   `boundary_network_feature_curves_3909_tests.rs`
   (`the_network_curves_also_bound_a_loop`), `cli.boundary_loop_feature_curves`
-  and `cli.boundary_loop_feature_curves_reopened` (the geometry kernel: the
-  bridge of two flat surfaces filled as one face, sewn to them and tangent
+  (the geometry kernel: the bridge of two flat surfaces filled as one face, sewn to them
+  and tangent
   along both edges within 0.5°, with the blends Tangent and Curvature; a
   Composite Curve of two tangent arcs, an arch, bounding a loop of five
   edges up to its top, the loop of a patch of a cylinder with an arch at
@@ -4125,10 +4284,7 @@ crossings, every curve within 1e-3 mm of it there;
 0.5 mm off its crossing with the second arc is refused with that message,
 the pair and its gap in the detail),
 `core/model-tests/features-surface/src/surface_modelling_tests.rs`
-(`a_network_failure_names_the_sketches_of_its_curves`) and
-`cli.boundary_network_reported` (a reported network rebuilt as a design,
-under `MITCAD_MITCAD_REPORTED`: its Network builds one face through all five
-curves).
+(`a_network_failure_names_the_sketches_of_its_curves`).
 
 #### A network of arcs and straight lines
 
@@ -4152,17 +4308,12 @@ to … mm`); preview, feature and reopening take the same path
 
 Code: `geometry/src/surface_fills.cpp` (`network_surface`),
 `third_party/vcpkg-ports/opencascade/3898-geomfill-gordon-rational-network-with-polynomial-curves-and-unequal-contact-weights.patch`.
-Tests: `geometry.port.3898` (OCCT alone: the reported network, arcs of
-three heights across lines with unequal weights at the middle crossing,
-equal arcs across lines), `geometry.surface_modelling`
-(`test_a_network_of_arcs_and_lines_runs_through_every_curve`: the reported
+Tests: `geometry.port.3898` (OCCT alone: the reported network, arcs of three
+heights across lines with unequal weights at the middle crossing),
+`geometry.surface_modelling` (`test_a_network_of_arcs_and_lines_runs_through_every_curve`: the reported
 network rebuilt from its measures, one valid face, its four corners the
 block's side corners, every curve within 1e-3 mm of it, the same face with
-the crossing curves listed the other way round) and
-`cli.boundary_network_arcs_reported` (the reporter's design under
-`MITCAD_MITCAD_REPORTED`: the reporter's selection previews and builds one
-face whose four edges are the four arcs, made again when the saved design
-is opened).
+the crossing curves listed the other way round).
 
 #### A network meeting faces along its outer curves
 
@@ -4199,12 +4350,23 @@ there are crossing curves, take a `continuity`, `g1` (tangent) or `g2`
   pick the face it meets`), and a face goes with `g1` or `g2` only (`a face
   to meet goes with G1 or G2: a curve of a network with G0 runs through the
   curve only`).
+- Instead of `to_face`, `normal_to` names a plane that the surface leaves at
+  right angles: [Leaving a plane at right
+  angles](#leaving-a-plane-at-right-angles).
 - G3 is not offered: continuity in MitCad is G0 to G2 everywhere.
 
 How the surface is made (`geometry/src/surface_fills.cpp`, "A network
 meeting faces along its outer curves"): the surface through the curves
 (Coons, Gordon, or the loft without `v`), made polynomial where it is
-rational (approximated within 1e-5 mm), then corrected side by side. At
+rational (approximated to 1e-5 mm and measured against the surface it came
+from; one left more than 0.001 mm off is refused, the place painted:
+`the surface through the curves is not smooth enough to be brought to a face
+or a plane along an outer curve`), then corrected side by side. Where a curve
+of such a network is not continuous in its second derivative as the kernel
+writes it (an arc of 150 degrees or more, a corner, a chain of tangent curves)
+and any curve is an arc or an ellipse, every arc and ellipse of the network
+runs by its length instead, as a polynomial within 1e-8 mm, and nothing is
+approximated afterwards; other networks keep their curves' own parameters. At
 stations along each side that meets a face (about one a millimetre, 16 to
 200), the slope across the side loses its part along the face's normal
 (G1), and with `g2` the bending across is made the face's normal curvature
@@ -4245,7 +4407,8 @@ two walls bridged by Blend Curves, the walls' edges G1 then G2, and a strip
 whose crossing curves are sketch curves with the walls' faces picked;
 stitched, Continuity Analysis measures the strips' edges on the walls G1 or
 better, then G2; a Tangent blend refused for G2; without continuity the
-strip is G0 there).
+strip is G0 there); `geometry.boundary_face_long_arc` (through an arc of 159
+degrees).
 
 ### match_surface
 
@@ -4289,7 +4452,8 @@ they are; a faired face must be bounded by its surface's parameter range
 alone. The body keeps its id and the faces their names. A solid is
 refused. Refused when added: `the fairing strength must be more than 0 and
 at most 1, got …`, `the fairing takes 1 to 1000 iterations, got …`, `the
-fairing tolerance must be greater than zero, got …`.
+fairing tolerance must be greater than zero, got …`. The control points keep
+their number; [rebuild_surface](#rebuild_surface) fits a face with fewer.
 
 #### Imports and tests of the surface features
 
@@ -4516,7 +4680,7 @@ solid, a fillet and a hole on it, a creased edge, exported to STEP),
 `core/f3d-design/src/cage.rs`, `core/import-replay/src/cages.rs` (a
 decoded uniform cube cage mapped; a secondary point, a weight or uneven
 knots refused), `core/dump/src/cage.rs`, `core.3dm` and the `.3dm`
-import's `cli.import_3dm_subd` and `cli.import_3dm_subd_edit`.
+import's `cli.import_3dm_subd`.
 
 ## Surface modelling
 
@@ -4569,15 +4733,18 @@ extrusion is a new body or a new component`).
   distances (one side, two sides, symmetric, through all), a taper on each
   side ([Tapers of curves' walls](#tapers-of-curves-walls)) and a start
   offset, not a start object or an end at an object; a revolution
-  of curves angles, not an object; a sweep of curves its path, extent,
-  orientation and flip, not a twist, taper, end scale, guide rail or guide
-  surfaces (`Kernel::extrude_sheet`, `revolve_sheet`, `sweep_sheet`). A 3D
+  of curves angles, not an object; a sweep of curves a solid sweep's
+  options but `frame` ([Surface sweeps of curves with a sweep's
+  options](#surface-sweeps-of-curves-with-a-sweeps-options))
+  (`Kernel::extrude_sheet`, `revolve_sheet`, `sweep_sheet`). A 3D
   sketch's curves are taken in its sketch plane; one out of the plane
   fails the feature, naming the sketch, except in a surface extrusion
   along a `direction` of its own ([Curves out of a 3D sketch's
   plane](#curves-out-of-a-3d-sketchs-plane)).
 - With both, the profiles' walls are the first new body (`<feature>.b0`),
-  the curves' walls the second.
+  the curves' walls the second. Profiles of another component's sketch
+  (their `link`) take the curves of that sketch with them: both lie where
+  the link shows the sketch.
 - A loft's curve sections (sketch curves, chains of a body's edges and
   free edges, a curve feature's curve), its points, rails and end
   conditions: [Surface lofts](#surface-lofts).
@@ -4688,8 +4855,7 @@ Code: `core/model/src/features/extrude.rs` (`ExtrudeDef::tool_with`),
 `core/model/src/features/path.rs` (`SketchCurves::leaves_plane`),
 `core/import-fcstd/src/part.rs` (`walls_of_pieces`, `spatial_splines`).
 Tests: `core/model/src/spatial_plane_curves_tests.rs`
-(`a_surface_extrusion_along_a_direction_takes_a_3d_sketchs_curves_out_of_its_plane`),
-`core/import-fcstd/src/tests.rs` (`a_spline_in_no_plane_is_extruded_where_it_lies`).
+(`a_surface_extrusion_along_a_direction_takes_a_3d_sketchs_curves_out_of_its_plane`).
 
 #### A 3D sketch's reference curves
 
@@ -4733,11 +4899,7 @@ Code: `core/model/src/features/spatial_path.rs` (`wall_set`,
 (`component_reference_curve`), `core/import-fcstd/src/part.rs`
 (`walls_of_pieces`, `helix_curve`, `spatial_curves`, `walls_note`).
 Tests: `core/model/src/spatial_plane_curves_tests.rs`
-(`a_surface_extrusion_along_a_direction_takes_a_3d_sketchs_reference_curve`),
-`core/import-fcstd/src/tests.rs`
-(`a_part_extrusion_of_a_helix_is_freecads_prism_of_it`,
-`a_helix_curve_of_a_helix_is_the_helix_exactly`,
-`the_walls_note_counts_in_words`).
+(`a_surface_extrusion_along_a_direction_takes_a_3d_sketchs_reference_curve`).
 
 #### Curves as drawn
 
@@ -5291,10 +5453,10 @@ Code: `geometry/src/surface_fills.cpp` (`curve_of`),
 (`thick_solid`, `offset_sheet`). Tests: `geometry.boundary_tangent_chains`
 (`geometry/tests/test_boundary_tangent_chains.cpp`: the reported network
 is not C0, runs through its curves, offsets by 0.01 and 2 mm and thickens
-by 2 mm; the one-way surface is not C0; chains with a corner keep it and
-are refused for the crease), CLI `cli.boundary_network_tangent_chains_5969`
-(the reported commands with the reporter's controls) and
-`cli.boundary_network_tangent_chains_reported` (the reported design).
+by 2 mm, and that solid shells with a wall of 0.5 mm by the geometry
+kernel's own wall; the one-way surface is not C0; chains with a corner
+keep it and are refused for the crease),
+CLI `cli.boundary_network_tangent_chains_5969` (the reported commands).
 
 ## Keep Opening: a loft between two faces' openings
 
@@ -5363,17 +5525,8 @@ when off; the refusals), `geometry.loft_keep_opening` (a tube split and
 turned 28 and 40 degrees about the shared edge: free and Tangent ends, both
 orders, one valid hollow solid of the expected volume, no face along the
 shared edge, the passage open and the walls tangent; filled without the
-option; the source bodies unchanged; the refusals) and
-`cli.loft_keep_opening_reported` (the reported design: previewed and
-committed, free, Tangent, reversed, the turn changed, off, saved and
-opened again; for the reporter's edit, Start Free and End
-Tangent, the loft's outer and inner walls tangent to Body2's within 1e-6
-rad at points along the Tangent end, 14 degrees off them with free ends;
-the section through the bend at half and three quarters of the turn one
-face with exactly one hole, the `section` query's `holes`, of the
-expected area, free and Tangent at 28 degrees and free at 40 degrees,
-Tangent at half the turn there, and one face without a hole when the
-option is off); the UI test `tools/ui-loft-keep-opening-test.sh` (the
+option; the source bodies unchanged; the refusals); the UI test
+`tools/ui-loft-keep-opening-test.sh` (the
 panel offers it for two faces, loads and keeps it, and fills the loft
 again when it is cleared).
 
@@ -5613,3 +5766,543 @@ curved face, its outline edge by edge). Tests: `geometry.flatten`,
 `core/model-tests/features-surface/src/flatten_6260_tests.rs`,
 `cli.flatten_net`, and the UI test `tools/ui-flatten-test.sh` with its
 Windows and macOS twins.
+
+### Leaving a plane at right angles
+
+A [boundary_surface](#boundary_surface) may leave a plane at right angles
+along curves that lie in it: the half of a symmetric part leaves its mirror
+plane squarely, so that the half and its mirror image join without a crease.
+The curve's entry names the plane in `normal_to` and has a `continuity` of
+`g1` or `g2`:
+
+```json
+{"type": "boundary_surface",
+ "u": [{"sketch": "F1", "curves": ["c1"], "continuity": "g1", "normal_to": "xz"},
+       {"sketch": "F3", "curves": ["c1"]}]}
+{"type": "boundary_surface", "boundary": [
+   {"sketch": "F7", "curves": ["c4"], "continuity": "g1", "normal_to": "xz"},
+   {"sketch": "F8", "curves": ["c4"]}]}
+```
+
+- **The plane:** an origin plane, a construction plane (`"F2"`) or a planar
+  face (`{"body", "face"}`), as a mirror's `plane`. The surface refers to it
+  and is made again when it moves.
+- **The curve:** in a network, the first or the last of `u`, or of `v`, that
+  is sketch curves or a feature's curve; in a loop, an entry of sketch
+  curves, in place of their sketch's plane. It must lie in the plane within
+  0.01 mm.
+- **`g1` and `g2`:** with either the surface and its mirror image have one
+  tangent plane along the curve and the same curvature across it, as a
+  surface square to a plane bends alike on both sides of it. In a network
+  without `v`, `g2` also evens the pace of the surface's lines across the
+  curve, so that they join their images with their second derivative too;
+  with `v` the crossing curves set that pace. In a loop both make the same
+  surface.
+- **Refused when added, in words:** `normal_to` beside `to_face` (`a curve of
+  a boundary surface meets a face along it or a plane at right angles, not
+  both`), on edges or a point (`a plane to leave at right angles is picked for
+  sketch curves or a feature's curve; edges meet the face beside them`), with
+  `g0` (`a plane to leave at right angles goes with G1 or G2: with G0 the
+  surface runs through the curve only`), on an inner curve or a guide (they
+  have no continuity). `to_face` takes no plane.
+- **Refused when made, in words**, with the place painted: a curve off its
+  plane; a crossing curve that does not leave the plane at right angles; a
+  surface that cannot leave it so (one that lies in the plane, or goes over to
+  its other side).
+
+How it is made (`geometry/src/surface_fills.cpp`): a network as in [A network
+meeting faces along its outer
+curves](#a-network-meeting-faces-along-its-outer-curves), the slope across the
+side keeping only its part along the plane's normal, and with `g2` without
+`v` the bending across losing its part along it; checked within 0.001 rad at
+every station. A loop is filled tangent to the strip swept from the curves
+along the plane's normal, and checked half way along each curve (0.05 rad: the
+fill is an approximation).
+
+In the application: Boundary Surface's Own Continuity (Type Network), a row's
+Meets set to Normal to Plane, and its Normal to Plane list (Type Fill a Loop):
+`app/command-notes/boundary-normal-plane.md`.
+
+Code: `core/model/src/features/boundary_surface.rs`
+(`BoundaryCurveRef::normal_to`, `read_normal_to`),
+`core/model-base/src/surface_modelling.rs` (`NormalPlane`),
+`geometry/src/surface_fills.cpp` (`side_correction`, `check_square`,
+`square_strip`, `check_square_fill`). Tests: `geometry.boundary_normal_plane`,
+`core/model-tests/features-surface/src/boundary_normal_plane_6981_tests.rs`,
+`cli.boundary_normal_plane_6981` (the report's splines mirrored and stitched:
+the seam a crease without `normal_to`, smooth with it) and the UI test
+`tools/ui-boundary-normal-plane-test.sh`.
+
+### rebuild_surface
+
+```json
+{"type": "rebuild_surface", "body": "F6.b0", "faces": ["F6:blend"], "tolerance": 0.02,
+ "degree": 5, "spans_u": 24, "spans_v": 1, "continuity": "g2"}
+```
+
+B-spline faces of a surface body fitted again within a tolerance, with fewer
+control points or with a chosen degree and spans. A blend, a
+fill or an import can have a control point net far denser than its shape
+needs; [fair_surface](#fair_surface) moves control points and keeps their
+number. The body keeps its id, the faces their names, and the body's faces
+are sewn again.
+
+| Input | Meaning |
+| --- | --- |
+| `body` | A surface body. A solid is refused. |
+| `faces` | The faces; every face when left out. Faces of other surface types stay as they are. |
+| `tolerance` | The farthest a rebuilt face may lie from the face it was, a parameter (mm, more than 0; no default). |
+| `degree`, `spans_u`, `spans_v` | The degree both ways (2 to 7) and the spans along U and V (1 to 200 each): all three, or none of them. Left out: automatic, the fewest control points found that stay within the tolerance. |
+| `continuity` | What a face keeps along its edges, so that it meets its neighbours as before: `g0` its edges, `g1` (default) also its tangent plane there, `g2` also its curvature across them. |
+
+- **The fit:** by least squares over the face's own parameters, its corners
+  held, and for `g1` and `g2` the derivatives across its edges. A face that
+  closes on itself keeps its curvature across the seam, whatever
+  `continuity` says. A crease inside a face stays a crease.
+- **Automatic** tries one span of degree 1 and 2, and spans of degree 3 and 5
+  from the fewest up, each way on its own, and takes the pair with the
+  fewest control points that passes the comparison. The spans of a way are
+  equally long (between creases), not placed where the shape bends
+  abruptly, so a blend along sketch splines, whose bend changes abruptly at
+  their points, takes more of them. Often the edges decide the number, not
+  `tolerance`: they are held closer, see the comparison.
+- **The comparison** is between the two faces, not at the fitted points
+  alone: between the knots of both, from each to the other. Along the edges
+  the gap may be 0.0005 mm at most (less with a smaller tolerance), so that
+  the body can be sewn, and what `continuity` asks must hold there.
+- **Faces that stay:** in the automatic way a face for which no fewer
+  control points will do stays as it is, when another face is rebuilt or
+  when it has the fewest already.
+- **Refused in words**, with the face painted: a trimmed face (one not
+  bounded by the four sides of its own surface), as a fit keeps only those
+  sides; no face with fewer control points within the tolerance; a chosen
+  degree and spans that leave the tolerance or do not keep the edges.
+  Refused when added: a tolerance that is not more than 0, only some of
+  `degree`, `spans_u` and `spans_v`, and values out of their ranges.
+
+A preview of a `rebuild_surface` that succeeds reports under `rebuilt_faces`
+what became of each face, in the body's order:
+
+```json
+[{"face": "F6:blend", "outcome": "rebuilt", "before": [81, 6], "after": [21, 6],
+  "deviation": 0.0004, "at": [36.0, 26.0, 40.0]}]
+```
+
+`outcome` is `rebuilt`, `other_surface` (not a B-spline face), `fewest` (no
+face has fewer control points) or `none_within` (fewer do not stay within
+the tolerance or do not keep the edges); `before` and `after` are the control
+points along U and V, the same for a face that stayed; `deviation` is the
+largest distance found between the two faces (mm), and `at` where it is.
+
+Code: `core/model/src/features/rebuild_surface.rs`,
+`Kernel::rebuild_surface` (`core/model-base/src/kernel.rs`),
+`geometry/src/rebuild_surface.cpp`. Tests: `geometry.rebuild_surface` (the
+reported blend at each continuity, in a sewn body, closed on itself, a
+chosen net, the refusals), `core/model-tests/features-surface/src/rebuild_surface_6976_tests.rs`,
+`cli.rebuild_surface` (`tools/cli/rebuild-surface-test.py`: the reported
+design, its control points in the STEP file before and after, G2 to both
+sheets once stitched), and the UI test `tools/ui-rebuild-surface-test.sh`
+with its Windows and macOS twins.
+
+## Surface sweeps of curves with a sweep's options
+
+A surface sweep of `curves` or of `profile_curves` takes `guide_rail`,
+`guide_rail2`, `profile_scaling`, `rail_point`, `guide_surfaces`,
+`twist_angle`, `taper_angle` and `end_scale` as a solid [Sweep](#sweep)
+does: the same laws, the same rules of what goes together and the same
+refusals.
+
+```json
+{"type": "sweep", "surface": true, "operation": "new_body",
+ "curves": {"sketch": "F3", "curves": ["c1"]}, "path": {"sketch": "F1", "curves": ["c1"]},
+ "guide_rail": {"sketch": "F2", "curves": ["c1"]}}
+```
+
+- Several chains of curves are placed as one profile is: one place on the
+  path for all of them.
+- A closed chain sweeps the walls that the solid sweep of the area inside it
+  has, without the caps.
+- An open chain is turned, moved and sized along the path as the solid sweep
+  does its profile, on both sides of the curves when they lie inside the
+  path.
+- `taper_angle` of an open chain: the curves are offset square to
+  themselves by `s tan(taper)` at the distance `s` along the path, a
+  positive angle outwards. Outwards is away from the area between the chain
+  and the straight line that joins its ends (a channel opens); a straight
+  line leans away from the path.
+- `taper_angle` of an open chain round a corner of the path: the taper
+  carries on as the path's length does, as a [solid
+  sweep's](#sweep-taper-angle), and the walls on both sides of the corner
+  end in the plane that halves it. Outside the corner they are the solid
+  sweep's walls, the corner's section run on to the plane. Inside it the
+  walls before the corner meet the plane where they have leaned less, and
+  the walls after it where they have leaned more: a flat step in the plane
+  joins them, zero wide at the path and wider away from it (by about `2 u
+  tan(turn / 2) tan(taper)` at the distance `u` inside the corner). A solid
+  sweep, whose runs are fused, has its steps there where a run's end shows.
+- Refused for an open chain, beside what a solid sweep refuses: the taper of
+  a straight line that runs through the path (`the Taper Angle has no side
+  to lean the open curves to: …`). Round corners it is refused as a solid
+  sweep's: a path that turns back on itself, a taper that closes the curves,
+  and runs that cannot be joined, as where a run between two corners is too
+  short for the walls inside both.
+- Faces are `<feature>:side(<curve>)`, `#k` where a curve's wall is in
+  pieces (the runs of the path, the walls and steps at a corner, a taper on
+  both sides of the curves).
+- A `frame` is refused with curves; a [fixed binormal](#a-fixed-binormal)
+  turns the curves as it does a solid sweep's profile, with none of these
+  options. A sweep of [fixed curves](#fixed-curves-of-a-surface-sweep) takes
+  the end scale alone of these options.
+
+Code: `sweep_sheet` in `geometry/src/surface_sweeps.cpp`, `swept_walls` in
+`geometry/src/path_sweep.cpp`. Tests: `geometry.surface_sweep_options`,
+`core/model-tests/features-sweep/src/surface_sweep_options_6975_tests.rs`,
+`cli.surface_sweep_options_6975`, and the panel's UI test
+`tools/ui-surface-sweep-options-test.sh`.
+
+#### A profile that reaches the center of a bend
+
+A perpendicular sweep's profile, or a pipe's section, may end exactly on
+the axis of a circular arc of the path (within 1e-6 mm, as a Revolve's
+profile may touch its axis): with an edge along the axis, a corner or a
+point of a curve on it. Along that arc it is turned about the arc's axis,
+whole: an edge on the axis stays put and sweeps no face, a point on it is a
+tip. The solid is the one Revolve makes of the same profile about that axis
+by the arc's angle, joined with what is swept along the rest of the path.
+The profile does not pass through itself there, so nothing is noted, and a
+pipe has no tight-bend warning. A profile that ends short of the axis by
+more is swept as any other; one that reaches past it by more is [built in
+pieces](#a-profile-that-passes-through-itself).
+
+Where a sweep or pipe is not built and its profile reaches the center of a
+bend of the path (to it or past it), the refusal says so with the numbers,
+its place the path in that bend:
+
+- a sweep: `the sweep could not be built: the profile reaches 163.06 mm
+  towards the center of a bend of the path with radius 32.61 mm, at a curve
+  of Sketch6`. With a twist, a taper, an end scale, a guide rail or a point
+  as a profile, the copies of the profile along the path are measured as
+  they are turned and sized (above, a profile that grows five times);
+- a pipe along its whole path: `the pipe could not be built: the path bends
+  with radius 3 mm at a curve of Sketch1; the pipe needs at least 5 mm`;
+  along a part of it, as a sweep, with `its section reaches …`.
+
+The `detail` for agents also has what failed, the curve's place among the
+curves of the swept path and more digits. A sweep or pipe that the geometry
+kernel does not build where no such cause is found keeps `the profile could
+not be swept along the path`; its places are then where the profile meets
+the path and where the path starts. Tests:
+`geometry.sweep_profile_on_bend_axis`, `f3_tests` and
+`pipe_tight_bends_tests` (mock kernel), `cli.sketch3d_pipe` and
+`cli.sweep_profile_on_bend_axis_reported` (a reported design under
+`MITCAD_MITCAD_REPORTED`).
+
+#### A chained path that ends along the profile
+
+A profile moved along a curve in its own plane sweeps no solid. A sweep's
+`path` with `"chain": true` therefore leaves out the curves Chain Selection
+added at an end of an open path that lie in the profile's plane and stay
+within the outer outline of one of its areas (on it and in its holes too):
+an arc that leaves a tube's end face at its rim, where a projected section
+of the face ends as well, is swept alone. The path is then the one the other
+curves make, in its direction too, and the preview's `sweep_path` tells the
+profile's place on it. The curve listed in `curves` always stays, and so
+does a run of curves that goes on past the profile (a leg of a path with the
+profile at its corner). It holds for every solid and surface sweep of
+regions, of curves that close and of a body face, with a guide rail and
+guide surfaces too; the design keeps the path as it was given.
+
+A sweep's Join that touches no body says why where that is known, after
+`the sweep does not touch any participant body`:
+
+- `: one end of the path runs in the profile's own plane, where the profile
+  sweeps no solid; leave that curve out of the path`, or for curves Chain
+  Selection added `… . Chain Selection also took the curves joined to the
+  picked ones; turn it off to sweep along the picked curves alone` (the
+  path's end is the place);
+- `: the nearest one is 45 mm away from it`: how far the swept solid lies
+  from the nearest body it could join.
+
+A Join the geometry kernel does not build along a path that ends along the
+profile says `the sweep along this path could not be built: one end of the
+path runs in the profile's own plane, …`, with the kernel's own words in the
+`detail`. Code: `core/model/src/features/path_on_profile.rs`. Tests:
+`path_on_profile_7408_tests` (mock kernel),
+`cli.sweep_ring_along_rim_arc_7408` and `cli.sweep_tube_ends_reported` (a
+reported design under `MITCAD_MITCAD_REPORTED`).
+
+#### Varied sweeps that pass through themselves
+
+A sweep with a twist, a taper, an end scale, guide rails or (with a twist) a
+point as a profile is lofted through copies of the profile. It passes
+through itself exactly where two of the copies meet, which the check of the
+finished solid does not tell (a body turned inside out is valid), so the
+copies are looked at before anything is lofted:
+
+- in a bend of the path whose center a copy reaches past (by more than 1e-6
+  mm), at the copies or between them, no cut helps. The sweep is lofted in
+  one piece and is kept or refused (below), with the profile as it is turned
+  and sized there. A profile that only touches the center is lofted and says
+  nothing. A profile that leans to the path folds sooner than it reaches the
+  center;
+- where a curve of the path comes back to itself, the loft is cut at a copy
+  on the way, each piece lofted through the same copies, and the pieces are
+  joined when they overlap. The material they share counts once, and the
+  sweep notes `the swept profile passes through itself along the path; it was
+  built in pieces joined into one solid`. Pieces that only come near each
+  other are not used: the sweep in one piece stays. Curves of the path that
+  bend differently are lofted apart and joined anyway;
+- at a corner of the path too sharp for the profile (two copies next to each
+  other meet) and where the pieces do not join, the sweep is lofted in one
+  piece too, and is kept or refused.
+
+A sweep that passes through itself in one piece is never given without a
+word. This holds for every sweep, also those of the sections below:
+
+- where the kernel's check calls the solid valid and its volume is positive,
+  it is kept, as saved designs hold such bodies, whose fold can be a sliver at
+  an end cap. The feature warns `the sweep passes through itself: the profile
+  reaches 21 mm towards the center of a bend of the path with radius 20 mm, at
+  a curve of Sketch6`, or where no bend's center is reached `the sweep passes
+  through itself along its path and could not be built in pieces there`. The
+  warning's place is the path there;
+- where the solid is not valid, is turned inside out or is not made, the sweep
+  is refused with the same place: in the words of [A profile that reaches the
+  center of a bend](#a-profile-that-reaches-the-center-of-a-bend), or with the
+  second sentence above.
+
+A sweep narrowed to a point without a twist is kept or refused in the same
+way where the profile reaches past the center of a bend. Any sweep or pipe
+whose solid comes out turned inside out is refused.
+
+A solid loft along a center line is kept or refused so too: [Folds of lofts
+along a center
+line](#folds-of-lofts-along-a-center-line-and-of-sweeps-along-a-helix).
+
+A design saved with such a sweep or loft opens with its body and the warning
+on the feature, or with the refusal there and the bodies before it as they
+were. A sweep whose copies stay clear of the
+bends' centers and of each other is built as before.
+
+Code: `geometry/src/bend_reach.cpp` (`keep_folded`, `fold_refusal`),
+`geometry/src/varied_folds.cpp` (`fold_in_bend`, `crossings_between`),
+`lofted_sweep` and `curved_taper_sweep` in `geometry/src/path_sweep.cpp`.
+Tests: `geometry.sweep_varied_folds`, `geometry.sweep_profile_on_bend_axis`
+and `cli.sweep_profile_on_bend_axis_reported` (a reported design under
+`MITCAD_MITCAD_REPORTED`).
+
+#### Sweeps in a frame of their own that pass through themselves
+
+Along guide surfaces, with the frame `frenet`, `auxiliary` or `binormal`, with
+a fixed `binormal`, and along a path in no plane with other curves than lines
+and arcs, the profile's copies are looked at as the kernel places them along
+the path. Where the profile reaches past the center of a bend of the path the
+sweep passes through itself, and it is
+
+- built in pieces joined into one solid, with the note `the swept profile
+  passes through itself along the path; it was built in pieces joined into
+  one solid`, where the frame keeps the profile's angle to the plane of the
+  path or the profile is a circle about the path: the same solid as without
+  the frame, [built in the same
+  way](#a-profile-that-passes-through-itself);
+- built in one piece elsewhere, and where the pieces do not make one solid: it
+  is kept with a warning where that is a sound solid and refused where it is
+  not ([the words](#varied-sweeps-that-pass-through-themselves)). A profile
+  that leans to the path (as about a constant binormal that is not square to
+  it, or along an auxiliary curve by the fraction of its length) can fold
+  sooner than it reaches the center; the warning or the refusal is then `the
+  sweep passes through itself along its path and could not be built in pieces
+  there`.
+
+A sweep with such a frame to a point as a profile is kept or refused likewise,
+its profile narrowed as it is there. A profile that stays clear of the bends'
+centers is swept as before. A design saved with such a sweep opens with its body
+and the warning, or with the refusal on the Sweep and the bodies before it as
+they were. A pipe is built and warns of the bend itself, as a Flex item does
+where its route bends too tightly.
+
+Code: `geometry/src/framed_copies.cpp` (`framed_profile`, where the copies
+lie), `fold_in_bend` in `geometry/src/varied_folds.cpp`, and
+`swept_in_its_frame` and `in_one_piece_folded` in
+`geometry/src/pipe_folds.cpp` (`UnfoldedSweep::fold` is what the caller tells).
+Test: `geometry.sweep_framed_folds`.
+
+#### Folds of lofts along a center line and of sweeps along a helix
+
+A solid loft along a center line (not parallel), without a frame or with the
+frame `frenet`, `auxiliary` or `constant_binormal`, whose section reaches past
+the center of a bend of the center line passes through itself, which the check
+of the finished solid does not always tell. It is looked for at the sections
+square to the center line and, on copies of the outline as the kernel blends
+and places them, between the sections, so also in a bend with the sections on
+the straight legs beside it.
+
+- **Built, with a warning**, where the kernel's check takes the solid as valid
+  and its volume is positive: `the loft passes through itself: a section
+  reaches 25 mm towards the center of a bend of the path with radius 20 mm`,
+  its place the center line there. Sections that lean can run backwards
+  before they reach the center; the warning is then `the loft passes through
+  itself along its center line`. The fold can be a sliver at an end cap, and
+  saved designs are drawn on such lofts, so they open with the bodies they had.
+- **Refused** where the solid is not made, is invalid or is turned inside out:
+  `the loft could not be built: a section reaches 25 mm towards the center of a
+  bend of the path with radius 20 mm`, or for sections that lean the words of
+  the warning, with the same place. The kernel's check is what tells the two
+  apart: it takes a circle that grows past the center round one arc as valid,
+  and calls bars that cross each other beside a bend invalid.
+
+Two circles start at the same place round the center line, wherever their
+sketches start them, and stay as wide between them as they are. Other outlines
+that start at places turned against each other round the center line narrow a
+little between them, as the kernel blends them; the reach told is that of the
+blended section. A loft whose sections stay clear of the
+centers is built as before, without a warning. Copies that lie in no plane (a
+blend of sections that lean differently) are not judged.
+
+Along a path that is one helix the profile moves as a screw about the helix's
+axis. Where it runs backwards depends on how it lies:
+
+- in a plane through the axis, from the axis on: one that reaches past the axis
+  passes through itself, one that only touches it is swept;
+- square to the path, from the center of the helix's bend on, farther than the
+  axis (for a radius r and a rise of 2 pi c a turn at (r^2 + c^2) / r from the
+  path): one that reaches past the axis and not that far is swept, without a
+  word, one that reaches farther passes through itself;
+- level, square to the axis, nowhere: a twisted column is swept however wide
+  its profile is.
+
+One that passes through itself is kept with a warning where it is a sound solid,
+and refused where it is not
+([the words](#varied-sweeps-that-pass-through-themselves)): with the reach and
+the radius past the center of the helix's bend, and as `the sweep passes through
+itself along its path and could not be built in pieces there` short of it.
+
+A design saved with a sweep or a loft that is refused opens with the refusal on
+the feature; the bodies before it are as they were.
+
+Code: `fold_between_sections` in `geometry/src/framed_copies.cpp`,
+`along_centerline` and `along_bends` in `geometry/src/loft.cpp`;
+`swept_resolving_folds` and `passes_through_itself` in
+`geometry/src/pipe_folds.cpp`. Tests: `geometry.framed_loft_folds`, and
+`geometry.default_frame_folds` and `geometry.sweep_varied_folds` without a
+frame; `core.joint_delete_keeps_body_reported` (a reported design under
+`MITCAD_MITCAD_REPORTED`).
+
+#### Folds of a sweep whose profile leans to the path
+
+A profile whose plane is not square to the path keeps its angle to it. In a
+bend it turns about the bend's axis, and its points go on through its plane
+only up to the foot of the perpendicular from that axis to the plane; past the
+foot they run backwards. A profile that leans in the plane of the bend reaches
+the foot before the center of the bend: leaning by an angle a round an arc of
+radius R, the foot lies R cos a along the profile, which is R cos^2 a towards
+the center. A sweep whose profile reaches past the foot (by more than 1e-6 mm)
+passes through itself, which the check of the finished solid does not tell. It
+is not built in pieces, as a square profile past the center is: at the ends of
+the bend the pieces would end in knife edges. In one piece it is kept with a
+warning where it is a sound solid, and refused where it is not, its place the
+path in the bend ([the words](#varied-sweeps-that-pass-through-themselves)):
+
+- short of the center `the sweep passes through itself along its path and could
+  not be built in pieces there`, warning and refusal alike;
+- past the center with the reach and the bend's radius.
+
+This holds in the default frame along arcs and along any curve in one plane, and
+for a profile narrowed to a point; in the other frames the [profile's
+copies](#sweeps-in-a-frame-of-their-own-that-pass-through-themselves) tell it. A
+profile that stays short of the foot is swept as before.
+
+Code: `Unfolder::past_foot` and `Unfolder::find_bends` in
+`geometry/src/pipe_folds.cpp`, `tipped_sweep` in `geometry/src/path_sweep.cpp`.
+Test: `geometry.default_frame_folds`.
+
+#### Surface sweeps of closed curves that fold
+
+A surface sweep of a closed chain of curves with a guide rail, guide surfaces, a
+twist, a taper or an end scale takes the walls of the solid sweep of the area
+the chain bounds. Where that solid passes through itself in one piece the
+feature has the same warning or refusal, with the path's curve named. The walls
+of an open chain bound no solid and are not looked at.
+
+Code: `swept_walls` in `geometry/src/path_sweep.cpp`, `sweep_sheet` in
+`geometry/src/surface_sweeps.cpp`. Tests: `geometry.framed_loft_folds`,
+`surface_sweep_options_6975_tests` (mock kernel).
+
+## Loft sections matched at their corners
+
+A `loft` without `rails`, `matching` or a `centerline` finds for itself
+which points of its closed sections meet. The kernel's matching sends rays
+from each section's centre, which cannot work for a thin curved strip: its
+centre lies beside it. MitCad matches the sections at their corners instead
+where the centre of one of them lies outside it, or where the kernel's
+matching fails (`geometry/src/loft_corners.cpp`, `pair_at_corners`):
+
+- A corner is a vertex where the section turns by more than one degree.
+  The section with the fewest corners has every one of them matched; each
+  other section as many of its own, in order round it, those that lie
+  nearest and turn alike once the section is laid on its neighbour (plane
+  on plane, centre on centre, each by its own length round). The sketches'
+  axes, and how a rim is divided where it runs on smoothly, do not matter.
+- A section with more corners keeps them: the others are cut as far along,
+  so the loft has one more side there. Between corners the sections are
+  related by arc length, so that the sides beside a cut which every section
+  runs through smoothly are tangent along it.
+- Sections of as many edges each, with their corners at the same places
+  round them, loft edge for edge, of their own edges.
+- It applies to solids and surfaces, sections of curves, end conditions,
+  `ruled` and `closed`. Everything else is matched as before.
+
+Where the kernel's matching fails and a section has no corner to match, the
+loft is refused: `the first profile and the second profile could not be
+matched with each other; add matching points to say which places on them
+meet, or choose profiles of a more similar shape` (`section` for a surface).
+
+Tests: `geometry.loft_strips` (three strips on tilted planes with sketch
+axes of their own, in both orders: as many edges each, a split rim, an end
+of two segments, `keep`, surface, ruled, curves, the refusal),
+`cli.loft_strips` (preview, commit and recompute).
+
+## Form: an edge or loop slid over the faces beside it
+
+`form.slide` moves an edge of a Form's cage, or a chain or loop of edges
+that meet, towards the next edges without a change of the cage's
+connectivity (Edit Form's Slide Edge):
+
+| Command | Fields | Result |
+|---|---|---|
+| `form.slide` | `form`, `edges` ([a, b], ids in the whole cage: one edge, or one chain or loop), `by` (-0.99 to 0.99: the part of the way to the next edge), `preview` | `moved`: the stored vertices that moved; undo step `Slide Edge in Form1` |
+
+A positive `by` slides over the faces on the left of the first edge, going
+from its a to its b and seen from outside; a negative one over the faces
+on its right. The other edges take the first one's direction along the
+chain. Each vertex of the edges goes the part `by` of the way along its
+own edge of the cage that leads away on that side, so a loop on a curved
+or uneven cage follows it, which no single move does. Every way is read
+from the cage before the slide. Faces, ids, creases and corners stay.
+
+On a symmetric cage the halves stay equal: a mirrored edge slides its
+stored one, a loop through both halves slides as one, edges picked
+together with their mirror images count once, and a vertex on the
+symmetry plane slides along the plane only.
+
+Refused in words, with nothing changed:
+
+- `by` outside its range (`an edge slides at most 0.99 of the way to the
+  next edge, so that no face collapses`);
+- edges that branch or do not meet (`the picked edges do not meet: pick
+  one edge, or one chain or loop of edges`);
+- no face on that side, as at the end of an open cage;
+- a vertex with no edge leading away on that side (the ring round a
+  cylinder's cap) or with more than one (the outside of a corner);
+- two picked edges that would slide into each other over one face, and an
+  edge that would leave the symmetry plane or land on it.
+
+```json
+{"cmd": "form.slide", "form": "F1", "edges": [[9, 10], [10, 11]], "by": 0.25}
+```
+
+Code: `slide_edges` in `core/subdiv/src/slide.rs`, the command in
+`core/model-api/src/form.rs`. Tests: `core/subdiv/src/slide.rs` (a loop on
+an uneven cage both ways, one edge, each refusal, a symmetric cage) and
+`a_loop_slides_as_one_step` in `core/model-tests/api/src/form_tests.rs`
+(the preview equal to the edit, one undo step).

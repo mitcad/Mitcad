@@ -58,8 +58,6 @@ const LEAF_SIZE: usize = 4;
 /// Triangles whose normals are within 40° of each other belong to one
 /// surface when the ball's centre is placed (as Print Analysis' walls).
 const SMOOTH_COS: f64 = 0.766_044_443_118_978; // cos 40°
-/// Triangles between two looks at the cancel request.
-const CANCEL_EVERY: usize = 64;
 
 /// Where the tool comes from.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -337,9 +335,61 @@ impl Bvh {
         false
     }
 
+    /// The point of the triangles nearest to `p`, nearer than `within`, and
+    /// its distance (Manufacturing Check, mitcad#7292).
+    fn nearest(&self, p: Vec3, within: f64) -> Option<(f64, Vec3)> {
+        if self.nodes.is_empty() {
+            return None;
+        }
+        let to_box = |node: &Node| -> f64 {
+            (0..3)
+                .map(|a| {
+                    (node.min[a] - p[a])
+                        .max(p[a] - node.max[a])
+                        .max(0.0)
+                        .powi(2)
+                })
+                .sum()
+        };
+        let mut best = within * within;
+        let mut found = None;
+        let mut stack = vec![(to_box(&self.nodes[0]), 0usize)];
+        while let Some((least, index)) = stack.pop() {
+            if least >= best {
+                continue;
+            }
+            let node = &self.nodes[index];
+            if node.count == 0 {
+                let (first, second) = (index + 1, node.index);
+                let (a, b) = (to_box(&self.nodes[first]), to_box(&self.nodes[second]));
+                // The nearer one is looked at first.
+                if a < b {
+                    stack.push((b, second));
+                    stack.push((a, first));
+                } else {
+                    stack.push((a, first));
+                    stack.push((b, second));
+                }
+                continue;
+            }
+            for &t in &self.order[node.index..node.index + node.count] {
+                let q = closest_on_triangle(p, &self.triangles[t]);
+                let apart = sub(q, p);
+                let squared = dot(apart, apart);
+                if squared < best {
+                    best = squared;
+                    found = Some((squared.sqrt(), q));
+                }
+            }
+        }
+        found
+    }
+
     /// Whether the ball of `radius` swept from `from` along `direction`
     /// (unit) for `length` comes nearer than `radius − tolerance` to a
-    /// triangle but `skip`.
+    /// triangle but `skip`. `below`: a unit normal and a height along it;
+    /// what lies no higher the caller knows to be out of the ball's way.
+    #[allow(clippy::too_many_arguments)]
     fn ball_blocked(
         &self,
         from: Vec3,
@@ -348,21 +398,40 @@ impl Bvh {
         radius: f64,
         tolerance: f64,
         skip: Option<usize>,
+        below: Option<(Vec3, f64)>,
     ) -> bool {
         if self.nodes.is_empty() {
             return false;
         }
         let to = add(from, scale(direction, length));
         let reach = radius - tolerance;
+        let is_below = |node: &Node| {
+            below.is_some_and(|(normal, height)| {
+                let highest: f64 = (0..3)
+                    .map(|a| (normal[a] * node.min[a]).max(normal[a] * node.max[a]))
+                    .sum();
+                highest <= height
+            })
+        };
+        let along = |node: &Node| dot(add(node.min, node.max), direction);
         let mut stack = vec![0usize];
         while let Some(index) = stack.pop() {
             let node = &self.nodes[index];
-            if !segment_hits_box(node.min, node.max, radius, from, direction, length) {
+            if is_below(node)
+                || !segment_hits_box(node.min, node.max, radius, from, direction, length)
+            {
                 continue;
             }
             if node.count == 0 {
-                stack.push(node.index);
-                stack.push(index + 1);
+                // The nearer one first: what blocks the ball is mostly near.
+                let (first, second) = (index + 1, node.index);
+                if along(&self.nodes[first]) <= along(&self.nodes[second]) {
+                    stack.push(second);
+                    stack.push(first);
+                } else {
+                    stack.push(first);
+                    stack.push(second);
+                }
                 continue;
             }
             for &t in &self.order[node.index..node.index + node.count] {
@@ -400,6 +469,12 @@ impl Obstacles {
     /// How many triangles are in the way.
     pub fn triangles(&self) -> usize {
         self.bvh.triangles.len()
+    }
+
+    /// The place on the triangles nearest to `p` and how far it is; none
+    /// nearer than `within` (mm).
+    pub fn nearest(&self, p: Vec3, within: f64) -> Option<(f64, Vec3)> {
+        self.bvh.nearest(p, within)
     }
 }
 
@@ -591,6 +666,7 @@ fn reached(
     radius: f64,
     tolerance: f64,
     extent: f64,
+    no_width: bool,
 ) -> bool {
     let Some(own) = body.normals[t] else {
         return false;
@@ -615,13 +691,17 @@ fn reached(
         }
     };
     let facing = dot(own, direction);
+    // A ray: the face must turn towards the tool.
+    let ray_reaches = || {
+        facing > FACING
+            && !body.bvh.ray_blocked(at, direction, length, Some(t))
+            && !obstacles.bvh.ray_blocked(at, direction, length, None)
+    };
     if radius <= tolerance {
-        // A ray: the face must turn towards the tool.
-        if facing <= FACING {
-            return false;
-        }
-        return !body.bvh.ray_blocked(at, direction, length, Some(t))
-            && !obstacles.bvh.ray_blocked(at, direction, length, None);
+        return ray_reaches();
+    }
+    if no_width && ray_reaches() {
+        return true;
     }
     // A ball: the face may be square to the approach, not turned away.
     if facing < -FACING {
@@ -636,6 +716,7 @@ fn reached(
         .filter(|s| dot(*s, own) >= SMOOTH_COS)
         .unwrap_or(own);
     let centre = add(at, scale(outward, radius));
+    let given = tolerance;
     // A ball placed along the surface's normal leans into the plane of the
     // facet it touches by r (1 − cos) of the angle between that normal and
     // the facet's: the facet's other triangles are no obstacle by that.
@@ -647,12 +728,19 @@ fn reached(
         // none when the centre is past it.
         Approach::Plane { origin, .. } => dot(sub(origin, centre), direction).max(0.0),
     };
+    // The ball stays over the facet's plane by its radius less what it leans
+    // in, but for how far the way sinks: nothing at the plane or under it,
+    // nor over it by less than the tolerance left then, is cut by more than
+    // the tolerance. (Half of that, for the rounding.) A ball along a large
+    // flat face so meets none of the face's own triangles.
+    let clear = given + (facing * travel).min(0.0);
+    let below = (clear > 0.0).then(|| (own, dot(own, at) + clear / 2.0));
     !body
         .bvh
-        .ball_blocked(centre, direction, travel, radius, tolerance, Some(t))
+        .ball_blocked(centre, direction, travel, radius, tolerance, Some(t), below)
         && !obstacles
             .bvh
-            .ball_blocked(centre, direction, travel, radius, tolerance, None)
+            .ball_blocked(centre, direction, travel, radius, tolerance, None, below)
 }
 
 /// The samples of each triangle of `mesh` (the analysed body, in design
@@ -667,6 +755,37 @@ pub fn reach(
     approach: Approach,
     radius: f64,
     tolerance: f64,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Result<Vec<Reach>, Cancelled> {
+    reach_by(
+        mesh, obstacles, approach, radius, tolerance, false, cancelled,
+    )
+}
+
+/// What a straight tool of no width reaches of `mesh` along `direction`,
+/// nothing else in the way (the Manufacturing Check, mitcad#7292): a sample
+/// that turns towards the tool by a ray, so that a floor is reached up to
+/// its walls; one along the tool, which a ray would run along, by a ball of
+/// `radius` far smaller than the part, as [`reach`] has it.
+pub fn reach_of_no_width(
+    mesh: &TriangleMesh,
+    direction: Vec3,
+    radius: f64,
+    tolerance: f64,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Result<Vec<Reach>, Cancelled> {
+    let alone = Obstacles::new(&[]);
+    let approach = Approach::Direction(direction);
+    reach_by(mesh, &alone, approach, radius, tolerance, true, cancelled)
+}
+
+fn reach_by(
+    mesh: &TriangleMesh,
+    obstacles: &Obstacles,
+    approach: Approach,
+    radius: f64,
+    tolerance: f64,
+    no_width: bool,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<Vec<Reach>, Cancelled> {
     let count = mesh.triangles.len();
@@ -711,14 +830,14 @@ pub fn reach(
             scope.spawn(move || {
                 let first = part * chunk;
                 for (i, slot) in slots.iter_mut().enumerate() {
-                    if i.is_multiple_of(CANCEL_EVERY) {
-                        if stopped.load(std::sync::atomic::Ordering::Relaxed) {
-                            return;
-                        }
-                        if cancelled() {
-                            stopped.store(true, std::sync::atomic::Ordering::Relaxed);
-                            return;
-                        }
+                    // Asked before each triangle: one with many samples
+                    // takes long, the question next to nothing.
+                    if stopped.load(std::sync::atomic::Ordering::Relaxed) {
+                        return;
+                    }
+                    if cancelled() {
+                        stopped.store(true, std::sync::atomic::Ordering::Relaxed);
+                        return;
                     }
                     let t = first + i;
                     let p = &triangles[t];
@@ -733,6 +852,7 @@ pub fn reach(
                     for (at, w) in points {
                         if reached(
                             body, obstacles, t, at, w, approach, radius, tolerance, extent,
+                            no_width,
                         ) {
                             reach.reached += 1;
                         }

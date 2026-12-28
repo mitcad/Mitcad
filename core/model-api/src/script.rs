@@ -54,7 +54,8 @@
 //! - components (F6): `"occurrence"` (a path from the root like
 //!   `Arm:1/Pin:2`, or an occurrence placed once) with `"body"` measures
 //!   the body as that occurrence places it in the design (`volume`,
-//!   `area`, `bbox`, `center`, `min`, `max`); `"instances": n` counts the
+//!   `area`, `bbox`, `center`, `min`, `max`), of bodies that share the name
+//!   the one of the occurrence's component (mitcad#6935); `"instances": n` counts the
 //!   visible bodies in the design (every occurrence's) and
 //!   `"world_volume"` adds up their volumes.
 //! - with `"body"`, `"keep": "<name>"` keeps the body's volume under that
@@ -88,7 +89,7 @@ use super::prelude::*;
 use super::{ApiError, read_json};
 use mitcad_model::Document;
 use mitcad_model::features::FeatureDef;
-use mitcad_model::ids::OccurrenceUid;
+use mitcad_model::ids::{BodyUid, OccurrenceUid};
 use mitcad_model::internal::document::{noted_message, noted_status};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::sketch::geometry::{Curve2, Nurbs, P2};
@@ -517,6 +518,12 @@ trait ScriptLocal<K: Kernel> {
     /// is placed once.
     fn instance_path(&self, text: &str) -> Result<Vec<OccurrenceUid>, ApiError>;
 
+    /// Which of the bodies `named` as an expectation's `body` it means:
+    /// with an `occurrence` the one of that occurrence's component, as
+    /// bodies of different components may share a name (mitcad#6935),
+    /// otherwise the first.
+    fn body_meant(&self, named: &[BodyUid], expect: &Expectation) -> Option<BodyUid>;
+
     /// `instances` and `world_volume`: the visible bodies as placed.
     fn check_instances(&self, expect: &Expectation) -> Result<(), ApiError>;
 
@@ -566,10 +573,13 @@ impl<K: Kernel> ScriptLocal<K> for Document<K> {
         }
         self.check_instances(expect)?;
         if let Some(wanted) = &expect.body {
-            let Some(body) = bodies
+            let named: Vec<BodyUid> = bodies
                 .iter()
-                .find(|b| &b.name == wanted || &b.uid.to_string() == wanted)
-            else {
+                .filter(|b| &b.name == wanted || &b.uid.to_string() == wanted)
+                .map(|b| b.uid)
+                .collect();
+            let uid = self.body_meant(&named, expect);
+            let Some(body) = bodies.iter().find(|b| Some(b.uid) == uid) else {
                 return fail(format!("a body {wanted}"));
             };
             let kernel = self.kernel();
@@ -859,6 +869,21 @@ impl<K: Kernel> ScriptLocal<K> for Document<K> {
         }
     }
 
+    fn body_meant(&self, named: &[BodyUid], expect: &Expectation) -> Option<BodyUid> {
+        // An occurrence that is not found is reported by the check itself.
+        let component = expect
+            .occurrence
+            .as_ref()
+            .and_then(|text| self.instance_path(text).ok())
+            .and_then(|path| self.assembly().occurrence(*path.last()?))
+            .map(|o| o.component);
+        named
+            .iter()
+            .copied()
+            .find(|uid| component.is_some() && self.body_component(*uid) == component)
+            .or_else(|| named.first().copied())
+    }
+
     fn check_instances(&self, expect: &Expectation) -> Result<(), ApiError> {
         if expect.instances.is_none() && expect.world_volume.is_none() {
             return Ok(());
@@ -955,10 +980,13 @@ impl<K: Kernel> ScriptLocal<K> for Document<K> {
             return fail("a body to keep or compare the volume of".to_owned());
         };
         let bodies = self.bodies();
-        let Some(body) = bodies
+        let named: Vec<BodyUid> = bodies
             .iter()
-            .find(|b| &b.name == wanted || &b.uid.to_string() == wanted)
-        else {
+            .filter(|b| &b.name == wanted || &b.uid.to_string() == wanted)
+            .map(|b| b.uid)
+            .collect();
+        let uid = self.body_meant(&named, expect);
+        let Some(body) = bodies.iter().find(|b| Some(b.uid) == uid) else {
             return fail(format!("a body {wanted}"));
         };
         let before = match &expect.volume_kept {

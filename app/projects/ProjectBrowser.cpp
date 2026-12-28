@@ -48,6 +48,7 @@
 #include "../framework/Icons.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/TestSync.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "ProjectBrowserData.hpp"
 #include "FileTypeIcon.hpp"
@@ -332,7 +333,7 @@ BrowserDialog::BrowserDialog(QWidget* parent, ProjectBrowserOptions options)
       return;
     }
     m_loggedSelection = entry->key();
-    qInfo().noquote() << QStringLiteral("Project browser selected %1").arg(m_loggedSelection);
+    qInfo().noquote() << QStringLiteral("Project browser selected %1").arg(loggedRowKey(m_loggedSelection));
   });
   connect(m_contents, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) { activate(item); });
   connect(m_search, &QLineEdit::textChanged, this, [this] { search(); });
@@ -415,7 +416,7 @@ void BrowserDialog::fill(const QJsonObject& answer) {
   QStringList listed;
   for (const ProjectRow& row : std::as_const(m_projects)) {
     const QString key = m_keys.value(row.root);
-    listed << QStringLiteral("%1 (%2)").arg(row.name, kindText(row));
+    listed << QStringLiteral("%1 (%2)").arg(logname::project(row.name), kindText(row));
     auto* top = new QTreeWidgetItem(m_folders);
     top->setText(0, row.name);
     top->setIcon(0, themeIcon(row.kind == ProjectRow::Kind::Cloud ? QStringLiteral("remote-open")
@@ -484,7 +485,7 @@ void BrowserDialog::fill(const QJsonObject& answer) {
   }
   // The listed root's spelling (a remembered one may differ in case).
   start.root = findProject(m_projects, start.root)->root;
-  qInfo().noquote() << QStringLiteral("Project browser starts at %1 (%2)").arg(keyOfPlace(start), why);
+  qInfo().noquote() << QStringLiteral("Project browser starts at %1 (%2)").arg(loggedRowKey(keyOfPlace(start)), why);
   showPlace(start);
   m_contents->setFocus(Qt::OtherFocusReason);
 }
@@ -543,16 +544,17 @@ void BrowserDialog::showPlace(const BrowserPlace& place) {
     words << entryWords(entry);
   }
   qInfo().noquote() << QStringLiteral("Project browser shows %1: %2")
-                           .arg(keyOfPlace(place),
+                           .arg(loggedRowKey(keyOfPlace(place)),
                                 words.isEmpty() ? QStringLiteral("empty") : words.join(QStringLiteral(" | ")));
   // The designs' presets as their icons show them (mitcad#3547), for the
   // UI tests: "Project browser presets: Bracket part | Frame custom".
   QStringList presets;
   for (const BrowserEntry& entry : entries) {
     if (entry.kind == BrowserEntry::Kind::Design) {
-      presets << QStringLiteral("%1 %2").arg(entry.name, !entry.design.presetRead      ? QStringLiteral("unread")
-                                                         : entry.design.preset.isEmpty() ? QStringLiteral("custom")
-                                                                                         : entry.design.preset);
+      presets << QStringLiteral("%1 %2").arg(logname::design(entry.name),
+                                             !entry.design.presetRead        ? QStringLiteral("unread")
+                                             : entry.design.preset.isEmpty() ? QStringLiteral("custom")
+                                                                             : entry.design.preset);
     }
   }
   if (!presets.isEmpty()) {
@@ -678,13 +680,14 @@ void BrowserDialog::search() {
   showEntries(found, true);
   QStringList keys;
   for (const BrowserEntry& entry : found) {
-    keys << entry.key();
+    keys << loggedRowKey(entry.key());
   }
   m_status->setText(found.isEmpty() ? Text::tr("No design's name holds “%1”.").arg(text) : QString());
   m_status->setVisible(found.isEmpty());
-  const QString where = here ? keyOfPlace({m_place.root, QString()}) : QStringLiteral("all projects");
+  const QString where = here ? loggedRowKey(keyOfPlace({m_place.root, QString()})) : QStringLiteral("all projects");
+  // The search as `text`: a part of a name, new with each letter typed.
   qInfo().noquote() << QStringLiteral("Project browser search \"%1\" in %2: %3 found%4")
-                           .arg(text, where)
+                           .arg(logname::text(text), where)
                            .arg(found.size())
                            .arg(keys.isEmpty() ? QString() : QStringLiteral(": ") + keys.join(QStringLiteral(" | ")));
 }
@@ -757,7 +760,7 @@ void BrowserDialog::logPlaces() {
       const QRect rect = m_folders->visualItemRect(*it);
       if (rect.isValid() && folderSight.contains(rect.center())) {
         lines << QStringLiteral("Project browser folder %1 at %2")
-                     .arg((*it)->data(0, kKeyRole).toString(), at(m_folders->viewport(), rect.center()));
+                     .arg(loggedRowKey((*it)->data(0, kKeyRole).toString()), at(m_folders->viewport(), rect.center()));
       }
     }
     const QRect contentSight = m_contents->viewport()->rect();
@@ -768,12 +771,13 @@ void BrowserDialog::logPlaces() {
       if (entry != nullptr && rect.isValid() && contentSight.contains(rect.center())) {
         // The name's middle, left in the row: a click there hits the name.
         const QPoint point(std::min(rect.left() + 40, rect.center().x()), rect.center().y());
-        lines << QStringLiteral("Project browser item %1 at %2").arg(entry->key(), at(m_contents->viewport(), point));
+        lines << QStringLiteral("Project browser item %1 at %2")
+                     .arg(loggedRowKey(entry->key()), at(m_contents->viewport(), point));
       }
     }
     for (int i = 0; i < m_pathButtons.size() && i < m_pathKeys.size(); ++i) {
       lines << QStringLiteral("Project browser path %1 at %2")
-                   .arg(m_pathKeys[i], at(m_pathButtons[i], m_pathButtons[i]->rect().center()));
+                   .arg(loggedRowKey(m_pathKeys[i]), at(m_pathButtons[i], m_pathButtons[i]->rect().center()));
     }
     lines << QStringLiteral("Project browser search at %1").arg(at(m_search, m_search->rect().center()));
     lines << QStringLiteral("Project browser scope at %1").arg(at(m_scope, m_scope->rect().center()));

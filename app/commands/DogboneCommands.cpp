@@ -6,6 +6,7 @@
 
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
+#include "CutterChoice.hpp"
 
 namespace mitcad::cmd {
 namespace {
@@ -161,6 +162,15 @@ CommandDef dogboneCommand(const CommandContext& context) {
         .arg(label(kDogboneTypes, state.choice(QStringLiteral("dogbone_type"))))
         .arg(number(state.value(QStringLiteral("diameter"))));
   };
+  // The bit from the design's machines or the tool libraries (mitcad#7226).
+  addCutterChoice(def, context, QStringLiteral("diameter"),
+                  {QStringLiteral("dogbone"),
+                   [](const QJsonObject& tool, CommandState& state, const CommandContext& model) {
+                     setCutterLength(state, QStringLiteral("diameter"),
+                                     tool.value(QStringLiteral("diameter")).toDouble(), model);
+                   },
+                   {QStringLiteral("diameter")},
+                   {}});
   return def;
 }
 

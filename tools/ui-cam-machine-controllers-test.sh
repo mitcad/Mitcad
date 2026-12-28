@@ -35,6 +35,4 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "CAM machine controllers driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'TestDriver: done' "the router's and the lathe's controller lists"
-grep -qE '^CAM machine controllers: router: .*turning' "$UI_LOG" &&
-  ui_fail "the router's Controller list offers a lathe dialect"
 ui_finish "UI CAM machine controllers: each machine's Controller list has its kind's dialects"

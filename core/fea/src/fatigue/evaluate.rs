@@ -28,10 +28,12 @@ use crate::tensor::SymTensor;
 /// The stress a tensor is counted by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Criterion {
-    /// The von Mises stress, of a sign: tension where the mean of the
-    /// normal stresses is, compression where they press.
+    /// The von Mises stress. A mean stress counts whole where the mean of the
+    /// normal stresses pulls or cannot be told, not at all where nothing
+    /// pulls, and by the pull's share of the pressure between them.
     SignedVonMises,
-    /// The principal stress that is largest in size, with its sign.
+    /// The highest and the lowest principal stress, each with its own mean:
+    /// the more harmful of them.
     LargestPrincipal,
 }
 
@@ -183,54 +185,63 @@ pub struct FatigueField {
     pub bodies: Vec<Option<BodyWorst>>,
 }
 
-/// A stress by its size and the way it acts: 1 pulls, −1 presses, 0 cannot
-/// be told (pure shear).
-#[derive(Clone, Copy)]
-struct Signed {
-    size: f64,
-    way: f64,
-}
-
 /// The share of the size within which a stress counts as neither pulling
 /// nor pressing: the noise of a finite element stress.
 const NEITHER: f64 = 0.01;
 
 impl Criterion {
-    fn of(self, stress: &SymTensor) -> Signed {
-        let (size, pull) = match self {
-            Self::SignedVonMises => (stress.von_mises(), stress.trace() / 3.0),
+    /// The size of a stress, as an amplitude counts it.
+    fn size(self, stress: &SymTensor) -> f64 {
+        match self {
+            Self::SignedVonMises => stress.von_mises(),
             Self::LargestPrincipal => {
                 let [most, _, least] = stress.principal();
-                (most.abs().max(least.abs()), most + least)
+                most.abs().max(least.abs())
             }
-        };
-        let way = if pull.abs() <= NEITHER * size {
-            0.0
-        } else {
-            pull.signum()
-        };
-        Signed { size, way }
+        }
+    }
+
+    /// What a mean stress counts as: above zero as far as it does harm,
+    /// under zero its size where nothing in it pulls.
+    fn mean(self, stress: &SymTensor) -> f64 {
+        let [most, _, least] = stress.principal();
+        match self {
+            Self::SignedVonMises => {
+                let size = stress.von_mises();
+                if stress.trace() / 3.0 >= -NEITHER * size {
+                    return size;
+                }
+                // A twist with some pressure still opens a crack.
+                let share = (most / -least).min(1.0);
+                if share > NEITHER { share * size } else { -size }
+            }
+            Self::LargestPrincipal if most > NEITHER * least.abs() => most,
+            Self::LargestPrincipal => least,
+        }
     }
 }
 
-impl Signed {
-    /// The mean stress `factor` of the load case makes. One whose way cannot
-    /// be told counts as a pull, the careful side.
-    fn mean(self, factor: f64) -> f64 {
-        if self.way == 0.0 {
-            factor.abs() * self.size
-        } else {
-            factor * self.way * self.size
-        }
-    }
+/// A stress amplitude about a mean stress (MPa).
+#[derive(Clone, Copy, Default)]
+struct Swing {
+    amplitude: f64,
+    mean: f64,
 }
 
 /// A cycle at a node before the loads are multiplied by anything.
 #[derive(Clone, Copy)]
 struct NodeCycle {
-    amplitude: f64,
-    mean: f64,
+    /// By the largest principal stress the highest's and the lowest's, of
+    /// which the more harmful counts; else the second is nothing.
+    swings: [Swing; 2],
     cycles: f64,
+}
+
+impl NodeCycle {
+    fn amplitude(&self) -> f64 {
+        let [one, other] = self.swings;
+        one.amplitude.max(other.amplitude)
+    }
 }
 
 /// An event's largest cycle at a node, between its highest and its lowest
@@ -303,12 +314,21 @@ struct Evaluation<'a> {
 
 impl BodyFatigue {
     fn reversed(&self, mean: MeanStress, cycle: &NodeCycle, scale: f64) -> f64 {
-        mean.reversed(
-            scale * cycle.amplitude,
-            scale * self.notch * cycle.mean,
-            self.tensile,
-            self.yielding,
-        )
+        self.harmful(mean, cycle, scale).1
+    }
+
+    /// The more harmful of a cycle's swings and its reversed amplitude.
+    fn harmful(&self, mean: MeanStress, cycle: &NodeCycle, scale: f64) -> (Swing, f64) {
+        let [one, other] = cycle.swings.map(|swing| {
+            let reversed = mean.reversed(
+                scale * swing.amplitude,
+                scale * self.notch * swing.mean,
+                self.tensile,
+                self.yielding,
+            );
+            (swing, reversed)
+        });
+        if other.1 > one.1 { other } else { one }
     }
 
     /// Whether any of a node's cycles is over the endurance limit.
@@ -400,10 +420,40 @@ impl Evaluation<'_> {
         let criterion = self.settings.criterion;
         let mut mean = scaled(a, 0.5);
         mean.add_scaled(b, 0.5);
+        let swing = Swing {
+            amplitude: criterion.size(&scaled(&difference(a, b), 0.5)),
+            mean: criterion.mean(&mean),
+        };
         NodeCycle {
-            amplitude: criterion.of(&scaled(&difference(a, b), 0.5)).size,
-            mean: criterion.of(&mean).mean(1.0),
+            swings: [swing, Swing::default()],
             cycles,
+        }
+    }
+
+    /// The swings of a stress that a cycle multiplies, by its part: each of
+    /// the numbers the stress is counted by with its amplitude and its mean.
+    fn swings(&self, stress: &SymTensor) -> impl Fn(&CyclePart) -> [Swing; 2] {
+        let criterion = self.settings.criterion;
+        let size = criterion.size(stress);
+        // The mean one way and the other.
+        let means = [1.0, -1.0].map(|way| criterion.mean(&scaled(stress, way)));
+        let [most, _, least] = stress.principal();
+        move |part| {
+            let amplitude = part.amplitude.abs();
+            match criterion {
+                Criterion::SignedVonMises => {
+                    let mean = means[usize::from(part.mean < 0.0)];
+                    let swing = Swing {
+                        amplitude: amplitude * size,
+                        mean: part.mean.abs() * mean,
+                    };
+                    [swing, Swing::default()]
+                }
+                Criterion::LargestPrincipal => [most, least].map(|principal| Swing {
+                    amplitude: amplitude * principal.abs(),
+                    mean: part.mean * principal,
+                }),
+            }
         }
     }
 
@@ -427,13 +477,12 @@ impl Evaluation<'_> {
             let states = match &event.load {
                 EventLoad::Case { case, parts } => {
                     let stress = self.stress[*case][node];
-                    let signed = self.settings.criterion.of(&stress);
+                    let swings = self.swings(&stress);
                     let von_mises = stress.von_mises();
                     for part in parts {
                         largest = largest.max(von_mises * (part.mean.abs() + part.amplitude.abs()));
                         out.push(NodeCycle {
-                            amplitude: part.amplitude.abs() * signed.size,
-                            mean: signed.mean(part.mean),
+                            swings: swings(part),
                             cycles: part.count * event.cycles,
                         });
                     }
@@ -487,7 +536,7 @@ impl Evaluation<'_> {
         pairs.clear();
         for (i, a) in outer.iter().enumerate() {
             for (j, b) in outer.iter().enumerate().skip(i + 1) {
-                let own = cycles[a.cycle].amplitude.max(cycles[b.cycle].amplitude);
+                let own = cycles[a.cycle].amplitude().max(cycles[b.cycle].amplitude());
                 let mut most = Pair {
                     outer: [i, j],
                     states: [0, 0],
@@ -495,7 +544,7 @@ impl Evaluation<'_> {
                 };
                 for states in [[0, 0], [0, 1], [1, 0], [1, 1]] {
                     let way = difference(&a.states[states[0]], &b.states[states[1]]);
-                    let amplitude = 0.5 * self.settings.criterion.of(&way).size;
+                    let amplitude = 0.5 * self.settings.criterion.size(&way);
                     if amplitude > most.amplitude {
                         most.states = states;
                         most.amplitude = amplitude;
@@ -565,10 +614,10 @@ impl Evaluation<'_> {
         let mean = self.settings.mean;
         let beside_larger = body.over_limit(mean, cycles, 1.0);
         let told = |c: &NodeCycle| {
-            let reversed = body.reversed(mean, c, 1.0);
+            let (swing, reversed) = body.harmful(mean, c, 1.0);
             CycleStress {
-                amplitude: c.amplitude,
-                mean: c.mean,
+                amplitude: swing.amplitude,
+                mean: swing.mean,
                 reversed,
                 cycles: c.cycles,
                 life: body.curve.life(reversed),
@@ -597,7 +646,7 @@ impl Evaluation<'_> {
         let mut together: Option<Together> = None;
         let amplitude = |event: usize| {
             let own = outer.iter().find(|o| o.event == event);
-            own.map_or(0.0, |o| cycles[o.cycle].amplitude)
+            own.map_or(0.0, |o| cycles[o.cycle].amplitude())
         };
         for (cycle, events) in cycles[from..].iter().zip(shared) {
             let damage = body.sum(mean, std::slice::from_ref(cycle), 1.0, beside_larger);

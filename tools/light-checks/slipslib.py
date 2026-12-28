@@ -5,7 +5,8 @@ the time limit, and on a merged tree the two branches of a finding.
 
 Each program (rust-slips.py, cpp-slips.py, name-slips.py) runs on
 
-- a branch: the worktree against the merge base of HEAD and --base;
+- a branch: the worktree against the merge base of HEAD and --base
+  (lclib.merge_base);
 - a merged tree (--merged): the commit --head against that merge base, with
   the branches whose merges are between them.
 
@@ -38,12 +39,12 @@ CLOCK = 6                           # times the limit
 
 class Finding:
     """`places`: [(file, line)], the slip's first, then what it does not
-    fit (the struct, the other definition)."""
+    fit (the struct, the other definition). `warns`: it stops no branch."""
 
-    __slots__ = ("places", "text", "key")
+    __slots__ = ("places", "text", "key", "warns")
 
-    def __init__(self, places, text, key=None):
-        self.places, self.text = places, text
+    def __init__(self, places, text, key=None, warns=False):
+        self.places, self.text, self.warns = places, text, warns
         self.key = key or (places[0][0], text)
 
 
@@ -54,12 +55,19 @@ class Sides:
         self.root, self.merged = root, merged
         self.head = head
         self.target, self._tip = base, None
-        first = lclib.git(root, "merge-base", head or "HEAD", base).strip()
+        if head:
+            first = self.cut = lclib.git(root, "merge-base", head, base).strip()
+        else:
+            first, self.cut = lclib.merge_base(root, base), lclib.cut_from(root, base)
         self.base = first
         self.after = treelib.Tree(root, head)
         self.before = treelib.Tree(root, first)
+        # The target where the branch goes on from it: another tree than
+        # `before` on a line's branch that has merged dev.
+        self.fork = self.before if self.cut == first else treelib.Tree(root, self.cut)
         self.changed = self.after.changed(self.before)
         self.gone = self.after.gone(self.before)
+        self.spans = {}                 # Want.spans() of the checks that look for no names
         self._lines = None
         self._ways = None
 
@@ -67,8 +75,9 @@ class Sides:
         """[(older tree, newer tree, whether the change is this side's own)]
         a side's lines can be behind of: its own change, on a tree that
         merged branches since the oldest of them was cut (a bundle, read
-        with --merged or as a worktree); and on a branch what the target
-        has changed since it was cut, which its merge brings."""
+        with --merged or as a worktree); on a branch what the target has
+        changed since it was cut, which its merge brings; and what a merge
+        brought that `before` holds already (lclib.merge_base)."""
         if self._ways is None:
             line = f"{self.base}..{self.head or 'HEAD'}"
             own = set(lclib.git(self.root, "rev-list", line).split())
@@ -76,8 +85,13 @@ class Sides:
                     for parent in parents.split()[1:] if parent in own]
             fork = lclib.git(self.root, "merge-base", "--octopus", self.base, *tips).strip() if tips else self.base
             self._ways = [(self.before if fork == self.base else treelib.Tree(self.root, fork), self.after, True)]
-            if self.tip is not self.before:
-                self._ways.append((self.before, self.tip, False))
+            if self.tip is not self.fork:
+                self._ways.append((self.fork, self.tip, False))
+            if not self.head:
+                plain = lclib.git(self.root, "merge-base", "HEAD", self.target).strip()
+                since = lclib.git(self.root, "merge-base", plain, self.base, check=False).strip()
+                if since not in ("", self.base):
+                    self._ways.append((treelib.Tree(self.root, since), self.before, False))
         return self._ways
 
     @property
@@ -85,7 +99,7 @@ class Sides:
         """The target as it is now, which a branch is merged into."""
         if self._tip is None:
             now = lclib.git(self.root, "rev-parse", "--verify", self.target + "^{commit}").strip()
-            self._tip = self.before if self.merged or now == self.base else treelib.Tree(self.root, now)
+            self._tip = self.fork if self.merged or now == self.cut else treelib.Tree(self.root, now)
         return self._tip
 
     def lines(self, name):
@@ -120,17 +134,24 @@ class TooLong(Exception):
 def limited(seconds, call):
     """call(), or TooLong after `seconds` of work or three times that by
     the clock."""
+    expired = False
+
     def stop(*_):
-        raise TooLong()
+        nonlocal expired
+        if not expired:
+            expired = True
+            raise TooLong()
+
     timers = ((signal.ITIMER_PROF, signal.SIGPROF, seconds), (signal.ITIMER_REAL, signal.SIGALRM, seconds * CLOCK))
     previous = [signal.signal(number, stop) for _, number, _ in timers]
-    for timer, _, length in timers:
-        signal.setitimer(timer, length)
     try:
+        for timer, _, length in timers:
+            signal.setitimer(timer, length)
         return call()
     finally:
-        for (timer, number, _), before in zip(timers, previous):
+        for timer, _, _ in timers:
             signal.setitimer(timer, 0)
+        for (_, number, _), before in zip(timers, previous):
             signal.signal(number, before)
 
 
@@ -212,7 +233,7 @@ def main(check, checks, enabled, description, worlds):
     if unknown:
         parser.error("no check " + ", ".join(unknown))
     seconds = args.limit or (MERGED_LIMIT if args.merged else LIMIT)
-    findings, line, start, read = [], None, time.time(), 0
+    findings, warnings, line, start, read = [], [], None, time.time(), 0
     gc.disable()                    # what is read is kept to the end
     try:
         if head:
@@ -239,11 +260,11 @@ def main(check, checks, enabled, description, worlds):
             continue
         read += 1
         for finding in got:
-            text = f"{finding.places[0][0]}:{finding.places[0][1]}: {letter}: {finding.text}"
+            text = f"{finding.places[0][0]}:{finding.places[0][1]}: {'warning: ' if finding.warns else ''}{letter}: {finding.text}"
             if args.merged:
                 line = merges(root, sides.base, head) if line is None else line
                 text += f" [{' with '.join(branches(sides, finding, line))}]"
-            findings.append(text)
+            (warnings if finding.warns else findings).append(text)
         if args.times:
             print(f"time {letter} {time.time() - begun:.1f}")
     if args.times:
@@ -251,8 +272,8 @@ def main(check, checks, enabled, description, worlds):
     if chosen and not read:
         return nothing(check)
     if args.merged:                 # lines for the merge's worker, no failure
-        return lclib.report(check, [], "slips that stop a build", findings)
-    return lclib.report(check, findings, "slips that stop a build")
+        return lclib.report(check, [], "slips that stop a build", findings + warnings)
+    return lclib.report(check, findings, "slips that stop a build", warnings)
 
 
 def nothing(check):
@@ -268,7 +289,7 @@ class Want:
 
     def __init__(self, sides, names=()):
         self.sides, self.names = sides, set(names)
-        self.kept = {}
+        self.kept = {} if self.names else sides.spans       # the same for every check without names
 
     def spans(self, path, text):
         """[(start, end)] of the text's lines that count, joined."""

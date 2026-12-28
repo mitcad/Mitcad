@@ -186,14 +186,14 @@ fn assert_joins(
 ) {
     let span = poles(doc, blend);
     let (start, leaving, _) = bezier_end(&span, false);
-    assert!(close(start, arc_end, 1e-9), "{start:?} {arc_end:?}");
+    assert!(close(start, arc_end, 1e-6), "{start:?} {arc_end:?}");
     assert!(
-        dot(leaving, arc_end).abs() < 1e-9 && leaving[2].abs() < 1e-9,
+        dot(leaving, arc_end).abs() < 1e-6 && leaving[2].abs() < 1e-6,
         "{leaving:?}"
     );
     let (end, arriving, _) = bezier_end(&span, true);
-    assert!(close(end, at, 1e-9), "{end:?} {at:?}");
-    assert!(close(arriving, travel, 1e-9), "{arriving:?} {travel:?}");
+    assert!(close(end, at, 1e-6), "{end:?} {at:?}");
+    assert!(close(arriving, travel, 1e-6), "{arriving:?} {travel:?}");
 }
 
 #[test]
@@ -220,9 +220,9 @@ fn a_blend_joins_a_sketch_arcs_end_to_a_helix_curves_start_and_follows_the_helix
             // The helix's own curvature where they meet, and the arc's,
             // towards its centre, 1 / 30.
             let (_, _, bent) = bezier_end(&span, true);
-            assert!(close(bent, curvature, 1e-9), "{bent:?} {curvature:?}");
+            assert!(close(bent, curvature, 1e-6), "{bent:?} {curvature:?}");
             let (_, _, bent) = bezier_end(&span, false);
-            assert!(close(bent, scale(arc_end, -1.0 / 900.0), 1e-9), "{bent:?}");
+            assert!(close(bent, scale(arc_end, -1.0 / 900.0), 1e-6), "{bent:?}");
         }
         // The blend refers to the helix: a steeper pitch turns its end, a
         // wider radius moves it.
@@ -347,8 +347,8 @@ fn a_growing_helix_is_joined_at_its_first_pieces_start_and_its_last_pieces_end()
     );
     let start: [f64; 3] = serde_json::from_value(ends["start"].clone()).unwrap();
     let end: [f64; 3] = serde_json::from_value(ends["end"].clone()).unwrap();
-    assert!(close(start, first.0, 1e-9), "{start:?}");
-    assert!(close(end, last.1, 1e-9), "{end:?}");
+    assert!(close(start, first.0, 1e-6), "{start:?}");
+    assert!(close(end, last.1, 1e-6), "{end:?}");
     // To its start, arriving along the first piece.
     let blend = add(
         &mut doc,

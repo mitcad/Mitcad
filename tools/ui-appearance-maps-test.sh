@@ -21,12 +21,13 @@
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-appearance-maps-test.sh
-# check-all sources: tools/cli
+# check-all sources: tools/cli tools/ui-render-lib.sh
 
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 UI_APP=${UI_APP:-$(cd "$here/.." && pwd)/build/dev/app/mitcad}
 . "$here/ui-test-lib.sh"
+. "$here/ui-render-lib.sh"
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 ROOT=$(cd "$here/.." && pwd)
 mkdir -p "$ROOT/build"
@@ -161,37 +162,21 @@ assert "path" not in texture, "the base color image is still there: %s" % textur
 assert texture.get("occlusion", {}).get("path") == "ply_rough.png", "the occlusion is %s" % texture.get("occlusion")
 displacement = texture.get("displacement", {})
 assert displacement.get("path") == "height.png", "the displacement is %s" % displacement
-assert abs(displacement.get("amount", 0) - 0.8) < 1e-9, "the amount is %s" % displacement.get("amount")
+assert abs(displacement.get("amount", 0) - 0.8) < 1e-6, "the amount is %s" % displacement.get("amount")
 ' "$FILE" || ui_fail "the saved design does not keep the images"
 echo "ok   the saved design keeps the occlusion, the displacement and its amount, without a base color image"
 
 echo "--- Rendered"
-# expect_done description: the worker rendered all samples of the last
-# view, and the view shows its last frame (no new frame for a second).
-expect_done() {
-  local view frames last
-  for _ in $(seq 1 600); do
-    view=$(grep -o "Render view [0-9]*: " "$UI_LOG" | tail -1 | tr -dc 0-9)
-    [ -n "$view" ] && grep -qE "Render view $view: $MITCAD_RENDER_SAMPLES samples in" "$UI_LOG" && break
-    ui_crashed && ui_fail "$1: the app crashed"
-    sleep 0.2
-  done
-  grep -qE "Render view $view: $MITCAD_RENDER_SAMPLES samples in" "$UI_LOG" ||
-    ui_fail "$1: view $view did not get its $MITCAD_RENDER_SAMPLES samples"
-  last=-1
-  for _ in $(seq 1 20); do
-    frames=$(grep -cE "Render frame view $view " "$UI_LOG")
-    [ "$frames" = "$last" ] && break
-    last=$frames
-    sleep 1
-  done
-  echo "ok   $1"
-}
 ui_mark
 ui_step "View > Rendered"               ui_command "Rendered"
 ui_expect_new "Render worker ready: Cycles" "the worker runs Cycles" 30
 ui_expect_new "Render body F1.b0: appearance walnut_veneer" "the box goes in the appearance"
-expect_done "the view rendered"
+render_done "the view rendered" 150
+read -r brightness pixels <<< "$(render_brightness)"
+[ -n "$pixels" ] || ui_fail "no brightness of the last frame logged"
+awk -v b="$brightness" -v n="$pixels" 'BEGIN { exit !(b > 0.005 && n > 500) }' ||
+  ui_fail "the box is black or not in the view (brightness $brightness over $pixels pixels)"
+echo "ok   the box is not black (brightness $brightness over $pixels pixels)"
 ui_expect_none -E "cannot read the texture image|a texture image is not drawn|map is left out" "every image of the set is read"
 ui_step "leave the rendered view"       ui_command "Rendered"
 

@@ -23,10 +23,7 @@
 # opens, the Drawings card in place of the Browser's: its sheet shown from
 # it, + Drawing, Rename) -> Design (it closes) from the selector's list,
 # the tab row's tabs logged each time, then the groups that do not fit an
-# 820 px window even collapsed in the row's more menu. The pictures of the
-# Start page, the Solid tab, the open list, the Make workspace's three tabs,
-# the Render and the Drawing workspaces and the narrow window are kept in the test's folder
-# (MITCAD_UI_LOG_DIR when check-all gives one).
+# 820 px window even collapsed in the row's more menu.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-workspaces-test.sh
@@ -40,9 +37,6 @@ work=$(mktemp -d "$root/build/ui-workspaces.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/workspaces.mitcad-ui
 "$cli" run "$here/ui-scripts/workspaces.json" --save "$work/workspaces.mitcad" || exit 1
-pictures=${MITCAD_UI_LOG_DIR:-$root/build}/ui-workspaces-pictures
-mkdir -p "$pictures"
-export MITCAD_TEST_WORK=$pictures
 ui_start_display
 
 ui_start_app --ui=qt --no-mcp --chrome=floating --open "$work/workspaces.mitcad"
@@ -137,8 +131,4 @@ echo "ok   no menu bar above the title row"
 # row's left end with the ☰ first in it.
 ui_expect_log 'Quick access: menu.file, file.new_design, file.open, file.save' "the left group's default items"
 ui_quick_access_place "the title row" "$cards"
-for picture in start solid list make-print make-laser make-cnc render drawing narrow; do
-  [ -s "$pictures/workspaces-$picture.png" ] || ui_fail "no picture workspaces-$picture.png in $pictures"
-done
-echo "ok   the pictures in $pictures"
 ui_finish 'UI workspace selector'

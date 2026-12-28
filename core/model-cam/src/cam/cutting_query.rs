@@ -4,7 +4,7 @@
 
 use serde::Deserialize;
 
-use super::{CamOperationInput, CamToolInput, SetupRef, WorkMaterial};
+use super::{CamOperationInput, CamToolInput, SetupRef, StockMaterial};
 use mitcad_cam::cutting_data::Rigidity;
 
 /// The machine the calculator works for: a design machine's id, or its
@@ -34,10 +34,12 @@ pub struct MachineLimits {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CuttingCalculate {
-    /// The work material; an operation's question takes the setup's stock
-    /// material when left out.
+    /// The work material: a cutting group's word, or a material of the
+    /// design or a built-in one (`{"material": "<id>"}`, mitcad#7215), whose
+    /// own numbers go over the shop's. An operation's question takes the
+    /// setup's stock material when left out.
     #[serde(default)]
-    pub material: Option<WorkMaterial>,
+    pub material: Option<StockMaterial>,
     /// A tool's row: the tool as `cam_tool_put` takes it.
     #[serde(default)]
     pub tool: Option<Box<CamToolInput>>,
@@ -52,4 +54,8 @@ pub struct CuttingCalculate {
     pub operation: Option<u32>,
     #[serde(default)]
     pub changes: Option<Box<CamOperationInput>>,
+    /// The project's folder, whose cutting data counts first (mitcad#7226);
+    /// the project the design's file is in when left out.
+    #[serde(default)]
+    pub project: Option<String>,
 }

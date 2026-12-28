@@ -21,6 +21,7 @@ class QWidget;
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/ParameterEdits.hpp"
 #include "../framework/Selection.hpp"
+#include "../framework/ShownGeometry.hpp"
 
 namespace mitcad {
 
@@ -47,11 +48,24 @@ public:
   // Runs commands as one undo step named `label`; when one is rejected or
   // cancelled, those before it are taken back.
   virtual bool runModelCommands(const QJsonArray& commands, const QString& label) = 0;
+  // Which of the last runModelCommands' commands was refused (its index),
+  // for a message that says which one (mitcad#7004); -1 when none was or
+  // the host does not know.
+  virtual int refusedCommand() const { return -1; }
   // As runModelCommands, but a single undo step is named `label` too,
   // instead of the model's own name for it (mitcad#1287: Delete Body's
   // "Delete Body2", not the model's "Add RemoveBody1").
   virtual bool runNamedModelCommands(const QJsonArray& commands, const QString& label) {
     return runModelCommands(commands, label);
+  }
+  // As runModelCommands, or with `named` as runNamedModelCommands, for a
+  // batch whose refusal says its outcome first (mitcad#7409: a Delete that
+  // deleted nothing): `lead`, given the refused command's index, stands
+  // before the model's reason in the one message shown. Here, for a host
+  // that shows no such message, as without it.
+  virtual bool runModelCommandsTelling(const QJsonArray& commands, const QString& label, bool named,
+                                       const std::function<QString(int)>& /*lead*/) {
+    return named ? runNamedModelCommands(commands, label) : runModelCommands(commands, label);
   }
   // Called by who runs several commands and counts their undo steps itself
   // (`undo_depth`, to merge them or take them back), before the depth is
@@ -144,6 +158,11 @@ public:
   virtual bool chooseInCommand(const QString& /*command*/, const QString& /*input*/, const QString& /*value*/) {
     return false;
   }
+  // OK of the running command as if pressed in its panel, once something it
+  // waited for is there (mitcad#7161: Piping's component whose library was
+  // got first), while `command` is the one running; false otherwise and when
+  // the command refused.
+  virtual bool confirmCommand(const QString& /*command*/) { return false; }
   // A "Choose File…" button of the running command's panel (mitcad#6186:
   // an airfoil's file): asks for a file in a dialog named `title`, with the
   // file types of `filter`, and writes its path into the command's text
@@ -195,6 +214,14 @@ public:
   // Shows a message in the status line at its level (mitcad#1040): its icon,
   // word and colour role, and how long the Floating pill keeps it.
   virtual void showStatus(const QString& message, NoticeLevel level) = 0;
+  // `message` about something not done because `component` (a uid) is
+  // linked from another design or belongs to one that is (mitcad#7409),
+  // with that design's actions as the notice of a refused edit has them:
+  // Edit in Place where it is available, and Open Linked Design. Nothing
+  // opens by itself. Here, for a host without them, the message alone.
+  virtual void showLinkedStatus(const QString& message, const QString& /*component*/) {
+    showStatus(message, NoticeLevel::Information);
+  }
   // The same for a message about a feature (its uid; mitcad#1042): the
   // message history's row of it selects the feature.
   virtual void showFeatureStatus(const QString& message, NoticeLevel level, const QString& /*feature*/) {
@@ -276,6 +303,16 @@ public:
   // rest again once its setup picks are made, or when the panel ends
   // (nothing when the mount isolated nothing).
   virtual void endMountIsolation() {}
+  // The view while Mount Component and Mount Setup ask for a component's
+  // mount face (mitcad#7326): showForMount isolates the occurrence (its path
+  // from the root) if it is not yet, says so in the message band, and glides
+  // the camera to its largest flat face; `bodies` gives its placed bodies.
+  // Called again for the same occurrence it does nothing; for another one
+  // the camera goes on to that. endMountView glides back to where the camera
+  // was when the first one was asked for; the isolation stays for the holes
+  // (endMountIsolation). Neither is an undo step.
+  virtual void showForMount(const QString& /*occurrence*/, const std::function<TopoDS_Shape()>& /*bodies*/) {}
+  virtual void endMountView() {}
   // Whether the running command's active input takes timeline features
   // (patterns and mirrors of features): a timeline click then picks the
   // feature itself.
@@ -350,6 +387,21 @@ public:
   // path from the root, empty when the pointer left those rows. The
   // selection, visibility and camera stay as they are.
   virtual void previewBodies(const QString& /*row*/, const QString& /*body*/, const QString& /*occurrence*/) {}
+  // The same for the bodies of several occurrences at once, by their paths
+  // (mitcad#7328: the components an operation of Mount Component mounted);
+  // ended by previewBodies with an empty row.
+  virtual void previewOccurrences(const QStringList& /*occurrences*/) {}
+  // What `feature` uses of another (mitcad#7005: the Dependencies window's
+  // chosen row), as the `dependencies` query's branch names it: drawn as
+  // picked references are, each at the occurrence it was picked at, until
+  // the next call; an empty list ends it. How much of it is drawn.
+  virtual ShownGeometry showUsedGeometry(const QString& /*feature*/, const QJsonArray& /*geometry*/) { return {}; }
+  // How much of a feature's result, or of an occurrence's bodies, the
+  // Timeline's or the Browser's hover of it draws.
+  virtual ShownGeometry shownResult(const SelectionItem& /*item*/) { return {}; }
+  // Brings what the last of the two found into view and frames it: "zoom",
+  // "pan", or "none" with nothing shown (revealInView).
+  virtual QString frameShownGeometry() { return QStringLiteral("none"); }
   // An invalid node clears the view's temporary datum preview.
   virtual void previewDatum(const BrowserNode& /*node*/) {}
   // The pointer over a feature's notice (mitcad#1327): its Browser row, the
@@ -496,6 +548,10 @@ public:
   // Annotations folder, View > Annotations).
   virtual void openAnnotations() {}
 
+  // Export on Save (mitcad#7241): the window that sets which files a save
+  // writes (Design Settings › Export on Save).
+  virtual void editExportOnSave() {}
+
   // Image references (mitcad#782): one opened in the Image Reference panel,
   // and one calibrated by two points clicked on it and a typed distance.
   virtual void editImageReference(const QString& /*name*/) {}
@@ -511,10 +567,12 @@ public:
   // "occurrence"}, {"parameter"}) and adds it; `label` names the target in
   // the dialog. The browser's, the timeline's and Edit Parameters' Add
   // Comment….
-  virtual void addCommentOn(const QJsonObject& /*target*/, const QString& /*label*/) {}
+  virtual void addCommentOn(const QJsonObject& /*target*/, const QString& /*label*/,
+                            const QString& /*logged*/ = QString()) {}
 
   // Linked designs (mitcad#1416, files/MainWindowLinks.cpp): opens the
-  // linked design of `component` (a uid) in a tab of its own; reads its
+  // linked design of `component` (a uid; for one inside a design linked with
+  // its components the design that owns it) in a tab of its own; reads its
   // file again now as one undo step (Update Link), or every linked
   // design's when `component` is empty (Update All Links).
   virtual void openLinkedDesign(const QString& /*component*/) {}
@@ -612,6 +670,11 @@ public:
   // its name; `action` edit or delete).
   virtual void runSimulationAction(const QString& /*action*/, const QString& /*study*/,
                                    const QString& /*kind*/ = QString(), const QString& /*item*/ = QString()) {}
+  // What stops the work that runs on `study` (mitcad#6426): "Cancel Solve"
+  // while it is solved or meshed, "Cancel Range" while its parameter range
+  // is solved, empty otherwise; its Browser menu has it in place of Solve
+  // (runSimulationAction's `cancel`).
+  virtual QString simulationCancelName(const QString& /*study*/) const { return QString(); }
 
   // Forms (mitcad#1757, MainWindowForm.cpp): whether a body carries a
   // control cage kept from an import (an `.f3d` Form body's), and that cage
@@ -643,6 +706,11 @@ public:
   // names (EditOptionsCard::target: the component, its name, the
   // occurrence, ...), from the Browser's gear and Edit Options….
   virtual void editComponentOptions(const QJsonObject& /*target*/) {}
+  // Piping's panel on a placed pipe or fitting (mitcad#7161,
+  // commands/BuildPipingCommand.hpp): whether it is offered for the
+  // occurrence (a path from the root), and its edit.
+  virtual bool editsPiping(const QString& /*occurrence*/) const { return false; }
+  virtual void editPiping(const QString& /*occurrence*/) {}
 
   // The main window's commands from a window of the design's own
   // (mitcad#3177: Undo and Redo in Edit Parameters, a separate window the
@@ -694,6 +762,14 @@ public:
   // again.
   virtual bool playMotionShown() const { return false; }
   virtual void resetPlayMotion() {}
+  // View › Fit's framing on items that are not the selection (mitcad#6964:
+  // the row chosen in Dependencies): whether they have a shape where the
+  // 3D view shows them (a hidden object's too; the root component: the
+  // bodies shown), and the view framed to it, the selection and visibility
+  // as they are; false when there is nothing to frame, as on a drawing's
+  // sheet.
+  virtual bool canFrameItems(const Selection& /*items*/) const { return false; }
+  virtual bool frameItems(const Selection& /*items*/) { return false; }
 };
 
 } // namespace mitcad

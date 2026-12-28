@@ -8,6 +8,7 @@
 
 use std::fmt::Write as _;
 use std::path::Path;
+use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -324,21 +325,23 @@ pub(super) fn results_json<K: Kernel>(
     answer["solved"] = json!(true);
     answer["current"] = json!(current);
     if let Some(point) = query.at() {
-        let results = &found.results;
-        answer["probe"] = match results.temperature_at(point) {
-            None => json!({"at": point, "outside": true}),
-            Some(temperature) => {
-                let mut probe = json!({"at": point, "temperature": temperature});
-                if let Some(at) = results.flow.at(point, When::Mean) {
-                    probe["velocity"] = json!(at.velocity.map(|v| v * results.flow.speed));
-                    probe["air_speed"] = json!(at.speed() * results.flow.speed);
-                    probe["pressure"] = json!(at.pressure * results.flow.dynamic_pressure());
-                }
-                probe
-            }
-        };
+        answer["probe"] = probe_json(&found.results, point);
     }
     Ok(answer)
+}
+
+/// The temperature at a point and in the air its mean flow.
+pub(super) fn probe_json(results: &CoolingResults, point: [f64; 3]) -> Value {
+    let Some(temperature) = results.temperature_at(point) else {
+        return json!({"at": point, "outside": true});
+    };
+    let mut probe = json!({"at": point, "temperature": temperature});
+    if let Some(at) = results.flow.at(point, When::Mean) {
+        probe["velocity"] = json!(at.velocity.map(|v| v * results.flow.speed));
+        probe["air_speed"] = json!(at.speed() * results.flow.speed);
+        probe["pressure"] = json!(at.pressure * results.flow.dynamic_pressure());
+    }
+    probe
 }
 
 /// The quantities `simulation_field` shows of a cooling.
@@ -503,7 +506,7 @@ pub(super) fn field_json<K: Kernel>(
 fn only_mean(moment: FlowMoment) -> Result<(), ApiError> {
     if moment == FlowMoment::Last {
         return Err(ApiError(
-            "a cooling shows the mean of its last temperatures: only an airflow has its last moment"
+            "a cooling shows the mean of its last temperatures: only an external flow has its last moment"
                 .to_owned(),
         ));
     }
@@ -620,8 +623,9 @@ impl CoolingSolve {
     }
 
     /// Solves, or takes the current results, and answers as
-    /// `solve_simulation_study` does; `vtk` names the `.vtm` file.
-    pub(super) fn run(&self, vtk: Option<&str>) -> Result<Value, ApiError> {
+    /// `solve_simulation_study` does, with the results; `vtk` names the `.vtm`
+    /// file.
+    pub(super) fn run(&self, vtk: Option<&str>) -> Result<(Value, Arc<CoolingResults>), ApiError> {
         let report = match &self.solve {
             PreparedCooling::Current(report) => report.clone(),
             PreparedCooling::Job(job) => job.run().map_err(ApiError)?,
@@ -644,7 +648,7 @@ impl CoolingSolve {
             answer["vtk"] = json!(path);
             answer["vtk_files"] = json!(written);
         }
-        Ok(answer)
+        Ok((answer, Arc::clone(results)))
     }
 }
 

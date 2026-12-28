@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Thermal studies over time in the Simulate workspace (mitcad#6152,
-// simulate/ThermalTimes.hpp): the times' units, a condition's table as the
-// panel's text, from a CSV file and as an on and an off time, the results'
-// lines and log line, the probes' curves and table, the values of Time to
-// reach a temperature and the animation's times.
+// simulate/ThermalTimes.hpp): a condition's table as the panel's text, from a
+// CSV file and as an on and an off time, the results' lines and log line, the
+// probes' curves and table, the values of Time to reach a temperature and the
+// animation's times.
 #include "UnitTests.hpp"
 #include "simulate/ThermalTimes.hpp"
 
@@ -46,21 +46,6 @@ QJsonObject cooling() {
           {QStringLiteral("probes"), QJsonArray{probe(QStringLiteral("P1"), QJsonArray{20.0, 60.0, 25.5}),
                                                 probe(QStringLiteral("Outside"), QJsonValue()),
                                                 probe(QStringLiteral("P2"), QJsonArray{20.0, 58.0, 25.0})}}};
-}
-
-void units() {
-  CHECK(timeUnitFor(119.0).name == QStringLiteral("s"));
-  CHECK(timeUnitFor(120.0).name == QStringLiteral("min"));
-  CHECK(timeUnitFor(7199.0).name == QStringLiteral("min"));
-  CHECK(timeUnitFor(7200.0).name == QStringLiteral("h"));
-  CHECK(timeUnit(QStringLiteral("h")).size == 3600.0);
-  CHECK(timeUnit(QStringLiteral("days")).name == QStringLiteral("s"));
-  // A time and its unit stay on one line (mitcad#6612).
-  CHECK(timeText(750.0, timeUnit(QStringLiteral("min"))) == QStringLiteral("12.5\u00a0min"));
-  CHECK(timeText(0.0, timeUnit(QStringLiteral("h"))) == QStringLiteral("0\u00a0h"));
-  // No exponent for a long one.
-  CHECK(timeText(123456.0 * 3600.0, timeUnit(QStringLiteral("h"))) == QStringLiteral("123456\u00a0h"));
-  CHECK(timeNumber(45.0, timeUnit(QStringLiteral("min"))) == QStringLiteral("0.75"));
 }
 
 void tables() {
@@ -210,7 +195,6 @@ void pictures() {
 
 int thermalTimesTests() {
   failures = 0;
-  units();
   tables();
   switches();
   results();

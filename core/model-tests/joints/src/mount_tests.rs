@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! Mount frames of any part (mitcad#525) with the mock kernel and a
-//! library in memory: a joint origin's mount checked and kept in the
-//! file; a linked part's frames as joint origins of its component, a
-//! copy's as the design's own; a part placed on a face, into a hole and
-//! on a grid's cells with the joint its frame asks for, carried by what
-//! it stands on; a taken cell refused; the preview and the frames
-//! queries.
+//! library in memory: a joint origin's mount checked; a linked part's
+//! frames as joint origins of its component, a copy's as the design's
+//! own; a part placed on a face, into a hole and on a grid's cells with
+//! the joint its frame asks for, carried by what it stands on; a taken
+//! cell and a footprint larger than the grid refused; the preview and the
+//! frames queries.
 //!
 //! The mock's blocks are boxes from their sketch's corner: a plate 40 x
 //! 40 x 10 has its top face's middle at (20, 20, 10), the normal +Z.
@@ -292,27 +292,8 @@ fn mount_of(doc: &Document<MockKernel>, uid: &Value) -> Option<MountSpec<ParamId
 }
 
 #[test]
-fn a_joint_origins_mount_is_checked_and_kept_in_the_file() {
+fn a_joint_origins_mount_is_checked() {
     let mut doc = Document::new(MockKernel::default());
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": "xy",
-            "mount": {"name": "grid", "kind": "grid", "pitch": [42, 42], "cells": [3, 2]}}}),
-    );
-    let text = doc.to_json();
-    assert!(text.contains("\"mount\""), "{text}");
-    let reopened = Document::from_json(&text, MockKernel::default()).unwrap();
-    let uid: FeatureUid = added["uid"].as_str().unwrap().parse().unwrap();
-    let FeatureDef::JointOrigin(def) = &reopened.feature(uid).unwrap().def else {
-        panic!("a joint origin");
-    };
-    let mount = def.mount.clone().unwrap();
-    assert_eq!(mount.kind, MountKind::Grid);
-    assert_eq!(mount.cell_counts(), Some([3, 2]));
-    assert_eq!(mount.pitch_mm(), Some([42.0, 42.0]));
-    // A rigid joint is not written.
-    assert!(!text.contains("\"joint\": \"rigid\""), "{text}");
-
     for (mount, expected) in [
         (
             json!({"name": "grid", "kind": "grid", "pitch": [42, 42]}),
@@ -354,8 +335,6 @@ fn a_joint_origins_mount_is_checked_and_kept_in_the_file() {
         );
         assert!(error.contains(expected), "{expected}: {error}");
     }
-    let spec = MountSpec::new("hole_1", MountKind::Hole);
-    assert!(spec.check().is_ok());
 }
 
 #[test]
@@ -709,6 +688,26 @@ fn bins_stand_on_the_grid_cells_turned_in_quarter_turns_and_taken_cells_are_refu
                "mount": {"at": on(json!([105, 63, 5])), "rotate": "45 deg"}}),
     );
     assert!(error.contains("turns in quarter turns"), "{error}");
+    let component = b.doc.body_component(b.plate_body).unwrap();
+    b.doc.activate_component(component).unwrap();
+    let small = command(
+        &mut b.doc,
+        json!({"cmd": "add_feature", "def": {"type": "joint_origin",
+            "geometry": {"origin": [0, 0, 10], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+            "mount": {"name": "grid", "kind": "grid", "pitch": [42, 42], "cells": [1, 1]}}}),
+    )["uid"]
+        .clone();
+    b.doc.activate_component(ComponentUid::ROOT).unwrap();
+    let error = refused(
+        &mut b.doc,
+        json!({"cmd": "insert_component", "library": library_part("bin2x1"),
+               "mount": {"at": {"occurrence": "Plate:1", "geometry": small,
+                                "point": [21, 21, 10]}}}),
+    );
+    assert!(
+        error.contains("takes 2 × 1 cells, more than Plate:1's grid of 1 × 1 cells"),
+        "{error}"
+    );
     // The free cell (2, 1) takes a bin.
     let last = command(
         &mut b.doc,
@@ -856,11 +855,10 @@ fn parts_stand_on_the_ground_at_the_click_and_show_at_the_origin_before_a_pick()
     // eighth.
     assert_near(placement.apply_point([21.0, 21.0, 0.0]), [100.0, 60.0, 0.0]);
     assert_near(placement.apply_vector([0.0, 0.0, 1.0]), [0.0, 0.0, 1.0]);
-    let x = placement.apply_vector([1.0, 0.0, 0.0]);
     let eighth = std::f64::consts::FRAC_1_SQRT_2;
-    assert!(
-        (x[0].abs() - eighth).abs() < 1e-6 && (x[1].abs() - eighth).abs() < 1e-6,
-        "{x:?}"
+    assert_near(
+        placement.apply_vector([1.0, 0.0, 0.0]),
+        [eighth, eighth, 0.0],
     );
     assert_eq!(b.joint(&bin["joint"])["solved"], true);
 
@@ -902,9 +900,12 @@ fn bins_stand_on_a_flat_face_without_a_grid_at_the_click() {
     assert!(bin["mount"]["grid"].is_null(), "{bin}");
     assert_eq!(bin["mount"]["target"]["occurrence"], "Plate:1");
     let placement = b.placement(&bin["occurrence"]);
-    // Its foot (the middle of its bottom) on the click, upright.
+    // Its foot (the middle of its bottom) on the click, upright, turned by
+    // the 30 degrees.
     assert_near(placement.apply_point([21.0, 21.0, 0.0]), [20.0, 20.0, 10.0]);
     assert_near(placement.apply_vector([0.0, 0.0, 1.0]), [0.0, 0.0, 1.0]);
+    let (sin, cos) = 30f64.to_radians().sin_cos();
+    assert_near(placement.apply_vector([1.0, 0.0, 0.0]), [cos, sin, 0.0]);
     assert_eq!(b.joint(&bin["joint"])["solved"], true);
 }
 

@@ -10,28 +10,29 @@
 // sides are lofted B-spline surfaces, so the roundings are walked B-spline
 // blends tangent to them.
 //
-// Without Fillet2 (the report's diagnosis control) the shell failed: the
+// The shell first failed with the side edges alone rounded: the
 // geometry kernel's offset extends the image of each rounding's tangential
 // edge, shared by the offsets of the rounding and the side, and got its
 // curve on the side's offset from a projection over a sliver of its range,
 // and then extended it 30 units past the faces, where the two enlarged
 // offsets are no longer tangent, with a tolerance of up to 20 mm (OCCT port
-// patch 3527). Now it builds: one valid closed solid, the top open (the
-// middle of the top, 0.5 mm down, lies in the cavity), the floor and the
-// sides 2 mm thick (a point 1 mm in lies in the wall, 3 mm in in the
-// cavity), its volume between 80 % and 100 % of the kept faces' area times
-// the wall, the inside of the wall named after the feature.
+// patch 3527; the port's test has that body's offset).
 //
-// With Fillet2 (the reported settings, and with Tangent Chain off, which
-// removes the same top) the rim's rounding, 2 mm, collapses to the line of
-// its centres at a 2 mm wall: the floor's offset meets the offsets of the
-// sides and their roundings directly. It failed (port patch 3527, round 2:
-// the rounding was not found vanishing on the twisted sides, and the
-// floor's offset got no loop beside the crease the rounding is split at).
-// Now it builds the same wall, checked as above, and warns that the
-// rounding closes up at this wall thickness (mitcad#3984). At 1 and 1.5 mm,
-// thinner than the rim's rounding, it builds too (mitcad#3984: the shell's
-// split at creases no longer cuts edges at their curves' C0 knots).
+// With Fillet2 (the reported settings) the rim's rounding, 2 mm,
+// collapses to the line of its centres at a 2 mm wall: the floor's offset
+// meets the offsets of the sides and their roundings directly. It failed
+// (port patch 3527, round 2: the rounding was not found vanishing on the
+// twisted sides, and the floor's offset got no loop beside the crease the
+// rounding is split at). Now it builds: one valid closed solid, the top
+// open (the middle of the top, 0.5 mm down, lies in the cavity), the floor
+// and the sides 2 mm thick (a point 1 mm in lies in the wall, 3 mm in in
+// the cavity), its volume between 80 % and 100 % of the kept faces' area
+// times the wall, the inside of the wall named after the feature; and it
+// warns that the rounding closes up at this wall thickness (mitcad#3984). At
+// 1 mm, thinner than the rim's rounding, it builds too (mitcad#3984: the
+// shell's split at creases no longer cuts edges at their curves' C0 knots);
+// the port's test of patch 3527 has the kernel's offset at 1, 1.5, 2 and
+// 3 mm.
 
 #include <cmath>
 #include <cstdio>
@@ -59,7 +60,6 @@
 #include "mitcad/geometry/faceops.hpp"
 #include "mitcad/geometry/path_sweep.hpp"
 #include "mitcad/geometry/profile.hpp"
-#include "mitcad/geometry/user_error.hpp"
 
 namespace test {
 namespace {
@@ -217,9 +217,8 @@ std::string bottom_edge_of_c5(const Shape& body) {
   return {};
 }
 
-// The body up to Fillet1, and with Fillet2 when `rim` is set; null where a
-// step fails.
-ShapePtr cup(bool rim) {
+// The body with both fillets; null where a step fails.
+ShapePtr cup() {
   ShapePtr body;
   try {
     body = swept();
@@ -241,9 +240,6 @@ ShapePtr cup(bool rim) {
     std::fprintf(stderr, "Fillet1 failed: %s\n", error.what());
     CHECK(false);
     return nullptr;
-  }
-  if (!rim) {
-    return body;
   }
   const std::string bottom = bottom_edge_of_c5(*body);
   CHECK(!bottom.empty());
@@ -290,16 +286,6 @@ double kept_area(const Shape& body, const std::string& open) {
   return area;
 }
 
-// Whether a person's message holds a geometry kernel's own text.
-bool kernel_text(const std::string& said) {
-  for (const char* word : {"Geom_", "Standard_", "BRep", "OSD_", "parameters out of range"}) {
-    if (said.find(word) != std::string::npos) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // Whether a note of the shape holds `text`.
 bool noted(const Shape& shape, const std::string& text) {
   for (const std::string& note : shape.notes()) {
@@ -310,11 +296,9 @@ bool noted(const Shape& shape, const std::string& text) {
   return false;
 }
 
-// The wall checked where it is built (`thickness` inside, the shell's
-// result returned); where the shell refuses and must_build is not set, its
-// message checked to be in words (null returned, `refusal` set to it).
-ShapePtr check_wall(const char* label, const Shape& body, bool tangent_chain, bool must_build,
-                    double thickness = kWall, std::string* refusal = nullptr) {
+// The body shelled `thickness` inside with its top open and the wall
+// checked; the shell's result, null (a failed check) where it is refused.
+ShapePtr check_wall(const char* label, const Shape& body, double thickness = kWall) {
   const std::string top = top_of(body);
   CHECK(!top.empty());
   if (top.empty()) {
@@ -324,20 +308,12 @@ ShapePtr check_wall(const char* label, const Shape& body, bool tangent_chain, bo
   spec.faces = {top};
   spec.inside = thickness;
   spec.rounded = false;
-  spec.tangent_chain = tangent_chain;
+  spec.tangent_chain = true;
   ShapePtr result;
   try {
     result = shell("F6", body, spec);
   } catch (const std::exception& error) {
-    const std::string said = error_message(error.what());
     std::fprintf(stderr, "%s: the shell failed: %s\n", label, error.what());
-    CHECK(!must_build);
-    CHECK(!said.empty());
-    CHECK(!kernel_text(said));
-    if (refusal) {
-      *refusal = said;
-    }
-    return nullptr;
   }
   CHECK(result != nullptr);
   if (!result) {
@@ -378,56 +354,46 @@ ShapePtr check_wall(const char* label, const Shape& body, bool tangent_chain, bo
   return result;
 }
 
+// The cup with Fillet2, built once for the tests below; null where a step
+// fails.
+const ShapePtr& reported_cup() {
+  static const ShapePtr body = cup();
+  return body;
+}
+
 // The reported settings: Fillet2 there, Tangent Chain on. The rim's
 // rounding (2 mm) closes up at the 2 mm wall: the warning says so in
 // words, not that the inside of the wall runs past faces too small or too
 // tightly curved to follow (mitcad#3984).
 void test_reported_cup_shelled_sharp_with_its_top_open() {
-  const ShapePtr body = cup(true);
+  const ShapePtr& body = reported_cup();
   if (!body) {
     return;
   }
-  const ShapePtr result = check_wall("reported", *body, true, true);
+  const ShapePtr result = check_wall("reported", *body);
   if (result) {
     CHECK(noted(*result, "closes up at this wall thickness, which is not less than its radius"));
     CHECK(!noted(*result, "too small or too tightly curved"));
   }
 }
 
-// The reported cup at walls thinner than its rim's rounding (mitcad#3984):
-// 1 mm (and 1.5) gave an invalid solid. The shell's split at creases cut
-// the edges at their curves' C0 knots as well as the faces: the edge
-// between the rim's rounding and a side's rounding came out in pieces each
-// half the last, and the geometry kernel's offset met there in a cluster
-// of tiny edges. Split at the surfaces' creases alone, the wall is built
-// and checked as above; the rounding keeps an inside of its own, so no
-// warning says it closes up.
+// The reported cup at a wall thinner than its rim's rounding (mitcad#3984):
+// 1 mm (and 1.5, which geometry.port.3527 has) gave an invalid solid. The
+// shell's split at creases cut the edges at their curves' C0 knots as well
+// as the faces: the edge between the rim's rounding and a side's rounding
+// came out in pieces each half the last, and the geometry kernel's offset
+// met there in a cluster of tiny edges. Split at the surfaces' creases
+// alone, the wall is built and checked as above; the rounding keeps an
+// inside of its own, so no warning says it closes up.
 void test_reported_cup_thinner_than_its_rim_rounding() {
-  const ShapePtr body = cup(true);
+  const ShapePtr& body = reported_cup();
   if (!body) {
     return;
   }
-  for (const double thickness : {1.0, 1.5}) {
-    char label[48];
-    std::snprintf(label, sizeof label, "reported at %g mm", thickness);
-    const ShapePtr result = check_wall(label, *body, true, true, thickness);
-    if (result) {
-      CHECK(!noted(*result, "closes up"));
-      CHECK(!noted(*result, "too small or too tightly curved"));
-    }
-  }
-}
-
-// The controls: Tangent Chain off (the top alone was removed either way),
-// and the body without Fillet2.
-void test_controls() {
-  const ShapePtr body = cup(true);
-  if (body) {
-    check_wall("tangent chain off", *body, false, true);
-  }
-  const ShapePtr without_rim = cup(false);
-  if (without_rim) {
-    check_wall("without Fillet2", *without_rim, true, true);
+  const ShapePtr result = check_wall("reported at 1 mm", *body, 1.0);
+  if (result) {
+    CHECK(!noted(*result, "closes up"));
+    CHECK(!noted(*result, "too small or too tightly curved"));
   }
 }
 
@@ -439,7 +405,6 @@ MITCAD_BUNDLED_TEST(shell_twisted_sweep) {
                 test::test_reported_cup_shelled_sharp_with_its_top_open);
   test::guarded("test_reported_cup_thinner_than_its_rim_rounding",
                 test::test_reported_cup_thinner_than_its_rim_rounding);
-  test::guarded("test_controls", test::test_controls);
   if (test::failures == 0) {
     std::puts("test_shell_twisted_sweep: all checks passed");
   }

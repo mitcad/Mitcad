@@ -82,14 +82,12 @@ expect-widget-property startAddName text 'Bench'
 expect-widget-property startAddCreate text 'Publish'
 expect-widget-property startAddLicense currentData 'CC-BY-4.0'
 expect-widget-property startAddCategory currentData 'Mechanical'
-screenshot ${MITCAD_CLOUD_SHOTS}/publish-design.png
 
 # 3. Its tags; Enter in them keeps the card open and publishes nothing
 #    (owner 26.11.2026); then Publish.
 focus-widget startAddTags
 type 'outdoor, slatted seat'
 wait-idle
-sleep 500
 mark
 key Return
 wait-log '^Start page add card: Enter in Tags kept the card open$' 10
@@ -122,7 +120,6 @@ wait-log '^Cloud: published Bench as Bench, licence CC-BY-4.0$' 30
 wait-log '^Cloud: Bench in the gallery as p[0-9]+$' 30
 wait-log '^Cloud band: A copy of .Bench. is published in the Community gallery as a project of its own, kept in My public projects[.] \[View on the Web, Dismiss\]$' 60
 wait-log '^Cloud band Dismiss at ' 30
-screenshot ${MITCAD_CLOUD_SHOTS}/published-design.png
 mark
 click-logged '^Cloud band Dismiss at '
 wait-log '^Cloud band: clicked Dismiss$'

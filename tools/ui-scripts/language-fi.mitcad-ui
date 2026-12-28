@@ -14,15 +14,15 @@
 #      is found by the two words of its Finnish name in either order
 #      (mitcad#1682);
 #   6. after Center Rectangle has run, "keskipiste" in the sketch selects
-#      it: among equal matches the commands run last come first
-#      (mitcad#1690).
+#      the Midpoint constraint, whose whole name it is: a whole-name match
+#      stays ahead of the command run last.
 # Run by tools/ui-language-test.sh (Linux) and
 # tools/ui-windows-language-test.ps1 (Windows).
 expect-ever '^Language: fi [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels Aloitus Solidi Pinta Verkko Levyosat Kokoonpano Rakenna Staattinen Ominaisvärähtely Nurjahdus Lämpö Lämpöjännitys Epälineaarinen Väsyminen Topologia 'Tulosteen lujuus' Aerodynamiikka Potkuri Pumppu Ilmavirtaus 3D-tulostus Laser CNC Hallinta
+expect-ribbon-labels Aloitus Solidi Pinta Verkko Levyosat Kokoonpano Rakenna Staattinen Ominaisvärähtely Nurjahdus Lämpö Lämpöjännitys Epälineaarinen Väsyminen Pudotuskoe Värähtely Topologia 'Tulosteen lujuus' tr:Aircraft Potkuri Pumppu 'Ulkoinen virtaus' 3D-tulostus Laser CNC Hallinta
 
 # 2. The English name in the command search.
 command tools.search

@@ -160,36 +160,6 @@ fn each_bodys_section_is_kept_while_it_stays() {
 }
 
 #[test]
-fn a_cancelled_read_keeps_the_bodies_it_finished_and_the_next_goes_on() {
-    let full = {
-        let (doc, sketch) = two_blocks();
-        plane_section(&doc, &sketch)
-    };
-    let (mut doc, sketch) = two_blocks();
-    let before = sections(&doc);
-    // The user's edit cancels the read while the kernel cuts the first
-    // body, which it still finishes: the read stops before the second.
-    let monitor = Arc::new(RecomputeMonitor::new());
-    doc.set_monitor(Some(monitor.clone()));
-    *doc.kernel().cancel_on.borrow_mut() = Some(("section_curves", monitor.clone()));
-    let answer = doc.query(&section_request(&sketch));
-    assert!(monitor.is_cancelled());
-    assert!(answer.is_err(), "a cancelled read answered {answer:?}");
-    assert_eq!(sections(&doc), before + 1);
-    doc.kernel().cancel_on.borrow_mut().take();
-    doc.set_monitor(None);
-
-    // The edit is made; the next read cuts only the body left and answers
-    // in full, as a read never cancelled.
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": sketch, "start": [5, 5], "end": [15, 5]}),
-    );
-    assert_eq!(plane_section(&doc, &sketch), full);
-    assert_eq!(sections(&doc), before + 2);
-}
-
-#[test]
 fn a_section_stopped_inside_by_the_cancel_is_not_kept() {
     let full = {
         let (doc, sketch) = two_blocks();

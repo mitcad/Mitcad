@@ -28,7 +28,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 # The test's files stay in the git-ignored build folder.
-work=$root/build/ui-cube-body
+work=$root/build/ui-cube-body${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 trap 'ui_cleanup' EXIT
 # The driver's pacing (mitcad#6429): a 10 ms tick and a 60 ms settle after an
@@ -40,6 +40,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/cube-body.mitcad-ui
 ui_start_display
 
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   echo "=== $chrome"
   ui_start_app --ui=qt --no-mcp --chrome="$chrome"
   for _ in $(seq 1 1500); do

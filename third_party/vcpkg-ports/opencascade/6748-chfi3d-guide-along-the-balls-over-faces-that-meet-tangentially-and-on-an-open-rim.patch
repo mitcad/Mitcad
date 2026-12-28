@@ -1,0 +1,1187 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the guide along the balls' centres (patch 6599) also where a side of
+the rim is more than one face, and along an open rim (mitcad#6748).
+
+The case: patch 6599's round bar of radius 10, cut off by a plane tilted by 60
+degrees. With its side made of two half cylinders the rounding of the rim
+failed with 2, 4 and 8; halved by a plane through its axis, that of its one
+open edge stopped part of the way with 8. The ball fits all along both, as
+along the rim of the bar of one face.
+
+The cause is 6599's: at the rim's sharp tip its own normal planes turn back
+past the ball. The guide of 6599 needed one closed rim between the same two
+faces all round.
+
+- ugNextFace, ugCross (new): a contact that leaves its face goes on to the
+  face that continues it tangentially there, across an edge or at a vertex.
+  Where another face of the rim meets it at an angle the ball is not followed;
+  where no face goes on, its surface is, as before.
+- ugRollOn, ugRollAlong (6599's ugRollRound, ugRimSides): the ball rolled once
+  round a closed rim, or from end to end of an open one and on past its ends
+  until both contacts have left the faces. A first ball whose contact lies past
+  its face is grown from the edge, its contacts going on from face to face.
+- ChFi3d_GuideRoundRim: an open rim's guide is the curve through the centres
+  from end to end and beyond, straight on where the ball does not roll on.
+  Only the guide of a whole rim, no analytic piece before or after it.
+- ChFi3d_ContactsRunRoundRim: the same rolling decides for a closed chain of
+  more faces whether it is split at folds.
+
+The ball, its radius and the tolerances are unchanged: the guide only says
+which ball each section is.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6748.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index f550d34..2af37c5 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -889,20 +889,23 @@ void ChFi3d_UnfoldGuide(const occ::handle<ChFiDS_ElSpine>& HES,
+                         const ChFiDS_Map&                  EFMap,
+                         const double                       Tol);
+ 
+-//! The guide HES of a constant-radius rounding's walk round a whole closed
+-//! rim between two faces, where the rim's normal planes turn back past the
+-//! balls' contacts (the sharp tip of a round bar's slanted end, mitcad#6599),
+-//! becomes the closed curve of the balls' centres, traced once round the rim.
+-//! Only where neither contact runs back on its face
+-//! (ChFi3d_ContactsRunRoundRim); other guides are left as they are.
++//! The guide HES of a constant-radius rounding's walk along a whole rim,
++//! where the rim's normal planes turn back past the balls' contacts (the
++//! sharp tip of a round bar's slanted end, mitcad#6599), becomes the curve of
++//! the balls' centres: of a closed rim the closed one, traced once round it,
++//! of an open rim the one from end to end and on past its ends as far as the
++//! guide ran. A side of the rim may be more than one face: the ball rolls on
++//! from each to the one that goes on tangentially (mitcad#6748). Only where
++//! neither contact runs back on its face (ChFi3d_ContactsRunRoundRim); other
++//! guides are left as they are.
+ void ChFi3d_GuideRoundRim(const occ::handle<ChFiDS_ElSpine>& HES,
+                           const occ::handle<ChFiDS_Spine>&   Spine,
+                           const ChFiDS_Map&                  EFMap,
+                           const double                       Tol);
+ 
+ //! Whether the ball of a constant-radius rounding rolls once round the
+-//! closed rim Spine between two faces with both its contacts running on all
+-//! along: traced on the faces' surfaces, not read from the edge's bend and
++//! closed rim Spine with both its contacts running on all along, from face to
++//! face where they go on tangentially (mitcad#6748): traced on the faces' surfaces, not read from the edge's bend and
+ //! angle at each point (ChFi3d_FoldRatio), which stand for the ball only
+ //! where the angle stays the same along the edge (mitcad#6599). False also
+ //! where it cannot be traced.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 8e9acd0..1fbb752 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -31782,8 +31782,8 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+     // (A guide the balls' contacts lie beyond the turn of: the walk's own,
+     // ChFi3d_UnfoldGuide.)
+     ChFi3d_UnfoldGuide(ILES.Value(), Spine, myDS->DS(), myEFMap, tolesp);
+-    // (The same for a whole closed rim: the balls' centres round it,
+-    // mitcad#6599.)
++    // (The same for a whole rim: the balls' centres round a closed one,
++    // mitcad#6599, or along an open one, mitcad#6748.)
+     ChFi3d_GuideRoundRim(ILES.Value(), Spine, myEFMap, tolesp);
+     // (A guide that bends faster than the balls move where the stripe's
+     // contacts looped, the stripe computed again: ChFi3d_EaseGuideAtFolds,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Guide.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Guide.cxx
+index 448b9f9..af650fb 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Guide.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Guide.cxx
+@@ -31,10 +31,14 @@
+ // off by a plane tilted by 60 degrees is an ellipse whose radius of curvature
+ // at its sharp tip is half the bar's, and the ball lies 3.7 radii from the
+ // edge there (mitcad#6599). Its guide is the balls' centres themselves, traced
+-// once round the rim (ChFi3d_GuideRoundRim).
++// once round the rim (ChFi3d_GuideRoundRim). An open rim's is traced from end
++// to end and on past its ends; where a side of a rim is more than one face,
++// the ball rolls on from each to the one that goes on tangentially
++// (mitcad#6748).
+ 
+ #include <ChFi3d_Builder_0.hxx>
+ 
++#include <BRepTopAdaptor_FClass2d.hxx>
+ #include <BRepAdaptor_Surface.hxx>
+ #include <BRep_Tool.hxx>
+ #include <ChFiDS_ElSpine.hxx>
+@@ -51,11 +55,15 @@
+ #include <NCollection_Array1.hxx>
+ #include <NCollection_List.hxx>
+ #include <NCollection_Map.hxx>
++#include <BSplCLib.hxx>
++#include <GeomAPI_ProjectPointOnCurve.hxx>
++#include <Precision.hxx>
+ #include <Standard_ErrorHandler.hxx>
+ #include <Standard_Failure.hxx>
+ #include <math_Gauss.hxx>
+ #include <math_Matrix.hxx>
+ #include <math_Vector.hxx>
++#include <TopExp_Explorer.hxx>
+ #include <TopOpeBRepDS_DataStructure.hxx>
+ #include <TopOpeBRepDS_Surface.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+@@ -70,6 +78,9 @@
+ #include <cmath>
+ #include <cstdio>
+ #include <cstdlib>
++#include <functional>
++#include <memory>
++#include <utility>
+ #include <vector>
+ 
+ namespace
+@@ -398,26 +409,66 @@ void ChFi3d_UnfoldGuide(const occ::handle<ChFiDS_ElSpine>& HES,
+ }
+ 
+ //=======================================================================
+-// The ball of a constant rounding traced round a closed rim between two
+-// faces (mitcad#6599).
++// The ball of a constant rounding traced along a rim: once round a closed
++// one (mitcad#6599), from end to end of an open one, and from face to face
++// where a side of the rim is more than one face (mitcad#6748).
+ //=======================================================================
+ namespace
+ {
+ 
+-//! One of the two faces: its surface, not bounded to the face, and which way
+-//! its normal points out of the solid.
+-struct ugSide
++//! A face a contact runs on: its surface, not bounded to the face, which way
++//! its normal points out of the solid and what tells whether a point lies in
++//! the face.
++struct ugFace
+ {
+-  BRepAdaptor_Surface S;
+-  double              Out = 1.;
++  TopoDS_Face                              F;
++  BRepAdaptor_Surface                      S;
++  double                                   Out = 1.;
++  std::unique_ptr<BRepTopAdaptor_FClass2d> Class;
+ };
+ 
+-//! A ball touching both faces: the contacts' parameters X (u, v on the first
+-//! face, u, v on the second), its centre C, the contacts P, the faces' normals
+-//! N there out of the solid and the way T its centre moves.
++//! The faces the contacts have come to, the shape's edges with their faces,
++//! and the rim's own faces.
++struct ugFaces
++{
++  ugFaces(const ChFiDS_Map& theEFMap, const double theTol)
++      : EFMap(theEFMap),
++        Tol(theTol)
++  {
++  }
++
++  int Index(const TopoDS_Face& F)
++  {
++    for (size_t i = 0; i < All.size(); i++)
++    {
++      if (All[i]->F.IsSame(F))
++      {
++        return int(i);
++      }
++    }
++    std::unique_ptr<ugFace> aNew(new ugFace());
++    aNew->F = F;
++    aNew->S.Initialize(F, false);
++    aNew->Out = F.Orientation() == TopAbs_REVERSED ? -1. : 1.;
++    aNew->Class.reset(new BRepTopAdaptor_FClass2d(F, Precision::PConfusion()));
++    All.push_back(std::move(aNew));
++    return int(All.size()) - 1;
++  }
++
++  const ChFiDS_Map&                                      EFMap;
++  double                                                 Tol;
++  std::vector<std::unique_ptr<ugFace>>                   All;
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> Rim;
++};
++
++//! A ball touching both sides: the faces its contacts lie on (At, of
++//! ugFaces), the contacts' parameters X (u, v on the first side's face, u, v
++//! on the second's), its centre C, the contacts P, the faces' normals N there
++//! out of the solid and the way T its centre moves.
+ struct ugBall
+ {
+-  double X[4] = {0., 0., 0., 0.};
++  int    At[2] = {0, 0};
++  double X[4]  = {0., 0., 0., 0.};
+   gp_Pnt C;
+   gp_Pnt P[2];
+   gp_Vec N[2];
+@@ -426,14 +477,18 @@ struct ugBall
+   gp_Pnt Mid() const { return gp_Pnt((P[0].XYZ() + P[1].XYZ()) / 2.); }
+ };
+ 
+-//! The balls round the rim, the last one the first again; At: how far along
+-//! the centres' curve each lies.
++//! The balls along the rim; At: how far along the centres' curve each lies.
++//! Round a closed rim the last one is the first again. Along an open one
++//! those between Start and End, the places whose planes pass the rim's ends,
++//! are the rim's, the others lie past its ends.
+ struct ugRoll
+ {
+   std::vector<ugBall> Balls;
+   std::vector<double> At;
+   double              Bend   = 0.;   //!< the centres' largest curvature
+-  bool                RunsOn = true; //!< neither contact runs back
++  bool                RunsOn = true; //!< neither contact runs back along the rim
++  double              Start  = 0.;
++  double              End    = 0.;
+ };
+ 
+ //! The parameter brought into its range on a surface closed but not
+@@ -443,13 +498,48 @@ double ugInRange(const double x, const double f, const double l, const bool Clos
+   return Closed && !Periodic && l > f ? ElCLib::InPeriod(x, f, l) : x;
+ }
+ 
+-//! The point at Out * H along the normal from the side's surface at (u, v)
+-//! and its derivatives, the contact P, the normal N there and how fast the
+-//! contact moves with u and v (Su, Sv).
+-bool ugOffset(const ugSide& Side, const double U, const double V, const double H, gp_Pnt& C, gp_Vec& Cu, gp_Vec& Cv,
++//! The parameters of B's contact on side k, in the surface's range.
++gp_Pnt2d ugParameters(const ugFaces& Faces, const ugBall& B, const int k)
++{
++  const BRepAdaptor_Surface& S = Faces.All[B.At[k]]->S;
++  return gp_Pnt2d(ugInRange(B.X[2 * k], S.FirstUParameter(), S.LastUParameter(), S.IsUClosed(), S.IsUPeriodic()),
++                  ugInRange(B.X[2 * k + 1], S.FirstVParameter(), S.LastVParameter(), S.IsVClosed(), S.IsVPeriodic()));
++}
++
++//! Whether B's contact on side k lies outside its face.
++bool ugOutside(const ugFaces& Faces, const ugBall& B, const int k)
++{
++  return Faces.All[B.At[k]]->Class->Perform(ugParameters(Faces, B, k)) == TopAbs_OUT;
++}
++
++//! Whether B's contact on side k lies beyond the end of a surface that has
++//! one (a spline's), where its continuation means nothing.
++bool ugPastSurface(const ugFaces& Faces, const ugBall& B, const int k)
++{
++  const BRepAdaptor_Surface& S = Faces.All[B.At[k]]->S;
++  switch (S.GetType())
++  {
++    case GeomAbs_Plane:
++    case GeomAbs_Cylinder:
++    case GeomAbs_Cone:
++    case GeomAbs_Sphere:
++    case GeomAbs_Torus:
++      return false;
++    default:
++      break;
++  }
++  const gp_Pnt2d uv = ugParameters(Faces, B, k);
++  return (!S.IsUPeriodic() && (uv.X() < S.FirstUParameter() || uv.X() > S.LastUParameter()))
++         || (!S.IsVPeriodic() && (uv.Y() < S.FirstVParameter() || uv.Y() > S.LastVParameter()));
++}
++
++//! The point H along the normal out of the solid from the face's surface at
++//! (U, V) and its derivatives, the contact P, the normal N there and how fast
++//! the contact moves with u and v (Su, Sv).
++bool ugOffset(const ugFace& Face, const double U, const double V, const double H, gp_Pnt& C, gp_Vec& Cu, gp_Vec& Cv,
+               gp_Pnt& P, gp_Vec& N, double& Su, double& Sv)
+ {
+-  const BRepAdaptor_Surface& S = Side.S;
++  const BRepAdaptor_Surface& S = Face.S;
+   const double u = ugInRange(U, S.FirstUParameter(), S.LastUParameter(), S.IsUClosed(), S.IsUPeriodic());
+   const double v = ugInRange(V, S.FirstVParameter(), S.LastVParameter(), S.IsVClosed(), S.IsVPeriodic());
+   gp_Vec       du, dv, duu, dvv, duv;
+@@ -467,19 +557,19 @@ bool ugOffset(const ugSide& Side, const double U, const double V, const double H
+   const gp_Vec nv = duv.Crossed(dv) + du.Crossed(dvv);
+   const gp_Vec Nu = (nu - N * N.Dot(nu)) / n;
+   const gp_Vec Nv = (nv - N * N.Dot(nv)) / n;
+-  C               = P.Translated(N * (Side.Out * H));
+-  Cu              = du + Nu * (Side.Out * H);
+-  Cv              = dv + Nv * (Side.Out * H);
+-  N *= Side.Out;
++  C               = P.Translated(N * (Face.Out * H));
++  Cu              = du + Nu * (Face.Out * H);
++  Cv              = dv + Nv * (Face.Out * H);
++  N *= Face.Out;
+   return true;
+ }
+ 
+ //! The ball whose centre lies H (the radius, negative inside the solid) from
+-//! both surfaces along their normals and in the plane through O across T,
+-//! from B's contacts on (Newton). Its T runs with the plane's. Free: the
+-//! ball nearest to B's contacts, in whatever plane (each step the one that
+-//! moves the contacts least).
+-bool ugSolve(const ugSide Side[2], const double H, const gp_Pnt& O, const gp_Vec& T, ugBall& B, const bool Free = false)
++//! the surfaces of both its faces along their normals and in the plane
++//! through O across T, from B's contacts on (Newton). Its T runs with the
++//! plane's. Free: the ball nearest to B's contacts, in whatever plane (each
++//! step the one that moves the contacts least).
++bool ugSolve(const ugFaces& Faces, const double H, const gp_Pnt& O, const gp_Vec& T, ugBall& B, const bool Free = false)
+ {
+   const double tol = 1.e-9 * std::max(1., std::abs(H));
+   for (int it = 0; it < 30; it++)
+@@ -489,8 +579,8 @@ bool ugSolve(const ugSide Side[2], const double H, const gp_Pnt& O, const gp_Vec
+     double aSpeed[4] = {1., 1., 1., 1.};
+     for (int k = 0; k < 2; k++)
+     {
+-      if (!ugOffset(Side[k], B.X[2 * k], B.X[2 * k + 1], H, C[k], Cu[k], Cv[k], B.P[k], B.N[k], aSpeed[2 * k],
+-                    aSpeed[2 * k + 1]))
++      if (!ugOffset(*Faces.All[B.At[k]], B.X[2 * k], B.X[2 * k + 1], H, C[k], Cu[k], Cv[k], B.P[k], B.N[k],
++                    aSpeed[2 * k], aSpeed[2 * k + 1]))
+       {
+         return false;
+       }
+@@ -565,56 +655,150 @@ bool ugSolve(const ugSide Side[2], const double H, const gp_Pnt& O, const gp_Vec
+   return false;
+ }
+ 
+-//! The two faces of the rim, the same two along every edge of the spine;
+-//! false where they are not. The normals' sense is the faces' orientation.
+-bool ugRimSides(const occ::handle<ChFiDS_Spine>& Spine, const ChFiDS_Map& EFMap, TopoDS_Face F[2], ugSide Side[2])
++//! The ball a step x on, solved from the contacts it is given with.
++using ugStep = std::function<bool(const double x, ugBall& B)>;
++
++//! The contact of B (the ball at step x) on side k has just left its face:
++//! the ball on the face that goes on tangentially there, in B; aMore: a
++//! step's length. 1 where there is one, 0 where the contact runs off the
++//! faces, -1 where another face of the rim meets this one at an angle there
++//! (the ball does not roll on across it).
++int ugNextFace(ugFaces& Faces, const ugStep& Step, const double x, const double aMore, const int k, ugBall& B)
+ {
+-  for (int ie = 1; ie <= Spine->NbEdges(); ie++)
++  const gp_Pnt                                           P      = B.P[k];
++  bool                                                   aCrease = false;
++  std::vector<TopoDS_Face>                               aNear(1, Faces.All[B.At[k]]->F);
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aSeen;
++  aSeen.Add(aNear.front());
++  aSeen.Add(Faces.All[B.At[1 - k]]->F);
++  // (The faces across the edges near the contact, and across those of theirs
++  // near it: at a vertex the next face may meet this one only there.)
++  for (size_t i = 0; i < aNear.size(); i++)
+   {
+-    const TopoDS_Edge& E = Spine->Edges(ie);
+-    if (E.IsNull() || !EFMap.Contains(E))
+-    {
+-      return false;
+-    }
+-    TopoDS_Face Fe[2];
+-    int         n = 0;
+-    for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(E)); it.More(); it.Next())
++    for (TopExp_Explorer ex(aNear[i], TopAbs_EDGE); ex.More(); ex.Next())
+     {
+-      const TopoDS_Face Fi = TopoDS::Face(it.Value());
+-      if (n > 0 && Fi.IsSame(Fe[0]))
++      const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++      if (BRep_Tool::Degenerated(E) || !Faces.EFMap.Contains(E))
+       {
+         continue;
+       }
+-      if (n == 2)
++      double                        f = 0., l = 0.;
++      const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(E, f, l);
++      if (aC.IsNull())
+       {
+-        if (Fi.IsSame(Fe[1]))
++        continue;
++      }
++      double                      t     = f;
++      double                      aDist = aC->Value(f).Distance(P);
++      GeomAPI_ProjectPointOnCurve aFoot(P, aC, f, l);
++      if (aC->Value(l).Distance(P) < aDist)
++      {
++        t     = l;
++        aDist = aC->Value(l).Distance(P);
++      }
++      if (aFoot.NbPoints() > 0 && aFoot.LowerDistance() < aDist)
++      {
++        t     = aFoot.LowerDistanceParameter();
++        aDist = aFoot.LowerDistance();
++      }
++      if (aDist > 10. * Faces.Tol + BRep_Tool::Tolerance(E))
++      {
++        continue;
++      }
++      for (NCollection_List<TopoDS_Shape>::Iterator it(Faces.EFMap(E)); it.More(); it.Next())
++      {
++        const TopoDS_Face G = TopoDS::Face(it.Value());
++        if (!aSeen.Add(G))
+         {
+           continue;
+         }
+-        return false;
++        aNear.push_back(G);
++        double                          f2 = 0., l2 = 0.;
++        const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(E, G, f2, l2);
++        if (aPC.IsNull())
++        {
++          continue;
++        }
++        const gp_Pnt2d uv    = aPC->Value(t);
++        ugBall         aNext = B;
++        aNext.At[k]          = Faces.Index(G);
++        aNext.X[2 * k]       = uv.X();
++        aNext.X[2 * k + 1]   = uv.Y();
++        // (Tangentially as the chain of the rim's edges is taken: within a
++        // hundredth of a radian.)
++        if (!Step(x, aNext) || aNext.N[k].Angle(B.N[k]) > 0.01
++            || aNext.P[k].Distance(P) > 20. * Faces.Tol + BRep_Tool::Tolerance(E) + 0.02 * B.C.Distance(P))
++        {
++          aCrease = aCrease || Faces.Rim.Contains(G);
++          continue;
++        }
++        for (const double aShare : {1.e-3, 1.e-2, 0.1, 1.})
++        {
++          ugBall aBeyond = aNext;
++          if (Step(x + aShare * aMore, aBeyond) && !ugOutside(Faces, aBeyond, k))
++          {
++            B = aNext;
++            return 1;
++          }
++        }
+       }
+-      Fe[n++] = Fi;
+     }
+-    if (n != 2)
++  }
++  return aCrease ? -1 : 0;
++}
++
++//! The step from the ball From (at x0) to To (at x): where a contact leaves
++//! its face on the way, To and x become the ball there, on the face that goes
++//! on. Off: the contacts that have run off the faces, their surfaces followed
++//! on. 1 done, 0 where a ball on the way cannot be found, -1 where the ball
++//! does not roll on.
++int ugCross(ugFaces& Faces, const ugStep& Step, const ugBall& From, const double x0, double& x, ugBall& To, bool Off[2])
++{
++  bool aLeaves = false;
++  for (int k = 0; k < 2; k++)
++  {
++    const bool anOut = ugOutside(Faces, To, k);
++    Off[k]           = Off[k] && anOut;
++    aLeaves          = aLeaves || (anOut && !Off[k]);
++  }
++  if (!aLeaves)
++  {
++    return 1;
++  }
++  const double aMore = x - x0;
++  double       lo    = x0;
++  for (int it = 0; it < 60 && x - lo > 0.1 * Faces.Tol; it++)
++  {
++    const double m    = 0.5 * (lo + x);
++    ugBall       aMid = From;
++    if (!Step(m, aMid))
+     {
+-      return false;
++      return 0;
+     }
+-    if (ie == 1)
++    if ((!Off[0] && ugOutside(Faces, aMid, 0)) || (!Off[1] && ugOutside(Faces, aMid, 1)))
+     {
+-      F[0] = Fe[0];
+-      F[1] = Fe[1];
++      x  = m;
++      To = aMid;
+     }
+-    else if (!(Fe[0].IsSame(F[0]) && Fe[1].IsSame(F[1])) && !(Fe[0].IsSame(F[1]) && Fe[1].IsSame(F[0])))
++    else
+     {
+-      return false;
++      lo = m;
+     }
+   }
+   for (int k = 0; k < 2; k++)
+   {
+-    Side[k].S.Initialize(F[k], false);
+-    Side[k].Out = F[k].Orientation() == TopAbs_REVERSED ? -1. : 1.;
++    if (Off[k] || !ugOutside(Faces, To, k))
++    {
++      continue;
++    }
++    const int aNext = ugNextFace(Faces, Step, x, aMore, k, To);
++    if (aNext < 0)
++    {
++      return -1;
++    }
++    Off[k] = aNext == 0;
+   }
+-  return true;
++  return 1;
+ }
+ 
+ //! How far a curve that turns by the angle between A and B over the chord D
+@@ -625,26 +809,186 @@ double ugArc(const double D, const gp_Vec& A, const gp_Vec& B)
+   return a < 1.e-6 ? D : D * (0.5 * a) / std::sin(0.5 * a);
+ }
+ 
+-//! The ball of the constant rounding of the closed rim Spine rolled once
+-//! round it, W0 the spine's parameter of the first one. H: its radius,
++//! How much the ball turns from A to B: its way and its two normals.
++double ugTurn(const ugBall& A, const ugBall& B)
++{
++  return std::max({A.T.Angle(B.T), A.N[0].Angle(B.N[0]), A.N[1].Angle(B.N[1])});
++}
++
++//! The ball rolled from First: once round the closed rim, or along the open
++//! one as First's T runs, from the rim's end at From (First before it, in it
++//! or past it) to the one at To and Past farther, there until both contacts
++//! have run off the faces. False where it cannot be followed; past the end To
++//! it is followed as far as it goes.
++bool ugRollOn(const occ::handle<ChFiDS_Spine>& Spine,
++              ugFaces&                         Faces,
++              const double                     H,
++              const ugBall&                    First,
++              const double                     From,
++              const double                     To,
++              const double                     Past,
++              ugRoll&                          Roll)
++{
++  const bool   aClosed = Spine->IsPeriodic();
++  const double L       = aClosed ? Spine->Period() : Spine->LastParameter(Spine->NbEdges()) - Spine->FirstParameter(1);
++  Roll                 = ugRoll();
++  Roll.Balls.push_back(First);
++  Roll.At.push_back(0.);
++  bool Off[2] = {ugOutside(Faces, First, 0), ugOutside(Faces, First, 1)};
++  // (Along an open rim: the rim's place whose point lies in the ball's plane,
++  // followed on; how far the ends lie before a ball's plane.)
++  const gp_Pnt aG0     = aClosed ? gp_Pnt() : Spine->Value(From);
++  const gp_Pnt aG1     = aClosed ? gp_Pnt() : Spine->Value(To);
++  const auto   aBefore = [](const gp_Pnt& G, const ugBall& B) { return gp_Vec(B.C, G).Dot(B.T); };
++  double       aPlace  = From;
++  bool         aIn     = aClosed || aBefore(aG0, First) <= 0.;
++  bool         aPast   = false;
++  int          aCrossings = 0;
++  double       h          = L / 200.;
++  // From ball to ball along the centres' tangent, each step short enough
++  // that the tangent and the two normals turn by little.
++  while (Roll.Balls.size() < 20000)
++  {
++    const ugBall aFirst = Roll.Balls.front();
++    const ugBall aLast  = Roll.Balls.back();
++    const ugStep aStep  = [&](const double x, ugBall& B) {
++      return ugSolve(Faces, H, aLast.C.Translated(aLast.T * x), aLast.T, B);
++    };
++    ugBall     aNext = aLast;
++    const bool aOk   = aStep(h, aNext);
++    double     aTurn = aOk ? ugTurn(aLast, aNext) : M_PI;
++    double     x     = h;
++    int        aOn   = 0;
++    if (aTurn <= 0.1 && aNext.C.Distance(aLast.C) <= 1.5 * h)
++    {
++      aOn = ugCross(Faces, aStep, aLast, 0., x, aNext, Off);
++      if (x < h && ++aCrossings > 1000)
++      {
++        aOn = -1;
++      }
++    }
++    if (aOn == 0)
++    {
++      h *= 0.5;
++      if (h < 1.e-7 * L)
++      {
++        return aPast;
++      }
++      continue;
++    }
++    if (aOn < 0)
++    {
++      return aPast;
++    }
++    // (Round: past the first ball's plane near it.)
++    const bool aRound = aClosed && Roll.Balls.size() > 8 && gp_Vec(aFirst.C, aLast.C).Dot(aFirst.T) < 0.
++                        && gp_Vec(aFirst.C, aNext.C).Dot(aFirst.T) >= 0. && aNext.C.Distance(aFirst.C) <= 2. * h;
++    if (aRound)
++    {
++      aNext = aLast;
++      if (!ugSolve(Faces, H, aFirst.C, aFirst.T, aNext) || aNext.C.Distance(aFirst.C) > Faces.Tol)
++      {
++        return false;
++      }
++      aNext.C = aFirst.C;
++      aNext.T = aFirst.T;
++    }
++    const double ds = ugArc(aLast.C.Distance(aNext.C), aLast.T, aNext.T);
++    if (aRound && ds < 1.e-6 * h)
++    {
++      Roll.Balls.back() = aNext; // (the last ball lies on the first already)
++      return true;
++    }
++    bool aRunsOn = true;
++    for (int k = 0; k < 2; k++)
++    {
++      aRunsOn = aRunsOn && (x < 1.e-3 * h || gp_Vec(aLast.P[k], aNext.P[k]).Dot(aLast.T + aNext.T) > 0.);
++    }
++    // (Past the rim's end only as far as the ball rolls on as it did.)
++    if (aPast && (!aRunsOn || ugPastSurface(Faces, aNext, 0) || ugPastSurface(Faces, aNext, 1)))
++    {
++      return true;
++    }
++    Roll.RunsOn = Roll.RunsOn && (aRunsOn || !aIn);
++    if (ds > 1.e-3 * h)
++    {
++      Roll.Bend = std::max(Roll.Bend, aLast.T.Angle(aNext.T) / ds);
++    }
++    const double aAt = Roll.At.back();
++    Roll.Balls.push_back(aNext);
++    Roll.At.push_back(aAt + ds);
++    if (aRound)
++    {
++      return true;
++    }
++    // (Where between the two balls the plane of one passes an end of the rim.)
++    const auto aPassed = [&](const gp_Pnt& G) {
++      const double d0 = aBefore(G, aLast), d1 = aBefore(G, aNext);
++      return aAt + (d0 > 0. && d1 < 0. ? ds * d0 / (d0 - d1) : 0.);
++    };
++    if (!aClosed && !aIn && aBefore(aG0, aNext) <= 0.)
++    {
++      aIn        = true;
++      Roll.Start = aPassed(aG0);
++    }
++    if (!aClosed && aIn && !aPast)
++    {
++      const double aSide = To > From ? 1. : -1.;
++      while (aPlace != To && aBefore(Spine->Value(aPlace), aNext) < 0.)
++      {
++        aPlace += aSide * L / 400.;
++        if (aSide * (To - aPlace) <= 0.)
++        {
++          aPlace = To;
++        }
++      }
++      if (aPlace == To && aBefore(aG1, aNext) <= 0.)
++      {
++        aPast    = true;
++        Roll.End = aPassed(aG1);
++      }
++    }
++    // (On until both contacts have run off the faces there, which may be far
++    // past the end where the rim's tip lies between its ends; as far again as
++    // the rim's own way at most.)
++    if (aPast && Roll.At.back() >= Roll.End + Past)
++    {
++      const bool aWhole = Past <= 0. || Roll.At.back() >= Roll.End + Past + (Roll.End - Roll.Start);
++      if (aWhole || (Off[0] && Off[1]))
++      {
++        return true;
++      }
++    }
++    if (aTurn < 0.05)
++    {
++      h = std::min(1.5 * h, L / 50.);
++    }
++  }
++  return aPast;
++}
++
++//! The ball of the constant rounding of the rim Spine rolled along it: once
++//! round a closed one, W0 the spine's parameter of the first ball; from end
++//! to end of an open one and on past its ends by the shares Before and After
++//! of its way between them, or until its contacts have run off the faces there
++//! (as far as it rolls on). H: its radius,
+ //! negative for a convex rim. False where it cannot be followed.
+-bool ugRollRound(const occ::handle<ChFiDS_Spine>& Spine,
+-                 const ChFiDS_Map&                EFMap,
+-                 const double                     Tol,
+-                 ugSide                           Side[2],
++bool ugRollAlong(const occ::handle<ChFiDS_Spine>& Spine,
++                 ugFaces&                         Faces,
++                 const double                     Before,
++                 const double                     After,
+                  double&                          H,
+                  double&                          W0,
+                  ugRoll&                          Roll)
+ {
+   const occ::handle<ChFiDS_FilSpine> fsp = occ::down_cast<ChFiDS_FilSpine>(Spine);
+-  if (fsp.IsNull() || !fsp->IsConstant() || !Spine->IsPeriodic() || !(fsp->Radius() > 0.))
++  if (fsp.IsNull() || !fsp->IsConstant() || !(fsp->Radius() > 0.))
+   {
+     return false;
+   }
+   const double                 R     = fsp->Radius();
+   const ChFiDS_TypeOfConcavity aType = Spine->GetTypeOfConcavity();
+-  TopoDS_Face                  F[2];
+-  if ((aType != ChFiDS_Convex && aType != ChFiDS_Concave) || !ugRimSides(Spine, EFMap, F, Side))
++  if (aType != ChFiDS_Convex && aType != ChFiDS_Concave)
+   {
+     return false;
+   }
+@@ -664,7 +1008,7 @@ bool ugRollRound(const occ::handle<ChFiDS_Spine>& Spine,
+     {
+       const double t = a0 + (a1 - a0) * (0.5 + i) / n;
+       gp_Vec       aOff;
+-      if (!ugMidAt(Spine, EFMap, ie, t, R, S, aOff))
++      if (!ugMidAt(Spine, Faces.EFMap, ie, t, R, S, aOff))
+       {
+         return false;
+       }
+@@ -675,12 +1019,29 @@ bool ugRollRound(const occ::handle<ChFiDS_Spine>& Spine,
+         ie0    = ie;
+       }
+     }
++    for (NCollection_List<TopoDS_Shape>::Iterator it(Faces.EFMap(Spine->Edges(ie))); it.More(); it.Next())
++    {
++      Faces.Rim.Add(it.Value());
++    }
+   }
+   if (ie0 == 0)
+   {
+     return false;
+   }
+-  ugBall aBall;
++  // (The edge's two faces: ugMidAt has found two all along.)
++  std::vector<TopoDS_Face> aSides;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(Faces.EFMap(Spine->Edges(ie0))); it.More(); it.Next())
++  {
++    if (aSides.empty() || !it.Value().IsSame(aSides.front()))
++    {
++      aSides.push_back(TopoDS::Face(it.Value()));
++    }
++  }
++  if (aSides.size() < 2)
++  {
++    return false;
++  }
++  ugBall aOnEdge;
+   gp_Pnt G0;
+   gp_Vec T0;
+   Spine->D1(W0, G0, T0);
+@@ -694,82 +1055,167 @@ bool ugRollRound(const occ::handle<ChFiDS_Spine>& Spine,
+   for (int k = 0; k < 2; k++)
+   {
+     double                          f = 0., l = 0.;
+-    const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(Spine->Edges(ie0), F[k], f, l);
++    const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(Spine->Edges(ie0), aSides[k], f, l);
+     if (aPC.IsNull())
+     {
+       return false;
+     }
+-    const gp_Pnt2d uv  = aPC->Value(std::max(f, std::min(l, u)));
+-    aBall.X[2 * k]     = uv.X();
+-    aBall.X[2 * k + 1] = uv.Y();
++    const gp_Pnt2d uv    = aPC->Value(std::max(f, std::min(l, u)));
++    aOnEdge.At[k]        = Faces.Index(aSides[k]);
++    aOnEdge.X[2 * k]     = uv.X();
++    aOnEdge.X[2 * k + 1] = uv.Y();
+   }
+   // (Near the edge: its centre no farther than the tangent planes' ball and
+   // a radius more.)
+-  if (!ugSolve(Side, H, G0, T0, aBall, true) || aBall.C.Distance(G0) > 2. * (aLeast + 2. * R))
++  const double aReach = 2. * (aLeast + 2. * R);
++  ugBall       aBall  = aOnEdge;
++  bool         aFound = ugSolve(Faces, H, G0, T0, aBall, true) && aBall.C.Distance(G0) <= aReach;
++  // (Where a contact lies past its face's bounds: the ball grown from the
++  // edge, its contacts going on from face to face as they move away from it.)
++  if (!aFound || ugOutside(Faces, aBall, 0) || ugOutside(Faces, aBall, 1))
+   {
+-    return false;
+-  }
+-  Roll.Balls.push_back(aBall);
+-  Roll.At.push_back(0.);
+-  // From ball to ball along the centres' tangent, each step short enough
+-  // that the tangent and the two normals turn by little.
+-  const double L = Spine->Period();
+-  double       h = L / 200.;
+-  while (Roll.Balls.size() < 20000)
+-  {
+-    const ugBall aFirst = Roll.Balls.front();
+-    const ugBall aLast  = Roll.Balls.back();
+-    ugBall       aNext  = aLast;
+-    const bool   aOk    = ugSolve(Side, H, aLast.C.Translated(aLast.T * h), aLast.T, aNext);
+-    const double aTurn  = aOk ? std::max({aLast.T.Angle(aNext.T), aLast.N[0].Angle(aNext.N[0]), aLast.N[1].Angle(aNext.N[1])}) : M_PI;
+-    if (aTurn > 0.1 || aNext.C.Distance(aLast.C) > 1.5 * h)
+-    {
+-      h *= 0.5;
+-      if (h < 1.e-7 * L)
+-      {
+-        return false;
+-      }
+-      continue;
+-    }
+-    // (Round: past the first ball's plane near it.)
+-    const bool aRound = Roll.Balls.size() > 8 && gp_Vec(aFirst.C, aLast.C).Dot(aFirst.T) < 0.
+-                        && gp_Vec(aFirst.C, aNext.C).Dot(aFirst.T) >= 0. && aNext.C.Distance(aFirst.C) <= 2. * h;
+-    if (aRound)
++    const ugStep aGrow  = [&](const double x, ugBall& B) { return ugSolve(Faces, S * x, G0, T0, B, true); };
++    double       r      = R / 64.;
++    double       aRate  = 1.3;
++    ugBall       aGrown = aOnEdge;
++    bool         aOk    = aGrow(r, aGrown);
++    bool         Off[2] = {aOk && ugOutside(Faces, aGrown, 0), aOk && ugOutside(Faces, aGrown, 1)};
++    for (int it = 0; aOk && r < R && it < 1000; it++)
+     {
+-      aNext = aLast;
+-      if (!ugSolve(Side, H, aFirst.C, aFirst.T, aNext) || aNext.C.Distance(aFirst.C) > Tol)
++      double     x     = std::min(R, aRate * r);
++      ugBall     aNext = aGrown;
++      const bool aNear = aGrow(x, aNext) && ugTurn(aGrown, aNext) <= 0.3;
++      const int  aOn   = aNear ? ugCross(Faces, aGrow, aGrown, r, x, aNext, Off) : 0;
++      if (aOn > 0)
+       {
+-        return false;
++        aGrown = aNext;
++        r      = x;
++        continue;
+       }
+-      aNext.C = aFirst.C;
+-      aNext.T = aFirst.T;
+-    }
+-    const double ds = ugArc(aLast.C.Distance(aNext.C), aLast.T, aNext.T);
+-    if (aRound && ds < 1.e-6 * h)
+-    {
+-      Roll.Balls.back() = aNext; // (the last ball lies on the first already)
+-      return true;
+-    }
+-    for (int k = 0; k < 2; k++)
+-    {
+-      Roll.RunsOn = Roll.RunsOn && gp_Vec(aLast.P[k], aNext.P[k]).Dot(aLast.T + aNext.T) > 0.;
++      aRate = 1. + 0.5 * (aRate - 1.);
++      aOk   = aOn == 0 && aRate > 1.0001;
+     }
+-    if (ds > 1.e-3 * h)
++    if (aOk && r >= R && aGrown.C.Distance(G0) <= aReach)
+     {
+-      Roll.Bend = std::max(Roll.Bend, aLast.T.Angle(aNext.T) / ds);
++      aBall  = aGrown;
++      aFound = true;
+     }
+-    Roll.Balls.push_back(aNext);
+-    Roll.At.push_back(Roll.At.back() + ds);
+-    if (aRound)
++  }
++  if (!aFound)
++  {
++    return false;
++  }
++  if (Spine->IsPeriodic())
++  {
++    return ugRollOn(Spine, Faces, H, aBall, W0, W0, 0., Roll);
++  }
++  // An open rim: back to its start, on to its end, which tells how far the
++  // centres run between them, and so far past both.
++  const double WS = Spine->FirstParameter(1), WE = Spine->LastParameter(Spine->NbEdges());
++  ugBall       aBack = aBall;
++  aBack.T.Reverse();
++  const auto aTurned = [](const ugRoll& theRoll) {
++    ugBall B = theRoll.Balls.back();
++    B.T.Reverse();
++    return B;
++  };
++  ugRoll aFull;
++  if (!ugRollOn(Spine, Faces, H, aBack, W0, WS, 0., Roll) || !ugRollOn(Spine, Faces, H, aTurned(Roll), WS, WE, 0., aFull))
++  {
++    return false;
++  }
++  const double aWay = aFull.End - aFull.Start;
++  return aWay > 10. * Faces.Tol && ugRollOn(Spine, Faces, H, aBack, W0, WS, Before * aWay, Roll)
++         && ugRollOn(Spine, Faces, H, aTurned(Roll), WS, WE, After * aWay, Roll)
++         && Roll.End - Roll.Start > 10. * Faces.Tol;
++}
++
++//! The ball S along the centres' curve, between two of the rolled ones.
++bool ugBallAt(const ugFaces& Faces, const double H, const ugRoll& Roll, const double S, ugBall& B)
++{
++  const size_t aAfter = size_t(std::upper_bound(Roll.At.begin(), Roll.At.end(), S) - Roll.At.begin());
++  const size_t i      = std::min<size_t>(Roll.At.size() - 2, aAfter > 0 ? aAfter - 1 : 0);
++  const ugBall aFrom  = Roll.Balls[i];
++  const double ds     = Roll.At[i + 1] - Roll.At[i];
++  const double k      = ds > 0. ? aFrom.T.Angle(Roll.Balls[i + 1].T) / ds : 0.;
++  const double d      = S - Roll.At[i];
++  const double h      = k * d < 1.e-6 ? d : std::sin(k * d) / k;
++  B                   = aFrom;
++  return ugSolve(Faces, H, aFrom.C.Translated(aFrom.T * h), aFrom.T, B);
++}
++
++//! The closed curve of degree 5 over [WF, WF + L] through the balls' centres,
++//! its knots there at even distances, four times continuously differentiable:
++//! at a knot its value is (P-2 + 26 P-1 + 66 P + 26 P+1 + P+2) / 120, solved
++//! for its poles from the points on (a pass brings them nearer by a factor
++//! below 54 / 66).
++occ::handle<Geom_BSplineCurve> ugClosedCurve(const std::vector<ugBall>& Balls, const double WF, const double L)
++{
++  const int           n = int(Balls.size());
++  std::vector<gp_XYZ> aPoles(n);
++  for (int j = 0; j < n; j++)
++  {
++    aPoles[j] = Balls[j].C.XYZ();
++  }
++  for (int it = 0; it < 200; it++)
++  {
++    for (int j = 0; j < n; j++)
+     {
+-      return true;
++      const gp_XYZ aNear = aPoles[(j + n - 1) % n] + aPoles[(j + 1) % n];
++      const gp_XYZ aFar  = aPoles[(j + n - 2) % n] + aPoles[(j + 2) % n];
++      aPoles[j]          = (Balls[j].C.XYZ() * 120. - aNear * 26. - aFar) / 66.;
+     }
+-    if (aTurn < 0.05)
++  }
++  NCollection_Array1<gp_Pnt> aP(1, n);
++  NCollection_Array1<double> aK(1, n + 1);
++  NCollection_Array1<int>    aM(1, n + 1);
++  for (int j = 0; j <= n; j++)
++  {
++    aK(j + 1) = WF + L * j / n;
++    aM(j + 1) = 1;
++  }
++  // (A periodic curve's first pole spans the five knots before its second
++  // knot: the pole at knot j is the (j + 2)th.)
++  for (int j = 0; j < n; j++)
++  {
++    aP(1 + (j + 2) % n) = gp_Pnt(aPoles[j]);
++  }
++  return new Geom_BSplineCurve(aP, aK, aM, 5, true);
++}
++
++//! The curve of degree 5 through the balls' centres (seven or more) at even
++//! distances over [W0, W1], its knots there but for the two next to each end,
++//! four times continuously differentiable. Null where it cannot be solved.
++occ::handle<Geom_BSplineCurve> ugOpenCurve(const std::vector<ugBall>& Balls, const double W0, const double W1)
++{
++  const int                  n = int(Balls.size()) - 1;
++  NCollection_Array1<gp_Pnt> aP(1, n + 1);
++  NCollection_Array1<double> aW(1, n + 1), aFlat(1, n + 7);
++  NCollection_Array1<int>    aContact(1, n + 1);
++  for (int j = 0; j <= n; j++)
++  {
++    aP(j + 1)       = Balls[j].C;
++    aW(j + 1)       = j == n ? W1 : W0 + (W1 - W0) * j / n;
++    aContact(j + 1) = 0;
++  }
++  NCollection_Array1<double> aK(1, n - 3);
++  NCollection_Array1<int>    aM(1, n - 3);
++  for (int i = 1; i <= n - 3; i++)
++  {
++    aK(i) = i == 1 ? W0 : i == n - 3 ? W1 : aW(i + 2);
++    aM(i) = i == 1 || i == n - 3 ? 6 : 1;
++  }
++  int aFlatAt = 1;
++  for (int i = 1; i <= n - 3; i++)
++  {
++    for (int m = 0; m < aM(i); m++)
+     {
+-      h = std::min(1.5 * h, L / 50.);
++      aFlat(aFlatAt++) = aK(i);
+     }
+   }
+-  return false;
++  int aProblem = 0;
++  BSplCLib::Interpolate(5, aFlat, aW, aContact, aP, aProblem);
++  return aProblem != 0 ? occ::handle<Geom_BSplineCurve>() : new Geom_BSplineCurve(aP, aK, aM, 5);
+ }
+ 
+ } // namespace
+@@ -784,10 +1230,10 @@ bool ChFi3d_ContactsRunRoundRim(const occ::handle<ChFiDS_Spine>& Spine, const Ch
+   try
+   {
+     OCC_CATCH_SIGNALS
+-    ugSide Side[2];
+-    ugRoll aRoll;
+-    double H = 0., W0 = 0.;
+-    return ugRollRound(Spine, EFMap, Tol, Side, H, W0, aRoll) && aRoll.RunsOn;
++    ugFaces aFaces(EFMap, Tol);
++    ugRoll  aRoll;
++    double  H = 0., W0 = 0.;
++    return Spine->IsPeriodic() && ugRollAlong(Spine, aFaces, 0., 0., H, W0, aRoll) && aRoll.RunsOn;
+   }
+   catch (Standard_Failure const&)
+   {
+@@ -806,21 +1252,29 @@ void ChFi3d_GuideRoundRim(const occ::handle<ChFiDS_ElSpine>& HES,
+                           const double                       Tol)
+ {
+   const occ::handle<ChFiDS_FilSpine> fsp = occ::down_cast<ChFiDS_FilSpine>(Spine);
+-  if (HES.IsNull() || fsp.IsNull() || !fsp->IsConstant() || !HES->IsPeriodic() || !Spine->IsPeriodic()
+-      || HES->GetType() != GeomAbs_BSplineCurve)
++  if (HES.IsNull() || fsp.IsNull() || !fsp->IsConstant() || HES->GetType() != GeomAbs_BSplineCurve
++      || HES->IsPeriodic() != Spine->IsPeriodic())
+   {
+     return;
+   }
+-  ChFiDS_ElSpine& ES = *HES;
+-  const double    WF = ES.FirstParameter(), L = ES.LastParameter() - WF;
+-  if (!(L > 10. * Tol) || std::abs(L - Spine->Period()) > Tol)
++  // The guide of the whole rim: round a closed one, over an open one and past
++  // both its ends, no piece before or after it.
++  ChFiDS_ElSpine& ES      = *HES;
++  const bool      aClosed = Spine->IsPeriodic();
++  const double    WF = ES.FirstParameter(), WL = ES.LastParameter(), L = WL - WF;
++  const double    WS = Spine->FirstParameter(1), WE = Spine->LastParameter(Spine->NbEdges());
++  if (!(L > 10. * Tol) || (aClosed && std::abs(L - Spine->Period()) > Tol)
++      || (!aClosed
++          && (!ES.Previous().IsNull() || !ES.Next().IsNull() || WF > WS + Tol || WL < WE - Tol
++              || !(WE - WS > 10. * Tol))))
+   {
+     return;
+   }
+-  const auto aTell = [](const double theFold, const char* theWhat) {
++  const char* const aKind = aClosed ? "closed" : "open";
++  const auto        aTell = [aKind](const double theFold, const char* theWhat) {
+     if (std::getenv("MITCAD_TRACE_FILLET_WALK") != nullptr)
+     {
+-      std::fprintf(stderr, "fillet walk: closed guide: fold %.3g at its balls: %s\n", theFold, theWhat);
++      std::fprintf(stderr, "fillet walk: %s guide: fold %.3g at its balls: %s\n", aKind, theFold, theWhat);
+     }
+   };
+   try
+@@ -848,12 +1302,17 @@ void ChFi3d_GuideRoundRim(const occ::handle<ChFiDS_ElSpine>& HES,
+     {
+       return;
+     }
+-    ugSide Side[2];
+-    ugRoll aRoll;
+-    double H = 0., W0 = 0.;
+-    if (!ugRollRound(Spine, EFMap, Tol, Side, H, W0, aRoll))
++    // (An open guide a fiftieth longer at both ends: the walk reads it a
++    // hundredth past them.)
++    const double aMore = aClosed ? 0. : 0.02 * L;
++    double       W0 = WF - aMore, W1 = WL + aMore;
++    ugFaces      aFaces(EFMap, Tol);
++    ugRoll       aRoll;
++    double       H = 0., WB = 0.;
++    if (!ugRollAlong(Spine, aFaces, (WS - W0) / (WE - WS), (W1 - WE) / (WE - WS), H, WB, aRoll))
+     {
+-      aTell(aFold, "no ball followed round the rim: the rim's guide kept");
++      aTell(aFold, aClosed ? "no ball followed round the rim: the rim's guide kept"
++                           : "no ball followed along the rim: the rim's guide kept");
+       return;
+     }
+     if (!aRoll.RunsOn)
+@@ -862,8 +1321,16 @@ void ChFi3d_GuideRoundRim(const occ::handle<ChFiDS_ElSpine>& HES,
+       return;
+     }
+     // The centres at even distances along their curve, as many as turn by
+-    // 0.15 at most from one to the next.
+-    const double aLength = aRoll.At.back();
++    // 0.15 at most from one to the next. (Past an open rim's ends, where the
++    // ball does not roll on, straight on.)
++    const double aLast   = aRoll.At.back();
++    const double aScale  = aClosed ? aLast / L : (aRoll.End - aRoll.Start) / (WE - WS);
++    if (!aClosed)
++    {
++      W0 = std::min(W0, WS - aRoll.Start / aScale);
++      W1 = std::max(W1, WE + (aLast - aRoll.End) / aScale);
++    }
++    const double aLength = aScale * (W1 - W0);
+     const double aCount  = std::ceil(aLength * aRoll.Bend / 0.15);
+     if (!(aCount <= 1024.))
+     {
+@@ -871,73 +1338,60 @@ void ChFi3d_GuideRoundRim(const occ::handle<ChFiDS_ElSpine>& HES,
+       return;
+     }
+     const int           n = std::max(32, int(aCount));
+-    std::vector<ugBall> aBalls(n);
+-    for (int j = 0; j < n; j++)
++    std::vector<ugBall> aBalls(aClosed ? n : n + 1);
++    std::vector<bool>   aRolled(aBalls.size(), true);
++    for (size_t j = 0; j < aBalls.size(); j++)
+     {
+-      double s = (WF - W0) / L + double(j) / n;
+-      s        = (s - std::floor(s)) * aLength;
+-      const size_t i =
+-        std::min<size_t>(aRoll.At.size() - 2,
+-                         size_t(std::upper_bound(aRoll.At.begin(), aRoll.At.end(), s) - aRoll.At.begin()) - 1);
+-      const ugBall& aFrom = aRoll.Balls[i];
+-      const double  ds    = aRoll.At[i + 1] - aRoll.At[i];
+-      const double  k     = aFrom.T.Angle(aRoll.Balls[i + 1].T) / ds;
+-      const double  d     = s - aRoll.At[i];
+-      const double  h     = k * d < 1.e-6 ? d : std::sin(k * d) / k;
+-      aBalls[j]           = aFrom;
+-      if (!ugSolve(Side, H, aFrom.C.Translated(aFrom.T * h), aFrom.T, aBalls[j]))
++      double s = 0.;
++      if (aClosed)
+       {
+-        aTell(aFold, "no ball between two of the rim's: the rim's guide kept");
+-        return;
++        s = (WF - WB) / L + double(j) / n;
++        s = (s - std::floor(s)) * aLast;
+       }
+-    }
+-    // The closed curve of degree 5 through them, its knots there, four times
+-    // continuously differentiable: at a knot its value is (P-2 + 26 P-1 +
+-    // 66 P + 26 P+1 + P+2) / 120, solved for its poles from the points on
+-    // (a pass brings them nearer by a factor below 54 / 66).
+-    std::vector<gp_XYZ> aPoles(n);
+-    for (int j = 0; j < n; j++)
+-    {
+-      aPoles[j] = aBalls[j].C.XYZ();
+-    }
+-    for (int it = 0; it < 200; it++)
+-    {
+-      for (int j = 0; j < n; j++)
++      else
+       {
+-        const gp_XYZ aNear = aPoles[(j + n - 1) % n] + aPoles[(j + 1) % n];
+-        const gp_XYZ aFar  = aPoles[(j + n - 2) % n] + aPoles[(j + 2) % n];
+-        aPoles[j]          = (aBalls[j].C.XYZ() * 120. - aNear * 26. - aFar) / 66.;
++        s = aRoll.Start + aScale * (W0 - WS + (W1 - W0) * double(j) / n);
++        if (s < 0. || s > aLast)
++        {
++          const double d = s < 0. ? s : s - aLast;
++          aBalls[j]      = s < 0. ? aRoll.Balls.front() : aRoll.Balls.back();
++          aBalls[j].C.Translate(aBalls[j].T * d);
++          aRolled[j] = false;
++          continue;
++        }
++      }
++      if (!ugBallAt(aFaces, H, aRoll, s, aBalls[j]))
++      {
++        aTell(aFold, "no ball between two of the rim's: the rim's guide kept");
++        return;
+       }
+     }
+-    NCollection_Array1<gp_Pnt> aP(1, n);
+-    NCollection_Array1<double> aK(1, n + 1);
+-    NCollection_Array1<int>    aM(1, n + 1);
+-    for (int j = 0; j <= n; j++)
+-    {
+-      aK(j + 1) = WF + L * j / n;
+-      aM(j + 1) = 1;
+-    }
+-    // (A periodic curve's first pole spans the five knots before its second
+-    // knot: the pole at knot j is the (j + 2)th.)
+-    for (int j = 0; j < n; j++)
++    const occ::handle<Geom_BSplineCurve> aGuide =
++      aClosed ? ugClosedCurve(aBalls, WF, L) : ugOpenCurve(aBalls, W0, W1);
++    if (aGuide.IsNull())
+     {
+-      aP(1 + (j + 2) % n) = gp_Pnt(aPoles[j]);
++      aTell(aFold, "no curve through the balls' centres: the rim's guide kept");
++      return;
+     }
+-    const occ::handle<Geom_BSplineCurve> aGuide = new Geom_BSplineCurve(aP, aK, aM, 5, true);
+-    const GeomAdaptor_Curve              aCurve(aGuide);
++    const GeomAdaptor_Curve aCurve(aGuide);
+     // (Taken only where it runs through the centres and does not fold.)
+     double aOff = 0., aOwn = -RealLast();
+-    for (int j = 0; j < n; j++)
++    for (size_t j = 0; j < aBalls.size(); j++)
+     {
+-      aOff = std::max(aOff, aCurve.Value(aK(j + 1)).Distance(aBalls[j].C));
+-      aOwn = std::max(aOwn, ugFold(aCurve, aK(j + 1), aBalls[j].Mid()));
++      const double w = W0 + (W1 - W0) * double(j) / n;
++      aOff           = std::max(aOff, aCurve.Value(w).Distance(aBalls[j].C));
++      if (aRolled[j])
++      {
++        aOwn = std::max(aOwn, ugFold(aCurve, w, aBalls[j].Mid()));
++      }
+     }
+     if (std::getenv("MITCAD_TRACE_FILLET_WALK") != nullptr)
+     {
+       std::fprintf(stderr,
+-                   "fillet walk: closed guide of the balls' centres: %d balls round the rim from w %.9g, length %.9g, "
+-                   "%d knots, %.3g off them, fold %.3g\n",
+-                   int(aRoll.Balls.size()), W0, aLength, n, aOff, aOwn);
++                   "fillet walk: %s guide of the balls' centres: %d balls %s the rim from w %.9g, length %.9g, "
++                   "%d knots, %.3g off them, fold %.3g, %d faces\n",
++                   aKind, int(aRoll.Balls.size()), aClosed ? "round" : "along", aClosed ? WB : WS, aLength, n, aOff, aOwn,
++                   int(aFaces.All.size()));
+     }
+     if (aOff > Tol || aOwn >= 0.5)
+     {
+@@ -946,6 +1400,12 @@ void ChFi3d_GuideRoundRim(const occ::handle<ChFiDS_ElSpine>& HES,
+     }
+     aTell(aFold, "the balls' centres are the guide");
+     ES.SetCurve(aGuide);
++    if (!aClosed)
++    {
++      ES.FirstParameter(std::min(WF, W0 + aMore));
++      ES.LastParameter(std::max(WL, W1 - aMore));
++      ES.SetStraightPastEnds(false, false);
++    }
+   }
+   catch (Standard_Failure const&)
+   {

@@ -22,7 +22,7 @@ Set-Content -Encoding ascii (Join-Path $work 'damaged.mitcad') 'no design'
 $env:MITCAD_TEST_WORK = $work
 # Autosave every 2 s for the test (into the run's own folder, Ui-Init).
 $env:MITCAD_TEST_AUTOSAVE_SECONDS = '2'
-$env:MITCAD_TEST_STEP_MS = '100'
+$env:MITCAD_TEST_STEP_MS = '50'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/revert.mitcad-ui'
 Ui-StartApp 'revert' @('--ui=qt', '--no-mcp', '--chrome=floating', '--open', $design)
 $null = $script:UiProcess.Handle

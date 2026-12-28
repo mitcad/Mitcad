@@ -180,7 +180,7 @@ impl<K: Kernel> GearsOps<K> for Document<K> {
         // ring's axis, which no joint's turn follows.
         if values.kind == GearKind::HypocycloidDisc || mate.kind == GearKind::HypocycloidDisc {
             return Err(ApiError(
-                "a hypocycloid disc is not linked to its pin ring: its centre circles the ring's axis as it turns, which a joint's turn about a fixed axis cannot follow"
+                "a hypocycloid disc is not linked to its pin ring: its center circles the ring's axis as it turns, which a joint's turn about a fixed axis cannot follow"
                     .to_owned(),
             ));
         }

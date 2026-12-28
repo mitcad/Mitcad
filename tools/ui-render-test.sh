@@ -51,6 +51,9 @@ mkdir -p "$UI_CONFIG/Mitcad"
 printf '[render]\ndevice=cpu\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 # Where the orientation cube is (it is drawn over the render).
 export MITCAD_LOG_ORIENTATION_CUBE=1
+# Room for a window larger than the frame memory of a view that fills the
+# window (the resize below).
+export UI_SCREEN_WIDTH=1920 UI_SCREEN_HEIGHT=1200
 
 # No ground: its shadows would count as the block's silhouette.
 cat > "$WORK/block.json" << EOF
@@ -72,12 +75,13 @@ EOF
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
 # view_region: the view below the orientation cube's corner, in screen
-# coordinates ("x y width height").
+# coordinates ("x y width height"): of the room no card covers
+# (ui_free_area, mitcad#5991), whose top corner the cube sits in.
 view_region() {
-  local area vx vy vw vh
-  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-  read -r _ _ vx vy vw vh <<< "$area"
-  echo $((X + vx + 10)) $((Y + vy + 200)) $((vw - 20)) $((vh - 220))
+  local free fx fy fw fh
+  free=$(ui_free_area) || ui_fail "the app did not log its view area"
+  read -r fx fy fw fh <<< "$free"
+  echo $((X + fx + 10)) $((Y + fy + 200)) $((fw - 20)) $((fh - 220))
 }
 
 # shot name: a screenshot of the screen (and a PNG of it with a directory).
@@ -253,7 +257,18 @@ ui_step "View > Rendered again" ui_command "Rendered"
 ui_expect_log "Render worker ready" "the worker started again"
 before=$(last_view)
 memories=$(grep -c "Render frame memory [0-9]*: " "$UI_LOG")
-ui_step "a larger window" xdotool windowsize "$UI_WINDOW" 1600 1000
+# Larger than the frame memory reserved for the view (a quarter more than
+# the view, RenderClient::reserve): a view that fills the 1280 x 800 window
+# (mitcad#5991) already has room for 1600 x 1000. At least 1600 x 1000.
+read -r memw memh <<< "$(grep -o "Render frame memory [0-9]*: [0-9]* x [0-9]*" "$UI_LOG" | tail -1 | awk '{ print $5, $7 }')"
+read -r winw winh <<< "$(grep -o "Window layout: window [0-9]*x[0-9]*" "$UI_LOG" | tail -1 | sed 's/.* //; s/x/ /')"
+read -r _ _ _ _ vw vh <<< "$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)"
+[ -n "$memw" ] && [ -n "$winw" ] && [ -n "$vw" ] || ui_fail "no frame memory, window or view size logged"
+larger_w=$((winw - vw + memw + 40))
+larger_h=$((winh - vh + memh + 40))
+[ "$larger_w" -ge 1600 ] || larger_w=1600
+[ "$larger_h" -ge 1000 ] || larger_h=1000
+ui_step "a larger window" xdotool windowsize "$UI_WINDOW" "$larger_w" "$larger_h"
 expect_new_view "$before" "the resize restarted the render"
 [ "$(grep -c "Render frame memory [0-9]*: " "$UI_LOG")" -gt "$memories" ] ||
   ui_fail "the larger view got no larger frame memory"

@@ -26,7 +26,8 @@ struct LinkLine {
 
 // Whether a line is about something not taken or lost (a file not
 // followed, not read or not a design, an own value dropped): a warning;
-// the others (a file taken, one up to date) are information.
+// the others (a file taken, one up to date, an edit made in place taken
+// now or later) are information.
 bool linkProblem(const QString& line);
 
 // The lines of `messages`, each in its words (the agents' detail after

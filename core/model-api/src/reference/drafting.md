@@ -119,7 +119,9 @@ annotation number, so a sheet item's number is its entity's handle.
   references, points and wipeouts are not drawn in it yet;
   entities that are invisible, on a layer frozen or off, or on a layer of
   `frozen_layers` are left out. `add_drawing_view` takes no `scale` for
-  it (the subject has it), and a viewport has no child views. Only the
+  it (the subject has it). Of the child views a viewport takes a
+  `detail` ([its details](#2d-drafting-details-of-a-model-space-view));
+  a `projected`, `auxiliary` or `section` view is refused. Only the
   chunks the window touches are read.
 - **Files**: in a project the chunks are files under `.mitcad/drafting`
   (`.gitattributes`: `.mitcad/drafting/** binary`); a save writes only
@@ -183,6 +185,14 @@ annotation number, so a sheet item's number is its entity's handle.
   arrowheads and text, not in the box round its points (unless `types`
   asks for dimensions): "2D drafting: a dimension's pick area"
   at the end.
+- `beside_items` (default false): only what a click on a sheet with no
+  command running selects as drafting, such as a placed symbol: not a
+  line, an arc, a circle or a text the sheet lists as an item of its own
+  (`drawing`'s annotations), nor a view's frame, nor what cannot be
+  selected.
+- `window` (two opposite corners) and `pixel` (a length above 0), as in
+  `drafting_selection`: the answer's `highlight` then draws the entity
+  found.
 
 ### `drafting_query`
 
@@ -702,6 +712,22 @@ nearest first), whatever the size of the drawing.
 - `base`, `snap` and `tracking` (the step's base point, an override and
   temporary tracking points) are read from the command line while a
   command runs on that drawing and space; given, they replace them.
+- `sheet_snaps` (default false; the application sends it on a sheet):
+  the point also snaps to what the sheet's views show of the model, as
+  the sheet's Line does (`drawing_pick` with `"want": "snap"` and
+  `"quadrants": true`), within the aperture: an edge's end (`endpoint`),
+  a straight edge's middle (`midpoint`), a circle's or an arc's `center`
+  and its `quadrant`s, whichever snaps run, while the object snaps are
+  on; with an override the nearest of its kind, though a point of
+  another kind is nearer. The nearer of such a point and the space's own object
+  snap holds; the answer's `view` is the view it is of. Where no object
+  snap holds and the drawing's Snap to Grid is on (`snap_grid`, `grid` of
+  `edit_drawing`), the point lands on the sheet's grid (`guide` `grid`),
+  before polar tracking and tracking; with ortho it slides along its
+  axis onto the grid.
+- `free` (default false): placed freely, as with Shift or Alt held: no
+  running snap, no tracking and no grid; ortho and a typed override hold.
+- `except`: handles of the space not snapped to (those a drag moves).
 - Answer: `point` (where a click lands), `snap` (the object snap that
   holds) or `guide` (`polar`, `ortho`, `tracking`, `grid`; neither for a
   free point), `entities` (the handles it is on), `lines` (the guide,
@@ -722,7 +748,9 @@ Code: `core/drafting/src/snap.rs` (`snap/points.rs`, `snap/guides.rs`,
 Tests: `core/drafting/src/snap/tests.rs` (each snap kind, the guides, the
 UCS, the tracker, and a pointer moving over the 100 000-entity drawing
 within its per-move budget), `core/model-tests/api/src/drafting_snap_4738_tests.rs`,
-the unit test `draft_snap`, and the UI tests of
+`core/model-tests/drawing-views/src/drafting_sheet_snaps_7453_tests.rs`
+(`sheet_snaps`, `free`, `except`, and `drafting_pick`'s `beside_items`)
+and the UI tests of
 `tools/ui-scripts/drafting-snaps.mitcad-ui` (`tools/ui-drafting-snaps-test.sh`,
 `app.ui-windows-drafting-snaps`, `app.ui-macos-drafting-snaps`).
 
@@ -971,8 +999,7 @@ Code: `core/drafting/src/layers.rs`, `core/drafting/src/properties.rs`,
 `core/drafting/src/layers/tests.rs` (by layer and by block resolution),
 `core/drafting/src/properties/tests.rs`,
 `core/model-tests/api/src/drafting_layers_4743_tests.rs`,
-`app/tests/draft_layers.cpp`, the UI test
-`tools/ui-scripts/drafting-layers.mitcad-ui` on Linux, Windows and macOS.
+the UI test `tools/ui-scripts/drafting-layers.mitcad-ui` on Linux, Windows and macOS.
 
 ### The drafting view
 
@@ -1028,9 +1055,11 @@ edit only the tiles of the chunks it touched come again.
   nonzero rule), `dots`, `texts` with `at`,
   `height`, `rotation`, `width`, `text`, and `wipeouts`), `shown`,
   `culled`, `extents` of the whole space; for a viewport `viewport`:
-  `window`, `middle`, `place` on the sheet and `scale` (sheet
-  millimeters per unit): a model point p lies on the sheet at
-  `place + (p - middle) * scale`; `locked`: whether the
+  `window`, `middle`, `place` on the sheet, `scale` (sheet
+  millimeters per unit) and `rotation` (the view's turn, degrees
+  counter-clockwise): a model point p lies on the sheet at
+  `place + (p - middle) * scale`, turned by `rotation` about `place`;
+  the tiles are the model space's, not turned; `locked`: whether the
   view's frame `VIEWPORT` has Display Locked, as `drafting_add_viewport`
   and `drafting_edit_viewport` answer it.
 
@@ -2071,8 +2100,7 @@ font and an extended big font each compiled, written as a compiled file
 and read back, texts measured with each; every pen code; oblique,
 backward, upside down, fitted; damaged files refused; the substitution
 steps; MitCad Lines' characters),
-`core/model-tests/api/src/drafting_fonts_4903_tests.rs`, the unit test
-`app/tests/draft_fonts.cpp` and the UI test
+`core/model-tests/api/src/drafting_fonts_4903_tests.rs` and the UI test
 `tools/ui-scripts/drafting-fonts.mitcad-ui` on Linux, Windows and macOS.
 
 ### Complex line types
@@ -2297,10 +2325,12 @@ own data and the further kinds" above say of paper space).
 
 **`drafting_import_dxf`** makes each layout a sheet, in tab order, named
 as the layout, its paper space the layout's; each plain `VIEWPORT` of it
-(seen from above, not turned, not the layout's own) becomes a model
+(seen from above, not the layout's own, not turned or turned by quarter
+turns) becomes a model
 space viewport (a base view with the subject `model_space`: the window
 the viewport shows, about its view center from its view target, DXF 12
-and 17 together, its scale, its frozen layers; its own UCS kept). A
+and 17 together, its scale, its frozen layers, the view's `rotation` its
+turn; its own UCS kept). A
 file without a layout gets one sheet, `Sheet1`, as before. The answer
 adds `sheets`, their names. `fit_model` (false): a sheet with no model
 space viewport and an empty paper space gets one in its middle showing
@@ -2317,8 +2347,9 @@ plots of a file drawn only in its model space).
 - Writes the drawing's 2D drafting as an ASCII DXF file: its model
   space, and each sheet as a layout named as the sheet, with its paper
   space (written in the drawing's unit) and its model space viewports
-  as `VIEWPORT`s over the layout's plain ones (a turned or 3D one stays
-  as the file had it). The file's version is the drawing's `$ACADVER`,
+  as `VIEWPORT`s over the layout's plain ones, a turned view's turned (DXF
+  51; a 3D one, or one the file has turned by another angle than quarter
+  turns, stays as the file had it). The file's version is the drawing's `$ACADVER`,
   `AC1027` for a drawing without one, or the `version` chosen (see
   "2D drafting: the DXF version written"); R2007 (`AC1021`)
   and newer are UTF-8, older ones Windows-1252 with `\U+XXXX`.
@@ -2800,8 +2831,7 @@ of the drawing: undone, the entity is written with its objects again.
 
 Tests: `core/drafting/src/dxf/orphan_tests.rs` (an annotative text read
 from a file and erased, an erased copy of it, a copy whose original is
-erased, a line's extension dictionary with its record, an undone erase;
-with `MITCAD_DXF_PROBE_DIR` set, the files are saved there),
+erased, a line's extension dictionary with its record, an undone erase),
 `core/model-tests/api/src/drafting_orphans_5065_tests.rs` (erased on the
 command line, exported, undone and exported again).
 
@@ -2946,8 +2976,7 @@ Code: `core/drafting/src/dxf/write/gone_layouts.rs`,
 `core/drafting/src/dxf/write/tables.rs`,
 `core/model-api/src/drafting_dxf.rs` (`write_options`). Tests:
 `core/drafting/src/dxf/sheet_layout_tests.rs` (each case in `AC1027` and
-`AC1015`; with `MITCAD_DXF_PROBE_DIR` set the files are saved there as
-`5105-*.dxf` for another program's reader),
+`AC1015`),
 `core/model-tests/api/src/drafting_sheet_layouts_5105_tests.rs`.
 
 ### 2D drafting: a DWG file opened as a drawing
@@ -3295,7 +3324,7 @@ annotational constraints' dimensions), `core/drafting/src/render/constraints.rs`
 (the two commands), `core/model-api/src/drafting_view.rs`. Tests:
 `core/drafting/src/constraint/marks_tests.rs`,
 `core/model-drawing/src/annotate_drafting_tests.rs` (drawn and plotted),
-the app unit test `draft_constraint_marks`, the UI test
+the UI test
 `tools/ui-scripts/drafting-constraints.mitcad-ui`.
 
 ### 2D drafting: constraint marks kept between views
@@ -3396,9 +3425,8 @@ Code: `core/drafting/src/dxf/write/versions.rs` (`DxfVersion`,
 `tools/cli/drafting.cpp`, `app/framework/Dialogs.cpp`
 (`dialogSaveDxfVersion`), `app/drawings/DrawingWorkspace.cpp`. Tests:
 `core/drafting/src/dxf/version_tests.rs` (every version written and read
-back; with `MITCAD_DXF2D_CORPUS` or `MITCAD_DWG2D_CORPUS` the corpora,
-the files kept under `MITCAD_DXF_PROBE_DIR/5131/<version>/` for a strict
-reader), `core/model-tests/api/src/drafting_dxf_version_5131_tests.rs`,
+back; with `MITCAD_DXF2D_CORPUS` or `MITCAD_DWG2D_CORPUS` the corpora),
+`core/model-tests/api/src/drafting_dxf_version_5131_tests.rs`,
 `core/mcp/src/export_plan_tests.rs`, `cli.drafting_dxf_version`, the UI
 test `tools/ui-scripts/drafting-dxf-version.mitcad-ui`.
 
@@ -4511,8 +4539,7 @@ Code: `core/drafting/src/layers/manage.rs`,
 `core/mcp/src/schemas/drafting_layers.rs`. Tests:
 `core/drafting/src/layers/tests.rs` (with the files a strict reader's
 probe opens, written with `MITCAD_DXF_PROBE_DIR` set under `5224/`),
-`core/model-tests/api/src/drafting_layers_5224_tests.rs`, app.unit
-`draft_layers`, the UI test
+`core/model-tests/api/src/drafting_layers_5224_tests.rs`, the UI test
 `tools/ui-scripts/drafting-layer-states.mitcad-ui`.
 
 ### 2D drafting: regions
@@ -5743,6 +5770,7 @@ with changes not saved. Result: `drawing`, `editing` (`block`, `name`,
 ```json
 {"cmd": "drafting_close_xref_edit", "drawing": "D1", "base": "C:/projects/house"}
 {"cmd": "drafting_close_xref_edit", "drawing": "D1", "save": false}
+{"cmd": "drafting_close_xref_edit", "drawing": "D1", "base": "C:/projects/house", "leave_out_bodies": true}
 ```
 
 Closes the reference edited in place, one undo step: `save` (the
@@ -5750,7 +5778,10 @@ default; file IO, `base` needed) writes it back as above, `false`
 discards it. Refused in words when no reference is edited, or when the
 file cannot be written (the edit stays open). Result: `drawing`, `saved`
 (null when discarded; else `name`, `file`, `backup`, `changed`,
-`added`, `erased`, `reloaded`).
+`added`, `erased`, `reloaded`, and `bodies_left_out` when any were). The
+3D bodies of a `.dwg` go back into it unchanged; when one cannot, Save is
+refused, nothing is written and the message names them, unless
+`leave_out_bodies` (default false) says to save without them.
 
 `drafting_xrefs` adds, for each external reference, `writable` (its file
 and folder) and `references` (each reference of it in the spaces:
@@ -5879,20 +5910,21 @@ view and a layout's view are kept under `5226/`, named in
 ### 2D drafting: a DWG reference saved back loses nothing
 
 `drafting_edit_xref` (and Edit Reference on the command line) also refuses
-a `.dwg` reference whose drawing holds content the DWG writer leaves out
-(a multileader in a file of R2010 or later, a table in a file of another
-version than R2007; a file of R2000 or R2004 has each multileader written
-as its older equivalent, a leader with its text, as a `.dxf` of those
-versions has it): the drawing as read is written as Save would
+a `.dwg` reference whose drawing holds 2D content the DWG writer leaves
+out (a region whose body MitCad could not read and the file's version
+keeps in another form, a multileader style in an R2004 file): the drawing as read is written as Save would
 write it, and when anything is left out the edit does not open, the
 message naming the reference, its path as stored and what would be lost
 in words (`site cannot be edited in place: its drawing file site.dwg
-holds 1 multileader, …, which MitCad's DWG writer
-leaves out, so saving it back would lose them.`).
+holds 1 region, which MitCad's DWG writer
+leaves out, so saving it back would lose them.`). Multileaders are written
+back in every version that has them. A reference with a table, of a `.dwg`
+or a `.dxf` file, is not edited in place: the table is drawn by a block of
+its file (`A block's table cannot be placed out of its block.`).
 
 `drafting_close_xref_edit` with `save` makes a `.dwg` file's bytes before
 anything is written; when the writer leaves anything out after all (a
-multileader drawn in the edit), Save is refused in words (`site was not
+region without a shape), Save is refused in words (`site was not
 saved: …`), neither the file nor its `.bak` is written and the edit stays
 open. A `.dxf` reference is refused before the edit opens when it holds
 regions MitCad could not read whose body the file's version keeps in
@@ -5900,11 +5932,30 @@ another form (`site cannot be edited in place: its drawing
 file site.dxf holds 1 region that could not be read, which saving it back
 would lose.`); any other is written as before.
 
+**3D bodies.** The solids, bodies, surfaces, meshes and 3D faces of a
+`.dwg` that holds 2D and 3D content are not part of the edit; Save puts
+each back into the file as it was stored, byte for byte, at its place in
+the draw order (in a file of R2000, whose entities name their neighbours,
+with those of its place). One that cannot go back unchanged (its body is
+not in the file's data, a layer or another object it needs is gone, it
+could not be read) is left out only when the person says so: Close
+Reference on the command line says which (`site was not saved: its
+drawing file site.dwg holds 3D content that cannot be put back unchanged
+(1 3D solid). Nothing was written.`) and asks *Save without this 3D
+content*, *No* the default, which leaves the edit open;
+`drafting_close_xref_edit` is refused with the same words unless
+`leave_out_bodies` is true.
+
 Code: `core/drafting/src/xref/edit.rs` (`check_dwg_whole`,
-`dwg_bytes_whole`, `left_out_in_words`). Tests:
+`dwg_bytes_whole`, `left_out_in_words`, `close_edit_or_ask`),
+`core/dwg/src/bodies.rs`, `core/dwg/src/from_dxf/bodies.rs`. Tests:
 `core/drafting/src/xref/edit/tests.rs` (an R2000 and an R2018 `.dwg`
-reference saved back; one with a multileader refused before the edit
-opens; a multileader drawn in the edit refusing Save).
+reference saved back; one the writer would not write whole refused before
+the edit opens; a region without a shape drawn in the edit refusing Save;
+a mixed drawing's 3D bodies unchanged; Save asking),
+`core/drafting/src/command/xref_edit_cmds_tests.rs`,
+`core/model-tests/api/src/drafting_xref_edit_5215_tests.rs`,
+`core/dwg/src/from_dxf/bodies_tests.rs`.
 
 ### 2D drafting: picks and selection of a clipped reference by what it shows
 
@@ -6349,15 +6400,27 @@ a millimetre drawing, 25.4 in an inch one), about its **place** (the
 frame's middle, sheet millimetres). A model point `p` lies on the sheet
 at `place + (p - middle) × scale × mm per unit`, `middle` the window's
 middle (`drafting_view`'s `viewport` gives the last factor as its
-`scale`).
+`scale`), in a view turned on the sheet (below) turned about `place`.
 
 Each view has its frame as a paper space `VIEWPORT` of its sheet, as a
 file's own viewport does: the sheet's model space views (those not
 hidden, in the sheet's order) are its plain `VIEWPORT`s (seen from
 above, not turned, not the paper space's own, id 1) in draw order, one
-each, which is also how `drafting_export_dxf` writes them. Its **Display
+each, which is also how `drafting_export_dxf` writes them (a turned
+view's frame is upright, so its `VIEWPORT` is not turned: the view keeps
+the turn). Its **Display
 Locked** (the `VIEWPORT`'s Properties row, DXF 90 bit 16384) keeps the
 window and the scale.
+
+**Turned** (`edit_drawing_view` with `rotation`, *Rotate 90° Left* and
+*Rotate 90° Right*): the view turns about its place, and with it the
+drafting it shows, its frame (as wide as it was high), its annotations
+and its drawing sketches, on the sheet, in print and in PDF, SVG, DXF and
+DWG files; `drafting_viewport_snap`, `drafting_viewport_curve` and linked
+leaders and offsets find the drafting where it is drawn. It turns by
+quarter turns only, as its frame stays upright; another angle is refused
+in words. A turned view of a file saved before its frame turned with it
+gets its frame turned when the file is opened.
 
 A new sheet for it is `add_drawing_sheet` (`{"cmd": "add_drawing_sheet",
 "drawing": "D1", "size": "A3"}`, answering its `sheet`).
@@ -6378,6 +6441,9 @@ A new sheet for it is `add_drawing_sheet` (`{"cmd": "add_drawing_sheet",
   window takes the largest scale at which it fits the frame, its place
   the frame's middle (the frame made is the window's shape, inside the
   one given). One of `scale` and `fit`; `place` only with `scale`.
+  `"scale": "sheet"` is the sheet's scale, which the view then follows
+  ([Views at the sheet's scale](drawing-views.md#views-at-the-sheets-scale));
+  refused on a sheet without a base view.
 - `layer`: the frame's `VIEWPORT`'s layer, by name or handle; the current
   layer (`CLAYER`) when left out. It takes the other properties new
   entities take.
@@ -6389,8 +6455,8 @@ A new sheet for it is `add_drawing_sheet` (`{"cmd": "add_drawing_sheet",
 - One undo step, `Add Model Space View`. Answer: `drawing`, `sheet`,
   `view` (the view's id), `handle` (its `VIEWPORT`'s), `window` (two
   corners, the least first), `scale`, `place`, `frame` (two corners, sheet
-  millimetres), `locked` (Display Locked) and `show_frame` (Show Frame,
-  below).
+  millimetres), `locked` (Display Locked), `show_frame` (Show Frame,
+  below) and `sheet_scale` (whether it follows the sheet's scale).
 - Refused in words: a window or frame of no width or height, a number
   that is not finite, a scale or a fit that is not positive, both or
   neither of `scale` and `fit`, `place` with `fit`, a sheet the drawing
@@ -6410,10 +6476,11 @@ A new sheet for it is `add_drawing_sheet` (`{"cmd": "add_drawing_sheet",
   must be its sheet.
 - What changes, in this order: `window` (a new window, the scale kept:
   the frame grows or shrinks about the place), `scale` (the window kept:
-  the frame grows or shrinks about the place), `zoom` (a positive factor
+  the frame grows or shrinks about the place; `"sheet"`: the sheet's,
+  followed as it changes), `zoom` (a positive factor
   about the window's middle, the frame kept: 2 shows half the window
   twice as large), `pan` (`[dx, dy]` model units: the window moves so, the
-  model the other way on the sheet), `frame` (two corners of a new frame
+  model the other way on the sheet, turned as the view is), `frame` (two corners of a new frame
   on the sheet, the scale kept: the window becomes what the new frame
   covers, so the model stays where it is on the sheet and the place
   becomes the frame's middle), `place` (moves the frame, and the model in
@@ -6423,7 +6490,9 @@ A new sheet for it is `add_drawing_sheet` (`{"cmd": "add_drawing_sheet",
   point). At least one; `frame` with neither `window` nor `place`.
 - **Display Locked** refuses `window`, `scale`, `zoom`, `pan` and `frame`
   in words (unlock it in the frame's Properties first); `place` moves a
-  locked view.
+  locked view. One at the sheet's scale still changes with it.
+- A view at the sheet's scale stays at it through `window`, `pan`, `frame`
+  and `place`; a `scale` of its own and `zoom` end it.
 - `show_frame` (Show Frame): `false` hides the frame's
   outline, `true` shows it again; the view keeps it as its subject's
   `hide_frame` (`true`, left out when shown), saved with it. A hidden
@@ -6471,8 +6540,10 @@ For Plot to Sheet's Extents and a Model Space View centred on the model.
 Code: `core/model-api/src/drafting_viewports.rs`,
 `core/model-api/src/drafting_dxf.rs` (`model_space_view`,
 `write_options`), `core/drafting/src/dxf/viewports.rs`,
-`core/mcp/src/schemas/drafting_viewports.rs`. Tests:
+`core/model/src/drawing/model_space_look.rs` (the map between the model
+space and the sheet), `core/mcp/src/schemas/drafting_viewports.rs`. Tests:
 `core/model-tests/api/src/drafting_viewport_5584_tests.rs`,
+`core/model-tests/drawing/src/turned_model_space_view_6837_tests.rs`,
 `tools/cli/tests/drafting_viewport_5584.json`.
 
 ## 2D drafting: a block from a list or a file
@@ -6680,8 +6751,7 @@ Code: `core/drafting/src/quick_select/choices.rs` (`values`),
 `app/drawings/DraftImageAdjustDialog.cpp` and
 `app/drawings/DrawingWorkspaceSelectDialogs.cpp`. Tests:
 `core/drafting/src/quick_select/choices_tests.rs`,
-`core/model-tests/api/src/drafting_dialogs_5453_tests.rs`, the unit test
-`app/tests/draft_dialogs.cpp` and the UI test
+`core/model-tests/api/src/drafting_dialogs_5453_tests.rs` and the UI test
 `tools/ui-drafting-dialogs-test.sh`.
 
 ## The Symbol Library
@@ -6829,3 +6899,61 @@ What a library file would bring, before `symbol.import`.
 
 - Answer: `count` (its symbols) and `clashes` (their names the library has
   already).
+
+## 2D drafting: details of a model space view
+
+`add_drawing_view` with `type` `detail` takes a model space viewport, or a
+detail of one, as its `parent`:
+
+```json
+{"cmd": "add_drawing_view", "drawing": "D1", "sheet": 0, "type": "detail",
+ "parent": 1, "center": [150, 225], "radius": 10, "at": [300, 150]}
+```
+
+- It is a detail view as one of a design's view is: its `center` and
+  `radius` are on the parent (sheet millimetres), its scale twice its
+  parent's unless given, its `letter` the next free, its label
+  `DETAIL A (1:1)`, the circle and the letter drawn on the parent. Moved,
+  scaled, lettered, hidden and deleted by the same commands.
+- It shows the drawing's model space inside the circle, cut to the circle,
+  and follows it. It keeps no window and no frozen layers of its own: both
+  come from the viewport it is made from, whose `drafting_viewport_layers`
+  hold in it too. `drafting_edit_viewport` and `drafting_viewport_layers`
+  refuse the detail itself.
+- When the viewport's window or scale, or the drawing's unit, changes, the
+  circle moves and grows with what it is round, so the detail goes on
+  enlarging the same place of the model space. When the viewport is turned,
+  the circle turns with it and the detail's drafting too (`rotation` in its
+  `drafting_view` answer); the detail itself takes no `rotation`.
+- Moved to another sheet (`move_drawing_views`), it goes on showing and
+  following the same place. The viewport's sheet keeps the circle and the
+  letter with the detail's sheet named beside it, in `drafting_export_dxf`'s
+  layouts too.
+- `projected`, `auxiliary` and `section` views of a model space viewport or
+  of its detail are refused, and nothing is added: "A view of the drafting
+  cannot be the parent of this view: use Plot to Sheet for another area or
+  scale."
+- The `drawing` query gives such a detail `"model_space": true`, and its
+  `box` is its circle's. `drafting_view` with its `view` answers as for a
+  viewport, `viewport` with a `circle` as well: `center` and `radius` in
+  the drawing's unit, inside `window`.
+- PDF and SVG files and prints cut it to the circle, and so does
+  `export_drawing` to DXF or DWG, whose lines end at the circle.
+- `drafting_export_dxf` writes it as a paper space `VIEWPORT` clipped by a
+  `CIRCLE` (flag bit 65536, group 340), turned as the viewport it is made
+  from (DXF 51), both on the layer `Defpoints`,
+  which is not plotted (added to the file, not to the drawing), with the
+  parent's circle and letter and the detail's label as a `CIRCLE` and
+  `TEXT`s. The drafting's DWG writer writes the same entities. The drawing
+  itself gets no `VIEWPORT` for it.
+- A clipped `VIEWPORT` of a file that is read becomes a model space
+  viewport of its whole window, not a detail: a detail written to a layout
+  and read back shows the square round its circle.
+
+Code: `core/model/src/drawing/model_space_detail.rs`,
+`core/model-api/src/drawings.rs`, `core/model-api/src/drafting_view.rs`,
+`core/model-api/src/drafting_dxf.rs` (`with_detail_marks`),
+`core/drafting/src/dxf/write/entities.rs`. Tests:
+`core/model-tests/api/src/drafting_detail_6960_tests.rs`,
+`core/drafting/src/dxf/write_tests.rs`
+(`a_round_viewport_is_clipped_by_a_circle_in_every_format`).

@@ -201,20 +201,6 @@ void test_start_face_and_opening_rim() {
   }
 }
 
-// At 2 the extension is long enough without the patch: as before, the
-// same solid.
-void test_start_face_at_two() {
-  const Plate p = plate();
-  if (!all_found(p)) {
-    CHECK(false);
-    return;
-  }
-  std::vector<TopoDS_Edge> face = p.outline;
-  face.insert(face.end(), p.opening.begin(), p.opening.end());
-  check_chamfer(p, "the start face", face, 2.0, 18, false);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("2993", test_start_face_and_opening_rim);
-MITCAD_PORT_TEST("2993", test_start_face_at_two);

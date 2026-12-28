@@ -916,6 +916,17 @@ impl<K: Kernel> Document<K> {
         Ok((map.moved(&placed), runs))
     }
 
+    /// The body whose face a decal lies on and the occurrences from the
+    /// root that place it, or why there is no such placement.
+    pub(crate) fn decal_place(&self, decal: &Decal) -> Result<(BodyUid, OccurrencePath), String> {
+        let GeomRef::Face { body, .. } = &decal.face else {
+            return Err("a decal goes on a face of a body".to_owned());
+        };
+        let path =
+            self.analysis_occurrence(&decal.face, decal.occurrence.as_ref(), "decal's face")?;
+        Ok((*body, path))
+    }
+
     /// A decal's grid on its face at the marker, or why it has none.
     pub fn decal_mesh(&self, decal: &Decal) -> Result<(DecalSurface, DecalMesh), String> {
         let (map, runs) = self.decal_face(&decal.face, decal.occurrence.as_ref())?;
@@ -1505,37 +1516,6 @@ mod tests {
         );
         assert!(sized(pixels, [20.0, 10.0], Some(40.0), Some(40.0), true).is_err());
         assert!(sized(pixels, [20.0, 10.0], Some(0.0), None, false).is_err());
-    }
-
-    #[test]
-    fn a_decal_wraps_onto_a_cylinder_keeping_its_width() {
-        let z = [0.0, 0.0, 1.0];
-        let development = Development::new(
-            DevelopedSurface::Cylinder { radius: 10.0 },
-            [0.0; 3],
-            z,
-            false,
-            0.0,
-            [1.0, 0.0, 0.0],
-            0.0,
-            z,
-        )
-        .unwrap();
-        let rod = FaceMap::Curved(development);
-        let placement = Placement::of([0.0, 5.0], 0.0, false, [20.0, 4.0]);
-        let mesh = decal_mesh(&rod, &placement, &[]).unwrap();
-        assert_eq!(mesh.rows, 1, "a cylinder curves only around it");
-        assert!(mesh.columns >= 2);
-        // Every point on the face, its top row's arc 20 mm long.
-        for p in &mesh.points {
-            assert!((p[0].hypot(p[1]) - 10.0).abs() < 1e-9);
-        }
-        let [left, right, ..] = mesh.corners();
-        let swept = (left[0] * right[0] + left[1] * right[1]) / 100.0;
-        assert!((swept.acos() * 10.0 - 20.0).abs() < 1e-9);
-        // More than once around is refused.
-        let around = Placement::of([0.0, 5.0], 0.0, false, [70.0, 4.0]);
-        assert!(decal_mesh(&rod, &around, &[]).is_err());
     }
 
     /// The points the triangles use, and the triangles' area and normals

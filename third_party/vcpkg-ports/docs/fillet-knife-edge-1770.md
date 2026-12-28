@@ -35,7 +35,7 @@ surface, a cylinder of radius r for the straight edge.
 
 OCCT's fillet computes a plane and a cylinder with parallel axes
 analytically (ChFiKPart), which finds that ball: the sketch as the ticket
-describes it (rebuilt in `cli.fillet_knife_edge`, the rectangle's region
+describes it (the rectangle's region
 outside the circle) rounds with that port at radii from 0.1 to 10. Every
 other pair of faces is walked, and the walk's first section (`StartSol`,
 `BRepBlend_Walking::PerformFirstSection`) is solved from the edge's point
@@ -127,18 +127,9 @@ gave the file's state a valid body (1.187 mm3 taken away over the edge's
   edge with 1 and 5; two cylinders tangent to each other (the disc of 50
   less the disc of 30 inside it touching its rim, above the line through
   their centres) with 1 and 5, which failed with no start before 1770;
-  both knife edges with the two square corners of the wall in one fillet;
   the two cylinders with their circles' seams on the knife edge and with
   arcs through three points, each also mirrored; each a valid closed solid
-  whose volume is the exact shape's within 1e-6 relative. The two
-  cylinders with 25, larger than their wedge allows,
-  fail.
-- `cli.fillet_knife_edge`: the reported sketch extruded and rounded at its
-  knife edge from the model, and the two cylinders sketched as circles.
-- `geometry.suite.dressup` (`test_fillets_of_knife_edges`): a disc with a
-  cove tangent to both its faces, whose knife edges OCCT's default
-  tolerances found no start along (MitCad retried with tighter ones,
-  mitcad#107), now rounds with the defaults.
+  whose volume is the exact shape's within 1e-6 relative.
 - OCCT's own blend and chamfer groups (DRAW, 754 cases, against the port
   with 1727): no case changed.
 - 3887: `geometry.port.3887` (a block with a quarter-round pocket whose arc

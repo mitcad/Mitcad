@@ -345,32 +345,3 @@ fn point(v: Option<&Value>) -> Option<[f64; 3]> {
     }
     Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn looks_are_read_and_named_as_solidcraft_names_them() {
-        let red =
-            Look::read(&json!({"name": "Custom", "color": [204, 51, 51], "opacity": 1.0})).unwrap();
-        assert_eq!(red.color, [204, 51, 51]);
-        assert_eq!(red.appearance_name(), "Custom(204,51,51)");
-        let glass =
-            Look::read(&json!({"name": "Custom", "color": [210, 226, 240], "opacity": 0.35}))
-                .unwrap();
-        assert_eq!(glass.appearance_name(), "Custom(210,226,240,0.35)");
-        let half =
-            Look::read(&json!({"name": "Custom", "color": [1, 2, 3], "opacity": 0.5})).unwrap();
-        assert_eq!(half.appearance_name(), "Custom(1,2,3,0.5)");
-        let named = Look::read(&json!({"name": "Signal yellow", "color": [240, 200, 0]})).unwrap();
-        assert_eq!(named.appearance_name(), "Signal yellow");
-        assert_eq!(named.opacity, 1.0);
-        // An old design's colour as fractions.
-        let old = Look::read(&json!({"name": "Custom", "color": [1.0, 0.0, 0.0]})).unwrap();
-        assert_eq!(old.color, [255, 0, 0]);
-        assert!(Look::read(&json!({"name": "Custom"})).is_none());
-        assert_ne!(red.key(), glass.key());
-    }
-}

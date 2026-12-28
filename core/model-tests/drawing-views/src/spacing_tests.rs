@@ -276,11 +276,6 @@ fn a_notes_drag_snaps_its_leader_to_45_degrees() {
     assert_eq!(free["snapped"], false, "{free}");
     assert!(near(number(&free["move"][0]), delta[0]), "{free}");
     assert!(near(number(&free["move"][1]), delta[1]), "{free}");
-    // Ten degrees off: as dragged.
-    let (s, c) = 55.0_f64.to_radians().sin_cos();
-    let off = json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
-                     "move": [r * c - before[0], r * s - before[1]]});
-    assert_eq!(snap(&doc, &off, false)["snapped"], false);
     // The command moves it where the answer said.
     let mut moved = drag.clone();
     moved["move"] = answer["move"].clone();

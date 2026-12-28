@@ -73,22 +73,6 @@ type_path() {
   focus_main
 }
 
-# expect_exit description: waits for the app to quit with exit code 0.
-expect_exit() {
-  for _ in $(seq 1 50); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: Mitcad did not exit"
-  if command -v gdb > /dev/null && [ "${UI_GDB:-0}" = 1 ]; then
-    grep -q "exited normally" "$UI_LOG" || ui_fail "$1: abnormal exit"
-  else
-    wait "$UI_RUNNER" || ui_fail "$1: exit code $?"
-  fi
-  UI_RUNNER=""
-  echo "ok   $1"
-}
-
 ui_start_display
 # Parts built over the origin, beside which an origin plane is clicked:
 # the origin as 100 mm Centered squares (ui_origin_in_millimeters,
@@ -264,18 +248,18 @@ cat > "$FILE" << 'EOF'
   ]
 }
 EOF
-ui_start_app --open "$FILE"
-ui_expect_log "Opened $FILE" "opened a part with a join and a cut"
+ui_start_app --open "$FILE" --set d9=2.5 --no-native-dialogs
+ui_expect_log "Opened $FILE" "opened a part with a join and a cut, and a change of d9"
 ui_expect_log "Recomputed 6 features " "join, cut and fillet recomputed"
-grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-expect_title "boss.mitcad - MitCad"
-# Save is disabled while the design is unchanged (mitcad#1090): a change of
-# the fillet's radius gives it something to save.
-ui_save_state disabled "the opened design has nothing to save"
-ui_stop_app
-ui_start_app --open "$FILE" --set d9=2.5
-ui_expect_log "Opened $FILE" "opened with a change of d9"
 expect_title "boss.mitcad* - MitCad"
+# Save is disabled while the design is unchanged (mitcad#1090): the change of
+# the fillet's radius gives it something to save.
+ui_step "undo the change of d9 (Ctrl+Z)" ui_key ctrl+z
+expect_title "boss.mitcad - MitCad"
+ui_save_state disabled "the design as opened has nothing to save"
+ui_step "redo it (Ctrl+Y)"               ui_key ctrl+y
+expect_title "boss.mitcad* - MitCad"
+grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_save_state enabled "the changed design has something to save"
 ui_step "save (Ctrl+S)"                  ui_key ctrl+s
 ui_expect_log "Saved $FILE" "saved again"
@@ -285,7 +269,6 @@ expect_file '[(f.get("operation"), f.get("participants")) for f in doc["features
 expect_file 'doc["features"][5]["edges"]' \
   "['E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}', 'E{F4:side(c1[c4,c2])|F4:side(c2[c1,c3])}']" \
   "fillet edges converted to edge names"
-ui_stop_app
 
 echo "--- Degenerate dimension"
 # A hand-edited sketch profile too small to build must not crash the app.
@@ -298,7 +281,8 @@ doc["parameters"][0]["expression"] = "1e-9 mm"
 doc.pop("bodies", None)
 json.dump(doc, open(sys.argv[2], "w"))
 EOF
-ui_start_app --open "$WORK/tiny.mitcad"
+ui_step "open (Ctrl+O)"                  ui_key ctrl+o
+ui_step "type the path, Enter"           type_path "Open" "$WORK/tiny.mitcad"
 ui_expect_log "Opened $WORK/tiny.mitcad" "opened a sketch 1e-9 mm wide"
 ui_step "fit (F6)"                       ui_key F6
 ui_stop_app

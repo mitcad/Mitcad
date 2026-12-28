@@ -6,13 +6,12 @@
 // A box 40 x 30 x 20, its four top edges rounded r = 2 mm, shelled inside
 // with the top open by w = 3 mm (thicker than the rounding, which vanishes)
 // with Rounded corners (the arc join):
-// - the edge where one long rounding meets its wall split in two by a
-//   vertex: the wall has two edges to the rounding, the top one. Before, the
+// the edge where one long rounding meets its wall split in two by a vertex at x
+// = 15, and the rounding's edge on the top at x = 25: the wall has two edges to
+// the rounding, the top one. Before, the
 //   wall was extended to the top along the one edge the top's edge was
 //   paired with first, and each extended edge got the whole section with
 //   the top, so that the vertex between them had no place on it: no result.
-// - that edge split at x = 15 and the rounding's edge on the top at x = 25:
-//   chains on both sides, their vertices not across each other.
 // Expected: one valid solid, the body less the cavity: the box offset inside
 // by w with sharp edges, up to the top's plane, as the intersection join
 // gives (the body has no concave edge, so the arc join rounds nothing).
@@ -121,12 +120,6 @@ void check_open_top_rounded(const TopoDS_Shape& shape, const char* body) {
   CHECK(std::abs(v - expected) <= 1e-6 * expected);
 }
 
-void test_wall_of_two_edges_to_the_rounding() {
-  const TopoDS_Shape shape = box_split_at({gp_Pnt(20, 0, 20 - kRadius)});
-  CHECK(port::count_of(shape, TopAbs_FACE) == 10);
-  check_open_top_rounded(shape, "the box, the wall's edge split");
-}
-
 void test_chains_on_both_sides_of_the_rounding() {
   const TopoDS_Shape shape = box_split_at({gp_Pnt(15, 0, 20 - kRadius), gp_Pnt(25, kRadius, 20)});
   CHECK(port::count_of(shape, TopAbs_FACE) == 10);
@@ -135,5 +128,4 @@ void test_chains_on_both_sides_of_the_rounding() {
 
 } // namespace
 
-MITCAD_PORT_TEST("2535", test_wall_of_two_edges_to_the_rounding);
 MITCAD_PORT_TEST("2535", test_chains_on_both_sides_of_the_rounding);

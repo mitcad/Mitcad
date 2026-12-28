@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The vibration studies' UI test (mitcad#6852, tools/ui-simulate-vibration-test.sh): the arm of a bracket, 200 x 20 x 10 (Box1, F1; side1 at x = 200, side3 at x = 0), of a steel with an S-N curve. Held at its end x = 200 it has its first natural frequency across its height at 208.9 Hz and across its width at 417.8 Hz; shaken there with 5 g along Z and damped by 2 % its free end moves 1.1145 mm and is accelerated with 195.8 g at the first (tools/cli/tests/simulation_vibration.json has the closed forms). The study is made in the app."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 200, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "create_material", "id": "shop_steel", "name": "Shop steel", "density": 7.85, "class": "metal",
+    "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 355, "tensile_strength": 510,
+                   "endurance_limit": 200, "sn_curve": [[1000, 400], [1000000, 200]]}}
+]

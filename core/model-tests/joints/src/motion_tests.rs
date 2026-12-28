@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! Motion studies and contact sets (mitcad#454) with the mock kernel: a
-//! study's values along its steps, the commands, playing a study, the
-//! design file, and contact sets stopping Drive Joint, dragging, previews
-//! and playback where the bodies touch.
+//! Motion studies and contact sets (mitcad#454) with the mock kernel: the
+//! commands, playing a study, the design file, and contact sets stopping
+//! Drive Joint, dragging, previews and playback where the bodies touch. (A
+//! study's values along its steps: core/model/src/motion.rs.)
 //!
 //! The mock's blocks are 10 x 10 x 5 at their component's origin, and its
 //! overlap of two bodies is that of their placed boxes. The plate (Plate:1)
@@ -16,7 +16,6 @@ use serde_json::{Value, json};
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::joints::Motion;
-use mitcad_model::motion::StudyKey;
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
@@ -123,32 +122,6 @@ impl Rig {
     fn pin_x(&self) -> f64 {
         self.doc.placement(self.pin).unwrap().translation[0]
     }
-}
-
-#[test]
-fn keys_interpolate_and_hold() {
-    let key = StudyKey {
-        joint: FeatureUid(1),
-        occurrence: None,
-        motion: Motion::Rz,
-        points: vec![(0.0, 0.0), (10.0, 1.0), (20.0, -1.0)],
-    };
-    assert_eq!(key.value_at(-5.0), Some(0.0));
-    assert_eq!(key.value_at(5.0), Some(0.5));
-    assert_eq!(key.value_at(15.0), Some(0.0));
-    assert_eq!(key.value_at(99.0), Some(-1.0));
-    let empty = StudyKey {
-        points: vec![],
-        ..key.clone()
-    };
-    assert_eq!(empty.value_at(1.0), None);
-    let mut key = key;
-    key.set_point(10.0, 2.0);
-    key.set_point(5.0, 4.0);
-    assert_eq!(
-        key.points,
-        vec![(0.0, 0.0), (5.0, 4.0), (10.0, 2.0), (20.0, -1.0)]
-    );
 }
 
 #[test]
@@ -624,4 +597,57 @@ fn keys_added_at_later_steps_are_kept_beside_the_others() {
         query(&copy, json!({"query": "motion_studies"})),
         query(&rig.doc, json!({"query": "motion_studies"}))
     );
+}
+
+/// The poses a contact set looks at on the way keep no results of the
+/// design from it: undone, the drive evaluates nothing (mitcad#7018).
+#[test]
+fn a_drive_with_contact_sets_leaves_the_design_its_results() {
+    let mut rig = rig();
+    rig.run(json!({"cmd": "add_contact_set", "occurrences": ["Pin:1", "Wall:1"]}));
+    let driven = rig.run(json!({"cmd": "drive_joint", "joint": "Joint1", "values": {"tx": 50}}));
+    assert!(driven["contact"].is_object(), "{driven}");
+    assert!((rig.pin_x() - 10.0).abs() < 0.1, "{}", rig.pin_x());
+    rig.doc.undo().unwrap();
+    assert!(rig.pin_x().abs() < 1e-9);
+    assert_eq!(rig.doc.stats().evaluated, Vec::<FeatureUid>::new());
+}
+
+/// Drive Joint's panel previews the drive as OK keeps it (mitcad#7018):
+/// the same placements, contact and refusals, and no undo step before OK.
+#[test]
+fn a_drive_previewed_as_the_command_is_what_the_command_keeps() {
+    let mut rig = rig();
+    rig.run(json!({"cmd": "add_contact_set", "occurrences": ["Pin:1", "Wall:1"]}));
+    let depth = rig.doc.undo_depth();
+    let drive =
+        |value: Value| json!({"cmd": "drive_joint", "joint": "Joint1", "values": {"tx": value}});
+    for value in [json!(5), json!("7 mm"), json!(50)] {
+        let mut asked = drive(value.clone());
+        asked["as_command"] = json!(true);
+        let shown: Value =
+            serde_json::from_str(&rig.doc.preview(&asked.to_string()).unwrap()).unwrap();
+        assert_eq!(shown["status"], "ok", "{shown}");
+        assert!(rig.pin_x().abs() < 1e-9, "a preview changes nothing");
+        assert_eq!(rig.doc.undo_depth(), depth);
+
+        let kept = rig.run(drive(value));
+        assert_eq!(rig.doc.undo_depth(), depth + 1);
+        assert_eq!(shown["values"], kept["values"]);
+        assert_eq!(shown["contact"], kept["contact"]);
+        let warnings = kept.get("warnings").cloned().unwrap_or_else(|| json!([]));
+        assert_eq!(shown["warnings"], warnings);
+        let x = shown["placements"][0]["transform"][0][3].as_f64().unwrap();
+        assert!((x - rig.pin_x()).abs() < 1e-12, "{x}");
+        let joints = query(&rig.doc, json!({"query": "joints"}));
+        assert_eq!(shown["frames"], joints["joints"][0]["frames"]);
+        rig.doc.undo().unwrap();
+    }
+    // What the command refuses, the preview refuses with its words.
+    let mut refusal = drive(json!("nothing"));
+    let command = refused(&mut rig.doc, refusal.clone());
+    refusal["as_command"] = json!(true);
+    let preview = rig.doc.preview(&refusal.to_string()).unwrap_err();
+    assert_eq!(preview.to_string(), command);
+    assert_eq!(rig.doc.undo_depth(), depth);
 }

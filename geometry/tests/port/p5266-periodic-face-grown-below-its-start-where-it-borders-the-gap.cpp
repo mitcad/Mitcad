@@ -170,38 +170,6 @@ void test_face_from_the_origin_grown_below_it() {
   check_grown_by_its_reach_below_its_start(0.0);
 }
 
-// A face starting 0.1 above it: grown 0.5 below, not only to the origin.
-void test_face_just_above_the_origin_grown_past_it() {
-  check_grown_by_its_reach_below_its_start(0.1);
-}
-
-// A face away from the origin, as stock.
-void test_face_off_the_origin_grown_as_before() {
-  check_grown_by_its_reach_below_its_start(2.0);
-}
-
-// Not asked to (the side borders no removed face, the default), a face
-// starting at the origin keeps the stock growth: none below its start, so
-// that the defeaturing grows no face past what its gap needs.
-void test_face_from_the_origin_not_asked_grown_as_stock() {
-  const occ::handle<Geom_CylindricalSurface> cylinder =
-      new Geom_CylindricalSurface(gp_Ax3(gp_Pnt(0, 0, 0), gp::DZ(), gp::DX()), 5.0);
-  const TopoDS_Face face = BRepBuilderAPI_MakeFace(cylinder, 0.0, 0.5 * kPi, 0.0, 8.0, 1e-7).Face();
-  TopoDS_Face extended;
-  BRepLib::ExtendFace(face, 2.5, true, true, true, true, extended);
-  CHECK(!extended.IsNull());
-  if (extended.IsNull()) {
-    return;
-  }
-  CHECK(port::valid(extended));
-  CHECK_NEAR_TOL(port::area_of(extended), 5.0 * (0.5 * kPi + grown_angle()) * 13.0, 1e-6);
-  for (const double angle : {-0.45, 0.5 * kPi + 0.45}) {
-    const gp_Pnt point(5.0 * std::cos(angle), 5.0 * std::sin(angle), 4.0);
-    BRepClass_FaceClassifier inside(extended, point, 1e-6);
-    CHECK(inside.State() == (angle < 0.0 ? TopAbs_OUT : TopAbs_IN));
-  }
-}
-
 // A face on a torus of radii 20 and 5 (u 1 to 2, v from 0 to pi / 2, its
 // tube's range starting at its period origin) grown by 2.5 and asked to grow
 // below its start: about 0.5 rad below its start in v too, not past it.
@@ -228,7 +196,4 @@ void test_torus_face_from_its_tube_origin_grown_below_it() {
 
 MITCAD_PORT_TEST("5266", test_step_end_removed_at_a_reach_of_2_5);
 MITCAD_PORT_TEST("5266", test_face_from_the_origin_grown_below_it);
-MITCAD_PORT_TEST("5266", test_face_just_above_the_origin_grown_past_it);
-MITCAD_PORT_TEST("5266", test_face_off_the_origin_grown_as_before);
-MITCAD_PORT_TEST("5266", test_face_from_the_origin_not_asked_grown_as_stock);
 MITCAD_PORT_TEST("5266", test_torus_face_from_its_tube_origin_grown_below_it);

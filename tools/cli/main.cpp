@@ -95,7 +95,7 @@ const char* const kUsage = R"(usage:
   mitcad-cli run <script.json> [--open <file.mitcad> [--keep-links]] [--save <out.mitcad> [--force]] [--json]
                  [--properties [--density G_PER_CM3]] [--timings]
                  [--preview <command.json> <answer.json>] [--query <query.json> <answer.json>]
-                 [--answers <answers.json>]
+                 [--answers <answers.json>] [--export-on-save [--replace-exports]]
       Runs a script of JSON commands and expectations on a new document, or
       on an opened one, then prints the same report. A script is a JSON
       array of commands ({"cmd": ...}), expectations ({"expect": {...}}) and
@@ -104,7 +104,11 @@ const char* const kUsage = R"(usage:
       another plate, such as Plates: Body1 moved from one to two (count 2),
       written to stderr with --json.
       --save writes the resulting design, with a preview drawn when it has
-      none (see convert).
+      none (see convert). --export-on-save writes the STEP, STL and 3MF
+      files the design has ticked in Export on Save too, named after it, and
+      prints what became of each; without it a save writes the design alone.
+      A file that is there already stays, and the run fails, unless
+      --replace-exports is given.
       --preview evaluates the add_feature or edit_feature command in
       <command.json> after the script as a command panel previews it,
       nothing committed, and writes its answer (status, bodies, a
@@ -130,8 +134,9 @@ const char* const kUsage = R"(usage:
       times to the report. With MITCAD_LOG_TIMING=1 each step also
       writes a line on standard error as it ends, with the processor
       time of all the process's threads during it, and so does each
-      stage of the run ("Timing run <stage>: <ms> ms"): read, links,
-      recompute, connectors, script, query <file>, save, report.
+      stage of the run ("Timing run <stage>: <ms> ms, processor <ms>
+      ms"): read, links, recompute, connectors, script, query <file>,
+      save, report.
       --properties adds the physical properties of each body: mass, centre
       of mass and inertia, with its material (steel by default), or with
       --density (g/cm3) for bodies without a material.
@@ -172,25 +177,27 @@ const char* const kUsage = R"(usage:
       load case written as a VTK file. A study that cannot be solved yet is
       refused with what it lacks.
       --time writes the VTK file of a thermal study over time at that time
-      (the last one solved without it), or of a drop study (the highest
+      (the last one solved without it), or of a drop test (the highest
       stress of the whole time without it).
       --report writes the study's report as an HTML page: its set-up, mesh
       and results in millimetres, newtons and megapascals. --cpu keeps the
       iterative solver off the GPU, which it otherwise uses for a large
       model when one is there.
-      --range solves a propeller, pump, airflow or aerodynamics study over a
-      range of one or two of the parameters it lists ("Pitch=120 mm:180 mm:5")
-      on a copy of the design: the numbers and curves of each step, or why it
-      has none (JSON). It goes with --cache and --cpu.
+      --range solves a propeller, pump, external flow or aircraft study
+      over a range of one or two of the parameters it lists
+      ("Pitch=120 mm:180 mm:5") on a copy of the design: the numbers and
+      curves of each step, or why it has none (JSON). It goes with --cache and --cpu.
   mitcad-cli import <file> [--unit-mm N] [--structure components|base] [--open <file.mitcad>]
-                    [--save <out.mitcad>] [--json]
+                    [--annotations all|none] [--save <out.mitcad>] [--json]
       Imports a STEP, IGES, BRep, STL, OBJ or glTF (.glb, .gltf) file as a
       base feature (bodies without history; STL, OBJ and glTF give mesh
       bodies, a glTF file's node tree components) into a new or opened
       design and prints the report. --unit-mm is the length of one STL or
       OBJ unit in millimetres (default 1). A STEP assembly comes in as a
       component per distinct part with an occurrence per instance, unless
-      --structure base asks for one base feature.
+      --structure base asks for one base feature. The annotations a STEP
+      AP242 file has as data come in with it unless --annotations none; what
+      came in otherwise or not is listed on standard error.
 )"
                           // MSVC takes at most 16 KiB in one literal (C2026).
                           R"(  mitcad-cli import-f3d <file.f3d> [--save <out.mitcad>] [--report <report.json>] [--json]
@@ -200,6 +207,7 @@ const char* const kUsage = R"(usage:
                         [--geometric-tolerance <mm>] [--retry-bodies keep|replace]
                         [--accept-deviations all|none|<index>,...]
                         [--own-start-time-scale <factor>] [--count-items]
+                        [--item-time <seconds>]
                         [--last-item <index>] [--replay-items <index>|<first>-<last>,...]
                         [--set <name>=<expression>]...
                         [--result-store DIR]
@@ -221,12 +229,15 @@ const char* const kUsage = R"(usage:
       instead of putting the file's bodies in their place, so the result
       need not have the file's geometry. Without these options (and in
       File > Open and Import) the history and the fallbacks are used.
-      after --time-limit seconds the remaining items take the file's bodies;
-      the seconds count once from the start, for the design, the documents
-      it refers to and every try run again after a hang (bringing in the
+      --time-limit is for the whole import, not for one item: after so
+      many seconds the remaining items take the file's bodies; the seconds
+      count once from the start, for the design, the documents it refers
+      to and every try run again after a hang (bringing in the
       stored bodies and saving come after them);
       with --hang-limit the import runs again when the geometry kernel does
       not return for that long, the item it hung on taking the file's bodies.
+      One item's definitions are tried for 60 s, unless --item-time gives
+      other seconds; an item out of its time takes the file's bodies.
       --last-item replays the timeline up to the item with that index: the
       items after it take the file's bodies without being replayed, as
       after a stop, and the final bodies are compared by volume only.
@@ -235,9 +246,9 @@ const char* const kUsage = R"(usage:
       replayed starts from the file's bodies before it. It uses the
       file's history, so it does not go with --no-verify.
       --own-start-time-scale multiplies the time an item is first tried
-      from the state before the operations it made (30 s, half of its
-      time) and a thread's offset of the faces it sizes (2 s), e.g. by
-      a debug build's slowdown in the tests.
+      from the state before the operations it made (half of its time:
+      30 s, or half of --item-time) and a thread's offset of the faces it
+      sizes (2 s), e.g. by a debug build's slowdown in the tests.
       --geometric-tolerance is how far (mm, default 0.01) the replay's
       geometry may be from the file's where it is not exact: the decoded
       edges, faces and vertices are looked for in the replay within it
@@ -466,7 +477,9 @@ const char* const kUsage = R"(usage:
       newer writes it as a format version newer than the reader knows.
       .serp files themselves are imported with import_file (run, or the
       application's File > Open and Import).
-  mitcad-cli import-sldprt <file.sldprt|file.sldasm> [--save <out.mitcad>] [--report <report.json>]
+)"
+                          // MSVC takes at most 16 KiB in one literal (C2026).
+                          R"(  mitcad-cli import-sldprt <file.sldprt|file.sldasm> [--save <out.mitcad>] [--report <report.json>]
                            [--configuration <name>] [--search <folder>] [--json] [--check]
                            [--no-history]
   mitcad-cli import-sldprt <file.sldasm> --list-files [--search <folder>]
@@ -521,9 +534,12 @@ const char* const kUsage = R"(usage:
                     [--unit mm|cm|m|in|ft] [--refinement low|medium|high]
                     [--deviation MM --angle DEG] [--ascii] [--print-textures]
                     [--coordinates design|component|<coordinate system>] [--occurrence <path>]
+                    [--annotations shown|all|none]
       Writes bodies at the timeline marker (all, or the listed uids or
       names) to a .step/.stp, .iges/.igs, .stl, .obj, .brep, .3mf, .usdz,
       .glb, .gltf or .urdf file. STEP and IGES keep body names and imported colours;
+      a STEP AP242 file has the design's annotations too, those it shows,
+      the hidden ones as well with --annotations all or none of them;
       --refinement or --deviation and --angle set the STL, OBJ, 3MF and
       USDZ triangulation: the refinements (medium by default) bound each
       doubly curved face at about 5 000, 20 000 and 50 000 triangles (a
@@ -989,6 +1005,9 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
   std::string answers_file;
   // --keep-links (mitcad#4331): the linked components as saved.
   bool keep_links = false;
+  // --export-on-save (mitcad#7241): the design's own files after --save.
+  bool export_on_save = false;
+  bool replace_exports = false;
   bool json = false;
   bool properties = false;
   bool timings = false;
@@ -1027,6 +1046,10 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
       answers_file = args[++i];
     } else if (args[i] == "--keep-links") {
       keep_links = true;
+    } else if (args[i] == "--export-on-save" && mode == "run") {
+      export_on_save = true;
+    } else if (args[i] == "--replace-exports" && mode == "run") {
+      replace_exports = true;
     } else if (input.empty() && !args[i].empty() && args[i][0] != '-') {
       input = args[i];
     } else {
@@ -1038,6 +1061,12 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
   }
   if (!density.empty() && (!properties || !is_number(density))) {
     return usage("--density needs --properties and a number");
+  }
+  if (export_on_save && save.empty()) {
+    return usage("--export-on-save needs --save");
+  }
+  if (replace_exports && !export_on_save) {
+    return usage("--replace-exports needs --export-on-save");
   }
   const std::string design = mode == "info" ? input : open;
   if (!min_ms.empty()) {
@@ -1123,8 +1152,22 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
     const mitcad::cli::RunStage stage("save");
     save_document(*document, save);
   }
+  bool exported = true;
+  if (export_on_save) {
+    // The design is saved whatever becomes of its files.
+    const mitcad::cli::RunStage stage("export on save");
+    const std::string saved = std::filesystem::absolute(std::filesystem::path(save)).string();
+    const std::string answer(document->command(R"({"cmd": "write_export_on_save", "design": )" + json_string(saved) +
+                                               (replace_exports ? R"(, "replace": true})" : "}")));
+    (json ? std::cerr : std::cout) << "Export on Save: " << answer << "\n";
+    exported = answer.find(R"("status":"failed")") == std::string::npos &&
+               answer.find(R"("status":"foreign")") == std::string::npos;
+  }
   const mitcad::cli::RunStage stage("report");
   print_report(*document, json, properties, density, timings, diagnostics, names);
+  if (!exported) {
+    return fail("the design is saved, but not every file of Export on Save was written");
+  }
   return 0;
 }
 
@@ -1280,7 +1323,7 @@ int export_bodies(const std::vector<std::string>& args) {
   std::string problem;
   if (!parse_arguments(args,
                        {"--bodies", "--schema", "--unit", "--refinement", "--deviation", "--angle", "--coordinates",
-                        "--occurrence"},
+                        "--occurrence", "--annotations"},
                        {"--ascii", "--print-textures", "--json"}, a, problem)) {
     return usage(problem);
   }
@@ -1323,6 +1366,16 @@ int export_bodies(const std::vector<std::string>& args) {
   }
   if (a.flag("--ascii")) {
     command += R"(, "ascii": true)";
+  }
+  // The design's annotations in a STEP AP242 file (mitcad#7236).
+  if (const std::string* annotations = a.option("--annotations")) {
+    if (*annotations != "shown" && *annotations != "all" && *annotations != "none") {
+      return usage("--annotations is shown, all or none");
+    }
+    command += *annotations == "none" ? R"(, "annotations": false)" : R"(, "annotations": true)";
+    if (*annotations == "all") {
+      command += R"(, "hidden_annotations": true)";
+    }
   }
   // The print appearances' relief (mitcad#6169).
   if (a.flag("--print-textures")) {

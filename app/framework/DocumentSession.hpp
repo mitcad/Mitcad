@@ -26,6 +26,7 @@
 #include "DisplayMeshes.hpp"
 #include "MacroRecorder.hpp"
 #include "ModelWorker.hpp"
+#include "KeptAnswers.hpp"
 #include "QueryAnswer.hpp"
 #include "Command.hpp"
 #include "Selection.hpp"
@@ -133,6 +134,9 @@ public:
     // sketch. Finish Sketch merges the sketch's steps into it, and Cancel
     // Sketch takes it back with them (mitcad#2225).
     QString sketchCreation;
+    // What was typed into the palette's name field (mitcad#6699), which
+    // Finish Sketch gives the sketch; none while it was not touched.
+    std::optional<QString> sketchNameTyped;
   };
 
   struct Snapshot {
@@ -226,6 +230,9 @@ public:
   // mode, mitcad#6364): the reads kept while the model stays as it is
   // (keptRead) stay.
   bool runReadJob(const QString& label, const QString& stage, const Job& job, JobLog log = JobLog::Always);
+  // Whether the job busyChanged tells of, its start or its end, is
+  // runReadJob's: it changes nothing the view shows (mitcad#6489).
+  bool jobOnlyReads() const { return m_jobOnlyReads; }
   QJsonObject command(const QJsonObject& request);
   // A preview's bodies are meshed for display in `tier`: the interactive
   // one's stand-ins, refined later (mitcad#635), or the final one at once
@@ -290,7 +297,9 @@ public:
   // runs (a window beside Send to Slicer's panel that changes or reads the
   // design, mitcad#1121): cancelled and waited for, its end handled now
   // ("Computing <label> cancelled after …"), its completion queued after
-  // the caller's work (cancelled; the caller plans again). Any other job
+  // the caller's work (cancelled; the caller plans again), also when that
+  // work is a job whose wait runs the event loop (mitcad#7052: a bed plan
+  // done just then showed its answer in that wait). Any other job
   // stays. True when no job runs afterwards. runJob gives way so too.
   // The wait (mitcad#3826) blocks the UI thread only for runJob's first
   // 50 ms; a worker that takes longer to stop is waited for as runJob's
@@ -298,6 +307,10 @@ public:
   // the window keeps drawing and answering. Meanwhile the job is not ended
   // by its own completion, and a second caller (a timer, a queued call)
   // meets a busy model (false) instead of waiting inside the first one.
+  // The completion gets a cancelled result also when the job's work had
+  // just ended (mitcad#7183): it runs while the caller's own job may
+  // compute, so it reads nothing of the document and asks again through
+  // whenIdle.
   bool yieldBackgroundJob();
   // Whether the job waited for is a model command whose bodies the view
   // draws when it ends (command(), mitcad#6088).
@@ -456,7 +469,8 @@ private:
   };
   struct AsyncJob;
   bool startAsync(const QString& label, const QString& stage, Job job,
-                  std::shared_ptr<AsyncResult> result, QObject* context, Completion completion);
+                  std::shared_ptr<AsyncResult> result, QObject* context, Completion completion,
+                  JobEffect effect = JobEffect::MayChange);
   void completeAsync();
   // completeAsync's work; with `queueCompletion` the completion runs later,
   // queued (yieldBackgroundJob).
@@ -505,21 +519,16 @@ private:
   const Document* m_backgroundDoneDocument = nullptr;
   std::uint64_t m_backgroundDoneRevision = 0;
   // What may have changed the document since the session began (keptRead,
-  // mitcad#5649): counted at every job's start, at an adoption of a
-  // background evaluation's results and at clearPreview; the kept reads go
-  // with each.
+  // mitcad#5649): counted at the start of every job that does more than
+  // read (JobEffect, mitcad#7018), at an adoption of a background
+  // evaluation's results and at clearPreview; the kept reads go with each.
   void noteModelChange();
-  quint64 m_modelChanges = 0;
+  KeptAnswers m_kept;
   bool m_jobDrawsBodies = false; // jobDrawsBodies()
   QString m_jobLabel; // runJob's job (jobLabel)
   bool m_nextJobReads = false; // runReadJob's, for the runJob it calls
-  struct KeptReads {
-    quint64 changes = 0;
-    const Document* document = nullptr;
-    QHash<QByteArray, QueryAnswer> answers;
-  };
-  KeptReads m_keptReads;
-  // setRefreshReads, and m_modelChanges as the last ones ended (0: none
+  bool m_jobOnlyReads = false; // jobOnlyReads()
+  // setRefreshReads, and m_kept.changes() as the last ones ended (0: none
   // that a refresh may take), with their document.
   std::function<RefreshReads(const QString& command)> m_refreshReads;
   AfterCommand m_afterCommand = AfterCommand::Unsaid; // AfterCommandScope

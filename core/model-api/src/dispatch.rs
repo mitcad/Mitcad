@@ -91,11 +91,11 @@ pub(super) trait DispatchOps<K: Kernel> {
     /// The families of commands besides the document's own (`Command`,
     /// which takes every other name, so that its error lists its commands
     /// for an unknown one). A new family is one row here.
-    fn command_families() -> [CommandFamily<K>; 110];
+    fn command_families() -> [CommandFamily<K>; 116];
 }
 
 impl<K: Kernel> DispatchOps<K> for Document<K> {
-    fn command_families() -> [CommandFamily<K>; 110] {
+    fn command_families() -> [CommandFamily<K>; 116] {
         [
             // Gears: the motion link of a mesh (mitcad#472, `gears.rs`),
             // run as the `add_motion_link` worked out from the gears. It has
@@ -1079,6 +1079,59 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                     super::print_appearances::run(doc, parse(value, "command")?)
                 },
             },
+            // Sheet rules kept in libraries (mitcad#6984,
+            // `sheet_rules_library.rs`): a namespace of their own.
+            CommandFamily {
+                names: super::sheet_rules_library::SheetRulesLibraryCommand::NAMES,
+                prefix: Some("sheet_rules_library."),
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::sheet_rules_library::run(
+                        doc,
+                        parse(value, "sheet rules library command")?,
+                    )
+                },
+            },
+            // A wing's sections (mitcad#7196, `wings.rs`).
+            CommandFamily {
+                names: super::wings::WingCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::wings::run(doc, parse(value, "command")?)
+                },
+            },
+            // Flow data of components (mitcad#7193, `flow_data.rs`).
+            CommandFamily {
+                names: super::flow_data::FlowDataCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::flow_data::run(doc, parse(value, "command")?)
+                },
+            },
+            // Export on Save (mitcad#7241, `export_on_save.rs`).
+            CommandFamily {
+                names: super::export_on_save::ExportOnSaveCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::export_on_save::run(doc, parse(value, "command")?)
+                },
+            },
+            // Accepted overlaps (mitcad#7242, `accepted_overlaps.rs`).
+            CommandFamily {
+                names: super::accepted_overlaps::AcceptedOverlapCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::accepted_overlaps::run(doc, parse(value, "command")?)
+                },
+            },
+            // Assembly instructions made of an exploded view (mitcad#7285,
+            // `assembly_instructions.rs`).
+            CommandFamily {
+                names: super::assembly_instructions::InstructionsCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::assembly_instructions::run(doc, parse(value, "command")?)
+                },
+            },
         ]
     }
 }
@@ -1210,19 +1263,19 @@ mod tests {
                 );
             }
         }
-        // An unknown command is refused as before, with the document's
-        // commands; an unknown sketch command with the sketch's.
+        // An unknown command is refused with all of the document's commands,
+        // in their order (the enum's own list, so that a new command needs
+        // no change here); an unknown sketch command with the sketch's.
         let error = doc.command(r#"{"cmd": "fly"}"#).unwrap_err().to_string();
-        assert!(
-            error.starts_with(
-                "invalid command: unknown variant `fly`, expected one of `begin_command`, "
-            ),
-            "{error}"
+        assert_eq!(Command::NAMES.first(), Some(&"begin_command"));
+        assert_eq!(
+            error,
+            format!(
+                "invalid command: unknown variant `fly`, expected one of `{}`",
+                Command::NAMES.join("`, `")
+            )
         );
-        assert!(
-            error.ends_with("`set_bend_order`, `set_body_grain`, `export_quote_package`"),
-            "{error}"
-        );
+        assert_eq!(Command::NAMES[0], "begin_command");
         let error = doc
             .command(r#"{"cmd": "sketch.fly"}"#)
             .unwrap_err()

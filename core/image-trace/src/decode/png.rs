@@ -2,12 +2,11 @@
 //! PNG files: chunks read, the image data inflated and unfiltered (Adam7's
 //! seven passes when interlaced), every colour type and bit depth, with
 //! the transparency of an alpha channel, a palette's `tRNS` or a colour
-//! key laid over white.
+//! key.
 
-use super::{check_size, luma};
-use crate::grey::Grey;
+use super::{Decoded, Pixel, check_size};
 
-pub(super) fn decode(bytes: &[u8]) -> Result<Grey, String> {
+pub(super) fn decode<P: Pixel>(bytes: &[u8]) -> Result<Decoded<P>, String> {
     const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
     if !bytes.starts_with(SIGNATURE) {
         return Err("the image is no PNG file".to_owned());
@@ -49,7 +48,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Grey, String> {
         2 => 3,
         4 => 2,
         6 => 4,
-        _ => return Err("the PNG file's colour type is not one of the standard's".to_owned()),
+        _ => return Err("the PNG file's color type is not one of the standard's".to_owned()),
     };
     let valid = match colour {
         0 => matches!(depth, 1 | 2 | 4 | 8 | 16),
@@ -87,7 +86,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Grey, String> {
         _ => None,
     };
     let max = (1u32 << depth) - 1;
-    let mut values = vec![1.0f32; w * h];
+    let mut values = vec![P::PAPER; w * h];
     let mut offset = 0;
     for pass in passes(w, h, interlace == 1) {
         let row_bytes = (pass.columns * bits).div_ceil(8);
@@ -129,7 +128,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Grey, String> {
                         let index = usize::from(samples[0]);
                         let rgb = palette.get(index * 3..index * 3 + 3).unwrap_or(&[0, 0, 0]);
                         let alpha = transparency.get(index).copied().unwrap_or(255);
-                        luma(
+                        P::of(
                             f32::from(rgb[0]),
                             f32::from(rgb[1]),
                             f32::from(rgb[2]),
@@ -145,7 +144,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Grey, String> {
                         } else {
                             255.0
                         };
-                        luma(v, v, v, alpha)
+                        P::of(v, v, v, alpha)
                     }
                     _ => {
                         let alpha = if colour == 6 {
@@ -155,7 +154,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Grey, String> {
                         } else {
                             255.0
                         };
-                        luma(
+                        P::of(
                             eight(samples[0]),
                             eight(samples[1]),
                             eight(samples[2]),
@@ -167,7 +166,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Grey, String> {
             previous = line;
         }
     }
-    Ok(Grey {
+    Ok(Decoded {
         width: w,
         height: h,
         values,

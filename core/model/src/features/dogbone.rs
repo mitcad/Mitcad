@@ -25,14 +25,15 @@ use super::base::apply_tool;
 use super::face_refs::{add_faces, check_faces, kernel_error, require_faces};
 use super::mapping::map_params;
 use super::{
-    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::ids::BodyUid;
 // The relief's placement is the kernel's input.
 pub use crate::kernel::DogboneKind;
-use crate::kernel::{BooleanOp, DogboneSpec, Kernel};
+use crate::kernel::{BooleanOp, Curve3, DogboneSpec, Kernel};
 use crate::parameters::ParamId;
-use crate::topo::{EdgeName, FaceName};
+use crate::topo::{EdgeName, FaceName, TopoName};
 use mitcad_vec3::unit;
 
 /// The tool diameter without one in the definition (a quarter-inch bit).
@@ -66,6 +67,9 @@ pub struct DogboneDef<P = ParamId> {
     /// unit vector); [`DEFAULT_AXIS`] without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub axis: Option<[f64; 3]>,
+    /// The tool the sizes were taken from (mitcad#7226): for the panel only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cutter: Option<super::CutterOrigin>,
 }
 
 fn is_diagonal(kind: &DogboneKind) -> bool {
@@ -85,6 +89,7 @@ impl<P> DogboneDef<P> {
             extra: option,
             kind: copy,
             axis: copy,
+            cutter: clone,
         }
     }
 }
@@ -219,13 +224,56 @@ impl<K: Kernel> Evaluate<K> for DogboneDef {
             &shape,
             std::iter::once((edges.as_slice(), faces.as_slice())),
         );
+        let cut_depth = deepest(ctx.kernel, &shape, &edges, !faces.is_empty(), axis, &tool);
         Ok(FeatureOutput {
             changes,
             tool: Some(tool),
             inputs,
+            extras: Extras {
+                cut_depth,
+                ..Extras::default()
+            },
             ..FeatureOutput::default()
         })
     }
+}
+
+/// How deep the bit cuts (mitcad#7226): the longest of the corner edges
+/// picked; of the corners a face or the whole body gives, what the reliefs
+/// span along the tool axis. None when nothing measures.
+fn deepest<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    edges: &[EdgeName],
+    faces: bool,
+    axis: [f64; 3],
+    tool: &K::Shape,
+) -> Option<f64> {
+    if !edges.is_empty() && !faces {
+        return edges
+            .iter()
+            .filter_map(|edge| {
+                let curves = kernel
+                    .curves_of(shape, &TopoName::Edge(edge.clone()))
+                    .ok()?;
+                curves
+                    .iter()
+                    .filter_map(|curve| match curve {
+                        Curve3::Line { start, end } => Some(
+                            (0..3)
+                                .map(|k| (end[k] - start[k]).powi(2))
+                                .sum::<f64>()
+                                .sqrt(),
+                        ),
+                        _ => None,
+                    })
+                    .reduce(f64::max)
+            })
+            .reduce(f64::max);
+    }
+    let along = (0..3).find(|&k| axis[k].abs() > 1.0 - 1e-9)?;
+    let bounds = kernel.bounding_box(tool).ok()??;
+    Some(bounds.max[along] - bounds.min[along])
 }
 
 #[cfg(test)]

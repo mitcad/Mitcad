@@ -309,6 +309,7 @@ fn a_section_cuts_an_overlay_too() {
         let scene = Scene {
             meshes: vec![box_mesh([0.0; 3], [20.0; 3], raster::BODY_COLOR)],
             overlays: vec![overlay.clone()],
+            ..Scene::default()
         };
         raster::render_with(
             &raster::prepare(&scene),

@@ -226,7 +226,9 @@ fn a_fax_coded_tiff_image_in_strips_is_clipped_faded_brightened_and_transparent(
     assert!(pdf.contains("/Gf500 gs"), "half faded");
     assert!(pdf.contains("W* n"), "clipped");
     assert!(!pdf.contains("q 1 g"), "transparent, no white under it");
-    assert!(pdf.contains(" Do"), "drawn");
+    // The toned image is the one drawn, not the file's own.
+    assert!(pdf.contains("/Im1 Do"), "drawn");
+    assert!(!pdf.contains("/Im0 Do"), "its own tones");
 }
 
 /// The JPEG tables of the JPEG tests without their end of image.

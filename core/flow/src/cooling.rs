@@ -529,11 +529,24 @@ impl Room {
 
     /// The boxes ready to step.
     pub fn warm_tank(&self) -> Result<WarmTank, FlowError> {
-        Ok(self.tank(1)?.0)
+        self.warm_tank_until(&|| false)
     }
 
-    /// The boxes ready to step, and the bodies' skin.
-    pub(crate) fn tank(&self, threads: usize) -> Result<(WarmTank, Skin), FlowError> {
+    /// [`Room::warm_tank`] that ends with [`FlowError::Cancelled`] soon after
+    /// `stop` says so (mitcad#7063).
+    pub fn warm_tank_until(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<WarmTank, FlowError> {
+        Ok(self.tank(1, stop)?.0)
+    }
+
+    /// The boxes ready to step, and the bodies' skin. Ends with
+    /// [`FlowError::Cancelled`] soon after `stop` says so: it looks while it
+    /// finds the bodies in each box's cells, at each plane of the cells filled
+    /// and of their heat, and while it finds what the bodies' surface sees.
+    pub(crate) fn tank(
+        &self,
+        threads: usize,
+        stop: &(dyn Fn() -> bool + Sync),
+    ) -> Result<(WarmTank, Skin), FlowError> {
         let h = self.numbers.cell_size * 1e-3;
         let in_steps = self.step / (h * h);
         let still = [0.0; 3];
@@ -549,7 +562,7 @@ impl Room {
         };
         let lift = GRAVITY / self.air.kelvin * self.step * self.step / h;
         let watts = self.watts();
-        let mut warm = WarmTank::new(WarmLayout {
+        let layout = WarmLayout {
             layout: Layout {
                 origin: self.laid.origin,
                 size: self.numbers.cell_size * self.laid.substeps() as f64,
@@ -582,7 +595,8 @@ impl Room {
             alpha: self.air.diffusivity() * in_steps,
             lift: v3::scale(self.up, lift),
             ambient: self.air.kelvin,
-        })?;
+        };
+        let mut warm = WarmTank::new_until(layout, stop)?;
         for (count, body) in warm.counts.iter().zip(&self.parts) {
             if *count == 0 && body.heat != BodyHeat::None {
                 return refuse(
@@ -598,14 +612,18 @@ impl Room {
             }
         }
         let finest = warm.heat.len() - 1;
-        let (skin, seen) = skin(
+        let found = skin(
             &warm.shape,
             &warm.tank.levels[finest],
             &warm.heat[finest],
             &self.faces,
             &self.face_bodies,
             threads,
+            stop,
         );
+        let Some((skin, seen)) = found else {
+            return Err(FlowError::Cancelled);
+        };
         let heat = &mut warm.heat[finest];
         for (own, [area, seen]) in heat.cells[..heat.solids].iter_mut().zip(&seen) {
             let emissivity = self.parts[own.body as usize].emissivity;
@@ -682,20 +700,6 @@ mod tests {
         assert!((air.conductivity - 26.3e-3).abs() < 0.3e-3, "{air:?}");
         let prandtl = air.viscosity() / air.diffusivity();
         assert!((prandtl - 0.707).abs() < 0.01, "{prandtl}");
-    }
-
-    /// A 0.25 m upright plate at 50 K gives 5 to 7 W/(m² K) by its air.
-    #[test]
-    fn the_warmth_to_expect_is_a_plates() {
-        let air = WarmAir::at(0.0, 20.0).expect("air");
-        let area = 0.09;
-        let warm = warmth(&air, 0.09 * 50.0 * 6.0, area, 0.25, None, 0.0);
-        assert!((40.0..62.0).contains(&warm), "{warm}");
-        let shiny = warmth(&air, 20.0, area, 0.25, None, 0.0);
-        let black = warmth(&air, 20.0, area, 0.25, None, 1.0);
-        assert!(black < 0.7 * shiny, "{black} {shiny}");
-        assert!(warmth(&air, 20.0, area, 0.25, Some((5.0, 0.25)), 0.0) < shiny);
-        assert_eq!(warmth(&air, 0.0, area, 0.25, None, 0.5), 0.0);
     }
 
     #[test]

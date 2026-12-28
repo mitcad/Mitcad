@@ -3,12 +3,11 @@
 # check-all sources: app/MainWindowComments.cpp app/view/Comments.cpp app/view/CommentsWindow.cpp
 # check-all sources: app/view/CommentImages.cpp app/view/CommentMarkup.cpp app/framework/TestDriver.cpp
 # check-all sources: core/model/src/document core/model/src/file core/model-leaves/src/file core/model-api/src tools/cli
-# check-all sources: tools/ui-scripts/comments-attachments.mitcad-ui tools/ui-scripts/comments-attachments-reopen.mitcad-ui
+# check-all sources: tools/ui-scripts/comments-attachments.mitcad-ui
 # check-all sources: tools/ui-scripts/comments-attachments.json
 # Images on comments and replies (mitcad#2011, GitHub mitcad/Mitcad#402)
-# through the real UI, the shared input scripts
-# tools/ui-scripts/comments-attachments.mitcad-ui and
-# comments-attachments-reopen.mitcad-ui (also run by
+# through the real UI, the shared input script
+# tools/ui-scripts/comments-attachments.mitcad-ui (also run by
 # tools/ui-windows-comments-attachments-test.ps1 and
 # tools/ui-macos-comments-attachments-test.sh) on a block mitcad-cli makes
 # (tools/ui-scripts/comments-attachments.json):
@@ -17,8 +16,8 @@
 #     undone, attached: C1 with its capture.
 #   - Reply… with Attach Image… (a PNG file): the reply with its image.
 #   - The thumbnails in the Comments panel; a click opens the viewer.
-#   - Saved: the file keeps both images in comment_attachments; opened
-#     again, they are still there.
+#   - Saved: the file keeps both images in comment_attachments. A design
+#     opened again with its images: comments-edit's second start.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-comments-attachments-test.sh
@@ -66,7 +65,5 @@ actual=$(jq -c '[(.comment_attachments | length), .comment_attachments[0].commen
   ui_fail "cannot read $design"
 [ "$actual" = '[2,"C1","png",1,"photo.png",false]' ] || ui_fail "the saved images are $actual"
 echo "ok   saved: the capture on C1 and the photo on its reply, apart from the comments"
-run_phase comments-attachments-reopen
-ui_expect_log 'Comments details images: C1: A1 capture.png, A2 photo.png' 'opened again: both images'
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_finish 'UI Comments attachments'

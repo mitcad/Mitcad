@@ -71,6 +71,13 @@ bool OverwriteConsent::covers(const DiskLook& now) const {
   return m_given && m_given->state == now.state && m_given->digest == now.digest;
 }
 
+void OverwriteConsent::goesOver(const DiskLook& look, const QString& known) {
+  m_over = look;
+  if (look.state == DiskState::Missing) {
+    m_over.sha256 = m_given && !m_given->sha256.isEmpty() ? m_given->sha256 : known;
+  }
+}
+
 FileStamp stampOfFile(const QString& path) {
   const QFileInfo info(path);
   FileStamp stamp;

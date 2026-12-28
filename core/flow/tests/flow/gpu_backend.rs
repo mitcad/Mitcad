@@ -7,12 +7,15 @@
 #![cfg(feature = "gpu")]
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use mitcad_flow::backend::Heat;
 use mitcad_flow::cpu::Cpu;
 use mitcad_flow::gpu::{Gpu, Opened, any, hardware, warm_any, warm_hardware};
 use mitcad_flow::heat::Push;
-use mitcad_flow::{Backend, BodyHeat, CoolingProblem, Opening, OpeningKind, Room, Sample, Tunnel};
+use mitcad_flow::{
+    Backend, BodyHeat, CoolingProblem, FlowError, Opening, OpeningKind, Room, Sample, Tunnel,
+};
 
 use crate::common::{block, off, sphere, wind};
 use crate::cooling::{body, problem};
@@ -210,4 +213,72 @@ fn the_gpu_steps_the_heat_as_the_cpu_does() {
         assert!(f64::from(warm) < 0.01 * warmest, "box {k}: {warm}");
         assert!(flow < 2e-4, "box {k}: {flow}");
     }
+}
+
+/// A device whose memory is full, or that refuses a buffer, ends the
+/// filling of the flow's and of the heat's first state with that error and no
+/// panic, and takes the next solve (mitcad#7295).
+#[test]
+fn a_full_gpu_refuses_the_tank_and_takes_the_next() {
+    use mitcad_gpu::testing;
+    let Some(device) = device(warm_hardware, warm_any) else {
+        return;
+    };
+    let cube = body(block([0.0; 3], [40.0; 3]), 200.0, 0.2, BodyHeat::Power(5.0));
+    let tank = Room::new(&problem(vec![cube], 4.0), 1.0)
+        .expect("a room")
+        .warm_tank()
+        .expect("a tank");
+    for full in [
+        "memory:flow_populations",
+        "memory:flow_mean",
+        "memory:flow_level:1",
+        "memory:flow_heat:1",
+        "memory:flow_lift",
+    ] {
+        let planned = testing::plan(false, full);
+        let made = Gpu::warm(device.clone(), &tank).map(|_| ());
+        assert_eq!(made, Err(FlowError::TooLarge), "{full}");
+        assert_eq!(planned.left(), 0, "{full} was not met");
+    }
+    for refused in ["validation:flow_walls", "validation:flow_lift"] {
+        let planned = testing::plan(false, refused);
+        let made = Gpu::warm(device.clone(), &tank).map(|_| ());
+        assert!(matches!(made, Err(FlowError::GpuStopped(_))), "{refused}");
+        assert_eq!(planned.left(), 0, "{refused} was not met");
+    }
+    let mut next = Gpu::warm(device, &tank).expect("the GPU again");
+    let mut samples = Vec::new();
+    next.run(2, false, &mut samples).expect("two steps");
+    assert_eq!(samples.len(), 2);
+}
+
+/// A cancel ends the filling of the heat's first state on the device, and the
+/// steps between two submissions, and the device takes the next solve
+/// (mitcad#7126).
+#[test]
+fn filling_the_gpu_with_heat_stops_and_frees_it_for_the_next_solve() {
+    let Some(device) = device(warm_hardware, warm_any) else {
+        return;
+    };
+    let cube = body(block([0.0; 3], [40.0; 3]), 200.0, 0.2, BodyHeat::Power(5.0));
+    let tank = Room::new(&problem(vec![cube], 4.0), 1.0)
+        .expect("a room")
+        .warm_tank()
+        .expect("a tank");
+    let set = AtomicBool::new(true);
+    let filled = Gpu::warm_until(device.clone(), &tank, Some(&set)).map(|_| ());
+    assert_eq!(filled, Err(FlowError::Cancelled));
+    // Stopped between two submissions, with whole steps.
+    let flag = AtomicBool::new(false);
+    let mut gpu = Gpu::warm_until(device.clone(), &tank, Some(&flag)).expect("the GPU filled");
+    let mut samples = Vec::new();
+    gpu.run(2, false, &mut samples).expect("two steps");
+    flag.store(true, Ordering::Relaxed);
+    assert_eq!(gpu.run(10, false, &mut samples), Err(FlowError::Cancelled));
+    assert_eq!(samples.len(), 2);
+    drop(gpu);
+    let mut next = Gpu::warm(device, &tank).expect("the GPU again");
+    next.run(2, false, &mut samples).expect("two steps again");
+    assert_eq!(samples.len(), 4);
 }

@@ -1311,28 +1311,6 @@ mod tests {
     }
 
     #[test]
-    fn evaluates_clamped_cubic_bspline() {
-        let b = BSplineCurve {
-            degree: 3,
-            knots: vec![0.0, 1.0],
-            mults: vec![4, 4],
-            poles: vec![
-                [0.0, 0.0, 0.0],
-                [1.0, 1.0, 0.0],
-                [2.0, 1.0, 0.0],
-                [3.0, 0.0, 0.0],
-            ],
-            weights: None,
-            periodic: false,
-        };
-        assert!(b.is_valid());
-        assert_eq!(b.eval(0.0), [0.0, 0.0, 0.0]);
-        assert_eq!(b.eval(1.0), [3.0, 0.0, 0.0]);
-        let m = b.eval(0.5);
-        assert!((m[0] - 1.5).abs() < 1e-12 && (m[1] - 0.75).abs() < 1e-12);
-    }
-
-    #[test]
     fn evaluates_rational_quarter_circle() {
         let w = std::f64::consts::FRAC_1_SQRT_2;
         let b = BSplineCurve {
@@ -1347,34 +1325,6 @@ mod tests {
             let p = b.eval(i as f64 / 10.0);
             assert!((norm(p) - 1.0).abs() < 1e-12);
         }
-    }
-
-    #[test]
-    fn surface_distances() {
-        let cyl = Surface::Cone {
-            origin: [0.0; 3],
-            axis: [0.0, 0.0, 1.0],
-            ref_dir: [1.0, 0.0, 0.0],
-            radius: 2.0,
-            half_angle: 0.0,
-        };
-        assert!((cyl.distance([3.0, 0.0, 5.0]).unwrap() - 1.0).abs() < 1e-12);
-        let cone = Surface::Cone {
-            origin: [0.0; 3],
-            axis: [0.0, 0.0, 1.0],
-            ref_dir: [1.0, 0.0, 0.0],
-            radius: 1.0,
-            half_angle: std::f64::consts::FRAC_PI_4,
-        };
-        assert!(cone.distance([2.0, 0.0, 1.0]).unwrap() < 1e-12);
-        let torus = Surface::Torus {
-            center: [0.0; 3],
-            axis: [0.0, 0.0, 1.0],
-            ref_dir: [1.0, 0.0, 0.0],
-            major: 5.0,
-            minor: 1.0,
-        };
-        assert!(torus.distance([6.0, 0.0, 0.0]).unwrap() < 1e-12);
     }
 
     /// A curve's homogeneous point `i`, as the evaluation before

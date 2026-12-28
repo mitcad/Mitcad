@@ -112,6 +112,17 @@ QString convergenceWarning(const QJsonObject& history) {
   return QString();
 }
 
+QString fallbackNote(const QJsonObject& solver) {
+  const QString gpu = solver.value(QStringLiteral("fallback")).toObject().value(QStringLiteral("device")).toString();
+  if (gpu.isEmpty()) {
+    return QString();
+  }
+  //: %1 the graphics card with its graphics interface ("NVIDIA GeForce RTX 3060 (Vulkan)").
+  return QCoreApplication::translate("SimulationMesh",
+                                     "The study did not fit in the memory of %1, so the CPU solved it.")
+      .arg(gpu);
+}
+
 QString meshWarnings(const QJsonObject& results) {
   return lines(results.value(QStringLiteral("mesh")).toObject().value(QStringLiteral("warnings")));
 }

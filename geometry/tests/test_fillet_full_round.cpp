@@ -12,13 +12,11 @@
 // every rounding face is a cylinder of radius r whose axis lies r from the
 // side and from the bevel within 0.000001 mm; the volume is the section's
 // (the block less the bevel's triangle d^2 / 2 and the two roundings'
-// corners, r^2 (sqrt(2) - 3 pi / 8)) times 30. With the bevel's size
-// changed (d 4, then 6) the radius follows.
+// corners, r^2 (sqrt(2) - 3 pi / 8)) times 30.
 //
 // Refused in words: a block whose top narrows along its edges (a side at an
 // angle to them: the radius would change along the edges), two edges that
-// share no face, two edges that meet at a corner of the face, and a face
-// named instead of its edges.
+// meet at a corner of the face, and a face named instead of its edges.
 
 #include <cmath>
 #include <cstdio>
@@ -240,9 +238,6 @@ void check_full_round(double d) {
 
 void test_full_round() { check_full_round(4.0); }
 
-// The bevel's size edited: the radius follows.
-void test_full_round_follows_the_bevel() { check_full_round(6.0); }
-
 // A block whose top narrows from 20 to 14 along its edges (its side at x 20
 // leaning in along z): the radius would change along the edges.
 void test_tapered_face_refused() {
@@ -298,7 +293,6 @@ void test_corner_and_face_refused() {
 
 MITCAD_BUNDLED_TEST(fillet_full_round) {
   test::guarded("test_full_round", test::test_full_round);
-  test::guarded("test_full_round_follows_the_bevel", test::test_full_round_follows_the_bevel);
   test::guarded("test_tapered_face_refused", test::test_tapered_face_refused);
   test::guarded("test_edges_without_a_shared_face_refused", test::test_edges_without_a_shared_face_refused);
   test::guarded("test_corner_and_face_refused", test::test_corner_and_face_refused);

@@ -140,7 +140,7 @@ impl SymbolsStateOps for DocState {
         symbol: &Symbol,
     ) -> Result<(Vec<SketchBlock>, usize), ModelError> {
         let (mut blocks, left_out) = sketch_form(symbol)?;
-        let mut next = self.sketch_blocks.iter().map(|b| b.id).max().unwrap_or(0);
+        let mut next = self.next_block_number() - 1;
         let numbers: BTreeMap<u32, u32> = blocks
             .iter()
             .map(|b| {
@@ -333,7 +333,7 @@ impl<K: Kernel> SymbolsCommands<K> for Document<K> {
             return Ok(None);
         }
         let blocks = &self.state.sketch_blocks;
-        let id = blocks.iter().map(|b| b.id).max().unwrap_or(0) + 1;
+        let id = self.state.next_block_number();
         // One instance, its base point kept: its block as it is.
         let lone = self
             .lone_sketch_block(sketch, items)
@@ -403,6 +403,7 @@ impl<K: Kernel> SymbolsCommands<K> for Document<K> {
                 "a block cannot hold an instance of itself, nor of a block that holds it",
             ));
         }
+        let mut drawn = self.drawn_sketches();
         self.apply(|state| {
             let (id, left_out) = match existing {
                 Some(id) => (id, sketch_form(symbol).map_or(0, |(_, n)| n)),
@@ -415,7 +416,7 @@ impl<K: Kernel> SymbolsCommands<K> for Document<K> {
             };
             let definition = state.block(id)?.clone();
             let (instance, report) =
-                state.edit_sketch_in(sketch, Some("insert_block"), |edit| {
+                state.edit_sketch_in(&mut drawn, sketch, Some("insert_block"), |edit| {
                     edit.insert_block(&definition, at, angle)
                 })?;
             Ok((
@@ -458,6 +459,7 @@ impl<K: Kernel> SymbolsCommands<K> for Document<K> {
         if self.state.open_block_edit().is_some() {
             return Err(invalid("finish the block being edited first"));
         }
+        let mut drawn = self.drawn_sketches();
         self.apply(|state| {
             let old = state.block(block)?.clone();
             let before = held(&state.sketch_blocks, block);
@@ -469,7 +471,7 @@ impl<K: Kernel> SymbolsCommands<K> for Document<K> {
             if let Some(b) = state.sketch_blocks.iter_mut().find(|b| b.id == block) {
                 *b = new;
             }
-            let lost = state.follow_block(block)?;
+            let lost = state.follow_block(&mut drawn, block)?;
             // The blocks only the old form held go with it.
             loop {
                 let unused: Vec<u32> = before

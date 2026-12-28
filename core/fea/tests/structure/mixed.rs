@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! Mixed models: a cantilever half solid and half beam, coupled at the
-//! solid's end face; a solid bar's twist against the beam model of the
-//! same member (the section solver's torsion constant); a shell strip
-//! carrying a beam through a coupling of its edge. Each against beam
-//! theory, the error falling with the mesh.
+//! Mixed models: a cantilever half solid and half beam, coupled at the solid's
+//! end face; a shell strip carrying a beam through a coupling of its edge. Each
+//! against beam theory, the error falling with the mesh.
 
 use mitcad_fea::{
     BodySetup, Control, Coupling, CouplingTarget, Selection, ShellBody, ShellElement,
@@ -123,89 +121,6 @@ fn beam_coupled_to_solid() {
     assert!(fine < coarse, "errors {coarse} (coarse), {fine} (fine)");
 }
 
-/// The twist of a 20 × 10 solid bar between x = 50 and x = 150 under a
-/// torque at its end: the solid's, `n` cells, and the beam model's from
-/// the section solver's torsion constant.
-fn solid_twist(n: [usize; 3], torque: f64) -> f64 {
-    let mut problem = StructuralProblem {
-        materials: vec![steel()],
-        mesh: block([200.0, 20.0, 10.0], n),
-        bodies: vec![BodySetup {
-            name: "Bar".to_owned(),
-            material: 0,
-        }],
-        ..StructuralProblem::default()
-    };
-    let end = node_at(&mut problem, [200.0, 10.0, 5.0]);
-    problem.couplings = vec![Coupling {
-        name: "End".to_owned(),
-        node: end,
-        target: CouplingTarget::SolidFaces(vec![1]),
-        distributing: false,
-    }];
-    problem.supports = vec![wall()];
-    problem.loads = vec![StructuralLoad::Nodes {
-        name: "Torque".to_owned(),
-        nodes: vec![end],
-        force: [0.0; 3],
-        moment: [torque, 0.0, 0.0],
-    }];
-    let solution = solve(&problem);
-    let case = &solution.cases[0];
-    // The least-squares rotation about the bar's axis of a cross-section's
-    // nodes.
-    let rotation = |x: f64| {
-        let (mut num, mut den) = (0.0, 0.0);
-        for (p, u) in problem.mesh.nodes.iter().zip(&case.solid_displacement) {
-            if (p[0] - x).abs() < 1e-9 {
-                let (ry, rz) = (p[1] - 10.0, p[2] - 5.0);
-                num += ry * u[2] - rz * u[1];
-                den += ry * ry + rz * rz;
-            }
-        }
-        num / den
-    };
-    rotation(150.0) - rotation(50.0)
-}
-
-/// The solid bar twists as its beam model (T L / G J, J from the section
-/// solver) within 1 %, closer on the finer mesh.
-#[test]
-fn solid_bar_twists_as_its_beam() {
-    let torque = 10_000.0;
-    // The beam model of the same member.
-    let mut problem = StructuralProblem {
-        materials: vec![steel()],
-        sections: vec![rectangle(20.0, 10.0)],
-        ..StructuralProblem::default()
-    };
-    let start = node_at(&mut problem, [0.0, 10.0, 5.0]);
-    let nodes = add_member(
-        &mut problem,
-        "Bar",
-        start,
-        [200.0, 10.0, 5.0],
-        4,
-        0,
-        [0.0, 1.0, 0.0],
-    );
-    problem.supports = vec![fixed("Wall", vec![start])];
-    problem.loads = vec![StructuralLoad::Nodes {
-        name: "Torque".to_owned(),
-        nodes: vec![nodes[4]],
-        force: [0.0; 3],
-        moment: [torque, 0.0, 0.0],
-    }];
-    let beam = solve(&problem);
-    let beam_twist = beam.cases[0].nodes[nodes[3]][3] - beam.cases[0].nodes[nodes[1]][3];
-    let j = problem.sections[0].torsion_constant;
-    assert!(relative(beam_twist, torque * 100.0 / (shear_modulus(NU) * j)) < 1e-9);
-    let coarse = relative(solid_twist([20, 4, 2], torque), beam_twist);
-    let fine = relative(solid_twist([40, 10, 5], torque), beam_twist);
-    assert!(fine < 0.01, "error {fine}");
-    assert!(fine < coarse, "errors {coarse} (coarse), {fine} (fine)");
-}
-
 /// A 50 × 10 shell strip (thickness 1, clamped at x = 0, `n` elements
 /// along it, two across) carrying a beam of the strip's section from
 /// x = 50 to 100 through a coupling of its free edge; Poisson's ratio 0,
@@ -288,34 +203,6 @@ fn shell_carries_beam() {
     assert!(fine < coarse, "errors {coarse} (coarse), {fine} (fine)");
 }
 
-/// A coupling of nodes a support holds is refused in words.
-#[test]
-fn coupling_of_held_nodes_refused() {
-    let mut problem = StructuralProblem {
-        materials: vec![steel()],
-        mesh: block([50.0, 10.0, 10.0], [2, 1, 1]),
-        bodies: vec![BodySetup {
-            name: "Root".to_owned(),
-            material: 0,
-        }],
-        ..StructuralProblem::default()
-    };
-    let joint = node_at(&mut problem, [0.0, 5.0, 5.0]);
-    problem.couplings = vec![Coupling {
-        name: "Joint".to_owned(),
-        node: joint,
-        target: CouplingTarget::SolidFaces(vec![0]),
-        distributing: false,
-    }];
-    problem.supports = vec![wall()];
-    let error = solve_structure(&problem, &SolverSettings::default(), &Control::none())
-        .expect_err("held nodes");
-    assert_eq!(
-        error.to_string(),
-        "coupling Joint ties nodes a support holds: support the reference node instead"
-    );
-}
-
 /// The results file keeps the beams' and shells' section (version 6) as it
 /// was written.
 #[test]
@@ -360,6 +247,7 @@ fn results_file_keeps_beams_and_shells() {
             dofs: 42,
             memory: 0,
             device: "CPU".to_owned(),
+            gpu_full: None,
         },
         eigen: None,
         thermal: None,

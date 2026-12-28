@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 #include "CamMessages.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <iterator>
 #include <optional>
 #include <vector>
 
 #include <QChar>
+#include <QCoreApplication>
 #include <QLocale>
 #include <QRegularExpression>
 #include <QStringList>
@@ -43,6 +45,12 @@ const CamLengthMessage kCamLengthMessages[] = {
     // core/cam/src/collision).
     {"%1: the tool cuts into the part, %2 mm deep%3.", "2"},
     {"%1: %2 comes within %3 mm of %4.", "3"},
+    // A piece cut free with nothing holding it (core/cam/src/stock/loose.rs,
+    // mitcad#7308): X and Y have no unit.
+    {"%1 cuts free a piece of %2 × %3 mm at X%4 Y%5 with nothing holding it. Add tabs, or leave a thin skin.", "23", "",
+     "45"},
+    {"A piece of %1 × %2 mm at X%3 Y%4 is cut free with nothing holding it. Add tabs, or leave a thin skin.", "12", "",
+     "34"},
     // The drill for the holes, a Spot's tool (core/model-cam/src/cam/hole_tools.rs)
     // and Make Hole Operations (core/model-cam/src/document/cam/holes.rs), with
     // the tools it makes (mitcad#6478).
@@ -74,6 +82,17 @@ const CamLengthMessage kCamLengthMessages[] = {
     {"%1 mm spot drill (made, check)", "1"},
     {"a %1 mm drill made", "1"},
     {"a %1 mm spot drill made", "1"},
+    // The stock in a Slope Finishing's way
+    // (core/model-cam/src/document/cam/not_roughed.rs): X and Y have no unit.
+    {"%1: not roughed before it: more than %2 mm of stock stands over the tool, the most at X%3 Y%4 (%5 mm). It is "
+     "cut all the same.",
+     "25", "", "34"},
+    {"%1: not roughed before it in the pattern %2: more than %3 mm of stock stands over the tool, the most at X%4 "
+     "Y%5 (%6 mm). It is cut all the same.",
+     "36", "", "45"},
+    {"%1: the roughing before it leaves more than %2 mm of stock over the tool, the most at X%3 Y%4 (%5 mm). It is cut "
+     "all the same.",
+     "25", "", "34"},
     // An operation's refusal and notes after Generate (mitcad#6495): the
     // operations of core/cam/src/ops, Turn Finishing's undercut
     // (core/cam/src/turning/ops.rs).
@@ -185,6 +204,8 @@ const CamLengthMessage kCamLengthMessages[] = {
     // The Clamp Height (core/model/src/document/cam.rs).
     {"Its Clearance Height Z%1 mm is below the setup's Clamp Height: raised to Z%2 mm.", "12"},
     {"Clamp Height: %1 move%2 across lifted to Z%3 mm.", "3"},
+    // A mill's Clearance Height in the stock (core/model-cam/src/document/cam.rs).
+    {"The Clearance Height Z%1 mm must be above the stock's top, Z%2 mm.", "12"},
     // A lathe's boring and tapping (core/cam/src/turning/drill.rs,
     // core/model/src/document/cam/turning.rs).
     {"The drilled hole is not deep enough for the boring bar: its full diameter ends at Z %1 mm. Drill deeper, or stop "
@@ -207,6 +228,10 @@ const CamLengthMessage kCamLengthMessages[] = {
     {"Up to %1 mm of metal stays on %2 too small for a level of its own. Tick Fine Stepdown to take it down in steps, "
      "or clear it before the finishing.",
      "1"},
+    // A thread that is not the model's
+    // (core/model-cam/src/document/cam/model_threads.rs, mitcad#7221).
+    {"The thread is %1 in the operation and %2 in the model.", "", "", "", "12"},
+    {"The thread's pitch is %1 mm in the operation and %2 mm in the model.", "12"},
     // A tight thread mill and one with a wider shank
     // (core/model/src/document/cam/thread_mill.rs, mitcad#6890).
     {"The thread mill goes into the hole with only %1 mm to spare across: a hole drilled a little too small or out of "
@@ -215,6 +240,13 @@ const CamLengthMessage kCamLengthMessages[] = {
     {"The Ø%1 shank is wider than the Ø%2 thread mill, and the thread's bottom is %3 mm deep, past the tool's %4 mm of "
      "teeth and neck: the shank would cut into the thread. Choose a thread mill with a longer neck or a thinner shank.",
      "34", "", "12"},
+    // 3D Adaptive Clearing's levels (core/model-cam/src/document/cam.rs).
+    {"Up to %1 mm of metal stays on floors with a little fall: levels closer to each other would be more than 500. "
+     "Use a larger tool, or clear those floors in an operation of their own.",
+     "1"},
+    // A boring tool in its bore (core/model-cam/src/document/cam/turning.rs).
+    {"%1: its tool needs a bore of at least %2 mm, and goes into one of %3 mm.", "23"},
+    {"%1: its bar is %2 mm thick, and goes into a bore of %3 mm.", "23"},
 };
 const int kCamLengthMessageCount = static_cast<int>(std::size(kCamLengthMessages));
 
@@ -526,6 +558,19 @@ std::vector<PlayerProblem> problemsInUnit(std::vector<PlayerProblem> problems, c
     problem.message = camMessage(userText(problem.message), unit);
   }
   return problems;
+}
+
+QString loosePiecesText(const QStringList& messages, const QString& unit) {
+  constexpr qsizetype kNamed = 5;
+  QStringList shown;
+  for (const QString& message : messages.first(std::min(kNamed, messages.size()))) {
+    shown << camMessage(userText(message), unit);
+  }
+  if (messages.size() > kNamed) {
+    shown << QCoreApplication::translate("mitcad::MainWindow", "Problems in Simulate lists %n more piece(s) cut free.",
+                                         nullptr, static_cast<int>(messages.size() - kNamed));
+  }
+  return shown.join(QLatin1Char(' '));
 }
 
 QString toolChangesNotChecked(const QJsonObject& answer) {

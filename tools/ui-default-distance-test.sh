@@ -11,12 +11,13 @@
 #   - In the Floating and the Docked layout, a design in mm: new Extrude,
 #     Press Pull, Chamfer, Offset Face and Offset Plane panels start their
 #     Distance at 12.7 mm, the same length; editing the extrusion loads its
-#     own 20 mm.
-#   - After a restart, a design in inches: Offset Face and Chamfer start at
-#     0.5 in.
-#   - With remembered values on and a remembered Chamfer distance of 3 mm:
-#     the default distance comes first; set to 0 (Off), Extrude starts at
-#     0 mm again and Chamfer at its remembered 3 mm.
+#     own 20 mm. Remembered values are on, with a Chamfer distance of 3 mm:
+#     the default distance comes first, also after a restart.
+#   - Set to 0 (Off), Extrude starts at 0 mm again and Chamfer at its
+#     remembered 3 mm.
+#   - Extrude's start Offset (mitcad#3731) in both layouts, and at its end
+#     the design set to inches: Offset Face and Chamfer start at 0.5 in
+#     (tools/ui-scripts/extrude-start-default.mitcad-ui).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-default-distance-test.sh
@@ -42,11 +43,6 @@ cat > "$WORK/block.json" << EOF
 EOF
 "$CLI" run "$WORK/block.json" --save "$WORK/block.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
-# The same design in inches: its unit set after the block, which keeps its
-# size in mm.
-sed 's/^]$/  ,{"cmd": "set_units", "length": "in"}\n]/' "$WORK/block.json" > "$WORK/block-inch.json"
-"$CLI" run "$WORK/block-inch.json" --save "$WORK/block-inch.mitcad" > "$WORK/cli-inch.log" 2>&1 ||
-  { cat "$WORK/cli-inch.log"; ui_fail "mitcad-cli (inches)"; }
 
 CONF=$UI_CONFIG/Mitcad/Mitcad.conf
 mkdir -p "$UI_CONFIG/Mitcad"
@@ -87,7 +83,7 @@ metric_round() {
   ui_step "fit (F6)"                       ui_key F6
   opened "Extrude" distance "12.7 mm" "Extrude"
   opened "Press Pull" distance "12.7 mm" "Press Pull"
-  opened "Chamfer" distance "12.7 mm" "Chamfer"
+  opened "Chamfer" distance "12.7 mm" "Chamfer with a remembered 3 mm"
   opened "Offset Face" distance "12.7 mm" "Offset Face"
   opened "Offset Plane" distance "12.7 mm" "Offset Plane"
 
@@ -98,32 +94,21 @@ metric_round() {
     ui_fail "the edit started at the default distance"
   echo "ok   no default distance in the edit"
   cancel "Extrude"
+  grep -q "Panel Chamfer distance: remembered" "$UI_LOG" && ui_fail "the remembered distance came first"
+  echo "ok   the default distance ahead of the remembered one"
   grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
   ui_stop_app
 }
 
 ui_start_display
+export MITCAD_REMEMBER_PANEL_VALUES=1
 
 echo "=== A design in mm, Floating"
 metric_round --chrome=floating
 echo "=== A design in mm, Docked"
 metric_round
 
-echo "=== After a restart, a design in inches"
-ui_start_app --open "$WORK/block-inch.mitcad"
-ui_step "fit (F6)"                         ui_key F6
-opened "Offset Face" distance "0.5 in" "Offset Face in inches"
-opened "Chamfer" distance "0.5 in" "Chamfer in inches"
-ui_stop_app
-
-echo "=== Ahead of a remembered value; Off gives it back"
-export MITCAD_REMEMBER_PANEL_VALUES=1
-ui_start_app --open "$WORK/block.mitcad"
-ui_step "fit (F6)"                         ui_key F6
-opened "Chamfer" distance "12.7 mm" "Chamfer with a remembered 3 mm"
-grep -q "Panel Chamfer distance: remembered" "$UI_LOG" && ui_fail "the remembered distance came first"
-echo "ok   the default distance ahead of the remembered one"
-ui_stop_app
+echo "=== Off: the remembered value again"
 default_distance "0 mm"
 ui_start_app --open "$WORK/block.mitcad"
 ui_step "fit (F6)"                         ui_key F6
@@ -146,6 +131,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 "$CLI" run "$here/ui-scripts/extrude-start-default.json" --save "$WORK/start-offset.mitcad" \
   > "$WORK/cli-start-offset.log" 2>&1 || { cat "$WORK/cli-start-offset.log"; exit 1; }
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== Extrude's start Offset, $layout"
   MITCAD_TEST_INPUT=$here/ui-scripts/extrude-start-default.mitcad-ui \
     ui_start_app --ui=qt --no-mcp --chrome="$layout" --open "$WORK/start-offset.mitcad"

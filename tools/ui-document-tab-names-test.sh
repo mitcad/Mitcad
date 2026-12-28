@@ -8,8 +8,7 @@
 # tools/ui-windows-document-tab-names-test.ps1 and
 # tools/ui-macos-document-tab-names-test.sh) with designs named Bracket,
 # Untitled and a 60-character name: the first two shown whole, shown or
-# not, the long one elided. The picture (document-tab-names.png) is kept
-# in the test's folder (MITCAD_UI_LOG_DIR when check-all gives one).
+# not, the long one elided.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-document-tab-names-test.sh
@@ -38,6 +37,4 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 UI_RUNNER=""
 ui_expect_log "Document tabs shown: 'Bracket' 'A design" 'Bracket shown whole beside the long name'
 ui_expect_log 'TestDriver: done' 'the document tabs show short names whole and elide the long one'
-pictures=${MITCAD_UI_LOG_DIR:-$root/build}
-[ -s "$work/document-tab-names.png" ] && cp "$work/document-tab-names.png" "$pictures/document-tab-names.png"
 ui_finish 'UI document tab names'

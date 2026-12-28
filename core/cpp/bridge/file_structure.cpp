@@ -52,20 +52,32 @@ StructureInstance instance_of(const io::StepAssembly::Instance& instance) {
   return out;
 }
 
+void add_annotations(std::vector<io::StepAnnotation>& from, AnnotationList& annotations) {
+  for (io::StepAnnotation& annotation : from) {
+    annotations.items.push_back(std::move(annotation));
+  }
+}
+
 } // namespace
 
-FileStructure read_step_structure(rust::Str path, bool keep_assembly, ShapeList& shapes) {
+FileStructure read_step_structure(rust::Str path, bool keep_assembly, ShapeList& shapes, bool annotated,
+                                  AnnotationList& annotations) {
   // The transfer stops when the command's monitor is cancelled (the
   // memory guard, the user's cancel; mitcad#2032), when the model reads
   // the file under it (Kernel::interruptible); the parsing cannot.
   geometry::CancelRange stop;
-  io::StepRead read = io::read_step_structured(std::string(path), keep_assembly, stop.range());
+  io::StepRead read = io::read_step_structured(std::string(path), keep_assembly, stop.range(), annotated);
   FileStructure out;
   out.assembly = read.assembly.has_value();
+  out.pictures_only = read.annotation_report.pictures_only;
+  for (const std::string& words : read.annotation_report.left_out) {
+    out.annotations_left_out.push_back(rust::String::lossy(words));
+  }
   if (!read.assembly) {
     for (io::Body& body : read.bodies) {
       add_body(out, body, shapes);
     }
+    add_annotations(read.annotations, annotations);
     return out;
   }
   for (io::StepAssembly::Node& node : read.assembly->nodes) {
@@ -75,9 +87,11 @@ FileStructure read_step_structure(rust::Str path, bool keep_assembly, ShapeList&
     info.body_count = node.bodies.size();
     info.first_instance = out.instances.size();
     info.instance_count = node.instances.size();
+    info.annotation_count = node.annotations.size();
     for (io::Body& body : node.bodies) {
       add_body(out, body, shapes);
     }
+    add_annotations(node.annotations, annotations);
     for (const io::StepAssembly::Instance& instance : node.instances) {
       out.instances.push_back(instance_of(instance));
     }

@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/LibraryDialogs.cpp app/files/Libraries.cpp app/files/MainWindowLibraries.cpp
 # check-all sources: app/cloud/CloudLibraryData.cpp app/cloud/CloudCommunity.cpp app/cloud/CommunityCatalogue.cpp
-# check-all sources: app/library/PartGridLook.cpp app/library/PartPicker.cpp
+# check-all sources: app/library/PartGridLook.cpp app/library/PartPicker.cpp app/library/OptionChooser.cpp
 # check-all sources: core/cloud core/vcs core/ffi/src/cloud.rs tools/cli tools/ui-scripts/subscriber-library.mitcad-ui
-# check-all sources: tools/ui-scripts/subscriber-library-update.mitcad-ui
+# check-all sources: tools/ui-scripts/subscriber-library-update.mitcad-ui tools/ui-subscriber-library-lib.sh
 # A library for Pro subscribers that is on this computer, without a
 # subscription (mitcad#6093), on Xvfb against the stand-in for the service
 # that mitcad-cli serves (cloud test-server, its subscriber-libraries
@@ -13,9 +13,12 @@
 # says that it needs a subscription in the Version row, and Download on it and
 # Components in This Design say the same, getting nothing; with a
 # subscription the tile shows the newer version's picture (mitcad#6793).
-# Before that the check box Show Pro and Enterprise libraries and the badges on the tiles;
+# Before that the check box Show Pro and Enterprise libraries and the badges
+# on the tiles: cleared, it takes the library on this computer out of the list
+# too, and selected it brings it back without a download, while a part of it
+# in the design gets another size (mitcad#7159);
 # last MitCad Cloud's switch turned off while the application runs, which
-# takes the check box, the badges and the words away and leaves the version
+# takes the check box, the badges and the words away and lists the version
 # on this computer; and a catalog of more than one page (mitcad#6700): its
 # groups in the tree at once with the check box, whichever group is shown,
 # and their components when they are opened.
@@ -24,7 +27,10 @@
 # with a newer version: Update asks to sign in once for both, then downloads
 # the open one and names the other with the subscription it needs.
 #
-# UI_PICTURES=<folder> keeps the picture of that report
+# The tiles say MitCad under the components of MitCad's own libraries and
+# Community under another's (mitcad#7305).
+#
+# UI_PICTURES=<folder> keeps the pictures of those tiles and of that report
 # (tools/ui-library-download-look.sh).
 #
 # git's configuration, HOME and the caches are the test's own.
@@ -32,16 +38,11 @@
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-test-lib.sh"
+. "$here/ui-subscriber-library-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 command -v curl > /dev/null || { echo "curl is required (apt-get install curl)" >&2; exit 2; }
 work=$(mktemp -d "${TMPDIR:-/tmp}/mitcad-ui-subscriber-library.XXXXXX")
-SERVER=""
-stop_server() {
-  [ -n "$SERVER" ] && kill "$SERVER" 2> /dev/null
-  [ -n "$SERVER" ] && wait "$SERVER" 2> /dev/null
-  SERVER=""
-}
-trap 'stop_server; ui_cleanup; rm -rf -- "${work:?}"' EXIT
+trap 'subscriber_service_stop; ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export HOME=$work/home
 export XDG_CACHE_HOME=$work/cache-home
 mkdir -p "$HOME" "$XDG_CACHE_HOME"
@@ -54,45 +55,12 @@ export MITCAD_LIBRARIES_DIR=$work/libraries
 export MITCAD_COMMUNITY_LIBRARIES_DIR=$work/community-libraries
 
 echo "--- The stand-in service"
-"$CLI" cloud test-server --address-file "$work/address" --scenario subscriber-libraries > "$work/server.log" 2>&1 &
-SERVER=$!
-for _ in $(seq 1 100); do
-  [ -s "$work/address" ] && break
-  sleep 0.1
-done
-[ -s "$work/address" ] || { cat "$work/server.log"; ui_fail "the stand-in service did not start"; }
-SERVICE=$(cat "$work/address")
+subscriber_service_start "$CLI" "$work" || ui_fail "the stand-in service did not start"
 echo "ok   the stand-in service at $SERVICE"
 
 echo "--- precision-pins 1.0.0 in the library cache, as got during a subscription"
-control() {
-  curl -sf -o /dev/null -H 'Content-Type: application/json' -d "$2" "$SERVICE/fake/$1" ||
-    ui_fail "the stand-in's control $1 failed"
-}
-# The command line has no sign-in: the version is open while it is got.
-control library-access '{"library": "precision-pins", "version": "1.0.0", "access": "everyone"}'
-"$CLI" cloud command "{\"cmd\": \"community_library_fetch\", \"service\": \"$SERVICE\",
-  \"library\": \"precision-pins\", \"version\": \"1.0.0\", \"cache\": \"$MITCAD_LIBRARIES_DIR\"}" \
-  > "$work/make.log" 2>&1 || { cat "$work/make.log" >&2; ui_fail "precision-pins 1.0.0 was not got"; }
-control library-access '{"library": "precision-pins", "version": "1.0.0", "access": "pro"}'
-# The level it would have been got with, kept beside the clone.
-clone=$(find "$MITCAD_LIBRARIES_DIR" -maxdepth 3 -name HEAD | head -n 1)
-[ -n "$clone" ] || ui_fail "no clone of precision-pins in the library cache"
-printf '{"1.0.0":"pro"}' > "$(dirname "$clone")/mitcad-access.json"
-control precision-pins '{"version": "1.1.0", "access": "pro"}'
+subscriber_library_kept "$CLI" "$work" "$MITCAD_LIBRARIES_DIR" || ui_fail "precision-pins 1.0.0 was not got"
 echo "ok   precision-pins 1.0.0 on this computer, 1.1.0 for Pro subscribers in the service"
-
-# add_library ID GROUP COUNT ACCESS: a library of COUNT components in GROUP.
-add_library() {
-  local components="" n
-  for n in $(seq -w 1 "$3"); do
-    components+="${components:+,}{\"id\": \"$1-$n\", \"path\": \"parts/$1-$n.mitcad\", \"name\": \"$2 $n\", \"category\": \"all\"}"
-  done
-  control library-add "{\"manifest\": {\"format\": \"mitcad-library\", \"version\": 1, \"id\": \"$1\",
-    \"name\": \"$2\", \"license\": \"MIT\", \"library_version\": \"1.0.0\",
-    \"categories\": [{\"id\": \"all\", \"name\": \"$2\"}], \"components\": [$components]}, \"design\": {}}"
-  control library-access "{\"library\": \"$1\", \"version\": \"1.0.0\", \"access\": \"$4\"}"
-}
 
 export MITCAD_CLOUD_SERVICE=$SERVICE
 export MITCAD_TEST_CLOUD_ENABLED=1
@@ -104,25 +72,7 @@ ui_start_display
 ui_start_app --ui=qt --no-mcp
 for _ in $(seq 1 450); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
-  # Step 4: a Pro subscription while the script looks at the tile.
-  if [ -e "$work/subscribe.png" ] && [ ! -e "$work/subscribed" ]; then
-    control library-subscription '{"level": "pro"}'
-    : > "$work/subscribed"
-  fi
-  # Step 5: the script's picture asks for MitCad Cloud's switch off.
-  if [ -e "$work/switch-off.png" ] && [ ! -e "$work/switched-off" ]; then
-    control library-subscription '{}'
-    control library-shown '{"shown": false}'
-    : > "$work/switched-off"
-  fi
-  # Step 6: three libraries more, the switch on again.
-  if [ -e "$work/catalog-grows.png" ] && [ ! -e "$work/catalog-grown" ]; then
-    add_library workshop-grid Workshop 50 everyone
-    add_library drive-motors Motors 50 pro
-    add_library lifting-gear Lifting 6 enterprise
-    control library-shown '{"shown": true}'
-    : > "$work/catalog-grown"
-  fi
+  subscriber_steps_answered "$work" || ui_fail "the stand-in did not do what the steps asked for"
   sleep 0.2
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the driver timed out"
@@ -144,7 +94,7 @@ echo "--- Update, signed out: example-bolts 1.0.0 on this computer too, 1.1.0 in
 "$CLI" cloud command "{\"cmd\": \"community_library_fetch\", \"service\": \"$SERVICE\",
   \"library\": \"example-bolts\", \"version\": \"1.0.0\", \"cache\": \"$MITCAD_LIBRARIES_DIR\"}" \
   > "$work/make.log" 2>&1 || { cat "$work/make.log" >&2; ui_fail "example-bolts 1.0.0 was not got"; }
-control library-newer '{"library": "example-bolts", "version": "1.1.0", "width": 200}'
+subscriber_control library-newer '{"library": "example-bolts", "version": "1.1.0", "width": 200}'
 MITCAD_TEST_INPUT=$here/ui-scripts/subscriber-library-update.mitcad-ui ui_start_app --ui=qt --no-mcp
 for _ in $(seq 1 450); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
@@ -181,6 +131,7 @@ grep -qE 'refresh_token|access_token|Bearer ' "$UI_LOG" && ui_fail 'a token is i
 if [ -n "${UI_PICTURES:-}" ]; then
   mkdir -p "$UI_PICTURES"
   cp "$work/look-needs.png" "$UI_PICTURES/update-report-needs.png"
+  cp "$work/look-official.png" "$UI_PICTURES/official.png"
 fi
 
 ui_finish "UI subscriber library test"

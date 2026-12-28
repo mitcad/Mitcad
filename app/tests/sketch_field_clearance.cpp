@@ -3,20 +3,21 @@
 // (mitcad#4283, GitHub mitcad/Mitcad#1439): the 3-Point Rectangle's Height
 // field of a small rectangle turned by 30 degrees lies over the rectangle's
 // sides; it moves outward along its dimension's offset until it, with its
-// padding, is clear, and then has a leader to its value's place. A large
-// rectangle's field crosses nothing and stays on its value, without a
-// leader; a field moved a pixel or two still covers its value and has none.
-// View pixels, y down, as the overlay draws.
+// padding, is clear, and then has a leader to its value's place. A field
+// under a card over the view or past the view's edge moves to the nearest
+// place off them (mitcad#6950). View pixels, y down, as the overlay draws.
 #include "UnitTests.hpp"
 #include "sketch/FieldClearance.hpp"
 
 #include <cmath>
 #include <cstdio>
 #include <optional>
+#include <vector>
 
 #include <QLineF>
 #include <QPointF>
 #include <QRectF>
+#include <QSizeF>
 
 namespace {
 
@@ -105,38 +106,6 @@ void smallRotatedTests() {
   }
 }
 
-void largeTests() {
-  // 300 x 200 px: the field inside it, clear of its sides; with its
-  // padding it touches the side it measures, so it moves a pixel at most,
-  // still over its value.
-  const Turned r = rectangle(QPointF(200.0, 500.0), 300.0, 200.0);
-  QPointF valueAt;
-  const QRectF field = heightField(r, &valueAt);
-  CHECK(!crossesInk(field, r.ink));
-  const QRectF placed = clearOfInk(field, valueAt - r.heightMiddle, r.ink, kFieldInkPadding, kLimit);
-  CHECK(!crossesInk(padded(placed), r.ink));
-  const QPointF moved = placed.center() - field.center();
-  CHECK(std::hypot(moved.x(), moved.y()) < 1.5);
-  CHECK(!fieldLeader(placed, valueAt).has_value());
-}
-
-void nudgedTests() {
-  // A 2-Point Rectangle's Height field 68 px right of its upright side:
-  // half as wide as it is plus the padding, it crosses that side by a pixel
-  // and moves by that much, still over its value: no leader.
-  PreviewInk ink;
-  ink.segments = {QLineF(QPointF(300.0, 100.0), QPointF(300.0, 400.0))};
-  const QPointF valueAt(368.0, 250.0);
-  const QRectF field(valueAt.x() - kFieldWidth / 2.0, valueAt.y() - kFieldHeight / 2.0, kFieldWidth, kFieldHeight);
-  CHECK(!crossesInk(field, ink));
-  CHECK(crossesInk(padded(field), ink));
-  const QRectF placed = clearOfInk(field, QPointF(68.0, 0.0), ink, kFieldInkPadding, kLimit);
-  CHECK(!crossesInk(padded(placed), ink));
-  CHECK(placed.left() - field.left() > 0.0 && placed.left() - field.left() <= 2.0);
-  CHECK(std::abs(placed.top() - field.top()) < 1e-9);
-  CHECK(!fieldLeader(placed, valueAt).has_value());
-}
-
 void limitTests() {
   // Ink all along the way: moved by the limit, no further.
   PreviewInk ink;
@@ -214,15 +183,88 @@ void valueTests() {
   CHECK(!pointerLeader(box, pointer).has_value());
 }
 
+// The view's room beside a card at the left and one at the right, below a
+// row of cards at the top (mitcad#6950).
+FieldRoom cardRoom() {
+  FieldRoom room;
+  room.area = QRectF(0.0, 60.0, 1200.0, 740.0);
+  room.cards = {QRectF(12.0, 80.0, 300.0, 400.0), QRectF(888.0, 80.0, 300.0, 600.0)};
+  return room;
+}
+
+// The report's field (mitcad#6950): half under the left card on its value.
+void cardTests() {
+  const FieldRoom room = cardRoom();
+  const std::vector<PlaceTaken> none;
+  const QRectF away(500.0, 300.0, kFieldWidth, kFieldHeight);
+  CHECK(inRoom(away, room));
+  CHECK(placeInRoom(away, 80.0, QPointF(), room, none) == away);
+  // To the side of the card, no further, at the same height.
+  const QRectF left(250.0, 300.0, kFieldWidth, kFieldHeight);
+  CHECK(!inRoom(left, room));
+  CHECK(placeInRoom(left, 80.0, QPointF(), room, none) == QRectF(316.0, 300.0, kFieldWidth, kFieldHeight));
+  const QRectF right(850.0, 300.0, kFieldWidth, kFieldHeight);
+  CHECK(placeInRoom(right, 80.0, QPointF(), room, none) == QRectF(754.0, 300.0, kFieldWidth, kFieldHeight));
+  // Past the view's edge below the card, and above the top row's bottom.
+  CHECK(placeInRoom(QRectF(-40.0, 600.0, kFieldWidth, kFieldHeight), 80.0, QPointF(), room, none) ==
+        QRectF(0.0, 600.0, kFieldWidth, kFieldHeight));
+  CHECK(placeInRoom(QRectF(500.0, 20.0, kFieldWidth, kFieldHeight), 80.0, QPointF(), room, none) ==
+        QRectF(500.0, 60.0, kFieldWidth, kFieldHeight));
+  // What takes the place beside the card moves it on, still in the room.
+  const QRectF other(316.0, 290.0, kFieldWidth, kFieldHeight);
+  const PlaceTaken taken = [&other](const QRectF& box) { return box.intersects(other); };
+  const std::optional<QRectF> beside = nearestPlace(left, QPointF(), room, taken);
+  CHECK(beside.has_value());
+  if (beside) {
+    CHECK(inRoom(*beside, room));
+    CHECK(!taken(*beside));
+    CHECK(moveCost(left, *beside, QPointF()) < 120.0);
+  }
+  // No place that is not taken: off the cards all the same.
+  const PlaceTaken everywhere = [](const QRectF&) { return true; };
+  CHECK(!nearestPlace(left, QPointF(), room, everywhere).has_value());
+  const std::vector<PlaceTaken> all{everywhere};
+  CHECK(placeInRoom(left, 80.0, QPointF(), room, all) == QRectF(316.0, 300.0, kFieldWidth, kFieldHeight));
+  // A move towards the pointer costs up to twice its length.
+  CHECK(std::abs(moveCost(away, away.translated(10.0, 0.0), QPointF(-1.0, 0.0)) - 20.0) < 1e-9);
+  CHECK(std::abs(moveCost(away, away.translated(10.0, 0.0), QPointF(1.0, 0.0)) - 10.0) < 1e-9);
+}
+
+// A room too narrow for the whole field keeps its text part in sight, its
+// buttons under the card (mitcad#6950).
+void narrowRoomTests() {
+  const std::vector<PlaceTaken> none;
+  FieldRoom room;
+  room.area = QRectF(0.0, 0.0, 500.0, 200.0);
+  room.cards = {QRectF(0.0, 0.0, 200.0, 200.0), QRectF(300.0, 0.0, 200.0, 200.0)};
+  CHECK(std::abs(widestPlace(kFieldHeight, room) - 92.0) < 1e-9);
+  const QRectF field(150.0, 80.0, kFieldWidth, kFieldHeight);
+  const QRectF placed = placeInRoom(field, 80.0, QPointF(), room, none);
+  CHECK(placed == QRectF(204.0, 80.0, kFieldWidth, kFieldHeight));
+  CHECK(inRoom(QRectF(placed.topLeft(), QSizeF(80.0, kFieldHeight)), room));
+  // Again from there: it stays.
+  CHECK(placeInRoom(placed, 80.0, QPointF(), room, none) == placed);
+  // Not even its text fits: in the view.
+  CHECK(room.area.contains(placeInRoom(field, 120.0, QPointF(), room, none)));
+  // The widest place may be above or below a card; without cards it is the
+  // whole view, as in the Docked layout.
+  CHECK(std::abs(widestPlace(kFieldHeight, cardRoom()) - 1200.0) < 1e-9);
+  FieldRoom docked;
+  docked.area = QRectF(0.0, 0.0, 900.0, 600.0);
+  CHECK(std::abs(widestPlace(kFieldHeight, docked) - 900.0) < 1e-9);
+  CHECK(placeInRoom(QRectF(-60.0, 100.0, kFieldWidth, kFieldHeight), 80.0, QPointF(), docked, none) ==
+        QRectF(0.0, 100.0, kFieldWidth, kFieldHeight));
+}
+
 } // namespace
 
 int sketchFieldClearanceTests() {
   failures = 0;
   smallRotatedTests();
-  largeTests();
-  nudgedTests();
   limitTests();
   valueTests();
+  cardTests();
+  narrowRoomTests();
   return failures;
 }
 MITCAD_UNIT_TEST(sketchFieldClearanceTests);

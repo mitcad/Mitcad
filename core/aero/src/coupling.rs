@@ -170,9 +170,11 @@ impl Coupling<'_> {
         let place = self.lattice.place(i);
         let joined = |a: &Strip, b: &Strip| {
             // Each strip's own twist lowers its ends: on a twisted wing those
-            // of two neighbors do not meet.
-            a.surface == b.surface
-                && distance(a.untwisted_end(1), b.untwisted_end(0)) < 1e-6 * a.chord
+            // of two neighbors do not meet, but for a place another surface
+            // stands on.
+            let apart = distance(a.untwisted_end(1), b.untwisted_end(0))
+                .min(distance(a.ends[1], b.ends[0]));
+            a.surface == b.surface && apart < 1e-6 * a.chord
         };
         let left = (i > 0 && joined(&strips[i - 1], &strips[i])).then(|| i.wrapping_sub(1));
         let right = (i + 1 < strips.len() && joined(&strips[i], &strips[i + 1])).then_some(i + 1);
@@ -210,12 +212,11 @@ impl Coupling<'_> {
             })
             .collect();
         // What strip j's turn changes in strip i's lift.
-        let response: Vec<f64> = (0..n * n)
-            .map(|k| {
-                let (i, j) = (k / n, k % n);
-                2.0 * self.lattice.turn_response(i, j) * speeds[j] / (speeds[i] * strips[i].chord)
-            })
-            .collect();
+        let mut response = self.lattice.turn_responses(motion);
+        for (k, value) in response.iter_mut().enumerate() {
+            let (i, j) = (k / n, k % n);
+            *value *= 2.0 * speeds[j] / (speeds[i] * strips[i].chord);
+        }
         let still: Vec<f64> = self.lifts(
             &self
                 .lattice

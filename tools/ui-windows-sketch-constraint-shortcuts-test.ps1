@@ -29,7 +29,7 @@ $env:MITCAD_TEST_INPUT = $workflow
 $env:MITCAD_TEST_STEP_MS = '100'
 Ui-StartApp 'sketch-constraint-shortcuts' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle
-if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail 'sketch constraint keys driver timed out' }
+if (-not $script:UiProcess.WaitForExit(210000)) { Ui-Fail 'sketch constraint keys driver timed out' }
 $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "sketch constraint keys driver failed (exit code $exitCode)"

@@ -41,8 +41,14 @@ root=$(cd "$here/.." && pwd)
 
 command -v git > /dev/null || { echo "git is required (apt-get install git)" >&2; exit 2; }
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# The project, its remote and its clones in the test's own temporary folder,
+# on the node that runs it (tools/testrun/README.md "Temporary folders"), not
+# in the build folder, which a node reaches over the network: MitCad flushes
+# each file it writes there, and with the file server busy a first
+# `project init` alone waited 6 to 9 s (mitcad#7437). Without a TMPDIR (a run
+# by hand) the build folder.
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-edit-in-place-project.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-edit-in-place-project.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export HOME=$work/home
 mkdir -p "$HOME"

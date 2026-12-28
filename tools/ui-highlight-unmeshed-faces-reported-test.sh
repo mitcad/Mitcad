@@ -43,9 +43,8 @@ for candidate in "${MITCAD_MITCAD_REPORTED:-/nonexistent}"/github-1592/*.zip; do
   [ -f "$candidate" ] && [ "$(content_id "$candidate")" = b5611d06 ] && { archive=$candidate; break; }
 done
 if [ -z "$archive" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/github-1592)"
-  echo "PASS: UI highlights of the reported design's unmeshed faces (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files is not here (MITCAD_MITCAD_REPORTED/github-1592)"
+  exit 77
 fi
 
 mkdir -p "$root/build"

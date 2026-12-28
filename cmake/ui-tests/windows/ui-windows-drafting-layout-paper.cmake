@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
 # A DXF layout's paper size (mitcad#5032): a drawing read from a DXF file
-# opens on a sheet of its layout's paper size, and a sheet made another
-# size is written as its layout's paper and read back so.
+# opens on a sheet of its layout's paper size.
 add_test(NAME app.ui-windows-drafting-layout-paper
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-drafting-layout-paper-test.ps1"

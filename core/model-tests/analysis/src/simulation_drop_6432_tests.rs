@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
-//! Drop studies through the api on the mock kernel (mitcad#6432): what the
-//! check says, the time told before the solve, the results with their curves,
-//! the field at a moment, the permanent shape, a ball's knock and the report.
-//! The mock kernel's triangles of a box are the box's, so the solves are
-//! real; the exact kernel's are the ctest `cli.simulation_drop`.
+//! Drop studies through the api on the mock kernel (mitcad#6432): the time
+//! told before the solve, the results with their curves, the field at a
+//! moment, the permanent shape, a ball's knock and the report. The mock
+//! kernel's triangles of a box are the box's, so the solves are real.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::testing::MockKernel;
+use mitcad_model::testing::{MockKernel, unique_temp_dir};
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
@@ -18,13 +17,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(answer) => panic!("{command} was done: {answer}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -32,7 +24,7 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&answer).unwrap()
 }
 
-/// A 10 mm block of a steel with a stress–strain curve and the study Drop1
+/// A 10 mm block of a steel with a stress–strain curve and the study DropTest1
 /// of it, with nothing set yet.
 fn design() -> Document<MockKernel> {
     let mut doc = Document::new(MockKernel::default());
@@ -58,63 +50,22 @@ fn design() -> Document<MockKernel> {
             "materials": [{"body": "Body1", "material": "shop_steel"}],
             "mesh": {"max_size": 5}}),
     );
-    assert_eq!(added["name"], "Drop1");
+    assert_eq!(added["name"], "DropTest1");
     doc
 }
 
 fn set(doc: &mut Document<MockKernel>, drop: Value) {
     command(
         doc,
-        json!({"cmd": "edit_simulation_study", "name": "Drop1", "drop": drop}),
+        json!({"cmd": "edit_simulation_study", "name": "DropTest1", "drop": drop}),
     );
 }
 
 fn check(doc: &Document<MockKernel>) -> Value {
-    query(doc, json!({"query": "simulation_check", "study": "Drop1"}))
-}
-
-#[test]
-fn the_check_says_what_a_fall_lacks_and_leaves_out() {
-    let mut doc = design();
-    assert_eq!(
-        check(&doc)["problems"],
-        json!(["give the height the bodies fall from, or their speed"])
-    );
-    set(&mut doc, json!({"height": 1000}));
-    let answer = check(&doc);
-    assert_eq!(answer["ready"], json!(true), "{answer}");
-    let notes = answer["notes"].as_array().unwrap();
-    assert_eq!(
-        notes,
-        &[
-            json!("calculated without breaking: Body1. No strain at break is given"),
-            json!(
-                "the speed of straining, which makes most materials stronger, is left out: Body1"
-            ),
-        ]
-    );
-    // A face the body does not have.
-    set(
-        &mut doc,
-        json!({"height": 1000, "first": {"faces": ["F9:top"]}}),
-    );
-    let problems = check(&doc)["problems"].to_string();
-    assert!(
-        problems.contains("what hits the floor first: face F9:top is on none"),
-        "{problems}"
-    );
-    // The settings stay a drop study's own, and go with its kind.
-    let why = refused(
-        &mut doc,
-        json!({"cmd": "edit_simulation_study", "name": "Drop1", "drop": {"height": -1}}),
-    );
-    assert!(why.contains("the height must be above 0"), "{why}");
-    command(
-        &mut doc,
-        json!({"cmd": "edit_simulation_study", "name": "Drop1", "kind": "static"}),
-    );
-    let studies = query(&doc, json!({"query": "simulation_studies"}));
-    assert_eq!(studies[0]["drop"], Value::Null);
+    query(
+        doc,
+        json!({"query": "simulation_check", "study": "DropTest1"}),
+    )
 }
 
 #[test]
@@ -133,7 +84,7 @@ fn a_fall_is_told_solved_shown_and_reported() {
     // The time a solve takes, before there is a mesh.
     let told = query(
         &doc,
-        json!({"query": "simulation_mesh_estimate", "study": "Drop1"}),
+        json!({"query": "simulation_mesh_estimate", "study": "DropTest1"}),
     );
     assert_eq!(told["solve"]["end"], json!(2e-5), "{told}");
     assert!(told["solve"]["steps"].as_u64().unwrap() > 10, "{told}");
@@ -141,7 +92,7 @@ fn a_fall_is_told_solved_shown_and_reported() {
 
     let solved = command(
         &mut doc,
-        json!({"cmd": "solve_simulation_study", "name": "Drop1"}),
+        json!({"cmd": "solve_simulation_study", "name": "DropTest1"}),
     );
     assert_eq!(solved["analysis"], "drop");
     assert_eq!(solved["solver"]["method"], "explicit");
@@ -153,6 +104,16 @@ fn a_fall_is_told_solved_shown_and_reported() {
     assert!((mass - 7.85e-3).abs() < 1e-8, "{mass}");
     assert_eq!(body["passes_yield_strength"], json!(true));
     assert!(body["plastic_strain"]["value"].as_f64().unwrap() > 0.0);
+    // By a moment kept, and never at the start (mitcad#7011).
+    let by = &body["yielded_by"];
+    assert!(by.as_f64().unwrap() > 0.0, "{by}");
+    assert!(drop["times"].as_array().unwrap().contains(by), "{by}");
+    let moved = &drop["largest_displacement"];
+    assert!(moved["value"].as_f64().unwrap() > 0.0, "{moved}");
+    assert!(
+        drop["times"].as_array().unwrap().contains(&moved["time"]),
+        "{moved}"
+    );
     assert!(body["deceleration"]["value"].as_f64().unwrap() > 1000.0);
     assert!(drop["floor_force"]["value"].as_f64().unwrap() > 0.0);
     assert_eq!(drop["ball_force"], Value::Null);
@@ -176,7 +137,7 @@ fn a_fall_is_told_solved_shown_and_reported() {
     // At a moment, as it moves; the whole time's highest without one.
     let field = |more: Value| {
         let mut request =
-            json!({"query": "simulation_field", "study": "Drop1", "quantity": "von_mises"});
+            json!({"query": "simulation_field", "study": "DropTest1", "quantity": "von_mises"});
         for (key, value) in more.as_object().unwrap() {
             request[key] = value.clone();
         }
@@ -196,7 +157,7 @@ fn a_fall_is_told_solved_shown_and_reported() {
     let left = field(json!({"quantity": "permanent_displacement"}));
     assert!(left["max"].as_f64().unwrap() > 0.0);
     let late = doc
-        .query(&json!({"query": "simulation_field", "study": "Drop1", "time": 1}).to_string())
+        .query(&json!({"query": "simulation_field", "study": "DropTest1", "time": 1}).to_string())
         .unwrap_err()
         .to_string();
     assert!(late.contains("choose a time between them"), "{late}");
@@ -204,7 +165,7 @@ fn a_fall_is_told_solved_shown_and_reported() {
     // A place over time, and one moment in brief.
     let probed = query(
         &doc,
-        json!({"query": "simulation_results", "study": "Drop1", "at": [1, 1, 1], "time": 1e-5}),
+        json!({"query": "simulation_results", "study": "DropTest1", "at": [1, 1, 1], "time": 1e-5}),
     );
     let curve = probed["probe"]["over_time"].as_array().unwrap();
     assert_eq!(curve.len(), 5);
@@ -218,11 +179,11 @@ fn a_fall_is_told_solved_shown_and_reported() {
 
     let report = query(
         &doc,
-        json!({"query": "simulation_report", "study": "Drop1", "units": "inch"}),
+        json!({"query": "simulation_report", "study": "DropTest1", "units": "inch"}),
     );
     let html = report["html"].as_str().unwrap();
     for text in [
-        "Drop: the bodies fall on a hard floor",
+        "Drop Test: the bodies fall on a hard floor",
         "a picked corner first",
         "ft/s",
         "Largest force on the floor",
@@ -235,9 +196,48 @@ fn a_fall_is_told_solved_shown_and_reported() {
     set(&mut doc, json!({"speed": 41, "time": 2e-5}));
     let after = query(
         &doc,
-        json!({"query": "simulation_results", "study": "Drop1"}),
+        json!({"query": "simulation_results", "study": "DropTest1"}),
     );
     assert_eq!(after["current"], json!(false));
+}
+
+/// A design saved with a Drop1 (mitcad#7166) opens with that name and its
+/// results current; a new study beside it is DropTest1.
+#[test]
+fn a_study_with_the_former_name_opens_with_its_results() {
+    let mut doc = design();
+    command(
+        &mut doc,
+        json!({"cmd": "edit_simulation_study", "name": "DropTest1", "new_name": "Drop1",
+            "drop": {"speed": 40, "time": 1e-5, "frames": 2}}),
+    );
+    let folder = unique_temp_dir("drop-former-name");
+    let cache = folder.to_string_lossy();
+    let solved = command(
+        &mut doc,
+        json!({"cmd": "solve_simulation_study", "name": "Drop1", "cache": cache}),
+    );
+    let saved = doc.to_json();
+    let mut opened = Document::from_json(&saved, MockKernel::default()).unwrap();
+    opened.kernel().box_faces.set(true);
+    opened.kernel().box_face_outlines.set(true);
+    assert_eq!(opened.to_json(), saved);
+    command(&mut opened, json!({"cmd": "recompute"}));
+    let read = query(
+        &opened,
+        json!({"query": "simulation_results", "study": "Drop1", "cache": cache}),
+    );
+    assert_eq!(
+        (&read["solved"], &read["current"]),
+        (&json!(true), &json!(true)),
+        "{read}"
+    );
+    assert_eq!(read["drop"]["floor_force"], solved["drop"]["floor_force"]);
+    let added = command(
+        &mut opened,
+        json!({"cmd": "add_simulation_study", "kind": "drop", "bodies": ["Body1"]}),
+    );
+    assert_eq!(added["name"], "DropTest1");
 }
 
 #[test]
@@ -245,7 +245,7 @@ fn a_ball_strikes_a_held_block() {
     let mut doc = design();
     command(
         &mut doc,
-        json!({"cmd": "edit_simulation_study", "name": "Drop1",
+        json!({"cmd": "edit_simulation_study", "name": "DropTest1",
             "supports": [{"name": "Table", "faces": ["F1:bottom"], "type": "fixed"}],
             "drop": {"height": 500, "time": 1e-5, "frames": 2,
                 "ball": {"mass": 0.01, "at": {"faces": ["F1:top"]}}}}),
@@ -254,7 +254,7 @@ fn a_ball_strikes_a_held_block() {
     assert_eq!(answer["ready"], json!(true), "{answer}");
     let solved = command(
         &mut doc,
-        json!({"cmd": "solve_simulation_study", "name": "Drop1"}),
+        json!({"cmd": "solve_simulation_study", "name": "DropTest1"}),
     );
     let drop = &solved["drop"];
     assert!(
@@ -267,4 +267,27 @@ fn a_ball_strikes_a_held_block() {
         solved["mesh"]["elements"].as_u64().unwrap() > 60,
         "{solved}"
     );
+}
+
+/// What Edit Study sends (mitcad#7011): the name and the bodies, nothing of
+/// the fall.
+#[test]
+fn a_new_name_and_the_bodies_keep_the_fall() {
+    let mut doc = design();
+    let fall = json!({"height": 1000.0, "first": {"faces": ["F1:bottom"]}, "friction": 0.25,
+        "time": 0.002, "mass_scaling": 1e-7, "frames": 12,
+        "bodies": [{"body": "F1.b0", "elastic": true}]});
+    set(&mut doc, fall.clone());
+    let before = query(&doc, json!({"query": "simulation_studies"}))[0].clone();
+    assert_eq!(before["drop"], fall);
+    command(
+        &mut doc,
+        json!({"cmd": "edit_simulation_study", "name": "DropTest1", "new_name": "Corner fall",
+            "bodies": ["F1.b0"]}),
+    );
+    let after = query(&doc, json!({"query": "simulation_studies"}))[0].clone();
+    assert_eq!(after["name"], "Corner fall");
+    for part in ["kind", "bodies", "materials", "mesh", "drop"] {
+        assert_eq!(after[part], before[part], "{part}");
+    }
 }

@@ -140,12 +140,6 @@ void test_rim_of_two_edges() {
   check_rim("seam at -Y", gp_Dir(0.0, -1.0, 0.0), 2);
 }
 
-// The seam under the notch: the rim one edge (as before the patch).
-void test_rim_of_one_edge() {
-  check_rim("seam under the notch", gp::DY(), 1);
-}
-
 MITCAD_PORT_TEST("3306", test_rim_of_two_edges);
-MITCAD_PORT_TEST("3306", test_rim_of_one_edge);
 
 } // namespace

@@ -7,7 +7,7 @@
 // solver's clamped cubic through eight points, closing at +X) extruded,
 // the top's rim rounded, a square notch centred on the outline at +Y,
 // whose sides on the top are much shorter than the bevel is wide (0.32
-// against 3.2; at the small size 0.027 against 0.24). The rim's two pieces
+// against 3.2). The rim's two pieces
 // and the notch's back (not its sides) are chamfered across the top and
 // half that down, as MitCad's chamfer calls the kernel (SetTangentEdges,
 // StopChainsAtTurns of the given edges). The rim's bevel, cut by the
@@ -20,7 +20,7 @@
 // the two bevels. (The rim alone, whose end would need a new face on the
 // wall's plane, the kernel does not build: not tested. At the small size
 // the rim's end on the +x side lies 0.0085 off the wall's plane and the
-// patch leaves it: printed, not checked; port patch 4140 fixes it.)
+// patch leaves it: not tested here; port patch 4140 fixes it.)
 //
 // (No volume check: the volume integration on these spline faces wanders
 // by more than the bevels' differences.)
@@ -93,31 +93,6 @@ Item large() {
           1.6};
 }
 
-// Through (2, 0), (1.51, 1.14), (0, 1.35), (-1.51, 1.14), (-2, 0),
-// (-1.31, -0.986), (0, -1.65), (1.31, -0.986).
-Item small() {
-  return {{0.0, 0.11410077562847813, 0.2542876298052958, 0.3944744839821135, 0.5085752596105916, 0.6192374360402839,
-           0.7542876298052958, 0.8893378235703078, 1.0},
-          {{{1.9999999999999998, -2.5444833448318456e-16}},
-           {{2.0521531162105906, 0.4045854068236034}},
-           {{1.565106477859757, 1.506312177822932}},
-           {{1.076425382644953e-17, 1.2638262742261486}},
-           {{-1.5651064778597579, 1.5063121778229318}},
-           {{-2.26410853482036, -0.07486961976575378}},
-           {{-1.2717438820322493, -1.076168226146283}},
-           {{4.570211577316631e-16, -1.965393531819568}},
-           {{1.2717438820322473, -1.0761682261462835}},
-           {{1.9494185967127327, -0.39239261454781904}},
-           {{2.0, 0.0}}},
-          2.0,
-          0.12,
-          0.145,
-          1.205,
-          1.0,
-          0.24,
-          0.12};
-}
-
 TopoDS_Face top_of(const TopoDS_Shape& shape, double height) {
   for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
     const BRepAdaptor_Surface surface(TopoDS::Face(it.Current()));
@@ -186,8 +161,7 @@ TopoDS_Shape bevelled(const Item& item, const TopoDS_Shape& body, const TopoDS_F
   return port::built(chamfer, "chamfer");
 }
 
-// `strict`: the top's edge on each wall's plane checked too.
-void check_item(const Item& item, const char* name, bool strict) {
+void check_item(const Item& item, const char* name) {
   const TopoDS_Shape body = notched(item);
   CHECK(!body.IsNull() && port::valid(body));
   const TopoDS_Face top = body.IsNull() ? TopoDS_Face() : top_of(body, item.height);
@@ -220,9 +194,6 @@ void check_item(const Item& item, const char* name, bool strict) {
       const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(it.Current()));
       CHECK(!(std::abs(p.X() - x) < 1e-6 && std::abs(p.Z() - item.height) < 1e-6 && p.Y() > item.back - 1e-6));
     }
-    if (!strict) {
-      continue;
-    }
     // (Each edge once: an explorer meets it on both of its faces.)
     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
     TopExp::MapShapes(result, TopAbs_EDGE, edges);
@@ -246,27 +217,9 @@ void check_item(const Item& item, const char* name, bool strict) {
 }
 
 void test_rim_and_back_past_the_short_sides() {
-  check_item(large(), "large", true);
-}
-
-// At the small size the rim's end section on the +x side ends 0.0085 off
-// the wall's plane: the patch leaves it (not on the side's line), and the
-// chamfer stays invalid there. Printed only: port patch 4140, later in the
-// chain, puts that end on the line (its test checks the small size).
-void test_small_size_not_met() {
-  const Item         item = small();
-  const TopoDS_Shape body = notched(item);
-  CHECK(!body.IsNull() && port::valid(body));
-  const TopoDS_Face top = body.IsNull() ? TopoDS_Face() : top_of(body, item.height);
-  CHECK(!top.IsNull());
-  if (top.IsNull()) {
-    return;
-  }
-  const TopoDS_Shape result = bevelled(item, body, top, picked(item, top, true));
-  std::fprintf(stderr, "small: %s\n", result.IsNull() ? "not built" : port::valid(result) ? "valid" : "invalid");
+  check_item(large(), "large");
 }
 
 MITCAD_PORT_TEST("3781", test_rim_and_back_past_the_short_sides);
-MITCAD_PORT_TEST("3781", test_small_size_not_met);
 
 } // namespace

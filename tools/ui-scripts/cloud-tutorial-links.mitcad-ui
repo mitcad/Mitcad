@@ -37,7 +37,6 @@ focus-dialog '^MitCad Cloud Link$' 60
 # warning, and Open trusts the course.
 wait-log '^Cloud link: the course is not trusted yet: the warning is shown$' 60
 wait-log '^Cloud link question: Open the lesson .Your first sketch. from MitCad Cloud[?]$' 60
-screenshot-dialog ${MITCAD_CLOUD_SHOTS}/t1-question.png
 key Return
 focus-main
 wait-log '^Cloud link: answer: open$'
@@ -69,7 +68,6 @@ wait-log '^Tutorial page says: started sketch$' 30
 wait-log '^Guide: step sketch started: target command sketch[.]create' 30
 wait-idle
 expect-document-windows 1
-screenshot ${MITCAD_CLOUD_SHOTS}/t2-lesson.png
 
 # 2. A later start's link, through the socket: another lesson of the course.
 wait-log '^Cloud link from another start: cloud/tutorial publication [0-9a-f-]{36} lesson extrude-block; parser: ok; policy: ask$' 120
@@ -83,7 +81,6 @@ wait-log '^Tutorial: opened Extrude a block ' 60
 wait-log '^Tutorial page loaded: file:.*/tutorials/extrude-block/index[.]html [(]bridge: yes[)]$' 90
 wait-log '^Tutorial page says: started extrude$' 30
 wait-idle
-screenshot ${MITCAD_CLOUD_SHOTS}/t3-second-lesson.png
 mark
 command help.leave_tutorial
 wait-log '^Tutorial: pane closed$' 20
@@ -96,7 +93,6 @@ command help.tutorials
 wait-log '^Start page tutorials shown$' 30
 wait-log '^Tutorials: listed first-sketch [(]Your first sketch[)] from MitCad Cloud course [0-9a-f-]{36}: ' 30
 wait-log '^Tutorials: listed extrude-block [(]Extrude a block[)] from MitCad Cloud course [0-9a-f-]{36}: ' 30
-screenshot ${MITCAD_CLOUD_SHOTS}/t4-tutorials.png
 wait-idle
 
 # 4. Links off.

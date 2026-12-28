@@ -1174,7 +1174,7 @@ application, which applies them when it shows a frame.
   least a few hundred float steps at their distance from the origin): a
   surface in the catcher's own plane, such as a sheet drawn on the XY
   plane, would meet the catcher in the rays that leave it and render
-  black from above (mitcad#1738, `cli.render_3dm_plane_surfaces`);
+  black from above (mitcad#1738);
   diffuse with the preset's albedo (what bodies see of it in reflections
   and bounced light), and with `reflections` a polished floor (35 % of a
   sharp GGX reflection). Refracted rays pass it (glass shows what is
@@ -1533,9 +1533,11 @@ Decisions and limits:
 
 ## Devices
 
-The renderer renders on the CPU or on one GPU (mitcad#50): Cycles' CUDA
-device (NVIDIA, Maxwell and newer), and, in builds with their SDKs, HIP
-(AMD), Metal (Apple) and oneAPI (Intel); never OptiX in MitCad's own
+The renderer renders on the CPU or on one GPU (mitcad#50): on Linux and
+Windows Cycles' CUDA device (NVIDIA, Maxwell and newer), the only one in
+the releases, and in builds with them HIP (AMD, RDNA and newer) and oneAPI
+(Intel Arc) ([AMD and Intel GPUs](#amd-and-intel-gpus)), on macOS Metal
+(Apple); never OptiX in MitCad's own
 builds (see below; a user may build an OptiX worker for their own
 machine: [Building an OptiX worker yourself](#building-an-optix-worker-yourself)). Which
 ones a build has is up to its dependency builder ([Building](#building));
@@ -1559,9 +1561,11 @@ device renders on the CPU, as before.
   own checks (`device_cuda_init` and its kin, which `available_devices`
   runs too): `driver` (the type's driver library did not load: CUDA's
   and OptiX's `libcuda.so.1` through cuew, HIP's runtime through
-  hipew), `kernels` (the same check failed and the kernels' folder,
-  `<kernel folder>/lib`, is not there) or `device` (the driver loaded but
-  no device of the type was found; Metal and oneAPI always). A type
+  hipew, which must also be new enough), `kernels` (the same check failed
+  and the kernels' folder, `<kernel folder>/lib`, is not there), `device`
+  (the driver loaded but no device of the type was found; Metal and oneAPI
+  always) or `unsupported` (mitcad#7165: the HIP driver has GPUs, but the
+  build has a kernel for none of them; `gpus` names them). A type
   with a device has no `missing`; a build of the CPU only gives `[]`.
   Preferences' Automatic item names the device the automatic choice
   takes among the listed ones (`RenderDeviceList::automaticDevice`, the
@@ -1572,10 +1576,26 @@ device renders on the CPU, as before.
   renders on NVIDIA CUDA GPUs, but their driver was not found.
   Rendering uses the CPU."; "… renders on the CPU only." for a build
   without GPU types; the worker's error when it did not list its
-  devices). Help › Send Feedback's diagnostics line `Rendered view:`
+  devices). Where the 3D view draws on a GPU that none of the build's
+  types is for (mitcad#6956: `OcctViewer::glRenderer`, OpenGL's renderer
+  name, its maker told by `gpuMaker`), the note names that GPU in place
+  of a missing driver: "The Rendered view and Render Image use the CPU:
+  this MitCad renders on NVIDIA CUDA GPUs only, and this computer's GPU
+  (Radeon RX Vega M GH Graphics) is not one. The 3D view still draws on
+  it." A GPU of a type's maker that the build has no kernels for
+  (mitcad#7165) is named too: the worker's `unsupported` ones, and, where
+  the worker finds no driver or no device, the 3D view's GPU when its name
+  is an older one's (`isOlderGpu`: AMD before RDNA, whose drivers have no
+  HIP for it; Intel's HD, UHD and Iris graphics): "The Rendered view and
+  Render Image use the CPU: this MitCad renders on AMD HIP GPUs, but has no
+  programs for this computer's GPU (Radeon RX Vega M GH Graphics). The 3D
+  view still draws on it." A name that older and newer GPUs share ("AMD
+  Radeon(TM) Graphics"), a software renderer and an unknown name keep the
+  driver's or the device's reason. Help › Send Feedback's diagnostics line `Rendered view:`
   gives the setting with the device it takes, the build's GPU types and
   the reasons (`render device setting auto (CPU: …), build GPU types
-  CUDA (none found: driver not loaded), the shipped render worker`); a
+  CUDA (none found: driver not loaded), the shipped render worker`; with
+  such a GPU, its name instead of the driver); a
   crash report gives only what the run listed. The Render workspace's
   **GPU where available** names the device in use once the worker is
   ready (`RenderClient::deviceChoiceText`, updated by `ready` and a
@@ -1586,7 +1606,7 @@ device renders on the CPU, as before.
   choice that names no device here renders on the CPU and says so
   ("There is no render device "…"; rendering on the CPU").
 - **Where it is chosen**: a setting of the machine, not of the design (a
-  design moves between machines; a GPU does not): Preferences > Display >
+  design moves between machines; a GPU does not): Preferences > Graphics >
   Render device (the user's settings, `render/device`), with Automatic,
   the CPU and each GPU the worker lists (`mitcad-render --list-devices`,
   asked once per run of the application); a device chosen earlier that
@@ -1595,9 +1615,12 @@ device renders on the CPU, as before.
   takes the same setting into its job (`"device"`); `mitcad-cli render`
   takes `--device auto|cpu|cuda|<id>` (default `auto`; it does not read
   the application's settings) and `--list-devices`. The devices are the
-  worker's: Preferences > Display > Render worker (mitcad#1332) picks
+  worker's: Preferences > Graphics > Render worker (mitcad#1332) picks
   which worker that is ([Building an OptiX worker
-  yourself](#building-an-optix-worker-yourself)).
+  yourself](#building-an-optix-worker-yourself)). A note under the two
+  (`renderUseNote`, mitcad#6956) says that they are for the Rendered view
+  and Render Image, not for the shaded 3D view, Section Analysis or
+  sketches; logged as `Preferences: render settings note "…"`.
 - **Fallback** (`makeDeviceRenderer`, `RenderDevices.cpp`): a renderer on
   the chosen device that hands over to the CPU when the device cannot
   start (its driver or kernels are missing, it is not there) or fails
@@ -1664,11 +1687,12 @@ device renders on the CPU, as before.
   and fails with the thread failure line when the worker stops.
 - **Kernels**: Cycles' GPU kernels are files it loads at run time
   (`kernel_sm_61.cubin.zst`, `kernel_compute_75.ptx.zst`, …, from
-  `<folder>/lib`): `cycles/lib` next to `mitcad-render` in a build folder
+  `<folder>/lib`; HIP's `kernel_gfx1030.fatbin.zst`, …; oneAPI's are a
+  library, [below](#amd-and-intel-gpus)): `cycles/lib` next to `mitcad-render` in a build folder
   (`app/CMakeLists.txt` copies them), `usr/lib/mitcad/cycles/lib` in the
   AppImage, `bin\cycles\lib` in the Windows installer. The Linux and
-  Windows releases ship CUDA (mitcad#202, [Release
-  builds](#release-builds)). A GPU runs the cubin of its major version with the highest
+  Windows releases ship CUDA's (mitcad#202, [Release
+  builds](#release-builds)). An NVIDIA GPU runs the cubin of its major version with the highest
   minor not above its own, else the driver compiles the newest PTX not
   above it (compute 7.5 for Ampere, Hopper and later). Without a kernels
   folder Cycles lists no CUDA device (unless a CUDA toolkit is installed:
@@ -1752,10 +1776,72 @@ Decisions and limits:
 - Pascal, Maxwell and Volta need CUDA 12: CUDA 13 compiles for sm_75
   and newer only. `versions.sh` pins CUDA 12.9.1.
 
+### AMD and Intel GPUs
+
+**Not in the released packages**: the Linux and Windows releases have
+Cycles' CUDA device alone, and a computer with an AMD or Intel GPU renders
+on the CPU. The note under Render device then names the GPU as one that this
+MitCad does not render on ([Devices](#devices)). `build-cycles.sh --hip
+--oneapi` and `build-cycles.ps1 -Hip -OneApi` are written to build Cycles'
+HIP and oneAPI devices (mitcad#7165), but no render prefix has been built
+with them yet; this section is about a build with such a prefix.
+
+**Untested on real hardware** too: the development and build machines have
+NVIDIA GPUs only. A render on an AMD and on an Intel GPU, on Linux and on
+Windows, is still to be done by somebody who has one; the first thing to
+send is `mitcad-render --list-devices` and the `Rendered view:` line of
+Help › Send Feedback.
+
+| | GPUs | Driver |
+|---|---|---|
+| NVIDIA, CUDA | Maxwell and newer (sm_50 to sm_120, newer ones through PTX) | NVIDIA's driver (`libcuda.so.1`, `nvcuda.dll`) |
+| AMD, HIP | RDNA (gfx1010 to 1012, Radeon RX 5000), RDNA 2 (gfx1030, 1031, 1032, 1034, 1035, 1036: RX 6000, integrated 600M), RDNA 3 (gfx1100 to 1103: RX 7000, 700M), RDNA 3.5 (gfx1150 to 1152: integrated 800M), RDNA 4 (gfx1200, 1201: RX 9000) | Windows: Adrenalin 24.9.1 or newer. Linux: ROCm's HIP runtime 6.3 or newer (`libamdhip64.so.7` or `.so.6`); Mesa's OpenGL and Vulkan drivers alone do not have it |
+| Intel, oneAPI | Arc, and integrated graphics of its class (Cycles takes GPUs with more than 96 execution units or another thread count than 7) | Windows: 32.0.101.8306 or newer. Linux: the compute runtime (Level Zero) 26.09 or newer |
+
+- **Which AMD generations.** Cycles 5.2.0's own list of kernels also has
+  Vega's (gfx900, 902, 90c), but its device list takes gfx10 and newer only
+  (`hipSupportsDevice`), so `HIP_ARCHITECTURES` (`versions.sh`) leaves them
+  out, and has gfx1152, 1200 and 1201, which the list lacks and upstream's
+  releases ship. A GPU runs only the kernel of its own architecture. Without
+  one (Vega, Polaris and older; gfx1033 of handhelds) the worker leaves the
+  GPU out (`hasHipKernel`) and the CPU renders.
+- **What HIP adds to the packages.** The 18 kernels are 1.0 to 1.2 MB each
+  compressed with zstd (6 to 7 MB uncompressed): **19.6 MB on Linux and
+  20.0 MB on Windows**. The sizes are those of the same kernels in
+  upstream's own 5.2.0 packages, not of a MitCad build, which has no
+  NanoVDB in them and comes out slightly smaller. The driver's runtime is
+  never shipped.
+- **oneAPI: SPIR-V, compiled by the driver.** The kernels are one library
+  (`cycles_kernel_oneapi_jit`), which the GPU's driver compiles at the first
+  render; SYCL keeps the result in the user's cache, so only the first
+  render of a driver version waits for it (how long is not measured). Kernels compiled
+  ahead for each GPU (`WITH_CYCLES_ONEAPI_BINARIES`) need Intel's offline
+  compiler `ocloc`, which has no open source package for Windows, and
+  upstream's library with them is about 40 MB.
+- **What oneAPI adds to the packages.** The SYCL runtime with its Level
+  Zero adapters: 32 MB on Linux (`libur_loader` 20 MB of it), 7 MB on
+  Windows, uncompressed, and the kernels' library, whose size is not
+  measured yet (the first prefix with it shows it). `mitcad-render` links
+  the runtime and the kernels' library; the runtime opens the adapters by
+  name from its own folder, and they the driver's Level Zero loader
+  (`libze_loader.so.1`, `ze_loader.dll`), which is never shipped. In a Linux
+  build folder the adapters do not find `libumf.so.1` beside them: an Intel
+  GPU there needs `LD_LIBRARY_PATH=<prefix>/install/cycles/oneapi`; in the
+  AppImage linuxdeploy sets their run path.
+- **HIP 7's runtime.** Cycles 5.2.0 opens only HIP 6's library.
+  `third_party/cycles/hip-runtime-7.patch` lets it open
+  `libamdhip64.so.7` and `amdhip64_7.dll` first; the functions it uses are
+  the same in both.
+- **Without hardware ray tracing and GPU denoising.** HIP-RT is off, and
+  vcpkg's Embree has no SYCL part, so both devices trace rays in their
+  ordinary kernels. Open Image Denoise has no HIP or SYCL module by
+  default (`--oidn-gpu` would build them, untested): images from AMD and
+  Intel GPUs are denoised on the CPU.
+
 ## Building
 
 ```bash
-tools/dev-env/build-cycles.sh --cuda   # once (setup-user.sh runs it), about 25 minutes
+tools/dev-env/build-cycles.sh --cuda --hip --oneapi   # once (setup-user.sh runs it)
 cmake --preset dev
 ```
 
@@ -1797,13 +1883,16 @@ cmake --preset dev
   Cycles' CUDA device and its kernels for `--cuda-arch` (default
   `CUDA_ARCHITECTURES` in `versions.sh`: sm_50, 52, 60, 61, 70, 75, 86,
   89, 120 and PTX for compute 7.5); no OptiX ([Devices](#devices)).
-  `setup-user.sh` passes `--cuda` (mitcad#202) unless
+  `--hip` builds HIP and a kernel for each architecture of `--hip-arch`
+  (default `HIP_ARCHITECTURES`), `--oneapi` oneAPI with its kernels'
+  library and the SYCL runtime in `install/cycles/oneapi`
+  ([AMD and Intel GPUs](#amd-and-intel-gpus)).
+  `setup-user.sh` passes all three (mitcad#202, mitcad#7165) unless
   `MITCAD_RENDER_CUDA=0`, which a development machine may set to skip
-  the kernels' build: the releases need CUDA ([Release
-  builds](#release-builds)). `--hip`
-  HIP (ROCm's HIP SDK) and `--oneapi` oneAPI (the DPC++ compiler and Level
-  Zero), both untested so far; `--oidn-gpu` Open Image Denoise's devices
-  for those GPUs. The [macOS script](#macos) enables CPU and Metal, with
+  the kernels' build (`MITCAD_RENDER_HIP` and `MITCAD_RENDER_ONEAPI`, 0 or
+  1, decide for those two alone): the releases need CUDA ([Release
+  builds](#release-builds)). `--oidn-gpu` builds Open Image Denoise's devices
+  for the chosen GPUs (HIP and SYCL untested). The [macOS script](#macos) enables CPU and Metal, with
   CPU/BNNS and Metal denoising. Each choice gets its own build stamp, so changing
   them builds Cycles again; `install/cycles/kernels/lib` holds the kernels
   and `mitcad-cycles.cmake` names them (`MITCAD_CYCLES_KERNELS`) with the
@@ -1829,6 +1918,16 @@ cmake --preset dev
   host code that needs glibc's GNU extensions: `--oidn-gpu` there needs
   `MITCAD_OIDN_CUDA_TOOLKIT` (a CUDA 13 toolkit, enough for its Turing and
   newer kernels) and stops with that message otherwise.
+
+- AMD's and Intel's compilers are build tools too, unpacked into the prefix
+  without an installer or root, against pins of `versions.sh`: ROCm 7.2.1's
+  `rocm-llvm`, `rocm-device-libs`, `hipcc` and `hip-dev` packages
+  (`repo.radeon.com`; `MITCAD_HIP_TOOLKIT` names another toolkit), the open
+  source DPC++ 6.3.0 (`intel/llvm` on GitHub; `MITCAD_DPCPP_TOOLKIT`), whose
+  SYCL runtime is what ships, and Level Zero 1.32.0's headers. DPC++ 6 is the
+  version with `libsycl.so.8`, which Cycles 5.2.0 is written for. Cycles'
+  configure only warns when it does not take the HIP compiler, so the script
+  checks that every kernel was made.
 
 The build makes `mitcad-render` next to `mitcad` (`build/<preset>/app/`);
 building `mitcad` builds it too. The application has the client's
@@ -1860,18 +1959,24 @@ The Linux and Windows releases ship the CUDA device (mitcad#202), and
 fail rather than ship a CPU-only renderer:
 
 - `MITCAD_RENDER_REQUIRED_DEVICES` (a CMake or environment variable,
-  `cmake/Render.cmake`; empty by default) names devices the prefix must
-  have; the release builds configure with `CPU;CUDA`, and a prefix
-  without CUDA, or with a kernel file missing or no `kernel_sm_*.cubin.zst`
-  at all, stops the configure with the script to run.
+  `cmake/Render.cmake`; empty by default) names the devices the prefix must
+  have, exactly those (`cmake/RenderDevices.cmake`); the release builds
+  configure with `CPU;CUDA`. A prefix without one of them, without its
+  kernels (for oneAPI its libraries) or with a file missing stops the
+  configure with the script to run (the ctest `repo.render_devices_gate`
+  checks the rule on made-up lists). HIP and oneAPI are not required while
+  no prefix has them ([AMD and Intel GPUs](#amd-and-intel-gpus)).
 - `tools/appimage-test.sh` fails on an AppImage without CUDA kernels or
-  cuew's licence when the build folder it tests requires CUDA (or with
+  cuew's licence, or whose worker does not list CUDA among its GPU types,
+  when the build folder it tests requires CUDA (or with
   `--require-cuda`), whether or not the machine has a GPU; with a CUDA
-  device it still checks that the render ran on it.
+  device it still checks that the render ran on it. HIP's kernels and the
+  oneAPI libraries, where the AppImage has them, need their licences.
 - `tools/installer-windows-test.ps1` (`app.installer-windows`) checks that
   every kernel of the build folder is in the installer's `bin\cycles\lib`
-  with cuew's licence, fails without kernels when the build requires
-  CUDA, and runs the installed worker's `--list-devices`.
+  and its oneAPI DLLs, if any, in `bin`, with their licences, fails without
+  CUDA kernels when the build requires CUDA, and runs the installed worker's
+  `--list-devices`, which must then list CUDA among its GPU types.
 - No OptiX (mitcad#1332): a configure with `MITCAD_RENDER_REQUIRED_DEVICES`
   set (a release's) stops on a prefix whose devices have `OPTIX` or
   whose kernels have an OptiX kernel (`kernel_optix*`), and no configure
@@ -1980,12 +2085,14 @@ Automatic takes OptiX first (`chooseDevice`).
 In the build VM (mitcad#51), in the Visual Studio x64 environment:
 
 ```bat
-tools\dev-env\msvc.cmd powershell -ExecutionPolicy Bypass -File tools\dev-env\build-cycles.ps1 -Cuda
+tools\dev-env\msvc.cmd powershell -ExecutionPolicy Bypass -File tools\dev-env\build-cycles.ps1 -Cuda -Hip -OneApi
 tools\dev-env\msvc.cmd cmake --preset dev
 ```
 
-- `build-cycles.ps1 [-Prefix dir] [-Cuda [-CudaArch list]] [-Optix SDK]` (which
-  `setup-windows.ps1` runs, with `-Cuda` unless `MITCAD_RENDER_CUDA=0`)
+- `build-cycles.ps1 [-Prefix dir] [-Cuda [-CudaArch list]] [-Hip [-HipArch
+  list]] [-OneApi] [-Optix SDK] [-VcpkgRoot dir]` (which `setup-windows.ps1` runs, with
+  `-Cuda -Hip -OneApi` unless `MITCAD_RENDER_CUDA=0`, `MITCAD_RENDER_HIP=0`
+  or `MITCAD_RENDER_ONEAPI=0`)
   does what `build-cycles.sh` does,
   with MSVC and Ninja: the manifest's libraries for `x64-windows`, ISPC's
   Windows release (`ISPC_WINDOWS_SHA256`; the script reads the pins of
@@ -1996,9 +2103,10 @@ tools\dev-env\msvc.cmd cmake --preset dev
   devices and the kernels). The
   prefix defaults to `MITCAD_RENDER_DEPS`, else
   `C:\dev\mitcad-render-deps`, which is also `cmake/RenderDeps.cmake`'s
-  default on Windows. Cycles' `FindTBB` looks for `tbb.lib`; the script
-  names oneTBB's `tbb12.lib`. MSVC's linker needs no link group for
-  Cycles' libraries.
+  default on Windows; `setup-windows.ps1 -Root` builds it under that root
+  ([another drive](development.md#another-drive)). Cycles' `FindTBB` looks
+  for `tbb.lib`; the script names oneTBB's `tbb12.lib`. MSVC's linker needs
+  no link group for Cycles' libraries.
 - `-Cuda` (mitcad#202) builds Cycles' CUDA device and its kernels for
   `-CudaArch` (default `CUDA_ARCHITECTURES`, as on Linux) with the same
   CUDA 12.9.1 compiler components as Linux, from their Windows archives
@@ -2029,12 +2137,26 @@ tools\dev-env\msvc.cmd cmake --preset dev
   where that works, so a machine without the driver denoises on the CPU.
   OptiX stays off without `-Optix` ([Building an OptiX worker
   yourself](#building-an-optix-worker-yourself)).
+- `-Hip` (mitcad#7165) builds Cycles' HIP device and its kernels for
+  `-HipArch` (default `HIP_ARCHITECTURES`, as on Linux) with AMD's ROCm
+  7.11.0 package for Windows (`ROCM_WINDOWS_URL`, a wheel unpacked into
+  `<prefix>\rocm-7.11.0`; AMD publishes no digest for it, so the pin is of
+  the archive as fetched), or with `MITCAD_HIP_TOOLKIT`, such as an
+  installed HIP SDK. The kernels are built with `MITCAD_HIP_JOBS` parallel
+  compiles (default 3). `-OneApi` builds the oneAPI device with DPC++ 6.3.0's
+  Windows release (`MITCAD_DPCPP_TOOLKIT` names another); its DLLs
+  (`cycles_kernel_oneapi_jit.dll`, `sycl8.dll`, `ur_loader.dll`,
+  `ur_win_proxy_loader.dll`, `ur_adapter_level_zero.dll`,
+  `ur_adapter_level_zero_v2.dll`) go to `install\cycles\oneapi`, next to the
+  worker in the build folder and to `bin` in the installer. Both devices
+  find their driver at run time ([AMD and Intel
+  GPUs](#amd-and-intel-gpus)).
 - A release configuration only (the Windows preset is RelWithDebInfo;
   there is no Windows Debug preset): a Debug build's runtime library
   (`/MDd`) does not match the release libraries, and `cmake/Render.cmake`
   stops with a message.
 - The compiler cache (`C:\dev\ccache`, shared by the checkouts) has a
-  limit of 4G (`setup-ccache-windows.ps1`): one build's objects are about
+  limit of 20G (`setup-ccache-windows.ps1`): one build's objects are about
   0.8 GB with the renderer, and at 2G the shared cache was cleaned 41
   times during one fresh build.
 - `mitcad-render.exe` is built next to `mitcad.exe` with vcpkg's DLLs
@@ -2043,14 +2165,15 @@ tools\dev-env\msvc.cmd cmake --preset dev
   tests and `mitcad-cli`'s, which then loads Qt (`mitcad-cli render`),
   find Qt's DLLs through `PATH`, as `app.unit` does.
 - The frames go through a named `QSharedMemory` (`FrameMemory`);
-  `app.ui-windows` turns View > Rendered on with the in-process test
+  `app.ui-windows-rendered-view` turns View > Rendered on with the in-process test
   driver (`MITCAD_TEST_INPUT`) on the demo block and checks that the
   frames refine to all samples and show the block.
 - The installer has `mitcad-render.exe` with its DLLs (the runtime
   dependency set, with Open Image Denoise's folder) and Open Image
-  Denoise's CPU and CUDA devices, the CUDA kernels in `bin\cycles\lib` (next to the
+  Denoise's CPU and CUDA devices, the CUDA and HIP kernels in `bin\cycles\lib` (next to the
   worker, as in the build folder, where `app/CMakeLists.txt` copies
-  them), the licences in `licenses\cycles` (with cuew's) and
+  them), the oneAPI kernels and the SYCL runtime in `bin`, the licences in
+  `licenses\cycles` (with cuew's, hipew's and the SYCL runtime's) and
   `licenses\openimagedenoise`, and `THIRD-PARTY-NOTICES.txt` lists them;
   `tools/installer-windows-test.ps1` checks them, renders the test
   scene with the installed worker on a system-only `PATH` and lists its
@@ -2954,13 +3077,16 @@ build's AppImage is about 145 MB.
 With `--cuda` (the default of `setup-user.sh` and required by the
 release) the AppImage also has the kernels in
 `usr/lib/mitcad/cycles/lib` (a Debug build's AppImage 181 MB instead of
-152 MB) and the cuew licence; the driver stays the system's.
+152 MB) and the cuew licence; the driver stays the system's. `--hip` adds
+its kernels there and hipew's licence, `--oneapi` the kernels' library and
+the SYCL runtime in `usr/lib`; `make-appimage.sh` names the Level Zero
+adapters to linuxdeploy, since nothing links them (mitcad#7165).
 `tools/appimage-test.sh` then also checks that the libraries and licences
 are there and that `mitcad` links none of the renderer's libraries, and
 renders the demo block with the AppImage's worker on Xvfb (the worker
-loads only the AppImage's and the system's libraries); that the kernels
-and cuew's licence are there when the build requires CUDA ([Release
-builds](#release-builds)); and when the worker has a CUDA device, that
+loads only the AppImage's and the system's libraries); that the CUDA
+kernels and cuew's licence are there when the build requires CUDA
+([Release builds](#release-builds)); and when the worker has a CUDA device, that
 the render ran on the GPU (tested with the build of `--cuda` on the GTX
 1060 below).
 
@@ -3261,7 +3387,7 @@ scope; they are not inferred from the M1 tests. Qt remains the default UI.
   scroll's drag; where an orthographic render's camera stands
   (`orthographicEye`, mitcad#215); whether a rendered image still fits
   the view (`sameView`, mitcad#216).
-- `ctest` `app.ui-windows`: View > Rendered in the Windows VM, with the
+- `ctest` `app.ui-windows-rendered-view`: View > Rendered in the Windows VM, with the
   test driver: the frames refine and show the block; an orbit sends no
   view while the button is held and one after the release, and a burst of
   five wheel steps (`wheel-burst`) sends one view (mitcad#214); once the
@@ -3446,11 +3572,15 @@ GPU devices (mitcad#50; also in [development.md](development.md#licence-policy))
   the SDK they downloaded and accepted themselves; passing it on is
   between that user and NVIDIA's licence ([Building an OptiX worker
   yourself](#building-an-optix-worker-yourself), mitcad#1332).
-- **HIP**: the HIP SDK's compiler (ROCm's clang, Apache-2.0 with LLVM
-  exception) is a build tool; hipew (as cuew) loads the HIP runtime at run
-  time. **oneAPI**: the DPC++ compiler and the SYCL runtime (Apache-2.0
-  with LLVM exception) and Level Zero (MIT), the runtime linked
-  dynamically; not built here so far. **Metal**: Apple's system
+- **HIP**: ROCm's compiler (clang, Apache-2.0 with LLVM exception; hipcc
+  and the headers, MIT) is a build tool; hipew (as cuew; its licence goes to
+  `licenses/cycles/hipew-license.txt`) loads the HIP runtime at run
+  time. **oneAPI**: the open source DPC++ compiler is a build tool, and its
+  SYCL runtime and Unified Runtime (Apache-2.0 with LLVM exception), with
+  the Unified Memory Framework (the same licence, with hwloc, BSD-3-Clause)
+  and Level Zero's headers (MIT) in them, are linked dynamically and
+  shipped; their licences go to `licenses/cycles`. Nothing of Intel's oneAPI
+  toolkit, whose compiler has a licence of its own, is used. **Metal**: Apple's system
   frameworks.
 - **Open Image Denoise's GPU modules** (`--oidn-gpu`; on Windows part of
   `build-cycles.ps1 -Cuda`, mitcad#202): Apache-2.0 with
@@ -3464,8 +3594,8 @@ GPU devices (mitcad#50; also in [development.md](development.md#licence-policy))
 
 ## Not done yet (follow-ups)
 
-- GPU devices (mitcad#50): HIP and oneAPI built and tested on their
-  hardware; Open Image Denoise's CUDA device on Linux (built with CUDA 13)
+- GPU devices (mitcad#50): HIP and oneAPI tested on an AMD and an Intel
+  GPU ([AMD and Intel GPUs](#amd-and-intel-gpus)), denoising on them; Open Image Denoise's CUDA device on Linux (built with CUDA 13)
   and tested on Turing or newer on Linux and Windows; several GPUs at
   once. Metal denoising on macOS is implemented and physically validated
   (mitcad#184), with the broader M1 scene/UI/package acceptance and explicit
@@ -3479,8 +3609,7 @@ GPU devices (mitcad#50; also in [development.md](development.md#licence-policy))
   image formats (TIFF), render passes and render queues for the final
   render ([Final render](#final-render)); `mitcad-cli render` in
   `tools/appimage-test.sh`.
-- HIP in `build-cycles.ps1` (AMD GPUs on Windows); the Windows CUDA
-  build run on an NVIDIA GPU (mitcad#202 tested it only in a VM without
+- The Windows CUDA build run on an NVIDIA GPU (mitcad#202 tested it only in a VM without
   one, where it renders on the CPU).
 - A body recomputed to the same geometry (a later feature changed) is
   another `TopoDS_Shape`: its display triangulation is read and hashed

@@ -24,7 +24,6 @@ command file.export
 focus-dialog '^Export$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/robot.glb"
-sleep 300
 key Return
 focus-main
 wait-log 'Export dialog: glTF binary \(\*\.glb\) to ${MITCAD_TEST_WORK:re}/robot\.glb, refinement [a-z]+'
@@ -37,7 +36,6 @@ command file.export
 focus-dialog '^Export$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/robot.gltf"
-sleep 300
 key Return
 focus-main
 wait-log 'Export dialog: glTF \(\*\.gltf\) to ${MITCAD_TEST_WORK:re}/robot\.gltf, refinement [a-z]+'
@@ -53,7 +51,6 @@ command file.import
 focus-dialog '^Import$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/robot.gltf"
-sleep 300
 key Return
 wait-log 'Import place dialog opened: robot\.gltf'
 # Message boxes have no window title on macOS; match the same question.
@@ -74,7 +71,6 @@ command file.import
 focus-dialog '^Import$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/robot.glb"
-sleep 300
 key Return
 focus-main
 wait-log 'Imported robot\.glb as .*: 2 body\(ies\), 2 component\(s\), 2 occurrence\(s\)$'

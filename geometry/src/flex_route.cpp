@@ -2578,6 +2578,8 @@ ShapePtr build_solid(const std::string& feature, const Path& path, const std::ve
   const FlexSample& first = samples.front();
   SweepSpec spec;
   spec.feature = feature;
+  // (The item's warning tells where its route bends too tightly.)
+  spec.bends_warned = true;
   spec.frame.origin = first.point;
   spec.frame.x_axis = first.tangent.Crossed(first.down);
   spec.frame.y_axis = first.down.Reversed();

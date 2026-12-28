@@ -30,6 +30,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/pick-list-sketch-plane.mitcad-ui
 "$cli" run "$here/ui-scripts/pick-list-sketch-plane.json" --save "$work/pick-list-sketch-plane.mitcad" || exit 1
 ui_start_display
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== $layout"
   export MITCAD_TEST_WORK=$work/$layout
   mkdir -p "$MITCAD_TEST_WORK"

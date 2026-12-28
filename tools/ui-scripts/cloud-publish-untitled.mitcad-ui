@@ -48,7 +48,6 @@ expect-no-log '^Save question: '
 expect-no-log '^Save of a new design: '
 expect-widget-property startAddCardSubtitle text 'This design is saved in MitCad Cloud as a project of its own; every save of it goes there.'
 expect-widget-property startAddName text 'Untitled'
-screenshot ${MITCAD_CLOUD_SHOTS}/publish-untitled.png
 
 # 3. Its name Hook; Publish.
 focus-widget startAddName
@@ -68,7 +67,6 @@ wait-log '^Cloud: published Hook as Hook, licence CC-BY-4.0$' 30
 wait-log '^Cloud band: .Hook. is published in the Community gallery and saved in My public projects; every save goes there[.] \[View on the Web, Dismiss\]$' 60
 expect-no-log '^Save question: '
 expect-no-log '^Save of a new design: '
-screenshot ${MITCAD_CLOUD_SHOTS}/published-untitled.png
 
 # 4. A second box and Save: into Hook and uploaded, no question.
 model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[30,0],"length":10,"width":10,"height":5,"operation":"new_body"}}'

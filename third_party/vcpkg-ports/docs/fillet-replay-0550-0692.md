@@ -177,7 +177,7 @@ contact more than ten radii from the spine's point at its guide parameter
 blend/simple H9, a revolve of 270 degrees whose cone's edge with the end
 plane is rounded from the apex) the first section put the cone's contact on
 its base edge round the far side, 280 from the spine, and the walk, taking
-that edge for an obstacle, failed (`test_fillet_occt_cases.cpp`). Nor
+that edge for an obstacle, failed (`geometry.draw_occt`). Nor
 does a chamfer's contact (mitcad#1901): a chamfer has no piece that rolls
 on an edge (`ChFi3d_ChBuilder`'s `PerformSurf` on an arc is not
 implemented), and OCCT's chamfer sequences dist_angle B3 B4 and

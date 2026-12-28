@@ -24,9 +24,14 @@
 # Run by tools/ui-construction-curve-hover-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
+mark
 command view.fit
+wait-log '^View: fitted, scale ' 30
 wait-idle
-sleep 1000
+# A pause: the curves' places are logged again once the view has rested for
+# 250 ms, and only when the fit moved them, so there is no line to wait for;
+# a hover does not wait for the rest.
+sleep 500
 expect-ever '^Construction shown: (.*, )?HelixCurve1(, |$)' 20
 expect-ever '^Construction shown: .*IntersectionCurve1' 20
 expect-ever '^Construction shown: .*HelixCurve[0-9]+ in O1' 20
@@ -98,7 +103,6 @@ wait-log '^Menu Selection Filters hidden$'
 key Escape
 wait-idle
 view-pointer move 50 50 none
-sleep 300
 mark
 hover-logged '^Curve F1 at '
 sleep 1000
@@ -112,7 +116,6 @@ wait-log '^Menu Selection Filters hidden$'
 key Escape
 wait-idle
 view-pointer move 50 50 none
-sleep 300
 mark
 hover-logged '^Curve F1 at '
 wait-log '^Idle hover: feature F1$' 20
@@ -125,7 +128,6 @@ model-command '{"cmd":"set_feature_visible","uid":"F1","visible":false}'
 wait-log '^Construction shown: (IntersectionCurve1, HelixCurve[0-9]+ in O1|HelixCurve[0-9]+ in O1, IntersectionCurve1)$' 20
 wait-idle
 view-pointer move 50 50 none
-sleep 300
 mark
 hover-logged '^Curve F1 at '
 sleep 1000
@@ -136,7 +138,6 @@ model-command '{"cmd":"set_feature_visible","uid":"F1","visible":true}'
 wait-log '^Construction shown: (.*, )?HelixCurve1(, |$)' 20
 wait-log '^Curve F1 at ' 20
 wait-idle
-sleep 300
 mark
 hover-logged '^Curve F1 at '
 wait-log '^Idle hover: feature F1$' 20
@@ -169,7 +170,6 @@ wait-log '^Command Sweep started'
 click-logged '^Panel Sweep input path at '
 wait-idle
 view-pointer move 50 50 none
-sleep 300
 mark
 hover-logged '^Curve F1 at '
 wait-log '^Command hover: feature F1 in Hover, darker, ([3-9]|1[0-9]|2[01])\.[0-9]:1$' 20

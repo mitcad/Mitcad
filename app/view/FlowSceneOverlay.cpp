@@ -124,9 +124,7 @@ private:
   // The flow's lines: every plain one in one array, the colored ones with a
   // color at each point.
   void addLines(const occ::handle<Prs3d_Presentation>& presentation) const {
-    const QColor low = viewColor(ColorRole::SimulationLow, m_dark);
-    const QColor mid = viewColor(ColorRole::SimulationMid, m_dark);
-    const QColor high = viewColor(ColorRole::SimulationHigh, m_dark);
+    const std::vector<QColor> scale = m_mesh.scaleColors(m_dark);
     int plain = 0;
     int colored = 0;
     for (const simulate::FlowLine& line : m_mesh.scene.lines) {
@@ -151,7 +149,7 @@ private:
         const auto add = [&](std::size_t i) {
           if (withColor) {
             segments->AddVertex(pointOf(line.points[i]),
-                                sceneColor(simulate::scaleColor(m_mesh.colorAt(line.values[i]), low, mid, high)));
+                                sceneColor(simulate::scaleColor(m_mesh.colorAt(line.values[i]), scale)));
           } else {
             segments->AddVertex(pointOf(line.points[i]));
           }

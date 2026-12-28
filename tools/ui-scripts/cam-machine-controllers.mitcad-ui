@@ -24,7 +24,7 @@ wait-log '^Ribbon tab shown: MAKE_CNC$'
 # 1. Machines and Tools…: the router shown first.
 mark
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM machines dialog: 2 machine\(s\): router 0 tool\(s\), lathe 0 tool\(s\)$'
 wait-log '^CAM machine shown: router: no tools$'
 
@@ -34,7 +34,7 @@ button '.*' camEditMachine
 focus-dialog '^Edit Machine$'
 wait-log '^CAM machine controllers: router: grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc, masso, richauto_dsp$'
 key Escape
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 
 # 3. The lathe's controllers: the lathe dialects only, Fanuc first (the
 # new lathe's default), then LinuxCNC (mitcad#2425).
@@ -47,7 +47,7 @@ button '.*' camEditMachine
 focus-dialog '^Edit Machine$'
 wait-log '^CAM machine controllers: lathe: fanuc_turning, linuxcnc_turning, linuxcnc_turning_t_station_offset, linuxcnc_turning_t_offset_station$'
 key Escape
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 
 # 4. The example machine: imported from the examples, then its Edit
 # Machine offers the milling dialects, its own among them.
@@ -56,12 +56,12 @@ button '.*' camImportMachine
 focus-dialog '^Import from Library$'
 button '^OK$'
 wait-log '^CAM machine imported: haas-mini-mill-pre-ngc from examples library$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 mark
 button '.*' camEditMachine
 focus-dialog '^Edit Machine$'
 wait-log '^CAM machine controllers: haas-mini-mill-pre-ngc: grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc, masso, richauto_dsp$'
 key Escape
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 key Escape
 wait-log '^CAM machines dialog closed$'

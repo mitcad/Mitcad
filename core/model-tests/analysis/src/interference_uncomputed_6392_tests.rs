@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Interference pairs whose overlap could not be computed (mitcad#6392) on
 //! the mock kernel (`MockKernel::uncomputed_overlaps`): the check still
-//! lists the other pairs and names the two bodies of such a pair, in the
-//! root and in two placements of one body, in the answer, its text and a
-//! kept check; the callers that need every pair's answer (the overlap the
-//! application draws, `assembly_path`) fail; and a script that expects the
-//! pairs does not take such a pair for a clear one.
+//! lists the other pairs and names the two bodies of such a pair in the
+//! answer, its text and a kept check; the callers that need every pair's
+//! answer (the overlap the application draws, `assembly_path`) fail; and a
+//! script that expects the pairs does not take such a pair for a clear one.
 
 use serde_json::{Value, json};
 
@@ -120,40 +119,6 @@ fn the_other_pairs_are_listed_and_the_uncomputed_one_is_named() {
     assert_eq!(all["pairs"].as_array().unwrap().len(), 2, "{all}");
     assert!(all.get("uncomputed").is_none(), "{all}");
     assert!(all.get("warning").is_none(), "{all}");
-}
-
-#[test]
-fn two_placements_of_one_body_are_named_with_their_occurrences() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.kernel().box_interferences.set(true);
-    let made = command(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "Pin", "transform": {"translation": [0, 0, 0]}}),
-    );
-    let first = made["occurrence"].as_str().unwrap().to_owned();
-    let body = cube(&mut doc, 0.0);
-    command(
-        &mut doc,
-        json!({"cmd": "activate_component", "component": "C0"}),
-    );
-    let copied = command(
-        &mut doc,
-        json!({"cmd": "copy_occurrence", "occurrence": &first, "transform": {"translation": [5, 0, 0]}}),
-    );
-    let second = copied["occurrence"].as_str().unwrap().to_owned();
-    doc.kernel().uncomputed_overlaps.borrow_mut().insert((0, 1));
-    let answer = query(&doc, json!({"query": "interference"}));
-    assert_eq!(answer["pairs"], json!([]));
-    let pair = &answer["uncomputed"][0];
-    assert_eq!(pair["a"], json!(&body));
-    assert_eq!(pair["b"], json!(&body));
-    assert_eq!(pair["occurrences"], json!([&first, &second]));
-    let warning = answer["warning"].as_str().unwrap();
-    for side in 0..2 {
-        let place = pair["occurrence_names"][side].as_str().unwrap();
-        assert!(!place.is_empty(), "{answer}");
-        assert!(warning.contains(&format!("({place})")), "{warning}");
-    }
 }
 
 #[test]

@@ -388,6 +388,7 @@ impl<K: Kernel> Document<K> {
                 supplier_url: String::new(),
                 rows: Default::default(),
                 section: Some(section.clone()),
+                piping: None,
             },
             true,
         ))

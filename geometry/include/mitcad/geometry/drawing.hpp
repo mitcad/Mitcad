@@ -69,16 +69,19 @@ struct DrawingSectionBound {
 // its plane is cut. The jogs are transitions: the lines their faces leave
 // across the cut, seen edge on, are not drawn.
 //
-// Aligned (an angled section): a first leg (the section's plane, running
-// along `first` to the bend) and a second leg (from the bend along
-// `second`, its plane's normal `normal`) meeting at the bend axis (through
-// `bend` along `axis`). What lies on the first leg's side of the plane
-// between them (through the axis, halving their angle) is cut by the
-// first leg's plane; what lies on the second leg's side by the second
-// leg's plane, then turned about the axis into the first leg's plane, so
-// that its cut shows in its true shape. `before` and `after`: how far the
-// legs run to and from the bend when the section is limited to its line,
-// infinite otherwise. The bend's line across the cut is not drawn.
+// Aligned (an angled section): two legs or more (mitcad#6983), each from
+// its `start` along `along` with its plane's normal `normal`, meeting the
+// next at a bend (through the next one's start along `axis`). Each shows
+// what lies between the planes at its bends (through the bend's axis,
+// halving the legs' angle), cut by its own plane, then turned about its
+// bends into the first leg's plane (the section's), so that its cut shows
+// in its true shape. Where the stretches of legs that are not neighbours
+// overlap, what lies there is shown by the leg whose plane is nearest, so
+// that nothing is shown twice (mitcad_model_base's AlignedCut::leg_of). A
+// leg runs from `from` (0) to `to` (its length), measured from its start;
+// the first leg's `from` and the last leg's `to` are infinite unless the
+// section is limited to its line. The bends' lines across the cut are not
+// drawn.
 struct DrawingSectionPath {
   enum class Kind { Offset, Aligned };
   Kind kind = Kind::Offset;
@@ -89,13 +92,15 @@ struct DrawingSectionPath {
   };
   gp_Dir along;
   std::vector<Leg> legs;
-  gp_Pnt bend;
+  struct AlignedLeg {
+    gp_Pnt start;
+    gp_Dir along;
+    gp_Dir normal;
+    double from = 0.0;
+    double to = 0.0;
+  };
   gp_Dir axis;
-  gp_Dir first;
-  gp_Dir second;
-  gp_Dir normal;
-  double before = 0.0;
-  double after = 0.0;
+  std::vector<AlignedLeg> aligned;
 };
 
 // A local section of a view (mitcad#3519): an in-place cut within a closed
@@ -180,6 +185,12 @@ struct DrawingViewSpec {
   // second turned into the first's), the lines its transitions draw
   // across the cut left out as a section view's are.
   bool cross_section = false;
+  // With `section` and not `cross_section`: how far behind the cut the view
+  // shows (mitcad#6983), millimetres above 0. What lies farther behind the
+  // plane goes too (within `section_bound`; behind each leg's own plane
+  // within its stretch with `section_path`), also of a shape in `uncut`;
+  // the cut faces stay as they are. Everything behind the cut without it.
+  std::optional<double> section_depth;
   // With `section`: its cutting line's legs when it has more than one
   // (mitcad#3954); `section_bound` is then not used.
   std::optional<DrawingSectionPath> section_path;

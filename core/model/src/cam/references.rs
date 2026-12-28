@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: MIT
 //! The geometry the design's CAM refers to, each with the occurrence it was
-//! picked at (mitcad#6507): the bodies, fixtures, stock body and work axes
-//! of the setups, the inputs of their operations, and the parts, copies and
-//! offcuts of the nests. A new input that names a body, a sketch or an
-//! occurrence is added here, and Make Unique and the moves follow it
-//! ([`crate::placed_references`]).
+//! picked at (mitcad#6507): the bodies, fixtures, stock body, work axes and
+//! toolpath patterns' directions and axes of the setups, the inputs of
+//! their operations, and the parts, copies and offcuts of the nests. A new
+//! input that names a body, a sketch or an occurrence is added here, and
+//! Make Unique and the moves follow it ([`crate::placed_references`]).
 
 use super::nest::{CamNest, NestStock};
-use super::{CamInput, CamOperation, CamSetup, CamState, OperationKind, Stock, Wcs, WcsOrigin};
+use super::uses::CamUse;
+use super::{
+    CamBody, CamInput, CamOperation, CamPattern, CamSetup, CamState, OperationKind, Stock, Wcs,
+    WcsOrigin,
+};
 use crate::features::geom_ref::GeomRef;
 use crate::placed_references::PlacedReference;
 
@@ -26,21 +30,48 @@ impl CamState {
 
 impl CamSetup {
     pub(crate) fn placed_references_mut(&mut self) -> Vec<PlacedReference<'_>> {
-        let mut out: Vec<PlacedReference<'_>> = self
-            .bodies
-            .iter_mut()
-            .chain(&mut self.fixtures)
-            .map(|b| PlacedReference::body(&mut b.body, None, &mut b.occurrence))
-            .collect();
-        if let Stock::Body { body, occurrence } = &mut self.stock {
-            out.push(PlacedReference::body(body, None, occurrence));
-        }
-        out.extend(self.wcs.placed_references_mut());
+        let mut out: Vec<PlacedReference<'_>> = setup_references(
+            &mut self.bodies,
+            &mut self.fixtures,
+            &mut self.stock,
+            &mut self.wcs,
+            &mut self.patterns,
+        )
+        .into_iter()
+        .map(|(_, reference)| reference)
+        .collect();
         for operation in &mut self.operations {
             add_operation(operation, &mut out);
         }
         out
     }
+}
+
+/// What a setup itself refers to, without its operations, each with what it
+/// is to the setup.
+pub(super) fn setup_references<'a>(
+    bodies: &'a mut [CamBody],
+    fixtures: &'a mut [CamBody],
+    stock: &'a mut Stock,
+    wcs: &'a mut Wcs,
+    patterns: &'a mut [CamPattern],
+) -> Vec<(CamUse, PlacedReference<'a>)> {
+    let body = |b: &'a mut CamBody| PlacedReference::body(&mut b.body, None, &mut b.occurrence);
+    let machined = bodies.iter_mut().map(|b| (CamUse::Machined, body(b)));
+    let mut out: Vec<_> = machined
+        .chain(fixtures.iter_mut().map(|b| (CamUse::Fixture, body(b))))
+        .collect();
+    if let Stock::Body { body, occurrence } = stock {
+        let reference = PlacedReference::body(body, None, occurrence);
+        out.push((CamUse::Stock, reference));
+    }
+    let axes = wcs.placed_references_mut();
+    out.extend(axes.into_iter().map(|r| (CamUse::WorkZero, r)));
+    for pattern in patterns {
+        let picks = pattern.kind.placed_references_mut();
+        out.extend(picks.into_iter().map(|r| (CamUse::ToolpathPattern, r)));
+    }
+    out
 }
 
 impl Wcs {
@@ -123,7 +154,10 @@ fn picked(
     (edge, inputs)
 }
 
-fn add_operation<'a>(operation: &'a mut CamOperation, out: &mut Vec<PlacedReference<'a>>) {
+pub(super) fn add_operation<'a>(
+    operation: &'a mut CamOperation,
+    out: &mut Vec<PlacedReference<'a>>,
+) {
     let (edge, inputs) = picked(operation);
     out.extend(edge);
     out.extend(inputs.filter_map(input_reference));
@@ -134,6 +168,11 @@ fn input_reference(input: &mut CamInput) -> Option<PlacedReference<'_>> {
     Some(match input {
         CamInput::Stock => return None,
         CamInput::Face {
+            body,
+            face,
+            occurrence,
+        }
+        | CamInput::Avoid {
             body,
             face,
             occurrence,

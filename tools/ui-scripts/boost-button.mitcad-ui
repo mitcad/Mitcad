@@ -6,10 +6,10 @@
 # after the quick-access group), in a 1024 x 768 window,
 # with a fresh profile:
 #   1. The button shows ("Boost button shown", its places logged); a
-#      picture of it (boost-button.png in MITCAD_TEST_WORK), and one in
-#      each theme with the Discord pill beside it (boost-button-dark.png,
-#      boost-button-light.png, mitcad#2159), each after the Browser is
-#      checked to be drawn in that theme (mitcad#2176).
+#      picture of it in each theme with the Discord pill beside it
+#      (boost-button-dark.png, boost-button-light.png in MITCAD_TEST_WORK,
+#      mitcad#2159), each after the Browser is checked to be drawn in that
+#      theme (mitcad#2176); the wrappers check that the two differ.
 #   2. A click on it opens the project's Ko-fi page: "Boost link opened:
 #      https://ko-fi.com/mitcad", and the UI tests' URL log instead of the
 #      browser (MITCAD_TEST_LOG_URLS: "Open URL (test, not opened): ...").
@@ -52,8 +52,6 @@ expect-ever '^Discord button shown$' 30
 expect-ever '^Discord button at ' 30
 expect-ever '^Discord button close at ' 30
 wait-idle
-sleep 300
-screenshot '${MITCAD_TEST_WORK}/boost-button.png'
 # Both pills in each theme (mitcad#2159): boost-button-dark.png and
 # boost-button-light.png; the steps go on in the light theme. The window
 # must really be in that theme before its picture (mitcad#2176): the
@@ -63,12 +61,10 @@ screenshot '${MITCAD_TEST_WORK}/boost-button.png'
 # scheme).
 color-scheme dark
 wait-idle
-sleep 500
 expect-widget-theme modelBrowserTree dark
 screenshot '${MITCAD_TEST_WORK}/boost-button-dark.png'
 color-scheme light
 wait-idle
-sleep 500
 expect-widget-theme modelBrowserTree light
 screenshot '${MITCAD_TEST_WORK}/boost-button-light.png'
 wait-idle
@@ -141,7 +137,6 @@ expect-setting appearance/discordButton false
 expect-setting appearance/boostButton true
 expect-no-log '^Discord link opened'
 expect-no-log '^Boost button hidden$'
-sleep 300
 
 # 9. Preferences › Appearance: shown again.
 mark

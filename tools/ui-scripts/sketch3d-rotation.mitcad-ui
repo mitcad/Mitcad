@@ -43,6 +43,12 @@ wait-log '^3D sketch rotation handle Z at '
 wait-log '^3D sketch field rotate_x at '
 wait-log '^3D sketch control Reset Plane at '
 wait-idle
+# The tool's card came after the first fit and may cover p2 (mitcad#5991):
+# the sketch fitted again into the room the cards leave.
+mark
+command view.fit
+wait-log '^View: fitted, scale '
+wait-idle
 mark
 click-logged '^3D sketch entity F1/p2 at '
 wait-log '^3D sketch Line: pending point 1 at [(]40[.]000, 0[.]000, 0[.]000[)] [(]Point: p2[)]'

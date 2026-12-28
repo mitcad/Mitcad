@@ -7,7 +7,7 @@
 
 use serde_json::{Value, json};
 
-use super::{number, text};
+use super::{length, text};
 
 /// The commands with a schema here, in the reference's order.
 pub(super) const COMMANDS: &[&str] = &["nest_parts", "delete_nest"];
@@ -40,8 +40,8 @@ fn stock() -> Value {
         "description": "A rectangle of a size, or an offcut drawn as a closed sketch profile without holes (filled before new sheets)",
         "properties": {
             "kind": {"type": "string", "enum": ["rectangle", "offcut"]},
-            "width": number("A rectangle's width, mm"),
-            "height": number("A rectangle's height, mm"),
+            "width": length("A rectangle's width"),
+            "height": length("A rectangle's height"),
             "count": {"type": "integer", "minimum": 1, "description": "How many rectangles there are; as many as needed when left out"},
             "sketch": text("An offcut's sketch (F7)"),
             "region": text("An offcut's profile region key in the sketch"),
@@ -56,15 +56,15 @@ fn stock() -> Value {
 pub(super) fn spec(name: &str) -> Option<Value> {
     let spec = match name {
         "nest_parts" => json!({
-            "description": "Nests parts of the design on stock sheets for a CNC router and keeps the layout with the design: each part seen along its machined face, its outer outline packed on the stock with the spacing between parts and the clearance from the stock's edges, turned only along the stock's grain when it has one; one job thickness, parts of another thickness or without a flat top and underside listed. Each sheet (S01, S02, ...) gets a milling setup of its own named by the nest and the sheet; new setups copy the template setup's machine, post settings and operations. A new nest when nest is left out, else the nest given nested again with the fields given changed. One undo step. Result: nest, thickness, sheets, setups, copies, issues, warnings.",
+            "description": "Nests parts of the design on stock sheets for a CNC router and keeps the layout with the design: each part seen along its machined face, its outer outline packed on the stock with the spacing between parts and the clearance from the stock's edges, turned only along the stock's grain when it has one; one job thickness, parts of another thickness or without a flat top and underside listed. Each sheet (S01, S02, ...) gets a milling setup of its own named by the nest and the sheet; new setups copy the template setup's machine, post settings and operations. A new nest when nest is left out, else the nest given nested again with the fields given changed. One undo step. Result: nest, thickness, sheets, used (how much of each sheet the parts cover, 0 to 1), setups, copies, issues, warnings.",
             "properties": {
                 "nest": {"type": "integer", "description": "The nest to nest again; a new nest when left out"},
                 "name": text("Its name; Nest 1, Nest 2, ... for a new nest"),
                 "parts": {"type": "array", "minItems": 1, "items": part(), "description": "The parts with their counts"},
                 "stocks": {"type": "array", "minItems": 1, "items": stock(), "description": "The stock: rectangles and offcuts"},
-                "spacing": number("Between parts, mm; 6 when left out"),
-                "edge": number("Between a part and its stock's boundary, mm; 10 when left out"),
-                "thickness": {"type": ["number", "null"], "description": "The job's thickness, mm; null or left out for the parts' most common one"},
+                "spacing": length("Between parts; 6 mm when left out"),
+                "edge": length("Between a part and its stock's boundary; 10 mm when left out"),
+                "thickness": {"type": ["number", "string", "null"], "description": "The job's thickness, mm or an expression; null or left out for the parts' most common one"},
                 "template": {"type": ["integer", "string"], "description": "A setup (its id or name) whose machine, post settings and operations the new sheets' setups copy"},
                 "places": {"type": "array", "description": "Fixed places, one per copy of each part: nothing is packed, every copy lies on one sheet of the first stock (a rectangle) where its place puts it. Each {part (the part's index), middle ([x, y] mm from the stock's lower left corner: where the middle of the copy's outline box goes), rotation (degrees counter-clockwise about that middle, 0 when left out)}. An empty list takes the places away; left out, a nest nested again keeps them unless parts are given",
                            "items": {"type": "object", "properties": {"part": {"type": "integer", "minimum": 0}, "middle": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "rotation": {"type": "number"}}, "required": ["part", "middle"], "additionalProperties": false}}

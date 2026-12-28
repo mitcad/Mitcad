@@ -12,12 +12,14 @@
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 
 #include "../print/PrintKeys.hpp"
 
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QModelIndex;
 class QPoint;
 class QPushButton;
 class QTreeWidget;
@@ -51,6 +53,9 @@ struct PropertyTarget {
 // as inherited; editing one sets the occurrence's own value over it. Add
 // and Remove set and remove a property; Types... defines and removes the
 // design's own types. Each change is one model command, one undo step.
+// Several rows are selected with Ctrl+click and Shift+click (mitcad#7004):
+// Remove, a value, Decimals… and Type… then reach every selected property
+// that takes them, as one undo step, or none with the row and the reason.
 // Property Forms… fills in the properties of a saved form at once
 // (PropertyFormsDialog, mitcad#3247).
 class PropertySetsDialog : public QDialog {
@@ -77,22 +82,59 @@ public:
 private:
   enum Column { kKey, kValue, kType, kSource };
 
+  // A property's row as a command names it, kept while the table is built
+  // again (mitcad#7004).
+  struct PropertyRow {
+    QString name;  // rowName
+    QString label; // as a message names it, with its level and set where needed
+    QString owner;
+    QString set;
+    QString key;
+    QString base;         // its type's base type
+    QVariantMap property; // as the query gave it
+  };
+  using RowTest = bool (*)(const QTreeWidgetItem*);
+
+  static PropertyRow rowOf(const QTreeWidgetItem* item);
+  // The rows an action on `item` reaches: every selected one that `takes`
+  // it when `item` is one of the selected rows, else `item` alone.
+  QList<PropertyRow> rowsWith(const QTreeWidgetItem* item, RowTest takes) const;
+  // Runs a command per row as one undo step named `step`, or none: the
+  // message line then names the row that refused and why. `what` is what
+  // the log says of it ("set: W-20").
+  bool runTogether(const QList<PropertyRow>& rows, const QJsonArray& commands, const QString& step,
+                   const QString& what);
   void edit(QTreeWidgetItem* item, int column);
   void editChoice(QTreeWidgetItem* item, const QStringList& choices);
   void cellEdited(QTreeWidgetItem* item, int column);
-  void setValue(QTreeWidgetItem* item, const QString& text);
+  // Whether `typed` is the value the row shows, or as it is written.
+  static bool leftAsItWas(const QTreeWidgetItem* item, const QString& typed);
+  // Return on a value left as it was: with several rows edited, the others
+  // get it (mitcad#7004). True when it did so.
+  bool enteredAsItWas(const QModelIndex& index, const QString& typed);
+  void setValues(const QList<PropertyRow>& rows, const QString& typed);
+  // The first row whose Part number another part of the project has as
+  // `typed`, while the project numbers its parts (mitcad#3538); -1: none.
+  int takenNumber(const QList<PropertyRow>& rows, const QString& typed) const;
   void addProperty();
-  void removeProperty();
+  // Removes the selected properties that are stored on their level; the
+  // message line says how many others stay and why.
+  void removeProperties();
   void editTypes();
   // The design's number formats (mitcad#4791): its Decimals of masses,
   // areas and volumes (the one Physical Properties shows) and its
   // Thousands separator, each a model command.
   void designDecimalsChosen();
   void thousandsToggled(bool on);
-  // A row's right-click menu: Decimals… of a number or quantity stored on
-  // the row's level (mitcad#4791), its own decimals in a small dialog.
+  // A row's right-click menu, for the selected rows it is one of
+  // (mitcad#7004): Decimals… of a number or quantity stored on the row's
+  // level (mitcad#4791), its own decimals in a small dialog, Type… of a
+  // stored property, and Remove.
   void rowMenu(const QPoint& at);
-  void editDecimals(QTreeWidgetItem* item);
+  void editDecimals(const QList<PropertyRow>& rows);
+  void editType(const QList<PropertyRow>& rows);
+  // The design's own types: name and base type.
+  QList<QPair<QString, QString>> ownTypes() const;
   // Property Forms (mitcad#3247) for the levels shown.
   void openForms();
   // The print settings the most specific level prints with (mitcad#640,
@@ -142,6 +184,9 @@ private:
   // The levels as the last answer gave them.
   QJsonObject m_answer;
   bool m_building = false;
+  // The rows the open value editor sets, when they are several.
+  QList<PropertyRow> m_editing;
+  qsizetype m_loggedSelection = 0; // selected properties as logged last
   QString m_logged;     // the cells' places
   QString m_loggedRows; // the properties as shown
   QString m_loggedFormat; // the design's number formats as shown

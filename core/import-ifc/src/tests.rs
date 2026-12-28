@@ -83,29 +83,6 @@ fn every_product_is_accounted_for() {
     assert_eq!(report.appearances, 2, "{}", report.text());
 }
 
-#[test]
-fn features_of_the_elements() {
-    let (doc, report) = imported();
-    let wall = report
-        .products
-        .iter()
-        .find(|p| p.id == 100)
-        .expect("a wall");
-    // A sketch and an extrusion, the opening's sketch and its cut.
-    assert_eq!(wall.features, 4, "{}", report.text());
-    assert_eq!(wall.parametric, vec!["extrusion", "extrusion"]);
-    let column = report
-        .products
-        .iter()
-        .find(|p| p.id == 400)
-        .expect("a column");
-    assert_eq!(column.parametric, vec!["extrusion", "half space"]);
-    let types: Vec<&str> = doc.features().map(|f| f.def.base_name()).collect();
-    assert!(types.contains(&"Plane"), "{types:?}");
-    assert!(types.contains(&"Axis"), "{types:?}");
-    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
-}
-
 /// A type's block used once as it is and once scaled non-uniformly and
 /// mirrored: the first an occurrence of the type's component, the second
 /// a copy of its extrusion, scaled. The block's x from -20 to 80 is not

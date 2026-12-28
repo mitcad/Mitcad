@@ -141,7 +141,7 @@ impl RefCurve {
                     && start < end;
                 if !ok {
                     return Err(
-                        "a reference conic needs a centre, unit normal and x axis at right \
+                        "a reference conic needs a center, unit normal and x axis at right \
                          angles, positive radii and a range",
                     );
                 }
@@ -201,7 +201,7 @@ impl RefCurve {
                     && start < end;
                 if !ok {
                     return Err(
-                        "a reference helix needs a centre, unit axis and x axis at right \
+                        "a reference helix needs a center, unit axis and x axis at right \
                          angles, a positive radius and a range",
                     );
                 }

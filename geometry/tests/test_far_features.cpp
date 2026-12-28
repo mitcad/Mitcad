@@ -210,40 +210,25 @@ void test_tiled_pattern_cut_matches_one_cut() {
   const ShapePtr plate = extrude("F2", {rectangle(1, 0, 0, 10.0 * n, 10.0 * n)}, 0, 5);
   const ShapePtr tool = holes(n);
   same_both_ways("26 x 26 holes", BooleanOp::Cut, plate, tool);
-  // Copies that cross the plate's edge split its sides into pieces: one cut.
-  const ShapePtr shifted = extrude("F2", {rectangle(1, 3, 3, 10.0 * n, 10.0 * n)}, 0, 5);
+  // Copies that cross the plate's edge (the first row and column by 1 mm)
+  // split its sides into pieces: one cut.
+  const ShapePtr shifted = extrude("F2", {rectangle(1, 4, 4, 10.0 * n, 10.0 * n)}, 0, 5);
   same_both_ways("holes over the edge", BooleanOp::Cut, shifted, tool);
 }
 
-void test_holes_in_a_curved_wall() {
-  // A tube along x (radius 50, wall 3) with 12 x 6 holes through its top,
-  // then a notch at one end and a boss on the top: the holes' edges are
-  // intersection curves on cylinders.
-  const ShapePtr outer = extrude("F2", {circle(1, 0, 0, 50)}, -100, 100);
-  const ShapePtr inner = extrude("F3", {circle(2, 0, 0, 47)}, -101, 101);
-  const ShapePtr along_z = run(BooleanOp::Cut, outer, inner).pieces.at(0).shape;
-  Affine turn;
-  turn.linear = {{{0, 0, 1}, {0, 1, 0}, {-1, 0, 0}}};
-  const ShapePtr tube = transform_shape(*along_z, turn);
-  std::vector<ShapePtr> copies;
-  for (int i = 0; i < 12; ++i) {
-    for (int j = 0; j < 6; ++j) {
-      copies.push_back(extrude("F4:inst" + std::to_string(i * 6 + j) + "(F4)",
-                               {circle(5, -77.0 + 14.0 * i, -25.0 + 10.0 * j, 3.0)}, 0, 60));
-    }
-  }
-  const ShapePtr perforated_tube = run(BooleanOp::Cut, tube, united(copies)).pieces.at(0).shape;
-  CHECK(perforated_tube->face_count() == 4 + 72);
-  same_both_ways("tube notch", BooleanOp::Cut, perforated_tube, extrude("F6", {rectangle(9, 90, -20, 20, 40)}, 30, 60));
-  same_both_ways("tube boss", BooleanOp::Join, perforated_tube, extrude("F6", {circle(9, 80, 0, 6)}, 40, 60));
+void test_holes_tangent_to_the_sides() {
+  // The first row and column of 10 x 10 holes touch two sides of the plate
+  // along a line each: their walls come in sectors, joined into rings again
+  // (test_rings_are_joined_at_once counts these).
+  const ShapePtr plate = extrude("F2", {rectangle(1, 3, 3, 100, 100)}, 0, 5);
+  same_both_ways("holes tangent to the sides", BooleanOp::Cut, plate, holes(10));
 }
 
 // (mitcad#6506) The rings the operations above leave in sectors (a hole's
 // wall split along the line where it touches the plate's side) are joined
 // all at once on each body, not each by a copy, merge and check of the
 // whole body of hundreds of faces: a work cap, one pass for two rings at
-// most. One by one there were as many passes as rings, and this test took
-// three times as long.
+// most. One by one there were as many passes as rings.
 void test_rings_are_joined_at_once(const detail::BandJoinCounts& before) {
   const detail::BandJoinCounts now = detail::band_join_counts();
   const std::size_t rings = now.rings - before.rings;
@@ -261,7 +246,7 @@ void far_features_tests() {
   guarded("test_holes_whose_merge_could_change_stay", test_holes_whose_merge_could_change_stay);
   guarded("test_holes_touching_an_edge_stay", test_holes_touching_an_edge_stay);
   guarded("test_tiled_pattern_cut_matches_one_cut", test_tiled_pattern_cut_matches_one_cut);
-  guarded("test_holes_in_a_curved_wall", test_holes_in_a_curved_wall);
+  guarded("test_holes_tangent_to_the_sides", test_holes_tangent_to_the_sides);
   guarded("test_rings_are_joined_at_once", [&before] { test_rings_are_joined_at_once(before); });
 }
 

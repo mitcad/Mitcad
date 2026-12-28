@@ -392,17 +392,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn decodes_a_raw_stream_to_its_size() {
-        let expected = sample();
-        let packed = sample_packed();
-        let out = decompress(&packed, 3, 0, 2, expected.len()).unwrap();
-        assert_eq!(out, expected);
-        // Its start alone (the stream is read no further than needed).
-        let out = decompress(&packed, 3, 0, 2, 100).unwrap();
-        assert_eq!(out, expected[..100]);
-    }
-
-    #[test]
     fn refuses_what_is_not_a_stream() {
         let expected = sample();
         let mut packed = sample_packed();

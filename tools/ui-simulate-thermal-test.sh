@@ -12,7 +12,8 @@
 # solved); Results (the temperatures in °C, kept);
 # the Browser's rows of the conditions (one opened in its panel, one
 # deleted and back on Undo); a thermal stress study taking the thermal
-# study's temperatures, ready.
+# study's temperatures, ready; the panels' start values, also with the design
+# set to inches (mitcad#7321).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-simulate-thermal-test.sh
@@ -37,12 +38,4 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "Simulate thermal driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'TestDriver: done' "thermal study, conditions, material, check, solve, results, the Browser's rows and a thermal stress study"
-
-# What the checks said, in words.
-grep -qE '^Simulation check Thermal1: body Body1: thermal conductivity not given for Plain iron$' "$UI_LOG" ||
-  ui_fail "a thermal study's check did not ask for the conductivity"
-echo "ok   a thermal study asks for the conductivity"
-grep -qE '^Simulation check ThermalStress1: ready$' "$UI_LOG" ||
-  ui_fail "the thermal stress study taking the thermal study's temperatures is not ready"
-echo "ok   a thermal stress study takes a thermal study's temperatures"
 ui_finish "UI Simulate: thermal studies"

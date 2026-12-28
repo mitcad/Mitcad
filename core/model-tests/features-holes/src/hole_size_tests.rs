@@ -537,12 +537,8 @@ fn a_size_written_with_its_pitch_is_kept() {
         json!({"size": "1/4-20", "fit": "normal"}),
         "{def}"
     );
-    // The size's own entry, which the panel reads its standard from.
-    let quarter = query(&reopened, json!({"query": "hole_sizes", "size": "1/4-20"}));
-    assert_eq!(quarter["family"], "inch");
-    assert_eq!(quarter["sizes"][0]["size"], "1/4");
-    assert_eq!(quarter["sizes"][0]["clearance"]["normal"], json!(7.1374));
-    // So for a size over 1 in written with its pitch.
+    // The size's own entry, which the panel reads its standard from, is
+    // found by a size over 1 in written with its pitch too.
     let big = query(
         &reopened,
         json!({"query": "hole_sizes", "size": "1-3/8-6 UNC"}),

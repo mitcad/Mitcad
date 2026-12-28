@@ -50,6 +50,16 @@ pub mod ffi {
             face: &str,
             direction: [f64; 3],
         ) -> Result<Vec<OutlineCurve>>;
+
+        /// The curves where the draft along `direction` is `angle`
+        /// (radians) on the faces of the names, on every face for no names
+        /// (mitcad#7003, `geometry::isoclines`).
+        fn isoclines(
+            shape: &Shape,
+            faces: &[String],
+            direction: [f64; 3],
+            angle: f64,
+        ) -> Result<Vec<OutlineCurve>>;
     }
 }
 

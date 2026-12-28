@@ -236,7 +236,8 @@ fn a_recovery_state_is_the_design_as_it_was_taken() {
     assert_eq!(load(&taken).unwrap().to_json(), whole);
 }
 
-/// The example of the module documentation.
+/// The part of the module documentation's example (core/model/src/file/mod.rs),
+/// with the values the commands give it.
 const EXAMPLE: &str = r#"{
   "format": "mitcad",
   "version": 2,
@@ -305,8 +306,22 @@ const EXAMPLE_SHAPES: &str = r#"{
   "bodies": [ { "uid": "F2.b0", "name": "Body1" } ]
 }"#;
 
+/// The design file in the module documentation, as it stands there.
+fn documented_example() -> String {
+    let lines: Vec<&str> = include_str!("../../../model/src/file/mod.rs")
+        .lines()
+        .skip_while(|line| *line != "//! ```json")
+        .skip(1)
+        .take_while(|line| *line != "//! ```")
+        .map(|line| line.trim_start_matches("//!"))
+        .collect();
+    lines.join("\n")
+}
+
 #[test]
 fn documented_example_loads_and_recomputes() {
+    let mut documented = load(&documented_example()).unwrap();
+    assert!(documented.recompute().error.is_none());
     let mut doc = load(EXAMPLE).unwrap();
     assert!(
         doc.bodies().is_empty(),
@@ -322,6 +337,7 @@ fn documented_example_loads_and_recomputes() {
             "fillet(prism(F2:0..20),2)".to_owned()
         )]
     );
+    assert_eq!(histories(&documented), histories(&doc));
     // The same as the commands build.
     let mut b = block();
     b.doc

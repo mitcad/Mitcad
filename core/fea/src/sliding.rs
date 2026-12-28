@@ -14,11 +14,13 @@
 //! "Computational Contact Mechanics", chapters 9 and 10; Puso and Laursen,
 //! Comput. Methods Appl. Mech. Engrg. 193 (2004)). Inside a round the
 //! pairing stands still, and so do the friction's limits, taken from the
-//! last round's pressures: the equations stay symmetric and are an energy's,
-//! whose lowest place the iterations look for. Rounds that swing from side to
-//! side are paired part of the way only ([`crate::rounds`]). In the first round of a contact
-//! that has not pressed yet there is no pressure to take a limit from: its
-//! points stick ([`limit_from`]), and the next round lets go those past theirs.
+//! last round's pressures; the gaps follow the surfaces to the second order
+//! of what they have moved since ([`crate::moving_gap`]): the equations stay
+//! symmetric and are an energy's, whose lowest place the iterations look for.
+//! Rounds that swing from side to side are paired part of the way only
+//! ([`crate::rounds`]). In the first round of a contact that has not pressed
+//! yet there is no pressure to take a limit from: its points stick
+//! ([`limit_from`]), and the next round lets go those past theirs.
 //!
 //! - **Pressures are per undeformed area** of the slave side, as the
 //!   elements' stresses are (total Lagrangian; Laursen, "Computational
@@ -47,7 +49,8 @@ use std::collections::{BTreeMap, HashSet};
 use mitcad_vec3::{self as v3, Vec3};
 
 use crate::contact_analysis::{
-    ContactCase, ContactStatus, Point, PointState, Sample, contact_values, evaluate, plane_modulus,
+    ContactCase, ContactStatus, Evaluated, Point, PointState, Sample, contact_values, evaluate,
+    plane_modulus,
 };
 use crate::contacts::{self, Contact, ContactKind, Grid};
 use crate::control::{Control, RoundCorner};
@@ -55,6 +58,7 @@ use crate::element;
 use crate::error::FeaError;
 use crate::material::Elastic;
 use crate::mesh::{BoundaryFace, Mesh};
+use crate::moving_gap::MovingGap;
 use crate::setup::StaticProblem;
 
 /// The normal penalty's factor on the softer side's modulus over the slave
@@ -164,6 +168,24 @@ pub(crate) struct Pairing {
     /// Each point's deformed area over its undeformed one, by which its
     /// pressure is less.
     spread: Vec<f64>,
+    /// The nodes' displacements it was made at.
+    from: Vec<Vec3>,
+    moving: Vec<Moving>,
+}
+
+/// How the gap of a sample's place follows the surfaces (mitcad#7034).
+struct Moving {
+    sample: usize,
+    /// The areas the place stands for at its slave triangle's corner points.
+    weights: [f64; 3],
+    gap: MovingGap,
+}
+
+/// A part of the contacts' stiffness: `Σ form_ij f_i f_jᵀ` of four linear
+/// functions `f` of the displacements, each by the nodes' shares.
+pub(crate) struct Stiffness {
+    pub(crate) by: [Vec<(usize, Vec3)>; 4],
+    pub(crate) form: [[f64; 4]; 4],
 }
 
 /// What a slave corner gathers from its integration points.
@@ -263,6 +285,8 @@ impl<'a> Touching<'a> {
             states: Vec::new(),
             keys: Vec::new(),
             spread: Vec::new(),
+            from: u.to_vec(),
+            moving: Vec::new(),
         };
         for side in &self.sides {
             control.check()?;
@@ -366,12 +390,14 @@ impl<'a> Touching<'a> {
                 }
                 let slave_spread = spread_at(&[meshed[0], meshed[1], meshed[2]], undeformed.point);
                 for (on, found) in best {
+                    let mut stands_for = [0.0; 3];
                     for a in 0..3 {
                         let share = slave_spread[a] * found.counts;
                         let w = share * undeformed.area;
                         if w <= 0.0 {
                             continue;
                         }
+                        stands_for[a] = w;
                         let entry = gathered.entry((nodes[a], on)).or_default();
                         entry.area += w;
                         entry.area_now += share * sample.area;
@@ -391,6 +417,19 @@ impl<'a> Touching<'a> {
                     both[6..].copy_from_slice(&found.nodes);
                     spread[..6].copy_from_slice(&slave_spread);
                     spread[6..].copy_from_slice(&master_spread);
+                    let gap = MovingGap::of(
+                        both,
+                        &sample.shape,
+                        &found.nodes.map(|i| now[i]),
+                        &found.weights,
+                        found.normal,
+                        found.across,
+                    );
+                    pairing.moving.extend(gap.map(|gap| Moving {
+                        sample: pairing.samples.len(),
+                        weights: stands_for,
+                        gap,
+                    }));
                     lies_on.push(on);
                     pairing.samples.push(Sample {
                         corners: [None; 3],
@@ -464,7 +503,8 @@ impl<'a> Touching<'a> {
         0.5 * depth(&self.mesh.nodes).min(depth(now))
     }
 
-    /// A pairing's results at the displacements `u` as a step's case.
+    /// A pairing's results at the displacements `u` it was made at as a step's
+    /// case.
     pub(crate) fn case(
         &self,
         pairing: &Pairing,
@@ -607,11 +647,61 @@ impl Side {
 }
 
 impl Pairing {
-    /// The forces of the contacts on the nodes at the displacements `u`.
+    /// The points a place stands for, each with the area it does.
+    fn corners_of(&self, moving: &Moving) -> impl Iterator<Item = (usize, f64)> {
+        self.samples[moving.sample]
+            .corners
+            .into_iter()
+            .zip(moving.weights)
+            .filter_map(|(point, weight)| point.map(|point| (point, weight)))
+    }
+
+    /// How a place's gap has changed past the first order at the displacements
+    /// `u`, and its derivative by its nodes' displacements.
+    fn change(&self, moving: &Moving, u: &[Vec3]) -> (f64, [Vec3; 12]) {
+        moving.gap.change(|node| v3::sub(u[node], self.from[node]))
+    }
+
+    /// The points' pressures, tractions and gaps at the displacements `u`.
+    pub(crate) fn evaluated(&self, contacts: &[Contact], u: &[Vec3]) -> Vec<Evaluated> {
+        let mut further = vec![0.0; self.points.len()];
+        for moving in &self.moving {
+            let (change, _) = self.change(moving, u);
+            for (point, weight) in self.corners_of(moving) {
+                further[point] += weight * change / self.points[point].area;
+            }
+        }
+        self.points
+            .iter()
+            .zip(&self.states)
+            .zip(further)
+            .map(|((point, state), further)| {
+                // The law reads the gap's first order from the displacements;
+                // the rest of the gap is taken off the multiplier.
+                let state = PointState {
+                    lambda_n: state.lambda_n - point.penalty * further,
+                    ..*state
+                };
+                let mut e = evaluate(point, contacts[point.contact].kind, &state, u, 0.0);
+                e.gap += further;
+                e
+            })
+            .collect()
+    }
+
+    /// The force a place's points press it with.
+    fn pressed(&self, moving: &Moving, evaluated: &[Evaluated]) -> f64 {
+        self.corners_of(moving)
+            .map(|(point, weight)| weight * evaluated[point].pressure)
+            .sum()
+    }
+
+    /// The forces of the contacts on the nodes at the displacements `u`: the
+    /// pressures times their gaps' derivatives, and the tractions.
     pub(crate) fn forces(&self, contacts: &[Contact], u: &[Vec3]) -> Vec<Vec3> {
         let mut forces = vec![[0.0; 3]; u.len()];
-        for (point, state) in self.points.iter().zip(&self.states) {
-            let e = evaluate(point, contacts[point.contact].kind, state, u, 0.0);
+        let evaluated = self.evaluated(contacts, u);
+        for (point, e) in self.points.iter().zip(&evaluated) {
             if e.status == ContactStatus::Open {
                 continue;
             }
@@ -619,18 +709,90 @@ impl Pairing {
                 forces[*node] = v3::add_scaled(forces[*node], e.total, c * point.area);
             }
         }
+        for moving in &self.moving {
+            let pressed = self.pressed(moving, &evaluated);
+            if pressed == 0.0 {
+                continue;
+            }
+            let (_, derivative) = self.change(moving, u);
+            for (node, by) in moving.gap.nodes.iter().zip(derivative) {
+                forces[*node] = v3::add_scaled(forces[*node], by, pressed);
+            }
+        }
         forces
+    }
+
+    /// The contacts' stiffness at the displacements `u`, `−∂forces/∂u`: each
+    /// closed point's penalty on its gap's derivative and what holds it
+    /// sideways, and each pressed place's `−p ∂²g/∂u²`.
+    pub(crate) fn stiffness(&self, contacts: &[Contact], u: &[Vec3]) -> Vec<Stiffness> {
+        let evaluated = self.evaluated(contacts, u);
+        // Each point's derivative of what its gap changes past the first order.
+        let mut further: Vec<BTreeMap<usize, Vec3>> = vec![BTreeMap::new(); self.points.len()];
+        let mut parts = Vec::new();
+        for moving in &self.moving {
+            let (_, derivative) = self.change(moving, u);
+            for (point, weight) in self.corners_of(moving) {
+                if evaluated[point].status == ContactStatus::Open || weight == 0.0 {
+                    continue;
+                }
+                let share = weight / self.points[point].area;
+                for (node, by) in moving.gap.nodes.iter().zip(derivative) {
+                    if by != [0.0; 3] {
+                        let sum = further[point].entry(*node).or_insert([0.0; 3]);
+                        *sum = v3::add_scaled(*sum, by, share);
+                    }
+                }
+            }
+            let pressed = self.pressed(moving, &evaluated);
+            if pressed != 0.0 {
+                parts.push(Stiffness {
+                    by: moving
+                        .gap
+                        .by
+                        .map(|by| moving.gap.nodes.iter().copied().zip(by).collect()),
+                    form: moving.gap.form.map(|row| row.map(|v| -pressed * v)),
+                });
+            }
+        }
+        for ((point, e), further) in self.points.iter().zip(&evaluated).zip(further) {
+            if e.status == ContactStatus::Open {
+                continue;
+            }
+            // The relative displacement's components, then the gap's further
+            // change: the penalty is on `n` times the first and the last.
+            let along = |c: usize| -> Vec<(usize, Vec3)> {
+                let mut axis = [0.0; 3];
+                axis[c] = 1.0;
+                let shares = point.nodes.iter().zip(&point.coeffs);
+                shares
+                    .map(|(node, share)| (*node, v3::scale(axis, *share)))
+                    .collect()
+            };
+            let mut form = [[0.0; 4]; 4];
+            for i in 0..3 {
+                for j in 0..3 {
+                    form[i][j] = point.area * e.tangent[i][j];
+                }
+                form[i][3] = point.area * point.penalty * point.normal[i];
+                form[3][i] = form[i][3];
+            }
+            form[3][3] = point.area * point.penalty;
+            parts.push(Stiffness {
+                by: [along(0), along(1), along(2), further.into_iter().collect()],
+                form,
+            });
+        }
+        parts
     }
 
     /// The multipliers after a round that ended at `u`: the pressures and
     /// the tractions there.
     pub(crate) fn settled(&self, contacts: &[Contact], u: &[Vec3]) -> Known {
-        self.points
-            .iter()
-            .zip(&self.states)
+        self.evaluated(contacts, u)
+            .into_iter()
             .zip(&self.keys)
-            .filter_map(|((point, state), key)| {
-                let e = evaluate(point, contacts[point.contact].kind, state, u, 0.0);
+            .filter_map(|(e, key)| {
                 (e.status != ContactStatus::Open).then_some((
                     *key,
                     PointState {
@@ -645,13 +807,21 @@ impl Pairing {
             .collect()
     }
 
+    /// Each point's status at the displacements `u`.
+    pub(crate) fn statuses(&self, contacts: &[Contact], u: &[Vec3]) -> Vec<ContactStatus> {
+        self.evaluated(contacts, u)
+            .into_iter()
+            .map(|e| e.status)
+            .collect()
+    }
+
     /// The corners that press at the round's start or at its end, `u`.
     pub(crate) fn corners(&self, contacts: &[Contact], u: &[Vec3]) -> Vec<RoundCorner> {
         self.points
             .iter()
             .zip(&self.states)
-            .filter_map(|(point, state)| {
-                let e = evaluate(point, contacts[point.contact].kind, state, u, 0.0);
+            .zip(self.evaluated(contacts, u))
+            .filter_map(|((point, state), e)| {
                 (state.lambda_n > 0.0 || e.pressure > 0.0).then(|| RoundCorner {
                     corner: point.corner,
                     // The other side's shares are taken off.

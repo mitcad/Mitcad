@@ -201,10 +201,35 @@ fn a_dimension_s_version_is_written_first_in_its_subclass() {
     assert_eq!(entity(&again.drafting, 0xC1), entity(&first.drafting, 0xC1));
 }
 
+/// A dimension style's groups each in their field: every value another than
+/// the ISO style's the reader starts from, no two the same.
+#[test]
+fn a_dimension_style_s_groups_are_read_into_their_fields() {
+    let text = "0|SECTION|2|TABLES
+        0|TABLE|2|DIMSTYLE
+        0|DIMSTYLE|105|13|2|Own|70|0|40|2|41|3|42|0.7|43|4|44|1.5|140|3.5|141|1.8|147|0.8
+        77|0|78|12|271|5
+        0|ENDTAB|0|ENDSEC|0|EOF";
+    let read = read(&dxf(text)).unwrap();
+    let own = read.drafting.tables.dim_styles.by_name("Own").expect("Own");
+    assert_eq!(own.scale, 2.0);
+    assert_eq!(own.arrow_size, 3.0);
+    assert_eq!(own.extension_offset, 0.7);
+    assert_eq!(own.baseline_spacing, 4.0);
+    assert_eq!(own.extension_beyond, 1.5);
+    assert_eq!(own.text_height, 3.5);
+    assert_eq!(own.center_mark, 1.8);
+    assert_eq!(own.text_gap, 0.8);
+    assert_eq!(own.text_above, 0);
+    assert_eq!(own.zeros, 12);
+    assert_eq!(own.decimals, 5);
+}
+
 /// The corpus's dimensions are read, none refused: `sample-bracket.dxf`'s
 /// six and `sample-floorplan.dxf`'s one. Skipped when the corpus is not
 /// set.
 #[test]
+#[ignore = "needs the drawings of MITCAD_DXF2D_CORPUS (the ctest core.drafting-dxf2d)"]
 fn the_corpus_dimensions_are_read() {
     let Some(root) = std::env::var_os("MITCAD_DXF2D_CORPUS") else {
         eprintln!("MITCAD_DXF2D_CORPUS is not set: the corpus's dimensions are skipped");

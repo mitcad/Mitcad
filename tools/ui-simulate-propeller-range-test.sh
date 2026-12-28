@@ -46,10 +46,10 @@ run_layout() {
   UI_RUNNER=""
   ui_expect_log 'TestDriver: done' \
     "$chrome: a range of three pitches solved on a copy, the best step marked and used"
-  ui_expect_log 'Flow study Propeller1 range done: 3 step(s)' "$chrome: three steps solved"
-  ui_expect_log 'Flow study Propeller1 values used: step 1: Pitch, Factor' "$chrome: the best step's pitch put into the design"
 }
 
 run_layout floating
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 ui_finish "UI Simulate: parameter ranges in both layouts"

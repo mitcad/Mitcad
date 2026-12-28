@@ -482,7 +482,7 @@ pub enum Function {
     Trunc,
     Int,
     /// `mod(a; b)`: the remainder with the sign of `b` (`%` keeps the sign
-    /// of `a`).
+    /// of `a`), 0 where the quotient is whole up to float noise.
     Mod,
     Quotient,
     Even,

@@ -4,7 +4,7 @@
 // gives them to the menus, the toolbar and the command search, so that one
 // command is never named twice ("11. Icons": a Start page tile uses the
 // command's key and name). Only the dim line under the name is the page's.
-// Plain Qt Core, read by StartPage and the unit test start_resources.
+// Plain Qt Core, read by StartPage.
 #pragma once
 
 #include <functional>

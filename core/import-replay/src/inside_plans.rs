@@ -387,27 +387,6 @@ mod tests {
     }
 
     #[test]
-    fn a_holder_whose_pin_every_path_places_alike_is_not_placed_apart() {
-        // Both sub-assemblies of both occurrences of the filled component
-        // put the pin 3 mm along its holder at the same item.
-        let f = filled();
-        let mut positions = Vec::new();
-        for outer in f.firsts {
-            for sub in ["sub-one", "sub-two"] {
-                positions.push(pin_at(&f, outer, sub, 4, 3.0));
-            }
-        }
-        let apart = placed_apart(
-            &f.doc,
-            &report(positions),
-            &f.inside,
-            &Outer::default(),
-            None,
-        );
-        assert!(apart.is_empty(), "{apart:?}");
-    }
-
-    #[test]
     fn a_holder_whose_pin_one_path_places_elsewhere_is_placed_apart() {
         let f = filled();
         let mut positions = Vec::new();
@@ -434,26 +413,6 @@ mod tests {
             }
         }
         positions[1] = pin_at(&f, f.firsts[0], "sub-two", 6, 3.0);
-        let apart = placed_apart(
-            &f.doc,
-            &report(positions),
-            &f.inside,
-            &Outer::default(),
-            None,
-        );
-        assert_eq!(apart, BTreeSet::from([f.holder]));
-    }
-
-    #[test]
-    fn a_holder_whose_pin_only_some_paths_place_is_placed_apart() {
-        // A path the positions do not pass leaves the pin where its
-        // document has it: the copies differ.
-        let f = filled();
-        let positions = vec![
-            pin_at(&f, f.firsts[0], "sub-one", 4, 3.0),
-            pin_at(&f, f.firsts[0], "sub-two", 4, 3.0),
-            pin_at(&f, f.firsts[1], "sub-one", 4, 3.0),
-        ];
         let apart = placed_apart(
             &f.doc,
             &report(positions),

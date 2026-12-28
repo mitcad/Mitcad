@@ -25,7 +25,10 @@ one on every face first) within the same 10 s, never by booleans, which
 on such bodies may not stop in their time or fit in a check's memory.
 The designs test (`f3d.corpus_designs`) sets it for the rows that give a
 `surface deviation:`, which want every stored body measured (a patterned
-body of 450 faces had none); other imports keep the limit and their
+body of 450 faces had none); the `.sldprt` import, which keeps a replay
+only where its bodies are the stored ones, measures such a body where its
+volume is not the file's within 1e-6 (`Options::compare_many_faces`,
+mitcad#6526); other imports keep the limit and their
 time. Where the replay's body has fewer faces, how many
 of the file's are its splits and slivers (`file_split_faces`,
 mitcad#4832, [below](#the-files-splits-and-slivers-mitcad4832)). The

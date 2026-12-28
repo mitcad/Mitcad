@@ -32,6 +32,7 @@
 
 use mitcad_model::datum::PathParameter;
 use mitcad_model::{BodyUid, ComponentUid, EdgeName, Kernel, PathRef};
+use mitcad_solidcraft::inputs::Kind;
 use mitcad_solidcraft::kinds::{Expr, GeoRef};
 use mitcad_solidcraft::sketch::{CurveKind, Sketch};
 use serde_json::{Value, json};
@@ -324,7 +325,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
         } else {
             self.path_of(path, component, &mut notes)?
         };
-        let slot = self.params.slot(self.doc, t_name, t.as_str())?;
+        let slot = self
+            .params
+            .slot(self.doc, t_name, t.as_str(), Kind::Unitless)?;
         self.constructed(
             json!({"type": "lying_along_path", "path": path_ref, "distance": slot,
                 "physical": false}),

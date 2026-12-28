@@ -7,7 +7,8 @@
 //!
 //! - an object whose owner is not in the file is left out and counted,
 //!   with all it owns: an extension dictionary and the dictionaries and
-//!   records under it, a table's fields and their children;
+//!   records under it, a table's fields and their children (what a 3D
+//!   entity left out owns goes uncounted: the entity is, mitcad#6601);
 //! - unless something else in the file names it: as an entry of its
 //!   dictionary, as its extension dictionary, as a part of it or by a hard
 //!   pointer (the format's references that keep an object; reactors and a
@@ -202,8 +203,20 @@ fn leave_owned(
             }
         }
     }
+    // What a 3D entity left out owns went with it: the entity is counted
+    // ([`super::bodies`], mitcad#6601), as the save asks about that alone.
+    let mut with_3d: HashSet<u64> = HashSet::new();
+    let carried = doc.carried.iter().map(|r| r.handle);
+    let mut below: Vec<u64> = carried.filter(|h| !cx.out.contains_key(h)).collect();
+    while let Some(h) = below.pop() {
+        for x in owned.get(&h).into_iter().flatten() {
+            if with_3d.insert(*x) {
+                below.push(*x);
+            }
+        }
+    }
     for (h, o) in written() {
-        if without.contains(&h) && cx.out.remove(&h).is_some() {
+        if without.contains(&h) && cx.out.remove(&h).is_some() && !with_3d.contains(&h) {
             cx.leave(&o.kind, WITHOUT_OWNER);
         }
     }

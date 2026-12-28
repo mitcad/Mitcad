@@ -21,7 +21,7 @@
 // unrounded arcs leave.
 //
 // Where a step fails, the test runs the geometry kernel's own steps on the
-// model's body before it, as geometry.port.4171 builds them (the thick solid
+// model's body before it, as OCCT alone builds them (the thick solid
 // by join with the top removed, -0.2, sharp joins; the rounding with the
 // contours stopped at turns and carried across notches), and prints whether
 // they build, so that the failure names whether the model's call differs from
@@ -189,8 +189,7 @@ int rim_edge_at(const mitcad::geometry::Shape& body, const gp_Pnt& point, double
 }
 
 // The kernel's thick solid of `body` with `top` removed, -0.2, sharp joins,
-// at `tolerance` (geometry.port.4171's offset), on a copy; null when it
-// fails. Prints what it built.
+// at `tolerance`, on a copy; null when it fails. Prints what it built.
 TopoDS_Shape kernel_hollow(const TopoDS_Shape& body, const TopoDS_Face& top, double tolerance) {
   BRepBuilderAPI_Copy copy(body);
   NCollection_List<TopoDS_Shape> removed;
@@ -327,7 +326,7 @@ MITCAD_BUNDLED_TEST(notched_plate_hollow_rim) {
   CHECK(rounded);
   if (!rounded) {
     // The kernel's own rounding on the model's hollow, and on the kernel's
-    // own hollow of the model's notched plate (geometry.port.4171's).
+    // own hollow of the model's notched plate.
     std::fprintf(stderr, "the fillet failed; the kernel's rounding of both loops along the outline:\n");
     const std::vector<TopoDS_Edge> edges{hollow->edge(outer), hollow->edge(inner)};
     kernel_rounding("the model's hollow", hollow->occt(), edges);

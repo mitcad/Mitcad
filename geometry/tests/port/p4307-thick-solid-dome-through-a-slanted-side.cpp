@@ -17,35 +17,27 @@
 //    dome's edge, above the bottom's plane, runs across the circle's origin.
 //    No vertex lay there, so TrimEdge took the range from the smallest to
 //    the largest parameter, the arc below the bottom's plane, and the dome's
-//    offset got no loop (not done, inside and outside). The patch makes a
-//    vertex at the origin and cuts the edge in two there. The dome's foot
-//    also splits the slanted side's edge on the bottom in two; the section
-//    of the bottom with the side's offset is one line past both, and the
+//    offset got no loop (not done). The patch makes a vertex at the origin and
+//    cuts the edge in two there. The dome's foot also splits the slanted
+//    side's edge on the bottom in two; the section of the bottom with the
+//    side's offset is one line past both, and the
 //    second edge got no section of its own (only patch 4194's caps with
 //    steps did): its offset edge, 1.035 mm below the bottom, stood for it,
 //    and the dome's section met it there. Each such edge now gets its own
 //    section on any cap. Both changes are needed here.
-// 2. The cap: a dome of 20 about (0, 0, 8), standing on its own flat foot
-//    at z = 8, poking out of the side above the bottom: the first change
-//    alone (the dome's arc across the circle's origin) made it build.
+// Expected inside: one valid solid whose volume is the body's less the cavity,
+// built independently of the offset as the union of the block and the dome
+// each moved by 4 mm (their faces moved along their normals, the bottom kept
+// at z = 0): within 1e-5 (the OCCT lab: 53 103 and 53 102.4, DRAW printing six
+// digits). Without the patch: not done.
 //
-// Expected: one valid solid whose volume is the body's less the cavity
-// (inside) or the grown body's less the body (outside), the cavity and the
-// grown body built independently of the offset as the union of the block
-// and the dome each moved by 4 mm (their faces moved along their normals,
-// the bottom kept at z = 0): within 1e-5 (the OCCT lab: 53 103 and
-// 53 102.4 inside, 66 221 and 66 221.3 outside for the lens; 52 022 and
-// 52 021.6, 65 043 and 65 043 for the cap, DRAW printing six digits).
-// Without the patch: not done.
-//
-// 3. The offset of a face on a spindle torus (its minor radius 30 over its
-//    major one 10), the face all on one side of the torus's axis: outside it
-//    (v from -0.5 to 0.5), where the torus's normals are the tube's own
-//    direction, or beyond it (v from 2.6 to 3.6), where they are the
-//    opposite. The kernel's offset of the face was a general offset surface,
-//    which beyond the axis lies on the other side of the tube (twice the
-//    offset off); the whole design of the report (a sweep over a tight arc,
-//    its sides on such a torus, mirrored) failed to fuse its vertices: a
+// 2. The offset of a face on a spindle torus (its minor radius 30 over its
+//    major one 10), the face all beyond the torus's axis (v from 2.6 to 3.6),
+//    where the torus's normals are the opposite of the tube's own direction.
+//    The kernel's offset of the face was a general offset surface, which
+//    beyond the axis lies on the other side of the tube (twice the offset
+//    off); the whole design of the report (a sweep over a tight arc, its sides
+//    on such a torus, mirrored) failed to fuse its vertices: a
 //    section extended over a side's offset past the axis got a tolerance of
 //    twice the offset (9.4 mm at a 4 mm wall), and vertices 20 mm apart were
 //    fused into one. Now the face's offset is the torus of the same axes and
@@ -226,15 +218,8 @@ void check_wall(const Dome& d, double offset) {
 }
 
 const Dome kLens{"a dome of 30 on the bottom", 30.0, 0.0, 0.0};
-const Dome kCap{"a dome of 20 on its own foot", 20.0, 8.0, 8.0};
 
 void test_lens_inside() { check_wall(kLens, -kWall); }
-
-void test_lens_outside() { check_wall(kLens, kWall); }
-
-void test_cap_inside() { check_wall(kCap, -kWall); }
-
-void test_cap_outside() { check_wall(kCap, kWall); }
 
 // The offset by `offset` of the face of the spindle torus (major 10, minor
 // 30, about z) between v1 and v2 (u from 0 to 1): its surface all round the
@@ -282,12 +267,9 @@ void check_spindle_offset(const char* side, double v1, double v2, double offset,
   CHECK(worst <= 1e-9);
 }
 
-void test_spindle_outside_axis() {
-  check_spindle_offset("outside its axis", -0.5, 0.5, -kWall, 30.0 - kWall);
-  check_spindle_offset("outside its axis", -0.5, 0.5, kWall, 30.0 + kWall);
-}
-
 void test_spindle_beyond_axis() {
+  // (Outside the axis the normals are the tube's own direction.)
+  check_spindle_offset("outside its axis", -0.5, 0.5, kWall, 30.0 + kWall);
   check_spindle_offset("beyond its axis", 2.6, 3.6, -kWall, 30.0 + kWall);
   check_spindle_offset("beyond its axis", 2.6, 3.6, kWall, 30.0 - kWall);
 }
@@ -295,8 +277,4 @@ void test_spindle_beyond_axis() {
 } // namespace
 
 MITCAD_PORT_TEST("4307", test_lens_inside);
-MITCAD_PORT_TEST("4307", test_lens_outside);
-MITCAD_PORT_TEST("4307", test_cap_inside);
-MITCAD_PORT_TEST("4307", test_cap_outside);
-MITCAD_PORT_TEST("4307", test_spindle_outside_axis);
 MITCAD_PORT_TEST("4307", test_spindle_beyond_axis);

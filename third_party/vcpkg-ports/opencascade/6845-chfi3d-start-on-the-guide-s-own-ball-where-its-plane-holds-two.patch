@@ -1,0 +1,318 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a walk guided along the balls' centres (patches 6599 and 6748)
+starts on the guide's own ball (mitcad#6845).
+
+The case: a round bar narrowing from a radius of 23 to 2 over 90, its narrow
+end cut off by a plane tilted by -60 degrees. The rounding of the slanted
+end's rim built with 12.8 and 13.5 and failed with 12.9 to 13.2 ("Weights
+values too small").
+
+The cause: a plane square to the closed curve of the balls' centres passes it
+twice, so it holds the guide's own ball and the one on the curve's other
+side. The first section, searched from the edge's contacts, was the other
+ball's at those radii. The walk followed it round the rim and jumped to the
+guide's own ball where the rim closes, and the approximation through the jump
+had weights below zero.
+
+- ChFiDS_ElSpine::SetOnBallsCentres, IsOnBallsCentres (new): whether the
+  guide's curve is that of the balls' centres; ChFi3d_GuideRoundRim sets it,
+  SetCurve sets it back.
+- ChFi3d_ContactsOfGuideBall (new): the contacts of the guide's own ball at a
+  place, from which StartSol solves its section there.
+- ChFi3d_IsGuideBall (new): a section whose ball does not have its centre in
+  the guide's point is no start, and none of the sections along a seam that
+  patch 6270 starts from either.
+
+The ball, its radius and the tolerances are unchanged. Other guides start as
+they did.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6845.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index 1310060d..1e60840d 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -48,6 +48,7 @@
+ #include <Geom_Circle.hxx>
+ #include <GeomAdaptor_Surface.hxx>
+ #include <BRepAdaptor_Surface.hxx>
++#include <math_Vector.hxx>
+ #include <Adaptor3d_Curve.hxx>
+ #include <Adaptor3d_Surface.hxx>
+ #include <Bnd_Box.hxx>
+@@ -903,6 +904,32 @@ void ChFi3d_GuideRoundRim(const occ::handle<ChFiDS_ElSpine>& HES,
+                           const ChFiDS_Map&                  EFMap,
+                           const double                       Tol);
+ 
++//! The contacts of the ball of radius R whose centre is the point at W of the
++//! guide, a curve of the balls' centres (ChFiDS_ElSpine::IsOnBallsCentres),
++//! on the faces HS1 and HS2: in Sol, as the walk's sections have them. False,
++//! and Sol as it was, where the ball does not touch both within the faces'
++//! ranges (mitcad#6845).
++bool ChFi3d_ContactsOfGuideBall(const occ::handle<ChFiDS_ElSpine>&      HGuide,
++                                const double                            W,
++                                const double                            R,
++                                const occ::handle<BRepAdaptor_Surface>& HS1,
++                                const occ::handle<BRepAdaptor_Surface>& HS2,
++                                const double                            Tol,
++                                math_Vector&                            Sol);
++
++//! Whether the section Sol at W of a guide of the balls' centres is that of
++//! the guide's own ball: the ball at its contacts on HS1 and HS2 has its
++//! centre in the guide's point there. The guide's normal plane may hold
++//! another ball of the rounding too: round a closed rim, the one where the
++//! plane passes the curve of the centres again (mitcad#6845).
++bool ChFi3d_IsGuideBall(const occ::handle<ChFiDS_ElSpine>&      HGuide,
++                        const double                            W,
++                        const double                            R,
++                        const occ::handle<BRepAdaptor_Surface>& HS1,
++                        const occ::handle<BRepAdaptor_Surface>& HS2,
++                        const double                            Tol,
++                        const math_Vector&                      Sol);
++
+ //! Whether the ball of a constant-radius rounding rolls once round the
+ //! closed rim Spine with both its contacts running on all along, from face to
+ //! face where they go on tangentially (mitcad#6748): traced on the faces' surfaces, not read from the edge's bend and
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 4d7989b8..3e774c89 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -1824,6 +1824,18 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+                   aGuideOfClosed ? els.LastParameter() : Spine->LastParameter(nbed),
+                   Precision::Confusion());
+   TopAbs_State Pos1 = TopAbs_UNKNOWN, Pos2 = TopAbs_UNKNOWN;
++  // A guide of the balls' centres (ChFi3d_GuideRoundRim) tells the ball of
++  // each section. Its normal plane may hold another one: round a closed rim
++  // it passes the closed curve of the centres twice. From the edge's contacts
++  // the solver took the ball on the other side with 12.9 to 13.2 at a bar
++  // narrowing from 23 to 2, with 12.8 and 13.5 the guide's own; the walk
++  // followed it round the wrong way and jumped where the rim closed
++  // (mitcad#6845).
++  const bool aBallsGuide =
++    !aVariable.IsNull() && aVariable->IsConstant() && els.IsOnBallsCentres();
++  const auto anOwnBall = [&](const double theW) {
++    return !aBallsGuide || ChFi3d_IsGuideBall(HGuide, theW, aVariable->Radius(), HS1, HS2, tolapp3d, SolDep);
++  };
+   // The first section found narrower than a vanishing end (below).
+   bool     aNarrowFound = false;
+   gp_Pnt2d aNarrowP1, aNarrowP2;
+@@ -1958,8 +1970,18 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+                         Choix,
+                         SolDep);
+     }
+-    const bool aFirstSection =
++    if (projected && aBallsGuide)
++    {
++      ChFi3d_ContactsOfGuideBall(HGuide, w, aVariable->Radius(), HS1, HS2, tolapp3d, SolDep);
++    }
++    bool aFirstSection =
+       projected && PerformFirstSection(Spine, HGuide, Choix, HS1, HS2, I1, I2, w, SolDep, Pos1, Pos2);
++    if (projected && !anOwnBall(w))
++    {
++      // (Another ball's: no section here, along a seam below neither.)
++      aFirstSection = false;
++      Pos1 = Pos2 = TopAbs_UNKNOWN;
++    }
+     if (ChFi3d_TracingWalkOnSpine())
+     {
+       const gp_Pnt aQ1 = HS1->Value(SolDep(1), SolDep(2));
+@@ -2160,7 +2182,11 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+           const occ::handle<Adaptor3d_Surface>& HSon2new = HS2; // to avoid ambiguity
+           I1->Initialize(HSon1new);
+           I2->Initialize(HSon2new);
+-          if (PerformFirstSection(Spine, HGuide, Choix, HS1, HS2, I1, I2, w, SolDep, Pos1, Pos2))
++          if (aBallsGuide)
++          {
++            ChFi3d_ContactsOfGuideBall(HGuide, w, aVariable->Radius(), HS1, HS2, tolapp3d, SolDep);
++          }
++          if (PerformFirstSection(Spine, HGuide, Choix, HS1, HS2, I1, I2, w, SolDep, Pos1, Pos2) && anOwnBall(w))
+           {
+             P1.SetCoord(SolDep(1), SolDep(2));
+             P2.SetCoord(SolDep(3), SolDep(4));
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Guide.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Guide.cxx
+index af650fbd..3eb4a73f 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Guide.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Guide.cxx
+@@ -48,6 +48,8 @@
+ #include <ChFiDS_Spine.hxx>
+ #include <ChFiDS_SurfData.hxx>
+ #include <ElCLib.hxx>
++#include <Extrema_ExtPS.hxx>
++#include <Extrema_POnSurf.hxx>
+ #include <Geom2d_Curve.hxx>
+ #include <GeomAdaptor_Curve.hxx>
+ #include <Geom_BSplineCurve.hxx>
+@@ -1400,6 +1402,7 @@ void ChFi3d_GuideRoundRim(const occ::handle<ChFiDS_ElSpine>& HES,
+     }
+     aTell(aFold, "the balls' centres are the guide");
+     ES.SetCurve(aGuide);
++    ES.SetOnBallsCentres(true);
+     if (!aClosed)
+     {
+       ES.FirstParameter(std::min(WF, W0 + aMore));
+@@ -1412,3 +1415,83 @@ void ChFi3d_GuideRoundRim(const occ::handle<ChFiDS_ElSpine>& HES,
+     aTell(0., "tracing the ball failed: the rim's guide kept");
+   }
+ }
++
++//=======================================================================
++// function : ChFi3d_ContactsOfGuideBall
++// purpose  : See ChFi3d_Builder_0.hxx.
++//=======================================================================
++
++bool ChFi3d_ContactsOfGuideBall(const occ::handle<ChFiDS_ElSpine>&      HGuide,
++                                const double                            W,
++                                const double                            R,
++                                const occ::handle<BRepAdaptor_Surface>& HS1,
++                                const occ::handle<BRepAdaptor_Surface>& HS2,
++                                const double                            Tol,
++                                math_Vector&                            Sol)
++{
++  const gp_Pnt aCentre = HGuide->Value(W);
++  double       aFound[4];
++  for (int k = 0; k < 2; k++)
++  {
++    const BRepAdaptor_Surface& S = k == 0 ? *HS1 : *HS2;
++    // (Of the feet of the centre's perpendiculars the one a radius away.)
++    Extrema_ExtPS aFeet(aCentre, S, S.UResolution(Precision::Confusion()), S.VResolution(Precision::Confusion()));
++    double        aLeast = std::max(10. * Tol, 1.e-3 * R);
++    bool          aIs    = false;
++    for (int i = 1; aFeet.IsDone() && i <= aFeet.NbExt(); i++)
++    {
++      const double anOff = std::abs(std::sqrt(aFeet.SquareDistance(i)) - R);
++      if (anOff < aLeast)
++      {
++        aFeet.Point(i).Parameter(aFound[2 * k], aFound[2 * k + 1]);
++        aLeast = anOff;
++        aIs    = true;
++      }
++    }
++    if (!aIs)
++    {
++      return false;
++    }
++  }
++  for (int i = 0; i < 4; i++)
++  {
++    Sol(i + 1) = aFound[i];
++  }
++  return true;
++}
++
++//=======================================================================
++// function : ChFi3d_IsGuideBall
++// purpose  : See ChFi3d_Builder_0.hxx.
++//=======================================================================
++
++bool ChFi3d_IsGuideBall(const occ::handle<ChFiDS_ElSpine>&      HGuide,
++                        const double                            W,
++                        const double                            R,
++                        const occ::handle<BRepAdaptor_Surface>& HS1,
++                        const occ::handle<BRepAdaptor_Surface>& HS2,
++                        const double                            Tol,
++                        const math_Vector&                      Sol)
++{
++  const gp_Pnt aCentre = HGuide->Value(W);
++  for (int k = 0; k < 2; k++)
++  {
++    const BRepAdaptor_Surface& S = k == 0 ? *HS1 : *HS2;
++    gp_Pnt                     P;
++    gp_Vec                     du, dv;
++    S.D1(Sol(2 * k + 1), Sol(2 * k + 2), P, du, dv);
++    gp_Vec N = du.Crossed(dv);
++    if (N.Magnitude() <= gp::Resolution())
++    {
++      return false;
++    }
++    N.Normalize();
++    const double anOff =
++      std::min(aCentre.Distance(P.Translated(N * R)), aCentre.Distance(P.Translated(N * -R)));
++    if (anOff > std::max(10. * Tol, 1.e-3 * R))
++    {
++      return false;
++    }
++  }
++  return true;
++}
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.cxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.cxx
+index 59309d83..deb31de4 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.cxx
+@@ -42,7 +42,8 @@ ChFiDS_ElSpine::ChFiDS_ElSpine()
+       pfirstsav(Precision::Infinite()),
+       plastsav(Precision::Infinite()),
+       straightbefore(false),
+-      straightafter(false)
++      straightafter(false),
++      onballscentres(false)
+ {
+ }
+ 
+@@ -71,6 +72,7 @@ occ::handle<Adaptor3d_Curve> ChFiDS_ElSpine::ShallowCopy() const
+   aCopy->plastsav             = plastsav;
+   aCopy->straightbefore       = straightbefore;
+   aCopy->straightafter        = straightafter;
++  aCopy->onballscentres       = onballscentres;
+ 
+   return aCopy;
+ }
+@@ -203,6 +205,20 @@ void ChFiDS_ElSpine::SetStraightPastEnds(const bool theBefore, const bool theAft
+   straightafter  = theAfter;
+ }
+ 
++//=================================================================================================
++
++void ChFiDS_ElSpine::SetOnBallsCentres(const bool theOn)
++{
++  onballscentres = theOn;
++}
++
++//=================================================================================================
++
++bool ChFiDS_ElSpine::IsOnBallsCentres() const
++{
++  return onballscentres;
++}
++
+ //=======================================================================
+ // function : IsPastStraightEnd
+ // purpose  : A guide whose end span runs along its spine's straight
+@@ -404,6 +420,7 @@ const gp_Ax1& ChFiDS_ElSpine::VertexWithTangent(const int Index) const
+ void ChFiDS_ElSpine::SetCurve(const occ::handle<Geom_Curve>& C)
+ {
+   curve.Load(C);
++  onballscentres = false;
+ }
+ 
+ //=================================================================================================
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.hxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.hxx
+index 4d1a29c4..fa99ea22 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.hxx
+@@ -89,6 +89,15 @@ public:
+   //! curve's own continuation. Not for a periodic guide.
+   Standard_EXPORT void SetStraightPastEnds(const bool theBefore, const bool theAfter);
+ 
++  //! Tells that the guide's curve is the curve of the rounding's balls'
++  //! centres (ChFi3d_GuideRoundRim): the ball of the section at a parameter
++  //! has its centre in the guide's point there (mitcad#6845). SetCurve sets
++  //! it back.
++  Standard_EXPORT void SetOnBallsCentres(const bool theOn);
++
++  //! Whether the guide's curve is that of the balls' centres.
++  Standard_EXPORT bool IsOnBallsCentres() const;
++
+   Standard_EXPORT double Period() const override;
+ 
+   //! Computes the point of parameter theAbsC on the curve.
+@@ -172,6 +181,7 @@ private:
+   double                       plastsav;
+   bool                         straightbefore;
+   bool                         straightafter;
++  bool                         onballscentres;
+ };
+ 
+ #endif // _ChFiDS_ElSpine_HeaderFile

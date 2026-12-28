@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Suppress When on a linked design's feature (mitcad#7370), made in the folder of armour.mitcad: the text parameter Armour_Config (Forks, Wedge), no option yet, and the linked design, whose base feature F1 is named Base11."},
+  {"cmd": "add_parameter", "name": "Armour_Config", "unit": "Text", "expression": "'Forks'", "values": ["'Forks'", "'Wedge'"]},
+  {"cmd": "insert_component", "path": "armour.mitcad"},
+  {"cmd": "rename_feature", "uid": "F1", "name": "Base11"},
+  {"expect": {"instances": 1, "world_volume": 8000}}
+]

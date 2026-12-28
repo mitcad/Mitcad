@@ -9,7 +9,8 @@
 # Windows and macOS wrappers) on a design that mitcad-cli makes
 # (tools/ui-scripts/joint-suspended-handles.json): Joint's Animate sets
 # its panel aside, its handles hidden and a drag where one was moving
-# nothing; Esc brings them back and a real drag turns the joint.
+# nothing; Esc brings them back and a real drag turns the joint. Then the
+# ring let go while the preview of its value computes (mitcad#7558).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-joint-suspended-handles-test.sh

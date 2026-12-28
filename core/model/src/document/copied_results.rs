@@ -43,7 +43,7 @@ impl<K: Kernel> Document<K> {
             placements,
             ..Recomputed::default()
         };
-        self.preview = None;
+        self.clear_preview();
         self.held_results = None;
         self.held_placements = None;
         // (Drops what nothing else holds: not the results kept, whose
@@ -127,12 +127,9 @@ impl<K: Kernel> Document<K> {
 
 impl DocState {
     /// Notes what `copy`, a copy of `source`'s root component into `into`,
-    /// made of the source, for the results it takes; and what the copied
-    /// features remember of the pieces they split bodies into
-    /// (mitcad#408), without which a copy could give a split's pieces other
-    /// ids than the source's later features name.
+    /// made of the source, for the results it takes.
     pub(super) fn note_copied(
-        &mut self,
+        &self,
         source: &DocState,
         into: ComponentUid,
         copy: &ComponentCopy,
@@ -146,7 +143,7 @@ impl DocState {
     /// shares the components of `shared` (mitcad#5920). Where a path leads
     /// nowhere nothing is noted, and the copy evaluates its features.
     pub(super) fn note_copied_within(
-        &mut self,
+        &self,
         source: &DocState,
         source_path: &[OccurrenceUid],
         into: ComponentUid,
@@ -202,7 +199,7 @@ impl DocState {
 
     /// Gives `maps` what a copy of `from` of `source` into `into` made.
     fn note_made(
-        &mut self,
+        &self,
         source: &DocState,
         from: ComponentUid,
         into: ComponentUid,
@@ -224,13 +221,6 @@ impl DocState {
                 self.assembly.occurrence(*to),
             ) {
                 made.components.insert(of.component, to.component);
-            }
-        }
-        for (feature, groups) in &source.split_pieces {
-            if let Some(copied) = made.features.get(feature)
-                && let Some(groups) = made.pieces(groups)
-            {
-                self.split_pieces.insert(*copied, Arc::new(groups));
             }
         }
         // (Set once: the edit runs once.)

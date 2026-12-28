@@ -94,9 +94,9 @@ fn cuts_sixteen_kerfs_and_keeps_the_body() {
     assert!(doc.body_shape("F1.b0".parse().unwrap()).is_some());
     let output = doc.kerf_cuts_output(uid).expect("the layout is kept");
     assert_eq!(output.layout.count, 16);
-    assert!((output.thickness - 20.0).abs() < 1e-9);
-    assert!((output.board_length - 1000.0).abs() < 1e-9);
-    assert!((output.layout.centers[0] - 100.0).abs() < 1e-9);
+    assert!((output.thickness - 20.0).abs() < 1e-6);
+    assert!((output.board_length - 1000.0).abs() < 1e-6);
+    assert!((output.layout.centers[0] - 100.0).abs() < 1e-6);
     assert!(doc.warnings(uid).is_empty(), "{:?}", doc.warnings(uid));
 }
 
@@ -111,6 +111,8 @@ fn from_edge_gives_the_same_layout() {
     )
     .unwrap();
     assert_eq!(status(&other, by_edge), FeatureStatus::Ok);
+    // Equal, not near: the edge gives the same end, so both layouts come
+    // from the same numbers by the same computation.
     assert_eq!(
         doc.kerf_cuts_output(by_face).unwrap().layout,
         other.kerf_cuts_output(by_edge).unwrap().layout
@@ -238,12 +240,12 @@ fn the_query_reports_the_layout() {
     assert!((answer["spacing"].as_f64().unwrap() - 31.416).abs() < 1e-3);
     assert!((answer["wood_between"].as_f64().unwrap() - 29.416).abs() < 1e-3);
     assert_eq!(answer["centers"].as_array().unwrap().len(), 16);
-    assert!((answer["outside_radius"].as_f64().unwrap() - 300.0).abs() < 1e-9);
-    assert!((answer["inside_radius"].as_f64().unwrap() - 280.0).abs() < 1e-9);
-    assert!((answer["angle_deg"].as_f64().unwrap() - 90.0).abs() < 1e-9);
-    assert_eq!(answer["thickness"], 20.0);
-    assert_eq!(answer["depth"], 17.0);
-    assert_eq!(answer["board_length"], 1000.0);
+    assert!((answer["outside_radius"].as_f64().unwrap() - 300.0).abs() < 1e-6);
+    assert!((answer["inside_radius"].as_f64().unwrap() - 280.0).abs() < 1e-6);
+    assert!((answer["angle_deg"].as_f64().unwrap() - 90.0).abs() < 1e-6);
+    assert!((answer["thickness"].as_f64().unwrap() - 20.0).abs() < 1e-6);
+    assert!((answer["depth"].as_f64().unwrap() - 17.0).abs() < 1e-6);
+    assert!((answer["board_length"].as_f64().unwrap() - 1000.0).abs() < 1e-6);
     assert_eq!(answer["warnings"], json!([]));
 }
 

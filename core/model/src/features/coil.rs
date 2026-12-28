@@ -17,7 +17,7 @@ use super::{
     ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
     ToolUse, is_false,
 };
-use crate::ids::BodyUid;
+use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
 use crate::profile::SketchFrame;
@@ -101,6 +101,34 @@ pub struct CoilDef<P = ParamId> {
     /// operations bring no other body's faces.
     #[serde(default, skip_serializing_if = "is_false")]
     pub keep_appearances: bool,
+    /// Whether the side faces of a square or triangular section, which the
+    /// coil has in pieces of a third of a turn (`side0#4`), also have the
+    /// names they had when each was one face (`side0_whole`, mitcad#7056):
+    /// references saved then are found by those. Adding a coil sets it to
+    /// false ([`CoilDef::settle_names`]), reading a design saved before the
+    /// choice to true (`file/coil_names.rs`); none means true.
+    #[serde(
+        default = "super::pattern::none",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub whole_names: Option<bool>,
+    /// The names of its sides that the design holds and that may have been
+    /// saved for other faces or edges than they find now, since the file did
+    /// not tell whether the faces were in pieces when they were picked
+    /// (mitcad#7056): set when such a design is read, told as warnings
+    /// (`coil_sides.rs`), taken off by Auto Fix ([`CoilDef::keep_names`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unsure_names: Vec<UnsureNames>,
+}
+
+/// The names in [`CoilDef::unsure_names`] that one feature holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnsureNames {
+    /// The feature; the coil itself for the names the design holds outside
+    /// its features (appearances, print settings, …).
+    pub feature: FeatureUid,
+    pub names: Vec<String>,
 }
 
 fn is_circular(section: &CoilSection) -> bool {
@@ -165,8 +193,40 @@ impl<P> CoilDef<P> {
                 .map(|e| e.map_params(f, "end"))
                 .transpose()?,
             keep_appearances: self.keep_appearances,
+            whole_names: self.whole_names,
+            unsure_names: self.unsure_names.clone(),
         })
     }
+
+    /// Gives a coil added by a command without `whole_names` the pieces'
+    /// names alone (mitcad#7056), and one edited without it what the coil
+    /// it replaces (`before`) had, so that the references to it keep being
+    /// found. An edit that gives no unsure names keeps those it had: only
+    /// Auto Fix takes them off ([`CoilDef::keep_names`]).
+    pub(crate) fn settle_names(&mut self, before: Option<&Self>) {
+        if self.whole_names.is_none() {
+            self.whole_names = before.map_or(Some(false), |b| b.whole_names);
+        }
+        if self.unsure_names.is_empty()
+            && let Some(before) = before
+        {
+            self.unsure_names.clone_from(&before.unsure_names);
+        }
+    }
+
+    /// Takes the names `feature` holds off [`CoilDef::unsure_names`]: they
+    /// mean what they find. Whether there were any.
+    pub fn keep_names(&mut self, feature: FeatureUid) -> bool {
+        let before = self.unsure_names.len();
+        self.unsure_names.retain(|unsure| unsure.feature != feature);
+        self.unsure_names.len() != before
+    }
+}
+
+/// Whether a feature's warning is about names a coil lists as unsure
+/// ([`CoilDef::unsure_names`]).
+pub fn is_unsure_name(warning: &str) -> bool {
+    super::coil_sides::is_unsure(warning)
 }
 
 /// Revolutions, pitch and whether it is a spiral, from the helix's values.
@@ -383,6 +443,7 @@ impl<K: Kernel> Evaluate<K> for CoilDef {
             position: self.section_position,
             size: value(self.section_size),
             ends,
+            whole_names: self.whole_names.unwrap_or(true),
         };
         let tool = ctx.kernel.coil(&spec).map_err(|e| e.to_string())?;
         apply_operation(ctx, self.operation, participants, tool, "coil")

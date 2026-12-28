@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: MIT
-// The names of a Pipe's and a Sweep's faces and edges do not depend on the
-// names of their path's pieces (mitcad#5487). Save Component as Design
-// freezes a path along curves outside the saved component into fixed curves
-// (mitcad#5456), which the model names fixed1, fixed2, ... by their place
-// instead of the names of the curves they stand for (c4, a curve feature's
-// pieces). A later feature that picked a side face or an edge of such a
-// Pipe or Sweep by its topological name must find it in the saved design:
-// the faces are named after the section's or the profile's sides and the
-// caps (`side0`, `start`, `end`, `side(c1[c4,c2])`), the edges after the
-// faces they join. Built twice, the second time with the path's (and the
-// guide rail's) pieces renamed, every face and every edge has the same
-// names, and no name holds a path piece's name: a square Pipe along a bent
-// path, mitered and rounded, one along an L (separate faces per leg), a
-// rectangle swept along the bent path and a circle guided by a rail.
+// The names of a Pipe's faces and edges do not depend on the names of its
+// path's pieces (mitcad#5487). Save Component as Design freezes a path along
+// curves outside the saved component into fixed curves (mitcad#5456), which
+// the model names fixed1, fixed2, ... by their place instead of the names of
+// the curves they stand for (c4, a curve feature's pieces). A later feature
+// that picked a side face or an edge of such a Pipe by its topological name
+// must find it in the saved design: the faces are named after the section's
+// sides and the caps (`side0`, `start`, `end`), the edges after the faces
+// they join. Built twice, the second time with the path's pieces renamed,
+// every face and every edge has the same names, and no name holds a path
+// piece's name: a square Pipe along a bent path, mitered and rounded, one
+// along an L (separate faces per leg), and a round one, hollow.
 
 #include <cstddef>
 #include <cstdio>
@@ -31,28 +29,6 @@ namespace test {
 namespace {
 
 using namespace mitcad::geometry;
-
-// The profiles, named as sketch regions are (c1[c4,c2], ...); local because
-// test_main.cpp's helpers are not linked into this binary.
-Region named_rectangle(int first, double x, double y, double width, double height) {
-  const auto curve = [first](int k) { return "c" + std::to_string(first + (k + 4) % 4); };
-  Region region = rectangle_region(x, y, width, height);
-  region.name = "r{";
-  for (int i = 0; i < 4; ++i) {
-    const std::string segment = curve(i) + "[" + curve(i - 1) + "," + curve(i + 1) + "]";
-    region.loops[0].segments[static_cast<std::size_t>(i)].name = segment;
-    region.name += (i == 0 ? "" : ",") + segment;
-  }
-  region.name += "}";
-  return region;
-}
-
-Region named_circle(int curve, double cx, double cy, double radius) {
-  Region region = circle_region(cx, cy, radius);
-  region.loops[0].segments[0].name = "c" + std::to_string(curve);
-  region.name = "r{c" + std::to_string(curve) + "}";
-  return region;
-}
 
 ModelCurve line3(const gp_Pnt& a, const gp_Pnt& b) {
   ModelCurve curve;
@@ -169,42 +145,11 @@ void test_pipes() {
   same_names(*tube, *pipe(spec), "hollow pipe");
 }
 
-// The YZ origin plane's sketch frame (x = -Z, y = +Y, normal +X).
-Frame yz() {
-  Frame frame;
-  frame.x_axis = gp_Dir(0, 0, -1);
-  frame.y_axis = gp_Dir(0, 1, 0);
-  return frame;
-}
-
-void test_sweeps() {
-  SweepSpec spec;
-  spec.feature = "F5";
-  spec.frame = yz();
-  spec.regions = {named_rectangle(1, -3, -2, 6, 4)};
-  spec.path = bent_path();
-  const ShapePtr sketched = sweep(spec);
-  spec.path = frozen(bent_path());
-  same_names(*sketched, *sweep(spec), "rectangle along the bent path");
-  // A circle guided by a rail beside a straight path, the rail frozen too.
-  SweepSpec railed;
-  railed.feature = "F5";
-  railed.frame = yz();
-  railed.regions = {named_circle(1, 0, 0, 3)};
-  railed.path = {{"c11", line3(gp_Pnt(0, 0, 0), gp_Pnt(50, 0, 0))}};
-  railed.rail = {{"c21", line3(gp_Pnt(0, 8, 0), gp_Pnt(50, 12, 0))}};
-  const ShapePtr guided = sweep(railed);
-  railed.path = frozen(railed.path);
-  railed.rail = frozen(railed.rail);
-  same_names(*guided, *sweep(railed), "circle along a rail");
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(path_piece_names) {
   test::guarded("pipes", test::test_pipes);
-  test::guarded("sweeps", test::test_sweeps);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

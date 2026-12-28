@@ -2,8 +2,8 @@
 #pragma once
 
 // A hinge leaf with its barrel, rebuilt from the picture of GitHub
-// mitcad/Mitcad#1319 (mitcad#3796), for the test and the probe of its end
-// rim's rounding (test_fillet_hinge_rim.cpp, probe_fillet_hinge_rim.cpp).
+// mitcad/Mitcad#1319 (mitcad#3796), for the test of its end
+// rim's rounding (test_fillet_hinge_rim.cpp).
 //
 // The bodies (mm): one extrusion along y (0 to 40) of a section in (x, z):
 // a leaf 2.5 thick (x -25 to the barrel, z 0 to 2.5) and a barrel of radius

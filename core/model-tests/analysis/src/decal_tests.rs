@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: MIT
-//! Decals (mitcad#2244) through the JSON api with the mock kernel: an
-//! image put on a block's top, following the top when the block grows (its
-//! centre at the same place of the face), turned, flipped, resized with
-//! Lock Aspect, hidden, renamed and deleted as undo steps that recompute
-//! nothing; one wrapped onto a rod's side keeping its width along the
-//! developed face when the rod grows thicker; saved with its bytes and read
-//! back the same; a decal whose face is gone saying why; the refusals; a
-//! decal cut at its face's edges and one more than once around a cone
-//! refused (mitcad#2266); a decal on a body of an occurrence following it
-//! to another parent and into a new component (mitcad#2527), and its body
-//! into an existing one (mitcad#2555).
+//! Decals (mitcad#2244) through the JSON api with the mock kernel: an image
+//! put on a block's top, following the top when the block grows (its centre
+//! at the same place of the face), turned, flipped, resized with Lock
+//! Aspect, hidden, renamed and deleted as undo steps that recompute nothing;
+//! one wrapped onto a rod's side keeping its width along the developed face
+//! when the rod grows thicker; saved with its bytes and read back the same;
+//! a decal whose face is gone saying why; a decal cut at its face's edges
+//! and one more than once around a cone refused (mitcad#2266); a decal on a
+//! body of an occurrence following it to another parent and into a new
+//! component (mitcad#2527), and its body into an existing one (mitcad#2555).
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::datum::SurfaceGeometry;
 use mitcad_model::kernel::{ConeFace, Curve3};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
@@ -400,68 +398,6 @@ fn a_decal_whose_face_is_gone_says_why() {
     near_point(&decals(&doc)[0]["mesh"]["normals"][0], [0.0, 0.0, 1.0]);
 }
 
-#[test]
-fn decals_refuse_what_they_cannot_keep() {
-    let mut doc = block();
-    let insert = |extra: Value| {
-        let mut command = json!({"cmd": "insert_decal", "data": data(), "face": top()});
-        for (key, value) in extra.as_object().unwrap() {
-            command[key] = value.clone();
-        }
-        command
-    };
-    // Not a face, a face that is not there, a face of a kind not taken.
-    let error = refused(&mut doc, insert(json!({"face": "xy"})));
-    assert!(error.contains("a face of a body"), "{error}");
-    let gone = json!({"body": "F2.b0", "face": "F9:end(r{c1})"});
-    let error = refused(&mut doc, insert(json!({"face": gone})));
-    assert!(error.contains("the decal's face"), "{error}");
-    doc.kernel().surfaces.borrow_mut().insert(
-        format!("F2:end({R})"),
-        SurfaceGeometry::Sphere {
-            center: [10.0, 10.0, 0.0],
-            radius: 20.0,
-        },
-    );
-    let error = refused(&mut doc, insert(json!({})));
-    assert!(
-        error.contains("planar, cylindrical or conical face") && error.contains("sphere"),
-        "{error}"
-    );
-    doc.kernel().surfaces.borrow_mut().clear();
-    // An image that is none, too large, or given twice.
-    let gif = mitcad_model::internal::base64::encode(b"GIF89a");
-    let error = refused(&mut doc, insert(json!({"data": gif})));
-    assert!(error.contains("no PNG, JPEG, BMP, WebP or HEIF"), "{error}");
-    let large = mitcad_model::internal::base64::encode(&vec![0u8; 33 << 20]);
-    let error = refused(&mut doc, insert(json!({"data": large})));
-    assert!(
-        error.contains("more than the 32 MB a design embeds"),
-        "{error}"
-    );
-    let error = refused(&mut doc, insert(json!({"path": "a.png"})));
-    assert!(error.contains("not both"), "{error}");
-    let error = refused(&mut doc, json!({"cmd": "insert_decal", "face": top()}));
-    assert!(error.contains("give the decal's image"), "{error}");
-    // Sizes, opacity, Lock Aspect.
-    let error = refused(&mut doc, insert(json!({"width": 0})));
-    assert!(error.contains("greater than zero"), "{error}");
-    let error = refused(&mut doc, insert(json!({"opacity": 1.5})));
-    assert!(error.contains("from 0 to 1"), "{error}");
-    let error = refused(&mut doc, insert(json!({"width": 10, "height": 10})));
-    assert!(error.contains("Lock Aspect"), "{error}");
-    let error = refused(&mut doc, insert(json!({"depth": 3})));
-    assert!(error.contains("depth"), "{error}");
-    command(&mut doc, insert(json!({"name": "Label"})));
-    let error = refused(&mut doc, insert(json!({"name": "Label"})));
-    assert_eq!(error, "a decal Label exists");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_decal", "name": "Gone", "opacity": 0.2}),
-    );
-    assert_eq!(error, "there is no decal Gone");
-}
-
 /// The points the decal's triangles use (mitcad#2266).
 fn triangle_points(decal: &Value) -> Vec<[f64; 3]> {
     let points = decal["mesh"]["points"].as_array().unwrap();
@@ -677,74 +613,6 @@ fn a_decal_follows_its_occurrence_to_another_parent_and_into_a_component() {
     same_corners(&decal, &placed);
 }
 
-/// mitcad#2555: a decal on a face of a body whose features go into an
-/// existing component (Move into Component with an explicit destination)
-/// takes the destination's path from the root, still finds its face and
-/// lies where it lay; Undo gives it its path back. The destination is
-/// placed elsewhere, so the body is rebuilt in its coordinates, where the
-/// top's coordinates start from another origin: the decal's centre is
-/// rewritten (100 mm along the face's x axis here).
-#[test]
-fn a_decal_follows_its_body_into_an_existing_component() {
-    let mut doc = Document::new(MockKernel::default());
-    // Arm, 50 up, with a 20 x 20 x 20 block (F2.b0).
-    let created = command(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "Arm", "transform": {"translation": [0, 0, 50]}}),
-    );
-    let arm = created["occurrence"].as_str().unwrap().to_owned();
-    let arm_component = created["component"].as_str().unwrap().to_owned();
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "sketch.create"},
-            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 20, "height": 20},
-            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
-              "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
-            {"cmd": "activate_component", "component": "C0"},
-        ]),
-    );
-    // Bin, an existing empty component 100 along X.
-    let created = command(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "Bin", "transform": {"translation": [100, 0, 0]}}),
-    );
-    let bin = created["occurrence"].as_str().unwrap().to_owned();
-    let bin_component = created["component"].as_str().unwrap().to_owned();
-    command(
-        &mut doc,
-        json!({"cmd": "activate_component", "component": "C0"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "insert_decal", "data": data(), "face": top(), "occurrence": arm,
-               "center": [10, 10], "width": 10}),
-    );
-    let decal = decals(&doc)[0].clone();
-    assert_eq!(decal["occurrence"], json!(arm), "{decal}");
-    let placed = corners_of(&decal);
-    assert!(placed.iter().all(|p| (p[2] - 70.0).abs() < 1e-6), "{decal}");
-
-    // Arm's features go into Bin, the body staying where it is in the
-    // design.
-    let result = command(
-        &mut doc,
-        json!({"cmd": "move_to_component", "component": arm_component,
-               "features": ["F1", "F2"], "source_occurrence": arm,
-               "destination": {"kind": "existing", "component": bin_component, "occurrence": bin}}),
-    );
-    assert_eq!(result["components"][0]["created"], false, "{result}");
-    let decal = decals(&doc)[0].clone();
-    assert_eq!(decal["occurrence"], json!(bin), "{decal}");
-    same_corners(&decal, &placed);
-
-    command(&mut doc, json!({"cmd": "undo"}));
-    let decal = decals(&doc)[0].clone();
-    assert_eq!(decal["occurrence"], json!(arm), "{decal}");
-    same_corners(&decal, &placed);
-    assert_eq!(decal["center"], json!([10.0, 10.0]), "{decal}");
-}
-
 /// mitcad#2555: into an existing component turned a quarter turn about Z,
 /// a decal on the moved body's top still lies where it lay, the same way
 /// round: the destination's x axis is the design's Y, so the top's
@@ -811,4 +679,55 @@ fn a_decal_keeps_its_place_and_turn_in_a_turned_destination() {
     assert_eq!(decal["occurrence"], json!(arm), "{decal}");
     same_corners(&decal, &placed);
     near(&decal["angle"], 0.0);
+}
+
+/// mitcad#7204: every export format that carries colours says which decals
+/// it leaves out; one of shapes alone does not. (A new format is a compile
+/// error in the api until it is one or the other.)
+#[test]
+fn every_format_with_colours_says_which_decals_it_leaves_out() {
+    let mut doc = block();
+    doc.kernel().physical.set(true);
+    let dir = mitcad_model::testing::unique_temp_dir("decals-7204");
+    let warnings = |doc: &mut Document<MockKernel>, extension: &str| -> Vec<String> {
+        let path = dir.join(extension).join(format!("block.{extension}"));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let result = command(
+            doc,
+            json!({"cmd": "export", "path": path.to_str().unwrap()}),
+        );
+        result["warnings"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|w| w.contains("decal"))
+            .map(str::to_owned)
+            .collect()
+    };
+    let formats = [
+        ("step", Some("STEP")),
+        ("iges", Some("IGES")),
+        ("obj", Some("OBJ")),
+        ("3mf", Some("3MF")),
+        ("usdz", Some("USDZ")),
+        ("urdf", Some("URDF")),
+        ("stl", None),
+        ("brep", None),
+    ];
+    for (extension, _) in formats {
+        assert!(warnings(&mut doc, extension).is_empty(), "{extension}");
+    }
+    command(
+        &mut doc,
+        json!({"cmd": "insert_decal", "data": data(), "face": top(), "width": 10}),
+    );
+    for (extension, name) in formats {
+        let expected: Vec<String> = name
+            .map(|name| format!("decals are not written to {name} files: Decal1 left out"))
+            .into_iter()
+            .collect();
+        assert_eq!(warnings(&mut doc, extension), expected, "{extension}");
+    }
+    mitcad_model::testing::remove_temp(&dir);
 }

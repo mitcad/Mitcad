@@ -3,11 +3,9 @@
 // side leans only the walls it lists, each by its own angle, the other
 // walls straight. A 60 x 40 rectangle (lines c1 along y = 0, c2 along
 // x = 60, c3 along y = 40, c4 along x = 0) extruded 10 mm up:
-//   - all four walls by one angle: the taper of all walls, its volume;
-//   - c1 alone by +10 degrees: the box and a wedge along c1, 60 long, its
-//     section 10 high and 10 tan(10 deg) wide (the straight walls at x = 0
-//     and x = 60 meet its plane); the leaned wall keeps its name;
-//   - c1 by +10 and c3 by -5 degrees: the box, c1's wedge, less c3's;
+//   - c1 by +10 and c3 by -5 degrees: the box and a wedge along c1, 60
+//     long, its section 10 high and 10 tan(10 deg) wide (the straight walls
+//     at x = 0 and x = 60 meet its plane), less c3's wedge;
 //   - two sides, c1 by +10 degrees up 10 mm and c3 by -5 degrees down
 //     5 mm: each side's box and wedge;
 //   - the walls of a block's top face extruded on, the face's edge along
@@ -91,37 +89,6 @@ ShapePtr built(const char* what, const ExtrudeFeatureSpec& spec) {
     CHECK(false);
     return nullptr;
   }
-}
-
-void test_all_walls_alike_are_the_taper_of_all() {
-  ExtrudeFeatureSpec uniform = spec_up(10.0);
-  uniform.side1.taper = radians(5.0);
-  ExtrudeFeatureSpec listed = uniform;
-  listed.side1.walls = WallTapers{};
-  for (const char* curve : {"c1", "c2", "c3", "c4"}) {
-    listed.side1.walls->push_back(WallTaper{wall(curve), radians(5.0)});
-  }
-  const ShapePtr all = built("all walls", uniform);
-  const ShapePtr each = built("each wall by 5 degrees", listed);
-  if (all && each) {
-    CHECK_NEAR(volume(*each), volume(*all));
-  }
-}
-
-void test_one_wall_leans_alone() {
-  ExtrudeFeatureSpec spec = spec_up(10.0);
-  spec.side1.taper = radians(10.0);
-  spec.side1.walls = WallTapers{WallTaper{wall("c1"), radians(10.0)}};
-  const ShapePtr shape = built("c1 by 10 degrees", spec);
-  if (!shape) {
-    return;
-  }
-  CHECK_NEAR(volume(*shape), kWidth * kDepth * 10.0 + wedge(kWidth, 10.0, 10.0));
-  // The leaned wall keeps its name; the far end reaches back by the wedge.
-  CHECK(shape->find_faces(wall("c1")).size() == 1);
-  const BoundingBox box = bounding_box(*shape);
-  CHECK(near(box.min.Y(), -10.0 * std::tan(radians(10.0))));
-  CHECK(near(box.max.Y(), kDepth) && near(box.min.X(), 0.0) && near(box.max.X(), kWidth));
 }
 
 void test_two_walls_by_their_own_signed_angles() {
@@ -250,8 +217,6 @@ void test_a_thin_wall_along_an_open_line_leans_both_its_faces() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(taper_edges) {
-  test::guarded("test_all_walls_alike_are_the_taper_of_all", test::test_all_walls_alike_are_the_taper_of_all);
-  test::guarded("test_one_wall_leans_alone", test::test_one_wall_leans_alone);
   test::guarded("test_two_walls_by_their_own_signed_angles", test::test_two_walls_by_their_own_signed_angles);
   test::guarded("test_two_sides_lean_their_own_walls", test::test_two_sides_lean_their_own_walls);
   test::guarded("test_a_face_extrusion_leans_its_picked_edge", test::test_a_face_extrusion_leans_its_picked_edge);

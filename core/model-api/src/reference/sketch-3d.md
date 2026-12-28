@@ -6,8 +6,8 @@ A 3D sketch is the feature type `spatial_sketch`, edited with the
 [3D sketch commands](#3d-sketch-commands) (`sketch3d.*`) and read with the
 [`sketch3d` query](#sketch3d). The curve features (`intersection_curve`,
 `helix_curve`, `equation_curve`, `curve_on_face`, `offset_curve`,
-`composite_curve`, `curve_through_points`, `isoparametric_curve`) each make
-one 3D curve without a body ([Curve features](#curve-features)); the
+`composite_curve`, `curve_through_points`, `isoparametric_curve`,
+`silhouette_curve`) each make one 3D curve without a body ([Curve features](#curve-features)); the
 [`feature_curves` query](#feature_curves) lists their curves.
 
 ## Feature definitions
@@ -79,7 +79,8 @@ the last solve left them and where the next one starts:
   `tangents`: the end tangents C'(t) [start, end] the last solve left at a
   free or tangent end, null at another; the next solve starts from them, so
   a dragged handle stays), `ellipse` and `elliptical_arc` (plane-bound,
-  [Shapes on a frame plane](#shapes-on-a-frame-plane)) and `reference` (a
+  [Shapes on a frame plane](#shapes-on-a-frame-plane); `frame` in place of
+  `normal` on a rotated plane) and `reference` (a
   [reference curve](#linked-references-of-3d-sketches)); each with
   `construction` when it is one.
 - Relations as [`sketch3d.add_constraint`](#relations-and-dimensions-of-3d-sketches)
@@ -136,8 +137,10 @@ its texts and derived offsets, and under the keys a planar sketch's same
 curves have (`r{c1[c4,c2],...}`). Extrude, Revolve, Sweep and Loft profiles
 and every other profile user take them as `{"sketch": "F3", "region":
 "r{...}"}`; the `profiles` query lists them, and the `sketch3d` query's
-`regions` names them. Loops out of the plane bound none; a loop in one
-other plane is taken as a profile of curves (next).
+`regions` names them. Loops out of the plane bound none of these regions;
+a loop in one other plane is taken as a profile of curves (next), and the
+`spatial_profiles` query lists those ([Profiles out of the sketch
+plane](#profiles-out-of-the-sketch-plane)).
 
 #### A 3D sketch's loop in a plane of its own
 
@@ -352,13 +355,15 @@ after AB's edit; a pipe round a 3D sketch's circle, a torus).
 path (`{"sketch", "curves", "chain"}`, [Paths](core.md#paths), of a planar
 or a [3D sketch](#3d-sketch-curves-as-paths); a chain that does not branch)
 or faces and bodies (`{"geometry": [...]}`, a list of `{"body", "face"}` and
-`{"body"}` references, or one plane by itself). The pair decides what the
+`{"body"}` references, or one plane by itself), or, to be projected onto
+faces or bodies, the whole curve of a curve feature (`{"feature": "F4"}`).
+The pair decides what the
 curve is:
 
 | `first` and `second` | The curve |
 |---|---|
 | curves of two sketches | the 3D curve whose views along the two sketches' normals are the curves ([below](#two-sketches-curves)) |
-| sketch curves and faces or bodies | the curves projected onto the faces or bodies, a Projected Curve ([below](#projected-curve-sketch-curves-projected-onto-faces)) |
+| sketch curves or a curve feature's curve, and faces or bodies | the curves projected onto the faces or bodies, a Projected Curve ([below](#projected-curve-sketch-curves-projected-onto-faces)) |
 | faces or bodies on both sides | where they meet ([below](#faces-and-bodies-that-meet)) |
 | a plane and faces or bodies | where the plane cuts them ([below](#a-planes-section)) |
 
@@ -447,8 +452,9 @@ normal cross in no curve`); no crossing (`the curves do not cross`).
 
 #### Projected Curve: sketch curves projected onto faces
 
-A chain of sketch curves (of a planar or a 3D sketch) as one input and
-faces or bodies as the other make a Projected Curve:
+A chain of sketch curves (of a planar or a 3D sketch) or a curve feature's
+curve as one input and faces or bodies as the other make a Projected Curve,
+along one direction or, with `normal`, normal to the faces:
 
 ```json
 {"type": "intersection_curve",
@@ -457,7 +463,17 @@ faces or bodies as the other make a Projected Curve:
  "direction": "z", "both_sides": false, "flip": true}
 ```
 
-- **The curve.** The chain is swept along the direction, far enough to
+```json
+{"type": "intersection_curve", "first": {"feature": "F4"},
+ "second": {"geometry": [{"body": "F1.b0", "face": "F1:side0"}]},
+ "normal": true}
+```
+
+- **The curves** are sketch curves in the form of a path, or `{"feature":
+  "F4"}`: the whole curve of a [curve feature](#curve-features) (a Blend
+  Curve, a Composite Curve, a Curve on Face, another Projected Curve), in
+  one run.
+- **The curve along a direction.** The chain is swept along the direction, far enough to
   pass through the faces and bodies from every point of the curves (as a
   split's tool sweeps, `face_refs::sweep_length`), into a surface
   (`Kernel::extrude_sheet`), and the surface is sectioned with the faces
@@ -470,11 +486,22 @@ faces or bodies as the other make a Projected Curve:
 - **`direction`** (optional, a reference): an axis, a straight edge or a
   sketch line (its direction), or a plane or a planar face (its normal),
   resolved as Emboss's projection direction. Absent: the sketch's normal
-  (a 3D sketch's support plane's). A direction in a planar sketch's own
+  (a 3D sketch's support plane's); a curve feature's curve has none and
+  needs a `direction`. A direction in a planar sketch's own
   plane is refused: "the projection direction lies in the sketch's plane".
 - **`both_sides`** (default true): false sweeps only along the direction,
   from where the curves lie. **`flip`** (default false) reverses the
   direction. Both are written only when they differ from the default.
+- **`normal`** (default false, written only when true): each point of the
+  curves goes to the point of the faces and bodies nearest to it, along
+  their normals, and not along one direction (`Kernel::nearest_curves`,
+  `geometry/src/nearest_curve.cpp`). The result follows the curves without
+  the stretching a direction gives where a face turns away, runs as they
+  do and is one curve in one run, within 1e-6 mm of the nearest points. It
+  is in several pieces where it turns or changes its speed at once: over an
+  edge between faces, at a corner of the curves. Over a sharp edge that
+  stands out it runs along the edge while the curves are nearest to it.
+  `direction`, `both_sides` and `flip` are refused with it.
 - **Refusals**, in words, naming no face: a direction, one side or a flip
   on an intersection curve that is no projection (`a direction, one side
   only or a flip is taken only when sketch curves are projected onto faces
@@ -482,17 +509,26 @@ faces or bodies as the other make a Projected Curve:
   faces or bodies, not onto a plane: pick the faces or bodies to project
   onto`); curves that miss the faces (`projected along the direction, the
   curves do not meet the faces or bodies`, one way: `project the other way,
-  or both ways`); a result that branches.
+  or both ways`); a result that branches; a curve feature without a
+  `direction` or `normal`, and one beside a sketch or another curve feature
+  (`a curve feature's curve is only projected onto faces or bodies`).
+  With `normal`: a point of the curves with no nearest point along the
+  faces' normals (`it lies past the faces' edges, or in the middle of a
+  round face`; 0.01 mm past an edge is taken), a nearest point that jumps
+  from one place on the faces to another, curves that fold back over
+  themselves, and curves that come to one point.
 - **The app.** Solid › Create › Curves › Projected Curve
   (`solid.projected_curve`, after Intersection Curve; a repeat in the
   Surface tab's Curves group), app/COMMANDS.md "Projected Curve".
-- Projection along the faces' normals (the closest points) is not offered.
 
 Code: `core/model/src/features/intersection_curve.rs`
-(`IntersectionCurveDef::projected`, `projects`, `Unjoined`),
-`face_refs.rs` (`sheet_spec`, `sweep_length`). Tests:
+(`IntersectionCurveDef::projected`, `nearest`, `projects`, `Unjoined`),
+`face_refs.rs` (`sheet_spec`, `sweep_length`). Tests of `normal` and of
+curve features: `projected_curve_normal_6977_tests`,
+`geometry.nearest_curve`, `cli.projected_curve_normal_6977`. Tests along a
+direction:
 `projected_curve_4962_tests` (`model-tests/features-curves`, the mock
-kernel), `cli.projected_curve_4962` and `cli.projected_curve_4962_reopened`
+kernel), `cli.projected_curve_4962`
 (`tools/cli/tests/projected_curve_4962.json`: the real kernel, a circle on
 a cylinder's side and a spline on a half cylinder, edited, saved and
 reopened).
@@ -625,6 +661,7 @@ and points along a path, Project and Intersect.
 | `variable_unit` | what `t` is: `none` (a plain number), `angle` or `length` | `none` (left out) |
 | `frame` | a plane with its axes: an origin plane (`"xy"`), a construction plane or a Coordinate System (its uid), a planar face (`{"body", "face"}`) | the component's origin and axes (left out) |
 | `tolerance` | how far the curve may be from its formulas, mm, from 1e-6 to 10 | 0.01 (left out) |
+| `expression_units` | the default units the formulas and the range are read in instead of the design's, `{"length": "mm", "angle": "deg"}`: what a curve copied from another design keeps ([Equation curves in a sketch](sketch-geometry.md#equation-curves-in-a-sketch), "Units of its own"); `edit_feature` with a definition without them reads the curve in the design's units | the design's (left out) |
 
 - **Formulas** read as the Sketch tab's parametric equation curve's
   ([sketch-geometry.md](sketch-geometry.md), "Equation curves in a sketch"):
@@ -872,11 +909,9 @@ mock kernel: the curve through its points, a Pipe and a Surface Sweep
 along it, a Timeline edit and save/reopen, the refusals),
 `geometry/tests/test_curve_on_face.cpp` (`geometry.curve_on_face`: arcs on
 a cylinder across its seam, a trimmed B-spline face, a hole refused),
-`tools/cli/tests/surface_curves_3532.json` and
-`surface_curves_3532_reopened.json` (`cli.surface_curves_3532` and
-`cli.surface_curves_3532_reopened`: the real kernel on a cylinder with a
-window through its side, each curve a pipe's path, through Timeline edits
-and save/reopen), `tools/ui-curve-on-face-test.sh`.
+`tools/cli/tests/surface_curves_3532.json` (`cli.surface_curves_3532`: the
+real kernel on a cylinder with a window through its side, each curve a
+pipe's path, through Timeline edits), `tools/ui-curve-on-face-test.sh`.
 
 #### Curve on Face's held ends
 
@@ -971,8 +1006,8 @@ Code: `core/model/src/features/curve_on_face.rs` (`CurveOnFaceEnd`,
 the bridge `curve_on_face_with_ends` (`core/ffi-kernel/src/kernel/intersection_curve.rs`,
 `core/cpp/bridge/intersection_curve.cpp`). Tests:
 `geometry/tests/test_curve_on_face.cpp` (`geometry.curve_on_face`: on a
-cylinder's side and on a freeform face a curve held Tangent and Curvature
-at another curve's end meets it within 0.01 degrees and 1 % of its
+cylinder's side and on a freeform face a curve held at another curve's end
+or start meets it within 0.01 degrees and 1 % of its
 curvature, the curve through its middle point by projection; held at
 points only it is the free curve; a held point off the face and a
 direction square to it refused),
@@ -999,7 +1034,8 @@ is, through the occurrence it was picked at:
 - `links`: the body of the edges or of the vertex an end meets, read in
   its component and moved into the curve's coordinates.
 - `datum_links`: the sketch, 3D sketch, construction point or curve
-  feature (`{"feature": "F3"}`) whose curve or point an end meets. Its
+  feature (`{"feature": "F3"}`) whose curve or point an end meets; a
+  joint origin's point is its origin. Its
   curves and points are moved into the curve's coordinates by the link's
   placements (a sketch's or 3D sketch's pieces moved whole, a curve
   feature's as a linked Intersection Curve's; a sketch point, a
@@ -1190,8 +1226,7 @@ bridge in `core/ffi-kernel/src/kernel/intersection_curve.rs`. Tests:
 `core/model-tests/features-curves/src/curves_on_faces_3532_tests.rs` (an
 offset following its parameter and Flip, through save/reopen, one off the
 face), `geometry/tests/test_curve_on_face.cpp` (offsets along a cylinder,
-a box's top and a sphere, the refusals), `cli.surface_curves_3532` and
-`cli.surface_curves_3532_reopened`.
+a box's top and a sphere, the refusals), `cli.surface_curves_3532`.
 
 ### composite_curve
 
@@ -1517,7 +1552,8 @@ turned within 1e-6 mm, Undo restoring both).
 
 A curve feature makes one 3D curve and no body: `intersection_curve`,
 `helix_curve`, `equation_curve`, `curve_on_face`, `offset_curve`,
-`composite_curve`, `curve_through_points` and `isoparametric_curve` here,
+`composite_curve`, `curve_through_points`, `isoparametric_curve` and
+[`silhouette_curve`](#silhouette_curve) here,
 and `blend_curve`, `reference_edges`, a cosmetic weld and a `move` of
 curves elsewhere (`FeatureDef::makes_curve`). What they share:
 
@@ -2069,6 +2105,10 @@ piped; the cylinder widened, the end and the pipe follow; its face lost).
 | `sketch3d.remove` | `items` (`p3`, `c4`, `t5`, `k5`), `dependents` (default false) | relations and dimensions, then curves (with their own relations; their points stay where another curve or relation uses them), then points; a point that a curve or relation not listed uses is refused naming them, unless `dependents`; a relation that only lists a point in a plane (`on_sketch_plane`, `on_plane`, a plane-bound shape's) is no use of it: the point leaves its list and the others stay. A text goes by its id (its frame stays); a pattern's `k<n>` removes the pattern and leaves its copies, unbound; deleting a pattern's original deletes its copies ([Mirrors and patterns](#mirrors-and-patterns-in-a-3d-sketch)); deleting a curve a later feature's path lists is refused (`Pipe1 would no longer work: ...`); `Delete` |
 | `sketch3d.drag` | `points` [{`point`, `to` [x, y, z]}], `tangents` [{`curve` (an open fit-point spline), `end` (`start` or `end`), `to` [x, y, z]: the wanted end tangent C'(t), the spline's parameter running from 0 to 1}] (a tangent handle's drag, at an end that is free or held by a tangency; a natural end is refused), at least one of the two; `preview` (default false; the command's own field, also inside a script step) | pulls the points and the end tangents toward the targets as far as the relations allow (soft goals: no relation is stored; a tangent reached is kept with the spline as its `tangents`), one undo step `Drag in 3DSketch1`; `preview`: only `points` (every point where it would go), `curves` (each curve's `geometry` as the query gives it, where the drag would take it) and `status`, nothing changes and no step is left |
 | `sketch3d.fillet` | `sketch`; `a`, `b` (two lines that share an end: their corner) and/or `points` (corners: points where exactly two ordinary lines end; construction lines are rounded by naming them); `radius` (value: a number, a parameter's name or an expression) | one undo step `Fillet in 3DSketch1` for all the corners; `made` the arcs, `fillets` [{`corner`, `lines` [first, second], `arc`, `center`, `tangent_points` [on the first line, on the second], `corner_lines` (the two construction lines to the corner), `full_lines` (construction lines that took the lines' segment relations)}], `dimension` (the radius dimension), and the edit's `entities`, `points`, `curves`, `constraints`, `dimensions`, `parameters` and `status` |
+| `sketch3d.trim` | `sketch`; `curve` and `at` ([x, y, z], a place on or near the piece), or `pieces` [{`curve`, `at`}]; `preview` | removes each piece up to the nearest cuts on either side, one undo step `Trim in 3DSketch1`: [Trim, Extend, Break and Offset in a 3D sketch](#trim-extend-break-and-offset-in-a-3d-sketch) |
+| `sketch3d.extend` | `sketch`, `curve`, `at` (nearest to the end); `to` (`{"construction": "F3"}`, `{"face": {"body", "face"}}`, `{"sketch": "F4"}` or `{"frame": "z"}`; the next curve when left out); `preview` | `Extend in 3DSketch1`: [Trim, Extend, Break and Offset in a 3D sketch](#trim-extend-break-and-offset-in-a-3d-sketch) |
+| `sketch3d.break` | `sketch`, `curve`, `at` ([x, y, z] or a point `p3`); `mode` (`crossings`, the default, or `point`); `preview` | splits it and keeps every piece, `Break in 3DSketch1`: [Trim, Extend, Break and Offset in a 3D sketch](#trim-extend-break-and-offset-in-a-3d-sketch) |
+| `sketch3d.offset` | `sketch`, `curves`, `distance` (value); `toward` ([x, y, z]), `corners` (`sharp`, the default, or `round`); `preview` | a copy of a chain in its plane, `Offset in 3DSketch1`: [Trim, Extend, Break and Offset in a 3D sketch](#trim-extend-break-and-offset-in-a-3d-sketch) |
 
 Cut is a copy (`sketch_fragment`) and then `sketch3d.remove` of the same
 items ([Copy and paste of 3D sketch
@@ -2166,7 +2206,7 @@ previewed and taken, safe deletion; Fix, Unfix, Attach, Detach, On Sketch
 Plane, Release from Plane and Release Plane; planar commands and queries
 refusing a 3D sketch, a planar sketch read again unchanged beside one, an
 unknown feature type refused), `core/model/src/spatial_sketch_tests.rs`
-(the model's edits), CLI `sketch3d_route` and `sketch3d_route_reopen`
+(the model's edits), CLI `sketch3d_route`
 (W11 through the commands, undone and redone, saved and opened again).
 
 ### Mirrors and patterns in a 3D sketch
@@ -2699,7 +2739,7 @@ The curvature comb analysis takes a 3D sketch's curves as its items
 
 | Query | Fields | Result |
 |---|---|---|
-| `feature_curves` | none | `[{"uid", "name", "points"}]` in timeline order: each [curve feature](#curve-features) before the timeline marker that evaluated (an Intersection, Helix, Equation, Isoparametric, Blend, Composite Curve, a Curve on Face, an Offset Curve, a Curve Through Points, a Reference Edges, a cosmetic weld, a Move of curves; `FeatureDef::makes_curve`), its curve as one polyline in its component's coordinates ([Drawn curves follow their shape](#drawn-curves-follow-their-shape)); a curve whose pieces do not all join also has `polylines`, one for each run of pieces that join, which the view draws instead. A curve that a Move before the marker moved without a copy is not listed: it is drawn where the Move put it, as the Move's own curve |
+| `feature_curves` | none | `[{"uid", "name", "points"}]` in timeline order: each [curve feature](#curve-features) before the timeline marker that evaluated (an Intersection, Helix, Equation, Isoparametric, Blend, Composite Curve, a Curve on Face, an Offset Curve, a Curve Through Points, a Silhouette Curve, a Reference Edges, a cosmetic weld, a Move of curves; `FeatureDef::makes_curve`), its curve as one polyline in its component's coordinates ([Drawn curves follow their shape](#drawn-curves-follow-their-shape)); a curve whose pieces do not all join also has `polylines`, one for each run of pieces that join, which the view draws instead. A curve that a Move before the marker moved without a copy is not listed: it is drawn where the Move put it, as the Move's own curve |
 
 It reads the results only: no geometry is computed. Code:
 `core/model-api/src/feature_curves.rs` (`feature_curves_json`,
@@ -2822,3 +2862,215 @@ two across the seam, solid and hollow), `cli.curve_runs_sweep_6896` and
 `cli.curve_runs_plane_6788` (a plane lengthwise through a tube),
 `cli.projected_curve_4962` (a circle through both sides of a
 cylinder), ui-curve-keep-point (the panel).
+
+## Trim, Extend, Break and Offset in a 3D sketch
+
+`sketch3d.trim`, `sketch3d.extend`, `sketch3d.break` and `sketch3d.offset`
+edit the lines, arcs, circles, ellipses, elliptical arcs and splines of a 3D
+sketch as `sketch.trim`, `sketch.extend`, `sketch.break` and `sketch.offset`
+edit a planar one's. Each is one undo step. A refusal says why in words and
+changes nothing. Coordinates are the sketch's own, in millimetres.
+
+```
+{"cmd": "sketch3d.trim", "sketch": "F2", "curve": "c8", "at": [50, 0, 40]}
+→ {"trimmed": [{"pieces": ["c8"], "ends": ["p26"]}], "entities": [...], "status": {...}, ...}
+{"cmd": "sketch3d.trim", "sketch": "F2", "pieces": [
+   {"curve": "c8", "at": [50, 0, 40]}, {"curve": "c3", "at": [5, 0, 0]}]}
+{"cmd": "sketch3d.extend", "sketch": "F2", "curve": "c14", "at": [0, 50, 20], "to": {"construction": "F1"}}
+→ {"extended": "c14", "end": "p13", ...}
+{"cmd": "sketch3d.break", "sketch": "F2", "curve": "c14", "at": [0, 50, 10], "mode": "point"}
+→ {"pieces": ["c14", "c31"], "ends": ["p30"], ...}
+{"cmd": "sketch3d.offset", "sketch": "F2", "curves": ["c20", "c22"], "distance": 5, "toward": [115, -8, 0]}
+→ {"made": ["c35", "c37"], "normal": [0, 0, 1], ...}
+{"cmd": "sketch3d.trim", "sketch": "F2", "curve": "c8", "at": [50, 0, 40], "preview": true}
+→ {"paths": [[[30, 0, 40], [60, 0, 40]]]}
+```
+
+| Edit | Result besides the edit's `entities`, `points`, `curves`, `constraints`, `dimensions`, `parameters`, `notes` and `status` | With `preview` |
+|---|---|---|
+| Trim | `trimmed`: for each pick `pieces` (the curves left, none for a deleted one) and `ends` (the points at its cuts) | `paths`: each piece that would go, as points along it |
+| Extend | `extended`, `end` (the point it ends at now; null when an arc closed into its circle), `reached` (the curve it met) | `paths`: what would be added |
+| Break | `pieces` in order along the curve, the curve itself first, and `ends` | `places`: where it would split |
+| Offset | `made` and `normal` (the unit normal of the chain's plane) | `paths` of the copies, and `normal` |
+
+- **What cuts a curve.** The places where another curve of the sketch, a
+  reference curve too, comes within the sketch's tolerance of it in space,
+  and the lone points and other curves' ends that lie on it. Curves that only
+  seem to cross in a view do not cut.
+- **Trim** removes the piece at the pick, up to the nearest cut on each side.
+  A curve nothing cuts, and a closed one not cut twice, is deleted. The
+  picks of `pieces` are trimmed one after another in one step.
+- **The id.** The curve keeps its id on its first piece, so a later
+  feature's path, section or profile that used it keeps working. A trim in
+  its middle and a Break give the other pieces new ids. After a Break the
+  paths and curve lists of later features that name the curve (a Pipe's, a
+  Loft's or Extrude's sections, a Boundary Surface's curves) take every
+  piece in the same step; a chain selection finds them itself.
+- **Each piece lies exactly on the old curve.** A cut circle becomes an arc,
+  a cut ellipse an elliptical arc, and a cut fit-point spline a spline by
+  control points.
+- **Relations and dimensions** of a piece that goes go with it, and those of
+  a kept piece stay. A dimension of the whole curve goes, said in `notes`.
+  An end made at a crossing is held on the curve that crosses there where the
+  sketch still has a freedom for it. The pieces of a Break stay in line, on
+  one circle, or smooth where they meet.
+- **Extend** runs a line on along its line, an arc along its circle, an
+  elliptical arc along its ellipse and a spline straight along its end's
+  tangent, up to the first curve it meets, or up to `to`: a construction
+  plane, a face of any shape, another sketch's plane or one of the sketch's
+  own planes. The new end lies on the plane or face it reached (On Plane or On
+  Face) and follows it.
+- **Break** with `crossings` splits the curve at the nearest cuts on either
+  side of `at`; with `point`, or at a named point that lies on the curve, it
+  splits there. A closed curve is broken between two cuts only.
+- **Offset** takes a chain of curves joined end to end, or one closed curve,
+  that lies in one plane, and makes the copy in that plane as the planar
+  Offset does. `distance` is read once: above zero it goes to the right of
+  the chain's direction seen against `normal`, out of a circle or an ellipse,
+  or with `toward` to the side of that place. The copy is plain curves, not
+  linked to the source; construction curves give construction curves. A chain
+  in no one plane is refused (`the curves do not lie in one plane, so there is
+  no plane to offset them in: use Offset Curve for a curve on a face`), and so
+  is a lone straight line parallel to none of the sketch's planes.
+- **Mirrors and patterns.** A copy or an original that is cut or extended
+  leaves its mirror or pattern, whose copies are plain geometry then, as in a
+  planar sketch; `notes` says so.
+- **Refused in words:** reference curves and texts, except as what cuts, and
+  reference curves as Offset's source.
+
+The app's tools are described in `app/command-notes/sketch3d-curve-tools.md`.
+Code: `core/sketch/src/space_curve.rs` (the curves, `meets`),
+`core/sketch/src/spatial_edit/cut.rs` and `offset.rs`,
+`core/model/src/document/spatial_cuts.rs` (the previews, the planes and faces
+an Extend reaches), `core/model/src/features/broken_curves.rs`,
+`core/model-api/src/sketch3d/cuts.rs`. Tests: `space_curve_6979_tests` and
+`spatial_cut_6979_tests` (`mitcad-sketch`), `sketch3d_cut_6979_tests`
+(`model-tests/api`), and with the real kernel `cli.sketch3d_cut_6979`.
+
+### silhouette_curve
+
+`silhouette_curve` makes the curves on faces where they turn
+away from a direction (their normal is square to it), or, with an angle,
+where their draft along it is that angle (an isocline). It is the natural
+parting line of a body along its pull direction:
+
+```json
+{"type": "silhouette_curve", "bodies": ["F2.b0"], "direction": "z"}
+{"type": "silhouette_curve", "faces": [{"body": "F1.b0", "face": "F1:side0"}],
+ "direction": {"body": "F1.b0", "face": "F1:top"}, "flip": true, "angle": "3 deg"}
+```
+
+- `faces`: faces of bodies or surface bodies (`{"body", "face"}`), and
+  `bodies`: whole bodies, every face of each. One of the two at least (`a
+  silhouette curve needs faces or bodies`); a face or a body twice is
+  refused. A mesh body has no surfaces and is refused. They are bodies of
+  the feature's own component.
+- `direction`: a reference as a [draft's](face-features.md#draft) `pull`: an
+  axis, a straight edge or a sketch line, a face or an edge of revolution
+  (its axis), or a plane's normal, a planar face's into its material.
+- `flip` (default false, left out when saved): the direction reversed. A
+  silhouette is the same both ways; with an angle it changes the side.
+- `angle` (a value, radians as a number; optional, left out: 0): the draft
+  along the direction on the curves: the outward normal makes 90 degrees
+  less this angle with the direction. Positive where the face narrows along
+  the direction, as a positive draft leans it. Between -90 and 90 degrees,
+  neither included.
+- **No curve.** A planar face has none, nor a cylinder or a cone along the
+  direction: their draft is the same all over. Where no face has any the
+  feature fails in words (`the faces nowhere turn away from the direction:
+  they have no silhouette along it; pick another direction or other
+  faces`). A sharp edge between a face that leans one way and one that
+  leans the other lies on no such curve and is not made one.
+- **Pieces.** Each face's curves are joined where they meet at the faces'
+  shared edges (within 0.01 mm; the ends are put together). The runs come
+  in the order of the faces: as picked, then the bodies', each body's faces
+  in their order, a run at its first piece; the pieces are `F5:curve1`,
+  `F5:curve2`, ... run after run. Where three pieces or more meet the runs
+  end. A curve along an edge that both its faces give is kept once. Several
+  runs are drawn and taken as [Curves in several
+  runs](#curves-in-several-runs) says; one run is a
+  [path](core.md#paths).
+- The curves follow the faces when the body changes. They lie on the faces,
+  so Split Face and Trim take them as a tool, and the edges Split Face makes
+  there are a parting line for [Draft from a parting
+  line](face-features.md#draft-from-a-parting-line).
+
+The geometry kernel gives the curves (`Kernel::isoclines`,
+`geometry::isoclines` in `geometry/src/face_outline.cpp`): straight lines
+worked out on cylinders and cones, else OCCT's contour search over the
+face's domain with the angle. What it finds is then made exact: on a torus
+or another surface of revolution about the direction the circle it is, else
+its points moved onto the exact place on the surface and joined by a cubic
+B-spline within 1e-7 mm (`geometry/src/isocline_fit.cpp`). `Kernel::face_silhouettes`, which
+drawings and Project use, is a query of its own and unchanged.
+
+Code: `core/model/src/features/silhouette_curve.rs` (`joined`: the runs).
+Tests: the module's own, `silhouette_curve_7003_tests`
+(`model-tests/features-curves`, the mock kernel: what the kernel is asked,
+the names, following an edit, Split Face, the refusals),
+`geometry/tests/test_face_outline.cpp` (a torus as a B-spline face, lying
+cylinders and cones, a sphere, at 0 and 3 degrees), `cli.silhouette_curve_7003`
+(the lines and loops with the real kernel, and Split Face at them),
+`cli.silhouette_curve_parting_7003` (a barrel's parting line: a pipe along
+it, Split Face, a Draft from its edge, all following an edit),
+ui-silhouette-curve (the panel).
+
+## Profiles out of the sketch plane
+
+The closed flat loops that a 3D sketch's curves make in planes other than
+its sketch plane, each with the profile of curves
+([A 3D sketch's loop in a plane of its
+own](#a-3d-sketchs-loop-in-a-plane-of-its-own)) that Extrude, Revolve,
+Sweep and a Loft section take it by. The `profiles` query lists the
+regions in the sketch plane alone, as before.
+
+| Query | Fields | Result |
+|---|---|---|
+| `spatial_profiles` | `sketch` (optional: a 3D sketch's uid; another feature is refused, `Sketch1 is not a 3D sketch`); or `profile_curves` (optional: a feature's, whose loops are listed) | `[{"sketch", "sketch_name", "component", "region", "profile_curves", "frame", "area", "hash"}]`, a sketch's together, in timeline order |
+
+```json
+{"query": "spatial_profiles", "sketch": "F3"}
+{"query": "spatial_profiles", "profile_curves": [{"sketch": "F3", "curves": ["c13", "c14", "c15"]}]}
+```
+
+```json
+[{"sketch": "F3", "sketch_name": "3DSketch1", "component": "C0", "region": "r{…}",
+  "profile_curves": [{"sketch": "F3", "curves": ["c13", "c14", "c15"]}],
+  "frame": {"origin": [0, 0, 0], "x_axis": [1, 0, 0], "y_axis": [0, 0.78, 0.62], "normal": [0, -0.62, 0.78]},
+  "area": 288.140591, "hash": "…"}]
+```
+
+- **`profile_curves`** is what a feature stores, as it is: an `extrude`'s
+  (a solid, or walls round the loop with `thin`), a `revolve`'s or a
+  `sweep`'s `profile_curves`, or a `loft` section's `entries`. Its curves
+  are the outer loop's and the holes'; `portions` are there only where the
+  curves whole bound more than the one area (a chord across a circle).
+- **`region`** names the loop among the sketch's profiles, for the `profile`
+  query and the application's picks. It is no region of the sketch: a
+  feature's `profiles` do not take it.
+- **`frame`** is the loop's own plane in the sketch's component; `normal` is
+  the way an extrusion goes. `area` is in mm², its holes left out; `hash`
+  changes with the loop's shape and place.
+- **What is a loop.** The sketch's own curves, joined where their ends meet
+  or where an end lies on another curve, that close and lie in one plane. A
+  loop inside another is its hole and a profile itself; loops that share a
+  curve are an area each; loops that cross are each whole. An outline that
+  is open, that lies in no one plane, or that needs a construction or a
+  reference curve to close is none, and nothing is guessed for it: curves
+  that only cross on the screen do not meet.
+- **With `profile_curves`**: the loops that such a profile takes now, by
+  which a panel shows an edited feature's; empty for anything else (curves
+  of several sketches, chained ones, an area in the sketch plane, curves
+  that make no profile).
+
+Code: `core/model/src/features/curve_loop/spatial_loops.rs`
+(`spatial_loops`, `loops_taken`), `Document::spatial_loops`
+(`core/model/src/document/spatial_loops.rs`: worked out when asked, once
+for each evaluation of a sketch), `core/model-api/src/spatial_profiles.rs`.
+Tests: `spatial_loops_tests.rs` beside the code (flat, twisted, open,
+shared, cut and crossing loops, holes),
+`core/model-tests/features-extrude/src/spatial_loop_plane_4223_tests.rs`
+(`the_loop_is_offered_as_the_extrusion_takes_it`),
+`cli.spatial_loop_profiles` with `cli.spatial_loop_profiles_reopened` (the
+query, and each feature's volume with the real kernel),
+ui-spatial-loop-profiles (the panels).

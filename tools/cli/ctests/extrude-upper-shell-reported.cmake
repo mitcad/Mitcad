@@ -13,7 +13,6 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME cli.extrude_upper_shell_reported
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/extrude-upper-shell-reported-test.py"
             --cli "$<TARGET_FILE:mitcad-cli>"
-            --scripts "${CMAKE_CURRENT_SOURCE_DIR}/tests"
             --work "${CMAKE_CURRENT_BINARY_DIR}/extrude-upper-shell-reported")
   set_tests_properties(cli.extrude_upper_shell_reported PROPERTIES TIMEOUT 900
     ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"

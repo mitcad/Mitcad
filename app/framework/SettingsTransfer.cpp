@@ -113,6 +113,7 @@ const SettingsRule kRules[] = {
     {"browser/consumeSketches", "preferences", PathKind::None},
     {"browser/sketchButtons", "preferences", PathKind::None},     // mitcad#3199
     {"browser/sketchButtonClick", "preferences", PathKind::None},
+    {"browser/sketchButtonEyes", "preferences", PathKind::None},  // mitcad#7398
     {"extrude/startOperation", "preferences", PathKind::None},
     {"simulate/gpu", "preferences", PathKind::None}, // mitcad#3282
     {"simulate/glyphStyle", "preferences", PathKind::None}, // mitcad#6728
@@ -351,6 +352,7 @@ const SettingsRule kRules[] = {
     {"projects/cardWidth", "layout", PathKind::None},
     {"projects/dockWidth", "layout", PathKind::None},
     {"projects/panel", "layout", PathKind::None},
+    {"projects/previews", "layout", PathKind::None}, // Show Previews (mitcad#7411)
     {"drawings/panelWidth", "layout", PathKind::None},
     {"configuration/panelCollapsed", "layout", PathKind::None},
     // The Browser's and the History list's cards (mitcad#6572); a design's
@@ -411,6 +413,8 @@ const char* const kKeptWhenAbsent[] = {
     "createDrawing/", "view/toolbarPanelHidden",
     // mitcad#6989
     "floating/timelineDragOut",
+    // mitcad#7411
+    "projects/previews",
 };
 
 bool matches(const char* rule, const QString& key) {

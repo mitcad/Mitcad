@@ -41,7 +41,8 @@ mark
 drag-cube bottom-left 12 7 handle
 wait-log '^Orientation cube moved to bottom-left 0 0$'
 expect-cube-place bottom-left 0 0
-wait-log '^Orientation cube top at ' 30
+# Its faces logged where it is now, not before the drag (mitcad#7184).
+wait-log '^Orientation cube at rest: bottom-left 0 0, 100 %$' 30
 wait-idle
 mark
 click-logged '^Orientation cube top at '
@@ -55,10 +56,12 @@ mark
 window-resize 1280 720
 wait-idle
 expect-cube-place bottom-left 0 0
+wait-log '^Orientation cube at rest: bottom-left 0 0, 100 %$' 30
 mark
 window-resize 1560 900
 wait-idle
 expect-cube-place bottom-left 0 0
+wait-log '^Orientation cube at rest: bottom-left 0 0, 100 %$' 30
 
 # 6. A double-click on the handle: the default place.
 mark

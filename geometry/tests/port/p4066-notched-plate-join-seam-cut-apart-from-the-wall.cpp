@@ -6,12 +6,12 @@
 // The plate of p3739 (1 mm thick, its side the extrusion of a clamped closed
 // cubic B-spline, closed but not periodic, its seam at the closing point
 // (500, 0)) with a notch (a cylinder of 0.24, from z = 0.5 to 1) whose near
-// side is 1e-4 along the rim from the closing point. Three dressups: the
-// top's outline alone rounded 0.28 (p4044's widest), the whole top loop
-// rounded 0.28 and chamfered 0.4 across, 0.2 down (p3739's). Each is joined
-// over the notch (port patch 2970, across the side's seam since 3739), and
-// the joined piece's contact on the side crosses the seam 1e-4 before its
-// end on the notch wall's edge.
+// side is 1e-4 along the rim from the closing point. Two dressups: the top's
+// outline alone rounded 0.28 (wider than p4044's) and the whole top loop
+// chamfered 0.4 across, 0.2 down (p3739's). Each is joined over the notch
+// (port patch 2970, across the side's seam since 3739), and the joined piece's
+// contact on the side crosses the seam 1e-4 before its end on the notch wall's
+// edge.
 //
 // Patch 3739 cut the seam at that end: the seam and the wall's edge ended at
 // one vertex whose tolerance (1.8e-4) took the seam, the strip of the side
@@ -31,6 +31,7 @@
 // across about the notch come out empty: those are not compared.)
 
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <vector>
 
@@ -214,15 +215,38 @@ double volume_in_box(const TopoDS_Shape& shape, double z) {
   return port::count_of(part, TopAbs_SOLID) == 0 ? -1.0 : port::volume_of(part);
 }
 
+// The heights the boxes about the notch start at.
+const double kFrom[] = {0.55, 0.6, 0.75};
+
+// The plate's dressup less the notch: its volumes in those boxes.
+struct Reference {
+  double volumes[sizeof(kFrom) / sizeof(kFrom[0])] = {};
+  bool   made                                      = false;
+};
+
+Reference less_the_notch(const TopoDS_Shape& plain) {
+  Reference reference;
+  CHECK(port::valid(plain));
+  if (plain.IsNull()) {
+    return reference;
+  }
+  const TopoDS_Shape less = BRepAlgoAPI_Cut(plain, notch()).Shape();
+  for (std::size_t i = 0; i < sizeof(kFrom) / sizeof(kFrom[0]); ++i) {
+    reference.volumes[i] = volume_in_box(less, kFrom[i]);
+    CHECK(reference.volumes[i] > 0.0);
+  }
+  reference.made = true;
+  return reference;
+}
+
 // One dressup: the result against the plate's dressup less the notch;
 // contact: the height of the dressup's contact on the side.
-void check_dressup(const char* what, const TopoDS_Shape& result, const TopoDS_Shape& plain, double contact,
+void check_dressup(const char* what, const TopoDS_Shape& result, const Reference& reference, double contact,
                    int own) {
   const bool ok = port::valid(result) && port::count_of(result, TopAbs_SOLID) == 1;
   std::printf("%s: %s\n", what, ok ? "one valid solid" : "not one valid solid");
   CHECK(ok);
-  CHECK(port::valid(plain));
-  if (!ok || plain.IsNull()) {
+  if (!ok || !reference.made) {
     return;
   }
   const int si = self_interferences(result);
@@ -240,12 +264,11 @@ void check_dressup(const char* what, const TopoDS_Shape& result, const TopoDS_Sh
                 BRep_Tool::Tolerance(ends[1]));
     CHECK(t < d);
   }
-  const TopoDS_Shape less = BRepAlgoAPI_Cut(plain, notch()).Shape();
-  for (const double z : {0.55, 0.6, 0.75}) {
-    const double v  = volume_in_box(result, z);
-    const double vr = volume_in_box(less, z);
-    std::printf("  box 6 from z = %g: %.9f, the plate's dressup less the notch %.9f\n", z, v, vr);
-    CHECK(v > 0.0 && vr > 0.0);
+  for (std::size_t i = 0; i < sizeof(kFrom) / sizeof(kFrom[0]); ++i) {
+    const double v  = volume_in_box(result, kFrom[i]);
+    const double vr = reference.volumes[i];
+    std::printf("  box 6 from z = %g: %.9f, the plate's dressup less the notch %.9f\n", kFrom[i], v, vr);
+    CHECK(v > 0.0);
     CHECK(std::abs(v - vr) < 1e-5);
   }
 }
@@ -264,12 +287,12 @@ void test_join_across_the_seam_cut_apart_from_the_notch_wall() {
   if (outline.size() != 1 || plain.size() != 1 || loop.size() != 3 || top.IsNull() || flatTop.IsNull()) {
     return;
   }
-  check_dressup("the outline rounded 0.28", rounded(notched, outline, 0.28), rounded(flat, plain, 0.28), 0.72,
-                own);
-  check_dressup("the top loop rounded 0.28", rounded(notched, loop, 0.28),
-                rounded(flat, edges_at(flat, 1.0), 0.28), 0.72, own);
+  // (The plain plate's outline is its whole top loop: one reference for both
+  // roundings.)
+  const Reference plain_rounded = less_the_notch(rounded(flat, plain, 0.28));
+  check_dressup("the outline rounded 0.28", rounded(notched, outline, 0.28), plain_rounded, 0.72, own);
   check_dressup("the top loop chamfered 0.4 across, 0.2 down", chamfered(notched, loop, top, 0.4, 0.2),
-                chamfered(flat, edges_at(flat, 1.0), flatTop, 0.4, 0.2), 0.8, own);
+                less_the_notch(chamfered(flat, plain, flatTop, 0.4, 0.2)), 0.8, own);
 }
 
 } // namespace

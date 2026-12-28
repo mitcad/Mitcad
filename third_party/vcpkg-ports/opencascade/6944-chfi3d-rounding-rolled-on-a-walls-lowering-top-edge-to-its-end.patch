@@ -1,0 +1,112 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a contour whose last edge gets no analytic piece is walked up to its
+end, as one whose first edge gets none is walked from its start; and an
+analytic piece that ends before an edge is not stretched along that edge
+(mitcad#6944).
+
+The case: a wall on a sloping floor, its top taken away by an earlier rounding,
+lower and lower, down to nothing at V, where the edge between wall and floor
+ends. That edge is in two pieces, 37.2 and 6.1 long. Rounded with 6, the ball
+rests on both planes for 28.9 (a cylinder) and then rolls on along the wall's
+top edge up to V. On a body symmetric about a plane, one of two such edges was
+right, and the other's rounding ran on 14 past V: one contour started at V, the
+other ended there.
+
+ChFi3d_Builder::PerformSetOfKPart makes the analytic blend of each edge, its
+contact lines whole lines, and SplitKPart cuts it to its faces. For the short
+edge that gives the cylinder's part along the long one, where the wall is high
+enough, wholly beside the short edge. Two faults followed, one or the other by
+which of the two faces is the blend's first:
+
+- SplitKPart runs the contact that did not leave its face (the floor's) on to
+  that face's end, for the corner at an end of the spine, and only then leaves
+  out the pieces beside the edge, by the first face's contact. With the floor
+  first the stretched piece was kept: a piece along the short edge with its
+  other contact off the wall. The walk from the cylinder to it then failed
+  ("Path failed!"), or the corner at V did. Such a piece is left out before
+  the contacts are run on now, by where both end.
+- With the wall first the piece was left out, but the edge still counted as
+  made to the spine's end (intl). PerformSetOfKPart makes a guide from the last
+  piece to the spine's end only where the last edge does not count so; at the
+  spine's start it makes one whenever the first piece starts later. So the
+  stretch from the cylinder to V was not walked at the last end, and the corner
+  at V filled it, past V. An edge left with no piece makes no end of the spine
+  now. An end made by another step (ChFi3d_KPartCutToEnd and its kind, which
+  set the flag themselves afterwards) stays made.
+
+The condition is general: any edge of an open contour none of whose analytic
+pieces lies along it, whatever the faces. No tolerance is added (tolesp as in
+the lines that left such pieces out before). A closed contour is as before.
+
+Upstream: new.
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 6944.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 75ac8ea0c01..49f9bbb0a54 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -31479,6 +31479,18 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+         else
+         {
+           aState(iedge) = 2;
++          if (LSD.IsEmpty())
++          {
++            // (mitcad#6944) No piece along this edge, its blend's contacts
++            // being on their faces along the edges beside it only: it makes
++            // no end of the spine. Kept as made to the end, the last edge
++            // left the stretch from the piece before it to the spine's end
++            // unwalked, where the same stretch at the start was walked: two
++            // edges that mirror each other, one's end the other's start,
++            // were rounded differently.
++            intf = false;
++            intl = false;
++          }
+           if (!Simul)
+           {
+             // (A contact along a seam ends at the seam's vertices, as a walked one does, mitcad#6309.)
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+index 80f6dad3962..d080c1b83af 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+@@ -2423,6 +2423,37 @@ bool ChFi3d_Builder::SplitKPart(const occ::handle<ChFiDS_SurfData>&
+       }
+     }
+ 
++    // (mitcad#6944) The contact lines are the whole lines, not only their
++    // parts along the edge: a piece may lie wholly before the edge's start
++    // or past its end, where the blend is the edge's before or after on the
++    // same faces, and a contact leaves its face before it comes along this
++    // edge. Such a piece is none of this edge's. It goes here, where both
++    // contacts end together: the extensions below run the contact that did
++    // not leave its face on to its own end, and a piece that ended before
++    // the edge would come back along it, its other contact off its face.
++    if (!Spine->IsPeriodic() && Spine->NbEdges() > 1)
++    {
++      const BRepAdaptor_Curve& ed   = Spine->CurrentElementarySpine(Iedge);
++      const double             aLen = Spine->LastParameter(Iedge) - Spine->FirstParameter(Iedge);
++      for (int k = SetData.Length(); k >= 1; k--)
++      {
++        const occ::handle<ChFiDS_SurfData>& D = SetData.Value(k);
++        const double aFrom = std::max(D->InterferenceOnS1().FirstParameter(), D->InterferenceOnS2().FirstParameter());
++        const double aTo   = std::min(D->InterferenceOnS1().LastParameter(), D->InterferenceOnS2().LastParameter());
++        if ((!intf && ComputeAbscissa(ed, aTo) < -tolesp) || (!intl && ComputeAbscissa(ed, aFrom) > aLen + tolesp))
++        {
++          SetData.Remove(k);
++          ion1.Remove(k);
++          ion2.Remove(k);
++        }
++      }
++      if (SetData.IsEmpty())
++      {
++        // (Split, with no piece: as where they are all left out below.)
++        return true;
++      }
++    }
++
+     // Processing of extensions.
+     // Do not truncate, otherwise, problems of intersection for PerformCorner
+     // -----------------------------------------------------------------

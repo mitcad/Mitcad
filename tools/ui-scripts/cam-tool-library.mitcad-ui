@@ -5,9 +5,14 @@
 # with 55 tools, Facing 1 on T3 and Facing 2 on T5; a second router with T1
 # and T6; your library empty):
 #
+#   0. The Libraries window on the first router: the one other machine of
+#      the design is an entry of the table's menu, no submenu (mitcad#7264).
+#      The router is found by its name, wherever the list has the design's
+#      machines, and the window by either of its titles (mitcad#7226).
 #   1. The ball end mills found among the 55 and selected.
-#   2. Copied to the second router: T1 and T6 are taken there, so those two
-#      take the next free numbers; nothing there is overwritten.
+#   2. Copied to the second router, the menu's one machine (Copy to Router 2,
+#      no submenu): T1 and T6 are taken there, so those two take the next
+#      free numbers; nothing there is overwritten.
 #   3. Delete T3: Facing 1 is shown first; No keeps the tool and the
 #      operation's tool.
 #   4. Renumber T3: the preview refuses a taken number; at T60 Facing 1 is
@@ -29,10 +34,29 @@
 #      for new setups there, which New Setup chooses.
 wait-idle
 
+# 0. Add to Design with one other machine in the design.
+mark
+command tools.cam_tool_library
+focus-dialog '^(CNC )?Libraries$'
+wait-log '^CAM libraries opened on tools$'
+focus-widget camToolLibraryTree
+key Home
+type 'Router'
+wait-log '^CAM tool library shows: design  router, 55 tools$'
+focus-widget camToolLibraryTable
+key ctrl+a
+context-menu-key
+expect-popup-entries '^Copy [|] Paste [(]disabled[)] [|] Add to Router 2 in This Design [|] Tools$'
+key Escape
+expect-no-qt-popup
+focus-dialog '^(CNC )?Libraries$'
+key Escape
+wait-log '^CAM tool library closed$'
+
 # 1. Found and selected.
 mark
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM machines dialog: 2 machine\(s\): router 55 tool\(s\), router-2 2 tool\(s\)$'
 wait-log '^CAM machine operations: router: Facing 1 T3, Facing 2 T5$'
 focus-widget camToolSearch
@@ -45,11 +69,12 @@ wait-log '^CAM tools selected: T1 T6 T11 T16 T21 T26 T31 T36 T41 T46 T51$'
 # 2. Copied to the second router.
 mark
 button '.*' camMoreTools
-popup 'Copy to Machine/Router 2 (grbl)'
+expect-popup-entries '[|] Copy to Router 2 [(]grbl[)] [|] Move to Router 2 [(]grbl[)] [|]'
+popup 'Copy to Router 2 (grbl)'
 wait-log '^CAM tools to router-2 \(This design\): 11 tool\(s\), 2 renumbered, 0 left out$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '^OK$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 focus-widget camMachineList
 key Down
 wait-log '^CAM machine shown: router-2: T1 flat 2-01 [|] T2 ball 01 [|] T6 flat 2-06 [|] T7 ball 06 [|] T11 ball 11 [|] T16 ball 16 '
@@ -67,14 +92,14 @@ key ctrl+a
 wait-log '^CAM tools selected: T3$'
 key Delete
 wait-log '^CAM tools used by 1 operation\(s\): asked$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '^No$'
 wait-log '^CAM tools used by operations: cancelled$'
 expect-no-log '^CAM tool deleted'
 
 # 4. Renumbered with a preview; the operation follows.
 mark
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camMoreTools
 popup 'Renumber…'
 focus-dialog '^Renumber Tools$'
@@ -88,14 +113,14 @@ type '60'
 wait-log '^CAM renumber preview: T3→T60$'
 button '^Renumber$'
 wait-log '^CAM tools used by 1 operation\(s\): asked$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '^Yes$'
 wait-log '^CAM tools renumbered: router 1 tool\(s\) from T60 by 1$'
 wait-log '^CAM machine operations: router: Facing 1 T60, Facing 2 T5$'
 
 # 5. T5 deleted: Facing 2 waits for a tool.
 mark
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 focus-widget camToolSearch
 key ctrl+a
 type 'flat 05'
@@ -105,14 +130,14 @@ key ctrl+a
 wait-log '^CAM tools selected: T5$'
 key Delete
 wait-log '^CAM tools used by 1 operation\(s\): asked$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '^Yes$'
 wait-log '^CAM tool deleted: router T5$'
 wait-log '^CAM machine operations: router: Facing 1 T60, Facing 2 T5 \(no tool\)$'
 
 # 6. No new tool takes T5 unasked.
 mark
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camAddTool
 focus-dialog '^Add Tool$'
 expect-widget-property camToolNumber value 3
@@ -124,7 +149,7 @@ key ctrl+a
 type '4 mm'
 button '^OK$'
 wait-log '^CAM tools used by 1 operation\(s\): asked$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '^No$'
 wait-log '^CAM tools used by operations: cancelled$'
 expect-no-log '^CAM tool set: router T5 '
@@ -134,7 +159,7 @@ expect-no-log '^CAM tool set: router T5 '
 #    word (MITCAD_LOG_SHORTCUTS) is that one shortcut has each key, the
 #    table's: two would be "(ambiguous)" and run nothing.
 mark
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 focus-widget camToolSearch
 key ctrl+a
 type 'flat 04'
@@ -147,7 +172,7 @@ expect-popup-entries '^Duplicate [|] Copy [|] Paste'
 wait-log '^CAM tool menu keys: Duplicate Ctrl[+]D [|] Copy Ctrl[+]C [|] Paste Ctrl[+]V [|] Select All Ctrl[+]A$'
 key Escape
 expect-no-qt-popup
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 focus-widget camToolTable
 key ctrl+c
 wait-log '^Shortcut event Ctrl[+]C to QAction camToolTableCopy$'
@@ -160,13 +185,13 @@ focus-widget camToolTable
 key ctrl+v
 wait-log '^Shortcut event Ctrl[+]V to QAction camToolTablePaste$'
 wait-log '^CAM tools to router \(This design\): 1 tool\(s\), 1 renumbered, 0 left out$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '^OK$'
 wait-log '^CAM machine shown: router: .* [|] T55 flat 55 [|] T56 flat 04 \(copy\) [|] T57 flat 04 [|] T60 flat 03$'
 
 # 8. Moved in one step, undone in one step.
 mark
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 focus-widget camToolSearch
 key ctrl+a
 type 'flat 03'
@@ -175,20 +200,20 @@ focus-widget camToolTable
 key ctrl+a
 wait-log '^CAM tools selected: T60$'
 button '.*' camMoreTools
-popup 'Move to Machine/Router 2 (grbl)'
+popup 'Move to Router 2 (grbl)'
 wait-log '^CAM tools used by 1 operation\(s\): asked$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '^Yes$'
 wait-log '^CAM tools moved: 1 tool\(s\) from router to router-2 \(This design\)$'
 wait-log '^CAM machine operations: router: Facing 1 T60 \(no tool\), Facing 2 T5 \(no tool\)$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 key Escape
 wait-log '^CAM machines dialog closed$'
 mark
 command edit.undo
 wait-log '^Undo: Set CAM Machines$'
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM machine operations: router: Facing 1 T60, Facing 2 T5 \(no tool\)$'
 
 # 9. Files.
@@ -207,7 +232,7 @@ key ctrl+a
 type "${MITCAD_TEST_WORK}/flat-02.csv"
 key Return
 wait-log '^CAM tools exported: 1 tool\(s\) to .*flat-02[.]csv$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camExport
 popup 'Selected Tools to File…'
 focus-dialog '^Export Tools$'
@@ -218,7 +243,7 @@ key Return
 wait-log '^CAM tools exported: 1 tool\(s\) to .*flat-02[.]json$'
 
 mark
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 focus-widget camMachineList
 key Down
 wait-log '^CAM machine shown: router-2: '
@@ -231,12 +256,12 @@ type "${MITCAD_TEST_WORK}/flat-02.json"
 key Return
 wait-log '^CAM tools read: flat-02[.]json \(tools\): 1 tool\(s\), 0 skipped$'
 wait-log '^CAM tools to router-2 \(This design\): 1 tool\(s\), 1 renumbered, 0 left out$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '^OK$'
 wait-log '^CAM machine shown: router-2: T1 flat 2-01 [|] T2 ball 01 [|] T3 flat 02 [|] T6 flat 2-06 '
 
 mark
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camImport
 popup 'Tools from File…'
 focus-dialog '^Import Tools$'
@@ -245,13 +270,13 @@ key ctrl+a
 type "${MITCAD_TEST_WORK}/shop-tools.json"
 key Return
 wait-log '^CAM tools read: shop-tools[.]json \(library\): 2 tool\(s\), 1 skipped$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '^Yes$'
 wait-log '^CAM tools to router-2 \(This design\): 2 tool\(s\), 0 renumbered, 0 left out$'
 wait-log '^CAM machine shown: router-2: T1 flat 2-01 [|] T2 ball 01 [|] T3 flat 02 [|] T4 shop flat 4 [|] T5 shop ball 1/8 [|] T6 flat 2-06 '
 
 mark
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camExport
 popup 'Machine to File…'
 focus-dialog '^Export Machine$'
@@ -260,7 +285,7 @@ key ctrl+a
 type "${MITCAD_TEST_WORK}/router-2-backup.json"
 key Return
 wait-log '^CAM machine exported: router-2 to .*router-2-backup[.]json$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camImport
 popup 'Machine from File…'
 focus-dialog '^Import Machine$'
@@ -269,14 +294,15 @@ key ctrl+a
 type "${MITCAD_TEST_WORK}/router-2-backup.json"
 key Return
 wait-log '^CAM machine import asked: router-2 is here already$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '^Add as a Copy$'
 wait-log '^CAM machine imported: router-2-2 from file router-2-backup[.]json$'
 wait-log '^CAM machines dialog: 3 machine\(s\): router 56 tool\(s\), router-2 16 tool\(s\), router-2-2 16 tool\(s\)$'
 
-# 10. Your library edited in place.
+# 10. Your library edited in place, under My library of the same list (the
+#     folded Built-in is its last row).
 mark
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camSaveMachine
 popup 'My library'
 wait-log '^CAM machine saved: router-2-2 to user library: .*version 1$'
@@ -284,12 +310,12 @@ focus-dialog '^Saved Router 2 \(copy\) to your library as version 1[.]$'
 button '^OK$'
 
 mark
-focus-dialog '^Machines and Tools$'
-button '.*' camMachineLibrary
-popup 'My library'
-focus-dialog '^Machine Library$'
+focus-dialog '^CNC Libraries$'
+focus-widget camMachineList
+key End
+key Up
+wait-log '^CNC Machines selected: Router 2 \(copy\) \(user\)$'
 wait-log '^CAM machine library user: 1 machine\(s\): router-2-2 16 tool\(s\)$'
-wait-log '^CAM machine library opened: user$'
 focus-widget camToolSearch
 type 'ball 01'
 wait-log "^CAM tool filter: 'ball 01' any: 1 of 16 shown$"
@@ -301,25 +327,24 @@ focus-dialog '^Delete tool 2 from the library[?]'
 button '^Yes$'
 wait-log '^CAM tool deleted: router-2-2 T2$'
 wait-log '^CAM machine library user: 1 machine\(s\): router-2-2 15 tool\(s\)$'
-focus-dialog '^Machine Library$'
-key Escape
-wait-log '^CAM machine library closed: user$'
-# The design keeps its copy with T2.
+wait-idle
+# The design keeps its copy with T2: the row above the heading My library.
+mark
+focus-dialog '^CNC Libraries$'
+focus-widget camMachineList
+key Up
+key Up
+wait-log '^CNC Machines selected: Router 2 \(copy\) \(design\)$'
 wait-log '^CAM machine shown: router-2-2: T1 flat 2-01 [|] T2 ball 01 '
 
 mark
-focus-dialog '^Machines and Tools$'
-button '.*' camMachineLibrary
-popup 'My library'
-focus-dialog '^Machine Library$'
-wait-log '^CAM machine library user: 1 machine\(s\): router-2-2 15 tool\(s\)$'
+key End
+key Up
+wait-log '^CNC Machines selected: Router 2 \(copy\) \(user\)$'
 focus-widget camDefaultMachine
 key space
 wait-log '^CAM default machine: router-2-2 in your library, version 2$'
-focus-dialog '^Machine Library$'
-key Escape
-wait-log '^CAM machine library closed: user$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 key Escape
 wait-log '^CAM machines dialog closed$'
 
@@ -332,27 +357,37 @@ expect-no-log '^CAM default machine added'
 key Escape
 wait-log '^Command New Setup cancelled'
 
-# 11. The Libraries window's Tools tab does Machines and Tools' table jobs
+# 11. The CNC Libraries window's Tools tab does Machines and Tools' table jobs
 #     (ML2): the design's last machine (Router 2's copy) shown, its tools
-#     copied from the Tools menu to Router 2 of the design.
+#     copied from the Tools menu to Router 2 of the design; with two other
+#     machines there, submenus (mitcad#7264).
 mark
 command tools.cam_tool_library
-focus-dialog '^Libraries$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM libraries opened on tools$'
+focus-widget camToolsSearch
+type 'Router 2 (copy)'
 focus-widget camToolLibraryTree
-key End
+key Home
+key Down
 wait-log '^CAM tool library shows: design  router-2-2, [0-9]+ tools$'
 focus-widget camToolLibraryTable
 key ctrl+a
+context-menu-key
+expect-popup-entries '[|] Add to Design [|] Tools$'
+key Escape
+expect-no-qt-popup
+focus-dialog '^(CNC )?Libraries$'
 button '.*' camToolLibraryMachineTools
+expect-popup-entries '[|] Copy to Machine [|] Move to Machine [|]'
 popup 'Copy to Machine/Router 2 (grbl)'
 wait-log '^CAM tools to router-2 \(This design\): [0-9]+ tool\(s\), [0-9]+ renumbered, 0 left out$'
 # What was renumbered, said.
-focus-dialog '^Libraries$'
+focus-dialog '^CNC Libraries$'
 button '^OK$'
 wait-log '^CAM tools copied: [0-9]+ tool\(s\) from router-2-2 to router-2 \(This design\)$'
 wait-idle
-focus-dialog '^Libraries$'
+focus-dialog '^CNC Libraries$'
 # Its Tools menu, the same one, leaves this table's Copy key alone too
 # (mitcad#6772).
 focus-widget camToolLibraryTable
@@ -382,11 +417,13 @@ wait-log '^Command New Setup cancelled'
 #     standard libraries' tools Facing takes; cancelled, the tool stays.
 mark
 command make.cam_facing
-wait-log '^CAM operation panel facing: setup Setup 1, tool '
+capture facing_tool '^CAM operation panel facing: setup Setup 1, tool ([1-9][0-9]*)$'
+expect-choice-text tool '^${facing_tool}: '
 qt-choice input_tool 'From Tool Library…'
 focus-dialog '^From Tool Library$'
 wait-log '^CAM pick tool: [0-9]+ tool\(s\) for router, T[0-9]+ offered$'
 key Escape
 wait-log '^CAM pick tool: cancelled$'
 focus-main
+expect-choice-text tool '^${facing_tool}: '
 key Escape

@@ -9,7 +9,8 @@ cmake_minimum_required(VERSION 3.24)
 # Items replayed on a body that carries a swept thread's difference from the
 # file's (mitcad#2921, mitcad#3056; never committed): a design of
 # MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS found by its content id (the first
-# 8 hex digits of its SHA-256). A nut's thread is swept along the crest of the plug's thread; the
+# 8 hex digits of its SHA-256; only files of its size are hashed). A nut's
+# thread is swept along the crest of the plug's thread; the
 # replay's sweep is exact, its walls up to 8.3 um off the file's, and the
 # items after it build on that body, its difference carried within the
 # import's geometric tolerance (mitcad#2879).
@@ -75,6 +76,7 @@ foreach(var CLI WORK)
 endforeach()
 
 set(design_id "db73863f")
+set(bytes 3333802)
 # The items checked, by their timeline indices (-DITEMS=<list> for others).
 set(items 19 93 137 143)
 # The last item replayed (mitcad#4951; empty: the whole timeline). #143
@@ -105,6 +107,17 @@ foreach(folder IN LISTS folders)
   file(GLOB_RECURSE files LIST_DIRECTORIES false "${folder}/*.f3d")
   list(SORT files)
   foreach(f IN LISTS files)
+    # (A name with a ';' is split by the list and a broken link has no
+    # file: such entries are passed over, not sized.)
+    if(NOT EXISTS "${f}" OR IS_DIRECTORY "${f}")
+      continue()
+    endif()
+    # (Only files of the design's size are hashed, not every file before
+    # it; mitcad#7553.)
+    file(SIZE "${f}" size)
+    if(NOT size EQUAL bytes)
+      continue()
+    endif()
     file(SHA256 "${f}" sum)
     string(SUBSTRING "${sum}" 0 8 id)
     if(id STREQUAL design_id)

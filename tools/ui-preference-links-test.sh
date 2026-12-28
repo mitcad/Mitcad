@@ -26,11 +26,9 @@
 # button (mitcad#6009), at the right end of its heading row, opens the
 # Selection card page, by a click that leaves the keyboard where it was and,
 # reached by Tab from the orientation cube's stops, by Space and Return, with
-# its focus ring and the selection kept (mitcad#6453). Pictures of the cards
-# in the work folder (extrude-settings-*.png, chamfer-settings.png,
-# selection-card-settings*.png). Twice: in English with the Floating layout
-# and the light theme, and in Polish with the Docked layout and the dark
-# theme (the steps name controls, not texts).
+# its focus ring and the selection kept (mitcad#6453). Twice: in English with
+# the Floating layout and the light theme, and in Polish with the Docked
+# layout and the dark theme (the steps name controls, not texts).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-preference-links-test.sh
@@ -83,11 +81,13 @@ run() {
 
 ui_start_display
 run 'English, Floating' '^Preferences$' --chrome=floating
-# MitCad's own dark palette on Qt's generic platform theme, as
-# tools/ui-theme-preference-test.sh starts it.
-export QT_QPA_PLATFORMTHEME=generic
-mkdir -p "$XDG_CONFIG_HOME/Mitcad"
-printf '[appearance]\ntheme=dark\n' > "$XDG_CONFIG_HOME/Mitcad/Mitcad.conf"
-run 'Polish, Docked, dark' '^Preferencje$' --chrome=docked --language pl
-ui_expect_log 'Theme: dark (preference' 'Polish, Docked, dark: the dark theme'
+if ui_layout_part docked; then
+  # MitCad's own dark palette on Qt's generic platform theme, as
+  # tools/ui-theme-preference-test.sh starts it.
+  export QT_QPA_PLATFORMTHEME=generic
+  mkdir -p "$XDG_CONFIG_HOME/Mitcad"
+  printf '[appearance]\ntheme=dark\n' > "$XDG_CONFIG_HOME/Mitcad/Mitcad.conf"
+  run 'Polish, Docked, dark' '^Preferencje$' --chrome=docked --language pl
+  ui_expect_log 'Theme: dark (preference' 'Polish, Docked, dark: the dark theme'
+fi
 ui_finish 'UI preference links'

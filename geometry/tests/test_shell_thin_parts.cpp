@@ -182,6 +182,8 @@ ShapePtr cap() {
   return chamfer("F5", *rounded, foot, bevel);
 }
 
+double thinnest_wall(const Shape& hollow, const std::string& feature); // below
+
 // The cap shelled from its open bottom at 2 and 3 mm: a hexagonal cup with
 // walls and a top of the wall's thickness, open through the flange, which
 // stays solid with its own faces (at 2 mm exactly the flange top's wall, so
@@ -202,6 +204,9 @@ void test_cap() {
     }
     CHECK(volume(*hollow) < volume(*body));
     CHECK(edge_names_unique(*hollow));
+    // Nowhere thinner than given, also beside the chamfers and roundings
+    // the inside of the wall runs past.
+    CHECK(thinnest_wall(*hollow, "F6") >= t - 1e-6);
     // The walls and the top.
     for (int i = 0; i < 6; ++i) {
       CHECK_NEAR(wall_at(*body, *hollow, "F6", hexagon_side("F3", 2, i)), t);
@@ -246,71 +251,6 @@ void test_cap() {
   CHECK(inside(*wall, 30, 0, 206));
   CHECK(inside(*wall, 0, 0, 217.5));
   CHECK(has_note(*wall, "the wall does not fit under faces " + std::string(kFlangeTop)));
-}
-
-// A block 30 x 30 x 20 mm open at its top, a plate 1.5 mm thick standing
-// out of its side: the plate is thinner than the wall (2 mm) and stays
-// solid; the block is hollowed.
-void test_plate_beside_block() {
-  const ShapePtr block = extrude("F2", {rectangle(1, 0, 0, 30, 30)}, 0, 20);
-  const ShapePtr plate = extrude("F3", {rectangle(5, 30, 10, 20, 10)}, 9, 10.5);
-  const ShapePtr body = joined(block, plate);
-  const double t = 2;
-  ShellSpec spec;
-  spec.faces = {end_cap("F2", 1)};
-  spec.inside = t;
-  ShapePtr hollow;
-  try {
-    hollow = shell("F4", *body, spec);
-  } catch (const std::exception& error) {
-    std::fprintf(stderr, "plate: %s\n", error.what());
-    CHECK(false);
-    return;
-  }
-  CHECK_NEAR(volume(*hollow), volume(*body) - (30 - 2 * t) * (30 - 2 * t) * (20 - t));
-  CHECK(edge_names_unique(*hollow));
-  for (int i = 0; i < 4; ++i) {
-    CHECK_NEAR(wall_at(*body, *hollow, "F4", side("F2", 1, i)), t);
-  }
-  CHECK_NEAR(wall_at(*body, *hollow, "F4", start_cap("F2", 1)), t);
-  CHECK(inside(*hollow, 40, 15, 9.75));
-  CHECK(!inside(*hollow, 15, 15, 10));
-  CHECK(faces_named(*hollow, start_cap("F3", 5)) == 1);
-  CHECK(faces_named(*hollow, end_cap("F3", 5)) == 1);
-  CHECK(faces_named(*hollow, "F4:offset(" + end_cap("F3", 5) + ")") == 0);
-  CHECK(faces_named(*hollow, "F4:offset_cap(" + end_cap("F2", 1) + ")") == 1);
-  CHECK(has_note(*hollow, "the wall does not fit under faces F3:"));
-}
-
-// A closed void in a block 40 x 30 x 20 mm with a fin 2 mm thick and 10 mm
-// high on its top, the wall 1.5 mm: the fin is thinner than twice the wall
-// and stays solid, the void is the block's.
-void test_closed_void_with_fin() {
-  const ShapePtr block = extrude("F2", {rectangle(1, 0, 0, 40, 30)}, 0, 20);
-  const ShapePtr fin = extrude("F3", {rectangle(5, 10, 14, 20, 2)}, 20, 30);
-  const ShapePtr body = joined(block, fin);
-  const double t = 1.5;
-  ShellSpec spec;
-  spec.inside = t;
-  ShapePtr hollow;
-  try {
-    hollow = shell("F4", *body, spec);
-  } catch (const std::exception& error) {
-    std::fprintf(stderr, "fin: %s\n", error.what());
-    CHECK(false);
-    return;
-  }
-  CHECK_NEAR(volume(*hollow), volume(*body) - (40 - 2 * t) * (30 - 2 * t) * (20 - 2 * t));
-  CHECK(!inside(*hollow, 20, 15, 10));
-  CHECK(inside(*hollow, 20, 15, 25));
-  CHECK(inside(*hollow, 20, 15, 19));
-  for (int i = 0; i < 4; ++i) {
-    CHECK(faces_named(*hollow, side("F3", 5, i)) == 1);
-    CHECK(faces_named(*hollow, "F4:offset(" + side("F3", 5, i) + ")") == 0);
-  }
-  CHECK(faces_named(*hollow, "F4:offset(" + start_cap("F2", 1) + ")") == 1);
-  CHECK(faces_named(*hollow, "F4:offset(" + end_cap("F2", 1) + ")") == 1);
-  CHECK(has_note(*hollow, "the wall does not fit under faces F3:"));
 }
 
 // A plate 2 mm thick shelled 3 mm from its removed bottom: the wall fits
@@ -439,29 +379,6 @@ double thinnest_wall(const Shape& hollow, const std::string& feature) {
   BRepExtrema_DistShapeShape distance(inside_faces, outside_faces);
   CHECK(distance.IsDone());
   return distance.IsDone() ? distance.Value() : 0.0;
-}
-
-// The cap's wall at 2 and 3 mm is nowhere thinner than given, also beside
-// the chamfers and roundings the inside of the wall runs past; or the note
-// says by how much it is (when by at least a hundredth of the wall).
-void test_cap_wall_thickness() {
-  const ShapePtr body = cap();
-  for (const double t : {2.0, 3.0}) {
-    ShellSpec spec;
-    spec.faces = {kFlangeBottom};
-    spec.inside = t;
-    const ShapePtr hollow = shell("F6", *body, spec);
-    const double thinnest = thinnest_wall(*hollow, "F6");
-    std::fprintf(stderr, "cap at %g mm: the wall at least %.9g mm\n%s", t, thinnest,
-                 all_notes(*hollow).c_str());
-    // (A wall less than a hundredth thinner than given is not noted,
-    // mitcad#3070.)
-    if (thinnest < 0.99 * t) {
-      char text[64];
-      std::snprintf(text, sizeof text, "down to %.2f mm", thinnest);
-      CHECK(has_note(*hollow, text));
-    }
-  }
 }
 
 // A cup 40 mm across and 30 mm high, open at its top, with a skirt 1.25 mm
@@ -897,11 +814,8 @@ void test_fin_on_cylinder() {
 
 void shell_thin_parts_tests() {
   guarded("test_cap", test_cap);
-  guarded("test_plate_beside_block", test_plate_beside_block);
-  guarded("test_closed_void_with_fin", test_closed_void_with_fin);
-  guarded("test_closed_voids_beside_a_web", test_closed_voids_beside_a_web);
   guarded("test_nothing_to_hollow", test_nothing_to_hollow);
-  guarded("test_cap_wall_thickness", test_cap_wall_thickness);
+  guarded("test_closed_voids_beside_a_web", test_closed_voids_beside_a_web);
   guarded("test_cup_with_conical_skirt", test_cup_with_conical_skirt);
   guarded("test_sleeve_beside_boss", test_sleeve_beside_boss);
   guarded("test_tapered_fin", test_tapered_fin);

@@ -1,0 +1,7 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. A push-fit joint: a pipe pushed into a socket. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M9.5 6.5 H21.5 V17.5 H9.5 Z" fill="#c9ddf6"/>
+  <path d="M2.5 9 H13.5 V15 H2.5 Z" fill="#9cc0ec"/>
+  <path d="M5 12 H11 M8.8 9.9 L11 12 L8.8 14.1" stroke="#e07b1a" stroke-width="1.6"/>
+</svg>

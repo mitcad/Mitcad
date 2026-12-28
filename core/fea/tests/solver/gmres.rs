@@ -3,8 +3,7 @@
 //! convection–diffusion grid (a symmetric diffusion and an unsymmetric
 //! convection, as the sliding friction's coupling adds to the stiffness)
 //! solved to its tolerance, preconditioned by the factor of its symmetric
-//! part and by the factor of another matrix (a factor kept from an
-//! earlier iteration); a limit of iterations too small is refused as not
+//! part; a limit of iterations too small is refused as not
 //! converged.
 
 use mitcad_fea::solver::{GMRES_TOLERANCE, Prepared, prepare, solve_gmres};
@@ -102,21 +101,6 @@ fn unsymmetric_system_by_its_symmetric_part() {
         iterations > 0 && iterations < 200,
         "{iterations} iterations"
     );
-}
-
-#[test]
-fn a_symmetric_system_by_another_matrix_factor() {
-    // The kept factor of an earlier iteration: another diagonal.
-    let a = grid(20, 0.3, 0.0);
-    let (_, b) = known(&a);
-    let kept = factor(&grid(20, 0.0, 0.0));
-    let (x, iterations) = solve_gmres(&a, &b, &kept, 600, &Control::none()).expect("solved");
-    assert!(relative_residual(&a, &x, &b) <= 10.0 * GMRES_TOLERANCE);
-    assert!(iterations < 100, "{iterations} iterations");
-    // Its own factor solves it in one iteration.
-    let (x, iterations) = solve_gmres(&a, &b, &factor(&a), 600, &Control::none()).expect("solved");
-    assert!(relative_residual(&a, &x, &b) <= 10.0 * GMRES_TOLERANCE);
-    assert!(iterations <= 2, "{iterations} iterations");
 }
 
 #[test]

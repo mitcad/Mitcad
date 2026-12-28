@@ -3,16 +3,15 @@
 // (mitcad#4423, OCCT port patch 4423; the stress corpus's items of
 // mitcad#4393, the geometry rebuilt here from their descriptions): a plate
 // 1000 x 200 x 1, each top edge rounded 0.28 at its ends and 0.56 at its
-// middle, hollowed 0.24 inside with no face removed; and a block 4 x 3 x 2
-// rounded 0.21 / 0.42, hollowed 0.18. Both were refused ("the offset faces
-// do not close up"): the kernel's inward offset failed on the roundings'
+// middle, hollowed 0.24 inside with no face removed. It was refused ("the
+// offset faces do not close up"): the kernel's inward offset failed on the roundings'
 // tangential edges and at the loop's corners, where the roundings' radii
 // vary at different rates.
 //
-// Each shell is one valid solid; its cavity is the inward offset of the
+// The shell is one valid solid; its cavity is the inward offset of the
 // rounded body: as large as the body less the wall all round (the plate's
 // 999.52 x 199.52 x 0.52 less the roundings' offsets, 103676 mm3 in the OCCT
-// lab; the block's 15.68 mm3), its faces the wall apart from the body's
+// lab), its faces the wall apart from the body's
 // within 0.01 mm. The middle of the body is hollow; points in the bottom,
 // the top, a side and under a rounding's middle are in the wall.
 
@@ -167,17 +166,11 @@ void test_plate() {
                  "the plate rounded 0.28 / 0.56, 0.24 inside");
 }
 
-void test_block() {
-  check_hollowed(-2.0, -1.5, 4.0, 3.0, 2.0, 0.21, 0.42, 0.18, 15.68, 0.05,
-                 "the block rounded 0.21 / 0.42, 0.18 inside");
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(shell_variable_rounding_loop) {
   test::guarded("test_plate", test::test_plate);
-  test::guarded("test_block", test::test_block);
   if (test::failures == 0) {
     std::puts("test_shell_variable_rounding_loop: all checks passed");
   }

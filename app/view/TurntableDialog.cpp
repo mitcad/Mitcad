@@ -289,7 +289,9 @@ std::optional<TurntableChoice> askTurntable(QWidget* parent, const TurntableDial
   // Preview (mitcad#5433): the frames played once in the 3D view.
   QPushButton* previewButton = buttons->addButton(QObject::tr("&Preview"), QDialogButtonBox::ActionRole);
   previewButton->setObjectName(QStringLiteral("turntablePreview"));
-  previewButton->setToolTip(QObject::tr("Plays the frames once in the 3D view in its visual style; Esc stops it"));
+  //: %1 a key's name: "…; Esc stops it".
+  previewButton->setToolTip(QObject::tr("Plays the frames once in the 3D view in its visual style; %1 stops it")
+                                .arg(QKeySequence(Qt::Key_Escape).toString(QKeySequence::NativeText)));
   mac::auxiliaryButton(previewButton);
   previewButton->setVisible(static_cast<bool>(input.preview));
   // Esc stops a playing preview instead of closing the dialog.
@@ -607,7 +609,7 @@ std::optional<TurntableChoice> askTurntable(QWidget* parent, const TurntableDial
             messageGuard->setText(why);
           }
           qDebug().noquote() << QStringLiteral("Turntable dialog: preview ended%1")
-                                    .arg(why.isEmpty() ? QString() : QStringLiteral(": ") + why);
+                                    .arg(why.isEmpty() ? QString() : QStringLiteral(": ") + logname::text(why));
         });
     if (!*ended) {
       *playing = std::move(stop);

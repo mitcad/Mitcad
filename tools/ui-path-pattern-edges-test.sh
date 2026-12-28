@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/PatternCommands.cpp app/commands/CommandSupport.cpp app/framework/CommandSessionHover.cpp
+# check-all sources: app/commands/PatternPlaces.cpp app/framework/CommandSession.cpp app/framework/ManipulatorOverlay.cpp
 # check-all sources: core/model/src/features/pattern.rs core/model/src/features/path.rs tools/cli
+# check-all sources: core/model/src/features/intersection_curve.rs
 # check-all sources: tools/ui-scripts/path-pattern-edges.mitcad-ui tools/ui-scripts/path-pattern-edges.json
 # check-all sources: tools/ui-scripts/path-pattern-edges-check.json
 # Pattern on Path along a body's edges with Tangent Chain (mitcad#2105,
@@ -11,8 +13,11 @@
 #   tools/ui-scripts/path-pattern-edges.mitcad-ui on the block that
 #   mitcad-cli makes (tools/ui-scripts/path-pattern-edges.json): one top
 #   edge picked as the path, its hover showing the tangent chain of five
-#   edges, Tangent Chain on; the pattern made, edited, saved. mitcad-cli
-#   then checks that the copies follow the rounded outline
+#   edges, Tangent Chain on; the preview's run markers (mitcad#3477,
+#   GitHub mitcad/Mitcad#1156), Start Point, End of run and First bend,
+#   each in its place with Start Point 0, 0.5 and Flip; the pattern made,
+#   edited, saved. mitcad-cli then checks that the copies follow the
+#   rounded outline
 #   (tools/ui-scripts/path-pattern-edges-check.json).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).

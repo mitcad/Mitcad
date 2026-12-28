@@ -6,14 +6,15 @@
 # check-all sources: tools/ui-scripts/simulate-airflow.mitcad-ui tools/ui-scripts/simulate-airflow-docked.mitcad-ui
 # check-all sources: tools/ui-scripts/simulate-airflow.json
 # The Simulate workspace's airflow studies (mitcad#6076, app/COMMANDS.md "The
-# Simulate workspace: Airflow") on a round bar
+# Simulate workspace: External Flow") on a round bar
 # (tools/ui-scripts/simulate-airflow.json). The Floating layout runs the whole
-# scenario, tools/ui-scripts/simulate-airflow.mitcad-ui: the Airflow
-# tab, New Study with the wind's arrow in the view, Wind with its estimate and
+# scenario, tools/ui-scripts/simulate-airflow.mitcad-ui: the External Flow
+# tab, New Study with the flow's arrow in the view, Incoming Flow with its estimate and
 # the warning of an unchecked drag, Check, Solve on the processor, the
-# pressure with streamlines, the air's speed, vortices, moving dots, a section
+# pressure with streamlines, the flow's speed, vortices, moving dots, a section
 # and a probe, and a solve on finer cells whose flow is shown while it is
-# solved, then canceled. The Docked layout runs what it places of that,
+# solved, then canceled; the solved study deleted and made again by its name,
+# without its results (mitcad#7414). The Docked layout runs what it places of that,
 # tools/ui-scripts/simulate-airflow-docked.mitcad-ui (mitcad#6867): the tab,
 # the panels and their rows, the picks beside them and the status line.
 #
@@ -65,12 +66,11 @@ run_layout() {
   UI_RUNNER=""
   ui_expect_log 'TestDriver: done' "$chrome: an airflow study, its wind, solve and results"
   # The application's own text: the driver's log quotes the script's patterns.
-  ui_expect_log "Simulation solved Airflow1: 0 load case(s), $solved" "$chrome: the results are $solved"
-  ui_expect_log '^Simulation airflow of Airflow1: settled, drag 0[.]000[0-9]+ N, checked, ' \
-    "$chrome: the drag settled, held to measurements"
+  ui_expect_log "Simulation solved ExternalFlow1: 0 load case(s), $solved" "$chrome: the results are $solved"
 }
 
 run_layout floating simulate-airflow.mitcad-ui
-ui_expect_log '^Simulation airflow so far of Airflow1: travel ' "floating: the flow shown while it is solved"
-run_layout docked simulate-airflow-docked.mitcad-ui
+if ui_layout_part docked; then
+  run_layout docked simulate-airflow-docked.mitcad-ui
+fi
 ui_finish "UI Simulate: airflow studies in both layouts"

@@ -32,7 +32,6 @@
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
 wait-idle
-sleep 500
 
 # 1. The three designs with their previews.
 expect-ever '^Ribbon tab shown: START$'
@@ -46,7 +45,7 @@ expect-ever '^Ribbon tab START at ' 10
 # release, then the menu request (on release on Windows), show the card's
 # menu alone, closed again; the page's background shows none.
 wait-idle
-sleep 300
+wait-log '^Start page card start-a\.mitcad at ' 10
 mark
 click-logged '^Start page card start-a\.mitcad at ' right
 wait-idle
@@ -84,7 +83,7 @@ expect-log '^Start page recent designs \(all\): start-c\.mitcad \(preview\) \| s
 
 # 3. The search (of every project and the recent list).
 wait-idle
-sleep 300
+wait-log '^Start page search at ' 10
 mark
 click-logged '^Start page search at '
 type start-a
@@ -108,19 +107,18 @@ expect-setting start/showAtLaunch false
 wait-idle
 expect-ever '^Start page projects: Shop \(local\) \| Team \((cloud|local)\)$' 30
 expect-ever '^Start page project Shop at ' 10
-sleep 300
 mark
 click-logged '^Start page project Shop at '
 expect-log '^Start page place: Shop \(1 folders, 1 designs\)$'
 wait-log '^Start page cards: Shop/plate\.mitcad \(no preview\)$' 10
 expect-setting start/browseRow project
 wait-idle
-sleep 300
+wait-log '^Start page folder Shop/parts/ at ' 10
 mark
 click-logged '^Start page folder Shop/parts/ at '
 expect-log '^Start page place: Shop/parts/ \(1 folders, 1 designs\)$'
 wait-idle
-sleep 300
+wait-log '^Start page folder Shop/parts/sub/ at ' 10
 mark
 click-logged '^Start page folder Shop/parts/sub/ at '
 expect-log '^Start page place: Shop/parts/sub/ \(0 folders, 1 designs\)$'
@@ -128,19 +126,19 @@ wait-log '^Start page cards: Shop/parts/sub/pin\.mitcad \(no preview\)$' 10
 expect-setting start/browseFolder parts/sub
 wait-idle
 # Back up by the breadcrumb.
-sleep 300
+wait-log '^Start page crumb Shop/parts/ at ' 10
 mark
 click-logged '^Start page crumb Shop/parts/ at '
 expect-log '^Start page place: Shop/parts/ \(1 folders, 1 designs\)$'
 wait-idle
-sleep 300
+wait-log '^Start page crumb Shop at ' 10
 mark
 click-logged '^Start page crumb Shop at '
 expect-log '^Start page place: Shop \(1 folders, 1 designs\)$'
 wait-idle
 # The search over every project: Team's design, with its project and
 # folder; cleared, Shop again.
-sleep 300
+wait-log '^Start page search at ' 10
 mark
 click-logged '^Start page search at '
 type hex
@@ -152,12 +150,12 @@ key Backspace
 expect-log '^Start page place: Shop \(1 folders, 1 designs\)$'
 wait-idle
 # A project's card opens its design, which joins Recent.
-sleep 300
+wait-log '^Start page folder Shop/parts/ at ' 10
 mark
 click-logged '^Start page folder Shop/parts/ at '
 expect-log '^Start page place: Shop/parts/ \(1 folders, 1 designs\)$'
 wait-idle
-sleep 300
+wait-log '^Start page card Shop/parts/gear\.mitcad at ' 10
 mark
 click-logged '^Start page card Shop/parts/gear\.mitcad at '
 expect-log '^Start page chosen: open gear\.mitcad$'
@@ -171,7 +169,7 @@ expect-log '^Ribbon tab shown: START$'
 expect-log '^Start page shown$'
 expect-log '^Start page place: Shop/parts/ \(1 folders, 1 designs\)$'
 wait-idle
-sleep 300
+wait-log '^Start page filter Recent at ' 10
 mark
 click-logged '^Start page filter Recent at '
 expect-log '^Start page filter: all$'
@@ -179,7 +177,7 @@ expect-log '^Start page recent designs \(all\): gear\.mitcad \(no preview\) \| s
 wait-idle
 
 # 6. A card opens its design.
-sleep 300
+wait-log '^Start page card start-c\.mitcad at ' 10
 mark
 click-logged '^Start page card start-c\.mitcad at '
 expect-log '^Start page chosen: open start-c\.mitcad$'
@@ -189,7 +187,6 @@ expect-log '^Start page hidden$'
 wait-idle
 # With the design shown, a right click in the 3D view opens the view's own
 # menu (mitcad#2991), closed again.
-sleep 300
 mark
 click 50 50 right
 wait-log '^Context menu: '

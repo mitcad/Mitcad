@@ -92,8 +92,7 @@ case. DRAW's interpolated outline is not MitCad's fitted spline (the
 notched body's volume differs by 6e-5), and on MitCad's own body the
 patch matters: mitcad#3038's refusal test of the outline with a notch of
 150 rounded 90 (an open shell refused at once) came out ok with the patch
-in the bundle check, and is now cli.fillet_square_notch_spline_past_its_walls,
-expecting the rounding: MitCad takes 11170595.17 from 3000630119.837
+in the bundle check: MitCad takes 11170595.17 from 3000630119.837
 (the lab's outline 11015547 from its own body). The cylinder items of the group all have a
 variable radius (below).
 
@@ -231,14 +230,14 @@ plate outline with its notch of 0.48 (S1120, S3224) builds with
   a contact reaching the spine's own edge past the spine's end is taken as
   reaching no edge, and 100, 110 and 128 build.
 
-The narrow test cli.chamfer_square_notch_spline_past_its_walls checks what
-builds on MitCad's own body: S8968's outline chamfered as the corpus does,
+On MitCad's own body these build: S8968's outline chamfered as the corpus
+does,
 128 x 64 (over walls of 75.97; 90 x 45 before mitcad#3482), and S1120's
-plate 0.4 x 0.2 (over walls of 0.24). Each must be ok, one body. The volume
+plate 0.4 x 0.2 (over walls of 0.24). Each is one body. The volume
 taken is about the bevel's triangle swept round the rim: the triangle's
 area times the rim's length less 2 pi times the triangle's centroid's
-distance from the rim, about 25.1e6 and 84.15 mm3. The large one is checked
-within 1e-4 against what the same chamfer takes in OCCT alone on the same
+distance from the rim, about 25.1e6 and 84.15 mm3. The large one agrees
+within 1e-4 with what the same chamfer takes in OCCT alone on the same
 outline (25747104.2), the plate within what the notch's corners change.
 S4659 and S9026 also have the holes of the
 "chamfer across a hole beside the edge" row above, whose bevel the hole

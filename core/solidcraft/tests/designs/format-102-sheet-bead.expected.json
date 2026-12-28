@@ -1,0 +1,8 @@
+{
+  "comment": "mitcad#7141: a 40 x 40 sheet 2 thick with a bead 12 wide pressed 3 out of its top along a line, its flanks at 45 degrees, its ends run out over 9: its crown is flat at 2 + 3, the underside stays at 0.",
+  "body_count": 1,
+  "bbox": {"min": [0, 0, 0], "max": [40, 40, 5]},
+  "valid": true,
+  "parametric": 4,
+  "timeline": [{"name": "Outline"}, {"name": "Base"}, {"name": "Bead line"}, {"name": "Bead"}]
+}

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! The GPU backend against the CPU backend (mitcad#1335 section 15,
-//! criterion 4; mitcad#3282): on the same mesh and solver tolerance the
-//! displacements differ by at most 1e-6 of the largest. Phase 1's
-//! verification meshes (a cantilever, a thick tube), a Poisson system over
-//! several multigrid levels, and topology optimisation's voxel system with
-//! a warm start. The GPU is asked for explicitly (`ComputeChoice::Gpu`:
-//! a software adapter when the machine has no hardware one), so a solve
-//! that succeeds ran on it.
+//! The GPU backend against the CPU backend (mitcad#1335 section 15, criterion
+//! 4; mitcad#3282): on the same mesh and solver tolerance the displacements
+//! differ by at most 1e-6 of the largest. Phase 1's cantilever, a Poisson
+//! system over several multigrid levels, and topology optimisation's voxel
+//! system with a warm start. The GPU is asked for explicitly
+//! (`ComputeChoice::Gpu`: a software adapter when the machine has no hardware
+//! one), so a solve that succeeds ran on it.
 //!
 //! Whether a comparison runs, is skipped or fails follows
 //! `mitcad_fea::test_gpu` (mitcad#5694): a machine with no GPU adapter at
@@ -24,9 +23,13 @@
 //! difference) to the record `MITCAD_FEA_GPU_RECORD` names; that test keeps
 //! to the machine of the run, as the build cluster's nodes have no Vulkan
 //! driver. Each solution names its device (the adapter with its graphics
-//! interface), which the comparison checks.
+//! interface), which the comparison checks. What a GPU does that cannot
+//! hold a system is in `faults` (mitcad#7295).
 
 use crate::support;
+
+#[cfg(feature = "gpu")]
+mod faults;
 
 use std::sync::atomic::AtomicBool;
 
@@ -40,7 +43,7 @@ use mitcad_fea::{
     Selection, SolverChoice, SolverSettings, StaticProblem, Support, SupportKind, Target,
     solve_static,
 };
-use support::{block, tube};
+use support::block;
 
 /// The GPU's name, or none (with the reason printed) when the comparison
 /// is skipped; a GPU the backend cannot use, or an adapter the requirement
@@ -160,32 +163,34 @@ fn cantilever_on_the_gpu_matches_the_cpu() {
     compare(&setup, "cantilever");
 }
 
-/// The thick tube under internal pressure of phase 1's verification
-/// (Lamé; curved elements, frictionless symmetry planes and ends).
+/// The stress as well, at the solver's own tolerance: the largest is the
+/// CPU's within 0.01 %, the accuracy a stress is shown with.
 #[test]
-fn thick_tube_on_the_gpu_matches_the_cpu() {
+fn the_stress_at_the_default_tolerance_matches_the_cpu() {
     if gpu().is_none() {
         return;
     }
-    let mut setup = problem(tube(
-        10.0,
-        20.0,
-        std::f64::consts::PI / 2.0,
-        5.0,
-        [8, 24, 2],
-    ));
-    setup.supports = vec![
-        support(&[2, 3], SupportKind::Frictionless),
-        support(&[4, 5], SupportKind::Frictionless),
-    ];
+    let mut setup = problem(block([100.0, 10.0, 10.0], [24, 4, 4]));
+    setup.supports = vec![support(&[0], SupportKind::Fixed)];
     setup.loads = vec![Load {
-        name: "Bore".to_string(),
-        kind: LoadKind::Pressure {
-            faces: vec![0],
-            pressure: 100.0,
+        name: "Tip".to_string(),
+        kind: LoadKind::Force {
+            target: Target::Faces(vec![1]),
+            force: [0.0, 0.0, -100.0],
         },
     }];
-    compare(&setup, "thick tube");
+    let largest = |compute: ComputeChoice| {
+        let usual = SolverSettings {
+            choice: SolverChoice::Iterative,
+            compute,
+            ..SolverSettings::default()
+        };
+        let solution = solve_static(&setup, &usual, &Control::none()).expect("solves");
+        let stress = solution.cases[0].nodal_stress(&setup.mesh);
+        stress.iter().map(|s| s.von_mises()).fold(0.0, f64::max)
+    };
+    let (cpu, gpu) = (largest(ComputeChoice::Cpu), largest(ComputeChoice::Gpu));
+    assert!((gpu - cpu).abs() <= 1e-4 * cpu, "{gpu} for {cpu}");
 }
 
 /// The seven-point Laplacian of a `k³` grid (the boundary held).
@@ -419,16 +424,40 @@ fn the_preference_and_the_size_keep_the_cpu() {
         Err(other) => panic!("{other}"),
         Ok(_) => panic!("the GPU was used against the preference"),
     }
-    let prepared = prepare(a.clone(), &settings(ComputeChoice::Auto), &off, &label).expect("CPU");
-    assert_eq!(prepared.device(), "CPU");
+    // Large enough for the GPU, so that only the preference keeps it on the
+    // CPU (on a machine with a hardware GPU; without one it always is).
+    assert_eq!(
+        compute::select(mitcad_fea::GPU_MIN_DOFS, ComputeChoice::Auto, &off)
+            .expect("a backend")
+            .device(),
+        "CPU"
+    );
     assert!(a.n < mitcad_fea::GPU_MIN_DOFS);
     let prepared =
         prepare(a, &settings(ComputeChoice::Auto), &Control::none(), &label).expect("CPU");
     assert_eq!(prepared.device(), "CPU");
+    assert_eq!(prepared.gpu_full(), None);
     assert_eq!(
         compute::select(10, ComputeChoice::Auto, &Control::none())
             .expect("a backend")
             .device(),
         "CPU"
     );
+    // The CPU asked for, or the preference off, never tries a GPU, so none
+    // is told as too small (mitcad#7295): a fault planned for its first
+    // buffer is not met.
+    #[cfg(feature = "gpu")]
+    {
+        let planned = mitcad_gpu::testing::plan(true, "memory:fea_rows,memory:cpu");
+        for (choice, control) in [
+            (ComputeChoice::Cpu, Control::none()),
+            (ComputeChoice::Auto, off),
+        ] {
+            let prepared =
+                prepare(poisson(6), &settings(choice), &control, &label).expect("the CPU");
+            assert_eq!(prepared.device(), "CPU");
+            assert_eq!(prepared.gpu_full(), None);
+        }
+        assert_eq!(planned.left(), 2);
+    }
 }

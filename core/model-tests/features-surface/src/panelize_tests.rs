@@ -4,8 +4,9 @@
 //! three steps (the sides, the back, the top and bottom with Remove
 //! Remainder), the panels' volumes, names and material; two faces that
 //! meet at an edge refused in one step; Result Components; a thickness
-//! parameter changed. The geometry on OCCT runs in the UI test
-//! (`tools/ui-scripts/panelize.mitcad-ui`).
+//! parameter changed; a cabinet drawn as one body, whose uprights become
+//! bodies once its top and bottom are off (mitcad#7514). The geometry on
+//! OCCT runs in the UI test (`tools/ui-scripts/panelize.mitcad-ui`).
 
 use std::collections::BTreeMap;
 
@@ -275,4 +276,179 @@ fn a_zero_thickness_is_refused() {
         refused.contains("the panel thickness must be greater than zero"),
         "{refused}"
     );
+}
+
+// The loose pieces left of the body (mitcad#7514).
+
+/// Where the uprights of [`shelf_cabinet`] start along X; the third is at
+/// the parameter `x3`.
+const UPRIGHTS: [i64; 6] = [0, 400, 800, 1250, 1700, 2148];
+
+/// The reported cabinet, one body of 12 mm boards, 2160 x 610 x 2239 mm
+/// outside: the box F1 (of aluminum) with a room between each two of its
+/// six uprights (F3 to F7, on the plane F2 on top of the bottom), and its
+/// top taken off by the Panelize F8.
+fn shelf_cabinet(extra: &Value) -> Document<MockKernel> {
+    let mut doc = Document::new(MockKernel::default());
+    let kernel = doc.kernel();
+    kernel.box_faces.set(true);
+    kernel.box_booleans.set(true);
+    kernel.box_rooms.set(true);
+    kernel.measures.set(true);
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "x3", "expression": "800 mm", "unit": "mm"}),
+    );
+    let mut add = |def: Value| {
+        let reply = command(&mut doc, json!({"cmd": "add_feature", "def": def}));
+        assert!(reply.get("failed_features").is_none(), "{reply}");
+    };
+    add(
+        json!({"type": "box", "plane": "xy", "corner": [0, 0], "length": 2160, "width": 610,
+               "height": 2239, "operation": "new_body"}),
+    );
+    add(json!({"type": "construction_plane",
+               "definition": {"type": "offset", "plane": "xy", "distance": 12}}));
+    for (from, length) in [
+        (json!(12), json!(388)),
+        (json!(412), json!("x3 - 412 mm")),
+        (json!("x3 + 12 mm"), json!("1238 mm - x3")),
+        (json!(1262), json!(438)),
+        (json!(1712), json!(436)),
+    ] {
+        add(
+            json!({"type": "box", "plane": "F2", "corner": [from, 0], "length": length,
+                   "width": 610, "height": 2215, "operation": "cut"}),
+        );
+    }
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_material", "uid": "F1.b0", "material": "aluminum"}),
+    );
+    take_off(&mut doc, "F1.b0", &["F1:top"], 12, extra);
+    doc
+}
+
+/// A Panelize of a shelf cabinet's body.
+fn step(body: &str, faces: &[&str], thickness: i32, extra: &Value) -> Value {
+    let mut def = json!({"type": "panelize", "body": body, "faces": faces,
+                         "thickness": thickness});
+    for (key, value) in extra.as_object().into_iter().flatten() {
+        def[key] = value.clone();
+    }
+    def
+}
+
+fn take_off(
+    doc: &mut Document<MockKernel>,
+    body: &str,
+    faces: &[&str],
+    thickness: i32,
+    extra: &Value,
+) -> String {
+    let def = step(body, faces, thickness, extra);
+    let reply = command(doc, json!({"cmd": "add_feature", "def": def}));
+    assert!(reply.get("failed_features").is_none(), "{reply}");
+    reply["uid"].as_str().unwrap().to_owned()
+}
+
+/// The bodies of an upright's size, by where they start along X: their
+/// ids and names.
+fn uprights(doc: &Document<MockKernel>) -> BTreeMap<i64, (String, String)> {
+    doc.bodies()
+        .into_iter()
+        .filter_map(|b| {
+            let bounds = doc.kernel().bounding_box(b.shape).unwrap().unwrap();
+            let size: [f64; 3] = std::array::from_fn(|k| bounds.max[k] - bounds.min[k]);
+            (near(size[0], 12.0) && near(size[1], 610.0) && near(size[2], 2215.0))
+                .then(|| (bounds.min[0].round() as i64, (b.uid.to_string(), b.name)))
+        })
+        .collect()
+}
+
+#[test]
+fn loose_uprights_become_bodies() {
+    let split = json!({"split_remainder": true});
+    let mut doc = shelf_cabinet(&split);
+    // The uprights still stand on the bottom: one body beside the top.
+    assert_eq!(doc.bodies().len(), 2);
+    take_off(&mut doc, "F1.b0", &["F1:bottom"], 12, &split);
+    let volumes = volumes(&doc);
+    assert_eq!(volumes.len(), 8, "{volumes:?}");
+    for (name, volume) in &volumes {
+        let expected = match name.as_str() {
+            "Top" | "Bottom" => 15_811_200.0,
+            _ => 16_213_800.0,
+        };
+        assert!(near(*volume, expected), "{name}: {volume}");
+    }
+    let found = uprights(&doc);
+    assert_eq!(found.keys().copied().collect::<Vec<_>>(), UPRIGHTS);
+    // One of them is the cabinet's body still.
+    assert!(
+        found
+            .values()
+            .any(|(uid, name)| uid == "F1.b0" && name == "Body1"),
+        "{found:?}"
+    );
+    // A panel of an upright has the cabinet's material too, as all have.
+    let (upright, _) = &found[&800];
+    take_off(&mut doc, upright, &["F5:side3"], 5, &split);
+    let bodies = query(&doc, json!({"query": "bodies"}));
+    let bodies = bodies.as_array().unwrap();
+    assert_eq!(bodies.len(), 9);
+    for body in bodies {
+        assert_eq!(body["material"], json!("aluminum"), "{body}");
+    }
+}
+
+#[test]
+fn edits_keep_the_uprights_ids_and_names() {
+    let split = json!({"split_remainder": true});
+    let mut doc = shelf_cabinet(&split);
+    let bottom = take_off(&mut doc, "F1.b0", &["F1:bottom"], 12, &split);
+    let before = uprights(&doc);
+    assert_eq!(before.len(), 6);
+    let edit = |doc: &mut Document<MockKernel>, faces: &[&str]| {
+        let def = step("F1.b0", faces, 12, &split);
+        let reply = command(
+            doc,
+            json!({"cmd": "edit_feature", "uid": bottom, "def": def}),
+        );
+        assert!(reply.get("failed_features").is_none(), "{reply}");
+    };
+    // The third upright's face makes it a panel: the others stay.
+    edit(&mut doc, &["F1:bottom", "F5:side3"]);
+    let mut after = uprights(&doc);
+    let (panel, _) = after.remove(&800).unwrap();
+    assert_eq!(panel, format!("{bottom}.b1"));
+    let mut others = before.clone();
+    others.remove(&800);
+    assert_eq!(after, others);
+    // Without it, the third upright is the body it was.
+    edit(&mut doc, &["F1:bottom"]);
+    assert_eq!(uprights(&doc), before);
+    // The third upright moved 100 mm.
+    command(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "x3", "expression": "700 mm"}),
+    );
+    let mut moved = before;
+    let third = moved.remove(&800).unwrap();
+    moved.insert(700, third);
+    assert_eq!(uprights(&doc), moved);
+}
+
+#[test]
+fn a_saved_panelize_keeps_what_is_left_one_body() {
+    let mut doc = shelf_cabinet(&json!({}));
+    take_off(&mut doc, "F1.b0", &["F1:bottom"], 12, &json!({}));
+    let bodies = doc.bodies();
+    let names: Vec<&str> = bodies.iter().map(|b| b.name.as_str()).collect();
+    assert_eq!(bodies.len(), 3, "{names:?}");
+    let left = bodies
+        .iter()
+        .find(|b| b.uid.to_string() == "F1.b0")
+        .unwrap();
+    assert_eq!(doc.kernel().solids(left.shape).unwrap().len(), 6);
 }

@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MIT
+# How Manufacturing Check's panel looks (mitcad#7292): the steps of
+# tools/ui-manufacturing-check-look-test.sh in one window of a layout, on
+# manufacturing-check.json, each component's check made 2.5 s longer
+# (MITCAD_TEST_JOB_SLEEP_MS). In the light and the dark theme: the panel
+# while the check works; a component with a finding, one without problems and
+# one that asks for a method; the findings of a kind opened and one pointed
+# at; and the limits with their defaults and where they come from. ASCII only.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+color-scheme light
+wait-idle
+
+# --- At work, then done.
+mark
+command inspect.manufacturing_check
+wait-log '^Manufacturing component Cover: 3D Printing: checking$' 60
+screenshot-now '${MITCAD_TEST_WORK}/look-light-working.png'
+wait-log '^Inspect Manufacturing Check: 3 components, 1 problems, 0 warnings, 1 without a method' 60
+wait-idle 60
+wait-log '^Manufacturing finding Bracket/hole_to_bend/1 at ' 20
+expect-widget-property manufacturingResult_C2 text 'Choose a method'
+expect-widget-property manufacturingResult_C3 text 'No problems'
+expect-widget-theme manufacturingCheck light
+screenshot '${MITCAD_TEST_WORK}/look-light-methods.png'
+color-scheme dark
+wait-idle
+sleep 500
+expect-widget-theme manufacturingCheck dark
+screenshot '${MITCAD_TEST_WORK}/look-dark-methods.png'
+
+# --- Findings of a kind opened, one of them pointed at.
+mark
+qt-choice manufacturingMethod_C2 'Milling'
+wait-log '^Manufacturing component Block: Milling: checking$' 60
+screenshot-now '${MITCAD_TEST_WORK}/look-dark-working.png'
+wait-log '^Manufacturing component Block: Milling: 4 problems, 0 warnings$' 60
+wait-idle 60
+wait-log '^Manufacturing kind Block/sharp_corner at ' 20
+mark
+click-logged '^Manufacturing kind Block/sharp_corner at '
+wait-log '^Manufacturing finding Block/sharp_corner/4 at ' 20
+wait-idle
+mark
+hover-logged '^Manufacturing finding Block/sharp_corner/2 at '
+wait-log '^Notice hover highlighted: manufacturing check: ' 20
+screenshot '${MITCAD_TEST_WORK}/look-dark-findings.png'
+color-scheme light
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/look-light-findings.png'
+
+# --- The limits with their defaults and where they come from.
+mark
+button '^Limits of milling$' headingButton_smallest_cutter
+wait-log '^Panel Manufacturing Check section Limits of milling shown$' 10
+wait-log '^Panel Manufacturing Check input smallest_cutter at ' 20
+wait-idle
+reveal-widget input_setups
+expect-log '^Panel Manufacturing Check inputs: none clipped$'
+expect-no-log '^Panel Manufacturing Check inputs clipped: .* placeholder [(]'
+screenshot '${MITCAD_TEST_WORK}/look-light-limits.png'
+color-scheme dark
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/look-dark-limits.png'
+# Folded again: the application remembers an open section, and the other
+# layout's start is to begin as this one did.
+mark
+button '^Limits of milling$' headingButton_smallest_cutter
+wait-log '^Panel Manufacturing Check section Limits of milling folded$' 10
+wait-idle
+
+# --- The limits of sheet metal, Auto (not checked) among them: every
+#     default whole in the panel's narrowest width (mitcad#7516).
+mark
+button '^Limits of sheet metal$' headingButton_hole_to_edge
+wait-log '^Panel Manufacturing Check section Limits of sheet metal shown$' 10
+wait-log '^Panel Manufacturing Check input longest_bend at [0-9]+,[0-9]+$' 20
+wait-idle
+reveal-widget input_longest_bend
+expect-log '^Panel Manufacturing Check inputs: none clipped$'
+expect-no-log '^Panel Manufacturing Check inputs clipped: .* placeholder [(]'
+screenshot '${MITCAD_TEST_WORK}/look-dark-limits-sheet.png'
+mark
+button '^Limits of sheet metal$' headingButton_hole_to_edge
+wait-log '^Panel Manufacturing Check section Limits of sheet metal folded$' 10
+key escape
+wait-log '^Command Manufacturing Check cancelled' 20
+wait-idle 60
+expect-never 'OCCT view event failed|TestDriver: FAIL'

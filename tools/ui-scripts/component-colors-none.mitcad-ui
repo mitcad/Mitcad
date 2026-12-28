@@ -40,8 +40,6 @@ wait-log '^Timeline feature colors: '
 expect-no-log '^Timeline feature colors: .*#[0-9a-f]{6}'
 wait-idle
 expect-setting appearance/componentPalette none
-screenshot-widget modelBrowserTree '${MITCAD_TEST_WORK}/component-colors-none-browser.png'
-screenshot-widget timelineStrip '${MITCAD_TEST_WORK}/component-colors-none-timeline.png'
 
 # 3. Restore Defaults of the Appearance group: Default and its colors again.
 mark

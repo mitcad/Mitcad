@@ -320,6 +320,10 @@ impl<K: Kernel> Resolver for InComponent<'_, '_, K> {
         self.ctx.datum(uid)
     }
 
+    fn joint_origin(&self, uid: FeatureUid) -> bool {
+        self.ctx.is_joint_origin(uid)
+    }
+
     fn shape(&mut self, body: BodyUid) -> Result<K::Shape, String> {
         self.ctx.body_in(self.component, body)
     }

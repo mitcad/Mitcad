@@ -12,6 +12,7 @@
 #include <QFont>
 #include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QLabel>
 #include <QSettings>
 #include <QSignalBlocker>
@@ -21,6 +22,7 @@
 #include <QtLogging>
 
 #include "../framework/NoteRow.hpp"
+#include "../mcp/LogNames.hpp"
 #include "ExperimentalNotice.hpp"
 #include "FlightMath.hpp"
 #include "FlowScene.hpp"
@@ -35,6 +37,9 @@ const QString kKeysSetting = QStringLiteral("testFlight/upArrowRaises");
 constexpr double kHighest = 1000.0;
 constexpr double kFastest = 100.0;
 constexpr double kMostWind = 20.0;
+
+// A key's name as the system writes it.
+QString keyName(Qt::Key key) { return QKeySequence(key).toString(QKeySequence::NativeText); }
 
 // A start value with its unit; a pasted text may have the unit too, after an
 // ordinary or a nonbreaking space.
@@ -130,7 +135,8 @@ FlightDock::FlightDock(QWidget* parent) : QDockWidget(tr("Test Flight"), parent)
     made->setFocusPolicy(Qt::TabFocus);
     return made;
   };
-  m_play = button("testFlightPlay", tr("Play"), tr("Flies on, or pauses the flight (Space)"));
+  //: %1 a key's name, such as Space.
+  m_play = button("testFlightPlay", tr("Play"), tr("Flies on, or pauses the flight (%1)").arg(keyName(Qt::Key_Space)));
   m_play->setMinimumWidth(m_play->fontMetrics().averageCharWidth() * 10);
   m_reset = button("testFlightReset", tr("Reset"), tr("Back to the start"));
   row->addWidget(m_play);
@@ -166,7 +172,9 @@ FlightDock::FlightDock(QWidget* parent) : QDockWidget(tr("Test Flight"), parent)
   for (QLabel* label : {m_speedNow, m_heightNow, m_angleNow, m_throttleNow, m_stalled}) {
     row->addWidget(label);
   }
-  QToolButton* done = button("testFlightClose", tr("Close"), tr("Ends the flight (Esc)"));
+  //: %1 a key's name, such as Esc.
+  QToolButton* done =
+      button("testFlightClose", tr("Close"), tr("Ends the flight (%1)").arg(keyName(Qt::Key_Escape)));
   row->addWidget(done);
   layout->addLayout(row);
 
@@ -287,13 +295,19 @@ void FlightDock::setThrottle(double share) {
   showKeys();
 }
 
+void FlightDock::setGamepad(bool connected, const QString& name) {
+  m_gamepad = connected;
+  m_gamepadName = name;
+  showKeys();
+}
+
 void FlightDock::setMessage(const QString& text) {
   m_message->setText(text);
   m_message->setVisible(!text.isEmpty());
   if (text != m_loggedMessage) {
     m_loggedMessage = text;
     qInfo().noquote() << QStringLiteral("Test flight message: %1")
-                             .arg(text.isEmpty() ? QStringLiteral("none") : simulate::loggedText(text));
+                             .arg(text.isEmpty() ? QStringLiteral("none") : logname::text(simulate::loggedText(text)));
   }
 }
 
@@ -304,8 +318,20 @@ void FlightDock::showKeys() {
   if (!m_throttleNow->isHidden()) {
     keys << tr("W and S: throttle");
   }
-  keys << tr("Space: play or pause") << tr("Esc: close");
-  m_keys->setText(keys.join(QStringLiteral("; ")));
+  //: %1 a key's name, such as Space.
+  keys << tr("%1: play or pause").arg(keyName(Qt::Key_Space));
+  //: %1 a key's name, such as Esc.
+  keys << tr("%1: close").arg(keyName(Qt::Key_Escape));
+  QString text = keys.join(QStringLiteral("; "));
+  if (m_gamepad) {
+    const QStringList sticks{tr("Right stick: nose and roll"),
+                             m_throttleNow->isHidden() ? tr("Left stick: rudder")
+                                                       : tr("Left stick: rudder and throttle"),
+                             tr("Start: play or pause")};
+    text += QLatin1Char('\n') + tr("Gamepad: %1").arg(m_gamepadName.isEmpty() ? tr("Unnamed") : m_gamepadName) +
+            QStringLiteral("; ") + sticks.join(QStringLiteral("; "));
+  }
+  m_keys->setText(text);
 }
 
 bool FlightDock::event(QEvent* event) {

@@ -316,6 +316,7 @@ fn a_drawing_with_an_image_and_a_pdf_underlay_is_exported_in_every_version() {
         assert!(text.contains("\nIMAGEDEF_REACTOR\n"), "{name}");
         assert!(text.contains("\nRASTERVARIABLES\n"), "{name}");
         assert_eq!(text.contains("\nPDFUNDERLAY\n"), has_pdf, "{name}");
+        assert_eq!(text.contains("\nPDFDEFINITION\n"), has_pdf, "{name}");
         // Opened again: the image with its clip and adjustments, the
         // underlay with its page read from its file.
         let mut back = Document::new(MockKernel::default());

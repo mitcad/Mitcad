@@ -319,7 +319,9 @@ on_xy_plane() {
 
 ui_start_display
 
-on_xy_plane Docked
+if ui_layout_part docked; then
+  on_xy_plane Docked
+fi
 on_xy_plane Floating --chrome=floating
 
 echo "=== A model face"

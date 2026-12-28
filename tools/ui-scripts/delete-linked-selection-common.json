@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "common.mitcad of tools/ui-delete-linked-selection-test.sh (mitcad#7409): two sketches, Outline and Holes, and no body, so that it is linked for them."},
+  {"cmd": "sketch.create"},
+  {"cmd": "rename_feature", "uid": "F1", "name": "Outline"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 40], "width": 10, "height": 10},
+  {"cmd": "sketch.create"},
+  {"cmd": "rename_feature", "uid": "F2", "name": "Holes"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [20, 40], "width": 10, "height": 10},
+  {"expect": {"bodies": 0}}
+]

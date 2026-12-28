@@ -6,7 +6,7 @@
 # SHA-256 printed, and, when `cloud-1265/` under MITCAD_MITCAD_REPORTED is
 # there, the reporter's design from the report's archive (archive and
 # design found by their content ids, the design written into the work
-# folder) and each loose design in that folder: the path, found from the
+# folder; a folder without the archive fails): the path, found from the
 # sketch alone, becomes one editable spline on its two end points within
 # the default tolerance, nothing else in the sketch changes, the spline is
 # kept by a save and an open, Undo gives the lines back and Redo the

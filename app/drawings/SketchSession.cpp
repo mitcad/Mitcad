@@ -56,6 +56,9 @@ bool leavesNoStep(const QString& cmd) {
       QStringLiteral("pose_by_move"),
       QStringLiteral("set_assembly_pose"),
       QStringLiteral("reset_assembly_pose"),
+      QStringLiteral("pose_occurrences"),
+      QStringLiteral("undo_pose"),
+      QStringLiteral("redo_pose"),
       QStringLiteral("set_movement_level"),
   };
   return none.contains(cmd);

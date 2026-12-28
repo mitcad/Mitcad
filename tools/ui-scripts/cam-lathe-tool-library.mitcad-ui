@@ -4,16 +4,101 @@
 # folder has one lathe, "Plain lathe", 8 stations, no live tools).
 wait-idle
 
-# 1. Turning (metric) in the Libraries window.
+# 1. Turning (metric) in the CNC Libraries window.
 mark
 command tools.cam_tool_library
-focus-dialog '^Libraries$'
-focus-widget camToolLibraryTree
-type 'Turning'
-wait-log '^CAM tool library shows: library user mitcad-turning-metric, 86 tools$'
+focus-dialog '^CNC Libraries$'
+focus-widget camToolsSearch
+type 'Turning (metric)'
+wait-log '^CNC Tools groups: My library 1 [|] Built-in 0$'
+click-row camToolLibraryTree 0/0/0
+wait-log '^CAM tool library shows: library user mitcad-turning-metric, 84 tools$'
+# Lathe tools and drills together: words that say both.
+wait-log '^CAM tool library columns: Size, Depth of Cut, Stick-Out$'
+
+# The copy is an older one: two default tools it has not and a smallest
+# bore added since, put in when asked. A bar whose overhang the user changed
+# is offered too, but not ticked: it stays, and alone there is nothing to add.
+mark
+button '^Add Default Tools [(]4[)]' camToolLibraryDefaults
+wait-log '^CAM tool library: default tools offered: 4, not ticked as changed: 1$'
+focus-dialog '^Add Default Tools$'
+expect-widget-property camToolLibraryUpdateAccept enabled true
+button '^Add$'
+wait-log '^CAM tool library: Added 2 default tool([(]s[)]|s)[.] Updated 1 default tool([(]s[)])?[.]$'
+focus-dialog '^CNC Libraries$'
+mark
+button '^Add Default Tools [(]1[)]' camToolLibraryDefaults
+wait-log '^CAM tool library: default tools offered: 1, not ticked as changed: 1$'
+focus-dialog '^Add Default Tools$'
+expect-widget-property camToolLibraryUpdateAccept enabled false
+key Escape
+focus-dialog '^CNC Libraries$'
+
+# Grooving, parting and threading tools have their insert drawn too.
+mark
+focus-widget camToolLibrarySearch
+key Ctrl+a
+type 'MGEHL 2525-3'
+focus-widget camToolLibraryTable
+key Home
+expect-widget-property camToolInsertPicture visible true
+focus-widget camToolLibrarySearch
+key Ctrl+a
+type 'Parting blade'
+focus-widget camToolLibraryTable
+key Home
+expect-widget-property camToolInsertPicture visible true
+focus-widget camToolLibrarySearch
+key Ctrl+a
+type 'SNR0016Q16'
+focus-widget camToolLibraryTable
+key Home
+expect-widget-property camToolInsertPicture visible true
+button '.*' camToolLibraryEditTool
+focus-dialog '^Edit Tool$'
+expect-widget-property camToolInsertPicture visible true
+expect-widget-property camToolPicture visible false
+key Escape
+focus-dialog '^CNC Libraries$'
+
+# Boring bars alone: their own names.
+mark
+focus-widget camToolLibrarySearch
+key Ctrl+a
+key Delete
+focus-widget camToolLibraryKind
+type 'Boring'
+wait-log '^CAM tool library columns: Bar Diameter, Depth of Cut, Overhang$'
+focus-widget camToolLibraryKind
+key Home
+wait-log '^CAM tool library columns: Size, Depth of Cut, Stick-Out$'
+
+# A new tool from the code on its holder.
+mark
+button '.*' camToolLibraryNewTool
+focus-dialog '^New Tool$'
+focus-widget camToolShape
+type 'Threading'
+focus-widget camToolCode
+# A parting insert's real width; a blade's code does not say it.
+type 'SP300'
+wait-log '^CAM tool editor: code SP300: Parting tool, width 3[.]1 mm$'
+key Ctrl+a
+type 'SPB26-3'
+wait-log '^CAM tool editor: code SPB26-3: Parting tool, measure the insert.s width$'
+key Ctrl+a
+type 'MGIVL 2520-3'
+wait-log '^CAM tool editor: code MGIVL 2520-3: Grooving tool, width 3 mm, holder size 20 mm, cuts in a bore, smallest bore 25 mm, left hand$'
+expect-widget-property camToolMinBore visible true
+expect-widget-property camToolInsertPicture visible true
+button '^OK$'
+wait-log '^CAM tool library: Added .* to Turning [(]metric[)][.]$'
 
 # 2. A left hand turning tool, its insert on its holder drawn: a copy of it.
+focus-dialog '^CNC Libraries$'
 focus-widget camToolLibrarySearch
+key Ctrl+a
 type 'PCLNL 2525'
 focus-widget camToolLibraryTable
 key Home
@@ -38,7 +123,7 @@ wait-log '^CAM tool library: Changed PCLNL 2525M12 CNMG 120408 \(copy\): now ver
 
 # 4. Into the lathe's crib, at the first station.
 mark
-focus-dialog '^Libraries$'
+focus-dialog '^CNC Libraries$'
 button '.*' camToolLibraryAddToCrib
 popup 'Plain lathe'
 focus-dialog '^Add to Crib$'
@@ -47,7 +132,7 @@ wait-log '^CAM tool library: Added to Plain lathe: T1 '
 
 # 5. A drill too, in a static holder; its own picture.
 mark
-focus-dialog '^Libraries$'
+focus-dialog '^CNC Libraries$'
 focus-widget camToolLibrarySearch
 key Ctrl+a
 type '20 mm U-drill'
@@ -60,5 +145,5 @@ popup 'Plain lathe'
 focus-dialog '^Add to Crib$'
 button '^OK$'
 wait-log '^CAM tool library: Added to Plain lathe: T2 20 mm U-drill 2xD'
-focus-dialog '^Libraries$'
+focus-dialog '^CNC Libraries$'
 key Escape

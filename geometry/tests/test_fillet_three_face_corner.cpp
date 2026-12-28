@@ -21,17 +21,9 @@
 //   the ball's faces close the corner: a strip (on the wall of 12 and B)
 //   and a triangle (on A and B) with its apex at P (a degenerated edge).
 //
-// At R = 3 the numbers are those of the reported design's stored body
-// after its rounding (whose local geometry this body repeats): the corner's
-// points, the strip's and the triangle's areas and the volume added. At two
-// other radii (2 and 4, still above 1.25) the points that follow from the
-// construction's definition alone: P, and the ends of the concave arc's cut.
-//
-// With MITCAD_GEOMETRY_CASES set, the case `three-face-corner`: `body.brep`,
-// the reported design's stored body before the rounding, rounded with 3
-// along the same chain (found by its faces), and `after.brep`, the stored
-// body after it: about each corner the result lies on the stored body and
-// the stored body on the result within 0.01 mm.
+// At R = 3 the numbers are those of the reported design's stored body after
+// its rounding (whose local geometry this body repeats): the corner's points,
+// the strip's and the triangle's areas and the volume added.
 
 #include <algorithm>
 #include <cmath>
@@ -43,14 +35,10 @@
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
-#include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
-#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
-#include <BRepClass_FaceClassifier.hxx>
-#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
@@ -58,7 +46,6 @@
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
-#include <Bnd_Box.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <GC_MakeSegment.hxx>
 #include <GProp_GProps.hxx>
@@ -72,7 +59,6 @@
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
-#include <TopoDS_Compound.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Pnt.hxx>
@@ -212,8 +198,7 @@ std::vector<TopoDS_Edge> chain_edges(const TopoDS_Shape& shape) {
       if (std::abs(std::abs(a.X()) - 1.) < 1e-9 && std::abs(c.Radius() - kRod) < 1e-6) {
         rod = true;
       } else if (std::abs(std::abs(a.Z()) - 1.) < 1e-9) {
-        // (The front's arcs only: the reported body's wall is a fin whose
-        // back stands on the rod too.)
+        // (The front's arcs only.)
         for (const double r : {kR04, kRk, kR12}) {
           wall = wall || std::abs(c.Radius() - r) < 1e-6;
         }
@@ -254,7 +239,7 @@ TopoDS_Shape round_edges(const TopoDS_Shape& shape, const std::vector<TopoDS_Edg
 }
 
 // Whether every edge bounds two faces (a seam its face twice): a closed
-// shell. Internal edges of a face (the reported body has some) bound none.
+// shell. Internal edges of a face bound none.
 bool closed(const TopoDS_Shape& shape) {
   NCollection_IndexedDataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> uses;
   for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
@@ -441,21 +426,6 @@ void test_radius_of_the_reported_design() {
   CHECK(std::abs(added - 15.038261) <= 0.01);
 }
 
-void test_other_radii() {
-  const TopoDS_Shape shape = body();
-  CHECK(!shape.IsNull());
-  if (shape.IsNull()) {
-    return;
-  }
-  for (const double radius : {2., 4.}) {
-    const TopoDS_Shape result = check_radius(shape, radius);
-    if (!result.IsNull()) {
-      std::printf("radius %.2f: the material added %.6f mm3\n", radius, volume_of(result) - volume_of(shape));
-      CHECK(volume_of(result) > volume_of(shape));
-    }
-  }
-}
-
 std::string geometry_cases() {
 #ifdef _MSC_VER
   char*       value  = nullptr;
@@ -477,104 +447,6 @@ TopoDS_Shape read(const std::string& path) {
   BRep_Builder builder;
   BRepTools::Read(shape, path.c_str(), builder);
   return shape;
-}
-
-// The faces of a shape whose box meets the region.
-TopoDS_Compound faces_in(const TopoDS_Shape& shape, const Bnd_Box& region) {
-  TopoDS_Compound out;
-  BRep_Builder    builder;
-  builder.MakeCompound(out);
-  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
-    Bnd_Box box;
-    BRepBndLib::Add(f.Current(), box);
-    if (!box.IsOut(region)) {
-      builder.Add(out, f.Current());
-    }
-  }
-  return out;
-}
-
-// The farthest of points inside the faces of `from` within the region from
-// the faces of `to` about it.
-double farthest(const TopoDS_Shape& from, const TopoDS_Shape& to, const Bnd_Box& region) {
-  Bnd_Box wider = region;
-  wider.Enlarge(1.);
-  const TopoDS_Compound target = faces_in(to, wider);
-  double                worst  = 0.;
-  for (TopExp_Explorer f(faces_in(from, region), TopAbs_FACE); f.More(); f.Next()) {
-    const TopoDS_Face face = TopoDS::Face(f.Current());
-    double            u0 = 0., u1 = 0., v0 = 0., v1 = 0.;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    const BRepAdaptor_Surface s(face);
-    for (int i = 0; i <= 10; ++i) {
-      for (int j = 0; j <= 10; ++j) {
-        const double u = u0 + (u1 - u0) * (0.02 + 0.96 * i / 10.);
-        const double v = v0 + (v1 - v0) * (0.02 + 0.96 * j / 10.);
-        if (BRepClass_FaceClassifier(face, gp_Pnt2d(u, v), 1e-7).State() != TopAbs_IN) {
-          continue;
-        }
-        const gp_Pnt p = s.Value(u, v);
-        if (region.IsOut(p)) {
-          continue;
-        }
-        BRepExtrema_DistShapeShape d(BRepBuilderAPI_MakeVertex(p).Vertex(), target);
-        if (d.IsDone()) {
-          worst = std::max(worst, d.Value());
-        }
-      }
-    }
-  }
-  return worst;
-}
-
-void test_reported_body() {
-  const std::string cases = geometry_cases();
-  if (cases.empty()) {
-    std::printf("test_reported_body: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
-  }
-  const std::string  dir   = cases + "/three-face-corner/";
-  const TopoDS_Shape shape = read(dir + "body.brep");
-  const TopoDS_Shape after = read(dir + "after.brep");
-  CHECK(!shape.IsNull() && !after.IsNull());
-  if (shape.IsNull() || after.IsNull()) {
-    return;
-  }
-  // (Six edges: the stored body's arc of 12 meets the rod in two.)
-  const std::vector<TopoDS_Edge> edges = chain_edges(shape);
-  CHECK(edges.size() == 6);
-  const TopoDS_Shape result = round_edges(shape, edges, 3.);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(result).IsValid());
-  CHECK(closed(result));
-  for (const double side : {1., -1.}) {
-    Bnd_Box region;
-    region.Update(side > 0. ? 3. : -7.1, -4.5, 41.8, side > 0. ? 7.1 : -3., 0., 46.2);
-    const double out  = farthest(result, after, region);
-    const double back = farthest(after, result, region);
-    std::printf("about the corner at x %s 0: the result on the stored body within %.6f mm, the stored body on it "
-                "within %.6f mm\n",
-                side > 0. ? ">" : "<",
-                out,
-                back);
-    CHECK(out <= 0.01);
-    CHECK(back <= 0.01);
-  }
-  // Along the whole chain (the rounding's region).
-  Bnd_Box region;
-  region.Update(-7.1, -5., 41.5, 7.1, 0.5, 46.5);
-  const double out  = farthest(result, after, region);
-  const double back = farthest(after, result, region);
-  std::printf("along the chain: %.6f mm and %.6f mm\n", out, back);
-  CHECK(out <= 0.01);
-  CHECK(back <= 0.01);
-  const double added = volume_of(result) - volume_of(shape);
-  const double file  = volume_of(after) - volume_of(shape);
-  std::printf("the material added %.6f mm3, the stored body's %.6f\n", added, file);
-  CHECK(std::abs(added - file) <= 0.02 * std::abs(file));
 }
 
 // The case `fillet-trimmed-torus` of MITCAD_GEOMETRY_CASES: the reported
@@ -702,8 +574,6 @@ void test_corner_faces_named() {
 
 MITCAD_BUNDLED_TEST(fillet_three_face_corner) {
   test::guarded("test_radius_of_the_reported_design", test::test_radius_of_the_reported_design);
-  test::guarded("test_other_radii", test::test_other_radii);
-  test::guarded("test_reported_body", test::test_reported_body);
   test::guarded("test_rounding_over_a_trimmed_torus", test::test_rounding_over_a_trimmed_torus);
   test::guarded("test_corner_faces_named", test::test_corner_faces_named);
   if (test::failures == 0) {

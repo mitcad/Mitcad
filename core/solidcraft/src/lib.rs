@@ -4,7 +4,7 @@
 //! (`document.json`) and its blobs (STEP text and meshes). No geometry.
 //!
 //! A design of any format is first upgraded to one format, [`PINNED`]
-//! (63, the format of SolidCraft's release 0.45.0), by SolidCraft's own
+//! (102, the format of SolidCraft's release 0.73.0), by SolidCraft's own
 //! upgrade steps (`third_party/solidcraft/format.rs`), so that the import
 //! maps a single version. A design a newer build saved (a format past it,
 //! or changes this reader does not know) is read as far as this reader
@@ -30,6 +30,14 @@ pub mod sketch;
 
 #[path = "../../../third_party/solidcraft/format.rs"]
 pub mod format;
+
+/// The upgrade steps of formats 64 to 102, SolidCraft's own
+/// (`third_party/solidcraft`, mitcad#7141).
+#[path = "../../../third_party/solidcraft/steps.rs"]
+mod steps;
+
+#[path = "../../../third_party/solidcraft/sheet_edge_names.rs"]
+mod sheet_edge_names;
 
 // SolidCraft's plastic rule library (mitcad#459).
 #[path = "../../../third_party/solidcraft/plastic.rs"]
@@ -66,11 +74,11 @@ pub struct SolidcraftFile {
     pub left_out: Vec<String>,
 }
 
-/// The top-level sections of a design SolidCraft 0.45.0 (format
+/// The top-level sections of a design SolidCraft 0.73.0 (format
 /// [`PINNED`]) writes (`crates/doc/src/document.rs`, `Document`), and the
 /// blobs its container adds: a newer design's other sections are named in
 /// [`SolidcraftFile::left_out`].
-pub const KNOWN_SECTIONS: [&str; 45] = [
+pub const KNOWN_SECTIONS: [&str; 80] = [
     "render",
     "format",
     "format_pending",
@@ -117,6 +125,42 @@ pub const KNOWN_SECTIONS: [&str; 45] = [
     "points_blob",
     "hdr_blob",
     "texture_blob",
+    // Formats 64 to 102.
+    "drawing_parts",
+    "linked_bodies_left_out",
+    "collision_shapes",
+    "home_view",
+    "saved_sections",
+    "plane_extents",
+    "edgeless_bodies",
+    "welds",
+    "view_frame",
+    "certify_geometry",
+    "plugin_screens",
+    "named_selections",
+    "gears",
+    "cable_routes",
+    "deleted_feature_names",
+    "annotations",
+    "kernel",
+    "triangle_edge_bodies",
+    "markup_images",
+    "bend_notes",
+    "weld_execution_class",
+    "plugin_data_omissions",
+    "file_materials",
+    "first_box_picks",
+    "user_parameter_groups",
+    "massless_bodies",
+    "weld_sequence",
+    "weld_symbol_look",
+    "weld_bodies",
+    "weld_standard",
+    "design_notes",
+    "pieces_named_before",
+    "joins_saved_as_one",
+    "hidden_sketch_copies",
+    "kept_faces",
 ];
 
 /// The largest file read (SolidCraft's own cap on an expanded part).
@@ -190,11 +234,7 @@ impl SolidcraftFile {
             Some(_) => return Err("damaged design: `format_pending` is not a list".to_owned()),
         };
         let newer = format::newer(version, pending.as_deref());
-        let mut upgrades = format::upgrade(&mut v, version, pending.as_deref())?;
-        if version < SIGNED_THROUGH_ALL {
-            through_all_side_by_direction(&mut v);
-            upgrades.push("through-all-side-by-direction".to_owned());
-        }
+        let upgrades = format::upgrade(&mut v, version, pending.as_deref())?;
         let mut left_out = Vec::new();
         if newer.is_some() {
             read_around(&mut v, &mut left_out);
@@ -212,31 +252,6 @@ impl SolidcraftFile {
             newer,
             left_out,
         })
-    }
-}
-
-/// The first format whose Through All takes the side of a negative saved
-/// distance (SolidCraft 0.40.0-rc.4).
-pub const SIGNED_THROUGH_ALL: u32 = 52;
-
-/// Designs of formats before [`SIGNED_THROUGH_ALL`] were built with Through
-/// All on the side Direction names, whatever the sign of the saved
-/// distance: every Through All extrude (not one to an object) gets
-/// `through_all_by_direction`, so it keeps that side (mitcad#4458). This is
-/// SolidCraft's own format 76 step (`through-all-side-by-direction`), past
-/// [`PINNED`], run here for the older designs it marks.
-pub fn through_all_side_by_direction(v: &mut Value) {
-    let features = v.get_mut("features").and_then(Value::as_array_mut);
-    for feature in features.into_iter().flatten() {
-        if feature.get("type").and_then(Value::as_str) != Some("extrude") {
-            continue;
-        }
-        if let Some(extent) = feature.get_mut("extent").and_then(Value::as_object_mut)
-            && extent.get("through_all").and_then(Value::as_bool) == Some(true)
-            && extent.get("to").is_none_or(Value::is_null)
-        {
-            extent.insert("through_all_by_direction".into(), Value::Bool(true));
-        }
     }
 }
 
@@ -499,3 +514,6 @@ pub fn looks_like_design(bytes: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod step_tests;

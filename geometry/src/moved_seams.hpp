@@ -116,6 +116,21 @@ CorneredSeams seams_at_corners(const Shape& body, const std::vector<int>& faces)
 // was done with each face.
 ShapePtr seams_moved_off_corners(const Shape& body, const std::vector<int>& faces, std::string* trace = nullptr);
 
+// (mitcad#6955) A copy of `body` whose faces of `faces` have their seam
+// moved, as seams_moved_off_corners moves it, but off every edge they share
+// with another face of `beside` (the two faces beside the edges a fillet or
+// chamfer dresses) too: to the middle of the widest range between two
+// neighbouring corners of their outline that no such edge reaches. Two round
+// extrusions from one sketch of two crossing circles, one on the other: each
+// side is merged from the pieces of its circle, and the merge puts the
+// side's seam on the line between two pieces, which ends where the circles
+// cross, at the end of the concave arc between the two. Moved so, the lower
+// side's seam lies under the overhang and the upper side's away from the
+// arc, where a side extruded from a whole circle may have it. The faces keep
+// their numbers and names. Null where none could be rebuilt.
+ShapePtr seams_moved_off_edges_beside(const Shape& body, const std::vector<int>& faces,
+                                      const std::vector<int>& beside, std::string* trace = nullptr);
+
 // (mitcad#5417) A copy of `body` whose faces lie on a surface round an axis
 // (as above) across the line where the surface closes on itself without
 // going round the axis (a cap cut out of a cone over the cone's seam line:

@@ -12,36 +12,15 @@
 //! the ctest `tools.testrun`), else `ctest` and `cmake` on the PATH.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
+
+use crate::tree::{bracket, program, scratch};
 
 /// The stdout lines of the failing test, and every how many of them it
 /// writes a line on stderr.
 const LINES: usize = 4000;
 const EVERY: usize = 300;
-
-fn program(variable: &str, default: &str) -> String {
-    std::env::var(variable)
-        .ok()
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| default.to_owned())
-}
-
-/// A path as a CMake bracket argument.
-fn bracket(path: &Path) -> String {
-    format!("[==[{}]==]", path.display())
-}
-
-/// The scratch folder of a test, empty.
-fn scratch(test: &str) -> PathBuf {
-    let root =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{test}-{}", std::process::id()));
-    if root.exists() {
-        fs::remove_dir_all(&root).unwrap();
-    }
-    fs::create_dir_all(root.join("build")).unwrap();
-    root
-}
 
 /// The build tree: the scripts of the two tests and ctest's test file.
 fn build_tree(root: &Path, cmake: &str) {
@@ -74,7 +53,7 @@ fn build_tree(root: &Path, cmake: &str) {
 
 #[test]
 fn every_line_of_a_long_failing_output_is_kept() {
-    let root = scratch("every_line_of_a_long_failing_output_is_kept");
+    let root = scratch("every_line_of_a_long_failing_output_is_kept", &["build"]);
     let ctest = program("MITCAD_TESTRUN_CTEST", "ctest");
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     build_tree(&root, &cmake);

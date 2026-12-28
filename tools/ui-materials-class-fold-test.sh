@@ -10,8 +10,7 @@
 # This design's FDM Plastics folded by its arrow, kept folded across a
 # refresh, opened by a search with its matches and folded again when the
 # search is cleared, then opened by its arrow) on a design mitcad-cli makes
-# from tools/ui-scripts/materials-class-fold.json. The pictures stay in
-# build/ui-materials-class-fold-pictures (UI_PICTURES).
+# from tools/ui-scripts/materials-class-fold.json.
 # Usage: tools/ui-materials-class-fold-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -20,8 +19,6 @@ CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 ROOT=$(cd "$here/.." && pwd)
 mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-materials-class-fold.XXXXXX")
-PICTURES=${UI_PICTURES:-$ROOT/build/ui-materials-class-fold-pictures}
-mkdir -p "$PICTURES"
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 "$CLI" run "$here/ui-scripts/materials-class-fold.json" --save "$WORK/fold.mitcad" > "$WORK/setup.log" 2>&1 || {
   cat "$WORK/setup.log" >&2
@@ -29,9 +26,8 @@ trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 }
 # The user's library in the test's own folder: no materials of the user's.
 export MITCAD_PRINT_LIBRARY_DIR=$WORK/print-library
-export MITCAD_TEST_WORK=$PICTURES
 ui_start_display
-MITCAD_TEST_INPUT=$here/ui-scripts/materials-class-fold.mitcad-ui MITCAD_TEST_STEP_MS=70 \
+MITCAD_TEST_INPUT=$here/ui-scripts/materials-class-fold.mitcad-ui \
   ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$WORK/fold.mitcad"
 for _ in $(seq 1 900); do
   kill -0 "$UI_RUNNER" 2>/dev/null || break
@@ -41,4 +37,4 @@ kill -0 "$UI_RUNNER" 2>/dev/null && { ui_fail "materials class fold driver timed
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 UI_RUNNER=""
 ui_expect_log 'TestDriver: done' "FDM Plastics folded and opened by its arrow, kept across a refresh and a search"
-echo "PASS: materials class fold (pictures in $PICTURES)"
+ui_finish "materials class fold"

@@ -4,8 +4,8 @@
 # names as the menus show them (Open…, Import…), not names of the page's
 # own; Open Project… is its command's name; New Design keeps the page's
 # name. Each tile's dim line stays the page's. Run with MITCAD_START_PAGE=1
-# by tools/ui-start-page-test.sh, once with --chrome=floating and once with
-# --chrome=docked.
+# by tools/ui-start-page-test.sh with --chrome=floating; Docked,
+# start-page-off.mitcad-ui reads the same tiles.
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
 wait-idle

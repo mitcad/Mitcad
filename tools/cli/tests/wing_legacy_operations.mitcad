@@ -1,0 +1,701 @@
+{
+  "format": "mitcad",
+  "version": 2,
+  "units": {
+    "length": "mm",
+    "angle": "deg"
+  },
+  "parameters": [
+    {
+      "name": "d1",
+      "expression": "100 mm",
+      "unit": "mm",
+      "value": 100.0,
+      "comment": "Wing1 span",
+      "owner": "F1"
+    },
+    {
+      "name": "d2",
+      "expression": "100 mm",
+      "unit": "mm",
+      "value": 100.0,
+      "comment": "Wing1 root_chord",
+      "owner": "F1"
+    },
+    {
+      "name": "d3",
+      "expression": "0",
+      "unit": "",
+      "value": 0.0,
+      "comment": "Wing1 camber_ratio",
+      "owner": "F1"
+    },
+    {
+      "name": "d4",
+      "expression": "0",
+      "unit": "",
+      "value": 0.0,
+      "comment": "Wing1 camber_position_ratio",
+      "owner": "F1"
+    },
+    {
+      "name": "d5",
+      "expression": "0.12",
+      "unit": "",
+      "value": 0.12,
+      "comment": "Wing1 thickness_ratio",
+      "owner": "F1"
+    },
+    {
+      "name": "d6",
+      "expression": "100 mm",
+      "unit": "mm",
+      "value": 100.0,
+      "comment": "Extrude1 distance",
+      "owner": "F2"
+    },
+    {
+      "name": "d7",
+      "expression": "-100 mm",
+      "unit": "mm",
+      "value": -100.0,
+      "comment": "Wing2 span",
+      "owner": "F3"
+    },
+    {
+      "name": "d8",
+      "expression": "100 mm",
+      "unit": "mm",
+      "value": 100.0,
+      "comment": "Wing2 root_chord",
+      "owner": "F3"
+    },
+    {
+      "name": "d9",
+      "expression": "0",
+      "unit": "",
+      "value": 0.0,
+      "comment": "Wing2 camber_ratio",
+      "owner": "F3"
+    },
+    {
+      "name": "d10",
+      "expression": "0",
+      "unit": "",
+      "value": 0.0,
+      "comment": "Wing2 camber_position_ratio",
+      "owner": "F3"
+    },
+    {
+      "name": "d11",
+      "expression": "0.12",
+      "unit": "",
+      "value": 0.12,
+      "comment": "Wing2 thickness_ratio",
+      "owner": "F3"
+    },
+    {
+      "name": "d12",
+      "expression": "150 mm",
+      "unit": "mm",
+      "value": 150.0,
+      "comment": "Box1 length",
+      "owner": "F4"
+    },
+    {
+      "name": "d13",
+      "expression": "40 mm",
+      "unit": "mm",
+      "value": 40.0,
+      "comment": "Box1 width",
+      "owner": "F4"
+    },
+    {
+      "name": "d14",
+      "expression": "50 mm",
+      "unit": "mm",
+      "value": 50.0,
+      "comment": "Box1 height",
+      "owner": "F4"
+    },
+    {
+      "name": "d15",
+      "expression": "100 mm",
+      "unit": "mm",
+      "value": 100.0,
+      "comment": "Wing3 span",
+      "owner": "F5"
+    },
+    {
+      "name": "d16",
+      "expression": "100 mm",
+      "unit": "mm",
+      "value": 100.0,
+      "comment": "Wing3 root_chord",
+      "owner": "F5"
+    },
+    {
+      "name": "d17",
+      "expression": "0",
+      "unit": "",
+      "value": 0.0,
+      "comment": "Wing3 camber_ratio",
+      "owner": "F5"
+    },
+    {
+      "name": "d18",
+      "expression": "0",
+      "unit": "",
+      "value": 0.0,
+      "comment": "Wing3 camber_position_ratio",
+      "owner": "F5"
+    },
+    {
+      "name": "d19",
+      "expression": "0.12",
+      "unit": "",
+      "value": 0.12,
+      "comment": "Wing3 thickness_ratio",
+      "owner": "F5"
+    },
+    {
+      "name": "d20",
+      "expression": "150 mm",
+      "unit": "mm",
+      "value": 150.0,
+      "comment": "Box2 length",
+      "owner": "F6"
+    },
+    {
+      "name": "d21",
+      "expression": "40 mm",
+      "unit": "mm",
+      "value": 40.0,
+      "comment": "Box2 width",
+      "owner": "F6"
+    },
+    {
+      "name": "d22",
+      "expression": "50 mm",
+      "unit": "mm",
+      "value": 50.0,
+      "comment": "Box2 height",
+      "owner": "F6"
+    },
+    {
+      "name": "d23",
+      "expression": "100 mm",
+      "unit": "mm",
+      "value": 100.0,
+      "comment": "Wing4 span",
+      "owner": "F7"
+    },
+    {
+      "name": "d24",
+      "expression": "100 mm",
+      "unit": "mm",
+      "value": 100.0,
+      "comment": "Wing4 root_chord",
+      "owner": "F7"
+    },
+    {
+      "name": "d25",
+      "expression": "0",
+      "unit": "",
+      "value": 0.0,
+      "comment": "Wing4 camber_ratio",
+      "owner": "F7"
+    },
+    {
+      "name": "d26",
+      "expression": "0",
+      "unit": "",
+      "value": 0.0,
+      "comment": "Wing4 camber_position_ratio",
+      "owner": "F7"
+    },
+    {
+      "name": "d27",
+      "expression": "0.12",
+      "unit": "",
+      "value": 0.12,
+      "comment": "Wing4 thickness_ratio",
+      "owner": "F7"
+    },
+    {
+      "name": "d28",
+      "expression": "150 mm",
+      "unit": "mm",
+      "value": 150.0,
+      "comment": "Box3 length",
+      "owner": "F8"
+    },
+    {
+      "name": "d29",
+      "expression": "40 mm",
+      "unit": "mm",
+      "value": 40.0,
+      "comment": "Box3 width",
+      "owner": "F8"
+    },
+    {
+      "name": "d30",
+      "expression": "50 mm",
+      "unit": "mm",
+      "value": 50.0,
+      "comment": "Box3 height",
+      "owner": "F8"
+    },
+    {
+      "name": "d31",
+      "expression": "100 mm",
+      "unit": "mm",
+      "value": 100.0,
+      "comment": "Wing5 span",
+      "owner": "F9"
+    },
+    {
+      "name": "d32",
+      "expression": "100 mm",
+      "unit": "mm",
+      "value": 100.0,
+      "comment": "Wing5 root_chord",
+      "owner": "F9"
+    },
+    {
+      "name": "d33",
+      "expression": "0",
+      "unit": "",
+      "value": 0.0,
+      "comment": "Wing5 camber_ratio",
+      "owner": "F9"
+    },
+    {
+      "name": "d34",
+      "expression": "0",
+      "unit": "",
+      "value": 0.0,
+      "comment": "Wing5 camber_position_ratio",
+      "owner": "F9"
+    },
+    {
+      "name": "d35",
+      "expression": "0.12",
+      "unit": "",
+      "value": 0.12,
+      "comment": "Wing5 thickness_ratio",
+      "owner": "F9"
+    },
+    {
+      "name": "d36",
+      "expression": "300 mm",
+      "unit": "mm",
+      "value": 300.0,
+      "comment": "Wing6 span",
+      "owner": "F10"
+    },
+    {
+      "name": "d37",
+      "expression": "100 mm",
+      "unit": "mm",
+      "value": 100.0,
+      "comment": "Wing6 root_chord",
+      "owner": "F10"
+    },
+    {
+      "name": "d38",
+      "expression": "60 mm",
+      "unit": "mm",
+      "value": 60.0,
+      "comment": "Wing6 tip_chord",
+      "owner": "F10"
+    },
+    {
+      "name": "d39",
+      "expression": "10 deg",
+      "unit": "deg",
+      "value": 0.17453292519943295,
+      "comment": "Wing6 twist_angle",
+      "owner": "F10"
+    },
+    {
+      "name": "d40",
+      "expression": "0.4",
+      "unit": "",
+      "value": 0.4,
+      "comment": "Wing6 twist_axis_ratio",
+      "owner": "F10"
+    },
+    {
+      "name": "d41",
+      "expression": "0.04",
+      "unit": "",
+      "value": 0.04,
+      "comment": "Wing6 camber_ratio",
+      "owner": "F10"
+    },
+    {
+      "name": "d42",
+      "expression": "0.4",
+      "unit": "",
+      "value": 0.4,
+      "comment": "Wing6 camber_position_ratio",
+      "owner": "F10"
+    },
+    {
+      "name": "d43",
+      "expression": "0.15",
+      "unit": "",
+      "value": 0.15,
+      "comment": "Wing6 thickness_ratio",
+      "owner": "F10"
+    },
+    {
+      "name": "d44",
+      "expression": "200 mm",
+      "unit": "mm",
+      "value": 200.0,
+      "comment": "Wing6 offset",
+      "owner": "F10"
+    },
+    {
+      "name": "d45",
+      "expression": "300 mm",
+      "unit": "mm",
+      "value": 300.0,
+      "comment": "Wing7 span",
+      "owner": "F11"
+    },
+    {
+      "name": "d46",
+      "expression": "100 mm",
+      "unit": "mm",
+      "value": 100.0,
+      "comment": "Wing7 root_chord",
+      "owner": "F11"
+    },
+    {
+      "name": "d47",
+      "expression": "60 mm",
+      "unit": "mm",
+      "value": 60.0,
+      "comment": "Wing7 tip_chord",
+      "owner": "F11"
+    },
+    {
+      "name": "d48",
+      "expression": "10 deg",
+      "unit": "deg",
+      "value": 0.17453292519943295,
+      "comment": "Wing7 twist_angle",
+      "owner": "F11"
+    },
+    {
+      "name": "d49",
+      "expression": "0.4",
+      "unit": "",
+      "value": 0.4,
+      "comment": "Wing7 twist_axis_ratio",
+      "owner": "F11"
+    },
+    {
+      "name": "d50",
+      "expression": "0.04",
+      "unit": "",
+      "value": 0.04,
+      "comment": "Wing7 camber_ratio",
+      "owner": "F11"
+    },
+    {
+      "name": "d51",
+      "expression": "0.4",
+      "unit": "",
+      "value": 0.4,
+      "comment": "Wing7 camber_position_ratio",
+      "owner": "F11"
+    },
+    {
+      "name": "d52",
+      "expression": "0.15",
+      "unit": "",
+      "value": 0.15,
+      "comment": "Wing7 thickness_ratio",
+      "owner": "F11"
+    },
+    {
+      "name": "d53",
+      "expression": "1.5 mm",
+      "unit": "mm",
+      "value": 1.5,
+      "comment": "Wing7 thickness",
+      "owner": "F11"
+    },
+    {
+      "name": "d54",
+      "expression": "600 mm",
+      "unit": "mm",
+      "value": 600.0,
+      "comment": "Wing7 offset",
+      "owner": "F11"
+    }
+  ],
+  "features": [
+    {
+      "uid": "F1",
+      "name": "Wing1",
+      "type": "wing",
+      "plane": "xy",
+      "center": [
+        0.0,
+        0.0
+      ],
+      "span": "d1",
+      "root_chord": "d2",
+      "root_profile": {
+        "type": "naca_four_digit",
+        "camber_ratio": "d3",
+        "camber_position_ratio": "d4",
+        "thickness_ratio": "d5"
+      },
+      "operation": "new_body"
+    },
+    {
+      "uid": "F2",
+      "name": "Extrude1",
+      "type": "extrude",
+      "extent": {
+        "type": "distance",
+        "distance": "d6"
+      },
+      "operation": "new_body",
+      "profile_face": {
+        "body": "F1.b0",
+        "face": "F1:root"
+      }
+    },
+    {
+      "uid": "F3",
+      "name": "Wing2",
+      "type": "wing",
+      "plane": "xy",
+      "center": [
+        0.0,
+        0.0
+      ],
+      "span": "d7",
+      "root_chord": "d8",
+      "root_profile": {
+        "type": "naca_four_digit",
+        "camber_ratio": "d9",
+        "camber_position_ratio": "d10",
+        "thickness_ratio": "d11"
+      },
+      "operation": "new_body"
+    },
+    {
+      "uid": "F4",
+      "name": "Box1",
+      "type": "box",
+      "plane": "xy",
+      "corner": [
+        450.0,
+        -20.0
+      ],
+      "length": "d12",
+      "width": "d13",
+      "height": "d14",
+      "operation": "new_body"
+    },
+    {
+      "uid": "F5",
+      "name": "Wing3",
+      "type": "wing",
+      "plane": "xy",
+      "center": [
+        500.0,
+        0.0
+      ],
+      "span": "d15",
+      "root_chord": "d16",
+      "root_profile": {
+        "type": "naca_four_digit",
+        "camber_ratio": "d17",
+        "camber_position_ratio": "d18",
+        "thickness_ratio": "d19"
+      },
+      "operation": "join",
+      "participants": [
+        "F4.b0"
+      ]
+    },
+    {
+      "uid": "F6",
+      "name": "Box2",
+      "type": "box",
+      "plane": "xy",
+      "corner": [
+        750.0,
+        -20.0
+      ],
+      "length": "d20",
+      "width": "d21",
+      "height": "d22",
+      "operation": "new_body"
+    },
+    {
+      "uid": "F7",
+      "name": "Wing4",
+      "type": "wing",
+      "plane": "xy",
+      "center": [
+        800.0,
+        0.0
+      ],
+      "span": "d23",
+      "root_chord": "d24",
+      "root_profile": {
+        "type": "naca_four_digit",
+        "camber_ratio": "d25",
+        "camber_position_ratio": "d26",
+        "thickness_ratio": "d27"
+      },
+      "operation": "cut",
+      "participants": [
+        "F6.b0"
+      ]
+    },
+    {
+      "uid": "F8",
+      "name": "Box3",
+      "type": "box",
+      "plane": "xy",
+      "corner": [
+        1050.0,
+        -20.0
+      ],
+      "length": "d28",
+      "width": "d29",
+      "height": "d30",
+      "operation": "new_body"
+    },
+    {
+      "uid": "F9",
+      "name": "Wing5",
+      "type": "wing",
+      "plane": "xy",
+      "center": [
+        1100.0,
+        0.0
+      ],
+      "span": "d31",
+      "root_chord": "d32",
+      "root_profile": {
+        "type": "naca_four_digit",
+        "camber_ratio": "d33",
+        "camber_position_ratio": "d34",
+        "thickness_ratio": "d35"
+      },
+      "operation": "intersect",
+      "participants": [
+        "F8.b0"
+      ]
+    },
+    {
+      "uid": "F10",
+      "name": "Wing6",
+      "type": "wing",
+      "center": [
+        0.0,
+        0.0
+      ],
+      "span": "d36",
+      "root_chord": "d37",
+      "tip_chord": "d38",
+      "twist_angle": "d39",
+      "twist_axis_ratio": "d40",
+      "root_profile": {
+        "type": "naca_four_digit",
+        "camber_ratio": "d41",
+        "camber_position_ratio": "d42",
+        "thickness_ratio": "d43"
+      },
+      "trailing_edge": {
+        "type": "sharp"
+      },
+      "operation": "new_body",
+      "at": {
+        "axis": "z",
+        "offset": "d44"
+      }
+    },
+    {
+      "uid": "F11",
+      "name": "Wing7",
+      "type": "wing",
+      "center": [
+        0.0,
+        0.0
+      ],
+      "span": "d45",
+      "root_chord": "d46",
+      "tip_chord": "d47",
+      "twist_angle": "d48",
+      "twist_axis_ratio": "d49",
+      "root_profile": {
+        "type": "naca_four_digit",
+        "camber_ratio": "d50",
+        "camber_position_ratio": "d51",
+        "thickness_ratio": "d52"
+      },
+      "trailing_edge": {
+        "type": "custom",
+        "thickness": "d53"
+      },
+      "operation": "new_body",
+      "at": {
+        "axis": "z",
+        "offset": "d54"
+      }
+    }
+  ],
+  "bodies": [
+    {
+      "uid": "F1.b0",
+      "name": "Body1"
+    },
+    {
+      "uid": "F2.b0",
+      "name": "Body2"
+    },
+    {
+      "uid": "F3.b0",
+      "name": "Body3"
+    },
+    {
+      "uid": "F4.b0",
+      "name": "Body4"
+    },
+    {
+      "uid": "F6.b0",
+      "name": "Body5"
+    },
+    {
+      "uid": "F8.b0",
+      "name": "Body6"
+    },
+    {
+      "uid": "F10.b0",
+      "name": "Body7"
+    },
+    {
+      "uid": "F11.b0",
+      "name": "Body8"
+    }
+  ],
+  "preview": {
+    "format": "png",
+    "width": 256,
+    "height": 192,
+    "data": "iVBORw0KGgoAAAANSUhEUgAAAQAAAADACAIAAABkjyoxAAALBElEQVR4nO3d3W9T5x0H8N+BSJ0gbQIXsaVVENuptCHFUXcx9aJISRw77V7+ASjVCAG09WprRTtguxjrXi6mSZumbqXABKW3K1I3EjuO08EtWm2kamtjJ2Mk9QFWQka0dmqb/Z7nsR0HepG1i0/s7/ejgzmJuHDC+fr3vJ7j/fuD/wgRqk1CBIwBIGgMAEFrWxYiXG3CBBCwNmECCBj7AASNASBoDABBYwAIGgNA0DgPQNBYAQgaJ8IIGisAQWMACBoDQNC4FoigsQIQNKx5gItj6T9dTH/tyVRPT+yRnpgQPMQKoBn41a9fene6KAQPMQBDQ0P6qhkQggc2EWZ/2FAolBhKZCey7P8TVgV48omU+cszGRAi1FEgzx6mTyyEDXQYVC//LhYBwgyA7/v6Gurq4kAQIe4HuOH7oVCXnmgA2A0GB1cBKv1g8dgEIkFeC+QGgqanp3s4JQwMdy2QZ1/fnS4JAYPcEeaZq19/7t7eXvMl+wHAECtAIV+wMwGmBkxzIAgbbBPItoA8jyOh4PBGgYaTtfNKE4iA4d4XyKueXBzPPFGXCoLSJrBsArgqDhzylkjPTodxQQQ00AAUCoXqqceBIGSIAdCpX9cB8OySOCFgiBNhj8Ri82XfzIV5Egq7BRHFnhgXRCDCXAtU+5ErQ0E2AFEhPMCd4Oo4aG88LoRq07L9PEQ7yuWyS4BLgU4FBP6WeARygFYAtynM8YRwgY4CuRNXAnrjXBCBCzIAtf5upRFk/hobzwjhAb85bqX5wwURsHh36MotUlgBMKEHwDWC2A+GtSn4gahADrMvLG/+sgmoTAUE/q54NPwA3Q/QE4tVR0Ld9mBjLJ0ZTnFjABbQJtDwcLJ969ZzZ89W6gD7wai8hcUlQTVdLI2PZ/RVbAAebN/6zHcOCyGBDoBTH4Nf/uLnQkgYgAoNQLFYGk4NCSFhAAgaJ8IIGgNA0NqWMScCiCxWAIIGfGMskfH0xHjarIF75tuHY9wTDIkVwPjNS78TgoQeAJ0AdivhtBoI4YFuAondHDyUHKqthyM0m4JfkBrcMZxK2F+C2RVZLBYDfz88Gn+wD2D09va6tUCEBvf5APXcjjD+KgBBPiRvNXeTUJVOT6SSXAyHhU0gd6t0jzdIxIQeAM5/gUMPgLlJlntWUlcXpwIAsQlkmCdlhLknGBEDINUbA5k/RQ6GgmEAHHP1h0KhYokBwII+D7Bs75AVj8c9G4BlzgaAgR8Fiq6MAnWFutLsB4PRiTDoj7xYNCKVuTAvFAqbb3GPHBL2Ae7FbgAUBsDyKi+mH1ycEYLBADh8UgYoBsDQgSA7E2Be0hn2g4EwANXlQPbq55I4NNwPYEZC/Rs3678zXSrVD49SC2MFWOFV+8El9oNhMACreewHY0F9Rlj9IVJ2j0uqLokz/eDA3xWPhhysAIZfLqfTaXf1sx8MZfOR548KNu3vep5XUPm8jgVpCEraCY5Ft2/bJtTqvFvvLwpZmYlsOpN156lkIjmUEGp16HeGq6dXfDQazWSyXA6Ew7vJCnCfUmlGX6N2oSi1NgaAoHEUiKAxAIa2ebQH7Fo+BIW3RjSKxZIGICNZHRI9fGhUCAYrwCo6/nPkhaMsBTgYAMMN+SdTKXd7rN++fJIZAMEArAiFQqnUcGp4WGwGtFEk1Oq4H2CF7/vhcFhjsO/pp82yCGH/qPWxAqzwzZpQXvNYoJ8RVn/YbsCqq982gZZ5tPbBCrCikC/4Zd+dx/v6hAAwAKukLSEYnAhbRXvAfrl87uxZNxbEX07LYwWoGEoMip0K6LONn/T4uBAABuBe2vrXYVAXg4nspFBL4zzAKm4qQKqd4GU2glodK8Aqvu8LIWEAVkSjEe0B80MfCgOwYiiR0Apw7uy5Wh0ocXNwq2MAVmgFOHTQbAbQISCdDdBuANeEtjzPv3VHqI5e9BPZld1hP/vpi0KtC/0ZYfeLRroPjR4ozcy8fPKU+Zq/n5bm+TcXhAgV5wEIGjvBDfL9o8dPvnJKW1ZCGwlvjdg42rEulU7pWNPB0QNCGwMrQCPoZ79UH0GpMWAp2DgYgPWVzU5q4+ejjz7R82Qy6ZYYmQycZAY2BAZgfU1kJx/fvXvP3r16nslk+uLx2lJTzUCWq02Dtvm5Iy8IrRu9xK9ZHR2d8/Nz4nnmxhNh4+7S0tWrVz3ehjpQ3BG27pKpVCGfd+uL3IlWAHsPopS7+Qr/CwLEeYBGMBlwj2ByzyMrl7UI9FX7A4ODQkHx3rvBmeB1dPTYcf2w1wCI3WygGXjggS9cu/b3e/6ZDoxGImwIBUADcFto3czM6KDnac1A3DZ79DuZdFqTsGPHTj3XJGgXWU8uX7oUjURGR0eEGoujQOtLP9d/8uKJrVu26HWvjSCxzSE9XBHQq1+T4MLAUdFAsAI0SK0UuOaQ1JUCDcPDD3/x+vU5jYpQY7ECNEitFLx6rrLjrFYKdu36sgZAKAgMQENpKz+RGNTP/oy9/5zrFTz00IP68S8UBAag0RKDAwdHR+pLweLivzQAUY4CBcGb99kHCMYrp07PVDu+owdGOAwaCAYgSDPGbCTSzas/KAwAQeOGmKbhmkxaK7QXwYrx/8JOcBPQ6/7Y8R98/PEne/Y+pa/1nQf6nBiAJqBXvM6XuU0FOnHsvqOH0OfGZ4Q1xWFWDb12/rzYVUPuf86VBVsKlnl85oMVoDnonPGHH37w2vlX3cKhGlsKzgh9VpuCTB+PtR1i54w1A/G+PreKrj4G2is4dvyHpZnZYN9kkx6bn33ueaGNbTKXE88LOeHw0t278/NzmoE7d8x9XfVVz6empnRK4SuPPir0v2AAmoAOeo6Njfm+H4vF2tvb9VXz8M47f9PrvqOj8471+O7dC7cX/vD66/qPt23rFFobBqAJ6AWtl/X1ubk/v/mmVgDNgCsF83NzbW1tvfG4TmhevVr4+je+2dHZceHChZlZloK18ubK7ws1CW0LTU7m7t9U4DbWiOkb7NDBIu0n/PjEj4TWgBWgmUSsS5cv60XfbmlzSEvBVC5negI7d/7xjTdcL3lwcEBoDTgM2mQikW79dN9St8dSC8JT+/a5QdKFhduPPfZVoTVjAJrSgZH9B0ZGCvm821gjdqJAX3ft+tLbb/9VaM04D9CsR3ek+4QtBbWNNWL31iwuLmozKfC31yyHd52d4CaXq/aMXQz06h8Z2S+0NhqAfwo1OZ0C0xjoq176kUi30Jp5199jAAgXO8EEjQEgaAwAQWMACBqfD4BudnbW3ZpFCR7eFQKdG0LN5cwii4GBAbQYsAmETguAO9EknD59RguCIGEA0Ol1v2fPnrjZVGBoBpTA2Py9Z7kcGlpuaioUCsV6Ym6z5dLS0sLCQi43FemOdHa2/s4yVgCSiYkJscuqU8Mp9+g+pZUAoTmkFeCIEDC9yvUj32049jxxj6/UL7Ua/OWtt8STSEt3i71/zN8SwqYZOH3m93qSSqU0AO6bmoF8Pu+XyxqA/fu/JS1q83dZAeBpWz8S6dY6cOXKldpmS7ffMhwO6zf7B/qlRbEPQEa3/ZgfGOg3z/EeH0/bvfZiH+stLc27xiYQ1dHmkA4Bue6v6xBv376tv79fWhQDQJ+iPgZaFlo4AGwC0adwLSLX923txRHetTlWAMLFCkDQGACCxv0ABI0VgKC12dtjEYFiBSBoDABBYwAIWhu7AISMFYCgcR6AoLECEDQGgKAxAASNASBoDABB41oggsaJMILGeQCCxj4AQWMACBoDQND+C4OryekcIHI1AAAAAElFTkSuQmCC"
+  }
+}

@@ -25,9 +25,12 @@
 
 #include "../browser/DocumentHost.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/CommandKeyTexts.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../framework/MeasureCurves.hpp"
+#include "../framework/ParameterSuggest.hpp"
 #include "../framework/PreferenceLinks.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../sketch/FontFiles.hpp"
 #include "../sketch/ProjectionIcons.hpp"
 #include "../sketch/SketchChains.hpp"
@@ -467,7 +470,7 @@ void addCircularPattern(CommandRegistry& registry, SketchController& c) {
   CommandDef def = sketchCommand("sketch.circular_pattern", QObject::tr("Circular Pattern"),
                                  "circular-pattern", CommandDef::Kind::Feature);
   def.sketchCommand = true;
-  def.tooltip = QObject::tr("Copies around a center point (the origin when none is picked)");
+  def.tooltip = QObject::tr("Copies around a center point, or the origin when none is picked");
   def.inputs = {
       selectionInput(QStringLiteral("entities"), QObject::tr("Objects"),
                      SelectKind::SketchCurve | SelectKind::SketchPoint, 1, 0)
@@ -543,8 +546,7 @@ InputDef sketchDirectionType(const QString& id, const QString& name) {
   return choiceInput(id, name,
                      {{oneDirection(), QStringLiteral("One Direction")}, {symmetricDirection(), QStringLiteral("Symmetric")}},
                      oneDirection())
-      .withTooltip(QObject::tr("One Direction: copies along the direction; Symmetric: on both sides (an odd "
-                               "quantity)"));
+      .withTooltip(QObject::tr("One Direction: copies along the direction; Symmetric: on both sides, an odd quantity"));
 }
 
 std::function<bool(const CommandState&)> notSymmetric(const QString& type) {
@@ -744,7 +746,11 @@ QVector<InputDef> guideAndSizeInputs(SketchController& c,
           .withTooltip(QObject::tr("The point of the objects that lies on the guide curve, such as a slot end's center"))
           .withVisible(guided),
       selectionInput(QStringLiteral("size_dimension"), QObject::tr("Size Dimension"), SelectKind::SketchDimension, 0, 1)
-          .withAccepts(ofSketch(c))
+          .withAccepts([&c, inSketch = ofSketch(c)](const SelectionItem& item) {
+            // Not the label of an offset without a dimension (mitcad#7206).
+            const sketch::DimensionData* d = c.commandTarget().model().dimension(item.name);
+            return inSketch(item) && (d == nullptr || !d->isDerivedOffset());
+          })
           .withTooltip(QObject::tr("A diameter or radius dimension of a patterned circle that changes from copy to copy"))
           .withVisible(shown),
       valueInput(QStringLiteral("size_increment"), QObject::tr("Size Increment"), ValueKind::Length, QStringLiteral("1"))
@@ -792,7 +798,7 @@ void addRectangularPattern(CommandRegistry& registry, SketchController& c) {
   CommandDef def = sketchCommand("sketch.rectangular_pattern", QObject::tr("Rectangular Pattern"),
                                  "rectangular-pattern", CommandDef::Kind::Feature);
   def.sketchCommand = true;
-  def.tooltip = QObject::tr("Copies in rows and columns along a line (the sketch x axis when none is picked)");
+  def.tooltip = QObject::tr("Copies in rows and columns along a line, or else along the sketch x axis");
   def.inputs = {
       selectionInput(QStringLiteral("entities"), QObject::tr("Objects"),
                      SelectKind::SketchCurve | SelectKind::SketchPoint, 1, 0)
@@ -823,8 +829,7 @@ void addRectangularPattern(CommandRegistry& registry, SketchController& c) {
       lineOrAxisInput(QStringLiteral("direction2"), QObject::tr("Direction 2"), 0, c)
           .withTooltip(QObject::tr("A line or a sketch axis; at right angles to Direction when none is picked")),
       sketchDirectionType(QStringLiteral("direction_type2"), QObject::tr("Direction Type 2"))
-          .withTooltip(QObject::tr("Copies along the second direction; Symmetric: on both sides (an odd "
-                                   "quantity)")),
+          .withTooltip(QObject::tr("Copies along the second direction; Symmetric: on both sides, an odd quantity")),
       sketchDistanceType(QStringLiteral("distance_type2"), QObject::tr("Distance Type 2")),
       valueInput(QStringLiteral("quantity2"), QObject::tr("Quantity 2"), ValueKind::Unitless, QStringLiteral("2"))
           .withStepMinimum(1)
@@ -1016,11 +1021,11 @@ InputDef positionInput(SketchController& c) {
   return choiceInput(QStringLiteral("position"), QObject::tr("Position"), {}, QString())
       .withTooltip(QObject::tr("The saved Position of the assembly the geometry is seen in; it stays there"))
       .withChoices([&c](const CommandState&) { return projectPositionChoices(c.host()); })
-      .withVisible([&c](const CommandState& s) {
+      .withVisible(cmd::askedWhenIdle(c.host(), [&c](const CommandState& s) {
         const Selection& items = s.items(QStringLiteral("geometry"));
         return std::any_of(items.begin(), items.end(), seenInPosition) &&
                !cmd::savedPositionChoices(c.host()).isEmpty();
-      });
+      }));
 }
 
 // A pick's `sketch.project` in the chosen Position (mitcad#3395), when one
@@ -1131,7 +1136,8 @@ std::optional<InputDef::DoubleClickPicks> projectDoubleClickPicks(const SketchCo
     }
   } catch (const std::exception& failure) {
     // The open chain then.
-    qDebug().noquote() << QStringLiteral("sketch_loop of %1%2: %3").arg(item.name, of, QString::fromUtf8(failure.what()));
+    qDebug().noquote() << QStringLiteral("sketch_loop of %1%2: %3")
+                              .arg(item.name, of, logname::text(QString::fromUtf8(failure.what())));
   }
   QStringList named;
   for (const QString& id : sketch::doubleClickChain(model, item.name, loop)) {
@@ -1486,7 +1492,7 @@ void addProject(CommandRegistry& registry, SketchController& c) {
   // this run, and the mode is set to that type, which the panel's own
   // Geometry Type may have made differ from it. Nothing while Project is
   // not running (chooseInCommand refuses).
-  QObject::connect(&c, &SketchController::constructionModeChanged, &c, [&c, type] {
+  QObject::connect(&c, &SketchController::constructionModeChanged, &c, [&c, &registry, type] {
     if (type->following) {
       return;
     }
@@ -1505,8 +1511,7 @@ void addProject(CommandRegistry& registry, SketchController& c) {
       c.setConstruction(next);
       type->following = false;
     }
-    c.host().showHint(next ? QObject::tr("Project: the next picks are construction geometry (X).")
-                           : QObject::tr("Project: the next picks are normal geometry (X)."));
+    c.host().showHint(projectConstructionHint(registry, next));
   });
   // Preferences › Sketch's box changed, or an import set it: an open
   // Project's box shows it.
@@ -3876,8 +3881,14 @@ void addEditEquationCurve(CommandRegistry& registry, SketchController& c) {
       s.setText(QStringLiteral("y"), e->y);
     }
     const QString range = equationRange(s);
-    s.setText(QStringLiteral("start") + range, e->start);
-    s.setText(QStringLiteral("end") + range, e->end);
+    // A bare number of a copied curve's range is in its own units
+    // (mitcad#6908), a bare one in the field in the design's.
+    s.setObject(QLatin1String(InputDef::kFormulaUnits), e->expressionUnits);
+    const QString own = range == QLatin1String("_x")   ? e->expressionUnits.value(QStringLiteral("length")).toString()
+                        : range == QLatin1String("_a") ? e->expressionUnits.value(QStringLiteral("angle")).toString()
+                                                       : QString();
+    s.setText(QStringLiteral("start") + range, numberWithUnit(e->start, own));
+    s.setText(QStringLiteral("end") + range, numberWithUnit(e->end, own));
     s.setText(QStringLiteral("tolerance"), QString::number(e->tolerance / context.unitMillimetres(), 'g', 12));
     s.setChecked(QStringLiteral("construction"), curve->construction);
     // For UI tests: the curve where the sketch has it now.
@@ -3902,33 +3913,85 @@ void addEditEquationCurve(CommandRegistry& registry, SketchController& c) {
   registry.add(def);
 }
 
-void addEditText(CommandRegistry& registry, SketchController& c) {
-  CommandDef def = sketchCommand("sketch.edit_text", QObject::tr("Edit Text"), "text",
-                                 CommandDef::Kind::Feature);
-  def.sketchCommand = true;
-  def.tooltip = QObject::tr("A sketch text's content, size, font, style, alignment and path");
-  // A QR code has Edit QR Code (mitcad#473).
-  const auto lookup = [](const sketch::SketchModel& m, const QString& id) -> const sketch::TextData* {
-    const sketch::TextData* t = m.text(id);
-    return t != nullptr && !t->code ? t : nullptr;
-  };
-  const auto free = [&c](const CommandState& s) {
-    const Selection& picked = s.items(QStringLiteral("text"));
-    const sketch::TextData* t = picked.isEmpty() ? nullptr : c.model().text(picked.first().name);
-    return s.items(QStringLiteral("path")).isEmpty() && (t == nullptr || t->frame.isEmpty());
-  };
+// The settings of a sketch text, which Edit Text and the Text tool's panel
+// share (mitcad#6990).
+struct TextSource {
+  // The text the panel sets, as it is without the panel's preview; null
+  // while none is picked.
+  std::function<const sketch::TextData*(const CommandState&)> text;
+  // That text as the last preview laid it out; null without one.
+  std::function<const sketch::TextData*(const CommandState&)> shown;
+};
+
+// The panel from the text: as it opens, or when a text is picked in it
+// (mitcad#3084).
+void fillText(SketchController& c, CommandState& s, const sketch::TextData& t, const CommandContext& context) {
+  s.setText(QStringLiteral("content"), t.text);
+  s.setText(QStringLiteral("value"), t.value);
+  // A number that follows a parameter shows its formula (mitcad#4328).
+  s.setText(QStringLiteral("height"), t.heightExpression.isEmpty()
+                                          ? QString::number(t.height / context.unitMillimetres(), 'g', 12)
+                                          : t.heightExpression);
+  // A text in a frame runs along the frame as it is now, also where a
+  // parameter turned it since (mitcad#6990).
+  const auto corner = t.frame.size() == 3 ? c.model().pointAt(t.frame[0]) : std::nullopt;
+  const auto side = t.frame.size() == 3 ? c.model().pointAt(t.frame[1]) : std::nullopt;
+  const QString angle = corner && side ? sketch::angleFieldText(sketch::angleOf(*side - *corner), true)
+                        : t.angleExpression.isEmpty() ? sketch::angleFieldText(t.angle, false)
+                                                      : t.angleExpression;
+  s.setText(QStringLiteral("angle"), angle);
+  setPosition(s, t, context);
+  s.setText(QStringLiteral("opened_angle"), angle);
+  s.setChoice(QStringLiteral("font"), cmd::fontChoice(t.font, t.fontFile));
+  s.setChecked(QStringLiteral("bold"), t.bold);
+  s.setChecked(QStringLiteral("italic"), t.italic);
+  s.setChoice(QStringLiteral("align"), t.align);
+  s.setChecked(QStringLiteral("wrap"), t.wrap);
+  // On a path, which height of the text is on the curve: the path's
+  // valign, else from its Above Path of before (mitcad#5231).
+  s.setChoice(QStringLiteral("valign"), t.path.isEmpty() ? t.valign : t.pathValign);
+  s.setText(QStringLiteral("spacing"),
+            t.spacingExpression.isEmpty() ? QString::number(t.spacing) : t.spacingExpression);
+  // Line Spacing, Width Scale (%), Frame Margin and Fit to Frame
+  // (mitcad#5708); the units for the height Fit to Frame used.
+  const double unit = context.unitMillimetres();
+  s.setText(QStringLiteral("line_spacing"), t.lineSpacingExpression.isEmpty()
+                                                ? QString::number(t.lineSpacing / unit, 'g', 12)
+                                                : t.lineSpacingExpression);
+  s.setText(QStringLiteral("width_scale"),
+            t.widthScaleExpression.isEmpty() ? QString::number(t.widthScale, 'g', 12) : t.widthScaleExpression);
+  s.setText(QStringLiteral("frame_margin"), t.frameMarginExpression.isEmpty()
+                                                ? QString::number(t.frameMargin / unit, 'g', 12)
+                                                : t.frameMarginExpression);
+  s.setChecked(QStringLiteral("fit_frame"), t.fitFrame);
+  s.setObject(QStringLiteral("units"), QJsonObject{{QStringLiteral("mm"), unit},
+                                                   {QStringLiteral("unit"), context.lengthUnit()}});
+  s.setChecked(QStringLiteral("flip_x"), t.flipX);
+  s.setChecked(QStringLiteral("flip_y"), t.flipY);
+  if (!t.path.isEmpty()) {
+    s.setItems(QStringLiteral("path"), {{SelectKind::SketchCurve, c.uid(), t.path, QStringLiteral("curve")}});
+    s.setChecked(QStringLiteral("fit"), t.fit);
+  }
+}
+
+// The panel's inputs from Text to Fit on Path, of the command `command`
+// called `name` in the log.
+QVector<InputDef> textInputs(SketchController& c, const QString& command, const QString& name,
+                             const TextSource& source) {
   const auto onPath = [](const CommandState& s) { return !s.items(QStringLiteral("path")).isEmpty(); };
+  const auto free = [source, onPath](const CommandState& s) {
+    const sketch::TextData* t = source.text(s);
+    return !onPath(s) && (t == nullptr || t->frame.isEmpty());
+  };
   // Wrap in Frame, for a text in a frame that is not on a path (mitcad#2029).
-  const auto wrapShown = [&c, onPath](const CommandState& s) {
-    const Selection& picked = s.items(QStringLiteral("text"));
-    const sketch::TextData* t = picked.isEmpty() ? nullptr : c.model().text(picked.first().name);
+  const auto wrapShown = [source, onPath](const CommandState& s) {
+    const sketch::TextData* t = source.text(s);
     return t != nullptr && sketch::wrapInFrameShown(*t, onPath(s));
   };
   // What Fit to Frame made of the height, with Fit to Frame on (mitcad#5708):
   // the text as the last preview laid it out.
-  const auto fittedText = [&c](const CommandState& s) {
-    const Selection& picked = s.items(QStringLiteral("text"));
-    const sketch::TextData* t = picked.isEmpty() ? nullptr : c.model().text(picked.first().name);
+  const auto fittedText = [source](const CommandState& s) {
+    const sketch::TextData* t = source.shown(s);
     if (t == nullptr || !s.checked(QStringLiteral("fit_frame"))) {
       return QString();
     }
@@ -3936,65 +3999,13 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
     return sketch::fittedHeightText(*t, units.value(QStringLiteral("mm")).toDouble(1.0),
                                     units.value(QStringLiteral("unit")).toString());
   };
-  // The panel from the text: as it opens, or when a text is picked in it
-  // (mitcad#3084).
-  const auto fill = [&c](CommandState& s, const sketch::TextData& t, const CommandContext& context) {
-    s.setText(QStringLiteral("content"), t.text);
-    s.setText(QStringLiteral("value"), t.value);
-    // A number that follows a parameter shows its formula (mitcad#4328).
-    s.setText(QStringLiteral("height"), t.heightExpression.isEmpty()
-                                            ? QString::number(t.height / context.unitMillimetres(), 'g', 12)
-                                            : t.heightExpression);
-    s.setText(QStringLiteral("angle"),
-              t.angleExpression.isEmpty()
-                  ? QStringLiteral("%1 deg").arg(t.angle * 180.0 / 3.14159265358979323846, 0, 'g', 12)
-                  : t.angleExpression);
-    setPosition(s, t, context);
-    s.setChoice(QStringLiteral("font"), cmd::fontChoice(t.font, t.fontFile));
-    s.setChecked(QStringLiteral("bold"), t.bold);
-    s.setChecked(QStringLiteral("italic"), t.italic);
-    s.setChoice(QStringLiteral("align"), t.align);
-    s.setChecked(QStringLiteral("wrap"), t.wrap);
-    // On a path, which height of the text is on the curve: the path's
-    // valign, else from its Above Path of before (mitcad#5231).
-    s.setChoice(QStringLiteral("valign"), t.path.isEmpty() ? t.valign : t.pathValign);
-    s.setText(QStringLiteral("spacing"),
-              t.spacingExpression.isEmpty() ? QString::number(t.spacing) : t.spacingExpression);
-    // Line Spacing, Width Scale (%), Frame Margin and Fit to Frame
-    // (mitcad#5708); the units for the height Fit to Frame used.
-    const double unit = context.unitMillimetres();
-    s.setText(QStringLiteral("line_spacing"), t.lineSpacingExpression.isEmpty()
-                                                  ? QString::number(t.lineSpacing / unit, 'g', 12)
-                                                  : t.lineSpacingExpression);
-    s.setText(QStringLiteral("width_scale"),
-              t.widthScaleExpression.isEmpty() ? QString::number(t.widthScale, 'g', 12) : t.widthScaleExpression);
-    s.setText(QStringLiteral("frame_margin"), t.frameMarginExpression.isEmpty()
-                                                  ? QString::number(t.frameMargin / unit, 'g', 12)
-                                                  : t.frameMarginExpression);
-    s.setChecked(QStringLiteral("fit_frame"), t.fitFrame);
-    s.setObject(QStringLiteral("units"), QJsonObject{{QStringLiteral("mm"), unit},
-                                                     {QStringLiteral("unit"), context.lengthUnit()}});
-    s.setChecked(QStringLiteral("flip_x"), t.flipX);
-    s.setChecked(QStringLiteral("flip_y"), t.flipY);
-    if (!t.path.isEmpty()) {
-      s.setItems(QStringLiteral("path"), {{SelectKind::SketchCurve, c.uid(), t.path, QStringLiteral("curve")}});
-      s.setChecked(QStringLiteral("fit"), t.fit);
-    }
-  };
-  def.inputs = {
-      textInputFor(selectionInput(QStringLiteral("text"), QObject::tr("Text"), SelectKind::SketchCurve, 1, 1)
-                       .withAccepts(editable(c, lookup))
-                       .withTooltip(QObject::tr("The sketch text to change, picked by a letter's outline")),
-                   c)
-          .withOnPick(fillOnPick(c, QStringLiteral("text"), lookup, fill,
-                                 {QStringLiteral("height"), QStringLiteral("angle"), QStringLiteral("x"),
-                                  QStringLiteral("y"), QStringLiteral("spacing"), QStringLiteral("line_spacing"),
-                                  QStringLiteral("width_scale"), QStringLiteral("frame_margin")}),
-                      false),
+  return {
       // A box of several lines: Enter starts a new line (mitcad#2029).
       textInput(QStringLiteral("content"), QObject::tr("Text"))
           .withMultiLine()
-          .withTooltip(QObject::tr("The text; Enter starts a new line, Ctrl+Enter is OK")),
+          //: %1 a shortcut: "Ctrl+Enter is OK".
+          .withTooltip(QObject::tr("The text; Enter starts a new line, %1 is OK")
+                           .arg(QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText))),
       // The text from a text parameter or expression (mitcad#664).
       textInput(QStringLiteral("value"), QObject::tr("Text Parameter"))
           .withTooltip(QObject::tr(
@@ -4002,12 +4013,13 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
       valueInput(QStringLiteral("height"), QObject::tr("Height"), ValueKind::Length, QStringLiteral("5"))
           .withTooltip(QObject::tr("How tall the letters are")),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
-          .withTooltip(QObject::tr("How far the text turns about its anchor from the sketch's x axis"))
-          .withVisible(free),
+          .withTooltip(QObject::tr("The text's turn from the sketch's x axis, about its anchor; a text in a frame "
+                                   "turns with its frame"))
+          .withVisible([onPath](const CommandState& s) { return !onPath(s); }),
       // Where a text without a frame or a path is (mitcad#1911).
       positionInput(QStringLiteral("x"), QObject::tr("Position X")).withVisible(free),
       positionInput(QStringLiteral("y"), QObject::tr("Position Y")).withVisible(free),
-      cmd::fontInput(def.id, QStringLiteral("Edit Text"), QStringLiteral("font"),
+      cmd::fontInput(command, name, QStringLiteral("font"),
                      [&c] { return dynamic_cast<DocumentHost*>(&c.host()); }),
       // No tooltip: a font style, which the label names
       checkInput(QStringLiteral("bold"), QObject::tr("Bold")),
@@ -4063,26 +4075,111 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
           .withTooltip(QObject::tr("Mirrors the text upside down; on a path, to the curve's other side")),
       selectionInput(QStringLiteral("path"), QObject::tr("Path"), SelectKind::SketchCurve, 0, 1)
           .withAccepts([&c](const SelectionItem& item) {
-            return item.owner == c.uid() && c.model().curve(item.name) != nullptr;
+            // Not the frame a preview draws, which goes with it (mitcad#6990).
+            return item.owner == c.uid() && c.model().curve(item.name) != nullptr &&
+                   !c.host().sketchItemPreviewed(item.name);
           })
           .withTooltip(QObject::tr("A curve the text runs along")),
       checkInput(QStringLiteral("fit"), QObject::tr("Fit on Path"))
           .withTooltip(QObject::tr("Spreads the text over the whole length of the curve"))
           .withVisible(onPath),
   };
-  def.init = [&c, fill](CommandState& s, const CommandContext& context) {
+}
+
+// Those settings from the font to the path in `cmd`, a `sketch.add_text` or
+// `sketch.edit_text`; `text` is the text as it is without the panel's preview.
+void insertTextSettings(QJsonObject& cmd, const CommandState& s, const sketch::TextData& text) {
+  const Selection& path = s.items(QStringLiteral("path"));
+  const bool onPath = !path.isEmpty();
+  const QString fontFile = sketch::fontFileOfChoice(s.choice(QStringLiteral("font")));
+  if (fontFile.isEmpty()) {
+    cmd.insert(QStringLiteral("font"), s.choice(QStringLiteral("font")));
+  } else {
+    cmd.insert(QStringLiteral("font_file"), fontFile);
+  }
+  cmd.insert(QStringLiteral("bold"), s.checked(QStringLiteral("bold")));
+  cmd.insert(QStringLiteral("italic"), s.checked(QStringLiteral("italic")));
+  cmd.insert(QStringLiteral("align"), s.choice(QStringLiteral("align")));
+  // Wrap in Frame only when it was changed: an imported text keeps its
+  // own (mitcad#2029). The text is as it was before the last preview
+  // (mitcad#3146).
+  if (const auto wrap = sketch::changedTextWrap(text, onPath, s.checked(QStringLiteral("wrap")))) {
+    cmd.insert(QStringLiteral("wrap"), *wrap);
+  }
+  if (!onPath) {
+    cmd.insert(QStringLiteral("valign"), s.choice(QStringLiteral("valign")));
+  }
+  if (!std::isnan(s.value(QStringLiteral("spacing")))) {
+    cmd.insert(QStringLiteral("spacing"), s.expression(QStringLiteral("spacing")));
+  }
+  // Line Spacing, Width Scale (%), Frame Margin and Fit to Frame
+  // (mitcad#5708): an empty field is the default, a field that holds no
+  // value leaves the text's.
+  const auto layoutValue = [&s](const QString& id) -> std::optional<QString> {
+    if (s.text(id).trimmed().isEmpty()) {
+      return QString();
+    }
+    if (std::isnan(s.value(id))) {
+      return std::nullopt;
+    }
+    return s.expression(id);
+  };
+  sketch::TextLayoutInput layout;
+  layout.lineSpacing = layoutValue(QStringLiteral("line_spacing"));
+  layout.widthScale = layoutValue(QStringLiteral("width_scale"));
+  layout.frameMargin = layoutValue(QStringLiteral("frame_margin"));
+  layout.fitFrame = s.checked(QStringLiteral("fit_frame"));
+  sketch::insertTextLayout(cmd, text, onPath, layout);
+  cmd.insert(QStringLiteral("flip_x"), s.checked(QStringLiteral("flip_x")));
+  cmd.insert(QStringLiteral("flip_y"), s.checked(QStringLiteral("flip_y")));
+  // On a path Vertical Alignment is the path's: which height of the text
+  // is on the curve (mitcad#5231); the text's own valign stays.
+  if (onPath) {
+    cmd.insert(QStringLiteral("path"), QJsonObject{{QStringLiteral("curve"), path.first().name},
+                                                   {QStringLiteral("valign"), s.choice(QStringLiteral("valign"))},
+                                                   {QStringLiteral("fit"), s.checked(QStringLiteral("fit"))}});
+  }
+}
+
+void addEditText(CommandRegistry& registry, SketchController& c) {
+  CommandDef def = sketchCommand("sketch.edit_text", QObject::tr("Edit Text"), "text",
+                                 CommandDef::Kind::Feature);
+  def.sketchCommand = true;
+  def.tooltip = QObject::tr("A sketch text's content, size, font, style, alignment and path");
+  // A QR code has Edit QR Code (mitcad#473).
+  const auto lookup = [](const sketch::SketchModel& m, const QString& id) -> const sketch::TextData* {
+    const sketch::TextData* t = m.text(id);
+    return t != nullptr && !t->code ? t : nullptr;
+  };
+  const auto picked = [&c](const CommandState& s) -> const sketch::TextData* {
+    const Selection& items = s.items(QStringLiteral("text"));
+    return items.isEmpty() ? nullptr : c.model().text(items.first().name);
+  };
+  const auto fill = [&c](CommandState& s, const sketch::TextData& t, const CommandContext& context) {
+    fillText(c, s, t, context);
+  };
+  def.inputs = {
+      textInputFor(selectionInput(QStringLiteral("text"), QObject::tr("Text"), SelectKind::SketchCurve, 1, 1)
+                       .withAccepts(editable(c, lookup))
+                       .withTooltip(QObject::tr("The sketch text to change, picked by a letter's outline")),
+                   c)
+          .withOnPick(fillOnPick(c, QStringLiteral("text"), lookup, fill,
+                                 {QStringLiteral("height"), QStringLiteral("angle"), QStringLiteral("x"),
+                                  QStringLiteral("y"), QStringLiteral("spacing"), QStringLiteral("line_spacing"),
+                                  QStringLiteral("width_scale"), QStringLiteral("frame_margin")}),
+                      false),
+  };
+  def.inputs += textInputs(c, def.id, QStringLiteral("Edit Text"), {picked, picked});
+  def.init = [picked, fill](CommandState& s, const CommandContext& context) {
     // The font folders' files as they are now (mitcad#473).
     sketch::forgetFolderFonts();
-    const Selection& picked = s.items(QStringLiteral("text"));
-    const sketch::TextData* t = picked.isEmpty() ? nullptr : c.model().text(picked.first().name);
-    if (t == nullptr) {
-      return;
+    if (const sketch::TextData* t = picked(s)) {
+      fill(s, *t, context);
     }
-    fill(s, *t, context);
   };
-  def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
-    const Selection& picked = s.items(QStringLiteral("text"));
-    if (picked.isEmpty() || c.model().text(picked.first().name) == nullptr) {
+  def.build = [&c, picked](const CommandState& s, const CommandContext&) -> Built {
+    const sketch::TextData* edited = picked(s);
+    if (edited == nullptr) {
       return Built::failure(QObject::tr("Pick a text."), QStringLiteral("text"));
     }
     // Its line breaks as the model's `\n` (mitcad#2029).
@@ -4092,81 +4189,31 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
       return Built::failure(QObject::tr("The text is empty."), QStringLiteral("content"));
     }
     QJsonObject cmd = base(c, "sketch.edit_text");
-    cmd.insert(QStringLiteral("id"), picked.first().name);
+    cmd.insert(QStringLiteral("id"), edited->id);
     if (!content.trimmed().isEmpty()) {
       cmd.insert(QStringLiteral("text"), content);
     }
     // The text parameter it follows (mitcad#664); empty stops it following
     // the one it followed.
-    const sketch::TextData* edited = c.model().text(picked.first().name);
-    if (!value.isEmpty() || (edited != nullptr && !edited->value.isEmpty())) {
+    if (!value.isEmpty() || !edited->value.isEmpty()) {
       cmd.insert(QStringLiteral("value"), value);
     }
     // Height, Angle and Character Spacing (%) as their expressions: a
     // parameter or a formula is kept with the text, a plain number stays a
-    // number (mitcad#4328).
+    // number (mitcad#4328). The Angle of a text in a frame turns the frame,
+    // so only a changed one is sent (mitcad#6990).
     cmd.insert(QStringLiteral("height"), s.expression(QStringLiteral("height")));
-    if (!std::isnan(s.value(QStringLiteral("angle")))) {
+    const bool onPath = !s.items(QStringLiteral("path")).isEmpty();
+    const bool turned = edited->frame.isEmpty() ||
+                        (!onPath && s.text(QStringLiteral("angle")) != s.text(QStringLiteral("opened_angle")));
+    if (turned && !std::isnan(s.value(QStringLiteral("angle")))) {
       cmd.insert(QStringLiteral("angle"), s.expression(QStringLiteral("angle")));
     }
     // A changed Position of a text without a frame or a path (mitcad#1911).
-    if (edited != nullptr && s.items(QStringLiteral("path")).isEmpty()) {
+    if (!onPath) {
       insertChangedPosition(cmd, s, *edited);
     }
-    const QString fontFile = sketch::fontFileOfChoice(s.choice(QStringLiteral("font")));
-    if (fontFile.isEmpty()) {
-      cmd.insert(QStringLiteral("font"), s.choice(QStringLiteral("font")));
-    } else {
-      cmd.insert(QStringLiteral("font_file"), fontFile);
-    }
-    cmd.insert(QStringLiteral("bold"), s.checked(QStringLiteral("bold")));
-    cmd.insert(QStringLiteral("italic"), s.checked(QStringLiteral("italic")));
-    cmd.insert(QStringLiteral("align"), s.choice(QStringLiteral("align")));
-    // Wrap in Frame only when it was changed: an imported text keeps its
-    // own (mitcad#2029). The text is as it was before the last preview
-    // (mitcad#3146).
-    if (edited != nullptr) {
-      if (const auto wrap = sketch::changedTextWrap(*edited, !s.items(QStringLiteral("path")).isEmpty(),
-                                                    s.checked(QStringLiteral("wrap")))) {
-        cmd.insert(QStringLiteral("wrap"), *wrap);
-      }
-    }
-    if (s.items(QStringLiteral("path")).isEmpty()) {
-      cmd.insert(QStringLiteral("valign"), s.choice(QStringLiteral("valign")));
-    }
-    if (!std::isnan(s.value(QStringLiteral("spacing")))) {
-      cmd.insert(QStringLiteral("spacing"), s.expression(QStringLiteral("spacing")));
-    }
-    // Line Spacing, Width Scale (%), Frame Margin and Fit to Frame
-    // (mitcad#5708): an empty field is the default, a field that holds no
-    // value leaves the text's.
-    if (edited != nullptr) {
-      const auto layoutValue = [&s](const QString& id) -> std::optional<QString> {
-        if (s.text(id).trimmed().isEmpty()) {
-          return QString();
-        }
-        if (std::isnan(s.value(id))) {
-          return std::nullopt;
-        }
-        return s.expression(id);
-      };
-      sketch::TextLayoutInput layout;
-      layout.lineSpacing = layoutValue(QStringLiteral("line_spacing"));
-      layout.widthScale = layoutValue(QStringLiteral("width_scale"));
-      layout.frameMargin = layoutValue(QStringLiteral("frame_margin"));
-      layout.fitFrame = s.checked(QStringLiteral("fit_frame"));
-      sketch::insertTextLayout(cmd, *edited, !s.items(QStringLiteral("path")).isEmpty(), layout);
-    }
-    cmd.insert(QStringLiteral("flip_x"), s.checked(QStringLiteral("flip_x")));
-    cmd.insert(QStringLiteral("flip_y"), s.checked(QStringLiteral("flip_y")));
-    // On a path Vertical Alignment is the path's: which height of the text
-    // is on the curve (mitcad#5231); the text's own valign stays.
-    const Selection& path = s.items(QStringLiteral("path"));
-    if (!path.isEmpty()) {
-      cmd.insert(QStringLiteral("path"), QJsonObject{{QStringLiteral("curve"), path.first().name},
-                                                     {QStringLiteral("valign"), s.choice(QStringLiteral("valign"))},
-                                                     {QStringLiteral("fit"), s.checked(QStringLiteral("fit"))}});
-    }
+    insertTextSettings(cmd, s, *edited);
     return Built::of(cmd);
   };
   def.describe = [](const CommandState& s, const CommandContext&) {
@@ -4181,6 +4228,92 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
              file.isEmpty() ? font : sketch::fontFileLabel(file), s.choice(QStringLiteral("align")),
              s.checked(QStringLiteral("wrap")) ? QStringLiteral(", wrapped") : QString());
   };
+  registry.add(def);
+}
+
+// The Text tool's panel (mitcad#6990): Edit Text's settings for the text the
+// tool placed (SketchController::newText), previewed in the sketch and added
+// by OK as one `sketch.add_text`. The tool opens it, keeps its fields in the
+// view beside it and hears of its Text, Height and Angle; it ends the step
+// and waits for the next text (TextTool, sketch/DrawTools.cpp).
+void addPlaceText(CommandRegistry& registry, SketchController& c) {
+  CommandDef def = sketchCommand("sketch.place_text", QObject::tr("Text"), "text", CommandDef::Kind::Feature);
+  def.sketchCommand = true;
+  def.tooltip = QObject::tr("The settings of the text that the Text tool places");
+  // Opened by the Text tool only, once the text has its place.
+  def.hiddenInUi = true;
+  const auto placed = [&c](const CommandState&) -> const sketch::TextData* {
+    return c.newText() != nullptr ? &c.newText()->text : nullptr;
+  };
+  const auto shown = [&c](const CommandState&) -> const sketch::TextData* {
+    return c.newText() != nullptr ? c.model().text(sketch::addedText(*c.newText())) : nullptr;
+  };
+  def.inputs = textInputs(c, def.id, QStringLiteral("Text"), {placed, shown});
+  // The tool's fields in the view and the frame it draws follow the panel.
+  for (InputDef& input : def.inputs) {
+    if (input.id == QStringLiteral("content") || input.id == QStringLiteral("height") ||
+        input.id == QStringLiteral("angle")) {
+      input.onChange = [&c, id = input.id](CommandState& s, const CommandContext&) {
+        c.toolPanelEdited(id, s.text(id), s.value(id));
+      };
+    }
+  }
+  // What is selected before the tool is not the text's Path.
+  def.preselect = [](const Selection&, CommandState&, const CommandContext&) {};
+  def.init = [&c](CommandState& s, const CommandContext& context) {
+    // The font folders' files as they are now (mitcad#473).
+    sketch::forgetFolderFonts();
+    if (c.newText() != nullptr) {
+      fillText(c, s, c.newText()->text, context);
+      s.setText(QStringLiteral("opened_height"), s.text(QStringLiteral("height")));
+    }
+  };
+  def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
+    const sketch::NewText* placing = c.newText();
+    if (placing == nullptr) {
+      return Built::failure(QObject::tr("The text has no place."));
+    }
+    const QString content = sketch::textWithLineBreaks(s.text(QStringLiteral("content")));
+    const QString value = s.text(QStringLiteral("value")).trimmed();
+    if (content.trimmed().isEmpty() && value.isEmpty()) {
+      return Built::asking(QObject::tr("Type the text."), QStringLiteral("content"));
+    }
+    QJsonObject cmd = base(c, "sketch.add_text");
+    if (!content.trimmed().isEmpty()) {
+      cmd.insert(QStringLiteral("text"), content);
+    }
+    if (!value.isEmpty()) {
+      cmd.insert(QStringLiteral("value"), value);
+    }
+    // The default height exactly, whatever the design's unit shows of it.
+    if (s.text(QStringLiteral("height")) == s.text(QStringLiteral("opened_height"))) {
+      cmd.insert(QStringLiteral("height"), placing->text.height);
+    } else {
+      cmd.insert(QStringLiteral("height"), s.expression(QStringLiteral("height")));
+    }
+    // Where it is: at its point or in its frame, turned by the Angle. On a
+    // path the curve places it, and no frame is drawn.
+    const bool onPath = !s.items(QStringLiteral("path")).isEmpty();
+    const double angle = s.value(QStringLiteral("angle"));
+    const bool turned = !onPath && std::isfinite(angle) &&
+                        s.text(QStringLiteral("angle")) != s.text(QStringLiteral("opened_angle"));
+    if (!onPath || !placing->framed) {
+      sketch::insertNewTextPlace(cmd, placing->from, placing->to, placing->framed, turned ? angle : 0.0);
+    }
+    if (turned) {
+      cmd.insert(QStringLiteral("angle"), s.expression(QStringLiteral("angle")));
+    }
+    if (!onPath) {
+      insertChangedPosition(cmd, s, placing->text);
+    }
+    insertTextSettings(cmd, s, placing->text);
+    // The bundled font is a text's own without a font named.
+    if (cmd.value(QStringLiteral("font")).toString() == cmd::defaultFontFamily()) {
+      cmd.remove(QStringLiteral("font"));
+    }
+    return Built::of(cmd);
+  };
+  def.sketchPreviewShown = [&c](const QJsonObject& answer) { c.setNewTextAnswer(answer); };
   registry.add(def);
 }
 
@@ -5521,7 +5654,7 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   // default. Offset is in MODIFY.
   add({"sketch.line", QObject::tr("Line"), "line", [&c] { SketchController& t = c.commandTarget(); t.startTool(sketch::lineTool(t)); },
        QKeySequence(Qt::Key_L),
-       QObject::tr("Lines end to end; drag from an end for an arc, tangent along the curve or normal across it")});
+       QObject::tr("Lines end to end, with tangent or normal arcs between them")});
   // Lines is a split button with Line its default (mitcad#1393).
   add({"sketch.line_midpoint", QObject::tr("Midpoint Line"), "line-midpoint",
        [&c] { SketchController& t = c.commandTarget(); t.startTool(sketch::midpointLineTool(t)); }, none,
@@ -5570,7 +5703,7 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
        QObject::tr("An ellipse: the center, the end of the major axis, a point on it")});
   // Conic Curve (mitcad#2236).
   add({"sketch.conic", QObject::tr("Conic Curve"), "conic", [&c] { c.startTool(sketch::conicTool(c)); }, none,
-       QObject::tr("A conic: its start, its end and the shoulder where its end tangents meet, shaped by Rho")});
+       QObject::tr("A conic curve from its start, its end and its shoulder, shaped by Rho")});
   add({"sketch.polygon", QObject::tr("Circumscribed Polygon"), "polygon",
        draw(sketch::polygonTool, "circumscribed"), none,
        QObject::tr("A regular polygon around a circle: the center, then a side's middle")});
@@ -5593,15 +5726,15 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
        QObject::tr("A curved slot along an arc around a center")});
   add({"sketch.spline", QObject::tr("Fit Point Spline"), "spline-fit",
        [&c] { c.startTool(sketch::splineTool(c, false)); }, none,
-       QObject::tr("A smooth curve through points; Enter or a double-click ends it, a click on its first "
-                   "point closes it")});
+       QObject::tr("A smooth curve through points, open or closed")});
   add({"sketch.spline_control", QObject::tr("Control Point Spline"), "spline-control",
        [&c] { c.startTool(sketch::splineTool(c, true)); }, none,
        QObject::tr("A smooth curve shaped by control points; Enter or a double-click ends it")});
   // Equation curves (mitcad#2237), after the splines.
   addEquationCurve(registry, c);
   addEditEquationCurve(registry, c);
-  add({"sketch.text", QObject::tr("Text"), "text", [&c] { c.startTool(sketch::textTool(c)); }, none, QObject::tr("Text: click where it starts, type it and its height")});
+  add({"sketch.text", QObject::tr("Text"), "text", [&c] { c.startTool(sketch::textTool(c)); }, none,
+       QObject::tr("Adds a text at a point or in a frame, with its font, size and other settings")});
   addRectangularPattern(registry, c);
   addCircularPattern(registry, c);
   addMirror(registry, c);
@@ -5638,10 +5771,10 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   // Extend to Meet (mitcad#2178).
   add({"sketch.extend_to_meet", QObject::tr("Extend to Meet"), "extend-to-meet",
        [&c] { SketchController& t = c.commandTarget(); t.startTool(sketch::extendToMeetTool(t)); }, none,
-       QObject::tr("Extends or shortens two lines or arcs to the point where they meet, ending in one corner")});
+       QObject::tr("Extends or shortens two lines or arcs to one corner where they meet")});
   // Break and Split at Point (mitcad#2108).
   add({"sketch.break", QObject::tr("Break"), "sketch-break", [&c] { SketchController& t = c.commandTarget(); t.startTool(sketch::breakTool(t)); }, none,
-       QObject::tr("Splits a curve where the curves around the click cross it or points lie on it, keeping every piece")});
+       QObject::tr("Splits a curve at the crossings and points around the click, keeping every piece")});
   add({"sketch.split", QObject::tr("Split at Point"), "sketch-split", [&c] { SketchController& t = c.commandTarget(); t.startTool(sketch::splitTool(t)); },
        none, QObject::tr("Splits a curve at a point, keeping both pieces")});
   addOffset(registry, c);
@@ -5651,13 +5784,13 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   addEditOffset(registry, c);
   addEditRho(registry, c);
   addEditText(registry, c);
+  addPlaceText(registry, c); // the Text tool's panel (mitcad#6990)
   // QR codes (mitcad#473).
   addQrCode(registry, c);
   addEditCode(registry, c);
   add({"sketch.construction", QObject::tr("Construction"), "construction",
        [&c] { c.commandTarget().toggleConstruction(); }, QKeySequence(Qt::Key_X),
-       QObject::tr("Turns the selected curves into construction geometry and back; with nothing selected, "
-                   "new geometry is construction geometry")},
+       QObject::tr("Turns the selected curves or new geometry into construction geometry and back")},
       CommandDef::Kind::Action);
   add({"sketch.centerline", QObject::tr("Centerline"), "centerline", [&c] { c.toggleCenterline(); }, none, QObject::tr("Turns the selected lines into center lines and back")},
       CommandDef::Kind::Action);
@@ -5709,15 +5842,14 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   c.setToolIcon(QObject::tr("Paste"), QStringLiteral("paste")); // the Paste tool's cursor
   // Sketch blocks (mitcad#2110, sketch/SketchBlocks.cpp).
   add({"sketch.create_block", QObject::tr("Create Block"), "create-block", [&c] { c.createBlock(); }, none,
-       QObject::tr("Saves the selected geometry as a named block of the design; the selection becomes an "
-                   "instance of it")});
+       QObject::tr("Makes the selected geometry a named block of the design and its first instance")});
   add({"sketch.insert_block", QObject::tr("Insert Block"), "insert-block", [&c] { c.insertBlock(); }, none,
-       QObject::tr("Places an instance of one of the design's blocks, which follows every edit of the block")});
+       QObject::tr("Places an instance of a block of the design, which follows the block's edits")});
   add({"sketch.explode_block", QObject::tr("Explode Block"), "explode-block", [&c] { c.explodeBlock(); }, none,
-       QObject::tr("Turns the selected block instance into plain sketch geometry with its block's constraints")},
+       QObject::tr("Turns the selected block instance into plain geometry, keeping its constraints")},
       CommandDef::Kind::Action);
   add({"sketch.edit_block", QObject::tr("Edit Block"), "edit-block", [&c] { c.editBlock(); }, none,
-       QObject::tr("Opens the selected instance's block here to change it; Finish Block updates every instance")},
+       QObject::tr("Opens the selected instance's block for editing, which updates every instance")},
       CommandDef::Kind::Action);
   add({"sketch.finish_block", QObject::tr("Finish Block"), "finish-block", [&c] { c.finishBlock(false); }, none,
        QObject::tr("Takes the edit of the block: every instance of it follows")},
@@ -5730,8 +5862,7 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   // Explode Text (mitcad#2163, SketchController::explodeText): in the context
   // menu of a text and of a region a text bounds.
   add({"sketch.explode_text", QObject::tr("Explode Text"), "explode-text", [&c] { c.explodeText(); }, none,
-       QObject::tr("Turns the selected text or QR code into plain lines and splines, which Trim and the other "
-                   "sketch tools take")},
+       QObject::tr("Turns the selected text or QR code into plain lines and splines")},
       CommandDef::Kind::Action);
 
   // --- CONSTRAINTS

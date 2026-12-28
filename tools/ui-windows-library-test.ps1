@@ -4,7 +4,7 @@
 # Input-driven Windows UI test of the library browser's Update button
 # (mitcad#317) in the build VM (tools/ui-windows-lib.ps1 says how the input
 # is posted); the Linux test is tools/ui-library-test.sh (parts 2b and 6).
-# Local git repositories only, no network; skipped where git is not
+# Local git repositories only, no network; fails where git is not
 # installed (fetching needs it):
 #   1. Library Sources...: the default source removed, a library of one block
 #      (mitcad-cli library init/add, one git commit) added, not fetched.
@@ -43,11 +43,7 @@ param(
 Ui-Init $App $Out $QtBin @{ 'tools.libraries' = 'F8'; 'insert.library_component' = 'F12' } -StepPause 0
 
 $git = Get-Command git -ErrorAction SilentlyContinue
-if (-not $git) {
-  Write-Host 'note: git is not installed; libraries cannot be fetched, nothing to test'
-  Write-Host 'PASS: UI Windows library test (skipped)'
-  exit 0
-}
+if (-not $git) { Ui-Fail 'git is not installed: the libraries cannot be fetched' }
 $cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
   ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $cli) { Ui-Fail "no mitcad-cli.exe beside $($script:UiApp)" }

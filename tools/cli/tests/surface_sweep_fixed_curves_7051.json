@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A Surface Sweep of a level line, 20 mm long, its first point 10 mm inside the start of a quarter of a circle of radius 50 in a plane tilted 20 degrees about X, along that arc (mitcad#7051), with the geometry kernel. As a sketch line first: a quarter of the ring between radii 40 and 60, its outer end rising to 60 sin 20 degrees."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [40, 0], "end": [60, 0]},
+  {"cmd": "add_feature", "def": {"type": "sweep", "surface": true, "operation": "new_body", "curves": {"sketch": "F1", "curves": ["c1"]}, "path": {"fixed_curves": [{"type": "conic", "center": [0, 0, 0], "normal": [0, -0.3420201433256687, 0.9396926207859084], "x_axis": [1, 0, 0], "major": 50, "minor": 50, "start": 0, "end": 1.5707963267948966}]}}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F2.b0", "faces": 1, "has_face": "F2:side(c1)", "min": [0, 0, 0], "max": [60, 56.3816, 20.5212], "area": 1570.7963, "tolerance": 0.001}},
+  {"comment": "The same line as a fixed curve: the same one face. It was swept as if it stood 0.245 mm along the arc, with a second short face back from there."},
+  {"cmd": "add_feature", "def": {"type": "sweep", "surface": true, "operation": "new_body", "fixed_curves": [{"type": "line", "start": [40, 0, 0], "end": [60, 0, 0]}], "path": {"fixed_curves": [{"type": "conic", "center": [0, 0, 0], "normal": [0, -0.3420201433256687, 0.9396926207859084], "x_axis": [1, 0, 0], "major": 50, "minor": 50, "start": 0, "end": 1.5707963267948966}]}}},
+  {"expect": {"feature": "F3", "status": "ok", "body": "F3.b0", "faces": 1, "min": [0, 0, 0], "max": [60, 56.3816, 20.5212], "area": 1570.7963, "tolerance": 0.001}},
+  {"comment": "Along the whole circle: the whole ring."},
+  {"cmd": "add_feature", "def": {"type": "sweep", "surface": true, "operation": "new_body", "fixed_curves": [{"type": "line", "start": [40, 0, 0], "end": [60, 0, 0]}], "path": {"fixed_curves": [{"type": "conic", "center": [0, 0, 0], "normal": [0, -0.3420201433256687, 0.9396926207859084], "x_axis": [1, 0, 0], "major": 50, "minor": 50, "start": 0, "end": 6.283185307179586, "closed": true}]}}},
+  {"expect": {"feature": "F4", "status": "ok", "body": "F4.b0", "faces": 1, "min": [-60, -56.3816, -20.5212], "max": [60, 56.3816, 20.5212], "area": 6283.1853, "tolerance": 0.001}}
+]

@@ -43,6 +43,7 @@
 
 #include "../browser/DocumentHost.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "Commands.hpp"
@@ -1217,7 +1218,7 @@ void linkLater(DocumentHost& host, const QString& editing) {
         const QJsonObject command = link.value(QStringLiteral("command")).toObject();
         if (command.isEmpty()) {
           qDebug().noquote() << QStringLiteral("Gear %1 not linked: %2")
-                                    .arg(uid, mitcad::modelMessage(link.value(QStringLiteral("reason")).toString()));
+                                    .arg(uid, logname::text(mitcad::modelMessage(link.value(QStringLiteral("reason")).toString())));
           return;
         }
         if (host.runModelCommand(command)) {

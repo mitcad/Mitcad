@@ -48,5 +48,7 @@ hide_used_round() {
 }
 
 hide_used_round "Floating, from the default" 1 --chrome=floating
-hide_used_round "Docked, after a restart" 2 --chrome=docked
+if ui_layout_part docked; then
+  hide_used_round "Docked, after a restart" 2 --chrome=docked
+fi
 ui_finish 'UI sketch hide used'

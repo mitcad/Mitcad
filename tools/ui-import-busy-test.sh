@@ -43,10 +43,9 @@ opened=$(grep -c '^Imported truss[.]dwg: 6 bodies' "$UI_LOG")
 echo 'ok   the design opened once'
 # What the import process handed over is still there after the wait.
 handed=$(sed -n 's/^Import handed over \([0-9]*\) results$/\1/p' "$UI_LOG" | tail -1)
-if [ "${handed:-0}" -gt 0 ]; then
-  grep -Eq '^Results handed over for truss[.]dwg: restored [1-9]' "$UI_LOG" ||
-    { ui_fail "none of the $handed results handed over was there after the wait"; exit 1; }
-  echo "ok   the results handed over ($handed) lasted through the wait"
-fi
+[ "${handed:-0}" -gt 0 ] || { ui_fail 'the import process handed over no results'; exit 1; }
+grep -Eq '^Results handed over for truss[.]dwg: restored [1-9]' "$UI_LOG" ||
+  { ui_fail "none of the $handed results handed over was there after the wait"; exit 1; }
+echo "ok   the results handed over ($handed) lasted through the wait"
 ui_expect_log 'TestDriver: done' 'an import that finished while a job held the model'
 ui_finish 'UI import that finishes while a job holds the model'

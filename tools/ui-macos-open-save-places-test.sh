@@ -25,7 +25,7 @@ UI_TIMEOUT=240
 # has a // that MitCad logs as one /, and the logged paths never match.
 tmp=${TMPDIR:-/tmp}
 work=$(mktemp -d "${tmp%/}/mitcad-ui-open-save-places.XXXXXX")
-trap 'rm -rf -- "${work:?}"' EXIT
+trap 'rm -rf -- "${work:?}"; ui_cleanup' EXIT
 export GIT_CONFIG_GLOBAL=$work/gitconfig
 export GIT_CONFIG_NOSYSTEM=1
 unset EMAIL GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_DIR GIT_WORK_TREE MITCAD_GIT

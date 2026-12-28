@@ -1,6 +1,6 @@
 [
   {"comment":"SPDX-License-Identifier: MIT"},
-  {"comment":"Texture map sets (mitcad#313): an appearance with every map embedded and its source, a second one reusing an image by its digest; texture_maps_reopened.json opens the saved design."},
+  {"comment":"Texture map sets (mitcad#313): an appearance with every map embedded and its source, a second one reusing an image by its digest."},
   {"cmd":"sketch.create"},
   {"cmd":"sketch.add_rectangle","sketch":"F1","corner":[0,0],"width":20,"height":20},
   {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F1","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"extent":{"type":"distance","distance":20},"operation":"new_body"}},

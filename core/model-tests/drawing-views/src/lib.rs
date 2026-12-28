@@ -207,8 +207,43 @@ mod centerline_tilted_6139_tests;
 // A circle or an arc seen tilted picked and marked on the ellipse the view
 // draws (mitcad#6148).
 mod tilted_circle_pick_6148_tests;
+// An angle on a free-form edge the view draws as a straight line, its chord
+// (mitcad#6832).
+mod angle_free_form_6832_tests;
 // A Circle or an Arc drawn in a view dimensioned: its diameter or radius,
 // its center and tangent points, following the model (mitcad#6705).
 mod circle_dimension_6705_tests;
 // Hole callouts on shaft grooves (mitcad#6397).
 mod shaft_groove_callout_tests;
+// Hide Edge and Show Edge…: one edge left out of one view and brought back,
+// and a closed edge that runs out over an arc and back, picked, dimensioned
+// and hidden as any other (mitcad#6952).
+mod hide_edge_6952_tests;
+// A section view's depth behind the cut, its line on the parent, and
+// angled sections of more than one bend (mitcad#6983).
+mod section_depth_6983_tests;
+// A projected view made a base view and a base view a projected one, with
+// what is on them (mitcad#6966).
+mod convert_view_6966_tests;
+// Section views of more than one leg shaded, picked and dimensioned leg by
+// leg, an angled section's where the view draws them turned (mitcad#6999).
+mod section_legs_6999_tests;
+// Bodies a straight or a limited section leaves whole, shaded, picked and
+// dimensioned whole on both sides of its plane (mitcad#7007).
+mod section_whole_7007_tests;
+// Weld beads, weld symbols and the model's annotations on a body a section
+// leaves whole, on both sides of its planes (mitcad#7008).
+mod section_beads_7008_tests;
+// The color of a shaded section ends at its depth, its plane and the ends of
+// a limited one's line, in the middle of a face's triangles (mitcad#7142).
+mod section_shading_7142_tests;
+// The color of a shaded view ends along a local section's boundary and at
+// its plane, in the middle of a face's triangles (mitcad#7142).
+mod local_section_shading_7142_tests;
+// One step of an explode view alone on a drawing view, in the order the
+// design is put together (mitcad#7285).
+mod explode_step_7285_tests;
+// A drafting command's point on a sheet: the views' points and the sheet's
+// grid, and a placed symbol picked beside the sheet's own items
+// (mitcad#7453).
+mod drafting_sheet_snaps_7453_tests;

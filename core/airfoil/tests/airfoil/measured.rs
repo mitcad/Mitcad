@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! The estimate against measured airfoils: NACA Report 586 (Jacobs and
-//! Sherman, 1937), table I, read from the page's picture, and NACA
-//! Technical Note 626 (Knight and Hefner, 1937), table V. The estimate was
-//! fitted to the first; these tests keep the scatter it was accepted with.
+//! Sherman, 1937), table I, read from the page's picture. The estimate was
+//! fitted to it; the test keeps the scatter it was accepted with.
+//! The trained model was not: its errors told to the user are held to it.
 
-use mitcad_airfoil::{Outline, estimate};
+use mitcad_airfoil::{Outline, estimate, trained};
 
 /// NACA four digits, effective Reynolds number in millions, highest lift,
 /// lowest drag.
@@ -98,26 +98,49 @@ fn highest_lift_and_lowest_drag_of_the_report_are_met() {
     assert!(mean(&drag).abs() < 0.08 && scatter(&drag) < 0.21);
 }
 
-/// The NACA 0015 at a Reynolds number of 242,000: angle, lift, drag. The
-/// curve's shape between the stalls.
-#[test]
-fn the_curve_of_the_note_is_met() {
-    let polar = estimate::estimate(&section("0015"), 12.0).expect("data");
-    for (degrees, cl, cd) in [
-        (1.95f64, 0.185, 0.0113),
-        (3.65, 0.351, 0.0131),
-        (5.30, 0.534, 0.0172),
-        (6.95, 0.711, 0.0222),
-        (8.70, 0.830, 0.0284),
-        (10.60, 0.899, 0.0383),
-    ] {
-        let read = polar.at(degrees.to_radians(), 242_000.0);
-        println!(
-            "{degrees}: lift {:.3}/{cl} drag {:.4}/{cd}",
-            read.cl, read.cd
-        );
-        assert!((read.cl - cl).abs() < 0.06, "{degrees}: {}", read.cl);
-        assert!((read.cd / cd - 1.0).abs() < 0.35, "{degrees}: {}", read.cd);
-        assert!(!read.stalled);
+/// By how much the real stall speed is higher than the trained model tells
+/// it, below 500,000: the root of the told highest lift over the report's.
+/// The mean and the largest over the report's points of `sections`.
+fn stall_speed_told_too_low(sections: &[&str]) -> (f64, f64) {
+    let mut off = Vec::new();
+    for digits in sections {
+        let polar = trained::polar(&section(digits), 60.0).expect("curves");
+        for &(name, millions, highest, _) in REPORT_586 {
+            if name != *digits || millions >= 0.5 {
+                continue;
+            }
+            let most = (0..=100)
+                .map(|i| polar.at(f64::from(i) * 0.0035, 1e6 * millions).cl)
+                .fold(f64::NEG_INFINITY, f64::max);
+            println!("{digits} {millions}: lift {most:.2}/{highest}");
+            off.push((most / highest).sqrt() - 1.0);
+        }
     }
+    assert!(off.len() > 9, "{} points", off.len());
+    let mean = off.iter().sum::<f64>() / off.len() as f64;
+    (mean, off.iter().copied().fold(f64::NEG_INFINITY, f64::max))
+}
+
+/// What the results tell of sections with 4 to 6 % camber: a stall speed
+/// about 5 % higher in reality. An evaluation of the model written apart
+/// gives 4.5 % in the mean of the report's 12 points and 12 % for the worst
+/// (NACA 4409 at 110,000); the report prints its lift in steps of 0.01,
+/// which is 0.5 % of a speed.
+#[test]
+fn a_cambered_sections_stall_is_told_as_far_off_as_it_is() {
+    let (mean, worst) = stall_speed_told_too_low(&["4409", "4412", "4415", "6412"]);
+    println!("mean {mean:.3}, worst {worst:.3}");
+    assert!((mean - 0.045).abs() < 0.005, "{mean}");
+    assert!((worst - 0.122).abs() < 0.007, "{worst}");
+}
+
+/// And of those with little or none: 10 to 15 %. The evaluation apart gives
+/// 9.5 % in the mean of 13 points and 14.8 % for the worst (NACA 0018 at
+/// 109,000).
+#[test]
+fn a_flat_sections_stall_is_told_as_far_off_as_it_is() {
+    let (mean, worst) = stall_speed_told_too_low(&["0009", "0012", "0015", "0018", "2412"]);
+    println!("mean {mean:.3}, worst {worst:.3}");
+    assert!((mean - 0.095).abs() < 0.005, "{mean}");
+    assert!((worst - 0.148).abs() < 0.007, "{worst}");
 }

@@ -1346,7 +1346,11 @@ impl Evaluator<'_> {
                 if b.value == 0.0 {
                     return Err(EvalError::DivisionByZero { span });
                 }
-                let r = a.value % b.value;
+                let r = if is_whole_quotient(a.value / b.value) {
+                    0.0
+                } else {
+                    a.value % b.value
+                };
                 let r = if r != 0.0 && (r < 0.0) != (b.value < 0.0) {
                     r + b.value
                 } else {
@@ -1766,6 +1770,15 @@ fn significant(v: f64) -> f64 {
         return v;
     }
     format!("{v:.14e}").parse().unwrap_or(v)
+}
+
+/// Whether the quotient `q` is a whole number other than 0 up to float
+/// noise: a unit's conversion leaves it a bit or two off (`3 in` over
+/// `1 in`), and the exact remainder is then almost the whole divisor
+/// instead of 0. Past 1e12 there is no fraction left to judge.
+fn is_whole_quotient(q: f64) -> bool {
+    let whole = q.round();
+    whole != 0.0 && whole.abs() < 1e12 && (q - whole).abs() <= 4.0 * f64::EPSILON * whole.abs()
 }
 
 fn mul_dims(a: Dims, b: Dims, span: Span) -> Result<Dims, EvalError> {

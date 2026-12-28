@@ -19,6 +19,7 @@
 #include <QUrl>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "ReleaseNotesWindow.hpp"
 #include "UpdateOffer.hpp"
 #include "UpdateRow.hpp"
@@ -130,7 +131,7 @@ void UpdateController::registerCommands(CommandRegistry& registry) {
   check.icon = QStringLiteral("update");
   check.kind = CommandDef::Kind::Action;
   check.mode = CommandDef::Mode::Any;
-  check.tooltip = tr("Asks whether a newer MitCad is out (Tools › Preferences: automatic checks)");
+  check.tooltip = tr("Asks whether a newer MitCad is out; Tools › Preferences has automatic checks");
   check.keywords = {QStringLiteral("update"), QStringLiteral("new version"), QStringLiteral("release"),
                     QStringLiteral("upgrade")};
   check.duringCommands = true;
@@ -571,7 +572,8 @@ bool UpdateController::mayCloseLastWindow(QWidget* window) {
       m_row->showMessage(tr("MitCad %1 installs when MitCad closes.").arg(m_offer.version));
     } else {
       QFile::remove(path);
-      qWarning().noquote() << QStringLiteral("Update: MitCad %1 not staged: %2").arg(m_offer.version, error);
+      qWarning().noquote() << QStringLiteral("Update: MitCad %1 not staged: %2")
+                                  .arg(m_offer.version, logname::text(error));
     }
   };
   switch (m_state) {

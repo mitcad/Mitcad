@@ -1943,6 +1943,48 @@ fn an_annotation_on_a_feature_after_the_marker_is_rolled_back_not_a_warning() {
     }
 }
 
+#[test]
+fn an_annotation_on_a_body_made_before_the_marker_stays_measured() {
+    // mitcad#1756, the rest of it: the marker between two bodies' features
+    // rolls back the second one's annotation only.
+    let mut doc = block();
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
+               "extent": {"type": "distance", "distance": 30}, "operation": "new_body"}}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_annotation", "a": top(), "b": bottom()}),
+    );
+    let later = json!({"body": "F3.b0", "face": format!("F3:end({R})")});
+    command(
+        &mut doc,
+        json!({"cmd": "add_annotation", "kind": "material", "a": later, "at": [5, 5, 30]}),
+    );
+    command(&mut doc, json!({"cmd": "set_marker", "position": 2}));
+    let earlier = annotation(&doc, "Offset1");
+    assert!(
+        earlier.get("error").is_none()
+            && earlier.get("rolled_back").is_none()
+            && earlier.get("level").is_none(),
+        "{earlier}"
+    );
+    let rolled = annotation(&doc, "Material1");
+    assert_eq!(rolled["rolled_back"], true, "{rolled}");
+    assert!(rolled.get("level").is_none(), "{rolled}");
+    command(&mut doc, json!({"cmd": "set_marker", "position": 3}));
+    for name in ["Offset1", "Material1"] {
+        let back = annotation(&doc, name);
+        assert!(
+            back.get("error").is_none()
+                && back.get("rolled_back").is_none()
+                && back.get("level").is_none(),
+            "{back}"
+        );
+    }
+}
+
 // Notes on a sketch's curve or point (mitcad#5780, GitHub mitcad/Mitcad#1811).
 
 /// Within a solver's micrometre of `expected`.

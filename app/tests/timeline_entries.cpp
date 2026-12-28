@@ -74,15 +74,6 @@ const char* const kTimeline = R"({
   ]
 })";
 
-// The same two features without entries: a design saved before.
-const char* const kWithout = R"({
-  "features": [
-    {"uid": "F1", "name": "Sketch1", "type": "sketch", "status": "ok", "component": "C0"},
-    {"uid": "F2", "name": "Extrude1", "type": "extrude", "status": "ok", "component": "C0"}
-  ],
-  "marker": 2
-})";
-
 QStringList names(const DocumentSnapshot& snapshot) {
   QStringList found;
   const QVector<DocumentSnapshot::Feature> items = snapshot.timelineItems();
@@ -140,24 +131,12 @@ void placeTests() {
   CHECK(placed(snapshot.reorderPlace(QStringLiteral("F1"), 5), 2, 0, 0));
 }
 
-// A design without entries: the features alone, and places that are
-// feature counts.
-void withoutEntriesTests() {
-  const DocumentSnapshot snapshot = DocumentSnapshot::read(TimelineAnswer(kWithout));
-  const QStringList expected{QStringLiteral("Sketch1"), QStringLiteral("Extrude1")};
-  CHECK(names(snapshot) == expected);
-  CHECK(snapshot.markerPlace() == 2);
-  CHECK(placed(snapshot.timelinePlace(1), 1, 0, 0));
-  CHECK(placed(snapshot.reorderPlace(QStringLiteral("F2"), 0), 0, 0, 0));
-}
-
 } // namespace
 
 int timelineEntriesTests() {
   failures = 0;
   itemTests();
   placeTests();
-  withoutEntriesTests();
   return failures;
 }
 

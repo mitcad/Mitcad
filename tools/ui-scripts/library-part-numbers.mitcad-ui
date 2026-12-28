@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MIT
+# Equal library parts have one part number (mitcad#7323) in the project
+# Bench that the wrapper makes, which numbers its parts P-0001, P-0002…:
+# assembly.mitcad, open and empty, and pair.mitcad, not open, with two equal
+# ball valves without numbers. A valve keeps its Body and Handle, so it
+# makes components of its own at every insert.
+#   1. A valve inserted and saved gets a number; an equal one inserted after
+#      that gets the same at the next save, with no new number reserved: one
+#      row with the quantity 2.
+#   2. Assign Missing Part Numbers in the Project scope numbers the row of
+#      the two valves of pair.mitcad, and names no number as given to more
+#      than one part.
+# Run by tools/ui-library-part-numbers-test.sh.
+wait-idle 60
+
+# 1. One valve before and one after a save.
+model-command '{"cmd":"insert_component","library":{"id":"test-valves","url":"${VALVES}","rev":"v1.0.0","component":"valve"}}'
+wait-idle
+expect-model-text '{"query":"parts_list"}' 'rows.designation=Ball Valve.part_number' '^$'
+mark
+command file.save
+wait-log '^Part numbers reserved: P-0001, P-0002, P-0003$' 60
+wait-log '^Part numbers assigned on save: P-0001, P-0002, P-0003$' 30
+wait-log '^Saved ' 60
+wait-idle
+expect-model-text '{"query":"parts_list"}' 'rows.designation=Ball Valve.part_number' '^P-000[123]$'
+capture-model-text valve '{"query":"parts_list"}' 'rows.designation=Ball Valve.part_number'
+model-command '{"cmd":"insert_component","library":{"id":"test-valves","url":"${VALVES}","rev":"v1.0.0","component":"valve"},"transform":{"translation":[0,100,0]}}'
+wait-idle
+expect-model-text '{"query":"parts_list"}' 'rows.designation=Ball Valve.quantity' '^1$'
+mark
+command file.save
+wait-log '^Part numbers assigned on save: P-0001, P-0002, P-0003$' 60
+wait-log '^Saved ' 60
+wait-idle
+expect-no-log '^Part numbers reserved: '
+expect-model-text '{"query":"parts_list"}' 'rows.designation=Ball Valve.quantity' '^2$'
+expect-model-text '{"query":"parts_list"}' 'rows.designation=Ball Valve.owners' '^2$'
+expect-model-text '{"query":"parts_list"}' 'rows.designation=Ball Valve.part_number' '^${valve}$'
+
+# 2. The two valves of the design that is not open.
+mark
+command build.parts_list
+focus-dialog '^Bill of Materials$'
+expect-log '^Build BOM row: 2 x Ball Valve$'
+expect-log '^Build BOM part number: Ball Valve: ${valve}$'
+expect-no-log '^Build BOM shared part numbers: '
+mark
+qt-choice buildPartsScope 'Project'
+wait-log '^Build BOM project row: pair: 2 x Ball Valve$' 60
+expect-log '^Build BOM project row: assembly: 2 x Ball Valve$'
+expect-log '^Build BOM part number: pair/Ball Valve: \(none\)$'
+wait-idle
+mark
+button '^Assign Missing Part Numbers$'
+wait-log '^Part numbers reserved: P-0004, P-0005, P-0006$' 60
+wait-log '^Build BOM assign: pair[.]mitcad: 3 number\(s\)$' 60
+wait-log '^Build BOM project row: pair: 2 x Ball Valve$' 60
+wait-log '^Build BOM part number: pair/Ball Valve: P-000[456]$' 60
+expect-log '^Build BOM part number: assembly/Ball Valve: ${valve}$'
+expect-no-log '^Build BOM shared part numbers: '
+expect-no-log '^Build BOM assign refused: '
+wait-idle
+# Nothing is left to number.
+mark
+button '^Assign Missing Part Numbers$'
+wait-log '^Build BOM assign: nothing to number$' 30
+key Escape
+expect-dialog-gone '^Bill of Materials$'
+focus-main
+expect-never 'Parts list not read|^Build BOM: .* not read: |^Part numbers not (read|assigned): '

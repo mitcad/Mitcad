@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: MIT
+# Boundary Surface leaving a mirror plane at right angles (mitcad#6981,
+# GitHub mitcad/Mitcad#1961; app/command-notes/boundary-normal-plane.md), on
+# boundary-normal-plane.json (the report's two splines, F1 on XZ and F3
+# 60 mm off it; an arc F4 on XZ and a half circle F5 that close a loop):
+#   1. Boundary Surface, Type Network: the splines clicked into Curves One
+#      Way; an Own Continuity row with the first one, Meets Normal to Plane,
+#      which shows Plane in Face's place, XZ picked in the Browser; the
+#      preview builds; OK adds BoundarySurface1 (F6) with normal_to XZ, G1.
+#   2. BoundarySurface1 reopened: its row back with the plane; Continuity
+#      G2, OK: the plane kept.
+#   3. Type Fill a Loop: the arc and the half circle; a Normal to Plane row
+#      with the arc and XZ; OK adds BoundarySurface2 (F7), whose arc alone
+#      has the plane; reopened, OK keeps it.
+# The sketch curves' places are logged once a field that takes them is
+# active, so nothing waits for them before the command is open.
+# Run by tools/ui-boundary-normal-plane-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/XZ at ' 30
+wait-idle
+
+# 1. The half of the report, square to XZ.
+mark
+command surface.boundary
+wait-log '^Command Boundary Surface started' 30
+wait-idle 30
+click-logged '^Panel Boundary Surface input mode at '
+key Home Down Return
+wait-log 'Boundary Surface: Type = Network' 30
+wait-idle 30
+click-logged '^Panel Boundary Surface input u at '
+wait-idle 30
+mark
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Boundary Surface Curves One Way: 1 ' 20
+wait-idle 30
+mark
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Boundary Surface Curves One Way: 2 ' 20
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle 30
+mark
+button '.' add_curve_continuity
+wait-log '^Boundary Surface: added curve_continuity row 1$' 30
+wait-log '^Panel Boundary Surface input curve_continuity[.]0[.]face at [0-9]+,[0-9]+$' 30
+wait-idle 30
+click-logged '^Panel Boundary Surface input curve_continuity[.]0[.]curve at '
+wait-idle 30
+mark
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Boundary Surface Curve: 1 ' 20
+wait-idle 30
+mark
+qt-choice input_curve_continuity.0.meets 'Normal to Plane'
+wait-log '^Panel Boundary Surface input curve_continuity[.]0[.]plane at [0-9]+,[0-9]+$' 30
+wait-idle 30
+click-logged '^Panel Boundary Surface input curve_continuity[.]0[.]plane at '
+wait-idle 30
+mark
+click-logged '^Browser Root/Origin/XZ at '
+wait-log '^Boundary Surface Plane: 1 plane' 20
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle 30
+screenshot '${MITCAD_TEST_WORK}/boundary-normal-plane-network.png'
+focus-main
+mark
+button '^OK$'
+wait-log '^Added boundary surface through 2 by 0 curves, own continuity g1 normal to plane$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F6"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.u.0.normal_to' '^xz$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.u.0.continuity' '^g1$'
+
+# 2. Reopened, G2.
+mark
+dblclick-logged '^Timeline BoundarySurface1 at '
+wait-log '^Editing F6 with Boundary Surface' 30
+wait-log '^Panel Boundary Surface input curve_continuity[.]0[.]plane at [0-9]+,[0-9]+$' 30
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle 30
+mark
+qt-choice input_curve_continuity.0.continuity 'G2 (curvature)'
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F6' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F6"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.u.0.normal_to' '^xz$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.u.0.continuity' '^g2$'
+
+# 3. A loop whose arc lies in XZ.
+mark
+command surface.boundary
+wait-log '^Command Boundary Surface started' 30
+wait-idle 30
+click-logged '^Panel Boundary Surface input curves at '
+wait-idle 30
+mark
+click-logged '^Sketch entity F4/c4 at '
+wait-log '^Boundary Surface Boundary Curves: 1 ' 20
+wait-idle 30
+mark
+click-logged '^Sketch entity F5/c4 at '
+wait-log '^Boundary Surface Boundary Curves: 2 ' 20
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle 30
+mark
+button '.' add_normal_planes
+wait-log '^Boundary Surface: added normal_planes row 1$' 30
+wait-log '^Panel Boundary Surface input normal_planes[.]0[.]curve at [0-9]+,[0-9]+$' 30
+wait-idle 30
+click-logged '^Panel Boundary Surface input normal_planes[.]0[.]curve at '
+wait-idle 30
+mark
+click-logged '^Sketch entity F4/c4 at '
+wait-log '^Boundary Surface Curve: 1 ' 20
+wait-idle 30
+click-logged '^Panel Boundary Surface input normal_planes[.]0[.]plane at '
+wait-idle 30
+mark
+click-logged '^Browser Root/Origin/XZ at '
+wait-log '^Boundary Surface Plane: 1 plane' 20
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle 30
+screenshot '${MITCAD_TEST_WORK}/boundary-normal-plane-loop.png'
+focus-main
+mark
+button '^OK$'
+wait-log '^Added boundary surface filling 2 curves and the open edges of 0 faces, normal to 1 planes$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F7"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.boundary.0.normal_to' '^xz$'
+mark
+dblclick-logged '^Timeline BoundarySurface2 at '
+wait-log '^Editing F7 with Boundary Surface' 30
+wait-log '^Panel Boundary Surface input normal_planes[.]0[.]plane at [0-9]+,[0-9]+$' 30
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F7' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.boundary.0.normal_to' '^xz$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.boundary.0.continuity' '^g1$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.boundary.1.sketch' '^F5$'
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

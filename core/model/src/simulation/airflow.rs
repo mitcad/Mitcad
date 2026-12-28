@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Airflow studies (mitcad#6076): the bodies stand still in a steady wind,
+//! Airflow studies (mitcad#6076; External Flow in the app since
+//! mitcad#7164): the bodies stand still in a steady flow of any fluid,
 //! and the solver `mitcad-flow` gives the drag, the lift and the flow
 //! around them. The study needs no materials, supports, loads or mesh: the
 //! wind is all it is set up with.
@@ -147,17 +148,19 @@ impl StudyAirflow {
             return if self.is_default() {
                 Ok(())
             } else {
-                Err(format!("{name}: only an airflow study takes a wind"))
+                Err(format!(
+                    "{name}: only an external flow study takes an incoming flow"
+                ))
             };
         }
         let refuse = |why: &str| Err(format!("{name}: {why}"));
         let positive = |v: f64| v.is_finite() && v > 0.0;
         let length = self.direction.iter().map(|v| v * v).sum::<f64>().sqrt();
         if !positive(length) {
-            return refuse("the wind needs a direction");
+            return refuse("the flow needs a direction");
         }
         if !positive(self.speed) {
-            return refuse("the wind's speed must be positive");
+            return refuse("the flow's speed must be positive");
         }
         if !self.temperature.is_finite() || !self.height.is_finite() {
             return refuse("the temperature and the height must be finite");
@@ -185,7 +188,7 @@ impl StudyAirflow {
                 let mach = self.speed / fluid.sound;
                 if mach > mitcad_flow::problem::MOST_MACH {
                     vec![format!(
-                        "the wind is {mach:.2} times as fast as sound: the airflow study holds the air at one density, which is right up to {} times",
+                        "the flow is {mach:.2} times as fast as sound: the external flow study holds the fluid at one density, which is right up to {} times",
                         mitcad_flow::problem::MOST_MACH
                     )]
                 } else {

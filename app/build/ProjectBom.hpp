@@ -80,35 +80,53 @@ struct NumberUse {
   QString owner;  // C3, F7.b0
   QString number;
   QString name; // the row's name, when the list has the row
+  // The first of the design's equal library parts it is one of (the rows'
+  // `equal_parts`): they have one number (mitcad#7323). Empty: none.
+  QString equal;
 };
 
 // The uses of `numbers` (part_numbers' `numbers`) and the rows' (each
 // with its `design_path`, else in `design`, and its `owner`), each
 // (design, owner) once: a row's number, as the design is now, over the
-// saved one of the same owner.
+// saved one of the same owner. A row of equal library parts gives each of
+// them.
 QVector<NumberUse> numberUses(const QJsonArray& numbers, const QVector<QJsonObject>& rows, const QString& design);
 
-// Another owner's use of `number` (case and spaces around ignored)
-// than `design`'s `owner`; null when none has it.
+// Another part's use of `number` (case and spaces around ignored) than
+// `design`'s `owner`; null when none has it. Equal library parts of the
+// design are one part.
 const NumberUse* otherUse(const QVector<NumberUse>& uses, const QString& number, const QString& design,
                           const QString& owner);
 
-// The numbers given to more than one owner, each once, as typed first.
+// The numbers given to more than one part, each once, as typed first.
 QStringList sharedNumbers(const QVector<NumberUse>& uses);
 
-// A row without a part number that numbering gives one: one owner whose
-// Part number can be set, of a design whose rows can be set, not a
-// Reference; each (design, owner) once.
+// An owner without a part number and its Part number's {set, key}.
+struct UnnumberedOwner {
+  QString owner;
+  QJsonObject target;
+};
+
+// A part without a part number that numbering gives one, of a design whose
+// rows can be set, not a Reference: a row of one owner whose Part number
+// can be set, or equal library parts, whatever rows they are in, with every
+// one of them that has none (mitcad#7323). Each part once.
 struct MissingNumber {
   QString design;
-  QString owner;
+  QVector<UnnumberedOwner> owners;
   QString name;
-  QJsonObject target; // its Part number's {set, key}
+  // The number equal parts have already (the one most of them have, the
+  // first of as many), which the others take; empty: a new one is needed.
+  QString number;
 };
 QVector<MissingNumber> missingNumbers(const QVector<QJsonObject>& rows, const QString& design);
 
-// The set_property commands that give `missing` the `numbers` (as many),
-// per design, in the rows' order.
+// How many new numbers `missing` needs.
+int newNumberCount(const QVector<MissingNumber>& missing);
+
+// The set_property commands that number `missing`, per design, in the rows'
+// order: with the number equal parts have, else with the next of `numbers`
+// (newNumberCount of them), one for every owner of a part.
 QVector<QPair<QString, QJsonArray>> assignCommands(const QVector<MissingNumber>& missing, const QStringList& numbers);
 
 } // namespace mitcad::build

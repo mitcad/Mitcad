@@ -181,6 +181,8 @@ pub mod ffi {
         /// The start's flat and transition, the end's transition and flat
         /// (radians; mitcad#3361).
         ends: [f64; 4],
+        /// The sides' whole names beside their pieces' (mitcad#7056).
+        whole_names: bool,
     }
 
     /// `geometry::HelixSweepSpec` without the profiles (FreeCAD's
@@ -309,7 +311,9 @@ use super::abandon::abandonable;
 /// The shapes in a list of the bridge, made where the kernel call runs: the
 /// sweeps', lofts' and helices' calls run on a thread of their own
 /// ([`abandonable`]), and a list of the bridge does not go between threads.
-fn shape_list(shapes: &[SharedPtr<Shape>]) -> cxx::UniquePtr<super::shape::ffi::ShapeList> {
+pub(crate) fn shape_list(
+    shapes: &[SharedPtr<Shape>],
+) -> cxx::UniquePtr<super::shape::ffi::ShapeList> {
     let mut list = new_shape_list();
     for shape in shapes {
         list.pin_mut().push(shape.clone());
@@ -429,6 +433,25 @@ fn sweep_with(
     surfaces: &[GuideSurface<'_, SharedPtr<Shape>>],
     face: Option<&ProfileFace<'_, SharedPtr<Shape>>>,
 ) -> Result<SharedPtr<Shape>, KernelError> {
+    let (input, bodies) = sweep_input(spec, surfaces, face)?;
+    let regions: Vec<profile::ffi::Region> = spec.regions.iter().map(profile::region).collect();
+    // OCCT's pipe shell does not look at its progress range: a call that
+    // does not return is given up (mitcad#1922).
+    let feature = spec.feature.to_string();
+    let frame = profile::frame(&spec.frame);
+    abandonable(move || {
+        ffi::sweep_solid(&feature, &frame, &regions, &input, &shape_list(&bodies)).map_err(failed)
+    })
+}
+
+/// The bridge's input of a sweep without its frame and regions, and the
+/// bodies it names by index: a solid sweep's and a surface sweep's of curves
+/// (mitcad#6975).
+pub(crate) fn sweep_input(
+    spec: &SweepSpec<'_>,
+    surfaces: &[GuideSurface<'_, SharedPtr<Shape>>],
+    face: Option<&ProfileFace<'_, SharedPtr<Shape>>>,
+) -> Result<(ffi::SweepInput, Vec<SharedPtr<Shape>>), KernelError> {
     let mut bodies = Vec::new();
     let mut guide_faces = Vec::new();
     let mut guide_bodies = Vec::new();
@@ -445,7 +468,6 @@ fn sweep_with(
         occt(face.body)?;
         bodies.push(face.body.clone());
     }
-    let regions: Vec<profile::ffi::Region> = spec.regions.iter().map(profile::region).collect();
     let input = ffi::SweepInput {
         has_profile_face: face.is_some(),
         profile_body,
@@ -497,13 +519,7 @@ fn sweep_with(
         has_end_tip: spec.tips[1].is_some(),
         end_tip: spec.tips[1].unwrap_or_default(),
     };
-    // OCCT's pipe shell does not look at its progress range: a call that
-    // does not return is given up (mitcad#1922).
-    let feature = spec.feature.to_string();
-    let frame = profile::frame(&spec.frame);
-    abandonable(move || {
-        ffi::sweep_solid(&feature, &frame, &regions, &input, &shape_list(&bodies)).map_err(failed)
-    })
+    Ok((input, bodies))
 }
 
 fn loft_inputs(spec: &LoftSpec<'_, SharedPtr<Shape>>) -> Result<LoftInputs, KernelError> {
@@ -734,6 +750,7 @@ pub fn coil(spec: &CoilSpec) -> Result<SharedPtr<Shape>, KernelError> {
         },
         size: spec.size,
         ends: spec.ends,
+        whole_names: spec.whole_names,
     };
     // A coil's helical sweep has no progress range either (mitcad#1922).
     let feature = spec.feature.to_string();

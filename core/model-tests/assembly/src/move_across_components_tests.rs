@@ -555,5 +555,6 @@ fn a_point_to_position_takes_a_face_center_and_middle_takes_no_origin_point() {
                 "to": {"body": plate, "face": format!("{}:bottom", plate.feature)}}})),
         None,
     );
-    assert!(both.is_err(), "{both:?}");
+    let error = both.unwrap_err().to_string();
+    assert!(error.contains("has no origin point"), "{error}");
 }

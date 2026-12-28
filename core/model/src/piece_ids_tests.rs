@@ -210,6 +210,9 @@ fn later_features_keep_their_pieces_when_the_order_changes() {
     assert_eq!(uids(&opened), vec![s.b.body]);
     assert_eq!(piece_of(&opened, s.b.body), Some(1));
     assert_eq!(opened.to_json(), json);
+    // And their versions, by which a kept check tells that nothing changed
+    // (mitcad#7382).
+    assert_eq!(opened.versions(), s.b.doc.versions());
 }
 
 #[test]

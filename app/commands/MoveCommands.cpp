@@ -154,10 +154,11 @@ QString pivotKindOf(const CommandState& state) {
 
 std::optional<gp_Pnt> componentOriginOf(const CommandState& state, const CommandContext& context);
 std::optional<gp_Pnt> pivotPointOf(const CommandState& state, const CommandContext& context);
+std::optional<gp_Pnt> movedMiddleOf(const CommandState& state, const CommandContext& context);
 
 // What the free move turns about, in the design: by its Pivot
 // (mitcad#4926); for Middle the pivot kept from an edit, else the middle
-// of what moves.
+// of what moves (movedMiddleOf).
 std::optional<gp_Pnt> pivotOf(const CommandState& state, const CommandContext& context) {
   const QString kind = pivotKindOf(state);
   if (kind == kPivotOrigin) {
@@ -170,7 +171,7 @@ std::optional<gp_Pnt> pivotOf(const CommandState& state, const CommandContext& c
   if (parts.size() == 3) {
     return gp_Pnt(parts[0].toDouble(), parts[1].toDouble(), parts[2].toDouble());
   }
-  return centerOf(state.items(movedKey(state)), context);
+  return movedMiddleOf(state, context);
 }
 
 gp_Trsf moveFrame(const CommandState& state, const CommandContext& context);
@@ -325,7 +326,7 @@ void splitFreeMoveRolledBack(CommandState& state, const CommandContext& context)
   if (rows.size() != 3) {
     return;
   }
-  const auto pivot = centerOf(state.items(movedKey(state)), context);
+  const auto pivot = movedMiddleOf(state, context);
   if (!pivot) {
     return;
   }
@@ -506,6 +507,10 @@ QJsonArray occurrenceTree(const CommandContext& context) {
     return QJsonArray();
   }
 }
+
+// Whether the design places a component, with geometry in it or not: what
+// Components can move (mitcad#7371).
+bool hasOccurrences(const CommandContext& context) { return !occurrenceTree(context).isEmpty(); }
 
 // The occurrence paths of Components' picks.
 QStringList componentPaths(const CommandState& state) {
@@ -826,6 +831,42 @@ SelectionItem pickedItemOf(const QJsonObject& transform, const QString& key, con
   return item;
 }
 
+// The origin of the component an occurrence places, in the design; none
+// for a path that leads nowhere.
+std::optional<gp_Pnt> placedOriginOf(const QJsonArray& tree, const QString& path) {
+  const QJsonArray world = occurrenceNodeAt(tree, path).value(QStringLiteral("world")).toArray();
+  if (world.isEmpty()) {
+    return std::nullopt;
+  }
+  return gp_Pnt(0, 0, 0).Transformed(trsfOf(world));
+}
+
+// The middle of what moves, in the design: of its bounds, or, for
+// components none of which has any geometry (a new component placed before
+// its first sketch, mitcad#7371, GitHub mitcad/Mitcad#2039), the origin of
+// the first picked one where its occurrence places it, as Component Origin.
+// None while nothing is picked, or when a picked occurrence is gone.
+std::optional<gp_Pnt> movedMiddleOf(const CommandState& state, const CommandContext& context) {
+  if (const auto middle = centerOf(state.items(movedKey(state)), context)) {
+    return middle;
+  }
+  if (!movesComponents(state)) {
+    return std::nullopt;
+  }
+  const QJsonArray tree = occurrenceTree(context);
+  std::optional<gp_Pnt> first;
+  for (const QString& path : componentPaths(state)) {
+    const std::optional<gp_Pnt> origin = placedOriginOf(tree, path);
+    if (!origin) {
+      return std::nullopt;
+    }
+    if (!first) {
+      first = origin;
+    }
+  }
+  return first;
+}
+
 // Component Origin's pivot in the design (mitcad#4926): the origin of the
 // first picked component where its occurrence places it; for bodies the
 // origin of the component they are in, the one the move works in (a body
@@ -836,12 +877,7 @@ std::optional<gp_Pnt> componentOriginOf(const CommandState& state, const Command
     return std::nullopt;
   }
   if (movesComponents(state)) {
-    const QJsonObject node = occurrenceNodeAt(occurrenceTree(context), moved.first().occurrence);
-    const QJsonArray world = node.value(QStringLiteral("world")).toArray();
-    if (world.isEmpty()) {
-      return std::nullopt;
-    }
-    return gp_Pnt(0, 0, 0).Transformed(trsfOf(world));
+    return placedOriginOf(occurrenceTree(context), moved.first().occurrence);
   }
   return gp_Pnt(0, 0, 0).Transformed(moveFrame(state, context));
 }
@@ -1176,7 +1212,7 @@ freeHandle(int axis, bool turn) {
 // (moveFrame, mitcad#2305), which its distances are along.
 std::function<std::optional<Manipulator>(const CommandState&, const CommandContext&)> translateHandle(int axis) {
   return [axis](const CommandState& state, const CommandContext& context) -> std::optional<Manipulator> {
-    const auto center = centerOf(state.items(movedKey(state)), context);
+    const auto center = movedMiddleOf(state, context);
     if (!center) {
       return std::nullopt;
     }
@@ -1437,7 +1473,7 @@ bool loadTransform(const QJsonObject& transform, CommandState& state, const QJso
     // edit rolls the timeline back to the feature next and splits the
     // matrix again about the middle the feature finds (mitcad#1583,
     // splitFreeMoveRolledBack).
-    const auto pivot = centerOf(state.items(movedKey(state)), context);
+    const auto pivot = movedMiddleOf(state, context);
     setFreeMove(transform.value(QStringLiteral("matrix")).toArray(), pivot ? *pivot : gp_Pnt(0, 0, 0), state,
                 context);
     return true;
@@ -1680,7 +1716,7 @@ QVector<InputDef> motionInputs(const Choices& types, bool along) {
              .withVisible(type("rotate"))
              .withManipulator([](const CommandState& state, const CommandContext& model) -> std::optional<Manipulator> {
                const Selection& axis = state.items(QStringLiteral("axis"));
-               const auto center = centerOf(state.items(movedKey(state)), model);
+               const auto center = movedMiddleOf(state, model);
                if (axis.isEmpty() || !center) {
                  return std::nullopt;
                }
@@ -2078,8 +2114,9 @@ CommandDef moveCommand(const CommandContext& context) {
                   return false;
                 });
   // A curve feature alone too (mitcad#4332): a Helix Curve moved in a
-  // design that has no body.
-  def.enabled = [&context] { return hasBodies(context) || hasFeatureCurves(context); };
+  // design that has no body; and a placed component alone, which may be
+  // empty yet (mitcad#7371).
+  def.enabled = [&context] { return hasBodies(context) || hasFeatureCurves(context) || hasOccurrences(context); };
   // Bodies and faces of other components selected before (a placed BUILD
   // part clicked, mitcad#1196) move as their occurrences.
   def.preselected = [](const Selection& selection, CommandState& state, const CommandContext& context) {
@@ -2265,10 +2302,10 @@ CommandDef poseCommand(const CommandContext& context) {
   // It edits no feature: a Move is Move/Copy's.
   def.featureType.clear();
   def.editsAlso.clear();
-  // It poses bodies and components: not enabled by curve features alone,
-  // and not offered at the top of a curve feature's menu, as Move/Copy is
-  // (mitcad#4332).
-  def.enabled = [&context] { return hasBodies(context); };
+  // It poses components, empty ones too (mitcad#7371): not enabled by curve
+  // features alone, and not offered at the top of a curve feature's menu, as
+  // Move/Copy is (mitcad#4332).
+  def.enabled = [&context] { return hasBodies(context) || hasOccurrences(context); };
   def.offeredAtTop = [offered = def.offeredAtTop](const Selection& selection) {
     return std::none_of(selection.begin(), selection.end(),
                         [](const SelectionItem& item) { return isFeatureCurve(item); }) &&

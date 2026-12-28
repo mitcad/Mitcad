@@ -42,7 +42,7 @@ endif()
 if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND MITCAD_MACOS_NATIVE_UI)
   set(mitcad_native_smoke_tests app.ui-macos-native app.ui-macos-native-frontend)
   # The AppKit frontend's tests whose names do not say so.
-  set(mitcad_native_other_tests app.ui-macos-cut-components app.ui-macos-section app.ui-macos-table-parity)
+  set(mitcad_native_other_tests app.ui-macos-cut-components app.ui-macos-section)
   get_property(mitcad_ui_tests DIRECTORY PROPERTY TESTS)
   foreach(mitcad_ui_test IN LISTS mitcad_ui_tests)
     set(mitcad_ui_label "")

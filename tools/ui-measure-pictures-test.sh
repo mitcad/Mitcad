@@ -8,8 +8,10 @@
 # (Selection 2 taking the picks with the accent fill and Selecting… in the
 # Docked light, the Floating and the Docked dark run, the rows under the
 # result as far apart with the History unfolded as folded) and its
-# pictures were left to hand runs. This test runs it with a path in the
-# test's folder, <dir>/measure.png, so that it takes
+# pictures were left to hand runs. This test runs that part alone
+# (MITCAD_MEASURE_PICTURES_ONLY=1; the steps before it are
+# tools/ui-measure-test.sh's own run's) with a path in the test's folder,
+# <dir>/measure.png, so that it takes
 #   measure.png               the two round faces, Docked, light
 #   measure-history.png       the History unfolded, its first row shown
 #                             again (selected) and the pointer on the
@@ -48,10 +50,12 @@ fail() {
 }
 
 if [ -n "${MITCAD_UI_LOG_DIR:-}" ]; then
-  MITCAD_UI_LOG_DIR=$pictures/logs bash "$here/ui-measure-test.sh" "$pictures/measure.png" ||
+  MITCAD_MEASURE_PICTURES_ONLY=1 MITCAD_UI_LOG_DIR=$pictures/logs \
+    bash "$here/ui-measure-test.sh" "$pictures/measure.png" ||
     fail "tools/ui-measure-test.sh with the pictures (its logs in $pictures/logs)"
 else
-  bash "$here/ui-measure-test.sh" "$pictures/measure.png" || fail "tools/ui-measure-test.sh with the pictures"
+  MITCAD_MEASURE_PICTURES_ONLY=1 bash "$here/ui-measure-test.sh" "$pictures/measure.png" ||
+    fail "tools/ui-measure-test.sh with the pictures"
 fi
 
 for name in measure measure-history measure-floating measure-dark measure-dark-history; do

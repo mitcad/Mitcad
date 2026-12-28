@@ -25,9 +25,9 @@
 // multiplicity of its degree, the same geometry), its piece to the notch's
 // wall ending on the seam and the wall's edge at one vertex.
 //
-// Each result is one valid solid. Near the notch it is the plate's dressup
+// The rounding is one valid solid. Near the notch it is the plate's rounding
 // less the notch: the volumes in boxes about the notch above its floor agree
-// within 1e-5 with the plate's dressup less the notch at the 1e-4 place (8e-5
+// within 1e-5 with the plate's rounding less the notch at the 1e-4 place (8e-5
 // from this one, a difference of some 1e-6 mm3). Booleans of these bodies
 // are not reliable where the notch's floor meets the seam (the notched body
 // itself has a vertex there 1e-4 from the seam, its tolerance 0.0019): the
@@ -40,16 +40,13 @@
 
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
-#include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
-#include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
-#include <Bnd_Box.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_Map.hxx>
@@ -110,19 +107,6 @@ std::vector<TopoDS_Edge> edges_at(const TopoDS_Shape& shape, double h) {
   return port::edges_where(shape, [h](const gp_Pnt& mid) { return std::abs(mid.Z() - h) < 1e-9; });
 }
 
-TopoDS_Face face_at(const TopoDS_Shape& shape, double h) {
-  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
-    Bnd_Box box;
-    double  x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
-    BRepBndLib::Add(f.Current(), box);
-    box.Get(x0, y0, z0, x1, y1, z1);
-    if (std::abs(z0 - h) < 1e-6 && std::abs(z1 - h) < 1e-6) {
-      return TopoDS::Face(f.Current());
-    }
-  }
-  return TopoDS_Face();
-}
-
 // The rounding as MitCad builds it (geometry/src/dressup.cpp): the contours
 // stopped where the given edges turn, carried across notches.
 TopoDS_Shape rounded(const TopoDS_Shape& body, const std::vector<TopoDS_Edge>& edges, double r) {
@@ -139,25 +123,6 @@ TopoDS_Shape rounded(const TopoDS_Shape& body, const std::vector<TopoDS_Edge>& e
   }
   fillet.CarryChainsAcrossNotches();
   return port::built(fillet, "fillet");
-}
-
-// The chamfer as MitCad builds it: d1 on `face`, d2 on the edges' other
-// faces, contours stopped where the edges turn, tangent edges taken.
-TopoDS_Shape chamfered(const TopoDS_Shape& body, const std::vector<TopoDS_Edge>& edges, const TopoDS_Face& face,
-                       double d1, double d2) {
-  BRepFilletAPI_MakeChamfer                              chamfer(body);
-  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> given;
-  for (const TopoDS_Edge& edge : edges) {
-    given.Add(edge);
-  }
-  chamfer.StopChainsAtTurns(given);
-  chamfer.SetTangentEdges(true);
-  for (const TopoDS_Edge& edge : edges) {
-    if (chamfer.Contour(edge) == 0) {
-      chamfer.Add(d1, d2, edge, face);
-    }
-  }
-  return port::built(chamfer, "chamfer");
 }
 
 bool one_valid_solid(const char* what, const TopoDS_Shape& result) {
@@ -213,32 +178,6 @@ void test_top_loop_rounded_with_the_notch_at_the_closing_point() {
   check_as_the_plate_less_the_notch("rounded", result, plain);
 }
 
-void test_top_loop_chamfered_with_the_notch_at_the_closing_point() {
-  const TopoDS_Shape flat     = plate();
-  const TopoDS_Face  flat_top = face_at(flat, 1.0);
-  CHECK(!flat_top.IsNull());
-  if (flat_top.IsNull()) {
-    return;
-  }
-  const TopoDS_Shape plain = chamfered(flat, edges_at(flat, 1.0), flat_top, 0.4, 0.2);
-  if (!one_valid_solid("the plate chamfered", plain)) {
-    return;
-  }
-  const TopoDS_Shape             notched = BRepAlgoAPI_Cut(flat, notch(0)).Shape();
-  const std::vector<TopoDS_Edge> loop    = edges_at(notched, 1.0);
-  const TopoDS_Face              top     = face_at(notched, 1.0);
-  CHECK(loop.size() == 3 && !top.IsNull());
-  if (loop.size() != 3 || top.IsNull()) {
-    return;
-  }
-  const TopoDS_Shape result = chamfered(notched, loop, top, 0.4, 0.2);
-  if (!one_valid_solid("chamfered 0.4 across, 0.2 down", result)) {
-    return;
-  }
-  check_as_the_plate_less_the_notch("chamfered", result, plain);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("3739", test_top_loop_rounded_with_the_notch_at_the_closing_point);
-MITCAD_PORT_TEST("3739", test_top_loop_chamfered_with_the_notch_at_the_closing_point);

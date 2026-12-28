@@ -260,7 +260,8 @@ void ProjectDesignPolicySection::write() {
                        {QStringLiteral("shared"), QJsonObject{{QStringLiteral("design_policy"), policy}}},
                        {QStringLiteral("author"), author}});
   if (!errorClassOf(answer).isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Project Settings: design policy refused: %1").arg(errorMessageOf(answer));
+    qInfo().noquote() << QStringLiteral("Project Settings: design policy refused: %1")
+                             .arg(logname::text(errorMessageOf(answer)));
     if (m_host.problem) {
       m_host.problem(errorMessageOf(answer));
     }

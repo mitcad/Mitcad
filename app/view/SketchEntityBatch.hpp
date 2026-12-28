@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -13,6 +14,7 @@
 #include <Graphic3d_ArrayOfPrimitives.hxx>
 #include <Graphic3d_Aspects.hxx>
 #include <Graphic3d_DisplayPriority.hxx>
+#include <Graphic3d_Structure.hxx>
 #include <Graphic3d_ZLayerId.hxx>
 #include <Prs3d_Presentation.hxx>
 #include <PrsMgr_PresentationManager.hxx>
@@ -252,6 +254,10 @@ public:
   // the changed members' lines and points taken first on all cores; true
   // when any was.
   bool update();
+  // The boxes of the members drawn (each its shape's), added to `boxes`,
+  // and the batches' own structures, which may span sketches far apart, to
+  // `structures` (mitcad#7093).
+  void memberBoxes(std::vector<Bnd_Box>& boxes, std::unordered_set<const Graphic3d_Structure*>& structures) const;
   // Forgets every member and batch without telling the context (it is
   // being taken down with everything in it).
   void release();

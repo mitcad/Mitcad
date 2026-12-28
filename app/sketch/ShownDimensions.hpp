@@ -122,10 +122,13 @@ private:
   QString m_loggedShown;
   QString m_loggedDrawn;
   QString m_loggedPlaces;
+  QString m_loggedTexts;
   // The last "Shown dimension halos off curves:" line (mitcad#4948): of
   // the halos painted, how many reached a shown sketch's curve and were
   // kept off it.
   QString m_loggedHalosOffCurves;
+  // The labels' count and tone last logged (mitcad#6956).
+  QString m_loggedLabels;
 };
 
 } // namespace mitcad::sketch

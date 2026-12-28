@@ -1,5 +1,5 @@
 [
-  {"comment":"SPDX-License-Identifier: MIT. Flanges on the two edges of a concave base corner (each with an endpoint relief at the corner) fit when folded but overlap when developed (mitcad#208): the full development and the Flat Pattern are refused, a partial one is not."},
+  {"comment":"SPDX-License-Identifier: MIT. Flanges on the two edges of a concave base corner (each with an endpoint relief at the corner) fit when folded but overlap when developed (mitcad#208): the full development and the Flat Pattern are refused, a partial one is not. The pattern's own words are those its export is refused with."},
   {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":2,"bend_radius":3,"allowance":{"type":"k_factor","k":0.3},"reference_side":"back","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
   {"cmd":"sketch.create"},
   {"cmd":"sketch.add_line","sketch":"F2","start":[-30,0],"end":[30,0]},
@@ -17,6 +17,7 @@
   {"expect":{"feature":"F5","status":"ok","bodies":1}},
   {"cmd":"set_flat_pattern","body":"F3.b0"},
   {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"invalid"}}},
+  {"expect":{"command":{"cmd":"export_flat_pattern_dxf","body":"F3.b0","path":"sheet_flat_overlap_refused.dxf"},"error_contains":"self-overlap"}},
   {"cmd":"add_feature","def":{"type":"sheet_unfold","body":"F3.b0","stationary":{"feature":"F3","slot":0},"bends":[{"feature":"F4","slot":0},{"feature":"F5","slot":0}]}},
   {"expect":{"feature":"F6","status":"error","error_contains":"self-overlap"}},
   {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"blocked"}}},
@@ -24,5 +25,6 @@
   {"cmd":"add_feature","def":{"type":"sheet_unfold","body":"F3.b0","stationary":{"feature":"F3","slot":0},"bends":[{"feature":"F5","slot":0}]}},
   {"expect":{"feature":"F6","status":"ok","bodies":1}},
   {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"invalid"}}}
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"invalid"}}},
+  {"expect":{"command":{"cmd":"export_flat_pattern_dxf","body":"F3.b0","path":"sheet_flat_overlap_refused.dxf"},"error_contains":"self-overlap"}}
 ]

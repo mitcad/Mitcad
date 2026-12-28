@@ -39,6 +39,7 @@ use crate::constraints::Constraints;
 use crate::control::{Control, Stage};
 use crate::element;
 use crate::error::{FeaError, join_words};
+use crate::idle_turns::IdleTurns;
 use crate::loads;
 use crate::material::{Elastic, Material};
 use crate::mesh::Mesh;
@@ -362,6 +363,9 @@ pub struct StructuralSolution {
     pub dofs: usize,
     /// The device the solves ran on (mitcad#3882).
     pub device: String,
+    /// The GPU whose memory did not hold the system, so that the CPU solved
+    /// it in its place (mitcad#7295); `None` otherwise.
+    pub gpu_full: Option<String>,
 }
 
 /// A degree of freedom of the model as the equations' unknowns: `Σ c x_eq
@@ -432,6 +436,8 @@ struct Model {
     /// six per support, independent; `held_scale` is each node's `L`.
     node_held: Vec<Vec<(usize, [f64; 6])>>,
     held_scale: Vec<f64>,
+    /// The turns of a truss's joints that nothing resists, held.
+    idle: IdleTurns,
 }
 
 /// The rows of a held node in its scaled coordinates `[u, L θ]` (`L` the
@@ -927,6 +933,42 @@ fn check(problem: &StructuralProblem) -> Result<Model, FeaError> {
                     .is_some_and(|c| c.bases[node].fixed > 0)
         })?
     };
+    // The joints' turns that no member, shell, coupling or support resists
+    // are held: a plane truss's about the plane's normal (mitcad#6634).
+    let mut attached: Vec<bool> = node_held
+        .iter()
+        .map(|rows| {
+            rows.iter()
+                .any(|(_, row)| row[3..].iter().any(|v| v.abs() > 1e-9))
+        })
+        .collect();
+    // Members' ends tied in one point are one joint; a rigid arm between
+    // them gives its turn a stiffness of its own.
+    let mut joint: Vec<usize> = (0..n).collect();
+    for coupling in &problem.couplings {
+        let at = problem.nodes[coupling.node];
+        let ends: &[usize] = match &coupling.target {
+            CouplingTarget::Nodes(nodes) => nodes,
+            _ => &[],
+        };
+        let near = |node: &usize| v3::distance(problem.nodes[*node], at) < 1e-6;
+        if !ends.is_empty() && ends.iter().all(near) {
+            for &node in ends {
+                joint[node] = coupling.node;
+            }
+        } else {
+            attached[coupling.node] = true;
+            for &node in ends {
+                attached[node] = true;
+            }
+        }
+    }
+    for node in problem.shells.iter().flat_map(|s| s.nodes) {
+        attached[joint[node]] = true;
+    }
+    let idle = IdleTurns::find(&problem.nodes, &problem.beams, &joint, &attached, &|dof| {
+        node_support[dof / 6][dof % 6].is_some()
+    });
     // Number the unknowns.
     let total = 6 * n + 3 * m;
     let mut dofs = vec![Dof::default(); total];
@@ -939,7 +981,10 @@ fn check(problem: &StructuralProblem) -> Result<Model, FeaError> {
         // (mitcad#4809): its free combinations are the unknowns.
         if !node_held[node].is_empty() {
             let scale = held_scale[node];
-            let held: Vec<[f64; 6]> = node_held[node].iter().map(|(_, row)| *row).collect();
+            let mut held: Vec<[f64; 6]> = node_held[node].iter().map(|(_, row)| *row).collect();
+            for dof in idle.held.iter().filter(|dof| **dof / 6 == node) {
+                held.push(std::array::from_fn(|c| f64::from(c == dof % 6)));
+            }
             for free in free_basis(&held) {
                 let largest = (0..6)
                     .max_by(|&a, &b| free[a].abs().total_cmp(&free[b].abs()))
@@ -958,6 +1003,7 @@ fn check(problem: &StructuralProblem) -> Result<Model, FeaError> {
             let dof = &mut dofs[6 * node + c];
             match node_support[node][c] {
                 Some((value, _)) => dof.constant = value,
+                None if idle.held.contains(&(6 * node + c)) => {}
                 None => {
                     dof.terms.push((owners.len(), 1.0));
                     owners.push(6 * node + c);
@@ -1088,6 +1134,7 @@ fn check(problem: &StructuralProblem) -> Result<Model, FeaError> {
         node_support,
         node_held,
         held_scale,
+        idle,
     };
     held(problem, &model)?;
     Ok(model)
@@ -1805,7 +1852,7 @@ pub fn solve_structure(
     };
     let prepared = solver::prepare(k, settings, control, &name).map_err(|e| match e {
         FeaError::Singular { node, .. } => FeaError::Setup(format!(
-            "{} is not held enough: it can still move or turn freely (add a support or join it)",
+            "{} is not held enough: it can still move or turn freely (add a support, join it, or make one of its pinned ends stiff)",
             node_owner(problem, node)
         )),
         other => other,
@@ -1832,6 +1879,12 @@ pub fn solve_structure(
             };
             load_vector(problem, &model, &normals, load, &mut f, &mut beam_q, factor)?;
         }
+        if let Some(node) = model.idle.turned_by(&f[..6 * n]) {
+            return Err(FeaError::Setup(format!(
+                "a moment turns {} at a joint where every member has a pinned end, so nothing takes it: put it elsewhere, or let one of the ends there be stiff",
+                node_owner(problem, node)
+            )));
+        }
         let mut b = prescribed.clone();
         for (dof, value) in model.dofs.iter().zip(&f) {
             if *value != 0.0 {
@@ -1854,6 +1907,7 @@ pub fn solve_structure(
         method: prepared.method(),
         dofs: model.equations,
         device: prepared.device().to_owned(),
+        gpu_full: prepared.gpu_full(),
     })
 }
 

@@ -32,6 +32,10 @@
 #      note and the sketch text), each dialog and panel laid out whole at
 #      this size, the sheet printed with this font. The keyboard dialogs'
 #      texts do not depend on the design or the font and are laid out once.
+# These two starts are the test's Docked run, ui-hangul-text-docked
+# (mitcad#5991); the test's own run is one start of the first run's steps
+# (hangul-text.mitcad-ui) in the second run's layout, size and font,
+# typing texts of its own, its saved design read back as the first run's.
 # After each run the printed page's text is read with pdftotext: the note,
 # the title block and the revision as typed, so each Hangul character was
 # drawn with a glyph of a font that has it (a '?' or an empty box reads
@@ -164,7 +168,7 @@ check_saved() {
 run() {
   local name=$1 layout=$2
   export MITCAD_TEST_INPUT=$here/ui-scripts/$7.mitcad-ui
-  export HT_RUN=$name HT_WIDTH=$3 HT_HEIGHT=$4
+  export HT_WIDTH=$3 HT_HEIGHT=$4
   # File › Print prints to this PDF, named in Hangul, in place of the
   # system's print dialog (app/printing/PaperPrint.cpp).
   export HT_PRINTED="$folder/인쇄 도면 $name.pdf"
@@ -200,11 +204,25 @@ export HT_3D_SHOWN='체결 토크 Torque 10' HT_3D='체결 토크 Torque 25 N·m
 export HT_SKETCH_SHOWN='M10 볼트 Bolt' HT_SKETCH='M12 볼트 Bolt'
 # 수정 in UTF-16, as the exported PDF writes it.
 export HT_REVISION_SHOWN='최초 발행 Initial release' HT_REVISION='최초 발행 수정 Revised' HT_REVISION_RUN='<C218C815> Tj'
-run docked docked 1024 700 100 system hangul-text
-check_saved docked
+if ui_layout_part docked; then
+  run docked docked 1024 700 100 system hangul-text
+  check_saved docked
 
-# The second run types nothing: it shows what the first typed.
-export HT_TITLE_SHOWN=$HT_TITLE HT_3D_SHOWN=$HT_3D HT_SKETCH_SHOWN=$HT_SKETCH HT_REVISION_SHOWN=$HT_REVISION
-run floating floating 1440 900 150 'DejaVu Sans' hangul-reopen
+  # The second run types nothing: it shows what the first typed.
+  export HT_TITLE_SHOWN=$HT_TITLE HT_3D_SHOWN=$HT_3D HT_SKETCH_SHOWN=$HT_SKETCH HT_REVISION_SHOWN=$HT_REVISION
+  run floating floating 1440 900 150 'DejaVu Sans' hangul-reopen
+else
+  # The test's own run (ui-hangul-text, mitcad#5991; its Docked run is
+  # ui-hangul-text-docked): one start, Floating at this size and font,
+  # which types its own texts over the design's and saves them.
+  export HT_TITLE='브래킷 조립품 Bracket assembly' HT_AUTHOR='이서연 Lee'
+  export HT_NOTE1='M16 볼트 체결 (KS B 1002)' HT_NOTE2='Bolt 6개 와셔 포함'
+  export HT_3D='와셔 포함 Washer 30 N·m'
+  export HT_SKETCH='M16 볼트 Bolt'
+  # 재발행 in UTF-16.
+  export HT_REVISION='최초 발행 재발행 Reissued' HT_REVISION_RUN='<C7ACBC1CD589> Tj'
+  run floating floating 1440 900 150 'DejaVu Sans' hangul-text
+  check_saved floating
+fi
 
 ui_finish 'UI Hangul text test'

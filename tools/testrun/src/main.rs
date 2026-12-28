@@ -3,6 +3,8 @@
 
 use std::process::ExitCode;
 
+#[cfg(unix)]
+use mitcad_testrun::disk_load;
 use mitcad_testrun::options::{self, USAGE};
 use mitcad_testrun::runner::Runner;
 use mitcad_testrun::{cluster, concurrency, crash, queue, remote, step_node};
@@ -47,6 +49,10 @@ fn main() -> ExitCode {
     // The cluster's test queue (mitcad#2906): the service, whether it
     // answers, and the check script's UI entries.
     if options.serve {
+        // What loads the file server's disks while they hold the checks up
+        // (mitcad#7575).
+        #[cfg(unix)]
+        disk_load::start(&options);
         return ExitCode::from(queue::serve(&options));
     }
     if options.queue_ping {

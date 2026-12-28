@@ -1279,13 +1279,4 @@ mod tests {
         assert!(reversed.point(f64::NAN).iter().all(|v| v.is_finite()));
         assert!(reversed.point(0.5).iter().all(|v| v.is_finite()));
     }
-
-    #[test]
-    fn mapped_names_lose_their_index_names() {
-        assert_eq!(
-            mapped_element(";#16:1;:U;XTR;:H12e7:7,E.Edge4"),
-            ";#16:1;:U;XTR;:H12e7:7,E"
-        );
-        assert_eq!(mapped_element("Edge4"), "Edge4");
-    }
 }

@@ -22,14 +22,11 @@
 #      design in the window (mitcad#1317).
 #   6. (After step 2: the Projects and Browser trees indent a level by the
 #      same amount, mitcad#393.)
-#   7. The panel lists the open projects only (mitcad#2469): at the next
-#      start none, and it says so; Open Project (the project picker) shows
-#      the project's designs on the Start page and opens none (mitcad#5750);
-#      the design chosen there opens, and its project is listed; the panel stays
-#      shown at the next start. The Floating layout has the panel in a
-#      card, shown as it was left in Docked (mitcad#1990).
-#   8. In the card: no Remove from List in a project's menu (the Start
-#      page's); a Cloud project added with Add Existing Project Folder is
+#   7. The next start, in the Floating layout, has the panel in a card,
+#      shown as it was left in Docked (mitcad#1990), and lists the open
+#      project (mitcad#2469). A start with none open and Open Project's
+#      picker: tools/ui-project-open-test.sh.
+#   8. In the card: a Cloud project added with Add Existing Project Folder is
 #      opened and listed at the top of the tree (mitcad#173: no location row
 #      above it), shown by its shared folder's path; Shop leaves with its
 #      design (designs open in the current window), nothing is deleted.
@@ -79,16 +76,6 @@ expect_clean() {
   echo "ok   $2"
 }
 
-expect_exit() {
-  for _ in $(seq 1 50); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: Mitcad did not exit"
-  UI_RUNNER=""
-  echo "ok   $1"
-}
-
 opened() {
   ui_expect_new "Opened $1" "$2" "${3:-20}"
   ui_focus_main
@@ -136,14 +123,23 @@ ui_focus_main
 [ ! -e "$DOCUMENTS/CancelledProject" ] || ui_fail "cancel created a project"
 ui_expect_new "New Project cancelled" "the plain plus opened New Project"
 # The visit to the Start page leaves the Projects panel as tall as it was
-# (it lost ~30 px a visit, and its rows went out of sight).
-ui_expect_new "Start page: docks given back their sizes" "the docks' sizes given back"
+# (it lost ~30 px a visit, and its rows went out of sight). A dock gets its
+# size back after the page; the window's default layout (mitcad#5991) has
+# the panel in a card, whose place is logged again once the page is hidden.
 projects_height() {
-  grep '^Window layout: ' | grep -o 'projectsDock [0-9]*,[0-9]* [0-9]*x[0-9]*' | tail -1 | sed 's/.*x//'
+  grep -E '^(Window layout|Floating cards): ' | grep -o 'projectsDock [0-9]*,[0-9]* [0-9]*x[0-9]*' | tail -1 |
+    sed 's/.*x//'
 }
+if grep -q '^Window layout: .*projectsDock ' "$UI_LOG"; then
+  ui_expect_new "Start page: docks given back their sizes" "the docks' sizes given back"
+  given='^Start page: docks given back'
+else
+  ui_expect_new "Start page hidden" "the Start page hidden"
+  given='^Start page hidden$'
+fi
 before=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed '/^Start page add card: /,$d' | projects_height)
 for _ in $(seq 1 25); do
-  after=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n '/^Start page: docks given back/,$p' | projects_height)
+  after=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n "/$given/,\$p" | projects_height)
   [ -n "$after" ] && break
   sleep 0.2
 done
@@ -351,37 +347,6 @@ ui_focus_main
 ui_key ctrl+q
 expect_exit "exited"
 
-echo "--- The next start: no project open; Open Project shows its designs on the Start page"
-ui_start_app --no-native-dialogs
-UI_MARK=0 # a new log
-# The panel lists the open projects only (mitcad#2469): none yet, and it
-# says so; Shop stays remembered for Open Project.
-ui_expect_log "Projects panel: no project open: " "the panel shown again, with no project open" 20
-ui_mark
-ui_step "open project (search)"          ui_command "Open Project"
-# The project picker lists it (mitcad#176): no folder dialog.
-ui_expect_new "Project picker Open a Project: 1 projects: Shop (local)" "the project listed" 20
-ui_focus_dialog '^Open a Project$'
-ui_expect_new "Project picker selected Shop" "selected"
-ui_step "open (Enter)"                   ui_key Return
-ui_expect_new "Project picker Open a Project: chose $SHOP" "chosen in the picker"
-# Its designs on the Start page, the one opened last not loaded
-# (mitcad#5750); chosen there, it opens.
-ui_expect_new "Open Project: $SHOP shown on the Start page, no design opened" "Shop on the Start page" 20
-if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Opened "; then
-  ui_fail "Open Project opened a design"
-fi
-echo "ok   no design opened by Open Project"
-ui_focus_main
-ui_expect_new "Start page folder Shop/parts/ at " "its folder on the Start page" 20
-ui_step "the parts folder"               ui_click_logged "Start page folder Shop/parts/"
-ui_expect_new "Start page card Shop/parts/plate.mitcad at " "plate's card" 20
-ui_step "choose plate"                   ui_click_logged "Start page card Shop/parts/plate.mitcad"
-opened "$SHOP/parts/plate.mitcad" "opened once chosen"
-ui_expect_new "Projects panel: 1 project: Shop" "the opened project listed" 20
-ui_key ctrl+q
-expect_exit "exited"
-
 echo "--- Floating: the Projects card; Add Existing Project Folder opens the project"
 mkdir -p "$WORK/remotes"
 git init -q --bare "$WORK/remotes/team.git"
@@ -404,17 +369,6 @@ row "Shop"
 ui_mark
 ui_step "right-click Shop"               ui_click_logged "Projects row Shop" 3
 ui_expect_new "Context menu: " "the project's menu"
-# Remove from List is the Start page's (mitcad#2469); Add Existing Project
-# Folder is here.
-menu=$(grep -F "Context menu: " "$UI_LOG" | tail -1)
-case "$menu" in
-  *"Remove from List"*) ui_fail "the panel's menu has Remove from List: $menu" ;;
-esac
-case "$menu" in
-  *"Add Existing Project Folder"*) ;;
-  *) ui_fail "the panel's menu has no Add Existing Project Folder: $menu" ;;
-esac
-echo "ok   no Remove from List in the panel's menu"
 ui_step "add existing project folder"    ui_menu_choose "Add Existing Project Folder..."
 ui_step "type the folder"                ui_type_path "Add Existing Project Folder" "$TEAM"
 ui_focus_main

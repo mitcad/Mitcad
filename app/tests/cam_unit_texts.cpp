@@ -49,17 +49,17 @@ void expectInches(const QString& got, const char* expected, int line) {
 void calculatedTests() {
   const QLocale english = QLocale::c();
   const QJsonObject plain{{QStringLiteral("vc"), 120.0}, {QStringLiteral("chip_load"), 0.05}};
-  const QString steel = QStringLiteral("Mild steel 1040");
+  const QString steel = QStringLiteral("Steel 1040");
   EXPECT_TEXT(cam::calculatedText(steel, plain, kMm, english),
-              "Worked out for Mild steel 1040: cutting speed 120.0 m/min, chip load 0.05 mm.");
+              "Worked out for Steel 1040: cutting speed 120.0 m/min, chip load 0.05 mm.");
   EXPECT_TEXT(cam::calculatedText(steel, plain, QString(), english),
-              "Worked out for Mild steel 1040: cutting speed 120.0 m/min, chip load 0.05 mm.");
+              "Worked out for Steel 1040: cutting speed 120.0 m/min, chip load 0.05 mm.");
   EXPECT_INCHES(cam::calculatedText(steel, plain, kIn, english),
-                "Worked out for Mild steel 1040: cutting speed 394 ft/min, chip load 0.00197 in.");
+                "Worked out for Steel 1040: cutting speed 394 ft/min, chip load 0.00197 in.");
   // A chip load too small for a plain number of three digits.
   const QJsonObject fine{{QStringLiteral("vc"), 120.0}, {QStringLiteral("chip_load"), 0.002}};
   EXPECT_INCHES(cam::calculatedText(steel, fine, kIn, english),
-                "Worked out for Mild steel 1040: cutting speed 394 ft/min, chip load 0.0000787 in.");
+                "Worked out for Steel 1040: cutting speed 394 ft/min, chip load 0.0000787 in.");
   // The power, the shop's numbers and the model's notes under them.
   QJsonObject full = plain;
   full.insert(QStringLiteral("power_kw"), 0.42);
@@ -69,11 +69,11 @@ void calculatedTests() {
                          QStringLiteral("5,000 mm/min is the machine's fastest feed: the chip is thinner than the "
                                         "table's.")});
   EXPECT_TEXT(cam::calculatedText(steel, full, kMm, english),
-              "Worked out for Mild steel 1040: cutting speed 120.0 m/min, chip load 0.05 mm, power 0.4 kW (shop "
+              "Worked out for Steel 1040: cutting speed 120.0 m/min, chip load 0.05 mm, power 0.4 kW (shop "
               "numbers).\nThe stepdown is held at the flute length, 18 mm.\n5,000 mm/min is the machine's fastest "
               "feed: the chip is thinner than the table's.");
   EXPECT_INCHES(cam::calculatedText(steel, full, kIn, english),
-                "Worked out for Mild steel 1040: cutting speed 394 ft/min, chip load 0.00197 in, power 0.4 kW (shop "
+                "Worked out for Steel 1040: cutting speed 394 ft/min, chip load 0.00197 in, power 0.4 kW (shop "
                 "numbers).\nThe stepdown is held at the flute length, 0.7087 in.\n196.85 in/min is the machine's "
                 "fastest feed: the chip is thinner than the table's.");
 }
@@ -96,10 +96,10 @@ void drillTests() {
   EXPECT_INCHES(cam::madeDrillName(6.35, kIn), "0.25 in drill");
   EXPECT_TEXT(cam::madeDrillStatus(4, 8.5, 30.0, kMm),
               "Made T4, a 8.5 mm drill with 30 mm of flute and a 118° point: check its lengths and holder in the "
-              "Libraries window.");
+              "CNC Libraries window.");
   EXPECT_INCHES(cam::madeDrillStatus(4, 6.35, 25.4, kIn),
                 "Made T4, a 0.25 in drill with 1 in of flute and a 118° point: check its lengths and holder in the "
-                "Libraries window.");
+                "CNC Libraries window.");
 }
 
 void holderTests() {

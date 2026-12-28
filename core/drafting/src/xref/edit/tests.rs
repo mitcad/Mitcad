@@ -7,7 +7,8 @@
 //! erased entity; Discard writing nothing; a nested reference saved to its
 //! own file; the drawing round it locked; each refusal (not found,
 //! read-only, changed on disk, open with changes not saved, Edit Block on
-//! a reference); Open Reference's file.
+//! a reference); Open Reference's file. A `.dwg` saved back keeps its 3D
+//! bodies as they were stored, or Save asks (mitcad#6601).
 
 use std::path::{Path, PathBuf};
 
@@ -502,37 +503,168 @@ fn a_dwg_reference_is_saved_back_in_its_own_version() {
     }
 }
 
-/// A `.dwg` reference holding a multileader (which the DWG writer leaves
-/// out) is refused in words before the edit opens, naming the reference,
-/// its file and what would be lost; nothing is written.
+/// A region run clockwise: a hole of nothing, so no body can be made of it
+/// and no writer has a form for it.
+fn region_without_a_shape() -> EntityKind {
+    let p = [[10.0, 0.0], [10.0, 5.0], [15.0, 5.0], [15.0, 0.0]];
+    EntityKind::Region(crate::kinds::Region::of_loops(vec![
+        crate::kinds::RegionLoop {
+            edges: (0..4)
+                .map(|k| crate::entity::HatchEdge::Line {
+                    start: p[k],
+                    end: p[(k + 1) % 4],
+                })
+                .collect(),
+        },
+    ]))
+}
+
+/// A `.dwg` reference holding 2D content its writer leaves out is refused
+/// in words before the edit opens, naming the reference, its file and what
+/// would be lost; its 3D bodies refuse nothing (mitcad#6601).
 #[test]
-fn a_dwg_reference_with_a_multileader_is_refused_before_the_edit_opens() {
-    let dir = folder("dwg-mleader");
-    let file = dir.join("notes.dwg");
-    std::fs::write(
-        &file,
-        mitcad_dwg::sample2d::drawing(mitcad_dwg::Version::R2018),
-    )
-    .unwrap();
-    let before = std::fs::read(&file).unwrap();
-    let held = read_dwg(&file);
-    assert!(
-        held.model
-            .iter()
-            .any(|e| matches!(e.kind, EntityKind::MLeader(_))),
-        "the file holds a multileader"
-    );
-    let (mut d, reference, files) = host(&dir, &file);
-    let why = open_edit(&mut d, &SpaceId::Model, &[reference], &files).unwrap_err();
+fn a_dwg_reference_the_writer_would_not_write_whole_is_refused_in_words() {
+    let mut drawing = site();
+    let common = drawing.new_common();
+    drawing
+        .add(&SpaceId::Model, common, region_without_a_shape())
+        .unwrap();
+    let mut writable = Writable {
+        format: Format::Dwg,
+        drawing,
+        bodies: Bodies::default(),
+    };
+    let why = check_dwg_whole("notes", "notes.dwg", &writable).unwrap_err();
     assert!(why.contains("“notes” cannot be edited in place"), "{why}");
-    assert!(why.contains("notes.dwg"), "{why}");
-    assert!(why.contains("multileader"), "{why}");
+    assert!(why.contains("notes.dwg holds 1 region"), "{why}");
     assert!(why.contains("would lose"), "{why}");
     // In words: no type names.
-    assert!(!why.contains("MULTILEADER"), "{why}");
+    assert!(!why.contains("REGION"), "{why}");
+
+    writable.drawing = site();
+    let lost = ("3DSOLID".to_string(), 1);
+    writable.bodies.unreadable.extend([lost]);
+    check_dwg_whole("notes", "notes.dwg", &writable).unwrap();
+}
+
+/// The mixed test drawing (3D entities among the 2D ones, a multileader
+/// among these) of a version as `mixed.dwg` in a folder of its own;
+/// `lost`: a solid's body missing in the data storage (R2013 on).
+fn mixed(test: &str, v: mitcad_dwg::Version, lost: bool) -> (PathBuf, PathBuf) {
+    let dir = folder(&format!("{test}-{}", v.name()));
+    let file = dir.join("mixed.dwg");
+    let bytes = mitcad_dwg::sample2d::drawing_with_bodies(v, lost);
+    std::fs::write(&file, bytes).unwrap();
+    (dir, file)
+}
+
+/// A `.dwg` reference with 3D bodies among its 2D content is edited in
+/// place and saved (mitcad#6601): every 3D entity is back in the file byte
+/// for byte, its body in the data storage too, and the line drawn and the
+/// multileader are there.
+#[test]
+fn a_mixed_dwg_reference_keeps_its_3d_bodies_unchanged() {
+    use mitcad_dwg::Version;
+    use mitcad_dwg::sample2d::handles;
+    for v in [
+        Version::R2007,
+        Version::R2010,
+        Version::R2013,
+        Version::R2018,
+    ] {
+        let (dir, file) = mixed("bodies", v, false);
+        let stored = |file: &Path| {
+            let bytes = std::fs::read(file).unwrap();
+            crate::dwg::read_with_bodies(&bytes).unwrap()
+        };
+        let (first, before) = stored(&file);
+        assert_eq!(before.entities.len(), 7, "{v}");
+        let (mut d, reference, files) = host(&dir, &file);
+        open_edit(&mut d, &SpaceId::Model, &[reference], &files)
+            .unwrap_or_else(|e| panic!("{v}: {e}"));
+        line(&mut d, None, [1000.0, 50.0], [1100.0, 50.0]);
+        let saved = close_edit(&mut d, true, Some(&files))
+            .unwrap_or_else(|e| panic!("{v}: {e}"))
+            .unwrap();
+        assert_eq!((saved.added, saved.erased), (1, 0), "{v}");
+        assert_eq!(saved.bodies_left_out, 0, "{v}");
+
+        let (back, after) = stored(&file);
+        assert_eq!((back.version, back.failed), (v, 0), "{v}");
+        assert_eq!(after.entities.len(), before.entities.len(), "{v}");
+        for (h, body) in &before.entities {
+            let now = &after.entities[h];
+            assert_eq!(now.kind, body.kind, "{v}: {h:X}");
+            assert!(now.bytes == body.bytes, "{v}: {h:X} is not as it was");
+            assert_eq!(now.handle_bits, body.handle_bits, "{v}: {h:X}");
+            assert!(now.storage == body.storage, "{v}: {h:X}: its body");
+        }
+        // At its place: the solid after the line it was after.
+        assert_eq!(after.entities[&handles::SOLID].after, handles::LINE, "{v}");
+        let (first, back) = (first.dxf.drafting, back.dxf.drafting);
+        assert_eq!(back.model.len(), first.model.len() + 1, "{v}");
+        assert!(back.model.contains(Handle(handles::MLEADER)), "{v}");
+    }
+}
+
+/// A `.dwg` reference with a table is not edited in place, though the file
+/// would be written whole: the table is drawn by a block of its file, which
+/// cannot be placed out of the reference. Refused in words, the file as it
+/// was.
+#[test]
+fn a_dwg_reference_with_a_table_is_refused_in_words() {
+    let dir = folder("table");
+    let file = dir.join("parts.dwg");
+    let bytes = mitcad_dwg::sample2d::drawing(mitcad_dwg::Version::R2018);
+    std::fs::write(&file, &bytes).unwrap();
+    let (mut d, reference, files) = host(&dir, &file);
+    let why = open_edit(&mut d, &SpaceId::Model, &[reference], &files).unwrap_err();
+    assert_eq!(why, "A block's table cannot be placed out of its block.");
     assert!(d.block_edit().is_none());
-    assert_eq!(std::fs::read(&file).unwrap(), before);
-    assert!(!dir.join("notes.bak").exists());
+    assert_eq!(std::fs::read(&file).unwrap(), bytes);
+}
+
+/// A 3D body that cannot go back unchanged is asked about (mitcad#6601):
+/// the edit opens, Save writes nothing and says which 3D content it is, the
+/// edit left open; told to, it saves without that body, the others back.
+#[test]
+fn save_asks_before_it_leaves_a_3d_body_out() {
+    use mitcad_dwg::sample2d::handles;
+    for v in [mitcad_dwg::Version::R2013, mitcad_dwg::Version::R2018] {
+        let (dir, file) = mixed("asks", v, true);
+        let before = std::fs::read(&file).unwrap();
+        let (mut d, reference, files) = host(&dir, &file);
+        open_edit(&mut d, &SpaceId::Model, &[reference], &files)
+            .unwrap_or_else(|e| panic!("{v}: {e}"));
+        line(&mut d, None, [1000.0, 50.0], [1100.0, 50.0]);
+
+        let asked = close_edit_or_ask(&mut d, true, Some(&files), false).unwrap_err();
+        let NotSaved::AsksAboutBodies(why) = &asked else {
+            panic!("{v}: {asked:?}");
+        };
+        assert_eq!(
+            why,
+            "mixed was not saved: its drawing file mixed.dwg holds 3D content that cannot be \
+             put back unchanged (1 3D solid). Nothing was written.",
+            "{v}"
+        );
+        // Who cannot be asked is refused in the same words.
+        let refused = close_edit(&mut d, true, Some(&files)).unwrap_err();
+        assert_eq!(&refused, why, "{v}");
+        assert_eq!(std::fs::read(&file).unwrap(), before, "{v}");
+        assert!(!dir.join("mixed.bak").exists(), "{v}");
+        assert!(d.block_edit().is_some(), "{v}: the edit stays open");
+
+        let saved = close_edit_or_ask(&mut d, true, Some(&files), true)
+            .unwrap_or_else(|e| panic!("{v}: {e:?}"))
+            .unwrap();
+        assert_eq!((saved.added, saved.bodies_left_out), (1, 1), "{v}");
+        assert_eq!(std::fs::read(&saved.backup).unwrap(), before, "{v}");
+        let now = std::fs::read(&file).unwrap();
+        let (_, now) = crate::dwg::read_with_bodies(&now).unwrap();
+        assert!(!now.entities.contains_key(&handles::SOLID), "{v}");
+        assert_eq!(now.entities.len(), 6, "{v}");
+    }
 }
 
 /// A `.dxf` reference of R2018 holding a region whose shape is kept as an
@@ -587,13 +719,11 @@ fn a_dxf_reference_with_a_region_the_writer_leaves_out_is_refused_before_the_edi
     assert!(d.block_edit().is_some());
 }
 
-/// A multileader drawn in the edit of a `.dwg` reference of R2018 is left
-/// out by the DWG writer after all (from R2010 on; R2000 and R2004 have
-/// it as its older form, mitcad#4877): Save is refused in words, the file
-/// and its `.bak` are not written, and the edit stays open.
+/// A region without a shape drawn in the edit of a `.dwg` reference has no
+/// form in the file: Save is refused in words, the file and its `.bak` are
+/// not written, and the edit stays open.
 #[test]
 fn a_save_the_dwg_writer_would_not_write_whole_is_refused_and_writes_nothing() {
-    use crate::kinds::{MLeader, MLeaderBranch, MLeaderContent};
     let dir = folder("dwg-after-all");
     let file = dir.join("site.dwg");
     write_dwg(&site(), &file, mitcad_dwg::Version::R2018);
@@ -601,39 +731,24 @@ fn a_save_the_dwg_writer_would_not_write_whole_is_refused_and_writes_nothing() {
     let (mut d, reference, files) = host(&dir, &file);
     open_edit(&mut d, &SpaceId::Model, &[reference], &files).unwrap();
     let common = d.new_common();
-    d.add(
-        &SpaceId::Model,
-        common,
-        EntityKind::MLeader(Box::new(MLeader {
-            style: Handle::NONE,
-            leader_type: 1,
-            landing: true,
-            dogleg: true,
-            arrow: None,
-            arrow_size: 2.5,
-            landing_gap: 1.0,
-            scale: 1.0,
-            content: MLeaderContent::Nothing,
-            leaders: vec![MLeaderBranch {
-                landing: [1010.0, 10.0],
-                direction: [1.0, 0.0],
-                dogleg_length: 2.0,
-                lines: vec![vec![[1000.0, 0.0]]],
-            }],
-            extra: Vec::new(),
-        })),
-    )
-    .unwrap();
+    d.add(&SpaceId::Model, common, region_without_a_shape())
+        .unwrap();
 
-    let why = close_edit(&mut d, true, Some(&files)).unwrap_err();
-    assert!(why.contains("site was not saved"), "{why}");
-    assert!(why.contains("site.dwg"), "{why}");
-    assert!(why.contains("1 multileader"), "{why}");
-    assert!(why.contains("Nothing was written"), "{why}");
-    assert!(!why.contains("MULTILEADER"), "{why}");
-    assert_eq!(std::fs::read(&file).unwrap(), before);
-    assert!(!dir.join("site.bak").exists());
-    assert!(d.block_edit().is_some(), "the edit stays open");
+    // Leaving 3D bodies out allows no other loss.
+    for leave_out_bodies in [false, true] {
+        let not = close_edit_or_ask(&mut d, true, Some(&files), leave_out_bodies).unwrap_err();
+        let NotSaved::Refused(why) = &not else {
+            panic!("{not:?}");
+        };
+        assert!(why.contains("site was not saved"), "{why}");
+        assert!(why.contains("site.dwg"), "{why}");
+        assert!(why.contains("1 region"), "{why}");
+        assert!(why.contains("Nothing was written"), "{why}");
+        assert!(!why.contains("REGION"), "{why}");
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        assert!(!dir.join("site.bak").exists());
+        assert!(d.block_edit().is_some(), "the edit stays open");
+    }
 }
 
 /// What the DWG writer left out, in words: the kinds by count, those not
@@ -656,4 +771,19 @@ fn what_the_dwg_writer_leaves_out_is_said_in_words() {
     let one: std::collections::BTreeMap<String, usize> =
         [("OTHER".to_string(), 1)].into_iter().collect();
     assert_eq!(left_out_in_words(&one), "1 item of another kind");
+    // The 3D kinds; those of one name counted together (mitcad#6601).
+    let bodies: std::collections::BTreeMap<String, usize> = [
+        ("3DSOLID", 2),
+        ("MESH", 1),
+        (mitcad_dwg::bodies::MESH, 1),
+        ("PLANESURFACE", 1),
+        (mitcad_dwg::bodies::UNREADABLE, 1),
+    ]
+    .into_iter()
+    .map(|(k, n)| (k.to_string(), n))
+    .collect();
+    assert_eq!(
+        left_out_in_words(&bodies),
+        "2 3D solids, 2 meshes, 1 object that could not be read, 1 surface"
+    );
 }

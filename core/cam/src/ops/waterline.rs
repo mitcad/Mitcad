@@ -124,14 +124,14 @@ impl Walls<'_> {
 
 /// A loop or a stretch of one to cut at a level.
 #[derive(Clone, Debug, PartialEq)]
-struct Piece {
-    points: Vec<[f64; 2]>,
-    closed: bool,
+pub(super) struct Piece {
+    pub(super) points: Vec<[f64; 2]>,
+    pub(super) closed: bool,
 }
 
 /// The pieces of a contour that are cut: the points `keep` says, each
 /// stretch of two points or more.
-fn pieces_of(points: &[[f64; 2]], keep: &[bool], closed: bool) -> Vec<Piece> {
+pub(super) fn pieces_of(points: &[[f64; 2]], keep: &[bool], closed: bool) -> Vec<Piece> {
     let n = points.len();
     if keep.iter().all(|&k| k) {
         return vec![Piece {
@@ -300,7 +300,7 @@ pub fn waterline(op: &WaterlineOp, surface: &Surface, tool: &Tool) -> Result<Too
         None => level_by_level(&mut b, op, &levels, &walls)?,
     }
     let Some(end) = b.at() else {
-        return Err(CamError::new(
+        return Err(CamError::nothing(
             "The waterline finishing has nothing to cut between its top and bottom.",
         ));
     };

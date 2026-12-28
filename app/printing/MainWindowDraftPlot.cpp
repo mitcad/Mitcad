@@ -23,6 +23,7 @@
 #include <QtLogging>
 
 #include "../drawings/DrawingWorkspace.hpp"
+#include "../mcp/LogNames.hpp"
 #include "PaperPrint.hpp"
 
 namespace mitcad {
@@ -47,10 +48,10 @@ void MainWindow::printDrawingSheets(const QList<int>& sheets, bool plot) {
   const QString name = m_drawingWorkspace->name();
   const auto failed = [this, plot](const QString& what, const QString& error) {
     if (plot) {
-      qWarning().noquote() << QStringLiteral("Plot of %1 failed: %2").arg(what, error);
+      qWarning().noquote() << QStringLiteral("Plot of %1 failed: %2").arg(what, logname::text(error));
       showStatus(tr("Could not plot %1: %2").arg(what, error), NoticeLevel::Error);
     } else {
-      qWarning().noquote() << QStringLiteral("Print of %1 failed: %2").arg(what, error);
+      qWarning().noquote() << QStringLiteral("Print of %1 failed: %2").arg(what, logname::text(error));
       showStatus(tr("Could not print %1: %2").arg(what, error), NoticeLevel::Error);
     }
   };
@@ -124,7 +125,7 @@ void MainWindow::printDrawingSheets(const QList<int>& sheets, bool plot) {
   // not there), in words.
   for (const QString& warning : std::as_const(warnings)) {
     qInfo().noquote() << QStringLiteral("%1 warning: %2").arg(plot ? QStringLiteral("Plot") : QStringLiteral("Print"),
-                                                             warning);
+                                                             logname::text(warning));
     said += QStringLiteral(" ") + warning;
   }
   showStatus(said, warnings.isEmpty() ? NoticeLevel::Information : NoticeLevel::Warning);

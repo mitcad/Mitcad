@@ -41,6 +41,8 @@ serde.workspace = true
 serde_json.workspace = true
 # The CAM commands (mitcad#6409).
 mitcad-model-cam = { path = "../model-cam" }
+# The evaluated wing, for its numbers and lines (mitcad#7196).
+mitcad-wing = { path = "../wing" }
 
 [dev-dependencies]
 # The mock kernel and the shared fixtures of the model's tests.

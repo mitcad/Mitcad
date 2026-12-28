@@ -40,9 +40,9 @@ its lower left corner.
 | `edit_drawing` | `drawing`, `name`, and the drawing's settings ([Drawing settings](#drawing-settings)): `decimals`, `text_height`, `standard`, `center_pattern`, `center_reach`, `letter_gap`, `sections_along_line`, `drag_box`, `extension_gap`, `decimal_separator`, `grid`, `snap_grid`, `label_height`, `paper_units`, `line_widths` with `thin_width`, `thick_width` and `extra_thick_width`, `length_display`, `fraction_precision`, `dimension_color`; a cut sheet takes its `name` only | `drawing`; undo step `Rename Drawing1` (a name alone) or `Edit Drawing1` |
 | `delete_drawing` | `drawing` (a drawing or a cut sheet) | `drawing`; undo step `Delete Drawing1` |
 | `add_drawing_sheet` | `drawing`, `sheet` (where it goes, from 0; the end when left out), `name` (the next free `Sheet<n>`), and the sheet's `size`, `orientation`, `projection`, `title_block`, `units`, `annotations` and `template`; what is left out is the last sheet's (its template and its title block's values too; not its views, linked views, text notes and what is drawn on it) | `drawing`, `sheet`; undo step `Add Sheet2 to Drawing1` |
-| `delete_drawing_sheet` | `drawing`, `sheet`; refused for a drawing's last sheet | `drawing`; undo step `Delete Sheet2 of Drawing1` |
+| `delete_drawing_sheet` | `drawing`, `sheet`; refused for a drawing's last sheet | `drawing`, and `deleted`: the views on other sheets that came from the sheet's views and go with them, left out when there are none; undo step `Delete Sheet2 of Drawing1` |
 | `add_drawing_view` | `drawing`, `sheet` (0), `type` (`base`, `projected`, `section`, `detail`, `auxiliary`) and the fields of its type ([Views](#views)): a base view's `direction`, `camera`, `subject`, `frame`, `explode`; `parent` of the others; a projected view's `side` and `inherit_breaks`; an auxiliary view's `edge`; a section's `line` or `path` with `cut`, `flip`, `bounded`, `section_type`, `placement` and `hatch` ([Section views](#section-views)); a detail's `center` and `radius` ([Detail views](#detail-views)); `letter`; and for every view `at`, `scale`, `style`, `label`, `center_marks`, `retrieved_dimensions`, `model_annotations`, `thread_symbols` and `on_grid`. Refused on a cut sheet | `drawing`, `sheet`, `view` (its id); undo step `Add view 3 to Drawing1` |
-| `edit_drawing_view` | `drawing`, `view`, and what changes ([Views](#views)): `place` or `move`, `scale`, `style`, `label`, `label_offset`, `label_move`, `rotation`, `aligned`, `hidden`; a base view's `direction`, `camera`, `frame`, `subject`, `explode` and `warn_out_of_date`; a projected view's `side` and `inherit_breaks`; `letter`, `letter_move`, `letter_reset`; a section's `hatch`, `flip`, `bounded`, `section_type`, `placement`, `line`, `path`, `cut`, `arrow_move` and `arrow_reset` ([Section views](#section-views)); a detail's `center` and `radius`; `breaks`, `add_break`, `edit_break` ([Breaks](#breaks)); `local_sections`, `add_local_section`, `edit_local_section`, `local_section_depth`, `remove_local_section` ([Local sections](#local-sections)); a Flat Pattern view's `bend_notes` and `flipped` ([Flat Pattern views](#flat-pattern-views)); `center_marks`, `retrieved_dimensions`, `model_annotations`, `thread_symbols`; `hide_placements`, `show_placements`, `in_views`, `hidden_placements` ([Bodies and components hidden in a view](#bodies-and-components-hidden-in-a-view)). A cut sheet's part takes `place`, `move` and `rotation` only, a linked drawing view `place`, `move`, `scale` and `hidden` only | `drawing`; undo step `Move view 3 of Drawing1` (a move alone) or `Edit view 3 of Drawing1` (other steps are named where their fields are described) |
+| `edit_drawing_view` | `drawing`, `view`, and what changes ([Views](#views)): `place` or `move`, `scale`, `style`, `label`, `label_offset`, `label_move`, `rotation`, `aligned`, `hidden`; a base view's `direction`, `camera`, `frame`, `subject`, `explode` and `warn_out_of_date`; a projected view's `side` and `inherit_breaks`; `letter`, `letter_move`, `letter_reset`; a section's `hatch`, `flip`, `bounded`, `depth` ([Section Depth](#section-depth)), `section_type`, `placement`, `line`, `path`, `cut`, `arrow_move` and `arrow_reset` ([Section views](#section-views)); a detail's `center` and `radius`; `breaks`, `add_break`, `edit_break` ([Breaks](#breaks)); `local_sections`, `add_local_section`, `edit_local_section`, `local_section_depth`, `remove_local_section` ([Local sections](#local-sections)); a Flat Pattern view's `bend_notes` and `flipped` ([Flat Pattern views](#flat-pattern-views)); `center_marks`, `retrieved_dimensions`, `model_annotations`, `thread_symbols`; `hide_placements`, `show_placements`, `in_views`, `hidden_placements` ([Bodies and components hidden in a view](#bodies-and-components-hidden-in-a-view)). A cut sheet's part takes `place`, `move` and `rotation` only, a linked drawing view `place`, `move`, `scale` and `hidden` only | `drawing`; undo step `Move view 3 of Drawing1` (a move alone) or `Edit view 3 of Drawing1` (other steps are named where their fields are described) |
 | `delete_drawing_view` | `drawing`, `view`; on a cut sheet a part; a linked drawing view alone, its design untouched | `drawing`, `deleted`: the view and the views that come from it; undo step `Delete view 3 of Drawing1` |
 
 The commands change no geometry and recompute nothing; a command that
@@ -63,7 +63,7 @@ deletion of a drawing's last sheet, and a drawing of a linked component
 
 | Query | Fields | Result |
 |---|---|---|
-| `drawings` | none | the design's drawings and cut sheets, each `drawing`, `name`, `kind` (`drawing` or `cut_sheet`), `component`, `component_name`, `exported`, `sheets`. A drawing's sheet: `name`, `size`, `views` (how many, its linked drawing views too), `frame` and `title_block` (whether its template draws them), `contents` (its views, each `view`, `type`, `parent`, `letter`, `label`, `hidden` and `annotations` (`annotation`, `type`, `hidden`), a base view of a Display State also `display_state` (its name) and `display_state_gone` (true when the design no longer has it), a model space view (a base view of the drawing's 2D model space) `"model_space": true` and `model_space_number` (the application names it Model Space View with that number, not Base View: [Model space view numbers](#model-space-view-numbers)), its linked drawing views with `"type": "linked"`; a view out of date is marked, [Out-of-date views](#out-of-date-views)) and `out_of_date_views`; a cut sheet's one sheet: `name`, `size` (`600 x 300 mm`) and `views` (its parts) |
+| `drawings` | none | the design's drawings and cut sheets, each `drawing`, `name`, `kind` (`drawing` or `cut_sheet`), `component`, `component_name`, `exported`, `sheets`. A drawing's sheet: `name`, `size`, `views` (how many, its linked drawing views too), `frame` and `title_block` (whether its template draws them), `contents` (its views, each `view`, `type`, `parent`, `letter`, `label`, `hidden` and `annotations` (`annotation`, `type`, `hidden`), a base view of a Display State also `display_state` (its name) and `display_state_gone` (true when the design no longer has it), a model space view (a base view of the drawing's 2D model space) `"model_space": true` and `model_space_number` (the application names it Model Space View with that number, not Base View: [Model space view numbers](#model-space-view-numbers)), its linked drawing views with `"type": "linked"`; a view out of date is marked, [Out-of-date views](#out-of-date-views)), `items` (its own items on no view, each `annotation` and `type`: *The sheets' contents* below) and `out_of_date_views`; a cut sheet's one sheet: `name`, `size` (`600 x 300 mm`) and `views` (its parts) |
 
 `exported` numbers the drawings `add_drawing` laid out from a `layout`,
 in the order they were made (1, 2, …; 0 for the others): File › Export
@@ -138,7 +138,10 @@ With `cached` the sheet is drawn only from the projection cache
 ### What the `drawing` query gives of a view
 
 Each view of a sheet (`view_json` in `core/model-api/src/drawings.rs`):
-`id`, `type`, `parent`, `place`, `scale` and `scale_text`, `own_scale`,
+`id`, `type`, `parent`, `parent_sheet`
+([Views moved to another sheet](#views-moved-to-another-sheet)), `place`,
+`scale` and `scale_text`, `own_scale`, `sheet_scale` and `sheet_scale_text`
+([Views at the sheet's scale](#views-at-the-sheets-scale)),
 `automatic_scale` (what it would be without its own: its parent's, twice
 that for a detail, 1:1 for a base view), `style`, `own_style`,
 `no_hidden_lines` (why the style's `hidden_lines` draws nothing in it:
@@ -158,7 +161,7 @@ view](#bodies-and-components-hidden-in-a-view)), `explode`,
 the `zone` its label names ([A sheet's zones](#a-sheets-zones)); a base
 view's `direction` and
 `subject`, a projected view's `side`, a section's `letter`, `hatch`,
-`span`, `bounded`, `cut`, `section_type` and `placement`, an auxiliary
+`span`, `bounded`, `depth`, `cut`, `section_type` and `placement`, an auxiliary
 view's `letter`, `toward_eye` and `origin`, a detail's `letter` and
 `circle` (`center` and `radius` on the sheet). Each field is described
 with its view type ([Views](#views), [Section views](#section-views),
@@ -341,7 +344,9 @@ sheet (`drawing` query: the groups' texts, the annotations' `label`, the
   properties (a mass, an area, a volume) and its material values, a hole
   table's sizes and positions, a bend table's angles and radii; a table
   sorted by such a column orders `2,5` before `12,5` (`compare_cells`);
-- a detail view's default label's scale, a Flat Pattern's bend notes;
+- the scale in a view's default label (a detail's, or a view's that is not
+  at the sheet's; also in the views' `label` of the `drawing` query, and a
+  detail's in that of the `drawings` query), a Flat Pattern's bend notes;
 - an edge break symbol's limits (`±0,05`, `+0,3` over `-0,1`) and a weld
   symbol's sizes, lengths and gaps (`a4,5`, `s8,5`, `2×12,5 (37,5)`, by
   AWS A2.4 `10 (8,5)`); a weld's tail text stays as typed;
@@ -1182,7 +1187,7 @@ Points on a sheet are millimetres of paper from its lower left corner.
 | `base` | `direction` (`front` (default, from -Y), `back`, `top` (+Z), `bottom`, `left`, `right` (+X), `iso` (front, right, above), `iso_top_left`, `iso_bottom_right`, `iso_bottom_left`; `{"toward_eye", "x_axis"}`; or `{"toward_eye", "up"}`: the application's camera), `subject`, `frame`, `camera`, `explode`, `at` (where its box's middle goes; the sheet's middle, moved right clear of the other views; a view placed for itself is moved on while it overlaps another, then the other way, never out of the sheet's area for views, and stays where it would go, overlapping, when there is no room), `scale` (`"fit"` or left out: the largest ISO 5455 scale at which it takes two fifths of the sheet at most each way) | the subject from that direction ([Base views](#base-views)) |
 | `projected` | `parent`, `side` (`right`, `left`, `above`, `below`, or a corner `above_right`, …; from `at` when left out), `at` (where its box's middle goes; beside its parent, moved away from it clear of the other views, never back past it: with no room that way it stays beside its parent, overlapping), `inherit_breaks` | an orthographic view seen from that side of its parent (third angle) or from the opposite one (first angle); at a corner, the view from that corner (an isometric view of a standard one) ([Projected views](#projected-views)) |
 | `auxiliary` | `parent`, `edge`, `at`, `flip`, `letter` | the parent looked at square to a straight edge picked on it, along the parent's plane ([Auxiliary views](#auxiliary-views)) |
-| `section` | `parent`, `line` (two sheet points on the parent), `flip` (look the other way), `bounded` (false: the whole plane; true: limited to the line), `section_type` (`view`: what lies in the plane and behind it; `cross_section`: only what lies in the plane), `placement` (`removed`; `revolved`: a cross-section turned onto its line on the parent, its `at` not used), `letter` (the next free: A, B, … without I, O, Q), `hatch` (true), `at` (where its box's middle goes; beside its parent on the side it is seen from in third angle, on the other side in first angle, clear of the other views, moved away from its parent only) | the parent's subject cut by the plane through the line and the parent's direction; what lies on the normal's side (left of the line as drawn, `flip`: right) goes and the view looks at the cut along -normal; the line, its arrows and letters are drawn on the parent ([Section views](#section-views)) |
+| `section` | `parent`, `line` (two sheet points on the parent), `flip` (look the other way), `bounded` (false: the whole plane; true: limited to the line), `depth` (a section view's, model millimetres: only what lies within it behind the cut is shown; everything when left out, [Section Depth](#section-depth)), `section_type` (`view`: what lies in the plane and behind it; `cross_section`: only what lies in the plane), `placement` (`removed`; `revolved`: a cross-section turned onto its line on the parent, its `at` not used), `letter` (the next free: A, B, … without I, O, Q), `hatch` (true), `at` (where its box's middle goes; beside its parent on the side it is seen from in third angle, on the other side in first angle, clear of the other views, moved away from its parent only) | the parent's subject cut by the plane through the line and the parent's direction; what lies on the normal's side (left of the line as drawn, `flip`: right) goes and the view looks at the cut along -normal; the line, its arrows and letters are drawn on the parent ([Section views](#section-views)) |
 | `detail` | `parent`, `center` (a sheet point on the parent), `radius` (sheet millimetres on the parent, 10), `letter`, `at` (where its centre goes; right of its parent, clear of the other views, moved away from its parent only) | what the parent shows inside the circle, projected in the detail's own style as its parent looks (a detail of a section cut by the section's plane), at twice the parent's scale unless given; the circle and its letter are drawn on the parent ([Detail views](#detail-views)) |
 
 Views of types other than `base` show their parent's subject.
@@ -1196,7 +1201,10 @@ Views of types other than `base` show their parent's subject.
   `scale_text`, a detail's label and the title block until another scale
   is given ([architectural scales](drawing-annotations.md)).
   A projected and a section view take their parent's when left out;
-  `"fit"` is a base view's only.
+  `"fit"` is a base view's only
+  ([The scale that fits the sheet](#the-scale-that-fits-the-sheet)).
+  `"sheet"` is the sheet's, which the view
+  then follows ([Views at the sheet's scale](#views-at-the-sheets-scale)).
 - `style`: `{"hidden_lines", "tangent_edges", "shaded", "polygonal",
   "edges"}`. A view other than a base view takes its parent's when left
   out, except an isometric view's Hidden Edges, which start off
@@ -1234,7 +1242,7 @@ Views of types other than `base` show their parent's subject.
 **Editing a view.** `edit_drawing_view` takes `place` (the anchor's new
 place) or `move` (`[dx, dy]`, a drag), `scale` (`"parent"`: the parent's
 again; a base view, which has no parent, takes the one that fits the
-sheet, as `"fit"` does), `style`, `label` (`""`: the default), a base
+sheet, as `"fit"` does; `"sheet"`: the sheet's), `style`, `label` (`""`: the default), a base
 view's `direction`, `subject`, `frame`, `camera` and `explode`, a
 projected view's `side`, a section's `letter`, `hatch` and `flip`, a
 detail's `center` and `radius` (on the sheet) and `letter`, `breaks`
@@ -1242,8 +1250,8 @@ detail's `center` and `radius` (on the sheet) and `letter`, `breaks`
 `rotation`, `aligned`, `hidden`, `thread_symbols`, a section's or a
 detail's `show_zone`, a Flat Pattern view's
 `flipped` and `bend_notes`, and `warn_out_of_date`. A view that moves
-takes the views that come from it along. Undo step `Move view 3 of
-Drawing1` (a move alone) or `Edit view 3 of Drawing1`.
+takes the views that come from it on its sheet along. Undo step `Move view
+3 of Drawing1` (a move alone) or `Edit view 3 of Drawing1`.
 
 **Kept in line.** A projected or section view is kept in line with its
 parent (`aligned`, true): one beside its parent keeps its parent's y, one
@@ -1253,7 +1261,9 @@ parent's; a view of a detail lines up with the detail's centre);
 (its own `rotation`) is not kept in line. An auxiliary view is kept in
 line along its projection line ([Auxiliary views](#auxiliary-views)).
 
-**Refused**: a parent that is not an earlier view of the sheet, a
+**Refused**: a parent that is not an earlier view of the sheet (a view may
+leave its parent's sheet later: [Views moved to another
+sheet](#views-moved-to-another-sheet)), a
 subject on a view other than a base view (a laid out section without a
 parent keeps its sheet's bodies as its own), a section line of no
 length, a detail circle of no size, overlapping breaks, a field the
@@ -1265,8 +1275,8 @@ it or on a view from it (a base view's `direction`, a projected view's
 `side`, a section's `flip`, the sheet's `projection`) is allowed: they
 follow it ([Views turned on the sheet](#views-turned-on-the-sheet)).
 
-`delete_drawing_view` deletes the view and the views that come from it
-(`deleted`: their ids; undo step `Delete view 3 of Drawing1`).
+`delete_drawing_view` deletes the view and the views that come from it, on
+whichever sheets they are (`deleted`: their ids; undo step `Delete view 3 of Drawing1`).
 
 ### Base views
 
@@ -1340,7 +1350,8 @@ at the explode's places, every step done, with thin phantom trail lines;
 `""` (and left out) shows it assembled. Its projected, section and detail
 views show their base view's explode (giving one of them `explode` is
 refused); the explode view must be of the drawing's component
-([Exploded views](assemblies.md)).
+([Exploded views](assemblies.md)). `explode_step` shows one step of it
+alone ([One step of an explode view](#one-step-of-an-explode-view)).
 
 ### Orient In: a base view's frame
 
@@ -1684,7 +1695,11 @@ parent`). Its x axis turns the other way about its direction to the eye
 (`DrawingSheet::axes`); a view from it takes its parent's axes as
 turned, so a projected view looks from its side of the turned view, and
 a projected view turned on its own is not kept in line with its parent.
-An isometric view stays pictorial however it is turned. The `drawing`
+An isometric view stays pictorial however it is turned. A model space view
+turns by quarter turns only, about its frame's middle, with the 2D
+drafting it shows and its frame
+([the model space on a sheet](drafting.md#2d-drafting-the-model-space-on-a-sheet)).
+The `drawing`
 query gives each view's `rotation`; files its `rotation` (left out when
 0). The view's group keeps its direction's id (`view-front`).
 
@@ -1797,7 +1812,10 @@ that is clear of the sheet's other items, else above at its right, at
 the left or the right of its top, or below it; in the PDF, SVG, DXF and
 DWG as a group of its own (`view-warning`, never one of the drawing's
 annotations). The answer adds `view_warnings`, how many were drawn.
-Without it, no file carries a mark.
+Without it, no file carries a mark. `fillable_fields` (default true) writes
+an inspection table's blank cells as fields of the PDF's form ([Inspection
+balloons, fiducials and inspection
+tables](drawing-annotations.md#inspection-balloons-fiducials-and-inspection-tables)).
 
 Code: `core/model/src/drawing/review_def.rs` (`SubjectScope`,
 `recorded`, `new_placements`, `reviewed`), `core/model/src/drawing/def.rs`
@@ -1867,14 +1885,28 @@ Frame and Title block options set them, `edit_drawing_title_block`) and
 `contents`: its views in their order (a parent before the views from
 it), each `{"view", "type", "parent", "letter", "label", "hidden",
 "annotations": [{"annotation", "type", "hidden"}]}`, worked out from the
-definition alone (nothing is projected). `views` is the count.
+definition alone (nothing is projected). `views` is the count. `items`
+are the sheet's own items, on no view, in the order they
+were made, each `{"annotation", "type"}` with the `drawing` query's type:
+its text notes (`text`), surface finish symbols (`finish`) and custom
+tables (`custom_table`); what is drawn on it (`line`, `arc`, `text`,
+`hatch`), a circle an `arc` with `"circle": true`, a rectangle one item
+`"type": "rectangle"` whose `sides` are the numbers of its four lines and
+whose `annotation` is the first of them, as long as it has all four; and
+the dimensions, center marks, centerlines, notes and balloons of what is
+drawn (`linear`, `radius`, `center_mark`, …). A view's row has `items` of
+its own, what is drawn in the view (`line`, `arc`, `rectangle`, `text`,
+`hatch`; a hatch is always drawn in a view), as the sheet's. None of them
+can be hidden alone. Leaders between views and inspection items are not
+listed.
 
 Tests: `core/model-tests/drawing-views/src/hidden_items_tests.rs` (mock
 kernel: a hidden view's groups, dimension and section line gone, its
 section drawn, no pick, the SVG without them, saved and read back hidden,
 Undo and Show; a hidden section's line; a hidden dimension kept and shown
 again, Undo and Redo, the refusals for a text note and a line; the
-`drawings` query's contents and a Blank template's frame and block), and
+`drawings` query's contents, a sheet's and a view's items and a Blank template's
+frame and block), and
 the application's UI test of the Drawings card (`app/COMMANDS.md`).
 
 ## Flat Pattern views
@@ -1963,9 +1995,10 @@ Tested by `core/model-tests/drawing-views/src/flat_pattern_view_tests.rs`
 (a flat sheet on the mock kernel: the blank square on whatever direction
 is given, the direction edit and a projected view refused, a turned view,
 the notes off and on, refused on a view of the folded body, a wider
-sketch and the back side followed, the view kept with the reason in words
-under a scale and drawn again after it, the design file round trip, a
-body that is no sheet refused in words), the CLI script
+sketch followed, the view kept with the reason in words under a scale and
+drawn again after it, a body that is no sheet refused in words; the back
+side and the design file round trip: `flat_pattern_flip_4696_tests.rs`),
+the CLI script
 `tools/cli/tests/drawing_flat_pattern_view.json` (an L through OCCT: its
 blank's size, its down bend in the phantom pattern with its note, a
 dimension of the bend line and one of the blank's developed length picked
@@ -2026,7 +2059,7 @@ Code: `core/model/src/drawing/def.rs` (`Subject::FlatPattern`),
 `core/model-tests/drawing-views/src/flat_pattern_flip_4696_tests.rs`
 (mock kernel: two views of the same blank seen from each side at once,
 from both starting sides; edit, undo, redo; the body's Seen From changed;
-save and reopen; a view without the field; a folded view refused) and
+save and reopen; the bend notes kept; a folded view refused) and
 `tools/cli/tests/drawing_flat_pattern_flip.json` with
 `tools/cli/drawing-flat-pattern-flip-test.cmake`
 (`cli.drawing_flat_pattern_flip`, OCCT: an up and a down bend, bend-line
@@ -2187,9 +2220,11 @@ on the parent) or `path` (three sheet points or more on the parent) with
   same way joined, jogs at the ends left out); at least two legs along the
   line, running one way, are needed (`an offset section has legs along its
   line at two depths at least, joined across it`).
-- `"cut": "angled"` (Angled Section): exactly three corners, the start, the
-  bend and the end, the legs at an angle of a degree or more (`an angled
-  section's legs meet at an angle`).
+- `"cut": "angled"` (Angled Section): three corners or more, the start, any
+  number of bends and the end, each two legs that meet at an
+  angle of a degree or more (`an angled section's legs meet at an angle`;
+  fewer corners: `an angled section's line has two legs or more: three
+  corners at least`).
 
 The section's `origin` is the first corner, its `normal` the first leg's
 (turned as for `line`, `flip` the other way), `span` the corners' run
@@ -2202,16 +2237,22 @@ the plane). A straight section has no `path`; a file without it reads as a
 straight section.
 
 **Cut.** `ViewSpec::section_path` (`CutPath::Offset` with each leg's depth
-and stretch, `CutPath::Aligned` with the bend, both legs' directions and
-the second leg's normal) goes to the kernel with the first leg's plane,
-and is part of the projection's cache key. An offset section's legs each
-clip their stretch (`analysis::clip_within`) and cut their stretch of
-their plane; an angled section's shape is split by the plane halving the
-legs' angle, each side cut by its own leg, the second side turned about
-the bend axis into the first leg's plane. Lines on a jog's or the bend's
-line in the view with cut faces on both sides are left out
-(`section_path::drop_transition_lines`). An offset section cuts bodies
-with surfaces only, as a section limited to its line does.
+and stretch, `CutPath::Aligned` with the bends' axis and each leg's start,
+direction, normal and stretch) goes to the kernel with the first leg's
+plane, and is part of the projection's cache key. An offset section's legs
+each clip their stretch (`analysis::clip_within`) and cut their stretch of
+their plane. An angled section's leg shows what lies between the planes
+halving the angles at its bends; each leg's part is cut by its own plane
+and turned about the bends before it into the first leg's, so that the
+legs lie on one line and every hole on them is seen at its true place and
+size. Where a line of more than one bend turns so far that two legs that
+are no neighbours would both show a point, the leg whose plane is nearer
+shows it (`AlignedCut::leg_of`, the first of two just as near), and nothing
+is drawn twice. Lines on a jog's or a bend's line in the view with cut
+faces on both sides are left out (`section_path::drop_transition_lines`).
+An offset section cuts bodies with surfaces only, as a section limited to
+its line does, and so does an angled one where two such legs share the
+part.
 
 **Mark.** The cutting line is drawn on the parent as a chain line through
 the corners, thick at its ends and 3 mm along both legs at each corner.
@@ -2219,7 +2260,7 @@ A section of the whole plane runs its line (its end legs, for a path)
 across the whole parent view's box; a section limited to its line runs it
 along the line as drawn. The arrows stand `ARROW_REACH` (6 mm) beyond the
 line's ends on the sheet, plus their own offsets; an angled section's
-second arrow looks square to its own leg.
+second arrow looks square to its last leg.
 
 **Editing a section's line and arrows.** `edit_drawing_view` on a section
 takes:
@@ -2247,8 +2288,9 @@ takes:
 The `drawing` query gives each section view `cut` (`straight`, `offset`,
 `angled`), `arrow_offsets`, and in the sheet's layout `cut_line`: `kind`,
 `corners` (the cut's corners on the sheet; a straight one's two ends as
-drawn), `ends` (where each arrow stands) and `outward` (each end leg's
-direction away from the view on the sheet).
+drawn), `ends` (where each arrow stands), `outward` (each end leg's
+direction away from the view on the sheet) and `depth_lines` (where its
+depth ends, [Section Depth](#section-depth)).
 
 Code: `SectionPath`, `squared`, `plane_of`
 (`core/model/src/drawing/section_path.rs`), `ViewKind::Section::path`,
@@ -2258,13 +2300,16 @@ Code: `SectionPath`, `squared`, `plane_of`
 (`core/model-api/src/drawings.rs`), `section_path::cut`
 (`geometry/src/drawing_section_path.cpp`). Tests:
 `core/model/src/drawing/section_path.rs` (squaring, legs, bends),
+`core/model-tests/drawing-views/src/section_depth_6983_tests.rs` (three
+bends, across the part and along the line),
 `core/model-tests/drawing-views/src/section_path_tests.rs` (an offset and
 an angled section's path, cut and mark; a line drawn again keeping its
 view, letters and sight, undo, redo, saved and opened; arrows moved and
 reset with their letters, the cut the same; the PDF, SVG and DXF),
 `geometry/tests/test_drawing_section_path.cpp` (four staggered holes in
 one offset cut without jog lines; an angled cut's inclined hole at its
-true place and size) and `app/tests/drawing_section_cut_tools.cpp`.
+true place and size; three bends, a hole on each leg, open, inside the part
+and from inside to beyond an edge) and `app/tests/drawing_section_cut_tools.cpp`.
 
 ### A section limited to its line
 
@@ -2281,7 +2326,8 @@ A flange cut along a radius from beyond its rim to near its middle shows
 the upper profile hatched and the lower half seen from outside, its holes
 hidden. The mark on the parent runs along the line as drawn. With a path,
 `bounded` limits the first leg to its start and the last to its end, else
-they run on across the parent.
+they run on across the parent; between its bends an angled section cuts as
+one of the whole plane does.
 
 `edit_drawing_view` takes `bounded` (true or false) for a section that has
 its line on a parent (`view 3 has no line on a parent view to limit its
@@ -2316,8 +2362,9 @@ section's mark across the whole front view from a 4 mm line, no bound
 given to the kernel and none written; a bounded one's mark along the line,
 its strip given to the kernel, written, read back with the same mark, the
 same mark line in the PDF, edited back and undone, refused on a base view;
-a file without `bounded` read as of the whole plane and its spec without a
-bound. `geometry.drawing` (`test_bounded_section_view`): a stepped flange
+a limited one's spec with its strip (a file without `bounded` read as of
+the whole plane and its spec without a bound: `cross_section_tests.rs`
+beside it). `geometry.drawing` (`test_bounded_section_view`): a stepped flange
 cut along a radius, whole plane against limited (cut faces, their area,
 the bolt holes' walls, the lower rim seen), and a line beyond the rim that
 cuts nothing. `app.unit` (`drawing_tools`): the tool's `bounded`.
@@ -2436,8 +2483,7 @@ outline narrow, a removed one's wide), the geometry tests
 through its axis, every line of the cross-section on its cut faces' sides
 where the section view draws the bore's far rims; limited to its line; a
 shape left whole) and `geometry.drawing_section_path`
-(`test_offset_cross_section`: a plate's legs' cut faces without the wall
-behind them, the jogs drawing no line; `test_angled_section`: the angled
+(`test_angled_section`: the angled
 cross-section's faces those of the section view), `app.unit`
 (`drawing_tools`: the tool's and the panel's commands) and the Linux UI
 test `ui-drawing-revolved-section`.
@@ -2515,7 +2561,14 @@ them, they have no cut faces and no hatching, and their edges hide and are
 hidden as any other body's (`ViewSpec::uncut`). One that lies wholly on
 the side a section takes away is not drawn in it, as a cut body would not
 be (a ball set not sectioned in one section of a sheet, lying in front of
-the other section's plane, is not drawn in that one).
+the other section's plane, is not drawn in that one). A shaded section
+shades them whole, and their edges are picked and dimensioned at their
+full length, in front of the plane too; one that is not
+drawn is neither shaded nor picked (`the body lies in front of the
+section's plane`). What stands on one is drawn where the body is, in front of
+the plane too: its cosmetic weld beads, weld symbols placed from the model's
+welds and BUILD's joints, and the model's annotations. A section's depth ends
+them as it ends the others.
 
 **The sheet's choices.** A sheet keeps `hatches` (in the file and in the
 `drawing` query's sheet, when it has any): each names a `body` (where
@@ -2618,8 +2671,9 @@ The view's details show its local sections (cut by their circles as the
 rest); the views projected from it, its section views and the views of an
 export's own sections do not. A depth deeper than the bodies cuts through
 them: nothing is left inside the boundary and no face is hatched. A body
-of mesh faces alone is not cut. Shaded views leave out what the cut takes
-away. Picks, the `drawing_hatch` query, print and every export (PDF, SVG,
+of mesh faces alone is not cut. A shaded view's color ends along the
+boundary, and where a face passes the plane of the cut, also in the middle
+of a flat face; a body left whole or not cut keeps all of its color. Picks, the `drawing_hatch` query, print and every export (PDF, SVG,
 DXF, DWG) use the same projection, so they agree with the view.
 
 The `drawing` query lists each view's `local_sections` (`boundary` in the
@@ -2632,7 +2686,8 @@ Code: `core/model/src/drawing/def.rs` (`LocalSection`,
 `core/model-base/src/drawing_view.rs` (`LocalCut`, `ViewSpec::local`),
 `core/model-api/src/drawings.rs` (`edit_view_command`,
 `local_section_of`, `LocalSectionEdit`, `follow_turns`, `view_key`,
-`shaded`), `geometry/src/drawing.cpp` (`project_view`, `view_front`,
+`shaded`), `core/model-api/src/drawing_local_shading.rs` (what it leaves of
+a shaded view's triangles), `geometry/src/drawing.cpp` (`project_view`, `view_front`,
 `local_cut`), `geometry/analysis/src/section.cpp` (`Region`,
 `clip_in_region`, `section_in_region`). Tests:
 `core/model-tests/drawing-views/src/local_section_tests.rs` (mock kernel:
@@ -2640,7 +2695,10 @@ the cut given to the kernel, hatched only within its boundary while the
 outline stays, a click on its cut face, a depth past the block, removed
 and undone, moved, a second one and an overlapping one refused, saved and
 reopened, turned with the view, its detail hatched and the projected view
-not, the DXF export, the refusals), `geometry/tests/test_drawing.cpp`
+not, the DXF export, the refusals),
+`core/model-tests/drawing-views/src/local_section_shading_7142_tests.rs`
+(the color round each shape of boundary, two of them, a face through the
+plane, a body left whole, one of mesh faces), `geometry/tests/test_drawing.cpp`
 (`test_local_section_view`, OCCT: a counterbored block from the front cut
 to the hole's axis within a square: the hole's walls seen within it, the
 outline kept, the cut area exact; through the block; a boundary crossing
@@ -2717,11 +2775,12 @@ the boundary drawn as it runs, not simplified),
 `region_side`). Tests:
 `core/model-tests/drawing-views/src/local_section_boundary_tests.rs`
 (mock kernel: a straight boundary's thin line through its corners; a
-freehand one's Bézier sides through the corners within a millimetre of
-the straight sides, drawn and hatched along them, turned with the view; a
-spline smooth through the corners, saved and reopened; a sketched loop of
-three lines and a half circle cut along them, saved, reopened and turned;
-the refusals), `core/model/src/drawing/local_boundary.rs`' unit tests,
+freehand one's Bézier sides, drawn and hatched along them, turned with
+the view; a spline, saved and reopened; a sketched loop of three lines
+and a half circle cut along them, saved, reopened and turned; the
+refusals), `core/model/src/drawing/local_boundary.rs`' unit tests (the
+sides through the corners, within a millimetre of the straight ones, the
+spline smooth),
 `geometry/tests/test_drawing.cpp` (`test_local_section_curved_boundary`,
 OCCT: a rectangle with a bulging Bézier side and a whole circle whose
 corners are only the square inside it, the cut areas those of the curves;
@@ -2808,13 +2867,15 @@ direction, in the coordinates the view shows its bodies in):
 
 `v` is another view of the same sheet that comes from the same base view
 (a view projected from it, or from one of its views, or their sections
-and details; so it shows the same bodies, placed alike) and looks square
+and details; so it shows the same bodies, placed alike), or from another
+base view that shows the same (as after [Converting views](#converting-views)),
+and looks square
 across the local section's view (its direction at right angles to the
 view's, within 1e-6).
 
 Refused in words (the drawing unchanged): a pick on the local section's
 own view (`… picked on another view, one that looks across it`), on a
-view not on the sheet, on a view of another base view, on one that does
+view not on the sheet, on a view that shows something else, on one that does
 not look across it (`… as a view projected to its side does`), a body the
 view does not show, an edge or face not on its body, a straight edge
 whose ends lie at different depths (`the edge picked for the depth runs
@@ -2867,8 +2928,8 @@ at the value; the boundary drawn again as a spline keeping the pick, its
 corners made straight, the refusals), `drawing_local_depth.rs`' unit test,
 `geometry/tests/test_drawing.cpp` (`test_local_section_view`, OCCT: the
 counterbored block cut at level -15, the same cut as 15 deep; a level in
-front of it cuts nothing), `app/tests/drawing_local_section_depth_tools.cpp`
-and, on the real kernel, `tools/cli/drawing-local-section-depth-test.py`
+front of it cuts nothing) and, on the real kernel,
+`tools/cli/drawing-local-section-depth-test.py`
 (`cli.drawing_local_section_depth`: a stepped block with two holes along
 X, its front view and the view to its right; the depth clicked at a
 hole's center cuts through its axis, the hole's band unhatched, the other
@@ -3440,7 +3501,7 @@ double dotted line, an edge to stand out), in that view only
 
 | Command | Fields | Result |
 |---|---|---|
-| `edit_drawing_line` | `drawing`, `view`; what: `body`, `occurrence`, `edge` (as a pick names them: an edge of a body by its topological name, a body alone, or an `occurrence` alone: every body it and its occurrences place), or `at` (a sheet point on the view: the edge a click there picks, `drawing_pick`'s `"want": "edge"`) with `of` (`edge` (default), `body`, `component`: the occurrence that places the picked body); `width` (`thin`, `thick`, `extra_thick`) and `pattern` (`continuous`, `dashed`, `chain`, `phantom`), `shown` (false: its lines left out of the view) and `color` (`auto`, `red`, `yellow`, `green`, `cyan`, `blue`, `magenta`, `gray`), one or more (a new choice starts as its lines are drawn: as its body's or occurrence's choice, else wide, continuous, the sheet's ink and shown; an existing one keeps what is not given); or `reset: true` (of a body or an occurrence it also draws again the lines of its edges left out); instead of `at` or the names, `edges`: several edges, each `{"body", "occurrence", "edge"}`, given the same choice | `drawing`, `view`, `line` (the choice as kept, null after a reset), with `edges` `lines` (each one's); one undo step `Edit line in view 1 of Drawing1` or `Reset line in view 1 of Drawing1` (`Edit lines …`, `Reset lines …` with `edges`); a reset of what has no choice changes nothing |
+| `edit_drawing_line` | `drawing`, `view`; what: `body`, `occurrence`, `edge` (as a pick names them: an edge of a body by its topological name, a body alone, or an `occurrence` alone: every body it and its occurrences place), or `at` (a sheet point on the view: the edge a click there picks, `drawing_pick`'s `"want": "edge"`) with `of` (`edge` (default), `body`, `component`: the occurrence that places the picked body); `width` (`thin`, `thick`, `extra_thick`) and `pattern` (`continuous`, `dashed`, `chain`, `phantom`), `shown` (false: its lines left out of the view) and `color` (`auto`, `red`, `yellow`, `green`, `cyan`, `blue`, `magenta`, `gray`), one or more (a new choice starts as its lines are drawn: as its body's or occurrence's choice, else wide, continuous, the sheet's ink and shown; an existing one keeps what is not given); or `reset: true` (of a body or an occurrence it also draws again the lines of its edges left out); instead of `at` or the names, `edges`: several edges, each `{"body", "occurrence", "edge"}`, given the same choice | `drawing`, `view`, `line` (the choice as kept, null after a reset), with `edges` `lines` (each one's); one undo step `Edit line in view 1 of Drawing1` or `Reset line in view 1 of Drawing1` (`Edit lines …`, `Reset lines …` with `edges`; `Hide edge …`, `Show edge …` when edges are given `shown` alone: [Hide one edge of a view](#hide-one-edge-of-a-view)); a reset of what has no choice changes nothing |
 
 ```json
 {"cmd": "edit_drawing_line", "drawing": "D1", "view": 1, "body": "F2.b0",
@@ -3469,20 +3530,25 @@ not take them.
 **Following the model.** An edge is kept by its body and its topological
 name. When the view is drawn the edge is found again by its name
 (`Kernel::edge_geometry`), seen as the view sees it (a line, or a circle
-or an arc end on or from the side; another curve by its two ends), and
-its body's projected lines that lie on it (within 0.001 mm, or the
-view's deflection when it is projected from a triangulation) take its
-pen: the kernel's hidden-line removal keeps no edge names. So the choice
+or an arc end on or from the side; another curve by the points along it,
+within 0.02 mm more, so a closed one and each visible piece of one too),
+and its body's projected lines that lie on it (within
+0.001 mm, or the view's deflection when it is projected from a
+triangulation) take its pen: the kernel's hidden-line removal keeps no
+edge names. So the choice
 follows the edge when the model changes. A choice whose edge is gone, or
 whose body or occurrence the view does not show, is kept and is a
 warning of the view (`the edge E{…} of F2.b0 is gone: its line style is
 kept`, `the view no longer shows the body F4.b0: its line style is
-kept`; the sheet's `view 1: …`).
+kept`; the sheet's `view 1: …`), but for an edge only hidden
+([Hide one edge of a view](#hide-one-edge-of-a-view)).
 
 **The query, files and exports.** The `drawing` query's view gives
 `lines`, its choices in their file form (`body`, `occurrence`, `edge`,
 `width`, `pattern`); `drawing_pick` takes `"want": "edge"` (an edge,
-whole, whatever its curve). Files: a view's `lines`, left out when empty;
+whole, whatever its curve; one the view sees as no line, no circle and no
+arc is picked along the curve drawn, `seen` `curve`, its `items`
+`polyline`s with `closed`). Files: a view's `lines`, left out when empty;
 a component's copied drawing maps their bodies, occurrences and edges,
 and an occurrence moved to another parent takes their paths along, as
 annotations' picks. The sheet, the PDF and SVG files and print draw a
@@ -3615,7 +3681,8 @@ left out.
  "errors": {}}
 ```
 
-`triangles` are those turned to the eye, `polygons` those painted (more
+`triangles` are those turned to the eye (the pieces a section leaves of
+one, where it cuts it, count each), `polygons` those painted (more
 where some were cut in pieces, fewer where a hidden one was cut away
 whole), `hidden_shown` the sample points where a triangle behind the
 nearest one is painted last, `worst` the most by which it lies behind
@@ -3795,7 +3862,9 @@ components placed by occurrences.
   spots' circles), and every view that shows the first part draws it,
   placed as that part is: with the visible pen where it is seen, dashed
   where the parts hide it (only in a view that shows hidden lines), and
-  not at all where a section view cuts it away. A piece of a line (1 mm on
+  not at all where a section view cuts it away: its lines end exactly there
+  (on a first part left whole in the section it is drawn whole, unless the
+  section takes all of that part away). A piece of a line (1 mm on
   the sheet at most) is hidden when the segment from its middle towards
   the eye crosses a shown body's faces (a toe lying on a face that faces
   the eye is seen). A weld whose first part is of another component is
@@ -3818,7 +3887,9 @@ corner's wrap drawn), `core/model-tests/parts` (`weld_tests.rs`: a
 cosmetic bead's outline; a weld between members of two occurrences
 following the moved one), `core/model-tests/drawing-views`
 (`weld_bead_tests.rs`: a cosmetic bead on a front view, hidden from the
-back), `cli.weld` (a fillet along a spline edge with OCCT: its length
+back, cut by a limited section; `section_beads_7008_tests.rs`: beads, weld
+symbols and a model's dimension on a body left whole in each kind of
+section), `cli.weld` (a fillet along a spline edge with OCCT: its length
 within 0.001 mm, its volume solid, cosmetic and intermittent).
 
 ## Exporting drawings
@@ -3847,7 +3918,7 @@ are drawn as [Lines of a view](#lines-of-a-view) says.
 | `bodies` | the shown bodies | uids or names; each where the design shows it (every placement of a component's body) |
 | `sheet` | `A4` | `A4` … `A0` (ISO 216), `ANSI_A` … `ANSI_E` |
 | `orientation` | `landscape` | or `portrait` |
-| `scale` | `fit` | `fit`: the largest ISO 5455 scale (50:1 … 1:1000) at which the views fit; or `"1:2"`, `"2:1"`, a number (paper per model length) |
+| `scale` | `fit` | `fit`: the largest ISO 5455 scale (50:1 … 1:1000) at which the views fit ([The scale that fits the sheet](#the-scale-that-fits-the-sheet)); or `"1:2"`, `"2:1"`, a number (paper per model length) |
 | `projection` | `third_angle` | or `first_angle` (ISO 5456-2) |
 | `views` | `["front","top","right"]` | any of `front` (from -Y), `top` (from +Z), `right` (from +X), `iso` (from the front, right and above); Z is up |
 | `section` | none | a section view: `{"analysis": "<Section Analysis>"}` (where it cuts) or `{"origin": [x,y,z], "normal": [x,y,z]}`; what lies on the normal's side goes, the view looks against the normal |
@@ -3947,16 +4018,6 @@ and `core/model-tests/drawing/src/dwg_tests.rs`,
 smaller than the pen, threads), `core.dwg` (the DWG writer),
 `cli.export_drawing`, `app.ui-windows-drawing`.
 
-A laid-out view of an assembly's top view on a reported design:
-`cli.drawing_placements_reported` exports the top view of a design whose
-root holds only sketches and suppressed placeholders (items with no
-MitCad counterpart, which have no bodies and draw nothing) and whose one
-component, a cylinder, is placed six times; it checks the four corners of
-each placement's outline at its place and the line `1 bodies in 6
-placements`, then hides one occurrence and checks it left out (`1 bodies
-in 5 placements`). The design is read from `MITCAD_MITCAD_REPORTED`
-(`github-527/`, by its content id); the test is skipped without it.
-
 ## The model's items in drawing views
 
 A drawing's views bring in the model's own annotations
@@ -3991,7 +4052,8 @@ is drawn, so they follow the model:
   on, whatever its own plane.
 
 The filters of `retrieved_dimensions` apply: not on pictorial views,
-behind a section's plane, in a detail's circle and beside breaks only,
+behind a section's plane (on both sides of it on a body the section leaves
+whole and draws), in a detail's circle and beside breaks only,
 in the root's drawings only, and only where the view shows every body
 the annotation's picks are on (one of construction geometry alone is
 not brought in). An annotation hidden in the model (`visible: false`) or
@@ -4345,8 +4407,10 @@ strokes (the quick projection such bodies take), and stays valid when the
 design is saved and opened again.
 
 An edge on no line and no circle (a free-form one) keeps its stored type
-and is picked whole, by its ends and for a linear dimension; its chord is
-no straight edge: the Angle type does not pick it (a straight edge within
+and is picked whole, by its ends and for a linear dimension; where the
+view draws it curved, its chord is
+no straight edge (drawn as its chord it is one,
+[Angles](drawing-annotations.md#angles)): the Angle type does not pick it (a straight edge within
 reach is picked instead), Auto makes a linear dimension rather than an
 angle of it and another edge, and an `angle` annotation on it is refused
 ("an angle is between two straight edges: a curved edge has no straight
@@ -4489,7 +4553,7 @@ pick with `point` `center`, as `want` `point` takes it); `near` and `far`
 its tangent point nearest or furthest from the other pick, `from_edge`
 else `from` as above. Refused: `Tangent Near and Tangent Far are taken
 against another pick: pick a straight edge or a point first` (neither
-given), `the other pick lies at the centre: the circle has no near or far
+given), `the other pick lies at the center: the circle has no near or far
 side from it`, and `tangent` with `choices` (`a pick's tangent side is
 asked of one pick, not of a list`). No round there: `"pick": null`.
 
@@ -4574,7 +4638,7 @@ and edge or face (which name the circle it is drawn for, picked whole: no
 Each is found again on every draw from the circles and the annotation
 that draws it, so it follows the model as the pattern or the line does;
 the annotation drawing it deleted makes it broken: `the center pattern it
-is drawn by is gone`, `the centreline it is drawn by is gone`. A centre
+is drawn by is gone`, `the centerline it is drawn by is gone`. A centre
 mark, a centreline, a centre pattern, an edge extension, a table and a
 balloon take no such pick (`a centerline is of the model's edges and
 faces, not of a center line or a center pattern's circle`); dimensions,
@@ -5539,11 +5603,15 @@ does not have is refused. A sheet that differs in nothing between the two
 states is found wherever it is; one the step itself changes is found at its
 place, or by its name when the step also changes how many sheets the drawing
 has. One renamed in a step that also adds or deletes sheets counts as gone.
+A sheet linked to another by its views (a view on another sheet than its
+parent) also changes with the order of the sheets, and is found by its name
+and its views first.
 
 Code: `Document::sheet_after_step` in
 `core/model/src/document/sheet_after_step.rs`;
 `core/model-api/src/drawing_sheet_after.rs`. Tests:
-`core/model-tests/drawing/src/sheet_after_step_6420_tests.rs`. The
+`core/model-tests/drawing/src/sheet_after_step_6420_tests.rs` and, for linked
+sheets, `core/model-tests/drawing/src/move_views_6961_tests.rs`. The
 application:
 [app/COMMANDS.md](../../../../app/COMMANDS.md#a-title-block-being-edited-when-its-drawing-or-sheet-goes-away-mitcad6420).
 
@@ -5565,7 +5633,13 @@ The sheet's size decides the fields:
 
 The letters I and O are left out, and AA, AB, … follow Z. A sheet in portrait
 has the same fields the other way round. A field ends at the frame; one that
-lies wholly in a wide margin is none.
+lies wholly in a wide margin is none. A place where two fields meet is in the
+one below or on the right.
+
+The Fiducial column of an [inspection
+table](drawing-annotations.md#inspection-balloons-fiducials-and-inspection-tables)
+names these fields too, also on a sheet without `zones`: there they are
+counted over the whole sheet, whatever its margins.
 
 A sheet draws them as the group `zones`, after `frame`: thin ticks from the
 frame outward 5 mm long where two fields meet, and each field's letter or
@@ -5589,6 +5663,14 @@ hidden, as is a linked drawing view's. The `drawing` query lists each view's
 `show_zone` and, on the sheet drawn, its `zone` (`"A2"`, null when its label
 names none); its `label` is without the zone.
 
+A view on another sheet than its parent ([Views moved to another
+sheet](#views-moved-to-another-sheet)) names the parent's sheet and the zone
+there, by that sheet's fields, whether its own sheet has zones or not:
+`DETAIL A (4:1) (SHEET 1 A2)`, in an ASME drawing
+`DETAIL A (4:1) SEE SHEET 1 A2`. It follows a change of the parent's sheet
+(its size, its template, its zones) too. Without zones there, or while the
+parent is hidden, the label names the sheet alone.
+
 ```json
 {"cmd": "edit_drawing_title_block", "drawing": "D1", "zones": true,
  "title_block": {"width": 180, "height": 36}}
@@ -5597,8 +5679,554 @@ names none); its `label` is without the zone.
 
 Code: `ZoneGrid` in `core/model/src/drawing/zones.rs`,
 `SheetTemplate::zones_shown`, `DrawingView::show_zone`,
-`DrawingSheet::zone_grid`; `zones` in `core/model-drawing/src/template.rs`,
-`section_middle` in `core/model-drawing/src/compose.rs`;
-`DrawingsOps::draw_sheet` in `core/model-api/src/drawings.rs`. Tests:
-`core/model-tests/drawing/src/zones_6959_tests.rs`. The application:
+`DrawingSheet::zone_grid`, `DrawingSheet::zone_at`,
+`DrawingSheet::label_in_zone`; `zones` in
+`core/model-drawing/src/template.rs`, `section_middle` in
+`core/model-drawing/src/compose.rs`; `label_zones` in
+`core/model-api/src/drawing_view_zones.rs`. Tests:
+`core/model-tests/drawing/src/zones_6959_tests.rs`,
+`core/model-tests/drawing/src/zone_apart_7114_tests.rs`. The application:
 [app/command-notes/drawing-zones.md](../../../../app/command-notes/drawing-zones.md).
+
+## The scale that fits the sheet
+
+`"scale": "fit"` takes one of ISO 5455's scales, 50:1 to 1:1000.
+
+**A base view** (`add_drawing_view`, `edit_drawing_view`): the largest at
+which the box of what it draws takes at most two fifths of the sheet's area
+for views each way; when none does, the largest at which it fits in that
+area. The box is of the bodies the view shows, without those it alone hides,
+at their places in its explode view and in the frame it is oriented in. A
+body without a size (empty, or unbounded) counts for nothing. A view that
+draws nothing keeps the scale it has. The lines of an unbounded body that
+have no end are not drawn, in any view.
+
+**A layout** (`add_drawing`'s `layout`, `export_drawing`): the largest at
+which the views fit beside the room of their dimensions, hole callouts and
+hole table.
+
+What is left beside the title block, the callouts or the hole table chooses
+no scale when it is less than a tenth of the length it is part of. The scale
+is then the largest at which the views' own boxes fit: a layout's in the
+area for views, with the room around the views drawn together; where the
+title block leaves no such area, on the whole sheet. `1:1000` is taken only
+for what is that large.
+
+When the views do not fit at the scale taken, `warnings` of the command's
+result says `at 1:1 the views do not fit on the sheet`. A view's command has
+`warnings` only then. The application shows it in the message band.
+
+```json
+{"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "scale": "fit"}
+→ {"drawing": "D1", "view": 1, "warnings": ["at 1:1 the views do not fit on the sheet"]}
+```
+
+Code: `view_scale`, `layout` and `without_unbounded` in
+`core/model-drawing/src/compose.rs`;
+`box_fitting_scale` in `core/model-api/src/drawings.rs`. Tests:
+`core/model-tests/drawing/src/fit_scale_6948_tests.rs`,
+`tools/ui-drawing-fit-scale-test.sh`.
+
+## Hide one edge of a view
+
+An edge given `shown` alone in `edit_drawing_line` is left out of one view,
+or drawn there again, and nothing else of its lines is chosen (the
+application's Hide Edge and Show Edge…):
+
+```json
+{"cmd": "edit_drawing_line", "drawing": "D1", "view": 1, "at": [194.6, 82], "shown": false}
+{"cmd": "edit_drawing_line", "drawing": "D1", "view": 1, "shown": true,
+ "edges": [{"body": "F2.b0", "edge": "E{…}"}]}
+```
+
+- **Undo steps.** `Hide edge in view 1 of Drawing1`, `Show edge in view 1 of
+  Drawing1`; for two or more `edges` `Hide edges …` and `Show edges …`.
+- **What is kept.** The view's `lines` get a choice with `shown: false` and
+  `plain: true` (`LineStyle::plain`, written only when true): only whether
+  the lines are drawn is chosen. Shown again its choice goes (`line` null),
+  unless its body's or its component's lines are left out: then it stays,
+  so that the edge is drawn. While a plain choice is shown (after
+  `show_drawing_lines` too) the edge's lines keep the view's own pens, a
+  tangent edge's narrow one. A `width`, a `pattern` or a `color` given makes
+  it a choice of a look, as before; an edge that has one keeps it while it
+  is hidden and shown.
+- **Picks.** A click takes no edge where the view leaves its line out, with
+  Hidden Edges and Tangent Edges on too; a held press's `choices` list it,
+  `undrawn` `left_out`. A dimension already on the edge stays.
+- **Following the model.** The edge is kept by its body, occurrence and
+  topological name, as every line choice is: it stays hidden when the
+  design changes and through Update from Model, in that view alone. Gone
+  from the design it is no warning of the view, and it is hidden still when
+  it comes back.
+- **The list.** The `drawing` query's view gives `hidden_edges` when it
+  leaves out edges one by one, each `body`, `occurrence`, `edge`, `kind`
+  (`line`, `circle`, `arc`, `curve`), `size` (a line's length, `40`; a
+  circle's diameter, `Ø9`; an arc's radius, `R10`, in the sheet's units;
+  null for another curve), `name` (the body's) and `occurrence_name` (its
+  component's, null without one). Edges the design or the view has no more
+  are left out of it, not of `lines_hidden`. `drawing_pick` with `pick` and
+  `"want": "edge"` gives the lines of a hidden one (`items`), to mark it.
+- **Lines on one another.** Lines are found by where they lie: where two
+  edges of a body lie on each other in the view, hiding one hides the line
+  they share. In a view projected from a triangulation, straight edges end
+  to end may be drawn as one line, which hiding one of them leaves.
+
+Code: `core/model-api/src/drawing_lines.rs`,
+`core/model-api/src/drawing_hidden_edges.rs`,
+`core/model-api/src/drawing_annotations/free_form_picks.rs`,
+`EdgeSeen::Along` in `core/model-drawing/src/compose.rs`. Tests:
+`core/model-tests/drawing-views/src/hide_edge_6952_tests.rs`,
+`tools/cli/tests/drawing_notch_hide_edge.json` (`cli.drawing_notch_hide_edge`).
+The application:
+[app/command-notes/hide-edge.md](../../../../app/command-notes/hide-edge.md).
+
+## Section Depth
+
+How far behind its cut a section view shows, so that a rib or
+a wall farther back does not clutter it. Without one it shows everything
+behind the cut, as before.
+
+| `depth` | Set by | What it does |
+|---|---|---|
+| model millimetres | `add_drawing_view` (`section`) | the new section view shows what lies within it behind the cut |
+| model millimetres | `edit_drawing_view` | sets it; one undo step, `Edit view 3 of Drawing1` |
+| `{"leg": k, "to": [x, y]}` | `edit_drawing_view` | as far as the sheet point on the parent lies behind the plane of the cutting line's leg `k` (0 the first, and a straight line's only one): the depth line dragged |
+| `null` | `edit_drawing_view` | removes it |
+
+```json
+{"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "depth": 20}
+{"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "depth": {"leg": 0, "to": [231.5, 150]}}
+```
+
+Refused: a depth not above 0 (`a section's depth is more than zero`, also of
+a point on the cut or in front of it), one for a cross-section (`a
+cross-section shows nothing behind its plane: only a section view has a
+depth`), for a view that is no section (`view 1 has no section depth`), and
+a leg the line does not have. A section view with a depth made a
+cross-section keeps it unused, and shows it again as a section view.
+
+**What is left out.** What lies farther behind the cutting plane than the
+depth, along its normal; the cut faces and their hatching stay as they are.
+
+- A section limited to its line (Only Along the Line, a half section): only
+  within its stretch; beside it the part stays whole.
+- An offset section: behind each leg's own plane, within its stretch.
+- An angled section: behind each leg's own plane, of what the leg shows.
+- A body left whole in the section (not sectioned) ends at the depth too.
+
+The same everywhere the section is drawn: the projection, whose cache keys
+on the depth, details of the section, a shaded view, cosmetic threads and
+weld beads, the sheet and the PDF, SVG, DXF and DWG. A pick beyond it is
+none, and an annotation on one is broken (`the edge lies beyond the
+section's depth`, `the point lies beyond the section's depth`) until the
+depth reaches it again; an edge that runs on beyond it ends there.
+
+The color of a shaded section ends exactly where its lines do: at the
+depth, at the cutting plane and at the ends of a line it is limited to, also
+in the middle of an inclined flat face or a cone. What is left keeps its
+light, and a face that crosses none of them is painted as in any other view
+(`leg_facets` in `core/model-api/src/drawings.rs`, `triangle_pieces` in
+`core/model-base/src/section_legs.rs`; tests:
+`core/model-tests/drawing-views/src/section_shading_7142_tests.rs`).
+
+**In the design and the queries.** The view's `kind` has `"depth": 20`, left
+out without one: a file from before opens as it was. The `drawing` query
+gives a section's `depth` (null without one) and, in its `cut_line`,
+`depth_lines`: for each leg its index `leg`, the `line` on the sheet where
+the depth ends behind it, parallel to the leg (an angled section's meet on
+the planes halving its bends, and a leg whose line closes up there has
+none), and `behind`, the way the depth grows. They are for the application's
+handles; no group of the sheet draws them, and no export has them.
+
+**The application.** Section Depth (mm) is a field of Section View's panel
+and of a placed section view's, and the depth line of a selected section is
+dragged on its parent; a section line's corners also turn along a straight
+edge or square to it
+([app/command-notes/section-depth.md](../../../../app/command-notes/section-depth.md)).
+
+Code: `ViewKind::Section::depth`, `check_section_depth`
+(`core/model/src/drawing/def.rs`), `CutPlane::depth`, `ViewSpec::beyond_depth`
+and `within_depth` (`core/model-base/src/section_depth.rs`: picks and threads
+ask the same; shading and beads are cut to `ViewSpec::leg_parts`), `depth_lines`
+(`core/model-drawing/src/compose.rs`), `depth_behind_leg`
+(`core/model-api/src/drawings.rs`), `depth_clip` (`geometry/src/drawing.cpp`)
+and `section_path::cut` and `within_depth`
+(`geometry/src/drawing_section_path.cpp`). Tests:
+`core/model-base/src/section_depth.rs`;
+`core/model-tests/drawing-views/src/section_depth_6983_tests.rs` (set,
+dragged, removed, undone, saved, refused; each kind of line; a detail, a
+dimension, the PDF, SVG and DXF); `geometry/tests/test_drawing_section_path.cpp`
+(a rib 30 behind a straight, a limited, a half, an offset and an angled cut
+of one and of three bends, without a depth and with 20).
+
+## Views at the sheet's scale
+
+The sheet's scale is its first base view's (on a sheet without one, its
+first view's that is not a linked drawing's): what the title block's
+`{scale}` gives (`DrawingSheet::title_scale_view`). A view can follow it:
+
+```json
+{"cmd": "add_drawing_view", "drawing": "D1", "sheet": 0, "type": "base", "direction": "top", "at": [300, 200], "scale": "sheet"}
+{"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "scale": "sheet"}
+```
+
+- **Following.** The view is drawn at the sheet's scale, in its notation (an
+  architectural scale's too), and changes with it in the same undo step.
+  Views made from it follow it as they follow any parent. Another `scale`
+  (a ratio, a number, `"parent"`, `"fit"`) ends it.
+- **Which views.** Base views (a Flat Pattern's too), projected, section,
+  auxiliary and detail views, and model space views
+  (`drafting_add_viewport` and `drafting_edit_viewport` take
+  `"scale": "sheet"`: [2D drafting](drafting.md#drafting_add_viewport)).
+  Refused in words for the view whose scale is the sheet's, for a revolved
+  cross-section (at its parent's) and for a linked drawing's view.
+- **The query.** A view's `sheet_scale` is `true` while it follows; `scale`
+  and `scale_text` are then the sheet's, `own_scale` is `false`.
+  `sheet_scale_text` is the scale it follows or would follow (`"1:2"`),
+  `null` for a view that cannot.
+- **Deleting the first base view.** A follower that becomes the view whose
+  scale is the sheet's keeps the scale it had, as its own. When another
+  view becomes it, the followers take that one's.
+- **Without `scale`** `add_drawing_view` works as before: a base view fits
+  the sheet. The application's tools send `"sheet"` on a sheet that has a
+  base view.
+
+**The scale in a view's label.** A view whose scale is not the sheet's says
+it under the view: `SCALE 1:2`, or after the name its kind gives it,
+`SECTION A-A (1:2)` and `VIEW A (1:2)`. It comes and goes as either scale
+changes, in every drawing, also one made before; it is written in the
+view's notation and with the drawing's decimal separator, on the sheet and
+in the PDF, SVG, DXF and DWG files of `export_drawing`. Two scales written
+as the same ratio are one. As before, a detail's label always says its
+scale (`DETAIL B (2:1)`), a label typed for the view stays as typed, and a
+revolved cross-section and a linked drawing's view get none. Lists of views
+(the `drawings` query, a linked drawing's views to choose from) name a view
+without this scale.
+
+In the file a following view has `"sheet_scale": true` beside its `scale`
+(a model space view: its subject's `scale`), which holds the sheet's scale
+as it last was.
+
+Code: `DrawingSheet::scale`, `settle_sheet_scale`, `check_sheet_scale`,
+`off_sheet_scale`, `label` and `named_label` in
+`core/model/src/drawing/def.rs`; `Drawing::settle_sheet_scales` (the frames
+of model space views) in `core/model/src/drawing/view_frames_def.rs`. Tests:
+`core/model-tests/drawing/src/sheet_scale_6965_tests.rs` and
+`tools/ui-drawing-sheet-scale-test.sh`. The application:
+[app/command-notes/sheet-scale.md](../../../../app/command-notes/sheet-scale.md).
+
+## Converting views
+
+A projected view may be made a base view of its own, and a base view a
+projected view of another view, with everything on it kept:
+
+| Command | Fields | Result |
+|---|---|---|
+| `convert_drawing_view` | `drawing`, `view`, `to`: `"base"` (a projected view) or `"projected"` (a base view), then with `parent`: the view on the same sheet it is to come from | `drawing`, `view`, `type`; to projected also `parent` and `side` |
+
+```json
+{"cmd": "convert_drawing_view", "drawing": "D1", "view": 2, "to": "base"}
+→ {"drawing": "D1", "view": 2, "type": "base"}
+{"cmd": "convert_drawing_view", "drawing": "D1", "view": 3, "to": "projected", "parent": 1}
+→ {"drawing": "D1", "view": 3, "type": "projected", "parent": 1, "side": "right"}
+```
+
+One undo step: `Convert view 2 of Drawing1 to a base view`, `Convert view 3
+of Drawing1 to a projected view`. The view keeps its id, what it draws, its
+label, annotations, sketches, local sections, line styles, center marks and
+settings, and the views projected, sectioned or detailed from it.
+
+**To a base view.** The view looks where it looked (`direction`: the standard
+view's name where it is one, else `toward_eye` and `x_axis`), at its place
+and with its `rotation`. What it took from its parent becomes its own: scale
+with its notation, style, subject, explode view, frame and inherited breaks
+(`inherit_breaks` off). Its old parent and that view's other views stay as
+they were; deleting the old parent no longer deletes it.
+
+**To a projected view.** Allowed where a view projected from `parent` to one
+side, by the sheet's projection method, would look the same way and turned
+the same on the sheet, and where both show the same: the subject, the
+explode view and the frame. The view moves onto its parent's line, with the
+views from it: to the same y on the right or left, to the same x above or
+below; a view from a corner stays where it is. It stays on the side of its
+parent where it stands. From then on it moves with its parent (`aligned`).
+Its scale and style stay its own where they differ from the parent's, else
+it takes the parent's. Its breaks stay its own: `inherit_breaks` is off. The
+view and those from it come after `parent` in the sheet's order.
+
+Refused in words, the drawing unchanged:
+
+- a view that is not a projected view (to base) or not a base view (to
+  projected);
+- `parent` left out, the view itself, on another sheet, or one of the views
+  that come from the view;
+- a view that looks another way than every view projected from `parent`, or
+  the same way but turned otherwise on the sheet: its direction is never
+  changed;
+- two views that show different things;
+- a view of a Flat Pattern, of the model space or of a linked design's
+  drawing, and a cut sheet's components.
+
+A design file has a view's `given_direction` only where a conversion would
+otherwise change how dimensions on a view along no axis of the model are
+measured; the view's next `direction` or `side` drops it.
+
+Code: `DrawingSheet::convert_to_base` and `convert_to_projected` in
+`core/model/src/drawing/convert_view_def.rs`;
+`core/model-api/src/drawing_convert_view.rs`. Tests:
+`core/model-tests/drawing-views/src/convert_view_6966_tests.rs`. The
+application:
+[app/command-notes/convert-drawing-view.md](../../../../app/command-notes/convert-drawing-view.md).
+
+## Section views of more than one leg
+
+A section along an offset or an angled line shows each part of the model by
+the leg of its line that cuts there: what lies in front of that
+leg's plane is gone, what lies beyond the section's depth behind it too, and
+an angled section draws the rest turned about the line's bends into the first
+leg's plane. The kernel's lines, and all that the drawing works out itself,
+go by the same rule, so that they lie on one another:
+
+- **Shading**: each triangle is cut to what a leg shows of it, and shaded as
+  it faces the eye where the leg draws it.
+- **Picks and dimensions**: an edge, a round face, an outline or a cut line
+  is picked where each leg draws it and measured there, at its true length;
+  what a leg takes away is none, and refused in words (`the edge lies in
+  front of the section's plane`). An edge that runs across a bend is a pick
+  on each leg
+  ([Picks on the legs of an angled section](drawing-annotations.md#picks-on-the-legs-of-an-angled-section)).
+- **Threads and cosmetic weld beads** are drawn on the leg that shows them.
+- Center marks, the model's items, retrieved sketch dimensions, weld symbols,
+  a hole table's holes and the lines given a width or a pattern of their own
+  are found there too.
+
+Where a leg shows a point of the model: on an offset section, between the
+jogs beside it; on an angled one, between the planes that halve its bends. A
+body left whole in the section (not sectioned) is drawn, shaded and picked
+where it lies, unless the legs would take all of it away; so it is on a
+straight section and on one limited to its line, whose one leg is its plane.
+Weld beads, weld symbols and the model's annotations on it are drawn with it.
+
+Code: `ViewSpec::leg_parts`, `leg_turn`, `whole_parts`, `left_parts`, `taken`,
+`segment_pieces`, `triangle_pieces`, `segment_enters` and `triangle_enters`
+(`core/model-base/src/section_legs.rs`), `leg_facets` and `threads_on_legs`
+(`core/model-api/src/drawings.rs`), `Legs`, `Whole`, `OnLeg`, `leaves_some` and
+`ViewAt::turn_of_points` (`core/model-api/src/drawing_annotations/legs.rs`), `Places`
+(`core/model-api/src/drawing_weld_beads.rs`). Tests:
+`core/model-base/src/section_legs.rs`,
+`core/model-tests/drawing-views/src/section_legs_6999_tests.rs`,
+`core/model-tests/drawing-views/src/section_whole_7007_tests.rs` (left whole
+on a straight and a limited section),
+`core/model-tests/drawing-views/src/section_beads_7008_tests.rs` (weld beads,
+weld symbols and the model's annotations on one).
+
+## Views moved to another sheet
+
+| Command | Fields | Result |
+|---|---|---|
+| `move_drawing_views` | `drawing`, `views` (their ids, on whichever sheets), `sheet` (the sheet they go on, from 0) | `drawing`, `sheet`, `views` (those moved), `links_removed` (how many leaders and offsets were removed); undo step `Move view 3 to Sheet2 of Drawing1` or `Move 3 views to Sheet2 of Drawing1` |
+
+```json
+{"cmd": "move_drawing_views", "drawing": "D1", "views": [3], "sheet": 1}
+→ {"drawing": "D1", "sheet": 1, "views": [3], "links_removed": 0}
+```
+
+The view that moves is the same view, not a copy: it keeps its id and its
+letter, its annotations with their inspection balloons, the fiducials on it,
+its view sketches, drawn lines, breaks, local sections,
+label, line styles and hidden marks, and the frame of a model space view its
+layer and its lock. A linked drawing view moves too. Views on the sheet
+already stay as they are; when none moves there is no undo step.
+
+**Its place.** Each view keeps its place on the sheet when the views moved
+fit there: inside the frame, off the title block and clear of the other
+views. Otherwise they go together, as they stand to each other, to the
+nearest place in the sheet's area for views, moved on clear of the others.
+
+**What does not go along.** The views made from a moved view stay on their
+sheet unless they are among `views`, and keep it as their parent. A revolved
+cross-section lies on its parent: it goes with it, and is refused alone. A
+leader or an offset between two of the sheet's views goes along when both
+move; one to a view left behind is removed (`links_removed`). The sheet's
+own choices are the new sheet's: a section takes its hatching, a projected
+view keeps the direction it looks in where the two sheets' projection
+methods differ (its `side` is then the opposite one).
+
+**A parent on another sheet.** A projected, section, detail or auxiliary
+view keeps its link: it follows its parent's direction, scale, style and
+bodies and the model, and keeps its letter. Its cutting line, circle or
+viewing arrow stays drawn on the parent's sheet, with the child's sheet
+named beside the letter; the view's default label names the parent's sheet.
+The number is the sheet's place in the drawing, as its title block's:
+
+| Drawing standard | Beside the letter and in the label |
+|---|---|
+| ISO | `(SHEET 2)` |
+| ASME | `SEE SHEET 2` |
+
+**Its scale.** A view keeps its scale, except one at the sheet's scale
+([Views at the sheet's scale](#views-at-the-sheets-scale)): it takes the scale
+of the sheet it goes to, and stays at the scale it had when it becomes the
+view that sheet's scale is taken from. A view whose scale is not its sheet's
+says it after the parent's sheet: `SECTION A-A (SHEET 1) (1:2)`.
+
+**The zone in its label.** A section's or a detail's label with `show_zone`
+names the zone its line or circle is in on the parent's sheet too, while that
+sheet has zones ([A sheet's zones](#a-sheets-zones)): `(SHEET 1 A2)` or
+`SEE SHEET 1 A2` in the place of the sheet alone, `SECTION A-A (SHEET 1 A2)
+(1:2)`.
+
+A label typed by hand stays as typed, but for that zone after it. While the
+sheets differ, `aligned` and `inherit_breaks` are kept but do nothing; they
+hold again when the view is back on its parent's sheet. `delete_drawing_view` deletes the views made
+from the view on every sheet, and `delete_drawing_sheet` those made from its
+views. `duplicate_drawing_sheet` copies a view whose parent is on another
+sheet with the same parent, and `paste_drawing_items` pastes one without its
+parent; a view beside its parent is still pasted with it only.
+
+In the `drawing` query, and in the `drawings` query's `contents`, such a view
+has `parent_sheet`, its parent's sheet (from 0). The sheet the parent is on
+lists the views whose lines and circles it draws in `callouts`: each as the
+views are listed, with `sheet` (the view's own) and no `box`. A view whose
+out-of-date base view is on another sheet has `out_of_date_from_sheet`
+beside `out_of_date_from`, and its sheet's `out_of_date_views` lists it.
+
+The design file keeps the parent's id as it does for a view beside its
+parent, so a design without such views is written as before. A program
+version without this section's command refuses a design that has them.
+
+Code: `core/model/src/drawing/elsewhere.rs` (`Drawing::move_views`,
+`Drawing::link_sheets`), `core/model-api/src/drawing_move_views.rs`. Tests:
+`core/model/src/drawing/elsewhere_6961_tests.rs`,
+`core/model-tests/drawing/src/move_views_6961_tests.rs`. The application:
+[app/command-notes/move-views-to-sheet.md](../../../../app/command-notes/move-views-to-sheet.md).
+
+## One step of an explode view
+
+A base view with an explode view shows every step done. `explode_step` of
+`add_drawing_view` and `edit_drawing_view` shows one of its steps alone, as
+the design is put together:
+
+```json
+{"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "iso",
+ "explode": "Explode1", "explode_step": 1}
+{"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "explode_step": 0}
+```
+
+- **The number.** Things are put in place in the opposite order to the
+  explode view: 1 is its last step, and an explode view of `n` steps has the
+  numbers 1 to `n`. Left out, every step is done, as before; in
+  `edit_drawing_view` 0 shows every step again. A number the view has no
+  step for, and one without an explode view, are refused in words. Another
+  `explode` shows every step done unless `explode_step` is given with it.
+- **What it shows.** What is in place before the step at its place, and
+  what the step moves where the step leaves it. A component moved in
+  several steps appears at the first number that moves it and is in its
+  place after the last; until then it stays where its remaining steps have
+  it. What comes later is left out. A turn is shown as the explode view
+  shows it.
+- **How it looks.** Unless `style` is given the view is shaded with its
+  edges, also when `edit_drawing_view` turns a step on. What the step adds is in its display color with wide edges, what
+  is in place in light shades with thin edges, so that they are told apart
+  in black and white too. A line whose width was chosen in the view keeps
+  it. The step's trail lines end in an arrowhead at the place the part goes
+  to.
+- **What follows it.** Its projected, section and detail views show the
+  same step; giving one of them `explode_step` is refused.
+- **The step is kept, not its number.** The view keeps the step's identity
+  (`explode_step_id` in the `drawing` query, `id` in `explode_views`): a
+  step added, moved or removed elsewhere changes the view's number, not
+  what it shows. Once its step is removed, the view shows the design
+  assembled and says so in its `warnings`.
+
+In the `drawing` query a view has `explode_step`, the number now, null for
+every step.
+
+Code: `core/model-api/src/drawing_explode_step.rs`,
+`ExplodeState::while_placing` (`core/model/src/document/explode.rs`). Tests:
+`core/model-tests/drawing-views/src/explode_step_7285_tests.rs`.
+
+## Assembly instructions
+
+A picture manual of an explode view: a cover, the parts needed and a page
+for each step.
+
+| Command | Fields | Result |
+| --- | --- | --- |
+| `add_assembly_instructions` | `explode` (the explode view, by name), `name` (the drawing's; `<component> Instructions`, made free, when left out), `size` (A4 when left out), `orientation` (`portrait` when left out, or `landscape`), `steps_per_page` (1 when left out, 2, 4 or 6), `parts_page` (true), `cover` (true), `words` (the pages' texts in another language, below) | `drawing`, `name`, `component`, `sheets` `[{sheet, name, page}]` (`page`: `cover`, `parts` or `steps`), `steps` `[{step, id, name, note, sheet, view, components}]` (`components`: `[{component, name, number, count}]`, what the step adds), `warnings`; undo step `Add <name>` |
+
+```json
+{"cmd": "add_assembly_instructions", "explode": "Explode1"}
+{"cmd": "add_assembly_instructions", "explode": "Explode1", "steps_per_page": 4, "cover": false}
+```
+
+The drawing is of the explode view's component and an ordinary one: its
+pages are sheets with base and detail views and text notes, without a frame,
+a title block or dimensions, each with its number at the foot. It shows the
+bodies the 3D view shows when it is made. The pictures made on the pages have
+no label with their scale until one is given with `label`; a detail's is its
+letter.
+
+- **The cover**: the design assembled, large, in an isometric view, and its
+  name.
+- **The parts pages**: each different component once with its picture, name,
+  number and count, in as many columns as fit, on as many pages as it takes.
+  The rows, their numbers and counts are the Bill of Materials' parts
+  without grouping; a Reference is not listed. A library's fastener is drawn
+  at 1:1, and the page says so; one too large for the page at 1:1 is drawn
+  at a scale of ISO 5455, written beside it.
+- **The step pages**: each step's number, its own name, its picture ([One
+  step of an explode view](#one-step-of-an-explode-view)), its note, and a
+  box with what it adds: picture, name, number and count. What a component
+  adds is counted at the first number that moves it. Every picture has one
+  direction and one scale. When a step's largest part would be under 8 mm on
+  paper, the step has a detail view of it beside its picture. A step named
+  after the component it moves alone (as Auto Explode names it) shows no
+  name.
+- **The words**: `step` (`Step {n}`), `parts` (`Parts needed`), `page`
+  (`Page {n}`), `count` (`{n} x`), `number` (`No. {n}`), `actual_size`,
+  `scale` (`Scale {n}`) and `cover` (`Cover`); `{n}` stands for the number.
+  One left out is in English. The application gives them in its language.
+
+Refused in words, nothing made: an explode view without steps, nothing shown
+in the 3D view, another number of steps on a page.
+
+A step none of whose parts' lines its picture shows, because they are behind
+what is in place, is in the result's `warnings` with its number and name.
+`edit_drawing_view` with another `direction` turns the step's view.
+
+**The pages follow the design.** After every command that changes the
+design, its names or the explode view, the pages are brought up to date in
+the command's own undo step: sizes, counts, names, notes and places, the
+steps' numbers and their order. A new step gets its page in its place. A
+removed step's page goes with it, unless something was added to it: then it
+stays, its `page` in the `drawing` query says `gone`, and its warnings say
+why.
+
+What a page holds besides what was made on it stays as it is. Of what was
+made, a view or a text that was moved keeps how far it was moved, one that
+was turned, scaled or written anew keeps that, and one that was deleted
+stays deleted; so do a deleted page of a step, the cover and the parts pages.
+
+A component added later that no step moves is shown in place from the start:
+the command that adds it says so in its `warnings`, and so does the first
+step page. A body hidden in the 3D view when the pages were made is left out
+until a step moves it.
+
+Undo and Redo bring back the pages with the design. While the timeline is
+rolled back, and once the explode view is removed, the pages stay as they
+are.
+
+In the `drawing` query the drawing has `instructions` (`explode`, `size`,
+`orientation`, `steps_per_page`, `parts_page`, `cover`, `unplaced`: how many
+bodies no step moves were added later), and each page's sheet `page`
+(`kind`, `steps`: the numbers of its steps now, `gone`).
+`duplicate_drawing_sheet` of a page makes an ordinary sheet.
+
+Code: `core/model-api/src/assembly_instructions.rs` and its `plan`, `layout`
+and `pages`; what the drawing keeps
+`core/model/src/drawing/instructions_def.rs`; the MCP schema
+`core/mcp/src/schemas/assembly_instructions.rs`. Tests:
+`core/model-tests/drawing/src/assembly_instructions_7285_tests.rs`,
+`cli.assembly_instructions`. The application:
+[app/command-notes/assembly-instructions.md](../../../../app/command-notes/assembly-instructions.md).

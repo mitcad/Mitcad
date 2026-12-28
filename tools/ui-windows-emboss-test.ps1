@@ -6,7 +6,8 @@
 # design mitcad-cli makes: a ball 40 across about the origin (Sphere1, F1,
 # Body1), a plane 30 above XY (Plane1, F2) and on it the text "Mitcad" 6
 # high from (-9, 3) (Sketch1, F3), off the sphere's pole and seam. Emboss
-# takes the newest letter, another picked beside it, then the ball's face
+# takes the whole text (mitcad#7368), two of its letters are picked
+# instead, then the ball's face
 # (which takes the projection by itself), Depth 1.5: previewed, OK, the
 # letters projected down onto the ball and raised, its volume grown, and
 # Emboss1 in the timeline. Then the wrap offsets (mitcad#1259) on a rod:
@@ -54,23 +55,22 @@ Write-Host "--- Emboss of two letters on the ball, projected"
 Ui-Mark
 Ui-Step 'emboss (F7)'                    { Ui-Key 'F7' }
 Ui-ExpectNew 'Command Emboss started' 'the panel opened' 30
-Ui-ExpectNew 'Emboss Profiles: 1 profile [profile r{t1.g' 'a letter of the text taken' 30
+Ui-ExpectNew 'Emboss Profiles: 1 profile [profile r{t1} of F3' 'the whole text taken (mitcad#7368)' 30
 Ui-ExpectNew 'Pick profile F3/r{t1.g' 'a letter can be picked' 30
-# The newest pick place of another letter (glyph): the taken letter is
-# offered too, and a click on it removes it (mitcad#1105 gives a profile
-# whose middle does not pick it a place of its own).
+# Two of its letters instead: Profiles cleared, then the last two letters
+# of the newest pick places clicked (mitcad#1105 gives a profile whose
+# middle does not pick it a place of its own).
+Ui-Mark
+Ui-Step 'clear Profiles'                 { Ui-ClickLogged 'Panel Emboss input profiles.clear' }
+Ui-ExpectNew 'Emboss Profiles: nothing' 'no profile' 30
 $embossLog = "$(Ui-LogText)"
-if ($embossLog -notmatch '(?s).*Emboss Profiles: 1 profile \[profile r\{t1\.(g\d+)\.') {
-  Ui-Fail 'the taken letter not in the log'
-}
-$takenGlyph = $Matches[1]
 $placesAt = [Math]::Max(0, $embossLog.LastIndexOf('Pick places:', [StringComparison]::Ordinal))
-$otherLetter = [regex]::Matches($embossLog.Substring($placesAt), 'Pick (profile F3/r\{t1\.g\d+\.c\d+\})') |
-  ForEach-Object { $_.Groups[1].Value } | Where-Object { -not $_.Contains("r{t1.$takenGlyph.") } |
-  Select-Object -Last 1
-if (-not $otherLetter) { Ui-Fail "no pick place logged for a letter other than '$takenGlyph'" }
-Write-Host "ok   another letter can be picked ($otherLetter, not $takenGlyph)"
-Ui-Step 'pick another letter too'        { Ui-ClickPick $otherLetter }
+$letters = @([regex]::Matches($embossLog.Substring($placesAt), 'Pick (profile F3/r\{t1\.g\d+\.c0\})') |
+  ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique | Select-Object -Last 2)
+if ($letters.Count -ne 2) { Ui-Fail 'no pick places logged for two letters' }
+Ui-Step 'pick a letter'                  { Ui-ClickPick $letters[0] }
+Ui-ExpectNew 'Emboss Profiles: 1 profile [profile r{t1.g' 'a letter alone' 30
+Ui-Step 'pick another letter too'        { Ui-ClickPick $letters[1] }
 Ui-ExpectNew 'Emboss Profiles: 2 profiles' 'two letters' 30
 Ui-Step 'the face input'                 { Ui-ClickLogged 'Panel Emboss input face' }
 Ui-Step 'pick the ball'                  { Ui-ClickPick 'face F1.b0/F1:side0' }
@@ -81,7 +81,12 @@ Ui-ExpectNew 'Preview Emboss: ok' 'previewed, projected' 30
 Ui-Mark
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Added emboss (Raise) of 2 profile(s) on a face (sphere), projected, depth 1.5' 'the emboss added' 30
-Ui-ExpectNew 'Body Body1 (F1.b0): volume 33510.322 -> ' 'raised on the ball' 30
+Ui-ExpectNew 'Body Body1 (F1.b0): volume 33510.322 -> ' 'the ball changed' 30
+$raised = Ui-LastMatch '^Body Body1 \(F1\.b0\): volume 33510\.322 -> ([0-9.]+)'
+if (-not $raised -or [double]::Parse($raised, [Globalization.CultureInfo]::InvariantCulture) -le 33510.322) {
+  Ui-Fail "the raise did not add to the ball: volume 33510.322 -> $raised"
+}
+Write-Host "ok   raised on the ball: 33510.322 -> $raised mm3"
 Ui-ExpectLog 'Timeline Emboss1 at' 'Emboss1 in the timeline'
 if ((Ui-LogLines) | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
 Ui-StopApp

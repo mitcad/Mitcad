@@ -50,5 +50,7 @@ loft_point() {
 }
 
 loft_point "Floating" --chrome=floating
-loft_point "Docked" --chrome=docked
+if ui_layout_part docked; then
+  loft_point "Docked" --chrome=docked
+fi
 ui_finish 'UI Surface Loft to a vertex'

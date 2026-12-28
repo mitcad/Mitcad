@@ -111,7 +111,8 @@ pub(super) fn resolve<K: Kernel>(
             "the view does not show the body the circle or arc drawn in the view refers to"
                 .to_owned()
         })?;
-        let d = silhouettes::view_direction(&view.placed.spec, s.transform.apply_vector(toward))
+        let transform = view.placing_of(s, pick).transform;
+        let d = silhouettes::view_direction(&view.placed.spec, transform.apply_vector(toward))
             .ok_or_else(|| {
                 "an extreme point's direction is the view's own: nothing lies furthest that way"
                     .to_owned()

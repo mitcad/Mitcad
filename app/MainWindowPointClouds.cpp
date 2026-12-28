@@ -288,7 +288,8 @@ void MainWindow::followPointClouds() {
                                {QStringLiteral("name"), name}})));
       keys.insert(name, key);
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Point cloud %1 not read: %2").arg(name, errorText(e));
+      qWarning().noquote() << QStringLiteral("Point cloud %1 not read: %2")
+                                  .arg(logname::file(name), logname::text(errorText(e)));
     }
   }
   m_pointCloudPoints = points;

@@ -16,7 +16,8 @@
 # Diameter makes it follow again, and Place is one undo step. One app start.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh). Its files stay in
-# build/ui-mount-size-by-hole.*, for a look after a failure.
+# build/ui-mount-size-by-hole.* in a run by hand, for a look after a failure; a
+# check's run has them in its temporary folder (TMPDIR), which goes with the test.
 # Usage: tools/ui-mount-size-by-hole-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -24,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-mount-size-by-hole.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-mount-size-by-hole.XXXXXX") || exit 2
 trap ui_cleanup EXIT
 export MITCAD_LIBRARIES_DIR=$work/cache
 lib=$work/test-holes

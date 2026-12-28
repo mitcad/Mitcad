@@ -18,6 +18,7 @@
 #include "framework/Dialogs.hpp"
 #include "framework/Json.hpp"
 #include "materials/LibraryTextures.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -64,7 +65,8 @@ QString MainWindow::embedLibraryTexture(const QString& look, const QJsonObject& 
       if (m_mcpDocumentId == design) {
         const QString error = embedLibraryTexture(look, texture);
         if (!error.isEmpty()) {
-          qWarning().noquote() << QStringLiteral("Library texture: %1 not embedded: %2").arg(look, error);
+          qWarning().noquote() << QStringLiteral("Library texture: %1 not embedded: %2")
+                                      .arg(look, logname::text(error));
         }
       }
     });

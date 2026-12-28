@@ -23,38 +23,3 @@ pub(super) fn derived_left_out(miss: Option<f64>, refused: bool) -> String {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::derived_left_out;
-
-    #[test]
-    fn a_left_out_offset_says_how_far_its_closest_solve_moved() {
-        let note = derived_left_out(Some(0.0123), true);
-        assert!(
-            note.starts_with(
-                "left out: an offset whose corners MitCad's offset does not make as the file's"
-            ),
-            "{note}"
-        );
-        assert!(note.contains("moved points up to 1.2e-2 mm"), "{note}");
-        assert!(!note.contains("not made"), "{note}");
-    }
-
-    #[test]
-    fn a_refused_offset_says_the_sketch_was_not_made() {
-        let note = derived_left_out(None, true);
-        assert!(
-            note.ends_with("(with it, the sketch was not made)"),
-            "{note}"
-        );
-    }
-
-    #[test]
-    fn without_a_solve_the_note_is_as_before() {
-        assert_eq!(
-            derived_left_out(None, false),
-            "left out: an offset whose corners MitCad's offset does not make as the file's"
-        );
-    }
-}

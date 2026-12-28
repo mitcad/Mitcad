@@ -114,13 +114,16 @@ application is `build/dev/app/mitcad`; use a release build
 AppImage: [docs/development.md](docs/development.md#linux-appimage).
 
 Every build has the rendered view (a prototype with Cycles on the CPU,
-or an NVIDIA GPU with Cycles' CUDA device on Linux and Windows, Metal on
-macOS): the setup scripts run `tools/dev-env/build-cycles.sh --cuda`
-(`build-cycles.ps1 -Cuda` on Windows, `build-cycles-macos.sh` on macOS)
+or a GPU: NVIDIA through CUDA on Linux and Windows, Metal on macOS; the
+released packages have no other GPU device, a build of your own can also
+have AMD's HIP and Intel's oneAPI, untested so far): the setup scripts run
+`tools/dev-env/build-cycles.sh --cuda --hip --oneapi`
+(`build-cycles.ps1 -Cuda -Hip -OneApi` on Windows, `build-cycles-macos.sh`
+on macOS)
 once, which builds Cycles, its GPU kernels and Open Image Denoise from
 pinned sources outside the build folders
 ([docs/rendering.md](docs/rendering.md#building));
-`MITCAD_RENDER_CUDA=0` leaves out the CUDA kernels' build on a
+`MITCAD_RENDER_CUDA=0` leaves out the GPU kernels' build on a
 development machine. Without the prefix the configure stops and names the
 script. The renderer is the
 executable `mitcad-render` next to `mitcad` (only it links the renderer's
@@ -135,16 +138,29 @@ installer and the macOS bundle include it.
 Requirements: Visual Studio 2022 or newer with the C++ desktop tools.
 `setup-windows.ps1` installs Git, CMake, Ninja, ccache, Rust, Python, NSIS,
 cargo-deny, vcpkg and Qt (run it as an administrator), builds the
-renderer's libraries (`build-cycles.ps1 -Cuda`) and writes
+renderer's libraries (`build-cycles.ps1 -Cuda -Hip -OneApi`) and writes
 `CMakeUserPresets.json`; `msvc.cmd` runs a command in the MSVC
 environment:
 
 ```bat
-powershell -ExecutionPolicy Bypass -File tools\dev-env\setup-windows.ps1 -Repo <checkout>
+powershell -ExecutionPolicy Bypass -File tools\dev-env\setup-windows.ps1 -Repo <checkout> [-Root <folder>]
 tools\dev-env\msvc.cmd cmake --preset dev
 tools\dev-env\msvc.cmd cmake --build --preset dev
 tools\dev-env\msvc.cmd ctest --preset dev
 ```
+
+ccache, vcpkg, Qt, CEF and the renderer's libraries go into `-Root`
+(default `C:\dev`); the checkout can be anywhere (`-Repo`, default
+`<Root>\src\mitcad`). To keep them on another drive:
+
+```bat
+powershell -ExecutionPolicy Bypass -File tools\dev-env\setup-windows.ps1 -Root D:\dev -Repo D:\dev\src\mitcad
+```
+
+A `-Root` you give also takes the compiler's and vcpkg's caches, for all
+your checkouts. The winget packages and Rust go to their usual places
+whatever `-Root` is. An existing `CMakeUserPresets.json` is kept
+([details](docs/development.md#another-drive)).
 
 The application is `build\dev\mitcad.exe` (with Qt's `bin` on `PATH`)
 and needs OpenGL 2.1+. Without a GPU, build Mesa's llvmpipe with

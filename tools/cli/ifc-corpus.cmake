@@ -3,9 +3,9 @@
 # the index of MITCAD_IFC_CORPUS lists (index.tsv: path, sha256, ...) is
 # imported with mitcad-cli import-ifc (mitcad#273). Each must import, with
 # a line in the report for every product of the file and none whose shape
-# failed to build. A file with a faceted twin (NAME.ifc and NAME.facet.ifc)
-# is compared with it by the bodies' totals: within 1e-3 relative by
-# volume where the file's shapes are swept solids (the twin's facets
+# failed to build, and no record of it may be left unread. A file with a
+# faceted twin (NAME.ifc and NAME.facet.ifc) is compared with it by the
+# bodies' totals: within 1e-3 relative by volume where the file's shapes are swept solids (the twin's facets
 # approximate them; `coarse_facets` below lists the twins too coarse for
 # that), within 1e-2 by area for breps and surfaces (printed). Files
 # are named by the first 8 hex digits of their SHA-256. Prints a line per
@@ -46,8 +46,9 @@ endforeach()
 # ifc_import(<file> <id>): imports one file into WORK/<id>.json (its
 # report) and WORK/<id>.txt (its lines) and prints its line. Sets
 # `file_error` in the caller's scope: empty when it passed, else why (the
-# import failed, or products of it did not build). A failed import leaves
-# no report, so that the twins' comparison does not read one.
+# import failed, products of it did not build, or records of it were not
+# read). A failed import leaves no report, so that the twins' comparison
+# does not read one.
 function(ifc_import file id)
   set(report "${WORK}/${id}.json")
   file(REMOVE "${report}")
@@ -99,6 +100,12 @@ function(ifc_import file id)
     endif()
     string(REPLACE ";" "\n    " lines "${lines}")
     set(found "${failed} failed, ${partial} partial\n    ${lines}")
+  endif()
+  # A record that was not read is an element lost.
+  file(STRINGS "${WORK}/${id}.txt" not_read REGEX "record not read")
+  if(NOT not_read STREQUAL "")
+    string(REPLACE ";" "\n    " not_read "${not_read}")
+    string(APPEND found "\n    ${not_read}")
   endif()
   set(file_error "${found}" PARENT_SCOPE)
 endfunction()

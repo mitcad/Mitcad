@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include <QJsonArray>
 #include <QJsonObject>
 
 namespace {
@@ -60,6 +61,10 @@ int modeShapesTests() {
                                      {QStringLiteral("multiplier"), -2.6987},
                                      {QStringLiteral("reversed"), true}}) ==
         QStringLiteral("Mode 2: ×-2.7, reversed"));
+  // From 1000 up in full, never with an exponent (mitcad#6634).
+  CHECK(mitcad::simulate::modeLabel({{QStringLiteral("name"), QStringLiteral("Mode 3")},
+                                     {QStringLiteral("frequency"), 1234.4},
+                                     {QStringLiteral("rigid"), false}}) == QStringLiteral("Mode 3: 1234\u00a0Hz"));
   CHECK(mitcad::simulate::modeLabel(QJsonObject()).isEmpty());
   CHECK(mitcad::simulate::bucklingLines({{QStringLiteral("analysis"), QStringLiteral("modal")}}).isEmpty());
   // The upper bound is said of every buckling study.
@@ -67,6 +72,12 @@ int modeShapesTests() {
   CHECK(mitcad::simulate::bucklingLines({{QStringLiteral("analysis"), QStringLiteral("buckling")},
                                          {QStringLiteral("no_multiplier_up_to"), 100.0}})
             .contains(QStringLiteral("No buckling in the direction of the loads up to ×100.")));
+  // A short column yields before it buckles (mitcad#6634).
+  CHECK(mitcad::simulate::bucklingLines(
+            {{QStringLiteral("analysis"), QStringLiteral("buckling")},
+             {QStringLiteral("yields_first"),
+              QJsonObject{{QStringLiteral("body"), QStringLiteral("Column")}, {QStringLiteral("multiplier"), 23.5}}}})
+            .contains(QStringLiteral("Column yields first, at its most stressed place from about ×23.5.")));
 
   const ModeAnimation animation(triangle(0.0f), triangle(2.0f));
   CHECK(!animation.empty());
@@ -121,6 +132,31 @@ int modeShapesTests() {
   CHECK(same(loaded.frame(0.25).glyphs.glyphs.at(0).arrows.at(0).at[2], 1.0));
   CHECK(same(loaded.frame(0.0).glyphs.glyphs.at(0).arrows.at(0).at[2], 0.0));
   CHECK(same(loaded.frame(0.25).glyphs.symbolSize(), loaded.frame(0.5).glyphs.symbolSize()));
+
+  // A vibration's shape (mitcad#6852): each place with a phase of its own,
+  // rest + scale (re cos φ − im sin φ). The second vertex swings along X in
+  // step, the third along Z a quarter turn ahead of it.
+  ResultsMesh shaken = triangle(2.0f);
+  shaken.study = QStringLiteral("Vibration1");
+  shaken.loadCase.clear();
+  shaken.showMarkers = true;
+  const QJsonObject motion{
+      {QStringLiteral("points"), QJsonArray{0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0}},
+      {QStringLiteral("re"), QJsonArray{0.0, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.0, 0.0}},
+      {QStringLiteral("im"), QJsonArray{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.1}}};
+  const ModeAnimation phased = ModeAnimation::phased(motion, shaken);
+  CHECK(!phased.empty());
+  CHECK(same(phased.frame(0.0).points[3], 2.0) && same(phased.frame(0.0).points[8], 0.0));
+  CHECK(same(phased.frame(0.25).points[3], 1.0) && same(phased.frame(0.25).points[8], -2.0));
+  CHECK(same(phased.frame(0.5).points[3], 0.0) && same(phased.frame(0.5).points[8], 0.0));
+  CHECK(same(phased.frame(0.75).points[3], 1.0) && same(phased.frame(0.75).points[8], 2.0));
+  CHECK(!phased.frame(0.1).showMarkers && phased.frame(0.1).values == shaken.values);
+  CHECK(phased.log() == QStringLiteral("Simulation animation: Vibration1, 3 vertices"));
+  // A motion of another mesh, or none, does not play.
+  QJsonObject shorter = motion;
+  shorter.insert(QStringLiteral("im"), QJsonArray{0.0});
+  CHECK(ModeAnimation::phased(shorter, shaken).empty());
+  CHECK(ModeAnimation::phased(QJsonObject(), shaken).empty());
   return failures;
 }
 

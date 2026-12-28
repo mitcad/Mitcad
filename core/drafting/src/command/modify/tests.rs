@@ -548,6 +548,18 @@ fn fillet_rounds_polyline_corners() {
     let round = polyline_of(&kind(&d, rect));
     assert_eq!(round.vertices.len(), 8);
     assert!(round.closed);
+    // Radius 1: four quarter circles bulging out, the first corner's from
+    // or to 1,0.
+    let quarters = round
+        .vertices
+        .iter()
+        .filter(|v| (v.bulge - bulge_of(FRAC_PI_2)).abs() < 1e-9)
+        .count();
+    assert_eq!(quarters, 4, "{round:?}");
+    assert!(
+        round.vertices.iter().any(|v| close(v.at, [1.0, 0.0])),
+        "{round:?}"
+    );
 }
 
 /// Chamfer: two lines cut at two distances with a line between them;
@@ -598,7 +610,14 @@ fn chamfer_cuts_corners() {
             pick(rect, [5.0, 20.0]),
         ],
     );
-    assert_eq!(polyline_of(&kind(&d, rect)).vertices.len(), 8);
+    let cut = polyline_of(&kind(&d, rect));
+    assert_eq!(cut.vertices.len(), 8);
+    // Distances 1 and 1, straight.
+    assert!(cut.vertices.iter().all(|v| v.bulge == 0.0), "{cut:?}");
+    assert!(
+        cut.vertices.iter().any(|v| close(v.at, [1.0, 20.0])),
+        "{cut:?}"
+    );
     // An arc is no line for a chamfer.
     let arc = add(
         &mut d,

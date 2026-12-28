@@ -24,11 +24,12 @@
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-render-materials-test.sh [directory for screenshots]
-# check-all sources: tools/cli
+# check-all sources: tools/cli tools/ui-render-lib.sh
 
 UI_APP=${UI_APP:-$(cd "$(dirname "$0")/.." && pwd)/build/dev/app/mitcad}
 BUILD_DIR=$(cd "$(dirname "$UI_APP")/.." 2> /dev/null && pwd)
 source "$(dirname "$0")/ui-test-lib.sh"
+source "$(dirname "$0")/ui-render-lib.sh"
 
 SHOTS=${1:-}
 CLI=${UI_CLI:-$BUILD_DIR/tools/cli/mitcad-cli}
@@ -68,16 +69,31 @@ EOF
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
 # view_region: the view below the orientation cube, in screen coordinates.
+# Of the room no card covers (ui_free_area, mitcad#5991: the cards' pixels
+# would count as the bodies'), whose top corner the cube sits in.
 view_region() {
-  local area vx vy vw vh
+  local free fx fy fw fh
+  free=$(ui_free_area) || ui_fail "the app did not log its view area"
+  read -r fx fy fw fh <<< "$free"
+  echo $((X + fx + 10)) $((Y + fy + 200)) $((fw - 20)) $((fh - 220))
+}
+
+# view_middle: the screen column of the view's middle, where the box (left)
+# and the sphere (right) part: the bodies stand about the view's middle, not
+# about that of the room the cards leave (mitcad#5991).
+view_middle() {
+  local area vx vw
   area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-  read -r _ _ vx vy vw vh <<< "$area"
-  echo $((X + vx + 10)) $((Y + vy + 200)) $((vw - 20)) $((vh - 220))
+  [ -n "$area" ] || ui_fail "the app did not log its view area"
+  read -r _ _ vx _ vw _ <<< "$area"
+  echo $((X + vx + vw / 2))
 }
 
 shot() {
   ui_sync
   xwd -root -silent > "$WORK/$1.xwd" || ui_fail "no screenshot"
+  # The region of the view as the cards over it lie now (mitcad#5991).
+  view_region > "$WORK/$1.region"
   if [ -n "$SHOTS" ]; then
     python3 "$TOOLS/xwd2png.py" "$WORK/$1.xwd" "$SHOTS/render-materials-$1.png"
   fi
@@ -87,7 +103,7 @@ shot() {
 # rendered pixels (left: the box, right: the sphere), taken where the shaded
 # view shows the body, a few pixels inside its outline.
 colors() {
-  python3 - "$TOOLS" "$WORK/$1.xwd" "$WORK/$2.xwd" $(view_region) << 'EOF'
+  python3 - "$TOOLS" "$WORK/$1.xwd" "$WORK/$2.xwd" $(cat "$WORK/$1.region") "$(view_middle)" << 'EOF'
 import importlib.util, json, statistics, sys
 spec = importlib.util.spec_from_file_location("stats", sys.argv[1] + "/ui-image-stats.py")
 stats = importlib.util.module_from_spec(spec)
@@ -97,7 +113,7 @@ shaded = stats.object_mask(stats.region_rows(sys.argv[2], *region))
 rendered = stats.region_rows(sys.argv[3], *region)
 inside = {(x, y) for x, y in shaded
           if all((x + dx, y + dy) in shaded for dx in (-4, 0, 4) for dy in (-4, 0, 4))}
-middle = region[2] // 2
+middle = int(sys.argv[8]) - region[0]
 result = {}
 for side, pixels in (("left", [p for p in inside if p[0] < middle]),
                      ("right", [p for p in inside if p[0] >= middle])):
@@ -110,28 +126,6 @@ for side, pixels in (("left", [p for p in inside if p[0] < middle]),
     result[side] = {"pixels": len(colours), "median": median, "spread": round(spread, 1)}
 print(json.dumps(result))
 EOF
-}
-
-# expect_done description: the worker rendered all samples of the last
-# view, and the view shows its last frame (no new frame for a second).
-expect_done() {
-  local view frames last
-  for _ in $(seq 1 300); do
-    view=$(grep -o "Render view [0-9]*: " "$UI_LOG" | tail -1 | tr -dc 0-9)
-    [ -n "$view" ] && grep -qE "Render view $view: $MITCAD_RENDER_SAMPLES samples in" "$UI_LOG" && break
-    ui_crashed && ui_fail "$1: the app crashed"
-    sleep 0.2
-  done
-  grep -qE "Render view $view: $MITCAD_RENDER_SAMPLES samples in" "$UI_LOG" ||
-    ui_fail "$1: view $view did not get its $MITCAD_RENDER_SAMPLES samples"
-  last=-1
-  for _ in $(seq 1 20); do
-    frames=$(grep -cE "Render frame view $view " "$UI_LOG")
-    [ "$frames" = "$last" ] && break
-    last=$frames
-    sleep 1
-  done
-  echo "ok   $1"
 }
 
 ui_start_display
@@ -147,7 +141,7 @@ ui_expect_new "Render worker ready: Cycles" "the worker runs Cycles" 30
 ui_expect_new "Render body F1.b0: appearance plastic_red" "the box goes as red plastic"
 ui_expect_new "Render body F2.b0: appearance chrome" "the sphere goes as chrome"
 ui_expect_new ": 2 bodies, 2 meshes sent (F1.b0, F2.b0)" "both went to the worker"
-expect_done "the view rendered"
+render_done "the view rendered"
 shot rendered
 json=$(colors shaded rendered)
 echo "     colours: $json"
@@ -235,7 +229,7 @@ ui_step "Escape (clear the selection)"  ui_key Escape
 ui_mark
 ui_step "View > Rendered"               ui_command "Rendered"
 ui_expect_new "Render body F1.b0: appearance custom1" "the box goes in its new appearance" 30
-expect_done "the view rendered"
+render_done "the view rendered"
 shot teal
 json=$(colors shaded teal)
 echo "     colours: $json"
@@ -246,27 +240,6 @@ sys.exit(0 if g > 1.5 * r and b > 1.5 * r else 1)' "$json" || ui_fail "the box i
 echo "ok   the box renders in the new base colour"
 
 echo "--- The textured appearance swapped in and out while rendering (mitcad#538)"
-# expect_done_after description: after the mark (a change of the scene
-# restarts the same view), the worker rendered all samples again and the
-# view shows the last frame (no new frame for a second).
-expect_done_after() {
-  local frames last
-  for _ in $(seq 1 300); do
-    tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qE "^Render view [0-9]+: $MITCAD_RENDER_SAMPLES samples in" && break
-    ui_crashed && ui_fail "$1: the app crashed"
-    sleep 0.2
-  done
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qE "^Render view [0-9]+: $MITCAD_RENDER_SAMPLES samples in" ||
-    ui_fail "$1: the view did not get its $MITCAD_RENDER_SAMPLES samples again"
-  last=-1
-  for _ in $(seq 1 20); do
-    frames=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -c "^Render frame view ")
-    [ "$frames" = "$last" ] && break
-    last=$frames
-    sleep 1
-  done
-  echo "ok   $1"
-}
 # expect_box shot hue description: where the shaded view shows the box,
 # the shot's median colour has the hue: orange (the texture's), teal (the
 # copy's) or white (the textured appearance's own base colour); not black.
@@ -294,7 +267,7 @@ expect_box() {
 # rendered it again (after the mark).
 swapped() {
   ui_expect_new "changed F1.b0; moved -; removed -; kept 1;" "$1: the worker changed the box's material"
-  expect_done_after "$1: rendered again"
+  render_done "$1: rendered again"
 }
 ui_mark
 ui_step "right-click Body1"             ui_click_logged "Browser Root/Bodies/Body1" 3

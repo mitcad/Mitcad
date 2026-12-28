@@ -43,8 +43,8 @@ param(
 # Plain F keys but F2 (Rename): no shortcut is another one without its modifier.
 Ui-Init $App $Out $QtBin @{
   'sheet.bend' = 'F7'; 'sheet.fold' = 'F8'; 'sheet.cut' = 'Shift+F12'; 'sheet.corner_relief' = 'F11'
-  'sheet.unfold' = 'F12'; 'sheet.refold' = 'F5'; 'sheet.corner_round' = 'Shift+F2'
-  'sheet.corner_chamfer' = 'F3'; 'sheet.flat_pattern' = 'F4' } -StepPause 0
+  'sheet.unfold' = 'F12'; 'sheet.refold' = 'F5'; 'sheet.corner_round' = 'Shift+F3'
+  'sheet.corner_chamfer' = 'F3'; 'sheet.flat_pattern' = 'Shift+F5' } -StepPause 0
 $work = Join-Path $script:UiOut 'files'
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
@@ -137,45 +137,55 @@ foreach ($name in $designs.Keys) {
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli ${name}: $($made -join ' / ')" }
 }
 
-# Ops-Pick "regex" [-Not name]: clicks where the view picks the first item
-# (after the last "Pick places:") whose "Pick <kind> <owner>/<name>" matches,
-# other than -Not; returns its name.
-function Ops-Pick([string]$Pattern, [string]$Not = '') {
-  $lines = Ui-LogLines
+# Ops-Place "regex" [-Not name]: the name and the window point (name, x, y) of
+# the first item after the last "Pick places:" whose "Pick <kind>
+# <owner>/<name>" matches, other than -Not; nothing when none does.
+function Ops-Place([string]$Pattern, [string]$Not = '') {
+  $lines = @(Ui-LogLines)
   $start = 0
   for ($i = $lines.Count - 1; $i -ge 0; $i--) { if ($lines[$i].Contains('Pick places:')) { $start = $i; break } }
   foreach ($line in $lines[$start..($lines.Count - 1)]) {
     if ($line -notmatch 'Pick \w+ (\S+) at (\d+),(\d+)$') { continue }
-    $name = $Matches[1]
-    $x = [int]$Matches[2]; $y = [int]$Matches[3]
-    if ($name -match $Pattern -and $name -ne $Not) {
-      Ui-Click $x $y
-      return $name
-    }
+    $place = @($Matches[1], [int]$Matches[2], [int]$Matches[3])
+    if ($place[0] -match $Pattern -and $place[0] -ne $Not) { return $place }
   }
-  Ui-Fail "no pick place logged for /$Pattern/"
+  return $null
 }
 
-# Ops-PickAt "regex": the window point of the first item (after the last
-# "Pick places:") whose name matches.
-function Ops-PickAt([string]$Pattern) {
-  $lines = Ui-LogLines
-  $start = 0
-  for ($i = $lines.Count - 1; $i -ge 0; $i--) { if ($lines[$i].Contains('Pick places:')) { $start = $i; break } }
-  foreach ($line in $lines[$start..($lines.Count - 1)]) {
-    if ($line -notmatch 'Pick \w+ (\S+) at (\d+),(\d+)$') { continue }
-    $at = @([int]$Matches[2], [int]$Matches[3])
-    if ($Matches[1] -match $Pattern) { return $at }
+# Ops-Clear "regexes" [-Not name]: the items' places are logged, each clear
+# of the cards: where one has none, the view is fitted once (F6) into the
+# room the cards leave, as Ui-PickAt does. The places read before the fit are
+# old then, so whoever needs two asks for both here first.
+function Ops-Clear([string[]]$Patterns, [string]$Not = '') {
+  $missing = { @($Patterns | Where-Object { -not (Ops-Place $_ $Not) }) }
+  if (@(& $missing).Count -eq 0) { return }
+  if (((Ui-FreeArea) -join ' ') -ne "$(Ui-LastMatch 'View area (\d+ \d+ \d+ \d+)')") {
+    Write-Host "note: no place of /$((& $missing) -join '/, /')/ clear of the cards; the view fitted (F6) into the room they leave"
+    Ui-Key 'F6'
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while (@(& $missing).Count -gt 0 -and $clock.ElapsedMilliseconds -lt 6000) { Start-Sleep -Milliseconds 200 }
+    Start-Sleep -Milliseconds 300
   }
-  Ui-Fail "no pick place logged for /$Pattern/"
+  $left = @(& $missing)
+  if ($left.Count -gt 0) { Ui-Fail "no pick place logged for /$($left -join '/, /')/" }
+}
+
+# Ops-Pick "regex" [-Not name]: clicks where the view picks the first item
+# that matches, other than -Not; returns its name.
+function Ops-Pick([string]$Pattern, [string]$Not = '') {
+  Ops-Clear @($Pattern) $Not
+  $place = Ops-Place $Pattern $Not
+  Ui-Click $place[1] $place[2]
+  return $place[0]
 }
 
 # Ops-ClickBetween "from regex" "to regex" t: a click at the fraction t of
 # the way between two items' pick places (a place on a face that other
 # items bound).
 function Ops-ClickBetween([string]$From, [string]$To, [double]$T) {
-  $a = Ops-PickAt $From
-  $b = Ops-PickAt $To
+  Ops-Clear @($From, $To)
+  $a = @(Ops-Place $From)[1, 2]
+  $b = @(Ops-Place $To)[1, 2]
   Ui-Click ([int]($a[0] + ($b[0] - $a[0]) * $T)) ([int]($a[1] + ($b[1] - $a[1]) * $T))
 }
 
@@ -295,7 +305,7 @@ Ui-ExpectLog "Opened $workLogged/corner.mitcad" 'the design opened floating'
 Ui-Step 'fit (F6)'                          { Ui-Key 'F6' }
 $corner = 'E\{F3:sheet_side0\(F2:sheet_curve\([^)]*\)\)\|F3:sheet_side0\(F2:sheet_curve\([^)]*\)\)\}$'
 Ui-Mark
-Ui-Step 'corner round (Shift+F2)'           { Ui-Key 'shift+F2' }
+Ui-Step 'corner round (Shift+F3)'           { Ui-Key 'shift+F3' }
 Ui-ExpectNew 'Pick places:' 'Corner Round logs where its picks are'
 $script:rounded = $null
 Ui-Step 'pick a corner'                     { $script:rounded = Ops-Pick "F3\.b0/$corner" }
@@ -352,7 +362,7 @@ Ui-StartApp 'relief' @('--open', (Join-Path $work 'relief.mitcad'))
 Ui-ExpectLog "Opened $workLogged/relief.mitcad" 'the design opened'
 Ui-Step 'fit (F6)'                          { Ui-Key 'F6' }
 Ui-Mark
-Ui-Step 'flat pattern (F4)'                 { Ui-Key 'F4' }
+Ui-Step 'flat pattern (Shift+F5)'           { Ui-Key 'shift+F5' }
 Ui-ExpectNew 'Pick places:' 'Flat Pattern logs where its picks are'
 Ui-Step 'pick the base'                     { Ops-Pick "^$panel\(0\)$" | Out-Null }
 Ui-ExpectNew 'Flat Pattern Fixed Face: 1 face' 'the base picked'
@@ -415,7 +425,7 @@ Ui-ExpectNew 'Preview Sheet Cut: ok' 'the loaded cut previews'
 Ui-Step 'confirm (Enter)'                   { Ui-Key 'Return' }
 Ui-ExpectNew 'Edited F' 'the unchanged cut edited'
 Ui-Mark
-Ui-Step 'flat pattern (F4)'                 { Ui-Key 'F4' }
+Ui-Step 'flat pattern (Shift+F5)'           { Ui-Key 'shift+F5' }
 Ui-ExpectNew 'Pick places:' 'Flat Pattern logs where its picks are'
 Ui-Step 'pick the base'                     { Ops-Pick "^$panel\(0\)$" | Out-Null }
 Ui-Step 'confirm (Enter)'                   { Ui-Key 'Return' }

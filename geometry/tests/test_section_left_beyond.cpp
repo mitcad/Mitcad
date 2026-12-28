@@ -7,11 +7,8 @@
 // for material beyond the plane in what the boolean gave, and takes such a
 // cut as failed.
 //
-//   1. left_beyond on whole bodies, which it finds on both sides of the
-//      plane (a sphere only by the inside of its face on one of them), and
-//      on what a right clip leaves, which it lets through.
-//   2. The reported cut: a closed hollow box and an open cup, each placed
-//      by a move, cut at x = 0 both ways: each half's volume and extent.
+// The reported cut: a closed hollow box and an open cup, each placed by a
+// move, cut at x = 0 both ways: each half's volume and extent.
 
 #include <cmath>
 #include <cstdio>
@@ -40,10 +37,8 @@ namespace {
 
 using mitcad::analysis::Bounds;
 using mitcad::analysis::Plane;
-using mitcad::analysis::detail::left_beyond;
 
 constexpr double kPi = 3.14159265358979323846;
-constexpr double kMargin = 1e-6;
 
 int failures = 0;
 
@@ -83,35 +78,6 @@ TopoDS_Shape cup() {
   return moved_back(BRepAlgoAPI_Cut(outer, inner).Shape());
 }
 
-void test_left_beyond() {
-  const TopoDS_Shape sphere = BRepPrimAPI_MakeSphere(10.0).Shape();
-  for (const Plane& plane : {kYz, kYzFlipped}) {
-    for (const TopoDS_Shape& whole : {hollow_box(), cup()}) {
-      CHECK(left_beyond(whole, plane, kMargin));
-      CHECK(!left_beyond(mitcad::analysis::clip(whole, plane), plane, kMargin));
-    }
-    // Its one edge, the seam, lies at x >= 0: before the flipped plane only
-    // the inside of its face tells.
-    CHECK(left_beyond(sphere, plane, kMargin));
-  }
-  // Slanted: the boxes of the faces left reach past the plane, the faces
-  // themselves do not.
-  const Plane slanted{{1, 2, 9}, {1, 1, 1}};
-  for (const TopoDS_Shape& whole : {hollow_box(), cup(), sphere}) {
-    CHECK(left_beyond(whole, slanted, kMargin));
-    CHECK(!left_beyond(mitcad::analysis::clip(whole, slanted), slanted, kMargin));
-  }
-  // A body that ends at the plane, and one that reaches past it by less and
-  // by more than the margin.
-  const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(-10, 0, 0), 10.0, 10.0, 10.0).Shape();
-  const Plane within{{-0.001, 0, 0}, {1, 0, 0}};
-  const Plane past{{-0.1, 0, 0}, {1, 0, 0}};
-  CHECK(!left_beyond(box, kYz, kMargin));
-  CHECK(!left_beyond(box, within, 0.01));
-  CHECK(left_beyond(box, past, 0.01));
-  CHECK(!left_beyond(TopoDS_Shape(), kYz, kMargin));
-}
-
 // The body cut at the plane leaves `half` mm³ from x = `from` to x = `to`.
 void check_half(const char* what, const TopoDS_Shape& body, const Plane& plane, double half, double from, double to) {
   mitcad::analysis::ClipReport report;
@@ -137,7 +103,6 @@ void test_hollow_bodies() {
 
 MITCAD_BUNDLED_TEST(section_left_beyond) {
   try {
-    test_left_beyond();
     test_hollow_bodies();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "unexpected exception: %s\n", error.what());

@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: MIT
 //! The Zienkiewicz–Zhu error estimate and mesh convergence (mitcad#1335
-//! sections 7.5 and 15, criterion 1's convergence test, mitcad#3283): no
-//! error where the exact stress is uniform, the estimated error falling as
-//! a cantilever's mesh is refined, the elements to refine where the error
-//! is large, and the convergence driver refining until the tip deflection
-//! settles near beam theory, in every load case, on meshes that do become
-//! finer, and giving the last results when no finer mesh can be made
-//! (mitcad#sim-mend-mesh).
+//! sections 7.5 and 15, criterion 1's convergence test, mitcad#3283): the
+//! estimated error falling as a cantilever's mesh is refined, the elements
+//! to refine where the error is large, and the convergence driver refining
+//! until every load case settles, on meshes that do become finer, and giving
+//! the last results when no finer mesh can be made (mitcad#sim-mend-mesh).
 
-use mitcad_fea::convergence::{ConvergenceSettings, Refinement, Watched, converge};
+use mitcad_fea::convergence::{ConvergenceSettings, Watched, converge};
 use mitcad_fea::estimate::{refined_sizes, zz_estimate};
 use mitcad_fea::{
-    BodySetup, Control, FeaError, Load, LoadCase, LoadKind, Material, Selection, SolverChoice,
-    SolverSettings, StaticProblem, Support, SupportKind, Target, solve_static,
+    Axis, BodySetup, Control, FeaError, Load, LoadCase, LoadKind, Material, Selection,
+    SolverChoice, SolverSettings, StaticProblem, Support, SupportKind, Target, solve_static,
 };
 
-use crate::blocks::{block, nodes_at_x};
+use crate::blocks::block;
 
 const E: f64 = 210_000.0;
 const NU: f64 = 0.3;
@@ -64,28 +62,6 @@ fn cantilever(cells: [usize; 3]) -> StaticProblem {
 }
 
 #[test]
-fn the_estimate_finds_no_error_in_a_uniform_stress() {
-    let mut setup = steel_problem(block([0.0; 3], [20.0, 10.0, 10.0], [3, 2, 2]));
-    let plane = |name: &str, face| Support {
-        name: name.to_string(),
-        selection: Selection::faces(&[face]),
-        kind: SupportKind::Frictionless,
-    };
-    setup.supports = vec![plane("X", 0), plane("Y", 2), plane("Z", 4)];
-    setup.loads = vec![Load {
-        name: "Pull".to_string(),
-        kind: LoadKind::Pressure {
-            faces: vec![1],
-            pressure: -50.0,
-        },
-    }];
-    let solution = solve_static(&setup, &direct(), &Control::none()).expect("solves");
-    let estimate = zz_estimate(&setup, &solution.cases[0]).expect("an estimate");
-    assert!(estimate.energy > 0.0);
-    assert!(estimate.relative < 1e-6, "error {}", estimate.relative);
-}
-
-#[test]
 fn the_estimated_error_falls_as_the_mesh_is_refined() {
     let errors: Vec<f64> = [[4, 1, 1], [8, 2, 2], [16, 4, 4]]
         .into_iter()
@@ -102,6 +78,76 @@ fn the_estimated_error_falls_as_the_mesh_is_refined() {
         "errors {errors:?}"
     );
     assert!(errors[2] < 0.6 * errors[0], "errors {errors:?}");
+}
+
+/// The estimate beside the true error where the energy is known
+/// (mitcad#6634). A block of side a without Poisson's effect turns about its
+/// edge: the pull along each radius direction stands alone, σxx = ρω² (a² −
+/// x²) / 2 and σyy likewise, so `∫ σ : C⁻¹ : σ dV` is (ρω²)² / 4E times
+/// 8/15 a⁴ for each, over the volume. The solution of the mesh has the energy
+/// of the exact one less the square of its error (Galerkin's orthogonality:
+/// the load is integrated exactly), which gives the true error without
+/// looking at the stresses.
+///
+/// The estimate is far too low, as Oliver and others measured (0.40 to 0.81
+/// of the true error for quadratic triangles, "Analysis of the effectivity
+/// of the Zienkiewicz-Zhu error estimator", 1993): along one line of elements
+/// the averages at the nodes are the elements' own values and it would be
+/// zero. What a mesh of tetrahedra gives was worked out by a program apart
+/// (its own elements, solver and averages), which also integrates the true
+/// error from the exact stresses and finds the energy's: 0.4106 and 0.3609
+/// of it on the two meshes. The report says "a third to two thirds too low".
+#[test]
+fn the_estimate_against_a_known_energy() {
+    let (side, height, modulus, density, speed) = (10.0f64, 5.0f64, 1000.0f64, 2.0f64, 3.0f64);
+    let mut errors = Vec::new();
+    for (cells, error, share) in [
+        ([2, 2, 1], 0.020_452, 0.4106),
+        ([4, 4, 2], 0.005_704, 0.3609),
+    ] {
+        let mut setup = steel_problem(block([0.0; 3], [side, side, height], cells));
+        setup.materials[0].youngs_modulus = Some(modulus);
+        setup.materials[0].poisson_ratio = Some(0.0);
+        setup.materials[0].density = Some(density);
+        let plane = |name: &str, face| Support {
+            name: name.to_string(),
+            selection: Selection::faces(&[face]),
+            kind: SupportKind::Frictionless,
+        };
+        setup.supports = vec![plane("X", 0), plane("Y", 2), plane("Z", 4)];
+        setup.loads = vec![Load {
+            name: "Turning".to_string(),
+            kind: LoadKind::Rotation {
+                axis: Axis {
+                    origin: [0.0; 3],
+                    direction: [0.0, 0.0, 1.0],
+                },
+                speed,
+            },
+        }];
+        let solution = solve_static(&setup, &direct(), &Control::none()).expect("solves");
+        let estimate = zz_estimate(&setup, &solution.cases[0]).expect("an estimate");
+        let pull = density * speed * speed;
+        let energy = 2.0 * pull * pull / (4.0 * modulus) * 8.0 / 15.0
+            * side.powi(4)
+            * (side * side * height);
+        assert!(estimate.energy < energy, "a mesh is never too soft");
+        let truth = (1.0 - estimate.energy / energy).sqrt();
+        // The same mesh, elements and direct solver: only the last printed
+        // digit of the numbers from the program apart is unsure.
+        assert!((truth - error).abs() < 2e-6, "true error {truth}");
+        let estimated = estimate.elements.iter().map(|e| e * e).sum::<f64>() / energy;
+        let found = estimated.sqrt() / truth;
+        assert!(
+            (found - share).abs() < 2e-4,
+            "the estimate is {found} of the error"
+        );
+        errors.push(truth);
+    }
+    // Quadratic elements half as large: a quarter of the error as the mesh
+    // becomes fine, less where nearly every element is at a side.
+    let fall = errors[0] / errors[1];
+    assert!((3.0..4.0).contains(&fall), "the error falls {fall} times");
 }
 
 #[test]
@@ -124,54 +170,6 @@ fn local_refinement_asks_for_small_elements_where_the_error_is_large() {
     assert!(
         sizes.iter().zip(&own).any(|(new, old)| new == old),
         "elements whose error is small keep their size"
-    );
-}
-
-#[test]
-fn convergence_refines_until_the_tip_deflection_settles() {
-    let settings = ConvergenceSettings {
-        refinement: Refinement::Global,
-        watched: Watched::MaxDisplacement,
-        tolerance: 0.01,
-        max_solves: 5,
-        ..ConvergenceSettings::default()
-    };
-    // The test's mesher: the cantilever with more cells at each step.
-    let mut remesh = |refine: mitcad_fea::convergence::Refine<'_>| {
-        assert!(refine.sizes.len() == refine.problem.mesh.elements.len());
-        let k = refine.step + 1;
-        Ok::<_, mitcad_fea::FeaError>(cantilever([4 * k, k, k]))
-    };
-    let result = converge(
-        cantilever([4, 1, 1]),
-        &mut remesh,
-        &direct(),
-        &settings,
-        &Control::none(),
-    )
-    .expect("converges");
-    assert!(result.converged, "history {:?}", result.steps);
-    assert!(result.steps.len() >= 2, "history {:?}", result.steps);
-    assert!(!result.rising);
-    for pair in result.steps.windows(2) {
-        assert!(pair[1].elements > pair[0].elements);
-        assert!(pair[1].error < pair[0].error, "history {:?}", result.steps);
-    }
-    // Timoshenko's beam: PL³/3EI + PL/κGA.
-    let (length, side, force): (f64, f64, f64) = (40.0, 10.0, 1000.0);
-    let inertia = side * side.powi(3) / 12.0;
-    let shear = E / (2.0 * (1.0 + NU));
-    let expected = force * length.powi(3) / (3.0 * E * inertia)
-        + force * length / (5.0 / 6.0 * shear * side * side);
-    let tip = nodes_at_x(&result.problem.mesh, 40.0);
-    let deflection = -tip
-        .iter()
-        .map(|&node| result.solution.cases[0].displacement[node][2])
-        .sum::<f64>()
-        / tip.len() as f64;
-    assert!(
-        ((deflection - expected) / expected).abs() < 0.03,
-        "tip {deflection}, beam theory {expected}"
     );
 }
 

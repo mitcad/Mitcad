@@ -2,8 +2,12 @@
 // Insert Template… (idea C1; CamTemplateDialog.hpp).
 #include "CamTemplateDialog.hpp"
 
+#include "../framework/Command.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
+#include "../print/ComboHeading.hpp"
+#include "../print/LibraryPlaces.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CamMessages.hpp"
 
 #include <exception>
@@ -125,7 +129,7 @@ CamTemplateDialog::CamTemplateDialog(Host host, int setup, QWidget* parent)
   m_insert->setText(tr("Insert"));
   m_insert->setObjectName(QStringLiteral("camTemplateInsert"));
   connect(buttons, &QDialogButtonBox::accepted, this, [this] {
-    QSettings().setValue(QLatin1String(kLastKey), m_id);
+    QSettings().setValue(QLatin1String(kLastKey), m_choose->currentData().toString());
     qInfo().noquote() << QStringLiteral("CAM Insert Template accepted: %1, %2 tool answers")
                              .arg(m_id)
                              .arg(answers().size());
@@ -136,7 +140,7 @@ CamTemplateDialog::CamTemplateDialog(Host host, int setup, QWidget* parent)
 
   connect(m_choose, &QComboBox::currentIndexChanged, this, [this] {
     if (!m_filling) {
-      m_id = m_choose->currentData().toString();
+      choose();
       plan();
     }
   });
@@ -149,6 +153,21 @@ void CamTemplateDialog::addSummary(const QString& text) {
   m_summary->setText(m_summary->text().isEmpty() ? text : m_summary->text() + QLatin1Char('\n') + text);
 }
 
+QJsonObject CamTemplateDialog::inProject(QJsonObject asked) const {
+  if (!m_host.projectFolder.isEmpty()) {
+    asked.insert(QStringLiteral("project"), m_host.projectFolder);
+  }
+  return asked;
+}
+
+void CamTemplateDialog::choose() {
+  // "<library>/<id>"; the same id may be in both libraries.
+  const QString key = m_choose->currentData().toString();
+  const auto slash = key.indexOf(QLatin1Char('/'));
+  m_library = slash > 0 ? key.left(slash) : QString();
+  m_id = key.mid(slash + 1);
+}
+
 QString CamTemplateDialog::templateName() const { return m_choose->currentText(); }
 
 void CamTemplateDialog::list() {
@@ -157,13 +176,23 @@ void CamTemplateDialog::list() {
   m_templates = QJsonArray();
   m_problems.clear();
   try {
-    const QJsonObject all = m_host.query({{QStringLiteral("query"), QStringLiteral("cam_templates")}});
+    const QJsonObject all = m_host.query(inProject({{QStringLiteral("query"), QStringLiteral("cam_templates")}}));
     const QString kind = m_setup > 0 ? QStringLiteral("operations") : QStringLiteral("setup");
-    for (const QJsonValue& value : all.value(QStringLiteral("templates")).toArray()) {
-      const QJsonObject t = value.toObject();
-      if (str(t, "kind") == kind) {
+    // By place as the CNC Libraries window lists them, the project's first.
+    for (const QString& place : writablePlaces(false, true)) {
+      bool headed = m_host.projectFolder.isEmpty(); // My library alone needs no heading
+      for (const QJsonValue& value : all.value(QStringLiteral("templates")).toArray()) {
+        const QJsonObject t = value.toObject();
+        const QString library = str(t, "library").isEmpty() ? QStringLiteral("user") : str(t, "library");
+        if (str(t, "kind") != kind || library != place) {
+          continue;
+        }
+        if (!headed) {
+          addComboHeading(m_choose, placeName(place));
+          headed = true;
+        }
         m_templates.append(t);
-        m_choose->addItem(str(t, "name"), str(t, "id"));
+        m_choose->addItem(str(t, "name"), library + QLatin1Char('/') + str(t, "id"));
       }
     }
     // Files of the library that could not be read: told, not hidden.
@@ -173,16 +202,28 @@ void CamTemplateDialog::list() {
     }
     if (!problems.isEmpty()) {
       m_problems = tr("Not read from your library: %1").arg(problems.join(QStringLiteral("; ")));
-      qInfo().noquote() << QStringLiteral("CAM Insert Template: %1").arg(m_problems);
+      qInfo().noquote() << QStringLiteral("CAM Insert Template: %1").arg(logname::text(m_problems));
     }
   } catch (const std::exception& e) {
     m_problems = QString::fromUtf8(e.what());
   }
   m_summary->setText(m_problems);
-  const int last = m_choose->findData(QSettings().value(QLatin1String(kLastKey)).toString());
-  m_choose->setCurrentIndex(last >= 0 ? last : 0);
+  // The last one inserted, else the first; an id alone is what a MitCad
+  // before the project's templates kept.
+  const QString kept = QSettings().value(QLatin1String(kLastKey)).toString();
+  int last = m_choose->findData(kept);
+  if (last < 0 && !kept.isEmpty()) {
+    last = m_choose->findData(QStringLiteral("user/") + kept);
+  }
+  // A heading is no template.
+  for (int i = 0; last < 0 && i < m_choose->count(); ++i) {
+    if (!m_choose->itemData(i).toString().startsWith(choiceHeadingPrefix())) {
+      last = i;
+    }
+  }
+  m_choose->setCurrentIndex(last);
   m_filling = false;
-  m_id = m_choose->currentData().toString();
+  choose();
   m_delete->setEnabled(!m_id.isEmpty());
   if (m_id.isEmpty()) {
     m_about->setText(m_setup > 0 ? tr("Your library has no operation templates yet. Right-click operations, or a "
@@ -203,7 +244,8 @@ void CamTemplateDialog::plan() {
   m_plan = QJsonObject();
   m_summary->setText(m_problems);
   for (const QJsonValue& value : std::as_const(m_templates)) {
-    if (str(value.toObject(), "id") == m_id) {
+    if (str(value.toObject(), "id") == m_id &&
+        (str(value.toObject(), "library").isEmpty() || str(value.toObject(), "library") == m_library)) {
       const QJsonObject t = value.toObject();
       QString about = str(t, "description");
       if (!str(t, "made_on").isEmpty()) {
@@ -212,7 +254,9 @@ void CamTemplateDialog::plan() {
       m_about->setText(about);
     }
   }
-  QJsonObject ask{{QStringLiteral("query"), QStringLiteral("cam_template_plan")}, {QStringLiteral("template"), m_id}};
+  QJsonObject ask = inProject({{QStringLiteral("query"), QStringLiteral("cam_template_plan")},
+                               {QStringLiteral("template"), m_id},
+                               {QStringLiteral("library"), m_library}});
   if (m_setup > 0) {
     ask.insert(QStringLiteral("setup"), m_setup);
   }
@@ -464,12 +508,14 @@ void CamTemplateDialog::deleteTemplate() {
     return;
   }
   if (QMessageBox::question(this, tr("Delete Template"),
-                            tr("Delete the template %1 from your library? Jobs made with it keep their operations.")
-                                .arg(templateName()),
+                            tr("Delete the template %1 from %2? Jobs made with it keep their operations.")
+                                .arg(templateName(), placeName(m_library)),
                             QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
     return;
   }
-  if (m_host.command({{QStringLiteral("cmd"), QStringLiteral("cam_template_delete")}, {QStringLiteral("template"), m_id}})) {
+  if (m_host.command(inProject({{QStringLiteral("cmd"), QStringLiteral("cam_template_delete")},
+                                {QStringLiteral("template"), m_id},
+                                {QStringLiteral("library"), m_library}}))) {
     qInfo().noquote() << QStringLiteral("CAM template deleted: %1").arg(m_id);
     list();
   }

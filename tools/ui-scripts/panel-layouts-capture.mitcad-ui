@@ -19,7 +19,6 @@ expect-ever 'View area' 30
 wait-idle
 window-resize 1200 800
 window-move 10 10
-sleep 300
 wait-idle
 expect-dock-area browserDock left
 

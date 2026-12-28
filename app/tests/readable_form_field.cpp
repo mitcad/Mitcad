@@ -23,10 +23,9 @@
 //     when narrower; every such value of one digit repeated counted as
 //     itself (the widest value measured with the font's widest digit,
 //     mitcad#2835); a formula counted as the widest value; wide, beside.
-//   - A field without a line edit (a selection's button, mitcad#6089)
-//     whose box counts the form's spacing: at every width whole, beside its
-//     label where both and the spacing fit, under it a pixel narrower and
-//     beside a longer label (a longer translation).
+//   - An empty field's placeholder (mitcad#7516: Manufacturing Check's
+//     "Auto (3 mm)") whole: under its label in a narrow panel, beside it
+//     where there is room; the field stays where it is while the user types.
 // On Qt's offscreen platform.
 #include "UnitTests.hpp"
 
@@ -41,6 +40,7 @@
 #include <QFont>
 #include <QFontMetrics>
 #include <QFormLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QVBoxLayout>
@@ -437,43 +437,85 @@ void signedLimitTests() {
   host.hide();
 }
 
-// A selection's row (mitcad#6089): a button that needs a width of its own,
-// in a box that counts the form's spacing.
-void spacingCountedTests() {
-  constexpr int kNeeds = 160;
+// A character typed with the keyboard.
+void typeCharacter(QLineEdit* edit, Qt::Key key, const QString& text) {
+  QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier, text);
+  QCoreApplication::sendEvent(edit, &press);
+  QKeyEvent release(QEvent::KeyRelease, key, Qt::NoModifier, text);
+  QCoreApplication::sendEvent(edit, &release);
+}
+
+// Limits of Manufacturing Check (mitcad#7516), empty: one whose default is
+// wider than an ordinary value, one whose default is not.
+void placeholderTests() {
   QWidget host;
-  auto* form = new QFormLayout(&host);
-  form->setContentsMargins(0, 0, 0, 0);
-  form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-  form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-  form->setHorizontalSpacing(kSpacing);
-  Row row;
-  row.label = new QLabel(QStringLiteral("Profile Offset"));
-  row.box = new ReadableFieldBox;
-  auto* column = new QVBoxLayout(row.box);
-  column->setContentsMargins(0, 0, 0, 0);
-  auto* button = new QWidget;
-  button->setMinimumSize(kNeeds, 26);
-  column->addWidget(button);
-  row.box->setSpacingCounted(form);
-  form->addRow(row.label, row.box);
-  host.show();
-  CHECK(row.box->minimumSizeHint().width() == kNeeds + kSpacing,
-        QStringLiteral("the box needs %1").arg(row.box->minimumSizeHint().width()));
-  const int fits = row.label->sizeHint().width() + kSpacing + kNeeds;
-  for (int width = fits - kSpacing - 3; width <= fits + 3; ++width) {
-    settle(host, width);
-    const QString where = QStringLiteral("a selection at %1 (fits from %2): field at %3, label at %4")
-                              .arg(width)
-                              .arg(fits)
-                              .arg(rectText(row.box), rectText(row.label));
-    CHECK(width >= fits ? sideBySide(row) : under(row), where);
-    CHECK(row.box->width() >= kNeeds, where);
+  auto* layout = new QFormLayout(&host);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+  layout->setRowWrapPolicy(QFormLayout::WrapLongRows);
+  layout->setHorizontalSpacing(kSpacing);
+  layout->setVerticalSpacing(8);
+  const Row wall = makeRow(*layout, QStringLiteral("Thinnest Wall"), QString(), true);
+  const Row setups = makeRow(*layout, QStringLiteral("Most Setups"), QString(), true);
+  for (const Row* row : {&wall, &setups}) {
+    row->box->setReadable(row->edit, kSample, layout, kWidest);
+    row->mark->setVisible(false); // comes with a typed value
   }
-  row.label->setText(QStringLiteral("Profile Offset in a longer language"));
-  settle(host, fits);
-  CHECK(under(row) && row.box->width() >= kNeeds && row.label->width() >= row.label->sizeHint().width(),
-        QStringLiteral("a longer label: field at %1, label at %2").arg(rectText(row.box), rectText(row.label)));
+  const QString kLong = QStringLiteral("Auto (by component)");
+  wall.edit->setPlaceholderText(kLong);
+  setups.edit->setPlaceholderText(QStringLiteral("1"));
+  host.show();
+  host.activateWindow();
+  const int narrow = std::max(wall.label->sizeHint().width(), setups.label->sizeHint().width()) + kSpacing +
+                     ListLineLayout::readableWidth(setups.edit, kSample) + 2;
+  const int needed = ListLineLayout::readableWidth(wall.edit, kLong);
+  CHECK(needed <= narrow && wall.label->sizeHint().width() + kSpacing + needed > narrow,
+        QStringLiteral("the placeholder needs %1, the panel has %2").arg(needed).arg(narrow));
+
+  settle(host, narrow);
+  CHECK(under(wall) && wall.edit->width() >= needed,
+        QStringLiteral("narrow: the field at %1, the placeholder needs %2").arg(rectText(wall.box)).arg(needed));
+  CHECK(sideBySide(setups), QStringLiteral("narrow: the short one's field at %1").arg(rectText(setups.box)));
+
+  // Typed into, with the mark a typed value brings: neither moves, also with
+  // a value wider than the ordinary one, which counts once the keyboard has
+  // left the field.
+  for (const Row* row : {&wall, &setups}) {
+    row->edit->setFocus();
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    CHECK(row->edit->hasFocus(), QStringLiteral("%1 has the keyboard").arg(row->label->text()));
+    const bool wasUnder = under(*row);
+    for (int typed = 0; typed < 11; ++typed) {
+      typeCharacter(row->edit, Qt::Key_8, QStringLiteral("8"));
+      row->mark->setVisible(true);
+      row->edit->updateGeometry();
+      row->box->updateGeometry();
+      settle(host, narrow);
+      CHECK(under(*row) == wasUnder, QStringLiteral("\"%1\" typed moved %2's field to %3")
+                                         .arg(row->edit->text(), row->label->text(), rectText(row->box)));
+    }
+  }
+  wall.edit->setFocus();
+  settle(host, narrow);
+  CHECK(under(setups), QStringLiteral("a wide value, the keyboard elsewhere: its field at %1").arg(rectText(setups.box)));
+
+  // The width counted is the room there is: the whole placeholder stands
+  // before the first button, with what the field has beyond that width to
+  // spare, the mark hidden again taking none of it.
+  wall.edit->clear();
+  wall.mark->setVisible(false);
+  settle(host, narrow);
+  const int spare = wall.edit->width() - needed;
+  CHECK(spare >= 0 && firstButton(wall.edit) >= wall.edit->fontMetrics().horizontalAdvance(kLong) + spare,
+        QStringLiteral("empty again: the first button at %1, the placeholder %2 wide, %3 to spare")
+            .arg(firstButton(wall.edit))
+            .arg(wall.edit->fontMetrics().horizontalAdvance(kLong))
+            .arg(spare));
+
+  // Room for it beside the label.
+  settle(host, 800);
+  CHECK(sideBySide(wall) && wall.edit->width() >= wall.box->readableWidth(),
+        QStringLiteral("wide: the field at %1").arg(rectText(wall.box)));
   host.hide();
 }
 
@@ -483,7 +525,7 @@ int readableFormFieldTests() {
   failures = 0;
   readableTests();
   signedLimitTests();
-  spacingCountedTests();
+  placeholderTests();
   return failures;
 }
 MITCAD_UNIT_TEST(readableFormFieldTests);

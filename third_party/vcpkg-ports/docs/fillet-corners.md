@@ -82,6 +82,10 @@ at most d; mitcad#1986, it was 1.01 times the larger end's distance), and
 the stripe ends in a point there with a degenerated edge
 (`ChFi3d_ShrinkVanishingEnd` in `PerformFilletOnVertex`), as where the walk
 reaches the vertex exactly.
+Past 0.002 rad, up to a tenth of a radian, patches
+[6382](opencascade-patch-tests.md#6382) and
+[7049](opencascade-patch-tests.md#7049) end the rounding in a point where its
+faces, or faces that go on smoothly from them, run on past the vertex.
 
 ## 0210 and 0211: more corners
 
@@ -121,7 +125,7 @@ face goes round the surface's whole period (mitcad#1883): a face on part of
 a periodic surface has no seam (a revolve of 270 degrees, its axis edge
 rounded up to the pole of an ellipse's surface of revolution, OCCT's
 blend/simple H4 and blend/buildevol D6), and the point moved by a period
-lay outside the face: the body came out invalid (`test_fillet_occt_cases.cpp`).
+lay outside the face: the body came out invalid (`geometry.draw_occt`).
 
 ## 0280 to 0283: corners among several faces
 
@@ -805,10 +809,8 @@ another way built it, builds valid at once too.
   `geometry/tests/test_fillet_corners.cpp`.
 - 1210: mitcad#1204 and the case `fillet-slot-mouths` of
   `MITCAD_GEOMETRY_CASES` (`body.brep`, the reported design's body before
-  the rounding; its tangent crests cannot be built with OCCT's booleans) in
-  `geometry/tests/test_fillet_slot_mouths.cpp`: the eight arcs rounded with
-  OCCT alone, valid, of the expected volume within 1e-6, the history's
-  faces (failing without the patch).
+  the rounding), whose eight arcs failed without the patch; the test is
+  `geometry.port.1210`, on a synthetic lip.
 - 1240: mitcad#1256 and, in `geometry/tests/test_fillet_step_corner.cpp`,
   the synthetic corner rounded with OCCT alone at 0.5, 0.75 and 1 against
   the body of planes (failing without the patch) and through MitCad's

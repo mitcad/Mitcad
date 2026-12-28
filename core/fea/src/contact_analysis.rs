@@ -268,6 +268,9 @@ pub struct BoltForce {
     /// The shortening across its section (a connector: of its free
     /// length, less its growth by its temperature) that gives the force.
     pub shortening: f64,
+    /// A connector's free length, from under its head to its nut: what its
+    /// stiffness `E A / L` was calculated with (mitcad#6634).
+    pub length: Option<f64>,
 }
 
 /// The contacts' and bolts' results of one case.
@@ -596,6 +599,7 @@ pub fn solve_contact_static(
         method: Cell::new(Method::Direct),
         memory: Cell::new(0),
         device: RefCell::new("CPU".to_owned()),
+        gpu_full: RefCell::new(None),
         systems: steps * same * if points.is_empty() { 1 } else { 2 },
         factorisations: RefCell::new(Vec::new()),
         system: RefCell::new(None),
@@ -800,6 +804,7 @@ pub fn solve_contact_static(
             dofs,
             memory: context.memory.get(),
             device: context.device.take(),
+            gpu_full: context.gpu_full.take(),
         },
         contact: ContactResults {
             cases: contact_cases,
@@ -1511,8 +1516,10 @@ struct Context<'a> {
     /// The solver the last solve used and the most memory one held.
     method: Cell<Method>,
     memory: Cell<u64>,
-    /// The device the last solve ran on (mitcad#3882).
+    /// The device the last solve ran on (mitcad#3882), and the GPU that was
+    /// too small for it (mitcad#7295).
     device: RefCell<String>,
+    gpu_full: RefCell<Option<String>>,
     /// The systems the analysis solves with one stiffness of the bodies,
     /// at least.
     systems: usize,
@@ -1886,6 +1893,7 @@ impl Context<'_> {
             Some(reduction) => {
                 self.method.set(Method::Direct);
                 self.device.replace("CPU".to_owned());
+                self.gpu_full.replace(None);
                 let still = layout.displacement(&vec![0.0; layout.count]);
                 let mut offset: Vec<f64> = self
                     .points
@@ -2039,6 +2047,7 @@ impl Context<'_> {
                             .map_err(|e| self.floating(e, weak))?;
                     self.method.set(prepared.method());
                     self.device.replace(prepared.device().to_owned());
+                    self.gpu_full.replace(prepared.gpu_full());
                     // GMRES's vectors beside the factor when it solves
                     // with it (now, or later as the kept one).
                     let keep = prepared.method() == Method::Direct;
@@ -2487,6 +2496,7 @@ impl Context<'_> {
                     bolt: bolt.name.clone(),
                     force: tension,
                     shortening: tension / c.stiffness - connector_elongation(c, &state.u),
+                    length: Some(c.length),
                 });
                 continue;
             }
@@ -2541,6 +2551,7 @@ impl Context<'_> {
                 bolt: bolt.name.clone(),
                 force: tension,
                 shortening: state.delta[index],
+                length: None,
             });
         }
         Ok(out)

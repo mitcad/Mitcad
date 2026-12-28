@@ -30,7 +30,7 @@ MITCAD_TEST_INPUT=$here/ui-scripts/joint-face-offsets.mitcad-ui \
   ui_run_app joint-face-offsets --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/joint-face-offsets.mitcad"
 ui_expect_log 'Joint origin a: Corner on face' 'a corner of a face picked as origin A'
 ui_expect_log 'Joint X Offset snapped flush: face of Box:1 to face of Plate:1' 'the drag snapped flush and the row took the faces'
-ui_expect_log 'Joint Y Offset snapped at 5 mm: face of Box:1 to face of Plate:1' 'the drag of a row at 5 mm snapped to another pair 5 mm apart (mitcad#5927)'
+ui_expect_log 'Joint X Offset snapped at 5 mm: face of Box:1 to face of Plate:1' 'the drag of a row at 5 mm snapped to another pair 5 mm apart (mitcad#5927)'
 ui_expect_log 'TestDriver: done' 'face points, offsets from faces and the icon rows'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1

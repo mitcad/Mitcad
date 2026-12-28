@@ -56,6 +56,39 @@ FILE=$WORK/route.mitcad
 # logged since the mark that it matches.
 last_new() { tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n "$1" | tail -1; }
 
+# palette_click "Palette <name>": a click on a box of the Sketch Palette,
+# wheeled first into the palette's view when it lies outside it: the
+# Command card can be shorter than the palette, which scrolls in it
+# (mitcad#2872, mitcad#5991), and its scroll logs the places again (as
+# tools/ui-sketch-hide-bodies-test.sh and Ui-PaletteReveal do).
+palette_click() {
+  local view vxy vsize vx vy vh y button
+  for _ in $(seq 1 12); do
+    view=$(grep -E '^Palette view at ' "$UI_LOG" | tail -1)
+    y=$(grep -E "^$1 at " "$UI_LOG" | tail -1 | sed 's/.* at [0-9]*,\([0-9]*\)$/\1/')
+    [ -n "$view" ] && [ -n "$y" ] || break
+    read -r _ _ _ vxy _ vsize <<< "$view"
+    vx=${vxy%,*}
+    vy=${vxy#*,}
+    vh=${vsize#*x}
+    if [ "$y" -lt $((vy + 8)) ]; then
+      button=4 # above the view: wheel up
+    elif [ "$y" -gt $((vy + vh - 8)) ]; then
+      button=5 # below it: wheel down
+    else
+      break
+    fi
+    ui_mark
+    # Near its left edge, over the boxes' labels: not over Dimension text's
+    # drop-down or Look At on the right, which would take the wheel.
+    xdotool mousemove $((X + (vx + 12) * UI_SCALE)) $((Y + (vy + vh / 2) * UI_SCALE)) click "$button"
+    ui_expect_new "Palette scrolled to " "the palette scrolled towards ${1#Palette }"
+    ui_sync
+  done
+  ui_mark
+  ui_click_logged "$1"
+}
+
 # esc_tool "Tool": Esc until the 3D sketch tool stops (its typed field, its
 # chain, then the tool, one step back each), the sketch staying open.
 esc_tool() {
@@ -105,7 +138,7 @@ ui_sync
 
 echo "--- 3D Sketch checked: Sketch1 becomes a 3D sketch in place"
 ui_mark
-ui_step "check 3D Sketch"                ui_click_logged "Palette palette3dSketch"
+ui_step "check 3D Sketch"                palette_click "Palette palette3dSketch"
 ui_expect_new "Palette: 3D Sketch checked for F3" "the box asks for the conversion"
 ui_expect_new "Converted Sketch1 (F3) to a 3D sketch: dof " "converted in place"
 CONVERTED=$UI_MARK

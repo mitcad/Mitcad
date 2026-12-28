@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use super::{BodyState, Cache, FeatureStatus, Recomputed, recompute};
+use super::{BodyState, Cache, FeatureStatus, Recomputed, recompute_after};
 use crate::assembly_positions::positions_used;
 use crate::document::DocState;
 use crate::features::{FeatureDef, FeatureEntry};
@@ -85,6 +85,7 @@ pub(crate) fn evaluate<K: Kernel>(
         .collect();
     let mut out = PositionStates::new();
     let mut reads = PositionReads::new();
+    cache.position_stops.retain(|id, _| used.contains(id));
     if used.is_empty() {
         return Ok((out, reads));
     }
@@ -92,6 +93,10 @@ pub(crate) fn evaluate<K: Kernel>(
     // that asked: the Positions' evaluations neither take nor make them.
     let feed = cache.final_bodies.take();
     let preview = cache.preview.take();
+    let symmetry = Arc::clone(&cache.symmetry);
+    symmetry.hold_round(true);
+    let joint_work = Arc::clone(&cache.joint_work);
+    joint_work.hold_round(true);
     let evaluated = || -> Result<(), Cancelled> {
         for id in used {
             let Some(position) = state.assembly_positions.iter().find(|p| p.id == id) else {
@@ -99,8 +104,22 @@ pub(crate) fn evaluate<K: Kernel>(
             };
             let entry = match crate::document::position_definition(state, position) {
                 Err(problem) => Err(problem),
-                Ok(definition) => {
-                    let result = recompute(kernel, &definition, cache, monitor)?;
+                Ok(mut definition) => {
+                    // From where nothing changed since the Position's last
+                    // evaluation (mitcad#7018).
+                    let before = Recomputed {
+                        stops: cache.position_stops.get(&id).cloned(),
+                        ..Recomputed::default()
+                    };
+                    if let Some(stops) = &before.stops {
+                        stops.share_entries(&mut definition);
+                    }
+                    let result =
+                        recompute_after(kernel, &definition, cache, monitor, Some(&before))?;
+                    match &result.stops {
+                        Some(stops) => cache.position_stops.insert(id, Arc::clone(stops)),
+                        None => cache.position_stops.remove(&id),
+                    };
                     reads.insert(
                         id,
                         PositionRead {
@@ -121,6 +140,8 @@ pub(crate) fn evaluate<K: Kernel>(
         Ok(())
     };
     let done = evaluated();
+    symmetry.hold_round(false);
+    joint_work.hold_round(false);
     cache.final_bodies = feed;
     cache.preview = preview;
     done?;

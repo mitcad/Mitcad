@@ -16,7 +16,6 @@ focus-dialog '^Edit Lock$|^You have this design open elsewhere ' 20
 expect-ever '^Edit lock held: part[.]mitcad by .* [(]since '
 expect-ever '^Edit lock dialog: You have this design open elsewhere [(]since .*, last active .*[)][.] \[Take Over, Open Read-Only\]$'
 expect-ever '^Read-only: on [(]part[.]mitcad is read-only: .* is editing it[.][)]$'
-screenshot-dialog '${MITCAD_TEST_WORK}/lock-question.png'
 button '^Open Read-Only$'
 focus-main
 expect-ever '^Edit lock dialog: Open Read-Only$'
@@ -25,7 +24,6 @@ wait-idle
 expect-model-parameter Span 20
 expect-command-enabled sketch.create false
 expect-files '${MITCAD_TEST_WORK}' '.part.mitcad.mitcad-lock' 1
-screenshot '${MITCAD_TEST_WORK}/lock-read-only.png'
 
 # 2. Take Over.
 mark

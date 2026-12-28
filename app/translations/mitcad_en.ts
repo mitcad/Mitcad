@@ -4,51 +4,67 @@
 <context>
     <name>AirflowStudy</name>
     <message numerus="yes">
-        <source>Solving %1: the wind has traveled %Ln body length(s), less than a second left</source>
-        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone.</extracomment>
+        <source>More than %Ln cell(s) of %1, %2 of memory</source>
+        <extracomment>%Ln the cells the fluid is divided into, %1 a cell&apos;s size and %2 the memory, both with their unit (&quot;0.31 mm&quot;).</extracomment>
         <translation>
-            <numerusform>Solving %1: the wind has traveled %Ln body length, less than a second left</numerusform>
-            <numerusform>Solving %1: the wind has traveled %Ln body lengths, less than a second left</numerusform>
+            <numerusform>More than %Ln cell of %1, %2 of memory</numerusform>
+            <numerusform>More than %Ln cells of %1, %2 of memory</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>Solving %1: the wind has traveled %Ln body length(s)</source>
-        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone.</extracomment>
+        <source>%Ln cell(s) of %1, %2 of memory</source>
+        <extracomment>%Ln the cells the fluid is divided into, %1 a cell&apos;s size and %2 the memory, both with their unit (&quot;0.31 mm&quot;).</extracomment>
         <translation>
-            <numerusform>Solving %1: the wind has traveled %Ln body length</numerusform>
-            <numerusform>Solving %1: the wind has traveled %Ln body lengths</numerusform>
+            <numerusform>%Ln cell of %1, %2 of memory</numerusform>
+            <numerusform>%Ln cells of %1, %2 of memory</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>Solving %1: the wind has traveled %Ln body length(s), at most %2 left</source>
-        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <source>Solving %1: the flow has traveled %Ln body length(s), less than a second left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the flow has gone.</extracomment>
         <translation>
-            <numerusform>Solving %1: the wind has traveled %Ln body length, at most %2 left</numerusform>
-            <numerusform>Solving %1: the wind has traveled %Ln body lengths, at most %2 left</numerusform>
+            <numerusform>Solving %1: the flow has traveled %Ln body length, less than a second left</numerusform>
+            <numerusform>Solving %1: the flow has traveled %Ln body lengths, less than a second left</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2, less than a second left</source>
-        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
+        <source>Solving %1: the flow has traveled %Ln body length(s)</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the flow has gone.</extracomment>
         <translation>
-            <numerusform>Solving %1: the wind has traveled %Ln body length, drag %2, less than a second left</numerusform>
-            <numerusform>Solving %1: the wind has traveled %Ln body lengths, drag %2, less than a second left</numerusform>
+            <numerusform>Solving %1: the flow has traveled %Ln body length</numerusform>
+            <numerusform>Solving %1: the flow has traveled %Ln body lengths</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2</source>
-        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
+        <source>Solving %1: the flow has traveled %Ln body length(s), at most %2 left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the flow has gone, %2 a time with its unit (&quot;3 min&quot;).</extracomment>
         <translation>
-            <numerusform>Solving %1: the wind has traveled %Ln body length, drag %2</numerusform>
-            <numerusform>Solving %1: the wind has traveled %Ln body lengths, drag %2</numerusform>
+            <numerusform>Solving %1: the flow has traveled %Ln body length, at most %2 left</numerusform>
+            <numerusform>Solving %1: the flow has traveled %Ln body lengths, at most %2 left</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2, at most %3 left</source>
-        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;), %3 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <source>Solving %1: the flow has traveled %Ln body length(s), drag %2, less than a second left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the flow has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
         <translation>
-            <numerusform>Solving %1: the wind has traveled %Ln body length, drag %2, at most %3 left</numerusform>
-            <numerusform>Solving %1: the wind has traveled %Ln body lengths, drag %2, at most %3 left</numerusform>
+            <numerusform>Solving %1: the flow has traveled %Ln body length, drag %2, less than a second left</numerusform>
+            <numerusform>Solving %1: the flow has traveled %Ln body lengths, drag %2, less than a second left</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the flow has traveled %Ln body length(s), drag %2</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the flow has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
+        <translation>
+            <numerusform>Solving %1: the flow has traveled %Ln body length, drag %2</numerusform>
+            <numerusform>Solving %1: the flow has traveled %Ln body lengths, drag %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the flow has traveled %Ln body length(s), drag %2, at most %3 left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the flow has gone, %2 the drag with its unit (&quot;0.42 N&quot;), %3 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <translation>
+            <numerusform>Solving %1: the flow has traveled %Ln body length, drag %2, at most %3 left</numerusform>
+            <numerusform>Solving %1: the flow has traveled %Ln body lengths, drag %2, at most %3 left</numerusform>
         </translation>
     </message>
 </context>
@@ -59,6 +75,23 @@
         <translation>
             <numerusform>%1 · %n</numerusform>
             <numerusform>%1 · %n</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>CamEdgeFill</name>
+    <message numerus="yes">
+        <source>The boundary closes by %n edge(s) that you did not pick.</source>
+        <translation>
+            <numerusform>The boundary closes by %n edge that you did not pick.</numerusform>
+            <numerusform>The boundary closes by %n edges that you did not pick.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The way leads down a wall and straight across on %n added edge(s), where other edges go round. To go round, take out the edge you picked last and pick an edge of the way round first.</source>
+        <translation>
+            <numerusform>The way leads down a wall and straight across on %n added edge, where other edges go round. To go round, take out the edge you picked last and pick an edge of the way round first.</numerusform>
+            <numerusform>The way leads down a wall and straight across on %n added edges, where other edges go round. To go round, take out the edge you picked last and pick an edge of the way round first.</numerusform>
         </translation>
     </message>
 </context>
@@ -392,6 +425,46 @@
             <numerusform>%n steps</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n step(s), less than a second</source>
+        <translation>
+            <numerusform>%n step, less than a second</numerusform>
+            <numerusform>%n steps, less than a second</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n step(s), about %1</source>
+        <extracomment>%n the steps of a range, %1 the time they take with its unit (&quot;12 s&quot;).</extracomment>
+        <translation>
+            <numerusform>%n step, about %1</numerusform>
+            <numerusform>%n steps, about %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n step(s). Solve Range also adds %1 to the study&apos;s design parameters.</source>
+        <extracomment>%n the steps of a range, %1 the names of the parameters that are added.</extracomment>
+        <translation>
+            <numerusform>%n step. Solve Range also adds %1 to the study&apos;s design parameters.</numerusform>
+            <numerusform>%n steps. Solve Range also adds %1 to the study&apos;s design parameters.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>ImportedFiles</name>
+    <message numerus="yes">
+        <source>%n files</source>
+        <translation>
+            <numerusform>%n file</numerusform>
+            <numerusform>%n files</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n missing</source>
+        <translation>
+            <numerusform>%n missing</numerusform>
+            <numerusform>%n missing</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>ProjectDialogs</name>
@@ -645,6 +718,20 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>No interference. %n overlap(s) accepted.</source>
+        <translation>
+            <numerusform>No interference. %n overlap accepted.</numerusform>
+            <numerusform>No interference. %n overlaps accepted.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n overlap(s) accepted, no other found.</source>
+        <translation>
+            <numerusform>%n overlap accepted, no other found.</numerusform>
+            <numerusform>%n overlaps accepted, no other found.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n threaded joint(s) hidden.</source>
         <translation>
             <numerusform>%n threaded joint hidden.</numerusform>
@@ -887,6 +974,48 @@
         <translation>
             <numerusform>%1 (%n row)</numerusform>
             <numerusform>%1 (%n rows)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: turns bent: %2 of %3 · %n hinge(s) at %4° · kerfs closed</source>
+        <translation>
+            <numerusform>%1: turns bent: %2 of %3 · %n hinge at %4° · kerfs closed</numerusform>
+            <numerusform>%1: turns bent: %2 of %3 · %n hinges at %4° · kerfs closed</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: turns bent: %2 of %3 · %n hinge(s) at %4° · kerfs %5 open</source>
+        <translation>
+            <numerusform>%1: turns bent: %2 of %3 · %n hinge at %4° · kerfs %5 open</numerusform>
+            <numerusform>%1: turns bent: %2 of %3 · %n hinges at %4° · kerfs %5 open</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: bent %2° of %3° the other way · %n hinge(s) at %4° · kerfs closed</source>
+        <translation>
+            <numerusform>%1: bent %2° of %3° the other way · %n hinge at %4° · kerfs closed</numerusform>
+            <numerusform>%1: bent %2° of %3° the other way · %n hinges at %4° · kerfs closed</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: bent %2° of %3° the other way · %n hinge(s) at %4° · kerfs %5 open</source>
+        <translation>
+            <numerusform>%1: bent %2° of %3° the other way · %n hinge at %4° · kerfs %5 open</numerusform>
+            <numerusform>%1: bent %2° of %3° the other way · %n hinges at %4° · kerfs %5 open</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: bent %2° of %3° · %n hinge(s) at %4° · kerfs closed</source>
+        <translation>
+            <numerusform>%1: bent %2° of %3° · %n hinge at %4° · kerfs closed</numerusform>
+            <numerusform>%1: bent %2° of %3° · %n hinges at %4° · kerfs closed</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: bent %2° of %3° · %n hinge(s) at %4° · kerfs %5 open</source>
+        <translation>
+            <numerusform>%1: bent %2° of %3° · %n hinge at %4° · kerfs %5 open</numerusform>
+            <numerusform>%1: bent %2° of %3° · %n hinges at %4° · kerfs %5 open</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1233,10 +1362,202 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n hinge(s) at %1°</source>
+        <source>OK adds %n snap fits, a Timeline feature each.</source>
         <translation>
-            <numerusform>%n hinge at %1°</numerusform>
-            <numerusform>%n hinges at %1°</numerusform>
+            <numerusform>OK adds %n snap fit, a Timeline feature.</numerusform>
+            <numerusform>OK adds %n snap fits, a Timeline feature each.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) from My library&apos;s %1</source>
+        <translation>
+            <numerusform>%n change from My library&apos;s %1</numerusform>
+            <numerusform>%n changes from My library&apos;s %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) from this project&apos;s %1</source>
+        <translation>
+            <numerusform>%n change from this project&apos;s %1</numerusform>
+            <numerusform>%n changes from this project&apos;s %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n change(s) from the built-in %1</source>
+        <translation>
+            <numerusform>%n change from the built-in %1</numerusform>
+            <numerusform>%n changes from the built-in %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Nothing to rebuild: %n face(s) picked, none of them a B-spline face with control points.</source>
+        <translation>
+            <numerusform>Nothing to rebuild: %n face picked, which is no B-spline face with control points.</numerusform>
+            <numerusform>Nothing to rebuild: %n faces picked, none of them a B-spline face with control points.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Control points of %n face(s): %1 before, %2 after</source>
+        <translation>
+            <numerusform>Control points of %n face: %1 before, %2 after</numerusform>
+            <numerusform>Control points of %n faces: %1 before, %2 after</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Nothing to reduce on %n face(s): no face has fewer control points.</source>
+        <translation>
+            <numerusform>Nothing to reduce on %n face: it has no fewer control points.</numerusform>
+            <numerusform>Nothing to reduce on %n faces: no face has fewer control points.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Kept as before: %n face(s) that fewer control points do not fit within the tolerance.</source>
+        <translation>
+            <numerusform>Kept as before: %n face that fewer control points do not fit within the tolerance.</numerusform>
+            <numerusform>Kept as before: %n faces that fewer control points do not fit within the tolerance.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Kept as before: %n face(s) that are not B-spline faces.</source>
+        <translation>
+            <numerusform>Kept as before: %n face that is not a B-spline face.</numerusform>
+            <numerusform>Kept as before: %n faces that are not B-spline faces.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Used by %1 and %n more.</source>
+        <translation>
+            <numerusform>Used by %1 and %n more.</numerusform>
+            <numerusform>Used by %1 and %n more.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 and %n more</source>
+        <comment>positions of a motion</comment>
+        <translation>
+            <numerusform>%1 and %n more</numerusform>
+            <numerusform>%1 and %n more</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Accepted (%n)</source>
+        <comment>overlaps</comment>
+        <extracomment>%n: how many overlaps the design accepts as meant (the Interference panel&apos;s group)</extracomment>
+        <translation>
+            <numerusform>Accepted (%n)</numerusform>
+            <numerusform>Accepted (%n)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n span(s) of the motion could not be checked: see Not Checked.</source>
+        <translation>
+            <numerusform>%n span of the motion could not be checked: see Not Checked.</numerusform>
+            <numerusform>%n spans of the motion could not be checked: see Not Checked.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n overlap(s) accepted</source>
+        <translation>
+            <numerusform>%n overlap accepted</numerusform>
+            <numerusform>%n overlaps accepted</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n pair(s)</source>
+        <translation>
+            <numerusform>%n pair</numerusform>
+            <numerusform>%n pairs</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n place(s)</source>
+        <translation>
+            <numerusform>%n place</numerusform>
+            <numerusform>%n places</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n rib(s)</source>
+        <translation>
+            <numerusform>%n rib</numerusform>
+            <numerusform>%n ribs</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cutout(s)</source>
+        <translation>
+            <numerusform>%n cutout</numerusform>
+            <numerusform>%n cutouts</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n with values of its own</source>
+        <translation>
+            <numerusform>%n with values of its own</numerusform>
+            <numerusform>%n with values of their own</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n annotation(s) of the file came in.</source>
+        <translation>
+            <numerusform>%n annotation of the file came in.</numerusform>
+            <numerusform>%n annotations of the file came in.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n problem(s)</source>
+        <translation>
+            <numerusform>%n problem</numerusform>
+            <numerusform>%n problems</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n component(s) checked: %1</source>
+        <translation>
+            <numerusform>%n component checked: %1</numerusform>
+            <numerusform>%n components checked: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n component(s) need a method</source>
+        <translation>
+            <numerusform>%n component needs a method</numerusform>
+            <numerusform>%n components need a method</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n purchased or reference component(s) left out</source>
+        <translation>
+            <numerusform>%n purchased or reference component left out</numerusform>
+            <numerusform>%n purchased or reference components left out</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n body(ies) left out: only solid bodies are checked</source>
+        <translation>
+            <numerusform>%n body left out: only solid bodies are checked</numerusform>
+            <numerusform>%n bodies left out: only solid bodies are checked</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n set for this check</source>
+        <translation>
+            <numerusform>%n set for this check</numerusform>
+            <numerusform>%n set for this check</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Simulated (%n assemblies)</source>
+        <translation>
+            <numerusform>Simulated (%n assembly)</numerusform>
+            <numerusform>Simulated (%n assemblies)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n overlap(s)</source>
+        <translation>
+            <numerusform>%n overlap</numerusform>
+            <numerusform>%n overlaps</numerusform>
         </translation>
     </message>
 </context>
@@ -1280,10 +1601,111 @@
 <context>
     <name>SimulationInfill</name>
     <message numerus="yes">
-        <source>%n wall loop(s)</source>
+        <source>%n wall loop(s): no interior left</source>
         <translation>
-            <numerusform>%n wall loop</numerusform>
-            <numerusform>%n wall loops</numerusform>
+            <numerusform>%n wall loop: no interior left</numerusform>
+            <numerusform>%n wall loops: no interior left</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n wall loop(s): heavier than the budget</source>
+        <translation>
+            <numerusform>%n wall loop: heavier than the budget</numerusform>
+            <numerusform>%n wall loops: heavier than the budget</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n wall loop(s): not lighter, %1 even at the lowest infill</source>
+        <extracomment>%1 a mass with its unit (&quot;14.2 g&quot;).</extracomment>
+        <translation>
+            <numerusform>%n wall loop: not lighter, %1 even at the lowest infill</numerusform>
+            <numerusform>%n wall loops: not lighter, %1 even at the lowest infill</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n wall loop(s): does not hold even at the highest infill, %1, safety %2 material, %3 layers</source>
+        <extracomment>%1 a mass with its unit (&quot;14.2 g&quot;), %2 and %3 the lowest safety factors.</extracomment>
+        <translation>
+            <numerusform>%n wall loop: does not hold even at the highest infill, %1, safety %2 material, %3 layers</numerusform>
+            <numerusform>%n wall loops: does not hold even at the highest infill, %1, safety %2 material, %3 layers</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n wall loop(s) (chosen): holds, %1, infill %2, safety %3 material, %4 layers</source>
+        <extracomment>%1 the mass with its unit, %2 the mean infill density with its percent sign, %3 and %4 the lowest safety factors.</extracomment>
+        <translation>
+            <numerusform>%n wall loop (chosen): holds, %1, infill %2, safety %3 material, %4 layers</numerusform>
+            <numerusform>%n wall loops (chosen): holds, %1, infill %2, safety %3 material, %4 layers</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n wall loop(s): holds, %1, infill %2, safety %3 material, %4 layers</source>
+        <extracomment>%1 the mass with its unit, %2 the mean infill density with its percent sign, %3 and %4 the lowest safety factors.</extracomment>
+        <translation>
+            <numerusform>%n wall loop: holds, %1, infill %2, safety %3 material, %4 layers</numerusform>
+            <numerusform>%n wall loops: holds, %1, infill %2, safety %3 material, %4 layers</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n wall loop(s) (chosen): infill %1, stiffness %2, safety %3 material, %4 layers</source>
+        <extracomment>%1 the mean infill density with its percent sign, %2 the stiffness beside the uniform infill&apos;s (1), %3 and %4 the lowest safety factors.</extracomment>
+        <translation>
+            <numerusform>%n wall loop (chosen): infill %1, stiffness %2, safety %3 material, %4 layers</numerusform>
+            <numerusform>%n wall loops (chosen): infill %1, stiffness %2, safety %3 material, %4 layers</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n wall loop(s): infill %1, stiffness %2, safety %3 material, %4 layers</source>
+        <extracomment>%1 the mean infill density with its percent sign, %2 the stiffness beside the uniform infill&apos;s (1), %3 and %4 the lowest safety factors.</extracomment>
+        <translation>
+            <numerusform>%n wall loop: infill %1, stiffness %2, safety %3 material, %4 layers</numerusform>
+            <numerusform>%n wall loops: infill %1, stiffness %2, safety %3 material, %4 layers</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Lightest print: %n wall loop(s)</source>
+        <translation>
+            <numerusform>Lightest print: %n wall loop</numerusform>
+            <numerusform>Lightest print: %n wall loops</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Optimized infill: %n wall loop(s)</source>
+        <translation>
+            <numerusform>Optimized infill: %n wall loop</numerusform>
+            <numerusform>Optimized infill: %n wall loops</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: infill with %n wall loop(s) (%2 of %3), prints of one infill density</source>
+        <extracomment>%1 the study, %n the wall loops tried now, %2 the number of this try among the %3 counts.</extracomment>
+        <translation>
+            <numerusform>Solving %1: infill with %n wall loop (%2 of %3), prints of one infill density</numerusform>
+            <numerusform>Solving %1: infill with %n wall loops (%2 of %3), prints of one infill density</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: infill with %n wall loop(s) (%2 of %3), round %4 of %5, iteration %6</source>
+        <extracomment>%1 the study, %n the wall loops tried now, %2 the number of this try among the %3 counts, %4 of %5 the rounds, %6 the design iteration.</extracomment>
+        <translation>
+            <numerusform>Solving %1: infill with %n wall loop (%2 of %3), round %4 of %5, iteration %6</numerusform>
+            <numerusform>Solving %1: infill with %n wall loops (%2 of %3), round %4 of %5, iteration %6</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: infill with %n wall loop(s) (%2 of %3), prints of one infill density, %4 so far, safety factor %5</source>
+        <extracomment>%1 the study, %n the wall loops tried now, %2 the number of this try among the %3 counts, %4 the mass with its unit (&quot;23.4 g&quot;).</extracomment>
+        <translation>
+            <numerusform>Solving %1: infill with %n wall loop (%2 of %3), prints of one infill density, %4 so far, safety factor %5</numerusform>
+            <numerusform>Solving %1: infill with %n wall loops (%2 of %3), prints of one infill density, %4 so far, safety factor %5</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: infill with %n wall loop(s) (%2 of %3), round %4 of %5, iteration %6, %7 so far, safety factor %8</source>
+        <extracomment>%1 the study, %n the wall loops tried now, %2 the number of this try among the %3 counts, %4 of %5 the rounds, %6 the design iteration, %7 the mass with its unit (&quot;23.4 g&quot;).</extracomment>
+        <translation>
+            <numerusform>Solving %1: infill with %n wall loop (%2 of %3), round %4 of %5, iteration %6, %7 so far, safety factor %8</numerusform>
+            <numerusform>Solving %1: infill with %n wall loops (%2 of %3), round %4 of %5, iteration %6, %7 so far, safety factor %8</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2052,6 +2474,13 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>Separate the %n mount(s) of %1 into features?</source>
+        <translation>
+            <numerusform>Separate the %n mount of %1 into features?</numerusform>
+            <numerusform>Separate the %n mounts of %1 into features?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Removed %n unused item(s), %1 in all.</source>
         <translation>
             <numerusform>Removed %n unused item, %1 in all.</numerusform>
@@ -2223,10 +2652,24 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%1: aerodynamics of an aircraft of %n body(s)</source>
+        <source>%1: aircraft of %n body(s)</source>
         <translation>
-            <numerusform>%1: aerodynamics of an aircraft of %n body</numerusform>
-            <numerusform>%1: aerodynamics of an aircraft of %n bodies</numerusform>
+            <numerusform>%1: aircraft of %n body</numerusform>
+            <numerusform>%1: aircraft of %n bodies</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: external flow around %n body(s)</source>
+        <translation>
+            <numerusform>%1: external flow around %n body</numerusform>
+            <numerusform>%1: external flow around %n bodies</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: drop test of %n body(s)</source>
+        <translation>
+            <numerusform>%1: drop test of %n body</numerusform>
+            <numerusform>%1: drop test of %n bodies</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2244,10 +2687,10 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%1: airflow past %n body(s)</source>
+        <source>%1: cooling of %n body(s) by air</source>
         <translation>
-            <numerusform>%1: airflow past %n body</numerusform>
-            <numerusform>%1: airflow past %n bodies</numerusform>
+            <numerusform>%1: cooling of %n body by air</numerusform>
+            <numerusform>%1: cooling of %n bodies by air</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2255,13 +2698,6 @@
         <translation>
             <numerusform>%1: vibration of %n body</numerusform>
             <numerusform>%1: vibration of %n bodies</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%1: fall or knock of %n body(s)</source>
-        <translation>
-            <numerusform>%1: fall or knock of %n body</numerusform>
-            <numerusform>%1: fall or knock of %n bodies</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2372,10 +2808,11 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>Copied %n tool(s): Paste (Ctrl+V) in another machine, here or in a library.</source>
+        <source>Copied %n tool(s): Paste (%1) in another machine, here or in a library.</source>
+        <extracomment>%1 a shortcut: &quot;Paste (Ctrl+V)&quot;.</extracomment>
         <translation>
-            <numerusform>Copied %n tool: Paste (Ctrl+V) in another machine, here or in a library.</numerusform>
-            <numerusform>Copied %n tools: Paste (Ctrl+V) in another machine, here or in a library.</numerusform>
+            <numerusform>Copied %n tool: Paste (%1) in another machine, here or in a library.</numerusform>
+            <numerusform>Copied %n tools: Paste (%1) in another machine, here or in a library.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2497,13 +2934,6 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>Delete the standard library %1 and its %n tool(s)? Tool cribs that took tools from it keep them, marked “Library tool gone”.</source>
-        <translation>
-            <numerusform>Delete the standard library %1 and its %n tool? Tool cribs that took tools from it keep them, marked “Library tool gone”.</numerusform>
-            <numerusform>Delete the standard library %1 and its %n tools? Tool cribs that took tools from it keep them, marked “Library tool gone”.</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>Duplicated %n tool(s).</source>
         <translation>
             <numerusform>Duplicated %n tool.</numerusform>
@@ -2518,10 +2948,25 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>Copied %n tool(s): choose a machine under This Design and Paste (Ctrl+V).</source>
+        <source>Copied %n tool(s): choose a machine under This Design and Paste (%1).</source>
+        <extracomment>%1 a shortcut: &quot;Paste (Ctrl+V)&quot;.</extracomment>
         <translation>
-            <numerusform>Copied %n tool: choose a machine under This Design and Paste (Ctrl+V).</numerusform>
-            <numerusform>Copied %n tools: choose a machine under This Design and Paste (Ctrl+V).</numerusform>
+            <numerusform>Copied %n tool: choose a machine under This Design and Paste (%1).</numerusform>
+            <numerusform>Copied %n tools: choose a machine under This Design and Paste (%1).</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Added %n default tool(s).</source>
+        <translation>
+            <numerusform>Added %n default tool.</numerusform>
+            <numerusform>Added %n default tools.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Updated %n default tool(s).</source>
+        <translation>
+            <numerusform>Updated %n default tool.</numerusform>
+            <numerusform>Updated %n default tools.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3013,6 +3458,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>, %n annotation(s)</source>
+        <translation>
+            <numerusform>, %n annotation</numerusform>
+            <numerusform>, %n annotations</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>, %n material(s)</source>
         <translation>
             <numerusform>, %n material</numerusform>
@@ -3216,13 +3668,6 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n Flat Pattern(s) nested on %1.</source>
-        <translation>
-            <numerusform>%n Flat Pattern nested on %1.</numerusform>
-            <numerusform>%n Flat Patterns nested on %1.</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>%n of its files were not found.</source>
         <translation>
             <numerusform>%n of its files was not found.</numerusform>
@@ -3272,19 +3717,19 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n sheet(s) used, each with a setup of its own; parts nested: %1.</source>
+        <source>%n sheet(s)</source>
         <translation>
-            <numerusform>%n sheet used, with a setup of its own; parts nested: %1.</numerusform>
-            <numerusform>%n sheets used, each with a setup of its own; parts nested: %1.</numerusform>
+            <numerusform>%n sheet</numerusform>
+            <numerusform>%n sheets</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n sheet(s) used; parts nested: %1. Not nested:
+        <source>%n sheet(s) used; components nested: %1. Not nested:
 %2</source>
         <translation>
-            <numerusform>%n sheet used; parts nested: %1. Not nested:
+            <numerusform>%n sheet used; components nested: %1. Not nested:
 %2</numerusform>
-            <numerusform>%n sheets used; parts nested: %1. Not nested:
+            <numerusform>%n sheets used; components nested: %1. Not nested:
 %2</numerusform>
         </translation>
     </message>
@@ -3450,6 +3895,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>and those of %n more body(s)</source>
+        <translation>
+            <numerusform>and those of %n more body</numerusform>
+            <numerusform>and those of %n more bodies</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n probe(s)</source>
         <translation>
             <numerusform>%n probe</numerusform>
@@ -3549,9 +4001,37 @@ What is not sent within %n seconds is sent the next time the project opens.</num
             <numerusform>ended at its %n iterations</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Problems in Simulate lists %n more piece(s) cut free.</source>
+        <translation>
+            <numerusform>Problems in Simulate lists %n more piece cut free.</numerusform>
+            <numerusform>Problems in Simulate lists %n more pieces cut free.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n Flat Pattern(s)</source>
+        <translation>
+            <numerusform>%n Flat Pattern</numerusform>
+            <numerusform>%n Flat Patterns</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cut sheet(s)</source>
+        <translation>
+            <numerusform>%n cut sheet</numerusform>
+            <numerusform>%n cut sheets</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MaterialsPanel</name>
+    <message numerus="yes">
+        <source>%n in the Material Dataset…</source>
+        <translation>
+            <numerusform>%n in the Material Dataset…</numerusform>
+            <numerusform>%n in the Material Dataset…</numerusform>
+        </translation>
+    </message>
     <message numerus="yes">
         <source>%n material(s) made from the dataset.</source>
         <translation>
@@ -3698,6 +4178,57 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>Drop to insert %n design</numerusform>
             <numerusform>Drop to insert %n designs</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PropertyDecimalsDialog</name>
+    <message numerus="yes">
+        <source>Decimals of %n Properties</source>
+        <translation>
+            <numerusform>Decimals of %n Property</numerusform>
+            <numerusform>Decimals of %n Properties</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PropertySetsDialog</name>
+    <message numerus="yes">
+        <source>%n worked out from the design</source>
+        <translation>
+            <numerusform>%n worked out from the design</numerusform>
+            <numerusform>%n worked out from the design</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n inherited from the component</source>
+        <translation>
+            <numerusform>%n inherited from the component</numerusform>
+            <numerusform>%n inherited from the component</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n from a library</source>
+        <translation>
+            <numerusform>%n from a library</numerusform>
+            <numerusform>%n from a library</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n with no value stored</source>
+        <translation>
+            <numerusform>%n with no value stored</numerusform>
+            <numerusform>%n with no value stored</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PropertyTypeDialog</name>
+    <message numerus="yes">
+        <source>Type of %n Properties</source>
+        <translation>
+            <numerusform>Type of %n Property</numerusform>
+            <numerusform>Type of %n Properties</numerusform>
         </translation>
     </message>
 </context>
@@ -3866,6 +4397,40 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n synced setting takes effect when MitCad starts again.</numerusform>
             <numerusform>%n synced settings take effect when MitCad starts again.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::SheetRulesForm</name>
+    <message numerus="yes">
+        <source>%n row(s). Values between rows are interpolated; a fold outside the table is refused.</source>
+        <translation>
+            <numerusform>%n row. Values between rows are interpolated; a fold outside the table is refused.</numerusform>
+            <numerusform>%n rows. Values between rows are interpolated; a fold outside the table is refused.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::SheetRulesLibraryDialog</name>
+    <message numerus="yes">
+        <source>Exported %n sheet rule set(s).</source>
+        <translation>
+            <numerusform>Exported %n sheet rule set.</numerusform>
+            <numerusform>Exported %n sheet rule sets.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 already has %n of the file&apos;s sheet rules with other values. Keep the existing ones, replace them with the file&apos;s, or keep both?</source>
+        <translation>
+            <numerusform>%1 already has %n of the file&apos;s sheet rules with other values. Keep the existing one, replace it with the file&apos;s, or keep both?</numerusform>
+            <numerusform>%1 already has %n of the file&apos;s sheet rules with other values. Keep the existing ones, replace them with the file&apos;s, or keep both?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Imported %n sheet rule set(s).</source>
+        <translation>
+            <numerusform>Imported %n sheet rule set.</numerusform>
+            <numerusform>Imported %n sheet rule sets.</numerusform>
         </translation>
     </message>
 </context>
@@ -4039,6 +4604,14 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>%1 (%n rolled back)</source>
+        <extracomment>%1 the cell&apos;s name (&quot;Mount Bracket × 5&quot;), %n how many of its mounts are after the timeline marker.</extracomment>
+        <translation>
+            <numerusform>%1 (%n rolled back)</numerusform>
+            <numerusform>%1 (%n rolled back)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;%n feature(s)</source>
         <translation>
             <numerusform>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;%n feature</numerusform>
@@ -4053,6 +4626,28 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;%n feature; double-click to open</numerusform>
             <numerusform>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;%n features; double-click to open</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>&lt;br&gt;%n feature(s); click to edit the set</source>
+        <translation>
+            <numerusform>&lt;br&gt;%n feature; click to edit the set</numerusform>
+            <numerusform>&lt;br&gt;%n features; click to edit the set</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>&lt;br&gt;%n feature(s); click to show each mount</source>
+        <translation>
+            <numerusform>&lt;br&gt;%n feature; click to show each mount</numerusform>
+            <numerusform>&lt;br&gt;%n features; click to show each mount</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>&lt;br&gt;%n of its %1 mounts rolled back</source>
+        <extracomment>%n of the cell&apos;s %1 mounts are after the timeline marker; %1 is 2 or more.</extracomment>
+        <translation>
+            <numerusform>&lt;br&gt;%n of its %1 mounts rolled back</numerusform>
+            <numerusform>&lt;br&gt;%n of its %1 mounts rolled back</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -4235,6 +4830,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>This row combines %n equal part(s): set the value in the Property Sets of each</source>
+        <translation>
+            <numerusform>This row combines %n equal part: set the value in its Property Sets</numerusform>
+            <numerusform>This row combines %n equal parts: set the value in the Property Sets of each</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n part number(s) assigned.</source>
         <translation>
             <numerusform>%n part number assigned.</numerusform>
@@ -4332,6 +4934,20 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>Show Edges (%n)…</source>
+        <translation>
+            <numerusform>Show Edge (%n)…</numerusform>
+            <numerusform>Show Edges (%n)…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Show Edge (%n)…</source>
+        <translation>
+            <numerusform>Show Edge (%n)…</numerusform>
+            <numerusform>Show Edges (%n)…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Added %n balloon(s).</source>
         <translation>
             <numerusform>Added %n balloon.</numerusform>
@@ -4360,6 +4976,27 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>%n view(s) made from it on other sheets deleted too</source>
+        <translation>
+            <numerusform>%n view made from it on other sheets deleted too</numerusform>
+            <numerusform>%n views made from it on other sheets deleted too</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n view(s) moved to another sheet</source>
+        <translation>
+            <numerusform>%n view moved to another sheet</numerusform>
+            <numerusform>%n views moved to another sheet</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n leader(s) and offset(s) to views left behind removed</source>
+        <translation>
+            <numerusform>%n leader or offset to views left behind removed</numerusform>
+            <numerusform>%n leaders and offsets to views left behind removed</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n selected item(s) not changed: %1</source>
         <translation>
             <numerusform>%n selected item not changed: %1</numerusform>
@@ -4381,6 +5018,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>Hide Edges (%n)</source>
+        <translation>
+            <numerusform>Hide Edge (%n)</numerusform>
+            <numerusform>Hide Edges (%n)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Hide Bodies (%n)</source>
         <translation>
             <numerusform>Hide Body (%n)</numerusform>
@@ -4392,6 +5036,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>Hide Component (%n)</numerusform>
             <numerusform>Hide Components (%n)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n view(s) on other sheets made from the sheet&apos;s views deleted too</source>
+        <translation>
+            <numerusform>%n view on other sheets made from the sheet&apos;s views deleted too</numerusform>
+            <numerusform>%n views on other sheets made from the sheet&apos;s views deleted too</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -4448,6 +5099,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n hole</numerusform>
             <numerusform>%n holes</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Components nested on %n cut sheet(s): %1.</source>
+        <translation>
+            <numerusform>Components nested on %n cut sheet: %1.</numerusform>
+            <numerusform>Components nested on %n cut sheets: %1.</numerusform>
         </translation>
     </message>
     <message numerus="yes">

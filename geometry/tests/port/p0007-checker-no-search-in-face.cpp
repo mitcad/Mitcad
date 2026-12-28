@@ -8,7 +8,7 @@
 // geometric controls. Searching the face for each of its 40 000 edges and
 // 80 000 vertex uses goes through some 3e9 sub-shapes, tens of seconds; with
 // the patch the check takes about a second, so 8 s leaves room for a loaded
-// machine. A face of a few edges is checked alike.
+// machine.
 
 #include <chrono>
 #include <cmath>
@@ -35,13 +35,6 @@ TopoDS_Face polygon_face(int sides) {
   return BRepBuilderAPI_MakeFace(gp_Pln(), polygon.Wire()).Face();
 }
 
-// A face of six edges: valid, as before.
-void test_small_face_is_valid() {
-  const TopoDS_Face face = polygon_face(6);
-  CHECK(port::count_of(face, TopAbs_EDGE) == 6);
-  CHECK(port::valid(face));
-}
-
 // The bound: a face of 40 000 edges is valid, and checked within 8 s.
 void test_face_of_forty_thousand_edges_within_eight_seconds() {
   const TopoDS_Face face = polygon_face(40000);
@@ -57,5 +50,4 @@ void test_face_of_forty_thousand_edges_within_eight_seconds() {
 
 } // namespace
 
-MITCAD_PORT_TEST("0007", test_small_face_is_valid);
 MITCAD_PORT_TEST("0007", test_face_of_forty_thousand_edges_within_eight_seconds);

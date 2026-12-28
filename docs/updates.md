@@ -70,7 +70,10 @@ downloaded, closing the windows as below) and *Stop and Close* (the
 download stops, MitCad closes). A download that is verified and waits
 for the model to finish is staged when the last window closes, so that
 it installs once MitCad has quit. To install, MitCad closes every
-design's window as Quit does, each asking to save.
+design's window as Quit does, each asking to save. As at Quit, the place
+of the window worked in and its panels, the floating ones on a second
+display too, are kept first, and the updated MitCad opens with them
+(mitcad#6947).
 
 **Install on Windows (NSIS installation):** MitCad downloads the
 installer to a private folder with a random name in the temp folder,
@@ -834,6 +837,10 @@ MitCad at their own server only in a test build
   AppImage (a script stands for one) that refuses a tampered download
   and then updates itself after it saves the changed design. It checks a
   read-only AppImage that only announces.
+- `tools/ui-update-keeps-panels-test.sh` (Linux, two screens): the floating
+  panels of the window worked in are at their places on the second screen
+  after an update installed from the app, and after a quit and a restart
+  (mitcad#6947).
 - `tools/installer-windows-test.ps1 -MesaDir ...`, and the ctest
   `app.installer-windows` (configured with `MITCAD_MESA_DIR`): the ctest
   runs once `package` has made the installer of the build, and is

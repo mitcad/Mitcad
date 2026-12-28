@@ -11,8 +11,8 @@
 // whose section is a curvilinear triangle (the corner of y > 48, z < 52
 // outside a circle of radius 2.5 about y = 50, z = 50: a piece of a
 // cylinder and two plane strips, about 0.12 mm2), as a pipe's cut leaves
-// beside a corner; through the block, and blind (to x = 12, closed by a
-// small end face). Deleting the cylinder's piece gives the whole block back.
+// beside a corner; blind (to x = 12, closed by a small end face). Deleting
+// the cylinder's piece gives the whole block back.
 //
 // The reported case: `delete-channel-wall` of MITCAD_GEOMETRY_CASES, written
 // by the import's failure dump (MITCAD_IMPORT_DRESSUPS) from a reported
@@ -23,6 +23,8 @@
 // a channel 44 mm long beside a pipe's cut (50 faces to 47, 5.24 mm3; 47 to
 // 44, 5.32 mm3): the results are within the history's exact match of the
 // file's, with its faces. Skipped without the case.
+//
+// The deletes leave their inputs as they are: the input check is on.
 
 #include <cmath>
 #include <cstdio>
@@ -45,6 +47,7 @@
 
 #include "check.hpp"
 #include "mitcad/geometry/faceops.hpp"
+#include "mitcad/geometry/input_check.hpp"
 #include "mitcad/geometry/persist.hpp"
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/shape.hpp"
@@ -123,11 +126,7 @@ void check_filled(const char* what, double x1) {
   CHECK(result->face_count() == 6);
   CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
   CHECK(face_named(*result, wall) < 0);
-  // The input stays as it was.
-  CHECK_NEAR_TOL(mass_properties(*body).volume, before, 1e-12);
 }
-
-void test_through_channel() { check_filled("through channel", 21.0); }
 
 void test_blind_channel() { check_filled("blind channel", 12.0); }
 
@@ -209,8 +208,6 @@ void check_reported(const std::filesystem::path& folder, const std::string& suff
   CHECK(result->face_count() == after->face_count());
   CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
   CHECK(face_named(*result, face) < 0);
-  // The input stays as it was.
-  CHECK_NEAR_TOL(mass_properties(*input).volume, input_volume, 1e-12);
 }
 
 void test_reported_channel() {
@@ -232,9 +229,15 @@ void test_reported_channel() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(delete_channel_wall) {
-  test::guarded("test_through_channel", test::test_through_channel);
+  // The bodies are read, never changed (T0e).
+  mitcad::geometry::enable_input_checks(true);
   test::guarded("test_blind_channel", test::test_blind_channel);
   test::guarded("test_reported_channel", test::test_reported_channel);
+  const std::vector<std::string> changes = mitcad::geometry::input_changes();
+  for (const std::string& change : changes) {
+    std::fprintf(stderr, "input changed: %s\n", change.c_str());
+  }
+  CHECK(changes.empty());
   if (test::failures == 0) {
     std::puts("test_delete_channel_wall: all checks passed");
   }

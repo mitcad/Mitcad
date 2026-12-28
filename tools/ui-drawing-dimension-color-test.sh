@@ -53,6 +53,8 @@ run_layout() {
   ui_expect_log 'TestDriver: done' "$layout: the template carries the color to a new drawing"
 }
 
-run_layout docked --chrome=docked
+if ui_layout_part docked; then
+  run_layout docked --chrome=docked
+fi
 run_layout floating --chrome=floating
 ui_finish 'UI drawing dimension color'

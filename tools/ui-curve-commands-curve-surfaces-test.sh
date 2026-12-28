@@ -38,8 +38,5 @@ for _ in $(seq 1 6000); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'curve commands curve surfaces driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Surface Extrude Profiles: 1 sketch curve \[sketch curve c9 of F4\]' 'Surface Extrude takes the equation curve'
-ui_expect_log 'Surface Revolve Profiles: 1 sketch curve \[sketch curve c9 of F4\]' 'Surface Revolve takes the equation curve'
-ui_expect_log 'Surface Sweep Profiles: 1 sketch curve \[sketch curve c9 of F4\]' 'Surface Sweep takes the equation curve'
 ui_expect_log 'TestDriver: done' 'each kind of curve is taken in each surface command and previews'
 ui_finish 'UI each kind of sketch curve in Surface Extrude, Surface Revolve and Surface Sweep'

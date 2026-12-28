@@ -26,6 +26,23 @@ use crate::kernel::Kernel;
 use crate::tables::Tables;
 
 impl DocState {
+    /// What each sheet shows of the other sheets' views (mitcad#6961)
+    /// worked out again in the drawings an edit of the design changed, so
+    /// that it holds whatever the edit did to a view (its bodies renumbered,
+    /// its Display State renamed): those that are not the pointers `before`
+    /// has at their places. The others are not looked into.
+    pub(super) fn link_drawing_sheets(&mut self, before: &DocState) {
+        for (i, drawing) in self.drawings.iter_mut().enumerate() {
+            let same = before
+                .drawings
+                .get(i)
+                .is_some_and(|was| SharedDrawing::ptr_eq(was, drawing));
+            if !same {
+                SharedDrawing::change(drawing, Drawing::link_sheets);
+            }
+        }
+    }
+
     /// The drawings' dimensional constraints follow the design's
     /// parameters their expressions use (mitcad#4753): their values worked
     /// out again and their groups solved. Only drawings with constraints
@@ -75,10 +92,55 @@ impl DocState {
     }
 
     /// Whether a drawing reads the parameter `name`, in a drawing sketch's
-    /// driving dimension or a dimensional constraint (mitcad#6738).
+    /// driving dimension, a dimensional constraint (mitcad#6738) or a cut
+    /// sheet's length (mitcad#7222).
     pub(super) fn drawing_reads_parameter(&self, name: &str) -> bool {
         !self.drawing_sketch_parameter_users(name).is_empty()
             || !self.drafting_parameter_users(name).is_empty()
+            || !self.cut_sheet_parameter_users(name).is_empty()
+    }
+
+    /// The cut sheets with a length that reads the parameter `name`, in
+    /// words (mitcad#7222): `the cut sheet CutSheet1`, with its component
+    /// when that is not the design's root.
+    #[doc(hidden)]
+    pub fn cut_sheet_parameter_users(&self, name: &str) -> Vec<String> {
+        self.cut_sheet_users(&|drawing| drawing.cut_sheet_reads_parameter(name))
+    }
+
+    /// The cut sheets with a length that reads the table `table`, or its
+    /// column `column` when given, in the same words.
+    pub(super) fn cut_sheet_table_users(&self, table: &str, column: Option<&str>) -> Vec<String> {
+        self.cut_sheet_users(&|drawing| drawing.cut_sheet_reads_table(table, column))
+    }
+
+    fn cut_sheet_users(&self, reads: &dyn Fn(&Drawing) -> bool) -> Vec<String> {
+        self.drawings
+            .iter()
+            .filter(|drawing| reads(drawing))
+            .map(|drawing| {
+                let name = &drawing.name;
+                match self.component_of_use(drawing.component) {
+                    Some(component) => format!("the cut sheet {name} in {component}"),
+                    None => format!("the cut sheet {name}"),
+                }
+            })
+            .collect()
+    }
+
+    /// The table `table` (`column` None) or its column renamed `new` in the
+    /// cut sheets' lengths; a drawing that does not read it stays shared.
+    pub(super) fn rename_table_in_cut_sheets(
+        &mut self,
+        table: &str,
+        column: Option<&str>,
+        new: &str,
+    ) {
+        for drawing in &mut self.drawings {
+            if drawing.cut_sheet_reads_table(table, column) {
+                SharedDrawing::make_mut(drawing).rename_table_in_cut_sheet(table, column, new);
+            }
+        }
     }
 
     /// The drawings with a dimensional constraint for which `reads` holds,
@@ -234,7 +296,7 @@ impl DocState {
 
     /// Whether a datum label of the model or of a drawing has this letter,
     /// or a frame refers to it.
-    fn datum_letter_used(&self, letter: &str) -> bool {
+    pub(super) fn datum_letter_used(&self, letter: &str) -> bool {
         let named = |list: Vec<String>| list.iter().any(|l| l == letter);
         self.annotations.iter().any(|a| {
             (a.kind == crate::document::MeasureKind::Datum && a.letter.as_deref() == Some(letter))
@@ -284,6 +346,13 @@ impl DocState {
     /// was copied too (the copied drawing, the view's id in it and the
     /// component's copy), for a copy that keeps the links (Save Component
     /// as Design).
+    ///
+    /// The model's and the drawings' datum letters are one set
+    /// (mitcad#718): a copied datum label whose letter is in use here gets
+    /// the next free one, noted in `letters` (old letter to new) beside the
+    /// copied annotations' (mitcad#6935), and every copied frame turns to
+    /// them.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn copy_drawings(
         &mut self,
         source: &DocState,
@@ -292,8 +361,10 @@ impl DocState {
         features: &HashMap<FeatureUid, FeatureUid>,
         parameters: &CopiedParameters,
         origin: &CopySource<'_>,
+        letters: &mut BTreeMap<String, String>,
     ) -> Vec<(DrawingUid, u32, ComponentUid)> {
         let mut linked_views = Vec::new();
+        self.reletter_datums(source, components, letters);
         let same_document = matches!(origin, CopySource::SameDocument);
         let folder = match origin {
             CopySource::Document(folder) => *folder,
@@ -374,7 +445,7 @@ impl DocState {
             // drawing sketches (mitcad#6731) read the copy's parameters and
             // tables.
             parameters.drawing(&mut copy);
-            self.reletter_datums(&mut copy);
+            copy.reletter(letters, true);
             self.drawings.push(copy);
         }
         linked_views
@@ -443,27 +514,32 @@ impl DocState {
         }
     }
 
-    /// Gives a copied drawing's datum labels letters of their own where
-    /// theirs are in use here already (the model's and the drawings' datum
-    /// letters are one set, mitcad#718), and turns the copy's frames that
-    /// refer to them to the new letters.
-    fn reletter_datums(&self, copy: &mut Drawing) {
-        let mut renamed: BTreeMap<String, String> = BTreeMap::new();
-        let mut given: Vec<String> = Vec::new();
-        for letter in copy.datum_letters() {
+    /// The letters of their own that the datum labels in `source`'s drawings
+    /// of the copied `components` get where theirs are in use here, added
+    /// to `letters` ([`DocState::copy_drawings`]).
+    fn reletter_datums(
+        &self,
+        source: &DocState,
+        components: &BTreeMap<ComponentUid, ComponentUid>,
+        letters: &mut BTreeMap<String, String>,
+    ) {
+        let coming: Vec<String> = source
+            .drawings
+            .iter()
+            .filter(|d| components.contains_key(&d.component))
+            .flat_map(|d| d.datum_letters())
+            .collect();
+        // Free here, and not one that comes along or was given.
+        let mut taken = coming.clone();
+        for letter in coming {
             if !self.datum_letter_used(&letter) {
-                given.push(letter);
                 continue;
             }
-            // Free here and not one the copy keeps or was given.
-            let mut taken = copy.datum_letters();
-            taken.extend(given.iter().cloned());
             if let Ok(new) = self.next_datum_letter(&taken) {
-                given.push(new.clone());
-                renamed.insert(letter, new);
+                taken.push(new.clone());
+                letters.insert(letter, new);
             }
         }
-        copy.reletter(&renamed, true);
     }
 
     /// The drawings (but `except`) whose frames refer to a relettered
@@ -611,6 +687,10 @@ impl<K: Kernel> Document<K> {
         // A sheet's items of an older form into its paper space, a model
         // space viewport's scale into its subject (mitcad#4734).
         drawing.upgrade_drafting().map_err(invalid)?;
+        // The details of its model space views stay on what they enlarge
+        // when a view's window or the drafting's unit changes
+        // (mitcad#6960).
+        drawing.hold_model_space_details(old);
         // Sketched local sections follow their edited drawn lines
         // (mitcad#3614).
         drawing.relink_local_sections(Some(old)).map_err(invalid)?;
@@ -701,6 +781,8 @@ impl<K: Kernel> Document<K> {
         changed.name = changed.name.trim().to_owned();
         // Pasted model space views numbered (mitcad#6105).
         changed.number_model_space_views();
+        // Views on other sheets than their parents (mitcad#6961).
+        changed.link_sheets();
         changed.relink_local_sections(Some(old)).map_err(invalid)?;
         changed.reletter(renamed, false);
         self.check_drawing_name(&changed, Some(uid))?;
@@ -854,6 +936,7 @@ impl<K: Kernel> Document<K> {
                     view.scope = Some(scope.clone());
                 }
             }
+            drawing.link_sheets();
             let name = if drawing.component.is_root() {
                 drawing.name.clone()
             } else {
@@ -884,14 +967,6 @@ impl<K: Kernel> Document<K> {
     }
 }
 
-/// The views a view's deletion takes with it: itself and those that come
-/// from it.
-pub fn deleted_views(sheet: &crate::drawing::def::DrawingSheet, id: u32) -> Vec<u32> {
-    let mut out = vec![id];
-    out.extend(sheet.dependents(id));
-    out
-}
-
 #[cfg(test)]
 mod tests {
     //! The undo, redo and Recompute All paths compare the drawings by
@@ -911,6 +986,7 @@ mod tests {
             exported: 0,
             defaults: Default::default(),
             cut_sheet: None,
+            instructions: None,
             drafting: Default::default(),
         }
     }

@@ -64,6 +64,24 @@ runs near the balls' centres and its normal planes turn with the ball. The
 cubic is taken only where it folds less than 0.5 itself. The blend is still
 the rolling ball: the guide only says which ball each section is.
 
+Since patch 6441 (mitcad#6441) the spine must also fold at the balls
+themselves, M taken at each point of the spine's edges from the ball that
+touches the tangent planes of the edge's two faces there. The straight way
+between the end balls stands for the balls across one turn (1.46 at the
+balls against 1.49 between the ends on the synthetic wall at radius 1, 2.19
+and 2.77 both ways at 1.5 and 1.9), not round a lug or a notch between two
+pieces on one line: there it read 1.5 to 2.1 for 0.05 to 0.3, and the cubic
+ran straight across the lug.
+
+A closed rim has no pieces before and after its walk. Since patch 6599
+(mitcad#6599) one that folds so between the same two faces all round is
+walked along the balls' centres as well: the ball is rolled once round the
+rim, and the closed curve of its centres is the guide
+([its section](opencascade-patch-tests.md#6599)). Since patch 6748
+(mitcad#6748) also where a side of the rim is more than one face, the faces
+meeting tangentially, and along an open rim that no analytic piece begins or
+ends ([its section](opencascade-patch-tests.md#6748)).
+
 On the stored body before the item, the fourteen edges (both chains): the
 result valid and closed; along both chains the result lies on the stored
 body within 0.001 mm and the stored body on it within 0.0046 mm (the stored
@@ -82,9 +100,5 @@ guides are replaced.
 - 1440: mitcad#1396, `geometry.fillet_acute_turn`
   (`geometry/tests/test_fillet_acute_turn.cpp`):
   `test_rounding_round_the_foot` (the synthetic plate, rail and end wall at
-  radii 1, 1.5 and 1.9: valid, closed, the walked face on the ball) and,
-  with `MITCAD_GEOMETRY_CASES`, `test_reported_body` (the case
-  `acute-concave-turn`: the stored body before the item rounded along both
-  chains, on the stored body after it and back within 0.01 mm). Without the
-  patch each rounding fails: one faulty contour at each radius, both chains
-  on the stored body.
+  radii 1, 1.5 and 1.9: valid, closed, the walked face on the ball). Without
+  the patch each rounding fails: one faulty contour at each radius.

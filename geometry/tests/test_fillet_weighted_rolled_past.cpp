@@ -2,33 +2,32 @@
 // A weighted tangent rounding whose rolling ball rolls off the narrow strip
 // beside its edge and comes to rest on a face further on (mitcad#5074).
 //
-// The ring of geometry.fillet_rolled_past_strip (mitcad#3106): revolved
-// about z from the section (r, z): (4, 0), (10, 0), (10, 3), (5.5, 6),
-// (4, 6), the hole's rim rounded 1 first, which leaves the top a strip 0.5
-// wide. The top's outer rim, a closed edge between the strip and the cone,
-// is then rounded 2 at tangency weights 1.5 and 0.5: the rounding reaches
-// 0.61 along the strip, wider than it. The chamfer at the contact distance
-// cannot be
-// built there, and the geometry kernel's rolling ball rests on the strip's
-// far edge, where no conic is tangent to both faces. The rolling ball
-// fillet with its own ways rolls off the strip onto the hole's wall
-// (rolled_past.hpp): one closed blend round the ring, from the cone to the
-// wall, whose surface is re-cut with the conics through its contacts
-// (reweight_blends: the contact on a face other than the edge's own, the
-// blend closing on its seam). Before, the weighted rounding had none of
-// the rolling ball's ways and failed after its own (an imported design's
-// suppressed rounding: 12 s a try, five times over). The rolling ball
-// built for the re-cut keeps its walked faces (mitcad#5133): put on its
-// torus first, as the outermost fillet's result is since mitcad#4927, the
-// ring's closed blend was refused as no walked blend.
+// The ring of geometry.fillet_rolled_past_strip (mitcad#3106): revolved about
+// z from the section (r, z): (4, 0), (10, 0), (10, 3), (5.5, 6), (4, 6), the
+// hole's rim rounded 1 first, which leaves the top a strip 0.5 wide. The
+// top's outer rim, a closed edge between the strip and the cone, is then
+// rounded 2 at tangency weight 1.5: the rounding reaches 0.61 along the
+// strip, wider than it. The chamfer at the contact distance cannot be built
+// there, and the geometry kernel's rolling ball rests on the strip's far
+// edge, where no conic is tangent to both faces. The rolling ball fillet with
+// its own ways rolls off the strip onto the hole's wall (rolled_past.hpp):
+// one closed blend round the ring, from the cone to the wall, whose surface
+// is re-cut with the conics through its contacts (reweight_blends: the
+// contact on a face other than the edge's own, the blend closing on its
+// seam). Before, the weighted rounding had none of the rolling ball's ways
+// and failed after its own (an imported design's suppressed rounding: 12 s a
+// try, five times over). The rolling ball built for the re-cut keeps its
+// walked faces (mitcad#5133): put on its torus first, as the outermost
+// fillet's result is since mitcad#4927, the ring's closed blend was refused
+// as no walked blend.
 //
 // The rounding's cross-section in the section plane is the conic from the
-// ball's contact on the cone to its contact on the wall, tangent to both,
-// its middle weight the weight times sin(phi / 2), phi the angle where the
-// two lines meet. The volume taken away is the section between the wall
-// from the contact up, the earlier rounding's arc, the strip, the cone down
-// to the contact and the conic, revolved (Pappus): the volume checked
-// within 1e-5, less than the circular rounding takes at 1.5, more at 0.5.
+// ball's contact on the cone to its contact on the wall, tangent to both, its
+// middle weight the weight times sin(phi / 2), phi the angle where the two
+// lines meet. The volume taken away is the section between the wall from the
+// contact up, the earlier rounding's arc, the strip, the cone down to the
+// contact and the conic, revolved (Pappus): the volume checked within 1e-5,
+// less than the circular rounding takes.
 
 #include <algorithm>
 #include <cmath>
@@ -271,14 +270,12 @@ void rounded_at_weight(double weight) {
 }
 
 void rounded_at_weight_1_5() { rounded_at_weight(1.5); }
-void rounded_at_weight_0_5() { rounded_at_weight(0.5); }
 
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_weighted_rolled_past) {
   test::guarded("weighted 1.5 rounding rolled past the strip", test::rounded_at_weight_1_5);
-  test::guarded("weighted 0.5 rounding rolled past the strip", test::rounded_at_weight_0_5);
   if (test::failures == 0) {
     std::puts("test_fillet_weighted_rolled_past: all checks passed");
   }

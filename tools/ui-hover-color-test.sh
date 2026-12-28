@@ -4,7 +4,7 @@
 # check-all sources: app/view/ViewController.cpp app/MainWindow.cpp app/MainWindowSelection.cpp app/framework/Theme.cpp
 # check-all sources: app/sketch/SketchOverlay.cpp app/sketch/SketchOverlay.hpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/hover-color.mitcad-ui tools/ui-scripts/selection-look.json
-# Preferences › Display › Hover color (mitcad#3270, GitHub
+# Preferences › Appearance › Hover color (mitcad#3270, GitHub
 # mitcad/Mitcad#1100) through the real UI, the input script
 # tools/ui-scripts/hover-color.mitcad-ui (also run by
 # tools/ui-macos-hover-color-test.sh) on a design that mitcad-cli makes
@@ -30,7 +30,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # One folder of its own under build/, written again by each run.
-work=$root/build/ui-hover-color
+work=$root/build/ui-hover-color${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
 ui_clear_design_locks "$work"
@@ -65,5 +65,7 @@ run_layout() {
 
 ui_start_display
 run_layout floating '#e040e0' '#20c040'
-run_layout docked '#20c040' '#c06000'
+if ui_layout_part docked; then
+  run_layout docked '#20c040' '#c06000'
+fi
 ui_finish 'UI hover color'

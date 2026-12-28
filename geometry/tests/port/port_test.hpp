@@ -51,6 +51,20 @@ struct Registrar {
   Registrar(const char* part, const char* name, void (*run)()) { registry().push_back({part, name, run}); }
 };
 
+// How many tests called skipped(). When every test run did, the executable
+// returns 77 and the ctest counts as skipped, not as passed.
+inline int& skipped_tests() {
+  static int count = 0;
+  return count;
+}
+
+// Called once by a test that cannot run here (its reported file is not on the
+// machine), before it returns; prints the reason.
+inline void skipped(const char* reason) {
+  std::printf("skipped: %s\n", reason);
+  ++skipped_tests();
+}
+
 // The volume, integrated to a relative error of 1e-9.
 inline double volume_of(const TopoDS_Shape& shape) {
   GProp_GProps props;

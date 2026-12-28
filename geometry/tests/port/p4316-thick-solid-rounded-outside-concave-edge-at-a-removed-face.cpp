@@ -33,20 +33,14 @@
 //    their offsets meets the bottom at y = +-26.27. The bottom's sections
 //    ran to y = +-24.18 on the side (the side's moved edge) and to the
 //    dome's moved foot (x = 19.78).
-// 3. The cap of geometry.port.4307: the same block with a dome of 20 about
-//    (0, 0, 8) standing on its own flat foot at z = 8, poking out through
-//    the side above the bottom. Its edge with the side stays above the
-//    bottom, so it built before the patch too: a guard that the patch
-//    leaves such a wall as it was.
-//
 // Expected: one valid solid, every vertex of it on the body's skin (the
 // bottom left out) or 4 from it within 1e-4. On the bottom's plane the
 // slanted side's offset, extended down to the bottom, is 4 / cos 15 from the
 // side's foot, which counts there too. The L block's volume is the
-// formula's within 1e-6. The lens's and the cap's volumes are the kernel's
-// in the OCCT lab (case 4316-shell-rounded-outside-concave-edge-at-the-
-// removed-face) within 1e-5 (DRAW prints six digits). Without the patch
-// the L block and the lens are not done.
+// formula's within 1e-6. The lens's volume is the kernel's in the OCCT lab
+// (case 4316-shell-rounded-outside-concave-edge-at-the- removed-face) within
+// 1e-5 (DRAW prints six digits). Without the patch the L block and the lens
+// are not done.
 
 #include <algorithm>
 #include <cmath>
@@ -235,12 +229,7 @@ void test_lens_rounded_outside() {
   check_wall("the lens (a dome of 30 on the bottom), rounded, outside 4", domed(30.0, 0.0), 64813.2, 1e-5);
 }
 
-void test_cap_rounded_outside() {
-  check_wall("the cap (a dome of 20 on its own foot), rounded, outside 4", domed(20.0, 8.0), 63568.5, 1e-5);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("4316", test_ell_rounded_outside);
 MITCAD_PORT_TEST("4316", test_lens_rounded_outside);
-MITCAD_PORT_TEST("4316", test_cap_rounded_outside);

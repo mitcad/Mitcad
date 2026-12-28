@@ -949,21 +949,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_r2000_file_shows_its_layers_line_weights() {
-        // mitcad#5403: the layers carry their weights (group 370) and
-        // the header turns line weight display on, so the weights show
-        // when the file is opened; R12 has neither.
-        let mut drawing = Drawing::default();
-        let mut layer = Layer::new("VISIBLE");
-        layer.lineweight = Some(35);
-        drawing.layers.push(layer);
+    fn an_r2000_file_turns_line_weight_display_on() {
+        // mitcad#5403: the header turns line weight display on, so the
+        // layers' weights (group 370, tests/files/write.rs) show when the
+        // file is opened; R12 has neither.
+        let drawing = Drawing::default();
         let r2000 = write_string(&drawing, &WriteOptions::default()).unwrap();
         let lines: Vec<&str> = r2000.lines().map(str::trim).collect();
         let at = lines.iter().position(|l| *l == "$LWDISPLAY").unwrap();
         assert_eq!(&lines[at + 1..at + 3], ["290", "1"]);
-        let at = lines.iter().position(|l| *l == "VISIBLE").unwrap();
-        let weight = lines[at..].iter().position(|l| *l == "370").unwrap();
-        assert_eq!(lines[at + weight + 1], "35");
         let r12 = write_string(
             &drawing,
             &WriteOptions {
@@ -992,10 +986,18 @@ mod tests {
             TAU,
             0.01,
         );
-        assert!(points.len() >= 8);
         for p in &points {
             let value = (p.x / 10.0).powi(2) + (p.y / 5.0).powi(2);
-            assert!((value - 1.0).abs() < 1e-9);
+            assert!((value - 1.0).abs() < 1e-6);
+        }
+        // The curve between two points is within the tolerance of their
+        // chord (the last one closes the polyline).
+        let n = points.len();
+        for i in 0..n {
+            let t = TAU * (i as f64 + 0.5) / n as f64;
+            let curve = Point2::new(10.0 * t.cos(), 5.0 * t.sin());
+            let off = segment_distance(curve, points[i], points[(i + 1) % n]);
+            assert!(off <= 0.01 + 1e-6, "chord {i} of {n}: {off} off");
         }
     }
 

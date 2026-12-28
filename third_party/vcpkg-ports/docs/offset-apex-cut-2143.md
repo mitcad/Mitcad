@@ -60,8 +60,7 @@ error".
 
 ## Reports and tests
 
-- `geometry.y_tube_crotch` (`test_shell_after_rounding_6`,
-  `test_shell_after_rounding_50`) and `cli.y_tube_crotch_reported`: the
+- `geometry.y_tube_crotch` (`test_shell_after_rounding_6`) and `cli.y_tube_crotch_reported`: the
   shell after the rounding: one valid solid, the wall 2 mm thick by points
   in the trunk, both arms and under the rounding, the ends open, the
   largest tolerance within 0.01 mm (measured 0.0023 after 6, 0.0013 after

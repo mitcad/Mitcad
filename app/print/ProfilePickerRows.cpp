@@ -187,6 +187,7 @@ QVector<ProfilePickerRow> profilePickerRows(const QVector<LibraryItem>& items, c
     row.key = item.key();
     row.name = item.name;
     row.source = profileSource(item);
+    row.changed = !item.changes.isEmpty();
     const QString bare = bareName(item);
     if (ownItems && item.place == QStringLiteral("mitcad") && !item.hidden) {
       // By its whole name, a printer's with its nozzle.

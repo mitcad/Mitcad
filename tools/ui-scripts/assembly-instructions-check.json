@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Saved by the UI after assembly-instructions.mitcad-ui (mitcad#7285): the step's note, the base view's one step and the two drawings of instructions, the first with the step added after it was made (two steps per page), the second with a page per step and no parts page."},
+  {"expect": {"query": {"query": "explode_views"},
+    "result": [{"name": "Explode1", "steps": [{}, {}, {}, {"note": "Turn the lid until it clicks.", "instruction": 1}]}]}},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1"},
+    "result": {"sheets": [{"views": [{"id": 1, "explode": "Explode1", "explode_step": 1}]}]}}},
+  {"expect": {"query": {"query": "drawing", "drawing": "D2"},
+    "result": {"sheets": [{"page": {"kind": "cover"}}, {"page": {"kind": "parts"}}, {"page": {"kind": "steps"}},
+                          {"page": {"kind": "steps"}}]}}},
+  {"expect": {"query": {"query": "drawing", "drawing": "D3"},
+    "result": {"sheets": [{"page": {"kind": "cover"}}, {"page": {"kind": "steps"}}, {"page": {"kind": "steps"}},
+                          {"page": {"kind": "steps"}}, {"page": {"kind": "steps"}}]}}}
+]

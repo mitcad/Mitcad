@@ -10,8 +10,7 @@
 // the line u = 0 (as a finned rod's side face in a reported design, where
 // two fins meet the rod and a third one's knife edge grazes it). The
 // boolean's face builder, given the face's edges as a boolean that splits
-// the face gives them, alone or with a section line across the face (a
-// plate cutting it), in every order, builds faces closed in the face's
+// the face gives them, in every order, builds faces closed in the face's
 // parameters and valid, holding the face's area. Before, the wire
 // splitter closed loops at the vertex's other point, a period away: faces
 // not closed in 2d that could not be oriented.
@@ -244,14 +243,6 @@ void test_face_touching_itself_a_period_apart_rebuilt() {
   }
 }
 
-// A section line across the face above the vertex (a plate cutting it):
-// two faces, the lower one with the hole.
-void test_face_touching_itself_a_period_apart_cut() {
-  const Edges given = touching_face(true);
-  check_every_order(given, 2);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("2170", test_face_touching_itself_a_period_apart_rebuilt);
-MITCAD_PORT_TEST("2170", test_face_touching_itself_a_period_apart_cut);

@@ -752,7 +752,7 @@ fn a_message_names_the_design_s_length_unit_when_it_is_not_millimetres() {
     assert!(context("ft").contains("(1 ft = 304.8 mm)"));
     // A unit without a known size still says what the numbers are.
     let other = context("furlong");
-    assert!(other.contains("millimetres in every design"), "{other}");
+    assert!(other.contains("millimeters in every design"), "{other}");
     assert!(!other.contains("(1 furlong"), "{other}");
 }
 

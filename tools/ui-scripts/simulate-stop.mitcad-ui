@@ -1,0 +1,171 @@
+# SPDX-License-Identifier: MIT
+# Stopping a solve where the user sees it (mitcad#6426,
+# app/command-notes/simulate-stop.md), the input script of
+# tools/ui-simulate-stop-test.sh, tools/ui-windows-simulate-stop-test.ps1 and
+# tools/ui-macos-simulate-stop-test.sh, run in both layouts on
+# tools/ui-scripts/simulate-stop.json (a bar with the studies Airflow1 and
+# Static1). No solve is waited for to its end:
+#
+#   1. a double-click on Solve starts the airflow and does not stop it; the
+#      button is Cancel meanwhile, the Browser row says the study is solved,
+#      on the Static tab Solve is off and names it, and Cancel beside the
+#      progress stops it from the Design workspace;
+#   2. a new solve, whose Cancel Solve stays on while a panel is open, stopped
+#      by Cancel Solve in the study's Browser menu;
+#   3. a new solve, stopped by a double-click on the button itself, which is
+#      Solve again after it, as wide as it was as Cancel, and whose second
+#      click starts no new solve;
+#   4. the airflow deleted while it is solved and made again under its name
+#      (mitcad#7414): the solve is the deleted study's, named so, the new one
+#      shows nothing of it and has no Cancel Solve; with Undo it is the
+#      study's again; it ends as the deleted one's;
+#   5. the static study, canceled as soon as its stage of meshing is told;
+#   6. a solve left running as the app ends, which stops it.
+expect-ever 'View area' 30
+window-resize 1560 900
+wait-idle
+set-setting simulate/gpu false
+# Only the studies' rows open, so that they are in sight in a small Browser.
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$' 10
+wait-log '^Browser Root/Simulation Studies/Airflow1 at ' 30
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+ribbon-tab SIMULATE_AIRFLOW
+wait-idle
+expect-ever '^Ribbon tab shown: SIMULATE_AIRFLOW$' 30
+expect-command-enabled simulate.solve true
+expect-command-enabled simulate.cancel false
+
+# 1. The double-click, then Cancel beside the progress in another workspace.
+mark
+dblclick-logged '^Ribbon button simulate[.]solve at '
+wait-log '^Simulation solve Airflow1 started$' 60
+wait-log '^Ribbon button simulate[.]solve shows simulate[.]cancel: Cancel, [0-9]+ px$' 30
+wait-log '^Ribbon button simulate[.]solve held back a click [0-9]+ ms after it showed simulate[.]cancel$' 30
+wait-log '^Browser study working: Airflow1 is being solved$' 30
+expect-command-enabled simulate.cancel true
+expect-command-tooltip simulate.cancel '^Cancel Solve'
+wait-log '^Message band action Cancel at ' 30
+mark
+ribbon-tab SIMULATE_STATIC
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+expect-command-enabled simulate.solve false
+expect-command-tooltip simulate.solve ': Airflow1 is being solved$'
+expect-no-log '^Simulation solve Airflow1 (cancelling|stopped)'
+workspace DESIGN
+wait-idle
+# By its word, not at its place: the progress text, new four times a second,
+# moves it.
+button '^Cancel$'
+wait-log '^Simulation work canceling: Canceling Airflow1' 30
+expect-command-enabled simulate.cancel false
+# An airflow the wind has passed keeps what it has; one stopped before nothing.
+wait-log '^Status [a-z]+: (Airflow1: the drag is |Solving Airflow1 was canceled: nothing of )' 30
+wait-log '^Browser study working: none$' 30
+wait-idle
+
+# 2. The Browser's menu, on a new solve.
+mark
+workspace SIMULATE
+wait-idle
+ribbon-tab SIMULATE_AIRFLOW
+wait-idle
+mark
+click-logged '^Ribbon button simulate[.]solve at '
+wait-log '^Simulation solve Airflow1 started$' 60
+wait-log '^Browser study working: Airflow1 is being solved$' 30
+command simulate.new_study
+wait-log '^Command New Study started'
+expect-command-enabled simulate.cancel true
+key Escape
+wait-log '^Command New Study cancelled$'
+context-menu-logged '^Browser Root/Simulation Studies/Airflow1 at ' 'Cancel Solve'
+wait-log '^Simulation work canceling: Canceling Airflow1' 30
+wait-log '^Browser study working: none$' 30
+wait-idle
+
+# 3. The button itself. The flow so far comes a second after the start, past
+# the double-click's time in which the button holds a click back.
+mark
+click-logged '^Ribbon button simulate[.]solve at '
+wait-log '^Simulation solve Airflow1 started$' 60
+capture width '^Ribbon button simulate[.]solve shows simulate[.]cancel: Cancel, ([0-9]+) px$'
+wait-log '^Simulation airflow so far of Airflow1: travel [0-9.]+$' 60
+mark
+dblclick-logged '^Ribbon button simulate[.]solve at '
+wait-log '^Simulation work canceling: Canceling Airflow1' 30
+wait-log '^Ribbon button simulate[.]solve held back a click [0-9]+ ms after it showed simulate[.](cancel|solve)$' 30
+wait-log '^Ribbon button simulate[.]solve shows simulate[.]solve: Solve, ${width} px$' 30
+wait-log '^Status [a-z]+: (Airflow1: the drag is |Solving Airflow1 was canceled: nothing of )' 30
+wait-idle
+expect-command-enabled simulate.solve true
+expect-no-log '^Simulation solve Airflow1 started$'
+
+# 4. Deleted while it is solved, and made again under its name.
+mark
+click-logged '^Ribbon button simulate[.]solve at '
+wait-log '^Simulation solve Airflow1 started$' 60
+mark
+context-menu-logged '^Browser Root/Simulation Studies/Airflow1 at ' 'Delete'
+wait-log '^Simulation work of Airflow1: its study is deleted$' 30
+wait-log '^Browser study working: none$' 30
+wait-idle
+mark
+model-command '{"cmd":"add_simulation_study","kind":"airflow","name":"Airflow1","bodies":["F1.b0"],"airflow":{"direction":[1,0,0],"speed":1,"cell_size":0.8,"fluid":{"density":1.2,"viscosity":0.00025}}}'
+wait-log '^Simulation results follow Airflow1: none$' 30
+expect-command-enabled simulate.solve false
+expect-command-tooltip simulate.solve ': Airflow1 [(]deleted[)] is being solved$'
+expect-command-enabled simulate.airflow_results false
+mark
+command edit.undo
+wait-idle
+command edit.undo
+wait-log '^Simulation work of Airflow1: its study is there$' 30
+wait-log '^Browser study working: Airflow1 is being solved$' 30
+command edit.redo
+wait-log '^Simulation work of Airflow1: its study is deleted$' 30
+wait-idle
+mark
+command edit.redo
+wait-log '^Browser Root/Simulation Studies/Airflow1 at ' 30
+command simulate.cancel
+wait-log '^Simulation work canceling: Canceling Airflow1 [(]deleted[)]' 30
+wait-log '^Simulation solve Airflow1 ended after its study was deleted: ' 30
+wait-idle
+expect-command-enabled simulate.solve true
+expect-command-enabled simulate.airflow_results false
+expect-no-log '^Simulation results shown: Airflow1|^Simulation airflow so far of Airflow1'
+
+# 5. The static study, canceled at the stage's own word: nothing here asks
+# how long the meshing takes, and its button is Cancel like the airflow's.
+mark
+ribbon-tab SIMULATE_STATIC
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+mark
+click-logged '^Ribbon button simulate[.]solve at '
+wait-log '^Simulation solve Static1 progress: mesh$' 60
+command simulate.cancel
+wait-log '^Simulation work canceling: Canceling Static1' 30
+wait-log '^Simulation solve Static1 stopped: .*cancell?ed$' 30
+wait-log '^Status info: Solving Static1 was canceled: nothing of it is kept[.]$' 30
+wait-log '^Browser study working: Static1 is being solved$' 30
+wait-log '^Ribbon button simulate[.]solve shows simulate[.]cancel: Cancel, [0-9]+ px$' 30
+wait-log '^Ribbon button simulate[.]solve shows simulate[.]solve: Solve, [0-9]+ px$' 30
+wait-idle
+
+# 6. Left running: the app that ends stops it (read by the test itself).
+mark
+click-logged '^Ribbon button simulate[.]solve at '
+wait-log '^Simulation solve Static1 started$' 60
+expect-never 'TestDriver: FAIL|Simulation solve [^ ]+ refused|Simulation airflow so far not read'

@@ -353,6 +353,41 @@ fn a_dimension_of_what_is_drawn_snaps_as_it_is_dragged() {
     assert_eq!(answer["snapped"], true, "{answer}");
     assert!(near(answer["grid"].as_f64().unwrap(), 5.0), "{answer}");
     assert!(answer.get("spacing").is_none(), "{answer}");
+
+    // Center Dimension Text on too (mitcad#7441): its text in the middle,
+    // dragged, and placed aside and centered.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing", "drawing": "D1", "center_dimension_text": true}),
+    );
+    let id = drag["annotation"].as_u64().unwrap();
+    let mut aside = drag.clone();
+    aside["move"] = json!([3, 2.5]);
+    let answer = query(
+        &doc,
+        json!({"query": "drawing_snap", "command": aside, "free": false}),
+    );
+    assert!(answer["text_offset"].is_null(), "{answer}");
+    let line = answer["line_offset"].as_f64().unwrap();
+    aside["move"] = answer["move"].clone();
+    aside["on_grid"] = json!(true);
+    command(&mut doc, aside);
+    let made = entry(&doc, id);
+    assert!(made["text_offset"].is_null(), "{made}");
+    assert!(near(made["line_offset"].as_f64().unwrap(), line), "{made}");
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
+               "line_offset": line + 1.2, "text_offset": [4, 0]}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
+               "center_text": true}),
+    );
+    let made = entry(&doc, id);
+    assert!(made["text_offset"].is_null(), "{made}");
+    assert!(near(made["line_offset"].as_f64().unwrap(), line), "{made}");
 }
 
 #[test]

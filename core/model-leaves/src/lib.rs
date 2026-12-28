@@ -15,10 +15,14 @@ pub mod assembly_path;
 mod assembly_path_tests;
 pub mod curvature_comb;
 pub mod dressup_record;
+pub mod european_materials;
 pub mod length_text;
+/// Manufacturing Check's geometry (mitcad#7292).
+pub mod manufacturing;
 pub mod material;
 pub mod material_dataset;
 pub mod material_exchange;
+pub mod material_machining;
 pub mod material_rubber;
 pub mod material_units;
 #[cfg(test)]
@@ -26,6 +30,7 @@ mod material_values_tests;
 pub mod measure_axes;
 pub mod mesh_tools;
 pub mod order_list;
+pub mod overlap_extent;
 pub mod parameter_forms;
 pub mod parameter_groups;
 pub mod parameters_csv;
@@ -104,3 +109,8 @@ pub mod print_files;
 pub mod sheet;
 #[cfg(test)]
 pub(crate) use mitcad_model_testkit as testing;
+// Two bodies over a motion: where they collide and how close they come
+// (mitcad#7238).
+pub mod motion_search;
+#[cfg(test)]
+mod motion_search_tests;

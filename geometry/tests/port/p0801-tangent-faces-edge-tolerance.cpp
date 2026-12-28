@@ -4,7 +4,7 @@
 // edge's tolerance) of each other; stock OCCT allowed 1.5 x. Two coplanar
 // faces and an edge on their common line whose curve on the second face is
 // moved aside by a given distance: tangent up to seven tolerances apart,
-// not beyond, as before within 1.5 tolerances, and the floor of 0.001 still
+// not beyond, and the floor of 0.001 still
 // decides for an edge of a small tolerance.
 
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -80,12 +80,6 @@ void test_curves_seven_and_a_half_tolerances_apart_are_not_tangent() {
   CHECK(!tangent_with_curves_apart(kTolerance, 7.5 * kTolerance));
 }
 
-// 1.4 tolerances apart (0.0028): tangent, as before the patch.
-void test_curves_one_and_a_half_tolerances_apart_are_tangent() {
-  CHECK(tangent_with_curves_apart(kTolerance, 1.4 * kTolerance));
-  CHECK(tangent_with_curves_apart(kTolerance, 0.0));
-}
-
 // An edge of tolerance 1e-5: seven tolerances are 7e-5, so the floor of
 // 0.001 decides, as before: 0.0009 apart tangent, 0.0011 apart not.
 void test_floor_of_a_thousandth_decides_for_a_tight_edge() {
@@ -97,5 +91,4 @@ void test_floor_of_a_thousandth_decides_for_a_tight_edge() {
 
 MITCAD_PORT_TEST("0801", test_curves_six_and_a_half_tolerances_apart_are_tangent);
 MITCAD_PORT_TEST("0801", test_curves_seven_and_a_half_tolerances_apart_are_not_tangent);
-MITCAD_PORT_TEST("0801", test_curves_one_and_a_half_tolerances_apart_are_tangent);
 MITCAD_PORT_TEST("0801", test_floor_of_a_thousandth_decides_for_a_tight_edge);

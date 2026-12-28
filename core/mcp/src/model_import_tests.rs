@@ -73,7 +73,14 @@ fn model_import_is_in_both_catalogues_with_its_schema() {
         assert_eq!(
             fields,
             [
-                "data", "document", "filename", "name", "path", "unit_mm", "wrap"
+                "annotations",
+                "data",
+                "document",
+                "filename",
+                "name",
+                "path",
+                "unit_mm",
+                "wrap"
             ]
         );
         assert_eq!(schema["required"], required, "{import}");
@@ -173,6 +180,7 @@ fn a_par_psm_or_asm_file_comes_in_with_its_own_command() {
             ("name", json!("Plate")),
             ("unit_mm", json!(25.4)),
             ("wrap", json!(true)),
+            ("annotations", json!(false)),
         ] {
             let mut call = json!({"path": name});
             call[field] = value;
@@ -403,4 +411,14 @@ fn a_path_is_left_to_the_application_with_the_formats() {
     assert!(refused.contains("'..'"), "{refused}");
     let refused = live_plan(&json!({"data": "not base64!", "filename": "a.stl"})).unwrap_err();
     assert!(refused.contains("base64"), "{refused}");
+}
+
+/// A STEP file's annotations stay out when asked (mitcad#7236).
+#[test]
+fn a_step_files_annotations_are_passed_on() {
+    let arguments = json!({"path": "part.step", "annotations": false});
+    assert_eq!(
+        import_command("part.step", &arguments),
+        json!({"cmd": "import_file", "path": "part.step", "annotations": false})
+    );
 }

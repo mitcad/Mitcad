@@ -1361,13 +1361,13 @@ pub(super) fn convert<K: Kernel>(
         format!(
             "the body is not a sheet of even thickness across its formed bends: the sheet of its \
              flat faces and bends has a volume of {sheet:.3} mm³, the body {body:.3} mm³ (or \
-             their centres of mass differ); faces or walls that are not normal to the sheet keep \
+             their centers of mass differ); faces or walls that are not normal to the sheet keep \
              it from converting"
         ),
         format!(
             "the body is not a sheet of even thickness behind face {} across its formed bends: \
              the sheet of its flat faces and bends has a volume of {sheet:.3} mm³, the body \
-             {body:.3} mm³ (or their centres of mass differ)",
+             {body:.3} mm³ (or their centers of mass differ)",
             d.face
         ),
     ))

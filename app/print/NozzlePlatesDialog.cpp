@@ -19,6 +19,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "NozzleAssignments.hpp"
 #include "PrintItemsHost.hpp"
@@ -142,7 +143,7 @@ void NozzlePlatesDialog::askAfterImport(PrintItemsHost& host, const QJsonObject&
                  .value(QStringLiteral("plates"))
                  .toArray();
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Nozzle plates: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("Nozzle plates: %1").arg(logname::text(QString::fromUtf8(e.what())));
     return;
   }
   NozzlePlatesDialog dialog(host, choose, plates, parent);

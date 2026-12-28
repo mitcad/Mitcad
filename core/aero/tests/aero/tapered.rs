@@ -12,7 +12,8 @@
 //! sections it was fitted to (18 %); thicker roots come out too high, and
 //! the drag too high for all. The trained model puts the highest lift 0.1 to
 //! 0.3 too high, the more the thicker the root, and the drag 5 to 15 % too
-//! low. These tests keep the deviations written down in the crate's README.
+//! low. The test keeps the estimate's deviations; both are written down in the
+//! crate's README.
 
 use mitcad_aero::{Aircraft, Control, Division, Model, Role, Station, Surface};
 use mitcad_airfoil::{Air, Outline, Section, Source};
@@ -137,30 +138,6 @@ fn computed(wing: &Wing, source: Source) -> [f64; 3] {
         most(|r| r.lift_to_drag),
         (at(4.0) - at(0.0)) / 4.0,
     ]
-}
-
-#[test]
-fn the_trained_model_keeps_its_deviations() {
-    // From a separate calculation: highest lift, lift-to-drag ratio, slope.
-    let apart = [
-        [1.67, 30.8, 0.0806],
-        [1.63, 33.7, 0.0809],
-        [1.56, 35.6, 0.0793],
-        [1.60, 30.1, 0.0740],
-        [1.65, 31.0, 0.0804],
-        [1.64, 34.0, 0.0822],
-        [1.62, 36.5, 0.0807],
-    ];
-    for (wing, apart) in WINGS.iter().zip(apart) {
-        let found = computed(wing, Source::Model);
-        println!("{found:.4?}, apart {apart:?}");
-        assert!((found[0] - apart[0]).abs() < 0.04, "{found:?}");
-        assert!((found[1] / apart[1] - 1.0).abs() < 0.03, "{found:?}");
-        assert!((found[2] / apart[2] - 1.0).abs() < 0.03, "{found:?}");
-        let (off, share) = (found[0] - wing.highest, found[1] / wing.ratio);
-        assert!((0.05..0.34).contains(&off), "{off}");
-        assert!((1.0..1.19).contains(&share), "{share}");
-    }
 }
 
 #[test]

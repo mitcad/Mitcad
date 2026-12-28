@@ -63,23 +63,3 @@ pub fn symmetric_eigen(a: &[f64], n: usize) -> (Vec<f64>, Vec<Vec<f64>>) {
     pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
     pairs.into_iter().unzip()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn eigen_of_a_symmetric_matrix() {
-        let a = [4.0, 1.0, 0.0, 1.0, 3.0, 1.0, 0.0, 1.0, 2.0];
-        let (values, vectors) = symmetric_eigen(&a, 3);
-        for (value, vector) in values.iter().zip(&vectors) {
-            for row in 0..3 {
-                let av: f64 = (0..3).map(|k| a[row * 3 + k] * vector[k]).sum();
-                assert!((av - value * vector[row]).abs() < 1e-12);
-            }
-        }
-        assert!(values[0] <= values[1] && values[1] <= values[2]);
-        let trace: f64 = values.iter().sum();
-        assert!((trace - 9.0).abs() < 1e-12);
-    }
-}

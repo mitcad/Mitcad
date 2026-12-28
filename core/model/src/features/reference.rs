@@ -238,10 +238,9 @@ impl ExtentObject {
                     // pattern's copy: the face as the original found it,
                     // where the original itself took it away (a join up to
                     // the face of the body it joins).
-                    match super::renamed::find_face(ctx.kernel, &shape, face) {
+                    match super::renamed::face_again(ctx.kernel, &shape, face) {
                         Ok(Some(renamed)) => {
-                            ctx.found_renamed("face", face, &renamed, face.feature);
-                            found = renamed;
+                            found = super::renamed::taken(ctx, "face", face, renamed);
                         }
                         Err(super::renamed::Lost::Ambiguous(message)) => return Err(message),
                         _ => {

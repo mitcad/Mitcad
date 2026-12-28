@@ -6,9 +6,10 @@
 # tools/ui-scripts/pipe-preview-drop.mitcad-ui on the 50 mm line that
 # mitcad-cli makes (tools/ui-scripts/pipe-preview-drop.json): Pipe with the
 # path picked first, its default size's preview held by the test's worker
-# gate for more than two seconds, then the size 2 typed: the held preview
-# is dropped, the 2 mm pipe previewed once the gate lets it, and OK makes
-# it.
+# gate. The size 2 typed at once waits, and the held preview is dropped
+# once it has computed two seconds (mitcad#5452); typed after more than two
+# seconds, it drops the held preview at once. The 2 mm pipe is previewed
+# once the gate lets it, and OK makes it.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-pipe-preview-drop-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

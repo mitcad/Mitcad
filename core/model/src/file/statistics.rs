@@ -69,6 +69,28 @@ impl DesignStatistics {
     pub fn is_empty(&self) -> bool {
         self == &Self::default()
     }
+
+    /// Whether the program that saved the file last is older than `since`
+    /// (major, minor): by its version, a build of the development branch,
+    /// which all call themselves 0.48.0, by whether it saved before `day`
+    /// (UTC), when what `since` names came there. False where the
+    /// statistics do not tell.
+    pub(super) fn saved_before(&self, since: (u64, u64), day: &str) -> bool {
+        match self.last_saved_with.as_deref().and_then(version_of) {
+            None => false,
+            Some(DEVELOPMENT) => self.last_saved.as_deref().is_some_and(|saved| saved < day),
+            Some(version) => version < since,
+        }
+    }
+}
+
+/// What builds of the development branch call themselves.
+const DEVELOPMENT: (u64, u64) = (0, 48);
+
+/// `(0, 88)` of `MitCad 0.88.0`.
+fn version_of(program: &str) -> Option<(u64, u64)> {
+    let mut parts = program.strip_prefix("MitCad ")?.split('.');
+    Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
 }
 
 /// What a stamped save writes: the time, the user and the program.

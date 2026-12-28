@@ -9,6 +9,9 @@
 #include <QVector>
 
 #include "../framework/Appearances.hpp"
+#include "ComboHeading.hpp"
+#include "LibraryChanges.hpp"
+#include "LibraryPlaces.hpp"
 
 class QCheckBox;
 class QComboBox;
@@ -54,8 +57,15 @@ struct LibraryItem {
   bool copyUsed = false;
   QString sourcePlace;
   QString sourceName;
+  // A design's copy of a library item: the settings in which it differs
+  // from it as it is now (mitcad#7111, the row's `changes`), declined or
+  // not (`changed` is the library's own newer version).
+  LibraryChanges changes;
   // A base library item the user hid (mitcad#1270, hiddenItemIds).
   bool hidden = false;
+  // A material made from a European grade of the bundled dataset: the other
+  // names a search finds it by (mitcad#7235: "1.0577 St 52-3 N").
+  QString otherNames;
   QJsonObject row;     // as the query gave it
 
   // Its key in the windows and the panel: "<place>/<id>".
@@ -74,6 +84,9 @@ struct LibraryItem {
   QString shownName() const {
     return kind == QLatin1String("material") ? shownLibraryMaterialName(place, sourcePlace, id, name) : name;
   }
+  // The same in the managers' lists and Send to Slicer's pickers: "* Fine"
+  // for a copy with changes (mitcad#7111).
+  QString listName() const { return changedItemName(shownName(), !changes.isEmpty()); }
 };
 
 // The `library_items` query of a kind (`project` the design's project, if
@@ -91,23 +104,16 @@ QVector<LibraryItem> queryPlaceItems(const CommandContext& model, const QString&
                                      QStringList* places = nullptr, QString* error = nullptr);
 // By key; null when it is not there.
 const LibraryItem* findItem(const QVector<LibraryItem>& items, const QString& key);
+// The bundled material dataset's materials as items of the place `dataset`
+// (mitcad#7235), which a search in the Material tool offers beside the
+// libraries': their id the entry's (`en_steel/s355j2`), their library
+// `dataset`, so that none is the design's. Those of a name `items` has
+// already are left out: the one there is found instead.
+QVector<LibraryItem> queryDatasetItems(const CommandContext& model, const QVector<LibraryItem>& items);
+bool isDatasetItem(const LibraryItem& item);
 // The row of the design's copy `designId`; null when none.
 const LibraryItem* findDesignCopy(const QVector<LibraryItem>& items, const QString& designId);
 
-// A place as the UI names it, the same in the managers' groups, the
-// pickers' tags and the menus that ask where (mitcad#1135): This design,
-// This project, My library, Built-in.
-QString placeName(const QString& place);
-// A place's group heading in the managers with its count: "This design (2)".
-QString placeHeading(const QString& place, int count);
-// The places New, Duplicate, Copy to and Import from Slicer can put an
-// item in, in the lists' order: This design (with a design), This project
-// (in a project), My library.
-QStringList writablePlaces(bool hasDesign, bool inProject);
-// Where New, Duplicate and Import from Slicer put an item unless the user
-// chooses another (mitcad#1135): This design with a design, else My
-// library.
-QString defaultPlace(bool hasDesign);
 // Asks where among `places` (writablePlaces), a menu at `anchor` (or at
 // `at`, global) with `current`, the default, first and the others in the
 // lists' order, logged "<logName> menu: This design | This project | My
@@ -168,10 +174,6 @@ void markInDesign(QTreeWidgetItem* row, bool used, const QString& tooltip);
 // The item lists of Materials and Printers and Processes (mitcad#655): the
 // selected row as readable while the list has no keyboard as with it.
 void styleItemList(QTreeWidget* list);
-// Adds a heading of the items after it to a drop-down (mitcad#1216: a
-// process picker's printer): small, bold, not a choice; its data
-// choiceHeadingPrefix() and the title.
-void addComboHeading(QComboBox* combo, const QString& title);
 
 // Asks before Delete (mitcad#655), the same in every window, saying what
 // follows and who it concerns, never a rule. An item saved in a library:
@@ -180,17 +182,18 @@ void addComboHeading(QComboBox* combo, const QString& title);
 // process: "Delete Fine from this design? This design then uses Slicer
 // default." The design's material: "Delete Shop PETG? Body1 and Body2
 // then use Default (Steel)." (`users`: the bodies' names, "3 bodies" for
-// more than two; `fallback`: what they then use). Logged "<logName>
+// more than two; `fallback`: what they then use). A CNC item's (mitcad#7226)
+// says who names it (`usedBy`: tools, machines, setups). Logged "<logName>
 // delete: <question>". True to go on.
 bool confirmDelete(QWidget* parent, const LibraryItem& item, const QString& logName,
-                   const QStringList& users = {}, const QString& fallback = QString());
+                   const QStringList& users = {}, const QString& fallback = QString(),
+                   const QStringList& usedBy = {});
 
 // A saved item changed in another design (`changed`, mitcad#655): asks
 // once "Shop PETG was changed in another design. Use the changes or keep
-// this design's settings?" with Use the changes and Keep this design's settings (the
-// default, also Escape), when the design uses the item or it is edited,
-// and gives the command of
-// the answer: `update_from_print_library` or
+// this design's settings?" with Use the Changes and Keep This Design's
+// Settings (the default, also Escape), when the design uses the item or it
+// is edited, and gives the command of the answer: `update_from_print_library` or
 // `decline_print_library_update` (the design remembers it: not asked
 // again until the library changes again). Logged "<logName> changed
 // elsewhere: <name>" and "<logName> changed elsewhere: use | keep". The
@@ -223,7 +226,8 @@ QString plainModelError(const QString& error, const PrintKeyTable& keys, const Q
 // (QSettings `printLibrary/hidden_<kind>`), never in a design or a
 // project; a design that uses a hidden item keeps it as its own.
 //
-// Whether `item` can be hidden: an item of the base library (not the
+// Whether `item` can be hidden: an item of the base library or one of the
+// built-in CNC machines and holders (not the
 // built-in materials MitCad itself has, nor the user's or the project's,
 // which keep Delete).
 bool canHide(const LibraryItem& item);

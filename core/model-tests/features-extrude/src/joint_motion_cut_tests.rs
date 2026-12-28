@@ -224,3 +224,27 @@ fn a_joint_added_later_takes_its_parts_out_of_an_earlier_cut() {
         .unwrap();
     assert_eq!(rig.cut_bodies(), [false, false, true, false]);
 }
+
+/// One joint after the cut is enough, and so is its undo: the recompute
+/// does not go on after the cut with the result from before the joint
+/// (mitcad#7018). A feature that is no joint leaves the cut as it is.
+#[test]
+fn one_joint_after_a_cut_evaluates_it_again() {
+    let mut rig = rig();
+    let uid = rig.add(&rig.cut(json!({"type": "automatic"})));
+    assert_eq!(rig.cut_bodies(), [true; 4]);
+    let (a, b) = (rig.path(0), rig.path(1));
+    let joint = command(
+        &mut rig.doc,
+        json!({"cmd": "add_as_built_joint", "kind": "revolute", "a": b, "b": a}),
+    );
+    assert_eq!(joint["error"], Value::Null, "{joint}");
+    assert_eq!(rig.cut_bodies(), [true, false, true, true]);
+    rig.doc.undo().unwrap();
+    assert_eq!(rig.cut_bodies(), [true; 4]);
+    rig.doc.redo().unwrap();
+    assert_eq!(rig.cut_bodies(), [true, false, true, true]);
+    box_body(&mut rig.doc);
+    assert!(!rig.doc.stats().evaluated.contains(&uid));
+    assert_eq!(rig.cut_bodies(), [true, false, true, true]);
+}

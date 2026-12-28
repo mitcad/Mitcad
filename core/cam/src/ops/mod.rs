@@ -62,6 +62,20 @@ pub mod horizontal;
 
 pub use horizontal::{Floor, HorizontalOp, HorizontalPath, horizontal};
 
+// Slope finishing: rows on the shallow ground and levels round the steep
+// walls in one operation, spaced by one cusp height.
+pub mod slope;
+
+// What earlier operations left standing in a finishing's way.
+pub mod leftover;
+
+pub use leftover::{Leftover, MOST_STOCK, Standing, runs_into};
+
+pub use slope::{
+    Avoid, ShallowPasses, SlopeAreas, SlopeOp, SlopeOrder, SlopePath, SlopeSpacing, slope_finish,
+    slope_finish_clear_of,
+};
+
 // Router Edge milling: a router bit along the centre lines of the model's
 // Router Edge cut (mitcad#2604, step 7).
 pub mod router;
@@ -104,7 +118,8 @@ pub use thread_mill::{ThreadMillOp, ThreadPlace, ThreadSchedule, thread_mill};
 pub mod deburr;
 
 pub use deburr::{
-    DeburrHolder, DeburrOnly, DeburrOp, DeburrPart, Deburred, Left, Why, deburr, deburr_uncovered,
+    DeburrHolder, DeburrOnly, DeburrOp, DeburrPart, Deburred, Left, Way, Why, deburr,
+    deburr_uncovered,
 };
 
 /// The depths an operation cuts between: from `top` down to `bottom` in
@@ -254,6 +269,8 @@ pub(crate) fn check_cutter(
     Ok(())
 }
 
+#[cfg(test)]
+mod even_passes_7317_tests;
 #[cfg(test)]
 mod feed_height_tests;
 #[cfg(test)]

@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The reported design of tools/ui-simulate-display-reported-test.sh (mitcad#6725) as opened: a post 20 x 20 x 60 with an arm 100 x 20 x 10 on it, its study Static1 with Fixed1 on the post's base. Fixed1 has exactly five symbols: at the base face's four corners and its middle."},
+  {"expect": {"query": {"query": "simulation_glyphs", "study": "Static1"},
+    "result": {"study": "Static1", "glyphs": [
+      {"kind": "support", "name": "Fixed1", "type": "fixed", "anchors": [{}, {}, {}, {}, {}]},
+      {"kind": "load", "name": "Force1", "type": "force", "anchors": []}]}}},
+  {"expect": {"query": {"query": "simulation_glyphs", "study": "Static1"}, "at": "glyphs.0.anchors",
+    "some": {"at": [-10, -10, 0], "normal": [0, 0, -1]}}},
+  {"expect": {"query": {"query": "simulation_glyphs", "study": "Static1"}, "at": "glyphs.0.anchors",
+    "some": {"at": [10, -10, 0], "normal": [0, 0, -1]}}},
+  {"expect": {"query": {"query": "simulation_glyphs", "study": "Static1"}, "at": "glyphs.0.anchors",
+    "some": {"at": [10, 10, 0], "normal": [0, 0, -1]}}},
+  {"expect": {"query": {"query": "simulation_glyphs", "study": "Static1"}, "at": "glyphs.0.anchors",
+    "some": {"at": [-10, 10, 0], "normal": [0, 0, -1]}}},
+  {"expect": {"query": {"query": "simulation_glyphs", "study": "Static1"}, "at": "glyphs.0.anchors",
+    "some": {"at": [0, 0, 0], "normal": [0, 0, -1]}}}
+]

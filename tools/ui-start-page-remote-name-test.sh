@@ -44,30 +44,32 @@ export MITCAD_TEST_CLOUD_BROWSER=true
 unset MITCAD_TEST_CLOUD_ENABLED
 export MITCAD_CLOUD_AVAILABLE=1 # MitCad Cloud available for the run whatever this computer's preference says (mitcad#2988)
 ui_start_display
-ui_start_app --ui=qt --no-mcp --chrome=docked
+if ui_layout_part docked; then
+  ui_start_app --ui=qt --no-mcp --chrome=docked
 
-ui_expect_log 'Start page at launch: shown' 'the Start page at launch'
-ui_expect_log 'Start page projects: Icons (cloud)' 'the project listed by its folder'"'"'s name'
-ui_expect_log 'Start page project text Icons: git-remote, Versions also in a git remote' \
-  'the Projects row reads Icons, with the git-remote icon and its words'
-if grep -E '^Start page (projects|project text) .*icons\.git' "$UI_LOG" > /dev/null; then
-  ui_fail "the remote's path is shown as the project's name"
+  ui_expect_log 'Start page at launch: shown' 'the Start page at launch'
+  ui_expect_log 'Start page projects: Icons (cloud)' 'the project listed by its folder'"'"'s name'
+  ui_expect_log 'Start page project text Icons: git-remote, Versions also in a git remote' \
+    'the Projects row reads Icons, with the git-remote icon and its words'
+  if grep -E '^Start page (projects|project text) .*icons\.git' "$UI_LOG" > /dev/null; then
+    ui_fail "the remote's path is shown as the project's name"
+  fi
+  echo "ok   the remote's path is not the project's name"
+  ui_expect_log 'Start page cloud: off' 'the cloud card shows the cloud off'
+  ui_expect_log 'Start page vertical scroll: ' 'the page'"'"'s scroll range logged'
+  ui_sync
+  # The last range logged, once the right column is fitted (a few layout
+  # passes after the page shows).
+  last=""
+  for _ in $(seq 1 25); do
+    last=$(grep -F 'Start page vertical scroll: ' "$UI_LOG" | tail -1)
+    [ "$last" = 'Start page vertical scroll: none' ] && break
+    sleep 0.2
+  done
+  if [ "$last" != 'Start page vertical scroll: none' ]; then
+    grep -E '^Start page (resources|cloud|geometry)' "$UI_LOG" | tail -5
+    ui_fail "the Docked Start page scrolls though its right column can be fitted ($last)"
+  fi
+  echo "ok   the Docked Start page does not scroll"
 fi
-echo "ok   the remote's path is not the project's name"
-ui_expect_log 'Start page cloud: off' 'the cloud card shows the cloud off'
-ui_expect_log 'Start page vertical scroll: ' 'the page'"'"'s scroll range logged'
-ui_sync
-# The last range logged, once the right column is fitted (a few layout
-# passes after the page shows).
-last=""
-for _ in $(seq 1 25); do
-  last=$(grep -F 'Start page vertical scroll: ' "$UI_LOG" | tail -1)
-  [ "$last" = 'Start page vertical scroll: none' ] && break
-  sleep 0.2
-done
-if [ "$last" != 'Start page vertical scroll: none' ]; then
-  grep -E '^Start page (resources|cloud|geometry)' "$UI_LOG" | tail -5
-  ui_fail "the Docked Start page scrolls though its right column can be fitted ($last)"
-fi
-echo "ok   the Docked Start page does not scroll"
 ui_finish 'UI Start page: a project made from a git remote by its folder'"'"'s name, and the Docked page without a scroll bar'

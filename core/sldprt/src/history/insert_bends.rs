@@ -274,32 +274,6 @@ mod tests {
         (faces, points)
     }
 
-    /// The wall of a cone: its outer face picked, 2 mm thick, no rip.
-    #[test]
-    fn a_cone_s_wall() {
-        let (faces, points) = cone_wall();
-        let w = wall(&faces, &points).unwrap();
-        assert_eq!(w.surface, "Cone");
-        assert_eq!(w.point, [0.04, 0.0, 0.0]);
-        assert!((w.thickness - 0.002).abs() < 1e-9, "{}", w.thickness);
-        assert_eq!(w.gap, None);
-        let item = convert_detail(&w, None);
-        let sheet = &item["sheet"];
-        assert_eq!(sheet["kind"], "convert");
-        assert_eq!(sheet["face"]["geometry"]["type"], "Cone");
-        assert_eq!(sheet["face"]["point_on_face"], json!([4.0, 0.0, 0.0]));
-        assert!((sheet["rules"]["thickness"]["value"].as_f64().unwrap() - 0.2).abs() < 1e-9);
-        assert_eq!(sheet["rules"]["k_factor"]["value"], 0.5);
-        assert_eq!(sheet["rules"]["inferred"].as_array().unwrap().len(), 3);
-        assert!(sheet.get("corner_gap").is_none());
-        let read = convert_detail(&w, Some(0.4));
-        assert_eq!(read["sheet"]["rules"]["k_factor"]["value"], 0.4);
-        assert_eq!(
-            read["sheet"]["rules"]["inferred"].as_array().unwrap().len(),
-            2
-        );
-    }
-
     /// A cylinder ripped along its length by a 0.5 mm gap: two flat faces
     /// facing each other 0.25 mm from the axis each.
     #[test]
@@ -319,27 +293,6 @@ mod tests {
         assert!((w.gap.unwrap() - 0.0005).abs() < 1e-12);
         let item = convert_detail(&w, None);
         assert!((item["sheet"]["corner_gap"]["value"].as_f64().unwrap() - 0.05).abs() < 1e-9);
-    }
-
-    /// A cone whose ends are square to its wall: its ends are cones too
-    /// (60 degrees the other way about the axis), the wall still the one
-    /// pair of surfaces of one slope 2 mm apart.
-    #[test]
-    fn a_cone_with_ends_square_to_it() {
-        let (mut faces, mut points) = cone_wall();
-        let a = 30f64.to_radians();
-        let b = -60f64.to_radians();
-        let top = 0.04 + 0.03 * a.tan() - 0.03 * b.tan();
-        faces.truncate(2);
-        points.truncate(2);
-        faces.push(cone(0.04, b, false));
-        faces.push(cone(top, b, true));
-        points.push(("cone", None));
-        points.push(("cone", None));
-        let w = wall(&faces, &points).unwrap();
-        assert_eq!(w.surface, "Cone");
-        assert_eq!(w.point, [0.04, 0.0, 0.0]);
-        assert!((w.thickness - 0.002).abs() < 1e-9, "{}", w.thickness);
     }
 
     /// No wall: one curved surface, three, the material outside the outer

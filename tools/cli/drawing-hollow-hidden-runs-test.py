@@ -12,8 +12,8 @@ back walls lie one over the other, so each long inner run is two hidden
 edges, and some hidden edges (the back's outer edges, the void's tangent
 edges behind the front's) lie on visible lines.
 
-The drawing is written as SVG and PDF by export-drawing with
-`MITCAD_DRAWING_TRACE=strokes`; the test reads the lines the sheet draws
+The drawing is written as SVG and PDF by export_drawing with
+`MITCAD_DRAWING_TRACE=strokes`, each case in one `mitcad-cli run`; the test reads the lines the sheet draws
 of the front view (`stroke sheet`, view millimetres, which are the
 sheet's at 1:1), for the view as placed (the exact projection), with
 `polygonal` (the projection of a triangulation), and with Hidden Edges
@@ -46,6 +46,7 @@ import re
 import subprocess
 import sys
 
+import drawing_trace
 import test_time_scale
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -111,24 +112,19 @@ def cli(args, env=None):
     return r
 
 
-def edited(cli_path, work, design, name, style):
-    """A copy of the design with the front view's style changed."""
+def run_case(cli_path, work, design, name, style):
+    """One run on the design: the front view's style changed (None: as
+    placed), the drawing written as SVG and as PDF. The run's stroke trace,
+    the SVG's text and the PDF's."""
+    svg = os.path.join(work, name + ".svg")
+    pdf = os.path.join(work, name + ".pdf")
+    commands = [] if style is None else [{"cmd": "edit_drawing_view", "drawing": "D1", "view": VIEW, "style": style}]
+    commands += [{"cmd": "export_drawing", "path": os.path.abspath(path), "drawing": "D1", "title": name}
+                 for path in (svg, pdf)]
     script = os.path.join(work, name + ".json")
     with open(script, "w", encoding="utf-8") as f:
-        json.dump([{"cmd": "edit_drawing_view", "drawing": "D1", "view": VIEW, "style": style}], f)
-    saved = os.path.join(work, name + ".mitcad")
-    cli([cli_path, "run", script, "--open", design, "--save", saved])
-    return saved
-
-
-def export(cli_path, work, design, name):
-    """The drawing written as SVG (with the stroke trace) and as PDF: the
-    trace, the SVG's text and the PDF's."""
-    env = dict(os.environ, MITCAD_DRAWING_TRACE="strokes")
-    svg = os.path.join(work, name + ".svg")
-    trace = cli([cli_path, "export-drawing", design, svg, "--drawing", "D1"], env).stderr
-    pdf = os.path.join(work, name + ".pdf")
-    cli([cli_path, "export-drawing", design, pdf, "--drawing", "D1"])
+        json.dump(commands, f)
+    trace = cli([cli_path, "run", script, "--open", design], dict(os.environ, MITCAD_DRAWING_TRACE="strokes")).stderr
     with open(svg, encoding="utf-8") as f:
         svg_text = f.read()
     with open(pdf, "rb") as f:
@@ -137,19 +133,13 @@ def export(cli_path, work, design, name):
 
 
 def sheet_lines(trace, view):
-    """The lines the sheet draws of a view, (seen, kind, points), from the
-    first pass that traced them (a sheet laid out again traces them again)."""
+    """The lines the sheet draws of a view, (seen, kind, points), as the last
+    file has them (the run traces them at an edit too)."""
     lines = []
-    started = False
-    for line in trace.splitlines():
+    for line in drawing_trace.last_views(trace).splitlines():
         m = STROKE.match(line.strip())
-        if not m:
+        if not m or m.group(1) != "sheet" or int(m.group(2)) != view:
             continue
-        if m.group(1) != "sheet" or int(m.group(2)) != view:
-            if started:
-                break
-            continue
-        started = True
         points = [tuple(float(v) for v in p.split(",")) for p in m.group(5).split(";") if p]
         if len(points) >= 2:
             lines.append((m.group(3) == "1", m.group(4), points))
@@ -356,15 +346,13 @@ def main():
     design = os.path.join(args.work, "hollow.mitcad")
     cli([args.cli, "run", SCRIPT, "--save", design])
     cases = [
-        ("exact", design, True),
-        ("polygonal", edited(args.cli, args.work, design, "hollow-polygonal",
-                             {"hidden_lines": True, "tangent_edges": True, "polygonal": True}), True),
-        ("hidden-off", edited(args.cli, args.work, design, "hollow-hidden-off",
-                              {"hidden_lines": False, "tangent_edges": True}), False),
+        ("exact", None, True),
+        ("polygonal", {"hidden_lines": True, "tangent_edges": True, "polygonal": True}, True),
+        ("hidden-off", {"hidden_lines": False, "tangent_edges": True}, False),
     ]
     failures = []
-    for name, path, hidden in cases:
-        trace, svg, pdf = export(args.cli, args.work, path, name)
+    for name, style, hidden in cases:
+        trace, svg, pdf = run_case(args.cli, args.work, design, name, style)
         found, summary = check(name, trace, svg, pdf, hidden)
         failures += found
         if not found:

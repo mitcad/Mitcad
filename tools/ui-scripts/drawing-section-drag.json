@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "A design for tools/ui-scripts/drawing-section-drag.mitcad-ui (mitcad#4103): a plate 90 x 50 x 5 (F2.b0) with five staggered holes of 8 through it (Sketch2 F3, Extrude2 F4) at A (15, 15), B (45, 35), C (75, 15), D (80, 40) and E (60, 25); Drawing1 (D1, A3) with its top view at 2:1 at (210, 150) (view 1), so that the plate's point (x, y) lies at (120 + 2x, 100 + 2y) on the sheet: the holes' centres at A (150, 130), B (210, 170), C (270, 130), D (280, 180), E (240, 150). On it a straight section (view 2, its line from (210, 110) to (210, 190)) and an angled section (view 3, its corners (180, 110), (180, 165) and (230, 195)). All geometry is synthetic."},
+  {"comment": "A design for tools/ui-scripts/drawing-section-drag.mitcad-ui (mitcad#4103): a plate 90 x 50 x 5 (F2.b0) with five staggered holes of 8 through it (Sketch2 F3, Extrude2 F4) at A (15, 15), B (45, 35), C (75, 15), D (80, 40) and E (60, 25); Drawing1 (D1, A3) with its top view at 2:1 at (210, 150) (view 1), so that the plate's point (x, y) lies at (120 + 2x, 100 + 2y) on the sheet: the holes' centres at A (150, 130), B (210, 170), C (270, 130), D (280, 180), E (240, 150); beside them a slot through it (Sketch3 F5, Extrude3 F6) with two sides at 73 degrees (mitcad#6983), one from (10, 30) up, on the sheet from (140, 160). On it a straight section (view 2, its line from (210, 110) to (210, 190)) and an angled section (view 3, its corners (180, 110), (180, 165) and (230, 195)). All geometry is synthetic."},
   {"cmd": "sketch.create"},
   {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 90, "height": 50},
   {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
@@ -22,6 +22,19 @@
       {"sketch": "F3", "region": "r{c8}"}, {"sketch": "F3", "region": "r{c10}"}],
     "extent": {"type": "through_all"}, "operation": "cut"}},
   {"expect": {"feature": "F4", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [5, 30], "fixed": true},
+    {"id": "p2", "type": "point", "at": [10, 30], "fixed": true},
+    {"id": "p3", "type": "point", "at": [14.58596, 45], "fixed": true},
+    {"id": "p4", "type": "point", "at": [9.58596, 45], "fixed": true},
+    {"id": "c5", "type": "line", "start": "p1", "end": "p2"},
+    {"id": "c6", "type": "line", "start": "p2", "end": "p3"},
+    {"id": "c7", "type": "line", "start": "p3", "end": "p4"},
+    {"id": "c8", "type": "line", "start": "p4", "end": "p1"}]}},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [
+      {"sketch": "F5", "region": "r{c5[c8,c6],c6[c5,c7],c7[c6,c8],c8[c7,c5]}"}],
+    "extent": {"type": "through_all"}, "operation": "cut"}},
+  {"expect": {"feature": "F6", "status": "ok"}},
   {"cmd": "add_drawing", "size": "A3"},
   {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top", "at": [210, 150], "scale": "2:1"},
   {"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1,

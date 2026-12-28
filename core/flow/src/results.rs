@@ -267,15 +267,17 @@ pub fn too_thin(name: Option<&str>) -> String {
 }
 
 /// Said when the wake swings and the solve cannot tell how often.
-pub const SWINGS: &str = "The force across the wind swings, too slowly or too unevenly to tell how often. The bodies can still vibrate.";
+pub const SWINGS: &str = "The force across the flow swings, too slowly or too unevenly to tell how often. The bodies can still vibrate.";
 
-/// What every airflow leaves out.
-pub const LIMITS: [&str; 7] = [
-    "The air has one density. Speeds above 0.3 times the speed of sound are refused.",
-    "The bodies stand still and stiff in a steady wind: nothing turns, bends or flutters.",
-    "Drag, lift and side force are means over time. Behind many bodies the force swings about them: for strength or vibration use the largest force across the wind.",
-    "The surfaces are smooth and the wind comes in without turbulence.",
+/// What every external flow study leaves out.
+pub const LIMITS: [&str; 9] = [
+    "The fluid has one density. Speeds above 0.3 times the speed of sound are refused.",
+    "The bodies stand still and stiff in a steady flow: nothing turns, bends or flutters.",
+    "Drag, lift and side force are means over time. Behind many bodies the force swings about them: for strength or vibration use the largest force across the flow.",
+    "The surfaces are smooth and the flow comes in without turbulence.",
     "Walls and gaps thinner than two or three cells are not seen as they are.",
     "The drag is compared with published values only for a ball and round bars at Reynolds numbers from 20 to 100, where it is within about 10 %.",
     "Lift and stall of a wing at flying speeds: use an aircraft study.",
+    "The flow inside a pipe, a valve or a manifold is not solved: the study has no inlet or outlet.",
+    "A water surface and its waves are not solved, so a boat's hull gets the drag of a body deep under water.",
 ];

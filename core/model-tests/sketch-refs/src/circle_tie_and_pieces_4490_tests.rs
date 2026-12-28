@@ -21,7 +21,7 @@ use mitcad_model::Datum;
 use mitcad_model::datum::CurveGeometry;
 use mitcad_model::features::{GeomRef, ProfileRef, SketchOutput};
 use mitcad_model::ids::{BodyUid, FeatureUid};
-use mitcad_model::internal::features::{Resolver, selected_regions};
+use mitcad_model::internal::features::{Cause, Resolver, selected_regions};
 use mitcad_model::internal::joints::{frame_parts, origin_frame};
 use mitcad_model::testing::{MockKernel, MockShape};
 use mitcad_model::topo::{EdgeName, FaceName, RegionKey};
@@ -107,6 +107,10 @@ impl Resolver for OnTube<'_> {
         Err(format!("{uid} has no datum here"))
     }
 
+    fn joint_origin(&self, _uid: FeatureUid) -> bool {
+        false
+    }
+
     fn shape(&mut self, uid: BodyUid) -> Result<MockShape, String> {
         if uid == body() {
             Ok(self.shape.clone())
@@ -119,7 +123,7 @@ impl Resolver for OnTube<'_> {
         Err(format!("{uid} has no sketch here"))
     }
 
-    fn renamed(&mut self, what: &str, stored: &str, found: &str, _maker: FeatureUid) {
+    fn renamed(&mut self, what: &str, stored: &str, found: &str, _cause: Cause) {
         self.renamed
             .push(format!("{what} {stored} found as {found}"));
     }

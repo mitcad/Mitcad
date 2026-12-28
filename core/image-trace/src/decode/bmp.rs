@@ -3,8 +3,7 @@
 //! 8 bits through a palette, 16, 24 and 32 bits (with bit fields), RLE8
 //! and RLE4, rows bottom-up or top-down.
 
-use super::{check_size, luma};
-use crate::grey::Grey;
+use super::{Decoded, Pixel, check_size};
 
 fn u16_at(bytes: &[u8], at: usize) -> Option<u32> {
     Some(u32::from(u16::from_le_bytes(
@@ -18,7 +17,7 @@ fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
 
 const SHORT: &str = "the BMP file is cut short";
 
-pub(super) fn decode(bytes: &[u8]) -> Result<Grey, String> {
+pub(super) fn decode<P: Pixel>(bytes: &[u8]) -> Result<Decoded<P>, String> {
     if !bytes.starts_with(b"BM") {
         return Err("the image is no BMP file".to_owned());
     }
@@ -77,11 +76,11 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Grey, String> {
     } else {
         Vec::new()
     };
-    let colour = |index: usize| -> f32 {
+    let colour = |index: usize| -> P {
         let c = palette.get(index).copied().unwrap_or([0.0; 3]);
-        luma(c[0], c[1], c[2], 255.0)
+        P::of(c[0], c[1], c[2], 255.0)
     };
-    let mut values = vec![1.0f32; w * h];
+    let mut values = vec![P::PAPER; w * h];
     // The row of the image a row of the file is.
     let row_of = |r: usize| if top_down { r } else { h - 1 - r };
     match (compression, bpp) {
@@ -124,7 +123,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Grey, String> {
                             let shift = 8 - bpp as usize - bit % 8;
                             colour(usize::from((byte >> shift) & ((1u16 << bpp) - 1) as u8))
                         }
-                        24 => luma(
+                        24 => P::of(
                             f32::from(line[x * 3 + 2]),
                             f32::from(line[x * 3 + 1]),
                             f32::from(line[x * 3]),
@@ -138,7 +137,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Grey, String> {
                             }
                             let [r, g, b, a] = fields.unwrap_or([0; 4]);
                             let alpha = if a == 0 { 255.0 } else { field(v, a) };
-                            luma(field(v, r), field(v, g), field(v, b), alpha)
+                            P::of(field(v, r), field(v, g), field(v, b), alpha)
                         }
                     };
                 }
@@ -146,7 +145,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Grey, String> {
         }
         _ => return Err("the BMP file's compression is not one this reads".to_owned()),
     }
-    Ok(Grey {
+    Ok(Decoded {
         width: w,
         height: h,
         values,

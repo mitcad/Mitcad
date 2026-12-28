@@ -71,9 +71,8 @@ void MainWindow::showLibraryManager(bool submit, const QString& libraryDir, QWid
       if (own.contains(id)) {
         continue;
       }
-      const QJsonObject shown = libraryCommand({{QStringLiteral("cmd"), QStringLiteral("library_show")},
-                                                {QStringLiteral("url"), str(library, "url")},
-                                                {QStringLiteral("id"), id}});
+      // Its name alone: no design is read.
+      const QJsonObject shown = libraryCommand(componentQuestion(str(library, "url"), id, {}, {}));
       const QString name = shown.value(QStringLiteral("manifest")).toObject().value(QStringLiteral("name")).toString();
       context.designLibraryNames << (name.isEmpty() ? id : name);
     }

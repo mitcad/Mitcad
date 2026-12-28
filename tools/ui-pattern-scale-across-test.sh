@@ -21,14 +21,15 @@
 #      fails, the panel says in words that the two directions must not be
 #      parallel and OK is refused; the Y axis back, the preview is ok;
 #      Cancel leaves the pattern as it was.
-#   3. Edited again: unticked, the preview follows; OK, saved: the key is
+#   3. Edited again, the box ticked: Direction 2 cleared: the box is hidden,
+#      the preview stays ok with no message, and OK stores a pattern of one
+#      direction without the key (the box's option needs Direction 2: the
+#      panel does not send it, so no broken pattern is left); saved,
+#      mitcad-cli reads it. One Undo.
+#   4. Edited again: unticked, the preview follows; OK, saved: the key is
 #      gone and the copies scale in every direction again (each copy's cut
-#      3 * 0.8^i deep, only the first column through).
-#   4. Opened again and edited: the box is unticked. Ticked, then Direction
-#      2 cleared: the box is hidden, the preview stays ok with no message,
-#      and OK stores a pattern of one direction without the key (the box's
-#      option needs Direction 2: the panel does not send it, so no broken
-#      pattern is left); saved, mitcad-cli reads it.
+#      3 * 0.8^i deep, only the first column through). A last edit shows the
+#      box unticked; Cancel.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-pattern-scale-across-test.sh [screenshot.png]
@@ -108,7 +109,13 @@ expect_panel_error() {
 
 # edit_timeline "Timeline <name>": the cell clicked once and the layout let
 # settle before the double-click (as tools/ui-pattern-options-test.sh).
+# Nothing selected first: OK leaves the edited feature selected in the
+# timeline, and one click on the only one selected is the slow second click
+# that renames it (mitcad#4576).
 edit_timeline() {
+  ui_key Escape
+  ui_wait_idle
+  ui_sync
   ui_click_logged "$1"
   ui_wait_idle
   sleep 0.5
@@ -237,26 +244,8 @@ scale_across() {
   ui_expect_new "Command Rectangular Pattern cancelled" "left as it was"
   grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
-  echo "--- 3. Unticked: the scale in every direction again"
+  echo "--- 3. One direction with the box ticked: no broken pattern; one Undo"
   edit_pattern on
-  ui_mark
-  ui_step "Scale Across the Pattern Only"  ui_click_logged "$BOX"
-  ui_expect_new "Rectangular Pattern: Scale Across the Pattern Only = off" "unticked"
-  ui_expect_new "Preview Rectangular Pattern: ok" "the preview follows" 30
-  ui_mark
-  ui_step "OK (Enter)"                     ui_key Return
-  ui_expect_new "Edited F4" "the pattern edited" 30
-  save
-  check_saved "$file" "unticked" "$UNIFORM" uniform True
-
-  echo "--- 4. Opened again: unticked; ticked with one direction, no broken pattern"
-  ui_stop_app
-  ui_start_app --open "$file" "$@"
-  edit_pattern off
-  ui_mark
-  ui_step "Scale Across the Pattern Only"  ui_click_logged "$BOX"
-  ui_expect_new "Rectangular Pattern: Scale Across the Pattern Only = on" "ticked"
-  ui_expect_new "Preview Rectangular Pattern: ok" "the preview follows" 30
   ui_mark
   ui_step "clear Direction 2 (✕)"          ui_click_logged "$PANEL input direction2.clear"
   ui_expect_new "Rectangular Pattern Direction 2: nothing" "Direction 2 cleared"
@@ -269,11 +258,33 @@ scale_across() {
   ui_expect_new "Edited F4" "the pattern edited" 30
   save
   check_saved "$file" "one direction" "$ONE_DIRECTION" uniform False
+  ui_mark
+  ui_step "undo (Ctrl+Z)"                  ui_key ctrl+z
+  ui_expect_new "Undo: Edit RectangularPattern1" "both directions again" 30
+  ui_wait_idle
+
+  echo "--- 4. Unticked: the scale in every direction again"
+  edit_pattern on
+  ui_mark
+  ui_step "Scale Across the Pattern Only"  ui_click_logged "$BOX"
+  ui_expect_new "Rectangular Pattern: Scale Across the Pattern Only = off" "unticked"
+  ui_expect_new "Preview Rectangular Pattern: ok" "the preview follows" 30
+  ui_mark
+  ui_step "OK (Enter)"                     ui_key Return
+  ui_expect_new "Edited F4" "the pattern edited" 30
+  save
+  check_saved "$file" "unticked" "$UNIFORM" uniform True
+  edit_pattern off
+  ui_mark
+  ui_step "cancel (Esc)"                   ui_key Escape
+  ui_expect_new "Command Rectangular Pattern cancelled" "left as it was"
   grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
   ui_stop_app
 }
 
 ui_start_display
-scale_across Docked
+if ui_layout_part docked; then
+  scale_across Docked
+fi
 scale_across Floating --chrome=floating
 ui_finish "UI pattern scale across test"

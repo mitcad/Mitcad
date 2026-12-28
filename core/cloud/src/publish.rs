@@ -234,7 +234,7 @@ fn publish(service: &Service, command: &Value) -> Result<Value> {
         )));
     }
     let category = required(command, "category", "a category")?;
-    let licence = required(command, "licence", "a licence")?;
+    let licence = required(command, "licence", "a license")?;
     let mut body = json!({"title": title, "category": category, "licence": licence});
     if let Some(description) = command.get("description").and_then(Value::as_str) {
         body["description"] = json!(description);

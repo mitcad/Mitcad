@@ -54,7 +54,7 @@ wait-idle
 
 # 3. Outer:1 Transparent from its Browser row: its contents, Inner:1's too.
 mark
-context-menu-logged '^Browser Root/Outer:1 at ' 'Transparent'
+context-menu-logged '^Browser Root/Outer:1 at ' 'In the View/Transparent'
 wait-log '^Transparent: Outer:1$'
 wait-log '^View transparent: 3 bodies$'
 wait-log '^View transparent faces: 3 bodies at 75%$'

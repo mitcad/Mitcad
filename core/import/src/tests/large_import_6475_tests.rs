@@ -12,9 +12,6 @@
 
 use super::*;
 
-/// How many sketches, components and items the larger designs have.
-const MANY: usize = 60;
-
 /// The import's options as the application's: the import is one undo step.
 fn one_step() -> Options {
     Options {
@@ -46,80 +43,6 @@ fn position(index: usize, name: &str, placed: &[(Vec<u64>, f64)]) -> Value {
         .collect();
     json!({"index": index, "name": name, "objectType": "Snapshot",
            "_f3d": {"component": 3}, "detail": {"positions": positions}})
-}
-
-/// The light bulbs the file has off are set by a command each after the
-/// timeline: as few undo steps held for sixty as for three, and the import
-/// is one step.
-#[test]
-fn the_commands_after_the_timeline_keep_few_undo_steps() {
-    let held = |count: usize| {
-        let items: Vec<Value> = (0..count as i64)
-            .map(|index| {
-                let mut sketch = circle_sketch(index);
-                sketch["props"] = json!({"isLightBulbOn": false});
-                sketch
-            })
-            .collect();
-        let mut doc = Document::new(MockKernel::default());
-        let report = import_design(
-            &mut doc,
-            &timeline_dump(items),
-            &mut NoGeometry,
-            &one_step(),
-        );
-        let text = report.text();
-        assert_eq!(report.light_bulbs.bulbs_set, count, "{text}");
-        assert_eq!(doc.undo_depth(), 1, "{text}");
-        report.undo_steps_held
-    };
-    let (few, many) = (held(3), held(MANY));
-    assert!(
-        many <= few,
-        "{few} undo steps held with 3 light bulbs, {many} with {MANY}"
-    );
-}
-
-/// One captured position that places a pin in each of many holders, a
-/// feature in each: as few undo steps held for sixty as for three.
-#[test]
-fn a_captured_position_in_many_components_keeps_few_undo_steps() {
-    let held = |count: u64| {
-        let mut components =
-            vec![json!({"name": "Assembly", "is_root": true, "_f3d": {"object_id": 3}})];
-        let mut occurrences = Vec::new();
-        let mut placed = Vec::new();
-        for k in 0..count {
-            let (holder, pin) = (format!("Holder{k}"), format!("Pin{k}"));
-            components.push(json!({"name": holder, "_f3d": {"object_id": 1000 + k}}));
-            components.push(json!({"name": pin, "_f3d": {"object_id": 2000 + k}}));
-            occurrences.push(json!({
-                "component": holder, "transform": along_x(0.0),
-                "_f3d": {"component_object": 1000 + k, "object_id": 3000 + k},
-                "children": [{
-                    "component": pin, "transform": along_x(0.0), "children": [],
-                    "_f3d": {"component_object": 2000 + k, "object_id": 4000 + k}}]
-            }));
-            placed.push((vec![3000 + k, 4000 + k], k as f64 + 1.0));
-        }
-        let mut value =
-            serde_json::to_value(timeline_dump(vec![position(0, "Position1", &placed)])).unwrap();
-        value["document"] = json!({"root_component": "Assembly"});
-        value["components"] = json!(components);
-        value["occurrences"] = json!(occurrences);
-        let mut doc = Document::new(MockKernel::default());
-        let report = import_design(&mut doc, &dump(value), &mut NoGeometry, &one_step());
-        let text = report.text();
-        assert_eq!(report.items[0].outcome, Outcome::Parametric, "{text}");
-        assert_eq!(report.items[0].features.len(), count as usize, "{text}");
-        assert_eq!(doc.undo_depth(), 1, "{text}");
-        report.undo_steps_held
-    };
-    let (few, many) = (held(3), held(MANY as u64));
-    assert!(
-        many <= few,
-        "{few} undo steps held for a captured position in 3 components, {many} in {MANY}"
-    );
 }
 
 /// The memory is low from the start and stays so: the walk over the

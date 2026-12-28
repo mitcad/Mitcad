@@ -641,7 +641,7 @@ std::optional<TangentEnds> filled(const Shape& body, const std::vector<int>& own
   throw_if_cancelled();
   const std::string found = std::to_string(ends.size()) + " end(s) where a round face runs into a plane: ";
   const double tolerance = std::max(1.0e-6, 2.0 * BRep_Tool::MaxTolerance(body.occt(), TopAbs_VERTEX));
-  const double before = std::abs(volume_of(body.occt()));
+  const double before = std::abs(closed_volume_of(body.occt()));
   const double least = 1.0e-9 * std::max(1.0, before);
   std::vector<TopoDS_Shape> spaces;
   std::vector<gp_Pnt> tips;
@@ -661,7 +661,7 @@ std::optional<TangentEnds> filled(const Shape& body, const std::vector<int>& own
       return std::nullopt;
     }
     for (const TopoDS_Shape& part : parts) {
-      const double volume = std::abs(volume_of(part));
+      const double volume = std::abs(closed_volume_of(part));
       if (!(volume > least)) {
         continue;
       }
@@ -702,10 +702,10 @@ std::optional<TangentEnds> filled(const Shape& body, const std::vector<int>& own
     }
   }
   if (!whole || solid_count(whole->occt()) != 1 || !BRepCheck_Analyzer(whole->occt()).IsValid() ||
-      std::abs(std::abs(volume_of(whole->occt())) - before - added) > 1.0e-6 * std::max(1.0, before)) {
+      std::abs(std::abs(closed_volume_of(whole->occt())) - before - added) > 1.0e-6 * std::max(1.0, before)) {
     why = found + "with the spaces filled no valid solid of the right volume: " +
           (whole ? std::to_string(solid_count(whole->occt())) + " solid(s), volume " +
-                       std::to_string(std::abs(volume_of(whole->occt())))
+                       std::to_string(std::abs(closed_volume_of(whole->occt())))
                  : std::string("none")) +
           ", expected " + std::to_string(before + added);
     return std::nullopt;

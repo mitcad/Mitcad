@@ -171,6 +171,10 @@ pub mod surface_types;
 pub mod flatten;
 // Solids given face by face: a board folded along a curved line (mitcad#6787).
 pub mod exact_body;
+// Rebuild Surface: faces with fewer control points (mitcad#6976).
+pub mod rebuild_surface;
+// The 3D annotations of STEP AP242 files (mitcad#7236).
+pub mod step_annotations;
 
 use std::sync::Arc;
 
@@ -1166,6 +1170,12 @@ impl Kernel for OcctKernel {
         }
     }
 
+    fn independent_copies(&self, shapes: &[&Self::Shape]) -> Result<Vec<Self::Shape>, KernelError> {
+        let copies =
+            analysis::ffi::analysis_independent_copies(&*shape_list(shapes)?).map_err(failed)?;
+        Ok((0..copies.size()).map(|i| copies.at(i)).collect())
+    }
+
     fn compare_step(
         &self,
         shapes: &[&Self::Shape],
@@ -1502,17 +1512,15 @@ impl Kernel for OcctKernel {
         shape: &Self::Shape,
         tolerance: &mitcad_model::exchange::MeshTolerance,
     ) -> Result<mitcad_model::exchange::TriangleMesh, KernelError> {
-        let mesh = mesh::ffi::triangle_mesh(
-            occt(shape)?,
-            tolerance.deviation,
-            tolerance.angle,
-            tolerance.face_triangles,
-        )
-        .map_err(failed)?;
-        Ok(mitcad_model::exchange::TriangleMesh {
-            vertices: mesh.vertices.as_chunks::<3>().0.to_vec(),
-            triangles: mesh.triangles.as_chunks::<3>().0.to_vec(),
-        })
+        mesh::triangle_mesh(shape, tolerance, false).map(|m| m.mesh)
+    }
+
+    fn measured_triangle_mesh(
+        &self,
+        shape: &Self::Shape,
+        tolerance: &mitcad_model::exchange::MeshTolerance,
+    ) -> Result<mitcad_model::exchange::TriangleMesh, KernelError> {
+        mesh::triangle_mesh(shape, tolerance, true).map(|m| m.mesh)
     }
 
     // FreeCAD helices (mitcad#4; sweeps.rs).
@@ -2297,27 +2305,9 @@ impl Kernel for OcctKernel {
         &self,
         spec: &mitcad_model::SweepSpec<'_>,
         chains: &[Vec<mitcad_model::PathCurve>],
+        surfaces: &[mitcad_model::GuideSurface<'_, Self::Shape>],
     ) -> Result<Self::Shape, KernelError> {
-        if spec.guide.is_some() || spec.twist != 0.0 || spec.taper != 0.0 || spec.end_scale != 1.0 {
-            return Err(KernelError::Unsupported(
-                "twists, tapers, end scales and guide rails on a surface sweep of curves",
-            ));
-        }
-        let (curves, counts) = surface_sweeps::chains(chains);
-        let path: Vec<sweeps::ffi::SweepCurve> = spec.path.iter().map(sweeps::curve).collect();
-        let normal = spec.frame.normal();
-        let o = spec.frame.origin;
-        let plane = [o[0], o[1], o[2], normal[0], normal[1], normal[2]];
-        // OCCT's pipe shell does not look at its progress range (mitcad#1922).
-        let feature = spec.feature.to_string();
-        let extents = [spec.extent1, spec.extent2];
-        let parallel = spec.orientation == mitcad_model::SweepOrientation::Parallel;
-        abandon::abandonable(move || {
-            surface_sweeps::ffi::sweep_sheet(
-                &feature, &curves, &counts, &path, &plane, &extents, parallel,
-            )
-            .map_err(failed)
-        })
+        surface_sweeps::sweep_sheet(spec, chains, surfaces)
     }
 
     fn loft_sheet(
@@ -3058,62 +3048,17 @@ impl Kernel for OcctKernel {
         options: &ReadOptions,
         keep_assembly: bool,
     ) -> Result<mitcad_model::exchange::FileRead<Self::Shape>, KernelError> {
-        use mitcad_model::exchange::{FileRead, ImportAssembly, ImportInstance, ImportPart};
-        let step = ExportFormat::of_path(path) == Some(ExportFormat::Step);
-        if !step {
-            return self.read_file(path, options).map(FileRead::Bodies);
-        }
-        let mut list = shape::ffi::new_shape_list();
-        let read = file_structure::ffi::read_step_structure(path, keep_assembly, list.pin_mut())
-            .map_err(failed)?;
-        let named = |name: String| (!name.is_empty()).then_some(name);
-        let mut bodies: Vec<ImportBody<Self::Shape>> = read
-            .bodies
-            .into_iter()
-            .zip(shapes(&list))
-            .map(|(info, shape)| ImportBody {
-                name: named(info.name),
-                color: info.has_color.then_some(info.color),
-                shape,
-                face_colors: info
-                    .face_colors
-                    .iter()
-                    .map(|f| FaceColor {
-                        face: f.face,
-                        color: f.color,
-                    })
-                    .collect(),
-            })
-            .collect();
-        if !read.assembly {
-            return Ok(FileRead::Bodies(bodies));
-        }
-        let instance = |i: &file_structure::ffi::StructureInstance| ImportInstance {
-            part: i.node,
-            name: named(i.name.clone()),
-            transform: Transform {
-                linear: std::array::from_fn(|r| std::array::from_fn(|c| i.rotation[3 * r + c])),
-                translation: i.translation,
-            },
-        };
-        let mut parts = Vec::with_capacity(read.nodes.len());
-        // The nodes take their bodies in order, each a run of the list.
-        let mut rest = bodies.drain(..);
-        for node in &read.nodes {
-            parts.push(ImportPart {
-                name: named(node.name.clone()),
-                bodies: rest.by_ref().take(node.body_count).collect(),
-                instances: read.instances
-                    [node.first_instance..node.first_instance + node.instance_count]
-                    .iter()
-                    .map(instance)
-                    .collect(),
-            });
-        }
-        Ok(FileRead::Assembly(ImportAssembly {
-            parts,
-            roots: read.roots.iter().map(instance).collect(),
-        }))
+        self.read_structure(path, options, keep_assembly, false)
+            .map(|file| file.read)
+    }
+
+    fn read_annotated_file(
+        &self,
+        path: &str,
+        options: &ReadOptions,
+        keep_assembly: bool,
+    ) -> Result<mitcad_model::step_annotations::AnnotatedFile<Self::Shape>, KernelError> {
+        self.read_structure(path, options, keep_assembly, true)
     }
 
     // Repeated parts: bodies equal up to a rigid motion (mitcad#1277;
@@ -3520,8 +3465,11 @@ impl Kernel for OcctKernel {
         path: &str,
         tree: &mitcad_model::exchange::ExportTree<'_, Self::Shape>,
         options: &ExportOptions,
-    ) -> Result<(), KernelError> {
-        use step_tree::ffi::{TreeBody, TreeDefinition, TreeInstance, TreePlacement, TreeUnit};
+    ) -> Result<Vec<mitcad_model::step_annotations::Unwritten>, KernelError> {
+        use mitcad_model::step_annotations::{Unwritten, UnwrittenReason};
+        use step_tree::ffi::{
+            TreeBody, TreeDefinition, TreeInstance, TreePlacement, TreeUnit, TreeView,
+        };
         // Only STEP has component trees (the model asks for STEP alone).
         if options.format != ExportFormat::Step {
             return Err(KernelError::Unsupported("STEP component trees"));
@@ -3533,9 +3481,18 @@ impl Kernel for OcctKernel {
         };
         let mut list = shape::ffi::new_shape_list();
         let mut bodies = Vec::new();
+        let mut annotations = step_annotations::ffi::new_annotation_list();
         let mut definitions = Vec::with_capacity(tree.definitions.len());
         for definition in &tree.definitions {
             let first_body = bodies.len();
+            let first_annotation = step_annotations::ffi::annotation_count(&annotations);
+            for annotation in &definition.annotations {
+                step_annotations::ffi::push_annotation(
+                    annotations.pin_mut(),
+                    &step_annotations::to_bridge(annotation),
+                )
+                .map_err(failed)?;
+            }
             for body in &definition.bodies {
                 occt(body.shape)?;
                 list.pin_mut().push(body.shape.clone());
@@ -3571,8 +3528,22 @@ impl Kernel for OcctKernel {
                     })
                     .collect(),
                 body_product: definition.body_product,
+                first_annotation,
+                annotation_count: definition.annotations.len(),
             });
         }
+        let views: Vec<TreeView> = tree
+            .views
+            .iter()
+            .map(|view| TreeView {
+                name: view.name.clone(),
+                eye: view.eye,
+                target: view.target,
+                up: view.up,
+                height: view.height,
+                annotations: view.annotations.clone(),
+            })
+            .collect();
         let unit = match options.unit {
             LengthUnit::Millimeter => TreeUnit::Millimeter,
             LengthUnit::Centimeter => TreeUnit::Centimeter,
@@ -3580,15 +3551,31 @@ impl Kernel for OcctKernel {
             LengthUnit::Inch => TreeUnit::Inch,
             LengthUnit::Foot => TreeUnit::Foot,
         };
-        step_tree::ffi::write_step_tree(
+        let unwritten = step_tree::ffi::write_step_tree(
             path,
             &list,
             &bodies,
             &definitions,
+            &annotations,
+            &views,
             options.step_schema == StepSchema::Ap242,
             unit,
         )
-        .map_err(failed)
+        .map_err(failed)?;
+        Ok(unwritten
+            .into_iter()
+            .map(|one| Unwritten {
+                definition: one.definition,
+                annotation: one.annotation,
+                reason: match one.reason {
+                    0 => UnwrittenReason::PickNotWritten,
+                    1 => UnwrittenReason::SeveralParts,
+                    2 => UnwrittenReason::DatumMissing,
+                    _ => UnwrittenReason::KindUnknown,
+                },
+                picture: one.picture,
+            })
+            .collect())
     }
 
     // Silhouettes of curved faces on drawings' views (mitcad#1909;
@@ -3720,20 +3707,15 @@ impl Kernel for OcctKernel {
         shape: &Self::Shape,
         tolerance: &mitcad_model::exchange::MeshTolerance,
     ) -> Result<mitcad_model::exchange::FacedTriangleMesh, KernelError> {
-        let mesh = mesh::ffi::triangle_mesh(
-            occt(shape)?,
-            tolerance.deviation,
-            tolerance.angle,
-            tolerance.face_triangles,
-        )
-        .map_err(failed)?;
-        Ok(mitcad_model::exchange::FacedTriangleMesh {
-            mesh: mitcad_model::exchange::TriangleMesh {
-                vertices: mesh.vertices.as_chunks::<3>().0.to_vec(),
-                triangles: mesh.triangles.as_chunks::<3>().0.to_vec(),
-            },
-            faces: mesh.faces,
-        })
+        mesh::triangle_mesh(shape, tolerance, false)
+    }
+
+    fn measured_triangle_mesh_faces(
+        &self,
+        shape: &Self::Shape,
+        tolerance: &mitcad_model::exchange::MeshTolerance,
+    ) -> Result<mitcad_model::exchange::FacedTriangleMesh, KernelError> {
+        mesh::triangle_mesh(shape, tolerance, true)
     }
 
     // Curved sheet faces developed (mitcad#2435).
@@ -4090,64 +4072,70 @@ impl Kernel for OcctKernel {
         use mitcad_model::kernel::{
             FreeEdgeName, GeometryCheckReport, GeometryFinding, OpeningName,
         };
-        let params = geometry_check::ffi::GeometryCheckParams {
-            gap: spec.gap,
-            small: spec.small,
-            intersections: spec.intersections,
-        };
-        let found = geometry_check::ffi::check_geometry(occt(shape)?, &params).map_err(failed)?;
-        Ok(GeometryCheckReport {
-            solid: found.solid,
-            valid: found.valid,
-            intersections_failed: found.intersections_failed,
-            faces: found.faces as usize,
-            edges: found.edges as usize,
-            vertices: found.vertices as usize,
-            counts: found
-                .kinds
-                .into_iter()
-                .zip(found.counts)
-                .map(|(kind, count)| (kind, count as usize))
-                .collect(),
-            findings: found
-                .findings
-                .into_iter()
-                .map(|f| GeometryFinding {
-                    kind: f.kind,
-                    severity: f.severity,
-                    part: f.part,
-                    faces: f.faces,
-                    edges: f.edges,
-                    vertices: f.vertices,
-                    opening: usize::try_from(f.opening).ok(),
-                    free_edges: f
-                        .free_edges
-                        .into_iter()
-                        .map(|e| FreeEdgeName {
-                            opening: e.opening as usize,
-                            at: e.at,
-                        })
-                        .collect(),
-                    unnamed: f.unnamed as usize,
-                    value: f.value,
-                    largest: f.largest,
-                    closed: f.closed,
-                    at: f.at,
-                    from: f.from,
-                    to: f.to,
-                    min: [f.bounds[0], f.bounds[1], f.bounds[2]],
-                    max: [f.bounds[3], f.bounds[4], f.bounds[5]],
-                    detail: f.detail,
-                })
-                .collect(),
-            openings: found
-                .openings
-                .into_iter()
-                .map(|o| OpeningName {
-                    faces: o.faces,
-                    index: o.index as usize,
-                })
-                .collect(),
+        // Given up on a cancel (mitcad#7139, abandon.rs).
+        occt(shape)?;
+        let (shape, spec) = (shape.clone(), *spec);
+        abandon::abandonable_on_cancel(move || {
+            let params = geometry_check::ffi::GeometryCheckParams {
+                gap: spec.gap,
+                small: spec.small,
+                intersections: spec.intersections,
+            };
+            let found =
+                geometry_check::ffi::check_geometry(occt(&shape)?, &params).map_err(failed)?;
+            Ok(GeometryCheckReport {
+                solid: found.solid,
+                valid: found.valid,
+                intersections_failed: found.intersections_failed,
+                faces: found.faces as usize,
+                edges: found.edges as usize,
+                vertices: found.vertices as usize,
+                counts: found
+                    .kinds
+                    .into_iter()
+                    .zip(found.counts)
+                    .map(|(kind, count)| (kind, count as usize))
+                    .collect(),
+                findings: found
+                    .findings
+                    .into_iter()
+                    .map(|f| GeometryFinding {
+                        kind: f.kind,
+                        severity: f.severity,
+                        part: f.part,
+                        faces: f.faces,
+                        edges: f.edges,
+                        vertices: f.vertices,
+                        opening: usize::try_from(f.opening).ok(),
+                        free_edges: f
+                            .free_edges
+                            .into_iter()
+                            .map(|e| FreeEdgeName {
+                                opening: e.opening as usize,
+                                at: e.at,
+                            })
+                            .collect(),
+                        unnamed: f.unnamed as usize,
+                        value: f.value,
+                        largest: f.largest,
+                        closed: f.closed,
+                        at: f.at,
+                        from: f.from,
+                        to: f.to,
+                        min: [f.bounds[0], f.bounds[1], f.bounds[2]],
+                        max: [f.bounds[3], f.bounds[4], f.bounds[5]],
+                        detail: f.detail,
+                    })
+                    .collect(),
+                openings: found
+                    .openings
+                    .into_iter()
+                    .map(|o| OpeningName {
+                        faces: o.faces,
+                        index: o.index as usize,
+                    })
+                    .collect(),
+            })
         })
     }
 
@@ -4158,8 +4146,13 @@ impl Kernel for OcctKernel {
         spec: &mitcad_model::kernel::GeometryCheckSpec,
     ) -> Result<mitcad_model::kernel::BodyGapsReport, KernelError> {
         use mitcad_model::kernel::{BodyGap, BodyGapsReport, FreeEdgeName, GapSide, OpeningName};
-        let refs: Vec<&Self::Shape> = bodies.iter().map(|(shape, _)| *shape).collect();
-        let list = shape_list(&refs)?;
+        // To the call's thread as shapes: a list of the bridge does not go
+        // between threads.
+        let mut shapes: Vec<Self::Shape> = Vec::with_capacity(bodies.len());
+        for (shape, _) in bodies {
+            occt(shape)?;
+            shapes.push((*shape).clone());
+        }
         let places: Vec<geometry_check::ffi::GapPlacement> = bodies
             .iter()
             .map(|(_, map)| geometry_check::ffi::GapPlacement {
@@ -4167,56 +4160,62 @@ impl Kernel for OcctKernel {
                 translation: map.translation,
             })
             .collect();
-        let params = geometry_check::ffi::GeometryCheckParams {
-            gap: spec.gap,
-            small: spec.small,
-            intersections: spec.intersections,
-        };
-        let found =
-            geometry_check::ffi::check_gaps_between(&list, &places, &params).map_err(failed)?;
-        let side = |s: geometry_check::ffi::GapSideInfo| GapSide {
-            body: s.body as usize,
-            edges: s.edges,
-            free_edges: s
-                .free_edges
-                .into_iter()
-                .map(|e| FreeEdgeName {
-                    opening: e.opening as usize,
-                    at: e.at,
-                })
-                .collect(),
-            unnamed: s.unnamed as usize,
-        };
-        Ok(BodyGapsReport {
-            found: found.found as usize,
-            gaps: found
-                .gaps
-                .into_iter()
-                .map(|g| BodyGap {
-                    sides: [side(g.first), side(g.second)],
-                    value: g.value,
-                    largest: g.largest,
-                    from: g.from,
-                    to: g.to,
-                    from_in_first: g.from_in_first,
-                    to_in_first: g.to_in_first,
-                    min: [g.bounds[0], g.bounds[1], g.bounds[2]],
-                    max: [g.bounds[3], g.bounds[4], g.bounds[5]],
-                })
-                .collect(),
-            openings: found
-                .openings
-                .into_iter()
-                .map(|body| {
-                    body.openings
-                        .into_iter()
-                        .map(|o| OpeningName {
-                            faces: o.faces,
-                            index: o.index as usize,
-                        })
-                        .collect()
-                })
-                .collect(),
+        let spec = *spec;
+        // Given up on a cancel (mitcad#7139, abandon.rs).
+        abandon::abandonable_on_cancel(move || {
+            let refs: Vec<&SharedPtr<Shape>> = shapes.iter().collect();
+            let list = shape_list(&refs)?;
+            let params = geometry_check::ffi::GeometryCheckParams {
+                gap: spec.gap,
+                small: spec.small,
+                intersections: spec.intersections,
+            };
+            let found =
+                geometry_check::ffi::check_gaps_between(&list, &places, &params).map_err(failed)?;
+            let side = |s: geometry_check::ffi::GapSideInfo| GapSide {
+                body: s.body as usize,
+                edges: s.edges,
+                free_edges: s
+                    .free_edges
+                    .into_iter()
+                    .map(|e| FreeEdgeName {
+                        opening: e.opening as usize,
+                        at: e.at,
+                    })
+                    .collect(),
+                unnamed: s.unnamed as usize,
+            };
+            Ok(BodyGapsReport {
+                found: found.found as usize,
+                gaps: found
+                    .gaps
+                    .into_iter()
+                    .map(|g| BodyGap {
+                        sides: [side(g.first), side(g.second)],
+                        value: g.value,
+                        largest: g.largest,
+                        from: g.from,
+                        to: g.to,
+                        from_in_first: g.from_in_first,
+                        to_in_first: g.to_in_first,
+                        min: [g.bounds[0], g.bounds[1], g.bounds[2]],
+                        max: [g.bounds[3], g.bounds[4], g.bounds[5]],
+                    })
+                    .collect(),
+                openings: found
+                    .openings
+                    .into_iter()
+                    .map(|body| {
+                        body.openings
+                            .into_iter()
+                            .map(|o| OpeningName {
+                                faces: o.faces,
+                                index: o.index as usize,
+                            })
+                            .collect()
+                    })
+                    .collect(),
+            })
         })
     }
 
@@ -4745,6 +4744,14 @@ impl Kernel for OcctKernel {
         wrap_body::wrap_body(body, spec)
     }
 
+    fn wrap_extent(
+        &self,
+        body: &Self::Shape,
+        spec: &mitcad_model::kernel::WrapBodySpec,
+    ) -> Result<Option<BoundingBox>, KernelError> {
+        wrap_body::wrap_extent(body, spec)
+    }
+
     // Split Face along a curve feature's curve on the faces (mitcad#5358;
     // surface_edits.rs).
     fn split_faces_along_curves(
@@ -4922,6 +4929,18 @@ impl Kernel for OcctKernel {
         flatten::flatten_faces(feature, body, spec)
     }
 
+    // Rebuild Surface: faces with fewer control points (mitcad#6976;
+    // rebuild_surface.rs).
+
+    fn rebuild_surface(
+        &self,
+        body: &Self::Shape,
+        faces: &[FaceName],
+        spec: &mitcad_model::kernel::RebuildSpec,
+    ) -> Result<mitcad_model::kernel::RebuiltSurface<Self::Shape>, KernelError> {
+        rebuild_surface::rebuild_surface(body, faces, spec)
+    }
+
     // An open edge measured (mitcad#6374; edge_copies.rs).
     fn free_edge_copy(
         &self,
@@ -4956,6 +4975,51 @@ impl Kernel for OcctKernel {
         spec: &mitcad_model::exact_body::ExactBodySpec,
     ) -> Result<Self::Shape, KernelError> {
         exact_body::body(spec)
+    }
+
+    // Curves taken to their nearest points on faces (mitcad#6977;
+    // intersection_curve.rs's bridge, `geometry::nearest_curves`).
+
+    fn nearest_curves(
+        &self,
+        source: &[mitcad_model::PathCurve],
+        onto: &[mitcad_model::kernel::SectionPart<'_, Self::Shape>],
+    ) -> Result<Vec<mitcad_model::Curve3>, KernelError> {
+        let source: Vec<sweeps::ffi::SweepCurve> = source.iter().map(sweeps::curve).collect();
+        let mut shapes = shape::ffi::new_shape_list();
+        let mut faces: Vec<String> = Vec::new();
+        let mut counts: Vec<usize> = Vec::with_capacity(onto.len());
+        for part in onto {
+            occt(part.shape)?;
+            shapes.pin_mut().push(part.shape.clone());
+            faces.extend(part.faces.iter().map(ToString::to_string));
+            counts.push(part.faces.len());
+        }
+        let curves = intersection_curve::ffi::nearest_curves(&source, &shapes, &faces, &counts)
+            .map_err(failed)?;
+        Ok(curves.iter().map(intersection_curve::curve).collect())
+    }
+
+    // Silhouettes and isoclines of faces as model curves (mitcad#7003;
+    // face_outline.rs).
+
+    fn isoclines(
+        &self,
+        shape: &Self::Shape,
+        faces: &[FaceName],
+        direction: [f64; 3],
+        angle: f64,
+    ) -> Result<Vec<mitcad_model::Curve3>, KernelError> {
+        let curves =
+            face_outline::ffi::isoclines(occt(shape)?, &face_names(faces), direction, angle)
+                .map_err(failed)?;
+        Ok(curves.iter().map(face_outline::curve).collect())
+    }
+
+    // Stopping between operations (mitcad#7196; cancel.rs).
+
+    fn stop_requested(&self) -> bool {
+        cancel::current().is_some_and(|(monitor, _)| monitor.is_cancelled())
     }
 }
 

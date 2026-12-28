@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# The Symbol Library's card and quick search in a drawing in the dark theme,
+# for a look review: tools/ui-symbols-drawing-test.sh joins these steps to
+# symbols-drawing.mitcad-ui when MITCAD_TEST_LOOK_DIR is set, as they need
+# the drawing and the symbols that script leaves unsaved.
+color-scheme dark
+expect-widget-theme modelBrowserTree dark
+wait-idle
+mark
+command drafting.add_symbol
+wait-log '^Add Symbol card shown: 67 symbols$'
+look-picture symbols-add-drawing-dark
+button '.*' symbolBrowserClose
+wait-log '^Add Symbol card closed$'
+focus-widget draft_command_field
+mark
+type sy
+key Return
+wait-log '^Symbol search shown at '
+wait-idle
+look-picture symbols-search-drawing-dark popup
+key Escape
+wait-log '^Symbol search closed$'
+wait-idle
+color-scheme light
+wait-idle
+expect-never 'TestDriver: FAIL'

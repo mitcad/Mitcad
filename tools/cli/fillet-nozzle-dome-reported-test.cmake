@@ -5,8 +5,9 @@ cmake_minimum_required(VERSION 3.24)
 # GitHub #582's design (mitcad#2272; never committed): the archive in
 # `github-582/` under MITCAD_MITCAD_REPORTED, found by its content id (the
 # first 8 hex digits of its SHA-256), the design in it by its own, unpacked
-# into WORK and opened by mitcad-cli run with each of the scripts
-# fillet_nozzle_dome_reported*.json: the original nozzle's foot rounded with
+# into WORK and opened once by mitcad-cli run with the scripts
+# fillet_nozzle_dome_reported*.json one after another, each taken back before
+# the next (join-scripts.cmake): the original nozzle's foot rounded with
 # 1.5 picked by its dome edge and by its tube edge, a pattern copy's foot
 # picked by its tube edge, and the foot added to the rounding the pattern
 # repeats; each one valid solid at the exact size without a note, the
@@ -14,8 +15,9 @@ cmake_minimum_required(VERSION 3.24)
 # two steps (mitcad#2372): the flange's chamfer (Chamfer2) and the rounding
 # (Fillet1) before the pattern and CircularPattern2 repeating both, every
 # copy chamfered and rounded (its faces there, its sharp edges gone).
-# A script that fails is run again with the
-# trace of the rounding's walk (MITCAD_TRACE_FILLET_WALK), its end shown.
+# When that run fails, each script runs alone, and one that fails is run again
+# with the trace of the rounding's walk (MITCAD_TRACE_FILLET_WALK), its end
+# shown.
 # Skipped when the folder or the archive is not there.
 #
 # cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P fillet-nozzle-dome-reported-test.cmake
@@ -25,6 +27,7 @@ foreach(var CLI SCRIPTS WORK)
     message(FATAL_ERROR "fillet-nozzle-dome-reported-test.cmake needs -D${var}=...")
   endif()
 endforeach()
+include("${CMAKE_CURRENT_LIST_DIR}/join-scripts.cmake")
 
 set(archive_id "61355af6") # the reporter's archive
 set(design_id "80482199") # the design in it
@@ -67,9 +70,25 @@ if(design STREQUAL "")
   message(FATAL_ERROR "the archive ${archive_id} holds no design ${design_id}")
 endif()
 
+set(cases fillet_nozzle_dome_reported fillet_nozzle_dome_reported_tube fillet_nozzle_dome_reported_copy
+          fillet_nozzle_dome_reported_pattern)
+set(scripts "")
+foreach(script IN LISTS cases)
+  list(APPEND scripts "${SCRIPTS}/${script}.json")
+endforeach()
+mitcad_join_scripts("${WORK}/cases.json" where ${scripts})
+execute_process(COMMAND "${CLI}" run "${WORK}/cases.json" --open "${design}"
+                RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(status EQUAL 0)
+  list(JOIN cases ", " names)
+  message(STATUS "ok   ${names}, in one run")
+  message(STATUS "ok   the nozzle's foot rounded with 1.5 across the dome's edge with the tube, one valid solid without a note")
+  return()
+endif()
+message("FAIL the scripts in one run (${status}):\n${out}${err}\n${where}Each script alone:")
+
 set(failed "")
-foreach(script fillet_nozzle_dome_reported fillet_nozzle_dome_reported_tube fillet_nozzle_dome_reported_copy
-               fillet_nozzle_dome_reported_pattern)
+foreach(script IN LISTS cases)
   execute_process(COMMAND "${CLI}" run "${SCRIPTS}/${script}.json" --open "${design}"
                   RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
   if(status EQUAL 0)
@@ -91,4 +110,4 @@ endforeach()
 if(failed)
   message(FATAL_ERROR "fillet nozzle dome reported: failed: ${failed}")
 endif()
-message(STATUS "ok   the nozzle's foot rounded with 1.5 across the dome's edge with the tube, one valid solid without a note")
+message(FATAL_ERROR "fillet nozzle dome reported: failed in one run, though each script passes alone")

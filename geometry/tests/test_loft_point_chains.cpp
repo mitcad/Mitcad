@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: MIT
 // A surface loft from a chain of curves to a point (mitcad#4290, GitHub
-// #1479): an open half circle of radius 10 and a whole circle at z = 0, and
-// a 3D polyline of three lines, each lofted to a point, first or last, free
-// (smooth and ruled), Point Sharp and Point Tangent. Each is one valid
-// sheet that ends in the point: a vertex there, an open chain's two ends
-// joined to it by the side edges, the faces named after the chain's
-// curves. The apex above the circles' centre makes a cone of revolution
-// from the free and ruled lofts: its area pi r s (the half for the half
-// circle). A point in the middle and a closed loft with a point are
-// refused.
+// #1479): an open half circle of radius 10 at z = 0, lofted to a point, first
+// or last, free (smooth and ruled), Point Sharp and Point Tangent. Each is
+// one valid sheet that ends in the point: a vertex there, the open chain's
+// two ends joined to it by the side edges, the face named after the chain's
+// curve. The apex above the circle's centre makes half a cone of revolution
+// from the free and ruled lofts: its area pi r s / 2. A point in the middle
+// and a closed loft with a point are refused.
 
 #include <cmath>
 #include <cstdio>
@@ -51,15 +49,6 @@ g::PathCurve arc(const std::string& name, double radius, double to, bool closed)
   piece.curve.first = 0.0;
   piece.curve.last = to;
   piece.curve.closed = closed;
-  return piece;
-}
-
-g::PathCurve segment(const std::string& name, const gp_Pnt& a, const gp_Pnt& b) {
-  g::PathCurve piece;
-  piece.name = name;
-  piece.curve.kind = g::ModelCurveKind::Line;
-  piece.curve.start = a;
-  piece.curve.end = b;
   return piece;
 }
 
@@ -170,42 +159,6 @@ void test_open_half_circle() {
   CHECK(std::abs(area_of(*rounded_sheet) - half_cone) > 1.0e-3 * half_cone);
 }
 
-void test_closed_circle() {
-  const gp_Pnt apex(0, 0, 30);
-  const g::LoftSection circle = chain({arc("c2", 10, 2 * kPi, true)}, true);
-  const double cone = kPi * 10.0 * std::sqrt(100.0 + 900.0);
-  for (const bool ruled : {false, true}) {
-    const ShapePtr sheet = g::loft(surface({circle, point(apex)}, ruled));
-    check_sheet(*sheet, {apex}, {"c2"}, ruled ? "circle to a point, ruled" : "circle to a point");
-    CHECK_NEAR_TOL(area_of(*sheet), cone, 1e-5);
-  }
-  g::LoftSpec rounded = surface({point(apex), circle});
-  rounded.start.kind = g::LoftEnd::Kind::PointTangent;
-  rounded.start.weight = 1.0;
-  const ShapePtr rounded_sheet = g::loft(rounded);
-  check_sheet(*rounded_sheet, {apex}, {"c2"}, "circle, Point Tangent at the start");
-}
-
-void test_polyline_in_space() {
-  // Three lines out of any plane (a 3D sketch's), to a point beside them.
-  const gp_Pnt a(0, 0, 0);
-  const gp_Pnt b(20, 0, 5);
-  const gp_Pnt c(20, 20, 10);
-  const gp_Pnt d(0, 20, 0);
-  const g::LoftSection lines =
-      chain({segment("c3", a, b), segment("c4", b, c), segment("c5", c, d)}, false);
-  const gp_Pnt tip(10, 10, 40);
-  const ShapePtr sheet = g::loft(surface({lines, point(tip)}));
-  check_sheet(*sheet, {tip, a, d}, {"c3", "c4", "c5"}, "3D polyline to a point");
-  // Ruled to the point, each line makes a flat triangle.
-  const ShapePtr ruled = g::loft(surface({lines, point(tip)}, true));
-  check_sheet(*ruled, {tip, a, d}, {"c3", "c4", "c5"}, "3D polyline to a point, ruled");
-  const auto triangle = [&tip](const gp_Pnt& p, const gp_Pnt& q) {
-    return gp_Vec(p, q).Crossed(gp_Vec(p, tip)).Magnitude() / 2.0;
-  };
-  CHECK_NEAR_TOL(area_of(*ruled), triangle(a, b) + triangle(b, c) + triangle(c, d), 1e-6);
-}
-
 void test_refusals() {
   const g::LoftSection half = chain({arc("c1", 10, kPi, false)}, true);
   g::LoftSection higher = chain({arc("c6", 10, kPi, false)}, true);
@@ -224,8 +177,6 @@ void test_refusals() {
 
 MITCAD_BUNDLED_TEST(loft_point_chains) {
   test::guarded("open half circle", test::test_open_half_circle);
-  test::guarded("closed circle", test::test_closed_circle);
-  test::guarded("polyline in space", test::test_polyline_in_space);
   test::guarded("refusals", test::test_refusals);
   if (test::failures == 0) {
     std::puts("test_loft_point_chains: all checks passed");

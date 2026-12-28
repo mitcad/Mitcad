@@ -6,8 +6,9 @@
 # when git has none, through the real UI, checked with the system's git. A
 # part of tools/ui-version-test.sh until mitcad#6064:
 #   1. Save to Project of a file outside projects (saved there through
-#      the project picker's Another Folder..., mitcad#176): its folder made
-#      a project; another one saved into a new project (its file stays).
+#      the project picker's Another Folder..., mitcad#176) into a new
+#      project; the file it came from stays. (Its own folder made a
+#      project: tools/ui-project-save-test.sh.)
 #   2. Without git's user.name and user.email: an older project without
 #      versions opened asks for the author; cancelled, nothing is added to
 #      its folder (its design opens without versions); given, Preferences
@@ -31,34 +32,6 @@ ui_start_app --open "$DOCUMENTS/bracket/plate.mitcad" --no-native-dialogs
 UI_MARK=0 # a new log
 ui_expect_log "Opened $DOCUMENTS/bracket/plate.mitcad" "opened"
 ui_focus_main
-
-echo "--- Save to Project of a file outside projects: its folder"
-SINGLE=$WORK/single
-mkdir -p "$SINGLE"
-ui_mark
-save_as_elsewhere "$SINGLE/part.mitcad"
-ui_expect_new "Saved $SINGLE/part.mitcad" "saved"
-ui_expect_new "Version status: none" "no version history there"
-ui_expect_new "Project indicator: not in a project" "the indicator says so"
-no_new_since "Version recorded" "and no version"
-ui_mark
-ui_step "save to project (search)"       ui_command "Save to Project"
-ui_expect_new "Project picker Save to Project: a place, reading the projects" "the project picker"
-ui_focus_dialog '^Save to Project$'
-ui_step "a new project (Alt+P)"          ui_key alt+p
-ui_expect_new "Project picker Save to Project: new project" "New Project... chosen in the picker"
-ui_expect_new "New Project dialog: $SINGLE" "the design's own folder offered"
-ui_focus_dialog '^Save to Project$'
-ui_expect_new "New Project dialog: folder $SINGLE: designs" "a folder of designs"
-ui_step "create (Enter)"                 ui_key Return
-ui_expect_new "New Project: created $SINGLE: version " "the folder is a project"
-ui_expect_new "Recorded $SINGLE/part.mitcad in the project $SINGLE" "the design recorded"
-ui_focus_main
-first=$(in_git "$SINGLE" log --reverse --format='%s|%an' | head -1)
-[ "$first" = "Create project single|Git Test" ] || ui_fail "the folder's first version is '$first'"
-echo "ok   the folder's first version"
-expect_git "$SINGLE" "ls-files -- part.mitcad" "part.mitcad" "the design is in it"
-expect_clean "$SINGLE" "git status is clean"
 
 echo "--- Save to Project: into a new project, the file it came from stays"
 OTHER=$WORK/other
@@ -93,7 +66,7 @@ export XDG_CONFIG_HOME=$WORK/config
 SETTINGS=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 KEEP=$WORK/keep
 "$CLI" project init "$KEEP" --no-history > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli project init"; }
-cp "$SINGLE/part.mitcad" "$KEEP/part.mitcad"
+cp "$OTHER/gear.mitcad" "$KEEP/part.mitcad"
 ui_start_app --no-native-dialogs
 # open_project folder: Open Project of a folder typed into the folder dialog
 # (the project picker's Another Folder..., mitcad#176).

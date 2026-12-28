@@ -22,8 +22,9 @@
 // reach the top, the eight blends and two pieces at each mouth); and with
 // the faces on one surface merged (ShapeUpgrade_UnifySameDomain), at least
 // as many of those faces as there are mouths are gone (OCCT lab: 9 left,
-// 15 of the 16 pieces joined with their blends; the one left apart ends
-// the blend whose other piece runs across its torus's seam). Without the
+// 15 of the 16 pieces joined with their blends; 8, every piece joined, since
+// the merge joins the pieces of one torus whatever their 2D curves' error,
+// the third patch of 6423). Without the
 // patch the pieces lie on B-spline surfaces of their own and none joins.
 
 #include <cmath>

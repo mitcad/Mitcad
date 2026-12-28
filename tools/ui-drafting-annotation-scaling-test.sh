@@ -10,8 +10,8 @@
 # tools/ui-macos-drafting-annotation-scaling-test.sh) on the design that
 # mitcad-cli makes (tools/ui-scripts/drafting-annotation-scaling.json) and
 # the DXF file written here from drafting-annotation-scaling.groups: an
-# annotative text shown at 2.5 on the paper in viewports at 1:50 and 1:5,
-# Annotation Scale typed in the model space and Scale List adding 1:25.
+# annotative text on a sheet with viewports at 1:50 and 1:5, and Annotation
+# Scale typed in the model space, which draws the text at its new height.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-annotation-scaling-test.sh
@@ -38,6 +38,5 @@ kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'drafting annotation scaling driv
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Drawing sheet drafting: ' 'the sheet drew its two viewports'
 ui_expect_log '"command":"cannoscale"' 'Annotation Scale was typed in the model space'
-ui_expect_log '"command":"scalelistedit"' 'Scale List was typed'
-ui_expect_log 'TestDriver: done' 'the viewports showed their scales, the current scale and the list changed'
+ui_expect_log 'TestDriver: done' 'the current scale changed and the Model tab drew the text at its height'
 ui_finish 'UI drafting annotation scaling'

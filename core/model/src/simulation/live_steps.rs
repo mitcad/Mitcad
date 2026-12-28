@@ -33,7 +33,7 @@ struct Kept {
     /// that neither waits for the other and nothing is copied.
     waiting: Vec<KeptStep>,
     increments: Vec<Increment>,
-    solver: Option<(Method, u64, String)>,
+    solver: Option<(Method, u64, String, Option<String>)>,
     /// How many steps are kept, and the load factor of the last one.
     count: usize,
     load: f64,
@@ -91,6 +91,7 @@ impl LiveSteps {
                 dofs: so_far.dofs,
                 memory: so_far.memory,
                 device: so_far.device.to_owned(),
+                gpu_full: so_far.gpu_full.map(str::to_owned),
             },
             eigen: None,
             thermal: None,
@@ -132,10 +133,11 @@ impl Kept {
         if let Some(nonlinear) = &mut results.nonlinear {
             nonlinear.summary.increments = std::mem::take(&mut self.increments);
         }
-        if let Some((method, memory, device)) = self.solver.take() {
+        if let Some((method, memory, device, gpu_full)) = self.solver.take() {
             results.solution.method = method;
             results.solution.memory = memory;
             results.solution.device = device;
+            results.solution.gpu_full = gpu_full;
         }
     }
 }
@@ -167,7 +169,12 @@ impl StepKeeper for LiveSteps {
         }
         kept.waiting.push(step);
         kept.increments = so_far.increments.to_vec();
-        kept.solver = Some((so_far.method, so_far.memory, so_far.device.to_owned()));
+        kept.solver = Some((
+            so_far.method,
+            so_far.memory,
+            so_far.device.to_owned(),
+            so_far.gpu_full.map(str::to_owned),
+        ));
         kept.join();
     }
 

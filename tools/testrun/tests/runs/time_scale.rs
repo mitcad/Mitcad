@@ -13,33 +13,12 @@
 //! `MITCAD_TESTRUN_MAKE`), else CMake's default generator.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
+use crate::tree::{bracket, program, scratch};
+
 const VARIABLE: &str = "MITCAD_TEST_TIME_SCALE";
-
-fn program(variable: &str, default: &str) -> String {
-    std::env::var(variable)
-        .ok()
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| default.to_owned())
-}
-
-/// A path as a CMake bracket argument.
-fn bracket(path: &Path) -> String {
-    format!("[==[{}]==]", path.display())
-}
-
-/// The scratch folder of a test, empty, with the project's source folder.
-fn scratch(test: &str) -> PathBuf {
-    let root =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{test}-{}", std::process::id()));
-    if root.exists() {
-        fs::remove_dir_all(&root).unwrap();
-    }
-    fs::create_dir_all(root.join("source")).unwrap();
-    root
-}
 
 /// The project: two tests and the time scale's module, as the root
 /// CMakeLists.txt includes it, last.
@@ -151,7 +130,7 @@ fn dry_run(root: &Path, scale: Option<&str>) -> String {
 
 #[test]
 fn a_build_configured_with_a_time_scale_has_its_timeouts_that_many_times_as_long() {
-    let root = scratch("time_scale");
+    let root = scratch("time_scale", &["source"]);
     project(&root);
     let configured = root.join("build/test-time-scale.txt");
 

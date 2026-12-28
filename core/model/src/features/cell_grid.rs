@@ -251,7 +251,10 @@ impl FeatureInfo for CellGridDef {
                 return Err("the keep-out profiles must come from one sketch".to_owned());
             }
             one_place_per_sketch(&self.keepouts)?;
-            if self.keepouts.iter().any(|k| self.profiles.contains(k)) {
+            // Regions Replace Component marked name no sketch, so those of
+            // two sketches may be equal (mitcad#7250).
+            if !first.sketch.is_missing() && self.keepouts.iter().any(|k| self.profiles.contains(k))
+            {
                 return Err(
                     "a region is picked both as a profile and as a keep-out profile".to_owned(),
                 );
@@ -423,17 +426,18 @@ impl<K: Kernel> Evaluate<K> for CellGridDef {
     }
 }
 
-/// How the cells are swept from the sketch plane.
-struct Sweep {
-    feature: crate::ids::FeatureUid,
-    frame: SketchFrame,
-    direction: [f64; 3],
-    depth: f64,
-    symmetric: bool,
+/// How the cells (and a Living Hinge's slits) are swept from the sketch
+/// plane.
+pub(super) struct Sweep {
+    pub(super) feature: crate::ids::FeatureUid,
+    pub(super) frame: SketchFrame,
+    pub(super) direction: [f64; 3],
+    pub(super) depth: f64,
+    pub(super) symmetric: bool,
 }
 
 impl Sweep {
-    fn spec<'a, S>(&self, regions: &'a [ProfileRegion]) -> ExtrudeFeatureSpec<'a, S> {
+    pub(super) fn spec<'a, S>(&self, regions: &'a [ProfileRegion]) -> ExtrudeFeatureSpec<'a, S> {
         let side = || ExtrudeSide {
             end: SideEnd::Distance(self.depth),
             taper: 0.0,
@@ -448,6 +452,7 @@ impl Sweep {
             start: ExtrudeStart::Offset(0.0),
             side1: side(),
             side2: self.symmetric.then(side),
+            direction_by_offset: false,
         }
     }
 }
@@ -548,7 +553,7 @@ fn of_other_sketch(region: &ProfileRegion, sketch: crate::ids::FeatureUid) -> Pr
 }
 
 /// A point's coordinates in the sketch plane (projected onto it).
-fn in_plane(frame: &SketchFrame, point: [f64; 3]) -> [f64; 2] {
+pub(super) fn in_plane(frame: &SketchFrame, point: [f64; 3]) -> [f64; 2] {
     let d: [f64; 3] = std::array::from_fn(|i| point[i] - frame.origin[i]);
     [
         mitcad_vec3::dot(d, frame.x_axis),

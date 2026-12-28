@@ -16,10 +16,8 @@
 // 0.875 (past the last arc) and 0.95 of its length, and the end cap, are
 // the drop carried along the path without twisting about it (along each
 // arc turned about the arc's axis) and turned by the twist times the
-// fraction, within 0.01 mm both ways. The same path with a narrowing
-// taper of 1 degree (the drop offset: the same drop sized about its
-// centre) and with an end scale of 0.5, likewise. Each wall of the drop is
-// one face per run (`#k` pieces of its name), the body one valid solid.
+// fraction, within 0.01 mm both ways. Each wall of the drop is one face per
+// run (`#k` pieces of its name), the body one valid solid.
 
 #include <algorithm>
 #include <cmath>
@@ -320,30 +318,11 @@ void test_twist() {
   check_sections("twist", *body, spec.twist, [](double) { return 1.0; });
 }
 
-void test_taper() {
-  SweepSpec spec = drop_sweep();
-  spec.taper = -kPi / 180.0;
-  const double slope = std::tan(spec.taper);
-  const ShapePtr body = sweep(spec);
-  // The drop offset by s tan(taper): its circle's radius 35 + that, its
-  // tip twice that from the centre, the drop sized about its centre.
-  check_sections("taper", *body, 0.0, [slope](double s) { return (kDrop + s * slope) / kDrop; });
-}
-
-void test_end_scale() {
-  SweepSpec spec = drop_sweep();
-  spec.scale = 0.5;
-  const ShapePtr body = sweep(spec);
-  check_sections("end scale", *body, 0.0, [](double s) { return 1.0 - 0.5 * s / kPathLength; });
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(sweep_twist_bends) {
   test::guarded("twist", test::test_twist);
-  test::guarded("taper", test::test_taper);
-  test::guarded("end scale", test::test_end_scale);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

@@ -323,7 +323,7 @@ fn curves_that_never_meet_are_refused_in_words() {
             on_circle([0.0, 0.0], 5.0, 225.0),
         ),
     );
-    assert!(concentric.contains("same centre"), "{concentric}");
+    assert!(concentric.contains("same center"), "{concentric}");
     let apart = refused(
         |e| {
             (

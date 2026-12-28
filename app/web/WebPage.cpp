@@ -25,6 +25,7 @@
 
 #include "framework/Command.hpp"
 #include "framework/Json.hpp"
+#include "framework/OpeningDesign.hpp"
 #include "framework/ResultCache.hpp"
 #include "mitcad_bridge/lib.h"
 #include "rust/cxx.h"
@@ -203,6 +204,7 @@ namespace {
 // computed with the result store (P7d) as opening the design computes it.
 // Throws what loading throws.
 rust::Box<Document> loadComputed(const QFileInfo& design) {
+  const OpeningDesign opening; // the memory guard's words (mitcad#7468)
   rust::Box<Document> document = load_design(rustStr(design.absoluteFilePath().toUtf8()));
   useResultStore(*document, design.fileName());
   document->command(rustStr(compactJson(

@@ -6,8 +6,8 @@
 #      pairs: the preview, OK adds Midsurface1 (F3), a new surface body of
 #      five patches halfway through the walls, each 2 thick (the
 #      midsurface_patches query).
-#   2. t = 3: the patches follow the thicker walls, 3 thick.
-#   3. Midsurface1 reopened: Body1 loaded, the preview; Cancel.
+#   2. Midsurface1 reopened: Body1 loaded, the preview; Cancel.
+# The patches following a changed t are cli.midsurface's.
 # Run by tools/ui-midsurface-test.sh (Linux),
 # tools/ui-windows-midsurface-test.ps1 (Windows) and
 # tools/ui-macos-midsurface-test.sh (macOS).
@@ -35,14 +35,7 @@ expect-near ${firstThickness} 2 1e-6 1e-6
 capture-model-number lastThickness '{"query":"midsurface_patches","uid":"F3"}' patches.4.thickness
 expect-near ${lastThickness} 2 1e-6 1e-6
 
-# 2. Thicker walls: the patches follow.
-mark
-model-command '{"cmd":"set_parameter","name":"t","value":3}'
-wait-idle 120
-capture-model-number grownThickness '{"query":"midsurface_patches","uid":"F3"}' patches.0.thickness
-expect-near ${grownThickness} 3 1e-6 1e-6
-
-# 3. Reopened: the body loaded, the preview.
+# 2. Reopened: the body loaded, the preview.
 mark
 dblclick-logged '^Timeline Midsurface1 at '
 wait-log '^Editing F3 with Midsurface' 30

@@ -7,6 +7,7 @@
 
 #include <QAbstractButton>
 #include <QApplication>
+#include <QBrush>
 #include <QCheckBox>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
@@ -38,6 +39,7 @@
 #include <QPainterPath>
 #include <QPen>
 #include <QPixmap>
+#include <QPointer>
 #include <QRegion>
 #include <QResizeEvent>
 #include <QScrollArea>
@@ -71,6 +73,7 @@
 #include "../framework/GlassCard.hpp"
 #include "../framework/IconSizeStyle.hpp"
 #include "../framework/Icons.hpp"
+#include "../framework/KeptCallback.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/TestSync.hpp"
@@ -136,6 +139,9 @@ constexpr int kListRevealMargin = 10;
 // A row of the tree: its folder (relative, "" the project's top) and its
 // place key.
 constexpr int kTreeFolderRole = Qt::UserRole + 1;
+// The same folder on a folder button and a part of the breadcrumb, where a
+// design's card is dropped (mitcad#7379).
+constexpr char kDropFolderProperty[] = "startDropFolder";
 constexpr int kTreeKeyRole = Qt::UserRole + 2;
 
 QColor roleColor(ColorRole role, const QWidget* widget) { return themeColor(role, widget->palette()); }
@@ -486,6 +492,14 @@ protected:
   }
 };
 
+// The pin of a design that was at `card` follows it to `now` (absolute).
+void movePin(const start::Card& card, const QString& now) {
+  if (card.pinned) {
+    recent::setPinned(card.path, false);
+    recent::setPinned(now, true);
+  }
+}
+
 // The missing file's warning on its card.
 QString missingText() { return QCoreApplication::translate("StartPage", "Missing: the file is not there"); }
 
@@ -496,11 +510,12 @@ QString missingText() { return QCoreApplication::translate("StartPage", "Missing
 // mitcad#2862); in the compact list a row of the same. A missing file says
 // so and has Remove, each in a place of its own. A MitCad Cloud design's
 // tags (mitcad#2387) follow its type as small chips (in the compact row
-// after the type), and Tags… edits them in place on the card.
+// after the type), and Tags… edits them in place on the card. The page keeps
+// its cards while one is held down (StartPage::listHeld, HeldRows).
 class RecentCard : public QAbstractButton {
 public:
   RecentCard(const start::Card& design, bool compact, std::function<void()> star,
-             std::function<void(const QPoint&)> menu, std::function<void()> remove, QWidget* parent = nullptr)
+             KeptCallback<void(const QPoint&)> menu, std::function<void()> remove, QWidget* parent = nullptr)
       : QAbstractButton(parent), m_design(design), m_compact(compact), m_star(std::move(star)),
         m_menu(std::move(menu)) {
     setText(design.name);
@@ -529,7 +544,12 @@ public:
   }
 
   const start::Card& design() const { return m_design; }
-  QWidget* removeButton() const { return m_design.missing ? m_remove : nullptr; }
+  QAbstractButton* removeButton() const { return m_design.missing ? m_remove : nullptr; }
+  // Whether the card, its star or its Remove is pressed and not let go yet.
+  // The star's press is the card's own: the card is not down then.
+  bool held() const {
+    return HeldRows::down(this) || (m_starPressed && isVisible()) || HeldRows::down(removeButton());
+  }
   // The design's tags in MitCad Cloud (none for other designs).
   const QStringList& tags() const { return m_tags; }
   void setTags(const QStringList& tags) {
@@ -660,6 +680,7 @@ protected:
     if (m_starPressed) {
       m_starPressed = false;
       event->accept();
+      emit QAbstractButton::released(); // as Qt's own release says it (HeldRows)
       if (event->button() == Qt::LeftButton && starHitRect().contains(event->position().toPoint())) {
         m_star();
       }
@@ -683,6 +704,8 @@ protected:
 
   void contextMenuEvent(QContextMenuEvent* event) override {
     event->accept();
+    // The card can go while the menu is open (KeptCallback): nothing of it
+    // is used after this.
     m_menu(event->globalPos());
   }
 
@@ -842,7 +865,7 @@ private:
   bool m_compact;
   QPixmap m_preview;
   std::function<void()> m_star;
-  std::function<void(const QPoint&)> m_menu;
+  KeptCallback<void(const QPoint&)> m_menu;
   QToolButton* m_remove = nullptr;
   bool m_starPressed = false;
   QStringList m_tags;
@@ -1047,7 +1070,8 @@ QToolButton* iconChoice(const QString& icon, const QString& tooltip, const QStri
 
 } // namespace
 
-StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(viewer), m_host(std::move(host)) {
+StartPage::StartPage(OcctViewer* viewer, Host host)
+    : QWidget(viewer), m_viewer(viewer), m_host(std::move(host)), m_held(this, [this] { rebuildList(); }) {
   setObjectName(QStringLiteral("startPage"));
   setAcceptDrops(true);
   setFocusPolicy(Qt::StrongFocus);
@@ -1539,6 +1563,12 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   }
 }
 
+StartPage::~StartPage() {
+  if (m_dragCursor) {
+    QApplication::restoreOverrideCursor();
+  }
+}
+
 void StartPage::showPage() {
   // Each show logs the page's lists again.
   m_loggedList.clear();
@@ -1630,6 +1660,7 @@ void StartPage::hidePage() {
     return;
   }
   hide();
+  endCardDrag(QStringLiteral("the page is hidden"));
   setDropActive(false);
   if (m_activity != nullptr) {
     m_activity->pageHidden();
@@ -1707,8 +1738,36 @@ void StartPage::placeSoon() {
   });
 }
 
+bool StartPage::listHeld() const {
+  const auto down = [](const QPair<QPointer<QAbstractButton>, QString>& button) {
+    return HeldRows::down(button.first.data());
+  };
+  return std::any_of(m_cardWidgets.cbegin(), m_cardWidgets.cend(),
+                     [](const QPointer<QWidget>& widget) {
+                       const auto* card = static_cast<const RecentCard*>(widget.data());
+                       return card != nullptr && card->held();
+                     }) ||
+         std::any_of(m_folderButtons.cbegin(), m_folderButtons.cend(), down) ||
+         std::any_of(m_crumbButtons.cbegin(), m_crumbButtons.cend(), down) ||
+         std::any_of(m_foundButtons.cbegin(), m_foundButtons.cend(), down);
+}
+
 void StartPage::rebuildList() {
+  if (m_cardDrag.dragging()) {
+    // The folders stay under the pointer (mitcad#7379): made again with the
+    // drag's end (start::CardDrag).
+    if (!m_held.due()) {
+      qInfo().noquote() << QStringLiteral("Start page kept as it was while a design was dragged");
+    }
+    m_held.putOff(true);
+    return;
+  }
   markRows();
+  // Not between a press in the list and its release: the click would be
+  // lost (mitcad#7274).
+  if (m_held.putOff(listHeld())) {
+    return;
+  }
   if (showAdding()) {
     return;
   }
@@ -1845,6 +1904,10 @@ void StartPage::showCards(const QVector<start::Card>& cards) {
       // As a recent card: the design opens and joins the recent list.
       choose(QStringLiteral("open %1").arg(design.name), [this, path = design.path] { m_host.open(path); });
     });
+    m_held.watch(card);
+    if (QAbstractButton* remove = card->removeButton()) {
+      m_held.watch(remove);
+    }
     m_cardWidgets.append(card);
     card->installEventFilter(this); // the keyboard on it scrolls the list to it (eventFilter)
     new PlaceWatcher(card, [this] { logPlaces(); });
@@ -1962,7 +2025,7 @@ void StartPage::editDesignTags(const start::Card& card) {
                 if (shown != nullptr) {
                   shown->tagsRefused(error);
                 }
-                qInfo().noquote() << QStringLiteral("Start page card tags refused: %1").arg(error);
+                qInfo().noquote() << QStringLiteral("Start page card tags refused: %1").arg(logname::text(error));
                 return;
               }
               if (m_projectCard != nullptr) {
@@ -2055,6 +2118,7 @@ void StartPage::rebuildPlace(const ProjectRow* project, const QVector<BrowserEnt
     crumb->setFocusPolicy(Qt::StrongFocus);
     crumb->setFont(scaledFont(crumb, 1.2, i == parts.size() - 1));
     crumb->setToolTip(QDir::toNativeSeparators(QDir(root).filePath(parts[i].place.folder)));
+    crumb->setProperty(kDropFolderProperty, parts[i].place.folder);
     if (i == 0) {
       // The project's one icon (mitcad#2336).
       crumb->setIcon(themeIcon(spaces::projectIcon(*project, RowMarks())));
@@ -2068,6 +2132,7 @@ void StartPage::rebuildPlace(const ProjectRow* project, const QVector<BrowserEnt
       row.folder = folder;
       selectRow(row);
     });
+    m_held.watch(crumb);
     m_crumbLayout->addWidget(crumb);
     m_crumbButtons.append(qMakePair(QPointer<QAbstractButton>(crumb), placeKey(key, folder)));
     new PlaceWatcher(crumb, [this] { logPlaces(); });
@@ -2086,6 +2151,7 @@ void StartPage::rebuildPlace(const ProjectRow* project, const QVector<BrowserEnt
     button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     button->setMinimumHeight(32);
     button->setToolTip(QDir::toNativeSeparators(QDir(root).filePath(entry.path)));
+    button->setProperty(kDropFolderProperty, entry.path);
     const QString folder = entry.path;
     connect(button, &QToolButton::clicked, this, [this, root, folder] {
       start::Row row;
@@ -2094,6 +2160,7 @@ void StartPage::rebuildPlace(const ProjectRow* project, const QVector<BrowserEnt
       row.folder = folder;
       selectRow(row);
     });
+    m_held.watch(button);
     // Its New Folder… makes the folder inside it (mitcad#5961).
     button->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(button, &QWidget::customContextMenuRequested, this, [this, button, root, folder](const QPoint& at) {
@@ -2503,7 +2570,9 @@ void StartPage::rebuildTree(const ProjectRow& project) {
   m_treeBuilding = true;
   if (shape != m_treeShape) {
     // As Open from Project's folders (ProjectBrowser.cpp): the project's
-    // row on top, its folders under it.
+    // row on top, its folders under it. Also while a row is held down: the
+    // press itself chose its folder (currentItemChanged) or folded it, and
+    // the release does nothing more, so no click is lost (mitcad#7274).
     m_treeShape = shape;
     m_tree->clear();
     auto* top = new QTreeWidgetItem(m_tree);
@@ -2584,7 +2653,7 @@ void StartPage::removeDesign(const start::Card& card) {
   });
 }
 
-void StartPage::showCardMenu(const start::Card& card, const QPoint& global) {
+void StartPage::showCardMenu(start::Card card, const QPoint& global) {
   QMenu menu(this);
   QAction* open = menu.addAction(tr("Open"));
   open->setEnabled(!card.missing);
@@ -2626,6 +2695,9 @@ void StartPage::showCardMenu(const start::Card& card, const QPoint& global) {
     entries << entry->text() + (entry->isEnabled() ? QString() : QStringLiteral(" (off)"));
   }
   qInfo().noquote() << QStringLiteral("Context menu: %1").arg(entries.join(QStringLiteral(" | ")));
+  if (m_host.menuShown) {
+    m_host.menuShown(QStringLiteral("card"));
+  }
   QAction* chosen = execMenu(&menu, global);
   if (chosen == nullptr) {
     return;
@@ -2651,9 +2723,10 @@ void StartPage::showCardMenu(const start::Card& card, const QPoint& global) {
 }
 
 void StartPage::renameProjectDesign(const start::Card& card) {
+  const QPointer<StartPage> self(this); // the dialogs' loops can end the page
   QString typed = start::designBaseName(card);
   QString refusal;
-  for (;;) {
+  while (self) {
     // The name without .mitcad, selected; a refused name stays typed, the
     // refusal above it (mitcad#5673).
     QInputDialog dialog(this);
@@ -2671,6 +2744,9 @@ void StartPage::renameProjectDesign(const start::Card& card) {
     prepareModal(&dialog);
     if (execDialog(&dialog) != QDialog::Accepted) {
       qInfo().noquote() << QStringLiteral("Start page rename cancelled: %1").arg(logname::file(card.key));
+      return;
+    }
+    if (!self) {
       return;
     }
     typed = dialog.textValue();
@@ -2698,20 +2774,19 @@ void StartPage::renameProjectDesign(const start::Card& card) {
     }
     if (renamed) {
       const QString now = QDir::cleanPath(QDir(card.projectRoot).filePath(to));
-      if (card.pinned) {
-        // The pin follows the design to its new path.
-        recent::setPinned(card.path, false);
-        recent::setPinned(now, true);
-      }
+      movePin(card, now);
       qInfo().noquote() << QStringLiteral("Start page renamed: %1 to %2")
                                .arg(logname::file(card.key), logname::design(lastPart(to)));
     }
     break;
   }
-  refresh();
+  if (self) {
+    self->refresh();
+  }
 }
 
 void StartPage::deleteProjectDesign(const start::Card& card) {
+  const QPointer<StartPage> self(this); // the question's loop can end the page
   // The Projects panel's question and version (MainWindow::deleteInProject).
   if (m_host.deleteDesign(card.projectRoot, card.projectPath)) {
     if (card.pinned) {
@@ -2719,17 +2794,15 @@ void StartPage::deleteProjectDesign(const start::Card& card) {
     }
     qInfo().noquote() << QStringLiteral("Start page deleted: %1").arg(logname::file(card.key));
   }
-  refresh();
+  if (self) {
+    self->refresh();
+  }
 }
 
 void StartPage::moveProjectDesign(const start::Card& card) {
   const QPointer<StartPage> self(this);
   m_host.moveDesign(card.projectRoot, card.projectPath, [self, card](const QString& file) {
-    if (card.pinned) {
-      // The pin follows the design to its new project.
-      recent::setPinned(card.path, false);
-      recent::setPinned(file, true);
-    }
+    movePin(card, file);
     qInfo().noquote() << QStringLiteral("Start page moved: %1 to %2").arg(logname::file(card.key), logname::file(file));
     if (self) {
       self->refresh();
@@ -2737,11 +2810,216 @@ void StartPage::moveProjectDesign(const start::Card& card) {
   });
 }
 
+bool StartPage::cardDragEvent(QWidget* card, QEvent* event) {
+  switch (event->type()) {
+  case QEvent::MouseButtonPress: {
+    const auto* press = static_cast<QMouseEvent*>(event);
+    if (m_cardDrag.dragging()) {
+      // Another button during the drag.
+      endCardDrag(QStringLiteral("another button"));
+      event->accept();
+      return true;
+    }
+    m_cardDrag.release(); // an earlier press whose release never came
+    const auto* pressed = static_cast<RecentCard*>(card);
+    // Where the folders to drop on are shown: a project's place, no search.
+    if (press->button() == Qt::LeftButton && !m_movingDesign && m_host.renameDesign &&
+        m_row.kind == start::Row::Kind::Project && m_search->text().trimmed().isEmpty() &&
+        !pressed->starHitRect().contains(press->position().toPoint()) &&
+        start::designEditable(pressed->design(), m_projects)) {
+      m_cardDrag.press(pressed->design(), press->globalPosition().toPoint());
+    }
+    return false; // the card's too: a click opens it
+  }
+  case QEvent::MouseMove: {
+    const auto* move = static_cast<QMouseEvent*>(event);
+    if (!move->buttons().testFlag(Qt::LeftButton)) {
+      // The button went up where no event told it.
+      endCardDrag(QStringLiteral("the button is up"));
+      m_cardDrag.release();
+      return false;
+    }
+    const bool before = m_cardDrag.dragging();
+    if (m_cardDrag.move(move->globalPosition().toPoint(), QApplication::startDragDistance())) {
+      if (!before) {
+        // No click any more, whatever the card is let go on.
+        static_cast<RecentCard*>(card)->setDown(false);
+        qInfo().noquote() << QStringLiteral("Start page dragging %1").arg(logname::file(m_cardDrag.card().key));
+      }
+      setDragOver(dropFolderAt(move->globalPosition().toPoint()));
+    }
+    if (m_cardDrag.taken()) {
+      event->accept();
+      return true;
+    }
+    return false;
+  }
+  case QEvent::MouseButtonRelease: {
+    const auto* release = static_cast<QMouseEvent*>(event);
+    if (release->button() != Qt::LeftButton) {
+      return m_cardDrag.taken();
+    }
+    const bool taken = m_cardDrag.taken();
+    const std::optional<QString> folder =
+        m_cardDrag.dragging() ? dropFolderAt(release->globalPosition().toPoint()) : std::nullopt;
+    const std::optional<start::Card> dragged = m_cardDrag.release();
+    if (!taken) {
+      return false;
+    }
+    event->accept();
+    cardDragDone();
+    if (dragged && folder) {
+      // Later, so that the button's release is over before a question or a
+      // refusal shows.
+      TestSync::singleShot(0, this, [this, design = *dragged, folder = *folder] { moveDesignToFolder(design, folder); });
+    } else if (dragged) {
+      qInfo().noquote() << QStringLiteral("Start page drop refused: %1").arg(logname::file(dragged->key));
+    }
+    return true;
+  }
+  case QEvent::ShortcutOverride:
+  case QEvent::KeyPress:
+    // The pressed card has the keyboard: Escape ends the drag, nothing else.
+    if (m_cardDrag.dragging() && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+      event->accept();
+      if (event->type() == QEvent::KeyPress) {
+        endCardDrag(QStringLiteral("Escape"));
+      }
+      return true;
+    }
+    return false;
+  case QEvent::WindowBlocked:
+  case QEvent::WindowDeactivate:
+    // A dialog, or another window, takes the release.
+    endCardDrag(QStringLiteral("another window"));
+    return false;
+  default:
+    return false;
+  }
+}
+
+std::optional<QString> StartPage::dropFolderAt(const QPoint& global) const {
+  if (m_tree->isVisible()) {
+    const QPoint at = m_tree->viewport()->mapFromGlobal(global);
+    if (m_tree->viewport()->rect().contains(at)) {
+      const QTreeWidgetItem* item = m_tree->itemAt(at);
+      return item != nullptr ? std::optional<QString>(item->data(0, kTreeFolderRole).toString()) : std::nullopt;
+    }
+  }
+  for (const auto* buttons : {&m_folderButtons, &m_crumbButtons}) {
+    for (const auto& each : *buttons) {
+      const QAbstractButton* button = each.first;
+      // What is in sight: a folder button scrolled out of the list is none.
+      if (button != nullptr && button->isVisible() &&
+          button->visibleRegion().contains(button->mapFromGlobal(global))) {
+        return button->property(kDropFolderProperty).toString();
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+void StartPage::markDropFolder(const QString& folder, bool on) {
+  QColor color = palette().color(QPalette::Highlight);
+  color.setAlpha(80);
+  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+    if ((*it)->data(0, kTreeFolderRole).toString() == folder) {
+      (*it)->setData(0, Qt::BackgroundRole, on ? QVariant(QBrush(color)) : QVariant());
+    }
+  }
+  for (const auto* buttons : {&m_folderButtons, &m_crumbButtons}) {
+    for (const auto& each : *buttons) {
+      if (each.first != nullptr && each.first->property(kDropFolderProperty).toString() == folder) {
+        each.first->setDown(on);
+      }
+    }
+  }
+}
+
+void StartPage::setDragOver(const std::optional<QString>& folder) {
+  // Only a folder that takes the design: not the one it is in.
+  std::optional<QString> takes = folder;
+  if (takes && start::movedDesignPath(m_cardDrag.card(), m_row.root, *takes, m_projects).isEmpty()) {
+    takes.reset();
+  }
+  const Qt::CursorShape shape = takes ? Qt::DragMoveCursor : Qt::ForbiddenCursor;
+  if (!m_dragCursor) {
+    m_dragCursor = true;
+    QApplication::setOverrideCursor(shape);
+  } else if (takes.has_value() != m_dragOver.has_value()) {
+    QApplication::changeOverrideCursor(shape);
+  }
+  if (takes == m_dragOver) {
+    return;
+  }
+  if (m_dragOver) {
+    markDropFolder(*m_dragOver, false);
+  }
+  m_dragOver = takes;
+  if (takes) {
+    markDropFolder(*takes, true);
+  }
+}
+
+void StartPage::endCardDrag(const QString& ending) {
+  if (!m_cardDrag.dragging()) {
+    m_cardDrag.cancel();
+    return;
+  }
+  m_cardDrag.cancel();
+  qInfo().noquote() << QStringLiteral("Start page drag ended without a drop: %1").arg(ending);
+  cardDragDone();
+}
+
+void StartPage::cardDragDone() {
+  if (m_dragOver) {
+    markDropFolder(*m_dragOver, false);
+    m_dragOver.reset();
+  }
+  if (std::exchange(m_dragCursor, false)) {
+    QApplication::restoreOverrideCursor();
+  }
+}
+
+void StartPage::moveDesignToFolder(const start::Card& card, const QString& folder) {
+  if (m_movingDesign) {
+    return;
+  }
+  const QString place = placeKey(m_keys.value(card.projectRoot), folder);
+  // By the projects as read last: the design or the folder may have gone
+  // while the card was dragged.
+  const QString to = start::movedDesignPath(card, card.projectRoot, folder, m_projects);
+  if (to.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Start page drop refused: %1 on %2")
+                             .arg(logname::file(card.key), logname::file(place));
+    if (dirOf(card.projectPath) != folder) {
+      showNotice(tr("Nothing was moved: the design or the folder is no longer in the project."), false, true);
+    }
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Start page drag: %1 to %2").arg(logname::file(card.key), logname::file(place));
+  const QPointer<StartPage> self(this); // the author's question can end the page
+  m_movingDesign = true;
+  // The Projects panel's move: one version, the open windows follow it, and
+  // a refusal (a design of that name is there) is told by the window.
+  const QString key = m_keys.value(card.projectRoot) + QLatin1Char('/') + to;
+  const bool moved = m_host.renameDesign(card.projectRoot, card.projectPath, to, nullptr);
+  if (moved) {
+    movePin(card, QDir::cleanPath(QDir(card.projectRoot).filePath(to)));
+    qInfo().noquote() << QStringLiteral("Start page moved: %1 to %2")
+                             .arg(logname::file(card.key), logname::file(key));
+  }
+  if (self) {
+    m_movingDesign = false;
+    refresh();
+  }
+}
+
 bool StartPage::newFolderOffered(const QString& root) const {
   return static_cast<bool>(m_host.newFolder) && start::foldersEditable(root, m_projects);
 }
 
-void StartPage::showFolderMenu(const QString& root, const QString& folder, const QPoint& global) {
+void StartPage::showFolderMenu(QString root, QString folder, const QPoint& global) {
   // Only where the Projects panel offers New Folder: no menu elsewhere.
   const ProjectRow* project = findProject(m_projects, root);
   if (project == nullptr || !newFolderOffered(project->root)) {
@@ -2761,6 +3039,9 @@ void StartPage::showFolderMenu(const QString& root, const QString& folder, const
     entries << entry->text();
   }
   qInfo().noquote() << QStringLiteral("Context menu: %1").arg(entries.join(QStringLiteral(" | ")));
+  if (m_host.menuShown) {
+    m_host.menuShown(QStringLiteral("folder"));
+  }
   const QAction* chosen = execMenu(&menu, global);
   if (chosen == nullptr) {
     return;
@@ -2796,10 +3077,11 @@ void StartPage::newProjectFolder(const QString& root, const QString& parent) {
   naming.parent = parent;
   naming.name = freeFolderName(
       tr("New Folder"), dir.entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot));
+  const QPointer<StartPage> self(this); // the dialog's loop can end the page
   const std::optional<QString> made = askFolderName(naming, [&](const QString& path, QString* refused) {
     return m_host.newFolder(projectRoot, path, refused);
   });
-  if (!made) {
+  if (!made || !self) {
     return;
   }
   if (!made->isEmpty()) {
@@ -2816,9 +3098,10 @@ void StartPage::newProjectFolder(const QString& root, const QString& parent) {
 
 std::optional<QString> StartPage::askFolderName(
     const FolderNaming& naming, const std::function<bool(const QString& path, QString* refused)>& take) {
+  const QPointer<StartPage> self(this); // the dialogs' loops can end the page
   QString typed = naming.name;
   QString refusal;
-  for (;;) {
+  while (self) {
     // The name selected; a refused name stays typed, the refusal above it
     // (as Rename… of a design card, mitcad#5673).
     QInputDialog dialog(this);
@@ -2836,6 +3119,9 @@ std::optional<QString> StartPage::askFolderName(
     prepareModal(&dialog);
     if (execDialog(&dialog) != QDialog::Accepted) {
       qInfo().noquote() << QStringLiteral("Start page %1 cancelled: %2").arg(naming.what, logname::file(naming.key));
+      return std::nullopt;
+    }
+    if (!self) {
       return std::nullopt;
     }
     typed = dialog.textValue();
@@ -2860,6 +3146,7 @@ std::optional<QString> StartPage::askFolderName(
     // The refusal's words hold the name and its folders.
     qInfo().noquote() << QStringLiteral("Start page %1 refused: %2").arg(naming.what, logname::text(nameRefused));
   }
+  return std::nullopt;
 }
 
 void StartPage::renameProjectFolder(const QString& root, const QString& folder) {
@@ -2877,10 +3164,11 @@ void StartPage::renameProjectFolder(const QString& root, const QString& folder) 
   naming.key = placeKey(projectKey, folder);
   naming.parent = dirOf(folder);
   naming.name = lastPart(folder);
+  const QPointer<StartPage> self(this); // the dialog's loop can end the page
   const std::optional<QString> now = askFolderName(naming, [&](const QString& path, QString* refused) {
     return path == folder || m_host.renameFolder(projectRoot, folder, path, refused);
   });
-  if (!now || *now == folder) {
+  if (!now || *now == folder || !self) {
     return;
   }
   if (!now->isEmpty()) {
@@ -2900,7 +3188,12 @@ void StartPage::deleteProjectFolder(const QString& root, const QString& folder) 
   // on a copy: the projects may be read again while the question is open.
   const ProjectRow asked = *project;
   const QString key = placeKey(m_keys.value(asked.root), folder);
-  if (m_host.deleteFolder(asked, folder)) {
+  const QPointer<StartPage> self(this); // the question's loop can end the page
+  const bool deleted = m_host.deleteFolder(asked, folder);
+  if (!self) {
+    return;
+  }
+  if (deleted) {
     qInfo().noquote() << QStringLiteral("Start page folder deleted: %1").arg(logname::file(key));
     folderGone(asked.root, folder, dirOf(folder), true);
   }
@@ -3428,6 +3721,7 @@ void StartPage::buildGroups(QVBoxLayout* rows, QVBoxLayout* right) {
   host.downloadCopy = [this](const QString& id) { downloadCopy(id); };
   host.notice = [this](const QString& text, bool undo, bool error) { showNotice(text, undo, error); };
   host.placesChanged = [this] { logPlaces(); };
+  host.menuShown = m_host.menuShown;
   m_groups = new StartGroups(std::move(host));
   // After Pinned, before the column's stretch.
   rows->insertWidget(rows->count() - 1, m_groups);
@@ -3710,6 +4004,7 @@ void StartPage::showFound(const QString& search) {
     button->setCursor(Qt::PointingHandCursor);
     button->setFocusPolicy(Qt::StrongFocus);
     connect(button, &QToolButton::clicked, this, run);
+    m_held.watch(button);
     m_found->layout()->addWidget(button);
     button->installEventFilter(this); // as the cards (showCards)
     m_foundButtons.append(qMakePair(QPointer<QAbstractButton>(button), name));
@@ -3952,7 +4247,7 @@ bool StartPage::showPendingForm() {
   // page's notice.
   m_pendingForm = nullptr;
   const QString text = !cloud->loadError().isEmpty() ? cloud->loadError() : m_pendingFailure;
-  qInfo().noquote() << QStringLiteral("Start page add card: form not shown: %1").arg(text);
+  qInfo().noquote() << QStringLiteral("Start page add card: form not shown: %1").arg(logname::text(text));
   showNotice(text, false, true);
   return true;
 }
@@ -4251,6 +4546,21 @@ void StartPage::logPlaces() {
       m_activity->addPlaces(&lines);
     }
     add(QStringLiteral("link What's New"), m_whatsNew);
+    // A free place among a project's designs, where the folder shown has its
+    // menu (contextMenuEvent, mitcad#7207): the lowest at the list's right end.
+    if (m_row.kind == start::Row::Kind::Project && m_placeRow->isVisible() && m_listScroll->isVisible()) {
+      const QWidget* list = m_listScroll->viewport();
+      for (int y = list->height() - 8; y > 0; y -= 24) {
+        const QPoint point(list->width() - 8, y);
+        const QWidget* there = list->childAt(point);
+        if (list->visibleRegion().contains(point) &&
+            (there == nullptr || there == m_listSide || there == m_folders || there == m_cards)) {
+          const QPoint at = list->mapTo(list->window(), point);
+          lines << QStringLiteral("Start page list free place at %1,%2").arg(at.x()).arg(at.y());
+          break;
+        }
+      }
+    }
     // The page's own background, where no control is (mitcad#2991): in the
     // backdrop's padding left of the content, halfway down.
     {
@@ -4278,6 +4588,11 @@ bool StartPage::eventFilter(QObject* watched, QEvent* event) {
         m_host.openInCloud(QString());
       }
     });
+    return true;
+  }
+  // A design's card dragged onto a folder (mitcad#7379).
+  if (watched->isWidgetType() && watched->objectName() == QLatin1String("startPageCard") &&
+      cardDragEvent(static_cast<QWidget*>(watched), event)) {
     return true;
   }
   // The open add card's buttons moved (a row shown above them): in sight

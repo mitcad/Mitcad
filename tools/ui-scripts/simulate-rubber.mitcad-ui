@@ -127,7 +127,7 @@ wait-log '^Simulation results overlay: Pull Step 4 stretch, '
 expect-choice-text quantity '^Stretch$'
 wait-log '^Panel Results note stretch: Largest stretch 1[.](5|49|50)[0-9]* in Body3 '
 wait-log '^Panel Results chart squeeze: Movement [(]mm[)] / Force [(]N[)]: 5 points, x 0 to 5, y 0 to 10[4-7]([.][0-9]+)?$'
-wait-log '^Panel Results table squeeze: Movement [(]mm[)] [|] Force [(]N[)]; Step 1: 1[.]25 [|] 3[0-9]([.][0-9]+)?; Step 2: 2[.]5 [|] .*; Step 4: 5 [|] 10[4-7]([.][0-9]+)?$'
+wait-log '^Panel Results table squeeze: Movement [(]mm[)] [|] Force [(]N[)]; Step 1: 1[.,]25 [|] 3[0-9]([.,][0-9]+)?; Step 2: 2[.,]5 [|] .*; Step 4: 5 [|] 10[4-7]([.,][0-9]+)?$'
 wait-log '^Panel Results decimal axis squeeze: Movement [(]mm[)] x [0-9]+, 4 of 4 lines; Force [(]N[)] x [0-9]+, 4 of 4 lines$'
 key Return
 wait-idle
@@ -166,7 +166,7 @@ model-command '{"cmd": "set_units", "length": "in"}'
 wait-idle
 command simulate.results
 wait-log '^Panel Results chart squeeze: Movement [(]in[)] / Force [(]lbf[)]: 5 points, x 0 to 0[.]0315, y 0 to [0-9]+([.][0-9]+)?$'
-wait-log '^Panel Results table squeeze: Movement [(]in[)] [|] Force [(]lbf[)]; Step 1: 0[.]007874 [|] .*; Step 4: 0[.]0315 [|] [0-9.]+$'
+wait-log '^Panel Results table squeeze: Movement [(]in[)] [|] Force [(]lbf[)]; Step 1: 0[.,]007874 [|] .*; Step 4: 0[.,]0315 [|] [0-9]+([.,][0-9]+)?$'
 wait-log '^Panel Results decimal axis squeeze: Movement [(]in[)] x [0-9]+, 4 of 4 lines; Force [(]lbf[)] x [0-9]+, 4 of 4 lines$'
 key Escape
 wait-idle

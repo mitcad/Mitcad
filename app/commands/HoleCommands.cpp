@@ -36,6 +36,8 @@
 
 #include "../browser/DocumentHost.hpp"
 #include "../framework/Numbers.hpp"
+#include "../framework/KeyNames.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "HolePresets.hpp"
@@ -294,14 +296,7 @@ double nearHole(const CommandState& state, const CommandContext& context, const 
 
 // The key a Ctrl + click is made with, as the platform names it ("Ctrl",
 // Cmd's sign on macOS; docs/ui-conventions.md: QKeySequence::NativeText).
-QString ctrlKeyText() {
-  QString text = QKeySequence(Qt::CTRL | Qt::Key_A).toString(QKeySequence::NativeText);
-  text.chop(1); // the A
-  if (text.endsWith(QLatin1Char('+'))) {
-    text.chop(1);
-  }
-  return text;
-}
+QString ctrlKeyText() { return nativeModifierText(Qt::ControlModifier); }
 
 // The component an edited hole belongs to (mitcad#762); a new hole's is
 // the active one.
@@ -1625,6 +1620,286 @@ InputDef roundedInput() {
       .withVisible(roundedOffered);
 }
 
+// The diameters of a modelled thread's profile (mitcad#7288; the thread's
+// `diameters`): calculated from the size, or given. A modelled custom
+// thread shows them, Profile Size From Thread Size or Custom and then the
+// three diameters, apart from its Major Diameter and Pitch, which are the
+// size's. Another thread saved with diameters (an import's, a tolerance
+// class's; a taper pipe thread's where it starts) keeps them unshown.
+const QString kProfileSize = QStringLiteral("profile_size");
+const QString kProfileMajor = QStringLiteral("profile_major");
+const QString kProfilePitch = QStringLiteral("profile_pitch");
+const QString kProfileMinor = QStringLiteral("profile_minor");
+const QString kDiameters = QStringLiteral("diameters");
+
+// What an edited thread was saved with that the panel does not show, or
+// shows only for some threads (mitcad#7288), kept in the state beside the
+// inputs: `diameters`, `angle`, `whole_faces`, `ends` and its undercut's
+// `grooves` as the definition has them (parameters by their names, so that
+// each stays the one it was); `saved`, the size, the class and Modeled as
+// loaded; and `absent`, the texts of the values it was saved without.
+const QString kKeptThread = QStringLiteral("kept_thread");
+const QString kKeptAngle = QStringLiteral("angle");
+const QString kKeptSaved = QStringLiteral("saved");
+const QString kKeptAbsent = QStringLiteral("absent");
+const QString kKeptGrooves = QStringLiteral("grooves");
+const QString kKeptModeled = QStringLiteral("modeled");
+
+bool ownProfile(const CommandState& state) { return state.choice(kProfileSize) == QStringLiteral("custom"); }
+
+// Whether the panel shows the profile's diameters.
+bool profileOffered(const CommandState& state) {
+  return customThread(state) && state.checked(QStringLiteral("modeled"));
+}
+
+QVector<InputDef> profileInputs() {
+  const auto given = [](const CommandState& s) { return profileOffered(s) && ownProfile(s); };
+  // Given values start at the size's calculated ones (the `thread_profile`
+  // query), but for a thread saved with its own, whose fields have them. A
+  // pitch that leaves the calculated profile no core has only the major
+  // one: the others start empty, to be typed.
+  const auto startValues = [](CommandState& state, const CommandContext& model) {
+    markSizeChosen(state);
+    if (!ownProfile(state) || state.object(kKeptThread).contains(kDiameters)) {
+      return;
+    }
+    const double major = state.value(kThreadMajor);
+    const double pitch = state.value(kThreadPitch);
+    if (!std::isfinite(major) || !std::isfinite(pitch)) {
+      return;
+    }
+    QJsonObject request{{QStringLiteral("query"), QStringLiteral("thread_profile")},
+                        {QStringLiteral("major"), major},
+                        {QStringLiteral("pitch"), pitch},
+                        {QStringLiteral("internal"), state.choice(kSide) == kInternal}};
+    if (!state.choice(kThreadBasis).isEmpty()) {
+      request.insert(QStringLiteral("basis"), state.choice(kThreadBasis));
+    }
+    QJsonObject answer;
+    try {
+      answer = model.queryObject(request);
+    } catch (const std::exception&) {
+      return;
+    }
+    const std::pair<QString, QString> fields[] = {{QStringLiteral("major_diameter"), kProfileMajor},
+                                                  {QStringLiteral("pitch_diameter"), kProfilePitch},
+                                                  {QStringLiteral("minor_diameter"), kProfileMinor}};
+    for (const auto& [key, field] : fields) {
+      const QJsonValue diameter = answer.value(key);
+      state.setText(field, diameter.isDouble()
+                               ? lengthText(std::round(diameter.toDouble() * 1000.0) / 1000.0, model)
+                               : QString());
+      state.setValue(field, std::numeric_limits<double>::quiet_NaN());
+    }
+  };
+  return {
+      choiceInput(kProfileSize, QObject::tr("Profile Size"),
+                  {{QStringLiteral("default"), QStringLiteral("From Thread Size")},
+                   {QStringLiteral("custom"), QStringLiteral("Custom")}},
+                  QStringLiteral("default"))
+          .withHeading(QObject::tr("Profile diameters"))
+          .withTooltip(QObject::tr("The diameters the thread is cut to: from its size, following it, or your own"))
+          .withVisible(profileOffered)
+          .withOnChange(startValues),
+      valueInput(kProfileMajor, QObject::tr("Profile Major Diameter"), ValueKind::Length, QStringLiteral("10 mm"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The profile's outer diameter: a shaft's crests, a hole's roots"))
+          .withVisible(given),
+      valueInput(kProfilePitch, QObject::tr("Pitch Diameter"), ValueKind::Length, QStringLiteral("9.026 mm"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The diameter where the teeth and the gaps between them are equally wide"))
+          .withVisible(given),
+      valueInput(kProfileMinor, QObject::tr("Minor Diameter"), ValueKind::Length, QStringLiteral("8.376 mm"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The profile's inner diameter: a shaft's core, a hole's crests"))
+          .withVisible(given),
+  };
+}
+
+// What a changed size, type, class or check leaves of the values an edited
+// thread keeps unshown that it cannot have (mitcad#7288): OK waits until
+// the user clears them or takes the change back.
+struct KeptConflict {
+  QString message;
+  QString input;
+  bool profile = false;
+  bool angle = false;
+};
+
+// The input whose change took the thread off the size and class it was
+// saved with; empty while it has them. (A custom thread's are its fields,
+// beside its diameters'.)
+QString changedSizeInput(const CommandState& state, const QJsonObject& saved) {
+  if (state.choice(QStringLiteral("standard")) != str(saved, "standard")) {
+    return QStringLiteral("standard");
+  }
+  if (customThread(state)) {
+    return QString();
+  }
+  // (A thread saved without a class takes any.)
+  for (const QString& key : {QStringLiteral("designation"), QStringLiteral("class")}) {
+    const QString was = saved.value(key).toString();
+    if (!was.isEmpty() && state.choice(key) != was) {
+      return key;
+    }
+  }
+  return QString();
+}
+
+std::optional<KeptConflict> keptConflict(const CommandState& state) {
+  const QJsonObject kept = state.object(kKeptThread);
+  const bool profile = kept.contains(kDiameters) && ownProfile(state) && !profileOffered(state);
+  const bool cosmetic = !state.checked(QStringLiteral("modeled"));
+  const bool angle = cosmetic && kept.contains(kKeptAngle);
+  KeptConflict conflict;
+  if (profile) {
+    conflict.profile = true;
+    conflict.input = changedSizeInput(state, kept.value(kKeptSaved).toObject());
+    if (!conflict.input.isEmpty()) {
+      conflict.message = QObject::tr("This thread keeps its own profile diameters, which belong to the size and class "
+                                     "it was saved with. Clear them to use the new size, or choose the saved one "
+                                     "again.");
+      return conflict;
+    }
+    if (taperStandard(state) && !tapers(state)) {
+      conflict.input = kTaperThread;
+      conflict.message = QObject::tr("This thread keeps its own diameters where its taper starts, which a straight "
+                                     "thread does not have. Clear them, or check Tapered.");
+      return conflict;
+    }
+  }
+  // (A cosmetic taper pipe thread has the diameters where it starts.)
+  conflict.profile = profile && cosmetic && !tapers(state);
+  conflict.angle = angle;
+  if (!conflict.profile && !conflict.angle) {
+    return std::nullopt;
+  }
+  conflict.input = QStringLiteral("modeled");
+  if (conflict.profile && conflict.angle) {
+    conflict.message = QObject::tr("This thread keeps its own profile diameters and its rotation about the axis, which "
+                                   "a cosmetic thread does not have. Clear them, or check Modeled.");
+  } else if (conflict.profile) {
+    conflict.message = QObject::tr("This thread keeps its own profile diameters, which a cosmetic thread does not "
+                                   "have. Clear them, or check Modeled.");
+  } else {
+    conflict.message = QObject::tr("This thread keeps its rotation about the axis, which a cosmetic thread does not "
+                                   "have. Clear it, or check Modeled.");
+  }
+  return conflict;
+}
+
+// The button that clears them; no row while nothing conflicts.
+InputNote keptNote(const CommandState& state) {
+  InputNote note;
+  if (const std::optional<KeptConflict> conflict = keptConflict(state)) {
+    note.actions = {conflict->profile && conflict->angle ? QObject::tr("Clear Diameters and Rotation")
+                    : conflict->angle                    ? QObject::tr("Clear Rotation")
+                                                         : QObject::tr("Clear Profile Diameters")};
+  }
+  return note;
+}
+
+void clearKept(int, CommandState& state, const CommandContext&) {
+  const std::optional<KeptConflict> conflict = keptConflict(state);
+  if (!conflict) {
+    return;
+  }
+  QJsonObject kept = state.object(kKeptThread);
+  if (conflict->profile) {
+    kept.remove(kDiameters);
+    state.setChoice(kProfileSize, QStringLiteral("default"));
+  }
+  if (conflict->angle) {
+    kept.remove(kKeptAngle);
+  }
+  state.setObject(kKeptThread, kept);
+}
+
+// The values a thread may be saved without; the panel shows them at their
+// defaults.
+const QStringList& optionalValues() {
+  static const QStringList keys{kRadialClearance, kFlankClearance, kStarts, QStringLiteral("offset")};
+  return keys;
+}
+
+// Keeps what an edited thread's definition (`feature`) has beside the
+// inputs, once those are loaded, and fills the profile's.
+void loadKeptThread(const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+  const QJsonObject diameters = feature.value(kDiameters).toObject();
+  state.setChoice(kProfileSize, diameters.isEmpty() ? QStringLiteral("default") : QStringLiteral("custom"));
+  loadValue(state, kProfileMajor, diameters.value(QStringLiteral("major")), feature, context);
+  loadValue(state, kProfilePitch, diameters.value(QStringLiteral("pitch")), feature, context);
+  loadValue(state, kProfileMinor, diameters.value(QStringLiteral("minor")), feature, context);
+  QJsonObject kept;
+  for (const QString& key : {kDiameters, kKeptAngle, QStringLiteral("whole_faces"), QStringLiteral("ends")}) {
+    const QJsonValue value = feature.value(key);
+    if (!value.isUndefined() && !value.isNull()) {
+      kept.insert(key, value);
+    }
+  }
+  const QJsonValue grooves = feature.value(QStringLiteral("undercut")).toObject().value(kKeptGrooves);
+  if (grooves.isString()) {
+    kept.insert(kKeptGrooves, grooves);
+  }
+  QJsonObject saved;
+  for (const QString& key : {QStringLiteral("standard"), QStringLiteral("designation"), QStringLiteral("class")}) {
+    saved.insert(key, state.choice(key));
+  }
+  saved.insert(kKeptModeled, state.checked(QStringLiteral("modeled")));
+  kept.insert(kKeptSaved, saved);
+  QJsonObject absent;
+  for (const QString& key : optionalValues()) {
+    const QJsonValue value = feature.value(key);
+    if (value.isUndefined() || value.isNull()) {
+      absent.insert(key, state.text(key));
+    }
+  }
+  kept.insert(kKeptAbsent, absent);
+  state.setObject(kKeptThread, kept);
+}
+
+// Puts the profile's diameters and what an edited thread keeps into its
+// definition, when nothing of it conflicts (keptConflict). Values it was
+// saved without and nobody typed stay out of it.
+void insertKeptThread(const CommandState& state, QJsonObject& def) {
+  const QJsonObject kept = state.object(kKeptThread);
+  if (profileOffered(state)) {
+    if (ownProfile(state)) {
+      def.insert(kDiameters, QJsonObject{{QStringLiteral("major"), state.expression(kProfileMajor)},
+                                         {QStringLiteral("minor"), state.expression(kProfileMinor)},
+                                         {QStringLiteral("pitch"), state.expression(kProfilePitch)}});
+    }
+  } else if (ownProfile(state) && kept.contains(kDiameters)) {
+    def.insert(kDiameters, kept.value(kDiameters));
+  }
+  for (const QString& key : {kKeptAngle, QStringLiteral("whole_faces")}) {
+    if (kept.contains(key)) {
+      def.insert(key, kept.value(key));
+    }
+  }
+  // How a modelled thread's grooves end, unless Modeled was cleared here: a
+  // cosmetic thread has no grooves, and one modelled again later gets the
+  // run-outs of a new one.
+  if (state.checked(QStringLiteral("modeled")) || !kept.value(kKeptSaved).toObject().value(kKeptModeled).toBool()) {
+    const QString endsKey = QStringLiteral("ends");
+    if (kept.contains(endsKey)) {
+      def.insert(endsKey, kept.value(endsKey));
+    }
+    const QString undercutKey = QStringLiteral("undercut");
+    if (kept.contains(kKeptGrooves) && def.contains(undercutKey)) {
+      QJsonObject undercut = def.value(undercutKey).toObject();
+      undercut.insert(kKeptGrooves, kept.value(kKeptGrooves));
+      def.insert(undercutKey, undercut);
+    }
+  }
+  const QJsonObject absent = kept.value(kKeptAbsent).toObject();
+  for (const QString& key : optionalValues()) {
+    if (absent.contains(key) && state.text(key) == absent.value(key).toString()) {
+      def.remove(key);
+    }
+  }
+}
+
 // Fills the clearance inputs from a thread's definition (`thread`) in a
 // feature.
 void loadClearance(const QJsonObject& thread, const QJsonObject& feature, CommandState& state,
@@ -1758,6 +2033,16 @@ QVector<InputDef> chamferInputs(const CommandContext& context) {
       // (On its basis, mitcad#4503.)
       if (!state.choice(kThreadBasis).isEmpty()) {
         request.insert(QStringLiteral("basis"), state.choice(kThreadBasis));
+      }
+      // (Past the root of the diameters it gives, mitcad#7288.)
+      const double profileMajor = state.value(kProfileMajor);
+      const double profileMinor = state.value(kProfileMinor);
+      const double profilePitch = state.value(kProfilePitch);
+      if (profileOffered(state) && ownProfile(state) && std::isfinite(profileMajor) && std::isfinite(profileMinor) &&
+          std::isfinite(profilePitch)) {
+        request.insert(kDiameters, QJsonObject{{QStringLiteral("major"), profileMajor},
+                                               {QStringLiteral("minor"), profileMinor},
+                                               {QStringLiteral("pitch"), profilePitch}});
       }
     } else {
       request.insert(QStringLiteral("designation"), state.choice(QStringLiteral("designation")));
@@ -2380,8 +2665,8 @@ void offerRoofSag(CommandState& state, const CommandContext&) {
 QVector<InputDef> printShapeInputs() {
   return {
       choiceInput(kPrintShape, QObject::tr("Print Shape"), kPrintShapes, kRound)
-          .withTooltip(QObject::tr("The roof points away from the print bed face, or up (+Z) if none is set; "
-                                   "see Set as Print Bed Face"))
+          .withTooltip(QObject::tr("The roof points away from the print bed face, or to +Z if none is set; see Set as "
+                                   "Print Bed Face"))
           .withOnChange(offerRoofSag)
           .withVisible(printShapeOffered),
       valueInput(kRoofSag, QObject::tr("Roof Sag"), ValueKind::Length, QStringLiteral("0.4 mm"))
@@ -2580,7 +2865,7 @@ QString askPresetName(const QString& title, const QString& start, const QStringL
     if (problem.isEmpty()) {
       return name;
     }
-    qInfo().noquote() << QStringLiteral("Hole preset name refused: %1").arg(problem);
+    qInfo().noquote() << QStringLiteral("Hole preset name refused: %1").arg(logname::text(problem));
     QMessageBox::information(QApplication::activeWindow(), title, problem);
   }
 }
@@ -2611,7 +2896,7 @@ void presetAction(int action, const CommandState& state, const CommandContext& c
         if (problem.isEmpty()) {
           break;
         }
-        qInfo().noquote() << QStringLiteral("Hole preset name refused: %1").arg(problem);
+        qInfo().noquote() << QStringLiteral("Hole preset name refused: %1").arg(logname::text(problem));
         QMessageBox::information(QApplication::activeWindow(), QObject::tr("Save Preset"), problem);
         continue;
       }
@@ -2974,7 +3259,7 @@ CommandDef holeCommand(const CommandContext& context) {
   def.inputs += {
       selectionInput(QStringLiteral("points"), QObject::tr("Sketch Points"),
                      SelectKind::SketchPoint | SelectKind::SketchCurve, 1, 0)
-          .withTooltip(QObject::tr("Sketch points, or circles and arcs (their centers)"))
+          .withTooltip(QObject::tr("Sketch points, or circles and arcs by their centers"))
           .withAccepts([](const SelectionItem& item) {
             return item.kind == SelectKind::SketchPoint || isCircular(item) ||
                    item.geometry == QStringLiteral("ellipse");
@@ -2998,10 +3283,11 @@ CommandDef holeCommand(const CommandContext& context) {
       choiceInput(QStringLiteral("extent"), QObject::tr("Extents"),
                   {{QStringLiteral("distance"), QStringLiteral("Distance")},
                    {QStringLiteral("to_object"), QStringLiteral("To")},
-                   {QStringLiteral("through_all"), QStringLiteral("All")}},
+                   {QStringLiteral("through_all"), QStringLiteral("All")},
+                   {QStringLiteral("to_next"), QStringLiteral("To Next")}},
                   QStringLiteral("distance"))
-          .withTooltip(QObject::tr("Distance: as deep as Depth. To: up to an object. All: through every body "
-                                   "it reaches")),
+          .withTooltip(QObject::tr("Distance: to Depth. To: to an object. All: through all bodies. "
+                                   "To Next: through the first wall")),
   };
   const auto objectFields = objectInputs(QString(), choiceIs(QStringLiteral("extent"), QStringLiteral("to_object")), true);
   def.inputs += objectFields;
@@ -3037,8 +3323,8 @@ CommandDef holeCommand(const CommandContext& context) {
                    {kInsert, QStringLiteral("Heat-Set Insert")},
                    {kRivetNut, QStringLiteral("Rivet Nut")}},
                   QStringLiteral("simple"))
-          .withTooltip(QObject::tr("Simple, Tapped, Clearance (for a screw), Press Fit (grips a pin), Heat-Set Insert "
-                                   "or Rivet Nut"))
+          .withTooltip(QObject::tr("Simple, Tapped, Clearance for a screw, Press Fit for a pin, Heat-Set Insert or "
+                                   "Rivet Nut"))
           .withOnChange([](CommandState& state, const CommandContext& model) {
             startInsert(state, model);
             startRivetNut(state, model);
@@ -3103,7 +3389,8 @@ CommandDef holeCommand(const CommandContext& context) {
       // A tapered taper pipe thread's hole keeps its diameter, the tap
       // drill (mitcad#733); another thread sets it.
       sizedValueInput(QStringLiteral("diameter"), QObject::tr("Diameter"), ValueKind::Length, QStringLiteral("6 mm")).withStepMinimum(0.0, true)
-          .withTooltip(QObject::tr("Hole diameter; a tapered pipe thread's tap drill; the screw's (Clearance) or pin's (Press Fit)"))
+          .withTooltip(QObject::tr("Hole diameter; a tapered pipe thread's tap drill; the screw's for Clearance, the "
+                                   "pin's for Press Fit"))
           .withEnabled([](const CommandState& state) { return !existingNutPocket(state); })
           .withVisible([tapped](const CommandState& s) { return !tapped(s) || tapers(s); }),
       // A tapped or press-fit hole has no taper (the model refuses it).
@@ -3941,7 +4228,7 @@ CommandDef threadCommand(const CommandContext& context) {
   const auto partial = [](const CommandState& s) { return !s.checked(QStringLiteral("full_length")); };
   def.inputs = {
       selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face, 1, 0)
-          .withTooltip(QObject::tr("Cylindrical faces, all inside (holes) or all outside"))
+          .withTooltip(QObject::tr("Cylindrical faces, either all of holes or all outside"))
           .withAccepts([](const SelectionItem& item) { return item.geometry == QStringLiteral("cylinder"); })
           .withOnPick(
               [](const SelectionItem& item, CommandState& state, const CommandContext& model) {
@@ -4011,7 +4298,11 @@ CommandDef threadCommand(const CommandContext& context) {
       startsInput(nullptr),
       // A Whitworth thread's rounded crests and roots (mitcad#4186).
       roundedInput(),
+      // An edited thread's values a change cannot go with (mitcad#7288).
+      noteInput(QStringLiteral("kept_note"), keptNote, {}).withNoteEdit(clearKept),
   };
+  // A modelled custom thread's own profile diameters (mitcad#7288).
+  def.inputs += profileInputs();
   def.inputs += clearanceInputs(
       [](const CommandState& s) { return s.checked(QStringLiteral("modeled")) && !roundsThread(s); });
   for (InputDef& input : def.inputs) {
@@ -4074,6 +4365,10 @@ CommandDef threadCommand(const CommandContext& context) {
   def.enabled = [&context] { return hasBodies(context); };
 
   def.build = [](const CommandState& state, const CommandContext&) {
+    // Values the thread keeps are never dropped in silence (mitcad#7288).
+    if (const std::optional<KeptConflict> conflict = keptConflict(state)) {
+      return Built::failure(conflict->message, conflict->input);
+    }
     Built result;
     QJsonArray faces;
     for (const SelectionItem& item : state.items(QStringLiteral("faces"))) {
@@ -4088,7 +4383,10 @@ CommandDef threadCommand(const CommandContext& context) {
       thread.insert(QStringLiteral("class"), state.choice(QStringLiteral("class")));
     } else if (!customThread(state)) {
       thread.insert(QStringLiteral("designation"), state.choice(QStringLiteral("designation")));
-      thread.insert(QStringLiteral("class"), state.choice(QStringLiteral("class")));
+      // (One saved without a class stays without, mitcad#7288.)
+      if (const QString threadClass = state.choice(QStringLiteral("class")); !threadClass.isEmpty()) {
+        thread.insert(QStringLiteral("class"), threadClass);
+      }
     } else {
       // (Its class, when it has one, mitcad#4503.)
       insertCustomClass(state, thread);
@@ -4130,6 +4428,7 @@ CommandDef threadCommand(const CommandContext& context) {
     insertChamfer(state, result.def);
     insertFade(state, result.def, true);
     insertUndercut(state, result.def, false);
+    insertKeptThread(state, result.def);
     return result;
   };
 
@@ -4158,6 +4457,7 @@ CommandDef threadCommand(const CommandContext& context) {
     loadChamfer(feature, state, context);
     loadFade(feature, feature, state, context);
     loadUndercut(feature, feature, state, context);
+    loadKeptThread(feature, state, context);
     // An edited thread is fitted by Auto Fix, not by the panel (mitcad#1632).
     state.setChecked(kFitEditing, true);
     // Its size stays when its faces are picked again (mitcad#1781).

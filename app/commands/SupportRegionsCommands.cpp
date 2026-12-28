@@ -98,7 +98,8 @@ CommandDef supportRegionsCommand(const CommandContext& context) {
       selectionInput(kFaces, QObject::tr("Faces"), SelectKind::Face, 0, 0)
           .withTooltip(QObject::tr("Whole faces to mark; with profiles, the faces they mark on")),
       selectionInput(kProfiles, QObject::tr("Profiles"), SelectKind::Profile, 0, 0)
-          .withTooltip(QObject::tr("Sketch profiles projected along their sketch's normal onto the body")),
+          .withTooltip(QObject::tr("Sketch profiles projected along their sketch's normal onto the body"))
+          .withWholeTexts(), // mitcad#7533
       selectionInput(kBody, QObject::tr("Body"), SelectKind::Body | SelectKind::Face, 0, 1)
           .withTooltip(QObject::tr("The solid or mesh body the profiles mark, when no face is picked"))
           .withConvert(bodyItemOf),

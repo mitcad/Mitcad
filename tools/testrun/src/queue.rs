@@ -16,8 +16,9 @@
 //! entry goes, before its client's other entries, to the least loaded node
 //! whose load is below the sensitive threshold, and nothing else is placed
 //! on that node while it runs; at most `SENSITIVE_NODES` (2) nodes hold one
-//! at once over all the checks, and a further one waits for one of them or
-//! starts on the machine of the runs when it is calm (mitcad#2984); a UI
+//! at once over all the checks, and a further one waits for one of them
+//! (mitcad#7460) or, when it is short or its time a guess, starts on the
+//! machine of the runs when it is calm (mitcad#2984); a UI
 //! entry with a
 //! room below the cap goes to a node that then holds at most its room of UI
 //! entries, itself counted; a UI rerun runs only on the machine of the runs
@@ -41,7 +42,8 @@
 //! Each client runs what it is given itself (its logs, timeouts, memory
 //! limits and fixtures stay its own), so a check writes the same files as
 //! without the queue. A client that gets no answer schedules its own run
-//! as before.
+//! as before; a queue that is there but too busy to answer in time is asked
+//! again for about two minutes first (mitcad#7560, `BUSY_PAUSES`).
 //!
 //! The decisions are pure functions (`decide`, `Service::handle`); the
 //! service's socket loop (`serve`) and the clients' side (`Link`,
@@ -93,8 +95,20 @@ const SOCKET_NAME: &str = "mitcad-testrun-queue.sock";
 /// folder or beside the socket).
 pub const STATE_NAME: &str = "queue.json";
 /// How long a request and its answer may take.
-#[cfg(unix)]
 const ASK_TIMEOUT: Duration = Duration::from_secs(5);
+/// The pauses before a busy queue is asked again (mitcad#7560,
+/// `Failure::Busy`): with its six tries of up to `ASK_TIMEOUT` for the
+/// request and as much for the answer, about two minutes in all. On
+/// 28.12.2026 two checks' compiles kept every thread of the machine of the
+/// runs busy, one request got no answer in time, and both checks placed
+/// their other tests without the queue.
+const BUSY_PAUSES: [Duration; 5] = [
+    Duration::from_secs(2),
+    Duration::from_secs(5),
+    Duration::from_secs(10),
+    Duration::from_secs(20),
+    Duration::from_secs(40),
+];
 /// A client that has not asked for this long is given up (besides one
 /// whose process has ended).
 const SILENT: Duration = Duration::from_secs(15 * 60);
@@ -113,6 +127,18 @@ const UI_MEMORY: u64 = 1 << 30;
 const UI_CORES: f64 = 1.0;
 /// A UI entry without a last time is ranked as a long one.
 const UI_UNKNOWN_WALL: f64 = 600.0;
+/// How often the service samples the load of its own machine, the machine
+/// of the runs, seconds (mitcad#7341, `Service::load`).
+const LOAD_EVERY: f64 = 5.0;
+/// An entry placed there less than this many seconds ago is not wholly in
+/// that load yet: its predicted cores count besides (`World::busy_here`).
+/// Two samples: the last one covers its whole span only after the next.
+const LOAD_SEEN: f64 = 2.0 * LOAD_EVERY;
+/// An entry predicted from its own runs at this or more, seconds, waits for
+/// a node while builds and other jobs keep the machine of the runs busy
+/// (`World::waits_while_busy`, mitcad#7469). Below it, twice the time there
+/// is a second or two more, and most of a check's entries are that short.
+const BUSY_WALL: f64 = 3.0;
 /// At most this many nodes hold a timing-sensitive entry at once, counted
 /// over every check (mitcad#2984). A node running one takes nothing else
 /// (`World::node_host`, mitcad#2953), so each such entry keeps a whole
@@ -120,7 +146,8 @@ const UI_UNKNOWN_WALL: f64 = 600.0;
 /// entry each while 982 entries waited. Two nodes keep the timing-sensitive
 /// entries moving and leave the other nodes to the rest; a further one
 /// waits until one of those two is free again, or starts on the machine of
-/// the runs when it is calm there (`World::here`), never on a third node.
+/// the runs when it is calm there (`World::here`; not one that waits for a
+/// node, `World::sensitive_waits`), never on a third node.
 const SENSITIVE_NODES: usize = 2;
 /// An entry that books at least this share of what the CPU gate lets a
 /// node book is heavy (`World::heavy`, mitcad#5544): a node takes it only
@@ -134,8 +161,13 @@ const HEAVY_SHARE: f64 = 0.5;
 /// been replaced and its user service starts the new one at once, so that
 /// a client asking in between waits for it rather than placing its own
 /// tests for the rest of its run.
-#[cfg(unix)]
 const CONNECT_GRACE: Duration = Duration::from_secs(5);
+/// A client's patience with the queue.
+const PATIENCE: Patience = Patience {
+    connect: CONNECT_GRACE,
+    answer: ASK_TIMEOUT,
+    pauses: &BUSY_PAUSES,
+};
 /// How long a service that has just started places nothing while a node
 /// of the cluster has no reading of its agent yet (mitcad#4054): without
 /// one a node takes nothing, and the clients' ready entries would all
@@ -210,6 +242,11 @@ pub struct Entry {
     pub memory: u64,
     pub cores: f64,
     pub wall: f64,
+    /// Whether `wall` comes from its own runs, not from a guess
+    /// (`profile::Prediction::known`, `cluster::node_wall`, mitcad#7329). A
+    /// client from before it says nothing: a guess, which keeps the bounds
+    /// it had then.
+    pub known: bool,
     pub rank: f64,
     pub score: f64,
     pub lane: bool,
@@ -293,6 +330,16 @@ impl Entry {
         }
     }
 
+    /// Whether the cores it books are a guess (mitcad#7520): a test without a
+    /// history books its siblings' median (`profile::borrow`) or the
+    /// default. Not a UI entry, which books its own measured runs
+    /// (`ui_cores`; the check script reports a running one without its last
+    /// time, `parse_ui`), nor a check's step (`step_node`: node-only, never
+    /// here), whose own runner starts the tests there.
+    fn guessed(&self) -> bool {
+        !self.known && !self.ui && (!self.node_only || self.here_if_no_node)
+    }
+
     /// As another check's entry counts on its host: its memory, cores, UI
     /// entry and its running alone there, but not its resource locks or
     /// its RUN_SERIAL across the hosts (they hold within its own build
@@ -318,6 +365,13 @@ impl Entry {
             ui_room: self.ui_room.map(|room| room.saturating_sub(1)),
             ..self.candidate()
         }
+    }
+
+    /// A timed test labelled node-only (mitcad#7521): it runs alone on its
+    /// host and only on a node, so a node is held for it
+    /// (`World::hold_for_timed`). Not a rerun (its own rule).
+    fn timed_for_a_node(&self) -> bool {
+        self.sensitive && self.alone && self.node_only && !self.rerun
     }
 
     /// A UI entry whose room is 0 (mitcad#2965): no other UI entry may run
@@ -352,18 +406,19 @@ impl Entry {
     /// `movable` under the client's rules and its nodes (`hosts`, `caps`:
     /// those it may use at the decision): an entry of `cluster::node_wall`
     /// or more waits for a node while the machine of the runs is above the
-    /// CPU gate by the client's reading of it (mitcad#3963) or one of those
-    /// nodes will take it (`cluster::for_a_node`, mitcad#4067,
-    /// mitcad#4906).
+    /// CPU gate by the client's reading of it (mitcad#3963) or the service's
+    /// own (`Rules::measured`, mitcad#7329) or one of those nodes will
+    /// take it (`cluster::for_a_node`, mitcad#4067, mitcad#4906).
     pub fn movable_under(&self, rules: &Rules, hosts: &[Option<Host>], caps: &[u64]) -> Movable {
         let movable = self.movable();
-        let node_will_take = self.wall >= cluster::node_wall(self.ui)
+        let node_will_take = self.wall >= cluster::node_wall(self.ui, self.known)
             && cluster::will_take_any(&self.node_candidate(), &movable, hosts, caps);
         Movable {
             for_a_node: cluster::for_a_node(
                 self.wall,
                 self.ui,
-                rules.load,
+                self.known,
+                rules.load.max(rules.measured.unwrap_or(0.0)),
                 rules.cpu_gate,
                 node_will_take,
             ),
@@ -408,6 +463,17 @@ pub struct Rules {
     /// The machine of the runs' whole cores (`schedule::Limits::full_cores`,
     /// mitcad#4906); 0 (a client from before it): its `cores`.
     pub full_cores: f64,
+    /// The machine of the runs' load (0 to 1) as the service itself
+    /// measures it (`Service::load`, mitcad#7329, mitcad#7341), None while it
+    /// has not: what waits for a node (`Entry::movable_under`,
+    /// `World::waits_while_busy`) goes by it. The check script's UI step
+    /// asks through a process of its own each time, which has no earlier
+    /// sample to measure from and says `load` 0, so its entries were placed
+    /// there as on a calm machine while it compiled at a load of 0.95. Not
+    /// for the admission there (`load`): what only that machine runs, a UI
+    /// rerun, must not wait for its compiles to end.
+    #[serde(skip)]
+    pub measured: Option<f64>,
 }
 
 impl Default for Rules {
@@ -429,6 +495,7 @@ impl Default for Rules {
             node_reserve: o.node_reserve,
             local_first: false,
             full_cores: 0.0,
+            measured: None,
         }
     }
 }
@@ -680,6 +747,7 @@ pub fn decide(asks: &[Ask], nodes: &[NodeView]) -> Vec<Placed> {
         }
     }
     world.reserve(&order);
+    world.hold_for_timed(&order);
     world.hold_for_long(&order);
     world.strand(&order);
     let mut placed = Vec::new();
@@ -917,8 +985,9 @@ impl<'a> World<'a> {
     /// filled it again whenever it freed memory: a big check's longest entry
     /// waited minutes after the compile gate and ended the run. Not for a
     /// rerun (its own rule in `cluster::place`), a UI entry whose room is 0
-    /// (`reserve`), a timing-sensitive entry (the calmest node, `calmest`),
-    /// nor a client keeping the old order (`Rules::local_first`).
+    /// (`reserve`), a timing-sensitive entry (the calmest node, `calmest`;
+    /// a timed node-only one: `hold_for_timed`), nor a client keeping the
+    /// old order (`Rules::local_first`).
     fn hold_for_long(&mut self, order: &[usize]) {
         let asks: &'a [Ask] = self.asks;
         let readable = self.nodes.iter().filter(|n| n.reading.is_some()).count();
@@ -970,6 +1039,74 @@ impl<'a> World<'a> {
                 let held = now.or_else(|| self.drain_node(&candidate, &movable, &open, &caps));
                 if let Some(n) = held {
                     self.drains.push((c, k, n));
+                }
+            }
+        }
+    }
+
+    /// A node for a waiting timed test labelled node-only (mitcad#7521,
+    /// `Entry::timed_for_a_node`), one at a time over all the checks, the
+    /// older check's first, the higher rank first within a client: the
+    /// least loaded node that takes it now, else the one whose entries are
+    /// predicted to end first (`frees_in`), then with the fewest entries, of
+    /// those whose budget holds it once they have. Such a test starts only
+    /// on a node that runs nothing, and a check's UI step keeps UI entries on
+    /// every node for as long as it has any waiting: without a hold
+    /// `cli.dense_dxf_raise_timing_reported` waited until nothing else of its
+    /// run ran and then went to the machine of the runs, 80 to 96 s there
+    /// against 34 s on a node. None while `SENSITIVE_NODES` nodes hold a
+    /// timing-sensitive entry: the next one waits for one of those.
+    fn hold_for_timed(&mut self, order: &[usize]) {
+        let asks: &'a [Ask] = self.asks;
+        if self.sensitive_full() {
+            return;
+        }
+        for &c in order {
+            let ask = &asks[c];
+            if ask.rules.local_first {
+                continue;
+            }
+            let mut timed: Vec<usize> = (0..ask.ready.len())
+                .filter(|&k| ask.ready[k].timed_for_a_node())
+                .collect();
+            timed.sort_by(|&a, &b| ask.ready[b].rank.total_cmp(&ask.ready[a].rank));
+            if timed.is_empty() {
+                continue;
+            }
+            let none = vec![false; ask.ready.len()];
+            let lane_waiting = self.lane_waiting(c, &none);
+            let (hosts, caps) = self.node_hosts(c, lane_waiting, false);
+            let open: Vec<(usize, &Host)> = hosts
+                .iter()
+                .enumerate()
+                .filter_map(|(n, host)| host.as_ref().map(|host| (n, host)))
+                .collect();
+            let load =
+                |host: &Host| schedule::effective_load(&host.running, &host.now, &host.limits);
+            for k in timed {
+                let e = &ask.ready[k];
+                let candidate = e.node_candidate();
+                let movable = e.movable_under(&ask.rules, &hosts, &caps);
+                let now = open
+                    .iter()
+                    .filter(|&&(n, host)| cluster::takes(&candidate, &movable, host, caps[n]))
+                    .min_by(|&&(_, a), &&(_, b)| load(a).total_cmp(&load(b)));
+                let held = now.or_else(|| {
+                    open.iter()
+                        .filter(|&&(n, host)| {
+                            host.running.count > 0
+                                && cluster::may_leave(&movable, caps[n])
+                                && host.limits.budget >= e.memory
+                        })
+                        .min_by(|&&(a, x), &&(b, y)| {
+                            self.frees_in(a)
+                                .total_cmp(&self.frees_in(b))
+                                .then_with(|| x.running.count.cmp(&y.running.count))
+                        })
+                });
+                if let Some(&(n, _)) = held {
+                    self.drains.push((c, k, n));
+                    return;
                 }
             }
         }
@@ -1307,6 +1444,11 @@ impl<'a> World<'a> {
         drained.sort_by(|&(a, _), &(b, _)| ask.ready[b].rank.total_cmp(&ask.ready[a].rank));
         for (k, n) in drained {
             let e = &ask.ready[k];
+            // A timed test's node (`hold_for_timed`): another check's entry
+            // placed in this decision may have been the last one allowed.
+            if e.sensitive && self.sensitive_full() {
+                continue;
+            }
             let candidate = e.node_candidate();
             let movable = e.movable_under(&ask.rules, hosts, caps);
             if let Some((host, cap)) = self.node_host(c, n, lane_waiting, false, true)
@@ -1346,6 +1488,117 @@ impl<'a> World<'a> {
             None => rules.budget,
         };
         budget.saturating_sub(self.held)
+    }
+
+    /// The busy threads of the machine of the runs at the client's decision
+    /// (mitcad#7341): those the service measured, whoever keeps them busy
+    /// (the queue's entries, a build, another job), and the predicted cores
+    /// of the entries placed there since (`LOAD_SEEN`); or the predicted
+    /// cores of all its entries there where more. None while not measured.
+    fn busy_here(&self, c: usize) -> Option<f64> {
+        let rules = &self.asks[c].rules;
+        let measured = rules.measured? * rules.cores.max(1.0);
+        let here = |e: &&(usize, Entry, Place)| e.2 == Place::Local;
+        let booked: f64 = self.running.iter().filter(here).map(|r| r.1.cores).sum();
+        let fresh: f64 = self
+            .running
+            .iter()
+            .filter(here)
+            .filter(|r| r.1.ago.is_some_and(|ago| ago < LOAD_SEEN))
+            .map(|r| r.1.cores)
+            .sum();
+        Some((measured + fresh).max(booked))
+    }
+
+    /// Whether an entry waits for a node rather than starting on the machine
+    /// of the runs because that machine is busy: one of the client's nodes
+    /// (`usable`, `caps`) could take it (`may_leave`) once what runs there
+    /// ends, or takes it now, and
+    ///
+    /// - it is a UI entry (mitcad#7341) or one predicted from its own runs
+    ///   at `BUSY_WALL` or more (mitcad#7469), and that machine's busy
+    ///   threads with its own would pass its whole cores
+    ///   (`Rules::full_cores`); or
+    /// - it is timing-sensitive, and that machine is not calm
+    ///   (`Rules::sensitive_load`; mitcad#7469).
+    ///
+    /// For a test of the first kind that is not timing-sensitive it is a node
+    /// that will take it (`cluster::will_take`, mitcad#7512), as for the
+    /// longer tests, which wait for such a node on a calm machine too.
+    ///
+    /// An idle node that refuses it holds nothing back: it then starts here
+    /// as before. So does an entry only this machine runs, and every entry
+    /// without a node.
+    ///
+    /// The UI step said its machine's load was 0, so UI entries started
+    /// there up to their cap however busy builds and other jobs kept it. By
+    /// the machine's samples over some 8500 UI runs of 30.11. to 27.12.2026
+    /// they took the nodes' time there below half its threads busy, 1.1
+    /// times it at 50 to 60 %, 1.45 times at 80 to 90 % and 2.1 times above
+    /// 90 %, where five of six ran. Which tests that hit changed from
+    /// check to check, and the timing alarm found 19 slower at once.
+    ///
+    /// With the UI entries and those of `cluster::WAIT_WALL` on the nodes,
+    /// the entries of 2 to 10 s filled this machine instead: a third of them
+    /// started here, against a tenth before, and took 1.8 to 2.2 times
+    /// their node time (mitcad#7469). A timing-sensitive entry started here
+    /// at any load once nothing else of the queue ran here
+    /// (`schedule::admit`): 221 s against 42 to 46 s on a node.
+    ///
+    /// The tests of 5 to 10 s started there up to 30 in one instant when its
+    /// load had fallen for a moment (mitcad#7512): 131 of the 226 predicted so
+    /// in one check of 27.12.2026, against 17 of the 419 at 10 to 60 s.
+    /// `busy_here` counts those placed in the same decision, so such a burst
+    /// ends at the whole cores.
+    fn waits_while_busy(&self, c: usize, e: &Entry, usable: &[Option<Host>], caps: &[u64]) -> bool {
+        let rules = &self.asks[c].rules;
+        let whole = if rules.full_cores > 0.0 {
+            rules.full_cores.min(rules.cores)
+        } else {
+            rules.cores
+        };
+        let Some(busy) = self.busy_here(c) else {
+            return false;
+        };
+        let crowded = (e.ui || (e.known && e.wall >= BUSY_WALL)) && busy + e.cores > whole;
+        let not_calm = e.sensitive && busy >= rules.sensitive_load * rules.cores.max(1.0);
+        if !crowded && !not_calm {
+            return false;
+        }
+        let movable = e.movable();
+        let candidate = e.node_candidate();
+        if crowded && !e.ui && !e.sensitive {
+            return cluster::will_take_any(&candidate, &movable, usable, caps);
+        }
+        usable.iter().zip(caps).any(|(host, &cap)| {
+            host.as_ref().is_some_and(|host| {
+                cluster::may_leave(&movable, cap)
+                    && (host.running.count > 0 || cluster::takes(&candidate, &movable, host, cap))
+            })
+        })
+    }
+
+    /// Whether a timing-sensitive entry waits for one of the nodes that hold
+    /// one (`sensitive_full`) rather than starting on the machine of the runs
+    /// (mitcad#7460): it is predicted at `cluster::node_wall` or more, as
+    /// every entry that waits for a node, and a node could take it once its
+    /// entries have ended (`could_take`). A rerun keeps its own rule, and a
+    /// node-only entry no node could take starts there at once (`strand`).
+    ///
+    /// Calm there tells only the moment. At the compile gate that machine has
+    /// just ended its build, so it is calm, and the check's other entries and
+    /// the next bundle's compiles fill it seconds later. In the checks of
+    /// bundle-dev-1332 and -1333 `core.mcp` and `app.unit-6` took the two
+    /// nodes there, so `core.model` (28 s on a node) started on the machine of
+    /// the runs both times, at a load of 0.94 to 0.96, and took 58 and 64 s;
+    /// `cli.f3d_reported_symmetric_extent` took 221 s there against 46 s. The
+    /// two nodes ran such entries for 20 to 50 % of a check, and the last one
+    /// ended minutes before it, so there is room for the few that wait.
+    fn sensitive_waits(&self, c: usize, e: &Entry) -> bool {
+        e.sensitive
+            && !e.rerun
+            && e.wall >= cluster::node_wall(e.ui, e.known)
+            && self.could_take(c, e)
     }
 
     /// The client's ready entry that starts on the machine of the runs, as
@@ -1396,7 +1649,10 @@ impl<'a> World<'a> {
         // While `SENSITIVE_NODES` nodes hold a timing-sensitive entry, no
         // node takes another one: it is among those only this machine runs
         // now, and starts here when this machine is calm (its admission,
-        // `--sensitive-load`), else waits (mitcad#2984).
+        // `--sensitive-load`), else waits (mitcad#2984), also while nothing
+        // of the queue runs here and only other jobs keep the machine busy
+        // (`waits_while_busy`, mitcad#7469); but one that waits for a node
+        // waits for one of those two (mitcad#7460).
         let full = self.sensitive_full();
         let admissible: Vec<usize> = if nodes_first {
             let movable: Vec<Movable> = admissible
@@ -1404,7 +1660,10 @@ impl<'a> World<'a> {
                 .map(|&k| {
                     let e = &ask.ready[ready[k]];
                     let mut m = e.movable_under(rules, usable, caps);
-                    m.fixture |= full && e.sensitive;
+                    let waits = self.waits_while_busy(c, e, usable, caps)
+                        || (full && self.sensitive_waits(c, e));
+                    m.fixture |= full && e.sensitive && !waits;
+                    m.for_a_node |= waits;
                     // A node-only entry no node could take (mitcad#4852)
                     // waits for none here either.
                     m.for_a_node &= !self.stranded.contains(&(c, ready[k]));
@@ -1561,13 +1820,42 @@ impl<'a> World<'a> {
     }
 }
 
-/// A client the service knows: its last question, when it asked, and when
+/// From how long after its start a node's readings tell what an entry
+/// without a history keeps busy (`Service::note_shown`, mitcad#7520): the
+/// agent's load is a mean over its last seconds, so an earlier reading may
+/// still show what ran there before.
+const SHOWN_AFTER: Duration = Duration::from_secs(10);
+/// The least time between two readings counted for an entry: every client's
+/// question sees the same reading until the agent gives the next.
+const SHOWN_EVERY: Duration = Duration::from_millis(500);
+
+/// What a node's readings showed an entry without a history keep busy there
+/// (`Service::note_shown`, mitcad#7520): the sum of the cores of each
+/// reading, how many there were, and when the last one was taken.
+#[derive(Clone, Copy, Debug)]
+struct Shown {
+    cores: f64,
+    readings: u32,
+    last: Instant,
+}
+
+impl Shown {
+    /// The mean over the readings: a test of serial and parallel stretches
+    /// books what it keeps busy over its run, not the last moment's.
+    fn mean(&self) -> f64 {
+        self.cores / f64::from(self.readings.max(1))
+    }
+}
+
+/// A client the service knows: its last question, when it asked, when
 /// each of its running entries was placed, with the wall time predicted
-/// for it then (`Entry::placed_wall`).
+/// for it then (`Entry::placed_wall`), and what the nodes showed those
+/// without a history keep busy (`Service::note_shown`).
 struct Client {
     ask: Ask,
     seen: Instant,
     started: HashMap<String, (Instant, f64)>,
+    shown: HashMap<String, Shown>,
 }
 
 /// The queue's state between requests.
@@ -1579,6 +1867,10 @@ pub struct Service {
     /// Until when it places nothing while a node has no reading yet
     /// (`WARM_UP`; None: it places at once).
     pub warm_until: Option<Instant>,
+    /// The load of its own machine, the machine of the runs (0 to 1), over
+    /// the last `LOAD_EVERY` (`serve`; None: not measured), for every
+    /// client's decision (`Rules::measured`, mitcad#7329, mitcad#7341).
+    pub load: Option<f64>,
     /// Each node's idle readings, by its address (`note_idle`,
     /// mitcad#5656).
     idle: HashMap<String, IdleMemory>,
@@ -1616,6 +1908,73 @@ impl Service {
                 }
             })
             .collect()
+    }
+
+    /// Notes what each node's reading shows its entries without a history
+    /// (`Entry::guessed`) keep busy (mitcad#7520): the node's busy threads
+    /// beyond the cores all its entries book, in equal parts to those
+    /// entries, each on top of its guess. A running entry then books the
+    /// mean of its readings where that is more than its guess (`ask`).
+    ///
+    /// The measured load alone (`schedule::effective_load`) does not hold
+    /// the other entries off such a node: whenever the test does its serial
+    /// work the load is low for a moment, and an entry starts there.
+    /// bundle-dev-1336's `cli.combine_wrapped_tube_ring_reported.bent-Body92`
+    /// booked 4.2 cores, its siblings' median, and kept 10 busy for 979 s;
+    /// `ui-render-image` started beside it and took 69 s instead of 53 s.
+    ///
+    /// Not from a reading while the node's compiles reserve room there
+    /// (`Reading::reserved`): their threads are not the entries'.
+    fn note_shown(&mut self, nodes: &[NodeView], now: Instant) {
+        for node in nodes {
+            let Some(reading) = node.reading.filter(|r| r.reserved == 0) else {
+                continue;
+            };
+            let at = now.checked_sub(node.age).unwrap_or(now);
+            let here = |e: &Entry| host_name(nodes, e.host.as_deref()) == node.name;
+            let mut booked = 0.0;
+            let mut guessed = 0_u32;
+            for e in self.clients.iter().flat_map(|k| &k.ask.running) {
+                if here(e) {
+                    booked += e.cores;
+                    guessed += u32::from(e.guessed());
+                }
+            }
+            if guessed == 0 {
+                continue;
+            }
+            let busy = reading.load * reading.threads as f64;
+            let beyond = (busy - booked) / f64::from(guessed);
+            for k in &mut self.clients {
+                for e in k.ask.running.iter().filter(|e| e.guessed() && here(e)) {
+                    // Only an entry this service placed: of another it does
+                    // not know since when it runs.
+                    let Some(&(started, _)) = k.started.get(&e.name) else {
+                        continue;
+                    };
+                    if at < started + SHOWN_AFTER {
+                        continue;
+                    }
+                    let cores = (e.cores + beyond).max(0.0);
+                    match k.shown.get_mut(&e.name) {
+                        Some(shown) if at < shown.last + SHOWN_EVERY => {}
+                        Some(shown) => {
+                            shown.cores += cores;
+                            shown.readings += 1;
+                            shown.last = at;
+                        }
+                        None => {
+                            let first = Shown {
+                                cores,
+                                readings: 1,
+                                last: at,
+                            };
+                            k.shown.insert(e.name.clone(), first);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// Whether no client is known: the service may end without leaving a
@@ -1707,6 +2066,8 @@ impl Service {
                 let k = &mut self.clients[i];
                 k.started
                     .retain(|name, _| ask.running.iter().any(|e| e.name == *name));
+                k.shown
+                    .retain(|name, _| ask.running.iter().any(|e| e.name == *name));
                 k.ask = ask;
                 k.seen = now;
                 i
@@ -1716,6 +2077,7 @@ impl Service {
                     ask,
                     seen: now,
                     started: HashMap::new(),
+                    shown: HashMap::new(),
                 });
                 self.clients.len() - 1
             }
@@ -1729,11 +2091,14 @@ impl Service {
         if self.warming(nodes, now) {
             return Vec::new();
         }
+        // What the entries without a history keep busy (mitcad#7520).
+        self.note_shown(nodes, now);
         let asks: Vec<Ask> = self
             .clients
             .iter()
             .map(|k| {
                 let mut ask = k.ask.clone();
+                ask.rules.measured = self.load;
                 for e in &mut ask.running {
                     let placed = k.started.get(&e.name);
                     let ago = placed.map_or(f64::MAX, |(at, _)| {
@@ -1741,6 +2106,9 @@ impl Service {
                     });
                     e.ago = Some(ago);
                     e.placed_wall = placed.map(|&(_, wall)| wall);
+                    if let Some(shown) = k.shown.get(&e.name) {
+                        e.cores = e.cores.max(shown.mean());
+                    }
                 }
                 ask
             })
@@ -1758,6 +2126,7 @@ impl Service {
                 k.ask.running.push(entry);
             }
             k.started.insert(p.name.clone(), (now, wall));
+            k.shown.remove(&p.name);
             grants.push(Grant {
                 name: p.name,
                 host: p.host,
@@ -1920,53 +2289,110 @@ fn identity(o: &Options, default: &str) -> (String, u64) {
     (check, since)
 }
 
+/// Why a request got no answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// The queue is there but did not take the request or answer it in
+    /// time ("temporarily unavailable" or timed out, mitcad#7560): it is
+    /// asked again.
+    Busy(String),
+    /// No queue there, or no use asking it again.
+    Gone(String),
+}
+
+/// How long a client tries (`PATIENCE`): to connect, for the request and
+/// for its answer, and its pauses before it asks a busy queue again.
+#[derive(Clone, Copy, Debug)]
+struct Patience {
+    connect: Duration,
+    answer: Duration,
+    pauses: &'static [Duration],
+}
+
+/// The failure of a step of a request: a timeout on a Unix socket reads
+/// "Resource temporarily unavailable" (`WouldBlock`).
+#[cfg(unix)]
+fn failure(what: &str, e: &std::io::Error) -> Failure {
+    use std::io::ErrorKind;
+    let text = format!("{what}: {e}");
+    match e.kind() {
+        ErrorKind::WouldBlock | ErrorKind::TimedOut => Failure::Busy(text),
+        _ => Failure::Gone(text),
+    }
+}
+
 /// One request and its answer; an answer with an error is an error. A
 /// socket that does not take the connection is tried again for
 /// `CONNECT_GRACE` (mitcad#4054: the service restarting with a replaced
-/// program); one that takes it and does not answer is not.
-#[cfg(unix)]
+/// program), a busy queue after each of `BUSY_PAUSES` (mitcad#7560). It
+/// waits meanwhile: a run with tests to watch uses `Link::ask_now`.
 pub fn exchange(path: &Path, request: &Request) -> Result<Reply, String> {
-    exchange_within(path, request, CONNECT_GRACE)
+    exchange_with(path, request, &PATIENCE)
 }
 
-/// `exchange`, trying to connect for at most `grace`.
+/// `exchange` with this patience.
+fn exchange_with(path: &Path, request: &Request, patience: &Patience) -> Result<Reply, String> {
+    let mut pauses = patience.pauses.iter();
+    loop {
+        match ask_once(path, request, patience) {
+            Ok(reply) => return Ok(reply),
+            Err(Failure::Gone(e)) => return Err(e),
+            Err(Failure::Busy(e)) => match pauses.next() {
+                Some(pause) => std::thread::sleep(*pause),
+                None => return Err(asked_out(&e, patience)),
+            },
+        }
+    }
+}
+
+/// Why a queue that stayed busy over every try is given up.
+fn asked_out(e: &str, patience: &Patience) -> String {
+    format!("{e}, asked {} times", patience.pauses.len() + 1)
+}
+
+/// One try of a request (its connection for at most `patience.connect`).
 #[cfg(unix)]
-fn exchange_within(path: &Path, request: &Request, grace: Duration) -> Result<Reply, String> {
+fn ask_once(path: &Path, request: &Request, patience: &Patience) -> Result<Reply, Failure> {
     use std::os::unix::net::UnixStream;
     let since = Instant::now();
     let stream = loop {
         match UnixStream::connect(path) {
             Ok(stream) => break stream,
-            Err(e) if since.elapsed() >= grace => {
-                return Err(format!("{}: {e}", path.display()));
+            Err(e) if since.elapsed() >= patience.connect => {
+                return Err(failure(&path.display().to_string(), &e));
             }
             Err(_) => std::thread::sleep(Duration::from_millis(100)),
         }
     };
-    let _ = stream.set_read_timeout(Some(ASK_TIMEOUT));
-    let _ = stream.set_write_timeout(Some(ASK_TIMEOUT));
-    let text = serde_json::to_string(request).map_err(|e| e.to_string())?;
+    let _ = stream.set_read_timeout(Some(patience.answer));
+    let _ = stream.set_write_timeout(Some(patience.answer));
+    let text = serde_json::to_string(request).map_err(|e| Failure::Gone(e.to_string()))?;
     (&stream)
         .write_all(format!("{text}\n").as_bytes())
-        .map_err(|e| format!("cannot ask the queue: {e}"))?;
+        .map_err(|e| failure("cannot ask the queue", &e))?;
     let mut line = String::new();
     BufReader::new(&stream)
         .read_line(&mut line)
-        .map_err(|e| format!("no answer from the queue: {e}"))?;
+        .map_err(|e| failure("no answer from the queue", &e))?;
     if line.trim().is_empty() {
-        return Err("the queue closed without an answer".to_owned());
+        return Err(Failure::Gone(
+            "the queue closed without an answer".to_owned(),
+        ));
     }
     let reply: Reply = serde_json::from_str(line.trim())
-        .map_err(|e| format!("the queue's answer does not parse: {e}"))?;
+        .map_err(|e| Failure::Gone(format!("the queue's answer does not parse: {e}")))?;
     match reply.error.clone() {
-        Some(error) => Err(error),
+        Some(error) => Err(Failure::Gone(error)),
         None => Ok(reply),
     }
 }
 
 #[cfg(not(unix))]
-pub fn exchange(_path: &Path, _request: &Request) -> Result<Reply, String> {
-    Err("the test queue is not available on this platform".to_owned())
+fn ask_once(_path: &Path, _request: &Request, patience: &Patience) -> Result<Reply, Failure> {
+    let _ = (patience.connect, patience.answer);
+    Err(Failure::Gone(
+        "the test queue is not available on this platform".to_owned(),
+    ))
 }
 
 /// Whether the queue answers in this format; its line.
@@ -2109,6 +2535,23 @@ pub struct Link {
     pid: u32,
     rules: String,
     kinds: Vec<String>,
+    patience: Patience,
+    /// How often `ask_now` found the queue busy since its last answer, and
+    /// until when it is not asked again.
+    busy: usize,
+    again: Option<Instant>,
+}
+
+/// The queue's answer to a run that goes on meanwhile (`Link::ask_now`).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Asked {
+    /// The entries to start now, and where; the UI entries beside each
+    /// running one (`Reply::beside`).
+    Placed(Vec<Grant>, BTreeMap<String, usize>),
+    /// Busy (why): asked again after this pause (`Link::waits`).
+    Later(String, Duration),
+    /// Given up (why).
+    Gone(String),
 }
 
 impl Link {
@@ -2127,6 +2570,9 @@ impl Link {
             pid: o.queue_pid.unwrap_or_else(std::process::id),
             rules: reply.rules,
             kinds: reply.kinds,
+            patience: PATIENCE,
+            busy: 0,
+            again: None,
         })
     }
 
@@ -2134,6 +2580,19 @@ impl Link {
     /// answer to the ping named them; mitcad#4759).
     pub fn keeps(&self, kind: &str) -> bool {
         self.kinds.iter().any(|k| k == kind)
+    }
+
+    /// Whether the queue answers again after an answer that did not come
+    /// (mitcad#7521), in this format and with the entry kinds it kept at the
+    /// run's start. A socket that takes no connection is not waited for.
+    pub fn back(&self) -> bool {
+        let at_once = Patience {
+            connect: Duration::ZERO,
+            ..self.patience
+        };
+        ask_once(&self.path, &Request::Ping, &at_once).is_ok_and(|reply| {
+            reply.format == FORMAT && self.kinds.iter().all(|kind| reply.kinds.contains(kind))
+        })
     }
 
     /// The run's line on its placement; a second one when the queue
@@ -2152,17 +2611,14 @@ impl Link {
         }
     }
 
-    /// The entries to start now, and where; and the UI entries beside each
-    /// of its running UI entries on its host, over every check
-    /// (`Reply::beside`).
-    pub fn ask(
+    fn request(
         &self,
         hosts: Vec<String>,
         rules: Rules,
         ready: Vec<Entry>,
         running: Vec<Entry>,
-    ) -> Result<(Vec<Grant>, BTreeMap<String, usize>), String> {
-        let ask = Ask {
+    ) -> Request {
+        Request::from(Ask {
             format: FORMAT,
             check: self.check.clone(),
             since: self.since,
@@ -2172,18 +2628,78 @@ impl Link {
             rules,
             ready,
             running,
-        };
-        exchange(&self.path, &Request::from(ask)).map(|reply| (reply.start, reply.beside))
+        })
     }
 
-    /// The run has ended.
+    /// The entries to start now, and where; waits while the queue is busy
+    /// (`exchange`).
+    pub fn ask(
+        &self,
+        hosts: Vec<String>,
+        rules: Rules,
+        ready: Vec<Entry>,
+        running: Vec<Entry>,
+    ) -> Result<Vec<Grant>, String> {
+        let request = self.request(hosts, rules, ready, running);
+        exchange_with(&self.path, &request, &self.patience).map(|reply| reply.start)
+    }
+
+    /// `ask` for a run that watches its running tests meanwhile
+    /// (mitcad#7560): one try, and when the queue is busy the time of the
+    /// next one, until then `waits`.
+    pub fn ask_now(
+        &mut self,
+        hosts: Vec<String>,
+        rules: Rules,
+        ready: Vec<Entry>,
+        running: Vec<Entry>,
+    ) -> Asked {
+        let request = self.request(hosts, rules, ready, running);
+        match ask_once(&self.path, &request, &self.patience) {
+            Ok(reply) => {
+                self.busy = 0;
+                self.again = None;
+                Asked::Placed(reply.start, reply.beside)
+            }
+            Err(Failure::Gone(e)) => Asked::Gone(e),
+            Err(Failure::Busy(e)) => match self.patience.pauses.get(self.busy) {
+                Some(&pause) => {
+                    self.busy += 1;
+                    self.again = Some(Instant::now() + pause);
+                    Asked::Later(e, pause)
+                }
+                None => {
+                    // Once it is back (`back`), its next busy spell anew.
+                    self.busy = 0;
+                    self.again = None;
+                    Asked::Gone(asked_out(&e, &self.patience))
+                }
+            },
+        }
+    }
+
+    /// Whether a busy queue is not asked again yet (`ask_now`).
+    pub fn waits(&self) -> bool {
+        self.again.is_some_and(|at| Instant::now() < at)
+    }
+
+    /// Tells the queue what the client runs, in one try: the client says it
+    /// again.
+    pub fn tell(&self, rules: Rules, running: Vec<Entry>) {
+        let request = self.request(Vec::new(), rules, Vec::new(), running);
+        let _ = ask_once(&self.path, &request, &self.patience);
+    }
+
+    /// The run has ended; in one try, as the queue gives up a client whose
+    /// process has ended anyway.
     pub fn done(&self) {
-        let _ = exchange(
+        let _ = ask_once(
             &self.path,
             &Request::Done {
                 check: self.check.clone(),
                 client: self.client.clone(),
             },
+            &self.patience,
         );
     }
 }
@@ -2246,12 +2762,13 @@ pub fn parse_ui(text: &str) -> Result<(Vec<Entry>, Vec<Entry>), String> {
         }
         match field(0) {
             "ready" => {
-                let wall = field(2)
+                let last = field(2)
                     .parse::<f64>()
                     .ok()
-                    .filter(|w| w.is_finite() && *w > 0.0)
-                    .unwrap_or(UI_UNKNOWN_WALL);
+                    .filter(|w| w.is_finite() && *w > 0.0);
+                let wall = last.unwrap_or(UI_UNKNOWN_WALL);
                 let mut entry = ui_entry(name, wall, room(3), flag(5));
+                entry.known = last.is_some();
                 entry.here = flag(4);
                 ready.push(entry);
             }
@@ -2294,6 +2811,7 @@ fn ui_rules(o: &Options) -> Rules {
         node_reserve: o.node_reserve,
         local_first: cluster::local_first(o.local_first),
         full_cores: crate::processor::whole_cores_here(cores),
+        measured: None,
     }
 }
 
@@ -2501,7 +3019,11 @@ pub fn serve(o: &Options) -> u8 {
         let _ = fs::create_dir_all(dir);
     }
     if path.exists() {
-        if exchange_within(&path, &Request::Ping, Duration::ZERO).is_ok() {
+        let at_once = Patience {
+            connect: Duration::ZERO,
+            ..PATIENCE
+        };
+        if ask_once(&path, &Request::Ping, &at_once).is_ok() {
             eprintln!(
                 "mitcad-testrun: a test queue already answers at {}",
                 path.display()
@@ -2550,8 +3072,15 @@ pub fn serve(o: &Options) -> u8 {
         state.display()
     );
     let mut written: Option<Instant> = None;
+    // The load of this machine, the machine of the runs (mitcad#7341).
+    let mut sampler = crate::sys::CpuSampler::start();
+    let mut sampled = Instant::now();
     loop {
         let now = Instant::now();
+        if now.saturating_duration_since(sampled).as_secs_f64() >= LOAD_EVERY {
+            sampled = now;
+            service.load = sampler.sample();
+        }
         agents.refresh(now);
         match listener.accept() {
             Ok((stream, _)) => {
@@ -2977,6 +3506,180 @@ mod tests {
         assert!(names(&placed, 1).is_empty(), "{placed:?}");
     }
 
+    #[test]
+    fn a_ui_entry_waits_for_a_node_while_this_machines_cores_are_busy() {
+        // mitcad#7341: UI entries started on the machine of the runs while
+        // builds kept its 32 threads (16 cores) busy, and took twice their
+        // time on a node. node-a runs its 12 UI entries at once.
+        let nodes = vec![node("node-a", 14, 20)];
+        let full = ui_on_node_a(12);
+        let mut ui = ask(
+            "bundle-1",
+            100,
+            "ui",
+            vec![Entry {
+                ui: true,
+                cores: 2.0,
+                ..entry("ui-pick", 1, 74.0)
+            }],
+        );
+        ui.rules.ui_max = 12;
+        ui.rules.cores = 32.0;
+        ui.rules.full_cores = 16.0;
+        ui.rules.max_parallel = 32;
+        let here = vec![("ui-pick".to_owned(), LOCAL.to_owned())];
+        let placed =
+            |ui: &Ask, nodes: &[NodeView]| names(&decide(&[full.clone(), ui.clone()], nodes), 1);
+        ui.rules.measured = Some(0.9);
+        assert!(placed(&ui, &nodes).is_empty());
+        // Without a node, or for an entry only this machine runs, it starts
+        // here however busy that is.
+        assert_eq!(placed(&ui, &[]), here);
+        ui.ready[0].here = true;
+        assert_eq!(placed(&ui, &nodes), here);
+        ui.ready[0].here = false;
+        // 9.6 busy threads and its 2 leave cores free; with 6 more of an
+        // entry placed a second ago, which the load does not show, not.
+        ui.rules.measured = Some(0.3);
+        assert_eq!(placed(&ui, &nodes), here);
+        ui.running.push(Entry {
+            cores: 6.0,
+            host: Some(LOCAL.to_owned()),
+            ago: Some(1.0),
+            ..entry("just-started", 1, 60.0)
+        });
+        assert!(placed(&ui, &nodes).is_empty());
+        ui.running.clear();
+        // The service decides by the load it measures, not by the client's.
+        let mut service = Service {
+            load: Some(0.9),
+            ..Service::default()
+        };
+        let now = Instant::now();
+        service.handle(Request::from(full.clone()), &nodes, now, &|_| true);
+        let reply = service.handle(Request::from(ui.clone()), &nodes, now, &|_| true);
+        assert!(reply.start.is_empty(), "{:?}", reply.start);
+        service.load = Some(0.3);
+        let reply = service.handle(Request::from(ui), &nodes, now, &|_| true);
+        assert_eq!(reply.start.len(), 1, "{:?}", reply.start);
+    }
+
+    #[test]
+    fn a_test_of_a_few_seconds_waits_for_a_node_while_this_machine_is_busy() {
+        // mitcad#7469: with the UI entries and the tests of 10 s or more on
+        // the nodes, tests of 8 s took 20 s on the machine of the runs beside
+        // the next bundle's build. node-a's processor is full. The entry is
+        // of 4 s: from `cluster::WAIT_WALL` on (5 s since mitcad#7417) it
+        // would wait for the node with cores free here too.
+        let mut nodes = vec![node("node-a", 14, 20)];
+        nodes[0].reading = nodes[0].reading.map(|r| Reading { load: 0.95, ..r });
+        let known = |name: &str, wall: f64| Entry {
+            known: true,
+            ..entry(name, 1, wall)
+        };
+        let mut check = ask(
+            "bundle-1",
+            100,
+            "ctest",
+            vec![known("cli.flex_cable_onto_wire", 4.0), known("quick", 1.0)],
+        );
+        check.running.push(Entry {
+            host: Some("node-a".to_owned()),
+            ..entry("run", 1, 60.0)
+        });
+        check.rules.cores = 32.0;
+        check.rules.full_cores = 16.0;
+        check.rules.max_parallel = 32;
+        let started = |ask: &Ask, nodes: &[NodeView]| {
+            let mut on = names(&decide(std::slice::from_ref(ask), nodes), 0);
+            on.sort();
+            on
+        };
+        let on = |name: &str, host: &str| (name.to_owned(), host.to_owned());
+        let both = vec![on("cli.flex_cable_onto_wire", LOCAL), on("quick", LOCAL)];
+        check.rules.measured = Some(0.95);
+        assert_eq!(started(&check, &nodes), vec![on("quick", LOCAL)]);
+        // Without a node, or with cores free here, it starts here.
+        assert_eq!(started(&check, &[]), both);
+        check.rules.measured = Some(0.3);
+        assert_eq!(started(&check, &nodes), both);
+        // Once the node has room it goes there.
+        check.rules.measured = Some(0.95);
+        nodes[0].reading = nodes[0].reading.map(|r| Reading { load: 0.2, ..r });
+        assert!(started(&check, &nodes).contains(&on("cli.flex_cable_onto_wire", "node-a")));
+    }
+
+    #[test]
+    fn a_timing_sensitive_entry_waits_while_other_jobs_keep_this_machine_busy() {
+        // mitcad#7469: `cli.f3d_reported_symmetric_extent` (42 to 46 s on a
+        // node) started here at a load of 0.997 and took 221 s: two nodes
+        // held such an entry, and nothing of the queue ran here.
+        let hosts = ["node-a", "node-b", "node-c"].map(str::to_owned);
+        let nodes: Vec<NodeView> = hosts.iter().map(|n| node(n, 14, 20)).collect();
+        let sensitive = |name: &str| Entry {
+            sensitive: true,
+            ..entry(name, 1, 45.0)
+        };
+        let mut check = ask("bundle-1", 100, "ctest", vec![sensitive("extent")]);
+        check.hosts = hosts.to_vec();
+        for host in &hosts[..2] {
+            check.running.push(Entry {
+                host: Some(host.clone()),
+                ..sensitive(&format!("on-{host}"))
+            });
+        }
+        let started = |ask: &Ask| names(&decide(std::slice::from_ref(ask), &nodes), 0);
+        check.rules.measured = Some(0.95);
+        assert!(started(&check).is_empty());
+        // Calm here it starts here; and busy or not, one that only this
+        // machine runs does.
+        let here = vec![("extent".to_owned(), LOCAL.to_owned())];
+        check.rules.measured = Some(0.3);
+        assert_eq!(started(&check), here);
+        check.rules.measured = Some(0.95);
+        check.ready[0].fixture = true;
+        assert_eq!(started(&check), here);
+        // A node is free again: it goes there.
+        check.ready[0].fixture = false;
+        check.running.pop();
+        assert_eq!(started(&check)[0].0, "extent");
+        assert_ne!(started(&check)[0].1, LOCAL);
+    }
+
+    #[test]
+    fn a_test_below_the_wait_bound_waits_only_while_this_machine_is_busy() {
+        // mitcad#7512: `geometry.fillet_wave_crests` (9 s on a node) started
+        // on the machine of the runs at a load of 0.96 to 0.99 and took 19 to
+        // 28 s. node-a runs as many tests as it has threads. A test of
+        // `cluster::WAIT_WALL` or more waits on a calm machine too
+        // (mitcad#7417); below it, from `BUSY_WALL` on, only the load holds
+        // it back.
+        let short = Entry {
+            known: true,
+            ..entry("geometry.short", 1, 4.5)
+        };
+        let mut check = ask("bundle-1", 100, "ctest", vec![short]);
+        check.running = (0..20)
+            .map(|i| Entry {
+                host: Some("node-a".to_owned()),
+                ..entry(&format!("run.{i}"), 0, 60.0)
+            })
+            .collect();
+        let here = vec![("geometry.short".to_owned(), LOCAL.to_owned())];
+        let placed = |load: f64, nodes: &[NodeView]| {
+            let mut check = check.clone();
+            check.rules.measured = Some(load);
+            names(&decide(&[check], nodes), 0)
+        };
+        let full = [node("node-a", 14, 20)];
+        assert!(placed(0.96, &full).is_empty());
+        // Calm, it starts here; so it does on the busy machine when no node
+        // will take it: other work holds node-a's memory, or there is none.
+        assert_eq!(placed(0.3, &full), here);
+        assert_eq!(placed(0.96, &[node("node-a", 1, 20)]), here);
+        assert_eq!(placed(0.96, &[]), here);
+    }
+
     /// A UI entry whose room is 0 (mitcad#2965), ranked below `pick`.
     fn walk() -> Entry {
         Entry {
@@ -3159,6 +3862,50 @@ mod tests {
     }
 
     #[test]
+    fn a_node_is_held_for_a_timed_test_labelled_node_only() {
+        // mitcad#7521: the UI step kept UI entries on every node, so the
+        // timed test never got a node to itself. Now the node whose entries
+        // end first (node-b) takes no further UI entry and then the test.
+        let nodes = vec![node("node-a", 14, 20), node("node-b", 14, 20)];
+        let ui_entry = |name: &str, host: Option<&str>, wall: f64| Entry {
+            ui: true,
+            host: host.map(str::to_owned),
+            ..entry(name, 1, wall)
+        };
+        let mut ui = ask("bundle-1", 100, "ui", vec![ui_entry("ui-next", None, 90.0)]);
+        ui.rules.ui_max = 12;
+        ui.running = vec![
+            ui_entry("ui-a.1", Some("node-a"), 100.0),
+            ui_entry("ui-a.2", Some("node-a"), 100.0),
+            ui_entry("ui-b", Some("node-b"), 20.0),
+        ];
+        let timed = Entry {
+            sensitive: true,
+            alone: true,
+            node_only: true,
+            here_if_no_node: true,
+            ..entry("cli.timed", 7, 35.0)
+        };
+        let tests = ask("bundle-1", 100, "ctest", vec![timed]);
+        let placed = decide(&[tests.clone(), ui.clone()], &nodes);
+        assert!(names(&placed, 0).is_empty(), "{placed:?}");
+        assert_eq!(
+            names(&placed, 1),
+            vec![("ui-next".to_owned(), "node-a".to_owned())]
+        );
+        ui.running.pop();
+        let placed = decide(&[tests, ui], &nodes);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("cli.timed".to_owned(), "node-b".to_owned())]
+        );
+        assert_eq!(
+            names(&placed, 1),
+            vec![("ui-next".to_owned(), "node-a".to_owned())]
+        );
+    }
+
+    #[test]
     fn at_most_two_nodes_hold_a_timing_sensitive_entry() {
         let names_of: Vec<String> = (1..=9).map(|i| format!("node-{i}")).collect();
         let nodes: Vec<NodeView> = names_of.iter().map(|n| node(n, 14, 20)).collect();
@@ -3239,6 +3986,25 @@ mod tests {
             names(&placed, 1),
             vec![("timed.0".to_owned(), LOCAL.to_owned())]
         );
+        // Not one its own runs predict at `cluster::WAIT_WALL` or more
+        // (mitcad#7460): `core.model` started here at the compile gate, calm
+        // for that moment, and took twice its time. It waits for one of the
+        // two nodes; a shorter one, and one too large for every node, start
+        // here as before.
+        let started = |e: Entry| {
+            let mut check = calm_here.clone();
+            check.ready = vec![e];
+            names(&decide(&[other.clone(), check], &nodes), 1)
+        };
+        let known = |memory: u64, wall: f64| Entry {
+            sensitive: true,
+            known: true,
+            ..entry("core.model", memory, wall)
+        };
+        let here = vec![("core.model".to_owned(), LOCAL.to_owned())];
+        assert!(started(known(2, 28.0)).is_empty());
+        assert_eq!(started(known(2, 3.0)), here);
+        assert_eq!(started(known(20, 28.0)), here);
         // And a node is free for one again as soon as an entry there ends.
         calm_here.running.clear();
         calm_here.rules.load = 0.9;
@@ -3609,6 +4375,7 @@ mod tests {
         assert_eq!(ready[0].ui_room, Some(3));
         assert!(ready[0].ui && !ready[0].here);
         assert_eq!(ready[1].wall, UI_UNKNOWN_WALL);
+        assert!(ready[0].known && !ready[1].known);
         assert!(ready[1].here);
         assert_eq!(ready[1].ui_room, None);
         assert_eq!(running[0].host.as_deref(), Some("10.0.0.5"));
@@ -3631,6 +4398,8 @@ mod tests {
             load: 0.0,
             limit: None,
             beside: Some(0),
+            child_seconds: None,
+            rerun_of: None,
         };
         let mut profiles = Profiles::default();
         profiles.tests.insert(
@@ -4028,6 +4797,58 @@ mod tests {
     }
 
     #[test]
+    fn a_ui_entry_labelled_node_only_waits_for_a_node_with_room_here() {
+        // mitcad#7279: `app.ui-linux-tutorials-hold` started on the machine
+        // of the runs whenever no node took it at that moment, and took 35
+        // and 56 s there beside the next bundle's build (18 s on a node).
+        // node-a is full of another check's test, which leaves it room for
+        // the UI entry once it ends; this machine has room now.
+        let hold = |node_only: bool| {
+            let mut a = ask(
+                "bundle-1",
+                100,
+                "ctest",
+                vec![Entry {
+                    ui: true,
+                    node_only,
+                    here_if_no_node: node_only,
+                    ..entry("app.ui-linux-tutorials-hold", 2, 18.0)
+                }],
+            );
+            a.rules.ui_max = 12;
+            a
+        };
+        let mut other = ask("bundle-0", 50, "ctest", Vec::new());
+        other.running.push(Entry {
+            host: Some("node-a".to_owned()),
+            ..entry("other.busy", 4, 600.0)
+        });
+        let full = vec![node("node-a", 3, 20)];
+        // Without the label it starts here, as before.
+        let placed = decide(&[other.clone(), hold(false)], &full);
+        let name = "app.ui-linux-tutorials-hold".to_owned();
+        assert_eq!(
+            names(&placed, 1),
+            vec![(name.clone(), LOCAL.to_owned())],
+            "{placed:?}"
+        );
+        // Labelled it waits, and starts on the node once that has room.
+        let placed = decide(&[other, hold(true)], &full);
+        assert!(names(&placed, 1).is_empty(), "{placed:?}");
+        let free = vec![node("node-a", 14, 20)];
+        let labelled = hold(true);
+        let placed = decide(std::slice::from_ref(&labelled), &free);
+        assert_eq!(
+            names(&placed, 0),
+            vec![(name.clone(), "node-a".to_owned())],
+            "{placed:?}"
+        );
+        // Without any node it starts here.
+        let placed = decide(std::slice::from_ref(&labelled), &[]);
+        assert_eq!(names(&placed, 0), vec![(name, LOCAL.to_owned())]);
+    }
+
+    #[test]
     fn a_runs_node_only_test_no_node_could_take_starts_here_at_once() {
         // mitcad#4852: bundle-dev-884 to -888 waited the whole node-only
         // time for f3d.corpus_designs.1, whose claim no node's budget held
@@ -4159,6 +4980,122 @@ mod tests {
             Some(&("cli.f3d_edit_reported".to_owned(), LOCAL.to_owned())),
             "{placed:?}"
         );
+    }
+
+    #[test]
+    fn a_short_entry_with_a_history_waits_for_a_node_that_will_take_it() {
+        // mitcad#7329: `cli.f3d_floor_loop_design` (56 s on a node) started
+        // on the machine of the runs with the nodes full and took 264 s
+        // beside the next bundle's compiles; `ui-pick` stands for the check
+        // script's UI entries, which did the same. mitcad#7417:
+        // `cli.draft_parting_line` (8 s on a node) took 20 and 28 s there.
+        let nodes = vec![node("node-a", 14, 20)];
+        let floor = Entry {
+            known: true,
+            ..entry("cli.f3d_floor_loop_design", 2, 56.0)
+        };
+        let draft = Entry {
+            known: true,
+            ..entry("cli.draft_parting_line", 1, 8.0)
+        };
+        let new = entry("new", 1, 60.0);
+        // mitcad#7460: 9.6 s, 20 s on the busy machine of the runs.
+        let gears = Entry {
+            known: true,
+            ..entry("cli.script_round_trip.gears_worm", 1, 9.6)
+        };
+        let quick = Entry {
+            known: true,
+            ..entry("quick", 1, 4.0)
+        };
+        let mut check = ask(
+            "bundle-1",
+            100,
+            "ctest",
+            vec![floor, draft, new, gears, quick],
+        );
+        let mut step = ask(
+            "bundle-1",
+            100,
+            "ui",
+            parse_ui("ready\tpick\t30\t\t0\t0\n").unwrap().0,
+        );
+        for a in [&mut check, &mut step] {
+            a.hosts = vec!["node-a".to_owned()];
+        }
+        check.running = (0..20)
+            .map(|i| Entry {
+                host: Some("node-a".to_owned()),
+                ..entry(&format!("run.{i}"), 0, 60.0)
+            })
+            .collect();
+        // This machine is calm and node-a full: a test without a history and
+        // one of a few seconds start here, the four others wait for node-a.
+        let placed = decide(&[check.clone(), step.clone()], &nodes);
+        let mut here = names(&placed, 0);
+        here.sort();
+        assert_eq!(
+            here,
+            vec![
+                ("new".to_owned(), LOCAL.to_owned()),
+                ("quick".to_owned(), LOCAL.to_owned())
+            ],
+            "{placed:?}"
+        );
+        assert!(names(&placed, 1).is_empty(), "{placed:?}");
+        // Once node-a has room all of them go there.
+        check.running.truncate(10);
+        let placed = decide(&[check.clone(), step.clone()], &nodes);
+        let on_node = |name: &str| (name.to_owned(), "node-a".to_owned());
+        for name in [
+            "cli.f3d_floor_loop_design",
+            "cli.draft_parting_line",
+            "cli.script_round_trip.gears_worm",
+        ] {
+            assert!(names(&placed, 0).contains(&on_node(name)), "{placed:?}");
+        }
+        assert_eq!(names(&placed, 1), vec![on_node("pick")], "{placed:?}");
+        // Without a node they run here.
+        let placed = decide(&[check, step], &[]);
+        assert_eq!(
+            names(&placed, 1),
+            vec![("pick".to_owned(), LOCAL.to_owned())]
+        );
+    }
+
+    #[test]
+    fn the_services_own_load_keeps_a_ui_entry_off_a_busy_machine() {
+        // mitcad#7329: node-a runs its most UI entries at once, which no
+        // test's end frees for certain (`cluster::drains_to`): calm here, the
+        // UI entry starts here; while this machine compiles it waits for
+        // node-a, though the UI step says a load of 0. A UI rerun, which
+        // only this machine runs, starts all the same.
+        let nodes = vec![node("node-a", 14, 20)];
+        let ui = |text: &str| {
+            let mut step = ask("bundle-1", 100, "ui", parse_ui(text).unwrap().0);
+            step.hosts = vec!["node-a".to_owned()];
+            step.rules.ui_max = 1;
+            step.running = parse_ui("running\tsketch\tnode-a\t\t0\n").unwrap().1;
+            step
+        };
+        let start = |text: &str, load: f64| {
+            let mut service = Service {
+                load: Some(load),
+                ..Service::default()
+            };
+            let request = Request::from(ui(text));
+            let reply = service.handle(request, &nodes, Instant::now(), &|_| true);
+            reply
+                .start
+                .into_iter()
+                .map(|g| (g.name, g.host))
+                .collect::<Vec<_>>()
+        };
+        let pick = "ready\tpick\t30\t\t0\t0\n";
+        let here = vec![("pick".to_owned(), LOCAL.to_owned())];
+        assert_eq!(start(pick, 0.3), here);
+        assert!(start(pick, 0.95).is_empty());
+        assert_eq!(start("ready\tpick\t30\t\t1\t1\n", 0.95), here);
     }
 
     #[test]
@@ -4705,5 +5642,183 @@ mod tests {
             ],
             "{reply:?}"
         );
+    }
+
+    #[test]
+    fn a_test_without_a_history_books_what_its_node_shows_it_busy() {
+        // mitcad#7520, bundle-dev-1336: a test's first run on a node booked
+        // its siblings' 4.15 cores and kept 10 busy; in a moment of its
+        // serial work a UI entry of 3.8 cores started beside it. By the
+        // node's readings the entry waits until the test has ended. A test
+        // that books its own runs keeps its booking: the entry starts.
+        for known in [false, true] {
+            let mut nodes = vec![node("node-a", 14, 20)];
+            let read = |nodes: &mut Vec<NodeView>, load: f64| {
+                if let Some(reading) = &mut nodes[0].reading {
+                    reading.load = load;
+                    reading.cores = 11.5;
+                    reading.full_cores = 10.0;
+                    reading.whole_core_from = 75.0;
+                }
+            };
+            read(&mut nodes, 0.0);
+            let mut service = Service::default();
+            let start = Instant::now();
+            let at = |seconds: u64| start + Duration::from_secs(seconds);
+            let alive = |_: u32| true;
+            let test = Entry {
+                cores: 4.15,
+                known,
+                ..entry("cli.ring.bent", 3, 100.0)
+            };
+            let mut tests = ask("bundle-1336", 100, "ctest", vec![test.clone()]);
+            tests.hosts = vec!["node-a".to_owned()];
+            nothing_here(&mut tests);
+            let reply = service.handle(Request::from(tests.clone()), &nodes, at(0), &alive);
+            assert_eq!(reply.start.len(), 1, "{reply:?}");
+            tests.ready.clear();
+            let idle = tests.clone();
+            tests.running.push(Entry {
+                host: Some("node-a".to_owned()),
+                ..test
+            });
+            // 10 of the node's 20 threads busy, then 4 for a moment.
+            for (seconds, load) in [(20, 0.5), (30, 0.5), (40, 0.5), (50, 0.5), (60, 0.2)] {
+                read(&mut nodes, load);
+                service.handle(Request::from(tests.clone()), &nodes, at(seconds), &alive);
+            }
+            let ui_entry = Entry {
+                ui: true,
+                cores: 3.8,
+                known: true,
+                ..entry("ui-render-image", 1, 53.0)
+            };
+            let mut ui = ask("bundle-1336", 100, "ui", vec![ui_entry]);
+            ui.hosts = vec!["node-a".to_owned()];
+            ui.rules.ui_max = 12;
+            nothing_here(&mut ui);
+            let reply = service.handle(Request::from(ui.clone()), &nodes, at(61), &alive);
+            assert_eq!(reply.start.len(), usize::from(known), "{reply:?}");
+            if !known {
+                service.handle(Request::from(idle), &nodes, at(62), &alive);
+                let reply = service.handle(Request::from(ui), &nodes, at(63), &alive);
+                assert_eq!(reply.start.len(), 1, "{reply:?}");
+            }
+        }
+    }
+
+    /// A queue on a socket of the test's own that leaves its first `silent`
+    /// connections without an answer, as on a machine with no thread free,
+    /// and answers from then on.
+    #[cfg(unix)]
+    fn busy_queue(name: &str, silent: usize) -> PathBuf {
+        // Short: a Unix socket's path has a limit.
+        let path =
+            std::env::temp_dir().join(format!("mitcad-tq-{name}-{}.sock", std::process::id()));
+        let _ = fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        std::thread::spawn(move || {
+            let mut service = Service::default();
+            let mut held = Vec::new();
+            for stream in listener.incoming().flatten() {
+                if held.len() < silent {
+                    held.push(stream);
+                } else {
+                    answer(&stream, &mut service, &[]);
+                }
+            }
+        });
+        path
+    }
+
+    /// `PATIENCE` in short, with more tries than a test needs, so that an
+    /// answer late on a busy machine only takes another one.
+    #[cfg(unix)]
+    const SHORT: Patience = Patience {
+        connect: Duration::ZERO,
+        answer: Duration::from_millis(200),
+        pauses: &[Duration::from_millis(20); 20],
+    };
+
+    #[cfg(unix)]
+    fn link(path: &Path, patience: Patience) -> Link {
+        Link {
+            path: path.to_owned(),
+            check: "bundle-1".to_owned(),
+            since: 100,
+            client: "ctest".to_owned(),
+            pid: 0,
+            rules: String::new(),
+            kinds: Vec::new(),
+            patience,
+            busy: 0,
+            again: None,
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_queue_that_answers_only_at_the_third_try_is_kept() {
+        let here = vec![Grant {
+            name: "a".to_owned(),
+            host: LOCAL.to_owned(),
+        }];
+        // The one-shot clients (the ping, the UI step, a step for a node).
+        let path = busy_queue("third", 2);
+        let ready = vec![entry("a", 1, 10.0)];
+        let granted = link(&path, SHORT).ask(Vec::new(), rules(), ready.clone(), Vec::new());
+        assert_eq!(granted, Ok(here.clone()));
+        // A run: it gets its loop back between the tries.
+        let path = busy_queue("run", 2);
+        let mut run = link(&path, SHORT);
+        let mut later = 0;
+        let placed = loop {
+            if run.waits() {
+                std::thread::sleep(Duration::from_millis(5));
+                continue;
+            }
+            match run.ask_now(Vec::new(), rules(), ready.clone(), Vec::new()) {
+                Asked::Placed(start, _) => break start,
+                Asked::Later(..) => {
+                    later += 1;
+                    assert!(run.again.is_some());
+                }
+                Asked::Gone(e) => panic!("the queue was given up: {e}"),
+            }
+        };
+        assert_eq!(placed, here);
+        assert!(later >= 2, "{later}");
+        assert_eq!((run.busy, run.again), (0, None), "the next busy spell anew");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_queue_that_is_gone_or_stays_busy_is_given_up() {
+        const TWO: Patience = Patience {
+            pauses: &[Duration::from_millis(20); 2],
+            ..SHORT
+        };
+        let ready = vec![entry("a", 1, 10.0)];
+        let path = busy_queue("never", usize::MAX);
+        let mut run = link(&path, TWO);
+        let mut asked = Vec::new();
+        for _ in 0..3 {
+            asked.push(run.ask_now(Vec::new(), rules(), ready.clone(), Vec::new()));
+        }
+        assert!(
+            matches!(
+                asked[..],
+                [Asked::Later(..), Asked::Later(..), Asked::Gone(_)]
+            ),
+            "{asked:?}"
+        );
+        // A socket no queue listens at: given up at the first try.
+        let path = path.with_extension("gone");
+        let _ = fs::remove_file(&path);
+        drop(std::os::unix::net::UnixListener::bind(&path).unwrap());
+        let mut run = link(&path, TWO);
+        let gone = run.ask_now(Vec::new(), rules(), ready, Vec::new());
+        assert!(matches!(gone, Asked::Gone(_)), "{gone:?}");
+        let _ = fs::remove_file(&path);
     }
 }

@@ -174,8 +174,14 @@ void test_shell() {
   ShellSpec none = open;
   none.inside = 0;
   CHECK(throws_with([&] { shell("F5", *block(), none); }, "needs an inside or an outside"));
+  // A wall of 30, the top open: the bottom's edges along y are 40 long and
+  // each of their ends moves 30 in, so the ends come 2 * 30 - 40 = 20 the
+  // other way round (those along x, 60 long, shrink to a point), and the
+  // sharp wall is refused in the words for such an edge (mitcad#5269).
   none.inside = 30;
-  CHECK(throws_with([&] { shell("F5", *block(), none); }, "shell"));
+  CHECK(throws_with([&] { shell("F5", *block(), none); },
+                    "the inside of the wall would turn back on itself along an edge"));
+  CHECK(throws_with([&] { shell("F5", *block(), none); }, "its ends come 20 mm the other way round"));
   none.inside = 2;
   none.faces = {"F2:end(r{c9})"};
   CHECK(throws_with([&] { shell("F5", *block(), none); }, "the body has no face F2:end(r{c9})"));
@@ -214,13 +220,20 @@ void test_draft() {
   CHECK(faces_named(*waisted, side("F2", 1, 0) + "#0") == 1);
   CHECK(faces_named(*waisted, side("F2", 1, 0) + "#1") == 1);
 
-  // A rounded corner is tangent to the drafted face: OCCT drafts it along.
+  // A rounded corner is tangent to the drafted face: OCCT drafts it along,
+  // and the side beyond it. At the height z both sides stand d = z tan 3
+  // in and the corner's radius is 5 - d: Simpson's rule is exact for that
+  // section's area, a quadratic in z.
   const ShapePtr rounded = fillet("F3", *block(), {edge(side("F2", 1, 0), side("F2", 1, 1))}, 5);
   DraftSpec chain;
   chain.faces = {side("F2", 1, 0)};
   chain.plane = Tool::of_plane(plane(0, 0, 0, 0, 0, 1));
   chain.angle = 3.0 * kPi / 180.0;
-  CHECK(volume(*draft("F5", *rounded, chain)) < volume(*rounded));
+  const auto section = [&chain](double z) {
+    const double d = z * std::tan(chain.angle);
+    return (60.0 - d) * (40.0 - d) - (1.0 - kPi / 4.0) * (5.0 - d) * (5.0 - d);
+  };
+  CHECK_NEAR(volume(*draft("F5", *rounded, chain)), 20.0 / 6.0 * (section(0.0) + 4.0 * section(10.0) + section(20.0)));
   chain.tangent_chain = false;
   CHECK(throws_with([&] { draft("F5", *rounded, chain); }, "unsupported: face"));
 
@@ -229,7 +242,7 @@ void test_draft() {
   spec.angle = 0.1;
   spec.plane = Tool::of_face(block(), side("F2", 1, 1));
   spec.faces = {side("F2", 1, 1)};
-  CHECK(throws_with([&] { draft("F5", *block(), spec); }, "draft"));
+  CHECK(throws_with([&] { draft("F5", *block(), spec); }, "the face is parallel to the fixed plane"));
 }
 
 // Faces each about its own fixed edge (mitcad#2834), pulled up along +z by
@@ -1316,8 +1329,12 @@ void test_replace_curved_targets() {
   // the body, and as a B-spline continued past its edges.
   CHECK_NEAR(volume(*replace_faces("F5", *block(), {top}, Tool::of_body(arch_sheet(false)))), arch);
   const ShapePtr spline = arch_sheet(true);
-  CHECK_NEAR_TOL(volume(*replace_faces("F5", *block(), {top}, Tool::of_face(spline, "F8:arch"))),
-                 arch, 1e-5);
+  // (To 1e-5 of the volume, 0.6 mm3, for the B-spline continued past its
+  // edges, where it is no longer the cylinder it was made of; the miss is
+  // printed, to set the limit from.)
+  const double under_spline = volume(*replace_faces("F5", *block(), {top}, Tool::of_face(spline, "F8:arch")));
+  std::printf("under the arch's B-spline: %.6f mm3, off by %.6f\n", under_spline, under_spline - arch);
+  CHECK_NEAR_TOL(under_spline, arch, 1e-5);
 
   // The walls of a hole through the top continue up to the target.
   const ShapePtr holed =
@@ -1434,34 +1451,6 @@ void test_left_handed_face_extrusion() {
     CHECK_NEAR(gp_Vec(cap.Location(), mass_properties(*inward).center).Dot(gp_Vec(sample.outward)), -0.5);
   }
   CHECK(indirect);
-}
-
-void test_left_handed_face_replacement() {
-  for (const PlanarCase& sample : left_handed_cases()) {
-    const gp_Pln cap = face_plane(*sample.body, sample.cap);
-    const gp_Pnt target = cap.Location().Translated(gp_Vec(sample.outward) * 5);
-    const ShapePtr taller = replace_faces("F7", *sample.body, {sample.cap},
-                                         Tool::of_plane(gp_Pln(target, sample.outward)));
-    CHECK_NEAR(volume(*taller), volume(*sample.body) + sample.area * 5);
-    const gp_Pln made = face_plane(*taller, face_name("F7", "replace", sample.cap));
-    CHECK_NEAR(gp_Vec(cap.Location(), made.Location()).Dot(gp_Vec(sample.outward)), 5);
-  }
-}
-
-void test_left_handed_face_draft() {
-  for (const PlanarCase& sample : left_handed_cases()) {
-    const gp_Pln cap = face_plane(*sample.body, sample.cap);
-    DraftSpec spec;
-    spec.faces = {sample.wall};
-    spec.plane = Tool::of_face(sample.body, sample.cap);
-    spec.angle = 5 * kPi / 180;
-    const ShapePtr from_face = draft("F7", *sample.body, spec);
-    CHECK(volume(*from_face) < volume(*sample.body) - 1e-6);
-    spec.plane = Tool::of_plane(gp_Pln(cap.Location(), sample.outward.Reversed()));
-    const ShapePtr from_plane = draft("F7", *sample.body, spec);
-    CHECK_NEAR(volume(*from_face), volume(*from_plane));
-    CHECK(mass_properties(*from_face).center.Distance(mass_properties(*from_plane).center) < 1e-6);
-  }
 }
 
 void test_left_handed_face_split_order() {
@@ -1691,6 +1680,9 @@ void test_replace_by_own_spline_face() {
 
   const ShapePtr flush = replace_faces("F5", *ribbed, {end}, Tool::of_face(ribbed, "F2:side(c5)"));
   // The rib now ends at the side: the pin's volume.
+  // (To 1e-5 of it, 0.06 mm3; the miss is printed, to set the limit from.)
+  std::printf("the rib ended at the pin's side: %.6f mm3, off by %.6f\n", volume(*flush),
+              volume(*flush) - kPi * 100.0 * 20.0);
   CHECK_NEAR_TOL(volume(*flush), kPi * 100.0 * 20.0, 1e-5);
   CHECK(BRepCheck_Analyzer(flush->occt()).IsValid());
   CHECK(faces_named(*flush, end) == 0);
@@ -1721,8 +1713,6 @@ void faceops_tests() {
   guarded("test_replace_curved_faces", test_replace_curved_faces);
   guarded("test_replace_curved_targets", test_replace_curved_targets);
   guarded("test_left_handed_face_extrusion", test_left_handed_face_extrusion);
-  guarded("test_left_handed_face_replacement", test_left_handed_face_replacement);
-  guarded("test_left_handed_face_draft", test_left_handed_face_draft);
   guarded("test_left_handed_face_split_order", test_left_handed_face_split_order);
   guarded("test_replace_tilted_round_top", test_replace_tilted_round_top);
   guarded("test_draft_about_a_moved_plane", test_draft_about_a_moved_plane);

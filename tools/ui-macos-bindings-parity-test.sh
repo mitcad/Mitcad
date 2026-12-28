@@ -5,7 +5,7 @@
 # with Varies With and a row per value, the pickers (the AppKit frontend's
 # popover under the tile), the fx off, three bodies, a face bound to an
 # option added in Configurations, and Configurations' fourth tab, through
-# real pointer, menu and table input, writes and undo, in both themes.
+# real pointer, menu and table input, writes and undo; AppKit in both themes.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"
@@ -21,7 +21,10 @@ UI_TIMEOUT=300
 export MITCAD_TEST_WORK=$UI_OUT/files
 export MITCAD_LIBRARIES_DIR=$UI_ROOT/libraries
 mkdir -p "$MITCAD_TEST_WORK" "$MITCAD_LIBRARIES_DIR"
-for scheme in light dark; do
+# Nothing in the Qt steps looks at the theme: qt runs light, native both.
+schemes=light
+[ "$frontend" = qt ] || schemes='light dark'
+for scheme in $schemes; do
   rm -rf "$MITCAD_SETTINGS_DIR"
   mkdir -p "$MITCAD_SETTINGS_DIR"
   model=$MITCAD_TEST_WORK/bindings.mitcad
@@ -47,8 +50,7 @@ done
 
 # The fx without options, an option added in Configurations and a picked
 # face use a separate no-options model. Run these once per frontend; the
-# tools and the primary binding workflow above are already captured in
-# both appearances.
+# tools and the primary binding workflow above are already captured.
 rm -rf "$MITCAD_SETTINGS_DIR"
 mkdir -p "$MITCAD_SETTINGS_DIR"
 model=$MITCAD_TEST_WORK/bindings-open.mitcad
@@ -70,4 +72,4 @@ done
 python3 "$here/ui-scripts/bindings-parity-verify.py" open-values "$model" "$UI_LOG_FILE" "$MITCAD_TEST_WORK" "$frontend"
 [ "$?" -eq 0 ] || exit 1
 cp "$model" "$MITCAD_TEST_WORK/bindings-open-$frontend-light.mitcad"
-echo "PASS: the Material and Appearance tools and Bindings tab ($frontend, light/dark plus supplementary face/open-values workflow)"
+echo "PASS: the Material and Appearance tools and Bindings tab ($frontend, ${schemes/ / and }, plus supplementary face/open-values workflow)"

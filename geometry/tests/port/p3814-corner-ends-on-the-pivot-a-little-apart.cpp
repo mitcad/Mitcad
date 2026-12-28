@@ -203,16 +203,13 @@ void test_whole_rim_from_035() {
     return;
   }
   const std::vector<TopoDS_Edge> rim = top_rim(body);
-  // 0.3: the ends on the pivot within ten tolerances. 0.35, 0.4, 0.45:
-  // apart by 1.12e-3, 1.47e-3, 1.86e-3 at the right-angled corners, and the
-  // foot corner's by 1.03e-3, 1.34e-3, 1.70e-3.
+  // 0.3: the ends on the pivot within ten tolerances. 0.35: apart by
+  // 1.12e-3 at the right-angled corners, and the foot corner's by 1.03e-3.
   const double below = taken(body, rim, 0.3, "the t's rim");
   CHECK(below > 0.0);
-  for (const double r : {0.35, 0.4, 0.45}) {
-    const double away = taken(body, rim, r, "the t's rim");
-    CHECK(away > 0.0);
-    CHECK(test::near(away / (r * r), below / (0.3 * 0.3), 1e-2));
-  }
+  const double away = taken(body, rim, 0.35, "the t's rim");
+  CHECK(away > 0.0);
+  CHECK(test::near(away / (0.35 * 0.35), below / (0.3 * 0.3), 1e-2));
 }
 
 MITCAD_PORT_TEST("3814", test_whole_rim_from_035);

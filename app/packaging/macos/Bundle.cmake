@@ -98,6 +98,10 @@ set_target_properties(mitcad PROPERTIES
   # Where the installed bundle finds its libraries; macdeployqt puts Qt there
   # and DeployDeps.cmake.in the rest. The build tree keeps its own rpaths.
   INSTALL_RPATH "@executable_path/../Frameworks")
+# The post-build signature seals the bundle's Info.plist. A plist-only
+# change must relink and sign the application in an existing build tree.
+set_property(TARGET mitcad APPEND PROPERTY LINK_DEPENDS
+  "${CMAKE_CURRENT_BINARY_DIR}/Info.plist")
 # Room for install_name_tool to lengthen rpaths and install names at install
 # time (CMake's rpath rewrite, macdeployqt).
 target_link_options(mitcad PRIVATE LINKER:-headerpad_max_install_names)
@@ -358,6 +362,10 @@ QtKeychain ${MITCAD_QTKEYCHAIN_VERSION} (https://github.com/frankosterfeld/qtkey
   credentials in the macOS Keychain: BSD-3-Clause, Copyright (C) 2011-2015 Frank
   Osterfeld and its contributors, linked statically into the mitcad executable
   (QtKeychain-BSD-3-Clause.txt).
+SDL 3 (https://www.libsdl.org/), which reads the gamepads of Test Flight (libSDL3.0.dylib
+  in Contents/Frameworks): zlib licence, Copyright (C) 1997-2026 Sam Lantinga; its code
+  also holds parts under the MIT, BSD-3-Clause and Apache-2.0 licences
+  (sdl3-copyright.txt). Built by vcpkg's port sdl3, loaded at run time.
 SolidCraft (https://github.com/tangency-labs/solidcraft), the design file format's upgrade
   steps adapted for the .solidcraft import: MIT or Apache-2.0, used under MIT, Copyright
   (c) 2026 SolidCraft contributors (SolidCraft-MIT.txt).

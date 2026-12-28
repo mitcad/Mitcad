@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: MIT
+# Keyboard Shortcuts sorted, grouped as the toolbar and filtered by having a
+# shortcut (mitcad#7315, GitHub mitcad/Mitcad#2001), on
+# shortcut-conflicts.json (a design with one sketch) and fresh settings:
+#   1. Outside sketches the window opens at 3D View. The Command header's
+#      clicks sort A to Z, Z to A, not at all, and A to Z again; Tab reaches
+#      the header, where Space does the same (mitcad#7394).
+#   2. Group by toolbar: the toolbar's tabs with their groups, and General,
+#      sorted as the rows are, the Solid tab in sight.
+#   3. With Shortcuts keeps Extrude's row; Without Shortcuts does not.
+#   4. In a sketch it opens at Sketch with the Sketch tab in sight, still
+#      grouped, sorted and without the commands that have a shortcut.
+# Run by tools/ui-shortcut-lists-test.sh.
+wait-idle 30
+expect-ever '^Timeline Sketch1 at '
+
+# 1. The context, and the Command header's three orders.
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts context filter: 3D View$'
+expect-widget-property shortcutContextFilter currentText '3D View'
+expect-widget-property shortcutShowFilter currentText 'All Commands'
+expect-widget-property shortcutGroupFilter checked false
+wait-log '^Keyboard Shortcuts header Command at '
+dialog-click-logged '^Keyboard Shortcuts header Command at '
+wait-log '^Keyboard Shortcuts sorted: ascending \('
+dialog-click-logged '^Keyboard Shortcuts header Command at '
+wait-log '^Keyboard Shortcuts sorted: descending \('
+dialog-click-logged '^Keyboard Shortcuts header Command at '
+wait-log '^Keyboard Shortcuts sorted: none \('
+expect-no-log '^Keyboard Shortcuts headings: '
+# The same with keys alone.
+expect-accessible-name shortcutContextFilter '^Context of the shortcuts shown$'
+expect-accessible-name shortcutShowFilter '^Commands shown, by shortcut$'
+focus-widget shortcutGroupFilter
+key Tab
+expect-focus-widget shortcutHeader
+mark
+key space
+wait-log '^Keyboard Shortcuts sorted: ascending \('
+key space
+wait-log '^Keyboard Shortcuts sorted: descending \('
+key space
+wait-log '^Keyboard Shortcuts sorted: none \('
+expect-focus-widget shortcutHeader
+
+# 2. The toolbar's headings, in its order and then sorted.
+mark
+button '^Group by toolbar$' shortcutGroupFilter
+wait-log '^Keyboard Shortcuts group by toolbar: on \('
+wait-log '^Keyboard Shortcuts tab in sight: Solid$'
+wait-log '^Keyboard Shortcuts headings: Solid \(Create, Modify, .*; General$'
+mark
+dialog-click-logged '^Keyboard Shortcuts header Command at '
+wait-log '^Keyboard Shortcuts sorted: ascending \('
+wait-log '^Keyboard Shortcuts headings: .*General; .*Solid \(.*Create, .*Modify'
+
+# 3. With and without a shortcut, together with the search.
+mark
+focus-widget shortcutSearch
+type Extrude
+qt-choice shortcutShowFilter 'With Shortcuts'
+wait-log '^Keyboard Shortcuts show: With Shortcuts \((.*, )?Extrude[,)]'
+wait-log '^Keyboard Shortcuts headings: .*Solid \(.*Create'
+mark
+qt-choice shortcutShowFilter 'Without Shortcuts'
+wait-log '^Keyboard Shortcuts show: Without Shortcuts \((?!(.*, )?Extrude[,)])'
+key Escape
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+expect-setting keyboardShortcuts/sort ascending
+expect-setting keyboardShortcuts/groupByToolbar true
+expect-setting keyboardShortcuts/show without
+
+# 4. In a sketch: Sketch, and what was chosen before.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-idle
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts context filter: Sketch$'
+wait-log '^Keyboard Shortcuts tab in sight: Sketch$'
+expect-widget-property shortcutContextFilter currentText 'Sketch'
+expect-widget-property shortcutShowFilter currentText 'Without Shortcuts'
+expect-widget-property shortcutGroupFilter checked true
+# Still sorted A to Z: the next click is Z to A.
+wait-log '^Keyboard Shortcuts header Command at '
+dialog-click-logged '^Keyboard Shortcuts header Command at '
+wait-log '^Keyboard Shortcuts sorted: descending \('
+wait-log '^Keyboard Shortcuts headings: .*Sketch \(.*Modify, .*Create'
+# Esc closes the window from the header too.
+focus-widget shortcutHeader
+key Escape
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+command sketch.finish
+wait-log '^Sketch finished$' 10
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

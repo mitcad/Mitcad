@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: MIT
+# A setup's Stock Material is a material of the design (mitcad#7215,
+# app/command-notes/stock-material.md), through the real Qt controls; shared
+# by tools/ui-cam-stock-material-test.sh (Linux, Xvfb),
+# tools/ui-windows-cam-stock-material-test.ps1 and
+# tools/ui-macos-cam-stock-material-test.sh, in both layouts. The design is
+# cam-stock-material.json: an aluminum body, a mill and Shop Alloy, a
+# material without cutting values.
+#   1. A new setup starts From Body and names the body's material, whose it
+#      is and what it cuts like.
+#   2. Another material on the body is the setup's too.
+#   3. The setup edited: the picker of the Material tool, without glass;
+#      Steel 1040 picked, the warning that the body is another, From Body
+#      pressed under it; picked again and kept, the Browser marks the setup.
+#   4. The body without a material: a new setup starts with the earlier
+#      setup's; without that setup it asks for one.
+#   5. A material without cutting values: Set Cutting Values… opens Material
+#      Library on it; Cuts Like and one number set there show in the panel.
+wait-idle
+workspace MAKE
+wait-idle
+
+# 1. From Body.
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: stock material from_body$'
+wait-log '^Panel New Setup note stock_material_note: Aluminum from Body1, cut as Aluminum 6061$'
+expect-choice-text stock_material '^From Body [(]Aluminum[)]$'
+key Return
+wait-log '^CAM setup added: Setup 1$'
+wait-log '^Browser CAM stock material: none$'
+wait-idle
+expect-model-text '{"query":"cam_setups"}' 'setups.0.stock_material.from' '^body$'
+expect-model-text '{"query":"cam_setups"}' 'setups.0.stock_material_now.name' '^Aluminum$'
+
+# 2. The body is titanium now.
+model-command '{"cmd":"set_body_material","uid":"F1.b0","material":"titanium"}'
+wait-idle
+expect-model-text '{"query":"cam_setups"}' 'setups.0.stock_material_now.name' '^Titanium$'
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+wait-log '^Panel New Setup note stock_material_note: Titanium from Body1, cut as Titanium 6Al-4V$'
+expect-choice-text stock_material '^From Body [(]Titanium[)]$'
+
+# 3. Picked by hand.
+mark
+click-logged '^Panel New Setup input stock_material at '
+wait-log '^Stock Material picker opened: [0-9]+ entries, current From Body [(]Titanium[)]$'
+focus-dialog '^Stock Material Picker$'
+type 'Glass'
+wait-log '^Stock Material picker search: Glass, first none$'
+key ctrl+a
+type 'Steel 1040'
+wait-log '^Stock Material picker search: Steel 1040, first Steel 1040$'
+key Return
+wait-log '^Stock Material picker chose: Steel 1040$'
+focus-main
+wait-log '^CAM setup panel: stock material mitcad/steel_1040 picked$'
+wait-log '^Panel New Setup note stock_material_note: Steel 1040, picked by hand \[From Body\] [(]warning: The stock is Steel 1040, but the body is Titanium[.][)]$'
+wait-idle
+mark
+click-logged '^Panel New Setup action stock_material_note[.]0 at '
+wait-log '^CAM setup panel: stock material from_body picked$'
+wait-log '^Panel New Setup note stock_material_note: Titanium from Body1, cut as Titanium 6Al-4V$'
+expect-choice-text stock_material '^From Body [(]Titanium[)]$'
+wait-idle
+mark
+click-logged '^Panel New Setup input stock_material at '
+wait-log '^Stock Material picker opened: '
+focus-dialog '^Stock Material Picker$'
+type 'Steel 1040'
+wait-log '^Stock Material picker search: Steel 1040, first Steel 1040$'
+key Return
+focus-main
+wait-log '^CAM setup panel: stock material mitcad/steel_1040 picked$'
+wait-idle
+key Return
+wait-log '^Browser CAM stock material: Setup 1 [(]The stock is Steel 1040, but the body is Titanium[.][)]$'
+wait-idle
+expect-model-text '{"query":"cam_setups"}' 'setups.0.stock_material.material' '^steel_1040$'
+
+# 4. A body without a material: nothing to compare the steel with, so the
+# Browser's mark goes (its line is written when it changes).
+mark
+model-command '{"cmd":"set_body_material","uid":"F1.b0","material":null}'
+wait-log '^Browser CAM stock material: none$'
+wait-idle
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: stock material mitcad/steel_1040$'
+wait-log '^Panel New Setup note stock_material_note: Steel 1040, picked by hand$'
+key Escape
+wait-log '^Command New Setup cancelled'
+model-command '{"cmd":"cam_setup_delete","setup":1}'
+wait-idle
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: stock material from_body$'
+wait-log '^Panel New Setup note stock_material_note: .*[(]warning: The body has no material[.] Choose the stock.s material[.][)]$'
+expect-choice-text stock_material '^From Body$'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# 5. A material without cutting values.
+model-command '{"cmd":"set_body_material","uid":"F1.b0","material":"shop_alloy"}'
+wait-idle
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+wait-log '^Panel New Setup note stock_material_note: Shop Alloy from Body1 \[Set Cutting Values.\] [(]warning: Shop Alloy has no cutting values[.][)]$'
+wait-idle
+mark
+click-logged '^Panel New Setup action stock_material_note[.]0 at '
+wait-log '^Material selected: Shop Alloy [(]design[)]$'
+focus-dialog '^Materials$'
+wait-log '^Material machining: Not Set$'
+wait-idle
+dialog-reveal-widget machiningGroup
+mark
+qt-choice machiningGroup 'Aluminum 6061'
+wait-log '^Material machining: Aluminum 6061: carbide_vc [(]300 from MitCad[)] m/min [|] '
+wait-idle
+dialog-reveal-widget machining_carbide_vc
+mark
+focus-widget machining_carbide_vc
+type '120'
+key Return
+wait-log '^Material machining: Aluminum 6061: carbide_vc 120 m/min [|] carbide_fz10 [(][0-9.]+ from MitCad[)] mm [|] '
+wait-idle
+expect-model-text '{"query":"materials"}' 'id=shop_alloy.machining.group' '^aluminium_6061$'
+expect-model-text '{"query":"materials"}' 'id=shop_alloy.machining.numbers.carbide_vc' '^120$'
+focus-dialog '^Materials$'
+button '^Close$' printManagerClose
+focus-main
+wait-log '^Panel New Setup note stock_material_note: Shop Alloy from Body1, cut as Aluminum 6061, with cutting values of its own$'
+wait-idle
+key Return
+wait-log '^CAM setup added: Setup [0-9]+$'
+wait-idle
+expect-model-text '{"query":"cam_setups"}' 'setups.0.stock_material_now.name' '^Shop Alloy$'
+expect-model-text '{"query":"cam_setups"}' 'setups.0.stock_material_now.group' '^aluminium_6061$'
+# The new setup is not marked: no mark but the steel's was ever written.
+expect-never '^Browser CAM stock material: (?!none$|Setup 1 [(]The stock is Steel 1040, but the body is Titanium[.][)]$)'
+expect-never 'TestDriver: FAIL|CAM setup refused|CAM stock material not read'

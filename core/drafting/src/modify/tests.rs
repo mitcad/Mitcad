@@ -432,16 +432,21 @@ fn path_stations_are_evenly_spaced_by_length() {
     assert!(near_p(at[0].0, [0.0, 0.0]) && near(at[0].1, 0.0));
     assert!(near_p(at[1].0, [6.0, 0.0]));
     assert!(near_p(at[2].0, [6.0, 6.0]) && near(at[2].1, FRAC_PI_2));
-    assert!(
-        path_stations(
-            &EntityKind::Circle(Circle {
-                center: [0.0, 0.0],
-                radius: 1.0
-            }),
-            4
-        )
-        .is_ok()
-    );
+    // A circle, measured along its curve: its quarter points, the angle
+    // the way it runs.
+    let circle = EntityKind::Circle(Circle {
+        center: [0.0, 0.0],
+        radius: 1.0,
+    });
+    let at = path_stations(&circle, 4).unwrap();
+    assert_eq!(at.len(), 4);
+    for ((p, _), want) in at
+        .iter()
+        .zip([[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0]])
+    {
+        assert!(dist(*p, want) < 1e-6, "{at:?}");
+    }
+    assert!((at[0].1 - FRAC_PI_2).abs() < 1e-6, "{at:?}");
     let xline = every_kind(0x100, &names())
         .into_iter()
         .find(|e| matches!(e.kind, EntityKind::XLine(_)))

@@ -34,6 +34,10 @@ mark
 command solid.move
 wait-log '^Command Move/Copy started'
 wait-idle
+# The view fitted beside the Command card, which had covered Bracket's body
+# (mitcad#7356); the later runs of the command keep the view.
+command view.fit
+wait-idle
 expect-choice-text move_type '^Bodies$'
 mark
 click-logged '^Panel Move/Copy input copy at '
@@ -133,6 +137,7 @@ click-logged '^Panel Move/Copy input copy at '
 wait-log '^Move/Copy: Create Copy = on'
 wait-log '^Preview Move/Copy: not built: Create Copy copies only bodies of the active component'
 wait-idle
+expect-widget-property commandOk enabled false
 expect-choice-text move_type '^Bodies$'
 expect-no-log '^Move/Copy Objects: '
 key Escape

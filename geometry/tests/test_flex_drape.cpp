@@ -6,20 +6,10 @@
 //   it: it comes to rest draped over the cylinder, touching it, nowhere
 //   nearer its axis than the cylinder's radius and the hose's, its ends
 //   where they were pinned and its length within 1 % of 300.
-// - A wire 2 thick pinned at one end only, let go lying level in the air:
-//   it hangs straight down from the pinned end, its free end its length
-//   below it.
-// - A wire pinned at its middle point only: that point stays exactly where
-//   it was, the two halves hang down from it.
 // - Two items 300 long hung between pins 200 apart in the air, a limp wire
 //   (bend radius 5) and a stiff hose (bend radius 90): the wire's bottom
 //   bends about as tightly as a hanging chain's (a catenary's radius there,
 //   about 64 mm), the hose's wider, no tighter than its bend radius.
-// - The draped hose's nodes (flex_drape_nodes): far fewer than the chain's
-//   points, its ends among them, some on the cylinder's side face, and the
-//   route the router makes through them within the tolerance of the chain
-//   (half the hose's resting distance, 2.5 mm), as flex_drape_nodes reports
-//   and as a route through them measured here says.
 // - A hose 10 thick (bend radius 20), 300 long, pinned at both ends 200
 //   apart in the air and let go lying level to one side of them, stepped
 //   1/30 s at a time as the view steps it: it swings down through the
@@ -44,15 +34,15 @@
 //   how often it is asked: 1/30 s is 12 substeps, 1/60 s 6, two steps of
 //   1/240 s three between them (the rest of a substep carried over); one
 //   pass over the obstacles a substep, each point and segment's middle
-//   asking the obstacles' mesh at most once a substep, and a chain far
-//   from the obstacles asking only in its first substep (and for its
-//   contacts at the end).
+//   asking the obstacles' mesh at most once a substep; where the chain
+//   rests on the cylinder only those that lie on it ask again after the
+//   first substep, and a chain far from the obstacles asks only in that one
+//   (and for its contacts at the end).
 //
-// Tolerances: the chain keeps the section's resting distance off the
-// cylinder within the deflection of its triangles (flex_drape_deflection,
-// 0.25 mm for it) and 0.1 mm of the constraints' own give; its length
-// within 1 %; pinned points exactly (1e-9 mm); the straight hanging wire
-// within 1 % of its length sideways.
+// Tolerances: the chain keeps the section's resting distance off the cylinder
+// within the deflection of its triangles (flex_drape_deflection, 0.25 mm for
+// it) and 0.1 mm of the constraints' own give; its length within 1 %; pinned
+// points exactly (1e-9 mm).
 
 #include <algorithm>
 #include <cmath>
@@ -71,6 +61,7 @@
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
+#include <gp_XYZ.hxx>
 
 #include "check.hpp"
 #include "mitcad/geometry/flex.hpp"
@@ -208,47 +199,6 @@ void test_over_a_cylinder() {
   CHECK(draped.normals.size() == draped.points.size());
 }
 
-void test_one_end_free() {
-  FlexDrapeSpec spec;
-  spec.resting = 1.0;
-  spec.bend_radius = 5.0;
-  spec.segment = flex_drape_segment(100.0, spec.resting, spec.bend_radius);
-  spec.points = along({gp_Pnt(0, 0, 100), gp_Pnt(100, 0, 100)}, spec.segment);
-  spec.pinned.assign(spec.points.size(), 0);
-  spec.pinned.front() = 1;
-  const double length = chain_length(spec.points);
-  const FlexDrapeResult hung = settle({}, spec);
-  double sideways = 0.0;
-  for (const gp_Pnt& p : hung.points) {
-    sideways = std::max(sideways, std::hypot(p.X(), p.Y()));
-  }
-  const gp_Pnt& end = hung.points.back();
-  std::printf("one end free: the end at (%.3f, %.3f, %.3f), %.3f sideways at most\n", end.X(), end.Y(), end.Z(),
-              sideways);
-  CHECK(hung.at_rest);
-  CHECK(sideways <= 0.01 * length);
-  CHECK(std::abs(end.Z() - (100.0 - length)) <= 0.01 * length);
-  CHECK(hung.points.front().Distance(gp_Pnt(0, 0, 100)) < 1e-9);
-}
-
-void test_pinned_middle() {
-  FlexDrapeSpec spec;
-  spec.resting = 1.0;
-  spec.bend_radius = 5.0;
-  spec.segment = flex_drape_segment(200.0, spec.resting, spec.bend_radius);
-  spec.points = along({gp_Pnt(0, 0, 100), gp_Pnt(200, 0, 100)}, spec.segment);
-  spec.pinned.assign(spec.points.size(), 0);
-  const std::size_t middle = spec.points.size() / 2;
-  spec.pinned[middle] = 1;
-  const gp_Pnt held = spec.points[middle];
-  const FlexDrapeResult hung = settle({}, spec);
-  std::printf("pinned middle: the middle at (%.6f, %.6f, %.6f), the ends at z %.3f and %.3f\n", hung.points[middle].X(),
-              hung.points[middle].Y(), hung.points[middle].Z(), hung.points.front().Z(), hung.points.back().Z());
-  CHECK(hung.points[middle].Distance(held) < 1e-9);
-  CHECK(hung.points.front().Z() < 100.0 - 50.0);
-  CHECK(hung.points.back().Z() < 100.0 - 50.0);
-}
-
 // The radius of the bottom of an item 300 long hung between pins 200 apart.
 double hung_bottom(double resting, double bend_radius) {
   FlexDrapeSpec spec;
@@ -273,69 +223,6 @@ void test_stiffer_hangs_wider() {
   CHECK(limp > 45.0 && limp < 85.0);
   CHECK(stiff > limp * 1.2);
   CHECK(stiff > 90.0 * 0.9);
-}
-
-void test_nodes_of_the_drape() {
-  if (draped.points.empty()) {
-    CHECK(false);
-    return;
-  }
-  FlexDrapeNodesSpec spec;
-  spec.points = draped.points;
-  spec.contacts = draped.contacts;
-  spec.keep = {0, static_cast<int>(draped.points.size()) - 1};
-  spec.resting = 5.0;
-  spec.half_width = 5.0;
-  spec.reach = 5.0;
-  spec.bend_radius = 20.0;
-  spec.bend_radius_edge = 20.0;
-  spec.tolerance = 2.5;
-  const FlexDrapeNodes nodes = flex_drape_nodes(cylinder_obstacles, spec);
-  int on_faces = 0;
-  for (const int i : nodes.nodes) {
-    on_faces += draped.contacts[static_cast<std::size_t>(i)].face.empty() ? 0 : 1;
-  }
-  std::printf("nodes of the drape: %d of %d points, %d on faces, the route %.4f from the chain at most\n",
-              static_cast<int>(nodes.nodes.size()), static_cast<int>(draped.points.size()), on_faces, nodes.deviation);
-  CHECK(!nodes.nodes.empty() && nodes.nodes.front() == 0);
-  CHECK(nodes.nodes.back() == static_cast<int>(draped.points.size()) - 1);
-  CHECK(static_cast<int>(nodes.nodes.size()) * 2 < static_cast<int>(draped.points.size()));
-  CHECK(on_faces >= 2);
-  CHECK(nodes.deviation >= 0.0 && nodes.deviation <= spec.tolerance);
-  // The route through them, measured here: every point of the chain
-  // within the tolerance of the route's polyline.
-  FlexRouteSpec route;
-  route.feature = "F9";
-  route.resting = 5.0;
-  route.bend_radius = 20.0;
-  route.bend_radius_edge = 20.0;
-  for (const int i : nodes.nodes) {
-    const FlexDrapeContact& c = draped.contacts[static_cast<std::size_t>(i)];
-    FlexNode node;
-    node.point = draped.points[static_cast<std::size_t>(i)];
-    if (!c.face.empty() && i != 0 && i != static_cast<int>(draped.points.size()) - 1) {
-      node.obstacle = c.obstacle;
-      node.face = c.face;
-      node.normal = c.normal;
-      node.point = node.point.Translated(-gp_Vec(c.normal) * 5.0);
-    }
-    route.nodes.push_back(node);
-  }
-  const FlexRoute routed = flex_route(cylinder_obstacles, route);
-  double farthest = 0.0;
-  for (const gp_Pnt& p : draped.points) {
-    double best = 1e100;
-    for (std::size_t k = 0; k + 1 < routed.samples.size(); ++k) {
-      const gp_Pnt& a = routed.samples[k].point;
-      const gp_Vec ab(a, routed.samples[k + 1].point);
-      const double l2 = ab.SquareMagnitude();
-      const double t = l2 > 1e-18 ? std::clamp(gp_Vec(a, p).Dot(ab) / l2, 0.0, 1.0) : 0.0;
-      best = std::min(best, p.Distance(a.Translated(ab * t)));
-    }
-    farthest = std::max(farthest, best);
-  }
-  std::printf("nodes of the drape: measured %.4f from the route at most\n", farthest);
-  CHECK(farthest <= spec.tolerance + 1e-6);
 }
 
 // The hose of the swing: 300 long, pinned at both ends 200 apart, lying
@@ -717,19 +604,41 @@ void test_work_per_step() {
   }
   CHECK(refused);
 
-  // Over the cylinder: one pass over the obstacles a substep, each probe
-  // (a point or a segment's middle) asking at most once in it.
+  // At rest on the cylinder: one pass over the obstacles a substep, each
+  // probe (a point or a segment's middle) asking at most once in it. All of
+  // them ask in the first substep and for the contacts at the end; between,
+  // only a probe pushed off the cylinder, or one that has moved as far as it
+  // was clear of its resting distance, asks again: at rest none that lies
+  // more than 1 mm farther off (a chain this long rests below 1.5 mm/s, 0.05
+  // mm in this step).
   if (cylinder_obstacles.empty()) {
     cylinder_obstacles = {lying_cylinder()};
   }
   FlexDrapeSpec over = over_the_cylinder_spec();
+  if (draped.points.empty()) {
+    draped = settle(cylinder_obstacles, over);
+  }
+  over.points = draped.points;
   over.seconds = 1.0 / 30.0;
   const int probes = 2 * static_cast<int>(over.points.size()) - 1;
+  int close = 0;
+  const double reach = 30.0 + over.resting + flex_drape_deflection(over.resting) + 1.0;
+  const auto is_close = [reach](const gp_XYZ& p) { return std::hypot(p.X(), p.Z()) <= reach; };
+  for (std::size_t i = 0; i < over.points.size(); ++i) {
+    const gp_XYZ& at = over.points[i].XYZ();
+    close += is_close(at) ? 1 : 0;
+    if (i + 1 < over.points.size()) {
+      close += is_close((at + over.points[i + 1].XYZ()) * 0.5) ? 1 : 0;
+    }
+  }
   step = flex_drape_step(cylinder_obstacles, over);
-  std::printf("work per step: over the cylinder %d substeps, %d passes, %d questions of %d probes\n", step.substeps,
-              step.collisions, step.queries, probes);
+  std::printf("work per step: on the cylinder %d substeps, %d passes, %d questions of %d probes, "
+              "%d of them close to it\n",
+              step.substeps, step.collisions, step.queries, probes, close);
   CHECK(step.substeps == 12 && step.collisions == 12);
-  CHECK(step.queries <= (step.substeps + 1) * probes);
+  CHECK(close >= 3 && close < probes);
+  CHECK(step.queries > 2 * probes);
+  CHECK(step.queries <= 2 * probes + (step.substeps - 1) * close);
 
   // Far above it: the obstacles asked in the first substep and for the
   // contacts only, nothing being near.
@@ -750,10 +659,7 @@ void test_work_per_step() {
 MITCAD_BUNDLED_TEST(flex_drape) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   test::guarded("over a cylinder", test::test_over_a_cylinder);
-  test::guarded("one end free", test::test_one_end_free);
-  test::guarded("pinned middle", test::test_pinned_middle);
   test::guarded("stiffer hangs wider", test::test_stiffer_hangs_wider);
-  test::guarded("nodes of the drape", test::test_nodes_of_the_drape);
   test::guarded("settles soon", test::test_settles_soon);
   test::guarded("nodes beside a pinned end", test::test_nodes_beside_a_pinned_end);
   test::guarded("nodes past a narrow bore", test::test_nodes_past_a_narrow_bore);

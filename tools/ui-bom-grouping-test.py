@@ -100,8 +100,7 @@ def workflow(directory):
              "expect-log '^Build parts list columns: Material$'", "mark",
              "button '^Group identical parts$'", "expect-widget-property buildPartsList rowCount 2",
              "expect-log '^Build BOM row: 3 x First$'", "expect-log '^Build BOM row: 1 x Longer$'",
-             "expect-setting build/groupIdenticalParts true",
-             "screenshot-dialog " + quote("bom-grouped.png")]
+             "expect-setting build/groupIdenticalParts true"]
 
     def save_csv(name):
         return ["button '^Save as CSV$'", "focus-dialog '^Save List as CSV$'",
@@ -112,8 +111,7 @@ def workflow(directory):
     lines += save_csv("grouped.csv")
     lines += ["mark", "button '^Group identical parts$'", "expect-widget-property buildPartsList rowCount 4",
               "expect-log '^Build BOM row: 1 x Second$'", "expect-log '^Build BOM row: 1 x Third$'",
-              "button '^Copy as CSV$'", "expect-log '^Build list CSV: 1,First,'",
-              "screenshot-dialog " + quote("bom-separate.png")]
+              "button '^Copy as CSV$'", "expect-log '^Build list CSV: 1,First,'"]
     lines += save_csv("separate.csv")
     lines += ["button '^Group identical parts$'", "expect-widget-property buildPartsList rowCount 2",
               "button '^Save as PDF$'", "focus-dialog '^Save Bill of Materials as PDF$'",

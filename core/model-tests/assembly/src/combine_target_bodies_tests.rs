@@ -8,12 +8,11 @@
 //! keep their geometry; a picked body the tool misses is said; a picked
 //! target whose cut fails fails the whole cut before anything changes,
 //! its row saying why. The scope comes back after saving and opening again.
-//! The square sheet walls of such a cut are
-//! `cli.combine_target_bodies_cut`'s (the OCCT kernel).
 
 use serde_json::{Value, json};
 
 use mitcad_model::features::FeatureDef;
+use mitcad_model::features::combine::TARGET_IS_TOOL;
 use mitcad_model::features::extrude_scope::{
     PICKED_GONE, PICKED_NOT_INCLUDED, PICKED_ONE_UNREACHED, PICKED_TWICE,
 };
@@ -277,7 +276,8 @@ fn target_bodies_refused_in_words() {
     let mut d = design();
     // A tool among the targets.
     let both = cut(d.tool, &[root(d.solid), root(d.tool)]);
-    assert!(d.doc.add_feature(&def(both), None).is_err());
+    let error = d.doc.add_feature(&def(both), None).unwrap_err();
+    assert!(error.to_string().contains(TARGET_IS_TOOL), "{error}");
     // A body named twice.
     let twice = cut(d.tool, &[root(d.solid), root(d.solid)]);
     let error = d.doc.add_feature(&def(twice), None).unwrap_err();

@@ -1,0 +1,104 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Extrema_GGenExtCC, math_GlobOptMin: the solutions of the pairs of intervals
+searched before are gone through once, not again for each pair (mitcad#6833).
+
+The general search for the distance of two curves searches each pair of their
+C2 (or C1) intervals in turn with one math_GlobOptMin, which keeps its
+solutions from pair to pair. For two curves of many intervals that run at one
+distance (two polylines of hundreds of points a hair apart) the solutions are
+many thousands, and after every pair of intervals all of them were
+- inspected again by Extrema_GGenExtCC::Perform for points it had already,
+- put again into math_GlobOptMin's cell filter, refilled at the first
+  solution each pair adds.
+The time grew with the pairs times the solutions, the cube of the pieces:
+opening a file with such a face did not come to an end. Now Perform inspects the solutions
+added since the last pair (all of them where the finder began its list anew
+for a better value), and the finder's filter is filled anew only where its
+list begins anew. The solutions found are the same.
+
+The patch's test and its proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6833.
+diff --git a/src/FoundationClasses/TKMath/math/math_GlobOptMin.cxx b/src/FoundationClasses/TKMath/math/math_GlobOptMin.cxx
+index 4b7dff5c0b..ec40d8a0d8 100644
+--- a/src/FoundationClasses/TKMath/math/math_GlobOptMin.cxx
++++ b/src/FoundationClasses/TKMath/math/math_GlobOptMin.cxx
+@@ -100,6 +100,7 @@ math_GlobOptMin::math_GlobOptMin(math_MultipleVarFunction* theFunc,
+   int       aSolNb              = int(std::pow(3.0, double(myN)));
+   myMinCellFilterSol            = std::max(2 * aSolNb, aMaxSquareSearchSol);
+   initCellSize();
++  isFirstCellFilterInvoke = true;
+   ComputeInitSol();
+ 
+   myDone = false;
+@@ -142,6 +143,7 @@ void math_GlobOptMin::SetGlobalParams(math_MultipleVarFunction* theFunc,
+   mySameTol = theSameTol;
+ 
+   initCellSize();
++  isFirstCellFilterInvoke = true;
+   ComputeInitSol();
+ 
+   myDone = false;
+@@ -254,8 +256,9 @@ void math_GlobOptMin::Perform(const bool isFindSingleSolution)
+     return;
+   }
+ 
+-  myLastStep              = 0.0;
+-  isFirstCellFilterInvoke = true;
++  // The solutions kept from the boxes searched before stay in the cell filter:
++  // it is filled anew only where the list of solutions begins anew.
++  myLastStep = 0.0;
+   computeGlobalExtremum(myN);
+ 
+   myDone = true;
+diff --git a/src/ModelingData/TKGeomBase/Extrema/Extrema_GGenExtCC.hxx b/src/ModelingData/TKGeomBase/Extrema/Extrema_GGenExtCC.hxx
+index ca91fdd579..99ef39ccca 100644
+--- a/src/ModelingData/TKGeomBase/Extrema/Extrema_GGenExtCC.hxx
++++ b/src/ModelingData/TKGeomBase/Extrema/Extrema_GGenExtCC.hxx
+@@ -636,6 +636,10 @@ void Extrema_GGenExtCC<TheCurve1,
+   math_Vector aSecondBorderInterval(1, 2);
+   double      aF     = RealLast();
+   double      aCurrF = RealLast();
++  // The finder keeps its solutions from one pair of intervals to the next:
++  // those inspected already, and the first of them.
++  int   aNbInspected = 0;
++  gp_XY aFirstInspected;
+   for (i = 1; i <= aNbInter[0]; i++)
+   {
+     for (j = 1; j <= aNbInter[1]; j++)
+@@ -664,10 +668,25 @@ void Extrema_GGenExtCC<TheCurve1,
+         aF = aCurrF;
+         aFilter.Reset(aCellSize);
+         aPnts.Clear();
++        aNbInspected = 0;
+       }
+ 
+       math_Vector sol(1, 2);
+-      for (k = 1; k <= aFinder.NbExtrema(); k++)
++      // Only the solutions added since the last pair are new to the filter.
++      // Where the finder has begun its list anew for a better value, the
++      // first one is another point (the function has another value there).
++      const int aNbExtrema = aFinder.NbExtrema();
++      if (aNbExtrema > 0)
++      {
++        aFinder.Points(1, sol);
++        if (aNbInspected > aNbExtrema || sol(1) != aFirstInspected.X()
++            || sol(2) != aFirstInspected.Y())
++        {
++          aNbInspected = 0;
++        }
++        aFirstInspected.SetCoord(sol(1), sol(2));
++      }
++      for (k = aNbInspected + 1; k <= aNbExtrema; k++)
+       {
+         aFinder.Points(k, sol);
+         gp_XY aPnt2d(sol(1), sol(2));
+@@ -684,6 +703,7 @@ void Extrema_GGenExtCC<TheCurve1,
+           aPnts.Append(gp_XY(sol(1), sol(2)));
+         }
+       }
++      aNbInspected = aNbExtrema;
+     }
+   }
+ 

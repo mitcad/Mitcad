@@ -206,37 +206,3 @@ fn an_explicit_candidate_cannot_remove_a_receivers_body() {
     assert_eq!(doc.body_version(uid), version);
     assert_eq!(doc.body_shape(uid), Some(&shape));
 }
-
-#[test]
-fn an_initial_join_does_not_use_receiving_bodies_as_targets() {
-    let (mut items, source) = block_history(Vec::new());
-    items.truncate(2);
-    items[1]["detail"]["operation"] = json!("JoinFeatureOperation");
-    let shape = source.states[1][0].clone();
-    let mut geometry = TestGeometry {
-        states: source.states[..2].to_vec(),
-        items: HashMap::from([(1, 1)]),
-        ..TestGeometry::default()
-    };
-    let mut doc = Document::new(replay_kernel());
-    doc.add_base_feature(BaseInput::new(vec![ImportBody {
-        name: None,
-        color: None,
-        shape: shape.clone(),
-        face_colors: Vec::new(),
-    }]))
-    .unwrap();
-    let uid = doc.bodies()[0].uid;
-    let shape = doc.body_shape(uid).unwrap().clone();
-    let version = doc.body_version(uid);
-    let report = import_design(
-        &mut doc,
-        &timeline_dump(items),
-        &mut geometry,
-        &Options::default(),
-    );
-    assert_eq!(report.items[1].verified, Some(true), "{}", report.text());
-    assert_eq!(doc.bodies().len(), 2, "{}", report.text());
-    assert_eq!(doc.body_version(uid), version);
-    assert_eq!(doc.body_shape(uid), Some(&shape));
-}

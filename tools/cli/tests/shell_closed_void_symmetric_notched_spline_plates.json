@@ -29,12 +29,12 @@
   {"cmd": "add_feature", "uid": "F9", "def": {"type": "cylinder", "plane": {"origin": [0.0, -1.6, 5.0], "normal": [0.0, 1.0, 0.0], "x_axis": [0.0, 0.0, 1.0]},
     "center": [0.8, 0.0], "diameter": 0.8, "height": 3.2, "operation": "cut", "participants": ["F7.b0"]}},
   {"expect": {"body": "F7.b0", "faces": 10, "keep": "bore"}},
-  {"comment": "Each hollowed 0.24 with no face removed: one body with a closed void (the cavity's faces as many as the body's). The cavity's volume: the outline offset 0.24 inside (its area A - P * 0.24 + pi * 0.24^2, A 160562.244 and P 2104.550 from the plain plate's volume and area) times the height 0.52 between the bottom's and the top's walls, 83229.813, less the notch grown by the wall (0.96 x 0.24 x 0.5), less the hole's offset (radius 0.44 from 0.36 up: 0.243) or the bore's (radius 0.64 out to y 1.84 between 0.24 and 0.76: 2.056)."},
+  {"comment": "Each hollowed 0.24 with no face removed: one body with a closed void. The first cavity has as many faces as its body, the second one more (mitcad#6761): the bore's offset, radius 0.64 about an axis 0.8 above the bottom, reaches down to 0.16, past the void's floor at 0.24, which cuts it into two pieces; the geometry kernel's own wall kept it whole, passing through the floor, and was taken before with 20 faces. The cavity's volume: the outline offset 0.24 inside (its area A - P * 0.24 + pi * 0.24^2, A 160562.244 and P 2104.550 from the plain plate's volume and area) times the height 0.52 between the bottom's and the top's walls, 83229.813, less the notch grown by the wall (0.96 x 0.24 x 0.5), less the hole's offset (radius 0.44 from 0.36 up: 0.243) or the bore's (radius 0.64 out to y 1.84 between 0.24 and 0.76: 2.056)."},
   {"cmd": "add_feature", "uid": "F5", "def": {"type": "shell", "body": "F2.b0", "faces": [], "inside": 0.24, "outside": 0}},
   {"expect": {"feature": "F5", "status": "ok"}},
   {"cmd": "add_feature", "uid": "F10", "def": {"type": "shell", "body": "F7.b0", "faces": [], "inside": 0.24, "outside": 0}},
   {"expect": {"feature": "F10", "status": "ok"}},
   {"expect": {"bodies": 2}},
   {"expect": {"body": "F2.b0", "faces": 18, "volume_kept": "hole", "added": -83229.455, "tolerance": 5e-4}},
-  {"expect": {"body": "F7.b0", "faces": 20, "volume_kept": "bore", "added": -83227.642, "tolerance": 5e-4}}
+  {"expect": {"body": "F7.b0", "faces": 21, "volume_kept": "bore", "added": -83227.642, "tolerance": 5e-4}}
 ]

@@ -46,7 +46,9 @@
 #include <QtLogging>
 
 #include "../build/BuildCatalog.hpp"
+#include "../cloud/CloudLibraryData.hpp"
 #include "../files/Libraries.hpp"
+#include "../framework/BackgroundCheck.hpp"
 #include "../framework/DesignWindows.hpp"
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
@@ -54,6 +56,7 @@
 #include "../framework/PanelTree.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/WindowStyle.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "MountFrames.hpp"
 #include "OptionChooser.hpp"
@@ -61,6 +64,7 @@
 #include "PartOptions.hpp"
 #include "PartGridLook.hpp"
 #include "PartStar.hpp"
+#include "TilePictures.hpp"
 #include "TypingPause.hpp"
 #include "../framework/UiSizes.hpp"
 
@@ -71,6 +75,9 @@ constexpr int kMinTile = 48;
 constexpr int kMaxTile = 192;
 constexpr int kDefaultTile = kDefaultTileSize;
 constexpr int kHoverImage = 256;
+// How many pictures one reading takes: a few, so that those of a group just
+// opened wait little for the group left (mitcad#7269).
+constexpr qsizetype kPicturesAtOnce = 8;
 
 const QString kTileSizeKey = QStringLiteral("partPicker/tileSize");
 const QString kGeometryKey = QStringLiteral("partPicker/geometry");
@@ -169,56 +176,44 @@ bool heldPicture(const PickerPart& part) {
   return true;
 }
 
-// The part's picture (library_preview), read once; null when it has none.
+// What the grid's reading needs of a part's picture (TilePictures.hpp).
+TilePicture wantedPicture(const PickerPart& part) {
+  TilePicture wanted;
+  wanted.key = imageKey(part);
+  // A row's own picture with its row (mitcad#484).
+  wanted.label = part.rowPreview ? tileLabel(part) : partLabel(part);
+  wanted.file = part.previewFile;
+  wanted.library = part.library;
+  wanted.url = part.url;
+  wanted.rev = part.rev;
+  wanted.component = part.component;
+  wanted.config = part.rowPreview ? part.config : QString();
+  return wanted;
+}
+
+void keepPicture(const TilePictureRead& read) {
+  if (read.fromFile) {
+    qInfo().noquote() << read.line;
+  } else {
+    qDebug().noquote() << read.line;
+  }
+  imageCache().insert(read.key, read.image);
+}
+
+// The part's picture, read now when it is not read yet (the native grid's
+// hover card); null when it has none.
 QImage readImage(const PickerPart& part) {
-  QHash<QString, QImage>& cache = imageCache();
   const QString key = imageKey(part);
-  const auto found = cache.constFind(key);
-  if (found != cache.cend()) {
-    return found.value();
+  if (!imageCache().contains(key)) {
+    if (!hasImage(part) || heldPicture(part)) {
+      // Not read and not kept: the tile asks no more (kImageRole).
+      return {};
+    }
+    for (const TilePictureRead& read : readTilePictures({wantedPicture(part)}, libraryCommand)) {
+      keepPicture(read);
+    }
   }
-  if (heldPicture(part)) {
-    // Not read and not kept: the tile asks no more (kImageRole).
-    return {};
-  }
-  QImage image;
-  if (hasImage(part) && !part.previewFile.isEmpty()) {
-    // A picture kept on this computer (mitcad#4070), said with its size
-    // for the UI tests (a changed one read anew, mitcad#4684).
-    image = QImage(part.previewFile);
-    const QString size =
-        image.isNull() ? QStringLiteral("none") : QStringLiteral("%1x%2").arg(image.width()).arg(image.height());
-    qInfo().noquote() << QStringLiteral("Part picker picture of %1: %2 from the kept file").arg(partLabel(part), size);
-  } else if (hasImage(part)) {
-    QJsonObject request{{QStringLiteral("cmd"), QStringLiteral("library_preview")},
-                        {QStringLiteral("component"), part.component}};
-    if (part.rowPreview) {
-      request.insert(QStringLiteral("config"), part.config);
-    }
-    if (!part.url.isEmpty()) {
-      request.insert(QStringLiteral("url"), part.url);
-    }
-    if (!part.library.isEmpty()) {
-      request.insert(QStringLiteral("id"), part.library);
-    }
-    if (!part.rev.isEmpty()) {
-      request.insert(QStringLiteral("rev"), part.rev);
-    }
-    const QJsonValue png = libraryCommand(request).value(QStringLiteral("png"));
-    if (png.isString()) {
-      image = QImage::fromData(QByteArray::fromBase64(png.toString().toLatin1()), "PNG");
-    }
-    // A row's own picture with its row (mitcad#484).
-    const QString size =
-        image.isNull() ? QStringLiteral("none") : QStringLiteral("%1x%2").arg(image.width()).arg(image.height());
-    qDebug().noquote() << QStringLiteral("Part picker picture of %1: %2")
-                              .arg(part.rowPreview ? tileLabel(part) : partLabel(part), size);
-  }
-  // Its stored light background see-through, so that the design sits on
-  // the tile on the dark theme too (mitcad#5851).
-  image = pictureOnTile(image);
-  cache.insert(key, image);
-  return image;
+  return imageCache().value(key);
 }
 
 // What the hover tells of a tile's part: its name, sizes and system,
@@ -268,7 +263,7 @@ QString partDetails(const PickerPart& shown, int uses, bool rich) {
     text += line(PartGrid::tr("In this design:"), QString(QChar(0x00D7)) + QString::number(uses));
   }
   if (!shown.refused.isEmpty()) {
-    const QString refused = PartGrid::tr("Does not fit: %1").arg(shown.refused);
+    const QString refused = shown.refusedVersion ? shown.refused : PartGrid::tr("Does not fit: %1").arg(shown.refused);
     text += rich ? QStringLiteral("<br><i>%1</i>").arg(refused.toHtmlEscaped()) : QStringLiteral("\n") + refused;
   }
   return text;
@@ -588,6 +583,10 @@ QList<PickerPart> pickerParts(const QJsonObject& answer) {
     part.component = str(entry, "id");
     part.name = str(entry, "name").isEmpty() ? part.component : str(entry, "name");
     part.refused = str(entry, "reason").isEmpty() ? QObject::tr("does not fit") : str(entry, "reason");
+    if (const QString needs = cloudlibrary::needsMitcadOf(entry); !needs.isEmpty()) {
+      part.refused = needs;
+      part.refusedVersion = true;
+    }
     const auto known = libraries.constFind(part.library);
     if (known != libraries.cend()) {
       part.libraryName = known->libraryName;
@@ -695,9 +694,11 @@ QList<PickerPart> buildCandidates(const QJsonObject& fields) {
 // PartGridModel
 
 PartGridModel::PartGridModel(QObject* parent) : QAbstractListModel(parent) {
-  // The pictures come a few at a time while the application is idle, so
-  // that a grid of hundreds of parts never waits for them.
+  // The pictures come a few at a time, read and decoded on another thread
+  // (mitcad#7269), so that the grid never waits for them: the first ones are
+  // asked for once every tile in sight has been painted.
   m_loader.setInterval(0);
+  m_loader.setSingleShot(true);
   connect(&m_loader, &QTimer::timeout, this, [this] { loadSome(); });
 }
 
@@ -705,6 +706,7 @@ void PartGridModel::setShown(const QList<PickerPart>& shownParts, const QHash<QS
   beginResetModel();
   m_shown = shownParts;
   m_counts = counts;
+  // What the tiles left wanted holds nobody up.
   m_wanted.clear();
   m_waiting.clear();
   endResetModel();
@@ -809,13 +811,7 @@ QVariant PartGridModel::data(const QModelIndex& index, int role) const {
       return QVariant::fromValue(tile);
     }
     // Asked the first time a view paints the tile: only the tiles in sight.
-    if (hasImage(*shown) && !m_waiting.contains(key) && !heldPicture(*shown)) {
-      m_waiting.insert(key, *shown);
-      m_wanted.append(key);
-      if (!m_loader.isActive()) {
-        m_loader.start();
-      }
-    }
+    wantPicture(*shown);
     return {};
   }
   default:
@@ -837,7 +833,26 @@ bool PartGridModel::setData(const QModelIndex& index, const QVariant& value, int
   return true;
 }
 
-QImage PartGridModel::image(const PickerPart& shownPart) const { return readImage(shownPart); }
+QImage PartGridModel::image(const PickerPart& shownPart) const {
+  const QImage kept = imageCache().value(imageKey(shownPart));
+  if (kept.isNull()) {
+    wantPicture(shownPart);
+  }
+  return kept;
+}
+
+void PartGridModel::wantPicture(const PickerPart& shownPart) const {
+  const QString key = imageKey(shownPart);
+  if (!hasImage(shownPart) || imageCache().contains(key) || m_waiting.contains(key) || m_reading.contains(key) ||
+      heldPicture(shownPart)) {
+    return;
+  }
+  m_waiting.insert(key, shownPart);
+  m_wanted.append(key);
+  if (!m_loader.isActive()) {
+    m_loader.start();
+  }
+}
 
 void PartGridModel::setTileSize(int size) {
   if (size == m_tileSize) {
@@ -851,26 +866,40 @@ void PartGridModel::setTileSize(int size) {
 }
 
 void PartGridModel::loadSome() {
+  if (!m_reading.isEmpty()) {
+    return; // the reading under way goes on with them as it ends
+  }
   // The newest wishes first: the tiles in sight after a scroll.
-  for (int budget = 4; budget > 0 && !m_wanted.isEmpty(); --budget) {
-    const QString key = m_wanted.takeLast();
-    const auto waiting = m_waiting.find(key);
+  QList<TilePicture> batch;
+  while (batch.size() < kPicturesAtOnce && !m_wanted.isEmpty()) {
+    const auto waiting = m_waiting.find(m_wanted.takeLast());
     if (waiting == m_waiting.end()) {
       continue;
     }
-    const PickerPart wanted = waiting.value();
+    const TilePicture wanted = wantedPicture(waiting.value());
     m_waiting.erase(waiting);
-    readImage(wanted);
-    for (int row = 0; row < m_shown.size(); ++row) {
-      if (imageKey(m_shown.at(row)) == key) {
-        const QModelIndex changed = index(row);
-        emit dataChanged(changed, changed, {kImageRole, kNoImageRole});
-      }
-    }
+    batch.append(wanted);
+    m_reading.insert(wanted.key);
   }
-  if (m_wanted.isEmpty()) {
-    m_loader.stop();
+  if (batch.isEmpty()) {
+    return;
   }
+  runBackgroundCheck(
+      this, QStringLiteral("component pictures"), [batch] { return readTilePictures(batch, libraryCommand); },
+      [this](const QList<TilePictureRead>& pictures) {
+        for (const TilePictureRead& read : pictures) {
+          keepPicture(read);
+        }
+        const QSet<QString> read = std::exchange(m_reading, {});
+        for (int row = 0; row < m_shown.size(); ++row) {
+          if (read.contains(imageKey(m_shown.at(row)))) {
+            const QModelIndex changed = index(row);
+            emit dataChanged(changed, changed, {kImageRole, kNoImageRole});
+          }
+        }
+        emit picturesRead();
+        loadSome();
+      });
 }
 
 // ---------------------------------------------------------------------------
@@ -1049,6 +1078,17 @@ PartGrid::PartGrid(QWidget* parent) : QWidget(parent), m_group(kAll) {
   hoverLayout->addWidget(m_hoverImage);
   hoverLayout->addWidget(m_hoverText);
   m_hover->hide();
+  connect(m_model, &PartGridModel::picturesRead, this, [this] {
+    // The picture of the tile hovered came after its hover.
+    const PickerPart* hovered = m_hoverKey.isEmpty() ? nullptr : m_model->part(m_model->rowOf(m_hoverKey));
+    if (hovered == nullptr || !m_hover->isVisible() || !m_hoverImage->isHidden()) {
+      return;
+    }
+    if (const QImage picture = m_model->image(*hovered); !picture.isNull()) {
+      showHoverPicture(picture);
+      placeHover();
+    }
+  });
 
   auto* starAction = new QAction(tr("Star"), this);
   starAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+D")));
@@ -1148,6 +1188,7 @@ PartGrid::PartGrid(QWidget* parent) : QWidget(parent), m_group(kAll) {
   m_search->installEventFilter(this);
   m_view->installEventFilter(this);
   m_view->viewport()->installEventFilter(this);
+  m_groups->installEventFilter(this); // its keys (keyHeld)
   m_groups->viewport()->installEventFilter(this);
   fillGroups();
   fillSystems();
@@ -1346,6 +1387,17 @@ QStringList PartGrid::shownKeys() const {
   QStringList keys;
   for (int row = 0; row < m_model->rowCount(); ++row) {
     keys << m_model->part(row)->key;
+  }
+  return keys;
+}
+
+QStringList PartGrid::keysInSight() const {
+  QStringList keys;
+  const QRect sight = m_view->viewport()->rect();
+  for (int row = 0; row < m_model->rowCount(); ++row) {
+    if (sight.intersects(m_view->visualRect(m_model->index(row)))) {
+      keys << m_model->part(row)->key;
+    }
   }
   return keys;
 }
@@ -2037,17 +2089,30 @@ void PartGrid::showHover(const QModelIndex& index, const QPoint& global) {
     hideHover();
     return;
   }
-  const QImage picture = m_model->image(*shown);
+  // One not read yet comes to the hover as it is read (picturesRead).
+  showHoverPicture(m_model->image(*shown));
+  m_hoverText->setText(partDetails(*shown, countOf(*shown), true));
+  m_hoverAt = global;
+  placeHover();
+  m_hover->show();
+  m_hoverKey = shown->key;
+  qDebug().noquote() << QStringLiteral("Part picker hover %1").arg(tileLabel(*shown));
+}
+
+void PartGrid::showHoverPicture(const QImage& picture) {
   if (picture.isNull()) {
     m_hoverImage->hide();
-  } else {
-    m_hoverImage->setPixmap(QPixmap::fromImage(
-        picture.width() > kHoverImage || picture.height() > kHoverImage
-            ? picture.scaled(kHoverImage, kHoverImage, Qt::KeepAspectRatio, Qt::SmoothTransformation)
-            : picture));
-    m_hoverImage->show();
+    return;
   }
-  m_hoverText->setText(partDetails(*shown, countOf(*shown), true));
+  m_hoverImage->setPixmap(QPixmap::fromImage(
+      picture.width() > kHoverImage || picture.height() > kHoverImage
+          ? picture.scaled(kHoverImage, kHoverImage, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+          : picture));
+  m_hoverImage->show();
+}
+
+void PartGrid::placeHover() {
+  const QPoint global = m_hoverAt;
   m_hover->adjustSize();
   QPoint at = global + QPoint(16, 20);
   if (const QScreen* screen = QGuiApplication::screenAt(global)) {
@@ -2060,9 +2125,6 @@ void PartGrid::showHover(const QModelIndex& index, const QPoint& global) {
     at.setY(std::max(at.y(), room.top()));
   }
   m_hover->move(at);
-  m_hover->show();
-  m_hoverKey = shown->key;
-  qDebug().noquote() << QStringLiteral("Part picker hover %1").arg(tileLabel(*shown));
 }
 
 void PartGrid::hideHover() {
@@ -2078,6 +2140,11 @@ void PartGrid::hideEvent(QHideEvent* event) {
 }
 
 bool PartGrid::eventFilter(QObject* watched, QEvent* event) {
+  if (event->type() == QEvent::KeyPress) {
+    m_keyHeld = static_cast<QKeyEvent*>(event)->isAutoRepeat();
+  } else if (event->type() == QEvent::MouseButtonPress) {
+    m_keyHeld = false;
+  }
   if (watched == m_search && event->type() == QEvent::KeyPress) {
     // Up and Down in the search move through the tiles.
     const int key = static_cast<QKeyEvent*>(event)->key();
@@ -2462,7 +2529,7 @@ void PartPicker::readDesign() {
     m_grid->setUsedParts(m_readDesign());
   } catch (const std::exception& error) {
     qWarning().noquote() << QStringLiteral("Part picker: the design's parts not read: %1")
-                                .arg(mitcad::modelMessage(error.what()));
+                                .arg(logname::text(mitcad::modelMessage(error.what())));
   }
 }
 
@@ -2472,7 +2539,8 @@ void PartPicker::choose(const QString& key) {
       continue;
     }
     if (!listed.refused.isEmpty()) {
-      qInfo().noquote() << QStringLiteral("Part picker refused %1: %2").arg(partLabel(listed), listed.refused);
+      qInfo().noquote() << QStringLiteral("Part picker refused %1: %2")
+                               .arg(partLabel(listed), logname::text(listed.refused));
       return;
     }
     // A part of an open table: with the options under the grid (mitcad#810),

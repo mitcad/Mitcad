@@ -626,6 +626,7 @@ pub(super) fn known_defects(root: &Path) -> BTreeMap<String, String> {
 /// with its defect, and a listed file must still have one. Skipped when
 /// the variable is unset.
 #[test]
+#[ignore = "needs the drawings of MITCAD_DXF2D_CORPUS (the ctest core.drafting-dxf2d)"]
 fn the_dxf_2d_corpus_reads() {
     let Some(root) = std::env::var_os("MITCAD_DXF2D_CORPUS") else {
         eprintln!("MITCAD_DXF2D_CORPUS is not set: the 2D DXF corpus is skipped");

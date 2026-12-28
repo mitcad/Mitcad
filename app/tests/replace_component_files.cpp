@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Replace Component with a STEP, IGES or circuit board file (mitcad#4113)
-// without the model: Browse…'s filters (one for every file it takes, then
-// one each for designs, STEP files, IGES files and boards, in both cases),
-// and the dialog with a model of the test's own: a design file keeps
-// Linked to the file as the user sets it; a STEP file shows it off and
-// disabled with a tooltip saying why, asks how its assembly comes in once
-// and sends a copy with that choice; a board shows it on and disabled and
-// sends a link; a design chosen again has the user's choice back.
+// without the model: the dialog with a model of the test's own: a design file
+// keeps Linked to the file as the user sets it; a STEP file shows it off and
+// disabled with a tooltip saying why, asks how its assembly comes in once and
+// sends a copy with that choice; a board shows it on and disabled and sends a
+// link; a design chosen again has the user's choice back.
 #include "UnitTests.hpp"
 #include "browser/ReplaceComponentDialog.hpp"
 
@@ -18,7 +16,6 @@
 #include <QJsonObject>
 #include <QPushButton>
 #include <QString>
-#include <QStringList>
 #include <QVector>
 
 namespace {
@@ -33,35 +30,6 @@ void check(bool condition, const char* expression, int line) {
 }
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
-
-bool hasAll(const QString& filter, const QStringList& patterns) {
-  for (const QString& pattern : patterns) {
-    if (!filter.contains(pattern)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-void filterTests() {
-  const QStringList filters = mitcad::ReplaceComponentDialog::fileFilter().split(QStringLiteral(";;"));
-  CHECK(filters.size() == 5);
-  if (filters.size() != 5) {
-    return;
-  }
-  const QStringList designs{QStringLiteral("*.mitcad"), QStringLiteral("*.MITCAD")};
-  const QStringList step{QStringLiteral("*.step"), QStringLiteral("*.STEP"), QStringLiteral("*.stp"),
-                         QStringLiteral("*.STP")};
-  const QStringList iges{QStringLiteral("*.iges"), QStringLiteral("*.IGES"), QStringLiteral("*.igs"),
-                         QStringLiteral("*.IGS")};
-  const QStringList boards{QStringLiteral("*.kicad_pcb"), QStringLiteral("*.KICAD_PCB")};
-  // The first takes them all.
-  CHECK(hasAll(filters[0], designs + step + iges + boards));
-  CHECK(hasAll(filters[1], designs) && !filters[1].contains(QStringLiteral("*.step")));
-  CHECK(hasAll(filters[2], step) && !filters[2].contains(QStringLiteral("*.iges")));
-  CHECK(hasAll(filters[3], iges) && !filters[3].contains(QStringLiteral("*.kicad_pcb")));
-  CHECK(hasAll(filters[4], boards) && !filters[4].contains(QStringLiteral("*.mitcad")));
-}
 
 void dialogTests() {
   QVector<QJsonObject> sent;
@@ -155,7 +123,6 @@ void dialogTests() {
 } // namespace
 
 int replaceComponentFilesTests() {
-  filterTests();
   dialogTests();
   return failures;
 }

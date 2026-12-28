@@ -158,10 +158,9 @@ fn a_linked_parts_properties_reach_the_assembly_and_follow_update_link() {
     assert_eq!(property(&doc, linked, "Height").unwrap()["value"], "5 mm");
     let weight = property(&doc, linked, "Weight").unwrap();
     assert_eq!(weight["written"], "{Mass}");
-    assert!(
-        weight["text"].as_str().unwrap().ends_with(" kg"),
-        "{weight}"
-    );
+    // Steel (7.85 g/cm³); the mock kernel gives every linked body the size
+    // of a 10 mm cube.
+    assert_eq!(weight["text"], "0.00785 kg", "{weight}");
     // No standing rows over them.
     let all = properties(&doc, linked);
     assert_eq!(

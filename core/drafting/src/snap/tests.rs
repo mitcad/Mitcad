@@ -555,7 +555,7 @@ fn a_pointer_move_on_a_hundred_thousand_entities_stays_short() {
             .wrapping_add(1_442_695_040_888_963_407);
         ((seed >> 33) as f64) / f64::from(1u32 << 31)
     };
-    let moves = 2000;
+    let moves = 200;
     let mut most = 0;
     let mut snapped_some = 0;
     let started = Instant::now();

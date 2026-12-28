@@ -45,6 +45,9 @@ struct MeshPlan {
   // The names of the bodies left out as hidden (mitcad#5366): placed in a
   // component picked only where they are hidden, and not picked otherwise.
   QStringList hidden;
+  // What the file says of the wings left out as their structures' references
+  // (meshItemsReferences, a sentence each).
+  QStringList references;
   // The occurrence every item shares ("O1/O4"), which `export` writes only
   // the placements of; empty: the bodies where the design shows them.
   QString occurrence;
@@ -82,6 +85,12 @@ MeshPlan planSaveAsMesh(const QVector<MeshItem>& items, const QJsonArray& instan
 // occurrence and the occurrences in it, the root for every body (those
 // shown in it, all of them when none is: mitcad#5366).
 QStringList meshItemsBodies(const QVector<MeshItem>& items, const QJsonArray& instances);
+
+// The wings that a component picked is saved or exported without, as they are
+// only their structures' references (mitcad#7196): a sentence each
+// (LeftOutWings.hpp), none for a wing picked itself or one that is hidden
+// where the component shows anything.
+QStringList meshItemsReferences(const QVector<MeshItem>& items, const QJsonArray& instances);
 
 // The placements of meshItemsBodies' bodies that Selected bodies writes
 // (mitcad#4107), as `export`'s `occurrences` takes them ({"F2.b0": ["O1"]},

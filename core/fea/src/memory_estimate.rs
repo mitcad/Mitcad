@@ -22,6 +22,7 @@
 //! factor, never by this.
 
 use crate::eigen::LanczosSettings;
+use crate::modal::MODE_BYTES_PER_ELEMENT;
 use crate::solver::{SolverChoice, iterative_bytes};
 
 /// Nodes for each element inside a body.
@@ -37,6 +38,8 @@ const FACTOR_ENTRIES: f64 = 20.0;
 /// The size of a system not assembled yet.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SystemEstimate {
+    /// The mesh's elements.
+    pub elements: f64,
     /// The mesh's nodes.
     pub nodes: f64,
     /// The unknowns: the nodes' components.
@@ -54,6 +57,7 @@ impl SystemEstimate {
         let components = components as f64;
         let unknowns = nodes * components;
         Self {
+            elements,
             nodes,
             unknowns,
             entries: unknowns * NEIGHBOURS * components,
@@ -82,12 +86,21 @@ impl SystemEstimate {
 
     /// The bytes a modal or buckling analysis of `modes` modes needs, which
     /// takes the direct solver: two factors, the vectors of its basis and
-    /// the matrices.
+    /// the matrices. The modes' own results are [`Self::shapes`].
     pub fn eigen(&self, modes: usize) -> f64 {
         // As the analysis' own check with a block for one free body.
         const BLOCK: usize = 6;
         let vectors = LanczosSettings::new(modes, BLOCK).basis_size(self.unknowns as usize) + BLOCK;
         2.0 * self.direct() + 2.0 * vectors as f64 * self.unknowns * 8.0 + 3.0 * self.entries * 16.0
+    }
+
+    /// The bytes the results of `modes` modes take after they are found:
+    /// their vectors, displacements, strains and stresses, beside the
+    /// matrices.
+    pub fn shapes(&self, modes: usize) -> f64 {
+        let mode =
+            self.unknowns * 8.0 + self.nodes * 24.0 + self.elements * MODE_BYTES_PER_ELEMENT as f64;
+        3.0 * self.entries * 16.0 + modes as f64 * mode
     }
 }
 
@@ -124,6 +137,9 @@ mod tests {
         assert_eq!(large.solve(SolverChoice::Auto), large.iterative());
         assert!(large.direct() > large.iterative());
         assert!(large.eigen(8) > 2.0 * large.direct());
+        // Strain and stress at ten nodes: 960 bytes an element and mode, so
+        // 200 modes of a million elements take 192 GB and more.
+        assert!(large.shapes(200) > 192e9 && large.shapes(200) < 250e9);
         // Heat has one unknown a node.
         assert!(SystemEstimate::of(1_000_000.0, 1).iterative() < large.iterative() / 5.0);
         assert_eq!(SystemEstimate::of(0.0, 3).solve(SolverChoice::Auto), 0.0);

@@ -27,11 +27,24 @@
 //   cylinder's (an integration of the loop closed at its joints alone
 //   would move by 4.2e-7 relative; one along the pcurves alone happened to
 //   give the half cylinder's, the arc running along u).
-// - The half cylinder as built, every pcurve on its 3D curve: its volume
-//   as before.
+// - The side line's pcurve 1e-6 short of the top on a side face whose
+//   surface runs unevenly there (mitcad#6854): the cylinder as a line of
+//   three spans turned about the axis, which rises 1e-8 over the first 99 %
+//   of the last 1e-6 of v and the rest over the last 1 %, as a rounding's
+//   surface rushes to its last row where it ends on a face it touches. The
+//   joint's strip is the same as in the first case. Taken with a fixed number
+//   of Gauss points it came out 99 % short (4 points) and a third too large
+//   (16); taken in parts between the surface's knots it is exact. OCCT's own
+//   integration along u takes a surface of revolution's half turn in one span
+//   (a cylinder's in two), with 6 points where it is asked for 1e-9: these
+//   alone move the volume by 1.1e-9 with the point it is integrated about.
+//   This body is asked for 1e-12 (8 points, 1e-14), so that what is left is
+//   the joint's.
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
+#include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepGProp_Domain.hxx>
@@ -42,14 +55,18 @@
 #include <BRep_Tool.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Curve.hxx>
+#include <Geom_BSplineCurve.hxx>
+#include <Geom_SurfaceOfRevolution.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <NCollection_Array1.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
+#include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
@@ -66,10 +83,14 @@ constexpr double kHeight = 10.0;
 constexpr double kShift = 1e-6;
 // The tolerance of the changed edge and of its vertices.
 constexpr double kLoose = 1e-5;
+// The relative error each face's integration is asked for, and the one for a
+// side face that is a surface of revolution (see above).
+constexpr double kPrecision = 1e-9;
+constexpr double kFinePrecision = 1e-12;
 
 // The body's volume about `point` (BRepGProp_Vinert, each face to a
-// relative error of 1e-9).
-double volume_about(const TopoDS_Shape& shape, const gp_Pnt& point) {
+// relative error of `precision`).
+double volume_about(const TopoDS_Shape& shape, const gp_Pnt& point, double precision) {
   double volume = 0.0;
   for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
     const TopoDS_Face& face = TopoDS::Face(it.Current());
@@ -77,7 +98,7 @@ double volume_about(const TopoDS_Shape& shape, const gp_Pnt& point) {
     integral.SetLocation(point);
     BRepGProp_Face surface(face);
     BRepGProp_Domain domain(face);
-    integral.Perform(surface, domain, 1e-9);
+    integral.Perform(surface, domain, precision);
     volume += integral.Mass();
   }
   return volume;
@@ -154,6 +175,86 @@ bool shorten_the_side_line(const TopoDS_Shape& body) {
   return false;
 }
 
+// Gives the side face the same cylinder on a surface that runs unevenly along
+// v by its top: the line at u = 0 in three spans, turned about the axis, the
+// height equal to v up to H - kShift, 1 % of the last kShift gained over the
+// first 99 % of it and the rest over the last 1 %. The arcs' pcurves are those
+// they had (v 0 and H); the line's at u = 0 goes through the same heights, the
+// one at u = pi ends kShift short of the top, as shorten_the_side_line's.
+// Whether all four edges were found.
+bool rush_the_side_to_its_top(const TopoDS_Shape& body) {
+  const TopoDS_Face face = side_face(body);
+  if (face.IsNull()) {
+    return false;
+  }
+  std::vector<std::pair<TopoDS_Edge, occ::handle<Geom2d_Curve>>> pcurves;
+  for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(edges.Current());
+    double first = 0.0;
+    double last = 0.0;
+    const occ::handle<Geom2d_Curve> pcurve = BRep_Tool::CurveOnSurface(edge, face, first, last);
+    if (pcurve.IsNull()) {
+      return false;
+    }
+    const gp_Pnt2d start = pcurve->Value(first);
+    const gp_Pnt2d end = pcurve->Value(last);
+    if (std::abs(start.X() - end.X()) > 1.0) {
+      pcurves.emplace_back(edge, occ::down_cast<Geom2d_Curve>(pcurve->Copy()));
+      continue;
+    }
+    // A side line: from the bottom to the top, its parameter the height.
+    if (std::abs(last - first - kHeight) > 1e-9 || std::abs(start.Y()) > 1e-9) {
+      return false;
+    }
+    const bool shortened = std::abs(start.X() - test::kPi) < 1e-9;
+    const int count = shortened ? 2 : 4;
+    NCollection_Array1<gp_Pnt2d> poles(1, count);
+    NCollection_Array1<double> knots(1, count);
+    NCollection_Array1<int> mults(1, count);
+    mults.Init(1);
+    mults(1) = 2;
+    mults(count) = 2;
+    poles(1) = gp_Pnt2d(start.X(), 0.0);
+    knots(1) = first;
+    if (shortened) {
+      poles(2) = gp_Pnt2d(start.X(), kHeight - kShift);
+    } else {
+      poles(2) = gp_Pnt2d(start.X(), kHeight - kShift);
+      knots(2) = first + kHeight - kShift;
+      poles(3) = gp_Pnt2d(start.X(), kHeight - 0.01 * kShift);
+      knots(3) = first + kHeight - 0.99 * kShift;
+      poles(4) = gp_Pnt2d(start.X(), kHeight);
+    }
+    knots(count) = last;
+    pcurves.emplace_back(edge, new Geom2d_BSplineCurve(poles, knots, mults, 1));
+  }
+  if (pcurves.size() != 4) {
+    return false;
+  }
+  NCollection_Array1<gp_Pnt> poles(1, 4);
+  NCollection_Array1<double> knots(1, 4);
+  NCollection_Array1<int> mults(1, 4);
+  mults.Init(1);
+  mults(1) = 2;
+  mults(4) = 2;
+  poles(1) = gp_Pnt(kRadius, 0.0, 0.0);
+  knots(1) = 0.0;
+  poles(2) = gp_Pnt(kRadius, 0.0, kHeight - kShift);
+  knots(2) = kHeight - kShift;
+  poles(3) = gp_Pnt(kRadius, 0.0, kHeight - 0.99 * kShift);
+  knots(3) = kHeight - 0.01 * kShift;
+  poles(4) = gp_Pnt(kRadius, 0.0, kHeight);
+  knots(4) = kHeight;
+  const occ::handle<Geom_BSplineCurve> line = new Geom_BSplineCurve(poles, knots, mults, 1);
+  BRep_Builder().UpdateFace(
+      face, new Geom_SurfaceOfRevolution(line, gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0))),
+      TopLoc_Location(), BRep_Tool::Tolerance(face));
+  for (const auto& [edge, pcurve] : pcurves) {
+    replace_pcurve(edge, face, pcurve);
+  }
+  return true;
+}
+
 // Moves the side face's pcurve of its top arc kShift up along v. Whether
 // the arc was found.
 bool lift_the_top_arc(const TopoDS_Shape& body) {
@@ -185,20 +286,20 @@ bool lift_the_top_arc(const TopoDS_Shape& body) {
 
 // The volumes about the middle and about points 100 mm away from it along
 // X, Y and Z; the largest difference from the first, relative.
-double spread_about_points(const TopoDS_Shape& body, double& about_middle) {
+double spread_about_points(const TopoDS_Shape& body, double precision, double& about_middle) {
   const gp_Pnt middle(0.0, 4.0, 5.0);
-  about_middle = volume_about(body, middle);
+  about_middle = volume_about(body, middle, precision);
   double spread = 0.0;
   for (const gp_Vec& away : {gp_Vec(100.0, 0.0, 0.0), gp_Vec(0.0, 100.0, 0.0), gp_Vec(0.0, 0.0, 100.0)}) {
-    const double volume = volume_about(body, middle.Translated(away));
+    const double volume = volume_about(body, middle.Translated(away), precision);
     spread = std::max(spread, std::abs(volume - about_middle) / std::abs(about_middle));
   }
   return spread;
 }
 
-void check_one_volume(const TopoDS_Shape& body, const char* what) {
+void check_one_volume(const TopoDS_Shape& body, const char* what, double precision = kPrecision) {
   double volume = 0.0;
-  const double spread = spread_about_points(body, volume);
+  const double spread = spread_about_points(body, precision, volume);
   std::printf("  %s: volume %.9f (exact %.9f), spread about the points %.3g\n", what, volume, exact_volume(),
               spread);
   CHECK(spread <= 1e-9);
@@ -214,6 +315,14 @@ void test_joint_apart_along_v_integrated() {
   check_one_volume(body, "the side line's pcurve 1e-6 short of the top");
 }
 
+// The same joint where the surface rushes to its top: the strip exact.
+void test_joint_where_the_surface_rushes_to_its_end() {
+  const TopoDS_Shape body = half_cylinder();
+  CHECK(rush_the_side_to_its_top(body));
+  CHECK(port::valid(body));
+  check_one_volume(body, "the same on a surface that rushes to its top", kFinePrecision);
+}
+
 // The top arc's pcurve 1e-6 above its 3D curve: the ribbon between them
 // integrated.
 void test_pcurve_off_its_edge_closed_in_space() {
@@ -223,11 +332,8 @@ void test_pcurve_off_its_edge_closed_in_space() {
   check_one_volume(body, "the top arc's pcurve 1e-6 above its 3D curve");
 }
 
-// The half cylinder as built, its loops closed: its volume as before.
-void test_closed_loops_unchanged() { check_one_volume(half_cylinder(), "the half cylinder as built"); }
-
 } // namespace
 
 MITCAD_PORT_TEST("2284", test_joint_apart_along_v_integrated);
+MITCAD_PORT_TEST("2284", test_joint_where_the_surface_rushes_to_its_end);
 MITCAD_PORT_TEST("2284", test_pcurve_off_its_edge_closed_in_space);
-MITCAD_PORT_TEST("2284", test_closed_loops_unchanged);

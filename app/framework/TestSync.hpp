@@ -68,9 +68,42 @@ public:
     timer->start(milliseconds);
   }
 
+  // A wait that keeps the user's input in Qt's queue (a job's wait before
+  // its progress dialog shows, QEventLoop::ExcludeUserInputEvents) holds
+  // an InputHeld while its loop turns. The in-process test driver, whose
+  // input is sent from its timer and so is not kept back by the loop, sends
+  // no key or click of a step that waits for the model meanwhile, as a
+  // person's key waits; its "-now" steps go on (mitcad#5991: the driver's
+  // Escape stopped an animation inside an animation frame's preview job,
+  // whose panel then read the document the job computed). UI thread only.
+  class InputHeld {
+  public:
+    explicit InputHeld(bool held = true) : m_held(held) {
+      if (m_held) {
+        ++inputHeldDepth();
+      }
+    }
+    ~InputHeld() {
+      if (m_held) {
+        --inputHeldDepth();
+      }
+    }
+    InputHeld(const InputHeld&) = delete;
+    InputHeld& operator=(const InputHeld&) = delete;
+
+  private:
+    const bool m_held;
+  };
+  // Whether such a wait's loop turns now.
+  static bool inputHeld() { return inputHeldDepth() > 0; }
+
   bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result) override;
 
 private:
+  static int& inputHeldDepth() {
+    static int depth = 0;
+    return depth;
+  }
   explicit TestSync(unsigned keycode);
   // `sent`: by XSendEvent, straight to a window.
   void request(bool sent = false);

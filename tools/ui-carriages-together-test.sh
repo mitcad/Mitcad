@@ -22,8 +22,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 zip=$(find "${MITCAD_MITCAD_REPORTED:-/nonexistent}/github-575" -maxdepth 1 -name '*.zip' -type f 2> /dev/null | sort | head -1)
 if [ -z "$zip" ] || ! command -v unzip > /dev/null; then
-  echo "skip: the reported design of the private test files (MITCAD_MITCAD_REPORTED/github-575) or unzip is not here"
-  exit 0
+  echo "skipped: the reported design of the private test files (MITCAD_MITCAD_REPORTED/github-575) or unzip is not here"
+  exit 77
 fi
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"

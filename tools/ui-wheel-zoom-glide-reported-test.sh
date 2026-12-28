@@ -23,9 +23,8 @@ if [ -z "$dense" ] && [ -n "${MITCAD_MITCAD_REPORTED:-}" ]; then
   dense=$(find "$MITCAD_MITCAD_REPORTED" -maxdepth 1 -name 'github-133-*.mitcad' 2> /dev/null | sort | head -1)
 fi
 if [ -z "$dense" ] || [ ! -f "$dense" ]; then
-  echo "skip the dense design of the private test files (MITCAD_UI_DENSE_DESIGN or MITCAD_MITCAD_REPORTED)"
-  echo "PASS: UI wheel zoom glide on the reported design (skipped)"
-  exit 0
+  echo "skipped: the dense design of the private test files is not here (MITCAD_UI_DENSE_DESIGN or MITCAD_MITCAD_REPORTED)"
+  exit 77
 fi
 export MITCAD_TEST_STEP_MS=20 MITCAD_TEST_SETTLE_MS=0
 ui_start_display

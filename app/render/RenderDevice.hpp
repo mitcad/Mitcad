@@ -9,6 +9,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 namespace mitcad::render {
 
@@ -37,12 +38,15 @@ struct RenderDevice {
 
 // A GPU type the worker's build renders on (CUDA, OPTIX, HIP, METAL,
 // ONEAPI) and, when this machine lists no device of it, why: "device" (none
-// was found), "driver" (its driver's library did not load) or "kernels"
-// (the installation lacks its kernels); empty when it lists one (the
-// worker's --list-devices "gpu_types", mitcad#5527).
+// was found), "driver" (its driver's library did not load), "kernels"
+// (the installation lacks its kernels) or "unsupported" (the driver has
+// `gpus` of the type, and the build has kernels for none of them,
+// mitcad#7165); empty when it lists one (the worker's --list-devices
+// "gpu_types", mitcad#5527).
 struct RenderGpuType {
   QString type;
   QString missing;
+  QStringList gpus = {};
 };
 
 // What the worker's --list-devices tells (mitcad#50, mitcad#5527).
@@ -65,13 +69,22 @@ struct RenderDeviceList {
   // Why no GPU is listed, in words, one line without a period (the
   // Render device list's tooltip): the build's GPU types with why none of
   // each was found, or that the build renders on the CPU only, or why the
-  // devices are not known; empty when a GPU is listed.
-  QString noGpuReason() const;
+  // devices are not known; empty when a GPU is listed. `renderer`: the 3D
+  // view's OpenGL renderer (mitcad#6956), empty when not known. When it is
+  // a GPU of a maker none of the build's types is for, the reason names it
+  // and says that, not that another maker's driver is missing. A GPU of a
+  // type's maker the build has no kernels for (an older one, mitcad#7165)
+  // is named too, as the worker or `renderer` tells it.
+  QString noGpuReason(const QString& renderer = QString()) const;
   // The same as the note under the list, with what renders instead.
-  QString noGpuNote() const;
+  QString noGpuNote(const QString& renderer = QString()) const;
   // For Send Feedback's diagnostics, in English: "build GPU types CUDA
-  // (none found: driver not loaded)".
-  QString gpuTypesDiagnostics() const;
+  // (none found: driver not loaded)", "… CUDA (not for this computer's GPU,
+  // Radeon …)", "… HIP (no kernels for this computer's GPU, Radeon …)".
+  QString gpuTypesDiagnostics(const QString& renderer = QString()) const;
+  // Whether the build has GPU types and none is for the maker of the GPU
+  // `renderer` names.
+  bool rendersOnOthersOnly(const QString& renderer) const;
   // The setting with the listed device it renders on, in English: "auto
   // (CPU: <name>)", "cpu (CPU: <name>)", "<id> (<the GPU's label>)", or
   // "<id> (not listed)".

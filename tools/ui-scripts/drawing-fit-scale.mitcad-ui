@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MIT
+# A view's Fit the Sheet (mitcad#6948, GitHub mitcad/Mitcad#1973) on
+# drawing-fit-scale.json: a block 100 mm wide in a front view at 1:10 on a
+# sheet 400 x 50 mm whose title block leaves no room above it.
+#   1. The view's panel, Scale: Fit the Sheet gives 1:1, the largest
+#      standard scale at which the block's 40 mm fit on the 50 mm sheet,
+#      not 1:1000, and the message band says that the view does not fit
+#      beside the title block.
+#   2. A ratio chosen after it, 1:2, is taken as it is, with no warning.
+# Run by tools/ui-drawing-fit-scale-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+
+# 1. Fit the Sheet in the view's panel.
+mark
+click-logged '^Drawing view 1 at '
+wait-log '^Drawing view 1 selected$'
+wait-log '^Drawing view 1 scale: 1:10 '
+wait-idle
+mark
+qt-choice drawingViewScale 'Fit the Sheet'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"scale":"fit")'
+wait-log '^Drawing view 1 scale: 1:1 '
+wait-log '^Message band: warning [Aa]t 1:1 the views do not fit on the sheet'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. A chosen ratio.
+mark
+qt-choice drawingViewScale '1:2'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"scale":"1:2")'
+wait-log '^Drawing view 1 scale: 1:2 '
+wait-idle
+expect-no-log '^Drawing view fit: '
+expect-no-log '^Drawing command refused'

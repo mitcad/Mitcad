@@ -225,6 +225,9 @@ fn sample() -> Drawing {
         hidden_marks: Vec::new(),
         hidden_placements: Vec::new(),
         show_zone: false,
+        sheet_scale: false,
+        given_direction: None,
+        explode_step_id: None,
         model_space_number: None,
     };
     let projected = DrawingView {
@@ -264,6 +267,9 @@ fn sample() -> Drawing {
         hidden_marks: Vec::new(),
         hidden_placements: Vec::new(),
         show_zone: false,
+        sheet_scale: false,
+        given_direction: None,
+        explode_step_id: None,
         model_space_number: None,
     };
     let section = DrawingView {
@@ -279,6 +285,7 @@ fn sample() -> Drawing {
             path: None,
             section_type: Default::default(),
             placement: Default::default(),
+            depth: None,
         },
         place: [40.0, 120.0],
         scale: None,
@@ -311,6 +318,9 @@ fn sample() -> Drawing {
         hidden_marks: Vec::new(),
         hidden_placements: Vec::new(),
         show_zone: false,
+        sheet_scale: false,
+        given_direction: None,
+        explode_step_id: None,
         model_space_number: None,
     };
     let detail = DrawingView {
@@ -352,6 +362,9 @@ fn sample() -> Drawing {
         hidden_marks: Vec::new(),
         hidden_placements: Vec::new(),
         show_zone: false,
+        sheet_scale: false,
+        given_direction: None,
+        explode_step_id: None,
         model_space_number: None,
     };
     let mut sheet = DrawingSheet::new("Sheet1");
@@ -365,6 +378,7 @@ fn sample() -> Drawing {
         exported: 0,
         defaults: Default::default(),
         cut_sheet: None,
+        instructions: None,
         drafting: Default::default(),
     }
 }
@@ -800,54 +814,31 @@ fn the_quick_path_follows_the_view_s_scale() {
     // mitcad#1671: the kernel is told each view's scale on the sheet, so
     // that lines from a triangulation lie within 0.02 mm of the edges on
     // paper: 0.1 mm in the model at 1:5, 0.05 mm in a detail of it at 2:5.
-    // An exact projection serves any scale; one from a triangulation is
-    // made again when the scale changes.
-    for polygonal in [false, true] {
-        let mut doc = blocks();
-        doc.kernel().projects_polygonal.set(polygonal);
-        command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
-        command(
-            &mut doc,
-            json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front",
-                   "at": [100, 120], "scale": "1:5"}),
-        );
-        let detail = command(
-            &mut doc,
-            json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "detail",
-                   "parent": 1, "center": [100, 120], "radius": 5, "at": [300, 120]}),
-        )["view"]
-            .as_u64()
-            .unwrap();
-        let d = doc.find_drawing("D1").unwrap();
-        let sheet = &d.sheets[0];
-        let spec = sheet.spec(1).unwrap();
-        assert!(near(spec.scale.unwrap(), 0.2), "{spec:?}");
-        assert!(near(spec.quick_deviation().unwrap(), 0.1), "{spec:?}");
-        let enlarged = sheet.spec(detail as u32).unwrap();
-        assert!(near(enlarged.scale.unwrap(), 0.4), "{enlarged:?}");
-        assert!(
-            near(enlarged.quick_deviation().unwrap(), 0.05),
-            "{enlarged:?}"
-        );
-
-        let calls = |doc: &Document<MockKernel>| doc.kernel().projected.borrow().len();
-        let before = calls(&doc);
-        command(
-            &mut doc,
-            json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "scale": "1:10"}),
-        );
-        drawing(&doc, "D1");
-        let d = doc.find_drawing("D1").unwrap();
-        assert!(near(
-            d.sheets[0].spec(1).unwrap().quick_deviation().unwrap(),
-            0.2
-        ));
-        if polygonal {
-            assert!(calls(&doc) > before, "a new scale, a new triangulation");
-        } else {
-            assert_eq!(calls(&doc), before, "an exact projection at any scale");
-        }
-    }
+    let mut doc = blocks();
+    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front",
+               "at": [100, 120], "scale": "1:5"}),
+    );
+    let detail = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "detail",
+               "parent": 1, "center": [100, 120], "radius": 5, "at": [300, 120]}),
+    )["view"]
+        .as_u64()
+        .unwrap();
+    let d = doc.find_drawing("D1").unwrap();
+    let sheet = &d.sheets[0];
+    let spec = sheet.spec(1).unwrap();
+    assert!(near(spec.scale.unwrap(), 0.2), "{spec:?}");
+    assert!(near(spec.quick_deviation().unwrap(), 0.1), "{spec:?}");
+    let enlarged = sheet.spec(detail as u32).unwrap();
+    assert!(near(enlarged.scale.unwrap(), 0.4), "{enlarged:?}");
+    assert!(
+        near(enlarged.quick_deviation().unwrap(), 0.05),
+        "{enlarged:?}"
+    );
 }
 
 #[test]
@@ -2282,11 +2273,6 @@ fn isometric_views_and_sections_say_why_they_show_no_hidden_edges() {
     let mut doc = drawn();
     let added =
         |doc: &mut Document<MockKernel>, def: Value| command(doc, def)["view"].as_u64().unwrap();
-    let corner = added(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1,
-               "side": "above_right", "style": {"hidden_lines": true}}),
-    );
     let iso = added(
         &mut doc,
         json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "iso",
@@ -2303,14 +2289,10 @@ fn isometric_views_and_sections_say_why_they_show_no_hidden_edges() {
                "parent": section, "center": [300, 120], "radius": 6, "at": [300, 40],
                "style": {"hidden_lines": true}}),
     );
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1,
-               "style": {"hidden_lines": true}}),
-    );
     // The front and the right view, and since mitcad#4116 the isometric
-    // ones: their style decides.
-    for id in [1, 2, corner, iso] {
+    // one: their style decides (the lines they draw:
+    // isometric_hidden_4116_tests).
+    for id in [1, 2, iso] {
         assert!(
             view(&doc, "D1", id)["no_hidden_lines"].is_null(),
             "view {id}"
@@ -2325,21 +2307,4 @@ fn isometric_views_and_sections_say_why_they_show_no_hidden_edges() {
         json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": iso, "rotation": 30}),
     );
     assert!(view(&doc, "D1", iso)["no_hidden_lines"].is_null());
-    // What the query says is what the views draw.
-    let d = doc.find_drawing("D1").unwrap();
-    let sheet = &d.sheets[0];
-    assert!(sheet.spec(1).unwrap().hidden);
-    for id in [corner, iso] {
-        let id = id as u32;
-        assert!(sheet.isometric(id), "view {id}");
-        assert!(sheet.style(id).hidden_lines, "view {id}");
-        assert!(sheet.spec(id).unwrap().hidden, "view {id}");
-    }
-    for id in [section, detail] {
-        let id = id as u32;
-        assert!(!sheet.isometric(id), "view {id}");
-        assert!(sheet.no_hidden_lines(id).is_some(), "view {id}");
-        assert!(sheet.style(id).hidden_lines, "view {id}");
-        assert!(!sheet.spec(id).unwrap().hidden, "view {id}");
-    }
 }

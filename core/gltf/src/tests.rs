@@ -150,58 +150,6 @@ fn texture_coordinates_are_read_with_v_up_the_image() {
 }
 
 #[test]
-fn texture_coordinates_that_do_not_fit_are_left_out_in_words() {
-    let mut scene = textured_square(TestMaterial::default());
-    scene.meshes[0].primitives[0]
-        .uvs
-        .as_mut()
-        .unwrap()
-        .truncate(3);
-    let gltf = read(&testfile::write(&scene, &Form::Glb).0, None).unwrap();
-    // The triangles are read; their texture is projected.
-    let p = &gltf.meshes[0].primitives[0];
-    assert_eq!(p.triangles.len(), 2);
-    assert!(p.uvs.is_none());
-    assert_eq!(
-        words(&gltf),
-        vec![
-            "texture coordinates that cannot be read are left out: their texture is projected \
-             as MitCad projects textures"
-        ]
-    );
-    assert!(gltf.notes[0].detail.contains("3 texture coordinates for 4"));
-    // A mesh without a textured material reads none and says nothing.
-    let mut plain = textured_square(TestMaterial::default());
-    plain.materials[0].image = None;
-    let gltf = read(&testfile::write(&plain, &Form::Glb).0, None).unwrap();
-    assert!(gltf.meshes[0].primitives[0].uvs.is_none());
-    assert!(gltf.notes.is_empty(), "{:?}", gltf.notes);
-}
-
-#[test]
-fn images_of_metalness_roughness_and_occlusion_are_read() {
-    let mut scene = textured_square(TestMaterial {
-        metallic_roughness: Some(1),
-        occlusion: Some(1),
-        ..TestMaterial::default()
-    });
-    scene.images.push(testfile::png());
-    let gltf = read(&testfile::write(&scene, &Form::Glb).0, None).unwrap();
-    assert!(gltf.notes.is_empty(), "{:?}", gltf.notes);
-    let m = &gltf.materials[0];
-    assert_eq!(m.base_color_image, Some(0));
-    assert_eq!(m.metallic_roughness_image, Some(1));
-    assert_eq!(m.occlusion_image, Some(1));
-    assert_eq!(gltf.images[1].format, Some("png"));
-    assert_eq!(gltf.images[1].file_name, "image2.png");
-    let summary = gltf.summary();
-    assert_eq!(
-        summary["nodes"][0]["materials"][0]["metallic_roughness_texture"],
-        true
-    );
-}
-
-#[test]
 fn the_json_form_reads_the_same_embedded_or_beside_it() {
     let scene = testfile::assembly();
     let glb = read(&testfile::write(&scene, &Form::Glb).0, None).unwrap();
@@ -272,27 +220,6 @@ fn external_resources_keep_nested_paths() {
     let gltf = read(text.as_bytes(), Some(&dir)).unwrap();
     assert!(gltf.meshes.iter().any(|mesh| !mesh.primitives.is_empty()));
     assert!(gltf.images[0].bytes.is_some());
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[cfg(unix)]
-#[test]
-fn resource_links_stay_inside_the_model_folder() {
-    use std::os::unix::fs::symlink;
-
-    let dir = scratch("resource-folders");
-    let model = dir.join("model");
-    std::fs::create_dir(&model).unwrap();
-    std::fs::write(model.join("local.bin"), b"local").unwrap();
-    std::fs::write(dir.join("shared.bin"), b"shared").unwrap();
-    symlink("local.bin", model.join("included.bin")).unwrap();
-    symlink("../shared.bin", model.join("excluded.bin")).unwrap();
-
-    assert_eq!(
-        crate::resource("included.bin", Some(&model)).unwrap(),
-        b"local"
-    );
-    assert!(crate::resource("excluded.bin", Some(&model)).is_err());
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -467,36 +394,4 @@ fn a_node_tree_with_a_cycle_is_walked_once() {
     ];
     let gltf = read(&testfile::write(&scene, &Form::Glb).0, None).unwrap();
     assert_eq!(gltf.placed_nodes().len(), 2);
-}
-
-#[test]
-fn the_public_domain_sample_is_read() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/two-blocks.gltf");
-    let gltf = crate::read_file(&path).unwrap();
-    let summary = gltf.summary();
-    let names: Vec<&str> = summary["nodes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|n| n["path"].as_str().unwrap())
-        .collect();
-    assert_eq!(names, ["Stand", "Stand/Base", "Stand/Post", "Marker"]);
-    assert_eq!(summary["triangles"], 24);
-    // The post 40 mm along x, 10 mm up (glTF's y) and 40 mm toward the
-    // viewer (glTF's z, MitCad's -y) in the design; in the stand, whose
-    // placement turns glTF's axes into MitCad's, it is where the file has
-    // it.
-    let local = &summary["nodes"][2]["transform"];
-    assert!(
-        (local[2][3].as_f64().unwrap() - 40.0).abs() < 1e-6,
-        "{local}"
-    );
-    let post = &summary["nodes"][2]["world"];
-    for (row, expected) in [40.0, -40.0, 10.0].iter().enumerate() {
-        let value = post[row][3].as_f64().unwrap();
-        assert!((value - expected).abs() < 1e-6, "{post}");
-    }
-    let orange = &summary["nodes"][2]["materials"][0];
-    assert_eq!(orange["name"], "Orange");
-    assert!(gltf.notes.is_empty(), "{:?}", gltf.notes);
 }

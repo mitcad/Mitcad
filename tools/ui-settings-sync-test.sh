@@ -64,6 +64,9 @@ export MITCAD_CLOUD_SHOTS=$SHOTS
 export MITCAD_TEST_PREFERENCES_DONE=Escape
 
 ui_start_display
+# A stored setting of this computer, the toolbar's labels: its new profile
+# sends it.
+ui_icons_only
 run_steps settings-sync.mitcad-ui 'the settings sync steps'
 
 curl -s -X POST "$SERVICE/fake/sync" > "$WORK/profiles.json"
@@ -76,12 +79,11 @@ echo "ok   no token in the log"
 ui_guard_check 'the settings sync steps'
 stop_server
 
-# Another computer: no stored setting (in the default layout, as the Docked
-# one of the tests stores its toolbar labels), the profile's values taken.
+# Another computer: no stored setting, the profile's values taken.
 start_server sync-second
 mkdir -p "$UI_CONFIG/second" "$UI_DATA/second" "$UI_CACHE/second"
 export XDG_CONFIG_HOME=$UI_CONFIG/second XDG_DATA_HOME=$UI_DATA/second XDG_CACHE_HOME=$UI_CACHE/second
-UI_DEFAULT_CHROME=1 run_steps settings-sync-second.mitcad-ui 'the steps of a computer that takes a profile'
+run_steps settings-sync-second.mitcad-ui 'the steps of a computer that takes a profile'
 curl -s -X POST "$SERVICE/fake/sync" > "$WORK/profiles-second.json"
 grep -qE '"autosave/minutes":10[,}]' "$WORK/profiles-second.json" || ui_fail 'the profile lost its autosave interval'
 echo "ok   the profile keeps its values"

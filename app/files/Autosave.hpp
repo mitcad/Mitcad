@@ -20,6 +20,15 @@ namespace mitcad {
 struct GeneralSettings;
 class RecoveryFiles;
 
+// What a design's file holds, as a window knows it: `digest` (fileDigest)
+// for its comparisons, `sha256` (hex digits) by which MitCad Cloud knows a
+// version (mitcad#7035). Both empty: no file, or not known.
+struct FileContent {
+  QString digest;
+  QString sha256;
+};
+FileContent fileContentOf(QByteArrayView data);
+
 // Autosave (P8): a modified document is written now and then to the
 // recovery folder (recoveryDirectory(): the user's local application data,
 // never a project's folder, so nothing of it reaches a project's version
@@ -38,6 +47,8 @@ class RecoveryFiles;
 //   "application", "application_version", "document" (the window's name for
 //   it), "path" (the file it was opened from or saved to, or empty),
 //   "base_digest" (that file's content as opened or saved, or empty),
+//   "base_sha256" (the same content's SHA-256, or empty; none before
+//   mitcad#7035),
 //   "saved_at" (UTC, ISO 8601), "revision" (the model's), "project" (the
 //   design file's name; the key keeps its old name), "size" and "digest"
 //   (the design file's)}.
@@ -136,16 +147,16 @@ public:
   // The window has another document (New, Open, Close, an import): what was
   // written of the one before goes.
   void replaced();
-  // The document is as on disk now (opened or saved; `digest` is
-  // fileDigest of the file's content): what was written of it goes.
-  void saved(const QString& digest);
+  // The document is as on disk now (opened or saved; `content` is what the
+  // file holds): what was written of it goes.
+  void saved(const FileContent& content);
   // Writes the document at the next chance, if it is modified (an imported
   // design that is saved nowhere yet).
   void saveSoon();
   // The window's new document was recovered from the files of an earlier
-  // session (P8c), whose lock `lock` holds; `baseDigest` is that session's
-  // digest of the document's file. Call after replaced().
-  void recovered(const QString& baseDigest, const QString& session, std::unique_ptr<QLockFile> lock);
+  // session (P8c), whose lock `lock` holds; `base` is what that session knew
+  // of the document's file. Call after replaced().
+  void recovered(const FileContent& base, const QString& session, std::unique_ptr<QLockFile> lock);
 
   // The user's session ends (mitcad#5442, framework/SessionEnd.hpp): the
   // document is written now, on this thread, in the recovery folder's
@@ -169,7 +180,10 @@ public:
 
   // The digest of the document's file as opened or last saved; kept with
   // autosave off too, as Save compares the file with it (mitcad#5170).
-  QString baseDigest() const { return m_baseDigest; }
+  QString baseDigest() const { return m_base.digest; }
+  // The SHA-256 of the same content: what a save over a missing file tells
+  // MitCad Cloud it started from (mitcad#7035).
+  QString baseSha256() const { return m_base.sha256; }
   QString directory() const { return m_directory; }
   QString session() const { return m_session; }
 
@@ -201,7 +215,7 @@ private:
   QThreadPool m_pool;
   bool m_applied = false; // settings were applied once
   bool m_enabled = false;
-  QString m_baseDigest;
+  FileContent m_base;
   bool m_writing = false;
   // The session ended (writeNow's keep): the files stay for recovery.
   bool m_keep = false;

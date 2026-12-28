@@ -109,9 +109,8 @@ for (Shell with one thickness) give no face an offset of its own.
   saying so, painting both faces and the point and suggesting to remove
   such faces too. The reporter's own design (MitCad Cloud report #1368,
   under `MITCAD_MITCAD_REPORTED` in cloud-1368/; its three archives hold
-  the same design) is run by cli.shell_full_round_ends_reported: all four
-  ends open, Sharp and Rounded, previewed and committed, the wall checked
-  by sections; one, two beside each other, two opposite and three ends
+  the same design) builds: all four ends open, Sharp and Rounded; one, two
+  beside each other, two opposite and three ends
   open build with Sharp and with Rounded (checked by volume and
   sections).
 - Why a kept end failed before port patches 3740 and 5510 (OCCT lab case

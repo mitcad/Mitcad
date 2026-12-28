@@ -1,0 +1,49 @@
+{
+  "format": "solidcraft/102",
+  "name": "Numbers in inches",
+  "units": "in",
+  "params": [
+    {"name": "w", "expr": "4 in", "unit": "in"},
+    {"name": "n", "expr": "3", "unit": ""}
+  ],
+  "sheet": {
+    "rules": [{"name": "Plate", "units": "in", "thickness": "w / 40", "k_factor": "0.5", "bend_radius": "Thickness + 0.1"}],
+    "active": "Plate"
+  },
+  "features": [
+    {
+      "id": 1, "name": "Outline", "type": "sketch",
+      "plane": {"type": "origin", "name": "XY"},
+      "sketch": {
+        "points": [
+          {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "p1", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "p2", "pos": [76.2, 0.0], "fixed": true},
+          {"id": "p3", "pos": [76.2, 50.8], "fixed": true},
+          {"id": "p4", "pos": [0.0, 50.8], "fixed": true}
+        ],
+        "curves": [
+          {"id": "l1", "type": "line", "a": 1, "b": 2},
+          {"id": "l2", "type": "line", "a": 2, "b": 3},
+          {"id": "l3", "type": "line", "a": 3, "b": 4},
+          {"id": "l4", "type": "line", "a": 4, "b": 1}
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": 2, "name": "Base", "type": "sheet_base", "body_names": ["Tray"],
+      "sketch": 1, "profiles": {"type": "all"}
+    },
+    {
+      "id": 3, "name": "Flange1", "type": "sheet_flange", "param_names": ["d1", "d2"],
+      "edges": [[38.1, 0.0, 2.54]], "height": "w - 3", "angle": "90 deg", "position": "inside"
+    },
+    {
+      "id": 4, "name": "Block", "type": "box", "param_names": ["d3", "d4", "d5"],
+      "corner": ["w + 1", "0", "0"], "length": "w - 1", "width": "0.5 * (w - 2) * (n - 1)", "height": "5",
+      "operation": "new_body", "body_names": ["Block"]
+    }
+  ],
+  "next_id": 5
+}

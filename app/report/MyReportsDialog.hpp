@@ -8,6 +8,14 @@
 // about) has a box to answer them (feedback_answer). Reports that wait to be sent are counted
 // with Send Now. Not signed in: Sign In….
 //
+// Files for a report already sent (mitcad#7096): where the service takes
+// them (its policy's `issue_files`), every report that takes answers has the
+// box with Add Files… beside Send Answer, also when the team has not written
+// yet. The files show as chips, always private; Send Answer then sends them
+// with the text, which may be empty (feedback_add_files), with progress and
+// Cancel. What was not sent stays in the dialog, per report, and sent again
+// the upload goes on from where it stopped.
+//
 // The app as an identity (mitcad-cloud#36): the account's new notices (the
 // team's replies, status changes) are listed above the reports, their rows
 // in bold, and marked read; without an account, Open in MitCad Cloud opens
@@ -16,11 +24,15 @@
 //
 // Logs for the UI tests: "My reports: shown, …", "My reports row: <title>;
 // <status>; <who sees it>; <n> replies", "My reports row <title> at x,y",
-// "My reports detail: <title>; …", "My reports notices: <n> new: …".
+// "My reports detail: <title>; …", "My reports notices: <n> new: …", "My
+// reports: the service takes files", "My reports files: <n>", "My reports
+// files sending: <n> files, <n> bytes", "My reports files sent", "My reports
+// files not sent: <class>" (kinds, counts and sizes, never a name).
 
 #include <functional>
 
 #include <QDialog>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
@@ -29,9 +41,14 @@
 
 class QLabel;
 class QPlainTextEdit;
+class QProgressBar;
 class QPushButton;
 class QTextBrowser;
 class QTreeWidget;
+
+namespace mitcad {
+class RemoteTask;
+}
 
 namespace mitcad::report {
 
@@ -44,6 +61,12 @@ public:
     QString account;
     // A MitCad Cloud command (the service added); `done` on the UI thread.
     std::function<void(const QJsonObject& command, std::function<void(const QJsonObject& answer)> done)> run;
+    // The same for feedback_add_files, with the folder that keeps how far
+    // it got: its progress and Cancel are the task's, which outlives the
+    // dialog. None: files are not offered.
+    std::function<RemoteTask*(const QJsonObject& command, std::function<void(const QJsonObject& answer)> done)> start;
+    // A short message in the window's status bar.
+    std::function<void(const QString&)> hint;
     // File › MitCad Cloud › Sign In….
     std::function<void()> signIn;
     // The reports waiting in the outbox, and sending them now.
@@ -75,6 +98,15 @@ private:
   void showDetail(const QJsonObject& report);
   void logRows() const;
   void sendAnswer();
+  // Files added to the shown report (mitcad#7096).
+  void loadPolicy();
+  void showAnswerRow();
+  void pickFiles();
+  void showFiles();
+  void updateSend();
+  void sendFiles();
+  void filesAnswered(const QString& report, const QJsonObject& answer);
+  void setSending(bool sending);
   // The account's unread notices: listed, their rows marked, then read.
   void loadNotices();
   void showNotices(const QJsonObject& answer);
@@ -94,10 +126,28 @@ private:
   QWidget* m_answerRow = nullptr;
   QPlainTextEdit* m_answer = nullptr;
   QPushButton* m_sendAnswer = nullptr;
+  QPushButton* m_addFiles = nullptr;
+  QWidget* m_filesBox = nullptr;
+  QLabel* m_filesNote = nullptr;
+  QWidget* m_sendingRow = nullptr;
+  QLabel* m_sendingText = nullptr;
+  QProgressBar* m_sendingBar = nullptr;
+  QPushButton* m_cancelSending = nullptr;
+  QJsonObject m_policy; // the feedback policy; empty until it is read
+  // What was written for a report and not sent, by its issue.
+  struct Draft {
+    QString text;
+    QStringList files;
+  };
+  QHash<QString, Draft> m_drafts;
+  QStringList m_files; // the shown report's
+  bool m_sending = false;
+  bool m_teamReplied = false; // to the shown report
   QJsonArray m_reports;
   QString m_shown;      // the report whose replies are shown
   QString m_shownIssue; // its issue
   QString m_shownTitle;
+  QString m_shownStatus;
   QStringList m_newPages; // the pages of reports with new notices
 };
 

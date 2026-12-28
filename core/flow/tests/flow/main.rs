@@ -4,12 +4,14 @@
 //! (`benchmarks.rs`); the crate's README lists them all.
 
 mod benchmarks;
+mod cancel;
 mod cavity;
 mod coarse;
 mod common;
 mod cooling;
 mod cylinder;
 mod exact;
+mod forces;
 mod gpu_backend;
 mod heat;
 mod heat_benchmarks;

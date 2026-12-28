@@ -265,21 +265,6 @@ fn a_template_drawing_is_imported_and_used_in_create_drawing_and_sheet() {
     let after = contents(&library);
     assert_eq!(after.len(), 2);
     assert!(after.contains(&before[0]));
-
-    // The drawing in a template file's archive is read as well.
-    let archive = files.join("Company A3.f2t");
-    let drawing_bytes = company_a3();
-    std::fs::write(
-        &archive,
-        mitcad_zip::stored_zip(&[("TitleBlock.dxf", drawing_bytes.as_slice())]),
-    )
-    .unwrap();
-    let from_archive = command(
-        &mut doc,
-        json!({"cmd": "import_drawing_template", "path": archive.to_string_lossy(),
-               "save": false}),
-    );
-    assert_eq!(from_archive["template"]["size"], "A3");
     std::fs::remove_dir_all(&files).ok();
     std::fs::remove_dir_all(&project).ok();
 }

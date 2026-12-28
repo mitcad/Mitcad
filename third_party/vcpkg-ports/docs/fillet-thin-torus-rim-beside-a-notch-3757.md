@@ -115,7 +115,5 @@ traced there, not solved.)
   same with the notch 1e-5 and 2e-5 clear of the seam (failing, as traced
   above). The before/after proof is in
   [opencascade-patch-tests.md](opencascade-patch-tests.md#3757).
-- `cli.chamfer_thin_torus_rims_and_notch_beside_the_seam`: the stress
-  corpus' S2546 with MitCad's commands, ok, the lab's volume (1217.02002)
-  within 1e-5. The rounded items (S1100, S6242, S7982) are the tori beside
+- The rounded items (S1100, S6242, S7982) are the tori beside
   the seam, which still fail: no MitCad test for them.

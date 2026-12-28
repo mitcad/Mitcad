@@ -1144,7 +1144,8 @@ void ChatPanel::send(const QString& text, bool withPictures) {
           tr("%1 takes no pictures: the %n attached picture(s) would not reach it.", nullptr, int(m_pictures.size()))
               .arg(m_chat.agent()->name()));
       m_picturesWarning->show();
-      qInfo().noquote() << QStringLiteral("Chat: pictures warning: %1").arg(m_picturesWarningText->text());
+      qInfo().noquote() << QStringLiteral("Chat: pictures warning: %1")
+                               .arg(logname::text(m_picturesWarningText->text()));
       revealInScrollingPanel(this, m_picturesWarning);
       updateState();
       return;
@@ -1289,7 +1290,7 @@ void ChatPanel::addPictureFile(const QString& path) {
                     {QStringLiteral("limit"), double(most)}},
         false);
     qInfo().noquote() << QStringLiteral("Chat picture refused: %1: %2")
-                             .arg(logname::file(QFileInfo(path).fileName()), problem);
+                             .arg(logname::file(QFileInfo(path).fileName()), logname::text(problem));
     setPictureNote(tr("Could not attach the picture. %1").arg(problem), true);
     return;
   }
@@ -1427,7 +1428,8 @@ void ChatPanel::addPdfPages(const QString& name, const QByteArray& bytes) {
 }
 
 void ChatPanel::refuseReference(const QString& name, const QString& problem) {
-  qInfo().noquote() << QStringLiteral("Chat reference refused: %1: %2").arg(logname::file(name), problem);
+  qInfo().noquote() << QStringLiteral("Chat reference refused: %1: %2")
+                           .arg(logname::file(name), logname::text(problem));
   setPictureNote(tr("Could not attach the file. %1").arg(problem), true);
 }
 
@@ -1441,7 +1443,8 @@ bool ChatPanel::addPicture(const QString& name, const QByteArray& bytes) {
   const QString problem = bytes.isEmpty() ? ChatController::pictureProblem(QJsonObject(), false)
                                           : ChatController::checkPictures(&pictures, false, &read);
   if (!problem.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Chat picture refused: %1: %2").arg(logname::file(name), problem);
+    qInfo().noquote() << QStringLiteral("Chat picture refused: %1: %2")
+                             .arg(logname::file(name), logname::text(problem));
     setPictureNote(tr("Could not attach the picture. %1").arg(problem), true);
     return false;
   }

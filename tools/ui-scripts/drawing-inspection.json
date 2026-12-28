@@ -1,0 +1,20 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-inspection.mitcad-ui (mitcad#6963): a 40 x 30 x 12.5 block (F2.b0) and Drawing1 (D1) with two A3 sheets. Sheet1: the front view at 1:1 (the block 80,113.75 to 120,126.25 on the sheet) with its height 12.5 ±0.05 (annotation 1) and its width 40 H7 (2). Sheet2: another front view (180,143.75 to 220,156.25) with its width without a tolerance (3), and a text (4). The model's own annotation Height, between the block's top and bottom, is drawn on Sheet2's view by its Model Annotations (mitcad#7123); it is no annotation of the drawing's."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 12.5}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_annotation", "name": "Height", "kind": "offset",
+    "a": {"body": "F2.b0", "face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"},
+    "b": {"body": "F2.b0", "face": "F2:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"},
+    "view": {"direction": [0, 1, 0], "up": [0, 0, 1]}},
+  {"cmd": "add_drawing", "size": "A3", "template": "iso"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [100, 120], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear", "along": "vertical", "picks": [[100, 113.75], [100, 126.25]], "at": [140, 120], "tolerance": {"type": "symmetric", "value": 0.05}},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear", "along": "horizontal", "picks": [[80, 120], [120, 120]], "at": [100, 90], "tolerance": {"type": "fit", "code": "H7"}},
+  {"cmd": "add_drawing_sheet", "drawing": "D1", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "sheet": 1, "type": "base", "direction": "front", "at": [200, 150], "scale": "1:1", "model_annotations": true},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2, "type": "linear", "along": "horizontal", "picks": [[180, 150], [220, 150]], "at": [200, 180]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 1, "type": "text", "at": [60, 220], "text": "BREAK SHARP EDGES"}
+]

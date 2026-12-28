@@ -243,3 +243,28 @@ fn a_pipe_follows_a_moved_curve_after_a_warm_open() {
     assert!(opened.stats().evaluated.contains(&pipe));
     ok(&opened, pipe);
 }
+
+/// A Rebuild Surface is not computed again at an open, and its panel, opened
+/// after a warm open, still tells the control points (mitcad#6976).
+#[test]
+fn a_rebuilt_surface_keeps_its_readout_after_a_warm_open() {
+    let folder = Folder::new();
+    let mut b = mitcad_model::test_support::block();
+    add(
+        &mut b.doc,
+        json!({"type": "extrude", "profiles": [{"sketch": b.sketch, "region": b.region}],
+               "extent": {"type": "distance", "distance": 10}, "operation": "new_body",
+               "surface": true}),
+    );
+    let rebuild = json!({"type": "rebuild_surface", "body": "F3.b0", "tolerance": 0.02});
+    let uid = add(&mut b.doc, rebuild.clone());
+
+    let json = saved(&mut b.doc, &folder);
+    let mut opened = open(&json, Some(folder.store()));
+    assert!(restored(&opened, uid));
+    let edit = json!({"cmd": "edit_feature", "uid": uid, "def": rebuild});
+    let report: Value = serde_json::from_str(&opened.preview(&edit.to_string()).unwrap()).unwrap();
+    let faces = report["rebuilt_faces"].as_array().unwrap();
+    assert_eq!(faces.len(), 4, "{report}");
+    assert_eq!(faces[0]["before"], json!([77, 6]));
+}

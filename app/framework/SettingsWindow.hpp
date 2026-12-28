@@ -21,6 +21,7 @@ namespace mitcad {
 
 class PaneButton;
 class PreferencesPageScroll;
+class SettingsFullScreen;
 
 // The macOS Settings window: a row of buttons with an icon and a name at the
 // top, one for each pane, and below it the chosen pane. The window is as
@@ -36,6 +37,13 @@ class SettingsWindow : public QWidget {
 public:
   enum class Selector { IconRow, PageList };
   explicit SettingsWindow(QWidget* parent, Selector selector = Selector::IconRow);
+  ~SettingsWindow() override;
+
+  // Asked for again while it is open: called before it is shown and raised,
+  // so that it comes to its design in full screen (mitcad#7289,
+  // SettingsFullScreen).
+  void beforeShowAgain();
+  void setVisible(bool visible) override;
 
   // Adds a pane under a button; the window owns the page. With the page
   // list, the icon is the pane's row's (mitcad#5812).
@@ -78,6 +86,7 @@ private:
   // The panes' scroll areas limited to what setMostHeight leaves them.
   void fitPanes();
 
+  SettingsFullScreen* m_fullScreen;
   QWidget* m_header = nullptr;
   QListWidget* m_list = nullptr;
   QVBoxLayout* m_listColumn = nullptr;

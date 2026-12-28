@@ -355,14 +355,20 @@ fn the_document_keeps_a_propeller_study() {
     assert!(doc.simulation_check(&name).unwrap().is_empty());
     let why = doc.simulation_blade(&name).unwrap_err().to_string();
     assert!(why.contains("pick the axis"), "{why}");
-    let Ok(PreparedPropeller::Job(job)) = doc.prepare_propeller_solve(&name, None) else {
-        panic!("a job");
+    // The bodies are read in the job (mitcad#6426), refused as here.
+    doc.kernel().mesh_tolerances.borrow_mut().clear();
+    let prepare = || match doc.prepare_propeller_solve(&name, None) {
+        Ok(PreparedPropeller::Job(job)) => job,
+        _ => panic!("a job"),
     };
+    assert_eq!(prepare().run().unwrap_err(), why);
+    let job = prepare();
+    assert!(doc.kernel().mesh_tolerances.borrow().is_empty());
     assert_eq!(job.progress(), None);
     job.cancel();
     assert_eq!(
         job.run().unwrap_err(),
-        "Propeller1: the analysis was cancelled"
+        "Propeller1: the analysis was canceled"
     );
     assert!(doc.propeller_results(&name).is_none());
     // The finite element solve is not for it.
@@ -394,6 +400,17 @@ fn the_document_keeps_a_propeller_study() {
     strength.loads = vec![air("Propeller1")];
     doc.add_simulation_study(strength).unwrap();
     let key = doc.simulation_key("Hold").unwrap();
+    // Under another name it is the same propeller, and so is the load
+    // (mitcad#7419).
+    let mut renamed = doc.simulation_study(&name).unwrap().clone();
+    renamed.name = "Cruise".to_owned();
+    doc.edit_simulation_study(&name, renamed).unwrap();
+    let mut hold = doc.simulation_study("Hold").unwrap().clone();
+    hold.loads = vec![air("Cruise")];
+    doc.edit_simulation_study("Hold", hold).unwrap();
+    assert_eq!(doc.simulation_key("Hold").unwrap(), key);
+    doc.undo().unwrap();
+    doc.undo().unwrap();
     let mut faster = doc.simulation_study(&name).unwrap().clone();
     faster.propeller.rotation_speed = 7000.0;
     doc.edit_simulation_study(&name, faster).unwrap();

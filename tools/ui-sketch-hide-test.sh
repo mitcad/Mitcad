@@ -66,6 +66,37 @@ EOF
 # since_mark "text": whether a line logged after the mark has the text.
 since_mark() { tail -n +$((${UI_MARK:-0} + 1)) "$UI_LOG" | grep -qF -- "$1"; }
 
+# palette_click "Palette <name>": a click on a box of the Sketch Palette,
+# wheeled into the palette's view first when it lies outside it: a command
+# card shorter than the palette scrolls it (mitcad#5991), and its scroll
+# logs the places again.
+palette_click() {
+  local view vxy vsize vx vy vh y button
+  for _ in $(seq 1 12); do
+    view=$(grep -E '^Palette view at ' "$UI_LOG" | tail -1)
+    y=$(grep -E "^$1 at " "$UI_LOG" | tail -1 | sed 's/.* at [0-9]*,\([0-9]*\)$/\1/')
+    [ -n "$view" ] && [ -n "$y" ] || break
+    read -r _ _ _ vxy _ vsize <<< "$view"
+    vx=${vxy%,*}
+    vy=${vxy#*,}
+    vh=${vsize#*x}
+    if [ "$y" -lt $((vy + 8)) ]; then
+      button=4 # above the view: wheel up
+    elif [ "$y" -gt $((vy + vh - 8)) ]; then
+      button=5 # below it: wheel down
+    else
+      break
+    fi
+    ui_mark
+    # Near its left edge, over the boxes' labels: not over Dimension text's
+    # drop-down or Look At on the right, which would take the wheel.
+    xdotool mousemove $((X + (vx + 12) * UI_SCALE)) $((Y + (vy + vh / 2) * UI_SCALE)) click "$button"
+    ui_expect_new "Palette scrolled to " "the palette scrolled towards ${1#Palette }"
+    ui_sync
+  done
+  ui_click_logged "$1"
+}
+
 # still_hidden "when": Hide Above Sketch still cuts the bodies at the
 # sketch plane: since the mark it was not turned off, the caps did not go
 # and no body came back in front of the plane, and the last reach logged
@@ -164,7 +195,7 @@ ui_step "end the tool (Esc)"               ui_key Escape
 
 echo "--- Hide Above Sketch"
 ui_mark
-ui_step "clear Above Sketch"                ui_click_logged "Palette paletteShowAbove"
+ui_step "clear Above Sketch"                palette_click "Palette paletteShowAbove"
 ui_expect_new "Hide Above Sketch on" "on"
 ui_expect_new "In front of the sketch plane: F2.b0 0.0" "Body1 cut at the plane, Body2 gone"
 ui_expect_new "Section caps: 1 face(s)" "Body1's cut face as a cap, not Body3's top"
@@ -238,7 +269,7 @@ ui_expect_new "Offset 1 curve(s) by 5 mm" "offset made"
 still_hidden "after OK"
 
 ui_mark
-ui_step "check Above Sketch"               ui_click_logged "Palette paletteShowAbove"
+ui_step "check Above Sketch"               palette_click "Palette paletteShowAbove"
 ui_expect_new "Hide Above Sketch off" "off"
 ui_expect_new "In front of the sketch plane: F2.b0 5.0, F5.b0 10.0" "the bodies whole again"
 ui_expect_new "Section caps: none" "no caps"
@@ -256,7 +287,7 @@ grep "In front of the sketch plane: " "$UI_LOG" | tail -1 | grep -qF "F2.b0 5.0,
 echo "ok   Offset leaves the option off and the bodies whole"
 
 echo "--- The next sketch"
-ui_step "clear Above Sketch"                ui_click_logged "Palette paletteShowAbove"
+ui_step "clear Above Sketch"                palette_click "Palette paletteShowAbove"
 ui_expect_log "Hide Above Sketch on" "on again"
 ui_mark
 ui_step "finish the sketch (Ctrl+Enter)"   ui_key ctrl+Return

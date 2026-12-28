@@ -307,7 +307,7 @@ void MainWindow::appendDrawnJoints(std::vector<DatumDisplay>& datums) {
     return path.isEmpty() ||
            (m_snapshot.isOccurrenceShown(path) && DocumentSnapshot::isolationReaches(m_snapshot.isolation, path));
   };
-  for (const DocumentSnapshot::Feature& feature : m_snapshot.features) {
+  for (const DocumentSnapshot::Feature& feature : std::as_const(m_snapshot.features)) {
     if (m_constructionHidden || !feature.isActive() || !m_snapshot.jointDrawn(feature)) {
       continue;
     }

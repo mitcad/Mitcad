@@ -35,9 +35,8 @@ for candidate in "${MITCAD_MITCAD_REPORTED:-/nonexistent}"/github-1409/*.zip; do
   [ -f "$candidate" ] && [ "$(content_id "$candidate")" = a3af0732 ] && { archive=$candidate; break; }
 done
 if [ -z "$archive" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/github-1409)"
-  echo "PASS: UI a click on a face takes the face in a Faces/Body input (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files is not here (MITCAD_MITCAD_REPORTED/github-1409)"
+  exit 77
 fi
 
 mkdir -p "$root/build"

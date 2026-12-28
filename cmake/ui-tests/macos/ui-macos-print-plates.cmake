@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
-# Plates… (mitcad#1050), the Linux test's shared input script in Qt, light
-# and dark: two plates added, a body picked onto Plate 2 in vase mode, the
+# Plates… (mitcad#1050), the Linux test's shared input script in Qt:
+# two plates added, a body picked onto Plate 2 in vase mode, the
 # plate drawn beside the design; Send to Slicer writes one 3MF of both
 # plates, the spiral mode on Plate 2 only.
 if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND TARGET mitcad AND TARGET mitcad-cli AND BASH_EXECUTABLE)

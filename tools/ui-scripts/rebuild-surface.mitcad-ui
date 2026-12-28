@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# Rebuild Surface (mitcad#6976, Surface > Modify) on rebuild-surface.json: a
+# G2 Blend Surface of about 80 x 6 control points between two sheets, each
+# extruded from one spline through three points.
+#   1. The blend's body picked in the browser: the preview within 0.02 mm,
+#      Automatic, tangent edges; before OK the panel tells the control
+#      points before and after and the largest deviation of the tolerance.
+#   2. Degree and Spans: degree 5, 24 x 1 spans give 29 x 6 control points;
+#      degree 2 with one span each way leaves the tolerance and is refused.
+#   3. Automatic again, G2 (curvature), OK: added; reopened from the timeline
+#      with the same readout; saved.
+# The readout's times sign is matched by ".", this file being ASCII. Run by
+# tools/ui-rebuild-surface-test.sh (Linux),
+# tools/ui-windows-rebuild-surface-test.ps1 (Windows) and
+# tools/ui-macos-rebuild-surface-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The readout before OK.
+mark
+command surface.rebuild
+wait-log '^Command Rebuild Surface started'
+wait-idle
+expect-no-log '^Panel Rebuild Surface input spans_u at [0-9]+,[0-9]+$'
+click-logged '^Browser Root/Bodies/Body3 at '
+wait-log '^Rebuild Surface Faces/Body: 1 body' 30
+wait-log '^Panel Rebuild Surface note: Control points: [78][0-9] . 6 before, [0-9]{1,2} . [2-6] after\nDeviation 0([.]0[01][0-9]*|[.]02)? mm of tolerance 0[.]02 mm' 60
+wait-log '^Preview Rebuild Surface: ok' 60
+wait-idle 60
+expect-no-log '^Panel Rebuild Surface error: '
+
+# 2. A chosen net.
+mark
+qt-choice input_mode 'Degree and Spans'
+wait-log '^Panel Rebuild Surface input spans_u at [0-9]+,[0-9]+$' 20
+wait-idle 60
+type-in '^Panel Rebuild Surface input degree at [0-9]+,[0-9]+$' '5'
+type-in '^Panel Rebuild Surface input spans_u at [0-9]+,[0-9]+$' '24'
+type-in '^Panel Rebuild Surface input spans_v at [0-9]+,[0-9]+$' '1'
+wait-log '^Panel Rebuild Surface note: Control points: [78][0-9] . 6 before, 29 . 6 after\nDeviation ' 60
+wait-idle 60
+mark
+type-in '^Panel Rebuild Surface input degree at [0-9]+,[0-9]+$' '2'
+type-in '^Panel Rebuild Surface input spans_u at [0-9]+,[0-9]+$' '1'
+wait-log '^Preview Rebuild Surface: failed: .*rebuilt with degree 2 and 1 x 1 spans is [0-9.]+ mm off, the tolerance is 0[.]02 mm' 60
+wait-idle 60
+
+# 3. Automatic, its curvature kept too.
+mark
+qt-choice input_mode 'Automatic'
+qt-choice input_continuity 'G2 (curvature)'
+wait-log '^Panel Rebuild Surface note: Control points: [78][0-9] . 6 before, [0-9]{1,2} . [2-6] after\nDeviation ' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Added rebuild surface of a body' 60
+wait-log '^Timeline RebuildSurface1 at ' 30
+wait-idle 60
+mark
+dblclick-logged '^Timeline RebuildSurface1 at '
+wait-log '^Editing F7 with Rebuild Surface$' 30
+wait-log '^Panel Rebuild Surface note: Control points: [78][0-9] . 6 before, [0-9]{1,2} . [2-6] after\nDeviation ' 60
+wait-idle 60
+mark
+button '^Cancel$'
+wait-idle 30
+
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

@@ -127,7 +127,7 @@ QToolButton* fxButton(QWidget* parent = nullptr);
 // stays where it is; a field being typed in keeps the text typed.
 //
 // Edits held (mitcad#6708; setHolding, Edit Parameters' Form tab with
-// Update at once off): an edit's command still goes to the sink, which
+// Update on each change off): an edit's command still goes to the sink, which
 // holds it instead of running it (forms/HeldEdits), and is logged as held.
 // The owner gives the form with the values tried and, by setApplied, the
 // design's own form: a field that shows another value than the design has

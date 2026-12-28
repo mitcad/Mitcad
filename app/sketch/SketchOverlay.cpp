@@ -13,6 +13,7 @@
 
 #include <QDebug>
 #include <QFontMetricsF>
+#include <QJsonArray>
 #include <QPaintDevice>
 #include <QPainter>
 #include <QPainterPath>
@@ -62,8 +63,8 @@ constexpr double kSightMovePixels = 2.0;
 
 const QColor kDimensionColor = sketchRole(ColorRole::SketchDimension);
 const QColor kDrivenColor = sketchRole(ColorRole::SketchDriven);
-// The lines of the two above on a dark background (their values stay dark
-// in their light boxes).
+// The lines of the two above on a dark background; their values in their
+// boxes are DimensionLabelLook's.
 const QColor kDimensionColorDark = sketchRole(ColorRole::SketchDimension, true);
 const QColor kDrivenColorDark = sketchRole(ColorRole::SketchDriven, true);
 // Inactive constraints and dimensions (mitcad#721): pink, apart from the
@@ -336,6 +337,18 @@ std::optional<Linear> linearOf(const DimensionData& d, const SketchModel& model,
     const V2 foot = b->curve.a + dir * dot(p - b->curve.a, dir);
     const V2 u = dist(foot, p) > 1e-9 ? unit(foot - p) : perp(dir);
     return Linear{p, foot, u, lineOf(*b)};
+  }
+  // An offset of an ellipse or a spline (mitcad#7206): across the gap where
+  // the model puts it, from the source to the copy.
+  if (d.isDerivedOffset()) {
+    const QJsonArray from = d.json.value(QStringLiteral("from")).toArray();
+    const QJsonArray to = d.json.value(QStringLiteral("to")).toArray();
+    if (from.size() != 2 || to.size() != 2) {
+      return std::nullopt;
+    }
+    const V2 a{from.at(0).toDouble(), from.at(1).toDouble()};
+    const V2 b{to.at(0).toDouble(), to.at(1).toDouble()};
+    return Linear{a, b, dist(a, b) > 1e-9 ? unit(b - a) : V2{1, 0}};
   }
   if (t == QStringLiteral("tangent_distance")) {
     const CurveData* circle = r.curve(d.json, "circle");
@@ -1355,6 +1368,16 @@ void SketchOverlay::logDimensionHaloCount(std::size_t count) {
     m_loggedDimensionHalos = line;
     qDebug().noquote() << QStringLiteral("Sketch dimension halos: %1").arg(line);
   }
+  const bool dark = m_c.darkFields();
+  const DimensionLabelLook look = dimensionLabelLook(kDimensionColor, {}, dark);
+  const QString labels = QStringLiteral("%1 %2, %3 on %4")
+                             .arg(count)
+                             .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"), look.text.name(),
+                                  look.box.name());
+  if (labels != m_loggedDimensionLabels) {
+    m_loggedDimensionLabels = labels;
+    qDebug().noquote() << QStringLiteral("Sketch dimension labels: %1").arg(labels);
+  }
 }
 
 void SketchOverlay::logDimensionHalosOffCurves(std::size_t count, int clipped) {
@@ -1465,7 +1488,9 @@ QString SketchOverlay::dimensionText(const DimensionData& d, double lengthScale,
   } else if (d.type == QStringLiteral("arc_length")) {
     value = QStringLiteral("⌒") + value;
   }
-  if (!d.driven && !plainNumber(d.expression)) {
+  // A formula, or a parameter's name alone (mitcad#7410), whose expression
+  // may well be a number.
+  if (!d.driven && (d.parameterLink || !plainNumber(d.expression))) {
     value = QStringLiteral("fx: ") + value;
   }
   // The name instead of the value, or before it (mitcad#231).
@@ -1524,7 +1549,7 @@ QString SketchOverlay::inactiveTooltip(bool active, const QString& reason) {
   if (active) {
     return QString();
   }
-  return reason.isEmpty() ? tr("Not applied: inactive (Activate applies it)")
+  return reason.isEmpty() ? tr("Not applied: inactive; Activate applies it")
                           : tr("Not applied: %1").arg(reason);
 }
 
@@ -2531,13 +2556,13 @@ int SketchOverlay::paintDimensionHalos(QPainter& painter, const std::vector<Halo
 }
 
 void SketchOverlay::paintDimension(QPainter& painter, const DimensionShape& placed,
-                                   const QRectF& rect, const QColor& color, const QColor& lines,
-                                   bool driven, bool inactive) {
+                                   const QRectF& rect, const DimensionLabelLook& look, const QColor& lines,
+                                   bool inactive) {
   paintDimensionLines(painter, placed, lines, inactive);
-  painter.setPen(QPen(color.lighter(driven ? 130 : 160), 1.0));
-  painter.setBrush(inactive ? kInactiveFill : labelBox(235));
+  painter.setPen(QPen(look.frame, 1.0));
+  painter.setBrush(look.box);
   painter.drawRoundedRect(rect, 3, 3);
-  painter.setPen(color);
+  painter.setPen(look.text);
   painter.drawText(rect, Qt::AlignCenter, placed.text);
 }
 
@@ -3093,6 +3118,9 @@ void SketchOverlay::paintPreview(QPainter& painter, const ToolPreview& preview) 
     painter.drawRoundedRect(rect, 3, 3);
     painter.drawText(rect, Qt::AlignCenter, text);
   }
+  // A dimension being placed is drawn as it will be, in the preview's colour.
+  const DimensionLabelLook previewLook =
+      dimensionLabelLook(kPreviewColor, {false, false, false, true}, m_c.darkFields());
   if (preview.dimension) {
     const DimensionData& d = *preview.dimension;
     const SketchModel& model = preview.model != nullptr ? *preview.model : m_c.model();
@@ -3100,7 +3128,7 @@ void SketchOverlay::paintPreview(QPainter& painter, const ToolPreview& preview) 
     if (shape.valid) {
       paintPreviewHalo(painter, shape, model);
       const QRectF box = textRect(shape.textAt, shape.text);
-      paintDimension(painter, shape, box, kPreviewColor, kPreviewColor, false);
+      paintDimension(painter, shape, box, previewLook, kPreviewColor);
       // Where the value was shown, for the log of where the placing click
       // puts it (mitcad#4792).
       m_previewValue = box.center();
@@ -3134,7 +3162,7 @@ void SketchOverlay::paintPreview(QPainter& painter, const ToolPreview& preview) 
     }
     paintPreviewHalo(painter, shape, value.model);
     if (!valuePlace) {
-      paintDimension(painter, shape, field, kPreviewColor, kPreviewColor, false);
+      paintDimension(painter, shape, field, previewLook, kPreviewColor);
       continue;
     }
     paintDimensionLines(painter, shape, kPreviewColor);
@@ -3714,6 +3742,7 @@ void SketchOverlay::paint(QPainter& painter) {
       logDimensionHaloCount(layouts.size());
       logDimensionHalosOffCurves(layouts.size(), offCurves);
     }
+    const bool darkLabels = m_c.darkFields();
     for (std::size_t i = 0; i < layouts.size(); ++i) {
       const DimensionLayout& layout = *layouts[i];
       const DimensionData* d = model.dimension(layout.id);
@@ -3742,7 +3771,9 @@ void SketchOverlay::paint(QPainter& painter) {
                            : inactive      ? kInactiveColorDark
                            : driven        ? kDrivenColorDark
                                            : kDimensionColorDark;
-      paintDimension(painter, layout.shape, layout.textRect, color, lines, driven, inactive);
+      const DimensionLabelState state{driven, inactive, conflicted, selected || hovered || (previewed && !conflicted)};
+      paintDimension(painter, layout.shape, layout.textRect, dimensionLabelLook(color, state, darkLabels), lines,
+                     inactive);
     }
     painter.setOpacity(1.0);
   }

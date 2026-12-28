@@ -29,3 +29,5 @@ check time: 85
 # curve read its control points as one curve of a higher degree, off the
 # letter by up to 0.13 mm where the circle crossed it. Since mitcad#5497
 # the profile curve takes such an edge as its pieces, one edge still.
+out of the test: another save of 11d7acd2, the same items and history state by state
+file size: 4359998

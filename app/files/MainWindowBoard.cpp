@@ -53,7 +53,7 @@ void MainWindow::insertBoard() {
   rememberDialogFolder(DialogGroup::Import, path);
   QString error;
   if (!importBoard(path, true, &error) && !error.isEmpty()) {
-    qWarning().noquote() << QStringLiteral("Could not insert %1: %2").arg(path, error);
+    qWarning().noquote() << QStringLiteral("Could not insert %1: %2").arg(path, logname::text(error));
     sheetWarning(this, tr("Insert Board"), tr("Could not insert %1:\n%2").arg(QDir::toNativeSeparators(path), error));
   }
 }
@@ -122,7 +122,7 @@ void MainWindow::editBoardOptions(const QString& component, const QString& name)
   QStringList lines;
   for (const QJsonValue& message : result.value(QStringLiteral("messages")).toArray()) {
     lines << message.toString();
-    qInfo().noquote() << QStringLiteral("Board: %1").arg(message.toString());
+    qInfo().noquote() << QStringLiteral("Board: %1").arg(logname::text(message.toString()));
   }
   qInfo().noquote() << QStringLiteral("Board Options of %1: %2, %3 line(s)")
                            .arg(logname::file(name),
@@ -131,7 +131,7 @@ void MainWindow::editBoardOptions(const QString& component, const QString& name)
   // The copper or silkscreen layers that could not be built (mitcad#3161),
   // as Insert Board says them.
   for (const QString& line : linkedBoardLayersLeftOutLines(result, name)) {
-    qWarning().noquote() << line;
+    qWarning().noquote() << logname::text(line);
   }
   QString hint = changed ? tr("Read %1 again with the new options.").arg(name)
                          : tr("%1 is read with these options already.").arg(name);

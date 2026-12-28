@@ -1,0 +1,130 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_PaveFiller::ForceInterfEF: an edge that passes through a face twice,
+close together, and is off it in between is not in the face (mitcad#7350).
+
+The case: a straight tube of radius 1 across a bent one of the same radius, at
+a right angle or at 45 degrees, 1e-5 mm higher, all tolerances 4e-6 mm. Fuse
+and Cut were not valid, with an edge of a tolerance of 1.4e-5 mm; with exact
+tolerances they were right.
+
+The cause: the bent tube's seam goes in through the straight tube's face next
+to the point where the two almost touch, and out again 0.009 mm on, 1e-5 mm
+deep at most in between. The edge/face step finds the two crossings and splits
+the seam there. ForceInterfEF then looks for edges that lie in a face of which
+they have both vertices, by IntTools_EdgeFace::IsCoincident: an edge does when
+more than half of 24 points on it are within the tolerances, here 8.1e-6 mm.
+An arch that starts and ends on the face is within them over more than half of
+its length up to a height of 4/3 of the tolerances, 1.08e-5 mm. So the piece of
+seam was put into the straight tube's face. It crosses that face's own seam
+there, 1e-5 mm away and so without a common vertex, and in a cut it is an edge
+of four faces.
+
+Now such an edge is not in the face when both its vertices are crossings of
+this edge and this face, as the edge/face step found them, and it is farther
+from the face than the tolerances somewhere between them. The tolerance is the
+one IntTools_EdgeFace goes by, with what ForceInterfEF adds to it. Edges with
+another vertex at an end, whose place says nothing of where the edge passes
+through the face, are taken as before, and so are those that stay within the
+tolerances from one crossing to the other.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7350.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+index 9c1fa707..b8347d1a 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+@@ -1005,6 +1005,35 @@ void BOPAlgo_PaveFiller::ForceInterfEF(const Message_ProgressRange& theRange)
+   ForceInterfEF(aMPB, aPS.Next(), true);
+ }
+ 
++//=======================================================================
++// function: IsOffFaceBetweenCrossings
++// purpose : (mitcad#7350) Whether the edge is farther than theTol from the
++//           face somewhere between theT1 and theT2, two points in which it
++//           passes through the face. IntTools_EdgeFace::IsCoincident takes an
++//           edge for one in the face when more than half of it is within the
++//           tolerances. That holds for an edge that lies on the face. An edge
++//           that goes in through the face and out again close by is within
++//           them near both points, however deep it is between them, up to 4/3
++//           of the tolerances for an arch: it is not in the face.
++//=======================================================================
++static bool IsOffFaceBetweenCrossings(const BRepAdaptor_Curve&    theC,
++                                      const double                theT1,
++                                      const double                theT2,
++                                      const double                theTol,
++                                      GeomAPI_ProjectPointOnSurf& theProj)
++{
++  const int aNbSeg = 24; // the middle, where an arch is highest, is one of the points
++  for (int i = 1; i < aNbSeg; ++i)
++  {
++    theProj.Perform(theC.Value(theT1 + i * (theT2 - theT1) / aNbSeg));
++    if (theProj.IsDone() && theProj.NbPoints() > 0 && theProj.LowerDistance() > theTol)
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //=================================================================================================
+ 
+ void BOPAlgo_PaveFiller::ForceInterfEF(
+@@ -1058,6 +1087,30 @@ void BOPAlgo_PaveFiller::ForceInterfEF(
+   // and prepare those pairs for intersection.
+   BOPAlgo_VectorOfEdgeFace aVEdgeFace;
+ 
++  // The vertices in which an edge passes through a face, as the edge/face step
++  // found them (mitcad#7350, IsOffFaceBetweenCrossings)
++  NCollection_DataMap<BOPDS_Pair, NCollection_List<int>> aCrossings;
++  {
++    const NCollection_DynamicArray<BOPDS_InterfEF>& aFoundEFs = myDS->InterfEF();
++    for (int iEF = 0; iEF < aFoundEFs.Length(); ++iEF)
++    {
++      const BOPDS_InterfEF& aEF = aFoundEFs(iEF);
++      if (!aEF.HasIndexNew())
++      {
++        continue;
++      }
++      const BOPDS_Pair       aPair(aEF.Index1(), aEF.Index2());
++      NCollection_List<int>* pVertices = aCrossings.ChangeSeek(aPair);
++      if (!pVertices)
++      {
++        pVertices = aCrossings.Bound(aPair, NCollection_List<int>());
++      }
++      int nV = aEF.IndexNew();
++      myDS->HasShapeSD(nV, nV);
++      pVertices->Append(nV);
++    }
++  }
++
+   const int aNbS = myDS->NbSourceShapes();
+   for (int nF = 0; nF < aNbS; ++nF)
+   {
+@@ -1263,6 +1316,24 @@ void BOPAlgo_PaveFiller::ForceInterfEF(
+         }
+       }
+ 
++      // mitcad#7350: an edge that passes through the face at both its vertices
++      // and is off it in between has no part in common with it.
++      const NCollection_List<int>* pCrossings =
++        aPB->OriginalEdge() < 0 ? nullptr
++                                : aCrossings.Seek(BOPDS_Pair(aPB->OriginalEdge(), nF));
++      if (pCrossings && nV1 != nV2 && pCrossings->Contains(nV1) && pCrossings->Contains(nV2))
++      {
++        // the tolerance IntTools_EdgeFace goes by
++        const bool isSpline =
++          aBAC.GetType() == GeomAbs_BSplineCurve || aBAC.GetType() == GeomAbs_BezierCurve;
++        const double aTolEF = (isSpline ? 1.5 : 1.) * BRep_Tool::Tolerance(aE)
++                              + BRep_Tool::Tolerance(aF) + myFuzzyValue + aTolAdd;
++        if (IsOffFaceBetweenCrossings(aBAC, aTS[0], aTS[1], aTolEF, aProjPS))
++        {
++          continue;
++        }
++      }
++
+       bool bIntersect = aTolAdd > 0;
+       if (!bIntersect)
+       {

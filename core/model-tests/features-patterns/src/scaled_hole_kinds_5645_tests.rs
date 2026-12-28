@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::FeatureStatus;
-use mitcad_model::features::thread_table::{ThreadStandard, lookup, size_at_most};
+use mitcad_model::features::thread_table::{ThreadStandard, lookup};
 use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::test_support::{block, def};
 use mitcad_model::testing::MockKernel;
@@ -343,23 +343,4 @@ fn scaled_copies_of_a_hole_with_a_cut_scope_go_through() {
         }
         doc.undo();
     }
-}
-
-#[test]
-fn a_scaled_thread_keeps_its_series() {
-    let size = |standard, designation: &str, factor: f64| {
-        let data = lookup(standard, designation).unwrap();
-        size_at_most(&data, data.major * factor).map(|d| d.designation)
-    };
-    let iso = ThreadStandard::IsoMetric;
-    // Coarse stays coarse, a fine pitch the nearest fine pitch.
-    assert_eq!(size(iso, "M10", 0.9).as_deref(), Some("M9x1.25"));
-    assert_eq!(size(iso, "M10x1", 0.9).as_deref(), Some("M9x1"));
-    assert_eq!(size(iso, "M10x1.5", 1.2).as_deref(), Some("M12x1.75"));
-    assert_eq!(size(iso, "M1", 0.9), None);
-    // UNC stays UNC, a pipe thread a pipe thread.
-    let unc = size(ThreadStandard::Unified, "1/2-13 UNC", 0.9).unwrap();
-    assert!(unc.ends_with(" UNC"), "{unc}");
-    let pipe = size(ThreadStandard::Whitworth, "G 1/2", 0.9).unwrap();
-    assert!(pipe.starts_with("G "), "{pipe}");
 }

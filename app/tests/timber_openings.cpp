@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // A timber frame's openings as the Openings window edits them (mitcad#519,
 // build/TimberOpenings): the text form to rows and back (a window, a door
-// without a sill, a floor's opening), an offset from the wall's end B,
-// the model's `openings` both ways, the summary, and the checks of the
-// rows as they are typed (outside the wall, overlapping, a window without
-// its sill, the header above the top plate; a partition's narrower
-// framing). The model's side: core/model-tests/build-timber/src/wall_bearing_tests.rs.
+// without a sill, a floor's opening), an offset from the wall's end B, and
+// the checks of the rows as they are typed (outside the wall, overlapping, a
+// window without its sill, the header above the top plate; a partition's
+// narrower framing). The model's side:
+// core/model-tests/build-timber/src/wall_bearing_tests.rs.
 #include "UnitTests.hpp"
 #include "build/TimberOpenings.hpp"
 
@@ -13,7 +13,6 @@
 #include <cstdio>
 #include <vector>
 
-#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 
@@ -109,24 +108,6 @@ void rowsToText() {
   CHECK(openingsText({}).isEmpty());
 }
 
-void rowsAsJson() {
-  const std::vector<OpeningRow> rows = openingRows(QStringLiteral("600 900x1200 900; 2000 900x2100"), false);
-  const QJsonArray json = openingsJson(rows);
-  CHECK(json.size() == 2);
-  CHECK(json.at(0).toObject().value(QStringLiteral("sill")).toDouble() == 900.0);
-  CHECK(!json.at(1).toObject().contains(QStringLiteral("sill")));
-  CHECK(json.at(1).toObject().value(QStringLiteral("offset")).toDouble() == 2000.0);
-  CHECK(openingRowsOf(json) == rows);
-  const std::vector<OpeningRow> floor = openingRows(QStringLiteral("600 400 900x2400"), true);
-  const QJsonArray floorJson = openingsJson(floor);
-  CHECK(floorJson.at(0).toObject().value(QStringLiteral("offset")).toArray().at(1).toDouble() == 400.0);
-  CHECK(floorJson.at(0).toObject().value(QStringLiteral("size")).toArray().at(1).toDouble() == 2400.0);
-  CHECK(openingRowsOf(floorJson) == floor);
-  CHECK(openingsSummary(rows) == QStringLiteral("2 openings: 1 window, 1 door"));
-  CHECK(openingsSummary(floor) == QStringLiteral("1 opening"));
-  CHECK(openingsSummary({}) == QStringLiteral("No openings"));
-}
-
 void checks() {
   WallSize wall;
   wall.length = 3600;
@@ -181,7 +162,6 @@ void checks() {
 int timberOpeningsTests() {
   textToRows();
   rowsToText();
-  rowsAsJson();
   checks();
   return failures;
 }

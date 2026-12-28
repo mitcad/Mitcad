@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: MIT
+# Insert Component with Copy keeps the names of the design's bodies
+# (mitcad#6935), the input script of tools/ui-insert-copy-names-test.sh, on
+# an empty design saved beside case.mitcad (insert-copy-names-source.json:
+# the boxes Shell and Rib in its root). The runner puts the absolute path of
+# that design in place of @SOURCE@ in a copy of this script. ASCII only.
+#   1. Insert Component of the design, Copy: its component comes folded into
+#      the Browser; opened by its arrow and its Bodies folder's, the rows
+#      are Shell and Rib.
+#   2. One Undo takes everything back.
+expect-ever 'View area' 600
+wait-idle 600
+expect-model-bodies 0 0
+capture-undo-depth start
+
+# --- 1. A copy.
+mark
+command insert.component
+focus-dialog '^Insert Component$' 20
+type @SOURCE@
+key return
+wait-log '^Insert Component asked: case[.]mitcad$' 30
+focus-dialog '^Insert Component$' 20
+button '^Copy$'
+button '^OK$'
+focus-main
+wait-log '^Insert Component: copy$' 10
+wait-log '^Inserted component case [(]copy[)] from case[.]mitcad$' 60
+wait-idle
+expect-model-bodies 2 5000
+expect-undo-depth ${start} 1
+wait-log '^Browser arrow Root/case:1 at ' 30
+click-logged '^Browser arrow Root/case:1 at '
+wait-log '^Browser arrow Root/case:1/Bodies at ' 30
+click-logged '^Browser arrow Root/case:1/Bodies at '
+wait-log '^Browser Root/case:1/Bodies/Shell at ' 30
+wait-log '^Browser Root/case:1/Bodies/Rib at ' 30
+expect-no-log '^Browser Root/case:1/Bodies/Body[0-9]+ at '
+wait-idle
+
+# --- 2. One Undo.
+mark
+command edit.undo
+wait-log '^Undo: Insert case[.]mitcad$' 20
+wait-idle
+expect-model-bodies 0 0
+expect-undo-depth ${start} 0
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

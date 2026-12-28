@@ -10,10 +10,19 @@
 #   3. Edited to Rolled: 270 degrees of the rules' radius and no wall
 #      (1953.9822368615503 mm3), the Length row hidden.
 #   4. Edited to Double: Length 25, Gap 2, Setback 1, Own Bend Radius 1
-#      (3462.654824574367 mm3).
-#   5. Unfold of its three bends: the flat sheet, its developed area
-#      1681.0619298297468 mm2 times the thickness (3362.1238596594936
-#      mm3); Refold: the double hem again.
+#      (3462.654824574367 mm3); opened again, the panel loads them and OK
+#      keeps the hem.
+#   5. An Open hem on two edges that meet (mitcad#7348): the hem before it
+#      deleted, Hem on the side faces x = 5 and y = 20 with Own
+#      Corner Gap 3, Gap 2 and Length 10 at Tangent to Side: Width hidden,
+#      the legs mitered. Opened again, it loads both edges and the gap.
+#      Panel 32 x 17 x 2, bends of radius 1: a ring of 4 pi on 49 mm, legs
+#      of 7 x 2 less 4 x (7^2 / 2 + 7 x 3 / sqrt 2) at the corner. The rules'
+#      Round corner relief of 2 takes a quarter disc of radius 1 of the
+#      panel (pi / 2 mm3) and of each developed bend (4 / 1.6 mm3 per mm2:
+#      5 pi / 8).
+# Unfold and Refold of the Double hem need no window: cli.sheet_hem_forms
+# (mitcad#7586).
 # Run by tools/ui-sheet-hem-test.sh (Linux),
 # tools/ui-windows-sheet-hem-test.ps1 (Windows) and
 # tools/ui-macos-sheet-hem-test.sh (macOS).
@@ -79,7 +88,7 @@ mark
 qt-choice input_form 'Rolled'
 wait-log '^Preview Hem: ok' 30
 wait-idle
-expect-ever '^Panel Hem input length at .*[(]hidden[)]'
+wait-log '^Panel Hem input length at .*[(]hidden[)]' 10
 mark
 button '^OK$'
 wait-log '^Edited F4' 30
@@ -118,17 +127,81 @@ wait-log '^Edited F4' 30
 wait-idle
 expect-never 'Failed features: [^n]'
 expect-model-bodies 1 3462.654824574367
-
-# 5. Unfolded and refolded: the flat sheet's volume is its developed area
-# times the thickness.
 mark
-model-command '{"cmd":"add_feature","def":{"type":"sheet_unfold","body":"F3.b0","stationary":{"feature":"F3","slot":0},"bends":[{"feature":"F4","slot":0},{"feature":"F4","slot":1},{"feature":"F4","slot":2}]}}'
-wait-log '^TestDriver model command: add_feature$' 30
+dblclick-logged '^Timeline SheetFlange1 at '
+wait-log '^Editing F4 with Hem$'
 wait-idle
-expect-model-bodies 1 3362.1238596594936
+expect-choice-text form '^Double$'
+expect-input-text length '^25( mm)?$'
+expect-input-text gap '^2( mm)?$'
+expect-input-text setback '^1( mm)?$'
+expect-widget-property input_radius visible true
+expect-input-text radius '^1( mm)?$'
 mark
-model-command '{"cmd":"add_feature","def":{"type":"sheet_refold","body":"F3.b0","unfold":"F5"}}'
-wait-log '^TestDriver model command: add_feature$' 30
+button '^OK$'
+wait-log '^Edited F4' 30
 wait-idle
 expect-never 'Failed features: [^n]'
 expect-model-bodies 1 3462.654824574367
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.hem.form' '^double$'
+
+# 5. Two edges that meet in one Hem.
+mark
+model-command '{"cmd":"delete_feature","uid":"F4"}'
+wait-log '^TestDriver model command: delete_feature$' 30
+wait-idle
+expect-model-bodies 1 1400
+mark
+command sheet.hem
+wait-log '^Pick places:' 30
+wait-idle
+command view.right
+wait-idle
+command view.fit
+wait-idle
+click-pick 'face F3[.]b0/[^ ]*sheet_side[0-9]*[(]F2:sheet_curve[(]c2[[]c1,c3[]][)][)] at'
+wait-log '^Preview Hem: ok' 30
+wait-idle
+mark
+command view.back
+wait-idle
+command view.fit
+wait-idle
+click-pick 'face F3[.]b0/[^ ]*sheet_side[0-9]*[(]F2:sheet_curve[(]c3[[]c2,c4[]][)][)] at'
+wait-log '^Panel Hem input width_type at .*[(]hidden[)]' 30
+wait-log '^Preview Hem: ok' 30
+wait-idle
+mark
+qt-choice input_form 'Open'
+wait-log '^Preview Hem: ok' 30
+wait-idle
+mark
+type-in '^Panel Hem input gap at ' '2'
+wait-idle
+mark
+click-logged '^Panel Hem input custom_gap at '
+wait-log '^Panel Hem input corner_gap at (?!.*[(]hidden[)])' 30
+wait-log '^Preview Hem: ok' 30
+wait-idle
+# Neither the shown default (1 mm) nor the gap without Own Corner Gap (the
+# thickness, 2 mm): the preview has to change (mitcad#7481).
+mark
+type-in '^Panel Hem input corner_gap at ' '3'
+wait-log '^Preview Hem: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added open hem, .* on 2 edges' 30
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-bodies 1 2226.8574033401474
+mark
+dblclick-logged '^Timeline SheetFlange[0-9]* at '
+wait-log '^Editing F[0-9]* with Hem$'
+wait-log '^Panel Hem input width_type at .*[(]hidden[)]' 30
+wait-log '^Panel Hem input corner_gap at (?!.*[(]hidden[)])' 10
+wait-idle
+mark
+key Escape
+wait-log '^Command Hem cancelled$'
+wait-idle

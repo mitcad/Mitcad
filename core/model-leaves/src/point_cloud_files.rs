@@ -119,7 +119,7 @@ impl std::fmt::Display for ReadError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Invalid(why) => f.write_str(why),
-            Self::Cancelled => f.write_str("the point cloud's import was cancelled"),
+            Self::Cancelled => f.write_str("the point cloud's import was canceled"),
         }
     }
 }
@@ -1463,8 +1463,7 @@ mod tests {
     /// the bytes go by, and a cancel stops it.
     #[test]
     fn a_file_is_streamed_from_its_path_with_progress_and_cancel() {
-        let dir = std::env::temp_dir().join(format!("mitcad-cloud-stream-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testing::TempFolder::new("cloud-stream");
         // More rows than a batch holds: 100 000 rows of 31 bytes.
         let points: Vec<[f64; 3]> = (0..100_000)
             .map(|i| [f64::from(i), f64::from(i % 7), -f64::from(i % 11)])

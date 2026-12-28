@@ -45,3 +45,6 @@ mod profile_edges_5020_tests;
 // Symmetric extrusions up to an object, of the same component or another
 // (mitcad#6958).
 mod symmetric_to_object_6958_tests;
+// Extrusions up to an object of designs saved before MitCad 0.97 keep the
+// way they went (mitcad#7491).
+mod extrude_directions_7491_tests;

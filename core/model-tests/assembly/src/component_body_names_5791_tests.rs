@@ -210,14 +210,15 @@ fn only_a_body_named_as_its_component_without_a_formula_follows_a_rename() {
 }
 
 #[test]
-fn bodies_added_on_the_model_pasted_and_imported_keep_body_n() {
+fn bodies_added_on_the_model_and_imported_keep_body_n_and_a_pasted_one_its_name() {
     // Straight on the model (an importer, a generator): no api command.
     let mut doc = Document::new(MockKernel::default());
     create(&mut doc, "Plate");
     let body = block_on_the_model(&mut doc);
     assert_eq!(doc.body_name(body), "Body1");
 
-    // Paste New copies the component; its copied body is Body<n>.
+    // Paste New copies the component; its copied body keeps its name
+    // (mitcad#6935).
     let mut doc = Document::new(MockKernel::default());
     create(&mut doc, "Plate");
     let body = add_box(&mut doc, 0.0);
@@ -232,7 +233,7 @@ fn bodies_added_on_the_model_pasted_and_imported_keep_body_n() {
     assert_ne!(component, ComponentUid(1));
     let copies = doc.component_bodies(component);
     assert_eq!(copies.len(), 1, "{pasted}");
-    assert_eq!(doc.body_name(copies[0]), "Body1");
+    assert_eq!(doc.body_name(copies[0]), "Plate");
     assert_eq!(doc.body_name(body), "Plate");
 
     // An imported body without a name of its own (a Base feature).

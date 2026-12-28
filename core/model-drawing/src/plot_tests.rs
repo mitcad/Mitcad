@@ -609,3 +609,53 @@ fn the_paper_a_sheet_lies_on() {
     assert_eq!(page.scale, 1.0);
     assert_eq!(page.transform, [1.0, 0.0, 0.0, 1.0, 87.0, 61.5]);
 }
+
+/// A turned model space view (mitcad#6837): its lines, a text and its frame
+/// turned about the frame's middle.
+#[test]
+fn a_turned_viewport_plots_its_drafting_and_its_frame_turned() {
+    let mut d = Drafting::new();
+    let layer = d.tables.current_layer;
+    add_line(&mut d, Common::on(layer), [0.0, 0.0], [100.0, 0.0]);
+    let style = d.tables.current_text_style;
+    let label: Entity = serde_json::from_value(json!({
+        "handle": d.next_handle(), "layer": layer, "type": "TEXT",
+        "at": [20.0, 40.0], "height": 10.0, "text": "UP", "style": style,
+    }))
+    .unwrap();
+    d.model.push(label);
+    let mut turned = viewport(1, WINDOW, 0.5, [100.0, 100.0], &[]);
+    turned["rotation"] = json!(90.0);
+    let (plot, content) = plotted(&drawing(d, json!([turned])));
+    // The window 120 by 70 at 1:2, upright: 35 wide and 60 high.
+    assert!(content.contains("82.5 70 35 60 re W n"), "{content}");
+    let parts = viewports(&content);
+    // The line, 50 long below the window's middle, runs up right of it.
+    let lines = segments(parts[0]);
+    assert!(
+        lines.iter().any(|(a, b)| near(a[0], 112.5)
+            && near(a[1], 75.0)
+            && near(b[0], 112.5)
+            && near(b[1], 125.0)),
+        "{lines:?}"
+    );
+    // The text reads upwards from its place.
+    let text = parts[0]
+        .lines()
+        .find(|l| l.contains(" Tm "))
+        .unwrap_or_else(|| panic!("no text: {content}"));
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let tm = words.iter().position(|w| *w == "Tm").unwrap();
+    let m: Vec<f64> = words[tm - 6..tm]
+        .iter()
+        .map(|w| w.parse().unwrap())
+        .collect();
+    assert!(
+        near(m[0], 0.0) && m[1] > 0.0 && m[2] < 0.0 && near(m[3], 0.0),
+        "{m:?}"
+    );
+    assert!(near(m[4], 92.5) && near(m[5], 85.0), "{m:?}");
+    // The SVG's clip is the same frame.
+    let layer = &plot.layers[0];
+    assert_eq!(layer.clip, Some([[82.5, 70.0], [117.5, 130.0]]));
+}

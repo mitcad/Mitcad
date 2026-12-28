@@ -5,7 +5,8 @@
 //!
 //! The view's coordinates are true size, as a design view's: millimetres
 //! from the middle of its window, whatever the drafting's unit, so that a
-//! 2 inch line is 50.8 mm in a sketch at every scale of the view. What
+//! 2 inch line is 50.8 mm in a sketch at every scale of the view, turned
+//! as the view is on the sheet (mitcad#6837, [`ModelSpaceLook`]). What
 //! finds a curve again, and what counts as shown, is
 //! [`mitcad_drafting::drafted_curves`]'s.
 
@@ -13,13 +14,13 @@ use mitcad_drafting::{CurveView, DraftedItem, Rect};
 
 use super::P2;
 use super::def::{Drawing, Subject};
-use super::view_link_def::model_space_of;
+use super::model_space_look::ModelSpaceLook;
 use crate::sketch::geometry::Curve2;
 
-/// A curve of the model space in its view's coordinates: from the window's
-/// `middle`, `mm` millimetres to a unit.
-fn in_view(curve: Curve2, middle: P2, mm: f64) -> Curve2 {
-    let at = |p: P2| [(p[0] - middle[0]) * mm, (p[1] - middle[1]) * mm];
+/// A curve of the model space in its view's coordinates.
+fn in_view(curve: Curve2, look: &ModelSpaceLook) -> Curve2 {
+    let at = |p: P2| look.in_view(p);
+    let (mm, by) = (look.mm, look.turn.radians());
     match curve {
         Curve2::Line { a, b } => Curve2::Line { a: at(a), b: at(b) },
         Curve2::Circle {
@@ -39,8 +40,8 @@ fn in_view(curve: Curve2, middle: P2, mm: f64) -> Curve2 {
         } => Curve2::Arc {
             center: at(center),
             radius: radius * mm,
-            start,
-            end,
+            start: start + by,
+            end: end + by,
         },
         // The drafting gives lines, circles and arcs only.
         other => other,
@@ -60,15 +61,16 @@ impl Drawing {
             })
     }
 
-    /// A model space view's look at the model space, and the millimetres in
-    /// a unit of it; refused in words when it shows none.
-    fn curve_view(&self, si: usize, view: u32) -> Result<(CurveView<'_>, f64), String> {
+    /// What finds the curves a model space view shows, and how it shows
+    /// them; refused in words when it shows none.
+    fn curve_view(&self, si: usize, view: u32) -> Result<(CurveView<'_>, ModelSpaceLook), String> {
         let found = self
             .sheets
             .get(si)
             .and_then(|s| s.view(view))
             .ok_or_else(|| "the view is gone from the sheet".to_owned())?;
-        let (window, _, mm) = model_space_of(self, found)
+        let look = self
+            .model_space_look(found)
             .ok_or_else(|| "the view shows no 2D drafting".to_owned())?;
         let frozen = found
             .subject
@@ -81,9 +83,9 @@ impl Drawing {
                 tables: drafting.tables.as_ref(),
                 model: &drafting.model,
                 frozen,
-                window,
+                window: look.window,
             },
-            mm,
+            look,
         ))
     }
 
@@ -96,12 +98,11 @@ impl Drawing {
         view: u32,
         most: usize,
     ) -> Result<Vec<(DraftedItem, Curve2)>, String> {
-        let (look, mm) = self.curve_view(si, view)?;
-        let middle = look.window.center();
-        Ok(look
+        let (curves, look) = self.curve_view(si, view)?;
+        Ok(curves
             .curves(&look.window, most)
             .into_iter()
-            .map(|(item, curve)| (item, in_view(curve, middle, mm)))
+            .map(|(item, curve)| (item, in_view(curve, &look)))
             .collect())
     }
 
@@ -114,12 +115,10 @@ impl Drawing {
         at: P2,
         reach: f64,
     ) -> Result<Option<(DraftedItem, Curve2)>, String> {
-        let (look, mm) = self.curve_view(si, view)?;
-        let middle = look.window.center();
-        let model = [middle[0] + at[0] / mm, middle[1] + at[1] / mm];
-        Ok(look
-            .nearest(model, reach / mm)
-            .map(|(item, curve)| (item, in_view(curve, middle, mm))))
+        let (curves, look) = self.curve_view(si, view)?;
+        Ok(curves
+            .nearest(look.from_view(at), reach / look.mm)
+            .map(|(item, curve)| (item, in_view(curve, &look))))
     }
 
     /// Where a model space view shows a drafted item now, in the view's
@@ -130,8 +129,8 @@ impl Drawing {
         view: u32,
         item: &DraftedItem,
     ) -> Result<Curve2, String> {
-        let (look, mm) = self.curve_view(si, view)?;
-        Ok(in_view(look.curve(item)?, look.window.center(), mm))
+        let (curves, look) = self.curve_view(si, view)?;
+        Ok(in_view(curves.curve(item)?, &look))
     }
 
     /// Keeps the sketches of view `view` of sheet `si` on the drafting they
@@ -143,11 +142,11 @@ impl Drawing {
         let Some(found) = self.sheets.get(si).and_then(|s| s.view(view)) else {
             return;
         };
-        let Some((window, _, mm)) = model_space_of(self, found) else {
+        let Some(look) = self.model_space_look(found) else {
             return;
         };
-        let (was, now) = (before.center(), window.center());
-        let by = [(was[0] - now[0]) * mm, (was[1] - now[1]) * mm];
+        // Where the view now shows what was in its middle.
+        let by = look.in_view(before.center());
         if by == [0.0, 0.0] || !found.sketches.iter().any(|s| s.follows_drafting()) {
             return;
         }

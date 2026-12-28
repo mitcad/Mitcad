@@ -30,8 +30,9 @@
 # conversation resumed, and a local model's server found once it answers;
 # a custom command over the Agent Client Protocol (mitcad#1198): one that
 # does not answer the handshake, then the scripted agent's.
-# Windows runs both halves of the same script as app.ui-windows-chat, macOS as
-# app.ui-macos-chat (cmake/SelectionUiTests.cmake).
+# Windows runs the halves of the same script as app.ui-windows-chat and
+# app.ui-windows-chat-agents, macOS as app.ui-macos-chat and
+# app.ui-macos-chat-agents (cmake/ui-tests/shared/ui-chat.cmake).
 #
 # Usage: tools/ui-chat-test.sh
 

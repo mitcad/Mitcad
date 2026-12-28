@@ -4,6 +4,7 @@
 // the last one, typed values fix its sizes and become dimensions, and the
 // points that snapped onto geometry are constrained there.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <vector>
@@ -11,6 +12,7 @@
 #include <QObject>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "DrawingConstraints.hpp"
 #include "LineArcs.hpp"
 #include "LineAxisAngle.hpp"
@@ -790,7 +792,8 @@ private:
     }
     const QString axis = op.axisInput(axisPick(QStringLiteral("x")));
     if (axis.isEmpty()) {
-      qDebug().noquote() << QStringLiteral("Line %1: no sketch x axis for its angle dimension: %2").arg(line, op.error());
+      qDebug().noquote() << QStringLiteral("Line %1: no sketch x axis for its angle dimension: %2")
+                                .arg(line, logname::text(op.error()));
       return;
     }
     op.addDimension({{QStringLiteral("type"), QStringLiteral("angle")},
@@ -4183,16 +4186,20 @@ private:
 
 // Text: a click places a text that starts there; a drag draws its
 // frame (a construction rectangle the text fills, its lines wrapped to the
-// frame's width, mitcad#2029). Then the
-// text and its height are typed; Enter adds it. Font, style, alignment,
-// angle and a path are set in the Edit Text panel (double-click the text).
+// frame's width, mitcad#2029). Its text and height are then typed in the
+// view or in the tool's panel (`sketch.place_text`, mitcad#6990), which
+// opens with all of Edit Text's settings: the two fields and the panel's
+// Text and Height show the same. Enter or OK adds the text with all of
+// them as one undo step; Esc or Cancel adds nothing. The tool then waits
+// for the next text. Where no panel opens, Enter adds the text with the
+// other settings at their defaults.
 class TextTool : public SketchTool {
 public:
   using SketchTool::SketchTool;
 
   QString name() const override { return QObject::tr("Text"); }
   void start() override {
-    m_c.hint(QObject::tr("Text: click where the text starts, or drag its frame."));
+    m_c.hint(QObject::tr("Text: click where the text starts, or drag its frame. Its settings then open in the panel."));
   }
 
   void move(const Snap& snap) override { m_cursor = snap.at; }
@@ -4220,16 +4227,94 @@ public:
     m_framed = std::abs(d.x) > 6 * m_c.pixel() && std::abs(d.y) > 6 * m_c.pixel();
     m_diagonal = snap.at;
     m_diagonalSnap = snap;
+    m_turn = 0.0;
     m_placed = true;
     m_c.setFields({{QStringLiteral("text"), QObject::tr("Text"), FieldSpec::Kind::Text},
                    {QStringLiteral("height"), QObject::tr("Height"), FieldSpec::Kind::Length}});
     m_c.setLive(QStringLiteral("height"), kDefaultHeight);
-    m_c.hint(QObject::tr("Text: type the text (Tab: height) and press Enter."));
+    m_shownHeight = m_c.fieldText(QStringLiteral("height"));
+    m_panelText.clear();
+    m_panelHeight = defaultHeightText();
+    m_lineBreaks = false;
+    prompt();
+    m_c.setNewText(newText(m_at, m_diagonal, m_framed, kDefaultHeight));
+    m_c.openToolPanel(QStringLiteral("sketch.place_text"));
+  }
+
+  // The panel opened: what was typed in the view meanwhile goes into it.
+  void panelOpened() override {
+    m_panel = true;
+    fieldsEdited();
+    prompt();
+  }
+
+  // The view's fields into the panel's Text and Height.
+  void fieldsEdited() override {
+    if (!m_panel) {
+      return;
+    }
+    QString content = m_c.fieldText(QStringLiteral("text"));
+    if (m_lineBreaks) {
+      content.replace(kLineBreak, QLatin1Char('\n'));
+    }
+    if (content != m_panelText) {
+      m_panelText = content;
+      m_c.host().setToolPanelInput(QStringLiteral("content"), content);
+    }
+    // Nothing typed is the default height, exactly.
+    QString height = m_c.fieldText(QStringLiteral("height")).trimmed();
+    if (height.isEmpty() || height == m_shownHeight) {
+      height = defaultHeightText();
+    }
+    if (height != m_panelHeight) {
+      m_panelHeight = height;
+      m_c.host().setToolPanelInput(QStringLiteral("height"), height);
+    }
+  }
+
+  // The panel's Text and Height into the view's fields, and its Angle into
+  // the frame drawn. What came from the fields is known already.
+  void panelEdited(const QString& input, const QString& text, double value) override {
+    if (input == QStringLiteral("content")) {
+      if (text == m_panelText) {
+        return;
+      }
+      m_panelText = text;
+      // The view's field has one line: a line break shows as its sign.
+      m_lineBreaks = text.contains(QLatin1Char('\n'));
+      m_c.setFieldText(QStringLiteral("text"), QString(text).replace(QLatin1Char('\n'), kLineBreak));
+    } else if (input == QStringLiteral("height")) {
+      if (text == m_panelHeight) {
+        return;
+      }
+      m_panelHeight = text;
+      m_c.setFieldText(QStringLiteral("height"), text);
+    } else if (input == QStringLiteral("angle") && std::isfinite(value)) {
+      m_turn = value;
+    }
+  }
+
+  void panelEnded(bool committed) override {
+    m_panel = false;
+    const std::optional<NewText> placed = m_c.takeNewText();
+    m_placed = false;
+    m_c.clearFields();
+    if (!committed || !placed) {
+      start();
+      return;
+    }
+    // The step OK kept, and the holds of the frame's corners with it.
+    SketchOp op(m_c);
+    op.continueLast();
+    added(op, placed->answer);
   }
 
   bool confirm() override {
     if (!m_placed) {
       return false;
+    }
+    if (m_panel) {
+      return true; // the panel's OK adds it
     }
     const QString content = m_c.fieldText(QStringLiteral("text"));
     if (content.trimmed().isEmpty()) {
@@ -4253,38 +4338,23 @@ public:
     }
     QJsonObject result;
     m_placed = false;
+    m_c.takeNewText(); // no panel opens for it any more
     m_c.clearFields();
     if (!op.run(cmd, &result)) {
       refuse(m_c, op, name());
       return true;
     }
-    if (m_framed) {
-      // The frame's corners where they were dropped on a point or a curve
-      // are held there, as a drawing tool's points (mitcad#1645). A text
-      // without a frame has no point at its place to hold.
-      for (const Snap* dropped : {&m_atSnap, &m_diagonalSnap}) {
-        const QString held = holdPoint(op, result, dropped->at, *dropped, false);
-        if (!held.isEmpty()) {
-          // For UI tests.
-          qDebug().noquote() << QStringLiteral("Text frame corner %1 dropped on %2").arg(held, dropped->describe());
-        }
-      }
-    }
-    op.commit();
-    qDebug().noquote() << QStringLiteral("Added text %1 \"%2\" %3 %4")
-                              .arg(made(result).value(0), content,
-                                   m_framed ? QStringLiteral("in a frame from") : QStringLiteral("at"),
-                                   m_framed ? text(m_at) + QStringLiteral(" to ") + text(m_diagonal) : text(m_at));
-    m_c.hint(QObject::tr("Text: click where the next text starts, or drag its frame."));
+    added(op, result);
     return true;
   }
 
   bool cancel() override {
-    if (!m_placed && !m_pressed) {
-      return false;
+    if (m_panel || (!m_placed && !m_pressed)) {
+      return false; // the panel's Cancel is its own
     }
     m_placed = false;
     m_pressed = false;
+    m_c.takeNewText();
     m_c.clearFields();
     return true;
   }
@@ -4298,15 +4368,52 @@ public:
       const double height = m_c.fieldValue(QStringLiteral("height")).value_or(kDefaultHeight);
       fieldLength(preview, m_c, QStringLiteral("height"), m_at, m_at + V2{0, height}, 68.0);
     }
-    const V2 corner = m_pressed ? m_cursor : m_diagonal;
     if (m_pressed || m_framed) {
-      preview.add({m_at, V2{corner.x, m_at.y}, corner, V2{m_at.x, corner.y}}, ToolPreview::Style::Construction,
-                  true);
+      const std::array<V2, 4> corners = frameCorners(m_at, m_pressed ? m_cursor : m_diagonal, m_pressed ? 0.0 : m_turn);
+      preview.add(std::vector<V2>(corners.begin(), corners.end()), ToolPreview::Style::Construction, true);
     }
   }
 
 private:
   static constexpr double kDefaultHeight = 5.0; // mm
+  static constexpr QChar kLineBreak{u'\u21B5'}; // the sign of a line break
+
+  void prompt() {
+    m_c.hint(m_panel ? QObject::tr("Text: type the text (Tab: height), choose its settings in the panel, and press "
+                                   "Enter.")
+                     : QObject::tr("Text: type the text (Tab: height) and press Enter."));
+  }
+
+  // The default height as the panel's Height shows it, in the design's unit.
+  QString defaultHeightText() const { return QString::number(kDefaultHeight / m_c.lengthScale(), 'g', 12); }
+
+  // Ends the step that added the text (`result`: the model's answer).
+  void added(SketchOp& op, const QJsonObject& result) {
+    if (m_framed) {
+      // The frame's corners where they were dropped on a point or a curve
+      // are held there, as a drawing tool's points (mitcad#1645), but for
+      // one the panel's Angle turned away. A text without a frame has no
+      // point at its place to hold.
+      for (const Snap* dropped : {&m_atSnap, &m_diagonalSnap}) {
+        const QString held = holdPoint(op, result, dropped->at, *dropped, false);
+        if (!held.isEmpty()) {
+          // For UI tests.
+          qDebug().noquote() << QStringLiteral("Text frame corner %1 dropped on %2").arg(held, dropped->describe());
+        }
+      }
+    }
+    const QString id = made(result).value(0);
+    const TextData* data = op.model().text(id);
+    // One log line: its line breaks as \n.
+    const QString content =
+        data != nullptr ? QString(data->text).replace(QLatin1Char('\n'), QStringLiteral("\\n")) : QString();
+    op.commit();
+    qDebug().noquote() << QStringLiteral("Added text %1 \"%2\" %3 %4")
+                              .arg(id, content,
+                                   m_framed ? QStringLiteral("in a frame from") : QStringLiteral("at"),
+                                   m_framed ? text(m_at) + QStringLiteral(" to ") + text(m_diagonal) : text(m_at));
+    m_c.hint(QObject::tr("Text: click where the next text starts, or drag its frame."));
+  }
 
   V2 m_at;
   V2 m_diagonal;
@@ -4317,6 +4424,15 @@ private:
   bool m_pressed = false;
   bool m_framed = false;
   bool m_placed = false;
+  // Its panel (mitcad#6990): open, the text and the height it has as last
+  // told either way, the Height the view showed untyped, whether the view's
+  // text stands for several lines, and the panel's Angle (radians).
+  bool m_panel = false;
+  QString m_panelText;
+  QString m_panelHeight;
+  QString m_shownHeight;
+  bool m_lineBreaks = false;
+  double m_turn = 0.0;
 };
 
 // ---------------------------------------------------------------------------

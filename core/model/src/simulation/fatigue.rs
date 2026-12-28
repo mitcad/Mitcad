@@ -456,6 +456,9 @@ pub struct BodyCurve {
     pub factors: FactorValues,
     /// The part's curve.
     pub part: PartCurve,
+    /// The endurance limit is estimated, and the steel seems to be an
+    /// austenitic stainless one ([`is_austenitic`]).
+    pub austenitic: bool,
 }
 
 /// Whether a metal is a steel by its density (g/cm³) and Young's modulus
@@ -466,6 +469,20 @@ fn is_steel(material: &Material) -> bool {
             .properties
             .youngs_modulus
             .is_some_and(|e| (180_000.0..=220_000.0).contains(&e))
+}
+
+/// Whether a steel is an austenitic stainless one by its density (g/cm³; 7.9
+/// to 8.0, other steels up to 7.87) and Young's modulus (MPa; 193 to 200
+/// GPa). Those measured stand 0.45 ± 0.04 of their tensile strength (Total
+/// Materia, "Fatigue of Metals: Part Three", INCO's data), other steels
+/// about 0.5.
+fn is_austenitic(material: &Material) -> bool {
+    is_steel(material)
+        && material.density >= 7.88
+        && material
+            .properties
+            .youngs_modulus
+            .is_some_and(|e| e <= 202_000.0)
 }
 
 /// A material's S-N curve and the part's; why there is none, in words.
@@ -518,6 +535,9 @@ pub fn body_curve(values: &StudyFatigue, material: &Material) -> Result<BodyCurv
         tensile,
         yielding,
         part: curve.part(&factors),
+        austenitic: curve.estimated()
+            && properties.endurance_limit.is_none()
+            && is_austenitic(material),
         curve,
         factors,
     })
@@ -534,7 +554,7 @@ pub fn fatigue_key(source: &str, values: &StudyFatigue, materials: &[&Material])
             file.clear();
         }
     }
-    let mut fingerprint = Fingerprint::new("simulation-fatigue-v1");
+    let mut fingerprint = Fingerprint::new("simulation-fatigue-v2");
     fingerprint.str(source);
     fingerprint.str(&serde_json::to_string(&counted).expect("the values serialize"));
     for material in materials {
@@ -703,9 +723,23 @@ pub struct FatigueResults {
     pub field: FatigueField,
     /// The static study's results, whose mesh the field is on.
     pub source: Arc<StoredResults>,
+    /// The highest of the bodies' tensile strengths (yield strengths where
+    /// there is none), MPa: a stress that breaks at the first load.
+    pub breaking: f64,
 }
 
 impl FatigueResults {
+    /// What the equivalent alternating stress shows where the mean stress
+    /// alone breaks the part, which no fully reversed stress equals: it
+    /// stands for itself and everything over it. None where there is no such
+    /// place.
+    pub fn breaking_stress(&self) -> Option<f64> {
+        let stresses = self.field.reversed.iter().copied();
+        let finite = stresses.clone().filter(|v| v.is_finite());
+        let most = finite.fold(self.breaking, f64::max);
+        stresses.clone().any(|v| v == f64::INFINITY).then_some(most)
+    }
+
     /// A quantity at every node of the mesh.
     pub fn values(&self, quantity: FatigueQuantity) -> Vec<f64> {
         let of = |values: &[f64], shown: &dyn Fn(f64) -> f64| {
@@ -718,15 +752,7 @@ impl FatigueResults {
             FatigueQuantity::Damage => of(&self.field.damage, &|damage| damage.min(MOST_DAMAGE)),
             FatigueQuantity::FatigueSafetyFactor => self.field.safety.clone(),
             FatigueQuantity::EquivalentAlternatingStress => {
-                // Where the mean stress alone breaks the part: the largest
-                // the others have.
-                let most = self
-                    .field
-                    .reversed
-                    .iter()
-                    .copied()
-                    .filter(|v| v.is_finite())
-                    .fold(0.0, f64::max);
+                let most = self.breaking_stress().unwrap_or(f64::INFINITY);
                 of(&self.field.reversed, &|stress| stress.min(most))
             }
         }
@@ -813,11 +839,14 @@ pub fn solve_fatigue(
     let events = values.events_of(&cases)?;
     let bodies: Vec<BodyFatigue> = curves
         .iter()
-        .map(|body| BodyFatigue {
-            curve: body.part.clone(),
-            notch: body.factors.notch,
-            tensile: body.tensile.unwrap_or(f64::INFINITY),
-            yielding: body.yielding.unwrap_or(f64::INFINITY),
+        .map(|body| {
+            let [tensile, yielding] = body.factors.strengths();
+            BodyFatigue {
+                curve: body.part.clone(),
+                notch: body.factors.notch,
+                tensile: tensile * body.tensile.unwrap_or(f64::INFINITY),
+                yielding: yielding * body.yielding.unwrap_or(f64::INFINITY),
+            }
         })
         .collect();
     let settings = FatigueSettings {
@@ -916,10 +945,15 @@ pub fn solve_fatigue(
         warnings: warnings(values, &numbers, curves),
         bodies: numbers,
     };
+    let breaking = curves
+        .iter()
+        .filter_map(|curve| curve.tensile.or(curve.yielding))
+        .fold(0.0, f64::max);
     Ok(FatigueResults {
         numbers,
         field,
         source,
+        breaking,
     })
 }
 
@@ -932,6 +966,12 @@ fn warnings(values: &StudyFatigue, bodies: &[BodyNumbers], curves: &[BodyCurve])
         if body.curve.estimated {
             found.push(format!(
                 "{name}: the S-N curve is estimated from the tensile strength of {}, not measured. Give the material its own curve for a surer life.",
+                body.curve.material
+            ));
+        }
+        if curve.austenitic {
+            found.push(format!(
+                "{name}: {} seems to be an austenitic stainless steel. Those stand about 0.45 times their tensile strength without end, not the 0.5 times counted here, which is 10 % too much.",
                 body.curve.material
             ));
         }
@@ -986,6 +1026,12 @@ fn warnings(values: &StudyFatigue, bodies: &[BodyNumbers], curves: &[BodyCurve])
                 body.curve.material
             ));
         }
+    }
+    if values.loading == Loading::Axial && bodies.iter().any(|body| body.curve.estimated) {
+        found.push(
+            "The estimate for a part that is pulled and pushed follows Shigley's textbook. Others count about 17 % less strength for it: leave a margin."
+                .to_owned(),
+        );
     }
     if values.finish != Finish::Polished && bodies.iter().any(|body| !body.curve.estimated) {
         found.push(

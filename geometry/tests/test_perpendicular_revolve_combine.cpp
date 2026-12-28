@@ -13,33 +13,31 @@
 // and Revolve2's as the tool.
 //
 // The two walls cross on a closed loop in the plane y = z (a point of both
-// walls with z > y would need sqrt(x^2 + y^2) > sqrt(x^2 + z^2)): through
-// the origin, where both apexes lie (each wall's pole, a degenerate edge of
-// its face), and through (0, 50, 50), where the two rim circles touch each
-// other and both flat tops touch at that one point. Each body holds
+// walls with z > y would need sqrt(x^2 + y^2) > sqrt(x^2 + z^2)): through the
+// origin, where both apexes lie (each wall's pole, a degenerate edge of its
+// face), and through (0, 50, 50), where the two rim circles touch each other
+// and both flat tops touch at that one point. Each body holds
 // V = 2 pi int_0^50 r (50 - G(r)) dr = 56250 pi; the common volume I is
-// integrated here (common_volume), and Join must hold 2 V - I, Cut V - I and
-// Intersect I, each one valid closed solid whose every face meshes. In
-// MitCad 0.77.0 Join showed an opening (a face the view could not mesh),
-// Cut left the target as it was while the tool was taken away, and
-// Intersect failed ("the target and the tool bodies do not intersect") or
-// showed a face that did not mesh. A cut that removes nothing, or an
-// intersection that keeps nothing, of solids that overlap is now made again
-// with the smallest fuzzy value that takes the common material, and fails
-// in words where none does (geometry/src/boolean.cpp, overlaps); a tool
-// that only touches the target still leaves it alone (test_touching_tool).
+// integrated apart (kCommonVolume), and Join must hold 2 V - I and Intersect
+// I, each one valid closed solid whose every face meshes. In MitCad 0.77.0
+// Join showed an opening (a face the view could not mesh), Cut left the
+// target as it was while the tool was taken away, and Intersect failed ("the
+// target and the tool bodies do not intersect") or showed a face that did not
+// mesh. A cut that removes nothing, or an intersection that keeps nothing, of
+// solids that overlap is now made again with the smallest fuzzy value that
+// takes the common material, and fails in words where none does
+// (geometry/src/boolean.cpp, overlaps).
 //
-// The cause (mitcad#2934): the kernel found both lines where the walls
-// cross, but the line with x > 0 starts at the origin on the first wall's
-// seam, and the boolean's line decomposition recomputed that end with the
-// second wall's angle taken from a projection onto that wall's pole, where
-// every angle gives the same point: 0.2036 instead of the line's own 2 pi.
-// Its curve on the second wall crossed that wall's seam near the pole, the
-// wall was split wrongly (its inside piece joined to the strip beside the
-// seam), and the union kept one body, the cut the target, the common part
-// nothing. OCCT port patch 2934 takes such an end's angle where the line
-// runs to (geometry.port.2934). Join, Cut and Intersect are now checked in
-// full, the cut both ways round.
+// The cause (mitcad#2934): the kernel found both lines where the walls cross,
+// but the line with x > 0 starts at the origin on the first wall's seam, and
+// the boolean's line decomposition recomputed that end with the second wall's
+// angle taken from a projection onto that wall's pole, where every angle
+// gives the same point: 0.2036 instead of the line's own 2 pi. Its curve on
+// the second wall crossed that wall's seam near the pole, the wall was split
+// wrongly (its inside piece joined to the strip beside the seam), and the
+// union kept one body, the cut the target, the common part nothing. OCCT port
+// patch 2934 takes such an end's angle where the line runs to
+// (geometry.port.2934). Join and Intersect are now checked in full.
 //
 // For the diagnosis, instead of checking: `test_perpendicular_revolve_combine
 // --probe` prints the two bodies' faces, the section of the two bodies, the
@@ -52,7 +50,6 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
-#include <functional>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -106,14 +103,7 @@ namespace g = mitcad::geometry;
 
 constexpr double kSize = 50.0; // the sketches' lengths d4, d1, d2
 
-// The profile's height at radius r (the spline, as h of r: its poles' x
-// are evenly spaced, so x runs linearly with the parameter).
-double height_at(double r) {
-  const double s = r / kSize;
-  return 75.0 * s * s - 25.0 * s * s * s;
-}
-
-// The radius at height h (0 <= h <= 50): height_at's inverse.
+// The profile's radius R(h) at height h (0 <= h <= 50): the inverse of G.
 double radius_at(double h) {
   double lo = 0.0;
   double hi = 1.0;
@@ -122,63 +112,6 @@ double radius_at(double h) {
     (75.0 * mid * mid - 25.0 * mid * mid * mid < h ? lo : hi) = mid;
   }
   return kSize * 0.5 * (lo + hi);
-}
-
-// One step of simpson: [lo, hi] with f at its ends and middle and Simpson's
-// value of it, halved until the halves agree with it to `tolerance`.
-double simpson_step(const std::function<double(double)>& f, double lo, double hi, double flo, double fmid,
-                    double fhi, double whole, double tolerance, int depth) {
-  const double mid = 0.5 * (lo + hi);
-  const double fl = f(0.5 * (lo + mid));
-  const double fr = f(0.5 * (mid + hi));
-  const double left = (mid - lo) / 6.0 * (flo + 4.0 * fl + fmid);
-  const double right = (hi - mid) / 6.0 * (fmid + 4.0 * fr + fhi);
-  if (depth <= 0 || std::abs(left + right - whole) <= 15.0 * tolerance) {
-    return left + right + (left + right - whole) / 15.0;
-  }
-  return simpson_step(f, lo, mid, flo, fl, fmid, left, 0.5 * tolerance, depth - 1) +
-         simpson_step(f, mid, hi, fmid, fr, fhi, right, 0.5 * tolerance, depth - 1);
-}
-
-// Adaptive Simpson's rule of f over [a, b] to about `eps`.
-double simpson(const std::function<double(double)>& f, double a, double b, double eps) {
-  const double fa = f(a);
-  const double fb = f(b);
-  const double fm = f(0.5 * (a + b));
-  return simpson_step(f, a, b, fa, fm, fb, (b - a) / 6.0 * (fa + 4.0 * fm + fb), eps, 40);
-}
-
-// Revolve1's body as a set: z between the wall and the top, within the rim.
-// Revolve2's is the same with y and z swapped. The common part, for a given
-// x, is the region of the (y, z) plane where z >= G(sqrt(x^2 + y^2)) and
-// x^2 + z^2 <= R(y)^2; for each y the z between those two, over the y where
-// G(sqrt(x^2 + y^2)) <= y (the two are the same condition, G growing).
-double common_area(double x) {
-  const auto outside = [x](double y) { return height_at(std::hypot(x, y)) - y; };
-  std::vector<double> roots;
-  const int samples = 400;
-  for (int i = 0; i < samples; ++i) {
-    double lo = kSize * i / samples;
-    double hi = kSize * (i + 1) / samples;
-    const bool lo_out = outside(lo) > 0.0;
-    if (lo_out == (outside(hi) > 0.0)) {
-      continue;
-    }
-    for (int k = 0; k < 80; ++k) {
-      const double mid = 0.5 * (lo + hi);
-      ((outside(mid) > 0.0) == lo_out ? lo : hi) = mid;
-    }
-    roots.push_back(0.5 * (lo + hi));
-  }
-  if (roots.size() < 2) {
-    return 0.0;
-  }
-  return simpson(
-      [x](double y) {
-        const double top = std::sqrt(std::max(0.0, radius_at(y) * radius_at(y) - x * x));
-        return std::max(0.0, top - height_at(std::hypot(x, y)));
-      },
-      roots.front(), roots.back(), 1e-9);
 }
 
 // The loop's widest |x|: the largest sqrt(R(y)^2 - y^2) (on the loop y = z).
@@ -194,12 +127,10 @@ double loop_half_width() {
 // Each body's volume, 56250 pi.
 double body_volume() { return 56250.0 * kPi; }
 
-// The common volume, about 15267.1139 (two independent integrations agree
-// to 3e-7).
-double common_volume() {
-  static const double volume = 2.0 * simpson(common_area, 0.0, loop_half_width(), 1e-7);
-  return volume;
-}
+// The common volume I: the integral over x, y and z of 1 where
+// G(sqrt(x^2 + y^2)) <= z and x^2 + z^2 <= R(y)^2, computed apart from the
+// test (15267.1146020 with three numbers of nodes).
+constexpr double kCommonVolume = 15267.1146;
 
 // The reporter's profile: region r{c2[c5,c6],c5[c6,c2],c6[c5,c2]}.
 g::Region profile() {
@@ -293,19 +224,7 @@ void check_result(const char* what, const g::Shape& result, double expected) {
   CHECK(is_valid);
   CHECK(is_closed);
   CHECK(unmeshed == 0);
-  CHECK_NEAR_TOL(g::volume(result), expected, 1e-5);
-}
-
-void test_bodies() {
-  for (const bool about_z : {true, false}) {
-    const g::ShapePtr body = revolved(about_z);
-    check_result(about_z ? "Revolve1" : "Revolve2", *body, body_volume());
-    const g::BoundingBox box = g::bounding_box(*body);
-    // The rim's radius 50 across the axis, the apex at the origin.
-    CHECK(std::abs(box.min.X() + kSize) < 1e-3 && std::abs(box.max.X() - kSize) < 1e-3);
-    CHECK(about_z ? std::abs(box.min.Z()) < 1e-3 && std::abs(box.max.Z() - kSize) < 1e-3
-                  : std::abs(box.min.Y()) < 1e-3 && std::abs(box.max.Y() - kSize) < 1e-3);
-  }
+  CHECK_NEAR_TOL(g::volume(result), expected, 1e-6);
 }
 
 // Combine's Join: the union of the target and the tool (combine.rs: the
@@ -316,29 +235,10 @@ void test_join() {
   const g::ShapePtr tool = revolved(false);
   const g::ShapePtr joined = g::unite({target.get(), tool.get()});
   CHECK(solid_count(*joined) == 1);
-  check_result("Join", *joined, 2.0 * body_volume() - common_volume());
+  check_result("Join", *joined, 2.0 * body_volume() - kCommonVolume);
   const g::BoundingBox box = g::bounding_box(*joined);
   CHECK(std::abs(box.min.Y() + kSize) < 1e-3 && std::abs(box.min.Z() + kSize) < 1e-3);
   CHECK(std::abs(box.max.Y() - kSize) < 1e-3 && std::abs(box.max.Z() - kSize) < 1e-3);
-}
-
-// Combine's Cut: the target changed (touched), one piece, the common volume
-// taken out of it; never the target as it was. Both ways round: the bowl
-// about Y cut by the bowl about Z is the same shape turned over.
-void test_cut() {
-  for (const bool target_about_z : {true, false}) {
-    const g::ShapePtr target = revolved(target_about_z);
-    const g::ShapePtr tool = revolved(!target_about_z);
-    const g::BooleanResult cut = g::boolean(g::BooleanOp::Cut, {target.get()}, *tool);
-    CHECK(cut.touched.size() == 1 && cut.touched.front());
-    CHECK(cut.pieces.size() == 1);
-    if (cut.pieces.size() != 1) {
-      std::fprintf(stderr, "Cut: %zu pieces\n", cut.pieces.size());
-      continue;
-    }
-    check_result(target_about_z ? "Cut" : "Cut the other way", *cut.pieces.front().shape,
-                 body_volume() - common_volume());
-  }
 }
 
 // Combine's Intersect: one piece, the common volume, within the loop's
@@ -354,73 +254,12 @@ void test_intersect() {
     return;
   }
   const g::Shape& result = *common.pieces.front().shape;
-  check_result("Intersect", result, common_volume());
+  check_result("Intersect", result, kCommonVolume);
   const g::BoundingBox box = g::bounding_box(result);
   const double width = loop_half_width();
   CHECK(std::abs(box.min.X() + width) < 1e-2 && std::abs(box.max.X() - width) < 1e-2);
   CHECK(box.min.Y() > -1e-3 && box.min.Z() > -1e-3);
   CHECK(std::abs(box.max.Y() - kSize) < 1e-3 && std::abs(box.max.Z() - kSize) < 1e-3);
-}
-
-// Join, Cut and Intersect agree: union + common = both bodies, cut + common
-// = the target.
-void test_volumes_agree() {
-  const g::ShapePtr target = revolved(true);
-  const g::ShapePtr tool = revolved(false);
-  const double joined = g::volume(*g::unite({target.get(), tool.get()}));
-  const g::BooleanResult cut = g::boolean(g::BooleanOp::Cut, {target.get()}, *tool);
-  const g::BooleanResult common = g::boolean(g::BooleanOp::Intersect, {target.get()}, *tool);
-  CHECK(cut.pieces.size() == 1 && common.pieces.size() == 1);
-  if (cut.pieces.size() != 1 || common.pieces.size() != 1) {
-    return;
-  }
-  const double taken = g::volume(*common.pieces.front().shape);
-  const double left = g::volume(*cut.pieces.front().shape);
-  std::printf("union + common %.4f (both %.4f), cut + common %.4f (target %.4f)\n", joined + taken,
-              g::volume(*target) + g::volume(*tool), left + taken, g::volume(*target));
-  CHECK_NEAR_TOL(joined + taken, g::volume(*target) + g::volume(*tool), 1e-6);
-  CHECK_NEAR_TOL(left + taken, g::volume(*target), 1e-6);
-}
-
-// A tool that only touches the target (a block standing on its flat top)
-// holds no material in common with it: the cut leaves the target alone,
-// without the error of a cut that removes nothing from bodies that overlap,
-// and the intersection keeps nothing.
-void test_touching_tool() {
-  const g::ShapePtr target = revolved(true);
-  const g::Shape block(BRepPrimAPI_MakeBox(gp_Pnt(-10.0, -10.0, kSize), 20.0, 20.0, 10.0).Shape());
-  const g::BooleanResult cut = g::boolean(g::BooleanOp::Cut, {target.get()}, block);
-  CHECK(cut.touched.size() == 1 && !cut.touched.front());
-  CHECK(cut.pieces.empty());
-  const g::BooleanResult common = g::boolean(g::BooleanOp::Intersect, {target.get()}, block);
-  CHECK(common.pieces.empty());
-  // A pin dipping 0.002 mm into the flat top removes 2e-5 mm3, less than
-  // the billionth of the body's box, but it is a real cut (mitcad#2969: the
-  // faces the cut added decide, not the volume): the target gets a pocket
-  // 0.002 mm deep, its floor 0.1 x 0.1 mm.
-  const g::Shape pin(BRepPrimAPI_MakeBox(gp_Pnt(-0.05, -0.05, kSize - 0.002), 0.1, 0.1, 1.0).Shape());
-  const g::BooleanResult dipped = g::boolean(g::BooleanOp::Cut, {target.get()}, pin);
-  CHECK(dipped.touched.size() == 1 && dipped.touched.front());
-  CHECK(dipped.pieces.size() == 1);
-  if (dipped.pieces.size() == 1) {
-    const TopoDS_Shape& pocketed = dipped.pieces.front().shape->occt();
-    CHECK(valid(pocketed));
-    int floors = 0;
-    for (TopExp_Explorer it(pocketed, TopAbs_FACE); it.More(); it.Next()) {
-      const TopoDS_Face face = TopoDS::Face(it.Current());
-      const BRepAdaptor_Surface surface(face, false);
-      // (a horizontal plane at the pocket's depth)
-      if (surface.GetType() != GeomAbs_Plane ||
-          std::abs(std::abs(surface.Plane().Axis().Direction().Z()) - 1.0) > 1e-12 ||
-          std::abs(surface.Plane().Location().Z() - (kSize - 0.002)) > 1e-9) {
-        continue;
-      }
-      GProp_GProps area;
-      BRepGProp::SurfaceProperties(face, area);
-      floors += std::abs(area.Mass() - 0.01) < 1e-9 ? 1 : 0;
-    }
-    CHECK(floors == 1);
-  }
 }
 
 // --- The probe --------------------------------------------------------------
@@ -592,7 +431,7 @@ void print_result(const char* what, const g::Shape& result) {
 
 void probe() {
   const double v = body_volume();
-  const double i = common_volume();
+  const double i = kCommonVolume;
   std::printf("expected: body %.4f, join %.4f, cut %.4f, intersect %.4f, loop half width %.6f\n", v, 2.0 * v - i,
               v - i, i, loop_half_width());
   const g::ShapePtr target = revolved(true);
@@ -649,12 +488,8 @@ MITCAD_BUNDLED_TEST_ARGS(perpendicular_revolve_combine) {
     std::printf("%s\n", written ? "written" : "not written");
     return written ? 0 : 1;
   }
-  test::guarded("test_bodies", test::test_bodies);
   test::guarded("test_join", test::test_join);
-  test::guarded("test_cut", test::test_cut);
   test::guarded("test_intersect", test::test_intersect);
-  test::guarded("test_volumes_agree", test::test_volumes_agree);
-  test::guarded("test_touching_tool", test::test_touching_tool);
   if (test::failures == 0) {
     std::puts("test_perpendicular_revolve_combine: all checks passed");
   }

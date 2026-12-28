@@ -15,7 +15,6 @@
 wait-idle
 focus-dialog '^MitCad Cloud Link$' 60
 wait-log '^Cloud link question: Open the lesson .Extrude a block. from MitCad Cloud[?]$' 60
-screenshot-dialog ${MITCAD_CLOUD_SHOTS}/t0-question.png
 key Escape
 focus-main
 wait-log '^Cloud link: answer: cancel$'

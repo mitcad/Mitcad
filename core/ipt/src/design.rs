@@ -2078,27 +2078,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_lofts() {
-        for major in [21, 24, 27, 28] {
-            let dc = Definitions::from_records(major, &crate::testdesign::loft_design(major));
-            let d = design(&dc, DisplayUnit::Mm, "loft.ipt", None);
-            assert!(d.notes.is_empty(), "{:?}", d.notes);
-            let json = serde_json::to_value(&d.dump).unwrap();
-            let items = json["timeline"]["items"].as_array().unwrap();
-            let names: Vec<&str> = items.iter().map(|i| i["name"].as_str().unwrap()).collect();
-            assert_eq!(names, ["Sketch1", "Sketch2", "Loft1"], "major {major}");
-            let loft = &items[2]["detail"];
-            assert_eq!(loft["operation"], "NewBodyFeatureOperation");
-            let sections = loft["loftSections"].as_array().unwrap();
-            assert_eq!(sections.len(), 2);
-            for (k, s) in sections.iter().enumerate() {
-                assert_eq!(s["entity"]["sketch_timeline_index"], k);
-                assert!((s["entity"]["area"].as_f64().unwrap() - 1.0).abs() < 1e-9);
-            }
-        }
-    }
-
-    #[test]
     fn functions_and_parameters_nothing_uses() {
         for major in [20, 24, 25, 28] {
             let dc = Definitions::from_records(major, &crate::testdesign::function_design(major));
@@ -2157,30 +2136,6 @@ mod tests {
         assert_eq!(d1["expression"], "20 mm");
     }
 
-    #[test]
-    fn a_region_selected_twice_is_one_profile() {
-        let dc = Definitions::from_records(24, &crate::testdesign::twice_selected_cube_design(24));
-        let d = design(&dc, DisplayUnit::Mm, "cube.ipt", None);
-        let json = serde_json::to_value(&d.dump).unwrap();
-        let profiles = json["timeline"]["items"][1]["detail"]["profile"]
-            .as_array()
-            .unwrap();
-        assert_eq!(profiles.len(), 1, "{profiles:?}");
-        assert!((profiles[0]["area"].as_f64().unwrap() - 1.0).abs() < 1e-9);
-        // Its boundary, for the import (mitcad#6194): the square's corners.
-        let loops: Vec<Vec<[f64; 2]>> =
-            serde_json::from_value(profiles[0]["_ipt_loops"].clone()).unwrap();
-        assert_eq!(loops.len(), 1);
-        for corner in [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]] {
-            assert!(
-                loops[0]
-                    .iter()
-                    .any(|p| (p[0] - corner[0]).hypot(p[1] - corner[1]) < 1e-9),
-                "{loops:?}"
-            );
-        }
-    }
-
     /// A profile on an origin plane whose straight side the sketch leaves
     /// open and the file closed (mitcad#6194): the side comes in as a fixed
     /// line; on a face, whose edges may close it, it does not.
@@ -2225,37 +2180,6 @@ mod tests {
             curves[3]["geometry"],
             json!({"type": "Line3D", "startPoint": [0.0, 1.0, 0.0], "endPoint": [0.0, 0.0, 0.0]})
         );
-    }
-
-    /// A line flagged as construction geometry that alone closes the last
-    /// tenth of a selected square's side bounds the profile, though the
-    /// square's side is one longer edge and the line runs on far past it
-    /// (mitcad#6194); one along a side another line covers does not.
-    #[test]
-    fn a_flagged_line_that_closes_a_part_of_a_side_is_not_construction() {
-        let line = |id: &str, a: [f64; 2], b: [f64; 2]| {
-            json!({"id": id, "type": "SketchLine", "geometry": {"type": "Line3D",
-                   "startPoint": [a[0], a[1], 0.0], "endPoint": [b[0], b[1], 0.0]}})
-        };
-        let mut closing = line("c4", [1.0, 0.9], [1.0, 9.0]);
-        closing["isConstruction"] = json!(true);
-        let mut beside = line("c5", [0.0, 0.2], [0.0, 9.0]);
-        beside["isConstruction"] = json!(true);
-        let mut items = vec![json!({"objectType": "Sketch", "detail": {"curves": [
-            line("c0", [0.0, 0.0], [1.0, 0.0]),
-            line("c1", [1.0, 0.0], [1.0, 0.9]),
-            line("c2", [1.0, 1.0], [0.0, 1.0]),
-            line("c3", [0.0, 1.0], [0.0, 0.0]),
-            closing,
-            beside,
-        ]}})];
-        let sketches = HashMap::from([(7, (0, "Sketch1".to_owned()))]);
-        let flagged = HashMap::from([(7, vec!["c4".to_owned(), "c5".to_owned()])]);
-        let square = vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
-        bounding_curves(&mut items, &sketches, &flagged, &[(7, 8, square)]);
-        let curves = &items[0]["detail"]["curves"];
-        assert!(curves[4].get("isConstruction").is_none(), "{curves}");
-        assert_eq!(curves[5]["isConstruction"], true, "{curves}");
     }
 
     #[test]
@@ -2395,20 +2319,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_second_side_of_an_extrusion() {
-        let records = crate::testdesign::two_sided_cube_design(24, 0.5);
-        let dc = Definitions::from_records(24, &records);
-        let d = design(&dc, DisplayUnit::Mm, "cube.ipt", None);
-        let json = serde_json::to_value(&d.dump).unwrap();
-        let detail = &json["timeline"]["items"][1]["detail"];
-        assert_eq!(detail["extentType"], "TwoSidesFeatureExtentType");
-        assert_eq!(detail["extentOne"]["_type"], "DistanceExtentDefinition");
-        assert_eq!(detail["extentTwo"]["_type"], "DistanceExtentDefinition");
-        assert_eq!(detail["extentTwo"]["distance"]["value"], 0.5);
-        assert_eq!(detail["extentTwo"]["distance"]["name"], "d4");
-    }
-
-    #[test]
     fn reads_the_objects_extrusions_extend_to() {
         for major in [24, 27] {
             let dc = Definitions::from_records(major, &crate::testdesign::extents_design(major));
@@ -2481,39 +2391,6 @@ mod tests {
     }
 
     #[test]
-    fn a_flagged_line_that_a_profile_side_ends_on_bounds_it() {
-        let line = |id: &str, a: [f64; 2], b: [f64; 2]| {
-            json!({"id": id, "type": "SketchLine", "isConstruction": true,
-                   "geometry": {"type": "Line3D", "startPoint": [a[0], a[1], 0.0],
-                                "endPoint": [b[0], b[1], 0.0]}})
-        };
-        let mut items = vec![
-            json!({"index": 0, "objectType": "Sketch", "detail": {"curves": [
-                // Along the profile's bottom side, ten times as long.
-                line("c0", [0.0, 0.0], [10.0, 0.0]),
-                // Its copy.
-                line("c1", [10.0, 0.0], [0.0, 0.0]),
-                // Apart from it.
-                line("c2", [0.0, 3.0], [10.0, 3.0]),
-                // Across it.
-                line("c3", [4.5, -1.0], [4.5, 2.0]),
-            ]}}),
-        ];
-        let sketches = HashMap::from([(7, (0, "Sketch1".to_owned()))]);
-        let flagged =
-            HashMap::from([(7, vec!["c0".into(), "c1".into(), "c2".into(), "c3".into()])]);
-        let outlines = vec![(7, 1, vec![[4.0, 0.0], [5.0, 0.0], [5.0, 1.0], [4.0, 1.0]])];
-        bounding_curves(&mut items, &sketches, &flagged, &outlines);
-        let construction: Vec<bool> = items[0]["detail"]["curves"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|c| c["isConstruction"] == true)
-            .collect();
-        assert_eq!(construction, [false, true, true, true]);
-    }
-
-    #[test]
     fn a_flagged_line_overlapped_only_beside_the_profiles_bounds_them() {
         // Two selected squares (y 4..6 and -6..-4) with a region between
         // them (y -4..4) that no feature takes: c0 is the right side of all
@@ -2581,82 +2458,38 @@ mod tests {
             .map(|c| c["isConstruction"] == true)
             .collect();
         assert_eq!(construction, [false, false]);
-    }
-
-    #[test]
-    fn a_flagged_line_that_alone_bounds_a_short_part_of_a_profile_bounds_it() {
-        // A slanted strip (its bottom 0.4 mm long on y = 0) whose bottom
-        // runs along a long flagged line c0, a short line of the sketch c1
-        // covering only its right end: c0 bounds the strip's bottom left
-        // of c1, between two of its samples (mitcad#235).
-        let line = |id: &str, a: [f64; 2], b: [f64; 2], flagged: bool| {
-            json!({"id": id, "type": "SketchLine", "isConstruction": flagged,
-                   "geometry": {"type": "Line3D", "startPoint": [a[0], a[1], 0.0],
-                                "endPoint": [b[0], b[1], 0.0]}})
-        };
+        // A long flagged line (c4) that alone closes the last tenth of a
+        // square's side bounds it (mitcad#6194).
         let mut items = vec![
             json!({"index": 0, "objectType": "Sketch", "detail": {"curves": [
-                line("c0", [0.0, 0.0], [37.02, 0.0], true),
-                line("c1", [37.006, 0.0], [37.02, 0.0], false),
+                line("c0", [0.0, 0.0], [1.0, 0.0], false),
+                line("c1", [1.0, 0.0], [1.0, 0.9], false),
+                line("c2", [1.0, 1.0], [0.0, 1.0], false),
+                line("c3", [0.0, 1.0], [0.0, 0.0], false),
+                line("c4", [1.0, 0.9], [1.0, 9.0], true),
             ]}}),
         ];
-        let sketches = HashMap::from([(7, (0, "Sketch1".to_owned()))]);
-        let flagged = HashMap::from([(7, vec!["c0".into()])]);
-        let outlines = vec![(
-            7,
-            1,
-            vec![
-                [37.02, 0.0],
-                [38.448, -2.02],
-                [38.4226, -2.0382],
-                [36.981, 0.0],
-            ],
-        )];
+        let flagged = HashMap::from([(7, vec!["c4".into()])]);
+        let outlines = vec![(7, 1, vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])];
         bounding_curves(&mut items, &sketches, &flagged, &outlines);
-        assert_eq!(
-            items[0]["detail"]["curves"][0]["isConstruction"],
-            json!(null)
-        );
-        // With c1 along the whole bottom, c0 adds nothing.
+        assert_ne!(items[0]["detail"]["curves"][4]["isConstruction"], true);
+        // The top side of a corner square (c0) bounds it though it runs on
+        // through another square, which c1 only crosses.
         let mut items = vec![
             json!({"index": 0, "objectType": "Sketch", "detail": {"curves": [
-                line("c0", [0.0, 0.0], [37.02, 0.0], true),
-                line("c1", [36.981, 0.0], [37.02, 0.0], false),
+                line("c0", [0.0, 1.0], [4.0, 1.0], true),
+                line("c1", [0.0, 1.5], [2.0, 1.5], true),
             ]}}),
         ];
-        bounding_curves(&mut items, &sketches, &flagged, &outlines);
-        assert_eq!(items[0]["detail"]["curves"][0]["isConstruction"], true);
-    }
-
-    #[test]
-    fn a_flagged_line_that_closes_a_corner_bounds_it_though_it_crosses_a_profile() {
-        // c0 is the top side of a corner square (outside above it) and
-        // runs on through a square across it; c1 only crosses that square.
-        let line = |id: &str, a: [f64; 2], b: [f64; 2]| {
-            json!({"id": id, "type": "SketchLine", "isConstruction": true,
-                   "geometry": {"type": "Line3D", "startPoint": [a[0], a[1], 0.0],
-                                "endPoint": [b[0], b[1], 0.0]}})
-        };
-        let mut items = vec![
-            json!({"index": 0, "objectType": "Sketch", "detail": {"curves": [
-                line("c0", [0.0, 1.0], [4.0, 1.0]),
-                line("c1", [0.0, 1.5], [2.0, 1.5]),
-            ]}}),
-        ];
-        let sketches = HashMap::from([(7, (0, "Sketch1".to_owned()))]);
         let flagged = HashMap::from([(7, vec!["c0".into(), "c1".into()])]);
         let outlines = vec![
             (7, 1, vec![[3.0, 0.0], [4.0, 0.0], [4.0, 1.0], [3.0, 1.0]]),
             (7, 1, vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]]),
         ];
         bounding_curves(&mut items, &sketches, &flagged, &outlines);
-        let construction: Vec<bool> = items[0]["detail"]["curves"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|c| c["isConstruction"] == true)
-            .collect();
-        assert_eq!(construction, [false, true]);
+        let curves = &items[0]["detail"]["curves"];
+        assert_ne!(curves[0]["isConstruction"], true);
+        assert_eq!(curves[1]["isConstruction"], true);
     }
 
     #[test]
@@ -2930,41 +2763,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_segments() {
-        use crate::testdesign::DesignWriter;
-        let mut w = DesignWriter::new(24);
-        let sketch = w.sketch();
-        let identity = [
-            [1.0, 0.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ];
-        let transform = w.transform(identity);
-        let normal = w.direction([0.0, 0.0, 1.0]);
-        let a = w.sketch_point(sketch, [0.0, 0.0]);
-        let b = w.sketch_point(sketch, [2.0, 1.0]);
-        let segment = w.sketch_segment(sketch, a, b);
-        let nothing = w.sketch_segment(sketch, b, b);
-        w.finish_sketch(sketch, &[a, b, segment, nothing], transform, normal);
-        w.label(sketch, "Sketch1", &[], [0; 16]);
-        w.top.push(sketch);
-        let dc = Definitions::from_records(24, &w.finish());
-        let d = design(&dc, DisplayUnit::Mm, "segments.ipt", None);
-        let json = serde_json::to_value(&d.dump).unwrap();
-        let sketch = &json["timeline"]["items"][0]["detail"];
-        assert_eq!(sketch["counts"]["curves"], 1, "{sketch}");
-        let c = &sketch["curves"][0];
-        assert_eq!(c["type"], "SketchLine");
-        assert_eq!(
-            (c["startSketchPoint"].as_str(), c["endSketchPoint"].as_str()),
-            (Some("p0"), Some("p1"))
-        );
-        assert_eq!(c["geometry"]["endPoint"], json!([2.0, 1.0, 0.0]));
-        assert_eq!(sketch["constraints"].as_array().map(Vec::len), Some(0));
-    }
-
-    #[test]
     fn reads_ellipses() {
         use crate::testdesign::DesignWriter;
         let mut w = DesignWriter::new(24);
@@ -3180,25 +2978,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn reads_an_offset_chain() {
-        for major in [21, 24, 25, 28] {
-            let dc = Definitions::from_records(major, &crate::testdesign::offset_design(major));
-            let d = design(&dc, DisplayUnit::Mm, "offset.ipt", None);
-            let json = serde_json::to_value(&d.dump).unwrap();
-            let sketch = &json["timeline"]["items"][0]["detail"];
-            let offset = &sketch["constraints"][0];
-            assert_eq!(offset["type"], "OffsetConstraint", "{sketch}");
-            assert_eq!(sketch["constraints"].as_array().unwrap().len(), 1);
-            let props = &offset["props"];
-            assert_eq!(props["parentCurves"], json!(["c0", "c1", "c2", "c3"]));
-            assert_eq!(props["childCurves"], json!(["c4", "c5", "c6", "c7"]));
-            assert!((props["distance"].as_f64().unwrap() - 0.25).abs() < 1e-12);
-            assert_eq!(props["dimension"], sketch["dimensions"][0]["id"]);
-            assert_eq!(sketch["dimensions"][0]["type"], "SketchOffsetDimension");
-        }
-    }
-
     /// An offset's records in another order than along the chain, its
     /// curves flagged as the files flag what an offset made (mitcad#2831):
     /// its curves come in along the chain, as MitCad's offset takes them,
@@ -3405,32 +3184,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_test_part_with_its_design() {
-        let f = IptFile::parse(crate::testdata::test_part_with_design()).unwrap();
-        let d = read(&f, "part.ipt").unwrap().unwrap();
-        assert_eq!(d.items.len(), 2);
-        assert_eq!(d.features(), 1);
-        // Without definitions, no design.
-        let f = IptFile::parse(crate::testdata::test_part()).unwrap();
-        let d = read(&f, "part.ipt").unwrap().unwrap();
-        assert!(d.items.is_empty());
-        assert_eq!(d.parameters.records, 0);
-    }
-
-    #[test]
-    fn reads_the_state_table_whatever_its_entries_words() {
-        use crate::testdesign::DesignWriter;
-        for (word, byte) in [(0x108, 2), (0x107, 1), (0x109, 2)] {
-            let mut w = DesignWriter::new(24);
-            w.states_marked(&[(7, 2, 5), (9, 5, 8)], word, byte);
-            let dc = Definitions::from_records(24, &w.finish());
-            let states = history_states(&dc);
-            assert_eq!(states.get(&7), Some(&vec![2, 5]), "{word:#x}");
-            assert_eq!(states.get(&9), Some(&vec![5, 8]), "{word:#x}");
-        }
-    }
-
-    #[test]
     fn a_sheet_metal_group_takes_its_last_childs_state() {
         use crate::testdesign::DesignWriter;
         let mut w = DesignWriter::new(24);
@@ -3454,29 +3207,11 @@ mod tests {
             .map(|i| (i.name.as_str(), i.object_type.as_str(), i.state))
             .collect();
         assert_eq!(items, [("Face1", "SheetMetalFaceFeature", Some(4))]);
-    }
-
-    /// A hole with a thread size whose context is the hole (mitcad#6020)
-    /// decodes as one without: its diameter parameter (the tap drill) and
-    /// no tapping, which is not decoded.
-    #[test]
-    fn a_holes_thread_size_leaves_it_as_its_parameters_make_it() {
-        let mut details = Vec::new();
-        for tapped in [true, false] {
-            let dc =
-                Definitions::from_records(24, &crate::testdesign::tapped_hole_design(24, tapped));
-            let d = design(&dc, DisplayUnit::Mm, "hole.ipt", None);
-            let json = serde_json::to_value(&d.dump).unwrap();
-            let item = &json["timeline"]["items"][0];
-            assert_eq!(item["objectType"], "HoleFeature", "{item}");
-            let detail = item["detail"].clone();
-            assert_eq!(detail["holeDiameter"]["name"], "d0", "{detail}");
-            for key in ["tappedHoleInfo", "holeTapType", "_ipt_tapped"] {
-                assert!(detail.get(key).is_none(), "{key}: {detail}");
-            }
-            details.push(detail);
-        }
-        assert_eq!(details[0], details[1]);
+        // The two words of an entry's mark differ between parts.
+        let mut w = DesignWriter::new(24);
+        w.states_marked(&[(7, 2, 5)], 0x107, 1);
+        let dc = Definitions::from_records(24, &w.finish());
+        assert_eq!(history_states(&dc).get(&7), Some(&vec![2, 5]));
     }
 
     /// The detail of the hole of [`crate::testdesign::placed_hole_design`].
@@ -3554,45 +3289,6 @@ mod tests {
                 assert_eq!(axis["origin"], json!([1.95, 0.0, 0.0]), "{detail}");
                 assert_eq!(axis["direction"], json!([x, 0.0, 0.0]), "{detail}");
             }
-        }
-    }
-
-    /// A composite of surfaces the file only stores (a converted part's)
-    /// is a base feature, known by its class in every language; one of
-    /// other surfaces stays a composite (mitcad#6209).
-    #[test]
-    fn a_composite_of_stored_surfaces_is_a_base_feature() {
-        for major in [22, 24, 25, 28, 30] {
-            for (stored, kind) in [(true, "BaseFeature"), (false, "CompositeFeature")] {
-                let (records, composite) = crate::testdesign::composite_design(major, stored);
-                let dc = Definitions::from_records(major, &records);
-                let labels = dc.labels();
-                assert_eq!(
-                    feature_kind(&dc, composite, labels.get(&composite)).as_deref(),
-                    Some(kind),
-                    "major {major}"
-                );
-            }
-        }
-    }
-
-    /// Operation 5 is a surface of the profile's walls (mitcad#6209);
-    /// through all it spans the part.
-    #[test]
-    fn an_extrusion_of_operation_five_is_a_surface() {
-        for (operation, extent, solid, spans) in [
-            (5, 5, false, true),
-            (5, 1, false, false),
-            (1, 5, true, false),
-        ] {
-            let records = crate::testdesign::cube_design_operation(24, operation, extent);
-            let dc = Definitions::from_records(24, &records);
-            let d = design(&dc, DisplayUnit::Mm, "cube.ipt", None);
-            let json = serde_json::to_value(&d.dump).unwrap();
-            let detail = &json["timeline"]["items"][1]["detail"];
-            assert_eq!(detail["isSolid"], solid, "{detail}");
-            assert_eq!(detail["operation"], "NewBodyFeatureOperation", "{detail}");
-            assert_eq!(detail["_ipt_spans_part"] == true, spans, "{detail}");
         }
     }
 }

@@ -60,5 +60,7 @@ tip_radius() {
 }
 
 tip_radius "Floating" --chrome=floating
-tip_radius "Docked" --chrome=docked
+if ui_layout_part docked; then
+  tip_radius "Docked" --chrome=docked
+fi
 ui_finish "UI CAM threading: Insert Tip Radius in Threading's panel"

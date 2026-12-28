@@ -248,7 +248,8 @@ void MainWindow::insertSheetParts() {
   rememberDialogFolder(DialogGroup::Import, chosen);
   QString error;
   if (!startSheetParts(chosen, &error) && !error.isEmpty()) {
-    qWarning().noquote() << QStringLiteral("Could not insert sheet parts from %1: %2").arg(chosen, error);
+    qWarning().noquote() << QStringLiteral("Could not insert sheet parts from %1: %2")
+                                .arg(chosen, logname::text(error));
     sheetWarning(this, tr("Insert Sheet Parts"),
                  tr("Could not insert sheet parts from %1:\n%2").arg(QDir::toNativeSeparators(chosen), error));
   }

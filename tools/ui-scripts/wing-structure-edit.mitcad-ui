@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: MIT
+# A stored Wing Structure edited in its panel (mitcad#7196;
+# app/command-notes/wing-structure.md), after wing-structure.mitcad-ui, in
+# the Docked layout:
+#   1. It opens with its values. With 120 mm between ribs the third of six
+#      has no counterpart: the check says so, and a rib is chosen for its
+#      values; with 100 mm again that one is gone, and the values are
+#      removed. Cancel leaves the structure as it was.
+#   2. 50 mm with OK: the values are on the sixth of twelve, at the same
+#      place of the wing. Undo.
+#   3. With two wings none is taken by itself; one with both halves is
+#      picked in the timeline, and Cancel leaves nothing.
+expect-ever 'Browser arrow Root/Origin at' 30
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"wing","plane":"xy","root_chord":"300 mm","root_profile":{"type":"naca_four_digit","camber_ratio":"2 %","camber_position_ratio":"40 %","thickness_ratio":"12 %"},"sections":[{"id":"p1","span":"600 mm","chord":"240 mm"},{"id":"p2","span":"400 mm","chord":"150 mm","profile":{"type":"naca_four_digit","camber_ratio":"0 %","camber_position_ratio":"0 %","thickness_ratio":"12 %"}}],"operation":"new_body"}}'
+model-command '{"cmd":"add_feature","def":{"type":"wing_structure","source":"F1","ribs":[{"id":"r1","distribution":{"type":"max_spacing","spacing":"100 mm"},"thickness":"2 mm","material":"wood_balsa"}],"overrides":[{"rib":"r1:p1.3","of":6,"thickness":"4 mm"}],"spars":[{"id":"s1","name":"Tube","section":{"type":"tube","diameter":"12 mm","wall":"1 mm"},"start":{"panel":"p1","at_ratio":"0 %","chord_ratio":"30 %"},"end":{"panel":"p2","at_ratio":"100 %","chord_ratio":"30 %"},"path":{"type":"per_panel"},"clearance":"0.15 mm"},{"id":"s2","name":"Rear Spar","section":{"type":"rectangle","width":"3 mm","height":"6 mm"},"start":{"panel":"p1","at_ratio":"0 %","chord_ratio":"65 %"},"end":{"panel":"p2","at_ratio":"100 %","chord_ratio":"65 %"},"path":{"type":"per_panel"},"clearance":"0.1 mm"}]}}'
+wait-idle
+command view.fit
+wait-idle
+expect-never 'Failed features: [^n]'
+
+# 1. A single rib that is gone.
+mark
+dblclick-logged '^Timeline Wing Structure1 at '
+wait-log '^Editing F2 with Wing Structure$' 30
+wait-log '^Wing Structure check: 11 ribs, 2 spars, 0 findings, 0 unresolved$' 60
+wait-idle
+expect-input-text rib_spacing '^100([.]0+)? ?mm$'
+expect-choice-text rib_material '^Wood - Balsa$'
+expect-choice-text own_rib '^Rib 4 [(]Panel 1[)]$'
+expect-input-text own_thickness '^4([.]0+)? ?mm$'
+expect-input-text spar_name '^Tube$'
+expect-input-text spar_diameter '^12([.]0+)? ?mm$'
+screenshot '${MITCAD_TEST_WORK}/wing-structure-loaded.png'
+capture-view-height height
+capture-view-target target
+mark
+click-logged '^Panel Wing Structure input spars=2 at '
+wait-log '^Wing Structure: spars row 2 of 2$' 10
+expect-log '^Wing Structure highlighted spar:s2: 2 lines$' 30
+wait-idle
+expect-input-text spar_name '^Rear Spar$'
+expect-choice-text spar_type '^Rectangular Bar$'
+mark
+type-in '^Panel Wing Structure input rib_spacing at ' '120 mm'
+wait-log '^Wing Structure check: 10 ribs, 2 spars, 1 findings, 1 unresolved$' 60
+wait-log '^Panel Wing Structure note lost: .*The rib at place 3 inside Panel 1 has values of its own' 30
+expect-log '^Panel Wing Structure options overrides: .*Place 3 in Panel 1, Thickness' 10
+wait-idle
+# The notice about the lost rib in sight.
+reveal-widget input_lost
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/wing-structure-unresolved.png'
+mark
+qt-choice input_lost_rib 'Rib 3 (Panel 1)'
+wait-log '^Wing Structure highlighted rib:r1:p1[.]2[|]5[|]root[|]p1[|][0-9.]+: 1 lines$' 30
+wait-log '^Wing Structure check: 10 ribs, 2 spars, 0 findings, 0 unresolved$' 60
+wait-idle
+expect-choice-text own_rib '^Rib 3 [(]Panel 1[)]$'
+expect-input-text own_thickness '^4([.]0+)? ?mm$'
+mark
+type-in '^Panel Wing Structure input rib_spacing at ' '100 mm'
+wait-log '^Wing Structure check: 11 ribs, 2 spars, 1 findings, 1 unresolved$' 60
+wait-idle
+mark
+click-logged '^Panel Wing Structure action lost[.]0 at '
+wait-log '^Wing Structure check: 11 ribs, 2 spars, 0 findings, 0 unresolved$' 60
+wait-idle
+expect-view-zoom ${height} unchanged
+expect-view-pan ${target} unchanged
+expect-widget-property input_show_wing checked true
+button '.*' input_show_wing
+wait-idle
+expect-widget-property input_show_wing checked false
+mark
+button '^Cancel$'
+wait-log '^Command Wing Structure cancelled' 30
+wait-idle
+expect-model-text '{"query":"bodies"}' '0.uid' '^F1[.]b0$'
+expect-model-text '{"query":"bodies"}' '0.visible' '^null$'
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.overrides.0.rib' '^r1:p1[.]3$'
+expect-model-text '{"query":"wing_structure_info","uid":"F2"}' 'counts.ribs' '^11$'
+
+# 2. An edit that stays, with the wing hidden in the same step, and Undo. On
+#    the way a hundred ribs and one: tools/ui-wing-structure-test.sh prints
+#    how long the preview takes from the typed spacing (a report, no limit).
+mark
+dblclick-logged '^Timeline Wing Structure1 at '
+wait-log '^Editing F2 with Wing Structure$' 30
+wait-log '^Wing Structure check: 11 ribs' 60
+wait-idle
+mark
+type-in '^Panel Wing Structure input rib_spacing at ' '10 mm'
+wait-log '^Preview Wing Structure: ok' 60
+wait-log '^Wing Structure check: 101 ribs, 2 spars, [0-9]+ findings, 0 unresolved$' 60
+wait-idle
+expect-ever '^Manipulator Wing Structure ribs[.]1 "R1" at ' 10
+mark
+type-in '^Panel Wing Structure input rib_spacing at ' '50 mm'
+wait-log '^Wing Structure check: 21 ribs, 2 spars, 0 findings, 0 unresolved$' 60
+wait-idle
+expect-choice-text own_rib '^Rib 7 [(]Panel 1[)]$'
+expect-widget-property input_show_wing checked true
+button '.*' input_show_wing
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F2' 60
+wait-idle
+expect-model-text '{"query":"wing_structure_info","uid":"F2"}' 'ribs.6.key' '^r1:p1[.]6$'
+expect-model-text '{"query":"wing_structure_info","uid":"F2"}' 'ribs.6.thickness' '^4([.]0+)?$'
+expect-model-text '{"query":"bodies"}' '0.visible' '^false$'
+screenshot '${MITCAD_TEST_WORK}/wing-structure-edited.png'
+command edit.undo
+wait-idle
+expect-model-text '{"query":"bodies"}' '0.visible' '^null$'
+expect-model-text '{"query":"wing_structure_info","uid":"F2"}' 'counts.ribs' '^11$'
+
+# 3. The wing picked, with its halves to choose from.
+model-command '{"cmd":"add_feature","def":{"type":"wing","plane":"xy","center":[600,0],"span":"200 mm","root_chord":"120 mm","tip_chord":"120 mm","root_profile":{"type":"naca_four_digit","camber_ratio":"0 %","camber_position_ratio":"0 %","thickness_ratio":"12 %"},"symmetry":"both","operation":"new_body"}}'
+wait-idle
+# Both wings in sight; the camera is not checked after this.
+command view.fit
+wait-idle
+mark
+command solid.wing_structure
+wait-log '^Command Wing Structure started' 30
+wait-idle
+expect-no-log '^Wing Structure Source Wing listed: '
+click-logged '^Timeline Wing2 at '
+wait-log '^Wing Structure Source Wing listed: Wing2$' 30
+wait-log '^Wing Structure check: 15 ribs, 0 spars, 0 findings, 0 unresolved$' 60
+wait-idle
+expect-input-text rib_spacing '^30([.]0+)? ?mm$'
+expect-choice-text sides '^Both Halves$'
+mark
+qt-choice input_sides 'First Half'
+wait-log '^Wing Structure check: 8 ribs, 0 spars, 0 findings, 0 unresolved$' 60
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/wing-structure-picked.png'
+mark
+button '^Cancel$'
+wait-log '^Command Wing Structure cancelled' 30
+wait-idle
+expect-model-text '{"query":"bodies"}' '17' '^null$'
+expect-never 'OCCT view event failed|TestDriver: FAIL|Failed features: [^n]'

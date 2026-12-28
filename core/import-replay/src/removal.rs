@@ -9,6 +9,7 @@
 //! consumed do (`producers.rs`).
 
 use mitcad_dump::{Fingerprint, Reference, TimelineItem};
+use mitcad_model::{BodyUid, FaceName, FeatureUid};
 
 use crate::history::{Sig, bodies_distance};
 
@@ -178,6 +179,87 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
         self.oracle.retire(q, &[id]);
         self.accepted(at, index, &uids, &candidate, None);
         true
+    }
+
+    /// The bodies of a removal or a move that names them by the items that
+    /// made one of their faces (`_bodies_by_makers`, a list for each body:
+    /// the item that made the face, then those that made the faces it was
+    /// made from; mitcad#6526): those bodies, or (`keep`, a removal of all
+    /// but them) all the others.
+    /// A body is the only one with a face its items' features made; where
+    /// two have one, the record does not tell them apart.
+    pub(crate) fn bodies_by_makers(
+        &self,
+        named: &serde_json::Value,
+        keep: bool,
+    ) -> Result<Vec<BodyUid>, String> {
+        let named: Vec<Vec<i64>> = serde_json::from_value(named.clone())
+            .map_err(|_| "its bodies were not decoded".to_owned())?;
+        let kernel = self.doc.kernel();
+        let bodies: Vec<(BodyUid, Vec<FaceName>)> = crate::body_scope::bodies(self.doc)
+            .iter()
+            .map(|body| {
+                let names = kernel
+                    .faces(body.shape)
+                    .map(|faces| {
+                        faces
+                            .iter()
+                            .flat_map(|f| f.names.iter().filter_map(|n| n.parse().ok()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                (body.uid, names)
+            })
+            .collect();
+        let made_by = |item: i64| -> Vec<FeatureUid> {
+            self.report
+                .items
+                .iter()
+                .find(|r| r.index == item)
+                .into_iter()
+                .flat_map(|r| r.features.iter().filter_map(|f| f.parse().ok()))
+                .collect()
+        };
+        let mut found: Vec<BodyUid> = Vec::new();
+        for items in &named {
+            let makers: Vec<Vec<FeatureUid>> = items.iter().map(|&i| made_by(i)).collect();
+            let Some((own, from)) = makers.split_first() else {
+                return Err("its bodies were not decoded".to_owned());
+            };
+            let carries = |face: &FaceName| {
+                own.contains(&face.feature) && {
+                    let all = face.features();
+                    from.iter().all(|m| m.iter().any(|f| all.contains(f)))
+                }
+            };
+            let of: Vec<BodyUid> = bodies
+                .iter()
+                .filter(|(_, faces)| faces.iter().any(carries))
+                .map(|(uid, _)| *uid)
+                .collect();
+            match of[..] {
+                [body] if !found.contains(&body) => found.push(body),
+                [_] => {}
+                [] => return Err("a body it names was not found".to_owned()),
+                _ => {
+                    return Err(
+                        "several bodies have a face of the feature it names a body by".to_owned(),
+                    );
+                }
+            }
+        }
+        if !keep {
+            return Ok(found);
+        }
+        let others: Vec<BodyUid> = bodies
+            .iter()
+            .map(|(uid, _)| *uid)
+            .filter(|uid| !found.contains(uid))
+            .collect();
+        if others.is_empty() {
+            return Err("it keeps every body there is: it takes nothing away".to_owned());
+        }
+        Ok(others)
     }
 
     /// The body input of a removal (`itemToRemove`).

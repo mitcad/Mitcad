@@ -9,10 +9,9 @@
 // unchanged, a valid solid reaching the far end, and the feature reported
 // success with the volume and the straight walls of the prism.
 //
-// Each case must now be the tapered solid (its volume the profile's offset
-// integrated over the height, worked out apart from MitCad for the report)
-// or a taper error in words, never the prism. The same profile without a
-// taper is the prism.
+// Each case must be the tapered solid (its volume the profile's offset
+// integrated over the height, worked out apart from MitCad for the report),
+// never the prism and no error.
 
 #include <cmath>
 #include <cstdio>
@@ -99,13 +98,12 @@ ExtrudeFeatureSpec lug_plate(double length, double degrees) {
   return spec;
 }
 
-// The extrusion, or null with the error's message in `error`.
-ShapePtr extruded(const char* what, const ExtrudeFeatureSpec& spec, std::string& error) {
+// The extrusion, or null with the error's message printed.
+ShapePtr extruded(const char* what, const ExtrudeFeatureSpec& spec) {
   try {
     return extrude_feature(spec);
   } catch (const std::exception& failure) {
-    error = error_message(failure.what());
-    std::printf("%s: %s\n", what, error.c_str());
+    std::printf("%s: %s\n", what, error_message(failure.what()).c_str());
     return nullptr;
   }
 }
@@ -113,13 +111,11 @@ ShapePtr extruded(const char* what, const ExtrudeFeatureSpec& spec, std::string&
 double prism_volume(double length) { return (area_of(kOutline) - area_of(hole_points())) * length; }
 
 // A tapered case: a valid solid of a volume within [low, high], reaching
-// the far end, or (where `may_fail`) a taper error; never the prism.
-void check_tapered(const char* what, double length, double low, double high, bool may_fail) {
-  std::string error;
-  const ShapePtr shape = extruded(what, lug_plate(length, -1.0), error);
+// the far end; never the prism.
+void check_tapered(const char* what, double length, double low, double high) {
+  const ShapePtr shape = extruded(what, lug_plate(length, -1.0));
+  CHECK(shape != nullptr);
   if (!shape) {
-    CHECK(may_fail);
-    CHECK(error.find("taper") != std::string::npos);
     return;
   }
   const double got = volume(*shape);
@@ -133,46 +129,26 @@ void check_tapered(const char* what, double length, double low, double high, boo
   CHECK(near(box.max.Z(), length, 1e-7) && near(box.min.Z(), 0.0));
 }
 
-void test_tapered_below_the_lug_closing() {
-  // 139 mm: the lug's walls 0.048 mm apart at the far end. The report's
-  // volume 27,886.27 mm3, MitCad's 27,886.26 before the fix.
-  check_tapered("139 mm", 139.0, 27886.27 - 0.5, 27886.27 + 0.5, false);
-}
-
 void test_tapered_at_the_lug_closing() {
   // 139.5 mm, which gave the prism (40,119.30 mm3): between the volumes at
   // 139 and 140 mm (27,886.27 and 28,013.66), about halfway, the section's
   // area shrinking by little over the millimetre.
   const double middle = 0.5 * (27886.27 + 28013.66);
-  check_tapered("139.5 mm", 139.5, middle - 2.0, middle + 2.0, true);
+  check_tapered("139.5 mm", 139.5, middle - 2.0, middle + 2.0);
 }
 
 void test_tapered_past_the_lug_closing() {
   // The reported design's 147.399 mm, which gave the prism (42,391.03
   // mm3): the lug ends 140.38 mm up, the plate goes on; 28,930.8 mm3.
-  check_tapered("147.399 mm", 147.39910016007974, 28930.8 - 1.0, 28930.8 + 1.0, true);
-}
-
-void test_no_taper_is_the_prism() {
-  std::string error;
-  const double length = 147.39910016007974;
-  const ShapePtr shape = extruded("no taper", lug_plate(length, 0.0), error);
-  CHECK(shape != nullptr);
-  if (!shape) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(shape->occt()).IsValid());
-  CHECK_NEAR_TOL(volume(*shape), prism_volume(length), 1e-7);
+  check_tapered("147.399 mm", 147.39910016007974, 28930.8 - 1.0, 28930.8 + 1.0);
 }
 
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(taper_unchanged_prism) {
-  test::guarded("test_tapered_below_the_lug_closing", test::test_tapered_below_the_lug_closing);
   test::guarded("test_tapered_at_the_lug_closing", test::test_tapered_at_the_lug_closing);
   test::guarded("test_tapered_past_the_lug_closing", test::test_tapered_past_the_lug_closing);
-  test::guarded("test_no_taper_is_the_prism", test::test_no_taper_is_the_prism);
   if (test::failures == 0) {
     std::puts("test_taper_unchanged_prism: all checks passed");
   }

@@ -46,12 +46,14 @@ wheel-logged-now '^Panel Fillet input sets[.]0[.]radius at ' 1
 expect-log '^Value field Fillet Radius: wheel stepped 4 mm to 5 mm$'
 expect-log '^Value field Fillet Radius: wheel stepped 5 mm to 6 mm$'
 expect-log '^Value field Fillet Radius: wheel stepped 6 mm to 5 mm$'
-expect-input-text sets.0.radius '^6 mm$'
-expect-model-busy true
 # Nothing of it evaluated while the job runs (that would read the model),
-# and no preview shown: the held one has not ended.
-expect-no-log '^Fillet Radius: [56] mm = '
-expect-no-log '^Preview Fillet: ok'
+# and no preview shown: the held one has not ended. Half a second of it
+# (expect-no-log and expect-input-text would wait 60 s for the hold's end;
+# the field's 6 mm is read after it).
+sleep 500
+expect-model-busy true
+expect-no-log-now '^Fillet Radius: [56] mm = '
+expect-no-log-now '^Preview Fillet: ok'
 
 # The job ends: the last value only is evaluated and previewed. The held
 # 4 mm preview, superseded by the notches (CommandSession's generation),

@@ -78,6 +78,16 @@ const char* toolIcon(Sketch3dTool tool) {
     return "polygon-edge";
   case Sketch3dTool::Text:
     return "text";
+  case Sketch3dTool::Trim:
+    return "trim";
+  case Sketch3dTool::Extend:
+    return "extend";
+  case Sketch3dTool::Break:
+    return "sketch-break";
+  case Sketch3dTool::Split:
+    return "sketch-split";
+  case Sketch3dTool::Offset:
+    return "offset";
   case Sketch3dTool::None:
     break;
   }
@@ -125,6 +135,16 @@ QString logName(Sketch3dTool tool) {
     return QStringLiteral("Edge Polygon");
   case Sketch3dTool::Text:
     return QStringLiteral("Text");
+  case Sketch3dTool::Trim:
+    return QStringLiteral("Trim");
+  case Sketch3dTool::Extend:
+    return QStringLiteral("Extend");
+  case Sketch3dTool::Break:
+    return QStringLiteral("Break");
+  case Sketch3dTool::Split:
+    return QStringLiteral("Split at Point");
+  case Sketch3dTool::Offset:
+    return QStringLiteral("Offset");
   case Sketch3dTool::None:
     break;
   }
@@ -183,6 +203,11 @@ bool followsConstruction(Sketch3dTool tool) {
   case Sketch3dTool::Point:
   case Sketch3dTool::Fillet:
   case Sketch3dTool::Text:
+  case Sketch3dTool::Trim:
+  case Sketch3dTool::Extend:
+  case Sketch3dTool::Break:
+  case Sketch3dTool::Split:
+  case Sketch3dTool::Offset:
     return false;
   case Sketch3dTool::Line:
   case Sketch3dTool::ArcThreePoint:
@@ -203,6 +228,15 @@ bool followsConstruction(Sketch3dTool tool) {
     return true;
   }
   return false;
+}
+
+bool isCutTool(Sketch3dTool tool) {
+  return tool == Sketch3dTool::Trim || tool == Sketch3dTool::Extend || tool == Sketch3dTool::Break ||
+         tool == Sketch3dTool::Split || tool == Sketch3dTool::Offset;
+}
+
+bool placesPoints(Sketch3dTool tool) {
+  return tool != Sketch3dTool::None && tool != Sketch3dTool::Fillet && !isCutTool(tool);
 }
 
 // ---------------------------------------------------------------------------
@@ -248,6 +282,16 @@ QString Sketch3dController::toolName(Sketch3dTool tool) {
     return tr("Edge Polygon");
   case Sketch3dTool::Text:
     return tr("Text");
+  case Sketch3dTool::Trim:
+    return tr("Trim");
+  case Sketch3dTool::Extend:
+    return tr("Extend");
+  case Sketch3dTool::Break:
+    return tr("Break");
+  case Sketch3dTool::Split:
+    return tr("Split at Point");
+  case Sketch3dTool::Offset:
+    return tr("Offset");
   case Sketch3dTool::None:
     break;
   }
@@ -296,6 +340,16 @@ QString Sketch3dController::toolCommand(Sketch3dTool tool) {
     return QStringLiteral("sketch.polygon_edge");
   case Sketch3dTool::Text:
     return QStringLiteral("sketch.text");
+  case Sketch3dTool::Trim:
+    return QStringLiteral("sketch.trim");
+  case Sketch3dTool::Extend:
+    return QStringLiteral("sketch.extend");
+  case Sketch3dTool::Break:
+    return QStringLiteral("sketch.break");
+  case Sketch3dTool::Split:
+    return QStringLiteral("sketch.split");
+  case Sketch3dTool::Offset:
+    return QStringLiteral("sketch.offset");
   case Sketch3dTool::None:
     break;
   }
@@ -309,7 +363,8 @@ Sketch3dTool Sketch3dController::toolForCommand(const QString& id) {
         Sketch3dTool::CircleCenter, Sketch3dTool::CircleTwoPoint, Sketch3dTool::CircleThreePoint,
         Sketch3dTool::Ellipse, Sketch3dTool::RectangleTwoPoint, Sketch3dTool::RectangleCenter,
         Sketch3dTool::RectangleThreePoint, Sketch3dTool::PolygonCircumscribed, Sketch3dTool::PolygonInscribed,
-        Sketch3dTool::PolygonEdge, Sketch3dTool::Text}) {
+        Sketch3dTool::PolygonEdge, Sketch3dTool::Text, Sketch3dTool::Trim, Sketch3dTool::Extend,
+        Sketch3dTool::Break, Sketch3dTool::Split, Sketch3dTool::Offset}) {
     if (toolCommand(tool) == id) {
       return tool;
     }
@@ -363,13 +418,16 @@ QString Sketch3dController::fieldLabel(const QString& id) {
   if (id == QStringLiteral("text_height")) {
     return tr("Text Height");
   }
+  if (id == QStringLiteral("distance")) {
+    return tr("Distance");
+  }
   return id;
 }
 
 // ---------------------------------------------------------------------------
 // Starting and ending
 
-void Sketch3dController::startTool(Sketch3dTool tool) {
+void Sketch3dController::startTool(Sketch3dTool tool, const QStringList& curves) {
   if (!isActive() || tool == Sketch3dTool::None) {
     return;
   }
@@ -399,6 +457,9 @@ void Sketch3dController::startTool(Sketch3dTool tool) {
   m_filletHover.reset();
   m_filletHoverLine.clear();
   m_loggedFillet.clear();
+  m_cut = Cut();
+  m_offsetField.clear();
+  m_loggedCut.clear();
   if (m_place.mode == Placement::Mode::Normal) {
     m_place.mode = Placement::Mode::Plane;
     m_place.normalBase.reset();
@@ -413,6 +474,9 @@ void Sketch3dController::startTool(Sketch3dTool tool) {
   m_viewer.setSketchInput(true, QString::fromLatin1(toolIcon(tool)), m_construction && followsConstruction(tool));
   toolLog(QStringLiteral("3D sketch tool %1: started; %2, anchor %3")
               .arg(logName(tool), placementText(toolPlacement()), xyzText(m_anchor)));
+  if (tool == Sketch3dTool::Offset && !curves.isEmpty()) {
+    takeOffsetChain(curves); // the curves selected before it (mitcad#6979)
+  }
   if (m_hasPointer) {
     updateHover();
   }
@@ -445,6 +509,7 @@ void Sketch3dController::stopTool() {
   dropFillet();
   m_filletHover.reset();
   m_filletHoverLine.clear();
+  m_cut = Cut();
   m_problem.clear();
   m_planeHeldPoint.clear();
   m_hoverAt.reset();
@@ -569,6 +634,13 @@ bool Sketch3dController::cancel() {
     updateHover();
     return true;
   }
+  if (isCutTool(m_tool) && dropCut()) {
+    // Trim's press or drag, Extend's end or Offset's chain goes; the tool
+    // stays (mitcad#6979).
+    toolLog(QStringLiteral("3D sketch Esc: %1 pick dropped").arg(logName(m_tool)));
+    updateHover();
+    return true;
+  }
   if (!m_pending.empty() || !m_chainPoint.isEmpty()) {
     toolLog(QStringLiteral("3D sketch Esc: %1 pending points dropped").arg(logName(m_tool)));
     finishChain();
@@ -587,6 +659,9 @@ bool Sketch3dController::confirm() {
   updateHover();
   if (m_tool == Sketch3dTool::Fillet) {
     return confirmFillet(); // the picked corner with its radius
+  }
+  if (isCutTool(m_tool)) {
+    return confirmCut(); // Offset's chain with its distance
   }
   if (m_tool == Sketch3dTool::Text) {
     // The text placed (and its frame dragged) goes in with what is typed.
@@ -636,6 +711,7 @@ void Sketch3dController::clearPending() {
   m_chainCurve.clear();
   resetInput();
   dropFillet(); // its lines may go with the undo
+  dropCut();
   m_hoverAt.reset();
   emit toolStateChanged();
   updateOverlay();
@@ -841,7 +917,7 @@ double polylineDistance(const QPointF& p, const QPolygonF& line) {
 
 } // namespace
 
-bool Sketch3dController::offersRotation() const { return toolActive() && m_tool != Sketch3dTool::Fillet; }
+bool Sketch3dController::offersRotation() const { return placesPoints(m_tool); }
 
 Placement Sketch3dController::toolPlacement() const { return m_place; }
 
@@ -1174,6 +1250,13 @@ QStringList Sketch3dController::fieldIds() const {
     return offsets;
   case Sketch3dTool::Fillet:
     return {QStringLiteral("radius")};
+  case Sketch3dTool::Offset:
+    return {QStringLiteral("distance")};
+  case Sketch3dTool::Trim:
+  case Sketch3dTool::Extend:
+  case Sketch3dTool::Break:
+  case Sketch3dTool::Split:
+    return {}; // a click says it all
   case Sketch3dTool::CircleCenter:
   case Sketch3dTool::CircleTwoPoint:
   case Sketch3dTool::CircleThreePoint:
@@ -1228,6 +1311,9 @@ const TypedValue& Sketch3dController::field(const QString& id) const {
   }
   if (id == QStringLiteral("text_height")) {
     return m_textHeight;
+  }
+  if (id == QStringLiteral("distance")) {
+    return m_offsetField;
   }
   return noField();
 }
@@ -1319,6 +1405,12 @@ QString Sketch3dController::measured(const QString& id) const {
     // The radius the pointer drags at the picked corner.
     return id == QStringLiteral("radius") && m_filletCorner && m_filletDragged
                ? formatLength(*m_filletDragged, millimetres(), lengthStyle())
+               : QString();
+  }
+  if (m_tool == Sketch3dTool::Offset) {
+    // How far the pointer is from the picked chain.
+    return id == QStringLiteral("distance") && !m_cut.chain.isEmpty() && m_cut.dragged
+               ? formatLength(*m_cut.dragged, millimetres(), lengthStyle())
                : QString();
   }
   if (isShapeTool(m_tool) && id != QStringLiteral("dx") && id != QStringLiteral("dy") && id != QStringLiteral("dz")) {
@@ -1440,6 +1532,10 @@ void Sketch3dController::updateHover() {
   }
   if (m_tool == Sketch3dTool::Fillet) {
     updateFilletHover(); // corners and lines, no place on a plane
+    return;
+  }
+  if (isCutTool(m_tool)) {
+    updateCutHover(); // the sketch's curves
     return;
   }
   const PlacedPoint from = fromPoint();
@@ -1681,6 +1777,11 @@ QString Sketch3dController::computeProblem() {
   case Sketch3dTool::Point:
   case Sketch3dTool::Line:
   case Sketch3dTool::Fillet:
+  case Sketch3dTool::Trim:
+  case Sketch3dTool::Extend:
+  case Sketch3dTool::Break:
+  case Sketch3dTool::Split:
+  case Sketch3dTool::Offset:
   case Sketch3dTool::None:
     break;
   }
@@ -1744,6 +1845,12 @@ QString Sketch3dController::toolHint() const {
   case Sketch3dTool::Fillet:
     // Fillet places no point: no plane keys, no unstable place.
     return filletHint() + QLatin1Char(' ') + escHint();
+  case Sketch3dTool::Trim:
+  case Sketch3dTool::Extend:
+  case Sketch3dTool::Break:
+  case Sketch3dTool::Split:
+  case Sketch3dTool::Offset:
+    return cutHint() + QLatin1Char(' ') + escHint();
   case Sketch3dTool::CircleCenter:
   case Sketch3dTool::CircleTwoPoint:
   case Sketch3dTool::CircleThreePoint:
@@ -1788,6 +1895,12 @@ QString Sketch3dController::escHint() const {
       steps << tr("drops the picked line");
     }
   }
+  if (m_tool == Sketch3dTool::Extend && m_cut.end) {
+    steps << tr("drops the picked end");
+  }
+  if (m_tool == Sketch3dTool::Offset && !m_cut.chain.isEmpty()) {
+    steps << tr("drops the picked curves");
+  }
   if (!m_pending.empty() || !m_chainPoint.isEmpty()) {
     const bool chain = m_tool == Sketch3dTool::Line || m_tool == Sketch3dTool::ArcTangent;
     steps << (chain ? tr("ends the chain and the tool waits for a new start") : tr("drops the points placed"));
@@ -1821,6 +1934,9 @@ void Sketch3dController::place() {
   if (m_tool == Sketch3dTool::Fillet) {
     filletRelease(true); // a corner or a line, no point
     return;
+  }
+  if (isCutTool(m_tool)) {
+    return; // cutPress and cutRelease: a curve, no point
   }
   if (!m_hoverAt) {
     m_host.showHint(toolHint());
@@ -1951,6 +2067,11 @@ void Sketch3dController::place() {
     }
     break;
   case Sketch3dTool::Fillet:
+  case Sketch3dTool::Trim:
+  case Sketch3dTool::Extend:
+  case Sketch3dTool::Break:
+  case Sketch3dTool::Split:
+  case Sketch3dTool::Offset:
   case Sketch3dTool::None:
     return;
   }
@@ -2285,6 +2406,11 @@ bool Sketch3dController::toolMouse(QEvent* event) {
       pointerAt(e->position());
       filletPress();
     }
+    if (isCutTool(m_tool)) {
+      m_pointerInView = !m_viewer.isCovered(e->position());
+      pointerAt(e->position());
+      cutPress();
+    }
     return true;
   }
   case QEvent::MouseButtonRelease: {
@@ -2300,6 +2426,12 @@ bool Sketch3dController::toolMouse(QEvent* event) {
       m_pointerInView = !m_viewer.isCovered(e->position());
       pointerAt(e->position());
       filletRelease(QLineF(e->position(), m_pressAt).length() <= kSketch3dClickPixels);
+      return true;
+    }
+    if (isCutTool(m_tool)) {
+      m_pointerInView = !m_viewer.isCovered(e->position());
+      pointerAt(e->position());
+      cutRelease(QLineF(e->position(), m_pressAt).length() <= kSketch3dClickPixels);
       return true;
     }
     if (QLineF(e->position(), m_pressAt).length() <= kSketch3dClickPixels) {
@@ -2359,6 +2491,10 @@ Sketch3dPreview Sketch3dController::preview() const {
   }
   if (m_tool == Sketch3dTool::Fillet) {
     addFilletPreview(out); // no temporary plane: it places no point
+    return out;
+  }
+  if (isCutTool(m_tool)) {
+    addCutPreview(out); // nor do these (mitcad#6979)
     return out;
   }
   using Style = Sketch3dPreview::Style;
@@ -2506,6 +2642,11 @@ Sketch3dPreview Sketch3dController::preview() const {
     break;
   case Sketch3dTool::Point:
   case Sketch3dTool::Fillet:
+  case Sketch3dTool::Trim:
+  case Sketch3dTool::Extend:
+  case Sketch3dTool::Break:
+  case Sketch3dTool::Split:
+  case Sketch3dTool::Offset:
   case Sketch3dTool::None:
     break;
   }

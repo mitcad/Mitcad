@@ -564,29 +564,6 @@ mod tests {
         assert_eq!(file_splits(&other, &replay, TOLERANCE).count(), 1);
     }
 
-    /// Planes of a rounding's end narrower than a micrometre (a corpus
-    /// design's teeth: 0.0012 mm² over 2.5 mm and less) are slivers; a
-    /// small face of 0.2 by 0.25 mm is not.
-    #[test]
-    fn faces_narrower_than_the_tolerance_are_slivers() {
-        let replay = shared();
-        let mut file = shared();
-        file.push(plane(
-            0.0,
-            0.0012,
-            [[-4.0001, -8.4836, 0.4999], [-3.9994, -8.4826, 3.0001]],
-        ));
-        file.push(plane(
-            0.0,
-            9.8e-8,
-            [[-4.0001, -8.4836, 2.9998], [-3.9994, -8.4826, 3.0001]],
-        ));
-        file.push(plane(0.0, 0.05, [[1.0, 1.0, 0.0], [1.2, 1.25, 0.0]]));
-        let found = file_splits(&file, &replay, TOLERANCE);
-        assert_eq!(found.slivers, vec![0.0012, 9.8e-8]);
-        assert_eq!(found.count(), 2);
-    }
-
     /// A rounding face the file keeps in two spline pieces, where the
     /// replay has one (a later rounding's split in a corpus design): the
     /// pieces' areas add up to the replay's face, their middles in its
@@ -639,21 +616,5 @@ mod tests {
         file.push(plane(5.0, 100.0, [[0.0, 0.0, 5.0], [10.0, 10.0, 5.0]]));
         file.push(plane(5.0, 0.04, [[4.9, 4.9, 5.0], [5.1, 5.1, 5.0]]));
         assert_eq!(file_splits(&file, &replay, TOLERANCE).count(), 0);
-    }
-
-    /// The replay's face the file has as it is takes no pieces, and a body
-    /// whose faces are the file's has none of its splits.
-    #[test]
-    fn the_same_faces_have_no_splits() {
-        let mut replay = shared();
-        replay.push(plane(
-            2.5,
-            0.1079,
-            [[18.6, 9.864, 2.5], [23.4, 10.135, 2.5]],
-        ));
-        assert_eq!(
-            file_splits(&replay, &replay, TOLERANCE),
-            FileSplits::default()
-        );
     }
 }

@@ -14,7 +14,9 @@
 // frozen where it is now, said in the message band (`in_place_notices`).
 // A component inside a design linked with its components (a sub-assembly,
 // mitcad#3657) is edited the same way: the linked design's file, with that
-// component active and the assembly around the linked design shown.
+// component active and the assembly around the linked design shown. One the
+// linked design links in turn is edited in the file it is linked from
+// (mitcad#7205, owningDesignFile).
 // Finish resolves pending source edits before restoring the holder. Only
 // an explicit source save writes the source. A lock handover may keep a
 // pending edit for recovery without changing the holder.
@@ -57,6 +59,7 @@
 #include "../framework/GlassCard.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/MessageBand.hpp"
+#include "../framework/OpeningDesign.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/ResultCache.hpp"
 #include "../framework/TestSync.hpp"
@@ -272,6 +275,7 @@ void MainWindow::updateAssemblyProjections() {
           const QByteArray recompute = compactJson({{QStringLiteral("cmd"), QStringLiteral("recompute")}});
           const bool done =
               runJob(tr("Update Assembly Projections"), tr("Reading %1").arg(fileNameOf(file)), [&](ModelJob& job) {
+                const OpeningDesign opening; // the memory guard's words (mitcad#7468)
                 rust::Box<Document> holder = load_document_at(rustStr(json), rustStr(location));
                 const AttachedJob attached(*holder, job);
                 holder->command(rustStr(recompute));
@@ -316,6 +320,35 @@ void MainWindow::updateAssemblyProjections() {
   }
 }
 
+QString MainWindow::owningDesignFile(const QString& component, const QString& link, bool open) {
+  // (Taken before the job, whose wait may close the menu or notice that
+  // `component` is kept in.)
+  const QString name = m_snapshot.componentName(component);
+  const QString logged = logname::component(component);
+  const QByteArray request = compactJson({{QStringLiteral("component"), component},
+                                          {QStringLiteral("base"), QFileInfo(m_filePath).absolutePath()},
+                                          {QStringLiteral("open"), open}});
+  QJsonObject target;
+  bool done = false;
+  try {
+    done = runJob(open ? tr("Open Linked Design") : tr("Edit in Place"), tr("Reading %1").arg(fileNameOf(link)),
+                  [&](ModelJob&) { target = parseObject(in_place_target(*m_document, rustStr(request))); });
+  } catch (const std::exception& e) {
+    showError(open ? tr("Could not open %1: %2").arg(name, errorText(e))
+                   : tr("%1 cannot be edited in place: %2").arg(name, errorText(e)));
+    return QString();
+  }
+  if (!done) {
+    return QString();
+  }
+  const QString file = QDir::cleanPath(QDir::fromNativeSeparators(target.value(QStringLiteral("file")).toString()));
+  const qsizetype through = target.value(QStringLiteral("through")).toArray().size();
+  qInfo().noquote() << QStringLiteral("Linked design of %1: %2, linked designs between: %3")
+                           .arg(logged, logname::file(fileNameOf(file)))
+                           .arg(through);
+  return file;
+}
+
 void MainWindow::editInPlace(const QString& component) {
   if (m_inPlaceHolder) {
     showHint(tr("Finish Edit in Place of %1 first.").arg(m_inPlaceName));
@@ -331,26 +364,35 @@ void MainWindow::editInPlace(const QString& component) {
   }
   QString link;
   QString name;
+  bool inside = false;
   for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
     if (c.uid == component && c.linked && !c.library) {
       link = c.link;
       name = m_snapshot.componentName(component);
     }
     // A component inside a design linked with its components (mitcad#3657):
-    // that design's file, edited with this component active.
+    // that design's file, edited with this component active, or the file
+    // that design links it from (mitcad#7205).
     const DocumentSnapshot::Component* holder = c.linkedIn.isEmpty() ? nullptr : m_snapshot.component(c.linkedIn);
     if (c.uid == component && holder != nullptr && holder->linked && !holder->library) {
       link = holder->link;
       name = m_snapshot.componentName(component);
+      inside = true;
     }
   }
   if (link.isEmpty()) {
     showError(tr("%1 is not a linked design.").arg(m_snapshot.componentName(component)));
     return;
   }
-  const QString file = QFileInfo(linkedFilePath(m_filePath, link)).absoluteFilePath();
+  QString file = QFileInfo(linkedFilePath(m_filePath, link)).absoluteFilePath();
+  if (inside && QFileInfo::exists(file)) {
+    file = owningDesignFile(component, link, false);
+    if (file.isEmpty()) {
+      return; // said why
+    }
+  }
   if (file.isEmpty() || !QFileInfo::exists(file)) {
-    showWarning(tr("%1 is not there (%2).").arg(fileNameOf(link), QDir::toNativeSeparators(file)));
+    showWarning(tr("%1 is not there (%2).").arg(fileNameOf(file), QDir::toNativeSeparators(file)));
     return;
   }
   if (!QFileInfo(file).isWritable()) {
@@ -479,6 +521,7 @@ void MainWindow::editInPlace(const QString& component) {
   try {
     done = runJob(tr("Edit in Place"), tr("Reading %1").arg(fileNameOf(file)), [&](ModelJob& job) {
       if (!linked) {
+        const OpeningDesign opening; // the memory guard's words (mitcad#7468)
         rust::Box<Document> document = load_document_at(rustStr(json), rustStr(location));
         useResultStore(*document, fileNameOf(file));
         {
@@ -544,7 +587,7 @@ void MainWindow::editInPlace(const QString& component) {
   m_inPlaceTab = tab;
   m_inPlaceBase = *base;
   if (!fromKept) {
-    m_sourceAutosave->saved(base->digest);
+    m_sourceAutosave->saved({base->digest, {}});
   }
   // Drawn faded from the first refresh on (mitcad#2353).
   m_inPlaceOccurrence = begun.value(QStringLiteral("occurrence")).toString();
@@ -684,6 +727,11 @@ bool MainWindow::finishInPlace(bool discard, bool keepPending) {
                                 label.isEmpty() ? QStringLiteral("no undo step") : label);
   if (!failure.isEmpty()) {
     showError(tr("%1 did not take the changes made in place: %2").arg(m_inPlaceName, failure));
+  } else if (!done) {
+    // Canceled while the assembly took the saved source (mitcad#6946): it
+    // keeps the bodies it had, and its link counts as changed.
+    showWarning(tr("Finish Edit in Place was canceled before %1 took the saved changes; Update Link brings them in.")
+                    .arg(m_inPlaceName));
   } else if (answer.value(QStringLiteral("changed")).toBool()) {
     showLinkMessages(answer.value(QStringLiteral("messages")).toArray());
   } else {
@@ -714,7 +762,7 @@ bool MainWindow::saveInPlaceDesign(bool withDescription) {
   }
   if (const auto base = sourceSaveBase(m_inPlaceFile)) {
     m_inPlaceBase = *base;
-    m_sourceAutosave->saved(base->digest);
+    m_sourceAutosave->saved({base->digest, {}});
   }
   updateWindowTitle();
   qInfo().noquote() << QStringLiteral("Edit in Place: saved %1").arg(m_inPlaceFile);
@@ -768,7 +816,7 @@ bool MainWindow::writeInPlaceDesign(Document& document, const QString& file, con
           {{QStringLiteral("query"), QStringLiteral("unknown_fields")}, {QStringLiteral("path"), file}});
       notRead = fieldsNotRead(parseObject(document.query(rustStr(request))));
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Unknown fields not read: %1").arg(errorText(e));
+      qWarning().noquote() << QStringLiteral("Unknown fields not read: %1").arg(logname::text(errorText(e)));
     }
     if (!askDropFieldsNotRead(notRead, file, false)) {
       return false;
@@ -881,7 +929,7 @@ bool MainWindow::writeInPlaceDesign(Document& document, const QString& file, con
   // design keeps the preview it has.
   static const std::uint8_t none = 0;
   QString error;
-  QString writtenDigest;
+  FileContent written;
   if (tab) {
     tab->m_fileWatch->stopReading(); // a file being read is not renamed over everywhere
   }
@@ -893,11 +941,11 @@ bool MainWindow::writeInPlaceDesign(Document& document, const QString& file, con
     }
     const rust::String content =
         document.save_design_stamped(rustStr(file.toUtf8()), "auto", rust::Slice<const std::uint8_t>(&none, 0));
-    writtenDigest = fileDigest(QByteArrayView(content.data(), static_cast<qsizetype>(content.size())));
+    written = fileContentOf(QByteArrayView(content.data(), static_cast<qsizetype>(content.size())));
   } catch (const std::exception& e) {
     error = errorText(e);
   }
-  if (writtenDigest.isEmpty()) {
+  if (written.digest.isEmpty()) {
     if (tab) {
       tab->scheduleFileWatch();
     }
@@ -912,7 +960,7 @@ bool MainWindow::writeInPlaceDesign(Document& document, const QString& file, con
     if (!record.preserved) {
       // A refused version leaves the pending document open. Restore the
       // previous file only while the bytes still belong to this attempt.
-      const bool restored = restoreSourceFile(file, previous, writtenDigest);
+      const bool restored = restoreSourceFile(file, previous, written.digest);
       release();
       showError(restored ? record.failure
                          : tr("Could not restore %1 after its version was refused. %2").arg(name, record.failure));
@@ -940,7 +988,7 @@ bool MainWindow::writeInPlaceDesign(Document& document, const QString& file, con
   if (tab && tab->m_locks != nullptr) {
     // Its lock's base is the version just recorded.
     tab->m_locks->designSaved(file);
-    tab->m_autosave->saved(writtenDigest);
+    tab->m_autosave->saved(written);
   } else if (held && project) {
     m_locks->heldSaved(file);
   }
@@ -1028,7 +1076,7 @@ void MainWindow::showInPlaceNotices(const QJsonObject& answer) {
           return;
         }
         for (const QJsonValue& notice : notices) {
-          qInfo().noquote() << QStringLiteral("Edit in Place notice: %1").arg(notice.toString());
+          qInfo().noquote() << QStringLiteral("Edit in Place notice: %1").arg(logname::text(notice.toString()));
           self->showStatus(notice.toString(), NoticeLevel::Information);
         }
       },

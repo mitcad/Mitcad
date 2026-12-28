@@ -103,6 +103,32 @@ fn extents_starts_tapers_and_walls_reach_the_kernel() {
         assert!(spec.contains(expected), "{extent}: {spec}");
         assert_eq!(status, FeatureStatus::Ok, "{extent}");
     }
+    // Through all on both sides with the block on one of them only
+    // (mitcad#6526): the empty side is as long as the other.
+    for flip in [false, true] {
+        let (spec, status) = extrude_with(
+            &mut b,
+            json!({"type": "two_sides", "side1": {"type": "through_all"},
+                   "side2": {"type": "through_all"}}),
+            json!({"flip": flip}),
+        );
+        assert_eq!(status, FeatureStatus::Ok, "{flip}");
+        assert!(
+            spec.contains("from offset 0: distance 26 taper 0; distance 26 taper 0"),
+            "{flip}: {spec}"
+        );
+    }
+    // Beside another kind of side, one through all needs a body ahead.
+    let (_, status) = extrude_with(
+        &mut b,
+        json!({"type": "two_sides", "side1": {"type": "distance", "distance": 15},
+               "side2": {"type": "through_all"}}),
+        json!({}),
+    );
+    assert_eq!(
+        status,
+        FeatureStatus::failed("there are no bodies in the extrude direction")
+    );
     // A side of nothing leaves one side.
     let (spec, _) = extrude_with(
         &mut b,

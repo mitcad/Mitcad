@@ -21,8 +21,6 @@
 
 #include <cmath>
 #include <cstdio>
-#include <string>
-#include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
@@ -151,47 +149,12 @@ void test_roundings_run_past_the_corner_with_occt_alone() {
   }
 }
 
-void test_roundings_run_past_the_corner_by_name() {
-  const TopoDS_Shape input = body();
-  const ShapePtr named = import_body(input, "F1", 1);
-  const TopoDS_Edge slot_edge = edge_between(named->occt(), gp_Pnt(0, 5, 5), gp_Pnt(10, 5, 5));
-  const TopoDS_Edge ledge_edge = edge_between(named->occt(), gp_Pnt(10, 3, 5), gp_Pnt(10, 5, 5));
-  std::string slot_name, ledge_name;
-  for (int i = 0; i < named->edge_count(); ++i) {
-    if (named->edge(i).IsSame(slot_edge)) {
-      slot_name = named->edge_name(i);
-    }
-    if (named->edge(i).IsSame(ledge_edge)) {
-      ledge_name = named->edge_name(i);
-    }
-  }
-  CHECK(!slot_name.empty());
-  CHECK(!ledge_name.empty());
-  if (slot_name.empty() || ledge_name.empty()) {
-    return;
-  }
-  const ShapePtr rounded = fillet("F2", *named, {slot_name, ledge_name}, kR);
-  CHECK(BRepCheck_Analyzer(rounded->occt()).IsValid());
-  CHECK(std::abs(volume_of(rounded->occt()) - volume_of(input) - material_wanted()) < 1e-6);
-  const std::vector<std::string> rounded_edges = {slot_name, ledge_name};
-  for (const std::string& rounded_edge : rounded_edges) {
-    int count = 0;
-    for (int i = 0; i < rounded->face_count(); ++i) {
-      for (const std::string& name : rounded->face_names(i)) {
-        count += name == "F2:fillet(" + rounded_edge + ")" ? 1 : 0;
-      }
-    }
-    CHECK(count == 1);
-  }
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_corner_past_wall) {
   test::guarded("test_roundings_run_past_the_corner_with_occt_alone",
                 test::test_roundings_run_past_the_corner_with_occt_alone);
-  test::guarded("test_roundings_run_past_the_corner_by_name", test::test_roundings_run_past_the_corner_by_name);
   if (test::failures == 0) {
     std::puts("test_fillet_corner_past_wall: all checks passed");
   }

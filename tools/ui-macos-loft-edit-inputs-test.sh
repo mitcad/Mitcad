@@ -26,6 +26,9 @@ UI_TIMEOUT=330
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/loft-edit-inputs.json" --save "$MITCAD_TEST_WORK/loft-edit-inputs.mitcad" || exit 1
+# No hints in the message band, as on Linux (mitcad#7357).
+mkdir -p "$MITCAD_SETTINGS_DIR/mitcad.org"
+printf '[view]\nmessageBandHints=false\n' > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini"
 MITCAD_TEST_INPUT=$here/ui-scripts/loft-edit-inputs.mitcad-ui \
   ui_run_app loft-edit-inputs --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/loft-edit-inputs.mitcad"
 ui_expect_log '^Edited F9$' 'the loft along a three-curve centerline edited without a change'

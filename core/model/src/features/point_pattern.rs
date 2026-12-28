@@ -12,6 +12,7 @@ use super::FeatureEntry;
 use super::geom_ref::{GeomRef, Resolver, Want, resolve_axis, resolve_point};
 use super::mapping::map_params;
 use super::pattern::{Combine, ComputeOption, Element, PatternObjects, check_join, repeat};
+use super::renamed::Cause;
 use super::{
     ChangedBodies, CheckContext, Datum, EvalContext, Evaluate, FeatureDef, FeatureInfo,
     FeatureOutput, OccurrencePath, PlacementChange, RecomputeRole, References, SketchOutput,
@@ -442,7 +443,8 @@ impl FeatureInfo for PointPatternDef {
         }
         for (i, target) in self.targets.iter().enumerate() {
             target.point.check(ctx, Want::Point)?;
-            if self.targets[..i].contains(target) {
+            // Two lost points are the same marker (mitcad#7089).
+            if !target.point.is_marked() && self.targets[..i].contains(target) {
                 return Err(format!("target point {} is listed more than once", i + 1));
             }
         }
@@ -512,14 +514,17 @@ impl<K: Kernel> Resolver for PointResolver<'_, '_, K> {
     fn datum(&mut self, uid: FeatureUid) -> Result<Datum, String> {
         self.ctx.datum(uid)
     }
+    fn joint_origin(&self, uid: FeatureUid) -> bool {
+        self.ctx.is_joint_origin(uid)
+    }
     fn shape(&mut self, body: BodyUid) -> Result<K::Shape, String> {
         self.ctx.body_in(self.component, body)
     }
     fn sketch(&mut self, uid: FeatureUid) -> Result<Arc<SketchOutput>, String> {
         self.ctx.sketch(uid)
     }
-    fn renamed(&mut self, what: &str, stored: &str, found: &str, maker: FeatureUid) {
-        self.ctx.found_renamed(what, &stored, &found, maker);
+    fn renamed(&mut self, what: &str, stored: &str, found: &str, cause: Cause) {
+        self.ctx.found_renamed(what, &stored, &found, cause);
     }
     // A derived part's mount frame in the component (a Move/Copy frame
     // picked on it, mitcad#3432), in that component's coordinates.

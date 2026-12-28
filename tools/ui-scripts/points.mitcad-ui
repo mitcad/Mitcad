@@ -18,7 +18,7 @@ command insert.points
 focus-dialog '^Insert Points$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/naca2412.dat"
-sleep 300
+expect-widget-property fileNameEdit text "${MITCAD_TEST_WORK}/naca2412.dat"
 key Return
 wait-log '^Insert Points dialog opened: 121 points, airfoil NACA 2412 \(selig\)$'
 wait-log '^Insert Points OK at '

@@ -7,10 +7,26 @@
 
 #include <cmath>
 #include <cstddef>
+#include <utility>
+#include <vector>
 
 #include <QCoreApplication>
+#include <QJsonArray>
 
 namespace mitcad::simulate {
+namespace {
+
+std::vector<float> coordinates(const QJsonValue& list) {
+  const QJsonArray values = list.toArray();
+  std::vector<float> read;
+  read.reserve(static_cast<std::size_t>(values.size()));
+  for (const QJsonValue& value : values) {
+    read.push_back(static_cast<float>(value.toDouble()));
+  }
+  return read;
+}
+
+} // namespace
 
 QString modeLabel(const QJsonObject& mode) {
   const QString name = mode.value(QStringLiteral("name")).toString();
@@ -18,13 +34,13 @@ QString modeLabel(const QJsonObject& mode) {
     return QString();
   }
   if (mode.contains(QStringLiteral("multiplier"))) {
-    const QString value = QString::number(mode.value(QStringLiteral("multiplier")).toDouble(), 'g', 3);
+    const QString value = threeDigits(mode.value(QStringLiteral("multiplier")).toDouble());
     return mode.value(QStringLiteral("reversed")).toBool()
                ? QCoreApplication::translate("SimulationModes", "%1: ×%2, reversed").arg(name, value)
                : QCoreApplication::translate("SimulationModes", "%1: ×%2").arg(name, value);
   }
   const QString frequency =
-      withUnit(QString::number(mode.value(QStringLiteral("frequency")).toDouble(), 'g', 3), QStringLiteral("Hz"));
+      withUnit(threeDigits(mode.value(QStringLiteral("frequency")).toDouble()), QStringLiteral("Hz"));
   return mode.value(QStringLiteral("rigid")).toBool()
              //: %1 the mode, %2 its frequency with its unit ("0 Hz").
              ? QCoreApplication::translate("SimulationModes", "%1: %2, rigid").arg(name, frequency)
@@ -37,12 +53,20 @@ QStringList bucklingLines(const QJsonObject& results) {
   const double followed = results.value(QStringLiteral("no_multiplier_up_to")).toDouble();
   if (followed > 0.0) {
     lines << QCoreApplication::translate("SimulationModes", "No buckling in the direction of the loads up to ×%1.")
-                 .arg(QString::number(followed, 'g', 3));
+                 .arg(threeDigits(followed));
   }
   if (results.value(QStringLiteral("analysis")).toString() == QStringLiteral("buckling")) {
     lines << QCoreApplication::translate(
         "SimulationModes",
         "The multipliers are upper bounds, for a perfect shape that does not yield. Thin shells often buckle at a third of them.");
+  }
+  const QJsonObject first = results.value(QStringLiteral("yields_first")).toObject();
+  if (!first.isEmpty()) {
+    //: %1 a body, %2 how many times the loads.
+    lines << QCoreApplication::translate("SimulationModes",
+                                         "%1 yields first, at its most stressed place from about ×%2.")
+                 .arg(first.value(QStringLiteral("body")).toString(),
+                      threeDigits(first.value(QStringLiteral("multiplier")).toDouble()));
   }
   return lines;
 }
@@ -61,12 +85,37 @@ ModeAnimation::ModeAnimation(const ResultsMesh& rest, const ResultsMesh& deforme
   m_swing = swing;
 }
 
+ModeAnimation ModeAnimation::phased(const QJsonObject& motion, const ResultsMesh& shown) {
+  ModeAnimation animation;
+  std::vector<float> rest = coordinates(motion.value(QStringLiteral("points")));
+  std::vector<float> re = coordinates(motion.value(QStringLiteral("re")));
+  std::vector<float> im = coordinates(motion.value(QStringLiteral("im")));
+  if (shown.empty() || rest.size() != shown.points.size() || re.size() != rest.size() || im.size() != rest.size()) {
+    return animation;
+  }
+  animation.m_rest = std::move(rest);
+  animation.m_re = std::move(re);
+  animation.m_im = std::move(im);
+  animation.m_deformed = shown;
+  animation.m_deformed.showMarkers = false;
+  return animation;
+}
+
 ResultsMesh ModeAnimation::frame(double phase) const {
   ResultsMesh mesh = m_deformed;
   if (empty()) {
     return mesh;
   }
   const double angle = 2.0 * 3.14159265358979323846 * phase;
+  if (!m_re.empty()) {
+    const double along = m_deformed.scale * std::cos(angle);
+    const double across = m_deformed.scale * std::sin(angle);
+    for (std::size_t i = 0; i < mesh.points.size(); ++i) {
+      mesh.points[i] = static_cast<float>(static_cast<double>(m_rest[i]) + along * static_cast<double>(m_re[i]) -
+                                          across * static_cast<double>(m_im[i]));
+    }
+    return mesh;
+  }
   const double swing = m_swing ? std::sin(angle) : 0.5 * (1.0 - std::cos(angle));
   for (std::size_t i = 0; i < mesh.points.size(); ++i) {
     const double rest = static_cast<double>(m_rest[i]);
@@ -81,9 +130,11 @@ QString ModeAnimation::log() const {
   if (empty()) {
     return QStringLiteral("Simulation animation: none");
   }
-  return QStringLiteral("Simulation animation: %1 %2, %3 vertices")
-      .arg(m_deformed.study, m_deformed.loadCase)
-      .arg(m_deformed.vertices());
+  // A vibration study has no load cases (mitcad#6852).
+  const QString shown = m_deformed.loadCase.isEmpty()
+                            ? m_deformed.study
+                            : QStringLiteral("%1 %2").arg(m_deformed.study, m_deformed.loadCase);
+  return QStringLiteral("Simulation animation: %1, %2 vertices").arg(shown).arg(m_deformed.vertices());
 }
 
 } // namespace mitcad::simulate

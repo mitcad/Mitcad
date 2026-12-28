@@ -1265,6 +1265,42 @@ Slicer panelSlicer(const PrintSettings& settings, const QVector<Slicer>& found) 
   return saved.isValid() ? saved : found.value(0);
 }
 
+namespace {
+
+// A placement the view shows: visible, and isolated while Isolate is on
+// (mitcad#2475).
+bool placementShown(const QJsonObject& instance, const QString& occurrence, const Selection& isolation) {
+  return instance.value(QStringLiteral("visible")).toBool() &&
+         DocumentSnapshot::isolationShows(isolation, instance.value(QStringLiteral("body")).toString(), occurrence);
+}
+
+bool placedIn(const QString& occurrence, const SelectionItem& component) {
+  return occurrence == component.occurrence || occurrence.startsWith(component.occurrence + QLatin1Char('/'));
+}
+
+} // namespace
+
+QJsonArray printStartReferences(const Selection& selection, bool selected, const Selection& start,
+                                const QJsonArray& instances, const Selection& isolation) {
+  QJsonArray references;
+  for (const QJsonValue& value : instances) {
+    const QJsonObject instance = value.toObject();
+    const QString occurrence = placementOf(instance);
+    const QString body = instance.value(QStringLiteral("body")).toString();
+    const bool stoodFor =
+        !selected || std::any_of(selection.cbegin(), selection.cend(), [&occurrence](const SelectionItem& item) {
+          return item.kind == SelectKind::Component && placedIn(occurrence, item);
+        });
+    const bool started = std::any_of(start.cbegin(), start.cend(),
+                                     [&body](const SelectionItem& item) { return item.owner == body; });
+    if (instance.value(QStringLiteral("reference")).toBool() && stoodFor && !started &&
+        placementShown(instance, occurrence, isolation)) {
+      references.append(instance);
+    }
+  }
+  return references;
+}
+
 Selection printStartBodies(const Selection& selection, const QJsonArray& instances, bool* selected,
                            const Selection& isolation) {
   Selection bodies;
@@ -1274,11 +1310,13 @@ Selection printStartBodies(const Selection& selection, const QJsonArray& instanc
       bodies.append(item);
     }
   };
-  // A placement the view shows: visible, and isolated while Isolate is on
-  // (mitcad#2475).
   const auto shown = [&isolation](const QJsonObject& instance, const QString& occurrence) {
-    return instance.value(QStringLiteral("visible")).toBool() &&
-           DocumentSnapshot::isolationShows(isolation, instance.value(QStringLiteral("body")).toString(), occurrence);
+    return placementShown(instance, occurrence, isolation);
+  };
+  // A wing that is only its structure's reference (mitcad#7196): picked
+  // itself it is taken, with its component or the design it is not.
+  const auto reference = [](const QJsonObject& instance) {
+    return instance.value(QStringLiteral("reference")).toBool();
   };
   for (const SelectionItem& item : selection) {
     if (item.kind == SelectKind::Body || item.kind == SelectKind::Face || item.kind == SelectKind::Edge ||
@@ -1288,8 +1326,7 @@ Selection printStartBodies(const Selection& selection, const QJsonArray& instanc
       for (const QJsonValue& value : instances) {
         const QJsonObject instance = value.toObject();
         const QString occurrence = placementOf(instance);
-        if (shown(instance, occurrence) &&
-            (occurrence == item.occurrence || occurrence.startsWith(item.occurrence + QLatin1Char('/')))) {
+        if (shown(instance, occurrence) && !reference(instance) && placedIn(occurrence, item)) {
           add(instance.value(QStringLiteral("body")).toString(), occurrence);
         }
       }
@@ -1300,7 +1337,7 @@ Selection printStartBodies(const Selection& selection, const QJsonArray& instanc
     for (const QJsonValue& value : instances) {
       const QJsonObject instance = value.toObject();
       const QString occurrence = placementOf(instance);
-      if (shown(instance, occurrence)) {
+      if (shown(instance, occurrence) && !reference(instance)) {
         add(instance.value(QStringLiteral("body")).toString(), occurrence);
       }
     }

@@ -5,10 +5,12 @@
 # as tools/ui-build-ground-offset-test.sh on Linux: the shared steps
 # tools/ui-scripts/build-ground-offset.mitcad-ui, with the library of one
 # synthetic BUILD profile of the mitering test made here by mitcad-cli and
-# fetched from a local git repository, and the face-normal test's design (a
-# box standing for an imported machine's leg): on its bottom face Offset
-# 20 mm and Rotate 30 deg are previewed and placed, then Placement moves the
-# profile to Offset 50 mm and Rotate 45 deg in one undo step.
+# fetched from a local git repository, and build-face-normal.json's design (a
+# box standing for an imported machine's leg): on its bottom face a profile
+# runs along the face's normal (mitcad#2000), Offset 20 mm and Rotate 30 deg
+# are previewed and placed, then Placement moves the profile to Offset 50 mm
+# and Rotate 45 deg in one undo step; on the XY plane Direction -Z runs a
+# second one down.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-build-ground-offset-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -66,6 +68,7 @@ Ui-ExpectLog 'BUILD face picked: Direction Face normal, at the ' 'a face picked 
 Ui-ExpectLog '; end A at 120.0, 230.0, -20.0; offset 20 mm, rotate 30 deg' 'the preview stands 20 off the face, turned 30 deg'
 Ui-ExpectLog ': offset 50 mm, rotate 45 deg' 'Placement moved it to offset 50 mm, rotate 45 deg'
 Ui-ExpectLog ': 45 deg to 135 deg' 'Rotate 90 deg turned it a quarter further'
-Ui-ExpectLog 'TestDriver: done' 'a profile placed off a face and edited with Placement'
+Ui-ExpectLog '; along -z; runs 0.000, 0.000, -1.000; ' '-Z on the XY plane runs it down'
+Ui-ExpectLog 'TestDriver: done' 'a profile placed off a face and edited with Placement, one on a plane along -Z'
 Ui-StopApp
 Write-Host 'PASS: a profile off a face by Offset and Rotate'

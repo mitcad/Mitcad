@@ -460,7 +460,8 @@ mod tests {
     #[test]
     fn a_type_is_written_and_read_as_a_file_of_its_library() {
         let root = crate::testing::unique_temp_path("flex-types");
-        let folder = root.join(FLEX_TYPES_DIR);
+        let project = root.join("project");
+        let folder = folder(PROJECT, Some(&project)).unwrap();
         std::fs::create_dir_all(&folder).unwrap();
         let hose = built_in_type("hose-10").unwrap();
         // A copy's origin is not written: the file is the type itself.
@@ -478,7 +479,13 @@ mod tests {
         assert_eq!(own.item, hose.item);
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("broken.json"), "{problems:?}");
-        // The project's type by its id, and nearest when no library is named.
+        // The project's type by its id, also when no library is named; none
+        // in a project without the type.
+        for library in [Some("project"), None] {
+            let found = find(library, "shop-hose", Some(&project)).unwrap();
+            assert_eq!((found.library, found.version), (PROJECT, 3));
+            assert_eq!(found.item, hose.item);
+        }
         let found = find(Some("project"), "shop-hose", Some(&root.join("no"))).unwrap_err();
         assert!(found.starts_with("there is no such flex type"), "{found}");
         assert!(find(Some("built_in"), "hose-10", None).is_ok());

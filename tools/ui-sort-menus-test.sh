@@ -95,10 +95,12 @@ run_script sort-menus-off
 ui_expect_log 'Preferences: sort menus off' 'the preference turned off in Preferences'
 check off "$work/sort-menus-off.log" "$work/sort-menus.log"
 
-chrome=docked run_script sort-menus-styles
-ui_expect_log 'Preferences: sort menus on' 'the preference turned on again (Docked)'
-ui_expect_log 'Menu sorted navigation bar Visual Style: ' "the bar's Visual Style sorted (Docked)"
-ui_expect_log 'Menu sorted VIEW/VISUAL STYLE: ' 'View › Visual Style sorted (Docked)'
-ui_expect_log 'Menu in configured order VIEW/VISUAL STYLE: ' 'View › Visual Style as configured again (Docked)'
-check styles "$work/sort-menus-styles.log"
+if ui_layout_part docked; then
+  chrome=docked run_script sort-menus-styles
+  ui_expect_log 'Preferences: sort menus on' 'the preference turned on again (Docked)'
+  ui_expect_log 'Menu sorted navigation bar Visual Style: ' "the bar's Visual Style sorted (Docked)"
+  ui_expect_log 'Menu sorted VIEW/VISUAL STYLE: ' 'View › Visual Style sorted (Docked)'
+  ui_expect_log 'Menu in configured order VIEW/VISUAL STYLE: ' 'View › Visual Style as configured again (Docked)'
+  check styles "$work/sort-menus-styles.log"
+fi
 ui_finish 'UI sort menus'

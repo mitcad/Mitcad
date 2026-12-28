@@ -21,10 +21,9 @@ command file.save_as
 focus-dialog '^Save As$'
 key ctrl+a
 type '${MITCAD_TEST_WORK}/copy.mitcad'
-sleep 300
+wait-log '^Dialog field Save As: ${MITCAD_TEST_WORK:re}/copy[.]mitcad$'
 key Return
 wait-log '^Save As dialog: chose file .*/copy[.]mitcad$' 30
-sleep 300
 focus-dialog '^Save As$' 30
 button '^Yes$'
 wait-log '^Could not save .*/copy[.]mitcad:' 60

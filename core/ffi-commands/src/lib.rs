@@ -20,8 +20,8 @@ use mitcad_model::build::BuildMeta;
 use mitcad_model::{BlobStore, DesignError, Document, FileError, FileFormat};
 use mitcad_model_api::script_export::{self, RoundTrip};
 use mitcad_model_api::{
-    ApiError, DocumentApi, DrawingApi, PreparedRange, PrintImportApi, PrintImportReader, ScriptApi,
-    UrdfExportApi,
+    ApiError, DocumentApi, DrawingApi, ExportOnSaveRun, PreparedRange, PrintImportApi,
+    PrintImportReader, ScriptApi, UrdfExportApi,
 };
 use mitcad_model_commands::RolledBackRun;
 use mitcad_model_commands::file::{CopiedDesign, LinkedDesigns, PreviewedSave};
@@ -97,6 +97,11 @@ pub fn script_round_trip(doc: &Model) -> Result<RoundTrip, ApiError> {
 /// [`mitcad_model_api::export_pack_items`].
 pub fn export_pack_items(doc: &mut Model, request: &str) -> Result<String, ApiError> {
     mitcad_model_api::export_pack_items(doc, request)
+}
+
+/// [`mitcad_model_api::in_place_target`].
+pub fn in_place_target(holder: &Model, request: &str) -> Result<String, ApiError> {
+    mitcad_model_api::in_place_target(holder, request)
 }
 
 /// [`mitcad_model_api::begin_edit_in_place`].
@@ -196,4 +201,21 @@ pub fn hole_frame_problems(design: &str, meta: &BuildMeta) -> Vec<String> {
         &evaluated.mounts,
         &evaluated.bodies,
     )
+}
+
+/// [`mitcad_model_api::prepare_export_on_save`] (mitcad#7241).
+pub fn prepare_export_on_save(
+    doc: &Model,
+    request: &str,
+    monitor: std::sync::Arc<mitcad_model::RecomputeMonitor>,
+) -> Result<ExportOnSaveRun<OcctKernel>, ApiError> {
+    mitcad_model_api::prepare_export_on_save(doc, request, Some(monitor))
+}
+
+/// [`ExportOnSaveRun::run`].
+pub fn run_export_on_save(
+    run: &mut ExportOnSaveRun<OcctKernel>,
+    stopped: &dyn Fn() -> bool,
+) -> String {
+    run.run(stopped).to_string()
 }

@@ -35,7 +35,7 @@ wait-log '^Contour Outlines: 1 edge .*E[{]F1:top[|]F2:side1[}]'
 mark
 click-logged '^Pick edge F1[.]b0/E[{]F1:top[|]F2:side0[}] at ' right
 wait-log '^Context menu: '
-expect-log '^Context menu: Select Chain [|] OK [|] Cancel'
+expect-log '^Context menu: Select Chain [|] Select Path to Here [|] OK [|] Cancel'
 popup 'Select Chain'
 wait-log '^Select Chain: 4 edges round F1:top: E[{]F1:top[|]F2:side0[}], E[{]F1:top[|]F2:side1[}], E[{]F1:top[|]F2:side2[}], E[{]F1:top[|]F2:side3[}]$' 30
 wait-log '^Contour Outlines: 4 edges ' 30

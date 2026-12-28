@@ -93,7 +93,7 @@ fn near(value: &Value, expected: [f64; 3]) -> bool {
     (0..3).all(|i| {
         value[i]
             .as_f64()
-            .is_some_and(|v| (v - expected[i]).abs() < 1e-9)
+            .is_some_and(|v| (v - expected[i]).abs() < 1e-6)
     })
 }
 

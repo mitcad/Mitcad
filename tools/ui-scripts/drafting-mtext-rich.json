@@ -1,5 +1,7 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "A design for tools/ui-scripts/drafting-mtext-rich.mitcad-ui (mitcad#5222): Drawing1 (D1) with one A3 sheet and nothing on it."},
-  {"cmd": "add_drawing", "size": "A3"}
+  {"comment": "A design for tools/ui-scripts/drafting-mtext-rich.mitcad-ui (mitcad#5222): Drawing1 (D1) with one A3 sheet; in its paper space a line from 20,58 to 80,58, which the masked text is written over."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0,
+   "entities": [{"type": "LINE", "start": [20, 58], "end": [80, 58]}]}
 ]

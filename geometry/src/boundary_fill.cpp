@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <exception>
 #include <map>
 #include <memory>
 #include <optional>
@@ -52,9 +53,12 @@
 #include <gp_Lin.hxx>
 #include <gp_Pnt2d.hxx>
 
+#include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/guard.hpp"
 #include "mitcad/geometry/user_error.hpp"
 
 #include "history.hpp"
+#include "sphere_poles.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
@@ -130,10 +134,40 @@ ShapePtr merged(const detail::FaceNamer& pieces) {
   }
 }
 
-} // namespace
+// (mitcad#7156) What `make` builds of the tools with their coincident spheres
+// that are closed along different lines put on one axis
+// (detail::coincident_spheres_on_one_axis: the same solids, their faces in
+// the same order), as the booleans put them; of the tools as they are given
+// where there are none such or that fails.
+template <class Make>
+auto with_spheres_on_one_axis(const std::vector<const Shape*>& tools, Make&& make) -> decltype(make(tools)) {
+  const std::vector<ShapePtr> turned =
+      detail::run("boundary fill", [&] { return detail::coincident_spheres_on_one_axis(tools); });
+  if (turned.empty()) {
+    return make(tools);
+  }
+  std::vector<const Shape*> used = tools;
+  for (std::size_t i = 0; i < tools.size(); ++i) {
+    if (turned[i]) {
+      used[i] = turned[i].get();
+    }
+  }
+  const std::size_t allocations = failed_allocations_in_thread();
+  try {
+    return make(used);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::exception&) {
+    throw_if_cancelled();
+    if (failed_allocations_in_thread() != allocations) {
+      throw;
+    }
+  }
+  return make(tools);
+}
 
-std::vector<BoundaryCell> boundary_cells(const std::vector<const Shape*>& tools,
-                                         const std::vector<gp_Pnt>& points) {
+// boundary_cells of the tools as they are given.
+std::vector<BoundaryCell> cells_as_given(const std::vector<const Shape*>& tools, const std::vector<gp_Pnt>& points) {
   return detail::run("boundary fill", [&] {
     if (tools.empty()) {
       throw std::runtime_error("no tool bodies");
@@ -257,6 +291,14 @@ std::vector<BoundaryCell> boundary_cells(const std::vector<const Shape*>& tools,
     }
     return cells;
   });
+}
+
+} // namespace
+
+std::vector<BoundaryCell> boundary_cells(const std::vector<const Shape*>& tools,
+                                         const std::vector<gp_Pnt>& points) {
+  return with_spheres_on_one_axis(
+      tools, [&](const std::vector<const Shape*>& used) { return cells_as_given(used, points); });
 }
 
 // --- Surface bodies and planes as tools (mitcad#2149)
@@ -525,10 +567,10 @@ ShapePtr named_region(const TopoDS_Shape& solid, const Division& division, const
   return region;
 }
 
-} // namespace
-
-BoundaryRegions boundary_regions(const std::vector<const Shape*>& tools, const std::vector<gp_Pln>& planes,
-                                 const std::vector<std::string>& plane_names, const std::vector<gp_Pnt>& points) {
+// boundary_regions of the tools as they are given.
+BoundaryRegions regions_as_given(const std::vector<const Shape*>& tools, const std::vector<gp_Pln>& planes,
+                                 const std::vector<std::string>& plane_names,
+                                 const std::vector<gp_Pnt>& points) {
   return detail::run("boundary fill", [&] {
     if (tools.empty() && planes.empty()) {
       throw std::runtime_error("no tool bodies or planes");
@@ -615,6 +657,15 @@ BoundaryRegions boundary_regions(const std::vector<const Shape*>& tools, const s
       result.places.push_back(std::move(place));
     }
     return result;
+  });
+}
+
+} // namespace
+
+BoundaryRegions boundary_regions(const std::vector<const Shape*>& tools, const std::vector<gp_Pln>& planes,
+                                 const std::vector<std::string>& plane_names, const std::vector<gp_Pnt>& points) {
+  return with_spheres_on_one_axis(tools, [&](const std::vector<const Shape*>& used) {
+    return regions_as_given(used, planes, plane_names, points);
   });
 }
 

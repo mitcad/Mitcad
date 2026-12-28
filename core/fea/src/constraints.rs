@@ -14,6 +14,8 @@
 //! An elastic support prescribes nothing: its springs ([`Springs`]) go
 //! into the stiffness matrix (mitcad#6151).
 
+use std::collections::BTreeMap;
+
 use mitcad_vec3::{self as v3, Vec3};
 
 use crate::element::tri6_shape;
@@ -21,6 +23,7 @@ use crate::error::FeaError;
 use crate::foundation::Springs;
 use crate::linalg::symmetric_eigen;
 use crate::mesh::Mesh;
+use crate::quadric::exact_normals;
 use crate::setup::{Support, SupportKind};
 
 /// Below this length a direction left after removing the earlier ones'
@@ -238,11 +241,14 @@ fn orthonormal_frame(axes: &[Vec3; 3]) -> Option<[Vec3; 3]> {
         .then_some([x, y, z])
 }
 
-/// The unit normal of the faces at each of their nodes: per node, the mean
-/// of the normals of its boundary triangles on each face, one per face.
+/// The unit normal of the faces at each of their nodes, one per face: the
+/// surface's own where the face is a cylinder, a cone or a sphere
+/// ([`crate::quadric`]), so that a round part in a frictionless bore is not
+/// held against turning; else the mean of the normals of the node's boundary
+/// triangles on the face.
 fn face_normals(mesh: &Mesh, tags: &[u32]) -> Vec<(usize, Vec3)> {
-    let mut sums: std::collections::BTreeMap<(usize, u32), Vec3> =
-        std::collections::BTreeMap::new();
+    // By face and node: the sum, and whether an element has a corner there.
+    let mut sums: BTreeMap<u32, BTreeMap<usize, (Vec3, bool)>> = BTreeMap::new();
     for face in mesh.faces_tagged(tags) {
         let nodes = mesh.face_nodes(face);
         let x = nodes.map(|node| mesh.nodes[node]);
@@ -255,14 +261,28 @@ fn face_normals(mesh: &Mesh, tags: &[u32]) -> Vec<(usize, Vec3)> {
                 along_t = v3::add_scaled(along_t, x[k], d[k][1]);
             }
             if let Some(normal) = v3::unit(v3::cross(along_s, along_t)) {
-                let sum = sums.entry((nodes[local], face.face)).or_insert([0.0; 3]);
+                let of_face = sums.entry(face.face).or_default();
+                let (sum, corner) = of_face.entry(nodes[local]).or_insert(([0.0; 3], false));
                 *sum = v3::add(*sum, normal);
+                *corner |= local < 3;
             }
         }
     }
-    sums.into_iter()
-        .filter_map(|((node, _), sum)| v3::unit(sum).map(|normal| (node, normal)))
-        .collect()
+    let mut found = Vec::new();
+    for of_face in sums.into_values() {
+        let (mut nodes, mut corners, mut normals) = (Vec::new(), Vec::new(), Vec::new());
+        for (node, (sum, corner)) in of_face {
+            if let Some(normal) = v3::unit(sum) {
+                nodes.push(node);
+                corners.push(corner);
+                normals.push(normal);
+            }
+        }
+        let points: Vec<Vec3> = nodes.iter().map(|node| mesh.nodes[*node]).collect();
+        let normals = exact_normals(&points, &corners, &normals).unwrap_or(normals);
+        found.extend(nodes.into_iter().zip(normals));
+    }
+    found
 }
 
 /// The orthonormal axes the conditions' directions span, and the components

@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
+#include <functional>
 #include <limits>
 #include <map>
 #include <memory>
@@ -39,7 +41,9 @@
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
 #include <BRepLib.hxx>
+#include <BRepOffset.hxx>
 #include <BRepOffset_MakeOffset.hxx>
+#include <BRepOffset_Status.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
@@ -54,7 +58,13 @@
 #include <ElCLib.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom2d_Curve.hxx>
+#include <GeomConvert.hxx>
 #include <GeomLProp_SLProps.hxx>
+#include <GeomLib.hxx>
+#include <Geom_BSplineSurface.hxx>
+#include <Geom_BoundedSurface.hxx>
+#include <Geom_ConicalSurface.hxx>
+#include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <IntTools_Context.hxx>
@@ -79,13 +89,19 @@
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Cylinder.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Lin.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Pnt2d.hxx>
 #include <gp_Sphere.hxx>
+#include <gp_Vec.hxx>
+#include <gp_Vec2d.hxx>
 
 #include "face_select.hpp"
 #include "history.hpp"
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/naming.hpp"
+#include "union_groups.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry::detail {
@@ -1181,28 +1197,37 @@ struct OffsetVolumes {
   TopoDS_Compound inside;
 };
 
-bool split_into_volumes(const TopoDS_Shape& piece, BOPAlgo_MakerVolume& maker, OffsetVolumes& split) {
-  // The offset as a closed solid turned out of its material: the kernel's
-  // offset may come with its faces turned into the cavity (an offset of a
-  // body with roundings vanishing in it did), which would have put every
-  // volume outside its faces, or the wrong one inside (mitcad#2968).
-  BRep_Builder solid_builder;
-  TopoDS_Solid oriented;
-  solid_builder.MakeSolid(oriented);
-  bool any_shell = false;
-  for (TopExp_Explorer s(piece, TopAbs_SHELL); s.More(); s.Next()) {
-    solid_builder.Add(oriented, s.Current());
-    any_shell = true;
+// Runs job(k) for each k below `count` on the geometry kernel's threads
+// (parallel_jobs), under this thread's cancel request. An error a job raises
+// is thrown here as it was raised, the first in the order of k, so that the
+// cavity's steps take it as one of their own (parallel_jobs alone would make
+// a kernel failure an error of the whole operation). A job writes only what
+// is its own, and no trace.
+void beside_each_other(std::size_t count, const std::function<void(std::size_t)>& job) {
+  std::vector<std::exception_ptr> errors(count);
+  parallel_jobs(count, [&](std::size_t k) {
+    try {
+      OCC_CATCH_SIGNALS
+      auto work = [&] { job(k); };
+      recoverable(work);
+    } catch (...) {
+      errors[k] = std::current_exception();
+    }
+  });
+  for (const std::exception_ptr& error : errors) {
+    if (error) {
+      std::rethrow_exception(error);
+    }
   }
-  if (!any_shell) {
-    return false;
-  }
-  BRepLib::OrientClosedSolid(oriented);
-  NCollection_List<TopoDS_Shape> faces;
-  for (TopExp_Explorer f(oriented, TopAbs_FACE); f.More(); f.Next()) {
-    faces.Append(f.Current());
-  }
+}
+
+// The volumes `faces` make, each face turned out of the cavity; none is
+// looked at where they make fewer than `least`. With `parallel` the kernel
+// intersects the pairs of faces beside each other.
+bool volumes_of_faces(const NCollection_List<TopoDS_Shape>& faces, std::size_t least, bool parallel,
+                      BOPAlgo_MakerVolume& maker, OffsetVolumes& split) {
   maker.SetArguments(faces);
+  maker.SetRunParallel(parallel);
   maker.SetIntersect(true);
   maker.SetNonDestructive(true);
   interruptible([&](const Message_ProgressRange& range) { maker.Perform(range); });
@@ -1217,22 +1242,22 @@ bool split_into_volumes(const TopoDS_Shape& piece, BOPAlgo_MakerVolume& maker, O
   split.volumes = static_cast<int>(volumes.size());
   BRep_Builder builder;
   builder.MakeCompound(split.inside);
-  if (volumes.size() <= 1) {
+  if (volumes.size() < least) {
     return true;
   }
   // The offset's face (as the offset turns it) each piece comes from.
   NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> origin;
-  for (TopExp_Explorer f(oriented, TopAbs_FACE); f.More(); f.Next()) {
-    const NCollection_List<TopoDS_Shape>& splits = maker.Modified(f.Current());
+  for (const TopoDS_Shape& face : faces) {
+    const NCollection_List<TopoDS_Shape>& splits = maker.Modified(face);
     if (splits.IsEmpty()) {
-      if (!origin.IsBound(f.Current())) {
-        origin.Bind(f.Current(), f.Current());
+      if (!origin.IsBound(face)) {
+        origin.Bind(face, face);
       }
       continue;
     }
     for (const TopoDS_Shape& piece_face : splits) {
       if (!origin.IsBound(piece_face)) {
-        origin.Bind(piece_face, f.Current());
+        origin.Bind(piece_face, face);
       }
     }
   }
@@ -1255,6 +1280,30 @@ bool split_into_volumes(const TopoDS_Shape& piece, BOPAlgo_MakerVolume& maker, O
     }
   }
   return true;
+}
+
+bool split_into_volumes(const TopoDS_Shape& piece, BOPAlgo_MakerVolume& maker, OffsetVolumes& split) {
+  // The offset as a closed solid turned out of its material: the kernel's
+  // offset may come with its faces turned into the cavity (an offset of a
+  // body with roundings vanishing in it did), which would have put every
+  // volume outside its faces, or the wrong one inside (mitcad#2968).
+  BRep_Builder solid_builder;
+  TopoDS_Solid oriented;
+  solid_builder.MakeSolid(oriented);
+  bool any_shell = false;
+  for (TopExp_Explorer s(piece, TopAbs_SHELL); s.More(); s.Next()) {
+    solid_builder.Add(oriented, s.Current());
+    any_shell = true;
+  }
+  if (!any_shell) {
+    return false;
+  }
+  BRepLib::OrientClosedSolid(oriented);
+  NCollection_List<TopoDS_Shape> faces;
+  for (TopExp_Explorer f(oriented, TopAbs_FACE); f.More(); f.Next()) {
+    faces.Append(f.Current());
+  }
+  return volumes_of_faces(faces, 2, false, maker, split);
 }
 
 // (The cavity inside an offset whose faces cross: see above.)
@@ -1406,7 +1455,14 @@ TopoDS_Shape offset_inside(const TopoDS_Shape& shape, double thickness, GeomAbs_
         maker.SetOffsetOnFace(TopoDS::Face(f.Current()), -thickness - *more);
       }
     }
-    const bool ran = kernel_offset_ran([&](const Message_ProgressRange& range) { maker.MakeOffsetShape(range); });
+    const bool ran = kernel_offset_ran([&](const Message_ProgressRange& range) {
+      // (For tests, mitcad#7296: every offset refused, so that a way of the
+      // cavity that needs none has to build the wall.)
+      if (refusal_asked("shell and cavity offsets")) {
+        throw Standard_Failure("refused for a test");
+      }
+      maker.MakeOffsetShape(range);
+    });
     laps.mark("the kernel's inward offset");
     if (!ran) {
       return TopoDS_Shape();
@@ -1414,6 +1470,17 @@ TopoDS_Shape offset_inside(const TopoDS_Shape& shape, double thickness, GeomAbs_
     if (!maker.IsDone() || maker.Shape().IsNull()) {
       shell_trace("cavity: the inward offset failed (BRepOffset_Error " + std::to_string(static_cast<int>(maker.Error())) + ")");
       cavity_stop_now.offset = "fails";
+      // (mitcad#6614) Built to its end, but a face is missing and it is not
+      // valid: the kernel says it is not done, and Shape() still holds it to
+      // place what is broken (invalid_offset).
+      const bool built = maker.Error() == BRepOffset_UnknownError && !maker.Shape().IsNull();
+      const TopoDS_Shape broken = built ? as_solid(maker.Shape()) : TopoDS_Shape();
+      if (!broken.IsNull() && !is_valid(broken)) {
+        cavity_stop_now.offset = "is not valid";
+        if (cavity_stop_now.invalid_offset.IsNull()) {
+          cavity_stop_now.invalid_offset = broken;
+        }
+      }
       return TopoDS_Shape();
     }
     const TopoDS_Shape piece = as_solid(maker.Shape());
@@ -1455,6 +1522,293 @@ TopoDS_Shape offset_inside(const TopoDS_Shape& shape, double thickness, GeomAbs_
   return cavity;
 }
 
+// The faces of the shape as a compound.
+TopoDS_Compound face_compound(const TopoDS_Shape& shape) {
+  BRep_Builder builder;
+  TopoDS_Compound faces;
+  builder.MakeCompound(faces);
+  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+    builder.Add(faces, it.Current());
+  }
+  return faces;
+}
+
+// --- The cavity between the moved faces (mitcad#7296)
+
+// The most faces of a body whose moved faces are all intersected with one
+// another: the pairs grow with the square of the faces.
+constexpr int kMostMovedFaces = 24;
+
+// A volume thinner than this on average is no part of the cavity: a sliver
+// between two moved surfaces that cross at a grazing angle, where they lie
+// within the intersection's tolerance of each other.
+constexpr double kSliver = 1.0e-3;
+
+// Whether the solid's kept faces (those not in `out`) meet one another only
+// along sharp convex edges, two at each: the cavity under them is then what
+// lies on the inside of every one of them moved in by the wall.
+bool kept_edges_convex(const TopoDS_Shape& solid, const ShapeMap& out) {
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_along;
+  TopExp::MapShapesAndUniqueAncestors(solid, TopAbs_EDGE, TopAbs_FACE, faces_along);
+  for (int i = 1; i <= faces_along.Extent(); ++i) {
+    const TopoDS_Edge& edge = TopoDS::Edge(faces_along.FindKey(i));
+    if (BRep_Tool::Degenerated(edge)) {
+      return false;
+    }
+    const NCollection_List<TopoDS_Shape>& faces = faces_along(i);
+    bool open = false;
+    for (const TopoDS_Shape& face : faces) {
+      open = open || out.Contains(face);
+    }
+    if (open) {
+      continue;
+    }
+    if (faces.Extent() != 2 ||
+        crease(edge, TopoDS::Face(faces.First()), TopoDS::Face(faces.Last())) != Crease::Convex) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The face's surface moved `by` along the face's normal out of the material,
+// as a face turned as the face is that reaches about `reach` past it on
+// every side: a plane past the box; a B-spline or Bezier surface extended
+// with matching tangents, as the geometry kernel's own offset extends it;
+// another surface along itself. Null where it cannot be made.
+TopoDS_Face moved_beyond(const TopoDS_Face& face, const Bnd_Box& box, double by, double reach) {
+  if (const std::optional<gp_Pln> plane = face_plane(face)) {
+    // (face_plane's normal points out of the material.)
+    return plane_face(plane->Translated(gp_Vec(plane->Axis().Direction()) * by), box);
+  }
+  const bool reversed = face.Orientation() == TopAbs_REVERSED;
+  occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  while (const auto trimmed = occ::down_cast<Geom_RectangularTrimmedSurface>(surface)) {
+    surface = trimmed->BasisSurface();
+  }
+  if (surface.IsNull()) {
+    return TopoDS_Face();
+  }
+  double u1 = 0, u2 = 0, v1 = 0, v2 = 0;
+  BRepTools::UVBounds(face, u1, u2, v1, v2);
+  double su1 = 0, su2 = 0, sv1 = 0, sv2 = 0;
+  surface->Bounds(su1, su2, sv1, sv2);
+  if (surface->IsKind(STANDARD_TYPE(Geom_BoundedSurface))) {
+    // On a copy: the body's surface stays as it is. Of the face's own
+    // parameters where the surface goes on past it.
+    const double eps = 1.0e-6;
+    const bool whole = u1 - su1 <= eps * (su2 - su1) && su2 - u2 <= eps * (su2 - su1) &&
+                       v1 - sv1 <= eps * (sv2 - sv1) && sv2 - v2 <= eps * (sv2 - sv1);
+    occ::handle<Geom_BoundedSurface> longer;
+    if (whole) {
+      longer = occ::down_cast<Geom_BoundedSurface>(surface->Copy());
+    } else {
+      longer = GeomConvert::SurfaceToBSplineSurface(new Geom_RectangularTrimmedSurface(
+          surface, std::max(u1, su1), std::min(u2, su2), std::max(v1, sv1), std::min(v2, sv2)));
+    }
+    if (longer.IsNull() || longer->IsUClosed() || longer->IsVClosed()) {
+      return TopoDS_Face();
+    }
+    for (const bool in_u : {true, false}) {
+      for (const bool after : {false, true}) {
+        GeomLib::ExtendSurfByLength(longer, reach, 1, in_u, after);
+      }
+    }
+    surface = longer;
+    surface->Bounds(u1, u2, v1, v2);
+  } else {
+    gp_Pnt point;
+    gp_Vec du, dv;
+    surface->D1((u1 + u2) / 2, (v1 + v2) / 2, point, du, dv);
+    if (du.Magnitude() < 1.0e-9 || dv.Magnitude() < 1.0e-9) {
+      return TopoDS_Face();
+    }
+    const double u_reach = reach / du.Magnitude();
+    const double v_reach = reach / dv.Magnitude();
+    u1 = surface->IsUPeriodic() ? u1 - u_reach : std::max(su1, u1 - u_reach);
+    u2 = surface->IsUPeriodic() ? u2 + u_reach : std::min(su2, u2 + u_reach);
+    v1 = surface->IsVPeriodic() ? v1 - v_reach : std::max(sv1, v1 - v_reach);
+    v2 = surface->IsVPeriodic() ? v2 + v_reach : std::min(sv2, v2 + v_reach);
+    if ((surface->IsUPeriodic() && u2 - u1 >= surface->UPeriod()) ||
+        (surface->IsVPeriodic() && v2 - v1 >= surface->VPeriod())) {
+      return TopoDS_Face();
+    }
+    if (const auto cone = occ::down_cast<Geom_ConicalSurface>(surface)) {
+      const double apex = -cone->RefRadius() / std::sin(cone->SemiAngle());
+      if (v1 <= apex && apex <= v2) {
+        return TopoDS_Face();
+      }
+    }
+  }
+  if (by != 0.0) {
+    BRepOffset_Status status = BRepOffset_Good;
+    surface = BRepOffset::Surface(surface, reversed ? -by : by, status);
+    if (surface.IsNull() || status != BRepOffset_Good) {
+      return TopoDS_Face();
+    }
+  }
+  const BRepBuilderAPI_MakeFace maker(surface, u1, u2, v1, v2, kTolerance);
+  if (!maker.IsDone()) {
+    return TopoDS_Face();
+  }
+  TopoDS_Face made = maker.Face();
+  if (reversed) {
+    made.Reverse();
+  }
+  return made;
+}
+
+// The cavity of an open sharp shell as what lies on the inside of every kept
+// face moved in by the wall (mitcad#7296), and of the removed faces (`out`)
+// where they are. The geometry kernel's offset intersects the offset of a
+// face only with those of the faces beside it along an edge of the body, and
+// keeps each edge. Where a face narrows towards one end, its offset can end
+// before the end of the wall, and from there on the offsets of the faces on
+// both its sides meet each other, along an edge the body has not (the blunt
+// trailing edge of a wing section lofted into a sharp one, two narrow faces
+// there, under a 2 mm wall): the offset of the end face did not close on one
+// model of that loft, and did on another a little different.
+//
+// Here each moved surface, reaching past its face, is intersected with every
+// other, the volumes they make are found, and those on the inside of all the
+// faces round them are the cavity: the same surfaces a sharp wall is made of,
+// at the wall asked for, so an exact way of its own and no approximation.
+// Only for a body whose kept faces meet along sharp convex edges, where that
+// is what the inside of the wall is. The removed faces stay where they are,
+// so that the cavity ends on them: past them the surfaces of two faces
+// that are tangent there (the halves of the blunt edge) go on only as
+// extended, and cross each other again.
+//
+// Null where it cannot be built, or comes nearer to a kept face than the
+// wall. `steps` gets each solid's history (a face to its inside).
+TopoDS_Shape cavity_between_moved_faces(const TopoDS_Shape& shape, double thickness, const ShapeMap& out,
+                                        std::vector<History>& steps) {
+  BRep_Builder builder;
+  TopoDS_Compound cavity;
+  builder.MakeCompound(cavity);
+  steps.clear();
+  CavityLaps laps;
+  for (TopExp_Explorer it(shape, TopAbs_SOLID); it.More(); it.Next()) {
+    const TopoDS_Shape& solid = it.Current();
+    const ShapeMap own = faces_of(solid);
+    if (own.Extent() > kMostMovedFaces || !kept_edges_convex(solid, out)) {
+      return TopoDS_Shape();
+    }
+    shell_trace("cavity: every one of the " + std::to_string(own.Extent()) +
+                " faces moved with the wall intersected with every other");
+    const Bnd_Box box = box_of(solid);
+    NCollection_List<TopoDS_Shape> moved;
+    // (the kept face each comes from; null for a removed face)
+    std::vector<TopoDS_Shape> from;
+    for (int i = 1; i <= own.Extent(); ++i) {
+      throw_if_cancelled();
+      const TopoDS_Face& face = TopoDS::Face(own(i));
+      const bool open = out.Contains(face);
+      const TopoDS_Face made = moved_beyond(face, box, open ? 0.0 : -thickness, 2 * thickness);
+      if (made.IsNull()) {
+        shell_trace("cavity: a face's surface could not be moved with the wall and extended past the face");
+        return TopoDS_Shape();
+      }
+      moved.Append(made);
+      from.push_back(open ? TopoDS_Shape() : TopoDS_Shape(face));
+    }
+    laps.mark("the faces moved with the wall and extended");
+    BOPAlgo_MakerVolume maker;
+    OffsetVolumes split;
+    const bool made_volumes = volumes_of_faces(moved, 1, true, maker, split);
+    laps.mark("the moved faces intersected, and the volumes they make");
+    if (!made_volumes) {
+      return TopoDS_Shape();
+    }
+    TopoDS_Compound inside;
+    builder.MakeCompound(inside);
+    int taken = 0;
+    for (TopExp_Explorer v(split.inside, TopAbs_SOLID); v.More(); v.Next()) {
+      if (2 * std::abs(solid_volume(v.Current())) > kSliver * face_area(v.Current())) {
+        builder.Add(inside, v.Current());
+        ++taken;
+      }
+    }
+    shell_trace("cavity: they make " + std::to_string(split.volumes) + " volumes, " + std::to_string(split.kept) +
+                " on the inside of the faces round them, " + std::to_string(taken) + " of those no sliver");
+    const bool sound = taken > 0 && is_valid(inside);
+    laps.mark("their volumes checked");
+    if (!sound) {
+      return TopoDS_Shape();
+    }
+    // Nowhere nearer to a kept face than the wall. A pair of faces at a
+    // time, only those near enough by their boxes (seconds in one piece on
+    // a loft's sides), beside each other; a cancel stops it between two.
+    const ShapeMap walls = faces_of(inside);
+    std::vector<Bnd_Box> wall_boxes;
+    for (int w = 1; w <= walls.Extent(); ++w) {
+      wall_boxes.push_back(box_of(walls(w)));
+    }
+    std::vector<std::pair<TopoDS_Shape, TopoDS_Shape>> pairs;
+    for (const TopoDS_Shape& source : from) {
+      if (source.IsNull()) {
+        continue;
+      }
+      const Bnd_Box near_source = box_of(source);
+      for (int w = 1; w <= walls.Extent(); ++w) {
+        if (near_source.Distance(wall_boxes[static_cast<std::size_t>(w - 1)]) < thickness) {
+          pairs.emplace_back(source, walls(w));
+        }
+      }
+    }
+    // (Below 0: no distance found.)
+    std::vector<double> apart(pairs.size(), -1.0);
+    std::atomic<bool> nearer{false};
+    const double least = thickness * (1.0 - 1.0e-3);
+    beside_each_other(pairs.size(), [&](std::size_t k) {
+      if (nearer.load()) {
+        return;
+      }
+      throw_if_cancelled();
+      const BRepExtrema_DistShapeShape distance(pairs[k].first, pairs[k].second);
+      if (distance.IsDone() && distance.NbSolution() > 0) {
+        apart[k] = distance.Value();
+      }
+      if (apart[k] < least) {
+        nearer.store(true);
+      }
+    });
+    laps.mark("the wall between them and the kept faces measured");
+    if (nearer.load()) {
+      double nearest = std::numeric_limits<double>::infinity();
+      for (const double value : apart) {
+        nearest = value < 0.0 ? nearest : std::min(nearest, value);
+      }
+      shell_trace("cavity: what they hold comes " +
+                  (nearest < least ? std::to_string(nearest) : std::string("an unknown distance")) +
+                  " from a kept face, nearer than the wall");
+      return TopoDS_Shape();
+    }
+    const History history = new BRepTools_History();
+    std::size_t k = 0;
+    for (const TopoDS_Shape& face : moved) {
+      const TopoDS_Shape& source = from[k++];
+      if (source.IsNull()) {
+        continue;
+      }
+      const NCollection_List<TopoDS_Shape>& pieces = maker.Modified(face);
+      if (pieces.IsEmpty() && walls.Contains(face)) {
+        history->AddGenerated(source, face);
+      }
+      for (const TopoDS_Shape& piece : pieces) {
+        if (walls.Contains(piece)) {
+          history->AddGenerated(source, piece);
+        }
+      }
+    }
+    steps.push_back(history);
+    for (TopExp_Explorer v(inside, TopAbs_SOLID); v.More(); v.Next()) {
+      builder.Add(cavity, v.Current());
+    }
+  }
+  return cavity;
+}
+
 // "A, B, C, D and 3 more".
 std::string listed(const std::vector<std::string>& names) {
   constexpr std::size_t kShown = 4;
@@ -1488,17 +1842,6 @@ std::vector<ErrorPlace> face_places(const std::vector<std::string>& names) {
     places.push_back(face_place(name));
   }
   return places;
-}
-
-// The faces of the shape as a compound.
-TopoDS_Compound face_compound(const TopoDS_Shape& shape) {
-  BRep_Builder builder;
-  TopoDS_Compound faces;
-  builder.MakeCompound(faces);
-  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
-    builder.Add(faces, it.Current());
-  }
-  return faces;
 }
 
 // How far the face is from the faces, and the faces nearest to it (those
@@ -1536,6 +1879,11 @@ std::pair<double, std::vector<TopoDS_Shape>> nearest_faces(const TopoDS_Shape& f
 // Points per axis of the box the hollowed body is probed at for solid
 // left where the void belongs.
 constexpr int kProbes = 8;
+
+// The most faces of a hollowed body whose layers of those points are looked
+// at beside each other, each with classifiers of its own: a classifier holds
+// an intersector of every face.
+constexpr int kMostFacesInLayers = 500;
 
 // Classifies points against the solids of a shape, each solid's
 // classifier loaded once.
@@ -1629,12 +1977,18 @@ bool solid_where_void_belongs(const std::string& feature, const Shape& body, con
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> around;
   TopExp::MapShapesAndAncestors(walled, TopAbs_EDGE, TopAbs_FACE, around);
   TopExp::MapShapesAndAncestors(walled, TopAbs_VERTEX, TopAbs_FACE, around);
-  Inside in_result(hollowed.occt());
-  Inside in_body(body.occt());
-  // Whether the point is one where the void belongs and the result solid.
-  const auto void_belongs_at = [&](const gp_Pnt& point) {
+  const auto probe = [&](int i, int j, int k) {
+    return gp_Pnt(x1 + (x2 - x1) * (i + 0.5) / kProbes, y1 + (y2 - y1) * (j + 0.5) / kProbes,
+                  z1 + (z2 - z1) * (k + 0.5) / kProbes);
+  };
+  // Whether the point is one where the void belongs and the result solid
+  // (`found`: where, for the trace). The body is asked first: it has fewer
+  // faces than the result, whose insides of the wall are slow to meet with a
+  // line on a loft's sides, and a grid over the box has many points outside
+  // the body (mitcad#7296: 43 s for a wing section's result of 11 faces).
+  const auto void_belongs_at = [&](const gp_Pnt& point, Inside& in_body, Inside& in_result, std::string& found) {
     throw_if_cancelled();
-    if (!in_result.holds(point) || !in_body.holds(point)) {
+    if (!in_body.holds(point) || !in_result.holds(point)) {
       return false;
     }
     BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(point).Vertex(), walled);
@@ -1658,24 +2012,59 @@ bool solid_where_void_belongs(const std::string& feature, const Shape& body, con
       char at[96];
       std::snprintf(at, sizeof at, "(%.3f, %.3f, %.3f), %.3f mm from the nearest face", point.X(), point.Y(),
                     point.Z(), distance.Value());
-      shell_trace(std::string("cavity: the result is solid where the void belongs, at ") + at);
+      found = at;
     }
     return counts;
   };
+  if (!every_face) {
+    // The layers of the grid beside each other. The first point in the
+    // grid's order is the one told, as one after the other: a layer stops
+    // only for one before it.
+    const int jobs = hollowed.face_count() <= kMostFacesInLayers ? kProbes : 1;
+    const int layers = kProbes / jobs;
+    std::vector<std::string> found(static_cast<std::size_t>(jobs));
+    std::atomic<int> first{jobs};
+    beside_each_other(static_cast<std::size_t>(jobs), [&](std::size_t job) {
+      const int at = static_cast<int>(job);
+      Inside in_body(body.occt());
+      Inside in_result(hollowed.occt());
+      for (int i = at * layers; i < (at + 1) * layers; ++i) {
+        for (int j = 0; j < kProbes; ++j) {
+          for (int k = 0; k < kProbes; ++k) {
+            if (first.load() < at) {
+              return;
+            }
+            if (void_belongs_at(probe(i, j, k), in_body, in_result, found[job])) {
+              int before = first.load();
+              while (at < before && !first.compare_exchange_weak(before, at)) {
+              }
+              return;
+            }
+          }
+        }
+      }
+    });
+    if (first.load() == jobs) {
+      return false;
+    }
+    shell_trace("cavity: the result is solid where the void belongs, at " +
+                found[static_cast<std::size_t>(first.load())]);
+    return true;
+  }
   // With `every_face` every kept face counts, whatever is nearest of it: a
   // point of the body further than that from every kept face lies in the
   // void under either shell type. Each face is measured only where its box,
   // grown by that distance, holds the point, and the first face nearer than
   // that ends it (the body's faces are many where it is threaded, and each
   // measure to a thread's face is slow).
+  Inside in_result(hollowed.occt());
+  Inside in_body(body.occt());
   std::vector<std::pair<Bnd_Box, TopoDS_Shape>> near_boxes;
-  if (every_face) {
-    for (int i = 1; i <= kept.Extent(); ++i) {
-      Bnd_Box face_box;
-      BRepBndLib::Add(kept(i), face_box);
-      face_box.Enlarge(far);
-      near_boxes.emplace_back(face_box, kept(i));
-    }
+  for (int i = 1; i <= kept.Extent(); ++i) {
+    Bnd_Box face_box;
+    BRepBndLib::Add(kept(i), face_box);
+    face_box.Enlarge(far);
+    near_boxes.emplace_back(face_box, kept(i));
   }
   // (Measured first, classified last: a point is classified against a
   // threaded body slowly, a thread's faces crossing every ray.)
@@ -1702,28 +2091,23 @@ bool solid_where_void_belongs(const std::string& feature, const Shape& body, con
   for (int i = 0; i < kProbes; ++i) {
     for (int j = 0; j < kProbes; ++j) {
       for (int k = 0; k < kProbes; ++k) {
-        const gp_Pnt point(x1 + (x2 - x1) * (i + 0.5) / kProbes, y1 + (y2 - y1) * (j + 0.5) / kProbes,
-                           z1 + (z2 - z1) * (k + 0.5) / kProbes);
-        if (every_face ? deep_at(point) : void_belongs_at(point)) {
+        if (deep_at(probe(i, j, k))) {
           return true;
         }
       }
     }
   }
-  // With `every_face`, also the points under the kept faces' samples, a
-  // little deeper than that and twice as deep along their normals: a grid
-  // over the box misses a body thin beside its size (a ring 1 mm thick and
-  // 1000 mm across).
-  if (every_face) {
-    for (int f = 0; f < body.face_count(); ++f) {
-      if (removed.count(f) > 0) {
-        continue;
-      }
-      for (const Sample& sample : samples(body.face(f))) {
-        for (const double depth : {1.1 * far, 2.0 * far}) {
-          if (deep_at(sample.point.Translated(gp_Vec(sample.normal) * -depth))) {
-            return true;
-          }
+  // Also the points under the kept faces' samples, a little deeper than that
+  // and twice as deep along their normals: a grid over the box misses a body
+  // thin beside its size (a ring 1 mm thick and 1000 mm across).
+  for (int f = 0; f < body.face_count(); ++f) {
+    if (removed.count(f) > 0) {
+      continue;
+    }
+    for (const Sample& sample : samples(body.face(f))) {
+      for (const double depth : {1.1 * far, 2.0 * far}) {
+        if (deep_at(sample.point.Translated(gp_Vec(sample.normal) * -depth))) {
+          return true;
         }
       }
     }
@@ -2647,6 +3031,8 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
       return made;
     };
     laps.mark("plates and thin parts taken away");
+    // Whether the cavity is the one between the moved faces.
+    bool between_moved = false;
     TopoDS_Shape cavity = cavity_of(trimmed, steps, Depths());
     laps.mark("the first offset, whole");
     if (cavity.IsNull() && !cut_off.empty()) {
@@ -2885,6 +3271,28 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
         }
       }
       laps.mark("every face's offset with every other, and the parts standing at corners");
+      // (mitcad#7296) Where the offset still fails with sharp joins on an
+      // open shell whose kept faces meet along sharp convex edges only: the
+      // cavity as what lies on the inside of every moved face
+      // (cavity_between_moved_faces says when a body needs it). After the
+      // ways above, so that a body any of them builds keeps its walls as
+      // they were; the ways below are for parts that stand along a concave
+      // edge, which such a body has not.
+      if (cavity.IsNull() && join == GeomAbs_Intersection && !removed.empty() && thin.under_removed.empty()) {
+        TopoDS_Shape between;
+        std::vector<History> to_inside;
+        // (An error the kernel raises here, or a crash in it, is this way
+        // failing, as in the offsets above.)
+        const bool ran = kernel_offset_ran([&](const Message_ProgressRange&) {
+          between = cavity_between_moved_faces(trimmed, thickness, images_in(trimmed, steps, removed), to_inside);
+        });
+        if (ran && !between.IsNull() && TopExp_Explorer(between, TopAbs_SOLID).More()) {
+          cavity = between;
+          between_moved = true;
+          offsets = std::move(to_inside);
+        }
+        laps.mark("every moved face with every other");
+      }
       // (mitcad#5269) Where the offset still fails with sharp joins and an
       // edge of the body, moved with the wall, runs backwards (turned_edges:
       // a pad 0.38 across standing on a ball's flat moved out past the pad's
@@ -3328,6 +3736,9 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
     cut.SetArguments(arguments);
     cut.SetTools(tools);
     cut.SetNonDestructive(true);
+    // (Its few faces are large and dense where the kernel's offset failed on
+    // a loft: 20 s one pair after the other, mitcad#7296.)
+    cut.SetRunParallel(between_moved);
     build(cut);
     if (!cut.IsDone() || cut.HasErrors()) {
       shell_trace("cavity: the cavity could not be cut out of the body");
@@ -3359,9 +3770,9 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
       }
       double area = 0.0;
       for (const TopoDS_Shape& image : face_images({history}, from.face(f), hollowed_faces)) {
-        area += face_area(image);
+        area += spanned_area_of(image);
       }
-      const double before = face_area(from.face(f));
+      const double before = spanned_area_of(from.face(f));
       if (area < before - 1.0e-6 * std::max(1.0, before)) {
         shell_trace("cavity: it cuts into kept face " + primary_name(from, f) + " (area " + std::to_string(area) +
                     " of " + std::to_string(before) + " left)");
@@ -4025,10 +4436,89 @@ struct BodyBall {
   std::vector<int> faces;
 };
 
+// How much a face bends away from its outside across an edge of it, at the
+// edge's middle: one over the radius it bends with there, above 0 where it
+// bends into the material (a sphere round the material: one over its
+// radius). None where the surface has no normal or curvature there.
+std::optional<double> bend_across(const TopoDS_Face& face, const TopoDS_Edge& edge) {
+  double first = 0, last = 0;
+  const occ::handle<Geom2d_Curve> pcurve = BRep_Tool::CurveOnSurface(edge, face, first, last);
+  const std::optional<gp_Dir> normal = normal_along(face, edge);
+  if (pcurve.IsNull() || !normal) {
+    return std::nullopt;
+  }
+  gp_Pnt2d uv;
+  gp_Vec2d along;
+  pcurve->D1((first + last) / 2, uv, along);
+  const BRepAdaptor_Surface surface(face, false);
+  gp_Pnt point;
+  gp_Vec du, dv, duu, dvv, duv;
+  surface.D2(uv.X(), uv.Y(), point, du, dv, duu, dvv, duv);
+  gp_Vec across = gp_Vec(*normal).Crossed(du * along.X() + dv * along.Y());
+  if (across.Magnitude() < 1.0e-12) {
+    return std::nullopt;
+  }
+  across.Normalize();
+  // The step (a, b) of the parameters whose move of the point is `across`.
+  const double e = du.Dot(du);
+  const double f = du.Dot(dv);
+  const double g = dv.Dot(dv);
+  const double determinant = e * g - f * f;
+  if (determinant < 1.0e-24) {
+    return std::nullopt;
+  }
+  const double a = (across.Dot(du) * g - across.Dot(dv) * f) / determinant;
+  const double b = (across.Dot(dv) * e - across.Dot(du) * f) / determinant;
+  return -(duu * (a * a) + duv * (2.0 * a * b) + dvv * (b * b)).Dot(gp_Vec(*normal));
+}
+
+// (mitcad#7287) Whether a face beside a ball's faces shows that the body is
+// not a body kept in that ball: a face that goes on smoothly from the ball's
+// across an edge and bends tighter than the ball (a rounding between the
+// ball and another face). Extended past the edge, as the body without the
+// ball's faces has it, it runs inside the ball and cuts away what the ball's
+// face bounds there; the body without the ball's faces does not hold the
+// body, and shell_within_balls builds nothing. A reporter's dome, every edge
+// of its sphere rounded, spent the kernel's whole time limit there.
+//
+// Two faces a little off smooth can leave the neighbour outside
+// the ball just past the edge, for no farther than twice the angle over the
+// difference of the bends: no more than a hundredth of the ball's radius is
+// taken for smooth.
+bool rounded_into(const Shape& body, const BodyBall& ball, const EdgeFaces& edge_faces) {
+  for (const int f : ball.faces) {
+    for (TopExp_Explorer it(body.face(f), TopAbs_EDGE); it.More(); it.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+      const int index = body.edge_index(edge);
+      if (index < 0 || BRep_Tool::Degenerated(edge)) {
+        continue;
+      }
+      for (const int g : edge_faces.at(index)) {
+        if (std::find(ball.faces.begin(), ball.faces.end(), g) != ball.faces.end()) {
+          continue;
+        }
+        const std::optional<gp_Dir> here = normal_along(body.face(f), edge);
+        const std::optional<gp_Dir> there = normal_along(body.face(g), edge);
+        const std::optional<double> bend = bend_across(body.face(g), edge);
+        if (!here || !there || !bend) {
+          continue;
+        }
+        const double tighter = *bend - 1.0 / ball.radius;
+        if (tighter > 0.0 && 2.0 * here->Angle(*there) < 0.01 * ball.radius * tighter) {
+          shell_trace("cavity: a ball's face is rounded into its neighbor (" + primary_name(body, f) + " into " +
+                      primary_name(body, g) + "): the body is not one kept in that ball");
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 // The balls of the body: the spheres its faces lie on, with the material on
-// their inside, that no vertex of the body lies outside of and none of whose
-// faces is removed (the volumes are compared afterwards,
-// shell_within_balls).
+// their inside, that no vertex of the body lies outside of, none of whose
+// faces is removed and none of whose edges is rounded (rounded_into; the
+// volumes are compared afterwards, shell_within_balls).
 std::vector<BodyBall> body_balls(const Shape& body, const std::set<int>& removed) {
   std::vector<BodyBall> balls;
   std::vector<bool> opened;
@@ -4052,6 +4542,10 @@ std::vector<BodyBall> body_balls(const Shape& body, const std::set<int>& removed
     opened[at] = opened[at] || removed.count(f) > 0;
   }
   std::vector<BodyBall> kept;
+  if (balls.empty()) {
+    return kept;
+  }
+  const EdgeFaces edge_faces(body);
   for (std::size_t i = 0; i < balls.size(); ++i) {
     const BodyBall& ball = balls[i];
     if (opened[i]) {
@@ -4071,7 +4565,7 @@ std::vector<BodyBall> body_balls(const Shape& body, const std::set<int>& removed
       inside = BRep_Tool::Pnt(vertex).Distance(ball.centre) <=
                ball.radius + std::max(tolerance, BRep_Tool::Tolerance(vertex));
     }
-    if (inside) {
+    if (inside && !rounded_into(body, ball, edge_faces)) {
       kept.push_back(ball);
     }
   }
@@ -4131,7 +4625,7 @@ ShapePtr shell_within_balls(const std::string& feature, const Shape& body, const
     // The body is the body without those faces kept inside the balls: it
     // lies in each ball and in the body without them, and that kept inside
     // the balls holds as much as the body.
-    const double volume = solid_volume(body.occt());
+    const double volume = closed_volume_of(body.occt());
     const double tolerance = 1.0e-5 * std::max(1.0, volume);
     const auto outside = [&](const TopoDS_Shape& solid) {
       const double left = volume_less(body.occt(), solid);
@@ -4162,7 +4656,7 @@ ShapePtr shell_within_balls(const std::string& feature, const Shape& body, const
       }
       common = within.Shape();
     }
-    if (std::abs(solid_volume(common) - volume) > tolerance) {
+    if (std::abs(closed_volume_of(common) - volume) > tolerance) {
       shell_trace("cavity: the body without its faces on balls kept inside them is not the body");
       return nullptr;
     }
@@ -4974,10 +5468,10 @@ std::string offset_crossing_error(const std::string& feature, const Shape& offse
     // offset holds; where they cross, the offset counts the overlaps against
     // it, and the volumes count them once more. (Sizes only: not the way the
     // faces turn.)
-    const double held = std::abs(solid_volume(as_solid(offset.occt())));
+    const double held = std::abs(closed_volume_of(as_solid(offset.occt())));
     double made = 0.0;
     for (TopExp_Explorer s(maker.Shape(), TopAbs_SOLID); s.More(); s.Next()) {
-      made += std::abs(solid_volume(s.Current()));
+      made += std::abs(closed_volume_of(s.Current()));
     }
     const bool crosses = std::abs(made - held) > 1.0e-5 * std::max(1.0, held);
     if (crosses) {
@@ -5235,8 +5729,12 @@ std::string closed_opening_error(const Shape& body, const std::set<int>& removed
         BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(probe).Vertex(), kept);
         if (distance.IsDone() && distance.NbSolution() > 0 && distance.Value() > reach) {
           shell_trace("a point under a removed face, beyond the wall's reach from every face kept, lies in the wall");
-          return "shell failed; the wall comes out closed over the opening of a removed face instead of leaving "
-                 "it open";
+          if (body.face_names(f).empty()) {
+            return kClosedOverOpening;
+          }
+          const std::string opening = primary_name(body, f);
+          return placed_error(kClosedOverOpening, std::string(kClosedOverOpening) + " (" + opening + ")",
+                              face_places({opening}));
         }
       }
     }

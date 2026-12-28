@@ -40,6 +40,7 @@
 #include "files/ProjectIndicator.hpp"
 #include "framework/Command.hpp"
 #include "framework/CommandRegistry.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -189,7 +190,8 @@ void MainWindow::followMovementCeiling() {
         tellConstraintQuestions();
       }
     } catch (const std::exception& e) {
-      qDebug().noquote() << QStringLiteral("Mode: the model's level not read: %1").arg(QString::fromUtf8(e.what()));
+      qDebug().noquote() << QStringLiteral("Mode: the model's level not read: %1")
+                                .arg(logname::text(QString::fromUtf8(e.what())));
     }
   }
 }
@@ -204,7 +206,8 @@ void MainWindow::movementLevelChanged(MovementLevel before, const QString& why) 
       command({{QStringLiteral("cmd"), QStringLiteral("set_movement_level")}, {QStringLiteral("level"), id}});
       m_movementSent = id;
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Mode: the model was not told %1: %2").arg(id, QString::fromUtf8(e.what()));
+      qWarning().noquote() << QStringLiteral("Mode: the model was not told %1: %2")
+                                  .arg(id, logname::text(QString::fromUtf8(e.what())));
     }
   } else {
     whenIdle(this, [this] { movementLevelChanged(m_movement.level(), QStringLiteral("the model idle again")); });

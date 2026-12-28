@@ -17,15 +17,20 @@
 //! made, what a linked design records of its bodies' threads, and the
 //! features of a derived part's design in the part's row. The recompute asks
 //! here at the joint's place of the timeline, where the document's own list
-//! of threads (`document/cosmetic_threads.rs`) is not made yet.
+//! of threads (`document/cosmetic_threads.rs`) is not made yet. A copy of
+//! another size and a body scaled after its thread have the thread at the
+//! size they have in that list (mitcad#7249, `crate::body_history`).
 
 use std::sync::Arc;
 
+use crate::body_history::{BodyHistory, WallsBefore, defined_scale};
 use crate::build::LibrarySources;
 use crate::copied_faces::{carries, copied, copiers, same_face};
 use crate::datum::{SurfaceGeometry, Vec3};
+use crate::document::wall_levels;
 use crate::features::geom_ref::{GeomRef, Resolver};
 use crate::features::joint::{JointOrigin, MountKind, MountValue, evaluated_mount_of};
+use crate::features::thread::ThreadScale;
 use crate::features::{
     BaseDef, FeatureDef, FeatureEntry, MountThread, MountThreadSide, ThreadEnd, ThreadStandard,
     thread_table,
@@ -57,11 +62,13 @@ pub(crate) const STUB_OVER: f64 = 0.7;
 pub(crate) const SEAT_DEPTH: f64 = 0.2;
 
 /// A design whose features give its bodies' threads.
-#[derive(Clone, Copy)]
-pub(crate) struct Design<'a> {
+pub(crate) struct Design<'a, K: Kernel> {
     pub features: &'a [Arc<FeatureEntry>],
     pub params: &'a Parameters,
     pub sources: &'a LibrarySources,
+    /// What became of its bodies; None for a part's design, of which there
+    /// are the definitions only.
+    pub history: Option<BodyHistory<'a, K>>,
 }
 
 /// A line walls are looked for on.
@@ -193,21 +200,31 @@ pub(crate) struct RoundFace {
 }
 
 /// The cylindrical and conical faces of a body, in one pass over its
-/// surfaces.
-pub(crate) fn round_faces<K: Kernel>(kernel: &K, shape: &K::Shape) -> Vec<RoundFace> {
+/// surfaces. `uneven`: of one scaled more one way than another, whose faces
+/// are splines: what each of those lies on is asked (mitcad#7249).
+pub(crate) fn round_faces<K: Kernel>(kernel: &K, shape: &K::Shape, uneven: bool) -> Vec<RoundFace> {
     let named = |names: &[String]| -> Vec<FaceName> {
         names.iter().filter_map(|name| name.parse().ok()).collect()
     };
     match kernel.face_geometries(shape) {
         Ok(all) => all
             .iter()
-            .filter_map(|(names, surface)| match surface {
-                SurfaceGeometry::Cylinder { origin, axis, .. }
-                | SurfaceGeometry::Cone { origin, axis, .. } => Some(RoundFace {
-                    names: named(names),
-                    around: Line::new(*origin, *axis),
-                }),
-                _ => None,
+            .filter_map(|(names, surface)| {
+                let names = named(names);
+                let asked = match surface {
+                    SurfaceGeometry::Other { kind } if uneven && kind == "bspline" => names
+                        .first()
+                        .and_then(|face| kernel.face_geometry(shape, face).ok()),
+                    _ => None,
+                };
+                match asked.as_ref().unwrap_or(surface) {
+                    SurfaceGeometry::Cylinder { origin, axis, .. }
+                    | SurfaceGeometry::Cone { origin, axis, .. } => Some(RoundFace {
+                        around: Line::new(*origin, *axis),
+                        names,
+                    }),
+                    _ => None,
+                }
             })
             .collect(),
         Err(_) => kernel.faces(shape).map_or_else(
@@ -338,6 +355,37 @@ pub(crate) struct FaceThread {
 }
 
 impl FaceThread {
+    /// It scaled by `scale`; None where its series has no size that small.
+    fn scaled(mut self, scale: ThreadScale, recorded: Option<&ResolvedThread>) -> Option<Self> {
+        if scale.is_none() {
+            return Some(self);
+        }
+        match recorded {
+            // (By the size it was given in its own design.)
+            Some(thread) if scale.diameters != 1.0 => {
+                self.thread =
+                    sized_thread(self.thread.side, &thread.resized(scale.diameters).ok()?);
+            }
+            Some(_) => {}
+            None => self.thread.resize(scale.diameters),
+        }
+        self.thread.nominal()?;
+        self.span = match self.span {
+            Span::Whole => Span::Whole,
+            Span::Part {
+                length,
+                offset,
+                high,
+            } => Span::Part {
+                length: length * scale.along,
+                offset: offset * scale.along,
+                high,
+            },
+            Span::Of(length) => Span::Of(length * scale.along),
+        };
+        Some(self)
+    }
+
     /// Its ends along the line on `wall`, the lower one first.
     pub fn ends(&self, wall: &Wall) -> (f64, f64) {
         if wall.taper {
@@ -403,10 +451,21 @@ fn unsplit(face: &FaceName) -> FaceName {
     whole
 }
 
+/// A thread found by the name of a face.
+struct Named {
+    thread: FaceThread,
+    /// The feature that threaded `original`, the face the one asked about
+    /// is or is a copy of.
+    by: FeatureUid,
+    original: FaceName,
+    /// What a linked design recorded of it.
+    recorded: Option<ResolvedThread>,
+}
+
 /// Designs in designs are followed this far.
 const DEPTH: usize = 16;
 
-impl Design<'_> {
+impl<K: Kernel> Design<'_, K> {
     fn entry(&self, uid: FeatureUid) -> Option<&FeatureEntry> {
         self.features
             .iter()
@@ -418,22 +477,26 @@ impl Design<'_> {
         id.and_then(|id| self.params.value(id))
     }
 
-    /// The size a thread feature or a tapped hole gives.
-    fn size_of(&self, side: MountThreadSide, feature: FeatureUid) -> Option<MountThread> {
+    /// The size a thread feature or a tapped hole gives, and what the
+    /// lengths given for it are multiplied by: as it was given where there
+    /// are results to tell what scaled its body ([`Design::thread_of`]),
+    /// else with what the definitions say of that.
+    fn size_of(&self, side: MountThreadSide, feature: FeatureUid) -> Option<(MountThread, f64)> {
         let mut thread = unsized_thread(side);
         thread.features = vec![feature];
-        thread.read(self.features, self.params);
-        thread.nominal().is_some().then_some(thread)
+        let along = if self.history.is_some() {
+            thread.read_given(self.features, self.params);
+            1.0
+        } else {
+            thread.read(self.features, self.params);
+            defined_scale(self.features, self.params, feature)?
+        };
+        thread.nominal().is_some().then_some((thread, along))
     }
 
-    /// The thread the face `face` carries, a copy of a threaded face too;
-    /// None on a face without one.
-    fn thread_on(
-        &self,
-        side: MountThreadSide,
-        face: &FaceName,
-        depth: usize,
-    ) -> Option<FaceThread> {
+    /// The thread the face `face` carries, a copy of a threaded face too, at
+    /// the size its feature gives; None on a face without one.
+    fn thread_on(&self, side: MountThreadSide, face: &FaceName, depth: usize) -> Option<Named> {
         if depth > DEPTH {
             return None;
         }
@@ -446,30 +509,34 @@ impl Design<'_> {
             let FeatureDef::Thread(thread) = &entry.def else {
                 continue;
             };
-            let on = thread.faces.iter().any(|threaded| {
+            let on = thread.faces.iter().find_map(|threaded| {
                 let threaded = unsplit(&threaded.face);
                 let made = matches!(&face.key, Some(RoleKey::Face(inner))
                     if face.feature == entry.uid && same_face(inner, &threaded));
-                same_face(&face, &threaded)
+                let on = same_face(&face, &threaded)
                     || made
                     || copiers(&face, &threaded).is_some_and(|by| {
                         by.iter()
                             .all(|copier| carries(&def, &at, *copier, entry.uid))
-                    })
+                    });
+                on.then_some(threaded)
             });
-            if !on {
+            let Some(original) = on else {
                 continue;
-            }
+            };
+            let (size, along) = self.size_of(side, entry.uid)?;
             let span = self
                 .value(thread.length)
                 .map_or(Span::Whole, |length| Span::Part {
-                    length,
-                    offset: self.value(thread.offset).unwrap_or(0.0),
+                    length: length * along,
+                    offset: self.value(thread.offset).unwrap_or(0.0) * along,
                     high: thread.location == ThreadEnd::HighEnd,
                 });
-            return Some(FaceThread {
-                thread: self.size_of(side, entry.uid)?,
-                span,
+            return Some(Named {
+                thread: FaceThread { thread: size, span },
+                by: entry.uid,
+                original,
+                recorded: None,
             });
         }
         // What the feature that made the face gives it; a copy as the face
@@ -490,20 +557,31 @@ impl Design<'_> {
                     return None;
                 }
                 let thread = hole.thread.as_ref()?;
+                let (size, along) = self.size_of(side, entry.uid)?;
                 // Measured from the hole's start: the low end of its axis.
                 let span = self
                     .value(thread.length)
                     .map_or(Span::Whole, |length| Span::Part {
-                        length,
-                        offset: self.value(thread.offset).unwrap_or(0.0),
+                        length: length * along,
+                        offset: self.value(thread.offset).unwrap_or(0.0) * along,
                         high: false,
                     });
-                Some(FaceThread {
-                    thread: self.size_of(side, entry.uid)?,
-                    span,
+                Some(Named {
+                    thread: FaceThread { thread: size, span },
+                    by: entry.uid,
+                    original: wall_levels(face).pop()?,
+                    recorded: None,
                 })
             }
-            FeatureDef::Base(base) => recorded(side, base, face),
+            FeatureDef::Base(base) => {
+                let (thread, recorded) = recorded(side, base, face)?;
+                Some(Named {
+                    thread,
+                    by: entry.uid,
+                    original: face.clone(),
+                    recorded: Some(recorded.clone()),
+                })
+            }
             FeatureDef::DerivedPart(part) if face.role == "part" => {
                 let source = self.sources.get(part.source)?;
                 let (values, pinned) =
@@ -515,21 +593,45 @@ impl Design<'_> {
                     &pinned,
                 )
                 .ok()?;
-                let design = Design {
+                let design: Design<'_, K> = Design {
                     features: &made.state.features,
                     params: &made.state.parameters,
                     sources: &made.state.library_sources,
+                    history: None,
                 };
-                design.thread_on(side, inner?, depth + 1)
+                Some(Named {
+                    by: entry.uid,
+                    original: face.clone(),
+                    ..design.thread_on(side, inner?, depth + 1)?
+                })
             }
             _ => None,
         }
     }
 
+    /// The thread `named` of the face `face` of `body` at the size it has
+    /// there: by the copies that made the face of the one that was threaded,
+    /// and by what its bodies were scaled by since (mitcad#7249).
+    fn there(&self, body: BodyUid, face: &FaceName, named: Named) -> Option<FaceThread> {
+        let Some(history) = &self.history else {
+            return Some(named.thread);
+        };
+        let levels = wall_levels(&unsplit(face));
+        let copies: Vec<(FeatureUid, String)> = levels
+            .iter()
+            .position(|level| same_face(level, &named.original))
+            .map_or(&[][..], |own| &levels[..own])
+            .iter()
+            .map(|copy| (copy.feature, copy.role.clone()))
+            .collect();
+        let scale = history.thread_scale(named.by, body, &copies, &named.original)?;
+        named.thread.scaled(scale, named.recorded.as_ref())
+    }
+
     /// The thread of a wall of the body `body`, by the first of its faces
     /// that has one; else that of a thread feature whose face a sketch
     /// change renamed to one of them.
-    pub fn thread_of<K: Kernel>(
+    pub fn thread_of(
         &self,
         (kernel, shape, body): (&K, &K::Shape, BodyUid),
         side: MountThreadSide,
@@ -538,26 +640,36 @@ impl Design<'_> {
         let named = wall
             .faces
             .iter()
-            .find_map(|face| self.thread_on(side, face, 0));
-        if named.is_some() {
-            return named;
+            .find_map(|face| Some((face, self.thread_on(side, face, 0)?)));
+        if let Some((face, named)) = named {
+            return self.there(body, face, named);
         }
         self.features
             .iter()
             .rev()
             .filter(|entry| !entry.suppressed)
             .filter_map(|entry| match &entry.def {
-                FeatureDef::Thread(def) => Some(def),
+                FeatureDef::Thread(def) => Some((entry.uid, def)),
                 _ => None,
             })
-            .flat_map(|def| def.faces.iter())
-            .filter(|threaded| {
-                threaded.body == body
+            .flat_map(|(by, def)| def.faces.iter().map(move |face| (by, face)))
+            .filter(|(by, threaded)| {
+                // (On a body that was joined to this one since too,
+                // mitcad#7252.)
+                let joined = || {
+                    let read = WallsBefore::default();
+                    self.history.is_some_and(|history| {
+                        history
+                            .wall_joined_to(*by, threaded.body, &threaded.face, &read)
+                            .contains(&body)
+                    })
+                };
+                (threaded.body == body || joined())
                     && kernel
                         .count_faces(shape, &threaded.face)
                         .is_ok_and(|found| found == 0)
             })
-            .find_map(|threaded| {
+            .find_map(|(_, threaded)| {
                 let found = crate::features::renamed::find_face(kernel, shape, &threaded.face)
                     .ok()
                     .flatten()?;
@@ -566,12 +678,18 @@ impl Design<'_> {
                     .any(|face| same_face(&unsplit(face), &unsplit(&found)))
                     .then(|| self.thread_on(side, &threaded.face, 0))
                     .flatten()
+                    .and_then(|named| self.there(body, &threaded.face, named))
             })
     }
 }
 
-/// The thread a linked design's body records for its face `face`.
-fn recorded(side: MountThreadSide, base: &BaseDef, face: &FaceName) -> Option<FaceThread> {
+/// The thread a linked design's body records for its face `face`, and the
+/// record.
+fn recorded<'a>(
+    side: MountThreadSide,
+    base: &'a BaseDef,
+    face: &FaceName,
+) -> Option<(FaceThread, &'a ResolvedThread)> {
     let Some(RoleKey::Index(number)) = &face.key else {
         return None;
     };
@@ -595,10 +713,15 @@ fn recorded(side: MountThreadSide, base: &BaseDef, face: &FaceName) -> Option<Fa
         .iter()
         .chain(&threads.modeled)
         .find(|thread| thread.faces.contains(&place) || thread.grooves.contains(&place))?;
-    Some(FaceThread {
-        thread: sized_thread(side, thread),
-        span: Span::Of(distance(thread.start, thread.end)),
-    })
+    let span = Span::Of(distance(thread.start, thread.end));
+    let sized = sized_thread(side, thread);
+    Some((
+        FaceThread {
+            thread: sized,
+            span,
+        },
+        thread,
+    ))
 }
 
 /// The diameters a plain hole for a thread has, or a round end it goes onto:
@@ -637,7 +760,7 @@ pub(crate) struct BodyEnd {
 /// what is linked or derived there.
 fn picked<R: Resolver>(
     r: &mut R,
-    design: &Design<'_>,
+    design: &Design<'_, R::Kernel>,
     geometry: &GeomRef,
 ) -> (Vec<BodyUid>, Vec<Vec<FaceName>>) {
     match geometry {
@@ -698,7 +821,11 @@ fn picked<R: Resolver>(
 }
 
 /// The diameter the mount frame an origin is on gives.
-fn frame_diameter(design: &Design<'_>, geometry: &GeomRef, kind: MountKind) -> Option<f64> {
+fn frame_diameter<K: Kernel>(
+    design: &Design<'_, K>,
+    geometry: &GeomRef,
+    kind: MountKind,
+) -> Option<f64> {
     let entry = design.features.iter().find(|entry| match geometry {
         GeomRef::Datum(uid) => entry.uid == *uid,
         GeomRef::Mount { .. } => {
@@ -721,7 +848,7 @@ fn frame_diameter(design: &Design<'_>, geometry: &GeomRef, kind: MountKind) -> O
 /// where the body has no such wall there.
 pub(crate) fn body_end<R: Resolver>(
     r: &mut R,
-    design: &Design<'_>,
+    design: &Design<'_, R::Kernel>,
     origin: &JointOrigin,
     local: &Transform,
     other: &MountThread,
@@ -755,7 +882,10 @@ pub(crate) fn body_end<R: Resolver>(
             found = Some((shape, wall, Some(thread)));
             break;
         }
-        let round = round_faces(kernel, &shape);
+        let uneven = design
+            .history
+            .is_some_and(|history| history.steps.uneven(body));
+        let round = round_faces(kernel, &shape, uneven);
         let run = run_from(&walls_among(kernel, &shape, &round, &line, internal), NEAR);
         if let Some((wall, thread)) = threaded(&run) {
             found = Some((shape, wall, Some(thread)));
@@ -850,6 +980,17 @@ fn opening<K: Kernel>(
     wall: &Wall,
     internal: bool,
 ) -> f64 {
+    opens_at(kernel, shape, line, wall, internal).0
+}
+
+/// [`opening`] with the radius there: the wall's own without a cone.
+pub(crate) fn opens_at<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    line: &Line,
+    wall: &Wall,
+    internal: bool,
+) -> (f64, f64) {
     let cylinder = Cylinder {
         axis: Axis {
             origin: line.point(wall.from),
@@ -859,14 +1000,19 @@ fn opening<K: Kernel>(
         length: wall.length(),
         internal,
     };
+    let plain = (wall.to, wall.radius);
     let Ok(cones) = kernel.end_cones(shape, &cylinder) else {
-        return wall.to;
+        return plain;
     };
     cones
         .iter()
         .filter(|cone| (wall.from + cone.junction - wall.to).abs() <= NEAR)
-        .map(|cone| wall.from + cone.far)
-        .fold(wall.to, f64::max)
+        .map(|cone| {
+            let wider = cone.slope * (cone.far - cone.junction);
+            let radius = wall.radius + if internal { wider } else { -wider };
+            (wall.from + cone.far, radius)
+        })
+        .fold(plain, |most, one| if one.0 > most.0 { one } else { most })
 }
 
 /// Whether a hole is open at the far end of its wall: no material on its

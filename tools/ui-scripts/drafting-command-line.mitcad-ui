@@ -51,6 +51,9 @@ wait-log '^Drafting command line: (?=.*"base":.60,20.)(?=.*"prompt":"Next point"
 type 60,50
 key Return
 wait-log '^Drafting command line: (?=.*"base":.60,50.)(?=.*"id":"close")'
+# (Marked again: the answer to U is the same as that to 60,20 above.)
+expect-no-log '^Drawing command refused'
+mark
 type u
 key Return
 wait-log '^Drafting command line: (?=.*"base":.60,20.)(?=.*"prompt":"Next point")'

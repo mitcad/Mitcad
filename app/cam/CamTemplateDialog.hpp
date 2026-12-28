@@ -37,6 +37,9 @@ public:
     // template's is shown in it (mitcad#6644), and why an operation's Hole
     // Selection cannot be used (mitcad#6650).
     QString lengthUnit;
+    // The open project's folder; its templates come before the user's
+    // (mitcad#7226).
+    QString projectFolder;
   };
 
   // `setup`: the setup the operations go into (operation templates), or 0
@@ -44,6 +47,8 @@ public:
   CamTemplateDialog(Host host, int setup, QWidget* parent = nullptr);
 
   QString templateId() const { return m_id; }
+  // The library it is in: `user` or `project`.
+  QString templateLibrary() const { return m_library; }
   QString templateName() const;
   // cam_template_insert's `tools`: one answer per template tool the
   // machine has not got the same of.
@@ -55,7 +60,11 @@ protected:
 
 private:
   void list();
+  // The chosen row's template: m_id and m_library.
+  void choose();
   void plan();
+  // `query` or a command about the library's templates, the project named.
+  QJsonObject inProject(QJsonObject asked) const;
   void fillTools();
   // The two tools' columns as wide as their texts, but no wider than leaves
   // the Notes a readable width (mitcad#6657).
@@ -68,6 +77,7 @@ private:
   Host m_host;
   int m_setup;
   QString m_id;
+  QString m_library;
   QJsonArray m_templates;
   // The library's template files that could not be read, told under every plan.
   QString m_problems;

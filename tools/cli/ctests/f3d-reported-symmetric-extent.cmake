@@ -5,8 +5,11 @@
 # roundings are parametric and the file's (mitcad#6518 the legs' ends) (skipped
 # without the design). cli.f3d_reported_symmetric_extent imports it and opens
 # it with the import's results; cli.f3d_reported_symmetric_extent_opened opens
-# the design that one saved (a fixture) with every feature evaluated again
-# (mitcad#6804: both in one test took 118 to 141 s).
+# the design that one saved with every feature evaluated again (mitcad#6804:
+# both in one test took 118 to 141 s). It runs after that one (DEPENDS), not
+# with it as its fixture: a fixture's setup never runs on a cluster node, and
+# on the busy check machine the import took two to three times as long. Where
+# no finished import is there it makes its own.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME cli.f3d_reported_symmetric_extent
@@ -21,8 +24,6 @@ if(Python3_Interpreter_FOUND)
     TIMEOUT 600
     ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
     SKIP_REGULAR_EXPRESSION "f3d reported symmetric extent: skipped")
-  set_tests_properties(cli.f3d_reported_symmetric_extent PROPERTIES
-    FIXTURES_SETUP cli_f3d_reported_symmetric_extent)
   set_tests_properties(cli.f3d_reported_symmetric_extent_opened PROPERTIES
-    FIXTURES_REQUIRED cli_f3d_reported_symmetric_extent)
+    DEPENDS cli.f3d_reported_symmetric_extent)
 endif()

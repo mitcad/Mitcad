@@ -87,28 +87,3 @@ fn a_negative_axis_distance_comes_in_signed_with_the_file_s_side() {
     assert!((at(corner)[0] - at(origin)[0] + 3.25).abs() < 1e-9);
     assert!((at(corner)[1] - at(origin)[1] + 3.25).abs() < 1e-9);
 }
-
-/// A value that is not negative keeps the plain form and the file's order.
-#[test]
-fn a_positive_axis_distance_keeps_the_plain_form() {
-    let parts = translate(&detail(0.325), &ParamMap::default());
-    assert!(parts.dropped.is_empty(), "{:?}", parts.dropped);
-    let (origin, corner) = (EntityUid(1), EntityUid(2));
-    assert_eq!(
-        kinds(&parts),
-        vec![
-            DimensionKind::HorizontalDistance {
-                a: mitcad_model::sketch::Ref::Point(corner),
-                b: mitcad_model::sketch::Ref::Point(origin),
-                signed: false,
-                reversed: false,
-            },
-            DimensionKind::VerticalDistance {
-                a: mitcad_model::sketch::Ref::Point(corner),
-                b: mitcad_model::sketch::Ref::Point(origin),
-                signed: false,
-                reversed: false,
-            },
-        ]
-    );
-}

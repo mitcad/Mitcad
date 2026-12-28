@@ -55,6 +55,12 @@ const DROID_SANS: &[u8] = include_bytes!("../../../third_party/fonts/droid-sans/
 const DROID_SANS_BOLD: &[u8] =
     include_bytes!("../../../third_party/fonts/droid-sans/DroidSans-Bold.ttf");
 
+/// The file of [`BUNDLED_FONT`], for other texts turned into lines
+/// (mitcad#7236: an annotation's picture in a STEP file).
+pub fn droid_sans() -> &'static [u8] {
+    DROID_SANS
+}
+
 /// A piece of a subpath from the end of the one before.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Segment {

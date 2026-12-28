@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // An airflow study without a window (mitcad#6076, simulate/AirflowResults.hpp),
 // from answers as the model gives them.
+#include "AskedTexts.hpp"
 #include "UnitTests.hpp"
 #include "simulate/AirflowResults.hpp"
 #include "simulate/SimulationUnits.hpp"
@@ -121,6 +122,24 @@ void windTests() {
   CHECK(!windArrow(QJsonArray{0, 0, 0}, {0, 0, 0}, {30, 40, 0}));
 }
 
+// The arrow's caption: the fluid and its speed (mitcad#7164).
+void captionTests() {
+  const Units metric = unitsFor(QStringLiteral("mm"));
+  const QJsonObject custom{{QStringLiteral("density"), 900.0}, {QStringLiteral("viscosity"), 0.1}};
+  const auto caption = [](const QJsonValue& fluid, double speed, const Units& units) {
+    return flowCaption({{QStringLiteral("fluid"), fluid}, {QStringLiteral("speed"), speed}}, units);
+  };
+  CHECK(caption(QStringLiteral("air"), 10.0, metric) == QStringLiteral("Air 10\u00a0m/s"));
+  CHECK(caption(QStringLiteral("water"), 2.0, metric) == QStringLiteral("Water 2\u00a0m/s"));
+  CHECK(caption(custom, 2.0, metric) == QStringLiteral("Flow 2\u00a0m/s"));
+  // Every digit before the decimal point, and an inch design's unit.
+  CHECK(caption(QStringLiteral("water"), 0.25, metric) == QStringLiteral("Water 0.25\u00a0m/s"));
+  CHECK(caption(QStringLiteral("water"), 1234.0, metric) == QStringLiteral("Water 1234\u00a0m/s"));
+  CHECK(caption(QStringLiteral("air"), 3.048, unitsFor(QStringLiteral("in"))) == QStringLiteral("Air 10\u00a0ft/s"));
+  // A study that says neither blows air at 10 m/s, as the model has it.
+  CHECK(flowCaption({}, metric) == QStringLiteral("Air 10\u00a0m/s"));
+}
+
 void probeTests() {
   // A square in the XY plane seen from above, and one under it seen from
   // below: a probe goes to its own side.
@@ -139,26 +158,41 @@ void wordTests() {
   const Units metric = unitsFor(QStringLiteral("mm"));
   CHECK(memoryText(2.72e9) == QStringLiteral("2.7\u00a0GB"));
   CHECK(memoryText(2.13e8) == QStringLiteral("210\u00a0MB"));
-  CHECK(cellsText(3.14e6) == QStringLiteral("3.1 million cells"));
-  QJsonObject estimate{{QStringLiteral("cells"), 3.14e6},   {QStringLiteral("cell_size"), 0.3125},
+  CHECK(isNear(cellsShown(1.0), 1.0) && isNear(cellsShown(9876.0), 9876.0) && isNear(cellsShown(34321.0), 34000.0));
+  CHECK(isNear(cellsShown(3.14e6), 3.1e6) && isNear(cellsShown(2.36e7), 2.4e7));
+  QJsonObject estimate{{QStringLiteral("cells"), 3.14e6},   {QStringLiteral("cell_size"), 0.31},
                        {QStringLiteral("memory"), 7.1e8},   {QStringLiteral("device"), QStringLiteral("CPU")},
                        {QStringLiteral("seconds"), QJsonValue()}};
-  const QStringList unknown = airflowEstimateLines(estimate, metric);
-  CHECK(unknown.size() == 2 && unknown.first().startsWith(QStringLiteral("3.1 million cells of 0.31")));
-  CHECK(unknown.size() == 2 && unknown.first().endsWith(QStringLiteral(", 710\u00a0MB of memory")));
-  CHECK(unknown.size() == 2 && unknown.last().contains(QStringLiteral("after the first solve")));
-  // The cell size and its unit stay on one line (mitcad#6603).
-  CHECK(unknown.size() == 2 && unknown.first().contains(QStringLiteral("\u00a0mm, ")));
-  estimate.insert(QStringLiteral("seconds"), 300.0);
-  CHECK(airflowEstimateLines(estimate, metric).last().startsWith(QStringLiteral("At most ")));
+  // Each line is one lookup of one sentence, the cells with their plural
+  // forms (mitcad#6973); the cell size and its unit stay on one line
+  // (mitcad#6603).
+  const QString cells = QStringLiteral("%Ln cell(s) of %1, %2 of memory [3100000]");
+  {
+    AskedTexts asked;
+    CHECK(airflowEstimateLines(estimate, metric) ==
+          QStringList({QStringLiteral("%L1 cell(s) of 0.31\u00a0mm, 710\u00a0MB of memory").arg(3100000),
+                       QStringLiteral("Solved on CPU; the time is known after the first solve")}));
+    CHECK(asked.take() ==
+          QStringList({cells, QStringLiteral("Solved on %1; the time is known after the first solve")}));
+    estimate.insert(QStringLiteral("seconds"), 300.0);
+    CHECK(airflowEstimateLines(estimate, metric).last() == QStringLiteral("At most 5\u00a0min on CPU"));
+    CHECK(asked.take() == QStringList({cells, QStringLiteral("At most %1 on %2")}));
+    estimate.insert(QStringLiteral("seconds"), 0.4);
+    CHECK(airflowEstimateLines(estimate, metric).last() == QStringLiteral("Less than a second on CPU"));
+    CHECK(asked.take() == QStringList({cells, QStringLiteral("Less than a second on %1")}));
+    // More than Qt's plural forms can count.
+    estimate.insert(QStringLiteral("cells"), 3.0e9);
+    CHECK(airflowEstimateLines(estimate, metric).first().startsWith(QStringLiteral("More than ")));
+    CHECK(asked.take().value(0) == QStringLiteral("More than %Ln cell(s) of %1, %2 of memory [2000000000]"));
+  }
   CHECK(airflowEstimateLines({}, metric).isEmpty());
 
-  // Before the wind blows there is nothing to say of it.
+  // Before the fluid moves there is nothing to say of it.
   CHECK(airflowSolvingText(QStringLiteral("Wind"), {}, metric).isEmpty());
   const QString progress =
       airflowSolvingText(
           QStringLiteral("Wind"), {{QStringLiteral("travel"), 12.3}, {QStringLiteral("seconds_left"), 180.0}}, metric);
-  CHECK(progress.startsWith(QStringLiteral("Solving Wind: the wind has traveled 12 body length")));
+  CHECK(progress.startsWith(QStringLiteral("Solving Wind: the flow has traveled 12 body length")));
   CHECK(progress.endsWith(QStringLiteral(", at most 3\u00a0min left")));
 
   QJsonObject airflow{{QStringLiteral("ended"), QStringLiteral("settled")}, {QStringLiteral("settled"), true},
@@ -196,6 +230,7 @@ int airflowResultsTests() {
   dotTests();
   vortexTests();
   windTests();
+  captionTests();
   probeTests();
   wordTests();
   QLocale::setDefault(before);

@@ -77,8 +77,9 @@ expect-undo-depth ${start} 0
 wait-idle
 
 # 4. Place: the bin on the XY plane at the click, with the card's options.
+# The hint can fade and move the footer. Select the live Place button.
 mark
-click-logged '^Panel Place Component OK at '
+button '^Place$' commandOk
 wait-log '^Placed part Bin [(]linked[)] from test-ground .* by its frame foot on .*: rigid joint ' 30
 capture px '^Placed part Bin [(]linked[)] .* by its frame foot on .*: rigid joint .* at [(]([-0-9.]+), '
 capture py '^Placed part Bin [(]linked[)] .* by its frame foot on .*: rigid joint .* at [(][-0-9.]+, ([-0-9.]+), '

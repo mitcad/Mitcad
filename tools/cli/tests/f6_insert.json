@@ -13,7 +13,7 @@
                    {"uid": "C2", "name": "Plate", "features": ["F2"], "linked_in": "C1"},
                    {"uid": "C3", "name": "Pin", "features": ["F3"], "linked_in": "C1"}]}}},
 
-  {"comment": "A copy, 200 mm along Y: 'Plate copy' with the file's history (its plate, pin, move and captured position), editable; its components take free names beside the linked ones."},
+  {"comment": "A copy, 200 mm along Y: 'Plate copy' with the file's history (its plate, pin, move and captured position), editable; its components take free names beside the linked ones, its bodies keep theirs (mitcad#6935)."},
   {"cmd": "insert_component", "path": "plate.mitcad", "link": false, "name": "Plate copy",
     "transform": {"translation": [0, 200, 0]}},
   {"expect": {"bodies": 4, "instances": 8, "world_volume": 26102.654824574366}},
@@ -21,14 +21,14 @@
     "components": [{"uid": "C0"}, {"uid": "C1"}, {"uid": "C2"}, {"uid": "C3"},
                    {"uid": "C4", "name": "Plate copy"}, {"uid": "C5", "name": "Plate (1)"},
                    {"uid": "C6", "name": "Pin (1)"}]}}},
-  {"expect": {"occurrence": "Plate copy:1/Plate (1):2", "body": "Body1", "volume": 6400,
+  {"expect": {"occurrence": "Plate copy:1/Plate (1):2", "body": "Plate", "volume": 6400,
     "bbox": {"min": [0, 150, 0], "max": [40, 170, 8]}, "tolerance": 1e-6}},
-  {"expect": {"occurrence": "Plate copy:1/Plate (1):1/Pin (1):1", "body": "Body2", "center": [90, 210, 10], "tolerance": 1e-6}},
+  {"expect": {"occurrence": "Plate copy:1/Plate (1):1/Pin (1):1", "body": "Pin", "center": [90, 210, 10], "tolerance": 1e-6}},
   {"expect": {"feature": "Move1", "status": "ok"}},
   {"expect": {"feature": "Position1", "status": "ok"}},
 
   {"comment": "The copy's plate 2 mm thinner (its copied parameters are d1 ... d8, d3 the plate's distance): only the copy changes."},
   {"cmd": "set_parameter", "name": "d3", "value": 6},
-  {"expect": {"occurrence": "Plate copy:1/Plate (1):2", "body": "Body1", "volume": 4800}},
+  {"expect": {"occurrence": "Plate copy:1/Plate (1):2", "body": "Plate", "volume": 4800}},
   {"expect": {"occurrence": "plate:1/Plate:1", "body": "Plate", "volume": 6400}}
 ]

@@ -26,6 +26,8 @@
   !insertmacro MitcadThumbnailsRegister
   ; MitCad links (below).
   !insertmacro MitcadLinkSchemeRegister
+  ; The crash module (below).
+  !insertmacro MitcadCrashModuleRegister
   ; Tell the shell that file associations changed.
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
@@ -34,6 +36,7 @@
   !insertmacro MitcadThumbnailsUnregister
   !insertmacro MitcadThumbnailsMoveAside
   !insertmacro MitcadLinkSchemeUnregister
+  !insertmacro MitcadCrashModuleUnregister
   !insertmacro MitcadImportExtensions MitcadOpenWithUnregister
   DeleteRegKey SHCTX "Software\Classes\Mitcad.Import"
   DeleteRegKey SHCTX "Software\Classes\.mitcad"
@@ -164,4 +167,25 @@
 
 !macro MitcadLinkSchemeUnregister
   DeleteRegKey SHCTX "Software\Classes\mitcad"
+!macroend
+
+; The crash module bin\mitcad-crash.dll (mitcad#7060, app/report/
+; CrashModule.cpp): Windows Error Reporting loads a module only when a value
+; named by its path is under this key (app/report/CrashMemory.hpp,
+; kCrashModuleKey). MitCad writes the value for the current user at each
+; start too, so both go at the uninstall. In the 64-bit view, as MitCad and
+; Windows Error Reporting read it.
+!define MITCAD_CRASH_MODULE_KEY "Software\Microsoft\Windows\Windows Error Reporting\RuntimeExceptionHelperModules"
+
+!macro MitcadCrashModuleRegister
+  SetRegView 64
+  WriteRegDWORD SHCTX "${MITCAD_CRASH_MODULE_KEY}" "$INSTDIR\bin\mitcad-crash.dll" 0
+  SetRegView default
+!macroend
+
+!macro MitcadCrashModuleUnregister
+  SetRegView 64
+  DeleteRegValue SHCTX "${MITCAD_CRASH_MODULE_KEY}" "$INSTDIR\bin\mitcad-crash.dll"
+  DeleteRegValue HKCU "${MITCAD_CRASH_MODULE_KEY}" "$INSTDIR\bin\mitcad-crash.dll"
+  SetRegView default
 !macroend

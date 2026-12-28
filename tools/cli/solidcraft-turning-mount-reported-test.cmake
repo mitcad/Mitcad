@@ -12,7 +12,7 @@ cmake_minimum_required(VERSION 3.24)
 # revolute joint, cut; thirteen captured positions: two moves of the tube,
 # three values of a joint the file no longer has, eight values of the two
 # joints. Checked:
-# - read as format 91 with the newer-design warning (read up to 63), its
+# - read as format 91 without the newer-design warning (mitcad#7141), its
 #   check passing: three bodies (the handle's joined into the mount's),
 #   each valid by the kernel's checker;
 # - the mount's side board joins the mount's body (0.91.0 made it a body of
@@ -95,14 +95,14 @@ macro(fail what)
   message(FATAL_ERROR "${what}\n${out}")
 endmacro()
 
-# Read as format 91 with the newer-design warning.
+# Read as format 91 without the newer-design warning.
 string(JSON format GET "${out}" import format)
 if(NOT format EQUAL 91)
   fail("format ${format}, expected 91")
 endif()
-string(JSON reads_up_to ERROR_VARIABLE no_newer GET "${out}" import newer reads_up_to)
-if(NOT no_newer STREQUAL "NOTFOUND" OR NOT reads_up_to EQUAL 63)
-  fail("no newer-design warning reading up to format 63: ${no_newer}")
+string(JSON newer ERROR_VARIABLE no_newer GET "${out}" import newer)
+if(no_newer STREQUAL "NOTFOUND")
+  fail("the newer-design warning: ${newer}")
 endif()
 string(JSON passed GET "${out}" import check passed)
 if(NOT passed)

@@ -7,4 +7,11 @@
 if(BUILD_TESTING)
   add_test(NAME cli.simulation_airflow
     COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_airflow.json" --timings)
+  # A whole study in three dimensions whose flow sheds (mitcad#7318): a bar
+  # five times as long as wide with free ends, solved as the app solves it,
+  # and how often its wake sheds (tests/simulation_airflow_sheds.json). By the
+  # cells it steps and the pace of the test above, 35 s after 60 lengths of the
+  # wind's travel and 55 s after the longest solve's 90, on one core.
+  add_test(NAME cli.simulation_airflow_sheds
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_airflow_sheds.json" --timings)
 endif()

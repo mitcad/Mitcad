@@ -24,6 +24,7 @@
 #include <QtLogging>
 
 #include "../files/NewDesignMaterial.hpp"
+#include "../mcp/LogNames.hpp"
 #include "AppSettings.hpp"
 #include "BusyTurns.hpp"
 #include "CommandSession.hpp"
@@ -39,6 +40,9 @@ namespace mitcad {
 namespace {
 
 constexpr std::chrono::milliseconds kBlockFor(50);
+
+// The longest a test's file holds a job (MITCAD_TEST_JOB_HOLD).
+constexpr int kLongestJobHoldMs = 120000;
 
 // The background evaluation's label for the tests' delays
 // (MITCAD_TEST_RECOMPUTE_DELAY_MS="background evaluation=…").
@@ -161,7 +165,8 @@ rust::Box<Document> newDesignDocument() {
       return new_design_document_with(rustStr(units.toUtf8()), rustStr(QByteArray()), rustStr(display.toUtf8()),
                                       groundFirst, rustStr(material.toUtf8()));
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("The new design's preferences were not taken: %1").arg(errorText(e));
+      qWarning().noquote() << QStringLiteral("The new design's preferences were not taken: %1")
+                                  .arg(logname::text(errorText(e)));
       return new_design_document_in(rustStr(units.toUtf8()));
     }
   }();
@@ -188,7 +193,8 @@ void showNewDesignOrigin(Document& document) {
                                           {QStringLiteral("visible"), true},
                                           {QStringLiteral("opening"), true}})));
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("The new design's origin was not shown: %1").arg(errorText(e));
+    qWarning().noquote() << QStringLiteral("The new design's origin was not shown: %1")
+                                .arg(logname::text(errorText(e)));
   }
 }
 
@@ -239,7 +245,7 @@ DocumentSession::DocumentSession(bool demo, QObject* parent)
   QString startupError;
   if (!m_worker->ensureStarted(startupError)) {
     m_state.lastError = startupError;
-    qWarning().noquote() << startupError;
+    qWarning().noquote() << logname::text(startupError);
   }
   // The background evaluation's thread (mitcad#1267), started with its
   // first run at the lowest priority, so that it takes only what the
@@ -407,11 +413,11 @@ bool DocumentSession::runJob(const QString& label, const QString& stage, const J
   }
   QElapsedTimer clock;
   clock.start();
-  if (!readsOnly) {
-    noteModelChange(); // the kept reads go (mitcad#5649)
-  }
+  // The kept reads go when it may change the document (mitcad#5649).
+  m_kept.jobStarts(readsOnly ? JobEffect::ReadsOnly : JobEffect::MayChange);
   m_jobLabel = label;
   m_job = &state;
+  m_jobOnlyReads = readsOnly;
   emit busyChanged(true);
   emit jobStarted(label, stage);
   std::exception_ptr error;
@@ -561,44 +567,31 @@ QString DocumentSession::jobLabel() const {
   return m_async != nullptr && m_job == &m_async->job ? m_async->label : m_jobLabel;
 }
 
-void DocumentSession::noteModelChange() {
-  ++m_modelChanges;
-  m_keptReads.answers.clear();
-}
+void DocumentSession::noteModelChange() { m_kept.modelChanged(); }
 
 std::optional<QueryAnswer> DocumentSession::keptRead(const QByteArray& request) const {
-  if (busy() || m_keptReads.changes != m_modelChanges || m_keptReads.document != &*m_state.document) {
+  if (busy()) {
     return std::nullopt;
   }
-  const auto kept = m_keptReads.answers.constFind(request);
-  if (kept == m_keptReads.answers.cend()) {
-    return std::nullopt;
-  }
-  return kept.value();
+  return m_kept.find(&*m_state.document, request);
 }
 
 void DocumentSession::keepRead(const QByteArray& request, const QueryAnswer& answer) {
   if (busy()) {
     return; // read while a job may change the document: not kept
   }
-  const Document* document = &*m_state.document;
-  if (m_keptReads.changes != m_modelChanges || m_keptReads.document != document) {
-    m_keptReads.answers.clear();
-    m_keptReads.changes = m_modelChanges;
-    m_keptReads.document = document;
-  }
-  m_keptReads.answers.insert(request, answer);
+  m_kept.keep(&*m_state.document, request, answer);
 }
 
 std::optional<CommandContext::ModelState> DocumentSession::modelState() const {
   if (busy()) {
     return std::nullopt;
   }
-  return CommandContext::ModelState{&*m_state.document, m_modelChanges};
+  return CommandContext::ModelState{&*m_state.document, m_kept.changes()};
 }
 
 bool DocumentSession::refreshReadsCurrent() const {
-  return !busy() && m_refreshReadsAt != 0 && m_refreshReadsAt == m_modelChanges &&
+  return !busy() && m_refreshReadsAt != 0 && m_refreshReadsAt == m_kept.changes() &&
          m_refreshReadsOf == &*m_state.document;
 }
 
@@ -650,7 +643,7 @@ QJsonObject DocumentSession::command(const QJsonObject& request) {
   bool refreshRead = false;
   // This job's start counts one change; another one by the time the read is
   // kept (a job started at this one's end) and the read is not kept.
-  const quint64 changesBefore = m_modelChanges;
+  const quint64 changesBefore = m_kept.changes();
   // An export's plan (`plan`: what it would write, mitcad#1109: Send to
   // Slicer's bed face as its panel opens) is a job of its own name, apart
   // from an export that writes, so that logs and the tests' job delays
@@ -731,13 +724,13 @@ QJsonObject DocumentSession::command(const QJsonObject& request) {
   timing.finish();
   logDisplayMeshing(meshing, name);
   QJsonObject result = parseObject(answer);
-  if (profilesAnswer && m_modelChanges == changesBefore + 1) {
+  if (profilesAnswer && m_kept.changes() == changesBefore + 1) {
     // For the refresh that follows (MainWindow::query), while nothing else
     // changes the document.
     keepRead(profilesJson, *profilesAnswer);
     if (refreshRead) {
       // Until the event loop turns: only the caller's own refresh takes them.
-      m_refreshReadsAt = m_modelChanges;
+      m_refreshReadsAt = m_kept.changes();
       m_refreshReadsOf = &*m_state.document;
       QTimer::singleShot(0, this, [this, at = m_refreshReadsAt] {
         if (m_refreshReadsAt == at) {
@@ -769,12 +762,13 @@ QJsonObject DocumentSession::preview(const QByteArray& request, const QString& n
       answer = document.preview(rustStr(request));
     }
     // The interactive tier: stand-ins (DisplayMeshes.hpp, mitcad#635); or
-    // the final one, which the refinement would mesh next (mitcad#5492).
+    // the final one, which the refinement would mesh next (mitcad#5492),
+    // also for bodies of too many faces for stand-ins (mitcad#6402).
     const QJsonObject report = parseObject(answer);
-    meshing = meshForDisplay(previewShapes(document, report), job, tier, previewDonors(document, report));
+    meshing = meshPreview(document, report, job, tier);
     // In the final tier the view draws the changed bodies themselves: their
     // edge copies too, off the window's thread (mitcad#5609).
-    if (tier == DisplayTier::Final) {
+    if (meshing.tier == DisplayTier::Final) {
       prepareEdgeCopies(previewChangedBodies(document, report), job, meshing);
     }
   }, JobLog::WhenSlow);
@@ -892,9 +886,8 @@ bool DocumentSession::previewAsync(const QByteArray& request, const QString& nam
       result->answer = parseObject(document->preview(rustStr(request)));
     }
     job.setPhase("meshing the preview for display");
-    *meshing = meshForDisplay(previewShapes(*document, result->answer), job, tier,
-                              previewDonors(*document, result->answer));
-    if (tier == DisplayTier::Final) {
+    *meshing = meshPreview(*document, result->answer, job, tier);
+    if (meshing->tier == DisplayTier::Final) {
       job.setPhase("copying the preview's edges for display");
       prepareEdgeCopies(previewChangedBodies(*document, result->answer), job, *meshing); // as preview()'s
     }
@@ -1024,7 +1017,7 @@ bool DocumentSession::queryAsync(const QString& label, const QJsonObject& reques
     if (job.control().is_cancelled()) {
       throw ComputationCancelled();
     }
-  }, result, context, std::move(completion));
+  }, result, context, std::move(completion), JobEffect::ReadsOnly);
   if (started && m_async) {
     m_async->yields = true;
   }
@@ -1071,7 +1064,7 @@ bool DocumentSession::queriesAsync(const QString& label, const QVector<QJsonObje
       }
       read(index, value, error);
     }
-  }, result, context, std::move(completion));
+  }, result, context, std::move(completion), JobEffect::ReadsOnly);
   if (started && m_async) {
     m_async->yields = true;
     m_async->givesWayToAll = true;
@@ -1143,7 +1136,8 @@ bool DocumentSession::yieldBackgroundJob() {
 }
 
 bool DocumentSession::startAsync(const QString& label, const QString& stage, Job job,
-                                 std::shared_ptr<AsyncResult> result, QObject* context, Completion completion) {
+                                 std::shared_ptr<AsyncResult> result, QObject* context, Completion completion,
+                                 JobEffect effect) {
   if (BusyTurns::turning() || (busy() && !yieldRuntimeJob())) {
     return false; // as runJob (mitcad#5372)
   }
@@ -1175,7 +1169,7 @@ bool DocumentSession::startAsync(const QString& label, const QString& stage, Job
     m_async->job.control().set_test_delay(static_cast<std::uint32_t>(delay));
   }
   m_async->clock.start();
-  noteModelChange(); // as runJob's (mitcad#5649)
+  m_kept.jobStarts(effect); // as runJob's (mitcad#5649, mitcad#7018)
   m_job = &m_async->job;
   ModelJob* state = m_job;
   const auto hold = label == QStringLiteral("preview") ? m_testHoldPreview : nullptr;
@@ -1184,7 +1178,9 @@ bool DocumentSession::startAsync(const QString& label, const QString& stage, Job
   // For tests, a job made longer after its work, as runJob's
   // (MITCAD_TEST_JOB_SLEEP_MS, mitcad#1121: "bed plan=…").
   const int extraMs = testJobSleep(label);
-  m_worker->post([job = std::move(job), state, hold, holdDisplay, extraMs] {
+  // Or held after its work while a file exists (MITCAD_TEST_JOB_HOLD).
+  const QString holdFile = testJobHold(label);
+  m_worker->post([job = std::move(job), state, hold, holdDisplay, extraMs, holdFile] {
     while (hold && hold->load() && !state->control().is_cancelled()) {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -1194,6 +1190,11 @@ bool DocumentSession::startAsync(const QString& label, const QString& stage, Job
     job(*state);
     // Cut short by a cancel (a job that gives way, yieldBackgroundJob).
     for (int slept = 0; slept < extraMs && !state->control().is_cancelled(); slept += 10) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    for (int held = 0; !holdFile.isEmpty() && held < kLongestJobHoldMs && !state->control().is_cancelled() &&
+                       QFileInfo::exists(holdFile);
+         held += 10) {
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
   });
@@ -1229,7 +1230,12 @@ void DocumentSession::finishAsync(bool queueCompletion) {
   const bool userCancel =
       finished->job.control().is_cancelled() && finished->job.control().cancel_reason().empty();
   m_lastJobCancelRequested = userCancel;
-  finished->result->cancelled = error && userCancel;
+  // A job that gave way is cancelled for its owner also when its work had
+  // just ended (mitcad#7183): its completion runs inside the wait of the
+  // job that took its place, where the answer is of the design before that
+  // job and nothing may read the document.
+  const bool gaveWay = !error && finished->yielding;
+  finished->result->cancelled = gaveWay || (error && userCancel);
   if (error && !finished->result->cancelled) {
     try {
       std::rethrow_exception(error);
@@ -1254,11 +1260,23 @@ void DocumentSession::finishAsync(bool queueCompletion) {
   finishJob(finished->label, finished->result->cancelled, finished->result->error);
   if (queueCompletion) {
     // Given way to work the UI thread is doing now: the completion after it.
+    // That work may be a job of its own, whose wait runs the event loop, and
+    // the job that gave way may have been done just then (not cancelled):
+    // its completion reads the document, so it waits for the idle point
+    // (mitcad#7052).
+    std::function<void()> complete = [context = finished->context, completion = std::move(finished->completion),
+                                      result = finished->result] {
+      if (context && completion) {
+        completion(*result);
+      }
+    };
     QMetaObject::invokeMethod(
         this,
-        [context = finished->context, completion = std::move(finished->completion), result = finished->result] {
-          if (context && completion) {
-            completion(*result);
+        [this, context = finished->context, complete = std::move(complete)] {
+          if (busy()) {
+            whenIdle(context, complete);
+          } else {
+            complete();
           }
         },
         Qt::QueuedConnection);
@@ -1302,6 +1320,7 @@ void DocumentSession::finishRuntimeJob(std::unique_ptr<AsyncJob> finished, const
 void DocumentSession::finishJob(const QString& label, bool cancelled, const QString& error) {
   m_job = nullptr;
   emit busyChanged(false);
+  m_jobOnlyReads = false;
   notifyChanged();
   emit jobFinished(label, cancelled, error);
   scheduleBackgroundEvaluation();
@@ -1341,7 +1360,7 @@ void DocumentSession::startBackgroundEvaluation() {
   }
   QString startupError;
   if (!m_backgroundWorker->ensureStarted(startupError)) {
-    qWarning().noquote() << QStringLiteral("Background evaluation: %1").arg(startupError);
+    qWarning().noquote() << QStringLiteral("Background evaluation: %1").arg(logname::text(startupError));
     return;
   }
   if (const int delay = testRecomputeDelay(backgroundLabel()); delay > 0) {
@@ -1406,7 +1425,8 @@ void DocumentSession::finishBackgroundEvaluation(bool adopt) {
     try {
       std::rethrow_exception(error);
     } catch (const std::exception& exception) {
-      qWarning().noquote() << QStringLiteral("Background evaluation failed: %1").arg(errorText(exception));
+      qWarning().noquote() << QStringLiteral("Background evaluation failed: %1")
+                                  .arg(logname::text(errorText(exception)));
     } catch (...) {
       qWarning().noquote() << QStringLiteral("Background evaluation failed");
     }

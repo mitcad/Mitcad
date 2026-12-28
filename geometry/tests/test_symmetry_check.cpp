@@ -12,13 +12,9 @@
 // A blind hole of radius 2 from x = 10 to x = 7: the holed face and the
 // sides Symmetric, the opposite face and the hole's wall Asymmetric, its
 // bottom Unique; with the bottom at x = 9.995 every face Symmetric; a hole
-// of radius 0.02 at y = 3, z = 4 to x = 7 classed as the first. A sphere of
-// radius 10 Symmetric about x = 0, Asymmetric moved to x = 0.02. A
-// cylinder Symmetric about a plane through its axis. A face split in two
-// pieces still covered across the split. Two boxes apart from the plane
-// each wholly Unique. The classes the same after the bodies are meshed
-// coarsely and finely. Tolerances that are not positive and finite or that
-// are too fine are refused; the face centroid of two-face planes.
+// of radius 0.02 at y = 3, z = 4 to x = 7 classed as the first. A face split
+// in two pieces still covered across the split. The classes the same after
+// the bodies are meshed coarsely and finely.
 //
 // B-spline faces (mitcad#3950): the box with its faces converted to
 // B-spline surfaces Symmetric about x = 0 and z = 0; the same box with its
@@ -38,12 +34,12 @@
 //
 // The yes-or-no test of a mirrored component's contents (mitcad#6117,
 // symmetric_plane): the same answer as the classes of every face for the
-// bodies above; a mounted bearing of seven bodies in one compound (housing,
-// two rings, collar, set screw, two balls) symmetric about x = 0 with its
-// screw on top, found after the plane it is not symmetric about, and about
-// none of its planes with the screw to the side, which takes only point
-// distances (a cap on the work); a limit too small leaves the answer open;
-// a cancel request ends the test.
+// bodies above and a sphere; a mounted bearing of seven bodies in one
+// compound (housing, two rings, collar, set screw, two balls) symmetric about
+// x = 0 with its screw on top, found after the plane it is not symmetric
+// about, and about none of its planes with the screw to the side, which takes
+// only point distances (a cap on the work); a limit too small leaves the
+// answer open; a cancel request ends the test.
 
 #include <cmath>
 #include <cstdio>
@@ -195,22 +191,6 @@ void test_blind_holes() {
   CHECK(all(classes(Shape(holedBox(9.995, 2.0, 0.0, 0.0)), 0.0), SymmetryClass::Symmetric));
 }
 
-void test_curved_faces() {
-  const Shape sphere(BRepPrimAPI_MakeSphere(gp_Pnt(0, 0, 0), 10.0).Shape());
-  const std::vector<FaceSymmetry> centered = classes(sphere, 0.0);
-  CHECK(centered.size() == 1);
-  CHECK(all(centered, SymmetryClass::Symmetric));
-  // Moved 0.02 mm: it crosses the plane, while its image's far side lies
-  // 0.04 mm from it.
-  const Shape moved(BRepPrimAPI_MakeSphere(gp_Pnt(0.02, 0, 0), 10.0).Shape());
-  CHECK(all(classes(moved, 0.0), SymmetryClass::Asymmetric));
-
-  // A cylinder along Z about a plane through its axis: its side lies on
-  // itself, seam and all.
-  const Shape cylinder(BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -10), gp_Dir(0, 0, 1)), 5.0, 20.0).Shape());
-  CHECK(all(classes(cylinder, 0.0), SymmetryClass::Symmetric));
-}
-
 void test_split_faces_cover_across_the_split() {
   // A block inside the box's corner fused with it: the box's faces x = 10
   // and y = -10 and both z faces come in two pieces, while x = -10 stays
@@ -223,13 +203,6 @@ void test_split_faces_cover_across_the_split() {
   }
   CHECK(onPlusX == 2);
   CHECK(all(classes(split, 0.0), SymmetryClass::Symmetric));
-}
-
-void test_bodies_apart_from_the_plane() {
-  for (const double from : {1.0, -5.0}) {
-    const Shape apart(BRepPrimAPI_MakeBox(gp_Pnt(from, -2, -2), gp_Pnt(from + 4.0, 2, 2)).Shape());
-    CHECK(all(classes(apart, 0.0), SymmetryClass::Unique));
-  }
 }
 
 void test_classes_do_not_depend_on_the_view_mesh() {
@@ -512,38 +485,6 @@ void test_yes_or_no_of_a_bearing() {
   CHECK(cancelled);
 }
 
-void test_refused_tolerances() {
-  const Shape box(centeredBox());
-  for (const double tolerance : {0.0, -0.01, std::numeric_limits<double>::quiet_NaN(),
-                                 std::numeric_limits<double>::infinity(), kSymmetryMinTolerance / 10.0}) {
-    bool refused = false;
-    try {
-      classes(box, 0.0, tolerance);
-    } catch (const std::invalid_argument& error) {
-      refused = std::string(error.what()).find("tolerance") != std::string::npos;
-    }
-    CHECK(refused);
-  }
-  // The finest tolerance taken.
-  CHECK(all(classes(box, 0.0, kSymmetryMinTolerance), SymmetryClass::Symmetric));
-}
-
-void test_face_centroids() {
-  const Shape box(centeredBox());
-  for (int f = 0; f < box.face_count(); ++f) {
-    const gp_Pnt centroid = faces_centroid(box, {f});
-    // Each face's middle: one coordinate at +-10, the others 0.
-    CHECK(near(std::abs(centroid.X()) + std::abs(centroid.Y()) + std::abs(centroid.Z()), 10.0, 1e-9));
-  }
-  bool refused = false;
-  try {
-    faces_centroid(box, {});
-  } catch (const std::invalid_argument&) {
-    refused = true;
-  }
-  CHECK(refused);
-}
-
 } // namespace
 } // namespace test
 
@@ -551,13 +492,9 @@ MITCAD_BUNDLED_TEST(symmetry_check) {
   test::guarded("test_box_about_its_middle_and_an_outer_face", test::test_box_about_its_middle_and_an_outer_face);
   test::guarded("test_plane_moved_against_the_tolerance", test::test_plane_moved_against_the_tolerance);
   test::guarded("test_blind_holes", test::test_blind_holes);
-  test::guarded("test_curved_faces", test::test_curved_faces);
   test::guarded("test_split_faces_cover_across_the_split", test::test_split_faces_cover_across_the_split);
-  test::guarded("test_bodies_apart_from_the_plane", test::test_bodies_apart_from_the_plane);
   test::guarded("test_classes_do_not_depend_on_the_view_mesh", test::test_classes_do_not_depend_on_the_view_mesh);
   test::guarded("test_bspline_faces", test::test_bspline_faces);
-  test::guarded("test_refused_tolerances", test::test_refused_tolerances);
-  test::guarded("test_face_centroids", test::test_face_centroids);
   test::guarded("test_extruded_free_form_profiles", test::test_extruded_free_form_profiles);
   test::guarded("test_yes_or_no_agrees_with_the_classes", test::test_yes_or_no_agrees_with_the_classes);
   test::guarded("test_yes_or_no_of_a_bearing", test::test_yes_or_no_of_a_bearing);

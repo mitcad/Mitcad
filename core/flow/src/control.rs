@@ -92,6 +92,12 @@ impl<'a> Control<'a> {
         self.cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
     }
 
+    /// The cancel flag, for a device that looks at it between the boxes'
+    /// steps (mitcad#6426).
+    pub(crate) fn flag(&self) -> Option<&'a AtomicBool> {
+        self.cancel
+    }
+
     pub fn report(&self, progress: Progress) {
         if let Some(call) = self.progress {
             call(progress);

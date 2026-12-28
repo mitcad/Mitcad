@@ -479,6 +479,59 @@ named_enum! {
             #[serde(default)]
             copy: bool,
         },
+        // Trim, Extend, Break and Offset of curves (mitcad#6979); each with
+        // `preview` only says what it would do; nothing changes.
+        "sketch3d.trim" => Trim {
+            sketch: FeatureUid,
+            /// The curve and a place (mm) on the piece to remove.
+            #[serde(default)]
+            curve: Option<String>,
+            #[serde(default)]
+            at: Option<[f64; 3]>,
+            /// Several pieces, trimmed one after another.
+            #[serde(default)]
+            pieces: Vec<TrimPiece>,
+            #[serde(default)]
+            preview: bool,
+        },
+        "sketch3d.extend" => Extend {
+            sketch: FeatureUid,
+            curve: String,
+            /// A place (mm) nearest to the end to extend.
+            at: [f64; 3],
+            /// A plane or face; the next curve of the sketch when left out.
+            #[serde(default)]
+            to: Option<ExtendTarget>,
+            #[serde(default)]
+            preview: bool,
+        },
+        "sketch3d.break" => Break {
+            sketch: FeatureUid,
+            curve: String,
+            /// A place (mm) on the curve, or a point on it (`p3`).
+            at: Value,
+            /// With a place: at the crossings on either side of it, or
+            /// there.
+            #[serde(default)]
+            mode: BreakMode,
+            #[serde(default)]
+            preview: bool,
+        },
+        "sketch3d.offset" => Offset {
+            sketch: FeatureUid,
+            /// A chain in one plane, or one closed curve.
+            curves: Vec<String>,
+            /// Above zero to the right of the chain, out of a circle or an
+            /// ellipse, or to the side of `toward`; read once.
+            distance: ValueInput,
+            /// A place (mm) on the side the copy goes to.
+            #[serde(default)]
+            toward: Option<[f64; 3]>,
+            #[serde(default)]
+            corners: OffsetCorners,
+            #[serde(default)]
+            preview: bool,
+        },
     }
 }
 
@@ -2521,6 +2574,39 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                 let how = MoveInput::read(self, sketch, by, from, to, rotate)?;
                 move_entities(self, sketch, &entities, &how, copy)?
             }
+            // Trim, Extend, Break and Offset (mitcad#6979).
+            Sketch3dCommand::Trim {
+                sketch,
+                curve,
+                at,
+                pieces,
+                preview,
+            } => cuts::trim(self, sketch, curve, at, pieces, preview)?,
+            Sketch3dCommand::Extend {
+                sketch,
+                curve,
+                at,
+                to,
+                preview,
+            } => cuts::extend(self, sketch, &curve, at, to, preview)?,
+            Sketch3dCommand::Break {
+                sketch,
+                curve,
+                at,
+                mode,
+                preview,
+            } => cuts::split(self, sketch, &curve, &at, mode, preview)?,
+            Sketch3dCommand::Offset {
+                sketch,
+                curves,
+                distance,
+                toward,
+                corners,
+                preview,
+            } => {
+                let request = cuts::offset_request(&curves, distance, toward, corners)?;
+                cuts::offset(self, sketch, &request, preview)?
+            }
         })
     }
 
@@ -3306,3 +3392,7 @@ fn move_entities<K: Kernel>(
     value["warnings"] = json!([notice::said(words, detail)]);
     Ok(value)
 }
+
+// Trim, Extend, Break and Offset (mitcad#6979).
+mod cuts;
+use cuts::{BreakMode, ExtendTarget, OffsetCorners, TrimPiece};

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+# mitcad#7411: Show Previews after a restart: still on, the design saved
+# before with its preview, the other one without.
+wait-idle
+expect-ever '^Projects panel: previews on \(remembered\)$' 30
+expect-ever '^Projects text Shop/plate\.mitcad: "plate" [^;]*, preview; tooltip: ' 30
+expect-ever '^Projects text Shop/base\.mitcad: "base" [^;]*, no preview; tooltip: ' 30
+expect-never 'TestDriver: FAIL'

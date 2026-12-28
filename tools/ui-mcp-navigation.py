@@ -32,8 +32,6 @@ corners on the screen (xdotool moves the pointer there). The flow:
     one notification, its cause command;
   - none of these calls changes the design or its undo history; isolating
     the cube leaves only its box in ui_bounds.
-The coalescing itself (at most one pose per frame, the last one winning) is
-the unit test latest_pose's, without a clock.
 Only the standard library and xdotool are used.
 """
 

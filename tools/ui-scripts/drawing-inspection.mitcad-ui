@@ -1,0 +1,208 @@
+# SPDX-License-Identifier: MIT
+# An inspection report on a drawing of two sheets (mitcad#6963) on
+# drawing-inspection.json: 12.5 ±0.05 and 40 H7 on Sheet1, 40 and a text on
+# Sheet2.
+#   1. Inspection Balloon with the two dimensions of Sheet1 selected numbers
+#      them 1 and 2 in one step; the tool stays on, and a click on Sheet2's
+#      dimension and on its text number them 3 and 4. Before them a click
+#      beside every annotation, and one on the model's annotation that
+#      Sheet2's view shows with Model Annotations, change nothing: each is
+#      told as a hint, no error, and the tool stays on (mitcad#7123).
+#   2. Inspection Table's click on Sheet1 places the table: the four items
+#      with their values and tolerances.
+#   3. Fiducial: item 2 clicked by its row in the table, then its place; its
+#      sheet and zone show in the row. Before it a click beside every item
+#      is told as a hint too.
+#   4. A double-click types item 1's name in the table.
+#   5. The first dimension deleted: its balloon is broken and its row shows
+#      ?; Renumber Inspection Balloons on the table's right-click menu
+#      closes the gap; undone in one step and redone.
+#   6. The PDF with its fields, then without them (Fillable Inspection
+#      Fields off), which the test reads.
+# Each step but the exports is one undo step.
+# Run by tools/ui-drawing-inspection-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 2'
+wait-log '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 2 at '
+wait-idle
+capture-undo-depth start
+
+# 1. The selected dimensions numbered, then one by one on the other sheet.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected$'
+wait-idle
+mark
+click-logged '^Drawing annotation 2 at ' ctrl
+wait-log '^Drawing selection: annotation 1, annotation 2$'
+wait-idle
+mark
+command drawing.inspection_balloon
+wait-log '^Drawing tool: Inspection Balloon$'
+wait-log '^Drawing command: (?=.*"cmd":"add_inspection_balloons")(?=.*"annotations":\[1,2\])'
+wait-log '^Drawing annotations drawn: 1 = .* [|] 2 = .* = 1 [|] [0-9]+ = 2$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+click-logged '^Drawings card Drawing1/Sheet2 at '
+wait-log '^Drawing sheet 2 shown$'
+wait-log '^Drawing annotation 3 at '
+wait-log '^Drawing annotation 4 at '
+wait-log '^Drawing model items: Height in view 2$'
+wait-log '^Drawing model item Height at '
+wait-idle
+mark
+drawing-sheet-click 300 250
+wait-log '^Message band: hint Click a dimension or another annotation: there is none there[.]$'
+wait-idle
+click-logged '^Drawing model item Height at '
+wait-log '^Message band: hint This annotation is the model.s, not the drawing.s own[.] To number it, first select its view and click Keep Model Annotations[.]$'
+wait-idle
+expect-no-log '^Status error'
+expect-no-log '^Drawing command: '
+expect-no-log '^Drawing tool: '
+expect-undo-depth ${start} 1
+mark
+click-logged '^Drawing annotation 3 at '
+wait-log '^Drawing command: (?=.*"cmd":"add_inspection_balloons")(?=.*"annotations":\[3\])'
+wait-log '^Drawing annotations drawn: .* = 3$'
+wait-idle
+mark
+click-logged '^Drawing annotation 4 at '
+wait-log '^Drawing command: (?=.*"cmd":"add_inspection_balloons")(?=.*"annotations":\[4\])'
+wait-log '^Drawing annotations drawn: .* = 3 [|] [0-9]+ = 4$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 3
+mark
+key Escape
+wait-log '^Drawing tool: selection$'
+wait-idle
+
+# 2. The table on Sheet1.
+mark
+click-logged '^Drawings card Drawing1/Sheet1 at '
+wait-log '^Drawing sheet 1 shown$'
+wait-log '^Drawing annotation 1 at '
+wait-idle
+mark
+command drawing.inspection_table
+wait-log '^Drawing tool: Inspection Table$'
+wait-idle
+drawing-sheet-click 150 270
+wait-log '^Drawing command: (?=.*"cmd":"add_inspection_table")(?=.*"sheet":0)'
+wait-log '^Drawing annotations drawn: .* = 1 +12[.]5 ±0[.]05; 2 +40 H7; 3 +40; 4 +BREAK SHARP EDGES$'
+wait-log '^Drawing table [0-9]+ columns: item "Item Number" .*name "Name" .*dimension "Dimension" .*tolerance "Tolerance" .*fiducial "Fiducial" .*inspected_value "Inspected Value" .*inspection_date "Inspection Date" .*inspector "Inspector" '
+wait-log '^Drawing table [0-9]+ title "INSPECTION TABLE"'
+wait-log '^Drawing tool: selection$'
+wait-log '^Drawing annotation [0-9]+ selected$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 4
+expect-widget-property drawingInspectionSignOff checked true
+
+# 3. Item 2's fiducial.
+mark
+command drawing.fiducial
+wait-log '^Drawing tool: Fiducial$'
+wait-log '^Drawing fiducial item: none$'
+wait-idle
+mark
+drawing-sheet-click 40 60
+wait-log '^Message band: hint Click an inspection balloon or its row in the inspection table: there is none there[.]$'
+wait-idle
+expect-no-log '^Status error'
+expect-no-log '^Drawing command: '
+expect-no-log '^Drawing tool: '
+mark
+click-logged '^Drawing inspection table [0-9]+ row of item 2 at '
+wait-log '^Drawing fiducial item: 2$'
+expect-no-log '^Drawing command: '
+wait-idle
+mark
+drawing-sheet-click 85 220
+wait-log '^Drawing command: (?=.*"cmd":"add_fiducial")(?=.*"item":2[,}])'
+wait-log '^Drawing annotations drawn: .*; 2 +40 H7 Sheet1 B2; 3 +40; 4 +BREAK SHARP EDGES'
+wait-log '^Drawing fiducial item: none$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 5
+mark
+key Escape
+wait-log '^Drawing tool: selection$'
+wait-idle
+
+# 4. A name typed in the table.
+mark
+dblclick-logged '^Drawing inspection table [0-9]+ item 1 name at '
+wait-log '^Drawing inspection table [0-9]+ item 1 name edited in place$'
+wait-idle
+type 'HEIGHT'
+key Return
+wait-log '^Drawing inspection table [0-9]+ item 1 name typed: HEIGHT$'
+wait-log '^Drawing annotations drawn: .* = 1 HEIGHT 12[.]5 ±0[.]05; 2 +40 H7 Sheet1 B2; '
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 6
+
+# 5. The first dimension deleted, the gap closed.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected$'
+wait-idle
+mark
+key Delete
+wait-log '^Drawing command: (?=.*"cmd":"delete_drawing_annotation")'
+wait-log '^Drawing annotations drawn: 2 = .* [0-9]+ broken .* = 1 HEIGHT [?]; 2 +40 H7 Sheet1 B2; 3 +40; 4 +BREAK SHARP EDGES'
+wait-idle
+expect-undo-depth ${start} 7
+mark
+context-menu-logged '^Drawing inspection table [0-9]+ row of item 2 at ' 'Renumber Inspection Balloons'
+wait-log '^Drawing inspection balloons renumbered: 3, removed 1$'
+wait-log '^Drawing annotations drawn: .* = 1 +40 H7 Sheet1 B2; 2 +40; 3 +BREAK SHARP EDGES'
+expect-no-log '^Drawing annotations drawn: .* broken'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 8
+mark
+key ctrl+z
+wait-log '^Drawing annotations drawn: .* = 1 HEIGHT [?]; 2 +40 H7 Sheet1 B2; '
+wait-idle
+mark
+command edit.redo
+wait-log '^Drawing annotations drawn: .* = 1 +40 H7 Sheet1 B2; 2 +40; 3 +BREAK SHARP EDGES'
+wait-idle
+
+# 6. The PDF with fields to fill in, then without them.
+mark
+command drawing.export_pdf
+focus-dialog '^Export Drawing$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/fields.pdf"
+key Return
+expect-dialog-gone '^Export Drawing$'
+focus-main
+wait-log '^Exported .*fields[.]pdf: drawing Drawing1, 2 sheets$'
+wait-idle
+mark
+command drawing.fillable_fields
+wait-log '^Drawing Fillable Inspection Fields: off$'
+wait-idle
+mark
+command drawing.export_pdf
+focus-dialog '^Export Drawing$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/plain.pdf"
+key Return
+expect-dialog-gone '^Export Drawing$'
+focus-main
+wait-log '^Exported .*plain[.]pdf: drawing Drawing1, 2 sheets$'
+wait-idle
+expect-undo-depth ${start} 8
+expect-never 'TestDriver: FAIL'

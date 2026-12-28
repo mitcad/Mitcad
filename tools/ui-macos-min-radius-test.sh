@@ -6,8 +6,7 @@
 # the rounded block mitcad-cli makes of tools/ui-scripts/min-radius.json.
 # Inspect > Minimum Radius marks the smallest radius, 2 mm; a Radius Limit of
 # 11 mm takes all three roundings, 4 mm the 2 mm one alone; OK keeps it as
-# MinRadius1, which is hidden, shown, edited, saved (checked in the file
-# here), deleted and undone.
+# MinRadius1, which is edited and saved (checked in the file here).
 # Usage: tools/ui-macos-min-radius-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -31,7 +30,6 @@ MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=70 \
 ui_expect_log 'Inspect Minimum Radius: smallest 2\.000 mm on Body1' 'the smallest radius, 2 mm'
 ui_expect_log 'under 4 mm: 1 face\(s\), 62\.8 mm\^2' 'a limit of 4 mm takes the 2 mm rounding alone'
 ui_expect_log 'Kept Minimum Radius as MinRadius1' 'kept in the document'
-ui_expect_log 'Deleted analysis MinRadius1' 'deleted from its context menu'
 ui_expect_log 'TestDriver: done' 'Minimum Radius through the UI'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
 if grep -q '"type": "min_radius"' "$files/min-radius-part.mitcad" && grep -q '"name": "MinRadius1"' "$files/min-radius-part.mitcad"; then

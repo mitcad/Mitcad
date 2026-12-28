@@ -342,6 +342,7 @@ fn a_glider_gives_every_result() {
     );
     assert!(results.warnings.iter().any(|w| w.contains("Reynolds")));
     assert!(!results.warnings.iter().any(|w| w.contains("fuselage")));
+    assert!(!results.warnings.iter().any(|w| w.contains("not stable")));
 }
 
 /// Moving the mass moves the margin by exactly that, not the neutral point.
@@ -375,6 +376,15 @@ fn a_center_of_gravity_too_far_back_is_told() {
         .expect("a balance");
     let (slopes, margin) = model.derivatives(&state, &Control::none()).expect("slopes");
     assert!(margin < 0.0 && slopes.moment_angle > 0.0);
+    let results = model.results(Some(8.0), &Control::none()).expect("results");
+    let margin = results.stability_margin.expect("a margin");
+    assert!(margin < 0.0, "{margin}");
+    let told = "The aircraft is not stable: its center of gravity lies behind the neutral point.";
+    assert!(
+        results.warnings.iter().any(|w| w == told),
+        "{:?}",
+        results.warnings
+    );
 }
 
 /// An aircraft without an elevator flies at the angle and speed its balance
@@ -438,6 +448,149 @@ fn a_fuselage_turns_across_the_flow() {
     assert!(up[1] > 0.0);
     let (_, side) = body.load(&Motion::straight(10.0, 0.0, 0.05), &air);
     assert!(side[2] > 0.0);
+}
+
+/// A body of 700 by 70 mm at 10 m/s with an elliptic nose and its largest cut
+/// from 20 to 60 % of its length. Its friction is worth 308 mm² with its end
+/// cut off square. Hoerner's relation of a base's suction (Saltzman, Wang and
+/// Iliff, Journal of Spacecraft and Rockets 44(2), 2007, equation (11)) adds
+/// 0.029 / √(308 / 3848) · 3848 = 395 mm², so the whole is 2.28 times the
+/// friction; an end half as wide makes it 1.2 times, a pointed one adds
+/// nothing.
+#[test]
+fn a_cut_off_tail_drags_behind_it() {
+    let body = |end: f64| {
+        let cuts = (0..200).map(|i| {
+            let t = f64::from(i) / 199.0;
+            let radius = 0.035
+                * if t < 0.2 {
+                    (1.0 - ((0.2 - t) / 0.2).powi(2)).max(0.0).sqrt()
+                } else if t < 0.6 {
+                    1.0
+                } else {
+                    1.0 - (1.0 - end) * ((t - 0.6) / 0.4).powf(1.5)
+                };
+            BodyCut {
+                at: [0.7 * t, 0.0, 0.0],
+                area: PI * radius * radius,
+                perimeter: 2.0 * PI * radius,
+                width: 2.0 * radius,
+                height: 2.0 * radius,
+            }
+        });
+        Fuselage {
+            cuts: cuts.collect(),
+            rough: false,
+        }
+    };
+    let air = sea_level();
+    let square = body(1.0);
+    let friction = 1e6 * square.friction_area(10.0, &air);
+    let whole = 1e6 * square.drag_area(10.0, &air);
+    assert!((friction - 308.0).abs() < 4.0, "{friction}");
+    assert!((whole - friction - 395.0).abs() < 5.0, "{whole}");
+    for (end, times) in [(1.0, 2.28), (0.5, 1.2), (0.0, 1.0)] {
+        let body = body(end);
+        let found = body.drag_area(10.0, &air) / body.friction_area(10.0, &air);
+        assert!((found - times).abs() < 0.03, "{end}: {found}");
+    }
+}
+
+/// The friction of a tube of 700 by 70 mm, smooth and rough. At 8 m/s its
+/// Reynolds number is 383,000. Smooth it is Blasius' laminar plate, 1.328/√Re
+/// = 0.002145; rough a turbulent one, by the law of Kármán and Schoenherr
+/// (0.242/√c = log10(Re c), solved apart) 0.005341. The code's own turbulent
+/// law, Prandtl's and Schlichting's, lies within 1 % of that. Raymer's factor
+/// for a body ten times as long as thick is 1.085, the skin 0.1539 m². At
+/// 15 m/s (719,000) a smooth tube's flow turns turbulent on the way, which
+/// leaves half of the rough one's friction.
+#[test]
+fn a_rough_body_drags_two_and_a_half_times_as_much() {
+    let tube = |rough: bool| {
+        let cut = |x: f64| BodyCut {
+            at: [x, 0.0, 0.0],
+            area: PI * 0.035 * 0.035,
+            perimeter: PI * 0.07,
+            width: 0.07,
+            height: 0.07,
+        };
+        Fuselage {
+            cuts: vec![cut(0.0), cut(0.35), cut(0.7)],
+            rough,
+        }
+    };
+    let air = sea_level();
+    let skin = 1.085 * PI * 0.07 * 0.7;
+    let friction = |rough: bool, speed: f64| tube(rough).friction_area(speed, &air) / skin;
+    let (smooth, rough) = (friction(false, 8.0), friction(true, 8.0));
+    println!("at 8 m/s {smooth:.6} {rough:.6}");
+    assert!((smooth / 0.002_145 - 1.0).abs() < 0.003, "{smooth}");
+    assert!((rough / 0.005_341 - 1.0).abs() < 0.012, "{rough}");
+    let times = friction(true, 15.0) / friction(false, 15.0);
+    assert!((times - 1.99).abs() < 0.02, "{times}");
+}
+
+/// The nose turns into the wind by the fin's side force at its arm, less the
+/// ideal flow's turning of the fuselage. The fin of 0.0216 m² stands on a
+/// tailplane, where its slope is 2.98 a radian (as in
+/// `a_fin_on_a_tailplane_steers_half_as_much_more`); its quarter chord lies
+/// 829 mm behind the center of gravity in the mean. By the wing's 0.32 m² and
+/// 1.6 m that is 0.1042. The body of revolution holds π · 0.035² · 0.9 · 3π/16
+/// = 2040 cm³; Lamb's integrals for its fineness of 12.9, evaluated apart,
+/// give shares of 0.0139 and 0.9729, so it takes 2 · 0.00204 · 0.959 / 0.512
+/// = 0.0076 away; its friction and the drag across it, behind the center of
+/// gravity, give some 0.0002 back. The center of the fin's lift is known to
+/// about 1 % of the arm and its slope to 1 %.
+#[test]
+fn a_fin_turns_the_nose_into_the_wind_and_a_fuselage_out_of_it() {
+    let slope = |fuselage: Option<Fuselage>| {
+        let flat = |x: f64, y: f64, z: f64, chord: f64| at(x, y, z, chord, 0.0, 0);
+        let model = model(Aircraft {
+            surfaces: vec![
+                surface(
+                    "Wing",
+                    Role::Wing,
+                    vec![flat(-0.05, 0.0, 0.0, 0.2), flat(-0.05, 0.8, 0.0, 0.2)],
+                ),
+                surface(
+                    "Tailplane",
+                    Role::Tailplane,
+                    vec![flat(0.8, 0.0, 0.0, 0.12), flat(0.8, 0.25, 0.0, 0.12)],
+                ),
+                surface(
+                    "Fin",
+                    Role::Fin,
+                    vec![flat(0.8, 0.0, 0.0, 0.14), flat(0.84, 0.0, 0.18, 0.10)],
+                ),
+            ],
+            controls: Vec::new(),
+            sections: vec![ideal(0.0)],
+            fuselage,
+            mass: Some(Mass {
+                mass: 0.6,
+                center: [0.02, 0.0, 0.0],
+                inertia: [[0.03, 0.0, 0.0], [0.0, 0.02, 0.0], [0.0, 0.0, 0.05]],
+            }),
+            extra_drag_area: 0.0,
+            air: sea_level(),
+        });
+        // Little wind from the side: the drag of the flow across the body
+        // grows with its square.
+        let yaw = |sideslip: f64| {
+            let motion = Motion::straight(10.0, 0.0, sideslip);
+            model
+                .state(&motion, &[], None, &Control::none())
+                .expect("a state")
+                .moment[2]
+        };
+        let pressure = 0.5 * sea_level().density * 100.0;
+        -(yaw(0.005) - yaw(-0.005)) / 0.01 / (pressure * 0.32 * 1.6)
+    };
+    let bare = slope(None);
+    let whole = slope(Some(fuselage()));
+    println!("without a fuselage {bare:.4}, with one {whole:.4}");
+    assert!((bare / 0.1042 - 1.0).abs() < 0.025, "{bare}");
+    assert!((bare - whole - 0.0074).abs() < 0.0003, "{whole}");
 }
 
 /// At a typed speed whose Reynolds number is trusted the stall may still lie

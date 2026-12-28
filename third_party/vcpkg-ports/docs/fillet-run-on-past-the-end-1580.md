@@ -182,7 +182,5 @@ change 5.6e-6 from the file's. Before, the corners at both ends failed.
   5449's synthetic body (the S-profile floor, the rib, its foot rounded
   with 1.5): the contour computed, fewer than 1000 questions for a user
   break (about 150; about 5800 without the patch, the approximation cut up
-  to its limit). The build fails at the rib's end corners with and without
-  the patch. With the rib's other end on the flat floor the rounding is
-  not built or valid (without the patch it came out not valid). Lab case
-  `5449-run-on-piece-past-the-end-cut-before-its-singular-section`.
+  to its limit). The build fails at the rib's end corners with and without the
+  patch. Lab case `5449-run-on-piece-past-the-end-cut-before-its-singular-section`.

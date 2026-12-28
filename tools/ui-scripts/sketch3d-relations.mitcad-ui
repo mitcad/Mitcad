@@ -26,7 +26,9 @@ wait-log '^Editing 3D sketch F2 [(]3DSketch1[)]'
 wait-log '^3D sketch entity F2/c3 at '
 wait-log '^3D sketch entity F2/c12 at '
 wait-log '^3D sketch entity F2/p14 at '
-wait-log '^3D sketch edit control parallel at '
+# The palette laid out; in a short Command card (mitcad#5991) the relation
+# buttons may lie below its sight, and the button steps press them there.
+wait-log '^3D sketch edit control parallel (at |out of sight)'
 wait-idle
 
 # 1. Parallel: two lines with no point in common.

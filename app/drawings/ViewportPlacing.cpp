@@ -40,8 +40,11 @@ std::optional<QPointF> pointOfJson(const QJsonValue& value) {
 
 } // namespace
 
-QList<QPair<QString, QString>> viewportScaleChoices(const QString& fitLabel) {
+QList<QPair<QString, QString>> viewportScaleChoices(const QString& fitLabel, const QString& sheetLabel) {
   QList<QPair<QString, QString>> out{{QStringLiteral("fit"), fitLabel}};
+  if (!sheetLabel.isEmpty()) {
+    out.append({QStringLiteral("sheet"), sheetLabel});
+  }
   for (const char* scale : {"1:1", "1:2", "1:5", "1:10", "1:20", "1:50", "1:100", "1:200", "1:500", "1:1000", "2:1",
                             "5:1"}) {
     out.append({QString::fromLatin1(scale), QString::fromLatin1(scale)});
@@ -128,8 +131,34 @@ QRectF viewportFrame(const QRectF& window, double scale, double mmPerUnit, const
   return QRectF(place.x() - size.width() / 2.0, place.y() - size.height() / 2.0, size.width(), size.height());
 }
 
+bool viewportSidesSwapped(double rotation) { return std::llround(rotation / 90.0) % 2 != 0; }
+
 QRectF viewportFrame(const ViewportPlacement& placement, double mmPerUnit) {
-  return viewportFrame(placement.window, placement.scale, mmPerUnit, placement.place);
+  const QRectF upright = viewportFrame(placement.window, placement.scale, mmPerUnit, placement.place);
+  if (!viewportSidesSwapped(placement.rotation)) {
+    return upright;
+  }
+  const QSizeF size = upright.size().transposed();
+  return QRectF(placement.place.x() - size.width() / 2.0, placement.place.y() - size.height() / 2.0, size.width(),
+                size.height());
+}
+
+QTransform viewportTransform(const ViewportPlacement& placement, double k) {
+  const QPointF middle = placement.window.center();
+  // Counter-clockwise with y up; quarter turns exact.
+  QTransform turn;
+  turn.rotate(placement.rotation);
+  return QTransform::fromTranslate(-middle.x(), -middle.y()) * QTransform::fromScale(k, k) * turn *
+         QTransform::fromTranslate(placement.place.x(), placement.place.y());
+}
+
+QPointF viewportPan(const QPointF& dragged, double rotation, double k) {
+  if (!(k > 0.0)) {
+    return {};
+  }
+  QTransform back;
+  back.rotate(-rotation);
+  return back.map(-dragged) / k;
 }
 
 ViewportPlacement fittedViewport(const QRectF& window, const QRectF& frame, double mmPerUnit) {
@@ -146,8 +175,7 @@ ViewportPlacement fittedViewport(const QRectF& window, const QRectF& frame, doub
 }
 
 QPointF viewportToSheet(const ViewportPlacement& placement, double mmPerUnit, const QPointF& model) {
-  const double k = placement.scale * mmPerUnit;
-  return placement.place + (model - placement.window.center()) * k;
+  return viewportTransform(placement, placement.scale * mmPerUnit).map(model);
 }
 
 QPointF viewportToModel(const ViewportPlacement& placement, double mmPerUnit, const QPointF& sheet) {
@@ -155,7 +183,7 @@ QPointF viewportToModel(const ViewportPlacement& placement, double mmPerUnit, co
   if (!(k > 0.0)) {
     return placement.window.center();
   }
-  return placement.window.center() + (sheet - placement.place) / k;
+  return viewportTransform(placement, k).inverted().map(sheet);
 }
 
 FrameHandle frameHandleAt(const QRectF& frame, const QPointF& at, double reach) {

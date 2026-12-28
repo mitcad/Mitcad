@@ -9,11 +9,12 @@
 //! multilines, images and wipeouts; tables ([`super::table`]); from
 //! R2007 on multileaders ([`super::mleader`]); regions with their bodies
 //! in the entity or in the file's data storage ([`super::region`]); and
-//! an entity kept as stored, written back as it was. The 3D entities are
-//! left out: the reader does not decode them; so are multileaders in
-//! R2000 and R2004, which have none (the drafting crate's writer gives
-//! them as leaders there), a region without a body of the version's form,
-//! and the kinds of [`super::refused`].
+//! an entity kept as stored, written back as it was, in another version
+//! as a proxy ([`super::proxy`]). The 3D entities are not among them: the
+//! reader does not decode them, and they go back into their own file as
+//! stored ([`super::bodies`]). Left out are multileaders in R2000 and
+//! R2004, which have none (the drafting crate's writer gives them as
+//! leaders there), and a region without a body of the version's form.
 
 use crate::Version;
 use crate::fixture::ObjectWriter;
@@ -39,9 +40,6 @@ pub(super) fn supported(cx: &Cx, rec: &Rec, handle: u64) -> bool {
         };
     }
     let kind = rec.kind.as_str();
-    if cx.refuses(kind) {
-        return false;
-    }
     if kind == "REGION" {
         // With its body in the form of the version (mitcad#4877).
         return super::region::has_body(cx, rec.handle, own(rec));
@@ -142,13 +140,11 @@ pub(super) fn write(cx: &mut Cx, e: &Ent, handle: u64, place: Place) {
     }
     if !supported(cx, &e.rec, handle) {
         let why = if e.rec.stored.is_some() {
-            "an entity kept as stored goes back only into a file of the version it was stored in"
+            super::proxy::NOT_WRITTEN
         } else if super::mleader::needs_r2007(&e.rec.kind) && !super::mleader::written_in(cx.v) {
             super::mleader::BEFORE_R2007
         } else if super::table::needs_r2004(&e.rec.kind) && !super::table::written_in(cx.v) {
             super::table::BEFORE_R2004
-        } else if cx.refuses(&e.rec.kind) {
-            super::REFUSED
         } else if e.rec.kind == "REGION" {
             super::region::WITHOUT_BODY
         } else if e.rec.kind == "DIMENSION" && dimension_type(&e.rec).is_none() {

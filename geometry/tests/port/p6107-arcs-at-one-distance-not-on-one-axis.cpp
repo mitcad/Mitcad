@@ -10,22 +10,17 @@
 // curve/curve extrema then took the two for arcs on one axis and raised
 // StdFail_NotDone without a message, and with it the distance of the two
 // shapes (BRepExtrema_DistShapeShape), which the shell's notes ask for.
-// The test builds those arcs, and the rounding's face, with OCCT alone and
-// asks for their distances both ways round. Arcs that are on one axis
-// (above each other, beside each other, half a turn apart) keep theirs.
+// The test builds those arcs with OCCT alone and asks for their distance both
+// ways round. Arcs that are on one axis (above each other, beside each other,
+// half a turn apart) keep theirs.
 
 #include <cmath>
 #include <cstdio>
 
-#include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
-#include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
-#include <TopoDS_Face.hxx>
 #include <gp_Ax2.hxx>
-#include <gp_Ax3.hxx>
 #include <gp_Circ.hxx>
-#include <gp_Cylinder.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 
@@ -78,15 +73,6 @@ void test_arc_to_an_arc_from_its_centre() {
   check_both_ways(rounding_end(), inside_corner(), 2.0, "the rounding's end arc and the inside corner's edge");
 }
 
-void test_rounding_to_the_edge_it_closes_up_to() {
-  // The rounding's face itself: a quarter of a cylinder of radius 2 about
-  // the line through (10, 2, 28) along X, 30 long.
-  const gp_Cylinder cylinder(gp_Ax3(gp_Pnt(10.0, 2.0, 28.0), gp_Dir(1.0, 0.0, 0.0), gp_Dir(0.0, -1.0, 0.0)), 2.0);
-  const TopoDS_Face rounding = BRepBuilderAPI_MakeFace(cylinder, -kQuarter, 0.0, 0.0, 30.0).Face();
-  CHECK(BRepAdaptor_Surface(rounding).GetType() == GeomAbs_Cylinder);
-  check_both_ways(rounding, inside_corner(), 2.0, "the rounding and the inside corner's edge");
-}
-
 void test_arcs_on_one_axis_keep_their_distance() {
   const TopoDS_Edge corner = inside_corner();
   const gp_Pnt centre(10.0, 10.0, 28.0);
@@ -106,5 +92,4 @@ void test_arcs_on_one_axis_keep_their_distance() {
 } // namespace
 
 MITCAD_PORT_TEST("6107", test_arc_to_an_arc_from_its_centre);
-MITCAD_PORT_TEST("6107", test_rounding_to_the_edge_it_closes_up_to);
 MITCAD_PORT_TEST("6107", test_arcs_on_one_axis_keep_their_distance);

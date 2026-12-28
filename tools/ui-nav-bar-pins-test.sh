@@ -257,6 +257,8 @@ round() {
 }
 
 round floating
-round docked
+if ui_layout_part docked; then
+  round docked
+fi
 
 ui_finish "UI navigation bar pins test"

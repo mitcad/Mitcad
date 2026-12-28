@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "Autosave.hpp"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -59,6 +60,12 @@ QString fileDigest(QByteArrayView data) {
   FileDigester digester;
   digester.add(data);
   return digester.digest();
+}
+
+FileContent fileContentOf(QByteArrayView data) {
+  QCryptographicHash sha256(QCryptographicHash::Sha256);
+  sha256.addData(data);
+  return {fileDigest(data), QString::fromLatin1(sha256.result().toHex())};
 }
 
 bool validAutosaveDesign(const QString& session, const QString& design, int version) {

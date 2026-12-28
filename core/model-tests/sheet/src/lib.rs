@@ -68,3 +68,19 @@ mod sheet_curved_fold_6787_tests;
 // The bodies a failed Thicken thickens and a failed Combine cuts with are not
 // blocked (mitcad#6843).
 mod sheet_failed_left_out_6843_tests;
+// The stages between a sheet's flat pattern and its finished shape
+// (mitcad#6759).
+mod sheet_folding_tests;
+// Sheet rules kept in libraries (mitcad#6984).
+mod sheet_rules_library_6984_tests;
+// Contour Flange measured by Tangent Length, a line's own reading and
+// Position (mitcad#7307).
+mod sheet_contour_tangent_7307_tests;
+// Jog: a step in a sheet along a sketch line (mitcad#7240).
+mod sheet_jog_7240_tests;
+// Cut sheets in one system with Nest Parts: the kerf from the Sheet Rules,
+// further sheets, offcuts, lengths that follow parameters (mitcad#7222).
+mod cut_sheet_system_7222_tests;
+// A component's Manufacturing Method and the Sheet Rules' limits for the
+// Manufacturing Check (mitcad#7292).
+mod manufacturing_method_7292_tests;

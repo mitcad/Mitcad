@@ -56,6 +56,7 @@
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace forms {
@@ -1858,7 +1859,7 @@ void ParameterForm::setForm(const QJsonObject& json) {
           QStringLiteral("%1&nbsp;<b>%2:</b> %3").arg(noticeIconHtml(NoticeLevel::Warning), word, lines));
       const QString plain = m_form.warnings.join(QStringLiteral("; "));
       m_warnings->setAccessibleName(noticeLevelText(NoticeLevel::Warning, plain));
-      qDebug().noquote() << QStringLiteral("%1 warnings: %2").arg(m_logName, plain);
+      qDebug().noquote() << QStringLiteral("%1 warnings: %2").arg(m_logName, logname::text(plain));
     }
   }
   m_warnings->setVisible(!m_form.warnings.isEmpty());
@@ -2524,7 +2525,7 @@ void ParameterForm::showNotice(const QString& text, int level) {
   if (text != m_loggedNotice) {
     m_loggedNotice = text;
     if (!text.isEmpty()) {
-      qDebug().noquote() << QStringLiteral("%1 notice: %2").arg(m_logName, text);
+      qDebug().noquote() << QStringLiteral("%1 notice: %2").arg(m_logName, logname::text(text));
     }
   }
 }

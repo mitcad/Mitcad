@@ -107,6 +107,16 @@ drive() {
   ui_expect_new "Command Drive Joint started" "Drive Joint started on $1"
   ui_expect_new "Manipulator Drive Joint angle at" "the turn's ring"
   ui_wait_idle
+  # The Command card may cover the ring (mitcad#5991): Fit puts the design
+  # in the room the cards leave, and the ring's places are logged again.
+  local centre
+  centre=$(grep "^Ring centre Drive Joint angle at " "$UI_LOG" | tail -1 | sed 's/.* at \([0-9]*\),\([0-9]*\)$/\1 \2/')
+  if [ -n "$centre" ] && ui_view_covered $centre; then
+    ui_mark
+    ui_step "fit (F6): the ring clear of the cards" ui_key F6
+    ui_expect_new "Ring centre Drive Joint angle at" "the ring's places logged again"
+    ui_wait_idle
+  fi
 }
 
 # ring_drag angle...: a left drag of Drive Joint's ring from its knob about
@@ -139,6 +149,9 @@ ring_drag() {
   DRAGGED=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" |
     sed -n "s/^Manipulator Drive Joint angle dragged to \([-0-9.e+]*\)$/\1/p" | tail -1)
   [ -n "$DRAGGED" ] || ui_fail "no value of the drag logged"
+  # The sync has the release's preview started before the wait for it
+  # (mitcad#7138).
+  ui_sync
   ui_wait_idle
   grep -E "^Preview Drive Joint: (failed|not built)" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
     ui_fail "the drag gave an error"

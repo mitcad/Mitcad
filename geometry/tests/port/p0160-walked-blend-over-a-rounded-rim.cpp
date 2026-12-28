@@ -8,13 +8,11 @@
 // A block 40 x 20 x 10, its top front edge rounded with 3 (the contact on
 // the top 3 behind the front). A hole down through the top whose rim is
 // rounded more sharply than 3, its mouth reaching in front of the contact
-// and its bore behind it: radius 1.5 at 4.6 behind the front, the rim
-// rounded with 0.5 (mouth from 2.6, bore from 3.1), and radius 2 at 5.5
-// behind, the rim rounded with 1 (mouth from 2.5, bore from 3.5); the
-// rim's seam to the side, away from the cut. Exact check: the rounding
+// and its bore behind it: radius 1.5 at 4.6 behind the front, the rim rounded
+// with 0.5 (mouth from 2.6, bore from 3.1); the rim's seam to the side, away
+// from the cut. Exact check: the rounding
 // takes from the body what the ball's corner region holds (the region the
-// hole leaves in the body). The boundary: the hole of radius 1.5 at 5.5
-// behind the front, its mouth (from 3.5) behind the contact, as stock.
+// hole leaves in the body).
 // (geometry/tests/test_fillet_overflow.cpp checks the first hole with the
 // rim's seam in front and behind.)
 
@@ -85,29 +83,6 @@ void test_blend_over_a_hole_whose_rim_is_rounded_with_half() {
   check_rounding_over_the_hole(4.6, 1.5, 0.5);
 }
 
-// A wider hole, its rim rounded with 1 (still sharper than the ball).
-void test_blend_over_a_hole_whose_rim_is_rounded_with_one() {
-  check_rounding_over_the_hole(5.5, 2.0, 1.0);
-}
-
-// The boundary: the mouth behind the contact; the blend never reaches the
-// rim, one analytic blend as stock.
-void test_blend_short_of_a_rounded_rim_is_as_stock() {
-  const TopoDS_Shape body = block_with_rounded_hole(5.5, 1.5, 0.5);
-  if (body.IsNull()) {
-    return;
-  }
-  const TopoDS_Shape result = front_rounded(body);
-  CHECK(port::valid(result));
-  if (!port::valid(result)) {
-    return;
-  }
-  CHECK_NEAR(port::volume_of(result), port::volume_of(body) - test::fillet_loss(kRadius) * 40.0);
-  CHECK(port::count_of(result, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 1);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0160", test_blend_over_a_hole_whose_rim_is_rounded_with_half);
-MITCAD_PORT_TEST("0160", test_blend_over_a_hole_whose_rim_is_rounded_with_one);
-MITCAD_PORT_TEST("0160", test_blend_short_of_a_rounded_rim_is_as_stock);

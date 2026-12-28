@@ -48,12 +48,13 @@ EOF
 double_click_at() { xdotool mousemove "$1" "$2" click --repeat 2 --delay 90 1; }
 
 # zoom_to_show x1 y1 x2 y2: zooms out (the wheel at the view's middle)
-# until the sketch rectangle from (x1, y1) to (x2, y2) mm is in the view.
+# until the sketch rectangle from (x1, y1) to (x2, y2) mm is in the part of
+# the view no card covers (ui_free_area, mitcad#5991: a value placed under
+# the Command card did not reach the view).
 zoom_to_show() {
-  local area vx vy vw vh ax ay bx by
+  local vx vy vw vh ax ay bx by
   for _ in $(seq 1 20); do
-    area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-    read -r _ _ vx vy vw vh <<< "$area"
+    read -r vx vy vw vh <<< "$(ui_free_area)"
     read -r ax ay <<< "$(ui_sketch_at "$1" "$2")"
     read -r bx by <<< "$(ui_sketch_at "$3" "$4")"
     if [ "$ax" -gt $((X + vx + 20)) ] && [ "$bx" -lt $((X + vx + vw - 20)) ] &&

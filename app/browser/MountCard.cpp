@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <utility>
 
+#include <QAbstractItemView>
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QEnterEvent>
 #include <QEvent>
 #include <QGuiApplication>
@@ -13,6 +15,9 @@
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPalette>
+#include <QPen>
+#include <QPointF>
 #include <QScreen>
 #include <QStyle>
 #include <QStyledItemDelegate>
@@ -22,6 +27,7 @@
 #include "ComponentColors.hpp"
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/Icons.hpp"
+#include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../framework/WindowStyle.hpp"
@@ -44,6 +50,16 @@ constexpr int kRowHeight = 26;
 constexpr int kColourRole = Qt::UserRole + 1;
 // The room at a row's left for its colour mark, before its icon.
 constexpr int kMarkRoom = 8;
+// A tree's rows (mitcad#7328): a component's row with its arrow, folded or
+// open, and an item's row under one; None in a mount's own list.
+constexpr int kTreeRole = Qt::UserRole + 2;
+enum class TreeRow { None, Folded, Open, Under };
+// The room of a component's arrow, and how far an item is moved in under it.
+constexpr int kArrowRoom = 16;
+// A tree shows at least this many rows, so that a component's items have
+// room when it is opened: the card keeps its size then, and its rows their
+// places under the pointer.
+constexpr int kTreeRows = 8;
 
 // A row's colour mark as the log names it: the colour, `root` for a row
 // with none, `none` while None is chosen in Component colors.
@@ -83,8 +99,28 @@ public:
     if (colour >= 0 && componentColorsShown()) {
       browserRows::paintComponentBar(painter, content, room, componentColor(colour, isDarkPalette(option.palette)));
     }
+    // A tree's component row has its fold arrow before the icon, an item
+    // under one stands in from it (mitcad#7328).
+    int left = content.left();
+    const TreeRow tree = static_cast<TreeRow>(index.data(kTreeRole).toInt());
+    if (tree != TreeRow::None) {
+      const int arrowRoom = uiRoomSize(kArrowRoom);
+      if (tree != TreeRow::Under) {
+        const QPointF middle(left + arrowRoom / 2.0, option.rect.center().y() + 0.5);
+        const QPointF rightwards[] = {middle + QPointF(-2, -4), middle + QPointF(2, 0), middle + QPointF(-2, 4)};
+        const QPointF downwards[] = {middle + QPointF(-4, -2), middle + QPointF(0, 2), middle + QPointF(4, -2)};
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setBrush(Qt::NoBrush);
+        painter->setPen(
+            QPen(option.palette.color(QPalette::Text), 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter->drawPolyline(tree == TreeRow::Open ? downwards : rightwards, 3);
+        painter->restore();
+      }
+      left += tree == TreeRow::Under ? 2 * arrowRoom : arrowRoom;
+    }
     QStyleOptionViewItem plain = option;
-    plain.rect.setLeft(content.left());
+    plain.rect.setLeft(left);
     plain.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver | QStyle::State_HasFocus);
     QStyledItemDelegate::paint(painter, plain, index);
   }
@@ -164,7 +200,92 @@ void MountCard::placeIn(QWidget* host) {
   }
 }
 
-void MountCard::showFor(const QString& joint, const QString& title, QVector<Row> rows, const QRect& anchor) {
+void MountCard::showFor(const QString& joint, const QString& title, const QVector<Row>& rows, const QRect& anchor) {
+  QVector<Entry> entries;
+  for (const Row& row : rows) {
+    entries.append(Entry{row, false, false, false});
+  }
+  showRows(joint, title, title, std::move(entries), anchor);
+}
+
+void MountCard::showTree(const QString& joint, const QString& title, const QString& logTitle,
+                         const QVector<Row>& mounts, const QRect& anchor) {
+  QVector<Entry> entries;
+  for (const Row& row : mounts) {
+    entries.append(Entry{row, true, false, false});
+  }
+  showRows(joint, title, logTitle, std::move(entries), anchor);
+}
+
+QListWidgetItem* MountCard::listItem(const Entry& entry) {
+  auto* item = new QListWidgetItem(themeIcon(entry.row.icon), entry.row.text);
+  item->setFlags(Qt::ItemIsEnabled);
+  item->setData(kColourRole, entry.row.colour);
+  const TreeRow tree = entry.under    ? TreeRow::Under
+                       : !entry.folds ? TreeRow::None
+                       : entry.open   ? TreeRow::Open
+                                      : TreeRow::Folded;
+  item->setData(kTreeRole, static_cast<int>(tree));
+  return item;
+}
+
+void MountCard::toggle(int row) {
+  if (row < 0 || row >= m_rows.size() || !m_rows[row].folds) {
+    return;
+  }
+  const QString name = m_rows[row].row.logText();
+  const bool open = !m_rows[row].open;
+  m_rows[row].open = open;
+  m_list->item(row)->setData(kTreeRole, static_cast<int>(open ? TreeRow::Open : TreeRow::Folded));
+  if (open) {
+    QStringList logged;
+    const QVector<Row> items = m_actions.items ? m_actions.items(m_rows[row].row) : QVector<Row>();
+    int at = row;
+    for (const Row& item : items) {
+      ++at;
+      const Entry entry{item, false, false, true};
+      m_rows.insert(at, entry);
+      m_list->insertItem(at, listItem(entry));
+      logged << item.logText();
+    }
+    qDebug().noquote() << QStringLiteral("Mount list %1 opened: %2").arg(name, logged.join(QStringLiteral(", ")));
+    // The first of them in sight, also under the last row.
+    if (at > row) {
+      m_list->scrollToItem(m_list->item(std::min(at, row + 3)), QAbstractItemView::EnsureVisible);
+    }
+  } else {
+    while (row + 1 < m_rows.size() && m_rows[row + 1].under) {
+      m_rows.removeAt(row + 1);
+      delete m_list->takeItem(row + 1);
+    }
+    qDebug().noquote() << QStringLiteral("Mount list %1 folded").arg(name);
+  }
+  logArrows();
+}
+
+bool MountCard::onArrow(int row, const QPoint& at) const {
+  if (row < 0 || row >= m_rows.size() || !m_rows[row].folds) {
+    return false;
+  }
+  const QRect rect = m_list->visualItemRect(m_list->item(row));
+  return at.x() < rect.left() + panel::kRowInset + uiRoomSize(kMarkRoom) + uiRoomSize(kArrowRoom);
+}
+
+void MountCard::logArrows() const {
+  const QRect shown = m_list->viewport()->rect();
+  for (int row = 0; row < m_rows.size(); ++row) {
+    const QRect rect = m_rows[row].folds ? m_list->visualItemRect(m_list->item(row)) : QRect();
+    if (!rect.isEmpty() && shown.contains(rect.center())) {
+      const int x = rect.left() + panel::kRowInset + uiRoomSize(kMarkRoom) + uiRoomSize(kArrowRoom) / 2;
+      const QPoint at = mapToHost(m_list->viewport(), QPoint(x, rect.center().y()));
+      qDebug().noquote()
+          << QStringLiteral("Mount list arrow %1 at %2,%3").arg(m_rows[row].row.logText()).arg(at.x()).arg(at.y());
+    }
+  }
+}
+
+void MountCard::showRows(const QString& joint, const QString& title, const QString& logTitle, QVector<Entry> rows,
+                         const QRect& anchor) {
   m_closing.stop();
   if (isVisible() && joint == m_joint) {
     return; // the pointer rests on the same cell again
@@ -178,12 +299,12 @@ void MountCard::showFor(const QString& joint, const QString& title, QVector<Row>
   QStringList logged;
   QStringList marks;
   const bool dark = isDarkPalette(m_list->palette());
-  for (const Row& row : std::as_const(m_rows)) {
-    auto* item = new QListWidgetItem(themeIcon(row.icon), row.text, m_list);
-    item->setFlags(Qt::ItemIsEnabled);
-    item->setData(kColourRole, row.colour);
-    logged << row.text;
-    marks << QStringLiteral("%1 %2").arg(row.text, markName(row.colour, dark));
+  bool tree = false;
+  for (const Entry& entry : std::as_const(m_rows)) {
+    m_list->addItem(listItem(entry));
+    tree = tree || entry.folds;
+    logged << entry.row.logText();
+    marks << QStringLiteral("%1 %2").arg(entry.row.logText(), markName(entry.row.colour, dark));
   }
   // Where the card may be: the screen, and the window it is a part of
   // (unless it is a window of its own).
@@ -200,7 +321,7 @@ void MountCard::showFor(const QString& joint, const QString& title, QVector<Row>
   const auto cardHeight = [&](int count) { return heightForContent(count * rowHeight + listExtra); };
   const int above = anchor.top() - kAnchorGap - room.top();
   const int below = room.bottom() - anchor.bottom() - kAnchorGap;
-  int shown = std::max(1, std::min(static_cast<int>(m_rows.size()), kShownRows));
+  int shown = std::max(tree ? kTreeRows : 1, std::min(static_cast<int>(m_rows.size()), kShownRows));
   while (shown > 1 && cardHeight(shown) > std::max(above, below)) {
     --shown;
   }
@@ -215,9 +336,17 @@ void MountCard::showFor(const QString& joint, const QString& title, QVector<Row>
   show();
   raise();
   qDebug().noquote() << QStringLiteral("Mount list shown for %1: %2")
-                            .arg(title, logged.join(QStringLiteral(", ")));
+                            .arg(logTitle, logged.join(QStringLiteral(", ")));
   qDebug().noquote() << QStringLiteral("Mount list marks for %1: %2")
-                            .arg(title, marks.join(QStringLiteral(", ")));
+                            .arg(logTitle, marks.join(QStringLiteral(", ")));
+  if (tree) {
+    // Once the card has its place.
+    TestSync::singleShot(0, this, [this] {
+      if (isVisible()) {
+        logArrows();
+      }
+    });
+  }
 }
 
 void MountCard::cellLeft() {
@@ -240,9 +369,9 @@ void MountCard::hoverRow(int row) {
   m_hovered = row;
   m_list->viewport()->update(); // the hovered row's band
   if (row >= 0 && row < m_rows.size()) {
-    qDebug().noquote() << QStringLiteral("Mount list row %1 hovered").arg(m_rows[row].text);
+    qDebug().noquote() << QStringLiteral("Mount list row %1 hovered").arg(m_rows[row].row.logText());
     if (m_actions.hover) {
-      m_actions.hover(&m_rows[row]);
+      m_actions.hover(&m_rows[row].row);
     }
   } else if (m_actions.hover) {
     m_actions.hover(nullptr);
@@ -261,14 +390,32 @@ bool MountCard::eventFilter(QObject* watched, QEvent* event) {
     case QEvent::MouseButtonRelease: {
       const auto* release = static_cast<QMouseEvent*>(event);
       const int row = m_list->indexAt(release->position().toPoint()).row();
+      // A component's arrow in a tree (mitcad#7328): the card stays.
+      if (release->button() == Qt::LeftButton && onArrow(row, release->position().toPoint())) {
+        toggle(row);
+        return true;
+      }
       if (release->button() == Qt::LeftButton && row >= 0 && row < m_rows.size()) {
-        const Row chosen = m_rows[row];
-        qDebug().noquote() << QStringLiteral("Mount list row %1 clicked").arg(chosen.text);
+        const Row chosen = m_rows[row].row;
+        qDebug().noquote() << QStringLiteral("Mount list row %1 clicked").arg(chosen.logText());
         dismiss();
         // After the click has returned: the edit may ask in a dialog.
         if (m_actions.edit) {
           QTimer::singleShot(0, this, [edit = m_actions.edit, chosen] { edit(chosen); });
         }
+        return true;
+      }
+      break;
+    }
+    case QEvent::ContextMenu: {
+      // The menu of the row's mount (mitcad#7328), the card closed first.
+      const auto* asked = static_cast<QContextMenuEvent*>(event);
+      const int row = m_list->indexAt(asked->pos()).row();
+      if (row >= 0 && row < m_rows.size() && m_actions.menu && (m_rows[row].folds || m_rows[row].under)) {
+        const Row chosen = m_rows[row].row;
+        const QPoint at = asked->globalPos();
+        dismiss();
+        QTimer::singleShot(0, this, [menu = m_actions.menu, chosen, at] { menu(chosen, at); });
         return true;
       }
       break;

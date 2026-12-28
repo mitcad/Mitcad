@@ -1113,6 +1113,42 @@ fn triangle_frame(m: [V3; 3], c: [[f64; 2]; 3], towards: V3) -> Option<(SketchFr
     ))
 }
 
+/// The front's plane between the rulings `k` and `k + 1` of a lofted flange
+/// as the frame that maps it into the chart (mitcad#6759, its strips): of
+/// the larger of the two triangles between them, its axes at right angles
+/// and of unit length. None between rulings with no area between them.
+pub(crate) fn strip_frame(l: &LoftedEmbedding, k: usize) -> Option<SketchFrame> {
+    let (r, s) = (l.rulings.get(k)?, l.rulings.get(k + 1)?);
+    let [r0, r1, s0, s1] = pair_at(l, r, s, 0.0);
+    let size = |m: &[V3; 3]| norm(cross(sub(m[1], m[0]), sub(m[2], m[0])));
+    let mut triangles = [
+        ([r0, r1, s0], [r.chart[0], r.chart[1], s.chart[0]]),
+        ([r1, s1, s0], [r.chart[1], s.chart[1], s.chart[0]]),
+    ];
+    if size(&triangles[1].0) > size(&triangles[0].0) {
+        triangles.swap(0, 1);
+    }
+    let (m, c) = triangles[0];
+    if size(&m) <= 1e-12 {
+        return None;
+    }
+    let (frame, _) = triangle_frame(m, c, r.front_to_back)?;
+    let x_axis = unit3(frame.x_axis)?;
+    let y = sub(frame.y_axis, scale(x_axis, dot(frame.y_axis, x_axis)));
+    let y_axis = unit3(y)?;
+    // Through the triangle's middle, where the chart has it.
+    let middle = scale(add(add(m[0], m[1]), m[2]), 1.0 / 3.0);
+    let at = [
+        (c[0][0] + c[1][0] + c[2][0]) / 3.0,
+        (c[0][1] + c[1][1] + c[2][1]) / 3.0,
+    ];
+    Some(SketchFrame {
+        origin: sub(middle, add(scale(x_axis, at[0]), scale(y_axis, at[1]))),
+        x_axis,
+        y_axis,
+    })
+}
+
 /// How far a chart point lies outside a chart triangle (0 inside): its
 /// distance from the nearest side it lies beyond.
 fn outside(p: [f64; 2], c: [[f64; 2]; 3]) -> f64 {

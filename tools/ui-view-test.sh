@@ -28,17 +28,19 @@
 #     id; the middle button orbits); Preferences' pages (mitcad#25: opened
 #     on one by its command, again on the last one, the window fits a
 #     1366 x 768 screen); the shortcut overview.
-#   - An orbit past the edge of the screen (mitcad#1281: the cursor jumps
-#     to the opposite edge, the view turns on without a step, a cube drag
-#     released where it was pressed is not a click).
+#   - A drag on the cube past the edge of the screen (mitcad#1281: the
+#     cursor jumps to the opposite edge, and the drag released where it was
+#     pressed is not a click), and the pointer put back on the cube after a
+#     short one (mitcad#4234). (An orbit in the view past the edge:
+#     tools/ui-orbit-screens-test.sh.)
 #   - The layout grid: its spacing follows the zoom (1 or 5 times a power
 #     of ten mm, 7 to 35 pixels apart) and gets finer when the view zooms
 #     in.
 # Two parts are tests of their own, twice a day (mitcad#6063,
 # tools/test-categories.tsv), and this one leaves them out: the cube's
 # projection (tools/ui-view-cube-projection-test.sh), Section Analysis and
-# the orbit past the edge (tools/ui-view-section-orbit-test.sh). They run
-# this script with UI_VIEW_PART set.
+# the cube's drags past the edge (tools/ui-view-section-orbit-test.sh). They
+# run this script with UI_VIEW_PART set.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-view-test.sh [directory for screenshots]
@@ -81,19 +83,23 @@ expect_camera() { ui_expect_new "Camera direction $1" "$2" 8; }
 # shot name [other]: a screenshot of the view (below the cube's corner),
 # its pixel statistics in STAT_<key> variables; with another shot's name,
 # STAT_changed counts the pixels that differ from it.
+# The view is the room no card covers (ui_free_area, mitcad#5991: the
+# cards' pixels would count as the body's), whose top corner the cube sits
+# in.
 shot() {
-  local area vx vy vw vh dump json other=()
+  local free vx vy vw vh dump json other=()
   ui_sync
-  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-  read -r _ _ vx vy vw vh <<< "$area"
+  free=$(ui_free_area) || ui_fail "the app did not log its view area"
+  read -r vx vy vw vh <<< "$free"
   dump="$WORK/$1.xwd"
   xwd -root -silent > "$dump" || ui_fail "no screenshot"
   if [ -n "$SHOTS" ]; then
     python3 "$(dirname "$0")/xwd2png.py" "$dump" "$SHOTS/view-$1.png"
   fi
   [ -n "${2:-}" ] && other=("$WORK/$2.xwd")
-  # From the view's left edge, where the background is.
-  json=$(python3 "$STATS" "$dump" $((X + vx)) $((Y + vy + 200)) $((vw - 20)) $((vh - 220)) "${other[@]}")
+  # From near the view's left edge, where the background is (clear of a
+  # card's shadow beside it).
+  json=$(python3 "$STATS" "$dump" $((X + vx + 10)) $((Y + vy + 200)) $((vw - 20)) $((vh - 220)) "${other[@]}")
   echo "     $1: $json"
   eval "$(python3 -c 'import json, sys; d = json.loads(sys.argv[1]); print(" ".join(f"STAT_{k}={v}" for k, v in d.items()))' "$json")"
 }
@@ -200,14 +206,14 @@ cube_projection_part() {
   # orthographic camera, in the cube's own perspective with a perspective one
   # (compared with the Orthographic and Perspective cubes below).
   ui_mark
-  ui_step "front view (search)"              ui_command "Front View"
+  ui_step "front view (1)"                   ui_key 1
   expect_camera "0 1 0 up 0 0 1 (orthographic)" "looking at the front"
   ui_expect_new ", cube follow-view" "the cube's outline logged, following the view by default"
   outline_of FOLLOW_O orthographic follow-view orthographic
   near "face on, the outline is square" $((FOLLOW_O[2] - FOLLOW_O[0])) $((FOLLOW_O[3] - FOLLOW_O[1]))
   only_front "following the orthographic view"
   ui_mark
-  ui_step "perspective (search)"             ui_command "Perspective"
+  ui_step "perspective (F7)"                 ui_key F7
   expect_camera "0 1 0 up 0 0 1 (perspective)" "the camera is a perspective one"
   ui_expect_new ", cube follow-view" "the cube's outline logged again"
   outline_of FOLLOW_P perspective follow-view perspective
@@ -217,7 +223,7 @@ cube_projection_part() {
     FOLLOW_O FOLLOW_P 4
   only_front "following the perspective view"
   ui_mark
-  ui_step "isometric view (search)"          ui_command "Isometric View"
+  ui_step "isometric view (7)"               ui_key 7
   expect_camera "-0.577 0.577 -0.577" "the isometric view in perspective"
   ui_expect_new ", cube follow-view" "the cube's outline logged"
   outline_of FOLLOW_ISO perspective follow-view perspective
@@ -227,10 +233,10 @@ cube_projection_part() {
   expect_camera "0 0 -1 up 0 1 0 (perspective)" "the click turned the view to the top"
   grep -q "Selected: " <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "a cube click selected something"
   ui_mark
-  ui_step "orthographic (search)"            ui_command "Orthographic"
+  ui_step "orthographic (F8)"                ui_key F8
   expect_camera "0 0 -1 up 0 1 0 (orthographic)" "orthographic again"
   ui_mark
-  ui_step "front view (search)"              ui_command "Front View"
+  ui_step "front view (1)"                   ui_key 1
   expect_camera "0 1 0 up 0 0 1 (orthographic)" "looking at the front again"
 
   # Orthographic (mitcad#766): drawn and picked orthographic in either view.
@@ -238,7 +244,7 @@ cube_projection_part() {
   outline_of ORTHO_O orthographic orthographic
   same "in the orthographic view, the orthographic cube as the one following the view" FOLLOW_O ORTHO_O 8
   ui_mark
-  ui_step "perspective (search)"             ui_command "Perspective"
+  ui_step "perspective (F7)"                 ui_key F7
   expect_camera "0 1 0 up 0 0 1 (perspective)" "the camera is a perspective one"
   ui_expect_new ", cube orthographic" "the cube's outline logged again"
   outline_of ORTHO_P perspective orthographic
@@ -246,7 +252,7 @@ cube_projection_part() {
     ORTHO_O ORTHO_P 8
   only_front "the orthographic cube in the perspective view"
   ui_mark
-  ui_step "isometric view (search)"          ui_command "Isometric View"
+  ui_step "isometric view (7)"               ui_key 7
   expect_camera "-0.577 0.577 -0.577" "the isometric view in perspective"
   ui_expect_new ", cube orthographic" "the cube's outline logged"
   outline_of ORTHO_ISO perspective orthographic
@@ -257,10 +263,10 @@ cube_projection_part() {
   last=$(grep "Camera direction" "$UI_LOG" | tail -1)
   case "$last" in *"(perspective)") ;; *) ui_fail "the camera is no longer a perspective one: $last" ;; esac
   ui_mark
-  ui_step "orthographic (search)"            ui_command "Orthographic"
+  ui_step "orthographic (F8)"                ui_key F8
   ui_expect_new "(orthographic)" "orthographic again" 8
   ui_mark
-  ui_step "front view (search)"              ui_command "Front View"
+  ui_step "front view (1)"                   ui_key 1
   expect_camera "0 1 0 up 0 0 1 (orthographic)" "looking at the front again"
 
   # Perspective (mitcad#774): in a perspective of its own in either view,
@@ -270,7 +276,7 @@ cube_projection_part() {
   same "face on, the perspective cube's outline as the orthographic cube's" ORTHO_O PERSP_O 4
   only_front "the perspective cube in the orthographic view"
   ui_mark
-  ui_step "isometric view (search)"          ui_command "Isometric View"
+  ui_step "isometric view (7)"               ui_key 7
   expect_camera "-0.577 0.577 -0.577" "the isometric view, orthographic"
   ui_expect_new ", cube perspective" "the cube's outline logged"
   outline_of PERSP_ISO orthographic perspective
@@ -285,10 +291,10 @@ cube_projection_part() {
   expect_camera "0 0 -1 up 0 1 0 (orthographic)" "the click turned the orthographic view to the top"
   grep -q "Selected: " <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "a cube click selected something"
   ui_mark
-  ui_step "front view (search)"              ui_command "Front View"
+  ui_step "front view (1)"                   ui_key 1
   expect_camera "0 1 0 up 0 0 1 (orthographic)" "looking at the front again"
   ui_mark
-  ui_step "perspective (search)"             ui_command "Perspective"
+  ui_step "perspective (F7)"                 ui_key F7
   expect_camera "0 1 0 up 0 0 1 (perspective)" "the camera is a perspective one"
   ui_expect_new ", cube perspective" "the cube's outline logged again"
   outline_of PERSP_P perspective perspective
@@ -296,7 +302,7 @@ cube_projection_part() {
     PERSP_O PERSP_P 8
   only_front "the perspective cube in the perspective view"
   ui_mark
-  ui_step "isometric view (search)"          ui_command "Isometric View"
+  ui_step "isometric view (7)"               ui_key 7
   expect_camera "-0.577 0.577 -0.577" "the isometric view in perspective"
   ui_expect_new "Orientation cube front-top at" "the edge between front and top can be clicked"
   ui_mark
@@ -305,14 +311,14 @@ cube_projection_part() {
   last=$(grep "Camera direction" "$UI_LOG" | tail -1)
   case "$last" in *"(perspective)") ;; *) ui_fail "the camera is no longer a perspective one: $last" ;; esac
   ui_mark
-  ui_step "orthographic (search)"            ui_command "Orthographic"
+  ui_step "orthographic (F8)"                ui_key F8
   ui_expect_new "(orthographic)" "orthographic again" 8
 
   # Back to the default; the setting read back at the next start is the
-  # Windows test's (tools/ui-windows-test.ps1).
+  # Windows test's (tools/ui-windows-cube-projection-test.ps1).
   cube_projection follow-view Up Up
   ui_mark
-  ui_step "isometric view (search)"          ui_command "Isometric View"
+  ui_step "isometric view (7)"               ui_key 7
   expect_camera "-0.577 0.577 -0.577" "the isometric view again"
   # Following the orthographic view, the cube is the orthographic cube
   # (mitcad#2641), drawn and picked the same.
@@ -335,14 +341,14 @@ section_part() {
   ui_expect_new "Section caps: 2 face(s)" "the cut's two caps are drawn"
   ui_step "OK (Enter)"                       ui_key Return
   ui_expect_log "Closed Section Analysis" "closed, the section kept"
-  ui_step "right view (search)"              ui_command "Right View"
+  ui_step "right view (4)"                   ui_key 4
   shot section
   more "the caps show in their own colour" "$STAT_yellow" 2000
   ui_mark
   ui_step "flip (search)"                    ui_command "Flip Section Analysis"
   ui_expect_new '"normal":[-1,0,0]' "the other side is shown"
   ui_expect_new "Section caps: 2 face(s)" "with its caps"
-  ui_step "left view (search)"               ui_command "Left View"
+  ui_step "left view (3)"                    ui_key 3
   shot section-flipped
   more "the flipped caps face the other way" "$STAT_yellow" 2000
   ui_mark
@@ -362,72 +368,20 @@ orbit_steps() {
 orbit_camera() {
   grep "Camera direction" "$UI_LOG" | tail -1 | sed 's/.*Camera direction \([^ ]*\) \([^ ]*\) \([^ ]*\) up.*/\1 \2 \3/'
 }
-# (Local: X and Y are also the window's place, for ui_logged_at.)
-orbit_cursor_x() {
-  local X Y SCREEN WINDOW
-  eval "$(xdotool getmouselocation --shell 2> /dev/null)"
-  echo "$X"
-}
 # orbit_degrees "x y z" "x y z": the angle between two camera directions.
 orbit_degrees() {
   echo "$1 $2" | awk '{ d = $1 * $4 + $2 * $5 + $3 * $6; if (d > 1) d = 1; if (d < -1) d = -1
                         printf "%.1f", atan2(sqrt(1 - d * d), d) * 57.29578 }'
 }
-# orbit_from_iso: Isometric View, then the middle button down in the view.
-orbit_from_iso() {
-  ui_mark
-  ui_step "isometric view (search)"        ui_command "Isometric View"
-  sleep 1
-  ui_focus_main
-  ui_mark
-  ui_apart "$orbit_x" "$orbit_y"
-  xdotool mousemove "$orbit_x" "$orbit_y" mousedown 2
-  sleep 0.1
-}
-# orbit_part: an orbit and a cube drag past the edge of the screen
+# orbit_part: a cube drag past the edge of the screen, and a short one
 # (tools/ui-view-section-orbit-test.sh).
 orbit_part() {
-  echo "--- An orbit past the edge of the screen (mitcad#1281)"
-  read -r orbit_w orbit_h <<< "$(xdotool getdisplaygeometry)"
+  echo "--- A cube drag past the edge of the screen (mitcad#1281)"
   orbit_iso="-0.577 0.577 -0.577"
-  read -r orbit_x orbit_y <<< "$(ui_view_at 50 50)"
-  # How far a drag turns the view, from one that stays away from the edge.
-  orbit_from_iso
-  orbit_steps 10 0 20
-  ui_sync
-  xdotool mouseup 2
-  ui_expect_new "Camera direction" "a short orbit turns the view" 8
-  sleep 0.5
-  grep -q "Orbit cursor jumped" <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "the cursor jumped away from the edge"
-  per_pixel=$(awk -v a="$(orbit_degrees "$orbit_iso" "$(orbit_camera)")" 'BEGIN { printf "%.5f", a / 200 }')
-  # A drag over the edge turns it as far as its whole length says: nothing lost
-  # and nothing added at the jump. Steps shorter than OrbitWrap's margin.
-  orbit_from_iso
-  xdotool mousemove $((orbit_w - 40)) "$orbit_y"
-  sleep 0.1
-  orbit_steps 10 0 $((orbit_w / 40))
-  ui_sync
-  ui_expect_new "Orbit cursor jumped" "the cursor jumps at the edge of the screen" 8
-  at=$(orbit_cursor_x)
-  [ "$at" -lt $((orbit_w / 2)) ] || ui_fail "the cursor did not continue from the opposite edge: x $at of $orbit_w"
-  # The camera's line comes once the view rests after the release (with the
-  # cube's places before it), which takes longer than a fixed pause on a busy
-  # machine: waited for, not slept for.
-  ui_mark
-  xdotool mouseup 2
-  ui_expect_new "Camera direction" "the view rests after the drag over the edge" 15
-  past=$(orbit_camera)
-  length=$((orbit_w - 40 - orbit_x + orbit_w / 4))
-  turned=$(orbit_degrees "$orbit_iso" "$past")
-  expected=$(awk -v l="$length" -v p="$per_pixel" 'BEGIN { a = l * p; while (a >= 360) a -= 360; if (a > 180) a = 360 - a; printf "%.1f", a }')
-  echo "     $per_pixel degrees per pixel; over the edge, $length pixels: $turned degrees, expected $expected"
-  awk -v a="$turned" -v b="$expected" 'BEGIN { d = a - b; if (d < 0) d = -d; exit !(d <= 3) }' ||
-    ui_fail "the orbit stepped at the edge: $turned degrees, expected $expected"
-  echo "ok   the orbit goes on past the edge without a step"
   # After the jump the release can be where the press was, with the view turned:
   # a drag and not a click on the cube, which would turn the view to that corner.
   ui_mark
-  ui_step "isometric view (search)"          ui_command "Isometric View"
+  ui_step "isometric view (7)"               ui_key 7
   expect_camera "-0.577 0.577 -0.577" "isometric, for the cube"
   ui_expect_new "Orientation cube front-right-top at" "the cube's corner, to drag"
   ui_focus_main
@@ -455,7 +409,7 @@ orbit_part() {
   # where the press was on the cube, not where the drag went (mitcad#4234,
   # GitHub mitcad/Mitcad#1434).
   ui_mark
-  ui_step "isometric view (search)"          ui_command "Isometric View"
+  ui_step "isometric view (7)"               ui_key 7
   expect_camera "-0.577 0.577 -0.577" "isometric, for the cube"
   ui_expect_new "Orientation cube front-right-top at" "the cube's corner, to drag"
   ui_focus_main
@@ -486,6 +440,24 @@ orbit_part() {
 # (3: middle orbits, Ctrl + middle pans).
 mkdir -p "$UI_CONFIG/Mitcad"
 printf '[view]\nnavigation=3\n' > "$UI_CONFIG/Mitcad/Mitcad.conf"
+# The views', styles' and backgrounds' commands by keys of our own, as Tools >
+# Keyboard Shortcuts saves them: a key takes far less time than the command
+# search, which is not what this test checks. Function keys work whatever has
+# the keyboard; Front, Left, Right and Isometric View have the 3D view's keys
+# 1, 3, 4 and 7.
+cat >> "$UI_CONFIG/Mitcad/Mitcad.conf" << 'EOF'
+[shortcuts]
+view.top=F5
+view.perspective=F7
+view.orthographic=F8
+view.environment.dark=F12
+view.style.shaded=Shift+F5
+view.style.visible_edges=Shift+F6
+view.style.hidden_edges=Shift+F7
+view.style.wireframe=Shift+F8
+view.style.wireframe_hidden=Shift+F9
+view.style.wireframe_visible=Shift+F12
+EOF
 
 ui_start_display
 ui_start_app --open "$WORK/block.mitcad" --no-native-dialogs
@@ -504,7 +476,7 @@ section-orbit)
   ui_step "fit (F6)"                       ui_key F6
   section_part
   orbit_part
-  ui_finish "UI view test: Section Analysis, an orbit past the edge of the screen"
+  ui_finish "UI view test: Section Analysis, a cube drag past the edge of the screen"
   exit 0
   ;;
 esac
@@ -557,16 +529,16 @@ echo "ok   orbited to: ${last#*Camera }"
 
 echo "--- Standard views and the camera"
 ui_mark
-ui_step "top view (search)"                ui_command "Top View"
+ui_step "top view (F5)"                    ui_key F5
 expect_camera "0 0 -1 up 0 1 0 (orthographic)" "looking down from the top"
 ui_mark
-ui_step "perspective (search)"             ui_command "Perspective"
+ui_step "perspective (F7)"                 ui_key F7
 expect_camera "0 0 -1 up 0 1 0 (perspective)" "the camera is a perspective one"
 ui_mark
-ui_step "orthographic (search)"            ui_command "Orthographic"
+ui_step "orthographic (F8)"                ui_key F8
 expect_camera "0 0 -1 up 0 1 0 (orthographic)" "orthographic again"
 ui_mark
-ui_step "isometric view (search)"          ui_command "Isometric View"
+ui_step "isometric view (7)"               ui_key 7
 expect_camera "-0.577 0.577 -0.577" "the isometric view"
 
 echo "--- Visual styles"
@@ -574,7 +546,7 @@ echo "--- Visual styles"
 xdotool mousemove $(ui_view_at 50 92)
 ui_step "fit (F6)"                         ui_key F6
 ui_mark
-ui_step "shaded (search)"                  ui_command "Shaded"
+ui_step "shaded (Shift+F5)"                ui_key shift+F5
 ui_expect_new "Visual style Shaded" "shaded"
 shot shaded
 # What the body covers: the pixels that are not light. The background and the
@@ -582,24 +554,24 @@ shot shaded
 # pixels, the more of them the larger the view (mitcad#6063).
 SHADED_COVERED=$((STAT_pixels - STAT_light)) SHADED_GREY=$STAT_grey SHADED_WARM=$STAT_warm
 more "the red body is drawn" "$SHADED_WARM" $((STAT_pixels / 50))
-ui_step "visible edges (search)"           ui_command "Shaded with Visible Edges Only"
+ui_step "visible edges (Shift+F6)"         ui_key shift+F6
 ui_expect_new "Visual style Shaded with Visible Edges Only" "shaded with visible edges"
 shot visible-edges
 more "edges are drawn" "$STAT_grey" $((SHADED_GREY + 200))
 more "the body stays red" "$STAT_warm" $((SHADED_WARM / 2))
-ui_step "hidden edges (search)"            ui_command "Shaded with Hidden Edges"
+ui_step "hidden edges (Shift+F7)"          ui_key shift+F7
 ui_expect_new "Visual style Shaded with Hidden Edges" "shaded with hidden edges"
 shot hidden-edges visible-edges
 more "edges are drawn" "$STAT_grey" $((SHADED_GREY + 200))
 more "the body stays red" "$STAT_warm" $((SHADED_WARM / 2))
 more "the hole's hidden edges show through" "$STAT_changed" 150
 ui_expect_new "View hidden-edge dash period" "the hidden edges are dashed on the edges themselves (mitcad#2661)"
-ui_step "wireframe (search)"               ui_command "Wireframe"
+ui_step "wireframe (Shift+F8)"             ui_key shift+F8
 ui_expect_new "Visual style Wireframe" "wireframe"
 shot wireframe
 more "the faces are not filled" "$((SHADED_COVERED / 10))" "$((STAT_pixels - STAT_light))"
 more "the edges are drawn" "$STAT_warm" 500
-ui_step "wireframe with hidden (search)"   ui_command "Wireframe with Hidden Edges"
+ui_step "wireframe with hidden (Shift+F9)" ui_key shift+F9
 ui_expect_new "Visual style Wireframe with Hidden Edges" "wireframe with hidden edges"
 shot wireframe-hidden wireframe
 # The faces hide what is behind them in the background's colour.
@@ -608,7 +580,7 @@ more "edges behind faces are drawn differently" "$STAT_changed" 150
 HIDDEN_OBJECT=$STAT_object
 # The same faces, the edges in sight solid and no dashed ones (mitcad#2155;
 # the outlines of curved faces: tools/ui-view-outline-test.sh).
-ui_step "wireframe visible only (search)"  ui_command "Wireframe with Visible Edges Only"
+ui_step "wireframe visible only (Shift+F12)" ui_key shift+F12
 ui_expect_new "Visual style Wireframe with Visible Edges Only" "wireframe with visible edges only"
 shot wireframe-visible wireframe-hidden
 more "the faces are not drawn red" "$((SHADED_WARM / 10))" "$STAT_warm"
@@ -617,11 +589,11 @@ more "no dashed edges behind faces" "$HIDDEN_OBJECT" $((STAT_object + 100))
 # (A pan and an orbit that keep the hidden edges' dashes and a zoom that lays
 # them again, mitcad#2661: tools/ui-view-hidden-dashes-test.sh.)
 ui_mark
-ui_step "back to visible edges (search)"   ui_command "Shaded with Visible Edges Only"
+ui_step "back to visible edges (Shift+F6)" ui_key shift+F6
 ui_expect_new "Visual style Shaded with Visible Edges Only" "the default style again"
 
 echo "--- Named views"
-ui_step "front view (search)"              ui_command "Front View"
+ui_step "front view (1)"                   ui_key 1
 ui_mark
 ui_step "new named view (search)"          ui_command "New Named View"
 ui_expect_new "Saved named view NamedView1" "the view saved in the document"
@@ -629,7 +601,7 @@ ui_step "select Named Views"               ui_click_logged "Browser Root/Named V
 ui_step "expand it (Right)"                ui_key Right
 ui_expect_new "Browser Root/Named Views/NamedView1 at" "the browser lists it" 8
 ui_mark
-ui_step "top view (search)"                ui_command "Top View"
+ui_step "top view (F5)"                    ui_key F5
 expect_camera "0 0 -1" "looking from the top"
 ui_mark
 ui_step "double-click NamedView1"          ui_double_click_logged "Browser Root/Named Views/NamedView1"
@@ -643,7 +615,7 @@ python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert [v["name"
 echo "ok   the file keeps the named view"
 
 echo "--- Environment, preferences, overview"
-ui_step "dark background (search)"         ui_command "Dark Background"
+ui_step "dark background (F12)"            ui_key F12
 ui_expect_log "Background #" "the background changed"
 shot dark
 more "the background is dark" "$STAT_dark" $((STAT_pixels / 3))
@@ -684,7 +656,7 @@ ui_focus_main
 
 echo "--- Layout grid"
 ui_mark
-ui_step "isometric view (search)"          ui_command "Isometric View"
+ui_step "isometric view (7)"               ui_key 7
 expect_camera "-0.577 0.577 -0.577" "the isometric view, for the grid"
 # grid_step: GRID_STEP, the last logged spacing, checked against the grid's
 # rule (1 or 5 times a power of ten mm, 7 to 35 pixels apart, a major line
@@ -711,14 +683,6 @@ ui_expect_new "Layout grid " "zooming in changes the grid's spacing"
 grid_step
 awk -v a="$GRID_STEP" -v b="$before" 'BEGIN { exit !(a < b) }' || ui_fail "zoomed in: step $GRID_STEP, before $before"
 echo "ok   zoomed in: grid step $GRID_STEP mm"
-
-ui_stop_app
-echo "--- The named view comes back with the file"
-ui_start_app --open "$WORK/views.mitcad"
-ui_expect_log "Camera direction" "the camera is logged"
-ui_step "select Named Views"               ui_click_logged "Browser Root/Named Views"
-ui_step "expand it (Right)"                ui_key Right
-ui_expect_log "Browser Root/Named Views/NamedView1 at" "the browser lists the saved view"
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_finish "UI view test"

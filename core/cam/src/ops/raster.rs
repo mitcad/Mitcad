@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Heights;
 use super::path::Area;
-use super::surface::{Surface, SurfaceCutter};
+use super::surface::{Contact, Surface, SurfaceCutter};
 use super::zlevel::{TOLERANCE, check_slope, check_surface_op, polygon, simplified, travel};
 use crate::CamError;
 use crate::geom::{Contour, Region};
@@ -87,14 +87,21 @@ pub(super) struct Point {
     pub(super) keep: bool,
 }
 
+/// Whether the tool cuts at a place: the place, the tip's height there and
+/// what it rests on (none at the bottom).
+pub(super) type Within<'a> = &'a (dyn Fn([f64; 2], f64, Option<&Contact>) -> bool + Sync);
+
 /// The tool dropped along straight lines ([`super::round`] drops it along
 /// a spiral too).
+#[derive(Clone, Copy)]
 pub(super) struct Probe<'a> {
     pub(super) surface: &'a Surface,
     pub(super) cutter: SurfaceCutter,
     pub(super) lift: f64,
     pub(super) floor: f64,
     pub(super) max_slope: Option<f64>,
+    /// Only where it says so too ([`super::slope`]); everywhere when none.
+    pub(super) within: Option<Within<'a>>,
     pub(super) tolerance: f64,
     pub(super) spacing: f64,
 }
@@ -106,15 +113,17 @@ impl Probe<'_> {
 
     /// The tool dropped at `xy`, `u` along its pass.
     pub(super) fn dropped(&self, xy: [f64; 2], u: f64) -> Point {
-        let (z, slope) = match self.surface.drop_cutter(&self.cutter, xy) {
-            Some(c) if c.z + self.lift > self.floor => (c.z + self.lift, c.slope()),
-            _ => (self.floor, 0.0),
-        };
+        let contact = self
+            .surface
+            .drop_cutter(&self.cutter, xy)
+            .filter(|c| c.z + self.lift > self.floor);
+        let (z, slope) = contact.map_or((self.floor, 0.0), |c| (c.z + self.lift, c.slope()));
         Point {
             u,
             xy,
             z,
-            keep: self.max_slope.is_none_or(|m| slope <= m + 1e-9),
+            keep: self.max_slope.is_none_or(|m| slope <= m + 1e-9)
+                && self.within.is_none_or(|w| w(xy, z, contact.as_ref())),
         }
     }
 
@@ -281,7 +290,10 @@ impl<'a> Linker<'a> {
             }
             travel(&mut self.b, start.xy, self.heights.retract);
             let [x, y] = start.xy;
-            self.b.rapid([x, y, self.heights.approach()]);
+            // With a Feed Height under the place it is fed down all the way.
+            if self.heights.approach() > start.z {
+                self.b.rapid([x, y, self.heights.approach()]);
+            }
             self.b.line([x, y, start.z], self.cutting.plunge_feed);
         }
         for p in &run[1..] {
@@ -364,6 +376,7 @@ pub fn raster(op: &RasterOp, surface: &Surface, tool: &Tool) -> Result<Toolpath,
         lift: op.stock_to_leave,
         floor: op.bottom,
         max_slope: op.max_slope,
+        within: None,
         tolerance,
         spacing: (cutter.radius / 4.0).clamp(1e-3, 1.0),
     };
@@ -388,7 +401,7 @@ pub fn raster(op: &RasterOp, surface: &Surface, tool: &Tool) -> Result<Toolpath,
         }
     }
     linker.finish().ok_or_else(|| {
-        CamError::new("The raster finishing has nothing to cut within its boundary.")
+        CamError::nothing("The raster finishing has nothing to cut within its boundary.")
     })
 }
 

@@ -69,12 +69,12 @@ function Expect-Volume([string]$From, [double]$Expected, [string]$Description) {
 }
 # Move Type from Free Move, by wheel steps down the list (a step up is the
 # entry above): Translate 1, Rotate 3. A combo box moves one entry per
-# wheel message whatever its delta, so one message a step, 150 ms apart
-# (as Wheel-Choice in tools/ui-windows-build-test.ps1).
+# wheel message whatever its delta, so one message a step, each handled
+# before the next (as Wheel-Choice in tools/ui-windows-build-test.ps1).
 function Choose-Type([int]$Index) {
   for ($i = 0; $i -lt $Index; $i++) {
     Ui-WheelLogged 'Panel Move Face input type' -1
-    Start-Sleep -Milliseconds 150
+    Ui-Sync
   }
 }
 

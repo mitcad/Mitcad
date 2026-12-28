@@ -2,10 +2,10 @@
 // Blocks with a notch, pads or bosses, kept only where they meet a ball
 // centred on the block, shelled inside with no face removed (a closed void)
 // (mitcad#4445: the four Shell stress items of mitcad#4320 beside the plain
-// block of geometry.shell_block_in_ball).
+// block's).
 //
-// The ball takes the block's four vertical edges away entirely, as in
-// geometry.shell_block_in_ball: the geometry kernel's offset keeps the
+// The ball takes the block's four vertical edges away entirely, as it does
+// the plain block's (mitcad#4320): the geometry kernel's offset keeps the
 // body's topology and its wires crossed themselves. The shell's cavity takes
 // the faces on the ball away (the block with its notch, pads or bosses), and
 // keeps that body's cavity inside the ball shrunk by the wall. A step of the

@@ -3,7 +3,7 @@
 // What Isolate takes from the Browser (mitcad#4572, cloud report #1722):
 // the items a row's menu acts on, a selection set's members and the bodies
 // and placed components that isolating items shows. Plain Qt, read by
-// BrowserController's menus and by the unit test browser_set_menu_row.
+// BrowserController's menus.
 #include <QVector>
 
 #include "BrowserPanel.hpp"

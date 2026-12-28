@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: MIT
+# Pictures of the view Mount Component goes to while it asks for a mount
+# face (mitcad#7326), on build-mount-view-looks.json with the profile library
+# the runner makes: a plate, an angle bracket, a motor and a bearing housing,
+# none with a mount setup, each clicked in the Home view, fitted beside the
+# command's panel so that the Floating layout's panel covers none of them:
+#   before-<layout>.png   the design before the first click
+#   plate-, bracket-, motor-, housing-<layout>.png
+#                         the main window as it asks for the face
+# in the layout MITCAD_TEST_LAYOUT. Each is 45 degrees to its largest flat
+# face (the plate's top, the back of the bracket's wall, the front of the
+# motor's flange, the underside of the housing's foot) and fills 60 % of the
+# free view; Esc brings the camera back every time.
+# Run by tools/ui-build-mount-view-looks-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 900
+wait-idle
+command view.home
+wait-idle
+# Fitted while the panel is open: without it the row reaches under the panel's
+# place in the Floating layout, and the housing's click goes to the panel.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+command view.fit
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Command Mount Component cancelled' 30
+wait-idle
+capture-view-orientation way
+capture-view-target middle
+capture-view-height height
+screenshot '${MITCAD_TEST_WORK}/before-${MITCAD_TEST_LAYOUT}.png'
+
+# The plate: its top and underside alike, the top nearest to the Home view.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+click-view-point 120,120,5
+wait-log '^Mount Component: the view goes to O2 for its mount face$' 30
+wait-log '^Mount Component: the view for the mount face: 45[.]0 degrees to its face, [0-9.]+ % of the free view filled, 4 hole[(]s[)] on it, ' 30
+wait-idle
+expect-view-angle 0,0,1 45 5
+expect-view-fill 50 70
+screenshot '${MITCAD_TEST_WORK}/plate-${MITCAD_TEST_LAYOUT}.png'
+mark
+focus-main
+key Escape
+wait-log '^Command Mount Component cancelled' 30
+wait-log '^Mount Component: the view goes back to where it was$' 30
+wait-idle
+expect-view-orientation ${way} unchanged
+expect-view-pan ${middle} unchanged
+expect-view-zoom ${height} unchanged
+
+# The angle bracket: the back of its wall, seen from the other side.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+click-view-point 245,240,5
+wait-log '^Mount Component: the view goes to O3 for its mount face$' 30
+wait-log '^Mount Component: the view for the mount face: 45[.]0 degrees to its face, [0-9.]+ % of the free view filled, 2 hole[(]s[)] on it, ' 30
+wait-idle
+expect-view-angle -1,0,0 45 5
+expect-view-fill 50 70
+screenshot '${MITCAD_TEST_WORK}/bracket-${MITCAD_TEST_LAYOUT}.png'
+mark
+focus-main
+key Escape
+wait-log '^Command Mount Component cancelled' 30
+wait-log '^Mount Component: the view goes back to where it was$' 30
+wait-idle
+expect-view-orientation ${way} unchanged
+expect-view-pan ${middle} unchanged
+expect-view-zoom ${height} unchanged
+
+# The motor: the front of its flange, round the boss and the shaft.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+click-view-point 382,360,66
+wait-log '^Mount Component: the view goes to O4 for its mount face$' 30
+wait-log '^Mount Component: the view for the mount face: 45[.]0 degrees to its face, [0-9.]+ % of the free view filled, 4 hole[(]s[)] on it, ' 30
+wait-idle
+expect-view-angle 0,0,1 45 5
+expect-view-fill 50 70
+screenshot '${MITCAD_TEST_WORK}/motor-${MITCAD_TEST_LAYOUT}.png'
+mark
+focus-main
+key Escape
+wait-log '^Command Mount Component cancelled' 30
+wait-log '^Mount Component: the view goes back to where it was$' 30
+wait-idle
+expect-view-orientation ${way} unchanged
+expect-view-pan ${middle} unchanged
+expect-view-zoom ${height} unchanged
+
+# The bearing housing: the underside of its foot, seen from below.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+click-view-point 510,480,12
+wait-log '^Mount Component: the view goes to O5 for its mount face$' 30
+wait-log '^Mount Component: the view for the mount face: 45[.]0 degrees to its face, [0-9.]+ % of the free view filled, 2 hole[(]s[)] on it, ' 30
+wait-idle
+expect-view-angle 0,0,-1 45 5
+expect-view-fill 50 70
+screenshot '${MITCAD_TEST_WORK}/housing-${MITCAD_TEST_LAYOUT}.png'
+mark
+focus-main
+key Escape
+wait-log '^Command Mount Component cancelled' 30
+wait-log '^Mount Component: the view goes back to where it was$' 30
+wait-idle
+expect-view-orientation ${way} unchanged
+expect-view-pan ${middle} unchanged
+expect-view-zoom ${height} unchanged
+expect-never 'TestDriver: FAIL'

@@ -52,7 +52,6 @@ qt-choice input_surface 'Middle'
 wait-log '^Sheet Cut: Projected Onto = Middle' 30
 wait-log '^Preview Sheet Cut: ok' 60
 wait-idle 60
-screenshot '${MITCAD_TEST_WORK}/sheet-cut-projected-preview.png'
 mark
 button '^OK$'
 wait-log '^Added Sheet Cut as F7$' 60

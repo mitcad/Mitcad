@@ -38,6 +38,12 @@
 //!   slanted, in no flat face's plane or touching none there
 //!   (`rederive_words.rs`, mitcad#3117).
 //!
+//! A cut or a Split Body that leaves a body in pieces (mitcad#7363) gives
+//! every piece the sheet re-derived from the body's before it, as the piece
+//! that keeps the body's id: all the material outside the piece is what it
+//! lost. A piece whose sheet cannot be re-derived is no longer a sheet, with
+//! that reason, and the feature warns.
+//!
 //! An Extrude cut chooses the walls it leaves (mitcad#3088, its
 //! `sheet_walls`), as a Combine cut (mitcad#3176), a Hole and a Revolve
 //! cut do (mitcad#3377): `square` (the panel's default for a new cut) removes
@@ -204,8 +210,10 @@ pub(crate) fn adapt<K: Kernel>(
             BodyChange::Remove(_) => None,
         })
         .filter(|body| !output.sheets.contains_key(body))
-        .filter_map(|body| sheet_source(ctx, output, body).map(|source| (body, source)))
+        .filter_map(|body| sheet_source(ctx, def, output, body).map(|source| (body, source)))
         .collect();
+    // Why each body lost its sheet, as the warnings say it.
+    let mut said: Vec<(BodyUid, String)> = Vec::new();
     for (body, source) in bodies {
         let Some(shape) = output.changes.iter().find_map(|c| match c {
             BodyChange::Set(b, shape) if *b == body => Some(shape.clone()),
@@ -213,6 +221,8 @@ pub(crate) fn adapt<K: Kernel>(
         }) else {
             continue;
         };
+        // A further piece of a body the cut split (mitcad#7363).
+        let split = body != source && !output.machined.iter().any(|m| m.pieces.contains(&body));
         let warnings = ctx.warnings.len();
         let result = adapted(ctx, source, &shape, walls);
         ctx.warnings.truncate(warnings);
@@ -247,12 +257,22 @@ pub(crate) fn adapt<K: Kernel>(
                 } else {
                     reason
                 };
-                let legacy_warning = legacy_cut.then(|| {
+                let legacy_warning = (legacy_cut && !split).then(|| {
                     format!("the body is no longer sheet metal and has no Flat Pattern: {reason}")
                 });
                 // A cut that chose its walls (mitcad#3088) says in its
                 // preview why the body is no longer sheet metal.
                 match walls {
+                    // A piece says so once for the reason its body gave.
+                    _ if split => {
+                        if !said.contains(&(source, reason.clone())) {
+                            ctx.warn(format!(
+                                "a piece of the split body is no longer sheet metal: {reason}; \
+                                 later sheet metal features do not take that piece, so to keep \
+                                 every piece sheet metal, use Sheet Cut instead"
+                            ));
+                        }
+                    }
                     Some(SheetWalls::Square) => ctx.warn(format!(
                         "its walls cannot be made square to the sheet, so the body is no longer \
                          sheet metal: {reason}"
@@ -262,12 +282,16 @@ pub(crate) fn adapt<K: Kernel>(
                     )),
                     None => {}
                 }
+                if split || walls.is_some() || legacy_cut {
+                    said.push((source, reason.clone()));
+                }
                 if scoped_square {
                     note_walls(ctx, source, NOT_SQUARED_ROW);
                 }
                 let change = if body != source {
-                    // A machined piece (mitcad#3176) is no sheet, with the
-                    // reason, as a copy is.
+                    // A machined piece (mitcad#3176) or a split's further
+                    // piece (mitcad#7363) is no sheet, with the reason, as a
+                    // copy is.
                     match ctx.env.sheets.get(&source) {
                         Some(state) => SheetChange::Set(super::invalid_copy(
                             &state.value,
@@ -327,17 +351,22 @@ fn valid_sheet<K: Kernel>(ctx: &EvalContext<'_, K>, body: BodyUid) -> bool {
 /// The body whose valid sheet the body `body` the feature set continues:
 /// `body` itself, or for a piece an assembly cut machined at an occurrence
 /// (mitcad#2131) the body it cut there (mitcad#3176), the definition's or
-/// the one earlier piece it cut again. None: no valid sheet to continue (a
-/// split's further piece, several earlier pieces cut at once).
+/// the one earlier piece it cut again, and for a further piece of a body the
+/// feature split (mitcad#7363) that body. None: no valid sheet to continue
+/// (several earlier pieces cut at once, a copy).
 fn sheet_source<K: Kernel>(
     ctx: &EvalContext<'_, K>,
+    def: &crate::features::FeatureDef,
     output: &FeatureOutput<K::Shape>,
     body: BodyUid,
 ) -> Option<BodyUid> {
     if ctx.env.sheets.contains_key(&body) {
         return valid_sheet(ctx, body).then_some(body);
     }
-    let change = output.machined.iter().find(|m| m.pieces.contains(&body))?;
+    let Some(change) = output.machined.iter().find(|m| m.pieces.contains(&body)) else {
+        return split_from(ctx, body)
+            .filter(|source| splits_bodies(def) && valid_sheet(ctx, *source));
+    };
     let earlier = ctx
         .env
         .machined
@@ -363,6 +392,29 @@ fn sheet_source<K: Kernel>(
         }
     };
     valid_sheet(ctx, source).then_some(source)
+}
+
+/// Whether every new body of the feature `def` that was made from another
+/// one is a piece of it, where it lay (mitcad#7363): a cut's and a Split
+/// Body's. (A pattern's or mirror's is a copy elsewhere.)
+fn splits_bodies(def: &crate::features::FeatureDef) -> bool {
+    cuts_material(def) || matches!(def, crate::features::FeatureDef::SplitBody(_))
+}
+
+/// The body there was before the feature that its new body `body` is a
+/// piece of (mitcad#7363): a cut that splits a body more than once makes
+/// pieces of its own pieces. None for a body that is no piece.
+pub(super) fn split_from<K: Kernel>(ctx: &EvalContext<'_, K>, body: BodyUid) -> Option<BodyUid> {
+    let made_from = &ctx.pieces.made_from;
+    let mut source = *made_from.get(&body)?;
+    // (Each step is an entry of its own.)
+    for _ in 0..made_from.len() {
+        match made_from.get(&source) {
+            Some(earlier) => source = *earlier,
+            None => break,
+        }
+    }
+    Some(source)
 }
 
 /// A cut across components with square walls (mitcad#3176): the rows of
@@ -422,6 +474,18 @@ fn joins_material<K: Kernel>(ctx: &EvalContext<'_, K>) -> bool {
                 if e.operation == crate::features::Operation::Join
         )
     })
+}
+
+/// Whether the feature is an Extrude or a Revolve that joins material: a
+/// solid of its own that it leaves beside the bodies is none of theirs.
+pub(super) fn joins_profile<K: Kernel>(ctx: &EvalContext<'_, K>) -> bool {
+    use crate::features::{FeatureDef, Operation};
+    ctx.feature_entry(ctx.uid)
+        .is_ok_and(|entry| match &entry.def {
+            FeatureDef::Extrude(e) => e.operation == Operation::Join,
+            FeatureDef::Revolve(r) => r.operation == Operation::Join,
+            _ => false,
+        })
 }
 
 /// Whether the feature is a base feature that replaces bodies: a history

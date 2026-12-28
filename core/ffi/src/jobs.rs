@@ -9,7 +9,7 @@
 //! features once it is cancelled, and the geometry's long operations stop
 //! inside the feature being evaluated (P7e, `kernel/cancel.rs`). A
 //! cancelled command, undo, redo, preview or `update_links` fails with "the
-//! computation was cancelled" and changes nothing
+//! computation was canceled" and changes nothing
 //! (`core/model-api/src/reference/core.md`, "Progress and cancellation"); a
 //! cancelled `import_f3d` stops early and keeps what it imported (T1e).
 

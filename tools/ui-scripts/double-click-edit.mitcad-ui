@@ -26,6 +26,9 @@
 #      face, and on the sweep a submenu Edit Sketch with both names.
 # Run by tools/ui-double-click-edit-test.sh (Linux) and
 # tools/ui-windows-double-click-edit-test.ps1 (Windows).
+# The pauses of 800 ms keep a click apart from the click before it, so that
+# the two are no double-click (Windows takes them as one within 500 ms), or
+# give an edit that must not open the time to open.
 expect-ever 'View area'
 wait-idle
 command view.fit
@@ -121,7 +124,6 @@ expect-no-log '^Editing |^Command .* started|^Double-click on an item of '
 
 # 7. Shift+double-click on the sweep: its two sketches by name; Sketch3
 # chosen opens it.
-sleep 800
 idle-pick-places
 mark
 dblclick-pick 'face F7[.]b0/F7:' shift

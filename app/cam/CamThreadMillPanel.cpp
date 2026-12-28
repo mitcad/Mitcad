@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 #include "CamThreadMillPanel.hpp"
 
+#include "CamMessages.hpp"
 #include "commands/CommandSupport.hpp"
+#include "framework/UserText.hpp"
 
 #include <cmath>
 #include <exception>
+#include <limits>
 #include <utility>
 
 #include <QCoreApplication>
@@ -19,8 +22,8 @@ using Choices = QVector<QPair<QString, QString>>;
 
 QString tr(const char* text) { return QCoreApplication::translate("mitcad::cam", text); }
 
-// Where the thread comes from: the picked holes' own, typed, or a standard's
-// name.
+// Where the thread comes from: the picks' own in the design, typed, or a
+// standard's name.
 const QString kOwn = QStringLiteral("own");
 const QString kTyped = QStringLiteral("typed");
 const QString kAuto = QStringLiteral("auto");
@@ -69,7 +72,7 @@ Choices sizes(const CommandState& state) {
   return choices;
 }
 
-// Under Thread: which thread the holes have, as it is cut.
+// Under Thread: which thread the picks have, as it is cut.
 QString threadNote(const QJsonObject& name, const QJsonObject& crest, const CommandContext& context) {
   if (name.isEmpty()) {
     return {};
@@ -93,9 +96,37 @@ int whole(const CommandState& state, const char* id) {
   return static_cast<int>(std::lround(state.value(QLatin1String(id))));
 }
 
+// The picks' own thread in place of what the panel has.
+void takeModelThread(CommandState& state) {
+  state.setChoice(QStringLiteral("thread_standard"), kOwn);
+  state.setChoice(QStringLiteral("thread_size"), QString());
+  state.setChoice(QStringLiteral("thread_hand"), kAuto);
+  for (const char* id : {"thread_diameter", "thread_pitch", "thread_starts", "thread_depth"}) {
+    state.setText(QLatin1String(id), QString());
+    state.setExpression(QLatin1String(id), QString());
+    state.setValue(QLatin1String(id), std::numeric_limits<double>::quiet_NaN());
+  }
+  qInfo().noquote() << QStringLiteral("CAM Thread Milling takes the model's thread");
+}
+
 } // namespace
 
-void appendThreadRows(QVector<InputDef>& inputs, const ThreadAuto& worked) {
+InputNote threadDiffersNote(const QJsonObject& notice, const QString& unit) {
+  InputNote note;
+  const QString message = notice.value(QStringLiteral("message")).toString();
+  if (message.isEmpty()) {
+    return note;
+  }
+  note.notice = camMessage(userText(message), unit);
+  note.noticeLevel = NoticeLevel::Warning;
+  if (notice.contains(QStringLiteral("changes"))) {
+    note.actions << tr("Use the Model's Thread");
+  }
+  return note;
+}
+
+void appendThreadRows(QVector<InputDef>& inputs, const ThreadAuto& worked, const ThreadNotice& differs,
+                      const std::function<QString()>& unit) {
   InputDef from = choiceInput(QStringLiteral("thread_standard"), tr("Thread"), {}, kOwn)
                       .withChoices(standards)
                       .withOnChange([](CommandState& state, const CommandContext&) {
@@ -103,8 +134,8 @@ void appendThreadRows(QVector<InputDef>& inputs, const ThreadAuto& worked) {
                         state.setChoice(QStringLiteral("thread_size"),
                                         choices.isEmpty() ? QString() : choices.first().first);
                       })
-                      .withTooltip(tr("The thread a Hole feature gives the picked holes, a standard's size, or a "
-                                      "diameter and pitch"))
+                      .withTooltip(tr("The thread the design has on the picked holes or bosses, a standard's size, or "
+                                      "a diameter and pitch"))
                       .withRowNote([worked](const CommandState& state, const CommandContext& context) {
                         return threadNote(worked("thread_name", state, context), worked("thread_crest", state, context),
                                           context);
@@ -125,6 +156,15 @@ void appendThreadRows(QVector<InputDef>& inputs, const ThreadAuto& worked) {
                     .withAuto([](const CommandState&, const CommandContext&) { return QStringLiteral("1"); })
                     .withVisible(typed)
                     .withTooltip(tr("How many threads run beside each other")));
+  // Another thread than the model's (mitcad#7221): the user's stays until
+  // the button is clicked.
+  InputDef other = noteInput(
+                       QStringLiteral("thread_differs"),
+                       [differs, unit](const CommandState& state) { return threadDiffersNote(differs(state), unit()); },
+                       nullptr)
+                       .withNoteEdit([](int, CommandState& state, const CommandContext&) { takeModelThread(state); });
+  other.autoFromModel = true; // drawn again with what the model says
+  inputs.append(other);
   inputs.append(choiceInput(QStringLiteral("thread_side"), tr("Side"),
                             {{QStringLiteral("auto"), QStringLiteral("Auto")},
                              {QStringLiteral("inside"), QStringLiteral("Inside")},
@@ -136,13 +176,13 @@ void appendThreadRows(QVector<InputDef>& inputs, const ThreadAuto& worked) {
                              {QStringLiteral("right"), QStringLiteral("Right")},
                              {QStringLiteral("left"), QStringLiteral("Left")}},
                             kAuto)
-                    .withTooltip(tr("Which way the thread winds; Auto: the hole's own, else right")));
+                    .withTooltip(tr("Which way the thread winds; Auto: the design's own, else right")));
 }
 
 void appendThreadDepthRows(QVector<InputDef>& inputs, const ThreadAuto& worked) {
   inputs.append(valueInput(QStringLiteral("thread_tip_radius"), tr("Insert Tip Radius"), ValueKind::Length, QString())
                     .withAuto([](const CommandState&, const CommandContext&) { return tr("The tool's"); })
-                    .withTooltip(tr("The tip radius of a cutter for many pitches (partial profile), which goes deeper; "
+                    .withTooltip(tr("The tip radius of a partial-profile cutter for many pitches, which goes deeper; "
                                     "empty: the tool's")));
   inputs.append(valueInput(QStringLiteral("thread_depth"), tr("Thread Depth"), ValueKind::Length, QString())
                     .withAutoFromModel([worked](const CommandState& state, const CommandContext& context) {

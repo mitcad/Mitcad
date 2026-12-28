@@ -2,15 +2,18 @@
 //! The design's sketch blocks (mitcad#2110, `mitcad_model::sketch::block`):
 //! Create Block, Insert Block, Explode Block, Edit Block and the blocks'
 //! names, each one undo step. An edited block makes every instance follow,
-//! in every sketch and in the blocks that hold it.
+//! in every sketch and in the blocks that hold it. How the blocks another
+//! design's sketches bring become this design's is the model's
+//! ([`DocState::bring_blocks`], mitcad#6935), as a copied component brings
+//! them too.
 
 #[allow(unused_imports)]
 use crate::ops::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::{DocState, Document, FeatureEntry, ModelError, invalid};
-use crate::features::{FeatureDef, SketchDef, SketchPlane, ValueInput};
+use crate::features::{FeatureDef, SketchDef, SketchOutput, SketchPlane, ValueInput};
 use crate::ids::FeatureUid;
 use crate::kernel::Kernel;
 use crate::sketch::ConstraintUid;
@@ -33,14 +36,16 @@ pub struct BlockEdit {
     pub warnings: Vec<String>,
 }
 
+/// The design's sketches as their last evaluation drew them, which
+/// `edit_sketch_in` starts from: the state alone has what the last edits
+/// stored, where a parameter or a projection's source changed since then is
+/// not followed (mitcad#6905).
+pub(crate) struct DrawnSketches(BTreeMap<FeatureUid, Arc<SketchOutput>>);
+
 /// The document's methods of this file, an extension trait: the commands live above the model.
 pub trait SketchBlocksStateCommands {
     /// A block by its name or its number.
     fn block_id(&self, block: &str) -> Result<u32, ModelError>;
-
-    /// How many instances of block `id` there are, in sketches and in
-    /// other blocks.
-    fn block_instance_count(&self, id: u32) -> usize;
 
     /// The sketch that has a block open for an edit, and that instance.
     fn open_block_edit(&self) -> Option<(FeatureUid, ConstraintUid, u32)>;
@@ -56,25 +61,6 @@ impl SketchBlocksStateCommands for DocState {
             .ok()
             .filter(|n| self.sketch_blocks.iter().any(|b| b.id == *n))
             .ok_or_else(|| invalid(format!("there is no block {block}")))
-    }
-
-    fn block_instance_count(&self, id: u32) -> usize {
-        let in_sketches: usize = self
-            .features
-            .iter()
-            .filter_map(|f| match &f.def {
-                FeatureDef::Sketch(def) => {
-                    Some(def.blocks.iter().filter(|b| b.block == id).count())
-                }
-                _ => None,
-            })
-            .sum();
-        let in_blocks: usize = self
-            .sketch_blocks
-            .iter()
-            .map(|b| b.instances.iter().filter(|i| i.block == id).count())
-            .sum();
-        in_sketches + in_blocks
     }
 
     fn open_block_edit(&self) -> Option<(FeatureUid, ConstraintUid, u32)> {
@@ -99,8 +85,13 @@ pub(crate) trait SketchBlocksStateOps {
     fn check_block_name(&self, name: &str, except: Option<u32>) -> Result<String, ModelError>;
 
     /// A sketch edit inside a document edit, recorded as a step of `kind`.
+    /// It starts from the sketch as `drawn` has it
+    /// ([`SketchBlocksOps::drawn_sketches`]), as `Document::edit_sketch`
+    /// starts from the evaluated one; a further edit of the same sketch starts
+    /// from what this one made.
     fn edit_sketch_in<T>(
         &mut self,
+        drawn: &mut DrawnSketches,
         sketch: FeatureUid,
         kind: Option<&str>,
         edit: impl FnOnce(&mut SketchEdit<'_>) -> Result<T, String>,
@@ -109,7 +100,11 @@ pub(crate) trait SketchBlocksStateOps {
     /// Every instance of block `changed` made again from it: in the blocks
     /// that hold it (and so on outward), then in the sketches. Returns how
     /// many constraints of sketches lost their geometry.
-    fn follow_block(&mut self, changed: u32) -> Result<usize, ModelError>;
+    fn follow_block(
+        &mut self,
+        drawn: &mut DrawnSketches,
+        changed: u32,
+    ) -> Result<usize, ModelError>;
 }
 
 impl SketchBlocksStateOps for DocState {
@@ -144,6 +139,7 @@ impl SketchBlocksStateOps for DocState {
 
     fn edit_sketch_in<T>(
         &mut self,
+        drawn: &mut DrawnSketches,
         sketch: FeatureUid,
         kind: Option<&str>,
         edit: impl FnOnce(&mut SketchEdit<'_>) -> Result<T, String>,
@@ -156,10 +152,14 @@ impl SketchBlocksStateOps for DocState {
         let FeatureDef::Sketch(def) = &entry.def else {
             return Err(invalid(format!("{} is not a sketch", entry.name)));
         };
-        let before = crate::sketch::steps::Items::of(def);
+        let output = drawn.0.get(&sketch);
+        let def = output.map_or_else(|| def.clone(), |output| output.drawn(def));
+        let before = crate::sketch::steps::Items::of(&def);
         let (value, def, report) = {
-            let mut editor =
-                SketchEdit::new(def.clone(), &mut self.parameters, sketch, &entry.name);
+            let mut editor = SketchEdit::new(def, &mut self.parameters, sketch, &entry.name);
+            if let Some(output) = output {
+                editor.set_offset_point_aliases(output.offset_point_aliases.clone());
+            }
             let value = edit(&mut editor).map_err(invalid)?;
             let (mut def, mut report) = editor.finish().map_err(invalid)?;
             report.step = crate::sketch::steps::record(&mut def, &before, kind, &[]);
@@ -173,10 +173,15 @@ impl SketchBlocksStateOps for DocState {
             .map_err(ModelError::Invalid)?;
         self.features[position] = Arc::new(edited);
         self.release_params(sketch);
+        drawn.0.remove(&sketch);
         Ok((value, report))
     }
 
-    fn follow_block(&mut self, changed: u32) -> Result<usize, ModelError> {
+    fn follow_block(
+        &mut self,
+        drawn: &mut DrawnSketches,
+        changed: u32,
+    ) -> Result<usize, ModelError> {
         let mut todo = vec![changed];
         let mut done: BTreeSet<u32> = BTreeSet::new();
         while let Some(b) = todo.pop() {
@@ -208,7 +213,7 @@ impl SketchBlocksStateOps for DocState {
             .collect();
         let mut lost = 0;
         for sketch in sketches {
-            let (n, _) = self.edit_sketch_in(sketch, None, |edit| {
+            let (n, _) = self.edit_sketch_in(drawn, sketch, None, |edit| {
                 let mut n = 0;
                 for b in &blocks {
                     n += edit.sync_block(b)?;
@@ -248,8 +253,15 @@ pub trait SketchBlocksCommands<K: Kernel> {
         angle: f64,
     ) -> Result<BlockEdit, ModelError>;
 
+    /// Blocks of another design as this one's, not added yet: their numbers
+    /// here and the blocks to add ([`Self::add_pasted_sketch_blocks`]).
+    fn bring_sketch_blocks(
+        &self,
+        brought: &[SketchBlock],
+    ) -> (BTreeMap<u32, u32>, Vec<SketchBlock>);
+
     /// Blocks a paste from another design brings (numbered for this
-    /// design, `mitcad_model_api`'s paste resolves them), one undo step.
+    /// design, [`Self::bring_sketch_blocks`]), one undo step.
     fn add_pasted_sketch_blocks(&mut self, blocks: Vec<SketchBlock>) -> Result<(), ModelError>;
 
     fn rename_sketch_block(&mut self, block: &str, new_name: &str) -> Result<(), ModelError>;
@@ -317,20 +329,21 @@ impl<K: Kernel> SketchBlocksCommands<K> for Document<K> {
         base: P2,
         angle: f64,
     ) -> Result<BlockEdit, ModelError> {
+        let mut drawn = self.drawn_sketches();
         self.apply(|state| {
             let name = match name {
                 Some(name) => state.check_block_name(name, None)?,
                 None => state.free_block_name(),
             };
-            let id = state.sketch_blocks.iter().map(|b| b.id).max().unwrap_or(0) + 1;
+            let id = state.next_block_number();
             // The sketch's constraints that place the selection stay when
             // the sketch still solves with them.
             let made = state
-                .edit_sketch_in(sketch, Some("create_block"), |edit| {
+                .edit_sketch_in(&mut drawn, sketch, Some("create_block"), |edit| {
                     edit.make_block(id, &name, items, base, angle, true)
                 })
                 .or_else(|_| {
-                    state.edit_sketch_in(sketch, Some("create_block"), |edit| {
+                    state.edit_sketch_in(&mut drawn, sketch, Some("create_block"), |edit| {
                         edit.make_block(id, &name, items, base, angle, false)
                     })
                 });
@@ -347,6 +360,13 @@ impl<K: Kernel> SketchBlocksCommands<K> for Document<K> {
                 },
             ))
         })
+    }
+
+    fn bring_sketch_blocks(
+        &self,
+        brought: &[SketchBlock],
+    ) -> (BTreeMap<u32, u32>, Vec<SketchBlock>) {
+        self.state.bring_blocks(brought)
     }
 
     fn add_pasted_sketch_blocks(&mut self, blocks: Vec<SketchBlock>) -> Result<(), ModelError> {
@@ -419,10 +439,11 @@ impl<K: Kernel> SketchBlocksCommands<K> for Document<K> {
                 "a block cannot hold an instance of itself, nor of a block that holds it",
             ));
         }
+        let mut drawn = self.drawn_sketches();
         self.apply(|state| {
             let definition = state.block(id)?.clone();
             let (instance, report) =
-                state.edit_sketch_in(sketch, Some("insert_block"), |edit| {
+                state.edit_sketch_in(&mut drawn, sketch, Some("insert_block"), |edit| {
                     edit.insert_block(&definition, at, angle)
                 })?;
             Ok((
@@ -444,9 +465,10 @@ impl<K: Kernel> SketchBlocksCommands<K> for Document<K> {
         instance: ConstraintUid,
     ) -> Result<BlockEdit, ModelError> {
         let block = self.instance_block(sketch, instance)?;
+        let mut drawn = self.drawn_sketches();
         self.apply(|state| {
             let (left_out, report) =
-                state.edit_sketch_in(sketch, Some("explode_block"), |edit| {
+                state.edit_sketch_in(&mut drawn, sketch, Some("explode_block"), |edit| {
                     edit.explode_block(instance, &block)
                 })?;
             let mut warnings = Vec::new();
@@ -494,6 +516,7 @@ impl<K: Kernel> SketchBlocksCommands<K> for Document<K> {
             return Err(invalid("the instance is not of this block"));
         }
         let component = self.state.assembly.active;
+        let mut drawn = self.drawn_sketches();
         self.apply(|state| {
             let (sketch, instance, temporary) = match at {
                 Some((sketch, instance)) => (sketch, instance, false),
@@ -510,13 +533,14 @@ impl<K: Kernel> SketchBlocksCommands<K> for Document<K> {
                         .expect("a free name");
                     let def = FeatureDef::Sketch(SketchDef::<ValueInput>::new(SketchPlane::Xy));
                     let added = state.add_feature_in(&def, Some(&name), component)?;
-                    let (instance, _) = state.edit_sketch_in(added.uid, None, |edit| {
-                        edit.insert_block(&definition, [0.0, 0.0], 0.0)
-                    })?;
+                    let (instance, _) =
+                        state.edit_sketch_in(&mut drawn, added.uid, None, |edit| {
+                            edit.insert_block(&definition, [0.0, 0.0], 0.0)
+                        })?;
                     (added.uid, instance, true)
                 }
             };
-            let (left_out, report) = state.edit_sketch_in(sketch, None, |edit| {
+            let (left_out, report) = state.edit_sketch_in(&mut drawn, sketch, None, |edit| {
                 edit.open_block(instance, &definition, temporary)
             })?;
             let mut warnings = Vec::new();
@@ -554,6 +578,7 @@ impl<K: Kernel> SketchBlocksCommands<K> for Document<K> {
             .open_block_edit()
             .ok_or_else(|| invalid("no block is being edited"))?;
         let definition = self.state.block(id)?.clone();
+        let mut drawn = self.drawn_sketches();
         self.apply(|state| {
             let temporary = match state.entry(sketch).map(|e| &e.def) {
                 Some(FeatureDef::Sketch(def)) => def
@@ -567,13 +592,13 @@ impl<K: Kernel> SketchBlocksCommands<K> for Document<K> {
             let mut warnings = Vec::new();
             let report = if cancel {
                 state
-                    .edit_sketch_in(sketch, None, |edit| {
+                    .edit_sketch_in(&mut drawn, sketch, None, |edit| {
                         edit.cancel_block(instance, &definition)
                     })?
                     .1
             } else {
                 let (closed, report) =
-                    state.edit_sketch_in(sketch, Some("edit_block"), |edit| {
+                    state.edit_sketch_in(&mut drawn, sketch, Some("edit_block"), |edit| {
                         edit.close_block(instance)
                     })?;
                 // Not a block holding itself.
@@ -588,7 +613,7 @@ impl<K: Kernel> SketchBlocksCommands<K> for Document<K> {
                     ));
                 }
                 state.sketch_blocks = blocks;
-                let lost = state.follow_block(id)?;
+                let lost = state.follow_block(&mut drawn, id)?;
                 let plural_count = lost;
                 if lost == 1 {
                     warnings.push(
@@ -621,6 +646,10 @@ impl<K: Kernel> SketchBlocksCommands<K> for Document<K> {
 
 /// This crate's own part of the methods above.
 pub(crate) trait SketchBlocksOps<K: Kernel> {
+    /// Every sketch as it was last evaluated, for the sketch edits inside
+    /// one document edit.
+    fn drawn_sketches(&self) -> DrawnSketches;
+
     /// The instance `instance` of a sketch, with its block.
     fn instance_block(
         &self,
@@ -630,6 +659,16 @@ pub(crate) trait SketchBlocksOps<K: Kernel> {
 }
 
 impl<K: Kernel> SketchBlocksOps<K> for Document<K> {
+    fn drawn_sketches(&self) -> DrawnSketches {
+        DrawnSketches(
+            self.result
+                .sketches
+                .iter()
+                .map(|(uid, output)| (*uid, output.value.clone()))
+                .collect(),
+        )
+    }
+
     fn instance_block(
         &self,
         sketch: FeatureUid,

@@ -60,5 +60,7 @@ copies() {
 }
 
 copies "Floating" --chrome=floating
-copies "Docked" --chrome=docked
+if ui_layout_part docked; then
+  copies "Docked" --chrome=docked
+fi
 ui_finish 'UI Instanced copies'

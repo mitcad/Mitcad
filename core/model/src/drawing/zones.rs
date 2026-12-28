@@ -14,6 +14,10 @@
 //! - **ASME Y14.1** for the ANSI sizes: equal fields, as many as its table
 //!   of flat sizes gives for each edge; letters from the bottom up and
 //!   numbers from the right, so that the title block is in A1.
+//!
+//! The one rule for every zone MitCad names: a sheet whose frame has no
+//! marks names its places by the same fields over the whole sheet
+//! ([`ZoneGrid::of_sheet`], mitcad#7074).
 
 use super::template_def::SheetTemplate;
 use super::{P2, SheetSize};
@@ -135,6 +139,18 @@ impl ZoneGrid {
         if min[0] >= max[0] || min[1] >= max[1] {
             return None;
         }
+        Some(Self::within(size, width, height, min, max))
+    }
+
+    /// The zones of a whole sheet of this size lying `width` x `height`,
+    /// whatever its margins: for a sheet that marks none (mitcad#7074).
+    pub fn of_sheet(size: SheetSize, width: f64, height: f64) -> Self {
+        Self::within(size, width, height, [0.0; 2], [width, height])
+    }
+
+    /// The fields of a sheet by its size's rule, those inside the box from
+    /// `min` to `max`.
+    fn within(size: SheetSize, width: f64, height: f64, min: P2, max: P2) -> Self {
         let asme = asme_fields(size);
         let (across, up) = match asme {
             Some((long, short)) => {
@@ -147,27 +163,27 @@ impl ZoneGrid {
             }
             None => (iso_cuts(width), iso_cuts(height)),
         };
-        Some(Self {
+        Self {
             columns: fields(&across, min[0], max[0], asme.is_some(), |i| {
                 (i + 1).to_string()
             }),
             rows: fields(&up, min[1], max[1], asme.is_none(), letters),
             all_sides: size != SheetSize::A4,
-        })
+        }
     }
 
     /// The zone a place on the sheet is in, `A2`; the nearest one for a
-    /// place outside the frame.
+    /// place outside the frame, the one below or on the right for a place
+    /// where two meet.
     pub fn zone(&self, at: P2) -> String {
-        let name = |fields: &[ZoneField], v: f64| {
-            fields
-                .iter()
-                .find(|f| v < f.to)
-                .or(fields.last())
-                .map_or("", |f| f.name.as_str())
-                .to_owned()
-        };
-        format!("{}{}", name(&self.rows, at[1]), name(&self.columns, at[0]))
+        let row = self.rows.iter().find(|f| at[1] <= f.to);
+        let column = self.columns.iter().find(|f| at[0] < f.to);
+        let name = |field: Option<&ZoneField>| field.map_or("", |f| f.name.as_str()).to_owned();
+        format!(
+            "{}{}",
+            name(row.or(self.rows.last())),
+            name(column.or(self.columns.last()))
+        )
     }
 }
 
@@ -266,6 +282,39 @@ mod tests {
         let g = grid(SheetSize::AnsiD, Orientation::Landscape, ANSI);
         assert_eq!(g.zone([840.0, 20.0]), "A1");
         assert_eq!(g.zone([20.0, 540.0]), "D8");
+    }
+
+    #[test]
+    fn a_sheet_without_marks_has_the_same_fields_over_the_whole_sheet() {
+        let a3 = ZoneGrid::of_sheet(SheetSize::A3, 420.0, 297.0);
+        assert_eq!((a3.columns[0].from, a3.columns[7].to), (0.0, 420.0));
+        assert_eq!(a3.zone([100.0, 200.0]), "B2");
+        assert_eq!(a3.zone([0.0, 297.0]), "A1");
+        assert_eq!(a3.zone([420.0, 0.0]), "F8");
+        assert_eq!(a3.zone([211.0, 148.0]), "D5");
+        // The margins of the built-in templates change no name.
+        for size in SheetSize::ALL {
+            let margins = if asme_fields(size).is_some() {
+                ANSI
+            } else {
+                ISO
+            };
+            for orientation in [Orientation::Landscape, Orientation::Portrait] {
+                let (w, h) = size.oriented(orientation);
+                let whole = ZoneGrid::of_sheet(size, w, h);
+                let marked = grid(size, orientation, margins);
+                assert_eq!(names(&whole.columns), names(&marked.columns), "{size:?}");
+                assert_eq!(names(&whole.rows), names(&marked.rows), "{size:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_place_where_two_fields_meet_is_in_the_one_below_and_on_the_right() {
+        // The middle of an A4 sheet lies on both of its middle lines.
+        let a4 = ZoneGrid::of_sheet(SheetSize::A4, 297.0, 210.0);
+        assert_eq!(a4.zone([148.5, 105.0]), "C4");
+        assert_eq!(a4.zone([148.4, 105.1]), "B3");
     }
 
     #[test]

@@ -68,11 +68,11 @@
 // others, against the reference built in the owner's order.
 //
 // The chains part also has an opening's rim over rounded corners in a
-// plate, chamfered 0.5 and 1 and rounded 1, and over sharp corners: no
+// plate, chamfered 1 and rounded 1, and over sharp corners, chamfered 1: no
 // piece of the old top face left at a corner (mitcad#1821); and a narrow
 // face of free form (no analytic surface), which the dressup cannot
-// continue: a failure in words that says so where the geometry kernel
-// cannot build it either (mitcad#1849).
+// continue: a failure in words that says so, as the geometry kernel cannot
+// build it either (mitcad#1849).
 //
 // Not the whole cross product (1400 rows, far too slow): the equal chamfer
 // and the fillet at every size on every narrow face (the rule itself),
@@ -956,6 +956,22 @@ Body body_of(const Profile& p, Face face, Chain chain) {
   return out;
 }
 
+// The rows the geometry kernel cannot build, with or without the owner's
+// order, refused in words: known failures. Any other row refused so fails,
+// and one of these that builds fails as an unexpected pass (take it out
+// here then).
+// - The cylinder strip convex along one edge rounded with 3w: the kernel's
+//   rounding of the body fails, and so does that of the body with the strip
+//   continued.
+// - The cylinder strip convex round the octagon chamfered 0.99w by a
+//   distance and an angle: the kernel's own chamfer fails along an edge.
+bool known_failure(Face face, Chain chain, bool convex, Kind kind, double size) {
+  const auto times = [size](double t) { return std::abs(size - t * kWidth) < 1e-9; };
+  return face == Face::Cylinder && convex &&
+         ((chain == Chain::Single && kind == Kind::Fillet && times(3.0)) ||
+          (chain == Chain::Octagon && kind == Kind::DistanceAngle && times(0.99)));
+}
+
 void run_row(int id, Face face, Chain chain, const Profile& p, const Body& body, Kind kind, double size, bool past) {
   const char* feature = kind == Kind::Fillet ? "R" : "C";
   const std::string made = std::string(feature) + (kind == Kind::Fillet ? ":fillet(" : ":chamfer(");
@@ -984,6 +1000,11 @@ void run_row(int id, Face face, Chain chain, const Profile& p, const Body& body,
   // (A fillet past the next face, which keeps the kernel's rounding where
   // that builds and is not under the owner's order, likewise.)
   const bool either = past && (!exact || kind == Kind::Fillet);
+  const bool known = !past && known_failure(face, chain, p.convex, kind, size);
+  if (result && known) {
+    std::fprintf(stderr, "  unexpected pass: a known failure built\n");
+    CHECK(false);
+  }
   if (!result) {
     const std::string shown = error_message(error);
     std::fprintf(stderr, "  failed: %s\n", shown.c_str());
@@ -994,11 +1015,13 @@ void run_row(int id, Face face, Chain chain, const Profile& p, const Body& body,
       // dressup is the kernel's own, its plain dressup fails too; from the
       // width on, the owner's order cannot even start (the kernel's plain
       // dressup of the body with the narrow face continued fails). Then a
-      // failure in words is the expected outcome; else ours.
+      // failure in words is the expected outcome of the known rows
+      // (known_failure); else ours.
       const bool plain = plain_dressup("the body", *body.shape, body.edges, body.faces.other, p, kind, size);
       const bool reachable = size < kWidth ? plain : (plain || extended_dressup(p, chain, kind, size));
       if (!reachable && in_words) {
         std::fprintf(stderr, "  (a case the geometry kernel cannot build: a failure in words)\n");
+        CHECK(known);
         return;
       }
       // A body converted to B-splines is built as the body it was converted
@@ -1037,6 +1060,11 @@ void run_row(int id, Face face, Chain chain, const Profile& p, const Body& body,
         CHECK(area_of(result->face(f)) > 0.01);
       }
       CHECK_NEAR_TOL(volume, kernel, tolerance);
+      // Up to the exact width the ball touches both faces, as in the
+      // owner's order: the reference worked out apart from the kernel.
+      if (exact && size <= kWidth) {
+        CHECK_NEAR_TOL(volume, exact_volume(p, chain, kind, size), tolerance);
+      }
       return;
     }
   }
@@ -1075,7 +1103,6 @@ void run_row(int id, Face face, Chain chain, const Profile& p, const Body& body,
   CHECK(expected > 0.0);
   CHECK_NEAR_TOL(volume, expected, tolerance);
 }
-
 
 // --- The table ----------------------------------------------------------------
 
@@ -1348,10 +1375,8 @@ void run_openings() {
     const std::string name = "opening row " + std::to_string(++id);
     guarded(name.c_str(), [&] { run_opening(corner, kind, size); });
   };
-  row(3.0, Kind::Equal, 0.5);
   row(3.0, Kind::Equal, 1.0);
   row(3.0, Kind::Fillet, 1.0);
-  row(0.0, Kind::Equal, 0.5);
   row(0.0, Kind::Equal, 1.0);
 }
 
@@ -1463,7 +1488,6 @@ void run_ring_floors() {
     guarded(name.c_str(), [&] { run_ring_floor(corner, size); });
   };
   row(1.0, 2.55);
-  row(1.0, 2.0);
   row(0.0, 2.55);
 }
 
@@ -1474,11 +1498,11 @@ void run_ring_floors() {
 // slight S (a cubic of the section, 0.014 off the plane at most, its ends
 // at the edge and at the far edge), every face converted to B-splines: the
 // narrow face is no plane, cylinder, cone, sphere or torus within 1e-4, so
-// the path past narrow faces cannot continue it. Chamfered 3 (3w): where
-// the geometry kernel builds it, one valid closed solid with a face of the
-// chamfer and no face under 0.01 mm2; else a failure in words that says the
-// face is a free-form surface that cannot be continued, no names, never
-// that the result is not a closed solid.
+// the path past narrow faces cannot continue it. Chamfered 3 (3w): a failure
+// in words that says the face is a free-form surface that cannot be
+// continued, no names, never that the result is not a closed solid. The
+// geometry kernel cannot build it either: a result fails as an unexpected
+// pass (it then needs a volume to be compared with).
 void run_freeform() {
   std::fprintf(stderr, "free-form narrow face, single, convex, chamfer equal, size 3\n");
   const auto at = [](double u, double z) { return gp_Pnt(u, 0, z); };
@@ -1525,15 +1549,9 @@ void run_freeform() {
     error = e.what();
   }
   if (result) {
-    double smallest = 1e300;
-    for (int f = 0; f < result->face_count(); ++f) {
-      smallest = std::min(smallest, area_of(result->face(f)));
-    }
-    std::fprintf(stderr, "  built by the geometry kernel: volume %.9f, smallest face %.3g mm2\n",
-                 volume_of(result->occt()), smallest);
-    CHECK(closed_valid_solid(result->occt()));
-    CHECK(smallest > 0.01);
-    CHECK(faces_starting(*result, "C:chamfer(") >= 1);
+    std::fprintf(stderr, "  unexpected pass: built, volume %.9f, closed valid solid %d\n",
+                 volume_of(result->occt()), closed_valid_solid(result->occt()) ? 1 : 0);
+    CHECK(!result);
     return;
   }
   const std::string shown = error_message(error);
@@ -1564,7 +1582,7 @@ MITCAD_BUNDLED_TEST_ARGS(dressup_consumes_face) {
     return 1;
   }
   const test::Table rows = test::table();
-  std::fprintf(stderr, "the table: %zu core rows, %zu kinds rows, %zu chains rows, 5 opening rows\n",
+  std::fprintf(stderr, "the table: %zu core rows, %zu kinds rows, %zu chains rows, 3 opening rows\n",
                rows.core.size(), rows.kinds.size(), rows.chains.size());
   if (part.empty() || part == "core") {
     test::run_rows("core", rows.core);

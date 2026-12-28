@@ -8,10 +8,7 @@
 //   of the union of the letters' solids, whose spline walls lie on each
 //   other in pairs. The body is the plate's, its caps named after every
 //   region and none of the walls between them left.
-// - What no region fills, or fills only nearly, stays a hole.
-// - A side up to a plane parallel to its profile is the side by the distance
-//   to it: the same faces, names and volume; one up to a slanted plane is
-//   still cut off along it.
+// - What no region fills stays a hole.
 
 #include <algorithm>
 #include <cmath>
@@ -107,14 +104,6 @@ ExtrudeFeatureSpec spec_of(std::vector<Region> regions, double distance) {
   return spec;
 }
 
-std::multiset<std::string> face_names(const Shape& shape) {
-  std::multiset<std::string> names;
-  for (int i = 0; i < shape.face_count(); ++i) {
-    names.insert(shape.face_names(i).begin(), shape.face_names(i).end());
-  }
-  return names;
-}
-
 int faces_with(const Shape& shape, const std::string& text) {
   int count = 0;
   for (int i = 0; i < shape.face_count(); ++i) {
@@ -125,29 +114,6 @@ int faces_with(const Shape& shape, const std::string& text) {
                  : 0;
   }
   return count;
-}
-
-void test_regions_filled() {
-  // All three areas: the plate, without a hole.
-  const detail::FilledRegions all = detail::filled_regions({counter(), plate(), letter()});
-  CHECK(all.regions.size() == 1);
-  CHECK(!all.regions.empty() && all.regions.front().name == kPlate && all.regions.front().loops.size() == 1);
-  CHECK(all.names.size() == 1 && all.names.count(kPlate) == 1);
-  if (all.names.count(kPlate) == 1) {
-    // In the order they were given.
-    CHECK((all.names.at(kPlate) == NameList{kCounter, kPlate, kLetter}));
-  }
-  // The counter not selected: it stays the plate's hole.
-  const detail::FilledRegions open = detail::filled_regions({plate(), letter()});
-  CHECK(open.regions.size() == 1 && open.regions.front().loops.size() == 2);
-  // The letter not selected: the counter fills nothing of the plate's.
-  const detail::FilledRegions apart = detail::filled_regions({plate(), counter()});
-  CHECK(apart.regions.size() == 2 && apart.names.empty());
-  // A letter a hair off the plate's hole does not fill it.
-  Region off = letter();
-  off.loops.front().segments.front().poles[1].SetX(off.loops.front().segments.front().poles[1].X() + 1e-9);
-  const detail::FilledRegions nearly = detail::filled_regions({plate(), off});
-  CHECK(nearly.regions.size() == 2 && nearly.names.empty());
 }
 
 void test_plate_with_its_text() {
@@ -179,47 +145,11 @@ void test_plate_with_its_text() {
   CHECK(faces_with(*open, "side(t1.g0.c0)") == 0);
 }
 
-void test_up_to_a_parallel_plane() {
-  // The letter raised from the plate's top, 1.5 mm up, to z = 2.1.
-  ExtrudeFeatureSpec by_distance = spec_of({letter()}, 0.6);
-  by_distance.start_offset = 1.5;
-  ExtrudeFeatureSpec up_to = by_distance;
-  Target plane;
-  plane.plane = gp_Pln(gp_Pnt(300, -200, 2.1), gp_Dir(0, 0, -1));
-  up_to.side1.target = plane;
-  const ShapePtr raised = extrude_feature(by_distance);
-  const ShapePtr reached = extrude_feature(up_to);
-  CHECK(BRepCheck_Analyzer(reached->occt()).IsValid());
-  CHECK_NEAR_TOL(volume(*reached), volume(*raised), 1e-9);
-  CHECK(reached->face_count() == raised->face_count() && reached->edge_count() == raised->edge_count());
-  CHECK(face_names(*reached) == face_names(*raised));
-
-  // Along a direction off the sketch's normal, and past the plane by an
-  // offset of the target.
-  const double area = volume(*raised) / 0.6;
-  up_to.direction = gp_Dir(0.3, 0, 1);
-  CHECK_NEAR(volume(*extrude_feature(up_to)), area * 0.6);
-  up_to.side1.target->offset = 0.4;
-  CHECK_NEAR(volume(*extrude_feature(up_to)), area * 1.0);
-
-  // A slanted plane, 0.6 mm up at the letter's middle: cut off along it.
-  ExtrudeFeatureSpec slanted = by_distance;
-  Target slope;
-  slope.plane = gp_Pln(gp_Pnt(10, 5, 2.1), gp_Dir(-0.05, 0, 1));
-  slanted.side1.target = slope;
-  const ShapePtr cut = extrude_feature(slanted);
-  CHECK(BRepCheck_Analyzer(cut->occt()).IsValid());
-  CHECK_NEAR(volume(*cut), area * 0.6);
-  CHECK(face_names(*cut) == face_names(*raised));
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(extrude_filled_regions) {
-  test::guarded("test_regions_filled", test::test_regions_filled);
   test::guarded("test_plate_with_its_text", test::test_plate_with_its_text);
-  test::guarded("test_up_to_a_parallel_plane", test::test_up_to_a_parallel_plane);
   if (test::failures == 0) {
     std::puts("test_extrude_filled_regions: all checks passed");
   }

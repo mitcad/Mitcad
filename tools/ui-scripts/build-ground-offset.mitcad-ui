@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: MIT
-# A profile placed off a face by Offset and Rotate, both edited later with
-# Placement (mitcad#2046, GitHub mitcad/Mitcad#446), on build-face-normal.json
-# with the profile library the runner makes (one 20 mm square profile): a
-# box standing for an imported machine's leg, 40 along X and 60 along Y,
-# 500 high, its bottom face's centre at (120, 230, 0).
-#   1. Profile, 300 long, on the leg's bottom face (Face normal): Offset
-#      and Rotate are offered there; Offset 20 mm and Rotate 30 deg are in
+# A profile started on a face (mitcad#2000, GitHub mitcad/Mitcad#427),
+# placed off it by Offset and Rotate, both edited later with Placement
+# (mitcad#2046, GitHub mitcad/Mitcad#446), on build-face-normal.json with the
+# profile library the runner makes (one 20 mm square profile): a box
+# standing for an imported machine's leg, 40 along X and 60 along Y, 500
+# high, its bottom face's centre at (120, 230, 0).
+#   1. Profile, 300 long, on the leg's bottom face: Direction becomes Face
+#      normal (offered with the face), the preview runs down from the
+#      face's centre, its x along the face's longest edge (Y); Offset and
+#      Rotate are offered there; Offset 20 mm and Rotate 30 deg are in
 #      the preview before Place (end A 20 below the face's centre); placed,
 #      the profile's body (F2.b0) runs from z = -20 to -320, turned 30 deg
 #      (build_parts: offset 20, rotate 30 deg).
@@ -13,7 +16,13 @@
 #      model, From is not offered; Offset 50 mm and Rotate 45 deg move it in
 #      one undo step: from z = -50 to -350, build_parts offset 50 and
 #      rotate 45 deg.
-#   3. Rotate 90° on it: a quarter further, 135 deg (not snapped).
+#   3. Rotate 90° on it: a quarter further, 135 deg (not snapped); it
+#      stays open for the next turn and is closed.
+#   4. A second profile, 300 long: Place On a plane (with a profile in the
+#      design, Profile places on profiles first and hides the construction
+#      geometry), the XY plane chosen by its icon, Direction -Z (Face
+#      normal is not offered on a plane): the preview runs down from the
+#      plane's origin; Enter places it there, its body (F4.b0) below XY.
 # Run by tools/ui-build-ground-offset-test.sh (Linux),
 # tools/ui-windows-build-ground-offset-test.ps1 (Windows) and
 # tools/ui-macos-build-ground-offset-test.sh (macOS).
@@ -40,7 +49,8 @@ wait-log '^BUILD face picked: Direction Face normal, at the face.s center along 
 wait-log '^Panel Profile input ground_offset at [0-9]+,[0-9]+$' 20
 wait-log '^Panel Profile input ground_rotate at [0-9]+,[0-9]+$' 20
 expect-no-log '^Panel Profile input rotate at [0-9]+,[0-9]+$'
-wait-log '^Inspect Profile: place geometry, length 300[.]00 mm .*; along normal; .*; end A at 120[.]0, 230[.]0, 0[.]0; offset ' 30
+wait-log '^Inspect Profile: place geometry, length 300[.]00 mm .*; along normal; runs 0[.]000, 0[.]000, -1[.]000; x 0[.]000, -?1[.]000, 0[.]000; end A at 120[.]0, 230[.]0, 0[.]0; offset ' 30
+wait-log '^Panel Profile input axis=normal at ' 20
 wait-idle
 mark
 type-in '^Panel Profile input ground_offset at ' '20 mm'
@@ -121,4 +131,51 @@ wait-log '^BUILD rotate C[0-9]+: 45 deg to 135 deg$' 60
 wait-idle 30
 capture-model-number turn '{"query": "build_parts"}' parts.0.rotate
 expect-near ${turn} 2.3561944902
+# Rotate 90° stays for the next turn, and no other command starts beside
+# it: closed (Close keeps the turn made).
+mark
+button '^Close$'
+wait-log '^Closed Rotate 90. after 1$' 10
+wait-idle
+
+# 4. -Z on the XY plane: Place On a plane (Place On takes profiles' faces
+#    and hides the planes now), the origin shown (while Profile runs: the
+#    eye logs "(during Profile)"), XY chosen by its icon.
+mark
+command build.profile
+wait-log '^Command Profile started' 30
+wait-idle
+type-in '^Panel Profile input length at ' '300'
+wait-idle
+command view.iso
+wait-idle
+expect-ever '^View Show menu: Origins off [|]'
+mark
+click-logged '^Browser eye Root/Origin at '
+wait-log '^Visibility Root/Origin: shown [(]during Profile[)]$' 20
+wait-idle
+command view.fit
+wait-idle
+mark
+click-logged '^Panel Profile input place=plane at '
+wait-log '^Construction geometry shown again$' 20
+wait-log '^Datum xy at ' 20
+wait-idle
+mark
+click-logged '^Datum xy at '
+wait-log '^BUILD plane chosen: plane xy' 20
+wait-idle
+mark
+click-logged '^Panel Profile input axis=-z at '
+wait-log '^Inspect Profile: place geometry, length 300[.]00 mm .*; along -z; runs 0[.]000, 0[.]000, -1[.]000; x .*; end A at 0[.]0, 0[.]0, 0[.]0;' 30
+expect-no-log '^Panel Profile input axis=normal at '
+wait-idle
+mark
+key Return
+wait-log '^Placed ' 60
+wait-idle 30
+capture-model-number low '{"query": "properties", "bodies": ["F4.b0"]}' total.bbox.min.2
+expect-near ${low} -300
+capture-model-number high '{"query": "properties", "bodies": ["F4.b0"]}' total.bbox.max.2
+expect-near ${high} 0
 expect-never 'TestDriver: FAIL'

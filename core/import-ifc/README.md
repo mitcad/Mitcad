@@ -21,5 +21,4 @@ It depends on `mitcad-import-base` (the import's `Progress`, its memory
 guard) and on no other import.
 
 Tests: `cargo test -p mitcad-import-ifc` (ctest `core.import-ifc`). The
-IFC corpus (`MITCAD_IFC_CORPUS`) is read by the reader's tests and the CLI
-corpus runs, not here.
+IFC corpus (`MITCAD_IFC_CORPUS`) is read by the CLI corpus runs, not here.

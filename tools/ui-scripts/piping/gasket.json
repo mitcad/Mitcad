@@ -1,0 +1,7 @@
+[
+{"comment": "Flat gasket, of the test library of Piping (mitcad#7161)."},
+{"cmd": "add_feature", "def": {"type": "tube", "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "center": [0, 0], "diameter": 107, "inner_diameter": 61, "height": 2, "operation": "new_body"}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "mount": {"name": "end_a", "kind": "face", "port": {"joint": "flange", "size": "DN 50", "class": "PN 16", "standard": "EN 1092-1", "gap": 2, "bolts": {"count": 4, "circle": 125, "size": "M16", "hole": 18}}}}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "offset": 2, "mount": {"name": "end_b", "kind": "face", "port": {"joint": "flange", "size": "DN 50", "class": "PN 16", "standard": "EN 1092-1", "gap": 2, "bolts": {"count": 4, "circle": 125, "size": "M16", "hole": 18}}}}},
+{"expect": {"bodies": 1}}
+]

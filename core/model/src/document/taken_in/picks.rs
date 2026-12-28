@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The planes of images, what the direction of gravity was taken from, the
-//! CAM setups' work zeros and axes (mitcad#6669) and the single points of
+//! CAM setups' work zeros and axes (mitcad#6669), the directions and axes
+//! of their toolpath patterns (mitcad#7227) and the single points of
 //! their operations (mitcad#6681: holes, entry, predrill and tab positions,
 //! a round finishing's center, where a typed text is), when they are on a
 //! sketch or construction geometry of a part that a component takes in.
@@ -130,6 +131,15 @@ impl<K: Kernel> Document<K> {
                     },
                 ));
             }
+            for pattern in &setup.patterns {
+                for p in pattern.kind.picks() {
+                    // An axis, else the point it goes through; a direction
+                    // along an axis, else a plane's normal.
+                    let read =
+                        |g: &GeomRef| axis(g).or_else(|| if p.axis { point(g) } else { plane(g) });
+                    picks.push(pick(p.at, self.cam_pick_path(p.at, p.occurrence), &read));
+                }
+            }
             // A point, or an axis's own, as they are read. A lathe's live
             // tool drills along the axis it is given.
             let hole = |g: &GeomRef| {
@@ -157,7 +167,7 @@ impl<K: Kernel> Document<K> {
 
 impl DocState {
     /// The planes of the images, gravity's source, and each setup's work
-    /// zero and axes with its operations' points, in the order of
+    /// zero and axes with its patterns' and operations' picks, in the order of
     /// [`Document::picks_beside`].
     fn picks_mut(&mut self) -> Vec<PlacedReference<'_>> {
         let mut picks: Vec<PlacedReference<'_>> = self
@@ -173,6 +183,9 @@ impl DocState {
         }
         for setup in &mut self.cam.setups {
             picks.extend(setup.wcs.placed_references_mut());
+            for pattern in &mut setup.patterns {
+                picks.extend(pattern.kind.placed_references_mut());
+            }
             for operation in &mut setup.operations {
                 picks.extend(operation.points_mut());
             }

@@ -343,8 +343,8 @@ impl EnvelopeDef {
         // Envelope, mitcad#1276), makes the cached result stale
         // (mitcad#1321).
         if !self.occurrence.is_empty() || self.bodies.is_empty() {
-            ctx.reads.push(crate::recompute::Read::Assembly(
-                crate::features::extrude_scope::assembly_key(&ctx.env),
+            ctx.reads.push(crate::recompute::Read::Structure(
+                crate::features::extrude_scope::structure_key(&ctx.env),
             ));
         }
         let (component, placement) = if self.occurrence.is_empty() {

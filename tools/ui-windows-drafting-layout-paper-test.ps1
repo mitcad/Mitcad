@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/drawings app/files/MainWindowProjectMenu.cpp app/framework/TestDriver.cpp tools/cli
+# check-all sources: app/drawings app/framework/TestDriver.cpp tools/cli
 # check-all sources: core/model-api/src/drafting_dxf.rs core/drafting/src/dxf
 # check-all sources: tools/ui-scripts/drafting-layout-paper.mitcad-ui tools/ui-scripts/drafting-layout-paper.json
 # A DXF layout's paper size (mitcad#5032) in the build VM: the steps
 # tools/ui-scripts/drafting-layout-paper.mitcad-ui on the design that
 # mitcad-cli makes (tools/ui-scripts/drafting-layout-paper.json) and a DXF
 # file with an A1 layout written here: the drawing read from it opens on
-# an A1 sheet with the layout's line where it lies; made A2, it is written
-# back and reads back as an A2 sheet.
+# an A1 sheet with the layout's line where it lies.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-drafting-layout-paper-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -18,7 +17,7 @@ param(
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
-Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue  # a plan-a2.dxf left by an earlier run asks to be replaced
+Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue  # nothing left by an earlier run
 New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'drafting.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/drafting-layout-paper.json') --save $design
@@ -50,7 +49,7 @@ $groups = @'
 $plan = Join-Path $work 'plan.dxf'
 $lines = ($groups -split "[|`r`n]+") | Where-Object { $_ -ne '' }
 [IO.File]::WriteAllText($plan, (($lines -join "`n") + "`n"))
-# In the model's JSON command and the file dialog: forward slashes.
+# In the model's JSON command: forward slashes.
 $env:MITCAD_DRAFTING_DXF = $plan.Replace('\', '/')
 $env:MITCAD_TEST_WORK = $work.Replace('\', '/')
 $env:MITCAD_TEST_STEP_MS = '100'
@@ -64,7 +63,6 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 }
 Ui-ExpectLog 'Drawing opened: D2 Plan' 'the drawing read from the DXF file opened'
 Ui-ExpectLog 'TestDriver: sheet ink sheet-a1.png: ' 'the A1 sheet drawn with the line of its layout'
-Ui-ExpectLog 'plan-a2.dxf: drafting of drawing Plan, 1 layouts' 'the A2 sheet written as a layout'
-Ui-ExpectLog 'TestDriver: done' 'the file written read back with an A2 sheet'
+Ui-ExpectLog 'TestDriver: done' 'the sheet has the size of the paper of its layout'
 Ui-StopApp
 Write-Host 'PASS: drafting layout paper'

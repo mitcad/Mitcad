@@ -68,7 +68,9 @@ run_layout() {
 }
 
 run_layout floating
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 # A restart with Icons only kept, at a larger Icon size: the toolbar laid
 # out from the start as lower than with labels (index 0, Icons only).
 CONF=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf

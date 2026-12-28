@@ -27,7 +27,7 @@ Cutters cuttersOf(const QString& type, const QString& side) {
     return Cutters::Any;
   }
   if (type == QStringLiteral("raster_finish") || type == QStringLiteral("waterline_finish") ||
-      type == QStringLiteral("round_finish")) {
+      type == QStringLiteral("round_finish") || type == QStringLiteral("slope_finish")) {
     return Cutters::Finishing;
   }
   if (type == QStringLiteral("contour") && side == QStringLiteral("on")) {
@@ -77,7 +77,9 @@ bool toolFits(const QJsonObject& tool, Cutters cutters) {
   case Cutters::VBit:
     return isVBit(tool);
   case Cutters::Deburring:
-    return isVBit(tool) || kind == QStringLiteral("ball");
+    // (The last two break the edges underneath, from below.)
+    return isVBit(tool) || kind == QStringLiteral("ball") || kind == QStringLiteral("lollipop") ||
+           kind == QStringLiteral("dovetail_mill");
   case Cutters::Engraver:
     return kind == QStringLiteral("engraver") || kind == QStringLiteral("chamfer");
   case Cutters::FlatEndMill:

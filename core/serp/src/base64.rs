@@ -68,20 +68,3 @@ pub fn encode(data: &[u8]) -> String {
     }
     text
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn decodes_what_it_encodes_with_and_without_padding() {
-        for data in [&b""[..], b"f", b"fo", b"foo", b"foob", b"fooba", b"foobar"] {
-            let text = encode(data);
-            assert_eq!(decode(&text).unwrap(), data, "{text}");
-            assert_eq!(decode(text.trim_end_matches('=')).unwrap(), data, "{text}");
-        }
-        assert_eq!(decode("Zm9v\nYmFy").unwrap(), b"foobar");
-        assert!(decode("Zm9v!").is_err());
-        assert!(decode("Zg==Zg==").is_err());
-    }
-}

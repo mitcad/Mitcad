@@ -14,7 +14,7 @@
 # Floating layout, the shared input script (also run by the macOS and the
 # Windows test) on designs that mitcad-cli makes: File › Close, the tab's ×,
 # another design opened in the same window, a window's close button and Quit,
-# with a Browser row's menu, its Link, Pose or Move to Folder submenu or the
+# with a Browser row's menu, its Link or Pose submenu or the
 # timeline's menu open. The menu closes with its design, no popup is left,
 # the other design stays usable and the session ends cleanly.
 #

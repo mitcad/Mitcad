@@ -15,7 +15,8 @@ impl FeatureUid {
     /// Stands for a feature a replaced component had and its replacement
     /// does not, where a reference has no place for a face or a body to
     /// mark (Replace Component, mitcad#6583: the pattern a pattern of
-    /// components follows), so that the feature that names it stays and
+    /// components follows; mitcad#7075: the sketch or curve feature of a
+    /// profile), so that the feature that names it stays and
     /// fails until it is given another. No feature has it: it is in the
     /// reserve of ids ([`ID_RESERVE`]), and it reads back from a file.
     pub const MISSING: Self = Self(u64::MAX - 1);

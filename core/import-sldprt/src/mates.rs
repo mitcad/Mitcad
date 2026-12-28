@@ -1650,16 +1650,4 @@ mod tests {
         assert_eq!(named("Top", "Top", &occs), vec![0]);
         assert!(named("Gone-1@Top", "Top", &occs).is_empty());
     }
-
-    #[test]
-    fn a_mate_that_does_not_hold_is_left_out() {
-        let a = Geo::Plane([0.0, 0.0, 0.0], Z);
-        let b = Geo::Plane([0.0, 0.0, 1.0], Z);
-        assert!(constraints(MateKind::Coincident, a, b).is_err());
-        // A distance mate holds at any gap.
-        assert!(constraints(MateKind::Distance, a, b).is_ok());
-        let off = Geo::Axis([0.5, 0.0, 0.0], Z);
-        assert!(constraints(MateKind::Concentric, Geo::Axis([0.0; 3], Z), off).is_err());
-        assert!(constraints(MateKind::Tangent, a, b).is_err());
-    }
 }

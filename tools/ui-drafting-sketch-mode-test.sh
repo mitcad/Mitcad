@@ -54,5 +54,7 @@ sketch_mode() {
 }
 
 sketch_mode floating
-sketch_mode docked
+if ui_layout_part docked; then
+  sketch_mode docked
+fi
 ui_finish "UI drawing Model tab's Sketch Mode"

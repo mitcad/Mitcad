@@ -403,6 +403,7 @@ fn insert_as_a_copy_with_chosen_parts_brings_only_them_with_their_history() {
     doc.undo();
     assert_eq!(doc.undo_depth(), depth);
     assert!(doc.assembly().component(made).is_none());
+    mitcad_model::testing::remove_temp(&source.dir);
 }
 
 #[test]
@@ -421,6 +422,7 @@ fn an_occurrence_chosen_inside_another_comes_with_its_parent_alone() {
     assert_eq!(placed_in(&doc, board), ["Chip"]);
     // No root body chosen: none stays.
     assert!(doc.component_bodies(made).is_empty());
+    mitcad_model::testing::remove_temp(&source.dir);
 }
 
 #[test]
@@ -451,6 +453,7 @@ fn a_component_placed_twice_and_ticked_differently_is_refused_before_anything_ch
                                          format!("{}/{}", source.board2, source.cap)]}}),
     )
     .unwrap();
+    mitcad_model::testing::remove_temp(&source.dir);
 }
 
 /// A chosen body the design does not make is found when the copy is in and

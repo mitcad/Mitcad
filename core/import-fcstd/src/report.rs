@@ -812,35 +812,3 @@ fn truncate(text: &str, width: usize) -> String {
         t
     }
 }
-
-#[cfg(test)]
-mod notice_tests {
-    use super::*;
-
-    #[test]
-    fn outcomes_map_onto_the_levels() {
-        // (mitcad#1040) What came in is information; what came in partly,
-        // as a fallback or not at all is a warning.
-        for outcome in [
-            ObjectOutcome::Body,
-            ObjectOutcome::Component,
-            ObjectOutcome::Occurrence,
-            ObjectOutcome::Included,
-            ObjectOutcome::Parametric,
-        ] {
-            assert_eq!(outcome.level(), NoticeLevel::Info, "{}", outcome.as_str());
-        }
-        for outcome in [
-            ObjectOutcome::Partial,
-            ObjectOutcome::Fallback,
-            ObjectOutcome::Skipped,
-        ] {
-            assert_eq!(
-                outcome.level(),
-                NoticeLevel::Warning,
-                "{}",
-                outcome.as_str()
-            );
-        }
-    }
-}

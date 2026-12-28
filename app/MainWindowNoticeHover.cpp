@@ -35,8 +35,6 @@
 
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
-#include <TopoDS_Compound.hxx>
-#include <BRep_Builder.hxx>
 
 #include <QEvent>
 #include <QJsonArray>
@@ -46,6 +44,7 @@
 #include <QtLogging>
 
 #include "drawings/DrawingSketchEditor.hpp"
+#include "framework/BodyParts.hpp"
 #include "framework/JointHighlight.hpp"
 #include "framework/NoticePlaceShapes.hpp"
 #include "framework/NoticePlaces.hpp"
@@ -54,37 +53,6 @@
 namespace mitcad {
 
 namespace {
-
-// The faces, edges or vertices of a named shape by a name, in one shape
-// (null for none).
-TopoDS_Shape namedPart(const geometry::Shape& shape, SelectKind kind, const std::string& name) {
-  std::vector<int> found;
-  try {
-    found = kind == SelectKind::Face   ? shape.find_faces(name)
-            : kind == SelectKind::Edge ? shape.find_edges(name)
-                                       : shape.find_vertices(name);
-  } catch (const std::exception&) {
-    return TopoDS_Shape();
-  }
-  if (found.empty()) {
-    return TopoDS_Shape();
-  }
-  if (found.size() == 1) {
-    const int i = found.front();
-    return kind == SelectKind::Face ? TopoDS_Shape(shape.face(i))
-           : kind == SelectKind::Edge ? TopoDS_Shape(shape.edge(i))
-                                      : TopoDS_Shape(shape.vertex(i));
-  }
-  TopoDS_Compound compound;
-  BRep_Builder builder;
-  builder.MakeCompound(compound);
-  for (const int i : found) {
-    builder.Add(compound, kind == SelectKind::Face   ? TopoDS_Shape(shape.face(i))
-                          : kind == SelectKind::Edge ? TopoDS_Shape(shape.edge(i))
-                                                     : TopoDS_Shape(shape.vertex(i)));
-  }
-  return compound;
-}
 
 // Calls `hovered` with true while the pointer moves over a widget and with
 // false when it leaves it (or the widget hides).
@@ -164,7 +132,7 @@ void MainWindow::hoverNoticePlaces(const QString& source, const QJsonArray& plac
     }
     return;
   }
-  const std::vector<HighlightDisplay> highlights = noticeHighlights();
+  const std::vector<HighlightDisplay> highlights = noticePlaceHighlights();
   const QString logged = noticeHoverText(source, places, static_cast<int>(highlights.size()));
   if (logged != m_loggedNoticeHover) {
     m_loggedNoticeHover = logged;
@@ -228,6 +196,12 @@ void MainWindow::hoverMessagePlaces(const QString& source, const QString& featur
 }
 
 std::vector<HighlightDisplay> MainWindow::noticeHighlights() const {
+  std::vector<HighlightDisplay> drawn = noticePlaceHighlights();
+  drawn.insert(drawn.end(), m_usedGeometry.begin(), m_usedGeometry.end());
+  return drawn;
+}
+
+std::vector<HighlightDisplay> MainWindow::noticePlaceHighlights() const {
   std::vector<HighlightDisplay> drawn;
   if (m_noticeHover.isEmpty()) {
     return drawn;

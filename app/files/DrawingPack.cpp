@@ -8,6 +8,8 @@
 
 #include "../framework/Appearances.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/OpeningDesign.hpp"
+#include "LeftOutWings.hpp"
 
 namespace mitcad::pack {
 namespace {
@@ -58,6 +60,7 @@ rust::Box<Document> readDesign(const QString& root, const QString& path, const Q
     const rust::Box<Project> project = open_project(rustStr(rootBytes));
     return load_version(*project, rustStr(versionBytes), rustStr(fileBytes));
   };
+  const OpeningDesign opening; // the memory guard's words (mitcad#7468)
   rust::Box<Document> document = load();
   {
     const Attached attached(*document, control);
@@ -173,6 +176,8 @@ int writeOutputs(Document& document, QVector<Output*>& outputs, const QString& f
     if (result.value(QStringLiteral("written")).toBool()) {
       output->state = Output::State::Written;
       output->error.clear();
+      const QJsonObject exported = result.value(QStringLiteral("result")).toObject();
+      output->note = leftOutWings(exported.value(QStringLiteral("left_out")).toArray()).join(QLatin1Char(' '));
       ++written;
     } else {
       output->state = Output::State::Failed;

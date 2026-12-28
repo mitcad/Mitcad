@@ -11,8 +11,7 @@
 # Linear, Aligned, Angular and Ordinate typed dimensioning them by corners
 # snapped and sides picked, each tied to its box, and Stretch moving the
 # boxes' sides with the dimensions following; a slot drawn by Polyline
-# with an arc segment, Radius, Diameter and Arc Length on the arc segment
-# clicked, following it stretched (mitcad#5350).
+# with an arc segment, Radius on the arc segment clicked (mitcad#5350).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-drafting-model-box-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -41,7 +40,7 @@ Ui-ExpectLog 'Drawing tool Rectangle runs rectangle in the model space' 'the rib
 Ui-ExpectLog '"undo":"Rectangle in the model space of ' 'the rectangle drawn by clicks'
 Ui-ExpectLog 'Drawing tool Dimension runs dim_linear in the model space' 'the ribbon''s Dimension ran on the Model tab'
 Ui-ExpectLog '"undo":"Stretch in the model space of ' 'the boxes stretched'
-Ui-ExpectLog '"undo":"Arc Length in the model space of ' 'the polyline''s arc segment dimensioned'
+Ui-ExpectLog '"undo":"Radius in the model space of ' 'the polyline''s arc segment dimensioned'
 Ui-ExpectLog 'TestDriver: done' 'the boxes drawn and dimensioned, the dimensions following them'
 Ui-StopApp
 Write-Host 'PASS: drafting Model tab box'

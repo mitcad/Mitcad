@@ -53,4 +53,8 @@ impl SimulationMeshEstimate {
     pub(crate) fn run(&self) -> String {
         mitcad_ffi_queries::run_mesh_estimate(&self.0).to_string()
     }
+
+    pub(crate) fn cancel(&self) {
+        self.0.cancel();
+    }
 }

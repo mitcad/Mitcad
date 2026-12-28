@@ -29,6 +29,15 @@ wait-log '^Drawing opened: D4 Assembly, sheet 1 of 1' 120
 wait-log '^Drawing sheet drawn: [0-9]+ views, ' 600
 wait-idle
 sleep 400
+# A fitted sheet is fitted again whenever the room over the view changes,
+# as when the message band comes or goes while a tool prepares its picks:
+# the sheet moved between the click's place and the click, which then hit
+# nothing (mitcad#5991). A wheel step in and one out leave the zoom as it
+# was and the sheet no longer fitted, so it stays where it is.
+drawing-sheet-wheel 92.166 132.425 1
+wait-idle
+drawing-sheet-wheel 92.166 132.425 -1
+wait-idle
 
 # 2. Balloon, and a click on view 1 at once.
 mark

@@ -36,7 +36,7 @@ export MITCAD_RENDER_SAMPLES=16
 mkdir -p "$UI_CONFIG/Mitcad"
 printf '[render]\ndevice=cpu\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 # The hover colour outside commands (MainWindow::updateIdleView): the
-# default of Preferences › Display › Hover color, the hover role's magenta
+# default of Preferences › Appearance › Hover color, the hover role's magenta
 # #e040e0 (mitcad#3270).
 HOVER="224 64 224"
 # The selection's colour (MainWindow's kSelectionColor).

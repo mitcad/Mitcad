@@ -1,0 +1,490 @@
+entry | property | source | first reading | second reading
+en_steel/s235jr | density | thyssenkrupp-1 | 7.85 g/cm3 typical | 7.85 g/cm3 typical
+en_steel/s235jr | youngs_modulus | thyssenkrupp-1 | 210 GPa typical | 210 GPa typical
+en_steel/s235jr | poissons_ratio | ovako-1 | 0.3 typical | 0.3 typical
+en_steel/s235jr | yield_strength | thyssenkrupp-1 | 235 MPa minimum thickness None-16 | 235 MPa minimum thickness None-16
+en_steel/s235jr | tensile_strength | thyssenkrupp-1 | 360 MPa minimum thickness 3-100 | 360 MPa minimum thickness 3-100
+en_steel/s235jr | elongation | thyssenkrupp-1 | 26 % minimum thickness 3-40 A | 26 % minimum thickness 3-40 A
+en_steel/s235jr | thermal_expansion | thyssenkrupp-1 | 11.1 um/(m*K) typical | 11.1 um/(m*K) typical
+en_steel/s235jr | thermal_conductivity | thyssenkrupp-1 | 54 W/(m*K) typical | 54 W/(m*K) typical
+en_steel/s235jr | specific_heat | thyssenkrupp-1 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_steel/s275jr | density | bauforumstahl-1 | 7850 kg/m3 typical | 7850 kg/m3 typical
+en_steel/s275jr | youngs_modulus | ovako-2 | 210 GPa typical | 210 GPa typical
+en_steel/s275jr | poissons_ratio | ovako-2 | 0.3 typical | 0.3 typical
+en_steel/s275jr | yield_strength | salzgitter-1 | 275 MPa minimum thickness None-16 | 275 MPa minimum thickness None-16
+en_steel/s275jr | tensile_strength | salzgitter-1 | 410 MPa minimum thickness 3-None | 410 MPa minimum thickness 3-None
+en_steel/s275jr | elongation | salzgitter-1 | 23 % minimum thickness 3-25 A | 23 % minimum thickness 3-25 A
+en_steel/s275jr | thermal_expansion | ovako-2 | 12 um/(m*K) typical | 12 um/(m*K) typical
+en_steel/s275jr | thermal_conductivity | bauforumstahl-1 | 48 W/(m*K) typical | 48 W/(m*K) typical
+en_steel/s275jr | specific_heat | richter-1 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_steel/s355j2 | density | thyssenkrupp-2 | 7.85 g/cm3 typical | 7.85 g/cm3 typical
+en_steel/s355j2 | youngs_modulus | thyssenkrupp-2 | 210 GPa typical | 210 GPa typical
+en_steel/s355j2 | poissons_ratio | ovako-3 | 0.3 typical | 0.3 typical
+en_steel/s355j2 | yield_strength | thyssenkrupp-2 | 355 N/mm2 minimum thickness None-16 | 355 N/mm2 minimum thickness None-16
+en_steel/s355j2 | tensile_strength | thyssenkrupp-2 | 470 N/mm2 minimum thickness 3-100 | 470 N/mm2 minimum thickness 3-100
+en_steel/s355j2 | elongation | thyssenkrupp-2 | 22 % minimum thickness 3-40 A | 22 % minimum thickness 3-40 A
+en_steel/s355j2 | thermal_expansion | thyssenkrupp-2 | 11.5 um/(m*K) typical | 11.5 um/(m*K) typical
+en_steel/s355j2 | thermal_conductivity | bauforumstahl-1 | 48 W/(m*K) typical | 48 W/(m*K) typical
+en_steel/s355j2 | specific_heat | thyssenkrupp-2 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_steel/s355mc | density | thyssenkrupp-6 | 7850 kg/m3 typical | 7850 kg/m3 typical
+en_steel/s355mc | poissons_ratio | ssab-1 | 0.3 typical | 0.3 typical
+en_steel/s355mc | yield_strength | salzgitter-2 | 355 MPa minimum | 355 MPa minimum
+en_steel/s355mc | tensile_strength | salzgitter-2 | 430 MPa minimum | 430 MPa minimum
+en_steel/s355mc | elongation | salzgitter-2 | 23 % minimum thickness 3-None A | 23 % minimum thickness 3-None A
+en_steel/s355mc | thermal_expansion | richter-1 | 12.5 um/(m*K) typical | 12.5 um/(m*K) typical
+en_steel/s355mc | specific_heat | richter-1 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_steel/s420mc | density | thyssenkrupp-6 | 7850 kg/m3 typical | 7850 kg/m3 typical
+en_steel/s420mc | poissons_ratio | ssab-1 | 0.3 typical | 0.3 typical
+en_steel/s420mc | yield_strength | salzgitter-2 | 420 MPa minimum | 420 MPa minimum
+en_steel/s420mc | tensile_strength | salzgitter-2 | 480 MPa minimum | 480 MPa minimum
+en_steel/s420mc | elongation | salzgitter-2 | 19 % minimum thickness 3-None A | 19 % minimum thickness 3-None A
+en_steel/s420mc | thermal_expansion | richter-1 | 12.5 um/(m*K) typical | 12.5 um/(m*K) typical
+en_steel/s420mc | specific_heat | richter-1 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_steel/s500mc | density | thyssenkrupp-6 | 7850 kg/m3 typical | 7850 kg/m3 typical
+en_steel/s500mc | poissons_ratio | ssab-1 | 0.3 typical | 0.3 typical
+en_steel/s500mc | yield_strength | salzgitter-2 | 500 MPa minimum | 500 MPa minimum
+en_steel/s500mc | tensile_strength | salzgitter-2 | 550 MPa minimum | 550 MPa minimum
+en_steel/s500mc | elongation | salzgitter-2 | 14 % minimum thickness 3-None A | 14 % minimum thickness 3-None A
+en_steel/s500mc | thermal_expansion | richter-1 | 12.5 um/(m*K) typical | 12.5 um/(m*K) typical
+en_steel/s500mc | specific_heat | richter-1 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_steel/s700mc | density | thyssenkrupp-3 | 7.85 g/cm3 typical | 7.85 g/cm3 typical
+en_steel/s700mc | youngs_modulus | thyssenkrupp-3 | 212 GPa typical | 212 GPa typical
+en_steel/s700mc | poissons_ratio | ssab-1 | 0.3 typical | 0.3 typical
+en_steel/s700mc | yield_strength | thyssenkrupp-3 | 700 MPa minimum thickness None-8 | 700 MPa minimum thickness None-8
+en_steel/s700mc | tensile_strength | thyssenkrupp-3 | 750 MPa minimum | 750 MPa minimum
+en_steel/s700mc | elongation | thyssenkrupp-3 | 12 % minimum thickness 3-None A | 12 % minimum thickness 3-None A
+en_steel/s700mc | thermal_expansion | thyssenkrupp-3 | 12.5 um/(m*K) typical | 12.5 um/(m*K) typical
+en_steel/s700mc | thermal_conductivity | thyssenkrupp-3 | 49.4 W/(m*K) typical | 49.4 W/(m*K) typical
+en_steel/s700mc | specific_heat | thyssenkrupp-3 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_steel/dc01 | density | thyssenkrupp-4 | 7.85 g/cm3 typical | 7.85 g/cm3 typical
+en_steel/dc01 | youngs_modulus | thyssenkrupp-4 | 210 GPa typical | 210 GPa typical
+en_steel/dc01 | poissons_ratio | ssab-1 | 0.3 typical | 0.3 typical
+en_steel/dc01 | yield_strength | thyssenkrupp-4 | 140 N/mm2 minimum | 140 N/mm2 minimum
+en_steel/dc01 | tensile_strength | thyssenkrupp-4 | 270 N/mm2 minimum | 270 N/mm2 minimum
+en_steel/dc01 | elongation | thyssenkrupp-4 | 28 % minimum thickness 0.7-None A80 | 28 % minimum thickness 0.7-None A80
+en_steel/dc01 | thermal_expansion | thyssenkrupp-4 | 11.9 um/(m*K) typical | 11.9 um/(m*K) typical
+en_steel/dc01 | thermal_conductivity | thyssenkrupp-4 | 48 W/(m*K) typical | 48 W/(m*K) typical
+en_steel/dc01 | specific_heat | thyssenkrupp-4 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_steel/dx51d_z | density | thyssenkrupp-5 | 7.85 g/cm3 typical | 7.85 g/cm3 typical
+en_steel/dx51d_z | youngs_modulus | thyssenkrupp-5 | 210 GPa typical | 210 GPa typical
+en_steel/dx51d_z | poissons_ratio | ssab-1 | 0.3 typical | 0.3 typical
+en_steel/dx51d_z | tensile_strength | thyssenkrupp-5 | 270 MPa minimum | 270 MPa minimum
+en_steel/dx51d_z | elongation | thyssenkrupp-5 | 22 % minimum thickness 0.7-None A80 | 22 % minimum thickness 0.7-None A80
+en_steel/dx51d_z | thermal_expansion | thyssenkrupp-5 | 12.0 um/(m*K) typical | 12.0 um/(m*K) typical
+en_steel/dx51d_z | thermal_conductivity | thyssenkrupp-5 | 52.4 W/(m*K) typical | 52.4 W/(m*K) typical
+en_steel/dx51d_z | specific_heat | richter-1 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_steel/p235gh | density | richter-1 | 7.852 g/cm3 typical | 7.852 g/cm3 typical
+en_steel/p235gh | youngs_modulus | richter-1 | 212 GPa typical | 212 GPa typical
+en_steel/p235gh | poissons_ratio | richter-1 | 0.285 typical | 0.285 typical
+en_steel/p235gh | yield_strength | salzgitter-3 | 235 MPa minimum thickness None-16 | 235 MPa minimum thickness None-16
+en_steel/p235gh | tensile_strength | salzgitter-3 | 360 MPa minimum | 360 MPa minimum
+en_steel/p235gh | elongation | salzgitter-3 | 24 % minimum | 24 % minimum
+en_steel/p235gh | thermal_expansion | richter-1 | 12.5 um/(m*K) typical | 12.5 um/(m*K) typical
+en_steel/p235gh | thermal_conductivity | richter-1 | 47.5 W/(m*K) typical | 47.5 W/(m*K) typical
+en_steel/p235gh | specific_heat | richter-1 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_steel/p265gh | density | richter-1 | 7.843 g/cm3 typical | 7.843 g/cm3 typical
+en_steel/p265gh | youngs_modulus | richter-1 | 212 GPa typical | 212 GPa typical
+en_steel/p265gh | poissons_ratio | richter-1 | 0.285 typical | 0.285 typical
+en_steel/p265gh | yield_strength | salzgitter-3 | 265 MPa minimum thickness None-16 | 265 MPa minimum thickness None-16
+en_steel/p265gh | tensile_strength | salzgitter-3 | 410 MPa minimum | 410 MPa minimum
+en_steel/p265gh | elongation | salzgitter-3 | 22 % minimum | 22 % minimum
+en_steel/p265gh | thermal_expansion | richter-1 | 12.5 um/(m*K) typical | 12.5 um/(m*K) typical
+en_steel/p265gh | thermal_conductivity | richter-1 | 42.1 W/(m*K) typical | 42.1 W/(m*K) typical
+en_steel/p265gh | specific_heat | richter-1 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_steel/c15e | density | depery-dufour-c15e | 7.8 g/cm3 typical | 7.8 g/cm3 typical
+en_steel/c15e | youngs_modulus | richter-1 | 212 GPa typical | 212 GPa typical
+en_steel/c15e | poissons_ratio | richter-1 | 0.285 typical | 0.285 typical
+en_steel/c15e | yield_strength | rodacciai-c15e | 280 MPa minimum thickness 16-40 | 280 MPa minimum diameter 16-40
+en_steel/c15e | tensile_strength | rodacciai-c15e | 430 MPa minimum thickness 16-40 | 430 MPa minimum diameter 16-40
+en_steel/c15e | elongation | rodacciai-c15e | 9 % minimum thickness 16-40 A | 9 % minimum diameter 16-40 A
+en_steel/c15e | thermal_expansion | richter-1 | 12.5 um/(m*K) typical | 12.5 um/(m*K) typical
+en_steel/c15e | specific_heat | richter-1 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_steel/c45/n | density | sij-c45 | 7.85 g/cm3 typical | 7.85 g/cm3 typical
+en_steel/c45/n | youngs_modulus | ovako-c45 | 210 GPa typical | 210 GPa typical
+en_steel/c45/n | poissons_ratio | ovako-c45 | 0.3 typical | 0.3 typical
+en_steel/c45/n | yield_strength | saarstahl-c45 | 305 N/mm2 minimum diameter 16-100 | 305 N/mm2 minimum diameter 16-100
+en_steel/c45/n | tensile_strength | saarstahl-c45 | 580 N/mm2 minimum diameter 16-100 | 580 N/mm2 minimum diameter 16-100
+en_steel/c45/n | elongation | saarstahl-c45 | 16 % minimum diameter 16-100 A | 16 % minimum diameter 16-100 A
+en_steel/c45/n | thermal_expansion | sij-c45 | 11.5 um/(m*K) typical | 11.5 um/(m*K) typical
+en_steel/c45/n | specific_heat | sij-c45 | 0.48 kJ/(kg*K) typical | 0.48 kJ/(kg*K) typical
+en_steel/c45/qt | density | sij-c45 | 7.85 g/cm3 typical | 7.85 g/cm3 typical
+en_steel/c45/qt | youngs_modulus | ovako-c45 | 210 GPa typical | 210 GPa typical
+en_steel/c45/qt | poissons_ratio | ovako-c45 | 0.3 typical | 0.3 typical
+en_steel/c45/qt | yield_strength | saarstahl-c45 | 430 N/mm2 minimum diameter 16-40 | 430 N/mm2 minimum diameter 16-40
+en_steel/c45/qt | tensile_strength | saarstahl-c45 | 650 N/mm2 minimum diameter 16-40 | 650 N/mm2 minimum diameter 16-40
+en_steel/c45/qt | elongation | saarstahl-c45 | 16 % minimum diameter 16-40 A | 16 % minimum diameter 16-40 A
+en_steel/c45/qt | thermal_expansion | sij-c45 | 11.5 um/(m*K) typical | 11.5 um/(m*K) typical
+en_steel/c45/qt | specific_heat | sij-c45 | 0.48 kJ/(kg*K) typical | 0.48 kJ/(kg*K) typical
+en_steel/42crmo4/qt | density | tk-schulte-42crmo4 | 7.85 g/cm3 typical | 7.85 g/cm3 typical
+en_steel/42crmo4/qt | youngs_modulus | tk-schulte-42crmo4 | 212 GPa typical | 212 GPa typical
+en_steel/42crmo4/qt | poissons_ratio | ovako-42crmo4 | 0.3 typical | 0.3 typical
+en_steel/42crmo4/qt | yield_strength | tk-schulte-42crmo4 | 750 N/mm2 minimum diameter 16-40 | 750 N/mm2 minimum diameter 16-40
+en_steel/42crmo4/qt | tensile_strength | tk-schulte-42crmo4 | 1000 N/mm2 minimum diameter 16-40 | 1000 N/mm2 minimum diameter 16-40
+en_steel/42crmo4/qt | elongation | tk-schulte-42crmo4 | 11 % minimum diameter 16-40 A | 11 % minimum diameter 16-40 A
+en_steel/42crmo4/qt | thermal_expansion | tk-schulte-42crmo4 | 12.1 um/(m*K) typical | 12.1 um/(m*K) typical
+en_steel/42crmo4/qt | thermal_conductivity | tk-schulte-42crmo4 | 45.1 W/(m*K) typical | 45.1 W/(m*K) typical
+en_steel/42crmo4/qt | specific_heat | tk-schulte-42crmo4 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_steel/34crnimo6/qt | density | richter-1 | 7.829 g/cm3 typical | 7.829 g/cm3 typical
+en_steel/34crnimo6/qt | youngs_modulus | richter-1 | 212 GPa typical | 212 GPa typical
+en_steel/34crnimo6/qt | poissons_ratio | ovako-34crnimo6 | 0.3 typical | 0.3 typical
+en_steel/34crnimo6/qt | yield_strength | dew-1.6582 | 900 MPa minimum diameter 16-40 | 900 MPa minimum diameter 16-40
+en_steel/34crnimo6/qt | tensile_strength | dew-1.6582 | 1100 MPa minimum diameter 16-40 | 1100 MPa minimum diameter 16-40
+en_steel/34crnimo6/qt | elongation | dew-1.6582 | 10 % minimum diameter 16-40 A | 10 % minimum diameter 16-40 A
+en_steel/34crnimo6/qt | thermal_expansion | richter-1 | 12.1 um/(m*K) typical | 12.1 um/(m*K) typical
+en_steel/34crnimo6/qt | thermal_conductivity | richter-1 | 35.5 W/(m*K) typical | 35.5 W/(m*K) typical
+en_steel/34crnimo6/qt | specific_heat | richter-1 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_steel/16mncr5 | density | tk-schulte-16mncr5 | 7.85 g/cm3 typical | 7.85 g/cm3 typical
+en_steel/16mncr5 | youngs_modulus | tk-schulte-16mncr5 | 212 GPa typical | 212 GPa typical
+en_steel/16mncr5 | poissons_ratio | ovako-16mncr5 | 0.3 typical | 0.3 typical
+en_steel/16mncr5 | yield_strength | dew-1.7131 | 590 MPa minimum diameter 30-30 | 590 MPa minimum diameter 30-30
+en_steel/16mncr5 | tensile_strength | dew-1.7131 | 780 MPa minimum diameter 30-30 | 780 MPa minimum diameter 30-30
+en_steel/16mncr5 | elongation | dew-1.7131 | 10 % minimum diameter 30-30 A | 10 % minimum diameter 30-30 A
+en_steel/16mncr5 | thermal_expansion | tk-schulte-16mncr5 | 12.1 um/(m*K) typical | 12.1 um/(m*K) typical
+en_steel/16mncr5 | thermal_conductivity | tk-schulte-16mncr5 | 45.9 W/(m*K) typical | 45.9 W/(m*K) typical
+en_steel/16mncr5 | specific_heat | tk-schulte-16mncr5 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_steel/11smnpb30 | density | tk-schulte-11smnpb30 | 7.85 g/cm3 typical | 7.85 g/cm3 typical
+en_steel/11smnpb30 | youngs_modulus | tk-schulte-11smnpb30 | 212 GPa typical | 212 GPa typical
+en_steel/11smnpb30 | poissons_ratio | richter-1 | 0.285 typical | 0.285 typical
+en_steel/11smnpb30 | yield_strength | tk-schulte-11smnpb30 | 375 MPa minimum thickness 16-40 | 375 MPa minimum thickness 16-40
+en_steel/11smnpb30 | tensile_strength | tk-schulte-11smnpb30 | 460 MPa minimum thickness 16-40 | 460 MPa minimum thickness 16-40
+en_steel/11smnpb30 | elongation | tk-schulte-11smnpb30 | 8 % minimum thickness 16-40 A | 8 % minimum thickness 16-40 A
+en_steel/11smnpb30 | thermal_expansion | tk-schulte-11smnpb30 | 12.5 um/(m*K) typical | 12.5 um/(m*K) typical
+en_steel/11smnpb30 | thermal_conductivity | tk-schulte-11smnpb30 | 57.5 W/(m*K) typical | 57.5 W/(m*K) typical
+en_steel/11smnpb30 | specific_heat | tk-schulte-11smnpb30 | 461 J/(kg*K) typical | 461 J/(kg*K) typical
+en_castiron/en-gjl-200 | density | schonlau-1600-6 | 7.15 g/cm3 typical | 7.15 g/cm3 typical
+en_castiron/en-gjl-200 | poissons_ratio | schonlau-1600-6 | 0.26 typical | 0.26 typical
+en_castiron/en-gjl-200 | tensile_strength | schonlau-1600-6 | 200 N/mm2 minimum | 200 N/mm2 minimum
+en_castiron/en-gjl-200 | elongation | schonlau-1600-6 | 0.3 % minimum A | 0.3 % minimum A
+en_castiron/en-gjl-200 | thermal_expansion | schonlau-1600-6 | 11.7 um/(m*K) typical | 11.7 um/(m*K) typical
+en_castiron/en-gjl-200 | thermal_conductivity | schonlau-1600-6 | 50.0 W/(m*K) typical | 50.0 W/(m*K) typical
+en_castiron/en-gjl-200 | specific_heat | schonlau-1600-6 | 460 J/(kg*K) typical | 460 J/(kg*K) typical
+en_castiron/en-gjl-250 | density | schonlau-1600-6 | 7.2 g/cm3 typical | 7.2 g/cm3 typical
+en_castiron/en-gjl-250 | poissons_ratio | schonlau-1600-6 | 0.26 typical | 0.26 typical
+en_castiron/en-gjl-250 | tensile_strength | schonlau-1600-6 | 250 N/mm2 minimum | 250 N/mm2 minimum
+en_castiron/en-gjl-250 | elongation | schonlau-1600-6 | 0.3 % minimum A | 0.3 % minimum A
+en_castiron/en-gjl-250 | thermal_expansion | schonlau-1600-6 | 11.7 um/(m*K) typical | 11.7 um/(m*K) typical
+en_castiron/en-gjl-250 | thermal_conductivity | schonlau-1600-6 | 48.5 W/(m*K) typical | 48.5 W/(m*K) typical
+en_castiron/en-gjl-250 | specific_heat | schonlau-1600-6 | 460 J/(kg*K) typical | 460 J/(kg*K) typical
+en_castiron/en-gjs-400-15 | density | ke-gjs | 7.1 g/cm3 typical | 7.1 g/cm3 typical
+en_castiron/en-gjs-400-15 | youngs_modulus | ke-gjs | 169 GPa typical | 169 GPa typical
+en_castiron/en-gjs-400-15 | yield_strength | ke-gjs | 250 N/mm2 minimum thickness None-30 | 250 N/mm2 minimum thickness None-30
+en_castiron/en-gjs-400-15 | tensile_strength | ke-gjs | 400 N/mm2 minimum thickness None-30 | 400 N/mm2 minimum thickness None-30
+en_castiron/en-gjs-400-15 | elongation | ke-gjs | 15 % minimum thickness None-30 A | 15 % minimum thickness None-30 A
+en_castiron/en-gjs-400-15 | thermal_expansion | ke-gjs | 12.5 um/(m*K) typical | 12.5 um/(m*K) typical
+en_castiron/en-gjs-400-15 | thermal_conductivity | coswig-1 | 36.2 W/(m*K) typical | 36.2 W/(m*K) typical
+en_castiron/en-gjs-400-15 | specific_heat | ke-gjs | 515 J/(kg*K) typical | 515 J/(kg*K) typical
+en_castiron/en-gjs-500-7 | density | ke-gjs | 7.1 g/cm3 typical | 7.1 g/cm3 typical
+en_castiron/en-gjs-500-7 | youngs_modulus | ke-gjs | 169 GPa typical | 169 GPa typical
+en_castiron/en-gjs-500-7 | poissons_ratio | bdg-gjs | 0.275 typical | 0.275 typical
+en_castiron/en-gjs-500-7 | yield_strength | ke-gjs | 320 N/mm2 minimum thickness None-30 | 320 N/mm2 minimum thickness None-30
+en_castiron/en-gjs-500-7 | tensile_strength | ke-gjs | 500 N/mm2 minimum thickness None-30 | 500 N/mm2 minimum thickness None-30
+en_castiron/en-gjs-500-7 | elongation | ke-gjs | 7 % minimum thickness None-30 A | 7 % minimum thickness None-30 A
+en_castiron/en-gjs-500-7 | thermal_expansion | ke-gjs | 12.5 um/(m*K) typical | 12.5 um/(m*K) typical
+en_castiron/en-gjs-500-7 | thermal_conductivity | bdg-gjs | 35.2 W/(m*K) typical | 35.2 W/(m*K) typical
+en_castiron/en-gjs-500-7 | specific_heat | ke-gjs | 515 J/(kg*K) typical | 515 J/(kg*K) typical
+en_stainless/1_4301 | density | euroinox-1 | 7.9 g/cm3 typical | 7.9 g/cm3 typical
+en_stainless/1_4301 | youngs_modulus | euroinox-1 | 200 GPa typical | 200 GPa typical
+en_stainless/1_4301 | yield_strength | euroinox-1 | 230 MPa minimum thickness None-8 | 230 MPa minimum thickness None-8
+en_stainless/1_4301 | tensile_strength | euroinox-1 | 540 MPa minimum thickness None-8 | 540 MPa minimum thickness None-8
+en_stainless/1_4301 | elongation | euroinox-1 | 45 % minimum thickness 3-8 A | 45 % minimum thickness 3-8 A
+en_stainless/1_4301 | thermal_expansion | outokumpu-1 | 16.0 um/(m*K) typical | 16.0 um/(m*K) typical
+en_stainless/1_4301 | thermal_conductivity | euroinox-1 | 15 W/(m*K) typical | 15 W/(m*K) typical
+en_stainless/1_4301 | specific_heat | euroinox-1 | 500 J/(kg*K) typical | 500 J/(kg*K) typical
+en_stainless/1_4301 | max_service_temperature | swisssteel-4301 | 550 C typical | 550 C typical
+en_stainless/1_4301 | poissons_ratio | euroinox-2 | 0.3 typical | 0.3 typical
+en_stainless/1_4307 | density | euroinox-1 | 7.9 g/cm3 typical | 7.9 g/cm3 typical
+en_stainless/1_4307 | youngs_modulus | euroinox-1 | 200 GPa typical | 200 GPa typical
+en_stainless/1_4307 | yield_strength | euroinox-1 | 220 MPa minimum thickness None-8 | 220 MPa minimum thickness None-8
+en_stainless/1_4307 | tensile_strength | euroinox-1 | 520 MPa minimum thickness None-8 | 520 MPa minimum thickness None-8
+en_stainless/1_4307 | elongation | euroinox-1 | 45 % minimum thickness 3-8 A | 45 % minimum thickness 3-8 A
+en_stainless/1_4307 | thermal_expansion | outokumpu-1 | 16.0 um/(m*K) typical | 16.0 um/(m*K) typical
+en_stainless/1_4307 | thermal_conductivity | euroinox-1 | 15 W/(m*K) typical | 15 W/(m*K) typical
+en_stainless/1_4307 | specific_heat | euroinox-1 | 500 J/(kg*K) typical | 500 J/(kg*K) typical
+en_stainless/1_4307 | max_service_temperature | swisssteel-4307 | 550 C typical | 550 C typical
+en_stainless/1_4307 | poissons_ratio | euroinox-2 | 0.3 typical | 0.3 typical
+en_stainless/1_4401 | density | euroinox-1 | 8.0 g/cm3 typical | 8.0 g/cm3 typical
+en_stainless/1_4401 | youngs_modulus | euroinox-1 | 200 GPa typical | 200 GPa typical
+en_stainless/1_4401 | yield_strength | euroinox-1 | 240 MPa minimum thickness None-8 | 240 MPa minimum thickness None-8
+en_stainless/1_4401 | tensile_strength | euroinox-1 | 530 MPa minimum thickness None-8 | 530 MPa minimum thickness None-8
+en_stainless/1_4401 | elongation | euroinox-1 | 40 % minimum thickness 3-8 A | 40 % minimum thickness 3-8 A
+en_stainless/1_4401 | thermal_expansion | outokumpu-1 | 16.0 um/(m*K) typical | 16.0 um/(m*K) typical
+en_stainless/1_4401 | thermal_conductivity | euroinox-1 | 15 W/(m*K) typical | 15 W/(m*K) typical
+en_stainless/1_4401 | specific_heat | euroinox-1 | 500 J/(kg*K) typical | 500 J/(kg*K) typical
+en_stainless/1_4401 | max_service_temperature | swisssteel-4401 | 550 C typical | 550 C typical
+en_stainless/1_4401 | poissons_ratio | euroinox-2 | 0.3 typical | 0.3 typical
+en_stainless/1_4404 | density | euroinox-1 | 8.0 g/cm3 typical | 8.0 g/cm3 typical
+en_stainless/1_4404 | youngs_modulus | euroinox-1 | 200 GPa typical | 200 GPa typical
+en_stainless/1_4404 | yield_strength | euroinox-1 | 240 MPa minimum thickness None-8 | 240 MPa minimum thickness None-8
+en_stainless/1_4404 | tensile_strength | euroinox-1 | 530 MPa minimum thickness None-8 | 530 MPa minimum thickness None-8
+en_stainless/1_4404 | elongation | euroinox-1 | 40 % minimum thickness 3-8 A | 40 % minimum thickness 3-8 A
+en_stainless/1_4404 | thermal_expansion | outokumpu-1 | 16.0 um/(m*K) typical | 16.0 um/(m*K) typical
+en_stainless/1_4404 | thermal_conductivity | euroinox-1 | 15 W/(m*K) typical | 15 W/(m*K) typical
+en_stainless/1_4404 | specific_heat | euroinox-1 | 500 J/(kg*K) typical | 500 J/(kg*K) typical
+en_stainless/1_4404 | max_service_temperature | swisssteel-4404 | 550 C typical | 550 C typical
+en_stainless/1_4404 | poissons_ratio | euroinox-2 | 0.3 typical | 0.3 typical
+en_stainless/1_4571 | density | euroinox-1 | 8.0 g/cm3 typical | 8.0 g/cm3 typical
+en_stainless/1_4571 | youngs_modulus | euroinox-1 | 200 GPa typical | 200 GPa typical
+en_stainless/1_4571 | yield_strength | euroinox-1 | 240 MPa minimum thickness None-8 | 240 MPa minimum thickness None-8
+en_stainless/1_4571 | tensile_strength | euroinox-1 | 540 MPa minimum thickness None-8 | 540 MPa minimum thickness None-8
+en_stainless/1_4571 | elongation | euroinox-1 | 40 % minimum thickness 3-8 A | 40 % minimum thickness 3-8 A
+en_stainless/1_4571 | thermal_expansion | outokumpu-1 | 16.5 um/(m*K) typical | 16.5 um/(m*K) typical
+en_stainless/1_4571 | thermal_conductivity | euroinox-1 | 15 W/(m*K) typical | 15 W/(m*K) typical
+en_stainless/1_4571 | specific_heat | euroinox-1 | 500 J/(kg*K) typical | 500 J/(kg*K) typical
+en_stainless/1_4571 | max_service_temperature | swisssteel-4571 | 550 C typical | 550 C typical
+en_stainless/1_4571 | poissons_ratio | euroinox-2 | 0.3 typical | 0.3 typical
+en_stainless/1_4016 | density | euroinox-1 | 7.7 g/cm3 typical | 7.7 g/cm3 typical
+en_stainless/1_4016 | youngs_modulus | euroinox-1 | 220 GPa typical | 220 GPa typical
+en_stainless/1_4016 | yield_strength | euroinox-1 | 280 MPa minimum thickness None-8 | 280 MPa minimum thickness None-8
+en_stainless/1_4016 | tensile_strength | euroinox-1 | 450 MPa minimum thickness None-8 | 450 MPa minimum thickness None-8
+en_stainless/1_4016 | elongation | euroinox-1 | 20 % minimum thickness 3-8 A | 20 % minimum thickness 3-8 A
+en_stainless/1_4016 | thermal_expansion | outokumpu-1 | 10.0 um/(m*K) typical | 10.0 um/(m*K) typical
+en_stainless/1_4016 | thermal_conductivity | euroinox-1 | 25 W/(m*K) typical | 25 W/(m*K) typical
+en_stainless/1_4016 | specific_heat | euroinox-1 | 460 J/(kg*K) typical | 460 J/(kg*K) typical
+en_stainless/1_4016 | max_service_temperature | swisssteel-4016 | 400 C typical | 400 C typical
+en_stainless/1_4462 | density | euroinox-1 | 7.8 g/cm3 typical | 7.8 g/cm3 typical
+en_stainless/1_4462 | youngs_modulus | euroinox-1 | 200 GPa typical | 200 GPa typical
+en_stainless/1_4462 | yield_strength | euroinox-1 | 500 MPa minimum thickness None-8 | 500 MPa minimum thickness None-8
+en_stainless/1_4462 | tensile_strength | euroinox-1 | 700 MPa minimum thickness None-8 | 700 MPa minimum thickness None-8
+en_stainless/1_4462 | elongation | euroinox-1 | 20 % minimum thickness 3-8 A | 20 % minimum thickness 3-8 A
+en_stainless/1_4462 | thermal_expansion | outokumpu-1 | 13.0 um/(m*K) typical | 13.0 um/(m*K) typical
+en_stainless/1_4462 | thermal_conductivity | euroinox-1 | 15 W/(m*K) typical | 15 W/(m*K) typical
+en_stainless/1_4462 | specific_heat | euroinox-1 | 500 J/(kg*K) typical | 500 J/(kg*K) typical
+en_stainless/1_4462 | max_service_temperature | swisssteel-4462 | 250 C typical | 250 C typical
+en_stainless/1_4462 | poissons_ratio | euroinox-2 | 0.3 typical | 0.3 typical
+en_timber/c24 | density | swedishwood-1 | 420 kg/m3 typical | 420 kg/m3 typical
+en_timber/c24 | youngs_modulus | swedishwood-1 | 11000 MPa typical | 11000 MPa typical
+en_timber/c24 | tensile_strength | swedishwood-1 | 14.5 MPa characteristic | 14.5 MPa characteristic
+en_timber/c24 | thermal_conductivity | swedishwood-2 | 0.24 W/(m*K) typical | 0.24 W/(m*K) typical
+en_timber/c24 | specific_heat | swedishwood-3 | 1650 J/(kg*K) typical | 1650 J/(kg*K) typical
+en_timber/gl24h | density | swedishwood-1 | 420 kg/m3 typical | 420 kg/m3 typical
+en_timber/gl24h | youngs_modulus | swedishwood-1 | 11500 MPa typical | 11500 MPa typical
+en_timber/gl24h | tensile_strength | swedishwood-1 | 19.2 MPa characteristic | 19.2 MPa characteristic
+en_timber/gl24h | thermal_conductivity | swedishwood-2 | 0.24 W/(m*K) typical | 0.24 W/(m*K) typical
+en_aluminum/en_aw-1050a/h14 | density | bikar-datenblattsammlung | 2.7 g/cm3 typical | 2.7 g/cm3 typical
+en_aluminum/en_aw-1050a/h14 | youngs_modulus | bikar-datenblattsammlung | 69 GPa typical | 69 GPa typical
+en_aluminum/en_aw-1050a/h14 | poissons_ratio | european-aluminium-aam-4 | 0.33 typical | 0.33 typical
+en_aluminum/en_aw-1050a/h14 | yield_strength | bikar-datenblattsammlung | 85 MPa minimum thickness 0.5-1.5 | 85 MPa minimum thickness 0.5-1.5
+en_aluminum/en_aw-1050a/h14 | tensile_strength | bikar-datenblattsammlung | 105 MPa minimum thickness 0.5-1.5 | 105 MPa minimum thickness 0.5-1.5
+en_aluminum/en_aw-1050a/h14 | elongation | bikar-datenblattsammlung | 2 % minimum thickness 0.5-1.5 A50 | 2 % minimum thickness 0.5-1.5 A50
+en_aluminum/en_aw-1050a/h14 | thermal_expansion | bikar-datenblattsammlung | 23.5 um/(m*K) typical | 23.5 um/(m*K) typical
+en_aluminum/en_aw-1050a/h14 | thermal_conductivity | smithmetal-1050a | 229 W/(m*K) typical | 229 W/(m*K) typical
+en_aluminum/en_aw-1050a/h14 | specific_heat | bikar-datenblattsammlung | 900 J/(kg*K) typical | 900 J/(kg*K) typical
+en_aluminum/en_aw-5754/h22 | density | bikar-datenblattsammlung | 2.67 g/cm3 typical | 2.67 g/cm3 typical
+en_aluminum/en_aw-5754/h22 | youngs_modulus | bikar-datenblattsammlung | 70.5 GPa typical | 70.5 GPa typical
+en_aluminum/en_aw-5754/h22 | poissons_ratio | european-aluminium-aam-4 | 0.33 typical | 0.33 typical
+en_aluminum/en_aw-5754/h22 | yield_strength | metallservice-walz | 130 MPa minimum | 130 MPa minimum
+en_aluminum/en_aw-5754/h22 | tensile_strength | metallservice-walz | 220 MPa minimum | 220 MPa minimum
+en_aluminum/en_aw-5754/h22 | elongation | metallservice-walz | 8 % minimum thickness 0.5-1.5 A50 | 8 % minimum thickness 0.5-1.5 A50
+en_aluminum/en_aw-5754/h22 | thermal_expansion | bikar-datenblattsammlung | 23.9 um/(m*K) typical | 23.9 um/(m*K) typical
+en_aluminum/en_aw-5754/h22 | thermal_conductivity | smithmetal-5754 | 147 W/(m*K) typical | 147 W/(m*K) typical
+en_aluminum/en_aw-5754/h22 | specific_heat | gleich-5754 | 900 J/(kg*K) typical | 900 J/(kg*K) typical
+en_aluminum/en_aw-5083/h111 | density | bikar-datenblattsammlung | 2.66 g/cm3 typical | 2.66 g/cm3 typical
+en_aluminum/en_aw-5083/h111 | youngs_modulus | bikar-datenblattsammlung | 71 GPa typical | 71 GPa typical
+en_aluminum/en_aw-5083/h111 | poissons_ratio | european-aluminium-aam-4 | 0.33 typical | 0.33 typical
+en_aluminum/en_aw-5083/h111 | yield_strength | bikar-datenblattsammlung | 125 MPa minimum thickness 3-6.3 | 125 MPa minimum thickness 3.0-6.3
+en_aluminum/en_aw-5083/h111 | tensile_strength | bikar-datenblattsammlung | 275 MPa minimum thickness 3-6.3 | 275 MPa minimum thickness 3.0-6.3
+en_aluminum/en_aw-5083/h111 | elongation | bikar-datenblattsammlung | 15 % minimum thickness 3-6.3 A50 | 15 % minimum thickness 3.0-6.3 A50
+en_aluminum/en_aw-5083/h111 | thermal_expansion | bikar-datenblattsammlung | 24.2 um/(m*K) typical | 24.2 um/(m*K) typical
+en_aluminum/en_aw-5083/h111 | thermal_conductivity | thyssenkrupp-uk-5083 | 121 W/(m*K) typical | 121 W/(m*K) typical
+en_aluminum/en_aw-5083/h111 | specific_heat | bikar-datenblattsammlung | 900 J/(kg*K) typical | 900 J/(kg*K) typical
+en_aluminum/en_aw-5083/h111 | max_service_temperature | thyssenkrupp-uk-5083 | 65 C typical | 65 C typical
+en_aluminum/en_aw-6060/t66 | density | hydro-6060 | 2.7 g/cm3 typical | 2.7 g/cm3 typical
+en_aluminum/en_aw-6060/t66 | youngs_modulus | hydro-6060 | 69 GPa typical | 69 GPa typical
+en_aluminum/en_aw-6060/t66 | poissons_ratio | european-aluminium-aam-4 | 0.33 typical | 0.33 typical
+en_aluminum/en_aw-6060/t66 | yield_strength | hydro-6060 | 160 MPa minimum thickness None-5 | 160 MPa minimum thickness None-5
+en_aluminum/en_aw-6060/t66 | tensile_strength | hydro-6060 | 215 MPa minimum thickness None-5 | 215 MPa minimum thickness None-5
+en_aluminum/en_aw-6060/t66 | elongation | hydro-6060 | 8 % minimum thickness None-5 A | 8 % minimum thickness None-5 A
+en_aluminum/en_aw-6060/t66 | thermal_expansion | thyssenkrupp-6060 | 23.4 um/(m*K) typical | 23.4 um/(m*K) typical
+en_aluminum/en_aw-6060/t66 | thermal_conductivity | okw-6060 | 210 W/(m*K) typical | 210 W/(m*K) typical
+en_aluminum/en_aw-6060/t66 | specific_heat | hydro-6060 | 901 J/(kg*K) typical | 901 J/(kg*K) typical
+en_aluminum/en_aw-6082/t6 | density | hydro-6082 | 2.71 g/cm3 typical | 2.71 g/cm3 typical
+en_aluminum/en_aw-6082/t6 | youngs_modulus | hydro-6082 | 70 GPa typical | 70 GPa typical
+en_aluminum/en_aw-6082/t6 | poissons_ratio | european-aluminium-aam-4 | 0.33 typical | 0.33 typical
+en_aluminum/en_aw-6082/t6 | yield_strength | hydro-6082 | 250 MPa minimum thickness None-5 | 250 MPa minimum thickness None-5
+en_aluminum/en_aw-6082/t6 | tensile_strength | hydro-6082 | 290 MPa minimum thickness None-5 | 290 MPa minimum thickness None-5
+en_aluminum/en_aw-6082/t6 | elongation | hydro-6082 | 8 % minimum thickness None-5 A | 8 % minimum thickness None-5 A
+en_aluminum/en_aw-6082/t6 | thermal_expansion | bikar-datenblattsammlung | 23.4 um/(m*K) typical | 23.4 um/(m*K) typical
+en_aluminum/en_aw-6082/t6 | thermal_conductivity | hydro-6082 | 172 W/(m*K) typical | 172 W/(m*K) typical
+en_aluminum/en_aw-6082/t6 | specific_heat | hydro-6082 | 897 J/(kg*K) typical | 897 J/(kg*K) typical
+en_aluminum/en_aw-7075/t651 | density | bikar-datenblattsammlung | 2.8 g/cm3 typical | 2.8 g/cm3 typical
+en_aluminum/en_aw-7075/t651 | youngs_modulus | bikar-datenblattsammlung | 72 GPa typical | 72 GPa typical
+en_aluminum/en_aw-7075/t651 | poissons_ratio | european-aluminium-aam-4 | 0.33 typical | 0.33 typical
+en_aluminum/en_aw-7075/t651 | yield_strength | bikar-datenblattsammlung | 460 MPa minimum thickness 6-12.5 | 460 MPa minimum thickness 6.0-12.5
+en_aluminum/en_aw-7075/t651 | tensile_strength | bikar-datenblattsammlung | 540 MPa minimum thickness 6-12.5 | 540 MPa minimum thickness 6.0-12.5
+en_aluminum/en_aw-7075/t651 | elongation | bikar-datenblattsammlung | 8 % minimum thickness 6-12.5 A50 | 8 % minimum thickness 6.0-12.5 A50
+en_aluminum/en_aw-7075/t651 | thermal_expansion | bikar-datenblattsammlung | 23.4 um/(m*K) typical | 23.4 um/(m*K) typical
+en_aluminum/en_aw-7075/t651 | specific_heat | bikar-datenblattsammlung | 862 J/(kg*K) typical | 862 J/(kg*K) typical
+en_aluminum/en_aw-7075/t651 | max_service_temperature | gleich-7075 | 90 C typical | 90 C typical
+en_aluminum/en_ac-42100/t6 | density | raffmetal-42100 | 2.66 g/cm3 typical | 2.66 g/cm3 typical
+en_aluminum/en_ac-42100/t6 | youngs_modulus | raffmetal-42100 | 73 GPa typical | 73 GPa typical
+en_aluminum/en_ac-42100/t6 | poissons_ratio | european-aluminium-aam-4 | 0.33 typical | 0.33 typical
+en_aluminum/en_ac-42100/t6 | yield_strength | raffmetal-42100 | 210 MPa minimum | 210 MPa minimum
+en_aluminum/en_ac-42100/t6 | tensile_strength | raffmetal-42100 | 290 MPa minimum | 290 MPa minimum
+en_aluminum/en_ac-42100/t6 | elongation | raffmetal-42100 | 4 % minimum A | 4 % minimum A
+en_aluminum/en_ac-42100/t6 | thermal_expansion | raffmetal-42100 | 22 um/(m*K) typical | 22 um/(m*K) typical
+en_aluminum/en_ac-42100/t6 | thermal_conductivity | rheinfelden-value-base | 160 W/(m*K) typical | 160 W/(m*K) typical
+en_aluminum/en_ac-42100/t6 | specific_heat | raffmetal-42100 | 0.92 kJ/(kg*K) typical | 0.92 kJ/(kg*K) typical
+en_copper/cw004a/r250 | density | dki-cu-etp | 8.93 g/cm3 typical | 8.93 g/cm3 typical
+en_copper/cw004a/r250 | youngs_modulus | dki-cu-etp | 130 GPa typical | 130 GPa typical
+en_copper/cw004a/r250 | poissons_ratio | wieland-k32 | 0.34 typical | 0.34 typical
+en_copper/cw004a/r250 | yield_strength | dki-cu-etp | 180 N/mm2 minimum diameter 10-30 | 180 N/mm2 minimum diameter 10-30
+en_copper/cw004a/r250 | tensile_strength | dki-cu-etp | 250 N/mm2 minimum diameter 10-30 | 250 N/mm2 minimum diameter 10-30
+en_copper/cw004a/r250 | elongation | dki-cu-etp | 15 % minimum diameter 10-30 A | 15 % minimum diameter 10-30 A
+en_copper/cw004a/r250 | thermal_expansion | dki-cu-etp | 16.8 um/(m*K) typical | 16.8 um/(m*K) typical
+en_copper/cw004a/r250 | thermal_conductivity | dki-cu-etp | 394 W/(m*K) typical | 394 W/(m*K) typical
+en_copper/cw004a/r250 | specific_heat | dki-cu-etp | 0.386 kJ/(kg*K) typical | 0.386 kJ/(kg*K) typical
+en_copper/cw614n/r430 | density | dki-cuzn39pb3 | 8.47 g/cm3 typical | 8.47 g/cm3 typical
+en_copper/cw614n/r430 | youngs_modulus | dki-cuzn39pb3 | 97 GPa typical | 97 GPa typical
+en_copper/cw614n/r430 | yield_strength | wieland-z32-z33 | 220 MPa minimum diameter 2-60 | 220 MPa minimum diameter 2-60
+en_copper/cw614n/r430 | tensile_strength | wieland-z32-z33 | 430 MPa minimum diameter 2-60 | 430 MPa minimum diameter 2-60
+en_copper/cw614n/r430 | elongation | wieland-z32-z33 | 10 % minimum diameter 2-60 A | 10 % minimum diameter 2-60 A
+en_copper/cw614n/r430 | thermal_expansion | dki-cuzn39pb3 | 19.3 um/(m*K) typical | 19.3 um/(m*K) typical
+en_copper/cw614n/r430 | thermal_conductivity | dki-cuzn39pb3 | 123 W/(m*K) typical | 123 W/(m*K) typical
+en_copper/cw614n/r430 | specific_heat | dki-cuzn39pb3 | 0.377 kJ/(kg*K) typical | 0.377 kJ/(kg*K) typical
+en_copper/cw508l/r350 | density | dki-cuzn37 | 8.44 g/cm3 typical | 8.44 g/cm3 typical
+en_copper/cw508l/r350 | youngs_modulus | dki-cuzn37 | 110 GPa typical | 110 GPa typical
+en_copper/cw508l/r350 | poissons_ratio | wieland-m38 | 0.34 typical | 0.34 typical
+en_copper/cw508l/r350 | yield_strength | wieland-m38 | 170 MPa minimum | 170 MPa minimum
+en_copper/cw508l/r350 | tensile_strength | wieland-m38 | 350 MPa minimum | 350 MPa minimum
+en_copper/cw508l/r350 | elongation | wieland-m38 | 19 % minimum A50 | 19 % minimum A50
+en_copper/cw508l/r350 | thermal_expansion | dki-cuzn37 | 19.0 um/(m*K) typical | 19.0 um/(m*K) typical
+en_copper/cw508l/r350 | thermal_conductivity | dki-cuzn37 | 120 W/(m*K) typical | 120 W/(m*K) typical
+en_copper/cw508l/r350 | specific_heat | dki-cuzn37 | 0.377 kJ/(kg*K) typical | 0.377 kJ/(kg*K) typical
+en_copper/cw453k/r450 | density | dki-cusn8 | 8.79 g/cm3 typical | 8.79 g/cm3 typical
+en_copper/cw453k/r450 | youngs_modulus | dki-cusn8 | 109 GPa typical | 109 GPa typical
+en_copper/cw453k/r450 | poissons_ratio | wieland-b18 | 0.34 typical | 0.34 typical
+en_copper/cw453k/r450 | yield_strength | wieland-b12-b21 | 280 MPa minimum diameter 2-50 | 280 MPa minimum diameter 2-50
+en_copper/cw453k/r450 | tensile_strength | wieland-b12-b21 | 450 MPa minimum diameter 2-50 | 450 MPa minimum diameter 2-50
+en_copper/cw453k/r450 | elongation | wieland-b12-b21 | 26 % minimum diameter 2-50 A | 26 % minimum diameter 2-50 A
+en_copper/cw453k/r450 | thermal_expansion | dki-cusn8 | 18.0 um/(m*K) typical | 18.0 um/(m*K) typical
+en_copper/cw453k/r450 | thermal_conductivity | dki-cusn8 | 67 W/(m*K) typical | 67 W/(m*K) typical
+en_copper/cw453k/r450 | specific_heat | dki-cusn8 | 0.377 kJ/(kg*K) typical | 0.377 kJ/(kg*K) typical
+en_copper/cc483k/gc | density | dki-cusn12-c | 8.72 g/cm3 typical | 8.72 g/cm3 typical
+en_copper/cc483k/gc | youngs_modulus | dki-cusn12-c | 97 GPa typical | 97 GPa typical
+en_copper/cc483k/gc | yield_strength | dki-cusn12-c | 150 N/mm2 minimum | 150 N/mm2 minimum
+en_copper/cc483k/gc | tensile_strength | dki-cusn12-c | 300 N/mm2 minimum | 300 N/mm2 minimum
+en_copper/cc483k/gc | elongation | dki-cusn12-c | 6 % minimum A | 6 % minimum A
+en_copper/cc483k/gc | thermal_expansion | dki-cusn12-c | 17.8 um/(m*K) typical | 17.8 um/(m*K) typical
+en_copper/cc483k/gc | thermal_conductivity | dki-cusn12-c | 55 W/(m*K) typical | 55 W/(m*K) typical
+en_copper/cc483k/gc | specific_heat | dki-cusn12-c | 0.376 kJ/(kg*K) typical | 0.376 kJ/(kg*K) typical
+en_plastic/pom-c | density | ensinger-pom-c | 1.41 g/cm3 typical | 1.41 g/cm3 typical
+en_plastic/pom-c | youngs_modulus | ensinger-pom-c | 2800 MPa typical | 2800 MPa typical
+en_plastic/pom-c | yield_strength | ensinger-pom-c | 67 MPa typical | 67 MPa typical
+en_plastic/pom-c | tensile_strength | ensinger-pom-c | 67 MPa typical | 67 MPa typical
+en_plastic/pom-c | elongation | ensinger-pom-c | 32 % typical | 32 % typical
+en_plastic/pom-c | thermal_expansion | ensinger-pom-c | 140 um/(m*K) typical | 140 um/(m*K) typical
+en_plastic/pom-c | thermal_conductivity | ensinger-pom-c | 0.39 W/(m*K) typical | 0.39 W/(m*K) typical
+en_plastic/pom-c | specific_heat | ensinger-pom-c | 1.4 kJ/(kg*K) typical | 1.4 kJ/(kg*K) typical
+en_plastic/pom-c | max_service_temperature | ensinger-pom-c | 100 C typical | 100 C typical
+en_plastic/pom-c | poissons_ratio | professional-plastics | 0.35 typical | 0.35 typical
+en_plastic/pa6 | density | ensinger-pa6 | 1.14 g/cm3 typical | 1.14 g/cm3 typical
+en_plastic/pa6 | youngs_modulus | ensinger-pa6 | 3300 MPa typical | 3300 MPa typical
+en_plastic/pa6 | yield_strength | ensinger-pa6 | 78 MPa typical | 78 MPa typical
+en_plastic/pa6 | tensile_strength | ensinger-pa6 | 79 MPa typical | 79 MPa typical
+en_plastic/pa6 | elongation | ensinger-pa6 | 130 % typical | 130 % typical
+en_plastic/pa6 | thermal_expansion | ensinger-pa6 | 130 um/(m*K) typical | 130 um/(m*K) typical
+en_plastic/pa6 | thermal_conductivity | ensinger-pa6 | 0.37 W/(m*K) typical | 0.37 W/(m*K) typical
+en_plastic/pa6 | specific_heat | ensinger-pa6 | 1.6 kJ/(kg*K) typical | 1.6 kJ/(kg*K) typical
+en_plastic/pa6 | max_service_temperature | ensinger-pa6 | 100 C typical | 100 C typical
+en_plastic/pa6 | poissons_ratio | dupont-zytel | 0.35 typical | 0.35 typical
+en_plastic/pa66 | density | ensinger-pa66 | 1.15 g/cm3 typical | 1.15 g/cm3 typical
+en_plastic/pa66 | youngs_modulus | ensinger-pa66 | 3500 MPa typical | 3500 MPa typical
+en_plastic/pa66 | yield_strength | ensinger-pa66 | 84 MPa typical | 84 MPa typical
+en_plastic/pa66 | tensile_strength | ensinger-pa66 | 85 MPa typical | 85 MPa typical
+en_plastic/pa66 | elongation | ensinger-pa66 | 70 % typical | 70 % typical
+en_plastic/pa66 | thermal_expansion | ensinger-pa66 | 120 um/(m*K) typical | 120 um/(m*K) typical
+en_plastic/pa66 | thermal_conductivity | ensinger-pa66 | 0.36 W/(m*K) typical | 0.36 W/(m*K) typical
+en_plastic/pa66 | specific_heat | ensinger-pa66 | 1.5 kJ/(kg*K) typical | 1.5 kJ/(kg*K) typical
+en_plastic/pa66 | max_service_temperature | ensinger-pa66 | 100 C typical | 100 C typical
+en_plastic/pa66 | poissons_ratio | dupont-zytel | 0.35 typical | 0.35 typical
+en_plastic/pa66-gf30 | density | ensinger-pa66-gf30 | 1.34 g/cm3 typical | 1.34 g/cm3 typical
+en_plastic/pa66-gf30 | youngs_modulus | ensinger-pa66-gf30 | 5500 MPa typical | 5500 MPa typical
+en_plastic/pa66-gf30 | yield_strength | ensinger-pa66-gf30 | 91 MPa typical | 91 MPa typical
+en_plastic/pa66-gf30 | tensile_strength | ensinger-pa66-gf30 | 91 MPa typical | 91 MPa typical
+en_plastic/pa66-gf30 | elongation | ensinger-pa66-gf30 | 14 % typical | 14 % typical
+en_plastic/pa66-gf30 | thermal_expansion | ensinger-pa66-gf30 | 50 um/(m*K) typical | 50 um/(m*K) typical
+en_plastic/pa66-gf30 | thermal_conductivity | ensinger-pa66-gf30 | 0.39 W/(m*K) typical | 0.39 W/(m*K) typical
+en_plastic/pa66-gf30 | specific_heat | ensinger-pa66-gf30 | 1.2 kJ/(kg*K) typical | 1.2 kJ/(kg*K) typical
+en_plastic/pa66-gf30 | max_service_temperature | ensinger-pa66-gf30 | 110 C typical | 110 C typical
+en_plastic/pa66-gf30 | poissons_ratio | dupont-zytel | 0.35 typical | 0.35 typical
+en_plastic/pe-hd | density | simona-pe-hd | 0.95 g/cm3 typical | 0.95 g/cm3 typical
+en_plastic/pe-hd | youngs_modulus | simona-pe-hd | 1100 MPa typical | 1100 MPa typical
+en_plastic/pe-hd | poissons_ratio | ppi-pe | 0.45 typical | 0.45 typical
+en_plastic/pe-hd | yield_strength | roechling-pe-hd | 22 MPa minimum | 22 MPa minimum
+en_plastic/pe-hd | elongation | roechling-pe-hd | 50 % minimum | 50 % minimum
+en_plastic/pe-hd | thermal_expansion | simona-pe-hd | 180 um/(m*K) typical | 180 um/(m*K) typical
+en_plastic/pe-hd | thermal_conductivity | simona-pe-hd | 0.38 W/(m*K) typical | 0.38 W/(m*K) typical
+en_plastic/pe-hd | specific_heat | roechling-pe-hd | 1.9 kJ/(kg*K) typical | 1.9 kJ/(kg*K) typical
+en_plastic/pe-hd | max_service_temperature | roechling-pe-hd | 80 C typical | 80 C typical
+en_plastic/pe-uhmw | density | celanese-gur | 930 kg/m3 typical | 930 kg/m3 typical
+en_plastic/pe-uhmw | youngs_modulus | celanese-gur | 720 MPa typical | 720 MPa typical
+en_plastic/pe-uhmw | poissons_ratio | professional-plastics | 0.46 typical | 0.46 typical
+en_plastic/pe-uhmw | yield_strength | celanese-gur | 17 MPa typical | 17 MPa typical
+en_plastic/pe-uhmw | elongation | celanese-gur | 50 % minimum | 50 % minimum
+en_plastic/pe-uhmw | thermal_expansion | celanese-gur | 200 um/(m*K) typical | 200 um/(m*K) typical
+en_plastic/pe-uhmw | thermal_conductivity | celanese-gur | 0.41 W/(m*K) typical | 0.41 W/(m*K) typical
+en_plastic/pe-uhmw | specific_heat | celanese-gur | 1.84 kJ/(kg*K) typical | 1.84 kJ/(kg*K) typical
+en_plastic/pe-uhmw | max_service_temperature | roechling-pe-uhmw | 80 C typical | 80 C typical
+en_plastic/pp-h | density | centroplast-pp-h | 0.91 g/cm3 typical | 0.91 g/cm3 typical
+en_plastic/pp-h | youngs_modulus | centroplast-pp-h | 1300 MPa typical | 1300 MPa typical
+en_plastic/pp-h | poissons_ratio | ineos-pp | 0.42 typical | 0.42 typical
+en_plastic/pp-h | yield_strength | centroplast-pp-h | 30 MPa typical | 30 MPa typical
+en_plastic/pp-h | elongation | centroplast-pp-h | 50 % minimum | 50 % minimum
+en_plastic/pp-h | thermal_expansion | centroplast-pp-h | 150 um/(m*K) typical | 150 um/(m*K) typical
+en_plastic/pp-h | thermal_conductivity | centroplast-pp-h | 0.22 W/(m*K) typical | 0.22 W/(m*K) typical
+en_plastic/pp-h | specific_heat | roechling-pp-h | 1.7 kJ/(kg*K) typical | 1.7 kJ/(kg*K) typical
+en_plastic/pp-h | max_service_temperature | centroplast-pp-h | 100 C typical | 100 C typical
+en_plastic/pvc-u | density | roechling-pvc-u | 1.44 g/cm3 typical | 1.44 g/cm3 typical
+en_plastic/pvc-u | youngs_modulus | roechling-pvc-u | 3000 MPa typical | 3000 MPa typical
+en_plastic/pvc-u | poissons_ratio | trility-pvc | 0.38 typical | 0.38 typical
+en_plastic/pvc-u | yield_strength | roechling-pvc-u | 55 MPa typical | 55 MPa typical
+en_plastic/pvc-u | elongation | roechling-pvc-u | 20 % typical | 20 % typical
+en_plastic/pvc-u | thermal_expansion | roechling-pvc-u | 75 um/(m*K) typical | 75 um/(m*K) typical
+en_plastic/pvc-u | thermal_conductivity | roechling-pvc-u | 0.16 W/(m*K) typical | 0.16 W/(m*K) typical
+en_plastic/pvc-u | max_service_temperature | roechling-pvc-u | 60 C typical | 60 C typical
+en_plastic/ptfe | density | ensinger-ptfe | 2.15 g/cm3 typical | 2.15 g/cm3 typical
+en_plastic/ptfe | youngs_modulus | amsler-ptfe | 500 N/mm2 typical | 500 N/mm2 typical
+en_plastic/ptfe | poissons_ratio | dupont-ptfe | 0.46 typical | 0.46 typical
+en_plastic/ptfe | tensile_strength | ensinger-ptfe | 22 MPa typical | 22 MPa typical
+en_plastic/ptfe | elongation | ensinger-ptfe | 220 % typical | 220 % typical
+en_plastic/ptfe | thermal_expansion | ensinger-ptfe | 130 um/(m*K) typical | 130 um/(m*K) typical
+en_plastic/ptfe | thermal_conductivity | ensinger-ptfe | 0.2 W/(m*K) typical | 0.2 W/(m*K) typical
+en_plastic/ptfe | specific_heat | amsler-ptfe | 1.01 kJ/(kg*K) typical | 1.01 kJ/(kg*K) typical
+en_plastic/ptfe | max_service_temperature | ensinger-ptfe | 260 C typical | 260 C typical
+en_plastic/peek | density | ensinger-peek | 1.31 g/cm3 typical | 1.31 g/cm3 typical
+en_plastic/peek | youngs_modulus | ensinger-peek | 4200 MPa typical | 4200 MPa typical
+en_plastic/peek | yield_strength | ensinger-peek | 116 MPa typical | 116 MPa typical
+en_plastic/peek | tensile_strength | ensinger-peek | 116 MPa typical | 116 MPa typical
+en_plastic/peek | elongation | ensinger-peek | 15 % typical | 15 % typical
+en_plastic/peek | thermal_expansion | ensinger-peek | 50 um/(m*K) typical | 50 um/(m*K) typical
+en_plastic/peek | thermal_conductivity | ensinger-peek | 0.27 W/(m*K) typical | 0.27 W/(m*K) typical
+en_plastic/peek | specific_heat | ensinger-peek | 1.1 kJ/(kg*K) typical | 1.1 kJ/(kg*K) typical
+en_plastic/peek | max_service_temperature | ensinger-peek | 260 C typical | 260 C typical
+en_plastic/peek | poissons_ratio | syensqo-peek | 0.33 typical | 0.33 typical
+en_plastic/pmma | density | plexiglas-211-1 | 1.19 g/cm3 typical | 1.19 g/cm3 typical
+en_plastic/pmma | youngs_modulus | plexiglas-211-1 | 3300 MPa typical | 3300 MPa typical
+en_plastic/pmma | poissons_ratio | plexiglas-211-1 | 0.37 typical | 0.37 typical
+en_plastic/pmma | tensile_strength | plexiglas-211-1 | 80 MPa typical | 80 MPa typical
+en_plastic/pmma | elongation | plexiglas-211-1 | 5.5 % typical | 5.5 % typical
+en_plastic/pmma | thermal_expansion | plexiglas-211-1 | 70 um/(m*K) typical | 70 um/(m*K) typical
+en_plastic/pmma | thermal_conductivity | plexiglas-211-1 | 0.19 W/(m*K) typical | 0.19 W/(m*K) typical
+en_plastic/pmma | specific_heat | plexiglas-211-1 | 1.47 kJ/(kg*K) typical | 1.47 kJ/(kg*K) typical
+en_plastic/pmma | max_service_temperature | plexiglas-211-1 | 80 C typical | 80 C typical
+en_plastic/pc | density | ensinger-pc | 1.19 g/cm3 typical | 1.19 g/cm3 typical
+en_plastic/pc | youngs_modulus | ensinger-pc | 2200 MPa typical | 2200 MPa typical
+en_plastic/pc | yield_strength | ensinger-pc | 69 MPa typical | 69 MPa typical
+en_plastic/pc | tensile_strength | ensinger-pc | 69 MPa typical | 69 MPa typical
+en_plastic/pc | elongation | ensinger-pc | 90 % typical | 90 % typical
+en_plastic/pc | thermal_expansion | ensinger-pc | 80 um/(m*K) typical | 80 um/(m*K) typical
+en_plastic/pc | thermal_conductivity | ensinger-pc | 0.25 W/(m*K) typical | 0.25 W/(m*K) typical
+en_plastic/pc | specific_heat | ensinger-pc | 1.3 kJ/(kg*K) typical | 1.3 kJ/(kg*K) typical
+en_plastic/pc | max_service_temperature | ensinger-pc | 120 C typical | 120 C typical
+en_plastic/pc | poissons_ratio | bayer-pc | 0.38 typical | 0.38 typical
+en_plastic/pet | density | roechling-pet | 1.38 g/cm3 typical | 1.38 g/cm3 typical
+en_plastic/pet | youngs_modulus | roechling-pet | 3000 MPa typical | 3000 MPa typical
+en_plastic/pet | yield_strength | roechling-pet | 85 MPa typical | 85 MPa typical
+en_plastic/pet | elongation | roechling-pet | 15 % typical | 15 % typical
+en_plastic/pet | thermal_expansion | roechling-pet | 60 um/(m*K) typical | 60 um/(m*K) typical
+en_plastic/pet | thermal_conductivity | roechling-pet | 0.28 W/(m*K) typical | 0.28 W/(m*K) typical
+en_plastic/pet | specific_heat | roechling-pet | 1.1 kJ/(kg*K) typical | 1.1 kJ/(kg*K) typical
+en_plastic/pet | max_service_temperature | roechling-pet | 115 C typical | 115 C typical

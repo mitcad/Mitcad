@@ -106,7 +106,9 @@ wait-idle
 screenshot-dialog '${MITCAD_TEST_WORK}/plate-nozzles-plate-${MITCAD_TEST_COLOR_SCHEME}.png'
 button '^Close$'
 focus-main
-click-logged '^Panel Plates.* Close at '
+mark
+button '^Close$' commandClose
+wait-log '^Panel Plates.* Close clicked$'
 wait-idle
 
 # 4. Both plates in one 3MF.

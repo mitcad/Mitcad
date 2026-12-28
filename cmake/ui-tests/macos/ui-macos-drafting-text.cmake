@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Texts, multileaders and text styles of 2D drafting (mitcad#4744): the
-# shared steps of tools/ui-drafting-text-test.sh in the Qt frontend: Text,
+# shared steps of tools/ui-drafting-text-test.sh in the Qt frontend:
 # Text Style, Multiline Text and Multileader in the in-place editor, and
 # Edit Text by a double-click.
 if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND TARGET mitcad AND TARGET mitcad-cli AND BASH_EXECUTABLE)

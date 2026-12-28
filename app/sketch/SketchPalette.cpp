@@ -52,6 +52,7 @@
 #include "../framework/GlassCard.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/CommandKeyTexts.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Language.hpp"
@@ -61,6 +62,7 @@
 #include "../framework/Theme.hpp"
 #include "../framework/ToolVariants.hpp"
 #include "../framework/Ribbon.hpp"
+#include "../mcp/LogNames.hpp"
 #include "AutoConstraint.hpp"
 #include "PaletteCreateTools.hpp"
 #include "PaletteFamilyButton.hpp"
@@ -446,9 +448,25 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
     auto* row = new QHBoxLayout;
     row->setContentsMargins(0, 0, 0, 0);
     row->addWidget(m_title);
-    row->addWidget(m_plane, 1);
+    row->addWidget(m_plane, 2);
     row->addWidget(m_settingsButton, 0, Qt::AlignTop | Qt::AlignRight);
     layout->addLayout(row);
+    // The sketch's name after the title (mitcad#6699); the plane's line
+    // takes two fifths of what the title and the button leave them.
+    m_nameField = new FeatureNameField(FeatureNameField::Keys::Own, this);
+    m_nameField->setObjectName(QStringLiteral("paletteSketchName"));
+    m_nameField->hide();
+    connect(m_nameField, &FeatureNameField::nameTyped, this, [this](const QString& text) {
+      if (m_naming.typed) {
+        m_naming.typed(text);
+      }
+    });
+    connect(m_nameField, &FeatureNameField::left, this, [this] {
+      if (m_naming.left) {
+        m_naming.left();
+      }
+    });
+    m_namePlace = new TitleRowField(this, row, layout, m_title, 0, m_nameField, 3);
   }
   // The status's row carries no button (mitcad#5804): Show Unconstrained
   // is the Show section's Unconstrained, a lasting highlight; the one-time
@@ -624,17 +642,21 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   // As X (mitcad#2040): with sketch curves selected it converts them and
   // shows their state, partly checked when mixed; otherwise it is the mode
   // for new geometry.
-  m_construction = checkIn(optionLayout, tr("Construction (X)"), QStringLiteral("paletteConstruction"),
-                           tr("Selected curves become construction geometry, as X does; else new geometry does"));
+  // Its label has the command's present key in parentheses.
+  m_construction = checkIn(optionLayout, constructionLabel(m_registry), QStringLiteral("paletteConstruction"),
+                           tr("Selected curves become construction geometry; with none selected, new geometry does"));
   // Keep Selection (mitcad#4537, GitHub mitcad/Mitcad#1543) on
   // Construction (X)'s row, at its right: the section takes no taller a
   // row for it, so that the Create buttons below stay in sight in a
   // 1024x768 window (mitcad#1705, mitcad#2035). It is the saved setting
   // itself (Preferences › Sketch › Keep the selection after a constraint),
   // not a starting value.
-  m_keepSelection = checkIn(optionLayout, tr("Keep Selection"), QStringLiteral("paletteKeepSelection"),
-                            tr("Keep the selected geometry selected after a constraint, for the next constraint or "
-                               "Construction (X)"));
+  m_keepSelection = checkIn(optionLayout, tr("Keep Selection"), QStringLiteral("paletteKeepSelection"), QString());
+  // Construction's key changed in Keyboard Shortcuts (mitcad#7257).
+  followCommandKeys(m_registry, QStringLiteral("sketch.construction"), this, [this] {
+    m_construction->setText(constructionLabel(m_registry));
+    m_keepSelection->setToolTip(keepSelectionTooltip(m_registry));
+  });
   m_keepSelection->setChecked(keepSelectionAfterConstraint());
   // On a row of its own where the palette with it here would be wider than
   // its view (a longer translation; fitSettingsRow, mitcad#5804).
@@ -774,10 +796,11 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   // Open Ends (mitcad#5753, GitHub mitcad/Mitcad#1810) after Profiles: the
   // profile curves' ends that meet nothing, each marked in the view, and
   // how many are left at the row's right while it is checked (zero too).
+  // The model lists the joins where a closed outline is lost to the regions
+  // with them (mitcad#7298): marked and counted the same.
   // As it was last set, off at first (mitcad#6296); it repairs nothing.
   m_openEnds = checkIn(showLayout, tr("Open Ends"), QStringLiteral("paletteOpenEnds"),
-                       tr("Mark the ends of profile curves that meet no other curve, which keep a region from "
-                          "closing"));
+                       tr("Mark curve ends that meet no other curve and joins where a closed outline breaks"));
   m_openEnds->setAccessibleName(tr("Show open ends"));
   m_openEndsCount = new QLabel;
   m_openEndsCount->setObjectName(QStringLiteral("paletteOpenEndsCount"));
@@ -1890,8 +1913,11 @@ void SketchPalette::refreshTitle() {
   // In the palette's section headings' colour, which can be read on the
   // see-through card over any view background (mitcad#6416).
   const QColor quiet = themeColor(quietTextRole(), palette());
-  m_title->setText(tr("<b>Sketch Palette</b> <span style='color:%2'>%1</span>")
-                       .arg(m_c.model().name.toHtmlEscaped(), quiet.name()));
+  const FeatureName name = m_naming.name && m_c.isActive() ? m_naming.name() : FeatureName();
+  m_title->setText(name.shown ? tr("<b>Sketch Palette</b>")
+                              : tr("<b>Sketch Palette</b> <span style='color:%2'>%1</span>")
+                                    .arg(m_c.model().name.toHtmlEscaped(), quiet.name()));
+  showName(name);
   // What the sketch lies on (mitcad#4296), in the title's subdued colour;
   // a plane or face that is gone in the warning colour.
   const SketchPlaneText plane = m_planeText && m_c.isActive() ? m_planeText(m_c.uid()) : SketchPlaneText();
@@ -1905,6 +1931,23 @@ void SketchPalette::refreshTitle() {
     m_loggedPlane = line;
     if (!line.isEmpty()) {
       qDebug().noquote() << QStringLiteral("Palette sketch plane: %1").arg(line);
+    }
+  }
+}
+
+void SketchPalette::refreshName() {
+  if (m_naming.name && m_c.isActive()) {
+    showName(m_naming.name());
+  }
+}
+
+void SketchPalette::showName(const FeatureName& name) {
+  m_nameField->showName(name);
+  m_namePlace->place();
+  if (const QString shown = name.shown ? name.name : QString(); shown != m_loggedName) {
+    m_loggedName = shown;
+    if (!shown.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Palette sketch name: %1").arg(shown);
     }
   }
 }
@@ -1955,7 +1998,7 @@ void SketchPalette::refresh() {
   const QString statusLine = m_status->text().isEmpty() ? QStringLiteral("none") : m_status->text();
   if (statusLine != m_loggedStatus) {
     m_loggedStatus = statusLine;
-    qDebug().noquote() << QStringLiteral("Sketch Palette status: %1").arg(statusLine);
+    qDebug().noquote() << QStringLiteral("Sketch Palette status: %1").arg(logname::text(statusLine));
   }
   // Redundant constraints a warning, unmet inactive ones information, as
   // the model's notices say (mitcad#1040).
@@ -2011,7 +2054,7 @@ void SketchPalette::refresh() {
       model.warnings.isEmpty() ? QStringLiteral("none") : model.warnings.join(QStringLiteral("; "));
   if (warningsLine != m_loggedWarnings) {
     m_loggedWarnings = warningsLine;
-    qDebug().noquote() << QStringLiteral("Sketch Palette warnings: %1").arg(warningsLine);
+    qDebug().noquote() << QStringLiteral("Sketch Palette warnings: %1").arg(logname::text(warningsLine));
   }
   const QString redundantLine =
       model.redundant.isEmpty() ? QStringLiteral("none") : model.redundant.join(QStringLiteral(", "));
@@ -2249,11 +2292,45 @@ bool SketchPalette::event(QEvent* event) {
   case QEvent::Show:
   case QEvent::LayoutRequest:
     TestSync::singleShot(0, this, [this] { fitSettingsRow(); });
+    checkRowPlaces();
+    break;
+  case QEvent::Resize:
+    checkRowPlaces();
+    break;
+  case QEvent::Hide:
+    m_loggedRows.clear();
     break;
   default:
     break;
   }
   return QWidget::event(event);
+}
+
+QList<QCheckBox*> SketchPalette::optionBoxes() const {
+  return {m_construction, m_keepSelection, m_bodyConstruction, m_spatial, m_dimensions, m_axes, m_constraints, m_points,
+          m_profiles, m_openEnds, m_unconstrained, m_showBodies, m_showAbove, m_grid, m_extensions, m_alignment};
+}
+
+QList<QPoint> SketchPalette::rowPlaces() const {
+  QList<QPoint> places;
+  for (const QCheckBox* box : optionBoxes()) {
+    places.append(box->isVisibleTo(this) ? box->mapTo(this, QPoint(0, 0)) : QPoint(-1, -1));
+  }
+  return places;
+}
+
+void SketchPalette::checkRowPlaces() {
+  if (m_loggedRows.isEmpty() || m_checkingRows) {
+    return;
+  }
+  m_checkingRows = true;
+  // Once the layout under way is done.
+  TestSync::singleShot(0, this, [this] {
+    m_checkingRows = false;
+    if (isVisible() && !m_loggedRows.isEmpty() && rowPlaces() != m_loggedRows) {
+      logPlaces();
+    }
+  });
 }
 
 void SketchPalette::fitSettingsRow() {
@@ -2313,9 +2390,8 @@ void SketchPalette::logLayout() const {
   if (!uiPlacesLogged()) {
     return;
   }
-  for (const QCheckBox* box :
-       {m_construction, m_keepSelection, m_bodyConstruction, m_spatial, m_dimensions, m_axes, m_constraints, m_points,
-        m_profiles, m_openEnds, m_unconstrained, m_showBodies, m_showAbove, m_grid, m_extensions, m_alignment}) {
+  m_loggedRows = rowPlaces();
+  for (const QCheckBox* box : optionBoxes()) {
     // The box's indicator: a click there toggles it whatever the width of
     // the label, which a click on the widget's middle may miss.
     QStyleOptionButton option;
@@ -2331,8 +2407,15 @@ void SketchPalette::logLayout() const {
     const QPoint center = GlassCard::mapToHost(box, indicator.center());
     qDebug().noquote() << QStringLiteral("Palette %1 at %2,%3").arg(box->objectName()).arg(center.x()).arg(center.y());
   }
-  // The settings button at the title row's right end (mitcad#5804), for UI
-  // tests that click it.
+  // The sketch's name field (mitcad#6699) and the settings button at the
+  // title row's right end (mitcad#5804), for UI tests that click them.
+  if (m_nameField != nullptr && m_nameField->isVisible()) {
+    const QPoint center = GlassCard::mapToHost(m_nameField, m_nameField->rect().center());
+    qDebug().noquote() << QStringLiteral("Palette %1 at %2,%3")
+                              .arg(m_nameField->objectName())
+                              .arg(center.x())
+                              .arg(center.y());
+  }
   if (m_settingsButton != nullptr && m_settingsButton->isVisible()) {
     const QPoint center = GlassCard::mapToHost(m_settingsButton, m_settingsButton->rect().center());
     qDebug().noquote() << QStringLiteral("Palette %1 at %2,%3")
@@ -2543,7 +2626,7 @@ void SketchPalette::logRows() const {
            m_construction, m_keepSelection, m_bodyConstruction, m_bodyConstructionText, m_spatial, m_dimensions, m_axes,
            m_constraints, m_points, m_profiles, m_openEnds, m_openEndsCount, m_unconstrained, m_showBodies, m_showAbove,
            m_grid, m_extensions, m_alignment, m_lookAt, m_flip, m_projectAgain, m_cleanUp, m_autoFirst, m_autoLast,
-           m_status, m_symbolFilter, m_symbolFilterClear, m_title, m_plane, m_settingsButton}) {
+           m_status, m_symbolFilter, m_symbolFilterClear, m_title, m_nameField, m_plane, m_settingsButton}) {
     check(row, view);
   }
   for (const QCheckBox* box : std::as_const(m_autoChecks)) {

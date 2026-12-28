@@ -4,7 +4,7 @@
 # check-all sources: app/main.cpp app/view/ViewController.cpp app/files/StartPage.cpp app/browser app/framework/GlassCard.cpp
 # check-all sources: app/framework/TestDriver.cpp tools/ui-scripts/theme-preference.mitcad-ui
 # check-all sources: tools/ui-scripts/theme-first-frame.mitcad-ui
-# Preferences › Display › Theme (mitcad#1330, GitHub mitcad/Mitcad#151)
+# Preferences › Appearance › Theme (mitcad#1330, GitHub mitcad/Mitcad#151)
 # through the real UI, the shared input script
 # tools/ui-scripts/theme-preference.mitcad-ui (also run by
 # tools/ui-windows-theme-preference-test.ps1): on a light platform scheme,

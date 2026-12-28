@@ -51,7 +51,9 @@ void MainWindow::followTimelinePresentation() {
     // from the Browser would move the list under the pointer, and the next
     // move would pick another boundary. Held at once at the press; let go
     // queued, after the drag's end is handled (BrowserController follows
-    // markerDragFinished queued), unless another drag began meanwhile.
+    // markerDragFinished queued), unless another drag began meanwhile. A
+    // click on a row holds it for a double-click's second press
+    // (mitcad#7652).
     TimelineWidget* timeline = m_controller->timeline();
     connect(timeline, &TimelineWidget::listMarkerHeld, m_floating, [floating = m_floating](bool held) {
       if (held) {

@@ -3,16 +3,16 @@
 //! mitcad#2630): the boundary between the model and the analysis mesher
 //! (`core/tetmesh`).
 //!
-//! On the document's thread, [`analysis_body`] asks the kernel for the
-//! body's surface ([`mitcad_tetmesh::SurfaceMesh`]: its triangulation at
-//! analysis tolerances from the study's sizes, each triangle's face, the
-//! faces' exact surfaces, a finer triangulation for the free-form faces and
-//! the body's volume) and the names of its faces and edges. This is the one
-//! place that knows the kernel: the model's own kernel (mitcad#1767) will
-//! make the same surface, and nothing after it changes. On any thread,
-//! [`mesh_analysis_body`] meshes it (FieldCraft's volume mesher, tet10
-//! nodes on the true geometry) and names what the mesh's tags stand for,
-//! as the study's supports and loads name them.
+//! In the job, with a kernel of its own (mitcad#6426), [`analysis_body`]
+//! asks for the body's surface ([`mitcad_tetmesh::SurfaceMesh`]: its
+//! triangulation at analysis tolerances from the study's sizes, each
+//! triangle's face, the faces' exact surfaces, a finer triangulation for
+//! the free-form faces and the body's volume) and the names of its faces
+//! and edges. This is the one place that knows the kernel: the model's own
+//! kernel (mitcad#1767) will make the same surface, and nothing after it
+//! changes. On any thread, [`mesh_analysis_body`] meshes it (FieldCraft's
+//! volume mesher, tet10 nodes on the true geometry) and names what the
+//! mesh's tags stand for, as the study's supports and loads name them.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -485,6 +485,20 @@ pub fn body_mesh<K: Kernel>(
     Ok((checks, meshed.mesh))
 }
 
+/// About how many elements one body's mesh will have, as a study's estimate
+/// counts them without meshing (mitcad#7092), for the comparison with the
+/// finished mesh; or why its sizes could not be read, in words.
+pub fn body_expected_elements<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    settings: &MeshSettings,
+) -> Result<f64, String> {
+    let body = analysis_body(kernel, shape, settings)?;
+    mitcad_tetmesh::diagnosis::size_report(&body.surface, &body.sizes)
+        .map(|report| report.expected.elements)
+        .map_err(|e| e.to_string())
+}
+
 /// One body's mesher diagnosis (mitcad#5585): what the size field asks of
 /// it without meshing (`mitcad_tetmesh::diagnosis::size_report`) and, when
 /// `seconds` is not zero, what a meshing run stopped after that long did,
@@ -567,6 +581,7 @@ pub fn body_mesh_diagnosis<K: Kernel>(
             },
             "uniform": estimate(&size.uniform),
             "field": estimate(&size.field),
+            "expected": estimate(&size.expected),
             "sources": size.sources.iter().map(|s| json!({
                 "source": s.name,
                 "samples": s.samples,

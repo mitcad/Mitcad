@@ -10,7 +10,7 @@
 # tools/ui-windows-repeat-key-test.ps1 and tools/ui-macos-repeat-key-test.sh)
 # on a design that mitcad-cli makes (tools/ui-scripts/repeat-key.json): with
 # no key bound Space does nothing; Keyboard Shortcuts' search "last command"
-# finds Repeat, whose row (3D View, Sketch) has no key and takes Space;
+# finds Repeat, whose row (3D View, Sketch, Drawing) has no key and takes Space;
 # after an Extrude, Space in the 3D view repeats it (`Repeat Extrude
 # (Space)`), not while its panel is open; in a sketch it repeats nothing
 # before a sketch command, then Line once Line ended, not while it runs;
@@ -40,8 +40,8 @@ for _ in $(seq 1 1500); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'Repeat key driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Keyboard Shortcuts key: Repeat | 3D View, Sketch = Space' 'Space given to Repeat in Keyboard Shortcuts'
-ui_expect_log 'Keyboard Shortcuts keys of Repeat: 3D View Space, Sketch Space' 'Repeat has Space in the 3D View and Sketch contexts'
+ui_expect_log 'Keyboard Shortcuts key: Repeat | 3D View, Sketch, Drawing = Space' 'Space given to Repeat in Keyboard Shortcuts'
+ui_expect_log 'Keyboard Shortcuts keys of Repeat: 3D View Space, Sketch Space, Drawing Space' 'Repeat has Space in the 3D View, Sketch and Drawing contexts'
 ui_expect_log 'Repeat Extrude (Space)' 'Space in the 3D view repeats Extrude'
 ui_expect_log 'Repeat Line (Space)' 'Space in a sketch repeats Line'
 ui_expect_log 'Repeat Create Sketch (Space)' 'Space in the 3D view repeats Create Sketch'

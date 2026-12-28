@@ -36,7 +36,7 @@
 # Saved (checked in the file here) and opened again, Interference1 runs on
 # its saved bodies; with Body2 deleted its gone body is marked and said,
 # removed, Body3 picked, and kept (checked in the file here). The pictures
-# stay in the work folder (build/ui-interference-check, overwritten by the
+# stay in the work folder (build/ui-interference-check${UI_PASS_SUFFIX-}, overwritten by the
 # next run; one is copied to the path given).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -47,7 +47,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-interference-check
+work=$root/build/ui-interference-check${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
 ui_clear_design_locks "$work"
@@ -59,6 +59,7 @@ display=$work/interference-display.mitcad
 "$cli" run "$here/ui-scripts/interference-display.json" --save "$display" > "$work/cli-display.log" 2>&1 ||
   { cat "$work/cli-display.log"; echo "FAIL: mitcad-cli: the five blocks"; exit 1; }
 for layout in docked floating; do
+  ui_layout_pass "$layout" || continue
   "$cli" run "$here/ui-scripts/interference-threads.json" --save "$work/interference-threads-$layout.mitcad" \
     > "$work/cli-threads.log" 2>&1 || { cat "$work/cli-threads.log"; echo "FAIL: mitcad-cli: the threaded rods"; exit 1; }
 done
@@ -124,6 +125,7 @@ grep -qE '^Command card width [0-9]+ [(]remembered, at least [0-9]+[)]$' "$UI_LO
 echo "ok   the card's width read back at the start"
 
 for layout in docked floating; do
+  ui_layout_pass "$layout" || continue
   threads=$work/interference-threads-$layout.mitcad
   run_phase interference-threads "$threads" --chrome=$layout
   ui_expect_log 'Kept Interference as Interference2' "the threads recognised, $layout"

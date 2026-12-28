@@ -24,7 +24,10 @@
 #include "../commands/EditOptionsCommand.hpp"
 #include "../commands/MountCommands.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../mcp/LogNames.hpp"
+#include "SheetRulesLibraryDialog.hpp"
 #include "ThreadLibraryDialog.hpp"
+#include "../framework/DesignWindows.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../library/MountFrames.hpp"
@@ -162,6 +165,27 @@ void MainWindow::registerLibraryCommands() {
                       QStringLiteral("my library"), QStringLiteral("library")};
   threads.enabled = [this] { return m_controller != nullptr; };
   m_registry->add(threads);
+  // Sheet Rules Library… (mitcad#6984): the sheet rules of the design, of
+  // the project, of one's own and MitCad's, one window; also with no design
+  // open, on the libraries alone, as the print managers.
+  CommandDef sheets = def("tools.sheet_rules_library", tr("Sheet Rules Library…"), "sheet-rules",
+                          tr("Your own sheet rules: create, edit, import, export and update them"), [this] {
+                            auto* open = findChild<SheetRulesLibraryDialog*>(QStringLiteral("sheetRulesLibrary"));
+                            if (open == nullptr) {
+                              open = new SheetRulesLibraryDialog(*this, this);
+                              open->setAttribute(Qt::WA_DeleteOnClose);
+                              markDesignWindow(open, QStringLiteral("sheet rules library"));
+                            } else {
+                              open->refresh();
+                            }
+                            open->show();
+                            open->raise();
+                            open->activateWindow();
+                          });
+  sheets.keywords = {QStringLiteral("sheet metal"), QStringLiteral("sheet rules"), QStringLiteral("bend table"),
+                     QStringLiteral("k-factor"),    QStringLiteral("my library"),  QStringLiteral("library")};
+  sheets.enabled = [this] { return m_controller != nullptr; };
+  m_registry->add(sheets);
 }
 
 void MainWindow::updateLibrariesAtStart() {
@@ -170,7 +194,7 @@ void MainWindow::updateLibrariesAtStart() {
   // and none of this opens a dialog.
   connect(&update, &LibraryAutoUpdate::finished, this, [this](const QString& message) {
     if (!message.isEmpty()) {
-      qInfo().noquote() << QStringLiteral("Library auto-update: %1").arg(message);
+      qInfo().noquote() << QStringLiteral("Library auto-update: %1").arg(logname::text(message));
       showHint(message);
     }
   });
@@ -193,6 +217,7 @@ void MainWindow::prepareLibraryMenuActions() {
       {"tools.submit_community_library", tr("Submit to &Community Library…")},
       {"tools.material_library", tr("&Material Library…")},
       {"tools.thread_library", tr("Thr&ead Library…")},
+      {"tools.sheet_rules_library", tr("Sheet Rules &Library…")},
       {"tools.symbol_library", tr("S&ymbol Library…")},
       {"tools.printer_library", tr("P&rinter Library…")},
       {"tools.process_library", tr("Pr&ocess Library…")},

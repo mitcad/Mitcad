@@ -12,7 +12,7 @@ wait-idle
 dock-float commandDock 1080 120 420 620
 expect-dock-float commandDock 1080 120 420 620
 expect-dock-area commandDock floating
-sleep 500
+expect-dock commandDock shown
 wait-idle
 
 # 1. Extrude from the edited sketch.

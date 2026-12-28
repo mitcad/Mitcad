@@ -425,7 +425,7 @@ pub(super) fn results_html(out: &mut String, results: &Value, units: &Units) {
             &touching,
         );
         if !stretched.is_empty() {
-            out.push_str("<p class=\"note\">A seal holds a pressure as long as it presses on its groove harder than that pressure, all the way around: compare the largest contact pressure of each of its contacts with the pressure to hold. The pressure behind the seal, wear, ageing and the slow loss of the squeeze are not in this study.</p>\n");
+            out.push_str("<p class=\"note\">A seal holds a pressure as long as it presses on its groove harder than that pressure, all the way around: compare the largest contact pressure of each of its contacts with the pressure to hold. The pressure behind the seal, wear, aging and the slow loss of the squeeze are not in this study.</p>\n");
         }
     }
     for squeeze in nonlinear["squeeze"].as_array().unwrap_or(&empty) {

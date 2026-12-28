@@ -29,7 +29,8 @@
 // - across the face, at the surface's knots (B-spline surfaces, the curves
 //   of extrusions and revolutions, the basis of offsets; read from the
 //   B-splines themselves, as OCCT's intervals leave out the knots of a
-//   B-spline of high degree, mitcad#5398), every eighth of a
+//   B-spline of high degree, mitcad#5398, and those of an extruded or
+//   revolved offset curve, mitcad#7155), every eighth of a
 //   turn of an angle parameter (a cylinder's, a sphere's, a revolution's)
 //   and in quarters of rational spans (an area's integrand, a square root,
 //   has branch points near them);
@@ -50,6 +51,16 @@
 // bit. The volume and surface integrals can be taken in one pass, and the
 // volume integral of the face reversed with them (integrate_face_both,
 // mitcad#4882).
+//
+// A B-spline face of many spans whose boundary curves have many pieces is
+// not integrated across once for every boundary point (condense,
+// mitcad#7336): over one whole piece across, the integral is a smooth
+// function of the other parameter within a span of it (a polynomial for the
+// volume), so the span's boundary points are first put onto a few nodes of
+// that span, which hold the same sum, and the piece is evaluated there only.
+//
+// The integral of such a large B-spline face is kept (kept_integrals.hpp,
+// mitcad#7336) and used again for the same face in the next body.
 
 #include "face_integral.hpp"
 
@@ -57,6 +68,10 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <memory>
+#include <numeric>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include <Adaptor3d_Curve.hxx>
@@ -68,11 +83,16 @@
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Curve.hxx>
 #include <Geom2d_Line.hxx>
+#include <Geom2d_OffsetCurve.hxx>
+#include <Geom2d_TrimmedCurve.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_BezierSurface.hxx>
+#include <Geom_Curve.hxx>
+#include <Geom_OffsetCurve.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
+#include <Geom_TrimmedCurve.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_DataMap.hxx>
 #include <Precision.hxx>
@@ -93,6 +113,8 @@
 #include <gp_Vec2d.hxx>
 #include <math.hxx>
 #include <math_Vector.hxx>
+
+#include "kept_integrals.hpp"
 
 namespace mitcad::analysis::detail {
 
@@ -136,37 +158,82 @@ const Rule& gauss_rule(int n) {
   return rules[static_cast<std::size_t>(std::min(std::max(n, 1), kMaxPoints))];
 }
 
+// The surface points a face's whole pieces across take before its boundary
+// points are put onto nodes (FaceIntegrator::condense), and how many times
+// fewer they must then be.
+constexpr std::size_t kManyEvaluations = 1000000;
+constexpr std::size_t kLeastGain = 4;
+// The largest share the last Chebyshev coefficients of |N| over a span's
+// nodes may have for the nodes to stand for the span.
+constexpr double kResolved = 1e-9;
+// The surface points a face's integral takes, one boundary point after
+// another, before it is kept for the next body (kept_integrals.hpp).
+constexpr std::size_t kKeptEvaluations = 100000;
+
+// The Chebyshev points of [-1, 1], onto which values at any points between
+// are put: for a function g that the polynomial through its values at the
+// nodes gives, the sum of w g(t) over the points is the sum of the nodes'
+// weights times g there.
+class Nodes {
+public:
+  explicit Nodes(std::size_t count) {
+    for (std::size_t j = 0; j < count; ++j) {
+      const double angle = kPi * (2.0 * static_cast<double>(j) + 1.0) / (2.0 * static_cast<double>(count));
+      points_.push_back(std::cos(angle));
+      scales_.push_back((j % 2 == 0 ? 1.0 : -1.0) * std::sin(angle));
+    }
+    // The cosines of the two last coefficients.
+    for (std::size_t back = 1; back <= 2; ++back) {
+      for (std::size_t j = 0; j < count; ++j) {
+        last_.push_back(std::cos(kPi * static_cast<double>(count - back) * (2.0 * static_cast<double>(j) + 1.0) /
+                                 (2.0 * static_cast<double>(count))));
+      }
+    }
+  }
+
+  double point(std::size_t j) const { return points_[j]; }
+
+  // Adds `weight` at `t` to the nodes' weights (barycentric interpolation).
+  void put(double t, double weight, double* weights) const {
+    double sum = 0.0;
+    for (std::size_t j = 0; j < points_.size(); ++j) {
+      const double away = t - points_[j];
+      if (away == 0.0) {
+        weights[j] += weight;
+        return;
+      }
+      sum += scales_[j] / away;
+    }
+    for (std::size_t j = 0; j < points_.size(); ++j) {
+      weights[j] += weight * (scales_[j] / (t - points_[j])) / sum;
+    }
+  }
+
+  // Whether the values at the nodes give the function between them too:
+  // their last two Chebyshev coefficients are nothing beside the largest
+  // value.
+  bool resolve(const std::vector<double>& values) const {
+    double largest = 0.0;
+    double coefficients[2] = {0.0, 0.0};
+    for (std::size_t j = 0; j < points_.size(); ++j) {
+      largest = std::max(largest, std::abs(values[j]));
+      coefficients[0] += values[j] * last_[j];
+      coefficients[1] += values[j] * last_[points_.size() + j];
+    }
+    const double share = 2.0 / static_cast<double>(points_.size());
+    const double most = share * std::max(std::abs(coefficients[0]), std::abs(coefficients[1]));
+    return most <= kResolved * largest;
+  }
+
+private:
+  std::vector<double> points_;
+  std::vector<double> scales_;
+  std::vector<double> last_;
+};
+
 // Points for a polynomial piece of `degree`: the volume's second moments
 // over it are of degree 5 degree - 1.
 int polynomial_points(int degree) { return std::min(std::max((5 * degree + 2) / 2, kMinPoints), kMaxPoints); }
-
-// Raw sums of a face's integral about the reference point: the integrand
-// (|N| for the surface, r.N for the volume) times 1, r and r r.
-struct Sums {
-  double m = 0.0;
-  double x = 0.0;
-  double y = 0.0;
-  double z = 0.0;
-  double xx = 0.0;
-  double yy = 0.0;
-  double zz = 0.0;
-  double xy = 0.0;
-  double xz = 0.0;
-  double yz = 0.0;
-
-  void add(const Sums& other, double weight) {
-    m += other.m * weight;
-    x += other.x * weight;
-    y += other.y * weight;
-    z += other.z * weight;
-    xx += other.xx * weight;
-    yy += other.yy * weight;
-    zz += other.zz * weight;
-    xy += other.xy * weight;
-    xz += other.xz * weight;
-    yz += other.yz * weight;
-  }
-};
 
 // GProp_GProps from the sums: mass, centre relative to the reference point
 // and the matrix of inertia about it.
@@ -385,13 +452,41 @@ void add_knots(const NCollection_Array1<double>& knots, bool periodic, double pe
   }
 }
 
-// The knots of a B-spline basis curve (of an extrusion or a revolution)
-// inside (first, last); whether the curve is one.
+// The B-spline an offset curve is an offset of (its parameters are the
+// offset's), through trims and offsets of offsets; null for another basis.
+template <class Spline, class Trimmed, class Offset, class Curve>
+occ::handle<Spline> offset_spline(occ::handle<Curve> curve) {
+  while (!curve.IsNull()) {
+    if (const auto offset = occ::down_cast<Offset>(curve)) {
+      curve = offset->BasisCurve();
+    } else if (const auto trimmed = occ::down_cast<Trimmed>(curve)) {
+      curve = trimmed->BasisCurve();
+    } else {
+      break;
+    }
+  }
+  return occ::down_cast<Spline>(curve);
+}
+
+// The knots of the basis curve of an extrusion or a revolution inside
+// (first, last), a B-spline's or an offset's of one; whether the curve is
+// either. OCCT gives the surface of an offset curve one interval whatever
+// its basis (GeomAdaptor_Surface::NbUIntervals and NbVIntervals ask the
+// curve only when it is a B-spline): the outside of a thin wall along a
+// closed spline, whose offset turns sharply at a knot inside a face, was
+// integrated across that knot in one piece, and the wall's volume came out
+// 0.2 % low (mitcad#7155).
 bool curve_knots(const Adaptor3d_Curve& curve, double first, double last, std::vector<double>& breaks) {
-  if (curve.GetType() != GeomAbs_BSplineCurve) {
+  occ::handle<Geom_BSplineCurve> spline;
+  if (curve.GetType() == GeomAbs_BSplineCurve) {
+    spline = curve.BSpline();
+  } else if (curve.GetType() == GeomAbs_OffsetCurve) {
+    spline = offset_spline<Geom_BSplineCurve, Geom_TrimmedCurve, Geom_OffsetCurve>(
+        occ::handle<Geom_Curve>(curve.OffsetCurve()));
+  }
+  if (spline.IsNull()) {
     return false;
   }
-  const occ::handle<Geom_BSplineCurve> spline = curve.BSpline();
   add_knots(spline->Knots(), spline->IsPeriodic(), spline->IsPeriodic() ? spline->Period() : 0.0, first, last,
             breaks);
   return true;
@@ -460,19 +555,25 @@ std::vector<double> surface_breaks(const BRepAdaptor_Surface& surface, bool alon
 }
 
 // The parameters of a boundary curve where its pieces join: its knots (a
-// B-spline's own, as add_knots says why, else where OCCT's intervals end).
+// B-spline's own or those of the B-spline it is an offset of, as add_knots
+// says why, else where OCCT's intervals end).
 std::vector<double> curve_breaks(const Geom2dAdaptor_Curve& curve) {
   const double first = curve.FirstParameter();
   const double last = curve.LastParameter();
   std::vector<double> breaks{first};
-  if (curve.GetType() == GeomAbs_BSplineCurve) {
+  if (curve.GetType() == GeomAbs_BSplineCurve || curve.GetType() == GeomAbs_OffsetCurve) {
     try {
-      const occ::handle<Geom2d_BSplineCurve> spline = curve.BSpline();
-      add_knots(spline->Knots(), spline->IsPeriodic(), spline->IsPeriodic() ? spline->Period() : 0.0, first, last,
-                breaks);
-      sort_apart(breaks, 1);
-      breaks.push_back(last);
-      return breaks;
+      const occ::handle<Geom2d_BSplineCurve> spline =
+          curve.GetType() == GeomAbs_BSplineCurve
+              ? curve.BSpline()
+              : offset_spline<Geom2d_BSplineCurve, Geom2d_TrimmedCurve, Geom2d_OffsetCurve>(curve.Curve());
+      if (!spline.IsNull()) {
+        add_knots(spline->Knots(), spline->IsPeriodic(), spline->IsPeriodic() ? spline->Period() : 0.0, first, last,
+                  breaks);
+        sort_apart(breaks, 1);
+        breaks.push_back(last);
+        return breaks;
+      }
     } catch (const Standard_Failure&) {
       breaks.resize(1);
     }
@@ -544,6 +645,38 @@ Sums negated(const Sums& s) {
   return out;
 }
 
+// The sums of the same integrand about another point, `d` from the new one
+// to the old: times 1, r + d and (r + d) (r + d).
+Sums moved(const Sums& s, const gp_Vec& d) {
+  Sums out = s;
+  out.x += d.X() * s.m;
+  out.y += d.Y() * s.m;
+  out.z += d.Z() * s.m;
+  out.xx += 2.0 * d.X() * s.x + d.X() * d.X() * s.m;
+  out.yy += 2.0 * d.Y() * s.y + d.Y() * d.Y() * s.m;
+  out.zz += 2.0 * d.Z() * s.z + d.Z() * d.Z() * s.m;
+  out.xy += d.X() * s.y + d.Y() * s.x + d.X() * d.Y() * s.m;
+  out.xz += d.X() * s.z + d.Z() * s.x + d.X() * d.Z() * s.m;
+  out.yz += d.Y() * s.z + d.Z() * s.y + d.Y() * d.Z() * s.m;
+  return out;
+}
+
+// A kept face's sums about `at`, of the face reversed when it is.
+Pair about(const KeptIntegral& kept, const gp_Pnt& at, bool reversed) {
+  const gp_Vec d(at, kept.at);
+  Pair out;
+  out.volume = kept.sums.volume;
+  out.volume.add(kept.sums.normal[0], d.X());
+  out.volume.add(kept.sums.normal[1], d.Y());
+  out.volume.add(kept.sums.normal[2], d.Z());
+  out.volume = moved(out.volume, d);
+  if (reversed) {
+    out.volume = negated(out.volume);
+  }
+  out.surface = moved(kept.sums.surface, d);
+  return out;
+}
+
 class FaceIntegrator {
 public:
   FaceIntegrator(const TopoDS_Face& face, const gp_Pnt& at, bool volume, bool surface, Across across = Across::Auto)
@@ -575,6 +708,46 @@ public:
   // The face's sums of the integrands wanted (the volume's before the
   // divergence theorem's factors, volume_of).
   Pair run() {
+    lay_out();
+    return settled();
+  }
+
+  // The same once laid out.
+  Pair settled() {
+    Pair total;
+    settle(total);
+    return total;
+  }
+
+  // The surface points the integral takes, one boundary point after
+  // another, once laid out.
+  std::size_t evaluations_ahead() const {
+    const Direction& inner = along_u_ ? u_ : v_;
+    std::size_t pieces = 0;
+    for (const Query& q : queries_) {
+      if (inner.first < q.to) {
+        pieces += static_cast<std::size_t>(std::lower_bound(inner.cuts.begin(), inner.cuts.end(), q.to) -
+                                           inner.cuts.begin()) +
+                  1;
+      }
+    }
+    return pieces * gauss_rule(inner.points).points.size();
+  }
+
+  // The forward face's sums about a point of its own, once laid out, to be
+  // kept: the point depends on the face alone.
+  std::shared_ptr<const KeptIntegral> settled_on_its_own() {
+    auto own = std::make_shared<KeptIntegral>();
+    at_ = surface_.Value(0.5 * (u_.first + u_.last), 0.5 * (v_.first + v_.last));
+    reversed_ = false;
+    own->at = at_;
+    settle(own->sums);
+    own->cost = cost();
+    return own;
+  }
+
+  // The points of the boundary integral (queries_).
+  void lay_out() {
     describe(surface_, u_, v_);
     u_.points = std::min(u_.points, most_points_);
     v_.points = std::min(v_.points, most_points_);
@@ -584,7 +757,6 @@ public:
     v_.finish();
     along_u_ = across_ == Across::Auto ? u_.cuts.size() <= v_.cuts.size() : across_ == Across::U;
 
-    Pair total;
     if (forward_.NbChildren() == 0) {
       // Natural bounds: the rectangle's side at the far end of the inner
       // parameter is the only one that adds anything.
@@ -611,7 +783,7 @@ public:
         if (curve.IsNull()) {
           // As OCCT: a face with an edge off its surface measures nothing.
           queries_.clear();
-          return total;
+          return;
         }
         if (orientation == TopAbs_REVERSED) {
           const double start = first;
@@ -625,8 +797,6 @@ public:
       }
       close_gaps(pieces);
     }
-    settle(total);
-    return total;
   }
 
   IntegralCost cost() const {
@@ -663,20 +833,26 @@ private:
   // point across the face, every piece was a new span (mitcad#4882: a
   // 225-face body's integrals took over 30 s); piece by piece, the points
   // in one span of the outer parameter share it. The sums are then added
-  // in the boundary's order, as before.
-  void settle(Pair& total) {
+  // in the boundary's order, as before. (Total: a Pair, or the FaceSums of
+  // an integral to be kept.)
+  template <class Total>
+  void settle(Total& total) {
+    if (condense(total)) {
+      queries_.clear();
+      return;
+    }
     const Direction& inner = along_u_ ? u_ : v_;
     const Rule& rule = gauss_rule(inner.points);
     const std::vector<double>& cuts = inner.cuts;
     constexpr std::size_t kChunk = 4096;
-    std::vector<Pair> sums;
+    std::vector<Total> sums;
     std::vector<std::size_t> full; // the whole pieces before `to`
     std::vector<std::size_t> order;
     const auto key = [](double other) { return std::isnan(other) ? std::numeric_limits<double>::infinity() : other; };
     for (std::size_t start = 0; start < queries_.size(); start += kChunk) {
       const std::size_t count = std::min(kChunk, queries_.size() - start);
       const Query* chunk = queries_.data() + start;
-      sums.assign(count, Pair());
+      sums.assign(count, Total());
       full.assign(count, 0);
       order.resize(count);
       std::size_t most = 0;
@@ -715,15 +891,139 @@ private:
     queries_.clear();
   }
 
+  // The same sums for a B-spline face of many spans with many boundary
+  // points, its whole pieces across evaluated at a few nodes of each span of
+  // the outer parameter instead of at every boundary point (mitcad#7336: a
+  // face of 45 x 97 spans with 70 056 boundary points took 20 million
+  // surface points, 2.5 s, each time a body with it was measured, and an
+  // import's replay of four joins measured four such faces 17 times). False,
+  // with nothing added, for any other face.
+  //
+  // Within one span of the outer parameter a whole piece's integral is a
+  // polynomial of degree 5 degree - 1 at most for the volume, which twice
+  // the span's Gauss points as nodes give exactly, and a smooth function for
+  // the area. Whether the nodes resolve it is looked at piece by piece on
+  // |N|, whichever integrals are wanted (so that each comes out the same on
+  // its own and in one pass); where they do not (a surface folded inside a
+  // span), that piece is integrated at the boundary points themselves.
+  template <class Total>
+  bool condense(Total& total) const {
+    const GeomAbs_SurfaceType type = surface_.GetType();
+    if ((type != GeomAbs_BSplineSurface && type != GeomAbs_BezierSurface) || most_points_ < kMaxPoints) {
+      return false;
+    }
+    const Direction& inner = along_u_ ? u_ : v_;
+    const Direction& outer = along_u_ ? v_ : u_;
+    const Rule& rule = gauss_rule(inner.points);
+    const std::size_t node_count = 2 * static_cast<std::size_t>(outer.points);
+    // Each boundary point's whole pieces across and its span of the outer
+    // parameter, and the most whole pieces of a span's points.
+    std::vector<std::size_t> full(queries_.size(), 0);
+    std::vector<std::size_t> span(queries_.size(), 0);
+    std::vector<std::size_t> most(outer.cuts.size() + 1, 0);
+    std::size_t pieces = 0;
+    for (std::size_t k = 0; k < queries_.size(); ++k) {
+      const Query& q = queries_[k];
+      if (!std::isfinite(q.to) || !std::isfinite(q.other) || !std::isfinite(q.weight)) {
+        return false;
+      }
+      if (inner.first < q.to) {
+        full[k] = static_cast<std::size_t>(std::lower_bound(inner.cuts.begin(), inner.cuts.end(), q.to) -
+                                           inner.cuts.begin());
+      }
+      span[k] = static_cast<std::size_t>(std::upper_bound(outer.cuts.begin(), outer.cuts.end(), q.other) -
+                                         outer.cuts.begin());
+      most[span[k]] = std::max(most[span[k]], full[k]);
+      pieces += full[k];
+    }
+    const std::size_t blocks = std::accumulate(most.begin(), most.end(), std::size_t{0});
+    if (pieces * rule.points.size() < kManyEvaluations || pieces < kLeastGain * blocks * node_count) {
+      return false;
+    }
+    const Nodes nodes(node_count);
+    // (By span, then by the piece the point lies in, so that the surface
+    // keeps its span from point to point.)
+    std::vector<std::size_t> order(queries_.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+      return std::tie(span[a], full[a], queries_[a].other) < std::tie(span[b], full[b], queries_[b].other);
+    });
+    std::vector<double> weights; // the nodes' for the first piece, the second, ...
+    std::vector<double> lengths(node_count);
+    std::vector<Total> sums(node_count);
+    for (std::size_t begin = 0, end = 0; begin < order.size(); begin = end) {
+      const std::size_t at = span[order[begin]];
+      while (end < order.size() && span[order[end]] == at) {
+        ++end;
+      }
+      const double low = at == 0 ? outer.first : outer.cuts[at - 1];
+      const double high = at == outer.cuts.size() ? outer.last : outer.cuts[at];
+      const double centre = 0.5 * (low + high);
+      const double reach = 0.5 * (high - low);
+      // A point counts for every piece before its own: put under the last of
+      // them, then summed from the last piece back.
+      weights.assign(most[at] * node_count, 0.0);
+      for (std::size_t i = begin; i < end; ++i) {
+        const Query& q = queries_[order[i]];
+        if (const std::size_t whole = full[order[i]]; whole > 0) {
+          nodes.put((q.other - centre) / reach, q.weight, &weights[(whole - 1) * node_count]);
+        }
+      }
+      for (std::size_t j = weights.size(); j > node_count; --j) {
+        weights[j - 1 - node_count] += weights[j - 1];
+      }
+      for (std::size_t piece = 0; piece < most[at]; ++piece) {
+        const double from = piece == 0 ? inner.first : inner.cuts[piece - 1];
+        const double middle = 0.5 * (from + inner.cuts[piece]);
+        const double half = 0.5 * (inner.cuts[piece] - from);
+        for (std::size_t j = 0; j < node_count; ++j) {
+          sums[j] = Total();
+          lengths[j] = 0.0;
+          across_piece(rule, middle, half, centre + reach * nodes.point(j), sums[j], &lengths[j]);
+        }
+        if (nodes.resolve(lengths)) {
+          for (std::size_t j = 0; j < node_count; ++j) {
+            total.add(sums[j], weights[piece * node_count + j]);
+          }
+          continue;
+        }
+        for (std::size_t i = begin; i < end; ++i) {
+          if (full[order[i]] > piece) {
+            const Query& q = queries_[order[i]];
+            Total one;
+            across_piece(rule, middle, half, q.other, one);
+            total.add(one, q.weight);
+          }
+        }
+      }
+      // The last piece of each point, up to its `to`.
+      for (std::size_t i = begin; i < end; ++i) {
+        const Query& q = queries_[order[i]];
+        if (inner.first < q.to) {
+          const std::size_t whole = full[order[i]];
+          const double from = whole == 0 ? inner.first : inner.cuts[whole - 1];
+          Total one;
+          across_piece(rule, 0.5 * (from + q.to), 0.5 * (q.to - from), q.other, one);
+          total.add(one, q.weight);
+        }
+      }
+    }
+    return true;
+  }
+
   // One piece of an integral across the face: the inner parameter from
-  // middle - half to middle + half, at `other` of the outer one.
-  void across_piece(const Rule& rule, double middle, double half, double other, Pair& sums) const {
+  // middle - half to middle + half, at `other` of the outer one. `length`,
+  // where given, gets the integral of |N| over it added, whichever integrals
+  // are wanted.
+  template <class Total>
+  void across_piece(const Rule& rule, double middle, double half, double other, Total& sums,
+                    double* length = nullptr) const {
     for (std::size_t i = 0; i < rule.points.size(); ++i) {
       const double s = middle + half * rule.points[i];
-      if (along_u_) {
-        add_point(s, other, rule.weights[i] * half, sums);
-      } else {
-        add_point(other, s, rule.weights[i] * half, sums);
+      const double weight = rule.weights[i] * half;
+      const gp_Vec normal = along_u_ ? add_point(s, other, weight, sums) : add_point(other, s, weight, sums);
+      if (length != nullptr) {
+        *length += weight * normal.Magnitude();
       }
     }
   }
@@ -783,8 +1083,30 @@ private:
     sums.yz += y * z * d;
   }
 
-  // Adds the integrands wanted at the surface point (u, v), times `weight`.
-  void add_point(double u, double v, double weight, Pair& sums) const {
+  // The integrands wanted, at the point (x, y, z) from the reference point
+  // with this normal.
+  void take(Pair& sums, double x, double y, double z, const gp_Vec& normal, double weight) const {
+    if (want_volume_) {
+      accumulate(sums.volume, x, y, z, weight * (x * normal.X() + y * normal.Y() + z * normal.Z()));
+    }
+    if (want_surface_) {
+      accumulate(sums.surface, x, y, z, weight * normal.Magnitude());
+    }
+  }
+
+  // All that an integral is kept with.
+  void take(FaceSums& sums, double x, double y, double z, const gp_Vec& normal, double weight) const {
+    accumulate(sums.volume, x, y, z, weight * (x * normal.X() + y * normal.Y() + z * normal.Z()));
+    accumulate(sums.surface, x, y, z, weight * normal.Magnitude());
+    accumulate(sums.normal[0], x, y, z, weight * normal.X());
+    accumulate(sums.normal[1], x, y, z, weight * normal.Y());
+    accumulate(sums.normal[2], x, y, z, weight * normal.Z());
+  }
+
+  // Adds the integrands at the surface point (u, v), times `weight`; the
+  // normal there, as long as the surface is stretched.
+  template <class Total>
+  gp_Vec add_point(double u, double v, double weight, Total& sums) const {
     ++evaluations_;
     gp_Pnt point;
     gp_Vec du;
@@ -797,12 +1119,8 @@ private:
     const double x = point.X() - at_.X();
     const double y = point.Y() - at_.Y();
     const double z = point.Z() - at_.Z();
-    if (want_volume_) {
-      accumulate(sums.volume, x, y, z, weight * (x * normal.X() + y * normal.Y() + z * normal.Z()));
-    }
-    if (want_surface_) {
-      accumulate(sums.surface, x, y, z, weight * normal.Magnitude());
-    }
+    take(sums, x, y, z, normal, weight);
+    return normal;
   }
 
   // Where the curve's coordinate (x or y) crosses `value` between ta and tb,
@@ -1009,35 +1327,69 @@ private:
   mutable std::size_t evaluations_ = 0;
 };
 
+// The face's sums about `at` of the integrands wanted: from the integral
+// kept of the same face, where there is one. A large face's is made about a
+// point of its own and moved to `at` whether it was kept or not, so that it
+// is the same to the last bit both ways. Empty for a face reaching to
+// infinity.
+std::optional<Pair> face_sums(const TopoDS_Face& face, const gp_Pnt& at, bool volume, bool surface, IntegralCost* cost,
+                              Across across) {
+  const bool reversed = face.Orientation() == TopAbs_REVERSED;
+  std::optional<FaceKey> key;
+  if (across == Across::Auto) {
+    key = face_key(face);
+  }
+  if (key) {
+    if (const std::shared_ptr<const KeptIntegral> kept = kept_integral(*key)) {
+      if (cost != nullptr) {
+        *cost = kept->cost;
+        cost->evaluations = 0;
+      }
+      return about(*kept, at, reversed);
+    }
+  }
+  FaceIntegrator integrator(face, at, volume, surface, across);
+  if (!integrator.finite()) {
+    return std::nullopt;
+  }
+  integrator.lay_out();
+  if (key && integrator.evaluations_ahead() >= kKeptEvaluations) {
+    const std::shared_ptr<const KeptIntegral> own = integrator.settled_on_its_own();
+    if (cost != nullptr) {
+      *cost = own->cost;
+    }
+    keep_integral(std::move(*key), own);
+    return about(*own, at, reversed);
+  }
+  const Pair total = integrator.settled();
+  if (cost != nullptr) {
+    *cost = integrator.cost();
+  }
+  return total;
+}
+
 } // namespace
 
 std::optional<GProp_GProps> integrate_face(const TopoDS_Face& face, const gp_Pnt& at, Integral integral,
                                            IntegralCost* cost, Across across) {
-  FaceIntegrator integrator(face, at, integral == Integral::Volume, integral == Integral::Surface, across);
-  if (!integrator.finite()) {
+  const std::optional<Pair> total =
+      face_sums(face, at, integral == Integral::Volume, integral == Integral::Surface, cost, across);
+  if (!total) {
     return std::nullopt;
   }
-  const Pair total = integrator.run();
-  if (cost != nullptr) {
-    *cost = integrator.cost();
-  }
   if (integral == Integral::Volume) {
-    return FaceProps(at, volume_of(total.volume));
+    return FaceProps(at, volume_of(total->volume));
   }
-  return FaceProps(at, total.surface);
+  return FaceProps(at, total->surface);
 }
 
 std::optional<FaceIntegrals> integrate_face_both(const TopoDS_Face& face, const gp_Pnt& at, IntegralCost* cost) {
-  FaceIntegrator integrator(face, at, true, true);
-  if (!integrator.finite()) {
+  const std::optional<Pair> total = face_sums(face, at, true, true, cost, Across::Auto);
+  if (!total) {
     return std::nullopt;
   }
-  const Pair total = integrator.run();
-  if (cost != nullptr) {
-    *cost = integrator.cost();
-  }
-  const Sums volume = volume_of(total.volume);
-  return FaceIntegrals{FaceProps(at, volume), FaceProps(at, total.surface), FaceProps(at, negated(volume))};
+  const Sums volume = volume_of(total->volume);
+  return FaceIntegrals{FaceProps(at, volume), FaceProps(at, total->surface), FaceProps(at, negated(volume))};
 }
 
 std::optional<double> quick_area(const TopoDS_Face& face) {

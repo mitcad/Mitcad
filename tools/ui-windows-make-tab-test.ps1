@@ -22,10 +22,9 @@
 #   2. The moved commands from their new places: Edit Materials... (the
 #      Manage tab's Materials group; run by a shortcut of the test's),
 #      Printers... and Processes... (mitcad#1135), Print Analysis, Send to Slicer and
-#      Export Flat Pattern... (its DXF written, from the Laser tab); Export
-#      Face as DXF... on Body2's top face, which opens its panel with the
-#      face for its Outline (mitcad#5281) and writes the body's outline
-#      along it (Body along the face).
+#      Export Flat Pattern... (its DXF written, from the Laser tab), where
+#      Export Face as DXF... has its button too (its panel and file:
+#      tools/ui-windows-export-face-panel-test.ps1).
 #   3. The Annotate group places each kind: Dimension and Note from their
 #      buttons (the note previewed before Add, then added where its preview
 #      was, mitcad#1097), Datum Label, Feature Control Frame, Hole Callout,
@@ -66,8 +65,8 @@ param(
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 
 Ui-Init $App $Out $QtBin @{
-  'make.datum_label' = 'Shift+F3'; 'make.frame' = 'Shift+F4'; 'make.hole_callout' = 'Shift+F5'
-  'make.material_note' = 'Shift+F6'; 'make.process_note' = 'Shift+F7'; 'solid.materials' = 'Shift+F8' } -StepPause 0
+  'make.datum_label' = 'Shift+F3'; 'make.frame' = 'F3'; 'make.hole_callout' = 'Shift+F5'
+  'make.material_note' = 'F5'; 'make.process_note' = 'Shift+F7'; 'solid.materials' = 'Shift+F8' } -StepPause 0
 $work = Join-Path $script:UiOut 'files'
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
@@ -164,10 +163,7 @@ function Group-Menu([string]$Group, [string]$Entries) {
 function Save-Path([string]$Title, [string]$Path) {
   Ui-Step "type $Path" {
     Ui-FocusDialog $Title
-    Ui-Key 'ctrl+a'
-    Ui-Type $Path
-    Start-Sleep -Milliseconds 300
-    Ui-Key 'Return'
+    Ui-TypePath $Path
     Ui-FocusMain
   }
 }
@@ -203,7 +199,7 @@ function Section-Fits([string]$Name) {
 $top = 'face F5.b0/F5:end(r{c1'
 $cbore = 'face F5.b0/F6:hole0.cbore_wall'
 
-Ui-StartApp 'make-tab' @('--open', $design, '--no-native-dialogs')
+Ui-StartApp 'make-tab' @('--open', $design, '--no-native-dialogs') -Docked
 Ui-ExpectLog "Opened $workLogged/make.mitcad" 'the design opened'
 Ui-Step 'fit (F6)'                         { Ui-Key 'F6' }
 Ui-ExpectLog 'Browser Make markers: none' 'no markers on the Solid tab'
@@ -218,7 +214,7 @@ foreach ($tab in 'MAKE_PRINT', 'MAKE_LASER', 'MAKE_CNC') {
   Ui-ExpectLog "Ribbon tab $tab out of sight" "the $tab tab in the Make workspace"
 }
 $annotate = 'Dimension | Add Annotation... | Datum Label | Feature Control Frame | Hole Callout | Material Note | Process Note | - | Annotations...'
-$inspect = 'Measure | Interference | Section Analysis | Physical Properties | Center of Mass | Add Comment'
+$inspect = 'Measure | Interference | Tolerance Stack | Manufacturing Check | Section Analysis | Physical Properties | Center of Mass | Add Comment'
 Ui-Mark
 Ui-Step 'the 3D Print tab'                 { Ui-ClickTab 'MAKE_PRINT' }
 Ui-ExpectNew 'Ribbon tab shown: MAKE_PRINT' 'the 3D Print tab shown'
@@ -254,7 +250,7 @@ foreach ($group in 'SETUP', '2D MILLING', '3D MILLING', 'TURNING', 'TOOLPATH', '
 }
 Group-Menu 'MAKE_CNC/SETUP' 'New Setup | New Pattern | Machines and Tools... | Tool Library... | Nest Parts... | Export Nest PDF... | - | Send to JLCCNC...'
 Group-Menu 'MAKE_CNC/2D MILLING' 'Facing | Contour | Trace | 2D Chamfer | V-Carve | Pocket | Adaptive Clearing | Rest Machining | Drill | Helical Bore | Thread Milling | Router Edge Milling'
-Group-Menu 'MAKE_CNC/3D MILLING' '3D Adaptive Clearing | 3D Roughing | Raster Finishing | Waterline Finishing | Horizontal Finishing | Round Finishing | Deburr'
+Group-Menu 'MAKE_CNC/3D MILLING' '3D Adaptive Clearing | 3D Roughing | Raster Finishing | Waterline Finishing | Horizontal Finishing | Round Finishing | Slope Finishing | Deburr'
 Group-Menu 'MAKE_CNC/TURNING' 'Turn Facing | Turn Roughing | Turn Finishing | Turn Drill | Grooving | Parting Off | Threading | Points Profile'
 Group-Menu 'MAKE_CNC/TOOLPATH' 'Generate | Simulate | Post Process...'
 Group-Menu 'MAKE_CNC/INSPECT' $inspect
@@ -298,23 +294,7 @@ Ui-Mark
 Ui-Step 'Export Flat Pattern...'           { Ui-ClickLogged 'Ribbon button sheet.export_dxf' }
 Save-Path 'Export Flat Pattern' (Join-Path $work 'flat.dxf')
 Ui-ExpectNew "Exported $workLogged/flat.dxf: dxf flat pattern of Body1" 'the flat pattern written' 30
-# The faces' pick places are logged while a command's input takes faces:
-# Dimension started and cancelled.
-Ui-Mark
-Ui-Step 'Dimension'                        { Ui-ClickLogged 'Ribbon button make.dimension' }
-Ui-ExpectNew "Pick $top" 'the top face''s pick place'
-Ui-Step 'cancel (Escape)'                  { Ui-Key 'Escape' }
-Ui-ExpectNew 'Command Dimension cancelled' 'cancelled'
-Ui-Mark
-Ui-Step 'select Body2''s top face'         { Ui-ClickPick $top }
-Ui-ExpectNew 'Selected: 1 face' 'the top face selected'
-Ui-Step 'Export Face as DXF...'            { Ui-ClickLogged 'Ribbon button make.export_face_dxf' }
-Ui-ExpectNew 'Export Face as DXF: a planar face selected, the panel opens with it' 'the panel with the face (mitcad#5281)'
-Ui-Step 'Export (Enter)'                   { Ui-Key 'Return' }
-Save-Path 'Export Face as DXF' (Join-Path $work 'face.dxf')
-Ui-ExpectNew "Exported $workLogged/face.dxf: dxf outline of Body2 along F5:end(" 'the face''s outline written' 30
-if (-not (Test-Path (Join-Path $work 'face.dxf'))) { Ui-Fail 'no face DXF' }
-Ui-Step 'clear the selection (Escape)'     { Ui-Key 'Escape' }
+Ui-ExpectLog 'Ribbon button make.export_face_dxf at ' 'Export Face as DXF... on the Laser tab'
 
 Write-Host '--- 3. The Annotate group places each kind'
 Ui-Mark
@@ -344,7 +324,7 @@ Write-Host "ok   the note added where its preview was ($($added -join ','))"
 Annotate 'shift+F3' 'Datum Label' $top
 Ui-Step 'add (Enter)'                      { Ui-Key 'Return' }
 Ui-ExpectNew 'Annotation kept: DatumA' 'the datum label added'
-Annotate 'shift+F4' 'Feature Control Frame' $top
+Annotate 'F3' 'Feature Control Frame' $top
 Ui-ExpectNew 'Panel Feature Control Frame action tolerance.0 at' 'Tolerance... placed'
 Ui-Step 'Tolerance...'                     { Ui-ClickLogged 'Panel Feature Control Frame action tolerance.0' }
 Ui-ExpectNew 'Feature Control Frame dialog opened: ' 'the frame''s dialog'
@@ -355,7 +335,7 @@ Ui-ExpectNew 'Annotation kept: Frame1' 'the frame added'
 Annotate 'shift+F5' 'Hole Callout' $cbore
 Ui-Step 'add (Enter)'                      { Ui-Key 'Return' }
 Ui-ExpectNew 'Annotation kept: HoleCallout1' 'the hole callout added'
-Annotate 'shift+F6' 'Material Note' $top
+Annotate 'F5' 'Material Note' $top
 Ui-Step 'add (Enter)'                      { Ui-Key 'Return' }
 Ui-ExpectNew 'Annotation kept: Material1' 'the material note added'
 Annotate 'shift+F7' 'Process Note' $top

@@ -1,0 +1,409 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding's edges get tolerances that cover their curves all along them, not
+only at the check's 23 places (mitcad#7030).
+
+A half ball cut by a plane along its axis, the edge between the two rounded,
+then the rim of its bottom face: the second body was not valid at some radii
+and some places of the ball's seam, with the right volume. The edge at fault
+was not the second rounding's but the first one's contact with the ball.
+
+ChFi3d_Builder::Compute gives the new faces' edges their same parameters at
+its end. Their tolerance is then the largest distance between the edge and its
+curve on a face at 23 even places, and a twentieth more. The contact is a
+fitted curve of degree 9 on the ball: at a radius of 1 with the seam turned 90
+degrees it lay 3.79e-6 off at those places and 4.63e-6 between two of them,
+with a tolerance of 3.98e-6. BRepCheck_Edge looks at the same 23 places, so the
+body passed as valid, though its exact method said it was not. The second
+rounding cut the edge's ends: the places moved, one came to 4.59e-6, and the
+edge was not valid any more. Which seams and radii failed was decided by where
+the places fell.
+
+- ChFi3d_FarthestOffFace (new): the largest distance all along the edge. It is
+  looked for between the knots of both curves at twice as many places as their
+  degree, as two fitted curves have about as many peaks there as the degree,
+  and each peak within a fifth of the highest is climbed to its top. (OCCT's
+  GeomLib_CheckCurveOnSurface finds the same distance, 4.62874e-6 here, with a
+  swarm in each part between knots, which looks at many more places.)
+- ChFi3d_AppendFaceKnots (new, mitcad#7253): the places between the knots of
+  the curves are not enough on a spline face, which may change between them. A
+  contact fitted as a straight line with four knots ran past a smooth rise of
+  0.95e-4 in the face's middle, none of the places lay on it, and the edge kept
+  its 1e-7. So the search also begins a new part wherever the curve on the face
+  crosses a line of the face's knots, as the face is one polynomial piece
+  between two of them, and the places in a part are twice the largest degree of
+  the curves and the face. A periodic face's knots repeat with its period. A
+  curve that goes over such a line and back between two of the first places is
+  not seen to cross it.
+- ChFi3d_CoverCurvesOnFaces (new), called by Compute after the same parameters:
+  where that distance is above the edge's tolerance, the edge and its vertices
+  get it and a thousandth more. Curves, surfaces and tolerances that cover
+  their edge already stay as they were. An edge that is off its face at the
+  check's own places stays too, so that the check still tells the fault, and
+  so does one that is farther off between them than both the tolerance the
+  rounding's curves are fitted to (tolapp3d) and twice its own tolerance, the
+  margin ChFi3d_CheckSameParameter takes for what lies between its places. The
+  rounded floor of a groove (mitcad#6340, the wall a cylinder) has an edge
+  whose curve on a face shoots off by 3.7e7 mm in the last 1e-5 of its range:
+  that is another fault, and a tolerance as large would undo the body in the
+  next operation.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7030.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index b3117a48..4e13e881 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -14,6 +14,7 @@
+ // Alternatively, this file may be used under the terms of Open CASCADE
+ // commercial license or contractual agreement.
+ 
++#include <algorithm>
+ #include <cmath>
+ #include <cstdio>
+ #include <exception>
+@@ -60,6 +61,7 @@
+ #include <BRepTopAdaptor_TopolTool.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+ #include <GeomAdaptor_Curve.hxx>
++#include <GeomAdaptor_Surface.hxx>
+ #include <Geom_Curve.hxx>
+ #include <TopOpeBRepDS_Curve.hxx>
+ #include <ChFi3d.hxx>
+@@ -74,6 +76,7 @@
+ #include <BRep_TFace.hxx>
+ #include <BRep_TVertex.hxx>
+ #include <NCollection_DataMap.hxx>
++#include <NCollection_DynamicArray.hxx>
+ #include <ChFiDS_CommonPoint.hxx>
+ #include <ChFiDS_SurfData.hxx>
+ #include <NCollection_Sequence.hxx>
+@@ -612,6 +615,303 @@ static void ChFi3d_KeepNearerPCurves(const NCollection_List<ChFi3d_PCurveBefore>
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_AppendFaceKnots
++// purpose  : (mitcad#7253) Adds to theParts where thePC, looked at at theT,
++//            crosses a line of theS's knots: between two of them the surface
++//            is one piece, and may do there what no other piece does. A
++//            curve that runs along a line of knots does not cross it.
++//=======================================================================
++
++static void ChFi3d_AppendFaceKnots(const Geom2dAdaptor_Curve&              thePC,
++                                   const GeomAdaptor_Surface&              theS,
++                                   const NCollection_DynamicArray<double>& theT,
++                                   NCollection_DynamicArray<double>&       theParts)
++{
++  for (const bool isU : {true, false})
++  {
++    const int aNb = isU ? theS.NbUIntervals(GeomAbs_CN) : theS.NbVIntervals(GeomAbs_CN);
++    if (aNb < 2)
++    {
++      continue;
++    }
++    NCollection_Array1<double> aKnots(1, aNb + 1);
++    if (isU)
++    {
++      theS.UIntervals(aKnots, GeomAbs_CN);
++    }
++    else
++    {
++      theS.VIntervals(aKnots, GeomAbs_CN);
++    }
++    // (The ends of a surface that is not periodic are no line to cross.)
++    const bool   isPeriodic = isU ? theS.IsUPeriodic() : theS.IsVPeriodic();
++    const double aPeriod    = !isPeriodic ? 0. : (isU ? theS.UPeriod() : theS.VPeriod());
++    const auto   aPlace     = [&](const double t) {
++      const gp_Pnt2d uv = thePC.Value(t);
++      return isU ? uv.X() : uv.Y();
++    };
++    double aFrom = aPlace(theT(0));
++    for (int i = 1; i < theT.Length(); i++)
++    {
++      const double aTo   = aPlace(theT(i));
++      const double aLow  = std::min(aFrom, aTo);
++      const double aHigh = std::max(aFrom, aTo);
++      const bool   isUp  = aTo > aFrom;
++      aFrom              = aTo;
++      if (aHigh - aLow <= Precision::PConfusion())
++      {
++        continue;
++      }
++      for (int k = isPeriodic ? 1 : 2; k <= aNb; k++)
++      {
++        double aLine = aKnots(k);
++        if (isPeriodic)
++        {
++          aLine += std::ceil((aLow - Precision::PConfusion() - aLine) / aPeriod) * aPeriod;
++        }
++        if (aLine < aLow - Precision::PConfusion() || aLine > aHigh + Precision::PConfusion())
++        {
++          continue;
++        }
++        double a = theT(i - 1), b = theT(i);
++        for (int j = 0; j < 40; j++)
++        {
++          const double m = 0.5 * (a + b);
++          if ((aPlace(m) < aLine) == isUp)
++          {
++            a = m;
++          }
++          else
++          {
++            b = m;
++          }
++        }
++        theParts.Append(0.5 * (a + b));
++      }
++    }
++  }
++}
++
++//=======================================================================
++// function : ChFi3d_FarthestOffFace
++// purpose  : (mitcad#7030) The largest distance between theC and its place
++//            on a face, thePC on theS, from f to l: looked for between the
++//            knots of both curves and of the surface (mitcad#7253), twice as
++//            many places as their degree in each part (the distance of two
++//            fitted curves has about as many peaks there as the degree), and
++//            every peak that comes near the highest is climbed to its top.
++//=======================================================================
++
++static double ChFi3d_FarthestOffFace(const GeomAdaptor_Curve&   theC,
++                                     const Geom2dAdaptor_Curve& thePC,
++                                     const GeomAdaptor_Surface& theS,
++                                     const double               f,
++                                     const double               l)
++{
++  const auto anOff = [&](const double t) {
++    const gp_Pnt2d uv = thePC.Value(t);
++    return theS.Value(uv.X(), uv.Y()).Distance(theC.Value(t));
++  };
++  NCollection_DynamicArray<double> aParts;
++  aParts.Append(f);
++  aParts.Append(l);
++  int        aDegree = 4;
++  const auto aKnot   = [&](const double k) {
++    if (k > f + Precision::PConfusion() && k < l - Precision::PConfusion())
++    {
++      aParts.Append(k);
++    }
++  };
++  if (theC.GetType() == GeomAbs_BSplineCurve)
++  {
++    const occ::handle<Geom_BSplineCurve> aB = theC.BSpline();
++    aDegree                                 = std::max(aDegree, aB->Degree());
++    for (int i = 1; i <= aB->NbKnots(); i++)
++    {
++      aKnot(aB->Knot(i));
++    }
++  }
++  if (thePC.GetType() == GeomAbs_BSplineCurve)
++  {
++    const occ::handle<Geom2d_BSplineCurve> aB = thePC.BSpline();
++    aDegree                                   = std::max(aDegree, aB->Degree());
++    for (int i = 1; i <= aB->NbKnots(); i++)
++    {
++      aKnot(aB->Knot(i));
++    }
++  }
++  if (theS.GetType() == GeomAbs_BSplineSurface)
++  {
++    aDegree = std::max(aDegree, std::max(theS.UDegree(), theS.VDegree()));
++  }
++  NCollection_DynamicArray<double> aT;
++  const auto                       aSpread = [&]() {
++    std::sort(aParts.begin(), aParts.end());
++    aT.Clear();
++    aT.Append(f);
++    double aFrom = f;
++    for (int k = 1; k < aParts.Length(); k++)
++    {
++      if (aParts(k) - aFrom <= Precision::PConfusion() && k + 1 < aParts.Length())
++      {
++        continue;
++      }
++      for (int i = 1; i <= 2 * aDegree; i++)
++      {
++        aT.Append(aFrom + (aParts(k) - aFrom) * i / (2. * aDegree));
++      }
++      aFrom = aParts(k);
++    }
++  };
++  aSpread();
++  const int aNbOfCurves = aParts.Length();
++  ChFi3d_AppendFaceKnots(thePC, theS, aT, aParts);
++  if (aParts.Length() > aNbOfCurves)
++  {
++    aSpread();
++  }
++  NCollection_DynamicArray<double> aD;
++  double                           aHighest = 0.;
++  for (int i = 0; i < aT.Length(); i++)
++  {
++    aD.Append(anOff(aT(i)));
++    aHighest = std::max(aHighest, aD(i));
++  }
++  double aMax = aHighest;
++  for (int i = 0; i < aT.Length(); i++)
++  {
++    const int aPrev = std::max(i - 1, 0);
++    const int aNext = std::min(i + 1, aT.Length() - 1);
++    if (aD(i) < 0.8 * aHighest || aD(i) < aD(aPrev) || aD(i) < aD(aNext))
++    {
++      continue;
++    }
++    // (By the golden section: a hundredth of the way between two places
++    // leaves a ten thousandth of the peak's height.)
++    const double aGold = 0.61803398874989484820;
++    double       a = aT(aPrev), b = aT(aNext);
++    double       c = b - aGold * (b - a), d = a + aGold * (b - a);
++    double       aDc = anOff(c), aDd = anOff(d);
++    for (int j = 0; j < 12; j++)
++    {
++      if (aDc > aDd)
++      {
++        b   = d;
++        d   = c;
++        aDd = aDc;
++        c   = b - aGold * (b - a);
++        aDc = anOff(c);
++      }
++      else
++      {
++        a   = c;
++        c   = d;
++        aDc = aDd;
++        d   = a + aGold * (b - a);
++        aDd = anOff(d);
++      }
++    }
++    aMax = std::max(aMax, std::max(aDc, aDd));
++  }
++  return aMax;
++}
++
++//=======================================================================
++// function : ChFi3d_CoverCurvesOnFaces
++// purpose  : (mitcad#7030) The tolerance of an edge given its same
++//            parameters is taken from 23 even places along it (and a
++//            twentieth more), the ones its check looks at. A contact fitted
++//            to its face lay 4.63e-6 off it between two of them, with a
++//            tolerance of 3.98e-6: valid as it was, but not once a later
++//            rounding had cut its ends and moved the places. The edges of
++//            theF get a tolerance that covers the largest distance all along
++//            them, on every face. An edge whose distance at the check's own
++//            places is above its tolerance stays as it is: that is a fault,
++//            and the check has to tell it. So does one that is farther off
++//            between them than both theFit, the tolerance the rounding's
++//            curves are fitted to, and twice its own, the margin
++//            ChFi3d_CheckSameParameter takes for what lies between its
++//            places: a curve that shoots off its face is no peak missed (one
++//            did by 3.7e7 in the last 1e-5 of its range), and a tolerance as
++//            large would undo the body.
++//=======================================================================
++
++static void ChFi3d_CoverCurvesOnFaces(const TopoDS_Shape&                                     theF,
++                                      const double                                            theFit,
++                                      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theSeen)
++{
++  const int    NCONTROL = 22; // as BRepLib_ValidateEdge
++  BRep_Builder aB;
++  for (TopExp_Explorer ex(theF, TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++    if (!theSeen.Add(E) || BRep_Tool::Degenerated(E) || !BRep_Tool::SameParameter(E))
++    {
++      continue;
++    }
++    double                        f = 0., l = 0.;
++    const occ::handle<Geom_Curve> C = BRep_Tool::Curve(E, f, l);
++    if (C.IsNull() || Precision::IsInfinite(f) || Precision::IsInfinite(l) || l - f <= Precision::PConfusion())
++    {
++      continue;
++    }
++    const GeomAdaptor_Curve       aC(C, f, l);
++    const double                  aTol    = BRep_Tool::Tolerance(E);
++    double                        aMax    = 0.;
++    bool                          isFault = false;
++    const occ::handle<BRep_TEdge> aTE     = occ::down_cast<BRep_TEdge>(E.TShape());
++    for (const occ::handle<BRep_CurveRepresentation>& aRep : aTE->Curves())
++    {
++      if (!aRep->IsCurveOnSurface() || aRep->PCurve().IsNull())
++      {
++        continue;
++      }
++      const TopLoc_Location     aL = E.Location() * aRep->Location();
++      occ::handle<Geom_Surface> aS = aRep->Surface();
++      if (!aL.IsIdentity())
++      {
++        aS = occ::down_cast<Geom_Surface>(aS->Transformed(aL.Transformation()));
++      }
++      const GeomAdaptor_Surface aSurf(aS);
++      for (int k = 0; k < (aRep->IsCurveOnClosedSurface() ? 2 : 1) && !isFault; k++)
++      {
++        const occ::handle<Geom2d_Curve> aPC = k == 0 ? aRep->PCurve() : aRep->PCurve2();
++        if (!aPC->IsPeriodic()
++            && (f < aPC->FirstParameter() - Precision::PConfusion() || l > aPC->LastParameter() + Precision::PConfusion()))
++        {
++          isFault = true;
++          break;
++        }
++        const Geom2dAdaptor_Curve aP(aPC, f, l);
++        for (int i = 0; i <= NCONTROL && !isFault; i++)
++        {
++          const double   t  = ((NCONTROL - i) * f + i * l) / NCONTROL;
++          const gp_Pnt2d uv = aP.Value(t);
++          isFault = aSurf.Value(uv.X(), uv.Y()).Distance(aC.Value(t)) > aTol + Precision::PConfusion();
++        }
++        if (!isFault)
++        {
++          aMax = std::max(aMax, ChFi3d_FarthestOffFace(aC, aP, aSurf, f, l));
++        }
++      }
++    }
++    // (A thousandth more: what the search leaves of the peaks.)
++    if (isFault || 1.001 * aMax <= aTol || aMax > std::max(theFit, 2. * aTol))
++    {
++      continue;
++    }
++    aB.UpdateEdge(E, 1.001 * aMax);
++    for (TopoDS_Iterator aV(E); aV.More(); aV.Next())
++    {
++      if (aV.Value().ShapeType() == TopAbs_VERTEX)
++      {
++        aB.UpdateVertex(TopoDS::Vertex(aV.Value()), 1.001 * aMax);
++      }
++    }
++  }
++}
++
+ //=======================================================================
+ // function : ChFi3d_ExtentToOneFlat
+ // purpose  : (mitcad#6450) Two roundings of constant radius that meet at V,
+@@ -16059,6 +16359,20 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+     {
+       return;
+     }
++    // The new faces' edges, tolerances that cover their curves all along
++    // them (mitcad#7030).
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aCovered;
++    for (iF = 1; iF <= aNbSurfaces; ++iF)
++    {
++      for (const TopoDS_Shape& aF : myCoup->NewFaces(iF))
++      {
++        if (aStopped())
++        {
++          return;
++        }
++        ChFi3d_CoverCurvesOnFaces(aF, tolapp3d, aCovered);
++      }
++    }
+     // The contact lines touching an outer edge of their face keep the
+     // tolerance they were given (ChFi3d_TouchedArcs), and their vertices
+     // at least as much: the tolerances above are those of the lines on

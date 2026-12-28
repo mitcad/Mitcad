@@ -127,16 +127,6 @@ type_path() {
   ui_focus_main
 }
 
-expect_exit() {
-  for _ in $(seq 1 50); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: Mitcad did not exit"
-  UI_RUNNER=""
-  echo "ok   $1"
-}
-
 ui_start_display
 
 echo "--- Share project A to an empty remote; a saved version is sent"

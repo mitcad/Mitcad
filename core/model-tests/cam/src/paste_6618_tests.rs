@@ -210,7 +210,13 @@ fn a_copied_setup_names_its_own_operations_and_generates() {
     let pasted = command(&mut doc, json!({"cmd": "cam_setup_paste", "setup": 1}));
     assert_eq!(doc.undo_depth(), depth + 1, "one undo step");
     assert_eq!(undo(&doc), json!("Paste CAM Setup"));
-    for nothing in ["follows_none", "needs_picks", "needs_tabs", "left_out"] {
+    for nothing in [
+        "follows_none",
+        "needs_picks",
+        "needs_tabs",
+        "left_out",
+        "patterns_left_out",
+    ] {
         assert_eq!(pasted[nothing], json!([]), "{pasted}");
     }
     let copy = setup(&doc, &pasted["setup"]);
@@ -385,6 +391,75 @@ fn an_operation_s_number_in_another_design_never_comes_along() {
     assert_eq!(follows(&now[2]), &now[1]["id"]);
     assert_eq!(follows(&now[3]), &now[4]["id"]);
     assert!(!facings.contains(&now[1]["id"]));
+}
+
+/// What a toolpath pattern picks (mitcad#7227) is kept by a copy of the
+/// setup in its design; in another one it comes in the numbers it was, or,
+/// not found, is told of.
+#[test]
+fn a_setup_s_patterns_bring_their_picks_as_numbers_into_another_design() {
+    let mut from = job();
+    let made = ops(&from, &json!(1));
+    let id = |name: &str| named(&made, name)["id"].clone();
+    let axis = json!({"at": {"point": [60.0, 15.0, 0.0]}});
+    let slanted = json!({"at": {"sketch": "F5", "curve": "c3"}});
+    command(
+        &mut from,
+        json!([
+            {"cmd": "add_feature", "def":
+                {"type": "sketch", "plane": "xy", "entities": [
+                    {"id": "p1", "type": "point", "at": [0, 100]},
+                    {"id": "p2", "type": "point", "at": [30, 140]},
+                    {"id": "c3", "type": "line", "start": "p1", "end": "p2"}]}},
+            {"cmd": "cam_setup_edit", "setup": 1, "changes": {"patterns": [
+                {"name": "Row", "operations": [id("Rough"), id("Rest")],
+                 "kind": {"type": "linear", "direction": slanted, "spacing": 50}},
+                {"name": "Ring", "operations": [id("Clear"), id("Carve")],
+                 "kind": {"type": "circular", "axis": axis, "count": 3}}]}},
+        ]),
+    );
+    let here = command(&mut from, json!({"cmd": "cam_setup_paste", "setup": 1}));
+    let copy = setup(&from, &here["setup"]);
+    assert_eq!(copy["patterns"][0]["kind"]["direction"], slanted);
+    assert_eq!(copy["patterns"][1]["kind"]["axis"], axis);
+
+    let paste = |copied: &Value| {
+        let mut doc = block();
+        let pasted = command(
+            &mut doc,
+            json!({"cmd": "cam_setup_paste", "copied": copied, "machine": router()}),
+        );
+        let patterns = setup(&doc, &pasted["setup"])["patterns"].clone();
+        (pasted, patterns)
+    };
+    let close = |found: &Value, expected: [f64; 2]| {
+        let near = |k: usize| (found[k].as_f64().unwrap() - expected[k]).abs() < 1e-9;
+        assert!(near(0) && near(1), "{found}, not {expected:?}");
+    };
+    let mut copied = setup(&from, &json!(1));
+    let center: [f64; 2] = serde_json::from_value(copied["patterns"][1]["center"].clone()).unwrap();
+    let (pasted, patterns) = paste(&copied);
+    assert_eq!(pasted["patterns_left_out"], json!([]), "{pasted}");
+    assert_eq!(pasted["needs_picks"], json!(["Rough", "Rest", "Carve"]));
+    close(&patterns[0]["kind"]["direction"], [0.6, 0.8]);
+    close(&patterns[1]["kind"]["axis"], center);
+
+    // Neither was found in the other design.
+    for pattern in copied["patterns"].as_array_mut().unwrap() {
+        let row = pattern.as_object_mut().unwrap();
+        for worked_out in ["directions", "center"] {
+            row.remove(worked_out);
+        }
+        row.insert("error".to_owned(), json!("cannot be found"));
+    }
+    let (pasted, patterns) = paste(&copied);
+    assert_eq!(pasted["patterns_left_out"], json!(["Ring"]), "{pasted}");
+    assert_eq!(
+        pasted["needs_picks"],
+        json!(["Rough", "Rest", "Carve", "Row"])
+    );
+    assert_eq!(patterns.as_array().unwrap().len(), 1, "{patterns}");
+    close(&patterns[0]["kind"]["direction"], [1.0, 0.0]);
 }
 
 #[test]

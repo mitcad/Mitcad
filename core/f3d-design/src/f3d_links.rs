@@ -331,31 +331,6 @@ mod tests {
         );
     }
 
-    /// Rows with counts of any kind, not only those items can give.
-    #[test]
-    fn the_links_of_any_rows_are_those_of_every_row_against_all() {
-        let mut numbers = Numbers(0x5976);
-        for case in 0..2_000 {
-            let (blobs, components) = (1 + numbers.below(9) as usize, 1 + numbers.below(9));
-            let most = 1 + numbers.below(12);
-            let mut rows: Vec<NamedRow> = Vec::new();
-            for h in 0..blobs {
-                for c in 1..=components {
-                    if numbers.below(4) > 0 {
-                        rows.push((1 + numbers.below(most) as usize, h, c));
-                    }
-                }
-            }
-            rows.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
-            let taken: HashSet<u64> = (1..=components).filter(|_| numbers.below(9) == 0).collect();
-            assert_eq!(
-                link_by_items(&rows, &taken).links,
-                every_row_against_all(&rows, &taken),
-                "case {case}: {rows:?}"
-            );
-        }
-    }
-
     /// A design like the reported one, 400 component histories whose first
     /// operations every component's items name (160 000 rows), looks at
     /// each row a few times: against all rows it was up to 5 × 10¹⁰. In

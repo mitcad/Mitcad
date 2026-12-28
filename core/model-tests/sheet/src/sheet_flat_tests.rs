@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, FeatureUid};
+use mitcad_model::kernel::Kernel;
 use mitcad_model::test_support::{def, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, FeatureStatus, RecomputeMonitor};
@@ -692,4 +693,30 @@ fn a_cancelled_job_keeps_no_flat_pattern() {
         edited + 3,
         "both were left to the query"
     );
+}
+
+/// A Flat Pattern asked for by a job that is cancelled inside the unfold
+/// (the Manufacturing Check, mitcad#7292) is not kept as the sheet's own
+/// failure: the next one to ask gets the pattern.
+#[test]
+fn a_query_cancelled_in_an_unfold_keeps_no_failure() {
+    let (mut doc, rules, [first, _]) = two_flat_patterns();
+    // Creating the items unfolded the sheets and kept their patterns: after
+    // an edit the query has to unfold.
+    thicker(&mut doc, rules);
+    let monitor = Arc::new(RecomputeMonitor::new());
+    doc.set_monitor(Some(monitor.clone()));
+    let before = doc.flat_unfolds();
+    doc.kernel().stop_on_cancel.set(true);
+    *doc.kernel().cancel_on.borrow_mut() = Some(("sheet_shape", monitor.clone()));
+    let stopped = doc
+        .kernel()
+        .interruptible(&monitor, || doc.flat_pattern(first));
+    assert!(stopped.is_err());
+    assert_eq!(doc.flat_unfolds(), before + 1);
+
+    *doc.kernel().cancel_on.borrow_mut() = None;
+    doc.set_monitor(None);
+    assert!(doc.flat_pattern(first).is_ok());
+    assert_eq!(doc.flat_unfolds(), before + 2);
 }

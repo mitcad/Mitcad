@@ -54,6 +54,13 @@
 #     geometry kernel's offsets of faces and splits of a body that took 5 s
 #     or more, each with its longest steps, at most ten.
 #
+#   mitcad_wall_checks_ended(<label> <text>)
+#     Stops the test where a check of a shell's wall for faces that cross
+#     (geometry/src/wall_crossing.cpp) began and did not come to its end, by
+#     the command's standard error <text>, written with MITCAD_STEP_TIMES=1:
+#     it gives up after some seconds, which the person waits for, and the wall
+#     is then not checked (mitcad#7401). Also where no such check ran.
+#
 #   mitcad_log_tail(<out_var> <text>)
 #     The last 4000 characters of <text>, for a failure's message where the
 #     whole standard error is in a log.
@@ -162,6 +169,20 @@ function(mitcad_slow_steps label log)
     message("${label}: tries at tight tolerances for a short edge beside the selection: ${beside}, ${beside_built} built")
   endif()
   message("${label}: the steps' times in ${log}${more}")
+endfunction()
+
+function(mitcad_wall_checks_ended label text)
+  string(REGEX MATCHALL "the wall's faces: the check of [0-9]+ faces begins" begun "${text}")
+  string(REGEX MATCHALL "the wall's faces: the check came to its end" ended "${text}")
+  list(LENGTH begun begun_count)
+  list(LENGTH ended ended_count)
+  if(begun_count EQUAL 0 OR NOT begun_count EQUAL ended_count)
+    string(REGEX MATCHALL "the wall's faces: [^\n]*" lines "${text}")
+    list(JOIN lines "\n" lines)
+    message(FATAL_ERROR "${label}: ${begun_count} checks of a shell's wall for crossing faces began, "
+                        "${ended_count} came to their end:\n${lines}")
+  endif()
+  message(STATUS "${label}: all ${begun_count} checks of a shell's wall for crossing faces came to their end")
 endfunction()
 
 function(mitcad_slow_items label report)

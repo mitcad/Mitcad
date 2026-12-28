@@ -159,7 +159,7 @@ void showError(QLabel* line, const QString& text, const QString& prefix) {
   line->setText(text);
   line->setVisible(!text.isEmpty());
   if (!text.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("%1 error: %2").arg(prefix, text);
+    qInfo().noquote() << QStringLiteral("%1 error: %2").arg(prefix, logname::text(text));
   }
 }
 

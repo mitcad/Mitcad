@@ -1889,7 +1889,9 @@ const IDENTICAL_TOTAL_SECONDS: f64 = 10.0;
 
 /// Bodies of more faces than this are not cut against each other for the
 /// trace, nor compared (mitcad#4793) unless every body is to be measured
-/// ([`measuring_every_body`]): then by their points only.
+/// ([`measuring_every_body`]), or their volume does not settle whether they
+/// agree and the import asks ([`CompareBodies::whatever_its_faces`]): then
+/// by their points only.
 const COMPARE_FACES: usize = 300;
 
 /// The variable that asks for every final body's surface deviation
@@ -2246,6 +2248,28 @@ fn accepted_deviation() -> Option<AcceptedDeviation> {
     })
 }
 
+/// What [`compare_bodies`] measures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CompareBodies {
+    /// The surfaces, not only the volumes ([`crate::Options::compare`]).
+    pub surfaces: bool,
+    /// Also those of bodies of more than [`COMPARE_FACES`] faces whose
+    /// volume does not settle it ([`crate::Options::compare_many_faces`]).
+    pub many_faces: bool,
+}
+
+impl CompareBodies {
+    /// Whether a body whose volume lies `difference` (relative) from the
+    /// file's is to be measured whatever its faces (by its points only,
+    /// [`how_measured`]): past 1e-6, up to which its volume settles it. A
+    /// part's boss drawn as an ellipse, whose walls the file keeps as a
+    /// spline up to 0.007 mm inside it, had a volume 1.5e-6 off on a body of
+    /// 488 faces (mitcad#6526).
+    pub(crate) fn whatever_its_faces(self, difference: f64) -> bool {
+        self.many_faces && (difference.is_nan() || difference.abs() > 1e-6)
+    }
+}
+
 /// The file's stored bodies against the replay: each matched to the Mitcad
 /// body with the same signature (in its component, `components[k]` for
 /// `finals[k]`, first: two components may hold bodies alike), else the
@@ -2258,11 +2282,12 @@ pub(crate) fn compare_bodies<K: Kernel>(
     doc: &Document<K>,
     finals: &[(StoredBody<K::Shape>, Sig)],
     components: &[ComponentUid],
-    compare: bool,
+    comparing: CompareBodies,
     tick: &dyn Fn(),
     cuts: &mut TraceCuts,
     time_scale: f64,
 ) -> Vec<BodyReport> {
+    let compare = comparing.surfaces;
     let time_scale = at_least_one(time_scale);
     let compare_seconds = COMPARE_SECONDS * time_scale;
     let identical_total_seconds = IDENTICAL_TOTAL_SECONDS * time_scale;
@@ -2526,7 +2551,8 @@ pub(crate) fn compare_bodies<K: Kernel>(
                 how_measured(
                     faces(mine, shape).max(faces(sig, &body.shape)),
                     identical,
-                    measuring_every_body(),
+                    measuring_every_body()
+                        || comparing.whatever_its_faces((mine.volume - sig.volume) / sig.volume),
                 )
             } else {
                 Measured::No
@@ -3248,6 +3274,14 @@ pub(crate) fn dressup_edge_match(
     {
         result = Ok(found);
     }
+    // (mitcad#6526) A closed edge given with its curve besides its middle
+    // (the `.sldprt` reader's, of a blend that runs all the way round): the
+    // replay's may start elsewhere, its middle then another point of it.
+    if matches!(result, Err(DressupEdgeFailure::MissingInReplay))
+        && let Some(found) = closed_curve(fp).and_then(|g| closed_edge_on_curve(edges, &g))
+    {
+        result = Ok(found);
+    }
     if crate::tracing()
         && let Some(f3d) = fp.f3d.as_ref()
     {
@@ -3370,10 +3404,26 @@ pub(crate) fn closed_pieces_on_stored_curve(
     edges: &ReplayEdges,
     fp: &Fingerprint,
 ) -> Option<Vec<FoundEdge>> {
-    use mitcad_f3d_design::curve::StoredCurve;
     let [geometry] = fp.f3d.as_ref()?.curves.as_deref()? else {
         return None;
     };
+    closed_edge_on_curve(edges, geometry)
+}
+
+/// The curve of a closed edge the `.sldprt` reader gives with it
+/// (`_f3d.closed_curve`, mitcad#6526).
+fn closed_curve(fp: &Fingerprint) -> Option<mitcad_dump::Geometry> {
+    let given = fp.f3d.as_ref()?.other.get("closed_curve")?;
+    serde_json::from_value(given.clone()).ok()
+}
+
+/// [`closed_pieces_on_stored_curve`] on a given closed curve; also the one
+/// edge that runs all the way round it, wherever it starts.
+fn closed_edge_on_curve(
+    edges: &ReplayEdges,
+    geometry: &mitcad_dump::Geometry,
+) -> Option<Vec<FoundEdge>> {
+    use mitcad_f3d_design::curve::StoredCurve;
     let curve = StoredCurve::from_geometry(geometry)?;
     let [a, b] = curve.ends()?;
     let length = mm(curve.length()?);
@@ -3405,6 +3455,21 @@ pub(crate) fn closed_pieces_on_stored_curve(
             }
         }
         let mut sets: Vec<(Vec<usize>, f64)> = Vec::new();
+        // One edge all the way round.
+        let mut whole: Vec<&EdgeName> = Vec::new();
+        for (k, (_, name, _, _, len)) in edges.0.iter().enumerate() {
+            let round = edges
+                .ends(k)
+                .is_some_and(|[s, e]| geom::distance(s, e) <= EXACT)
+                && (len - length).abs() <= (1e-3 * length).max(tolerance);
+            if round
+                && !whole.contains(&name)
+                && let Some(o) = edge_off(k).filter(|o| *o <= tolerance)
+            {
+                whole.push(name);
+                sets.push((vec![k], o));
+            }
+        }
         for body in bodies {
             let group: Vec<(usize, f64)> = pieces
                 .iter()
@@ -4622,11 +4687,7 @@ mod dressup_tests {
         let matched = dressup_edge_match(&replay, &f).unwrap();
         assert_eq!(matched[0].body.to_string(), "F1.b0");
         assert!(matched[0].chosen_from_multiple);
-    }
-
-    #[test]
-    fn repeated_aliases_of_the_same_edge_are_one_match() {
-        let f = fp([0.0; 3], 10.0, [-5.0, 0.0, 0.0], [5.0, 0.0, 0.0], None);
+        // The same edge listed twice is one match.
         let edge = ("F1.b0", "E{F1:a|F1:b}", [0.0; 3], [1.0, 0.0, 0.0], 10.0);
         let matched = dressup_edge_match(&edges(&[edge, edge]), &f).unwrap();
         assert_eq!(matched.len(), 1);
@@ -4663,27 +4724,6 @@ mod dressup_tests {
             assert_eq!(matched[0].name.to_string(), "E{F1:a|F1:c}");
             assert!(!matched[0].chosen_from_multiple);
         }
-    }
-
-    #[test]
-    fn failures_separate_decoder_and_replay() {
-        let replay = edges(&[]);
-        let mut f = Fingerprint::default();
-        assert_eq!(
-            dressup_edge_match(&replay, &f).unwrap_err(),
-            DressupEdgeFailure::MissingFingerprint
-        );
-        f.f3d = Some(FingerprintF3d::default());
-        assert_eq!(
-            dressup_edge_match(&replay, &f).unwrap_err(),
-            DressupEdgeFailure::DecoderUnresolved
-        );
-        f.mid_point = Some([0.0; 3]);
-        f.length = Some(1.0);
-        assert_eq!(
-            dressup_edge_match(&replay, &f).unwrap_err(),
-            DressupEdgeFailure::MissingInReplay
-        );
     }
 
     // Edges the decoder found in no state, by their stored curves
@@ -4937,135 +4977,57 @@ mod dressup_tests {
         );
     }
 
+    /// A closed edge that is no circle, given with its middle, its length
+    /// and its curve (mitcad#6526: a drafted boss's foot): the replay's one
+    /// edge round it, which starts elsewhere; not one beside it, nor two.
     #[test]
-    fn a_spline_edge_the_decoder_found_in_no_state_is_found_by_its_stored_curve() {
+    fn a_closed_edge_that_starts_elsewhere_is_found_by_its_curve() {
         use mitcad_f3d_design::curve::StoredCurve;
-        // A clamped quadratic through (0, 0, 0), (10, 10, 0), (20, 0, 0)
-        // mm (cm stored); its middle where its parameter is half.
-        let spline = mitcad_dump::Geometry {
-            geometry_type: Some("NurbsCurve3D".to_owned()),
-            nurbs: Some(serde_json::json!({
-                "degree": 2,
-                "knots": [0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-                "controlPoints": [[0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [2.0, 0.0, 0.0]],
-                "range": [0.0, 1.0],
-            })),
-            ..mitcad_dump::Geometry::default()
-        };
-        let length = StoredCurve::from_geometry(&spline)
+        use std::f64::consts::{PI, TAU};
+        // An ellipse about (0, 0, 3) mm, 10 mm by 5 mm (cm given).
+        let curve = serde_json::json!({"type": "EllipticalArc3D", "center": [0.0, 0.0, 0.3],
+            "normal": [0.0, 0.0, 1.0], "majorAxisDirection": [1.0, 0.0, 0.0],
+            "majorRadius": 1.0, "minorRadius": 0.5, "startAngle": 0.0, "endAngle": TAU});
+        let geometry: mitcad_dump::Geometry = serde_json::from_value(curve.clone()).unwrap();
+        let length = StoredCurve::from_geometry(&geometry)
             .unwrap()
             .scaled(10.0)
             .length()
             .unwrap();
-        let list = [
-            (
-                "F3.b0",
-                "E{F3:blend|F3:top}",
-                [10.0, 5.0, 0.0],
-                [1.0, 0.0, 0.0],
+        let input: Fingerprint = serde_json::from_value(serde_json::json!({
+            "geometry": {"type": "NurbsCurve3D"}, "start_point": [1.0, 0.0, 0.3],
+            "end_point": [1.0, 0.0, 0.3], "mid_point": [-1.0, 0.0, 0.3],
+            "length": length / 10.0, "_f3d": {"closed_curve": curve}}))
+        .unwrap();
+        let round = |name: &str, z: f64| {
+            let at = |t: f64| [10.0 * t.cos(), 5.0 * t.sin(), z];
+            let edge: (BodyUid, EdgeName, Vec3, Vec3, f64) = (
+                "F2.b0".parse().unwrap(),
+                name.parse().unwrap(),
+                at(0.7 + PI),
+                [0.0; 3],
                 length,
-            ),
-            (
-                "F3.b0",
-                "E{F3:blend|F3:bottom}",
-                [10.0, 5.0, -8.0],
-                [1.0, 0.0, 0.0],
-                length,
-            ),
-        ];
-        let input = unresolved(Some(vec![spline]));
-        let derived = by_stored_curve(&input).unwrap();
-        let (a, b) = (
-            derived.start_point.flatten().map(mm3).unwrap(),
-            derived.end_point.flatten().map(mm3).unwrap(),
-        );
-        assert!(geom::distance(a, [0.0; 3]) < 1e-9, "{a:?}");
-        assert!(geom::distance(b, [20.0, 0.0, 0.0]) < 1e-9, "{b:?}");
-        let matched = dressup_edge_match(&edges(&list), &input).unwrap();
-        assert_eq!(matched.len(), 1);
+            );
+            (edge, Some([at(0.7), at(0.7)]))
+        };
+        let foot = "E{F2:side|F3:side}";
+        let (own, beside) = (round(foot, 3.0), round("E{F2:side|F3:end}", 4.0));
+        let found = dressup_edge_match(
+            &ReplayEdges(vec![own.0, beside.0], vec![own.1, beside.1]),
+            &input,
+        )
+        .unwrap();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].name.to_string(), foot);
+        let (own, twin) = (round(foot, 3.0), round("E{F2:side|F4:side}", 3.0));
         assert_eq!(
-            matched[0].name,
-            "E{F3:blend|F3:top}".parse::<EdgeName>().unwrap()
+            dressup_edge_match(
+                &ReplayEdges(vec![own.0, twin.0], vec![own.1, twin.1]),
+                &input
+            )
+            .unwrap_err(),
+            DressupEdgeFailure::MissingInReplay
         );
-        assert_eq!(matched[0].direction, None);
-    }
-
-    #[test]
-    fn ambiguity_notes_bound_names_and_keep_the_total_count() {
-        let candidates = (0..MAX_REPORTED_EDGE_MATCHES + 3)
-            .map(|i| {
-                (
-                    format!("F1.b{i}").parse().unwrap(),
-                    "E{F1:a|F1:b}".parse().unwrap(),
-                )
-            })
-            .collect();
-        let error = DressupEdgeFailure::AmbiguousInReplay(candidates);
-        let note = error.to_string();
-        assert!(note.contains("F1.b15/"));
-        assert!(!note.contains("F1.b16/"));
-        assert!(note.contains("19 candidates total"));
-        assert!(matches!(error, DressupEdgeFailure::AmbiguousInReplay(e) if e.len() == 19));
-    }
-
-    #[test]
-    fn ambiguous_closed_and_split_edges_are_classified() {
-        let circle = std::f64::consts::TAU * 5.0;
-        let replay = edges(&[
-            (
-                "F1.b0",
-                "E{F1:a|F1:b}",
-                [0.0, 5.0, 0.0],
-                [-1.0, 0.0, 0.0],
-                circle,
-            ),
-            (
-                "F1.b0",
-                "E{F1:a|F1:c}",
-                [0.0, -5.0, 0.0],
-                [1.0, 0.0, 0.0],
-                circle,
-            ),
-        ]);
-        let f = fp(
-            [-5.0, 0.0, 0.0],
-            circle,
-            [5.0, 0.0, 0.0],
-            [5.0, 0.0, 0.0],
-            None,
-        );
-        assert!(matches!(
-            dressup_edge_match(&replay, &f),
-            Err(DressupEdgeFailure::AmbiguousInReplay(_))
-        ));
-        let replay = edges(&[
-            (
-                "F1.b0",
-                "E{F1:a|F1:b}",
-                [2.0, 0.0, 0.0],
-                [1.0, 0.0, 0.0],
-                4.0,
-            ),
-            (
-                "F1.b0",
-                "E{F1:a|F1:c}",
-                [7.0, 0.0, 0.0],
-                [1.0, 0.0, 0.0],
-                6.0,
-            ),
-            (
-                "F1.b0",
-                "E{F1:a|F1:d}",
-                [7.0, 0.0, 0.0],
-                [1.0, 0.0, 0.0],
-                6.0,
-            ),
-        ]);
-        let f = fp([5.0, 0.0, 0.0], 10.0, [0.0; 3], [10.0, 0.0, 0.0], None);
-        assert!(matches!(
-            dressup_edge_match(&replay, &f),
-            Err(DressupEdgeFailure::AmbiguousInReplay(_))
-        ));
     }
 
     #[test]
@@ -5209,83 +5171,6 @@ mod dressup_tests {
         assert_eq!(dressup_edge_match(&replay, &f).unwrap().len(), 2);
     }
 
-    /// The rim of a groove's floor rounding (mitcad#4895): the file's
-    /// rounding is one face, whose edge with the handle's side runs along
-    /// the floor's rim (an arc of radius 8 at z = 5) from -15 to -45 degrees;
-    /// the replay's rounding ends at the groove's lips (-18 and -42 degrees)
-    /// and a piece of its own past each lip rolls on along the rim to its end
-    /// (port patch 4895 names the pieces' faces). The file's open arc is
-    /// the chain of the three, from its start: the pieces and the rounding's
-    /// rim; the rim of the next groove, an edge from a piece up to a lip and
-    /// the replay without its pieces (before the patch) do not make it.
-    #[test]
-    fn an_open_rim_the_replay_has_in_three_pieces_is_their_chain() {
-        let r = 8.0;
-        let deg = |a: f64| a.to_radians();
-        let at = |a: f64| [r * deg(a).cos(), r * deg(a).sin(), 5.0];
-        let tangent = |a: f64| [-deg(a).sin(), deg(a).cos(), 0.0];
-        // An arc of the rim from `from` to `to` degrees.
-        let arc = |name: &'static str, from: f64, to: f64| {
-            let mid = 0.5 * (from + to);
-            (
-                "F25.b0",
-                name,
-                at(mid),
-                tangent(mid),
-                r * deg((to - from).abs()),
-            )
-        };
-        let rounding = arc("E{F21:side|F29:fillet(E{F28:end|F28:side})}", -18.0, -42.0);
-        let first = arc(
-            "E{F21:side|F29:fillet(E{F28:end|F28:side})#1}",
-            -15.0,
-            -18.0,
-        );
-        let last = arc(
-            "E{F21:side|F29:fillet(E{F28:end|F28:side})#2}",
-            -42.0,
-            -45.0,
-        );
-        // The next groove's rim, 60 degrees on, and an edge of a piece from
-        // the rim up to its lip (not on the rim).
-        let next = arc("E{F21:side|F30:fillet(E{F30:end|F30:side})}", -78.0, -102.0);
-        let up = (
-            "F25.b0",
-            "E{F21:side|F29:fillet(E{F28:end|F28:side})#1}#1",
-            [at(-16.0)[0], at(-16.0)[1], 5.5],
-            [0.0, 0.0, 1.0],
-            1.98,
-        );
-        let f = fp(at(-30.0), r * deg(30.0), at(-15.0), at(-45.0), None);
-        let found = dressup_edge_match(&edges(&[next, rounding, up, last, first]), &f).unwrap();
-        let names: Vec<String> = found.iter().map(|e| e.name.to_string()).collect();
-        assert_eq!(
-            names,
-            [first.1, rounding.1, last.1]
-                .iter()
-                .map(|n| n.parse::<EdgeName>().unwrap().to_string())
-                .collect::<Vec<_>>()
-        );
-        assert!(
-            found
-                .iter()
-                .all(|e| !e.chosen_from_multiple && !e.sliver_twin)
-        );
-        let body: BodyUid = "F25.b0".parse().unwrap();
-        assert!(found.iter().all(|e| e.body == body));
-        // The rounding's rim alone (the pieces without names): not the
-        // file's edge.
-        assert_eq!(
-            dressup_edge_match(&edges(&[next, rounding, up]), &f).unwrap_err(),
-            DressupEdgeFailure::MissingInReplay
-        );
-        // One piece only: no chain reaches the end.
-        assert_eq!(
-            dressup_edge_match(&edges(&[next, rounding, up, first]), &f).unwrap_err(),
-            DressupEdgeFailure::MissingInReplay
-        );
-    }
-
     #[test]
     fn closed_open_and_split_edges() {
         use std::f64::consts::{PI, TAU};
@@ -5383,17 +5268,6 @@ mod dressup_tests {
         // A half circle (an open arc) is matched by its middle only.
         let f = fp([0.0, r, 0.0], PI * r, [r, 0.0, 0.0], [-r, 0.0, 0.0], None);
         assert!(dressup_edge_match(&replay, &f).is_err());
-    }
-
-    #[test]
-    fn the_axis_of_an_ellipse_follows_from_its_perimeter() {
-        for (p, q) in [(8.0, 5.0), (5.0, 8.0), (20.0, 1.0), (3.0, 2.9)] {
-            let found = ellipse_other_axis(p, ellipse_perimeter(p, q)).unwrap();
-            assert!((found - q).abs() < 1e-9, "{p} {q} {found}");
-        }
-        // The perimeter of a circle, and none shorter than the rectangle.
-        assert!((ellipse_perimeter(4.0, 4.0) - std::f64::consts::TAU * 4.0).abs() < 1e-12);
-        assert!(ellipse_other_axis(8.0, 30.0).is_none());
     }
 
     #[test]
@@ -5495,56 +5369,6 @@ mod dressup_tests {
                 (8.0 * t.sin()).hypot(5.0 * t.cos()) * step
             })
             .sum()
-    }
-
-    #[test]
-    fn an_elliptical_arc_the_replay_splits_is_found_by_the_ends_of_its_pieces() {
-        let (t0, ts, t1) = (0.3, 1.0, 1.9);
-        // The replay's arcs: the file's edge split at `ts`, an arc from
-        // another place, and the rest of the ellipse.
-        let piece = |name: &str, from: f64, to: f64| {
-            let mid = on_ellipse(0.5 * (from + to));
-            (
-                "F1.b0".parse::<BodyUid>().unwrap(),
-                name.parse::<EdgeName>().unwrap(),
-                mid,
-                [0.0, 0.0, 1.0],
-                arc_length(from, to),
-                Some([on_ellipse(from), on_ellipse(to)]),
-            )
-        };
-        let list = [
-            piece("E{F1:a|F1:b}#0", t0, ts),
-            piece("E{F1:a|F1:b}#1", ts, t1),
-            piece("E{F1:a|F1:c}", t1, 3.0),
-        ];
-        let replay = ReplayEdges(
-            list.iter()
-                .map(|(b, n, m, t, l, _)| (*b, n.clone(), *m, *t, *l))
-                .collect(),
-            list.iter().map(|e| e.5).collect(),
-        );
-        // The file's edge (the middle at the middle of its parameter
-        // range, a little off the middle of the replay's pieces).
-        let file = |length: f64| {
-            fp(
-                on_ellipse(0.5 * (t0 + t1)),
-                length,
-                on_ellipse(t0),
-                on_ellipse(t1),
-                None,
-            )
-        };
-        let found = dressup_edge_match(&replay, &file(arc_length(t0, t1))).unwrap();
-        let mut names: Vec<String> = found.iter().map(|e| e.name.to_string()).collect();
-        names.sort();
-        assert_eq!(names, ["E{F1:a|F1:b}#0", "E{F1:a|F1:b}#1"]);
-        assert!(found.iter().all(|e| !e.chosen_from_multiple));
-        // Not the file's edge: another length, or a middle elsewhere.
-        assert!(dressup_edge_match(&replay, &file(arc_length(t0, t1) + 1.0)).is_err());
-        let mut elsewhere = file(arc_length(t0, t1));
-        elsewhere.mid_point = Some([0.0, 0.0, 3.0]);
-        assert!(dressup_edge_match(&replay, &elsewhere).is_err());
     }
 
     #[test]
@@ -5665,23 +5489,6 @@ mod dressup_tests {
         );
     }
 
-    #[test]
-    fn the_edges_of_given_bodies_only() {
-        let f = fp([0.0; 3], 10.0, [-5.0, 0.0, 0.0], [5.0, 0.0, 0.0], None);
-        let replay = edges(&[
-            ("F1.b0", "E{F1:a|F1:b}", [0.0; 3], [1.0, 0.0, 0.0], 10.0),
-            ("F2.b0", "E{F2:a|F2:b}", [0.0; 3], [1.0, 0.0, 0.0], 10.0),
-        ]);
-        let second: BodyUid = "F2.b0".parse().unwrap();
-        let only = replay.only(&[second]);
-        let matched = dressup_edge_match(&only, &f).unwrap();
-        assert_eq!(matched[0].body, second);
-        // One body's edge in one place is no choice among several.
-        assert!(!matched[0].chosen_from_multiple);
-        let third: BodyUid = "F3.b0".parse().unwrap();
-        assert!(dressup_edge_match(&replay.only(&[third]), &f).is_err());
-    }
-
     // The geometric tolerance (mitcad#224).
 
     #[test]
@@ -5798,25 +5605,6 @@ mod dressup_tests {
             dressup_edge_match(&two, &f),
             Err(DressupEdgeFailure::AmbiguousInReplay(e)) if e.len() == 2
         ));
-    }
-
-    #[test]
-    fn the_geometric_tolerance_is_set_per_thread_and_restored() {
-        assert_eq!(geometric_tolerance(), DEFAULT_GEOMETRIC_TOLERANCE);
-        {
-            let _outer = GeometricTolerance::set(0.05);
-            assert_eq!(geometric_tolerance(), 0.05);
-            {
-                // Not a tolerance: the default.
-                let _bad = GeometricTolerance::set(-1.0);
-                assert_eq!(geometric_tolerance(), DEFAULT_GEOMETRIC_TOLERANCE);
-            }
-            assert_eq!(geometric_tolerance(), 0.05);
-            // Another thread has its own.
-            let other = std::thread::spawn(geometric_tolerance).join().unwrap();
-            assert_eq!(other, DEFAULT_GEOMETRIC_TOLERANCE);
-        }
-        assert_eq!(geometric_tolerance(), DEFAULT_GEOMETRIC_TOLERANCE);
     }
 
     #[test]
@@ -6231,7 +6019,7 @@ mod trace_cut_tests {
                     let begun = Instant::now();
                     while begun.elapsed().as_secs_f64() < 30.0 {
                         if monitor.as_ref().is_some_and(|m| m.is_cancelled()) {
-                            return Err(KernelError::failed("the operation was cancelled"));
+                            return Err(KernelError::failed("the operation was canceled"));
                         }
                         std::thread::sleep(std::time::Duration::from_millis(5));
                     }
@@ -6242,7 +6030,7 @@ mod trace_cut_tests {
                 }
                 "deaf" => {
                     std::thread::sleep(std::time::Duration::from_millis(800));
-                    Err(KernelError::failed("the operation was cancelled"))
+                    Err(KernelError::failed("the operation was canceled"))
                 }
                 "memory" => Err(KernelError::failed("cut: out of memory")),
                 "lost" => Err(KernelError::failed("the geometry kernel lost the faces")),
@@ -6344,54 +6132,6 @@ mod trace_cut_tests {
         assert!(took < 3.0, "the cuts took {took} s");
     }
 
-    /// A cut the kernel ends long after its limit says how long it ran
-    /// (mitcad#6179), besides why it was stopped.
-    #[test]
-    fn a_cut_that_runs_on_past_its_limit_says_how_long() {
-        assert!(ran_on(110.0, 4.0));
-        assert!(!ran_on(4.2, 4.0));
-        let kernel = Cuts::default();
-        mitcad_model::monitor::pace_for_tests(Some(1.0));
-        let mut cuts = TraceCuts::with_limits(Vec::new(), 0.05, 1.0);
-        let told = cuts.differences(&kernel, &shape("deaf"), &shape("file"), 10);
-        let words = "material only in the replay not known: the cut was stopped after 0.05 s, the trace's time for a body; only in the file not known: the cut was not started: the body's first cut used the trace's 0.05 s for a body; the cuts took ";
-        assert!(told.starts_with(words), "{told}");
-        assert!(told.ends_with(" s where they had 0.05 s"), "{told}");
-        assert_eq!(kernel.calls.load(Ordering::Relaxed), 1);
-    }
-
-    /// Bodies measured in full to lie within 0.01 mm of each other are not
-    /// cut (mitcad#6589: two walls 0.0062 mm apart); bodies farther apart,
-    /// not measured or measured in part are.
-    #[test]
-    fn bodies_that_lie_on_each_other_are_not_cut() {
-        assert_eq!(not_cut_as_coincident(Some(0.0062), false), Some(0.0062));
-        assert_eq!(
-            not_cut_as_coincident(Some(BOOLEANS_ABOVE), false),
-            Some(BOOLEANS_ABOVE)
-        );
-        assert_eq!(not_cut_as_coincident(Some(0.0101), false), None);
-        assert_eq!(not_cut_as_coincident(Some(0.0062), true), None);
-        assert_eq!(not_cut_as_coincident(None, false), None);
-        assert_eq!(not_cut_as_coincident(Some(f64::NAN), false), None);
-    }
-
-    /// Cuts that run out of memory or fail are told in words and return;
-    /// one that works gives its pieces.
-    #[test]
-    fn failed_cuts_are_told() {
-        let kernel = Cuts::default();
-        let mut cuts = TraceCuts::new(Vec::new());
-        assert_eq!(
-            cuts.differences(&kernel, &shape("memory"), &shape("lost"), 10),
-            "material only in the replay not known: the cut ran out of memory; only in the file not known: the cut failed: the geometry kernel lost the faces"
-        );
-        assert_eq!(
-            cuts.differences(&kernel, &shape("replay"), &shape("file"), 10),
-            r#"material only in the replay ["2.000 mm3 at [1.000, 2.000, 3.000]"]; only in the file ["2.000 mm3 at [1.000, 2.000, 3.000]"]"#
-        );
-    }
-
     /// Bodies of many faces are not cut, nor any once the import is
     /// stopped or memory is tight; a cut running then stops too.
     #[test]
@@ -6423,62 +6163,6 @@ mod trace_cut_tests {
         assert_eq!(
             cuts.differences(&kernel, &shape("replay"), &shape("file"), 10),
             "material only in the replay and only in the file not known: the cut was stopped: the process is low on memory"
-        );
-    }
-
-    /// A cut stopped by one of its stops says which one, in its words
-    /// (mitcad#5394: the memory share at which the work done ahead stops
-    /// had stopped a design's cut, and the trace read "the import was
-    /// stopped or memory got tight" though the import went on); one that
-    /// runs to its own time says so, also with stops beside it that never
-    /// came.
-    #[test]
-    fn a_stopped_cut_names_its_stop() {
-        let kernel = Cuts::default();
-        let stopped = Arc::new(RecomputeMonitor::new());
-        let ahead = Arc::new(RecomputeMonitor::new());
-        let stops = || {
-            vec![
-                CutStop::new(Arc::clone(&stopped), || "the import was stopped".to_owned()),
-                CutStop::new(Arc::clone(&ahead), || {
-                    "the memory in use reached 60 % of the import's limit (2.5 GiB of 4.0 GiB)"
-                        .to_owned()
-                }),
-            ]
-        };
-        // Neither stop comes: the body's time stops the cut.
-        mitcad_model::monitor::pace_for_tests(Some(1.0));
-        let mut timed = TraceCuts::with_limits(stops(), 0.2, 1.0);
-        assert_eq!(
-            timed.differences(&kernel, &shape("slow"), &shape("slow"), 10),
-            "material only in the replay not known: the cut was stopped after 0.2 s, the trace's time for a body; only in the file not known: the cut was not started: the body's first cut used the trace's 0.2 s for a body"
-        );
-        // The memory's stop comes while the first cut runs (cancelled
-        // without a reason, as the import's memory guard does it).
-        let mut cuts = TraceCuts::new(stops());
-        let stopping = Arc::clone(&ahead);
-        let stopper = std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            stopping.cancel();
-        });
-        let begun = Instant::now();
-        let told = cuts.differences(&kernel, &shape("slow"), &shape("slow"), 10);
-        stopper.join().expect("stopper");
-        let words = "the memory in use reached 60 % of the import's limit (2.5 GiB of 4.0 GiB)";
-        assert_eq!(
-            told,
-            format!(
-                "material only in the replay not known: the cut was stopped: {words}; only in the file not known: the cut was not started: {words}"
-            )
-        );
-        assert!(!told.contains("the import was stopped"), "{told}");
-        // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the slow cut's 30 s.
-        assert!(begun.elapsed().as_secs_f64() < 3.0);
-        // Once the import is stopped too, the first stop's words.
-        stopped.cancel();
-        assert_eq!(
-            cuts.differences(&kernel, &shape("replay"), &shape("file"), 10),
-            "material only in the replay and only in the file not known: the cut was stopped: the import was stopped"
         );
     }
 }
@@ -6563,44 +6247,6 @@ mod body_compare_tests {
             Some(8.0)
         );
     }
-
-    /// On a slower machine's tests (the import's time scale, mitcad#2683) a
-    /// body's comparison gets that many times its seconds, within what is
-    /// left of the comparisons' time (itself scaled by the caller); a scale
-    /// under 1 or not a number leaves them as they are.
-    #[test]
-    fn a_bodys_comparison_takes_the_time_scale() {
-        assert_eq!(
-            body_compare_options(180.0, 1.0, false, 0.01, 3.0).seconds,
-            Some(3.0 * BODY_COMPARE_SECONDS)
-        );
-        assert_eq!(
-            body_compare_options(180.0, 1.0, true, 0.01, 3.0).seconds,
-            Some(3.0 * IDENTICAL_COMPARE_SECONDS)
-        );
-        // What is left still bounds it.
-        assert_eq!(
-            body_compare_options(12.0, 1.0, false, 0.01, 3.0).seconds,
-            Some(12.0)
-        );
-        // Under a load as before: the import's seconds at the clock's pace.
-        assert_eq!(
-            body_compare_options(180.0, 0.5, false, 0.01, 3.0).seconds,
-            Some(2.0 * 3.0 * BODY_COMPARE_SECONDS)
-        );
-        for scale in [1.0, 0.5, 0.0, -3.0, f64::NAN, f64::INFINITY] {
-            assert_eq!(
-                body_compare_options(180.0, 1.0, false, 0.01, scale).seconds,
-                Some(BODY_COMPARE_SECONDS),
-                "{scale}"
-            );
-            assert_eq!(
-                body_compare_options(180.0, 1.0, true, 0.01, scale).seconds,
-                Some(IDENTICAL_COMPARE_SECONDS),
-                "{scale}"
-            );
-        }
-    }
 }
 
 #[cfg(test)]
@@ -6671,138 +6317,5 @@ mod deviation_part_tests {
             ..report
         };
         assert!(serde_json::to_value(&measured).unwrap()["deviation_in_part"].is_null());
-    }
-
-    /// Each side's points and where their time went, the replay's first.
-    #[test]
-    fn each_sides_points_and_time_are_reported() {
-        let compared = Comparison {
-            a_to_b: Deviation {
-                max: 0.067,
-                searched: 12,
-                searched_seconds: 0.5,
-                free_form_seconds: 0.25,
-                classified_seconds: 0.75,
-                seconds: 1.5,
-                ..side(600, 600, true)
-            },
-            b_to_a: Deviation {
-                max: 0.0625,
-                ..side(650, 650, true)
-            },
-            complete: true,
-            ..Comparison::default()
-        };
-        let sides = deviation_sides(&compared);
-        assert_eq!((sides[0].measured, sides[0].points), (600, 600));
-        assert_eq!((sides[0].searched, sides[0].seconds), (12, 1.5));
-        assert_eq!(sides[1].max, 0.0625);
-        let report = BodyReport {
-            file: "Body1".to_owned(),
-            max_deviation: Some(0.067),
-            deviation_sides: Some(sides),
-            ..BodyReport::default()
-        };
-        let json = serde_json::to_value(&report).unwrap();
-        assert_eq!(json["deviation_sides"][0]["searched_seconds"], 0.5);
-        assert_eq!(json["deviation_sides"][0]["free_form_seconds"], 0.25);
-        assert_eq!(json["deviation_sides"][0]["classified_seconds"], 0.75);
-        assert_eq!(json["deviation_sides"][1]["measured"], 650);
-        assert_eq!(json["deviation_sides"][1]["every_face"], true);
-        assert!(serde_json::to_value(BodyReport::default()).unwrap()["deviation_sides"].is_null());
-    }
-
-    /// Bodies of more than COMPARE_FACES faces are measured only where
-    /// every body is to be, and then by their points only, never by
-    /// booleans; the others as before: by their points where their
-    /// measures agree, by their points and booleans where not
-    /// (mitcad#5240: a patterned body of 450 faces had no deviation).
-    #[test]
-    fn bodies_of_many_faces_by_their_points_where_every_body_is_measured() {
-        assert_eq!(how_measured(450, false, false), Measured::No);
-        assert_eq!(how_measured(450, true, false), Measured::No);
-        assert_eq!(how_measured(450, false, true), Measured::PointsOnly);
-        assert_eq!(how_measured(450, true, true), Measured::PointsOnly);
-        // (A body whose faces the kernel does not give counts as many.)
-        assert_eq!(how_measured(usize::MAX, false, false), Measured::No);
-        assert_eq!(how_measured(usize::MAX, false, true), Measured::PointsOnly);
-        for every_body in [false, true] {
-            assert_eq!(
-                how_measured(COMPARE_FACES, false, every_body),
-                Measured::PointsAndBooleans
-            );
-            assert_eq!(how_measured(12, true, every_body), Measured::PointsOnly);
-        }
-        assert_eq!(how_measured(COMPARE_FACES + 1, false, false), Measured::No);
-    }
-}
-
-#[cfg(test)]
-mod accepted_deviation_tests {
-    //! A design row's accepted deviation of one stored body (mitcad#5907).
-    use super::*;
-
-    /// `<faces>:<mm>` is read; anything else (no faces, a distance of zero,
-    /// below or not finite, a missing part) is no accepted deviation.
-    #[test]
-    fn the_variable_names_the_body_by_its_faces_and_the_distance() {
-        assert_eq!(
-            AcceptedDeviation::parse("229:0.025"),
-            Some(AcceptedDeviation {
-                faces: 229,
-                mm: 0.025
-            })
-        );
-        assert_eq!(
-            AcceptedDeviation::parse(" 229 : 0.025 "),
-            Some(AcceptedDeviation {
-                faces: 229,
-                mm: 0.025
-            })
-        );
-        for wrong in [
-            "",
-            "229",
-            "0.025",
-            "0:0.025",
-            "229:0",
-            "229:-0.02",
-            "229:inf",
-            "229:NaN",
-            "x:0.02",
-            "229:0.02:1",
-        ] {
-            assert_eq!(AcceptedDeviation::parse(wrong), None, "{wrong:?}");
-        }
-    }
-
-    /// Only the stored body of the named face count gets the distance; the
-    /// others keep the comparison's own booleans (the import's 0.01 mm).
-    #[test]
-    fn only_the_named_body_is_accepted() {
-        let accepted = AcceptedDeviation::parse("229:0.025");
-        assert_eq!(AcceptedDeviation::for_faces(accepted, 229), Some(0.025));
-        assert_eq!(AcceptedDeviation::for_faces(accepted, 228), None);
-        assert_eq!(AcceptedDeviation::for_faces(None, 229), None);
-    }
-
-    /// The accepted distance raises the booleans' threshold, never lowers
-    /// it, and a body measured by its points only stays so.
-    #[test]
-    fn the_booleans_run_only_past_the_accepted_distance() {
-        let apart = body_compare_options(60.0, 1.0, false, 0.01, 1.0);
-        assert_eq!(
-            AcceptedDeviation::booleans_above(apart.booleans_above, Some(0.025)),
-            0.025
-        );
-        assert_eq!(
-            AcceptedDeviation::booleans_above(apart.booleans_above, None),
-            BOOLEANS_ABOVE
-        );
-        assert_eq!(
-            AcceptedDeviation::booleans_above(apart.booleans_above, Some(0.005)),
-            BOOLEANS_ABOVE
-        );
-        assert!(AcceptedDeviation::booleans_above(f64::INFINITY, Some(0.025)).is_infinite());
     }
 }

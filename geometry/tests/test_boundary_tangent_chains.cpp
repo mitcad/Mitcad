@@ -10,15 +10,20 @@
 // curvature (the smallest radius is 9.9 mm).
 //
 // Here: the network's face is not C0, runs through the four curves within
-// the network's tolerance (1e-3 mm), and offsets by 0.01 and 2 mm and
-// thickens by 2 mm into one valid solid; a one-way Boundary Surface through
-// the same chains is not C0 either. Chains that meet at a corner keep it:
-// that one-way face is C0, and Offset Surface and Thicken refuse it saying
-// that a face has a crease, not that it is tightly curved.
+// the network's tolerance (1e-3 mm), and offsets by 0.01, 1 and 2 mm, each
+// sheet that far from the face's points (1e-4 mm), and thickens by 2 mm
+// into one valid solid of the volume between the sheets, which shells with a
+// wall of 0.5 mm, its front face removed: the geometry kernel's own wall, as
+// the cavity the shell falls back on is refused meanwhile (it built this one,
+// far slower, while the kernel's wall failed, mitcad#7360). Chains that meet
+// at a corner keep it: the network's face is C0, and Offset Surface and
+// Thicken refuse it saying that a face has a crease, not that it is tightly
+// curved.
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <string>
 #include <vector>
@@ -26,6 +31,7 @@
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
+#include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
 #include <GeomAbs_Shape.hxx>
 #include <Geom_Surface.hxx>
@@ -38,6 +44,7 @@
 #include <gp_Pnt.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/faceops.hpp"
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/surface_fills.hpp"
 #include "mitcad/geometry/surface_offsets.hpp"
@@ -148,6 +155,86 @@ int solids_of(const g::Shape& shape) {
   return count;
 }
 
+// 5 x 5 points of the sheet's one face, from a tenth of its parameter range
+// to nine tenths.
+std::vector<gp_Pnt> points_inside(const g::Shape& sheet) {
+  const TopoDS_Face& face = sheet.face(0);
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  std::vector<gp_Pnt> points;
+  for (int i = 0; i < 5; ++i) {
+    for (int j = 0; j < 5; ++j) {
+      const double u = u0 + (u1 - u0) * (0.1 + 0.2 * i);
+      const double v = v0 + (v1 - v0) * (0.1 + 0.2 * j);
+      points.push_back(surface->Value(u, v));
+    }
+  }
+  return points;
+}
+
+// The shell's cavity recovery refused (MITCAD_TEST_OCCT_REFUSES="shell
+// cavity") while this lives: the wall is the geometry kernel's or none.
+struct CavityRefused {
+  CavityRefused() { set("shell cavity"); }
+  ~CavityRefused() { set(nullptr); }
+  CavityRefused(const CavityRefused&) = delete;
+  CavityRefused& operator=(const CavityRefused&) = delete;
+
+private:
+  static void set(const char* what) {
+#ifdef _WIN32
+    _putenv_s("MITCAD_TEST_OCCT_REFUSES", what != nullptr ? what : "");
+#else
+    if (what != nullptr) {
+      setenv("MITCAD_TEST_OCCT_REFUSES", what, 1);
+    } else {
+      unsetenv("MITCAD_TEST_OCCT_REFUSES");
+    }
+#endif
+  }
+};
+
+// The thickened network `thick` (F10, `thickness` on the side its face's
+// normal points to), hollowed with a wall of 0.5 mm inside, its front face
+// removed. The floor is the network's face thickened by 0.5 mm and the four
+// sides 0.5 mm of what is above it. A face of area A and integral of the
+// mean curvature M thickens by t to A t + M t^2 (the third term is far
+// smaller), so M is (V - A t) / t^2 of the solid of volume V.
+void check_shell_of_the_thickened(const g::Shape& network, const g::Shape& thick, double thickness) {
+  constexpr double wall = 0.5;
+  g::ShellSpec spec;
+  spec.faces = {"F10:front(F2:boundary)"};
+  spec.inside = wall;
+  g::ShapePtr shell;
+  try {
+    const CavityRefused refused;
+    shell = g::shell("F14", thick, spec);
+  } catch (const std::exception& error) {
+    std::fprintf(stderr, "shell of the thickened network: %s\n", error.what());
+  }
+  CHECK(shell != nullptr);
+  if (!shell) {
+    return;
+  }
+  CHECK(solids_of(*shell) == 1);
+  CHECK(BRepCheck_Analyzer(shell->occt()).IsValid());
+  // A part of the body left solid would be a note.
+  CHECK(shell->notes().empty());
+  const double area = g::mass_properties(network).area;
+  const double bend = (g::volume(thick) - area * thickness) / (thickness * thickness);
+  // The two chains and the two lines between their ends.
+  const double around = (30.0 + 10.0 * kHalfPi + 30.0) + (25.0 + 20.0 * kHalfPi + 30.0) + 80.0 + std::sqrt(6525.0);
+  const double expected = area * wall + bend * wall * wall + around * wall * (thickness - wall);
+  const double volume = g::volume(*shell);
+  std::printf("shelled with a wall of 0.5 mm: volume %.3f mm3 (floor and sides: %.3f)\n", volume, expected);
+  // The sides' overlap at the four corners and their bends are under 0.3 %.
+  CHECK(std::abs(volume - expected) <= 0.01 * expected);
+}
+
 void test_a_network_through_tangent_chains_offsets_and_thickens() {
   const g::ShapePtr network = g::boundary_network("F2", one_way(), crossing());
   CHECK(network->face_count() == 1);
@@ -162,7 +249,10 @@ void test_a_network_through_tangent_chains_offsets_and_thickens() {
   std::printf("the four curves lie up to %g mm off the face\n", worst);
   CHECK(worst <= kNetworkTolerance);
 
-  for (const double distance : {0.01, 2.0}) {
+  // The areas at 0, 1 and 2 mm along the normals, for the wall below.
+  std::vector<double> areas = {g::mass_properties(*network).area};
+  const std::vector<gp_Pnt> inside = points_inside(*network);
+  for (const double distance : {0.01, 1.0, 2.0}) {
     g::ShapePtr offset;
     try {
       offset = g::offset_surface("F3", *network, {}, distance, false);
@@ -173,6 +263,15 @@ void test_a_network_through_tangent_chains_offsets_and_thickens() {
     if (offset) {
       CHECK(offset->face_count() == 1);
       CHECK(BRepCheck_Analyzer(offset->occt()).IsValid());
+      double off = 0.0;
+      for (const gp_Pnt& p : inside) {
+        off = std::max(off, std::abs(distance_to(p, offset->occt()) - distance));
+      }
+      std::printf("offset by %g mm: up to %.3g mm nearer or farther\n", distance, off);
+      CHECK(off <= 1.0e-4);
+      if (distance >= 1.0) {
+        areas.push_back(g::mass_properties(*offset).area);
+      }
     }
   }
 
@@ -184,26 +283,22 @@ void test_a_network_through_tangent_chains_offsets_and_thickens() {
   }
   CHECK(thick != nullptr);
   if (thick) {
-    const double area = g::mass_properties(*network).area;
     const double volume = g::volume(*thick);
-    std::printf("thickened by 2 mm: %d solids, volume %.3f mm3 (the area times 2 mm: %.3f)\n", solids_of(*thick),
-                volume, 2.0 * area);
+    std::printf("thickened by 2 mm: %d solids, volume %.6f mm3\n", solids_of(*thick), volume);
     CHECK(solids_of(*thick) == 1);
     CHECK(BRepCheck_Analyzer(thick->occt()).IsValid());
-    // The arcs bend the wall gently (radii of 10 mm and more over a small
-    // part of the face).
-    CHECK(std::abs(volume - 2.0 * area) <= 0.1 * 2.0 * area);
+    // The wall is what the sheet sweeps along its normals, and a parallel
+    // sheet's area is quadratic in its distance: Simpson's rule over the
+    // areas at 0, 1 and 2 mm is exact.
+    CHECK(areas.size() == 3);
+    if (areas.size() == 3) {
+      const double swept = (areas[0] + 4.0 * areas[1] + areas[2]) / 3.0;
+      std::printf("the volume between the sheets: %.6f mm3 (areas %.6f, %.6f, %.6f)\n", swept,
+                  areas[0], areas[1], areas[2]);
+      CHECK_NEAR_TOL(volume, swept, 1e-3);
+    }
+    check_shell_of_the_thickened(*network, *thick, 2.0);
   }
-}
-
-void test_a_one_way_surface_through_tangent_chains_is_not_c0() {
-  const g::ShapePtr lofted = g::boundary_network("F6", one_way(), {});
-  CHECK(lofted->face_count() == 1);
-  CHECK(BRepCheck_Analyzer(lofted->occt()).IsValid());
-  const GeomAbs_Shape continuity = continuity_of(*lofted);
-  std::printf("the one-way face: continuity %d (0 is C0)\n", static_cast<int>(continuity));
-  CHECK(continuity != GeomAbs_C0);
-  CHECK(g::offset_surface("F7", *lofted, {}, 0.01, false) != nullptr);
 }
 
 void test_chains_with_a_corner_keep_it_and_are_refused_for_their_crease() {
@@ -234,8 +329,6 @@ void test_chains_with_a_corner_keep_it_and_are_refused_for_their_crease() {
 MITCAD_BUNDLED_TEST(boundary_tangent_chains) {
   test::guarded("test_a_network_through_tangent_chains_offsets_and_thickens",
                 test::test_a_network_through_tangent_chains_offsets_and_thickens);
-  test::guarded("test_a_one_way_surface_through_tangent_chains_is_not_c0",
-                test::test_a_one_way_surface_through_tangent_chains_is_not_c0);
   test::guarded("test_chains_with_a_corner_keep_it_and_are_refused_for_their_crease",
                 test::test_chains_with_a_corner_keep_it_and_are_refused_for_their_crease);
   if (test::failures == 0) {

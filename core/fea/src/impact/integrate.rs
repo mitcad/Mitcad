@@ -1040,6 +1040,7 @@ impl<'a> Run<'a> {
                 dofs: 3 * nodes,
                 memory: held as u64,
                 device: "CPU".to_owned(),
+                gpu_full: None,
             },
             impact: results,
         }

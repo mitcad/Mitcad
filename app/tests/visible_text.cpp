@@ -143,6 +143,10 @@ int visibleTextTests() {
                               {QStringLiteral("type"), QStringLiteral("length")},
                               {QStringLiteral("value"), QStringLiteral("d1")},
                               {QStringLiteral("measured"), 50.0}}}},
+      {QStringLiteral("derived_offset_labels"),
+       QJsonArray{QJsonObject{{QStringLiteral("offset"), QStringLiteral("k8")},
+                              {QStringLiteral("value"), QStringLiteral("d2")},
+                              {QStringLiteral("measured"), 7.0}}}},
       {QStringLiteral("regions"), QJsonArray{QJsonObject{{QStringLiteral("key"), key},
                                                          {QStringLiteral("area"), 1200.0},
                                                          {QStringLiteral("perimeter"), 140.0}}}}};
@@ -182,6 +186,11 @@ int visibleTextTests() {
   shown = card(SelectKind::SketchDimension, QStringLiteral("k7"));
   CHECK(shown.title == QStringLiteral("Dimension d1 in Sketch3"));
   CHECK(shown.measurements.contains(QStringLiteral("Value: <b>50 mm")));
+  CHECK(clean(shown));
+  // The distance label of an offset without a dimension (mitcad#7206).
+  shown = card(SelectKind::SketchDimension, QStringLiteral("k8"));
+  CHECK(shown.title == QStringLiteral("Dimension d2 in Sketch3"));
+  CHECK(shown.measurements.contains(QStringLiteral("Value: <b>7 mm")));
   CHECK(clean(shown));
   // In a design in cm (mitcad#2787): the same items in the design's unit.
   const auto cardIn = [&](SelectKind kind, const QString& item, const QString& unit) {

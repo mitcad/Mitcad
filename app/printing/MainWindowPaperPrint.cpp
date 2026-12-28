@@ -122,7 +122,7 @@ void MainWindow::printCurrent() {
     return;
   }
   const auto failed = [this](const QString& what, const QString& error) {
-    qWarning().noquote() << QStringLiteral("Print of %1 failed: %2").arg(what, error);
+    qWarning().noquote() << QStringLiteral("Print of %1 failed: %2").arg(what, logname::text(error));
     showStatus(tr("Could not print %1: %2").arg(what, error), NoticeLevel::Error);
   };
 
@@ -167,12 +167,21 @@ void MainWindow::printCurrent() {
         sketch::Projection projection;
         projection.toScreen = [](const sketch::V2& p) { return QPointF(p.x, p.y); };
         projection.pixel = 0.35;
+        std::vector<sketch::DimensionShape> shapes;
+        std::vector<bool> drawable;
         for (const sketch::DimensionData& d : model.dimensions) {
-          const sketch::DimensionShape shape =
-              sketch::dimensionShape(d, model, projection, m_sketch->overlay().dimensionText(d));
-          if (!shape.valid) {
+          shapes.push_back(sketch::dimensionShape(d, model, projection, m_sketch->overlay().dimensionText(d)));
+          drawable.push_back(shapes.back().valid);
+        }
+        // One label per offset distance, as sketch mode draws it (mitcad#7208).
+        const std::vector<bool> drawn = model.drawnDimensions(drawable);
+        QStringList printed;
+        for (std::size_t i = 0; i < shapes.size(); ++i) {
+          if (!drawn[i]) {
             continue;
           }
+          const sketch::DimensionShape& shape = shapes[i];
+          printed << QStringLiteral("%1 %2").arg(model.dimensions[i].id, model.dimensions[i].parameter);
           printing::SketchDimensionDrawing drawing;
           for (const QLineF& line : shape.lines) {
             drawing.lines.emplace_back(v2(line.p1()), v2(line.p2()));
@@ -191,6 +200,10 @@ void MainWindow::printCurrent() {
           drawing.text = shape.text;
           dimensions.push_back(drawing);
         }
+        // "Print Sketch dimensions: k22 d1, k40 d2", for the UI tests.
+        qDebug().noquote() << QStringLiteral("Print Sketch dimensions: %1")
+                                  .arg(printed.isEmpty() ? QStringLiteral("none")
+                                                         : printed.join(QStringLiteral(", ")));
       }
       return printing::sketchPicture(model, options, dimensions);
     };

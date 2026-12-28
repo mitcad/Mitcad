@@ -9,7 +9,7 @@
 # press goes to the view, not to the tooltip (on Windows the system's own
 # hit test says so, in session 0 the windows' order and styles), and the
 # click picks what is under the tip.
-#   1. A sketch dimension in Edit Sketch: the line under k1's tip.
+#   1. A sketch dimension in Edit Sketch: the line under k1's tip (c4).
 #   2. A shown dimension outside sketch mode: what lies under its tip.
 #   3. A comment pin: the box's top face under its tip.
 #   4. The Center of Mass marker: the box's top face under its tip.
@@ -34,7 +34,7 @@ wait-log '^Dimension k1 text at '
 mark
 sketch-click-under-tooltip '^Dimension k1 text at ' -60 50 20 10
 wait-log '^Dimension tooltip k1: '
-wait-log '^Selected: 1 sketch curve \[sketch curve c[0-9]+ of F3( in [^\]]+)?\]$' 10
+wait-log '^Selected: 1 sketch curve \[sketch curve c4 of F3( in [^\]]+)?\]$' 10
 wait-idle
 mark
 command sketch.finish

@@ -167,10 +167,10 @@ pub(crate) fn import_clouds<K: Kernel>(
     if extras > 0 {
         // One and several as whole messages (mitcad#1284).
         notes.push(if extras == 1 {
-            "a point cloud's colouring, filters and segments: not mapped (MitCad keeps the points and their colours)".to_owned()
+            "a point cloud's coloring, filters and segments: not mapped (MitCad keeps the points and their colors)".to_owned()
         } else {
             format!(
-                "{extras} point clouds' colouring, filters and segments: not mapped (MitCad keeps the points and their colours)"
+                "{extras} point clouds' coloring, filters and segments: not mapped (MitCad keeps the points and their colors)"
             )
         });
     }

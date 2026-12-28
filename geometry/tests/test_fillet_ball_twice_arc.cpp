@@ -33,13 +33,12 @@
 //   state before the rounding, `state.brep` with `state-edges.txt`; each is
 //   rounded with 0.8 by OCCT's fillet alone (and at 0.79999 and 0.80001,
 //   the material added at 0.8 within 1e-3 mm^3 of that at both) and by
-//   MitCad's, and the stored body after the rounding, `after.brep`, is
-//   measured against the result round the 0.4 arcs (printed: the stored
-//   corner faces are not the rolling ball's; since port patch 4997 the
-//   corner where the chain runs from a side wall over a 0.4 arc onto a 1.25
-//   arc is the 0.4 arc's own ball rolled between the roundings, as the
-//   stored body's, 0.001 mm from it instead of 0.032, and what is left is
-//   the other corner's 0.003 mm). Past each 0.4 arc the walked
+//   MitCad's, and the stored body after the rounding, `after.brep`, lies
+//   within 0.01 mm (the import's tolerance) of the result round the 0.4 arcs
+//   (0.0008 mm: since port patch 4997 the corner where the chain runs from a
+//   side wall over a 0.4 arc onto a 1.25 arc is the 0.4 arc's own ball
+//   rolled between the roundings, as the stored body's, where it was 0.032
+//   mm off). Past each 0.4 arc the walked
 //   blend twists and is filled with a patch that comes to a point; the
 //   filling's check of its tangent fields read numerical noise where they
 //   vanish there, so the rounding ended in one of two ways, 0.04 mm apart,
@@ -524,8 +523,10 @@ void check_case_body(const std::string& label, const TopoDS_Shape& shape, const 
     BRepBndLib::Add(body->edge(e), region);
     region.Enlarge(kRadius + 0.1);
     const BRepAdaptor_Curve curve(body->edge(e));
+    const double distance = farthest(after, result->occt(), region);
     std::printf("  %s: the stored body after the rounding within %.6f mm of the result round the arc at x = %.1f\n",
-                label.c_str(), farthest(after, result->occt(), region), curve.Circle().Location().X());
+                label.c_str(), distance, curve.Circle().Location().X());
+    CHECK(distance <= 0.01);
   }
 }
 

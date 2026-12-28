@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Living Hinge (mitcad#7214) for tools/ui-scripts/living-hinge.mitcad-ui: a plate 100 x 60 x 3 about the origin (Box1, F1, F1.b0), its bottom on XY."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-50, -30], "length": 100, "width": 60, "height": 3, "operation": "new_body"}},
+  {"expect": {"body": "F1.b0", "volume": 18000}}
+]

@@ -48,5 +48,7 @@ airfoil() {
 }
 
 airfoil "Floating" --chrome=floating
-airfoil "Docked" --chrome=docked
+if ui_layout_part docked; then
+  airfoil "Docked" --chrome=docked
+fi
 ui_finish 'UI sketch Airfoil and Edit Airfoil'

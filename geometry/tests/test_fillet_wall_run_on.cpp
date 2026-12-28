@@ -303,8 +303,9 @@ void test_reported_body() {
   }
   TopoDS_Shape body;
   BRep_Builder builder;
-  if (!BRepTools::Read(body, (dir + "/fillet-wall-run-on/body.brep").c_str(), builder) || body.IsNull()) {
-    std::printf("test_reported_body: skipped (no case fillet-wall-run-on)\n");
+  const bool read = BRepTools::Read(body, (dir + "/fillet-wall-run-on/body.brep").c_str(), builder);
+  check(read && !body.IsNull(), "the case fillet-wall-run-on has its body");
+  if (!read || body.IsNull()) {
     return;
   }
   const std::vector<TopoDS_Edge> foot = outer_foot(body);

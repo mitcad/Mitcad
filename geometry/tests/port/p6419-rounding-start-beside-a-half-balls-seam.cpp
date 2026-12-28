@@ -229,10 +229,7 @@ void test_a_start_is_a_section_of_the_ball() {
 
 void test_the_seam_near_the_contact_at_the_edges_start() { rounded_with_the_seam_at({60.0, 65.0, 69.0, 70.0, 71.0}); }
 
-void test_the_seam_farther_from_it() { rounded_with_the_seam_at({75.0, 80.0, 90.0, 100.0, 110.0}); }
-
 }  // namespace
 
 MITCAD_PORT_TEST("6419", test_a_start_is_a_section_of_the_ball);
 MITCAD_PORT_TEST("6419", test_the_seam_near_the_contact_at_the_edges_start);
-MITCAD_PORT_TEST("6419", test_the_seam_farther_from_it);

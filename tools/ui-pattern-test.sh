@@ -70,10 +70,11 @@ ui_step "rectangular pattern (search)"     ui_command "Rectangular Pattern"
 ui_step "pick Body1"                       ui_click_logged "Body F2.b0"
 ui_expect_log "Rectangular Pattern Objects: 1 body [body F2.b0]" "body picked"
 ui_step "the direction input"              ui_click_logged "Panel Rectangular Pattern input direction1"
+ui_mark
 ui_step "pick the X axis"                  ui_click_logged "Datum x"
 ui_expect_log "Manipulator Rectangular Pattern distance1 at" "the distance has an arrow"
 ui_step "distance 30"                      ui_type_in "Panel Rectangular Pattern input distance1" "30"
-ui_expect_log "Preview Rectangular Pattern: ok" "previewed"
+ui_expect_new "Preview Rectangular Pattern: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_volume "New body Body3 (F7.b1): volume \([0-9.]*\) mm3" "$BLOCK" "the third copy"
 
@@ -81,8 +82,9 @@ echo "--- Edited to 2 copies"
 ui_step "double-click the pattern"         ui_double_click_logged "Timeline RectangularPattern2"
 ui_expect_log "Editing F7 with Rectangular Pattern" "editing the pattern"
 ui_expect_log "Rectangular Pattern Quantity: 3" "the quantity came from the feature"
+ui_mark
 ui_step "quantity 2"                       ui_type_in "Panel Rectangular Pattern input quantity1" "2"
-ui_expect_log "Preview Rectangular Pattern: ok" "previewed"
+ui_expect_new "Preview Rectangular Pattern: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Edited F7" "pattern edited"
 ui_expect_log "Removed body Body3 (F7.b1)" "one copy fewer"

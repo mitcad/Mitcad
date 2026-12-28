@@ -96,8 +96,8 @@ const MAX_SPLITS: usize = 8;
 /// `(i, j)` is that of fine piece `(4i + 1, 4j + 1)` pointing up, or
 /// `(4i + 2, 4j + 2)` pointing down).
 const REFINE: usize = 4;
-/// Rays between two looks at the cancel request.
-const CANCEL_EVERY: usize = 256;
+/// Rays of one triangle between two looks at the cancel request.
+const CANCEL_EVERY: usize = 64;
 /// Triangles in a leaf of the hierarchy.
 const LEAF_SIZE: usize = 4;
 /// Triangles whose normals are within 40° of each other belong to one
@@ -693,9 +693,9 @@ fn measure(
                     now
                 };
                 for (i, slot) in slots.iter_mut().enumerate() {
-                    if (i.is_multiple_of(CANCEL_EVERY) && stop())
-                        || stopped.load(std::sync::atomic::Ordering::Relaxed)
-                    {
+                    // Asked before each triangle: one with many rays takes
+                    // long, the question next to nothing.
+                    if stop() {
                         return;
                     }
                     *slot = bvh.wall(first + i, limit, map, &stop);

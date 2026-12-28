@@ -26,7 +26,7 @@ impl fmt::Display for AeroError {
             AeroError::NotSettled => f.write_str(
                 "the lift along the wing did not settle: the wing is stalled at this angle",
             ),
-            AeroError::Cancelled => f.write_str("the analysis was cancelled"),
+            AeroError::Cancelled => f.write_str("the analysis was canceled"),
         }
     }
 }

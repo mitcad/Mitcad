@@ -24,6 +24,7 @@
 #include <QJsonObject>
 #include <QString>
 
+#include "bridge/memory.hpp"
 #include "mitcad/geometry/persist.hpp"
 
 namespace mitcad::cli {
@@ -137,16 +138,28 @@ rust::Box<mitcad::Document> read_design(const std::string& path) {
 
 } // namespace
 
+RunStage::RunStage(std::string name)
+    : m_name(std::move(name)), m_processor(timing_logged() ? mitcad::process_cpu_ms() : -1.0),
+      m_start(std::chrono::steady_clock::now()) {}
+
 RunStage::~RunStage() {
   if (timing_logged()) {
     const std::chrono::duration<double, std::milli> took = std::chrono::steady_clock::now() - m_start;
-    std::fprintf(stderr, "Timing run %s: %.2f ms\n", m_name.c_str(), took.count());
+    const double processor = m_processor < 0.0 ? -1.0 : mitcad::process_cpu_ms();
+    if (processor < 0.0) {
+      std::fprintf(stderr, "Timing run %s: %.2f ms, processor none\n", m_name.c_str(), took.count());
+    } else {
+      std::fprintf(stderr, "Timing run %s: %.2f ms, processor %.2f ms\n", m_name.c_str(), took.count(),
+                   processor - m_processor);
+    }
     std::fflush(stderr);
   }
 }
 
 rust::Box<mitcad::Document> open_document(const std::string& path, const StoreOptions& store, std::ostream* log,
                                           bool follow_links) {
+  // A command the memory guard refuses here is the open's (mitcad#7468).
+  const mitcad::bridge::OpeningDesign opening;
   // A version 3 file's B-rep data comes from its project's store (P12a).
   rust::Box<mitcad::Document> document = read_design(path);
   if (!store.dir.empty()) {
@@ -248,13 +261,21 @@ std::string save_document(mitcad::Document& document, const std::string& path, c
 int import(const std::vector<std::string>& args) {
   Arguments a;
   std::string problem;
-  if (!parse_arguments(args, {"--unit-mm", "--open", "--save", "--structure"}, {"--json"}, a, problem)) {
+  if (!parse_arguments(args, {"--unit-mm", "--open", "--save", "--structure", "--annotations"}, {"--json"}, a,
+                       problem)) {
     return usage(problem);
   }
   if (a.positional.size() != 1) {
     return usage(a.positional.empty() ? "no file to import" : "more than one file to import");
   }
   std::string command = R"({"cmd": "import_file", "path": )" + json_string(a.positional[0]);
+  // The annotations of a STEP AP242 file (mitcad#7236).
+  if (const std::string* annotations = a.option("--annotations")) {
+    if (*annotations != "all" && *annotations != "none") {
+      return usage("--annotations is all or none");
+    }
+    command += *annotations == "all" ? R"(, "annotations": true)" : R"(, "annotations": false)";
+  }
   if (const std::string* unit = a.option("--unit-mm")) {
     if (!is_number(*unit)) {
       return usage("--unit-mm needs a number");
@@ -277,6 +298,17 @@ int import(const std::vector<std::string>& args) {
   const QJsonObject answer = QJsonDocument::fromJson(QByteArray::fromStdString(reply)).object();
   for (const QJsonValue warning : answer.value(QStringLiteral("warnings")).toArray()) {
     std::cerr << "warning: " << warning.toString().toStdString() << "\n";
+  }
+  // The file's annotations that came in otherwise, or not (mitcad#7236).
+  const QJsonObject annotations = answer.value(QStringLiteral("annotations")).toObject();
+  for (const QJsonValue value : annotations.value(QStringLiteral("remarks")).toArray()) {
+    const QJsonObject remark = value.toObject();
+    const std::string name = remark.value(QStringLiteral("name")).toString().toStdString();
+    std::cerr << "annotation: " << (name.empty() ? name : name + ": ")
+              << remark.value(QStringLiteral("text")).toString().toStdString() << "\n";
+  }
+  if (!annotations.isEmpty()) {
+    std::cerr << "annotations: " << annotations.value(QStringLiteral("added")).toInt() << " imported\n";
   }
   if (const std::string* save = a.option("--save")) {
     save_document(*document, *save);
@@ -376,6 +408,19 @@ int import_f3d_timeline(const Arguments& a) {
     text.precision(17);
     text << scale;
     add(R"("own_start_time_scale": )" + text.str());
+  }
+  // How long one timeline item's definitions are tried (mitcad#7056).
+  if (const std::string* seconds = a.option("--item-time")) {
+    char* end = nullptr;
+    const double time = std::strtod(seconds->c_str(), &end);
+    if (end == seconds->c_str() || *end != '\0' || !(time > 0.0) || !std::isfinite(time)) {
+      return usage("--item-time needs seconds greater than 0");
+    }
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text.precision(17);
+    text << time;
+    add(R"("item_seconds": )" + text.str());
   }
   // How far the replay's geometry may be from the file's (mitcad#224).
   if (const std::string* mm = a.option("--geometric-tolerance")) {
@@ -524,7 +569,7 @@ int import_f3d(const std::vector<std::string>& args) {
                        {"--save", "--report", "--dump", "--design", "--time-limit", "--hang-limit", "--threads",
                         "--learn", "--references", "--geometric-tolerance", "--retry-bodies",
                         "--accept-deviations", "--own-start-time-scale", "--set", "--last-item", "--replay-items",
-                        "--result-store"},
+                        "--result-store", "--item-time"},
                        {"--bodies-only", "--history", "--owners", "--json", "--no-verify", "--no-fallback",
                         "--no-compare", "--no-references", "--count-items"},
                        a, problem)) {

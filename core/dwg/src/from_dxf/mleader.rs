@@ -22,8 +22,9 @@
 //!
 //! The style's layout (R2007 on) and the multileader's of R2007 are those
 //! of the format's own drawings, checked field by field to their data's
-//! end; no drawing read holds a multileader of R2010 or later, nor a
-//! multileader's context data object ([`super::refused`]).
+//! end. No drawing read holds a multileader of R2010 or later, nor a
+//! multileader's context data object; a strict reader opened the files
+//! with both as laid out here in R2007 and later (mitcad#6601).
 
 use crate::Version;
 use crate::fixture::ObjectWriter;

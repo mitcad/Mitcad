@@ -14,69 +14,11 @@ use mitcad_cam::stock::{self as sim, HeightMap, MAX_NODES, MIN_STEP, NODES_ACROS
 
 use super::super::Document;
 use super::{Computed, SetupFrame};
+pub(super) use crate::cam::earlier::{clearances_before, v_carve_of};
 use crate::cam::engine::Program;
 use crate::cam::engine::toolpath::Toolpath;
-use crate::cam::{CamMachine, CamOperation, CamSetup, CamState, OperationKind, ValueKind};
+use crate::cam::{CamMachine, CamOperation, CamSetup, OperationKind, ValueKind};
 use crate::kernel::Kernel;
-
-/// The V-Carve a V-Carve Clearance clears for: a V-Carve of the same setup
-/// after it. Refused in words.
-pub(super) fn v_carve_of<'a>(
-    cam: &'a CamState,
-    setup: &'a CamSetup,
-    op: &CamOperation,
-) -> Result<&'a CamOperation, String> {
-    let OperationKind::VCarveClearance { v_carve } = op.kind else {
-        return Err("The operation is not a V-Carve Clearance.".to_owned());
-    };
-    let Some(id) = v_carve else {
-        return Err("Choose the V-Carve the clearance is for.".to_owned());
-    };
-    let at = |id: u32| setup.operations.iter().position(|o| o.id == id);
-    match (at(op.id), at(id)) {
-        (Some(me), Some(it)) => {
-            let carve = &setup.operations[it];
-            if !matches!(carve.kind, OperationKind::VCarve { .. }) {
-                return Err(
-                    "A V-Carve Clearance clears the floor of a V-Carve: choose one.".to_owned(),
-                );
-            }
-            if it < me {
-                return Err(
-                    "A V-Carve Clearance runs before its V-Carve: move it above the V-Carve."
-                        .to_owned(),
-                );
-            }
-            Ok(carve)
-        }
-        _ if cam
-            .setups
-            .iter()
-            .any(|s| s.operations.iter().any(|o| o.id == id)) =>
-        {
-            Err(
-                "The V-Carve the clearance is for is in another setup: choose one of its own setup."
-                    .to_owned(),
-            )
-        }
-        _ => Err("The V-Carve the clearance is for was deleted: choose another.".to_owned()),
-    }
-}
-
-/// The V-Carve Clearances of the V-Carve `carve` in `setup` before the
-/// operation `until` (the V-Carve itself, or a clearance), not suppressed,
-/// in their order.
-pub(super) fn clearances_before(setup: &CamSetup, carve: u32, until: u32) -> Vec<&CamOperation> {
-    setup
-        .operations
-        .iter()
-        .take_while(|o| o.id != until)
-        .filter(|o| {
-            !o.suppressed
-                && matches!(o.kind, OperationKind::VCarveClearance { v_carve: Some(v) } if v == carve)
-        })
-        .collect()
-}
 
 /// The lowest a `path`'s moves end inside `region`; infinity when none do.
 fn lowest_inside(path: &Toolpath, region: &Region) -> f64 {

@@ -56,8 +56,11 @@
 #include <Geom2dConvert.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Circle.hxx>
+#include <Geom2d_Curve.hxx>
 #include <Geom2d_Line.hxx>
+#include <Geom2d_OffsetCurve.hxx>
 #include <Geom2d_TrimmedCurve.hxx>
+#include <GeomAPI.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <Geom_Circle.hxx>
@@ -654,6 +657,68 @@ void test_span_by_span_properties() {
                  11.0 + tall * (base * base + 2.0 * base * top_radius + 3.0 * top_radius * top_radius) / (4.0 * sum)));
 }
 
+// A face swept by an offset of a B-spline is split at the B-spline's knots
+// (mitcad#7155): OCCT reports one interval for the extrusion or revolution
+// of any curve that is not a B-spline itself. The closed cubic through
+// (140, 0), (120, 10), (100, 0) and (120, -10), its parameter from 0 to 1
+// as a sketch's, offset 2 out: it turns sharply at its knots at the long
+// ends. Its length is the curve's and 2 pi t, its area the curve's, the
+// curve's length times t and pi t^2. Extruded, and turned about the y axis,
+// 120 from its middle.
+void test_swept_offset_curve() {
+  // From its poles, each knot's point (before + 4 pole + after) / 6: smooth
+  // to the second derivative at every knot. GeomAPI_Interpolate takes a
+  // closed curve's tangent at its first point from the first four points and
+  // doubles the knot there, which leaves a curve of four points lopsided.
+  NCollection_Array1<gp_Pnt> poles(1, 4);
+  poles(1) = gp_Pnt(150.0, 0.0, 0.0);
+  poles(2) = gp_Pnt(120.0, 15.0, 0.0);
+  poles(3) = gp_Pnt(90.0, 0.0, 0.0);
+  poles(4) = gp_Pnt(120.0, -15.0, 0.0);
+  NCollection_Array1<double> knots(1, 5);
+  NCollection_Array1<int> multiplicities(1, 5);
+  for (int i = 1; i <= 5; ++i) {
+    knots(i) = (i - 1) / 4.0;
+    multiplicities(i) = 1;
+  }
+  const occ::handle<Geom_BSplineCurve> curve = new Geom_BSplineCurve(poles, knots, multiplicities, 3, true);
+  const auto at = [&](double t) {
+    gp_Pnt p;
+    gp_Vec d;
+    curve->D1(t, p, d);
+    return std::make_pair(p, d);
+  };
+  const double length = span_sum(curve, 30, [&](double t) { return at(t).second.Magnitude(); });
+  const double area = span_sum(curve, 8, [&](double t) { const auto [p, d] = at(t); return p.X() * d.Y(); });
+  CHECK(near(length, 95.79559501506556, 1e-9));
+  const double t = 2.0;
+  const double out_length = length + 2.0 * kPi * t;
+  const double out_area = area + length * t + kPi * t * t;
+  const occ::handle<Geom_OffsetCurve> out = new Geom_OffsetCurve(curve, t, gp::DZ());
+  const gp_Pln ground{gp_Ax3{gp::XOY()}};
+  const TopoDS_Face disc =
+      BRepBuilderAPI_MakeFace(ground, BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(out).Edge()).Wire()).Face();
+  // The edge's exact 2D curve, as a thin wall's edges have it (OCCT's own is
+  // an approximation of it).
+  const occ::handle<Geom2d_Curve> flat = GeomAPI::To2d(curve, ground);
+  BRep_Builder().UpdateEdge(TopoDS::Edge(TopExp_Explorer(disc, TopAbs_EDGE).Current()),
+                            new Geom2d_OffsetCurve(flat, t), disc, 1e-7);
+
+  const double h = 10.0;
+  const TopoDS_Shape prism = BRepPrimAPI_MakePrism(disc, gp_Vec(0.0, 0.0, h)).Shape();
+  CHECK(!face_of_type(prism, GeomAbs_SurfaceOfExtrusion).IsNull());
+  const auto p = mitcad::analysis::physical_properties(prism);
+  CHECK(near(p.volume, out_area * h, 1e-7));
+  CHECK(near(p.area, 2.0 * out_area + out_length * h, 1e-7));
+  CHECK(near_point(as_pnt(p.center_of_mass), gp_Pnt(120.0, 0.0, h / 2.0), 100.0, 1e-7));
+
+  const TopoDS_Shape ring = BRepPrimAPI_MakeRevol(disc, gp_Ax1(gp::Origin(), gp::DY()), 2.0 * kPi).Shape();
+  CHECK(!face_of_type(ring, GeomAbs_SurfaceOfRevolution).IsNull());
+  const auto r = mitcad::analysis::physical_properties(ring);
+  CHECK(near(r.volume, 2.0 * kPi * 120.0 * out_area, 1e-7));
+  CHECK(near(r.area, 2.0 * kPi * 120.0 * out_length, 1e-7));
+}
+
 // A face whose boundary curve stops short of its vertex, which the vertex's
 // tolerance bridges (a fillet's corner, mitcad#325: the curve on the blend
 // face 0.36 mm short of a vertex of 0.74 mm tolerance): the face is measured
@@ -753,6 +818,50 @@ void test_face_past_its_trimmed_surface() {
   }
   CHECK(trimmed == 1);
   CHECK(near(mitcad::analysis::volume_properties(solid).Mass(), 8.0 * M_PI, 1e-9));
+}
+
+// A body whose faces do not meet along an edge, as a fillet's walked faces
+// and the faces a conversion put on their surfaces leave it (mitcad#7186): a
+// cylinder of radius 5, 10 high, its side's curve of the top edge 0.001 above
+// the edge, within the edge's tolerance. The faces alone bound the side's
+// strip above the edge too, 2 pi 5 * 0.001 * 5 / 3 = 0.0524 more; closed
+// along the edges' own curves they bound the cylinder.
+void test_closed_volume() {
+  constexpr double kUp = 1e-3;
+  const TopoDS_Shape solid = BRepBuilderAPI_Copy(BRepPrimAPI_MakeCylinder(5.0, 10.0).Shape()).Shape();
+  const double exact = 250.0 * kPi;
+  CHECK(near(mitcad::analysis::closed_volume(solid), exact));
+  BRep_Builder builder;
+  int moved = 0;
+  for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next()) {
+    const TopoDS_Face face = TopoDS::Face(f.Current().Oriented(TopAbs_FORWARD));
+    if (BRepAdaptor_Surface(face).GetType() != GeomAbs_Cylinder) {
+      continue;
+    }
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge edge = TopoDS::Edge(e.Current().Oriented(TopAbs_FORWARD));
+      const BRepAdaptor_Curve curve(edge);
+      const gp_Pnt middle = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+      if (curve.GetType() != GeomAbs_Circle || middle.Z() < 9.0) {
+        continue;
+      }
+      double first = 0.0;
+      double last = 0.0;
+      const occ::handle<Geom2d_Curve> on = BRep_Tool::CurveOnSurface(edge, face, first, last);
+      const occ::handle<Geom2d_Curve> above =
+          occ::down_cast<Geom2d_Curve>(on->Translated(gp_Vec2d(0.0, kUp)));
+      builder.UpdateEdge(edge, above, face, 2.0 * kUp);
+      ++moved;
+    }
+  }
+  CHECK(moved == 1);
+  const double faces_alone = mitcad::analysis::volume_properties(solid).Mass();
+  const double closed = mitcad::analysis::closed_volume(solid);
+  std::printf("a side 0.001 past its edge: %.9f along its faces' curves, %.9f closed, %.9f worked out\n", faces_alone,
+              closed, exact);
+  CHECK(near(faces_alone - exact, 2.0 * kPi * 5.0 * kUp * 5.0 / 3.0, 1e-6));
+  CHECK(near(closed, exact));
+  CHECK(near(mitcad::analysis::closed_volume(solid.Reversed()), -exact));
 }
 
 // Whether two integrals are the same to the last bit: mass, centre and
@@ -2514,8 +2623,10 @@ MITCAD_BUNDLED_TEST(geometry_analysis) {
     test_round_properties();
     test_spline_bounded_properties();
     test_span_by_span_properties();
+    test_swept_offset_curve();
     test_boundary_gap_bridged_by_a_vertex();
     test_face_past_its_trimmed_surface();
+    test_closed_volume();
     test_measures_in_one_pass();
     test_products_and_several_bodies();
     test_distances();

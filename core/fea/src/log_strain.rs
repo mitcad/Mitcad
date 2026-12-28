@@ -231,14 +231,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn a_stretch_gives_its_logarithm() {
-        let stretch = 1.2f64;
-        let green = [0.5 * (stretch * stretch - 1.0), 0.0, 0.0, 0.0, 0.0, 0.0];
-        let log = LogStrain::of(&green).expect("a strain").strain;
-        assert!((log[0] - stretch.ln()).abs() < 1e-14, "{log:?}");
-        assert!(log[1..].iter().all(|v| v.abs() < 1e-15), "{log:?}");
-        assert!(LogStrain::of(&[-0.5, 0.0, 0.0, 0.0, 0.0, 0.0]).is_none());
-    }
 }

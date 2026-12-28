@@ -14,7 +14,7 @@ use mitcad_3mf::{Mesh, Model, Part, Placement};
 use mitcad_model::Document;
 use mitcad_model::exchange::ImportBody;
 use mitcad_model::kernel::BoundingBox;
-use mitcad_model::testing::{MockKernel, MockShape};
+use mitcad_model::testing::{MockKernel, MockShape, unique_temp_dir};
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Result<Value, String> {
@@ -168,14 +168,9 @@ fn move_to_origin_with_find_repeated_parts_is_refused_in_words() {
     assert!(doc.bodies().is_empty());
 }
 
-/// `data` written as `name` into a folder of its own (the tests run on
-/// several threads of one process).
+/// `data` written as `name` into a folder of its own.
 fn written(data: &[u8], name: &str) -> String {
-    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("mitcad-to-origin-{}-{n}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+    let path = unique_temp_dir("to-origin").join(name);
     std::fs::write(&path, data).unwrap();
     path.to_string_lossy().into_owned()
 }

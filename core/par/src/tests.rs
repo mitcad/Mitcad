@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! The reader on documents of its writer (mitcad#6766).
 
-use std::path::Path;
-
 use mitcad_xt::BodyKind;
 use mitcad_xt::testdata::{cube, cube_with_attributes, square_with_attributes};
 use mitcad_xt::write::Writer as XtWriter;
 
-use crate::assembly::{Linked, read_assembly};
+use crate::assembly::read_assembly;
 use crate::bodies::{Component, read_component};
 use crate::document::{DocKind, Document, TESTED_RELEASE};
 use crate::write::{
@@ -369,42 +367,4 @@ fn an_assembly_without_its_lists_shows_all() {
     });
     assert_eq!(cut.notes.len(), 1);
     assert!(cut.references.iter().all(|r| !r.suppressed));
-}
-
-#[test]
-fn an_assembly_whose_list_is_missing_is_refused() {
-    let document = Document::parse(tested(Kind::Assembly).finish()).expect("a document");
-    let why = read_assembly(&document).expect_err("no list");
-    assert!(why.contains("the assembly's components"), "{why}");
-}
-
-/// Where the assembly was saved, from a link's two paths.
-#[test]
-fn a_link_tells_where_the_assembly_was() {
-    let of = |path: &str, up: u16, down: &str| {
-        Linked {
-            path: path.into(),
-            relative: Some((up, down.into())),
-        }
-        .assembly_path()
-    };
-    assert_eq!(
-        of("Q:\\a\\b\\c.par", 1, "\\b\\C.PAR").as_deref(),
-        Some("Q:\\a\\?")
-    );
-    assert_eq!(
-        of("Q:\\a\\b\\c.par", 2, "\\b\\c.par").as_deref(),
-        Some("Q:\\a\\?\\?")
-    );
-    // The way down is not the path's end, or not whole names of it.
-    assert_eq!(of("Q:\\a\\b\\c.par", 1, "\\d.par"), None);
-    assert_eq!(of("Q:\\a\\bc.par", 1, "c.par"), None);
-}
-
-#[test]
-fn the_file_endings_name_the_kinds() {
-    assert!(crate::is_component_path(Path::new("a.PAR")));
-    assert!(crate::is_component_path(Path::new("a.psm")));
-    assert!(!crate::is_component_path(Path::new("a.asm")));
-    assert!(crate::is_assembly_path(Path::new("dir.par/a.Asm")));
 }

@@ -387,7 +387,8 @@ fn a_revolved_cross_section_lies_on_its_line_and_follows_its_parent() {
 
 #[test]
 fn a_saved_section_from_before_opens_as_it_was() {
-    // A section as files had it before mitcad#3892: no type, no placement.
+    // A section as files had it before mitcad#3892: no type, no placement;
+    // and before mitcad#2479: no `bounded`.
     let old = json!({
         "uid": "D1",
         "name": "Drawing1",
@@ -404,6 +405,7 @@ fn a_saved_section_from_before_opens_as_it_was() {
     let ViewKind::Section {
         section_type,
         placement,
+        bounded,
         ..
     } = &drawing.sheets[0].views[1].kind
     else {
@@ -411,9 +413,14 @@ fn a_saved_section_from_before_opens_as_it_was() {
     };
     assert_eq!(*section_type, SectionType::View);
     assert_eq!(*placement, SectionPlacement::Removed);
-    // A section view's spec: what lies behind the plane too.
+    assert!(!bounded);
+    // A section view's spec: what lies behind the plane too, and the whole
+    // plane.
     let spec = drawing.sheets[0].spec(2).unwrap();
-    assert!(spec.section.is_some_and(|plane| !plane.cross_section));
+    assert!(
+        spec.section
+            .is_some_and(|plane| !plane.cross_section && plane.bound.is_none())
+    );
     // Where it was, at its own place, with its label.
     assert_eq!(drawing.sheets[0].views[1].place, [250.0, 120.0]);
     assert_eq!(drawing.sheets[0].label(2).as_deref(), Some("SECTION A-A"));

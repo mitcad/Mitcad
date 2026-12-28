@@ -1,0 +1,153 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding's surface is not cut at a joint of its guide that lies
+beside the rounding's end within the approximation's tolerance (mitcad#7031,
+mitcad#6826).
+
+Two bent tubes on a common stem, the crotch between them rounded, and the body
+hollowed: a line of the inner wall was lost at the crotch's top. The two bends'
+tori touch along the tube circle at the stem's top and cross along the crotch;
+the rounding along the crotch starts at the vertex at its top.
+
+The rounding's approximation is cut at the breaks of the guide's continuity
+(BRepBlend_AppFuncRoot::Intervals). The walk starts at the vertex's own
+parameter on the guide, and the guide's joint there lies a few 1.e-7 beside it.
+So the surface ended in a span 3.9e-7 or 5.7e-7 long, whichever way the edge
+runs. ChFi3d_Builder::StoreData then puts the surface's end poles on the walk's
+own end points. That moves them by far less than any tolerance, but over such a
+span it turned the normal by more than the span's length over the wall's
+thickness: the surface 2 mm inside ran backwards there. BRepOffset refused the
+body, and an inner wall made from the two halves had opposite normals where
+they meet.
+
+The breaks nearer to either end of the walked line than the approximation's 3D
+tolerance are left out now. How near that is in the guide's parameter comes
+from the walk itself: the parameter over which the faster of the two contacts
+goes the tolerance's way. Within it the contacts have not left the end's
+section by more than the approximation may err, whatever the derivatives do at
+the break. Breaks farther in are cut at as before, and a rounding without a
+break so near its end is made as before.
+
+The patch's test and its proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7031.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx
+index d46d3dec429..31f03532261 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx
+@@ -26,6 +26,7 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdio>
++#include <NCollection_DynamicArray.hxx>
+ #include <OSD_Environment.hxx>
+ #include <Standard_Type.hxx>
+ 
+@@ -43,6 +44,7 @@ BRepBlend_AppFuncRoot::BRepBlend_AppFuncRoot(occ::handle<BRepBlend_Line>& Line,
+     : myLine(Line),
+       myFunc(&Func),
+       myTolerance(1, Func.NbVariables()),
++      myTol3d(Tol3d),
+       X1(1, Func.NbVariables()),
+       X2(1, Func.NbVariables()),
+       XInit(1, Func.NbVariables()),
+@@ -219,16 +221,80 @@ bool BRepBlend_AppFuncRoot::IsRational() const
+   return (*Func).IsRational();
+ }
+ 
++//=======================================================================
++// function : BRepBlend_Breaks
++// purpose  : (mitcad#7031) The function's intervals of continuity theShape
++//            without the breaks nearer to an end of the walked line than the
++//            approximation's tolerance theTol3d. The approximation cuts its
++//            surface at the breaks, the joints of the guide. A walk that
++//            starts at a vertex starts at the vertex's own parameter on the
++//            guide, and a joint there may lie a few 1e-7 beside it: cut
++//            there, the surface ended in a span of that length, whose end
++//            poles are then put on the walk's own end points
++//            (ChFi3d_Builder::StoreData). That correction, far below every
++//            tolerance, turned the normal along the span by more than the
++//            span's length over the wall's thickness, and an offset surface
++//            ran backwards there. Within theTol3d of the end the contacts
++//            have not left the end's section by more than the approximation
++//            may err, so nothing is lost by not cutting there.
++//=======================================================================
++
++static NCollection_DynamicArray<double> BRepBlend_Breaks(const Blend_AppFunction&           theFunc,
++                                                         const occ::handle<BRepBlend_Line>& theLine,
++                                                         const double                       theTol3d,
++                                                         const GeomAbs_Shape                theShape)
++{
++  const int                  aNb = theFunc.NbIntervals(theShape);
++  NCollection_Array1<double> aBreaks(1, aNb + 1);
++  theFunc.Intervals(aBreaks, theShape);
++
++  // The parameter over which the faster contact goes theTol3d, by its way over
++  // the whole line; nothing where neither goes that far.
++  const int aNbPoints = theLine->NbPoints();
++  double    aFirst = 0., aLast = 0., aNear = -1.;
++  if (aNbPoints > 1)
++  {
++    double aWay1 = 0., aWay2 = 0.;
++    for (int i = 2; i <= aNbPoints; i++)
++    {
++      aWay1 += theLine->Point(i).PointOnS1().Distance(theLine->Point(i - 1).PointOnS1());
++      aWay2 += theLine->Point(i).PointOnS2().Distance(theLine->Point(i - 1).PointOnS2());
++    }
++    aFirst            = theLine->Point(1).Parameter();
++    aLast             = theLine->Point(aNbPoints).Parameter();
++    const double aWay = std::max(aWay1, aWay2);
++    if (aWay > theTol3d)
++    {
++      aNear = std::abs(aLast - aFirst) * theTol3d / aWay;
++    }
++  }
++
++  NCollection_DynamicArray<double> aKept;
++  aKept.Append(aBreaks(1));
++  for (int i = 2; i <= aNb; i++)
++  {
++    if (std::abs(aBreaks(i) - aFirst) > aNear && std::abs(aBreaks(i) - aLast) > aNear)
++    {
++      aKept.Append(aBreaks(i));
++    }
++  }
++  aKept.Append(aBreaks(aNb + 1));
++  return aKept;
++}
++
+ int BRepBlend_AppFuncRoot::NbIntervals(const GeomAbs_Shape S) const
+ {
+-  Blend_AppFunction* Func = (Blend_AppFunction*)myFunc;
+-  return Func->NbIntervals(S);
++  return BRepBlend_Breaks(*(Blend_AppFunction*)myFunc, myLine, myTol3d, S).Length() - 1;
+ }
+ 
+ void BRepBlend_AppFuncRoot::Intervals(NCollection_Array1<double>& T, const GeomAbs_Shape S) const
+ {
+-  Blend_AppFunction* Func = (Blend_AppFunction*)myFunc;
+-  Func->Intervals(T, S);
++  const NCollection_DynamicArray<double> aBreaks =
++    BRepBlend_Breaks(*(Blend_AppFunction*)myFunc, myLine, myTol3d, S);
++  for (int i = 0; i < aBreaks.Length(); i++)
++  {
++    T(T.Lower() + i) = aBreaks(i);
++  }
+ }
+ 
+ void BRepBlend_AppFuncRoot::SetInterval(const double First, const double Last)
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.hxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.hxx
+index 1897f9f96fb..a578f19d599 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.hxx
+@@ -177,6 +177,7 @@ private:
+   math_Vector                           myTolerance;
+   Blend_Point                           myPnt;
+   gp_Pnt                                myBary;
++  double                                myTol3d; //!< (mitcad#7031) the approximation's tolerance
+   math_Vector                           X1;
+   math_Vector                           X2;
+   math_Vector                           XInit;

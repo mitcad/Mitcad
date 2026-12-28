@@ -1,0 +1,929 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding whose contact line runs a hair beside the seam of a revolved face,
+1e-5 to some 1e-4 from it (mitcad#6309): no rounding, or a body that was not
+valid. The walk takes an end within its own tolerance of a vertex for that
+vertex, a contact lies along an edge within a tenth of that; between the two
+the contact ended at the seam's vertex and did not lie along the seam, and the
+search for the next face went on across the seam past the spine's end.
+
+Whether a contact lies along a seam (or along the edge between two faces of one
+surface) is now decided once, at its ends. Where it runs beside the seam, its
+end is given on the edge it meets beside the seam's vertex
+(ChFi3d_EndBesideEdge new, called where ComputeData takes the walk's ends); what
+is done with the contact after goes by that end, over a dome's tip too
+(ChFi3d_ContactOverTip, ChFi3d_ContactsAlongFaceEdges). It takes the place of
+patch 6270's ChFi3d_EndBesideVertex, which moved such an end over a dome's tip
+only, after the walk had gone on. An analytic blend, whose ends lie on the
+face's edges, ends at the seam's vertices where its contact lies along the seam
+(ChFi3d_EndsAlongEdge new, PerformSetOfKPart).
+
+Where a cut has split the face at its seam, a contact beside the edge between
+the two faces lies within the walk's tolerance of the boundary of both, and
+neither had a start. The walk starts in the middle of the sections, as patch
+6270's along that edge does, on the one of the two faces the contact lies on
+(StartSol, ChFi3d_JoinedTopolTool::ToBeyond new). A contact that runs beside a
+seam and leaves it on the same face, over a dome's tip, starts where it left it:
+from a start beside the seam a half ball had no rounding. One that lies along
+the seam and leaves it is looked for as patch 6270 does, from the first section.
+
+At a step, the edge prolonged under the blend up to the contact's end crosses
+the seam just before that end. PerformOneCorner left the crossing out within the
+walk's tolerance of the end, and the face lost what lies beyond it. It is now
+split there down to a tenth of that; where the piece past the seam is shorter
+than the curves meeting at its end are exact, the end lies on the seam and cuts
+it. The piece of the seam that stays is the one on the side of the curve the
+face keeps (ChFi3d_SeamCutAt new), not the shorter one: with the step above the
+middle of the ball the wrong one stayed at every radius past the seam.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6309.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 58f98f5..dbc8412 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -4248,6 +4248,22 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+           }
+         }
+       }
++      // (An end at the vertex of a seam: the contact was taken along it there,
++      // mitcad#6309, and is not told beside it here by a hair.)
++      const auto aTolAlong = [&](const TopoDS_Edge& theE) {
++        for (const bool isFirst : {true, false})
++        {
++          const ChFiDS_CommonPoint& CP = Fd->Vertex(isFirst, ons);
++          for (TopExp_Explorer exv(theE, TopAbs_VERTEX); exv.More() && CP.IsVertex(); exv.Next())
++          {
++            if (exv.Current().IsSame(CP.Vertex()) && ChFi3d_GoesOnAcross(F, theE, EFMap))
++            {
++              return 0.2 * Tol3d;
++            }
++          }
++        }
++        return 0.1 * Tol3d;
++      };
+       TopoDS_Edge       E;
+       for (TopExp_Explorer ex(F, TopAbs_EDGE); ex.More() && E.IsNull(); ex.Next())
+       {
+@@ -4257,7 +4273,7 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+         {
+           onSpine = aSpine->Edges(ie).IsSame(aCur);
+         }
+-        if (!onSpine && runsAlongEdge(C, T1, T2, aCur, 0.1 * Tol3d))
++        if (!onSpine && runsAlongEdge(C, T1, T2, aCur, aTolAlong(aCur)))
+         {
+           E = aCur;
+         }
+@@ -4277,7 +4293,7 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+           onSpine = aSpine->Edges(ie).IsSame(aCur);
+         }
+         if (!onSpine
+-            && runsAlongEdgePart(C, T1, T2, aCur, 0.1 * Tol3d, anInner[0], aW[0], anInner[1], aW[1]))
++            && runsAlongEdgePart(C, T1, T2, aCur, aTolAlong(aCur), anInner[0], aW[0], anInner[1], aW[1]))
+         {
+           E      = aCur;
+           isPart = true;
+@@ -4293,7 +4309,7 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+       gp_Vec2d    aToKept;
+       TopoDS_Edge aSeam;
+       const bool  isSeam =
+-        ChFi3d_ContactAlongSeam(F, FI.PCurveOnFace(), T1, T2, FI.Transition(), 0.1 * Tol3d, aToKept, aSeam)
++        ChFi3d_ContactAlongSeam(F, FI.PCurveOnFace(), T1, T2, FI.Transition(), 0.2 * Tol3d, aToKept, aSeam)
+         && aSeam.IsSame(E);
+       if (isSeam)
+       {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 4564143..ce2ab5d 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -1845,11 +1845,22 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+   NCollection_Sequence<AlongSection> anAlongs;
+   bool                               aPassed = false; // (whether a section was passed over for them)
+   const double                       anAlongTol = 0.1 * tolapp3d;
+-  const auto stayAlong = [&](NCollection_Sequence<TopoDS_Edge>& theEdges, const gp_Pnt& theP, bool& theIsInside) {
++  // Those along which every section's contact lies within the tolerance the
++  // sections are told on the face's boundary with, and not along them: there
++  // the face alone has no start either, and nor has the one beyond
++  // (mitcad#6309). Where the contact has run beside one and leaves it on the
++  // same face, over a tip say, the start is looked for from there on: one
++  // beside the seam only grazes it.
++  NCollection_Sequence<TopoDS_Edge> aBeside1, aBeside2;
++  int                               aNbBeside = 0; // (the sections passed over for them alone)
++  const auto stayAlong = [&](NCollection_Sequence<TopoDS_Edge>& theEdges,
++                             const gp_Pnt&                      theP,
++                             bool&                              theIsInside,
++                             const double                       theTol) {
+     for (int i = theEdges.Length(); i >= 1; i--)
+     {
+       bool isInside = false;
+-      if (!ChFi3d_LiesOnEdge(theEdges(i), theP, anAlongTol, isInside))
++      if (!ChFi3d_LiesOnEdge(theEdges(i), theP, theTol, isInside))
+       {
+         theEdges.Remove(i);
+       }
+@@ -1880,6 +1891,8 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+       {
+         anAlong1  = ChFi3d_JoinedTopolTool::Edges(HS1, Spine, myEFMap);
+         anAlong2  = ChFi3d_JoinedTopolTool::Edges(HS2, Spine, myEFMap);
++        aBeside1  = anAlong1;
++        aBeside2  = anAlong2;
+         anAlongF1 = f1;
+         anAlongF2 = f2;
+       }
+@@ -1887,6 +1900,9 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+       {
+         anAlong1.Clear(); // (a chain over several faces)
+         anAlong2.Clear();
++        aBeside1.Clear();
++        aBeside2.Clear();
++        aPassed = aPassed || aNbBeside > 0;
+       }
+     }
+ 
+@@ -1972,23 +1988,33 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+                    SolDep(3), SolDep(4));
+     }
+     if (projected && Pos1 != TopAbs_UNKNOWN && Pos2 != TopAbs_UNKNOWN
+-        && (!anAlong1.IsEmpty() || !anAlong2.IsEmpty()))
++        && (!aBeside1.IsEmpty() || !aBeside2.IsEmpty()))
+     {
+-      bool isInside = true;
+-      stayAlong(anAlong1, HS1->Value(SolDep(1), SolDep(2)), isInside);
+-      stayAlong(anAlong2, HS2->Value(SolDep(3), SolDep(4)), isInside);
+-      if (!anAlong1.IsEmpty() || !anAlong2.IsEmpty())
++      bool         isInside = true, isAlongInside = true;
++      const gp_Pnt aQ1 = HS1->Value(SolDep(1), SolDep(2)), aQ2 = HS2->Value(SolDep(3), SolDep(4));
++      stayAlong(anAlong1, aQ1, isAlongInside, anAlongTol);
++      stayAlong(anAlong2, aQ2, isAlongInside, anAlongTol);
++      stayAlong(aBeside1, aQ1, isInside, 2. * tolapp3d);
++      stayAlong(aBeside2, aQ2, isInside, 2. * tolapp3d);
++      if (!aBeside1.IsEmpty() || !aBeside2.IsEmpty())
+       {
+         const gp_Pnt2d aP1(SolDep(1), SolDep(2)), aP2(SolDep(3), SolDep(4));
+         if (isInside)
+         {
+           anAlongs.Append({w, aP1, aP2, Pos1, Pos2});
+         }
+-        aPassed = true;
++        if (!anAlong1.IsEmpty() || !anAlong2.IsEmpty())
++        {
++          aPassed = true;
++        }
++        else
++        {
++          aNbBeside++;
++        }
+         continue;
+       }
+     }
+-    if (aPassed && anAlong1.IsEmpty() && anAlong2.IsEmpty())
++    if ((aPassed || (aNbBeside > 0 && aNbBeside < 3)) && aBeside1.IsEmpty() && aBeside2.IsEmpty())
+     {
+       StartSol(Stripe, HGuide, HS1, HS2, I1, I2, P1, P2, First, false);
+       return;
+@@ -2062,7 +2088,50 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+       return;
+     }
+   }
+-  if (aPassed)
++  // Every section has a contact a hair beside one such edge: the same, on the
++  // one of the faces the contacts lie on.
++  if (anAlongs.Length() >= 3 && anAlong1.IsEmpty() && anAlong2.IsEmpty()
++      && aBeside1.Length() + aBeside2.Length() == 1)
++  {
++    const bool                       isOn1  = aBeside1.Length() == 1;
++    const TopoDS_Edge                anEdge = isOn1 ? aBeside1.First() : aBeside2.First();
++    occ::handle<BRepAdaptor_Surface> aHS;
++    gp_Pnt2d                         aP;
++    int                              aNbBeyond = 0;
++    const int                        aMiddle   = (anAlongs.Length() + 1) / 2;
++    for (int i = 1; i <= anAlongs.Length(); i++)
++    {
++      occ::handle<BRepAdaptor_Surface> aHSi = isOn1 ? HS1 : HS2;
++      gp_Pnt2d                         aPi  = isOn1 ? anAlongs(i).P1 : anAlongs(i).P2;
++      aNbBeyond += ChFi3d_JoinedTopolTool::ToBeyond(aHSi, aPi, anEdge, myEFMap) ? 1 : 0;
++      if (i == aMiddle)
++      {
++        aHS = aHSi;
++        aP  = aPi;
++      }
++    }
++    const AlongSection& aStart = anAlongs(aMiddle);
++    if ((aNbBeyond == 0 || aNbBeyond == anAlongs.Length())
++        && (isOn1 ? aStart.Pos2 : aStart.Pos1) == TopAbs_IN)
++    {
++      const occ::handle<ChFi3d_JoinedTopolTool> aJoined =
++        ChFi3d_JoinedTopolTool::Make(aHS, anEdge, myEFMap, false);
++      (isOn1 ? HS1 : HS2) = aHS;
++      (isOn1 ? I1 : I2)   = aJoined;
++      P1                  = isOn1 ? aP : aStart.P1;
++      P2                  = isOn1 ? aStart.P2 : aP;
++      First               = aStart.W;
++      if (ChFi3d_TracingWalkOnSpine())
++      {
++        std::fprintf(stderr,
++                     "fillet walk: the contact runs beside an edge its surface goes on across (side %d, %s): the "
++                     "start at w %.9g\n",
++                     isOn1 ? 1 : 2, aNbBeyond == 0 ? "on the face" : "on the face beyond", First);
++      }
++      return;
++    }
++  }
++  if (aPassed || aNbBeside > 0)
+   {
+     StartSol(Stripe, HGuide, HS1, HS2, I1, I2, P1, P2, First, false);
+     return;
+@@ -31270,6 +31339,17 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+         else
+         {
+           aState(iedge) = 2;
++          if (!Simul)
++          {
++            // (A contact along a seam ends at the seam's vertices, as a walked one does, mitcad#6309.)
++            const NCollection_Sequence<TopoDS_Edge> aSeams1 = ChFi3d_JoinedTopolTool::Edges(HS1, Spine, myEFMap);
++            const NCollection_Sequence<TopoDS_Edge> aSeams2 = ChFi3d_JoinedTopolTool::Edges(HS2, Spine, myEFMap);
++            for (int i = 1; i <= LSD.Length(); i++)
++            {
++              ChFi3d_EndsAlongEdge(DStr, LSD(i), 1, aSeams1, 0.1 * tolapp3d);
++              ChFi3d_EndsAlongEdge(DStr, LSD(i), 2, aSeams2, 0.1 * tolapp3d);
++            }
++          }
+         }
+       }
+       aIntf(iedge) = intf;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index f82c0e3..eabf986 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -90,6 +90,7 @@
+ #include <TopExp_Explorer.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <OSD_Environment.hxx>
++#include <ChFi3d_SeamSide.hxx>
+ #include <ChFi3d_TipChart.hxx>
+ 
+ #include <cstdio>
+@@ -3617,6 +3618,32 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+     ChFiDS_CommonPoint& aCP =
+       theSide == 1 ? (theAtStart ? Data->ChangeVertexFirstOnS1() : Data->ChangeVertexLastOnS1())
+                    : (theAtStart ? Data->ChangeVertexFirstOnS2() : Data->ChangeVertexLastOnS2());
++    // (A contact beside a seam, not along it, ends beside its vertex, mitcad#6309.)
++    const BRepBlend_Extremity& anExt =
++      theSide == 1 ? (theAtStart ? Lin->StartPointOnFirst() : Lin->EndPointOnFirst())
++                   : (theAtStart ? Lin->StartPointOnSecond() : Lin->EndPointOnSecond());
++    const occ::handle<ChFi3d_JoinedTopolTool> aJoined =
++      occ::down_cast<ChFi3d_JoinedTopolTool>(theSide == 1 ? I1 : I2);
++    const double anAlong = !aJoined.IsNull() && !aJoined->IsAlong() ? 0. : 0.1 * tolapp3d;
++    if (ChFi3d_EndBesideEdge(theSide == 1 ? F1 : F2,
++                             myEFMap,
++                             anExt.Value(),
++                             theSide == 1 ? aQ.PointOnS1() : aQ.PointOnS2(),
++                             ChFi3d_TrsfTrans(theSide == 1 ? Lin->TransitionOnS1() : Lin->TransitionOnS2()),
++                             theAtStart,
++                             anAlong,
++                             tolapp3d,
++                             aCP))
++    {
++      if (ChFi3d_TracingWalkOnFaces())
++      {
++        std::fprintf(stderr,
++                     "fillet walk: the contact on side %d runs beside a seam and ends beside its vertex, at "
++                     "(%.6f %.6f %.6f)\n",
++                     theSide, aCP.Point().X(), aCP.Point().Y(), aCP.Point().Z());
++      }
++      return false;
++    }
+     return ChFi3d_OwnEdgeNearVertex(aCP,
+                                     theSide == 1 ? F1 : F2,
+                                     theSide == 1 ? F2 : F1,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index e730ba2..11597a3 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -1319,6 +1319,41 @@ static double ChFi3d_InSeamRange(const TopoDS_Edge& Seam, const double W)
+   return W + T * std::round((0.5 * (f + l) - W) / T);
+ }
+ 
++//=======================================================================
++// function : ChFi3d_SeamCutAt
++// purpose  : The transition of the point where the curve Pc on face F (at
++//            T, of transition Tr on F) meets F's seam Seam (at W): the
++//            seam's piece on the side of the curve that F keeps stays, F
++//            lying to the left of the curve where that is forward. Def where
++//            the two run along each other there (mitcad#6309).
++//=======================================================================
++
++static TopAbs_Orientation ChFi3d_SeamCutAt(const TopoDS_Face&               F,
++                                           const TopoDS_Edge&               Seam,
++                                           const double                     W,
++                                           const occ::handle<Geom2d_Curve>& Pc,
++                                           const double                     T,
++                                           const TopAbs_Orientation         Tr,
++                                           const TopAbs_Orientation         Def)
++{
++  double                          f = 0., l = 0.;
++  const occ::handle<Geom2d_Curve> aSeam2d = BRep_Tool::CurveOnSurface(Seam, TopoDS::Face(F.Oriented(TopAbs_FORWARD)), f, l);
++  if (aSeam2d.IsNull() || Pc.IsNull() || (Tr != TopAbs_FORWARD && Tr != TopAbs_REVERSED))
++  {
++    return Def;
++  }
++  gp_Pnt2d aP, aQ;
++  gp_Vec2d aD, aS;
++  Pc->D1(T, aP, aD);
++  aSeam2d->D1(W, aQ, aS);
++  if (aD.Magnitude() <= gp::Resolution() || aS.Magnitude() <= gp::Resolution())
++  {
++    return Def;
++  }
++  const double aSide = aD.Normalized().Crossed(aS.Normalized()) * (Tr == TopAbs_REVERSED ? -1. : 1.);
++  return std::abs(aSide) < 1.e-3 ? Def : (aSide > 0. ? TopAbs_FORWARD : TopAbs_REVERSED);
++}
++
+ //=======================================================================
+ // function : ChFi3d_InFaceDomain
+ // purpose  : The curve C on face F's periodic surface moved by whole
+@@ -18215,6 +18250,9 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+     // the face at the end a second time, the other way, and on Fzob, and
+     // this curve was lost).
+     intcouture = false;
++    // (The seam's parameter where the curve ends on it, mitcad#6309.)
++    bool   isEndOnSeam = false;
++    double aWEndOnSeam = 0.;
+     ChFi3d_Couture(Fzob, couture, edgecouture);
+ 
+     if (couture && !BRep_Tool::Degenerated(edgecouture))
+@@ -18245,13 +18283,32 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+             // the curve is not cut there, which would leave a piece without
+             // length. A curve running along the seam from the vertex, the
+             // face at the end tangent to Fop along it, cuts the seam below.)
+-            if (zob3d->Value(par2).Distance(zob3d->Value(Udeb)) <= tolapp3d
+-                || zob3d->Value(par2).Distance(zob3d->Value(Ufin)) <= tolapp3d)
++            // (Its end is the contact's, beside the seam where the contact does
++            // not lie along it, mitcad#6309: the piece between the two stays.)
++            const double aToEnd = zob3d->Value(par2).Distance(zob3d->Value(Ufin));
++            if (zob3d->Value(par2).Distance(zob3d->Value(Udeb)) <= tolapp3d || aToEnd <= 0.1 * tolapp3d)
+             {
+               continue;
+             }
+             gp_Pnt             P1 = extCC.PointOnE1(i);
+-            TopOpeBRepDS_Point tpoint(P1, 1.e-4);
++            // (The cut lies on the blend within what its surface was approximated.)
++            const int    iLine   = Fd->Interference(IFopArc).LineIndex();
++            const double aTolCut = std::max({tolreached,
++                                             Fd->Surf() > 0 ? DStr.Surface(Fd->Surf()).Tolerance() : 0.,
++                                             iLine > 0 ? DStr.Curve(iLine).Tolerance() : 0.});
++            if (aToEnd <= std::min(2. * aTolCut, tolapp3d))
++            {
++              // (No longer than the curves that meet at its end are exact: they
++              // would cross each other there. The end lies on the seam.)
++              isEndOnSeam = true;
++              aWEndOnSeam = par1;
++              (IFopArc == 1 ? box1 : box2).Add(P1);
++              break;
++            }
++            // (Its tolerance leaves the curve's end out.)
++            TopOpeBRepDS_Point tpoint(
++              P1,
++              std::min(1.e-4, std::max({0.4 * aToEnd, std::sqrt(extCC.SquareDistance(i)), Precision::Confusion()})));
+             indpt      = DStr.AddPoint(tpoint);
+             intcouture = true;
+             curv1      = new Geom_TrimmedCurve(zob3d, Udeb, par2);
+@@ -18307,6 +18364,10 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+       {
+         ori = TopAbs_FORWARD;
+       }
++      // (The seam's piece on the side of the curve the face keeps, not the
++      // shorter one: a step near the seam's far end kept the wrong piece,
++      // mitcad#6309.)
++      ori = ChFi3d_SeamCutAt(Fzob, edgecouture, par1, zob2dop, par2, TopAbs::Reverse(TopAbs::Compose(OVtx, OArcprolop)), ori);
+       Interfedge = ChFi3d_FilPointInDS(ori, Iarc, indpt, par1);
+       DStr.ChangeShapeInterferences(Iarc).Append(Interfedge);
+ 
+@@ -18394,6 +18455,14 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+       int icc    = stripe->IndexPoint(isfirst, IFopArc);
+       interfprol = ChFi3d_FilPointInDS(TopAbs_REVERSED, IZob, icc, Ufin);
+       DStr.ChangeCurveInterferences(IZob).Append(interfprol);
++      if (isEndOnSeam)
++      {
++        // (The seam is cut at that end.)
++        const int iSeam = DStr.AddShape(edgecouture);
++        aWEndOnSeam     = ChFi3d_InSeamRange(edgecouture, aWEndOnSeam);
++        DStr.ChangeShapeInterferences(iSeam).Append(ChFi3d_FilPointInDS(
++          ChFi3d_SeamCutAt(Fzob, edgecouture, aWEndOnSeam, zob2dop, Ufin, Et, TopAbs_FORWARD), iSeam, icc, aWEndOnSeam));
++      }
+       // A seam of Fop along which the curve runs from the corner's vertex
+       // (a lug ending at the seam of the bore it stands in): the curve
+       // takes the seam's place on the side of Fop the prolonged edge
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+index a925be1..9f155f5 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+@@ -2897,7 +2897,7 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+   {
+     const occ::handle<ChFi3d_JoinedTopolTool> aJoined =
+       occ::down_cast<ChFi3d_JoinedTopolTool>(aSide == 1 ? I1 : I2);
+-    if (!aJoined.IsNull())
++    if (!aJoined.IsNull() && aJoined->IsAlong())
+     {
+       ChFi3d_EndAtVertexOf(aJoined->JoinedEdge(), Data, aSide, true, 0.2 * tolapp3d);
+       ChFi3d_EndAtVertexOf(aJoined->JoinedEdge(), Data, aSide, false, 0.2 * tolapp3d);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.cxx
+index 33d2baf..bdcae4c 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.cxx
+@@ -11,6 +11,7 @@
+ #include <BRep_Tool.hxx>
+ #include <ChFiDS_Spine.hxx>
+ #include <Geom2dAPI_ProjectPointOnCurve.hxx>
++#include <Geom2d_Line.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+ #include <Geom_Curve.hxx>
+ #include <Geom_Surface.hxx>
+@@ -19,6 +20,8 @@
+ #include <TopAbs.hxx>
+ #include <TopExp_Explorer.hxx>
+ #include <TopLoc_Location.hxx>
++#include <TopOpeBRepDS_Curve.hxx>
++#include <TopOpeBRepDS_DataStructure.hxx>
+ #include <TopoDS.hxx>
+ #include <gp.hxx>
+ 
+@@ -133,6 +136,14 @@ bool ChFi3d_IsSeamOf(const TopoDS_Edge& theE, const TopoDS_Face& theF)
+ 
+ //=================================================================================================
+ 
++bool ChFi3d_GoesOnAcross(const TopoDS_Face& theF, const TopoDS_Edge& theE, const ChFiDS_Map& theEFMap)
++{
++  return !BRep_Tool::Degenerated(theE) && theEFMap.Contains(theE)
++         && !beyond(TopoDS::Face(theF.Oriented(TopAbs_FORWARD)), theF.Orientation(), theE, theEFMap).IsNull();
++}
++
++//=================================================================================================
++
+ bool ChFi3d_ContactAlongSeam(const TopoDS_Face&               theF,
+                              const occ::handle<Geom2d_Curve>& thePC,
+                              const double                     theT1,
+@@ -319,99 +330,35 @@ void ChFi3d_EndAtVertexOf(const TopoDS_Edge&                  theE,
+ 
+ //=================================================================================================
+ 
+-void ChFi3d_EndBesideVertex(const TopoDS_Face&                  theF,
+-                            const occ::handle<ChFiDS_SurfData>& theData,
+-                            const int                           theSide,
+-                            const bool                          theIsFirst,
+-                            const gp_Pnt&                       theEnd,
+-                            const occ::handle<Geom2d_Curve>&    thePC,
+-                            const double                        theT,
+-                            const double                        theTol)
++void ChFi3d_EndsAlongEdge(const TopOpeBRepDS_DataStructure&       theDStr,
++                          const occ::handle<ChFiDS_SurfData>&     theData,
++                          const int                               theSide,
++                          const NCollection_Sequence<TopoDS_Edge>& theEdges,
++                          const double                            theAlong)
+ {
+-  ChFiDS_CommonPoint& aCP = theData->ChangeVertex(theIsFirst, theSide);
+-  if (!aCP.IsVertex() || !aCP.IsOnArc() || ChFi3d_IsSeamOf(aCP.Arc(), theF)
+-      || theEnd.Distance(BRep_Tool::Pnt(aCP.Vertex())) <= std::max(theTol, BRep_Tool::Tolerance(aCP.Vertex())))
++  const ChFiDS_FaceInterference& aFI = theData->Interference(theSide);
++  if (theEdges.IsEmpty() || aFI.LineIndex() <= 0 || theDStr.Curve(aFI.LineIndex()).Curve().IsNull())
+   {
+     return;
+   }
+-  // The face's edges at that vertex: a seam, and the one the contact meets beside it.
+-  bool                   isOfSeam = false;
+-  TopoDS_Edge            anArc;
+-  double                 w    = 0.;
+-  TopAbs_Orientation     anOr = TopAbs_EXTERNAL; // (of the edge the end was found on, in the face)
+-  for (TopExp_Explorer anExp(theF, TopAbs_EDGE); anExp.More(); anExp.Next())
++  const occ::handle<Geom_Curve>& aC = theDStr.Curve(aFI.LineIndex()).Curve();
++  const double                   t0 = aFI.FirstParameter(), t1 = aFI.LastParameter();
++  for (int i = 1; i <= theEdges.Length(); i++)
+   {
+-    const TopoDS_Edge& anE = TopoDS::Edge(anExp.Current());
+-    if (anE.IsSame(aCP.Arc()))
+-    {
+-      anOr = anE.Orientation();
+-    }
+-    bool isAtVertex = false;
+-    for (TopExp_Explorer anOn(anE, TopAbs_VERTEX); anOn.More() && !isAtVertex; anOn.Next())
+-    {
+-      isAtVertex = anOn.Current().IsSame(aCP.Vertex());
+-    }
+-    if (!isAtVertex || BRep_Tool::Degenerated(anE))
+-    {
+-      continue;
+-    }
+-    if (ChFi3d_IsSeamOf(anE, theF))
++    constexpr int NB = 8;
++    bool          on = true;
++    for (int k = 0; k <= NB && on; k++)
+     {
+-      isOfSeam = true;
+-      continue;
++      bool isInside = false;
++      on            = ChFi3d_LiesOnEdge(theEdges(i), aC->Value(t0 + (t1 - t0) * k / NB), theAlong, isInside);
+     }
+-    double                        f = 0., l = 0.;
+-    const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(anE, f, l);
+-    if (aC.IsNull())
++    if (on)
+     {
+-      continue;
+-    }
+-    GeomAPI_ProjectPointOnCurve aProj(theEnd, aC, f, l);
+-    if (aProj.NbPoints() > 0 && aProj.LowerDistance() <= std::max(BRep_Tool::Tolerance(anE), Precision::Confusion())
+-        && aProj.LowerDistanceParameter() > f + Precision::PConfusion()
+-        && aProj.LowerDistanceParameter() < l - Precision::PConfusion())
+-    {
+-      anArc = anE;
+-      w     = aProj.LowerDistanceParameter();
++      ChFi3d_EndAtVertexOf(theEdges(i), theData, theSide, true, 2. * theAlong);
++      ChFi3d_EndAtVertexOf(theEdges(i), theData, theSide, false, 2. * theAlong);
++      return;
+     }
+   }
+-  if (!isOfSeam || anArc.IsNull() || anOr == TopAbs_EXTERNAL)
+-  {
+-    return;
+-  }
+-  // Which side of the contact the vertex lies on: the side kept is to its left where its edge is taken
+-  // forward.
+-  double                          f = 0., l = 0.;
+-  const occ::handle<Geom2d_Curve> aCf = BRep_Tool::CurveOnSurface(anArc, theF, f, l);
+-  if (aCf.IsNull())
+-  {
+-    return;
+-  }
+-  gp_Pnt2d aP;
+-  gp_Vec2d aD;
+-  thePC->D1(theT, aP, aD);
+-  gp_Vec2d aKept(-aD.Y(), aD.X());
+-  if (theData->Interference(theSide).Transition() == TopAbs_REVERSED)
+-  {
+-    aKept.Reverse();
+-  }
+-  if (aKept.Dot(gp_Vec2d(aP, aCf->Value(BRep_Tool::Parameter(aCP.Vertex(), anArc)))) >= 0.)
+-  {
+-    return;
+-  }
+-  const TopAbs_Orientation aTr = aCP.TransitionOnArc();
+-  ChFiDS_CommonPoint       anEnd;
+-  anEnd.SetArc(std::max(BRep_Tool::Tolerance(anArc), Precision::Confusion()),
+-               anArc,
+-               w,
+-               anArc.Orientation() == anOr ? aTr : TopAbs::Reverse(aTr));
+-  anEnd.SetParameter(aCP.Parameter());
+-  anEnd.SetPoint(theEnd);
+-  if (aCP.HasVector())
+-  {
+-    anEnd.SetVector(aCP.Vector());
+-  }
+-  aCP = anEnd;
+ }
+ 
+ //=================================================================================================
+@@ -446,12 +393,14 @@ NCollection_Sequence<TopoDS_Edge> ChFi3d_JoinedTopolTool::Edges(const occ::handl
+ 
+ occ::handle<ChFi3d_JoinedTopolTool> ChFi3d_JoinedTopolTool::Make(const occ::handle<BRepAdaptor_Surface>& theS,
+                                                                  const TopoDS_Edge&                      theE,
+-                                                                 const ChFiDS_Map&                       theEFMap)
++                                                                 const ChFiDS_Map&                       theEFMap,
++                                                                 const bool                              theIsAlong)
+ {
+   const TopoDS_Face                   aF    = TopoDS::Face(theS->Face().Oriented(TopAbs_FORWARD));
+   occ::handle<ChFi3d_JoinedTopolTool> aTool = new ChFi3d_JoinedTopolTool();
+   aTool->myJoined                           = aF;
+   aTool->myEdge                             = theE;
++  aTool->myIsAlong                          = theIsAlong;
+   aTool->myBeyond =
+     new BRepTopAdaptor_TopolTool(new BRepAdaptor_Surface(beyond(aF, theS->Face().Orientation(), theE, theEFMap)));
+   aTool->Initialize(occ::handle<Adaptor3d_Surface>(theS));
+@@ -460,6 +409,58 @@ occ::handle<ChFi3d_JoinedTopolTool> ChFi3d_JoinedTopolTool::Make(const occ::hand
+ 
+ //=================================================================================================
+ 
++bool ChFi3d_JoinedTopolTool::ToBeyond(occ::handle<BRepAdaptor_Surface>& theS,
++                                      gp_Pnt2d&                         theP,
++                                      const TopoDS_Edge&                theE,
++                                      const ChFiDS_Map&                 theEFMap)
++{
++  const TopoDS_Face        aF    = TopoDS::Face(theS->Face().Oriented(TopAbs_FORWARD));
++  const TopAbs_Orientation anOr  = theS->Face().Orientation();
++  const double             aTol  = Precision::PConfusion();
++  BRepTopAdaptor_TopolTool aHere(theS);
++  if (aHere.Classify(theP, aTol, false) == TopAbs_IN)
++  {
++    return false;
++  }
++  const TopoDS_Face aBeyond = beyond(aF, anOr, theE, theEFMap);
++  if (aBeyond.IsNull())
++  {
++    return false;
++  }
++  const TopoDS_Face                      aFace = TopoDS::Face(aBeyond.Oriented(anOr));
++  const occ::handle<BRepAdaptor_Surface> aS    = new BRepAdaptor_Surface(aFace);
++  gp_Pnt2d                               aP    = theP;
++  if (aBeyond.IsSame(aF))
++  {
++    // (The face's own seam: past the one of its places the other one, a period on.)
++    double                          f = 0., l = 0., fr = 0., lr = 0.;
++    const occ::handle<Geom2d_Curve> aC = BRep_Tool::CurveOnSurface(TopoDS::Edge(theE.Oriented(TopAbs_FORWARD)), aF, f, l);
++    const occ::handle<Geom2d_Curve> aR = BRep_Tool::CurveOnSurface(TopoDS::Edge(theE.Oriented(TopAbs_REVERSED)), aF, fr, lr);
++    if (aC.IsNull() || aR.IsNull())
++    {
++      return false;
++    }
++    const gp_Vec2d aApart(aC->Value(0.5 * (f + l)), aR->Value(0.5 * (f + l)));
++    const bool     isAtC = aC->Value(nearestOn(aC, f, l, theP)).Distance(theP)
++                       < aR->Value(nearestOn(aR, f, l, theP)).Distance(theP);
++    aP.Translate(isAtC ? aApart : aApart.Reversed());
++  }
++  else
++  {
++    aP.Translate(ChFi3d_ToPeriodOfEdge(theE, aFace, new Geom2d_Line(theP, gp::DX2d()), 0.));
++  }
++  BRepTopAdaptor_TopolTool aThere(aS);
++  if (aThere.Classify(aP, aTol, false) != TopAbs_IN)
++  {
++    return false; // (on the edge itself, or off both)
++  }
++  theS = aS;
++  theP = aP;
++  return true;
++}
++
++//=================================================================================================
++
+ void ChFi3d_JoinedTopolTool::Initialize(const occ::handle<Adaptor3d_Surface>& theS)
+ {
+   BRepTopAdaptor_TopolTool::Initialize(theS);
+@@ -581,3 +582,92 @@ bool ChFi3d_JoinedTopolTool::IsThePointOn(const gp_Pnt2d& theP, const double the
+   return myIsJoined ? Classify(theP, theTol, theInPeriod) == TopAbs_ON
+                     : BRepTopAdaptor_TopolTool::IsThePointOn(theP, theTol, theInPeriod);
+ }
++
++//=================================================================================================
++
++bool ChFi3d_EndBesideEdge(const TopoDS_Face&       theF,
++                          const ChFiDS_Map&        theEFMap,
++                          const gp_Pnt&            theEnd,
++                          const gp_Pnt&            theBefore,
++                          const TopAbs_Orientation theTransition,
++                          const bool               theIsStart,
++                          const double             theAlong,
++                          const double             theNear,
++                          ChFiDS_CommonPoint&      theCP)
++{
++  if (theF.IsNull() || !theCP.IsVertex() || !theCP.IsOnArc())
++  {
++    return false;
++  }
++  const TopoDS_Face   aF = TopoDS::Face(theF.Oriented(TopAbs_FORWARD));
++  const TopoDS_Vertex aV = theCP.Vertex();
++  bool                isBeside = false;
++  TopoDS_Edge         anArc;
++  gp_Pnt              aP;
++  double              w = 0., aDist = theNear;
++  for (TopExp_Explorer anExp(aF, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    const TopoDS_Edge& anE        = TopoDS::Edge(anExp.Current());
++    bool               isAtVertex = false;
++    for (TopExp_Explorer anOn(anE, TopAbs_VERTEX); anOn.More() && !isAtVertex; anOn.Next())
++    {
++      isAtVertex = anOn.Current().IsSame(aV);
++    }
++    if (!isAtVertex || BRep_Tool::Degenerated(anE) || !theEFMap.Contains(anE))
++    {
++      continue;
++    }
++    if (!beyond(aF, theF.Orientation(), anE, theEFMap).IsNull())
++    {
++      bool isInside = false;
++      if (theAlong > 0. && ChFi3d_LiesOnEdge(anE, theBefore, theAlong, isInside)
++          && ChFi3d_LiesOnEdge(anE, theEnd, theAlong, isInside))
++      {
++        return false; // (along it: it ends at its vertex)
++      }
++      // (Beside it: about as far from it as the walk's end is from its vertex. The walk takes a vertex
++      // within a tolerance of its own on the edge's parameters, some times theNear.)
++      const double aFar = std::max(theNear, theEnd.Distance(BRep_Tool::Pnt(aV)));
++      isBeside          = isBeside || ChFi3d_LiesOnEdge(anE, theBefore, 2. * aFar, isInside);
++      continue;
++    }
++    double                        f = 0., l = 0.;
++    const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(anE, f, l);
++    if (aC.IsNull())
++    {
++      continue;
++    }
++    GeomAPI_ProjectPointOnCurve aProj(theEnd, aC, f, l);
++    if (aProj.NbPoints() > 0 && aProj.LowerDistance() <= aDist
++        && aProj.LowerDistanceParameter() > f + Precision::PConfusion()
++        && aProj.LowerDistanceParameter() < l - Precision::PConfusion())
++    {
++      aDist = aProj.LowerDistance();
++      anArc = anE;
++      w     = aProj.LowerDistanceParameter();
++      aP    = aProj.NearestPoint();
++    }
++  }
++  if (!isBeside || anArc.IsNull() || aP.Distance(BRep_Tool::Pnt(aV)) <= BRep_Tool::Tolerance(aV))
++  {
++    return false;
++  }
++  // (Its transition as ChFi3d_FilCommonPoint takes it.)
++  TopAbs_Orientation aTr = TopAbs::Compose(theTransition, anArc.Orientation());
++  if (theIsStart)
++  {
++    aTr = TopAbs::Reverse(aTr);
++  }
++  const double       aTol = std::max({BRep_Tool::Tolerance(anArc), Precision::Confusion(), aDist});
++  ChFiDS_CommonPoint anEnd;
++  anEnd.SetArc(aTol, anArc, w, aTr);
++  anEnd.SetTolerance(aTol);
++  anEnd.SetParameter(theCP.Parameter());
++  anEnd.SetPoint(aP);
++  if (theCP.HasVector())
++  {
++    anEnd.SetVector(theCP.Vector());
++  }
++  theCP = anEnd;
++  return true;
++}
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.hxx
+index 2c4ba62..3002ac1 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_SeamSide.hxx
+@@ -12,6 +12,7 @@
+ #include <BRepAdaptor_Curve2d.hxx>
+ #include <BRepAdaptor_Surface.hxx>
+ #include <BRepTopAdaptor_TopolTool.hxx>
++#include <ChFiDS_CommonPoint.hxx>
+ #include <ChFiDS_Map.hxx>
+ #include <ChFiDS_SurfData.hxx>
+ #include <Geom2d_Curve.hxx>
+@@ -25,11 +26,16 @@
+ #include <gp_Vec2d.hxx>
+ 
+ class ChFiDS_Spine;
++class TopOpeBRepDS_DataStructure;
+ 
+ //! Whether theE is a seam of face theF: it bounds it at two places. (BRep_Tool::IsClosed tells that of
+ //! the surface alone, and so also of the edge between two faces a surface was cut in at its seam.)
+ bool ChFi3d_IsSeamOf(const TopoDS_Edge& theE, const TopoDS_Face& theF);
+ 
++//! Whether the surface of face theF goes on across its edge theE: a seam, or the edge to another face of
++//! that surface (mitcad#6309).
++bool ChFi3d_GoesOnAcross(const TopoDS_Face& theF, const TopoDS_Edge& theE, const ChFiDS_Map& theEFMap);
++
+ //! Whether a contact on face theF, thePC from theT1 to theT2 with the transition theTransition, lies
+ //! along a seam of theF within theTol (mitcad#6270). A seam lies at two places on its face; a contact
+ //! along it may be given at either one, but the face lies on the side it keeps at one of them only.
+@@ -58,9 +64,22 @@ public:
+                                                  const ChFiDS_Map&                       theEFMap);
+ 
+   //! The domain of theS's face joined across theE, one of Edges.
++  //! theIsAlong: the contact lies along theE; not where it runs a hair beside it (mitcad#6309).
+   static occ::handle<ChFi3d_JoinedTopolTool> Make(const occ::handle<BRepAdaptor_Surface>& theS,
+                                                   const TopoDS_Edge&                      theE,
+-                                                  const ChFiDS_Map&                       theEFMap);
++                                                  const ChFiDS_Map&                       theEFMap,
++                                                  const bool                              theIsAlong = true);
++
++  //! theS's face and the point theP on it, where theP lies past theE, one of Edges, and so on what goes
++  //! on beyond (mitcad#6309): theS is the face there and theP the same point on its parameters. False
++  //! where theP lies on theS's face.
++  static bool ToBeyond(occ::handle<BRepAdaptor_Surface>& theS,
++                       gp_Pnt2d&                         theP,
++                       const TopoDS_Edge&                theE,
++                       const ChFiDS_Map&                 theEFMap);
++
++  //! Whether the contact lies along the edge left out.
++  bool IsAlong() const { return myIsAlong; }
+ 
+   //! The edge left out, null where the domain is a face's own.
+   TopoDS_Edge JoinedEdge() const { return myIsJoined ? myEdge : TopoDS_Edge(); }
+@@ -89,6 +108,7 @@ private:
+   TopoDS_Edge                                                  myEdge;   //!< the edge left out
+   occ::handle<BRepTopAdaptor_TopolTool>                        myBeyond; //!< the domain beyond it
+   bool                                                         myIsJoined = false;
++  bool                                                         myIsAlong  = true;
+   NCollection_List<occ::handle<BRepAdaptor_Curve2d>>           myArcs;
+   NCollection_List<occ::handle<BRepAdaptor_Curve2d>>::Iterator myIt;
+ };
+@@ -111,18 +131,30 @@ void ChFi3d_EndAtVertexOf(const TopoDS_Edge&                  theE,
+                           const bool                          theIsFirst,
+                           const double                        theTol);
+ 
+-//! The contact of theData on side theSide lies along no edge: an end of it (its first with theIsFirst),
+-//! theEnd, taken for a vertex of a seam of theF farther than theTol from it, is given on the edge of
+-//! theF it meets beside that vertex, where the vertex lies on the side taken away. thePC is the contact
+-//! on theF, theT its parameter there. (The walk takes an end within its own wider tolerance of a vertex for that vertex; the
+-//! contact then met the seam's vertex and left the seam's edge beside it, neither cut nor followed.)
+-void ChFi3d_EndBesideVertex(const TopoDS_Face&                  theF,
+-                            const occ::handle<ChFiDS_SurfData>& theData,
+-                            const int                           theSide,
+-                            const bool                          theIsFirst,
+-                            const gp_Pnt&                       theEnd,
+-                            const occ::handle<Geom2d_Curve>&    thePC,
+-                            const double                        theT,
+-                            const double                        theTol);
++//! Both ends of the contact of theData on side theSide, where it lies along one of theEdges (those of
++//! ChFi3d_JoinedTopolTool::Edges) within theAlong: at that edge's vertices (mitcad#6309). An analytic
++//! blend's ends are where its contact crosses its face's edges, a hair beside such a vertex.
++void ChFi3d_EndsAlongEdge(const TopOpeBRepDS_DataStructure&        theDStr,
++                          const occ::handle<ChFiDS_SurfData>&      theData,
++                          const int                                theSide,
++                          const NCollection_Sequence<TopoDS_Edge>& theEdges,
++                          const double                             theAlong);
++
++//! An end theCP of a contact on face theF, found at a vertex within the walk's tolerance theNear
++//! (mitcad#6309). Where the contact runs beside an edge of theF that ends there and across which its
++//! surface goes on (a seam, or the edge between two faces of one surface), farther than theAlong from
++//! it (null: known to run beside it), it does not end at that vertex but beside it, on the edge of theF
++//! it meets there: theCP is given on that edge. What is done with the contact after goes by its ends:
++//! at the edge's vertices it lies along it, beside them it does not. theEnd is the walk's end, theBefore its point before, theTransition the contact line's
++//! transition on theF, theIsStart whether it is the line's first end. Whether theCP was changed.
++bool ChFi3d_EndBesideEdge(const TopoDS_Face&       theF,
++                          const ChFiDS_Map&        theEFMap,
++                          const gp_Pnt&            theEnd,
++                          const gp_Pnt&            theBefore,
++                          const TopAbs_Orientation theTransition,
++                          const bool               theIsStart,
++                          const double             theAlong,
++                          const double             theNear,
++                          ChFiDS_CommonPoint&      theCP);
+ 
+ #endif // _ChFi3d_SeamSide_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+index 037abf3..2f8320f 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+@@ -276,7 +276,35 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+   // (A contact this near to the tip runs over it, as one this near to a seam lies along it, mitcad#6270:
+   // with a wider reach here one beside the seam was cut at the tip but not taken along the seam, with a
+   // narrower one a contact along the seam was taken for one that turns beside the tip.)
+-  const double aReach = std::max(BRep_Tool::Tolerance(aTipVertex), THE_ALONG);
++  // Whether it lies along a seam was told at its ends on the face's rim (ChFi3d_EndBesideEdge,
++  // mitcad#6309): at the seam's vertex it does, an end on an edge just beside that vertex does not. The
++  // tip and the seam are taken the same way.
++  bool isAtSeam = false, isBesideSeam = false;
++  for (const bool isFirst : {true, false})
++  {
++    const ChFiDS_CommonPoint& aCP = aData->Vertex(isFirst, theSide);
++    for (const SeamSide& aS : aSeams)
++    {
++      for (TopExp_Explorer anExp(aS.Edge, TopAbs_VERTEX); anExp.More() && aCP.IsOnArc(); anExp.Next())
++      {
++        const TopoDS_Vertex& aV = TopoDS::Vertex(anExp.Current());
++        if (aV.IsSame(aTipVertex))
++        {
++          continue;
++        }
++        if (aCP.IsVertex() ? aCP.Vertex().IsSame(aV) : false)
++        {
++          isAtSeam = true;
++        }
++        else if (!aCP.IsVertex() && aCP.Point().Distance(BRep_Tool::Pnt(aV)) <= 10. * theTol)
++        {
++          isBesideSeam = true;
++        }
++      }
++    }
++  }
++  const double anAlong = isBesideSeam ? 0. : (isAtSeam ? 2. * THE_ALONG : THE_ALONG);
++  const double aReach  = std::max(BRep_Tool::Tolerance(aTipVertex), anAlong);
+   const bool   aOver   = aOff <= aReach;
+   const double aEnd    = 1.e-3 * (t1 - t0);
+   if (aOver && (aTip < t0 + aEnd || aTip > t1 - aEnd))
+@@ -392,7 +420,7 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+     aC->SetMiddle(aMiddle);
+     // (Along a seam: at the seam's place that bounds the side kept, mitcad#6270.)
+     gp_Vec2d aToKept;
+-    if (ChFi3d_ContactAlongSeam(aF, aC, la, lb, aFi.Transition(), THE_ALONG, aToKept, aSeamOf[k]))
++    if (!isBesideSeam && ChFi3d_ContactAlongSeam(aF, aC, la, lb, aFi.Transition(), anAlong, aToKept, aSeamOf[k]))
+     {
+       aC->SetMiddle(aMiddle + aToKept.X());
+     }
+@@ -429,15 +457,9 @@ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         D
+                       G2.PCurveOnFace()->Value(G2.FirstParameter()),
+                       G2.PCurveOnFace()->Value(G2.LastParameter()));
+   };
+-  // (Along a seam it ends at the seam's vertices, beside one where it meets the rim, mitcad#6270.)
++  // (Along a seam it ends at the seam's vertices, mitcad#6270.)
+   const auto anEndOf = [&](const int k, const occ::handle<ChFiDS_SurfData>& theD, const bool theIsFirst) {
+-    if (aSeamOf[k].IsNull())
+-    {
+-      const ChFiDS_FaceInterference& aG = theD->Interference(theSide);
+-      const double                   t  = theIsFirst ? aG.FirstParameter() : aG.LastParameter();
+-      ChFi3d_EndBesideVertex(aF, theD, theSide, theIsFirst, aLine3d->Value(t), aPart[k], t, THE_ALONG);
+-    }
+-    else
++    if (!aSeamOf[k].IsNull())
+     {
+       ChFi3d_EndAtVertexOf(aSeamOf[k], theD, theSide, theIsFirst, 2. * THE_ALONG);
+     }

@@ -205,7 +205,12 @@ impl<K: Kernel> Document<K> {
         };
         match &def.obstacles {
             None => {
-                for instance in instances.iter().filter(|i| i.visible) {
+                // What is inside a wing that is only its structure's
+                // reference can be reached (mitcad#7196).
+                for instance in instances
+                    .iter()
+                    .filter(|i| i.visible && !self.is_reference_body(i.body))
+                {
                     add(instance.body, instance.transform);
                 }
             }
@@ -245,7 +250,7 @@ impl<K: Kernel> Document<K> {
                             }
                         }
                     } else if let Some(path) = path {
-                        for instance in instances.iter().filter(|i| i.path.starts_with(&path.0)) {
+                        for instance in self.physical_instances_in(&path.0) {
                             add(instance.body, instance.transform);
                         }
                     }

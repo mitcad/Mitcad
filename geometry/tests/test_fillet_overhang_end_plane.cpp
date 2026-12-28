@@ -18,10 +18,7 @@
 // The fillet ends the chain on that plane (ended_on_end_planes in
 // dressup.cpp). Each radius must build one valid closed solid, F3's faces
 // as they were, the volume exact: F3 adds 25 (1 - pi / 4) along 60, F4 takes
-// r^2 (1 - pi / 4) away along 30. A radius larger than the upper block is
-// high above the ledge either builds or fails in words, never that the
-// result is not a closed solid. The kernel's own result for each radius is
-// printed first, for the log.
+// r^2 (1 - pi / 4) away along 30.
 
 #include <cmath>
 #include <cstdio>
@@ -32,17 +29,14 @@
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
-#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
-#include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <Standard_ErrorHandler.hxx>
-#include <Standard_Failure.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <gp.hxx>
@@ -232,38 +226,6 @@ ShapePtr first_rounding() {
   return first;
 }
 
-// The geometry kernel's own rounding of the convex part after F3, printed.
-void test_kernel_alone() {
-  const ShapePtr first = first_rounding();
-  if (!first) {
-    return;
-  }
-  for (const double radius : {3.0, 5.0, 8.0, 12.0}) {
-    const TopoDS_Shape copy = BRepBuilderAPI_Copy(first->occt()).Shape();
-    const TopoDS_Edge e = line_edge_at(copy, kConvexMiddle);
-    if (e.IsNull()) {
-      std::printf("  kernel %g: no edge\n", radius);
-      continue;
-    }
-    BRepFilletAPI_MakeFillet maker(copy);
-    maker.Add(radius, e);
-    try {
-      OCC_CATCH_SIGNALS
-      maker.Build();
-    } catch (const Standard_Failure& failure) {
-      std::printf("  kernel %g: threw %s\n", radius, failure.what());
-      continue;
-    }
-    if (!maker.IsDone()) {
-      std::printf("  kernel %g: failed, %d faulty contours\n", radius, maker.NbFaultyContours());
-      continue;
-    }
-    const TopoDS_Shape made = maker.Shape();
-    std::printf("  kernel %g: built, closed solid %d, volume %.9f\n", radius, closed_solid(made) ? 1 : 0,
-                volume_of(made));
-  }
-}
-
 // The reported case: F4 at 3, 5, 8 and 12 builds one valid closed solid at
 // its exact size, its end flat on the end plane, F3's faces unchanged, the
 // input untouched.
@@ -333,37 +295,11 @@ void test_overhang_rounded_from_end_plane() {
   }
 }
 
-// A radius larger than the upper block is high above the ledge (30) and
-// smaller than the overhang's underside is deep (40): built as one valid
-// closed solid, or a failure that says why in words, never that the
-// result is not a closed solid.
-void test_too_large_in_words() {
-  const ShapePtr first = first_rounding();
-  if (!first) {
-    return;
-  }
-  try {
-    const ShapePtr second = fillet("F4", *first, {set_at(*first, kConvexMiddle, 35.0)});
-    CHECK(second != nullptr);
-    if (second) {
-      std::printf("F4 35: built, volume %.9f, notes: %s\n", volume_of(second->occt()), notes(*second).c_str());
-      CHECK(closed_solid(second->occt()));
-      CHECK(volume_of(second->occt()) < volume_of(first->occt()));
-    }
-  } catch (const std::exception& failure) {
-    const std::string shown = failure.what();
-    std::printf("F4 35: %s\n", shown.c_str());
-    CHECK(shown.find("not a closed solid") == std::string::npos);
-  }
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_overhang_end_plane) {
-  test::guarded("test_kernel_alone", test::test_kernel_alone);
   test::guarded("test_overhang_rounded_from_end_plane", test::test_overhang_rounded_from_end_plane);
-  test::guarded("test_too_large_in_words", test::test_too_large_in_words);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

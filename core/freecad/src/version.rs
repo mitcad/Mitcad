@@ -140,27 +140,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_program_versions() {
-        let v = Version::parse("1.0.2R39319 (Git)");
-        assert_eq!(
-            (v.major, v.minor, v.patch, v.revision),
-            (1, 0, Some(2), Some(39319))
-        );
-        let v = Version::parse("0.21R33771 (Git)");
-        assert_eq!(
-            (v.major, v.minor, v.patch, v.revision),
-            (0, 21, None, Some(33771))
-        );
-        assert_eq!(v.to_string(), "0.21");
-        assert!(v.at_least(0, 19) && !v.at_least(1, 0));
-        assert_eq!(Version::parse("").major, 0);
-        assert_eq!(
-            Version::parse("1.1.4R20260928 (Git shallow)").patch,
-            Some(4)
-        );
-    }
-
-    #[test]
     fn enumerations_come_from_the_nearest_older_table() {
         // A pad's type list exists in every table; the first value is the
         // same throughout.

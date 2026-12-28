@@ -148,7 +148,7 @@ SheetGeometry sheet_shape(const SheetShapeSpec& spec) {
     detail::require_positive("sheet tolerance", spec.tolerance);
     detail::require_positive("sheet thickness", spec.thickness);
     if (spec.thickness <= std::max(spec.tolerance, Precision::Confusion())) {
-      throw std::invalid_argument("sheet thickness must exceed the modelling tolerance");
+      throw std::invalid_argument("sheet thickness must exceed the modeling tolerance");
     }
     if (spec.reference_side != SheetReferenceSide::Front && spec.reference_side != SheetReferenceSide::Back) {
       throw std::invalid_argument("unknown sheet reference side");

@@ -3,9 +3,9 @@
 //! column's width, alignment and header, kept by the column's key, and the
 //! rows' least height, on a bill of materials of an assembly's view on the
 //! mock kernel: typed and refused, following the column when the columns
-//! are shown in another order, undone and redone, saved and read again, and
-//! written into the exported files; a hole table and a bend table take the
-//! same settings.
+//! are shown in another order, undone and redone, saved and read again (in
+//! the exported files: `template_table_formats_5676_tests`); a hole table
+//! and a bend table take the same settings.
 
 use serde_json::{Value, json};
 
@@ -325,30 +325,6 @@ fn a_bill_of_materials_takes_widths_alignment_order_and_headers_of_its_own() {
     assert!(kept["column_formats"]["item"].get("width").is_none());
     let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
     assert_eq!(loaded.to_json(), saved);
-
-    // The exported files write what the sheet shows.
-    let dir = mitcad_model::testing::unique_temp_dir("table-format-4704");
-    let svg = dir.join("bom.svg");
-    command(
-        &mut doc,
-        json!({"cmd": "export_drawing", "drawing": "D1", "path": svg.to_string_lossy()}),
-    );
-    let text = std::fs::read_to_string(&svg).unwrap();
-    for shown in ["QTD", "DESCRIÇÃO DA", "Fornecedor"] {
-        assert!(text.contains(shown), "{shown}: {text}");
-    }
-    assert!(text.contains("text-anchor=\"end\"") && text.contains("text-anchor=\"middle\""));
-    let dxf = dir.join("bom.dxf");
-    command(
-        &mut doc,
-        json!({"cmd": "export_drawing", "drawing": "D1", "path": dxf.to_string_lossy()}),
-    );
-    let text = String::from_utf8_lossy(&std::fs::read(&dxf).unwrap()).into_owned();
-    assert!(
-        text.contains("QTD") && text.contains("Fornecedor"),
-        "{text}"
-    );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

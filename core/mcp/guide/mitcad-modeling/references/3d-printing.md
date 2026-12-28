@@ -170,7 +170,16 @@ Distinguish modeled ears from a slicer's brim when estimating plate space.
 ## Functional details
 
 - For a cantilever clip, start with `snap_fit`; its length, thickness,
-  width and catch size are explicit. Orient the arm for its bending load.
+  width and catch size are explicit, and `mating_face` cuts the catch's
+  window into the other body. Orient the arm for its bending load.
+  A flat plate that should bend along a band takes one `living_hinge`
+  (staggered slits through the plate inside a sketched area that spans it
+  from edge to edge; `slit_length`, `gap`, `pitch`, `slit_width`,
+  `through_all`, `angle` along the bend line). For a 2 to 3 mm plate and a
+  0.4 mm nozzle start with 20, 3, 2 and 0.8 mm, as a laser's 0.2 mm slits
+  print shut; its remark gives the radius and angle at which the slits
+  close, not what the material survives. The model stays flat; `kerf_bend`
+  is for laser sheet shown bent.
   Other flexures can be sketched and extruded with root fillets. A
   `plastic_rule` keeps common design values but does not establish FDM
   strength or validate fatigue; check which feature fields actually use it.

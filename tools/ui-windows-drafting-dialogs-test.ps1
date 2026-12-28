@@ -8,8 +8,8 @@
 # saved beside site.png and plan.pdf (tools/ui-scripts/drafting-images-plan.json
 # plotted by mitcad-cli): Quick Select from the Drafting tab, typed and from
 # the panel; Image Adjust from the drawing area's menu, typed and from the
-# Properties section; PDF Adjust's Monochrome; both dialogs in the dark
-# theme.
+# Properties section; PDF Adjust's Monochrome, and its Cancel. The look run
+# (tools/ui-windows-drafting-look-test.ps1) pictures it in both themes.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-drafting-dialogs-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

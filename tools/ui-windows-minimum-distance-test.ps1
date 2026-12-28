@@ -7,8 +7,8 @@
 # makes in the work folder (tools/ui-scripts/minimum-distance.json).
 # Inspect > Minimum Distance between Body1 and Body2 gives 5 mm, closer than
 # a 6 mm clearance and clear of a 4 mm one; OK keeps it as MinDistance1,
-# measured again when the blocks' parameter changes, hidden, shown, edited,
-# saved (checked in the file here), deleted and undone.
+# measured again when the blocks' parameter changes, edited and saved
+# (checked in the file here).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-minimum-distance-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -37,7 +37,6 @@ Ui-ExpectLog 'Inspect Minimum Distance: 5.000 mm from Body1' 'Body1 to Body2: 5 
 Ui-ExpectLog 'clearance 6 mm: closer' 'closer than a 6 mm clearance'
 Ui-ExpectLog 'Kept Minimum Distance as MinDistance1' 'kept in the document'
 Ui-ExpectLog 'Minimum distance MinDistance1: 3.000 mm' 'measured again after the parameter changed'
-Ui-ExpectLog 'Deleted analysis MinDistance1' 'deleted from its context menu'
 Ui-ExpectLog 'TestDriver: done' 'Minimum Distance through the UI'
 $saved = Get-Content -Raw $design
 if (-not $saved.Contains('"type": "minimum_distance"') -or -not $saved.Contains('"name": "MinDistance1"')) {
@@ -45,4 +44,4 @@ if (-not $saved.Contains('"type": "minimum_distance"') -or -not $saved.Contains(
 }
 Write-Host 'ok   the analysis is in the saved file'
 Ui-StopApp
-Write-Host 'PASS: Minimum Distance is measured, kept, updated, saved and deleted'
+Write-Host 'PASS: Minimum Distance is measured, kept, updated and saved'

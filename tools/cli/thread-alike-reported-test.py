@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Modeled threads of a hundred alike holes on the reported design of
+"""Modeled threads of alike holes on the reported design of
 MitCad Cloud report #1304 (mitcad#3750, the follow-up of mitcad#3682; never
 committed), built by the real kernel.
 
@@ -17,11 +17,9 @@ SHA-256), the design in it by its own (SHA-256 71f7b9cf…9f), copied into
 the work folder; it must have a hole feature Hole1 whose thread is modeled.
 mitcad-cli info opens and recomputes a design with the thread trace on
 (MITCAD_BOOLEAN_TRACE=1, the `thread-trace:` lines on standard error), with
-`--names` (every body's faces' names). In two tests (`--part`, mitcad#6052:
-the hundred threads cut twice took 159 s in the bundle checks):
+`--names` (every body's faces' names): the design with Hole1 on the first 16
+of its points, opened twice:
 
-- `compare`, every bundle check: the design with Hole1 on the first 16 of its
-  points, opened twice:
   - `MITCAD_THREAD_SHARE=0`, every wall building its own tools: Hole1 builds,
     its thread's walls all planned ahead, none copied;
   - shared (`MITCAD_THREAD_SHARE=1`, the default): Hole1 builds, the trace of
@@ -31,8 +29,6 @@ the hundred threads cut twice took 159 s in the bundle checks):
     mitcad#6079: the faces the first wall's cut made, moved);
   - the two builds have the same bodies with the same faces (their names and
     surfaces) and volumes within a relative 1e-6 (the sweeps' accuracy);
-- `hundred`, twice a day: the design as reported, shared: Hole1 builds, 99 of
-  its hundred walls copied and their grooves placed.
 
 Each thread's trace line (its phases' times) is printed, so that the checks'
 logs show what the tools and the cuts take.
@@ -41,7 +37,7 @@ No timing is asserted (no measuring runs).
 
 Skipped when the folder or the design is not there.
 
-  python3 thread-alike-reported-test.py --cli <mitcad-cli> --work <folder> [--part compare|hundred]
+  python3 thread-alike-reported-test.py --cli <mitcad-cli> --work <folder>
 """
 
 import argparse
@@ -216,17 +212,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
     parser.add_argument("--work", required=True)
-    parser.add_argument("--part", choices=("compare", "hundred"), default="compare")
     options = parser.parse_args()
     work = os.path.abspath(options.work)
     design = find_design(work, FOLDER, SKIP, ids=(DESIGN, ARCHIVE))
     if design is None:
         return 0
     check(wanted(load(design)), f"the design {DESIGN} has no hole feature {HOLE} with a modeled thread")
-    if options.part == "compare":
-        compare(options.cli, with_fewer_holes(design, work))
-    else:
-        check_shared(build(options.cli, design, True)[2], FACES)
+    compare(options.cli, with_fewer_holes(design, work))
     return 0
 
 

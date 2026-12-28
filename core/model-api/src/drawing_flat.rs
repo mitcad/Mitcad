@@ -40,7 +40,9 @@ use mitcad_model::sheet::BendId;
 use mitcad_model::sheet::flat::{FlatFailure, FlatPattern};
 use mitcad_model_drawing::clip::ViewMap;
 use mitcad_model_drawing::compose::{self, ViewNote};
-use mitcad_model_drawing::def::{Drawing, DrawingSheet, Subject, ViewDirection, ViewKind};
+use mitcad_model_drawing::def::{
+    Drawing, DrawingSheet, DrawingView, Subject, ViewDirection, ViewKind,
+};
 use mitcad_model_drawing::{P2, Units, ViewCurve, ViewEdge, ViewEdgeKind, ViewSpec};
 use mitcad_vec3::{cross, unit_div as unit};
 
@@ -330,23 +332,31 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
         sheet: &'a DrawingSheet,
     ) -> Cow<'a, DrawingSheet> {
         let mut out = Cow::Borrowed(sheet);
-        for (i, view) in sheet.views.iter().enumerate() {
+        // The direction a Flat Pattern view looks along now, when it is
+        // another than the one it keeps.
+        let turned = |view: &DrawingView| -> Option<ViewKind> {
             let (ViewKind::Base { direction }, Some(subject @ Subject::FlatPattern { .. })) =
                 (&view.kind, &view.subject)
             else {
-                continue;
+                return None;
             };
-            let Some((toward_eye, x_axis)) = self
+            let (toward_eye, x_axis) = self
                 .subject_shown(component, subject)
                 .ok()
                 .and_then(|(shown, _)| shown.into_iter().next())
-                .and_then(|s| self.flat_axes(&s).ok())
-            else {
-                continue;
-            };
+                .and_then(|s| self.flat_axes(&s).ok())?;
             let now = ViewDirection::Given { toward_eye, x_axis };
-            if *direction != now {
-                out.to_mut().views[i].kind = ViewKind::Base { direction: now };
+            (*direction != now).then_some(ViewKind::Base { direction: now })
+        };
+        for (i, view) in sheet.views.iter().enumerate() {
+            if let Some(kind) = turned(view) {
+                out.to_mut().views[i].kind = kind;
+            }
+        }
+        // One on another sheet whose details are on this one (mitcad#6961).
+        for (i, elsewhere) in sheet.elsewhere.iter().enumerate() {
+            if let Some(kind) = turned(&elsewhere.view) {
+                out.to_mut().elsewhere[i].view.kind = kind;
             }
         }
         out

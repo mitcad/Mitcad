@@ -39,6 +39,7 @@
 #include "../framework/InputTurn.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UndoSteps.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../view/SelectionLook.hpp"
 #include "DraftingCanvas.hpp"
 #include "DrawingSheetView.hpp"
@@ -376,7 +377,8 @@ void DrawingWorkspace::refreshSketchOverlay() {
                                                  {QStringLiteral("sketch"), session.sketch}}));
     } catch (const std::exception& e) {
       // Gone (its view deleted, its making undone): nothing to draw.
-      qDebug().noquote() << QStringLiteral("Drawing sketch overlay not read: %1").arg(QString::fromUtf8(e.what()));
+      qDebug().noquote() << QStringLiteral("Drawing sketch overlay not read: %1")
+                                .arg(logname::text(QString::fromUtf8(e.what())));
     }
   }
   m_sketchOverlay = overlay;

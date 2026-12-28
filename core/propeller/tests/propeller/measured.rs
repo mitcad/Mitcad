@@ -9,8 +9,9 @@
 //! two lists parted by an empty line) and `propellers.tsv`, a line for each
 //! propeller: name, blades, diameter in m, hub by radius, its geometry file
 //! (`r/R c/R degrees`), its standing file (`rpm CT CP`) and its flight files
-//! as `file@rpm` (`J CT CP efficiency`). Without it the test says so and
-//! passes.
+//! as `file@rpm` (`J CT CP efficiency`). Without the variable the test says
+//! so and passes; with it every file must be there and hold rows, so that a
+//! moved or empty folder is a failure and not a pass (mitcad#6634).
 
 use std::path::Path;
 
@@ -20,15 +21,29 @@ use mitcad_propeller::{Control, Operation, Rotor, Station};
 use super::support::rpm;
 
 fn rows(folder: &Path, file: &str) -> Vec<Vec<f64>> {
-    let text = std::fs::read_to_string(folder.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
-    text.lines()
+    let text = read(folder, file);
+    let rows: Vec<Vec<f64>> = text
+        .lines()
         .map(|line| {
             line.split_whitespace()
                 .map_while(|word| word.parse().ok())
                 .collect::<Vec<f64>>()
         })
         .filter(|row| row.len() >= 2)
-        .collect()
+        .collect();
+    assert!(!rows.is_empty(), "{file} has no rows of numbers");
+    rows
+}
+
+/// A file of the folder, whose absence is a failure in words.
+fn read(folder: &Path, file: &str) -> String {
+    let path = folder.join(file);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| {
+        panic!(
+            "MITCAD_PROPELLER_DATA is set, but {} is not readable: {e}",
+            path.display()
+        )
+    })
 }
 
 /// The means of the deviations of thrust and power, %.
@@ -47,7 +62,7 @@ fn measured_propellers_are_met() {
         return;
     };
     let folder = Path::new(&folder);
-    let text = std::fs::read_to_string(folder.join("section.txt")).expect("section.txt");
+    let text = read(folder, "section.txt");
     let sides: Vec<Vec<[f64; 2]>> = text
         .split("\n\n")
         .map(|side| {
@@ -70,7 +85,8 @@ fn measured_propellers_are_met() {
         viscosity: 1.8e-5,
         sound: 343.0,
     };
-    let list = std::fs::read_to_string(folder.join("propellers.tsv")).expect("propellers.tsv");
+    let list = read(folder, "propellers.tsv");
+    let mut held = 0;
     for line in list
         .lines()
         .filter(|l| !l.starts_with('#') && !l.is_empty())
@@ -132,5 +148,7 @@ fn measured_propellers_are_met() {
         assert!(standing.0.abs() < 12.0 && standing.1.abs() < 20.0);
         assert!(flight.0.abs() < 22.0 && flight.1.abs() < 20.0);
         assert!((best.0 - best.1).abs() < 0.05);
+        held += 1;
     }
+    assert!(held > 0, "propellers.tsv names no propeller");
 }

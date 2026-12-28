@@ -281,7 +281,7 @@ pub fn robot_xml(robot: &Robot) -> String {
     let _ = writeln!(x, "<?xml version=\"1.0\"?>");
     let _ = writeln!(
         x,
-        "<!-- Written by MitCad: lengths in metres, angles in radians, masses in kilograms. -->"
+        "<!-- Written by MitCad: lengths in meters, angles in radians, masses in kilograms. -->"
     );
     let _ = writeln!(x, "<robot name=\"{}\">", robot.name);
     // Each colour once, referred to by name.
@@ -800,6 +800,15 @@ impl<K: Kernel> ExchangeUrdfOps<K> for Document<K> {
             if !instance.visible {
                 if skipped.insert(instance.body) {
                     exported.skipped.push((instance.body, "hidden".to_owned()));
+                }
+                continue;
+            }
+            // A wing that only shows where its structure is (mitcad#7196).
+            if self.is_reference_body(instance.body) {
+                if skipped.insert(instance.body) {
+                    exported
+                        .skipped
+                        .push((instance.body, mitcad_model::REFERENCE_WING.to_owned()));
                 }
                 continue;
             }
@@ -1333,7 +1342,7 @@ mod tests {
     #[test]
     fn a_two_link_arm_is_written_exactly() {
         let expected = r#"<?xml version="1.0"?>
-<!-- Written by MitCad: lengths in metres, angles in radians, masses in kilograms. -->
+<!-- Written by MitCad: lengths in meters, angles in radians, masses in kilograms. -->
 <robot name="arm">
   <material name="color_ff0000">
     <color rgba="1 0 0 1"/>

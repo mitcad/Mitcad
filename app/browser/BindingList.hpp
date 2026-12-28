@@ -9,6 +9,7 @@
 #include <QVector>
 
 #include "../framework/Command.hpp"
+#include "DocumentSnapshot.hpp"
 
 namespace mitcad {
 
@@ -62,6 +63,9 @@ struct BindingEntry {
   QStringList warnings;
 
   bool bound() const { return !expression.isEmpty(); }
+  // The item as the card and the tab show it: a mount frame's joint origin
+  // by the frame in words (mitcad#7050); the logs have `item`.
+  QString shownItem() const { return DocumentSnapshot::Feature::shownName(featureType, item); }
   BindingItem target() const;
   // The property as the card and the tab name it: Appearance, Material,
   // Shown, Face F2:side(c1[c4,c2]), Suppressed.

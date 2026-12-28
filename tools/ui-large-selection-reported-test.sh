@@ -26,9 +26,8 @@ if [ -z "$LARGE" ] && [ -n "${MITCAD_MITCAD_REPORTED:-}" ]; then
   LARGE=$(find "$MITCAD_MITCAD_REPORTED" -maxdepth 1 -name 'github-133-*.mitcad' 2> /dev/null | sort | head -1)
 fi
 if [ -z "$LARGE" ] || [ ! -f "$LARGE" ]; then
-  echo "skip the large design of the private test files (MITCAD_UI_LARGE_DESIGN or MITCAD_MITCAD_REPORTED)"
-  echo "PASS: UI large selection on the reported design (skipped)"
-  exit 0
+  echo "skipped: the large design of the private test files is not here (MITCAD_UI_LARGE_DESIGN or MITCAD_MITCAD_REPORTED)"
+  exit 77
 fi
 
 ui_start_display

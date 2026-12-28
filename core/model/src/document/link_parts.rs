@@ -16,7 +16,11 @@
 //! saved shape is kept". Each part's bodies keep their numbers in the base
 //! feature (`<feature>.b<number>`) and their face names where they can, so
 //! that what uses one part keeps working when another one is taken out or
-//! added.
+//! added. So does each body of a part when another of its bodies goes or
+//! comes back (mitcad#7203, `linked_numbers.rs`). A chosen body of the root
+//! that the design still has and shows, but whose feature failed, keeps its
+//! saved shape too, and is named with the reason instead (mitcad#7200,
+//! `unbuilt_bodies.rs`).
 //!
 //! `set_link_parts` (Choose Linked Parts...) changes the choice in one undo
 //! step. The joint origins on a part no longer chosen keep the frames they
@@ -30,7 +34,7 @@
 //! file in its options. [`Document::link_part_rows`] gives the rows to
 //! offer for chosen parts: the default row and those that change one.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -39,10 +43,14 @@ use serde::Deserialize;
 use super::components::{digest, file_label};
 use super::copy::CopySource;
 use super::linked_looks::SourceLook;
+use super::linked_numbers::{PartBody, keep_part_numbers, part_sources};
 use super::mounts::SourceMount;
 use super::{DocState, Document, ModelError, invalid};
-use crate::assembly::{Assembly, EnvelopeFrame, Instance, LinkPart, same_parts};
+use crate::assembly::{
+    Assembly, EnvelopeFrame, Instance, LinkPart, LinkPartSource, same_parts, source_key,
+};
 use crate::exchange::ImportBody;
+use crate::features::wing_structure::record::WingMark;
 use crate::features::{BaseBody, FeatureDef, GeomRef};
 use crate::file::Sha256;
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
@@ -73,12 +81,18 @@ pub(super) struct ChosenShapes<S> {
     pub whole_index: Vec<u32>,
     /// Per chosen part, whether the design still has it.
     pub found: Vec<bool>,
+    /// Per chosen part not found, whether it is a body of the root that
+    /// the design still shows and whose feature failed (mitcad#7200).
+    pub failed: Vec<bool>,
     /// Per chosen part, its name in the design (the saved one when gone).
     pub names: Vec<String>,
     /// Per body, where it comes from in the design with its faces' names
     /// there (mitcad#3643), when what the design gives each body was asked
     /// for; else none.
     pub sources: Vec<Option<crate::features::LinkedSource>>,
+    /// Per body, what it is to a wing's structure in the design
+    /// (mitcad#7196): None for most.
+    pub wings: Vec<Option<WingMark>>,
     /// Per body, the occurrence path it is placed through from the
     /// design's root and the body there (mitcad#4336).
     pub at: Vec<(Vec<OccurrenceUid>, BodyUid)>,
@@ -90,13 +104,25 @@ pub(super) struct ChosenShapes<S> {
 /// bodies (each numbered, with its first face), its mount frames, what the
 /// design gives the bodies it gave now (one per body that is not kept, in
 /// order), the parts with their names and body numbers now, and a line per
-/// part gone.
+/// part gone. A part whose feature failed is `gone` while it is read, for
+/// its saved bodies, but has no line here: `Document::unbuilt_lines` names
+/// it (mitcad#7200).
 pub(super) struct ChosenRead {
     pub bodies: Vec<BaseBody>,
     pub mounts: Vec<SourceMount>,
     pub looks: Vec<SourceLook>,
     pub parts: Vec<LinkPart>,
     pub messages: Vec<String>,
+}
+
+/// A body on its way into the base feature of chosen parts: the first face
+/// it had (None: it had none), its face count and what the design gives it
+/// (None: a saved body of a part gone).
+struct PlacedBody {
+    body: BaseBody,
+    first_face: Option<u32>,
+    faces: u32,
+    look: Option<SourceLook>,
 }
 
 /// What the `link_parts` query answers: the design's occurrences and its
@@ -508,6 +534,7 @@ fn resolve_parts_in(
             body: None,
             name: String::new(),
             bodies: Vec::new(),
+            sources: Vec::new(),
             gone: false,
         };
         if !parts.iter().any(|p| p.same_part(&part)) {
@@ -524,6 +551,7 @@ fn resolve_parts_in(
             body: Some(body),
             name: String::new(),
             bodies: Vec::new(),
+            sources: Vec::new(),
             gone: false,
         };
         if !parts.iter().any(|p| p.same_part(&part)) {
@@ -596,6 +624,7 @@ impl<K: Kernel> Document<K> {
         let mut fresh = self.base_bodies(&shapes.bodies)?;
         // Each records where its faces come from (mitcad#3643).
         super::linked_faces::give_sources(&mut fresh, std::mem::take(&mut shapes.sources));
+        super::wing_structures::mark_wings(&mut fresh, shapes.wings);
         let mut faces = Vec::with_capacity(shapes.bodies.len());
         for body in &shapes.bodies {
             let count = self
@@ -612,66 +641,83 @@ impl<K: Kernel> Document<K> {
             parts: Vec::new(),
             messages: Vec::new(),
         };
-        let mut next_number = 0u32;
-        let mut next_face = 0u32;
-        // Takes a body at the first number and first face it can keep.
-        let mut place =
-            |body: &mut BaseBody, number: Option<u32>, first: Option<u32>, count: u32| {
-                let number = number.filter(|n| *n >= next_number).unwrap_or(next_number);
-                let first = first.filter(|f| *f >= next_face).unwrap_or(next_face);
-                body.number = Some(number);
-                body.first_face = Some(first);
-                next_number = number.saturating_add(1);
-                next_face = first.saturating_add(count);
-                number
-            };
+        // The base feature's bodies by their numbers: first the saved ones
+        // of the parts gone.
+        let mut placed: BTreeMap<u32, PlacedBody> = BTreeMap::new();
         for (k, part) in parts.iter().enumerate() {
+            let gone = !shapes.found.get(k).copied().unwrap_or(false);
             let mut numbers = Vec::new();
-            let mut gone = false;
-            if shapes.found.get(k).copied().unwrap_or(false) {
-                let mine = (0..fresh.len()).filter(|i| shapes.part_of[*i] == k);
-                for (j, i) in mine.enumerate() {
-                    let mut body = fresh[i].clone();
-                    // The number it had: as this part's, else in the whole
-                    // design, by where it comes from there (mitcad#3800)
-                    // or its place.
-                    let had = part.bodies.get(j).copied().or_else(|| {
-                        (whole && part.bodies.is_empty()).then(|| {
-                            super::linked_numbers::number_from(before, &body)
-                                .unwrap_or(shapes.whole_index[i])
-                        })
-                    });
-                    let first = had
-                        .and_then(|n| numbered(before, n))
-                        .and_then(|b| b.first_face);
-                    numbers.push(place(&mut body, had, first, faces[i]));
-                    read.bodies.push(body);
-                    if let Some(look) = shapes.looks.get(i) {
-                        read.looks.push(look.clone());
+            if gone {
+                for n in &part.bodies {
+                    if let Some(body) = numbered(before, *n) {
+                        let saved = PlacedBody {
+                            first_face: body.first_face,
+                            faces: self.saved_faces(body)?,
+                            look: None,
+                            body: body.clone(),
+                        };
+                        placed.insert(*n, saved);
+                        numbers.push(*n);
                     }
                 }
-            } else {
-                gone = true;
-                let saved: Vec<BaseBody> = part
-                    .bodies
-                    .iter()
-                    .filter_map(|n| numbered(before, *n).cloned())
-                    .collect();
-                read.messages
-                    .push(gone_message(&part.name, path, !saved.is_empty()));
-                for mut body in saved {
-                    let count = self.saved_faces(&body)?;
-                    let (number, first) = (body.number, body.first_face);
-                    numbers.push(place(&mut body, number, first, count));
-                    read.bodies.push(body);
+                if !shapes.failed.get(k).copied().unwrap_or(false) {
+                    read.messages
+                        .push(gone_message(&part.name, path, !numbers.is_empty()));
                 }
             }
             read.parts.push(LinkPart {
                 name: shapes.names.get(k).cloned().unwrap_or_default(),
                 bodies: numbers,
+                sources: Vec::new(),
                 gone,
                 ..part.clone()
             });
+        }
+        // The others keep the numbers they had, by where they come from in
+        // the design (mitcad#3800, mitcad#7203).
+        let given: Vec<PartBody> = shapes
+            .at
+            .iter()
+            .enumerate()
+            .map(|(i, (at, body))| PartBody {
+                part: shapes.part_of[i],
+                key: source_key(at, *body),
+                recorded: fresh[i].source.is_some(),
+                place: whole.then_some(shapes.whole_index[i]),
+            })
+            .collect();
+        let mut known = part_sources(before, parts);
+        let saved: BTreeSet<u32> = placed.keys().copied().collect();
+        let numbers = keep_part_numbers(&known, before, parts, &saved, &given);
+        let mut looks = shapes.looks.into_iter();
+        for (((body, given), number), faces) in fresh.into_iter().zip(given).zip(numbers).zip(faces)
+        {
+            let now = PlacedBody {
+                first_face: numbered(before, number).and_then(|b| b.first_face),
+                faces,
+                look: looks.next(),
+                body,
+            };
+            placed.insert(number, now);
+            read.parts[given.part].bodies.push(number);
+            known.insert(number, (given.part, given.key));
+        }
+        // Each number with its body of the design, also of those the
+        // design does not give now.
+        for (number, (part, body)) in known {
+            read.parts[part]
+                .sources
+                .push(LinkPartSource { number, body });
+        }
+        // By their numbers; each at the first face it can keep.
+        let mut next_face = 0u32;
+        for (number, mut placed) in placed {
+            let first = placed.first_face.unwrap_or(next_face).max(next_face);
+            next_face = first.saturating_add(placed.faces);
+            placed.body.number = Some(number);
+            placed.body.first_face = Some(first);
+            read.bodies.push(placed.body);
+            read.looks.extend(placed.look);
         }
         if read.bodies.is_empty() {
             return Err(invalid(format!(
@@ -684,7 +730,7 @@ impl<K: Kernel> Document<K> {
 
     /// How many faces a saved base-feature body has, read as its base
     /// feature reads it.
-    fn saved_faces(&self, body: &BaseBody) -> Result<u32, ModelError> {
+    pub(super) fn saved_faces(&self, body: &BaseBody) -> Result<u32, ModelError> {
         let data = body
             .brep
             .data()
@@ -1109,7 +1155,8 @@ impl<K: Kernel> Document<K> {
                 read: Some(read),
                 options: refresh,
             };
-            let messages = self.apply_checked(
+            let unbuilt = self.unbuilt_lines(&name, wanted.as_deref());
+            let mut messages = self.apply_checked(
                 |state| {
                     let mut messages = Vec::new();
                     state.update_link_tree(update, &mut messages)?;
@@ -1137,6 +1184,7 @@ impl<K: Kernel> Document<K> {
                     Ok(())
                 },
             )?;
+            messages.extend(unbuilt);
             return Ok(LinkPartsSet {
                 changed: true,
                 parts,
@@ -1211,6 +1259,8 @@ impl<K: Kernel> Document<K> {
                 (bodies, mounts, Vec::new(), None)
             }
         };
+        // Those of them that could not be built (mitcad#7200).
+        messages.extend(self.unbuilt_lines(&name, wanted.as_deref()));
         // The joint origins on bodies that go keep their frames now.
         let numbers: BTreeSet<u32> = bodies
             .iter()
@@ -1246,13 +1296,13 @@ impl<K: Kernel> Document<K> {
         let reply_parts = saved_parts.clone();
         // The whole design lists its purchased items, chosen parts none
         // (mitcad#2941).
-        let purchased = match &saved_parts {
-            Some(_) => Vec::new(),
-            None => source.all_purchased_rows(),
+        let given = match &saved_parts {
+            Some(_) => super::given_facts::GivenFacts::default(),
+            None => source.whole_facts(),
         };
         self.apply(|state| {
             if let Some(c) = state.assembly.component_mut(component) {
-                c.purchased = purchased;
+                c.take_given(given);
             }
             super::mounts::update_linked_mounts(state, component, &mounts)?;
             let position = state.require(feature)?;
@@ -1322,6 +1372,7 @@ impl<K: Kernel> Document<K> {
         } = mixed;
         super::linked_numbers::keep_source_numbers(&before, &mut bodies, &mut looks);
         let mounts = std::mem::take(&mut read.mounts);
+        let unbuilt = self.unbuilt_lines(&name, None);
         let numbers: BTreeSet<u32> = bodies
             .iter()
             .zip(0u32..)
@@ -1334,7 +1385,7 @@ impl<K: Kernel> Document<K> {
                 .filter(|f| frame_body(&f.geometry).is_some_and(|b| !numbers.contains(&b.index)))
                 .collect();
         let digest = digest(text);
-        let purchased = source.all_purchased_rows();
+        let facts = source.whole_facts();
         // The design policy of a file that changed (mitcad#6600).
         let policy =
             super::linked_policy::policy_to_take(source, component, &whole, digest != whole.digest);
@@ -1343,9 +1394,9 @@ impl<K: Kernel> Document<K> {
             component,
             super::linked_parameters::design_parameters(source, text),
         )];
-        let messages = self.apply(|state| {
+        let mut messages = self.apply(|state| {
             if let Some(c) = state.assembly.component_mut(component) {
-                c.purchased = purchased;
+                c.take_given(facts);
             }
             super::mounts::update_linked_mounts(state, component, &mounts)?;
             // None of them linked yet: every one comes in after the base
@@ -1393,6 +1444,7 @@ impl<K: Kernel> Document<K> {
             messages.extend(state.take_linked_parameters(given)?);
             Ok((format!("Choose Linked Parts of {name}"), messages))
         })?;
+        messages.extend(unbuilt);
         Ok(LinkPartsSet {
             changed: true,
             parts: None,

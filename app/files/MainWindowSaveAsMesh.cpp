@@ -255,6 +255,17 @@ QJsonObject MainWindow::selectionExportOccurrences(const Selection& items) const
   return meshItemsOccurrences(chosen, instances);
 }
 
+QStringList MainWindow::selectionLeftOut(const Selection& items) const {
+  const QVector<MeshItem> chosen = meshItems(items);
+  if (std::none_of(chosen.begin(), chosen.end(),
+                   [](const MeshItem& item) { return item.kind == MeshItem::Kind::Component; })) {
+    return QStringList();
+  }
+  const QJsonArray instances =
+      query({{QStringLiteral("query"), QStringLiteral("instances")}, {QStringLiteral("hidden"), true}}).toArray();
+  return meshItemsReferences(chosen, instances);
+}
+
 MeshPlan MainWindow::saveAsMeshPlan(const Selection& items) const {
   const QVector<MeshItem> chosen = meshItems(items);
   QHash<QString, MeshBody> bodies;
@@ -338,7 +349,10 @@ void MainWindow::saveAsMesh(const Selection& items) {
 
   // The colours the view shows (3MF, OBJ).
   const QJsonObject colors = options->format == QStringLiteral("stl") ? QJsonObject() : appearanceColors(plan.bodies);
-  QStringList warnings;
+  QStringList warnings = plan.references;
+  for (const QString& reference : plan.references) {
+    qInfo().noquote() << QStringLiteral("Save As Mesh: %1").arg(reference);
+  }
   {
     const WaitCursor wait(QStringLiteral("Save As Mesh"));
     for (int i = 0; i < paths.size(); ++i) {

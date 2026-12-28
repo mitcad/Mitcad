@@ -446,6 +446,29 @@ QString cardDesignation(const Form& form) {
   return designation.isEmpty() || fieldsShow(form.fields, form.sections, designation) ? QString() : designation;
 }
 
+bool cardShowsDesignation(const Form& form, const QString& designation) {
+  const QString wanted = designation.trimmed();
+  if (wanted.isEmpty()) {
+    return false;
+  }
+  const auto same = [&wanted](const QString& shown) {
+    return shown.trimmed().compare(wanted, Qt::CaseInsensitive) == 0;
+  };
+  if (fieldsShow(form.fields, form.sections, wanted)) {
+    return true;
+  }
+  switch (form.rowChoice()) {
+  case RowChoice::Shown:
+    return same(cardDesignation(form));
+  case RowChoice::Preset:
+  case RowChoice::Row:
+    return !form.row.isEmpty() && same(form.row);
+  case RowChoice::None:
+    break;
+  }
+  return false;
+}
+
 QJsonObject configureCommand(const QString& name, const QJsonValue& value) {
   return {{QStringLiteral("cmd"), QStringLiteral("configure")}, {QStringLiteral("values"), QJsonObject{{name, value}}}};
 }

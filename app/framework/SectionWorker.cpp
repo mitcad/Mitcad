@@ -9,6 +9,7 @@
 #include <QThread>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/guard.hpp"
 #include "platform/MacChrome.hpp"
@@ -41,7 +42,7 @@ SectionWorker::SectionWorker(QObject* parent, WorkerThreadStarter starter)
   m_thread->setStackSize(kStackSize);
   QString error;
   if (!startWorkerThread(*m_thread, error, m_starter)) {
-    qWarning().noquote() << error;
+    qWarning().noquote() << logname::text(error);
   }
 }
 
@@ -201,7 +202,7 @@ void SectionWorker::postNext() {
   m_current = std::move(current);
   QString startupError;
   if (!startWorkerThread(*m_thread, startupError, m_starter)) {
-    qWarning().noquote() << startupError;
+    qWarning().noquote() << logname::text(startupError);
     // A startup failure is still this round's result. Normal completion
     // checks suppress it if a model job cancels, stop() discards it, or a
     // newer round replaces it before the UI handles this queued call.

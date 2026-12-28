@@ -84,6 +84,7 @@ EOF
 ui_start_display
 
 for chrome in docked floating; do
+  ui_layout_pass "$chrome" || continue
   echo "--- The $chrome layout"
   cp "$MADE" "$FILE"
   ui_start_app --open "$FILE" "--chrome=$chrome"

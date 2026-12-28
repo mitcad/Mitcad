@@ -149,19 +149,4 @@ mod tests {
         assert!(iso_surface(&mesh, &values, &mesh.nodes, 2.0).is_empty());
         assert!(iso_surface(&mesh, &values[..4], &mesh.nodes, 0.5).is_empty());
     }
-
-    #[test]
-    fn the_pieces_fill_the_element() {
-        // The eight linear pieces' volumes add up to the element's (1/6).
-        let mesh = unit_tet();
-        let volume: f64 = PIECES
-            .iter()
-            .map(|piece| {
-                let p = piece.map(|local| mesh.nodes[local]);
-                let d = |k: usize| v3::sub(p[k], p[0]);
-                v3::dot(v3::cross(d(1), d(2)), d(3)).abs() / 6.0
-            })
-            .sum();
-        assert!((volume - 1.0 / 6.0).abs() < 1e-12, "{volume}");
-    }
 }

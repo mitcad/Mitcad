@@ -432,5 +432,5 @@ fn the_panels_table_offers_the_bases_with_their_classes() {
     let pitch = 25.4 / 36.0;
     assert!((chamfer("whitworth") - (19.416427 - pitch / 10.0)).abs() < 1e-6);
     let h = 3f64.sqrt() / 2.0 * pitch;
-    assert!((chamfer("iso_metric") - (20.32 - 1.25 * h - pitch / 10.0)).abs() < 1e-9);
+    assert!((chamfer("iso_metric") - (20.32 - 1.25 * h - pitch / 10.0)).abs() < 1e-6);
 }

@@ -21,11 +21,11 @@ use mitcad_model::LinkResolver;
 
 const NO_MATCH: &str = "the library's index does not match its designs";
 
-fn library_command(cache: &LibraryCache, git: Option<&GitCli>, command: Value) -> Value {
+pub(super) fn library_command(cache: &LibraryCache, git: Option<&GitCli>, command: Value) -> Value {
     serde_json::from_str(&api::command(&command.to_string(), cache, git, None).unwrap()).unwrap()
 }
 
-fn design(commands: &[Value]) -> String {
+pub(super) fn design(commands: &[Value]) -> String {
     let mut doc = Document::new(MockKernel::default());
     for command in commands {
         doc.command(&command.to_string())
@@ -36,7 +36,7 @@ fn design(commands: &[Value]) -> String {
 
 /// A block of the parameters `d` and `L` in the rows M4x10 and M4x16, whose
 /// part numbers end with `mark`; L is published.
-fn pin(mark: &str) -> String {
+pub(super) fn pin(mark: &str) -> String {
     design(&[
         json!({"cmd": "add_parameter", "name": "d", "expression": "4 mm"}),
         json!({"cmd": "add_parameter", "name": "L", "expression": "10 mm"}),
@@ -57,7 +57,7 @@ fn pin(mark: &str) -> String {
 }
 
 /// Two blocks, the bodies Shell and Lid, and the mount frame foot.
-fn case() -> String {
+pub(super) fn case() -> String {
     let mut commands = Vec::new();
     for (sketch, depth) in [("F1", 20), ("F3", 5)] {
         commands.push(json!({"cmd": "sketch.create"}));
@@ -79,7 +79,7 @@ fn case() -> String {
 
 /// A rod cut to length (a Build part) without a length option of its own,
 /// threaded: the only one of the designs with a thread (mitcad#6716).
-fn rod() -> String {
+pub(super) fn rod() -> String {
     design(&[
         json!({"cmd": "add_parameter", "name": "D", "expression": "8 mm"}),
         json!({"cmd": "add_parameter", "name": "L", "expression": "1980 mm"}),
@@ -118,7 +118,7 @@ fn write_library(dir: &Path) {
 }
 
 /// The library recorded as version `tag` and fetched.
-fn publish(cache: &LibraryCache, cli: &GitCli, dir: &Path, tag: &str) {
+pub(super) fn publish(cache: &LibraryCache, cli: &GitCli, dir: &Path, tag: &str) {
     if !dir.join(".git").exists() {
         git(dir, &["init", "-q"]).unwrap();
     }

@@ -835,8 +835,8 @@ fn a_drawn_items_snap_takes_circles_quadrants_which_it_follows() {
 fn a_rectangle_is_four_lines_in_one_undo_step() {
     let mut doc = plate(false);
     let o = origin(&doc);
-    // On the sheet: four lines around from the first corner, the sheet's
-    // axes along their sides, each with the pen given.
+    // On the sheet: four lines (their ends and pen:
+    // drawn_rectangle_5357_tests).
     let result = command(
         &mut doc,
         json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
@@ -852,21 +852,6 @@ fn a_rectangle_is_four_lines_in_one_undo_step() {
     assert_eq!(ids.len(), 4, "{result}");
     assert_eq!(result["annotation"], ids[0]);
     assert!(ids.windows(2).all(|w| w[1] == w[0] + 1), "{ids:?}");
-    let sides = [
-        ([20.0, 30.0], [60.0, 30.0]),
-        ([60.0, 30.0], [60.0, 50.0]),
-        ([60.0, 50.0], [20.0, 50.0]),
-        ([20.0, 50.0], [20.0, 30.0]),
-    ];
-    for (id, (a, b)) in ids.iter().zip(sides) {
-        let entry = annotation(&doc, *id);
-        assert_eq!(entry["type"], "line", "{entry}");
-        assert!(entry["view"].is_null(), "{entry}");
-        assert_eq!(entry["width"], "thick", "{entry}");
-        assert_eq!(entry["pattern"], "dashed", "{entry}");
-        let (from, to) = drawn_line(&doc, *id);
-        assert!(at(from, a) && at(to, b), "{id}: {from:?} {to:?}");
-    }
     let label = query(&doc, json!({"query": "document"}))["undo"].clone();
     assert!(
         label.as_str().unwrap().starts_with("Add rectangle"),

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! The user's fixture library (FX2, docs/cam.md "The fixture library"): a
+//! The fixture library (FX2, docs/cam.md "The fixture library"), the
+//! user's and the project's (mitcad#7226): a
 //! fixture is a design file of its own in the CAM library's folder
 //! `cam/fixtures`, named as its file. Save as Fixture… writes bodies of a
 //! design there as they are, without their features; any design put in the
@@ -19,12 +20,14 @@
 use crate::ops::*;
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use serde_json::{Value, json};
 
 use super::super::{Document, InsertOptions, ModelError, invalid};
 use super::SetupFrame;
-use crate::cam::library::{self, CamLibrary, FixtureFile};
+use crate::cam::library::{self, CamLibrary, FixtureFile, HolderFile};
+use crate::cam::places;
 use crate::cam::{CamBody, CamSetup, CamSetupInput, SetupRef};
 use crate::exchange::{BodyKind, ImportBody, MeshTolerance};
 use crate::features::OccurrencePath;
@@ -57,25 +60,34 @@ fn seat(sf: &SetupFrame) -> Transform {
 
 /// Commands and queries of this file, on a document.
 pub trait CamFixtureLibraryCommands<K: Kernel> {
-    /// Saves bodies as a fixture of the user's library
+    /// Saves bodies as a fixture of a library
     /// (`cam_fixture_save`): `bodies`, and every visible body under
     /// the occurrences `components`. A fixture of that name is replaced
-    /// only with `replace`. The design is unchanged.
+    /// only with `replace`, and not when its file changed since the
+    /// revision `expected` was read. The design is unchanged.
     fn save_cam_fixture(
         &self,
         bodies: &[CamBody],
         components: &[Vec<OccurrenceUid>],
         name: &str,
-        replace: bool,
+        to: LibrarySaveTo<'_>,
     ) -> Result<Value, ModelError>;
 
-    /// The `cam_fixture_library` query: the user's fixtures by name, and
+    /// The `cam_fixture_library` query: the fixtures by name, of the
+    /// project's library and then the user's (`library`: that one's
+    /// alone), `shadowed` those whose name the project has too; and
     /// with `name` that one's size and bodies with their meshes, in its
     /// own coordinates.
-    fn cam_fixture_library_json(&self, name: Option<&str>) -> Result<Value, ModelError>;
+    fn cam_fixture_library_json(
+        &self,
+        name: Option<&str>,
+        library: Option<CamLibrary>,
+        project: Option<&Path>,
+    ) -> Result<Value, ModelError>;
 
-    /// Puts a fixture of the user's library into the design
-    /// (`cam_fixture_insert`): a copy, a component of its own. With
+    /// Puts a fixture of a library into the design
+    /// (`cam_fixture_insert`): a copy, a component of its own; without
+    /// `library` the project's of the name, else the user's. With
     /// `setup` it sits at that setup's stock (the module's documentation)
     /// and is added to the setup's fixtures; without, at the design's
     /// origin. One undo step.
@@ -83,6 +95,8 @@ pub trait CamFixtureLibraryCommands<K: Kernel> {
         &mut self,
         name: &str,
         setup: Option<&SetupRef>,
+        library: Option<CamLibrary>,
+        project: Option<&Path>,
     ) -> Result<Value, ModelError>;
 }
 
@@ -92,7 +106,7 @@ impl<K: Kernel> CamFixtureLibraryCommands<K> for Document<K> {
         bodies: &[CamBody],
         components: &[Vec<OccurrenceUid>],
         name: &str,
-        replace: bool,
+        to: LibrarySaveTo<'_>,
     ) -> Result<Value, ModelError> {
         let name = library::fixture_name(name).map_err(invalid)?;
         let mut all = bodies.to_vec();
@@ -139,12 +153,21 @@ impl<K: Kernel> CamFixtureLibraryCommands<K> for Document<K> {
                 face_colors: Vec::new(),
             });
         }
-        let folder = library::library_folder(CamLibrary::User, None).map_err(invalid)?;
+        let project = self.cam_project(to.project);
+        let folder = library::library_folder(to.library, project.as_deref()).map_err(invalid)?;
         let same = library::find_fixture(&folder, &name);
-        if same.is_some() && !replace {
-            return Err(invalid(format!(
-                "Your library has a fixture named {name}: replace it, or give this one another name."
-            )));
+        if let Some(same) = &same {
+            if !to.replace {
+                return Err(invalid(match to.library {
+                    CamLibrary::User => format!(
+                        "Your library has a fixture named {name}: replace it, or give this one another name."
+                    ),
+                    CamLibrary::Project => format!(
+                        "The project's library has a fixture named {name}: replace it, or give this one another name."
+                    ),
+                }));
+            }
+            places::check_revision(&name, to.expected, &same.path).map_err(invalid)?;
         }
         let path = match &same {
             Some(f) => f.path.clone(),
@@ -154,29 +177,48 @@ impl<K: Kernel> CamFixtureLibraryCommands<K> for Document<K> {
         library::write_fixture(&path, &crate::file::single_file(&design)).map_err(invalid)?;
         Ok(json!({
             "name": same.as_ref().map_or(&name, |f| &f.name),
+            "library": to.library.id(),
             "path": path.display().to_string(),
+            "revision": places::revision(&path),
             "bodies": shapes.len(),
             "replaced": same.is_some(),
         }))
     }
 
-    fn cam_fixture_library_json(&self, name: Option<&str>) -> Result<Value, ModelError> {
-        let folder = library::library_folder(CamLibrary::User, None).ok();
-        let fixtures = folder
-            .as_deref()
-            .map(library::read_fixtures)
-            .unwrap_or_default();
+    fn cam_fixture_library_json(
+        &self,
+        name: Option<&str>,
+        library: Option<CamLibrary>,
+        project: Option<&Path>,
+    ) -> Result<Value, ModelError> {
+        let project = self.cam_project(project);
+        let project = project.as_deref();
+        let shown = library.unwrap_or(CamLibrary::User);
+        let folder = library::library_folder(shown, project).ok();
+        let mut fixtures: Vec<Value> = Vec::new();
+        let mut keys: Vec<String> = Vec::new();
+        // (Without a user library there is none to list, no refusal.)
+        for (place, folder) in places::places_named(library, project).unwrap_or_default() {
+            for f in library::read_fixtures(&folder) {
+                let key = HolderFile::key(&f.name);
+                fixtures.push(json!({
+                    "name": f.name,
+                    "library": place.id(),
+                    "path": f.path.display().to_string(),
+                    "revision": places::revision(&f.path),
+                    "shadowed": keys.contains(&key),
+                }));
+                keys.push(key);
+            }
+        }
         let mut out = json!({
             "folder": folder.map(|f| f.join(library::FIXTURES_DIR).display().to_string()),
-            "fixtures": fixtures
-                .iter()
-                .map(|f| json!({"name": f.name, "path": f.path.display().to_string()}))
-                .collect::<Vec<_>>(),
+            "fixtures": fixtures,
         });
         let Some(name) = name else {
             return Ok(out);
         };
-        let fixture = self.cam_library_fixture(name)?;
+        let (place, fixture) = self.cam_library_fixture(name, library, project)?;
         let text = library::fixture_text(&fixture).map_err(invalid)?;
         let (source, _) = crate::file::load_state_at(&text, &fixture.path)
             .map_err(|e| invalid(format!("The fixture {} cannot be read: {e}", fixture.name)))?;
@@ -210,6 +252,7 @@ impl<K: Kernel> CamFixtureLibraryCommands<K> for Document<K> {
         }
         out["fixture"] = json!({
             "name": fixture.name,
+            "library": place.id(),
             "min": lo,
             "max": hi,
             "bodies": shown,
@@ -221,8 +264,11 @@ impl<K: Kernel> CamFixtureLibraryCommands<K> for Document<K> {
         &mut self,
         name: &str,
         setup: Option<&SetupRef>,
+        library: Option<CamLibrary>,
+        project: Option<&Path>,
     ) -> Result<Value, ModelError> {
-        let fixture = self.cam_library_fixture(name)?;
+        let project = self.cam_project(project);
+        let (_, fixture) = self.cam_library_fixture(name, library, project.as_deref())?;
         let text = library::fixture_text(&fixture).map_err(invalid)?;
         let (source, _) = crate::file::load_state_at(&text, &fixture.path)
             .map_err(|e| invalid(format!("The fixture {} cannot be read: {e}", fixture.name)))?;
@@ -353,8 +399,14 @@ pub(crate) trait CamFixtureLibraryOps<K: Kernel> {
     /// to be saved (the module's documentation).
     fn cam_fixture_origin(&self, bodies: &[(BodyUid, Vec<OccurrenceUid>)]) -> Transform;
 
-    /// The user's fixture of a name.
-    fn cam_library_fixture(&self, name: &str) -> Result<FixtureFile, ModelError>;
+    /// The fixture of a name in `library`, else the project's, else the
+    /// user's, with the library it is in.
+    fn cam_library_fixture(
+        &self,
+        name: &str,
+        library: Option<CamLibrary>,
+        project: Option<&Path>,
+    ) -> Result<(CamLibrary, FixtureFile), ModelError>;
 }
 
 impl<K: Kernel> CamFixtureLibraryOps<K> for Document<K> {
@@ -370,6 +422,8 @@ impl<K: Kernel> CamFixtureLibraryOps<K> for Document<K> {
         self.instances()
             .into_iter()
             .filter(|i| i.visible && i.path.starts_with(path))
+            // A wing that is only a reference holds nothing (mitcad#7196).
+            .filter(|i| !self.is_reference_body(i.body))
             .filter(|i| {
                 self.body_shape(i.body).is_some_and(|shape| {
                     matches!(
@@ -405,13 +459,26 @@ impl<K: Kernel> CamFixtureLibraryOps<K> for Document<K> {
         }
     }
 
-    fn cam_library_fixture(&self, name: &str) -> Result<FixtureFile, ModelError> {
-        let folder = library::library_folder(CamLibrary::User, None).map_err(invalid)?;
-        library::find_fixture(&folder, name).ok_or_else(|| {
-            invalid(format!(
-                "Your library has no fixture named {}.",
-                name.trim()
-            ))
-        })
+    fn cam_library_fixture(
+        &self,
+        name: &str,
+        library: Option<CamLibrary>,
+        project: Option<&Path>,
+    ) -> Result<(CamLibrary, FixtureFile), ModelError> {
+        let looked_in = places::places_named(library, project).map_err(invalid)?;
+        looked_in
+            .into_iter()
+            .find_map(|(place, folder)| {
+                library::find_fixture(&folder, name).map(|fixture| (place, fixture))
+            })
+            .ok_or_else(|| {
+                invalid(match library {
+                    Some(CamLibrary::Project) => format!(
+                        "The project's library has no fixture named {}.",
+                        name.trim()
+                    ),
+                    _ => format!("Your library has no fixture named {}.", name.trim()),
+                })
+            })
     }
 }

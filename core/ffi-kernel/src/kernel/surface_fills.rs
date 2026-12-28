@@ -34,7 +34,9 @@ pub mod ffi {
     /// curves of the shared list from `first`, on the plane `plane`:
     /// origin, normal), 1 a chain of edges, 2 the point `point`. Sketch
     /// curves of a network may meet the face `face` of `bodies[face_body]`
-    /// (mitcad#4571; `face` empty for none).
+    /// (mitcad#4571; `face` empty for none). With `normal_to` the surface
+    /// leaves `normal_plane` (origin, normal), in which the sketch curves
+    /// lie, at right angles (mitcad#6981).
     struct BoundaryData {
         kind: u8,
         first: usize,
@@ -45,6 +47,8 @@ pub mod ffi {
         continuity: u8,
         face_body: usize,
         face: String,
+        normal_to: bool,
+        normal_plane: [f64; 6],
     }
 
     unsafe extern "C++" {
@@ -117,6 +121,7 @@ pub(crate) fn boundary_data<'a, S>(
                 normal,
                 continuity: c,
                 face,
+                normal_to,
             } => {
                 let first = pieces.len();
                 pieces.extend(chain.iter().map(crate::kernel::sweeps::curve));
@@ -128,7 +133,14 @@ pub(crate) fn boundary_data<'a, S>(
                     }
                     None => (0, String::new()),
                 };
+                // The plane the surface leaves at right angles (mitcad#6981).
+                let normal_plane = normal_to.map_or([0.0; 6], |plane| {
+                    let ([x, y, z], [a, b, c]) = (plane.origin, plane.normal);
+                    [x, y, z, a, b, c]
+                });
                 ffi::BoundaryData {
+                    normal_to: normal_to.is_some(),
+                    normal_plane,
                     face_body,
                     face,
                     kind: 0,
@@ -157,6 +169,8 @@ pub(crate) fn boundary_data<'a, S>(
                     continuity: continuity(*c),
                     face_body: 0,
                     face: String::new(),
+                    normal_to: false,
+                    normal_plane: [0.0; 6],
                 }
             }
             BoundaryCurve::Point(point) => ffi::BoundaryData {
@@ -169,6 +183,8 @@ pub(crate) fn boundary_data<'a, S>(
                 continuity: 0,
                 face_body: 0,
                 face: String::new(),
+                normal_to: false,
+                normal_plane: [0.0; 6],
             },
         })
         .collect()

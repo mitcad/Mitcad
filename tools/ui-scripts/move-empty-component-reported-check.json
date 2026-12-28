@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The reported design saved by tools/ui-scripts/move-empty-component-reported.mitcad-ui (mitcad#7371), reopened: one Move (F3) of ChildComponent:1 (O2) in ParentComponent (C1), the parent's disc where it was. The child activated and sketched on its XY plane: a 10 mm square extruded 2 mm stands on the moved origin, 5 mm up."},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"query": {"query": "feature", "uid": "F3"},
+    "result": {"component": "C1", "def": {"type": "move_occurrence", "occurrences": ["O2"]}}}},
+  {"expect": {"occurrence": "ParentComponent:1", "body": "F2.b0", "center": [0, 0, 2.5], "tolerance": 1e-6}},
+  {"cmd": "activate_component", "component": "ChildComponent"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F4", "corner": [0, 0], "width": 10, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F4", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 2}, "operation": "new_body"}},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"occurrence": "ParentComponent:1/ChildComponent:1", "body": "F5.b0", "center": [5, 5, 6], "tolerance": 1e-6}}
+]

@@ -7,7 +7,8 @@
 # check-all sources: geometry/src/face_extrude.cpp geometry/src/sweep.cpp core/cpp/bridge/face_extrude.cpp
 # check-all sources: core/ffi-kernel/src/kernel/face_extrude.rs
 # Profile offsets of a solid Extrude and Revolve (mitcad#3211, GitHub
-# mitcad/Mitcad#975) through the real UI, on designs mitcad-cli makes.
+# mitcad/Mitcad#975) through the real UI, on designs mitcad-cli makes: the
+# plate and the ring's square in one, the faces' bodies in another.
 #   - Extrude of a planar body face (mitcad#3903), in the Docked and the
 #     Floating layout: a 40 x 30 x 20 block's top, -5 mm (Cut chosen by
 #     itself), Profile Offset 3 mm Inward: a recess 34 x 24 with a rim of
@@ -23,11 +24,12 @@
 #     opened again builds the same body, and its Extrude opens with the
 #     offset and its direction: edited to 3 mm, the volume goes from the
 #     saved one to 54 x 34 with a hole of 26 mm.
-#   - Revolve of a 20 x 20 square 20 mm from the Y axis with a hole of 8 mm
-#     diameter, a full turn: outward 1 mm, a 22 x 22 square with a hole of
-#     6 mm; inward, 18 x 18 with a hole of 10 mm (Pappus: the centre 30 mm
-#     from the axis); 25 mm outward carries the square across the axis,
-#     which the panel says in words.
+#   - In the design opened again, Revolve of the other sketch, a 20 x 20
+#     square 20 mm from the Y axis with a hole of 8 mm diameter, apart from
+#     the plate along the axis, a full turn: outward 1 mm, a 22 x 22 square
+#     with a hole of 6 mm; inward, 18 x 18 with a hole of 10 mm (Pappus:
+#     the centre 30 mm from the axis); 25 mm outward carries the square
+#     across the axis, which the panel says in words.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-profile-offset-test.sh
@@ -40,7 +42,6 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-profile-offset.XXXXXX")
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 PLATE=$WORK/plate.mitcad
-RING=$WORK/ring.mitcad
 
 # expect_file file expression expected description: a Python expression on
 # a saved design file (doc).
@@ -63,22 +64,19 @@ ring_volume() {
   awk -v s="$1" -v d="$2" 'BEGIN { pi = 3.14159265358979; printf "%.6f", (s * s - pi * d * d / 4) * 2 * pi * 30 }'
 }
 
+# The ring's square (Sketch1, F1) and the plate (Sketch2, F2, the newest:
+# Extrude takes it first).
 cat > "$WORK/plate.json" << 'EOF'
 [
   {"cmd": "sketch.create"},
-  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 60, "height": 40},
-  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [30, 20], "diameter": 20}
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [20, 100], "width": 20, "height": 20},
+  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [30, 110], "diameter": 8},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [0, 0], "width": 60, "height": 40},
+  {"cmd": "sketch.add_circle", "sketch": "F2", "center": [30, 20], "diameter": 20}
 ]
 EOF
 "$CLI" run "$WORK/plate.json" --save "$PLATE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli plate"; }
-cat > "$WORK/ring.json" << 'EOF'
-[
-  {"cmd": "sketch.create"},
-  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [20, 0], "width": 20, "height": 20},
-  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [30, 10], "diameter": 8}
-]
-EOF
-"$CLI" run "$WORK/ring.json" --save "$RING" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli ring"; }
 
 ui_start_display
 ui_start_app --open "$PLATE"
@@ -99,21 +97,21 @@ ui_focus_main
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added extrude (New Body), distance 10, profiles offset 2 mm outward" "the grown plate added"
-ui_expect_volume "New body [^(]* (F2.b0): volume \([0-9.]*\) mm3" "$(plate_volume 64 44 16)" \
+ui_expect_volume "New body [^(]* (F3.b0): volume \([0-9.]*\) mm3" "$(plate_volume 64 44 16)" \
   "the plate 2 mm larger, its hole 2 mm smaller"
 
 echo "--- Edited to Inward"
 ui_mark
 ui_step "edit Extrude1 (double-click)"     ui_double_click_logged "Timeline Extrude1"
-ui_expect_new "Editing F2 with Extrude" "editing it"
+ui_expect_new "Editing F3 with Extrude" "editing it"
 ui_step "Inward (one down from Outward)"   ui_choose "Panel Extrude input profile_offset_side" 1
 ui_expect_new "Extrude: Offset Direction = Inward" "Inward chosen"
 ui_expect_new "Preview Extrude: ok" "the edit previewed"
 ui_focus_main
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Edited F2" "edited"
-ui_expect_volume "Body [^(]* (F2.b0): volume [0-9.]* -> \([0-9.]*\) mm3" "$(plate_volume 56 36 24)" \
+ui_expect_new "Edited F3" "edited"
+ui_expect_volume "Body [^(]* (F3.b0): volume [0-9.]* -> \([0-9.]*\) mm3" "$(plate_volume 56 36 24)" \
   "the plate 2 mm smaller, its hole 2 mm larger"
 ui_save_if_changed "$PLATE"
 ui_stop_app
@@ -123,28 +121,26 @@ expect_file "$PLATE" "[f['profile_offset'].get('inward') for f in doc['features'
 echo "--- Opened again"
 ui_start_app --open "$PLATE"
 ui_step "fit (F6)"                         ui_key F6
-ui_expect_log "Bodies shown: F2.b0" "the plate shown"
+ui_expect_log "Bodies shown: F3.b0" "the plate shown"
 ui_mark
 ui_step "edit Extrude1 (double-click)"     ui_double_click_logged "Timeline Extrude1"
-ui_expect_new "Editing F2 with Extrude" "editing it"
+ui_expect_new "Editing F3 with Extrude" "editing it"
 ui_step "profile offset 3"                 ui_type_in "Panel Extrude input profile_offset" "3"
 ui_expect_new "Preview Extrude: ok" "the edit previewed"
 ui_focus_main
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Edited F2" "edited"
+ui_expect_new "Edited F3" "edited"
 # From the saved inward 2 mm, still inward.
-ui_expect_volume "Body [^(]* (F2.b0): volume $(plate_volume 56 36 24 | cut -c1-8)[0-9]* -> \([0-9.]*\) mm3" \
+ui_expect_volume "Body [^(]* (F3.b0): volume $(plate_volume 56 36 24 | cut -c1-8)[0-9]* -> \([0-9.]*\) mm3" \
   "$(plate_volume 54 34 26)" "reopened inward, now 3 mm"
-ui_stop_app
 
-echo "--- Revolve about the Y axis"
-ui_start_app --open "$RING"
-ui_step "fit (F6)"                         ui_key F6
+echo "--- Revolve about the Y axis, the ring's sketch"
 ui_mark
 ui_step "revolve (search)"                 ui_command "Revolve"
 ui_expect_new "Command Revolve started" "Revolve started"
 ui_expect_new "Revolve Profiles: 1 profile" "the square less its hole is the profile"
+ui_expect_new " of F1]" "of the unused sketch, not the plate's"
 ui_step "the axis input"                   ui_click_logged "Panel Revolve input axis"
 ui_pick_origin_row Y
 ui_expect_new "Revolve Axis: 1 axis [axis y]" "Y axis picked"
@@ -155,11 +151,11 @@ ui_focus_main
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added revolve (New Body), full turn, profiles offset 1 mm outward" "the ring added"
-ui_expect_volume "New body [^(]* (F2.b0): volume \([0-9.]*\) mm3" "$(ring_volume 22 6)" "the square 1 mm larger"
+ui_expect_volume "New body [^(]* (F4.b0): volume \([0-9.]*\) mm3" "$(ring_volume 22 6)" "the square 1 mm larger"
 
 ui_mark
 ui_step "edit Revolve1 (double-click)"     ui_double_click_logged "Timeline Revolve1"
-ui_expect_new "Editing F2 with Revolve" "editing it"
+ui_expect_new "Editing F4 with Revolve" "editing it"
 ui_step "Inward (one down from Outward)"   ui_choose "Panel Revolve input profile_offset_side" 1
 ui_expect_new "Revolve: Offset Direction = Inward" "Inward chosen"
 ui_expect_new "Preview Revolve: ok" "the edit previewed"
@@ -174,8 +170,8 @@ ui_expect_new "Preview Revolve: ok" "previewed again"
 ui_focus_main
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Edited F2" "edited"
-ui_expect_volume "Body [^(]* (F2.b0): volume [0-9.]* -> \([0-9.]*\) mm3" "$(ring_volume 18 10)" \
+ui_expect_new "Edited F4" "edited"
+ui_expect_volume "Body [^(]* (F4.b0): volume [0-9.]* -> \([0-9.]*\) mm3" "$(ring_volume 18 10)" \
   "the square 1 mm smaller, its hole 1 mm larger"
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
@@ -297,6 +293,8 @@ face_offsets() {
     "[True, True]" "the file holds the faces' offsets, both inward"
 }
 
-face_offsets Docked --chrome=docked
+if ui_layout_part docked; then
+  face_offsets Docked --chrome=docked
+fi
 face_offsets Floating --chrome=floating
 ui_finish "UI profile offset"

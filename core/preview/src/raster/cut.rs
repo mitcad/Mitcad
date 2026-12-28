@@ -80,7 +80,10 @@ pub(super) fn hatched(x: usize, y: usize, s: usize) -> bool {
 
 /// The part of a triangle (corners in the camera's frame) on the kept
 /// side, as a fan of triangles.
-pub(super) fn clip_triangle(clip: &Clip, corners: [Corner; 3]) -> Vec<[Corner; 3]> {
+pub(super) fn clip_triangle<const N: usize>(
+    clip: &Clip,
+    corners: [Corner<N>; 3],
+) -> Vec<[Corner<N>; 3]> {
     let distances = corners.map(|c| clip.distance(c.c));
     if distances.iter().all(|d| *d <= 0.0) {
         return vec![corners];
@@ -88,7 +91,7 @@ pub(super) fn clip_triangle(clip: &Clip, corners: [Corner; 3]) -> Vec<[Corner; 3
     if distances.iter().all(|d| *d > 0.0) {
         return Vec::new();
     }
-    let mut kept: Vec<Corner> = Vec::with_capacity(4);
+    let mut kept: Vec<Corner<N>> = Vec::with_capacity(4);
     for k in 0..3 {
         let (p, q) = (corners[k], corners[(k + 1) % 3]);
         let (dp, dq) = (distances[k], distances[(k + 1) % 3]);

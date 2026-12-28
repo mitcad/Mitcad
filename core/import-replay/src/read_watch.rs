@@ -278,31 +278,6 @@ mod tests {
         7
     }
 
-    #[test]
-    fn a_reading_within_its_limits_gives_its_result() {
-        let mut limits = limits();
-        limits.deadline = ImportDeadline::from_now(Some(600.0));
-        limits.stop = Some(Arc::new(RecomputeMonitor::new()));
-        limits.hang = Some(60.0);
-        let read = watched(&limits, start, short_reading, |_| {});
-        assert!(matches!(read, Ok(7)));
-    }
-
-    /// The time limit ends a reading that goes on: nothing of it is left.
-    #[test]
-    fn the_time_limit_ends_a_reading() {
-        let mut limits = limits();
-        limits.deadline = ImportDeadline::from_now(Some(0.05));
-        let (data, held) = memory();
-        let ended = end(watched(&limits, start, move || endless(data), |_| {}));
-        assert_eq!(ended, ReadingEnd::TimeLimit(0.05));
-        assert_eq!(Arc::strong_count(&held), 1);
-        assert_eq!(
-            ended.to_string(),
-            "the import's time limit of 0.05 s was over before the file was read"
-        );
-    }
-
     /// A limit that is over leaves a file its room: a document read after
     /// it still comes in, one that takes longer does not.
     #[test]

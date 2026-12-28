@@ -86,8 +86,6 @@ synthetic bodies and the reporter's (mitcad#2383's comments):
   wall 2 mm behind each notch, five notches adding five times the wall one
   adds within 1e-5 (lab: 49807.6 mm3 without notches, 50456.9 with one,
   53054.3 with five).
-- `geometry.shell_notched_cone`: the same bodies through MitCad's shell,
-  without notes and with the inside of every face's wall.
 - `cli.shell_sharp_reported`: the reported design's Shell, Inside 2 mm,
   Sharp, Tangent Chain on: one solid, the step's top 2 mm from its inside,
   every notch's round end with the inside of its wall (lab: 55678.2 mm3,

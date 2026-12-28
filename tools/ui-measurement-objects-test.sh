@@ -7,15 +7,12 @@
 # the real UI, in the Docked layout, on two cylinders of radius 5, 20 high
 # (Body1 about Z through the origin, Body2 through (30, 40)) and a block
 # (Body3):
-#   - The Measure panel measures the two round faces (the axes 50 apart)
-#     without keeping anything: no Keep as Dimension or Annotate there any
-#     more (mitcad#1049); Close (mitcad#1010).
 #   - Dimension on the Make tab: the two round faces kept as AxisDistance1,
 #     drawn in its plane in Auto (mitcad#894); the Annotate group's
 #     Annotations… opening the window.
 #   - Body1's top rim shown again from its Measure history row's menu
-#     (Show, Copy: no Keep as Dimension) and kept with Dimension as
-#     Diameter1 (Ø10), in Auto too.
+#     (Show, Copy: no Keep as Dimension), Measure keeping no annotation
+#     (mitcad#1049), and kept with Dimension as Diameter1 (Ø10), in Auto too.
 #   - The browser's Annotations folder lists them in one row.
 #   - View > Export Snapshot at 4 x the view with a transparent background:
 #     a PNG of four times the view's width with an alpha channel, the shown
@@ -54,18 +51,6 @@ EOF
 "$CLI" run "$WORK/axes.json" --save "$WORK/axes.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
-# wait_enabled "place": until the last "<place> at x,y" line is not
-# " (disabled)": the button's place logged once it is enabled.
-wait_enabled() {
-  local last
-  for _ in $(seq 1 30); do
-    last=$(grep -F "$1 at " "$UI_LOG" | tail -1)
-    [ -n "$last" ] && [[ $last != *"(disabled)" ]] && return 0
-    sleep 0.2
-  done
-  ui_fail "'$1' is not enabled: $last"
-}
-
 # png_header file: the PNG's width, height and colour type (6: RGBA).
 png_header() {
   od -An -tu1 -j16 -N10 "$1" |
@@ -76,34 +61,6 @@ ui_start_display
 ui_start_app --open "$WORK/axes.mitcad"
 ui_expect_log "Annotations: none" "no annotations yet"
 ui_step "fit (F6)"                         ui_key F6
-
-echo "--- Measure measures (mitcad#1049)"
-ui_mark
-ui_step "measure (I)"                      ui_key i
-ui_expect_new "Command Measure started" "measure started"
-ui_expect_new "Measure history at" "its history laid out"
-ui_step "pick Body1's round face"          ui_click_pick "face F2.b0/F2:side(c1)"
-ui_step "pick Body2's round face"          ui_click_pick "face F4.b0/F4:side(c1)"
-ui_expect_new "distance 40, angle 0 deg, axis distance 50, axis lines 2" "the axes 50 apart"
-tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qE "Measure (Keep as Dimension|Annotate)" &&
-  ui_fail "the Measure panel still keeps: $(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E "Measure (Keep|Annotate)" | tail -1)"
-echo "ok   no Keep as Dimension or Annotate in the Measure panel"
-# At the panel's default width (mitcad#1010): no control's text clipped,
-# every result row on one line.
-ui_sync
-width=$(grep -o "Panel Measure width [0-9]* of" "$UI_LOG" | tail -1 | sed 's/[^0-9]//g')
-[ -n "$width" ] && [ "$width" -le 300 ] || ui_fail "the panel is '$width' wide, not within the default 300"
-grep -F "Measure controls" "$UI_LOG" | tail -1 | grep -qF "Measure controls: none clipped" ||
-  ui_fail "a control's text is clipped at $width: $(grep -F "Measure controls" "$UI_LOG" | tail -1)"
-grep -F "Panel Measure inputs" "$UI_LOG" | tail -1 | grep -qF "Panel Measure inputs: none clipped" ||
-  ui_fail "a pick's label or the filter's text is clipped at $width: $(grep -F "Panel Measure inputs" "$UI_LOG" | tail -1)"
-grep -F "Panel Measure result: " "$UI_LOG" | tail -1 | grep -q "rows, one line each$" ||
-  ui_fail "a result row does not fit its line: $(grep -F "Panel Measure result: " "$UI_LOG" | tail -1)"
-echo "ok   no control clipped, every result row on one line at $width"
-ui_mark
-ui_step "Close"                            ui_click_logged "Panel Measure Close"
-ui_expect_new "Closed Measure" "measure closed"
-grep -q "Annotation kept: " <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "Measure kept an annotation"
 
 echo "--- Dimension on the Make tab"
 ui_mark
@@ -133,19 +90,20 @@ ui_mark
 ui_step "measure (I)"                      ui_key i
 ui_step "pick Body1's top rim"             ui_click_pick "edge F2.b0/E{F2:end(r{c1})|"
 ui_expect_new "Inspect Measure: length 31.416, radius 5, diameter 10" "the rim measured"
-ui_expect_new "Measure history row 2: Edge of Body1" "its row in the history"
+ui_expect_new "Measure history row 1: Edge of Body1" "its row in the history"
 ui_expect_new "Measure history at" "the history's header laid out"
 ui_step "unfold the history"               ui_click_logged "Measure history"
 ui_expect_new "Measure history opened" "unfolded"
-ui_expect_new "Measure history row 2 at" "its row laid out"
+ui_expect_new "Measure history row 1 at" "its row laid out"
 ui_mark
-ui_step "right-click the rim's row"        ui_click_logged "Measure history row 2" 3
+ui_step "right-click the rim's row"        ui_click_logged "Measure history row 1" 3
 ui_expect_new "Context menu: Show | Copy" "its menu: Show and Copy, no Keep as Dimension"
 ui_step "Show"                             ui_menu_choose "Show"
-ui_expect_new "Measure history showed row 2" "shown again"
+ui_expect_new "Measure history showed row 1" "shown again"
 ui_sync
 ui_step "close (Enter)"                    ui_key Return
 ui_expect_new "Closed Measure" "measure closed"
+ui_expect_none "Annotation kept: " "Measure kept no annotation"
 ui_mark
 ui_step "Dimension"                        ui_click_logged "Ribbon button make.dimension"
 ui_expect_new "Command Dimension started" "Dimension started"

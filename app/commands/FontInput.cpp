@@ -59,7 +59,7 @@ InputDef fontInput(const QString& command, const QString& logName, const QString
   input.choiceImageSize = 24;
   input.choiceShownLength = 12;
   input.buttonText = QObject::tr("File…");
-  input.buttonTooltip = QObject::tr("Chooses a font file (.ttf, .otf, .woff, .woff2); its outlines are kept in the "
+  input.buttonTooltip = QObject::tr("Chooses a .ttf, .otf, .woff or .woff2 font file; its outlines are kept in the "
                                     "design");
   input.onButton = [command, logName, id, host = std::move(host)](const CommandState& s, const CommandContext&) {
     DocumentHost* window = host();

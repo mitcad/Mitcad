@@ -56,7 +56,6 @@ button '^Export$' settingsTransferAccept
 focus-dialog '^Save Settings File$'
 key ctrl+a
 type '${MITCAD_TEST_WORK}/setup.mitcad-settings'
-sleep 300
 key Return
 wait-log '^Preferences: settings exported to .*setup[.]mitcad-settings: preferences, navigation, shortcuts, pins, layout, libraries, my_library [(][0-9]+ settings[)]$'
 expect-file '${MITCAD_TEST_WORK}/setup.mitcad-settings'
@@ -85,7 +84,6 @@ button '^Import Settings$' preferencesImportSettings
 focus-dialog '^Choose a Settings File$'
 key ctrl+a
 type '${MITCAD_TEST_WORK}/setup.mitcad-settings'
-sleep 300
 key Return
 wait-log '^Preferences import settings asked: .*setup[.]mitcad-settings: written by MitCad .* groups preferences [(][0-9]+[)], navigation [(][0-9]+[)], shortcuts [(][0-9]+[)], pins [(][0-9]+[)], layout [(][0-9]+[)], libraries [(][0-9]+[)]; skipped none$'
 focus-dialog '^Import Settings$'

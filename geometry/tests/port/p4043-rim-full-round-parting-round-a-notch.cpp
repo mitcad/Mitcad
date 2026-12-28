@@ -20,30 +20,19 @@
 // contact split where the inner one's corners end; past those points the
 // outer one's contact bounds what is left of the top.
 //
-// Two bodies: a stadium plate (straight runs of 20, half circles of 5, 1
-// thick; analytic blends, whose line on the inner one's cylinder is now taken
-// in that blend's own period) with the notch on a straight run, and the
-// spline plate of p3739 with the notch 3 and 20 mm from the outline's
-// closing point (the stress corpus' S8631 with the notch away from the
-// seam). Each result is one valid solid; near the notch it is the walls less
-// what each rounding alone takes (to 1e-5 in boxes 2 and 3 across about the
-// notch's axis above its floor, for the stadium also in the whole), and
-// along the rim, 1.5 and 10 mm from the notch, it is the un-notched hollow
-// rounded on both loops (to 1e-5 in boxes 0.8 across). That full round of
-// closed loops failed the same way before (the contacts one line all round
-// on one face, each loop of several SurfData there): the un-notched
-// stadium's is one valid solid too, the walls less each loop's take.
+// The body: a stadium plate (straight runs of 20, half circles of 5, 1 thick;
+// analytic blends, whose line on the inner one's cylinder is now taken in that
+// blend's own period) with the notch on a straight run. (The spline plate of
+// p3739, the stress corpus' S8631, is p4171's.) The result is one valid solid,
+// each rounding alone too; near the notch, in boxes 2 and 3 across about its
+// axis above its floor, and in the whole it is the walls less what each
+// rounding alone takes, to 1e-5. The full round of the un-notched stadium's
+// closed loops failed the same way before (the contacts one line all round on
+// one face, each loop of several SurfData there): it is one valid solid too,
+// the walls less each loop's take.
 //
-// The time (mitcad#4272): the spline plate's loops are each over 2 m long,
-// and a rounding of 0.1 along them takes far longer than any of the
-// stadium's. Its case rounds the rim on both loops three times (the
-// un-notched hollow and the two notch places) and each chain alone at both
-// places, each of a hollow of its own, so no rounding is built twice; nor
-// is any of the boxes' volumes. That is inherent to the case: it took 155
-// to 200 s of the ctest's former 300 s limit on loaded check machines, and
-// the ctest now has a limit of 600 s (geometry/CMakeLists.txt). Each step of
-// each test runs guarded and prints its time (a second or more) under the
-// test's name, so that a run's output shows where the time goes and
+// Each step of each test runs guarded and prints its time (a second or more)
+// under the test's name, so that a run's output shows where the time goes and
 // MITCAD_TEST_ONLY with a test's name runs all its steps.
 
 #include <algorithm>
@@ -58,30 +47,15 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
-#include <BRepBuilderAPI_MakeEdge.hxx>
-#include <BRepBuilderAPI_MakeFace.hxx>
-#include <BRepBuilderAPI_MakeWire.hxx>
-#include <BRepBuilderAPI_Transform.hxx>
-#include <BRepClass_FaceClassifier.hxx>
-#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
-#include <BRepOffsetAPI_MakeOffset.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
-#include <BRepPrimAPI_MakePrism.hxx>
 #include <Bnd_Box.hxx>
-#include <GCPnts_AbscissaPoint.hxx>
-#include <GeomAdaptor_Curve.hxx>
-#include <Geom_BSplineCurve.hxx>
-#include <NCollection_Array1.hxx>
 #include <NCollection_Map.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
-#include <TopoDS_Face.hxx>
 #include <gp.hxx>
 #include <gp_Ax2.hxx>
-#include <gp_Trsf.hxx>
-#include <gp_Vec.hxx>
 
 #include "port_test.hpp"
 
@@ -181,7 +155,11 @@ TopoDS_Shape rim_rounded(const char* test_name, const char* what, const TopoDS_S
   TopoDS_Shape out, in;
   timed_step(test_name, prefix + "the outer chain rounded alone", [&] { out = rounded(hollow, outer, 0.1); });
   timed_step(test_name, prefix + "the inner chain rounded alone", [&] { in = rounded(hollow, inner, 0.1); });
-  CHECK(!out.IsNull() && !in.IsNull());
+  // (The inner one alone is port patch 4180's fault: one solid, not valid.)
+  timed_step(test_name, prefix + "each chain rounded alone is valid", [&] {
+    one_valid_solid((prefix + "the outer chain rounded alone").c_str(), out);
+    one_valid_solid((prefix + "the inner chain rounded alone").c_str(), in);
+  });
   if (out.IsNull() || in.IsNull()) {
     return TopoDS_Shape();
   }
@@ -324,164 +302,7 @@ void test_stadium_rim_full_round_all_round() {
   });
 }
 
-// The spline plate of p3739 (its outline closing at (500, 0)).
-occ::handle<Geom_BSplineCurve> outline_curve() {
-  const double knots[] = {0, 0.06880783975396905, 0.2516492871986325, 0.43449073464329596, 0.503298574397265,
-                          0.59161088756643943, 0.75164928719863255, 0.91168768683082557, 1};
-  const double poles[][2] = {{500, 2.6175130485686526e-17},
-                             {497.57717286550189, 24.408742026855318},
-                             {271.28641300038203, 141.15679919328019},
-                             {-2.0187205634984714e-14, 52.830877387892812},
-                             {-271.28641300038191, 141.15679919328022},
-                             {-576.99031436478583, -16.562130973217403},
-                             {-236.44921176585279, -84.621695498091256},
-                             {-1.7661388911768267e-13, -126.35390207682782},
-                             {236.44921176585305, -84.621695498091242},
-                             {503.1096088675597, -31.327716109804115},
-                             {500, 2.6175130485686526e-17}};
-  const int                  nk = static_cast<int>(sizeof(knots) / sizeof(knots[0]));
-  const int                  np = static_cast<int>(sizeof(poles) / sizeof(poles[0]));
-  NCollection_Array1<double> k(1, nk);
-  NCollection_Array1<int>    m(1, nk);
-  for (int i = 1; i <= nk; ++i) {
-    k(i) = knots[i - 1];
-    m(i) = (i == 1 || i == nk) ? 4 : 1;
-  }
-  NCollection_Array1<gp_Pnt> p(1, np);
-  for (int i = 1; i <= np; ++i) {
-    p(i) = gp_Pnt(poles[i - 1][0], poles[i - 1][1], 0.0);
-  }
-  return new Geom_BSplineCurve(p, k, m, 3);
-}
-
-// The outline offset 0.2 inward, as a face at z = 0 (as p3443's).
-TopoDS_Face inner_outline(const TopoDS_Face& outline) {
-  for (const double d : {-0.2, 0.2}) {
-    BRepOffsetAPI_MakeOffset offset(outline, GeomAbs_Arc);
-    offset.Perform(d);
-    if (!offset.IsDone()) {
-      continue;
-    }
-    for (TopExp_Explorer w(offset.Shape(), TopAbs_WIRE); w.More(); w.Next()) {
-      TopExp_Explorer e(w.Current(), TopAbs_EDGE);
-      if (!e.More()) {
-        continue;
-      }
-      double                        f = 0.0, l = 0.0;
-      const occ::handle<Geom_Curve> c = BRep_Tool::Curve(TopoDS::Edge(e.Current()), f, l);
-      if (c.IsNull()) {
-        continue;
-      }
-      BRepClass_FaceClassifier inside(outline, c->Value(0.5 * (f + l)), 1e-7);
-      if (inside.State() == TopAbs_IN) {
-        return BRepBuilderAPI_MakeFace(TopoDS::Wire(w.Current()), true).Face();
-      }
-    }
-  }
-  return TopoDS_Face();
-}
-
-void test_spline_plate_rim_full_round_round_a_notch() {
-  const char* const                    test_name = __func__;
-  const occ::handle<Geom_BSplineCurve> curve     = outline_curve();
-  TopoDS_Shape                         plate, cavity, outline_top;
-  bool                                 made = false;
-  timed_step(test_name, "the plate and the cavity", [&] {
-    const TopoDS_Edge  edge    = BRepBuilderAPI_MakeEdge(curve).Edge();
-    const TopoDS_Face  outline = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(edge).Wire(), true).Face();
-    plate                      = BRepPrimAPI_MakePrism(outline, gp_Vec(0.0, 0.0, 1.0)).Shape();
-    const TopoDS_Face  inner   = inner_outline(outline);
-    CHECK(!inner.IsNull());
-    if (inner.IsNull()) {
-      return;
-    }
-    gp_Trsf up;
-    up.SetTranslation(gp_Vec(0.0, 0.0, 0.2));
-    cavity = BRepPrimAPI_MakePrism(BRepBuilderAPI_Transform(inner, up, true).Shape(), gp_Vec(0.0, 0.0, 0.8))
-               .Shape();
-    // (On the outline: the top's outline edge, translated to z = 1.)
-    gp_Trsf top;
-    top.SetTranslation(gp_Vec(0.0, 0.0, 1.0));
-    outline_top = BRepBuilderAPI_Transform(edge, top, true).Shape();
-    made        = true;
-  });
-  if (!made) {
-    return;
-  }
-  const auto on_outline = [&outline_top](const TopoDS_Edge& e) {
-    BRepExtrema_DistShapeShape dist(e, outline_top);
-    return dist.IsDone() && dist.Value() < 1e-6;
-  };
-  // The un-notched hollow rounded on both loops: the rim's full round.
-  TopoDS_Shape full;
-  bool         full_made = false;
-  timed_step(test_name, "the un-notched hollow's rim rounded on both loops", [&] {
-    const TopoDS_Shape       full_hollow = BRepAlgoAPI_Cut(plate, cavity).Shape();
-    std::vector<TopoDS_Edge> full_outer, full_inner;
-    rim_edges(full_hollow, 0.0, 0.0, on_outline, full_outer, full_inner);
-    std::vector<TopoDS_Edge> full_both = full_outer;
-    full_both.insert(full_both.end(), full_inner.begin(), full_inner.end());
-    full      = rounded(full_hollow, full_both, 0.1);
-    full_made = one_valid_solid("the un-notched hollow's rim rounded 0.1 on both loops", full);
-  });
-  if (!full_made) {
-    return;
-  }
-  // The outline's point at the length s along it from the closing point.
-  const GeomAdaptor_Curve adaptor(curve);
-  const auto              along = [&](double s) {
-    GCPnts_AbscissaPoint at(adaptor, s, curve->FirstParameter());
-    return curve->Value(at.Parameter());
-  };
-  for (const double place : {3.0, 20.0}) {
-    const gp_Pnt c = along(place);
-    char         what[96];
-    std::snprintf(what, sizeof(what), "the notch %g from the closing point", place);
-    const std::string        prefix = std::string(what) + ": ";
-    TopoDS_Shape             hollow;
-    std::vector<TopoDS_Edge> outer, inner_edges;
-    bool                     walls = false;
-    timed_step(test_name, prefix + "the walls", [&] {
-      const TopoDS_Shape notch =
-        BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(c.X(), c.Y(), 0.5), gp::DZ()), 0.24, 0.5).Shape();
-      const TopoDS_Shape walls_of_notch =
-        BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(c.X(), c.Y(), 0.3), gp::DZ()), 0.44, 0.7).Shape();
-      hollow = BRepAlgoAPI_Cut(BRepAlgoAPI_Cut(plate, notch).Shape(), BRepAlgoAPI_Cut(cavity, walls_of_notch).Shape())
-                 .Shape();
-      if (!one_valid_solid(what, hollow)) {
-        return;
-      }
-      rim_edges(hollow, c.X(), c.Y(), on_outline, outer, inner_edges);
-      std::printf("%s: %d outer and %d inner edges\n", what, static_cast<int>(outer.size()),
-                  static_cast<int>(inner_edges.size()));
-      CHECK(!outer.empty() && !inner_edges.empty());
-      walls = true;
-    });
-    if (!walls) {
-      continue;
-    }
-    const TopoDS_Shape result = rim_rounded(test_name, what, hollow, outer, inner_edges, c.X(), c.Y(), false);
-    if (result.IsNull()) {
-      continue;
-    }
-    timed_step(test_name, prefix + "the boxes along the rim", [&] {
-      for (const double s : {-10.0, -1.5, 1.5, 10.0}) {
-        if (place + s < 0.5) {
-          continue;
-        }
-        const gp_Pnt b  = along(place + s);
-        const double v  = volume_in_box(result, b.X(), b.Y(), 0.8);
-        const double vf = volume_in_box(full, b.X(), b.Y(), 0.8);
-        std::printf("%s, box 0.8 %+g along the rim: %.9f, the full round %.9f\n", what, s, v, vf);
-        CHECK(v > 0.0);
-        CHECK(std::abs(v - vf) < 1e-5);
-      }
-    });
-  }
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("4043", test_stadium_rim_full_round_round_a_notch);
 MITCAD_PORT_TEST("4043", test_stadium_rim_full_round_all_round);
-MITCAD_PORT_TEST("4043", test_spline_plate_rim_full_round_round_a_notch);

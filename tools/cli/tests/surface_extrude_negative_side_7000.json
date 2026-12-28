@@ -1,0 +1,22 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A two-sided surface extrusion of a sketch line with a negative distance (mitcad#7000). It failed with `the distances must not be negative`. Distance 10 and Distance 2 -4: one wall of 30 x 6 mm from 4 to 10 above the sketch."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [30, 0]},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F1", "curves": ["c1"]}, "extent": {"type": "two_sides", "signed": true, "side1": {"type": "distance", "distance": 10}, "side2": {"type": "distance", "distance": -4}}, "operation": "new_body"}},
+  {"expect": {"feature": "Extrude1", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "faces": 1, "edges": 4, "area": 180, "tolerance": 1e-6}},
+  {"expect": {"body": "F2.b0", "min": [0, 0, 4], "max": [30, 0, 10], "tolerance": 1e-3}},
+  {"expect": {"query": {"query": "faces", "body": "F2.b0"}, "some": {"names": ["F2:side(c1)"]}}},
+  {"comment": "The signs exchanged: the wall lies on side two's side, from 10 to 4 below the sketch."},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F1", "curves": ["c1"]}, "extent": {"type": "two_sides", "signed": true, "side1": {"type": "distance", "distance": -4}, "side2": {"type": "distance", "distance": 10}}, "operation": "new_body"}},
+  {"expect": {"body": "F3.b0", "faces": 1, "edges": 4, "area": 180, "tolerance": 1e-6}},
+  {"expect": {"body": "F3.b0", "min": [0, 0, -10], "max": [30, 0, -4], "tolerance": 1e-3}},
+  {"comment": "Two positive distances, as before: 10 up and 4 down."},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F1", "curves": ["c1"]}, "extent": {"type": "two_sides", "signed": true, "side1": {"type": "distance", "distance": 10}, "side2": {"type": "distance", "distance": 4}}, "operation": "new_body"}},
+  {"expect": {"body": "F4.b0", "faces": 1, "edges": 4, "area": 420, "tolerance": 1e-6}},
+  {"expect": {"body": "F4.b0", "min": [0, 0, -4], "max": [30, 0, 10], "tolerance": 1e-3}},
+  {"comment": "Ends that meet or cross leave nothing between them: refused in words."},
+  {"expect": {"command": {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F1", "curves": ["c1"]}, "extent": {"type": "two_sides", "signed": true, "side1": {"type": "distance", "distance": 4}, "side2": {"type": "distance", "distance": -4}}, "operation": "new_body"}}, "error_contains": "the two sides overlap"}},
+  {"expect": {"command": {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F1", "curves": ["c1"]}, "extent": {"type": "two_sides", "signed": true, "side1": {"type": "distance", "distance": 4}, "side2": {"type": "distance", "distance": -10}}, "operation": "new_body"}}, "error_contains": "the two sides overlap"}}
+]

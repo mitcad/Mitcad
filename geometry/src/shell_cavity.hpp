@@ -69,6 +69,16 @@ namespace mitcad::geometry::detail {
 //     body less the rest offset with its foot moved out past the rest's
 //     wall) and joined to it where what it adds keeps the wall from every
 //     kept face (mitcad#5269): the part is hollow, not left solid;
+//   - with sharp joins, before that, on an open shell of a body whose kept
+//     faces meet one another only along sharp convex edges (at most 24 faces):
+//     each kept face's surface moved in by the wall and the removed faces'
+//     where they are, every one extended past its face and intersected with
+//     every other; the cavity is what lies on the inside of them all, where
+//     it keeps the wall from every kept face (mitcad#7296). Its faces may
+//     meet along edges the body has not: a face that narrows towards one end
+//     (the blunt trailing edge of a wing section lofted into a sharp one)
+//     has an inside that ends before the wall does, and from there on the
+//     insides of the faces on both its sides meet each other;
 //   - the part under a face no further from a removed face than the wall
 //     (its offset lies past the removed face, outside the body);
 //   - when the offset fails on them, convex roundings tighter than the wall
@@ -117,7 +127,9 @@ namespace mitcad::geometry::detail {
 // body has not (a block whose vertical edges a ball takes away entirely).
 // Only where the body so built kept inside the balls is the body; the faces
 // of the shrunk balls are named as the inside of the wall of the body's
-// faces on them.
+// faces on them. Not for a ball whose face goes on smoothly into a face that
+// bends tighter (its edge rounded, mitcad#7287): extended over the ball's
+// face, that one runs inside the ball, so the body is none kept in it.
 //
 // A step whose hollowed body is not valid counts as that step failing: the
 // next one is tried (mitcad#4445). Where none builds a valid one, the first
@@ -458,7 +470,10 @@ std::string thinning_amounts(double thinnest, double shortfall);
 // of extrusion, notched at its removed top, came back valid with the top
 // rebuilt across the opening and no inside wall along the notch. The points:
 // a grid over each removed face, a quarter of the thickness inside the body.
-// Empty where no such point is found.
+// Empty where no such point is found. The message is kClosedOverOpening, with
+// the removed face painted (mitcad#6761).
+inline constexpr const char* kClosedOverOpening =
+    "shell failed; the wall comes out closed over the opening of a removed face instead of leaving it open";
 std::string closed_opening_error(const Shape& body, const std::set<int>& removed, double thickness,
                                  const TopoDS_Shape& wall);
 

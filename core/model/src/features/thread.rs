@@ -74,6 +74,7 @@ pub use fit::{FitSource, ThreadFitMiss};
 pub mod undercut;
 pub use undercut::{ThreadUndercut, UndercutForm};
 
+use super::hole::ThreadedWall;
 use super::reference::FaceRef;
 use super::thread_table::{self, ThreadBasis, ThreadData, ThreadStandard};
 use super::{
@@ -87,6 +88,25 @@ use crate::kernel::{
 use crate::parameters::ParamId;
 use crate::topo::FaceName;
 use crate::transform::Transform;
+
+/// A face a pattern or mirror put a cosmetic Thread feature on by its place
+/// (a pattern of the thread alone, mitcad#733): no copied feature made the
+/// face, so its name does not tell of the thread, and the pattern keeps it
+/// with its result (mitcad#6742). The threads query lists the thread there.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlacedThread {
+    /// The Thread feature.
+    pub thread: FeatureUid,
+    pub body: BodyUid,
+    pub face: FaceName,
+    /// The face as it was before the thread, whose end chamfers, undercut or
+    /// cone take some or all of it.
+    pub cylinder: Cylinder,
+    /// What the thread there was scaled by, on a copy of another size
+    /// (mitcad#7129).
+    #[serde(default, skip_serializing_if = "ThreadScale::is_none")]
+    pub scale: ThreadScale,
+}
 
 fn yes() -> bool {
     true
@@ -248,6 +268,22 @@ impl<P> CustomSize<P> {
     /// its basis, named by its designation (mitcad#4503).
     pub fn data(&self, major: f64, pitch: f64) -> Result<ThreadData, String> {
         ThreadData::custom_on(self.basis, major, pitch, &self.designation)
+    }
+
+    /// [`CustomSize::data`] of a thread that may give its profile's
+    /// diameters itself (`own_profile`, mitcad#7288): the calculated
+    /// profile, which is not cut then, needs no core.
+    pub fn data_for(
+        &self,
+        major: f64,
+        pitch: f64,
+        own_profile: bool,
+    ) -> Result<ThreadData, String> {
+        if own_profile {
+            ThreadData::custom_with_profile(self.basis, major, pitch, &self.designation)
+        } else {
+            self.data(major, pitch)
+        }
     }
 
     /// Takes the designation's outer spaces off (a command's, mitcad#4503).
@@ -436,13 +472,25 @@ pub const CREST_ON_FACE: f64 = 1e-6;
 /// a tenth of a pitch below the minor diameter of the size for an external
 /// thread, above its major diameter for an internal one, and past the
 /// profile's `root` diameter (a class's, moved by a radial clearance) when
-/// that lies further out, so that no groove reaches the end's plane.
+/// that lies further out, so that no groove reaches the end's plane. A
+/// custom thread's is past its root alone (mitcad#7288): a calculated
+/// profile's root lies at or past those diameters anyway, and next to
+/// diameters given for the profile the basic size says nothing of the root.
 pub fn default_chamfer_diameter(data: &ThreadData, internal: bool, root: Option<f64>) -> f64 {
     let margin = data.pitch / 10.0;
-    if internal {
-        data.major.max(root.unwrap_or(data.major)) + margin
+    let basic = if internal { data.major } else { data.minor };
+    let root = root.unwrap_or(basic);
+    let past = if data.standard == ThreadStandard::Custom {
+        root
+    } else if internal {
+        basic.max(root)
     } else {
-        data.minor.min(root.unwrap_or(data.minor)) - margin
+        basic.min(root)
+    };
+    if internal {
+        past + margin
+    } else {
+        past - margin
     }
 }
 
@@ -467,6 +515,46 @@ pub struct ThreadDiameters<P = ParamId> {
     pub major: P,
     pub minor: P,
     pub pitch: P,
+}
+
+/// Checks the diameters given for a thread's profile: finite, above zero
+/// and growing from the minor to the pitch to the major one.
+pub fn check_diameters(major: f64, minor: f64, pitch: f64) -> Result<(), String> {
+    if major.is_finite() && minor > 0.0 && minor < pitch && pitch < major {
+        Ok(())
+    } else {
+        Err(format!(
+            "the thread's diameters must grow from the minor ({minor}) to the pitch \
+             ({pitch}) to the major one ({major})"
+        ))
+    }
+}
+
+/// Checks that the flanks of a custom thread's profile of given diameters
+/// (`major`, `minor` and the pitch diameter) reach both of them before they
+/// meet (mitcad#7288): half a pitch wide at the pitch diameter, a tooth and
+/// a groove narrow by the flanks' angle on their way to the major and to
+/// the minor diameter, and something of each must be left there.
+pub(crate) fn check_flanks(
+    data: &ThreadData,
+    (major, minor, pitch_diameter): (f64, f64, f64),
+) -> Result<(), String> {
+    let left = |away: f64| data.pitch / 2.0 - away * data.flank_angle().tan();
+    if left(major - pitch_diameter) <= 0.0 {
+        return Err(
+            "the thread's flanks meet before its major diameter: bring the major diameter closer \
+             to the pitch diameter or make the pitch longer"
+                .to_owned(),
+        );
+    }
+    if left(pitch_diameter - minor) <= 0.0 {
+        return Err(
+            "the thread's flanks meet before its minor diameter: bring the minor diameter closer \
+             to the pitch diameter or make the pitch longer"
+                .to_owned(),
+        );
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1196,19 +1284,26 @@ impl FeatureInfo for ThreadDef {
                 value(offset)
             ));
         }
-        if let Some(d) = &self.diameters {
-            let (major, minor, pitch) = (value(d.major), value(d.minor), value(d.pitch));
-            if !(minor > 0.0 && minor < pitch && pitch < major) {
-                return Err(format!(
-                    "the thread's diameters must grow from the minor ({minor}) to the pitch \
-                     ({pitch}) to the major one ({major})"
-                ));
-            }
+        let diameters = self
+            .diameters
+            .as_ref()
+            .map(|d| (value(d.major), value(d.minor), value(d.pitch)));
+        if let Some((major, minor, pitch)) = diameters {
+            check_diameters(major, minor, pitch)?;
         }
         clearance_value("radial clearance", self.radial_clearance.map(value))?;
         clearance_value("flank clearance", self.flank_clearance.map(value))?;
         if let Some(custom) = &self.custom {
-            custom.data(value(custom.major), value(custom.pitch))?;
+            // (Diameters of its own need no core of the calculated profile,
+            // mitcad#7288.)
+            let data = custom.data_for(
+                value(custom.major),
+                value(custom.pitch),
+                diameters.is_some(),
+            )?;
+            if let Some(diameters) = diameters.filter(|_| !self.rounded) {
+                check_flanks(&data, diameters)?;
+            }
         }
         if let Some(starts) = self.starts {
             let starts = starts_value(value(starts))?;
@@ -1278,6 +1373,8 @@ pub(crate) fn check_fade_length(length: f64) -> Result<(), String> {
 impl<K: Kernel> Evaluate<K> for ThreadDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let faces = self.faces.clone();
+        // The faces it takes all or a part of, with their bodies as they are.
+        let mut taken: Vec<(BodyUid, K::Shape, FaceName)> = Vec::new();
         let (threaded, fits) = self.threaded(ctx, ctx.uid, &mut |ctx| {
             let mut targets = Vec::new();
             for face in &faces {
@@ -1291,10 +1388,29 @@ impl<K: Kernel> Evaluate<K> for ThreadDef {
                         format!("body {} has no face {}", face.body, face.face),
                     )
                 })?;
+                if self.takes_faces() {
+                    taken.push((face.body, shape.clone(), found.clone()));
+                }
                 targets.push((face.body, shape, found, None));
             }
             Ok(targets)
         })?;
+        // The holes' walls among them, by which CAM finds the holes
+        // (mitcad#7247).
+        let threaded_walls = taken
+            .into_iter()
+            .filter_map(|(body, shape, wall)| {
+                let cylinder = ctx.kernel.face_cylinder(&shape, &wall).ok()?;
+                cylinder.internal.then_some(ThreadedWall {
+                    body,
+                    wall,
+                    cylinder,
+                    start_high: self.location.is_high(),
+                    thread: None,
+                    scale: ThreadScale::NONE,
+                })
+            })
+            .collect();
         Ok(FeatureOutput {
             changes: threaded
                 .into_iter()
@@ -1302,6 +1418,7 @@ impl<K: Kernel> Evaluate<K> for ThreadDef {
                 .collect(),
             // The faces that do not fit, for Auto Fix (mitcad#1632).
             thread_fits: fits,
+            threaded_walls,
             ..FeatureOutput::default()
         })
     }
@@ -1325,6 +1442,43 @@ pub(crate) type ApplyThread<'a, K> = &'a mut dyn FnMut(
     &ThreadSpec<'_>,
 ) -> Result<<K as Kernel>::Shape, String>;
 
+/// What the thread on a pattern's or mirror's copy of a face is scaled by
+/// (mitcad#6741): the thread is cut again at the size the copy takes, as a
+/// scaled copy of a tapped hole is built ([`super::hole::HoleDef`]'s
+/// `scaled_tool`), not scaled itself. Its clearances stay its own.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ThreadScale {
+    /// The copy's diameters: the thread takes the size of its series at or
+    /// below its major diameter times this
+    /// ([`super::hole::scaled_thread_size`]); the diameters given for its
+    /// end chamfers and its undercut are multiplied by it, and those given
+    /// for its profile, which are the original size's, give way to the new
+    /// size's own.
+    pub diameters: f64,
+    /// The copy along its axis: the lengths given along it (the thread's
+    /// length and offset, its fade, its undercut's width) times this.
+    pub along: f64,
+}
+
+impl ThreadScale {
+    /// A copy of the original's size.
+    pub const NONE: Self = Self {
+        diameters: 1.0,
+        along: 1.0,
+    };
+
+    /// Whether the copy has the original's size.
+    pub fn is_none(&self) -> bool {
+        *self == Self::NONE
+    }
+}
+
+impl Default for ThreadScale {
+    fn default() -> Self {
+        Self::NONE
+    }
+}
+
 /// What gives a thread its faces, read once the thread's own values are
 /// checked ([`ThreadDef::threaded`]).
 type TargetsOf<'a, K> =
@@ -1333,6 +1487,12 @@ type TargetsOf<'a, K> =
     ) -> Result<ThreadTargets<<K as Kernel>::Shape>, String>;
 
 impl ThreadDef {
+    /// Whether the thread takes all or a part of the faces it is on: a
+    /// modelled one, a cosmetic one that tapers (its cone), an undercut.
+    pub(crate) fn takes_faces(&self) -> bool {
+        self.modeled || self.tapers() || self.undercut.is_some()
+    }
+
     /// The thread on `faces` of `shape` (a pattern's copy of the faces,
     /// mitcad#719, each with the transform that took the original there:
     /// a modelled copy is turned as the original moved there, mitcad#733),
@@ -1346,11 +1506,27 @@ impl ThreadDef {
         shape: &K::Shape,
         faces: &[(FaceName, Option<Transform>)],
     ) -> Result<K::Shape, String> {
+        self.thread_on_scaled(ctx, feature, (body, shape), faces, ThreadScale::NONE)
+    }
+
+    /// [`ThreadDef::thread_on`] on copies of another size, all scaled by
+    /// `scale` (mitcad#6741). Fails, saying why in words, also where the
+    /// series has no size as small as the copies, and where a modelled
+    /// thread of the size they take does not fit them.
+    pub(crate) fn thread_on_scaled<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        feature: FeatureUid,
+        (body, shape): (BodyUid, &K::Shape),
+        faces: &[(FaceName, Option<Transform>)],
+        scale: ThreadScale,
+    ) -> Result<K::Shape, String> {
         let targets: ThreadTargets<K::Shape> = faces
             .iter()
             .map(|(f, t)| (body, shape.clone(), f.clone(), *t))
             .collect();
-        let (mut threaded, _) = self.threaded(ctx, feature, &mut |_| Ok(targets.clone()))?;
+        let (mut threaded, _) =
+            self.threaded_by(ctx, feature, &mut |_| Ok(targets.clone()), None, scale)?;
         Ok(threaded
             .pop()
             .map_or_else(|| shape.clone(), |(_, shape)| shape))
@@ -1373,11 +1549,34 @@ impl ThreadDef {
             .iter()
             .map(|f| (body, shape.clone(), f.clone(), None))
             .collect();
-        let (mut threaded, _) =
-            self.threaded_by(ctx, feature, &mut |_| Ok(targets.clone()), Some(apply))?;
+        let (mut threaded, _) = self.threaded_by(
+            ctx,
+            feature,
+            &mut |_| Ok(targets.clone()),
+            Some(apply),
+            ThreadScale::NONE,
+        )?;
         Ok(threaded
             .pop()
             .map_or_else(|| shape.clone(), |(_, shape)| shape))
+    }
+
+    /// The thread's size ([`size_of`]), the faces' side not known yet. A
+    /// custom thread that gives its profile's diameters is cut by those: its
+    /// calculated profile needs no core (mitcad#7288).
+    fn size<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<ThreadData, String> {
+        match &self.custom {
+            Some(custom)
+                if self.diameters.is_some() && self.thread.standard == ThreadStandard::Custom =>
+            {
+                let major = ctx.param(custom.major)?;
+                let pitch = ctx.param(custom.pitch)?;
+                let data = custom.data_for(major, pitch, true)?;
+                check_custom_class(&self.thread, custom.basis, None)?;
+                Ok(data)
+            }
+            custom => size_of(ctx, &self.thread, custom.as_ref(), None),
+        }
     }
 
     /// How deep the modelled thread cuts into the material behind a face of
@@ -1391,7 +1590,7 @@ impl ThreadDef {
         ctx: &mut EvalContext<'_, K>,
         cylinder: &Cylinder,
     ) -> Result<f64, String> {
-        let size = size_of(ctx, &self.thread, self.custom.as_ref(), None)?;
+        let size = self.size(ctx)?;
         let (major, minor) = match &self.diameters {
             Some(d) => (ctx.positive(d.major)?, ctx.positive(d.minor)?),
             None => {
@@ -1432,27 +1631,41 @@ impl ThreadDef {
         feature: FeatureUid,
         targets: TargetsOf<'_, K>,
     ) -> Result<Threaded<K::Shape>, String> {
-        self.threaded_by(ctx, feature, targets, None)
+        self.threaded_by(ctx, feature, targets, None, ThreadScale::NONE)
     }
 
     /// [`ThreadDef::threaded`], each body's thread built by `apply` where
-    /// given, else by the kernel's [`Kernel::modeled_thread`] (mitcad#3733).
+    /// given, else by the kernel's [`Kernel::modeled_thread`] (mitcad#3733),
+    /// at the size copies scaled by `scale` take (mitcad#6741).
     fn threaded_by<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
         feature: FeatureUid,
         targets: TargetsOf<'_, K>,
         mut apply: Option<ApplyThread<'_, K>>,
+        scale: ThreadScale,
     ) -> Result<Threaded<K::Shape>, String> {
         let part = thread_part(
             ctx,
             self.length,
             self.offset,
             self.location == ThreadEnd::HighEnd,
-        )?;
+        )?
+        .map(|(length, offset, high)| (length * scale.along, offset * scale.along, high));
         // The size: the table's, or a custom thread's (mitcad#893), and its
         // number of starts.
-        let size = size_of(ctx, &self.thread, self.custom.as_ref(), None)?;
+        let size = self.size(ctx)?;
+        let resized = scale.diameters != 1.0;
+        let size = if resized {
+            super::hole::scaled_thread_size(
+                self.thread.standard,
+                self.custom.as_ref(),
+                &size,
+                scale.diameters,
+            )?
+        } else {
+            size
+        };
         let starts = thread_starts(ctx, self.starts, &size)?;
         if self.rounded && starts != 1 {
             return Err(
@@ -1461,18 +1674,17 @@ impl ThreadDef {
         }
         let lead = size.pitch * f64::from(starts);
         // The profile's diameters: given, or the size's (`ThreadData::profile`).
-        let diameters = match &self.diameters {
+        // (Those given are the original size's, not a scaled copy's.)
+        let diameters = match self.diameters.as_ref().filter(|_| !resized) {
             Some(d) => {
                 let (major, minor, pitch) = (
                     ctx.positive(d.major)?,
                     ctx.positive(d.minor)?,
                     ctx.positive(d.pitch)?,
                 );
-                if !(minor < pitch && pitch < major) {
-                    return Err(format!(
-                        "the thread's diameters must grow from the minor ({minor}) to the pitch \
-                         ({pitch}) to the major one ({major})"
-                    ));
+                check_diameters(major, minor, pitch)?;
+                if self.custom.is_some() && !self.rounded {
+                    check_flanks(&size, (major, minor, pitch))?;
                 }
                 Some((major, minor, pitch))
             }
@@ -1506,12 +1718,16 @@ impl ThreadDef {
             .chamfer_diameter
             .filter(|_| ends_asked.is_some())
             .map(|id| ctx.positive(id))
-            .transpose()?;
+            .transpose()?
+            .map(|diameter| diameter * scale.diameters);
         // A modelled straight thread's fade (mitcad#3136): its length
         // (checked before the faces) and ends.
         let fade = match &self.fade {
             Some(fade) if self.modeled && !self.tapers() => {
-                Some((fade.length_of(ctx, size.pitch)?, fade.ends))
+                let length = fade.length_of(ctx, size.pitch)?;
+                // (Without a length given it follows the size's pitch.)
+                let along = fade.length.map_or(1.0, |_| scale.along);
+                Some((length * along, fade.ends))
             }
             _ => None,
         };
@@ -1583,6 +1799,9 @@ impl ThreadDef {
             } else {
                 diameter > minor - 2.0 * radial
             };
+            if self.modeled && !fits && resized {
+                return Err(scaled_misfit(&thread_name(data), cylinder.internal));
+            }
             if self.modeled && !fits {
                 return Err(modeled_misfit(
                     &thread_name(data),
@@ -1672,7 +1891,7 @@ impl ThreadDef {
         // face.
         let undercut = match (&self.undercut, undercut_ends) {
             (Some(asked), Some(ends)) => {
-                let size = asked.size_of(ctx, data, is_internal)?;
+                let size = asked.scaled_size_of(ctx, data, is_internal, scale)?;
                 for (_, _, _, cylinder) in &placed {
                     undercut::check_undercut_room(
                         ends,
@@ -1727,6 +1946,14 @@ impl ThreadDef {
                     .unwrap_or_else(|| default_chamfer_diameter(data, is_internal, root));
                 // (A run-out's cone does not take the diameter.)
                 if let Some(material) = extreme_diameter.filter(|_| chamfered) {
+                    // A long pitch over a thin core (mitcad#7288).
+                    if diameter <= 0.0 {
+                        return Err(
+                            "the thread's end chamfer would leave nothing of the shaft's end: \
+                             give the chamfer a diameter of its own"
+                                .to_owned(),
+                        );
+                    }
                     if !is_internal && diameter >= material {
                         return Err(format!(
                             "the thread's chamfer diameter {diameter} must be smaller than the \
@@ -1995,6 +2222,25 @@ pub(crate) fn modeled_misfit(
              thicker than the size's minor diameter Ø{}; the size does not follow the shaft, so \
              choose one that fits",
             length_text(minor, unit)
+        )
+    }
+}
+
+/// Why a scaled copy has no modelled thread (mitcad#6741): the size `name`
+/// it takes, the one of the series at or below the scaled one, is not wide
+/// enough for the copy of the hole, or not thin enough for that of the
+/// shaft (a series with few sizes; [`modeled_misfit`] for the original).
+fn scaled_misfit(name: &str, internal: bool) -> String {
+    // (Whole sentences, so that each translates as one.)
+    if internal {
+        format!(
+            "{name}, the size of its thread's series next below the scaled one, is too small for \
+             the scaled hole"
+        )
+    } else {
+        format!(
+            "{name}, the size of its thread's series next below the scaled one, does not fit the \
+             scaled shaft"
         )
     }
 }

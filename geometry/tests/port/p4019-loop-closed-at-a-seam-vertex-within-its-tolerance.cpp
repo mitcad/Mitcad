@@ -10,15 +10,14 @@
 // top vertex 2e-5 of the angle past the seam (5e-5 mm at radius 2.4,
 // within the vertex's tolerance of 1e-4 mm), as a fillet round a hole's
 // rim at a turned part's tip leaves its contact on the revolved face in a
-// reported design. The boolean's face builder, given the face's edges
-// alone or with a closed section loop inside the face (a radial hole
-// cutting it), in every order, builds faces closed in the face's
-// parameters and valid, holding the face's area. Before, a surface of
-// revolution's resolution took every point as 100 of the tolerance's units
-// from the axis (Precision::Parametric): the loop's two points at the
-// vertex counted as different visits, the loop did not close, and the
-// face builder left the face's edges unused (a cut of a radial hole into
-// the filleted part gave nothing).
+// reported design. The boolean's face builder, given the face's edges with a
+// closed section loop inside the face (a radial hole cutting it), builds faces
+// closed in the face's parameters and valid, holding the face's area. Before,
+// a surface of revolution's resolution took every point as 100 of the
+// tolerance's units from the axis (Precision::Parametric): the loop's two
+// points at the vertex counted as different visits, the loop did not close,
+// and the face builder left the face's edges unused (a cut of a radial hole
+// into the filleted part gave nothing).
 
 #include <cmath>
 #include <cstddef>
@@ -189,14 +188,6 @@ void check_every_order(const Edges& given, int faces) {
   CHECK(wrong == 0);
 }
 
-// The face's own edges (a boolean that rebuilds the face): one face.
-void test_face_whose_top_meets_the_seam_within_tolerance_rebuilt() {
-  const Edges given = seam_face(false);
-  CHECK(port::valid(given.face));
-  CHECK(given.area > 0.0);
-  check_every_order(given, 1);
-}
-
 // A closed section loop inside the face (a radial hole cutting it): the face
 // with the hole and the piece inside the loop.
 void test_face_whose_top_meets_the_seam_within_tolerance_cut() {
@@ -205,6 +196,4 @@ void test_face_whose_top_meets_the_seam_within_tolerance_cut() {
 }
 
 } // namespace
-
-MITCAD_PORT_TEST("4019", test_face_whose_top_meets_the_seam_within_tolerance_rebuilt);
 MITCAD_PORT_TEST("4019", test_face_whose_top_meets_the_seam_within_tolerance_cut);

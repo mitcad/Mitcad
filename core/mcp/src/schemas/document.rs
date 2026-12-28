@@ -49,6 +49,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "set_analysis_visible",
     "rename_analysis",
     "delete_analysis",
+    // (mitcad#7237)
+    "duplicate_analysis",
     "set_flat_pattern",
     "remove_flat_pattern",
     "set_print_bed_face",
@@ -93,7 +95,29 @@ pub(super) const COMMANDS: &[&str] = &[
     "set_occurrence_origin_visible",
     // Design Instructions for AI assistants (mitcad#5776).
     "set_design_instructions",
+    // Overlaps accepted as meant (mitcad#7242).
+    "accept_overlap",
+    "edit_accepted_overlap",
+    "remove_accepted_overlap",
 ];
+
+/// One body of an overlap (mitcad#7242), as the interference query takes
+/// and gives it.
+fn overlap_body() -> Value {
+    json!({"oneOf": [
+        {"type": "string", "description": "A body uid (F2.b0): its component's only placement, or every placement with every"},
+        {"type": "object", "description": "The body where that occurrence places it in the design",
+         "properties": {"body": text("The body's uid"), "occurrence": text("The occurrence path from the root, by ids (O1/O4) or names")},
+         "required": ["body"], "additionalProperties": false}
+    ]})
+}
+
+fn overlap_limits() -> [Value; 2] {
+    [
+        json!({"type": "number", "minimum": 0, "description": "How much larger the overlap may get before the check tells it again, percent of the accepted volume (default 10)"}),
+        json!({"type": "number", "minimum": 0, "description": "How much deeper it may get, mm (default 0.01)"}),
+    ]
+}
 
 /// A selection set's member (mitcad#2192): a body, a feature, or an
 /// occurrence alone.
@@ -269,7 +293,7 @@ fn analysis_def() -> Value {
             "tolerance": positive("A point at most this far from the faces is within tolerance, mm (default 0.1)"),
             "max_samples": {"type": "integer", "minimum": 1, "maximum": 2000000, "default": 100000, "description": "At most this many points are measured: every n-th of a larger cloud"},
             "signed": {"type": ["boolean", "null"], "description": "true asks for the sign (refused for an open body), false measures without it; left out: signed for a closed solid"},
-            "limit": positive("The colour scale runs from minus this to this, mm; left out: the largest distance")
+            "limit": positive("The color scale runs from minus this to this, mm; left out: the largest distance")
         },
         "required": ["type", "cloud", "body"],
         "additionalProperties": false
@@ -280,8 +304,8 @@ fn analysis_def() -> Value {
         "description": "The smallest radius of curvature of the faces (one over the largest principal curvature) and where it is, and with a limit the faces under it; the numbers come from the min_radius_analysis query",
         "properties": {
             "type": {"const": "min_radius"},
-            "bodies": {"type": "array", "items": {"type": "string"}, "description": "Bodies whose every face is analysed (uids, F2.b0)"},
-            "faces": {"type": "array", "items": {"type": "object"}, "description": "Faces analysed besides the bodies' ({\"body\": \"F2.b0\", \"face\": \"F2:side0\"}); a body or a face is needed"},
+            "bodies": {"type": "array", "items": {"type": "string"}, "description": "Bodies whose every face is analyzed (uids, F2.b0)"},
+            "faces": {"type": "array", "items": {"type": "object"}, "description": "Faces analyzed besides the bodies' ({\"body\": \"F2.b0\", \"face\": \"F2:side0\"}); a body or a face is needed"},
             "limit": positive("Faces whose smallest radius is under this are marked, mm; left out: none")
         },
         "required": ["type"],
@@ -315,7 +339,7 @@ fn analysis_def() -> Value {
     // Surface quality analyses (mitcad#2517): on bodies (all their faces)
     // or on faces of bodies; the values come from the surface_analysis
     // query.
-    let bodies = || json!({"type": "array", "items": {"type": "string"}, "description": "Bodies analysed whole (uids, F2.b0)"});
+    let bodies = || json!({"type": "array", "items": {"type": "string"}, "description": "Bodies analyzed whole (uids, F2.b0)"});
     let faces = || json!({"type": "array", "items": {"type": "object"}, "description": "Faces of other bodies, each {\"body\": \"F2.b0\", \"face\": \"F2:top\"}; a body or a face is needed"});
     let zebra = json!({
         "type": "object",
@@ -386,14 +410,14 @@ fn analysis_def() -> Value {
         "description": "The bodies' faces by whether a tool reaches them from a direction or a plane with the rest of the design in the way: accessible, partly accessible or not accessible (the accessibility_analysis query gives the areas and the faces)",
         "properties": {
             "type": {"const": "accessibility"},
-            "bodies": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "The bodies whose faces are analysed (uids, F2.b0)"},
+            "bodies": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "The bodies whose faces are analyzed (uids, F2.b0)"},
             "method": {"enum": ["direction", "plane"], "default": "direction", "description": "direction: from far away along a direction; plane: square to a plane, from either side, as far as the plane"},
             "direction": json!({"type": ["string", "object", "null"], "description": "The direction method's direction towards the tool: a plane's normal or a line's direction, as a draft analysis' pull; null: the design's +Z"}),
             "plane": reference("The plane method's plane: an origin plane, a construction plane, a planar face or a fixed plane"),
             "occurrence": text("The direction's or the plane's occurrence, a path from the root (O1/O4)"),
             "flip": flag(false, "The direction reversed (the direction method only)"),
             "tool_radius": json!({"type": "number", "minimum": 0, "default": 0, "description": "The tool's radius, mm: a ball of it must reach the face; 0: a ray"}),
-            "obstacles": {"type": "array", "items": obstacle, "description": "The bodies and components in the way besides the analysed bodies; left out: every shown body"}
+            "obstacles": {"type": "array", "items": obstacle, "description": "The bodies and components in the way besides the analyzed bodies; left out: every shown body"}
         },
         "required": ["type", "bodies"],
         "additionalProperties": false
@@ -404,7 +428,7 @@ fn analysis_def() -> Value {
         "description": "Thickness Analysis: every face of the bodies colored by the wall thickness behind it (a ray along the inward normal to where it leaves the material), walls under the minimum and over the maximum marked; the numbers come from the thickness_analysis query",
         "properties": {
             "type": {"const": "thickness"},
-            "bodies": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Bodies whose every face is analysed (uids, F2.b0)"},
+            "bodies": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Bodies whose every face is analyzed (uids, F2.b0)"},
             "minimum": positive("Walls thinner than this are marked, mm; left out: the Plastic Rules' min_thickness (with rules), else 0.8"),
             "maximum": positive("Walls thicker than this are marked, mm; left out: the Plastic Rules' max_thickness (with rules), else none"),
             "rules": flag(true, "Limits left out are the design's Plastic Rules'"),
@@ -426,7 +450,22 @@ fn analysis_def() -> Value {
                  "properties": {"body": {"type": "string", "description": "The body's uid"}, "occurrence": {"type": "string", "description": "The occurrence path from the root by ids (O1/O4)"}},
                  "required": ["body", "occurrence"], "additionalProperties": false}
             ]}, "description": "The bodies checked against each other, each once in each place; left out or empty: every body at the timeline marker when it runs, also those added later, each where the design places it (once per shown occurrence)"},
-            "threads": {"type": "boolean", "default": true, "description": "Recognize mating threads, at least one of the two cosmetic: the ring in which matching threads overlap by design is no interference, and threads that differ (pitch, diameter, hand, starts, profile) are a thread mismatch; false: overlaps only"}
+            "threads": {"type": "boolean", "default": true, "description": "Recognize mating threads, at least one of the two cosmetic: the ring in which matching threads overlap by design is no interference, and threads that differ (pitch, diameter, hand, starts, profile) are a thread mismatch; false: overlaps only"},
+            "motion": {"oneOf": [
+                {"type": "object", "description": "One free motion of a joint over a range",
+                 "properties": {
+                    "joint": {"type": "string", "description": "The joint's uid"},
+                    "motion": {"enum": ["tx", "ty", "tz", "rx", "ry", "rz"], "description": "Which of its free motions"},
+                    "occurrence": {"type": "string", "description": "The flexible occurrence it moves in, for it alone"},
+                    "from": {"type": "number", "description": "mm or radians; left out: the joint's limit, or a whole turn without limits"},
+                    "to": {"type": "number", "description": "mm or radians"}},
+                 "required": ["joint", "motion"], "additionalProperties": false},
+                {"type": "object", "description": "A motion study over all its steps",
+                 "properties": {"study": {"type": "string", "description": "The study's name"}},
+                 "required": ["study"], "additionalProperties": false}
+            ], "description": "Checks the bodies over this motion, not where the design shows them"},
+            "clearance": {"type": "number", "minimum": 0, "default": 0, "description": "With a motion: pairs that come closer than this (mm) are listed too"},
+            "checked": {"type": "string", "description": "With a motion: what the design was when it was checked, from the interference answer's check; the analyses query then says changed when the design has changed since"}
         },
         "required": ["type"],
         "additionalProperties": false
@@ -471,16 +510,32 @@ fn analysis_def() -> Value {
         "description": "Surface Type Analysis: each face colored by the type of its surface (planar, cylindrical, conical, spherical, toroidal, spline or other; a spline face lying on one of the first five in its class); the counts and areas come from the surface_type_analysis query with the same bodies and faces",
         "properties": {
             "type": {"const": "surface_type"},
-            "bodies": {"type": "array", "items": {"type": "string"}, "description": "Bodies analysed with all their faces (uids, F2.b0)"},
-            "faces": {"type": "array", "items": {"type": "object"}, "description": "Faces {\"body\", \"face\"} of other bodies, analysed on their own"}
+            "bodies": {"type": "array", "items": {"type": "string"}, "description": "Bodies analyzed with all their faces (uids, F2.b0)"},
+            "faces": {"type": "array", "items": {"type": "object"}, "description": "Faces {\"body\", \"face\"} of other bodies, analyzed on their own"}
+        },
+        "required": ["type"],
+        "additionalProperties": false
+    });
+    // Manufacturing Check (mitcad#7292): what it finds comes from the
+    // manufacturing_check query.
+    let manufacturing = json!({
+        "type": "object",
+        "description": "Manufacturing Check: whether components can be made by their Manufacturing Method; what it finds comes from the manufacturing_check query with the same fields, or with the check's name; not drawn, never shown",
+        "properties": {
+            "type": {"const": "manufacturing"},
+            "bodies": {"type": "array", "items": {"type": "string"}, "description": "The bodies whose components are checked (uids, F2.b0); empty or left out: every visible solid body"},
+            "limits": {"type": "object", "additionalProperties": {"type": "number"}, "description": "The user's own limits by their keys (the query's limits list them), lengths in mm, angles in degrees; the others come from the design or are the defaults"},
+            "pull": reference("The pull direction of molded parts, in place of the component's axis with the fewest undercuts: an axis, an edge, or a plane or planar face pulled along its normal"),
+            "occurrence": text("The pull reference's occurrence, a path from the root (O1/O4)"),
+            "flip": flag(false, "The mold is pulled the other way")
         },
         "required": ["type"],
         "additionalProperties": false
     });
     json!({
         "type": "object",
-        "description": "What the analysis is, by its type: section, print, draft, point_cloud_deviation, min_radius, minimum_distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness, curvature_comb, symmetry or surface_type",
-        "oneOf": [section, print, draft, deviation, min_radius, distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness, curvature_comb, symmetry, surface_type]
+        "description": "What the analysis is, by its type: section, print, draft, point_cloud_deviation, min_radius, minimum_distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness, curvature_comb, symmetry, surface_type, tolerance_stack or manufacturing",
+        "oneOf": [section, print, draft, deviation, min_radius, distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness, curvature_comb, symmetry, surface_type, super::tolerance_stack::definition(), manufacturing]
     })
 }
 
@@ -612,10 +667,10 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "set_datum_display_size", "uid": "F3", "size": 80}]
         }),
         "set_datum_screen_size" => json!({
-            "description": "Draws a construction plane or axis at a size on the screen whatever the zoom (on), or in millimetres again (off); only the drawing changes, its display size is kept.",
+            "description": "Draws a construction plane or axis at a size on the screen whatever the zoom (on), or in millimeters again (off); only the drawing changes, its display size is kept.",
             "properties": {
                 "uid": feature_uid("The construction plane or axis"),
-                "on": {"type": "boolean", "description": "true: a size on the screen; false: its size in millimetres"}
+                "on": {"type": "boolean", "description": "true: a size on the screen; false: its size in millimeters"}
             },
             "required": ["uid", "on"],
             "examples": [{"cmd": "set_datum_screen_size", "uid": "F3", "on": true}]
@@ -778,10 +833,10 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "rename_group", "name": "Base", "new_name": "Housing"}]
         }),
         "add_analysis" => json!({
-            "description": "Adds a section, print, draft, point cloud deviation, minimum radius, minimum distance, zebra, curvature, isocurve, environment, accessibility, thickness or surface type analysis, a curvature comb or a symmetry check, shown (the others hidden), or an interference check, which is never shown (the others left as they are); no geometry changes. Result: name.",
+            "description": "Adds a section, print, draft, point cloud deviation, minimum radius, minimum distance, zebra, curvature, isocurve, environment, accessibility, thickness or surface type analysis, a curvature comb or a symmetry check, shown (the others hidden), or an interference check, a tolerance stack or a manufacturing check, which are never shown (the others left as they are); no geometry changes. Result: name.",
             "properties": {
                 "def": analysis_def(),
-                "name": text("Its name; the next free Section<n>, Print<n>, Draft<n>, Deviation<n>, MinRadius<n>, MinDistance<n>, Zebra<n>, Curvature<n>, Isocurves<n>, Environment<n>, Accessibility<n>, Interference<n>, Thickness<n>, CurvatureComb<n>, Symmetry<n> or SurfaceType<n> when left out")
+                "name": text("Its name; the next free Section<n>, Print<n>, Draft<n>, Deviation<n>, MinRadius<n>, MinDistance<n>, Zebra<n>, Curvature<n>, Isocurves<n>, Environment<n>, Accessibility<n>, Interference<n>, Thickness<n>, CurvatureComb<n>, Symmetry<n>, SurfaceType<n>, ToleranceStack<n> or Manufacturing<n> when left out")
             },
             "required": ["def"],
             "examples": [
@@ -795,7 +850,11 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 {"cmd": "add_analysis", "def": {"type": "interference", "bodies": ["F2.b0", "F4.b0"]}},
                 {"cmd": "add_analysis", "def": {"type": "thickness", "bodies": ["F2.b0"], "minimum": 1.5, "maximum": 4, "scale": "limits"}},
                 {"cmd": "add_analysis", "def": {"type": "symmetry", "bodies": ["F2.b0"], "mode": "reference", "references": ["yz"], "tolerance": 0.01}},
-                {"cmd": "add_analysis", "def": {"type": "surface_type", "bodies": ["F2.b0"]}}
+                {"cmd": "add_analysis", "def": {"type": "surface_type", "bodies": ["F2.b0"]}},
+                {"cmd": "add_analysis", "name": "End play", "def": {"type": "tolerance_stack", "least": "0.05", "largest": "0.6", "general": {"type": "iso2768", "class": "m"}, "rows": [
+                    {"name": "Housing", "sign": "opens", "from": {"type": "value", "value": "52.3"}, "tolerance": {"type": "symmetric", "value": "0.15"}},
+                    {"name": "Parts", "sign": "closes", "from": {"type": "value", "value": "52"}}]}},
+                {"cmd": "add_analysis", "def": {"type": "manufacturing", "bodies": ["F2.b0"], "limits": {"setups": 2}}}
             ]
         }),
         "edit_analysis" => json!({
@@ -803,13 +862,13 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {
                 "name": analysis(),
                 "def": analysis_def(),
-                "visible": {"type": "boolean", "description": "Shows it (hiding the others) or hides it; as it was when left out; an interference check cannot be shown"}
+                "visible": {"type": "boolean", "description": "Shows it (hiding the others) or hides it; as it was when left out; an interference check, a tolerance stack or a manufacturing check cannot be shown"}
             },
             "required": ["name", "def"],
             "examples": [{"cmd": "edit_analysis", "name": "Section1", "def": {"type": "section", "plane": "xz", "offset": 20, "flip": true}}]
         }),
         "set_analysis_visible" => json!({
-            "description": "Shows an analysis (hiding the others) or hides it; an interference check is never shown.",
+            "description": "Shows an analysis (hiding the others) or hides it; an interference check, a tolerance stack or a manufacturing check is never shown.",
             "properties": {
                 "name": analysis(),
                 "visible": {"type": "boolean", "description": "Shown or hidden"}
@@ -831,6 +890,15 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {"name": analysis()},
             "required": ["name"],
             "examples": [{"cmd": "delete_analysis", "name": "Section1"}]
+        }),
+        "duplicate_analysis" => json!({
+            "description": "Copies an analysis, right after it and not shown. Result: name.",
+            "properties": {
+                "name": analysis(),
+                "new_name": text("The copy's name; <name> (2), the next free number, when left out")
+            },
+            "required": ["name"],
+            "examples": [{"cmd": "duplicate_analysis", "name": "ToleranceStack1", "new_name": "Coarse"}]
         }),
         "set_flat_pattern" => json!({
             "description": "Creates or changes a sheet-metal body's Flat Pattern; a field left out keeps its setting (a new one needs stationary).",
@@ -883,9 +951,9 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "inside": flag(false, "The box is the room inside the plates"),
                 "finger_width": {"type": ["number", "string"], "description": "The fingers' width, mm; 2.5 times the thickness when left out"},
                 "clearance": {"type": ["number", "string"], "description": "Each finger's clearance in its slot on each side, mm; 0.1 when left out"},
-                "width": {"type": "number", "description": "The cut sheet's width, mm"},
-                "height": {"type": "number", "description": "The cut sheet's height, mm"},
-                "kerf": {"type": "number", "description": "The cut sheet's kerf, mm (0 to 10)"}
+                "width": super::length("The cut sheet's width"),
+                "height": super::length("The cut sheet's height"),
+                "kerf": super::length("The cut sheet's own kerf, 0 to 10; From Rules when left out, which the plates have none of")
             },
             "required": ["body", "thickness"],
             "examples": [{"cmd": "add_flat_pack", "body": "F1.b0", "thickness": 6, "finger_width": 15, "width": 1000, "height": 600}]
@@ -991,7 +1059,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "members": set_members("Its members, each once")
             },
             "required": [],
-            "examples": [{"cmd": "add_selection_set", "name": "Favourites", "members": [{"body": "F2.b0"}, {"feature": "F1"}]}]
+            "examples": [{"cmd": "add_selection_set", "name": "Favorites", "members": [{"body": "F2.b0"}, {"feature": "F1"}]}]
         }),
         "set_selection_set_members" => json!({
             "description": "Changes a selection set's members: members replaces them all, then add adds those not in it yet and remove takes those out. Result: name, members (the count).",
@@ -1002,20 +1070,20 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "remove": set_members("Members to take out")
             },
             "required": ["name"],
-            "examples": [{"cmd": "set_selection_set_members", "name": "Favourites", "add": [{"occurrence": "O1"}]},
-                         {"cmd": "set_selection_set_members", "name": "Favourites", "remove": [{"body": "F2.b0"}]}]
+            "examples": [{"cmd": "set_selection_set_members", "name": "Favorites", "add": [{"occurrence": "O1"}]},
+                         {"cmd": "set_selection_set_members", "name": "Favorites", "remove": [{"body": "F2.b0"}]}]
         }),
         "rename_selection_set" => json!({
             "description": "Renames a selection set; a name another set has is refused. Result: name.",
             "properties": {"name": text("The set"), "new_name": text("Its new name")},
             "required": ["name", "new_name"],
-            "examples": [{"cmd": "rename_selection_set", "name": "SelectionSet1", "new_name": "Favourites"}]
+            "examples": [{"cmd": "rename_selection_set", "name": "SelectionSet1", "new_name": "Favorites"}]
         }),
         "delete_selection_set" => json!({
             "description": "Deletes a selection set; its items stay.",
             "properties": {"name": text("The set")},
             "required": ["name"],
-            "examples": [{"cmd": "delete_selection_set", "name": "Favourites"}]
+            "examples": [{"cmd": "delete_selection_set", "name": "Favorites"}]
         }),
         "set_print_orientation" => json!({
             "description": "Sets how a body lies on the print bed: a planar face of it that goes down, or a direction in the body's own coordinates that points down onto the bed (it needs no face, so it stays where an option of the design changes the body's faces). It replaces the body's print bed face or direction; neither takes it away. The 3MF, STL and OBJ exports on the bed, the print plates and Print Analysis lay the body so. Result: print_orientation (face and faces, or down; error when it cannot be used), null when taken away.",
@@ -1075,7 +1143,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                          {"cmd": "set_selectable", "occurrence": "O1", "selectable": false}]
         }),
         "set_body_grain" => json!({
-            "description": "Sets the way a body's wood grain runs: a direction in the body's own coordinates (the coordinates of the component its shape is modelled in), kept as a unit vector; without along it is cleared and the grain runs along each face's longest side again (or along a Build panel's own Grain). Textures laid along the grain (the woods, plywoods and panels) follow it in the views, the renders and the exports: faces within 60 degrees of it take it, the faces across it show end grain. Nothing is recomputed; one undo step unless nothing changes. Result: grain (the body's own direction), null when cleared.",
+            "description": "Sets the way a body's wood grain runs: a direction in the body's own coordinates (the coordinates of the component its shape is modeled in), kept as a unit vector; without along it is cleared and the grain runs along each face's longest side again (or along a Build panel's own Grain). Textures laid along the grain (the woods, plywoods and panels) follow it in the views, the renders and the exports: faces within 60 degrees of it take it, the faces across it show end grain. Nothing is recomputed; one undo step unless nothing changes. Result: grain (the body's own direction), null when cleared.",
             "properties": {
                 "uid": body("The body"),
                 "along": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "A direction (any length) in the body's own coordinates the grain runs along, e.g. [0, 1, 0]"}
@@ -1140,6 +1208,52 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             },
             "required": [],
             "examples": [{"cmd": "set_design_instructions", "text": "- Keep a draft of at least 2 degrees."}]
+        }),
+        "accept_overlap" => {
+            let [volume, depth] = overlap_limits();
+            json!({
+                "description": "Accepts overlaps that are meant (a press fit, a squeezed seal): the interference query then lists them under accepted, not under pairs, until they get larger or deeper than the limits or move to another place on the bodies. Each overlap is measured when the command runs. Accept only what the design intends, never to make a check pass. One undo step, saved with the design. Result: accepted (id, note, volume, depth, limits, every, names).",
+                "properties": {
+                    "pairs": {"type": "array", "minItems": 1, "items": {
+                        "type": "object",
+                        "properties": {"a": overlap_body(), "b": overlap_body()},
+                        "required": ["a", "b"],
+                        "additionalProperties": false
+                    }, "description": "The pairs of bodies, as the interference query gives them (a and b with their occurrences)"},
+                    "note": {"type": "string", "minLength": 1, "description": "Why the overlap is meant (H7/p6 press fit); an agent must give one"},
+                    "every": flag(false, "Every placement of both bodies, also those added later, each with the same limits; else the two placements given"),
+                    "volume_limit": volume,
+                    "depth_limit": depth,
+                    "threads": flag(true, "Take off what matching threads share by design first, as the interference query does")
+                },
+                "required": ["pairs", "note"],
+                "examples": [
+                    {"cmd": "accept_overlap", "pairs": [{"a": "F2.b0", "b": "F4.b0"}], "note": "H7/p6 press fit"},
+                    {"cmd": "accept_overlap", "pairs": [{"a": {"body": "F2.b0", "occurrence": "O1"}, "b": {"body": "F4.b0", "occurrence": "O2"}}], "every": true, "note": "Dowel pins", "depth_limit": 0.02}
+                ]
+            })
+        }
+        "edit_accepted_overlap" => {
+            let [volume, depth] = overlap_limits();
+            json!({
+                "description": "Changes the note or the limits of an accepted overlap; what was accepted stays as measured. One undo step unless nothing changes. Result: accepted.",
+                "properties": {
+                    "id": {"type": "integer", "minimum": 1, "description": "Its id in the interference query's accepted"},
+                    "note": text("Why the overlap is meant"),
+                    "volume_limit": volume,
+                    "depth_limit": depth
+                },
+                "required": ["id"],
+                "examples": [{"cmd": "edit_accepted_overlap", "id": 1, "depth_limit": 0.05}]
+            })
+        }
+        "remove_accepted_overlap" => json!({
+            "description": "Accepts overlaps no more: the interference query lists them under pairs again. Those accepted in a linked design are changed there. One undo step.",
+            "properties": {
+                "ids": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}, "description": "Their ids in the interference query's accepted"}
+            },
+            "required": ["ids"],
+            "examples": [{"cmd": "remove_accepted_overlap", "ids": [1]}]
         }),
         _ => return None,
     };

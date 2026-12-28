@@ -33,10 +33,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::inner::{InnerMap, inner_paths, unnumbered};
-use super::picks::put_for_mount;
 use super::{InnerEdit, ReplaceMatch, mapped_reference};
 use crate::assembly::inverse;
-use crate::document::save_component::edit_def;
 use crate::document::{DocState, Document};
 use crate::features::joint::mount_of;
 use crate::features::{FeatureDef, FeatureEntry, FrameOverride, GeomRef, GrooveKind};
@@ -365,31 +363,6 @@ impl<K: Kernel> Document<K> {
         )
     }
 
-    /// Whether the feature `uid` takes a plane where it names the mount
-    /// frame `mount` (`F7:mount(end_b)`), so that a joint origin can stand
-    /// there (mitcad#6937). A derived part's frame is an axis (its z) and a
-    /// point (its origin) too, a joint origin is not: with one there the
-    /// feature would be refused, and the whole replacement with it.
-    pub(super) fn takes_plane(&self, uid: FeatureUid, mount: &str) -> bool {
-        let Some(position) = self.state.position(uid) else {
-            return true;
-        };
-        let entry = &*self.state.features[position];
-        let plane = serde_json::json!({"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0],
-                                       "x_axis": [1.0, 0.0, 0.0]});
-        let with_plane = edit_def(&entry.def, &mut |value| put_for_mount(value, mount, &plane));
-        let Ok(Some(def)) = with_plane else {
-            return true;
-        };
-        let with_plane = FeatureEntry {
-            def,
-            ..entry.clone()
-        };
-        // One that does not check as it is tells nothing.
-        self.state.check_feature(position, &with_plane).is_ok()
-            || self.state.check_feature(position, entry).is_err()
-    }
-
     /// Whether the feature `uid` is a derived part with a mount frame
     /// `name`; one without a result may have it.
     fn part_gives_frame(&self, uid: FeatureUid, name: &str) -> bool {
@@ -498,16 +471,6 @@ pub(super) fn frame_message(
     }
 }
 
-/// What became of a pick of a derived part's mount frame `old` read as an
-/// axis or a point, when only a joint origin stands for it in the
-/// replacement (mitcad#6937), in words.
-pub(super) fn no_axis_message(old: &str) -> String {
-    format!(
-        "the replacement's frame for the mount frame {old} is a joint origin, which gives a plane \
-         but no axis and no point; it stays, marked as broken, until it is given new geometry"
-    )
-}
-
 /// [`frame_message`] of a joint origin's direction along the frame `old`.
 pub(super) fn frame_direction_message(
     old: &str,
@@ -535,6 +498,17 @@ pub(super) fn frame_direction_message(
              lost, and the joint fails until it is given a new one"
         ),
     }
+}
+
+/// What became of a fixed point's direction along a derived part's mount
+/// frame `old`, when only a joint origin stands for it in the replacement,
+/// a linked design (mitcad#7062), in words.
+pub(super) fn no_direction_message(old: &str) -> String {
+    format!(
+        "the replacement is a linked design, whose mount frames give a fixed point no direction; \
+         its direction along the mount frame {old} is lost, and the joint fails until it is given \
+         a new one"
+    )
 }
 
 /// A frame override in the coordinates `carry` leads to: the same frame

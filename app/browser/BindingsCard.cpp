@@ -21,6 +21,7 @@
 
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -190,8 +191,8 @@ bool BindingsCard::rebuild() {
   auto* column = new QVBoxLayout(m_content);
   column->setContentsMargins(0, 0, 0, 0);
   column->setSpacing(4);
-  const QString name = entries.first().item;
-  m_name = name;
+  const QString name = entries.first().shownItem();
+  m_name = entries.first().item; // the log's
   setWindowTitle(tr("%1 follows").arg(name));
 
   // The title and the options it uses, with their values now.
@@ -301,7 +302,8 @@ bool BindingsCard::rebuild() {
       label->setPalette(marked);
       label->setContentsMargins(16, 0, 0, 0);
       lines->addWidget(label);
-      qDebug().noquote() << QStringLiteral("Bindings card warning %1: %2").arg(entry.property(), problem);
+      qDebug().noquote() << QStringLiteral("Bindings card warning %1: %2")
+                                .arg(entry.property(), logname::text(problem));
     }
     column->addWidget(line);
     qDebug().noquote() << QStringLiteral("Bindings card line %1: %2").arg(entry.property(), readable.line());

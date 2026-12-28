@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // CNC › Setup › Nest Parts… and Export Nest PDF… (mitcad#3362, GitHub
-// mitcad/Mitcad#1127, app/COMMANDS.md "Nest Parts"): the design's parts
+// mitcad/Mitcad#1127, app/command-notes/sheet-cutting.md): the design's parts
 // laid out on stock sheets for a router by the model's `nest_parts`, each
 // sheet a milling setup of its own, and the job's PDF with a page per
 // sheet (`export_nest_pdf`).
@@ -22,6 +22,9 @@
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/ModelMessages.hpp"
+#include "../framework/SheetStockFields.hpp"
+#include "../framework/UserText.hpp"
+#include "../mcp/LogNames.hpp"
 #include "NestPartsDialog.hpp"
 
 namespace mitcad {
@@ -31,7 +34,7 @@ void MainWindow::registerCamNestCommands() {
   nest.id = QStringLiteral("make.cam_nest_parts");
   nest.name = tr("Nest Parts…");
   nest.icon = QStringLiteral("cell-grid");
-  nest.tooltip = tr("Lays parts out on stock sheets for the router, a setup per sheet");
+  nest.tooltip = tr("Lays components out on stock sheets for the router, a setup per sheet");
   nest.keywords = {QStringLiteral("nest"),  QStringLiteral("nesting"), QStringLiteral("cnc"),
                    QStringLiteral("router"), QStringLiteral("sheet"),  QStringLiteral("plywood"),
                    QStringLiteral("grain"), QStringLiteral("offcut"), QStringLiteral("woodworking")};
@@ -44,7 +47,7 @@ void MainWindow::registerCamNestCommands() {
   pdf.id = QStringLiteral("make.cam_nest_pdf");
   pdf.name = tr("Export Nest PDF…");
   pdf.icon = QStringLiteral("drawing-parts-list");
-  pdf.tooltip = tr("Writes a nest's sheets as one PDF, a page per sheet with every part named");
+  pdf.tooltip = tr("Writes a nest's sheets as one PDF, a page per sheet with every component named");
   pdf.keywords = {QStringLiteral("nest"), QStringLiteral("pdf"),   QStringLiteral("sheet"),
                   QStringLiteral("label"), QStringLiteral("print"), QStringLiteral("cnc")};
   pdf.kind = CommandDef::Kind::Action;
@@ -53,13 +56,13 @@ void MainWindow::registerCamNestCommands() {
   m_registry->add(pdf);
 }
 
-void MainWindow::nestParts() {
+void MainWindow::nestParts(const QJsonObject& edited) {
   if (m_mode != Mode::Idle || !canChangeModel()) {
     showError(changeBlockedReason());
     return;
   }
   QList<cam::NestPartRow> parts;
-  QList<cam::NestOffcut> offcuts;
+  QList<sheetstock::Offcut> offcuts;
   try {
     for (const QJsonValue& value : query({{QStringLiteral("query"), QStringLiteral("instances")}}).toArray()) {
       const QJsonObject instance = value.toObject();
@@ -70,16 +73,10 @@ void MainWindow::nestParts() {
       const QString occurrence = instance.value(QStringLiteral("occurrence")).toString();
       const QString name = instance.value(QStringLiteral("name")).toString();
       parts.append({instance.value(QStringLiteral("body")).toString(), path.join(QLatin1Char('/')),
-                    occurrence.isEmpty() ? name : QStringLiteral("%1 / %2").arg(occurrence, name)});
+                    occurrence.isEmpty() ? name : QStringLiteral("%1 / %2").arg(occurrence, name),
+                    instance.value(QStringLiteral("reference")).toBool()});
     }
-    int number = 0;
-    for (const QJsonValue& value : query({{QStringLiteral("query"), QStringLiteral("profiles")}}).toArray()) {
-      const QJsonObject profile = value.toObject();
-      const QString sketch = profile.value(QStringLiteral("sketch")).toString();
-      const QString sketchName = profile.value(QStringLiteral("sketch_name")).toString(sketch);
-      offcuts.append({sketch, profile.value(QStringLiteral("region")).toString(),
-                      tr("%1, profile %2").arg(sketchName).arg(++number)});
-    }
+    offcuts = sheetstock::offcutsOf(query({{QStringLiteral("query"), QStringLiteral("profiles")}}).toArray());
   } catch (const std::exception& e) {
     showError(mitcad::modelMessage(QString::fromUtf8(e.what())));
     return;
@@ -106,7 +103,8 @@ void MainWindow::nestParts() {
     }
     templates.append({setup.value(QStringLiteral("id")).toInt(), setup.value(QStringLiteral("name")).toString()});
   }
-  const std::optional<cam::NestPartsChoice> choice = cam::askNestParts(this, parts, selected, offcuts, templates, lengthUnit());
+  const std::optional<cam::NestPartsChoice> choice =
+      cam::askNestParts(this, parts, selected, offcuts, templates, lengthUnit(), edited);
   if (!choice) {
     return;
   }
@@ -115,26 +113,80 @@ void MainWindow::nestParts() {
                       {QStringLiteral("stocks"), choice->stocks},
                       {QStringLiteral("spacing"), choice->spacing},
                       {QStringLiteral("edge"), choice->edge}};
-  if (choice->thickness > 0.0) {
+  if (!edited.isEmpty()) {
+    command.insert(QStringLiteral("nest"), edited.value(QStringLiteral("id")));
+    command.insert(QStringLiteral("thickness"), choice->thickness);
+  } else if (!choice->thickness.isNull()) {
     command.insert(QStringLiteral("thickness"), choice->thickness);
   }
   if (choice->templateSetup > 0) {
     command.insert(QStringLiteral("template"), choice->templateSetup);
   }
+  runNestParts(command, choice->copies);
+}
+
+void MainWindow::nestPartsOf(int setup, bool again) {
+  const int id = m_snapshot.camSetup(setup)
+                     .value(QStringLiteral("nest"))
+                     .toObject()
+                     .value(QStringLiteral("nest"))
+                     .toInt();
+  QJsonObject nest;
+  try {
+    for (const QJsonValue& value : queryObject({{QStringLiteral("query"), QStringLiteral("cam_nests")}})
+                                       .value(QStringLiteral("nests"))
+                                       .toArray()) {
+      if (value.toObject().value(QStringLiteral("id")).toInt() == id) {
+        nest = value.toObject();
+      }
+    }
+  } catch (const std::exception& e) {
+    showError(mitcad::modelMessage(QString::fromUtf8(e.what())));
+    return;
+  }
+  if (nest.isEmpty()) {
+    return;
+  }
+  if (!again) {
+    nestParts(nest);
+    return;
+  }
+  if (m_mode != Mode::Idle || !canChangeModel()) {
+    showError(changeBlockedReason());
+    return;
+  }
+  int copies = 0;
+  for (const QJsonValue& part : nest.value(QStringLiteral("parts")).toArray()) {
+    copies += part.toObject().value(QStringLiteral("count")).toInt(1);
+  }
+  runNestParts({{QStringLiteral("cmd"), QStringLiteral("nest_parts")}, {QStringLiteral("nest"), id}}, copies);
+}
+
+void MainWindow::runNestParts(const QJsonObject& command, int asked) {
   // Through runModelCommand, which refreshes the window after it: the new
   // setups in the Browser, the CAM states and the copies in the view
   // (mitcad#3698).
   QJsonObject result;
   if (!runModelCommand(command, &result)) {
-    showError(mitcad::modelMessage(m_lastError));
+    if (!m_lastCancelled) {
+      showError(mitcad::modelMessage(m_lastError));
+    }
     return;
   }
-  const int sheets = static_cast<int>(result.value(QStringLiteral("sheets")).toArray().size());
+  // The sheets as Nest Flat Patterns tells them: each with how much of it
+  // the parts cover.
+  QJsonArray used;
+  const QJsonArray names = result.value(QStringLiteral("sheets")).toArray();
+  const QJsonArray shares = result.value(QStringLiteral("used")).toArray();
+  for (int i = 0; i < names.size(); ++i) {
+    used.append(QJsonObject{{QStringLiteral("name"), names.at(i)}, {QStringLiteral("used"), shares.at(i)}});
+  }
+  const int sheets = static_cast<int>(names.size());
   const int copies = result.value(QStringLiteral("copies")).toInt();
   const QJsonArray warnings = result.value(QStringLiteral("warnings")).toArray();
   qInfo().noquote() << QStringLiteral("Nest Parts: %1 of %2 copies on %3 sheet(s), %4 issue(s)")
                            .arg(copies)
-                           .arg(choice->copies)
+                           .arg(asked)
                            .arg(sheets)
                            .arg(warnings.size());
   const QJsonArray setups = result.value(QStringLiteral("setups")).toArray();
@@ -142,7 +194,9 @@ void MainWindow::nestParts() {
     m_camCurrentSetup = setups.first().toInt();
   }
   if (warnings.isEmpty()) {
-    showHint(tr("%n sheet(s) used, each with a setup of its own; parts nested: %1.", nullptr, sheets).arg(copies));
+    showHint(tr("Components nested: %1, on %2, each with a setup of its own: %3.")
+                 .arg(copies)
+                 .arg(tr("%n sheet(s)", nullptr, sheets), sheetstock::sheetsUsed(used)));
     return;
   }
   QStringList lines;
@@ -150,7 +204,7 @@ void MainWindow::nestParts() {
     lines << mitcad::modelMessage(warning.toString());
   }
   sheetWarning(this, tr("Nest Parts"),
-               tr("%n sheet(s) used; parts nested: %1. Not nested:\n%2", nullptr, sheets)
+               tr("%n sheet(s) used; components nested: %1. Not nested:\n%2", nullptr, sheets)
                    .arg(copies)
                    .arg(lines.join(QLatin1Char('\n'))));
 }
@@ -166,7 +220,7 @@ void MainWindow::exportNestPdf() {
     return;
   }
   if (nests.isEmpty()) {
-    showError(tr("The design has no nest: lay its parts out with Nest Parts… first."));
+    showError(tr("The design has no nest: lay its components out with Nest Parts… first."));
     return;
   }
   QJsonObject nest = nests.first().toObject();
@@ -196,7 +250,7 @@ void MainWindow::exportNestPdf() {
                    {QStringLiteral("path"), path}},
                   &result)) {
     sheetWarning(this, tr("Export Nest PDF"), tr("Could not export:\n%1").arg(mitcad::modelMessage(m_lastError)));
-    qInfo().noquote() << QStringLiteral("Export of the nest %1 refused: %2").arg(name, m_lastError);
+    qInfo().noquote() << QStringLiteral("Export of the nest %1 refused: %2").arg(name, logname::text(m_lastError));
     return;
   }
   const int pages = result.value(QStringLiteral("pages")).toInt();

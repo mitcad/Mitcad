@@ -4,9 +4,9 @@
 //!
 //! - **Path.** Free edges of one flat face that follow each other along one
 //!   loop of its outline: lines, arcs and other curves. They run on tangent;
-//!   a sharp corner between two lines (a step) is rounded to the transverse
-//!   bend radius, the least radius the flange then has there, and the face
-//!   is rounded with it.
+//!   a sharp corner between two of them (a step) is rounded by an arc tangent
+//!   to both, to the transverse bend radius, the least radius the flange then
+//!   has there, and the face is rounded with it.
 //! - **Profile.** Lines and arcs of a sketch square to the path at one of its
 //!   ends, joined end to end from the edge's corner on the face's front or
 //!   back. It is that surface of the sheet carried on: the material lies on
@@ -30,13 +30,14 @@ use mitcad_vec3::{
 };
 
 use super::roll::{ChainWords, HalfPlane, Piece, TANGENT};
-use super::swept_map::{Fault, SweptMap, excess};
+use super::swept_map::{Fault, SweptMap, excess, excess_beside, excess_over};
 use super::*;
 use crate::features::sheet_swept_flange::SheetSweptFlangeDef;
 use crate::features::sheet_unfold::{SheetRefoldDef, SheetUnfoldDef};
 use crate::kernel::Curve3;
 use crate::sheet::BoundedCurve2Ext;
 use crate::sheet::flat::{FlatBend, FlatLine};
+use crate::sketch::fillet::{Rounding, Side, rounding_between};
 use crate::sketch::geometry::{Curve2, P2, add, cross, dot, norm, scale, sub};
 use crate::sweeps::{PathCurve, PathFrame, SweepOrientation, SweepSpec};
 use crate::transform::Transform;
@@ -49,8 +50,14 @@ const SQUARE: f64 = 1e-6;
 /// How far from the path a turn's centre lies on the blank, in widths of the
 /// flange laid flat, where the straight runs beside the turn are long enough.
 const SPREAD: f64 = 2.5;
-/// How much of a straight run at an end of the path a turn is laid flat over
-/// at most.
+/// A turn (radians) of less than this is laid flat over as much of the runs
+/// beside it as one of this turn: over less, what the flange has more or less
+/// than the ring beside the path would bulge out of its free edge
+/// (mitcad#7118).
+const SHALLOW: f64 = std::f64::consts::FRAC_PI_6;
+/// How much of a straight run that no other curve of the path follows a turn
+/// is laid flat over at most; and how much of a curve, or of its half where
+/// another curve follows it, so that some of its own turn is left to it.
 const FREE: f64 = 0.9;
 /// How far (mm) a bend line drawn as chords lies from the blank's own.
 const CHORD: f64 = 0.01;
@@ -729,31 +736,60 @@ struct Rounded {
     sources: Vec<Option<usize>>,
 }
 
-/// The path's curves with every sharp corner between two lines rounded, the
-/// section reaching from `least` to `greatest` outwards, so that its least
-/// radius there is `radius`.
+/// The arc that rounds the corner a curve of the path makes with the next,
+/// its centre on the face's side (`left` positive) or the flange's: how far
+/// it turns (as `left`) and where it touches the two curves (mitcad#6926).
+fn arc_between(
+    [a, b]: [&BoundedCurve2; 2],
+    left: f64,
+    radius: f64,
+) -> Result<(f64, Rounding), String> {
+    let supports = [a.support()?, b.support()?];
+    let side = |i: usize, corner: f64, far: f64| Side {
+        curve: &supports[i],
+        corner,
+        far,
+    };
+    let round = rounding_between(
+        side(0, a.range.last, a.range.first),
+        side(1, b.range.first, b.range.last),
+        radius,
+    )
+    .ok_or(
+        "no arc of the transverse bend radius fits a sharp corner of the edge path beside an arc \
+         or a curve: make the transverse bend radius or the flange profile smaller, the edges \
+         beside the corner longer, or round the corner in the face",
+    )?;
+    let [from, to] = round.touch.map(|p| sub(p, round.center));
+    // From the one place to the other the way the path turns.
+    let turn = (left.signum() * cross(from, to)).atan2(dot(from, to));
+    let turn = if turn < 0.0 {
+        turn + std::f64::consts::TAU
+    } else {
+        turn
+    };
+    Ok((left.signum() * turn, round))
+}
+
+/// The path's curves with every sharp corner rounded, the section reaching
+/// from `least` to `greatest` outwards, so that its least radius there is
+/// `radius`.
 fn rounded(
     curves: &[BoundedCurve2],
     (least, greatest): (f64, f64),
     radius: f64,
 ) -> Result<Rounded, String> {
     let n = curves.len();
+    let line = |c: &BoundedCurve2| matches!(c.geometry, SegmentGeometry::Line { .. });
+    // What the arcs take of the lines' ends, and where the other curves then
+    // start and end.
     let mut trims = vec![[0.0_f64; 2]; n];
+    let mut ranges: Vec<ParamSpan> = curves.iter().map(|c| c.range).collect();
     let mut arcs: Vec<Option<(f64, f64)>> = vec![None; n];
     for j in 0..n.saturating_sub(1) {
         let left = corner(&curves[j], &curves[j + 1])?;
         if left.abs() <= TANGENT {
             continue;
-        }
-        let lines = [&curves[j], &curves[j + 1]]
-            .iter()
-            .all(|c| matches!(c.geometry, SegmentGeometry::Line { .. }));
-        if !lines {
-            return Err(
-                "the edge path turns a sharp corner beside an arc or a curve: the transverse bend \
-                 radius rounds corners between two straight edges; round this one in the face"
-                    .into(),
-            );
         }
         if left.abs() >= std::f64::consts::PI - TANGENT {
             return Err("the edge path turns back on itself where two of its edges meet".into());
@@ -764,10 +800,26 @@ fn rounded(
         } else {
             radius - least
         };
-        let set_back = arc * (left.abs() / 2.0).tan();
-        trims[j][1] = set_back;
-        trims[j + 1][0] = set_back;
-        arcs[j] = Some((left, arc));
+        let beside = [&curves[j], &curves[j + 1]];
+        if line(beside[0]) && line(beside[1]) {
+            let set_back = arc * (left.abs() / 2.0).tan();
+            trims[j][1] = set_back;
+            trims[j + 1][0] = set_back;
+            arcs[j] = Some((left, arc));
+            continue;
+        }
+        let (turn, round) = arc_between(beside, left, arc)?;
+        if line(beside[0]) {
+            trims[j][1] = norm(sub(round.touch[0], beside[0].ends()?.1));
+        } else {
+            ranges[j].last = round.at[0];
+        }
+        if line(beside[1]) {
+            trims[j + 1][0] = norm(sub(round.touch[1], beside[1].ends()?.0));
+        } else {
+            ranges[j + 1].first = round.at[1];
+        }
+        arcs[j] = Some((turn, arc));
     }
     let mut out = Rounded {
         curves: Vec::new(),
@@ -792,6 +844,18 @@ fn rounded(
                 start: add(a, scale(d, before)),
                 end: sub(b, scale(d, after)),
             })?;
+        } else if ranges[j] != curve.range {
+            let ParamSpan { first, last } = ranges[j];
+            let way = (curve.range.last - curve.range.first).signum();
+            let speed = norm(curve.support()?.eval(0.5 * (first + last))[1]);
+            if way * (last - first) * speed <= TOLERANCE {
+                return Err(
+                    "a curved part of the edge path is too short for the bends at its ends: make \
+                     the transverse bend radius or the flange profile smaller, or the curve longer"
+                        .into(),
+                );
+            }
+            run.range = ranges[j];
         }
         let (end, along) = (run.ends()?.1, direction(&run, true)?);
         out.curves.push(run);
@@ -893,12 +957,12 @@ fn runs(
     };
     let is_line = |i: usize| matches!(parts[i].geometry, SegmentGeometry::Line { .. });
     let mut out = Vec::with_capacity(n);
+    let mut arcs: Vec<Option<(P2, f64)>> = vec![None; n];
     for (i, curve) in parts.iter().enumerate() {
         let support = curve.support()?;
         let ParamSpan { first, last } = curve.range;
         let way = if last < first { -1.0 } else { 1.0 };
         let (mut turn, mut inside, mut outside) = (0.0, 0.0, 0.0);
-        let mut spread = None;
         let near = |radius: f64, outward: bool| {
             if outward {
                 (radius - greatest, radius - least)
@@ -912,14 +976,7 @@ fn runs(
                 // Counter-clockwise the centre lies on the face's side.
                 turn = first - last;
                 (inside, outside) = near(*radius, turn > 0.0);
-                spread = Some(spread_of(
-                    (&parts, i),
-                    (*center, *radius),
-                    turn,
-                    width,
-                    &is_line,
-                    &length,
-                )?);
+                arcs[i] = Some((*center, *radius));
             }
             _ => {
                 const N: usize = 256;
@@ -959,68 +1016,305 @@ fn runs(
             inside,
             outside,
             continued: [i > 0, i + 1 < n],
-            spread,
+            spread: None,
         });
+    }
+    // The arcs laid flat one by one, the one the flange is tightest round
+    // first, of two alike the one it is stretched round: each may reach along
+    // the curves beside it that come after it.
+    let place = |i: usize| {
+        let run: &SweptRun = &out[i];
+        ((run.inside / TOLERANCE).round(), run.turn < 0.0)
+    };
+    let mut order: Vec<(usize, (f64, bool))> = (0..n)
+        .filter(|i| arcs[*i].is_some())
+        .map(|i| (i, place(i)))
+        .collect();
+    order.sort_by(|(_, a), (_, b)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    let mut laying = Laying {
+        kinds: (0..n)
+            .map(|i| match arcs[i] {
+                Some(_) => Kind::Arc(place(i)),
+                None if is_line(i) => Kind::Line,
+                None => Kind::Other,
+            })
+            .collect(),
+        lengths: parts.iter().map(length).collect::<Result<_, _>>()?,
+        parts: &parts,
+        width,
+        given: vec![[0.0; 2]; n],
+    };
+    for (i, _) in order {
+        if let Some(arc) = arcs[i] {
+            out[i].spread = Some(laying.spread(i, arc, out[i].turn)?);
+        }
     }
     Ok(out)
 }
 
-/// The part of the path the arc `i` (about `centre`, of the radius `arc`) is
-/// laid flat over: with straight runs on both sides of it, as much of them
-/// as brings the blank's centre [`SPREAD`] flange widths from the path, each
-/// run shared evenly by the arcs at its two ends, a run that ends the path
-/// taken up to [`FREE`] of it.
-fn spread_of(
-    (parts, i): (&[BoundedCurve2], usize),
-    (centre, arc): (P2, f64),
-    turn: f64,
+/// What a run of the path is where a turn beside it is laid flat over it:
+/// an arc with its place in the order the arcs are laid flat in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Kind {
+    Line,
+    Arc((f64, bool)),
+    Other,
+}
+
+/// The arcs of a path being laid flat, each over a part of it.
+struct Laying<'a> {
+    parts: &'a [BoundedCurve2],
+    kinds: Vec<Kind>,
+    /// Each run's length from end to end, along a chord.
+    lengths: Vec<f64>,
     width: f64,
-    is_line: &dyn Fn(usize) -> bool,
-    length: &dyn Fn(&BoundedCurve2) -> Result<f64, String>,
-) -> Result<SweptSpread, String> {
-    let from = sub(parts[i].ends()?.0, centre);
-    let own = SweptSpread {
-        centre,
-        radius: arc,
-        start: scale(from, 1.0 / arc),
-        lead: 0.0,
-        excess: 0.0,
-    };
-    let whole = turn.abs();
-    let between = i > 0 && i + 1 < parts.len() && is_line(i - 1) && is_line(i + 1);
-    if !between || whole >= std::f64::consts::PI - 0.1 {
-        return Ok(own);
+    /// The fractions of each run at its start and its end that the turns
+    /// beside it are laid flat over.
+    given: Vec<[f64; 2]>,
+}
+
+impl Laying<'_> {
+    /// Whether the turn of the arc `i` may be laid flat over the run
+    /// `beside` it too.
+    fn lends(&self, i: usize, beside: Option<usize>) -> bool {
+        match (beside.and_then(|b| self.kinds.get(b)), self.kinds[i]) {
+            (None, _) => false,
+            (Some(Kind::Arc(other)), Kind::Arc(own)) => other > &own,
+            (Some(_), _) => true,
+        }
     }
-    let half = |at: usize, beyond: Option<usize>| -> Result<f64, String> {
-        let whole = length(&parts[at])?;
-        // A run with a turn at its other end too is shared; at an end of the
-        // path some of it stays straight, so that the free edge ends on it.
-        let shared = beyond.is_some_and(|b| b < parts.len());
-        Ok(whole * if shared { 0.5 } else { FREE })
-    };
-    let room = half(i - 1, i.checked_sub(2))?.min(half(i + 1, Some(i + 2))?);
-    let tan = (whole / 2.0).tan();
-    let radius = (SPREAD * width).max(arc).min(arc + room / tan);
-    let lead = (radius - arc) * tan;
-    if lead <= TOLERANCE {
-        return Ok(own);
+
+    /// The fraction of the run `at` a turn at one end of it is laid flat over
+    /// at most, `beyond` the run at its other end: a run with a turn there too
+    /// is shared; at an end of the path some of it stays as it is, so that the
+    /// free edge ends on it.
+    fn room(&self, at: usize, beyond: Option<usize>) -> f64 {
+        let shared = beyond.is_some_and(|b| b < self.parts.len());
+        match (self.kinds[at], shared) {
+            (Kind::Line, true) => 0.5,
+            (_, true) => 0.5 * FREE,
+            (_, false) => FREE,
+        }
     }
-    // Along the bisector, away from the path.
-    let middle = {
-        let angle = -turn.signum() * whole / 2.0;
-        let (s, c) = angle.sin_cos();
+
+    /// The part of the path the arc `i` (about `centre`, of the radius `arc`)
+    /// is laid flat over: with a run beside it on one side or on both, as much
+    /// of it as brings the blank's centre [`SPREAD`] flange widths from the
+    /// path, and a [`SHALLOW`] turn as much as one of 30 degrees. A run
+    /// between two curves is shared by its two ends, one that ends the path
+    /// taken up to [`FREE`] of it.
+    fn spread(
+        &mut self,
+        i: usize,
+        (centre, arc): (P2, f64),
+        turn: f64,
+    ) -> Result<SweptSpread, String> {
+        let from = scale(sub(self.parts[i].ends()?.0, centre), 1.0 / arc);
+        // The direction from the arc's centre to its place `part` on.
+        let towards = |part: f64| {
+            let (s, c) = (-turn * part).sin_cos();
+            [c * from[0] - s * from[1], s * from[0] + c * from[1]]
+        };
+        // What the tighter turns beside it leave of it.
+        let [first, last] = [self.given[i][0], 1.0 - self.given[i][1]];
+        let whole = turn.abs() * (last - first);
+        let own = SweptSpread {
+            centre,
+            radius: arc,
+            start: towards(first),
+            lead: 0.0,
+            sides: [true; 2],
+            excess: 0.0,
+            taken: None,
+        };
+        let (before, after) = (i.checked_sub(1), Some(i + 1));
+        let line =
+            |beside: Option<usize>| beside.and_then(|b| self.kinds.get(b)) == Some(&Kind::Line);
+        let lines = [line(before), line(after)];
+        if lines == [true; 2] {
+            return Ok(self.between_lines(i, own, turn));
+        }
+        let mut made = if lines == [false; 2] {
+            None
+        } else {
+            self.along_one(
+                i,
+                &own,
+                whole,
+                (lines, towards(if lines[0] { last } else { first })),
+            )
+        };
+        if self.lends(i, before)
+            && self.lends(i, after)
+            && let Some(both) = self.between(i, &own, turn)?
+            // Of the two the one whose lines across run together farther off.
+            && made.as_ref().is_none_or(|one| one.radius <= both.radius)
+        {
+            let [before, after] = both.taken.unwrap_or_default();
+            self.given[i - 1][1] = before;
+            self.given[i + 1][0] = after;
+            made = Some(both);
+        }
+        Ok(made.unwrap_or(own))
+    }
+
+    /// Between two straight runs: over as much of each, about a centre on the
+    /// corner's bisector.
+    fn between_lines(&self, i: usize, own: SweptSpread, turn: f64) -> SweptSpread {
+        let (whole, arc) = (turn.abs(), own.radius);
+        if whole >= std::f64::consts::PI - 0.1 {
+            return own;
+        }
+        let room = (self.lengths[i - 1] * self.room(i - 1, i.checked_sub(2)))
+            .min(self.lengths[i + 1] * self.room(i + 1, Some(i + 2)));
+        let tan = (whole / 2.0).tan();
+        let radius = self.reach(whole).max(arc).min(arc + room / tan);
+        let lead = (radius - arc) * tan;
+        if lead <= TOLERANCE {
+            return own;
+        }
+        // Along the bisector, away from the path.
+        let (s, c) = (-turn / 2.0).sin_cos();
         let e = own.start;
-        [c * e[0] - s * e[1], s * e[0] + c * e[1]]
-    };
-    let apart = (radius - arc) / (whole / 2.0).cos();
-    Ok(SweptSpread {
-        centre: sub(centre, scale(middle, apart)),
-        radius,
-        // Square to the straight run, as the arc's own first line is.
-        start: own.start,
-        lead,
-        excess: excess(whole, arc, radius, lead),
-    })
+        let middle = [c * e[0] - s * e[1], s * e[0] + c * e[1]];
+        let apart = (radius - arc) / (whole / 2.0).cos();
+        SweptSpread {
+            // (Its start square to the straight run, as the arc's own is.)
+            centre: sub(own.centre, scale(middle, apart)),
+            radius,
+            lead,
+            excess: excess(whole, arc, radius, lead),
+            ..own
+        }
+    }
+
+    /// How far from the path the centre of a turn by `whole` between two runs
+    /// is to lie: far enough for the flange's width, and for a shallow turn as
+    /// far as the runs are touched where one of 30 degrees touches them.
+    fn reach(&self, whole: f64) -> f64 {
+        SPREAD * self.width * ((SHALLOW / 2.0).tan() / (whole / 2.0).tan()).max(1.0)
+    }
+
+    /// Over a part of the one straight run beside the arc: the centre lies on
+    /// the line square to the path at the arc's other end (towards `other`
+    /// from its own centre), where the blank meets the next curve's without a
+    /// step. From a quarter turn on it would lie no farther from the run than
+    /// the arc's own.
+    fn along_one(
+        &self,
+        i: usize,
+        own: &SweptSpread,
+        whole: f64,
+        (lines, other): ([bool; 2], P2),
+    ) -> Option<SweptSpread> {
+        if whole >= std::f64::consts::FRAC_PI_2 {
+            return None;
+        }
+        let room = if lines[0] {
+            self.lengths[i - 1] * self.room(i - 1, i.checked_sub(2))
+        } else {
+            self.lengths[i + 1] * self.room(i + 1, Some(i + 2))
+        };
+        let arc = own.radius;
+        let far = SPREAD * self.width * (SHALLOW.sin() / whole.sin()).max(1.0);
+        let apart = (far - arc).min(room / whole.sin());
+        let lead = apart * whole.sin();
+        if lead <= TOLERANCE {
+            return None;
+        }
+        let radius = arc + apart * whole.cos();
+        Some(SweptSpread {
+            centre: sub(own.centre, scale(other, apart)),
+            radius,
+            lead,
+            sides: lines,
+            excess: excess_beside(whole, arc, radius, lead),
+            ..own.clone()
+        })
+    }
+
+    /// Between two runs of which one or both are curves (mitcad#7118): about
+    /// the centre of the largest circle that touches both within the room they
+    /// have, up to [`Self::reach`], as between two straight ones. None where
+    /// none larger than the arc does.
+    fn between(
+        &self,
+        i: usize,
+        own: &SweptSpread,
+        turn: f64,
+    ) -> Result<Option<SweptSpread>, String> {
+        let (a, b) = (&self.parts[i - 1], &self.parts[i + 1]);
+        let supports = [a.support()?, b.support()?];
+        let (whole, arc) = (turn.abs(), own.radius);
+        let most = [
+            self.room(i - 1, i.checked_sub(2)),
+            self.room(i + 1, Some(i + 2)),
+        ];
+        let sides = [
+            (&supports[0], a.range.last, a.range.first),
+            (&supports[1], b.range.first, b.range.last),
+        ];
+        let side = |k: usize| {
+            let (curve, corner, far) = sides[k];
+            Side {
+                curve,
+                corner,
+                far: corner + most[k] * (far - corner),
+            }
+        };
+        let touching =
+            |radius: f64| rounding_between(side(0), side(1), radius).map(|round| (radius, round));
+        let far = self.reach(whole).max(arc);
+        let largest = touching(far).or_else(|| {
+            let (mut least, mut greatest, mut found) = (arc, far, None);
+            for _ in 0..60 {
+                let middle = 0.5 * (least + greatest);
+                match touching(middle) {
+                    Some(round) => {
+                        least = middle;
+                        found = Some(round);
+                    }
+                    None => greatest = middle,
+                }
+            }
+            found
+        });
+        let Some((radius, round)) = largest.filter(|(radius, _)| radius - arc > TOLERANCE) else {
+            return Ok(None);
+        };
+        let middle = self.parts[i].support()?;
+        let over = [
+            (
+                &supports[0],
+                ParamSpan {
+                    first: round.at[0],
+                    last: a.range.last,
+                },
+            ),
+            (&middle, self.parts[i].range),
+            (
+                &supports[1],
+                ParamSpan {
+                    first: b.range.first,
+                    last: round.at[1],
+                },
+            ),
+        ];
+        let taken = std::array::from_fn(|k| {
+            let (_, corner, far) = sides[k];
+            (round.at[k] - corner) / (far - corner)
+        });
+        Ok(
+            excess_over(&over, round.center, turn.signum()).map(|excess| SweptSpread {
+                centre: round.center,
+                radius,
+                start: scale(sub(round.touch[0], round.center), 1.0 / radius),
+                excess,
+                taken: Some(taken),
+                ..own.clone()
+            }),
+        )
+    }
 }
 
 /// A curve of the face's front in the model, in its direction.
@@ -1126,15 +1420,33 @@ fn round_face(
 /// The flange's part of the blank, counter-clockwise: back along the path,
 /// out across its start, along the free edge and back in across its end.
 fn blank(uid: FeatureUid, map: &SweptMap, runs: &[SweptRun]) -> Result<MaterialRegion, String> {
-    let mut edges: Vec<MaterialEdge> = runs
-        .iter()
-        .enumerate()
+    // A curve divided where it turns the other way is one edge here, as it is
+    // one of the face's.
+    let mut path: Vec<(usize, BoundedCurve2)> = Vec::with_capacity(runs.len());
+    for (i, run) in runs.iter().enumerate() {
+        match path.last_mut() {
+            Some((_, before))
+                if !matches!(
+                    run.curve.geometry,
+                    SegmentGeometry::Line { .. }
+                        | SegmentGeometry::Arc { .. }
+                        | SegmentGeometry::Circle { .. }
+                ) && before.geometry == run.curve.geometry
+                    && before.range.last == run.curve.range.first =>
+            {
+                before.range.last = run.curve.range.last;
+            }
+            _ => path.push((i, run.curve.clone())),
+        }
+    }
+    let mut edges: Vec<MaterialEdge> = path
+        .into_iter()
         .rev()
-        .map(|(i, run)| MaterialEdge {
+        .map(|(i, curve)| MaterialEdge {
             piece: generated(uid, PATH + i as u32),
             curve: BoundedCurve2 {
-                geometry: run.curve.geometry.clone(),
-                range: run.curve.range.reversed(),
+                range: curve.range.reversed(),
+                geometry: curve.geometry,
             },
         })
         .collect();
@@ -1290,7 +1602,7 @@ pub(crate) fn swept_flange<K: Kernel>(
             return Err(
                 "the flange cannot be laid flat where the edge path turns towards it: its material \
                  would fold over itself; make the transverse bend radius larger, the flange lower \
-                 or the straight parts beside the turn longer"
+                 or the edges beside the turn longer"
                     .into(),
             );
         }
@@ -1333,7 +1645,15 @@ pub(crate) fn swept_flange<K: Kernel>(
         .with_detail(e)
         .text()
     })?;
-    let shape = joined(ctx, &base, &body)?;
+    let free = path.curves.iter().any(|c| {
+        !matches!(
+            c.geometry,
+            SegmentGeometry::Line { .. }
+                | SegmentGeometry::Arc { .. }
+                | SegmentGeometry::Circle { .. }
+        )
+    });
+    let shape = joined(ctx, &base, &body, free)?;
     let most = |sign: f64| {
         formed
             .iter()
@@ -1462,11 +1782,20 @@ fn swept_body<K: Kernel>(
 }
 
 /// The sheet and the formed flange as one body: they touch at the path only.
+/// Along a `free` path, one with a curve that is no line or arc, the two
+/// faces that touch are free-form surfaces that lie in each other: gluing the
+/// bodies joins them by their edges, where the kernel's join looks for curves
+/// the surfaces cross in (mitcad#6926). A glued body is taken only where it is
+/// the union of the two, else they are joined as along any other path.
 fn joined<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     sheet: &K::Shape,
     flange: &K::Shape,
+    free: bool,
 ) -> Result<K::Shape, String> {
+    if free && let Ok(Some(shape)) = ctx.kernel.glued_join(sheet, flange) {
+        return Ok(shape);
+    }
     let volume = |shape: &K::Shape| -> Result<f64, String> {
         Ok(ctx
             .kernel

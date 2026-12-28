@@ -2,9 +2,9 @@
 #pragma once
 
 // The open designs' list and switch (mitcad#4515, GitHub mitcad/Mitcad#1557):
-// the parts that need no window, read by the unit test design_switch. The
-// window's side is DocumentFrame (the recently used order, the list button,
-// the keys) and OpenDesignsPopup (the list).
+// the parts that need no window. The window's side is DocumentFrame (the
+// recently used order, the list button, the keys) and OpenDesignsPopup (the
+// list).
 
 #include <QKeyCombination>
 #include <QKeySequence>

@@ -121,7 +121,11 @@ Write-Host '--- Edit Extrude2: Sketch2 is shown by its light bulb'
 Ui-Mark
 Ui-Step 'edit Extrude2 (double-click)'   { Ui-DoubleClickLogged 'Timeline Extrude2' }
 Ui-ExpectNew 'Editing F4 with Extrude' 'Extrude2 opens for editing' 30
-Ui-ExpectNew "Pick profile F3/$rect at" 'Sketch2''s square can be picked'
+Ui-ExpectNew 'Pick places:' 'the picks are logged'
+# The panel's card can lie over the square, which then has no pick place:
+# Ui-PickAt fits the view once (F6) into the room the cards leave.
+$null = Ui-PickAt "profile F3/$rect"
+Write-Host 'ok   Sketch2''s square can be picked'
 Ui-NotSince 'shown for the edit' 'no sketch shown only for the edit'
 Expect-Shown 'F3' 'the view shows Sketch2, not Sketch1'
 Ui-Mark

@@ -46,7 +46,8 @@ occ::handle<Geom_BSplineCurve> as_bspline(const BRepAdaptor_Curve& curve) {
     spline = GeomConvert::CurveToBSplineCurve(curve.Bezier());
   } else {
     GeomConvert_ApproxCurve approx(curve.Trim(first, last, 1e-9), 1e-6, GeomAbs_C2, 64, 9);
-    if (!approx.HasResult()) {
+    // A result that misses its tolerance is one too (mitcad#7052).
+    if (!approx.HasResult() || !(approx.MaxError() <= 1.0e-5)) {
       throw std::runtime_error("an edge curve could not be converted");
     }
     return approx.Curve();

@@ -14,7 +14,6 @@ capture bolt '^Timeline component colors: Bolt (#[0-9a-f]{6}), Plate #[0-9a-f]{6
 capture plate '^Timeline component colors: Bolt #[0-9a-f]{6}, Plate (#[0-9a-f]{6})$'
 expect-log '^Browser colors: Root #f29e1a, Root/Bodies/[^,]+ #f29e1a, Root/Bolt:1 ${bolt}, Root/Bolt:1/Bodies/[^,]+ ${bolt}, Root/Bolt:2 ${bolt}, Root/Bolt:2/Bodies/[^,]+ ${bolt}, Root/Plate:1 ${plate}, Root/Plate:1/Bodies/[^,]+ ${plate}$'
 expect-no-log '^Browser colors: .* none'
-screenshot-widget modelBrowserTree '${MITCAD_TEST_WORK}/browser-component-colors-light.png'
 
 # Activating a component changes no color.
 mark
@@ -54,8 +53,8 @@ mark
 color-scheme dark
 wait-idle
 sleep 500
+expect-widget-theme modelBrowserTree dark
 expect-no-log '^Browser colors: '
-screenshot-widget modelBrowserTree '${MITCAD_TEST_WORK}/browser-component-colors-dark.png'
 color-scheme light
 wait-idle
 expect-never 'Recompute failed|TestDriver: FAIL'

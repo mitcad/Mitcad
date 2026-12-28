@@ -130,7 +130,7 @@ wait-log '^Panel Mesh Settings note estimate: About [0-9]+([.,   ][0-9]+)* el
 mark
 type-in '^Panel Mesh Settings input max_size at ' '0.05 mm'
 wait-log '^Simulation mesh estimate of Bar: [1-9][0-9]* elements, too large$' 60
-wait-log '^Panel Mesh Settings note estimate: More than [0-9]+([.,   ][0-9]+)* element(s|[(]s[)]).*Solving it needs about [0-9.,]+${nbsp}GB of memory, more than the [0-9.,]+${nbsp}GB the solver may use[.]'
+wait-log '^Panel Mesh Settings note estimate: More than [0-9]+([.,   ][0-9]+)* element(s|[(]s[)]).*Solving it needs about [0-9]+([.,   ][0-9]+)*${nbsp}GB of memory, more than the [0-9]+([.,   ][0-9]+)*${nbsp}GB the solver may use[.]'
 screenshot '${MITCAD_TEST_WORK}/simulate-loads-${MITCAD_TEST_LAYOUT}-estimate.png'
 key Escape
 wait-idle
@@ -140,7 +140,7 @@ mark
 command simulate.generate_mesh
 wait-log '^Simulation mesh of Bar started$'
 wait-log '^Simulation mesh of Bar: [1-9][0-9]* elements, meshed$' 120
-wait-log '^Message log entry [0-9]+: .*Bar is meshed: [0-9.,]+ element(s|[(]s[)])[.] Solve uses this mesh[.]$'
+wait-log '^Message log entry [0-9]+: .*Bar is meshed: [0-9]+([.,   ][0-9]+)* element(s|[(]s[)])[.] Solve uses this mesh[.]$'
 wait-log '^Command Show Mesh started'
 wait-log '^Simulation mesh panel: Bar, meshed$'
 wait-log '^Simulation markers: Bar 10 worst elements, lowest quality [0-9.e-]+$'

@@ -48,6 +48,8 @@ run_layout() {
   ui_expect_log 'TestDriver: done' "$1: a preview held by another job shows the busy mark"
 }
 
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 run_layout floating
 ui_finish "UI a preview held by another job shows the busy mark"

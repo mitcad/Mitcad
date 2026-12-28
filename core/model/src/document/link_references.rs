@@ -460,6 +460,12 @@ impl<K: Kernel> Resolver for ReadResolver<'_, K> {
             .ok_or_else(|| format!("{} has no result", self.name(uid)))
     }
 
+    fn joint_origin(&self, uid: FeatureUid) -> bool {
+        self.source
+            .entry(uid)
+            .is_some_and(|f| matches!(f.def, FeatureDef::JointOrigin(_)))
+    }
+
     fn shape(&mut self, body: BodyUid) -> Result<K::Shape, String> {
         self.result
             .bodies
@@ -685,7 +691,9 @@ impl<K: Kernel> Document<K> {
     /// The shown bodies of a design linked with its sketches and
     /// construction geometry, in the coordinates they are read in (its one
     /// component's when `top` is given), each recording where it comes
-    /// from (mitcad#3643), with what the design gives each.
+    /// from (mitcad#3643), with what the design gives each. What of that
+    /// lies in the body's coordinates, its threads and the direction it is
+    /// printed in, is moved with it (mitcad#7255).
     fn reference_bodies(
         &self,
         source: &DocState,
@@ -695,9 +703,22 @@ impl<K: Kernel> Document<K> {
     ) -> Result<(Vec<BaseBody>, Vec<super::linked_looks::SourceLook>), ModelError> {
         let shapes = self.design_shapes_chosen(source, path, Some(origin), None)?;
         let mut bodies = shapes.bodies;
+        let mut sources = shapes.sources;
+        let mut looks = shapes.looks;
         // In the one component's coordinates, as the rest.
         if let Some(top) = top {
             let inverse = read_frame(Some(top));
+            for source in sources.iter_mut().flatten() {
+                if let Some(threads) = source.threads.as_mut() {
+                    threads.place(&inverse);
+                }
+                if let Some(made_at) = source.made_at.as_mut() {
+                    *made_at = inverse.after(made_at);
+                }
+            }
+            for look in &mut looks {
+                look.turn_print_down(&inverse);
+            }
             for body in &mut bodies {
                 body.shape = self
                     .kernel
@@ -706,8 +727,9 @@ impl<K: Kernel> Document<K> {
             }
         }
         let mut bodies = self.base_bodies(&bodies)?;
-        super::linked_faces::give_sources(&mut bodies, shapes.sources);
-        Ok((bodies, shapes.looks))
+        super::linked_faces::give_sources(&mut bodies, sources);
+        super::wing_structures::mark_wings(&mut bodies, shapes.wings);
+        Ok((bodies, looks))
     }
 
     /// The sketches and construction geometry of the design `source`, one
@@ -868,7 +890,7 @@ impl<K: Kernel> Document<K> {
             bodies,
             looks,
             read,
-            purchased: source.all_purchased_rows(),
+            given: source.whole_facts(),
         })
     }
 }
@@ -885,7 +907,7 @@ pub(super) struct RereadLink {
     pub bodies: Vec<crate::features::BaseBody>,
     pub looks: Vec<super::linked_looks::SourceLook>,
     pub read: ReferenceRead,
-    pub purchased: Vec<super::PurchasedRow>,
+    pub given: super::given_facts::GivenFacts,
 }
 
 impl DocState {

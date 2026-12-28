@@ -2,10 +2,9 @@
 // Material ▸ of the context menus (mitcad#1046): the design's materials
 // and the targets' current one first, then the library materials assigned
 // last that the design does not have (the newest first, at most eight);
-// the check mark only when every target has the same material; the recent
-// list in the settings, the design's own materials never in it; the
-// Replace Appearance question only for an appearance set by hand that the
-// new material does not offer (mitcad#1067).
+// the recent list in the settings, the design's own materials never in it;
+// the Replace Appearance question only for an appearance set by hand that
+// the new material does not offer (mitcad#1067).
 #include "UnitTests.hpp"
 #include "print/MaterialMenuChoices.hpp"
 
@@ -82,16 +81,6 @@ void rowTests() {
   CHECK(rows.recent.isEmpty());
 }
 
-void checkMarkTests() {
-  CHECK(mitcad::commonMaterial({}).isEmpty());
-  CHECK(mitcad::commonMaterial({QStringLiteral("mitcad/abs")}) == QStringLiteral("mitcad/abs"));
-  CHECK(mitcad::commonMaterial({QStringLiteral("mitcad/abs"), QStringLiteral("mitcad/abs")}) ==
-        QStringLiteral("mitcad/abs"));
-  // Two bodies of different materials, or one of none: no check mark.
-  CHECK(mitcad::commonMaterial({QStringLiteral("mitcad/abs"), QStringLiteral("mitcad/pla")}).isEmpty());
-  CHECK(mitcad::commonMaterial({QString(), QString()}).isEmpty());
-}
-
 void recentListTests() {
   const QStringList list{QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c")};
   CHECK(mitcad::withRecentMaterial(list, QStringLiteral("c")) ==
@@ -120,41 +109,6 @@ void recentListTests() {
   mitcad::rememberRecentMaterial(QStringLiteral("mitcad"), QStringLiteral("mitcad/petg"));
   CHECK(mitcad::recentMaterials() == (QStringList{QStringLiteral("mitcad/petg"), QStringLiteral("user/bench_pla")}));
   QSettings().remove(QStringLiteral("materials"));
-}
-
-// The Appearance tool's recent appearances (mitcad#1685): the latest
-// first, each once, at most five, kept in the settings; the picker lists
-// those it knows.
-void recentAppearanceTests() {
-  CHECK(mitcad::recentAppearances().isEmpty());
-  mitcad::rememberRecentAppearance(QStringLiteral("filament_black"));
-  mitcad::rememberRecentAppearance(QStringLiteral("paint_red"));
-  CHECK(mitcad::recentAppearances() ==
-        (QStringList{QStringLiteral("paint_red"), QStringLiteral("filament_black")}));
-  // Chosen again: first again, not twice; nothing for an empty id.
-  mitcad::rememberRecentAppearance(QStringLiteral("filament_black"));
-  mitcad::rememberRecentAppearance(QString());
-  CHECK(mitcad::recentAppearances() ==
-        (QStringList{QStringLiteral("filament_black"), QStringLiteral("paint_red")}));
-  for (int i = 0; i < 7; ++i) {
-    mitcad::rememberRecentAppearance(QStringLiteral("look%1").arg(i));
-  }
-  CHECK(mitcad::recentAppearances().size() == mitcad::kRecentAppearances);
-  CHECK(mitcad::recentAppearances().first() == QStringLiteral("look6"));
-  CHECK(mitcad::recentAppearances().last() == QStringLiteral("look2"));
-  // Kept apart from the recent materials.
-  CHECK(mitcad::recentMaterials().isEmpty());
-
-  // The picker's rows: only the appearances it lists (a design's own of
-  // another design, a deleted one: left out), in the recent order.
-  const QStringList known{QStringLiteral("chrome"), QStringLiteral("paint_red"), QStringLiteral("filament_black")};
-  const QStringList recent{QStringLiteral("filament_black"), QStringLiteral("custom1"), QStringLiteral("paint_red")};
-  CHECK(mitcad::recentAppearanceRows(known, recent) ==
-        (QStringList{QStringLiteral("filament_black"), QStringLiteral("paint_red")}));
-  CHECK(mitcad::recentAppearanceRows(known, recent, 1) == QStringList{QStringLiteral("filament_black")});
-  CHECK(mitcad::recentAppearanceRows(known, QStringList()).isEmpty());
-  QSettings().remove(QStringLiteral("appearances/recent"));
-  CHECK(mitcad::recentAppearances().isEmpty());
 }
 
 QJsonObject bodyRow(const char* appearance, bool byHand) {
@@ -409,7 +363,6 @@ void clearFaceAppearanceTests() {
 
 int materialMenuTests() {
   rowTests();
-  checkMarkTests();
   replaceAppearanceTests();
   appearanceRowTests();
   materialGroupTests();
@@ -426,7 +379,6 @@ int materialMenuTests() {
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
   CHECK(QSettings().fileName().startsWith(directory.path()));
   recentListTests();
-  recentAppearanceTests();
   QSettings::setDefaultFormat(format);
   QCoreApplication::setOrganizationName(organization);
   QCoreApplication::setApplicationName(application);

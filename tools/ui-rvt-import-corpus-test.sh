@@ -18,15 +18,13 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ui_open_in_current_window
 
 if [ -z "${MITCAD_RVT_CORPUS:-}" ] || [ ! -f "$MITCAD_RVT_CORPUS/index.tsv" ]; then
-  echo "skip the corpus project: MITCAD_RVT_CORPUS is not set"
-  echo "PASS: UI rvt import corpus test (skipped)"
-  exit 0
+  echo "skipped: MITCAD_RVT_CORPUS names no folder with an index.tsv"
+  exit 77
 fi
 PROJECT=$(awk -F'\t' '$2 ~ /^c805df44/ { print $1 }' "$MITCAD_RVT_CORPUS/index.tsv")
 if [ -z "$PROJECT" ] || [ ! -f "$MITCAD_RVT_CORPUS/$PROJECT" ]; then
-  echo "skip the corpus project: not in MITCAD_RVT_CORPUS"
-  echo "PASS: UI rvt import corpus test (skipped)"
-  exit 0
+  echo "skipped: the project is not in MITCAD_RVT_CORPUS"
+  exit 77
 fi
 NAME=$(basename "$PROJECT")
 
@@ -91,6 +89,5 @@ levels=$(grep -o "([0-9]* bodies)" <<< "$components" | wc -l)
 [ "$levels" -ge 12 ] || ui_fail "the elements are on $levels components: $components"
 echo "ok   $bodies bodies on $((levels - 1)) level components"
 ui_step "fit (F6)"                       ui_key F6
-ui_capture "$WORK/project.png"
 
 ui_finish "UI rvt import corpus test"

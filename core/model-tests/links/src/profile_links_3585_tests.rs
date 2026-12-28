@@ -16,6 +16,9 @@
 //!   of a component holding both keeps the link;
 //! - Replace Component of Support by another component with the same
 //!   sketch reads that component's sketch.
+//!
+//! The profile a rectangular pattern keeps its copies inside goes the same
+//! ways (mitcad#7076).
 
 use std::path::Path;
 
@@ -568,4 +571,194 @@ fn replace_component_reads_the_replacements_sketch() {
     assert_eq!(profile["link"], p.link(), "{profile}");
     let now = design_box(&p.doc, uid, &p.avant_path);
     assert_box(now, before, "New");
+}
+
+/// The profile of a rectangular pattern's boundary, as the api shows it.
+fn boundary_of(doc: &Document<MockKernel>, uid: FeatureUid) -> Value {
+    let feature = query(doc, json!({"query": "feature", "uid": uid}));
+    feature["def"]["boundary"]["profile"].clone()
+}
+
+/// The numbers of the four copies of [`Pair::bounded`] that were made.
+fn copies(doc: &Document<MockKernel>, pattern: FeatureUid) -> Vec<u32> {
+    assert_eq!(doc.status(pattern), Some(&FeatureStatus::Ok));
+    (0..4)
+        .filter(|i| doc.body_shape(BodyUid::new(pattern, *i)).is_some())
+        .collect()
+}
+
+impl Pair {
+    /// A peg of Avant with its middle at (62, 5) in the design, patterned
+    /// along X at 72, 82, 92 and 102, inside Support's square as picked at
+    /// Support's occurrence: from 90 to 100 along X there, so that only the
+    /// third copy is made (mitcad#7076).
+    fn bounded(&mut self) -> FeatureUid {
+        let sketch = self.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+        let region = self
+            .doc
+            .add_rectangle(sketch, [61.0, 0.0], &num(2.0), &num(2.0))
+            .unwrap()
+            .region
+            .to_string();
+        let peg = add(
+            &mut self.doc,
+            json!({"type": "extrude", "profiles": [{"sketch": sketch, "region": region}],
+                   "extent": {"type": "distance", "distance": 90}, "operation": "new_body"}),
+        );
+        let link = self.link();
+        let pattern = add(
+            &mut self.doc,
+            json!({"type": "rectangular_pattern",
+                   "objects": {"type": "bodies", "bodies": [format!("{peg}.b0")]},
+                   "direction1": {"axis": {"type": "origin", "axis": "x"},
+                                  "quantity": 5, "distance": 10},
+                   "distance_type": "spacing",
+                   "boundary": {"type": "profile", "profile": {
+                       "sketch": self.sketch, "region": self.regions[0], "link": link}}}),
+        );
+        assert_eq!(copies(&self.doc, pattern), [2]);
+        pattern
+    }
+
+    /// Asserts that the boundary of `pattern` is Sketch1's square seen
+    /// through `source` from `target`.
+    fn assert_bounded(
+        &self,
+        pattern: FeatureUid,
+        source: &[OccurrenceUid],
+        target: &[OccurrenceUid],
+    ) {
+        let profile = boundary_of(&self.doc, pattern);
+        assert_eq!(profile["sketch"], json!(self.sketch), "{profile}");
+        let link = json!({"source": path_text(source), "target": path_text(target)});
+        assert_eq!(profile["link"], link, "{profile}");
+    }
+}
+
+#[test]
+fn a_patterns_boundary_follows_a_copy_and_a_moved_occurrence() {
+    let mut p = pair(false);
+    let pattern = p.bounded();
+    // Paste New of Avant, 10 further along X: its copies are at 82, 92,
+    // 102 and 112, and the square stays where it is.
+    p.doc.activate_component(ComponentUid::ROOT).unwrap();
+    let further = Transform::translation([10.0, 0.0, 0.0]).after(&avant_at());
+    let (_, occurrence) = p.doc.paste_new(p.avant_path[0], Some(further)).unwrap();
+    let pasted = p
+        .doc
+        .features()
+        .find(|f| matches!(f.def, FeatureDef::RectangularPattern(_)) && f.uid != pattern)
+        .expect("the copied pattern")
+        .uid;
+    p.assert_bounded(pasted, &p.support_path, &[occurrence]);
+    assert_eq!(copies(&p.doc, pasted), [1]);
+    p.assert_bounded(pattern, &p.support_path, &p.avant_path);
+    assert_eq!(copies(&p.doc, pattern), [2]);
+    // Support:1 and then Avant:1 into Holder, where they are in the design.
+    let holder_at = Transform::translation([0.0, 0.0, 30.0]).after(&quarter([0.0, 1.0, 0.0]));
+    let (_, holder) = p
+        .doc
+        .create_component(Some("Holder"), holder_at, false)
+        .unwrap();
+    p.doc
+        .reparent_occurrence(&p.support_path, &[holder])
+        .unwrap();
+    let support_path = path_of(&p.doc, p.support);
+    assert_eq!(support_path[0], holder);
+    p.assert_bounded(pattern, &support_path, &p.avant_path);
+    p.assert_bounded(pasted, &support_path, &[occurrence]);
+    assert_eq!(copies(&p.doc, pattern), [2]);
+    assert_eq!(copies(&p.doc, pasted), [1]);
+    p.doc.reparent_occurrence(&p.avant_path, &[holder]).unwrap();
+    let avant_path = path_of(&p.doc, p.avant);
+    assert_eq!(avant_path[0], holder);
+    p.assert_bounded(pattern, &support_path, &avant_path);
+    assert_eq!(copies(&p.doc, pattern), [2]);
+    // Undo puts the first paths back.
+    p.doc.undo();
+    p.doc.undo();
+    p.assert_bounded(pattern, &p.support_path, &p.avant_path);
+    assert_eq!(copies(&p.doc, pattern), [2]);
+}
+
+#[test]
+fn save_component_freezes_the_sketch_of_a_patterns_boundary() {
+    let mut p = pair(false);
+    let pattern = p.bounded();
+    let dir = mitcad_model::testing::unique_temp_path("7076-save");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("avant.mitcad");
+    let saved = p
+        .doc
+        .save_component_as_design(p.avant, &path, &SaveComponentOptions::default())
+        .unwrap();
+    let frozen: Vec<_> = saved
+        .references
+        .iter()
+        .filter(|r| r.kind == CutKind::Profile)
+        .collect();
+    assert_eq!(frozen.len(), 1, "{:?}", saved.references);
+    assert!(frozen[0].frozen, "{:?}", frozen[0]);
+    assert_eq!(frozen[0].feature, pattern);
+    // This design is unchanged.
+    p.assert_bounded(pattern, &p.support_path, &p.avant_path);
+    // The new one has the sketch as its own, where the link showed it.
+    let design = open(&path);
+    let saved = design
+        .features()
+        .find(|f| matches!(f.def, FeatureDef::RectangularPattern(_)))
+        .expect("the saved pattern")
+        .uid;
+    assert_eq!(copies(&design, saved), [2]);
+    let profile = boundary_of(&design, saved);
+    assert!(profile["link"].is_null(), "{profile}");
+    let sketch: FeatureUid = profile["sketch"].as_str().unwrap().parse().unwrap();
+    let copy = design.feature(sketch).expect("the frozen sketch");
+    assert_eq!(copy.component, ComponentUid::ROOT);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn replace_component_reads_the_replacements_sketch_for_a_patterns_boundary() {
+    // Old's rectangle is Support's square, New's is twice as long: from 80
+    // to 100 along X where Old:1 is.
+    let mut doc = Document::new(MockKernel::default());
+    let make = |doc: &mut Document<MockKernel>, name: &str, height: f64, at: Transform| {
+        let (_, occurrence) = doc.create_component(Some(name), at, true).unwrap();
+        let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+        let region = doc
+            .add_rectangle(sketch, [0.0, 0.0], &num(10.0), &num(height))
+            .unwrap()
+            .region
+            .to_string();
+        doc.activate_component(ComponentUid::ROOT).unwrap();
+        (occurrence, sketch, region)
+    };
+    let (_, new_sketch, _) = make(&mut doc, "New", 20.0, support_at([0.0, -80.0, 0.0]));
+    let (old, sketch, region) = make(&mut doc, "Old", 10.0, support_at([100.0, 0.0, 7.0]));
+    let (_, avant) = doc
+        .create_component(Some("Avant"), avant_at(), true)
+        .unwrap();
+    let mut p = Pair {
+        doc,
+        support: ComponentUid::ROOT,
+        support_path: vec![old],
+        avant: ComponentUid::ROOT,
+        avant_path: vec![avant],
+        sketch,
+        regions: [region.clone(), region],
+    };
+    let pattern = p.bounded();
+    let before = boundary_of(&p.doc, pattern);
+    command(
+        &mut p.doc,
+        json!({"cmd": "replace_component", "occurrence": old.to_string(), "with": "New"}),
+    );
+    let profile = boundary_of(&p.doc, pattern);
+    assert_eq!(profile["sketch"], json!(new_sketch), "{profile}");
+    assert_eq!(profile["link"], p.link(), "{profile}");
+    assert_eq!(copies(&p.doc, pattern), [1, 2]);
+    p.doc.undo();
+    assert_eq!(boundary_of(&p.doc, pattern), before);
+    assert_eq!(copies(&p.doc, pattern), [2]);
 }

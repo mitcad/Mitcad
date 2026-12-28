@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: MIT
+# Lighter frames during a navigation (mitcad#7385), after
+# motion-relief-path.mitcad-ui in the same run of
+# tools/ui-motion-relief-test.sh (MITCAD_VIEWPORT_MOTION=no-edges). After
+# each motion the picture is the one the view draws afresh (every body
+# displayed again by a change of the visual style and back).
+
+# 1. An orbit let go.
+mark
+view-pointer press 58 56 middle shift
+view-pointer move 57 56 middle shift
+view-pointer move 56 55 middle shift
+view-pointer move 55 55 middle shift
+view-pointer move 54 54 middle shift
+view-pointer move 53 54 middle shift
+view-pointer move 52 53 middle shift
+view-pointer move 51 53 middle shift
+view-pointer move 50 52 middle shift
+view-pointer move 49 52 middle shift
+view-pointer move 48 51 middle shift
+view-pointer move 47 51 middle shift
+view-pointer move 46 50 middle shift
+view-pointer move 45 50 middle shift
+view-pointer release 45 50 middle shift
+wait-log '^View drawn in full after its motion: ' 30
+# Off the bodies: no hover in the pictures. A place of the view itself in
+# both layouts, under no card: a pointer that leaves the view for a card
+# (the Floating layout's timeline) leaves the last hover drawn. Once the
+# navigation has ended: a move during it picks no hover.
+wait-log '^View navigation cost: ' 30
+wait-idle 60
+view-pointer move 40 78 none
+wait-idle 60
+capture-view-image '${MITCAD_TEST_WORK}/orbit.png'
+command view.style.shaded
+wait-idle 60
+command view.style.visible_edges
+wait-idle 60
+expect-view-image '${MITCAD_TEST_WORK}/orbit.png' same
+
+# 2. With a transparent body, a section through every body and a selection.
+model-command '{"cmd":"set_body_transparent","uid":"F3.b0","transparent":true}'
+model-command '{"cmd":"add_analysis","name":"Section1","def":{"type":"section","plane":"xy","offset":5}}'
+wait-idle 60
+command view.top
+wait-idle 60
+mark
+click-view-point 5,5,5
+wait-log '^Selected: 1 ' 30
+wait-idle 60
+mark
+view-pointer press 45 50 middle shift
+view-pointer move 46 50 middle shift
+view-pointer move 47 51 middle shift
+view-pointer move 48 51 middle shift
+view-pointer move 49 52 middle shift
+view-pointer move 50 52 middle shift
+view-pointer move 51 53 middle shift
+view-pointer move 52 53 middle shift
+view-pointer move 53 54 middle shift
+view-pointer move 54 54 middle shift
+view-pointer move 55 55 middle shift
+view-pointer move 56 55 middle shift
+view-pointer move 57 56 middle shift
+view-pointer move 58 56 middle shift
+view-pointer release 58 56 middle shift
+wait-log '^View drawn in full after its motion: ' 30
+# Off the bodies, as above: the clicked corner is hovered until then.
+wait-log '^View navigation cost: ' 30
+wait-idle 60
+view-pointer move 40 78 none
+wait-idle 60
+capture-view-image '${MITCAD_TEST_WORK}/section.png'
+command view.style.shaded
+wait-idle 60
+command view.style.visible_edges
+wait-idle 60
+expect-view-image '${MITCAD_TEST_WORK}/section.png' same
+
+# 3. Wheel steps in two bursts: in full once they are over.
+mark
+wheel-burst 50 50 1 3
+wheel-burst 50 50 -1 3
+wait-log '^View drawn in full after its motion: ' 30
+wait-idle 60
+
+# 4. A drag that stops with its button held is drawn in full there, and one
+#    left for another design's tab when the view is shown again.
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle 60
+document-tab-click 0
+wait-idle 60
+mark
+view-pointer press 45 50 middle shift
+view-pointer move 46 50 middle shift
+view-pointer move 47 51 middle shift
+view-pointer move 48 51 middle shift
+view-pointer move 49 52 middle shift
+view-pointer move 50 52 middle shift
+view-pointer move 51 53 middle shift
+wait-log '^View drawn in full after its motion: ' 30
+mark
+view-pointer move 52 53 middle shift
+view-pointer move 53 54 middle shift
+view-pointer move 54 54 middle shift
+view-pointer move 55 55 middle shift
+view-pointer move 56 55 middle shift
+view-pointer move 57 56 middle shift
+view-pointer move 58 56 middle shift
+document-tab-click 1
+document-tab-click 0
+wait-log '^View drawn in full after its motion: ' 30
+view-pointer release 58 56 middle shift
+wait-idle 60
+expect-never 'TestDriver: FAIL'

@@ -9,7 +9,12 @@
 //! the annotational constraints' tile likewise, by a token of its own that
 //! changes only when they change (mitcad#5132).
 //! A model space viewport's answer says, in its `viewport`, whether its
-//! frame has Display Locked (mitcad#5826, `locked`), for the view's panel.
+//! frame has Display Locked (mitcad#5826, `locked`), for the view's panel,
+//! and how far the view is turned (mitcad#6837, `rotation`): the tiles are
+//! the model space's, whatever the turn, so that a turn sends none again.
+//! A detail view of one (mitcad#6960) is asked as it is; its answer's
+//! `viewport` has its `circle`, which what it shows is cut to, and the
+//! `rotation` of the view it is made from.
 //! The answer carries the current user coordinate system of the place it
 //! shows and the UCS icon's setting (mitcad#4902, `ucs`). A space with
 //! constraints (mitcad#4753) adds what the view draws of them
@@ -47,6 +52,7 @@ use mitcad_model::drafting::text::layouts_made;
 use mitcad_model::drafting::{ChunkToken, Drafting, Rect, SpaceId, UcsIcon, UcsPlace, UcsSet};
 use mitcad_model::kernel::Kernel;
 use mitcad_model_drawing::drafting_def::sketch_item_of;
+use mitcad_model_drawing::model_space_look::ModelSpaceLook;
 
 /// The `drafting_view` query.
 #[derive(Debug, Deserialize)]
@@ -60,7 +66,7 @@ pub(crate) struct DraftingViewQuery {
     sheet: Option<usize>,
     /// A model space viewport of the sheet, by its view's id: its window
     /// of the model space, its scale (for `$PSLTSCALE`) and the layers it
-    /// freezes.
+    /// freezes; or a detail of one (mitcad#6960).
     #[serde(default)]
     view: Option<u32>,
     /// Two opposite corners of the window, in the space's coordinates
@@ -90,9 +96,10 @@ pub(crate) fn view<K: Kernel>(
     }
     let drawing = doc.find_drawing(&query.drawing)?;
     let units = drawing.drafting.units();
-    // A viewport: its window, scale and frozen layers, and where its
-    // window's middle lies on the sheet.
-    let mut viewport: Option<(Rect, f64, Vec<mitcad_model::drafting::Handle>, [f64; 2])> = None;
+    // A viewport: how it shows the model space, and its frozen layers.
+    let mut viewport: Option<(ModelSpaceLook, Vec<mitcad_model::drafting::Handle>)> = None;
+    // A detail's radius in the model space (mitcad#6960).
+    let mut circle: Option<f64> = None;
     // Whether the viewport's frame has Display Locked (mitcad#5826).
     let mut frame_locked = false;
     if let Some(id) = query.view {
@@ -102,14 +109,14 @@ pub(crate) fn view<K: Kernel>(
         let Some(sheet) = drawing.sheets.get(si) else {
             return Err(ApiError(format!("{} has no sheet {si}", drawing.name)));
         };
-        let Some(placed) = sheet.view(id) else {
+        if sheet.view(id).is_none() {
             return Err(ApiError(format!("there is no view {id} on the sheet")));
-        };
-        let subject = sheet.subject(id);
-        let Some((window, scale, frozen)) = subject.model_space() else {
+        }
+        let Some(seen) = drawing.model_space_shown(si, id) else {
             return Err(ApiError(format!("view {id} is no model space viewport")));
         };
-        viewport = Some((*window, scale, frozen.to_vec(), placed.place));
+        viewport = Some((seen.look, seen.frozen_layers));
+        circle = seen.radius;
         frame_locked = super::drafting_viewports::locked(drawing, si, id);
     }
     let space = match (&viewport, query.sheet) {
@@ -126,28 +133,32 @@ pub(crate) fn view<K: Kernel>(
                 [a[0].max(b[0]), a[1].max(b[1])],
             )
         }
-        (None, Some((window, ..))) => *window,
+        (None, Some((look, _))) => look.window,
         (None, None) => {
             return Err(ApiError(
                 "drafting_view needs a window (or a viewport's view)".to_owned(),
             ));
         }
     };
-    let mm = units.to_mm(1.0);
     let mut answer = json!({
         "drawing": drawing.uid,
         "units": units,
     });
-    if let Some((vp_window, scale, _, place)) = &viewport {
+    if let Some((look, _)) = &viewport {
         // A model point p lies on the sheet at place + (p - middle) times
-        // the sheet's millimetres per model unit.
+        // the sheet's millimetres per model unit, turned by the rotation.
         answer["viewport"] = json!({
-            "window": [vp_window.min, vp_window.max],
-            "middle": vp_window.center(),
-            "place": place,
-            "scale": scale * mm,
+            "window": [look.window.min, look.window.max],
+            "middle": look.window.center(),
+            "place": look.place,
+            "scale": look.per_unit(),
+            "rotation": look.turn.degrees(),
             "locked": frame_locked,
         });
+        if let Some(radius) = circle {
+            answer["viewport"]["circle"] =
+                json!({"center": look.window.center(), "radius": radius});
+        }
     }
     // The place's user coordinate system and the icon's setting
     // (mitcad#4902).
@@ -175,10 +186,10 @@ pub(crate) fn view<K: Kernel>(
     let spec = ViewSpec {
         window,
         pixel: query.pixel,
-        viewport_scale: viewport.as_ref().map(|(_, scale, ..)| *scale),
+        viewport_scale: viewport.as_ref().map(|(look, _)| look.scale),
         frozen_layers: viewport
             .as_ref()
-            .map(|(_, _, frozen, _)| frozen.clone())
+            .map(|(_, frozen)| frozen.clone())
             .unwrap_or_default(),
         view_height: query.view_height.filter(|h| h.is_finite() && *h > 0.0),
     };

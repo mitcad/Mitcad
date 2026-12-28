@@ -1,0 +1,15 @@
+[
+{"comment": "Threaded pipe, of the test library of Piping (mitcad#7161)."},
+{"cmd": "add_parameter", "name": "L", "expression": "500 mm"},
+{"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": "13 mm"}}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": "F1", "center": [0, 0], "diameter": 24, "height": "L - 26 mm", "operation": "new_body"}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 22, "height": 13, "operation": "join", "participants": ["F2.b0"]}},
+{"cmd": "add_feature", "def": {"type": "thread", "faces": [{"body": "F2.b0", "face": "F3:side0"}], "thread": {"standard": "iso_taper", "designation": "R 1/2", "class": "Standard"}, "taper": true}},
+{"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": "L"}}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": "F5", "center": [0, 0], "diameter": 22, "height": -13, "operation": "join", "participants": ["F2.b0"]}},
+{"cmd": "add_feature", "def": {"type": "thread", "faces": [{"body": "F2.b0", "face": "F6:side0"}], "thread": {"standard": "iso_taper", "designation": "R 1/2", "class": "Standard"}, "taper": true}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "mount": {"name": "end_a", "kind": "shaft", "port": {"joint": "thread", "side": "outside", "size": "1/2"}, "thread": {"side": "outside", "designation": "R 1/2", "standard": "iso_taper", "length": 13}}}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "offset": "L", "mount": {"name": "end_b", "kind": "shaft", "port": {"joint": "thread", "side": "outside", "size": "1/2"}, "thread": {"side": "outside", "designation": "R 1/2", "standard": "iso_taper", "length": 13}}}},
+{"cmd": "set_configurations", "configurations": {"options": ["L"], "rows": []}},
+{"expect": {"bodies": 1}}
+]

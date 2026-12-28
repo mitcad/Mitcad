@@ -48,8 +48,12 @@ public:
   void give(const DiskLook& asked) { m_given = asked; }
 
   // What the save goes over: the file as it was last looked at before the
-  // write, known or agreed to (mitcad#6895).
-  void goesOver(const DiskLook& look) { m_over = look; }
+  // write, known or agreed to (mitcad#6895). A missing file has no content
+  // of its own: the SHA-256 is then that of what the user agreed to
+  // overwrite before it went, else `known`, that of what the window opened
+  // or last saved, so that a newer version an update puts there before the
+  // write is not taken for the save's own (mitcad#7035).
+  void goesOver(const DiskLook& look, const QString& known);
   const DiskLook& over() const { return m_over; }
 
 private:

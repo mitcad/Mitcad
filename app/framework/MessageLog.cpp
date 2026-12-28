@@ -65,8 +65,11 @@ bool MessageLog::add(const QString& text, NoticeLevel level, const QString& feat
                      const QString& action, const QString& source, const QString& subject,
                      const QJsonArray& places, const MessageDetails& details, bool notice, bool refusal) {
   // A message with a button waits for its answer (mitcad#1416): a hint, a
-  // progress line or a cleared status line does not take it away.
-  const bool waiting = m_full && !m_full->action.isEmpty() &&
+  // progress line or a cleared status line does not take it away. A
+  // progress line with Cancel beside it (mitcad#6426) is no question: the
+  // next progress line of the work, or its "Canceling …", takes its place.
+  const bool progressed = m_full && m_full->level == NoticeLevel::Progress && level == NoticeLevel::Progress;
+  const bool waiting = m_full && !m_full->action.isEmpty() && !progressed &&
                        (text.isEmpty() || level == NoticeLevel::Hint || level == NoticeLevel::Progress);
   if (text.isEmpty()) {
     // Kept until closed (mitcad#6253), a cleared status line leaves it.

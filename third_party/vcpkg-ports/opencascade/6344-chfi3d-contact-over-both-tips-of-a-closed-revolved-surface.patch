@@ -1,0 +1,1045 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding whose contact line runs over both tips of a closed surface of
+revolution that is no ball (mitcad#6344). A whole egg-shaped body cut by a plane
+along its axis at the rounding's radius from it had no rounding.
+
+Patch 6246 walks a contact over a tip in coordinates centred on that tip, which
+end before the other one; patch 6310 gives a ball coordinates that are smooth
+over both its poles. ChFi3d_TwoTipChart (new) gives them to every surface of
+revolution with a smooth tip at both ends: a point c1 from the one tip and c2
+from the other, at the turn u, stands for the point c1 / c2 exp(iu) of a ball
+seen from its pole. That is smooth on the surface round the one tip, and its
+inverse round the other. The ball is then seen from one of its points where the
+contact does not come, as in patch 6310; on a ball the coordinates are patch
+6310's own. It is the same surface and the same walk, with the same ball, start
+and ends, and the contact is given on the face's own parameters by
+ChFi3d_ContactOverTip as before, in as many pieces as it has cuts.
+
+In which tip's own coordinates a point is read is now asked of the chart
+(ChFi3d_TipChart::NearestTip): on a flat or an uneven body the nearer tip's may
+end before the middle.
+
+The far point and the end of the coordinates keep patch 6310's limits, on the
+ball the surface stands for. c1 / c2 is taken to grow where 64 steps along each
+side find it growing, by more than 1e-3 of itself over the side: below that its
+inverse, by which a point is found, loses three digits and more.
+
+Not done where a tip is not smooth (a cone's apex), or c1 / c2 does not grow all
+along the profile: those are walked round one tip, as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6344.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.cxx
+index 0166a50b..18acf7cb 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.cxx
+@@ -11,7 +11,6 @@
+ #include <Adaptor3d_Curve.hxx>
+ #include <BRep_Tool.hxx>
+ #include <Geom_Surface.hxx>
+-#include <NCollection_Array1.hxx>
+ #include <Precision.hxx>
+ #include <TopExp_Explorer.hxx>
+ #include <TopLoc_Location.hxx>
+@@ -184,22 +183,16 @@ occ::handle<Geom_Geometry> ChFi3d_BallChart::Copy() const
+ 
+ //=================================================================================================
+ 
+-occ::handle<ChFi3d_BallChart> ChFi3d_BallChartOfFace(const TopoDS_Face&     theF,
+-                                                     const gp_Trsf&         theTrsf,
+-                                                     const Adaptor3d_Curve& theGuide,
+-                                                     const double           theFirst,
+-                                                     const double           theLast)
++bool ChFi3d_TipSidesOfFace(const TopoDS_Face& theF, double theV[2])
+ {
+   TopLoc_Location                 aLoc;
+   const occ::handle<Geom_Surface> aS =
+     theF.IsNull() ? occ::handle<Geom_Surface>() : BRep_Tool::Surface(theF, aLoc);
+   if (aS.IsNull() || !aS->IsUPeriodic())
+   {
+-    return occ::handle<ChFi3d_BallChart>();
++    return false;
+   }
+-  // The two sides that are points.
+-  double aV[2] = {0., 0.};
+-  int    aNb   = 0;
++  int aNb = 0;
+   for (TopExp_Explorer anExp(theF.Oriented(TopAbs_FORWARD), TopAbs_EDGE); anExp.More() && aNb < 2; anExp.Next())
+   {
+     const TopoDS_Edge& anE = TopoDS::Edge(anExp.Current());
+@@ -209,23 +202,70 @@ occ::handle<ChFi3d_BallChart> ChFi3d_BallChartOfFace(const TopoDS_Face&     theF
+       continue;
+     }
+     const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(anE, theF, f, l);
+-    if (!aPC.IsNull() && (aNb == 0 || std::abs(aPC->Value(f).Y() - aV[0]) > Precision::PConfusion()))
++    if (!aPC.IsNull() && (aNb == 0 || std::abs(aPC->Value(f).Y() - theV[0]) > Precision::PConfusion()))
++    {
++      theV[aNb++] = aPC->Value(f).Y();
++    }
++  }
++  return aNb == 2;
++}
++
++//=================================================================================================
++
++bool ChFi3d_FarFrom(const NCollection_Array1<gp_Vec>& theDirs, gp_Vec& theFar)
++{
++  // Away from their middle, or square to directions that go round.
++  gp_Vec aMean(0., 0., 0.), anArea(0., 0., 0.);
++  for (int i = theDirs.Lower(); i <= theDirs.Upper(); i++)
++  {
++    aMean += theDirs[i];
++    anArea += theDirs[i == theDirs.Lower() ? theDirs.Upper() : i - 1].Crossed(theDirs[i]);
++  }
++  double aBest = 0.1; // (nearer to one than about 26 degrees it is no far point)
++  for (const gp_Vec& aD : {aMean.Reversed(), anArea, anArea.Reversed()})
++  {
++    if (aD.Magnitude() < 1.e-3 * theDirs.Length())
++    {
++      continue;
++    }
++    const gp_Vec aN    = aD.Normalized();
++    double       aNear = 2.;
++    for (const gp_Vec& aG : theDirs)
++    {
++      aNear = std::min(aNear, 1. - aN.Dot(aG));
++    }
++    if (aNear > aBest + 1.e-3)
+     {
+-      aV[aNb++] = aPC->Value(f).Y();
++      aBest  = aNear;
++      theFar = aN;
+     }
+   }
+-  if (aNb < 2)
++  return aBest > 0.1;
++}
++
++//=================================================================================================
++
++occ::handle<ChFi3d_BallChart> ChFi3d_BallChartOfFace(const TopoDS_Face&     theF,
++                                                     const gp_Trsf&         theTrsf,
++                                                     const Adaptor3d_Curve& theGuide,
++                                                     const double           theFirst,
++                                                     const double           theLast)
++{
++  // The two sides that are points.
++  double aV[2] = {0., 0.};
++  if (!ChFi3d_TipSidesOfFace(theF, aV))
+   {
+     return occ::handle<ChFi3d_BallChart>();
+   }
+-  const gp_Pnt aP1 = aS->EvalD0(0., aV[0]), aP2 = aS->EvalD0(0., aV[1]);
+-  const gp_Pnt aCentre = aP1.Translated(gp_Vec(aP1, aP2) * 0.5);
++  TopLoc_Location                 aLoc;
++  const occ::handle<Geom_Surface> aS  = BRep_Tool::Surface(theF, aLoc);
++  const gp_Pnt                    aP1 = aS->EvalD0(0., aV[0]), aP2 = aS->EvalD0(0., aV[1]);
++  const gp_Pnt                    aCentre = aP1.Translated(gp_Vec(aP1, aP2) * 0.5);
+ 
+-  // The guide's directions from the centre: away from their middle, or square to a guide that goes round.
++  // The guide's directions from the centre.
+   constexpr int       NB  = 64;
+   const gp_Trsf       aTo = theTrsf.Inverted();
+   NCollection_Array1<gp_Vec> aDirs(0, NB);
+-  gp_Vec                     aMean(0., 0., 0.), anArea(0., 0., 0.);
+   for (int i = 0; i <= NB; i++)
+   {
+     const gp_Vec aD(aCentre, theGuide.Value(theFirst + (theLast - theFirst) * i / NB).Transformed(aTo));
+@@ -234,32 +274,8 @@ occ::handle<ChFi3d_BallChart> ChFi3d_BallChartOfFace(const TopoDS_Face&     theF
+       return occ::handle<ChFi3d_BallChart>();
+     }
+     aDirs[i] = aD.Normalized();
+-    aMean += aDirs[i];
+-    if (i > 0)
+-    {
+-      anArea += aDirs[i - 1].Crossed(aDirs[i]);
+-    }
+   }
+-  anArea += aDirs.Last().Crossed(aDirs.First());
+   gp_Vec aFar;
+-  double aBest = 0.1; // (nearer to the guide than about 26 degrees it is no far point)
+-  for (const gp_Vec& aD : {aMean.Reversed(), anArea, anArea.Reversed()})
+-  {
+-    if (aD.Magnitude() < 1.e-3 * NB)
+-    {
+-      continue;
+-    }
+-    const gp_Vec aN     = aD.Normalized();
+-    double       aNear  = 2.;
+-    for (const gp_Vec& aG : aDirs)
+-    {
+-      aNear = std::min(aNear, 1. - aN.Dot(aG));
+-    }
+-    if (aNear > aBest + 1.e-3)
+-    {
+-      aBest = aNear;
+-      aFar  = aN;
+-    }
+-  }
+-  return aBest > 0.1 ? ChFi3d_BallChart::Make(aS, aV[0], aV[1], aFar) : occ::handle<ChFi3d_BallChart>();
++  return ChFi3d_FarFrom(aDirs, aFar) ? ChFi3d_BallChart::Make(aS, aV[0], aV[1], aFar)
++                                     : occ::handle<ChFi3d_BallChart>();
+ }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.hxx
+index d07d3515..2ca52fd6 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.hxx
+@@ -11,6 +11,7 @@
+ 
+ #include <ChFi3d_TipChart.hxx>
+ 
++#include <NCollection_Array1.hxx>
+ #include <gp_Pnt.hxx>
+ #include <gp_Vec.hxx>
+ 
+@@ -54,6 +55,13 @@ private:
+   double                       myRadius = 0.;
+ };
+ 
++//! The V of the two sides of face theF that are points, the tips of the surface; false where it has not two.
++bool ChFi3d_TipSidesOfFace(const TopoDS_Face& theF, double theV[2]);
++
++//! The direction farthest from theDirs, unit ones that go along a line round a ball; false where none is
++//! far enough from all.
++bool ChFi3d_FarFrom(const NCollection_Array1<gp_Vec>& theDirs, gp_Vec& theFar);
++
+ //! The chart of face theF, a whole ball, for a contact that goes along theGuide from theFirst to
+ //! theLast, theTrsf where the face's surface is placed: the far point is the one of the ball farthest
+ //! from it. Null where theF is no ball with both its poles, or the guide goes all round it.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+index 90a35962..ce624f8a 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+@@ -41,6 +41,7 @@
+ #include <ChFi3d_SearchSing.hxx>
+ #include <ChFi3d_SeamSide.hxx>
+ #include <ChFi3d_TipChart.hxx>
++#include <ChFi3d_TwoTipChart.hxx>
+ #include <ChFiDS_ErrorStatus.hxx>
+ #include <ChFiDS_FilSpine.hxx>
+ #include <ChFiDS_SurfData.hxx>
+@@ -2653,10 +2654,15 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+     for (int aSide = 1; aSide <= 2; aSide++)
+     {
+       const occ::handle<BRepAdaptor_Surface>& aHS    = aSide == 1 ? S1 : S2;
+-      // (A whole ball round both its poles, which the chart round one does not reach, mitcad#6310.)
++      // (A whole ball, or another closed surface, round both its tips, which the chart round one does not
++      // reach, mitcad#6310, mitcad#6344.)
+       occ::handle<ChFi3d_TipChart> aChart =
+         ChFi3d_BallChartOfFace(aHS->Face(), aHS->Trsf(), *HGuide, aFirst0, aLast0);
+       if (aChart.IsNull())
++      {
++        aChart = ChFi3d_TwoTipChartOfFace(aHS->Face(), aHS->Trsf(), *HGuide, aFirst0, aLast0);
++      }
++      if (aChart.IsNull())
+       {
+         aChart = ChFi3d_TipChartOfFace(aHS->Face());
+       }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.cxx
+index 308a4d37..9380edbc 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.cxx
+@@ -39,15 +39,6 @@ namespace
+ //! their own formulas divide by c and lose digits there. Their error is of the eighth order in it.
+ constexpr double THE_NEAR = 1.e-2;
+ 
+-//! f(q) by its Taylor polynomial of the third degree from theQ0, with its derivatives.
+-void taylor(const double theAt0[4], const double theDq, double theF[4])
+-{
+-  theF[3] = theAt0[3];
+-  theF[2] = theAt0[2] + theDq * theAt0[3];
+-  theF[1] = theAt0[1] + theDq * (theAt0[2] + theDq * theAt0[3] / 2.);
+-  theF[0] = theAt0[0] + theDq * (theAt0[1] + theDq * (theAt0[2] / 2. + theDq * theAt0[3] / 6.));
+-}
+-
+ //! The derivatives by X and Y of a function of q = X * X + Y * Y, from those by q.
+ struct OfXY
+ {
+@@ -184,6 +175,16 @@ private:
+ 
+ //=================================================================================================
+ 
++void ChFi3d_TipChart::taylor(const double theAt0[4], const double theDq, double theF[4])
++{
++  theF[3] = theAt0[3];
++  theF[2] = theAt0[2] + theDq * theAt0[3];
++  theF[1] = theAt0[1] + theDq * (theAt0[2] + theDq * theAt0[3] / 2.);
++  theF[0] = theAt0[0] + theDq * (theAt0[1] + theDq * (theAt0[2] / 2. + theDq * theAt0[3] / 6.));
++}
++
++//=================================================================================================
++
+ void ChFi3d_TipChart::profile(const double theV, double theR[4], double theZ[4]) const
+ {
+   const ResD3  aS    = mySurface->EvalD3(0., theV);
+@@ -445,6 +446,26 @@ Geom2d_Curve::ResD3 ChFi3d_TipChart::ToChart(const Geom2d_Curve::ResD3& theAt) c
+ 
+ //=================================================================================================
+ 
++int ChFi3d_TipChart::NearestTip(const gp_Pnt2d& theP) const
++{
++  int                 aTip  = 1;
++  double              aDist = RealLast();
++  Geom2d_Curve::ResD2 anAt;
++  anAt.Point = theP;
++  for (int k = 1; k <= NbTips() && NbTips() > 1; k++)
++  {
++    const double d = ToTip(k, anAt).Point.Distance(gp_Pnt2d(0., 0.));
++    if (d < aDist)
++    {
++      aDist = d;
++      aTip  = k;
++    }
++  }
++  return aTip;
++}
++
++//=================================================================================================
++
+ void ChFi3d_TipChart::Bounds(double& theU1, double& theU2, double& theV1, double& theV2) const
+ {
+   theU1 = theV1 = -myCMax;
+@@ -474,11 +495,20 @@ Geom_Surface::ResD2 ChFi3d_TipChart::EvalD2(const double theX, const double theY
+ 
+ Geom_Surface::ResD3 ChFi3d_TipChart::EvalD3(const double theX, const double theY) const
+ {
+-  // P = tip + X A(q) x + Y A(q) y + B(q) z.
++  double A[4], B[4];
++  radial(theX * theX + theY * theY, A, B);
++  return turned(theX, theY, A, B);
++}
++
++//=================================================================================================
++
++Geom_Surface::ResD3 ChFi3d_TipChart::turned(const double theX,
++                                            const double theY,
++                                            const double theA[4],
++                                            const double theB[4]) const
++{
+   const double X = theX, Y = theY;
+-  double       A[4], B[4];
+-  radial(X * X + Y * Y, A, B);
+-  const OfXY a(X, Y, A), b(X, Y, B);
++  const OfXY   a(X, Y, theA), b(X, Y, theB);
+   const auto aAt = [&](const double x, const double y, const double z) {
+     return myX * x + myY * y + myZ * z;
+   };
+@@ -629,18 +659,10 @@ TopAbs_State ChFi3d_TipTopolTool::Classify(const gp_Pnt2d& theP, const double th
+ {
+   // (In the chart round the nearest tip.)
+   Geom2d_Curve::ResD2 anAt;
+-  anAt.Point                   = theP;
+-  gp_Pnt2d               aP    = myChart->ToTip(1, anAt).Point;
+-  const ChFi3d_TipChart* aTip  = &myChart->AtTip(1);
+-  for (int k = 2; k <= myChart->NbTips(); k++)
+-  {
+-    const gp_Pnt2d aQ = myChart->ToTip(k, anAt).Point;
+-    if (aQ.Distance(gp_Pnt2d(0., 0.)) < aP.Distance(gp_Pnt2d(0., 0.)))
+-    {
+-      aP   = aQ;
+-      aTip = &myChart->AtTip(k);
+-    }
+-  }
++  anAt.Point = theP;
++  const int              aNo  = myChart->NearestTip(theP);
++  const gp_Pnt2d         aP   = myChart->ToTip(aNo, anAt).Point;
++  const ChFi3d_TipChart* aTip = &myChart->AtTip(aNo);
+   const double aC = aP.Distance(gp_Pnt2d(0., 0.));
+   if (aC > aTip->MaxReach())
+   {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.hxx
+index eb4a48e1..20193cfd 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.hxx
+@@ -47,7 +47,7 @@ public:
+   virtual Geom2d_Curve::ResD3 ToChart(const Geom2d_Curve::ResD3& theAt) const;
+ 
+   //! How many tips the chart is regular at: one here, both of a whole ball in ChFi3d_BallChart
+-  //! (mitcad#6310).
++  //! (mitcad#6310), both of another closed surface in ChFi3d_TwoTipChart (mitcad#6344).
+   virtual int NbTips() const { return 1; }
+ 
+   //! The chart round its tip theK (from 1) alone.
+@@ -56,6 +56,9 @@ public:
+   //! A point moving in this chart, by its derivatives, in the chart round its tip theK.
+   virtual Geom2d_Curve::ResD2 ToTip(const int, const Geom2d_Curve::ResD2& theAt) const { return theAt; }
+ 
++  //! The tip (from 1) in whose own chart a point of this one is read: the nearest.
++  virtual int NearestTip(const gp_Pnt2d& theP) const;
++
+   //! The distance from the tip at theV, with its derivatives.
+   void Reach(const double theV, double& theC, double& theC1, double& theC2, double& theC3) const;
+ 
+@@ -100,6 +103,8 @@ public:
+   DEFINE_STANDARD_RTTIEXT(ChFi3d_TipChart, Geom_Surface)
+ 
+ protected:
++  friend class ChFi3d_TwoTipChart; // (it reads the profile round each of its tips)
++
+   ChFi3d_TipChart() = default;
+ 
+   //! Copies what theOther holds.
+@@ -113,6 +118,13 @@ protected:
+   virtual void radial(const double theQ, double theA[4], double theB[4]) const;
+   void         radialAt(const double theQ, double theA[4], double theB[4]) const;
+ 
++  //! The surface tip + X A(q) x + Y A(q) y + B(q) z, q = X * X + Y * Y, from A and B with their
++  //! derivatives at that q.
++  ResD3 turned(const double theX, const double theY, const double theA[4], const double theB[4]) const;
++
++  //! f(q) by its Taylor polynomial of the third degree from q - theDq, with its derivatives.
++  static void taylor(const double theAt0[4], const double theDq, double theF[4]);
++
+   occ::handle<Geom_Surface> mySurface;
+   double                    myVTip  = 0.;
+   double                    mySense = 1.;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+index e091653e..ccade5e5 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+@@ -200,21 +200,7 @@ private:
+   //! The line at theT in the chart round tip theTip.
+   ResD2 at(const double theT, const int theTip) const { return myChart->ToTip(theTip, myLine->EvalD2(theT)); }
+ 
+-  int nearestTip(const double theT) const
+-  {
+-    int    aTip  = 1;
+-    double aDist = RealLast();
+-    for (int k = 1; k <= myChart->NbTips() && myChart->NbTips() > 1; k++)
+-    {
+-      const double d = at(theT, k).Point.Distance(gp_Pnt2d(0., 0.));
+-      if (d < aDist)
+-      {
+-        aDist = d;
+-        aTip  = k;
+-      }
+-    }
+-    return aTip;
+-  }
++  int nearestTip(const double theT) const { return myChart->NearestTip(myLine->EvalD0(theT)); }
+ 
+   occ::handle<Geom2d_Curve>    myLine;
+   occ::handle<ChFi3d_TipChart> myChart;
+@@ -261,9 +247,9 @@ struct ContactCut
+ //            the face's seam beside it, the piece becomes two on its one
+ //            surface, meeting there: at the tip's vertex, on the edge the
+ //            tip is on the face, or on the seam. A contact round a whole
+-//            ball does so at both its poles, or twice on the seam: it
+-//            becomes as many pieces (mitcad#6310). False where that is not
+-//            to be done.
++//            ball, or another closed surface, does so at both its tips, or
++//            twice on the seam: it becomes as many pieces (mitcad#6310).
++//            False where that is not to be done.
+ //=======================================================================
+ bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         DStr,
+                            NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& theSeq,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.cxx
+new file mode 100644
+index 00000000..d5ef464f
+--- /dev/null
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.cxx
+@@ -0,0 +1,480 @@
++// This file is part of Open CASCADE Technology software library.
++//
++// This library is free software; you can redistribute it and/or modify it under
++// the terms of the GNU Lesser General Public License version 2.1 as published
++// by the Free Software Foundation, with special exception defined in the file
++// OCCT_LGPL_EXCEPTION.txt. Consult the file LICENSE_LGPL_21.txt included in OCCT
++// distribution for complete text of the license and disclaimer of any warranty.
++
++#include <ChFi3d_TwoTipChart.hxx>
++
++#include <ChFi3d_BallChart.hxx>
++
++#include <Adaptor3d_Curve.hxx>
++#include <BRep_Tool.hxx>
++#include <Geom_Surface.hxx>
++#include <Precision.hxx>
++#include <TopLoc_Location.hxx>
++#include <TopoDS_Face.hxx>
++#include <gp_Trsf.hxx>
++
++#include <algorithm>
++#include <cmath>
++
++IMPLEMENT_STANDARD_RTTIEXT(ChFi3d_TwoTipChart, ChFi3d_TipChart)
++
++namespace
++{
++//! Nearer a tip than this part of its side's ratio the radial functions are Taylor polynomials, as in
++//! ChFi3d_TipChart.
++constexpr double THE_NEAR = 1.e-2;
++
++//! A function's value and its first three derivatives.
++struct Jet
++{
++  double f[4];
++
++  Jet operator+(const Jet& b) const { return {{f[0] + b.f[0], f[1] + b.f[1], f[2] + b.f[2], f[3] + b.f[3]}}; }
++
++  Jet operator*(const Jet& b) const
++  {
++    return {{f[0] * b.f[0],
++             f[1] * b.f[0] + f[0] * b.f[1],
++             f[2] * b.f[0] + 2. * f[1] * b.f[1] + f[0] * b.f[2],
++             f[3] * b.f[0] + 3. * (f[2] * b.f[1] + f[1] * b.f[2]) + f[0] * b.f[3]}};
++  }
++
++  Jet operator/(const Jet& b) const
++  {
++    Jet c;
++    c.f[0] = f[0] / b.f[0];
++    c.f[1] = (f[1] - c.f[0] * b.f[1]) / b.f[0];
++    c.f[2] = (f[2] - 2. * c.f[1] * b.f[1] - c.f[0] * b.f[2]) / b.f[0];
++    c.f[3] = (f[3] - 3. * (c.f[2] * b.f[1] + c.f[1] * b.f[2]) - c.f[0] * b.f[3]) / b.f[0];
++    return c;
++  }
++
++  Jet Root() const
++  {
++    Jet s;
++    s.f[0] = std::sqrt(f[0]);
++    s.f[1] = f[1] / (2. * s.f[0]);
++    s.f[2] = (f[2] - 2. * s.f[1] * s.f[1]) / (2. * s.f[0]);
++    s.f[3] = (f[3] - 6. * s.f[1] * s.f[2]) / (2. * s.f[0]);
++    return s;
++  }
++};
++
++//! (theA z + theB) / (theC z + theD) with its first three derivatives.
++void moebius(const std::complex<double>& theA,
++             const std::complex<double>& theB,
++             const std::complex<double>& theC,
++             const std::complex<double>& theD,
++             const std::complex<double>& theZ,
++             std::complex<double>        theF[4])
++{
++  const std::complex<double> n = theC * theZ + theD;
++  theF[0]                      = (theA * theZ + theB) / n;
++  theF[1]                      = (theA * theD - theB * theC) / (n * n);
++  theF[2]                      = -2. * theC * theF[1] / n;
++  theF[3]                      = -3. * theC * theF[2] / n;
++}
++} // namespace
++
++//=================================================================================================
++
++void ChFi3d_TwoTipChart::ratio(const int theK, const double theV, double theF[4]) const
++{
++  const Side& aSide = mySide[theK];
++  Jet         r, z, c;
++  aSide.Tip->profile(theV, r.f, z.f);
++  aSide.Tip->Reach(theV, c.f[0], c.f[1], c.f[2], c.f[3]);
++  z.f[0] -= aSide.Other;
++  const Jet aRatio = c / (r * r + z * z).Root();
++  std::copy(aRatio.f, aRatio.f + 4, theF);
++}
++
++//=================================================================================================
++
++double ChFi3d_TwoTipChart::vAt(const int theK, const double theF) const
++{
++  const Side& aSide = mySide[theK];
++  if (theF <= 0.)
++  {
++    return aSide.V.First();
++  }
++  int i = static_cast<int>(std::upper_bound(aSide.Ratio.begin(), aSide.Ratio.end(), theF) - aSide.Ratio.begin());
++  i     = std::min(std::max(i, 1), aSide.Ratio.Upper());
++  double lo = aSide.V[i - 1], hi = aSide.V[i];
++  double v =
++    lo + (hi - lo) * std::min((theF - aSide.Ratio[i - 1]) / (aSide.Ratio[i] - aSide.Ratio[i - 1]), 1.);
++  for (int k = 0; k < 60; k++)
++  {
++    double f[4];
++    ratio(theK, v, f);
++    (f[0] < theF ? lo : hi) = v;
++    double aNext            = std::abs(f[1]) > 1.e-300 ? v - (f[0] - theF) / f[1] : 0.5 * (lo + hi);
++    if ((aNext - lo) * (aNext - hi) > 0.)
++    {
++      aNext = 0.5 * (lo + hi);
++    }
++    const double aStep = std::abs(aNext - v);
++    v                  = aNext;
++    if (aStep <= 1.e-15 * std::max(1., std::abs(v)))
++    {
++      break;
++    }
++  }
++  return v;
++}
++
++//=================================================================================================
++
++void ChFi3d_TwoTipChart::radialsAt(const int theK, const double theV, double theA[4], double theB[4]) const
++{
++  Jet r, z, f;
++  mySide[theK].Tip->profile(theV, r.f, z.f);
++  ratio(theK, theV, f.f);
++  const Jet  a = r / f, q = f * f;
++  // Both by q instead of V.
++  const auto aByQ = [&q](const Jet& g, double G[4]) {
++    G[0] = g.f[0];
++    G[1] = g.f[1] / q.f[1];
++    G[2] = (g.f[2] - G[1] * q.f[2]) / (q.f[1] * q.f[1]);
++    G[3] = (g.f[3] - 3. * G[2] * q.f[1] * q.f[2] - G[1] * q.f[3]) / (q.f[1] * q.f[1] * q.f[1]);
++  };
++  aByQ(a, theA);
++  aByQ(z, theB);
++}
++
++//=================================================================================================
++
++void ChFi3d_TwoTipChart::radials(const int theK, const double theQ, double theA[4], double theB[4]) const
++{
++  const Side& aSide = mySide[theK];
++  if (theQ < aSide.QNear)
++  {
++    taylor(aSide.NearA, theQ - aSide.QNear, theA);
++    taylor(aSide.NearB, theQ - aSide.QNear, theB);
++  }
++  else
++  {
++    radialsAt(theK, vAt(theK, std::sqrt(theQ)), theA, theB);
++  }
++}
++
++//=================================================================================================
++
++occ::handle<ChFi3d_TwoTipChart> ChFi3d_TwoTipChart::Make(const occ::handle<Geom_Surface>& theS,
++                                                         const double                     theVTip1,
++                                                         const double                     theVTip2,
++                                                         const NCollection_Array1<gp_Pnt>& thePoints)
++{
++  const occ::handle<ChFi3d_TwoTipChart> aNone;
++  occ::handle<ChFi3d_TwoTipChart>       aC = new ChFi3d_TwoTipChart();
++  aC->mySide[0].Tip                        = ChFi3d_TipChart::Make(theS, theVTip1, theVTip2);
++  aC->mySide[1].Tip                        = ChFi3d_TipChart::Make(theS, theVTip2, theVTip1);
++  if (aC->mySide[0].Tip.IsNull() || aC->mySide[1].Tip.IsNull())
++  {
++    return aNone;
++  }
++  const ChFi3d_TipChart& aT1 = *aC->mySide[0].Tip;
++  const ChFi3d_TipChart& aT2 = *aC->mySide[1].Tip;
++  const gp_Vec           anAxis(aT1.Tip(), aT2.Tip());
++  aC->myScale = anAxis.Magnitude();
++  if (aC->myScale < 1.e3 * Precision::Confusion())
++  {
++    return aNone;
++  }
++  aC->mySide[0].Other = anAxis.Dot(aT1.myZ);
++  aC->mySide[1].Other = -anAxis.Dot(aT2.myZ);
++
++  // The middle: as far from the one tip as from the other, where the distance from either still grows.
++  const double aWay = theVTip2 - theVTip1;
++  const double aEnd1 = (aT1.myV.back() - theVTip1) / aWay, aEnd2 = (aT2.myV.back() - theVTip1) / aWay;
++  if (aEnd1 - aEnd2 < 1.e-3)
++  {
++    return aNone;
++  }
++  double lo = 0., hi = 1.;
++  for (int k = 0; k < 50; k++)
++  {
++    const double m = 0.5 * (lo + hi);
++    const gp_Pnt aP = theS->EvalD0(0., theVTip1 + aWay * m);
++    (aP.Distance(aT1.Tip()) < aP.Distance(aT2.Tip()) ? lo : hi) = m;
++  }
++  const double anIn = 0.1 * (aEnd1 - aEnd2);
++  aC->myVMid = theVTip1 + aWay * std::min(std::max(0.5 * (lo + hi), aEnd2 + anIn), aEnd1 - anIn);
++
++  // The ratio along each side.
++  constexpr int NB = 64;
++  for (int s = 0; s < 2; s++)
++  {
++    Side&        aSide = aC->mySide[s];
++    const double aFrom = s == 0 ? theVTip1 : theVTip2;
++    aSide.V.Resize(0, NB, false);
++    aSide.Ratio.Resize(0, NB, false);
++    aSide.V[0]     = aFrom;
++    aSide.Ratio[0] = 0.;
++    for (int k = 1; k <= NB; k++)
++    {
++      const double v = aFrom + (aC->myVMid - aFrom) * k / NB;
++      double       f[4];
++      aC->ratio(s, v, f);
++      if (f[0] <= aSide.Ratio[k - 1] || f[1] * (aC->myVMid - aFrom) <= 1.e-3 * f[0])
++      {
++        return aNone;
++      }
++      aSide.V[k]     = v;
++      aSide.Ratio[k] = f[0];
++    }
++    const double aNear = THE_NEAR * aSide.Ratio.Last();
++    aC->radialsAt(s, aC->vAt(s, aNear), aSide.NearA, aSide.NearB);
++    aSide.QNear = aNear * aNear;
++  }
++  aC->myRMid = aC->mySide[0].Ratio.Last();
++
++  // The points as the ball's, and its far one.
++  NCollection_Array1<gp_Vec> aDirs(thePoints.Lower(), thePoints.Upper());
++  for (int i = thePoints.Lower(); i <= thePoints.Upper(); i++)
++  {
++    const gp_Pnt& aP = thePoints[i];
++    const gp_Vec aD(aT1.Tip(), aP);
++    const double c1 = aD.Magnitude(), c2 = aP.Distance(aT2.Tip());
++    const double t = std::atan2(aD.Dot(aT1.YDirection()), aD.Dot(aT1.XDirection()));
++    aDirs[i] = gp_Vec(2. * c1 * c2 * std::cos(t), 2. * c1 * c2 * std::sin(t), c2 * c2 - c1 * c1) / (c1 * c1 + c2 * c2);
++  }
++  gp_Vec aFar;
++  if (!ChFi3d_FarFrom(aDirs, aFar) || std::hypot(aFar.X(), aFar.Y()) < 0.1)
++  {
++    return aNone; // (where the far point is a tip, the other's own chart will do)
++  }
++  aC->Assign(aT1);
++  aC->myFar = Complex(aFar.X(), aFar.Y()) / (1. + aFar.Z());
++  // (The domain ends 9 degrees from the far point, as the ball's.)
++  aC->myCMax = aC->myScale / std::tan(M_PI / 40.);
++  return aC;
++}
++
++//=================================================================================================
++
++int ChFi3d_TwoTipChart::toRatio(const double theX, const double theY, Complex theW[4]) const
++{
++  // The ball turned so that its far point is at the end of the plane: w = (e z - 1) / (z + e'), e the far
++  // point's w and e' its conjugate; 1 / w round the other tip.
++  const Complex z(theX / myScale, theY / myScale);
++  const Complex aNum = myFar * z - 1., aDen = z + std::conj(myFar);
++  const int     s = std::abs(aNum) <= myRMid * std::abs(aDen) ? 0 : 1;
++  if (s == 0)
++  {
++    moebius(myFar, -1., 1., std::conj(myFar), z, theW);
++  }
++  else
++  {
++    moebius(1., std::conj(myFar), myFar, -1., z, theW);
++  }
++  double aScale = 1.;
++  for (int k = 1; k < 4; k++)
++  {
++    aScale /= myScale;
++    theW[k] *= aScale;
++  }
++  return s;
++}
++
++//=================================================================================================
++
++int ChFi3d_TwoTipChart::NearestTip(const gp_Pnt2d& theP) const
++{
++  Complex w[4];
++  return toRatio(theP.X(), theP.Y(), w) + 1;
++}
++
++//=================================================================================================
++
++gp_Pnt2d ChFi3d_TwoTipChart::ToChart(const double theU, const double theV) const
++{
++  Geom2d_Curve::ResD3 anAt;
++  anAt.Point = gp_Pnt2d(theU, theV);
++  return ToChart(anAt).Point;
++}
++
++//=================================================================================================
++
++Geom2d_Curve::ResD3 ChFi3d_TwoTipChart::ToChart(const Geom2d_Curve::ResD3& theAt) const
++{
++  // w = f exp(it) round the side's tip, f the ratio and t the turn by the tip's sense.
++  const double  v = theAt.Point.Y();
++  const int     s = (v - myVMid) * (mySide[0].V.First() - myVMid) >= 0. ? 0 : 1;
++  const double  aSense = mySide[s].Tip->Sense();
++  const double  v1 = theAt.D1.Y(), v2 = theAt.D2.Y(), v3 = theAt.D3.Y();
++  const double  t1 = aSense * theAt.D1.X(), t2 = aSense * theAt.D2.X(), t3 = aSense * theAt.D3.X();
++  double        g[4];
++  ratio(s, v, g);
++  const double  f0 = g[0];
++  const double  f1 = g[1] * v1;
++  const double  f2 = g[2] * v1 * v1 + g[1] * v2;
++  const double  f3 = g[3] * v1 * v1 * v1 + 3. * g[2] * v1 * v2 + g[1] * v3;
++  const Complex e  = std::polar(1., aSense * theAt.Point.X());
++  const Complex w0 = f0 * e;
++  const Complex w1 = Complex(f1, f0 * t1) * e;
++  const Complex w2 = Complex(f2 - f0 * t1 * t1, 2. * f1 * t1 + f0 * t2) * e;
++  const Complex w3 =
++    Complex(f3 - 3. * f1 * t1 * t1 - 3. * f0 * t1 * t2, 3. * f2 * t1 + 3. * f1 * t2 + f0 * t3 - f0 * t1 * t1 * t1)
++    * e;
++  // toRatio's function turned round.
++  Complex h[4];
++  if (s == 0)
++  {
++    moebius(std::conj(myFar), 1., -1., myFar, w0, h);
++  }
++  else
++  {
++    moebius(1., std::conj(myFar), myFar, -1., w0, h);
++  }
++  const Complex z1 = h[1] * w1;
++  const Complex z2 = h[2] * w1 * w1 + h[1] * w2;
++  const Complex z3 = h[3] * w1 * w1 * w1 + 3. * h[2] * w1 * w2 + h[1] * w3;
++  Geom2d_Curve::ResD3 aR;
++  aR.Point = gp_Pnt2d(myScale * h[0].real(), myScale * h[0].imag());
++  aR.D1    = gp_Vec2d(myScale * z1.real(), myScale * z1.imag());
++  aR.D2    = gp_Vec2d(myScale * z2.real(), myScale * z2.imag());
++  aR.D3    = gp_Vec2d(myScale * z3.real(), myScale * z3.imag());
++  return aR;
++}
++
++//=================================================================================================
++
++Geom2d_Curve::ResD2 ChFi3d_TwoTipChart::ToTip(const int theK, const Geom2d_Curve::ResD2& theAt) const
++{
++  const ChFi3d_TipChart&    aTip = AtTip(theK);
++  const Geom_Surface::ResD2 aS   = EvalD2(theAt.Point.X(), theAt.Point.Y());
++  const double              x1 = theAt.D1.X(), y1 = theAt.D1.Y();
++  const gp_Vec              aP[3] = {
++    gp_Vec(aTip.Tip(), aS.Point),
++    aS.D1U * x1 + aS.D1V * y1,
++    aS.D2U * (x1 * x1) + aS.D2UV * (2. * x1 * y1) + aS.D2V * (y1 * y1) + aS.D1U * theAt.D2.X()
++      + aS.D1V * theAt.D2.Y()};
++  // The point's distance c from the tip over its distance r from the axis.
++  const double q0 = aP[0].SquareMagnitude();
++  const double q1 = 2. * aP[0].Dot(aP[1]);
++  const double q2 = 2. * (aP[1].SquareMagnitude() + aP[0].Dot(aP[2]));
++  Jet          f;
++  if (NearestTip(theAt.Point) == theK)
++  {
++    // (A smooth function of c * c there.)
++    double A[4], B[4];
++    aTip.radial(q0, A, B);
++    const double g1 = -A[1] / (A[0] * A[0]);
++    const double g2 = (2. * A[1] * A[1] / A[0] - A[2]) / (A[0] * A[0]);
++    f               = {{1. / A[0], g1 * q1, g2 * q1 * q1 + g1 * q2, 0.}};
++  }
++  else
++  {
++    Jet r{{1.e-12 * q0, 0., 0., 0.}};
++    for (const gp_Vec& aDir : {aTip.XDirection(), aTip.YDirection()})
++    {
++      const Jet a{{aP[0].Dot(aDir), aP[1].Dot(aDir), aP[2].Dot(aDir), 0.}};
++      r = r + a * a;
++    }
++    f = (Jet{{q0, q1, q2, 0.}} / r).Root();
++  }
++  gp_Vec2d a[3];
++  for (int k = 0; k < 3; k++)
++  {
++    a[k] = gp_Vec2d(aP[k].Dot(aTip.XDirection()), aP[k].Dot(aTip.YDirection()));
++  }
++  Geom2d_Curve::ResD2 aR;
++  aR.Point = gp_Pnt2d(f.f[0] * a[0].X(), f.f[0] * a[0].Y());
++  aR.D1    = a[1] * f.f[0] + a[0] * f.f[1];
++  aR.D2    = a[2] * f.f[0] + a[1] * (2. * f.f[1]) + a[0] * f.f[2];
++  return aR;
++}
++
++//=================================================================================================
++
++gp_Pnt ChFi3d_TwoTipChart::EvalD0(const double theX, const double theY) const
++{
++  Complex   w[4];
++  const int s = toRatio(theX, theY, w);
++  double    A[4], B[4];
++  radials(s, std::norm(w[0]), A, B);
++  return mySide[s].Tip->turned(w[0].real(), w[0].imag(), A, B).Point;
++}
++
++//=================================================================================================
++
++Geom_Surface::ResD3 ChFi3d_TwoTipChart::EvalD3(const double theX, const double theY) const
++{
++  Complex   w[4];
++  const int s = toRatio(theX, theY, w);
++  double    A[4], B[4];
++  radials(s, std::norm(w[0]), A, B);
++  const ResD3 aS = mySide[s].Tip->turned(w[0].real(), w[0].imag(), A, B);
++
++  // The surface over w, w over X + iY: w's derivative along Y is i times the one along X.
++  const auto aD1 = [&aS](const Complex& a) { return aS.D1U * a.real() + aS.D1V * a.imag(); };
++  const auto aD2 = [&aS](const Complex& a, const Complex& b) {
++    return aS.D2U * (a.real() * b.real()) + aS.D2UV * (a.real() * b.imag() + a.imag() * b.real())
++           + aS.D2V * (a.imag() * b.imag());
++  };
++  const auto aD3 = [&aS](const Complex& a, const Complex& b, const Complex& c) {
++    const double ar = a.real(), ai = a.imag(), br = b.real(), bi = b.imag(), cr = c.real(), ci = c.imag();
++    return aS.D3U * (ar * br * cr) + aS.D3UUV * (ar * br * ci + ar * bi * cr + ai * br * cr)
++           + aS.D3UVV * (ar * bi * ci + ai * br * ci + ai * bi * cr) + aS.D3V * (ai * bi * ci);
++  };
++  const Complex i(0., 1.);
++  const Complex x = w[1], y = i * w[1], xx = w[2], xy = i * w[2], yy = -w[2];
++  const Complex xxx = w[3], xxy = i * w[3], xyy = -w[3], yyy = -i * w[3];
++  ResD3         aR;
++  aR.Point = aS.Point;
++  aR.D1U   = aD1(x);
++  aR.D1V   = aD1(y);
++  aR.D2U   = aD2(x, x) + aD1(xx);
++  aR.D2V   = aD2(y, y) + aD1(yy);
++  aR.D2UV  = aD2(x, y) + aD1(xy);
++  aR.D3U   = aD3(x, x, x) + aD2(xx, x) * 3. + aD1(xxx);
++  aR.D3V   = aD3(y, y, y) + aD2(yy, y) * 3. + aD1(yyy);
++  aR.D3UUV = aD3(x, x, y) + aD2(xx, y) + aD2(xy, x) * 2. + aD1(xxy);
++  aR.D3UVV = aD3(x, y, y) + aD2(yy, x) + aD2(xy, y) * 2. + aD1(xyy);
++  return aR;
++}
++
++//=================================================================================================
++
++occ::handle<Geom_Geometry> ChFi3d_TwoTipChart::Copy() const
++{
++  occ::handle<ChFi3d_TwoTipChart> aC = new ChFi3d_TwoTipChart();
++  aC->Assign(*this);
++  aC->mySide[0] = mySide[0];
++  aC->mySide[1] = mySide[1];
++  aC->myVMid    = myVMid;
++  aC->myRMid    = myRMid;
++  aC->myFar     = myFar;
++  aC->myScale   = myScale;
++  return aC;
++}
++
++//=================================================================================================
++
++occ::handle<ChFi3d_TwoTipChart> ChFi3d_TwoTipChartOfFace(const TopoDS_Face&     theF,
++                                                         const gp_Trsf&         theTrsf,
++                                                         const Adaptor3d_Curve& theGuide,
++                                                         const double           theFirst,
++                                                         const double           theLast)
++{
++  double aV[2] = {0., 0.};
++  if (!ChFi3d_TipSidesOfFace(theF, aV))
++  {
++    return occ::handle<ChFi3d_TwoTipChart>();
++  }
++  constexpr int       NB  = 64;
++  const gp_Trsf       aTo = theTrsf.Inverted();
++  NCollection_Array1<gp_Pnt> aPoints(0, NB);
++  for (int i = 0; i <= NB; i++)
++  {
++    aPoints[i] = theGuide.Value(theFirst + (theLast - theFirst) * i / NB).Transformed(aTo);
++  }
++  TopLoc_Location aLoc;
++  return ChFi3d_TwoTipChart::Make(BRep_Tool::Surface(theF, aLoc), aV[0], aV[1], aPoints);
++}
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.hxx
+new file mode 100644
+index 00000000..dcd800b3
+--- /dev/null
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.hxx
+@@ -0,0 +1,102 @@
++// This file is part of Open CASCADE Technology software library.
++//
++// This library is free software; you can redistribute it and/or modify it under
++// the terms of the GNU Lesser General Public License version 2.1 as published
++// by the Free Software Foundation, with special exception defined in the file
++// OCCT_LGPL_EXCEPTION.txt. Consult the file LICENSE_LGPL_21.txt included in OCCT
++// distribution for complete text of the license and disclaimer of any warranty.
++
++#ifndef _ChFi3d_TwoTipChart_HeaderFile
++#define _ChFi3d_TwoTipChart_HeaderFile
++
++#include <ChFi3d_TipChart.hxx>
++
++#include <NCollection_Array1.hxx>
++#include <gp_Pnt.hxx>
++#include <gp_Vec.hxx>
++
++#include <complex>
++
++class Adaptor3d_Curve;
++
++//! A closed surface of revolution with a smooth tip at both ends (an egg) in coordinates that are regular
++//! at both (mitcad#6344), as ChFi3d_BallChart gives them to a ball. A point at the turn u, c1 from one tip
++//! and c2 from the other, is given the complex number w = c1 / c2 exp(+-iu): near the first tip w, near the
++//! other 1 / w is smooth on the surface, as the point of a ball seen from its poles is. So w stands for a
++//! point of a ball, and that ball is seen from one of its points, the far one, on the plane that touches it
++//! opposite. On a surface that is a ball these are ChFi3d_BallChart's own coordinates.
++class ChFi3d_TwoTipChart : public ChFi3d_TipChart
++{
++public:
++  //! The chart of theS with its tips on the sides V = theVTip1 and V = theVTip2; the far point is taken
++  //! the farthest from thePoints, in space where theS lies. Null where a tip is not smooth, the surface is
++  //! not turned round them, c1 / c2 does not grow along its profile, or the points go all round it.
++  static occ::handle<ChFi3d_TwoTipChart> Make(const occ::handle<Geom_Surface>& theS,
++                                              const double                     theVTip1,
++                                              const double                     theVTip2,
++                                              const NCollection_Array1<gp_Pnt>& thePoints);
++
++  gp_Pnt2d ToChart(const double theU, const double theV) const override;
++  Geom2d_Curve::ResD3 ToChart(const Geom2d_Curve::ResD3& theAt) const override;
++
++  int NbTips() const override { return 2; }
++
++  const ChFi3d_TipChart& AtTip(const int theK) const override { return *mySide[theK == 1 ? 0 : 1].Tip; }
++
++  int NearestTip(const gp_Pnt2d& theP) const override;
++
++  Geom2d_Curve::ResD2 ToTip(const int theK, const Geom2d_Curve::ResD2& theAt) const override;
++
++  gp_Pnt EvalD0(const double theX, const double theY) const override;
++  ResD3 EvalD3(const double theX, const double theY) const override;
++
++  occ::handle<Geom_Geometry> Copy() const override;
++
++  DEFINE_STANDARD_RTTIEXT(ChFi3d_TwoTipChart, ChFi3d_TipChart)
++
++private:
++  using Complex = std::complex<double>;
++
++  //! The surface from one of its tips up to V = myVMid.
++  struct Side
++  {
++    occ::handle<ChFi3d_TipChart> Tip;
++    double                       Other = 0.;                 //!< the other tip's height in this one's frame
++    NCollection_Array1<double>   V, Ratio;                   //!< the profile's V and its ratio, growing
++    double                       QNear = 0.;                 //!< nearer the tip a Taylor polynomial from there
++    double                       NearA[4] = {}, NearB[4] = {};
++  };
++
++  ChFi3d_TwoTipChart() = default;
++
++  //! The distance from side theK's tip over that from the other one at theV, with three derivatives.
++  void ratio(const int theK, const double theV, double theF[4]) const;
++
++  //! The V where that ratio is theF.
++  double vAt(const int theK, const double theF) const;
++
++  //! (Distance from the axis) / ratio and height over side theK's tip as functions of the squared ratio,
++  //! with three derivatives, at theV; at theQ.
++  void radialsAt(const int theK, const double theV, double theA[4], double theB[4]) const;
++  void radials(const int theK, const double theQ, double theA[4], double theB[4]) const;
++
++  //! The side a point of the chart lies on (0 or 1), and its w there with three derivatives along X.
++  int toRatio(const double theX, const double theY, Complex theW[4]) const;
++
++  Side    mySide[2];
++  double  myVMid  = 0.; //!< where the one side ends and the other begins
++  double  myRMid  = 1.; //!< the first side's ratio there
++  Complex myFar;        //!< the far point's w round the first tip
++  double  myScale = 1.; //!< the chart's length for the ball's diameter: the tips' distance
++};
++
++//! The chart of face theF, which holds both tips of a closed surface of revolution, for a contact that goes
++//! along theGuide from theFirst to theLast, theTrsf where the face's surface is placed. Null where theF is
++//! no such face, or the guide goes all round it.
++occ::handle<ChFi3d_TwoTipChart> ChFi3d_TwoTipChartOfFace(const TopoDS_Face&     theF,
++                                                         const gp_Trsf&         theTrsf,
++                                                         const Adaptor3d_Curve& theGuide,
++                                                         const double           theFirst,
++                                                         const double           theLast);
++
++#endif // _ChFi3d_TwoTipChart_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake b/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake
+index acdf6906..a83ec3a4 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake
+@@ -42,4 +42,6 @@ set(OCCT_ChFi3d_FILES
+   ChFi3d_TipChart.cxx
+   ChFi3d_TipChart.hxx
+   ChFi3d_TipContact.cxx
++  ChFi3d_TwoTipChart.cxx
++  ChFi3d_TwoTipChart.hxx
+ )

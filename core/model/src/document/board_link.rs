@@ -349,6 +349,7 @@ impl<K: Kernel> Document<K> {
                 board: Some(options),
                 references: None,
                 policy: false,
+                overlaps: Vec::new(),
             });
             Ok((format!("Insert {label}"), (made, occurrence, name)))
         })?;

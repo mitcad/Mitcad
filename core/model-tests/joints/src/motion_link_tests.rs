@@ -71,7 +71,6 @@ struct Rig {
     slider: FeatureUid,
     knob: FeatureUid,
     wheel: FeatureUid,
-    knob_body: BodyUid,
     knob_sketch: FeatureUid,
     wheel_body: BodyUid,
 }
@@ -121,7 +120,6 @@ fn rig() -> Rig {
         slider,
         knob,
         wheel,
-        knob_body,
         knob_sketch,
         wheel_body,
     }
@@ -250,7 +248,8 @@ fn gears_take_a_size_from_a_round_face_and_keep_where_they_are() {
         "{wheel}"
     );
 
-    // An internal gear turns the same way.
+    // An internal gear turns the same way: with the knob an eighth of a
+    // turn on, the wheel is a quarter on (an external one a quarter back).
     let uid: FeatureUid = added["uid"].as_str().unwrap().parse().unwrap();
     let mut def = serde_json::to_value(
         rig.doc
@@ -263,10 +262,11 @@ fn gears_take_a_size_from_a_round_face_and_keep_where_they_are() {
     .unwrap();
     def["coupling"]["internal"] = json!(true);
     rig.run(json!({"cmd": "edit_feature", "uid": uid.to_string(), "def": def}));
-    assert!(
-        near(rig.value(rig.wheel, Motion::Rz), 1.0 + PI - 2.0 * PI, 1e-9)
-            || near(rig.value(rig.wheel, Motion::Rz), 1.0 + PI, 1e-9)
-    );
+    let joints = query(&rig.doc, json!({"query": "joints"}));
+    assert_eq!(joints["links"][0]["ratio"], 2.0);
+    rig.run(json!({"cmd": "drive_joint", "joint": "Joint2", "values": {"rz": "45 deg"}}));
+    let wheel = rig.value(rig.wheel, Motion::Rz);
+    assert!(near(wheel, 1.0 + FRAC_PI_2, 1e-6), "{wheel}");
 }
 
 #[test]
@@ -326,7 +326,6 @@ fn a_cam_moves_its_follower_on_its_profile() {
     let tx = rig.value(rig.slider, Motion::Tx);
     assert!(near(tx, 5.0 * 2f64.sqrt(), 1e-6), "{tx}");
     assert_eq!(rig.doc.status(rig.knob), Some(&FeatureStatus::Ok));
-    let _ = rig.knob_body;
 }
 
 #[test]
@@ -381,7 +380,7 @@ fn a_contact_stops_the_whole_linked_motion() {
         {"joint": "Joint2", "motion": "rz", "points": [[0, 0], [10, 10]]}]}));
     let played = rig.run(json!({"cmd": "play_study", "study": "Study1", "step": 10}));
     assert!(played["fraction"].as_f64().unwrap() < 1.0, "{played}");
-    assert!(rig.pin_x() < 10.02);
+    assert!((rig.pin_x() - 10.0).abs() < 0.02, "{}", rig.pin_x());
 }
 
 #[test]

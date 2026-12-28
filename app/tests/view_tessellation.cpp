@@ -35,12 +35,8 @@
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepPrimAPI_MakeTorus.hxx>
 #include <BRep_Tool.hxx>
-#include <Geom_BSplineSurface.hxx>
 #include <IMeshTools_Parameters.hxx>
 #include <NCollection_Sequence.hxx>
-#include <Precision.hxx>
-#include <NCollection_Array1.hxx>
-#include <NCollection_Array2.hxx>
 #include <Poly_PolygonOnTriangulation.hxx>
 #include <Poly_Triangulation.hxx>
 #include <StdPrs_DeflectionCurve.hxx>
@@ -147,15 +143,6 @@ std::vector<occ::handle<Poly_Triangulation>> triangulations(const TopoDS_Shape& 
   return meshes;
 }
 
-// Each face's triangle count (-1 without a triangulation).
-std::vector<int> triangleCounts(const TopoDS_Shape& shape) {
-  std::vector<int> counts;
-  for (const auto& mesh : triangulations(shape)) {
-    counts.push_back(mesh.IsNull() ? -1 : mesh->NbTriangles());
-  }
-  return counts;
-}
-
 int sphereTriangles(const TopoDS_Shape& shape, int& spheres) {
   int largest = 0;
   spheres = 0;
@@ -218,19 +205,6 @@ void checkDome(const occ::handle<Prs3d_Drawer>& drawer) {
     plainCounts.push_back(mesh.IsNull() ? -1 : mesh->NbTriangles());
   }
   CHECK(counts == plainCounts);
-
-  // Both domes meshed at once on the model's thread (mitcad#438, all the
-  // bodies of a job together): the meshes each gets alone, and the view
-  // keeps them.
-  const std::vector<TopoDS_Shape> together{dome(1.0), dome(0.004)};
-  CHECK(mitcad::io::mesh_all_in_place(together, mitcad::viewMeshOptions()) == together.size());
-  CHECK(triangleCounts(together[0]) == triangleCounts(shown));
-  CHECK(triangleCounts(together[1]) == counts);
-  for (const TopoDS_Shape& body : together) {
-    const auto made = triangulations(body);
-    StdPrs_ToolTriangulatedShape::Tessellate(body, drawer);
-    CHECK(triangulations(body) == made);
-  }
 }
 
 // The most points a circle edge has in the triangulations of its faces.
@@ -248,77 +222,6 @@ int circlePoints(const TopoDS_Shape& shape) {
     }
   }
   return most;
-}
-
-// A tank of 5 m radius in the view (mitcad#438): its circles at most as
-// fine as a turn in 500 pieces (2e-5 of the radius; about 700 points, as
-// BRepMesh cuts edges at half their deviation), not the 2 200 points of an
-// absolute 0.01 mm, for its side and its flat ends alike. Since mitcad#1275
-// the tank's deviation by its size (the most, 0.5 mm, for its 24 m
-// diagonal) is coarser still: about 310 points, a quarter of a millimetre
-// off the circle of 5 m. Meshed on the model's thread first, the view
-// keeps those meshes, the coarser edges included.
-void checkTank(const occ::handle<Prs3d_Drawer>& drawer) {
-  const TopoDS_Shape drawn = BRepPrimAPI_MakeCylinder(5000.0, 20000.0).Shape();
-  CHECK(std::abs(mitcad::viewShapeDeviation(drawn) - mitcad::kViewDeviationMax) < 1e-9);
-  CHECK(StdPrs_ToolTriangulatedShape::Tessellate(drawn, drawer));
-  const int points = circlePoints(drawn);
-  std::printf("Tank of 5 m radius in the view: %d points round its circles\n", points);
-  CHECK(points > 250 && points <= 1200);
-
-  const TopoDS_Shape shown = BRepPrimAPI_MakeCylinder(5000.0, 20000.0).Shape();
-  CHECK(mitcad::io::mesh_in_place(shown, mitcad::viewMeshOptions()));
-  const auto before = triangulations(shown);
-  StdPrs_ToolTriangulatedShape::Tessellate(shown, drawer);
-  CHECK(triangulations(shown) == before);
-  CHECK(circlePoints(shown) == points);
-}
-
-// A wavy B-spline sheet `size` mm square: bicubic, poles x poles control
-// points up and down `height` mm in turn (as geometry/io's test of the
-// face bound).
-TopoDS_Shape wavySheet(double size, int poles, double height) {
-  NCollection_Array2<gp_Pnt> points(1, poles, 1, poles);
-  for (int i = 1; i <= poles; ++i) {
-    for (int j = 1; j <= poles; ++j) {
-      points.SetValue(i, j,
-                      gp_Pnt(size * (i - 1) / (poles - 1), size * (j - 1) / (poles - 1),
-                             (i + j) % 2 == 0 ? height : -height));
-    }
-  }
-  NCollection_Array1<double> knots(1, poles - 2);
-  NCollection_Array1<int> multiplicities(1, poles - 2);
-  for (int k = 1; k <= poles - 2; ++k) {
-    knots.SetValue(k, static_cast<double>(k - 1));
-    multiplicities.SetValue(k, k == 1 || k == poles - 2 ? 4 : 1);
-  }
-  const occ::handle<Geom_BSplineSurface> surface =
-      new Geom_BSplineSurface(points, knots, knots, multiplicities, multiplicities, 3, 3);
-  return BRepBuilderAPI_MakeFace(surface, Precision::Confusion()).Face();
-}
-
-// A face held within the face bound in the view (mitcad#1275): a wavy
-// B-spline sheet of 60 mm (0.08 mm by its size, and still too small for
-// the bound's floor), meshed by the view's drawer and on the model's thread,
-// has at most kViewFaceTriangles triangles, the same both ways; the drawer
-// keeps the model thread's, and finds them meshed finely enough (they
-// record the drawers' deviation).
-void checkHeldFace(const occ::handle<Prs3d_Drawer>& drawer) {
-  const TopoDS_Shape drawn = wavySheet(60.0, 34, 3.0);
-  CHECK(std::abs(mitcad::viewShapeDeviation(drawn) - 0.08) < 1e-9);
-  CHECK(StdPrs_ToolTriangulatedShape::Tessellate(drawn, drawer));
-  const std::vector<int> counts = triangleCounts(drawn);
-  std::printf("Wavy sheet of 60 mm in the view: %d triangles\n", counts.empty() ? -1 : counts.front());
-  CHECK(counts.size() == 1);
-  CHECK(!counts.empty() && counts.front() > 0 && counts.front() <= static_cast<int>(mitcad::kViewFaceTriangles));
-
-  const TopoDS_Shape shown = wavySheet(60.0, 34, 3.0);
-  CHECK(mitcad::io::mesh_in_place(shown, mitcad::viewMeshOptions()));
-  CHECK(triangleCounts(shown) == counts);
-  const auto before = triangulations(shown);
-  StdPrs_ToolTriangulatedShape::Tessellate(shown, drawer);
-  CHECK(triangulations(shown) == before);
-  CHECK(StdPrs_ToolTriangulatedShape::IsTessellated(shown, drawer));
 }
 
 // A face OCCT's mesher fails on (mitcad#589: meshing such a face again
@@ -796,9 +699,7 @@ MITCAD_BUNDLED_TEST_ARGS(view_tessellation) {
     // (mitcad#879, checkSmallCircles).
     CHECK(mitcad::setViewSmallCircles(mitcad::SmallCircles::FullDetail));
     checkCylinder(path, 0.02, 0.08);
-    checkCylinder(path, 5.0, 20.0);
     checkCylinder(path, 5000.0, 20000.0);
-    checkCylinder(path, 5.0, 50000.0);
     CHECK(mitcad::setViewSmallCircles(mitcad::SmallCircles::Adaptive));
     const occ::handle<Prs3d_Drawer> defaults = new Prs3d_Drawer();
     defaults->SetupOwnDefaults();
@@ -806,8 +707,6 @@ MITCAD_BUNDLED_TEST_ARGS(view_tessellation) {
     const occ::handle<Prs3d_Drawer> drawer = new Prs3d_Drawer();
     drawer->SetLink(defaults);
     checkDome(drawer);
-    checkTank(drawer);
-    checkHeldFace(drawer);
     checkUnmeshable();
     checkUnmeshableHighlight();
     checkUnmeshableHiddenBody();

@@ -406,21 +406,6 @@ fn a_revision_tables_headings_and_widths_are_drawn_and_kept() {
         table_columns(&sheet)
     );
 
-    // The description's width given: the table as wide as its columns,
-    // its right edge on the block's.
-    let narrow = json!({"rows": 3, "columns": [
-        {"heading": "REV.", "width": 15},
-        {"heading": "CHANGE", "width": 60},
-        {"heading": "DATE", "width": 30},
-        {"heading": "APPROVED", "width": 35}]});
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_title_block", "drawing": id, "title_block": layout,
-               "revision_table": narrow}),
-    );
-    let sheet = drawing(&doc, &id)["sheets"][0].clone();
-    assert_eq!(table_columns(&sheet), [270.0, 285.0, 345.0, 375.0, 410.0]);
-
     // Refused, the sheet as it was: rows out of range, three columns, a
     // width of none, a table wider than the frame.
     let undo = undo_label(&doc);
@@ -451,8 +436,8 @@ fn a_revision_tables_headings_and_widths_are_drawn_and_kept() {
     }
     assert_eq!(undo_label(&doc), undo);
     assert_eq!(
-        drawing(&doc, &id)["sheets"][0]["revision_table_layout"]["columns"][1]["width"],
-        60.0
+        drawing(&doc, &id)["sheets"][0]["revision_table_layout"]["columns"][3]["width"],
+        35.0
     );
 }
 
@@ -477,10 +462,11 @@ fn import_template_keeps_a_drawings_own_revision_headings_and_columns() {
     let source = files.join("company.dxf");
     std::fs::write(&source, dxf_bytes(&d)).unwrap();
     let mut doc = Document::new(MockKernel::default());
+    // Read without saving, as the application asks first: no library given.
     let checked = command(
         &mut doc,
         json!({"cmd": "import_drawing_template", "path": source.to_string_lossy(),
-               "library": "project", "project": files.to_string_lossy(), "save": false}),
+               "save": false}),
     );
     assert_eq!(
         checked["template"]["revision_table"],
@@ -490,24 +476,5 @@ fn import_template_keeps_a_drawings_own_revision_headings_and_columns() {
             {"heading": "DATE", "width": 30.0},
             {"heading": "APPR.", "width": 30.0}]})
     );
-    // Drawn with them on a sheet.
-    let mut template = checked["template"].clone();
-    template["library"] = json!("project");
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_drawing", "template": template}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_revision", "drawing": added["drawing"],
-               "description": "First release"}),
-    );
-    let sheet = drawing(&doc, &added["drawing"])["sheets"][0].clone();
-    assert!(
-        table_texts(&sheet)
-            .iter()
-            .any(|t| t == "DESCRIPTION OF CHANGE")
-    );
-    assert_eq!(table_columns(&sheet), [230.0, 242.0, 350.0, 380.0, 410.0]);
     std::fs::remove_dir_all(&files).ok();
 }

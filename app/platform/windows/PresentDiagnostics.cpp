@@ -3,6 +3,8 @@
 // mitcad#3502, mitcad#3565): see platform/PresentDiagnostics.hpp.
 #include "platform/PresentDiagnostics.hpp"
 
+#include "platform/ScreenVerdict.hpp"
+
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEvent>
@@ -37,10 +39,6 @@ constexpr int kGridWidth = 64;
 constexpr int kGridHeight = 36;
 // A cell differs when a channel differs by more than this (of 255).
 constexpr int kCellDifference = 48;
-// The share of differing cells up to which the screen shows the window's
-// frame, and from which it shows another image (percent).
-constexpr int kPresentedPercent = 10;
-constexpr int kNotPresentedPercent = 35;
 // How long after the last request a screen check runs (ms): the frames of
 // a resize or a maximize are presented by then.
 constexpr int kCheckDelayMs = 1000;
@@ -443,6 +441,12 @@ protected:
     case QEvent::Resize:
       check(QStringLiteral("after a resize"));
       break;
+    // Other windows were in front at the last check (mitcad#7299).
+    case QEvent::WindowActivate:
+      if (m_lookAgain) {
+        check(QStringLiteral("after the window came to the front"));
+      }
+      break;
     default:
       break;
     }
@@ -545,18 +549,27 @@ private:
       qInfo().noquote() << QStringLiteral("Screen check %1: the screen could not be read").arg(reason);
       return;
     }
-    // Points of the client area where the window itself is on top.
-    int points = 0;
-    int ours = 0;
+    // Points of the client area where the window itself is on top, or
+    // another window of MitCad.
+    ScreenFindings findings;
     const LONG width = onScreen.right - onScreen.left;
     const LONG height = onScreen.bottom - onScreen.top;
     for (LONG row = 1; row <= 3; ++row) {
       for (LONG column = 1; column <= 5; ++column) {
         const POINT at{onScreen.left + width * column / 6, onScreen.top + height * row / 4};
         const HWND found = WindowFromPoint(at);
-        ++points;
-        if (found != nullptr && GetAncestor(found, GA_ROOT) == hwnd) {
-          ++ours;
+        ++findings.points;
+        if (found == nullptr) {
+          continue;
+        }
+        if (GetAncestor(found, GA_ROOT) == hwnd) {
+          ++findings.ours;
+          continue;
+        }
+        DWORD process = 0;
+        GetWindowThreadProcessId(found, &process);
+        if (process == GetCurrentProcessId()) {
+          ++findings.mitcads;
         }
       }
     }
@@ -588,18 +601,10 @@ private:
     }
     constexpr int cells = kGridWidth * kGridHeight;
     const int differingPercent = differing * 100 / cells;
-    QString verdict;
-    if (ownGrid.isNull()) {
-      verdict = QStringLiteral("unknown (the window's own image could not be made)");
-    } else if (ours < points) {
-      verdict = QStringLiteral("unknown (other windows cover %1 of %2 points)").arg(points - ours).arg(points);
-    } else if (differingPercent <= kPresentedPercent) {
-      verdict = QStringLiteral("presented");
-    } else if (differingPercent >= kNotPresentedPercent) {
-      verdict = QStringLiteral("not presented (the screen shows another image)");
-    } else {
-      verdict = QStringLiteral("partly presented");
-    }
+    findings.ownImage = !ownGrid.isNull();
+    findings.differingPercent = differingPercent;
+    const ScreenVerdict verdict = screenVerdict(findings);
+    m_lookAgain = verdict.lookAgain;
     QString changed = QStringLiteral("first check");
     if (m_hashed) {
       changed = hash != m_lastHash ? QStringLiteral("yes") : QStringLiteral("no");
@@ -610,7 +615,7 @@ private:
         << QStringLiteral("Screen check %1: %2; client %3 on the screen, the window's own image %4x%5; %6% of the "
                           "grid differs from it (mean difference %7 of 255); the screen white %8%, black %9%; changed "
                           "since the last check: %10; %11")
-               .arg(reason, verdict, rectText(onScreen))
+               .arg(reason, verdict.text, rectText(onScreen))
                .arg(own.width())
                .arg(own.height())
                .arg(differingPercent)
@@ -645,6 +650,8 @@ private:
   QTimer m_stateTimer;
   QStringList m_checkReasons;
   QTimer m_checkTimer;
+  // The last check was "unknown" for the windows in front.
+  bool m_lookAgain = false;
   bool m_hashed = false;
   std::uint64_t m_lastHash = 0;
   bool m_modulesLogged = false;

@@ -108,7 +108,7 @@ void MainWindow::readSavedAgain(const QString& path) {
     if (error.isEmpty()) {
       return; // canceled: loadDesign said so
     }
-    qWarning().noquote() << QStringLiteral("Could not revert %1: %2").arg(path, error);
+    qWarning().noquote() << QStringLiteral("Could not revert %1: %2").arg(path, logname::text(error));
     QString message = tr("Could not revert %1:\n%2").arg(name, error);
     if (m_mcpDocumentId == document) {
       message += QLatin1Char('\n') + tr("The design stays open with its unsaved changes.");

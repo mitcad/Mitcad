@@ -79,18 +79,6 @@ not_asked() {
   echo "ok   $1: no question"
 }
 
-# expect_exit description: the app has ended on its own, normally.
-expect_exit() {
-  for _ in $(seq 1 50); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: MitCad did not exit"
-  wait "$UI_RUNNER" || ui_fail "$1: abnormal exit"
-  UI_RUNNER=""
-  echo "ok   $1"
-}
-
 ui_start_display
 
 echo "--- 1. Interface size 200%: one question, Later"

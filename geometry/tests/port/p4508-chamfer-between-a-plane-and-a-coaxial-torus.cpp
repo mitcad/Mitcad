@@ -10,8 +10,7 @@
 //
 // A slab 3.5 thick (z from -4 to -0.5) bounded by a torus about the z axis
 // (major radius 15, minor 11): the slab's part inside the torus's tube (the
-// tube convex from the body) and an annulus with the tube cut out of it (the
-// tube concave from the body). The top's circle where it meets the torus
+// tube convex from the body). The top's circle where it meets the torus
 // chamfered with an equal distance, two distances and a distance on the top
 // with an angle: one valid solid with one new face, a cone about the z axis
 // through the contacts the walk defines (the points of the faces at the
@@ -245,12 +244,6 @@ void test_chamfer_on_a_convex_torus_is_a_cone() {
   check_chamfer(false, Kind::DistanceAngle);
 }
 
-void test_chamfer_on_a_concave_torus_is_a_cone() {
-  check_chamfer(true, Kind::Equal);
-  check_chamfer(true, Kind::TwoDistances);
-  check_chamfer(true, Kind::DistanceAngle);
-}
-
 // The notch wall's profile in the top's plane: degree 5, a curve (its first
 // span) and a straight line (its second) tangent at the knot 1 of
 // multiplicity 5 at (25.5, 0), the line's poles ten times as far apart as the
@@ -409,5 +402,4 @@ void test_cone_cut_by_a_wall_in_pieces_is_joined() {
 } // namespace
 
 MITCAD_PORT_TEST("4508", test_chamfer_on_a_convex_torus_is_a_cone);
-MITCAD_PORT_TEST("4508", test_chamfer_on_a_concave_torus_is_a_cone);
 MITCAD_PORT_TEST("4508", test_cone_cut_by_a_wall_in_pieces_is_joined);

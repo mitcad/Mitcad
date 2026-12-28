@@ -1,0 +1,8 @@
+[
+{"comment": "The design of the Piping UI test (mitcad#7161), from the test library of tools/ui-scripts/piping: a press pipe up from the origin (O1), a coupling whose end faces the line of an elbow on that pipe (O2), and a welded pipe beside them (O3)."},
+{"cmd": "build_piping", "choice": {"material": "Stainless steel", "joint": "press", "shape": "pipe", "size": "22"}, "length": 500},
+{"cmd": "insert_component", "library": {"id": "test-piping", "component": "press-coupling", "config": "22"}, "transform": [[0, 0, 1, 600], [0, 1, 0, 0], [-1, 0, 0, 516]]},
+{"cmd": "build_piping", "choice": {"material": "Steel", "joint": "welded", "shape": "pipe", "size": "DN 50"}, "length": 200},
+{"cmd": "set_occurrence_transform", "occurrence": "O3", "transform": [[1, 0, 0, -400], [0, 1, 0, 0], [0, 0, 1, 0]]},
+{"expect": {"query": {"query": "build_piping_ends"}, "at": "ends", "some": {"occurrence": "O3", "frame": "end_b", "at": {"origin": [-400, 0, 200]}}}}
+]

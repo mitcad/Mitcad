@@ -30,10 +30,16 @@
 //!   one issue as occurrences.
 //! - **My reports** ([`Api::feedback_reports`]): the user's own reports with
 //!   their issue's status and the replies.
+//! - **An imported assembly's files** (`pack`, mitcad#7096): the files an
+//!   import read, packed as one zip when the report is sent.
+//! - **Files added to a sent report** (`add`, mitcad#7096).
 //!
 //! Limit: a report with its attachments takes up to
-//! [`Policy::max_report_bytes`] (the service's default 200 MiB), not
-//! counted in the user's storage.
+//! [`Policy::max_report_bytes`] (the service's default 512 MiB), not
+//! counted in the user's storage; so does each addition to a sent report.
+
+mod add;
+mod pack;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -51,9 +57,8 @@ use crate::http::{Api, Service, feedback_policy_without_account};
 use crate::turns::stop_when_cancelled;
 
 /// The largest report with its attachments when the service does not say:
-/// the service's own default, 200 MiB
-/// (mitcad#5149; 200 decimal MB before, below what the service takes).
-pub const MAX_REPORT_BYTES: u64 = 200 << 20;
+/// the service's own default, 512 MiB (mitcad#5149, mitcad#7096).
+pub const MAX_REPORT_BYTES: u64 = 512 << 20;
 /// The most attachments of a report when the service does not say.
 pub const MAX_ATTACHMENTS: usize = 50;
 /// One chunk of a resumable upload.
@@ -161,6 +166,10 @@ pub struct Policy {
     /// The most attachments a report takes.
     #[serde(default = "default_max_attachments")]
     pub max_attachments: usize,
+    /// The service takes files added to a report already sent
+    /// (mitcad-cloud#194); an older one does not say.
+    #[serde(default)]
+    pub issue_files: bool,
 }
 
 fn default_max_attachments() -> usize {
@@ -176,6 +185,7 @@ impl Default for Policy {
             defaults: BTreeMap::new(),
             max_report_bytes: MAX_REPORT_BYTES,
             max_attachments: MAX_ATTACHMENTS,
+            issue_files: false,
         }
     }
 }
@@ -216,6 +226,24 @@ impl Policy {
             filled.max_attachments = MAX_ATTACHMENTS;
         }
         filled
+    }
+
+    /// The most bytes of one report's attachments.
+    fn most_bytes(&self) -> u64 {
+        if self.max_report_bytes == 0 {
+            MAX_REPORT_BYTES
+        } else {
+            self.max_report_bytes
+        }
+    }
+
+    /// The most attachments of one report.
+    fn most_attachments(&self) -> usize {
+        if self.max_attachments == 0 {
+            MAX_ATTACHMENTS
+        } else {
+            self.max_attachments
+        }
     }
 }
 
@@ -302,6 +330,9 @@ struct Entry {
     /// The report at the service once created (not submitted yet).
     #[serde(default)]
     report_id: Option<String>,
+    /// The issue the files are added to ([`add`]); None for a new report.
+    #[serde(default)]
+    issue_id: Option<String>,
 }
 
 /// A report at the service: one submission, with its issue (the item
@@ -548,15 +579,50 @@ pub(crate) fn absolute_url(service: &Service, url: Option<String>) -> Option<Str
     })
 }
 
-fn too_large(name: &str, limit: u64) -> CloudError {
-    CloudError::new(
-        ErrorClass::TooLarge,
+/// The attachments' bytes together, as the service counts them.
+fn bytes_of(attachments: &[GivenAttachment]) -> Result<Vec<u64>> {
+    attachments
+        .iter()
+        .map(|given| {
+            fs::metadata(&given.path)
+                .map(|data| data.len())
+                .map_err(|e| CloudError::io("cannot read a file to attach", &e))
+        })
+        .collect()
+}
+
+/// Refuses more attachments, or more bytes of them, than the policy takes,
+/// naming the largest: leaving it out helps most. `added`: files for a
+/// report already sent, which have no design zip among them.
+fn check_attachments(attachments: &[GivenAttachment], policy: &Policy, added: bool) -> Result<()> {
+    let most = policy.most_attachments();
+    if attachments.len() > most {
+        return Err(CloudError::new(
+            ErrorClass::TooLarge,
+            format!("A report takes up to {most} attachments. Pick fewer files."),
+        )
+        .with_detail(json!({"code": "too_many_attachments", "limit": most})));
+    }
+    let limit = policy.most_bytes();
+    let sizes = bytes_of(attachments)?;
+    if sizes.iter().sum::<u64>() <= limit {
+        return Ok(());
+    }
+    let largest = attachments
+        .iter()
+        .zip(&sizes)
+        .max_by_key(|(_, size)| **size)
+        .map_or_else(|| "the report".to_owned(), |(given, _)| display_name(given));
+    let most = size_text(limit);
+    let message = if added {
+        format!("Could not attach {largest}: reports take up to {most}. Pick fewer files.")
+    } else {
         format!(
-            "Could not attach {name}: reports take up to {}. Leave out the design zip or pick fewer files.",
-            size_text(limit)
-        ),
-    )
-    .with_detail(json!({"code": "too_large", "limit": limit}))
+            "Could not attach {largest}: reports take up to {most}. Leave out the design zip or pick fewer files."
+        )
+    };
+    Err(CloudError::new(ErrorClass::TooLarge, message)
+        .with_detail(json!({"code": "too_large", "limit": limit})))
 }
 
 /// The SHA-256 of a file, read in pieces.
@@ -709,42 +775,7 @@ pub fn queue(
     if report.title.trim().is_empty() {
         return Err(CloudError::invalid("the report needs a title"));
     }
-    let limit = if policy.max_report_bytes == 0 {
-        MAX_REPORT_BYTES
-    } else {
-        policy.max_report_bytes
-    };
-    let most = if policy.max_attachments == 0 {
-        MAX_ATTACHMENTS
-    } else {
-        policy.max_attachments
-    };
-    if attachments.len() > most {
-        return Err(CloudError::new(
-            ErrorClass::TooLarge,
-            format!("A report takes up to {most} attachments. Pick fewer files."),
-        )
-        .with_detail(json!({"code": "too_many_attachments", "limit": most})));
-    }
-    // The attachments' bytes, as the service counts them.
-    let mut total = 0;
-    let mut sizes = Vec::new();
-    for given in attachments {
-        let size = fs::metadata(&given.path)
-            .map_err(|e| CloudError::io("cannot read a file to attach", &e))?
-            .len();
-        sizes.push(size);
-        total += size;
-    }
-    if total > limit {
-        // The largest attachment is named: leaving it out helps most.
-        let largest = attachments
-            .iter()
-            .zip(&sizes)
-            .max_by_key(|(_, size)| **size)
-            .map_or_else(|| "the report".to_owned(), |(given, _)| display_name(given));
-        return Err(too_large(&largest, limit));
-    }
+    check_attachments(attachments, policy, false)?;
     let mut report = report;
     // Visibilities the policy forbids are never sent.
     report.text_visibility = policy.allowed(report.text_visibility);
@@ -772,6 +803,7 @@ pub fn queue(
         report,
         attachments: entries,
         report_id: None,
+        issue_id: None,
     };
     if let Err(error) = store(&dir, &entry) {
         let _ = fs::remove_dir_all(&dir);
@@ -846,17 +878,22 @@ fn display_name(given: &GivenAttachment) -> String {
     }
 }
 
-/// The report's request to the service.
-fn request(entry: &Entry) -> Value {
-    let report = &entry.report;
-    let attachments: Vec<Value> = entry
+/// The attachments as a request to the service lists them.
+fn attachments_json(entry: &Entry) -> Vec<Value> {
+    entry
         .attachments
         .iter()
         .map(|a| {
             json!({"name": a.name, "section": a.section.attachment_kind(), "size": a.size,
                    "sha256": a.sha256, "media_type": a.media_type, "visibility": a.visibility})
         })
-        .collect();
+        .collect()
+}
+
+/// The report's request to the service.
+fn request(entry: &Entry) -> Value {
+    let report = &entry.report;
+    let attachments = attachments_json(entry);
     let mut body = json!({
         "kind": report.kind,
         "title": report.title,
@@ -955,7 +992,10 @@ fn send_entry(
     let report_id = match &entry.report_id {
         Some(id) => id.clone(),
         None => {
-            let created = api.create_report(&request(entry))?;
+            let created = match &entry.issue_id {
+                Some(issue) => api.add_issue_files(issue, &add::request(entry))?,
+                None => api.create_report(&request(entry))?,
+            };
             // The service's attachments in the order sent, else by name.
             for (index, attachment) in entry.attachments.iter_mut().enumerate() {
                 let theirs = created
@@ -1153,6 +1193,21 @@ pub fn retry(api: &Api, outbox: &Path, control: Option<&Control>) -> Result<Retr
     }
 }
 
+/// A command's `attachments`.
+fn attachments_of(command: &Value) -> Result<Vec<GivenAttachment>> {
+    serde_json::from_value(command.get("attachments").cloned().unwrap_or(json!([])))
+        .map_err(|e| CloudError::invalid(format!("not an attachment: {e}")))
+}
+
+/// A command's `policy`, the service's defaults without one.
+fn policy_of(command: &Value) -> Policy {
+    command
+        .get("policy")
+        .cloned()
+        .and_then(|p| serde_json::from_value(p).ok())
+        .unwrap_or_default()
+}
+
 /// The JSON commands of feedback (`feedback_*`, reference/documents.md "MitCad Cloud:
 /// feedback").
 pub(crate) fn command(name: &str, command: &Value, control: Option<&Control>) -> Result<Value> {
@@ -1194,20 +1249,57 @@ pub(crate) fn command(name: &str, command: &Value, control: Option<&Control>) ->
             let outbox = outbox()?;
             let report: NewReport = serde_json::from_value(command["report"].clone())
                 .map_err(|e| CloudError::invalid(format!("not a report: {e}")))?;
-            let attachments: Vec<GivenAttachment> =
-                serde_json::from_value(command.get("attachments").cloned().unwrap_or(json!([])))
-                    .map_err(|e| CloudError::invalid(format!("not an attachment: {e}")))?;
-            let policy: Policy = command
-                .get("policy")
-                .cloned()
-                .and_then(|p| serde_json::from_value(p).ok())
-                .unwrap_or_default();
-            let (dir, claim) = queue(&outbox, &service, report, &attachments, &policy)?;
+            let mut attachments = attachments_of(command)?;
+            let policy = policy_of(command);
+            // An imported assembly's files (mitcad#7096): packed now, unless
+            // the rest alone is over the limit, which queue() then says.
+            let mut packed = Value::Null;
+            let mut zip = None;
+            if let Some(files) = command.get("imported_files").filter(|f| !f.is_null()) {
+                let files: pack::ImportedFiles = serde_json::from_value(files.clone())
+                    .map_err(|e| CloudError::invalid(format!("not the imported files: {e}")))?;
+                let limit = policy.most_bytes();
+                let others: u64 = bytes_of(&attachments)?.iter().sum();
+                if let Some(room) = limit.checked_sub(others) {
+                    let made = pack::pack(&files, room, limit, pack::home().as_deref(), control)?;
+                    packed = json!({"files": made.files, "left_out": made.left_out,
+                                    "size": made.size});
+                    attachments.push(GivenAttachment {
+                        path: files.zip.clone(),
+                        name: files.name,
+                        section: Section::Design,
+                        visibility: Visibility::Private,
+                        owned: true,
+                    });
+                    zip = Some(files.zip);
+                }
+            }
+            let queued = queue(&outbox, &service, report, &attachments, &policy);
+            if let Some(zip) = zip {
+                // Moved into the outbox, or copied there, or not needed.
+                let _ = fs::remove_file(zip);
+            }
+            let (dir, claim) = queued?;
             let mut claim = Some(claim);
             let report = session::with_api(&service, |api| {
                 send(api, &dir, &mut claim, WhenCancelled::Removed, control)
             })?;
-            Ok(json!({"report": report, "waiting": waiting(&outbox).len()}))
+            Ok(json!({"report": report, "waiting": waiting(&outbox).len(), "packed": packed}))
+        }
+        "feedback_add_files" => {
+            let service = service()?;
+            let folder = text("folder").map(PathBuf::from)?;
+            let issue = text("issue_id")?;
+            let words = command.get("text").and_then(Value::as_str).unwrap_or("");
+            let attachments = attachments_of(command)?;
+            let policy = policy_of(command);
+            let (dir, claim) =
+                add::prepare(&folder, &service, &issue, words, &attachments, &policy)?;
+            let mut claim = Some(claim);
+            let report = session::with_api(&service, |api| {
+                send(api, &dir, &mut claim, WhenCancelled::Waits, control)
+            })?;
+            Ok(json!({"report": report}))
         }
         "feedback_retry" => {
             let service = service()?;
@@ -1348,17 +1440,18 @@ mod unit {
 
     #[test]
     fn the_default_limit_is_the_services_own() {
-        // MitCad Cloud's `feedback.max_report_bytes` defaults to 200 MiB;
-        // a policy without the field, or one never read (without an
-        // account), takes the same (mitcad#5149).
-        assert_eq!(MAX_REPORT_BYTES, 209_715_200);
+        // MitCad Cloud's `feedback.max_report_bytes` defaults to 512 MiB
+        // (mitcad-cloud#194); a policy without the field, or one never read
+        // (without an account), takes the same (mitcad#5149).
+        assert_eq!(MAX_REPORT_BYTES, 536_870_912);
         let empty: Policy = serde_json::from_value(json!({})).unwrap();
-        assert_eq!(empty.max_report_bytes, 209_715_200);
+        assert_eq!(empty.max_report_bytes, 536_870_912);
+        assert!(!empty.issue_files, "an older service takes no added files");
         let zero = Policy {
             max_report_bytes: 0,
             ..Policy::default()
         };
-        assert_eq!(zero.effective().max_report_bytes, 209_715_200);
+        assert_eq!(zero.effective().max_report_bytes, 536_870_912);
     }
 
     #[test]

@@ -543,3 +543,46 @@ fn a_refused_file_leaves_the_airfoil_as_it_was() {
         }
     }
 }
+
+/// The section between two profiles, which no designation names, kept as a
+/// stored one (mitcad#7196): the same curves, and fitted together with the
+/// profiles it is between it changes nothing of theirs.
+#[test]
+fn a_section_between_two_profiles_is_stored_as_it_is() {
+    let ends = [naca("2415"), naca("6409")];
+    let fitted = UnitSection::matched(&[(&ends[0], DEFINED), (&ends[1], DEFINED)]).unwrap();
+    let blend = fitted[0].between(&fitted[1], 0.4).unwrap();
+    let stored = FileSection::from_curves(Some("Blend".to_owned()), &blend).unwrap();
+    assert_eq!(stored.name(), Some("Blend"));
+    let text = serde_json::to_string(&stored).unwrap();
+    let read: FileSection = serde_json::from_str(&text).unwrap();
+    assert_eq!(read, stored);
+
+    let middle = AirfoilProfile::File(read);
+    let again =
+        UnitSection::matched(&[(&ends[0], DEFINED), (&middle, DEFINED), (&ends[1], DEFINED)])
+            .unwrap();
+    assert_eq!([&again[0], &again[2]], [&fitted[0], &fitted[1]]);
+    assert_eq!(again[1].upper.knots, blend.upper.knots);
+    for (made, wanted) in [
+        (&again[1].upper, &blend.upper),
+        (&again[1].lower, &blend.lower),
+    ] {
+        for (a, b) in made.control.iter().zip(&wanted.control) {
+            assert!(dist(*a, *b) < 1e-13, "{a:?} {b:?}");
+        }
+    }
+
+    // A file's own section is stored without stations, as it always was.
+    let own = serde_json::to_value(read_file("2412")).unwrap();
+    assert!(own.get("stations").is_none(), "{own}");
+    // Stations that do not go with the curves are refused.
+    let mut damaged = serde_json::to_value(&stored).unwrap();
+    damaged["stations"].as_array_mut().unwrap().remove(3);
+    let damaged: FileSection = serde_json::from_value(damaged).unwrap();
+    assert!(damaged.check().unwrap_err().contains("damaged"));
+}
+
+fn read_file(code: &str) -> FileSection {
+    read(&selig(code, DEFINED, 41, 6))
+}

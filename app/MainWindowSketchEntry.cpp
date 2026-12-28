@@ -24,6 +24,7 @@
 #include "framework/Json.hpp"
 #include "framework/ModelWorker.hpp"
 #include "framework/TestSync.hpp"
+#include "mcp/LogNames.hpp"
 #include "sketch/PreparedSketch.hpp"
 
 namespace mitcad {
@@ -91,7 +92,8 @@ bool MainWindow::prepareSketch(const QString& uid, sketch::PreparedSketch& prepa
   } catch (const std::exception& error) {
     // Not read: entered as a sketch the model cannot answer for always was.
     prepared = sketch::PreparedSketch();
-    qInfo().noquote() << QStringLiteral("Sketch %1 not read before its edit: %2").arg(uid, modelText(error));
+    qInfo().noquote() << QStringLiteral("Sketch %1 not read before its edit: %2")
+                             .arg(uid, logname::text(modelText(error)));
     return !jobBatchCancelled();
   }
 }

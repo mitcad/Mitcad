@@ -471,19 +471,15 @@ fn a_crossing_is_refused_where_no_point_is_measured_to() {
 }
 
 #[test]
-fn two_straight_edges_still_make_an_angle_and_the_extension_is_drawn_as_before() {
-    let (mut doc, names, rounded, _) = plate();
+fn two_straight_edges_still_make_an_angle_beside_an_extension() {
+    let (mut doc, _, _, _) = plate();
     // The right edge and the chamfer, picked by clicks in the Auto.
     let clicks = json!([on_top(&doc, [100.0, 25.0]), on_top(&doc, [4.0, 4.0])]);
     let angle = dimension(&mut doc, "dimension", None, clicks);
     assert_eq!(angle["type"], "angle", "{angle}");
+    assert!(near(value(&angle), std::f64::consts::FRAC_PI_4), "{angle}");
     // The edges' picks are the edges, not a crossing.
     for pick in angle["picks"].as_array().unwrap() {
         assert!(pick.get("drawn").is_none(), "{angle}");
     }
-    // The extension draws its two lines to 2 mm past the corner (100, 60)
-    // on the sheet at 1:1, as before.
-    let extension = annotation(&doc, &rounded);
-    assert_eq!(extension["broken"], false, "{extension}");
-    assert_eq!(extension["picks"][0]["edge"], names[RIGHT].as_str());
 }

@@ -10,7 +10,8 @@
 # mitcad-cli makes (tools/ui-scripts/web-extend-ends.json): Web on an L of
 # two lines short of the walls shows Extend Ends checked and End Offset;
 # OK makes walls that reach the walls, mitred at the corner, one body of
-# the analytic volume; Undo takes them away.
+# the analytic volume; Undo takes them away; Web on a circle (mitcad#2364)
+# makes a ring joined to the plate.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-web-extend-ends-test.sh

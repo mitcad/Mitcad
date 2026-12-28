@@ -1896,7 +1896,7 @@ pub(crate) fn trimmed_corners<K: Kernel>(
             })
             .ok_or(
                 "the corner has no straight edge through the sheet's thickness: a corner of a \
-                 lofted flange or a contour roll is rounded or bevelled where its sides meet \
+                 lofted flange or a contour roll is rounded or beveled where its sides meet \
                  square to the sheet",
             )?;
         let edge: EdgeName = name

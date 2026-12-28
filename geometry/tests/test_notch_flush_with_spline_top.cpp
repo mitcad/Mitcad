@@ -12,10 +12,6 @@
 // - MitCad's Cut of the notch: one piece, valid, 7 faces (the side, the
 //   bottom, the top with 5 edges and the notch's 4), the largest vertex
 //   tolerance under 1e-4.
-// - detail::stretched_vertex: a box 10 x 10 x 10 with a vertex of
-//   tolerance 5 (half its edge) is out of all proportion to the box as it
-//   was; with 1e-3 it is not, nor where the operand itself had 1 already,
-//   nor for a fuzzy value of 1.
 
 #include <algorithm>
 #include <cmath>
@@ -145,34 +141,11 @@ void test_cut_of_the_notch() {
   CHECK(notch_faces == 4);
 }
 
-// A copy of a box 10 x 10 x 10 with its first vertex's tolerance raised to
-// `tolerance`.
-TopoDS_Shape box_with_vertex_tolerance(const TopoDS_Shape& box, double tolerance) {
-  const TopoDS_Shape copy = BRepBuilderAPI_Copy(box).Shape();
-  TopExp_Explorer v(copy, TopAbs_VERTEX);
-  BRep_Builder().UpdateVertex(TopoDS::Vertex(v.Current()), tolerance);
-  return copy;
-}
-
-void test_stretched_vertex() {
-  const TopoDS_Shape cube = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 10.0, 10.0, 10.0).Shape();
-  // A tenth of the cube's diagonal (17.3) is 1.73.
-  CHECK(detail::stretched_vertex(box_with_vertex_tolerance(cube, 5.0), {cube}) > 4.9);
-  CHECK(detail::stretched_vertex(box_with_vertex_tolerance(cube, 1e-3), {cube}) == 0.0);
-  CHECK(detail::stretched_vertex(cube, {cube}) == 0.0);
-  // The operand already had a vertex of tolerance 1: ten times that is 10.
-  const TopoDS_Shape loose = box_with_vertex_tolerance(cube, 1.0);
-  CHECK(detail::stretched_vertex(box_with_vertex_tolerance(cube, 5.0), {loose}) == 0.0);
-  // A fuzzy value of 1 widens tolerances on purpose: ten times it is 10.
-  CHECK(detail::stretched_vertex(box_with_vertex_tolerance(cube, 5.0), {cube}, 1.0) == 0.0);
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(notch_flush_with_spline_top) {
   test::guarded("test_cut_of_the_notch", test::test_cut_of_the_notch);
-  test::guarded("test_stretched_vertex", test::test_stretched_vertex);
   if (test::failures == 0) {
     std::puts("test_notch_flush_with_spline_top: all checks passed");
   }

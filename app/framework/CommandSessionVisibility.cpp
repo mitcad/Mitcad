@@ -21,6 +21,8 @@
 #include <QSet>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
+
 namespace mitcad {
 namespace {
 
@@ -55,7 +57,7 @@ bool CommandSession::runActivation(const QJsonArray& commands, const QString& la
 // A parameter table's change (mitcad#564) goes the same way: outside the
 // range, run again where the range is taken back.
 bool CommandSession::runOutsideRange(const QJsonArray& commands, const QString& label, bool parameter,
-                                     QString* refusal) {
+                                     QString* refusal, const QString& busy) {
   if (m_done || commands.isEmpty()) {
     if (refusal != nullptr) {
       *refusal = tr("%1 has ended.").arg(m_def.name);
@@ -70,8 +72,9 @@ bool CommandSession::runOutsideRange(const QJsonArray& commands, const QString& 
     }
   };
   // A computation of the model in the way: said in words, nothing changed.
-  const auto refuseBusy = [this, parameter, refusal] {
-    const QString why = parameter ? tr("%1 is computing: change the parameter when it is done.").arg(m_def.name)
+  const auto refuseBusy = [this, parameter, refusal, busy] {
+    const QString why = !busy.isEmpty() ? busy
+                        : parameter ? tr("%1 is computing: change the parameter when it is done.").arg(m_def.name)
                                   : tr("%1 is computing: change the visibility when it is done.").arg(m_def.name);
     m_host.showHint(why);
     qDebug().noquote() << QStringLiteral("%1 during %2 refused: it is computing")
@@ -286,7 +289,7 @@ void CommandSession::designChangedBeside(const QString& why) {
   m_cache.clear();
   m_cacheOrder.clear();
   m_shownKey.clear();
-  qDebug().noquote() << QStringLiteral("%1 checks its picks again after %2").arg(m_def.name, why);
+  qDebug().noquote() << QStringLiteral("%1 checks its picks again after %2").arg(m_def.name, logname::text(why));
   refreshInputs();
   updateHighlights();
   if (const InputDef* input = activeInput()) {
@@ -436,7 +439,7 @@ void CommandSession::setActivationNotice(const QString& text) {
   }
   QString logged = text;
   logged.replace(QLatin1Char('\n'), QStringLiteral(" "));
-  qDebug().noquote() << QStringLiteral("Panel %1 notice: %2").arg(m_def.name, logged);
+  qDebug().noquote() << QStringLiteral("Panel %1 notice: %2").arg(m_def.name, logname::text(logged));
   showPanelMessage(text, NoticeLevel::Information);
 }
 
@@ -455,7 +458,7 @@ void CommandSession::showRefusal(const QString& message) {
   }
   QString logged = message;
   logged.replace(QLatin1Char('\n'), QStringLiteral(" "));
-  qDebug().noquote() << QStringLiteral("Panel %1 refused: %2").arg(m_def.name, logged);
+  qDebug().noquote() << QStringLiteral("Panel %1 refused: %2").arg(m_def.name, logname::text(logged));
   showPanelMessage(message, NoticeLevel::Error);
 }
 

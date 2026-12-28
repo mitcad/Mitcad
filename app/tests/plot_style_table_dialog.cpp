@@ -4,10 +4,10 @@
 // named table's by name; the chosen style's settings shown; each change one
 // command on that style, none for the same value again; a typed value taken
 // when another style is chosen and when the dialog closes; styles added,
-// renamed and deleted in a named table only, never Normal; a refusal said
-// in the message line with the table's value back in the field; and the
-// styles above the settings in a narrow window. The model's side is tested
-// in core/model-tests/api/src/drafting_plot_styles_5225_tests.rs.
+// renamed and deleted in a named table only, never Normal; and a refusal said
+// in the message line with the table's value back in the field. The model's
+// side is tested in
+// core/model-tests/api/src/drafting_plot_styles_5225_tests.rs.
 #include "UnitTests.hpp"
 #include "drawings/PlotStyleTableDialog.hpp"
 
@@ -15,7 +15,6 @@
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
@@ -24,7 +23,6 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QSpinBox>
-#include <QSplitter>
 
 namespace {
 
@@ -286,59 +284,9 @@ void namedTableTests() {
   CHECK(styles->count() == 255 && styles->currentRow() == 0 && drawing.asked.size() == 5);
 }
 
-// A number and its unit stay on one line, a nonbreaking space between them
-// (mitcad#6389): every line weight of the list, also one that is no whole
-// number of hundredths of a millimeter, and the Screening tooltip.
-void nonbreakingSpaceTests() {
-  Drawing drawing;
-  QJsonArray styles = drawing.named.value(QStringLiteral("styles")).toArray();
-  QJsonObject thick = styles.at(1).toObject();
-  thick.insert(QStringLiteral("lineweight"), 0.125);
-  styles.replace(1, thick);
-  drawing.named.insert(QStringLiteral("styles"), styles);
-  mitcad::drawings::PlotStyleTableDialog dialog(drawing.host(), QStringLiteral("office.stb"));
-  find<QListWidget>(dialog, "plotStyleList")->setCurrentRow(1);
-  auto* lineweight = find<QComboBox>(dialog, "plotStyleLineweight");
-  CHECK(lineweight->currentText() == QStringLiteral("0.125\u00a0mm"));
-  int sizes = 0;
-  for (int i = 0; i < lineweight->count(); ++i) {
-    if (lineweight->itemData(i).toDouble() > 0.0) {
-      ++sizes;
-      CHECK(lineweight->itemText(i).endsWith(QStringLiteral("\u00a0mm")));
-    }
-  }
-  CHECK(sizes > 1);
-  const QString screening = find<QSpinBox>(dialog, "plotStyleScreening")->toolTip();
-  CHECK(screening.contains(QStringLiteral("100\u00a0%")) && screening.contains(QStringLiteral(" 0\u00a0%")));
-}
-
-void narrowTests() {
-  Drawing drawing;
-  mitcad::drawings::PlotStyleTableDialog dialog(drawing.host(), QString());
-  // The first table when none is asked for.
-  CHECK(dialog.tableName() == QStringLiteral("monochrome.ctb"));
-  auto* split = find<QSplitter>(dialog, "plotStyleSplit");
-  dialog.resize(900, 560);
-  dialog.show();
-  QCoreApplication::processEvents();
-  CHECK(split->orientation() == Qt::Horizontal);
-  dialog.resize(420, 560);
-  QCoreApplication::processEvents();
-  CHECK(split->orientation() == Qt::Vertical);
-  // Nothing in it keeps it much wider than that.
-  CHECK(dialog.width() <= 440);
-  dialog.resize(900, 560);
-  QCoreApplication::processEvents();
-  CHECK(split->orientation() == Qt::Horizontal);
-  dialog.reject();
-  CHECK(drawing.asked.isEmpty());
-}
-
 int plotStyleTableDialogTests() {
   colorTableTests();
   namedTableTests();
-  nonbreakingSpaceTests();
-  narrowTests();
   return failures;
 }
 

@@ -1,0 +1,9 @@
+{
+  "comment": "Worked out by hand (mitcad#7345): 100 x 50 sheets 2 thick, bend radius 2 inside, the rule's gap 1 (the parameter `slit`); the design names no corner. Tray: a 90 degree wall 20 high on the edge x = 100, then a path flange of one line 20 up on the edge y = 0, whose corner the file closes. The panel is 96 x 46, the bends 3 pi x 96 and 3 pi x 46 up to where their tangent lines cross, the walls 16 high from their bends, 2 thick, each cut square to its face, its inside edge 1/2 off the plane x + y = 100 that halves the corner: the front wall x 0..98 - 1 / sqrt 2, the side one y 2 + 1 / sqrt 2..50. Left open, the walls are 96 and 46 long. Duct: the path goes on into a second bend, a corner MitCad does not close as the file does; the step's note says so (solidcraft-test.cmake), and its volume is not checked. Lid (mitcad#7348): two hems 10 long on edges that meet, the space under their legs 3: inside radius 1.5, outer 3.5, legs of 6.5. Each bend is as long as its edge, 5 pi x 150; each leg, 2 thick, ends 1/2 off the line that halves the corner, so the legs hold 13 x 150 less 4 x (6.5^2 / 2 + 6.5 / sqrt 2).",
+  "volume_tolerance": 1e-06,
+  "body_count": 3,
+  "bodies": [{"name": "Tray", "volume_mm3": 14797.063636, "bbox": {"min": [0, 0, 0], "max": [100, 50, 20]}}, {"name": "Duct"}, {"name": "Lid", "volume_mm3": 14203.309714, "bbox": {"min": [400, -3.5, -5], "max": [503.5, 50, 2]}}],
+  "valid": true,
+  "parametric": 11,
+  "timeline": [{"name": "Tray outline"}, {"name": "Tray base"}, {"name": "Tray side"}, {"name": "Front line"}, {"name": "Tray front"}, {"name": "Duct outline"}, {"name": "Duct base"}, {"name": "Duct side"}, {"name": "Rim lines"}, {"name": "Duct rim"}, {"name": "Lid outline"}, {"name": "Lid base"}, {"name": "Lid hems"}]
+}

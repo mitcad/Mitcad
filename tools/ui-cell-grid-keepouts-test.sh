@@ -57,5 +57,7 @@ keepouts() {
 }
 
 keepouts "Floating" --chrome=floating
-keepouts "Docked" --chrome=docked
+if ui_layout_part docked; then
+  keepouts "Docked" --chrome=docked
+fi
 ui_finish 'UI Cell Grid keep-out profiles'

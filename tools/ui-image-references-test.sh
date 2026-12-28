@@ -27,8 +27,9 @@
 #     build with MITCAD_HEIF, or the distribution's libheif with its HEVC
 #     plugin): Image2 decoded upright (32 x 64 pixels) and drawn
 #     32 x 64 mm; saved, the file deleted, opened again with no HEIF
-#     decoder at all (MITCAD_TEST_HEIF_DECODER=none): drawn from the
-#     design's copy, a PNG file. A libheif without the plugin: the message.
+#     decoder at all (MITCAD_TEST_HEIF_DECODER=none, or no libheif as
+#     below): drawn from the design's copy, a PNG file. A libheif without
+#     the plugin: the message.
 #   - With no libheif (MITCAD_TEST_HEIF_LIBRARY, a path that is not there)
 #     the panel gives the one message, naming libheif and its HEVC plugin,
 #     and nothing is inserted.
@@ -230,6 +231,10 @@ insert_heif() {
   ui_fail "photo.heic was neither decoded nor refused with the message"
 }
 
+# A library path that is not there, and whether the running app has it.
+NO_LIBHEIF=$WORK/no-libheif/libheif.so.1
+NO_LIBHEIF_STARTED=0
+
 if [ "$HEIF_BUILT" = 1 ] || [ "$HEIF_SYSTEM" = 1 ]; then
   echo "--- A HEIF file: decoded upright, embedded as PNG, read back with no decoder and without the file"
   insert_heif
@@ -242,14 +247,20 @@ if [ "$HEIF_BUILT" = 1 ] || [ "$HEIF_SYSTEM" = 1 ]; then
     ui_stop_app
     rm "$WORK/photo.heic"
     # The design's copy is a PNG file: no HEIF decoder needed to open it.
-    export MITCAD_TEST_HEIF_DECODER=none
+    # A build without MITCAD_HEIF starts with no libheif, for the last part.
+    if [ "$HEIF_BUILT" = 1 ]; then
+      export MITCAD_TEST_HEIF_DECODER=none
+    else
+      export MITCAD_TEST_HEIF_LIBRARY=$NO_LIBHEIF
+      NO_LIBHEIF_STARTED=1
+    fi
     ui_start_app --open "$WORK/plate.mitcad"
+    unset MITCAD_TEST_HEIF_DECODER MITCAD_TEST_HEIF_LIBRARY
     ui_expect_log "Image reference Image2 decoded: 32 x 64 pixels" "decoded from the design's copy, with no decoder"
     # The new run's log from its start.
     UI_MARK=0
     expect_drawn "Image1 .* 70% through, Image2 32.0 x 64.0 mm 50% behind" "drawn as it was saved"
     expect_no_heif "opened with no HEIF decoder"
-    unset MITCAD_TEST_HEIF_DECODER
     heif_test_photo "$WORK/photo.heic" || ui_fail "the HEIF file is not 467 bytes"
   else
     echo "--- the distribution's libheif has no HEVC plugin: the message shown, nothing inserted"
@@ -260,18 +271,21 @@ fi
 
 # With no libheif (a library path that is not there, the run-time load's
 # MITCAD_TEST_HEIF_LIBRARY): one message, naming what to install, and
-# nothing inserted. A build with MITCAD_HEIF decodes with its own.
+# nothing inserted. A build with MITCAD_HEIF decodes with its own. A start of
+# its own only where the HEIF file was not inserted above.
 if [ "$HEIF_BUILT" = 0 ]; then
   echo "--- A HEIF file with no libheif: the message only"
-  ui_stop_app
-  export MITCAD_TEST_HEIF_LIBRARY="$WORK/no-libheif/libheif.so.1"
-  ui_start_app --open "$WORK/plate.mitcad"
+  if [ "$NO_LIBHEIF_STARTED" = 0 ]; then
+    ui_stop_app
+    export MITCAD_TEST_HEIF_LIBRARY=$NO_LIBHEIF
+    ui_start_app --open "$WORK/plate.mitcad"
+    unset MITCAD_TEST_HEIF_LIBRARY
+  fi
   insert_heif
   [ "$HEIF_INSERTED" = 0 ] || ui_fail "a HEIF file was inserted with no libheif"
   [ "$(grep -cF "Panel Image Reference error: $HEIF_MESSAGE" "$UI_LOG")" -ge 1 ] &&
     echo "ok   the message names libheif with its HEVC plugin"
   grep -q "Inserted image reference from photo.heic" "$UI_LOG" && ui_fail "inserted with no decoder"
-  unset MITCAD_TEST_HEIF_LIBRARY
 fi
 
 ui_finish "UI image references test"

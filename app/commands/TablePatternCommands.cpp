@@ -301,7 +301,7 @@ CommandDef tablePatternCommand(const CommandContext& context) {
       // Join (mitcad#5483): as the other patterns'.
       patternOperationInput(QObject::tr("Join the copies to their original body where they touch")),
       textInput(QStringLiteral("suppressed"), QObject::tr("Suppressed"), QString())
-          .withTooltip(QObject::tr("Rows left out, by number (2, 5): click the dots in the view"))
+          .withTooltip(QObject::tr("Rows left out, by number, like 2, 5: click the dots in the view"))
           .withPlaceholder(QObject::tr("None (click a dot)"))
           .withToggles([tables](const CommandState& state, const CommandContext& model, const QJsonObject& preview) {
             return rowDots(tables, state, model, preview);

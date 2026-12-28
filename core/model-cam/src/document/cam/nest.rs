@@ -156,6 +156,7 @@ impl<K: Kernel> CamNestCommands<K> for Document<K> {
                         ids.add(op.id, new);
                         op.id = new;
                         op.generated = None;
+                        op.threads_told = op.kind.selects_by_thread();
                     }
                     for op in &mut setup.operations {
                         ids.follow(op, |_| false);

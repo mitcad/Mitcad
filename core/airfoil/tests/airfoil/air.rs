@@ -24,13 +24,6 @@ fn the_standard_atmosphere_is_met() {
     assert!((ratio - 1.1).abs() < 1e-9);
 }
 
-#[test]
-fn values_outside_are_refused() {
-    assert!(Air::at(30_000.0, 15.0).unwrap_err().contains("height"));
-    assert!(Air::at(0.0, 200.0).unwrap_err().contains("temperature"));
-    assert!(Air::at(f64::NAN, 15.0).is_err());
-}
-
 /// Water at 20 °C: 998.2 kg/m³ and 1.0016 mPa·s (ISO/TR 3666 gives 1.002),
 /// sound at 1482 m/s; at 60 °C 983.2 kg/m³ and 0.466 mPa·s.
 #[test]

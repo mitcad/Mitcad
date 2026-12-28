@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: MIT
 //! Auto Fix (mitcad#1223) with the mock kernel: a region found as another
 //! and as the sum of two, a renamed face, a face the fix renames followed
-//! in a later feature, and an ambiguous reference that is left with its
-//! error. After Auto Fix the definitions name what was found, the bodies
-//! are the same (volume, faces), no warning is left, and one undo restores
-//! them.
+//! in a later feature, a face whole again and an edge on a renumbered piece
+//! (mitcad#7261), and an ambiguous reference that is left with its error.
+//! After Auto Fix the definitions name what was found, the bodies are the
+//! same (volume, faces), no warning is left, and one undo restores them.
 
 use serde_json::{Value, json};
 
+use mitcad_model::datum::{CurveGeometry, SurfaceGeometry};
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::testing::MockKernel;
+use mitcad_model::topo::EdgeName;
 use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
 
@@ -54,6 +56,10 @@ fn timeline_entry(doc: &Document<MockKernel>, uid: &str) -> Value {
 }
 
 /// The bodies at the marker: uid, volume and the number of faces.
+///
+/// The tests compare these for equality on purpose, the volumes too: a fix
+/// that writes the name the computation already found makes the same bodies
+/// by the same computation, not near ones.
 fn bodies(doc: &Document<MockKernel>) -> Vec<(String, f64, usize)> {
     doc.bodies()
         .iter()
@@ -107,8 +113,13 @@ fn auto_fix(doc: &mut Document<MockKernel>, features: &[&str]) -> Value {
 /// Sketch1 (F1) with a 60 x 40 rectangle (c1..c4) extruded by Extrude1
 /// (F2).
 fn block() -> Document<MockKernel> {
-    let mut doc = Document::new(MockKernel::default());
-    doc.kernel().measures.set(true);
+    let kernel = MockKernel::default();
+    kernel.measures.set(true);
+    block_with(kernel)
+}
+
+fn block_with(kernel: MockKernel) -> Document<MockKernel> {
+    let mut doc = Document::new(kernel);
     command(&mut doc, json!({"cmd": "sketch.create"}));
     command(
         &mut doc,
@@ -282,6 +293,79 @@ fn a_renamed_face_takes_its_new_name() {
     assert_eq!(bodies(&doc), before);
 }
 
+/// A shell on an end face by the number MitCad gave it before the ends had
+/// names of their own (`turned_ends.rs`). A rounded corner changes the
+/// profile's region; the extrusion's faces keep the key it holds, so the
+/// shell says nothing. Once the extrusion holds the region's new key, by an
+/// edit or by Auto Fix, the shell keeps that end with a warning, and Auto
+/// Fix writes the end's own name (mitcad#7259).
+#[test]
+fn a_former_end_name_takes_the_ends_name_after_a_sketch_edit() {
+    let extrusion = |region: &str| {
+        json!({"type": "extrude", "profiles": [profile(region)],
+               "extent": {"type": "distance", "distance": 10}, "operation": "new_body"})
+    };
+    let mut doc = block();
+    let stored = format!("F2:start({RECT})#0");
+    let was_start = |doc: &Document<MockKernel>, region: &str| {
+        for (role, number) in [("end", 0), ("start", 1)] {
+            doc.kernel().face_aliases.lock().unwrap().insert(
+                format!("F2:{role}({region})"),
+                vec![format!("F2:was_start({region})#{number}")],
+            );
+        }
+    };
+    was_start(&doc, RECT);
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "shell", "body": "F2.b0",
+               "faces": [stored], "inside": 2}}),
+    );
+    assert_eq!(status(&doc, 3), FeatureStatus::Ok);
+    assert_eq!(warnings(&doc, 3), Vec::<String>::new());
+
+    round_corner(&mut doc, "c1", "c2");
+    let said = warnings(&doc, 2);
+    assert_eq!(said.len(), 1, "{said:?}");
+    let new = found_keys(&said[0]).remove(0);
+    assert_ne!(new, RECT);
+    was_start(&doc, &new);
+    let end = format!("F2:end({new})");
+    assert_eq!(warnings(&doc, 3), Vec::<String>::new());
+
+    // The profile picked again.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": "F2", "def": extrusion(&new)}),
+    );
+    assert!(warnings(&doc, 2).is_empty());
+    assert_eq!(
+        warnings(&doc, 3),
+        [format!(
+            "face {stored} found as {end} after a change in Sketch1"
+        )]
+    );
+    let before = bodies(&doc);
+    auto_fix(&mut doc, &["F3"]);
+    assert_eq!(def(&doc, "F3")["faces"], json!([end]));
+    assert_eq!(status(&doc, 3), FeatureStatus::Ok);
+    assert!(warnings(&doc, 3).is_empty());
+    assert_eq!(bodies(&doc), before);
+
+    // Auto Fix of the extrusion instead writes both.
+    command(&mut doc, json!({"cmd": "undo"}));
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(warnings(&doc, 2), said);
+    let report = auto_fix(&mut doc, &["F2"]);
+    assert_eq!(report["followed"], json!(["F3"]), "{report}");
+    assert_eq!(def(&doc, "F2")["profiles"], json!([profile(&new)]));
+    assert_eq!(def(&doc, "F3")["faces"], json!([end]));
+    for uid in [2, 3] {
+        assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+        assert!(warnings(&doc, uid).is_empty(), "F{uid}");
+    }
+}
+
 /// A face with its own wall thickness (mitcad#2443) renamed by a rounded
 /// corner: the shell finds it again with a warning, Auto Fix writes the new
 /// name into `face_thicknesses`, and the shelled body is the same.
@@ -443,6 +527,171 @@ fn an_ambiguous_reference_is_left_with_its_error() {
     assert_eq!(status(&doc, 3), FeatureStatus::Failed(tie.clone()));
     assert_eq!(def(&doc, "F3"), shell);
     assert_eq!(doc.undo_depth(), depth + 1);
+}
+
+/// The extrusions from the next one on name the faces of the block so: a
+/// face's name and its names in its place (`MockKernel::renamed_faces`).
+fn name_faces(kernel: &MockKernel, names: &[(&str, &[&str])]) {
+    *kernel.renamed_faces.borrow_mut() = names
+        .iter()
+        .map(|(face, now)| {
+            let now = now.iter().map(|n| (*n).to_owned()).collect();
+            ((*face).to_owned(), now)
+        })
+        .collect();
+}
+
+/// The block 61 wide: Extrude1 and what follows are computed again, the
+/// sketch's curves and so the faces' keys as they were.
+fn widen(doc: &mut Document<MockKernel>) {
+    let parameters = query(doc, json!({"query": "parameters"}));
+    let width = parameters
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| {
+            p["expression"]
+                .as_str()
+                .is_some_and(|e| e.starts_with("60"))
+        })
+        .unwrap_or_else(|| panic!("no width: {parameters}"));
+    command(
+        doc,
+        json!({"cmd": "set_parameter", "name": width["name"], "value": 61}),
+    );
+    assert_eq!(status(doc, 2), FeatureStatus::Ok);
+}
+
+/// The messages of the notices of a feature, as the timeline shows them.
+fn notices(doc: &Document<MockKernel>, uid: &str) -> Vec<String> {
+    timeline_entry(doc, uid)["notices"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no notices: {}", timeline_entry(doc, uid)))
+        .iter()
+        .map(|n| n["message"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// mitcad#7261: a plane on a piece of the block's front face, whose pieces an
+/// earlier change joined, lies on the whole face. Its warning gives that
+/// reason and names no sketch, and Auto Fix writes the whole face.
+#[test]
+fn a_plane_on_a_face_whole_again_is_fixed_and_blames_no_sketch() {
+    let pieces = [format!("{FRONT}#0"), format!("{FRONT}#1")];
+    let kernel = MockKernel::default();
+    for name in [FRONT, &pieces[0], &pieces[1]] {
+        kernel.surfaces.borrow_mut().insert(
+            name.to_owned(),
+            SurfaceGeometry::Plane {
+                origin: [0.0, 0.0, 0.0],
+                normal: [0.0, -1.0, 0.0],
+            },
+        );
+    }
+    name_faces(&kernel, &[(FRONT, &[&pieces[0], &pieces[1]])]);
+    let mut doc = block_with(kernel);
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "construction_plane",
+               "definition": {"type": "offset", "plane": {"body": "F2.b0", "face": pieces[0]},
+                              "distance": 5}}}),
+    );
+    assert_eq!(status(&doc, 3), FeatureStatus::Ok);
+    assert!(warnings(&doc, 3).is_empty(), "{:?}", warnings(&doc, 3));
+
+    name_faces(doc.kernel(), &[]);
+    widen(&mut doc);
+    assert_eq!(status(&doc, 3), FeatureStatus::Ok);
+    assert_eq!(
+        warnings(&doc, 3),
+        [format!(
+            "face {} found as {FRONT} after an earlier change joined its pieces",
+            pieces[0]
+        )]
+    );
+    assert_eq!(
+        notices(&doc, "F3"),
+        [
+            "a face found again after an earlier change joined its pieces. MitCad used the face \
+             it found in its place; Auto Fix in the feature's context menu writes that face into \
+             the feature and clears this warning"
+        ]
+    );
+    let report = auto_fix(&mut doc, &["F3"]);
+    assert_eq!(report["fixed"], 1, "{report}");
+    assert_eq!(
+        def(&doc, "F3")["definition"]["plane"]["face"],
+        json!(FRONT),
+        "{report}"
+    );
+    assert_eq!(status(&doc, 3), FeatureStatus::Ok);
+    assert!(warnings(&doc, 3).is_empty(), "{:?}", warnings(&doc, 3));
+}
+
+/// mitcad#7261: a fillet on the edge between the block's top and a piece of
+/// its front face, whose pieces an earlier change numbered the other way
+/// round (the other piece stands for the bottom, which meets the top
+/// nowhere), rounds the edge of the piece that meets the top. Its warning
+/// gives that reason and names no sketch, the design keeps where the edge
+/// was, and Auto Fix writes the edge found.
+#[test]
+fn a_fillet_on_a_renumbered_piece_is_fixed_and_blames_no_sketch() {
+    let (top, bottom) = (format!("F2:end({RECT})"), format!("F2:start({RECT})"));
+    let (first, second) = (format!("{FRONT}#0"), format!("{FRONT}#1"));
+    let edge =
+        |piece: &str| EdgeName::new(top.parse().unwrap(), piece.parse().unwrap()).to_string();
+    let kernel = MockKernel::default();
+    kernel.edge_curves.borrow_mut().insert(
+        edge(&first),
+        CurveGeometry::Line {
+            start: [0.0, 0.0, 10.0],
+            end: [60.0, 0.0, 10.0],
+        },
+    );
+    name_faces(&kernel, &[(FRONT, &[&first]), (&bottom, &[&second])]);
+    let mut doc = block_with(kernel);
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0",
+               "edges": [edge(&first)], "radius": 1}}),
+    );
+    assert_eq!(status(&doc, 3), FeatureStatus::Ok);
+    assert!(warnings(&doc, 3).is_empty(), "{:?}", warnings(&doc, 3));
+
+    name_faces(doc.kernel(), &[(FRONT, &[&second]), (&bottom, &[&first])]);
+    widen(&mut doc);
+    assert_eq!(status(&doc, 3), FeatureStatus::Ok);
+    assert_eq!(
+        warnings(&doc, 3),
+        [format!(
+            "edge {} found as {} after an earlier change renumbered the pieces of its face",
+            edge(&first),
+            edge(&second)
+        )]
+    );
+    assert_eq!(
+        notices(&doc, "F3"),
+        [
+            "an edge found again after an earlier change renumbered the pieces of its face. \
+             MitCad used the edge it found in its place; Auto Fix in the feature's context menu \
+             writes that edge into the feature and clears this warning"
+        ]
+    );
+    let saved: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    assert!(
+        saved["edge_places"]["F3"][edge(&first)].is_array(),
+        "no place: {}",
+        saved["edge_places"]
+    );
+    let report = auto_fix(&mut doc, &["F3"]);
+    assert_eq!(report["fixed"], 1, "{report}");
+    let fixed = def(&doc, "F3").to_string();
+    assert!(
+        fixed.contains(&edge(&second)) && !fixed.contains(&edge(&first)),
+        "{fixed}"
+    );
+    assert_eq!(status(&doc, 3), FeatureStatus::Ok);
+    assert!(warnings(&doc, 3).is_empty(), "{:?}", warnings(&doc, 3));
 }
 
 /// Unknown features are refused, and Auto Fix of a design without

@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: MIT
+# Clicks and Enter take effect in the order they were made (mitcad#7012),
+# on panel-message-top.json (a 20 mm cube: Sketch1 F1, Extrude1 F2). Fillet
+# takes one top edge; its preview is there, and the job that refines the
+# preview's display meshes is held by the test's worker gate:
+#   1. Two more edges clicked during that job and Enter at once: OK waits
+#      for both picks and for their preview, and the fillet has three edges.
+#   2. One more edge clicked during it, and Enter as the job ends, before
+#      the click's pick is taken (key-after-job): the fillet has two edges.
+#      (OK went ahead with the one edge of the earlier preview.)
+#   3. An edge clicked during it, then Esc: the click is dropped with the
+#      command, and nothing is selected.
+# The three edges share no corner: the top edges of the opposite sides c1
+# and c3, and the bottom edge in sight of c1. Each part starts with another
+# of them: the model keeps the results it made, and a fillet an earlier part
+# previewed is drawn with its refined meshes, with no job to click during.
+# Run by tools/ui-pick-before-enter-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Two clicks and Enter while the meshes are refined.
+mark
+command solid.fillet
+wait-log '^Command Fillet started' 20
+wait-log '^Pick places:' 20
+wait-idle 30
+capture-pick-place top 'edge F2[.]b0/E[{](?=[^ ]*F2:end)(?=[^ ]*side[(]c3[[])'
+capture-pick-place front 'edge F2[.]b0/E[{](?=[^ ]*F2:end)(?=[^ ]*side[(]c1[[])'
+capture-pick-place bottom 'edge F2[.]b0/E[{](?=[^ ]*F2:start)(?=[^ ]*side[(]c1[[])'
+mark
+hold-model-display true
+click-pick 'edge F2[.]b0/E[{](?=[^ ]*F2:end)(?=[^ ]*side[(]c1[[])[^ ]* at '
+wait-log '^Fillet Edges: 1 edge ' 20
+wait-log '^Preview Fillet: ok' 30
+wait-log '^Preview Fillet: refining the display meshes' 30
+expect-model-busy true
+mark
+click-at-now ${top_x} ${top_y}
+click-at-now ${bottom_x} ${bottom_y}
+key-now Return
+wait-log '^Fillet: OK waits for the picks made before it$' 10
+expect-model-busy true
+expect-no-log-now '^Added fillet'
+mark
+hold-model-display false
+wait-log '^Fillet Edges: 2 edges ' 30
+wait-log '^Fillet Edges: 3 edges ' 30
+wait-log '^Preview Fillet: ok' 30
+wait-log '^Added fillet on 3 edge' 30
+wait-idle 30
+expect-no-log '^Added fillet on [12] edge|^Fillet: OK refused'
+mark
+command edit.undo
+expect-log '^Undo: Add Fillet'
+wait-idle 30
+
+# 2. A click while the meshes are refined, Enter as that job ends.
+mark
+command solid.fillet
+wait-log '^Command Fillet started' 20
+wait-log '^Pick places:' 20
+wait-idle 30
+mark
+hold-model-display true
+click-pick 'edge F2[.]b0/E[{](?=[^ ]*F2:end)(?=[^ ]*side[(]c3[[])[^ ]* at '
+wait-log '^Preview Fillet: ok' 30
+wait-log '^Preview Fillet: refining the display meshes' 30
+expect-model-busy true
+mark
+click-at-now ${front_x} ${front_y}
+wait-log '^Click while the model computes: taken once it is done$' 10
+key-after-job display Return
+mark
+hold-model-display false
+wait-log '^Test key as display ended: Return$' 20
+wait-log '^Fillet: OK waits for the picks made before it$' 10
+wait-log '^Fillet Edges: 2 edges ' 30
+wait-log '^Preview Fillet: ok' 30
+wait-log '^Added fillet on 2 edge' 30
+wait-idle 30
+expect-no-log '^Added fillet on 1 edge|^Fillet: OK refused'
+mark
+command edit.undo
+expect-log '^Undo: Add Fillet'
+wait-idle 30
+
+# 3. A click while the meshes are refined, then Esc.
+mark
+command solid.fillet
+wait-log '^Command Fillet started' 20
+wait-log '^Pick places:' 20
+wait-idle 30
+mark
+hold-model-display true
+click-pick 'edge F2[.]b0/E[{](?=[^ ]*F2:start)(?=[^ ]*side[(]c1[[])[^ ]* at '
+wait-log '^Preview Fillet: refining the display meshes' 30
+expect-model-busy true
+mark
+click-at-now ${top_x} ${top_y}
+wait-log '^Click while the model computes: taken once it is done$' 10
+key-now Escape
+wait-log '^Click while the model computed: dropped, ' 10
+hold-model-display false
+wait-log '^Command Fillet cancelled' 20
+wait-idle 30
+sleep 500
+expect-no-log '^Fillet Edges: 2 edges|^Selected: 1 edge|^Added fillet'
+expect-never 'The document was read while a job computes it|TestDriver: FAIL'

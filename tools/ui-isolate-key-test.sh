@@ -6,7 +6,7 @@
 # mitcad/Mitcad#613) through the real UI, on a design with a body of the
 # root (Body1, F2.b0) and a component placed once (Component1:1, O1, its
 # body F3.b0):
-#   - Docked: Isolate and Unisolate have no key; Keyboard Shortcuts binds
+#   - Isolate and Unisolate have no key; Keyboard Shortcuts binds
 #     F7 to Isolate and F8 to Unisolate.
 #   - Body1's row selected, F7 isolates Body1 (the view shows F2.b0 alone),
 #     F8 shows both again; Component1:1's row selected, F7 isolates the
@@ -89,14 +89,14 @@ select_both() {
 bind() {
   ui_step "find $1"                        xdotool type --delay 40 "$1"
   ui_step "to its row (Down)"              ui_key Down
-  ui_expect_new "Keyboard Shortcuts row: $1 | 3D View | (none)" "$1's row: no key of its own"
+  ui_expect_new "Keyboard Shortcuts row: $1 | 3D View, Drawing | (none)" "$1's row: no key of its own"
   ui_step "record its key (Enter)"         ui_key Return
-  ui_expect_new "Keyboard Shortcuts recording: $1 | 3D View" "recording the key"
+  ui_expect_new "Keyboard Shortcuts recording: $1 | 3D View, Drawing" "recording the key"
   ui_step "$2"                             ui_key "$2"
-  ui_expect_new "Keyboard Shortcuts key: $1 | 3D View = $2" "$2 for $1"
+  ui_expect_new "Keyboard Shortcuts key: $1 | 3D View, Drawing = $2" "$2 for $1"
 }
 
-echo "=== Docked"
+echo "=== The keys bound and used in the default layout"
 ui_start_display
 ui_start_app --open "$FILE"
 ui_step "fit (F6)"                         ui_key F6
@@ -109,6 +109,9 @@ ui_mark
 ui_step "Keyboard Shortcuts (F12)"          ui_key F12
 ui_expect_new "Keyboard Shortcuts opened" "the window opened"
 ui_focus_dialog '^Keyboard Shortcuts$'
+# It opens at 3D View (mitcad#7315); the keys are given in every context.
+ui_step "all contexts (Tab, Home)"         ui_key Tab Home shift+Tab
+ui_expect_new "Keyboard Shortcuts context filter: All Contexts" "all contexts shown"
 bind "Isolate" F7
 ui_step "back to the search"               ui_key shift+Tab shift+Tab ctrl+a
 bind "Unisolate" F8

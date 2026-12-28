@@ -50,6 +50,8 @@ mod drill_cycle_h2a_tests;
 #[path = "tap_h2b_tests.rs"]
 mod tap_h2b_tests;
 // Toolpath patterns (PT1).
+#[path = "pattern_directions_7227_tests.rs"]
+mod pattern_directions_7227_tests;
 #[path = "pattern_earlier_6477_tests.rs"]
 mod pattern_earlier_6477_tests;
 #[path = "pattern_parameters_6686_tests.rs"]
@@ -1556,7 +1558,7 @@ fn three_axis_operations_machine_the_bodies_surfaces() {
             json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
                 "kind": {"type": "raster_finish"}, "tool": 3,
                 "inputs": [{"kind": "point", "at": {"point": [20, 15, 10]}}]}}),
-            "A 3D operation takes bodies, and faces or sketch profiles as its boundary.",
+            "A 3D operation takes bodies, and faces, edges or sketch profiles as its boundary.",
         ),
         (
             json!({"cmd": "cam_operation_add", "setup": 1, "operation": {

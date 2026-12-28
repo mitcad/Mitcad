@@ -51,7 +51,18 @@ or Import in the application (the import process, as for parts).
 - Checks against the file: each placement against the transform the file
   displays the occurrence with, each part's bodies within the range box
   the file stores for it (parts saved again after the assembly only
-  reported).
+  reported). Where the file keeps no display transforms, the report says
+  that the placements could not be compared.
+- Components placed absurdly far from the rest (mitcad#7093; an assembly
+  from the field had ten 25 590 km away, where its file places them) stay
+  where they are, and Fit leaves them out of the view. The import says so in
+  one warning for the assembly, "10 components are placed very far from the
+  rest of the assembly, as the file places them. Fit leaves them out of the
+  view."; the components are the places of its notice, and their names,
+  occurrences and distances are in the report's `far_components` and the
+  log. Which ones they are is the rule Fit uses
+  (`mitcad_model::far_groups`, for a view of 4000 pixels), counted by
+  occurrence over the shown bodies (`mitcad_import::iam_far`).
 - Not yet: constraints and joints (the stored placements are taken as
   they are), design views and positional representations, the model state
   an occurrence uses (the part comes in in its active state).
@@ -73,7 +84,8 @@ The assemblies that take 20 to 70 s each in a bundle check have a test of
 their own, `iam.corpus_assembly.<id>`, by content id (every copy of the
 file in the corpus; the list is `iam_own_assemblies` in
 [tools/cli/CMakeLists.txt](../../../tools/cli/CMakeLists.txt)), and
-`iam.corpus` checks all the others (mitcad#6060); an assembly whose file
+`iam.corpus` checks all the others but two long ones, which take the same
+way as these (mitcad#6060); an assembly whose file
 changes gets another id and is back in `iam.corpus`.
 
 Results (dev build, 2026-10-09) on a private project tree of 166

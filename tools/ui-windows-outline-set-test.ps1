@@ -20,7 +20,6 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'outline-set.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/outline-set.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
-$env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/outline-set.mitcad-ui'
 Ui-StartApp 'outline-set' @('--ui=qt', '--no-mcp', '--open', $design)

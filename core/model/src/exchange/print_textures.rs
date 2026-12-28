@@ -25,7 +25,10 @@
 //!   stand out.
 //! - **What stays smooth:** faces not picked, those of a kind the setting
 //!   leaves out, faces that are neither planes nor cylinders, and faces
-//!   whose appearance has no height image.
+//!   whose appearance has no height image. Of a cylinder that a modelled
+//!   thread is cut into the crests, which may be one face with the plain
+//!   rest, are left out with the threads
+//!   (`mesh_tools/thread_crests.rs`, mitcad#6749).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -44,6 +47,9 @@ use crate::ids::{BodyUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::mesh_tools::relief::{
     MOST_TRIANGLES, ReliefError, ReliefFace, ReliefSurface, relief, round_axes, triangles_for,
+};
+use crate::mesh_tools::thread_crests::{
+    CutCrests, RoundFace, ThreadCrests, cut_crests, thread_crests,
 };
 use crate::mesh_tools::{self, check};
 use crate::transform::Transform;
@@ -111,6 +117,10 @@ pub struct PrintAppearanceReport {
     /// unless asked for.
     pub mesh: TriangleMesh,
     pub triangle_faces: Vec<u32>,
+    /// The faces with relief on which a modelled thread's crests stay
+    /// smooth: `triangle_faces` gives those of `crests[k]` the number `k`
+    /// past the faces (mitcad#6749).
+    pub crests: Vec<u32>,
     /// The detail that mesh is made with, coarser than the setting's where
     /// that would make more triangles than asked for.
     pub shown_detail: f64,
@@ -132,6 +142,35 @@ struct Round {
     turn: f64,
     start: f64,
     hollow: bool,
+}
+
+/// The cylinders of `faces` that no thread made or is on as far as their
+/// names say (`kinds`): those that may have a modelled thread's crests.
+fn round_faces(faces: &[MeshFace], kinds: &[BTreeSet<PrintSmooth>]) -> Vec<Option<RoundFace>> {
+    faces
+        .iter()
+        .enumerate()
+        .map(|(i, face)| match face.surface {
+            Some(ReliefSurface::Cylinder {
+                origin,
+                axis,
+                radius,
+                ..
+            }) if !is_thread(kinds, i) => Some(RoundFace {
+                origin,
+                axis,
+                radius,
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether face `i` is of the Threads kind.
+fn is_thread(kinds: &[BTreeSet<PrintSmooth>], i: usize) -> bool {
+    kinds
+        .get(i)
+        .is_some_and(|kinds| kinds.contains(&PrintSmooth::Threads))
 }
 
 /// A height image: its brightness, coarse enough for the detail, and the
@@ -556,13 +595,16 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Which faces have relief by `on`, and why the others have none; the
-    /// kinds of each face, those the geometry shows too.
+    /// kinds of each face, those the geometry shows too. `crests`: where the
+    /// faces are a modelled thread's crests.
+    #[allow(clippy::too_many_arguments)]
     fn relief_faces(
         &self,
         uid: BodyUid,
         on: &PrintAppearanceFaces,
         mesh: &TriangleMesh,
         faces: &[MeshFace],
+        crests: &ThreadCrests,
         shown: &[Option<&Appearance>],
         down: [f64; 3],
     ) -> (Vec<Option<NoRelief>>, Vec<BTreeSet<PrintSmooth>>) {
@@ -578,6 +620,9 @@ impl<K: Kernel> Document<K> {
             .collect();
         let mut kinds = on.kinds.clone();
         kinds.resize(faces.len(), BTreeSet::new());
+        for face in &crests.whole {
+            kinds[*face as usize].insert(PrintSmooth::Threads);
+        }
         let states = faces
             .iter()
             .enumerate()
@@ -605,6 +650,48 @@ impl<K: Kernel> Document<K> {
             })
             .collect();
         (states, kinds)
+    }
+
+    /// Where the faces of a body's mesh are the crests of modelled threads,
+    /// which have the name of the face the thread is cut into (mitcad#6749).
+    fn crests_on(
+        on: &PrintAppearanceFaces,
+        mesh: &TriangleMesh,
+        of: &[u32],
+        faces: &[MeshFace],
+    ) -> ThreadCrests {
+        let grooves: Vec<bool> = faces
+            .iter()
+            .enumerate()
+            .map(|(i, face)| face.surface.is_none() && is_thread(&on.kinds, i))
+            .collect();
+        thread_crests(mesh, of, &round_faces(faces, &on.kinds), &grooves)
+    }
+
+    /// The mesh with the crests on faces with relief (`states`) apart, which
+    /// then have none; None where there are no such crests or threads have
+    /// relief too.
+    fn crests_apart(
+        on: &PrintAppearanceFaces,
+        mesh: &TriangleMesh,
+        of: &[u32],
+        faces: &[MeshFace],
+        crests: &ThreadCrests,
+        states: &[Option<NoRelief>],
+    ) -> Option<CutCrests> {
+        if !on.setting.exclude.contains(&PrintSmooth::Threads) {
+            return None;
+        }
+        let parts: BTreeMap<u32, Vec<(f64, f64)>> = crests
+            .parts
+            .iter()
+            .filter(|(face, _)| states[**face as usize].is_none())
+            .map(|(face, threads)| (*face, threads.clone()))
+            .collect();
+        (!parts.is_empty()).then(|| {
+            let round = round_faces(faces, &on.kinds);
+            cut_crests(mesh, of, &round, &parts, faces.len() as u32)
+        })
     }
 
     /// The height functions of the faces with relief, and the faces whose
@@ -733,7 +820,8 @@ impl<K: Kernel> Document<K> {
         let faces = self.mesh_faces(body.shape, mesh, of, on.picked.len())?;
         let shown = self.shown_appearances(body.uid, faces.len(), None);
         let down = down.unwrap_or_else(|| self.down_in(body.uid));
-        let (states, _) = self.relief_faces(body.uid, &on, mesh, &faces, &shown, down);
+        let crests = Self::crests_on(&on, mesh, of, &faces);
+        let (states, _) = self.relief_faces(body.uid, &on, mesh, &faces, &crests, &shown, down);
         if states.contains(&Some(NoRelief::NoImage)) {
             warnings.push(format!(
                 "{}: an appearance without a height image prints smooth",
@@ -759,7 +847,11 @@ impl<K: Kernel> Document<K> {
         if heights.is_empty() {
             return Ok(None);
         }
-        let made = self.made_relief(
+        let apart = Self::crests_apart(&on, mesh, of, &faces, &crests, &states);
+        let (mesh, of) = apart
+            .as_ref()
+            .map_or((mesh, of), |cut| (&cut.mesh, &cut.faces[..]));
+        let mut made = self.made_relief(
             &body.name,
             mesh,
             of,
@@ -768,6 +860,13 @@ impl<K: Kernel> Document<K> {
             setting.depth,
         )?;
         self.printable_relief(&body.name, &made.0)?;
+        // The crests under their face's number again.
+        for face in &mut made.1 {
+            let part = (*face as usize).checked_sub(faces.len());
+            if let (Some(k), Some(cut)) = (part, &apart) {
+                *face = cut.of[k];
+            }
+        }
         Ok(Some(made))
     }
 
@@ -868,7 +967,8 @@ impl<K: Kernel> Document<K> {
         let faces = self.mesh_faces(body.shape, &mesh, &of, on.picked.len())?;
         let shown = self.shown_appearances(uid, faces.len(), look.map(|l| (l, &on.picked[..])));
         let down = self.down_in(uid);
-        let (states, kinds) = self.relief_faces(uid, &on, &mesh, &faces, &shown, down);
+        let crests = Self::crests_on(&on, &mesh, &of, &faces);
+        let (states, kinds) = self.relief_faces(uid, &on, &mesh, &faces, &crests, &shown, down);
         let mut counts: BTreeMap<PrintSmooth, usize> = BTreeMap::new();
         let mut without_image = BTreeSet::new();
         let mut amounts = BTreeMap::new();
@@ -878,6 +978,10 @@ impl<K: Kernel> Document<K> {
             }
             for kind in &kinds[i] {
                 *counts.entry(*kind).or_default() += 1;
+            }
+            // (Its plain rest is another matter.)
+            if crests.parts.contains_key(&(i as u32)) {
+                *counts.entry(PrintSmooth::Threads).or_default() += 1;
             }
             match shown[i] {
                 Some(look) => match look.texture.as_ref().and_then(|t| t.displacement.as_ref()) {
@@ -893,18 +997,24 @@ impl<K: Kernel> Document<K> {
                 }
             }
         }
-        let area: f64 = faces
+        let apart = Self::crests_apart(&on, &mesh, &of, &faces, &crests, &states);
+        let (cut_area, cut_triangles) = apart
+            .as_ref()
+            .map_or((0.0, 0), |cut| (cut.area, cut.triangles));
+        let area = faces
             .iter()
             .zip(&states)
             .filter(|(_, state)| state.is_none())
             .map(|(face, _)| face.area)
-            .sum();
+            .sum::<f64>()
+            - cut_area;
         let smooth: usize = faces
             .iter()
             .zip(&states)
             .filter(|(_, state)| state.is_some())
             .map(|(face, _)| face.triangles.len())
-            .sum();
+            .sum::<usize>()
+            + cut_triangles;
         let triangles = smooth + triangles_for(area, setting.detail).round() as usize;
         let mut report = PrintAppearanceReport {
             setting: on.setting.clone(),
@@ -926,8 +1036,12 @@ impl<K: Kernel> Document<K> {
             triangles,
             mesh: TriangleMesh::default(),
             triangle_faces: Vec::new(),
+            crests: Vec::new(),
             shown_detail: setting.detail,
         };
+        let (relief_mesh, relief_of) = apart
+            .as_ref()
+            .map_or((&mesh, &of[..]), |cut| (&cut.mesh, &cut.faces[..]));
         if check && setting.is_on() {
             let (heights, _) = self.relief_heights(
                 uid,
@@ -942,8 +1056,8 @@ impl<K: Kernel> Document<K> {
             if !heights.is_empty() {
                 let made = self.made_relief(
                     &body.name,
-                    &mesh,
-                    &of,
+                    relief_mesh,
+                    relief_of,
                     &heights,
                     setting.detail,
                     setting.depth,
@@ -972,18 +1086,19 @@ impl<K: Kernel> Document<K> {
                     report.flat_images.insert(look.id.clone());
                 }
             }
-            (report.mesh, report.triangle_faces) = if heights.is_empty() {
-                (mesh, of)
+            if heights.is_empty() {
+                (report.mesh, report.triangle_faces) = (mesh, of);
             } else {
-                self.made_relief(
+                (report.mesh, report.triangle_faces) = self.made_relief(
                     &body.name,
-                    &mesh,
-                    &of,
+                    relief_mesh,
+                    relief_of,
                     &heights,
                     report.shown_detail,
                     setting.depth,
-                )?
-            };
+                )?;
+                report.crests = apart.map(|cut| cut.of).unwrap_or_default();
+            }
         }
         Ok(report)
     }

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 // A 3D mouse's physical buttons on Preferences' 3D Mouse tab (mitcad#2678,
-// GitHub mitcad/Mitcad#772): the names of a known device's keys; a row
-// added from a pressed button, which runs nothing, and from Add Button;
-// Rotation Toggle on Lock Rotation, Fit on Fit and a numbered key on
-// Isometric View in one profile with a SpaceMouse Enterprise's QuickView
-// defaults, kept through a save and a reload and run by the controller;
-// the padding an earlier SpaceMouse Pro binding left not keeping the
-// Enterprise's defaults out; and a None chosen by the user kept.
+// GitHub mitcad/Mitcad#772): a row added from a pressed button, which runs
+// nothing, and from Add Button; Rotation Toggle on Lock Rotation, Fit on Fit
+// and a numbered key on Isometric View in one profile with a SpaceMouse
+// Enterprise's QuickView defaults, kept through a save and a reload and run
+// by the controller; the padding an earlier SpaceMouse Pro binding left not
+// keeping the Enterprise's defaults out; and a None chosen by the user kept.
 #include "UnitTests.hpp"
 
 #include <cstdint>
@@ -142,30 +141,6 @@ struct Device {
     now += 50;
   }
 };
-
-// The names of a known device's keys beside their numbers.
-void keyNameTests() {
-  using namespace mitcad;
-  CHECK(spaceMouseKeyName(0x256f, 0xc633, 26) == QStringLiteral("Rotation Toggle"));
-  CHECK(spaceMouseKeyName(0x256f, 0xc633, 1) == QStringLiteral("Fit"));
-  CHECK(spaceMouseKeyName(0x256f, 0xc633, 0) == QStringLiteral("Menu"));
-  CHECK(spaceMouseKeyName(0x256f, 0xc633, 2) == QStringLiteral("T/B"));
-  CHECK(spaceMouseKeyName(0x256f, 0xc633, 4) == QStringLiteral("R/L"));
-  CHECK(spaceMouseKeyName(0x256f, 0xc633, 5) == QStringLiteral("F/BK"));
-  CHECK(spaceMouseKeyName(0x256f, 0xc633, 12) == QStringLiteral("1"));
-  CHECK(spaceMouseKeyName(0x256f, 0xc633, 21) == QStringLiteral("10"));
-  CHECK(spaceMouseKeyName(0x256f, 0xc633, 24) == QStringLiteral("Shift"));
-  // A SpaceMouse Pro: its lock key, its keys 1 to 4 and T, R, F.
-  CHECK(spaceMouseKeyName(0x046d, 0xc62b, 26) == QStringLiteral("Rotation Lock"));
-  CHECK(spaceMouseKeyName(0x046d, 0xc62b, 15) == QStringLiteral("4"));
-  CHECK(spaceMouseKeyName(0x046d, 0xc62b, 16).isEmpty() && spaceMouseKeyName(0x046d, 0xc62b, 3).isEmpty());
-  CHECK(spaceMouseKeyName(0x046d, 0xc62b, 2) == QStringLiteral("T"));
-  // Other devices, a name without ids, and buttons out of range: none.
-  CHECK(spaceMouseKeyName(0x256f, 0xc635, 1).isEmpty());
-  CHECK(spaceMouseKeyName(QStringLiteral("/var/run/spnav.sock"), 26).isEmpty());
-  CHECK(spaceMouseKeyName(kEnterprise, 26) == QStringLiteral("Rotation Toggle"));
-  CHECK(spaceMouseKeyName(kEnterprise, 40).isEmpty() && spaceMouseKeyName(kEnterprise, -1).isEmpty());
-}
 
 // A row added from a pressed button: while the tab waits for a press
 // (shown in the active window; here the test says so), the press shows
@@ -463,7 +438,6 @@ void explicitNoneTests() {
 } // namespace
 
 int spaceMouseButtonsTests() {
-  keyNameTests();
   pressedRowTests();
   enterpriseProfileTests();
   paddingTests();

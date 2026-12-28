@@ -23,6 +23,8 @@
 // other cost of the rounding, so the load of the machine cancels out of the
 // ratio: 1.3 with the patch, 8.9 without it in the OCCT lab (case
 // 5253-wavy-plate-corners-crease-pivot-check, the shortest of two runs).
+// One run of each under a ratio of 2 is enough; three are made before it is
+// found over the limit of 3.
 // The bodies are checked too: valid, the plate's 6 faces and the 4 blends,
 // each blend of the area of a quarter of the ball's circle swept along its
 // edge. The pivot's own cases (the check answering yes) are 1620's test,
@@ -64,6 +66,9 @@ constexpr double kRadius = 0.5;
 // The acute plate's rounding takes at most this many times as long as the
 // obtuse plate's.
 constexpr double kRatio = 3.0;
+// A round under this proves it, and no other is run (one between the two may
+// be a burst of load on one plate).
+constexpr double kPlainRatio = 2.0;
 
 // A cubic B-spline whose poles lie on z = z0 + sign 0.5 sin(2 pi x / 4),
 // 0.5 apart for x from 0 to kLength (clamped).
@@ -162,8 +167,8 @@ void check_rounded(const TopoDS_Shape& plate, const TopoDS_Shape& result, const 
 }
 
 // The bound: the acute plate's rounding takes at most kRatio times the
-// obtuse plate's (the shortest of three interleaved runs of each), and both
-// bodies are right.
+// obtuse plate's (the shortest of up to three interleaved runs of each, one
+// where it is within kPlainRatio), and both bodies are right.
 void test_crease_pivot_check_projects_locally() {
   const TopoDS_Shape acute = wavy_plate(true);
   const TopoDS_Shape obtuse = wavy_plate(false);
@@ -178,6 +183,9 @@ void test_crease_pivot_check_projects_locally() {
     if (round == 0) {
       check_rounded(acute, acute_rounded, "the plate with acute end creases");
       check_rounded(obtuse, obtuse_rounded, "the plate with obtuse end creases");
+    }
+    if (acute_seconds < kPlainRatio * obtuse_seconds) {
+      break;
     }
   }
   const double ratio = acute_seconds / obtuse_seconds;

@@ -276,6 +276,8 @@ ui_start_display
 ui_origin_in_millimeters
 
 boxes "Floating" --chrome=floating
-boxes "Docked" --chrome=docked
+if ui_layout_part docked; then
+  boxes "Docked" --chrome=docked
+fi
 
 ui_finish "UI value box at a dragged handle"

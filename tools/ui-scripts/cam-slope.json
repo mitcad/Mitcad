@@ -1,0 +1,87 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {
+    "comment": "Slope Finishing's panel (tools/ui-cam-slope-test.sh) on the geometry kernel: a block 60 x 40 with its top rising from Z 10 to Z 16 along X (F2), a pocket 30 x 20 cut down to Z 4 through that top (F3), so that two of the four edges round the pocket rise; a mill with a 6 mm ball and a 6 mm flat end mill, and Setup 1 with a saved 3D Roughing."
+  },
+  {"cmd": "sketch.create", "plane": "xz"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [60, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [60, 0], "end": [60, -16]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [60, -16], "end": [0, -10]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, -10], "end": [0, 0]},
+  {
+    "cmd": "add_feature",
+    "def": {
+      "type": "extrude",
+      "profiles": [{"sketch": "F1", "region": "r{c1,c4,c7,c10}"}],
+      "extent": {"type": "distance", "distance": 40},
+      "operation": "new_body"
+    }
+  },
+  {
+    "cmd": "add_feature",
+    "def": {
+      "type": "box",
+      "plane": {"type": "fixed", "origin": [0, 0, 4], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+      "corner": [15, 10],
+      "length": 30,
+      "width": 20,
+      "height": 20,
+      "operation": "cut",
+      "participants": ["F2.b0"]
+    }
+  },
+  {"expect": {"bodies": 1}},
+  {
+    "cmd": "cam_machine_put",
+    "machine": {
+      "id": "mill",
+      "machine": {
+        "name": "Mill",
+        "controller": "linuxcnc",
+        "travel": {"min": [-600, -300, -400], "max": [600, 300, 0]},
+        "spindle": {"min_rpm": 100, "max_rpm": 8000, "spin_up_seconds": 2, "nose_diameter": 60, "nose_length": 80},
+        "max_feed": 5000,
+        "rapid_feed": 12000,
+        "tool_changer": {"kind": "manual"}
+      },
+      "tools": {
+        "tools": [
+          {
+            "number": 1,
+            "name": "6 mm ball",
+            "shape": {"kind": "ball"},
+            "diameter": 6,
+            "flute_length": 40,
+            "length": 60,
+            "cutting": {"spindle_rpm": 8000, "feed": 1500, "plunge_feed": 500}
+          },
+          {
+            "number": 2,
+            "name": "6 mm flat",
+            "shape": {"kind": "flat"},
+            "diameter": 6,
+            "flute_length": 40,
+            "length": 60,
+            "cutting": {"spindle_rpm": 8000, "feed": 1500, "plunge_feed": 500}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "cmd": "cam_setup_add",
+    "setup": {"machine": "mill", "stock": {"kind": "around_bodies", "side": 1, "top": 1, "bottom": 0}}
+  },
+  {
+    "cmd": "cam_operation_add",
+    "setup": 1,
+    "operation": {
+      "name": "Saved roughing",
+      "kind": {"type": "roughing_3d"},
+      "tool": 2,
+      "stock_to_leave": 0.3,
+      "axial_stock_to_leave": 0.3,
+      "depths": {"step_down": 1}
+    }
+  }
+]

@@ -755,9 +755,10 @@ pub struct SketchOutput {
     /// The regions of the sketch's own curves alone, for a sketch whose
     /// supporting face's edges bound its profiles (mitcad#1182).
     pub own: Arc<OwnRegions>,
-    /// The definition with its offsets made again (mitcad#1234) or its
-    /// airfoils drawn anew (mitcad#6184) at this evaluation, with the stored
-    /// one it was made from; None when none was. Queries show it, and edits
+    /// The definition with its offsets made again (mitcad#1234), its
+    /// airfoils drawn anew (mitcad#6184) or its equation curves placed again
+    /// (mitcad#6210) at this evaluation, with the stored one it was made
+    /// from; None when none was. Queries show it, and edits
     /// and what links, copies or cuts out the sketch start from it, while the
     /// stored definition is the one it was made from.
     pub retrimmed: Option<Arc<RetrimmedDef>>,
@@ -770,9 +771,10 @@ pub struct SketchOutput {
 
 /// A sketch's definition with its offsets made again at an evaluation
 /// (a parameter set outside the sketch, a linked projection that followed
-/// its source, so that other curves vanish at their distances), or its
+/// its source, so that other curves vanish at their distances), its
 /// airfoils drawn anew from their values (other numbers of control points,
-/// mitcad#6184), and the stored definition it was made from (mitcad#1234).
+/// mitcad#6184) or its equation curves placed again by their formulas
+/// (mitcad#6210), and the stored definition it was made from (mitcad#1234).
 #[derive(Debug, PartialEq)]
 pub struct RetrimmedDef {
     pub from: SketchDef,
@@ -871,6 +873,39 @@ impl PartialEq for OwnRegions {
 }
 
 impl SketchOutput {
+    /// `def`, the stored definition of this evaluation, as it evaluated,
+    /// when that differs: linked projections where their sources are
+    /// ([`crate::project::with_moved`]), offsets made again, airfoils and
+    /// equation curves as their values draw them.
+    pub fn followed(&self, def: &SketchDef) -> Option<SketchDef> {
+        // Its offsets made again for what vanishes at their distances now
+        // (mitcad#1234), its airfoils drawn anew (mitcad#6184) or its
+        // equation curves placed again (mitcad#6210), when the evaluation
+        // was of this definition.
+        if let Some(retrimmed) = self.retrimmed.as_ref().filter(|r| r.from == *def) {
+            return Some(retrimmed.def.clone());
+        }
+        let moved = crate::project::with_moved(def, &self.moved);
+        if self.offset_point_aliases.is_empty() || def.offsets.is_empty() {
+            return moved;
+        }
+        let mut current = moved.unwrap_or_else(|| def.clone());
+        for offset in &mut current.offsets {
+            offset.point_aliases = self.offset_point_aliases.clone();
+        }
+        Some(current)
+    }
+
+    /// `def` as this evaluation drew it: [`SketchOutput::followed`], with
+    /// every point and size where the solve put it. The stored ones are
+    /// the last edit's: a dimension's parameter changed outside the sketch
+    /// since then leaves them behind (mitcad#6905).
+    pub fn drawn(&self, def: &SketchDef) -> SketchDef {
+        let mut drawn = self.followed(def).unwrap_or_else(|| def.clone());
+        self.solved.store(&mut drawn.entities);
+        drawn
+    }
+
     pub fn region(&self, key: &RegionKey) -> Option<&ProfileRegion> {
         self.regions.iter().find(|r| &r.key == key)
     }
@@ -1046,6 +1081,12 @@ impl SketchOutput {
     /// has no contours (an empty text).
     pub fn text_ink(&self, text: EntityUid) -> Vec<&Region> {
         text_ink_in(&self.texts, &self.region_info, text)
+    }
+
+    /// The regions of text `text` as it lays out now (mitcad#7368): its ink
+    /// ([`SketchOutput::text_ink`]) and the openings in its letters.
+    pub fn text_parts(&self, text: EntityUid) -> TextParts<'_> {
+        text_parts_in(&self.texts, &self.region_info, text)
     }
 
     /// The region that holds the region `key` named before the overlapping
@@ -2991,10 +3032,67 @@ pub fn text_ink_in<'a>(
     regions: &'a [Region],
     text: EntityUid,
 ) -> Vec<&'a Region> {
-    use crate::geometry::polygon_contains;
-    // Each contour as a closed polygon of its pieces' samples, with its
-    // bounds.
-    let contours: Vec<(Vec<P2>, [f64; 4])> = texts
+    text_parts_in(texts, regions, text).ink
+}
+
+/// The regions of a sketch that make up one of its texts
+/// ([`SketchOutput::text_parts`]), each list in region order.
+#[derive(Debug, Clone, Default)]
+pub struct TextParts<'a> {
+    /// The letters' strokes ([`SketchOutput::text_ink`]).
+    pub ink: Vec<&'a Region>,
+    /// The openings in the letters (the inside of an O, the two of a B):
+    /// inside the text's contours, but not ink, and bounded outside by a
+    /// curve of the text. A shape drawn inside an opening is a region of
+    /// its own curves and none of them.
+    pub openings: Vec<&'a Region>,
+}
+
+/// [`SketchOutput::text_parts`] of the text `text` of `texts` in `regions`.
+fn text_parts_in<'a>(
+    texts: &[TextOutline],
+    regions: &'a [Region],
+    text: EntityUid,
+) -> TextParts<'a> {
+    let contours = text_contours(texts, text);
+    let mut parts = TextParts::default();
+    if contours.is_empty() {
+        return parts;
+    }
+    for region in regions {
+        let Some(p) = crate::regions::deep_point(&region.outline, &region.holes, region.centroid)
+        else {
+            continue;
+        };
+        let around = contours
+            .iter()
+            .filter(|(points, b)| {
+                p[0] >= b[0]
+                    && p[1] >= b[1]
+                    && p[0] <= b[2]
+                    && p[1] <= b[3]
+                    && crate::geometry::polygon_contains(points, p)
+            })
+            .count();
+        if around % 2 == 1 {
+            parts.ink.push(region);
+        } else if around > 0
+            && region
+                .profile
+                .key
+                .segments()
+                .any(|s| s.curve.text() == Some(text))
+        {
+            parts.openings.push(region);
+        }
+    }
+    parts
+}
+
+/// Each glyph contour of the text `text` that bounds an area, as a closed
+/// polygon of its pieces' samples, with its bounds.
+fn text_contours(texts: &[TextOutline], text: EntityUid) -> Vec<(Vec<P2>, [f64; 4])> {
+    texts
         .iter()
         .filter(|t| t.id == text)
         .flat_map(|t| &t.contours)
@@ -3026,28 +3124,6 @@ pub fn text_ink_in<'a>(
                     },
                 );
                 (points, bounds)
-            })
-        })
-        .collect();
-    if contours.is_empty() {
-        return Vec::new();
-    }
-    regions
-        .iter()
-        .filter(|r| {
-            crate::regions::deep_point(&r.outline, &r.holes, r.centroid).is_some_and(|p| {
-                contours
-                    .iter()
-                    .filter(|(points, b)| {
-                        p[0] >= b[0]
-                            && p[1] >= b[1]
-                            && p[0] <= b[2]
-                            && p[1] <= b[3]
-                            && polygon_contains(points, p)
-                    })
-                    .count()
-                    % 2
-                    == 1
             })
         })
         .collect()

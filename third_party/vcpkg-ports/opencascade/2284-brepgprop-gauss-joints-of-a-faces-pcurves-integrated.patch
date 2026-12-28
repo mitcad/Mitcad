@@ -44,9 +44,9 @@ parameters. A joint whose two points and middle lie on the surface within
 the vertex's tolerance of it (not a period apart, not across the domain)
 and whose points differ along v by more than 1e-14 of the face's v range
 (at least 1e-14, below that the gap is the parameters' rounding) is
-integrated as the straight segment from the end to the start: Gauss
-points along the segment and, at each, in u from the face's lowest u over
-the surface's u knot spans, the parameters kept within the face's bounds
+integrated as the straight segment from the end to the start (AddStrip,
+below): Gauss points along each part of the segment and, at each, in u from
+the face's lowest u over the surface's u knot spans, the parameters kept within the face's bounds
 as the pcurves' points are. The three Compute methods that integrate over
 a domain (the adaptive one, and the non-adaptive volume and area ones) add
 those nodes' integrand to the face's sums after the domain's edges. A
@@ -67,8 +67,9 @@ from booleans of the analytic shapes, past the test's 5e-5. RibbonNodes
 integrates, for the volume (and its moments), the ribbon from each edge's
 curve on the face A(t) to its 3D curve C(t), R(t, s) = A(t) + s (C(t) -
 A(t)), oriented with the face (the face's orientation in the shape, the
-edge's in the face): at 8 Gauss points on each of the 3D curve's C2
-intervals (at least 4 pieces, at most 32) and 2 across. Faces and ribbons
+edge's in the face): at 8 Gauss points on each of as many parts as the 3D
+curve has C2 intervals (at least 4, at most 32), halved where they do not
+measure the ribbon (AddStrip), and 2 across. Faces and ribbons
 together close along the edges' 3D curves, the remaining holes at the
 vertices of the order of the tolerance squared. Two faces on one surface
 sharing their edge's pcurve have opposite ribbons that cancel. Only edges
@@ -82,22 +83,53 @@ shape whose edges all lie within 1e-7 mm costs one tolerance lookup per
 edge. The shape is left as it is: no curve is moved, no tolerance
 changed.
 
-The Gauss points along a joint: 16 on macOS, 4 elsewhere, as each platform's
-0.96.0 was released. No fixed number is exact where a rounding ends on a face
-it touches and its surface runs to its last row as a square root does (the
-groove of geometry.port.4776); mitcad#6854 replaces it by halving the joint.
+The points along a joint or a ribbon (mitcad#6854). A joint was integrated
+with 4 Gauss points, then with 16 (for macOS), whatever its surface. Where a
+rounding ends on a face it touches (a ball of 2 rolled on the rim of a
+groove's floor in a handle of radius 8 until it touches the handle's side),
+the ball's height over the rim runs to its end as a square root, and with it
+the surface: a fixed number of points measures a strip there wrong by 10 %
+(4), 3 % (16), 0.7 % (64). Made upwards, the groove has such a joint at one
+tip: the section curve's pcurve on the rounding ends 1.6e-6 short of the
+rim's along v, and the strip across the rounding is 0.041 mm2, the surface
+having some 30 of its knots within it. Made downwards the two pcurves end
+together, and no number of points changes its volume. The body holds
+5680.955452 mm3 (by sections of the rolled ball, without OCCT). With its
+rounding joined into one face it measured, made upwards, 5680.956137 with 4
+points and 5680.969951 with 16, and 5680.957036 with either made downwards.
+More points are therefore not the better number, only another error. Now
+AddStrip takes a joint in parts between the limits of the surface's smooth
+intervals along v (and where its parameters reach the face's bounds), a
+ribbon in the parts above, and halves each part until its integrated normal
+and its halves' agree within 1e-6 of the strip's area: 4 points on a part of
+a joint, 8 on one of a ribbon, more only where the surface asks for them. At
+most 128 halvings a part; one that has not settled then and has grown to
+more than twice its first area, as on an invalid shape's surface that runs
+to infinity, is left as first measured.
+
+The integration over the face itself, along the pcurves, stopped early at
+such a tip: an edge is halved into at most 32 parts for each span of its
+pcurve, 33 for a straight one, however many spans of the surface it runs
+over. The rim's straight pcurve runs over all of the rounding's, crowded at
+the tips; BRepGProp_Gauss gave its own error there as 0.6 % of the tip's
+piece, 3e-4 mm3. An edge may now be halved into 32 parts for each span of the
+surface along v too. An integral that settled within its parts is as before.
+With both, the body with its rounding in three faces is within 2e-6 mm3 of the
+exact volume made upwards and downwards, and moves by at most 7e-6 mm3 with the
+point it is integrated about, 100 mm away (0.027 before).
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2284.
 diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx
 --- a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx
 +++ b/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx
-@@ -16,6 +16,24 @@
+@@ -16,6 +16,26 @@
  #include <BRepGProp_Face.hxx>
  #include <BRepGProp_Domain.hxx>
  #include <BRepGProp_Gauss.hxx>
 +#include <BRepAdaptor_Curve.hxx>
 +#include <BRepAdaptor_Surface.hxx>
++#include <GeomAdaptor_Surface.hxx>
 +#include <BRep_Tool.hxx>
 +#include <Geom_Curve.hxx>
 +#include <GeomAbs_Shape.hxx>
@@ -112,12 +144,13 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
 +#include <TopoDS_Vertex.hxx>
 +#include <gp_Pnt2d.hxx>
 +
++#include <algorithm>
 +#include <utility>
 +#include <vector>
  
  // If the following is defined the error of algorithm is calculated by static moments
  #define IS_MIN_DIM
-@@ -153,6 +171,384 @@
+@@ -153,6 +173,515 @@
  
    return theA * theB;
  }
@@ -134,12 +167,107 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
 +// it is integrated about. Each such joint is integrated as the straight
 +// segment from one pcurve's end to the next one's start, so that every loop
 +// closes in the parameters; the shape is left as it is.
-+struct JointNode
++//
++// StripNode: a point of such a strip (or of a ribbon, RibbonNodes), its
++// vector normal (the cross product of its derivatives, oriented as the
++// face's integral takes it) and its weight.
++struct StripNode
 +{
-+  double U;
-+  double V;
++  gp_Pnt P;
++  gp_Vec N;
 +  double W;
 +};
++
++// What a part of a strip measures: its normal integrated, and its area.
++struct StripSum
++{
++  gp_Vec Normal;
++  double Area = 0.0;
++
++  void Add(const StripNode& theNode)
++  {
++    Normal += theNode.N * theNode.W;
++    Area += theNode.N.Magnitude() * std::abs(theNode.W);
++  }
++};
++
++// MitCad (mitcad#6854): the nodes of a strip over [theFrom, theTo], which
++// measures theWhole by thePart(from, to, nodes), Gauss points on one part of
++// it. The part is halved until its integrated normal and that of its halves
++// agree within theTolerance. Where a rounding ends on a face it touches, its
++// surface runs towards its last row as a square root does, and any fixed
++// number of points along the strip measures it wrong. theHalvings bounds the
++// work on one of the strip's parts.
++template <class Part>
++static void HalveUntilItAgrees(const Part&             thePart,
++                               const double            theFrom,
++                               const double            theTo,
++                               const StripSum&         theWhole,
++                               const double            theTolerance,
++                               int&                    theHalvings,
++                               std::vector<StripNode>& theNodes)
++{
++  const double           aMiddle = 0.5 * (theFrom + theTo);
++  std::vector<StripNode> aNodes1, aNodes2;
++  const StripSum         aSum1 = thePart(theFrom, aMiddle, aNodes1);
++  const StripSum         aSum2 = thePart(aMiddle, theTo, aNodes2);
++  const gp_Vec           aChange = aSum1.Normal + aSum2.Normal - theWhole.Normal;
++  if (theHalvings <= 0 || aChange.Magnitude() <= theTolerance)
++  {
++    theNodes.insert(theNodes.end(), aNodes1.begin(), aNodes1.end());
++    theNodes.insert(theNodes.end(), aNodes2.begin(), aNodes2.end());
++    return;
++  }
++  --theHalvings;
++  HalveUntilItAgrees(thePart, theFrom, aMiddle, aSum1, theTolerance, theHalvings, theNodes);
++  HalveUntilItAgrees(thePart, aMiddle, theTo, aSum2, theTolerance, theHalvings, theNodes);
++}
++
++// The nodes of a strip given in parts that start and end at theLimits: each
++// part to 1e-6 of the strip's area. A part that does not settle and grows as
++// it is halved has no area to settle at (an invalid shape's surface may run
++// to infinity there): it is left as its first points measure it.
++template <class Part>
++static void AddStrip(const Part&                thePart,
++                     const std::vector<double>& theLimits,
++                     std::vector<StripNode>&    theNodes)
++{
++  std::vector<StripNode> aNodes;
++  std::vector<StripSum>  aSums;
++  double                 anArea = 0.0;
++  for (std::size_t i = 1; i < theLimits.size(); ++i)
++  {
++    aNodes.clear();
++    aSums.push_back(thePart(theLimits[i - 1], theLimits[i], aNodes));
++    anArea += aSums.back().Area;
++  }
++  for (std::size_t i = 1; i < theLimits.size(); ++i)
++  {
++    int aHalvings = 128;
++    aNodes.clear();
++    HalveUntilItAgrees(thePart,
++                       theLimits[i - 1],
++                       theLimits[i],
++                       aSums[i - 1],
++                       1.e-6 * anArea,
++                       aHalvings,
++                       aNodes);
++    if (aHalvings <= 0)
++    {
++      StripSum aSum;
++      for (const StripNode& aNode : aNodes)
++      {
++        aSum.Add(aNode);
++      }
++      if (!(aSum.Area <= 2.0 * aSums[i - 1].Area)) // true for a NaN too
++      {
++        aNodes.clear();
++        thePart(theLimits[i - 1], theLimits[i], aNodes);
++      }
++    }
++    theNodes.insert(theNodes.end(), aNodes.begin(), aNodes.end());
++  }
++}
 +
 +// One use of an edge in a wire of the forward face: its pcurve's points at
 +// its start and at its end (in the edge's orientation in the face) and its
@@ -158,8 +286,8 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
 +  return theValue < theLow ? theLow : (theValue > theHigh ? theHigh : theValue);
 +}
 +
-+// The nodes (u, v, weight) whose integrand, weighted and summed, gives the
-+// integral across the joints of the face's loops. In each wire, each edge
++// The nodes whose integrand, weighted and summed, gives the integral across
++// the joints of the face's loops. In each wire, each edge
 +// use's end is joined to the start of another use there at the same vertex,
 +// not yet joined, nearest in the parameters. A joint from the end E to the
 +// start S whose points and middle lie on the surface within the vertex's
@@ -167,8 +295,10 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
 +// integral over t in [0, 1] of the integrand integrated in u from the
 +// lowest u to u(t) at v(t), times (S - E) along v, on the segment from E to
 +// S; a joint apart only along u adds nothing. The parameters are kept
-+// within the face's bounds as the pcurves' points are.
-+static void JointNodes(const BRepGProp_Face& theSurface, std::vector<JointNode>& theNodes)
++// within the face's bounds as the pcurves' points are. The segment is taken
++// in parts between the limits of the surface's smooth intervals along v and
++// the places where the parameters reach a bound (AddStrip).
++static void JointNodes(const BRepGProp_Face& theSurface, std::vector<StripNode>& theNodes)
 +{
 +  theNodes.clear();
 +  const TopoDS_Face& aFace = theSurface.GetFace();
@@ -285,14 +415,9 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
 +    return;
 +  }
 +
-+  // Gauss points along a joint and in u on each knot span from the lowest u.
-+  // No fixed number measures a joint at a pinched tip exactly: each platform
-+  // keeps the one its release was checked with (mitcad#6854).
-+#ifdef __APPLE__
-+  const int   aNbT = 16;
-+#else
++  // Gauss points along a part of a joint and in u on each knot span from the
++  // lowest u.
 +  const int   aNbT = 4;
-+#endif
 +  math_Vector aTP(1, aNbT);
 +  math_Vector aTW(1, aNbT);
 +  math::GaussPoints(aNbT, aTP);
@@ -305,34 +430,71 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
 +  NCollection_Array1<double> aUKnots(1, theSurface.SUIntSubs() + 1);
 +  theSurface.UKnots(aUKnots);
 +
++  const GeomAdaptor_Surface  aBounded(BRep_Tool::Surface(aFace), aU1, aU2, aV1, aV2);
++  NCollection_Array1<double> aVLimits(1, aBounded.NbVIntervals(GeomAbs_CN) + 1);
++  aBounded.VIntervals(aVLimits, GeomAbs_CN);
++
++  std::vector<double> aLimits;
 +  for (const std::pair<gp_Pnt2d, gp_Pnt2d>& aJoint : aJoints)
 +  {
-+    const gp_Pnt2d& anEndPoint   = aJoint.first;
-+    const gp_Pnt2d& aStartPoint  = aJoint.second;
-+    const double    aDV          = aStartPoint.Y() - anEndPoint.Y();
-+    for (int iT = 1; iT <= aNbT; ++iT)
-+    {
-+      const double aT  = 0.5 + 0.5 * aTP(iT);
-+      const double aWT = 0.5 * aTW(iT) * aDV;
-+      const double aUT = ClampTo(anEndPoint.X() + aT * (aStartPoint.X() - anEndPoint.X()), aU1, aU2);
-+      const double aVT = ClampTo(anEndPoint.Y() + aT * aDV, aV1, aV2);
-+      double       aA  = aU1;
-+      for (int k = aUKnots.Lower(); k <= aUKnots.Upper() + 1 && aA < aUT; ++k)
++    const gp_Pnt2d& anEndPoint  = aJoint.first;
++    const gp_Pnt2d& aStartPoint = aJoint.second;
++    const double    aDU         = aStartPoint.X() - anEndPoint.X();
++    const double    aDV         = aStartPoint.Y() - anEndPoint.Y();
++
++    aLimits.assign({0.0, 1.0});
++    auto addLimit = [&aLimits](const double theValue, const double theFrom, const double theChange) {
++      const double aT = theChange != 0.0 ? (theValue - theFrom) / theChange : 0.0;
++      if (aT > 0.0 && aT < 1.0)
 +      {
-+        const double aB = k <= aUKnots.Upper() ? std::min(aUKnots(k), aUT) : aUT;
-+        if (aB - aA < EPS_PARAM)
-+        {
-+          continue;
-+        }
-+        const double aMiddle = 0.5 * (aA + aB);
-+        const double aHalf   = 0.5 * (aB - aA);
-+        for (int iU = 1; iU <= aNbU; ++iU)
-+        {
-+          theNodes.push_back({aMiddle + aHalf * aUP(iU), aVT, aWT * aHalf * aUW(iU)});
-+        }
-+        aA = aB;
++        aLimits.push_back(aT);
 +      }
++    };
++    for (int k = aVLimits.Lower(); k <= aVLimits.Upper(); ++k)
++    {
++      addLimit(aVLimits(k), anEndPoint.Y(), aDV);
 +    }
++    addLimit(aV1, anEndPoint.Y(), aDV);
++    addLimit(aV2, anEndPoint.Y(), aDV);
++    addLimit(aU1, anEndPoint.X(), aDU);
++    addLimit(aU2, anEndPoint.X(), aDU);
++    std::sort(aLimits.begin(), aLimits.end());
++    aLimits.erase(std::unique(aLimits.begin(), aLimits.end()), aLimits.end());
++
++    auto aPart = [&](const double            theFrom,
++                     const double            theTo,
++                     std::vector<StripNode>& thePartNodes) {
++      StripSum aSum;
++      for (int iT = 1; iT <= aNbT; ++iT)
++      {
++        const double aT  = 0.5 * (theFrom + theTo) + 0.5 * (theTo - theFrom) * aTP(iT);
++        const double aWT = 0.5 * (theTo - theFrom) * aTW(iT) * aDV;
++        const double aUT = ClampTo(anEndPoint.X() + aT * aDU, aU1, aU2);
++        const double aVT = ClampTo(anEndPoint.Y() + aT * aDV, aV1, aV2);
++        double       aA  = aU1;
++        for (int k = aUKnots.Lower(); k <= aUKnots.Upper() + 1 && aA < aUT; ++k)
++        {
++          const double aB = k <= aUKnots.Upper() ? std::min(aUKnots(k), aUT) : aUT;
++          if (aB - aA < EPS_PARAM)
++          {
++            continue;
++          }
++          const double aMiddle = 0.5 * (aA + aB);
++          const double aHalf   = 0.5 * (aB - aA);
++          for (int iU = 1; iU <= aNbU; ++iU)
++          {
++            StripNode aNode;
++            theSurface.Normal(aMiddle + aHalf * aUP(iU), aVT, aNode.P, aNode.N);
++            aNode.W = aWT * aHalf * aUW(iU);
++            aSum.Add(aNode);
++            thePartNodes.push_back(aNode);
++          }
++          aA = aB;
++        }
++      }
++      return aSum;
++    };
++    AddStrip(aPart, aLimits, theNodes);
 +  }
 +}
 +
@@ -348,19 +510,9 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
 +// oriented with the face, closes it: the faces and their ribbons together
 +// bound the volume within the edges' 3D curves. Two faces on one surface
 +// sharing a pcurve of their edge have opposite ribbons that cancel. A
-+// ribbon adds to the volume (and its moments) only, not to the area.
-+//
-+// RibbonNode: a point of a ribbon, its vector normal (the cross product of
-+// its derivatives, oriented with the face, the face's orientation in the
-+// shape included) and its weight.
-+struct RibbonNode
-+{
-+  gp_Pnt P;
-+  gp_Vec N;
-+  double W;
-+};
-+
-+static void RibbonNodes(const BRepGProp_Face& theSurface, std::vector<RibbonNode>& theNodes)
++// ribbon adds to the volume (and its moments) only, not to the area. The
++// face's orientation in the shape is included in its nodes' normals.
++static void RibbonNodes(const BRepGProp_Face& theSurface, std::vector<StripNode>& theNodes)
 +{
 +  theNodes.clear();
 +  const TopoDS_Face& aFace = theSurface.GetFace();
@@ -408,7 +560,7 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
 +    return aFaceSign != 2.0;
 +  };
 +
-+  // Gauss points along an edge (on each of its pieces) and across a ribbon
++  // Gauss points along an edge (on each part of it) and across a ribbon
 +  // (exact there: the integrand is a polynomial of degree 2 in s).
 +  const int   aNbT = 8;
 +  math_Vector aTP(1, aNbT);
@@ -466,18 +618,25 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
 +        continue;
 +      }
 +      // The ribbon in the loop's direction: the edge's parameter runs against
-+      // the loop where the edge is reversed in the face. Its pieces: the 3D
-+      // curve's C2 intervals, at least 4 and at most 32 (the ribbon is
-+      // within the edge's tolerance; its integral needs no more).
++      // the loop where the edge is reversed in the face. Its parts: as many as
++      // the 3D curve has C2 intervals, at least 4 and at most 32, each halved
++      // where its points do not measure it (AddStrip).
 +      const double aSign   = aFaceSign * (anEdge.Orientation() == TopAbs_REVERSED ? -1.0 : 1.0);
 +      const int    aPieces = std::min(32, std::max(4, aSpace.NbIntervals(GeomAbs_C2)));
-+      const double aStep = (aLast - aFirst) / aPieces;
-+      for (int aPiece = 0; aPiece < aPieces; ++aPiece)
++      std::vector<double> aLimits;
++      for (int aPiece = 0; aPiece <= aPieces; ++aPiece)
 +      {
-+        const double aMiddle = aFirst + (aPiece + 0.5) * aStep;
++        aLimits.push_back(aPiece == aPieces ? aLast : aFirst + (aLast - aFirst) * aPiece / aPieces);
++      }
++      auto aPart = [&](const double            theFrom,
++                     const double            theTo,
++                     std::vector<StripNode>& thePartNodes) {
++        StripSum     aSum;
++        const double aMiddle = 0.5 * (theFrom + theTo);
++        const double aHalf   = 0.5 * (theTo - theFrom);
 +        for (int iT = 1; iT <= aNbT; ++iT)
 +        {
-+          const double aT = aMiddle + 0.5 * aStep * aTP(iT);
++          const double aT = aMiddle + aHalf * aTP(iT);
 +          gp_Pnt       aC, anA;
 +          gp_Vec       aDC, aDA;
 +          aSpace.D1(aT, aC, aDC);
@@ -490,19 +649,40 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
 +          const gp_Vec aDD = aDC - aDA;
 +          for (int iS = 0; iS < 2; ++iS)
 +          {
-+            const gp_Pnt aPoint = anA.Translated(aD * aS[iS]);
-+            const gp_Vec aNormal = aD.Crossed(aDA + aDD * aS[iS]);
-+            theNodes.push_back({aPoint, aNormal, aSign * 0.5 * aStep * aTW(iT) * 0.5});
++            StripNode aNode;
++            aNode.P = anA.Translated(aD * aS[iS]);
++            aNode.N = aD.Crossed(aDA + aDD * aS[iS]);
++            aNode.W = aSign * aHalf * aTW(iT) * 0.5;
++            aSum.Add(aNode);
++            thePartNodes.push_back(aNode);
 +          }
 +        }
-+      }
++        return aSum;
++      };
++      AddStrip(aPart, aLimits, theNodes);
 +    }
 +  }
 +}
  } // namespace
  
  //=================================================================================================
-@@ -1062,6 +1458,51 @@
+@@ -664,6 +1193,15 @@
+       iLSubEnd = FillIntervalBounds(l1, l2, LKnots, NumSubs, anInertiaL, L1, L2, ErrL, ErrUL);
+       LMaxSubs = BRepGProp_Gauss::MaxSubs(iLSubEnd);
+ 
++      // MitCad (mitcad#6854): the parts an edge may be halved into follow its
++      // own curve's spans alone. A straight pcurve has one span, 33 parts, also
++      // where it runs over many of the surface's spans along v, and where they
++      // crowd at the surface's end the integral stopped before it had settled.
++      if (!isNaturalRestriction)
++      {
++        LMaxSubs = std::max(LMaxSubs, BRepGProp_Gauss::MaxSubs(theSurface.SVIntSubs()));
++      }
++
+       if (LMaxSubs > SM)
+       {
+         LMaxSubs = SM;
+@@ -1062,6 +1600,48 @@
      theDomain.Next();
    }
  
@@ -510,17 +690,14 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
 +  // of pcurves (JointNodes), so that each loop closes in the parameters.
 +  if (!isNaturalRestriction)
 +  {
-+    std::vector<JointNode> aJoints;
++    std::vector<StripNode> aJoints;
 +    JointNodes(theSurface, aJoints);
-+    for (const JointNode& aNode : aJoints)
++    for (const StripNode& aNode : aJoints)
 +    {
-+      gp_Pnt aPoint;
-+      gp_Vec aNormal;
-+      theSurface.Normal(aNode.U, aNode.V, aPoint, aNormal);
 +      if (myType == Vinert)
 +      {
-+        computeVInertiaOfElementaryPart(aPoint,
-+                                        aNormal,
++        computeVInertiaOfElementaryPart(aNode.P,
++                                        aNode.N,
 +                                        theLocation,
 +                                        aNode.W,
 +                                        theCoeff,
@@ -529,16 +706,16 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
 +      }
 +      else
 +      {
-+        computeSInertiaOfElementaryPart(aPoint, aNormal, theLocation, aNode.W, anInertia);
++        computeSInertiaOfElementaryPart(aNode.P, aNode.N, theLocation, aNode.W, anInertia);
 +      }
 +    }
 +    // The ribbons between the face's curves of its edges and their 3D
 +    // curves (RibbonNodes), for the volume only.
 +    if (myType == Vinert)
 +    {
-+      std::vector<RibbonNode> aRibbons;
++      std::vector<StripNode> aRibbons;
 +      RibbonNodes(theSurface, aRibbons);
-+      for (const RibbonNode& aNode : aRibbons)
++      for (const StripNode& aNode : aRibbons)
 +      {
 +        computeVInertiaOfElementaryPart(aNode.P,
 +                                        aNode.N,
@@ -554,38 +731,32 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
    if (myType == Vinert)
    {
      convert(anInertia, theCoeff, theIsByPoint, theOutGravityCenter, theOutInertia, theOutMass);
-@@ -1207,6 +1648,17 @@
+@@ -1207,6 +1787,14 @@
      addAndRestoreInertia(aCInertia, anInertia);
    }
  
 +  // MitCad (mitcad#2284): the joints of the face's loops of pcurves.
-+  std::vector<JointNode> aJoints;
++  std::vector<StripNode> aJoints;
 +  JointNodes(theSurface, aJoints);
-+  for (const JointNode& aNode : aJoints)
++  for (const StripNode& aNode : aJoints)
 +  {
-+    gp_Pnt aPoint;
-+    gp_Vec aNormal;
-+    theSurface.Normal(aNode.U, aNode.V, aPoint, aNormal);
-+    computeSInertiaOfElementaryPart(aPoint, aNormal, theLocation, aNode.W, anInertia);
++    computeSInertiaOfElementaryPart(aNode.P, aNode.N, theLocation, aNode.W, anInertia);
 +  }
 +
    convert(anInertia, theOutGravityCenter, theOutInertia, theOutMass);
  }
  
-@@ -1298,6 +1750,36 @@
+@@ -1298,6 +1886,33 @@
      addAndRestoreInertia(aCInertia, anInertia);
    }
  
 +  // MitCad (mitcad#2284): the joints of the face's loops of pcurves.
-+  std::vector<JointNode> aJoints;
++  std::vector<StripNode> aJoints;
 +  JointNodes(theSurface, aJoints);
-+  for (const JointNode& aNode : aJoints)
++  for (const StripNode& aNode : aJoints)
 +  {
-+    gp_Pnt aPoint;
-+    gp_Vec aNormal;
-+    theSurface.Normal(aNode.U, aNode.V, aPoint, aNormal);
-+    computeVInertiaOfElementaryPart(aPoint,
-+                                    aNormal,
++    computeVInertiaOfElementaryPart(aNode.P,
++                                    aNode.N,
 +                                    theLocation,
 +                                    aNode.W,
 +                                    theCoeff,
@@ -593,9 +764,9 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
 +                                    anInertia);
 +  }
 +  // The ribbons between the face's curves of its edges and their 3D curves.
-+  std::vector<RibbonNode> aRibbons;
++  std::vector<StripNode> aRibbons;
 +  RibbonNodes(theSurface, aRibbons);
-+  for (const RibbonNode& aNode : aRibbons)
++  for (const StripNode& aNode : aRibbons)
 +  {
 +    computeVInertiaOfElementaryPart(aNode.P,
 +                                    aNode.N,

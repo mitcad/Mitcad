@@ -15,10 +15,10 @@
 # driver's timeline-tooltip-clear step reads the shown tooltip's geometry
 # against the cell's (and what a click on each point of the cell hits):
 #   1. Floating: a feature's and a sketch's cell, a click on the cell while
-#      its tooltip shows, the marker with features of components not shown.
+#      its tooltip shows, the marker with features of components not shown;
+#      then the Timeline in a window of its own (mitcad#3663).
 #   2. Docked, the strip near the screen's bottom edge: the same.
 #   3. Docked at the largest Icon size (appearance/iconSize 200): the same.
-#   4. Floating, the Timeline in a window of its own (mitcad#3663).
 # The placement rule at the screen's edges (top, bottom, left, right) is the
 # unit test timeline_tip_place (app.unit).
 #
@@ -38,11 +38,15 @@ CONF=$UI_CONFIG/Mitcad/Mitcad.conf
 "$cli" run "$here/ui-scripts/timeline-filter-default.json" --save "$work/tooltip-place.mitcad" || exit 1
 ui_start_display
 
-# run_script <script> <layout> <what>: the app in that layout with the input
-# script ui-scripts/<script>.mitcad-ui on the design, until the script ends.
+# The Floating run's steps: in the design window, then in a window of its own.
+cat "$here/ui-scripts/timeline-tooltip-place.mitcad-ui" \
+  "$here/ui-scripts/timeline-tooltip-place-window.mitcad-ui" > "$work/floating.mitcad-ui"
+
+# run_script <script file> <layout> <what>: the app in that layout with the
+# input script on the design, until the script ends.
 run_script() {
   echo "--- $3"
-  export MITCAD_TEST_INPUT=$here/ui-scripts/$1.mitcad-ui
+  export MITCAD_TEST_INPUT=$1
   ui_start_app --ui=qt --no-mcp "--chrome=$2" --open "$work/tooltip-place.mitcad"
   for _ in $(seq 1 900); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
@@ -59,17 +63,16 @@ run_script() {
   grep -E '^Timeline tooltip clear of ' "$UI_LOG" | sed 's/^/     /'
 }
 
-run_script timeline-tooltip-place floating 'Floating'
+run_script "$work/floating.mitcad-ui" floating 'Floating, then the Timeline in a window of its own'
 ui_expect_log 'Timeline tooltip clear of Extrude1: above, 4 px' 'Floating: a feature'"'"'s tooltip right above its cell'
 ui_expect_log 'Timeline tooltip clear of marker: above, 4 px' 'Floating: the marker'"'"'s tooltip right above it'
+ui_expect_log 'Timeline in its own window: ' 'the Timeline in a window of its own, its tooltips clear too'
 
-run_script timeline-tooltip-place docked 'Docked, the strip near the screen'"'"'s bottom edge'
+run_script "$here/ui-scripts/timeline-tooltip-place.mitcad-ui" docked 'Docked, the strip near the screen'"'"'s bottom edge'
 ui_expect_log 'Timeline tooltip clear of Sketch1: above, 4 px' 'Docked: a sketch'"'"'s tooltip right above its cell'
 
 printf '\n[appearance]\niconSize=200\n' >> "$CONF"
-run_script timeline-tooltip-place docked 'Docked at the largest Icon size'
+run_script "$here/ui-scripts/timeline-tooltip-place.mitcad-ui" docked 'Docked at the largest Icon size'
+ui_expect_log 'Text and icon size: Text size 100%, Icon size 200%' 'the largest Icon size is taken'
 ui_expect_log 'Timeline tooltip clear of Extrude1: above, 4 px' 'the largest Icon size: the tooltip right above the cell'
-
-run_script timeline-tooltip-place-window floating 'Floating, the Timeline in a window of its own'
-ui_expect_log 'Timeline tooltip clear of marker: ' 'the Timeline window: the marker'"'"'s tooltip clear of it'
 ui_finish 'UI Timeline tooltip place'

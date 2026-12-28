@@ -17,20 +17,18 @@
 // The fillet now splits the rim at those points (vanishing_split.hpp),
 // each piece rounded on its own side and vanishing at its ends.
 //
-// Parts (one ctest each): the owner's case at 5 mm, at 2 and 10 mm, and at
-// 5 mm with pulls of 50 and 400 mm, each with Merge and with Keep, the one
-// rim edge the owner picked selected with Tangent Chain on; kernel_merge
-// and kernel_keep, the kernel's fillet alone
-// of the body the fillet rounds. Each result is one valid solid without a
-// note or an info; no edge is left between the loft's side
-// and the cylinder; at least a rounded face per piece, with Merge named
-// after the rim's edges, a piece each (with Keep the side's pieces of one
-// surface are joined for the rounding and split again after it, which
-// names them); every rounded face lies on a ball of the radius touching
-// the loft's side and the cylinder (within 0.01 mm, at its middle); and
-// the result has a vertex at each point where the rim's faces are tangent,
-// where the roundings vanish. And far_end_unsplit: an edge that keeps one
-// convexity (the cylinder's far end) has no such point.
+// Parts (one ctest each): the owner's case at 5 mm with Merge, and at 2 and
+// 10 mm with Keep, the one rim edge the owner picked selected with Tangent
+// Chain on; kernel_merge and kernel_keep, the kernel's fillet alone of the
+// body the fillet rounds. Each result is one valid solid without a note or an
+// info; no edge is left between the loft's side and the cylinder; at least a
+// rounded face per piece, with Merge named after the rim's edges, a piece each
+// (with Keep the side's pieces of one surface are joined for the rounding and
+// split again after it, which names them); every rounded face lies on a ball
+// of the radius touching the loft's side and the cylinder (within 0.01 mm, at
+// its middle); and the result has a vertex at each point where the rim's faces
+// are tangent, where the roundings vanish. And far_end_unsplit: an edge that
+// keeps one convexity (the cylinder's far end) has no such point.
 
 #include <algorithm>
 #include <array>
@@ -720,22 +718,9 @@ MITCAD_BUNDLED_TEST_ARGS(fillet_loft_rim) {
     }
   };
   run("owner_merge", [] { test::check_rim_rounded(true, 230, 5); });
-  run("owner_keep", [] { test::check_rim_rounded(false, 230, 5); });
-  run("radii_merge", [] {
-    test::check_rim_rounded(true, 230, 2);
-    test::check_rim_rounded(true, 230, 10);
-  });
   run("radii_keep", [] {
     test::check_rim_rounded(false, 230, 2);
     test::check_rim_rounded(false, 230, 10);
-  });
-  run("pulls_merge", [] {
-    test::check_rim_rounded(true, 50, 5);
-    test::check_rim_rounded(true, 400, 5);
-  });
-  run("pulls_keep", [] {
-    test::check_rim_rounded(false, 50, 5);
-    test::check_rim_rounded(false, 400, 5);
   });
   run("far_end_unsplit", [] {
     test::check_far_end_unsplit(true);

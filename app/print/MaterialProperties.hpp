@@ -15,6 +15,7 @@
 #include <QVector>
 #include <QWidget>
 
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -25,6 +26,7 @@ class QTreeWidgetItem;
 namespace mitcad {
 
 class CommandContext;
+class MachiningBox;
 class RubberBox;
 
 // A unit of a material's values (mitcad#1213, the `material_units` query):
@@ -94,12 +96,13 @@ QString materialCurveText(const QJsonArray& points, const MaterialUnit& unit);
 // S-N curve: Cycles and Stress amplitude), Thermal (maximum service temperature,
 // coefficient of thermal expansion) and, for an FDM plastic, Printing (the
 // print settings' extruder and bed temperatures: the same values as the
-// Filament tab's, no second set), and Rubber (mitcad#6862: the law of a rubber
-// or a TPU, RubberProperties.hpp), each a field with its unit in the
+// Filament tab's, no second set), Machining (mitcad#7215: what it cuts like
+// and its own cutting values, MachiningProperties.hpp) and Rubber
+// (mitcad#6862: the law of a rubber or a TPU, RubberProperties.hpp), each a field with its unit in the
 // design's units; a value not given is empty with the placeholder "Not
 // given", never 0. Then where the values came from (the reference) and
-// one line that they are typical, to be checked against the supplier's
-// data. A field is saved at Enter or when it is left: changeRequested
+// one line to check them against the supplier's data. A field is saved
+// at Enter or when it is left: changeRequested
 // with `edit_material`'s `properties` or `filament` in the model's units,
 // an emptied field as null. The curve is saved whole when a point's cell is
 // left with every point given (an empty row is left out, a half-filled one
@@ -114,7 +117,7 @@ public:
   // The units the fields show (a design's).
   void setUnits(const MaterialUnits& units);
   // Asks the model a query, for what it makes of a rubber's values
-  // (mitcad#6862); throws what the model refuses.
+  // (mitcad#6862) and for the shop's cutting values (mitcad#7215); throws what the model refuses.
   void setQuery(std::function<QJsonObject(const QJsonObject&)> query);
   // Shows a material's values (its fields as the `materials` query or a
   // library item gives them); `printing` shows the Printing group.
@@ -194,6 +197,7 @@ private:
   QVector<std::pair<QLabel*, QVector<int>>> m_groups;
   QString m_search; // setSearch's
   QWidget* m_rows = nullptr;
+  MachiningBox* m_machining = nullptr;
   RubberBox* m_rubber = nullptr;
   QLabel* m_reference = nullptr;
   QLabel* m_caution = nullptr;
@@ -208,9 +212,15 @@ private:
 // query), materials and grades picked, the current one's values shown in
 // the design's units; Create makes the user's own material of each one
 // picked (mitcad#1706: Ctrl and Shift pick several, Select All every one
-// the search shows). Says where the values come from and that they are
-// typical. Logs "Material dataset opened: <n> materials", "Material
-// dataset search: <text>, <n> shown", "Material dataset selected: <name>:
+// the search shows). Grades lists all of them, or the European or the
+// American grades alone (mitcad#7235), remembered in the settings
+// (`materials/datasetRegion`). A European grade says of each value what it
+// is (a least or a typical one, the thicknesses it holds for) and lists the
+// sources by the numbers beside the values. A number and its unit
+// stay on one line (mitcad#7498). Says where the values come from and to
+// check them against the supplier's data. Logs "Material dataset opened: <n> materials", "Material
+// dataset search: <text>, <n> shown", "Material dataset grades: <All |
+// European | American>, <n> shown", "Material dataset selected: <name>:
 // <values>", "Material dataset picked: <n>: <name> | <name>" and the
 // places "Material dataset search at x,y", "Material dataset item <name>
 // at x,y", "Material dataset create at x,y", "Material dataset select all
@@ -219,7 +229,10 @@ class MaterialDatasetDialog : public QDialog {
   Q_OBJECT
 
 public:
-  MaterialDatasetDialog(const CommandContext& model, const MaterialUnits& units, QWidget* parent = nullptr);
+  // `wanted`: the text it opens searching for (mitcad#7235, the Materials
+  // window's search carried on).
+  MaterialDatasetDialog(const CommandContext& model, const MaterialUnits& units, const QString& wanted,
+                        QWidget* parent = nullptr);
 
   // The picked entries' ids (`aluminum/6061/t6`) and names, in the list's
   // order; empty when none.
@@ -241,8 +254,10 @@ private:
   QJsonObject m_about;   // the `material_dataset` query's answer: name, licence, caution
   QJsonArray m_entries; // the search's
   QLineEdit* m_search = nullptr;
+  QComboBox* m_region = nullptr; // All, European, American
   QTreeWidget* m_list = nullptr;
   QLabel* m_details = nullptr;
+  QLabel* m_sources = nullptr; // the current one's sources, with their addresses as links
   QPushButton* m_create = nullptr;
   QPushButton* m_selectAll = nullptr;
   QString m_loggedSelected;

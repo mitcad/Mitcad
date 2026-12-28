@@ -765,6 +765,24 @@ fn a_face_cuts_through_all() {
         last_spec(&b.doc),
         format!("extrude_face F3 {top} key {top} from 0: 26; 26")
     );
+    // Two sides, each through all, as well (mitcad#6526).
+    b.doc
+        .edit_feature(
+            uid,
+            &def(face_extrusion(
+                b.body,
+                &top,
+                json!({"type": "two_sides", "side1": {"type": "through_all"},
+                       "side2": {"type": "through_all"}}),
+                "cut",
+            )),
+        )
+        .unwrap();
+    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
+    assert_eq!(
+        last_spec(&b.doc),
+        format!("extrude_face F3 {top} key {top} from 0: 26; 26")
+    );
     // Out of the block nothing lies in the way.
     b.doc
         .edit_feature(

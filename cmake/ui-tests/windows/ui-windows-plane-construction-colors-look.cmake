@@ -3,7 +3,7 @@
 # color (mitcad#4770): the plane pick and the sketch, default and chosen
 # colours on light and dark backgrounds, the Preferences dialog's Display
 # and Sketch pages within 1366 x 690; the Linux and macOS look tests'
-# shared scripts (tools/ui-plane-construction-colors-look-test.sh).
+# shared scripts (tools/ui-plane-construction-colors-look.sh).
 add_test(NAME app.ui-windows-plane-construction-colors-look
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-plane-construction-colors-look-test.ps1"

@@ -17,8 +17,10 @@
 #   6. Simulate: the turned stock and the live tools' cuts on the face and
 #      the diameter in words, no rapid into the stock;
 #   7. Post Process… to the Fanuc turning dialect (the wrappers read the
-#      file: the C axis on and off, feeds per minute, polar interpolation,
-#      the clamp, G87).
+#      file: the four operations and the end);
+#   8. a second setup, on a mill (mitcad#7376): Simulate plays the setup
+#      whose Browser row is selected, the lathe's in Simulate's window; with
+#      none selected it asks, and the mill's chosen plays in the player.
 wait-idle
 command view.fit
 wait-idle
@@ -107,4 +109,39 @@ type "${MITCAD_TEST_WORK}/setup1.nc"
 key Return
 wait-log '^CAM post written: .*setup1[.]nc: fanuc_turning, millimetres, [1-9][0-9]* lines$' 30
 expect-file "${MITCAD_TEST_WORK}/setup1.nc"
+
+# 8. A second setup: the selected one is played, else the one chosen, each
+#    in its own place: Simulate's window and the player.
+mark
+model-command '{"cmd":"cam_machine_put","machine":{"id":"mill","machine":{"name":"Mill","controller":"linuxcnc","travel":{"min":[0,0,-300],"max":[600,400,0]},"spindle":{"min_rpm":100,"max_rpm":10000,"nose_diameter":60,"nose_length":80},"max_feed":6000,"rapid_feed":6000},"tools":{"tools":[{"number":1,"name":"10 mm flat end mill","shape":{"kind":"flat"},"diameter":10,"flute_length":25,"length":40,"cutting":{"spindle_rpm":8000,"feed":1000,"plunge_feed":300}}]}}}'
+model-command '{"cmd":"cam_setup_add","setup":{"name":"Mill Side","machine":"mill","stock":{"kind":"around_bodies","side":2,"top":1,"bottom":1}}}'
+model-command '{"cmd":"cam_operation_add","setup":"Mill Side","operation":{"name":"Face Mill Side","kind":{"type":"facing"},"tool":1,"depths":{"bottom":-1}}}'
+wait-idle
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: Turn Facing 1 up_to_date, Drill 1 up_to_date, Pocket 1 up_to_date, Drill 2 up_to_date; Mill Side: Face Mill Side up_to_date$' 60
+wait-idle
+mark
+click-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Browser selected: Root/CAM/Setup 1$'
+mark
+command make.cam_simulate
+wait-log '^CAM simulate: Setup 1, 4 operations, [1-9][0-9]* points$' 30
+wait-log '^CAM turned stock: Setup 1: ' 60
+expect-no-log '^CAM simulate asks|^CAM player: '
+focus-dialog '^Simulate$'
+key Escape
+wait-log '^CAM simulate closed$'
+focus-main
+mark
+click-logged '^Browser Root/CAM/Setup 1 at ' left ctrl
+wait-log '^Browser selected: nothing$'
+mark
+command make.cam_simulate
+wait-log '^CAM simulate asks which setup: Setup 1, Mill Side$'
+focus-dialog '^Simulate$'
+qt-choice camSimulateSetup 'Mill Side'
+button '^Simulate$'
+wait-log '^CAM player: Mill Side, 1 operations, [1-9][0-9]* moves, ' 60
+expect-no-log '^CAM simulate: Setup 1'
 expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused|CAM post refused'

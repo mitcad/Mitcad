@@ -6,7 +6,7 @@
 # check-all sources: tools/ui-view-tooltip-clicks-test.sh
 # One click on the geometry under each tooltip of the 3D view
 # (tools/ui-view-tooltip-clicks-test.sh, mitcad#4105) on the Windows build
-# VM's screen, 1024 x 768, in the Docked layout, as
+# VM's screen, 1024 x 768, in the default layout, as
 # tools/ui-windows-view-tooltip-clicks-test.ps1 runs it: in the small view
 # too each tip lies over the geometry the click then picks.
 #

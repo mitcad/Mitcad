@@ -61,6 +61,7 @@ fn lost_look(version: u32, appearance: &str) -> ItemData {
             origin: None,
             properties: Default::default(),
             reference: None,
+            machining: None,
         },
         appearances: Vec::new(),
     }

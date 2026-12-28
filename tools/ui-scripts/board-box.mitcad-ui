@@ -4,7 +4,7 @@
 #   1. Standard Box: FEFCO 0201 of C flute board, 300 x 200 x 150 inside,
 #      folded: one board sheet, its twelve folds built (the glue flap
 #      touching the first panel inside, as cli.sheet_board_box checks).
-#   2. The board's profile: Finger Joint dimmed, Glue Flap offered.
+#   2. The board's profile: Finger Joint dimmed.
 #   1b. Its rules edited from the timeline open in Standard Box: 200 mm
 #      high, the box's blank and creases made again, its folds following.
 #   3. Undo takes the edit and the whole box back, one step each.

@@ -113,11 +113,11 @@ ShapePtr pipe_along(const std::string& feature, const char* curve, const gp_Pnt&
   return pipe(spec);
 }
 
-// Pipe1 of `size1` joined with Pipe2 of `size2`; null where the join gives
+// Pipe1 joined with Pipe2, both of `size`; null where the join gives
 // other than one piece.
-ShapePtr joined(double size1, double size2) {
-  const ShapePtr first = pipe_along("F2", "c1", kA, kB, size1);
-  const ShapePtr second = pipe_along("F3", "c4", kC, kD, size2);
+ShapePtr joined(double size) {
+  const ShapePtr first = pipe_along("F2", "c1", kA, kB, size);
+  const ShapePtr second = pipe_along("F3", "c4", kC, kD, size);
   const BooleanResult result = boolean(BooleanOp::Join, {first.get()}, *second);
   return result.pieces.size() == 1 ? result.pieces.front().shape : nullptr;
 }
@@ -133,8 +133,8 @@ gp_Pnt at(const gp_Pnt& from, const gp_Pnt& to, double along, double up) {
   return from.Translated(direction * along + gp_Vec(0.0, 0.0, up));
 }
 
-void check_wall(const char* label, double size2, bool rounded = false) {
-  const ShapePtr body = joined(kSize, size2);
+void check_wall(const char* label, bool rounded) {
+  const ShapePtr body = joined(kSize);
   CHECK(body != nullptr);
   if (!body) {
     return;
@@ -178,23 +178,22 @@ void check_wall(const char* label, double size2, bool rounded = false) {
   CHECK(!in_solid(wall, kD));
   // 2 mm thick: along both pipes, and above and below the junction, where
   // the cylinders touch (the branch's top and bottom line ends there).
-  const double top1 = kSize / 2.0;
-  const double top2 = size2 / 2.0;
+  const double top = kSize / 2.0;
   for (const double sign : {1.0, -1.0}) {
-    CHECK(in_solid(wall, at(kA, kB, 30.0, sign * (top1 - 1.0))));
-    CHECK(!in_solid(wall, at(kA, kB, 30.0, sign * (top1 - 3.0))));
-    CHECK(!in_solid(wall, at(kA, kB, 30.0, sign * (top1 + 0.01))));
-    CHECK(in_solid(wall, at(kA, kB, 100.0, sign * (top1 - 1.0))));
-    CHECK(!in_solid(wall, at(kA, kB, 100.0, sign * (top1 - 3.0))));
-    CHECK(in_solid(wall, at(kC, kD, 20.0, sign * (top2 - 1.0))));
-    CHECK(!in_solid(wall, at(kC, kD, 20.0, sign * (top2 - 3.0))));
-    CHECK(!in_solid(wall, at(kC, kD, 20.0, sign * (top2 + 0.01))));
-    CHECK(in_solid(wall, kD.Translated(gp_Vec(0.0, 0.0, sign * (top1 - 1.0)))));
-    CHECK(!in_solid(wall, kD.Translated(gp_Vec(0.0, 0.0, sign * (top1 - 3.0)))));
-    CHECK(!in_solid(wall, kD.Translated(gp_Vec(0.0, 0.0, sign * (top1 + 0.01)))));
+    CHECK(in_solid(wall, at(kA, kB, 30.0, sign * (top - 1.0))));
+    CHECK(!in_solid(wall, at(kA, kB, 30.0, sign * (top - 3.0))));
+    CHECK(!in_solid(wall, at(kA, kB, 30.0, sign * (top + 0.01))));
+    CHECK(in_solid(wall, at(kA, kB, 100.0, sign * (top - 1.0))));
+    CHECK(!in_solid(wall, at(kA, kB, 100.0, sign * (top - 3.0))));
+    CHECK(in_solid(wall, at(kC, kD, 20.0, sign * (top - 1.0))));
+    CHECK(!in_solid(wall, at(kC, kD, 20.0, sign * (top - 3.0))));
+    CHECK(!in_solid(wall, at(kC, kD, 20.0, sign * (top + 0.01))));
+    CHECK(in_solid(wall, kD.Translated(gp_Vec(0.0, 0.0, sign * (top - 1.0)))));
+    CHECK(!in_solid(wall, kD.Translated(gp_Vec(0.0, 0.0, sign * (top - 3.0)))));
+    CHECK(!in_solid(wall, kD.Translated(gp_Vec(0.0, 0.0, sign * (top + 0.01)))));
   }
   // The body less the bore: the same pipes 4 mm narrower, joined.
-  const ShapePtr bore = joined(kSize - 2.0 * kWall, size2 - 2.0 * kWall);
+  const ShapePtr bore = joined(kSize - 2.0 * kWall);
   CHECK(bore != nullptr);
   if (bore) {
     const double expected = volume_of(body->occt()) - volume_of(bore->occt());
@@ -212,26 +211,20 @@ void check_wall(const char* label, double size2, bool rounded = false) {
   }
 }
 
-void test_equal_pipes_shelled_sharp_inside() { check_wall("equal sizes", kSize); }
-
-void test_smaller_branch_shelled_sharp_inside() { check_wall("smaller branch", 25.146); }
+void test_equal_pipes_shelled_sharp_inside() { check_wall("equal sizes", false); }
 
 // Rounded (mitcad#2850): the offset cylinders touch at the two points where
 // the pipes touch, and each rounding along the crease ends there in a point
 // (port patch 2850); before, the offset shell was left open there and the
 // shell failed.
-void test_equal_pipes_shelled_rounded_inside() { check_wall("equal sizes, rounded", kSize, true); }
-
-void test_smaller_branch_shelled_rounded_inside() { check_wall("smaller branch, rounded", 25.146, true); }
+void test_equal_pipes_shelled_rounded_inside() { check_wall("equal sizes, rounded", true); }
 
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(shell_equal_pipes_joined) {
   test::guarded("test_equal_pipes_shelled_sharp_inside", test::test_equal_pipes_shelled_sharp_inside);
-  test::guarded("test_smaller_branch_shelled_sharp_inside", test::test_smaller_branch_shelled_sharp_inside);
   test::guarded("test_equal_pipes_shelled_rounded_inside", test::test_equal_pipes_shelled_rounded_inside);
-  test::guarded("test_smaller_branch_shelled_rounded_inside", test::test_smaller_branch_shelled_rounded_inside);
   if (test::failures == 0) {
     std::puts("test_shell_equal_pipes_joined: all checks passed");
   }

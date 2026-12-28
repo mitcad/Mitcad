@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MIT -->
-# A crease turning inside its edge, a crease tangent at both ends, a vanishing tip: 2418
+# A crease turning inside its edge, a crease tangent at both ends, a vanishing tip: 2418, 6146
 
 mitcad#2418, GitHub mitcad/Mitcad#641 (follow-up of mitcad#2384). Back to
 the [port's README](../README.md).
@@ -165,3 +165,267 @@ before and after (not this patch's).
   (within 25 degrees), is left as before.
 - The vanishing face is cut only where its other edges at the vertex are
   tangential and the further face's edges at the vertex have images.
+- The arc join (Rounded) is not this patch's: the valid solid of the table
+  above crossed itself along the convex parts of the rims. Patch 6761 splits
+  such an edge at its turns there
+  ([patch tests](opencascade-patch-tests.md#6761)).
+
+## 6146: the section along the crease computed on both offsets
+
+### 6146-brepoffset-crease-join-on-unevenly-parametrised-sections
+
+mitcad#6146: a tube of radius 50, a loft from its end to a stadium and the
+stadium extruded on, shelled 2 mm inside with both ends open. The loft's
+edges with the tube and with the stadium's sides each turn at four points.
+
+At a turn the offsets of the two faces touch. The walk along two surfaces
+that touch is near both of them all along but not near their intersection,
+since they part so slowly there:
+
+- it ran microns beside it: 2.6 at a corner of the stadium 0.25 mm from the
+  turn, 5 on the stadium's straight sides, whose creases turn just past
+  their ends. The offset faces' edges trimmed by it ended microns apart,
+  more than their vertices' tolerances, the faces beside the corner lost
+  their wires, and the wall came out closed over its open ends;
+- it crept in steps of hundredths of a micron, and its approximation keeps
+  the walk's parameter: a hundred millimetres of the section in the last
+  hundred-millionths of it, or half of it within microns of a turn;
+- it ended up to 0.09 mm short of the turn, swung past it and came back, or
+  gave one stretch twice;
+- it left 35 mm of a rim out, the gap closed by a vertex as wide as that, or
+  the 11 mm from a turn to the corner beside it;
+- it crossed the seam of a face at another point from either side, leaving
+  slivers of 20 to 75 microns there.
+
+Which of these it is changes with the body's proportions and with the way
+the loft's surface runs, by the last digits: a body rebuilt with a surface
+1e-7 off passed where the original failed, and with other patches below this
+one, which change the walk's steps, other bodies failed.
+
+So the walk is not used for the curve there any more. In the plane across
+the crease the two offsets cross at one point, at an angle, and Newton's
+method on both surfaces finds it to the last digits (`OnBothInPlane`). In
+`BRepOffset_Tool.cxx`:
+
+- `StretchOfCrease`: the section of a crease that turns is found along the
+  crease's own edges, from the middle of a stretch, where the crease's
+  nearest points on both offsets start it, outwards: from one turn to the
+  next, or from the last turn to the crease's end.
+- `OnwardsToBounds`: past the crease's end it goes on along the direction
+  across both normals, in steps as short as it bends, to a bound of the
+  enlarged offsets, as the walk's section does.
+- `EdgesThrough`: where it crosses the seam of a face it is split, at the
+  point of that seam on the other offset (`OnBothAtParameter`), one point
+  for the pieces on both sides. Only a face that goes all the way round its
+  surface has a seam (`GoesRound`). The round end of an extruded stadium at +X
+  runs from -90 to 90 degrees of its cylinder, over the parameter where the
+  cylinder starts again; its enlarged offset runs from 252 to 468 degrees.
+  Split there, as it first was, one part got its curve from 0 to 108 degrees,
+  a turn beside the face. That face got no loop, and the wall came out closed
+  over its open ends or broken: with the turns in the round ends (radius 50
+  and 60), not with them on the straight sides (40).
+- Where every edge of the crease is reached so, these edges are the section,
+  and none of the walk's pieces is used. Where not, the stretches between
+  two turns are taken so and the rest from the walk's pieces: the offsets
+  may touch again just past the crease's end, where the next crease turns
+  within hundredths of a millimetre of the corner.
+- `ExactPiece`: there a piece of the walk that ends at a turn (past the last
+  turn, or across a seam) tells which stretch it is; points along it are put on
+  both offsets in the planes across it. The same for the pieces of a crease
+  with no turn inside it that goes on past an end in one that turns
+  (`FadesIntoATurn`), where `SectionOfFadingCrease` (below) does not find
+  their section: the straight sides beside a turn in the half circles, or the
+  half circles beside one on the straight sides (a tube of radius 40). Its
+  faces are nearly tangent at that end (a sine of a quarter at most, half the
+  middle's), and the edge that runs on from it there turns. Not elsewhere: at
+  a wide angle the walk is as exact as it says, and the edges
+  beside it are fitted to that (the shared cases 3725, 4249 and 4257 lost
+  their walls). The small angle alone was asked first, and lost two bodies:
+  - a plate, loft and tube split where the loft's rim turns, 2 mm outside
+    with arcs (6339-outside-section-kept-short-of-touch): each piece of the
+    rim ends where the offsets touch, to a sine of 1e-10. The walk stops
+    0.0007 short of that point, within its tolerance of 1e-4 to 5e-4; the
+    curve computed again ended at the same place, exact to 1e-6, and no
+    longer reached it. Port patch 6339 puts that end on the touch;
+  - a plate 60 x 30 x 4 under a tilted loft, 2 inside with port patch 6614:
+    its rounded corners have a sine of 0.18 and 0.21 at an end and no turn is
+    near.
+- `SectionOfFadingCrease` (mitcad#7260): the whole section of such a crease,
+  found along it from its middle past both its ends to the bounds of the
+  offsets, as `StretchOfCrease` finds that of a crease that turns. Its edges
+  are the chain of all edges common to the two faces (the half circle at +X
+  is two, split at the loft's seam). See
+  [a turn within microns of a corner](#a-turn-within-microns-of-a-corner).
+- `EdgeThrough`: the curve in space and those on both offsets go through the
+  points over the curve's length. The points lie closer where the curve
+  bends and towards a turn (`PointsAlong`), and more are added until the
+  curve is within 5e-7 of the offsets' intersection between them. The last
+  0.05 mm to a turn, or a quarter of the way to the crease's end where that
+  is nearer, runs straight on to the offset of the turn itself, a point of
+  both offsets. The curves are 1e-5 or less apart, which is the
+  edge's tolerance; the walk's were up to 5e-3.
+- Where a point is not found, the walk's curve is no B-spline, or the result
+  is no nearer to the offsets than the walk was, the walk's piece is taken as
+  before.
+
+And the walk's pieces are told apart by length:
+
+- `OwnRun`: a piece's curve and its curves on both offset faces are the runs
+  of the section's B-splines between the piece's ends, their knots moved by
+  one linear map to the piece's length, the same points exactly. As a trimmed
+  part of the section its end was read 0.15 mm off the vertex it was cut at
+  (an adaptor takes a parameter within 5e-10 of its range's end for the end).
+- A piece's direction at a turn is the chord to the point half a millimetre
+  away, or half as far as the crease's end where that is near: past it the
+  enlarged offsets' section turns off at once (tubes of radius 47 to 49,
+  where the turn is 0.1 mm beside the stadium's corner). It was the chord to
+  a point tens of millimetres round the crease, or to one still in the X's
+  knot, and the piece along the crease was dropped as a crossing one.
+- A piece given twice is taken once, the one whose curves agree better
+  (`GapOfCurves`, `ParamsAlong`).
+- A turn in the last thousandth of an edge counts too, unless the faces are
+  tangent at that end (to a sine of 1e-4) and the turn is within 1e-4 mm of
+  it: with a tube of radius 47 it is 0.011 mm beside the corner, with one of
+  46.849 it is 0.0005 mm beside it and the sine at the corner is 3e-6.
+- The piece's kind, concave or convex, is read at the point farthest from
+  its ends, not at the middle of its parameter, from samples of the crease
+  that close in on each turn from both sides.
+
+The loft from the stadium down is another body: it starts at a corner of the
+stadium, on the ray through that corner on the circle, so its side is
+twisted a little and its offset's seam lies 0.02 to 0.05 mm beside the
+corner. The section past the last turn is split at that seam, and the
+faces' edges have to meet there:
+
+- Where the walk's pieces are taken, a piece of the walk that joins on to a computed one is computed too. Its
+  end on a seam is put on both offsets there (`OnBothAtSeam`), an end inside
+  both faces in the plane across both normals (`OnBothInside`); the shared
+  vertex moves with it.
+- `TangentCorner` (`BRepOffset_Inter2d.cxx`): a corner of a face where the
+  faces beyond its two edges run on into each other along a tangent edge, as
+  the stadium's straight side and round end do. An edge's image is the whole
+  section of two enlarged offsets; past such a corner the two images run on
+  side by side, microns apart. The pieces that hang on the far end of the
+  one that passes the corner border no face, and `PiecesPastCorner` takes
+  them out for all faces before `BRepOffset_MakeOffset::IntersectEdges`
+  intersects anything. Left in, one of them was taken for the piece at the
+  corner.
+- `SeamBesideTangentEdge`: the seam ends on the image that crosses it before
+  the tangent edge's offset; the other one crosses it past that, where it
+  borders nothing. The seam ended where the two images touched, 1.4 microns
+  or 8 mm off the offset face's border.
+
+The finished offset faces are intersected once more, a pair once for each of
+its edges, and a section they have already is not stored again
+(`RunsOnPieces` in `BRepOffset_Inter3d.cxx`). Patch 5367 finds the walk's
+section between two turns there. It ends 0.7 of a micron off the computed
+one: within the tolerance of its end's vertex, but not within its edge's
+(0.06 of a micron), by which the two were compared. Stored beside the first
+it crossed that 50 times, the loft's offset lost its wires and the wall of a
+tube of radius 60 came out closed. An end is compared by its vertex's
+tolerance now.
+
+Tests: `geometry.port.6146` ([patch tests](opencascade-patch-tests.md#6146)),
+`geometry.shell_round_to_stadium` and the OCCT lab
+case `6146-round-to-stadium`.
+
+### A turn within microns of a corner
+
+mitcad#7260. The turns of the loft's edge with the stadium lie on the straight
+sides with a tube narrower than 46.85, and in the half circles with a wider
+one. Near that radius they are close beside the corner between the two:
+
+| Tube's radius | Turn from the corner, mm | On | Sine at the corner |
+|---|---|---|---|
+| 46.8 | 0.026 | straight side | 1.8e-4 |
+| 46.84 | 0.0052 | straight side | 3.5e-5 |
+| 46.849 | 0.0005 | straight side | 3.2e-6 |
+| 46.86 | 0.0009 | half circle | 3.6e-5 |
+| 47 | 0.013 | half circle | 5.3e-4 |
+
+The walls of 46.8 to 46.86, 1 mm, came out closed over their open ends, for
+three reasons:
+
+- Of 46.8 the turn was found and the straight side's section was right. The half
+  circle at +X, which has no turn, had its section from the walk in two
+  pieces, split at the loft's seam. One had a tolerance above 1e-4 and was
+  computed again; the other's was below, and it stayed as the walk made it.
+  Past the corner the two sections run on side by side, so microns
+  there move the point where they meet by hundredths of a millimetre. A
+  tolerance does not say how near a walk is to the intersection where the
+  surfaces nearly touch, so it is not asked any more.
+- From 46.84 to 46.86 the turn was not counted, as the faces were tangent at the
+  corner to a sine of 1e-4. The crease was then taken for one tangent at
+  both its ends (2418's second case). `OnwardsToBounds` gave up there by the
+  same limit; now it goes on where the points come from a touch
+  0.1 mm away or less, down to a sine of 1e-7.
+- There the neighbour's walk ran from its section into the branch that
+  crosses it at the turn, or the pave filler joined both in one vertex. No
+  piece of it was the section past the corner, so the section is
+  not taken from the walk (`SectionOfFadingCrease`).
+
+MitCad's cavity (the body less its closed inward offset, tried where the
+kernel's wall is refused) built nothing on these bodies for the same
+reason: that offset is made by the same join of the same creases, with the
+removed ends moved out. With the patch it is a valid solid too (46.8, 1 mm).
+
+The reported body's Rounded wall, 2 mm: the arc join gives an edge one kind,
+a tube or the offsets' intersection, and these edges are each in part. The
+kernel's wall and the closed offset of the body as it is are not valid.
+MitCad's shell splits such edges where they turn since mitcad#5367
+(`geometry/src/changing_edges.hpp`), before the cavity's own offset, and the
+kernel builds the wall of that body: valid, 23 faces, 113784.936 mm3 (113784.943
+integrated with the tubes). Nothing of this patch is needed for it.
+
+The 1 mm Rounded wall of the split body needs it. A stretch of the loft's rim
+between two turns has offsets that touch at both its ends. From about 1.2 mm
+down the walk gave nothing along some of them, so patch 5367's
+`SectionBetweenTouches` had no curve to take, the loft's inside kept its
+untrimmed border and the wall was not valid. The section is then found along
+the edge from the one touch to the other (`SectionFromTouchToTouch`), only
+where the walk left the edge without a piece.
+
+Round the stadium's ends the walk gave pieces, but one could stop short of the
+touch at the turn: by 1.5e-4 mm with radius 50 and the stadium extruded from
+its profile, by 1.3e-3 with radius 60. Its end and the end of the section on
+the other side of the touch were two vertices, and the tube between them did
+not close. Such a piece is computed again on to the touch, and so is
+one joined on to it, so that both meet at one point of the loft's seam
+(`PiecesOnToTouches`). A piece that reaches the touch within the vertices'
+tolerances is not changed.
+
+The walls of radius 40, 46.8, 48, 50 and 60, 1 mm, are valid now, within 1e-6 of
+the integrated volumes; the 2 mm ones are the same as before.
+
+Known limits: a turn within 1e-4 mm of the crease's end where the faces are
+tangent is taken for the end. A section
+whose curves are not B-splines is joined from the walk's pieces as before.
+Where the section is joined from the walk's pieces and the walk leaves the
+crease for millimetres beside a turn, its piece is not known for the one
+along the crease and the thick solid is not done.
+
+### Round the ends of a short stadium
+
+mitcad#7284, port patch 7284. With the stadium's centres 60 from the axis
+instead of 90, the Rounded walls of the split body (radius 50, 1 and 2 mm) were
+not valid with patch 6146 alone: the tubes at the stadium's rim and the insides
+of the stadium were missing, and the loft's inside was not trimmed. The first
+face without a closed wire was the inside of a round end of the stadium. Its
+section with the loft's inside stopped short of the points where the two touch,
+and the edges of the rim's tubes start at those points:
+
+| Wall, mm | Short of the touch, mm | Sine of the offsets there | A ten-thousandth of the piece, mm |
+|---|---|---|---|
+| 2 | 0.00255 | 6.3e-5 | 0.00253 |
+| 1 | 0.00388 | 8.9e-5 | 0.0027 (the undivided end), 0.0017 |
+
+The walk ends where the surfaces' normals are parallel to a cosine of
+0.999999999, a sine of 4.5e-5. How far that is from the touch depends on how
+slowly the surfaces part, and `PieceOnToTouches` asked for a ten-thousandth of
+the piece's length. Now an end where the offsets are tangent, to the sine of
+1e-3 that tells a touch, is computed on to the touch within the last 0.05 mm,
+the stretch that `ExactPiece` replaces in any case.
+
+Known limit: with the centres 45 from the axis and a tube of radius 45 or 50
+the Rounded walls are still not valid. No section stops short of a touch there
+(mitcad#7352).

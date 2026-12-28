@@ -9,7 +9,9 @@
 //! (`drafting_erase` of its entities refused in words), and
 //! `drafting_close_xref_edit` saves a line back into the file with its
 //! `.bak` and loads the reference again, or discards and writes nothing;
-//! a read-only file is refused before anything opens. The classes: MCP may
+//! a read-only file is refused before anything opens; a save that would
+//! leave a 3D body of a `.dwg` out is refused unless `leave_out_bodies`
+//! says so (mitcad#6601). The classes: MCP may
 //! clip, set the frame and open and discard an edit; Save, an edit checked
 //! against its file and Open Reference's file are file IO, which it
 //! refuses.
@@ -249,6 +251,51 @@ fn a_read_only_file_is_refused_before_anything_opens() {
         "{why}"
     );
     assert!(xref(&doc, &base)["editing"].is_null());
+}
+
+/// A `.dwg` with a 3D solid whose body its file does not have
+/// (mitcad#6601): `drafting_close_xref_edit` is refused, naming it and
+/// `leave_out_bodies`, and writes nothing; with it true the file is
+/// written without that solid, which the result counts.
+#[test]
+fn a_save_that_leaves_a_3d_body_out_needs_leave_out_bodies() {
+    let dir = unique_temp_dir("drafting-refedit-bodies-6601");
+    let file = dir.join("mixed.dwg");
+    let before = mitcad_dwg::sample2d::drawing_with_bodies(mitcad_dwg::Version::R2018, true);
+    std::fs::write(&file, &before).unwrap();
+    let base = dir.to_str().unwrap().to_owned();
+    let mut doc = Document::new(MockKernel::default());
+    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
+    let r = command(
+        &mut doc,
+        json!({"cmd": "drafting_attach_xref", "drawing": "D1", "path": "mixed.dwg",
+               "base": base}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "drafting_edit_xref", "drawing": "D1", "reference": r["reference"],
+               "base": base}),
+    );
+    let why = refused(
+        &mut doc,
+        json!({"cmd": "drafting_close_xref_edit", "drawing": "D1", "base": base}),
+    );
+    assert!(
+        why.contains("1 3D solid") && why.contains("leave_out_bodies"),
+        "{why}"
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    assert!(!dir.join("mixed.bak").exists());
+    assert!(xref(&doc, &base)["editing"].is_object());
+
+    let r = command(
+        &mut doc,
+        json!({"cmd": "drafting_close_xref_edit", "drawing": "D1", "base": base,
+               "leave_out_bodies": true}),
+    );
+    assert_eq!(r["saved"]["bodies_left_out"], 1, "{r}");
+    assert_eq!(std::fs::read(dir.join("mixed.bak")).unwrap(), before);
+    assert_ne!(std::fs::read(&file).unwrap(), before);
 }
 
 #[test]

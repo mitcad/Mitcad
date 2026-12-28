@@ -8,7 +8,9 @@
 //! changes and when a configuration row sets it, without a warning; a pick
 //! of one letter or of a counter still means that region alone; the design
 //! file keeps the reference; Explode Text turns it into one profile per
-//! letter.
+//! letter. The other features of whole profiles take it the same way, and
+//! the `profiles` query tells a text's letters from the openings in them
+//! (mitcad#7368).
 
 use serde_json::{Value, json};
 
@@ -137,8 +139,21 @@ fn a_whole_text_follows_its_text_parameter() {
     let (mut d, t) = labelled();
     every_letter(&d, &t, 2, "with IO");
     // A letter added, one changed for one with a counter, and one letter
-    // with two counters: every letter each time, the counters open.
-    for (label, count) in [("'IOX'", 3), ("'lO'", 2), ("'B'", 1)] {
+    // with two counters: every letter each time, the counters open. In
+    // either kind of quotes, as another text parameter and joined of texts
+    // (mitcad#7368).
+    command(
+        &mut d,
+        json!({"cmd": "add_parameter", "name": "Word", "expression": "'BO'"}),
+    );
+    for (label, count) in [
+        ("'IOX'", 3),
+        ("'lO'", 2),
+        ("'B'", 1),
+        ("\"BOB\"", 3),
+        ("Word", 2),
+        ("Word & \"IX\"", 4),
+    ] {
         command(
             &mut d,
             json!({"cmd": "set_parameter", "name": "Label", "expression": label}),
@@ -327,4 +342,175 @@ fn explode_text_makes_a_profile_of_each_letter() {
         assert_eq!(timeline_status(&d, uid), json!("ok"), "{uid}");
         assert_eq!(ends(&d, uid).len(), before.len(), "{uid}");
     }
+}
+
+/// A feature of every kind that takes whole profiles besides Extrude and
+/// Emboss, of `profiles`, on [`labelled`] with a line along Z (F5) and a
+/// plate's outline (F6) more: Revolve, Sweep and Helix, solid and surface,
+/// a surface Extrude, Patch, and Cell Grid with them as its profiles and as
+/// its keep-out profiles. Sheet Cut and a joined Face need the real
+/// kernel's trims: `cli.whole_text_profiles`.
+fn takers(profiles: &Value) -> Vec<(String, Value)> {
+    let mut defs = Vec::new();
+    for surface in [false, true] {
+        for (name, extra) in [
+            (
+                "extrude",
+                json!({"extent": {"type": "distance", "distance": 4}}),
+            ),
+            ("revolve", json!({"axis": "y", "extent": {"type": "full"}})),
+            ("sweep", json!({"path": {"sketch": "F5", "curves": ["c1"]}})),
+            ("helix", json!({"axis": "y", "pitch": 9, "revolutions": 2})),
+        ] {
+            if name == "extrude" && !surface {
+                continue; // `labelled` has it
+            }
+            let mut def = extra;
+            def["type"] = json!(name);
+            def["profiles"] = profiles.clone();
+            def["operation"] = json!("new_body");
+            if surface {
+                def["surface"] = json!(true);
+            }
+            let kind = if surface { "surface" } else { "solid" };
+            defs.push((format!("{kind} {name}"), def));
+        }
+    }
+    defs.push((
+        "patch".to_owned(),
+        json!({"type": "patch", "profiles": profiles}),
+    ));
+    let cells = json!({"type": "cell_grid", "size": 1, "web": 0.5, "depth": 1,
+        "direction": "positive"});
+    let mut field = cells.clone();
+    field["profiles"] = profiles.clone();
+    defs.push(("cell grid".to_owned(), field));
+    let mut kept = cells;
+    kept["profiles"] = json!([{"sketch": "F6", "region": RECT}]);
+    kept["keepouts"] = profiles.clone();
+    defs.push(("cell grid's keep-out".to_owned(), kept));
+    defs
+}
+
+/// The region of a sketch's only rectangle.
+const RECT: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
+
+/// What the feature `def` makes on a new [`labelled`] whose text reads
+/// `first` as it is added and `then` after: every body's faces, and what the
+/// feature says of itself.
+fn made(def: &Value, first: &str, then: &str, what: &str) -> (Vec<String>, Value) {
+    let (mut d, _) = labelled();
+    let label = |d: &mut Document<MockKernel>, text: &str| {
+        command(
+            d,
+            json!({"cmd": "set_parameter", "name": "Label", "expression": text}),
+        );
+    };
+    label(&mut d, first);
+    command(&mut d, json!({"cmd": "sketch.create", "plane": "xz"}));
+    command(
+        &mut d,
+        json!({"cmd": "sketch.add_line", "sketch": "F5", "start": [0, 0], "end": [0, 20]}),
+    );
+    command(&mut d, json!({"cmd": "sketch.create"}));
+    command(
+        &mut d,
+        json!({"cmd": "sketch.add_rectangle", "sketch": "F6", "corner": [-5, -5],
+               "width": 40, "height": 20}),
+    );
+    command(&mut d, json!({"cmd": "add_feature", "def": def}));
+    label(&mut d, then);
+    assert_eq!(timeline_status(&d, "F7"), json!("ok"), "{what}");
+    let mut faces: Vec<String> = d
+        .bodies()
+        .iter()
+        .flat_map(|b| b.shape.faces.iter().map(ToString::to_string))
+        .collect();
+    faces.sort();
+    let feature = query(&d, json!({"query": "feature", "uid": "F7"}));
+    (faces, feature["remarks"].clone())
+}
+
+#[test]
+fn every_profile_feature_takes_a_text_as_its_letters() {
+    // Made while the text reads "IO" and followed to "BOX": what the three
+    // letters picked one by one make of "BOX", and more than its first.
+    let (_, t) = labelled();
+    let whole = takers(&json!([{"sketch": "F1", "region": format!("r{{{t}}}")}]));
+    let picked: Vec<Value> = letters(&t, 3)
+        .iter()
+        .map(|region| json!({"sketch": "F1", "region": region}))
+        .collect();
+    let each = takers(&json!(picked));
+    let first = takers(&json!([picked[0]]));
+    for (((name, whole), (_, each)), (_, first)) in whole.iter().zip(&each).zip(&first) {
+        let followed = made(whole, "'IO'", "'BOX'", name);
+        assert_eq!(followed, made(each, "'BOX'", "'BOX'", name), "{name}");
+        assert_ne!(followed, made(first, "'BOX'", "'BOX'", name), "{name}");
+    }
+}
+
+/// The regions of sketch `sketch` that the `profiles` query with `texts`
+/// marks with `role` for text `text`, sorted.
+fn marked(doc: &Document<MockKernel>, sketch: &str, role: &str, text: &str) -> Vec<String> {
+    let rows = query(
+        doc,
+        json!({"query": "profiles", "sketch": sketch, "texts": true}),
+    );
+    let mut regions: Vec<String> = rows
+        .as_array()
+        .unwrap_or_else(|| panic!("{rows}"))
+        .iter()
+        .filter(|row| {
+            row[role]
+                .as_array()
+                .is_some_and(|texts| texts.contains(&json!(text)))
+        })
+        .map(|row| row["region"].as_str().unwrap().to_owned())
+        .collect();
+    regions.sort();
+    regions
+}
+
+#[test]
+fn the_profiles_query_tells_a_texts_letters_from_its_openings() {
+    let (mut d, t) = labelled();
+    let opening = [format!("r{{{t}.g1.c1}}")];
+    assert_eq!(marked(&d, "F1", "text_ink", &t), letters(&t, 2));
+    assert_eq!(marked(&d, "F1", "text_openings", &t), opening);
+    // Asked for only: the plain query is as it was.
+    let plain = query(&d, json!({"query": "profiles", "sketch": "F1"}));
+    assert!(!plain.to_string().contains("text_"), "{plain}");
+    // A line across the I makes two pieces of its stroke, both the text's
+    // and what the whole text means; a circle in the O's opening is a shape
+    // of its own; a second text has its own letters.
+    command(
+        &mut d,
+        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 3], "end": [7, 3]}),
+    );
+    command(
+        &mut d,
+        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [10.5, 3.5], "diameter": 1}),
+    );
+    let made = command(
+        &mut d,
+        json!({"cmd": "sketch.add_text", "sketch": "F1", "text": "I", "at": [30, 0],
+               "height": 10}),
+    );
+    let second = made["texts"][0].as_str().unwrap().to_owned();
+    let ink = marked(&d, "F1", "text_ink", &t);
+    assert_eq!(ink.len(), 3, "{ink:?}");
+    assert_eq!(ink, whole_text_regions(&d, &t));
+    assert_eq!(marked(&d, "F1", "text_openings", &t), opening);
+    assert_eq!(marked(&d, "F1", "text_ink", &second), letters(&second, 1));
+    // A QR code is no text of letters.
+    let sketch = command(&mut d, json!({"cmd": "sketch.create"}));
+    assert_eq!(sketch["uid"], json!("F5"), "{sketch}");
+    let made = command(
+        &mut d,
+        json!({"cmd": "sketch.add_code", "sketch": "F5", "text": "A", "at": [0, 0],
+               "module": 1}),
+    );
+    let code = made["texts"][0].as_str().unwrap().to_owned();
+    assert_eq!(marked(&d, "F5", "text_ink", &code), Vec::<String>::new());
 }

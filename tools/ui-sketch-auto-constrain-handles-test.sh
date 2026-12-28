@@ -54,5 +54,7 @@ handles() {
 }
 
 handles "Floating" --chrome=floating
-handles "Docked" --chrome=docked
+if ui_layout_part docked; then
+  handles "Docked" --chrome=docked
+fi
 ui_finish 'UI sketch Auto Constrain of spline handles'

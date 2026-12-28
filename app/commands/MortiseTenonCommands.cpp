@@ -10,6 +10,7 @@
 // holds both and names each body's occurrence path from it.
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
+#include "CutterChoice.hpp"
 
 namespace mitcad::cmd {
 namespace {
@@ -196,6 +197,16 @@ CommandDef mortiseTenonCommand(const CommandContext& context) {
     }
     return QStringLiteral("Added mortise and tenon (%1)").arg(kind);
   };
+  // The cutter from the design's machines or the tool libraries
+  // (mitcad#7226).
+  addCutterChoice(def, context, QStringLiteral("tool_diameter"),
+                  {QStringLiteral("mortise_tenon"),
+                   [](const QJsonObject& tool, CommandState& state, const CommandContext& model) {
+                     setCutterLength(state, QStringLiteral("tool_diameter"),
+                                     tool.value(QStringLiteral("diameter")).toDouble(), model);
+                   },
+                   {QStringLiteral("tool_diameter")},
+                   rounded});
   return def;
 }
 

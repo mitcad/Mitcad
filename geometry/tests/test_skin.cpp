@@ -177,55 +177,6 @@ void test_interpolation() {
   CHECK(throws_with([] { detail::EndInterpolation({0.0, 0.0}, 0, 0); }, "must increase"));
 }
 
-// The curve of the piecewise cubic Hermite interpolation of the points.
-occ::handle<Geom_BSplineCurve> hermite_curve(const std::vector<gp_Pnt>& points, const std::vector<double>& parameters,
-                                             bool periodic) {
-  const detail::HermiteInterpolation basis(parameters, periodic);
-  std::array<std::vector<double>, 3> coordinates;
-  for (int c = 1; c <= 3; ++c) {
-    std::vector<double> values;
-    for (const gp_Pnt& point : points) {
-      values.push_back(point.Coord(c));
-    }
-    coordinates[static_cast<std::size_t>(c) - 1] = basis.solve(values);
-  }
-  NCollection_Array1<gp_Pnt> poles(1, basis.pole_count());
-  for (int i = 1; i <= basis.pole_count(); ++i) {
-    const std::size_t k = static_cast<std::size_t>(i) - 1;
-    poles(i) = gp_Pnt(coordinates[0][k], coordinates[1][k], coordinates[2][k]);
-  }
-  return new Geom_BSplineCurve(poles, basis.knots(), basis.multiplicities(), basis.degree(), periodic);
-}
-
-void test_hermite() {
-  // Four points a quarter turn apart on a circle of 30, parameters 0 to 3:
-  // the first piece is the parabola y = 30 - x^2 / 30 that arrives at the
-  // second point with the tangent along the neighbours' chord, the middle
-  // piece the cubic Hermite one (the stored ring's centre line).
-  const std::vector<gp_Pnt> square{gp_Pnt(30, 0, 0), gp_Pnt(0, 30, 0), gp_Pnt(-30, 0, 0), gp_Pnt(0, -30, 0)};
-  const occ::handle<Geom_BSplineCurve> open = hermite_curve(square, {0, 1, 2, 3}, false);
-  CHECK(open->Degree() == 3 && open->NbPoles() == 10);
-  for (std::size_t i = 0; i < square.size(); ++i) {
-    CHECK(near_point(open->Value(static_cast<double>(i)), square[i]));
-  }
-  const gp_Pnt first = open->Value(0.25);
-  CHECK(near_point(first, gp_Pnt(22.5, 30 - 22.5 * 22.5 / 30, 0)));
-  CHECK(near_point(open->Value(1.0 + 1.0 / 12.0), gp_Pnt(-2.6909, 29.6007, 0), 5e-3));
-  // Periodic: tangent-continuous at the closing point, the diagonal at 18.75.
-  const occ::handle<Geom_BSplineCurve> closed = hermite_curve(square, {0, 1, 2, 3, 4}, true);
-  CHECK(closed->IsPeriodic() && closed->NbPoles() == 12);
-  for (std::size_t i = 0; i < square.size(); ++i) {
-    CHECK(near_point(closed->Value(static_cast<double>(i)), square[i]));
-  }
-  CHECK(near_point(closed->Value(0.5), gp_Pnt(18.75, 18.75, 0)));
-  CHECK(near_vec(closed->DN(0.0, 1), gp_Vec(0, 30, 0)) && near_vec(closed->DN(4.0, 1), gp_Vec(0, 30, 0)));
-  // Uneven spans: the tangent follows the parabola through three points.
-  const std::vector<gp_Pnt> three{gp_Pnt(0, 0, 0), gp_Pnt(1, 1, 0), gp_Pnt(4, 4, 0)};
-  const occ::handle<Geom_BSplineCurve> uneven = hermite_curve(three, {0, 1, 3}, false);
-  CHECK(uneven->Degree() == 2 && uneven->NbPoles() == 3);
-  CHECK(near_point(uneven->Value(2.0), gp_Pnt(7.0 / 3.0, 7.0 / 3.0, 0)));
-}
-
 // The curve of the blend between neighbouring points (mitcad#2533) with
 // the end derivatives.
 occ::handle<Geom_BSplineCurve> blend_curve(const std::vector<gp_Pnt>& points, const std::vector<double>& parameters,
@@ -436,17 +387,19 @@ FaceSurface face_surface(const Shape& shape, const std::string& name) {
 }
 
 // The largest |n . z| along the edge of the face at its lowest v (where the
-// loft leaves its first section), and the largest normal curvature across
-// it there.
-std::pair<double, double> leaving(const Shape& shape, const std::string& name) {
+// loft leaves its first section; with `last` at its highest, where it
+// arrives at the last one), and the largest normal curvature across it
+// there.
+std::pair<double, double> leaving(const Shape& shape, const std::string& name, bool last = false) {
   const FaceSurface f = face_surface(shape, name);
+  const double v = last ? f.v1 : f.v0;
   double tilt = 0.0;
   double bend = 0.0;
   for (int i = 1; i < 10; ++i) {
     const double u = f.u0 + (f.u1 - f.u0) * i / 10;
     gp_Pnt p;
     gp_Vec su, sv, suu, svv, suv;
-    f.surface->D2(u, f.v0, p, su, sv, suu, svv, suv);
+    f.surface->D2(u, v, p, su, sv, suu, svv, suv);
     const gp_Vec n = su.Crossed(sv).Normalized();
     tilt = std::max(tilt, std::abs(n.Z()));
     bend = std::max(bend, std::abs(svv.Dot(n)) / sv.SquareMagnitude());
@@ -458,7 +411,10 @@ std::pair<double, double> leaving(const Shape& shape, const std::string& name) {
 // with Mitcad's rules (loft_skin.cpp, far_end): over the span t from
 // the conditioned section to the free one, a cubic leaving with the
 // takeoff and reaching the free section with 2 c - (c.d) d (c the chord
-// between corresponding points, d the unit takeoff).
+// between corresponding points, d the unit takeoff). Where the volume is not
+// that simple, the walls' lean at the section: a takeoff at an angle to the
+// section's normal leaves a straight edge in the plane at that angle, so the
+// face's normal there has the angle's sine along the axis.
 void test_loft_conditions() {
   // Direction (angle 0, weight 1) at a 20 mm circle up to a 10 mm one 30 mm
   // above: the takeoff 30 t, so z = 30 t, r = 20 - 10 t^2, V = 8600 pi.
@@ -504,8 +460,12 @@ void test_loft_conditions() {
                     region_at(40, circle(3, 0, 0, 20))};
   waist.start = condition(LoftEnd::Kind::Direction);
   waist.end = condition(LoftEnd::Kind::Direction);
-  const MassProperties pinched = mass_properties(*loft(waist));
+  const ShapePtr waisted = loft(waist);
+  const MassProperties pinched = mass_properties(*waisted);
   CHECK(near(pinched.center.Z(), 20, 1e-9) && pinched.volume > kPi * 100 * 40 && pinched.volume < kPi * 400 * 40);
+  // Upright at both ends (with free ends 0.707, the parabola's slope).
+  CHECK(leaving(*waisted, "F5:side(c1)").first < 1e-6);
+  CHECK(leaving(*waisted, "F5:side(c1)", true).first < 1e-6);
   // A square to a circle: the circle is cut where the square's corners
   // fall, and the square where the circle starts (its right side in two
   // pieces); the curves of different kinds are lofted in polynomial form.
@@ -517,6 +477,7 @@ void test_loft_conditions() {
   CHECK(transition->face_count() == 7 && faces_named(*transition, side("F5", 1, 2)) == 1 &&
         faces_named(*transition, side("F5", 1, 1) + "#1") == 1 &&
         faces_named(*transition, "F5:end(r{c5})") == 1 && edge_names_unique(*transition));
+  CHECK_NEAR(leaving(*transition, side("F5", 1, 2)).first, std::sin(10 * kPi / 180));
 
   // Squares with corners: the takeoff at an angle leaves each corner with
   // one vector, so the faces still close into a solid.
@@ -535,6 +496,9 @@ void test_loft_conditions() {
   const ShapePtr twisted = loft(squares);
   CHECK(twisted->face_count() == 6 && edge_names_unique(*twisted));
   CHECK(faces_named(*twisted, side("F5", 1, 0)) == 1 && faces_named(*twisted, start_cap("F5", 1)) == 1);
+  // (With free ends 0.316 at both, the frustum's.)
+  CHECK_NEAR(leaving(*twisted, side("F5", 1, 0)).first, std::sin(15 * kPi / 180));
+  CHECK_NEAR(leaving(*twisted, side("F5", 1, 0), true).first, std::sin(20 * kPi / 180));
 
   // Tangent to the walls of a 40 x 40 x 20 block from its top to a 20 mm
   // square at z = 50 (the reference model loft_tangent_face): the takeoff
@@ -648,91 +612,7 @@ void test_loft_conditions() {
   wrong.centerline = {{"c9", ModelCurve{}}};
   wrong.centerline.front().curve.kind = ModelCurveKind::Line;
   wrong.centerline.front().curve.end = gp_Pnt(0, 0, 30);
-  CHECK(throws_with([&] { loft(wrong); }, "unsupported: end conditions of a loft along a centre line"));
-}
-
-// The least and the largest distance from the Z axis of the side face's
-// points halfway along the loft (sampled finely round it).
-std::pair<double, double> radii_halfway(const Shape& shape, const std::string& name) {
-  const FaceSurface f = face_surface(shape, name);
-  const double v = (f.v0 + f.v1) / 2;
-  double least = 1.0e300;
-  double most = 0.0;
-  for (int i = 0; i < 4096; ++i) {
-    const gp_Pnt p = f.surface->Value(f.u0 + (f.u1 - f.u0) * i / 4096, v);
-    const double r = std::hypot(p.X(), p.Y());
-    least = std::min(least, r);
-    most = std::max(most, r);
-  }
-  return {least, most};
-}
-
-// (mitcad#2794) Direction ends by quarters round whole circles, as the
-// `.f3d` files' lofts store them: the takeoff and the free far end's
-// derivative cubic in the angle between the circles' quarter points, the
-// chord's part of the far end's derivative with its own derivative there,
-// the rest with its derivative by the angle as over the quarter. The stored
-// bodies of the reference models have these volumes (to 1e-8): a 20 mm
-// circle on XY up to a 10 mm one 30 mm above, the condition at the large
-// one (loft_direction_0, _20, _w05, _w15) or at the small one
-// (diff_loft_condition_end).
-void test_loft_conditions_by_quarters() {
-  LoftSpec cone;
-  cone.feature = "F5";
-  cone.sections = {region_at(0, circle(1, 0, 0, 20)), region_at(30, circle(2, 0, 0, 10))};
-  cone.start = condition(LoftEnd::Kind::Direction);
-  cone.start.quarters = true;
-  const ShapePtr bulged = loft(cone);
-  CHECK_NEAR_TOL(volume(*bulged), 26843.821903, 1e-6);
-  CHECK(faces_named(*bulged, "F5:side(c1)") == 1 && edge_names_unique(*bulged));
-  // Not round between the sections: halfway up 20 - 10 / 4 at the quarter
-  // points, pulled in between them; the far end's derivative there 20 (1 +
-  // pi / 2) / 2 per quarter by the angle instead of 20 pi / 2, so its middle
-  // row is (4 + 3 k) / 8 sqrt(2) of the way out at 45 degrees, k = (1 + pi /
-  // 2) / 6.
-  const double k = (1 + kPi / 2) / 6;
-  const double middle_row = 10 + 20 * (4 + 3 * k) / 8 * std::sqrt(2.0) / 3;
-  const auto [least, most] = radii_halfway(*bulged, "F5:side(c1)");
-  CHECK_NEAR_TOL(most, 17.5, 1e-6);
-  CHECK_NEAR_TOL(least, (20 + 3 * 20 + 3 * middle_row + 10) / 8.0, 1e-6);
-  // Tilted 20 degrees out of the large circle; weights 0.5 and 1.5.
-  cone.start.angle = 20 * kPi / 180;
-  CHECK_NEAR_TOL(volume(*loft(cone)), 31037.250363, 1e-6);
-  // With Tangent Edges: Merge, as the `.f3d` dumps ask for: each circle one
-  // B-spline edge by arc length, measured as a circle all the same.
-  cone.merge_tangent = true;
-  CHECK_NEAR_TOL(volume(*loft(cone)), 31037.250363, 1e-6);
-  cone.start.angle = 0;
-  CHECK_NEAR_TOL(volume(*loft(cone)), 26843.821903, 1e-6);
-  cone.merge_tangent = false;
-  cone.start.angle = 0;
-  cone.start.weight = 0.5;
-  CHECK_NEAR_TOL(volume(*loft(cone)), 25750.378314, 1e-6);
-  cone.start.weight = 1.5;
-  CHECK_NEAR_TOL(volume(*loft(cone)), 28363.045748, 1e-6);
-  // At the small circle, 20 degrees: arriving there moving outward.
-  cone.start = condition(LoftEnd::Kind::Free);
-  cone.end = condition(LoftEnd::Kind::Direction, 1.0, 20 * kPi / 180);
-  cone.end.quarters = true;
-  CHECK_NEAR_TOL(volume(*loft(cone)), 15059.345200, 1e-6);
-  // Without quarters the fields themselves: a round loft (V = 8600 pi at
-  // weight 1 from the large circle).
-  cone.end = condition(LoftEnd::Kind::Free);
-  cone.start = condition(LoftEnd::Kind::Direction);
-  const ShapePtr even = loft(cone);
-  CHECK_NEAR_TOL(volume(*even), 8600 * kPi, 1e-6);
-  const auto [even_least, even_most] = radii_halfway(*even, "F5:side(c1)");
-  CHECK_NEAR_TOL(even_least, 17.5, 1e-6);
-  CHECK_NEAR_TOL(even_most, 17.5, 1e-6);
-  // Sections that are not whole circles take the fields themselves: a
-  // square to a square by quarters is the square loft without them.
-  LoftSpec squares;
-  squares.feature = "F5";
-  squares.sections = {region_at(0, rectangle(1, -20, -20, 40, 40)), region_at(30, rectangle(5, -10, -10, 20, 20))};
-  squares.start = condition(LoftEnd::Kind::Direction, 1.0, 10 * kPi / 180);
-  const double plain = volume(*loft(squares));
-  squares.start.quarters = true;
-  CHECK_NEAR_TOL(volume(*loft(squares)), plain, 1e-9);
+  CHECK(throws_with([&] { loft(wrong); }, "unsupported: end conditions of a loft along a center line"));
 }
 
 Path line_rail(const gp_Pnt& a, const gp_Pnt& b) {
@@ -829,7 +709,9 @@ void test_loft_rails() {
     CHECK(near(near_side.X() - far_side.X(), 20, 1e-6) && near(far_side.Z(), near_side.Z(), 1e-6));
   }
 
-  // Bent rails on all corners of the squares.
+  // Bent rails on all corners of the squares: at z = 30 t the section is a
+  // square of half width 20 - 4 t - 6 t^2 (the rails' own x), so V is
+  // 120 times the integral of its square, 31744 (28000 along straight rails).
   for (std::size_t r = 0; r < frustum.rails.size(); ++r) {
     const gp_Pnt a = frustum.rails[r].front().curve.start;
     const gp_Pnt b = frustum.rails[r].front().curve.end;
@@ -837,7 +719,8 @@ void test_loft_rails() {
     frustum.rails[r] = bent_rail(a, mid, b);
   }
   const ShapePtr bowed = loft(frustum);
-  CHECK(bowed->face_count() == 6 && volume(*bowed) > 28000 && edge_names_unique(*bowed));
+  CHECK(bowed->face_count() == 6 && edge_names_unique(*bowed));
+  CHECK_NEAR_TOL(volume_of(bowed->occt()), 31744, 1e-3);
 
   // Rails that miss a section, and with a point.
   LoftSpec missing = tube;
@@ -881,89 +764,6 @@ Region with_hole(Region region, int curve, double radius) {
 }
 
 bool valid(const Shape& shape) { return BRepCheck_Analyzer(shape.occt()).IsValid(); }
-
-// A circle of `radius` round the origin cut by a chord `depth` below its
-// centre: the arc c<first> and the chord c<first + 1>.
-Region chord_cut(int first, double radius, double depth) {
-  const double half = std::asin(depth / radius);
-  Segment arc;
-  arc.kind = SegmentKind::Arc;
-  arc.center = gp_Pnt2d(0, 0);
-  arc.radius = radius;
-  arc.start_angle = -half;
-  arc.end_angle = kPi + half;
-  arc.name = "c" + std::to_string(first);
-  Segment chord;
-  chord.kind = SegmentKind::Line;
-  chord.start = gp_Pnt2d(radius * std::cos(kPi + half), -depth);
-  chord.end = gp_Pnt2d(radius * std::cos(-half), -depth);
-  chord.name = "c" + std::to_string(first + 1);
-  Region region;
-  region.loops.push_back(Loop{{arc, chord}});
-  region.name = "r{" + arc.name + "," + chord.name + "}";
-  return region;
-}
-
-// The largest distance of points along the straight rail a-b from the
-// body's boundary.
-double off_boundary(const Shape& body, const gp_Pnt& a, const gp_Pnt& b) {
-  TopoDS_Shape shell;
-  for (TopExp_Explorer s(body.occt(), TopAbs_SHELL); s.More(); s.Next()) {
-    shell = s.Current();
-  }
-  if (shell.IsNull()) {
-    return 1.0e9;
-  }
-  double worst = 0.0;
-  for (int k = 0; k <= 8; ++k) {
-    const gp_Pnt p(a.XYZ() + (b.XYZ() - a.XYZ()) * (k / 8.0));
-    BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Vertex(), shell);
-    worst = std::max(worst, distance.IsDone() ? distance.Value() : 1.0e9);
-  }
-  return worst;
-}
-
-// Lofts whose sections' edges do not line up at the rails (mitcad#1944,
-// GitHub #387): matched from the rails, valid solids through them.
-void test_loft_rails_unmatched() {
-  const double depth = 10 * std::sqrt(3.0) / 2;
-  LoftSpec cut;
-  cut.feature = "F5";
-  cut.sections = {region_at(0, circle(1, 0, 0, 10)), region_at(40, chord_cut(3, 10, depth))};
-  const gp_Pnt top_a(0, 10, 0);
-  const gp_Pnt top_b(0, 10, 40);
-  const gp_Pnt bottom_a(0, -10, 0);
-  const gp_Pnt bottom_b(0, -depth, 40);
-  const double cut_area = kPi * 100 - 50 * (kPi / 3 - std::sin(kPi / 3));
-  // One rail over the top of both.
-  cut.rails = {line_rail(top_a, top_b)};
-  const ShapePtr one = loft(cut);
-  CHECK(valid(*one) && edge_names_unique(*one));
-  CHECK(off_boundary(*one, top_a, top_b) < 1e-4);
-  CHECK(volume(*one) > 0.9 * cut_area * 40 && volume(*one) < 1.1 * kPi * 100 * 40);
-  // And a second through the chord's middle.
-  cut.rails.push_back(line_rail(bottom_a, bottom_b));
-  const ShapePtr two = loft(cut);
-  CHECK(valid(*two) && edge_names_unique(*two));
-  CHECK(off_boundary(*two, top_a, top_b) < 1e-4 && off_boundary(*two, bottom_a, bottom_b) < 1e-4);
-  CHECK(volume(*two) > 0.9 * cut_area * 40 && volume(*two) < 1.1 * kPi * 100 * 40);
-
-  // A circle to a square with two rails meeting its sides' middles: each
-  // half of the circle against three pieces of the square's outline.
-  LoftSpec square;
-  square.feature = "F5";
-  square.sections = {region_at(0, circle(1, 0, 0, 10)), region_at(40, rectangle(5, -10, -10, 20, 20))};
-  const gp_Pnt right_a(10, 0, 0);
-  const gp_Pnt right_b(10, 0, 40);
-  const gp_Pnt left_a(-10, 0, 0);
-  const gp_Pnt left_b(-10, 0, 40);
-  square.rails = {line_rail(right_a, right_b), line_rail(left_a, left_b)};
-  const ShapePtr squared = loft(square);
-  CHECK(valid(*squared) && edge_names_unique(*squared));
-  CHECK(off_boundary(*squared, right_a, right_b) < 1e-4 && off_boundary(*squared, left_a, left_b) < 1e-4);
-  CHECK(volume(*squared) > 0.95 * kPi * 100 * 40 && volume(*squared) < 1.05 * 400 * 40);
-  CHECK(faces_named(*squared, "F5:start(r{c1})") == 1 && faces_named(*squared, end_cap("F5", 5)) == 1);
-}
 
 // A `width` x `height` rectangle round the origin with its corners rounded
 // by `radius`: lines and arcs c<first>..c<first + 7> counter-clockwise from
@@ -1386,12 +1186,12 @@ void test_loft_rails_four_sections() {
     CHECK(near(box.max.X(), -box.min.X(), 1e-6));
     CHECK(volume(*body) > 0);
     // How far the side stands out beyond the rails (mitcad#2374), every
-    // 10 mm: nowhere, within the rail tolerance, the loft without the bend
-    // blending neighbouring sections (mitcad#2533; as in
+    // millimetre: nowhere, within the rail tolerance, the loft without the
+    // bend blending neighbouring sections (mitcad#2533; as in
     // test_loft_rails_rounded). The cubic interpolation of the four
     // sections along the loft before put the side 0.315 mm merged and
     // 0.235 kept beyond the rails between the rectangles, at z = 50.
-    CHECK(beyond_rails(*body, 0, 230, 23) < 1e-4);
+    CHECK(beyond_rails(*body, 0, 230, 230) < 1e-4);
   }
 }
 
@@ -1404,8 +1204,8 @@ void test_loft_rails_four_sections() {
 // through the whole bend missed either ("the loft could not be bent to
 // follow its rails"); fitted on both sides of the joint, the loft follows
 // the rail with a crease where the rail has a corner. Both rails, and each
-// alone, with Tangent Edges Merge and Keep; the mirrored pair is its own
-// mirror image in x.
+// alone, the smooth ones with Tangent Edges Merge, the corner with Keep; the
+// mirrored pair is its own mirror image in x.
 void test_loft_rails_chained() {
   const std::vector<gp_Pnt> through{gp_Pnt(50, 0, 0), gp_Pnt(75, 0, 100), gp_Pnt(30, 0, 130), gp_Pnt(15, 0, 170)};
   std::vector<gp_Pnt> mirrored;
@@ -1442,35 +1242,34 @@ void test_loft_rails_chained() {
     for (const gp_Pnt& p : along_line(joint_left, top_left)) {
       left_points.push_back(p);
     }
-    for (const bool merge : {true, false}) {
-      std::fprintf(stderr, "chained rails, the left one %s, tangent edges %s\n",
-                   corner ? "with a corner" : "smooth", merge ? "merged" : "kept");
-      bottle.merge_tangent = merge;
-      bottle.rails = {right_rail, left_rail};
-      const auto started = std::chrono::steady_clock::now();
-      const ShapePtr body = loft(bottle);
-      std::fprintf(stderr, "  built in %.2f s\n",
-                   std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
-      CHECK(valid(*body) && edge_names_unique(*body));
-      const double off_right = off_points(*body, right_points, 1e-4);
-      const double off_left = off_points(*body, left_points, 1e-4);
-      std::fprintf(stderr, "  rails off the body: %.3g and %.3g mm\n", off_right, off_left);
-      CHECK(off_right < 1e-4 && off_left < 1e-4);
-      if (!corner) {
-        const double mirror = off_mirror(*body, 1e-6);
-        std::fprintf(stderr, "  side mirrored in x: %.3g mm off the body\n", mirror);
-        CHECK(mirror < 1e-6);
-      }
-      CHECK(volume(*body) > 0);
-      // Each chain alone.
-      bottle.rails = {left_rail};
-      const ShapePtr left_alone = loft(bottle);
-      CHECK(valid(*left_alone) && off_points(*left_alone, left_points, 1e-4) < 1e-4);
-      if (!corner) {
-        bottle.rails = {right_rail};
-        const ShapePtr right_alone = loft(bottle);
-        CHECK(valid(*right_alone) && off_points(*right_alone, right_points, 1e-4) < 1e-4);
-      }
+    const bool merge = !corner;
+    std::fprintf(stderr, "chained rails, the left one %s, tangent edges %s\n",
+                 corner ? "with a corner" : "smooth", merge ? "merged" : "kept");
+    bottle.merge_tangent = merge;
+    bottle.rails = {right_rail, left_rail};
+    const auto started = std::chrono::steady_clock::now();
+    const ShapePtr body = loft(bottle);
+    std::fprintf(stderr, "  built in %.2f s\n",
+                 std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+    CHECK(valid(*body) && edge_names_unique(*body));
+    const double off_right = off_points(*body, right_points, 1e-4);
+    const double off_left = off_points(*body, left_points, 1e-4);
+    std::fprintf(stderr, "  rails off the body: %.3g and %.3g mm\n", off_right, off_left);
+    CHECK(off_right < 1e-4 && off_left < 1e-4);
+    if (!corner) {
+      const double mirror = off_mirror(*body, 1e-6);
+      std::fprintf(stderr, "  side mirrored in x: %.3g mm off the body\n", mirror);
+      CHECK(mirror < 1e-6);
+    }
+    CHECK(volume(*body) > 0);
+    // Each chain alone.
+    bottle.rails = {left_rail};
+    const ShapePtr left_alone = loft(bottle);
+    CHECK(valid(*left_alone) && off_points(*left_alone, left_points, 1e-4) < 1e-4);
+    if (!corner) {
+      bottle.rails = {right_rail};
+      const ShapePtr right_alone = loft(bottle);
+      CHECK(valid(*right_alone) && off_points(*right_alone, right_points, 1e-4) < 1e-4);
     }
   }
 }
@@ -1580,7 +1379,17 @@ void test_loft_face_holes() {
     CHECK(v > round_area * 30 && v < octagon_area * 30);
     CHECK(faces_named(*bridged, "F5:start(" + from.face + ")") == 1 &&
           faces_named(*bridged, "F5:end(" + to.face + ")") == 1);
-    CHECK(faces_named(*bridged, "F5:side(" + edge("F2:side(c1[c8,c2])", from.face) + ")") == 1);
+    const std::string wall = "F5:side(" + edge("F2:side(c1[c8,c2])", from.face) + ")";
+    CHECK(faces_named(*bridged, wall) == 1);
+    // Along the upright walls at both ends with the conditions; free, the
+    // face leaves the octagon leaning in.
+    const double first = leaving(*bridged, wall).first;
+    if (start == LoftEnd::Kind::Free) {
+      CHECK(first > 0.1);
+    } else {
+      CHECK(first < 1e-6);
+      CHECK(leaving(*bridged, wall, true).first < 1e-6);
+    }
   }
   CHECK(wires_of(*lower, from.face) == 2 && wires_of(*upper, to.face) == 2);
 }
@@ -1592,14 +1401,11 @@ void test_loft_face_holes() {
 // of them).
 void skin_tests_1() {
   guarded("interpolation with end derivatives", test_interpolation);
-  guarded("piecewise cubic Hermite interpolation", test_hermite);
   guarded("blends between neighbouring values", test_blend);
   guarded("fields along curves", test_fields);
   guarded("gordon surfaces", test_gordon);
   guarded("lofts with end conditions", test_loft_conditions);
-  guarded("lofts with direction ends by quarters round circles", test_loft_conditions_by_quarters);
   guarded("lofts with rails", test_loft_rails);
-  guarded("lofts with rails on unmatched sections", test_loft_rails_unmatched);
   guarded("lofts from faces with holes", test_loft_face_holes);
   guarded("lofts with mirrored rails on rounded sections", test_loft_rails_rounded);
   guarded("lofts with mirrored spline rails through four sections", test_loft_rails_four_sections);

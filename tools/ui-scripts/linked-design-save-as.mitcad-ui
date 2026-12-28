@@ -8,7 +8,7 @@ command file.save_as
 focus-dialog '^Save As$'
 key ctrl+a
 type '${MITCAD_TEST_WORK}/project/new/holder.mitcad'
-sleep 300
+wait-log '^Dialog field Save As: ${MITCAD_TEST_WORK:re}/project/new/holder[.]mitcad$'
 key Return
 focus-main
 wait-log '^Saved ${MITCAD_TEST_WORK:re}/project/new/holder[.]mitcad$'

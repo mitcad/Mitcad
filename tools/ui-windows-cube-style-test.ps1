@@ -20,7 +20,7 @@ $work = Join-Path $script:UiOut 'pictures'
 New-Item -ItemType Directory -Force $work | Out-Null
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_CHROME = 'floating'
-$env:MITCAD_TEST_STEP_MS = '100'
+$env:MITCAD_TEST_STEP_MS = '50'
 $env:MITCAD_LOG_ORIENTATION_CUBE = '1'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/cube-style.mitcad-ui'
 Ui-StartApp 'cube-style' @('--ui=qt', '--no-mcp', '--chrome=floating')

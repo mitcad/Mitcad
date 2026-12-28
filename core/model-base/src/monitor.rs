@@ -83,6 +83,9 @@ pub struct RecomputeMonitor {
     /// The first of `must_build` that failed
     /// ([`RecomputeMonitor::failed_must_build`]).
     failed_must_build: Mutex<Option<FeatureUid>>,
+    /// What the kernel call running under it has failed with one way,
+    /// while it goes on with another ([`RecomputeMonitor::note_failure`]).
+    failure: Mutex<Option<String>>,
 }
 
 /// The reason of a monitor cancelled because a feature that must build
@@ -157,6 +160,7 @@ impl Default for RecomputeMonitor {
             evaluation_deadline: Mutex::new(None),
             timed: AtomicBool::new(false),
             failed_must_build: Mutex::new(None),
+            failure: Mutex::new(None),
         }
     }
 }
@@ -221,6 +225,24 @@ impl RecomputeMonitor {
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
             .or_else(|| self.parents.iter().find_map(|p| p.cancel_reason()))
+    }
+
+    /// The kernel call running under this monitor has failed one way with
+    /// `failure` (its text, [`crate::notice::FeatureError::text`]) and goes
+    /// on with another (a shell whose offset failed, building its wall as a
+    /// cavity, mitcad#7098); the last one noted stays, an empty one takes it
+    /// back. Its own only: no parent learns of it.
+    pub fn note_failure(&self, failure: &str) {
+        *self.failure.lock().unwrap_or_else(PoisonError::into_inner) =
+            (!failure.is_empty()).then(|| failure.to_owned());
+    }
+
+    /// The failure noted last ([`RecomputeMonitor::note_failure`]).
+    pub fn noted_failure(&self) -> Option<String> {
+        self.failure
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Whether it was cancelled, one of its parents was, or its deadline

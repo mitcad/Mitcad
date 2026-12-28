@@ -15,7 +15,7 @@ if(Python3_Interpreter_FOUND)
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/sheet-convert-formed-1329-reported-test.py"
             --cli "$<TARGET_FILE:mitcad-cli>"
             --work "${CMAKE_CURRENT_BINARY_DIR}/sheet-convert-formed-1329-reported")
-  set_tests_properties(cli.sheet_convert_formed_1329_reported PROPERTIES TIMEOUT 1800
+  set_tests_properties(cli.sheet_convert_formed_1329_reported PROPERTIES TIMEOUT 900
     ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
     SKIP_REGULAR_EXPRESSION "sheet convert formed 1329 reported: skipped")
 endif()

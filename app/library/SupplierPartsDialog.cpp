@@ -109,8 +109,8 @@ SupplierPartsDialog::SupplierPartsDialog(const SupplierPartsRequest& request, QW
       if (!link.isEmpty() && !item->text().isEmpty()) {
         item->setData(kLinkRole, link);
         item->setToolTip(m_columns[c] == SupplierColumn::PartNumber && !article.shop.isEmpty()
-                             ? tr("%1 in %2 (double-click, Return or Open Link)").arg(link, article.shop)
-                             : tr("%1 (double-click, Return or Open Link)").arg(link));
+                             ? tr("%1 in %2 (double-click, Enter or Open Link)").arg(link, article.shop)
+                             : tr("%1 (double-click, Enter or Open Link)").arg(link));
         item->setForeground(palette().brush(QPalette::Link));
         QFont font = item->font();
         font.setUnderline(true);

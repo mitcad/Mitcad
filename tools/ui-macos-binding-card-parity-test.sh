@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/Bindings app/browser/BindingList app/browser/Browser app/browser/Timeline app/platform/macos app/MainWindowNative
-# Synthetic binding-card identities/actions in both macOS frontends/themes.
+# Synthetic binding-card identities/actions in both macOS frontends (AppKit in both themes).
 # AppKit hover uses actual WindowServer movement and existing event access.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -15,7 +15,10 @@ frontend=$4
 case "$frontend" in qt|native) ;; *) exit 2 ;; esac
 ui_init "$1" "$3"
 UI_TIMEOUT=180
-for scheme in light dark; do
+# Nothing in the Qt steps looks at the theme: qt runs light, native both.
+schemes=light
+[ "$frontend" = qt ] || schemes='light dark'
+for scheme in $schemes; do
   rm -rf "$MITCAD_SETTINGS_DIR"
   mkdir -p "$MITCAD_SETTINGS_DIR"
   export MITCAD_TEST_WORK=$UI_OUT/files/$frontend-$scheme
@@ -46,4 +49,4 @@ assert before == after, "reading/editing then cancelling the cards changed the s
 print("Verified: binding card reads and cancelled editors preserve the complete model")
 PY
 done
-echo "PASS: binding card UI parity ($frontend, light and dark)"
+echo "PASS: binding card UI parity ($frontend, ${schemes/ / and })"

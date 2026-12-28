@@ -61,5 +61,7 @@ profiles() {
 }
 
 profiles "Floating" --chrome=floating
-profiles "Docked" --chrome=docked
+if ui_layout_part docked; then
+  profiles "Docked" --chrome=docked
+fi
 ui_finish 'UI profiles of curves of several sketches and Portions to Keep'

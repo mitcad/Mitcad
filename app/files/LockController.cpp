@@ -207,7 +207,7 @@ public:
         clicked(plain);
       });
     }
-    qInfo().noquote() << QStringLiteral("Lock banner: %1").arg(QString(line).remove(QLatin1Char('&')));
+    qInfo().noquote() << QStringLiteral("Lock banner: %1").arg(logname::text(QString(line).remove(QLatin1Char('&'))));
     TestSync::singleShot(50, this, [this] {
       QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
       if (!isVisible() || window() == nullptr) {
@@ -1133,7 +1133,7 @@ void LockController::showFileLockDialog() {
                                          QMessageBox::RejectRole);
   box->setDefaultButton(readOnly);
   const QString stay = mine ? QStringLiteral("Open Read-Only") : QStringLiteral("Continue Read-Only");
-  qInfo().noquote() << QStringLiteral("Edit lock dialog: %1 [Take Over, %2]").arg(text, stay);
+  qInfo().noquote() << QStringLiteral("Edit lock dialog: %1 [Take Over, %2]").arg(logname::text(text), stay);
   connect(box, &QMessageBox::finished, this, [this, box, takeOver, stay, generation = m_generation] {
     if (generation != m_generation) {
       return;
@@ -1343,7 +1343,7 @@ void LockController::refreshHeld(const QString& absolute, const QString& base) {
                 // Out of reach: tried again at the next refresh; the lock
                 // goes stale only after the idle time.
                 qInfo().noquote() << QStringLiteral("Edit lock for Edit in Place: %1 refresh failed (%2): %3")
-                                         .arg(logname::file(name), cls, errorMessageOf(answer));
+                                         .arg(logname::file(name), cls, logname::text(errorMessageOf(answer)));
                 return;
               }
               if (str(answer, "outcome") != QLatin1String("lost")) {
@@ -1424,7 +1424,7 @@ void LockController::handleHeldView(const QString& root, const QJsonObject& view
   if (!cls.isEmpty()) {
     if (!m_heldOffline) {
       qInfo().noquote() << QStringLiteral("Edit lock for Edit in Place: poll failed (%1): %2")
-                               .arg(cls, errorMessageOf(view));
+                               .arg(cls, logname::text(errorMessageOf(view)));
     }
     m_heldOffline = unreachable(cls);
     again();
@@ -1526,7 +1526,8 @@ void LockController::showHeldAnswerDialog(const QString& absolute, const QJsonOb
     names << without->text().remove(QLatin1Char('&'));
   }
   names << keep->text().remove(QLatin1Char('&')) << decline->text().remove(QLatin1Char('&'));
-  qInfo().noquote() << QStringLiteral("Edit lock request: %1 [%2]").arg(text, names.join(QStringLiteral(", ")));
+  qInfo().noquote() << QStringLiteral("Edit lock request: %1 [%2]")
+                           .arg(logname::text(text), names.join(QStringLiteral(", ")));
   if (!waiting.isEmpty()) {
     qInfo().noquote() << QStringLiteral("Edit lock request: also waiting %1").arg(waiting.join(QStringLiteral(", ")));
   }
@@ -1600,7 +1601,8 @@ void LockController::sendHeldAnswer(const QString& absolute, const QJsonObject& 
             [this, absolute, root, request, kind, message, id](const QJsonObject& reply) {
               const QString cls = errorClassOf(reply);
               if (!cls.isEmpty()) {
-                qInfo().noquote() << QStringLiteral("Edit lock answer failed (%1): %2").arg(cls, errorMessageOf(reply));
+                qInfo().noquote() << QStringLiteral("Edit lock answer failed (%1): %2")
+                                         .arg(cls, logname::text(errorMessageOf(reply)));
                 m_heldAnswered.remove(id);
                 return;
               }
@@ -1627,7 +1629,7 @@ void LockController::sendHeldAnswer(const QString& absolute, const QJsonObject& 
               } else {
                 qInfo().noquote() << QStringLiteral("Edit lock request of %1 declined%2 (edited in place)")
                                          .arg(requesterName(request),
-                                              message.isEmpty() ? QString() : QStringLiteral(": ") + message);
+                                              message.isEmpty() ? QString() : QStringLiteral(": ") + logname::text(message));
               }
               if (m_live != nullptr) {
                 QJsonObject published{
@@ -1793,7 +1795,7 @@ LockController::WriteLock LockController::takeAside(const QString& path, bool fo
     // As a design opened while the remote is out of reach: written (or
     // edited), the lock not confirmed.
     qInfo().noquote() << QStringLiteral("%1: %2 not confirmed (%3): %4")
-                             .arg(prefix, logname::file(name), cls, errorMessageOf(answer));
+                             .arg(prefix, logname::file(name), cls, logname::text(errorMessageOf(answer)));
     return result;
   }
   const QString outcome = str(answer, "outcome");
@@ -1852,7 +1854,7 @@ void LockController::releaseAside(const QString& absolute, const QString& root, 
   } else {
     // Not refreshed any more, it goes stale.
     qInfo().noquote() << QStringLiteral("%1: %2 not released (%3): %4")
-                             .arg(prefix, logname::file(name), cls, errorMessageOf(answer));
+                             .arg(prefix, logname::file(name), cls, logname::text(errorMessageOf(answer)));
   }
 }
 
@@ -1891,7 +1893,7 @@ void LockController::taken(const QJsonObject& answer) {
     const QString message = errorMessageOf(answer);
     if (cls == QLatin1String("unsupported")) {
       // The remote refuses lock refs: no locks with it.
-      qInfo().noquote() << QStringLiteral("Edit locks: %1: %2").arg(logname::file(fileName()), message);
+      qInfo().noquote() << QStringLiteral("Edit locks: %1: %2").arg(logname::file(fileName()), logname::text(message));
       const ProjectState project = m_host.project();
       m_probes.insert(project.root + QLatin1Char('|') + project.remoteUrl, {false, message});
       const bool wasReadOnly = isReadOnly();
@@ -1908,7 +1910,7 @@ void LockController::taken(const QJsonObject& answer) {
     if (cls == QLatin1String("untrusted_config")) {
       // The repository's own git configuration names programs (mitcad#920):
       // git is not run for it, so no edit lock; the project indicator says why.
-      qInfo().noquote() << QStringLiteral("Edit locks: %1: %2").arg(logname::file(fileName()), message);
+      qInfo().noquote() << QStringLiteral("Edit locks: %1: %2").arg(logname::file(fileName()), logname::text(message));
       const bool wasReadOnly = isReadOnly();
       m_mode = Mode::None;
       if (wasReadOnly) {
@@ -1920,7 +1922,7 @@ void LockController::taken(const QJsonObject& answer) {
       return;
     }
     qInfo().noquote() << QStringLiteral("Edit lock not confirmed (%1): %2: %3")
-                             .arg(cls, logname::file(fileName()), message);
+                             .arg(cls, logname::file(fileName()), logname::text(message));
     if (m_mode == Mode::Taking || m_mode == Mode::Unconfirmed) {
       m_mode = Mode::Unconfirmed;
       publishOpen();
@@ -2095,7 +2097,8 @@ void LockController::handleView(const QJsonObject& view) {
   const QString cls = errorClassOf(view);
   if (!cls.isEmpty()) {
     if (!m_offline) {
-      qInfo().noquote() << QStringLiteral("Edit lock poll failed (%1): %2").arg(cls, errorMessageOf(view));
+      qInfo().noquote() << QStringLiteral("Edit lock poll failed (%1): %2")
+                               .arg(cls, logname::text(errorMessageOf(view)));
     }
     m_offline = unreachable(cls);
     updateIndicator();
@@ -2290,7 +2293,8 @@ void LockController::refresh(bool stateChanged, const QString& base) {
               const QString cls = errorClassOf(answer);
               if (!cls.isEmpty()) {
                 if (!m_offline) {
-                  qInfo().noquote() << QStringLiteral("Edit lock refresh failed (%1): %2").arg(cls, errorMessageOf(answer));
+                  qInfo().noquote() << QStringLiteral("Edit lock refresh failed (%1): %2")
+                                           .arg(cls, logname::text(errorMessageOf(answer)));
                 }
                 m_offline = unreachable(cls);
                 updateIndicator();
@@ -2473,7 +2477,7 @@ void LockController::locksTurnedOff() {
                                    QStringLiteral(", ")));
     } else {
       qInfo().noquote() << QStringLiteral("Edit lock release failed (%1): %2")
-                               .arg(errorClassOf(answer), errorMessageOf(answer));
+                               .arg(errorClassOf(answer), logname::text(errorMessageOf(answer)));
     }
     publishLock(QJsonObject());
   }
@@ -2553,7 +2557,8 @@ void LockController::showHeldDialog(const QJsonObject& lock) {
   QPushButton* readOnly = box->addButton(tr("&Continue Read-Only"), QMessageBox::RejectRole);
   QPushButton* ask = box->addButton(tr("&Request Edit Access…"), QMessageBox::AcceptRole);
   box->setDefaultButton(readOnly);
-  qInfo().noquote() << QStringLiteral("Edit lock dialog: %1 [Continue Read-Only, Request Edit Access...]").arg(text);
+  qInfo().noquote() << QStringLiteral("Edit lock dialog: %1 [Continue Read-Only, Request Edit Access...]")
+                           .arg(logname::text(text));
   connect(box, &QMessageBox::finished, this, [this, box, ask, generation = m_generation] {
     if (generation != m_generation) {
       return;
@@ -2586,7 +2591,7 @@ void LockController::showSameOwnerDialog(const QJsonObject& lock) {
   QPushButton* takeOver = box->addButton(tr("&Take Over"), QMessageBox::AcceptRole);
   QPushButton* readOnly = box->addButton(tr("&Open Read-Only"), QMessageBox::RejectRole);
   box->setDefaultButton(readOnly);
-  qInfo().noquote() << QStringLiteral("Edit lock dialog: %1 [Take Over, Open Read-Only]").arg(text);
+  qInfo().noquote() << QStringLiteral("Edit lock dialog: %1 [Take Over, Open Read-Only]").arg(logname::text(text));
   const QString commit = str(lock, "commit");
   connect(box, &QMessageBox::finished, this, [this, box, takeOver, commit, generation = m_generation] {
     if (generation != m_generation) {
@@ -2656,7 +2661,8 @@ void LockController::sendRequest(const QString& message) {
             [this, message](const QJsonObject& answer) {
               const QString cls = errorClassOf(answer);
               if (!cls.isEmpty()) {
-                qInfo().noquote() << QStringLiteral("Edit lock request failed (%1): %2").arg(cls, errorMessageOf(answer));
+                qInfo().noquote() << QStringLiteral("Edit lock request failed (%1): %2")
+                                         .arg(cls, logname::text(errorMessageOf(answer)));
                 m_host.status(tr("The request for %1 could not be sent: %2").arg(fileName(), errorMessageOf(answer)),
                               true);
                 return;
@@ -2682,7 +2688,7 @@ void LockController::sendRequest(const QString& message) {
               }
               qInfo().noquote() << QStringLiteral("Edit lock request sent: %1 to %2%3")
                                        .arg(logname::file(fileName()), ownerName(m_lock),
-                                            message.isEmpty() ? QString() : QStringLiteral(": \"%1\"").arg(message));
+                                            message.isEmpty() ? QString() : QStringLiteral(": \"%1\"").arg(logname::text(message)));
               if (m_live != nullptr) {
                 QJsonObject published{{QStringLiteral("type"), QStringLiteral("request")},
                                       {QStringLiteral("name"), myName()},
@@ -2744,7 +2750,8 @@ void LockController::showAnswerDialog(const QJsonObject& request, const QJsonArr
     names << without->text().remove(QLatin1Char('&'));
   }
   names << keep->text().remove(QLatin1Char('&')) << decline->text().remove(QLatin1Char('&'));
-  qInfo().noquote() << QStringLiteral("Edit lock request: %1 [%2]").arg(text, names.join(QStringLiteral(", ")));
+  qInfo().noquote() << QStringLiteral("Edit lock request: %1 [%2]")
+                           .arg(logname::text(text), names.join(QStringLiteral(", ")));
   if (!waiting.isEmpty()) {
     qInfo().noquote() << QStringLiteral("Edit lock request: also waiting %1").arg(waiting.join(QStringLiteral(", ")));
   }
@@ -2818,7 +2825,8 @@ void LockController::sendAnswer(const QJsonObject& request, const QString& kind,
             [this, request, kind, message, id](const QJsonObject& reply) {
               const QString cls = errorClassOf(reply);
               if (!cls.isEmpty()) {
-                qInfo().noquote() << QStringLiteral("Edit lock answer failed (%1): %2").arg(cls, errorMessageOf(reply));
+                qInfo().noquote() << QStringLiteral("Edit lock answer failed (%1): %2")
+                                         .arg(cls, logname::text(errorMessageOf(reply)));
                 m_answered.remove(id);
                 return;
               }
@@ -2846,7 +2854,7 @@ void LockController::sendAnswer(const QJsonObject& request, const QString& kind,
               } else {
                 qInfo().noquote() << QStringLiteral("Edit lock request of %1 declined%2")
                                          .arg(requesterName(request),
-                                              message.isEmpty() ? QString() : QStringLiteral(": ") + message);
+                                              message.isEmpty() ? QString() : QStringLiteral(": ") + logname::text(message));
               }
               if (m_live != nullptr) {
                 QJsonObject published{{QStringLiteral("type"), QStringLiteral("answer")},
@@ -2907,7 +2915,8 @@ void LockController::handOver(const QJsonObject& request, bool withoutSaving, co
              tr("Handing the edit lock of %1 over to %2…").arg(fileName(), to));
   const QString failure = errorClassOf(handed);
   if (!failure.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Edit lock hand-over failed (%1): %2").arg(failure, errorMessageOf(handed));
+    qInfo().noquote() << QStringLiteral("Edit lock hand-over failed (%1): %2")
+                             .arg(failure, logname::text(errorMessageOf(handed)));
     m_host.status(tr("The edit lock of %1 could not be handed over: %2").arg(fileName(), errorMessageOf(handed)), true);
     schedulePoll();
     return;
@@ -2951,7 +2960,8 @@ bool LockController::releaseAll(const QString& label, int limitSeconds) {
       limitSeconds);
   const QString cls = errorClassOf(answer);
   if (!cls.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Edit lock release failed (%1): %2").arg(cls, errorMessageOf(answer));
+    qInfo().noquote() << QStringLiteral("Edit lock release failed (%1): %2")
+                             .arg(cls, logname::text(errorMessageOf(answer)));
     return false;
   }
   for (const QJsonValue& value : answer.value(QStringLiteral("released")).toArray()) {
@@ -3152,12 +3162,13 @@ void LockController::closeInBackground() {
     } else if (!cls.isEmpty()) {
       // The task itself failed (the project could not be opened).
       qInfo().noquote() << QStringLiteral("Edit lock: closing %1 failed (%2): %3")
-                               .arg(logname::file(name), cls, errorMessageOf(answer));
+                               .arg(logname::file(name), cls, logname::text(errorMessageOf(answer)));
     } else {
       const QJsonObject released = answer.value(QStringLiteral("release")).toObject();
       const QString failed = errorClassOf(released);
       if (!failed.isEmpty()) {
-        qInfo().noquote() << QStringLiteral("Edit lock release failed (%1): %2").arg(failed, errorMessageOf(released));
+        qInfo().noquote() << QStringLiteral("Edit lock release failed (%1): %2")
+                                 .arg(failed, logname::text(errorMessageOf(released)));
       }
       for (const QJsonValue& value : released.value(QStringLiteral("released")).toArray()) {
         qInfo().noquote() << QStringLiteral("Edit lock released: %1").arg(value.toString());
@@ -3339,7 +3350,7 @@ bool LockController::newerVersion(const QString& file, const QJsonObject& incomi
   QString error;
   if (!m_host.showVersion(str(newest, "id"), error)) {
     qInfo().noquote() << QStringLiteral("Edit lock: the newer version of %1 could not be shown: %2")
-                             .arg(logname::file(fileName()), error);
+                             .arg(logname::file(fileName()), logname::text(error));
     return false;
   }
   m_following = true;
@@ -3380,14 +3391,15 @@ void LockController::probe(QObject* context, std::function<void(bool accepted, c
     task->deleteLater();
     const QString cls = errorClassOf(answer);
     if (!cls.isEmpty()) {
-      qInfo().noquote() << QStringLiteral("Edit locks probe failed (%1): %2").arg(cls, errorMessageOf(answer));
+      qInfo().noquote() << QStringLiteral("Edit locks probe failed (%1): %2")
+                               .arg(cls, logname::text(errorMessageOf(answer)));
       return; // asked again next time
     }
     const bool accepted = answer.value(QStringLiteral("accepted")).toBool();
     const QString message = str(answer, "message");
     m_probes.insert(key, {accepted, message});
     qInfo().noquote() << (accepted ? QStringLiteral("Edit locks probe: the remote accepts MitCad's lock references")
-                                   : QStringLiteral("Edit locks probe: %1 (%2)").arg(message, str(answer, "reason")));
+                                   : QStringLiteral("Edit locks probe: %1 (%2)").arg(logname::text(message), str(answer, "reason")));
     if (guard != nullptr) {
       done(accepted, message);
     }
@@ -3484,7 +3496,7 @@ void LockController::offlineWill(const QString& session, const QJsonObject& even
   box->setTextFormat(Qt::PlainText);
   QPushButton* takeIt = box->addButton(tr("&Take the Edit Lock"), QMessageBox::AcceptRole);
   box->addButton(tr("&Not Now"), QMessageBox::RejectRole);
-  qInfo().noquote() << QStringLiteral("Edit lock dialog: %1 [Take the Edit Lock, Not Now]").arg(text);
+  qInfo().noquote() << QStringLiteral("Edit lock dialog: %1 [Take the Edit Lock, Not Now]").arg(logname::text(text));
   const QString commit = str(m_lock, "commit");
   connect(box, &QMessageBox::finished, this, [this, box, takeIt, commit, generation = m_generation] {
     if (generation != m_generation) {

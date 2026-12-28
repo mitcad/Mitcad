@@ -6,7 +6,7 @@
 # chosen appearance stays, none leaves it none, as the list of the
 # material's appearances shows them (the default marked in its row,
 # mitcad#1083); Add…'s popover of the appearance library opened and closed
-# without a change; light and dark pictures of the window and the popover.
+# without a change; pictures of the window and the popover (AppKit: light and dark).
 # The AppKit frontend shows the list as a native table and the popover as
 # the tools' picker popover under Add… (mitcad#1068); there Add… also
 # chooses Paint - Red in it, then Make Default and Remove.
@@ -29,7 +29,10 @@ mkdir -p "$MITCAD_TEST_WORK" "$MITCAD_LIBRARIES_DIR"
   exit 1
 }
 python3 "$here/ui-scripts/material-color-parity-script.py" "$frontend" > "$UI_OUT/colors.mitcad-ui" || exit 1
-for scheme in light dark; do
+# Nothing in the Qt steps looks at the theme: qt runs light, native both.
+schemes=light
+[ "$frontend" = qt ] || schemes='light dark'
+for scheme in $schemes; do
   export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$scheme
   mkdir -p "$MITCAD_SETTINGS_DIR"
   # Qt's supported test option keeps its QColorDialog controllable through
@@ -54,4 +57,4 @@ for scheme in light dark; do
   done
   [ "$UI_FAILURES" = 0 ] || { ui_log_tail; exit 1; }
 done
-echo "PASS: $frontend Materials appearances and the appearance picker in light/dark; $UI_OUT"
+echo "PASS: $frontend Materials appearances and the appearance picker (${schemes/ / and }); $UI_OUT"

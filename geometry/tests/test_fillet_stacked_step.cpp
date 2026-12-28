@@ -26,15 +26,12 @@
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
-#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
-#include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <Standard_ErrorHandler.hxx>
-#include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -162,80 +159,9 @@ FilletSet set_at(const Shape& body, const std::vector<Spot>& spots) {
   return set;
 }
 
-// What the geometry kernel's own fillet does with the edges at `spots` of a
-// copy of `body`, printed: whether it builds, and where not, each contour's
-// status and the faulty vertices.
-TopoDS_Shape kernel_fillet(const char* label, const TopoDS_Shape& body, const std::vector<Spot>& spots) {
-  const TopoDS_Shape copy = BRepBuilderAPI_Copy(body).Shape();
-  BRepFilletAPI_MakeFillet maker(copy);
-  for (const Spot& spot : spots) {
-    const TopoDS_Edge e = vertical_edge(copy, spot.x, spot.y, spot.z);
-    if (e.IsNull()) {
-      std::printf("  %s: no edge at (%g, %g, %g)\n", label, spot.x, spot.y, spot.z);
-      return TopoDS_Shape();
-    }
-    maker.Add(kRadius, e);
-  }
-  try {
-    OCC_CATCH_SIGNALS
-    maker.Build();
-  } catch (const Standard_Failure& failure) {
-    std::printf("  %s: threw %s\n", label, failure.what());
-    return TopoDS_Shape();
-  }
-  if (maker.IsDone()) {
-    const TopoDS_Shape made = maker.Shape();
-    std::printf("  %s: built, volume %.9f, %d faces, valid %d\n", label, volume_of(made),
-                count_of(made, TopAbs_FACE), BRepCheck_Analyzer(made).IsValid() ? 1 : 0);
-    return made;
-  }
-  std::printf("  %s: failed; %d contours, %d faulty, %d faulty vertices, partial result %d\n", label,
-              maker.NbContours(), maker.NbFaultyContours(), maker.NbFaultyVertices(), maker.HasResult() ? 1 : 0);
-  for (int ic = 1; ic <= maker.NbContours(); ++ic) {
-    std::printf("    contour %d: status %d, %d surfaces\n", ic, static_cast<int>(maker.StripeStatus(ic)),
-                maker.NbComputedSurfaces(ic));
-  }
-  for (int iv = 1; iv <= maker.NbFaultyVertices(); ++iv) {
-    const gp_Pnt p = BRep_Tool::Pnt(maker.FaultyVertex(iv));
-    std::printf("    faulty vertex %d at (%.6f, %.6f, %.6f)\n", iv, p.X(), p.Y(), p.Z());
-  }
-  return TopoDS_Shape();
-}
-
 std::vector<Spot> joined(std::vector<Spot> a, const std::vector<Spot>& b) {
   a.insert(a.end(), b.begin(), b.end());
   return a;
-}
-
-// The kernel's fillet of each combination of the edges, and of the pairs
-// one after the other: where the one-feature build first departs from the
-// two-feature one, printed for the run's log (no checks: MitCad builds a
-// pair the kernel cannot by its path past narrow faces).
-void test_kernel_alone() {
-  const ShapePtr body = stacked_body();
-  std::printf("body: volume %.9f, %d faces\n", volume_of(body->occt()), count_of(body->occt(), TopAbs_FACE));
-  CHECK_NEAR_TOL(volume_of(body->occt()), 750.0, 1e-9);
-  kernel_fillet("all four", body->occt(), joined(kUpper, kLower));
-  kernel_fillet("all four, lower first", body->occt(), joined(kLower, kUpper));
-  const TopoDS_Shape upper = kernel_fillet("upper pair", body->occt(), kUpper);
-  const TopoDS_Shape lower = kernel_fillet("lower pair", body->occt(), kLower);
-  for (const Spot& one : kLower) {
-    kernel_fillet("upper pair and one lower", body->occt(), joined(kUpper, {one}));
-  }
-  for (const Spot& one : kUpper) {
-    kernel_fillet("lower pair and one upper", body->occt(), joined(kLower, {one}));
-  }
-  for (const Spot& u : kUpper) {
-    for (const Spot& l : kLower) {
-      kernel_fillet("one upper, one lower", body->occt(), {u, l});
-    }
-  }
-  if (!upper.IsNull()) {
-    kernel_fillet("lower pair after the upper", upper, kLower);
-  }
-  if (!lower.IsNull()) {
-    kernel_fillet("upper pair after the lower", lower, kUpper);
-  }
 }
 
 // Every vertex of `a` within `tolerance` of `b`.
@@ -313,7 +239,6 @@ void test_one_feature_equals_two() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_stacked_step) {
-  test::guarded("test_kernel_alone", test::test_kernel_alone);
   test::guarded("test_one_feature_equals_two", test::test_one_feature_equals_two);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);

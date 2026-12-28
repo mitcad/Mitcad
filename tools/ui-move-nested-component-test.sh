@@ -13,9 +13,10 @@
 # tools/ui-macos-move-nested-component-test.sh) on the design mitcad-cli
 # makes from tools/ui-scripts/move-nested-component.json. The move goes
 # into the component the picked one is placed in; 40 mm along X moves that
-# part only, one undo puts it back, and two picks in different components
-# are refused in words; the move made again and edited from the timeline
-# opens in its own component and changes to 25 mm (mitcad#2305).
+# part only; the move edited from the timeline opens in its own component
+# and changes to 25 mm (mitcad#2305); one undo gives the 40 mm back, a
+# second one the place before; two picks in different components are
+# refused in words.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-move-nested-component-test.sh

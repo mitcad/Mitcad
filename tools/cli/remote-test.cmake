@@ -13,12 +13,23 @@
 #
 # cmake -DCLI=<mitcad-cli> -DGIT=<git> -DSOURCE=<file.mitcad with d3>
 #       -DWORK=<folder> -P remote-test.cmake
+#
+# The repositories go into the folder the test runner made for this test alone
+# (TMPDIR, `mitcad-test-...`: on the machine it runs on, removed after it).
+# Without that runner they go into WORK. WORK is in the build folder, which a
+# check node reaches over the network: git's many small files made the test
+# wait there, 18 to 93 s with 6 s of processor time (mitcad#7469).
 
 foreach(var CLI GIT SOURCE WORK)
   if(NOT DEFINED ${var})
     message(FATAL_ERROR "remote-test.cmake needs -D${var}=...")
   endif()
 endforeach()
+file(TO_CMAKE_PATH "$ENV{TMPDIR}" own)
+if(own MATCHES "/mitcad-test-[^/]*/?$" AND IS_DIRECTORY "${own}")
+  string(REGEX REPLACE "/$" "" own "${own}")
+  set(WORK "${own}/remote")
+endif()
 
 set(author "Mitcad Test <test@example.invalid>")
 set(remote "${WORK}/remote.git")
@@ -332,6 +343,19 @@ if(NOT WIN32)
   if(NOT known MATCHES "^github.com ssh-ed25519 AAAAC3")
     message(FATAL_ERROR "known_hosts: ${known}")
   endif()
+endif()
+# Under the test runner git's folders are in the runner's folder, on the
+# machine this runs on, by git's own word (mitcad#7469).
+get_filename_component(own_name "${own}" NAME)
+if(own_name MATCHES "^mitcad-test-")
+  file(REAL_PATH "${own}" own_real)
+  foreach(repository "${a}" "${b}" "${remote}")
+    git("${repository}" rev-parse --absolute-git-dir)
+    string(FIND "${out}" "${own_real}/" at)
+    if(NOT at EQUAL 0)
+      message(FATAL_ERROR "the repository ${out} is not in the test runner's folder ${own_real}")
+    endif()
+  endforeach()
 endif()
 message(STATUS "remote repositories: connected, opened, pushed and fetched both ways, a push refused; "
                "projects made beside a remote's files, adopted and shared")

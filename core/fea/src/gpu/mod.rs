@@ -8,7 +8,9 @@
 //!   adapter (an emulation on the CPU, such as Mesa's lavapipe) only when
 //!   the caller asks for any GPU. Its limits are the adapter's own (large
 //!   buffers); a system larger than its buffers or memory is refused as
-//!   too large, and the automatic choice then solves it on the CPU.
+//!   too large while it is copied, and the automatic choice then solves it
+//!   on the CPU (mitcad#7295). A device that stopped is opened again for the
+//!   next solve.
 //! - **The sparse system:** the matrix and the whole multigrid hierarchy
 //!   in compressed rows (f32 values, u32 indices); the product runs 32
 //!   invocations per row. The V-cycle smooths with Chebyshev polynomials
@@ -40,11 +42,10 @@
 
 mod shaders;
 
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use mitcad_gpu::{Batch, Device, Failure, bytemuck, wgpu};
-use wgpu::util::DeviceExt;
+use mitcad_gpu::{Batch, Device, Failure, Kept, bytemuck, wgpu};
 
 use self::shaders::Kernel;
 use crate::amg::{Amg, COARSEST_SWEEPS, Coarsest, Rect};
@@ -101,20 +102,28 @@ impl std::ops::Deref for Gpu {
     }
 }
 
-static HARDWARE: OnceLock<Option<Arc<Gpu>>> = OnceLock::new();
-static SOFTWARE: OnceLock<Option<Arc<Gpu>>> = OnceLock::new();
+static HARDWARE: Kept<Gpu> = Kept::new();
+static SOFTWARE: Kept<Gpu> = Kept::new();
 static FAILURE: Mutex<Option<String>> = Mutex::new(None);
 
 /// The GPU backend on the best hardware GPU, or with `software` on any
 /// adapter that computes; none when there is none.
 pub(crate) fn backend(software: bool) -> Option<Arc<dyn ComputeBackend>> {
-    let hardware = HARDWARE.get_or_init(|| open(false)).clone();
-    let gpu = match hardware {
+    let usable = |gpu: &Gpu| gpu.usable();
+    let gpu = match HARDWARE.get(usable, || open(false)) {
         Some(gpu) => gpu,
-        None if software => SOFTWARE.get_or_init(|| open(true)).clone()?,
+        None if software => SOFTWARE.get(usable, || open(true))?,
         None => return None,
     };
     Some(Arc::new(GpuBackend { gpu }))
+}
+
+/// Lets go of a device that stopped, so that its memory is given back
+/// before a solve that goes on without it (mitcad#7295).
+pub(crate) fn forget_stopped() {
+    for kept in [&HARDWARE, &SOFTWARE] {
+        kept.forget_stopped(|gpu| gpu.usable());
+    }
 }
 
 /// Why an adapter that was there could not be opened (its kernels did not
@@ -126,7 +135,7 @@ pub(crate) fn failure() -> Option<String> {
 
 /// Opens the best adapter that computes with what the kernels need, the
 /// kernels compiled (`mitcad-gpu`, mitcad#6076).
-fn open(software: bool) -> Option<Arc<Gpu>> {
+fn open(software: bool) -> Option<Gpu> {
     let suits = |limits: &wgpu::Limits| {
         limits.max_compute_invocations_per_workgroup >= GROUP as u32
             && limits.max_compute_workgroup_size_x >= GROUP as u32
@@ -141,7 +150,7 @@ fn open(software: bool) -> Option<Arc<Gpu>> {
         device.kernels(&sources)
     };
     match mitcad_gpu::open("fea", software, suits, kernels) {
-        Ok((base, pipelines)) => Some(Arc::new(Gpu { base, pipelines })),
+        Ok((base, pipelines)) => Some(Gpu { base, pipelines }),
         Err(None) => None,
         Err(Some(reason)) => {
             if let Ok(mut failure) = FAILURE.lock() {
@@ -215,14 +224,8 @@ impl<'g> Uploads<'g> {
             words.resize(4, 0);
         }
         self.fits(4 * words.len() as u64)?;
-        Ok(self
-            .gpu
-            .device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(label),
-                contents: bytemuck::cast_slice(words.as_slice()),
-                usage: Self::usage(),
-            }))
+        let contents = bytemuck::cast_slice(words.as_slice());
+        Ok(self.gpu.filled(label, contents, Self::usage())?)
     }
 
     fn floats(
@@ -248,31 +251,29 @@ impl<'g> Uploads<'g> {
     fn zeros(&mut self, label: &str, len: usize) -> Result<wgpu::Buffer, FeaError> {
         let size = 4 * len.max(4) as u64;
         self.fits(size)?;
-        Ok(self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        Ok(self.gpu.buffer(&wgpu::BufferDescriptor {
             label: Some(label),
             size,
             usage: Self::usage(),
             mapped_at_creation: false,
-        }))
+        })?)
     }
 
-    fn staging(&mut self, label: &str, len: usize) -> wgpu::Buffer {
-        self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
+    fn staging(&mut self, label: &str, len: usize) -> Result<wgpu::Buffer, FeaError> {
+        Ok(self.gpu.buffer(&wgpu::BufferDescriptor {
             label: Some(label),
             size: 4 * len.max(4) as u64,
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
-        })
+        })?)
     }
 
-    fn uniform(&self, params: [u32; 8]) -> wgpu::Buffer {
-        self.gpu
-            .device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("fea_params"),
-                contents: bytemuck::cast_slice(&params),
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            })
+    fn uniform(&self, params: [u32; 8]) -> Result<wgpu::Buffer, FeaError> {
+        Ok(self.gpu.filled(
+            "fea_params",
+            bytemuck::cast_slice(&params),
+            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        )?)
     }
 
     /// A step of `kernel` with its uniform (binding 0) and buffers
@@ -315,13 +316,13 @@ impl<'g> Uploads<'g> {
         params: [u32; 8],
         buffers: &[&wgpu::Buffer],
         groups: [u32; 2],
-    ) -> Step {
-        let uniform = self.uniform(params);
-        self.step_with(kernel, &uniform, buffers, groups)
+    ) -> Result<Step, FeaError> {
+        let uniform = self.uniform(params)?;
+        Ok(self.step_with(kernel, &uniform, buffers, groups))
     }
 
     /// `y = c` over `n` values.
-    fn fill(&self, y: &wgpu::Buffer, n: usize, value: f64) -> Step {
+    fn fill(&self, y: &wgpu::Buffer, n: usize, value: f64) -> Result<Step, FeaError> {
         self.step(
             Kernel::Fill,
             params(n, 0, 0, 0, [value, 0.0, 0.0, 0.0]),
@@ -339,7 +340,7 @@ impl<'g> Uploads<'g> {
         x: &wgpu::Buffer,
         b: &wgpu::Buffer,
         y: &wgpu::Buffer,
-    ) -> Step {
+    ) -> Result<Step, FeaError> {
         self.step(
             Kernel::Spmv,
             params(a.rows, 0, 0, mode, [0.0; 4]),
@@ -416,53 +417,57 @@ fn build_cg(
     let x = up.zeros("fea_x", n)?;
     let scalars = up.zeros("fea_scalars", SCALARS)?;
     let partials = up.zeros("fea_partials", DOT_GROUPS)?;
-    let read_scalars = up.staging("fea_read_scalars", SCALARS);
-    let read_x = up.staging("fea_read_x", n);
+    let read_scalars = up.staging("fea_read_scalars", SCALARS)?;
+    let read_x = up.staging("fea_read_x", n)?;
     let dot_groups = n.div_ceil(GROUP).clamp(1, DOT_GROUPS);
     let elementwise = up.gpu.groups(n.div_ceil(GROUP));
     let mut targets = Vec::new();
     // A dot product into the scalars by `mode`.
-    let mut dot = |up: &Uploads<'_>, a: &wgpu::Buffer, b: &wgpu::Buffer, mode: u32| -> [Step; 2] {
+    let mut dot = |up: &Uploads<'_>,
+                   a: &wgpu::Buffer,
+                   b: &wgpu::Buffer,
+                   mode: u32|
+     -> Result<[Step; 2], FeaError> {
         let partial = up.step(
             Kernel::Dot,
             params(n, 0, 0, 0, [0.0; 4]),
             &[a, b, &partials],
             [dot_groups as u32, 1],
-        );
-        let uniform = up.uniform(params(0, dot_groups, 0, mode, [0.0; 4]));
+        )?;
+        let uniform = up.uniform(params(0, dot_groups, 0, mode, [0.0; 4]))?;
         let scalar = up.step_with(Kernel::Scalar, &uniform, &[&partials, &scalars], [1, 1]);
         if mode == 2 || mode == 4 {
             targets.push(uniform);
         }
-        [partial, scalar]
+        Ok([partial, scalar])
     };
-    let mut start = vec![up.fill(&x, n, 0.0)];
+    let mut start = vec![up.fill(&x, n, 0.0)?];
     start.extend(precondition(up, &r, &z)?);
-    start.extend(dot(up, &r, &z, 0));
+    start.extend(dot(up, &r, &z, 0)?);
     start.push(up.step(
         Kernel::CgP,
         params(n, 0, 0, 1, [0.0; 4]),
         &[&scalars, &z, &p],
         elementwise,
-    ));
-    start.extend(dot(up, &r, &r, 4));
+    )?);
+    start.extend(dot(up, &r, &r, 4)?);
     let mut iteration = operator(up, &p, &q)?;
-    iteration.extend(dot(up, &p, &q, 1));
+    iteration.extend(dot(up, &p, &q, 1)?);
     iteration.push(up.step(
         Kernel::CgXr,
         params(n, 0, 0, 0, [0.0; 4]),
         &[&scalars, &p, &q, &x, &r],
         elementwise,
-    ));
-    iteration.extend(dot(up, &r, &r, 2));
+    )?);
+    iteration.extend(dot(up, &r, &r, 2)?);
     iteration.extend(precondition(up, &r, &z)?);
-    iteration.extend(dot(up, &r, &z, 3));
+    iteration.extend(dot(up, &r, &z, 3)?);
     iteration.push(up.step(
         Kernel::CgP,
         params(n, 0, 0, 0, [0.0; 4]),
         &[&scalars, &z, &p],
         elementwise,
-    ));
+    )?);
     Ok(Cg {
         n,
         r,
@@ -496,6 +501,7 @@ impl Cg {
                 x: vec![0.0; n],
                 iterations: 0,
                 residual: 1.0,
+                reached: false,
             });
         }
         let scaled: Vec<f32> = r.iter().map(|v| (v / scale) as f32).collect();
@@ -558,6 +564,7 @@ impl Cg {
             x: x.iter().map(|v| f64::from(*v) * scale).collect(),
             iterations: state[7].max(0.0) as usize,
             residual,
+            reached: state[6] > 0.5,
         })
     }
 }
@@ -579,7 +586,7 @@ impl ComputeBackend for GpuBackend {
     fn sparse(&self, amg: &Arc<Amg>, control: &Control) -> Result<Box<dyn InnerSolver>, FeaError> {
         control.check()?;
         let gpu = Arc::clone(&self.gpu);
-        let (cg, bytes) = gpu.copying(|| sparse_cg(&gpu, amg))?;
+        let (cg, bytes) = gpu.uploading(|| sparse_cg(&gpu, amg))?;
         Ok(Box::new(GpuInner {
             gpu,
             cg: Mutex::new(cg),
@@ -594,7 +601,7 @@ impl ComputeBackend for GpuBackend {
     ) -> Result<Box<dyn InnerSolver>, FeaError> {
         control.check()?;
         let gpu = Arc::clone(&self.gpu);
-        let (cg, bytes) = gpu.copying(|| voxel_cg(&gpu, system))?;
+        let (cg, bytes) = gpu.uploading(|| voxel_cg(&gpu, system))?;
         Ok(Box::new(GpuInner {
             gpu,
             cg: Mutex::new(cg),
@@ -742,11 +749,13 @@ fn sparse_cg(gpu: &Gpu, amg: &Amg) -> Result<(Cg, u64), FeaError> {
         let a = levels
             .first()
             .map_or_else(|| single.as_ref(), |level| Some(&level.a));
-        Ok::<_, FeaError>(a.map(|a| vec![up.spmv(a, 0, p, p, q)]).unwrap_or_default())
+        a.map(|a| up.spmv(a, 0, p, p, q))
+            .into_iter()
+            .collect::<Result<Vec<Step>, FeaError>>()
     };
     let precondition = |up: &mut Uploads<'_>, r: &wgpu::Buffer, z: &wgpu::Buffer| {
         let mut steps = Vec::new();
-        cycle(up, &levels, &coarse, 0, r, z, &mut steps);
+        cycle(up, &levels, &coarse, 0, r, z, &mut steps)?;
         Ok::<_, FeaError>(steps)
     };
     let cg = build_cg(&mut up, n, &operator, &precondition)?;
@@ -791,15 +800,15 @@ fn smooth(
     x: &wgpu::Buffer,
     from_zero: bool,
     steps: &mut Vec<Step>,
-) {
+) -> Result<(), FeaError> {
     let n = a.rows;
     let groups = up.gpu.groups(n.div_ceil(GROUP));
     for (k, (c1, c2)) in chebyshev(rho, degree).into_iter().enumerate() {
         let residual = if k == 0 && from_zero {
-            steps.push(up.fill(x, n, 0.0));
+            steps.push(up.fill(x, n, 0.0)?);
             b
         } else {
-            steps.push(up.spmv(a, 2, x, b, t));
+            steps.push(up.spmv(a, 2, x, b, t)?);
             t
         };
         steps.push(up.step(
@@ -807,8 +816,9 @@ fn smooth(
             params(n, 0, 0, u32::from(k > 0), [0.0, c1, c2, 0.0]),
             &[inverse, residual, d, x],
             groups,
-        ));
+        )?);
     }
+    Ok(())
 }
 
 /// The steps of one V-cycle from `level`: `x ≈ A⁻¹ b`.
@@ -820,7 +830,7 @@ fn cycle(
     b: &wgpu::Buffer,
     x: &wgpu::Buffer,
     steps: &mut Vec<Step>,
-) {
+) -> Result<(), FeaError> {
     let Some(level) = levels.get(index) else {
         match &coarse.solve {
             CoarseSolve::Dense { lt, l, dinv } => steps.push(up.step(
@@ -828,7 +838,7 @@ fn cycle(
                 params(coarse.rows, 0, 0, 0, [0.0; 4]),
                 &[lt, l, dinv, b, x],
                 [1, 1],
-            )),
+            )?),
             CoarseSolve::Sweeps {
                 a,
                 inverse,
@@ -847,9 +857,9 @@ fn cycle(
                 x,
                 true,
                 steps,
-            ),
+            )?,
         }
-        return;
+        return Ok(());
     };
     let (next_b, next_x) = match levels.get(index + 1) {
         Some(next) => (&next.b, &next.x),
@@ -867,11 +877,11 @@ fn cycle(
         x,
         true,
         steps,
-    );
-    steps.push(up.spmv(&level.a, 2, x, b, &level.t));
-    steps.push(up.spmv(&level.r, 0, &level.t, &level.t, next_b));
-    cycle(up, levels, coarse, index + 1, next_b, next_x, steps);
-    steps.push(up.spmv(&level.p, 1, next_x, next_x, x));
+    )?;
+    steps.push(up.spmv(&level.a, 2, x, b, &level.t)?);
+    steps.push(up.spmv(&level.r, 0, &level.t, &level.t, next_b)?);
+    cycle(up, levels, coarse, index + 1, next_b, next_x, steps)?;
+    steps.push(up.spmv(&level.p, 1, next_x, next_x, x)?);
     smooth(
         up,
         &level.a,
@@ -884,7 +894,7 @@ fn cycle(
         x,
         false,
         steps,
-    );
+    )
 }
 
 /// Conjugate gradients of a voxel system preconditioned by its diagonal,
@@ -911,7 +921,7 @@ fn voxel_cg(gpu: &Gpu, system: &VoxelSystem) -> Result<(Cg, u64), FeaError> {
             params(nx, ny, nz, 0, [0.0; 4]),
             &[&element, &factors, &held, p, q],
             up.gpu.groups(nodes.div_ceil(GROUP)),
-        )])
+        )?])
     };
     let precondition = |up: &mut Uploads<'_>, r: &wgpu::Buffer, z: &wgpu::Buffer| {
         Ok::<_, FeaError>(vec![up.step(
@@ -919,7 +929,7 @@ fn voxel_cg(gpu: &Gpu, system: &VoxelSystem) -> Result<(Cg, u64), FeaError> {
             params(n, 0, 0, 0, [0.0; 4]),
             &[&inverse, r, z],
             up.gpu.groups(n.div_ceil(GROUP)),
-        )])
+        )?])
     };
     let cg = build_cg(&mut up, n, &operator, &precondition)?;
     Ok((cg, up.bytes))

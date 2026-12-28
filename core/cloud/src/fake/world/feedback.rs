@@ -9,12 +9,17 @@
 //! (`/feedback/report-kinds`), a closed kind refused at create and submit
 //! (`report_kind_closed`), the question kind, the board's rows with
 //! `can_vote`, `vote_blocked`, `votes_for_card` and `votes_needed`, its
-//! counts by kind, and a vote refused (`vote_karma`).
+//! counts by kind, and a vote refused (`vote_karma`). Files added to a sent
+//! report (mitcad-cloud#194, `/feedback/issues/{id}/files`): recorded,
+//! uploaded and submitted as a report, private always, then the reporter's
+//! own report's files, the text a reply.
 //!
 //! The test script's controls (`/fake/feedback…`): the organisation whose
 //! members' reports are private (and whether it forces it), the size
-//! limit, the closed kinds and the vote limits (`feedback-limits`), a
-//! chunk that breaks off, a reply of MitCad's team with a status,
+//! limit (for the next `limited_reports` reports only, when it says so), the closed kinds and the vote limits (`feedback-limits`), a
+//! service without added files (`issue_files` false of `feedback-policy`),
+//! a report whose comments are closed (`feedback-close`), an attachment's
+//! bytes (`feedback-file`), a chunk that breaks off, a reply of MitCad's team with a status,
 //! the staff's view of everything and what a visitor sees. Replies and
 //! status changes are noticed to the issue's reporters (`identity.rs`).
 
@@ -27,8 +32,9 @@ use super::{World, now};
 use crate::fake::http::{Request, Response};
 use crate::workcopy::sha256_hex;
 
-/// The service's default `feedback.max_report_bytes`, 200 MiB (mitcad#5149).
-const MAX_REPORT_BYTES: u64 = 200 << 20;
+/// The service's default `feedback.max_report_bytes`, 512 MiB
+/// (mitcad-cloud#194).
+const MAX_REPORT_BYTES: u64 = 512 << 20;
 
 pub struct AttachmentRow {
     pub id: String,
@@ -59,6 +65,9 @@ pub struct ReportRow {
     pub submits: u32,
     pub created: u64,
     pub attachments: Vec<AttachmentRow>,
+    /// Files added to the reporter's sent report, not a report of its own
+    /// (gone once submitted: the files are then the report's).
+    pub addition: bool,
 }
 
 pub struct ReplyRow {
@@ -82,6 +91,8 @@ pub struct IssueRow {
     pub votes: u64,
     pub replies: Vec<ReplyRow>,
     pub updated: u64,
+    /// Comments and added files are closed.
+    pub closed: bool,
 }
 
 #[derive(Default)]
@@ -95,8 +106,14 @@ pub struct FeedbackWorld {
     pub organisation: Option<String>,
     /// Its policy forces private reports.
     pub forced_private: bool,
-    /// 0: the service's 200 MiB.
+    /// 0: the service's 512 MiB.
     pub max_report_bytes: u64,
+    /// `max_report_bytes` holds for this many reports more, then the
+    /// service's own limit does; None: for all.
+    pub limited_reports: Option<u64>,
+    /// An older service: the policy does not say `issue_files`, and the
+    /// path is not there.
+    pub no_issue_files: bool,
     /// The next chunk breaks off after this many of its bytes (a test's
     /// broken connection): they arrive, the answer does not.
     pub break_after: Option<u64>,
@@ -147,7 +164,7 @@ fn kind_closed(kind: &str) -> Response {
 
 impl FeedbackWorld {
     fn limit(&self) -> u64 {
-        if self.max_report_bytes == 0 {
+        if self.max_report_bytes == 0 || self.limited_reports == Some(0) {
             MAX_REPORT_BYTES
         } else {
             self.max_report_bytes
@@ -218,7 +235,7 @@ impl World {
                 .find(|s| &s.name == name)
                 .map(|s| s.id.clone())
         });
-        json!({
+        let mut policy = json!({
             "organisation_id": organisation_id,
             "organisation_name": organisation,
             "forced_private": forced,
@@ -226,7 +243,11 @@ impl World {
                          "logs": "private", "design": "private", "files": "private"},
             "max_report_bytes": self.feedback.limit(),
             "max_attachments": 50,
-        })
+        });
+        if !self.feedback.no_issue_files {
+            policy["issue_files"] = json!(true);
+        }
+        policy
     }
 
     fn feedback_issue(&self, id: &str) -> Option<&IssueRow> {
@@ -381,9 +402,16 @@ impl World {
                     .feedback_issue(&self.feedback.reports[index].issue)
                     .filter(|i| i.key.is_none())
                     .and_then(|i| self.feedback.refused(&i.kind));
-                if let Some(refusal) = refusal {
+                if let Some(refusal) = refusal
+                    && !self.feedback.reports[index].addition
+                {
                     return refusal;
                 }
+                if self.feedback.reports[index].addition {
+                    return self.submit_addition(me, index);
+                }
+                self.feedback.limited_reports =
+                    self.feedback.limited_reports.map(|n| n.saturating_sub(1));
                 self.feedback.reports[index].submitted = true;
                 self.feedback.reports[index].submits += 1;
                 let issue = self.feedback.reports[index].issue.clone();
@@ -566,6 +594,9 @@ impl World {
                             "hidden": false}),
                 )
             }
+            ("POST", ["feedback", "issues", id, "files"]) if !self.feedback.no_issue_files => {
+                self.add_files(me, id, &body)
+            }
             ("POST", ["feedback", "issues", id, "me-too"]) => {
                 let blocked = self.feedback.vote_blocked;
                 let Some(issue) = self.feedback.issues.iter_mut().find(|i| i.id == *id) else {
@@ -709,7 +740,7 @@ impl World {
             return Response::error(
                 403,
                 "policy_private",
-                "Your organisation keeps reports private.",
+                "Your organization keeps reports private.",
                 None,
             );
         }
@@ -747,32 +778,13 @@ impl World {
                     votes: 0,
                     replies: Vec::new(),
                     updated: now(),
+                    closed: false,
                 });
                 id
             }
         };
         let report_id = self.id();
-        let mut attachments = Vec::new();
-        for a in &given {
-            let id = self.id();
-            let upload = self.id();
-            let size = a["size"].as_u64().unwrap_or(0);
-            let sha256 = a["sha256"].as_str().unwrap_or("").to_owned();
-            self.feedback
-                .uploads
-                .insert(upload.clone(), (report_id.clone(), id.clone()));
-            attachments.push(AttachmentRow {
-                id,
-                name: a["name"].as_str().unwrap_or("file").to_owned(),
-                section: a["section"].as_str().unwrap_or("file").to_owned(),
-                size,
-                stored: size == 0 && sha256 == sha256_hex(&[]),
-                sha256,
-                visibility: visibility(&a["visibility"], "private"),
-                upload,
-                data: Vec::new(),
-            });
-        }
+        let attachments = self.attachment_rows(&report_id, &given);
         let row = ReportRow {
             id: report_id,
             issue,
@@ -789,10 +801,140 @@ impl World {
             submits: 0,
             created: now(),
             attachments,
+            addition: false,
         };
         let answer = self.report_json(&row, false);
         self.feedback.reports.push(row);
         Response::json(201, &answer)
+    }
+
+    /// The rows of the attachments `given` of a report, each with its
+    /// upload.
+    fn attachment_rows(&mut self, report_id: &str, given: &[Value]) -> Vec<AttachmentRow> {
+        let mut attachments = Vec::new();
+        for a in given {
+            let id = self.id();
+            let upload = self.id();
+            let size = a["size"].as_u64().unwrap_or(0);
+            let sha256 = a["sha256"].as_str().unwrap_or("").to_owned();
+            self.feedback
+                .uploads
+                .insert(upload.clone(), (report_id.to_owned(), id.clone()));
+            attachments.push(AttachmentRow {
+                id,
+                name: a["name"].as_str().unwrap_or("file").to_owned(),
+                section: a["section"].as_str().unwrap_or("file").to_owned(),
+                size,
+                stored: size == 0 && sha256 == sha256_hex(&[]),
+                sha256,
+                visibility: visibility(&a["visibility"], "private"),
+                upload,
+                data: Vec::new(),
+            });
+        }
+        attachments
+    }
+
+    /// Files added to the caller's own sent report (mitcad-cloud#194).
+    fn add_files(&mut self, me: &str, issue: &str, body: &Value) -> Response {
+        let own = self
+            .feedback
+            .reports
+            .iter()
+            .any(|r| r.issue == issue && r.reporter == me && r.submitted && !r.addition);
+        let Some(closed) = self.feedback_issue(issue).map(|i| i.closed).filter(|_| own) else {
+            return Response::error(
+                404,
+                "not_found",
+                "It does not exist, or you cannot see it.",
+                None,
+            );
+        };
+        if closed {
+            return Response::error(
+                403,
+                "forbidden",
+                "Comments on this report are closed.",
+                None,
+            );
+        }
+        let text = body["text"].as_str().unwrap_or("").trim().to_owned();
+        let mut given: Vec<Value> = body["attachments"].as_array().cloned().unwrap_or_default();
+        if text.is_empty() && given.is_empty() {
+            return Response::error(400, "bad_request", "Add a file or write an answer.", None);
+        }
+        let total: u64 = given.iter().filter_map(|a| a["size"].as_u64()).sum();
+        if total > self.feedback.limit() {
+            return Response::error(
+                413,
+                "too_large",
+                "Pick fewer files.",
+                Some(json!({"limit_bytes": self.feedback.limit(), "total_bytes": total})),
+            );
+        }
+        for a in &mut given {
+            // Private, whatever the client sends.
+            a["visibility"] = json!("private");
+        }
+        let report_id = self.id();
+        let attachments = self.attachment_rows(&report_id, &given);
+        let row = ReportRow {
+            id: report_id,
+            issue: issue.to_owned(),
+            reporter: me.to_owned(),
+            organisation: self.feedback_organisation(me),
+            text,
+            text_visibility: "private".to_owned(),
+            diagnostics: String::new(),
+            diagnostics_visibility: "private".to_owned(),
+            version: String::new(),
+            platform: String::new(),
+            contact: None,
+            submitted: false,
+            submits: 0,
+            created: now(),
+            attachments,
+            addition: true,
+        };
+        let answer = self.report_json(&row, false);
+        self.feedback.reports.push(row);
+        Response::json(201, &answer)
+    }
+
+    /// An addition whose files have arrived: they are the reporter's own
+    /// report's now, its text a reply, and the team's question answered.
+    fn submit_addition(&mut self, me: &str, index: usize) -> Response {
+        let name = self.name_of(me);
+        let added = self.feedback.reports.remove(index);
+        let answer = self.report_json(&added, false);
+        if let Some(issue) = self
+            .feedback
+            .issues
+            .iter_mut()
+            .find(|i| i.id == added.issue)
+        {
+            if !added.text.is_empty() {
+                issue.replies.push(ReplyRow {
+                    author: name,
+                    staff: false,
+                    text: added.text.clone(),
+                    created: now(),
+                });
+            }
+            if issue.status == "needs_info" {
+                issue.status = "new".to_owned();
+            }
+            issue.updated = now();
+        }
+        if let Some(report) = self
+            .feedback
+            .reports
+            .iter_mut()
+            .find(|r| r.issue == added.issue && r.reporter == me && r.submitted)
+        {
+            report.attachments.extend(added.attachments);
+        }
+        Response::json(200, &answer)
     }
 
     /// The test script's feedback controls (`/fake/feedback…`).
@@ -802,6 +944,8 @@ impl World {
                 self.feedback.organisation = body["organisation"].as_str().map(str::to_owned);
                 self.feedback.forced_private = body["forced"].as_bool().unwrap_or(false);
                 self.feedback.max_report_bytes = body["max_report_bytes"].as_u64().unwrap_or(0);
+                self.feedback.limited_reports = body["limited_reports"].as_u64();
+                self.feedback.no_issue_files = body["issue_files"].as_bool() == Some(false);
                 Response::json(200, &json!({}))
             }
             // The reporting limits and the vote limits (mitcad-cloud#84,
@@ -821,6 +965,33 @@ impl World {
                 self.feedback.vote_blocked = body["vote_blocked"].as_bool().unwrap_or(false);
                 self.feedback.votes_for_card = body["votes_for_card"].as_u64().unwrap_or(0);
                 Response::json(200, &json!({}))
+            }
+            // A report whose comments a moderator closed ({"title": …}).
+            "feedback-close" => {
+                let title = body["title"].as_str().unwrap_or("");
+                let Some(issue) = self.feedback.issues.iter_mut().find(|i| i.title == title) else {
+                    return Response::error(400, "bad_request", "no such issue", None);
+                };
+                issue.closed = true;
+                Response::json(200, &json!({}))
+            }
+            // The bytes of a report's stored attachment ({"title": …,
+            // "name": …}).
+            "feedback-file" => {
+                let title = body["title"].as_str().unwrap_or("");
+                let name = body["name"].as_str().unwrap_or("");
+                let issue = self.feedback.issues.iter().find(|i| i.title == title);
+                let found = self
+                    .feedback
+                    .reports
+                    .iter()
+                    .filter(|r| issue.is_some_and(|i| i.id == r.issue) && r.submitted)
+                    .flat_map(|r| r.attachments.iter())
+                    .find(|a| a.name == name && a.stored);
+                match found {
+                    Some(attachment) => Response::bytes(attachment.data.clone()),
+                    None => Response::error(404, "not_found", "no such attachment", None),
+                }
             }
             "feedback-break" => {
                 self.feedback.break_after = body["after_bytes"].as_u64();
@@ -959,6 +1130,7 @@ pub fn seeded_feedback() -> World {
         votes: 3,
         replies: Vec::new(),
         updated: now(),
+        closed: false,
     });
     world.feedback.reports.push(ReportRow {
         id: report,
@@ -976,6 +1148,7 @@ pub fn seeded_feedback() -> World {
         submits: 1,
         created: now(),
         attachments: Vec::new(),
+        addition: false,
     });
     world.feedback.auto_reply = Some((
         "needs_info".to_owned(),

@@ -5,9 +5,11 @@
 # (5 mm, shown only while Holes is on, overriding its formula).
 #   1. The Form tab shows the two sections, each field with its control
 #      (a spin box, a drop-down, a check box, a field) and Hole_D's reset
-#      button.
-#   2. Width typed (3, Enter): one configure.
-#   3. Holes off hides Hole_D; on again shows it.
+#      button. Update on each change (mitcad#7396) is on without a saved
+#      setting; off, it is whole beside the buttons it then has, in a narrow
+#      and in a wide window. It is turned on again.
+#   2. Width typed (3, Enter): one configure, one undo step.
+#   3. Holes off, an undo step of its own, hides Hole_D; on again shows it.
 #   4. Hole_D's reset button puts its formula back: no reset button.
 #   5. Finish: Down chooses Gloss finish.
 #   6. Form Properties… of Hole_D (its row's context menu in the Parameters
@@ -30,10 +32,35 @@ wait-log '^Parameters tab Form at '
 wait-idle
 dialog-click-logged '^Parameters tab Form at '
 wait-log '^Parameters tab shown: Form$'
-wait-log '^Parameters bottom row: Update at once, OK$'
+wait-log '^Parameters bottom row: Update on each change, OK$'
 wait-log '^Parameter form: \[Size\] Width = 2 \(spin\), Finish = Matte finish \(dropdown\); \[Holes\] Holes = on \(checkbox\), Hole_D = 5 mm \(field, overridden\)$'
 wait-log '^Parameter form Hole_D reset at '
 wait-idle
+expect-widget-property parametersUpdateAtOnce text 'Update &on each change'
+expect-widget-property parametersUpdateAtOnce checked true
+focus-widget parametersUpdateAtOnce
+key space
+wait-log '^Parameter form update at once: off$'
+wait-idle
+dialog-resize 300 400
+wait-idle
+expect-texts-whole parametersUpdateAtOnce
+expect-widget-whole parametersUpdateAtOnce
+expect-widget-whole parametersRevertChanges
+expect-widget-whole parametersApplyChanges
+dialog-resize 1400 760
+wait-idle
+expect-texts-whole parametersUpdateAtOnce
+expect-widget-whole parametersUpdateAtOnce
+expect-widget-whole parametersRevertChanges
+expect-widget-whole parametersApplyChanges
+dialog-resize 1200 530
+wait-idle
+focus-widget parametersUpdateAtOnce
+key space
+wait-log '^Parameter form update at once: on$'
+wait-idle
+capture-undo-depth depth
 
 # 2. Width typed: one configure.
 mark
@@ -44,6 +71,7 @@ key Return
 wait-log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Width":3[}][}]$'
 wait-log '^Parameter form: \[Size\] Width = 3 \(spin\)'
 wait-idle
+expect-undo-depth ${depth} 1
 
 # 3. Holes off hides Hole_D, on again shows it.
 mark
@@ -52,6 +80,7 @@ key space
 wait-log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Holes":false[}][}]$'
 wait-log '^Parameter form: .*Holes = off \(checkbox\), Hole_D = 5 mm \(field, overridden, hidden\)$'
 wait-idle
+expect-undo-depth ${depth} 2
 mark
 focus-widget parameterFormField_Holes
 key space

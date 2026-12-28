@@ -9,6 +9,8 @@
 # - the configure: the checkout's preset (dev unless --preset), the CMake
 #   folder build/port-prebuild, MITCAD_VCPKG_PORTS_ONLY, the prebuild's own
 #   installed folder and vcpkg work folders, ccache's base folder;
+# - --draw: MITCAD_OCCT_DRAW and a CMake folder of its own, and neither
+#   without it;
 # - the line it prints for each outcome, and its exit status: 0, 1 when the
 #   configure fails, 2 for a checkout without MITCAD_VCPKG_PORTS_ONLY,
 #   3 with --no-wait while another prebuild holds the lock;
@@ -27,11 +29,15 @@ WORK=$(cd "$WORK" && pwd)
 failures=0
 
 # A checkout: what the tool looks for.
-printf 'option(MITCAD_VCPKG_PORTS_ONLY "" OFF)\n' > "$WORK/tree/CMakeLists.txt"
+printf 'option(MITCAD_OCCT_DRAW "" OFF)\noption(MITCAD_VCPKG_PORTS_ONLY "" OFF)\n' > "$WORK/tree/CMakeLists.txt"
 printf '{}\n' > "$WORK/tree/vcpkg.json"
 # One from before mitcad#4806.
 printf 'project(Old)\n' > "$WORK/old-tree/CMakeLists.txt"
 printf '{}\n' > "$WORK/old-tree/vcpkg.json"
+# One from before mitcad#7077.
+mkdir -p "$WORK/no-draw-tree"
+printf 'option(MITCAD_VCPKG_PORTS_ONLY "" OFF)\n' > "$WORK/no-draw-tree/CMakeLists.txt"
+printf '{}\n' > "$WORK/no-draw-tree/vcpkg.json"
 
 # The stand-in cmake: its folder, arguments and CCACHE_BASEDIR into
 # $WORK/args, then vcpkg's lines for CASE.
@@ -107,7 +113,19 @@ has_arg built -DMITCAD_VCPKG_PORTS_ONLY=ON
 has_arg built "-DVCPKG_INSTALLED_DIR=$WORK/cache/installed"
 has_arg built "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=$WORK/cache/buildtrees;--x-packages-root=$WORK/cache/packages"
 has_arg built "CCACHE_BASEDIR=$WORK/cache"
+grep -q MITCAD_OCCT_DRAW "$WORK/args" && fail "built: MITCAD_OCCT_DRAW given without --draw"
 [ -s "$WORK/tree/build/port-prebuild/port-prebuild.log" ] || fail "built: no port-prebuild.log in the CMake folder"
+
+run built --draw "$WORK/tree"
+expect draw 0 "^port-prebuild: OCCT's port chain built"
+has_arg draw -DMITCAD_OCCT_DRAW=ON
+has_arg draw -DMITCAD_VCPKG_PORTS_ONLY=ON
+has_arg draw "$WORK/tree/build/port-prebuild-draw"
+[ -s "$WORK/tree/build/port-prebuild-draw/port-prebuild.log" ] || fail "draw: no port-prebuild.log in its CMake folder"
+
+run built --draw "$WORK/no-draw-tree"
+expect no-draw-tree 2 "has no MITCAD_OCCT_DRAW"
+[ ! -s "$WORK/args" ] || fail "no-draw-tree: cmake ran"
 
 run restored --preset linux-debug "$WORK/tree"
 expect restored 0 "^port-prebuild: OCCT's port chain was in vcpkg's binary cache already \(restored\)"

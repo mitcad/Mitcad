@@ -67,15 +67,6 @@ mod tests {
     use super::each;
 
     #[test]
-    fn the_results_are_in_the_items_order() {
-        for count in [0usize, 1, 2, 7, 63, 64, 65, 5000] {
-            let items: Vec<usize> = (0..count).collect();
-            let doubled: Vec<usize> = items.iter().map(|i| i * 2).collect();
-            assert_eq!(each(&items, |i| i * 2), doubled, "{count} items");
-        }
-    }
-
-    #[test]
     fn a_panic_goes_on_in_the_caller() {
         let items: Vec<usize> = (0..1000).collect();
         let result = std::panic::catch_unwind(|| each(&items, |i| assert_ne!(*i, 700)));

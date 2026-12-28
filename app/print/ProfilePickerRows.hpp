@@ -26,11 +26,15 @@ struct ProfilePickerRow {
   bool forChosen = false;
   // A built-in listed apart, last under "Built-in" (mitcad#1270).
   bool builtIn = false;
+  // The design's copy differs from its library item (mitcad#7111): Send to
+  // Slicer's pickers show "* " before its name (changedItemName).
+  bool changed = false;
 
   // The Make card shows rows again only when they changed (mitcad#1239).
   bool operator==(const ProfilePickerRow& other) const {
     return key == other.key && name == other.name && group == other.group && shortName == other.shortName &&
-           source == other.source && forChosen == other.forChosen && builtIn == other.builtIn;
+           source == other.source && forChosen == other.forChosen && builtIn == other.builtIn &&
+           changed == other.changed;
   }
 };
 

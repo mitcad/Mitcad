@@ -46,7 +46,7 @@ fn is_par_file(name: &str) -> bool {
 pub const IMPORT_DATA_BYTES: usize = 4 * 1024 * 1024;
 
 /// The fields passed on to `import_file` as they are.
-const PASSED: [&str; 3] = ["name", "unit_mm", "wrap"];
+const PASSED: [&str; 4] = ["name", "unit_mm", "wrap", "annotations"];
 
 /// Where `model_import`'s file comes from.
 #[derive(Debug, PartialEq, Eq)]
@@ -110,8 +110,8 @@ fn check_fields(name: &str, arguments: &Value) -> Result<(), String> {
 }
 
 /// The command that reads the file at `path` (checked by the server):
-/// `import_file` with `name`, `unit_mm` and `wrap` as the call gives them,
-/// or `import_par`, whose assembly takes its linked files only from its own
+/// `import_file` with `name`, `unit_mm`, `wrap` and `annotations` as the
+/// call gives them, or `import_par`, whose assembly takes its linked files only from its own
 /// folder and the folders in it: the server allowed that place, not the
 /// ones the assembly names.
 pub fn import_command(path: &str, arguments: &Value) -> Value {

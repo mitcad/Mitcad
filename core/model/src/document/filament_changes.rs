@@ -919,7 +919,7 @@ impl<K: Kernel> Document<K> {
     /// from unless they name another.
     pub(crate) fn plate_first_body(&self, plate: Option<&PrintPlate>) -> Option<BodyUid> {
         let instances = self.instances();
-        let printed = |b: BodyUid| self.printed_body(b);
+        let printed = |b: BodyUid| self.printed_body(b) && !self.left_off_plates(b);
         match plate {
             Some(plate) => plate.items.iter().find_map(|item| match &item.target {
                 PlateTarget::Body(body) => printed(*body).then_some(*body),
@@ -996,7 +996,8 @@ impl<K: Kernel> Document<K> {
     /// The `filament_change_preview` query (mitcad#1643): what the
     /// application draws over the bodies while Send to Slicer's Filament
     /// changes section is open: each shown placement of a printed body
-    /// (`bodies`: only these; all when empty) cut at its plate's layer
+    /// (`bodies`: only these; when empty all but a wing that is only its
+    /// structure's reference and on no plate, mitcad#7196) cut at its plate's layer
     /// boundaries in the colours of the filaments it prints with by height
     /// (as `model_render`'s `print_colors`), its triangles grouped by
     /// colour, flat (`[x, y, z, x, y, z, x, y, z, …]`, design mm); and each
@@ -1008,10 +1009,12 @@ impl<K: Kernel> Document<K> {
         let mut notes: Vec<String> = Vec::new();
         let mut meshes: BTreeMap<BodyUid, Option<crate::exchange::FaceMeshes>> = BTreeMap::new();
         for instance in self.instances() {
-            if !instance.visible
-                || (!bodies.is_empty() && !bodies.contains(&instance.body))
-                || !self.printed_body(instance.body)
-            {
+            let wanted = if bodies.is_empty() {
+                !self.left_off_plates(instance.body)
+            } else {
+                bodies.contains(&instance.body)
+            };
+            if !instance.visible || !wanted || !self.printed_body(instance.body) {
                 continue;
             }
             let mesh = meshes.entry(instance.body).or_insert_with(|| {

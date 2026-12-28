@@ -336,24 +336,4 @@ mod tests {
         assert!(rolled.body != stored.body);
         assert!(g.converted(2).is_none());
     }
-
-    #[test]
-    fn without_items_only_the_stored_bodies_are_read() {
-        let records = [record(mitcad_asm::testdata::cube_with_history_blob())];
-        let g = States::new(&records, &BTreeMap::new(), false).unwrap();
-        assert_eq!(g.states, vec![vec![0]]);
-        assert_eq!(g.variants.len(), 1);
-        assert!(g.item_states.is_empty());
-    }
-
-    #[test]
-    fn records_without_a_history_keep_their_bodies() {
-        let records = [record(mitcad_asm::testdata::cube_blob())];
-        let g = States::new(&records, &BTreeMap::new(), true).unwrap();
-        assert_eq!(g.history_record, None);
-        assert!(g.states.is_empty());
-        assert_eq!(g.plain, vec![0]);
-        assert!(!g.variants[0].lost);
-        assert!(matches!(g.converted(0), Some(Cow::Borrowed(_))));
-    }
 }

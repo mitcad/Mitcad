@@ -33,7 +33,6 @@ button '^Add' boardModelFolderAdd
 focus-dialog '^3D Model Folder$' 20
 key ctrl+a
 type "${MITCAD_TEST_WORK}/acme-models"
-sleep 300
 key Return
 wait-log '^Preferences: circuit board model folder row added: .*/acme-models$' 20
 focus-dialog '^(Preferences|Settings)$'
@@ -44,7 +43,6 @@ expect-widget-property boardModelFolders rowCount 1
 # leaves the cell (the Settings window saves it then).
 focus-widget boardModelFolders
 type ACME_3DMODELS
-sleep 300
 focus-widget boardModelFolderAdd
 key ${MITCAD_TEST_PREFERENCES_DONE}
 expect-dialog-gone '^(Settings|Preferences)$'
@@ -59,7 +57,6 @@ command file.import
 focus-dialog '^Import$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/sensor.kicad_pcb"
-sleep 300
 key Return
 wait-log '^Insert Board dialog opened: sensor\.kicad_pcb$'
 focus-dialog '^Insert Board$'
@@ -105,7 +102,6 @@ command file.import
 focus-dialog '^Import$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/sensor.kicad_pcb"
-sleep 300
 key Return
 wait-log '^Insert Board dialog opened: sensor\.kicad_pcb$'
 focus-dialog '^Insert Board$'

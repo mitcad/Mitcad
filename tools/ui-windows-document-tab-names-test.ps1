@@ -4,7 +4,7 @@
 # build VM, as tools/ui-document-tab-names-test.sh on Linux: the shared
 # steps tools/ui-scripts/document-tab-names.mitcad-ui with designs named
 # Bracket, Untitled and a 60-character name: the first two shown whole,
-# shown or not, the long one elided. The picture is kept in -Out.
+# shown or not, the long one elided.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-document-tab-names-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

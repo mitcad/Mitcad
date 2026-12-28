@@ -11,7 +11,9 @@ sources (`expected.json`). The cases of the analyses we have are copied
 here unchanged (`recipe.json`, `expected.json`; FieldCraft's own accepted
 results, `fixture.json`, are not: they are FieldCraft's, not references):
 linear static analysis of solids (mitcad#2630), and since mitcad#3332 the
-modal, buckling and heat cases of phases 2 and 3 of mitcad#1335. These cases are the same at
+modal, buckling and heat cases of phases 2 and 3 of mitcad#1335. One value is
+ours: the twist of `mh-straight-cantilever`, 0.03411 by Saint-Venant's torsion
+of its bar instead of 0.03208 (mitcad#6634). These cases are the same at
 release v0.9.1 (commit `e7b62333`, the vendored crates' from mitcad#3240),
 which adds only electromagnetic and explicit cases, and at commit
 `dbb53a53` (11.12.2026, the vendored crates' since mitcad#4667), which adds
@@ -28,7 +30,9 @@ tetrahedra, our one element (a case written for hexahedra keeps its
 divisions, each cell cut into six tetrahedra), solves it with our solver
 and compares every quantity with its reference and tolerance.
 `status.json` says what each case is expected to do; the test fails when
-a case does otherwise and prints the table of every quantity
+a case does otherwise (the cases with `converged`, whose own mesh is too
+coarse, are judged refined instead, see below) and prints the table of
+every quantity
 (`cargo test -p mitcad-tetmesh --test mesher fieldcraft -- --nocapture`).
 
 How the interpreter reads what the static cases do not use: a block meshed
@@ -53,7 +57,6 @@ reference:
 | case | result | ours / reference |
 |---|---|---|
 | cantilever-tet10 | pass | tip −4.0233 / −4.024; reaction 1 / 1 |
-| cantilever-hex20 | pass | the same mesh as cantilever-tet10's in tetrahedra: the same values |
 | patch-tet10 | pass | displacements and stresses exact |
 | lame-cylinder | pass | bore 0.009078 / 0.009079, outside 0.005778 / 0.005778, hoop 166.34 / 166.67 |
 | kirsch-plate | pass | Kt 3.017 / 3, side −1.019 / −1 |
@@ -92,17 +95,20 @@ remote loads (a distributing coupling) have no reference node.
 
 NAFEMS LE10 and the MacNeal–Harder cantilevers fail on their recipes'
 coarse meshes (the table above). `status.json`'s `converged.refine` lists
-for each the factors its blocks' divisions are multiplied by, coarsest
-first: LE10 1, 2 and 4 in the plate's plane (refining through the
+for the cantilevers the factors their blocks' divisions are multiplied by,
+coarsest first: the straight one 1, 2 and 4 in every direction; the curved
+one 1, 2 and 5. LE10, refined 1, 2 and 3 times in the plate's plane, came
+within 3 % too (bundle checks of December 2026; refining through the
 thickness alone made σyy at D worse, 8.23 % off against 7.52 %: the hole's
-edge needs the in-plane resolution); the straight cantilever 1, 2 and 4 in
-every direction; the curved one 1, 2 and 5.
+edge needs the in-plane resolution); its 20,736 elements took most of the
+test's time, so a check runs it on its own mesh only.
 `fieldcraft_cases_converge_as_the_mesh_is_refined`
 (`tests/mesher/verification.rs`) runs each mesh (the iterative solver when
 the direct one would not fit) and asserts mitcad#1335's criterion 1 on the
 finest: every displacement within 1 % and every stress within 3 % of its
-reference, and every quantity's error smaller there than on the coarsest
-mesh. It prints the table of every mesh.
+reference, every quantity's error smaller there than on the coarsest mesh,
+and a quantity of each case measured on every mesh. It prints the table of
+every mesh.
 
 The curved cantilever is measured against the solid's own converged value
 (`converged.against`: `own`), extrapolated from its three meshes
@@ -165,4 +171,5 @@ and how far the reference lies from it.
   heated-square-cylinder-channel, lid-driven-cavity-re100,
   pipe-poiseuille-interpolated-walls, power-law-poiseuille-*.
 - **The same as a case run here in another element:**
-  cantilever-hex8-incompatible (cantilever-tet10's beam).
+  cantilever-hex8-incompatible and cantilever-hex20 (cantilever-tet10's
+  beam; hexahedra are cut into the same tetrahedra here).

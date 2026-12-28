@@ -62,6 +62,11 @@ public:
   void present(MainWindow* window);
   void activateWindow(MainWindow* window) { present(window); }
   bool closeWindow(MainWindow* window);
+  // Closes every design's window for an update to install (mitcad#1890),
+  // each asking to save; true when they all closed. As Quit does, the active
+  // window's place and docks are kept first, not those of the window that
+  // happens to close last (mitcad#6947).
+  bool closeAllWindows();
   // Closes the design, not its window (mitcad#2142): its tab's ×, the tab's
   // Close, File › Close and Ctrl+W. While another window holds
   // a design this is closeWindow, and so it is while another window shows
@@ -155,6 +160,9 @@ private:
   bool m_nativeUi = false;
   bool m_quitting = false;
   bool m_quitRunning = false;
+  // closeAllWindows kept the active window's place: a closing window's is
+  // not kept over it.
+  bool m_closingAll = false;
   quint64 m_nextHandle = 1;
 };
 } // namespace mitcad

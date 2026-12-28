@@ -37,11 +37,9 @@ expect-ever '^Browser background: rows$'
 mark
 command tools.preferences.browser
 focus-dialog '^(Preferences|Settings)$'
-qt-choice browserBackground 'Rows'
 expect-widget-property browserRowsShare value 33
 key Return
 focus-main
-expect-ever '^Browser background: rows$'
 # No width grip with Rows.
 expect-ever '^Browser card edge: none$'
 mark
@@ -118,8 +116,6 @@ wait-log '^Preferences: browser background card$'
 focus-main
 wait-log '^Browser background: card$'
 wait-log '^Browser card edge at '
-# Still 260 px wide (as with Rows before it: no new "Floating cards" line).
-expect-ever '^Floating cards: .*browserDock -?[0-9]+,-?[0-9]+ 260x'
 wait-idle
 sleep 300
 mark

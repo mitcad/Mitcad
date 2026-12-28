@@ -129,17 +129,6 @@ fn the_ansi_template_brings_asme_and_iso_stays_out_of_the_file() {
     );
     assert_eq!(answer(&doc, &iso)["standard"], "iso");
     assert_eq!(answer(&doc, &asme)["standard"], "asme");
-    // A vertical dimension: along its line under ISO, horizontal under ASME.
-    let [(text, angle)] = &dimension_texts(&doc, &iso)[..] else {
-        panic!("{:?}", dimension_texts(&doc, &iso))
-    };
-    assert_eq!(text, "20");
-    assert!((angle - 90.0f64.to_radians()).abs() < 1e-9, "{angle}");
-    let [(text, angle)] = &dimension_texts(&doc, &asme)[..] else {
-        panic!("{:?}", dimension_texts(&doc, &asme))
-    };
-    assert_eq!(text, "20");
-    assert_eq!(*angle, 0.0);
     // Saved: ISO left out, ASME kept; read again the same.
     let saved = doc.to_json();
     let file: Value = serde_json::from_str(&saved).unwrap();

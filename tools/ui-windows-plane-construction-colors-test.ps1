@@ -38,7 +38,7 @@ $design = Join-Path $work 'plane-construction-colors.mitcad'
 $output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/plane-construction-colors.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: the design: $($output -join ' / ')" }
 $env:MITCAD_TEST_WORK = $work -replace '\\', '/'
-$env:MITCAD_TEST_STEP_MS = '100'
+$env:MITCAD_TEST_STEP_MS = '30'
 $env:MITCAD_TEST_PREFERENCES_DONE = 'Return' # OK of the Preferences dialog
 
 # Run-Layout name chrome script: the input script in that layout; the

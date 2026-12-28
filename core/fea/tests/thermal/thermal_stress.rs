@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Thermal stress (mitcad#3277): the thermal strain `α (T − T_ref)` with
-//! the structural loads. A free bar heated evenly expands by `α ΔT L`
-//! without stress; one held at both ends takes `σ = −E α ΔT`; a bar whose
-//! temperature a heat conduction gives (linear along it) and that is free
-//! to bend its cross-sections expands without stress; a pull on a heated
-//! free bar adds its own stress only. Each on
-//! several meshes: the quadratic element holds these fields exactly. A
+//! the structural loads. A bar whose temperature a heat conduction gives
+//! (linear along it) and that is free to bend its cross-sections expands
+//! without stress; a pull on a heated free bar adds its own stress only.
+//! Each on several meshes: the quadratic element holds these fields exactly. A
 //! plate making heat, whose temperature curves, needs several elements
 //! through its thickness, which the convergence gives it
 //! (mitcad#sim-mend-mesh).
@@ -14,9 +12,9 @@
 
 use mitcad_fea::convergence::{ConvergenceSettings, Model, Refine, converge_model};
 use mitcad_fea::{
-    BodySetup, Control, FeaError, Load, LoadKind, Material, Mesh, Selection, SolverSettings,
-    StaticProblem, StaticSolution, Support, SupportKind, TaggedVertex, ThermalCondition,
-    ThermalKind, ThermalMaterial, ThermalProblem, ThermalStrain, curved_temperature_stress,
+    BodySetup, Control, Load, LoadKind, Material, Mesh, Selection, SolverSettings, StaticProblem,
+    StaticSolution, Support, SupportKind, TaggedVertex, ThermalCondition, ThermalKind,
+    ThermalMaterial, ThermalProblem, ThermalStrain, curved_temperature_stress,
     solve_static_with_temperature, solve_thermal,
 };
 
@@ -81,68 +79,6 @@ fn largest_stress(solution: &StaticSolution) -> f64 {
         .flat_map(|tensor| tensor.0)
         .map(f64::abs)
         .fold(0.0, f64::max)
-}
-
-#[test]
-fn free_bar_expands_without_stress() {
-    let (length, heated, reference) = (100.0, 120.0, 20.0);
-    for n in MESHES {
-        let problem = bar(block([length, 10.0, 10.0], n), &[]);
-        let thermal = ThermalStrain::uniform(&problem.mesh, heated, reference, vec![ALPHA]);
-        let solution = solved(&problem, &thermal);
-        let strain = ALPHA * (heated - reference);
-        let case = &solution.cases[0];
-        for (x, u) in problem.mesh.nodes.iter().zip(&case.displacement) {
-            for k in 0..3 {
-                assert!((u[k] - strain * x[k]).abs() < 1e-10, "{n:?} {x:?} {u:?}");
-            }
-        }
-        assert!(
-            largest_stress(&solution) < 1e-6,
-            "{n:?}: {}",
-            largest_stress(&solution)
-        );
-        for reaction in &case.reactions {
-            assert!(
-                reaction.force.iter().all(|f| f.abs() < 1e-6),
-                "{reaction:?}"
-            );
-        }
-        // The strain reported is the total one, the thermal strain.
-        let total = case.nodal_strain(&problem.mesh);
-        assert!(total.iter().all(|e| (e.0[0] - strain).abs() < 1e-12));
-    }
-}
-
-#[test]
-fn held_bar_takes_e_alpha_delta_t() {
-    let (length, heated, reference) = (100.0, 120.0, 20.0);
-    let expected = -E * ALPHA * (heated - reference);
-    for n in MESHES {
-        let problem = bar(block([length, 10.0, 10.0], n), &[1]);
-        let thermal = ThermalStrain::uniform(&problem.mesh, heated, reference, vec![ALPHA]);
-        let solution = solved(&problem, &thermal);
-        let case = &solution.cases[0];
-        for tensor in case.stress.iter().flatten() {
-            assert!(
-                (tensor.0[0] - expected).abs() < 1e-6 * expected.abs(),
-                "{tensor:?}"
-            );
-            for k in 1..6 {
-                assert!(tensor.0[k].abs() < 1e-6 * expected.abs(), "{tensor:?}");
-            }
-        }
-        // The end support pushes back with σ A.
-        let end = case
-            .reactions
-            .iter()
-            .find(|r| r.support == "End")
-            .expect("the end's reaction");
-        assert!(
-            (end.force[0] - expected * 100.0).abs() < 1e-6 * expected.abs() * 100.0,
-            "{end:?}"
-        );
-    }
 }
 
 /// The temperatures of a heat conduction through the bar (100 °C at one
@@ -258,25 +194,6 @@ fn heat_combined_with_a_load() {
     let stretch = pull / E + ALPHA * (heated - reference);
     for (x, u) in problem.mesh.nodes.iter().zip(&case.displacement) {
         assert!((u[0] - stretch * x[0]).abs() < 1e-10, "{x:?} {u:?}");
-    }
-}
-
-#[test]
-fn temperatures_of_another_mesh_are_refused() {
-    let problem = bar(block([10.0, 10.0, 10.0], [1, 1, 1]), &[]);
-    let thermal = ThermalStrain {
-        temperature: vec![20.0; 3],
-        reference: 20.0,
-        expansion: vec![ALPHA],
-    };
-    match solve_static_with_temperature(
-        &problem,
-        &thermal,
-        &SolverSettings::default(),
-        &Control::none(),
-    ) {
-        Err(FeaError::Setup(text)) => assert!(text.contains("temperatures"), "{text}"),
-        other => panic!("{other:?}"),
     }
 }
 

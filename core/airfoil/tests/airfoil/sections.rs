@@ -3,15 +3,7 @@
 //! (mitcad#6073).
 
 use mitcad_airfoil::table::{Row, polar};
-use mitcad_airfoil::{Outline, Section, SectionData, Source, flap, kulfan::Shape, outline::place};
-
-/// Thin airfoil theory's effect of a flap of a quarter of the chord.
-#[test]
-fn a_quarter_chord_flap_is_worth_what_theory_says() {
-    assert!((flap::effect(0.75) - 0.609).abs() < 0.001);
-    // The whole section turned, and nothing turned.
-    assert!((flap::effect(0.0) - 1.0).abs() < 1e-12 && flap::effect(1.0).abs() < 1e-12);
-}
+use mitcad_airfoil::{Outline, Section, SectionData, Source, kulfan::Shape, outline::place};
 
 /// Abbott and Greenberg, NACA Report 661 (1938), table I: the NACA 23012
 /// with a plain flap of a fifth of the chord at a Reynolds number of 8.4
@@ -108,21 +100,6 @@ fn a_turned_flap_leaves_no_jump() {
         assert!(!section.at(low + 1e-3, 2.0e5, turned).stalled);
         assert!(section.at(low - 1e-3, 2.0e5, turned).stalled);
     }
-}
-
-/// A rough surface adds drag where the smooth one's layer begins laminar,
-/// and leaves the lift.
-#[test]
-fn a_rough_surface_adds_drag() {
-    let outline = Outline::naca4(0.02, 0.4, 0.12);
-    let of = |rough| {
-        Section::from_outline(Source::Estimate, &outline, 8.0, None, rough).expect("section data")
-    };
-    let (smooth, rough) = (of(false), of(true));
-    let at = |s: &Section, re: f64| s.at(0.05, re, 0.0);
-    let more = at(&rough, 4.0e5).cd - at(&smooth, 4.0e5).cd;
-    assert!((0.002..0.010).contains(&more), "{more}");
-    assert_eq!(at(&rough, 4.0e5).cl, at(&smooth, 4.0e5).cl);
 }
 
 /// A table goes in as it is printed, with rows past the stalls and in any

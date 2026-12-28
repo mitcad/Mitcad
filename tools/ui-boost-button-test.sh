@@ -17,13 +17,13 @@
 # top bar: ...", mitcad#2082), each with a fresh
 # profile: the button shown, a click logs the Ko-fi link (the URL log of
 # the tests, no browser), its × hides it and saves it, Preferences ›
-# Display › Show the Boost development button brings it back; the Discord
+# Appearance › Show the Boost development button brings it back; the Discord
 # button right of it (titleDiscord, mitcad#2123): a click logs MitCad's
 # Discord link, it stays while Boost is hidden, Help › MitCad on Discord
 # logs the same link; its own × hides only it and saves it, Preferences ›
-# Display › Show the Discord button brings it back (mitcad#2159). The
-# pictures (boost-button-<layout>.png, and both pills in each theme:
-# boost-button-<layout>-dark.png, -light.png) are kept in the test's folder
+# Appearance › Show the Discord button brings it back (mitcad#2159). The
+# pictures (both pills in each theme: boost-button-<layout>-dark.png,
+# -light.png) are kept in the test's folder
 # (MITCAD_UI_LOG_DIR when check-all gives one); the dark one must show the
 # dark theme and differ from the light one (mitcad#2176).
 # Qt's GTK platform theme gives the palettes (QT_QPA_PLATFORMTHEME=gtk3):
@@ -50,6 +50,7 @@ conf=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 ui_start_display
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== $layout"
   rm -f "$conf"
   export MITCAD_TEST_WORK=$work/$layout
@@ -116,7 +117,7 @@ for layout in floating docked; do
   [ -n "$boost" ] && [ -n "$discord" ] && [ "${boost%,*}" -lt "${discord%,*}" ] ||
     ui_fail "$layout: the Discord button not back right of the Boost button after Preferences: '$back'"
   echo "ok   $layout: the Discord × hides only it, Preferences brings it back"
-  for picture in boost-button boost-button-dark boost-button-light; do
+  for picture in boost-button-dark boost-button-light; do
     [ -s "$MITCAD_TEST_WORK/$picture.png" ] || ui_fail "no picture $picture.png ($layout)"
   done
   # Each theme's own picture (mitcad#2176): the steps checked the Browser's
@@ -128,7 +129,6 @@ for layout in floating docked; do
   cmp -s "$MITCAD_TEST_WORK/boost-button-dark.png" "$MITCAD_TEST_WORK/boost-button-light.png" &&
     ui_fail "$layout: boost-button-dark.png is the same picture as boost-button-light.png"
   echo "ok   $layout: the dark and the light picture differ"
-  cp "$MITCAD_TEST_WORK/boost-button.png" "$pictures/boost-button-$layout.png"
   cp "$MITCAD_TEST_WORK/boost-button-dark.png" "$pictures/boost-button-$layout-dark.png"
   cp "$MITCAD_TEST_WORK/boost-button-light.png" "$pictures/boost-button-$layout-light.png"
 done

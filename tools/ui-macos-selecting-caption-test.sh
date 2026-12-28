@@ -29,7 +29,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 for run in floating:light:100 floating:dark:175 docked:dark:175; do
   IFS=: read -r layout scheme size <<< "$run"
   name=selecting-caption-$layout-$scheme-$size
-  export MITCAD_TEST_LAYOUT=$layout-$scheme-$size MITCAD_TEST_COLOR_SCHEME=$scheme
+  export MITCAD_TEST_COLOR_SCHEME=$scheme
   if [ "$size" = 100 ]; then
     unset MITCAD_TEST_SYSTEM_TEXT_SIZE
   else

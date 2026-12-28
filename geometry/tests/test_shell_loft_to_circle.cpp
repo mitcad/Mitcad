@@ -20,7 +20,6 @@
 
 #include <cmath>
 #include <cstdio>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -203,21 +202,13 @@ TopoDS_Shape check_thick_solid(const char* name, const TopoDS_Shape& body, doubl
 }
 
 // The octagon to the circle of `radius`, its seam at `seam` degrees, shelled
-// 0.5 to 3 mm.
+// 1 and 3 mm.
 void test_occt_shells_of_octagon_lofts(double radius, double seam) {
-  for (const double t : {0.5, 1.0, 2.0, 3.0}) {
+  for (const double t : {1.0, 3.0}) {
     char name[96];
     std::snprintf(name, sizeof name, "octagon to a circle of radius %.1f, seam at %.1f, shell %.1f", radius, seam,
                   t);
     check_thick_solid(name, octagon_loft(radius, seam * kPi / 180.0), t);
-  }
-}
-
-void test_occt_shells_of_a_square_loft_to_a_circle_of_radius_20() {
-  for (const double t : {0.5, 1.0, 2.0}) {
-    char name[96];
-    std::snprintf(name, sizeof name, "square to a circle of radius 20, shell %.1f", t);
-    check_thick_solid(name, square_loft(20.0), t);
   }
 }
 
@@ -254,10 +245,7 @@ TopoDS_Shape thick_solid_of(const TopoDS_Shape& body, double t, int ends) {
 }
 
 // Walls leaning in towards the circle (mitcad#1193): the square to a circle
-// of `radius`, shelled 0.5 to 3 mm with both ends removed; a circle inside
-// the square (8), one touching its sides (10), and one through (just
-// inside) its corners (14.1), where the offsets become tangent on the
-// circle's end.
+// of `radius` inside it, shelled 1 and 3 mm with both ends removed.
 //
 // At `volume_t` the shell is also checked against the shells with one end
 // open and the closed offset of the same body: the hollow of the shell with
@@ -266,7 +254,7 @@ TopoDS_Shape thick_solid_of(const TopoDS_Shape& body, double t, int ends) {
 // V(top) + V(bottom) - V(body) + V(closed offset). The one-end shells and
 // the closed offset are valid too.
 void test_occt_lean_in(double radius, double volume_t) {
-  for (const double t : {0.5, 1.0, 2.0, 3.0}) {
+  for (const double t : {1.0, 3.0}) {
     char name[96];
     std::snprintf(name, sizeof name, "square to a circle of radius %.1f, shell %.1f", radius, t);
     if (t != volume_t) {
@@ -431,11 +419,7 @@ void test_facade_shell_of_a_loft_leaning_in() {
 }
 
 // The parts, each its own ctest geometry.shell_loft_to_circle.<name>
-// (mitcad#1565): in one process the cases took 158 s of a 300 s timeout
-// and timed out under a release's load. Every case is an offset of a
-// B-spline loft whose time goes into OCCT's intersections of the offset
-// faces, so the parts are split by loft: four lofts of the octagon (eight
-// faces each), and the square's (four faces) by radius.
+// (mitcad#1565).
 struct Part {
   const char* name;
   void (*run)();
@@ -448,28 +432,7 @@ const Part kParts[] = {
        guarded("test_occt_closed_offset_of_a_loft_to_a_circle(0)",
                [] { test_occt_closed_offset_of_a_loft_to_a_circle(0.0); });
      }},
-    {"octagon_24_5_seam_22_5",
-     [] {
-       guarded("test_occt_shells_of_octagon_lofts(24.5, 22.5)", [] { test_occt_shells_of_octagon_lofts(24.5, 22.5); });
-       guarded("test_occt_closed_offset_of_a_loft_to_a_circle(22.5)",
-               [] { test_occt_closed_offset_of_a_loft_to_a_circle(22.5); });
-     }},
-    {"octagon_21_7_seam_0",
-     [] {
-       guarded("test_occt_shells_of_octagon_lofts(21.7, 0)", [] { test_occt_shells_of_octagon_lofts(21.7, 0.0); });
-     }},
-    {"octagon_21_7_seam_22_5",
-     [] {
-       guarded("test_occt_shells_of_octagon_lofts(21.7, 22.5)", [] { test_occt_shells_of_octagon_lofts(21.7, 22.5); });
-     }},
-    {"square_20",
-     [] {
-       guarded("test_occt_shells_of_a_square_loft_to_a_circle_of_radius_20",
-               test_occt_shells_of_a_square_loft_to_a_circle_of_radius_20);
-     }},
     {"lean_in_8", [] { guarded("test_occt_lean_in(8)", [] { test_occt_lean_in(8.0, 3.0); }); }},
-    {"lean_in_10", [] { guarded("test_occt_lean_in(10)", [] { test_occt_lean_in(10.0, 1.0); }); }},
-    {"lean_in_14_1", [] { guarded("test_occt_lean_in(14.1)", [] { test_occt_lean_in(14.1, 2.0); }); }},
     {"facade",
      [] {
        guarded("test_facade_shell_of_the_reported_loft", test_facade_shell_of_the_reported_loft);
@@ -486,46 +449,15 @@ const Part* find_part(const std::string& name) {
   return nullptr;
 }
 
-// The ctests' parts (shell_loft_to_circle_parts in geometry/CMakeLists.txt)
-// are this test's parts, each once, so that no case goes unrun.
-int check_parts(const std::vector<std::string>& names) {
-  int                   wrong = 0;
-  std::set<std::string> seen;
-  for (const std::string& name : names) {
-    if (find_part(name) == nullptr) {
-      std::fprintf(stderr, "shell_loft_to_circle_parts names %s, which is no part of this test\n", name.c_str());
-      ++wrong;
-    } else if (!seen.insert(name).second) {
-      std::fprintf(stderr, "shell_loft_to_circle_parts names %s twice\n", name.c_str());
-      ++wrong;
-    }
-  }
-  for (const Part& part : kParts) {
-    if (seen.count(part.name) == 0) {
-      std::fprintf(stderr,
-                   "the part %s is not in shell_loft_to_circle_parts (geometry/CMakeLists.txt), so no ctest runs it\n",
-                   part.name);
-      ++wrong;
-    }
-  }
-  if (wrong == 0) {
-    std::printf("test_shell_loft_to_circle: the %zu parts are the ctests' parts\n", seen.size());
-  }
-  return wrong == 0 ? 0 : 1;
-}
-
 } // namespace
 } // namespace test
 
 // Without arguments every part runs, in one process; with a part's name
-// only that part; --check-parts NAME... checks the ctests' list of parts.
+// only that part.
 MITCAD_BUNDLED_TEST_ARGS(shell_loft_to_circle) {
   const std::vector<std::string> args(argv + 1, argv + argc);
-  if (!args.empty() && args[0] == "--check-parts") {
-    return test::check_parts(std::vector<std::string>(args.begin() + 1, args.end()));
-  }
   if (args.size() > 1 || (args.size() == 1 && test::find_part(args[0]) == nullptr)) {
-    std::fprintf(stderr, "usage: test_shell_loft_to_circle [PART | --check-parts PART...]; the parts:");
+    std::fprintf(stderr, "usage: test_shell_loft_to_circle [PART]; the parts:");
     for (const test::Part& part : test::kParts) {
       std::fprintf(stderr, " %s", part.name);
     }

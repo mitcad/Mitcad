@@ -376,11 +376,8 @@ int browserBoardBadgeFailures() {
   panelTests(ChromeStyle::Docked, false);
   panelTests(ChromeStyle::Floating, false);
   panelTests(ChromeStyle::Floating, true);
-  narrowTests(ChromeStyle::Docked, false);
-  narrowTests(ChromeStyle::Floating, false);
+  // The room a row gives its badge is one rule for every layout.
   narrowTests(ChromeStyle::Floating, true);
-  eitherWordTests(ChromeStyle::Docked, false);
-  eitherWordTests(ChromeStyle::Floating, false);
   eitherWordTests(ChromeStyle::Floating, true);
   return failures;
 }

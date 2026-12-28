@@ -2,21 +2,21 @@
 # Texts, multileaders and text styles of 2D drafting (mitcad#4744) on
 # drafting-text.json: Drawing1 with one A3 sheet.
 #   1. The command line takes the keys.
-#   2. Text (DT) writes a single-line text on the sheet's paper space, one
-#      undo step.
-#   3. Text Style (ST) makes the style Notes with a fixed height of 7 and
+#   2. Text Style (ST) makes the style Notes with a fixed height of 7 and
 #      makes it current.
-#   4. Multiline Text (T): two corners typed, then the in-place editor
+#   3. Multiline Text (T): two corners typed, then the in-place editor
 #      opens over the sheet; Enter starts a second line, Ctrl+Enter gives
 #      the text; the text is in Notes at its height.
-#   5. Multileader (MLD): two points typed, its text in the editor.
-#   6. A double-click on the multiline text starts Edit Text on it; the
+#   4. Multileader (MLD): two points typed, its text in the editor.
+#   5. A double-click on the multiline text starts Edit Text on it; the
 #      editor holds its text; the new text replaces it, one undo step.
-#   7. The Model tab (mitcad#6765): capitals typed as a keyboard gives them,
+#   6. The Model tab (mitcad#6765): capitals typed as a keyboard gives them,
 #      Shift held or Caps Lock pressed first, show at once in the command
 #      line's field (Text) and in the in-place editor (Leader, Multileader,
 #      Multiline Text, Edit Text), which keeps the keyboard. Before, those
 #      keys alone took it to the command line, where the text went unseen.
+# (Text, the single-line one, typed on a sheet:
+# core/drafting/src/command/draw_text_tests.rs.)
 # Run by tools/ui-windows-drafting-text-test.ps1 (Windows),
 # tools/ui-drafting-text-test.sh (Linux, hidden Xvfb) and
 # tools/ui-macos-drafting-text-test.sh (macOS).
@@ -37,30 +37,7 @@ key shift
 expect-focus-widget draft_command_field
 wait-idle
 
-# 2. Text: start point, height, rotation, one line, Enter on an empty one.
-mark
-type dt
-key Return
-wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Start point")'
-type 40,40
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Height")'
-type 5
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Rotation angle")'
-key Return
-wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Text")'
-type Hello
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Next line")'
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Text in the paper space of Sheet1 of Drawing1")'
-expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[40,42],"tolerance":1}' 'entity.type' '^TEXT$'
-expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[40,42],"tolerance":1}' 'entity.text' '^Hello$'
-expect-no-log '^Drawing command refused'
-wait-idle
-
-# 3. Text Style: Notes, a fixed height of 7, made current.
+# 2. Text Style: Notes, a fixed height of 7, made current.
 mark
 type st
 key Return
@@ -83,7 +60,7 @@ expect-model-text '{"query":"drafting_text_styles","drawing":"D1"}' 'current' '^
 expect-model-text '{"query":"drafting_text_styles","drawing":"D1"}' 'styles.name=Notes.height' '^7$'
 wait-idle
 
-# 4. Multiline Text in the in-place editor.
+# 3. Multiline Text in the in-place editor.
 mark
 type t
 key Return
@@ -107,7 +84,7 @@ expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[100,9
 expect-no-log '^Drawing command refused'
 wait-idle
 
-# 5. Multileader: its arrowhead, its landing, its text in the editor.
+# 4. Multileader: its arrowhead, its landing, its text in the editor.
 mark
 focus-widget draft_command_field
 expect-focus-widget draft_command_field
@@ -134,7 +111,7 @@ expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[40,80
 expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[40,80],"tolerance":1}' 'entity.content.text' '^Weld$'
 wait-idle
 
-# 6. A double-click on the multiline text edits it in place.
+# 5. A double-click on the multiline text edits it in place.
 mark
 drawing-sheet-dblclick 100.2 98
 wait-log '^Drafting text double-clicked: MTEXT'
@@ -147,7 +124,7 @@ expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[100,9
 expect-no-log '^Drawing command refused'
 wait-idle
 
-# 7. The same on the Model tab, whose drawing area passes what is typed
+# 6. The same on the Model tab, whose drawing area passes what is typed
 #    over it on to the command line (mitcad#6765). Notes, the current style,
 #    has a fixed height: none is asked. The screenshot paints the drawing
 #    area in Windows' session 0, for the place of the click below.

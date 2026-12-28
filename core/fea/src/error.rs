@@ -73,6 +73,9 @@ pub enum GpuFailure {
     Unavailable,
     /// The model does not fit in the GPU's memory or buffers.
     TooLarge,
+    /// Nor does the computer have the memory to solve it on the CPU in the
+    /// GPU's place (mitcad#7295).
+    NeitherFits,
     /// The device reported an error or was lost while solving: its own
     /// words, for the log (the message says what to do instead).
     Stopped(String),
@@ -107,7 +110,7 @@ impl fmt::Display for FeaError {
                 needed.div_ceil(1 << 20),
                 limit / (1 << 20)
             ),
-            FeaError::Cancelled => f.write_str("the analysis was cancelled"),
+            FeaError::Cancelled => f.write_str("the analysis was canceled"),
             FeaError::Damaged(text) => write!(f, "the stored results are damaged: {text}"),
             FeaError::EigenNotConverged { found, wanted } => write!(
                 f,
@@ -116,9 +119,12 @@ impl fmt::Display for FeaError {
             FeaError::Gpu(GpuFailure::Unavailable) => {
                 f.write_str("no GPU that can solve is available on this computer")
             }
-            FeaError::Gpu(GpuFailure::TooLarge) => {
-                f.write_str("the model does not fit in the GPU's memory")
-            }
+            FeaError::Gpu(GpuFailure::TooLarge) => f.write_str(
+                "the model does not fit in the GPU's memory: turn off the GPU for simulation in Preferences to solve on the CPU",
+            ),
+            FeaError::Gpu(GpuFailure::NeitherFits) => f.write_str(
+                "the model fits neither in the GPU's memory nor in the computer's free memory",
+            ),
             FeaError::Gpu(GpuFailure::Stopped(_)) => f.write_str(
                 "the GPU stopped while solving: turn off the GPU for simulation in Preferences to solve on the CPU",
             ),

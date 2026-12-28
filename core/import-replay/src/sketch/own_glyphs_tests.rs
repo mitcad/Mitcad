@@ -206,47 +206,6 @@ fn a_cubic_bspline_splits_into_its_bezier_pieces_exactly() {
 }
 
 #[test]
-fn curves_in_a_parallel_plane_come_in_sketch_coordinates() {
-    // A sketch on a plane 2 mm up, its x along the model's y.
-    let frame = SketchFrame {
-        origin: [1.0, 1.0, 2.0],
-        x_axis: [0.0, 1.0, 0.0],
-        y_axis: [-1.0, 0.0, 0.0],
-    };
-    let line = Curve3::Line {
-        start: [1.0, 2.0, 2.0],
-        end: [0.0, 3.0, 2.0],
-    };
-    let got = bezier_pieces(&line, &frame).unwrap();
-    assert_eq!(got, vec![vec![[1.0, 0.0], [2.0, 1.0]]]);
-}
-
-#[test]
-fn pieces_end_to_end_close_outlines() {
-    // A triangle, one piece against the others' direction, the ends a
-    // tenth of a micrometre apart; and a piece that closes nothing.
-    // The slanted side is one edge of two pieces.
-    let got = outlines(vec![
-        vec![vec![[0.0, 0.0], [1.0, 0.0]]],
-        vec![
-            vec![[0.0, 1.0], [0.5, 0.5]],
-            vec![[0.5, 0.5], [1.0, 0.0 + 1e-7]],
-        ],
-        vec![vec![[0.0, 1.0], [0.0, 0.0]]],
-        vec![vec![[5.0, 5.0], [6.0, 5.0]]],
-    ]);
-    assert_eq!(got.len(), 1, "{got:?}");
-    let o = &got[0];
-    assert_eq!(o.pieces.len(), 4);
-    let mut runs = o.runs.clone();
-    runs.sort_unstable();
-    assert_eq!(runs, vec![1, 1, 2]);
-    for i in 0..4 {
-        assert_eq!(*o.pieces[i].last().unwrap(), o.pieces[(i + 1) % 4][0]);
-    }
-}
-
-#[test]
 fn the_files_letters_become_the_texts_own_outlines() {
     let t = number();
     let font = installed(&t.text);
@@ -355,29 +314,6 @@ fn letters_the_file_does_not_have_all_of_leave_the_text_as_it_is() {
     );
     file.push(twin);
     assert!(counterparts(&contours, &file, near(t.height)).is_none());
-}
-
-#[test]
-fn letters_within_the_tolerance_are_the_installed_fonts() {
-    let t = number();
-    let font = installed(&t.text);
-    let contours = installed_contours(&t, &font, &none(), &none()).unwrap();
-    // The installed letters as they are, the section's edges a tenth of a
-    // micrometre off.
-    let file: Vec<Outline> = contours
-        .iter()
-        .map(|c| {
-            one_edge_each(
-                pieces_of(c)
-                    .into_iter()
-                    .map(|p| p.into_iter().map(|q| [q[0] + 1e-7, q[1]]).collect())
-                    .collect(),
-            )
-        })
-        .collect();
-    let found = counterparts(&contours, &file, near(t.height)).unwrap();
-    let worst = found.iter().map(|(_, d)| *d).fold(0.0, f64::max);
-    assert!(worst < 1e-6, "{worst}");
 }
 
 #[test]
@@ -528,6 +464,16 @@ fn the_edges_in_the_letters_plane_make_their_outlines() {
     assert_eq!(bottom[0].runs, vec![1, 1, 1, 1]);
     // Between the planes there are no edges.
     assert!(plane_outlines(&edges, &frame, 1.0).is_empty());
+    // In a sketch turned and off the origin: its own coordinates.
+    let turned = SketchFrame {
+        origin: [1.0, 1.0, 2.0],
+        x_axis: [0.0, 1.0, 0.0],
+        y_axis: [-1.0, 0.0, 0.0],
+    };
+    assert_eq!(
+        bezier_pieces(&line([1.0, 2.0, 2.0], [0.0, 3.0, 2.0]), &turned).unwrap(),
+        [[[1.0, 0.0], [2.0, 1.0]]]
+    );
 }
 
 /// A substitute font (mitcad#5030): the font the text asks for is not
@@ -702,23 +648,4 @@ fn letters_of_a_substitute_font_the_file_does_not_have_all_of_stay_as_they_are()
         })
         .collect();
     assert!(in_order_counterparts(&contours, &file, t.height).is_none());
-}
-
-#[test]
-fn places_along_a_line_of_glyph_middles_order_the_letters() {
-    let line = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]];
-    // Before the start, on the first and second segments, past the end.
-    assert!((along([-0.5, 0.1], &line) + 0.5).abs() < 1e-12);
-    assert!((along([0.4, -0.2], &line) - 0.4).abs() < 1e-12);
-    assert!((along([1.2, 0.5], &line) - 1.5).abs() < 1e-12);
-    assert!((along([1.0, 1.75], &line) - 2.75).abs() < 1e-12);
-    // Places in a group: the order of the least sum of distances.
-    let ours = [[0.0, 1.0], [0.0, -1.0]];
-    let theirs = [[5.0, -0.8], [5.0, 1.2]];
-    assert_eq!(
-        by_places(&ours, [0.0, 0.0], &theirs, [5.0, 0.0]),
-        Some(vec![1, 0])
-    );
-    assert_eq!(by_places(&ours, [0.0, 0.0], &theirs[..1], [5.0, 0.0]), None);
-    assert_eq!(by_places(&[], [0.0, 0.0], &[], [0.0, 0.0]), Some(vec![]));
 }

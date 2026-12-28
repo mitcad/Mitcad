@@ -88,5 +88,7 @@ repeat_steps() {
 
 ui_start_display
 repeat_steps floating
-repeat_steps docked
+if ui_layout_part docked; then
+  repeat_steps docked
+fi
 ui_finish "Enter repeats the last command"

@@ -587,6 +587,7 @@ fn cut_scope_linked_target_is_disabled_and_never_modified() {
             board: None,
             references: None,
             policy: false,
+            overlaps: Vec::new(),
         });
     let mut doc = Document::from_state(MockKernel::default(), state);
     doc.recompute();

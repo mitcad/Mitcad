@@ -1532,7 +1532,7 @@ impl System {
                 let mean = sum.mulf(1.0 / middle.len() as f64);
                 if mean.sub(self.xy(center.index())).norm() <= 1e-9 {
                     return Err(Error::InvalidValue(
-                        "the middle of the points is at the centre: no direction outward",
+                        "the middle of the points is at the center: no direction outward",
                     ));
                 }
             }
@@ -1668,7 +1668,7 @@ impl System {
                     (EntityData::Arc { .. }, EntityData::Arc { .. }) => {}
                     _ => {
                         return Err(Error::Unsupported(
-                            "a symmetry without its centres needs two arcs",
+                            "a symmetry without its centers needs two arcs",
                         ));
                     }
                 }

@@ -141,17 +141,22 @@
 #                   $MITCAD_TEST_CATEGORIES_REF (default origin/dev) has
 #                   it, never the checked tree's own (a branch does not
 #                   move its own test), or $MITCAD_TEST_CATEGORIES_FILE
-#                   (a tree without git); a test not in the file is in
-#                   "bundle", and without any file a run without
+#                   (a tree without git); a test without a line of its
+#                   own follows the longest "<beginning>*" line that fits
+#                   its name ("*" is the default), else it is in "bundle",
+#                   and without any file a run without
 #                   "bundle" is refused. A test of another category still runs when
 #                   it is named in --only or when the checked tree changes
 #                   its own files against that ref (a ctest: the files its
 #                   command names, its registration, the sources its own
-#                   registration file adds; a UI test: its script
-#                   and tools/ui-scripts/<name>.*). When the checked tree
+#                   registration file adds, the crate whose tests it runs;
+#                   a UI test: its script,
+#                   tools/ui-scripts/<name>.* and the files there that it
+#                   runs and no UI test has the name of). When the checked tree
 #                   changes tools/test-categories.tsv itself, the tests of
 #                   its added and removed lines are not left out either;
-#                   every category runs when it changes a numbered group's declaration or
+#                   every category runs when it changes a numbered group's declaration,
+#                   a beginning of names, the default or
 #                   a line that does not parse. The log says which file it read
 #                   ("== categories: ...") and what it left out. Not with
 #                   --full (the full and release checks run every
@@ -175,7 +180,7 @@
 #                   built or does not finish: ctest -j in a test slot.
 #   --corpus MODE   the corpus group: f3d.corpus*, f3d.models_loft (the
 #                   reference models replayed), freecad.corpus*,
-#                   freecad.reported, ipt.corpus, iam.corpus*, ifc.corpus and
+#                   ipt.corpus, iam.corpus*, ifc.corpus and
 #                   solidcraft.corpus, after
 #                   ctest's other tests, several at once, each importing
 #                   several files at once in child processes (mitcad#70).
@@ -526,7 +531,7 @@ UI_TIMEOUT=${UI_TIMEOUT:-1800}
 # crates of other parts too).
 # The OCCT port counts, its docs (third_party/vcpkg-ports/README.md, docs/)
 # do not (mitcad#794).
-CORPUS_TESTS='^(f3d\.corpus|f3d\.models_loft$|freecad\.corpus|freecad\.reported$|ipt\.corpus$|iam\.corpus|ifc\.corpus$|solidcraft\.corpus$)'
+CORPUS_TESTS='^(f3d\.corpus|f3d\.models_loft$|freecad\.corpus|ipt\.corpus$|iam\.corpus|ifc\.corpus$|solidcraft\.corpus$)'
 CORPUS_SOURCES=(core/f3d core/import core/freecad core/zip core/ipt core/tests
   core/ffi-kernel/src core/ffi-imports/src core/cpp core/CMakeLists.txt geometry tools/cli/import.cpp tools/cli/import.hpp
   tools/cli/CMakeLists.txt tools/cli/fcstd-corpus.cmake tools/cli/ipt-corpus.cmake tools/cli/iam-corpus.cmake
@@ -560,8 +565,6 @@ CORPUS_CRATES+=(mitcad-import-solidcraft mitcad-import-replay mitcad-import-join
   mitcad-import-primitives)
 # The appearances family above the replay's core (mitcad#791).
 CORPUS_SOURCES+=(core/import-appearances)
-# FreeCAD documents reported with import faults (mitcad#998).
-CORPUS_SOURCES+=(tools/cli/fcstd-reported.cmake)
 CORPUS_CRATES+=(mitcad-import-appearances)
 # The corpora's lab queues, read by the corpus tests, and the FreeCAD designs
 # (mitcad#2739).
@@ -590,8 +593,10 @@ UI_PASSED=${XDG_CACHE_HOME:-$HOME/.cache}/mitcad/ui-passed
 # Narrower UI fingerprints (mitcad#2136). What under UI_BASE no Linux UI
 # test depends on: the Windows and macOS UI tests' registrations, which
 # cmake/MesaRuntime.cmake includes only on Windows and cmake/MacUiTests.cmake
-# only on macOS. The OCCT port, whose patches that change only OCCT's
-# modelling (ui_occt_modelling) count like geometry/ rather than as the base.
+# only on macOS, and the shared ones (cmake/ui-tests/shared/), whose Linux
+# tests are ctests with fingerprints of their own. The OCCT port, whose
+# patches that change only OCCT's modelling (ui_occt_modelling) count like
+# geometry/ rather than as the base.
 # A declared tools/cli is narrowed to what the UI tests use of it
 # (ui_cli_fingerprint).
 UI_BASE_OTHER_PLATFORMS=cmake/ui-tests
@@ -1082,7 +1087,8 @@ printf 'step\tseconds\tresult\n' > "$TIMINGS"
 # tree's, into check-logs/test-categories.tsv; what the tree changes against
 # that ref (check-logs/category-changes.diff, git diff -U0, and the changed
 # paths, category-changed.txt), for the tests whose own files changed; and
-# UI_CATEGORY, each listed UI test's category (a UI test not listed is in
+# UI_CATEGORY, each listed UI test's category, with the lines for a beginning
+# of names, which a UI test not listed follows (without one it is in
 # "bundle"). MITCAD_TEST_CATEGORIES_FILE names the file instead of the ref (a
 # tree without git, as a release root's mirror; mitcad#4909). A tree that
 # changes the file itself does not leave out the tests of its changed lines
@@ -1097,32 +1103,53 @@ CATEGORY_CHANGED=""
 # BEGIN category functions (tools/test_ctest_fingerprints.py sources this block)
 UI_CATEGORY_NAMES=()
 UI_CATEGORY_VALUES=()
-# category_ui_load file: the name and category of each listed UI test.
+UI_CATEGORY_STARTS=()
+UI_CATEGORY_START_VALUES=()
+# category_ui_load file: the name and category of each listed UI test, and of
+# each "<beginning>*" line that can fit one ("*" fits every test).
 category_ui_load() {
   local name word
   UI_CATEGORY_NAMES=()
   UI_CATEGORY_VALUES=()
+  UI_CATEGORY_STARTS=()
+  UI_CATEGORY_START_VALUES=()
   while IFS=$'\t' read -r name word _; do
-    case $name in ui-*) ;; *) continue ;; esac
+    case $name in "*" | "u*" | "ui*" | ui-*) ;; *) continue ;; esac
     case $word in
       bundle | twice-daily)
-        UI_CATEGORY_NAMES+=("${name#ui-}")
-        UI_CATEGORY_VALUES+=("$word")
+        if [[ $name == *"*" ]]; then
+          UI_CATEGORY_STARTS+=("${name%"*"}")
+          UI_CATEGORY_START_VALUES+=("$word")
+        else
+          UI_CATEGORY_NAMES+=("${name#ui-}")
+          UI_CATEGORY_VALUES+=("$word")
+        fi
         ;;
     esac
   done < "$1"
 }
-# ui_category_out name: the UI test's category (its last line, else "bundle")
-# is not among CATEGORIES (comma-separated; empty: every category runs).
+# ui_category_out name: the UI test's category (its last line, else that of the
+# longest beginning that fits its ui-<name>, else "bundle") is not among
+# CATEGORIES (comma-separated; empty: every category runs).
 ui_category_out() {
   [ -n "$CATEGORIES" ] || return 1
-  local index category=bundle
+  local index start category="" longest=-1
   for ((index=${#UI_CATEGORY_NAMES[@]}-1; index>=0; index--)); do
     if [[ "${UI_CATEGORY_NAMES[index]}" == "$1" ]]; then
       category=${UI_CATEGORY_VALUES[index]}
       break
     fi
   done
+  if [ -z "$category" ]; then
+    category=bundle
+    for ((index=${#UI_CATEGORY_STARTS[@]}-1; index>=0; index--)); do
+      start=${UI_CATEGORY_STARTS[index]}
+      if [[ "ui-$1" == "$start"* ]] && [ ${#start} -gt "$longest" ]; then
+        category=${UI_CATEGORY_START_VALUES[index]}
+        longest=${#start}
+      fi
+    done
+  fi
   [[ ",$CATEGORIES," != *",$category,"* ]]
 }
 # category_changed_lines file diff: the tests (or families, "<stem>.*") of the
@@ -1130,8 +1157,9 @@ ui_category_out() {
 # sorted, from its git diff -U0 of that file alone; file: the categories file
 # the check reads. A changed comment or empty line adds none. Fails, and every
 # category runs, when the lines do not tell which tests they move: a numbered
-# group's declaration (family, distinct), a line that does not parse, a part
-# of a family (it follows its family alone), or a diff without a line.
+# group's declaration (family, distinct), a "<beginning>*" line other than
+# "<stem>.*" (the default "*" too), a line that does not parse, a part of a
+# family (it follows its family alone), or a diff without a line.
 category_changed_lines() {
   awk -F'\t' '
     function trim(text) { gsub(/^[ \t\r]+|[ \t\r]+$/, "", text); return text }
@@ -1168,6 +1196,36 @@ category_add_lines() {
     printf '%s\t%s\t%s\tchanged line of the checked tree\n' "$name" "$word" "$(date +%F)" >> "$file"
   done
 }
+# UI_SHARED_CHANGED: the changed files of tools/ui-scripts that no UI test has
+# the name of (edit-in-place-part.json, which several tests run), a line each.
+UI_SHARED_CHANGED=""
+# category_shared_scripts file: sets it from the changed paths in file.
+category_shared_scripts() {
+  local path name
+  UI_SHARED_CHANGED=""
+  while IFS= read -r path; do
+    case $path in tools/ui-scripts/*) ;; *) continue ;; esac
+    name=${path#tools/ui-scripts/}
+    [ ! -e "tools/ui-${name%%.*}-test.sh" ] || continue
+    UI_SHARED_CHANGED="$UI_SHARED_CHANGED${UI_SHARED_CHANGED:+$'\n'}ui-scripts/$name"
+  done < "$1"
+}
+# ui_own_changed name: the checked tree changes the UI test's own files (its
+# script, tools/ui-scripts/<name>.*) against the categories' ref, or a script
+# without a test of its own name that this test's script names: no other test
+# would tell that such a change broke it. For a Docked run's twin
+# (ui_docked_base) its script's files too.
+ui_own_changed() {
+  [ -s "$CATEGORY_CHANGED" ] || return 1
+  local name base=""
+  ! declare -F ui_docked_base > /dev/null || base=$(ui_docked_base "$1")
+  for name in "$1" ${base:+"$base"}; do
+    ! grep -qE "^tools/(ui-$name-test\.sh|ui-scripts/$name\.)" "$CATEGORY_CHANGED" || return 0
+    [ -z "$UI_SHARED_CHANGED" ] || [ ! -e "tools/ui-$name-test.sh" ] ||
+      ! grep -qF -e "$UI_SHARED_CHANGED" "tools/ui-$name-test.sh" || return 0
+  done
+  return 1
+}
 # END category functions
 categories_setup() {
   local ref=${MITCAD_TEST_CATEGORIES_REF:-origin/dev} from at name names=() lines=$LOGS/category-lines
@@ -1190,6 +1248,7 @@ categories_setup() {
     git diff -U0 --no-color --no-ext-diff "$at...HEAD" > "$CATEGORY_CHANGES" 2> /dev/null || : > "$CATEGORY_CHANGES"
     git diff --name-only --no-color "$at...HEAD" > "$CATEGORY_CHANGED" 2> /dev/null || : > "$CATEGORY_CHANGED"
   fi
+  category_shared_scripts "$CATEGORY_CHANGED"
   if [ -z "$from" ]; then
     # No file (a clone without the ref, a dev before the file): every test is
     # in bundle. Only a run of bundle may go on; any other would run nothing.
@@ -1214,7 +1273,8 @@ categories_setup() {
       fi
     else
       echo "== categories: every category runs: the checked tree changes tools/test-categories.tsv against $ref in" \
-        "lines that name no single tests (a numbered group's declaration, or a line that does not parse)"
+        "lines that name no single tests (a numbered group's declaration, a beginning of names or the default," \
+        "or a line that does not parse)"
       CATEGORIES=""
       return 0
     fi
@@ -1229,12 +1289,6 @@ categories_setup() {
   fi
 }
 [ -z "$CATEGORIES" ] || categories_setup
-# ui_own_changed name: the checked tree changes the UI test's own files (its
-# script, tools/ui-scripts/<name>.*) against the categories' ref.
-ui_own_changed() {
-  [ -s "$CATEGORY_CHANGED" ] || return 1
-  grep -qE "^tools/(ui-$1-test\.sh|ui-scripts/$1\.)" "$CATEGORY_CHANGED"
-}
 
 # record step seconds result: a row of the table; "ok", "ok-again" (a UI
 # test that passed when run again alone, mitcad#657), "written" (a list a
@@ -1540,7 +1594,7 @@ corpus_dependencies() {
 #     reference exports of MITCAD_F3D_DESIGN_REF;
 #   freecad.corpus: MITCAD_FCSTD_CORPUS (the documents, their dumps and lab
 #     queues);
-#   freecad.corpus_designs, freecad.reported: the FreeCAD documents under
+#   freecad.corpus_designs: the FreeCAD documents under
 #     the parent of each MITCAD_FCSTD_CORPUS folder (their `reported`
 #     folders among them), only those: a parent may hold every other corpus;
 #   ipt.corpus: MITCAD_IPT_CORPUS;
@@ -1592,13 +1646,29 @@ corpus_fingerprint() {
   } | md5sum | cut -d' ' -f1
 }
 
+# ui_docked_base name: the test whose Docked passes the UI test runs as a test
+# of its own (mitcad#5991): <base> of its "# check-all docked pass of: <base>"
+# line (the twins tools/ui-docked-split.py writes, which source
+# tools/ui-<base>-test.sh); nothing for any other test.
+ui_docked_base() {
+  sed -n '/^# check-all docked pass of: *\([A-Za-z0-9_-]*\).*/{s//\1/p;q;}' "tools/ui-$1-test.sh" 2> /dev/null
+}
+
 # ui_declared name: the areas tools/ui-<name>-test.sh declares it depends
 # on ("# check-all sources: <path>..." lines). A declared part of the
 # sketch (core/sketch...) counts the plain 2D geometry it builds on too
 # (core/geom2d, moved out of the sketch by mitcad#4730).
 ui_declared() {
-  local declared
-  declared=$(sed -n 's/^# check-all sources: *//p' "tools/ui-$1-test.sh" | tr '\n' ' ')
+  local declared base
+  base=$(ui_docked_base "$1")
+  if [ -n "$base" ]; then
+    # A Docked run's twin: its script's areas, and the script itself.
+    printf '%s tools/ui-%s-test.sh ' "$(ui_declared "$base")" "$base"
+    return
+  fi
+  # (Read whole: $(...) would drop the last line's end, a blank here.)
+  IFS= read -r -d '' declared < <(sed -n 's/^# check-all sources: *//p' "tools/ui-$1-test.sh") || :
+  declared=${declared//$'\n'/ }
   case " $declared" in
     *" core/sketch"*) declared+="core/geom2d " ;;
   esac
@@ -1722,16 +1792,6 @@ ui_cli_fingerprint() {
   } | md5sum | cut -d' ' -f1
 }
 
-# ui_declares_geometry name: the test declares geometry/ or a part of it.
-ui_declares_geometry() {
-  local source sources=()
-  read -ra sources <<< "$(ui_declared "$1")"
-  for source in ${sources[@]+"${sources[@]}"}; do
-    case $source in geometry | geometry/*) return 0 ;; esac
-  done
-  return 1
-}
-
 # ui_layout_fingerprint: the digest of the main window's layout as the
 # built application lays it out (tools/ui-layout.sh: the window's size and
 # where its bars, docks and view are), which every UI test's clicks and
@@ -1781,9 +1841,10 @@ ui_test_deps() {
 # built from (common), and for the smoke set and the tests that declare
 # geometry the OCCT port's modelling patches (UI_OCCT_FINGERPRINT).
 ui_fingerprint() {
-  local source sources=() declared=() driver=() cli=0
+  local source sources=() declared=() driver=() cli=0 geometry=0 digest
   read -ra declared <<< "$(ui_declared "$1")"
   for source in ${declared[@]+"${declared[@]}"}; do
+    case $source in geometry | geometry/*) geometry=1 ;; esac
     if [ "$source" = tools/cli ]; then
       cli=1
     elif [ "$source" = "$UI_DRIVER" ]; then
@@ -1801,7 +1862,7 @@ ui_fingerprint() {
     echo "$2"
     echo "layout $4"
     if ui_smoke "$1"; then echo "smoke $3"; fi
-    if ui_smoke "$1" || ui_declares_geometry "$1"; then echo "occt $UI_OCCT_FINGERPRINT"; fi
+    if ui_smoke "$1" || [ "$geometry" = 1 ]; then echo "occt $UI_OCCT_FINGERPRINT"; fi
     if [ "$cli" = 1 ]; then echo "cli $UI_CLI_FINGERPRINT"; fi
     if [ -n "${UI_LIBRARY_DIGEST[$1]:-}" ]; then
       echo "library ${UI_LIBRARY_DIGEST[$1]}"
@@ -1809,7 +1870,7 @@ ui_fingerprint() {
     else
       files_digest "tools/ui-$1-test.sh" "${UI_LIBRARY[@]}" ${sources[@]+"${sources[@]}"}
     fi
-  } | md5sum | cut -d' ' -f1
+  } | md5sum | { read -r digest _ && echo "$digest"; }
 }
 
 # ui_fingerprints_all: every wanted UI test's fingerprint in one pass
@@ -3294,7 +3355,12 @@ cargo_early() {
   if [ "$NODE_STEPS" = 1 ]; then
     echo "== cargo-tests: ${builds[*]} beside the build, on a cluster node, asked for while the build step runs" \
       "(check-logs/cargo-tests.log)"
-    cargo_ask_node env MITCAD_CARGO_MESSAGES="$CARGO_MESSAGES" \
+    # A job per 2 GiB there, not the runner's 3: a node's limit of 13 GiB gave
+    # 4 jobs on 20 threads, while a crate's test build takes about 1 GiB
+    # (median of the largest: 983 MiB; six take 5 to 7 GiB). By the crates'
+    # own times and peaks 6 jobs end 1.8 minutes sooner and need no more at
+    # once than 4 do.
+    MITCAD_CARGO_JOB_MIB=${MITCAD_CARGO_JOB_MIB:-2048} cargo_ask_node env MITCAD_CARGO_MESSAGES="$CARGO_MESSAGES" \
       SCOPE_MEMORY_CGROUP=none bash "$PIPE/tools/scope-memory.sh" "$memory" \
       ctest --preset dev --output-on-failure -R "^($regex)\$"
     status=$?
@@ -3348,7 +3414,8 @@ cargo_early() {
     # One owner of the build (2.12.2026, check pipeline plan G3): after a
     # failure or a kill here the ctest step does not build it again in this
     # check (on 2.12. a rebuild under the same memory pressure was killed
-    # three times); its row reports it.
+    # three times); its row reports it, and the runner runs the tests of the
+    # crates it linked (cargo goes on after one that does not compile).
     echo "   failed (exit $status): not built again in this check; the ctest step's row reports it"
     tail -n 20 "$LOGS/cargo-tests.log"
   fi
@@ -3531,8 +3598,8 @@ lint() {
     step deps tools/check-dependencies.sh
   fi
   # The user guide's table of contents against its chapters' headings
-  # (mitcad#1032), then each guide file under the size GitHub shows
-  # (mitcad#5699): each script's self-test, then the guide.
+  # (mitcad#1032): the script's self-test, then the guide. Each guide file's
+  # size is the ctest repo.guide-size (mitcad#5699).
   if wanted guide; then
     step guide guide_contents
   fi
@@ -3541,9 +3608,7 @@ lint() {
   fi
 }
 guide_contents() {
-  python3 tools/check-guide-contents.py --self-test && python3 tools/check-guide-contents.py &&
-    python3 -I tools/user-guide/check-guide-size.py --self-test && python3 -I tools/user-guide/check-guide-size.py &&
-    python3 -I tools/user-guide/split-guide.py --self-test
+  python3 tools/check-guide-contents.py --self-test && python3 tools/check-guide-contents.py
 }
 # root_compile: the C++ files the change touches (with --full every source
 # file of geometry/, core/cpp/ and app/) compiled with the Linux release's
@@ -3552,12 +3617,26 @@ guide_contents() {
 # refuses fails here, not in the release. A skipped row, with the reason
 # printed, where it cannot tell (no MITCAD_LINUX_BUILD_ROOT, a build
 # compiler that is not GCC or not newer than the root's, as inside the
-# root itself).
+# root itself). With them OCCT's files that changed port patches touch
+# (mitcad#7334).
 root_compile() {
   local start status result all=()
   start=$(now_us)
   echo "== root-compile"
-  [ "$FULL" = 0 ] || all=(--all)
+  # A check that leaves the twice-daily tests out compiles each changed header
+  # once, not every file that includes one (nearly all of them in a bundle).
+  # A checked tree from before the option compiles them all.
+  if [ "$FULL" != 0 ]; then
+    all=(--all)
+  elif [ -n "$CATEGORIES" ] && [[ ",$CATEGORIES," != *",twice-daily,"* ]] &&
+    grep -q -e --header-users tools/check-root-compile.py; then
+    all=(--header-users one)
+  elif [ -z "$CATEGORIES" ] && [ -n "${MITCAD_PIPELINE_PHASE:-}" ]; then
+    # The check machine's check of every category compiles every file: what
+    # the bundles since the last one left out is on the target branch by now,
+    # so this tree's own changes do not name it.
+    all=(--all)
+  fi
   python3 tools/check-root-compile.py --build "$BUILD" ${all[@]+"${all[@]}"} \
     > "$LOGS/root-compile.log" 2>&1 9>&-
   status=$?
@@ -3708,10 +3787,16 @@ run_ui_script() {
 # ui_limit name: a UI test's time limit in seconds (mitcad#4802): the
 # seconds of its header line "# check-all time limit: SECONDS" (from its
 # known-good times, with the margin the line states) times the time scale,
-# never above UI_TIMEOUT; UI_TIMEOUT without such a line.
+# never above UI_TIMEOUT; UI_TIMEOUT without such a line. A Docked run's
+# twin without a line of its own has its script's (ui_docked_base).
 ui_limit() {
-  local declared
+  local declared base
   declared=$(sed -n 's/^# check-all time limit: *\([0-9][0-9]*\).*/\1/p' "tools/ui-$1-test.sh" 2> /dev/null | head -n 1)
+  base=$(ui_docked_base "$1")
+  if [ -z "$declared" ] && [ -n "$base" ]; then
+    declared=$(sed -n 's/^# check-all time limit: *\([0-9][0-9]*\).*/\1/p' "tools/ui-$base-test.sh" 2> /dev/null |
+      head -n 1)
+  fi
   if [ -n "$declared" ] && [ $((declared * TIME_SCALE)) -lt "$UI_TIMEOUT" ]; then
     echo $((declared * TIME_SCALE))
   else
@@ -4341,23 +4426,32 @@ ui_queue_state() {
 # answers, for each running test, how many UI tests of every check run
 # beside it on its host ("beside" lines, mitcad#2953): UI_BESIDE keeps the
 # most, so that the rooms learn from the nodes and from the other checks'
-# tests too. When it stops answering, the rest go on by ui_round. Returns
-# when all have ended.
+# tests too. An answer that does not come starts nothing, and the queue is
+# asked again (mitcad#7521: after one late answer the rest went on without
+# it, and so shared the nodes with tests they did not count); when it has not
+# answered for a minute (MITCAD_UI_QUEUE_WAIT, seconds), the rest go on by
+# ui_round. Returns when all have ended.
 ui_round_queue() {
-  local pending=("$@") grants name host i hosts beside tick=""
+  local pending=("$@") grants name host i hosts beside tick="" silent=""
   while [ ${#pending[@]} -gt 0 ] || [ "$UI_RUNNING" -gt 0 ]; do
     hosts=()
     for host in "${UI_HOSTS[@]:1}"; do
       ui_host_lost "$host" || hosts+=(--queue-host "$host")
     done
     ui_queue_state ${pending[@]+"${pending[@]}"} > "$LOGS/ui-queue.tsv"
-    if ! grants=$("$TESTRUN_BIN" --queue-ui "$LOGS/ui-queue.tsv" --queue-pid $$ --ui-max "$UI_JOBS" \
+    if grants=$("$TESTRUN_BIN" --queue-ui "$LOGS/ui-queue.tsv" --queue-pid $$ --ui-max "$UI_JOBS" \
       ${hosts[@]+"${hosts[@]}"} 2>> "$LOGS/ui-queue.log"); then
-      echo "   the cluster's test queue did not answer (check-logs/ui-queue.log): the UI tests go on by this" \
-        "script's own order"
-      QUEUE=0
-      ui_round "$UI_JOBS" ${pending[@]+"${pending[@]}"}
-      return
+      silent=""
+    else
+      grants=""
+      [ -n "$silent" ] || silent=$SECONDS
+      if [ $((SECONDS - silent)) -ge "${MITCAD_UI_QUEUE_WAIT:-60}" ]; then
+        echo "   the cluster's test queue did not answer (check-logs/ui-queue.log): the UI tests go on by this" \
+          "script's own order"
+        QUEUE=0
+        ui_round "$UI_JOBS" ${pending[@]+"${pending[@]}"}
+        return
+      fi
     fi
     while IFS=$'\t' read -r name host beside; do
       [ -n "$name" ] && [ -n "$host" ] || continue
@@ -4563,10 +4657,10 @@ ui_step() {
     echo "== UI tests with a room of 0, first, each on a node with no other UI test (mitcad#2965):$lonely"
   fi
   start=$(now_us)
-  # Longest first (unknown ones count as long); the compute test at the end;
+  # Longest first (unknown ones count as long); the compute tests at the end;
   # with nodes the tests with a room of 0 before all (mitcad#2965).
   mapfile -t PENDING < <(for name in "${UI_TESTS[@]}"; do
-    [ "$name" = compute ] && continue
+    [[ $name = compute || $name = compute-kernel ]] && continue
     key=${LAST[ui-$name]:-9999}
     [ -n "$lonely" ] && [ ${#UI_HOSTS[@]} -gt 1 ] && [ "${UI_ROOM[$name]:-}" = 0 ] && key=999999
     echo "$key $name"
@@ -4589,10 +4683,12 @@ ui_step() {
   fi
   # Alone means alone: the corpus group ends first.
   bg_join corpus
-  if [[ " ${UI_TESTS[*]} " == *" compute "* ]]; then
-    echo "== ui-compute alone (mitcad#8)"
-    ui_round 1 compute
-  fi
+  for name in compute compute-kernel; do
+    if [[ " ${UI_TESTS[*]} " == *" $name "* ]]; then
+      echo "== ui-$name alone (mitcad#8)"
+      ui_round 1 "$name"
+    fi
+  done
   if [ ${#UI_AGAIN[@]} -gt 0 ]; then
     # Again after the others, UI_RETRY_JOBS at once (mitcad#2177; 1 is the
     # earlier one at a time), each with fewer UI tests beside it than its

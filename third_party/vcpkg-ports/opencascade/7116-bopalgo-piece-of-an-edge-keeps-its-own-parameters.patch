@@ -1,0 +1,427 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_PaveFiller: a piece of an existing edge that a section edge covers
+keeps its own parameters (mitcad#7116).
+
+A split ended in BOPAlgo_AlertBuilderFailed. A wall's faces, continued, split
+the material under it: a cone, and a rounding's surface that touches the cone
+along an edge of the material. Their section leaves that edge part of the way
+along, so the post treatment (PostTreatFF) splits the edge there, and one of
+its pieces is the section's edge too.
+
+- PostTreatFF makes one pave block for such a piece, with the vertices and the
+  parameters it has on the section's curve, and calls it a piece of the
+  existing edge. That piece runs from 110.2 to 115.3 on its own curve, and was
+  recorded as 0.2040 to 0.2065.
+- MakePCurves takes the 2D curve of the edge on a face from the existing edge,
+  over those parameters: "Geom_TrimmedCurve::parameters out of range". The
+  edge had no 2D curve there and the build ended. Where the wrong parameters
+  lie within the edge, the 2D curve is another stretch of it, silently: two
+  of the same faces gave a body that is not valid.
+
+Now:
+- The piece of the existing edge has a pave block of its own, with its own
+  vertices and parameters. The section keeps its block.
+- Where two existing edges share one piece, the block of the edge the piece is
+  built on keeps that edge as its original one. With the other edge's name on
+  its parameters (65.1 to 66.7, of an edge from 0 to 1) the same error came
+  back: a weld's bead against the pipes it lies on.
+- PutSEInOtherFaces looks for the section's edges in the faces' lists by the
+  real pave block, which for such a piece is the existing edge's. With the
+  section's own block the edge looked new to faces that have it, and the split
+  warned of a self-intersection or of edges left over.
+- UpdateFaceInfo, which joins the blocks of one edge into a common block, takes
+  the name of the existing edge off the section's block.
+- BOPDS_CommonBlock puts a block without an original edge after the others, as
+  the first one is taken for the edge it comes from. MakePCurves and
+  ComputeToleranceOfCB know such blocks.
+- UpdateExistingPaveBlocks and UpdatePaveBlocks go by the range of the edge the
+  piece is built on where they use that edge, not by the block's parameters.
+- BOPAlgo_Tools::ParametersOnPiece (new) gives a block's parameters on the edge
+  its piece is built on; FillShrunkData (micro edges) and FillPaves (edges at a
+  pole) take them, as they evaluate that edge, and so do ForceInterfEF and, for
+  the pieces the post treatment made, CorrectToleranceOfSE.
+
+Where a piece is built on the existing edge itself, all is as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7116.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+index 5c902acb..b9de9494 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+@@ -809,13 +809,20 @@ void BOPAlgo_PaveFiller::FillShrunkData(occ::handle<BOPDS_PaveBlock>& thePB)
+   }
+ 
+   const TopoDS_Edge& aE = (*(TopoDS_Edge*)(&myDS->Shape(nE)));
+-  // Range
++  // Range, on the edge taken (mitcad#7116)
+   double aT1, aT2;
+-  thePB->Range(aT1, aT2);
++  BOPAlgo_Tools::ParametersOnPiece(thePB, myDS, aT1, aT2);
+   //
+   IntTools_ShrunkRange aSR;
+   aSR.SetContext(myContext);
+-  aSR.SetData(aE, aT1, aT2, aV1, aV2);
++  if (aT1 <= aT2)
++  {
++    aSR.SetData(aE, aT1, aT2, aV1, aV2);
++  }
++  else
++  {
++    aSR.SetData(aE, aT2, aT1, aV2, aV1);
++  }
+   aSR.Perform();
+   // Analyze the results of computations
+   AnalyzeShrunkData(thePB, aSR);
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+index 7c470732..d74bc58d 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+@@ -1281,7 +1281,11 @@ void BOPAlgo_PaveFiller::ForceInterfEF(
+         aEdgeFace.SetBoxes(myDS->ShapeInfo(nE).Box(), myDS->ShapeInfo(nF).Box());
+         aEdgeFace.SetFuzzyValue(myFuzzyValue + aTolAdd);
+         aEdgeFace.UseQuickCoincidenceCheck(true);
+-        aEdgeFace.SetRange(IntTools_Range(aPB->Pave1().Parameter(), aPB->Pave2().Parameter()));
++        // On the edge taken: the piece may be built on another one than the
++        // block's (mitcad#7116)
++        double aTP1, aTP2;
++        BOPAlgo_Tools::ParametersOnPiece(aPB, myDS, aTP1, aTP2);
++        aEdgeFace.SetRange(IntTools_Range(std::min(aTP1, aTP2), std::max(aTP1, aTP2)));
+       }
+     }
+   }
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+index 0e95ed67..812784bd 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -2318,8 +2318,26 @@ void BOPAlgo_PaveFiller::PostTreatFF(
+             //
+             if (bOld)
+             {
+-              (*pPBC)->SetOriginalEdge(aPB1->OriginalEdge());
+-              aDMExEdges.ChangeFind(aPB1).Append(*pPBC);
++              // The block of the edge the piece is built on keeps that edge as
++              // its original one, whichever of the existing edges with this
++              // piece comes last: its parameters are on it (mitcad#7116).
++              if (aPBRx == aPBx || (*pPBC)->OriginalEdge() < 0)
++              {
++                (*pPBC)->SetOriginalEdge(aPB1->OriginalEdge());
++              }
++              occ::handle<BOPDS_PaveBlock> aPBEx = *pPBC;
++              if (aPBRx != aPBx)
++              {
++                // The piece is built on another edge, a section's: the block
++                // above has that edge's vertices and parameters. The existing
++                // edge's piece has its own on the existing edge (mitcad#7116).
++                aPBEx = new BOPDS_PaveBlock();
++                aPBEx->SetPave1(aPave[0]);
++                aPBEx->SetPave2(aPave[1]);
++                aPBEx->SetEdge(iE);
++                aPBEx->SetOriginalEdge(aPB1->OriginalEdge());
++              }
++              aDMExEdges.ChangeFind(aPB1).Append(aPBEx);
+             }
+             else
+             {
+@@ -2358,6 +2376,8 @@ void BOPAlgo_PaveFiller::UpdateFaceInfo(
+ 
+   // Unify pave blocks of the existing edges united on the post-treat stage
+   NCollection_DataMap<int, NCollection_List<occ::handle<BOPDS_PaveBlock>>> anEdgeLPB;
++  // The pieces of the existing edges among them
++  NCollection_Map<occ::handle<BOPDS_PaveBlock>> anExPieces;
+ 
+   NCollection_DynamicArray<BOPDS_InterfFF>& aFFs = myDS->InterfFF();
+   aNbFF                                          = aFFs.Length();
+@@ -2400,6 +2420,7 @@ void BOPAlgo_PaveFiller::UpdateFaceInfo(
+               pLPBOnE = anEdgeLPB.Bound(nE, NCollection_List<occ::handle<BOPDS_PaveBlock>>());
+             }
+             pLPBOnE->Append(itLPB.Value());
++            anExPieces.Add(itLPB.Value());
+           }
+ 
+           aLPBC.Remove(aItLPB);
+@@ -2456,6 +2477,25 @@ void BOPAlgo_PaveFiller::UpdateFaceInfo(
+ 
+       bNewCB = true;
+ 
++      // A section's block with the edge of an existing edge's piece has its
++      // parameters on the section's curve: it is no piece of the existing
++      // edge, whose own block is here beside it (mitcad#7116).
++      {
++        bool                                                     bHasPiece = false;
++        NCollection_List<occ::handle<BOPDS_PaveBlock>>::Iterator itEx(aLPB);
++        for (; itEx.More() && !bHasPiece; itEx.Next())
++        {
++          bHasPiece = anExPieces.Contains(itEx.Value());
++        }
++        for (itEx.Initialize(aLPB); bHasPiece && itEx.More(); itEx.Next())
++        {
++          if (!anExPieces.Contains(itEx.Value()))
++          {
++            itEx.Value()->SetOriginalEdge(-1);
++          }
++        }
++      }
++
+       // Find or create common block
+       occ::handle<BOPDS_CommonBlock> aCB;
+       // Collect all faces attached to common blocks
+@@ -4295,7 +4335,11 @@ void BOPAlgo_PaveFiller::UpdateExistingPaveBlocks(
+       anEF.SetEdge(aE);
+       anEF.SetFace(aF);
+       anEF.SetFuzzyValue(myFuzzyValue);
+-      anEF.SetRange(aPB->Pave1().Parameter(), aPB->Pave2().Parameter());
++      // (The block's parameters are on its original edge, and the piece may
++      // be built on another, mitcad#7116.)
++      double aTE1, aTE2;
++      BRep_Tool::Range(aE, aTE1, aTE2);
++      anEF.SetRange(aTE1, aTE2);
+       anEF.SetContext(myContext);
+       anEF.Perform();
+       //
+@@ -4612,6 +4656,37 @@ void BOPAlgo_PaveFiller::UpdatePaveBlocks(const NCollection_DataMap<int, int>& a
+             continue;
+           }
+         }
++        if (aPB->Edge() >= 0)
++        {
++          // The block's parameters are on its original edge; the piece may be
++          // built on another one, a section's (mitcad#7116)
++          const TopoDS_Edge& aEPiece = TopoDS::Edge(myDS->Shape(nE));
++          double             aTE[2];
++          BRep_Tool::Range(aEPiece, aTE[0], aTE[1]);
++          if (aTE[0] != aT[0] || aTE[1] != aT[1])
++          {
++            TopoDS_Vertex aVE[2];
++            TopExp::Vertices(TopoDS::Edge(aEPiece.Oriented(TopAbs_FORWARD)), aVE[0], aVE[1]);
++            int nVE = aVE[0].IsNull() ? -1 : myDS->Index(aVE[0]);
++            if (nVE >= 0)
++            {
++              myDS->HasShapeSD(nVE, nVE);
++              if (const int* pSD = aDMNewSD.Seek(nVE))
++              {
++                nVE = *pSD;
++              }
++              if (nVE == nV[1] && nVE != nV[0])
++              {
++                std::swap(nV[0], nV[1]);
++              }
++              if (nVE == nV[0])
++              {
++                aT[0] = aTE[0];
++                aT[1] = aTE[1];
++              }
++            }
++          }
++        }
+         nSp = SplitEdge(nE, nV[0], aT[0], nV[1], aT[1]);
+         if (bCB)
+         {
+@@ -5029,6 +5104,9 @@ void BOPAlgo_PaveFiller::CorrectToleranceOfSE(
+       }
+     }
+   }
++  // (their parameters are on the existing edge, and the piece may be built
++  // on another one, mitcad#7116)
++  NCollection_Map<occ::handle<BOPDS_PaveBlock>> anExPieces;
+   // (mitcad#6396) The pieces of the existing edges split by the post
+   // treatment come into the pool only after this step
+   // (UpdateExistingPaveBlocks): the vertices that split them are theirs too.
+@@ -5068,6 +5146,7 @@ void BOPAlgo_PaveFiller::CorrectToleranceOfSE(
+           *aMaxTol = aTolE;
+         }
+         aMVIPBs.ChangeFromKey(nV[j]).Append(aPB);
++        anExPieces.Add(aPB);
+       }
+     }
+   }
+@@ -5111,6 +5190,12 @@ void BOPAlgo_PaveFiller::CorrectToleranceOfSE(
+       int                nE = aPB->Edge();
+       const TopoDS_Edge& aE = TopoDS::Edge(myDS->Shape(nE));
+       BRepAdaptor_Curve  aC(aE);
++      double             aTP[2];
++      aPB->Range(aTP[0], aTP[1]);
++      if (anExPieces.Contains(aPB))
++      {
++        BOPAlgo_Tools::ParametersOnPiece(aPB, myDS, aTP[0], aTP[1]);
++      }
+       for (int iPave = 0; iPave < 2; ++iPave)
+       {
+         const BOPDS_Pave& aPave = !iPave ? aPB->Pave1() : aPB->Pave2();
+@@ -5121,7 +5206,7 @@ void BOPAlgo_PaveFiller::CorrectToleranceOfSE(
+           continue;
+         }
+         //
+-        gp_Pnt aPonE = aC.Value(aPave.Parameter());
++        gp_Pnt aPonE = aC.Value(aTP[iPave]);
+         double aDist = aP.Distance(aPonE);
+         aDist += BRep_Tool::Tolerance(aE);
+         if (aDist > aMaxTol)
+@@ -5161,7 +5246,10 @@ void BOPAlgo_PaveFiller::PutSEInOtherFaces(const Message_ProgressRange& theRange
+       NCollection_List<occ::handle<BOPDS_PaveBlock>>::Iterator aItPB(aLPBC);
+       for (; aItPB.More(); aItPB.Next())
+       {
+-        aMPBScAll.Add(aItPB.Value());
++        // The faces' lists have the real pave block of a common block, which
++        // for a piece of an existing edge is not the section's own block
++        // (mitcad#7116): with that one the edge would look new to its faces.
++        aMPBScAll.Add(myDS->RealPaveBlock(aItPB.Value()));
+       }
+     }
+   }
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_7.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_7.cxx
+index 822b7679..4181fa87 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_7.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_7.cxx
+@@ -662,7 +662,11 @@ void BOPAlgo_PaveFiller::MakePCurves(const Message_ProgressRange& theRange)
+               continue;
+             }
+             //
+-            nEx                    = aPBx->OriginalEdge();
++            nEx = aPBx->OriginalEdge();
++            if (nEx < 0)
++            {
++              continue; // a section's block (mitcad#7116)
++            }
+             const TopoDS_Edge& aEx = (*(TopoDS_Edge*)(&myDS->Shape(nEx)));
+             bHasPC                 = BOPTools_AlgoTools2D::HasCurveOnSurface(aEx, aF1F);
+             if (!bHasPC)
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_8.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_8.cxx
+index 53d56ab7..e626f607 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_8.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_8.cxx
+@@ -16,6 +16,7 @@
+ // commercial license or contractual agreement.
+ 
+ #include <BOPAlgo_PaveFiller.hxx>
++#include <BOPAlgo_Tools.hxx>
+ #include <BOPDS_DS.hxx>
+ #include <BOPDS_FaceInfo.hxx>
+ #include <BOPDS_Pave.hxx>
+@@ -316,9 +317,10 @@ void BOPAlgo_PaveFiller::FillPaves(const int
+     {
+       // If the intersection did not succeed, try the projection of the end point
+       // of the curve corresponding to the vertex of degenerated edge
+-      double aT =
+-        (nVD == aPB->Pave1().Index() ? aPB->Pave1().Parameter() : aPB->Pave2().Parameter());
+-      gp_Pnt2d                      aP2d = aC2D->Value(aT);
++      // (the piece may be built on another edge than the block's, mitcad#7116)
++      double aTP1, aTP2;
++      BOPAlgo_Tools::ParametersOnPiece(aPB, myDS, aTP1, aTP2);
++      gp_Pnt2d                      aP2d = aC2D->Value(nVD == aPB->Pave1().Index() ? aTP1 : aTP2);
+       Geom2dAPI_ProjectPointOnCurve aProj2d(aP2d, aC2DDE, aTD1, aTD2);
+       if (aProj2d.NbPoints())
+       {
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx
+index bdf607ae..75da3799 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx
+@@ -245,6 +245,51 @@ void BOPAlgo_Tools::PerformCommonBlocks(
+ 
+ //=================================================================================================
+ 
++void BOPAlgo_Tools::ParametersOnPiece(const occ::handle<BOPDS_PaveBlock>& thePB,
++                                      const BOPDS_PDS&                    theDS,
++                                      double&                             theT1,
++                                      double&                             theT2)
++{
++  thePB->Range(theT1, theT2);
++  int nE = -1;
++  if (!thePB->HasEdge(nE) || nE == thePB->OriginalEdge())
++  {
++    return;
++  }
++  const TopoDS_Edge aE = TopoDS::Edge(theDS->Shape(nE).Oriented(TopAbs_FORWARD));
++  double            aTE1, aTE2;
++  BRep_Tool::Range(aE, aTE1, aTE2);
++  if (aTE1 == theT1 && aTE2 == theT2)
++  {
++    return;
++  }
++  // Which of the paves is at the edge's start
++  TopoDS_Vertex aVE1, aVE2;
++  TopExp::Vertices(aE, aVE1, aVE2);
++  int nVE1 = aVE1.IsNull() ? -1 : theDS->Index(aVE1);
++  if (nVE1 < 0)
++  {
++    return;
++  }
++  int nV1, nV2;
++  thePB->Indices(nV1, nV2);
++  theDS->HasShapeSD(nVE1, nVE1);
++  theDS->HasShapeSD(nV1, nV1);
++  theDS->HasShapeSD(nV2, nV2);
++  if (nVE1 == nV1)
++  {
++    theT1 = aTE1;
++    theT2 = aTE2;
++  }
++  else if (nVE1 == nV2)
++  {
++    theT1 = aTE2;
++    theT2 = aTE1;
++  }
++}
++
++//=================================================================================================
++
+ double BOPAlgo_Tools::ComputeToleranceOfCB(const occ::handle<BOPDS_CommonBlock>& theCB,
+                                            const BOPDS_PDS                       theDS,
+                                            const occ::handle<IntTools_Context>&  theContext)
+@@ -299,7 +344,12 @@ double BOPAlgo_Tools::ComputeToleranceOfCB(const occ::handle<BOPDS_CommonBlock>&
+         continue;
+       }
+       //
+-      nE                    = aPB->OriginalEdge();
++      nE = aPB->OriginalEdge();
++      if (nE < 0)
++      {
++        // A section's block (mitcad#7116), the edge it was built as
++        nE = aPB->Edge();
++      }
+       const TopoDS_Edge& aE = *(TopoDS_Edge*)&theDS->Shape(nE);
+       aTol                  = BRep_Tool::Tolerance(aE);
+       //
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.hxx
+index 6b607947..a5830027 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.hxx
+@@ -129,6 +129,17 @@ public:
+     const BOPDS_PDS                       theDS,
+     const occ::handle<IntTools_Context>&  theContext);
+ 
++  //! Gives the parameters of the pave block's first and second paves on the
++  //! edge the block's piece is built on (Edge()). The block's own parameters
++  //! are on its original edge; the piece may be built on another one, of the
++  //! same common block or a section's, with other parameters and the other
++  //! way round (then theT1 > theT2). Of a block without a piece, its own
++  //! parameters.
++  Standard_EXPORT static void ParametersOnPiece(const occ::handle<BOPDS_PaveBlock>& thePB,
++                                                const BOPDS_PDS&                    theDS,
++                                                double&                             theT1,
++                                                double&                             theT2);
++
+   //! Creates planar wires from the given edges.
+   //! The input edges are expected to be planar. And for the performance
+   //! sake the method does not check if the edges are really planar.
+diff --git a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_CommonBlock.cxx b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_CommonBlock.cxx
+index ee7d702e..b37f2e48 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_CommonBlock.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_CommonBlock.cxx
+@@ -44,8 +44,11 @@ void BOPDS_CommonBlock::AddPaveBlock(const occ::handle<BOPDS_PaveBlock>& aPB)
+     return;
+   }
+   //
+-  // Put the pave block with the minimal index of the original edge in the first place
+-  if (aPB->OriginalEdge() < myPaveBlocks.First()->OriginalEdge())
++  // Put the pave block with the minimal index of the original edge in the first place,
++  // a section's block, which has no original edge, after those (mitcad#7116)
++  const int anOrig      = aPB->OriginalEdge();
++  const int anOrigFirst = myPaveBlocks.First()->OriginalEdge();
++  if (anOrig >= 0 && (anOrigFirst < 0 || anOrig < anOrigFirst))
+   {
+     myPaveBlocks.Prepend(aPB);
+   }

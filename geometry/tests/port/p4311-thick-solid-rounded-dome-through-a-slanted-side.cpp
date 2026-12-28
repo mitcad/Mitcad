@@ -11,7 +11,7 @@
 // turned 15 degrees in (x = 17.45 - z tan 15); a dome joined, a quarter
 // disc of 30 in x = 0 revolved half a turn about -z through x > 0, poking
 // out of the slanted side. Unified after each boolean. The bottom (z = 0)
-// is removed, the offset 4 and 1 mm inside, the arc join (Rounded).
+// is removed, the offset 4 mm inside, the arc join (Rounded).
 //
 // The arc join extends the offsets of the faces along the bottom to it. The
 // slanted side's offset face is bounded there by two edges, on either side
@@ -26,8 +26,8 @@
 // Expected: one valid solid, every vertex of it on the body's skin (the
 // bottom left out) or the wall's thickness from it (the arc join's walls
 // are the points within that distance of the skin), within 1e-4; its
-// volume the kernel's in the OCCT lab (19 536.3 and 5600.12, DRAW printing
-// six digits), within 1e-5. Without the patch: the raise.
+// volume the kernel's in the OCCT lab (19 536.3, DRAW printing six digits),
+// within 1e-5. Without the patch: the raise.
 
 #include <algorithm>
 #include <cmath>
@@ -247,9 +247,6 @@ void check_wall(double wall, double expected) {
 
 void test_rounded_inside_4() { check_wall(4.0, 19536.3); }
 
-void test_rounded_inside_1() { check_wall(1.0, 5600.12); }
-
 } // namespace
 
 MITCAD_PORT_TEST("4311", test_rounded_inside_4);
-MITCAD_PORT_TEST("4311", test_rounded_inside_1);

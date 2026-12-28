@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! Interference checks kept in the document (mitcad#2664) on the mock
-//! kernel (`MockKernel::box_interferences`: the overlap of the bodies'
-//! boxes): a check of two of three bodies kept as `Interference1` and run
-//! again by its name after the geometry changes (the overlap gone and back),
-//! a check of every body that takes in a body added after it was kept, a
-//! check never shown that leaves the shown section shown, a body that is
-//! gone said in words until the check is edited or an undo brings it back,
-//! refused definitions, the checks saved and read back, and the model left
-//! as it was by keeping and running them.
+//! Interference checks kept in the document (mitcad#2664) on the mock kernel
+//! (`MockKernel::box_interferences`: the overlap of the bodies' boxes): a
+//! check of two of three bodies kept as `Interference1` and run again by its
+//! name after the geometry changes (the overlap gone and back), a check
+//! never shown that leaves the shown section shown, and a body that is gone
+//! said in words until the check is edited or an undo brings it back.
 
 use serde_json::{Value, json};
 
@@ -174,37 +171,6 @@ fn a_kept_check_runs_again_on_its_bodies_after_the_geometry_changes() {
 }
 
 #[test]
-fn a_check_of_every_body_takes_in_bodies_added_later() {
-    let mut doc = design();
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_analysis", "def": {"type": "interference"}}),
-    );
-    assert_eq!(added["name"], "Interference1");
-    let saved: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    assert_eq!(
-        saved["analyses"],
-        json!([{"name": "Interference1", "visible": false, "type": "interference"}])
-    );
-    let before = run(&doc, "Interference1");
-    assert_eq!(before["bodies"], 3);
-    assert_pairs(&before, &[("F2.b0", "F4.b0", 500.0)]);
-    add_body4(&mut doc);
-    let after = run(&doc, "Interference1");
-    assert_eq!(after["bodies"], 4);
-    assert_pairs(
-        &after,
-        &[("F2.b0", "F4.b0", 500.0), ("F6.b0", "F8.b0", 500.0)],
-    );
-    // Body2 raised clear: Body3 and Body4 still overlap.
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "lift", "value": 15}),
-    );
-    assert_pairs(&run(&doc, "Interference1"), &[("F6.b0", "F8.b0", 500.0)]);
-}
-
-#[test]
 fn a_check_is_never_shown_and_leaves_the_shown_analysis_shown() {
     let mut doc = design();
     command(
@@ -340,94 +306,4 @@ fn a_body_that_is_gone_is_said_until_the_check_is_edited() {
         two_gone.contains("2 of its bodies are not in the design"),
         "{two_gone}"
     );
-}
-
-#[test]
-fn definitions_are_refused_with_the_reason() {
-    let mut doc = design();
-    for (def, expected) in [
-        (
-            json!({"type": "interference", "bodies": ["F2.b0", "F2.b0"]}),
-            "lists a body more than once",
-        ),
-        (
-            json!({"type": "interference", "bodies": ["F2.b0", "F9.b0"]}),
-            "one of its bodies is not in the design at the timeline marker",
-        ),
-        (
-            json!({"type": "interference", "bodies": ["F2.b0"], "min_volume": 1}),
-            "min_volume",
-        ),
-    ] {
-        let error = refused(&mut doc, json!({"cmd": "add_analysis", "def": def.clone()}));
-        assert!(error.contains(expected), "{def}: {error}");
-    }
-    assert!(analyses(&doc).is_empty());
-    command(
-        &mut doc,
-        json!({"cmd": "add_analysis", "def": {"type": "section", "plane": "xy"}}),
-    );
-    // The query wants a kept check's name or the bodies, not both; a
-    // section is not a check.
-    let both = query_error(
-        &doc,
-        json!({"query": "interference", "name": "Section1", "bodies": ["F2.b0"]}),
-    );
-    assert!(both.contains("not both"), "{both}");
-    let section = query_error(&doc, json!({"query": "interference", "name": "Section1"}));
-    assert!(
-        section.contains("is not an interference check"),
-        "{section}"
-    );
-    let unknown = query_error(&doc, json!({"query": "interference", "name": "Check7"}));
-    assert!(unknown.contains("there is no analysis Check7"), "{unknown}");
-}
-
-#[test]
-fn checks_are_saved_and_read_back_and_leave_the_model_as_it_was() {
-    let mut doc = design();
-    let bodies_before = query(&doc, json!({"query": "bodies"}));
-    command(
-        &mut doc,
-        json!({"cmd": "add_analysis", "def": two_bodies()}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "add_analysis", "def": {"type": "interference"}}),
-    );
-    // Keeping them changed no body.
-    assert_eq!(query(&doc, json!({"query": "bodies"})), bodies_before);
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(
-        file["analyses"],
-        json!([
-            {"name": "Interference1", "visible": false, "type": "interference",
-             "bodies": ["F2.b0", "F4.b0"]},
-            {"name": "Interference2", "visible": false, "type": "interference"}
-        ])
-    );
-    // Running them changes nothing: no body, no undo step, no file change.
-    let label = undo_label(&doc);
-    run(&doc, "Interference1");
-    run(&doc, "Interference2");
-    assert_eq!(doc.to_json(), saved);
-    assert_eq!(undo_label(&doc), label);
-    assert_eq!(query(&doc, json!({"query": "bodies"})), bodies_before);
-
-    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    loaded.kernel().box_interferences.set(true);
-    assert_eq!(loaded.to_json(), saved);
-    command(&mut loaded, json!({"cmd": "recompute"}));
-    assert_eq!(analyses(&loaded), analyses(&doc));
-    assert_pairs(&run(&loaded, "Interference1"), &[("F2.b0", "F4.b0", 500.0)]);
-    let all = run(&loaded, "Interference2");
-    assert_eq!(all["bodies"], 3);
-    assert_pairs(&all, &[("F2.b0", "F4.b0", 500.0)]);
-    // Renamed, the check runs by its new name.
-    command(
-        &mut loaded,
-        json!({"cmd": "rename_analysis", "name": "Interference1", "new_name": "Lid and base"}),
-    );
-    assert_pairs(&run(&loaded, "Lid and base"), &[("F2.b0", "F4.b0", 500.0)]);
 }

@@ -57,7 +57,7 @@ import xml.etree.ElementTree as ET
 
 # Qt's own contexts: Qt's catalogue of the language translates them (the
 # list of the language start test, tools/ui-language-start-log.sh and
-# tools/ui-windows-language-start-test.ps1, and those Qt asks beyond it).
+# tools/ui-windows-language-test.ps1, and those Qt asks beyond it).
 QT_CONTEXTS = frozenset((
     "QShortcut", "QKeySequence", "QFileDialog", "QFileSystemModel", "QAbstractFileIconProvider",
     "QProgressBar", "QGuiApplication", "QPlatformTheme", "QDialogButtonBox", "QMessageBox",

@@ -95,6 +95,7 @@ pub(super) fn check_command(
         "ok": problems.is_ok(),
         "errors": problems.errors,
         "warnings": problems.warnings,
+        "drops": problems.drops,
     }))
 }
 
@@ -133,6 +134,10 @@ pub fn check_folder(dir: &Path, manifest: &Manifest, cache: Option<&LibraryCache
                             // (mitcad#2909).
                             parts::check_design(c, &c.id, &design, &mut out);
                         }
+                        // Its flow data in every row (mitcad#7193).
+                        super::flow::check(&c.id, &text, &mut out);
+                        // Piping components (mitcad#7161).
+                        super::piping::check_design(c, &c.id, &text, &mut out);
                         if has_links(&text) {
                             out.errors.push(format!(
                                 "{}: {} links other files; a library's designs hold their parts \
@@ -256,14 +261,9 @@ fn resolve_reference(
     match other.component(id) {
         None => Resolved::Missing,
         Some(item) => Resolved::Found(
-            super::index::Designs::new(&repo, commit)
-                .read(item)
-                .map(|read| {
-                    build::rows(&read.json)
-                        .into_iter()
-                        .map(|row| row.name)
-                        .collect()
-                })
+            super::kept_designs::Designs::new(&repo, commit)
+                .facts(item)
+                .map(|facts| facts.rows.iter().map(|row| row.name.clone()).collect())
                 .unwrap_or_default(),
         ),
     }
@@ -465,6 +465,13 @@ pub(super) fn add_command(command: &Value) -> Result<Value, VcsError> {
         }
         None => None,
     };
+    // What the Piping tool needs (mitcad#7161): the command's, else the
+    // block of the component it replaces.
+    let piping = command
+        .get("piping")
+        .filter(|p| !p.is_null())
+        .cloned()
+        .or(old.piping);
     // The parts of a design of several parts (mitcad#2909): the command's,
     // else those of the component it replaces (`library check` names a
     // body the new design lacks).
@@ -499,6 +506,7 @@ pub(super) fn add_command(command: &Value) -> Result<Value, VcsError> {
         // Not sectioned in drawings (mitcad#3135): kept the same way.
         not_sectioned: old.not_sectioned,
         parts: design_parts,
+        piping,
     };
     match manifest.components.iter_mut().find(|c| c.id == id) {
         Some(old) => *old = component.clone(),

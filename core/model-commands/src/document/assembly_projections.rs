@@ -657,15 +657,12 @@ impl<K: Kernel> AssemblyProjectionsOps<K> for Document<K> {
                 .and_then(|l| followed_link(&l.path, base.as_deref()).ok())
         };
         let design = request.design.as_deref().map(normalized);
-        let link = a
-            .component(request.component)
-            .and_then(|c| c.link.as_ref())
-            .ok_or_else(|| {
-                "the assembly no longer has the linked component that stands for this design"
-                    .to_owned()
-            })?;
+        // Linked here, or by a design linked here (mitcad#7205).
+        let (file, top) = self.in_place_design(request.component).ok_or_else(|| {
+            "the assembly no longer has the linked component that stands for this design".to_owned()
+        })?;
         if let Some(design) = &design
-            && linked_file(request.component).as_ref() != Some(design)
+            && file.as_ref() != Some(design)
         {
             return Err(
                 "the assembly no longer links this design where the projection was made".to_owned(),
@@ -737,11 +734,6 @@ impl<K: Kernel> AssemblyProjectionsOps<K> for Document<K> {
             .body_shape(request.body)
             .ok_or_else(|| gone().to_owned())?;
         // As the assembly shows the design edited in place around it.
-        let top = link
-            .tree
-            .as_ref()
-            .and_then(|t| t.top)
-            .map_or(Transform::IDENTITY, |t| t.placement);
         let into = top.after(&inverse(&self.path_transform(edited)));
         let transform = into.after(&instance.transform);
         let direction = inverse(&transform).apply_vector(request.direction);

@@ -252,6 +252,9 @@ void MainWindow::registerSheetActions() {
     return cmd::processReason(*this, QStringLiteral("sheet.export_die_line"));
   };
   m_registry->add(dieLine);
+
+  // The sheet between flat and finished (mitcad#6759).
+  registerFoldingCommand();
 }
 
 void MainWindow::toggleFlatPattern(const QString& body) {
@@ -319,7 +322,8 @@ void MainWindow::exportFlatPattern(const QString& body) {
                    {QStringLiteral("folds"), folds}},
                   &result)) {
     sheetWarning(this, tr("Export Flat Pattern"), tr("Could not export:\n%1").arg(m_lastError));
-    qInfo().noquote() << QStringLiteral("Export of the flat pattern of %1 refused: %2").arg(name, m_lastError);
+    qInfo().noquote() << QStringLiteral("Export of the flat pattern of %1 refused: %2")
+                             .arg(name, logname::text(m_lastError));
     return;
   }
   QStringList layers;

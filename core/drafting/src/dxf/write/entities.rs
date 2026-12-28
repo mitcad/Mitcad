@@ -8,8 +8,8 @@ use super::tables::{color_index, true_color};
 use super::{ViewportOut, W, g, ga, gh, gi, gp, gp2, gr};
 use crate::annotation::set_annotative_flag;
 use crate::entity::{
-    Color, Common, Entity, EntityKind, Insert, LinetypeRef, Lineweight, PlotStyleRef, Polyline,
-    PolylineFit, Text, Transparency, Vertex, Wipeout,
+    Circle, Color, Common, Entity, EntityKind, Insert, LinetypeRef, Lineweight, PlotStyleRef,
+    Polyline, PolylineFit, Text, Transparency, Vertex, Wipeout,
 };
 use crate::handle::Handle;
 use crate::kinds::{AttDef, Image, MLine, PdfUnderlay, Viewport};
@@ -20,6 +20,10 @@ use crate::raw::{Attached, RawGroup, XData};
 const VIEWPORT_UCS_CODES: [i32; 13] = [
     110, 120, 130, 111, 121, 131, 112, 122, 132, 79, 146, 345, 346,
 ];
+
+/// A viewport's flag of a boundary that clips it (DXF 90), the entity its
+/// 340 names.
+const VIEWPORT_CLIPPED: u32 = 0x1_0000;
 
 impl W<'_> {
     /// An object's applications' groups, reactors and extension
@@ -681,6 +685,12 @@ impl W<'_> {
         vp.width = v.width * s;
         vp.height = v.height * s;
         vp.view_height = v.view_height;
+        vp.twist = v.twist.radians();
+        if !v.twist.is_none() {
+            // Its view center is from the model space's origin
+            // (mitcad#6837).
+            vp.view_target = [0.0, 0.0, 0.0];
+        }
         // From its view target: any change of the target goes before this
         // (mitcad#6841).
         crate::dxf::show_middle(vp, v.view_center);
@@ -747,6 +757,29 @@ impl W<'_> {
             Common::on(layer),
             EntityKind::Viewport(Box::new(vp)),
         )
+    }
+
+    /// Writes a new `VIEWPORT` for a sheet's model space viewport; a round
+    /// one (mitcad#6960) after the `CIRCLE` that clips it, which names it
+    /// as its reactor.
+    pub(super) fn write_new_viewport(&mut self, v: &ViewportOut, id: u32, owner: Handle) {
+        let mut e = self.new_viewport(v, id);
+        if v.round
+            && let EntityKind::Viewport(vp) = &mut e.kind
+        {
+            let clip = self.handle();
+            vp.clip = Some(clip);
+            vp.flags |= VIEWPORT_CLIPPED;
+            let circle = Circle {
+                center: vp.center,
+                radius: vp.width / 2.0,
+            };
+            let mut common = Common::on(e.common.layer);
+            common.attached.reactors = vec![e.handle];
+            let outline = Entity::new(clip, common, EntityKind::Circle(circle));
+            self.entity(&outline, owner, true);
+        }
+        self.entity(&e, owner, true);
     }
 }
 

@@ -9,11 +9,13 @@
 # pin 15 mm and the knob 90 degrees at step 20 of 20; the study Swing of
 # 100 steps keys the knob 0 degrees at step 0.
 #   - The browser's Motion Studies folder lists the study.
-#   - Motion Study (search) opens its panel; Play plays it to its last
-#     step, the joints following (previews only: no undo step).
-#   - Add Key at step 0 with a value typed; Keep Position plays the study
-#     to the shown step in the design, one undo step, saved and checked by
-#     mitcad-cli.
+#   - Motion Study (search) opens its panel, and so does its button on the
+#     Assembly tab (Inspect, mitcad#7585); Play plays it to its last step,
+#     the joints following (previews only: no undo step).
+#   - Keep Position plays the study to the shown step in the design: Undo
+#     takes it back in one step and then has nothing left, Redo gives it
+#     again; saved and checked by mitcad-cli.
+#   - Add Key at step 0 with a value typed.
 #   - Keys at later steps (mitcad#3728): Swing's knob keyed 0, 60, 0, -60
 #     and 0 degrees at steps 0, 25, 50, 75 and 100, the step slider moved
 #     with the keyboard (Alt+S) and its frame shown before each key; every
@@ -96,18 +98,38 @@ ui_step "motion study (search)"          ui_command "Motion Study"
 ui_expect_new "Motion study Open opened: 20 steps, 2 keys" "the study's panel"
 ui_focus_dialog "Motion Study"
 ui_mark
+ui_step "close (Esc)"                    ui_key Escape
+ui_expect_new "Motion study Open closed" "closed"
+ui_focus_main
+ui_mark
+ui_step "the Assembly tab"               ui_click_tab ASSEMBLY
+ui_expect_new "Ribbon button assemble.motion_study at" "its button on the Assembly tab"
+ui_mark
+ui_step "motion study (its button)"      ui_click_logged "Ribbon button assemble.motion_study"
+ui_expect_new "Motion study Open opened: 20 steps, 2 keys" "the same panel from the button"
+ui_focus_dialog "Motion Study"
+ui_mark
 ui_step "play (Alt+P)"                   ui_key alt+p
 ui_expect_new "Playing Open from step 0" "playing"
 ui_expect_new "Played Open to step 20: Joint1 tx 15 mm, Joint2 rz 90 deg" "played to the end, both joints keyed" 60
-if grep -E "^Undo: " "$UI_LOG" | tail -1 | grep -q "Open"; then
-  ui_fail "the playback left an undo step"
-fi
 
 echo "--- Keep Position"
 ui_mark
 ui_step "keep (Alt+T)"                   ui_key alt+t
 ui_expect_new "Kept Open at step 20: Joint1 tx 15 mm, Joint2 rz 90 deg" "kept in the design"
 ui_expect_new "Motion study Open closed" "the panel closed"
+ui_focus_main
+ui_mark
+ui_step "undo (Ctrl+Z)"                  ui_key ctrl+z
+ui_expect_new "Undo: Play Open" "Keep Position undone in one step"
+ui_focus_main
+ui_mark
+ui_step "undo again (Ctrl+Z)"            ui_key ctrl+z
+ui_focus_main
+ui_expect_none "Undo: " "nothing else to undo: the playback made no undo step"
+ui_mark
+ui_step "redo (Ctrl+Y)"                  ui_key ctrl+y
+ui_expect_new "Redo: Play Open" "the kept position again"
 ui_focus_main
 ui_mark
 ui_key ctrl+s
@@ -126,7 +148,7 @@ ui_mark
 ui_step "add key (Alt+K)"                ui_key alt+k
 ui_expect_new "Key added to Open: Joint1 tx at step 0: 5 mm" "the pin keyed at 5 mm at step 0"
 ui_step "close (Esc)"                    ui_key Escape
-ui_expect_log "Motion study Open closed" "closed"
+ui_expect_new "Motion study Open closed" "closed"
 ui_focus_main
 ui_mark
 ui_key ctrl+s
@@ -194,7 +216,7 @@ ui_expect_new "Keys of Joint2 rz in Swing: 0: 0 deg, 25: 60 deg, 50: 0 deg, 75: 
   "the five keys listed"
 ui_focus_dialog "Motion Study"
 ui_step "close (Esc)"                    ui_key Escape
-ui_expect_log "Motion study Swing closed" "closed"
+ui_expect_new "Motion study Swing closed" "closed"
 ui_focus_main
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"

@@ -58,6 +58,28 @@ fn a_set_up_that_cannot_be_solved_says_why() {
     }
 }
 
+/// A solve too large for the memory speaks of the flow of any fluid, in a
+/// cooling study of its air; the other refusals are the same in both
+/// (mitcad#7164).
+#[test]
+fn a_cooling_keeps_its_own_words_of_the_memory() {
+    let memory = FlowError::Memory {
+        needed: 5 << 20,
+        limit: 2 << 20,
+    };
+    for (error, starts) in [
+        (memory, "needs 5 MiB of memory and 2 MiB may be used"),
+        (FlowError::TooLarge, "does not fit in memory"),
+    ] {
+        assert!(error.to_string().starts_with(&format!("the flow {starts}")));
+        assert!(error.of_air().starts_with(&format!("the airflow {starts}")));
+    }
+    assert_eq!(
+        FlowError::Cancelled.of_air(),
+        FlowError::Cancelled.to_string()
+    );
+}
+
 #[test]
 fn a_solve_that_does_not_fit_or_is_cancelled_says_so() {
     let problem = cube();

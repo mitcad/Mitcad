@@ -16,6 +16,7 @@
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -42,6 +43,7 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../mcp/LogNames.hpp"
 #include "PublicationFiles.hpp"
 #include "RecentDesigns.hpp"
 
@@ -269,7 +271,9 @@ StartProjectCard::StartProjectCard(Host host, QWidget* parent) : QWidget(parent)
   m_descriptionField->setObjectName(QStringLiteral("startProjectCardDescriptionField"));
   m_descriptionField->setAccessibleName(tr("Description"));
   m_descriptionField->setPlaceholderText(tr("What it is, what it is for, how to make it"));
-  m_descriptionField->setToolTip(tr("Shown on the project's page in the Community; Ctrl+Enter saves it"));
+  //: %1 a shortcut: "…; Ctrl+Enter saves it".
+  m_descriptionField->setToolTip(tr("Shown on the project's page in the Community; %1 saves it")
+                                     .arg(QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText)));
   m_descriptionField->setFixedHeight(fontMetrics().lineSpacing() * 4 + 12);
   m_descriptionField->setTabChangesFocus(true);
   descriptionField->keep = [this] { saveDescription(); };
@@ -597,7 +601,7 @@ void StartProjectCard::saveTags() {
     if (!error.isEmpty()) {
       m_tagsField->setEnabled(true);
       m_tagsField->setToolTip(error);
-      qInfo().noquote() << QStringLiteral("Start page project card tags refused: %1").arg(error);
+      qInfo().noquote() << QStringLiteral("Start page project card tags refused: %1").arg(logname::text(error));
       return;
     }
     qInfo().noquote() << QStringLiteral("Start page project card tags: %1")
@@ -651,7 +655,7 @@ void StartProjectCard::saveDescription() {
       m_descriptionSave->setEnabled(true);
       m_descriptionProblem->setText(error);
       m_descriptionProblem->show();
-      qInfo().noquote() << QStringLiteral("Start page project card description refused: %1").arg(error);
+      qInfo().noquote() << QStringLiteral("Start page project card description refused: %1").arg(logname::text(error));
       return;
     }
     qInfo().noquote() << QStringLiteral("Start page project card description: %1").arg(logged(text));
@@ -778,7 +782,7 @@ void StartProjectCard::sendPublication() {
   const auto refuse = [this](const QString& text) {
     m_problem->setText(text);
     m_problem->setVisible(!text.isEmpty());
-    qInfo().noquote() << QStringLiteral("Start page publish refused: %1").arg(text);
+    qInfo().noquote() << QStringLiteral("Start page publish refused: %1").arg(logname::text(text));
   };
   const QString title = m_title->text().trimmed();
   if (title.isEmpty()) {
@@ -837,7 +841,7 @@ void StartProjectCard::sendPublication() {
                       if (!error.isEmpty()) {
                         m_problem->setText(error);
                         m_problem->show();
-                        qInfo().noquote() << QStringLiteral("Start page publish refused: %1").arg(error);
+                        qInfo().noquote() << QStringLiteral("Start page publish refused: %1").arg(logname::text(error));
                         return;
                       }
                       qInfo().noquote() << QStringLiteral("Start page publish: made %1")
@@ -865,7 +869,7 @@ void StartProjectCard::keepPublishedWords(const QString& projectId, const QJsonO
     return [what](const QString& error, bool) {
       qInfo().noquote() << (error.isEmpty() ? QStringLiteral("Start page publish: the project's %1 kept").arg(what)
                                             : QStringLiteral("Start page publish: the project's %1 not kept: %2")
-                                                  .arg(what, error));
+                                                  .arg(what, logname::text(error)));
     };
   };
   if (tags != item->tags) {
@@ -943,7 +947,8 @@ QJsonObject StartProjectCard::fillSuggestion(const QJsonObject& arguments, QStri
       publish_suggest::fill(arguments, m_description->toPlainText(), listedCategories(m_category), false);
   if (!filled.error.isEmpty()) {
     *error = filled.error;
-    qInfo().noquote() << QStringLiteral("Start page project card: AI suggestion refused: %1").arg(filled.error);
+    qInfo().noquote() << QStringLiteral("Start page project card: AI suggestion refused: %1")
+                             .arg(logname::text(filled.error));
     return {};
   }
   // Only the fields given; none of them is the user's edit.

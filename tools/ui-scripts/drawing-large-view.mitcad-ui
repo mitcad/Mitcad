@@ -11,7 +11,8 @@
 #   2. The view's Scale 1:2: its old lines are shown at half their size,
 #      marked as being updated, while the command's job projects it at 1:2
 #      (its progress dialog); the sheet after it from the cache.
-#   3. A base view placed and its job cancelled: no view added. Placed
+#   3. A base view at Fit the Sheet (it starts at the sheet's scale,
+#      mitcad#6965) placed and its job cancelled: no view added. Placed
 #      again: projected once, inside the command, at the scale that fits;
 #      the sheet after it from the cache.
 #   4. The bodies made higher (a model change): the sheet drawn in a job,
@@ -68,6 +69,9 @@ wait-idle
 mark
 command drawing.base_view
 wait-log '^Drawing tool: Base View'
+wait-idle
+qt-choice drawingOption_scale 'Fit the Sheet'
+wait-log '^Drawing option scale: fit$'
 wait-idle
 drawing-sheet-click 300 80
 wait-log '^Progress dialog shown: add_drawing_view'

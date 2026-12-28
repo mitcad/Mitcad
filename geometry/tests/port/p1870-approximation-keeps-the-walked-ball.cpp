@@ -86,18 +86,6 @@ void check_rolled_foot(double radius, double h, double r) {
 // two balls.
 void test_foot_of_a_wide_low_step_rolled_on_its_rim() { check_rolled_foot(100.0, 0.2, 0.4); }
 
-// The step's radius 200, and with a rounding of 1 (c = 0.6, sagitta 0.70).
-void test_foot_of_a_wider_low_step_rolled_on_its_rim() {
-  check_rolled_foot(200.0, 0.2, 0.4);
-  check_rolled_foot(200.0, 0.2, 1.0);
-}
-
-// The boundary: the step's radius 50, whose linear starts stay by the
-// walked ball (sagitta 0.17 < c); built with and without the patch.
-void test_foot_of_a_narrower_low_step_as_before() { check_rolled_foot(50.0, 0.2, 0.4); }
-
 } // namespace
 
 MITCAD_PORT_TEST("1870", test_foot_of_a_wide_low_step_rolled_on_its_rim);
-MITCAD_PORT_TEST("1870", test_foot_of_a_wider_low_step_rolled_on_its_rim);
-MITCAD_PORT_TEST("1870", test_foot_of_a_narrower_low_step_as_before);

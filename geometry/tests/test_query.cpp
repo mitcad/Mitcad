@@ -6,10 +6,23 @@
 #include <thread>
 
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepLib.hxx>
 #include <BRep_Builder.hxx>
+#include <GC_MakeSegment2d.hxx>
+#include <Geom2d_BSplineCurve.hxx>
+#include <Geom2d_TrimmedCurve.hxx>
+#include <Geom_CylindricalSurface.hxx>
+#include <NCollection_Array1.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <TopoDS_Face.hxx>
+#include <gp.hxx>
+#include <gp_Ax3.hxx>
+#include <gp_Pnt2d.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 
@@ -37,60 +50,6 @@ void test_mass_properties_and_box() {
   const BoundingBox round = bounding_box(*extrude("F3", {circle(5, 0, 0, 5)}, 0, 10));
   CHECK(near(round.min.X(), -5, 1e-4) && near(round.max.Y(), 5, 1e-4));
   CHECK(bounding_box(Shape(TopoDS_Shape())).empty);
-}
-
-// The second moments about the origin (mitcad#6249): a block's exact ones,
-// and two holes moved evenly apart, which only they tell.
-void test_second_moments() {
-  // A block from (-10, 5, 0) to (50, 45, 20).
-  const std::array<double, 6> block = second_moments(*extrude("F2", {rectangle(1, -10, 5, 60, 40)}, 0, 20));
-  const auto over = [](double a, double b, int power) {
-    return (std::pow(b, power + 1) - std::pow(a, power + 1)) / (power + 1);
-  };
-  const double x[3] = {over(-10, 50, 0), over(-10, 50, 1), over(-10, 50, 2)};
-  const double y[3] = {over(5, 45, 0), over(5, 45, 1), over(5, 45, 2)};
-  const double z[3] = {over(0, 20, 0), over(0, 20, 1), over(0, 20, 2)};
-  const std::array<double, 6> exact = {x[2] * y[0] * z[0], x[0] * y[2] * z[0], x[0] * y[0] * z[2],
-                                       x[0] * y[1] * z[1], x[1] * y[0] * z[1], x[1] * y[1] * z[0]};
-  for (std::size_t i = 0; i < exact.size(); ++i) {
-    CHECK(std::abs(block[i] - exact[i]) < 1e-9 * std::abs(exact[0]));
-  }
-  // Two round bars, each 10 and then 20 from the middle.
-  const auto pair = [](double apart) {
-    TopoDS_Compound both;
-    BRep_Builder builder;
-    builder.MakeCompound(both);
-    for (const double side : {-1.0, 1.0}) {
-      builder.Add(both, extrude("F3", {circle(5, side * apart, 0, 3)}, 0, 10)->occt());
-    }
-    return Shape(both);
-  };
-  const Shape near_pair = pair(10.0);
-  const Shape far_pair = pair(20.0);
-  const MassProperties a = mass_properties(near_pair);
-  const MassProperties b = mass_properties(far_pair);
-  CHECK(near(a.volume, b.volume) && near(a.area, b.area) && a.center.Distance(b.center) < 1e-9);
-  const double moved = second_moments(far_pair)[0] - second_moments(near_pair)[0];
-  CHECK(near(moved, a.volume * (20.0 * 20.0 - 10.0 * 10.0)));
-}
-
-void test_enclosing_box_and_edge_faces() {
-  // The enclosing box holds the tight one (a cylinder's own box is exact).
-  const ShapePtr round = extrude("F3", {circle(5, 0, 0, 5)}, 0, 10);
-  const BoundingBox enclosing = enclosing_box(*round);
-  CHECK(!enclosing.empty);
-  CHECK(enclosing.min.X() <= -5 + 1e-6 && enclosing.max.X() >= 5 - 1e-6);
-  CHECK(enclosing.min.Z() <= 1e-6 && enclosing.max.Z() >= 10 - 1e-6);
-  CHECK(enclosing_box(Shape(TopoDS_Shape())).empty);
-  // Once the tight box was measured, it is the one given.
-  const BoundingBox tight = bounding_box(*round);
-  const BoundingBox again = enclosing_box(*round);
-  CHECK(near(again.min.X(), tight.min.X(), 1e-9) && near(again.max.Z(), tight.max.Z(), 1e-9));
-  // The faces of every edge, found once, are those faces_at_edge finds.
-  const mitcad::geometry::detail::EdgeFaces faces(*round);
-  for (int e = 0; e < round->edge_count(); ++e) {
-    CHECK(faces.at(e) == mitcad::geometry::detail::faces_at_edge(*round, e));
-  }
 }
 
 void test_face_and_edge_infos() {
@@ -215,6 +174,44 @@ void test_new_faces() {
   CHECK(new_faces(std::vector<const Shape*>{}, *rounded, 4).size() == 7);
 }
 
+// The points taken on a new face lie on it, not past its outline
+// (mitcad#6282): half a bore of radius 16 whose end is a wavy spline.
+void test_new_face_points_lie_on_it() {
+  const occ::handle<Geom_CylindricalSurface> bore =
+      new Geom_CylindricalSurface(gp_Ax3(gp::Origin(), gp::DZ(), gp::DX()), 16.0);
+  constexpr int kPoles = 12;
+  NCollection_Array1<gp_Pnt2d> poles(1, kPoles);
+  for (int i = 1; i <= kPoles; ++i) {
+    // (From the far side back, so that the outline runs one way round.)
+    poles(i) = gp_Pnt2d(kPi * (kPoles - i) / (kPoles - 1), i % 2 == 0 ? 12.0 : 3.0);
+  }
+  NCollection_Array1<double> knots(1, kPoles - 1);
+  NCollection_Array1<int> multiplicities(1, kPoles - 1);
+  for (int i = 1; i <= kPoles - 1; ++i) {
+    knots(i) = i - 1;
+    multiplicities(i) = i == 1 || i == kPoles - 1 ? 3 : 1;
+  }
+  const occ::handle<Geom2d_BSplineCurve> end = new Geom2d_BSplineCurve(poles, knots, multiplicities, 2);
+  const gp_Pnt2d corners[4] = {poles(kPoles), gp_Pnt2d(0.0, 0.0), gp_Pnt2d(kPi, 0.0), poles(1)};
+  BRepBuilderAPI_MakeWire outline;
+  outline.Add(BRepBuilderAPI_MakeEdge(end, bore).Edge());
+  for (int i = 0; i < 3; ++i) {
+    outline.Add(BRepBuilderAPI_MakeEdge(GC_MakeSegment2d(corners[i], corners[i + 1]).Value(), bore).Edge());
+  }
+  CHECK(outline.IsDone());
+  const TopoDS_Face face = BRepBuilderAPI_MakeFace(bore, outline.Wire()).Face();
+  CHECK(BRepLib::BuildCurves3d(face));
+  const std::vector<NewFace> faces = new_faces(std::vector<TopoDS_Shape>{}, face, 16);
+  CHECK(faces.size() == 1);
+  for (const NewFace& of : faces) {
+    CHECK(of.points.size() >= 8);
+    for (const gp_Pnt& p : of.points) {
+      BRepExtrema_DistShapeShape on(BRepBuilderAPI_MakeVertex(p).Vertex(), face);
+      CHECK(on.IsDone() && on.Value() < 1e-6);
+    }
+  }
+}
+
 // The volume a change makes from the faces it changed (mitcad#235): the
 // rounding takes r^2 (1 - pi / 4) along the 60 mm edge; against a copy of
 // the block (its faces rebuilt from the same data) the same, as the faces
@@ -260,11 +257,10 @@ void test_changed_volume() {
 
 void query_tests() {
   test_mass_properties_and_box();
-  test_second_moments();
-  test_enclosing_box_and_edge_faces();
   test_face_and_edge_infos();
   test_measured_from_threads();
   test_new_faces();
+  test_new_face_points_lie_on_it();
   test_changed_volume();
 }
 

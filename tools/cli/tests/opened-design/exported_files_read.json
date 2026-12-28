@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Files mitcad-cli's export wrote of exchange.json's design, read back in their folder (exported-files-test.cmake): the Bracket, a 60 x 40 x 10 block with a 5 mm fillet on an upright edge, 2400 x 10 - (1 - pi / 4) x 25 x 10 = 23946.349540849 mm3, in a component placed 100 along x and turned a quarter about z."},
+  {"comment": "out.stl, in the design's coordinates; at low the fillet's chords cut less than 0.1 % of the volume."},
+  {"cmd": "import_file", "path": "out.stl"},
+  {"expect": {"body": "out", "volume": 23946.349540849, "tolerance": 1e-3}},
+  {"expect": {"body": "out", "bbox": {"min": [60, 0, 0], "max": [100, 60, 10]}, "tolerance": 1e-5}},
+  {"comment": "local-out.step, in the component's coordinates."},
+  {"cmd": "import_file", "path": "local-out.step", "structure": "base", "wrap": false},
+  {"expect": {"body": "Bracket", "volume": 23946.349540849,
+    "bbox": {"min": [0, 0, 0], "max": [60, 40, 10]}, "tolerance": 1e-5}}
+]

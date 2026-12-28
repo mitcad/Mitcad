@@ -271,7 +271,11 @@ fn tables_are_saved_and_read_back() {
     // A table with a parameter's name, or a wrong cell, is refused.
     let mut file2 = file.clone();
     file2["tables"][0]["name"] = json!("Size");
-    assert!(Document::from_json(&file2.to_string(), MockKernel::default()).is_err());
+    let error = match Document::from_json(&file2.to_string(), MockKernel::default()) {
+        Ok(_) => panic!("a table with a parameter's name was accepted"),
+        Err(error) => error.to_string(),
+    };
+    assert!(error.contains("Size is the name of a table"), "{error}");
     let mut file3 = file;
     file3["tables"][0]["rows"][0][1] = json!("3");
     let error = match Document::from_json(&file3.to_string(), MockKernel::default()) {

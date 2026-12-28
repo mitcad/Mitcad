@@ -25,7 +25,6 @@
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFill.hxx>
-#include <BRepGProp.hxx>
 #include <BRepGProp_Face.hxx>
 #include <BRepOffset_MakeOffset.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
@@ -34,7 +33,6 @@
 #include <BRepTools_WireExplorer.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
-#include <GProp_GProps.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomConvert.hxx>
@@ -454,11 +452,7 @@ int side_of(const TopoDS_Edge& edge, const TopoDS_Face& face) {
   return -1;
 }
 
-double face_area(const TopoDS_Shape& face) {
-  GProp_GProps props;
-  BRepGProp::SurfaceProperties(face, props);
-  return props.Mass();
-}
+double face_area(const TopoDS_Shape& face) { return detail::spanned_area_of(face); }
 
 // Whether the face is bounded by its surface's parameter range only (one
 // wire, the whole range's area): what lies outside the trims of another
@@ -1787,7 +1781,7 @@ void inner_cuts(const TopoDS_Wire& wire, const TopoDS_Face& forward, const TopoD
       const gp_Vec inner(walk.point(paths[k].front()), walk.point(paths[k].back()));
       if (chord.Magnitude() > 1.0e-9 && inner.Dot(chord) <= 0.0) {
         throw std::invalid_argument("extend: the setback is too wide for the picked edges: the strips along "
-                                    "neighbouring edges would overlap past one of them");
+                                    "neighboring edges would overlap past one of them");
       }
     }
     if (all) {
@@ -2299,7 +2293,7 @@ using detail::planar_face_width;
   const std::string said = std::string("offset surface: the distance closes a face") +
                            (width > 0.0 ? " " + wide : std::string()) + ": nothing of it is left in the offset";
   const std::string why =
-      (width > 0.0 ? ": it is " + wide + ", and its neighbours' offsets meet across it" : std::string()) +
+      (width > 0.0 ? ": it is " + wide + ", and its neighbors' offsets meet across it" : std::string()) +
       " (it has no image in the offset)";
   std::vector<ErrorPlace> places;
   if (!face.empty()) {
@@ -2334,7 +2328,7 @@ void require_bounded(const Shape& body, const std::vector<int>& picked,
       places.push_back(face_place(face));
     }
     const std::string said = "offset surface: the offset of a face is left untrimmed, far larger than the "
-                             "face: the offsets of its neighbours do not meet it at this distance";
+                             "face: the offsets of its neighbors do not meet it at this distance";
     throw std::runtime_error(placed_error(
         said, "offset surface: the offset of face " + (face.empty() ? std::string("of the body") : face) +
                   " by " + offset_length_text(std::abs(distance)) +

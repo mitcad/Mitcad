@@ -4349,6 +4349,46 @@ impl SketchEdit<'_> {
         self.free_offset_with(id, true)
     }
 
+    /// Ends the record of offset `id` and leaves its curves held to their
+    /// source by what the sketch stores of it (mitcad#6919): the parallels,
+    /// distances and helper lines, as constraints and dimensions of their
+    /// own. The tangent corners the solve held for the offset become
+    /// `tangent` constraints; what they place already, which the solve left
+    /// out for the offset ([`independent`]), goes. A derived offset's curves
+    /// have no such constraints and stay as plain curves.
+    pub(crate) fn settle_offset(&mut self, id: ConstraintUid) {
+        use super::pattern::BindingKind;
+        let Some(offset) = self.def.offsets.iter().find(|o| o.id == id).cloned() else {
+            return;
+        };
+        let offset = std::slice::from_ref(&offset);
+        let corners = tangent_corners(offset, &self.def.entities, &self.def.constraints);
+        let (_, left_out) = independent(
+            offset,
+            &self.def.entities,
+            &self.def.constraints,
+            &self.def.dimensions,
+            &corners,
+        );
+        // A helper's end stays on its source: what the solve held it with
+        // instead is not stored.
+        let on_curve: BTreeSet<ConstraintUid> = self
+            .def
+            .constraints
+            .iter()
+            .filter(|c| matches!(c.kind, ConstraintKind::Coincident { .. }))
+            .map(|c| c.id)
+            .collect();
+        let mut gone: BTreeSet<ConstraintUid> = left_out.difference(&on_curve).copied().collect();
+        gone.insert(id);
+        self.drop_constraints(&gone);
+        for corner in corners {
+            if let BindingKind::TangentAt { a, b, .. } = corner.kind {
+                self.add_constraint(ConstraintKind::Tangent { a, b, at: None });
+            }
+        }
+    }
+
     /// Offset's Constrain to Source off (mitcad#3860): the offsets `ids`
     /// this edit has just made become plain sketch geometry in the same
     /// step, as [`SketchEdit::free_offset`] makes them but without the

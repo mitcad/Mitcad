@@ -8,12 +8,12 @@
 # and in the Docked one (the tabs' row's right end), each with a fresh
 # profile: the button shown, a click logs the Ko-fi link (the tests' URL
 # log, MITCAD_TEST_LOG_URLS: no browser), its x hides it and saves it,
-# Preferences > Display > Show the Boost development button brings it
+# Preferences > Appearance > Show the Boost development button brings it
 # back; the Discord button right of it (titleDiscord, mitcad#2123): a
 # click logs MitCad's Discord link, it stays while Boost is hidden, Help >
 # MitCad on Discord logs the same link; its own x hides only it and saves
-# it, Preferences > Display > Show the Discord button brings it back
-# (mitcad#2159). The pictures (also both pills in each theme,
+# it, Preferences > Appearance > Show the Discord button brings it back
+# (mitcad#2159). The pictures (both pills in each theme,
 # boost-button-<layout>-dark.png and -light.png) are kept in -Out's
 # pictures folder.
 #
@@ -128,7 +128,7 @@ foreach ($layout in @('floating', 'docked')) {
     Ui-Fail "${layout}: the Discord button not back right of the Boost button after Preferences: '$back'"
   }
   Write-Host "ok   ${layout}: the Discord x hides only it, Preferences brings it back"
-  foreach ($name in @('boost-button', 'boost-button-dark', 'boost-button-light')) {
+  foreach ($name in @('boost-button-dark', 'boost-button-light')) {
     $picture = Join-Path $env:MITCAD_TEST_WORK "$name.png"
     if (-not (Test-Path $picture) -or (Get-Item $picture).Length -eq 0) { Ui-Fail "no picture $name.png ($layout)" }
   }
@@ -142,7 +142,6 @@ foreach ($layout in @('floating', 'docked')) {
   $lightHash = (Get-FileHash (Join-Path $env:MITCAD_TEST_WORK 'boost-button-light.png')).Hash
   if ($darkHash -eq $lightHash) { Ui-Fail "${layout}: boost-button-dark.png is the same picture as boost-button-light.png" }
   Write-Host "ok   ${layout}: the dark and the light picture differ"
-  Copy-Item (Join-Path $env:MITCAD_TEST_WORK 'boost-button.png') (Join-Path $pictures "boost-button-$layout.png")
   Copy-Item (Join-Path $env:MITCAD_TEST_WORK 'boost-button-dark.png') (Join-Path $pictures "boost-button-$layout-dark.png")
   Copy-Item (Join-Path $env:MITCAD_TEST_WORK 'boost-button-light.png') (Join-Path $pictures "boost-button-$layout-light.png")
 }

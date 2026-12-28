@@ -9,30 +9,14 @@
 use crate::Version;
 
 /// Whether a file of a name must open in a strict reader, or is opened to
-/// find a wrong record: a layout left out of a drawing's file
-/// ([`super::refused`]), a proxy of a pair of versions left out or a proxy
-/// entity, a record as the specification's text has it and MitCad does not
-/// (`specified-…`), a region or a field's value of made-up bytes. A layout
-/// that a drawing's file has in its version must open (mitcad#6522).
+/// find a wrong record: R2004's data as a proxy in R2000, which a drawing's
+/// file leaves out ([`super::proxy`]), and a region or a field's value of
+/// made-up bytes. Every layout a drawing's file has must open (mitcad#6522,
+/// mitcad#6601).
 fn holds(name: &str, v: Version) -> &'static str {
-    let layout = if name.starts_with("layout-table") {
-        name != "layout-table-none" && super::refused("ACAD_TABLE", v)
-    } else if matches!(name, "layout-mleader-none" | "layout-mleader-groups") {
-        false
-    } else if matches!(
-        name,
-        "layout-mleader" | "layout-mleader-alone" | "layout-annotation-multileaders"
-    ) {
-        super::refused("MULTILEADER", v)
-    } else {
-        name.starts_with("layout-") || name.starts_with("specified-")
-    };
-    let proxies = name.starts_with("proxy-entities-")
-        || name.starts_with("proxies-")
-            && !(v == Version::R2013 && matches!(name, "proxies-R2007" | "proxies-R2010"));
-    let bodies = name == "kinds-k" && v >= Version::R2013;
-    let variant = name.starts_with("sample2d-R2007-own-");
-    if layout || proxies || bodies || variant {
+    let proxies = name.starts_with("proxies-") && v == Version::R2000;
+    let made_up = name == "layout-field-256" || name == "kinds-k" && v >= Version::R2013;
+    if proxies || made_up {
         "for information"
     } else {
         "must open"
@@ -61,26 +45,21 @@ pub(super) fn keep_as(name: &str, stem: &str, v: Version, bytes: &[u8]) {
 fn the_files_that_must_open_are_told_from_the_others() {
     for (name, v, must) in [
         ("sample2d-R2007-own", Version::R2007, true),
-        ("sample2d-R2007-own-no-crc", Version::R2007, false),
-        // As a drawing's own file has them, or left out of it.
-        ("layout-table-overrides", Version::R2007, true),
-        ("layout-table-overrides-fill", Version::R2004, false),
-        ("layout-table-plain", Version::R2018, false),
-        ("layout-table-none", Version::R2018, true),
-        ("layout-mleader", Version::R2007, true),
-        ("layout-mleader-alone", Version::R2010, false),
-        ("layout-mleader-none", Version::R2010, true),
+        ("layout-table-overrides", Version::R2004, true),
+        ("layout-table-overrides-borders", Version::R2007, true),
+        ("layout-table-plain", Version::R2018, true),
+        ("layout-mleader", Version::R2018, true),
+        ("layout-annotation-multileaders", Version::R2013, true),
         ("layout-mleader-groups", Version::R2000, true),
+        ("layout-field-16", Version::R2007, true),
         ("layout-field-256", Version::R2007, false),
-        ("specified-alignment", Version::R2004, false),
-        ("specified-no-reference", Version::R2010, false),
-        ("proxy-entities-R2010", Version::R2013, false),
         ("proxies-R2007", Version::R2013, true),
-        ("proxies-R2010", Version::R2013, true),
-        ("proxies-R2010", Version::R2018, false),
-        ("proxies-R2004", Version::R2013, false),
+        ("proxies-R2010", Version::R2018, true),
+        ("proxies-R2000", Version::R2004, true),
+        ("proxies-R2004", Version::R2000, false),
         ("kinds-k", Version::R2010, true),
         ("kinds-k", Version::R2013, false),
+        ("sample-bodies", Version::R2018, true),
     ] {
         assert_eq!(holds(name, v) == "must open", must, "{name} {v}");
     }

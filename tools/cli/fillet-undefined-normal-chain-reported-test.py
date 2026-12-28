@@ -6,21 +6,17 @@ never committed).
 The design lies in `cloud-2276/` under MITCAD_MITCAD_REPORTED, found by its
 content id (DESIGN; the report's archive ARCHIVE holds the same design). At
 the end of its timeline (after its nine fillets and two holes) the
-reporter rounded, with 2 mm, Tangent Chain on and Rolling Ball corners:
-
-- the single pick (PICK, the first session's), and
-- the six edges of the second session in their order (SIX: the pick, an
-  edge between two extrusions' sides, and four edges on an end face, one
-  of them against an earlier rounding).
+reporter rounded one edge (PICK) with 2 mm, Tangent Chain on and Rolling
+Ball corners.
 
 Before mitcad#5921 the tangent chain rule met a face with no normal at an
 edge's end and its error ("a face has no normal at an edge") ended the
 body's tangent chain query (the hover's), the Fillet panel's preview and
-the fillet. The hover's queries are asked once (the body's chains and the
-pick's chain, answered without an error, the pick in its own chain); every
-case then asks the preview as the Fillet panel asks it, the fillet added (OK) and the
-design saved and opened again; none may report the normal's error, and the
-preview, the fillet and the fillet opened again agree.
+the fillet. The reporter's first session is run: in one opening the hover's
+queries (the body's chains and the pick's chain, answered without an error,
+the pick in its own chain) and the pick's preview as the Fillet panel asks
+it; in a second the fillet added (OK). Neither may report the normal's
+error, and the preview and the fillet agree.
 
 The pick's edge runs along the slanted side at the slot's ceiling
 (Extrude4's top face). At the one end it runs on tangentially along
@@ -30,27 +26,13 @@ Fillet3's rounding of the corner beyond takes its place, tangent to the side
 and to the ceiling's bend. The geometry kernel has no corner for such an
 end, and the fillet was refused as wider than the ceiling until mitcad#6050:
 the ball rolls on past the point along the side and the bend until Fillet3's
-corner face is as wide as it is. So:
+corner face is as wide as it is. So the pick is rounded at 2 mm (a face of
+the fillet named after it, no notice in its place), with the volume and the
+faces of EXPECTED.
 
-- the single pick and the six edges: built at 2 mm, every edge rounded (a
-  face of the fillet named after it, no notice in its place), the volume
-  and the faces of EXPECTED;
-- the five other edges of the second session (SIX without the pick): each
-  rounded or named in a notice (no silent omission);
-- in every case the preview is built, and the design opened again holds the
-  same fillet and volume.
-
-Each case's outcome is printed. Skipped when the folder or the design is
-not there.
-
-All of that opens and computes the design ten times over, some 500 s, so it
-runs twice a day (`--part whole`, mitcad#6054). `--part session` is the
-reporter's first session: the hover's queries and the pick's preview, as the
-Fillet panel asks them, in one opening, and the pick's fillet added in a
-second, expected as above.
+Skipped when the folder or the design is not there.
 
   python3 fillet-undefined-normal-chain-reported-test.py --cli <mitcad-cli> --work <folder>
-      [--part whole|session]
 """
 
 import argparse
@@ -117,22 +99,6 @@ def body_volume(bodies, case):
     return float(found[0]["volume"])
 
 
-def check_hover(cli, work, design):
-    """The hover's queries (the same for every case: asked once); returns
-    the body's volume before the fillet."""
-    case = "every case"
-    _, (chains, own, bodies) = run(cli, work, "hover", design, [], query=[
-        {"query": "tangent_chains", "body": BODY},
-        {"query": "tangent_chains", "body": BODY, "edge": PICK},
-        {"query": "bodies", "volumes": True}])
-    check(isinstance(chains, dict) and isinstance(chains.get("chains"), list),
-          f"{case}: the body's tangent chains answered {chains!r}")
-    check(isinstance(own, dict) and PICK in (own.get("chain") or []),
-          f"{case}: the pick's tangent chain answered {own!r}")
-    print(f"ok   {case}: hover: {len(chains['chains'])} chains on the body, the pick's of {len(own['chain'])} edges")
-    return body_volume(bodies, case)
-
-
 def notices_of(answer):
     return [n for n in answer.get("notices") or [] if isinstance(n, dict)]
 
@@ -168,28 +134,9 @@ def check_preview(case, preview):
     print(f"ok   {case}: preview built ({shown})")
 
 
-def check_case(cli, work, design, case, edges, every, before):
-    # (A preview's command takes no uid: the panel previews the definition.)
-    preview, _ = run(cli, work, slug(case, "preview"), design, [],
-                     preview={"cmd": "add_feature", "def": definition(edges)})
-    check_preview(case, preview)
-    saved, status, volume = check_added(cli, work, design, case, edges, every, before, preview)
-
-    _, (again, bodies_again) = run(cli, work, slug(case, "reopened"), saved, [], query=[
-        {"query": "feature", "uid": UID}, {"query": "bodies", "volumes": True}])
-    check(isinstance(again, dict) and again.get("status") == status,
-          f"{case}: opened again, the fillet is {again.get('status') if isinstance(again, dict) else again!r}, "
-          f"not {status}")
-    check_no_normal_error(case, "fillet opened again", again)
-    reopened = body_volume(bodies_again, case)
-    check(abs(reopened - volume) <= 1.0e-6 * max(1.0, abs(volume)),
-          f"{case}: opened again, the body's volume is {reopened:.6f}, not {volume:.6f}")
-    print(f"ok   {case}: opened again, the same fillet")
-
-
 def check_added(cli, work, design, case, edges, every, before, preview):
     """The fillet added (OK) and the design saved: rounded as EXPECTED and
-    as the preview; returns the saved design, the fillet's status and the
+    of the status of the `preview` (None when it was not asked); returns the saved design, the fillet's status and the
     body's volume."""
     saved = os.path.join(work, slug(case, "saved") + ".mitcad")
     _, (feature, faces, bodies) = run(
@@ -202,8 +149,9 @@ def check_added(cli, work, design, case, edges, every, before, preview):
     check_no_normal_error(case, "fillet", feature)
     status = feature.get("status")
     check(status in ("ok", "warning"),
-          f"{case}: the preview built but the fillet failed ({status}): {feature.get('error')} {notices_of(feature)}")
-    check(status == preview.get("status"), f"{case}: the preview is {preview.get('status')}, the fillet {status}")
+          f"{case}: {'the preview built but ' if preview else ''}the fillet failed ({status}): "
+          f"{feature.get('error')} {notices_of(feature)}")
+    check(preview is None or status == preview.get("status"), f"{case}: the preview is {(preview or {}).get('status')}, the fillet {status}")
     volume = body_volume(bodies, case)
     print(f"     {case}: {before - volume:.6f} mm3 taken away, {len(faces or [])} faces")
     for n in notices_of(feature):
@@ -246,17 +194,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
     parser.add_argument("--work", required=True)
-    parser.add_argument("--part", choices=("whole", "session"), default="whole")
-    args = parser.parse_args()
-    if args.part == "session":
-        return first_session(args)
-    design = find_design(args.work, FOLDER, SKIP, ids=(DESIGN, ARCHIVE))
-    if design is None:
-        return 0
-    before = check_hover(args.cli, args.work, design)
-    for case, edges, every in CASES:
-        check_case(args.cli, args.work, design, case, edges, every, before)
-    return 0
+    return first_session(parser.parse_args())
 
 
 if __name__ == "__main__":

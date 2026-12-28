@@ -38,18 +38,20 @@ EOF
 
 # shot name: a screenshot of the view below the orientation cube; its pixel
 # statistics in STAT_<key> variables and its lines down the view at least
-# 100 pixels long in LINES (ui-image-stats.py --vertical-lines).
+# 100 pixels long in LINES (ui-image-stats.py --vertical-lines). The view
+# is the room no card covers (ui_free_area, mitcad#5991: the cards' pixels
+# would count as the view's), whose top corner the cube sits in.
 shot() {
-  local area vx vy vw vh dump region json lines
+  local free vx vy vw vh dump region json lines
   ui_sync
-  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-  read -r _ _ vx vy vw vh <<< "$area"
+  free=$(ui_free_area) || ui_fail "the app did not log its view area"
+  read -r vx vy vw vh <<< "$free"
   dump="$WORK/$1.xwd"
   xwd -root -silent > "$dump" || ui_fail "no screenshot"
   if [ -n "$SHOTS" ]; then
     python3 "$(dirname "$0")/xwd2png.py" "$dump" "$SHOTS/outline-$1.png"
   fi
-  region=($((X + vx)) $((Y + vy + 200)) $((vw - 20)) $((vh - 220)))
+  region=($((X + vx + 10)) $((Y + vy + 200)) $((vw - 20)) $((vh - 220)))
   json=$(python3 "$STATS" "$dump" "${region[@]}")
   lines=$(python3 "$STATS" --vertical-lines "$dump" "${region[@]}" 100)
   echo "     $1: $json"

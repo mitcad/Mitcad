@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The heat's steps against exact solutions and published cases (mitcad#6431):
-//! conduction, a body in a cavity, a plate in a wind, fans and vents.
+//! conduction, a warm cavity, fans and vents. The cavity with a body in it and
+//! the plate in a wind are asked for by the long benchmarks
+//! (`heat_benchmarks.rs`).
 
 use mitcad_flow::backend::Heat;
 use mitcad_flow::cpu::Cpu;
@@ -229,17 +231,6 @@ fn a_cavity_warm_on_one_side_passes_the_published_heat() {
     assert!(off(found, 2.243) < 0.01, "{found}");
 }
 
-/// House, Beckermann and Smith, "Effect of a centered conducting body on
-/// natural convection heat transfer in an enclosure", Numer. Heat Transfer A 18
-/// (1990) 213-225: 4.32 at a Rayleigh number of 100,000 with a body five
-/// times as conductive as the air.
-#[test]
-fn a_conducting_body_in_the_cavity_passes_the_published_heat() {
-    let found = cavity(40, 1e5, Some(5.0));
-    println!("Ra 1e5, body 5, 40 cells: Nu {found:.3} for 4.32");
-    assert!(off(found, 4.32) < 0.02, "{found}");
-}
-
 /// The largest difference of the heat a warm plate gives a wind along it from
 /// Pohlhausen's `0.332 Re^1/2 Pr^1/3` (Z. Angew. Math. Mech. 1 (1921) 115-121),
 /// over the part of the plate from `from` to `to` cells.
@@ -283,13 +274,6 @@ pub fn plate(cells: [usize; 2], nu: f64, from: usize, to: usize) -> f64 {
             off(nusselt, expected)
         })
         .fold(0.0, f64::max)
-}
-
-#[test]
-fn a_plate_in_a_wind_gives_the_heat_of_its_correlation() {
-    let off = plate([96, 36], 0.01, 40, 72);
-    println!("Re 320 to 580: {:.1} % off", 100.0 * off);
-    assert!(off < 0.1, "{off}");
 }
 
 /// Two slabs across a channel, both opened: one pushes the air, the other slows

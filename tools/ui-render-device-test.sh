@@ -12,10 +12,14 @@
 #     settings (render/device).
 #   - Its Automatic item names the device the automatic choice renders on;
 #     with no GPU listed, a note under the list says which GPU types this
-#     build renders on and why none was found (mitcad#5527).
+#     build renders on and why none was found (mitcad#5527), or names the
+#     computer's GPU when it is of another maker than those (mitcad#6956)
+#     or an older one the build has no kernels for (mitcad#7165).
+#     A note says that the render device and worker are for the Rendered
+#     view and Render Image.
 #   - A device that is not there (a choice of an earlier machine): the CPU
 #     renders and the view says why; Preferences keeps the choice as "Not
-#     found".
+#     found". In the same start the worker of one's own below.
 #   - A device that fails while it renders (the worker's test hook
 #     MITCAD_RENDER_TEST_DEVICE_FAILURE): the CPU takes over, the view says
 #     so, and the render finishes.
@@ -26,7 +30,7 @@
 #     one, with a line in the log and a message in the status bar, and the
 #     shipped one renders.
 #
-# The app starts five times.
+# The app starts four times.
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-render-device-test.sh
 # check-all sources: tools/cli
@@ -79,8 +83,12 @@ kinds = {"CUDA": "NVIDIA CUDA GPUs", "OPTIX": "NVIDIA OptiX GPUs", "HIP": "AMD H
 reasons = {"driver": ", but their driver was not found",
            "kernels": ", but this installation lacks the programs that render on them"}
 types = json.load(open(sys.argv[1]))["gpu_types"]
+old = [t for t in types if t.get("missing") == "unsupported"]
 if not types:
     print("No GPU for rendering: this MitCad renders on the CPU only.")
+elif old:
+    print("The Rendered view and Render Image use the CPU: this MitCad renders on %s, but has no programs for this "
+          "computer\x27s GPU (%s)." % (kinds[old[0]["type"]], ", ".join(old[0]["gpus"])))
 else:
     clauses = [kinds.get(t["type"], t["type"] + " GPUs") + reasons.get(t.get("missing"), ", and none was found")
                for t in types]
@@ -118,7 +126,21 @@ ui_mark
 ui_step "preferences, Graphics (search)" ui_command "Preferences: Graphics"
 ui_expect_new "Preferences: render devices auto, cpu" "Preferences lists the automatic choice, the CPU and the GPUs"
 ui_expect_new "Preferences render device at " "the device's list is shown"
-ui_expect_new "Preferences: render device automatic item \"$AUTOMATIC\"; note \"$NOTE\"" \
+# On an AMD or Intel GPU a build for NVIDIA's names it instead of a missing
+# driver (mitcad#6956), and one with several GPU types tells that maker's
+# only (mitcad#7165; the texts by GPU: app/tests/render_device_list.cpp);
+# the headless display draws in software otherwise.
+NOTE_LOGGED="note \"$NOTE\""
+if [ -n "$NOTE" ] && grep -E '^OpenGL renderer: ' "$UI_LOG" | tail -1 | grep -qE 'AMD|Radeon|Intel'; then
+  if [[ "$NOTE" == *"renders on NVIDIA CUDA GPUs"* && "$NOTE" != *";"* ]]; then
+    NOTE_LOGGED="note \"The Rendered view and Render Image use the CPU: this MitCad renders on NVIDIA CUDA GPUs only, and this computer's GPU ("
+  else
+    NOTE_LOGGED="note \""
+  fi
+fi
+ui_expect_new "Preferences: render settings note \"Render device and Render worker are for the Rendered view (View › Visual Style › Rendered) and Render Image." \
+  "a note says what the render device and worker are for"
+ui_expect_new "Preferences: render device automatic item \"$AUTOMATIC\"; $NOTE_LOGGED" \
   "the Automatic item names ${GPU:-the CPU}${NOTE:+, and the note says why no GPU is listed}"
 ui_focus_dialog '^Preferences$'
 # The list: Automatic, the CPU, the GPUs.
@@ -137,7 +159,26 @@ grep -A3 '^\[render\]' "$UI_CONFIG/Mitcad/Mitcad.conf" | grep -q '^device=cpu$' 
 echo "ok   the choice is saved (render/device=cpu)"
 ui_stop_app
 
-echo "--- A device that is not there"
+# pick_worker path: the render worker picked in Preferences (render/worker).
+pick_worker() {
+  python3 - "$UI_CONFIG/Mitcad/Mitcad.conf" "$1" << 'EOF'
+import re, sys
+path, worker = sys.argv[1:3]
+text = open(path).read()
+text = re.sub(r"(?m)^worker=.*\n", "", text)
+text = re.sub(r"(?m)^\[render\]\n", "[render]\nworker=%s\n" % worker, text, count=1)
+open(path, "w").write(text)
+EOF
+}
+
+echo "--- A device that is not there, with a render worker of one's own"
+# The shipped worker under another name, as a user's own OptiX worker is
+# (mitcad-render-optix, docs/rendering.md "Building an OptiX worker
+# yourself").
+OWN=$WORK/mitcad-render-optix
+printf '%s\n' '#!/bin/sh' "exec \"$WORKER\" \"\$@\"" > "$OWN"
+chmod +x "$OWN"
+pick_worker "$OWN"
 python3 - "$UI_CONFIG/Mitcad/Mitcad.conf" << 'EOF'
 import re, sys
 path = sys.argv[1]
@@ -149,17 +190,20 @@ ui_start_app --open "$WORK/block.mitcad"
 ui_expect_log "Opened $WORK/block.mitcad" "the block is open again"
 ui_mark
 ui_step "View > Rendered" ui_command "Rendered"
+ui_expect_new "): $OWN" "the picked worker starts" 30
 ui_expect_new 'Render device fallback: There is no render device "CUDA_gone_0000:00:00"; rendering on the CPU' \
   "the worker says it renders on the CPU" 30
 ui_expect_new 'View message: There is no render device "CUDA_gone_0000:00:00"' "the view says so"
 ui_expect_new "Render device: $CPU (asked for CUDA_gone_0000:00:00)" "the CPU renders" 30
-expect_rendered "the CPU renders instead"
+expect_rendered "the CPU renders instead, in the picked worker"
+grep -q "Render worker fallback:" "$UI_LOG" && ui_fail "the picked worker gave way: $(grep "Render worker fallback:" "$UI_LOG")"
 ui_mark
 ui_step "preferences, Graphics (search)" ui_command "Preferences: Graphics"
 ui_expect_new "Preferences: render devices auto, cpu" "Preferences opens"
 grep -F "Preferences: render devices auto, cpu" "$UI_LOG" | tail -1 | grep -qF ", CUDA_gone_0000:00:00" ||
   ui_fail "Preferences does not keep the missing device's choice"
 echo "ok   Preferences keeps the missing device's choice"
+ui_expect_new "Preferences: render worker shown $OWN" "Preferences shows the picked worker"
 ui_focus_dialog '^Preferences$'
 ui_key Escape
 ui_focus_main
@@ -171,6 +215,7 @@ import re, sys
 path = sys.argv[1]
 text = open(path).read()
 text = re.sub(r"(?m)^device=.*$", "device=auto", text)
+text = re.sub(r"(?m)^worker=.*\n", "", text) # the shipped worker again
 open(path, "w").write(text)
 EOF
 export MITCAD_RENDER_TEST_DEVICE_FAILURE="a test's device failure"
@@ -185,49 +230,13 @@ ui_expect_new "View message: Rendering on the CPU: ${GPU:-$CPU} failed" "the vie
 expect_rendered "the CPU renders the same scene"
 ui_stop_app
 
-# pick_worker path: the render worker picked in Preferences (render/worker).
-pick_worker() {
-  python3 - "$UI_CONFIG/Mitcad/Mitcad.conf" "$1" << 'EOF'
-import re, sys
-path, worker = sys.argv[1:3]
-text = open(path).read()
-text = re.sub(r"(?m)^worker=.*\n", "", text)
-text = re.sub(r"(?m)^\[render\]\n", "[render]\nworker=%s\n" % worker, text, count=1)
-open(path, "w").write(text)
-EOF
-}
-
-echo "--- A render worker of one's own"
-# The shipped worker under another name, as a user's own OptiX worker is
-# (mitcad-render-optix, docs/rendering.md "Building an OptiX worker
-# yourself").
-OWN=$WORK/mitcad-render-optix
-printf '%s\n' '#!/bin/sh' "exec \"$WORKER\" \"\$@\"" > "$OWN"
-chmod +x "$OWN"
-pick_worker "$OWN"
-ui_start_app --open "$WORK/block.mitcad"
-ui_expect_log "Opened $WORK/block.mitcad" "the block is open a fourth time"
-ui_mark
-ui_step "View > Rendered" ui_command "Rendered"
-ui_expect_new "): $OWN" "the picked worker starts" 30
-expect_rendered "the picked worker renders"
-grep -q "Render worker fallback:" "$UI_LOG" && ui_fail "the picked worker gave way: $(grep "Render worker fallback:" "$UI_LOG")"
-ui_mark
-ui_step "preferences, Graphics (search)" ui_command "Preferences: Graphics"
-ui_expect_new "Preferences: render worker shown $OWN" "Preferences shows the picked worker"
-ui_expect_new "Preferences: render devices auto, cpu" "Preferences lists the picked worker's devices"
-ui_focus_dialog '^Preferences$'
-ui_key Escape
-ui_focus_main
-ui_stop_app
-
 echo "--- A picked worker of another protocol version"
 printf '%s\n' '#!/bin/sh' "echo '{\"event\":\"hello\",\"protocol\":1,\"version\":\"0.0.1\"}'" \
   'exec cat > /dev/null' > "$WORK/old-render"
 chmod +x "$WORK/old-render"
 pick_worker "$WORK/old-render"
 ui_start_app --open "$WORK/block.mitcad"
-ui_expect_log "Opened $WORK/block.mitcad" "the block is open a fifth time"
+ui_expect_log "Opened $WORK/block.mitcad" "the block is open a fourth time"
 ui_mark
 ui_step "View > Rendered" ui_command "Rendered"
 ui_expect_new "Render worker fallback: The render worker $WORK/old-render cannot be used (mitcad-render does not match" \

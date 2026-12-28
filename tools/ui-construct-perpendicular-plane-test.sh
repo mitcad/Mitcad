@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/ConstructCommands.cpp app/MainWindowContextMenu.cpp app/framework/Command.cpp
+# check-all sources: app/commands/ConstructCommands.cpp app/MainWindowContextMenu.cpp app/framework/Command.cpp app/framework/KindSubmenu.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/TestDriver.cpp core/model/src/features/construction
 # check-all sources: core/model/src/features/coordinate_system.rs tools/cli
 # check-all sources: tools/ui-scripts/construct-perpendicular-plane.mitcad-ui tools/ui-scripts/construct-perpendicular-plane.json
@@ -10,7 +10,8 @@
 # tools/ui-macos-construct-perpendicular-plane-test.sh) on a design that
 # mitcad-cli makes (tools/ui-scripts/construct-perpendicular-plane.json): a
 # cylinder's side and a sketch point selected, the view's context menu
-# offers the plane in Construct; made level through the side's nearest
+# offers the plane in Construct (a body alone has its one Construct
+# command in the menu itself, mitcad#7264); made level through the side's nearest
 # point, turned 90 degrees through the cylinder's axis by its Angle, and a
 # sketch on it lies in it, upright.
 #

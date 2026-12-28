@@ -6,6 +6,10 @@ and the geometric tolerance rules around them. Part of the [.f3d
 import](f3d.md) notes; the [import documents](../README.md#documents) list
 the other topics.
 
+Tests named below that no longer run (taken out on 27.12.2026, their reasons
+in that change's commit): `cli.f3d_reported_cover_rounding`,
+`cli.f3d_cleaned_stored_states`, `cli.f3d_frame_corner_roundings`.
+
 ## Fallback
 
 - A modelling item suppressed in the file (its result number is -1 and
@@ -841,10 +845,8 @@ Tests: `core.import-replay`
 (`the_replay_result_tells_a_replaced_replay_from_a_matching_one`: the
 results, the places, the file's own base features, the message),
 `core.import` (`retry_tests.rs`:
-`a_replay_that_matches_the_stored_bodies_is_reported_as_matching`, an
-extrusion replayed exactly to the file's one body;
 `a_replay_whose_body_the_stored_one_replaces_is_not_reported_as_replayed`,
-the same against a stored design with a second body no item makes, which
+an extrusion replayed exactly against a stored design with a second body no item makes, which
 the last step brings in: every body then matches, the replay is
 `replaced` with stored body 2), `core.import-base` (the verdict and the
 rows) and `outcomes.rs` (an assembly's part).
@@ -975,9 +977,7 @@ id `0e1db50b`, Revolve1, item 50) of an arc and its chord, both projected
 edges of a socket's end face that a later cut notched: the profile as it was
 adds 47926 mm³ at the face's place now, the file's result 45471 mm³ about 3 mm
 back in the socket. Its row in `tools/cli/f3d-designs/` names it `broken in
-the design:`. Tests: `core.import-replay`
-(`a_loop_whose_curves_are_all_there_but_no_longer_meet_is_opened`) and
-`core.import` (`opened_profile_5112_tests.rs`).
+the design:`. Tests: `core.import` (`opened_profile_5112_tests.rs`).
 
 The case it was made for is a full-turn revolution cut of a backup design
 (Revolve2, item 34; content id `920a1cef`): its one profile record names
@@ -989,11 +989,7 @@ came in as the stored bodies before, with a note that said the history
 keeps its result and then that its result is not in the history; it
 comes in the same way, with the note above.
 
-Tests: `core.import-replay` (`stale_profiles.rs`: the note's words for
-one, all and some curves gone, and another failure staying the cause;
-`profiles.rs`,
-`the_curves_a_profile_names_that_its_sketch_no_longer_has_are_counted`)
-and `core.import` (`stale_profile_4649_tests.rs`: an extrusion whose one
+Tests: `core.import` (`stale_profile_4649_tests.rs`: an extrusion whose one
 profile record names a curve the sketch no longer has, against a history
 state no region gives, comes in as the stored body with that note).
 
@@ -1121,9 +1117,8 @@ curve off its face). For Fillet4, a rounding whose walk gets past the
 0.53 mm corner edges of the spline face of revolution.
 
 The narrow test on the stored design
-(`tools/cli/f3d-cleaned-stored-states-test.py`; `cli.f3d_cleaned_stored_states`
-until mitcad#6053, now run by `cli.f3d_frame_corner_roundings` on its import
-of the same design) holds the items as they
+(`cli.f3d_cleaned_stored_states` until mitcad#6053, then run by
+`cli.f3d_frame_corner_roundings` on its import of the same design) holds the items as they
 are, so that a change to either shows:
 
 - the import reaches its end (50 items);

@@ -306,7 +306,7 @@ AgentPreferencesBox::AgentPreferencesBox(QWidget* parent)
   add->setObjectName(QStringLiteral("agentFolderAdd"));
   add->setToolTip(tr("Chooses a folder to add"));
   m_remove = new QPushButton(tr("Remove"));
-  m_remove->setToolTip(tr("Removes the selected folders from the list (the files stay)"));
+  m_remove->setToolTip(tr("Removes the selected folders from the list; the files stay"));
   m_remove->setEnabled(false);
   for (QPushButton* button : {add, m_remove}) {
     button->setAutoDefault(false);

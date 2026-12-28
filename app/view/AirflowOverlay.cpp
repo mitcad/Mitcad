@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What an airflow study draws beside its colored surface and its
 // streamlines (mitcad#6076; app/COMMANDS.md "The Simulate workspace:
-// Airflow"): the vortices as see-through surfaces, by the air's speed on the
+// External Flow"): the vortices as see-through surfaces, by the air's speed on the
 // legend's colors while the lines have them, else in one plain color (the
 // members' blue gray), and the dots that move along the streamlines, in the
 // color of the wind's arrow. Part of the results in the view: they come and go
@@ -164,15 +164,13 @@ void OcctViewer::setAirflowPicture(const simulate::ResultsMesh& mesh) {
   }
   const std::shared_ptr<const simulate::AirflowPicture>& picture = mesh.airflow;
   if (picture && !picture->vortices.empty()) {
-    const QColor low = viewColor(ColorRole::SimulationLow, m_backgroundDark);
-    const QColor mid = viewColor(ColorRole::SimulationMid, m_backgroundDark);
-    const QColor high = viewColor(ColorRole::SimulationHigh, m_backgroundDark);
+    const std::vector<QColor> scale = mesh.scaleColors(m_backgroundDark);
     const QColor plain = viewColor(ColorRole::SimulationMember, m_backgroundDark);
     std::vector<QColor> colors;
     colors.reserve(picture->vortices.values.size());
     for (const float value : picture->vortices.values) {
       colors.push_back(picture->colored
-                           ? simulate::scaleColor(mesh.colorAt(static_cast<double>(value)), low, mid, high)
+                           ? simulate::scaleColor(mesh.colorAt(static_cast<double>(value)), scale)
                            : plain);
     }
     m_airflowVortices = new AirflowVorticesObject(picture, std::move(colors));

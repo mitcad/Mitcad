@@ -26,7 +26,8 @@ checked, so a failure says where the time goes.
 3. With the reported files under MITCAD_MITCAD_REPORTED (GitHub #1285,
    never committed; `github-1285/`, the archives and the files in them
    found by their content ids, the first 8 hex digits of their SHA-256):
-   both drawings inserted as in 1., and in the reported design both
+   both drawings inserted as in 1. (22371 curves and 203 profiles, 777
+   curves and 2 profiles), and in the reported design both
    pockets' depths edited (to nine tenths of their values), a new sketch
    on XZ and a line in it. Skipped when the files are not there.
 4. With the reported drawing of GitHub #1836 under MITCAD_MITCAD_REPORTED
@@ -39,7 +40,9 @@ checked, so a failure says where the time goes.
    Extrude Join (Extrude2), what a user does with the drawing, the whole
    run within a deadline; with --raises-1836-all (by hand), that raise
    and, in a design of its own, the raise by Emboss (Emboss1), and each
-   raise's depth edited. Every stage printed, without limits of their own
+   raise's depth edited; the raised body has the volume of the plate and
+   of the outline set's areas times the depth, so that no profile is lost.
+   Every stage printed, without limits of their own
    (the window's goals are tools/ui-dense-dxf-reported-test.sh's).
    Skipped when the folder is not there; a folder without the drawing
    fails.
@@ -85,7 +88,7 @@ its one raise by Extrude Join, each stage's time and the raise's kernel
 phases printed, skipped without the drawing. The whole run has a deadline
 of RAISE_DEADLINE (95 s, times MITCAD_TEST_TIME_SCALE), a little under the
 ctest's limit, so that a run over it fails here with its stages printed
-and the words "the raise is too slow: optimise the program". That failure
+and the words "the raise is too slow: optimize the program". That failure
 is the signal the test is for: it opens a ticket that makes the program
 faster; the limit is never relaxed and the drawing never simplified to
 make the test pass.
@@ -116,17 +119,17 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_time_scale  # noqa: E402
 
-TIMEOUT = 1200  # s, one mitcad-cli run
+TIMEOUT = test_time_scale.limit(1200)  # s, one mitcad-cli run
 
 # The limits (ms): what a person waits at most for each stage (the ticket's
 # "without long waits"; the window answers in between, the model working
 # in its job).
-LIMIT_INSERT = 3000
-LIMIT_QUERY = 1000
-LIMIT_EDIT = 3000
-LIMIT_SKETCH = 1000
-LIMIT_LINE = 1000
-LIMIT_PROJECT = 3000
+LIMIT_INSERT = test_time_scale.limit(3000)
+LIMIT_QUERY = test_time_scale.limit(1000)
+LIMIT_EDIT = test_time_scale.limit(3000)
+LIMIT_SKETCH = test_time_scale.limit(1000)
+LIMIT_LINE = test_time_scale.limit(1000)
+LIMIT_PROJECT = test_time_scale.limit(3000)
 
 # The generated drawing of 1.
 RINGS_X, RINGS_Y, RINGS = 15, 14, 202
@@ -153,6 +156,9 @@ DRAWING_ARCHIVE = "9be7d92b"
 DESIGN_ARCHIVE = "433afb75"
 DENSE_DRAWING = "b04f337f"
 OTHER_DRAWING = "bedbc00c"
+# Each drawing's curves (a vertex of its closed POLYLINEs each) and profiles
+# (one inside each of them).
+REPORTED_COUNTS = {DENSE_DRAWING: (22371, 203), OTHER_DRAWING: (777, 2)}
 DESIGN = "f54dc519"
 REPORTED_PARAMETERS = ("d3", "d9")  # the depths of Extrude2 and Extrude3
 
@@ -171,7 +177,10 @@ DRAWING_1836_OUTLINE = 271  # those at an even nesting depth: a whole sketch's p
 PLATE_HALF = (56.0, 82.0)  # mm: the drawing's 4 x 6 in and about 5 mm round it
 PLATE_THICKNESS = 6.0
 RAISE = 1.0
-RAISE_EDITED = "1.5 mm"
+RAISE_EDITED = 1.5  # mm
+# Relative, the raised body's volume: 0.012 mm3 of 121541, less than the
+# outline set's smallest profile gives (0.0198 mm2, 1 mm high).
+RAISED_VOLUME = 1e-7
 
 TIMING = re.compile(r"^Timing steps\[(\d+)\] (.*): ([0-9.]+) ms")
 # MITCAD_LOG_TIMING's lines on standard error: a feature's evaluation
@@ -202,7 +211,7 @@ TRIES = 3
 RAISE_DEADLINE = 95
 # The raises of 4.: by Extrude Join, and by Emboss in a design of its own.
 RAISE_KINDS = ("extrude", "emboss")
-RAISE_TOO_SLOW = ("the raise is too slow: optimise the program, see mitcad#5889 "
+RAISE_TOO_SLOW = ("the raise is too slow: optimize the program, see mitcad#5889 "
                   "(never relax this test's limit or simplify its drawing)")
 # The deadline of every mitcad-cli run (time.monotonic()), None for TIMEOUT
 # alone.
@@ -754,9 +763,16 @@ def reported(cli, work):
         return
     for cid, name in ((DENSE_DRAWING, "reported dense drawing"),
                       (OTHER_DRAWING, "reported second drawing")):
-        imported, sketch, _ = insert_drawing(cli, work, name, found[cid], unit="in")
+        imported, sketch, asked = insert_drawing(cli, work, name, found[cid], unit="in")
         print(f"{name}: {imported.get('curves')} curves, {imported.get('region_count')} "
               f"profiles, {len(sketch['regions'])} regions")
+        curves, profiles = REPORTED_COUNTS[cid]
+        check(imported.get("curves") == curves and len(curves_of(sketch)) == curves,
+              f"{name}: {curves} curves, got {imported.get('curves')} and {len(curves_of(sketch))} in the sketch")
+        check(imported.get("region_count") == profiles and len(sketch["regions"]) == profiles
+              and len(items(asked, "profiles")) == profiles,
+              f"{name}: {profiles} profiles, got {imported.get('region_count')}, {len(sketch['regions'])} regions "
+              f"and {len(items(asked, 'profiles'))} in the query")
 
     design = found[DESIGN]
     answers, _, _ = run(cli, work, "reported design parameters", [{"query": "parameters"}],
@@ -898,6 +914,16 @@ def reported_1836(cli, work, dxf, raises=RAISE_KINDS, edits=True, save_raised=Tr
           f"got {len(outline)}")
     check(len(plate["regions"]) == 1, f"{name}: the plate's one region, got {plate['regions']}")
     raised = [{"sketch": "F1", "region": key} for key in outline]
+    areas = {r["key"]: r["area"] for r in sketch["regions"]}
+    check(all(key in areas for key in outline), f"{name}: a profile of the outline set is no region of the sketch")
+    outline_area = math.fsum(areas[key] for key in outline)
+
+    def raised_volume(height):
+        """The step that expects the plate (its box) with the outline set on
+        it, `height` mm high (the drawing lies within the plate)."""
+        plate_volume = 4.0 * PLATE_HALF[0] * PLATE_HALF[1] * PLATE_THICKNESS
+        return {"expect": {"body": "F3.b0", "volume": plate_volume + outline_area * height,
+                           "tolerance": RAISED_VOLUME}}
 
     plated = os.path.join(work, "reported-1836-plate.mitcad")
     answers, _, _ = run(cli, work, f"{name} plate", [
@@ -933,6 +959,7 @@ def reported_1836(cli, work, dxf, raises=RAISE_KINDS, edits=True, save_raised=Tr
             {"expect": {"feature": "F4", "status": "ok"}},
             {"query": "bodies"},
             {"query": "parameters"},
+            raised_volume(RAISE),
         ], timed=[
             (f"{name}: open (run of the {kind})", None, None),
             (f"{name}: the outline set raised by {what}", [0, 1, 2], None),
@@ -945,9 +972,10 @@ def reported_1836(cli, work, dxf, raises=RAISE_KINDS, edits=True, save_raised=Tr
             continue
         depth = depth_parameter(answers[3], "F4", RAISE)
         run(cli, work, f"{name} {kind} edited", [
-            {"cmd": "set_parameter", "name": depth, "expression": RAISE_EDITED},
+            {"cmd": "set_parameter", "name": depth, "expression": f"{RAISE_EDITED:g} mm"},
             {"query": "bodies"},
             {"expect": {"feature": "F4", "status": "ok"}},
+            raised_volume(RAISE_EDITED),
         ], timed=[
             (f"{name}: open (run of the {kind}'s edit)", None, None),
             (f"{name}: {what}'s depth edited", [0, 1], None),

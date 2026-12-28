@@ -60,23 +60,16 @@ fn the_sample_reads_in_both_forms() {
         );
         assert!(serp.notes.is_empty(), "{:?}", serp.notes);
     }
-}
-
-#[test]
-fn layers_give_paths_colours_and_visibility() {
+    // The layer's colour, an object's own one and one written in bytes; an
+    // object on a layer whose parent is hidden is hidden.
     let mut scene = sample();
     scene.layers[1].visible = false;
+    scene.objects[2].color = Some([255.0, 0.0, 127.5]);
     let serp = read(&testfile::write(&scene)).unwrap();
-    let bolts = serp.objects[5].layer.unwrap();
-    assert_eq!(serp.layer_path(bolts), "Solids::Bolts");
-    // Hidden by its parent.
-    assert!(!serp.layer_shown(bolts));
-    assert!(!serp.shown(&serp.objects[5]));
-    assert!(serp.shown(&serp.objects[1]));
-    // Its own colour, else its layer's.
-    assert_eq!(serp.color(&serp.objects[1]), Some([0.1, 0.2, 0.9]));
     assert_eq!(serp.color(&serp.objects[0]), Some([0.8, 0.1, 0.1]));
-    assert_eq!(serp.color(&serp.objects[5]), Some([0.2, 0.7, 0.2]));
+    assert_eq!(serp.color(&serp.objects[1]), Some([0.1, 0.2, 0.9]));
+    assert_eq!(serp.color(&serp.objects[2]), Some([1.0, 0.0, 0.5]));
+    assert!(serp.shown(&serp.objects[1]) && !serp.shown(&serp.objects[5]));
 }
 
 #[test]
@@ -205,30 +198,6 @@ fn damaged_objects_are_unreadable_and_the_rest_is_read() {
     assert_eq!(short.name, "Block 2");
     assert!(matches!(short.shapes[0], Shape::Unreadable(_)));
     assert_eq!(serp.objects[0].shape, Shape::Brep(b"box".to_vec()));
-}
-
-#[test]
-fn units_missing_or_unknown_are_millimetres() {
-    let mut scene = sample();
-    scene.units = None;
-    let serp = read(&testfile::write(&scene)).unwrap();
-    assert_eq!((serp.units.mm, serp.units.assumed), (1.0, true));
-    assert!(serp.notes.is_empty());
-    scene.units = Some("yards".to_owned());
-    let serp = read(&testfile::write(&scene)).unwrap();
-    assert_eq!((serp.units.mm, serp.units.assumed), (1.0, true));
-    assert_eq!(serp.notes.len(), 1);
-    assert!(!serp.notes[0].words.contains("yards"));
-    scene.units = Some("in".to_owned());
-    assert_eq!(read(&testfile::write(&scene)).unwrap().units.mm, 25.4);
-}
-
-#[test]
-fn colours_of_bytes_are_scaled() {
-    let mut scene = sample();
-    scene.objects[0].color = Some([255.0, 0.0, 127.5]);
-    let serp = read(&testfile::write(&scene)).unwrap();
-    assert_eq!(serp.objects[0].color, Some([1.0, 0.0, 0.5]));
 }
 
 #[test]

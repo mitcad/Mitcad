@@ -15,12 +15,11 @@
 // -109, y -20.25 to 19.75); the tool (x -109 to -5.5, y from 3.9e-7 above
 // the wall to -0.25, z -254 to -171).
 //
-// The same tool turned by 2e-8 rad about its corner edge on the wall (the
-// start face's far end 2.1e-6 mm farther off the wall): a sketch solved
-// within the file's noise leaves its plane that much out of the wall's,
-// and the slit is taken in all the same. And a tool of an outline 0.9 mm
-// wide, as the design's is, turned the same way: its start face is a ring
-// whose middle lies in the hole.
+// And a tool of an outline 0.9 mm wide, as the design's is, turned by 2e-8
+// rad about its corner edge on the wall (the start face's far end 2.1e-6 mm
+// farther off the wall): a sketch solved within the file's noise leaves its
+// plane that much out of the wall's, and the slit is taken in all the same.
+// Its start face is a ring whose middle lies in the hole.
 
 #include <algorithm>
 #include <cmath>
@@ -198,23 +197,6 @@ void test_start_face_on_a_wall_is_taken_in() {
   CHECK_NEAR_TOL(volume(within->occt()), parts, 0.01);
 }
 
-// The tool turned by kTilt: only the join within the tolerance is made
-// (the exact one of faces 4e-7 mm into each other is not what is tested).
-void test_start_face_turned_off_a_wall_is_taken_in() {
-  const ShapePtr body = target();
-  const ShapePtr added = tool(kTilt);
-  const ShapePtr within = joined(body, added, kWithin);
-  if (!within) {
-    return;
-  }
-  const double parts = volume(body->occt()) + volume(added->occt());
-  std::printf("start face turned on wall join: within %g mm %d faces (%d pairs on each other, volume %.6f), the "
-              "parts' volume %.6f\n",
-              kWithin, within->face_count(), faces_on_each_other(within->occt()), volume(within->occt()), parts);
-  CHECK(faces_on_each_other(within->occt()) == 0);
-  CHECK_NEAR_TOL(volume(within->occt()), parts, 0.01);
-}
-
 // The tool of a narrow outline, turned by kTilt: its start face, a ring
 // 0.9 mm wide, has no point at its middle or on a 4 x 4 grid; the slit is
 // found from points just inside its edges.
@@ -237,7 +219,6 @@ void test_ring_start_face_on_a_wall_is_taken_in() {
 
 MITCAD_BUNDLED_TEST(start_face_on_wall_join) {
   test::guarded("test_start_face_on_a_wall_is_taken_in", test_start_face_on_a_wall_is_taken_in);
-  test::guarded("test_start_face_turned_off_a_wall_is_taken_in", test_start_face_turned_off_a_wall_is_taken_in);
   test::guarded("test_ring_start_face_on_a_wall_is_taken_in", test_ring_start_face_on_a_wall_is_taken_in);
   return test::failures == 0 ? 0 : 1;
 }

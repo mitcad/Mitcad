@@ -76,7 +76,7 @@ type-in '^Panel Rest Machining input bottom at ' '-3 mm'
 wait-log '^Preview Rest Machining: not built: The setup.s machine has no tool larger than the Tool: add the bigger tool that cleared the area with Machines and Tools' 10
 mark
 qt-choice input_tool '2: 6 mm flat end mill'
-expect-ever '^Panel Rest Machining options from_tool: None chosen [|] 1: 20 mm flat end mill$' 10
+wait-log '^Panel Rest Machining options from_tool: None chosen [|] 1: 20 mm flat end mill$' 10
 expect-choice-text from_tool '^None chosen$'
 wait-log '^Preview Rest Machining: not built: Choose the Bigger Tool: the larger tool that cleared the area before this one[.]$' 10
 key Return

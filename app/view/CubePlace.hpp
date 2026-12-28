@@ -20,7 +20,7 @@
 // resolves the saved place against the free area and the cards over the
 // view (resolveCubePlace), a drag snaps the square to the free area's edges
 // (snapCubeSquare), and the drop turns the square into a place again
-// (cubePlaceOf). Read by the unit test cube_place.
+// (cubePlaceOf).
 
 #include <vector>
 

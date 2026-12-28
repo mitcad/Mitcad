@@ -1119,6 +1119,7 @@ impl DocState {
             || !self.display_states.is_empty()
             || !self.explode_views.is_empty()
             || !self.analyses.is_empty()
+            || !self.accepted_overlaps.is_empty()
             || !self.simulation.studies.is_empty()
             || self
                 .drawings
@@ -1161,6 +1162,15 @@ impl DocState {
             }
         }
         self.take_in_masses(taken, bodies);
+        // Where accepted overlaps are on the bodies, in the component's
+        // coordinates now (mitcad#7242).
+        self.move_overlap_places(|side| match &side.occurrence {
+            Some(path) => taken.split(&path.0).map(|(_, _, place)| *place),
+            None => {
+                let one = bodies.iter().find(|b| b.sources == [side.body])?;
+                taken.places.get(&one.below).copied()
+            }
+        });
         for drawing in &mut self.drawings {
             Shared::change(drawing, |drawing| {
                 drawing.change_sheets(|sheet| taken.hatches(&mut sheet.hatches, bodies))

@@ -4,8 +4,7 @@
 # on Linux: the shared steps tools/ui-scripts/midsurface.mitcad-ui on the
 # shelled box that mitcad-cli makes (tools/ui-scripts/midsurface.json). The
 # body picked in the browser, the mid-surface added with its patches 2
-# thick, the walls made 3 thick and the patches following, the feature
-# reopened.
+# thick, the feature reopened.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-midsurface-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "PanelDefaults.hpp"
 
+#include "LengthUnits.hpp"
+
+#include <cmath>
+
+#include <QRegularExpression>
 #include <QSettings>
 #include <QtGlobal>
 
@@ -22,6 +27,15 @@ void makeDefault(const QString& command, const QString& input, const QString& te
     return;
   }
   QSettings().setValue(madeDefaultKey(command, input), text.trimmed());
+}
+
+QString lengthDefaultText(const QString& text, double millimetres, const QString& unit) {
+  // Digits and arithmetic only: no unit and no parameter.
+  static const QRegularExpression bare(QStringLiteral(R"(^[\d\s.,+\-*/^()]*\d[\d\s.,+\-*/^()]*$)"));
+  if (!std::isfinite(millimetres) || !bare.match(text).hasMatch()) {
+    return text;
+  }
+  return exactLengthText(millimetres, unit);
 }
 
 void clearMadeDefault(const QString& command, const QString& input) {

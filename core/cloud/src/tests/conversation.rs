@@ -152,6 +152,8 @@ fn a_save_keeps_the_conversation_outside_the_cloud_project() {
     drop(world);
     assert!(!conversation::has_conversation(&sent));
     assert!(!sent.contains("two keyways"));
+    // The version uploaded is the folder's file.
+    assert_eq!(sent, std::fs::read_to_string(&full).expect("design"));
 
     let again = super::ok(
         json!({"cmd": "save", "root": root.to_string_lossy(), "paths": ["shaft.mitcad"]}),

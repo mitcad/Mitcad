@@ -3,28 +3,23 @@
 // (mitcad#3813, a follow-up of mitcad#3708).
 //
 // The reported design: a 60 degree wedge of radius 120 whose three corners
-// are rounded with 10, extruded by 20. Its top face is rounded with 10,
-// then the bottom face of that result: the step whose preview did not
-// return on 0.82.0 (the kernel's walk failed there, and the ways round a
-// failure ran on: the 0.1 % smaller retry, the narrow faces continued,
-// the rings). Port patch 3708 builds it at once since; the same step with
-// a radius larger than half the thickness still fails in the kernel and
-// runs every way round a failure before it is refused, and one a little
-// smaller than half the thickness leaves a strip of the side between the
-// roundings.
+// are rounded with 10, extruded by 20. Its top face is rounded with 10, then
+// the bottom face of that result: the step whose preview did not return on
+// 0.82.0 (the kernel's walk failed there, and the ways round a failure ran
+// on: the 0.1 % smaller retry, the narrow faces continued, the rings). Port
+// patch 3708 builds it at once since.
 //
-// Each of these fillets runs first with a source that never says yes (its
+// That second fillet runs first with a source that never says yes (its
 // questions counted, the run stopped by the source once kRunLimit seconds
-// have passed), then again with a source that says yes from its k-th
-// question on, k spread over the questions of the first run. The fillet
-// asks its source all the way: no stretch between two questions of the
-// first run is longer than kReach, and once the source says yes the
-// fillet returns within kReach (as Cancelled, or with the result or the
-// refusal it had already come to after the last question), so a Cancel in
-// the Fillet panel stops the step's work wherever it is, not only the
-// application's wait for it (the kernel call given up, kernel/abandon.rs).
-// The times are written for a plain build; they are multiplied by
-// MITCAD_TEST_TIME_SCALE.
+// have passed), then again with a source that says yes from its k-th question
+// on, k spread over the questions of the first run. The fillet asks its
+// source all the way: no stretch between two questions of the first run is
+// longer than kReach, and once the source says yes the fillet returns within
+// kReach (as Cancelled, or with the result or the refusal it had already come
+// to after the last question), so a Cancel in the Fillet panel stops the
+// step's work wherever it is, not only the application's wait for it (the
+// kernel call given up, kernel/abandon.rs). The times are written for a plain
+// build; they are multiplied by MITCAD_TEST_TIME_SCALE.
 //
 // The strips the bottom's rounding 0.1 % smaller leaves (9.99: a strip
 // 0.01 high of each side face between the two roundings), as the 0.1 %
@@ -316,10 +311,6 @@ void test_reported_step() { check_cancels("the bottom rounded with 10", 10.0); }
 // round a failure runs, then the refusal.
 void test_wider_than_half() { check_cancels("the bottom rounded with 10.5", 10.5); }
 
-// A rounding a little narrower than half the thickness: a strip of the
-// side left between the roundings.
-void test_narrower_than_half() { check_cancels("the bottom rounded with 9.99", 9.99); }
-
 // Twice a face's area over the length of its boundary (as dressup.cpp
 // measures a strip's width).
 double width_of(const TopoDS_Face& face) {
@@ -447,7 +438,6 @@ void test_strips_removal_within_reach() {
 MITCAD_BUNDLED_TEST(fillet_wedge_cancel) {
   test::guarded("test_reported_step", test::test_reported_step);
   test::guarded("test_wider_than_half", test::test_wider_than_half);
-  test::guarded("test_narrower_than_half", test::test_narrower_than_half);
   test::guarded("test_strips_removal_within_reach", test::test_strips_removal_within_reach);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);

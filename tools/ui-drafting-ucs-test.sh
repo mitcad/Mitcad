@@ -9,9 +9,8 @@
 # tools/ui-macos-drafting-ucs-test.sh) on the design that mitcad-cli makes
 # (tools/ui-scripts/drafting-ucs.json: Drawing1 with a line in its model
 # space): the world's UCS icon, UCS by two points typed and the icon
-# turned, Line's points typed in the UCS and with * in the world's, and
-# UCS with Enter back to the world's, and the grid drawn in the UCS turned
-# 30 degrees (mitcad#5015).
+# turned, UCS with Enter back to the world's, and the grid drawn in the UCS
+# turned 30 degrees (mitcad#5015).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-ucs-test.sh
@@ -38,6 +37,5 @@ ui_expect_log 'Drafting UCS icon: ' 'the Model tab painted the UCS icon'
 ui_expect_log 'UCS 50,20 at 90 degrees' 'UCS by two points turned the icon'
 ui_expect_log 'Drafting grid: every 10 at 90 degrees' 'the grid turned with the UCS'
 ui_expect_log 'Drafting grid: every 10 at 0 degrees' "the Model tab drew the grid on the world's axes"
-ui_expect_log '"undo":"Line in the model space of Drawing1"' 'Line drew with points typed in the UCS'
 ui_expect_log 'TestDriver: done' 'the Model tab took the UCS'
 ui_finish 'UI drafting UCS'

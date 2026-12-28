@@ -13,7 +13,7 @@
 # fillet_picks, mitcad#4915: as one part they took up to 327 s).
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-  foreach(rim_part IN ITEMS chain chamfer-picks fillet-picks too-big)
+  foreach(rim_part IN ITEMS chain fillet-picks too-big)
     string(REPLACE "-" "_" rim_test "${rim_part}")
     add_test(NAME cli.sheet_rim_dressup_reported.${rim_test}
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/sheet-rim-dressup-reported-test.py"

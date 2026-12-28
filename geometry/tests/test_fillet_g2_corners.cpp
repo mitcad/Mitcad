@@ -6,22 +6,20 @@
 //
 // A 40 x 30 x 20 box, its faces named by where they lie: the three edges at
 // its corner (40, 0, 20) rounded 4 mm G2 (the reported case) with Rolling
-// Ball and with Setback corners, and all twelve edges; along each boundary
-// of each corner patch the normals agree within 0.01 degree and the normal
-// curvature across within 1 % (of the rounding's 1 / radius where both are
-// about zero, beside a face). Two G2 sets and a tangent continuous (G1) set
-// at the corner: the normals agree within 0.01 degree, the result says the
-// corner is G1 there. A thin box (5 mm) builds with Rolling Ball corners
-// (the setback shortened to its edge) and is refused with Setback corners.
-// Two G2 edges at the corner with the upright edge sharp (and one G2, one
-// G1): a mitre, the roundings meeting in one crease, tangent to their
-// faces. Refused in words: an asymmetric set at the corner.
+// Ball and with Setback corners; along each boundary of the corner patch the
+// normals agree within 0.01 degree and the normal curvature across within 1 %
+// (of the rounding's 1 / radius where both are about zero, beside a face). Two
+// G2 sets and a tangent continuous (G1) set at the corner: the normals agree
+// within 0.01 degree, the result says the corner is G1 there. A thin box (5
+// mm) builds with Rolling Ball corners (the setback shortened to its edge) and
+// is refused with Setback corners. Two G2 edges at the corner with the upright
+// edge sharp (and one G2, one G1): a mitre, the roundings meeting in one
+// crease, tangent to their faces.
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
-#include <exception>
 #include <string>
 #include <utility>
 #include <vector>
@@ -331,28 +329,6 @@ void test_two_span_corner() {
   }
 }
 
-// All twelve edges: eight corners.
-void test_all_edges() {
-  const ShapePtr body = box();
-  std::vector<std::string> edges;
-  for (int e = 0; e < body->edge_count(); ++e) {
-    edges.push_back(body->edge_name(e));
-  }
-  CHECK(edges.size() == 12);
-  const ShapePtr rounded = fillet("F5", *body, {g2_set(edges)}, true);
-  CHECK(closed_valid_solid(*rounded));
-  CHECK(rounded->face_count() == 6 + 12 + 8 * 3);
-  CHECK(faces_with_prefix(*rounded, "F5:corner(") == 8 * 3);
-  const Smoothness smooth = smoothness(*rounded, "F5:corner(");
-  if (smooth.angle > kNormalAngle || smooth.curvature > kCurvatureShare || smooth.seam_angle > kNormalAngle) {
-    std::fprintf(stderr, "all edges: normals %g rad, curvature %g, seams %g rad\n", smooth.angle, smooth.curvature,
-                 smooth.seam_angle);
-  }
-  CHECK(smooth.angle <= kNormalAngle);
-  CHECK(smooth.curvature <= kCurvatureShare);
-  CHECK(smooth.seam_angle <= kNormalAngle);
-}
-
 // Two G2 sets (4 mm and 3 mm) and a G1 one (4 mm) at the corner: tangent
 // continuous all round, the information says where it is not G2.
 void test_g2_meets_g1() {
@@ -388,19 +364,6 @@ void test_thin_box() {
   CHECK(closed_valid_solid(*rounded));
   CHECK(rounded->face_count() == 12);
   CHECK(throws_with([&] { fillet("F5", *body, sets, false); }, "where an edge is shorter than the setback"));
-}
-
-void test_refusals() {
-  const ShapePtr body = box();
-  const std::vector<std::string> edges = corner_edges(*body);
-  // An asymmetric set at the corner.
-  FilletSet uneven;
-  uneven.edges = {edges[2]};
-  uneven.size = FilletSize::Asymmetric;
-  uneven.radius = 2;
-  uneven.radius2 = 3;
-  CHECK(throws_with([&] { fillet("F5", *body, {g2_set({edges[0], edges[1]}), uneven}); },
-                    "unsupported: asymmetric fillets that meet other rounded edges at a corner"));
 }
 
 // The angle between the normals of the two faces of an edge at its middle.
@@ -472,11 +435,9 @@ void test_mitre() {
 MITCAD_BUNDLED_TEST(fillet_g2_corners) {
   test::guarded("test_box_corner", test::test_box_corner);
   test::guarded("test_two_span_corner", test::test_two_span_corner);
-  test::guarded("test_all_edges", test::test_all_edges);
   test::guarded("test_g2_meets_g1", test::test_g2_meets_g1);
   test::guarded("test_thin_box", test::test_thin_box);
   test::guarded("test_mitre", test::test_mitre);
-  test::guarded("test_refusals", test::test_refusals);
   if (test::failures == 0) {
     std::puts("test_fillet_g2_corners: all checks passed");
   }

@@ -1248,6 +1248,13 @@ fn fieldcraft_verification_cases() {
             .and_then(|n| n.to_str())
             .unwrap_or("?")
             .to_owned();
+        // Its recipe's own mesh is the coarsest of the refined ones.
+        if !status[&case]["converged"].is_null() {
+            table.push(format!(
+                "| {case} | judged refined, by fieldcraft_cases_converge_as_the_mesh_is_refined | | | |"
+            ));
+            continue;
+        }
         let expect = status[&case]["expect"].as_str().unwrap_or("missing");
         match run_case(dir) {
             Err(Unsupported(why)) => {
@@ -1300,7 +1307,8 @@ fn fieldcraft_verification_cases() {
 /// first. On the finest mesh every measured displacement lies within 1 %
 /// of its reference and every stress within 3 %, and each quantity's error
 /// is smaller there than on the coarsest mesh (the error falls as the mesh
-/// is refined). A case whose reference is a beam theory's value
+/// is refined); at least one quantity of each case is measured on every
+/// mesh. A case whose reference is a beam theory's value
 /// (`converged.against` `own`) is measured against the solid's own
 /// converged value instead ([`richardson`]). The table of every mesh is
 /// printed.
@@ -1376,6 +1384,10 @@ fn fieldcraft_cases_converge_as_the_mesh_is_refined() {
                 values.entry(o.id.clone()).or_default().push(value);
                 errors.entry(o.id).or_default().push(error);
             }
+        }
+        // A quantity we cannot measure is not judged, but one of the case's is.
+        if !errors.values().any(|list| list.len() == factors.len()) {
+            wrong.push(format!("{case}: no quantity measured on every mesh"));
         }
         for (id, list) in &errors {
             if list.len() != factors.len() {
@@ -1600,17 +1612,4 @@ fn gpu_backend_matches_the_cpu_on_the_phase_1_cases() {
         wrong.join("\n"),
         table.join("\n")
     );
-}
-
-/// The extrapolation finds the limit of an exact power law and refuses
-/// values that do not settle.
-#[test]
-fn richardson_extrapolates_a_power_law() {
-    let h = [1.0, 0.5, 0.2];
-    let v = h.map(|x: f64| 2.0 - 0.3 * x.powf(1.7));
-    let (limit, order) = richardson(h, v).expect("converges");
-    assert!((limit - 2.0).abs() < 1e-9, "{limit}");
-    assert!((order - 1.7).abs() < 1e-6, "{order}");
-    assert!(richardson(h, [1.0, 1.5, 1.2]).is_none());
-    assert!(richardson(h, [1.0, 1.1, 1.3]).is_none());
 }

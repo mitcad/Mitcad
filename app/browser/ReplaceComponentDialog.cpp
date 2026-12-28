@@ -21,6 +21,7 @@
 #include <QtLogging>
 
 #include "../framework/ModelMessages.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -421,7 +422,8 @@ void ReplaceComponentDialog::preview() {
     const QString reason = m_lastError();
     showName(QString());
     m_details->setText(reason);
-    qDebug().noquote() << QStringLiteral("Replace Component preview refused: %1, %2: %3").arg(label, scope, reason);
+    qDebug().noquote() << QStringLiteral("Replace Component preview refused: %1, %2: %3")
+                              .arg(label, scope, logname::text(reason));
     return;
   }
   m_replaced = true;

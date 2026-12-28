@@ -66,3 +66,5 @@ mitcad-preview = { path = "../preview" }
 mitcad-appinfo = { path = "../appinfo" }
 # Test flights of a model aircraft for the 3D view (mitcad#6077).
 mitcad-flight = { path = "../flight" }
+# The process's processor time in mitcad-cli's stage lines (mitcad#7559).
+mitcad-test-time = { path = "../test-time" }

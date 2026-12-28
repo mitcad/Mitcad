@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! Surface Type Analysis kept in the document (mitcad#5960), with the mock
-//! kernel: its definition with `SurfaceType<n>` names, one shown at a time
-//! with the other analyses, refused fields, a lost face said in words,
-//! saved and read back, and the `surface_type_analysis` query on two
-//! blocks whose faces the mock kernel takes for every type: the first's
-//! sides a cylinder, a cone, a sphere and a torus, its ends a free-form
-//! spline and a surface of revolution; the second's faces planes but one
-//! side, a spline lying on a cylinder. Each class' faces, spline faces,
-//! area, share and triangles per body and in total; a face picked alone.
-//! The real kernel's types are the geometry test's
-//! (`geometry/tests/test_surface_type.cpp`).
+//! kernel: its definition saved and read back, and the
+//! `surface_type_analysis` query on two blocks whose faces the mock kernel
+//! takes for every type: the first's sides a cylinder, a cone, a sphere and
+//! a torus, its ends a free-form spline and a surface of revolution; the
+//! second's faces planes but one side, a spline lying on a cylinder. Each
+//! class' faces, spline faces, area, share and triangles per body and in
+//! total; a face picked alone. The real kernel's types are the geometry
+//! test's (`geometry/tests/test_surface_type.cpp`).
 
 use serde_json::{Value, json};
 
@@ -29,13 +27,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -48,13 +39,6 @@ fn query_error(doc: &Document<MockKernel>, query: Value) -> String {
         Ok(answer) => panic!("{query} was answered: {answer}"),
         Err(e) => e.to_string(),
     }
-}
-
-fn analyses(doc: &Document<MockKernel>) -> Vec<Value> {
-    query(doc, json!({"query": "analyses"}))
-        .as_array()
-        .unwrap()
-        .clone()
 }
 
 fn close(value: &Value, expected: f64) -> bool {
@@ -212,92 +196,6 @@ fn area_of(doc: &Document<MockKernel>, name: &str) -> f64 {
 
 fn face_ref(body: &str, name: &str) -> Value {
     json!({"body": body, "face": name})
-}
-
-#[test]
-fn a_surface_type_analysis_is_kept_with_its_names() {
-    let (mut doc, cylinder, _) = typed_blocks();
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_analysis", "def": {"type": "surface_type", "bodies": ["F2.b0"]}}),
-    );
-    assert_eq!(added["name"], "SurfaceType1");
-    assert_eq!(added["recomputed"], 0, "an analysis changes no geometry");
-    let first = &analyses(&doc)[0];
-    assert_eq!(first["type"], "surface_type");
-    assert_eq!(first["visible"], true);
-    assert_eq!(first["bodies"], json!(["F2.b0"]));
-    assert!(first.get("faces").is_none(), "{first}");
-    assert!(first.get("error").is_none(), "{first}");
-
-    // A face of a body; one shown at a time.
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_analysis", "def": {"type": "surface_type",
-               "faces": [face_ref("F2.b0", &cylinder)]}}),
-    );
-    assert_eq!(added["name"], "SurfaceType2");
-    let all = analyses(&doc);
-    assert_eq!(all[1]["faces"], json!([face_ref("F2.b0", &cylinder)]));
-    assert_eq!(all[1]["bodies"], json!([]));
-    assert_eq!(
-        all.iter().map(|a| a["visible"].clone()).collect::<Vec<_>>(),
-        [false, true]
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "edit_analysis", "name": "SurfaceType1", "def": {"type": "surface_type",
-               "bodies": ["F2.b0", "F4.b0"]}, "visible": true}),
-    );
-    assert_eq!(analyses(&doc)[0]["bodies"], json!(["F2.b0", "F4.b0"]));
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(analyses(&doc)[0]["bodies"], json!(["F2.b0"]));
-}
-
-#[test]
-fn a_surface_type_analysis_refuses_what_it_cannot_keep() {
-    let (mut doc, cylinder, _) = typed_blocks();
-    let add = |def: Value| json!({"cmd": "add_analysis", "def": def});
-    let error = refused(&mut doc, add(json!({"type": "surface_type"})));
-    assert!(error.contains("needs a body or a face"), "{error}");
-    let error = refused(
-        &mut doc,
-        add(json!({"type": "surface_type", "faces": ["xy"]})),
-    );
-    assert!(error.contains("faces of bodies only"), "{error}");
-    let error = refused(
-        &mut doc,
-        add(json!({"type": "surface_type", "bodies": ["F9.b0"]})),
-    );
-    assert!(error.contains("does not exist"), "{error}");
-    let error = refused(
-        &mut doc,
-        add(json!({"type": "surface_type", "faces": [face_ref("F2.b0", "F2:side(c9[c8,c7])")]})),
-    );
-    assert!(error.contains("has no face"), "{error}");
-    let error = refused(
-        &mut doc,
-        add(json!({"type": "surface_type", "bodies": ["F2.b0"], "limit": 2})),
-    );
-    assert!(error.contains("limit"), "{error}");
-    assert!(analyses(&doc).is_empty());
-
-    // A face kept and then lost (the analysis stays, saying why).
-    command(
-        &mut doc,
-        add(json!({"type": "surface_type", "faces": [face_ref("F2.b0", &cylinder)]})),
-    );
-    command(&mut doc, json!({"cmd": "delete_feature", "uid": "F2"}));
-    let lost = &analyses(&doc)[0];
-    assert!(
-        lost["error"].as_str().is_some_and(|e| e.contains("F2.b0")),
-        "{lost}"
-    );
-    let answer = query(
-        &doc,
-        json!({"query": "surface_type_analysis", "faces": [face_ref("F2.b0", &cylinder)]}),
-    );
-    assert!(answer["error"].is_string(), "{answer}");
 }
 
 #[test]

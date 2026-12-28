@@ -428,6 +428,23 @@ pub trait LinkResolver: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// The piping components of the libraries on this computer, each library
+    /// at its newest version with its components' ends in every size, read
+    /// without fetching anything (mitcad#7161). Shared, as they are many and
+    /// asked for with every change of the Piping panel. Resolvers that
+    /// cannot list theirs have none.
+    fn piping_parts(&self) -> Result<Vec<Arc<Vec<crate::piping_parts::PipingPart>>>, String> {
+        Ok(Vec::new())
+    }
+
+    /// The manifest's `piping` block of the component of `request`
+    /// (mitcad#7161), which a design keeps with the part; None for one that
+    /// is no piping component.
+    fn library_piping(&self, request: &LibraryRequest) -> Option<serde_json::Value> {
+        let _ = request;
+        None
+    }
+
     /// The sizes that designations name in the component libraries on this
     /// computer, each library at its newest version and read without
     /// fetching anything, and the libraries' suppliers (mitcad#6168: what
@@ -475,7 +492,24 @@ pub struct InstalledLibrary {
     /// `pro` or `enterprise`; empty when it is not known. The version is on
     /// this computer, so it is used whatever this says.
     pub access: String,
+    /// What the version needs when it is for a newer MitCad and no older
+    /// version works here: its components are listed, but not inserted
+    /// (mitcad#7272).
+    pub needs_mitcad: Option<LibraryNeedsMitcad>,
+    /// What a newer version than this one needs, which waits for a newer
+    /// MitCad.
+    pub newer_needs_mitcad: Option<LibraryNeedsMitcad>,
     pub components: Vec<InstalledComponent>,
+}
+
+/// The MitCad that a library's version needs, newer than the running one
+/// (mitcad#7272).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LibraryNeedsMitcad {
+    /// The library's name for people.
+    pub library: String,
+    /// The oldest MitCad that can use the version (`0.97.0`).
+    pub mitcad: String,
 }
 
 /// A component of an [`InstalledLibrary`]: its id and name, its first
@@ -494,6 +528,9 @@ pub struct InstalledComponent {
     /// Whether its design has a thread (mitcad#6716); None when that was
     /// not read.
     pub threads: Option<bool>,
+    /// What it is as a bolt, a nut or a washer, by its standard
+    /// (mitcad#7429); None for any other component.
+    pub fastener: Option<crate::fasteners::Fastener>,
 }
 
 static RESOLVER: RwLock<Option<Arc<dyn LinkResolver>>> = RwLock::new(None);

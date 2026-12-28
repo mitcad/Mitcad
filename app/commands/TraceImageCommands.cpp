@@ -686,7 +686,7 @@ void addTraceImage(CommandRegistry& registry, SketchController& c) {
           .withVisible([](const CommandState& s) {
             return findsOutlines(s) && s.choice(key(kDetect)) != QStringLiteral("edges");
           })
-          .withTooltip(QObject::tr("The brightness from 0 (black) to 1 (white) where the ink ends")),
+          .withTooltip(QObject::tr("The brightness where the ink ends, from 0 for black to 1 for white")),
       valueInput(key(kTolerance), QObject::tr("Straightness"), ValueKind::Length, QString())
           .withAuto([](const CommandState&, const CommandContext&) { return QObject::tr("1.5 image pixels"); })
           .withTooltip(QObject::tr("How far the curves may run from the image: larger gives straighter curves")),

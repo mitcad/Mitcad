@@ -1852,7 +1852,7 @@ pub fn check_program_as(
             };
             match (mo, kind) {
                 (2 | 3, LiveMode::Polar) if num('I')?.is_none() || num('J')?.is_none() => {
-                    return Err(fail(n, "an arc without its centre (I and J)".to_owned()));
+                    return Err(fail(n, "an arc without its center (I and J)".to_owned()));
                 }
                 (2 | 3, LiveMode::Cylindrical) if num('R')?.is_none() => {
                     return Err(fail(n, "an arc without its radius (R)".to_owned()));
@@ -1912,7 +1912,7 @@ pub fn check_program_as(
             },
             2 | 3 => {
                 let (Some(i_), Some(k_)) = (num('I')?, num('K')?) else {
-                    return Err(fail(n, "an arc without its centre (I and K)".to_owned()));
+                    return Err(fail(n, "an arc without its center (I and K)".to_owned()));
                 };
                 let (Some(fx), Some(fz)) = (at[0], at[1]) else {
                     return Err(fail(

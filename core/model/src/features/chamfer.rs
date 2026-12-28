@@ -894,8 +894,8 @@ impl ChamferDef {
 /// its full stop ([`super::fillet::DRESSUP_FINDINGS`] puts them together).
 /// A test checks that the geometry still says each of them.
 pub const GEOMETRY_NOTES: [&str; 17] = [
-    "the miter corner type shapes nothing here: no three bevelled edges meet at a vertex",
-    "the blend corner type shapes nothing here: no three bevelled edges meet at a vertex",
+    "the miter corner type shapes nothing here: no three beveled edges meet at a vertex",
+    "the blend corner type shapes nothing here: no three beveled edges meet at a vertex",
     "the chamfer is built 0.1 % smaller than asked and leaves a sliver of a face it should take away: at its exact size the geometry kernel cannot build it",
     "the chamfer leaves a small piece of a face it takes away, which could not be removed: check the result",
     "the chamfer leaves {plural_count} small pieces of a face it takes away, which could not be removed: check the result",
@@ -942,12 +942,12 @@ mod tests {
                 &[
                     "the ",
                     "miter",
-                    " corner type shapes nothing here: no three bevelled edges meet at a vertex",
+                    " corner type shapes nothing here: no three beveled edges meet at a vertex",
                 ],
                 &[
                     "the ",
                     "blend",
-                    " corner type shapes nothing here: no three bevelled edges meet at a vertex",
+                    " corner type shapes nothing here: no three beveled edges meet at a vertex",
                 ],
                 &[
                     "the ",

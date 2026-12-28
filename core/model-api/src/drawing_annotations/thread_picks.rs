@@ -51,8 +51,7 @@ use mitcad_vec3::vec2::{
 use super::super::drawing::{ThreadOf, drawing_threads};
 use super::super::drawings::Shown;
 use super::{
-    CUT_TOLERANCE, Candidate, Chosen, DrawingAnnotationsOps, Found, VISIBLE_NEAR, ViewAt,
-    bounded_stretch, side,
+    Candidate, Chosen, DrawingAnnotationsOps, Found, OnLeg, VISIBLE_NEAR, ViewAt, same_place,
 };
 
 /// How far (view mm) a picked circle's centre may lie from a thread's axis
@@ -141,40 +140,27 @@ pub(super) fn thread_on<K: Kernel>(
     })
 }
 
-/// How a view sees a thread `t` of the body `s` it shows: from the side
+/// How a view sees a thread `t` of a body it shows: from the side
 /// (square to its axis) its major diameter as a round face's axis over
 /// the thread's length (what a section's plane leaves of it), with its
 /// crest and root lines either side of the axis; end on, its major circle
 /// at its end nearer the eye, with its crest circle and its root's
 /// three-quarter circle, as the view draws them. None at a slant, where
-/// no diameter is measured.
-pub(super) fn seen_thread(view: &ViewAt<'_>, s: &Shown, t: &ThreadOf) -> Option<ThreadSeen> {
+/// no diameter is measured. `placing`: where the view draws the body (on an
+/// angled section, one of its legs, mitcad#6999).
+pub(super) fn seen_thread(
+    view: &ViewAt<'_>,
+    placing: &OnLeg<'_>,
+    t: &ThreadOf,
+) -> Option<ThreadSeen> {
     let spec = &view.placed.spec;
-    let start = s.transform.apply_point(t.start);
-    let end = s.transform.apply_point(t.end);
+    let start = placing.transform.apply_point(t.start);
+    let end = placing.transform.apply_point(t.end);
     let length = mitcad_vec3::norm(mitcad_vec3::sub(end, start));
     let axis = mitcad_vec3::unit(mitcad_vec3::sub(end, start))?;
     let point3 = |x: f64| -> Vec3 { mitcad_vec3::add_scaled(start, axis, x) };
-    let (mut lo, mut hi) = (0.0, length);
-    // What a section's plane leaves of it, as of a round face.
-    if let Some(cut) = view.cut()
-        && cut.bound.is_some()
-    {
-        (lo, hi) = bounded_stretch(&cut, lo, hi, point3)?;
-    } else if let Some(cut) = view.cut() {
-        let (s0, s1) = (side(&cut, point3(lo)), side(&cut, point3(hi)));
-        if s0 > CUT_TOLERANCE && s1 > CUT_TOLERANCE {
-            return None;
-        }
-        if (s0 - s1).abs() > 1e-12 {
-            let x = lo + (hi - lo) * (s0 / (s0 - s1));
-            if s0 > CUT_TOLERANCE {
-                lo = x;
-            } else if s1 > CUT_TOLERANCE {
-                hi = x;
-            }
-        }
-    }
+    // What a section leaves of it, as of a round face.
+    let (lo, hi) = placing.stretch(view, 0.0, length, point3)?;
     // Where the view draws its crests and roots: a tapering thread's from
     // its diameters where it starts (mitcad#4653).
     let (major0, minor0) = t.drawn_diameters();
@@ -355,13 +341,14 @@ fn shown_of<'v>(view: &'v ViewAt<'_>, pick: &ViewPick) -> Option<&'v Shown> {
 }
 
 /// A thread's pick: its threaded face on the body `s` shows, whole.
-fn thread_pick(s: &Shown, face: FaceName) -> ViewPick {
-    drawn_pick(s, face, Drawn::Thread)
+fn thread_pick(s: &Shown, face: FaceName, leg: Option<u32>) -> ViewPick {
+    drawn_pick(s, face, Drawn::Thread, leg)
 }
 
 /// A pick of a thread's lines (`drawn`: the thread or the line across one
-/// of its ends) on its threaded face on the body `s` shows, whole.
-fn drawn_pick(s: &Shown, face: FaceName, drawn: Drawn) -> ViewPick {
+/// of its ends) on its threaded face on the body `s` shows, whole, as the
+/// leg `leg` of an angled section draws it.
+fn drawn_pick(s: &Shown, face: FaceName, drawn: Drawn, leg: Option<u32>) -> ViewPick {
     ViewPick {
         body: s.body,
         occurrence: (!s.path.is_empty()).then(|| OccurrencePath(s.path.clone())),
@@ -377,7 +364,17 @@ fn drawn_pick(s: &Shown, face: FaceName, drawn: Drawn) -> ViewPick {
         bend: None,
         crossing: None,
         along: None,
+        leg,
     }
+}
+
+/// Refuses a thread's lines on a body the section leaves whole and takes all
+/// away (mitcad#7007): the view draws nothing of it.
+fn in_view<K: Kernel>(doc: &Document<K>, view: &ViewAt<'_>, s: &Shown) -> Result<(), String> {
+    if view.takes_whole(doc, s) {
+        return Err("the body lies in front of the section's plane".to_owned());
+    }
+    Ok(())
 }
 
 /// A pick of a thread's lines found again (mitcad#4573): the thread on
@@ -396,7 +393,10 @@ pub(super) fn resolve<K: Kernel>(
         .ok_or_else(|| "a thread's lines are picked by its threaded face alone".to_owned())?;
     let t = thread_on(doc, s, face)
         .ok_or_else(|| "the thread whose lines the dimension was picked on is gone".to_owned())?;
-    seen_thread(view, s, &t)
+    in_view(doc, view, s)?;
+    view.placings_for(s, pick)
+        .iter()
+        .find_map(|placing| seen_thread(view, placing, &t))
         .map(|seen| seen.found)
         .ok_or_else(|| {
             "the view sees the thread at a slant: its diameter is measured from the side or end on"
@@ -422,11 +422,20 @@ pub(super) fn resolve_end<K: Kernel>(
     let t = thread_on(doc, s, face).ok_or_else(|| {
         "the thread whose end line the dimension was picked on is gone".to_owned()
     })?;
-    let seen = seen_thread(view, s, &t).ok_or_else(|| {
-        "the view does not see the thread from the side, where its end line is drawn".to_owned()
-    })?;
-    seen.ends
-        .into_iter()
+    in_view(doc, view, s)?;
+    let seen: Vec<ThreadSeen> = view
+        .placings_for(s, pick)
+        .iter()
+        .filter_map(|placing| seen_thread(view, placing, &t))
+        .collect();
+    if seen.is_empty() {
+        return Err(
+            "the view does not see the thread from the side, where its end line is drawn"
+                .to_owned(),
+        );
+    }
+    seen.into_iter()
+        .flat_map(|seen| seen.ends)
         .find(|(at, _)| *at == end)
         .map(|(_, found)| found)
         .ok_or_else(|| {
@@ -473,28 +482,38 @@ fn candidates<K: Kernel>(doc: &Document<K>, view: &ViewAt<'_>) -> Vec<(Candidate
             let Ok(face) = t.face.parse::<FaceName>() else {
                 continue;
             };
-            let Some(seen) = seen_thread(view, s, t) else {
-                continue;
-            };
-            for (end, found) in seen.ends {
-                let line = found.seen;
+            // One on a bend of an angled section is drawn by both its legs
+            // in one place (mitcad#6999).
+            let mut before: Vec<Seen> = Vec::new();
+            for placing in view.drawn_placings(doc, s) {
+                let Some(seen) = seen_thread(view, &placing, t) else {
+                    continue;
+                };
+                if before.iter().any(|b| same_place(b, &seen.found.seen)) {
+                    continue;
+                }
+                before.push(seen.found.seen);
+                let leg = placing.pick_leg();
+                for (end, found) in seen.ends {
+                    let line = found.seen;
+                    out.push((
+                        Candidate {
+                            pick: drawn_pick(s, face.clone(), Drawn::ThreadEnd { end }, leg),
+                            found,
+                            line: None,
+                        },
+                        vec![line],
+                    ));
+                }
                 out.push((
                     Candidate {
-                        pick: drawn_pick(s, face.clone(), Drawn::ThreadEnd { end }),
-                        found,
+                        pick: thread_pick(s, face.clone(), leg),
+                        found: seen.found,
                         line: None,
                     },
-                    vec![line],
+                    seen.lines,
                 ));
             }
-            out.push((
-                Candidate {
-                    pick: thread_pick(s, face),
-                    found: seen.found,
-                    line: None,
-                },
-                seen.lines,
-            ));
         }
     }
     out
@@ -627,7 +646,9 @@ pub(super) fn threaded<K: Kernel>(doc: &Document<K>, view: &ViewAt<'_>, chosen: 
         let Some(t) = thread_on(doc, s, face) else {
             continue;
         };
-        let Some(seen) = seen_thread(view, s, &t) else {
+        let Some((seen, leg)) = view.placings_for(s, pick).iter().find_map(|placing| {
+            seen_thread(view, placing, &t).map(|seen| (seen, placing.pick_leg()))
+        }) else {
             continue;
         };
         // A circle of the face's edges stands for the thread on its axis.
@@ -645,7 +666,7 @@ pub(super) fn threaded<K: Kernel>(doc: &Document<K>, view: &ViewAt<'_>, chosen: 
         };
         return Chosen {
             kind: AnnotationType::Diameter,
-            picks: vec![thread_pick(s, name)],
+            picks: vec![thread_pick(s, name, leg)],
             found: vec![seen.found],
             along: None,
         };

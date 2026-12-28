@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: MIT
+# A picture of Preferences' window on every page (mitcad#5812), in
+# MITCAD_TEST_LOOK_DIR. The pages of MitCad Cloud and Links, shown only
+# where MitCad Cloud is available, are left out; the Connect group's others
+# are opened by their commands. Run by tools/ui-preferences-pages-look.sh.
+expect-ever 'View area'
+wait-idle
+command tools.preferences.display
+focus-dialog '^Preferences$'
+click-row preferencesPages 1
+look-picture preferences-01-appearance dialog
+click-row preferencesPages 2
+look-picture preferences-02-3d-view dialog
+click-row preferencesPages 3
+look-picture preferences-03-browser-and-timeline dialog
+click-row preferencesPages 4
+look-picture preferences-04-graphics dialog
+click-row preferencesPages 6
+look-picture preferences-06-general dialog
+click-row preferencesPages 7
+look-picture preferences-07-design dialog
+click-row preferencesPages 8
+look-picture preferences-08-sketch dialog
+click-row preferencesPages 9
+look-picture preferences-09-assembly dialog
+click-row preferencesPages 10
+look-picture preferences-10-drawings dialog
+click-row preferencesPages 11
+look-picture preferences-11-3d-print dialog
+click-row preferencesPages 12
+look-picture preferences-12-extrude dialog
+click-row preferencesPages 13
+look-picture preferences-13-selection-card dialog
+click-row preferencesPages 15
+look-picture preferences-15-files-and-saving dialog
+click-row preferencesPages 16
+look-picture preferences-16-git dialog
+click-row preferencesPages 17
+look-picture preferences-17-cache dialog
+click-row preferencesPages 18
+look-picture preferences-18-textures dialog
+click-row preferencesPages 19
+look-picture preferences-19-fonts dialog
+click-row preferencesPages 20
+look-picture preferences-20-suppliers dialog
+click-row preferencesPages 22
+look-picture preferences-22-navigation dialog
+focus-widget preferencesSearch
+key Escape
+expect-dialog-gone '^Preferences$'
+focus-main
+wait-idle
+command tools.preferences.agents
+focus-dialog '^Preferences$'
+look-picture preferences-30-ai-assistants dialog
+focus-widget preferencesSearch
+key Escape
+expect-dialog-gone '^Preferences$'
+focus-main
+wait-idle
+command tools.preferences.updates
+focus-dialog '^Preferences$'
+look-picture preferences-31-updates dialog
+focus-widget preferencesSearch
+key Escape
+expect-dialog-gone '^Preferences$'
+focus-main
+wait-idle
+command tools.preferences.diagnostics
+focus-dialog '^Preferences$'
+look-picture preferences-32-diagnostics dialog
+focus-widget preferencesSearch
+key Escape
+expect-dialog-gone '^Preferences$'
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

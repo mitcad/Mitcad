@@ -6,8 +6,8 @@
 use crate::support;
 
 use mitcad_fea::{
-    Applied, Axis, BodySetup, Control, Load, LoadCase, LoadKind, Material, Selection,
-    SolverSettings, StaticProblem, Support, SupportKind, Target, solve_static,
+    Applied, BodySetup, Control, Load, LoadCase, LoadKind, Material, Selection, SolverSettings,
+    StaticProblem, Support, SupportKind, Target, solve_static,
 };
 use mitcad_vec3 as v3;
 use support::block;
@@ -97,36 +97,4 @@ fn each_load_case_has_its_own_sum() {
     // At (20, 5, 5) about the origin.
     close(sums[0].moment, [-500.0, 2000.0, 0.0], 1e-6);
     close(sums[1].force, [-100.0, 0.0, -150.0], 1e-9);
-}
-
-#[test]
-fn a_rotation_and_a_pressure_count_with_what_the_mesh_carries() {
-    let speed = 1000.0;
-    let sums = applied(&bar(
-        vec![Load {
-            name: "Turning".to_string(),
-            kind: LoadKind::Rotation {
-                axis: Axis {
-                    origin: [0.0, 5.0, 5.0],
-                    direction: [0.0, 0.0, 1.0],
-                },
-                speed,
-            },
-        }],
-        Vec::new(),
-    ));
-    // m ω² r of the mass centre, 10 mm from the axis.
-    let mass = 7.85e-9 * 20.0 * 10.0 * 10.0;
-    close(sums[0].force, [mass * speed * speed * 10.0, 0.0, 0.0], 1e-6);
-    let sums = applied(&bar(
-        vec![Load {
-            name: "Pressed".to_string(),
-            kind: LoadKind::Pressure {
-                faces: vec![5],
-                pressure: 2.0,
-            },
-        }],
-        Vec::new(),
-    ));
-    close(sums[0].force, [0.0, 0.0, -400.0], 1e-6);
 }

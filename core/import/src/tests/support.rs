@@ -546,18 +546,6 @@ pub(super) fn slow_profile_import(
     slow: SlowExtrusions,
     item_seconds: f64,
 ) -> (DesignReport, Value, usize, f64) {
-    slow_profile_import_failing(known, right, slow, item_seconds, false)
-}
-
-/// [`slow_profile_import`], the slow extrusions failing once their time has
-/// run where `fails` ([`MockKernel::slow_fails`], mitcad#4880).
-pub(super) fn slow_profile_import_failing(
-    known: bool,
-    right: (&str, f64, bool),
-    slow: SlowExtrusions,
-    item_seconds: f64,
-    fails: bool,
-) -> (DesignReport, Value, usize, f64) {
     let items = vec![
         two_rectangles(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
@@ -591,7 +579,6 @@ pub(super) fn slow_profile_import_failing(
     };
     let mut doc = Document::new(MockKernel {
         slow: Some(slow),
-        slow_fails: fails,
         ..kernel()
     });
     let started = std::time::Instant::now();

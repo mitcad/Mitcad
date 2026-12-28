@@ -31,7 +31,6 @@ mark
 document-tab-click 0
 expect-document-window-active A
 wait-idle
-sleep 300
 mark
 click-logged '^Ribbon tab START at '
 wait-log '^Start page shown$'
@@ -53,10 +52,8 @@ wait-log '^Start page left by the design.s tab$' 10
 wait-log '^Start page hidden$' 10
 expect-document-window-active A
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/document-tab-home-back.png'
 
 # 4. Home again; the selected design's tab still leaves the page.
-sleep 300
 mark
 click-logged '^Ribbon tab START at '
 wait-log '^Start page shown$'

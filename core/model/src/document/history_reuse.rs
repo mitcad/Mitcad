@@ -200,8 +200,10 @@ pub(super) fn positions_follow_edit<S>(
         .any(|id| !position_reads_hold(from, to, result, id))
 }
 
-/// Whether two assemblies differ only in which occurrences are shown,
-/// which no evaluation reads (mitcad#5094: a visibility binding).
+/// Whether two assemblies differ only in how occurrences are shown (which
+/// are, see-through or not) and the folders the browser lists them in,
+/// which no evaluation reads (mitcad#5094: a visibility binding;
+/// mitcad#7018).
 fn alike_but_shown(from: &crate::assembly::Assembly, to: &crate::assembly::Assembly) -> bool {
     if from.occurrences.len() != to.occurrences.len() {
         return false;
@@ -209,6 +211,8 @@ fn alike_but_shown(from: &crate::assembly::Assembly, to: &crate::assembly::Assem
     let mut shown = to.clone();
     for (occurrence, before) in shown.occurrences.iter_mut().zip(&from.occurrences) {
         occurrence.visible = before.visible;
+        occurrence.transparent = before.transparent;
+        occurrence.folder.clone_from(&before.folder);
     }
     shown.same_but_counters(from)
 }
@@ -297,7 +301,11 @@ fn reads_changed_assembly<S>(from: &DocState, to: &DocState, result: &Recomputed
             // A saved explicit cut scope's places (mitcad#4588) are read
             // as the assembly is.
             Read::Assembly(_) | Read::CutScope(..) => true,
-            Read::Placement(uid, _) => gone.contains(uid),
+            // (Without the names, mitcad#7018.)
+            Read::Structure(_) => {
+                !crate::features::extrude_scope::same_structure(&from.assembly, &to.assembly)
+            }
+            Read::Placement(uid, _) | Read::Available(uid, _) => gone.contains(uid),
             Read::Flexed((within, uid), _) => {
                 gone.contains(uid) || within.iter().any(|o| gone.contains(o))
             }
@@ -324,8 +332,10 @@ fn without_components(state: &mut DocState, components: &BTreeSet<ComponentUid>)
 }
 
 /// Clears what evaluation does not read and a rename, an activation, a
-/// color or a new component changes: names, the active component, the
-/// components' colors and the counters new uids come from.
+/// color, a new component, Transparent or a folder changes: names, the
+/// active component, the components' colors, the counters new uids come
+/// from, and which occurrences are see-through and in which folder
+/// (mitcad#7018).
 fn neutralize(state: &mut DocState) {
     state.body_names.clear();
     // The formulas names follow (mitcad#3861).
@@ -341,6 +351,10 @@ fn neutralize(state: &mut DocState) {
     for component in &mut assembly.components {
         component.name.clear();
         component.color = None;
+    }
+    for occurrence in &mut assembly.occurrences {
+        occurrence.transparent = false;
+        occurrence.folder = None;
     }
 }
 
@@ -579,12 +593,13 @@ mod tests {
         b.doc.undo();
         assert!(!b.doc.assembly().exists(made));
         assert_eq!(b.doc.recompute_count(), recomputes + 2);
-        // A rename changes what it read (the names) too.
+        // A rename changes nothing it read: the structure tells no names
+        // (mitcad#7018).
         b.doc.redo();
         assert_eq!(b.doc.recompute_count(), recomputes + 3);
         b.doc.rename_component(made, "Holder").unwrap();
         b.doc.undo();
-        assert_eq!(b.doc.recompute_count(), recomputes + 4);
+        assert_eq!(b.doc.recompute_count(), recomputes + 3);
         assert_eq!(b.doc.assembly().name(made), "Bracket");
     }
 
@@ -601,5 +616,35 @@ mod tests {
         assert!(doc.assembly().occurrence(saved).is_none());
         assert_eq!(doc.assembly().next_occurrence, saved.0 + 1);
         assert!(resumes(&doc));
+    }
+
+    /// A command that opens copies no definition of the undo steps before
+    /// it, and one canceled with nothing changed recomputes nothing; with a
+    /// change the design is as it was (mitcad#7018).
+    #[test]
+    fn a_command_opens_and_cancels_without_going_through_the_design() {
+        let mut b = block();
+        b.doc.undo();
+        b.doc.redo();
+        let start = b.doc.command_start();
+        assert!(!b.doc.undo.is_empty());
+        assert_eq!(start.0.undo.len(), b.doc.undo.len());
+        for (held, step) in start.0.undo.iter().zip(&b.doc.undo) {
+            assert!(std::sync::Arc::ptr_eq(&held.state, &step.state));
+        }
+        let (recomputes, revision) = (b.doc.recompute_count(), b.doc.revision());
+        b.doc.back_to_start(start).unwrap();
+        assert_eq!(b.doc.recompute_count(), recomputes);
+
+        let token = b.doc.begin_command().unwrap();
+        b.doc.restore_command(&token).unwrap();
+        assert_eq!(b.doc.recompute_count(), recomputes);
+        let before = b.history(b.body);
+        b.doc.undo();
+        b.doc.restore_command(&token).unwrap();
+        assert_eq!(b.doc.recompute_count(), recomputes + 2);
+        assert_eq!(b.history(b.body), before);
+        assert_eq!(b.doc.revision(), revision);
+        b.doc.discard_command(&token).unwrap();
     }
 }

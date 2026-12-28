@@ -5,11 +5,15 @@
 // and the log lines the UI tests read.
 #include "UnitTests.hpp"
 #include "cam/CamStock.hpp"
+#include "framework/Theme.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 
+#include <QColor>
 #include <QJsonValue>
+#include <QString>
 #include <cstdio>
 #include <utility>
 #include <vector>
@@ -65,6 +69,10 @@ void runsTests() {
   // Changes: two unchanged, one lowered, three unchanged.
   CHECK(mitcad::cam::applyRuns(QJsonArray{0, -2, -3000, 1, 0, -3}, z));
   CHECK(z[1] == 0.0f && z[2] == -3.0f && z[3] == -1.25f);
+  // In finer units than a micrometre.
+  std::vector<float> fine(2, 0.0f);
+  CHECK(mitcad::cam::applyRuns(QJsonArray{-125003, 1, 0, -1}, fine, 100000.0));
+  CHECK(std::abs(fine[0] + 1.25003f) < 1e-6f && fine[1] == 0.0f);
   CHECK(!mitcad::cam::applyRuns(QJsonArray{0, 5}, z));
   CHECK(!mitcad::cam::applyRuns(QJsonArray{0, 7}, z));
   CHECK(!mitcad::cam::applyRuns(QJsonArray{0}, z));
@@ -78,14 +86,14 @@ void meshTests() {
   // through the six nodes of its outline (all on the edge, where the
   // sides meet it); six sides of two triangles (two along X on each long
   // edge, one along Y on each short edge).
-  CHECK(mesh.triangleCount() == 6 + 2 * 6);
-  CHECK(mesh.vertices() == 6 + 1 + 4 * 6);
+  CHECK(mesh.triangleCount() == 6 + 2 * 6 + 2);
+  CHECK(mesh.vertices() == 6 + 1 + 4 * 6 + 4);
   CHECK(!mesh.remaining);
   CHECK(mesh.points.size() == mesh.normals.size());
   CHECK(static_cast<int>(mesh.shades.size()) == mesh.vertices());
   // A flat top faces up.
   CHECK(std::abs(mesh.normals[2] - 1.0f) < 1e-6f);
-  CHECK(mesh.log() == QStringLiteral("CAM stock overlay: 31 vertices, 18 triangles, plain"));
+  CHECK(mesh.log() == QStringLiteral("CAM stock overlay: 35 vertices, 20 triangles, plain"));
   // A stock cut through everywhere has nothing to draw.
   const std::vector<float> through(6, -10.0f);
   CHECK(mitcad::cam::stockMesh(grid, through, modelFrame()).empty());
@@ -151,20 +159,63 @@ void wallTests() {
     return false;
   };
   // The top at the wall's edge and the floor at its foot stay level: their
-  // normals do not lean into the wall.
-  CHECK(has(2.5f, 5.0f, 0.0f, 1.0f));
-  CHECK(has(2.0f, 5.0f, -5.0f, 1.0f));
+  // normals do not lean into the wall. Both are drawn on the wall's line,
+  // half way between the last node of the top and the first of the floor
+  // (X 2.5 and 2), the top on its own side of it.
+  CHECK(!has(2.5f, 5.0f, 0.0f, 1.0f));
+  const auto edge = [&mesh](float z) {
+    float x = -1.0f;
+    for (int v = 0; v < mesh.vertices(); ++v) {
+      const auto k = static_cast<std::size_t>(v) * 3;
+      if (std::abs(mesh.points[k + 1] - 5.0f) < 1e-3f && std::abs(mesh.points[k + 2] - z) < 1e-6f &&
+          std::abs(mesh.points[k] - 2.25f) < 0.05f && std::abs(mesh.normals[k + 2] - 1.0f) < 1e-6f) {
+        x = mesh.points[k];
+      }
+    }
+    return x;
+  };
+  CHECK(edge(0.0f) > 0.0f && edge(-5.0f) > 0.0f);
+  CHECK(edge(0.0f) >= edge(-5.0f));
   // The wall has vertices of its own, level, facing out: on the side at
-  // X = 2.5 (i = 5) along -X.
+  // X = 2.5 (i = 5) along -X, within a degree in its middle; a node from
+  // the corner (Y = 3) within 15 degrees: the corner is not shaded round.
   bool facesOut = false;
+  bool cornerKept = false;
   for (int v = 0; v < mesh.vertices(); ++v) {
     const auto k = static_cast<std::size_t>(v) * 3;
-    if (std::abs(mesh.points[k] - 2.5f) < 1e-6f && std::abs(mesh.points[k + 1] - 5.0f) < 1e-6f &&
-        std::abs(mesh.normals[k] + 1.0f) < 1e-6f && std::abs(mesh.normals[k + 2]) < 1e-6f) {
+    if (std::abs(mesh.points[k] - 2.25f) < 0.05f && std::abs(mesh.points[k + 1] - 5.0f) < 0.05f &&
+        mesh.normals[k] < -0.9998f && std::abs(mesh.normals[k + 2]) < 1e-6f) {
       facesOut = true;
+    }
+    if (std::abs(mesh.points[k] - 2.5f) < 0.1f && std::abs(mesh.points[k + 1] - 3.0f) < 0.1f &&
+        mesh.normals[k] < -0.966f && std::abs(mesh.normals[k + 2]) < 1e-6f) {
+      cornerKept = true;
     }
   }
   CHECK(facesOut);
+  CHECK(cornerKept);
+  // A wall at an angle to the grid (1 in 3) shines evenly: every normal of
+  // its middle within 3 degrees of the wall's own.
+  const StockGrid wide = squareGrid(60, 60, 0.5);
+  std::vector<float> slant(wide.nodes(), 0.0f);
+  for (int j = 0; j < 60; ++j) {
+    for (int i = 0; i < 60; ++i) {
+      slant[static_cast<std::size_t>(j * 60 + i)] = 3 * i + j < 120 ? 0.0f : -6.0f;
+    }
+  }
+  const mitcad::cam::StockMesh leaning = mitcad::cam::stockMesh(wide, slant, modelFrame());
+  int onWall = 0;
+  double worst = 1.0;
+  for (int v = 0; v < leaning.vertices(); ++v) {
+    const auto k = static_cast<std::size_t>(v) * 3;
+    if (std::abs(leaning.normals[k + 2]) < 0.5f && leaning.points[k + 1] > 6.0f && leaning.points[k + 1] < 23.0f &&
+        leaning.points[k] > 5.0f && leaning.points[k] < 25.0f) {
+      ++onWall;
+      worst = std::min(worst, (3.0 * leaning.normals[k] + leaning.normals[k + 1]) / std::sqrt(10.0));
+    }
+  }
+  CHECK(onWall > 30);
+  CHECK(worst > std::cos(3.0 * 3.14159265358979 / 180.0));
   // A gentle slope (a rise of half a step per step, 27 degrees) is no wall.
   std::vector<float> ramp(grid.nodes());
   for (int j = 0; j < n; ++j) {
@@ -173,12 +224,13 @@ void wallTests() {
     }
   }
   const mitcad::cam::StockMesh slope = mitcad::cam::stockMesh(grid, ramp, modelFrame());
-  CHECK(slope.vertices() == static_cast<int>(grid.nodes()) + 4 * 4 * (n - 1));
+  CHECK(slope.vertices() == static_cast<int>(grid.nodes()) + 4 * 4 * (n - 1) + 4); // the underside's last
 }
 
 // The area the top's triangles cover seen from above (sides stand up:
-// none), and whether every triangle faces the way its normals do.
-std::pair<double, bool> topArea(const mitcad::cam::StockMesh& mesh) {
+// none), or the underside's from below, and whether every triangle faces
+// the way its normals do.
+std::pair<double, bool> topArea(const mitcad::cam::StockMesh& mesh, bool underside = false) {
   double area = 0.0;
   bool up = true;
   for (std::size_t t = 0; t + 2 < mesh.triangles.size(); t += 3) {
@@ -206,8 +258,11 @@ std::pair<double, bool> topArea(const mitcad::cam::StockMesh& mesh) {
       facing += ((at(1, a1) - at(0, a1)) * (at(2, a2) - at(0, a2)) - (at(1, a2) - at(0, a2)) * (at(2, a1) - at(0, a1))) *
                 (normal(0, axis) + normal(1, axis) + normal(2, axis));
     }
-    up = up && facing > -1e-12;
-    area += std::abs(signedArea);
+    // (Three nodes drawn on a wall's line may be a hair the other way round.)
+    up = up && facing > -0.01;
+    if ((normal(0, 2) < -0.5) == underside) {
+      area += std::abs(signedArea);
+    }
   }
   return {area, up};
 }
@@ -221,8 +276,8 @@ void flatTests() {
   // Uncut: one rectangle, a fan through the nodes round its edge; the
   // sides as before.
   const mitcad::cam::StockMesh uncut = mitcad::cam::stockMesh(grid, std::vector<float>(grid.nodes(), 0.0f), modelFrame());
-  CHECK(uncut.triangleCount() == 4 * (n - 1) + 2 * 4 * (n - 1));
-  CHECK(uncut.vertices() == 4 * (n - 1) + 1 + 4 * 4 * (n - 1));
+  CHECK(uncut.triangleCount() == 4 * (n - 1) + 2 * 4 * (n - 1) + 2);
+  CHECK(uncut.vertices() == 4 * (n - 1) + 1 + 4 * 4 * (n - 1) + 4);
   CHECK(std::abs(topArea(uncut).first - whole) < 1e-6);
   // A pocket 5 mm deep: fewer triangles than two a cell, the same area.
   std::vector<float> pocket(grid.nodes(), 0.0f);
@@ -236,6 +291,15 @@ void flatTests() {
   CHECK(std::abs(area - whole) < 1e-6);
   CHECK(up);
   CHECK(cut.triangleCount() - 2 * 4 * (n - 1) < 2 * (n - 1) * (n - 1));
+  // Closed underneath, facing down; cut through, open there: the cells
+  // whose four nodes are at the bottom.
+  const auto [below, facesDown] = topArea(cut, true);
+  CHECK(std::abs(below - whole) < 1e-6);
+  CHECK(facesDown);
+  std::vector<float> through = pocket;
+  std::replace(through.begin(), through.end(), -5.0f, -10.0f);
+  const double hole = whole - topArea(mitcad::cam::stockMesh(grid, through, modelFrame()), true).first;
+  CHECK(hole > 4.8 * 4.8 && hole < 5.0 * 5.0); // to the walls' lines, 5 x 5 less its corners
   // A round boss 5 mm high: its wall on the grid's steps, every triangle
   // facing out the way its normals do (no dark streaks), the area whole.
   std::vector<float> round(grid.nodes(), -5.0f);
@@ -247,7 +311,21 @@ void flatTests() {
     }
   }
   const auto [roundArea, roundFacing] = topArea(mitcad::cam::stockMesh(grid, round, modelFrame()));
-  CHECK(std::abs(roundArea - whole) < 1e-6);
+  CHECK(std::abs(roundArea - whole) < 0.001 * whole);
+  // Its outline a circle, not the grid's steps: every node of the top's edge
+  // within a tenth of a step of the mean radius.
+  const mitcad::cam::StockMesh disc = mitcad::cam::stockMesh(grid, round, modelFrame());
+  double least = 1e9;
+  double most = 0.0;
+  for (int v = 0; v < disc.vertices(); ++v) {
+    const auto k = static_cast<std::size_t>(v) * 3;
+    if (std::abs(disc.normals[k + 2]) < 0.5f && disc.points[k + 2] > -0.1f) {
+      const double r = std::hypot(disc.points[k] - 4.75, disc.points[k + 1] - 4.75);
+      least = std::min(least, r);
+      most = std::max(most, r);
+    }
+  }
+  CHECK(most - least < 0.2 * 0.5);
   CHECK(roundFacing);
   // A rough surface (every other node lower) has no flat cell: two
   // triangles a cell, every node's vertex.
@@ -256,7 +334,7 @@ void flatTests() {
     rough[k] = -0.1f;
   }
   const mitcad::cam::StockMesh bumpy = mitcad::cam::stockMesh(grid, rough, modelFrame());
-  CHECK(bumpy.triangleCount() == 2 * (n - 1) * (n - 1) + 2 * 4 * (n - 1));
+  CHECK(bumpy.triangleCount() == 2 * (n - 1) * (n - 1) + 2 * 4 * (n - 1) + 2);
   CHECK(std::abs(topArea(bumpy).first - whole) < 1e-6);
   // Shaded alike, merged; a shade of its own stays apart.
   std::vector<float> part(grid.nodes(), -1.0f);
@@ -308,6 +386,23 @@ void tileTests() {
   // At (128, 10), beside the first tile's last cells: the first two.
   CHECK(mitcad::cam::changedTiles(QJsonArray{0, -node(128, 10), -1000, 1, 0, -(60000 - node(128, 10) - 1)}, tiling) ==
         (std::vector<int>{0, 1}));
+  // At (135, 10), as far as a wall's normals read: the first two; one node
+  // further, the second alone. Each tile drawn again comes out as if all
+  // were.
+  CHECK(mitcad::cam::changedTiles(QJsonArray{0, -node(135, 10), -1000, 1, 0, -(60000 - node(135, 10) - 1)}, tiling) ==
+        (std::vector<int>{0, 1}));
+  CHECK(mitcad::cam::changedTiles(QJsonArray{0, -node(136, 10), -1000, 1, 0, -(60000 - node(136, 10) - 1)}, tiling) ==
+        (std::vector<int>{1}));
+  std::vector<float> step(grid.nodes(), 0.0f);
+  for (int j = 0; j < 200; ++j) {
+    for (int i = 0; i < 300; ++i) {
+      step[static_cast<std::size_t>(node(i, j))] = 3 * j + i < 170 ? 0.0f : -6.0f;
+    }
+  }
+  std::vector<float> after = step;
+  after[static_cast<std::size_t>(node(136, 10))] = -9.0f;
+  CHECK(mitcad::cam::stockTileMesh(grid, step, modelFrame(), tiling, 0).normals ==
+        mitcad::cam::stockTileMesh(grid, after, modelFrame(), tiling, 0).normals);
   // Nothing changed: none.
   CHECK(mitcad::cam::changedTiles(QJsonArray{0, -60000}, tiling).empty());
 }
@@ -362,13 +457,13 @@ void compareTests() {
     const float z = mesh.points[k * 3 + 2];
     const bool level = std::abs(mesh.normals[k * 3 + 2]) < 0.5f;
     const bool onBoss = x >= 2.5f - 1e-4f && x <= 7.0f + 1e-4f && y >= 2.5f - 1e-4f && y <= 7.0f + 1e-4f;
-    if (level && std::abs(x - 2.0f) < 1e-4f && y > 3.0f && y < 6.5f && z < -4.0f) {
+    if (level && std::abs(x - 2.25f) < 0.05f && y > 3.0f && y < 6.5f && z < -4.0f) {
       // A wall's foot beside the boss: the boss's class.
       ++walls;
       CHECK(mesh.shades[k] == 2.0f);
     } else if (!level && z > -1.0f && onBoss) {
       CHECK(mesh.shades[k] == 2.0f);
-    } else if (!level && z < -4.0f && !onBoss) {
+    } else if (!level && z < -4.0f && z > -9.0f && !onBoss) { // (not the underside)
       CHECK(mesh.shades[k] == 1.0f);
     }
   }
@@ -417,19 +512,93 @@ void hitTests() {
   CHECK(!mitcad::cam::stockHit(grid, boss, {4.0, 4.0, 20.0}, {0.0, 0.0, 0.0}));
 }
 
-// The stock's look by its Stock Material (S6-4).
+// How far apart two colours are in lightness and hue together (a plain sRGB
+// distance, 0 to 441).
+double distance(const QColor& a, const QColor& b) {
+  return std::hypot(a.red() - b.red(), a.green() - b.green(), a.blue() - b.blue());
+}
+
+QJsonObject material(const char* id, double r, double g, double b, double metalness, double roughness) {
+  return QJsonObject{{QStringLiteral("id"), QString::fromLatin1(id)},
+                     {QStringLiteral("name"), QString::fromLatin1(id)},
+                     {QStringLiteral("look"), QJsonObject{{QStringLiteral("color"), QJsonArray{r, g, b}},
+                                                          {QStringLiteral("metalness"), metalness},
+                                                          {QStringLiteral("roughness"), roughness}}}};
+}
+
+// The stock's look: its material's own appearance (S6-4, mitcad#7215).
 void lookTests() {
+  using mitcad::ColorRole;
+  using mitcad::viewColor;
   using mitcad::cam::StockLook;
+  using mitcad::cam::stockFinish;
+  using mitcad::cam::stockLookColor;
   using mitcad::cam::stockLookOf;
-  CHECK(stockLookOf(QJsonValue()) == StockLook::Aluminium);
-  CHECK(stockLookOf(QJsonValue(QStringLiteral("aluminium_7075"))) == StockLook::Aluminium);
-  CHECK(stockLookOf(QJsonValue(QStringLiteral("steel_4140"))) == StockLook::Steel);
-  CHECK(stockLookOf(QJsonValue(QStringLiteral("stainless_316"))) == StockLook::Stainless);
-  CHECK(stockLookOf(QJsonValue(QStringLiteral("brass_c360"))) == StockLook::Brass);
-  CHECK(stockLookOf(QJsonValue(QStringLiteral("copper_c110"))) == StockLook::Copper);
-  CHECK(stockLookOf(QJsonValue(QStringLiteral("plastic"))) == StockLook::Plastic);
-  CHECK(stockLookOf(QJsonValue(QStringLiteral("mdf"))) == StockLook::Wood);
-  CHECK(mitcad::cam::stockLookName(StockLook::Brass) == QStringLiteral("brass"));
+  using mitcad::cam::stockLookName;
+  // Without a material, and for one without an appearance: the aluminium.
+  const QJsonObject plain{{QStringLiteral("id"), QStringLiteral("custom1")}, {QStringLiteral("look"), QJsonValue()}};
+  for (const QJsonValue& none : {QJsonValue(), QJsonValue(plain)}) {
+    CHECK(stockLookOf(none) == StockLook{});
+    for (const bool dark : {false, true}) {
+      CHECK(stockLookColor(stockLookOf(none), dark) == viewColor(ColorRole::CamStockAluminium, dark));
+    }
+    CHECK(stockLookName(stockLookOf(none)) == QStringLiteral("aluminium"));
+  }
+  const StockLook steel = stockLookOf(material("steel", 0.55, 0.56, 0.58, 1.0, 0.4));
+  const StockLook copper = stockLookOf(material("copper", 0.80, 0.45, 0.30, 1.0, 0.3));
+  const StockLook white = stockLookOf(material("pom", 0.96, 0.96, 0.96, 0.0, 0.35));
+  const StockLook black = stockLookOf(material("abs", 0.03, 0.03, 0.03, 0.0, 0.4));
+  const StockLook wood = stockLookOf(material("wood_oak", 0.72, 0.55, 0.36, 0.0, 0.6));
+  // One of the user's in the very colour of a cut into the part.
+  const QColor gouge = viewColor(ColorRole::CamGouge, false);
+  const StockLook red = stockLookOf(material("custom2", gouge.redF(), gouge.greenF(), gouge.blueF(), 0.0, 0.5));
+  CHECK(stockLookName(steel) == QStringLiteral("steel #8c8f94"));
+  CHECK(steel != copper);
+  for (const bool dark : {false, true}) {
+    // Each its own colour, none the aluminium: copper redder than blue,
+    // steel neutral.
+    CHECK(distance(stockLookColor(steel, dark), stockLookColor(copper, dark)) > 40.0);
+    CHECK(stockLookColor(copper, dark).red() > stockLookColor(copper, dark).blue() + 60);
+    // Black and white stay light and dark enough for the shade to show.
+    CHECK(stockLookColor(black, dark).lightness() > 60);
+    CHECK(stockLookColor(white, dark).lightness() < 235);
+    // A cut face never reads as a mark of the simulation.
+    for (const StockLook& look : {steel, copper, white, black, wood, red}) {
+      for (const ColorRole role : {ColorRole::CamLeftThin, ColorRole::CamLeftThick, ColorRole::CamGouge,
+                                   ColorRole::CamCompareLeft, ColorRole::CamCompareOver, ColorRole::CamCompareGouge,
+                                   ColorRole::CamCompareNotJudged, ColorRole::SectionCap}) {
+        const double apart = distance(stockLookColor(look, dark), viewColor(role, dark));
+        CHECK(apart > 20.0);
+        if (apart <= 20.0) {
+          std::fprintf(stderr, "  %s %s against %s\n", qPrintable(stockLookName(look)),
+                       qPrintable(stockLookColor(look, dark).name()), qPrintable(viewColor(role, dark).name()));
+        }
+      }
+    }
+  }
+  // Metal bright and sharp, plastic softer, wood matte.
+  CHECK(stockFinish(steel).shine > stockFinish(white).shine);
+  CHECK(stockFinish(white).shine > stockFinish(wood).shine);
+  CHECK(stockFinish(steel).gloss > stockFinish(white).gloss);
+  CHECK(stockFinish(white).gloss > stockFinish(wood).gloss);
+  // How the surface takes the light, with the metalness and roughness of the
+  // library's looks (core/model-base/src/appearance.rs): cast iron is the
+  // roughest metal, cherry and teak the smoothest woods, ABS' black the
+  // roughest plastic.
+  using mitcad::cam::StockSurface;
+  using mitcad::cam::stockSurface;
+  const auto surfaceOf = [](const char* id, double metalness, double roughness) {
+    return stockSurface(stockLookOf(material(id, 0.5, 0.5, 0.5, metalness, roughness)));
+  };
+  CHECK(stockSurface(StockLook{}) == StockSurface::Metal);
+  CHECK(surfaceOf("stainless_steel", 1.0, 0.12) == StockSurface::Metal);
+  CHECK(surfaceOf("cast_iron", 1.0, 0.7) == StockSurface::Metal);
+  CHECK(surfaceOf("wood_cherry", 0.0, 0.5) == StockSurface::Matt);
+  CHECK(surfaceOf("wood_pine", 0.0, 0.55) == StockSurface::Matt);
+  CHECK(surfaceOf("wood_oak", 0.0, 0.6) == StockSurface::Matt);
+  CHECK(surfaceOf("mdf_raw", 0.0, 0.75) == StockSurface::Matt);
+  CHECK(surfaceOf("pom", 0.0, 0.35) == StockSurface::Smooth);
+  CHECK(surfaceOf("abs", 0.0, 0.4) == StockSurface::Smooth);
 }
 
 } // namespace

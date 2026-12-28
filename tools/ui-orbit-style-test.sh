@@ -4,18 +4,19 @@
 # check-all sources: app/view/NavigationPreferences.hpp app/view/ViewController.cpp
 # The orbit style (mitcad#5956, GitHub mitcad/Mitcad#1845; `view/orbitStyle`)
 # with the default mouse mapping (Shift + middle drag orbits), the app
-# started once with each style:
-#   - Free, Turntable (Z stays up), Trackball Classic, Trackball and Rounded
-#     Arcball: a horizontal orbit drag in the middle of the view turns the
-#     view (its direction changes); a style other than Free is logged as the
-#     view takes it ("View orbit style: <id>");
+# started once with each of Free, Turntable and Trackball Classic:
+#   - a horizontal orbit drag in the middle of the view turns the view (its
+#     direction changes); a style other than Free is logged as the view
+#     takes it ("View orbit style: <id>");
 #   - a closed square drag (right, down, left, up back to the press): Free
 #     and Turntable give the view back as it was (both turn the view at the
-#     press by the pointer's offset from the press); Trackball Classic,
-#     Trackball and Rounded Arcball turn move by move, so the view ends
-#     turned (Trackball Classic: rolled about its line of sight);
+#     press by the pointer's offset from the press); Trackball Classic turns
+#     move by move, so the view ends turned (rolled about its line of sight);
 #   - Turntable keeps Z up: after its drags the camera's up vector has no
 #     sideways tilt (it lies in the vertical plane through the direction).
+# Trackball and Rounded Arcball turn the view move by move on the same path
+# as Trackball Classic; their turns and their ids are app.unit's
+# (app/tests/NavigationTests.hpp).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-orbit-style-test.sh
@@ -41,23 +42,11 @@ camera() {
     awk '{print $3, $4, $5, $7, $8, $9}'
 }
 
-# settled_camera: the last camera line once no new one came for a second.
+# settled_camera: the last camera line once the view rests: the sync is
+# answered only when the camera's rest timer, which logs that line, has run.
 settled_camera() {
-  local last now same=0
-  last=$(camera)
-  for _ in $(seq 1 40); do
-    ui_sync
-    sleep 0.25
-    now=$(camera)
-    if [ "$now" = "$last" ]; then
-      same=$((same + 1))
-      [ "$same" -ge 4 ] && break
-    else
-      same=0
-      last=$now
-    fi
-  done
-  echo "$last"
+  ui_sync
+  camera
 }
 
 # orbit_path x% y% x% y% ...: a Shift + middle drag in the view (an orbit in
@@ -110,7 +99,7 @@ touch "$UI_CONFIG/Mitcad/Mitcad.conf"
 cp "$UI_CONFIG/Mitcad/Mitcad.conf" "$WORK/base.conf"
 
 ui_start_display
-for style in free turntable trackballClassic trackball roundedArcball; do
+for style in free turntable trackballClassic; do
   echo "--- Orbit style $style"
   cp "$WORK/base.conf" "$UI_CONFIG/Mitcad/Mitcad.conf"
   printf '\n[view]\norbitStyle=%s\n' "$style" >> "$UI_CONFIG/Mitcad/Mitcad.conf"
@@ -139,7 +128,7 @@ for style in free turntable trackballClassic trackball roundedArcball; do
     [ "$MOVED" = same ] || ui_fail "$style: the square drag did not give the view back ($BEFORE -> $AFTER)"
     echo "ok   $style: the square drag gives the view back"
     ;;
-  *)
+  trackballClassic)
     [ "$MOVED" = moved ] || ui_fail "$style: the square drag left the view as it was ($BEFORE -> $AFTER)"
     echo "ok   $style: the square drag leaves the view turned ($AFTER)"
     ;;

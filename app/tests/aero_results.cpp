@@ -208,7 +208,7 @@ void sectionTests() {
   CHECK(at(scene.marks.front().at, 0, 800, 0));
   CHECK(scene.marks.front().caption == QStringLiteral("Wing, 100\u00a0%: chord 100.0\u00a0mm, twist 0.0°"));
   // The log line has ordinary spaces: the UI tests read it.
-  CHECK(scene.log(QStringLiteral("Aerodynamics1"))
+  CHECK(scene.log(QStringLiteral("Aircraft1"))
             .endsWith(QStringLiteral("1 marks [Wing, 100 %: chord 100.0 mm, twist 0.0°]")));
   // The Surfaces panel's choice of a section and its lengths.
   CHECK(sectionPlace(0.5) == QStringLiteral("50\u00a0% of the way out"));

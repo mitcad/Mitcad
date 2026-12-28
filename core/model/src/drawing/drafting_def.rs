@@ -47,13 +47,14 @@ use mitcad_drafting::outline::Outline;
 use mitcad_drafting::render::faded_on_screen;
 use mitcad_drafting::save::{ChunkStore, FileError, SaveCache, SavedDrafting};
 use mitcad_drafting::{
-    Attached, Drafting, DrawingUnits, Handle, RawGroup, Rect, SpaceId, Store, Tables, XData,
+    Attached, Drafting, DrawingUnits, Handle, RawGroup, Rect, SpaceId, Store, Tables, Turn, XData,
 };
 use mitcad_model_base::Sha256;
 
 use super::annotate_def::{DRAWN_HATCH_SPACING, PenPattern, PenWidth, SketchItem, SketchPen};
 use super::def::{Drawing, Subject};
 use super::hatch_def::HatchAngle;
+use super::model_space_look::ModelSpaceLook;
 use super::shared::Shared;
 use super::text_style::TextStyle;
 use super::{P2, ViewCurve, ViewEdge, ViewEdgeKind, ViewProjection};
@@ -848,10 +849,13 @@ impl Drawing {
     /// themselves go into their paper spaces, each with its number as its
     /// handle; a model space viewport's own scale goes into its subject;
     /// the paper spaces of sheets that are gone are dropped; a model space
-    /// view without a number gets one (mitcad#6105). Nothing is copied when
-    /// nothing is to change.
+    /// view without a number gets one (mitcad#6105). What each sheet shows of
+    /// the other sheets' views is worked out too (mitcad#6961,
+    /// [`Drawing::link_sheets`]), and the views at their sheet's scale take
+    /// it (mitcad#6965). Nothing is copied when nothing is to change.
     pub fn upgrade_drafting(&mut self) -> Result<(), String> {
         self.number_model_space_views();
+        self.link_sheets();
         // Items a sheet may not keep stay where they are, so that the
         // drawing's check refuses them as before.
         let movable = self
@@ -895,6 +899,10 @@ impl Drawing {
                 }
             }
         }
+        self.turn_frames_left_behind();
+        // The views at their sheet's scale take it as it is now
+        // (mitcad#6965).
+        self.settle_sheet_scales()?;
         let orphan = self.drafting.get().is_some_and(|d| {
             d.papers
                 .keys()
@@ -1097,15 +1105,22 @@ fn inside(curve: &Curve2, window: &Rect) -> bool {
 /// are made 25.4 times larger here, the one place where its lengths meet
 /// the sheet, so that `scale` is the sheet's millimetres per model
 /// millimetre whatever the drawing's unit (a unitless drawing's taken as
-/// millimetres).
+/// millimetres). They are turned as the view is (mitcad#6837), the window's
+/// sides too.
 pub fn viewport_projection(
     drawing: &Drawing,
-    window: &Rect,
-    scale: f64,
+    look: &ModelSpaceLook,
     frozen_layers: &[Handle],
 ) -> ViewProjection {
-    let mm = drawing.drafting.units().to_mm(1.0);
-    model_space_projection(drawing.drafting.get(), mm, window, scale, frozen_layers)
+    let drafting = drawing.drafting.get();
+    let (window, scale) = (&look.window, look.scale);
+    let mut shown = model_space_projection(drafting, look.mm, window, scale, frozen_layers);
+    if !look.turn.is_none() {
+        for edge in &mut shown.edges {
+            turn_curve(&mut edge.curve, &look.turn);
+        }
+    }
+    shown
 }
 
 /// [`viewport_projection`] of a drafting whose model space has `mm`
@@ -1200,6 +1215,32 @@ fn model_space_projection(
     ViewProjection {
         edges,
         ..ViewProjection::default()
+    }
+}
+
+/// A curve of view coordinates turned about the view's origin.
+fn turn_curve(curve: &mut ViewCurve, turn: &Turn) {
+    let turned = |p: &mut P2| *p = turn.apply(*p);
+    match curve {
+        ViewCurve::Line(a, b) => {
+            turned(a);
+            turned(b);
+        }
+        ViewCurve::Arc {
+            center, start, end, ..
+        } => {
+            turned(center);
+            // A whole circle keeps running from 0 to 2 pi.
+            if *end - *start < TAU - 1e-9 {
+                *start += turn.radians();
+                *end += turn.radians();
+            }
+        }
+        ViewCurve::Polyline(points) => points.iter_mut().for_each(turned),
+        ViewCurve::Spline(spline) => {
+            spline.poles.iter_mut().for_each(turned);
+            spline.points.iter_mut().for_each(turned);
+        }
     }
 }
 

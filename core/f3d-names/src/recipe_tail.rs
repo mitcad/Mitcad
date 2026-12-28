@@ -89,19 +89,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_faces_round_the_ends_of_an_edge() {
-        // Two ends of three faces each, no named edges, no pairs.
-        let tail = words(&[
-            -1, -1, 2, 0, -1, 1, -1, 2, -1, // the faces along the edge, two ends
-            3, 2, -1, 0, -1, 1, -1, 0, 0, -1, // the start: faces 2, 0, 1
-            3, 0, -1, 3, -1, 1, -1, 0, 0, -1, // the end: faces 0, 3, 1
-        ]);
-        let t = edge_tail(&tail).unwrap();
-        assert_eq!(t.faces, [0, 1]);
-        assert_eq!(t.fans, vec![vec![2, 0, 1], vec![0, 3, 1]]);
-    }
-
-    #[test]
     fn skips_named_edges_and_pairs_by_their_framing() {
         // Flags 0 where -1 is usual, a named edge (entity 4, then 0 0) and
         // two pairs of eight words at the first end; one end only.

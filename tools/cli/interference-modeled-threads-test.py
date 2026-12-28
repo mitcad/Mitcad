@@ -102,6 +102,18 @@ FINE = {"designation": "M10x1", "class": "6g"}
 PITCH = [("mismatching", "M10x1.5 6H", "M10x1 6g", ["pitch"])]
 
 
+def alike(run, name, steps, whole, excused, kind, count=2):
+    """All pairs of the design, the original's and its copies'; how many."""
+    pairs = answered(run, name, steps)
+    check(name, len(pairs) == count, pairs)
+    for pair in pairs:
+        check(name, close(pair["volume"], whole) and close(pair["excused_volume"], excused) and
+              close(pair["remaining_volume"], whole - excused), pair)
+        check(name, pair["kind"] == kind and texts(pair) == MATCH and "diagnostics" not in pair, pair)
+    print(f"ok   {name}: {whole:.3f} mm3, {excused:.3f} excused, {kind}, {count} times", flush=True)
+    return pairs
+
+
 def one_modelled(run):
     pair = checked(run, "hole modelled", tapped(thread=MODELED) + rod(3), 66.991, 66.991, "thread")
     relation = pair["threads"][0]
@@ -209,6 +221,78 @@ def moved_and_linked(run):
     checked(run, "linked plate", along + [insert], 56.002, 56.002, "thread")
 
 
+def copies_of_moved(run):
+    """A plate with a modelled thread, moved before it is copied
+    (mitcad#7036): the threads are where the bodies are, a rod in each hole a
+    threaded joint with the volumes of the plate that was not moved."""
+    def moved(uid, body, x, y, z):
+        return add(uid, {"type": "move", "bodies": [body],
+                         "transform": {"type": "translate_xyz", "x": x, "y": y, "z": z}})
+
+    def along_x(uid, objects, distance):
+        return add(uid, {"type": "rectangular_pattern", "objects": objects, "distance_type": "spacing",
+                         "direction1": {"axis": "x", "quantity": 2, "distance": distance}})
+
+    def across(uid, body, origin, normal):
+        return add(uid, {"type": "mirror", "objects": {"type": "bodies", "bodies": [body]},
+                         "plane": {"origin": origin, "normal": normal}})
+
+    plates = {"type": "bodies", "bodies": ["F1.b0"]}
+    sink = {"kind": {"type": "countersink", "diameter": 11, "angle": math.pi / 2}}
+    sunk = tapped(thread=MODELED, **sink)
+    away = moved("F3", "F1.b0", 100, 30, 7)
+    pairs = alike(run, "moved, then patterned", tapped(thread=MODELED) + [away, along_x("F4", plates, 60)] +
+                  rod(5, -8.0, at=(100, 30)) + rod(7, -8.0, at=(160, 30)), 66.991, 66.991, "thread")
+    held = sorted(tuple(t["body"] for t in (p["threads"][0]["internal"], p["threads"][0]["external"])) for p in pairs)
+    check("moved, then patterned", held == [("F1.b0", "F5.b0"), ("F4.b0", "F7.b0")], pairs)
+    # Cut down to the same 5 mm after the move.
+    top = {"type": "fixed", "origin": [100, 30, 12], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}
+    cut = add("F4", {"type": "box", "plane": top, "corner": [-30, -30], "length": 60, "width": 60, "height": 10,
+                     "operation": "cut", "participants": ["F1.b0"]})
+    alike(run, "moved, cut, then patterned", tapped(10.0, thread=MODELED) + [away, cut, along_x("F5", plates, 60)] +
+          rod(6, -8.0, at=(100, 30)) + rod(8, -8.0, at=(160, 30)), 66.991, 66.991, "thread")
+    alike(run, "moved, then mirrored", sunk + [away, across("F4", "F1.b0", [140, 0, 0], [1, 0, 0])] +
+          rod(5, -8.0, at=(100, 30)) + rod(7, -8.0, at=(180, 30)), 56.002, 56.002, "thread")
+    # Moved between the copies and after them too, the first copy turned a
+    # quarter about Z, from (160, 0) to (0, 160).
+    turned = add("F5", {"type": "move", "bodies": ["F4.b0"],
+                        "transform": {"type": "rotate", "axis": {"type": "origin", "axis": "z"},
+                                      "angle": math.pi / 2}})
+    steps = sunk + [moved("F3", "F1.b0", 100, 0, 0), along_x("F4", plates, 60), turned,
+                    across("F6", "F4.b0", [0, 200, 0], [0, 1, 0]), moved("F7", "F6.b0", 0, 0, 20)]
+    alike(run, "moved before, between and after", steps + rod(8, at=(100, 0)) + rod(10, at=(0, 160)) +
+          rod(12, 5.0, at=(0, 240)), 56.002, 56.002, "thread", 3)
+    # A pattern of features repeats the hole from where the hole feature made
+    # it, and the Thread there, though the Thread was made after a move.
+    steps = bored(2 * MINOR, at=(-10, 0)) + [
+        moved("F3", "F1.b0", 0, 8, 0), inside("F4", **MODELED),
+        along_x("F5", {"type": "features", "features": ["F2", "F4"]}, 20)]
+    alike(run, "moved, then threaded and patterned", steps + rod(6, at=(-10, 8)) + rod(8, at=(10, 0)),
+          66.991, 66.991, "thread")
+    # A taper pipe thread, which leaves no cylinder of its face. The tapped
+    # hole goes through the tails too, so the original is moved and then cut.
+    socket = [add("F5", {"type": "box", "plane": "xy", "corner": [-40, -20], "length": 80, "width": 40,
+                         "height": 15, "operation": "new_body"}),
+              add("F6", {"type": "hole", "diameter": 10, "extent": {"type": "through_all"},
+                         "placement": {"type": "face", "body": "F5.b0", "face": "F5:top",
+                                       "points": [[-20, 0, 15], [20, 0, 15]]},
+                         "thread": {"standard": "iso_parallel", "designation": "Rp 1/2", "class": "Standard"}})]
+    tail = [add("F1", {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 22, "height": 13,
+                       "operation": "new_body"}),
+            add("F2", {"type": "thread", "faces": [{"body": "F1.b0", "face": "F1:side0"}], "taper": True,
+                       "modeled": True,
+                       "thread": {"standard": "iso_taper", "designation": "R 1/2", "class": "Standard"}}),
+            moved("F3", "F1.b0", -20, 0, 5), along_x("F4", plates, 40)]
+    name = "taper thread moved, then patterned"
+    pairs = answered(run, name, tail + socket)
+    check(name, len(pairs) == 2 and pairs[0]["volume"] > 1.0 and
+          all(close(pairs[0][key], pairs[1][key]) for key in ("volume", "excused_volume", "remaining_volume")), pairs)
+    for pair in pairs:
+        check(name, [t["status"] for t in pair.get("threads", [])] == ["matching"] and
+              pair["kind"] == pairs[0]["kind"] and pair["excused_volume"] > 1.0 and "diagnostics" not in pair, pair)
+    print(f"ok   {name}: the same joint twice", flush=True)
+
+
 def copies_of_linked(run):
     """Threads on the copies of a linked body (mitcad#6615) as on the body: a
     plate with a countersunk hole, its thread modelled, cosmetic or stopped
@@ -230,16 +314,6 @@ def copies_of_linked(run):
         (uid,) = [b["uid"] for b in bodies if b.get("component")]
         return steps + [{"cmd": "transfer_bodies", "bodies": [uid], "destination": {"component": "C0"}}], uid
 
-    def alike(name, steps, whole, excused, kind):
-        """Both pairs of the design, the original's and the copy's."""
-        pairs = answered(run, name, steps)
-        check(name, len(pairs) == 2, pairs)
-        for pair in pairs:
-            check(name, close(pair["volume"], whole) and close(pair["excused_volume"], excused) and
-                  close(pair["remaining_volume"], whole - excused), pair)
-            check(name, pair["kind"] == kind and texts(pair) == MATCH and "diagnostics" not in pair, pair)
-        print(f"ok   {name}: {whole:.3f} mm3, {excused:.3f} excused, {kind}, on both", flush=True)
-
     sink = {"kind": {"type": "countersink", "diameter": 11, "angle": math.pi / 2}}
     rods = rod(1) + rod(3, at=(60, 0))
     for name, thread, whole, excused, kind in (
@@ -249,11 +323,11 @@ def copies_of_linked(run):
         run.write(f"{design}.json", tapped(thread=thread, **sink))
         run.call(["run", f"{design}.json", "--save", f"{design}.mitcad"], f"the plate, {name}")
         steps, uid = taken_in(design, rods, f"{design}.mitcad", [0, 0, 0])
-        alike(f"linked plate patterned, {name}", steps + [along_x(uid, 60)], whole, excused, kind)
+        alike(run, f"linked plate patterned, {name}", steps + [along_x(uid, 60)], whole, excused, kind)
         if thread == MODELED:
             mirror = feature({"type": "mirror", "objects": {"type": "bodies", "bodies": [uid]},
                               "plane": {"origin": [30, 0, 0], "normal": [1, 0, 0]}})
-            alike(f"linked plate mirrored, {name}", steps + [mirror], whole, excused, kind)
+            alike(run, f"linked plate mirrored, {name}", steps + [mirror], whole, excused, kind)
 
     # A taper pipe thread, its cone in the face's place, 10 mm into a
     # parallel inside thread of its size.
@@ -300,6 +374,7 @@ def main():
     fade(run)
     copies(run)
     moved_and_linked(run)
+    copies_of_moved(run)
     copies_of_linked(run)
     return 0
 

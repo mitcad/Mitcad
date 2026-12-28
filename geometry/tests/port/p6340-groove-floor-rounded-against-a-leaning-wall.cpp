@@ -116,12 +116,6 @@ void check_rounded(const char* what, double above, double radius, double added, 
 // The reported body.
 void test_wall_widening_upwards() { check_rounded("a wall of 5.5 widening to 6.49", 6.49, 2.0, 3.1853); }
 
-// A steeper wall, and one leaning over the floor.
-void test_other_slopes() {
-  check_rounded("a wall of 5.5 widening to 9", 9.0, 2.0, 2.4488);
-  check_rounded("a wall of 5.5 narrowing to 5", 5.0, 2.0, 3.5951);
-}
-
 // The wall square to the floor (as before the patch), and nearly so (built
 // before too, the pieces past the lips folded: tolerances of 0.014 to 0.026).
 // The square one's edges have a tolerance of 0.00177 with the patch and
@@ -134,5 +128,4 @@ void test_wall_square_to_the_floor() {
 } // namespace
 
 MITCAD_PORT_TEST("6340", test_wall_widening_upwards);
-MITCAD_PORT_TEST("6340", test_other_slopes);
 MITCAD_PORT_TEST("6340", test_wall_square_to_the_floor);

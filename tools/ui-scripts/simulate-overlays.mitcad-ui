@@ -212,7 +212,7 @@ expect-command-enabled simulate.hide_results false
 mark
 command simulate.show_mesh
 wait-log '^Command Show Mesh started'
-wait-log 'Hide Results takes it off[.]'
+wait-log 'Hide Mesh takes it off[.]'
 # Drawn, so that OK has a mesh to keep.
 wait-log '^Simulation markers: Static1 10 worst elements, lowest quality [0-9.e-]+$'
 wait-idle

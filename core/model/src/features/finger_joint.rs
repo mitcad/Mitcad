@@ -704,6 +704,7 @@ fn oriented<K: Kernel>(
                                 walls: None,
                             },
                             side2: None,
+                            direction_by_offset: false,
                         })
                         .map_err(|e| e.to_string())?;
                     let kept = ctx
@@ -892,6 +893,7 @@ fn extended<K: Kernel>(
                 walls: None,
             },
             side2: None,
+            direction_by_offset: false,
         })
         .map_err(|e| e.to_string())
 }
@@ -1004,6 +1006,7 @@ pub(super) fn box_shape<K: Kernel>(
                 walls: None,
             },
             side2: None,
+            direction_by_offset: false,
         })
         .map_err(|e| e.to_string())
 }

@@ -49,3 +49,17 @@ mod wing_file_6186_tests;
 // A wing whose ends are of other NACA families than the four-digit one, each
 // its own or following the root's values (mitcad#6187).
 mod wing_family_6187_tests;
+// A construction point's fraction of a path and its physical distance in an
+// inch document (mitcad#662).
+mod point_fraction_662_tests;
+// A wing's sections: the edits that keep parameters and formulas, the
+// queries wing_sections and wing_info (mitcad#7196).
+mod wing_7196_sections_tests;
+// The elliptical chord distribution and the tip alignment (mitcad#7196).
+mod wing_7196_ellipse_tests;
+// Wingtips, both halves and separate bodies of a wing (mitcad#7196).
+mod wing_7196_tips_tests;
+// Wing Structure: ribs and spars, the reference wing, links (mitcad#7196).
+mod wing_structure_7196_tests;
+// A wing copied and pasted with and without its structure (mitcad#7391).
+mod wing_7391_tests;

@@ -19,7 +19,10 @@ use mitcad_model_api::DocumentApi;
 /// loaded with the mock kernel; None, and a note, when the private test
 /// files are not here.
 fn reported(dir: &Path) -> Option<Document<MockKernel>> {
-    let root = std::env::var("MITCAD_MITCAD_REPORTED").ok()?;
+    let Ok(root) = std::env::var("MITCAD_MITCAD_REPORTED") else {
+        eprintln!("skipped: MITCAD_MITCAD_REPORTED is not set");
+        return None;
+    };
     let zip = PathBuf::from(root)
         .join("github-420")
         .join("Bug-Odd-warning-when-centering-an-arc-20261117-064940.zip");

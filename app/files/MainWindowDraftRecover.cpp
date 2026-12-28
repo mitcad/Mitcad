@@ -37,7 +37,8 @@ bool MainWindow::offerDraftRecover(const QString& path, const QString& error) {
     return false;
   }
   const QString name = QFileInfo(path).fileName();
-  qInfo().noquote() << QStringLiteral("Recover offered for %1: %2").arg(logname::file(name), error.simplified());
+  qInfo().noquote() << QStringLiteral("Recover offered for %1: %2")
+                           .arg(logname::file(name), logname::text(error.simplified()));
   // A question (docs/ui-conventions.md "Messages and severity"): the
   // reader's reason, what Recover does, and the action's word.
   QMessageBox box(QMessageBox::Question, tr("Recover"), tr("Could not open %1.").arg(name), QMessageBox::Cancel,
@@ -106,8 +107,10 @@ void MainWindow::openDrawingRecovered(const QString& path) {
   if (!guard || opened || error.isEmpty()) {
     return;
   }
-  const QString message = tr("Could not recover %1:\n%2").arg(QDir::toNativeSeparators(path), error);
-  qWarning().noquote() << message;
+  const QString file = QDir::toNativeSeparators(path);
+  const QString said = tr("Could not recover %1:\n%2");
+  const QString message = said.arg(file, error);
+  qWarning().noquote() << said.arg(logname::file(file), logname::text(error));
   sheetCritical(this, tr("Recover"), message);
 }
 

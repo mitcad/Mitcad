@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MIT
+# The floating panels over an update (mitcad#6947, GitHub
+# mitcad/Mitcad#1972), the first start, on the left one of two screens of
+# 1600 x 1000: a second design window opened with its panels docked; in the
+# first one, worked in, the Browser, the Command panel, the Timeline and the
+# Chat panel floated on the right screen; then Check for Updates and
+# Install. The update closes the first window first and the second, docked,
+# last: the arrangement kept is the first window's. MitCad ends before the
+# script does.
+# Run by tools/ui-update-keeps-panels-test.sh (Linux).
+expect-ever '^Dock state: none saved, the default arrangement$' 20
+expect-ever 'View area' 30
+wait-idle
+capture-document-window first
+mark
+command window.new
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window second
+expect-dock-area browserDock left
+expect-dock-area commandDock right
+focus-document-window first
+wait-idle
+
+mark
+command view.chat
+expect-log '^Chat shown$' 10
+dock-float browserDock 1700 60 300 500
+dock-float commandDock 2100 60 320 500
+dock-float timelineDock 1700 700 600 160
+dock-float chatDock 2500 60 300 500
+expect-dock-float browserDock 1700 60 300 500
+expect-dock-float commandDock 2100 60 320 500
+expect-dock-float timelineDock 1700 700 600 160
+expect-dock-float chatDock 2500 60 300 500
+wait-idle
+expect-never 'TestDriver: FAIL'
+
+mark
+command help.check_updates
+wait-log '^Update notice \(offer\): MitCad .* is available \(this is 0[.]0[.]0\)' 20
+button '^Install$'
+wait-log '^Document windows closed: empty process registry$' 60
+sleep 10000

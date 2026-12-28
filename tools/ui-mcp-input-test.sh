@@ -149,6 +149,9 @@ mcp_tool ui_command "$(jq -cn --arg d "$DOC" '{document: $d, id: "solid.extrude"
 expect '.open == true and (.panel.inputs | has("distance"))' "Extrude's panel stays open with its distance field"
 # The panel logs its fields' places once it is laid out, after the answer.
 ui_expect_log "Panel Extrude input distance at " "its log gives the field's place"
+# A short Command card scrolls the field below its view (mitcad#5991),
+# where ui_click refuses it: scrolled into the view first.
+ui_panel_reveal "Panel Extrude input distance"
 mcp_tool ui_click "$(jq -cn --arg d "$DOC" '{document: $d, input: "distance"}')"
 expect '.posted == true and .target.field == true and .input == "distance" and (.at | length == 2)' \
   "ui_click clicks the distance field by its input key"

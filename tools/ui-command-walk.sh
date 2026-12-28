@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # The whole command walk in one start of MitCad (ui_command_walk all,
 # tools/ui-command-walk-lib.sh): tools/ui-scripts/command-walk.mitcad-ui as
-# Windows and macOS run it, and the refresh of app/translations/lookups.tsv
+# macOS runs it, and the refresh of app/translations/lookups.tsv
 # from its lookups, failing when that list changed (the list written, to be
 # committed; docs/translations.md, "The lookup check"). Not a UI test of
 # check-all's (its name does not end in -test.sh): check-all runs the walk

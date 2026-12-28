@@ -161,6 +161,7 @@ ui_step "Insert SVG (search)"              ui_command "Insert SVG"
 ui_type_path "Insert SVG" "$WORK/logo.svg"
 ui_focus_main
 ui_expect_new "into a new sketch" "the panel, for a new sketch"
+ui_expect_new "Panel $PANEL name: Sketch2" "the name the new sketch would get, in the title row"
 ui_step "cancel (Esc)"                     ui_key Escape
 ui_expect_new "Insert SVG cancelled: logo.svg not inserted" "cancelled"
 ui_sync

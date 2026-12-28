@@ -6,6 +6,7 @@
 // design zip's log.txt have.
 #include "UnitTests.hpp"
 
+#include <atomic>
 #include <cstdio>
 #include <vector>
 
@@ -22,6 +23,8 @@
 #include "files/BoardInsert.hpp"
 #include "files/RecentEntries.hpp"
 #include "files/StartBrowser.hpp"
+#include "framework/MessageBand.hpp"
+#include "framework/NoticeLevel.hpp"
 #include "mcp/LogNames.hpp"
 #include "mcp/LogRing.hpp"
 #include "projects/ProjectBrowserData.hpp"
@@ -147,6 +150,14 @@ void otherLines() {
   SAME(marked(QStringLiteral("UI not responding for 5 s (last action: command; last line: %1)")
                   .arg(logname::text(QStringLiteral("Recent files: My Project")))),
        "UI not responding for 5 s (last action: command; last line: <redacted>)");
+  // An error's or a refusal's words (mitcad#7045): the class and the line's
+  // own words stay.
+  SAME(marked(QStringLiteral("Project Settings: share failed (%1): %2")
+                  .arg(QStringLiteral("conflict"), logname::text(QStringLiteral("client parts/gear is there already")))),
+       "Project Settings: share failed (conflict): <redacted>");
+  SAME(marked(QStringLiteral("Design policy of %1 not read: %2")
+                  .arg(file("/srv/Secret Shop"), logname::text(QStringLiteral("no project in 'Secret Shop'")))),
+       "Design policy of <path>/<file> not read: <redacted>");
   // Lines the application's own functions write.
   const QList<mitcad::RecentEntry> recent{
       {mitcad::RecentKind::Design, QString(), QStringLiteral("Secret Bracket.mitcad - Garden"), QString()},
@@ -210,6 +221,90 @@ void startPageLines() {
        "Start page project shown: <path>/<file>, folder <file>");
 }
 
+// An error or a reason that a function, a member or a parameter gave back
+// (mitcad#7048): the log has the line whole, a report the line's own words.
+void givenBackLines() {
+  const QString error = QStringLiteral("no component 'Left arm' in client parts/gear.mitcad");
+  SAME(marked(QStringLiteral("Recompute failed: %1").arg(logname::text(error))), "Recompute failed: <redacted>");
+  SAME(newest().text, "Recompute failed: no component 'Left arm' in client parts/gear.mitcad");
+  SAME(lastPassedOn, "Recompute failed: no component 'Left arm' in client parts/gear.mitcad");
+  SAME(marked(QStringLiteral("Sketch notice: %1").arg(logname::text(error))), "Sketch notice: <redacted>");
+  SAME(marked(QStringLiteral("Simulation results of %1 not shown: %2")
+                  .arg(QStringLiteral("study1"), logname::text(error))),
+       "Simulation results of study1 not shown: <redacted>");
+  // A path and the reason beside it, each with its own mark.
+  SAME(marked(QStringLiteral("Could not open %1: %2")
+                  .arg(file("/srv/Secret Shop/Secret Bracket.mitcad"), logname::text(error))),
+       "Could not open <path>/<file>.mitcad: <redacted>");
+  // A message's buttons are the program's own words.
+  SAME(marked(QStringLiteral("Lock dialog: %1 [%2]").arg(logname::text(error), QStringLiteral("Take Over"))),
+       "Lock dialog: <redacted> [Take Over]");
+}
+
+// The web browser's module reads the switch where the application says it is
+// (mitcad#7048): its own one elsewhere, or, on Linux, the application's own,
+// as the two share these variables there.
+void markingElsewhere() {
+  std::atomic<bool> elsewhere{false};
+  logname::detail::g_markingAt.store(&elsewhere);
+  SAME(design("Secret Bracket"), "Secret Bracket");
+  elsewhere.store(true);
+  const QString line = QStringLiteral("Component browser refused %1: %2");
+  SAME(marked(line.arg(file("Secret Bracket.step"), logname::text(QStringLiteral("not a file of 'Secret Shop'")))),
+       "Component browser refused <file>.step: <redacted>");
+  // The switch the ring sets, told to itself: the module's load crashed here
+  // while the place was a function that asked itself.
+  logname::detail::g_markingAt.store(&logname::detail::g_marking);
+  SAME(marked(line.arg(file("Secret Bracket.step"), logname::text(QStringLiteral("not a file of 'Secret Shop'")))),
+       "Component browser refused <file>.step: <redacted>");
+  logname::detail::g_markingAt.store(nullptr);
+}
+
+// The status message's lines (mitcad#7046): its level stays, its words, a
+// file's name and an error's among them, do not; the log has them whole.
+void statusMessages() {
+  const QString words = QStringLiteral("Could not read Secret Bracket.step: no folder 'client parts/gear'");
+  SAME(marked(mitcad::statusLogLine(mitcad::NoticeLevel::Error, words)), "Status error: <redacted>");
+  SAME(newest().text, "Status error: Could not read Secret Bracket.step: no folder 'client parts/gear'");
+  SAME(lastPassedOn, "Status error: Could not read Secret Bracket.step: no folder 'client parts/gear'");
+  SAME(marked(mitcad::statusLogLine(mitcad::NoticeLevel::Warning, words)), "Status warning: <redacted>");
+  SAME(marked(mitcad::statusLogLine(mitcad::NoticeLevel::Information, words)), "Status info: <redacted>");
+  // The message band's lines of the same message, from its own code: every
+  // line it writes until the message is in the history only.
+  quint64 before = 0;
+  mitcad::mcp::logLines(0, 0, &before);
+  mitcad::MessageCenter center;
+  center.post(words, mitcad::NoticeLevel::Error, QString(), QStringLiteral("import"), QStringLiteral("import_file"));
+  center.setPointerOver(true);
+  center.close();
+  center.dismissStub();
+  center.post(words, mitcad::NoticeLevel::Warning);
+  center.setPointerOver(false);
+  center.withdraw(words);
+  center.postAction(words, mitcad::NoticeLevel::Error, QStringLiteral("Undo"), [] {}, QStringLiteral("drag"));
+  center.runAction();
+  center.post(words, mitcad::NoticeLevel::Error, QString(), QStringLiteral("import"), QStringLiteral("import_file"));
+  center.closeSource(QStringLiteral("import"));
+  center.post(words, mitcad::NoticeLevel::Error, QString(), QStringLiteral("import"), QStringLiteral("import_file"));
+  center.resolve(QStringLiteral("import_file"));
+  int whole = 0;
+  bool level = false;
+  for (const LogLine& line : mitcad::mcp::logLines(before - 1, 1000)) {
+    const QString text = reported(line, KnownNames());
+    whole += line.text.contains(words) ? 1 : 0;
+    level = level || text == QLatin1String("Message band: error <redacted>");
+    if (text.contains(QLatin1String("Secret")) || text.contains(QLatin1String("client"))) {
+      std::fprintf(stderr, "log_names.cpp: a status message shows in a report: '%s'\n", qPrintable(text));
+      ++failures;
+    }
+  }
+  if (whole < 12 || !level) {
+    std::fprintf(stderr, "log_names.cpp: the band's lines are not read: %d with the message, its level %s\n", whole,
+                 level ? "shown" : "missing");
+    ++failures;
+  }
+}
+
 // A name with any characters is masked whole, and nothing else is.
 void oddNames() {
   for (const char* name : {"it's 'quoted' \"twice\"", "a [draft], version 2 (final)", "orange", "Bracket' teal", "x",
@@ -224,6 +319,11 @@ void oddNames() {
   // A text cut inside the name has no end mark: masked to the line's end.
   SAME(marked(QStringLiteral("Document tab closed: %1").arg(design("Secret Bracket").left(7))),
        "Document tab closed: <file>");
+  // Characters that share a byte with the marks are the text's own, before,
+  // in and after a name (mitcad#7530).
+  SAME(marked(QStringLiteral("Opened \u00FD\uFDF2: %1, \uFDFC\u00FD")
+                  .arg(logname::design(QStringLiteral("Secret \u00FD\uFDFA")))),
+       "Opened \u00FD\uFDF2: <file>, \uFDFC\u00FD");
   // A name marked twice is one name.
   SAME(marked(QStringLiteral("Opened %1 again").arg(logname::file(design("Secret Bracket")))), "Opened <file> again");
 }
@@ -313,6 +413,9 @@ int logNamesTests() {
   designLines();
   otherLines();
   startPageLines();
+  givenBackLines();
+  markingElsewhere();
+  statusMessages();
   oddNames();
   theLogItself();
   knownNames();

@@ -16,7 +16,8 @@
 #      (the CNC Libraries window) | Library Sources….
 #   2. Material Library… (its mnemonic): the Materials manager on the
 #      libraries, My library's Shop PETG selected; its density changed,
-#      written to its file.
+#      written to its file, which then carries the material's own color it
+#      lacked (mitcad#1242).
 #   3. Printer Library…: the Printers manager on My library, Bench X
 #      selected; renamed Bench X2 in its file. Process Library…: the
 #      Processes manager on My library, which has none, nothing selected.
@@ -65,8 +66,9 @@ libraries_entry() {
   ui_step "the entry ($1)"                 ui_key "$1"
 }
 
-# My library: the material Shop PETG (an item file as Save to writes it)
-# and the printer Bench X.
+# My library: the material Shop PETG (an item file as Save to writes it, but
+# for its own color, shop_petg_colour, which it names and does not carry, as
+# an older version wrote it: mitcad#1242) and the printer Bench X.
 mkdir -p "$LIB/materials"
 cat > "$LIB/materials/shop_petg.json" << 'EOF'
 {
@@ -76,7 +78,7 @@ cat > "$LIB/materials/shop_petg.json" << 'EOF'
     "id": "shop_petg",
     "name": "Shop PETG",
     "density": 1.27,
-    "appearance": "plastic_black",
+    "appearance": "shop_petg_colour",
     "filament": {"filament_type": "PETG", "temperature": 240},
     "version": 1
   }
@@ -114,7 +116,7 @@ ui_mark
 libraries_entry m
 menu=$(logged_after "Libraries menu: " 's/.*Libraries menu: //')
 expected="Insert from Library… | - | Components in This Design… | Publish to Library… | Library Manager… | \
-Submit to Community Library… | - | Material Library… | Thread Library… | Symbol Library… | Printer Library… | Process Library… | Machine Library… | Tool Library… | - | Library Sources…"
+Submit to Community Library… | - | Material Library… | Thread Library… | Sheet Rules Library… | Symbol Library… | Printer Library… | Process Library… | Machine Library… | Tool Library… | - | Library Sources…"
 [ "$menu" = "$expected" ] || ui_fail "the Libraries menu is '$menu', expected '$expected'"
 echo "ok   the Libraries menu in its four groups: $menu"
 
@@ -134,6 +136,8 @@ xdotool type --delay 40 "1.3"
 ui_key Return
 ui_expect_new "Material Shop PETG (user) density = 1.3" "Enter saved the density"
 expect_item "$LIB/materials/shop_petg.json" '.material.density' '1.3' "My library's file has the new density"
+expect_item "$LIB/materials/shop_petg.json" '[.material.appearance, .appearance.id]' \
+  '["shop_petg_colour","shop_petg_colour"]' "the file names its own color still and carries it, made again"
 ui_mark
 ui_step "close (Esc)"                      ui_key Escape
 ui_expect_new "Materials closed after changes" "closed"

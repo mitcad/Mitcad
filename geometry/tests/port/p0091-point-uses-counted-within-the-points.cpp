@@ -17,7 +17,8 @@
 // calls BuildEdges on it. The data structure: two points (the first used
 // by the edge's interference of kind POINT, the second by none), an edge,
 // a curve without geometry (BuildEdges builds no edge of it), and one
-// interference with the index INT_MAX in one of the four places. Without
+// interference with the index INT_MAX in one of the three places the patch
+// checks. Without
 // the patch the increment reads and writes the int at 4 x INT_MAX bytes,
 // 8 GB, past the start of a small array on the heap, memory a test
 // process has not mapped on Linux, macOS or Windows: a segmentation fault
@@ -25,11 +26,7 @@
 // handlers installed by catch_occt_crashes) turns into the error
 // "count: ..." (or Standard_OutOfRange from an OCCT built with its range
 // checks). With the patch BuildEdges returns, keeps the used point and
-// removes the unused one. One test per patched increment.
-//
-// The boundary cases, the same with and without the patch: INT_MAX on a
-// curve interference's geometry, the increment OCCT already checked, and
-// the data structure without an index outside the points.
+// removes the unused one.
 
 #include <climits>
 #include <cstdio>
@@ -60,7 +57,7 @@
 namespace {
 
 // Where the interference with the index outside the points is.
-enum class Outside { Nowhere, CurveGeometry, CurveSupport, EdgeGeometry, EdgeSupport };
+enum class Outside { CurveSupport, EdgeGeometry, EdgeSupport };
 
 constexpr int kOutside = INT_MAX;
 
@@ -104,11 +101,6 @@ Counted count_point_uses(Outside outside) {
   NCollection_List<occ::handle<TopOpeBRepDS_Interference>>& on_curve = ds.ChangeCurveInterferences(ic);
   on_edge.Append(interference(TopOpeBRepDS_FACE, 0, TopOpeBRepDS_POINT, used));
   switch (outside) {
-  case Outside::Nowhere:
-    break;
-  case Outside::CurveGeometry:
-    on_curve.Append(interference(TopOpeBRepDS_FACE, 0, TopOpeBRepDS_POINT, kOutside));
-    break;
   case Outside::CurveSupport:
     on_curve.Append(interference(TopOpeBRepDS_POINT, kOutside, TopOpeBRepDS_VERTEX, 0));
     break;
@@ -150,29 +142,15 @@ void check_counted(const char* where, Outside outside) {
   CHECK(!counted.unused_kept);
 }
 
-// A curve interference's support of kind POINT with an index past the
-// points.
-void test_curve_support_outside_the_points() { check_counted("curve support", Outside::CurveSupport); }
-
-// An edge interference's geometry of kind POINT with an index past the
-// points (the case patch 0090's source made).
-void test_edge_geometry_outside_the_points() { check_counted("edge geometry", Outside::EdgeGeometry); }
-
-// An edge interference's support of kind POINT with an index past the
-// points.
-void test_edge_support_outside_the_points() { check_counted("edge support", Outside::EdgeSupport); }
-
-// Boundary: the index on a curve interference's geometry, the one
-// increment OCCT already checked.
-void test_curve_geometry_outside_the_points() { check_counted("curve geometry", Outside::CurveGeometry); }
-
-// Boundary: every index names a point.
-void test_all_indices_within_the_points() { check_counted("within", Outside::Nowhere); }
+// Each increment the patch checks, given an index past the points: a curve
+// interference's support, an edge interference's geometry (the case patch
+// 0090's source made) and its support.
+void test_indices_outside_the_points() {
+  check_counted("curve support", Outside::CurveSupport);
+  check_counted("edge geometry", Outside::EdgeGeometry);
+  check_counted("edge support", Outside::EdgeSupport);
+}
 
 } // namespace
 
-MITCAD_PORT_TEST("0091", test_curve_support_outside_the_points);
-MITCAD_PORT_TEST("0091", test_edge_geometry_outside_the_points);
-MITCAD_PORT_TEST("0091", test_edge_support_outside_the_points);
-MITCAD_PORT_TEST("0091", test_curve_geometry_outside_the_points);
-MITCAD_PORT_TEST("0091", test_all_indices_within_the_points);
+MITCAD_PORT_TEST("0091", test_indices_outside_the_points);

@@ -17,6 +17,7 @@
 #include <QtLogging>
 
 #include "../framework/SettingsTransfer.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CloudClient.hpp"
 #include "CloudConsent.hpp"
 #include "CloudController.hpp"
@@ -206,7 +207,7 @@ QJsonObject SettingsSync::now(const char* name, QJsonObject fields) {
   const QJsonObject answer = cloudCommandNow(fields);
   if (!cloudErrorClass(answer).isEmpty()) {
     qWarning().noquote() << QStringLiteral("Settings sync: %1 failed: %2")
-                                .arg(QLatin1String(name), cloudErrorText(answer));
+                                .arg(QLatin1String(name), logname::text(cloudErrorText(answer)));
   }
   return answer;
 }

@@ -46,7 +46,6 @@ wait-log '^Locate Missing File of Gone: Gone\.sldprt$' 20
 focus-dialog '^Locate Gone\.sldprt$' 20
 key ctrl+a
 type "${MITCAD_TEST_WORK}/moved/renamed/Spare.sldprt"
-sleep 300
 key Return
 wait-log '^Locate Missing File of Gone: part Spare\.sldprt imported, 1 bodies, 0 occurrences placed, another name; 0 of its files missing$' 120
 wait-idle 60

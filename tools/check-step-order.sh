@@ -291,19 +291,26 @@ step_order_patch_body() {
 }
 
 step_order_files_digest() {
-  local file files=() patches=()
+  local file body files=() patches=()
   while IFS= read -r -d '' file; do
     files+=("$file")
     case $file in
-      *.patch) patches+=("$(step_order_patch_body "$file" | md5sum | cut -d' ' -f1)  $file") ;;
+      *.patch)
+        body=$(step_order_patch_body "$file" | md5sum)
+        patches+=("${body%% *}  $file")
+        ;;
     esac
-  done < <(find "$@" -type f -not -path '*/__pycache__/*' -print0 2> /dev/null | grep -zvE '\.md$' | sort -z)
+  done < <(find "$@" -type f -not -path '*/__pycache__/*' -not -name '*.md' -print0 2> /dev/null | sort -z)
   [ ${#files[@]} -gt 0 ] || return 0
+  if [ ${#patches[@]} -eq 0 ]; then
+    printf '%s\0' "${files[@]}" | xargs -0 md5sum
+    return
+  fi
   # md5sum's line: 32 digits, two spaces, the path from column 35.
   printf '%s\0' "${files[@]}" | xargs -0 md5sum |
     awk 'NR == FNR { if ($0 != "") body[substr($0, 35)] = $0; next }
       { path = substr($0, 35); print ((path in body) ? body[path] : $0) }' \
-      <(printf '%s\n' ${patches[@]+"${patches[@]}"}) -
+      <(printf '%s\n' "${patches[@]}") -
 }
 
 step_order_node_queue() {
@@ -324,10 +331,16 @@ step_order_node_queue() {
 # has written into the case's folder that it got there (a phase, "asked",
 # "looks", "node"); the pauses between two looks at a file order nothing.
 step_order_self_test_crates() {
-  local dir=$1 check=$2 name text main
+  local dir=$1 check=$2 name text main functions=""
   # mapfile and BASHPID are the check script's own need; an older bash
   # (macOS's) skips the cases.
   [ "${BASH_VERSINFO[0]}" -ge 4 ] || return 0
+  # Cut out once; each case defines them in its own subshell.
+  for name in pipeline_mark cargo_node_taken cargo_ask_node cargo_later build_passed cargo_where cargo_early; do
+    text=$(awk -v head="$name() {" '$0 == head { on = 1 } on { print } on && $0 == "}" { exit }' "$check")
+    [ -n "$text" ] || fail "crates: check-all.sh has no function $name"
+    functions+=$text$'\n'
+  done
   # crates_use name: the case's files; crates_new name: emptied too.
   crates_use() {
     LOGS=$dir/crates-$1
@@ -420,11 +433,7 @@ step_order_self_test_crates() {
     failed=0
     set -u
     unset MITCAD_CHECK_SLICE MITCAD_GATE_PRIO MITCAD_GATE_HOLD_WAIT MITCAD_CARGO_JOB_MIB NODE_WAIT
-    for name in pipeline_mark cargo_node_taken cargo_ask_node cargo_later build_passed cargo_where cargo_early; do
-      text=$(awk -v head="$name() {" '$0 == head { on = 1 } on { print } on && $0 == "}" { exit }' "$check")
-      [ -n "$text" ] || fail "crates: check-all.sh has no function $name"
-      eval "$text"
-    done
+    eval "$functions"
     command -v flock > /dev/null 2>&1 || flock() { :; }
     # The group's wait between two looks at the build step's state
     # (cargo_ask_node): a line in "looks" for each, for crates_looks.
@@ -669,15 +678,31 @@ step_order_self_test_crates() {
     crates_looked crates_is crates_phases crates_said crates_build_ok crates_begin
 }
 
+# step_order_self_test_dir [DIR]: where the self-test's scratch files go: the
+# folder the test runner made for this test alone (TMPDIR, mitcad-test-...: on
+# the machine the test runs on, removed after it), else DIR (default
+# build/check-step-order-self-test in the checkout). A check node reaches the
+# build folder over the network, and each small file the cases write, look at
+# and lock there waits for the file server (mitcad#7509).
+step_order_self_test_dir() {
+  local own=${TMPDIR:-}
+  own=${own%/}
+  if [[ ${own##*/} == mitcad-test-* ]] && [ -d "$own" ]; then
+    echo "$own/check-step-order"
+  else
+    echo "${1:-$(dirname "${BASH_SOURCE[0]}")/../build/check-step-order-self-test}"
+  fi
+}
+
 # The self-test: its scratch files, overwritten by each run, in the folder
-# given (default build/check-step-order-self-test in the checkout).
+# step_order_self_test_dir names for the one given.
 step_order_self_test() {
   local failed=0 out dir plan phase check want
   fail() {
     echo "FAIL: $*" >&2
     failed=1
   }
-  dir=${1:-$(dirname "${BASH_SOURCE[0]}")/../build/check-step-order-self-test}
+  dir=$(step_order_self_test_dir "${1:-}")
   mkdir -p "$dir" || return 1
   plan=$dir/ctest-plan.tsv
   phase=$dir/ctest.phase
@@ -996,7 +1021,12 @@ step_order_self_test() {
   [ "$out" = "--node-wait 300" ] || fail "node queue: without the queue the step's own wait: \"$out\""
 
   # The check script decides by these and starts its steps in this order.
-  check="$(dirname "${BASH_SOURCE[0]}")/check-all.sh"
+  # Some hundred reads of it follow: from one copy beside the scratch files.
+  check=$dir/check-all.sh
+  if ! cat "$(dirname "${BASH_SOURCE[0]}")/check-all.sh" > "$check"; then
+    fail "check-all.sh cannot be copied to $check"
+    return 1
+  fi
   # line text: the number of the first line holding the text.
   line() { grep -n -m1 -F -e "$1" "$check" | cut -d: -f1; }
   for want in 'source "$PIPE/tools/check-step-order.sh"' 'step_order_cargo_builds ' 'step_order_cargo_jobs "$mib"' \

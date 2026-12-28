@@ -29,7 +29,7 @@ use mitcad_model::sketch::Ref;
 use mitcad_model::topo::{EdgeName, FaceName};
 use mitcad_model::{
     AttachmentSource, Comment, CommentAttachment, CommentEdit, CommentFound, CommentSketchItem,
-    CommentStatus, CommentTarget, CommentTargetKind, Document, attachment_number,
+    CommentStatus, CommentTarget, CommentTargetKind, Document, attachment_number, cam_target_name,
 };
 
 named_enum! {
@@ -443,7 +443,7 @@ fn comment_json<K: Kernel>(doc: &Document<K>, comment: &Comment) -> Value {
             value["place"] = json!(found.place.or(comment.place));
         }
         Err(why) => {
-            value["label"] = json!(gone_label(doc, &comment.target));
+            value["label"] = json!(gone_label(doc, comment));
             value["place"] = json!(comment.place);
             value["error"] = json!(why);
         }
@@ -500,7 +500,28 @@ fn target_now<K: Kernel>(doc: &Document<K>, target: &CommentTarget) -> Result<Fo
             label: "Design".to_owned(),
             place: None,
         }),
+        // The CAM has no place in the design (mitcad#7223).
+        CommentTargetKind::CamSetup(id) => on_cam(doc, target, "setup", id),
+        CommentTargetKind::CamOperation(id) => on_cam(doc, target, "operation", id),
+        CommentTargetKind::CamPattern(id) => {
+            on_cam(doc, target, "toolpath pattern of the operation", id)
+        }
     }
+}
+
+/// A CAM setup, an operation or a toolpath pattern by the name it has.
+fn on_cam<K: Kernel>(
+    doc: &Document<K>,
+    target: &CommentTarget,
+    what: &str,
+    id: u32,
+) -> Result<Found, String> {
+    let name = cam_target_name(&doc.state().cam, target)
+        .ok_or_else(|| format!("the {what} {id} is gone"))?;
+    Ok(Found {
+        label: name.to_owned(),
+        place: None,
+    })
 }
 
 /// A body, or a face, edge or vertex of it, found at the marker: the body
@@ -750,8 +771,9 @@ fn sketch_place<K: Kernel>(
 }
 
 /// What an orphan's target was, in words, from what is left of it: names
-/// where they are still there, else ids.
-fn gone_label<K: Kernel>(doc: &Document<K>, target: &CommentTarget) -> String {
+/// where they are still there, else ids; a setup, an operation or a
+/// toolpath pattern by the name it had last.
+fn gone_label<K: Kernel>(doc: &Document<K>, comment: &Comment) -> String {
     let feature = |uid: FeatureUid| {
         doc.feature(uid)
             .map_or_else(|| uid.to_string(), |entry| entry.name.clone())
@@ -763,7 +785,8 @@ fn gone_label<K: Kernel>(doc: &Document<K>, target: &CommentTarget) -> String {
             uid.to_string()
         }
     };
-    match target.kind() {
+    let last_name = |what: &str| comment.last_name.clone().unwrap_or_else(|| what.to_owned());
+    match comment.target.kind() {
         Ok(CommentTargetKind::Feature(uid)) => feature(uid),
         Ok(CommentTargetKind::Body(uid)) => body(uid),
         Ok(CommentTargetKind::Face(uid, face)) => {
@@ -781,6 +804,9 @@ fn gone_label<K: Kernel>(doc: &Document<K>, target: &CommentTarget) -> String {
         Ok(CommentTargetKind::Parameter(name)) => name.to_owned(),
         Ok(CommentTargetKind::Point(_)) => "Point".to_owned(),
         Ok(CommentTargetKind::Design) => "Design".to_owned(),
+        Ok(CommentTargetKind::CamSetup(_)) => last_name("Setup"),
+        Ok(CommentTargetKind::CamOperation(_)) => last_name("Operation"),
+        Ok(CommentTargetKind::CamPattern(_)) => last_name("Toolpath pattern"),
         Err(_) => "?".to_owned(),
     }
 }

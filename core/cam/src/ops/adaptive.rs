@@ -50,7 +50,7 @@ use super::pocket::{Left, PocketOp, Room, is_empty, pocket_fits, region_shape, s
 use super::{Depths, Direction, Heights, Told, check_mill};
 use crate::geom::{Contour, Region, Segment, Vertex};
 use crate::tool::{Cutting, Tool, fmt_mm};
-use crate::toolpath::{Motion, Move, PathBuilder, Toolpath, move_points};
+use crate::toolpath::{Motion, Move, PathBuilder, Toolpath, arc_sweep, move_length, move_points};
 use crate::{CamError, PlacedNote};
 
 /// Adaptive clearing's setting; `{}` in JSON takes the defaults.
@@ -6215,6 +6215,7 @@ pub fn pocket_leaving(
                 over: left.over(),
                 radius: left.radius(),
                 floors: Vec::new(),
+                farther: None,
             };
             Ok((path, Some((told, why))))
         }
@@ -6947,6 +6948,265 @@ pub(super) fn runs_into(
     }
     None
 }
+
+/// A piece of a floor move, from where it begins.
+type Bit = ([f64; 3], Move);
+
+/// `m` from `from` in pieces no longer than `step`, each a line or an arc as
+/// it is.
+fn in_bits(from: [f64; 3], m: &Move, step: f64, bits: &mut Vec<Bit>) {
+    let to = m.to();
+    let n = |len: f64| ((len / step).ceil() as usize).max(1);
+    match *m {
+        Move::Arc {
+            center, ccw, feed, ..
+        } => {
+            let rad = dist2([from[0], from[1]], center);
+            let sweep = arc_sweep([from[0], from[1]], [to[0], to[1]], center, ccw);
+            let a0 = (from[1] - center[1]).atan2(from[0] - center[0]);
+            let n = n(rad * sweep.abs());
+            let mut at = from;
+            for k in 1..=n {
+                let a = a0 + sweep * k as f64 / n as f64;
+                let q = if k == n {
+                    to
+                } else {
+                    [center[0] + rad * a.cos(), center[1] + rad * a.sin(), to[2]]
+                };
+                let bit = Move::Arc {
+                    to: q,
+                    center,
+                    ccw,
+                    feed,
+                };
+                bits.push((at, bit));
+                at = q;
+            }
+        }
+        Move::Line { feed, .. } => {
+            let n = n(dist2([from[0], from[1]], [to[0], to[1]]));
+            let mut at = from;
+            for k in 1..=n {
+                let s = k as f64 / n as f64;
+                let q = if k == n {
+                    to
+                } else {
+                    [0, 1, 2].map(|i| from[i] + (to[i] - from[i]) * s)
+                };
+                bits.push((at, Move::Line { to: q, feed }));
+                at = q;
+            }
+        }
+        Move::Rapid { .. } => {}
+    }
+}
+
+/// The feeds and heights of the ways [`where_it_cuts`] makes.
+#[derive(Clone, Copy)]
+pub(super) struct Ways {
+    pub lift: f64,
+    pub over: f64,
+    pub plunge: f64,
+    pub retract: f64,
+    pub clearance: f64,
+}
+
+/// `path`, planned for a 3D level as if nothing of it were cut yet, only
+/// where it meets what `rest` leaves of the level: the same even rounds,
+/// broken off over the floor that is gone. With less standing in its way no
+/// cut takes more than it was planned to. None where that would come down on
+/// what stands, or go over the engagement `allowed`.
+pub(super) fn where_it_cuts(
+    op: &PocketOp,
+    tool: &Tool,
+    stock: Option<[[f64; 2]; 2]>,
+    room: Room,
+    path: &Toolpath,
+    ways: Ways,
+    allowed: f64,
+) -> Option<Toolpath> {
+    let (r, z) = (tool.radius(), op.depths.bottom);
+    let on = |v: f64| (v - z).abs() < 1e-6;
+    let region = stock.and_then(|[lo, hi]| region_in_box(&op.region, lo, hi).ok());
+    let region = region.as_ref().unwrap_or(&op.region);
+    let mut work = Sim::new(Ground::new(region, room.rest), r, z, false)?;
+    let mut hops = Hops::new(op, tool, stock, room);
+    // The rounds: the way down to each and the pieces of its cut.
+    let mut rounds: Vec<(Vec<Bit>, Vec<Bit>)> = Vec::new();
+    let mut at = path.moves.first()?.to();
+    let (mut down, mut cut): (Vec<Bit>, Vec<Bit>) = Default::default();
+    for m in &path.moves[1..] {
+        if on(at[2]) && on(m.to()[2]) && !matches!(m, Move::Rapid { .. }) {
+            in_bits(at, m, r / 8.0, &mut cut);
+        } else {
+            if !cut.is_empty() {
+                rounds.push((std::mem::take(&mut down), std::mem::take(&mut cut)));
+            }
+            if m.to()[2] < at[2] - 1e-9 && !matches!(m, Move::Rapid { .. }) {
+                down.push((at, *m));
+            } else {
+                down.clear();
+            }
+        }
+        at = m.to();
+    }
+    if !cut.is_empty() {
+        rounds.push((down, cut));
+    }
+    let long = |bits: &[Bit]| bits.iter().map(|(a, m)| move_length(*a, m)).sum::<f64>();
+    let xy = |p: [f64; 3]| [p[0], p[1]];
+    // Less than this is a crumb, no cut to go to.
+    let crumb = (REST_THIN * r).powi(2);
+    let mut b = PathBuilder::new();
+    for (down, bits) in &rounds {
+        let before = work.removed;
+        for (from, m) in down {
+            work.feed(*from, m);
+        }
+        let dug = work.removed - before > crumb;
+        // The stretches that take something, those close together in one.
+        let took: Vec<f64> = bits.iter().map(|(_, m)| work.clear(xy(m.to()))).collect();
+        let mut some: Vec<(usize, usize, f64)> = Vec::new();
+        for (k, &t) in took.iter().enumerate().filter(|t| *t.1 > 0.0) {
+            match some.last_mut() {
+                Some(s) if long(&bits[s.1..k]) < GAP * r => (s.1, s.2) = (k + 1, s.2 + t),
+                _ => some.push((k, k + 1, t)),
+            }
+        }
+        some.retain(|s| s.2 > crumb);
+        if dug && some.first().is_none_or(|s| s.0 > 0) {
+            some.insert(0, (0, 1, 0.0));
+        }
+        let mut done = 0;
+        for (first, last, _) in some {
+            // From floor that is clear, and on until it is out again.
+            let mut first = first;
+            let whole = dug && first == 0;
+            let stands = |hops: &Hops, p: [f64; 3]| {
+                hops.sim.as_ref().is_none_or(|s| s.material_under(xy(p)))
+            };
+            let mut lead = 0.0;
+            while !whole && first > done && (lead < 0.5 * r || stands(&hops, bits[first].0)) {
+                first -= 1;
+                lead += move_length(bits[first].0, &bits[first].1);
+            }
+            let s = bits[first].0;
+            let mut last = last;
+            let mut out = 0.0;
+            while last < bits.len() && out < 0.25 * r {
+                out += move_length(bits[last].0, &bits[last].1);
+                last += 1;
+            }
+            let entry = if whole {
+                down.first().map_or(s, |d| d.0)
+            } else {
+                s
+            };
+            if !whole && stands(&hops, s) {
+                return None;
+            }
+            match b.at() {
+                Some(p) if dist2(xy(p), xy(s)) < 1e-6 && on(p[2]) => {}
+                Some(p) if !whole && dist2(xy(p), xy(s)) < 40.0 * r && hops.clear(xy(p), xy(s)) => {
+                    b.line([p[0], p[1], z + ways.lift], ways.over);
+                    b.line([s[0], s[1], z + ways.lift], ways.over);
+                    b.line(s, ways.plunge);
+                }
+                p => {
+                    if p.is_some() {
+                        b.retract_to(xy(entry), ways.retract);
+                    } else {
+                        b.rapid([entry[0], entry[1], ways.clearance]);
+                        b.rapid([entry[0], entry[1], ways.retract]);
+                    }
+                    if whole {
+                        b.line(entry, ways.plunge);
+                        for (_, m) in down {
+                            b.go(m);
+                        }
+                    } else {
+                        b.line(s, ways.plunge);
+                    }
+                }
+            }
+            if whole && let Some(sim) = &mut hops.sim {
+                for (from, m) in down {
+                    sim.feed(*from, m);
+                }
+            }
+            for (from, m) in &bits[first..last] {
+                b.go(m);
+                if let Some(sim) = &mut hops.sim {
+                    sim.feed(*from, m);
+                }
+            }
+            done = last;
+        }
+    }
+    let most = |s: &Sim| s.trace.iter().map(|t| t.1).fold(0.0, f64::max);
+    let peak = hops.sim.as_ref().map_or(f64::INFINITY, most);
+    if asked("MITCAD_ADAPTIVE_TIMES") {
+        eprintln!("round {z:.2}: {peak:.1} deg at most of {allowed:.1}");
+    }
+    let mut made = b.finish();
+    joined(&mut made.moves);
+    (peak <= allowed && !made.moves.is_empty()).then_some(made)
+}
+
+/// The pieces [`in_bits`] made of a move in one again.
+fn joined(moves: &mut Vec<Move>) {
+    let mut out: Vec<Move> = Vec::with_capacity(moves.len());
+    let mut starts: Vec<[f64; 3]> = Vec::new();
+    for m in moves.drain(..) {
+        let at = out.last().map(Move::to);
+        let same = match (out.last(), &m, starts.last()) {
+            (
+                Some(Move::Arc {
+                    center: c,
+                    ccw: w,
+                    feed: f,
+                    to: q,
+                }),
+                Move::Arc {
+                    center,
+                    ccw,
+                    feed,
+                    to,
+                },
+                Some(s),
+            ) => {
+                let turned = arc_sweep([s[0], s[1]], [q[0], q[1]], *c, *w).abs()
+                    + arc_sweep([q[0], q[1]], [to[0], to[1]], *c, *w).abs();
+                c == center && w == ccw && f == feed && turned < 0.9 * TAU
+            }
+            (Some(Move::Line { to: q, feed: f }), Move::Line { to, feed }, Some(s)) => {
+                let (d, e) = (
+                    [0, 1, 2].map(|i| q[i] - s[i]),
+                    [0, 1, 2].map(|i| to[i] - s[i]),
+                );
+                let (l, along) = (
+                    e.iter().map(|v| v * v).sum::<f64>().sqrt(),
+                    [0, 1, 2].iter().map(|&i| d[i] * e[i]).sum::<f64>(),
+                );
+                let k = along / (l * l).max(1e-12);
+                let off = [0, 1, 2].iter().map(|&i| (d[i] - k * e[i]).powi(2));
+                f == feed && (0.0..=1.0).contains(&k) && off.sum::<f64>().sqrt() < 1e-6
+            }
+            _ => false,
+        };
+        if same {
+            out.pop();
+        } else {
+            starts.push(at.unwrap_or_else(|| m.to()));
+        }
+        out.push(m);
+    }
+    *moves = out;
+}
+
+/// Cuts of a round no farther apart than this many radii stay one, the tool
+/// going on over the floor between them.
+const GAP: f64 = 4.0;
 
 /// The engagement an adaptive clearing may reach: its load and the little
 /// more its walk may take.
@@ -7700,6 +7960,72 @@ mod tests {
             "{}",
             most(1.5)
         );
+    }
+
+    /// A level planned as if whole, its middle gone already: the same cuts
+    /// where something stands, all of it cut, down only where the floor is
+    /// clear, and the middle left out.
+    #[test]
+    fn a_whole_levels_rounds_are_cut_only_where_something_stands() {
+        let o = pocket_op(
+            Region::new(Contour::rectangle([0.0, 0.0], [90.0, 50.0]), vec![]),
+            80.0,
+        );
+        let z = o.depths.bottom;
+        let mut gone = o.clone();
+        gone.region = Region::new(Contour::rectangle([30.0, 0.0], [60.0, 50.0]), vec![]);
+        let tool = Tool::flat_end_mill(1, 10.0);
+        let first = super::super::pocket(&gone, &tool).unwrap();
+        let whole = super::super::pocket(&o, &tool).unwrap();
+        let before = [EarlierCut {
+            tool: &tool,
+            path: &first,
+        }];
+        let rest = Rest::at(&before, z, 0.0);
+        let room = Room {
+            rest: Some(&rest),
+            ..Room::of(&o, &tool)
+        };
+        let ways = Ways {
+            lift: 1.5,
+            over: 3000.0,
+            plunge: 300.0,
+            retract: 5.0,
+            clearance: 15.0,
+        };
+        let path = where_it_cuts(&o, &tool, None, room, &whole, ways, 180.0).unwrap();
+        let both = [
+            before[0],
+            EarlierCut {
+                tool: &tool,
+                path: &path,
+            },
+        ];
+        let alone = [EarlierCut {
+            tool: &tool,
+            path: &whole,
+        }];
+        let (left, usual) = (
+            left_after_cuts(&o.region, &both, z),
+            left_after_cuts(&o.region, &alone, z),
+        );
+        assert!(left < usual + 2.0, "{left} left, {usual} by the whole");
+        assert_eq!(
+            down_onto_material(&path, Ground::new(&o.region, Some(&rest)), 5.0, z),
+            None
+        );
+        let cut = |path: &Toolpath| {
+            let ends: Vec<[f64; 3]> = path.moves.iter().map(Move::to).collect();
+            let low = |p: [f64; 3]| (p[2] - z).abs() < 1e-6;
+            ends.windows(2)
+                .zip(&path.moves[1..])
+                .filter(|(w, _)| low(w[0]) && low(w[1]))
+                .map(|(w, m)| move_length(w[0], m))
+                .sum::<f64>()
+        };
+        let (part, all) = (cut(&path), cut(&whole));
+        assert!(part < 0.8 * all, "{part:.0} of {all:.0} mm");
+        assert!(part > 0.4 * all, "{part:.0} of {all:.0} mm");
     }
 
     #[test]

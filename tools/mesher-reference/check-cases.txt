@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: MIT
 # The bodies of the stored reference meshes (MITCAD_MESHER_REFERENCE's
 # index.json) that the ctest cli.mesher_reference compares in every check
-# (mitcad#4811), one per line: the ones that take at most 40 s each in the
-# full-set run (compare-all.sh), so that the test stays well inside a check:
-# they and parts-d7b461b4 took 90 s together at simulation b642cc09d8, 1 to
-# 26 s each. No body of the nist group was that fast. Compared by compare-all
-# only: dataset-8861e99f, over 110 s (mitcad#5962), and parts-d7b461b4, no
-# worse, but 84 s of its 90 s limit in a check on Linux. Those known to be
-# worse are in known-worse.txt. In the bundle checks of 24.12.2026 the 12 took
-# 3 to 77 s each, 158 to 213 s in all; the ctest meshes four at a time since
-# (mitcad#6542).
+# (mitcad#4811), one per line; compare-all compares the whole set. Chosen among
+# those with stored finite element results so that the test, four at a time,
+# stays within 100 s (mitcad#7358): estimated at 50 s, how is in README.md, "The
+# ctest's bodies with results". The first six have agreed points, so their
+# stresses are compared; of the last two the largest displacement alone.
+# Off the list since: cases-cb955806 and models-48880139 (an estimated 85 and
+# 60 s with their solve, no agreed points), parts-a7edd299 (a thin plate like
+# parts-b317ee17, no agreed points) and parts-e57f3bb9 (no stored results).
 netgen-screw
 design-08b70d3a
 design-0757d788
 design-a023be08
 design-3a5cefe3
-models-48880139
-models-cc62c7c4
-cases-cb955806
-parts-b317ee17
-parts-e57f3bb9
 parts-1693fbda
-parts-a7edd299
+parts-b317ee17
+models-cc62c7c4

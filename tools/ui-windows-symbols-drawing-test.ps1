@@ -35,7 +35,7 @@ foreach ($chrome in @('floating', 'docked')) {
   if ($LASTEXITCODE -ne 0) { Ui-Fail "the design ($chrome)" }
   $env:MITCAD_TEST_WORK = $work
   $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/symbols-drawing.mitcad-ui'
-  $env:MITCAD_TEST_STEP_MS = '100'
+  $env:MITCAD_TEST_STEP_MS = '60'
   Ui-StartApp "symbols-drawing-$chrome" @('--ui=qt', '--no-mcp', '--no-recovery', "--chrome=$chrome", '--open', $design)
   $null = $script:UiProcess.Handle
   if (-not $script:UiProcess.WaitForExit(120000)) { Ui-Fail "the driver timed out ($chrome)" }

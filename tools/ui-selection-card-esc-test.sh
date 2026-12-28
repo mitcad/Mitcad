@@ -20,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # One small design, written anew by each run.
-work=$root/build/ui-selection-card-esc
+work=$root/build/ui-selection-card-esc${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT

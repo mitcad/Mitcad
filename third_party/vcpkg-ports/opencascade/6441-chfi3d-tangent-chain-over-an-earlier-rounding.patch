@@ -1,0 +1,268 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a chain round a lug or a notch keeps the spine as its walk's guide
+(mitcad#6441).
+
+The case: a drafted plate's lower edge, a closed chain of tangent edges,
+goes down over the rounding between the plate's bottom and a lug under it,
+round the lug's end (an arc of 10, 209 degrees) and up again over the
+rounding on the other side. Rounded with 2 (or with 1, 1.5, 1.9) it failed:
+"the walk drags" on the first of those roundings, 17 points in.
+
+The cause: ChFi3d_UnfoldGuide (patch 1440) gives a walk between two analytic
+pieces the cubic between their end balls' centres as its guide where the
+spine's normal planes turn back past the balls, k (M - G).n of 0.9 or more,
+M the contacts' mid-point. It took M on the straight way between the two end
+balls' mid-points. That stands for the balls across one turn, which 1440 was
+made for. Here the straight way crosses above the lug while the spine goes
+round below it: M lay up to 16 from the spine, on the inner side of its
+turn, 1.63 was read where the balls give 0.12, and the guide became a
+straight line of 23 across the lug. The walk followed it until no ball
+between the faces had its contacts' mid-point in the line's normal plane.
+
+- ChFi3d_UnfoldGuide: the guide is replaced only where the spine folds at
+  the balls themselves too. M at a point of the spine's edge is that of the
+  ball touching the tangent planes of the edge's two faces there: from the
+  edge S R (n1 + n2) (1 - c) / (2 (1 + c)), n1 and n2 the faces' normals out
+  of the solid, c = n1.n2, S the side of the ball (the first end ball's).
+  Every edge under the guide is sampled as densely as a guide of one edge.
+  Where a normal cannot be read, M is taken as before. The limit is 1440's
+  0.9, and the old test stays before the new one: no guide is replaced that
+  was not before.
+- With MITCAD_TRACE_FILLET_WALK set, both folds of such a guide are printed.
+
+The walk, the ball and its tolerances are unchanged; a guide that is
+replaced as before gives the same sections.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6441.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index 36a760df..19fd810d 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -880,10 +880,13 @@ NCollection_List<ChFi3d_PivotEnd>& ChFi3d_PivotEnds();
+ //! corner where the spine turns, mitcad#1396), becomes the cubic from the
+ //! centre of the ball before it to the centre of the ball after it, with the
+ //! spine's tangents there: the same sections at its ends, normal planes that
+-//! turn with the ball between them. Other guides are left as they are.
++//! turn with the ball between them. Other guides are left as they are, also
++//! one that goes round a lug or a notch whose balls lie beside it
++//! (mitcad#6441). EFMap: the faces of the solid's edges.
+ void ChFi3d_UnfoldGuide(const occ::handle<ChFiDS_ElSpine>& HES,
+                         const occ::handle<ChFiDS_Spine>&   Spine,
+                         const TopOpeBRepDS_DataStructure&  DStr,
++                        const ChFiDS_Map&                  EFMap,
+                         const double                       Tol);
+ 
+ //! Whether the two faces of the edge meet tangentially all along it with
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 7ea670bf..eb765ac1 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -31781,7 +31781,7 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+     ChFi3d_PerformElSpine(ILES.ChangeValue(), Spine, myConti, tolesp, false, aFreeEnds);
+     // (A guide the balls' contacts lie beyond the turn of: the walk's own,
+     // ChFi3d_UnfoldGuide.)
+-    ChFi3d_UnfoldGuide(ILES.Value(), Spine, myDS->DS(), tolesp);
++    ChFi3d_UnfoldGuide(ILES.Value(), Spine, myDS->DS(), myEFMap, tolesp);
+     // (A guide that bends faster than the balls move where the stripe's
+     // contacts looped, the stripe computed again: ChFi3d_EaseGuideAtFolds,
+     // mitcad#3375.)
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Guide.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Guide.cxx
+index 4b48e53c..7f36406e 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Guide.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Guide.cxx
+@@ -30,19 +30,26 @@
+ #include <ChFi3d_Builder_0.hxx>
+ 
+ #include <BRepAdaptor_Surface.hxx>
++#include <BRep_Tool.hxx>
+ #include <ChFiDS_ElSpine.hxx>
+ #include <ChFiDS_FaceInterference.hxx>
+ #include <ChFiDS_FilSpine.hxx>
++#include <ChFiDS_Map.hxx>
+ #include <ChFiDS_Spine.hxx>
+ #include <ChFiDS_SurfData.hxx>
++#include <ElCLib.hxx>
+ #include <Geom2d_Curve.hxx>
+ #include <GeomAdaptor_Curve.hxx>
+ #include <Geom_BSplineCurve.hxx>
+ #include <Geom_Surface.hxx>
+ #include <NCollection_Array1.hxx>
++#include <NCollection_List.hxx>
++#include <NCollection_Map.hxx>
+ #include <TopOpeBRepDS_DataStructure.hxx>
+ #include <TopOpeBRepDS_Surface.hxx>
++#include <TopTools_ShapeMapHasher.hxx>
+ #include <TopoDS.hxx>
++#include <TopoDS_Edge.hxx>
+ #include <TopoDS_Face.hxx>
+ #include <gp.hxx>
+ #include <gp_Pnt.hxx>
+@@ -50,6 +57,8 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdio>
++#include <cstdlib>
+ 
+ namespace
+ {
+@@ -160,6 +169,123 @@ double ugMaxFold(const Adaptor3d_Curve& Cv, const double WF, const double WL, co
+   return f;
+ }
+ 
++//! The offset from the spine's point at t, on its edge ie, to the mid-point
++//! of the contacts of the ball of radius R there, the edge's two faces
++//! taken as their tangent planes: S R (n1 + n2) (1 - c) / (2 (1 + c)), n1 and n2 the
++//! faces' normals out of the solid, c = n1.n2, S -1 for a ball inside the
++//! solid (a convex edge) and 1 outside it. False where the edge has not two
++//! faces or a normal cannot be read there.
++bool ugMidAt(const occ::handle<ChFiDS_Spine>& Spine,
++             const ChFiDS_Map&                EFMap,
++             const int                        ie,
++             const double                     t,
++             const double                     R,
++             const double                     S,
++             gp_Vec&                          Off)
++{
++  const TopoDS_Edge& E = Spine->Edges(ie);
++  if (E.IsNull() || !EFMap.Contains(E))
++  {
++    return false;
++  }
++  double u = 0.;
++  Spine->Parameter(ie, t, u, false);
++  gp_Vec                                                 N[2];
++  int                                                    n = 0;
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aSeen;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(E)); it.More(); it.Next())
++  {
++    if (!aSeen.Add(it.Value()))
++    {
++      continue;
++    }
++    if (n == 2)
++    {
++      return false;
++    }
++    const TopoDS_Face&              F = TopoDS::Face(it.Value());
++    double                          f = 0., l = 0.;
++    const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(E, F, f, l);
++    if (aPC.IsNull())
++    {
++      return false;
++    }
++    const gp_Pnt2d            uv = aPC->Value(std::max(f, std::min(l, u)));
++    const BRepAdaptor_Surface aS(F, false);
++    gp_Pnt                    X;
++    gp_Vec                    du, dv;
++    aS.D1(uv.X(), uv.Y(), X, du, dv);
++    N[n] = du.Crossed(dv);
++    if (N[n].Magnitude() < gp::Resolution())
++    {
++      return false;
++    }
++    N[n].Normalize();
++    if (F.Orientation() == TopAbs_REVERSED)
++    {
++      N[n].Reverse();
++    }
++    n++;
++  }
++  const double c = n == 2 ? N[0].Dot(N[1]) : -1.;
++  if (1. + c < 1.e-6)
++  {
++    return false;
++  }
++  Off = (N[0] + N[1]) * (S * R * (1. - c) / (2. * (1. + c)));
++  return true;
++}
++
++//! The largest fold of the spine's guide over [WF, WL], the mid-point of
++//! the ball at each point of the spine's edges (ugMidAt; between the end
++//! balls' where that cannot be read), M0 the first end ball's.
++double ugSpineFold(const Adaptor3d_Curve&           Cv,
++                   const occ::handle<ChFiDS_Spine>& Spine,
++                   const ChFiDS_Map&                EFMap,
++                   const double                     R,
++                   const double                     WF,
++                   const double                     WL,
++                   const gp_Pnt&                    M0,
++                   const gp_Pnt&                    M1)
++{
++  // (The side of the ball, the same all along a contour: the first end's.)
++  const int    i0 = Spine->Index(WF, true);
++  const double w0 = Spine->IsPeriodic() ? ElCLib::InPeriod(WF, Spine->FirstParameter(i0),
++                                                          Spine->FirstParameter(i0) + Spine->Period())
++                                        : WF;
++  gp_Vec       aIn, aOut;
++  const gp_Vec aEnd(Cv.Value(WF), M0);
++  double       S = -1.;
++  if (ugMidAt(Spine, EFMap, i0, w0, R, -1., aIn) && ugMidAt(Spine, EFMap, i0, w0, R, 1., aOut)
++      && (aEnd - aOut).Magnitude() < (aEnd - aIn).Magnitude())
++  {
++    S = 1.;
++  }
++  double fold = -RealLast();
++  // (Every edge sampled as densely as a guide of one edge, so that a tight
++  // edge between long ones is not stepped over.)
++  // (Round a closed spine the guide may run past its period.)
++  const int nbed = Spine->NbEdges();
++  for (int k = 0; k < (Spine->IsPeriodic() ? 3 * nbed : nbed); k++)
++  {
++    const int    ie = 1 + k % nbed;
++    const double w  = Spine->IsPeriodic() ? (k / nbed - 1) * Spine->Period() : 0.;
++    const double a0 = std::max(WF, Spine->FirstParameter(ie) + w), a1 = std::min(WL, Spine->LastParameter(ie) + w);
++    const int    n  = 40;
++    for (int i = 0; i <= n && a1 > a0; i++)
++    {
++      const double t = a0 + (a1 - a0) * (0.001 + 0.998 * i / n);
++      gp_Vec       aOff;
++      const double a = (t - WF) / (WL - WF);
++      const gp_Pnt M = ugMidAt(Spine, EFMap, ie, t - w, R, S, aOff)
++                         ? Cv.Value(t).Translated(aOff)
++                         : gp_Pnt(M0.XYZ() * (1. - a) + M1.XYZ() * a);
++      fold           = std::max(fold, ugFold(Cv, t, M));
++    }
++  }
++  return fold;
++}
++
+ } // namespace
+ 
+ //=======================================================================
+@@ -170,6 +296,7 @@ double ugMaxFold(const Adaptor3d_Curve& Cv, const double WF, const double WL, co
+ void ChFi3d_UnfoldGuide(const occ::handle<ChFiDS_ElSpine>& HES,
+                         const occ::handle<ChFiDS_Spine>&   Spine,
+                         const TopOpeBRepDS_DataStructure&  DStr,
++                        const ChFiDS_Map&                  EFMap,
+                         const double                       Tol)
+ {
+   const occ::handle<ChFiDS_FilSpine> fsp = occ::down_cast<ChFiDS_FilSpine>(Spine);
+@@ -193,7 +320,22 @@ void ChFi3d_UnfoldGuide(const occ::handle<ChFiDS_ElSpine>& HES,
+   }
+   // (Only where the spine's normal planes come near to turning back: below
+   // that the walk follows them, as it did.)
+-  if (ugMaxFold(ES, WF, WL, M0, M1) < 0.9)
++  const double aFoldBetween = ugMaxFold(ES, WF, WL, M0, M1);
++  if (aFoldBetween < 0.9)
++  {
++    return;
++  }
++  // (And where they do so at the balls themselves: a guide that goes round a
++  // lug or a notch between two pieces on one line leaves the straight way
++  // between the end balls, whose points then lie far on the inner side of
++  // its turns though the balls lie beside it, mitcad#6441.)
++  const double aFold = ugSpineFold(ES, Spine, EFMap, R, WF, WL, M0, M1);
++  if (std::getenv("MITCAD_TRACE_FILLET_WALK") != nullptr)
++  {
++    std::fprintf(stderr, "fillet walk: guide %.9g to %.9g: fold %.3g at its balls, %.3g between the end balls'%s\n",
++                 WF, WL, aFold, aFoldBetween, aFold < 0.9 ? ": the spine's guide kept" : "");
++  }
++  if (aFold < 0.9)
+   {
+     return;
+   }

@@ -7,8 +7,7 @@
 # the stock in Simulate and gone when it closes
 # (tools/ui-scripts/cam-machine-table.mitcad-ui).
 #
-# Runs headless on Xvfb (see ui-test-lib.sh). UI_SHOTS=dir keeps the
-# pictures of the page and the player.
+# Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-machine-table-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -40,7 +39,6 @@ for _ in $(seq 1 1000); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
   sleep 0.2
 done
-[ -z "${UI_SHOTS:-}" ] || cp "$WORK"/*.png "$UI_SHOTS"/
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "CAM machine table driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'TestDriver: done' "the table set, the toolpath kept, drawn in Simulate, gone after"

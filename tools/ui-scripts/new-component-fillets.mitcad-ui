@@ -19,7 +19,6 @@ capture made '^Timeline component colors: Base ${base}, [^,]+ (#[0-9a-f]{6})$'
 expect-no-log '^Timeline component colors: Base ${base}, [^,]+ ${base}$'
 wait-log '^Timeline feature colors: Sketch1 ${base}, Extrude1 ${base}, Sketch2 ${base}, Extrude2 ${made}, Fillet1 ${made}$'
 wait-idle
-screenshot-widget timelineStrip '${MITCAD_TEST_WORK}/new-component-fillets.png'
 
 # Undo: one step back to Base's colour, the new component gone.
 mark

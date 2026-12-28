@@ -4,8 +4,9 @@
 # mitcad/Mitcad#1251) on drawing-sheet-selection.json: Drawing1 with the
 # front view 1, the right view 2 projected from it, the note ALPHA and a
 # line on Sheet1 (annotations 1 and 2) and an empty Sheet2; Drawing2 with
-# its top view 1, not opened. Run in the Docked layout and in the Floating
-# one.
+# its top view 1, a text of a long line and a short one and a Bill of
+# Materials with an empty DESCRIPTION cell (annotations 1 and 2), not
+# opened. Run in the Docked layout and in the Floating one.
 #   1. A window from left to right on the blank sheet takes view 1, the
 #      note and the line, not view 2.
 #   2. Shift+click on view 2 adds it, again takes it out, a third time adds
@@ -18,6 +19,9 @@
 #      their range, mitcad#4734), selected; Undo.
 #   6. Drawing2 opened from its sheet row: Ctrl+V pastes the copies into it
 #      with its own view ids (2 and 3); Undo.
+#   7. A press beside the text's short line, and one in the empty
+#      DESCRIPTION cell, selects and drags the text and the table; no box
+#      starts (mitcad#7454, GitHub mitcad/Mitcad#2044).
 # Run by tools/ui-drawing-sheet-selection-test.sh (Linux).
 wait-idle
 mark
@@ -120,5 +124,24 @@ mark
 key ctrl+z
 wait-log '^Drawing sheet tabs: Sheet1; current 1 Sheet1; canvas Sheet1, views 1$'
 wait-idle
+
+# 7. Beside the text's short line, then in the table's empty cell.
+mark
+drawing-sheet-move 70 244.5
+wait-log '^Drawing annotations hovered: 1$'
+drawing-sheet-drag 70 244.5 90 234.5
+wait-log '^Drawing annotation 1 selected$'
+wait-log '^Drawing annotation 1 dragged by (19|20)\.[0-9],-(9|10)\.[0-9]$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1)(?=.*"move")'
+wait-idle
+expect-no-log '^Drawing box selection: '
+mark
+drawing-sheet-drag 85 93.5 105 103.5
+wait-log '^Drawing annotation 2 selected$'
+wait-log '^Drawing annotation 2 dragged by (19|20)\.[0-9],(9|10)\.[0-9]$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":2)(?=.*"move")'
+wait-idle
+expect-no-log '^Drawing box selection: '
+expect-no-log '^Drawing command refused'
 key Escape
 expect-never 'TestDriver: FAIL'

@@ -47,7 +47,6 @@ type-in '^Panel Move/Copy input to_offset at ' '2 mm'
 wait-log '^Preview Move/Copy: ok'
 wait-idle
 expect-no-log '^Panel Move/Copy error: '
-screenshot-view '${MITCAD_TEST_WORK}/move-frame.png'
 mark
 key Return
 wait-log '^Edited F4$'

@@ -38,6 +38,12 @@ mark
 command sketch.create
 wait-log '^Create Sketch: select a plane$'
 wait-idle
+# The pick's hint fades first (mitcad#5991): in the Floating layout its band
+# going lays the view out again, which clears the hover and its mark, so a
+# fade between two hovers logged "View plane hover cue: none" before the mark
+# that waits for it.
+wait-log '^Message band freed: hint Create Sketch: select a plane.*[(]faded[)]$' 30
+wait-idle
 sleep 500
 expect-ever '^Datum xy at '
 expect-ever '^Datum xz at '
@@ -84,6 +90,8 @@ mark
 command sketch.create
 wait-log '^Create Sketch: select a plane$'
 wait-log '^Pick refused face F2\.b0/' 20
+wait-idle
+wait-log '^Message band freed: hint Create Sketch: select a plane.*[(]faded[)]$' 30
 wait-idle
 sleep 500
 expect-ever '^Datum xy at '

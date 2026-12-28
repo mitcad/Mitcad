@@ -1,0 +1,17 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. sheet_contour_flange_tangent.json saved and opened again (mitcad#7307): the section by Tangent Length with each Position and with a line of its own reading recomputes, with its Flat Pattern."},
+  {"expect":{"feature":"F17","status":"ok","body":"F3.b0","volume":4868.230016469244,"min":[-30,0,-3],"max":[26,20,29]}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1585.044226980004,"volume":4755.132680940012}}},
+  {"expect":{"feature":"F18","status":"ok","body":"F5.b0","volume":4864.446846234242,"min":[70,0,-3],"max":[125.93694716274995,20,29]}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F5.b0"},"result":{"status":"valid","area":1583.7831702350031,"volume":4751.349510705009}}},
+  {"expect":{"feature":"F19","status":"ok","body":"F7.b0","volume":4688.230016469244,"min":[170,0,-3],"max":[223,20,29]}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F7.b0"},"result":{"status":"valid","area":1525.044226980004,"volume":4575.132680940012}}},
+  {"expect":{"feature":"F20","status":"ok","body":"F9.b0","volume":4868.230016469244,"min":[270,0,-3],"max":[326,20,29]}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F9.b0"},"result":{"status":"valid","area":1585.044226980004,"volume":4755.132680940012}}},
+  {"expect":{"feature":"F21","status":"ok","body":"F11.b0","volume":5048.230016469244,"min":[370,0,-3],"max":[429,20,29]}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F11.b0"},"result":{"status":"valid","area":1645.044226980004,"volume":4935.132680940012}}},
+  {"expect":{"feature":"F22","status":"ok","body":"F13.b0","volume":4688.230016469244,"min":[470,0,-3],"max":[523,20,29]}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F13.b0"},"result":{"status":"valid","area":1525.044226980004,"volume":4575.132680940012}}},
+  {"expect":{"feature":"F23","status":"ok","body":"F15.b0","volume":4328.230016469244,"min":[570,0,-3],"max":[626,20,20]}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F15.b0"},"result":{"status":"valid","area":1405.044226980004,"volume":4215.132680940012}}}
+]

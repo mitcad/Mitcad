@@ -171,7 +171,7 @@ wait-log '^CAM player: Setup 1, 4 operations, [1-9][0-9]* moves, [0-9.]+ s, [1-9
 wait-log '^CAM stock: Setup 1, [1-9][0-9]* x [1-9][0-9]* nodes, [0-9]+ keyframes [1-9][0-9]* moves apart$' 30
 # The problems on the timeline (S5).
 wait-log '^CAM problems: [0-9]+$'
-wait-log '^CAM stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles, plain$'
+wait-log '^CAM stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles, (plain|compared with the part)$'
 # The stock as cut shown by itself: the uncut stock set aside.
 wait-log '^CAM uncut stock: 1 setup\(s\): box; 24 vertices, 12 triangles, 12 edge\(s\), under the cut stock$'
 wait-log '^CAM player at 0.0 s of [0-9.]+: Facing 1, '
@@ -317,7 +317,7 @@ expect-file "${MITCAD_TEST_WORK}/setup1 - setup sheet.html"
 # 7. Machines and Tools…: a 3 mm flat end mill added as tool 3.
 mark
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM machines dialog: 1 machine\(s\): router 2 tool\(s\)$'
 wait-log '^CAM machine shown: router: T1 6 mm flat end mill [|] T2 5 mm drill$'
 button '.*' camAddTool
@@ -328,7 +328,7 @@ type '3 mm'
 button '^OK$'
 wait-log '^CAM tool set: router T3 3 mm flat end mill$' 30
 wait-log '^CAM machines dialog: 1 machine\(s\): router 3 tool\(s\)$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 key Escape
 wait-log '^CAM machines dialog closed$'
 
@@ -427,6 +427,7 @@ qt-choice input_round_pattern 'Radial'
 type-in '^Panel Round Finishing input stepover_radius at [-0-9,]+$' '10 mm'
 key Return
 wait-log '^CAM operation added: Round Finishing 1 to Setup 1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.name=Round Finishing 1.kind.stepover_radius' '^10 mm$'
 mark
 command edit.undo
 wait-log '^CAM states: Setup 1: .*3D Roughing 1 up_to_date, Waterline Finishing 1 up_to_date, Horizontal Finishing 1 up_to_date$' 30
@@ -466,8 +467,15 @@ command file.close
 wait-log '^Last design closed: Start page$'
 open-file '${MITCAD_TEST_WORK}/cam.mitcad'
 wait-idle 30
-# The reopened design shows its CAM folder folded: unfold it, so that the
-# setup's row has a place again (its place before the close is stale).
+# The reopened design shows its CAM folder folded where its rows do not
+# fit the Browser's height, open where they do (mitcad#5991): so the same
+# rows everywhere, folded by Collapse All, then the CAM folder unfolded,
+# so that the setup's row has a place again (its place before the close
+# is stale).
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
 mark
 click-logged '^Browser arrow Root/CAM at '
 wait-log '^Browser Root/CAM/Placed check at ' 30

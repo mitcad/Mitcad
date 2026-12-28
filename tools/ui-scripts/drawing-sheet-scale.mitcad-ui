@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: MIT
+# Views at the sheet's scale and the scale written under a view at another
+# (mitcad#6965, GitHub mitcad/Mitcad#1975) on drawing-sheet-scale.json: a
+# block's front as Base View 1 at 1:1 and a 200 x 100 rectangle in the
+# drawing's model space.
+#   1. Base View starts at The Sheet's (1:1): the second base view is placed
+#      at it, without a label.
+#   2. Its panel's Scale set to 1:2: SCALE 1:2 is its label; back to The
+#      Sheet's (1:1): none.
+#   3. Model Space View starts at the sheet's scale too: the rectangle at
+#      1:1, its panel's Scale The Sheet's (1:1).
+#   4. Base View 1, whose scale it is, does not offer it; set to 1:2, the
+#      other two are at 1:2, without a label, in one undo step.
+# Run by tools/ui-drawing-sheet-scale-test.sh (Linux), in the Docked and the
+# Floating layout.
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+
+# 1. The second base view.
+mark
+command drawing.base_view
+wait-log '^Drawing tool: Base View'
+wait-log '^Drawing option scale starts at the sheet.s$'
+wait-idle
+expect-widget-property drawingOption_scale currentText "The Sheet's (1:1)"
+mark
+drawing-sheet-click 220 200
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"scale":"sheet")(?=.*"type":"base")'
+wait-log '^Drawing view 2 at '
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.1.sheet_scale '^true$'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.1.label '^null$'
+
+# 2. At a scale of its own, and back.
+mark
+click-logged '^Drawing view 2 at '
+wait-log '^Drawing view 2 selected'
+wait-log '^Drawing view 2 scale: The Sheet.s [(]1:1[)] [(]1[.]000[)]$'
+wait-idle
+mark
+qt-choice drawingViewScale '1:2'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"scale":"1:2")(?=.*"view":2)'
+wait-log '^Drawing view 2 scale: 1:2 [(]0[.]500[)]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.1.label '^SCALE 1:2$'
+mark
+qt-choice drawingViewScale "The Sheet's (1:1)"
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"scale":"sheet")(?=.*"view":2)'
+wait-log '^Drawing view 2 scale: The Sheet.s [(]1:1[)] [(]1[.]000[)]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.1.label '^null$'
+key Escape
+wait-idle
+
+# 3. A model space view: the whole rectangle at 1:1 between the corners.
+mark
+command drawing.model_space_view
+wait-log '^Drawing model space view started on sheet 1: extents 0,0 to 200,100$'
+wait-log '^Drawing plot panel: (?=.*scale sheet)'
+wait-idle
+expect-widget-property plotScale currentText "The Sheet's (1:1)"
+drawing-sheet-click 130 140
+wait-log '^Drafting command line: (?=.*"command":"modelspaceview")(?=.*"prompt":"Opposite corner of the frame")'
+drawing-sheet-click 300 70
+wait-log '^Drawing command: (?=.*"cmd":"drafting_add_viewport")(?=.*"scale":"sheet")'
+wait-log '^Drawing model space view placed: view 3 at [-0-9.]+,[-0-9.]+, scale 1:1, frame '
+wait-log '^Drawing model space view 3 panel: scale The Sheet.s [(]1:1[)]'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.2.sheet_scale '^true$'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.2.label '^null$'
+key Escape
+wait-idle
+
+# 4. The sheet's scale changed at the view that gives it.
+mark
+click-logged '^Drawing view 1 at '
+wait-log '^Drawing view 1 selected'
+wait-log '^Drawing view 1 scale: 1:1 [(]1[.]000[)]$'
+wait-idle
+# Fit the Sheet and the ten ratios, no entry for the sheet's.
+expect-widget-property drawingViewScale count 11
+capture-undo-depth before
+mark
+qt-choice drawingViewScale '1:2'
+wait-log '^Drawing view 1 scale: 1:2 [(]0[.]500[)]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.scale '^1:2$'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.1.scale '^0[.]5$'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.2.scale '^0[.]5$'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.1.label '^null$'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.2.label '^null$'
+expect-never '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

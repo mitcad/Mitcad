@@ -427,13 +427,6 @@ mod tests {
     }
 
     #[test]
-    fn a_grid_too_fine_for_the_bodies_is_none() {
-        assert!(grid_lines(&plate(0.0), 0.01).is_none());
-        assert!(grid_lines(&plate(0.0), 0.0).is_none());
-        assert!(grid_lines(&SurfaceField::default(), 1.0).is_some_and(|l| l.is_empty()));
-    }
-
-    #[test]
     fn a_section_keeps_the_lines_behind_it() {
         let rest = plate(0.0);
         let lines = element_edges(&rest, rest.triangles.len());

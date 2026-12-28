@@ -304,7 +304,7 @@ fn repair_splits_two_cones_touching_at_a_vertex() {
             [4, 6, 5],
         ],
     };
-    let (_, report) = repair(
+    let (split, report) = repair(
         &mesh,
         &RepairOptions {
             tolerance: 1e-6,
@@ -313,6 +313,25 @@ fn repair_splits_two_cones_touching_at_a_vertex() {
     )
     .unwrap();
     assert_eq!(report.split, 1);
+    // The mesh itself: every triangle kept, and each tetrahedron with four
+    // vertices of its own (told by the side of the shared one it is on).
+    assert_eq!(split.vertices.len(), 8);
+    assert_eq!(split.triangles.len(), 8);
+    let of_side = |up: bool| -> std::collections::BTreeSet<u32> {
+        split
+            .triangles
+            .iter()
+            .filter(|t| {
+                let z: f64 = t.iter().map(|&v| split.vertices[v as usize][2]).sum();
+                (z > 0.0) == up
+            })
+            .flatten()
+            .copied()
+            .collect()
+    };
+    let (below, above) = (of_side(false), of_side(true));
+    assert_eq!((below.len(), above.len()), (4, 4));
+    assert!(below.is_disjoint(&above), "{below:?} {above:?}");
 }
 
 // Regions.

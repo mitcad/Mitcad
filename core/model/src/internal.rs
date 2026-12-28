@@ -40,10 +40,10 @@ pub mod document {
     pub use crate::document::ResultVersions;
     pub use crate::document::{
         Carried, DEFAULT_DRAFT_ANGLE, DocResolver, FrameAt, MaterialWrite, MovedOccurrence,
-        ReparentPlan, check_draft_angle, check_minimum_wall, check_overhang_angle, deleted_views,
-        feature_level, feature_notices, feature_notices_placed, library_kind, normalized_color,
-        noted_message, noted_status, print_material, purge_defaults_json, status_message,
-        status_text, with_warnings, writable_library,
+        ReparentPlan, check_draft_angle, check_minimum_wall, check_overhang_angle, feature_level,
+        feature_notices, feature_notices_placed, library_kind, normalized_color, noted_message,
+        noted_status, print_material, purge_defaults_json, status_message, status_text,
+        with_warnings, writable_library,
     };
     // Remarks (mitcad#1914).
     pub use crate::document::remark_notices;
@@ -76,7 +76,7 @@ pub mod features {
     #[cfg(any(test, feature = "testing"))]
     pub use crate::features::extrude::selected_regions;
     pub use crate::features::geom_ref::Resolver;
-    pub use crate::features::renamed::{Lost, find_face, with_edge_suggestions};
+    pub use crate::features::renamed::{Cause, Lost, find_face, with_edge_suggestions};
     pub use crate::features::slot_label;
     pub use crate::features::surface_bodies::is_mesh;
     pub use crate::features::thread::CREST_ON_FACE;
@@ -105,7 +105,7 @@ pub mod joints {
 
 /// Links to other components' geometry.
 pub mod links {
-    pub use crate::links::{first_path, link_for};
+    pub use crate::links::{OccurrenceLinkExt, first_path, link_for};
 }
 
 /// The active motion links.
@@ -188,8 +188,8 @@ pub mod for_model_commands {
         }
         pub mod components {
             pub use crate::document::components::{
-                InsertOptions, InstanceView, followed_link, link_root, normalized,
-                recorded_link_path, relative_path, resolve_path,
+                InsertOptions, InstanceView, followed_link, is_default_body_name, link_root,
+                normalized, recorded_link_path, relative_path, resolve_path,
             };
         }
         pub mod configuration_tables {
@@ -266,12 +266,15 @@ pub mod for_model_commands {
         pub use crate::exchange::{BaseInput, body_failure, invalid, kernel_error, unique_name};
     }
     pub mod features {
-        pub use crate::features::{FeatureDef, FeatureEntry, FeatureInfo};
+        pub use crate::features::{FeatureDef, FeatureEntry, FeatureInfo, Opening};
         pub mod base {
             pub use crate::features::base::{BaseBody, BaseDef, Brep};
         }
         pub mod cage {
             pub use crate::features::cage::ControlCage;
+        }
+        pub mod coil {
+            pub use crate::features::coil::is_unsure_name;
         }
         pub mod component_pattern {
             pub use crate::features::component_pattern::{ReleasedCopy, is_released, released_mut};
@@ -331,6 +334,12 @@ pub mod for_model_commands {
         }
         pub mod remove_body {
             pub use crate::features::remove_body::RemoveBodyDef;
+        }
+        pub mod sheet_contour_flange {
+            pub use crate::features::sheet_contour_flange::SheetContourExtent;
+        }
+        pub mod sheet_folded {
+            pub use crate::features::sheet_folded::SheetFlangeWidth;
         }
         pub mod sketch {
             pub use crate::features::sketch::projected_curves;

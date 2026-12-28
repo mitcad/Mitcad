@@ -7,7 +7,7 @@
 // loops stand beside their results' words:
 // loopSolvingText (NonlinearSteps.hpp), infillSolvingText (InfillResults.hpp),
 // airflowSolvingText (AirflowResults.hpp) and solveMeshingText
-// (MeshingText.hpp). Plain Qt Core; read by the unit test solving_text.
+// (MeshingText.hpp). Plain Qt Core.
 #pragma once
 
 #include <QString>

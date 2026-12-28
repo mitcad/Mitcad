@@ -4,7 +4,7 @@
 # (mitcad#4070; Browse Components of mitcad#1283 and GitHub #136 before) in
 # the build VM (tools/ui-windows-lib.ps1 says how the input is posted), as
 # tools/ui-browse-components-test.sh does on Linux. Local folder sources
-# only, no network, MitCad Cloud off; skipped where git is not installed
+# only, no network, MitCad Cloud off; fails where git is not installed
 # (fetching a folder needs it): a library of a block and one of a plate.
 #   1. Tools > Libraries (Alt+T, L) lists Insert from Library... once, as
 #      its first entry; it opens the one window, titled Insert from
@@ -32,11 +32,7 @@ param(
 Ui-Init $App $Out $QtBin @{ 'insert.library_component' = 'F12'; 'tools.community_library' = 'F7' } -StepPause 0
 
 $git = Get-Command git -ErrorAction SilentlyContinue
-if (-not $git) {
-  Write-Host 'note: git is not installed; libraries cannot be fetched, nothing to test'
-  Write-Host 'PASS: UI Windows Insert from Library test (skipped)'
-  exit 0
-}
+if (-not $git) { Ui-Fail 'git is not installed: the libraries cannot be fetched' }
 $cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
   ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $cli) { Ui-Fail "no mitcad-cli.exe beside $($script:UiApp)" }

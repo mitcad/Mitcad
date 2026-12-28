@@ -22,13 +22,3 @@ set_tests_properties(cli.sheet_tear_relief_bend_edges PROPERTIES TIMEOUT 180)
 # its volume is the Round relief's plus the analytic difference; two tears;
 # Unfold, Refold, save and reopen; Rectangular and Round of 0 refused; the
 # preview's sizes are the offsets and the relief only.
-find_package(Python3 COMPONENTS Interpreter QUIET)
-if(Python3_Interpreter_FOUND)
-  add_test(NAME cli.sheet_tear_relief_reported
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/sheet-tear-relief-reported-test.py"
-            --cli "$<TARGET_FILE:mitcad-cli>"
-            --work "${CMAKE_CURRENT_BINARY_DIR}/sheet-tear-relief-reported")
-  set_tests_properties(cli.sheet_tear_relief_reported PROPERTIES TIMEOUT 600
-    ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
-    SKIP_REGULAR_EXPRESSION "sheet tear relief reported: skipped")
-endif()

@@ -8,8 +8,8 @@
 use std::collections::HashMap;
 
 use mitcad_fea::{
-    Axis, BodySetup, FeaError, Load, LoadCase, LoadKind, Material, Mesh, Selection, SolverChoice,
-    SolverSettings, StaticProblem, Support, SupportKind, Target,
+    Axis, BodySetup, FeaError, GpuFailure, Load, LoadCase, LoadKind, Material, Mesh, Selection,
+    SolverChoice, SolverSettings, StaticProblem, Support, SupportKind, Target,
 };
 
 use super::conditions::{self, ElasticDirection};
@@ -107,6 +107,22 @@ pub(super) enum SizedBy {
 /// also says what to change (mitcad#6762): the solver itself knows of no
 /// Mesh Settings.
 pub(super) fn solve_error(error: FeaError, sized_by: SizedBy) -> String {
+    if error == FeaError::Gpu(GpuFailure::NeitherFits) {
+        // The GPU was full and the computer had no room either
+        // (mitcad#7295).
+        return match sized_by {
+            SizedBy::Elements => {
+                "the model fits neither in the GPU's memory nor in the computer's free memory; a larger Element Size in Mesh Settings needs less"
+            }
+            SizedBy::TopologyVoxels => {
+                "the model fits neither in the GPU's memory nor in the computer's free memory; a larger Voxel Size in Topology Settings needs less"
+            }
+            SizedBy::InfillVoxels => {
+                "the model fits neither in the GPU's memory nor in the computer's free memory; a larger Voxel Size in Optimize Infill needs less"
+            }
+        }
+        .to_owned();
+    }
     let FeaError::TooLarge {
         dofs,
         needed,

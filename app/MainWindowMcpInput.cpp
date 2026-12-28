@@ -51,18 +51,19 @@
 #include "mcp/UiCommandList.hpp"
 #include "mcp/UiKeys.hpp"
 #include "agent/AgentContent.hpp"
+#include "agent/PrivateMark.hpp"
 #include "mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
 
 [[noreturn]] void refuse(const QString& reason) {
-  qInfo().noquote() << QStringLiteral("MCP refused: %1").arg(mcp::echoed(reason, mcp::kRefusalLogChars));
+  qInfo().noquote() << QStringLiteral("MCP refused: %1").arg(logname::text(mcp::echoed(reason, mcp::kRefusalLogChars)));
   throw std::runtime_error(reason.toStdString());
 }
 
 [[noreturn]] void refuseWith(const QString& reason, const QJsonObject& fields) {
-  qInfo().noquote() << QStringLiteral("MCP refused: %1").arg(mcp::echoed(reason, mcp::kRefusalLogChars));
+  qInfo().noquote() << QStringLiteral("MCP refused: %1").arg(logname::text(mcp::echoed(reason, mcp::kRefusalLogChars)));
   throw mcp::Refusal(reason, fields);
 }
 
@@ -268,6 +269,11 @@ QJsonObject MainWindow::mcpClick(const QJsonObject& arguments) {
   if (target == nullptr) {
     target = top;
   }
+  // A control that is the user's alone (mitcad#7113: OK and Share with AI):
+  // nothing of the click is posted, nothing takes the keyboard.
+  if (const QString reason = agent::userOnlyRefusal(target); !reason.isEmpty()) {
+    refuse(reason);
+  }
   activate(top->window());
   giveClickFocus(target);
 
@@ -306,6 +312,13 @@ QJsonObject MainWindow::mcpType(const QJsonObject& arguments) {
   if (strokes.empty()) {
     refuse(QStringLiteral("Give text or keys to type."));
   }
+  // The keys of a control that is the user's alone (mitcad#7113), wherever
+  // the keyboard is: none of the text or keys is posted.
+  for (const mcp::KeyStroke& stroke : strokes) {
+    if (const QString reason = agent::userOnlyKeyRefusal(this, stroke.key, stroke.modifiers); !reason.isEmpty()) {
+      refuse(reason);
+    }
+  }
   // What has the keyboard: an open list, else the focused widget of this
   // window or of one of its panels' windows.
   QWidget* host = window();
@@ -322,6 +335,10 @@ QJsonObject MainWindow::mcpType(const QJsonObject& arguments) {
   }
   if (receiver == nullptr) {
     refuse(QStringLiteral("Nothing in the window has the keyboard: click a field first with ui_click."));
+  }
+  // Nor do an agent's keys reach a control that is the user's alone.
+  if (const QString reason = agent::userOnlyRefusal(receiver); !reason.isEmpty()) {
+    refuse(reason);
   }
   QJsonArray keys;
   for (const mcp::KeyStroke& stroke : strokes) {
@@ -387,7 +404,7 @@ QJsonObject MainWindow::mcpDialog(const QJsonObject& arguments) {
     if (const QString why = mcp::dialogViewRefusal(open); !why.isEmpty()) {
       refuse(QStringLiteral("ui_dialog does not open %1: %2.").arg(def->name, why));
     }
-    if (keepsNoChange() && !readOnlyCommand(*def)) {
+    if (keepsNoChange() && !changesNothing(*def)) {
       refuse(keepsNoChangeReason());
     }
     if (!isAvailable(*def)) {

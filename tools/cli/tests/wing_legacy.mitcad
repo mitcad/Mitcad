@@ -1,0 +1,236 @@
+{
+  "format": "mitcad",
+  "version": 2,
+  "units": {
+    "length": "mm",
+    "angle": "deg"
+  },
+  "parameters": [
+    {
+      "name": "Span",
+      "expression": "800 mm",
+      "unit": "mm",
+      "value": 800.0,
+      "comment": "Wing1 span",
+      "owner": "F1"
+    },
+    {
+      "name": "RootChord",
+      "expression": "250 mm",
+      "unit": "mm",
+      "value": 250.0,
+      "comment": "Wing1 root_chord",
+      "owner": "F1"
+    },
+    {
+      "name": "d1",
+      "expression": "RootChord * 0.6",
+      "unit": "mm",
+      "value": 150.0,
+      "comment": "Wing1 tip_chord",
+      "owner": "F1"
+    },
+    {
+      "name": "d2",
+      "expression": "12 deg",
+      "unit": "deg",
+      "value": 0.20943951023931956,
+      "comment": "Wing1 sweep_angle",
+      "owner": "F1"
+    },
+    {
+      "name": "d3",
+      "expression": "5 deg",
+      "unit": "deg",
+      "value": 0.08726646259971647,
+      "comment": "Wing1 dihedral_angle",
+      "owner": "F1"
+    },
+    {
+      "name": "d4",
+      "expression": "2 deg",
+      "unit": "deg",
+      "value": 0.03490658503988659,
+      "comment": "Wing1 incidence_angle",
+      "owner": "F1"
+    },
+    {
+      "name": "Twist",
+      "expression": "-6 deg",
+      "unit": "deg",
+      "value": -0.10471975511965978,
+      "comment": "Wing1 twist_angle",
+      "owner": "F1"
+    },
+    {
+      "name": "d6",
+      "expression": "0.02",
+      "unit": "",
+      "value": 0.02,
+      "comment": "Wing1 camber_ratio",
+      "owner": "F1"
+    },
+    {
+      "name": "d7",
+      "expression": "0.4",
+      "unit": "",
+      "value": 0.4,
+      "comment": "Wing1 camber_position_ratio",
+      "owner": "F1"
+    },
+    {
+      "name": "Thick",
+      "expression": "0.15",
+      "unit": "",
+      "value": 0.15,
+      "comment": "Wing1 thickness_ratio",
+      "owner": "F1"
+    },
+    {
+      "name": "d8",
+      "expression": "5 mm",
+      "unit": "mm",
+      "value": 5.0,
+      "comment": "Cylinder1 diameter",
+      "owner": "F5"
+    },
+    {
+      "name": "d9",
+      "expression": "-20 mm",
+      "unit": "mm",
+      "value": -20.0,
+      "comment": "Cylinder1 height",
+      "owner": "F5"
+    },
+    {
+      "name": "d10",
+      "expression": "10 mm",
+      "unit": "mm",
+      "value": 10.0,
+      "comment": "Plane2 distance",
+      "owner": "F6"
+    },
+    {
+      "name": "d11",
+      "expression": "0",
+      "unit": "",
+      "value": 0.0,
+      "comment": "Wing1 camber_ratio",
+      "owner": "F1"
+    },
+    {
+      "name": "d12",
+      "expression": "0",
+      "unit": "",
+      "value": 0.0,
+      "comment": "Wing1 camber_position_ratio",
+      "owner": "F1"
+    },
+    {
+      "name": "d13",
+      "expression": "Thick * 0.8",
+      "unit": "",
+      "value": 0.12,
+      "comment": "Wing1 thickness_ratio",
+      "owner": "F1"
+    }
+  ],
+  "features": [
+    {
+      "uid": "F1",
+      "name": "Wing1",
+      "type": "wing",
+      "plane": "xy",
+      "center": [
+        0.0,
+        0.0
+      ],
+      "span": "Span",
+      "root_chord": "RootChord",
+      "tip_chord": "d1",
+      "sweep_angle": "d2",
+      "dihedral_angle": "d3",
+      "incidence_angle": "d4",
+      "twist_angle": "Twist",
+      "root_profile": {
+        "type": "naca_four_digit",
+        "camber_ratio": "d6",
+        "camber_position_ratio": "d7",
+        "thickness_ratio": "Thick"
+      },
+      "tip_profile": {
+        "type": "naca_four_digit",
+        "camber_ratio": "d11",
+        "camber_position_ratio": "d12",
+        "thickness_ratio": "d13"
+      },
+      "operation": "new_body"
+    },
+    {
+      "uid": "F2",
+      "name": "Sketch1",
+      "type": "sketch",
+      "plane": "xy"
+    },
+    {
+      "uid": "F3",
+      "name": "Plane1",
+      "type": "construction_plane",
+      "definition": {
+        "type": "offset",
+        "plane": "xy",
+        "distance": "Span"
+      }
+    },
+    {
+      "uid": "F4",
+      "name": "Sketch2",
+      "type": "sketch",
+      "plane": "F3"
+    },
+    {
+      "uid": "F5",
+      "name": "Cylinder1",
+      "type": "cylinder",
+      "plane": {
+        "body": "F1.b0",
+        "face": "F1:tip"
+      },
+      "center": [
+        178.0,
+        73.0
+      ],
+      "diameter": "d8",
+      "height": "d9",
+      "operation": "cut",
+      "participants": [
+        "F1.b0"
+      ]
+    },
+    {
+      "uid": "F6",
+      "name": "Plane2",
+      "type": "construction_plane",
+      "definition": {
+        "type": "offset",
+        "plane": {
+          "body": "F1.b0",
+          "face": "F1:root"
+        },
+        "distance": "d10"
+      }
+    }
+  ],
+  "bodies": [
+    {
+      "uid": "F1.b0",
+      "name": "Body1"
+    }
+  ],
+  "preview": {
+    "format": "png",
+    "width": 256,
+    "height": 192,
+    "data": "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"
+  }
+}

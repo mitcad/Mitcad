@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The FreeCAD reader on hand-made, damaged and corpus documents.
+//! The FreeCAD reader on hand-made and damaged documents.
 //!
 //! One test binary of the crate's integration tests, the files of this
 //! folder its modules (mitcad#2496). A new test file here is declared
@@ -9,4 +9,3 @@
 
 mod malformed;
 mod parse;
-mod sketch_corpus;

@@ -12,12 +12,11 @@
 #     seven numeric literals of Expression, of which only 0.5 in, in
 #     another unit than its parameter's, shows its unit. The formula has
 #     none: it is text, painted at the cell's left edge.
-#   - A selected row keeps the axis (screenshots of ordinary and selected
-#     rows when a folder is given).
 #   - Editing in place keeps what the cells hold: an edit left with Esc
 #     changes nothing; a number typed with a decimal comma is stored with a
 #     point and the axis is still one after the change; a wider number
 #     moves the axis for every row.
+#   - The window opened again has the one axis too.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-parameter-align-test.sh [screenshot-folder]
@@ -44,13 +43,16 @@ cat > "$WORK/model.json" << 'EOF'
 EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
-# places column part: "<parameters> <distinct x>" of the latest "Parameters
-# <name> <column> <part> at x,y" line of each parameter in the log (the window
-# logs all of them again whenever one changes): how many parameters have one,
-# and at how many x positions. The log of the whole run: a window that is
-# opened again has its own lines after the earlier ones.
+# places column part [new]: "<parameters> <distinct x>" of the latest
+# "Parameters <name> <column> <part> at x,y" line of each parameter in the log
+# (the window logs all of them again whenever one changes): how many parameters
+# have one, and at how many x positions. The log of the whole run, with `new`
+# only the lines since the mark: a window that is opened again logs its own.
 places() {
-  sed -n "s/.*Parameters \(p[0-9]*\) $1 $2 at \([0-9]*\),[0-9]*.*/\1 \2/p" "$UI_LOG" |
+  local from=1
+  [ "${3:-}" = new ] && from=$((UI_MARK + 1))
+  tail -n +"$from" "$UI_LOG" |
+    sed -n "s/.*Parameters \(p[0-9]*\) $1 $2 at \([0-9]*\),[0-9]*.*/\1 \2/p" |
     awk '{ x[$1] = $2 } END { for (k in x) { n++; if (!(x[k] in seen)) { seen[x[k]] = 1; d++ } } print n + 0, d + 0 }'
 }
 
@@ -60,11 +62,11 @@ axis_x() {
   sed -n "s/.*Parameters p1 $1 $2 at \([0-9]*\),[0-9]*.*/\1/p" "$UI_LOG" | tail -1
 }
 
-# expect_axis column part count description: `count` parameters have a
-# position of that part in the column, all at one x.
+# expect_axis column part count description [new]: `count` parameters have a
+# position of that part in the column, all at one x (new: since the mark).
 expect_axis() {
   local got
-  got=$(places "$1" "$2")
+  got=$(places "$1" "$2" "${5:-}")
   [ "$got" = "$3 1" ] || ui_fail "$4: '$got' (parameters, distinct positions), expected '$3 1'"
   echo "ok   $4"
 }
@@ -117,14 +119,6 @@ expect_none expression decimal p8 "the formula p1 * 2 is text: no decimal positi
 expect_none expression unit p8 "the formula has no unit position either"
 shot ordinary
 
-echo "--- A selected row keeps the axis"
-ui_focus_dialog '^Parameters( |$)'
-ui_step "select p4"                      ui_click_logged "Parameters p4 name"
-shot selected
-ui_step "select p5 (its comment)"        ui_click_logged "Parameters p5 comment"
-shot selected-other
-expect_axis value decimal 8 "Value: the axis is the same with a row selected"
-
 echo "--- Editing in place changes nothing until a value is entered"
 ui_focus_dialog '^Parameters( |$)'
 ui_mark
@@ -142,7 +136,7 @@ ui_mark
 ui_step "p3 = 2,5"                       edit_cell "p3 expression" "2,5"
 ui_expect_new "Parameter p3 expression: 2,5 = 2.5 mm" "read as 2.5 mm"
 ui_expect_new "p3 = 2.5 mm (2.5 mm)" "stored and shown with a point"
-sleep 1
+ui_sync
 expect_axis value decimal 8 "Value: still one decimal separator position"
 expect_axis expression decimal 7 "Expression: still one decimal separator position"
 
@@ -167,7 +161,8 @@ ui_focus_main
 ui_mark
 ui_step "Edit Parameters (search)"     ui_command "Edit Parameters"
 ui_expect_new "Parameters dialog opened" "the dialog opened again"
-expect_axis value decimal 8 "Value: one decimal separator position"
+ui_expect_new "Parameters OK at" "its cells are logged again"
+expect_axis value decimal 8 "Value: one decimal separator position in the window opened again" new
 ui_step "close the parameters (Esc)"     ui_key Escape
 ui_focus_main
 

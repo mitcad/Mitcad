@@ -175,7 +175,7 @@ Ui-ExpectNew 'Libraries menu: ' 'the Libraries menu opened'
 $line = Ui-LoggedAfter 'Libraries menu: '
 $menu = $line.Substring($line.IndexOf('Libraries menu: ') + 'Libraries menu: '.Length)
 $expected = "Insert from Library$e | - | Components in This Design$e | Publish to Library$e | Library Manager$e | " +
-            "Submit to Community Library$e | - | Material Library$e | Thread Library$e | Symbol Library$e | Printer Library$e | Process Library$e | Machine Library$e | Tool Library$e | - | Library Sources$e"
+            "Submit to Community Library$e | - | Material Library$e | Thread Library$e | Sheet Rules Library$e | Symbol Library$e | Printer Library$e | Process Library$e | Machine Library$e | Tool Library$e | - | Library Sources$e"
 if ($menu -ne $expected) { Ui-Fail "the Libraries menu is '$menu', expected '$expected'" }
 Write-Host 'ok   the Libraries menu in its four groups'
 Ui-Step 'close the menus (Escape)'       { Ui-Key 'Escape'; Ui-Key 'Escape'; Ui-Key 'Escape' }
@@ -194,7 +194,7 @@ Ui-ExpectNew "Materials editing: Editing: My library $dash every design of yours
 Ui-ExpectNew 'Materials density at ' 'Density has its place'
 Ui-FocusDialog '^Materials$'
 Ui-Mark
-Ui-Step 'Density'                        { Click-InLibrary 'Materials density'; Start-Sleep -Milliseconds 200; Ui-Key 'ctrl+a'; Ui-Type '1.3'; Ui-Key 'Return' }
+Ui-Step 'Density'                        { Click-InLibrary 'Materials density'; Ui-Sync; Ui-Key 'ctrl+a'; Ui-Type '1.3'; Ui-Key 'Return' }
 Ui-ExpectNew 'Material Shop PETG (user) density = 1.3' 'Enter saved the density'
 Ui-ExpectItem $shopPetg 'material.density' '1.3' "My library's file has the new density"
 Ui-Mark
@@ -212,7 +212,7 @@ Ui-ExpectNew 'Profile selected: printer Bench X (user)' 'Bench X is selected'
 Ui-ExpectNew 'Printers name at ' 'its name has its place'
 Ui-FocusDialog '^Printers$'
 Ui-Mark
-Ui-Step 'its name'                       { Click-InLibrary 'Printers name'; Start-Sleep -Milliseconds 200; Ui-Key 'ctrl+a'; Ui-Type 'Bench X2'; Ui-Key 'Return' }
+Ui-Step 'its name'                       { Click-InLibrary 'Printers name'; Ui-Sync; Ui-Key 'ctrl+a'; Ui-Type 'Bench X2'; Ui-Key 'Return' }
 Ui-ExpectNew 'Profile Bench X (user) name = Bench X2' 'renamed in My library'
 Ui-ExpectItem $benchX 'profile.name' 'Bench X2' "My library's file has the new name"
 Ui-Mark

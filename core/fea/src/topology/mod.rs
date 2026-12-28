@@ -45,12 +45,18 @@
 //!   the damping ½, its Lagrange multiplier found by bisection on the
 //!   volume of the projected densities (the 88-line code's third variant);
 //!   β doubled from 1 to its largest when the design changes by less than
-//!   0.01 or after 50 iterations. At the largest β the move limit starts
+//!   0.01 or after 50 iterations, fewer when the iterations would else end
+//!   before the largest β: it always has a fifth of them, and the last
+//!   design analysed is always one of it. At the largest β the move limit starts
 //!   at 0.05 and halves every ten iterations down to 0.001 (a few voxels
 //!   otherwise go on flipping between solid and void), and
 //!   the optimisation is done when the design changes by less than the
 //!   tolerance or its compliance has settled (over ten iterations within a
-//!   thousandth, the volume on its target).
+//!   thousandth, the volume on its target). A design whose iterations end
+//!   before that has not settled ([`TopologyStatus::IterationLimit`]).
+//! - **The lightest shape** ([`lightest_shape`], mitcad#6645): the least
+//!   volume whose stresses and displacement stay under their limits, in
+//!   rounds in which the shape's own body decides ([`lightest`]).
 //! - **Objective:** the compliance `fᵀu` summed over the load cases.
 //! - **Stopping:** a cancel during the optimisation keeps the last design
 //!   analysed ([`TopologyStatus::Stopped`]); before the first one, the
@@ -61,16 +67,24 @@
 mod band;
 pub mod design;
 pub mod grid;
+pub mod growth;
 pub mod hex;
 pub mod infill;
 pub mod iso;
+pub mod lightest;
+pub mod lightest_shape;
+pub mod local_limits;
 pub mod mma;
 pub mod multigrid;
 mod operator;
+pub mod stiffen;
 pub mod stress;
 #[cfg(test)]
 mod tests;
+mod walls;
 mod wide;
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use mitcad_vec3::Vec3;
 
@@ -80,8 +94,9 @@ use crate::error::FeaError;
 use crate::loads::nodal_forces;
 use crate::setup::{LoadCase, LoadKind, StaticProblem, SupportKind};
 
-pub use design::{Direction, Milling};
+pub use design::{Direction, Milling, held_overhang};
 pub use grid::{Role, Surface, VoxelGrid};
+pub use walls::{RoundedWall, rounded_wall};
 
 /// The ratio of the void voxels' modulus to the material's.
 pub const VOID_MODULUS: f64 = 1e-9;
@@ -111,8 +126,9 @@ pub struct TopologySettings {
     /// [`DEFAULT_VOXELS`] voxels, a whole number of them across its
     /// thinnest side.
     pub voxel_size: Option<f64>,
-    /// The density filter's radius (the smallest member is about twice
-    /// it); none: 1.5 voxels.
+    /// The density filter's radius; none: 1.5 voxels. The thinnest members
+    /// come out about as thick, some down to half of it: one projection at
+    /// ½ holds no member size (Zhou, Lazarov, Wang and Sigmund 2015).
     pub filter_radius: Option<f64>,
     /// How far around the faces of the supports and loads the material is
     /// kept beyond the voxels the faces pass through; none: 0.
@@ -190,7 +206,8 @@ pub struct TopologyIteration {
     /// The conjugate gradient iterations of its analyses.
     pub solver_iterations: usize,
     /// The design voxels' largest von Mises stress (MPa; relaxed: the
-    /// solid's times the density's square root) over the load cases.
+    /// solid's times the density's square root) over the load cases, at the
+    /// voxels' corners outside the preserved ones.
     pub stress: f64,
 }
 
@@ -221,7 +238,7 @@ pub struct TopologyResult {
     pub penalty: f64,
     /// The volume of the design space (preserved voxels included).
     pub design_volume: f64,
-    /// The target share of it.
+    /// The target share of it; 0 for the lightest shape, which has none.
     pub target: f64,
     /// The analysed body's check (mitcad#1335 section 13: the result
     /// checked with a static analysis), filled in by the study.
@@ -232,6 +249,9 @@ pub struct TopologyResult {
     /// The stress the optimisation held the design voxels under (the
     /// yield strength over the minimum safety factor); none without one.
     pub stress_limit: Option<f64>,
+    /// How the search for the lightest shape went (mitcad#6645); none with
+    /// a target volume.
+    pub lightest: Option<lightest::Lightest>,
 }
 
 impl TopologyResult {
@@ -467,6 +487,8 @@ pub struct TopologySnapshot<'a> {
     pub roles: &'a [Role],
     pub density: &'a [f64],
     pub history: &'a [TopologyIteration],
+    /// The round of a search for the lightest shape, from 1; 0 without one.
+    pub round: usize,
 }
 
 /// The voxel model of a problem: the grid, the voxels' roles, the loads
@@ -537,10 +559,10 @@ pub fn check_settings(settings: &TopologySettings) -> Result<(), FeaError> {
         return setup("the overhang angle must be between 0° and 90°");
     }
     if settings.max_iterations == 0 {
-        return setup("the optimisation needs at least one iteration");
+        return setup("the optimization needs at least one iteration");
     }
     if !(settings.tolerance.is_finite() && settings.tolerance > 0.0) {
-        return setup("the optimisation's tolerance must be positive");
+        return setup("the optimization's tolerance must be positive");
     }
     if !(settings.beta_max.is_finite() && settings.beta_max >= 1.0) {
         return setup("the projection's largest β must be at least 1");
@@ -561,11 +583,22 @@ pub fn voxel_model(
     settings: &TopologySettings,
     obstacles: &[Surface],
 ) -> Result<VoxelModel, FeaError> {
+    voxel_model_until(problem, settings, obstacles, &Control::none())
+}
+
+/// [`voxel_model`] that looks at `control`'s cancel between its parts
+/// (mitcad#6426): each body's and obstacle's voxels, the regions kept.
+pub fn voxel_model_until(
+    problem: &StaticProblem,
+    settings: &TopologySettings,
+    obstacles: &[Surface],
+    control: &Control,
+) -> Result<VoxelModel, FeaError> {
     check_settings(settings)?;
     for load in &problem.loads {
         if matches!(load.kind, LoadKind::Gravity { .. }) {
             return Err(FeaError::Setup(format!(
-                "load {}: gravity is not taken by a topology optimisation, whose weight changes with its shape",
+                "load {}: gravity is not taken by a topology optimization, whose weight changes with its shape",
                 load.name
             )));
         }
@@ -576,7 +609,7 @@ pub fn voxel_model(
             LoadKind::Rotation { .. } | LoadKind::Along { .. }
         ) {
             return Err(FeaError::Setup(format!(
-                "load {}: rotation and loads along blades are not taken by a topology optimisation, whose shape and weight change",
+                "load {}: rotation and loads along blades are not taken by a topology optimization, whose shape and weight change",
                 load.name
             )));
         }
@@ -599,12 +632,13 @@ pub fn voxel_model(
             && values.iter().flatten().any(|v| *v != 0.0)
         {
             return Err(FeaError::Setup(format!(
-                "support {}: a topology optimisation's supports hold, they do not move: its displacements must be 0",
+                "support {}: a topology optimization's supports hold, they do not move: its displacements must be 0",
                 support.name
             )));
         }
     }
     crate::analysis::precheck(problem)?;
+    control.check()?;
     let mesh = &problem.mesh;
     // One material for the design space.
     let mut material: Option<(f64, f64, String)> = None;
@@ -682,13 +716,16 @@ pub fn voxel_model(
     }
     // The design space.
     let mut roles = vec![Role::Void; count];
+    let mut owners = vec![0; count];
     let surfaces = grid::body_surfaces(mesh, problem.bodies.len());
     for (body, surface) in surfaces.iter().enumerate() {
+        control.check()?;
         let inside = grid::inside(&grid, surface);
         let kept = settings.preserve_bodies.contains(&body);
-        for (role, is_inside) in roles.iter_mut().zip(inside) {
+        for ((role, owner), is_inside) in roles.iter_mut().zip(&mut owners).zip(inside) {
             if is_inside {
                 *role = if kept { Role::Solid } else { Role::Design };
+                *owner = body;
             }
         }
     }
@@ -723,6 +760,7 @@ pub fn voxel_model(
     }
     tags.sort_unstable();
     tags.dedup();
+    control.check()?;
     let kept_triangles: Vec<[Vec3; 3]> = mesh
         .faces_tagged(&tags)
         .map(|face| {
@@ -778,6 +816,7 @@ pub fn voxel_model(
             }
         }
     }
+    control.check()?;
     let point_triangles: Vec<[Vec3; 3]> = points.iter().map(|&p| [p, p, p]).collect();
     let mut kept = vec![false; count];
     let design_roles = roles.clone();
@@ -793,15 +832,32 @@ pub fn voxel_model(
             *role = Role::Solid;
         }
     }
-    // Obstacles empty what they hold of the design (preserved regions
-    // stay).
+    // Obstacles empty every voxel of the design they pass through
+    // (preserved regions stay): by the centres alone one thinner than a
+    // voxel would most often empty none.
     for obstacle in obstacles {
-        let inside = grid::inside(&grid, obstacle);
-        for (role, is_inside) in roles.iter_mut().zip(inside) {
-            if is_inside && *role == Role::Design {
+        control.check()?;
+        let mut taken = grid::inside(&grid, obstacle);
+        grid::touched(
+            &grid,
+            obstacle,
+            &|cell| roles[cell] == Role::Design,
+            &mut taken,
+        );
+        for (role, is_taken) in roles.iter_mut().zip(taken) {
+            if is_taken && *role == Role::Design {
                 *role = Role::Void;
             }
         }
+    }
+    if let Some([a, b]) = joined_apart(problem, &grid, &roles, &owners) {
+        let name = |body: usize| &problem.bodies[body].name;
+        return Err(FeaError::Setup(format!(
+            "{} and {} have no bonded contact, but voxels of {} would join them into one piece: take voxels smaller than the gap between them, or bond the contact if they are joined",
+            name(a),
+            name(b),
+            fmt_length(size)
+        )));
     }
     let (forces, supports) = carried(problem, &grid, &roles)?;
     Ok(VoxelModel {
@@ -813,6 +869,79 @@ pub fn voxel_model(
         poisson,
         yield_strength,
     })
+}
+
+/// Two bodies the voxels join though no bonded contact does: they meet at
+/// a voxel node, and the bodies there are not all joined to one another by
+/// bonded contacts. (Two bodies that only meet at the corner of a third one
+/// bonded to both are held together there by that one.)
+fn joined_apart(
+    problem: &StaticProblem,
+    grid: &VoxelGrid,
+    roles: &[Role],
+    owners: &[usize],
+) -> Option<[usize; 2]> {
+    if problem.bodies.len() < 2 {
+        return None;
+    }
+    let mesh = &problem.mesh;
+    let mut bonded: BTreeSet<[usize; 2]> = BTreeSet::new();
+    for contact in problem.contacts.iter().filter(|c| c.kind.is_bonded()) {
+        let [a, b] = [0, 1].map(|side| -> BTreeSet<usize> {
+            mesh.faces_tagged(&contact.sides[side])
+                .map(|face| mesh.elements[face.element].body)
+                .collect()
+        });
+        for &x in &a {
+            bonded.extend(b.iter().flat_map(|&y| [[x, y], [y, x]]));
+        }
+    }
+    // The bodies at each node, where there are several.
+    const NONE: usize = usize::MAX;
+    let mut first = vec![NONE; grid.node_count()];
+    let mut meeting: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    for z in 0..grid.cells[2] {
+        for y in 0..grid.cells[1] {
+            for x in 0..grid.cells[0] {
+                let cell = grid.cell_index([x, y, z]);
+                if roles[cell] == Role::Void {
+                    continue;
+                }
+                let body = owners[cell];
+                for node in grid.cell_nodes([x, y, z]) {
+                    if first[node] == NONE {
+                        first[node] = body;
+                    } else if first[node] != body {
+                        meeting
+                            .entry(node)
+                            .or_insert_with(|| BTreeSet::from([first[node]]))
+                            .insert(body);
+                    }
+                }
+            }
+        }
+    }
+    let mut seen: BTreeSet<&BTreeSet<usize>> = BTreeSet::new();
+    for bodies in meeting.values() {
+        if !seen.insert(bodies) {
+            continue;
+        }
+        // What the bonded contacts join to the first body.
+        let start = *bodies.first()?;
+        let mut joined = BTreeSet::from([start]);
+        let mut open = vec![start];
+        while let Some(body) = open.pop() {
+            for &other in bodies {
+                if bonded.contains(&[body, other]) && joined.insert(other) {
+                    open.push(other);
+                }
+            }
+        }
+        if let Some(&apart) = bodies.iter().find(|body| !joined.contains(*body)) {
+            return Some([start, apart]);
+        }
+    }
+    None
 }
 
 /// The study's loads and supports carried onto the voxels that are not
@@ -954,6 +1083,55 @@ pub fn body_volumes(problem: &StaticProblem, grid: &VoxelGrid) -> (f64, f64) {
     (bodies, voxels as f64 * grid.size.powi(3))
 }
 
+/// How many of the bodies' faces the voxels of `model` have lost to their
+/// own body: most of the face has the body's own voxels before it up to a
+/// voxel's side away, as the wall of a hole or of a gap thinner than a voxel
+/// does. The optimised shape is filled there.
+pub fn filled_faces(problem: &StaticProblem, model: &VoxelModel) -> usize {
+    let mesh = &problem.mesh;
+    let grid = &model.plan.grid;
+    let mut owners = vec![usize::MAX; grid.cell_count()];
+    for (body, surface) in grid::body_surfaces(mesh, problem.bodies.len())
+        .iter()
+        .enumerate()
+    {
+        for (owner, inside) in owners.iter_mut().zip(grid::inside(grid, surface)) {
+            if inside {
+                *owner = body;
+            }
+        }
+    }
+    // Each face's area, and that with the body itself before it.
+    let mut areas: BTreeMap<u32, [f64; 2]> = BTreeMap::new();
+    for face in &mesh.faces {
+        let nodes = mesh.face_nodes(face);
+        let [a, b, c] = [nodes[0], nodes[1], nodes[2]].map(|n| mesh.nodes[n]);
+        let normal = mitcad_vec3::cross(mitcad_vec3::sub(b, a), mitcad_vec3::sub(c, a));
+        let twice = mitcad_vec3::norm(normal);
+        if twice <= 0.0 {
+            continue;
+        }
+        let middle = [0, 1, 2].map(|d| (a[d] + b[d] + c[d]) / 3.0);
+        let body = mesh.elements[face.element].body;
+        let filled = [0.25, 0.5, 0.75, 1.0].into_iter().all(|t| {
+            let p = mitcad_vec3::add_scaled(middle, normal, t * grid.size / twice);
+            let outside = (0..3).any(|d| {
+                let at = (p[d] - grid.origin[d]) / grid.size;
+                at < 0.0 || at > grid.cells[d] as f64
+            });
+            let cell = grid.cell_index(grid.cell_of(p));
+            !outside && owners[cell] == body && model.roles[cell] != Role::Void
+        });
+        let of = areas.entry(face.face).or_default();
+        of[0] += twice;
+        of[1] += if filled { twice } else { 0.0 };
+    }
+    areas
+        .values()
+        .filter(|[whole, filled]| *filled > 0.5 * whole)
+        .count()
+}
+
 pub(crate) fn fmt_length(value: f64) -> String {
     format!("{} mm", (value * 1000.0).round() / 1000.0)
 }
@@ -968,7 +1146,7 @@ pub fn optimise(
     observer: Option<&dyn Fn(&TopologySnapshot)>,
 ) -> Result<TopologyResult, FeaError> {
     control.report(Stage::Check, 0.0);
-    let model = voxel_model(problem, settings, obstacles)?;
+    let model = voxel_model_until(problem, settings, obstacles, control)?;
     control.check()?;
     optimise_model(&model, settings, control, observer)
 }
@@ -1009,7 +1187,7 @@ pub fn optimise_model(
     let target_volume = settings.volume_fraction * space as f64;
     if design == 0 || pipeline.variables() == 0 {
         return Err(FeaError::Setup(
-            "the preserved regions and obstacles leave nothing of the design space to optimise"
+            "the preserved regions and obstacles leave nothing of the design space to optimize"
                 .to_owned(),
         ));
     }
@@ -1038,7 +1216,16 @@ pub fn optimise_model(
     } else {
         UpdateMethod::OptimalityCriteria
     };
-    let stress_matrix = stress::centre_stress_matrix(h, model.poisson);
+    let stress_matrices = stress::corner_stress_matrices(h, model.poisson);
+    let kept = stress::kept_nodes(&grid, roles);
+    let points = stress::Points {
+        grid: &grid,
+        roles,
+        kept: &kept,
+        stress: &stress_matrices,
+        youngs: e0,
+        threads,
+    };
     let mut asymptotes = stress_limit.map(|_| mma::Mma::new(pipeline.variables(), 2));
     let mut adjoints: Vec<Vec<f64>> = if stress_limit.is_some() {
         vec![vec![0.0; 3 * grid.node_count()]; model.forces.len()]
@@ -1080,8 +1267,10 @@ pub fn optimise_model(
                 verification: None,
                 anchors: anchor_cells(model),
                 stress_limit,
+                lightest: None,
             })
         };
+    let steps = steps_per_beta(settings, beta, settings.max_iterations);
     for iteration in 0..settings.max_iterations {
         if control.check().is_err() {
             return stopped(&history, &kept_density);
@@ -1090,6 +1279,11 @@ pub fn optimise_model(
             Stage::Optimise,
             iteration as f64 / settings.max_iterations as f64,
         );
+        // The last design analysed is one of the largest β, whose densities
+        // are the shape's.
+        if settings.projection && iteration + 1 == settings.max_iterations {
+            beta = settings.beta_max;
+        }
         let densities = pipeline.forward(&x, beta);
         let physical = &densities.physical;
         let modulus: Vec<f64> = physical
@@ -1162,11 +1356,8 @@ pub fn optimise_model(
         let measured = match stress_limit {
             Some(_) => {
                 let analysis = stress::Analysis {
-                    grid: &grid,
-                    roles,
+                    points,
                     k0: &k0,
-                    stress: &stress_matrix,
-                    youngs: e0,
                     void_youngs: e_min,
                     penalty: PENALTY,
                     hierarchy: &hierarchy,
@@ -1183,7 +1374,7 @@ pub fn optimise_model(
         };
         let largest_stress = match &measured {
             Some(measure) => measure.max,
-            None => stress::largest(&grid, roles, &stress_matrix, e0, physical, &displacements),
+            None => stress::largest(&points, physical, &displacements),
         };
         kept_density.clone_from(physical);
         // At the largest β the move limit starts smaller and halves every
@@ -1262,6 +1453,7 @@ pub fn optimise_model(
                 roles,
                 density: &kept_density,
                 history: &history,
+                round: 0,
             });
         }
         x = new_x;
@@ -1274,7 +1466,7 @@ pub fn optimise_model(
             status = TopologyStatus::Converged;
             break;
         }
-        if !at_largest && (since_beta >= 50 || change <= 0.01) {
+        if !at_largest && (since_beta >= steps || change <= 0.01) {
             beta = (beta * 2.0).min(settings.beta_max);
             since_beta = 0;
         }
@@ -1293,7 +1485,18 @@ pub fn optimise_model(
         verification: None,
         anchors: anchor_cells(model),
         stress_limit,
+        lightest: None,
     })
+}
+
+/// The most iterations at each β before the largest when `iterations` are
+/// left from `beta` on: 50, or what leaves the largest β a fifth of them.
+fn steps_per_beta(settings: &TopologySettings, beta: f64, iterations: usize) -> usize {
+    if beta <= 0.0 || beta >= settings.beta_max {
+        return iterations;
+    }
+    let doublings = (settings.beta_max / beta).log2().ceil().max(1.0);
+    ((0.8 * iterations as f64 / doublings) as usize).clamp(1, 50)
 }
 
 /// The compliance of a design given as each voxel's density (SIMP's
@@ -1340,6 +1543,56 @@ pub fn compliance_of(
         compliance += multigrid::dot(&b, &u);
     }
     Ok(compliance)
+}
+
+/// `f(cell)` for every voxel, in parallel on a grid that is worth it.
+pub(crate) fn for_cells<T: Copy + Send>(
+    count: usize,
+    threads: usize,
+    empty: T,
+    f: &(dyn Fn(usize) -> T + Sync),
+) -> Vec<T> {
+    let mut out = vec![empty; count];
+    if threads <= 1 || count < 8192 {
+        for (cell, value) in out.iter_mut().enumerate() {
+            *value = f(cell);
+        }
+        return out;
+    }
+    let per = count.div_ceil(threads);
+    std::thread::scope(|scope| {
+        for (t, chunk) in out.chunks_mut(per).enumerate() {
+            scope.spawn(move || {
+                for (i, value) in chunk.iter_mut().enumerate() {
+                    *value = f(t * per + i);
+                }
+            });
+        }
+    });
+    out
+}
+
+/// Each design voxel's `vᵀ K₀ u`: what an adjoint solution `v` makes of its
+/// stiffness.
+pub(crate) fn cell_couplings(
+    grid: &VoxelGrid,
+    k0: &hex::HexMatrix,
+    v: &[f64],
+    u: &[f64],
+    roles: &[Role],
+    threads: usize,
+) -> Vec<f64> {
+    for_cells(grid.cell_count(), threads, 0.0, &|cell| {
+        if roles[cell] != Role::Design {
+            return 0.0;
+        }
+        let (_, ue) = stress::gather(grid, u, cell);
+        let (_, ve) = stress::gather(grid, v, cell);
+        k0.iter()
+            .zip(&ve)
+            .map(|(row, v)| v * row.iter().zip(&ue).map(|(k, u)| k * u).sum::<f64>())
+            .sum()
+    })
 }
 
 /// Each design voxel's `uᵀ K₀ u` (the reference voxel's matrix, modulus 1),

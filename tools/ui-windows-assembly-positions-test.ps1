@@ -23,7 +23,6 @@ foreach ($chrome in @('floating', 'docked')) {
   New-Item -ItemType Directory -Force $work | Out-Null
   & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/assembly-positions.json') --save (Join-Path $work 'positions.mitcad')
   if ($LASTEXITCODE -ne 0) { Ui-Fail "the design ($chrome)" }
-  $env:MITCAD_TEST_WORK = $work
   $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/assembly-positions.mitcad-ui'
   $env:MITCAD_TEST_STEP_MS = '100'
   Ui-StartApp "assembly-positions-$chrome" @('--ui=qt', '--no-mcp', '--no-recovery', "--chrome=$chrome",

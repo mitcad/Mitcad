@@ -144,61 +144,6 @@ fn add_line(doc: &mut Document<MockKernel>, sketch: &str) {
     );
 }
 
-#[test]
-fn an_edit_waits_little_while_a_bodys_section_runs_long() {
-    let full = {
-        let (doc, sketch) = two_blocks();
-        plane_section(&doc, &sketch)
-    };
-    assert_eq!(full.len(), 8, "{full:?}");
-    let (mut doc, sketch, hold) = slow_two_blocks();
-    let before = sections(&doc);
-
-    // The read runs under the job's monitor; the user's edit cancels it
-    // while the kernel cuts the first body.
-    let (monitor, canceller) = cancelled_in_a_section(&hold);
-    doc.set_monitor(Some(monitor));
-    let answer = doc.query(&section_request(&sketch));
-    assert!(answer.is_err(), "a cancelled read answered {answer:?}");
-    doc.set_monitor(None);
-    // The edit is applied once the read returned.
-    add_line(&mut doc, &sketch);
-    assert!(
-        hold.holds(),
-        "the edit waited for the section of the read it cancelled"
-    );
-    assert!(canceller.join().unwrap(), "a section began");
-    assert_eq!(
-        sections(&doc),
-        before + 1,
-        "the first body's section started"
-    );
-    assert_eq!(
-        doc.kernel().continued_sections.len(),
-        1,
-        "the first body's section goes on"
-    );
-
-    // The next read (under a monitor, as the application's) takes the
-    // first body's section the cancelled read left, without cutting it
-    // again, and answers in full, as a read never cancelled.
-    hold.open();
-    doc.set_monitor(Some(Arc::new(RecomputeMonitor::new())));
-    let next = plane_section(&doc, &sketch);
-    doc.set_monitor(None);
-    assert_eq!(next, full);
-    assert_eq!(sections(&doc), before + 2, "each body cut once");
-    assert!(doc.kernel().continued_sections.is_empty());
-
-    // What it keeps stays valid: another edit, and the read answers the
-    // same from what it kept, cutting nothing.
-    add_line(&mut doc, &sketch);
-    let asked = doc.kernel().count("continued_section_curves");
-    assert_eq!(plane_section(&doc, &sketch), full);
-    assert_eq!(sections(&doc), before + 2);
-    assert_eq!(doc.kernel().count("continued_section_curves"), asked);
-}
-
 /// Several edits, each cancelling the read soon after it started: the
 /// sections go on meanwhile, and the read completes once the edits pause,
 /// each body cut once (the reporter's case: a line every few seconds, a
@@ -209,6 +154,7 @@ fn the_section_completes_over_a_few_edits() {
         let (doc, sketch) = two_blocks();
         plane_section(&doc, &sketch)
     };
+    assert_eq!(full.len(), 8, "{full:?}");
     let (mut doc, sketch, hold) = slow_two_blocks();
     let before = sections(&doc);
     for edit in 1..=5 {
@@ -227,12 +173,24 @@ fn the_section_completes_over_a_few_edits() {
         assert_eq!(sections(&doc), before + 1, "edit {edit}");
         assert_eq!(doc.kernel().continued_sections.len(), 1, "edit {edit}");
     }
-    // The edits pause and the section returns: the read takes it and cuts
-    // the second body.
+    // The edits pause and the section returns: the read (under a monitor, as
+    // the application's) takes it and cuts the second body, and answers in
+    // full, as a read never cancelled.
     hold.open();
+    doc.set_monitor(Some(Arc::new(RecomputeMonitor::new())));
     let answer = plane_section(&doc, &sketch);
+    doc.set_monitor(None);
     assert_eq!(answer, full);
     assert_eq!(sections(&doc), before + 2, "each body cut once");
+    assert!(doc.kernel().continued_sections.is_empty());
+
+    // What it keeps stays valid: another edit, and the read answers the
+    // same from what it kept, cutting nothing.
+    add_line(&mut doc, &sketch);
+    let asked = doc.kernel().count("continued_section_curves");
+    assert_eq!(plane_section(&doc, &sketch), full);
+    assert_eq!(sections(&doc), before + 2);
+    assert_eq!(doc.kernel().count("continued_section_curves"), asked);
 }
 
 /// The edit changed the body whose section the cancelled read left: the

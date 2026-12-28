@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Stock Contours' open sides and its check of the part inside the area
-//! (a floor
-//! open along the stock's top and left edges and the part's rim, whose
-//! walls are a long ellipse's end and a rib).
+//! (adaptive bug 8, a user's part: a floor open along the stock's top and
+//! left edges and the part's rim, whose walls are a long ellipse's end and
+//! a rib).
 
 #[allow(unused_imports)]
 use crate::ops::*;
@@ -92,6 +92,52 @@ fn a_curved_wall_s_point_within_the_outline_s_tolerance_does_not_stand_inside() 
     );
     // Below the bottom it is no wall at all.
     assert_eq!(stray(&wall_to(5.0), 6.0, STOCK, 10.0, &region), None);
+}
+
+/// Which operations are out of date in an older design because a face's
+/// holes are cut over (mitcad#7120): a Pocket on a picked face, not one
+/// with Stock Contours or on a sketch profile, whose paths stayed.
+#[test]
+fn only_a_pocket_on_a_face_without_stock_contours_goes_over_holes() {
+    const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
+    let face = serde_json::json!({
+        "kind": "face", "body": "F2.b0", "face": format!("F2:end({R})")});
+    let region = serde_json::json!({"kind": "region", "sketch": "F1", "region": R});
+    let op = |kind: &str, inputs: &[&serde_json::Value], stock_contours: bool| -> CamOperation {
+        serde_json::from_value(serde_json::json!({
+            "id": 1, "name": "Cut", "kind": {"type": kind}, "tool": 1,
+            "inputs": inputs, "stock_contours": stock_contours}))
+        .unwrap()
+    };
+    assert!(pocket_over_holes(&op("pocket", &[&face], false)));
+    assert!(pocket_over_holes(&op("pocket", &[&region, &face], false)));
+    assert!(!pocket_over_holes(&op("pocket", &[&face], true)));
+    assert!(!pocket_over_holes(&op("pocket", &[&region], false)));
+    assert!(!pocket_over_holes(&op("facing", &[&face], false)));
+}
+
+/// A piece of floor level with the one round it does not go down, however
+/// the part goes down beside it; one with a hole in it does.
+#[test]
+fn a_loop_goes_down_by_what_is_under_it_alone() {
+    let flat = |lo: [f64; 2], hi: [f64; 2], z: f64| {
+        let p = [[lo[0], lo[1]], [hi[0], lo[1]], hi, [lo[0], hi[1]]].map(|q| [q[0], q[1], z]);
+        [[p[0], p[1], p[2]], [p[0], p[2], p[3]]]
+    };
+    let floor = |deep: f64| Part {
+        triangles: [
+            flat([0.0, 0.0], [20.0, 20.0], 0.0),
+            flat([20.0, 0.0], [40.0, 20.0], deep),
+        ]
+        .concat(),
+    };
+    let left = Contour::rectangle([5.0, 5.0], [15.0, 15.0]);
+    let right = Contour::rectangle([25.0, 5.0], [35.0, 15.0]);
+    assert!(!floor(-3.0).goes_down(0.0, &left));
+    assert!(floor(-3.0).goes_down(0.0, &right));
+    assert!(!floor(0.0).goes_down(0.0, &right));
+    // Nothing of the part there: a through hole.
+    assert!(floor(0.0).goes_down(0.0, &Contour::rectangle([45.0, 5.0], [55.0, 15.0])));
 }
 
 /// A square frustum on the floor (Z 0) centred at (20, 15): `base` and

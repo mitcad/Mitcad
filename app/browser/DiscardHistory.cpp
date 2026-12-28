@@ -18,6 +18,7 @@
 
 #include "../framework/Dialogs.hpp"
 #include "../framework/ModelMessages.hpp"
+#include "../mcp/LogNames.hpp"
 #include "DocumentHost.hpp"
 
 namespace mitcad {
@@ -119,7 +120,7 @@ void discardHistory(DocumentHost& host, QWidget* parent, const QString& componen
   const QJsonObject plain = planOf(host, target, false, false);
   const QString blocked = plain.value(QStringLiteral("blocked")).toString();
   if (!blocked.isEmpty()) {
-    qDebug().noquote() << QStringLiteral("Discard History of %1 blocked: %2").arg(logged, blocked);
+    qDebug().noquote() << QStringLiteral("Discard History of %1 blocked: %2").arg(logged, logname::text(blocked));
     host.showStatus(modelMessage(blocked), NoticeLevel::Warning);
     return;
   }
@@ -182,7 +183,8 @@ void discardHistory(DocumentHost& host, QWidget* parent, const QString& componen
                              {QStringLiteral("flatten"), flat},
                              {QStringLiteral("one_body_per_component"), flat && oneBody->isChecked()}},
                             &result)) {
-    qDebug().noquote() << QStringLiteral("Discard History of %1 refused: %2").arg(name, host.lastError());
+    qDebug().noquote() << QStringLiteral("Discard History of %1 refused: %2")
+                              .arg(name, logname::text(host.lastError()));
     return;
   }
   qDebug().noquote() << QStringLiteral("Discarded the history of %1%2: %3 new and %4 kept bodies without history")

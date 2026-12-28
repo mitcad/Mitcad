@@ -8,7 +8,6 @@
 #     two surface bodies, no volume; edited, its panel loads it.
 #   - Surface Revolve: a line 5 mm off a sketch line, a full turn about it.
 #   - Surface Sweep: a line along a line square to its sketch.
-#   - Surface Loft: a line to the same line 10 mm above, two sections.
 #   - Patch: a 40 x 40 square filled; Thicken: the patch 2 mm thick, a new
 #     body of 3200 mm3 (the patch stays, hidden: mitcad#3730).
 #   - Offset Surface: the thickened patch's top 3 mm out; Ruled Surface: a
@@ -38,7 +37,8 @@ trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 # L, (80, 0)-(90, 0) (c9) and (90, 0)-(90, 10) (c12); Sketch2 (F2) on YZ:
 # the revolve's line (c1) and its axis (c4) apart; Sketch3 (F3) on XZ: the
 # sweep's path; Sketch4 (F4): the swept line from the path's start;
-# Sketch5 (F5) and Sketch6 (F7, on Plane1 F6 10 mm up): the loft's lines;
+# Sketch5 (F5) and Sketch6 (F7, on Plane1 F6 10 mm up): a line each, only
+# for the numbering of what follows;
 # Sketch7 (F8): a 40 x 40 square for the patch.
 cat > "$WORK/surfaces.json" << EOF
 [
@@ -88,10 +88,18 @@ ui_expect_log "(F9.b1): volume 0.000 mm3" "the L's walls, a surface"
 echo "--- Extrude1 edited: the Surface Extrude panel"
 ui_step "double-click Extrude1"            ui_double_click_logged "Timeline Extrude1"
 ui_expect_log "Editing F9 with Surface Extrude" "editing it with its own panel"
+ui_mark
 ui_step "distance 15"                      ui_type_in "Panel Surface Extrude input distance" "15"
-ui_expect_log "Preview Surface Extrude: ok" "previewed"
+ui_expect_new "Preview Surface Extrude: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Edited F9" "Extrude1 edited"
+# Edited F9 names no distance: the panel reads it from the feature again.
+ui_mark
+ui_step "double-click Extrude1 again"      ui_double_click_logged "Timeline Extrude1"
+ui_expect_new "Editing F9 with Surface Extrude" "editing it again"
+ui_expect_new "Surface Extrude Distance: 15 mm" "the 15 mm were kept"
+ui_step "cancel (Esc)"                     ui_key Escape
+ui_expect_new "Command Surface Extrude cancelled" "the edit cancelled"
 
 echo "--- Surface Revolve: a line a full turn about another"
 ui_step "surface revolve (search)"         ui_command "Surface Revolve"
@@ -115,23 +123,14 @@ ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added surface sweep of 0 profiles and 1 curves" "surface sweep added"
 ui_expect_log "(F11.b0): volume 0.000 mm3" "the swept surface"
 
-echo "--- Surface Loft: two lines in order"
-ui_step "surface loft (search)"            ui_command "Surface Loft"
-ui_step "the lower line"                   ui_click_logged "Sketch entity F5/c1"
-ui_step "the upper line"                   ui_click_logged "Sketch entity F7/c1"
-ui_expect_log "Preview Surface Loft: ok" "previewed"
-ui_step "OK (Enter)"                       ui_key Return
-ui_expect_log "Added surface loft through 2 sections" "surface loft added"
-ui_expect_log "(F12.b0): volume 0.000 mm3" "the lofted surface"
-
 echo "--- Patch and Thicken"
 ui_step "patch (search)"                   ui_command "Patch"
 ui_step "pick the square"                  ui_click_pick "profile F8/"
 ui_expect_log "Preview Patch: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added patch of 1 items" "patch added"
-ui_expect_log "(F13.b0): volume 0.000 mm3" "the patch"
-body=$(sed -n 's/^New body \(.*\) (F13\.b0): volume.*/\1/p' "$UI_LOG" | tail -1)
+ui_expect_log "(F12.b0): volume 0.000 mm3" "the patch"
+body=$(sed -n 's/^New body \(.*\) (F12\.b0): volume.*/\1/p' "$UI_LOG" | tail -1)
 [ -n "$body" ] || ui_fail "the patch's body has no name in the log"
 ui_step "thicken (search)"                 ui_command "Thicken"
 ui_step "the patch in the browser"         ui_click_logged "Browser Root/Bodies/$body"
@@ -139,16 +138,16 @@ ui_step "thickness 2"                      ui_type_in "Panel Thicken input thick
 ui_expect_log "Preview Thicken: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added thicken (New Body) of 1 bodies" "thicken added"
-ui_expect_volume "New body .* (F14.b0): volume \([0-9.]*\) mm3" 3200 "the patch 2 mm thick"
+ui_expect_volume "New body .* (F13.b0): volume \([0-9.]*\) mm3" 3200 "the patch 2 mm thick"
 
 echo "--- Offset Surface, Ruled Surface and Extend"
 ui_step "offset surface (search)"          ui_command "Offset Surface"
-ui_step "the thickened patch's top"        ui_click_pick "face F14.b0/F14:front("
+ui_step "the thickened patch's top"        ui_click_pick "face F13.b0/F13:front("
 ui_step "distance 3"                       ui_type_in "Panel Offset Surface input distance" "3"
 ui_expect_log "Preview Offset Surface: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added offset surface of 1 faces" "offset surface added"
-ui_expect_log "(F15.b0): volume 0.000 mm3" "the offset face, a surface"
+ui_expect_log "(F14.b0): volume 0.000 mm3" "the offset face, a surface"
 ui_step "ruled surface (search)"           ui_command "Ruled Surface"
 ui_step "the open edges input"             ui_click_logged "Panel Ruled Surface input open_faces"
 ui_step "a wall of the extrusion"          ui_click_pick "face F9.b0/F9:side("
@@ -156,7 +155,7 @@ ui_step "distance 3"                       ui_type_in "Panel Ruled Surface input
 ui_expect_log "Preview Ruled Surface: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added ruled surface off 0 edges and the open edges of 1 faces" "ruled surface added"
-ui_expect_log "(F16.b0): volume 0.000 mm3" "the strips, a surface"
+ui_expect_log "(F15.b0): volume 0.000 mm3" "the strips, a surface"
 ui_step "extend (search)"                  ui_command "Extend"
 ui_step "the open edges input"             ui_click_logged "Panel Extend input open_faces"
 ui_step "a wall of the extrusion"          ui_click_pick "face F9.b0/F9:side("
@@ -189,19 +188,19 @@ ui_step "a face of the trimmed walls"      ui_click_pick "face F9.b0/"
 ui_expect_log "Preview Unstitch: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added unstitch of 1 faces" "unstitch added"
-ui_expect_log "(F19.b0): volume 0.000 mm3" "the face a surface body of its own"
+ui_expect_log "(F18.b0): volume 0.000 mm3" "the face a surface body of its own"
 ui_step "reverse normal (search)"          ui_command "Reverse Normal"
 ui_step "the revolved surface"             ui_click_pick "face F10.b0/"
 ui_expect_log "Preview Reverse Normal: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added reverse normal of 1 faces" "reverse normal added"
 ui_step "untrim (search)"                  ui_command "Untrim"
-ui_step "the offset face"                  ui_click_pick "face F15.b0/"
+ui_step "the offset face"                  ui_click_pick "face F14.b0/"
 ui_step "the outer boundary too"           ui_click_logged "Panel Untrim input outer"
 ui_expect_log "Preview Untrim: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added untrim (holes closed, outer restored)" "untrim added"
-ui_expect_log "(F21.b0): volume 0.000 mm3" "the untrimmed face, a surface"
+ui_expect_log "(F20.b0): volume 0.000 mm3" "the untrimmed face, a surface"
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 

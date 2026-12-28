@@ -256,6 +256,7 @@ fn a_design_without_such_a_mechanism_comes_in_at_rest_without_a_line() {
         &mut doc,
         json!({"cmd": "update_link", "component": "Mechanism", "base": base(&dir)}),
     );
+    assert_eq!(reply["updated"], json!([linked.to_string()]), "{reply}");
     let messages = reply["messages"].to_string();
     assert!(!messages.contains("rest values"), "{messages}");
 }

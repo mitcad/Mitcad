@@ -4,7 +4,7 @@
 # one-off visual check, not a recurring test (its name is not
 # ui-*-test.sh, so no check picks it up). A design made with mitcad-cli: a
 # box of 60 x 40 x 30 mm. In the Floating and the Docked layout, on the
-# Light and the Dark theme (Preferences › Display › Theme, the setting
+# Light and the Dark theme (Preferences › Appearance › Theme, the setting
 # appearance/theme), it saves the whole test screen with:
 #   <dir>/popup-border-<layout>-<theme>-context-menu.png  the view's context
 #       menu of the box, its first entry highlighted (Down)

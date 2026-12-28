@@ -1,0 +1,291 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepOffset_Inter3d, BRepOffset_MakeOffset: the pieces of a crease's section
+that part at a seam (mitcad#6727). Sharp joins.
+
+A crease of a periodic face is two edges where the face's seam ends on it (a
+boss's seam on the side of a rib), and the section of the two offsets comes in
+two pieces that part at the seam's offset. ConnexIntByInt gives each piece to
+the edge nearest to the piece's middle (2140). The pieces run on as far as
+the enlarged offsets, so both middles may be nearest to the same edge. That
+edge had both. The piece beyond the seam, with no corner of that edge, ran on
+round the far side of the boss to the plate, and the wall got no loop. It went
+on as it was enlarged, unwinding left it out with the rib, and the bare plate
+they stood on was given as the offset, valid and done. The mirrored body was
+right: there the other edge is intersected first, and the pieces come to the
+two edges one by one.
+
+1. PiecesPartedAtSeam (new): a piece that holds the new corner of the other
+   edge, where the nearest edge's corner lies on the other piece, goes to that
+   other edge (the corner by CreaseEdgeOnPiece, 4164 and 6531).
+2. LostWithOpenLoop (new): where unwinding left out a face with a crease
+   parted at its seam, and the images of its edges have an end that no other
+   of them has, the offset is not done (BRepOffset_UnknownError). Without
+   cause 1's cure it refuses each of the bare plates found.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6727.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index ac20f23bd40aaca353dfcd36b804e3bc5f6f4d29..bdc4f75440e96f75165067f5f6d2e8125cc6d39f 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -2649,6 +2649,103 @@ static bool ImagesThroughTips(
+   return aHit[0] && aHit[1];
+ }
+ 
++//=======================================================================
++// function : PiecesPartedAtSeam
++// purpose  : (mitcad#6727) Two edges of a crease that part at the end of a
++//            seam of one of its faces (a boss's seam on the side of a rib),
++//            the section of the offsets in two pieces that part at the
++//            offset of that seam: each edge has the piece on its side of the
++//            seam, which holds its corner. theNearest gives a piece to the
++//            edge nearest to its middle; the pieces run on past the crease as
++//            far as the enlarged offsets, so that both middles may be nearest
++//            to the same edge. It had both then, and its neighbours were met
++//            on the piece beyond the seam. The piece with the other edge's
++//            corner goes to that edge.
++//=======================================================================
++static void PiecesPartedAtSeam(
++  const NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
++                                                                                                    theDMIntE,
++  const NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>& theDMIntFF,
++  const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>&                   theBuild,
++  const BRepOffset_Analyse&                                                                         theAnalyse,
++  const NCollection_DataMap<TopoDS_Shape, BRepOffset_Offset, TopTools_ShapeMapHasher>&              theMapSF,
++  const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>&                   theMES,
++  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>&                         theNearest)
++{
++  for (int i = 1; i <= theDMIntE.Extent(); ++i)
++  {
++    const TopoDS_Shape&                   aP    = theDMIntE.FindKey(i);
++    const TopoDS_Shape*                   pOwn  = theNearest.Seek(aP);
++    const NCollection_List<TopoDS_Shape>* pPair = theDMIntFF.Seek(aP);
++    if (pOwn == nullptr || pPair == nullptr || pPair->Extent() != 2 || !theBuild.IsBound(*pOwn))
++    {
++      continue;
++    }
++    // the edge nearest to the piece has one other piece, joined to it at one end
++    const TopoDS_Shape aOwn = *pOwn;
++    TopoDS_Shape       aQ;
++    int                aNb = 0;
++    for (TopExp_Explorer aExp(theBuild(aOwn), TopAbs_EDGE); aExp.More(); aExp.Next(), ++aNb)
++    {
++      if (!aExp.Current().IsSame(aP))
++      {
++        aQ = aExp.Current();
++      }
++    }
++    if (aNb != 2 || aQ.IsNull() || !theNearest.IsBound(aQ))
++    {
++      continue;
++    }
++    TopoDS_Vertex aVP[2], aVQ[2];
++    TopExp::Vertices(TopoDS::Edge(aP), aVP[0], aVP[1]);
++    TopExp::Vertices(TopoDS::Edge(aQ), aVQ[0], aVQ[1]);
++    int aNbJoints = 0;
++    for (int k = 0; k < 4; ++k)
++    {
++      aNbJoints += !aVP[k / 2].IsNull() && aVP[k / 2].IsSame(aVQ[k % 2]) ? 1 : 0;
++    }
++    if (aNbJoints != 1)
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator itS(theDMIntE(i)); itS.More(); itS.Next())
++    {
++      const TopoDS_Shape& aS = itS.Value();
++      TopoDS_Vertex       aSplit;
++      if (aS.IsSame(aOwn) || aS.ShapeType() != TopAbs_EDGE
++          || !TopExp::CommonVertex(TopoDS::Edge(aOwn), TopoDS::Edge(aS), aSplit) || !theAnalyse.HasAncestor(aSplit))
++      {
++        continue;
++      }
++      // a seam of one of the two faces ends there
++      bool isSeam = false;
++      for (NCollection_List<TopoDS_Shape>::Iterator itE(theAnalyse.Ancestors(aSplit)); itE.More() && !isSeam;
++           itE.Next())
++      {
++        const TopoDS_Edge& aE = TopoDS::Edge(itE.Value());
++        isSeam                = !BRep_Tool::Degenerated(aE)
++                 && (BRep_Tool::IsClosed(aE, TopoDS::Face(pPair->First()))
++                     || BRep_Tool::IsClosed(aE, TopoDS::Face(pPair->Last())));
++      }
++      if (!isSeam)
++      {
++        continue;
++      }
++      // the corner of each edge on its own piece (CreaseEdgeOnPiece)
++      TopoDS_Vertex aFoot;
++      double        aCorner = 0.;
++      if (CreaseEdgeOnPiece(TopoDS::Edge(aS), TopoDS::Edge(aQ), theBuild(aOwn), *pPair, theAnalyse, theMapSF, theMES,
++                            aFoot, aCorner) == 2
++          && CreaseEdgeOnPiece(TopoDS::Edge(aOwn), TopoDS::Edge(aP), theBuild(aOwn), *pPair, theAnalyse, theMapSF,
++                               theMES, aFoot, aCorner) == 2)
++      {
++        theNearest.Bind(aP, aS);
++        break;
++      }
++    }
++  }
++}
++
+ void BRepOffset_Inter3d::ConnexIntByInt(
+   const TopoDS_Shape&                                                                  SI,
+   const NCollection_DataMap<TopoDS_Shape, BRepOffset_Offset, TopTools_ShapeMapHasher>& MapSF,
+@@ -3315,6 +3412,8 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+         aNearest.Bind(aNE, aBest);
+       }
+     }
++    // (mitcad#6727) but where two edges part at a seam, by their corners
++    PiecesPartedAtSeam(aDMIntE, aDMIntFF, Build, Analyse, MapSF, MES, aNearest);
+     // The edges whose images change: each keeps the pieces nearest to it.
+     // (mitcad#6437) In the order the pieces were made, not in that of a map
+     // of shapes, which is the order of their addresses in memory: the copies
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 906792267148b8938f83a8fe05d8ff34548c920a..3bdb183c8a978be49040ba3ea9cab964391d88ff 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -4325,6 +4325,125 @@ static bool IsLeftOpen(const TopoDS_Shape&
+   return false;
+ }
+ 
++//=======================================================================
++// function : LostWithOpenLoop
++// purpose  : (mitcad#6727) Whether a face of theShape with a crease parted at
++//            its seam (a boss's wall, its seam ending on the side of a rib
++//            between two edges to it) has no offset among the faces of
++//            theResult, its loop left open: the images of its edges have an
++//            end that no other of them has. Such a face goes on as it was
++//            enlarged and unwinding leaves it out with the faces that hang
++//            on it, though the offset did not close it. (The edges of a face
++//            that the offset closes still meet, turned over.)
++//=======================================================================
++static bool LostWithOpenLoop(const TopoDS_Shape&       theShape,
++                             const BRepOffset_Analyse& theAnalyse,
++                             const BRepAlgo_Image&     theInitOffsetFace,
++                             const BRepAlgo_Image&     theInitOffsetEdge,
++                             const BRepAlgo_Image&     theImageOffset,
++                             const TopoDS_Shape&       theResult)
++{
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aLeft;
++  for (TopExp_Explorer aExp(theResult, TopAbs_FACE); aExp.More(); aExp.Next())
++  {
++    aLeft.Add(aExp.Current());
++  }
++  for (TopExp_Explorer aExpF(theShape, TopAbs_FACE); aExpF.More(); aExpF.Next())
++  {
++    const TopoDS_Face& aF = TopoDS::Face(aExpF.Current());
++    if (!theInitOffsetFace.HasImage(aF))
++    {
++      continue;
++    }
++    bool                           isLeft = false;
++    NCollection_List<TopoDS_Shape> anImage;
++    theImageOffset.LastImage(theInitOffsetFace.Image(aF).First(), anImage);
++    for (NCollection_List<TopoDS_Shape>::Iterator it(anImage); it.More() && !isLeft; it.Next())
++    {
++      isLeft = aLeft.Contains(it.Value());
++    }
++    if (isLeft)
++    {
++      continue;
++    }
++    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aVE;
++    TopExp::MapShapesAndUniqueAncestors(aF, TopAbs_VERTEX, TopAbs_EDGE, aVE);
++    bool isParted = false;
++    for (int i = 1; i <= aVE.Extent() && !isParted; ++i)
++    {
++      // the seam and the two edges to one other face there
++      TopoDS_Shape aSeam, aBeyond;
++      int          aNb = 0;
++      bool         isCrease = aVE(i).Extent() == 3;
++      for (NCollection_List<TopoDS_Shape>::Iterator itE(aVE(i)); itE.More() && isCrease; itE.Next())
++      {
++        const TopoDS_Edge& anEdge = TopoDS::Edge(itE.Value());
++        if (BRep_Tool::IsClosed(anEdge, aF) && !BRep_Tool::Degenerated(anEdge))
++        {
++          isCrease = aSeam.IsNull();
++          aSeam    = anEdge;
++          continue;
++        }
++        isCrease = aNb < 2 && !BRep_Tool::Degenerated(anEdge) && theAnalyse.HasAncestor(anEdge)
++                   && theAnalyse.Ancestors(anEdge).Extent() == 2;
++        if (!isCrease)
++        {
++          break;
++        }
++        const NCollection_List<TopoDS_Shape>& aLF    = theAnalyse.Ancestors(anEdge);
++        const TopoDS_Shape&                   aOther = aLF.First().IsSame(aF) ? aLF.Last() : aLF.First();
++        isCrease                                     = aBeyond.IsNull() || aBeyond.IsSame(aOther);
++        aBeyond                                      = aOther;
++        ++aNb;
++      }
++      isParted = isCrease && !aSeam.IsNull() && aNb == 2;
++    }
++    if (!isParted)
++    {
++      continue;
++    }
++    // how many ends of the edges' images each vertex is (a seam counts twice)
++    NCollection_IndexedDataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> anEnds;
++    for (TopExp_Explorer aExpE(aF, TopAbs_EDGE); aExpE.More(); aExpE.Next())
++    {
++      if (BRep_Tool::Degenerated(TopoDS::Edge(aExpE.Current())) || !theInitOffsetEdge.HasImage(aExpE.Current()))
++      {
++        continue;
++      }
++      NCollection_List<TopoDS_Shape> aPieces;
++      theInitOffsetEdge.LastImage(aExpE.Current(), aPieces);
++      for (NCollection_List<TopoDS_Shape>::Iterator it(aPieces); it.More(); it.Next())
++      {
++        TopoDS_Vertex aV[2];
++        TopExp::Vertices(TopoDS::Edge(it.Value()), aV[0], aV[1]);
++        for (const TopoDS_Vertex& aVk : aV)
++        {
++          if (aVk.IsNull())
++          {
++            continue;
++          }
++          if (int* pNb = anEnds.ChangeSeek(aVk))
++          {
++            ++*pNb;
++          }
++          else
++          {
++            anEnds.Add(aVk, 1);
++          }
++        }
++      }
++    }
++    for (int i = 1; i <= anEnds.Extent(); ++i)
++    {
++      if (anEnds(i) < 2)
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRange)
+@@ -5053,6 +5172,14 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+     myError = BRepOffset_UnknownError;
+     return;
+   }
++  // (mitcad#6727) Nor where unwinding left out a face whose loop was left
++  // open, though the other faces close without it.
++  if (LostWithOpenLoop(myFaceComp, myAnalyse, myInitOffsetFace, myInitOffsetEdge, myImageOffset, myOffsetShape))
++  {
++    myOffsetShape.Nullify();
++    myError = BRepOffset_UnknownError;
++    return;
++  }
+   // (mitcad#6514) SelectShells unwinds no shape with free borders and
+   // without caps, nor a closed body with an apex or a pole (a degenerated
+   // edge has one face, as a free border has): a face without a loop stays

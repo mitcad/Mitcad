@@ -15,7 +15,7 @@ use super::extrude::{
 };
 use super::geom_ref::AxisRef;
 use super::path::SketchCurves;
-use super::surface_sweeps;
+use super::surface_sweeps::{self, SweptInput};
 use super::{
     BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
     References, ToolUse, is_false,
@@ -273,7 +273,7 @@ impl FeatureInfo for HelixDef {
             self.surface,
             self.operation,
             &self.profiles,
-            self.curves.as_ref(),
+            self.curves.as_ref().map(SweptInput::Sketch),
             "helix",
             false,
         )?;
@@ -536,7 +536,7 @@ fn worth_retrying<K: Kernel>(
     tool: &K::Shape,
 ) -> bool {
     if KernelError::is_out_of_memory(failure)
-        || failure.contains("cancelled")
+        || failure.contains("canceled")
         || failure.contains("canceled")
     {
         return false;

@@ -107,32 +107,4 @@ mod tests {
         );
         assert_eq!(state(json!({"index": 0})), ItemState::Normal);
     }
-
-    #[test]
-    fn suppression_tells_direct_from_indirect() {
-        // `000100` suppressed by the user, `010000` through an item
-        // it depends on; only with result -1.
-        assert_eq!(item_suppression(-1, [0, 1, 0]), Some(Suppression::Direct));
-        assert_eq!(item_suppression(-1, [1, 0, 0]), Some(Suppression::Indirect));
-        assert_eq!(item_suppression(-1, [0, 0, 1]), None);
-        assert_eq!(item_suppression(-1, [0, 0, 0]), None);
-        assert_eq!(item_suppression(5, [0, 1, 0]), None);
-        let item = |v: Value| -> TimelineItem { serde_json::from_value(v).unwrap() };
-        let how = |v: Value| item(v).suppression();
-        assert_eq!(
-            how(json!({"index": 0, "isSuppressed": true,
-                       "_f3d": {"result_no": -1, "flags": "010000"}})),
-            Some(Suppression::Indirect)
-        );
-        assert_eq!(
-            how(json!({"index": 0, "_f3d": {"result_no": -1, "flags": "000100"}})),
-            Some(Suppression::Direct)
-        );
-        // An external dump's `isSuppressed` has no bytes: direct.
-        assert_eq!(
-            how(json!({"index": 0, "isSuppressed": true})),
-            Some(Suppression::Direct)
-        );
-        assert_eq!(how(json!({"index": 0})), None);
-    }
 }

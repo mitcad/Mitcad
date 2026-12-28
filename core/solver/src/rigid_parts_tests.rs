@@ -164,3 +164,171 @@ fn a_walls_screws_take_the_walls_rows_a_few_times() {
         );
     }
 }
+
+/// What [`RigidSystem::analyze`] says of a system of one linkage when each
+/// body without a motion of its own is asked about alone: whether holding
+/// it takes a motion of the linkage away (as it did before mitcad#7018).
+fn asked_alone(s: &RigidSystem) -> Vec<bool> {
+    let scale = s.size(&[]);
+    let joints: Vec<usize> = (0..s.joints.len()).collect();
+    let free: Vec<usize> = (0..s.bodies.len())
+        .filter(|b| !s.bodies[*b].fixed)
+        .collect();
+    let whole = s.freedom_of(&joints, &free, scale);
+    let own = s.analyze().body_dof;
+    (0..s.bodies.len())
+        .map(|b| {
+            let others: Vec<usize> = free.iter().copied().filter(|o| *o != b).collect();
+            own[b] > 0 || (free.contains(&b) && s.freedom_of(&joints, &others, scale) < whole)
+        })
+        .collect()
+}
+
+/// Numbers from 0 to 1, the same in every run.
+struct Numbers(u64);
+
+impl Numbers {
+    fn next(&mut self) -> f64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (self.0 >> 33) as f64 / (1u64 << 31) as f64
+    }
+
+    fn between(&mut self, low: f64, high: f64) -> f64 {
+        low + (high - low) * self.next()
+    }
+}
+
+/// A loop of `count` bodies from the fixed world back to it, a joint with
+/// the motions `motions` between each two, at `origins` and turned by the
+/// vectors beside them.
+fn closed_loop(
+    count: usize,
+    motions: &[Freedom],
+    mut place: impl FnMut(usize) -> (Vec3, Vec3),
+) -> RigidSystem {
+    let mut s = RigidSystem::new();
+    let bodies: Vec<BodyId> = (0..count).map(|_| s.add_body(false)).collect();
+    for k in 0..=count {
+        let (origin, turn) = place(k);
+        let frame = Pose {
+            rotation: rodrigues(turn),
+            translation: origin,
+        };
+        s.add_joint(RigidJoint {
+            a: bodies.get(k).copied(),
+            frame_a: frame,
+            b: k.checked_sub(1).map(|k| bodies[k]),
+            frame_b: frame,
+            motions: motions.iter().map(|m| JointMotion::free(*m)).collect(),
+            alignment: Pose::IDENTITY,
+        })
+        .unwrap();
+    }
+    s
+}
+
+/// Which bodies move is what asking about each alone says, on generated
+/// loops in space and in a plane, and on such whose axes are nearly
+/// parallel or whose links are nearly stretched out: there the analysis
+/// goes over from one answer to the other.
+#[test]
+fn generated_linkages_move_as_each_body_asked_alone() {
+    let mut numbers = Numbers(7018);
+    let (mut moving, mut held) = (0, 0);
+    let mut check = |s: &RigidSystem, what: &str| {
+        let found = s.analyze().body_mobile;
+        assert_eq!(found, asked_alone(s), "{what}");
+        moving += found.iter().filter(|m| **m).count();
+        held += found.iter().filter(|m| !**m).count();
+    };
+    for round in 0..40 {
+        let count = 3 + round % 5;
+        let size = [10.0, 100.0, 3000.0][round % 3];
+        let motions: &[Freedom] = if round % 4 == 0 { &[Rz, Tz] } else { &[Rz] };
+        // Axes any way in space.
+        let mut any = || {
+            let mut v = || [0; 3].map(|_| numbers.between(-1.0, 1.0));
+            (v().map(|x| x * size), v())
+        };
+        check(&closed_loop(count, motions, |_| any()), "in space");
+        // Axes along z but for a little, down to nothing.
+        let little = 10f64.powi(-(round as i32 % 14));
+        let mut tilted = || {
+            let mut v = |by: f64| numbers.between(-by, by);
+            ([v(size), v(size), 0.0], [v(little), v(little), 0.0])
+        };
+        check(
+            &closed_loop(count, &[Rz], |_| tilted()),
+            &format!("in a plane but for {little}"),
+        );
+        // Three links in a line but for a little.
+        let mut line = |k: usize| {
+            let off = little * size * numbers.between(-1.0, 1.0);
+            ([size * k as f64, off, 0.0], [0.0; 3])
+        };
+        check(
+            &closed_loop(2 + round % 2, &[Rz], &mut line),
+            &format!("in a line but for {little}"),
+        );
+    }
+    assert!(moving > 100 && held > 100, "{moving} {held}");
+}
+
+/// The rows ranked by an analysis.
+fn ranked(s: &RigidSystem) -> (RigidAnalysis, usize) {
+    RANKED_ROWS.with(|r| r.set(0));
+    let a = s.analyze();
+    (a, RANKED_ROWS.with(std::cell::Cell::get))
+}
+
+/// Each linkage is ranked a fixed number of times whatever its number of
+/// bodies: a loop whose bodies all move, and one of bodies that all stay
+/// but for the slide on the last (mitcad#7018).
+#[test]
+fn a_linkage_is_ranked_a_few_times_whatever_its_size() {
+    let mut numbers = Numbers(1);
+    let mut round = |count: usize| {
+        let mut place = |k: usize| {
+            let at = TAU * k as f64 / (count + 1) as f64;
+            let r = numbers.between(80.0, 120.0);
+            ([r * at.cos(), r * at.sin(), 0.0], [0.0; 3])
+        };
+        closed_loop(count, &[Rz], &mut place)
+    };
+    let stays = |count: usize| {
+        let mut s = RigidSystem::new();
+        let bodies: Vec<BodyId> = (0..count).map(|_| s.add_body(false)).collect();
+        for (k, &b) in bodies.iter().enumerate() {
+            let x = 50.0 * k as f64;
+            join(&mut s, b, None, [x, 0.0, 0.0], &[Rz]);
+            join(&mut s, b, None, [x, 400.0, 0.0], &[Rz]);
+            if k > 0 {
+                join(&mut s, b, Some(bodies[k - 1]), [x, 200.0, 0.0], &[Rz]);
+            }
+        }
+        let slide = s.add_body(false);
+        join(&mut s, slide, bodies.last().copied(), [0.0; 3], &[Tz]);
+        s
+    };
+    for count in [6, 24] {
+        let s = round(count);
+        let (a, rows) = ranked(&s);
+        assert!(a.body_dof.iter().all(|&dof| dof == 0), "{a:?}");
+        assert!(a.body_mobile.iter().all(|&moves| moves), "{a:?}");
+        assert!(rows <= 8 * 6 * s.joints.len(), "{count} moving: {rows}");
+        let s = stays(count);
+        let (a, rows) = ranked(&s);
+        let slides = |b: usize| b == count;
+        assert!(
+            a.body_mobile
+                .iter()
+                .enumerate()
+                .all(|(b, &moves)| moves == slides(b)),
+            "{a:?}"
+        );
+        assert!(rows <= 8 * 6 * s.joints.len(), "{count} still: {rows}");
+    }
+}

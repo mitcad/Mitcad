@@ -27,6 +27,7 @@ SECTION='https://github\.com/mitcad/Mitcad/blob/(main|v[0-9]+\.[0-9]+\.[0-9]+)/d
 ui_start_display
 
 for chrome in docked floating; do
+  ui_layout_pass "$chrome" || continue
   echo "--- Command panel Help, $chrome"
   MITCAD_TEST_INPUT=$SCRIPT ui_start_app --demo --chrome=$chrome
   for _ in $(seq 1 450); do

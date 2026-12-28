@@ -48,6 +48,11 @@ pub(super) struct FormulaHelpQuery {
     /// design's length or angle unit.
     #[serde(default)]
     variable_unit: Option<mitcad_model::sketch::equation::VariableUnit>,
+    /// The curve's own default units (mitcad#6908), as its record has them:
+    /// its formula and `variable_value` are read in them instead of the
+    /// design's; the result is still told in the design's length unit.
+    #[serde(default)]
+    expression_units: Option<mitcad_model::sketch::equation::ExpressionUnits>,
 }
 
 /// The formula's pieces with their kinds (mitcad#2179): byte ranges, and a
@@ -175,7 +180,7 @@ impl<K: Kernel> FormulaHelpOps<K> for Document<K> {
                 mitcad_model::sketch::equation::variable_value(
                     query.variable_value.unwrap_or(1.0),
                     query.variable_unit.unwrap_or_default(),
-                    &context,
+                    &mitcad_model::sketch::equation::curve_context(query.expression_units, context),
                 ),
                 query,
             );
@@ -226,25 +231,7 @@ impl<K: Kernel> FormulaHelpOps<K> for Document<K> {
             params.table(),
             &context.for_unit(unit),
         );
-        match value {
-            Ok(value) => {
-                let shown = unit_for(value.dims, &context)
-                    .map(|u| expr::format_value(value.value, u, expr::DEFAULT_DECIMALS))
-                    .unwrap_or_else(|| {
-                        format!(
-                            "{} {}",
-                            expr::format_number(value.value, expr::DEFAULT_DECIMALS),
-                            value.dims
-                        )
-                    });
-                result["selection"] =
-                    json!({"start":span.start,"end":span.end,"text":shown,"value":value.value});
-            }
-            Err(error) => {
-                let at = error.span().unwrap_or(span);
-                result["selection"] = json!({"start":at.start,"end":at.end,"error":error.message(),"detail":error.to_string()});
-            }
-        }
+        result["selection"] = selection_json(&expression, span, value, &context);
         Ok(result)
     }
 }
@@ -262,9 +249,11 @@ fn equation_formula_help(
     value: expr::Quantity,
     query: &FormulaHelpQuery,
 ) {
-    use mitcad_model::sketch::equation::{WithVariable, formula_context, formula_length};
+    use mitcad_model::sketch::equation::{
+        WithVariable, curve_context, formula_context, formula_length,
+    };
     let design = table.context();
-    let context = formula_context(design);
+    let context = formula_context(curve_context(query.expression_units, design));
     let lookup = WithVariable {
         table,
         name: variable,
@@ -299,9 +288,31 @@ fn equation_formula_help(
             .max(query.cursor),
     );
     let (span, value) = assistance::inspect(expression, selected, &lookup, &context);
+    result["selection"] = selection_json(expression, span, value, &design);
+}
+
+/// `selection`: the piece of a number's formula at the cursor and what it
+/// gives, a quantity in the design's units or a text (mitcad#7370: a side
+/// of `Color == 'Black'`). A text that is the whole formula is the error it
+/// is where a number is wanted.
+fn selection_json(
+    expression: &Expr,
+    span: Span,
+    value: Result<expr::Value, expr::EvalError>,
+    units: &expr::EvalContext,
+) -> Value {
+    let value = match value {
+        Ok(expr::Value::Text(_)) if span == expression.root().span => {
+            Err(expr::EvalError::NotNumber { span })
+        }
+        value => value,
+    };
     match value {
-        Ok(value) => {
-            let shown = unit_for(value.dims, &design)
+        Ok(expr::Value::Text(text)) => {
+            json!({"start": span.start, "end": span.end, "text": text})
+        }
+        Ok(expr::Value::Number(value)) => {
+            let shown = unit_for(value.dims, units)
                 .map(|u| expr::format_value(value.value, u, expr::DEFAULT_DECIMALS))
                 .unwrap_or_else(|| {
                     format!(
@@ -310,12 +321,12 @@ fn equation_formula_help(
                         value.dims
                     )
                 });
-            result["selection"] =
-                json!({"start":span.start,"end":span.end,"text":shown,"value":value.value});
+            json!({"start": span.start, "end": span.end, "text": shown, "value": value.value})
         }
         Err(error) => {
             let at = error.span().unwrap_or(span);
-            result["selection"] = json!({"start":at.start,"end":at.end,"error":error.message(),"detail":error.to_string()});
+            json!({"start": at.start, "end": at.end, "error": error.message(),
+                   "detail": error.to_string()})
         }
     }
 }
@@ -453,6 +464,31 @@ mod tests {
         );
         assert!(error["error"]["message"].is_string());
     }
+    /// A side of a condition is told as its text (mitcad#7370); a text
+    /// that is the whole formula stays the error it is.
+    #[test]
+    fn a_text_in_a_comparison_is_told_as_text() {
+        let mut doc = Document::new(MockKernel::default());
+        doc.command(r#"{"cmd":"add_parameter","name":"Color","expression":"'White'"}"#)
+            .unwrap();
+        let at = |expression: &str, piece: &str| {
+            help(
+                &doc,
+                json!({"query":"formula_help","expression":expression,"kind":"unitless",
+                       "cursor":expression.find(piece).unwrap() + 1}),
+            )
+        };
+        for (piece, text) in [("'Black'", "Black"), ("Color", "White")] {
+            let value = at("Color == 'Black'", piece);
+            assert_eq!(value["result"]["value"], 0.0);
+            assert!(value.get("error").is_none(), "{}", value["error"]);
+            assert_eq!(value["selection"]["text"], text);
+            assert!(value["selection"].get("error").is_none());
+        }
+        let alone = at("'Black'", "'Black'");
+        assert!(alone["error"]["message"].is_string());
+        assert!(alone["selection"]["error"].is_string());
+    }
     /// An equation curve's formula (mitcad#2237): its variable is a
     /// local name, a plain number, and trigonometry takes radians.
     #[test]
@@ -508,5 +544,39 @@ mod tests {
             json!({"query":"formula_help","expression":text,"cursor":0,"variable":"t","variable_value":4}),
         );
         assert!(plain["error"]["message"].is_string(), "{plain}");
+    }
+
+    /// The formula of a curve copied from a design in millimetres
+    /// (mitcad#6908) is read in millimetres in a design in inches, its
+    /// value told in inches.
+    #[test]
+    fn a_copied_equation_curve_s_formula_is_read_in_its_own_units() {
+        let mut doc = Document::new(MockKernel::default());
+        doc.command(r#"{"cmd":"set_units","length":"in"}"#).unwrap();
+        let ask = |expression: &str, more: Value| {
+            let mut query = json!({"query":"formula_help","expression":expression,"cursor":0,
+                                   "variable":"x","variable_value":10});
+            for (key, value) in more.as_object().unwrap() {
+                query[key] = value.clone();
+            }
+            let value = help(&doc, query);
+            assert!(value.get("error").is_none(), "{value}");
+            (
+                value["result"]["value"].as_f64().unwrap(),
+                value["result"]["text"].as_str().unwrap().to_owned(),
+            )
+        };
+        let units = json!({"length":"mm","angle":"deg"});
+        let (value, text) = ask("x^2/20", json!({"expression_units": units}));
+        assert!((value - 5.0).abs() < 1e-12, "{value}");
+        assert!(text.ends_with(" in"), "{text}");
+        let (value, _) = ask("x^2/20", json!({}));
+        assert!((value - 127.0).abs() < 1e-9, "{value}");
+        // A length variable's value too.
+        let (value, _) = ask(
+            "x / 2",
+            json!({"expression_units": units, "variable_unit": "length"}),
+        );
+        assert!((value - 5.0).abs() < 1e-12, "{value}");
     }
 }

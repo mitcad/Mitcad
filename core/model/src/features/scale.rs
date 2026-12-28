@@ -2,7 +2,7 @@
 //! Scale of bodies: uniform about a point, or non-uniform along the model
 //! axes (experiment K53 asks which axes .f3d designs use in a moved
 //! component). Bodies keep their ids and faces their names; a
-//! non-uniform scale turns curved faces into B-splines.
+//! non-uniform scale turns the curved faces it puts out of round into B-splines.
 
 use serde::{Deserialize, Serialize};
 

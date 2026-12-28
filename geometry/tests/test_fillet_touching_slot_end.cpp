@@ -18,12 +18,9 @@
 // afterwards joined the band's two pieces into one face, far from the
 // rounded edge: the line was lost. The rounding reaches no such line, so
 // it works on the body as it is: the band stays in two pieces.
-//
-// Run with `--probe` it prints the faces' counts and the internal edges.
 
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <string>
 #include <vector>
 
@@ -54,8 +51,6 @@ namespace test {
 namespace {
 
 using namespace mitcad::geometry;
-
-bool g_probe = false;
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kCorner = 10.0; // the raised square's corner radius
@@ -211,13 +206,6 @@ int internal_edges(const TopoDS_Shape& shape) {
     for (TopExp_Explorer e(f.Current(), TopAbs_EDGE); e.More(); e.Next()) {
       if (e.Current().Orientation() == TopAbs_INTERNAL) {
         ++n;
-        if (g_probe) {
-          const BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
-          const gp_Pnt a = curve.Value(curve.FirstParameter());
-          const gp_Pnt b = curve.Value(curve.LastParameter());
-          std::printf("  internal edge (%.4f, %.4f, %.4f) - (%.4f, %.4f, %.4f)\n", a.X(), a.Y(), a.Z(), b.X(), b.Y(),
-                      b.Z());
-        }
       }
     }
   }
@@ -241,27 +229,6 @@ std::string edge_between(const Shape& body, const gp_Pnt& a, const gp_Pnt& b) {
   return {};
 }
 
-void probe(const char* what, const TopoDS_Shape& shape) {
-  if (g_probe) {
-    std::printf("%s: closed valid solid %d, faces %d, band faces %d, volume %.6f\n", what,
-                closed_solid(shape) ? 1 : 0, count(shape, TopAbs_FACE), band_faces(shape), volume_of(shape));
-    internal_edges(shape);
-  }
-}
-
-// The cut: the band in two pieces at the slot's end, the line between them
-// inside the slot's end face.
-void test_slot_end_splits_the_band() {
-  const ShapePtr body = slotted_body();
-  if (!body) {
-    return;
-  }
-  probe("slotted", body->occt());
-  CHECK(closed_solid(body->occt()));
-  CHECK(band_faces(body->occt()) == 2);
-  CHECK(internal_edges(body->occt()) >= 1);
-}
-
 // The far rounding: one face more, the band as it was.
 void test_far_rounding_keeps_the_band_split() {
   const ShapePtr body = slotted_body();
@@ -269,6 +236,11 @@ void test_far_rounding_keeps_the_band_split() {
     return;
   }
   const TopoDS_Shape& before = body->occt();
+  // (The cut: the band in two pieces at the slot's end, the line between
+  // them inside the slot's end face.)
+  CHECK(closed_solid(before));
+  CHECK(band_faces(before) == 2);
+  CHECK(internal_edges(before) >= 1);
   const std::string edge = edge_between(*body, gp_Pnt(0, 0, 0), gp_Pnt(0, 0, 10));
   CHECK(!edge.empty());
   if (edge.empty()) {
@@ -280,7 +252,6 @@ void test_far_rounding_keeps_the_band_split() {
   try {
     const ShapePtr rounded = fillet("F4", *body, {set});
     const TopoDS_Shape& after = rounded->occt();
-    probe("rounded", after);
     CHECK(closed_solid(after));
     CHECK(count(after, TopAbs_FACE) == count(before, TopAbs_FACE) + 1);
     CHECK(band_faces(after) == band_faces(before));
@@ -297,13 +268,7 @@ void test_far_rounding_keeps_the_band_split() {
 } // namespace
 } // namespace test
 
-MITCAD_BUNDLED_TEST_ARGS(fillet_touching_slot_end) {
-  for (int i = 1; i < argc; ++i) {
-    if (std::strcmp(argv[i], "--probe") == 0) {
-      test::g_probe = true;
-    }
-  }
-  test::guarded("test_slot_end_splits_the_band", test::test_slot_end_splits_the_band);
+MITCAD_BUNDLED_TEST(fillet_touching_slot_end) {
   test::guarded("test_far_rounding_keeps_the_band_split", test::test_far_rounding_keeps_the_band_split);
   if (test::failures == 0) {
     std::puts("test_fillet_touching_slot_end: all checks passed");

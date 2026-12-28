@@ -97,6 +97,13 @@ constexpr double kNearerEdge = 0.5;
 // a quarter of the edge's length from it (mitcad#5463).
 constexpr double kOppositeCosine = -0.7071;
 
+// Two edges, or two vertices, this near each other in their distance from
+// the cursor, in pick widths (under a pixel), lie at one place on screen: a
+// box's front corner over its back one in an isometric view, its front edge
+// over its back one in a front view. The one nearer the eye comes first
+// (transparentPartsFirst, mitcad#7452).
+constexpr double kSameOffset = 0.05;
+
 // A face's edge in reach of the cursor (narrowFaceFirst, edgesFirst): its
 // offset from the cursor in its pick widths, and the way from the cursor
 // to its picked point across the line of sight.
@@ -226,6 +233,10 @@ public:
     m_foundSources.clear();
     m_foundCovers.clear();
     m_foundHides.clear();
+    m_foundParts.clear();
+    m_foundTransparent.clear();
+    m_foundAreas.clear();
+    m_transparentRanked.clear();
     m_foundPreferred.clear();
     m_foundLast.clear();
     m_ownParts.clear();
@@ -271,6 +282,10 @@ public:
     after("nearestEdgeOfFaceFirst");
     edgesFirst();
     after("edgesFirst");
+    behindSeeThroughFirst();
+    after("behindSeeThroughFirst");
+    transparentPartsFirst();
+    after("transparentPartsFirst");
     aheadOfAreas();
     after("aheadOfAreas");
     editedSketchFirst();
@@ -381,6 +396,20 @@ public:
   // setPickOccluders().
   void setOccluders(std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> hides) {
     m_hides = std::move(hides);
+  }
+  // setPickThrough().
+  void setThrough(std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> through,
+                  std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> parts) {
+    m_through = std::move(through);
+    m_parts = std::move(parts);
+  }
+  // setPickTransparent().
+  void setTransparent(std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> transparent,
+                      std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> areas,
+                      std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> preferred) {
+    m_transparent = std::move(transparent);
+    m_areas = std::move(areas);
+    m_transparentPreferred = std::move(preferred);
   }
 
 private:
@@ -1263,16 +1292,23 @@ private:
 
   // The preferred owners (the active component's, mitcad#420) before the
   // others, each in their order; m_prioritized when one went before a
-  // nearer other one.
+  // nearer other one. A transparent body's edges and vertices that
+  // transparentPartsFirst() ranked have an answer of their own: its object's
+  // is no, for its faces.
   void preferredFirst() const {
     if (!m_preferred) {
       return;
     }
+    const auto isPreferred = [this](const int index) {
+      const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(index);
+      return m_transparentPreferred && m_transparentRanked.count(index) != 0 ? m_transparentPreferred(owner)
+                                                                            : goesFirst(owner);
+    };
     std::vector<int> preferred;
     std::vector<int> others;
     for (int rank = myIndexes.Lower(); rank <= myIndexes.Upper(); ++rank) {
       const int index = myIndexes(rank);
-      (goesFirst(mystored.FindKey(index)) ? preferred : others).push_back(index);
+      (isPreferred(index) ? preferred : others).push_back(index);
     }
     if (preferred.empty() || others.empty() || myIndexes(myIndexes.Lower()) == preferred.front()) {
       return;
@@ -1562,6 +1598,253 @@ private:
     }
   }
 
+  // The bodies' edges and vertices behind a see-through face before it
+  // (setPickThrough, mitcad#7397). Where that face is still first after the
+  // rules above, the edges and vertices of any body found under the cursor
+  // within their pick widths come before it, vertices first, each kind by its
+  // distance from the cursor, as edgesFirst() ranks the face's own. One that
+  // a face drawn opaque hides (a preview's, setPickOccluders) stays where it
+  // is. The face's own edges in reach here are the two sides of a strip that
+  // edgesFirst() left behind it, the cursor between them: there only an edge
+  // or vertex clearly nearer the cursor than both comes first, so that a
+  // narrow face's middle still picks it over the edges of its far side,
+  // which lie beside its own on screen.
+  void behindSeeThroughFirst() const {
+    if (!m_through || !m_parts) {
+      return;
+    }
+    const int first = myIndexes.Lower();
+    const int nearestIndex = myIndexes(first);
+    const occ::handle<SelectMgr_EntityOwner>& nearest = mystored.FindKey(nearestIndex);
+    const TopoDS_Shape* face = ownedShape(nearest);
+    if (face == nullptr || dimensionOf(*face) != 2 || !m_through(nearest)) {
+      return;
+    }
+    const SelectMgr_SortCriterion& faceHit = mystored.FindFromIndex(nearestIndex);
+    const SelectMgr_SelectableObject* faceSource = source(nearest);
+    struct Candidate {
+      int index;     // into mystored
+      int dimension; // vertices before edges
+      double offset; // from the cursor, in the entity's pick widths
+      TopoDS_Shape shape;
+      const SelectMgr_SelectableObject* source; // copies of a body share its shapes
+    };
+    std::vector<Candidate> behind;
+    double ownEdge = std::numeric_limits<double>::infinity();
+    for (int rank = first + 1; rank <= myIndexes.Upper(); ++rank) {
+      const int index = myIndexes(rank);
+      const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(index);
+      const TopoDS_Shape* shape = ownedShape(owner);
+      const int dimension = shape != nullptr ? dimensionOf(*shape) : -1;
+      if (dimension < 0 || dimension > 1 || !bodyPart(owner)) {
+        continue;
+      }
+      const SelectMgr_SortCriterion& hit = mystored.FindFromIndex(index);
+      const SelectMgr_SelectableObject* from = source(owner);
+      const double offset = cursorOffset(hit);
+      if (from == faceSource && onSurface(hit, faceHit) && bounds(*shape, *face)) {
+        ownEdge = std::min(ownEdge, offset);
+        continue;
+      }
+      // Hit through both its overlay and the body: once, as in edgesFirst().
+      if (std::any_of(behind.begin(), behind.end(), [&](const Candidate& other) {
+            return other.source == from && shape->IsSame(other.shape);
+          })) {
+        continue;
+      }
+      if (!hiddenFromEye(hit.Point, from, true)) {
+        behind.push_back({index, dimension, offset, *shape, from});
+      }
+    }
+    behind.erase(std::remove_if(behind.begin(), behind.end(),
+                                [ownEdge](const Candidate& candidate) {
+                                  return candidate.offset > kNearerEdge * ownEdge;
+                                }),
+                 behind.end());
+    if (behind.empty()) {
+      return;
+    }
+    std::stable_sort(behind.begin(), behind.end(), [](const Candidate& a, const Candidate& b) {
+      return a.dimension != b.dimension ? a.dimension < b.dimension : a.offset < b.offset;
+    });
+    std::vector<int> order;
+    for (const Candidate& candidate : behind) {
+      order.push_back(candidate.index);
+    }
+    for (int rank = first; rank <= myIndexes.Upper(); ++rank) {
+      const int index = myIndexes(rank);
+      if (std::none_of(behind.begin(), behind.end(),
+                       [index](const Candidate& candidate) { return candidate.index == index; })) {
+        order.push_back(index);
+      }
+    }
+    int rank = first;
+    for (const int index : order) {
+      myIndexes(rank++) = index;
+    }
+  }
+
+  // Whether the owner is a body's (setPickThrough's `parts`), asked once for
+  // each object in a pick, as the answers above.
+  bool bodyPart(const occ::handle<SelectMgr_EntityOwner>& owner) const {
+    return m_foundParts.of(owner->Selectable().get(), [this, &owner] { return m_parts(owner); });
+  }
+
+  // An edge or vertex of a transparent body found under the cursor
+  // (transparentPartsFirst).
+  struct TransparentPart {
+    int index;     // into mystored
+    int dimension; // 0 for a vertex, 1 for an edge
+    double offset; // from the cursor, in the entity's pick widths
+    double depth;
+    TopoDS_Shape shape;
+    const SelectMgr_SelectableObject* source; // copies of a body share its shapes
+  };
+
+  // Whether the part goes before an edge or vertex: a vertex before an edge,
+  // else the one nearer the cursor, and of two at one place on screen the one
+  // nearer the eye. Not at the same depth too: a part on another body's own
+  // edge leaves that edge where it is.
+  static bool goesBefore(const TransparentPart& part, const int dimension, const double offset, const double depth) {
+    if (part.dimension != dimension) {
+      return part.dimension < dimension;
+    }
+    if (std::abs(part.offset - offset) > kSameOffset) {
+      return part.offset < offset;
+    }
+    return part.depth < depth - kHiddenDepth;
+  }
+
+  // The edges and vertices of the transparent bodies (setPickTransparent,
+  // mitcad#7452) before the faces under the cursor, their own bodies' and
+  // those of the bodies they are seen over. lastBehind() put them behind
+  // everything with their faces, which stay there, so that a click away from
+  // them goes through the body as before (mitcad#1093). The order among them
+  // and with the other bodies' edges and vertices is goesBefore()'s. One that
+  // a face drawn opaque hides stays where it is. Sketch curves, axes and
+  // handles in front keep their place, but for the curves an input puts
+  // behind the bodies (setPickYield); a plane or a sketch region is passed
+  // where it lies behind. The middle of a transparent body's own narrow face
+  // is picked as in behindSeeThroughFirst().
+  void transparentPartsFirst() const {
+    if (!m_transparent || !m_parts) {
+      return;
+    }
+    std::vector<int> order;
+    std::vector<TransparentPart> parts;
+    for (int rank = myIndexes.Lower(); rank <= myIndexes.Upper(); ++rank) {
+      const int index = myIndexes(rank);
+      order.push_back(index);
+      const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(index);
+      const TopoDS_Shape* shape = ownedShape(owner);
+      const int dimension = shape != nullptr ? dimensionOf(*shape) : -1;
+      if (dimension < 0 || dimension > 1 || !ofTransparent(owner)) {
+        continue;
+      }
+      const SelectMgr_SortCriterion& hit = mystored.FindFromIndex(index);
+      const SelectMgr_SelectableObject* from = source(owner);
+      // Hit through both its overlay and the body: once, as in edgesFirst().
+      if (std::any_of(parts.begin(), parts.end(), [&](const TransparentPart& other) {
+            return other.source == from && shape->IsSame(other.shape);
+          })) {
+        continue;
+      }
+      if (!hiddenFromEye(hit.Point, from, true)) {
+        parts.push_back({index, dimension, cursorOffset(hit), hit.Depth, *shape, from});
+      }
+    }
+    if (parts.empty()) {
+      return;
+    }
+    const double reach = kNearerEdge * besideNarrowFace(order);
+    parts.erase(std::remove_if(parts.begin(), parts.end(),
+                               [reach](const TransparentPart& part) { return part.offset > reach; }),
+                parts.end());
+    for (const TransparentPart& part : parts) {
+      m_transparentRanked.insert(part.index);
+    }
+    order.erase(std::remove_if(order.begin(), order.end(),
+                               [this](const int index) { return m_transparentRanked.count(index) != 0; }),
+                order.end());
+    // The first of the parts left at a time, before the first item it goes
+    // ahead of and after the part placed before it.
+    std::size_t at = 0;
+    while (!parts.empty()) {
+      auto next = parts.begin();
+      for (auto part = std::next(next); part != parts.end(); ++part) {
+        if (goesBefore(*part, next->dimension, next->offset, next->depth)) {
+          next = part;
+        }
+      }
+      while (at < order.size() && !passes(*next, order[at])) {
+        ++at;
+      }
+      order.insert(order.begin() + static_cast<std::ptrdiff_t>(at), next->index);
+      ++at;
+      parts.erase(next);
+    }
+    int rank = myIndexes.Lower();
+    for (const int index : order) {
+      myIndexes(rank++) = index;
+    }
+  }
+
+  // Whether a transparent body's edge or vertex goes ahead of the item.
+  bool passes(const TransparentPart& part, const int index) const {
+    const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(index);
+    const SelectMgr_SortCriterion& hit = mystored.FindFromIndex(index);
+    if (bodyPart(owner)) {
+      const TopoDS_Shape* shape = ownedShape(owner);
+      const int dimension = shape != nullptr ? dimensionOf(*shape) : -1;
+      // A face, or a whole body where an input takes bodies.
+      return dimension < 0 || dimension > 1 || goesBefore(part, dimension, cursorOffset(hit), hit.Depth);
+    }
+    if (m_yields && m_over && m_yields(owner) && m_over(mystored.FindKey(part.index))) {
+      return true;
+    }
+    return m_areas && m_foundAreas.of(owner->Selectable().get(), [this, &owner] { return m_areas(owner); }) &&
+           part.depth - hit.Depth <= mystored.FindFromIndex(part.index).Tolerance + hit.Tolerance;
+  }
+
+  // Where the first face in the order is a transparent body's own, narrow
+  // here, the cursor between two opposite edges of it (betweenOpposites(), as
+  // in edgesFirst()): the offset of the nearer one. Else infinite.
+  double besideNarrowFace(const std::vector<int>& order) const {
+    constexpr double kNone = std::numeric_limits<double>::infinity();
+    const auto first = std::find_if(order.begin(), order.end(), [this](const int index) {
+      const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(index);
+      const TopoDS_Shape* shape = ownedShape(owner);
+      return shape != nullptr && dimensionOf(*shape) == 2 && bodyPart(owner);
+    });
+    if (first == order.end() || !ofTransparent(mystored.FindKey(*first))) {
+      return kNone;
+    }
+    const TopoDS_Shape& face = *ownedShape(mystored.FindKey(*first));
+    const SelectMgr_SortCriterion& faceHit = mystored.FindFromIndex(*first);
+    const SelectMgr_SelectableObject* faceSource = source(mystored.FindKey(*first));
+    std::vector<EdgeReach> edges;
+    for (const int index : order) {
+      const occ::handle<SelectMgr_EntityOwner>& owner = mystored.FindKey(index);
+      const TopoDS_Shape* shape = ownedShape(owner);
+      const SelectMgr_SortCriterion& hit = mystored.FindFromIndex(index);
+      if (shape == nullptr || dimensionOf(*shape) != 1 || source(owner) != faceSource || !onSurface(hit, faceHit) ||
+          !bounds(*shape, face) || std::any_of(edges.begin(), edges.end(), [shape](const EdgeReach& edge) {
+            return edge.shape.IsSame(*shape);
+          })) {
+        continue;
+      }
+      edges.push_back({*shape, cursorOffset(hit), wayTo(hit)});
+    }
+    std::sort(edges.begin(), edges.end(), [](const EdgeReach& a, const EdgeReach& b) { return a.offset < b.offset; });
+    return betweenOpposites(edges) ? edges.front().offset : kNone;
+  }
+
+  // Whether the owner is a transparent body's (setPickTransparent), asked
+  // once for each object in a pick.
+  bool ofTransparent(const occ::handle<SelectMgr_EntityOwner>& owner) const {
+    return m_foundTransparent.of(owner->Selectable().get(), [this, &owner] { return m_transparent(owner); });
+  }
+
   PickSourceResolver m_sources;
   PickCoverResolver m_covers;
   // Their answers in this pick (source(), coveredFirst()).
@@ -1586,6 +1869,18 @@ private:
   mutable std::vector<Occluders> m_occluders;
   mutable std::map<int, bool> m_hiddenHits;
   mutable mitcad::PickAnswers<SelectMgr_SelectableObject, bool> m_foundHides;
+  // setPickThrough(), and which objects of one pick are bodies (bodyPart()).
+  std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_through;
+  std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_parts;
+  mutable mitcad::PickAnswers<SelectMgr_SelectableObject, bool> m_foundParts;
+  // setPickTransparent(), what one pick found of them, and the edges and
+  // vertices it ranked (indexes into mystored).
+  std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_transparent;
+  std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_areas;
+  std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_transparentPreferred;
+  mutable mitcad::PickAnswers<SelectMgr_SelectableObject, bool> m_foundTransparent;
+  mutable mitcad::PickAnswers<SelectMgr_SelectableObject, bool> m_foundAreas;
+  mutable std::unordered_set<int> m_transparentRanked;
   mutable mitcad::PickAnswers<SelectMgr_SelectableObject, bool> m_foundPreferred;
   mutable mitcad::PickAnswers<SelectMgr_SelectableObject, bool> m_foundLast;
   // meshOf()'s boxes and treeOf()'s trees, kept between picks up to
@@ -1759,6 +2054,22 @@ void setPickOccluders(const occ::handle<AIS_InteractiveContext>& context, PickPr
   const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
   if (!selector.IsNull()) {
     selector->setOccluders(std::move(hides));
+  }
+}
+
+void setPickThrough(const occ::handle<AIS_InteractiveContext>& context, PickPreference through,
+                    PickPreference parts) {
+  const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
+  if (!selector.IsNull()) {
+    selector->setThrough(std::move(through), std::move(parts));
+  }
+}
+
+void setPickTransparent(const occ::handle<AIS_InteractiveContext>& context, PickPreference transparent,
+                        PickPreference areas, PickPreference preferred) {
+  const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
+  if (!selector.IsNull()) {
+    selector->setTransparent(std::move(transparent), std::move(areas), std::move(preferred));
   }
 }
 

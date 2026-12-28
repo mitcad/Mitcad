@@ -127,5 +127,7 @@ EOF
 }
 
 panels Floating --chrome=floating
-panels Docked --chrome=docked
+if ui_layout_part docked; then
+  panels Docked --chrome=docked
+fi
 ui_finish 'UI Thread Library window and library sizes in the Thread and Hole panels'

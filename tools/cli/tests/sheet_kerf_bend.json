@@ -28,5 +28,7 @@
   {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"},
     "result": {"status": "valid", "area": 10000, "bends": [{"k_factor": 0.5, "radius": 9.75}]}}},
   {"cmd": "export_flat_pattern_dxf", "body": "F3.b0", "path": "sheet_kerf_bend.dxf"},
+  {"expect": {"query": {"query": "dxf_info", "path": "sheet_kerf_bend.dxf"}, "at": "layers", "some": {"name": "CUT_OUTER", "entities": 4}}},
+  {"expect": {"query": {"query": "dxf_info", "path": "sheet_kerf_bend.dxf"}, "at": "layers", "some": {"name": "CUT_INNER", "entities": 27}}},
   {"comment": "A K-factor of 0.5 for the plain strip is the same development: the hinge's lattice says the radius."}
 ]

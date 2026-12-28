@@ -23,7 +23,6 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'rectangle.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/paint-layer-fallback.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
-$env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
 $env:MITCAD_TEST_PAINT_LAYER_FAILURE = 'gl-error'
 $env:MITCAD_TEST_PAINT_LAYER_WHY = 'GL error GL_OUT_OF_MEMORY \(0x0505\).* after its texture upload \([0-9]+ x [0-9]+ RGBA\)'

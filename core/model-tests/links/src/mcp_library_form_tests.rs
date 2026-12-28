@@ -139,6 +139,8 @@ impl LinkResolver for Installed {
             label: "v1.0.0".to_owned(),
             license: "MIT".to_owned(),
             access: "everyone".to_owned(),
+            needs_mitcad: None,
+            newer_needs_mitcad: None,
             components: vec![InstalledComponent {
                 id: "cable_box".to_owned(),
                 name: "Cable box".to_owned(),
@@ -148,6 +150,7 @@ impl LinkResolver for Installed {
                 default_row: Some("Standard".to_owned()),
                 published: Vec::new(),
                 threads: None,
+                fastener: None,
             }],
         }])
     }

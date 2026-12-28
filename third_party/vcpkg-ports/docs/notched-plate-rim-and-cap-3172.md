@@ -744,42 +744,30 @@ run. (Built since port patch 4923, its test now expects the body:
   (geometry/tests/port/p3443-notched-spline-plate-hollowed-beside-its-seam.cpp,
   OCCT alone): the plate with the notch 0.0001 from the closing point
   hollowed 0.2 inward, the top removed, against the walls built by hand.
-- cli.notched_plate_hollowed_beside_seam (tools/cli/ctests): MitCad's Shell
-  of the plate with that notch, the top removed, 0.2 inside: one body, and
-  in a box at the outline's far end the same walls as the plate shelled
-  without the notch.
 - geometry.port.3576
   (geometry/tests/port/p3576-closed-offset-of-notched-plate-beside-its-seam.cpp,
   OCCT alone): the plate with the notch at S0705's and S8631's places,
   undrafted and drafted 3 degrees either way, offset by -0.24 with sharp
   joins: one valid solid each, against the cavity built by hand, and the
   body less it one valid solid.
-- cli.notched_plate_closed_hollow_beside_seam (tools/cli/ctests): MitCad's
-  closed Shell (0.24 inside, no face removed) of the plate with the notch
-  at S0705's place, drafted 3 degrees, and at S8631's, undrafted: one body
-  each, and in a box at the outline's far end the same walls as the plate
-  without the notch, drafted alike, shelled the same way.
 - geometry.port.3739
   (geometry/tests/port/p3739-notched-plate-top-loop-at-the-closing-point.cpp,
   OCCT alone): the plate's top loop rounded 0.28 and chamfered 0.4 across,
   0.2 down with the notch 2e-5 and 1e-4 from the closing point: one valid
   solid each, and in boxes about the notch above its floor the plate's
   dressup less the notch (at the 1e-4 place) to 1e-5.
-- cli.notched_plate_closing_point_rounded_2e5, _rounded_1e4,
-  _chamfered_1e4, _chamfered_2e5 and _hollow_rim_rounded
-  (tools/cli/ctests/notched-plate-closing-point-stress-items.cmake,
-  mitcad#4077): the five stress items S0535, S5996, S7772, S7922 and S8631
-  with MitCad's own commands, one test each. S0535, S5996, S7772 and S7922
+- The five stress items S0535, S5996, S7772, S7922 and S8631 with MitCad's
+  own commands (mitcad#4077). S0535, S5996, S7772 and S7922
   (since port patch 4923, mitcad#4923): one body each, the same volume as
   the plate's dressup (its whole top loop) less the notch at the 1e-4 place
   (relative 1e-7 for the roundings, 6e-8 for the chamfers, as
   cli.notched_plate_top_loop_dressups). S8631: one body.
 - geometry.port.4923
   (geometry/tests/port/p4923-notched-plate-outline-chamfered-at-the-closing-point.cpp,
-  OCCT alone): the top's outline alone chamfered 0.4 across, 0.2 down with
-  the notch at the cli tests' places of S7922 and S7772: one valid solid
-  each, and in boxes about the notch above its floor the plate's chamfer
-  less the notch (at the 1e-4 place) to 1e-5.
+  OCCT alone): the top's outline alone chamfered 0.4 across, 0.2 down with the
+  notch at the cli test's place of S7922: one valid solid, and in boxes about
+  the notch above its floor the plate's chamfer less the notch (at the 1e-4
+  place) to 1e-5.
 
 ## 4044: the carried end's corner on the notch's wall
 
@@ -877,10 +865,10 @@ lab on dev's chain (patch 3739 the last), lab case
 
 Tests: geometry.port.4044
 (geometry/tests/port/p4044-notched-plate-outline-rounded-at-the-closing-point.cpp,
-OCCT alone): the outline rounded 0.05 to 0.28 with the notch 1e-4 from the
-closing point, one valid solid each with no more self-interferences than
-the notched plate, and in the boxes above the notch's floor the plate's
-rounding less the notch to 1e-5. Of the lab's shared set: see
+OCCT alone): the outline rounded 0.05 and 0.2 with the notch 1e-4 from the
+closing point, one valid solid each with no more self-interferences than the
+notched plate, and in the boxes above the notch's floor the plate's rounding
+less the notch to 1e-5. Of the lab's shared set: see
 opencascade-patch-tests.md, section 4044.
 
 ## 4066: the join over the notch past the seam
@@ -951,11 +939,11 @@ loop rounded 0.28 and chamfered 0.4 across, 0.2 down.
 
 Tests: geometry.port.4066
 (geometry/tests/port/p4066-notched-plate-join-seam-cut-apart-from-the-wall.cpp,
-OCCT alone): the three dressups with the notch 1e-4 from the closing
-point, one valid solid each with no more self-interferences than the
-notched plate, two vertices on the contact's height whose tolerances keep
-apart, and the 6 mm box from z = 0.55, 0.6 and 0.75 made and the plate's
-dressup less the notch to 1e-5. Of the lab's shared set: see
+OCCT alone): the outline rounded 0.28 and the whole top loop chamfered with the
+notch 1e-4 from the closing point, one valid solid each with no more
+self-interferences than the notched plate, two vertices on the contact's height
+whose tolerances keep apart, and the 6 mm box from z = 0.55, 0.6 and 0.75 made
+and the plate's dressup less the notch to 1e-5. Of the lab's shared set: see
 opencascade-patch-tests.md, section 4066.
 
 ## 4292: the chamfer's join guide stopped past the notch

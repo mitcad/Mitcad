@@ -72,13 +72,15 @@ fn line(points: &[(f64, f64)]) -> (f64, f64) {
     (slope, y - slope * x)
 }
 
-/// The slope at `at` of the parabola through points by least squares.
-fn parabola_slope(points: &[(f64, f64)], at: f64) -> f64 {
-    let n = points.len() as f64;
-    if points.len() < 4 {
+/// The slope at `at` of the cubic through points by least squares. (The
+/// slope of a parabola, taken at its end, is 3° off on a blade that goes
+/// from 24° to 90°.)
+fn cubic_slope(points: &[(f64, f64)], at: f64) -> f64 {
+    const TERMS: usize = 4;
+    if points.len() <= TERMS {
         return line(points).0;
     }
-    let middle = points.iter().map(|p| p.0).sum::<f64>() / n;
+    let middle = points.iter().map(|p| p.0).sum::<f64>() / points.len() as f64;
     let half = points
         .iter()
         .map(|p| (p.0 - middle).abs())
@@ -86,29 +88,40 @@ fn parabola_slope(points: &[(f64, f64)], at: f64) -> f64 {
     if half == 0.0 {
         return 0.0;
     }
-    // With x from −1 to 1 about its mean the sums stay well-sized: x̄ = 0.
-    let (mut s2, mut s3, mut s4) = (0.0, 0.0, 0.0);
-    let (mut y0, mut y1, mut y2) = (0.0, 0.0, 0.0);
+    // With x from −1 to 1 about its mean the sums stay well-sized. The
+    // equations of the terms' shares, each with its right side last.
+    let mut rows = [[0.0; TERMS + 1]; TERMS];
     for (px, y) in points {
         let x = (px - middle) / half;
-        s2 += x * x;
-        s3 += x * x * x;
-        s4 += x * x * x * x;
-        y0 += y;
-        y1 += x * y;
-        y2 += x * x * y;
+        let terms = [1.0, x, x * x, x * x * x];
+        for (row, term) in rows.iter_mut().zip(terms) {
+            for (sum, other) in row.iter_mut().zip(terms) {
+                *sum += term * other;
+            }
+            row[TERMS] += term * y;
+        }
     }
-    // y = a + b x + c x²: a from the first equation (n a + s2 c = y0) into
-    // the other two.
-    let (m11, m12, r1) = (s2, s3, y1);
-    let (m21, m22, r2) = (s3, s4 - s2 * s2 / n, y2 - s2 * y0 / n);
-    let determinant = m11 * m22 - m12 * m21;
-    if determinant.abs() < 1e-12 * s4 * s2 {
-        return line(points).0;
+    // Symmetric and positive: eliminated in order.
+    let size = rows[0][0];
+    for k in 0..TERMS {
+        let pivot = rows[k];
+        if pivot[k] < 1e-10 * size {
+            return line(points).0;
+        }
+        for row in rows.iter_mut().skip(k + 1) {
+            let by = row[k] / pivot[k];
+            for (value, above) in row.iter_mut().zip(pivot).skip(k) {
+                *value -= by * above;
+            }
+        }
     }
-    let b = (r1 * m22 - r2 * m12) / determinant;
-    let c = (m11 * r2 - m21 * r1) / determinant;
-    (b + 2.0 * c * (at - middle) / half) / half
+    let mut shares = [0.0; TERMS];
+    for k in (0..TERMS).rev() {
+        let known: f64 = (k + 1..TERMS).map(|j| rows[k][j] * shares[j]).sum();
+        shares[k] = (rows[k][TERMS] - known) / rows[k][k];
+    }
+    let x = (at - middle) / half;
+    (shares[1] + x * (2.0 * shares[2] + x * 3.0 * shares[3])) / half
 }
 
 /// A wall's height over the radius: between its points as they are, inside
@@ -530,16 +543,17 @@ pub fn read_impeller(
             .collect()
     };
     // The blades' turn, the channel's rise and the blades' thickness at an
-    // end from the stations beside it.
+    // end from the stations beside it, by this share of the span.
+    const BESIDE: f64 = 0.4;
     let at_end = |angle_from: Vec<Station>, thickness_from: Vec<Station>, radius: f64| {
-        let turn = parabola_slope(&turning(&angle_from), radius.ln());
+        let turn = cubic_slope(&turning(&angle_from), radius.ln());
         let heights: Vec<(f64, f64)> = angle_from.iter().map(|s| (s.radius, s.height)).collect();
         let rise = line(&heights).0;
         let points = turning(&angle_from);
         let thickness = thickness_from
             .iter()
             .map(|s| {
-                let there = blade_angle(parabola_slope(&points, s.radius.ln()), rise);
+                let there = blade_angle(cubic_slope(&points, s.radius.ln()), rise);
                 s.width * s.radius * there.sin()
             })
             .sum::<f64>()
@@ -547,9 +561,9 @@ pub fn read_impeller(
         (turn, rise, thickness)
     };
     let (turn_in, rise_in, thick_in) =
-        at_end(between(end, end + 0.3), between(end, end + 0.1), from);
+        at_end(between(end, end + BESIDE), between(end, end + 0.1), from);
     let (turn_out, rise_out, thick_out) = at_end(
-        between(0.7 - end, 1.0 - end),
+        between(1.0 - end - BESIDE, 1.0 - end),
         between(0.9 - end, 1.0 - end),
         outlet,
     );

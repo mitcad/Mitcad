@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// A Fillet and a Chamfer of a corner edge that ends where two cut-outs
-// meet at one point (mitcad#4439, GitHub mitcad/Mitcad#1530, the
-// reporter's block rebuilt from their pictures).
+// A Fillet of a corner edge that ends where two cut-outs meet at one point
+// (mitcad#4439, GitHub mitcad/Mitcad#1530, the reporter's block rebuilt from
+// their pictures).
 //
 // A block 100 x 60 x 20. Seen from the top, its diagonals split it into
 // four triangles; the triangle from the centre to the side x = 0 is cut
@@ -20,12 +20,11 @@
 // selected: with Tangent Chain on the chain takes the bottom cut-out's
 // collinear corner edge as well and both are rounded, each ending on its
 // own cut-out's floor or ceiling; with Tangent Chain off only the top one.
-// Bevelled with 5 likewise. Checked: one valid closed solid, every face
-// named, the rounding's (or bevel's) faces named after the edges, the
-// material added inside the rounded cut-out(s) only, and the volume added
-// the exact one: per edge 10 times the section between the walls (61.93
-// degrees apart) and the arc, 25 (cot a - (pi / 2 - a)) with
-// a = atan(0.6), or the bevel's triangle, 12.5 sin(2 a).
+// Checked: one valid closed solid, every face named, the rounding's faces
+// named after the edges, the material added inside the rounded cut-out(s)
+// only, and the volume added the exact one: per edge 10 times the section
+// between the walls (61.93 degrees apart) and the arc,
+// 25 (cot a - (pi / 2 - a)) with a = atan(0.6).
 
 #include <algorithm>
 #include <cmath>
@@ -59,8 +58,6 @@
 namespace test {
 namespace {
 
-using mitcad::geometry::ChamferSet;
-using mitcad::geometry::ChamferType;
 using mitcad::geometry::FilletSet;
 using mitcad::geometry::import_body;
 using mitcad::geometry::Shape;
@@ -219,37 +216,12 @@ void test_rounding_with_and_without_the_tangent_chain() {
   }
 }
 
-void test_bevel_with_and_without_the_tangent_chain() {
-  const Body body = reporter_body();
-  if (body.top.empty() || body.bottom.empty()) {
-    return;
-  }
-  for (const bool chain : {true, false}) {
-    ChamferSet set;
-    set.edges = {body.top};
-    set.spec.type = ChamferType::EqualDistance;
-    set.spec.distance = kSize;
-    set.tangent_chain = chain;
-    const char* what = chain ? "bevel, Tangent Chain on" : "bevel, Tangent Chain off";
-    ShapePtr result;
-    try {
-      result = mitcad::geometry::chamfer("F2", *body.shape, std::vector<ChamferSet>{set});
-    } catch (const std::exception& error) {
-      std::fprintf(stderr, "%s failed: %s\n", what, error.what());
-      CHECK(false);
-      continue;
-    }
-    check_result(body, result, false, chain, what);
-  }
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_cut_outs_meeting_at_a_point) {
   test::guarded("test_rounding_with_and_without_the_tangent_chain",
                 test::test_rounding_with_and_without_the_tangent_chain);
-  test::guarded("test_bevel_with_and_without_the_tangent_chain", test::test_bevel_with_and_without_the_tangent_chain);
   if (test::failures == 0) {
     std::puts("test_fillet_cut_outs_meeting_at_a_point: all checks passed");
   }

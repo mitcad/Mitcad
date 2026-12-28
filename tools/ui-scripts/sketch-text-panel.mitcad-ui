@@ -1,0 +1,178 @@
+# SPDX-License-Identifier: MIT
+# The Text tool's settings panel (mitcad#6990): after the click, or the drag
+# of a frame, the tool shows Edit Text's settings; OK adds the text with all
+# of them in one undo step and Cancel adds nothing, and the tool waits for
+# the next text. The view's Text and Height fields and the panel's show the
+# same, and a text typed in the view and Enter adds it at the default
+# height. The Angle of a text in a frame turns the frame with the text, in
+# the tool and in Edit Text. The wrapper replaces ENTER_SKETCH with the
+# frontend's ordinary timeline activation on the fixture's Sketch1: two
+# framing points at (-30, -22) and (30, 22). Run by
+# tools/ui-sketch-text-panel-test.sh (Linux),
+# tools/ui-windows-sketch-text-panel-test.ps1 (Windows) and
+# tools/ui-macos-sketch-text-panel-test.sh (macOS).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+capture-undo-depth start
+
+# 1. A click: the panel opens with Edit Text's settings, the view's Text
+# field with the keyboard. What is typed there shows in the panel, and the
+# panel's Height in the view. A font, an alignment and an angle are chosen
+# and OK adds the text with them, one undo step.
+mark
+command sketch.text
+sketch-click 18 14
+wait-log '^Command Text started'
+wait-log '^Panel Text input content at [0-9]+,[0-9]+$'
+wait-log '^Panel Text input height at [0-9]+,[0-9]+$'
+wait-log '^Panel Text input angle at [0-9]+,[0-9]+$'
+wait-log '^Panel Text input x at [0-9]+,[0-9]+$'
+wait-log '^Panel Text input font at [0-9]+,[0-9]+$'
+wait-log '^Panel Text input align at [0-9]+,[0-9]+$'
+wait-log '^Panel Text input valign at [0-9]+,[0-9]+$'
+wait-log '^Panel Text input spacing at [0-9]+,[0-9]+$'
+wait-log '^Panel Text input path at [0-9]+,[0-9]+$'
+# A hidden input's place is logged with "(hidden)" after it.
+expect-no-log '^Panel Text input wrap at [0-9]+,[0-9]+$'
+expect-focus-widget sketchField_text
+expect-input-text height '^5$'
+expect-input-text angle '^0 deg$'
+type Set
+expect-input-text content '^Set$'
+wait-log '^Preview Text: ok'
+mark
+type-in '^Panel Text input height at ' '8'
+wait-log '^Preview Text: ok'
+expect-widget-property sketchField_height text 8
+mark
+qt-choice input_font 'Relief SingleLine CAD'
+wait-log '^Preview Text: ok'
+mark
+qt-choice input_align 'Right'
+wait-log '^Preview Text: ok'
+mark
+type-in '^Panel Text input angle at ' '30 deg'
+wait-log '^Preview Text: ok'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-text-panel.png'
+button '^OK$'
+wait-log '^Added Text$'
+wait-log '^Added text t[0-9]+ "Set" at '
+expect-no-log '^Sketch tool ended'
+wait-idle
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'texts.0.font' '^Relief SingleLine CAD$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'texts.0.align' '^right$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'texts.0.height' '^8$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'texts.0.angle' '^0\.5235987'
+
+# 2. The tool waits for the next text. Cancel adds nothing.
+mark
+sketch-click 0 -18
+wait-log '^Command Text started'
+expect-focus-widget sketchField_text
+type Gone
+expect-input-text content '^Gone$'
+wait-log '^Preview Text: ok'
+button '^Cancel$'
+wait-log '^Command Text cancelled'
+expect-no-log '^Added text '
+expect-no-log '^Sketch tool ended'
+wait-idle
+expect-undo-depth ${start} 1
+
+# 3. Typed in the view and Enter: added at the default height.
+mark
+sketch-click 0 -18
+type Plain
+key Return
+wait-log '^Added text t[0-9]+ "Plain" at '
+wait-idle
+expect-undo-depth ${start} 2
+expect-model-text '{"query":"sketch","uid":"F1"}' 'texts.1.height' '^5$'
+
+# 4. A frame dragged from (-20, -12) to (0, -4) with the Angle 30 deg: the
+# panel has the frame's settings and no Position, and the frame is added
+# turned about its lower left corner, one undo step.
+mark
+sketch-pointer press -20 -12
+sketch-pointer move -14 -9
+sketch-pointer move -5 -6
+sketch-pointer move 0 -4
+sketch-pointer release 0 -4
+wait-log '^Command Text started'
+wait-log '^Panel Text input wrap at [0-9]+,[0-9]+$'
+wait-log '^Panel Text input fit_frame at [0-9]+,[0-9]+$'
+wait-log '^Panel Text input angle at [0-9]+,[0-9]+$'
+expect-no-log '^Panel Text input x at [0-9]+,[0-9]+$'
+expect-focus-widget sketchField_text
+type Box
+expect-input-text content '^Box$'
+wait-log '^Preview Text: ok'
+mark
+type-in '^Panel Text input angle at ' '30 deg'
+wait-log '^Preview Text: ok'
+button '^OK$'
+wait-log '^Added text t[0-9]+ "Box" in a frame from '
+wait-idle
+expect-undo-depth ${start} 3
+mark
+key Escape
+wait-log '^Sketch tool ended: Text'
+wait-idle
+
+# Read back: the frame's side runs up to the right, and Edit Text's Angle,
+# read from the frame, is 30 deg.
+capture-model-text corner '{"query":"sketch","uid":"F1"}' 'texts.2.frame.0'
+capture-model-text side '{"query":"sketch","uid":"F1"}' 'texts.2.frame.1'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${corner}.at.0' '^-(19\.[5-9]|20)'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${side}.at.0' '^-(2\.[0-9]|3\.[01])'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${side}.at.1' '^-(1\.[5-9]|2)'
+mark
+sketch-click-text '^Box$'
+expect-log '^Selected: 1 sketch curve '
+expect-selection 1 0
+mark
+command sketch.edit_text
+wait-log '^Command Edit Text started'
+expect-input-text angle '^30 deg$'
+expect-no-log '^Panel Edit Text input x at [0-9]+,[0-9]+$'
+
+# 5. Edit Text's Angle turns the frame: at 90 deg its side runs straight up
+# from the corner, which stays. Centered along the frame, the text's first
+# letter is clear of the constraint symbols at the frame's corner, which
+# would take the next click.
+mark
+type-in '^Panel Edit Text input angle at ' '90 deg'
+wait-log '^Preview Edit Text: ok'
+mark
+qt-choice input_align 'Center'
+wait-log '^Preview Edit Text: ok'
+button '^OK$'
+wait-log '^Added Edit Text'
+wait-idle
+expect-undo-depth ${start} 4
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${corner}.at.0' '^-(19\.[5-9]|20)'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${side}.at.0' '^-(19\.[5-9]|20)'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${side}.at.1' '^(7\.[5-9]|8)'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'texts.2.align' '^center$'
+mark
+sketch-click-text '^Box$'
+expect-log '^Selected: 1 sketch curve '
+expect-selection 1 0
+mark
+command sketch.edit_text
+wait-log '^Command Edit Text started'
+expect-input-text angle '^90 deg$'
+key Escape
+wait-log '^Command Edit Text cancelled'
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -5,7 +5,8 @@
 //! mitcad#1777 also the curve tools' growing helices and sections of faces
 //! and bodies, since mitcad#2522 the isoparametric curves of faces, and
 //! since mitcad#3532 curves through points on a face and curves offset
-//! along a face.
+//! along a face; since mitcad#6977 curves taken to their nearest points on
+//! faces.
 
 #[cxx::bridge(namespace = "mitcad::bridge")]
 pub mod ffi {
@@ -130,6 +131,16 @@ pub mod ffi {
             points: &[f64],
             ends: &[f64],
         ) -> Result<CrossingCurve>;
+
+        /// The chain `source` taken to its nearest points on the faces of
+        /// `onto` (mitcad#6977, `geometry::nearest_curves`): shape `i` with
+        /// the next `counts[i]` of `faces`, none for the whole shape.
+        fn nearest_curves(
+            source: &[SweepCurve],
+            onto: &ShapeList,
+            faces: &[String],
+            counts: &[usize],
+        ) -> Result<Vec<CrossingCurve>>;
     }
 }
 

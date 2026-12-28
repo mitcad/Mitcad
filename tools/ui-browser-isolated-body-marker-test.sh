@@ -37,6 +37,7 @@ export MITCAD_TEST_WORK=$work
 ui_start_display
 export MITCAD_TEST_INPUT=$here/ui-scripts/browser-isolated-body-marker.mitcad-ui
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   ui_start_app --ui=qt --no-mcp --chrome=$chrome --open "$work/browser-isolated-body-marker.mitcad"
   for _ in $(seq 1 900); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break

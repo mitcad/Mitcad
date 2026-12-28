@@ -22,8 +22,8 @@
 //
 // Each of the six edges between two bores (three chains of two edges, each
 // split where it crosses a seam) is rounded alone with 0.5: valid, one
-// solid, about 3.1 mm3 taken away (the lab: 3.1 for each, as on the design
-// where the file's own rounding of the three takes away 9.0).
+// solid, 3.0305 mm3 taken away within 0.003 (the lab: 3.1 for each; on the
+// design the file's own rounding of the three takes away 9.0).
 //
 // (Port patch 4570, the same corner's outer edges rounded with 2 whose far
 // end runs past the rod's tip with the opposite contact ending on the third
@@ -166,7 +166,7 @@ void test_bore_ridge_capped_at_the_back_wall() {
     const double taken = before - port::volume_of(result);
     std::printf("  an edge between two bores: %.4f mm3 taken away\n", taken);
     CHECK(port::count_of(result, TopAbs_SOLID) == 1);
-    CHECK(taken > 2.8 && taken < 3.4);
+    CHECK(std::abs(taken - 3.0305) < 0.003); // mm3
   }
 }
 

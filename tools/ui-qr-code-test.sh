@@ -3,9 +3,9 @@
 # check-all sources: app/commands app/sketch core/model core/model-commands core/model-leaves core/model-cam
 # QR codes in sketches (mitcad#473) through the real UI: QR Code adds a
 # code of "https://mitcad.org" (level M: 326 dark modules) with 1 mm
-# modules; Extrude takes the whole code at once and makes its modules a
-# solid 2 high (326 x 2 mm3); Edit QR Code (a double-click on the code)
-# changes its module size.
+# modules; Edit QR Code (a double-click on the code) changes its module
+# size to 0.5 mm; Extrude then takes the whole code at once and makes its
+# modules solid, 2 mm high (326 x 0.5 x 0.5 x 2 = 163 mm3).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-qr-code-test.sh [screenshot.png]

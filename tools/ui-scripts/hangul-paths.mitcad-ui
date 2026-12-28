@@ -71,7 +71,6 @@ wait-log '^Drawing command: .*"cmd":"edit_drawing_sheet"'
 wait-log '^Drawing title block [(]iso[)]: TITLE=브래킷 조립 Bracket [|]'
 wait-idle
 expect-no-log '^Drawing command refused'
-screenshot '${MITCAD_TEST_WORK}/hangul-paths-drawing.png'
 
 # 3. The drawing exported as PDF, SVG and DXF under Hangul names. Each
 #    typed path is checked in its field before Return (mitcad#6038: in

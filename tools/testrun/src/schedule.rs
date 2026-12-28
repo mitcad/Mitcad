@@ -104,8 +104,7 @@ impl Limits {
 /// The predicted wall time by which an entry keeps a whole core on its host
 /// (mitcad#4906, `whole_cores`, `Limits::whole_from`): its own for an entry
 /// that is not a UI entry and for a long entry; 0 for a UI entry below
-/// `LONG_WALL`, whose room among the UI entries sets its neighbours (as
-/// `cluster::node_wall` keeps `LONG_WALL` for it).
+/// `LONG_WALL`, whose room among the UI entries sets its neighbours.
 pub fn core_wall(c: &Candidate) -> f64 {
     if c.ui && !long_entry(c) {
         0.0
@@ -1820,6 +1819,8 @@ mod tests {
             load,
             limit: None,
             beside: None,
+            child_seconds: None,
+            rerun_of: None,
         };
         let defaults = Defaults {
             wall: 60.0,

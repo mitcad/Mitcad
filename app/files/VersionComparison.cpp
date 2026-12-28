@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "VersionComparison.hpp"
 
+#include <algorithm>
+#include <utility>
+
 #include <QCoreApplication>
+#include <QJsonArray>
 #include <QRegularExpression>
 #include <QStringList>
 
@@ -52,6 +56,9 @@ QString sectionTitle(const QString& line) {
   if (line == QLatin1String("Materials:")) {
     return Text::tr("Materials:");
   }
+  if (line == QLatin1String("Accepted overlaps:")) {
+    return Text::tr("Accepted overlaps:");
+  }
   if (line == QLatin1String("Print profiles:")) {
     return Text::tr("Print profiles:");
   }
@@ -63,6 +70,9 @@ QString sectionTitle(const QString& line) {
   }
   if (line == QLatin1String("Tables:")) {
     return Text::tr("Tables:");
+  }
+  if (line == QLatin1String("CNC:")) {
+    return Text::tr("CNC:");
   }
   if (line == QLatin1String("Geometry:")) {
     return Text::tr("Geometry:");
@@ -141,6 +151,7 @@ QString fixedForm(const QString& part, bool suffixes) {
     const Prefix prefixes[] = {
         {"added after ", Text::tr("added after %1")},
         {"moved after ", Text::tr("moved after %1")},
+        {"moved from ", Text::tr("moved from %1")},
         {"renamed from ", Text::tr("renamed from %1")},
         {"now a dimension of ", Text::tr("now a dimension of %1")},
         {"in the group ", Text::tr("in the group %1")},
@@ -206,6 +217,25 @@ QString shownParts(const QString& text, const ModelText& model) {
   return parts.join(QStringLiteral("; "));
 }
 
+// A line's name with what it is after it (mitcad#7223: "Mill (machine)"),
+// that in the interface language; another name as it is.
+QString shownItemName(const QString& name) {
+  const std::pair<const char*, QString> kinds[] = {
+      {" (toolpath pattern)", Text::tr("%1 (toolpath pattern)")},
+      {" (machine)", Text::tr("%1 (machine)")},
+      {" (nest)", Text::tr("%1 (nest)")},
+      {" (post)", Text::tr("%1 (post)")},
+      {" (tool holder)", Text::tr("%1 (tool holder)")},
+  };
+  for (const auto& [english, shown] : kinds) {
+    const QLatin1String tail(english);
+    if (name.endsWith(tail) && name.size() > tail.size()) {
+      return QString(shown).arg(name.chopped(tail.size()));
+    }
+  }
+  return name;
+}
+
 // An indented line of a section, without its indent.
 QString shownEntry(const QString& entry, const ModelText& model) {
   const QLatin1String total("Total: ");
@@ -220,9 +250,13 @@ QString shownEntry(const QString& entry, const ModelText& model) {
   // with its value) as it is.
   const qsizetype colon = entry.indexOf(QStringLiteral(": "));
   if (colon <= 0) {
+    // A heading in a section: a setup in which something differs.
+    if (entry.endsWith(QLatin1Char(':'))) {
+      return shownItemName(entry.chopped(1)) + QLatin1Char(':');
+    }
     return shownParts(entry, model);
   }
-  return entry.left(colon + 2) + shownParts(entry.mid(colon + 2), model);
+  return shownItemName(entry.left(colon)) + QStringLiteral(": ") + shownParts(entry.mid(colon + 2), model);
 }
 
 QString shownLine(const QString& line, const ModelText& model) {
@@ -281,6 +315,80 @@ QString shownVersionComparison(const QString& english, const ModelText& model) {
     line = shownLine(line, model);
   }
   return lines.join(QLatin1Char('\n'));
+}
+
+ModelText withCamLabels(const QJsonObject& cam, const ModelText& model) {
+  // The longest first: "Finishing Stepdowns" before "Finishing Stepdown".
+  QStringList labels;
+  const auto collect = [&labels](const QJsonObject& change) {
+    for (const QJsonValue& field : change.value(QStringLiteral("fields")).toArray()) {
+      const QString label = field.toObject().value(QStringLiteral("label")).toString();
+      if (!label.isEmpty() && !labels.contains(label)) {
+        labels << label;
+      }
+    }
+  };
+  for (const QJsonValue& list : cam) {
+    for (const QJsonValue& value : list.toArray()) {
+      const QJsonObject change = value.toObject();
+      collect(change);
+      for (const QJsonValue& item : change.value(QStringLiteral("items")).toArray()) {
+        collect(item.toObject());
+      }
+    }
+  }
+  std::sort(labels.begin(), labels.end(), [](const QString& a, const QString& b) { return a.size() > b.size(); });
+  return [labels, model](const QString& part) {
+    for (const QString& label : labels) {
+      if (!part.startsWith(label + QLatin1Char(' '))) {
+        continue;
+      }
+      // The panels' own texts.
+      const QString shown = QCoreApplication::translate("MainWindow", label.toUtf8().constData());
+      const QString rest = part.mid(label.size() + 1);
+      if (rest == QLatin1String("changed")) {
+        return Text::tr("%1 changed").arg(shown);
+      }
+      if (rest.contains(QLatin1String(" -> "))) {
+        return shown + QLatin1Char(' ') + rest;
+      }
+    }
+    return model(part);
+  };
+}
+
+QVector<CamComparisonLine> camComparisonLines(const QString& text, const QJsonObject& cam) {
+  QVector<CamComparisonLine> found;
+  const QStringList lines = text.split(QLatin1Char('\n'));
+  qsizetype line = lines.indexOf(QStringLiteral("CNC:"));
+  if (line < 0) {
+    line = lines.indexOf(Text::tr("CNC:"));
+  }
+  if (line < 0) {
+    return found;
+  }
+  // The setups come first, each with its items under it: a line each, as
+  // the diff writes them.
+  const auto add = [&found, &line](const QJsonObject& change) {
+    ++line;
+    if (change.value(QStringLiteral("kind")).toString() == QLatin1String("deleted")) {
+      return;
+    }
+    for (const char* kind : {"cam_setup", "cam_operation", "cam_pattern"}) {
+      if (const QJsonValue id = change.value(QLatin1String(kind)); id.isDouble()) {
+        found.append({static_cast<int>(line), QJsonObject{{QLatin1String(kind), id}},
+                      change.value(QStringLiteral("name")).toString()});
+      }
+    }
+  };
+  for (const QJsonValue& value : cam.value(QStringLiteral("setups")).toArray()) {
+    const QJsonObject setup = value.toObject();
+    add(setup);
+    for (const QJsonValue& item : setup.value(QStringLiteral("items")).toArray()) {
+      add(item.toObject());
+    }
+  }
+  return found;
 }
 
 } // namespace mitcad

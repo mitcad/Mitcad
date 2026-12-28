@@ -8,14 +8,17 @@
 
 #include <QCoreApplication>
 #include <QFrame>
+#include <QHash>
 #include <QString>
 #include <QStringList>
 
 #include "Command.hpp"
 
 class QEvent;
+class QHBoxLayout;
 class QLabel;
 class QPaintEvent;
+class QPushButton;
 class QToolButton;
 class QVBoxLayout;
 
@@ -76,6 +79,14 @@ inline constexpr char kResultPlaceProperty[] = "mitcadResultPlace";
 // are largest first and up while they are reversed, its click logged
 // "Panel <command> result sorted: largest first|smallest first". Its
 // actions (Inspection::actions: Isolate) are buttons under the rows.
+// An answer's row commands (Inspection::rowCommands, mitcad#7242:
+// Interference's Accept Overlap…) are entries of the rows' context menu and
+// buttons, off with the reason in their tooltip while no row they are for is
+// chosen. A row's detail is a smaller line under it, an answer's summary a
+// line above the rows, logged "Panel <command> result summary: <text>". A
+// group folded at first (Inspection::Group::folded) and one with a key stay
+// as the user left them. With a copy text the menu has Copy All, logged
+// "Panel <command> result copied all: <n> lines".
 class ResultRows : public QFrame {
   Q_DECLARE_TR_FUNCTIONS(mitcad::ResultRows)
 
@@ -112,7 +123,19 @@ public:
   // (Inspection::Value, mitcad#5423: Interference's pair) is clicked with
   // the left button; logged "Panel <command> result <key> clicked". Such a
   // row also calls setRowHovered's function as the pointer comes and goes.
-  void setRowChosen(std::function<void(const QString&)> chosen) { m_rowChosen = std::move(chosen); }
+  // `beside`: Ctrl or Shift was held in an answer with row commands, the
+  // rows chosen before stay chosen (mitcad#7242).
+  void setRowChosen(std::function<void(const QString&, bool beside)> chosen) { m_rowChosen = std::move(chosen); }
+  // Called with a row command's id (Inspection::rowCommands, mitcad#7242)
+  // and the keys of the rows it is for, when it is chosen in a row's
+  // context menu (for the chosen rows when the row is one of them) or its
+  // button is clicked; logged "Panel <command> result command <label>:
+  // <key>, …".
+  void setRowCommand(std::function<void(const QString&, const QStringList&)> run) { m_rowCommand = std::move(run); }
+  // The rows chosen now, by their keys: the row commands' buttons follow
+  // them, and several are all drawn in the hovered row's colors, logged
+  // "Panel <command> result rows chosen: <key>, …".
+  void setChosen(const QStringList& keys);
   // Called with an action's index when its button under the rows is
   // clicked (Inspection::actions, mitcad#5423: Interference's Isolate);
   // logged "Panel <command> result action <label> clicked".
@@ -157,12 +180,26 @@ private:
     ValueLine* line = nullptr;
     int group = -1; // the group it is in, -1: the pair's values
     bool parameter = false; // it offers Make Parameter… (mitcad#4708)
+    QStringList commands;   // the row commands it offers (mitcad#7242)
+  };
+  struct CommandButton {
+    QPushButton* button = nullptr;
+    Inspection::RowCommand command;
   };
 
   // The rows of `values` in `column`, their names in one column.
   void addRows(QVBoxLayout* column, const std::vector<Inspection::Value>& values, int group);
   void menu(const QString& key, const QString& value, bool parameter, const QPoint& global);
   void fold(int group, bool folded);
+  // What a group's folding is remembered by (Inspection::Group::key).
+  static QString foldKey(const Inspection::Group& group, int index);
+  // The row commands (mitcad#7242): their buttons for the rows of `group`
+  // (-1: under all the rows) into `line`, the rows one is for now (none:
+  // it cannot be done), its call, and the buttons' state.
+  int addCommandButtons(QHBoxLayout* line, int group);
+  QStringList targetsOf(const Inspection::RowCommand& command) const;
+  void runCommand(const Inspection::RowCommand& command, const QStringList& keys);
+  void updateCommandButtons();
   // The highlighted row's fill and text, the others' inherited colors.
   void paintHighlight();
 
@@ -170,12 +207,16 @@ private:
   std::vector<Row> m_rows;
   std::vector<QToolButton*> m_headers;
   std::vector<QWidget*> m_bodies;
-  std::vector<bool> m_folded; // by group, kept across answers
+  std::vector<bool> m_folded; // by group
+  QHash<QString, bool> m_foldedBy; // by foldKey, as the user left them, kept across answers
+  std::vector<CommandButton> m_commandButtons;
+  QStringList m_chosen; // setChosen's rows
   QWidget* m_content = nullptr; // made again for each answer
   std::function<void(const QString&, bool)> m_rowHovered;
   std::function<void(const QString&)> m_rowClicked;
   std::function<void(const QString&)> m_rowParameter;
-  std::function<void(const QString&)> m_rowChosen;
+  std::function<void(const QString&, bool)> m_rowChosen;
+  std::function<void(const QString&, const QStringList&)> m_rowCommand;
   std::function<void(int)> m_actionClicked;
   // The header line's titles (Inspection::columns, mitcad#5423), the
   // second one a button where the rows sort; null when none.

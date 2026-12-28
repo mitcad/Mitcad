@@ -5,6 +5,7 @@
 # check-all sources: tools/ui-scripts/feedback-imported-none.mitcad-ui tools/ui-scripts/feedback-imported-cloud.mitcad-ui
 # check-all sources: tools/ui-scripts/feedback-imported-limit.mitcad-ui
 # check-all sources: tools/ui-scripts/feedback-imported-noaccount.mitcad-ui
+# check-all sources: tools/ui-scripts/feedback-imported-assembly.mitcad-ui
 # check-all sources: core/model-commands/src/document/design_package.rs core/ipt core/tests
 # Send Feedback with the file the open design was imported from
 # (mitcad#4670), through the real UI, on the in-tree test files
@@ -33,6 +34,12 @@
 #      file against the stand-in's public 50 MB limit. Send registers this
 #      computer and reads the identity's policy; the stand-in holds the
 #      file byte for byte, private.
+#   7. three.iam, an assembly of three parts beside, below and above it
+#      (mitcad#7096), signed in: The imported files, "packed when sent".
+#      Over the stand-in's limit once packed, the report goes without them;
+#      the next one, within the limit, carries one private zip with the
+#      four files byte for byte and their list, and nothing else. Unpacked,
+#      the assembly finds all its parts.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-feedback-imported-test.sh
@@ -199,6 +206,51 @@ MITCAD_TEST_ATTACHMENT_LIMIT=$ISSUE_LIMIT \
 wait_driver 'designed.ipt to MitCad Cloud without an account'
 ui_expect_log 'TestDriver: done' 'designed.ipt: sent to MitCad Cloud without an account with the imported file'
 stand_in_holds 'Bug: Imported part without an account'
+
+echo "--- 7. An assembly to MitCad Cloud: the files its import read, in one zip"
+# Over the limit for the first report, the service's own limit after it.
+curl -s -X POST -H 'Content-Type: application/json' -d '{"max_report_bytes": 2000, "limited_reports": 1}' \
+  "$SERVICE/fake/feedback-policy" > /dev/null || ui_fail "the stand-in's control feedback-policy"
+MITCAD_CLOUD_SERVICE=$SERVICE MITCAD_TEST_CLOUD_ENABLED=1 MITCAD_TEST_KEYCHAIN=off \
+  MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null" \
+  MITCAD_TEST_INPUT=$here/ui-scripts/feedback-imported-assembly.mitcad-ui \
+  ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$work/iam/report/assembly/three.iam"
+wait_driver 'three.iam to MitCad Cloud'
+ui_expect_log 'TestDriver: done' 'three.iam: sent to MitCad Cloud with the files its import read'
+curl -s -X POST -H 'Content-Type: application/json' -d '{}' "$SERVICE/fake/feedback" > "$work/fake.json" ||
+  ui_fail "the stand-in's control feedback"
+curl -s -f -X POST -H 'Content-Type: application/json' -d '{"title": "Bug: Assembly to the cloud", "name": "three.zip"}' \
+  "$SERVICE/fake/feedback-file" > "$work/three.zip" || ui_fail "the stand-in has no three.zip"
+mkdir -p "$work/unpacked"
+python3 -I -c 'import json, os, sys, zipfile
+reports = {r["title"]: r for r in json.load(open(sys.argv[1]))["reports"]}
+without = reports["Bug: Assembly too large"]
+assert without["submitted"] and without["attachments"] == [], "sent without the files"
+sent = reports["Bug: Assembly to the cloud"]
+assert [(a["name"], a["section"], a["visibility"], a["stored"]) for a in sent["attachments"]] == [
+    ("three.zip", "design", "private", True)], "one private zip in the design part"
+zip = zipfile.ZipFile(sys.argv[2])
+files = ["assembly/base-three.ipt", "assembly/sub/cap-three.ipt", "assembly/three.iam", "parts/pillar-three.ipt"]
+assert sorted(zip.namelist()) == sorted(files + ["mitcad-files.json"]), zip.namelist()
+for name in files:
+    assert zip.read(name) == open(os.path.join(sys.argv[3], name), "rb").read(), name
+listed = json.loads(zip.read("mitcad-files.json"))
+assert listed["main"] == "assembly/three.iam", listed
+assert sorted(f["file"] for f in listed["files"]) == files, listed
+assert os.path.basename(sys.argv[5]) not in json.dumps(listed), "the folder above the files is not named"
+zip.extractall(sys.argv[4])' "$work/fake.json" "$work/three.zip" "$work/iam/report" "$work/unpacked" "$work" ||
+  { cat "$work/fake.json"; echo; ui_fail "the stand-in's report with the assembly's files"; }
+echo "ok   one private zip: the four files byte for byte and their list, nothing else"
+"$CLI" import-iam "$work/unpacked/assembly/three.iam" --list-files > "$work/unpacked.log" 2>&1 ||
+  { cat "$work/unpacked.log"; ui_fail "the unpacked assembly"; }
+grep -qF 'Files of assembly three.iam: 0 missing' "$work/unpacked.log" ||
+  { cat "$work/unpacked.log"; ui_fail "the unpacked assembly misses files"; }
+for part in base-three cap-three pillar-three; do
+  grep -q "$part\.ipt" "$work/unpacked.log" || { cat "$work/unpacked.log"; ui_fail "$part.ipt is not found"; }
+done
+echo "ok   the unpacked assembly finds its three parts"
+[ -z "$(find "$REPORTS" -name 'imported-*.zip' 2> /dev/null)" ] || ui_fail "the packed files are left in $REPORTS"
+echo "ok   the zip is not left in the reports' folder"
 stop_server
 
 ui_finish 'UI Send Feedback with the imported file'

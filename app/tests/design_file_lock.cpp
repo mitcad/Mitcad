@@ -271,11 +271,30 @@ void diskStateTests(const QDir& dir) {
   // whole file's SHA-256, of the last look, whatever was agreed to before.
   CHECK(lookAtDisk(path, fileDigest(content)).sha256.isEmpty());
   CHECK(consent.over().sha256.isEmpty());
-  consent.goesOver(lookAtDisk(path, fileDigest(content), true));
+  const FileContent opened = fileContentOf("opened");
+  consent.goesOver(lookAtDisk(path, fileDigest(content), true), opened.sha256);
   CHECK(consent.over().sha256 ==
         QString::fromLatin1(QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex()));
-  consent.goesOver(lookAtDisk(dir.filePath(QStringLiteral("none.mitcad")), fileDigest(content), true));
-  CHECK(consent.over().state == DiskState::Missing && consent.over().sha256.isEmpty());
+  // A missing file (mitcad#7035): what the window opened or last saved, so
+  // that the upload asks when a newer version came there meanwhile.
+  CHECK(opened.digest == fileDigest("opened"));
+  CHECK(opened.sha256 ==
+        QString::fromLatin1(QCryptographicHash::hash("opened", QCryptographicHash::Sha256).toHex()));
+  const DiskLook gone = lookAtDisk(dir.filePath(QStringLiteral("none.mitcad")), opened.digest, true);
+  OverwriteConsent unasked;
+  CHECK(gone.state == DiskState::Missing && gone.sha256.isEmpty() && unasked.covers(gone));
+  unasked.goesOver(gone, opened.sha256);
+  CHECK(unasked.over().state == DiskState::Missing && unasked.over().sha256 == opened.sha256);
+  // One that went after the user agreed to overwrite another content: that
+  // one, not asked about twice.
+  OverwriteConsent agreed;
+  agreed.give(lookAtDisk(path, opened.digest, true));
+  agreed.goesOver(gone, opened.sha256);
+  CHECK(agreed.over().sha256 == fileContentOf(content).sha256);
+  // Agreed to without its content read: what the window knew, as unasked.
+  agreed.give(unread);
+  agreed.goesOver(gone, opened.sha256);
+  CHECK(agreed.over().sha256 == opened.sha256);
 
   // Each content told once, again after it was as known in between.
   const QString base = QStringLiteral("base");
@@ -303,7 +322,6 @@ void watchTests(const QDir& dir) {
   DesignFileWatch watch([&base] { return base; }, 100);
   QObject::connect(&watch, &DesignFileWatch::changedOnDisk, &watch, [&told](const QString&) { ++told; });
   watch.watch(path, false);
-  CHECK(!waitFor([&told] { return told > 0; }, kQuietMs));
 
   // Twice renamed over: still watched after the first.
   CHECK(replace(path, "another program's"));

@@ -147,7 +147,4 @@ walls) is what this case needs.
 
 - geometry/tests/port/p2970-rounding-over-a-notch-in-a-ring-rim.cpp
   (ctest geometry.port.2970).
-- tools/cli/tests/fillet_notched_ring_rim.json (ctest
-  cli.fillet_notched_ring_rim): the body built with MitCad's commands and
-  both loops rounded in one fillet.
 - [opencascade-patch-tests.md](opencascade-patch-tests.md#2970).

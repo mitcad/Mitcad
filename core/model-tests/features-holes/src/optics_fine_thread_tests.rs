@@ -5,8 +5,7 @@
 //! M52x0.75, M55x0.75) with each size's coarse pitch still first; a
 //! cosmetic M42x1 thread on a Ø42 rod and an M50x0.75 tapped hole keep
 //! their designation, pitch and class through save, reopen and edit, and
-//! the threads query gives them. The modelled shaft and tapped hole of
-//! these pitches are in tools/cli/tests/optics_fine_threads.json.
+//! the threads query gives them.
 
 use serde_json::{Value, json};
 
@@ -98,7 +97,7 @@ fn assert_thread(
     }
     let minor = thread["minor_diameter"].as_f64().unwrap();
     assert!(
-        (minor - (major - 1.25 * 3f64.sqrt() / 2.0 * pitch)).abs() < 1e-9,
+        (minor - (major - 1.25 * 3f64.sqrt() / 2.0 * pitch)).abs() < 1e-6,
         "{thread}"
     );
 }
@@ -139,6 +138,15 @@ fn the_panels_size_table_lists_the_fine_pitches_of_optics_after_the_coarse_ones(
         size("50")["designations"],
         json!(["M50x3", "M50x2", "M50x1.5", "M50x1", "M50x0.75"])
     );
+    // M36x1 (mitcad#3908) comes after size 36's coarse pitches. Of the sizes
+    // beside it 38 has the 1 mm of ISO 261's clause 5.4 too, finer than its
+    // table's 1.5 mm; 35 is left out of the clause (mitcad#7006).
+    assert_eq!(
+        size("36")["designations"],
+        json!(["M36x4", "M36x3", "M36x2", "M36x1.5", "M36x1"])
+    );
+    assert_eq!(size("35")["designations"], json!(["M35x1.5"]));
+    assert_eq!(size("38")["designations"], json!(["M38x1.5", "M38x1"]));
     for (name, first, last) in [
         ("48", "M48x5", "M48x0.75"),
         ("52", "M52x5", "M52x0.75"),
@@ -156,6 +164,8 @@ fn the_panels_size_table_lists_the_fine_pitches_of_optics_after_the_coarse_ones(
         names[at - 1..at + 6],
         ["40", "42", "45", "48", "50", "52", "55"]
     );
+    let at = names.iter().position(|n| *n == "36").unwrap();
+    assert_eq!(names[at - 2..at + 3], ["33", "35", "36", "38", "39"]);
     assert_eq!(table["standards"][0]["default_class_internal"], "6H");
     assert_eq!(table["standards"][0]["default_class_external"], "6g");
 }

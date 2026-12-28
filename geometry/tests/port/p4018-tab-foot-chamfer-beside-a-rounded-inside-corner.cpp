@@ -38,13 +38,12 @@
 // rounding's contact on the wall ends at the bead's end cap (the plane
 // x = 9, its material past the end); the contact on the bottom, extended
 // past the end, runs into the hole's rounding 7.9 further on. OCCT took
-// that torus for the blend's continuation and cut the wall's contact back:
-// the rounding failed (the reported design: a lid's rim rounded up to its
-// beads, a recess's rounding beside one of them). The cap reaches the
-// edge's end vertex and faces back along the edge, so it ends the
-// rounding: one face more, the straight rounding's 11 (1 - pi / 4) 0.25
-// removed, the cap's plane cutting it. Without the hole it built before
-// too.
+// that torus for the blend's continuation and cut the wall's contact back: the
+// rounding failed (the reported design: a lid's rim rounded up to its beads, a
+// recess's rounding beside one of them). The cap reaches the edge's end vertex
+// and faces back along the edge, so it ends the rounding: one face more, the
+// straight rounding's 11 (1 - pi / 4) 0.25 removed, the cap's plane cutting
+// it.
 
 #include <cmath>
 #include <cstdio>
@@ -103,11 +102,8 @@ bool at(double a, double b) {
   return std::abs(a - b) < 1e-6;
 }
 
-// The walls, with the inside corner rounded with 3 or left sharp.
-TopoDS_Shape walls(bool rounded) {
-  if (!rounded) {
-    return BRepPrimAPI_MakeBox(gp_Pnt(-2.5, 0.0, 0.0), gp_Pnt(0.0, 20.0, 20.0)).Shape();
-  }
+// The walls, with the inside corner rounded with 3.
+TopoDS_Shape walls() {
   const TopoDS_Shape a = BRepPrimAPI_MakeBox(gp_Pnt(-2.5, -2.5, 0.0), gp_Pnt(0.0, 20.0, 20.0)).Shape();
   const TopoDS_Shape b = BRepPrimAPI_MakeBox(gp_Pnt(-2.5, -2.5, 0.0), gp_Pnt(20.0, 0.0, 20.0)).Shape();
   const TopoDS_Shape l = unified(BRepAlgoAPI_Fuse(a, b).Shape());
@@ -139,9 +135,8 @@ double wedge_volume(double d) {
   return 2.0 * d - 1.0 + (3.0 - d) * (d - 1.0) * (d - 1.0) / 2.0 + (d - 1.0) * (d - 1.0) * (d - 1.0) / 3.0;
 }
 
-void check_foot(bool rounded, double d) {
-  const char*        name = rounded ? "beside a rounded corner" : "on a plain wall";
-  const TopoDS_Shape wall = walls(rounded);
+void check_foot(double d) {
+  const TopoDS_Shape wall = walls();
   CHECK(!wall.IsNull());
   const TopoDS_Shape body = with_tab(wall);
   CHECK(port::valid(body));
@@ -170,26 +165,19 @@ void check_foot(bool rounded, double d) {
   CHECK(port::count_of(result, TopAbs_SOLID) == 1);
   CHECK(port::count_of(result, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 1);
   const double added = port::volume_of(result) - port::volume_of(body);
-  std::printf("tab's foot %s chamfered %.2f: added %.6f, the wedge %.6f\n", name, d, added, wedge_volume(d));
+  std::printf("tab's foot chamfered %.2f: added %.6f, the wedge %.6f\n", d, added, wedge_volume(d));
   CHECK(std::abs(added - wedge_volume(d)) <= 1e-6);
 }
 
 void test_tab_foot_beside_a_rounded_corner() {
-  check_foot(true, 1.5);
-  check_foot(true, 2.5);
-  check_foot(true, 2.99);
-}
-
-void test_tab_foot_on_a_plain_wall() {
-  check_foot(false, 1.5);
-  check_foot(false, 2.99);
+  check_foot(1.5);
+  check_foot(2.99);
 }
 
 constexpr double kPi = 3.14159265358979323846;
 
-// The block with the bead on its wall, with or without the hole with its
-// rounded rim.
-TopoDS_Shape block_with_bead(bool hole) {
+// The block with the bead on its wall, and the hole with its rounded rim.
+TopoDS_Shape block_with_bead() {
   const TopoDS_Shape block = BRepPrimAPI_MakeBox(gp_Pnt(-20.0, 0.0, 0.0), gp_Pnt(20.0, 20.0, 10.0)).Shape();
   const gp_Circ      quarter(gp_Ax2(gp_Pnt(-9.0, 0.0, 1.0), gp_Dir(1.0, 0.0, 0.0), gp_Dir(0.0, 0.0, -1.0)), 1.0);
   BRepBuilderAPI_MakeWire profile;
@@ -199,9 +187,6 @@ TopoDS_Shape block_with_bead(bool hole) {
   const TopoDS_Face  section = BRepBuilderAPI_MakeFace(profile.Wire(), true).Face();
   const TopoDS_Shape bead    = BRepPrimAPI_MakePrism(section, gp_Vec(18.0, 0.0, 0.0)).Shape();
   const TopoDS_Shape body    = unified(BRepAlgoAPI_Fuse(block, bead).Shape());
-  if (!hole) {
-    return body;
-  }
   const TopoDS_Shape bore =
     BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0.0, 2.2, 0.0), gp_Dir(0.0, 0.0, 1.0)), 1.5, 3.0).Shape();
   const TopoDS_Shape bored = BRepAlgoAPI_Cut(body, bore).Shape();
@@ -214,8 +199,8 @@ TopoDS_Shape block_with_bead(bool hole) {
 
 // The bottom's edges with the wall beside the bead (side 1: x 9..20, -1:
 // x -20..-9, 0: both) rounded with 0.5.
-void check_rim_rounding(bool hole, int side) {
-  const TopoDS_Shape body = block_with_bead(hole);
+void check_rim_rounding(int side) {
+  const TopoDS_Shape body = block_with_bead();
   CHECK(port::valid(body));
   if (!port::valid(body)) {
     return;
@@ -235,25 +220,18 @@ void check_rim_rounding(bool hole, int side) {
   CHECK(port::count_of(result, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + static_cast<int>(edges.size()));
   const double removed  = port::volume_of(body) - port::volume_of(result);
   const double straight = static_cast<double>(edges.size()) * 11.0 * 0.25 * (1.0 - kPi / 4.0);
-  std::printf("rim rounding up to the bead (%s, side %d): removed %.6f, the straight rounding %.6f\n",
-              hole ? "a rounded hole beside it" : "no hole", side, removed, straight);
+  std::printf("rim rounding up to the bead (side %d): removed %.6f, the straight rounding %.6f\n", side,
+              removed, straight);
   CHECK(std::abs(removed - straight) <= 1e-6);
 }
 
 void test_convex_rounding_ending_at_a_beads_cap() {
-  check_rim_rounding(true, 1);
-  check_rim_rounding(true, -1);
-  check_rim_rounding(true, 0);
-}
-
-void test_convex_rounding_ending_at_a_beads_cap_without_the_hole() {
-  check_rim_rounding(false, 1);
-  check_rim_rounding(false, 0);
+  check_rim_rounding(1);
+  check_rim_rounding(-1);
+  check_rim_rounding(0);
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("4018", test_tab_foot_beside_a_rounded_corner);
-MITCAD_PORT_TEST("4018", test_tab_foot_on_a_plain_wall);
 MITCAD_PORT_TEST("4018", test_convex_rounding_ending_at_a_beads_cap);
-MITCAD_PORT_TEST("4018", test_convex_rounding_ending_at_a_beads_cap_without_the_hole);

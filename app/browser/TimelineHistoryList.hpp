@@ -4,6 +4,7 @@
 #include <vector>
 
 #include <QCoreApplication>
+#include <QHash>
 #include <QPoint>
 #include <QRect>
 #include <QString>
@@ -34,6 +35,13 @@ class TimelineWidget;
 // the marker have a light bulb: the sketch's or the feature's own, or the
 // bodies' (shown while any of them is).
 //
+// The mounts one operation made (mitcad#7328) are one row, "Mount Bracket ×
+// 5", with a fold arrow: opened (one state with the strip's cell), a row
+// per mounted component by its occurrence ("Bracket:1"), each with an arrow
+// of its own that opens to the mount's items, as the list on hover names
+// them. A mount's row is its cell in all it does; an item's row marks and
+// edits the item as that list's row does.
+//
 // The timeline marker is a bar between the rows with a handle at the
 // left, dragged up and down to the boundaries the strip allows. Everything
 // else the strip's cells do the rows do, through the strip's own code:
@@ -57,7 +65,11 @@ class TimelineWidget;
 // "History marker at x,y" for the marker's handle; the list logs
 // "History list: Sketch1, Extrude1, [Holes: Hole1, Hole2], ...; marker
 // after Extrude1" when its rows change (a folded group "[Holes folded]", a
-// run "(2 hidden)"), "History eye <name>: shown|hidden" when a light
+// run "(2 hidden)"; an operation's mounts "Mount Bracket x3", open "[Mount
+// Bracket x3: Bracket:1, Bracket:2 {Joint: Joint 2, ...}, ...]", its rows
+// "History row Mount Bracket x3", "History row Bracket:1" and "History row
+// Bracket:1 > Joint: Joint 1", an arrow's place with " arrow" after the
+// name), "History eye <name>: shown|hidden" when a light
 // bulb's state changes, "History marker dragged to <boundary>" each time a
 // drag of the marker reaches another boundary (mitcad#3799),
 // "History selected: <names>|nothing" and "History
@@ -71,6 +83,8 @@ public:
 
   // The rows again from the strip's items (after each timeline rebuild).
   void rebuild();
+  // The rows' light bulbs again, the rows as they are (mitcad#7018).
+  void updateEyes();
   // The selection, the owners' marks and the search's matches again.
   void updateMarks();
   // A feature's row in sight (its group opened by the strip first).
@@ -122,7 +136,10 @@ protected:
   void drawRow(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
 
 private:
-  enum class Kind { Feature = 1, Group, Run };
+  // MountSet: the mounts of one operation shown open (mitcad#7328; folded it
+  // is one Feature row, the strip's cell); MountItem: an item of a mount
+  // under its row there.
+  enum class Kind { Feature = 1, Group, Run, MountSet, MountItem };
   Kind kindOf(const QTreeWidgetItem* row) const;
   int firstOf(const QTreeWidgetItem* row) const;
   int lastOf(const QTreeWidgetItem* row) const;
@@ -146,7 +163,28 @@ private:
   // A group's fold arrow clicked or its row double-clicked: folded or
   // opened through the strip (after the event: the rows are made again).
   void toggleGroup(QTreeWidgetItem* row);
+  // The rows of mounts an operation made (mitcad#7328): whether a row has a
+  // fold arrow of its own, what a click on it does (an operation's mounts,
+  // or a mount's items, shown or folded, after the event), the items' rows
+  // under an open mount's row, and a row's mounted component and item.
+  static bool foldsMounts(const QTreeWidgetItem* row);
+  void toggleMounts(QTreeWidgetItem* row);
+  void addMountItems(QTreeWidgetItem* row, const QString& component);
+  QString mountOf(const QTreeWidgetItem* row) const;
+  int mountItemOf(const QTreeWidgetItem* row) const;
+  // Tells such a row from the others, for a press and its release.
+  QString rowKey(const QTreeWidgetItem* row) const;
+  // Whether every row above it is unfolded, and the row that stands for it:
+  // the topmost folded one above it, else itself.
+  static bool isShownRow(const QTreeWidgetItem* row);
+  static QTreeWidgetItem* standingRow(QTreeWidgetItem* row);
+  // A feature's row, else the row of the mount or the operation it is of
+  // (null: neither, or the filter hides it).
+  QTreeWidgetItem* rowOf(const QString& uid) const;
   void hoverRow(QTreeWidgetItem* row);
+  // Item i's light bulb and its tooltip on its row, or none; `bodies`: the
+  // snapshot's bodiesByFeature.
+  void setEye(QTreeWidgetItem* row, int i, const QHash<QString, QStringList>& bodies) const;
   void logRows();
   void endGestures();
   // A feature's press or drag ended without a move (the marker's drag goes
@@ -179,6 +217,7 @@ private:
   int m_dragDirection = 0;
   // Pressing and dragging a feature's row.
   int m_press = -1;
+  QString m_pressRow; // an open operation's or a mount's item's row pressed: rowKey
   QPoint m_pressAt;
   bool m_shift = false;
   bool m_toggle = false;

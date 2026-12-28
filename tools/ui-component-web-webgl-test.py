@@ -176,6 +176,13 @@ def workflow(port, session=1):
         "focus-dialog '^Component from Web$'",
         "expect-log '^Component browser opened: 0 site\\(s\\)$' 20",
     ]
+    if sys.platform.startswith("linux"):
+        # The engine's files asked for ahead of the loader (mitcad#7276): a
+        # cold start waits for the disk once, not at every page it touches.
+        # libcef.so alone maps more than 100 MB and less than 1 GB; its
+        # debug information, over 1 GB, is not read.
+        lines.append("expect-ever '^Component browser: the engine.s files read ahead, [1-9][0-9][0-9] MB asked for "
+                     "in [0-9]+ ms$' 30")
     if session == 2:
         # The marker of the first session followed: no GPU this run.
         lines.append("expect-ever '^Component browser: WebGL in software only \\(the GPU failed in an earlier "

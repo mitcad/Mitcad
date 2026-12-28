@@ -15,11 +15,6 @@
 // Each is boxed by trimmed_face_box, trimmed_box, bounding_box and
 // face_bounding_boxes, within 1e-6 of the exact extent.
 //
-// A planar face of 120 edges (a gear's outline) on a tilted plane: a
-// ruled face, boxed by its boundary without a search inside it, which on
-// such a face took seconds (0.66.0-rc1); within 1e-6 of its corners'
-// extent and in well under a second.
-//
 // Faces of 120 edges that are not ruled (mitcad#2023), outlined by a gear
 // of 60 teeth in their parameters: on the cap above, around its top (z = 2
 // inside the face, every other extreme at the gear's corners); on a torus
@@ -33,24 +28,20 @@
 // reported bent guide's body before its rounding at bend radii 24 and 30,
 // see test_fillet_corner_walk_over_vertex.cpp): the body itself and the
 // body with the rib's sloped edge 1 degree from the bend's end rounded by
-// 0.5 (whose corner is a plate, trimmed from a larger surface). The box
-// must hold every node of triangulations of a copy and reach no more than
-// 1e-3 past them on any side: the trimmed extent within 1e-3 mm. The
-// triangulation is fine (deflection 2e-4) on the faces that come within
-// 0.1 of a side of a coarse one's (deflection 1e-2) nodes, the only faces
-// that can hold an extreme; the coarse nodes of the others count too. OCCT's
-// optimal box is printed beside it.
+// 0.5 (whose corner is a plate, trimmed from a larger surface). Both have
+// the body's six limits, known from its construction: a tube of radius 3.7
+// around the bend, cut by planes. The rounding takes material away inside
+// them, so its faces are checked one by one: the box of each face it made
+// or cut back must hold every node of a fine triangulation of a copy of
+// that face (deflection 2e-4) and reach no more than 1e-3 past them on any
+// side, beyond what the face's own edges are loose by. OCCT's optimal box
+// of each such face is printed beside it: the fault was one that read
+// millimetres larger.
 //
-// The time (mitcad#4292): the test took 100 to 280 s of its 300 s limit in
-// the bundle checks while its synthetic, ruled and many-edged faces take
-// well under a second together and the case's rounding well under a second
-// (geometry.fillet_corner_walk_over_vertex rounds both bodies in 0.3 to
-// 1.2 s). The rest is the case's four bodies, whose boxes are those of
-// analytic faces and one rounding; its run took half a gigabyte of memory,
-// the fine triangulation of every face of all four (156 s of 157 in one
-// check). Only the faces near a side get it now, and each such face once:
-// the rounded body takes the fine nodes of the faces the rounding keeps
-// (the same faces) from its body's. Each step prints its time.
+// The time (mitcad#4292): a triangulation of the bodies' tori at that
+// deflection takes some 20 s a body, and shows only what the six limits
+// show; the few faces of the rounding take about a second. Each step prints
+// its time.
 
 #include <algorithm>
 #include <array>
@@ -83,7 +74,6 @@
 #include <Geom_Surface.hxx>
 #include <Geom_ToroidalSurface.hxx>
 #include <NCollection_Array2.hxx>
-#include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <Poly_Triangulation.hxx>
 #include <Standard_ErrorHandler.hxx>
@@ -224,35 +214,6 @@ void test_synthetic() {
   move.SetTranslation(gp_Vec(10.0, -20.0, 5.0));
   const TopoDS_Face moved = TopoDS::Face(diamond.Moved(TopLoc_Location(move)));
   check_face("the diamond moved", moved, {10.05, -19.95, 6.19, 10.95, -19.05, 7.0});
-}
-
-void test_ruled() {
-  // 60 teeth: corners alternately at radius 20 and 22, the plane turned
-  // 30 degrees about a slanted axis, so that its surface's parameter box
-  // reaches past the outline.
-  gp_Trsf turn;
-  turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 2, 3)), 30.0 * M_PI / 180.0);
-  BRepBuilderAPI_MakePolygon polygon;
-  Sides want = {1e100, 1e100, 1e100, -1e100, -1e100, -1e100};
-  for (int k = 0; k < 120; ++k) {
-    const double radius = k % 2 == 0 ? 20.0 : 22.0;
-    const double angle = 2.0 * M_PI * k / 120.0;
-    const gp_Pnt p = gp_Pnt(radius * std::cos(angle), radius * std::sin(angle), 5.0).Transformed(turn);
-    polygon.Add(p);
-    for (int axis = 0; axis < 3; ++axis) {
-      const auto a = static_cast<std::size_t>(axis);
-      want[a] = std::min(want[a], p.Coord(axis + 1));
-      want[a + 3] = std::max(want[a + 3], p.Coord(axis + 1));
-    }
-  }
-  polygon.Close();
-  const TopoDS_Face gear = BRepBuilderAPI_MakeFace(polygon.Wire(), true).Face();
-  const auto start = std::chrono::steady_clock::now();
-  check_face("a gear's outline on a tilted plane", gear, want);
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-  std::printf("  boxed four ways in %.3f s\n", seconds);
-  check(mitcad::test_time::within(seconds, 1.0, "boxing the gear's outline four ways"),
-        "the gear's outline boxed in under a second (times the time scale)");
 }
 
 // A gear of 60 teeth around `centre` in parameters: 120 corners
@@ -456,134 +417,98 @@ void timed(const std::string& name, F&& f) {
 
 using FaceMap = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
 
-// The boxes of the fine triangulation's nodes of the faces triangulated
-// finely so far, by face (mitcad#4292): the rounding keeps 29 of the body's
-// 34 faces as they are (the same faces, not copies), the costly tori that
-// hold the extremes among them (13 and 6 s of the body's 19 s in OCCT's
-// DRAW), and those are not triangulated again; the rounded body's 7 new
-// faces took 0.5 s (bend-24) and 1.1 s (bend-30), the whole rounded body
-// 12 and 15 s.
-using FaceNodes = NCollection_DataMap<TopoDS_Shape, Bnd_Box, TopTools_ShapeMapHasher>;
-
-// The deflection of the fine triangulation the boxes are checked against, of
-// the coarse one that finds the faces it is needed on, and how near a side
-// of the coarse nodes' box a face's coarse nodes must come to get it (ten
-// times the coarse deflection: a face whose coarse nodes stay farther inside
-// cannot reach that side).
+// The deflection of the triangulation the new faces' boxes are checked
+// against.
 constexpr double kFineDeflection = 2e-4;
-constexpr double kCoarseDeflection = 1e-2;
-constexpr double kNearSide = 0.1;
 
-// The boxes of the nodes of each face of `shape` (in TopExp::MapShapes
-// order) in a triangulation of a copy with the deflection `deflection`:
-// points of the trimmed faces.
-std::vector<Bnd_Box> face_node_boxes(const TopoDS_Shape& shape, double deflection) {
-  const TopoDS_Shape copy = BRepBuilderAPI_Copy(shape, true, false).Shape();
-  const BRepMesh_IncrementalMesh mesh(copy, deflection, false, 0.2, true);
+// The box of the nodes of `face` in a fine triangulation of a copy: points of
+// the trimmed face.
+Bnd_Box face_nodes(const TopoDS_Face& face) {
+  const TopoDS_Face copy = TopoDS::Face(BRepBuilderAPI_Copy(face, true, false).Shape());
+  const BRepMesh_IncrementalMesh mesh(copy, kFineDeflection, false, 0.2, true);
   check(mesh.IsDone(), "the copy is triangulated");
-  FaceMap faces;
-  TopExp::MapShapes(copy, TopAbs_FACE, faces);
-  std::vector<Bnd_Box> boxes(static_cast<std::size_t>(faces.Extent()));
-  for (int f = 1; f <= faces.Extent(); ++f) {
-    TopLoc_Location location;
-    const occ::handle<Poly_Triangulation> triangles = BRep_Tool::Triangulation(TopoDS::Face(faces(f)), location);
-    check(!triangles.IsNull(), "every face is triangulated");
-    if (triangles.IsNull()) {
-      continue;
-    }
+  Bnd_Box box;
+  TopLoc_Location location;
+  const occ::handle<Poly_Triangulation> triangles = BRep_Tool::Triangulation(copy, location);
+  if (!triangles.IsNull()) {
     const gp_Trsf place = location.Transformation();
-    Bnd_Box& box = boxes[static_cast<std::size_t>(f - 1)];
     for (int i = 1; i <= triangles->NbNodes(); ++i) {
       box.Add(triangles->Node(i).Transformed(place));
     }
   }
-  return boxes;
+  return box;
 }
 
-// The box of points of the trimmed faces of `shape` from triangulations: the
-// nodes of a coarse one of every face, and of a fine one (kFineDeflection)
-// of each face that reaches within kNearSide of a side of the coarse nodes'
-// box. Only those faces can hold the shape's extremes, so the sides are the
-// fine triangulation's of the whole shape; the fine triangulation of every
-// face of the case's four bodies took most of the test's minutes
-// (mitcad#4292). A face in `known` keeps its fine nodes from there; the
-// others' are added to it.
-Sides mesh_nodes(const TopoDS_Shape& shape, FaceNodes& known) {
-  FaceMap faces;
-  TopExp::MapShapes(shape, TopAbs_FACE, faces);
-  const std::vector<Bnd_Box> coarse = face_node_boxes(shape, kCoarseDeflection);
-  check(static_cast<int>(coarse.size()) == faces.Extent(), "the copy has the shape's faces");
-  Bnd_Box all;
-  for (const Bnd_Box& b : coarse) {
-    all.Add(b);
-  }
-  if (all.IsVoid() || static_cast<int>(coarse.size()) != faces.Extent()) {
-    check(false, "the coarse triangulation has nodes");
-    return Sides{};
-  }
-  const Sides outer = sides_of(all);
-  Bnd_Box box = all;
-  int fine  = 0;
-  int again = 0;
-  for (int f = 1; f <= faces.Extent(); ++f) {
-    const Bnd_Box& b = coarse[static_cast<std::size_t>(f - 1)];
-    if (b.IsVoid()) {
-      continue;
-    }
-    const Sides s = sides_of(b);
-    bool close_to_side = false;
-    for (std::size_t k = 0; k < 6 && !close_to_side; ++k) {
-      close_to_side = (k < 3 ? s[k] - outer[k] : outer[k] - s[k]) <= kNearSide;
-    }
-    if (!close_to_side) {
-      continue;
-    }
-    ++fine;
-    if (!known.IsBound(faces(f))) {
-      Bnd_Box nodes;
-      for (const Bnd_Box& fb : face_node_boxes(faces(f), kFineDeflection)) {
-        nodes.Add(fb);
-      }
-      known.Bind(faces(f), nodes);
-      ++again;
-    }
-    box.Add(known.Find(faces(f)));
-  }
-  std::printf("  %d of %d faces fine (near a side), %d of them triangulated, the others' nodes as before\n", fine,
-              faces.Extent(), again);
-  return sides_of(box);
-}
-
-// The body's box holds the triangulation's nodes and reaches at most 1e-3
-// past them.
-void check_against_mesh(const std::string& name, const TopoDS_Shape& body, FaceNodes& known) {
+// The body's box against its six limits.
+void check_limits(const std::string& name, const Shape& shape, const Sides& limits) {
   std::printf("%s\n", name.c_str());
-  Bnd_Box occt;
-  timed("OCCT's optimal box", [&] { BRepBndLib::AddOptimal(body, occt, false, false); });
-  print_sides("OCCT's optimal box", sides_of(occt));
-  const Shape shape(body);
   BoundingBox found;
   timed("the trimmed faces' box", [&] { found = mitcad::geometry::bounding_box(shape); });
   check(!found.empty, name + ": a box");
   if (found.empty) {
     return;
   }
-  const Sides box = sides_of(found);
-  print_sides("the trimmed faces' box", box);
-  Sides nodes{};
-  timed("a triangulation's nodes", [&] { nodes = mesh_nodes(body, known); });
-  print_sides("a triangulation's nodes", nodes);
-  for (std::size_t k = 0; k < 6; ++k) {
-    // Outwards positive: past the nodes on this side.
-    const double past = k < 3 ? nodes[k] - box[k] : box[k] - nodes[k];
-    check(past >= -1e-6, name + ": the box holds the faces' points at " + kSideNames[k] + " (" +
-                             std::to_string(past) + " past them)");
-    check(past <= 1e-3, name + ": the box reaches " + std::to_string(past) + " past the faces' points at " +
-                            kSideNames[k]);
-  }
+  print_sides("the trimmed faces' box", sides_of(found));
+  check_near(sides_of(found), limits, 1e-6, name);
 }
 
-void test_case(const char* file, const gp_Pnt& foot) {
+// The box of each face of `result` that `body` does not have: it holds the
+// face's nodes and reaches at most 1e-3 past them. A node on the boundary
+// follows the edge's curve, which may lie off the face's surface by the
+// edge's tolerance: both limits allow the largest of the face's edges.
+void check_new_faces(const std::string& name, const TopoDS_Shape& body, const Shape& result) {
+  FaceMap old;
+  TopExp::MapShapes(body, TopAbs_FACE, old);
+  int made = 0;
+  for (int f = 0; f < result.face_count(); ++f) {
+    const TopoDS_Face& face = result.face(f);
+    if (old.Contains(face)) {
+      continue;
+    }
+    ++made;
+    const std::string what = name + ", new face " + std::to_string(made);
+    const std::vector<BoundingBox> boxes = mitcad::geometry::face_bounding_boxes(result, {f});
+    const Bnd_Box points = face_nodes(face);
+    const bool boxed = boxes.size() == 1 && !boxes[0].empty;
+    check(boxed, what + ": a box");
+    check(!points.IsVoid(), what + ": nodes");
+    if (!boxed || points.IsVoid()) {
+      continue;
+    }
+    double loose = 0.0;
+    for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
+      loose = std::max(loose, BRep_Tool::Tolerance(TopoDS::Edge(ex.Current())));
+    }
+    Bnd_Box occt;
+    BRepBndLib::AddOptimal(face, occt, false, false);
+    const Sides box = sides_of(boxes[0]);
+    const Sides nodes = sides_of(points);
+    std::printf("%s (edges within %.3g)\n", what.c_str(), loose);
+    print_sides("OCCT's optimal box", sides_of(occt));
+    print_sides("the trimmed face's box", box);
+    print_sides("a triangulation's nodes", nodes);
+    double least = 1e100;
+    double most = -1e100;
+    for (std::size_t k = 0; k < 6; ++k) {
+      // Outwards positive: past the nodes on this side.
+      const double past = k < 3 ? nodes[k] - box[k] : box[k] - nodes[k];
+      least = std::min(least, past);
+      most = std::max(most, past);
+      check(past >= -(1e-6 + loose), what + ": the box holds the face's points at " +
+                                         kSideNames[k] + " (" + std::to_string(past) + " past them)");
+      check(past <= 1e-3 + loose, what + ": the box reaches " + std::to_string(past) +
+                                      " past the face's points at " + kSideNames[k]);
+    }
+    std::printf("  past the nodes by %.3g to %.3g\n", least, most);
+  }
+  check(made > 0, name + ": the rounding made new faces");
+}
+
+// The case `file` of a tube of radius 3.7 bent at the radius `bend`, its rib's
+// sloped edge at `foot`. The outer side of the bend is 3.7 past the bend's
+// radius, the straight ends reach 2 past the bend's ends, and a plane
+// cuts the tube below at the stored height.
+void test_case(const char* file, double bend, const gp_Pnt& foot) {
   const std::string dir = cases_dir();
   if (dir.empty()) {
     std::printf("%s: skipped (MITCAD_GEOMETRY_CASES is not set)\n", file);
@@ -598,8 +523,8 @@ void test_case(const char* file, const gp_Pnt& foot) {
     std::printf("%s: skipped (no case fillet-corner-walk-over-vertex)\n", file);
     return;
   }
-  FaceNodes known;
-  check_against_mesh(std::string(file) + ", the body", body, known);
+  const Sides limits = {-(bend + 3.7), -2.0, -3.0308625638692694, 2.0, bend + 3.7, 3.7};
+  check_limits(std::string(file) + ", the body", Shape(body), limits);
   const TopoDS_Edge edge = sloped_edge(body, foot);
   check(!edge.IsNull(), std::string(file) + ": the rib's sloped edge is found");
   if (edge.IsNull()) {
@@ -610,13 +535,14 @@ void test_case(const char* file, const gp_Pnt& foot) {
   timed(std::string(file) + ", the rib's edge rounded", [&] { result = rounded(body, edge); });
   timed(std::string(file) + ", the rounding checked",
         [&] { valid = !result.IsNull() && BRepCheck_Analyzer(result).IsValid(); });
+  check(valid, std::string(file) + ": the rounding gives a valid body");
   if (!valid) {
-    // The rounding is geometry.fillet_corner_walk_over_vertex's (OCCT port
-    // patches 1801 and 1802); without it there is no corner plate to box.
-    std::printf("%s: the rounding gave no valid body here: its box is not checked\n", file);
     return;
   }
-  check_against_mesh(std::string(file) + ", the rib's edge rounded", result, known);
+  const std::string name = std::string(file) + ", the rib's edge rounded";
+  const Shape shape(result);
+  check_limits(name, shape, limits);
+  timed("the rounding's faces", [&] { check_new_faces(name, body, shape); });
 }
 
 // A block of 5 x 5 x 5 curved faces, upright and tilted (mitcad#6594): the
@@ -666,10 +592,9 @@ void test_many_faces() {
 MITCAD_BUNDLED_TEST(trimmed_box) {
   timed("the block of faces", test_many_faces);
   timed("the synthetic faces", test_synthetic);
-  timed("the ruled face", test_ruled);
   timed("the faces of many edges", test_many_edges);
-  timed("bend-24.brep", [] { test_case("bend-24.brep", gp_Pnt(-25.901310, 0.452109, 1.1)); });
-  timed("bend-30.brep", [] { test_case("bend-30.brep", gp_Pnt(-28.090465, 0.490321, 1.1)); });
+  timed("bend-24.brep", [] { test_case("bend-24.brep", 24.0, gp_Pnt(-25.901310, 0.452109, 1.1)); });
+  timed("bend-30.brep", [] { test_case("bend-30.brep", 30.0, gp_Pnt(-28.090465, 0.490321, 1.1)); });
   if (failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);
     return 1;

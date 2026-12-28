@@ -39,7 +39,6 @@ positions() {
   echo "=== Assembly positions, $name"
   local files=$WORK/$name
   mkdir -p "$files"
-  export MITCAD_TEST_WORK=$files
   "$CLI" run "$here/ui-scripts/assembly-positions.json" --save "$files/positions.mitcad" || exit 1
   ui_start_app --ui=qt --no-mcp --no-recovery "$@" --open "$files/positions.mitcad"
   for _ in $(seq 1 1800); do
@@ -61,5 +60,7 @@ positions() {
 }
 
 positions "Floating" --chrome=floating
-positions "Docked" --chrome=docked
+if ui_layout_part docked; then
+  positions "Docked" --chrome=docked
+fi
 ui_finish 'UI Assembly positions'

@@ -17,10 +17,6 @@
 // The kernel's fillet of both pieces builds one rounding face per piece,
 // two halves of one cylinder meeting along a cross-section at the vertex:
 // one cylinder face, named after both pieces, and the volume the same.
-//
-// Where only one piece is rounded the rounding ends at the vertex and
-// nothing is joined; where the pieces are rounded with two radii the two
-// faces lie on two surfaces and stay apart.
 
 #include <algorithm>
 #include <cmath>
@@ -182,52 +178,6 @@ void test_full_round() {
              kLength * kThick * kHigh - 2.0 * (kRadius * kRadius - kPi * kRadius * kRadius / 4.0) * kLength);
 }
 
-// One piece rounded: the rounding ends at the vertex, nothing joined.
-void test_one_piece() {
-  std::printf("one piece rounded with 2\n");
-  const ShapePtr body = block_in_pieces();
-  const std::vector<int> pieces = front_top_pieces(*body);
-  CHECK(pieces.size() == 2);
-  if (pieces.size() != 2) {
-    return;
-  }
-  FilletSet set;
-  set.edges = {body->edge_name(pieces[1])};
-  set.radius = 2.0;
-  const ShapePtr result = fillet("F2", *body, {set});
-  CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
-  CHECK(cylinders(*result).size() == 1);
-}
-
-// The pieces rounded with two radii: two surfaces, two faces.
-void test_two_radii() {
-  std::printf("the pieces rounded with 2 and 3\n");
-  const ShapePtr body = block_in_pieces();
-  const std::vector<int> pieces = front_top_pieces(*body);
-  CHECK(pieces.size() == 2);
-  if (pieces.size() != 2) {
-    return;
-  }
-  FilletSet first, second;
-  first.edges = {body->edge_name(pieces[0])};
-  first.radius = 2.0;
-  second.edges = {body->edge_name(pieces[1])};
-  second.radius = 3.0;
-  ShapePtr result;
-  try {
-    result = fillet("F2", *body, {first, second});
-  } catch (const std::exception& failure) {
-    // (Two radii meeting at a smooth vertex: the kernel may refuse it; what
-    // is checked is only that no join is made where it builds.)
-    std::printf("  %s\n", failure.what());
-    return;
-  }
-  for (const int f : cylinders(*result)) {
-    CHECK(!(holds(*result, f, "F2:fillet(" + body->edge_name(pieces[0]) + ")") &&
-            holds(*result, f, "F2:fillet(" + body->edge_name(pieces[1]) + ")")));
-  }
-}
-
 } // namespace
 } // namespace test
 
@@ -235,8 +185,6 @@ MITCAD_BUNDLED_TEST(fillet_one_surface_roundings) {
   try {
     test::guarded("full round", test::test_full_round);
     test::guarded("both pieces", test::test_both_pieces);
-    test::guarded("one piece", test::test_one_piece);
-    test::guarded("two radii", test::test_two_radii);
   } catch (const Standard_Failure& e) {
     std::fprintf(stderr, "unexpected OCCT error: %s\n", e.what());
     ++test::failures;

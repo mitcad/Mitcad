@@ -30,10 +30,13 @@ key alt+m
 wait-log '^Parameters tab shown: Model Parameters$'
 wait-log '^Parameters d1 name at '
 wait-idle
+# The common diameter and the linked component by the model's names of them.
+capture-model-text diameter '{"query":"parameters"}' name=d1.source_parameter
+capture-model-text linked '{"query":"parameters"}' name=d1.source_component
 expect-parameter-cell d1 0 '^d1$' visible
 expect-parameter-cell d4 0 '^d4$' visible
-expect-parameter-tooltip d1 0 '^d1 measures R.r_Ydre_Diameter of the linked component CommonThings$'
-expect-parameter-tooltip d4 0 '^d4 measures R.r_Ydre_Diameter of the linked component CommonThings$'
+expect-parameter-tooltip d1 0 '^d1 measures ${diameter:re} of the linked component ${linked:re}$'
+expect-parameter-tooltip d4 0 '^d4 measures ${diameter:re} of the linked component ${linked:re}$'
 expect-parameter-tooltip d2 0 '^$'
 expect-parameter-tooltip d5 0 '^$'
 expect-parameter-tooltip d3 0 '^$'
@@ -47,7 +50,7 @@ key F2
 expect-log '^Editing parameter d3 expression$'
 key ctrl+a
 type 'd'
-wait-log '^Parameter suggestions for d3 expression "d": .*d1 \[from R.r_Ydre_Diameter\], d2, d4 \[from R.r_Ydre_Diameter\], d5( |,|;|$)'
+wait-log '^Parameter suggestions for d3 expression "d": .*d1 \[from ${diameter:re}\], d2, d4 \[from ${diameter:re}\], d5( |,|;|$)'
 key Escape
 wait-log '^Parameter suggestions closed for d3 expression [(]Esc[)]$'
 key Escape

@@ -99,7 +99,7 @@ pub(super) fn permanent_case(
 ) -> Result<StaticResult, ApiError> {
     let impact = results.impact.as_ref().ok_or_else(|| {
         ApiError(format!(
-            "{study} has no permanent displacement: it is not a drop study"
+            "{study} has no permanent displacement: it is not a drop test"
         ))
     })?;
     let mut case = results
@@ -122,6 +122,40 @@ fn peak(value: &Peak, scale: f64) -> Value {
     } else {
         Value::Null
     }
+}
+
+/// The largest displacement of the moments kept, mm, and when it is; null
+/// when nothing moves.
+fn largest_displacement(impact: &ImpactResults) -> Value {
+    let mut largest = Peak::default();
+    for frame in &impact.frames {
+        for u in &frame.displacement {
+            let moved = u.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>().sqrt();
+            if moved > largest.value {
+                largest = Peak {
+                    value: moved,
+                    time: frame.time,
+                };
+            }
+        }
+    }
+    peak(&largest, 1.0)
+}
+
+/// By when each body has yielded: the first moment kept at which it has a
+/// plastic strain; none for one that has not.
+fn yielded_by(impact: &ImpactResults, body_of_node: &[usize]) -> Vec<Option<f64>> {
+    let mut by = vec![None; impact.bodies.len()];
+    for frame in &impact.frames {
+        for (strain, body) in frame.plastic.iter().zip(body_of_node) {
+            if *strain > 0.0
+                && let Some(found @ None) = by.get_mut(*body)
+            {
+                *found = Some(frame.time);
+            }
+        }
+    }
+    by
 }
 
 fn energies_json(energies: &Energies) -> Value {
@@ -148,6 +182,8 @@ pub(super) fn add_summary(
         .map(|strength| [strength.yields, strength.tensile])
         .collect();
     let highest = highest_stresses(results);
+    let bodies_of = mesh.node_bodies();
+    let yielded = yielded_by(impact, &bodies_of);
     let bodies: Vec<Value> = results
         .bodies
         .iter()
@@ -173,6 +209,7 @@ pub(super) fn add_summary(
                 "plastic_strain": (body.plastic > 0.0).then(|| json!({
                     "value": body.plastic, "at": node(body.plastic_node),
                 })),
+                "yielded_by": yielded.get(index).copied().flatten(),
                 "permanent_displacement": (body.permanent > 0.0).then(|| json!({
                     "value": body.permanent, "at": node(body.permanent_node),
                 })),
@@ -211,7 +248,6 @@ pub(super) fn add_summary(
         })
         .collect();
     let times: Vec<f64> = impact.frames.iter().map(|frame| frame.time).collect();
-    let bodies_of = mesh.node_bodies();
     answer["analysis"] = json!("drop");
     answer["solver"]["method"] = json!("explicit");
     answer["units"]["time"] = json!("s");
@@ -240,6 +276,7 @@ pub(super) fn add_summary(
                 .and_then(|body| results.bodies.get(*body)),
             "time": impact.highest.time,
         },
+        "largest_displacement": largest_displacement(impact),
         "bodies": bodies,
         "floor_force": peak(&impact.floor_force, 1.0),
         "ball_force": peak(&impact.ball_force, 1.0),

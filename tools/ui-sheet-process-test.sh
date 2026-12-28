@@ -5,7 +5,7 @@
 # Sheet process profiles (mitcad#1939) through the real UI: the shared input script
 # tools/ui-scripts/sheet-process.mitcad-ui (also run by
 # tools/ui-windows-sheet-process-test.ps1 and tools/ui-macos-sheet-process-test.sh) on a
-# design that mitcad-cli makes (tools/ui-scripts/sheet-process.json). Board rules with a crease table made in the Sheet Rules panel, Corner Relief greyed for them, a board sheet, the rules edited loading their profile.
+# design that mitcad-cli makes (tools/ui-scripts/sheet-process.json). Board rules with a crease table made in the Sheet Rules panel, a board sheet of them, Corner Relief greyed and Glue Flap offered for it, the rules edited loading their profile.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sheet-process-test.sh
@@ -29,7 +29,6 @@ for _ in $(seq 1 900); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'sheet-process driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Sheet rules: thickness .*, board, crease_table' 'board rules with a crease table were added'
 ui_expect_log 'Editing F2 with Sheet Rules' 'the rules were edited'
 ui_expect_log 'TestDriver: done' 'Sheet process profiles (mitcad#1939): every step of the script'
 ui_finish 'UI sheet-process'

@@ -1525,6 +1525,7 @@ mod tracked_tests {
 
     #[test]
     fn refused_retained_messages_leave_no_empty_file_entries() {
+        assert_eq!(MAX_RETAINED_PER_PROJECT, 10_000);
         let mut tracked = Tracked::default();
         for index in 0..MAX_RETAINED_PER_PROJECT {
             tracked.set(&format!("file-{index}"), None, true).unwrap();

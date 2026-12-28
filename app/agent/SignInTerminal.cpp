@@ -10,6 +10,7 @@
 #include <QStandardPaths>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "ChatSettings.hpp"
 
 #ifdef Q_OS_WIN
@@ -176,7 +177,8 @@ bool SignInTerminal::start(const QString& agentId, const QString& heading, const
     const QString reason = m_process->errorString();
     m_process->deleteLater();
     m_process = nullptr;
-    qInfo().noquote() << QStringLiteral("Chat: Sign in Again: the terminal did not start: %1").arg(reason);
+    qInfo().noquote() << QStringLiteral("Chat: Sign in Again: the terminal did not start: %1")
+                             .arg(logname::text(reason));
     emit failed(tr("The terminal (%1) did not start: %2").arg(m_kind, reason));
   });
   QStringList shown;

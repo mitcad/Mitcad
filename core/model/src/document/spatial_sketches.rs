@@ -29,6 +29,7 @@ use std::sync::Arc;
 
 use super::{Added, DocState, Document, ModelError, invalid};
 use crate::FeatureStatus;
+use crate::features::broken_curves::take_broken_curves;
 use crate::features::path::take_fillet_arcs;
 use crate::features::spatial_sketch::{
     SpatialFailure, SpatialSketchDef, SpatialSketchOutput, SpatialSolved,
@@ -69,7 +70,7 @@ impl fmt::Display for SpatialEditError {
 impl std::error::Error for SpatialEditError {}
 
 /// The refusal of `name`'s edit by its solve.
-fn refused(name: &str, failure: SpatialFailure) -> SpatialEditError {
+pub(super) fn refused(name: &str, failure: SpatialFailure) -> SpatialEditError {
     SpatialEditError {
         error: Box::new(invalid(format!("{name}: {failure}"))),
         failure: Some(Box::new(failure)),
@@ -79,7 +80,11 @@ fn refused(name: &str, failure: SpatialFailure) -> SpatialEditError {
 /// Puts `def` as the definition of the 3D sketch at `position` of `state`,
 /// checked against the features before it, and the features after it
 /// against it.
-fn place(state: &mut DocState, position: usize, def: SpatialSketchDef) -> Result<(), ModelError> {
+pub(super) fn place(
+    state: &mut DocState,
+    position: usize,
+    def: SpatialSketchDef,
+) -> Result<(), ModelError> {
     let entry = state.features[position].clone();
     let edited = FeatureEntry {
         def: FeatureDef::SpatialSketch(def),
@@ -208,7 +213,10 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The position and entry of a 3D sketch that may be edited.
-    fn spatial_entry(&self, uid: FeatureUid) -> Result<(usize, Arc<FeatureEntry>), ModelError> {
+    pub(super) fn spatial_entry(
+        &self,
+        uid: FeatureUid,
+    ) -> Result<(usize, Arc<FeatureEntry>), ModelError> {
         let position = self.state.require(uid)?;
         let entry = self.state.features[position].clone();
         self.state.editable(entry.component)?;
@@ -323,6 +331,19 @@ impl<K: Kernel> Document<K> {
                     if take_fillet_arcs(&mut def, sketch, &report.rounded) {
                         Arc::make_mut(entry).def = def;
                     }
+                }
+            }
+        }
+        // A path or a list of curves that names a curve Break split takes
+        // its pieces in the same step (mitcad#6979).
+        if !report.broken.is_empty() {
+            for entry in &mut next.features {
+                if entry.uid == sketch || matches!(entry.def, FeatureDef::Sketch(_)) {
+                    continue;
+                }
+                let mut def = entry.def.clone();
+                if take_broken_curves(&mut def, sketch, &report.broken) {
+                    Arc::make_mut(entry).def = def;
                 }
             }
         }

@@ -38,7 +38,10 @@ QString stepLabel(const QJsonObject& step);
 // The convergence history of the results' `nonlinear` part, one line per
 // load increment tried, oldest first: "0 % to 25 %: 3 iterations,
 // residuals 1, 0.0123, 2.1e-05, 3.4e-11" or "75 % to 100 %: did not
-// converge, residuals 1, 3.2, 41".
+// converge, residuals 1, 3.2, 41". A running solve's increments
+// (`nonlinear_increments` as the `history`, mitcad#7002) also have why one
+// did not converge: "...; halved: an element turned inside out", or
+// "stopped" when it may be halved no more.
 QStringList convergenceLines(const QJsonObject& nonlinear);
 
 // The load–displacement curve a probe answers with (`probe.curve`), one
@@ -80,8 +83,10 @@ NoteChart squeezeChart(const QJsonObject& nonlinear, const QuantityUnit& length,
 // "Largest von Mises stress 264.7 MPa: 66.2 % of the tensile strength there
 // (400 MPa)" and "Lowest tensile strength over the stress: 1.51", each
 // when the case gives it. Empty when it gives neither (no material of its
-// bodies has a tensile strength, a mode shape's relative stresses).
-QStringList strengthLines(const QJsonObject& resultsCase, const QuantityUnit& stress);
+// bodies has a tensile strength, a mode shape's relative stresses). With
+// `largeDisplacements` the stress is over the section as it has become and
+// the strength over the first one: over 100 % a line says so.
+QStringList strengthLines(const QJsonObject& resultsCase, const QuantityUnit& stress, bool largeDisplacements);
 
 // The status line of a running solve in its own loop (mitcad#6789), from its
 // progress: a nonlinear one's "Solving Bar: step 2 of 100, 1.5% of the load,

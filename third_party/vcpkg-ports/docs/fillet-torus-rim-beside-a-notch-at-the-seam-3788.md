@@ -133,9 +133,6 @@ with the notch's consumed edge dropped. Left for a follow-up.
   the small half torus with the notch 1e-5 over the seam, both rims and the
   notch's edge rounded 0.06: one valid solid each, the volume within 2e-4
   of the notch turned 0.3 rad away.
-- `cli.fillet_thin_torus_rims_and_notch_beside_the_seam` and
-  `cli.fillet_small_torus_rims_and_notch_over_the_seam`: the stress corpus'
-  S7982 and S3652 with MitCad's commands, ok, the lab's volumes.
 - OCCT lab case `3788-thin-and-small-torus-rim-beside-the-seam`: the rows
   above, with the reference volume (the rims rounded first, the notch cut
   afterwards) for each torus. The before/after proof is in

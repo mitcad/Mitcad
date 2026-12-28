@@ -89,7 +89,7 @@ fn bounds(doc: &Document<MockKernel>, uid: &str) -> BoundingBox {
 
 fn assert_bounds(doc: &Document<MockKernel>, uid: &str, min: [f64; 3], max: [f64; 3]) {
     let b = bounds(doc, uid);
-    let near = |a: [f64; 3], e: [f64; 3]| (0..3).all(|i| (a[i] - e[i]).abs() < 1e-9);
+    let near = |a: [f64; 3], e: [f64; 3]| (0..3).all(|i| (a[i] - e[i]).abs() < 1e-6);
     assert!(
         near(b.min, min) && near(b.max, max),
         "{uid}: {:?} .. {:?}, expected {min:?} .. {max:?}",

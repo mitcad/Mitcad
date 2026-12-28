@@ -1,0 +1,109 @@
+{
+ "comment": "Worked out by hand (mitcad#6995): 10 mm lines along x, each swept 40 up along a line through its middle. Fan: the end scale 0.5 narrows it evenly to 5, a trapezoid, 40 (10 + 5) / 2 = 300. Screw: a quarter turn makes it a helicoid, r from -5 to 5 and k = pi / 80 a mm: 40 (5 sqrt(1 + 25 k^2) + asinh(5 k) / k) = 402.555547, the line along y at the top. Flare: the rail runs from 5 to 10 beside the path, the line sized with it on both sides from 10 to 20, 40 (10 + 20) / 2 = 600. Wedge: the two rails open from 10 to 14 apart, 40 (10 + 14) / 2 = 480. All surfaces, none a solid.",
+ "body_count": 4,
+ "valid": true,
+ "bbox": {
+  "min": [
+   -5,
+   -5,
+   0
+  ],
+  "max": [
+   127,
+   5,
+   40
+  ]
+ },
+ "bodies": [
+  {
+   "name": "Fan",
+   "area_mm2": 300,
+   "bbox": {
+    "min": [
+     -5,
+     0,
+     0
+    ],
+    "max": [
+     5,
+     0,
+     40
+    ]
+   }
+  },
+  {
+   "name": "Screw",
+   "area_mm2": 402.555547,
+   "bbox": {
+    "min": [
+     35,
+     -5,
+     0
+    ],
+    "max": [
+     45,
+     5,
+     40
+    ]
+   }
+  },
+  {
+   "name": "Flare",
+   "area_mm2": 600,
+   "bbox": {
+    "min": [
+     70,
+     0,
+     0
+    ],
+    "max": [
+     90,
+     0,
+     40
+    ]
+   }
+  },
+  {
+   "name": "Wedge",
+   "area_mm2": 480,
+   "bbox": {
+    "min": [
+     113,
+     0,
+     0
+    ],
+    "max": [
+     127,
+     0,
+     40
+    ]
+   }
+  }
+ ],
+ "timeline": [
+  {
+   "name": "Sections"
+  },
+  {
+   "name": "Guides"
+  },
+  {
+   "name": "Fan"
+  },
+  {
+   "name": "Screw"
+  },
+  {
+   "name": "Flare"
+  },
+  {
+   "name": "Wedge"
+  }
+ ],
+ "params": [
+  {
+   "name": "narrow"
+  }
+ ],
+ "parametric": 6
+}

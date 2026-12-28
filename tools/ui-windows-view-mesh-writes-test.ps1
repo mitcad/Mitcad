@@ -26,7 +26,7 @@ $design = Join-Path $work 'view-mesh-writes.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/view-mesh-writes.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
 $env:MITCAD_TEST_WORK = $work
-$env:MITCAD_TEST_STEP_MS = '50'
+$env:MITCAD_TEST_STEP_MS = '20'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/view-mesh-writes.mitcad-ui'
 # Each background evaluation 6 s longer: the picks come while one runs
 # (Diagnostics.hpp).

@@ -45,7 +45,9 @@
 #      kernels, when the worker has a CUDA device; mitcad#50). A release
 #      build (mitcad#202: configured with MITCAD_RENDER_REQUIRED_DEVICES
 #      naming CUDA, or --require-cuda) fails without the CUDA kernels and
-#      cuew's licence, whether or not this machine has a GPU.
+#      cuew's licence, and unless the worker lists CUDA among its GPU types,
+#      whether or not this machine has a GPU. HIP's kernels and the oneAPI
+#      device's libraries need their licences where they are (mitcad#7165).
 #   2c. The bundled mitcad-cli as an AI assistant starts it (mitcad#1170):
 #      the AppImage's AppRun runs it for `MitCad.AppImage cli ...`
 #      (`cli --version` prints the CLI's version, the AppImage's), and with
@@ -111,8 +113,9 @@
 # Usage: tools/appimage-test.sh [--skip-stale] [--require-cuda] [--host-floors] [--browser <component>] <AppImage> [<built mitcad>] [<mitcad-release>]
 #   --skip-stale (the ctest app.appimage): exit 77, skipped, when there is
 #   no AppImage newer than the built mitcad.
-#   --require-cuda: the AppImage must have the CUDA kernels; implied when
-#   the built mitcad's build folder (its CMakeCache.txt) requires CUDA.
+#   --require-cuda: the AppImage must have a release's GPU device, CUDA;
+#   implied when the built mitcad's build folder (its CMakeCache.txt)
+#   requires CUDA.
 #   --host-floors: the newest glibc, GLIBCXX and CXXABI the AppImage may
 #   need are this system's, not the oldest supported system's: for a trial
 #   version, which runs on systems as new as the one it was packaged on.
@@ -501,6 +504,29 @@ elif [ "$REQUIRE_CUDA" = 1 ]; then
 else
   echo "note no CUDA kernels (a renderer without its CUDA device)"
 fi
+# The HIP kernels with hipew's licence, and the oneAPI device's libraries
+# (its kernels, the SYCL runtime and the Level Zero adapters it opens by
+# name) with theirs (mitcad#7165).
+FATBINS=$(compgen -G "$DIR/usr/lib/mitcad/cycles/lib/kernel_gfx*.fatbin.zst" | wc -l)
+if [ "$FATBINS" -gt 0 ]; then
+  [ -e "$DIR/usr/share/doc/mitcad/licenses/cycles/hipew-license.txt" ] || ui_fail "the AppImage has HIP kernels but no hipew licence"
+  echo "ok   $FATBINS HIP kernels ($(du -ch "$DIR"/usr/lib/mitcad/cycles/lib/kernel_gfx* | tail -1 | cut -f1)) and hipew's licence"
+else
+  echo "note no HIP kernels (a renderer without its HIP device)"
+fi
+if [ -e "$DIR/usr/lib/libcycles_kernel_oneapi_jit.so" ]; then
+  for library in libsycl libur_loader libur_adapter_level_zero libur_adapter_level_zero_v2 libumf; do
+    compgen -G "$DIR/usr/lib/$library.so.*" > /dev/null || ui_fail "the AppImage has oneAPI kernels but no $library"
+  done
+  for name in sycl unified-runtime unified-memory-framework unified-memory-framework-hwloc level-zero; do
+    [ -e "$DIR/usr/share/doc/mitcad/licenses/cycles/$name-license.txt" ] ||
+      ui_fail "the AppImage has the SYCL runtime but no $name-license.txt"
+  done
+  compgen -G "$DIR/usr/lib/libze_loader.so*" > /dev/null && ui_fail "the AppImage bundles libze_loader, which comes with the GPU's driver"
+  echo "ok   the oneAPI kernels ($(du -h "$DIR/usr/lib/libcycles_kernel_oneapi_jit.so" | cut -f1)), the SYCL runtime and their licences"
+else
+  echo "note no oneAPI kernels (a renderer without its oneAPI device)"
+fi
 
 elves=0
 glibc=2.0
@@ -680,6 +706,26 @@ grep -qxF "X-AppImage-Name=$entry_name" "$entry" || ui_fail "no X-AppImage-Name 
 grep -qxF "X-AppImage-Version=$VERSION" "$entry" || ui_fail "no X-AppImage-Version=$VERSION in $entry"
 [ -f "$WORK/home/.local/share/icons/hicolor/256x256/apps/mitcad.png" ] || ui_fail "no icon in the user's data folder"
 echo "ok   the desktop file and the icons in the user's data folder"
+# The saved interface language (mitcad#7064): in a start as it is, and in one
+# that the graphics check begins again in the same process, which found no
+# catalogue folder and opened in English.
+stored=Mitcad
+[ -z "$TRIAL" ] || stored="MitCad Trial $TRIAL"
+for failure in none start; do
+  mkdir -p "$WORK/language-$failure/$stored"
+  printf '[interface]\nlanguage=es\n' > "$WORK/language-$failure/$stored/$stored.conf"
+  log=$WORK/language-$failure.log
+  (cd "$WORK" && plain XDG_CONFIG_HOME="$WORK/language-$failure" MITCAD_TEST_GL_FAILURE=$failure \
+    timeout 120 "$COPY" --demo --screenshot "$WORK/language.png" > "$log" 2>&1) ||
+    { cat "$log"; ui_fail "the run with a saved language failed (MITCAD_TEST_GL_FAILURE=$failure)"; }
+  restarts=$(grep -c '^Graphics check: starting again on ' "$log")
+  if [ "$failure" = start ]; then
+    [ "$restarts" -gt 0 ] || ui_fail "MITCAD_TEST_GL_FAILURE=start did not start MitCad again"
+  fi
+  grep -qxF 'Language: es (preference)' "$log" ||
+    ui_fail "the saved language es is not used (starts again: $restarts): $(grep '^Language: ' "$log")"
+  echo "ok   the saved interface language, with $restarts start(s) again after the graphics check"
+done
 
 echo "--- 2b. View > Rendered with the AppImage's render worker"
 export MITCAD_RENDER_SAMPLES=4
@@ -718,6 +764,14 @@ if python3 -c 'import json, sys; sys.exit(0 if any(d.get("type") == "CUDA" for d
   grep -q "(CUDA) (asked for auto)" <<< "$device" || ui_fail "the AppImage's worker did not render on the GPU: $device"
 fi
 echo "ok   ${device:-no render device logged}"
+# The GPU type a release renders on, CUDA, listed on a machine without such a
+# GPU too (mitcad#7165).
+gpu_types=$(python3 -c 'import json, sys; print(" ".join(t["type"] for t in json.loads(sys.argv[1]).get("gpu_types", [])))' \
+  "$worker_devices" 2> /dev/null) || gpu_types=""
+if [ "$REQUIRE_CUDA" = 1 ]; then
+  [[ " $gpu_types " == *" CUDA "* ]] || ui_fail "a release's worker does not list CUDA among its GPU types: $worker_devices"
+fi
+echo "ok   the worker's GPU types: ${gpu_types:-none}"
 ui_stop_app
 unset MITCAD_RENDER_SAMPLES
 

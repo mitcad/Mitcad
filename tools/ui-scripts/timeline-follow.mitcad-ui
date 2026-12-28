@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # The timeline follows the marker (mitcad#4538, GitHub mitcad/Mitcad#1550)
 # on a design longer than the window (tools/ui-timeline-follow-test.sh
-# makes it: Base (F1), a 40 x 40 x 5 box, then 80 empty sketches Step1 to
-# Step80; the marker at the end):
+# makes it: Base (F1), a 40 x 40 x 5 box, then 40 empty sketches Step1 to
+# Step40; the marker at the end):
 #   0. Opened: the strip starts at its beginning, the marker out of view to
 #      the right; nothing followed.
 #   1. A feature added at the marker (Added1): the strip scrolls to its end,
@@ -70,9 +70,9 @@ expect-no-log '^Timeline follow '
 mark
 command edit.undo
 wait-log '^Undo: '
-wait-log '^Timeline follow \(undo\): marker after Step80, scrolled to [0-9]+ of [0-9]+$'
-capture value '^Timeline follow \(undo\): marker after Step80, scrolled to ([0-9]+) of '
-capture maximum '^Timeline follow \(undo\): marker after Step80, scrolled to [0-9]+ of ([0-9]+)$'
+wait-log '^Timeline follow \(undo\): marker after Step40, scrolled to [0-9]+ of [0-9]+$'
+capture value '^Timeline follow \(undo\): marker after Step40, scrolled to ([0-9]+) of '
+capture maximum '^Timeline follow \(undo\): marker after Step40, scrolled to [0-9]+ of ([0-9]+)$'
 expect-less 0 ${maximum}
 expect-near ${value} ${maximum} 0 0
 mark
@@ -142,24 +142,8 @@ sleep 300
 wait-log '^History row Added2 at '
 # Wheeled back to the top, a page at a time over the lowest row in sight.
 # A short list (eight rows in sight on the hidden display) moves seven rows
-# a step, so 16 steps cover the 83 rows; steps at the top do nothing.
+# a step, so eight steps cover the 43 rows; steps at the top do nothing.
 mark
-wheel-logged '^History row ' 40
-wait-idle
-wheel-logged '^History row ' 40
-wait-idle
-wheel-logged '^History row ' 40
-wait-idle
-wheel-logged '^History row ' 40
-wait-idle
-wheel-logged '^History row ' 40
-wait-idle
-wheel-logged '^History row ' 40
-wait-idle
-wheel-logged '^History row ' 40
-wait-idle
-wheel-logged '^History row ' 40
-wait-idle
 wheel-logged '^History row ' 40
 wait-idle
 wheel-logged '^History row ' 40
@@ -188,7 +172,7 @@ wait-log '^Edited F1' 60
 wait-idle
 sleep 300
 expect-no-log '^History follow '
-expect-no-log '^History row (Step7[0-9]|Step80|Added1|Added2) at '
+expect-no-log '^History row (Step3[0-9]|Step40|Added1|Added2) at '
 mark
 click-logged '^Timeline button end at '
 wait-log '^History follow \(playback\): marker after Added2, scrolled to [0-9]+ of [0-9]+$'

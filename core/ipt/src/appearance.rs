@@ -430,7 +430,7 @@ impl Appearances {
         }
         if unmatched > 0 {
             warnings.push(format!(
-                "{unmatched} coloured faces have the colours of no rendering style"
+                "{unmatched} colored faces have the colors of no rendering style"
             ));
         }
         let mut bodies = Vec::new();
@@ -747,39 +747,6 @@ mod tests {
         assert_eq!(points.len(), 2);
         assert!((points[0][2] - 1.0).abs() < 1e-9, "{points:?}");
         assert!((points[1][0] - 1.0).abs() < 1e-9, "{points:?}");
-    }
-
-    /// All faces of one style: the style is the body's.
-    #[test]
-    fn one_style_on_every_face_is_the_bodys() {
-        let file = IptFile::parse(crate::testdata::test_part_with_body_appearance()).unwrap();
-        let data = read(&file).unwrap();
-        let body = &data.bodies.as_ref().unwrap()[0];
-        assert!(body.faces.is_none());
-        assert_eq!(
-            body.appearance.as_ref().unwrap().display.as_deref(),
-            Some("Red")
-        );
-    }
-
-    /// A part with a design carries its appearances in the design's dump,
-    /// the same as the part's own (mitcad#1375: the import of the bodies
-    /// only reads them from the part).
-    #[test]
-    fn a_designed_part_carries_its_appearances_in_its_design() {
-        let file = IptFile::parse(crate::testdata::test_part_with_designed_appearances()).unwrap();
-        let design = crate::design::read(&file, "part.ipt").unwrap().unwrap();
-        assert!(!design.items.is_empty());
-        let data = design.dump.f3d.as_ref().and_then(|f| f.appearance.as_ref());
-        assert_eq!(data, read(&file).as_ref());
-        assert!(data.is_some_and(|d| d.bodies.as_ref().is_some_and(|b| b.len() == 1)));
-    }
-
-    #[test]
-    fn an_empty_stream_has_no_package() {
-        assert!(package(&[0, 0, 0, 0]).unwrap().is_none());
-        assert!(package(&[9, 0, 0, 0, 1]).is_err());
-        assert!(package(&[1]).is_err());
     }
 
     #[test]

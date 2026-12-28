@@ -1,0 +1,392 @@
+{
+ "format": "solidcraft/27",
+ "name": "Surface sweeps of curves with options",
+ "units": "mm",
+ "params": [
+  {
+   "name": "narrow",
+   "expr": "0.5",
+   "unit": ""
+  }
+ ],
+ "features": [
+  {
+   "id": 1,
+   "name": "Sections",
+   "type": "sketch",
+   "plane": {
+    "type": "origin",
+    "name": "XY"
+   },
+   "sketch": {
+    "points": [
+     {
+      "id": "origin",
+      "pos": [
+       0.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p1",
+      "pos": [
+       -5.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p2",
+      "pos": [
+       5.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p3",
+      "pos": [
+       35.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p4",
+      "pos": [
+       45.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p5",
+      "pos": [
+       75.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p6",
+      "pos": [
+       85.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p7",
+      "pos": [
+       115.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p8",
+      "pos": [
+       125.0,
+       0.0
+      ],
+      "fixed": true
+     }
+    ],
+    "curves": [
+     {
+      "id": "s1",
+      "type": "line",
+      "a": 1,
+      "b": 2
+     },
+     {
+      "id": "s2",
+      "type": "line",
+      "a": 3,
+      "b": 4
+     },
+     {
+      "id": "s3",
+      "type": "line",
+      "a": 5,
+      "b": 6
+     },
+     {
+      "id": "s4",
+      "type": "line",
+      "a": 7,
+      "b": 8
+     }
+    ],
+    "constraints": []
+   }
+  },
+  {
+   "id": 2,
+   "name": "Guides",
+   "type": "sketch",
+   "plane": {
+    "type": "origin",
+    "name": "XZ"
+   },
+   "sketch": {
+    "points": [
+     {
+      "id": "origin",
+      "pos": [
+       0.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p1",
+      "pos": [
+       0.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p2",
+      "pos": [
+       0.0,
+       -40.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p3",
+      "pos": [
+       40.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p4",
+      "pos": [
+       40.0,
+       -40.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p5",
+      "pos": [
+       80.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p6",
+      "pos": [
+       80.0,
+       -40.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p7",
+      "pos": [
+       120.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p8",
+      "pos": [
+       120.0,
+       -40.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p9",
+      "pos": [
+       85.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p10",
+      "pos": [
+       90.0,
+       -40.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p11",
+      "pos": [
+       115.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p12",
+      "pos": [
+       113.0,
+       -40.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p13",
+      "pos": [
+       125.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p14",
+      "pos": [
+       127.0,
+       -40.0
+      ],
+      "fixed": true
+     }
+    ],
+    "curves": [
+     {
+      "id": "t1",
+      "type": "line",
+      "a": 1,
+      "b": 2
+     },
+     {
+      "id": "t2",
+      "type": "line",
+      "a": 3,
+      "b": 4
+     },
+     {
+      "id": "t3",
+      "type": "line",
+      "a": 5,
+      "b": 6
+     },
+     {
+      "id": "t4",
+      "type": "line",
+      "a": 7,
+      "b": 8
+     },
+     {
+      "id": "r1",
+      "type": "line",
+      "a": 9,
+      "b": 10
+     },
+     {
+      "id": "r2",
+      "type": "line",
+      "a": 11,
+      "b": 12
+     },
+     {
+      "id": "r3",
+      "type": "line",
+      "a": 13,
+      "b": 14
+     }
+    ],
+    "constraints": []
+   }
+  },
+  {
+   "id": 3,
+   "name": "Fan",
+   "type": "surface_sweep",
+   "body_names": [
+    "Fan"
+   ],
+   "sketch": 1,
+   "curves": [
+    "s1"
+   ],
+   "path_sketch": 2,
+   "path": [
+    "t1"
+   ],
+   "scale": "narrow"
+  },
+  {
+   "id": 4,
+   "name": "Screw",
+   "type": "surface_sweep",
+   "body_names": [
+    "Screw"
+   ],
+   "sketch": 1,
+   "curves": [
+    "s2"
+   ],
+   "path_sketch": 2,
+   "path": [
+    "t2"
+   ],
+   "twist": "90 deg"
+  },
+  {
+   "id": 5,
+   "name": "Flare",
+   "type": "surface_sweep",
+   "body_names": [
+    "Flare"
+   ],
+   "sketch": 1,
+   "curves": [
+    "s3"
+   ],
+   "path_sketch": 2,
+   "path": [
+    "t3"
+   ],
+   "rails": [
+    {
+     "sketch": 2,
+     "curves": [
+      "r1"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "name": "Wedge",
+   "type": "surface_sweep",
+   "body_names": [
+    "Wedge"
+   ],
+   "sketch": 1,
+   "curves": [
+    "s4"
+   ],
+   "path_sketch": 2,
+   "path": [
+    "t4"
+   ],
+   "rails": [
+    {
+     "sketch": 2,
+     "curves": [
+      "r2"
+     ]
+    },
+    {
+     "sketch": 2,
+     "curves": [
+      "r3"
+     ]
+    }
+   ]
+  }
+ ]
+}

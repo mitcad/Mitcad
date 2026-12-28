@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 // A mill setup's toolpath patterns in the app (PT2, cam/CamPatterns.hpp):
-// the Browser's words for a pattern, the panel's directions and Skipped
-// Copies, and the setup's patterns as cam_setup_edit takes them (worked-out
+// the Browser's words for a pattern, the panel's directions, quantities and
+// Skipped Copies, where a copy is drawn, and the setup's patterns as cam_setup_edit takes them (worked-out
 // values left out; a pattern added, changed, suppressed, taken away; an
 // operation out of its pattern, the first or last only).
 #include "UnitTests.hpp"
 #include "cam/CamPatterns.hpp"
 
+#include <cmath>
 #include <cstdio>
+#include <vector>
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -76,6 +78,78 @@ int camPatternsTests() {
   QJsonObject byTool = plates;
   byTool.insert(QStringLiteral("order"), QStringLiteral("by_tool"));
   CHECK(cam::patternWords(byTool) == QStringLiteral("3 copies, 50 mm apart along X, order by tool"));
+  // A quantity by a parameter: what it comes to; without that (the pattern
+  // in error), as it is asked for (mitcad#7227).
+  QJsonObject byParameter = plates;
+  byParameter.insert(QStringLiteral("kind"), QJsonObject{{QStringLiteral("type"), QStringLiteral("linear")},
+                                                         {QStringLiteral("count"), QStringLiteral("parts + 1")}});
+  byParameter.insert(QStringLiteral("counts"), QJsonArray{4});
+  CHECK(cam::patternWords(byParameter) == QStringLiteral("4 copies, 50 mm apart along X, order by operation"));
+  byParameter.remove(QStringLiteral("counts"));
+  byParameter.remove(QStringLiteral("spacings"));
+  CHECK(cam::patternWords(byParameter) == QStringLiteral("parts + 1 copies, order by operation"));
+  // A direction picked in the design.
+  const QJsonObject picked{{QStringLiteral("at"), QJsonObject{{QStringLiteral("body"), QStringLiteral("F1.b0")}}}};
+  QJsonObject slanted = grid;
+  slanted.insert(QStringLiteral("kind"), QJsonObject{{QStringLiteral("type"), QStringLiteral("grid")},
+                                                     {QStringLiteral("direction"), picked},
+                                                     {QStringLiteral("count"), 2},
+                                                     {QStringLiteral("count2"), 3}});
+  slanted.remove(QStringLiteral("skipped"));
+  slanted.remove(QStringLiteral("work_offsets"));
+  CHECK(cam::patternWords(slanted) ==
+        QStringLiteral("2 × 3 copies, 50 mm along the picked direction and 40.5 mm along Y, preserve order"));
+  // Copies round an axis.
+  QJsonObject circle = plates;
+  circle.insert(QStringLiteral("kind"), QJsonObject{{QStringLiteral("type"), QStringLiteral("circular")},
+                                                    {QStringLiteral("axis"), picked},
+                                                    {QStringLiteral("count"), 6}});
+  circle.insert(QStringLiteral("counts"), QJsonArray{6});
+  circle.insert(QStringLiteral("angle"), 360.0);
+  CHECK(cam::patternWords(circle) == QStringLiteral("6 copies round an axis over 360°, order by operation"));
+  circle.insert(QStringLiteral("kind"), QJsonObject{{QStringLiteral("type"), QStringLiteral("circular")},
+                                                    {QStringLiteral("axis"), picked},
+                                                    {QStringLiteral("count"), 6},
+                                                    {QStringLiteral("rotate_copies"), false}});
+  circle.remove(QStringLiteral("angle"));
+  CHECK(cam::patternWords(circle) == QStringLiteral("6 copies round an axis, not turned, order by operation"));
+  // The panel's choice of a stored direction.
+  CHECK(cam::patternDirectionChoice(QJsonValue(picked), QStringLiteral("x")) == QStringLiteral("pick"));
+  CHECK(cam::patternDirectionChoice(QJsonValue(QJsonArray{0.0, 1.0}), QStringLiteral("x")) == QStringLiteral("y"));
+  CHECK(cam::patternDirectionChoice(QJsonValue(QJsonValue::Undefined), QStringLiteral("x")) == QStringLiteral("x"));
+  // Quantities: a whole number kept as one, a formula as it is typed.
+  CHECK(cam::patternQuantity(QStringLiteral(" 4 ")) == QJsonValue(4));
+  CHECK(cam::patternQuantity(QStringLiteral("parts * 2")) == QJsonValue(QStringLiteral("parts * 2")));
+  CHECK(cam::patternQuantityText(QJsonValue(4)) == QStringLiteral("4"));
+  CHECK(cam::patternQuantityText(QJsonValue(QStringLiteral("parts"))) == QStringLiteral("parts"));
+  CHECK(cam::patternQuantityText(QJsonValue(QJsonValue::Undefined)) == QStringLiteral("2"));
+  CHECK(cam::isFullCircle(QStringLiteral("360 deg")) && cam::isFullCircle(QStringLiteral("360")));
+  CHECK(!cam::isFullCircle(QStringLiteral("-360 deg")) && !cam::isFullCircle(QStringLiteral("turn")));
+  {
+    // Where a copy is drawn: turned about the work zero, then moved, in a
+    // work frame whose X is the design's Y.
+    const QJsonObject row{
+        {QStringLiteral("copies"),
+         QJsonArray{QJsonObject{{QStringLiteral("number"), 1}, {QStringLiteral("shift"), QJsonArray{0.0, 0.0}}},
+                    QJsonObject{{QStringLiteral("number"), 2},
+                                {QStringLiteral("shift"), QJsonArray{10.0, 0.0}},
+                                {QStringLiteral("turn"), 90.0}}}}};
+    const std::vector<cam::CopyPlace> places = cam::copyPlaces(row);
+    CHECK(places.size() == 1);
+    cam::WorkFrame frame;
+    frame.origin = {1.0, 2.0, 3.0};
+    frame.x = {0.0, 1.0, 0.0};
+    frame.y = {-1.0, 0.0, 0.0};
+    frame.valid = true;
+    std::vector<float> out;
+    // The work's (5, 0, 0): turned to (0, 5, 0), moved to (10, 5, 0).
+    if (places.size() == 1) {
+      cam::appendCopy({1.0F, 7.0F, 3.0F}, frame, places.front(), out);
+    }
+    CHECK(out.size() == 3);
+    CHECK(out.size() == 3 && std::abs(out[0] + 4.0F) < 1e-4F && std::abs(out[1] - 12.0F) < 1e-4F &&
+          std::abs(out[2] - 3.0F) < 1e-4F);
+  }
   // In the design's length unit (mitcad#6478).
   CHECK(cam::patternWords(plates, QStringLiteral("mm")) ==
         QStringLiteral("3 copies, 50 mm apart along X, order by operation"));

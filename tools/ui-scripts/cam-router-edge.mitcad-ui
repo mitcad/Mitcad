@@ -41,6 +41,7 @@ expect-choice-text router_edge '^RouterEdge2$'
 type-in '^Panel Router Edge Milling input step_down at ' '2 mm'
 key Return
 wait-log '^CAM operation added: Router Edge 2 to Setup 1 with tool 3$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.depths.step_down' '^2([.]0+)?( mm)?$'
 
 # 3. Generate: both up to date.
 mark
@@ -57,4 +58,5 @@ expect-choice-text tool '^2: '
 type-in '^Panel Router Edge Milling input step_down at ' '3 mm'
 key Return
 wait-log '^CAM operation edited: Router Edge 1 in Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.depths.step_down' '^3([.]0+)?( mm)?$'
 expect-never 'TestDriver: FAIL|CAM operation refused'

@@ -348,6 +348,7 @@ fn a_retrieved_vertical_sketch_dimension_is_horizontal_under_asme() {
         normal: [0.0, 0.0, 1.0],
         bound: None,
         cross_section: false,
+        depth: None,
     };
     let spec = section_spec(&plane, false, false, true);
     let map = map();

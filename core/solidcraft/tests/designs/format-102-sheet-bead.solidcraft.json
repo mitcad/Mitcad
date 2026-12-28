@@ -1,0 +1,14 @@
+{
+  "format": "solidcraft/102",
+  "name": "Bead in a sheet",
+  "units": "mm",
+  "params": [{"name": "rise", "expr": "3 mm", "unit": "mm"}],
+  "sheet": {"rules": [{"name": "Plate", "thickness": "2 mm", "k_factor": "0.5", "bend_radius": "1 mm"}], "active": "Plate"},
+  "features": [
+    {"id": 1, "name": "Outline", "type": "sketch", "plane": {"type": "origin", "name": "XY"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [0.0, 0.0], "fixed": true}, {"id": "p2", "pos": [40.0, 0.0], "fixed": true}, {"id": "p3", "pos": [40.0, 40.0], "fixed": true}, {"id": "p4", "pos": [0.0, 40.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}, {"id": "l2", "type": "line", "a": 2, "b": 3}, {"id": "l3", "type": "line", "a": 3, "b": 4}, {"id": "l4", "type": "line", "a": 4, "b": 1}], "constraints": []}},
+    {"id": 2, "name": "Base", "type": "sheet_base", "body_names": ["Tray"], "sketch": 1, "profiles": {"type": "all"}},
+    {"id": 3, "name": "Bead line", "type": "sketch", "plane": {"type": "offset", "base": {"type": "origin", "name": "XY"}, "distance": "2"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [10.0, 20.0], "fixed": true}, {"id": "p2", "pos": [30.0, 20.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}], "constraints": []}},
+    {"id": 4, "name": "Bead", "type": "sheet_bead", "body": "Tray", "sketch": 3, "curves": ["l1"], "shape": "trapezoid", "depth": "rise", "width": "12"}
+  ],
+  "next_id": 5
+}

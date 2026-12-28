@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# English chosen with --language en over a stored Finnish preference
+# (mitcad#1460): the start says so and the tabs are English, so no part of
+# the window follows the stored choice. The command search and the model
+# message in English are language-en.mitcad-ui's.
+# Run by tools/ui-language-test.sh (Linux).
+expect-ever '^Language: en [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue 'Drop Test' Vibration Topology 'Print Strength' Aircraft Propeller Pump 'External Flow' '3D Print' Laser CNC Manage

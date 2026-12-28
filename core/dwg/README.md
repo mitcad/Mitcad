@@ -211,10 +211,10 @@ are refused with a message.
   rest is those padding bytes, also where the page is too short to hold
   them all (the summary information of 88 bytes in a page of 0xa0).
   Found on the summary, application information and preview pages of
-  every R2007 drawing in `dwg/samples/a` (mitcad#4877; MitCad's writer
-  left these pages' parity bytes zero before: the suspected cause of DWG
-  TrueView calling its R2007 files damaged, to be confirmed by its
-  probe); `r2007::check` checks them. The checksums and CRCs read
+  every R2007 drawing in `dwg/samples/a` (mitcad#4877; a strict reader
+  opens the files written so); `r2007::check` checks them. That reader
+  refuses a file whose file header's CRCs or maps' CRCs are zero, and
+  opens one whose check data is (mitcad#6601). The checksums and CRCs read
   their data in an order of their own (`r2007::crc_order`: each 8 bytes
   as bytes 6, 7, 4, 5, 2, 3, 0, 1, then 4 left as 2, 3, 0, 1, the rest as
   it is). Their seed of n bytes is n * 0x343fd + 0x269ec3 and that once
@@ -682,12 +682,16 @@ every version (alignment, fill, colors, text style, text height, each
 border's color 69/65/66/68, line weight 279/275/276/278 and visibility
 289/285/286/288; the text style's handle after the cell's own), the
 whole table's overrides of its style after the cells (93 and its
-values: 280, 281 whatever the flags, 70, 40, 41, the rows' colors 64,
+values: 280, 70, 40, 41, the rows' colors 64,
 fills 283 and 63, alignments 170, text styles 7, heights 140; their
 handles after the cells') and of its borders' colors (94), line weights
 (95, 274 to 279) and visibility (96, 284 to 289); from R2010 a cell's
 content format's overrides of its alignment, color, text style and
-height, as the cell's overrides.
+height, as the cell's overrides. That the header row is left out (281) is
+the flag 0x2 of 93 alone: no value follows it. In R2007 the edges a cell
+overrides are in its 172, and in that of the cell across the edge too,
+there as a virtual edge (178): `from_dxf` writes both, as the
+specification says (mitcad#6601; not yet opened by a strict reader).
 
 Not decoded yet (kept as stored, the reason in the warnings): the
 context data of other kinds (a hatch's per view, a multiline text's with
@@ -816,37 +820,49 @@ objects compared by handle.
   the DXF's embedded object (`101 Embedded Object`) and sets the bit only
   for a text with columns; the reader gives them back as that embedded
   object. A text without columns has the bit clear and nothing after it.
+- **Regions** (up to R2010, whose files keep the body as text): each line
+  of the body ends in CR LF, and in the masking a space stays a space
+  (0x20), as in the specification's example (`solid::stored_text`,
+  mitcad#6601; a strict reader refused bare line feeds and masked
+  spaces). From R2013 on the body is in the data storage, byte for byte.
 - **Kept objects** (`{MITCAD_DWG`: proxies, the format's associative
   objects and the rest the reader keeps as stored) go back as they were,
   under their class's number in the file written, when it is written in
   the version they came in (the group's own, 1, else
-  `Options::kept_version`). An object stored in R2007 or R2010 goes into
-  an R2013 file as a proxy object of its class (`ACAD_PROXY_OBJECT`, type
-  499, `from_dxf/proxy.rs`): its common data, its class, the version its
-  data is of, and that data as it was: its bits, a string naming its
-  class (`cn:` and the C++ name), its strings and its handles, as the
-  proxy objects of the one drawing read that has them. Into any other
-  version it is left out as `<type> (stored in <version>)`, and so is an
-  entity: no drawing read has a proxy there to check the layout against.
-  Laid out for the tests and probes only: every pair of versions but data
-  of R2007 or later in R2000 or R2004, where no place is known for the
-  stream of its strings; data from before R2007 has its texts among its
-  bits and stays so in a later file (mitcad#6406). An object with data in
-  the file's data storage (R2013 on) goes into no other version.
-- **Laid out but left out of a version** (`from_dxf::refused`,
-  mitcad#4877): a kind whose layout in the version is not checked against
-  another program's drawing, as one wrong record makes a strict reader
-  refuse the whole file. Tables in R2004 and from R2010 on, multileaders
-  and their context data from R2010 on (the drafting crate's `.dwg` of
-  those versions has the multileaders not as leaders either; its `.dxf`
-  keeps them). Their layouts stay, written only by their tests
-  (`write_beyond`); kept as stored, in the version they came in,
-  they go back as they were.
+  `Options::kept_version`). Into another version an object or an entity
+  goes as a proxy of its class (`ACAD_PROXY_OBJECT`, type 499, and
+  `ACAD_PROXY_ENTITY`, 498; `from_dxf/proxy.rs`): its common data, its
+  class, the version its data is of, and that data as it was: its bits, a
+  string naming its class (`cn:` and the C++ name), its strings and its
+  handles. A strict reader opened the files of every pair of versions
+  tried but R2004's data in R2000 (mitcad#6601). Left out, as `<type>
+  (stored in <version>)`, are therefore those into R2000, and data of
+  R2007 or later in R2004, where no place is known for the stream of its
+  strings; data from before R2007 has its texts among its bits and stays
+  so in a later file (mitcad#6406). An object with data in the file's data
+  storage (R2013 on) goes into no other version.
+- **Every kind the version has a place for is written** (mitcad#6601):
+  tables from R2004 on, multileaders and their context data from R2007 on.
+  Until a strict reader's run of 24.12.2026 opened them, the versions
+  without another program's drawing to check against were left out.
+- **The 3D entities of a mixed drawing** (`bodies.rs`,
+  `to_dxf/carried.rs`, `from_dxf/bodies.rs`, mitcad#6601):
+  `to_dxf::convert_with_bodies` gives, beside the groups, each solid,
+  body, region out of the plane, surface, mesh and 3D face as the file
+  stores it, its body in the data storage too, and a light record of it
+  in `OBJECTS` (`MITCAD_DWG_ENTITY`: its handle, reactors, extension
+  dictionary, block and type). `from_dxf::write_with_bodies` puts them
+  back into a file of the same version unchanged, at their places among
+  the block's entities (a mesh with its vertices). One that cannot go back
+  so (another version, a body missing in the data storage, an object it
+  needs or its block gone, bytes that do not read) is left out with what
+  it owns and counted in `Written::bodies_left_out`, apart from
+  `left_out`: the save asks. `convert` and `write` know nothing of them.
 - **Left out and named** in `Written::left_out`: fields, the field list,
   tables and table styles in R2000 (which has none: written there, a
   strict reader refuses the file as damaged), a table without a row or a
   column, a region without its body in the version's form, the context
-  data of other kinds, the 3D entities and objects the writer has no
+  data of other kinds, the objects the writer has no
   layout for; in R2000 and R2004, which have no multileaders, a
   multileader's groups, its style and its context data (the drafting
   crate's writer never gives a multileader there: its `.dxf` and its
@@ -971,10 +987,8 @@ objects compared by handle.
   every CRC (`r2007::check`).
 - `from_dxf` in `core.dwg`: the 2D test drawing of every version
   written read back the same, record by record (the R2000 file's header
-  too), the kinds `refused` left out of the versions they are not checked
-  in, counted and said; the tables' and multileaders' tests write their
-  layouts all the same (`write_beyond`, each unchecked layout turned on
-  by itself: `Beyond`, mitcad#6522); a layout's viewports, the
+  too), what each version has no place for left out, counted and said; a
+  layout's viewports, the
   active one first, and the view it plots; the R2004 to R2018 files
   whole (the header data's CRC and copy, the page map, each page's checksums, compressed pages of their whole
   size, the sections with ids one after another, the auxiliary header,
@@ -982,9 +996,7 @@ objects compared by handle.
   the maps' and the file header's copies, every page in the page map,
   each page's checksum, every CRC, the sections with their hash codes,
   the drawing read back; with `MITCAD_DXF_PROBE_DIR` kept as
-  `4877/sample2d-R2007-own.dwg`, beside it the same with the file
-  header's CRCs zero (`-no-header-crcs`) and with the maps' CRCs zero
-  (`-no-map-crcs`), to tell which a strict reader's refusal is about); the
+  `4877/sample2d-R2007-own.dwg`); the
   table, table style, fields and field list of every version read back
   with the same groups, R2007's fields written in R2004 and read in its
   layout, merged and block cells in each table layout, a cell's and the
@@ -992,11 +1004,9 @@ objects compared by handle.
   types 16, 32, 128, 256 and 512 from R2004 (`from_dxf/table_tests.rs`,
   with `MITCAD_DXF_PROBE_DIR` kept as `4877/layout-table-overrides-<version>`
   and `4877/layout-field-<type>-<version>`); a kept constraint group written
-  back as stored, into R2013 as a proxy object with its data, strings and
-  handles, into the other versions left out (the layouts between every
-  two versions tested, kept as `4877/proxies-<from>-<version>.dwg` with
-  the objects and `4877/proxy-entities-<from>-<version>.dwg` with the
-  entity); a
+  back as stored, into another version as a proxy object with its data,
+  strings and handles where the version takes it (every two versions
+  tested, kept as `4877/proxies-<from>-<version>.dwg`); a
   region (its body as text to R2010, from R2013 on byte for byte in the
   data storage), an image definition reactor and the context data of each
   kind decoded, in every version, and a dimension's context data from the
@@ -1007,32 +1017,36 @@ objects compared by handle.
   1:2 written from R2007 on and read back (its text, style, the style's
   colors by block, true and by index, the context data object's scale,
   flags and layout), the same groups when written again, kept as
-  `4877/layout-mleader-<version>.dwg`; the file a drawing gives with all
-  of them in R2007 and the style alone from R2010 on; in R2000 and R2004
+  `4877/layout-mleader-<version>.dwg`; in R2000 and R2004
   the multileader, its context data and its style left out and counted,
   kept as
   `4877/layout-mleader-groups-<version>.dwg`; with
   `MITCAD_DWG_SAMPLES` the annotation scaling sample's multileaders,
   styles and context data all decoded and back in number in each
-  version, kept as `4877/layout-annotation-multileaders-<version>.dwg`. A multileader
+  version (the ctest `core.dwg-samples`), kept as
+  `4877/layout-annotation-multileaders-<version>.dwg`, beside it the
+  drawing without them (`layout-annotation-none-…`) and with nothing else
+  (`layout-annotation-only-multileaders-…`), as a strict reader refused the
+  first in R2013 and R2018 (mitcad#6601). A multileader
   without context data objects, `4877/layout-mleader-alone-<version>.dwg`,
-  and the drawing as a file has it, `layout-mleader-none-…`, tell which
-  record a strict reader's refusal is about; the same for tables:
-  `layout-table-none-…`, `-plain-…` (plain texts), `-field-…`, `-cells-…`
+  tells which record a strict reader's refusal is about; the same for tables:
+  `layout-table-plain-…` (plain texts), `-field-…`, `-cells-…`
   (a merged and a block cell) and `-overrides-…` (mitcad#6406), and the
   overrides in parts, `-overrides-alignment-…`, `-fill-…`, `-text-…`,
-  `-borders-…` and `-whole-…` (the whole table's, before R2010;
-  mitcad#6522).
-- Each probe file has one unchecked kind only (mitcad#6522): a table's
-  has the drawing's multileader left out where a file leaves it out, a
-  field's value (`layout-field-…`, a text's field, which stays where the
-  table and its fields are left out) is in the file a drawing gives, and the
-  kept objects' proxies are apart from the kept entity's. Two files have a
-  table's record as the specification's text has it, beside the one as the
-  writer has it, and differ from it in that record only:
-  `specified-alignment-R2004` (the alignment's override a raw short,
-  beside `layout-table-overrides-alignment-R2004`) and
-  `specified-no-reference-…` from R2010 on (beside `layout-table-plain-…`).
+  `-borders-…` (also by its colors, line weights, visibility and top edges
+  alone) and `-whole-…` (the whole table's, before R2010; mitcad#6522).
+- The probe files are those a drawing gives, but the ones for information
+  (R2004's kept objects as proxies in R2000, made-up bytes). A strict reader
+  settled where the specification's text and the drawings read differ
+  (24.12.2026, mitcad#6601): it refused a table whose alignment override
+  is a raw short and one from R2010 on without the block reference's
+  record, so the writer's layouts stand.
+- `from_dxf::bodies_tests` in `core.dwg` (mitcad#6601): the mixed test
+  drawing (`sample2d::drawing_with_bodies`, without a table) written in
+  every version with each 3D entity byte for byte as it was, its body in
+  the data storage and its place among the 2D entities too; none in a file of another
+  version; each reason one is left out for; with `MITCAD_DWG_SAMPLES` the
+  samples' 3D entities the same, kept as `4877/sample-bodies-<version>.dwg`.
 - `from_dxf::order_tests` in `core.dwg` (mitcad#6406): a draw order, the
   raster variables and a page setup written in every version and from a
   file of each version into every other with the same groups, an erased

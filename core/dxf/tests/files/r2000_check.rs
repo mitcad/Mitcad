@@ -857,6 +857,22 @@ fn the_check_is_strict() {
             changed(&text, "370\n    -3\n390\nF\n", "370\n    -3\n"),
             "group 390 is missing",
         ),
+        // The dimension style without its text style (the Standard one,
+        // after three line types and five layers), an arc ending at 450
+        // degrees (mitcad#2315).
+        (
+            changed(&text, "340\n28\n", ""),
+            "DIMSTYLE: group 340 is missing",
+        ),
+        (
+            changed(&text, " 51\n180.0\n", " 51\n450.0\n"),
+            "ARC: group 51 is not an angle in [0, 360)",
+        ),
+        // The first line with the first line type's handle.
+        (
+            changed(&text, "  0\nLINE\n  5\n2F\n", "  0\nLINE\n  5\n20\n"),
+            "is used twice",
+        ),
         // Two groups swapped.
         (
             changed(&text, " 40\n0.0\n 41\n1.0\n", " 41\n1.0\n 40\n0.0\n"),

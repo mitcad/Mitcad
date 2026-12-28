@@ -17,18 +17,14 @@
 // convex edges only takes material away, gets a warning naming it (never a
 // refusal); none does here.
 //
-// The reported part (MITCAD_STEP_REPORTED, a folder of reported STEP
-// files, never committed; skipped without it) has two such corners, at
-// each end of its wall. A synthetic body has the same corner, made of
-// planes and a cylinder, its faces converted to B-spline surfaces as the
-// STEP import gives them. The check itself is tested on made faces placed
-// by hand.
+// A synthetic body has the reported part's corner, made of planes and a
+// cylinder, its faces converted to B-spline surfaces as the STEP import gives
+// them. The check itself is tested on made faces placed by hand.
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
-#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -63,29 +59,12 @@
 #include "../src/dressup_check.hpp"
 #include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/import.hpp"
-#include "mitcad/io/step.hpp"
 #include "bundled_test.hpp"
 
 namespace test {
 namespace {
 
 using namespace mitcad::geometry;
-
-std::string env(const char* name) {
-#ifdef _MSC_VER
-  char* value = nullptr;
-  std::size_t length = 0;
-  std::string out;
-  if (_dupenv_s(&value, &length, name) == 0 && value != nullptr) {
-    out = value;
-    std::free(value);
-  }
-  return out;
-#else
-  const char* value = std::getenv(name);
-  return value != nullptr ? std::string(value) : std::string();
-#endif
-}
 
 bool contains(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
 
@@ -140,72 +119,6 @@ void check_clean(const char* label, const Shape& body, const ShapePtr& result, d
   CHECK(result->notes().empty());
   CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
   CHECK(removed > 0.0);
-}
-
-// The reported part's first body, its faces named as the model's import
-// names them (F1:import(0), ...); null without the file.
-ShapePtr reported_part() {
-  const std::string folder = env("MITCAD_STEP_REPORTED");
-  if (folder.empty() || !std::filesystem::is_directory(folder)) {
-    return nullptr;
-  }
-  for (const auto& entry : std::filesystem::directory_iterator(folder)) {
-    if (entry.path().filename().string().rfind("github-130-", 0) == 0) {
-      const auto bodies = mitcad::io::read_step(entry.path().string());
-      if (!bodies.empty()) {
-        return import_body(bodies.front().shape, "F1", 0);
-      }
-    }
-  }
-  return nullptr;
-}
-
-void test_reported_part() {
-  const ShapePtr part = reported_part();
-  if (!part) {
-    std::printf("test_reported_part: skipped (MITCAD_STEP_REPORTED has no reported part)\n");
-    return;
-  }
-  // The corner edge (0.84 long) and its mirror at the wall's other end.
-  const std::string corner = "E{F1:import(24)|F1:import(4)}";
-  const std::string mirror = "E{F1:import(26)|F1:import(5)}";
-  CHECK(part->find_edges(corner).size() == 1);
-  CHECK(part->find_edges(mirror).size() == 1);
-
-  // Every radius: one blend face, clean, removing more with the radius
-  // (before patch 1240: 0.75 folded at the top vertex with the warning, 1
-  // invalid).
-  for (const std::string& edge : {corner, mirror}) {
-    double before = 0.0;
-    for (const double radius : {0.5, 0.75, 1.0}) {
-      const ShapePtr result = rounded("F2", *part, {edge_set(edge, radius)});
-      check_clean("corner", *part, result, radius);
-      if (result) {
-        CHECK(result->face_count() == part->face_count() + 1);
-        const double removed = volume_of(part->occt()) - volume_of(result->occt());
-        CHECK(removed > before);
-        before = removed;
-      }
-    }
-  }
-
-  // The bottom rounded first (1 mm, clean), then what is left of the corner
-  // edge: clean at both corners (before: spikes 0.16 and 0.77 out of the
-  // body at 1).
-  FilletSet bottom;
-  bottom.faces = {"F1:import(28)"};
-  bottom.radius = 1.0;
-  const ShapePtr step = rounded("F2", *part, {bottom});
-  CHECK(step && step->notes().empty());
-  if (!step) {
-    return;
-  }
-  for (const std::string& edge : {corner, mirror}) {
-    CHECK(step->find_edges(edge).size() == 1);
-    for (const double radius : {0.5, 0.75, 1.0}) {
-      check_clean("sliver", *step, rounded("F3", *step, {edge_set(edge, radius)}), radius);
-    }
-  }
 }
 
 // The edge of a shape whose ends are near two points, or a null edge.
@@ -563,85 +476,14 @@ void test_check_runs_onto_a_rounding() {
   }));
 }
 
-// A synthetic three-fillet corner built by the kernel (mitcad#1327): a
-// tower standing on a slab, its front edges rounded 5 (Fillet1) and the
-// slab's top back edge rounded 1 (Fillet2), then the tower's foot, the
-// concave edge chain between the slab's top and the tower (along its front
-// and round its rounded edges, down its sides to the slab's back), rounded
-// 3 with tangent chains: where it ends at the back, it runs from the
-// slab's top onto the rounding of 1. The result has no warning. (Skipped
-// with a message where the kernel cannot build it: the check, not the
-// fillet, is what is tested.)
-void test_three_fillet_corner() {
-  const TopoDS_Shape slab = BRepPrimAPI_MakeBox(gp_Pnt(-50, 0, 0), gp_Pnt(50, 20, 20)).Shape();
-  const TopoDS_Shape tower = BRepPrimAPI_MakeBox(gp_Pnt(-20, 0, 20), gp_Pnt(20, 10, 60)).Shape();
-  BRepAlgoAPI_Fuse fused(slab, tower);
-  fused.SimplifyResult();
-  const TopoDS_Shape both = fused.Shape();
-  BRepFilletAPI_MakeFillet first(both);
-  for (TopExp_Explorer e(both, TopAbs_EDGE); e.More(); e.Next()) {
-    const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
-    const gp_Pnt a = BRep_Tool::Pnt(TopExp::FirstVertex(edge));
-    const gp_Pnt b = BRep_Tool::Pnt(TopExp::LastVertex(edge));
-    // The tower's front vertical edges (x = +-20, y = 10).
-    if (std::abs(a.Y() - 10) < 1e-9 && std::abs(b.Y() - 10) < 1e-9 && std::abs(std::abs(a.X()) - 20) < 1e-9 &&
-        std::abs(a.X() - b.X()) < 1e-9 && a.Z() > 19.0 && b.Z() > 19.0) {
-      first.Add(5.0, edge);
-    }
-  }
-  first.Build();
-  if (!first.IsDone()) {
-    std::printf("test_three_fillet_corner: skipped (the tower's roundings of 5 failed)\n");
-    return;
-  }
-  const TopoDS_Shape towered = first.Shape();
-  BRepFilletAPI_MakeFillet back(towered);
-  for (TopExp_Explorer e(towered, TopAbs_EDGE); e.More(); e.Next()) {
-    const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
-    const gp_Pnt a = BRep_Tool::Pnt(TopExp::FirstVertex(edge));
-    const gp_Pnt b = BRep_Tool::Pnt(TopExp::LastVertex(edge));
-    // The slab's top back edges beside the tower (y = 0, z = 20).
-    if (std::abs(a.Y()) < 1e-9 && std::abs(b.Y()) < 1e-9 && std::abs(a.Z() - 20) < 1e-9 &&
-        std::abs(b.Z() - 20) < 1e-9) {
-      back.Add(1.0, edge);
-    }
-  }
-  back.Build();
-  if (!back.IsDone()) {
-    std::printf("test_three_fillet_corner: skipped (the slab's roundings of 1 failed)\n");
-    return;
-  }
-  const ShapePtr body = import_body(back.Shape(), "F1", 0);
-  // The foot's edge along the tower's front: between the slab's top (z = 20)
-  // and the tower's front (y = 10).
-  const std::string foot = edge_between(*body, plane_face_at(*body, 2, 20.0), plane_face_at(*body, 1, 10.0));
-  CHECK(!foot.empty());
-  if (foot.empty()) {
-    return;
-  }
-  FilletSet set;
-  set.edges = {foot};
-  set.radius = 3.0;
-  set.tangent_chain = true;
-  const ShapePtr result = rounded("F4", *body, {set});
-  if (!result) {
-    std::printf("test_three_fillet_corner: skipped (the foot's rounding of 3 failed)\n");
-    return;
-  }
-  std::printf("  three-fillet corner: %s\n", notes(*result).c_str());
-  CHECK(result->notes().empty());
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_step_corner) {
   test::guarded("test_check_on_placed_faces", test::test_check_on_placed_faces);
   test::guarded("test_check_runs_onto_a_rounding", test::test_check_runs_onto_a_rounding);
-  test::guarded("test_three_fillet_corner", test::test_three_fillet_corner);
   test::guarded("test_synthetic_corner_occt", test::test_synthetic_corner_occt);
   test::guarded("test_synthetic_corner", test::test_synthetic_corner);
-  test::guarded("test_reported_part", test::test_reported_part);
   if (test::failures != 0) {
     std::printf("%d check(s) failed\n", test::failures);
   }

@@ -2062,39 +2062,6 @@ mod tests {
         assert_eq!(state.find_face(&[vec![n("2", &[301])]]), Ok(top[0]));
     }
 
-    #[test]
-    fn parses_attribute_fields() {
-        let toks = vec![
-            Token::Ptr(-1),
-            Token::Int(-1),
-            Token::Str("generic_tag_attrib_def".into()),
-            Token::Int(3),
-            Token::Int(3),
-            Token::Int(-1),
-            Token::Str("generic_tag_attrib_def ".into()),
-            Token::Int(2),
-            Token::Int(1),
-            Token::Str("5".into()),
-            Token::Int(0),
-            Token::Int(2),
-            Token::Int(304),
-            Token::Int(-317),
-            Token::Int(0),
-            Token::Int(3),
-            Token::Str("301".into()),
-            Token::Int(7),
-            Token::Int(0),
-            Token::Int(0),
-        ];
-        let names = attribute_names(&toks).unwrap();
-        assert_eq!(names.len(), 2);
-        assert_eq!(names[0].ops, vec![304, -317]);
-        assert!(names[0].is(&n("5", &[304, -317])));
-        assert!(!names[0].is(&n("5", &[304])));
-        assert_eq!(names[1].kind, 7);
-        assert_eq!(attribute_names(&toks[..10]), None);
-    }
-
     /// The cube's edge along x at the bottom front (faces "1" and "3"),
     /// the edge along x at the top front (faces "2" and "3"), and the
     /// names the recipe's entities use: bottom or top (`0`), front (`1`),

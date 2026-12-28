@@ -20,7 +20,7 @@ use mitcad_fea::{
     solve_static_with_temperature,
 };
 
-use super::contacts::{StudyContact, solver_contacts_of};
+use super::contacts::{StudyContact, solved_rows, solver_contacts_of};
 use super::problem::{
     BodyInput, JoinedMeshes, SizedBy, join_bodies, solve_error, solver_settings, static_problem,
 };
@@ -571,6 +571,7 @@ pub fn solve_thermal_meshed(
                     dofs: solution.dofs,
                     memory: solution.memory,
                     device: solution.device.clone(),
+                    gpu_full: solution.gpu_full.clone(),
                 },
                 eigen: None,
                 thermal: Some(solution),
@@ -677,7 +678,8 @@ pub fn thermal_key(base: &str, inputs: &ThermalInputs, source: Option<&str>) -> 
     let definition =
         serde_json::to_string(&inputs.conditions).expect("thermal conditions always serialize");
     fingerprint.str(&definition);
-    let contacts = serde_json::to_string(&inputs.contacts).expect("contacts always serialize");
+    let contacts =
+        serde_json::to_string(&solved_rows(&inputs.contacts)).expect("contacts always serialize");
     fingerprint.str(&contacts);
     fingerprint.bytes(&inputs.contact_tolerance.to_bits().to_le_bytes());
     match source {

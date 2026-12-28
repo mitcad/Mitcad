@@ -72,6 +72,10 @@ pub struct TableData {
     /// How it is split into blocks side by side (mitcad#5522): one block
     /// when left out.
     pub split: Option<TableSplit>,
+    /// The labels of a last row of its own cells after its rows
+    /// (mitcad#6963, an inspection table's final sign-off row), each cell
+    /// with room to write in under its label: none for every other table.
+    pub footer: Vec<String>,
 }
 
 impl TableData {
@@ -370,6 +374,88 @@ fn blocks(data: &TableData, g: &Grid, place: P2) -> Vec<Block> {
         .collect()
 }
 
+/// The height of a footer cell's label, mm (mitcad#6963).
+const FOOTER_LABEL: f64 = 2.0;
+
+/// The cells of a table's footer on the sheet (mitcad#6963), in the order
+/// of its labels, each by its lower left and upper right corner: as wide
+/// together as the table, after its last block's last row (under it, or
+/// over it with the header row at the bottom), on as many lines as its
+/// labels need, each cell two rows high. None without a footer.
+fn footer_of(data: &TableData, g: &Grid, blocks: &[Block], place: P2, scale: f64) -> Vec<[P2; 2]> {
+    let count = data.footer.len();
+    let Some(last) = blocks.last().filter(|_| count > 0 && !g.columns.is_empty()) else {
+        return Vec::new();
+    };
+    let width: f64 = g.columns.iter().sum();
+    let needed = data
+        .footer
+        .iter()
+        .map(|label| text_width(label, FOOTER_LABEL * scale) + PADDING * scale)
+        .fold(0.0, f64::max);
+    // Every line with as many cells: 6, 3, 2 or 1 of six.
+    let per = (1..=count)
+        .rev()
+        .find(|k| count.is_multiple_of(*k) && *k as f64 * needed <= width)
+        .unwrap_or(1);
+    let lines = count / per;
+    let (cell, height) = (width / per as f64, 2.0 * ROW * scale);
+    let edges = block_edges(g, last, data, place, scale);
+    let top = match data.header_row {
+        HeaderRow::Top => edges.bottom,
+        HeaderRow::Bottom => edges.top + lines as f64 * height,
+    };
+    (0..count)
+        .map(|i| {
+            let x = last.left + (i % per) as f64 * cell;
+            let y = top - (i / per) as f64 * height;
+            [[x, y - height], [x + cell, y]]
+        })
+        .collect()
+}
+
+/// Where the cells of a table drawn at `place` at this scale lie on the
+/// sheet (mitcad#6963), each by its lower left and upper right corner: its
+/// body rows' in the order of its rows, by column, and its footer's.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TableCells {
+    pub rows: Vec<Vec<[P2; 2]>>,
+    pub footer: Vec<[P2; 2]>,
+}
+
+/// [`TableCells`] of a table.
+pub fn table_cells(data: &TableData, place: P2, scale: f64) -> TableCells {
+    let g = grid(data, scale);
+    let blocks = blocks(data, &g, place);
+    let titled = !data.title.trim().is_empty();
+    let mut rows = vec![Vec::new(); data.rows.len()];
+    for block in &blocks {
+        let heights = block.heights(&g);
+        let (tops, _, _) = row_tops(&heights, data.header_row, titled, place, scale);
+        for ((&r, height), top) in block.rows.iter().zip(&heights).zip(tops) {
+            // The header's row is 0.
+            let Some(cells) = r.checked_sub(1).and_then(|r| rows.get_mut(r)) else {
+                continue;
+            };
+            let mut x = block.left;
+            for w in &g.columns {
+                cells.push([[x, top - height], [x + w, top]]);
+                x += w;
+            }
+        }
+    }
+    TableCells {
+        rows,
+        footer: footer_of(data, &g, &blocks, place, scale),
+    }
+}
+
+/// How far under the top of a footer's cell the room to write in starts,
+/// mm at this scale: under its label.
+pub fn footer_label_room(scale: f64) -> f64 {
+    (FOOTER_LABEL + 1.5) * scale
+}
+
 /// A block's edges (mitcad#5522): its columns' borders from its left side
 /// and its rows from the table's place, every block hanging from the same
 /// top (header row on top) or standing on the same bottom (at the bottom).
@@ -527,7 +613,13 @@ pub fn lay_out_table(
     // blocks; the title over the first.
     let laid_grid = grid(data, scale);
     let blocks = blocks(data, &laid_grid, place);
-    let top = block_edges(&laid_grid, &blocks[0], data, place, scale).top;
+    let mut top = block_edges(&laid_grid, &blocks[0], data, place, scale).top;
+    // Its footer (mitcad#6963): over the rows with the header row at the
+    // bottom, the title then over it where it stands on the first block.
+    let footer = footer_of(data, &laid_grid, &blocks, place, scale);
+    if data.header_row == HeaderRow::Bottom && blocks.len() == 1 {
+        top = footer.iter().map(|cell| cell[1][1]).fold(top, f64::max);
+    }
     let Grid {
         columns,
         rows,
@@ -613,6 +705,17 @@ pub fn lay_out_table(
             }
         }
     }
+    for (label, [min, max]) in data.footer.iter().zip(footer) {
+        g.rect(Pen::Thin, min, max);
+        let small = FOOTER_LABEL * scale;
+        g.text(
+            [min[0] + 1.5 * scale, max[1] - scale - small],
+            small,
+            0.0,
+            Anchor::Start,
+            label.clone(),
+        );
+    }
     for (at, tag) in &data.tags {
         g.text(*at, text, 0.0, Anchor::Start, tag.clone());
     }
@@ -680,10 +783,54 @@ mod tests {
                 "A1"
             ]
         );
-        // Three rows of 5 mm under the title, its upper left corner where
-        // it was put.
-        assert!((laid.bounds.min[0] - 10.0 + 2.0).abs() < 1e-9);
-        assert!(laid.bounds.max[1] <= 150.0 + 1e-9);
+        // Its upper left corner where it was put.
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        assert!(near(laid.bounds.min[0], 10.0 - 2.0));
+        assert!(laid.bounds.max[1] <= 150.0 + 1e-6);
+        // Three rows of 5 mm in one frame, 5.5 mm under the place for the
+        // title.
+        let items = &laid.group.items;
+        let frames: Vec<&Vec<P2>> = items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Polyline {
+                    points,
+                    closed: true,
+                    ..
+                } => Some(points),
+                _ => None,
+            })
+            .collect();
+        let [frame] = frames[..] else {
+            panic!("one frame: {items:?}")
+        };
+        let ([left, bottom], [right, top]) = (frame[0], frame[2]);
+        assert!(near(left, 100.0) && near(bottom, 129.5), "{frame:?}");
+        assert!(right > left && near(top, 144.5), "{frame:?}");
+        // The lines between its cells: one between the columns, from the
+        // frame's bottom to its top, two between the rows, from side to
+        // side (the origin's cross lies left of the frame).
+        let within: Vec<(P2, P2)> = items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Line { a, b, .. } if a[0] > left - 1e-6 => Some((*a, *b)),
+                _ => None,
+            })
+            .collect();
+        let (upright, level): (Vec<_>, Vec<_>) = within.iter().partition(|(a, b)| near(a[0], b[0]));
+        let [(a, b)] = upright[..] else {
+            panic!("one line between the columns: {within:?}")
+        };
+        assert!(a[0] > left + 1.0 && a[0] < right - 1.0, "{a:?}");
+        assert!(near(a[1].min(b[1]), bottom) && near(a[1].max(b[1]), top));
+        let mut heights: Vec<f64> = level.iter().map(|(a, _)| a[1]).collect();
+        heights.sort_by(f64::total_cmp);
+        assert_eq!(heights.len(), 2, "{within:?}");
+        assert!(near(heights[0], 134.5) && near(heights[1], 139.5));
+        for (a, b) in level {
+            assert!(near(a[1], b[1]), "{a:?} {b:?}");
+            assert!(near(a[0].min(b[0]), left) && near(a[0].max(b[0]), right));
+        }
     }
 
     #[test]

@@ -674,6 +674,7 @@ fn a_flexible_host_ancestor_keeps_its_values_for_the_retained_flexible_definitio
         }),
     );
     assert_eq!(own_tx(&doc, ancestor, old), Some(20.0));
+    doc.rename_feature(old, "Slide of mine").unwrap();
 
     run(
         &mut doc,
@@ -691,6 +692,8 @@ fn a_flexible_host_ancestor_keeps_its_values_for_the_retained_flexible_definitio
     assert_ne!(new, old);
     assert_eq!(own_tx(&doc, ancestor, old), None);
     assert_eq!(own_tx(&doc, ancestor, new), Some(20.0));
+    // With the name given here (mitcad#7367).
+    assert_eq!(doc.feature(new).unwrap().name, "Slide of mine");
     assert!(
         doc.instances()
             .iter()

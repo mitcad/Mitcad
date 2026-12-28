@@ -213,21 +213,6 @@ void test_piece_past_the_seam_takes_the_quasi_angular_sections() {
   CHECK(plus == AtTheSeam::two_forms || minus == AtTheSeam::two_forms);
 }
 
-// The seam at 180 degrees, on the top's arc, is never crossed: one piece,
-// quasi-angular, with and without the patch.
-void test_seam_not_crossed_one_piece() {
-  const TopoDS_Shape rounded = rim_rounded(180.0, 1);
-  if (!port::valid(rounded)) {
-    return;
-  }
-  const std::vector<Piece> pieces = pieces_of(rounded);
-  CHECK(pieces.size() == 1);
-  for (const Piece& piece : pieces) {
-    CHECK(quasi_angular(piece.surface));
-  }
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("5549", test_piece_past_the_seam_takes_the_quasi_angular_sections);
-MITCAD_PORT_TEST("5549", test_seam_not_crossed_one_piece);

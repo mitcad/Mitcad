@@ -30,7 +30,6 @@ foreach ($chrome in @('floating', 'docked')) {
   } finally {
     Pop-Location
   }
-  $env:MITCAD_TEST_WORK = $work
   $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/assembly-projections.mitcad-ui'
   $env:MITCAD_TEST_STEP_MS = '100'
   Ui-StartApp "assembly-projections-$chrome" @('--ui=qt', '--no-mcp', '--no-recovery', "--chrome=$chrome",

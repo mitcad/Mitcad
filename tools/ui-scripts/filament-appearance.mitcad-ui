@@ -5,7 +5,7 @@
 # tools/ui-macos-filament-appearance-test.sh. The design is
 # filament-appearance.json: two boxes of the default material and PLA
 # Basic, which offers Bright Green (its default), Plastic - Black and
-# Translucent Blue. Pictures go to ${MITCAD_TEST_WORK}.
+# Translucent Blue.
 #   1. Material ▸ PLA Basic ▸ Plastic - Black on Body1 and ▸ Translucent
 #      Blue on Body2 assign the material and the appearance, one undo step
 #      each; Body1's menu checks PLA Basic's submenu entry and Plastic -
@@ -91,7 +91,6 @@ expect-log '^Material .+ \(design\) name = Generic PLA @Printer A1 mini - high t
 expect-log '^Materials list: [0-9]+ names, none cut$'
 expect-undo-depth ${start} 5
 wait-idle
-screenshot-dialog '${MITCAD_TEST_WORK}/materials-list-${MITCAD_TEST_COLOR_SCHEME}.png'
 
 # The list of PLA Basic's appearances: each row its swatch and name, the
 # default marked in its row.
@@ -106,7 +105,6 @@ expect-log '^Materials class: FDM Plastic, fixed by its print settings$'
 expect-log '^Materials appearances: Bright Green \(default\) \| Plastic - Black \| Translucent Blue$'
 expect-log '^Materials appearance row Plastic - Black at '
 wait-idle
-screenshot-dialog '${MITCAD_TEST_WORK}/materials-appearances-${MITCAD_TEST_COLOR_SCHEME}.png'
 mark
 button '^Add$' materialAppearanceAdd
 expect-log '^Materials add appearance picker opened: [0-9]+ appearances$'
@@ -119,7 +117,6 @@ focus-widget appearancePickerSearch
 # Plastic - Orange, not Filament - Orange, which comes first.
 type 'Plastic - Orange'
 expect-log '^Materials add appearance picker search: Plastic - Orange, 1 shown$'
-screenshot-dialog '${MITCAD_TEST_WORK}/appearance-picker-${MITCAD_TEST_COLOR_SCHEME}.png'
 key Return
 expect-log '^Materials add appearance picker chosen: Plastic - Orange \(plastic_orange\)$'
 expect-log '^Material PLA Basic \(design\) appearances = bright_green, plastic_black, translucent_blue, plastic_orange$'
@@ -156,7 +153,6 @@ expect-log '^Material PLA Basic \(design\) appearance = bright_green$'
 expect-log '^Materials appearances: Bright Green \(default\) \| Plastic - Black \| Translucent Blue$'
 expect-undo-depth ${start} 9
 wait-idle
-screenshot-dialog '${MITCAD_TEST_WORK}/materials-appearances-after-${MITCAD_TEST_COLOR_SCHEME}.png'
 button '^Close$'
 focus-main
 
@@ -173,7 +169,6 @@ expect-log '^Appearances group FDM Plastic: filament_white, filament_black, fila
 expect-log '^Appearances group design at '
 expect-log '^Appearances group metal at '
 wait-idle
-screenshot-dialog '${MITCAD_TEST_WORK}/appearances-groups-${MITCAD_TEST_COLOR_SCHEME}.png'
 # The search narrows the groups: only FDM Plastic has a match.
 mark
 focus-widget appearanceSearch
@@ -181,7 +176,6 @@ type 'filament'
 expect-log '^Appearances filtered "filament" \(All Categories\): 15 shown$'
 expect-log '^Appearances groups shown: FDM Plastic 15$'
 wait-idle
-screenshot-dialog '${MITCAD_TEST_WORK}/appearances-search-${MITCAD_TEST_COLOR_SCHEME}.png'
 # Cleared, every group again; Metal's heading collapses its group, which
 # is remembered, and expands it again.
 mark
@@ -218,7 +212,6 @@ expect-log '^Appearance picker sections: FDM Plastic 16 \| General Plastic 6 \| 
 expect-log '^Appearance picker opened: '
 focus-dialog '^Appearance Picker$'
 wait-idle
-screenshot-dialog '${MITCAD_TEST_WORK}/appearance-tool-picker-${MITCAD_TEST_COLOR_SCHEME}.png'
 key Escape
 focus-main
 key Escape

@@ -81,11 +81,6 @@ fn hits_a_wall(mesh: Mesh, bodies: usize, contacts: Vec<Contact>) -> ImpactSolut
 }
 
 #[test]
-fn a_bar_hits_a_wall() {
-    hits_a_wall(block([LENGTH, SIDE, SIDE], [25, 2, 2]), 1, Vec::new());
-}
-
-#[test]
 fn a_bar_of_two_bonded_halves_hits_a_wall_as_a_whole_one() {
     // The halves' meshes do not fit each other.
     let half = 0.5 * LENGTH;

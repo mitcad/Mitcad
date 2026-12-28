@@ -183,7 +183,16 @@ fn polygon_previews_its_radius() {
     let mut b = Bench::new();
     b.typed_all(&["polygon", "6", "0,0", "i"]);
     match added_one(&b.preview([10.0, 0.0])) {
-        EntityKind::Polyline(pl) => assert_eq!(pl.vertices.len(), 6),
+        EntityKind::Polyline(pl) => {
+            assert_eq!(pl.vertices.len(), 6);
+            // Inscribed: every corner as far from the center as the pointer.
+            assert!(
+                pl.vertices
+                    .iter()
+                    .all(|v| near(v.at[0].hypot(v.at[1]), 10.0)),
+                "{pl:?}"
+            );
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -206,7 +215,9 @@ fn multiline_text_previews_its_box() {
     let mut b = Bench::new();
     b.typed_all(&["mtext", "0,20"]);
     match added_one(&b.preview([30.0, 0.0])) {
-        EntityKind::MText(_) => {}
+        EntityKind::MText(t) => {
+            assert!(near_p(t.at, [0.0, 20.0]) && near(t.width, 30.0), "{t:?}")
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -232,7 +243,9 @@ fn a_multileader_previews_at_its_landing() {
     let mut b = Bench::new();
     b.typed_all(&["mleader", "0,0"]);
     match added_one(&b.preview([10.0, 5.0])) {
-        EntityKind::MLeader(_) => {}
+        EntityKind::MLeader(l) => {
+            assert!(near_p(l.leaders[0].landing, [10.0, 5.0]), "{l:?}")
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -242,7 +255,7 @@ fn a_table_previews_at_its_corner() {
     let mut b = Bench::new();
     b.typed("table");
     match added_one(&b.preview([0.0, 50.0])) {
-        EntityKind::Table(_) => {}
+        EntityKind::Table(t) => assert!(near_p(t.at, [0.0, 50.0]), "{:?}", t.at),
         other => panic!("{other:?}"),
     }
 }
@@ -421,6 +434,8 @@ fn a_linear_dimension_previews_at_its_line_location() {
     let kind = added_one(&p);
     let d = crate::dimension::style::dimension_of(&kind).expect("a dimension");
     assert_eq!(d.measurement, Some(10.0));
+    // Its line runs through the pointer.
+    assert!(near(d.definition[1], 8.0), "{:?}", d.definition);
 }
 
 #[test]

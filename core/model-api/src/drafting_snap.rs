@@ -15,6 +15,13 @@
 //! step that takes an object too (mitcad#5562: a dimension's first
 //! extension line origin) the answer names the `object` a click takes
 //! where no object snap point holds near the pointer.
+//!
+//! On a sheet with `sheet_snaps` (mitcad#7453: a command's point clicked in
+//! the application) the point also snaps to what the views show of the
+//! model, as the sheet's Line does (an edge's end, a straight edge's
+//! middle, a circle's centre and quadrants), and lands on the drawing's
+//! grid while its Snap to Grid is on and no object snap holds; `free`
+//! (Shift or Alt held) leaves it where the pointer is.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
@@ -25,12 +32,16 @@ use serde_json::{Value, json};
 use super::ApiError;
 use super::dispatch::named_enum;
 use super::drafting_line;
+use super::drawing_annotations::{DrawingAnnotationsOps, PickQuery};
 use mitcad_model::Document;
 use mitcad_model::drafting::command::{SnapOverride, pick};
-use mitcad_model::drafting::snap::{self, Acquired, SnapAsk, SnapKind, Snapped, Tracker};
-use mitcad_model::drafting::{DrawingUnits, Entity, Store};
+use mitcad_model::drafting::snap::{
+    self, Acquired, Guide, GuideLine, SnapAsk, SnapKind, Snapped, Tracker,
+};
+use mitcad_model::drafting::{DrawingUnits, Entity, Handle, Store};
 use mitcad_model::kernel::Kernel;
-use mitcad_model_drawing::def::DrawingUid;
+use mitcad_model_drawing::def::{Drawing, DrawingUid};
+use mitcad_model_drawing::grid;
 
 named_enum! {
     #[derive(Debug, Deserialize)]
@@ -92,6 +103,17 @@ pub(crate) struct DraftingSnapQuery {
     /// Temporary tracking points besides those typed at the command line.
     #[serde(default)]
     tracking: Vec<[f64; 2]>,
+    /// On a sheet also the points of its views and the drawing's Snap to
+    /// Grid (mitcad#7453).
+    #[serde(default)]
+    sheet_snaps: bool,
+    /// Placed freely (Shift or Alt held, mitcad#7453): no running snap, no
+    /// tracking and no grid; ortho and a typed override hold.
+    #[serde(default)]
+    free: bool,
+    /// Entities not snapped to (mitcad#7453): those a drag moves.
+    #[serde(default)]
+    except: Vec<Handle>,
 }
 
 /// The acquired points of each space's pointer (a drawing and a sheet,
@@ -201,11 +223,17 @@ pub(crate) fn snap_query<K: Kernel>(
     let drawing = doc.find_drawing(&query.drawing)?;
     drawing.space_id(query.sheet).map_err(ApiError)?;
     let uid = drawing.uid;
-    let settings = drawing
+    let mut settings = drawing
         .drafting
         .get()
         .map(|d| d.header.snaps.clone())
         .unwrap_or_default();
+    if query.free {
+        settings.object_snaps = false;
+        settings.tracking = false;
+        settings.polar = false;
+        settings.grid_snap = false;
+    }
     // A sheet's paper space is in millimetres.
     let units = match query.sheet {
         None => drawing.drafting.units(),
@@ -245,8 +273,24 @@ pub(crate) fn snap_query<K: Kernel>(
     };
     // Into block references too, through their blocks (mitcad#4747).
     let snapped = match drawing.drafting.get() {
-        Some(d) => snap::snap_in(&d.tables, store, &ask),
+        Some(d) => snap::snap_in_except(&d.tables, &query.except, store, &ask),
         None => snap::snap(store, &ask),
+    };
+    // On a sheet the views' points too (mitcad#7453).
+    let on_view = match query.sheet {
+        Some(si) if query.sheet_snaps && !query.free => {
+            view_point(doc, drawing, si, query, only, settings.object_snaps)
+                .filter(|(_, found)| goes_first(&snapped, found.point, query.at))
+        }
+        _ => None,
+    };
+    let view = on_view.as_ref().map(|(view, _)| *view);
+    let snapped = match on_view {
+        Some((_, found)) => Snapped {
+            looked_at: snapped.looked_at,
+            ..found
+        },
+        None => snapped,
     };
     if let Some(time) = query.time {
         acquiring.tracker.rest(&snapped, time);
@@ -255,7 +299,8 @@ pub(crate) fn snap_query<K: Kernel>(
     // its types under the pointer, away from an object snap point, is what
     // a click takes, at the pointer itself.
     let types: Vec<&str> = line.types.iter().map(String::as_str).collect();
-    let object = drawing.drafting.get().and_then(|d| {
+    let drafted = drawing.drafting.get().filter(|_| !query.free);
+    let object = drafted.and_then(|d| {
         let space = drawing.space_id(query.sheet).ok()?;
         pick::object_at(
             d,
@@ -273,7 +318,12 @@ pub(crate) fn snap_query<K: Kernel>(
             ..Snapped::free(query.at)
         }
     } else {
-        snapped
+        // The sheet's grid, where nothing else holds it (mitcad#7453).
+        let on_sheet = query.sheet.is_some() && query.sheet_snaps && !query.free;
+        match drawing.defaults.snapping_grid().filter(|_| on_sheet) {
+            Some(step) => on_sheet_grid(snapped, query.at, step),
+            None => snapped,
+        }
     };
     let shown: Vec<&Acquired> = acquiring
         .tracker
@@ -289,5 +339,167 @@ pub(crate) fn snap_query<K: Kernel>(
     if let Some(object) = object {
         out["object"] = json!(object);
     }
+    if let Some(view) = view {
+        out["view"] = json!(view);
+    }
     Ok(out)
+}
+
+/// The point of a view of the sheet near the pointer that the sheet's Line
+/// snaps to (`drawing_pick` with `"want": "snap"` and `"quadrants": true`;
+/// mitcad#7453), within the aperture, and its view: an edge's end, a
+/// straight edge's middle, the centre or a quadrant of a circle or an arc.
+/// With an override typed the nearest point of that kind, whatever else is
+/// nearer, else the nearest one while the running snaps are on.
+fn view_point<K: Kernel>(
+    doc: &Document<K>,
+    drawing: &Drawing,
+    sheet: usize,
+    query: &DraftingSnapQuery,
+    only: Option<SnapOverride>,
+    running: bool,
+) -> Option<(u64, Snapped)> {
+    let wanted = match only {
+        None | Some(SnapOverride::Tracking) if running => None,
+        None | Some(SnapOverride::Tracking) => return None,
+        Some(o) => Some(SnapKind::of_override(o)?),
+    };
+    if drawing.sheets.get(sheet)?.views.iter().all(|v| v.hidden) {
+        return None;
+    }
+    // No pick is no snap, for whatever reason.
+    let ask = |mut asked: Value| -> Option<Value> {
+        asked["drawing"] = json!(query.drawing);
+        asked["sheet"] = json!(sheet);
+        let asked: PickQuery = super::parse(asked, "query").ok()?;
+        doc.drawing_pick_json(&asked).ok()
+    };
+    let found = ask(json!({"at": query.at, "want": "snap", "quadrants": true,
+                           "choices": wanted.is_some()}))?;
+    let view = found["view"].as_u64()?;
+    // A pick's distance from the pointer and its point, when it is one.
+    let point_of = |answer: &Value| -> Option<(f64, Snapped)> {
+        // The foot on a centre line is no point of the model.
+        if answer["center_line"] == true {
+            return None;
+        }
+        let at = [answer["at"][0].as_f64()?, answer["at"][1].as_f64()?];
+        let away = distance(at, query.at);
+        if away > query.aperture {
+            return None;
+        }
+        let kind = point_kind(&ask, view, answer, at)?;
+        if wanted.is_some_and(|w| w != kind) {
+            return None;
+        }
+        let point = Snapped {
+            snap: Some(kind),
+            ..Snapped::free(at)
+        };
+        Some((away, point))
+    };
+    let (_, point) = match wanted {
+        None => point_of(&found)?,
+        Some(_) => found["choices"]
+            .as_array()?
+            .iter()
+            .filter_map(point_of)
+            .min_by(|a, b| a.0.total_cmp(&b.0))?,
+    };
+    Some((view, point))
+}
+
+/// The object snap a view's point `at` is, of `drawing_pick`'s answer for
+/// it; `ask` asks `drawing_pick` more of the same sheet.
+fn point_kind(
+    ask: &dyn Fn(Value) -> Option<Value>,
+    view: u64,
+    answer: &Value,
+    at: [f64; 2],
+) -> Option<SnapKind> {
+    let mut pick = answer["pick"].as_object()?.clone();
+    // A circle's or an arc's point farthest along the view's axes.
+    if pick.contains_key("extreme") {
+        return Some(SnapKind::Quadrant);
+    }
+    // One word for a circle's centre and a straight edge's middle: the edge
+    // whole says which.
+    if pick.get("point").is_some_and(|p| p == "center") {
+        pick.remove("point");
+        let whole = ask(json!({"view": view, "pick": pick}));
+        let straight = whole.is_some_and(|whole| whole["seen"] == "line");
+        return Some(if straight {
+            SnapKind::Midpoint
+        } else {
+            SnapKind::Center
+        });
+    }
+    // A round face's seam ends on its rim, and there its end stands for the
+    // rim's quadrant.
+    if answer["seam"] == true
+        && let Some(round) = ask(json!({"view": view, "at": at, "want": "circle"}))
+        && on_quadrant(&round["items"][0]["circle"], at)
+    {
+        return Some(SnapKind::Quadrant);
+    }
+    Some(SnapKind::Endpoint)
+}
+
+/// Whether `at` is a quadrant of a circle a view shows (`center` and
+/// `radius` on the sheet).
+fn on_quadrant(circle: &Value, at: [f64; 2]) -> bool {
+    const SAME: f64 = 1e-6;
+    let (Some(x), Some(y), Some(radius)) = (
+        circle["center"][0].as_f64(),
+        circle["center"][1].as_f64(),
+        circle["radius"].as_f64(),
+    ) else {
+        return false;
+    };
+    let (dx, dy) = ((at[0] - x).abs(), (at[1] - y).abs());
+    (dx <= SAME && (dy - radius).abs() <= SAME) || (dy <= SAME && (dx - radius).abs() <= SAME)
+}
+
+fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+/// Whether a view's point goes before what the drafting snapped to: before
+/// no object snap and before one that is on a curve wherever the pointer is
+/// (an extension, the nearest point, a parallel path), else when it is the
+/// nearer to the pointer.
+fn goes_first(drafted: &Snapped, point: [f64; 2], cursor: [f64; 2]) -> bool {
+    match drafted.snap {
+        None | Some(SnapKind::Extension | SnapKind::Nearest | SnapKind::Parallel) => true,
+        Some(_) => distance(point, cursor) < distance(drafted.point, cursor) - 1e-9,
+    }
+}
+
+/// A point of a sheet on the sheet's grid of `step` (mitcad#7453: the
+/// drawing's Snap to Grid, as its `drawing_snap` puts a point), unless an
+/// object snap or the drafting's own grid holds it. Ortho keeps its axis:
+/// the point slides along it onto the grid. Polar tracking and tracking
+/// give way.
+fn on_sheet_grid(snapped: Snapped, cursor: [f64; 2], step: f64) -> Snapped {
+    const ORIGIN: [f64; 2] = [0.0, 0.0];
+    if snapped.snap.is_some() || snapped.guide == Some(Guide::Grid) {
+        return snapped;
+    }
+    if snapped.guide == Some(Guide::Ortho)
+        && let Some(from) = snapped.lines.first().map(|line| line.from)
+    {
+        let along = [snapped.point[0] - from[0], snapped.point[1] - from[1]];
+        let to = grid::slide(snapped.point, along, ORIGIN, step);
+        return Snapped {
+            point: to,
+            lines: vec![GuideLine { from, to }],
+            distance: Some(distance(from, to)),
+            ..snapped
+        };
+    }
+    Snapped {
+        guide: Some(Guide::Grid),
+        looked_at: snapped.looked_at,
+        ..Snapped::free(grid::on_grid(cursor, ORIGIN, step))
+    }
 }

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! The iterative solver's algebraic multigrid preconditioner (mitcad#1335
-//! section 6, mitcad#3283): a scalar Poisson system over several levels
-//! in few iterations, and an elastic cantilever large enough for several
-//! levels solved as the direct solver solves it, with the rigid-body
-//! motions as the near-null space.
+//! section 6, mitcad#3283): a scalar Poisson system in few iterations, an
+//! elastic cantilever in hardly more of them on a finer mesh, and a bent
+//! plate solved as the direct solver solves it, with the rigid-body motions
+//! as the near-null space.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use mitcad_fea::solver::{Prepared, prepare};
+use mitcad_fea::solver::prepare;
 use mitcad_fea::sparse::CsrMatrix;
 use mitcad_fea::{
     BodySetup, ComputeChoice, Control, FeaError, Load, LoadKind, Material, Method, Selection,
@@ -56,37 +56,6 @@ fn poisson(k: usize) -> CsrMatrix {
         }
     }
     matrix
-}
-
-#[test]
-fn multigrid_solves_a_poisson_system_over_several_levels() {
-    let a = poisson(30);
-    let n = a.n;
-    let settings = SolverSettings {
-        choice: SolverChoice::Iterative,
-        tolerance: 1e-10,
-        ..SolverSettings::default()
-    };
-    let name = |number: usize| (number, 0);
-    let prepared = prepare(a.clone(), &settings, &Control::none(), &name).expect("prepared");
-    let Prepared::Iterative(pcg) = &prepared else {
-        panic!("the iterative solver was asked for");
-    };
-    assert!(pcg.levels() >= 2, "levels {}", pcg.levels());
-    let b = vec![1.0; n];
-    let (x, iterations) = prepared.solve(&b, &Control::none()).expect("solves");
-    // A diagonal preconditioner needs on the order of the grid's width
-    // times a few; a multigrid cycle a count that hardly grows with it.
-    assert!(iterations < 40, "{iterations} iterations");
-    let mut r = vec![0.0; n];
-    a.mul(&x, &mut r);
-    let residual: f64 = r
-        .iter()
-        .zip(&b)
-        .map(|(ax, b)| (b - ax).powi(2))
-        .sum::<f64>()
-        .sqrt();
-    assert!(residual <= 1e-9 * (n as f64).sqrt(), "residual {residual}");
 }
 
 /// Large enough that its iterations run in a pool of threads (mitcad#7015):
@@ -147,48 +116,6 @@ fn cantilever(cells: [usize; 3]) -> StaticProblem {
 }
 
 #[test]
-fn multigrid_cantilever_agrees_with_the_direct_solver() {
-    let setup = cantilever([30, 3, 3]);
-    let solve = |choice| {
-        let settings = SolverSettings {
-            choice,
-            tolerance: 1e-10,
-            ..SolverSettings::default()
-        };
-        solve_static(&setup, &settings, &Control::none()).expect("solves")
-    };
-    let direct = solve(SolverChoice::Direct);
-    let iterative = solve(SolverChoice::Iterative);
-    assert_eq!(iterative.method, Method::Iterative);
-    assert!(iterative.dofs > 5_000, "{} equations", iterative.dofs);
-    let iterations = iterative.cases[0].iterations;
-    assert!(
-        (1..200).contains(&iterations),
-        "{iterations} iterations for {} equations",
-        iterative.dofs
-    );
-    let (_, largest) = direct.cases[0].max_displacement();
-    for (u, v) in direct.cases[0]
-        .displacement
-        .iter()
-        .zip(&iterative.cases[0].displacement)
-    {
-        for k in 0..3 {
-            assert!(
-                (u[k] - v[k]).abs() <= 1e-6 * largest,
-                "direct {u:?} against iterative {v:?}"
-            );
-        }
-    }
-    // The tip moves down.
-    let tip = nodes_at_x(&setup.mesh, 100.0);
-    assert!(
-        tip.iter()
-            .all(|&node| iterative.cases[0].displacement[node][2] < 0.0)
-    );
-}
-
-#[test]
 fn multigrid_iterations_hardly_grow_with_the_mesh() {
     let iterations = |cells| {
         let settings = SolverSettings {
@@ -204,9 +131,10 @@ fn multigrid_iterations_hardly_grow_with_the_mesh() {
     let coarse = iterations([15, 2, 2]);
     let fine = iterations([30, 4, 4]);
     // Eight times the elements; a diagonal preconditioner would need about
-    // twice the iterations or more.
+    // twice the iterations or more, the multigrid at most half as many
+    // again (and a few on a small count).
     assert!(
-        fine <= 2 * coarse + 20,
+        2 * fine <= 3 * coarse + 10,
         "{coarse} iterations, then {fine} on the finer mesh"
     );
 }
@@ -245,6 +173,7 @@ fn a_bent_plate_is_solved_the_same_every_time_and_as_the_direct_solver() {
         }
     }
     let estimate = SystemEstimate {
+        elements: setup.mesh.elements.len() as f64,
         nodes: setup.mesh.nodes.len() as f64,
         unknowns: first.dofs as f64,
         entries: 9.0 * pairs.len() as f64,

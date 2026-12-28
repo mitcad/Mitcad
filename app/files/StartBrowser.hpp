@@ -170,6 +170,14 @@ QString designBaseName(const Card& card);
 // character).
 QString renamedDesignPath(const Card& card, const QString& typed);
 
+// A project design's card dropped on a folder (mitcad#7379): the design's new
+// path, its file name kept, in `folder` ("" the top) of the project at `root`.
+// Empty where nothing moves: a design that is not designEditable, another
+// project, the folder it is in, or a design or a folder that `projects` (as
+// read last) no longer lists.
+QString movedDesignPath(const Card& card, const QString& root, const QString& folder,
+                        const QVector<ProjectRow>& projects);
+
 // The project view's New Folder… (mitcad#5961): offered in the project at
 // `root` among `projects` when it is a Local or git project (where the
 // Projects panel offers New Folder); not in a MitCad Cloud working copy, a

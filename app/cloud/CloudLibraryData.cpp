@@ -55,6 +55,12 @@ QString accessOf(const QJsonObject& object) {
   return access.isEmpty() ? QStringLiteral("everyone") : access;
 }
 
+// The MitCad that a version needs and this one is not (its `needs_mitcad`,
+// mitcad#7272); "" for one that works here.
+QString mitcadNeeded(const QJsonObject& version) {
+  return str(version.value(QStringLiteral("needs_mitcad")).toObject(), "mitcad");
+}
+
 } // namespace
 
 QJsonObject groupsCommand(const QString& service, const QString& q) {
@@ -100,9 +106,12 @@ QJsonObject libraryComponentsCommand(const QString& service, const QString& libr
   return command;
 }
 
-QJsonObject infoCommand(const QString& service, const QString& library) {
+QJsonObject infoCommand(const QString& service, const QString& library, const QString& cache) {
   QJsonObject command = withService("library_info", service);
   command.insert(QStringLiteral("library"), library);
+  if (!cache.isEmpty()) {
+    command.insert(QStringLiteral("cache"), cache);
+  }
   return command;
 }
 
@@ -244,6 +253,7 @@ QList<LibraryVersion> readVersions(const QJsonObject& answer) {
     version.access = accessOf(item);
     // Null when the core does not know: the download then says.
     version.fetchable = item.value(QStringLiteral("can_fetch")).toBool(true);
+    version.needsMitcad = mitcadNeeded(item);
     const bool approved = version.state.isEmpty() || version.state == QLatin1String("approved");
     if (!version.version.isEmpty() && approved && !item.value(QStringLiteral("hidden")).toBool()) {
       versions << version;
@@ -414,6 +424,10 @@ QString errorText(const QJsonObject& answer) {
                                 .toObject()
                                 .value(QStringLiteral("level"))
                                 .toString());
+  }
+  if (cls == QLatin1String("needs_mitcad")) {
+    const QJsonObject detail = error.value(QStringLiteral("detail")).toObject();
+    return needsMitcadText(str(detail, "library"), str(detail, "mitcad"));
   }
   if (cls == QLatin1String("forbidden")) {
     return tr("You do not have the right for this.");
@@ -651,7 +665,8 @@ QList<OfferedVersion> offeredVersions(const QJsonArray& kept, const QList<Librar
       continue;
     }
     version.version = versionOfLabel(str(item, "label"));
-    version.text = str(item, "text").isEmpty() ? version.rev.left(7) : str(item, "text");
+    version.text = keptVersionText(item);
+    version.needsMitcad = mitcadNeeded(item);
     out << version;
   }
   for (const LibraryVersion& known : cloud) {
@@ -669,9 +684,11 @@ QList<OfferedVersion> offeredVersions(const QJsonArray& kept, const QList<Librar
     if (!have) {
       OfferedVersion version;
       version.version = known.version;
-      version.text = known.fetchable ? tr("%1 (not downloaded)").arg(known.version) : versionLabel(known);
+      version.text = known.fetchable && known.needsMitcad.isEmpty() ? tr("%1 (not downloaded)").arg(known.version)
+                                                                    : versionLabel(known);
       version.sizeBytes = known.sizeBytes;
       version.fetchable = known.fetchable;
+      version.needsMitcad = known.needsMitcad;
       out << version;
     }
   }
@@ -684,17 +701,29 @@ QList<OfferedVersion> offeredVersions(const QJsonArray& kept, const QList<Librar
   return out;
 }
 
-QString newerVersion(const QJsonArray& kept, const QList<LibraryVersion>& cloud) {
-  QString newestKept;
+namespace {
+
+// The newest kept version that works here; "" for none.
+QString newestKeptVersion(const QJsonArray& kept) {
+  QString newest;
   for (const QJsonValue& value : kept) {
     const QString version = versionOfLabel(str(value.toObject(), "label"));
-    if (!version.isEmpty() && (newestKept.isEmpty() || compareVersions(version, newestKept) > 0)) {
-      newestKept = version;
+    if (!version.isEmpty() && mitcadNeeded(value.toObject()).isEmpty() &&
+        (newest.isEmpty() || compareVersions(version, newest) > 0)) {
+      newest = version;
     }
   }
+  return newest;
+}
+
+} // namespace
+
+QString newerVersion(const QJsonArray& kept, const QList<LibraryVersion>& cloud) {
+  const QString newestKept = newestKeptVersion(kept);
   QString newer;
   for (const LibraryVersion& known : cloud) {
-    if (known.version.isEmpty() || (!newestKept.isEmpty() && compareVersions(known.version, newestKept) <= 0)) {
+    if (known.version.isEmpty() || !known.needsMitcad.isEmpty() ||
+        (!newestKept.isEmpty() && compareVersions(known.version, newestKept) <= 0)) {
       continue;
     }
     if (newer.isEmpty() || compareVersions(known.version, newer) > 0) {
@@ -891,6 +920,9 @@ LibraryVersion versionNamed(const QList<LibraryVersion>& versions, const QString
 }
 
 QString versionLabel(const LibraryVersion& version) {
+  if (!version.needsMitcad.isEmpty()) {
+    return tr("%1 (needs MitCad %2)").arg(version.version, version.needsMitcad);
+  }
   if (version.fetchable) {
     return version.version;
   }
@@ -902,7 +934,7 @@ QString versionLabel(const LibraryVersion& version) {
 
 int preferredVersion(const QList<OfferedVersion>& versions) {
   for (qsizetype i = 0; i < versions.size(); ++i) {
-    if (versions[i].downloaded() || versions[i].fetchable) {
+    if (versions[i].needsMitcad.isEmpty() && (versions[i].downloaded() || versions[i].fetchable)) {
       return static_cast<int>(i);
     }
   }
@@ -918,7 +950,7 @@ QString versionToGet(const QList<OfferedVersion>& versions, const QString& linke
     }
   }
   const int at = preferredVersion(versions);
-  if (at < 0 || versions[at].downloaded() || !versions[at].fetchable) {
+  if (at < 0 || versions[at].downloaded() || !versions[at].fetchable || !versions[at].needsMitcad.isEmpty()) {
     return {};
   }
   return versions[at].version;
@@ -956,6 +988,7 @@ NewerVersions newerVersions(const QJsonArray& kept, const QList<LibraryVersion>&
   if (newest != newer.get) {
     newer.closed = versionNamed(cloud, newest);
   }
+  newer.waiting = waitingVersion(cloud, newestKeptVersion(kept));
   return newer;
 }
 
@@ -993,6 +1026,9 @@ QString updateReportText(const UpdateReport& report) {
       parts << tr("Not downloaded:\n%1").arg(names);
     }
   }
+  if (!report.waiting.isEmpty()) {
+    parts << report.waiting.join(QLatin1Char('\n'));
+  }
   if (parts.isEmpty()) {
     return tr("The libraries on this computer have no newer versions.");
   }
@@ -1000,6 +1036,103 @@ QString updateReportText(const UpdateReport& report) {
     parts << tr("Components already in a design keep their versions.");
   }
   return parts.join(QStringLiteral("\n\n"));
+}
+
+// --- Whose library a component is of (mitcad#7305)
+
+QJsonObject componentItem(const Component& component) {
+  return QJsonObject{{QStringLiteral("item"), QStringLiteral("cloudcomponent")},
+                     {QStringLiteral("library"), component.library},
+                     {QStringLiteral("library_name"), component.libraryName},
+                     {QStringLiteral("version"), component.version},
+                     {QStringLiteral("id"), component.key},
+                     {QStringLiteral("name"), component.name},
+                     {QStringLiteral("standard"), component.standard},
+                     {QStringLiteral("group"), component.groupPath.isEmpty() ? component.category : component.groupPath},
+                     {QStringLiteral("other_groups"), QJsonArray::fromStringList(component.otherGroupPaths)},
+                     {QStringLiteral("license"), component.licence},
+                     {QStringLiteral("tags"), QJsonArray::fromStringList(component.tags)},
+                     {QStringLiteral("verified"), component.verified},
+                     {QStringLiteral("official"), component.official},
+                     {QStringLiteral("preview_url"), component.previewUrl},
+                     {QStringLiteral("access"), component.access},
+                     {QStringLiteral("rows"), component.rows}};
+}
+
+QString badgesText(const QJsonObject& item) {
+  // MitCad is a name, the same in every language. The other words have the
+  // window's context, whose Source filter says Community too.
+  QStringList badges{item.value(QStringLiteral("official")).toBool()
+                         ? QStringLiteral("MitCad")
+                         : QCoreApplication::translate("mitcad::LibraryBrowser", "Community")};
+  if (item.value(QStringLiteral("verified")).toBool()) {
+    badges << QCoreApplication::translate("mitcad::LibraryBrowser", "Verified");
+  }
+  return badges.join(QStringLiteral(" · "));
+}
+
+bool readOfficial(const QJsonObject& answer) {
+  return answer.value(QStringLiteral("library")).toObject().value(QStringLiteral("official")).toBool();
+}
+
+// --- Libraries for a newer MitCad (mitcad#7272)
+
+QString needsMitcadText(const QString& library, const QString& mitcad) {
+  // The tutorials' message (MainWindow::tutorialRunsHere), in its context.
+  return QCoreApplication::translate("mitcad::MainWindow", "%1 needs MitCad %2 or newer.").arg(library, mitcad);
+}
+
+QString newerNeedsMitcadText(const QString& library, const QString& mitcad) {
+  return tr("A newer version of %1 needs MitCad %2 or newer.").arg(library, mitcad);
+}
+
+QString needsMitcadOf(const QJsonObject& answer) {
+  const QJsonObject needs = answer.value(QStringLiteral("needs_mitcad")).toObject();
+  return needs.isEmpty() ? QString() : needsMitcadText(str(needs, "library"), str(needs, "mitcad"));
+}
+
+QString newerNeedsMitcadOf(const QJsonObject& answer) {
+  const QJsonObject needs = answer.value(QStringLiteral("newer_needs_mitcad")).toObject();
+  return needs.isEmpty() ? QString() : newerNeedsMitcadText(str(needs, "library"), str(needs, "mitcad"));
+}
+
+QString keptVersionText(const QJsonObject& version) {
+  const QString text = str(version, "text").isEmpty() ? str(version, "rev").left(7) : str(version, "text");
+  const QString needed = mitcadNeeded(version);
+  if (needed.isEmpty()) {
+    return text;
+  }
+  LibraryVersion named;
+  named.version = str(version, "label").isEmpty() ? text : str(version, "label");
+  named.needsMitcad = needed;
+  return versionLabel(named);
+}
+
+QString versionShown(const QList<LibraryVersion>& versions, const QString& current) {
+  if (versionNamed(versions, current).needsMitcad.isEmpty()) {
+    return current;
+  }
+  QString shown;
+  for (const LibraryVersion& known : versions) {
+    if (known.needsMitcad.isEmpty() && known.fetchable &&
+        (shown.isEmpty() || compareVersions(known.version, shown) > 0)) {
+      shown = known.version;
+    }
+  }
+  return shown.isEmpty() ? current : shown;
+}
+
+LibraryVersion waitingVersion(const QList<LibraryVersion>& versions, const QString& version) {
+  LibraryVersion waiting;
+  for (const LibraryVersion& known : versions) {
+    if (known.needsMitcad.isEmpty() || (!version.isEmpty() && compareVersions(known.version, version) <= 0)) {
+      continue;
+    }
+    if (waiting.version.isEmpty() || compareVersions(known.version, waiting.version) > 0) {
+      waiting = known;
+    }
+  }
+  return waiting;
 }
 
 } // namespace mitcad::cloudlibrary

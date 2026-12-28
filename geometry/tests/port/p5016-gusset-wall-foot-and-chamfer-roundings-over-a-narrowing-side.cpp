@@ -27,13 +27,14 @@
 // - The concave one on that result: valid, its ball rolling on from the
 //   side onto the convex rounding's blend where the side runs out.
 //
-// (mitcad#5058) The same gussets mirrored in y (test_mirrored_gussets): the
-// convex rounding's spine then runs from the top down. Its analytic piece
-// started where the side's contact reaches the wall's edge, the stretch up
-// to the top left to a walk, which failed where the side is narrower than
-// the contact strip; the piece now starts with the chamfer's contact at the
+// (mitcad#5058) The same gussets mirrored in y
+// (geometry.fillet_gusset_narrowing_side): the convex rounding's spine then
+// runs from the top down. Its analytic piece started where the side's contact
+// reaches the wall's edge, the stretch up to the top left to a walk, which
+// failed where the side is narrower than the contact strip; the piece now
+// starts with the chamfer's contact at the
 // top, as with the sides the other way round, and the end is cut by the wall
-// and the top as above. The values are the plain gussets'.
+// and the top as above.
 
 #include <cmath>
 #include <cstdio>
@@ -152,127 +153,6 @@ void test_wall_foot_and_chamfer_roundings_over_a_narrowing_side() {
   CHECK(added > -3.39 && added < -3.35);
 }
 
-// (mitcad#5058) The gusset mirrored: its side y = -4 (the block from y = -4
-// to 0), chamfered by the plane a x + b y + c z = d (a point of it at
-// (d / a, 0, 0)), the floor and the wall from y = y0 to y0 + 15. The
-// convex rounding's spine runs from the gusset's top down, so its walk
-// started at the top, where the side is already narrower than the rounding's
-// contact strip on it, and failed: the convex rounding alone was not built
-// and the pair was not reported as overlapping.
-struct Mirrored {
-  const char* what;
-  double y0, a, b, c, d;
-  double convex_from, convex_to; // the convex rounding's volume change
-  bool concave;                  // whether the wall's rounding on it is checked
-  double all_from, all_to;       // the volume change of both, one after the other
-};
-
-TopoDS_Shape mirrored_body(const Mirrored& m) {
-  const TopoDS_Shape floor = BRepPrimAPI_MakeBox(gp_Pnt(-5, m.y0, -3), gp_Pnt(15, m.y0 + 15, 0)).Shape();
-  const TopoDS_Shape wall  = BRepPrimAPI_MakeBox(gp_Pnt(-5, m.y0, 0), gp_Pnt(0, m.y0 + 15, 40)).Shape();
-  const TopoDS_Shape block = BRepPrimAPI_MakeBox(gp_Pnt(0, -4, 0), gp_Pnt(6, 0, 30)).Shape();
-  const TopoDS_Face  plane =
-    BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(m.d / m.a, 0, 0), gp_Dir(m.a, m.b, m.c)), -200, 200, -200, 200).Face();
-  const TopoDS_Shape cut    = BRepPrimAPI_MakeHalfSpace(plane, gp_Pnt(20, -20, 20)).Solid();
-  const TopoDS_Shape gusset = BRepAlgoAPI_Cut(block, cut).Shape();
-  ShapeUpgrade_UnifySameDomain unify(BRepAlgoAPI_Fuse(BRepAlgoAPI_Fuse(floor, wall).Shape(), gusset).Shape());
-  unify.Build();
-  return unify.Shape();
-}
-
-void test_mirrored_gusset(const Mirrored& m) {
-  const TopoDS_Shape body = mirrored_body(m);
-  CHECK(port::valid(body));
-  const double before = port::volume_of(body);
-  const auto   wall   = [](const TopoDS_Shape& s, double z_max) {
-    return port::edges_where(s, [z_max](const gp_Pnt& p) {
-      return std::abs(p.X()) < 1e-7 && std::abs(p.Y() + 4) < 1e-7 && p.Z() > 0.5 && p.Z() < z_max;
-    });
-  };
-  const double                   norm    = std::sqrt(m.a * m.a + m.b * m.b + m.c * m.c);
-  const std::vector<TopoDS_Edge> concave = wall(body, 29.5);
-  const std::vector<TopoDS_Edge> convex  = port::edges_where(body, [&m, norm](const gp_Pnt& p) {
-    return std::abs(p.Y() + 4) < 1e-7 && p.X() > 0.1 && p.Z() > 0.5 && p.Z() < 29.5 &&
-           std::abs((m.a * p.X() + m.b * p.Y() + m.c * p.Z() - m.d) / norm) < 1e-6;
-  });
-  std::printf("%s: %d faces, volume %.4f, %d wall edges, %d chamfer edges\n", m.what,
-              port::count_of(body, TopAbs_FACE), before, static_cast<int>(concave.size()),
-              static_cast<int>(convex.size()));
-  CHECK(concave.size() == 1);
-  CHECK(convex.size() == 1);
-  if (concave.size() != 1 || convex.size() != 1) {
-    return;
-  }
-
-  // Both together: reported as overlapping, as the plain gusset's.
-  {
-    BRepFilletAPI_MakeFillet both(body);
-    both.Add(kRound, concave.front());
-    both.Add(kRound, convex.front());
-    const TopoDS_Shape result = port::built(both, "both roundings");
-    std::printf("  both together: %s, failure %d, %d faulty contours\n", result.IsNull() ? "not built" : "built",
-                static_cast<int>(both.Failure()), both.NbFaultyContours());
-    CHECK(result.IsNull());
-    CHECK(both.Failure() == ChFi3d_Builder::Failure_Overlap);
-    CHECK(both.NbFaultyContours() == 2);
-  }
-
-  // The convex one alone: its piece starts at the top with the chamfer's
-  // contact, its blend cut by the wall and the top.
-  const TopoDS_Shape first = port::rounded(body, convex, kRound);
-  const bool         ok    = port::valid(first);
-  CHECK(ok);
-  if (!ok) {
-    std::printf("  the chamfer's rounding: no valid result\n");
-    return;
-  }
-  const double removed = port::volume_of(first) - before;
-  std::printf("  the chamfer's rounding: %d faces, %.4f mm3 added\n", port::count_of(first, TopAbs_FACE), removed);
-  CHECK(port::count_of(first, TopAbs_SOLID) == 1);
-  CHECK(port::count_of(first, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 1);
-  CHECK(removed > m.convex_from && removed < m.convex_to);
-  if (!m.concave) {
-    return;
-  }
-
-  // The concave one on that result.
-  const std::vector<TopoDS_Edge> later = wall(first, 20.0);
-  CHECK(later.size() == 1);
-  if (later.size() != 1) {
-    return;
-  }
-  const TopoDS_Shape second = port::rounded(first, later, kRound);
-  const bool         ok2    = port::valid(second);
-  CHECK(ok2);
-  if (!ok2) {
-    std::printf("  the wall's rounding on it: no valid result\n");
-    return;
-  }
-  const double added = port::volume_of(second) - before;
-  std::printf("  the wall's rounding on it: %d faces, %.4f mm3 added in all\n", port::count_of(second, TopAbs_FACE),
-              added);
-  CHECK(port::count_of(second, TopAbs_SOLID) == 1);
-  CHECK(port::count_of(second, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 3);
-  CHECK(added > m.all_from && added < m.all_to);
-}
-
-void test_mirrored_gussets() {
-  const double k = 4.75 / 30.0;
-  // The gusset of mitcad#5058 (the side narrowing from 5 to 0.25 under the
-  // chamfer x - y + k z = 9), the floor and the wall from y = -5: the plain
-  // gusset's values (-0.6695 mm3), and in all (+5.2736 mm3). The wall's
-  // rounding's contact on the wall runs along the wall's own edge at
-  // y = -5 (port patch 5109: the floor's wire was not closed).
-  test_mirrored_gusset({"mirrored gusset, the wall from y = -5", -5, 1, -1, k, 9, -0.69, -0.65, true, 5.25, 5.30});
-  // The same, the floor and the wall mirrored with it (from y = -10 to 5):
-  // the plain gusset's values in all (+5.2736 mm3).
-  test_mirrored_gusset({"mirrored gusset", -10, 1, -1, k, 9, -0.69, -0.65, true, 5.25, 5.30});
-  // The gusset of the test above mirrored (its chamfer 60 x + 7.5 y + 9.5 z
-  // = 270 meeting the wall at the top): its values (-8.4515, -3.3710).
-  test_mirrored_gusset({"mirrored steep gusset", -10, 60, 7.5, 9.5, 270, -8.47, -8.43, true, -3.39, -3.35});
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("5016", test_wall_foot_and_chamfer_roundings_over_a_narrowing_side);
-MITCAD_PORT_TEST("5016", test_mirrored_gussets);

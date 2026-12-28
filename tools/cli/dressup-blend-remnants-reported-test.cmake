@@ -8,8 +8,10 @@ cmake_minimum_required(VERSION 3.24)
 # committed): its design found under MITCAD_MITCAD_REPORTED by its content
 # id (the first 8 hex digits of its SHA-256), its project (the folder with
 # .mitcad/project.json above it) copied into WORK so that nothing is
-# written beside the reported files. Recomputed by mitcad-cli info
-# --timings: both roundings are ok (no warning, no error) and, where the
+# written beside the reported files. The copy's timeline marker is set after
+# F93, the 93rd of its 172 features, so that the 79 after it, 23 fillets and
+# 5 chamfers among them, which this test asks nothing of, are not computed.
+# Recomputed by mitcad-cli info --timings: both roundings are ok (no warning, no error) and, where the
 # recompute lists their times, each took under 10 s. Skipped when the
 # design is not there. The recompute's standard error, with the timing
 # traces of slow-steps.cmake, is in <WORK>/steps.log, and the features and
@@ -64,11 +66,20 @@ file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}/project")
 file(COPY "${root}/" DESTINATION "${WORK}/project")
 
+# The timeline marker after F93: the stored `marker` is the number of
+# features before it, and this design, known by its content id, has none.
+file(READ "${WORK}/project/${inside}" text)
+string(REGEX REPLACE "^[ \t\r\n]*{" "{\n  \"marker\": 93," text "${text}")
+string(JSON last GET "${text}" features 92 uid)
+string(JSON marker GET "${text}" marker)
+if(NOT last STREQUAL "F93" OR NOT marker EQUAL 93)
+  message(FATAL_ERROR "the marker is after ${last} at ${marker}, not after F93 at 93")
+endif()
+file(WRITE "${WORK}/project/${inside}" "${text}")
+
 # (Each feature's and dressup try's time in steps.log, the slow ones
-# printed: slow-steps.cmake, mitcad#4855. mitcad#5868: the test went from
-# about 90 s to 360-393 s in bundle-dev-1072, the design's Fillet5 F150
-# running to the kernel's 300 s time limit as in the chamfer tests of the
-# same design, mitcad#4855; none of these variables changes a result.)
+# printed: slow-steps.cmake, mitcad#4855; none of these variables changes a
+# result.)
 include("${CMAKE_CURRENT_LIST_DIR}/slow-steps.cmake")
 mitcad_slow_steps_env(traced)
 string(TIMESTAMP began "%s" UTC)

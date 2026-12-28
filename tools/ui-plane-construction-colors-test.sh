@@ -29,7 +29,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # One folder of its own under build/, written again by each run.
-work=$root/build/ui-plane-construction-colors
+work=$root/build/ui-plane-construction-colors${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
 ui_clear_design_locks "$work"
@@ -67,10 +67,12 @@ default_construction=$(construction_colors | head -1)
   { ui_fail "no default construction colour logged (got '$default_construction')"; exit 1; }
 echo "ok   floating: the construction lines in $default_construction by default"
 
-run_layout docked plane-construction-colors-restore.mitcad-ui
-ui_expect_log 'TestDriver: done' 'docked: the choices kept after a restart, Restore Defaults gives the defaults back'
-restored=$(construction_colors | tail -1)
-[ "$restored" = "$default_construction" ] ||
-  { ui_fail "construction lines in $restored after Restore Defaults, not $default_construction"; exit 1; }
-echo "ok   docked: the construction lines in $restored again after Restore Defaults"
+if ui_layout_part docked; then
+  run_layout docked plane-construction-colors-restore.mitcad-ui
+  ui_expect_log 'TestDriver: done' 'docked: the choices kept after a restart, Restore Defaults gives the defaults back'
+  restored=$(construction_colors | tail -1)
+  [ "$restored" = "$default_construction" ] ||
+    { ui_fail "construction lines in $restored after Restore Defaults, not $default_construction"; exit 1; }
+  echo "ok   docked: the construction lines in $restored again after Restore Defaults"
+fi
 ui_finish 'UI plane and construction curve colors'

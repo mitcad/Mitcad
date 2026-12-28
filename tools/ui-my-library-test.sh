@@ -14,7 +14,7 @@
 #      library and Built-in, no This design; the search finds the built-in
 #      PLA Plastic; Duplicate makes PLA Plastic (copy) in My library at
 #      once (the only place to ask for), its file, its name typed (Bench
-#      PLA) and its density changed (1.3), each written to the file;
+#      PLA), written to the file (a density edit: ui-libraries-menu);
 #      Delete asks ("Delete Bench PLA from My library?") and removes the
 #      file.
 #   2. Printers…: Bench X under My library; Duplicate makes Bench X (copy)
@@ -37,8 +37,10 @@
 #      into a fresh My library; the app again, Edit Materials: the manager
 #      opens, logs its opening's time ("Materials timing: ...") and fills
 #      its list when the items were read off the UI thread ("Materials
-#      loaded: ..."), the slicer's presets looked for as well ("Materials
-#      slicers: ..."). The times are printed, none asserted.
+#      loaded: ...", after the opening's own line: a read on the UI
+#      thread would turn the two round) with the imported filaments, the
+#      slicer's presets looked for as well ("Materials slicers: ..."). The
+#      times are printed, none asserted.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-my-library-test.sh
@@ -180,7 +182,7 @@ ui_start_display
 # No design open: the empty Untitled window.
 ui_start_app --no-native-dialogs
 
-echo "--- 1. Materials without a design: My library and Built-in; a built-in material duplicated, renamed, its density changed, deleted"
+echo "--- 1. Materials without a design: My library and Built-in; a built-in material duplicated, renamed, deleted"
 ui_mark
 ui_command "Edit Materials"
 ui_expect_new "Materials opened without a design" "the Materials manager opened on the libraries"
@@ -213,13 +215,6 @@ xdotool type --delay 40 "Bench PLA"
 ui_key Return
 ui_expect_new "Material PLA Plastic (copy) (user) name = Bench PLA" "Enter renamed it"
 expect_item "$MATERIAL" '.material.name' '"Bench PLA"' "the file has the new name"
-ui_expect_new "Materials density at" "Density has its place"
-ui_step "Density"                          ui_click_logged "Materials density"
-ui_key ctrl+a
-xdotool type --delay 40 "1.3"
-ui_key Return
-ui_expect_new "Material Bench PLA (user) density = 1.3" "Enter saved the density"
-expect_item "$MATERIAL" '.material.density' '1.3' "the file has the new density"
 ui_mark
 ui_step "Delete"                           ui_click_logged "Materials delete"
 ui_expect_new "Materials delete: Delete Bench PLA from My library?" \
@@ -431,13 +426,21 @@ export MITCAD_PRINT_LIBRARY_DIR=$WORK/slicer-library
 count=$(find "$MITCAD_PRINT_LIBRARY_DIR" -name '*.json' | wc -l)
 [ "$count" -ge 41 ] || ui_fail "My library has $count items, not the 41 imported"
 echo "ok   $count items imported into My library"
+filaments=$(find "$MITCAD_PRINT_LIBRARY_DIR/materials" -name '*.json' | wc -l)
+[ "$filaments" -ge 30 ] || ui_fail "My library has $filaments materials, not the 30 filaments imported"
 ui_stop_app
 ui_start_app --no-native-dialogs
 ui_mark
 ui_command "Edit Materials"
 ui_expect_new "Materials opened without a design" "the Materials manager opened on the libraries"
 ui_expect_new "Materials timing: " "it logs its opening's time"
-ui_expect_new "Materials loaded: " "the list filled when the items were read off the UI thread" 60
+ui_expect_new "Materials loaded: " "the list filled when the items were read" 60
+# The opening logs its time when it returns; what a read off the UI thread
+# brought comes after that.
+order=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | awk '/^Materials (timing|loaded): / { printf "%s", $2 }')
+[[ $order == timing:loaded:* ]] || ui_fail "the items were read before the opening returned, on the UI thread: '$order'"
+echo "ok   read off the UI thread: the manager was open before its items came"
+ui_expect_new "Materials groups: My library $filaments | Built-in " "the imported filaments are listed" 20
 ui_expect_new "Materials slicers: " "the slicer's presets looked for"
 ui_expect_new "Materials close at" "Close has its place"
 # The times as logged, for the record; none is asserted.

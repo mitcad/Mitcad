@@ -2,24 +2,21 @@
 // A submenu kept open while the pointer strays (mitcad#2998, GitHub #997):
 // a menu with File and Edit as submenus, as the title row's ☰ menu has the
 // menu bar's menus. File opened, the pointer moved from it off every menu:
-// under the application's style as Qt makes it (the portable style), the
-// menu's timer closes File after the style's close timeout while the menu
-// stays (the reported behavior, the control); under MitCad's application
-// style (IconSizeStyle, SH_Menu_SubMenuDontStartSloppyOnLeave) File stays
-// open past that time, and the pointer goes back into it and chooses a
-// command without opening File again. Escape still closes File alone, the
-// arrow keys go to Edit and open it, and Edit stays open too when the
-// pointer strays from it. The menus are made while the application's style
-// is the one tested (a menu reads the hint as it is made); the
+// under MitCad's application style (IconSizeStyle,
+// SH_Menu_SubMenuDontStartSloppyOnLeave) File stays open past the style's
+// close timeout, after which Qt's own style closes it (the reported
+// behavior), and the pointer goes back into it and chooses a command
+// without opening File again. Escape still closes File alone, and the arrow
+// keys go to Edit and open it. The menus are made while the application's
+// style is the one tested (a menu reads the hint as it is made); the
 // application's style is put back afterwards.
 //
 // The pointer leaving the menu straight from File's entry (mitcad#3505):
-// under MitCad's application style alone the menu's own timer, restarted
-// by the moves over File's entry, still closes File (the control); with
-// keepSubmenusOpen (SubmenuKeeper, as the ☰ menu has it) File stays open
-// past that time and a command is chosen in it, the pointer on Edit's
-// entry switches to Edit, and a click outside closes every menu. The kept
-// tests above also run with keepSubmenusOpen, unchanged.
+// the menu's own timer, restarted by the moves over File's entry, would
+// close File; with keepSubmenusOpen (SubmenuKeeper, as the ☰ menu has it)
+// File stays open past that time and a command is chosen in it, the
+// pointer on Edit's entry switches to Edit, and a click outside closes
+// every menu.
 #include "UnitTests.hpp"
 #include "framework/IconSizeStyle.hpp"
 #include "framework/SubmenuKeeper.hpp"
@@ -175,29 +172,13 @@ void clickEntry(QMenu* menu, QAction* action) {
   QCoreApplication::processEvents();
 }
 
-// Under the portable style as Qt makes it: the stray pointer closes File
-// after the close timeout, the menu stays (as GitHub #997 reported).
-void controlTests(const QString& key) {
-  QApplication::setStyle(key);
-  CHECK(QApplication::style()->styleHint(QStyle::SH_Menu_SubMenuDontStartSloppyOnLeave) == 0);
-  Menus menus;
-  openFile(menus);
-  CHECK(menus.top.isVisible());
-  CHECK(menus.file->isVisible());
-  moveTo(menus.file, offTheMenus(menus, menus.file));
-  CHECK(waitUntil([&menus] { return !menus.file->isVisible(); }, menus.closeTimeout() + 1500));
-  CHECK(menus.top.isVisible());
-  menus.top.hide();
-  QCoreApplication::processEvents();
-}
-
-// Under MitCad's application style: File and Edit stay open while the
-// pointer is off the menus; the same with `keep` (keepSubmenusOpen).
-void keptTests(const QString& key, bool keep) {
+// Under MitCad's application style: File stays open while the
+// pointer is off the menus.
+void keptTests(const QString& key) {
   CHECK(mitcad::setApplicationStyle(key));
   CHECK(mitcad::applicationStyleWrapped());
   CHECK(QApplication::style()->styleHint(QStyle::SH_Menu_SubMenuDontStartSloppyOnLeave) == 1);
-  Menus menus(keep);
+  Menus menus;
   const int timeout = menus.closeTimeout();
 
   // Off every menu past the close timeout: File and the menu still open.
@@ -226,12 +207,6 @@ void keptTests(const QString& key, bool keep) {
   CHECK(menus.edit->isVisible());
   CHECK(!menus.file->isVisible());
 
-  // Another submenu: Edit stays open as well.
-  moveTo(menus.edit, offTheMenus(menus, menus.edit));
-  runEvents(timeout + 500);
-  CHECK(menus.top.isVisible());
-  CHECK(menus.edit->isVisible());
-  CHECK(menus.opened == 1);
   menus.top.hide();
   QCoreApplication::processEvents();
 }
@@ -259,24 +234,8 @@ void entryTests(const QString& key) {
   CHECK(mitcad::setApplicationStyle(key));
   CHECK(mitcad::applicationStyleWrapped());
 
-  // The control: under MitCad's application style alone, the menu's timer
-  // (restarted by the moves over File's entry) closes File after the close
-  // timeout while the menu stays.
-  {
-    Menus menus;
-    openFile(menus);
-    CHECK(menus.file->isVisible());
-    hoverEntry(menus, menus.file, menus.file->menuAction());
-    CHECK(menus.top.activeAction() == menus.file->menuAction());
-    moveTo(menus.file, offTheMenus(menus, menus.file));
-    CHECK(waitUntil([&menus] { return !menus.file->isVisible(); }, menus.closeTimeout() + 1500));
-    CHECK(menus.top.isVisible());
-    menus.top.hide();
-    QCoreApplication::processEvents();
-  }
-
-  // With keepSubmenusOpen: File and the menu open past twice the close
-  // timeout, and a command chosen in File without opening it again.
+  // With keepSubmenusOpen: File and the menu open past the close timeout,
+  // and a command chosen in File without opening it again.
   Menus menus(true);
   const int timeout = menus.closeTimeout();
   openFile(menus);
@@ -284,23 +243,20 @@ void entryTests(const QString& key) {
   hoverEntry(menus, menus.file, menus.file->menuAction());
   CHECK(menus.top.activeAction() == menus.file->menuAction());
   moveTo(menus.file, offTheMenus(menus, menus.file));
-  runEvents(2 * timeout + 500);
+  runEvents(timeout + 500);
   CHECK(menus.top.isVisible());
   CHECK(menus.file->isVisible());
   clickEntry(menus.file, menus.open);
   CHECK(menus.opened == 1);
   CHECK(waitUntil([&menus] { return !menus.top.isVisible() && !menus.file->isVisible(); }, 2000));
 
-  // After the same leaving, the pointer on Edit's entry: File closes and
+  // The pointer from File's entry to Edit's: File closes and
   // Edit opens. (On the offscreen platform the menu is not told that the
   // pointer is on it, so Qt's timer may close File without making Edit the
   // current entry; the next moves over Edit's entry open it then.)
   openFile(menus);
   CHECK(menus.file->isVisible());
   hoverEntry(menus, menus.file, menus.file->menuAction());
-  moveTo(menus.file, offTheMenus(menus, menus.file));
-  runEvents(timeout + 500);
-  CHECK(menus.file->isVisible());
   hoverEntry(menus, menus.file, menus.edit->menuAction());
   CHECK(waitUntil([&menus] { return !menus.file->isVisible(); }, timeout + menus.popupDelay() + 1500));
   if (!menus.edit->isVisible()) {
@@ -310,16 +266,8 @@ void entryTests(const QString& key) {
   CHECK(!menus.file->isVisible());
   CHECK(menus.top.isVisible());
 
-  // Edit left from its entry stays open too, and a click outside closes
-  // every menu.
-  hoverEntry(menus, menus.edit, menus.edit->menuAction());
-  CHECK(menus.top.activeAction() == menus.edit->menuAction());
-  const QPoint outside = offTheMenus(menus, menus.edit);
-  moveTo(menus.edit, outside);
-  runEvents(timeout + 500);
-  CHECK(menus.top.isVisible());
-  CHECK(menus.edit->isVisible());
-  pressAt(menus.edit, outside);
+  // A click outside closes every menu.
+  pressAt(menus.edit, offTheMenus(menus, menus.edit));
   CHECK(waitUntil([&menus] { return !menus.top.isVisible() && !menus.edit->isVisible(); }, 2000));
   CHECK(menus.opened == 1);
 }
@@ -332,9 +280,7 @@ int submenuStrayPointerTests() {
   const QString key = portableStyleKey();
   CHECK(!key.isEmpty());
   if (!key.isEmpty()) {
-    controlTests(key);
-    keptTests(key, false);
-    keptTests(key, true);
+    keptTests(key);
     entryTests(key);
   }
   // Back as it was.

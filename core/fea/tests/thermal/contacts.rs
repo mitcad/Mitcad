@@ -16,7 +16,7 @@ use mitcad_fea::{
     ThermalCondition, ThermalKind, ThermalMaterial, ThermalProblem, ThermalSolution, solve_thermal,
 };
 
-use super::mesh::{block_at, join};
+use super::mesh::{block_at, join, tube};
 
 const SIDE: f64 = 10.0;
 const AREA: f64 = SIDE * SIDE;
@@ -432,4 +432,57 @@ fn air_on_a_joints_faces_alone_determines_nothing() {
         error.to_string(),
         "body Lower has no fixed temperature, convection or radiation, so its temperature is not determined"
     );
+}
+
+/// A sleeve in a ring (mitcad#6634): the contact lies on the round face
+/// between them, at a radius of 10 mm, with 4 elements to the quarter turn on
+/// one side and 6 on the other. The inside is held at 100 °C and the outside
+/// at 0 °C, so the heat of the quarter is `(π / 2) H ΔT / (ln(b/a) / k1 +
+/// 1 / (h b) + ln(c/b) / k2)` (the series of the rings' resistances), without
+/// the middle term where the contact is perfect. The contact is integrated on
+/// the flat triangles between the corners, whose chords over 22.5 degrees
+/// are 0.64 % shorter than the arc: with half the resistance in the contact
+/// the heat may be that much of the half too low. The rings' own elements
+/// give 0.01 % too much (elements of a program apart).
+#[test]
+fn a_round_contact_conducts_as_rings_in_series() {
+    let (a, b, c, height) = (5.0_f64, 10.0_f64, 20.0_f64, 4.0);
+    let (k1, k2) = (20.0, 50.0);
+    let quarter = std::f64::consts::FRAC_PI_2;
+    let rings = (b / a).ln() / k1 + (c / b).ln() / k2;
+    let arc = quarter / 4.0;
+    let chord = (0.5 * arc).sin() / (0.5 * arc);
+    for conductance in [None, Some(2.0)] {
+        let problem = problem(
+            join(vec![
+                tube(a, b, quarter, height, [3, 4, 1]),
+                tube(b, c, quarter, height, [3, 6, 2]),
+            ]),
+            [k1, k2],
+            vec![fixed("Inside", 0, HOT), fixed("Outside", 7, COLD)],
+            vec![Contact {
+                name: "Fit".to_string(),
+                kind: ContactKind::Bonded,
+                sides: [vec![1], vec![6]],
+                tolerance: 0.3,
+                conductance,
+            }],
+        );
+        let solution = solved(&problem, SolverChoice::Direct);
+        let heat = |part: f64| {
+            let contact = conductance.map_or(0.0, |h| 1.0 / (part * h * b));
+            quarter * height * (HOT - COLD) / (rings + contact)
+        };
+        let (low, high) = (heat(chord) * (1.0 - 1e-3), heat(1.0) * (1.0 + 1e-3));
+        let entering = solution.heat[0].heat;
+        assert!(
+            (low..high).contains(&entering),
+            "{conductance:?}: {entering} mW, {low} to {high}"
+        );
+        assert!(
+            close(solution.heat[1].heat, -entering, 1e-8),
+            "{:?}",
+            solution.heat
+        );
+    }
 }

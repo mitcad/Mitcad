@@ -43,5 +43,7 @@ run_layout() {
 }
 
 run_layout floating --chrome=floating
-run_layout docked --chrome=docked
+if ui_layout_part docked; then
+  run_layout docked --chrome=docked
+fi
 ui_finish 'UI Start page: Delete and Backspace delete nothing of the design behind it'

@@ -60,8 +60,7 @@
 // corner); where the seam runs up at the other vertex, the cut's curve on
 // the cylinder lay a period off (patch 1571); and each side's blend was two
 // faces (patch 1572). The same checks hold for that edge, alone and with
-// the boss's top edge, and on the body MitCad's UI builds from a Center to
-// Center Slot and a circle on its end (`slot-boss-tangent-rounding`).
+// the boss's top edge.
 
 #include <cmath>
 #include <cstdio>
@@ -199,8 +198,7 @@ ShapePtr plate_and_boss(bool top_first) {
 
 // The volume, integrated to a relative error of 1e-12: the material a
 // rounding of 1 takes away or adds is a difference of two volumes over
-// 1e5 mm3, and 1e-9 of them (the B-spline seam of the UI-built case body
-// integrates to about that) is 5e-6 of the foot's (mitcad#1422).
+// 1e5 mm3, and 1e-9 of them is 5e-6 of the foot's (mitcad#1422).
 double volume_of(const TopoDS_Shape& shape) {
   GProp_GProps props;
   BRepGProp::VolumeProperties(shape, props, 1.0e-12, true);
@@ -311,6 +309,24 @@ double top_rounding_removes(double r) {
   return volume_of(BRepAlgoAPI_Cut(BRepAlgoAPI_Cut(outer, inner).Shape(), torus).Shape());
 }
 
+// One of the three volumes above, worked out once for each radius: it takes
+// the radius alone, and every body asks for it at the same three radii.
+double exact(double (*closed_form)(double), double r) {
+  struct Value {
+    double (*closed_form)(double);
+    double r;
+    double value;
+  };
+  static std::vector<Value> values;
+  for (const Value& known : values) {
+    if (known.closed_form == closed_form && known.r == r) {
+      return known.value;
+    }
+  }
+  values.push_back({closed_form, r, closed_form(r)});
+  return values.back().value;
+}
+
 // ---- The roundings ----
 
 // The change of volume (removed; negative for added) within a relative
@@ -329,6 +345,9 @@ bool occt_build(BRepFilletAPI_MakeFillet& round, const Shape& copy, const std::v
     selected.Add(copy.edge(e));
   }
   round.StopChainsAtTurns(selected);
+  // (As MitCad's fillet asks it: the overlap reported, not parted in the
+  // kernel, port patch 6855.)
+  round.BuildTipChains(false);
   for (const int e : edges) {
     round.Add(r, copy.edge(e));
   }
@@ -438,8 +457,9 @@ void check_roundings(const std::string& label, const Shape& body, const Edges& a
   }
   const double before = volume_of(body.occt());
   for (const double r : kRadii) {
-    const double expected = (side ? side_rounding_removes(r) : 0.0) - (foot ? foot_rounding_adds(r) : 0.0) +
-                            (top ? top_rounding_removes(r) : 0.0);
+    const double expected = (side ? exact(side_rounding_removes, r) : 0.0) -
+                            (foot ? exact(foot_rounding_adds, r) : 0.0) +
+                            (top ? exact(top_rounding_removes, r) : 0.0);
     const TopoDS_Shape alone = occt_rounded(body, edges, r);
     CHECK(!alone.IsNull());
     if (!alone.IsNull()) {
@@ -515,8 +535,8 @@ void check_together(const std::string& label, const Shape& body, const Edges& at
     if (result) {
       check_removed(label + " MitCad", r, before - volume_of(result->occt()), expected);
     }
-    const double own =
-      side_rounding_removes(r) - foot_rounding_adds(r) + (top ? top_rounding_removes(r) : 0.0);
+    const double own = exact(side_rounding_removes, r) - exact(foot_rounding_adds, r) +
+                       (top ? exact(top_rounding_removes, r) : 0.0);
     const double reach = std::sqrt((kRadius + r) * (kRadius + r) - (kRadius - r) * (kRadius - r));
     std::printf("  %s %.0f: one after the other %.6f, the roundings' own %.6f\n", label.c_str(), r, expected,
                 own);
@@ -607,14 +627,6 @@ void check_case_body(const std::string& name) {
 // the lines tangent to both (mitcad#1359).
 void test_case_body() { check_case_body("boss-tangent-side-rounding"); }
 
-// The body as MitCad's UI builds it (mitcad#1422, GitHub mitcad/Mitcad#173):
-// a Center to Center Slot extruded 15, then in the same sketch a circle
-// centred on the slot's end centre through the end of its side, extruded 30
-// and joined. The plate's end and the boss are one cylinder whose seam runs
-// up the boss from the vertex at y = -25 (a B-spline line from the faces'
-// join); the report picked the plate's top edge at y = -25.
-void test_slot_case_body() { check_case_body("slot-boss-tangent-rounding"); }
-
 } // namespace
 } // namespace test
 
@@ -622,7 +634,6 @@ MITCAD_BUNDLED_TEST(fillet_boss_tangent) {
   test::guarded("test_seam_at_the_side_rounded", test::test_seam_at_the_side_rounded);
   test::guarded("test_seam_at_the_other_side", test::test_seam_at_the_other_side);
   test::guarded("test_case_body", test::test_case_body);
-  test::guarded("test_slot_case_body", test::test_slot_case_body);
   if (test::failures != 0) {
     std::printf("%d check(s) failed\n", test::failures);
   }

@@ -43,7 +43,7 @@ $env:MITCAD_TEST_PRINT_PDF = $printed
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/shortcut-sequences.mitcad-ui'
 Ui-StartApp 'shortcut-sequences' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle
-if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail 'Shortcut sequences driver timed out' }
+if (-not $script:UiProcess.WaitForExit(150000)) { Ui-Fail 'Shortcut sequences driver timed out' }
 $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "Shortcut sequences driver failed (exit code $exitCode)"
@@ -66,7 +66,7 @@ Ui-ExpectLog 'TestDriver: done' 'every step of the key sequences passed'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/shortcut-sequences-wait.mitcad-ui'
 Ui-StartApp 'shortcut-sequences-wait' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle
-if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail 'the waiting sequence steps timed out' }
+if (-not $script:UiProcess.WaitForExit(150000)) { Ui-Fail 'the waiting sequence steps timed out' }
 $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "the waiting sequence steps failed (exit code $exitCode)"
@@ -88,7 +88,7 @@ Ui-StopApp
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/key-layout-system.mitcad-ui'
 Ui-StartApp 'shortcut-sequences-layouts' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle
-if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail 'the system layout steps timed out' }
+if (-not $script:UiProcess.WaitForExit(150000)) { Ui-Fail 'the system layout steps timed out' }
 $exitCode = $script:UiProcess.ExitCode
 foreach ($line in @(Ui-LogLines | Where-Object { $_ -match '^(Key layout |Key of another script: )' } | Sort-Object -Unique)) {
   Write-Host "record (Windows) $line"

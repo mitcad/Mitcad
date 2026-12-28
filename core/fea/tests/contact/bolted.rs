@@ -290,6 +290,9 @@ fn bolt_connector_preload_against_bolt_and_joint_stiffness() {
     // The joint: two blocks in series, E · 16 / 10 each.
     let solved = solve(&stacked(), &[connector(Preload::Force(PRELOAD))]);
     check_joint(&solved);
+    // It reaches from the top to the bottom, 20 mm.
+    let length = solved.contact.cases[0].bolts[0].length;
+    assert!((length.expect("a connector's") - 20.0).abs() < 1e-9);
     // The mesh is not cut for a connector.
     assert!(solved.copies.is_empty());
 }
@@ -350,6 +353,56 @@ fn a_warmed_bolt_connector_grows_with_its_joint() {
     }
 }
 
+/// The same for a modeled bolt: 739 N more where the member grows as
+/// aluminum does round a steel bolt that is warmed by 60 degrees, as much
+/// less where it is cooled or the bolt grows more than the member, and no
+/// change where they grow alike. The plate grows as the bolt it is bonded
+/// to, so that nothing holds either across.
+#[test]
+fn a_warmed_bolt_body_grows_against_its_member() {
+    let mut setup = joint(false);
+    setup.supports = vec![
+        support("Ends", &[4, 10], SupportKind::Frictionless),
+        support("Symmetry", &[0, 12], SupportKind::Frictionless),
+        support("Guides", &[2, 6, 8, 14], SupportKind::Frictionless),
+    ];
+    setup.load_cases = vec![LoadCase {
+        name: "Warm".to_string(),
+        loads: Vec::new(),
+    }];
+    for (of_bolt, of_member, rise) in [
+        (STEEL_GROWTH, ALUMINUM_GROWTH, 60.0),
+        (STEEL_GROWTH, ALUMINUM_GROWTH, -60.0),
+        (ALUMINUM_GROWTH, STEEL_GROWTH, 60.0),
+        (STEEL_GROWTH, STEEL_GROWTH, 60.0),
+    ] {
+        let growth = vec![of_bolt, of_member, of_bolt];
+        let warm = ThermalStrain::uniform(&setup.mesh, 20.0 + rise, 20.0, growth);
+        let solved = solve_contact_static(
+            &setup,
+            &[bolt(Preload::Force(PRELOAD))],
+            Some(&warm),
+            &ContactSettings::default(),
+            &direct(),
+            &Control::none(),
+        )
+        .expect("solves");
+        let change =
+            (of_member - of_bolt) * rise * 20.0 / (1.0 / BOLT_STIFFNESS + 1.0 / JOINT_STIFFNESS);
+        for (name, analytic) in [(PRELOAD_CASE, PRELOAD), ("Warm", PRELOAD + change)] {
+            let (force, pressed, _) = case_values(&solved, name);
+            assert!(
+                relative(force, analytic) < 1e-4,
+                "{name}, {change} N: bolt force {force}, analytic {analytic}"
+            );
+            assert!(
+                relative(pressed, analytic) < 1e-4,
+                "{name}, {change} N: clamping force {pressed}, analytic {analytic}"
+            );
+        }
+    }
+}
+
 /// A load case the user names as the bolts' own: without bolts it is a case
 /// as any other, its thermal strain taken off the stress. Two blocks
 /// between two walls, 60 degrees warmer: `−E α ΔT` = −151.2 MPa. With bolts
@@ -405,6 +458,113 @@ fn round_plate(z: f64) -> Mesh {
 const HOLE: f64 = 4.5;
 const M8_AREA: f64 = 36.6;
 
+/// [`round_plate`] at z = 10 whose hole opens in its last 3 mm, `wider`
+/// each side at the top; that cone is the face 12, once joined over
+/// another plate.
+fn sunk_plate(wider: f64) -> Mesh {
+    let mut mesh = block([0.0, 0.0, 0.0], [1.0, FRAC_PI_2, 1.0], [8, 4, 5]);
+    for p in &mut mesh.nodes {
+        // The third of the five layers ends where the cone starts.
+        let (z, open) = if p[2] < 0.6 {
+            (p[2] / 0.6 * 7.0, 0.0)
+        } else {
+            let t = (p[2] - 0.6) / 0.4;
+            (7.0 + 3.0 * t, wider * t)
+        };
+        let hole = HOLE + open;
+        let radius = hole * (20.0 / hole).powf(p[0]);
+        let (sin, cos) = p[1].sin_cos();
+        *p = [radius * cos, radius * sin, 10.0 + z];
+    }
+    for index in 0..mesh.faces.len() {
+        let nodes = mesh.face_nodes(&mesh.faces[index]);
+        if mesh.faces[index].face == 0 && nodes.iter().all(|n| mesh.nodes[*n][2] > 17.0 - 1e-9) {
+            mesh.faces[index].face = 6;
+        }
+    }
+    mesh
+}
+
+/// The preload of an M8 connector between `ends` of a lower plate from
+/// z = 0 to 10 and an upper one, both of the stiffness `plates`.
+fn plates_bolted(
+    upper: Mesh,
+    plates: f64,
+    ends: [Vec<u32>; 2],
+    shortening: f64,
+) -> Result<f64, String> {
+    let mut setup = problem(
+        join(vec![round_plate(0.0), upper]),
+        &[("Lower", 0), ("Upper", 0)],
+        vec![material("Plates", plates, 0.3)],
+    );
+    setup.supports = vec![
+        support("Rim", &[1], displacement([None, None, Some(0.0)])),
+        support("Symmetry", &[2, 3, 8, 9], SupportKind::Frictionless),
+    ];
+    setup.contacts = vec![contact(
+        "Joint",
+        ContactKind::Frictionless,
+        &[5],
+        &[10],
+        0.01,
+    )];
+    setup.load_cases = vec![LoadCase {
+        name: "Nothing".to_string(),
+        loads: Vec::new(),
+    }];
+    let bolt = Bolt {
+        name: "Bolt1".to_string(),
+        kind: BoltKind::Connector {
+            ends,
+            area: M8_AREA / 4.0,
+            youngs_modulus: STEEL_E,
+            expansion: None,
+        },
+        preload: Preload::Shortening(shortening),
+    };
+    solve_contact_static(
+        &setup,
+        &[bolt],
+        None,
+        &ContactSettings::default(),
+        &direct(),
+        &Control::none(),
+    )
+    .map(|solved| 4.0 * case_values(&solved, PRELOAD_CASE).0)
+    .map_err(|e| e.to_string())
+}
+
+/// A hole that opens into a countersink, picked by its wall: the head
+/// presses on the countersink, so the bolt reaches from the lower plate's
+/// bottom to the middle of the cone's surface. A cone of 45° from the radius
+/// 4.5 to 7.5 has its middle at the mean radius 2/3 (7.5³ − 4.5³) / (7.5² −
+/// 4.5²) = 6.125, 1.625 above its start at 17: 18.625 mm, and between rigid
+/// plates `E A δ / L` = 20 634 N. (From the wall's middle it was 13.5 mm
+/// long and held 28 467 N.)
+#[test]
+fn a_bolt_connector_presses_on_a_countersink() {
+    let shortening = 0.05;
+    let walls = || [vec![6], vec![0]];
+    let rigid = plates_bolted(sunk_plate(3.0), 1e5 * STEEL_E, walls(), shortening).expect("solves");
+    let analytic = STEEL_E * M8_AREA * shortening / 18.625;
+    assert!(
+        relative(rigid, analytic) < 2e-3,
+        "{rigid} N, analytic {analytic} N"
+    );
+}
+
+/// A hole that opens so steeply that no head can press there is refused,
+/// not given a bolt that ends in the wall's middle.
+#[test]
+fn a_bolt_connector_without_a_seat_for_its_head_is_refused() {
+    let why = plates_bolted(sunk_plate(0.5), STEEL_E, [vec![6], vec![0]], 0.05).unwrap_err();
+    assert!(
+        why.contains("does not open onto a face that a head can press on"),
+        "{why}"
+    );
+}
+
 /// A connector whose ends are the holes' walls in two plates of 10 mm,
 /// shortened by 0.05 mm. The bolt is as long as the plates are thick
 /// together, 20 mm (NASA TM-106943, eq. 31): between rigid plates it holds
@@ -417,37 +577,7 @@ const M8_AREA: f64 = 36.6;
 fn a_bolt_connector_between_hole_walls_reaches_over_both_plates() {
     let shortening = 0.05;
     let force = |plates: f64, ends: [Vec<u32>; 2]| {
-        let mut setup = problem(
-            join(vec![round_plate(0.0), round_plate(10.0)]),
-            &[("Lower", 0), ("Upper", 0)],
-            vec![material("Plates", plates, 0.3)],
-        );
-        setup.supports = vec![
-            support("Rim", &[1], displacement([None, None, Some(0.0)])),
-            support("Symmetry", &[2, 3, 8, 9], SupportKind::Frictionless),
-        ];
-        setup.contacts = vec![contact(
-            "Joint",
-            ContactKind::Frictionless,
-            &[5],
-            &[10],
-            0.01,
-        )];
-        setup.load_cases = vec![LoadCase {
-            name: "Nothing".to_string(),
-            loads: Vec::new(),
-        }];
-        let bolt = Bolt {
-            name: "Bolt1".to_string(),
-            kind: BoltKind::Connector {
-                ends,
-                area: M8_AREA / 4.0,
-                youngs_modulus: STEEL_E,
-                expansion: None,
-            },
-            preload: Preload::Shortening(shortening),
-        };
-        4.0 * case_values(&solve(&setup, &[bolt]), PRELOAD_CASE).0
+        plates_bolted(round_plate(10.0), plates, ends, shortening).expect("solves")
     };
     let walls = [vec![6], vec![0]];
     let rigid = force(1e5 * STEEL_E, walls.clone());

@@ -39,6 +39,7 @@
 #include "../framework/ModelWorker.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CamMessages.hpp"
 #include "CamPlayback.hpp"
 #include "CamPlayerDock.hpp"
@@ -53,13 +54,23 @@
 namespace mitcad {
 namespace {
 
+// The units a millimetre the stock's heights are asked in: a hundredth of a
+// micrometre. To the micrometre, the surface's normals between nodes a few
+// hundredths apart turned by a degree and more: grain on a shiny stock.
+constexpr double kHeightUnits = 100000.0;
+
+// A frame of the player that took this long to prepare (ms) goes into the
+// log with where its time went; the player's timer gives one 33.
+constexpr qint64 kSlowPlayerFrame = 25;
+
 // The playback query of the setup, or of some of its operations (from the
 // raw stock or from what the earlier ones leave), on the grid Stock Detail
 // asks (S4c: `resolution` 0 leaves it to the tools).
 QJsonObject playbackRequest(int setup, const QJsonArray& operations, bool raw, double resolution, int maxNodes) {
   QJsonObject request{{QStringLiteral("query"), QStringLiteral("cam_playback")},
                       {QStringLiteral("setup"), setup},
-                      {QStringLiteral("max_nodes"), maxNodes}};
+                      {QStringLiteral("max_nodes"), maxNodes},
+                      {QStringLiteral("per_mm"), kHeightUnits}};
   if (resolution > 0.0) {
     request.insert(QStringLiteral("resolution"), resolution);
   }
@@ -165,6 +176,16 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
     }
     QJsonObject request = playbackRequest(setup, chosen, raw, resolution, maxNodes);
     request.insert(QStringLiteral("at"), QJsonObject{{QStringLiteral("done"), 0}});
+    // The first comparison with the part (S6) in the job too: the whole
+    // stock is measured, which on a fine grid takes seconds. Against the
+    // leftover the operations agree on, as the player asks it next.
+    if (CamPlayerDock::stockColour() == CamPlayerDock::StockColour::Comparison) {
+      QJsonObject compare;
+      if (m_camPlayer != nullptr) {
+        compare.insert(QStringLiteral("tolerance"), m_camPlayer->tolerance());
+      }
+      request.insert(QStringLiteral("compare"), compare);
+    }
     const QByteArray timelineAsked = compactJson(asked);
     const QByteArray playbackAsked = compactJson(request);
     Document& document = *m_document;
@@ -225,7 +246,8 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
       stock.bodies.insert(idOf(op), op.value(QStringLiteral("body")).toObject());
     }
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("CAM player %1: no tool bodies: %2").arg(name, QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("CAM player %1: no tool bodies: %2")
+                                .arg(name, logname::text(QString::fromUtf8(e.what())));
   }
   stock.turning = first.value(QStringLiteral("turning")).toBool();
   if (!stock.turning) {
@@ -235,7 +257,8 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
           query(QJsonObject{{QStringLiteral("query"), QStringLiteral("cam_table")}, {QStringLiteral("setup"), setup}})
               .toObject();
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("CAM player %1: no table: %2").arg(name, QString::fromUtf8(e.what()));
+      qWarning().noquote() << QStringLiteral("CAM player %1: no table: %2")
+                                  .arg(name, logname::text(QString::fromUtf8(e.what())));
     }
     // What holds the stock (FX2).
     try {
@@ -243,7 +266,8 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
                                          {QStringLiteral("setup"), setup}})
                            .toObject();
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("CAM player %1: no fixtures: %2").arg(name, QString::fromUtf8(e.what()));
+      qWarning().noquote() << QStringLiteral("CAM player %1: no fixtures: %2")
+                                  .arg(name, logname::text(QString::fromUtf8(e.what())));
     }
   }
   bool read = false;
@@ -258,7 +282,7 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
            cam::applyRuns(heights.value(QStringLiteral("outer")).toArray(), stock.outer);
   } else {
     stock.heights.assign(stock.grid.nodes(), 0.0f);
-    read = stock.grid.valid() && cam::applyRuns(first.value(QStringLiteral("heights")).toArray(), stock.heights);
+    read = stock.grid.valid() && cam::applyRuns(first.value(QStringLiteral("heights")).toArray(), stock.heights, kHeightUnits);
     stock.tiling = cam::StockTiling::of(stock.grid);
   }
   if (timeline.empty() || moves != static_cast<int>(timeline.moves.size()) || !read) {
@@ -274,6 +298,13 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
     stock.part.assign(stock.grid.nodes(), 0.0f);
     if (!cam::applyRuns(part, stock.part)) {
       stock.part.clear();
+    }
+  }
+  const QJsonObject compared = first.value(QStringLiteral("compare")).toObject();
+  if (compared.contains(QStringLiteral("classes"))) {
+    stock.classes.assign(stock.grid.nodes(), 0);
+    if (!cam::applyClassRuns(compared.value(QStringLiteral("classes")).toArray(), stock.classes)) {
+      stock.classes.clear();
     }
   }
   stock.remaining = first.value(QStringLiteral("remaining")).toObject();
@@ -331,19 +362,22 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
   // A rapid that cuts the stock is a fault of the program.
   const QJsonArray cuts = first.value(QStringLiteral("rapid_cuts")).toArray();
   for (const QJsonValue& cut : cuts) {
-    qInfo().noquote() << QStringLiteral("CAM stock rapid cut: %1").arg(str(cut.toObject(), "message"));
+    qInfo().noquote() << QStringLiteral("CAM stock rapid cut: %1").arg(logname::text(str(cut.toObject(), "message")));
   }
   // The problems on the timeline (simulation S5; a milling setup's): the
-  // red marks on the player's slider.
+  // red marks on the player's slider, with the pieces cut free with nothing
+  // holding them (mitcad#7308).
   const std::vector<cam::PlayerProblem> problems =
-      cam::problemsOf(first.value(QStringLiteral("problems")).toArray(), timeline);
+      cam::problemsOf(cam::withLoosePieces(first.value(QStringLiteral("problems")).toArray(),
+                                           first.value(QStringLiteral("loose_pieces")).toArray()),
+                      timeline);
   qInfo().noquote() << QStringLiteral("CAM problems: %1").arg(problems.size());
   for (const cam::PlayerProblem& p : problems) {
     qInfo().noquote() << QStringLiteral("CAM problem: %1 at move %2 (%3 s): %4")
                              .arg(p.kind)
                              .arg(p.index + 1)
                              .arg(p.time, 0, 'f', 1)
-                             .arg(p.message);
+                             .arg(logname::text(p.message));
   }
   // Shown with their lengths in the design's unit (mitcad#6456).
   const QString designUnit = lengthUnit();
@@ -352,7 +386,7 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
   // and why.
   const QString unchecked = cam::toolChangesNotChecked(first);
   if (!unchecked.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("CAM tool changes not checked: %1").arg(unchecked);
+    qInfo().noquote() << QStringLiteral("CAM tool changes not checked: %1").arg(logname::text(unchecked));
   }
   // What the player's all-clear says of them: that they are clear only when
   // every one of them was checked (mitcad#6865).
@@ -362,10 +396,20 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
                           : QString();
   if (!problems.empty()) {
     // The status line's message is logged as it is shown: ordinary spaces.
-    const QString found =
+    QString found =
         tr("The simulation found %n problem(s), marked red on Simulate's time slider. The first: %1", "",
            static_cast<int>(problems.size()))
             .arg(withPlainSpaces(cam::camMessage(userText(problems.front().message), designUnit)));
+    // Every piece cut free is named, not only the first problem.
+    QStringList pieces;
+    for (auto p = problems.begin() + 1; p != problems.end(); ++p) {
+      if (p->kind == QStringLiteral("loose")) {
+        pieces << p->message;
+      }
+    }
+    if (!pieces.isEmpty()) {
+      found += QLatin1Char(' ') + withPlainSpaces(cam::loosePiecesText(pieces, designUnit));
+    }
     showWarning(unchecked.isEmpty() ? found : found + QLatin1Char(' ') + unchecked);
   } else if (!cuts.isEmpty()) {
     showWarning(tr("The simulation found a problem. %1")
@@ -399,7 +443,11 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
     m_viewer->setCamStockLook(cam::stockLookOf(first.value(QStringLiteral("material"))));
     QElapsedTimer drawing;
     drawing.start();
-    m_viewer->setCamStockTiles(cam::stockTileMeshes(shown.grid, shown.heights, frame, shown.tiling, {}));
+    // Already compared: drawn in its classes at once, not plain and again.
+    const std::vector<unsigned char>* classes = shown.classes.empty() ? nullptr : &shown.classes;
+    m_viewer->setCamStockTiles(
+        cam::stockTileMeshes(shown.grid, shown.heights, frame, shown.tiling, {}, nullptr, 0.01, 0.0, classes));
+    m_camPlayerStock->colouring = classes != nullptr ? 2 : 0;
     qInfo().noquote() << QStringLiteral("CAM stock tiles: %1 of %2 cells a side, step %3 mm, drawn in %4 ms")
                              .arg(shown.tiling.count())
                              .arg(shown.tiling.size)
@@ -516,6 +564,12 @@ void MainWindow::camPlayerAt(double seconds) {
   if (m_camPlayer == nullptr || !m_camPlayerStock) {
     return;
   }
+  // Where a slow frame's time goes, for the log.
+  QElapsedTimer clock;
+  clock.start();
+  qint64 asked = 0;
+  qint64 meshed = 0;
+  std::size_t tilesDrawn = 0;
   CamPlayerStock& stock = *m_camPlayerStock;
   const cam::PlayerTimeline& timeline = m_camPlayer->timeline();
   const cam::PlayerPlace place = timeline.at(seconds);
@@ -541,10 +595,12 @@ void MainWindow::camPlayerAt(double seconds) {
   try {
     answer = query(request).toObject();
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("CAM player %1: %2").arg(stock.name, QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("CAM player %1: %2")
+                                .arg(stock.name, logname::text(QString::fromUtf8(e.what())));
     m_camPlayer->stop();
     return;
   }
+  asked = clock.elapsed();
   bool changed = true;
   // The tiles to draw again (S4c): those the change touched; all of them
   // after a whole answer.
@@ -564,7 +620,7 @@ void MainWindow::camPlayerAt(double seconds) {
       changed = cam::applyRuns(heights.value(QStringLiteral("inner")).toArray(), stock.inner) &&
                 cam::applyRuns(heights.value(QStringLiteral("outer")).toArray(), stock.outer);
     } else {
-      changed = cam::applyRuns(answer.value(QStringLiteral("heights")).toArray(), stock.heights);
+      changed = cam::applyRuns(answer.value(QStringLiteral("heights")).toArray(), stock.heights, kHeightUnits);
     }
   } else if (stock.turning) {
     const QJsonObject runs = answer.value(QStringLiteral("runs")).toObject();
@@ -582,7 +638,7 @@ void MainWindow::camPlayerAt(double seconds) {
     if (changed) {
       dirtyTiles = cam::changedTiles(runs, stock.tiling);
     }
-    if (changed && !cam::applyRuns(runs, stock.heights)) {
+    if (changed && !cam::applyRuns(runs, stock.heights, kHeightUnits)) {
       qWarning().noquote() << QStringLiteral("CAM player %1: the stock's changes do not fit the grid").arg(stock.name);
       m_camPlayer->stop();
       return;
@@ -717,7 +773,8 @@ void MainWindow::camPlayerAt(double seconds) {
                       !stock.part.empty() && !stock.remaining.isEmpty();
   const int colouring = comparing && !stock.classes.empty() ? 2 : shaded ? 1 : 0;
   const bool recoloured = colouring != stock.colouring;
-  if (changed || recoloured || classesChanged) {
+  if (changed || recoloured || classesChanged || !stock.described) {
+    stock.described = true;
     stock.colouring = colouring;
     stock.shaded = shaded;
     const double tolerance = stock.remaining.value(QStringLiteral("tolerance")).toDouble(0.01);
@@ -729,9 +786,11 @@ void MainWindow::camPlayerAt(double seconds) {
                                                       colouring == 1 ? &stock.part : nullptr, tolerance, thickest,
                                                       classes));
     } else if (!dirtyTiles.empty()) {
-      m_viewer->updateCamStockTiles(numbered(
-          dirtyTiles, cam::stockTileMeshes(stock.grid, stock.heights, stock.frame, stock.tiling, dirtyTiles, nullptr,
-                                           tolerance, thickest, classes)));
+      std::vector<cam::StockMesh> meshes = cam::stockTileMeshes(
+          stock.grid, stock.heights, stock.frame, stock.tiling, dirtyTiles, nullptr, tolerance, thickest, classes);
+      meshed = clock.elapsed();
+      tilesDrawn = dirtyTiles.size();
+      m_viewer->updateCamStockTiles(numbered(dirtyTiles, std::move(meshes)));
     }
     const bool dark = m_viewer->backgroundDark();
     if (colouring == 2) {
@@ -740,7 +799,7 @@ void MainWindow::camPlayerAt(double seconds) {
           compare.value(QStringLiteral("report")).toObject().value(QStringLiteral("area")).toObject();
       QList<std::pair<QColor, QString>> legend{
           {viewColor(ColorRole::CamCompareLeft, dark), tr("more than the leftover left")},
-          {viewColor(cam::stockLookRole(m_viewer->camStockLook()), dark), tr("within the leftover")}};
+          {cam::stockLookColor(m_viewer->camStockLook(), dark), tr("within the leftover")}};
       if (compare.value(QStringLiteral("leftover")).toDouble() > compare.value(QStringLiteral("tolerance")).toDouble()) {
         legend.append({viewColor(ColorRole::CamCompareOver, dark), tr("less left than the leftover")});
       }
@@ -777,7 +836,14 @@ void MainWindow::camPlayerAt(double seconds) {
   }
   m_camPlayer->setReadout(cam::readout(timeline, place, tip, programUnit));
   qDebug().noquote() << cam::playerLog(timeline, place);
-  drawCamScene();
+  drawCamSceneTool();
+  if (const qint64 took = clock.elapsed(); took >= kSlowPlayerFrame) {
+    qDebug().noquote() << QStringLiteral("CAM player slow frame: %1 ms (the model %2, %3 tile(s) made by %4)")
+                              .arg(took)
+                              .arg(asked)
+                              .arg(tilesDrawn)
+                              .arg(meshed);
+  }
 }
 
 void MainWindow::camStockToModel() {
@@ -810,7 +876,7 @@ void MainWindow::camStockToModel() {
   try {
     answer = query(request).toObject();
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("CAM stock to model: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("CAM stock to model: %1").arg(logname::text(QString::fromUtf8(e.what())));
     return;
   }
   if (answer.value(QStringLiteral("full")).toBool()) {
@@ -880,7 +946,7 @@ void MainWindow::clearCamPlayer() {
   m_camCurrentOperation = 0;
   if (shown) {
     m_viewer->setCamStock(cam::StockMesh{});
-    m_viewer->setCamStockLook(cam::StockLook::Aluminium);
+    m_viewer->setCamStockLook(cam::StockLook{});
     m_viewer->setCamToolSolid(cam::ToolSolid{}, false);
     m_viewer->setCamTable(cam::TableSolid{});
     m_viewer->setCamFixtures(cam::TableSolid{}, false);
@@ -977,7 +1043,7 @@ void MainWindow::followCamPlayerUnit() {
                             .arg(m_snapshot.lengthUnit, withPlainSpaces(words));
   for (const cam::PlayerProblem& p : m_camPlayer->problems()) {
     qDebug().noquote() << QStringLiteral("CAM player problem in %1: %2")
-                              .arg(m_snapshot.lengthUnit, withPlainSpaces(p.message));
+                              .arg(m_snapshot.lengthUnit, logname::text(withPlainSpaces(p.message)));
   }
 }
 

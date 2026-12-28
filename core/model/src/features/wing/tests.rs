@@ -3,10 +3,11 @@
 //! which shares no code with them, and against straight prisms and ruled
 //! panels; the loft's distance and the values that make no wing.
 
-use super::super::{Operation, WingDef};
+use super::super::{Operation, WingBodies, WingDef};
 use super::*;
 use crate::features::geom_ref::GeomRef;
 use crate::sketch::airfoil::{AirfoilProfile, MIN_TRAILING_EDGE, NacaFourDigit, TrailingEdge};
+use crate::sketch::geometry::Nurbs;
 
 fn naca(code: &str) -> AirfoilProfile<f64> {
     AirfoilProfile::from_designation(code).unwrap()
@@ -17,7 +18,7 @@ fn plain() -> WingDef<f64> {
     WingDef {
         plane: None::<GeomRef>,
         center: Default::default(),
-        span: 100.0,
+        span: Some(100.0),
         root_chord: 100.0,
         tip_chord: None,
         sweep_angle: None,
@@ -32,6 +33,11 @@ fn plain() -> WingDef<f64> {
         participants: Vec::new(),
         at: None,
         links: std::collections::BTreeMap::new(),
+        root_name: None,
+        sections: Vec::new(),
+        wingtip: None,
+        symmetry: WingSymmetry::Half,
+        bodies: WingBodies::Joined,
     }
 }
 
@@ -39,7 +45,7 @@ fn plain() -> WingDef<f64> {
 /// dihedral, 2 root incidence, -3 twist, so -1 at the tip.
 fn swept(tip: Option<&str>) -> WingDef<f64> {
     WingDef {
-        span: 800.0,
+        span: Some(800.0),
         root_chord: 300.0,
         tip_chord: Some(180.0),
         sweep_angle: Some(12f64.to_radians()),
@@ -191,7 +197,7 @@ fn a_twisted_panel_gets_the_sections_its_tolerance_needs() {
     let more = Panel::new(&def).unwrap();
     assert!((7..MAX_SECTIONS).contains(&more.shares.len()));
     assert!(more.deviation(&more.shares).unwrap() <= more.tolerance());
-    def.span = 0.5;
+    def.span = Some(0.5);
     def.root_chord = 400.0;
     def.tip_chord = Some(20.0);
     def.twist_angle = Some(80f64.to_radians());
@@ -224,11 +230,11 @@ fn the_twist_axis_stays_where_it_is() {
 #[test]
 fn a_negative_span_and_a_custom_trailing_edge() {
     let mut def = swept(None);
-    def.span = -800.0;
+    def.span = Some(-800.0);
     def.trailing_edge = TrailingEdge::Custom { thickness: 1.5 };
     let panel = Panel::new(&def).unwrap();
     // The same sections on the other side of the root.
-    def.span = 800.0;
+    def.span = Some(800.0);
     let other = Panel::new(&def).unwrap();
     assert_eq!(panel.span, -other.span);
     assert_eq!(panel.section(0.7), other.section(0.7));
@@ -267,7 +273,7 @@ fn a_trailing_edge_too_thin_for_the_loft_is_refused() {
     }
     // A sharp edge has no corners to tell apart.
     let mut def = swept(None);
-    def.span = 5000.0;
+    def.span = Some(5000.0);
     def.trailing_edge = TrailingEdge::Sharp;
     assert!(Panel::new(&def).is_ok());
 }
@@ -281,9 +287,9 @@ fn what_makes_no_wing_is_refused_in_words() {
         Panel::new(&def).unwrap_err()
     };
     let cases: [(Change, &str); 16] = [
-        (&|d| d.span = 0.0, "span is zero"),
-        (&|d| d.span = f64::NAN, "span is zero"),
-        (&|d| d.span = 0.001, "too short"),
+        (&|d| d.span = Some(0.0), "span is zero"),
+        (&|d| d.span = Some(f64::NAN), "span is zero"),
+        (&|d| d.span = Some(0.001), "too short"),
         (&|d| d.root_chord = 0.0, "root chord"),
         (&|d| d.tip_chord = Some(-20.0), "tip chord"),
         (&|d| d.tip_chord = Some(f64::INFINITY), "tip chord"),

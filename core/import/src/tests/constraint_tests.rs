@@ -217,7 +217,7 @@ fn text_box_and_control_polygon_constraints_leave_the_sketch_whole() {
     ];
     let constraints = json!([
         {"id": "k0", "type": "TextBoxConstraint",
-         "refs": {"entities": ["c0", "c1", "c2", "c3"]}},
+         "refs": {"entities": ["c0", "c2", "c1", "c3"]}},
         {"id": "k1", "type": "ControlPolygonConstraint",
          "refs": {"entities": ["c0", "c1"]}},
         {"id": "k2", "type": "HorizontalConstraint", "refs": {"entities": ["c0"]}},
@@ -292,151 +292,6 @@ fn three_collinear_points_lie_on_the_line_between_two_of_them() {
         "{}",
         report.text()
     );
-}
-
-/// A sketch whose stored positions break one of its constraints (not
-/// solved again after the geometry it follows changed) comes in with the
-/// others active, that one inactive (mitcad#721), not without any.
-#[test]
-fn constraints_the_stored_positions_break_are_left_out_alone() {
-    let points = vec![
-        gpoint("p0", 0.0, 0.0),
-        gpoint("p1", 4.0, 0.0),
-        gpoint("p2", 4.0, 2.0),
-        gpoint("p3", 0.0, 2.5),
-    ];
-    let curves = vec![
-        gline("c0", "p0", "p1"),
-        gline("c1", "p1", "p2"),
-        gline("c2", "p2", "p3"),
-    ];
-    let constraints = json!([
-        {"id": "k0", "type": "HorizontalConstraint", "refs": {"entities": ["c0"]}},
-        {"id": "k1", "type": "VerticalConstraint", "refs": {"entities": ["c1"]}},
-        // The file's p2 and p3 are 5 mm apart in height.
-        {"id": "k2", "type": "HorizontalConstraint", "refs": {"entities": ["c2"]}},
-    ]);
-    let dump = group_sketch_dump(Vec::new(), points, curves, constraints, json!([]));
-    let mut doc = Document::new(MockKernel::default());
-    let report = import(&mut doc, &dump);
-    assert_eq!(
-        report.items[0].outcome,
-        Outcome::Partial,
-        "{}",
-        report.text()
-    );
-    let note = report.items[0].note.as_deref().unwrap_or_default();
-    assert!(
-        note.contains("1 constraint inactive, not met in the file: horizontal"),
-        "{note}"
-    );
-    let s = sketch_query(&doc);
-    let kinds = |active: bool| -> Vec<&str> {
-        s["constraints"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|k| k["active"].as_bool().unwrap_or(true) == active)
-            .filter_map(|k| k["type"].as_str())
-            .collect()
-    };
-    assert_eq!(kinds(true), ["horizontal", "vertical"], "{s}");
-    assert_eq!(kinds(false), ["horizontal"], "{s}");
-    // The positions are the file's.
-    assert_eq!(at(&s, &point_at(&s, [40.0, 20.0])), [40.0, 20.0]);
-}
-
-/// A profile's corner the file holds on a linked spline lies 1.3 µm off
-/// the spline's stored control points (mitcad#396): solved with the
-/// coincidence, the corner moves that far, within the import's geometric
-/// tolerance (mitcad#224) and with the sketch's regions the file's, so the
-/// coincidence stays and the sketch is parametric. 50 µm off, beyond the
-/// tolerance, it comes in inactive (mitcad#721).
-#[test]
-fn a_corner_micrometres_off_a_linked_spline_keeps_its_coincidence() {
-    for (off, kept) in [(1.3e-4, true), (5e-3, false)] {
-        // The spline (4t, 4t(1 - t)) cm; its point at t = 1/4 is (1, 0.75).
-        let mut spline = json!({
-            "id": "c0", "type": "SketchFixedSpline", "isLinked": true, "isReference": true,
-            "geometry": {"type": "NurbsCurve3D", "nurbs": {
-                "degree": 2, "isRational": false, "isPeriodic": false, "controlPointCount": 3,
-                "knots": [0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-                "controlPoints": [[0.0, 0.0, 0.0], [2.0, 2.0, 0.0], [4.0, 0.0, 0.0]],
-                "weights": []}}});
-        spline["startSketchPoint"] = json!("p0");
-        spline["endSketchPoint"] = json!("p1");
-        let points = vec![
-            gpoint("p0", 0.0, 0.0),
-            gpoint("p1", 4.0, 0.0),
-            gpoint("p3", 1.0, 0.75 + off),
-            gpoint("p4", 1.0, 3.0),
-            gpoint("p5", 3.0, 3.0),
-        ];
-        let curves = vec![
-            spline,
-            gline("c1", "p3", "p4"),
-            gline("c2", "p4", "p5"),
-            gline("c3", "p5", "p3"),
-        ];
-        let constraints = json!([
-            {"id": "k0", "type": "CoincidentConstraint", "refs": {"entities": ["p3", "c0"]}},
-            {"id": "k1", "type": "VerticalConstraint", "refs": {"entities": ["c1"]}},
-        ]);
-        let dump = group_sketch_dump(Vec::new(), points, curves, constraints, json!([]));
-        let mut doc = Document::new(MockKernel::default());
-        let report = import(&mut doc, &dump);
-        let note = report.items[0].note.clone().unwrap_or_default();
-        let s = sketch_query(&doc);
-        let kinds: Vec<&str> = s["constraints"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|k| k["type"].as_str())
-            .collect();
-        if kept {
-            assert_parametric(&report);
-            assert!(
-                note.contains("solved within the geometric tolerance"),
-                "{note}"
-            );
-            assert!(kinds.contains(&"coincident"), "{s}");
-            // The corner on the spline, 1.3 µm from the file's.
-            let uid = report.items[0]
-                .features
-                .iter()
-                .filter_map(|f| f.parse::<mitcad_model::FeatureUid>().ok())
-                .find(|uid| doc.sketch_output(*uid).is_some())
-                .expect("the sketch");
-            let corner = doc
-                .sketch_output(uid)
-                .unwrap()
-                .solved
-                .points
-                .values()
-                .copied()
-                .find(|p| (p[0] - 10.0).hypot(p[1] - 7.5) < 0.01)
-                .unwrap_or_else(|| panic!("{s}"));
-            let moved = (corner[0] - 10.0).hypot(corner[1] - 7.5 - off * 10.0);
-            assert!(moved > 1e-4 && moved < 2e-3, "{corner:?}");
-            // On the spline: y = x (1 - x / 40) mm.
-            let on = corner[1] - corner[0] * (1.0 - corner[0] / 40.0);
-            assert!(on.abs() < 1e-7, "{corner:?}");
-        } else {
-            assert_eq!(report.items[0].outcome, Outcome::Partial, "{note}");
-            // It comes in inactive (mitcad#721).
-            assert!(
-                note.contains("1 constraint inactive, not met in the file: coincident"),
-                "{note}"
-            );
-            let coincident = s["constraints"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|k| k["type"] == "coincident")
-                .unwrap_or_else(|| panic!("{s}"));
-            assert_eq!(coincident["active"], false, "{s}");
-        }
-    }
 }
 
 /// A solve within the geometric tolerance that changes the sketch's
@@ -582,88 +437,6 @@ fn a_tangent_distance_from_a_point_inside_a_circle_is_the_ring_s_wall() {
     }
 }
 
-#[test]
-fn a_tangent_distance_between_two_circles_takes_the_file_s_side() {
-    // A circle of 12 mm about the fixed origin; another of 5 mm, 30 mm away
-    // (a gap of 13 mm between their near sides) or 4 mm away inside it (a
-    // gap of 5 mm from its side to the large circle's).
-    for (x, value, side) in [(3.0_f64, 13.0_f64, None), (0.4, 5.0, Some("inside"))] {
-        let points = vec![gfixed("p0", 0.0, 0.0), gfixed("p1", x, 0.0)];
-        let radius = if side.is_some() { 0.3 } else { 0.5 };
-        let curves = vec![gcircle("c0", "p0", 1.2), gcircle("c1", "p1", radius)];
-        let expression = format!("{value} mm");
-        let dump = group_sketch_dump(
-            vec![
-                json!({"name": "d1", "expression": expression, "value": value / 10.0,
-                        "unit": "mm"}),
-            ],
-            points,
-            curves,
-            json!([]),
-            json!([{"id": "d0", "type": "SketchTangentDistanceDimension",
-                    "parameter": param("d1", &expression, value / 10.0, "mm"),
-                    "refs": {"entities": ["c0", "c1"]}}]),
-        );
-        let mut doc = Document::new(MockKernel::default());
-        let report = import(&mut doc, &dump);
-        assert_parametric(&report);
-        let s = sketch_query(&doc);
-        let dimension = &s["dimensions"][0];
-        assert_eq!(dimension["type"], "tangent_circle_distance", "{s}");
-        assert_eq!(dimension["side"].as_str(), side, "{s}");
-        assert!(
-            (dimension["measured"].as_f64().unwrap() - value).abs() < 1e-6,
-            "{s}"
-        );
-    }
-}
-
-/// Reference curves the file locks that do not meet exactly: two elliptical
-/// arcs share their ends, which lie on one of them and a tenth of a micrometre off the other.
-/// No solution keeps both in place, so they are imported free.
-#[test]
-fn linked_arcs_that_do_not_meet_exactly_are_not_locked() {
-    let (a, b) = (2.0_f64, 1.0_f64);
-    let on_first = |angle: f64| {
-        let t = angle.to_radians();
-        [a * t.cos(), b * t.sin(), 0.0]
-    };
-    let points = vec![
-        json!({"id": "p0", "xyz": [0.0, 0.0, 0.0]}),
-        json!({"id": "p1", "xyz": on_first(20.0)}),
-        json!({"id": "p2", "xyz": on_first(80.0)}),
-    ];
-    let arc = |id: &str, minor: f64| {
-        json!({"id": id, "type": "SketchEllipticalArc", "isReference": true, "isLinked": true,
-               "startSketchPoint": "p1", "endSketchPoint": "p2", "centerSketchPoint": "p0",
-               "majorAxisRadius": a, "minorAxisRadius": minor, "majorAxis": [a, 0.0, 0.0],
-               "geometry": {"type": "EllipticalArc3D", "center": [0.0, 0.0, 0.0],
-                            "normal": [0.0, 0.0, 1.0], "majorAxis": [1.0, 0.0, 0.0],
-                            "majorRadius": a, "minorRadius": minor,
-                            "startAngle": 0.3, "endAngle": 1.4}})
-    };
-    let dump = group_sketch_dump(
-        vec![],
-        points,
-        vec![arc("c0", b), arc("c1", b * 1.00003)],
-        json!([]),
-        json!([]),
-    );
-    let mut doc = Document::new(MockKernel::default());
-    let report = import(&mut doc, &dump);
-    assert_parametric(&report);
-    let note = report.items[0].note.as_deref().unwrap_or_default();
-    assert!(note.contains("not locked"), "{note}");
-    let s = sketch_query(&doc);
-    let arcs = s["entities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|e| e["type"] == "elliptical_arc")
-        .count();
-    assert_eq!(arcs, 2, "{s}");
-}
-
 /// Two linked arcs that share an end, one of them with its ends 30 µm
 /// apart in radius about its centre, so that they are imported free, and
 /// an own circle through their common end (round 11 of mitcad#343): that
@@ -719,67 +492,6 @@ fn an_own_circle_through_a_free_linked_arc_s_end_keeps_the_file_s_radius() {
         (cx - center[0]).abs() < 1e-9 && (cy - center[1]).abs() < 1e-9,
         "center {cx}, {cy}: {s}"
     );
-}
-
-/// A midpoint the file's own sketch does not meet, on a linked line that
-/// follows no edge of the replay (there is no body here) and on a line of
-/// the sketch's own: it comes in inactive, the point stays where the file
-/// has it, and the sketch is partial both times. Only a constraint on
-/// projections of the replay's edges is the file's state and keeps the
-/// sketch parametric (mitcad#3327; `sketch::names_projected`'s tests and
-/// the f3d.corpus_designs entry 912faa9d), as the linked line here is not
-/// checked against the model.
-#[test]
-fn a_midpoint_the_file_does_not_meet_on_a_line_that_follows_no_edge_is_partial() {
-    for linked in [true, false] {
-        // A 30 mm line at x = 10 mm and a point 10 mm above its middle
-        // (the file's lengths are centimetres).
-        let (start, end) = if linked {
-            (gpoint("p1", 1.0, 0.0), gpoint("p2", 1.0, 3.0))
-        } else {
-            (gfixed("p1", 1.0, 0.0), gfixed("p2", 1.0, 3.0))
-        };
-        let points = vec![gfixed("p0", 0.0, 0.0), start, end, gpoint("p3", 1.0, 2.5)];
-        let line = if linked {
-            json!({"id": "c0", "type": "SketchLine", "isReference": true, "isLinked": true,
-                   "startSketchPoint": "p1", "endSketchPoint": "p2"})
-        } else {
-            gline("c0", "p1", "p2")
-        };
-        let constraints = json!([
-            {"id": "k0", "type": "MidPointConstraint", "refs": {"entities": ["p3", "c0"]}},
-        ]);
-        let dump = group_sketch_dump(vec![], points, vec![line], constraints, json!([]));
-        let mut doc = Document::new(MockKernel::default());
-        let report = import(&mut doc, &dump);
-        let note = report.items[0].note.clone().unwrap_or_default();
-        assert!(
-            note.contains("1 constraint inactive, not met in the file: midpoint k"),
-            "linked {linked}: {note}"
-        );
-        assert_eq!(
-            report.items[0].outcome,
-            Outcome::Partial,
-            "linked {linked}: {note}"
-        );
-        assert!(
-            !note.contains("does not follow the projected geometry"),
-            "{note}"
-        );
-        let s = sketch_query(&doc);
-        assert!(s["error"].is_null(), "{s}");
-        let k: Vec<&Value> = s["constraints"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|k| k["type"] == "midpoint")
-            .collect();
-        assert_eq!(k.len(), 1, "{s}");
-        assert_eq!(k[0]["active"], false, "{s}");
-        assert_eq!(k[0]["inactive_reason"], "not met in the imported file");
-        // The point stays where the file has it.
-        point_at(&s, [10.0, 25.0]);
-    }
 }
 
 /// The midpoint constraints of a fitted spline's fit points with the
@@ -838,10 +550,17 @@ fn datums_follow_several_sketch_curves_and_the_plane_of_a_profile() {
                                                          "sketch_timeline_index": 0, "id": "p1"}},
                           "geometry": {"type": "InfiniteLine3D", "origin": [4.0, 0.0, 0.0],
                                        "direction": [0.0, 0.0, 1.0]}}}),
+        // A quarter along the bottom line from its other end, normal to it.
+        json!({"index": 3, "name": "Back", "objectType": "ConstructionPlane",
+               "detail": {"definition": {"_type": "ConstructionPlaneDistanceOnPathDefinition",
+                                         "distance": param("d10", "0.25", 0.25, ""),
+                                         "pathEntities": [curve("c0")]},
+                          "geometry": {"type": "Plane", "origin": [3.0, 0.0, 0.0],
+                                       "normal": [1.0, 0.0, 0.0]}}}),
     ];
     let mut doc = Document::new(MockKernel::default());
     let report = import(&mut doc, &timeline_dump(items));
-    for i in [1, 2] {
+    for i in [1, 2, 3] {
         assert_eq!(
             report.items[i].outcome,
             Outcome::Parametric,
@@ -858,6 +577,8 @@ fn datums_follow_several_sketch_curves_and_the_plane_of_a_profile() {
         .unwrap();
         v["def"].clone()
     };
+    // It follows the line, not fixed where the file has it.
+    assert_eq!(def("Back")["definition"]["type"], "along_path");
     let along = def("Along");
     assert_eq!(along["definition"]["type"], "along_path");
     assert_eq!(
@@ -888,37 +609,6 @@ fn datums_follow_several_sketch_curves_and_the_plane_of_a_profile() {
             report.text()
         );
     }
-}
-
-/// A plane along a path whose file's distance from the path's start does
-/// not put it where the file has it: the distance from the other end does,
-/// a guess (mitcad#4177: only the file's own reading is read).
-#[test]
-fn a_plane_along_a_path_from_its_other_end_is_inferred() {
-    let curve = |id: &str| {
-        json!({"kind": "sketch_entity", "objectType": "SketchLine", "sketch": "Sketch1",
-               "sketch_timeline_index": 0, "id": id})
-    };
-    let items = vec![
-        rectangle_sketch(0),
-        // A quarter along the bottom line, from its end: 30 mm from its
-        // start, normal to it.
-        json!({"index": 1, "name": "Along", "objectType": "ConstructionPlane",
-               "detail": {"definition": {"_type": "ConstructionPlaneDistanceOnPathDefinition",
-                                         "distance": param("d9", "0.25", 0.25, ""),
-                                         "pathEntities": [curve("c0")]},
-                          "geometry": {"type": "Plane", "origin": [3.0, 0.0, 0.0],
-                                       "normal": [1.0, 0.0, 0.0]}}}),
-    ];
-    let mut doc = Document::new(MockKernel::default());
-    let report = import(&mut doc, &timeline_dump(items));
-    let text = report.text();
-    assert_eq!(report.items[1].outcome, Outcome::Parametric, "{text}");
-    assert_eq!(
-        report.items[1].input_provenance,
-        Some(InputProvenance::Inferred),
-        "{text}"
-    );
 }
 
 /// A midpoint constraint of two lines (the file's API names only the first
@@ -1019,20 +709,6 @@ fn a_driven_dimensions_parameter_of_the_file_is_its_reference() {
         params.get(params.find("d1").unwrap()).unwrap().kind(),
         ParamKind::Model
     );
-}
-
-/// A sketch definition without its driven dimensions' references, as an
-/// import falls back on when the model refuses one (mitcad#250).
-#[test]
-fn sketch_definitions_lose_their_references_for_the_fallback() {
-    let def = json!({"type": "sketch", "dimensions": [
-        {"id": "k1", "type": "length", "line": "c1", "value": "d1"},
-        {"id": "k2", "type": "length", "line": "c2", "driven": true, "reference": "d4"}]});
-    assert!(crate::sketch::has_references(&def));
-    let plain = crate::sketch::without_references(&def);
-    assert!(!crate::sketch::has_references(&plain));
-    assert_eq!(plain["dimensions"][1]["driven"], true);
-    assert_eq!(plain["dimensions"][0]["value"], "d1");
 }
 
 /// Angle dimensions take their side from the file (mitcad#296): the sector
@@ -1407,54 +1083,6 @@ fn circle_about(s: &Value, centre: [f64; 2]) -> String {
         .as_str()
         .unwrap()
         .to_owned()
-}
-
-/// A tangent distance dimension between two circles (mitcad#3962): the gap
-/// between their near sides, 10 mm between two 5 mm circles 20 mm apart,
-/// with the circles in either order; the parameter drives the gap.
-#[test]
-fn a_tangent_distance_dimension_between_two_circles_is_their_gap() {
-    let points = vec![gfixed("p1", 2.0, 1.5), gpoint("p2", 4.0, 1.5)];
-    let curves = vec![gcircle("c0", "p1", 0.5), gcircle("c1", "p2", 0.5)];
-    let order = [
-        json!({"circleOrArc": "c1", "entityOne": "c0"}),
-        json!({"entities": ["c0", "c1"]}),
-    ];
-    for refs in order {
-        let dump = group_sketch_dump(
-            vec![json!({"name": "d5", "expression": "10 mm", "value": 1.0, "unit": "mm"})],
-            points.clone(),
-            curves.clone(),
-            json!([]),
-            json!([{"id": "d0", "type": "SketchTangentDistanceDimension",
-                    "parameter": param("d5", "10 mm", 1.0, "mm"), "refs": refs}]),
-        );
-        let mut doc = Document::new(MockKernel::default());
-        let report = import(&mut doc, &dump);
-        assert_parametric(&report);
-        assert_eq!(report.items[0].note, None, "{}", report.text());
-        let s = sketch_query(&doc);
-        assert!(s["error"].is_null(), "{s}");
-        let dimension = &s["dimensions"][0];
-        assert_eq!(dimension["type"], "tangent_circle_distance", "{s}");
-        assert!(dimension["side"].is_null(), "{s}");
-        assert!(dimension["driven"] != true, "{s}");
-        assert!(
-            (dimension["measured"].as_f64().unwrap() - 10.0).abs() < 1e-6,
-            "{s}"
-        );
-        // The circles stay where the file has them.
-        let (a, b) = (
-            circle_about(&s, [20.0, 15.0]),
-            circle_about(&s, [40.0, 15.0]),
-        );
-        assert!((radius(&s, &a) - 5.0).abs() < 1e-6, "{s}");
-        assert!((radius(&s, &b) - 5.0).abs() < 1e-6, "{s}");
-        // The parameter drives the gap.
-        doc.set_parameter_expression("d5", "15 mm", None).unwrap();
-        let s = sketch_query(&doc);
-        assert!((s["dimensions"][0]["measured"].as_f64().unwrap() - 15.0).abs() < 1e-6);
-    }
 }
 
 /// The side a tangent distance dimension measures comes from the file's

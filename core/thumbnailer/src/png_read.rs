@@ -83,7 +83,7 @@ pub(crate) fn read(png: &[u8]) -> Result<Rgba, ReadError> {
         2 => 3,
         4 => 2,
         6 => 4,
-        _ => return Err(broken("an unknown colour type")),
+        _ => return Err(broken("an unknown color type")),
     };
     if depth != 8 || interlace != 0 {
         return Err(ReadError::Unsupported);
@@ -106,7 +106,7 @@ pub(crate) fn read(png: &[u8]) -> Result<Rgba, ReadError> {
                 let index = usize::from(sample[0]);
                 let rgb = palette
                     .get(index * 3..index * 3 + 3)
-                    .ok_or_else(|| broken("a colour is not in the palette"))?;
+                    .ok_or_else(|| broken("a color is not in the palette"))?;
                 let alpha = transparency.get(index).copied().unwrap_or(255);
                 [rgb[0], rgb[1], rgb[2], alpha]
             }

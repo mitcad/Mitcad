@@ -54,7 +54,7 @@ void MainWindow::openCommunityPublication(const community::Publication& publicat
           return;
         }
         if (!error.isEmpty()) {
-          qInfo().noquote() << QStringLiteral("Community publication: not opened: %1").arg(error);
+          qInfo().noquote() << QStringLiteral("Community publication: not opened: %1").arg(logname::text(error));
           done(error);
           return;
         }
@@ -71,7 +71,7 @@ void MainWindow::openCommunityPublication(const community::Publication& publicat
         QString failure;
         if (!self->openCommunityDesign(QFileInfo(file).absoluteFilePath(), shown, ref, licence, failure)) {
           const QString text = failure.isEmpty() ? tr("It was not opened.") : failure;
-          qInfo().noquote() << QStringLiteral("Community publication: not opened: %1").arg(text);
+          qInfo().noquote() << QStringLiteral("Community publication: not opened: %1").arg(logname::text(text));
           done(text);
           return;
         }

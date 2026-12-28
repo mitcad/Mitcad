@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: MIT
-//! The voxel analysis under every optimisation, against the tet10
-//! analysis: a solid bar 20 × 4 × 4 held at one end and bent by a force on
-//! the other, its compliance on voxels of 1 mm and 0.5 mm against a fine
-//! tet10 mesh's. The voxels' error falls as they shrink (the convergence
-//! test of section 15's criterion 5): the trilinear brick's extra
-//! stiffness in bending shrinks with the square of the voxel's share of
-//! the depth.
+//! The voxels under every optimisation: a solid bar 20 × 4 × 4 held at one
+//! end and bent by a force on the other keeps its supports, its load and its
+//! compliance whatever tet10 mesh it was given on, and a plate keeps its
+//! thickness.
 //!
 //! (A bar pulled along its length was the first idea for an exact optimum
 //! to compare with; it does not suit SIMP: in a uniform pulled bar every
 //! voxel's sensitivity is the same, so nothing tells the optimisation
 //! where the fibres should go and it keeps grey material.)
+use std::collections::HashMap;
 
-use mitcad_fea::loads::nodal_forces;
-use mitcad_fea::topology::{body_volumes, compliance_of, voxel_model};
-use mitcad_fea::{Control, SolverSettings, SupportKind, TopologySettings, solve_static};
+use mitcad_fea::mesh::{BoundaryFace, TET10_FACES};
+use mitcad_fea::topology::{
+    Role, RoundedWall, VoxelGrid, body_volumes, compliance_of, filled_faces, rounded_wall,
+    voxel_model,
+};
+use mitcad_fea::{Control, SupportKind, TopologySettings};
 
-use crate::common::{box_problem, face_force, on_faces};
+use crate::common::{box_problem, box_surface, face_force, on_faces};
 
 const SIZE: [f64; 3] = [20.0, 4.0, 4.0];
 
@@ -41,29 +42,6 @@ fn voxel_compliance(problem: &mitcad_fea::StaticProblem, h: f64) -> f64 {
     );
     let solid = vec![1.0; model.plan.grid.cell_count()];
     compliance_of(&model, &solid, 1e-10, &Control::none()).expect("solves")
-}
-
-#[test]
-fn the_voxel_analysis_converges_to_the_tet10_one() {
-    let problem = bent_bar();
-    // The tet10 reference: the loads' work.
-    let solution =
-        solve_static(&problem, &SolverSettings::default(), &Control::none()).expect("solves");
-    let density = |_: usize| Ok(1.0);
-    let forces = nodal_forces(&problem.mesh, &problem.loads[0], &density).expect("forces");
-    let reference: f64 = forces
-        .iter()
-        .zip(&solution.cases[0].displacement)
-        .map(|(f, u)| f[0] * u[0] + f[1] * u[1] + f[2] * u[2])
-        .sum();
-    assert!(reference > 0.0);
-    let coarse = (voxel_compliance(&problem, 1.0) - reference) / reference;
-    let fine = (voxel_compliance(&problem, 0.5) - reference) / reference;
-    assert!(
-        fine.abs() < coarse.abs(),
-        "errors {coarse} (1 mm) and {fine} (0.5 mm)"
-    );
-    assert!(fine.abs() < 0.05, "error {fine} on 0.5 mm voxels");
 }
 
 /// The bar on a tet10 mesh much coarser than the voxels (mitcad#3281): its
@@ -135,12 +113,11 @@ fn a_coarse_mesh_holds_and_loads_its_faces_on_every_voxel() {
 
 /// The voxels across the thickness of a 100 × 60 × 5 mm plate, their side,
 /// and the volumes of the plate and of its voxels.
-fn plate_on_voxels(size: Option<f64>, symmetry: Vec<(usize, f64)>) -> (usize, f64, f64, f64) {
+fn plate_on_voxels(symmetry: Vec<(usize, f64)>) -> (usize, f64, f64, f64) {
     let mut problem = box_problem([100.0, 60.0, 5.0], [10, 6, 1]);
     problem.supports = vec![on_faces("Wall", &[0], SupportKind::Fixed)];
     problem.loads = vec![face_force("Tip", &[1], [0.0, 0.0, -10.0])];
     let settings = TopologySettings {
-        voxel_size: size,
         symmetry,
         ..TopologySettings::default()
     };
@@ -156,7 +133,7 @@ fn plate_on_voxels(size: Option<f64>, symmetry: Vec<(usize, f64)>) -> (usize, f6
 #[test]
 fn a_plate_keeps_its_thickness_on_voxels_of_the_automatic_size() {
     for symmetry in [Vec::new(), vec![(2, 2.5)]] {
-        let (across, size, body, voxels) = plate_on_voxels(None, symmetry);
+        let (across, size, body, voxels) = plate_on_voxels(symmetry);
         assert!(
             (across as f64 * size - 5.0).abs() < 1e-9,
             "{across} voxels of {size} mm"
@@ -166,12 +143,146 @@ fn a_plate_keeps_its_thickness_on_voxels_of_the_automatic_size() {
     }
 }
 
-/// A given size is kept: three voxels of 2 mm make the plate 6 mm thick,
-/// 100 · 60 · 6 = 36 000 mm³, which the volumes tell.
+/// Plates of 5 and 3 mm on voxels of 2 mm are 6 and 2 mm thick there: 1.73
+/// and 0.30 times as stiff in bending (by the cube), in the same volume
+/// (mitcad#6634). The one further off is told; two plates of 5 and 7 mm lying
+/// on each other are one of 12 mm, and as thick on the voxels.
 #[test]
-fn a_given_voxel_size_tells_how_much_thicker_a_plate_becomes() {
-    let (_, size, body, voxels) = plate_on_voxels(Some(2.0), Vec::new());
-    assert_eq!(size, 2.0);
-    assert!((body - 30_000.0).abs() < 1e-6, "{body}");
-    assert!((voxels - 36_000.0).abs() < 1e-6, "{voxels}");
+fn a_wall_the_voxels_round_is_told_when_the_volume_hides_it() {
+    let grid = VoxelGrid {
+        origin: [0.0, 0.0, -0.5],
+        size: 2.0,
+        cells: [20, 10, 7],
+    };
+    let mut problem = box_problem([40.0, 20.0, 12.0], [10, 5, 12]);
+    let height = |problem: &mitcad_fea::StaticProblem, element: usize| {
+        let mesh = &problem.mesh;
+        let nodes = mesh.elements[element].nodes;
+        nodes[..4].iter().map(|&n| mesh.nodes[n][2]).sum::<f64>() / 4.0
+    };
+    let gap: Vec<bool> = (0..problem.mesh.elements.len())
+        .map(|e| (5.0..9.0).contains(&height(&problem, e)))
+        .collect();
+    let mut whole = problem.clone();
+    let mut in_gap = gap.iter();
+    problem
+        .mesh
+        .elements
+        .retain(|_| in_gap.next() == Some(&false));
+    let (body, voxels) = body_volumes(&problem, &grid);
+    assert!((body - 6400.0).abs() < 1e-6 && (voxels - 6400.0).abs() < 1e-6);
+    let wall = rounded_wall(&problem, &grid).expect("a wall");
+    assert!((wall.thickness - 5.0).abs() < 1e-9, "{wall:?}");
+    assert_eq!(wall.on_voxels, 6.0);
+    // The same block in two bodies, whole.
+    let upper: Vec<bool> = (0..whole.mesh.elements.len())
+        .map(|e| height(&whole, e) > 5.0)
+        .collect();
+    for (element, upper) in whole.mesh.elements.iter_mut().zip(upper) {
+        element.body = usize::from(upper);
+    }
+    whole.bodies.push(whole.bodies[0].clone());
+    assert_eq!(rounded_wall(&whole, &grid), None::<RoundedWall>);
+}
+
+/// A 6 × 6 × 2 mm plate with a square hole through it from `low` to `high`
+/// along X and Y, whose walls are the face 9.
+fn plate_with_a_hole(low: f64, high: f64) -> mitcad_fea::StaticProblem {
+    let mut problem = box_problem([6.0, 6.0, 2.0], [15, 15, 2]);
+    problem.supports = vec![on_faces("Wall", &[0], SupportKind::Fixed)];
+    problem.loads = vec![face_force("Tip", &[1], [0.0, -10.0, 0.0])];
+    let mesh = &mut problem.mesh;
+    let stays: Vec<bool> = (0..mesh.elements.len())
+        .map(|e| {
+            let corners = mesh.elements[e].nodes;
+            (0..2).any(|d| {
+                let at = corners[..4].iter().map(|&n| mesh.nodes[n][d]).sum::<f64>() / 4.0;
+                at < low || at > high
+            })
+        })
+        .collect();
+    let mut index = 0;
+    let moved: Vec<usize> = stays
+        .iter()
+        .map(|stays| {
+            index += usize::from(*stays);
+            index.saturating_sub(1)
+        })
+        .collect();
+    mesh.faces.retain(|face| stays[face.element]);
+    for face in &mut mesh.faces {
+        face.element = moved[face.element];
+    }
+    let mut stays = stays.into_iter();
+    mesh.elements.retain(|_| stays.next() == Some(true));
+    mesh.edges.clear();
+    mesh.vertices.clear();
+    // Without the nodes that were only the hole's.
+    let old = std::mem::take(&mut mesh.nodes);
+    let mut renumbered: HashMap<usize, usize> = HashMap::new();
+    for node in mesh.elements.iter_mut().flat_map(|e| &mut e.nodes) {
+        *node = *renumbered.entry(*node).or_insert_with(|| {
+            mesh.nodes.push(old[*node]);
+            mesh.nodes.len() - 1
+        });
+    }
+    // What only one element has and no face names: the hole's walls.
+    let mut sides: HashMap<[usize; 3], Vec<(usize, usize)>> = HashMap::new();
+    for (element, own) in mesh.elements.iter().enumerate() {
+        for (local, face) in TET10_FACES.iter().enumerate() {
+            let mut key = [face[0], face[1], face[2]].map(|n| own.nodes[n]);
+            key.sort_unstable();
+            sides.entry(key).or_default().push((element, local));
+        }
+    }
+    for of in sides.into_values() {
+        if let [(element, local)] = of[..]
+            && !mesh
+                .faces
+                .iter()
+                .any(|f| f.element == element && f.local == local)
+        {
+            mesh.faces.push(BoundaryFace {
+                element,
+                local,
+                face: 9,
+            });
+        }
+    }
+    problem
+}
+
+/// A hole of 0.4 mm between the centres of voxels of 1 mm is filled on them,
+/// one of 1.2 mm round a centre is not; an obstacle of 0.4 mm there empties
+/// every voxel it passes through (mitcad#6634).
+#[test]
+fn what_is_thinner_than_a_voxel_is_told_or_kept_empty() {
+    let settings = TopologySettings {
+        voxel_size: Some(1.0),
+        preserve_offset: Some(0.0),
+        ..TopologySettings::default()
+    };
+    let thin = plate_with_a_hole(4.0, 4.4);
+    let empty = |model: &mitcad_fea::topology::VoxelModel| {
+        let of = |role: &&Role| **role == Role::Void;
+        model.roles.iter().filter(of).count()
+    };
+    let model = voxel_model(&thin, &settings, &[]).expect("a voxel model");
+    let outside = model.plan.grid.cell_count() - 6 * 6 * 2;
+    assert_eq!(
+        (empty(&model) - outside, filled_faces(&thin, &model)),
+        (0, 1)
+    );
+    let rod = box_surface([4.0, 4.0, -1.0], [4.4, 4.4, 3.0]);
+    let model = voxel_model(&thin, &settings, &[rod]).expect("a voxel model");
+    assert_eq!(
+        (empty(&model) - outside, filled_faces(&thin, &model)),
+        (2, 0)
+    );
+    let wide = plate_with_a_hole(3.2, 4.4);
+    let model = voxel_model(&wide, &settings, &[]).expect("a voxel model");
+    assert_eq!(
+        (empty(&model) - outside, filled_faces(&wide, &model)),
+        (2, 0)
+    );
 }

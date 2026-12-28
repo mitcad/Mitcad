@@ -252,6 +252,13 @@ fn dense_points(curve: &ViewCurve, step: f64, limit: usize) -> Vec<P2> {
 
 // --- Details smaller than the pen ----------------------------------------
 
+/// The grid cell `dx`, `dy` beside a cell. The cell of a point too far away
+/// to count its cells is the last one, which has none beyond it
+/// (mitcad#6948).
+fn cell_beside((x, y): (i64, i64), dx: i64, dy: i64) -> (i64, i64) {
+    (x.saturating_add(dx), y.saturating_add(dy))
+}
+
 /// Points within a tolerance of each other as one node.
 struct Nodes {
     eps: f64,
@@ -281,7 +288,7 @@ impl Nodes {
         let (kx, ky) = self.key(p);
         for dx in -1..=1 {
             for dy in -1..=1 {
-                if let Some(list) = self.grid.get(&(kx + dx, ky + dy)) {
+                if let Some(list) = self.grid.get(&cell_beside((kx, ky), dx, dy)) {
                     for &i in list {
                         if vec2::distance(self.points[i], p) <= self.eps {
                             return i;
@@ -344,7 +351,7 @@ impl EdgeGrid {
         let mut out = HashSet::new();
         for dx in -1..=1 {
             for dy in -1..=1 {
-                if let Some(list) = self.cells.get(&(kx + dx, ky + dy)) {
+                if let Some(list) = self.cells.get(&cell_beside((kx, ky), dx, dy)) {
                     out.extend(list.iter().copied());
                 }
             }
@@ -1663,7 +1670,7 @@ fn near_curve(grid: &EdgeGrid, curve: &ViewCurve, slot: usize) -> Vec<usize> {
         last = Some((kx, ky));
         for dx in -1..=1 {
             for dy in -1..=1 {
-                cells.push((kx + dx, ky + dy));
+                cells.push(cell_beside((kx, ky), dx, dy));
             }
         }
     }
@@ -1943,7 +1950,7 @@ fn coincident_straights(
             }
             let ko = (offset / cell).floor() as i64;
             for dko in -1..=1 {
-                let Some(list) = cells.get(&(s.pen.name(), turn, ko + dko)) else {
+                let Some(list) = cells.get(&(s.pen.name(), turn, ko.saturating_add(dko))) else {
                     continue;
                 };
                 for &j in list {
@@ -2009,7 +2016,8 @@ fn coincident_bows(work: &mut [Option<ViewEdge>], protected: &mut [bool], bows: 
         let (kx, ky) = key(b.center);
         for dx in -1..=1 {
             for dy in -1..=1 {
-                let Some(list) = cells.get(&(b.pen.name(), kx + dx, ky + dy)) else {
+                let (x, y) = cell_beside((kx, ky), dx, dy);
+                let Some(list) = cells.get(&(b.pen.name(), x, y)) else {
                     continue;
                 };
                 for &j in list {

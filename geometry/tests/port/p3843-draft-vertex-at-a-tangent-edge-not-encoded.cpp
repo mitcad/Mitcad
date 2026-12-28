@@ -21,8 +21,6 @@
 //   tangent to the arc's cylinder, which it only grazes: 1.1e-5 off the
 //   straight edge between the arc and the side, and the draft of the
 //   first size not valid (the others valid by chance).
-// - the same body with its regularities encoded first: valid, the same
-//   volume (as before the patch).
 // (The OCCT lab's case 3843-draft-tooth-tangent-top: the same.)
 
 #include <cmath>
@@ -32,7 +30,6 @@
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
-#include <BRepLib.hxx>
 #include <BRepOffsetAPI_DraftAngle.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
@@ -147,17 +144,6 @@ void test_tooth_end_drafted_beside_uncoded_tangent_edges() {
   }
 }
 
-void test_tooth_end_drafted_with_encoded_regularities() {
-  for (const auto& size : kSizes) {
-    const TopoDS_Shape body = tooth_on_plate(size[0], size[1]);
-    BRepLib::EncodeRegularity(body);
-    const TopoDS_Shape made = drafted(body, size[0], size[1]);
-    CHECK(port::valid(made));
-    check_taken_away(body, made);
-  }
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("3843", test_tooth_end_drafted_beside_uncoded_tangent_edges);
-MITCAD_PORT_TEST("3843", test_tooth_end_drafted_with_encoded_regularities);

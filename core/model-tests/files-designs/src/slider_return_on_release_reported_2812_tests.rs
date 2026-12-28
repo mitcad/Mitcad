@@ -26,7 +26,10 @@ use mitcad_model_api::DocumentApi;
 /// The first zip of the report's folder, None (and a note) when the private
 /// test files are not here.
 fn report_zip() -> Option<PathBuf> {
-    let root = std::env::var("MITCAD_MITCAD_REPORTED").ok()?;
+    let Ok(root) = std::env::var("MITCAD_MITCAD_REPORTED") else {
+        eprintln!("skipped: MITCAD_MITCAD_REPORTED is not set");
+        return None;
+    };
     let folder = PathBuf::from(root).join("github-828");
     let mut zips: Vec<PathBuf> = std::fs::read_dir(&folder)
         .ok()?

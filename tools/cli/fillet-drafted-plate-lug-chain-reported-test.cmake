@@ -5,11 +5,10 @@ cmake_minimum_required(VERSION 3.24)
 # id (the first 8 hex digits of its SHA-256), the design in it by its own,
 # unpacked into WORK and opened by mitcad-cli run with
 # fillet_drafted_plate_lug_chain_reported.json: the 2 mm fillet of the
-# tangent chain round the drafted plate's bottom, its lug and its boss,
-# where the geometry kernel's walk stops, is refused in words that mark the
-# point where it stopped and say the two faces of the edge there; a 2 mm
-# chamfer of the same chain builds one solid. Skipped when the folder or
-# the archive is not there.
+# tangent chain round the drafted plate's bottom, its lug and its boss
+# builds one solid (mitcad#6441; before, the geometry kernel's walk stopped
+# on the lug), and so does a 2 mm chamfer of the same chain. Skipped when
+# the folder or the archive is not there.
 #
 # cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P fillet-drafted-plate-lug-chain-reported-test.cmake
 
@@ -65,4 +64,4 @@ execute_process(COMMAND "${CLI}" run "${SCRIPTS}/fillet_drafted_plate_lug_chain_
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "fillet_drafted_plate_lug_chain_reported failed (${status}):\n${out}${err}")
 endif()
-message(STATUS "ok   the 2 mm fillet of the tangent chain round the drafted plate says where its walk stopped; the chamfer builds")
+message(STATUS "ok   the 2 mm fillet and the 2 mm chamfer of the tangent chain round the drafted plate build one solid each")

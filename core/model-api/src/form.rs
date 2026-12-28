@@ -28,6 +28,7 @@ use mitcad_model::kernel::Kernel;
 use mitcad_model::subdiv::cage::polygon_normal;
 use mitcad_model::subdiv::edit::{self, Made, Motion, Selection};
 use mitcad_model::subdiv::mesh::Topology;
+use mitcad_model::subdiv::slide::slide_edges;
 use mitcad_model::subdiv::{Cage, LimitMesh, SymmetryPlane, limit_mesh, primitive};
 use mitcad_model::topo::FaceName;
 
@@ -349,6 +350,17 @@ named_enum! {
             by: [f64; 3],
             #[serde(default)]
             origin: Option<[f64; 3]>,
+            #[serde(default)]
+            preview: bool,
+        },
+        // Edit Form's Slide Edge (mitcad#7440).
+        "form.slide" => Slide {
+            form: FeatureUid,
+            /// One edge, or a chain or loop of edges that meet.
+            edges: Vec<[i64; 2]>,
+            /// The part of the way to the next edge, -0.99 to 0.99:
+            /// positive to the left of the first edge seen from outside.
+            by: f64,
             #[serde(default)]
             preview: bool,
         },
@@ -725,6 +737,14 @@ pub(super) fn run_form_command<K: Kernel>(
                 edit::transform(cage, &selection, motion).map(|moved| json!({"moved": moved}))
             })
         }
+        FormCommand::Slide {
+            form,
+            edges,
+            by,
+            preview,
+        } => edit_cage(doc, form, "Slide Edge", preview, move |cage| {
+            slide_edges(cage, &edges, by).map(|moved| json!({"moved": moved}))
+        }),
     }
 }
 

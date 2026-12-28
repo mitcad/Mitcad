@@ -53,7 +53,7 @@ std::filesystem::path reported_step() {
   const std::string text = value != nullptr ? std::string(value) : std::string();
 #endif
   if (text.empty()) {
-    std::printf("port 5169: skipped (MITCAD_MITCAD_REPORTED is not set)\n");
+    port::skipped("MITCAD_MITCAD_REPORTED is not set");
     return {};
   }
   const std::filesystem::path folder = std::filesystem::path(text) / "cloud-1994";
@@ -70,7 +70,7 @@ std::filesystem::path reported_step() {
     }
   }
   if (step.empty()) {
-    std::printf("port 5169: skipped (no STEP file in MITCAD_MITCAD_REPORTED/cloud-1994)\n");
+    port::skipped("no STEP file in MITCAD_MITCAD_REPORTED/cloud-1994");
   }
   return step;
 }

@@ -1,0 +1,27 @@
+Plate - Setup 1 CODE Design version 4, 2026-12-20
+All lengths in millimeters, feeds in mm/min
+Machine name | Bench router
+Work offset | G54
+Work zero | Stock box: top, left (X min), front (Y min)
+Stock size | X 60 x Y 40 x Z 10 mm
+Stock top | Z 0 mm
+Stock material | Aluminum
+Safe Height | Z 15 mm
+Lowest point | Z -11 mm
+Range in X | 10 … 50 mm
+Range in Y | 10 … 10 mm
+Range in Z | -11 … 15 mm
+Cycle time | TIME
+Tool changes | 1
+Program code | CODE
+Last posted | Not posted yet
+Tools loaded
+Tool number | Tool description | Tool diameter | Flute count | Tool stick-out | Flutes long | Deepest point | Tool holder | Vendor and part | Used by | Run time
+T2 | 3/16 in drill, 5 mm shank | 5 mm | 2 | 25 mm | 15 mm | Z -11 mm |  |  | Holes | TIME
+Tool assemblies
+25 | T2 / Tool stick-out 25 mm / Holder not known
+Dashed line: the stock top when the tool is at its deepest cut.
+Operations in order
+# | Operation name | Tool number | Spindle speed | Cutting feed | Plunge feed | Coolant type | Lowest point | XY range | Stock to leave | Step down | Run time | Operation notes
+1 | Holes | T2 | 10000 rpm |  | 200 mm/min | Flood coolant | Z -11 mm | X 10 … 50 mm / Y 10 … 10 mm |  |  | TIME |
+Made by MitCad from the setup's program as it posts now.

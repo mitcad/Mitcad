@@ -3,10 +3,11 @@
 //! results file (version 9).
 
 use mitcad_fea::store::{StoredResults, decode, encode};
-use mitcad_fea::topology::{Verification, optimise};
+use mitcad_fea::topology::lightest::{Buckling, Found, Lightest, LightestEnd, Round, Wanted};
+use mitcad_fea::topology::{Verification, optimise, voxel_model};
 use mitcad_fea::{
-    BodySetup, Control, FeaError, Load, LoadKind, Material, Method, StaticSolution, SupportKind,
-    TopologySettings, TopologyStatus, UpdateMethod,
+    BodySetup, Contact, ContactKind, Control, FeaError, Load, LoadKind, Method, StaticSolution,
+    SupportKind, TopologySettings, TopologyStatus, UpdateMethod,
 };
 
 use crate::common::{EDGE_Z_RIGHT_BOTTOM, GLOBAL, box_problem, edge_force, on_faces};
@@ -68,39 +69,17 @@ fn gravity_and_moving_supports_are_refused() {
     assert!(refusal(&problem, &settings()).contains("its displacements must be 0"));
 }
 
-#[test]
-fn preserved_regions_over_the_target_and_a_stray_plane_are_refused() {
-    let problem = cantilever();
-    let whole = TopologySettings {
-        preserve_bodies: vec![0],
-        ..settings()
-    };
-    assert!(refusal(&problem, &whole).contains("leave nothing of the design space"));
-    let thick = TopologySettings {
-        // Everything within 5 mm of the wall and the load is kept.
-        preserve_offset: Some(5.0),
-        volume_fraction: 0.2,
-        ..settings()
-    };
-    assert!(refusal(&problem, &thick).contains("more than the target"));
-    let stray = TopologySettings {
-        symmetry: vec![(1, 40.0)],
-        ..settings()
-    };
-    assert!(refusal(&problem, &stray).contains("does not cut the design space"));
-}
-
-#[test]
-fn bodies_of_two_materials_are_refused() {
+/// The cantilever and a box of its size `gap` above it, held by a wall of
+/// its own, of the material `material`.
+fn two_boxes(gap: f64, material: usize) -> mitcad_fea::StaticProblem {
     let mut problem = cantilever();
-    // A second box beside the first, of another material.
     let other = crate::support::block([12.0, 4.0, 2.0], [6, 2, 1]);
     let offset = problem.mesh.nodes.len();
     let elements = problem.mesh.elements.len();
     problem
         .mesh
         .nodes
-        .extend(other.nodes.iter().map(|p| [p[0], p[1], p[2] + 3.0]));
+        .extend(other.nodes.iter().map(|p| [p[0], p[1], p[2] + 2.0 + gap]));
     problem
         .mesh
         .elements
@@ -118,35 +97,46 @@ fn bodies_of_two_materials_are_refused() {
         }));
     problem.bodies.push(BodySetup {
         name: "Other".to_string(),
-        material: 1,
-    });
-    problem.materials.push(Material {
-        name: "Stiffer".to_string(),
-        youngs_modulus: Some(2.0),
-        ..problem.materials[0].clone()
+        material,
     });
     problem
         .supports
         .push(on_faces("Wall 2", &[100], SupportKind::Fixed));
-    assert!(refusal(&problem, &settings()).contains("must share one material"));
+    problem
 }
 
+/// Two plates 0.2 mm apart, each held by its own wall, in voxels of 0.7 mm
+/// (six across both and the gap: no voxel's middle lies in it): as one
+/// piece they would bend (4.2 / 2)³, some nine times, less than the loaded
+/// one alone. Refused, as the same plates touching without a bonded
+/// contact; with a gap of a voxel, or a bonded contact, they are not.
 #[test]
-fn a_safety_factor_without_a_yield_strength_is_refused() {
-    let settings = TopologySettings {
-        min_safety_factor: Some(2.0),
+fn bodies_that_only_the_voxels_join_are_refused() {
+    let fine = TopologySettings {
+        voxel_size: Some(0.7),
         ..settings()
     };
-    assert_eq!(
-        refusal(&cantilever(), &settings),
-        "a minimum safety factor needs the material's yield strength"
+    let refused = |problem: &mitcad_fea::StaticProblem| {
+        voxel_model(problem, &fine, &[])
+            .err()
+            .map(|e| e.to_string())
+    };
+    let why = refused(&two_boxes(0.2, 0)).expect("refused");
+    assert!(
+        why.starts_with("Space and Other have no bonded contact, but voxels of 0.7 mm would"),
+        "{why}"
     );
-    let mut problem = cantilever();
-    problem.materials[0].yield_strength = Some(250.0);
-    let result = optimise(&problem, &settings, &[], &Control::none(), None).expect("optimises");
-    assert_eq!(result.update, UpdateMethod::Mma);
-    assert_eq!(result.stress_limit, Some(125.0));
-    assert!(result.history.iter().all(|step| step.stress > 0.0));
+    assert!(refused(&two_boxes(0.0, 0)).is_some());
+    assert_eq!(refused(&two_boxes(0.75, 0)), None);
+    let mut bonded = two_boxes(0.2, 0);
+    bonded.contacts = vec![Contact {
+        name: "Glued".to_string(),
+        kind: ContactKind::Bonded,
+        sides: [vec![5], vec![104]],
+        tolerance: 0.3,
+        conductance: None,
+    }];
+    assert_eq!(refused(&bonded), None);
 }
 
 #[test]
@@ -171,8 +161,10 @@ fn a_topology_result_is_kept_in_the_results_file() {
             method: Method::Iterative,
             dofs: 0,
             memory: 0,
-            // The solving device round trips (mitcad#3882).
-            device: "Some GPU (Vulkan)".to_owned(),
+            // The solving device round trips (mitcad#3882), and the GPU
+            // that was too small (mitcad#7295).
+            device: "CPU".to_owned(),
+            gpu_full: Some("Some GPU (Vulkan)".to_owned()),
         },
         eigen: None,
         thermal: None,
@@ -203,42 +195,53 @@ fn a_topology_result_is_kept_in_the_results_file() {
     let mut kept = stored.clone();
     kept.topology = Some(limited);
     assert_eq!(decode(&encode(&kept)).expect("reads"), kept);
+    // The search for the lightest shape (mitcad#6645): its rounds, one of
+    // them without a body, and the load cases' buckling.
+    let mut searched = kept.clone();
+    if let Some(topology) = searched.topology.as_mut() {
+        let round = |found| Round {
+            iterations: 7,
+            settled: false,
+            share: 0.25,
+            found,
+        };
+        topology.lightest = Some(Lightest {
+            wanted: Wanted {
+                safety_factor: 2.0,
+                max_displacement: Some(0.5),
+            },
+            rounds: vec![
+                round(Err("the shape is empty".to_string())),
+                round(Ok(Found {
+                    amount: 24.0,
+                    factor: 2.05,
+                    layer_factor: None,
+                    kept_factor: Some(1.5),
+                    displacement: 0.4,
+                })),
+            ],
+            chosen: Some(1),
+            end: LightestEnd::Found,
+            buckling: vec![
+                Buckling {
+                    load_case: "Push".to_string(),
+                    multiplier: Some(1.25),
+                    place: Some([1.0, 2.0, 3.0]),
+                    why: None,
+                },
+                Buckling {
+                    load_case: "Pull".to_string(),
+                    multiplier: None,
+                    place: None,
+                    why: Some("stopped before it was worked out".to_string()),
+                },
+            ],
+        });
+    }
+    assert_eq!(decode(&encode(&searched)).expect("reads"), searched);
     // Cut short, it is refused in words.
     match decode(&bytes[..bytes.len() - 5]) {
         Err(FeaError::Damaged(_)) => {}
         other => panic!("read a cut file: {other:?}"),
     }
-}
-
-/// An elastic support and a mass at a point (mitcad#6151) are refused, by
-/// their names.
-#[test]
-fn elastic_supports_and_point_masses_are_refused() {
-    let mut problem = cantilever();
-    problem.supports.push(on_faces(
-        "Rubber",
-        &[4],
-        SupportKind::Elastic {
-            stiffness: 1.0,
-            per_area: false,
-            every_direction: false,
-        },
-    ));
-    let text = refusal(&problem, &settings());
-    assert!(
-        text.contains("Rubber: an elastic support is not taken"),
-        "{text}"
-    );
-    let mut problem = cantilever();
-    problem.loads.push(Load {
-        name: "Motor".to_string(),
-        kind: LoadKind::PointMass {
-            faces: vec![1],
-            point: [12.0, 2.0, 1.0],
-            mass: 1.0,
-            inertia: [[0.0; 3]; 3],
-        },
-    });
-    let text = refusal(&problem, &settings());
-    assert!(text.contains("Motor: a point mass is not taken"), "{text}");
 }

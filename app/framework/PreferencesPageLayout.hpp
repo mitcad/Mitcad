@@ -27,6 +27,8 @@
 #include <QWidget>
 #include <QtGlobal>
 
+#include "../mcp/LogNames.hpp"
+
 namespace mitcad {
 
 // A page of the Preferences dialog or the Settings window (mitcad#1400):
@@ -171,7 +173,7 @@ inline void logPreferencesPageLayout(QWidget* page, const QString& what, const Q
     QDir().mkpath(folder);
     const QString path = QDir(folder).filePath(QStringLiteral("%1-%2.png").arg(shot).arg(area->height()));
     if (!page->window()->grab().save(path)) {
-      qWarning().noquote() << QStringLiteral("Preferences picture not saved: %1").arg(path);
+      qWarning().noquote() << QStringLiteral("Preferences picture not saved: %1").arg(logname::file(path));
     }
   }
 }

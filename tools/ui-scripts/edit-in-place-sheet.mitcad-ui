@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MIT
+# Edit in Place of a linked sheet metal design (mitcad#6946, GitHub
+# mitcad/Mitcad#1970), on holder.mitcad holding a 40 x 40 x 5 plate of its
+# own (Plate) and linking bracket.mitcad, a bent Contour Flange with two
+# bends in the design's one component, both in one folder.
+#   1. Edit in Place: a sketch on a planar face of the flange gets a line
+#      with a constraint, is moved to the XY origin plane (Redefine Sketch
+#      Plane), opened again from the timeline and finished. Save writes the
+#      bracket's file; Finish gives the assembly the bracket with its new
+#      sketch, and the flange's body is still in the Browser and the view.
+#   2. The same design, which now shows a sketch, edited in place again: the
+#      body stays.
+#   3. Update Link finds the file up to date: nothing was left to bring in.
+# All geometry is synthetic.
+wait-idle
+expect-model-bodies 2 17656.637061
+capture-undo-depth holderUndo
+expect-ever '^Bodies shown: [^,]+, [^,]+$'
+expect-ever '^Browser Root/bracket:1/Bodies/[^/]+ at ' 20
+
+# 1. Edit in Place: the sketch on the flange's face.
+mark
+context-menu-logged '^Browser Root/bracket:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: bracket[.]mitcad read, 1 bodies of the assembly$'
+wait-idle
+expect-model-bodies 2 17656.637061
+capture-model-text panel '{"query":"faces","body":"F3.b0","normal":[0,-1,0]}' 'faces.0.names.0'
+mark
+model-command '{"cmd":"sketch.create","plane":{"face":"${panel}","body":"F3.b0"},"upright":true}'
+capture-model-text sketch '{"query":"timeline"}' 'features.name=Sketch2.uid'
+model-command '{"cmd":"sketch.add_line","sketch":"${sketch}","start":[5,5],"end":[20,8]}'
+model-command '{"cmd":"sketch.add_constraint","sketch":"${sketch}","constraint":{"type":"horizontal","line":"c1"}}'
+model-command '{"cmd":"sketch.redefine_plane","sketch":"${sketch}","plane":"xy","upright":true}'
+wait-idle
+
+# Opened again and finished.
+wait-log '^Timeline Sketch2 at '
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F[0-9]+ [(]Sketch2[)]'
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-model-bodies 2 17656.637061
+expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'status' '^valid$'
+expect-document-modified yes
+
+mark
+command file.save
+wait-log '^Edit in Place: saved .*/bracket[.]mitcad$'
+expect-document-modified no
+mark
+command assemble.finish_edit_in_place
+wait-log '^Finish Edit in Place C[0-9]+: changed, saved; Edit in Place bracket$'
+wait-idle
+expect-model-bodies 2 17656.637061
+expect-undo-depth ${holderUndo} 1
+wait-log '^Bodies shown: [^,]+, [^,]+$'
+wait-log '^Browser Root/bracket:1/Bodies/[^/]+ at '
+expect-no-log 'could not be read|has no bodies to show'
+screenshot '${MITCAD_TEST_WORK}/edit-in-place-sheet.png'
+
+# 2. The design shows a sketch now: edited in place again.
+mark
+context-menu-logged '^Browser Root/bracket:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: bracket[.]mitcad read, 1 bodies of the assembly$'
+wait-idle
+model-command '{"cmd":"sketch.add_line","sketch":"${sketch}","start":[5,20],"end":[20,20]}'
+expect-model-bodies 2 17656.637061
+mark
+command file.save
+wait-log '^Edit in Place: saved .*/bracket[.]mitcad$'
+mark
+command assemble.finish_edit_in_place
+wait-log '^Finish Edit in Place C[0-9]+: changed, saved; Edit in Place bracket$'
+wait-idle
+expect-model-bodies 2 17656.637061
+expect-undo-depth ${holderUndo} 2
+wait-log '^Bodies shown: [^,]+, [^,]+$'
+wait-log '^Browser Root/bracket:1/Bodies/[^/]+ at '
+expect-no-log 'could not be read|has no bodies to show'
+
+# 3. Nothing left for Update Link.
+mark
+context-menu-logged '^Browser Root/bracket:1 at ' 'Link/Update Link'
+wait-log '^Update Link C[0-9]+: 0 updated; bracket is up to date with bracket[.]mitcad$'
+wait-idle
+expect-model-bodies 2 17656.637061
+expect-undo-depth ${holderUndo} 2
+quit

@@ -41,6 +41,12 @@ NoticeLevel worstNoticeLevel(const QJsonArray& notices, NoticeLevel fallback = N
 // success, hint, progress.
 QString noticeLevelName(NoticeLevel level);
 
+// The log's line for a message shown to the user, "Status error: <words>".
+// The words can hold a name or a model error's detail: they are marked, so
+// that a feedback report has the level alone (mcp/LogNames.hpp,
+// mitcad#7046).
+QString statusLogLine(NoticeLevel level, const QString& message);
+
 // Error and warning: a problem, shown with an icon and a word as well as a
 // color, and in the command panel in a highlight box.
 bool isProblem(NoticeLevel level);

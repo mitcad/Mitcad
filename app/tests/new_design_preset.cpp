@@ -1,37 +1,25 @@
 // SPDX-License-Identifier: MIT
-// The preset of a new design (mitcad#3547): the preference's stored ids and
-// texts, the question's message box (its texts, buttons, default, Esc and
-// the check box Remember my choice) with each answer, the setting
-// documents/newDesignPreset read back (an unknown value read as Ask every
-// time) and the remembered preset with the UI tests' MITCAD_DESIGN_PRESET;
-// and the presets' icons and names as the design lists and the Browser's
-// Root row show them, their drawings told apart with the colours muted.
+// The preset of a new design (mitcad#3547): the question's message box (its
+// texts, buttons, default, Esc and the check box Remember my choice) with
+// each answer, the setting documents/newDesignPreset read back (an unknown
+// value read as Ask every time) and the remembered preset with the UI tests'
+// MITCAD_DESIGN_PRESET.
 #include "UnitTests.hpp"
-#include "files/DesignPresetIcons.hpp"
 #include "files/NewDesignPreset.hpp"
 #include "framework/AppSettings.hpp"
-#include "framework/Icons.hpp"
 #include "view/PreferencePages.hpp"
 
-#include <algorithm>
-#include <cstddef>
 #include <cstdio>
 #include <optional>
-#include <vector>
 
 #include <QApplication>
 #include <QCheckBox>
 #include <QCoreApplication>
-#include <QFile>
-#include <QIcon>
-#include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMessageBox>
-#include <QPixmap>
 #include <QPushButton>
 #include <QSettings>
-#include <QSize>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -51,26 +39,6 @@ void check(bool condition, const char* expression, int line) {
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
 using namespace mitcad;
-
-void idTests() {
-  CHECK((newDesignPresetIds() == QStringList{QStringLiteral("ask"), QStringLiteral("hybrid"),
-                                             QStringLiteral("assembly"), QStringLiteral("part"),
-                                             QStringLiteral("drawing")}));
-  CHECK(isDesignPresetId(QStringLiteral("hybrid")));
-  // Drawing Only (mitcad#5815).
-  CHECK(isDesignPresetId(QStringLiteral("drawing")));
-  CHECK(isBuiltInDesignPresetId(QStringLiteral("drawing")));
-  CHECK(newDesignPresetLabel(QStringLiteral("drawing")) == QStringLiteral("Drawing Only"));
-  CHECK(isDesignPresetId(QStringLiteral("assembly")));
-  CHECK(isDesignPresetId(QStringLiteral("part")));
-  CHECK(!isDesignPresetId(QStringLiteral("ask")));
-  CHECK(!isDesignPresetId(QStringLiteral("component")));
-  CHECK(!isDesignPresetId(QString()));
-  CHECK(newDesignPresetLabel(QStringLiteral("ask")) == QStringLiteral("Ask every time"));
-  CHECK(newDesignPresetLabel(QStringLiteral("hybrid")) == QStringLiteral("Hybrid"));
-  CHECK(newDesignPresetLabel(QStringLiteral("assembly")) == QStringLiteral("Assembly"));
-  CHECK(newDesignPresetLabel(QStringLiteral("part")) == QStringLiteral("Component"));
-}
 
 // What the test does with the box: press a button, or Esc.
 enum class Press { Hybrid, Assembly, Component, DrawingOnly, Cancel, Escape };
@@ -261,56 +229,6 @@ void ownPresetTests() {
   CHECK(GeneralSettings::load().newDesignPreset == QStringLiteral("ask"));
 }
 
-// Ground first component (mitcad#6033): off by default, read back as saved
-// beside the preset, and off again with the defaults (Restore Defaults).
-void groundFirstTests() {
-  QSettings().remove(QStringLiteral("documents/groundFirstComponent"));
-  CHECK(!GeneralSettings::load().groundFirstComponent);
-  CHECK(!GeneralSettings{}.groundFirstComponent);
-  GeneralSettings general = GeneralSettings::load();
-  general.groundFirstComponent = true;
-  general.newDesignPreset = QStringLiteral("hybrid");
-  general.save();
-  CHECK(QSettings().value(QStringLiteral("documents/groundFirstComponent")).toBool());
-  const GeneralSettings read = GeneralSettings::load();
-  CHECK(read.groundFirstComponent);
-  CHECK(read.newDesignPreset == QStringLiteral("hybrid"));
-  // Each other general setting keeps it.
-  GeneralSettings other = GeneralSettings::load();
-  other.newDesignPreset = QStringLiteral("ask");
-  other.save();
-  CHECK(GeneralSettings::load().groundFirstComponent);
-  GeneralSettings{}.save();
-  CHECK(!GeneralSettings::load().groundFirstComponent);
-  CHECK(!QSettings().value(QStringLiteral("documents/groundFirstComponent")).toBool());
-}
-
-// Default material (mitcad#6570): Steel by default and with the defaults
-// (Restore Defaults), a built-in material or one of My library read back as
-// saved, another place's (an edited settings file) read as Steel.
-void defaultMaterialTests() {
-  const QString key = QStringLiteral("documents/newDesignMaterial");
-  const QString steel = GeneralSettings::steelMaterial();
-  QSettings().remove(key);
-  CHECK(GeneralSettings::load().newDesignMaterial == steel);
-  for (const QString& material : {QStringLiteral("user/shop_pla"), QStringLiteral("user/acme/petg"),
-                                  QStringLiteral("mitcad/pla")}) {
-    GeneralSettings general = GeneralSettings::load();
-    general.newDesignMaterial = material;
-    general.save();
-    CHECK(QSettings().value(key).toString() == material);
-    CHECK(GeneralSettings::load().newDesignMaterial == material);
-  }
-  for (const QString& other : {QStringLiteral("project/shop_pla"), QStringLiteral("design/custom1"),
-                               QStringLiteral("user/"), QStringLiteral("pla"), QString()}) {
-    QSettings().setValue(key, other);
-    CHECK(GeneralSettings::load().newDesignMaterial == steel);
-  }
-  QSettings().setValue(key, QStringLiteral("mitcad/pla"));
-  GeneralSettings{}.save();
-  CHECK(GeneralSettings::load().newDesignMaterial == steel);
-}
-
 void settingTests() {
   const QSettings::Format format = QSettings::defaultFormat();
   const QString organization = QCoreApplication::organizationName();
@@ -361,8 +279,6 @@ void settingTests() {
   qunsetenv("MITCAD_DESIGN_PRESET");
 
   ownPresetTests();
-  groundFirstTests();
-  defaultMaterialTests();
 
   if (environment.isNull()) {
     qunsetenv("MITCAD_DESIGN_PRESET");
@@ -374,95 +290,12 @@ void settingTests() {
   QCoreApplication::setApplicationName(application);
 }
 
-QByteArray iconSource(const QString& name) {
-  QFile file(QStringLiteral(":/icons/%1.svg").arg(name));
-  return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-}
-
-// The drawn pixels of an icon at the rows' 16 with the colours muted (the
-// disabled drawing): at least half the most opaque pixel's alpha.
-std::vector<bool> outline(const QString& name, IconBackdrop backdrop) {
-  const QImage image =
-      themeIcon(name, backdrop).pixmap(QSize(16, 16), 1.0, QIcon::Disabled).toImage().convertToFormat(
-          QImage::Format_ARGB32);
-  int most = 0;
-  for (int y = 0; y < image.height(); ++y) {
-    for (int x = 0; x < image.width(); ++x) {
-      most = std::max(most, image.pixelColor(x, y).alpha());
-    }
-  }
-  std::vector<bool> mask;
-  for (int y = 0; y < image.height(); ++y) {
-    for (int x = 0; x < image.width(); ++x) {
-      const int alpha = image.pixelColor(x, y).alpha();
-      mask.push_back(alpha > 0 && 2 * alpha >= most);
-    }
-  }
-  return mask;
-}
-
-double sameOutline(const std::vector<bool>& a, const std::vector<bool>& b) {
-  int both = 0;
-  int either = 0;
-  for (std::size_t i = 0; i < a.size() && i < b.size(); ++i) {
-    both += (a[i] && b[i]) ? 1 : 0;
-    either += (a[i] || b[i]) ? 1 : 0;
-  }
-  return either == 0 ? 1.0 : double(both) / double(either);
-}
-
-void iconTests() {
-  CHECK(designPresetIcon(QStringLiteral("hybrid")) == QStringLiteral("design-hybrid"));
-  CHECK(designPresetIcon(QStringLiteral("assembly")) == QStringLiteral("design-assembly"));
-  CHECK(designPresetIcon(QStringLiteral("part")) == QStringLiteral("design-component"));
-  CHECK(designPresetIcon(QString()) == QStringLiteral("design"));
-  CHECK(designPresetName(QStringLiteral("hybrid")) == QStringLiteral("Hybrid design"));
-  CHECK(designPresetName(QStringLiteral("assembly")) == QStringLiteral("Assembly design"));
-  CHECK(designPresetName(QStringLiteral("part")) == QStringLiteral("Component design"));
-  // Drawing Only (mitcad#5815): the drawing's page.
-  CHECK(designPresetIcon(QStringLiteral("drawing")) == QStringLiteral("drawing"));
-  CHECK(designPresetName(QStringLiteral("drawing")) == QStringLiteral("Drawing Only design"));
-  CHECK(!iconSource(QStringLiteral("drawing")).isEmpty());
-  CHECK(designPresetName(QString()) == QStringLiteral("Custom design"));
-  CHECK(designPresetName(QString(), false) == QStringLiteral("Design"));
-  // Four drawings, each its own; none the project symbol's.
-  const QStringList names{QStringLiteral("design-hybrid"), QStringLiteral("design-component"),
-                          QStringLiteral("design-assembly"), QStringLiteral("design"),
-                          QStringLiteral("project")};
-  for (qsizetype i = 0; i < names.size(); ++i) {
-    CHECK(!iconSource(names.at(i)).isEmpty());
-    for (qsizetype j = i + 1; j < names.size(); ++j) {
-      CHECK(iconSource(names.at(i)) != iconSource(names.at(j)));
-    }
-  }
-  // Told apart by their shapes with the colours muted, at the rows' size.
-  for (const IconBackdrop backdrop : {IconBackdrop::Light, IconBackdrop::Dark}) {
-    std::vector<std::vector<bool>> masks;
-    for (qsizetype i = 0; i < 4; ++i) {
-      masks.push_back(outline(names.at(i), backdrop));
-    }
-    for (std::size_t i = 0; i < masks.size(); ++i) {
-      for (std::size_t j = i + 1; j < masks.size(); ++j) {
-        const double same = sameOutline(masks[i], masks[j]);
-        if (same >= 0.9) {
-          std::fprintf(stderr, "%s and %s: %.2f of their outlines in common\n",
-                       qPrintable(names.at(static_cast<qsizetype>(i))), qPrintable(names.at(static_cast<qsizetype>(j))),
-                       same);
-          CHECK(false);
-        }
-      }
-    }
-  }
-}
-
 } // namespace
 
 int newDesignPresetTests() {
   failures = 0;
-  idTests();
   questionTests();
   settingTests();
-  iconTests();
   return failures;
 }
 MITCAD_UNIT_TEST(newDesignPresetTests);

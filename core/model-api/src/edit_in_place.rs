@@ -9,7 +9,7 @@
 //! refers to in the assembly ([`run_command`]) and its answer says so
 //! (`in_place_notices`); the `document` query tells the mode (`in_place`).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -18,6 +18,47 @@ use super::{ApiError, DocumentCrateOps, parse, read_json};
 use mitcad_model::Document;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::kernel::Kernel;
+
+/// What [`in_place_target`] reads.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Target {
+    /// The linked component in the holder.
+    component: ComponentUid,
+    /// The holder's folder, which its links are followed from; the folder it
+    /// was read from when left out.
+    #[serde(default)]
+    base: Option<PathBuf>,
+    /// To open the design, not to edit it in place.
+    #[serde(default)]
+    open: bool,
+}
+
+/// Which design's file [`begin_edit_in_place`] of `component` is to be given
+/// (mitcad#7205), or, with `open`, which one Open Linked Design opens: the
+/// design the component is linked from, or, for a component inside a design
+/// linked with its components, the one that owns it, through as many linked
+/// designs as it takes; their files are read. `request`: `component` (the
+/// holder's), `base` (the holder's folder), `open`. The answer: `component`
+/// (the holder's component that stands for the design), `file` (the
+/// design's; it need not be there), `through` (the files of the linked
+/// designs between, the outermost first). To edit it, a design that cannot
+/// be followed is refused with its file and the reason.
+pub fn in_place_target<K: Kernel>(holder: &Document<K>, request: &str) -> Result<String, ApiError> {
+    let target: Target = parse(read_json(request)?, "edit in place")?;
+    let found = holder.in_place_target(target.component, target.base.as_deref(), target.open)?;
+    let through: Vec<String> = found
+        .through
+        .iter()
+        .map(|f| f.to_string_lossy().into_owned())
+        .collect();
+    Ok(json!({
+        "component": found.component,
+        "file": found.file.to_string_lossy(),
+        "through": through,
+    })
+    .to_string())
+}
 
 /// What [`begin_edit_in_place`] reads.
 #[derive(Debug, Deserialize)]
@@ -62,14 +103,16 @@ struct Finish {
 /// null without other bodies), `bodies` (the assembly's bodies there),
 /// `active` (the component active in `linked`: its root, or, for a
 /// component inside a design linked with its components, the design's own
-/// component it stands for, mitcad#3657).
+/// component it stands for, mitcad#3657). `linked` is the design
+/// [`in_place_target`] names.
 pub fn begin_edit_in_place<K: Kernel>(
     linked: &mut Document<K>,
     holder: &Document<K>,
     request: &str,
 ) -> Result<String, ApiError> {
     let begin: Begin = parse(read_json(request)?, "edit in place")?;
-    let mut context = holder.in_place_context(begin.component)?;
+    let folder = begin.path.as_deref().and_then(Path::parent);
+    let mut context = holder.in_place_context_from(begin.component, folder)?;
     context.file = begin.path;
     let label = begin
         .holder
@@ -167,7 +210,12 @@ pub(crate) fn run_command<K: Kernel>(
         return doc.run_command(command);
     }
     let name = command.get("cmd").and_then(Value::as_str);
-    if matches!(name, Some("undo" | "redo")) {
+    // Nor do poses, which refer to nothing; the Redo steps they leave stay
+    // (mitcad#7378).
+    if matches!(
+        name,
+        Some("undo" | "redo" | "pose_occurrences" | "undo_pose" | "redo_pose")
+    ) {
         return doc.run_command(command);
     }
     let on_the_steps = name.is_some_and(|name| ON_THE_STEPS.contains(&name));

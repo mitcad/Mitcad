@@ -11,10 +11,7 @@
 # search, Ctrl+Tab in recently used order with the list held and let go,
 # canceled and wrapping, a quick release with the list held back, Next Tab
 # and Previous Tab, and another window's design in the list
-# (tools/ui-scripts/open-designs-list.mitcad-ui). The pictures
-# (open-designs-overflow.png, open-designs-list.png, design-switch-list.png)
-# are kept in the test's folder (MITCAD_UI_LOG_DIR when check-all gives
-# one).
+# (tools/ui-scripts/open-designs-list.mitcad-ui).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-open-designs-list-test.sh
@@ -52,8 +49,4 @@ UI_RUNNER=""
 grep -q '^TestDriver: FAIL' "$UI_LOG" && ui_fail 'a failed driver step'
 ui_expect_log 'Ctrl+Tab switches: kept recent' 'Ctrl+Tab switches in recently used order'
 ui_expect_log 'TestDriver: done' 'the open designs list, its search and the recently used switch'
-pictures=${MITCAD_UI_LOG_DIR:-$root/build}
-for picture in open-designs-overflow open-designs-list design-switch-list; do
-  [ -s "$work/$picture.png" ] && cp "$work/$picture.png" "$pictures/$picture.png"
-done
 ui_finish 'UI open designs list and design switch'

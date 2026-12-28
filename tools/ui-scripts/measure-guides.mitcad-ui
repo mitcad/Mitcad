@@ -42,7 +42,6 @@ wait-log '^Measure readout callout distance at '
 wait-log '^Measure readout callout axis at '
 wait-log '^Measure readout callout pick1 at '
 wait-log '^Measure readout callout pick2 at '
-screenshot '${MITCAD_TEST_WORK}/measure-guides.png'
 # The Axis distance's callout lights its panel row.
 mark
 hover-logged '^Measure readout callout axis at '
@@ -57,13 +56,11 @@ mark
 hover-logged '^Panel Measure result Minimum distance at '
 wait-log '^Panel Measure result Minimum distance hovered: 1 places$'
 wait-log '^Notice hover highlighted: panel: segment 4[.]250,0[.]000,10[.]000 to 30[.]750,0[.]000,10[.]000 [(]1 drawn[)]$'
-screenshot '${MITCAD_TEST_WORK}/measure-guides-minimum-hovered.png'
 mark
 hover-logged '^Panel Measure result Axis distance at '
 wait-log '^Panel Measure result Axis distance hovered: 1 places$'
 expect-log '^Panel Measure result Minimum distance left$'
 wait-log '^Notice hover highlighted: panel: segment 0[.]000,0[.]000,10[.]000 to 35[.]000,0[.]000,10[.]000 [(]1 drawn[)]$'
-screenshot '${MITCAD_TEST_WORK}/measure-guides-axis-hovered.png'
 mark
 hover-logged '^Panel Measure result 1 Diameter at '
 wait-log '^Panel Measure result Axis distance left$'

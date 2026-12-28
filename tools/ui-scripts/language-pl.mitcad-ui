@@ -9,16 +9,16 @@
 #   4. the layout (mitcad#3077, as the other languages'): the Box panel, an
 #      Extrude choice (in Polish, the context Choice) and the Appearances
 #      dialog fit with their Polish texts.
-# Layouts: Docked and Floating (tools/ui-language-test.sh runs it in both,
-# mitcad#2779).
-# Run by tools/ui-language-test.sh (Linux) and
+# Layouts: Docked and Floating (tools/ui-language-pl-test.sh runs it in
+# both, mitcad#2779).
+# Run by tools/ui-language-pl-test.sh (Linux) and
 # tools/ui-windows-language-test.ps1 (Windows) and
 # tools/ui-macos-language-test.sh (macOS).
 expect-ever '^Language: pl [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels Start Bryła Powierzchnia Siatka 'Części arkuszowe' Złożenie Budowa Statyczne Modalne Wyboczenie Cieplne 'Naprężenia cieplne' Nieliniowe Zmęczenie Topologia 'Wytrzymałość wydruku' Aerodynamika Śmigło Pompa Opływ 'Druk 3D' Laser CNC Zarządzaj
+expect-ribbon-labels Start Bryła Powierzchnia Siatka 'Części arkuszowe' Złożenie Budowa Statyczne Modalne Wyboczenie Cieplne 'Naprężenia cieplne' Nieliniowe Zmęczenie 'Test upadku' Drgania Topologia 'Wytrzymałość wydruku' tr:Aircraft Śmigło Pompa Opływ 'Druk 3D' Laser CNC Zarządzaj
 
 # 2. The English name in the command search: Fit has the same English name
 #    across platforms; the preferences command itself is called Settings on

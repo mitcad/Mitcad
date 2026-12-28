@@ -33,8 +33,8 @@
 #   4. Opened again: each pattern's panel shows its stored options (Extent
 #      and Symmetric chosen, the Extent label; Symmetric checked).
 #   5. The Pattern Type from the selection made before the command
-#      (mitcad#1290), as tools/ui-pattern-options-test.sh does, on a
-#      30 x 20 x 6 block with a 5 mm hole cut through it (Extrude2, F4; its
+#      (mitcad#1290; tools/ui-pattern-options-test.sh starts each command
+#      from one of the two selections, on its cube), on a 30 x 20 x 6 block with a 5 mm hole cut through it (Extrude2, F4; its
 #      wall F4:side(c1) on F2.b0): the hole's wall selected in the view,
 #      then Extrude2 in the timeline, start Rectangular Pattern, Circular
 #      Pattern, Pattern on Path and Mirror with Pattern Type Features and
@@ -155,9 +155,9 @@ Write-Host '--- 0. The SOLID CREATE menu (mitcad#579)'
 # after it logged its entries.
 $solidCreate = 'Create Sketch | - | Extrude | Revolve | Sweep | Loft | Helix | Rib | Web | Emboss' +
   ' | - | Hole | Cell Grid | Thread' +
-  ' | - | Box | Cylinder | Tube | Cone | Sphere | Torus | Coil | Pipe | Wing' +
+  ' | - | Box | Cylinder | Tube | Cone | Sphere | Torus | Coil | Pipe | Wing | Wing Structure' +
   ' | - | Pattern > [Rectangular Pattern | Circular Pattern | Pattern on Path | Pattern at Points | Table Pattern] | Mirror | Thicken | Midsurface | Boundary Fill' +
-  ' | - | Curves > [Intersection Curve | Projected Curve | Helix Curve | 3D Equation Curve | Isoparametric Curve | Blend Curve | Composite Curve | Curve Through Points | Curve on Face | Offset Curve]' +
+  ' | - | Curves > [Intersection Curve | Projected Curve | Helix Curve | 3D Equation Curve | Isoparametric Curve | Blend Curve | Composite Curve | Curve Through Points | Curve on Face | Offset Curve | Silhouette Curve]' +
   ' | - | Plastic Feature | Envelope | Form | Flex' +
   ' | - | Machine Elements > [Gear | Gear Pair | Pulley | Belt Drive | Bearing'
 Ui-Mark

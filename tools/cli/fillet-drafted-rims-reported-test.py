@@ -21,13 +21,18 @@ the walls) rounded by 6 mm, beside Fillet2's edge. The edges are picked by
 the names of their faces on the body after Fillet1 (the walls: Extrude3's
 and Extrude4's side faces and Fillet1's rounding between Extrude3's sides),
 leaving out edges that lie in the mirror plane (x = 0) or in the back face
-(y = 0). The cases, each one mitcad-cli run on the design:
+(y = 0). The first run asks the saved fillets and Mirror1 and picks these
+edges. The cases:
 
 - `together`: Fillet2 edited to round its edge and every RIM and DECK edge;
 - `rim alone`, `deck alone`: a Fillet of each chain after Fillet2;
 - `rim then deck`, `deck then rim`: a Fillet of one chain after Fillet2 and
   one of the other after it, its edges picked again on the body the first
   left (the first one's roundings count as walls), as the reporter tried.
+
+`together` and the two orders are a mitcad-cli run on the design each; a
+chain's `alone` case is asked in the run that then picks the other chain's
+edges for its order, so that the first Fillet is computed once for both.
 
 In each case every fillet builds (status ok or warning), Fillet1 stays ok,
 Mirror1 rebuilds (ok), and the mirrored body is one valid solid. The DECK
@@ -65,11 +70,23 @@ failed, its last fillet tries (MITCAD_DRESSUP_TRIES) printed; so are those
 of the design as saved, where its own Fillet1 fails. Skipped when
 the folder or the design is not there.
 
-With `--deck-alone` (cli.fillet_drafted_deck_reported, mitcad#5873) only
-the edges are picked and the DECK chain rounded in a Fillet of its own
-after Fillet2, traced, with the same requirements.
+With `--concave-first` (cli.fillet_drafted_deck_concave_first_reported,
+mitcad#6797) the DECK chain is rounded in two Fillets after the RIM's own:
+first its concave edges (the top with the pocket's wall and with the
+pocket's rim rounding), then its convex ones (the top with the boss's walls
+and with their rim rounding). The first rounding's end takes the top's tip
+between the two rim roundings away and meets the sphere there; the second
+Fillet's chain goes on along that edge and ends in a point. All three
+Fillets build, with the same requirements and the volume of the OCCT lab.
 
-  python3 fillet-drafted-rims-reported-test.py --cli <mitcad-cli> --work <folder> [--deck-alone]
+With `--one-fillet` (cli.fillet_drafted_deck_one_fillet_reported,
+mitcad#6855) every DECK edge is rounded in one Fillet after the RIM's own,
+once with the pocket's edges listed first and once with the boss's: the two
+chains, a concave and a convex one, end at the top's tip between the two rim
+roundings; the convex one is rounded first whichever is listed first, to the
+same volume, that of `rim then deck`.
+
+  python3 fillet-drafted-rims-reported-test.py --cli <mitcad-cli> --work <folder> [--concave-first | --one-fillet]
 """
 
 import argparse
@@ -96,6 +113,7 @@ TOP = "F35:end(r{c12[c23,c13],c13[c27,c12],c23[c29,c12],c27[c29,c13],c29[c27,c23
 WALL_PREFIXES = ("F35:side(", "F36:side(")
 FIRST = "F5831"
 SECOND = "F5832"
+THIRD = "F5833"
 RADIUS = 6.0
 # The mirrored body with the DECK chain's own Fillet, in mm3: twice the half
 # body worked out in the OCCT lab (mitcad#5873: 124678.709 before the Fillet;
@@ -108,6 +126,9 @@ DECK_VOLUME = 2 * 124502.339
 RIM_VOLUME = 2 * 124486.575
 RIM_THEN_DECK_VOLUME = 2 * 124284.742
 DECK_THEN_RIM_VOLUME = 2 * 124346.797
+# The same with the RIM's Fillet, the DECK chain's concave edges and then its
+# convex ones, a Fillet each (mitcad#6797).
+CONCAVE_THEN_CONVEX_VOLUME = 2 * 124285.141
 VOLUME_WITHIN = 1.0  # mm3
 IN_PLANE = 1e-3  # mm: an edge in the mirror plane or the back face
 TRIES_SHOWN = 60  # the last fillet tries printed for a case that failed
@@ -182,6 +203,17 @@ def chains(edges, rounded=()):
     return rim, deck
 
 
+def concave_and_convex(deck):
+    """The DECK edges `deck` apart: those with the pocket's wall or its rim
+    rounding (Extrude4, the walls that rise from the top: concave) and those
+    with the boss's walls or their rim roundings (Extrude3: convex)."""
+    concave, convex = [], []
+    for name in deck:
+        beside = [face for face in edge_faces(name) if not named(face, TOP)]
+        (concave if any("F36:side(" in face for face in beside) else convex).append(name)
+    return concave, convex
+
+
 def edges_of(answer):
     found = answer.get("edges", answer) if isinstance(answer, dict) else answer
     return found or []
@@ -196,7 +228,7 @@ def dump_env(work, case, traced=False):
     os.makedirs(folder, exist_ok=True)
     env = dict(os.environ)
     env.update({"MITCAD_DRESSUP_DUMP": folder,
-                "MITCAD_DRESSUP_DUMP_ONLY": ",".join((FILLET1, FILLET2, FIRST, SECOND)),
+                "MITCAD_DRESSUP_DUMP_ONLY": ",".join((FILLET1, FILLET2, FIRST, SECOND, THIRD)),
                 "MITCAD_DRESSUP_DUMP_BUILDS": "0.001",
                 "MITCAD_DRESSUP_TRIES": "1"})
     if traced:
@@ -217,26 +249,20 @@ def write_trace(work, case, said):
     return lines
 
 
-def run_case(cli, work, case, design, steps, queries, env=None):
-    """mitcad-cli run of `steps` on `design` with `queries` asked after
-    them: (the answers or None when the run failed, its standard error)."""
+def run_case(cli, work, case, design, steps, env=None):
+    """mitcad-cli run of `steps` on `design`: (the answers of its query
+    steps in their order or None when the run failed, its standard error)."""
     name = case.replace(" ", "-")
     script = os.path.join(work, f"{name}-script.json")
+    steps = [{"comment": f"mitcad#5830: {case}."}] + list(steps)
     with open(script, "w", encoding="utf-8") as f:
-        json.dump([{"comment": f"mitcad#5830: {case}."}] + list(steps), f, indent=1)
-    arguments = [cli, "run", script, "--open", design]
-    answers = []
-    for i, query in enumerate(queries):
-        asked = os.path.join(work, f"{name}-query{i}.json")
-        with open(asked, "w", encoding="utf-8") as f:
-            json.dump(query, f, indent=1)
-        answers.append(os.path.join(work, f"{name}-query{i}-answer.json"))
-        arguments += ["--query", asked, answers[-1]]
-    done = timed_run(case, arguments, env=env)
+        json.dump(steps, f, indent=1)
+    answers = os.path.join(work, f"{name}-answers.json")
+    done = timed_run(case, [cli, "run", script, "--open", design, "--answers", answers], env=env)
     if done.returncode != 0:
         said = ((done.stdout or "") + (done.stderr or "")).strip().splitlines()
         return None, "\n".join(said[-12:])
-    return [load(path) for path in answers], done.stderr or ""
+    return [answer for step, answer in zip(steps, load(answers)) if "query" in step], done.stderr or ""
 
 
 def error_words(feature):
@@ -275,37 +301,39 @@ def marker_after(design, uid):
     return uids.index(uid) + 1
 
 
-def picked(cli, work, case, design, steps, position, rounded=()):
-    """The RIM and DECK edges on BODY after `steps` with the marker at
-    `position`, or None when the run failed."""
-    query = {"query": "edges", "body": BODY, "geometry": True}
-    answers, said = run_case(cli, work, case, design, list(steps) + [{"cmd": "set_marker", "position": position}],
-                             [query])
-    if answers is None:
-        print(f"FAIL {case}: the run failed:\n{said}")
-        return None
-    rim, deck = chains(edges_of(answers[0]), rounded)
+def edges_at(position):
+    """The steps that ask BODY's edges with the marker at `position`."""
+    return [{"cmd": "set_marker", "position": position},
+            {"query": {"query": "edges", "body": BODY, "geometry": True}}]
+
+
+def picked(case, answer, rounded=()):
+    """The RIM and DECK edges in the edges query's `answer`, printed."""
+    rim, deck = chains(edges_of(answer), rounded)
     print(f"{case}: {len(rim)} rim edges and {len(deck)} deck edges")
     for name in rim + deck:
         print(f"     {name[:TEXT]}")
     return rim, deck
 
 
-def rounded_case(cli, work, design, outcome, steps, fillets, traced=(), volume=None):
+def rounded_case(cli, work, design, outcome, steps, fillets, traced=(), volume=None, then=()):
     """`steps` run on the design with the dump on; `fillets` the uids of the
     fillets they make or edit, each checked built, then Fillet1, Mirror1 and
     the mirrored body (its volume `volume` where given). With `traced` (uids
     of fillets) the case runs with the dressup trace on (write_trace), and
     where it fails those fillets' traced steps and the tries past the narrow
-    faces are printed."""
+    faces are printed. `then`: steps of the same run after the case's
+    queries; the answers of its query steps, None when the run failed."""
     uids = list(fillets)
     queries = [{"query": "feature", "uid": uid} for uid in uids + [FILLET1, MIRROR]]
     queries.append({"query": "check_geometry", "bodies": [BODY], "intersections": False})
     queries.append({"query": "bodies", "volumes": True})
-    answers, said = run_case(cli, work, outcome.name, design, steps, queries,
-                             env=dump_env(work, outcome.name, bool(traced)))
-    if not outcome.expect(answers is not None, f"the run failed:\n{said}"):
-        return
+    found, said = run_case(cli, work, outcome.name, design,
+                           list(steps) + [{"query": query} for query in queries] + list(then),
+                           env=dump_env(work, outcome.name, bool(traced)))
+    if not outcome.expect(found is not None, f"the run failed:\n{said}"):
+        return None
+    answers, after = found[:len(queries)], found[len(queries):]
     trace = write_trace(work, outcome.name, said) if traced else []
     for uid, feature in zip(uids + [FILLET1, MIRROR], answers):
         status = feature.get("status")
@@ -344,15 +372,19 @@ def rounded_case(cli, work, design, outcome, steps, fillets, traced=(), volume=N
             outcome.say(f"     ... {len(tries) - TRIES_SHOWN} earlier fillet tries")
         for line in tries[-TRIES_SHOWN:]:
             outcome.say(f"     {line[:TEXT]}")
+    return after
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
     parser.add_argument("--work", required=True)
-    # (Only the deck chain's own Fillet after Fillet2, with the trace:
-    # cli.fillet_drafted_deck_reported, mitcad#5873.)
-    parser.add_argument("--deck-alone", action="store_true")
+    # (The rim's Fillet, the deck chain's concave edges and then its convex
+    # ones: cli.fillet_drafted_deck_concave_first_reported, mitcad#6797.)
+    parser.add_argument("--concave-first", action="store_true")
+    # (The rim's Fillet and every deck edge in one more, listed both ways
+    # round: cli.fillet_drafted_deck_one_fillet_reported, mitcad#6855.)
+    parser.add_argument("--one-fillet", action="store_true")
     args = parser.parse_args()
     work = os.path.abspath(args.work)
     design = find_design(work, FOLDER, SKIP, ids=(DESIGN, ARCHIVE))
@@ -362,50 +394,80 @@ def main():
     features = {f.get("uid"): f for f in stored.get("features", [])}
     for uid, kind in ((FILLET1, "fillet"), (FILLET2, "fillet"), (MIRROR, "mirror")):
         check(features.get(uid, {}).get("type") == kind, f"the design's {uid} is no {kind}: {features.get(uid)}")
-    check(FIRST not in features and SECOND not in features, f"the design has a feature {FIRST} or {SECOND}")
+    check(not {FIRST, SECOND, THIRD} & set(features), f"the design has a feature {FIRST}, {SECOND} or {THIRD}")
     own = list(features[FILLET2].get("edges") or [])
 
-    if args.deck_alone:
-        # The deck chain picked after Fillet1 and rounded in a Fillet of its
-        # own after Fillet2: built, Fillet1 kept, Mirror1 rebuilt, one valid
-        # solid; the trace written and, where it fails, its steps printed.
-        edges = picked(args.cli, work, "picked", design, [], marker_after(stored, FILLET1))
-        if edges is None:
-            fail("the edges after Fillet1 could not be read")
-        check(edges[1], "no deck edges after Fillet1")
-        outcome = Outcome("deck alone")
-        rounded_case(args.cli, work, design, outcome,
-                     [{"cmd": "add_feature", "after": FILLET2, "uid": FIRST, "def": fillet(edges[1])}],
-                     [FIRST, FILLET2], traced=(FIRST,), volume=DECK_VOLUME)
-        print(f"{'ok  ' if not outcome.failures else 'FAIL'} {outcome.name}")
-        for line in outcome.lines:
-            print(line)
-        if outcome.failures:
-            fail(f"{len(outcome.failures)} findings:\n" + "\n".join(outcome.failures))
-        print("fillet drafted deck reported: the slanted top's chain rounded at 6 mm in a Fillet of its own, "
-              "Mirror1 rebuilt, one valid solid")
-        return 0
-
-    # The design as saved. (Fillet1's own input and the kernel's builds of it
-    # are written too: where it fails, they tell whether the body came to it
-    # already spoiled or left it so, mitcad#6450.)
-    answers, said = run_case(args.cli, work, "saved", design, [],
-                             [{"query": "feature", "uid": uid} for uid in (FILLET1, FILLET2, MIRROR)],
-                             env=dump_env(work, "saved", traced=True))
-    check(answers is not None, f"the saved design did not open:\n{said}")
-    for feature in answers:
+    # The design as saved, then the edges after Fillet1. (Fillet1's own input
+    # and the kernel's builds of it are written too: where it fails, they tell
+    # whether the body came to it already spoiled or left it so, mitcad#6450.)
+    saved = (FILLET1, FILLET2, MIRROR)
+    answers, said = run_case(args.cli, work, "picked", design,
+                             [{"query": {"query": "feature", "uid": uid}} for uid in saved]
+                             + edges_at(marker_after(stored, FILLET1)),
+                             env=dump_env(work, "picked", traced=True))
+    check(answers is not None, f"the saved design did not open or its edges after Fillet1 could not be read:\n{said}")
+    for feature in answers[:len(saved)]:
         print(f"saved: {feature.get('uid')} ({feature.get('name')}): {feature.get('status')}")
     if answers[0].get("status") != "ok":
         for line in said.splitlines():
             if line.startswith(("dressup-dump:", "dressup-tries:")) or (line.startswith(TRACE) and FILLET1 in line):
                 print(f"     {line[:TEXT]}")
     check(answers[0].get("status") == "ok", f"Fillet1 is {answers[0].get('status')} as saved: {error_words(answers[0])}")
-
-    edges = picked(args.cli, work, "picked", design, [], marker_after(stored, FILLET1))
-    if edges is None:
-        fail("the edges after Fillet1 could not be read")
-    rim, deck = edges
+    rim, deck = picked("picked", answers[len(saved)])
     check(rim and deck, f"no rim ({len(rim)}) or no deck ({len(deck)}) edges after Fillet1")
+
+    if args.concave_first:
+        # The rim chain rounded after Fillet2, the deck's edges picked on the
+        # body it leaves; then a Fillet of the concave ones and one of the
+        # convex ones.
+        first = {"cmd": "add_feature", "after": FILLET2, "uid": FIRST, "def": fillet(rim)}
+        answers, said = run_case(args.cli, work, "rim picked", design,
+                                 [first] + edges_at(marker_after(stored, FILLET2) + 1),
+                                 env=dump_env(work, "rim picked"))
+        check(answers is not None, f"the edges after the rim's Fillet could not be read:\n{said}")
+        again = picked("rim picked", answers[0], rounded=(FIRST,))
+        concave, convex = concave_and_convex(again[1])
+        check(concave and convex, f"{len(concave)} concave and {len(convex)} convex deck edges after the rim's Fillet")
+        outcome = Outcome("concave then convex")
+        rounded_case(args.cli, work, design, outcome,
+                     [first, {"cmd": "add_feature", "after": FIRST, "uid": SECOND, "def": fillet(concave)},
+                      {"cmd": "add_feature", "after": SECOND, "uid": THIRD, "def": fillet(convex)}],
+                     [FIRST, SECOND, THIRD, FILLET2], traced=(SECOND, THIRD), volume=CONCAVE_THEN_CONVEX_VOLUME)
+        print(f"{'ok  ' if not outcome.failures else 'FAIL'} {outcome.name}")
+        for line in outcome.lines:
+            print(line)
+        if outcome.failures:
+            fail(f"{len(outcome.failures)} findings:\n" + "\n".join(outcome.failures))
+        print("fillet drafted deck concave first reported: the slanted top's concave edges and then its convex ones "
+              "rounded at 6 mm after the rims, Mirror1 rebuilt, one valid solid of the exact volume")
+        return 0
+
+    if args.one_fillet:
+        # The rim chain rounded after Fillet2, the deck's edges picked on the
+        # body it leaves, all in one more Fillet.
+        first = {"cmd": "add_feature", "after": FILLET2, "uid": FIRST, "def": fillet(rim)}
+        answers, said = run_case(args.cli, work, "rim picked", design,
+                                 [first] + edges_at(marker_after(stored, FILLET2) + 1),
+                                 env=dump_env(work, "rim picked"))
+        check(answers is not None, f"the edges after the rim's Fillet could not be read:\n{said}")
+        again = picked("rim picked", answers[0], rounded=(FIRST,))
+        concave, convex = concave_and_convex(again[1])
+        check(concave and convex, f"{len(concave)} concave and {len(convex)} convex deck edges after the rim's Fillet")
+        failures = []
+        for name, listed in (("concave listed first", concave + convex), ("convex listed first", convex + concave)):
+            outcome = Outcome(name)
+            rounded_case(args.cli, work, design, outcome,
+                         [first, {"cmd": "add_feature", "after": FIRST, "uid": SECOND, "def": fillet(listed)}],
+                         [FIRST, SECOND, FILLET2], traced=(SECOND,), volume=RIM_THEN_DECK_VOLUME)
+            print(f"{'ok  ' if not outcome.failures else 'FAIL'} {outcome.name}")
+            for line in outcome.lines:
+                print(line)
+            failures += outcome.failures
+        if failures:
+            fail(f"{len(failures)} findings:\n" + "\n".join(failures))
+        print("fillet drafted deck one fillet reported: all the slanted top's edges rounded at 6 mm in one Fillet after "
+              "the rims, listed either way round, Mirror1 rebuilt, one valid solid of the exact volume")
+        return 0
 
     outcomes = []
     together = Outcome("together")
@@ -416,30 +478,24 @@ def main():
                  [{"cmd": "edit_feature", "uid": FILLET2, "def": definition}], [FILLET2])
     outcomes.append(together)
 
-    for label, chain, traced, volume in (("rim alone", rim, (), RIM_VOLUME), ("deck alone", deck, (FIRST,), DECK_VOLUME)):
-        outcome = Outcome(label)
-        rounded_case(args.cli, work, design, outcome,
-                     [{"cmd": "add_feature", "after": FILLET2, "uid": FIRST, "def": fillet(chain)}], [FIRST, FILLET2],
-                     traced, volume=volume)
-        outcomes.append(outcome)
-
     after_first = marker_after(stored, FILLET2) + 1
-    for label, chain, other, volume in (("rim then deck", rim, 1, RIM_THEN_DECK_VOLUME),
-                                        ("deck then rim", deck, 0, DECK_THEN_RIM_VOLUME)):
-        outcome = Outcome(label)
+    for one, two, chain, other, traced, volume, both in (
+            ("rim", "deck", rim, 1, (), RIM_VOLUME, RIM_THEN_DECK_VOLUME),
+            ("deck", "rim", deck, 0, (FIRST,), DECK_VOLUME, DECK_THEN_RIM_VOLUME)):
         first = {"cmd": "add_feature", "after": FILLET2, "uid": FIRST, "def": fillet(chain)}
-        again = picked(args.cli, work, f"{label} picked", design, [first], after_first, rounded=(FIRST,))
-        if not outcome.expect(again is not None, "the edges after the first fillet could not be read"):
-            outcomes.append(outcome)
+        alone, outcome = Outcome(f"{one} alone"), Outcome(f"{one} then {two}")
+        outcomes += [alone, outcome]
+        after = rounded_case(args.cli, work, design, alone, [first], [FIRST, FILLET2], traced, volume=volume,
+                             then=edges_at(after_first))
+        if not outcome.expect(after is not None, "the edges after the first fillet could not be read"):
             continue
+        again = picked(f"{outcome.name} picked", after[0], rounded=(FIRST,))
         second = again[other]
         if not outcome.expect(second, "no edges of the second chain left after the first fillet"):
-            outcomes.append(outcome)
             continue
         rounded_case(args.cli, work, design, outcome,
                      [first, {"cmd": "add_feature", "after": FIRST, "uid": SECOND, "def": fillet(second)}],
-                     [FIRST, SECOND, FILLET2], (FIRST, SECOND), volume=volume)
-        outcomes.append(outcome)
+                     [FIRST, SECOND, FILLET2], (FIRST, SECOND), volume=both)
 
     failures = []
     for outcome in outcomes:

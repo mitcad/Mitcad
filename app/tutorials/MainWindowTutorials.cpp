@@ -844,7 +844,7 @@ bool MainWindow::tutorialBridgeCall(const QString& request, QString* answer, QSt
       QString ignored;
       if (GuideStep::parse(stepJson, &ignored).entity.isValid()) {
         *error = QStringLiteral("The tutorial's design is not open in its window any more");
-        qInfo().noquote() << QStringLiteral("Tutorial bridge: the step was refused: %1").arg(*error);
+        qInfo().noquote() << QStringLiteral("Tutorial bridge: the step was refused: %1").arg(logname::text(*error));
         return false;
       }
     }
@@ -860,13 +860,13 @@ bool MainWindow::tutorialBridgeCall(const QString& request, QString* answer, QSt
           *error = QStringLiteral("A tutorial of this source cannot show or allow %1: it sends the design or data out "
                                   "of MitCad, changes its settings or runs code")
                        .arg(loggedCall(id));
-          qInfo().noquote() << QStringLiteral("Tutorial bridge: the step was refused: %1").arg(*error);
+          qInfo().noquote() << QStringLiteral("Tutorial bridge: the step was refused: %1").arg(logname::text(*error));
           return false;
         }
       }
     }
     if (!startGuideStep(stepJson, error)) {
-      qInfo().noquote() << QStringLiteral("Tutorial bridge: the step was refused: %1").arg(*error);
+      qInfo().noquote() << QStringLiteral("Tutorial bridge: the step was refused: %1").arg(logname::text(*error));
       return false;
     }
     result = guide()->state();
@@ -1006,12 +1006,12 @@ bool MainWindow::tutorialBridgeCall(const QString& request, QString* answer, QSt
     // only while the window holds the tutorial's own design (mitcad#2615).
     if (!ownDesign) {
       *error = QStringLiteral("The tutorial's design is not open in its window any more");
-      qInfo().noquote() << QStringLiteral("Tutorial bridge: query refused: %1").arg(*error);
+      qInfo().noquote() << QStringLiteral("Tutorial bridge: query refused: %1").arg(logname::text(*error));
       return false;
     }
     if (modelBusy() || !m_import.isNull()) {
       *error = QStringLiteral("The design is computing; ask again in a moment");
-      qInfo().noquote() << QStringLiteral("Tutorial bridge: query refused: %1").arg(*error);
+      qInfo().noquote() << QStringLiteral("Tutorial bridge: query refused: %1").arg(logname::text(*error));
       return false;
     }
     const QString openSketch = m_sketch != nullptr && m_sketch->isActive() ? m_sketch->uid() : QString();
@@ -1022,7 +1022,7 @@ bool MainWindow::tutorialBridgeCall(const QString& request, QString* answer, QSt
       result = read.object();
     } catch (const std::exception& failure) {
       *error = errorText(failure);
-      qInfo().noquote() << QStringLiteral("Tutorial bridge: query refused: %1").arg(modelText(failure));
+      qInfo().noquote() << QStringLiteral("Tutorial bridge: query refused: %1").arg(logname::text(modelText(failure)));
       return false;
     }
     qInfo().noquote() << QStringLiteral("Tutorial bridge: query %1 answered")
@@ -1079,7 +1079,8 @@ bool MainWindow::tutorialBridgeCall(const QString& request, QString* answer, QSt
     };
     const GuideDemonstration demonstration = GuideDemonstration::parse(args, load, devicePixelRatioF(), error);
     if (demonstration.frames.isEmpty() || !guide()->demonstrate(demonstration, error)) {
-      qInfo().noquote() << QStringLiteral("Tutorial bridge: the demonstration was refused: %1").arg(*error);
+      qInfo().noquote() << QStringLiteral("Tutorial bridge: the demonstration was refused: %1")
+                               .arg(logname::text(*error));
       return false;
     }
     result = guide()->state();

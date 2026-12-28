@@ -44,10 +44,12 @@
 //! The same holds for a body that a cut and paste at or after the item
 //! moves (mitcad#6282): its record is read where it names a piece of the
 //! split whose other piece the producer's index names, both still in one
-//! component. Elsewhere such a record is not looked for, as above (in a
-//! reported design a cut and paste named the third of a split's three
-//! pieces, which kept the split body's id in the replay but not in the
-//! file, and the index took another piece away).
+//! component, or the record's piece not in the component the body is moved
+//! into: the blob to be wary of is that component's. Elsewhere such a
+//! record is not looked for, as above (in a reported design a cut and paste
+//! named the third of a split's three pieces, which kept the split body's
+//! id in the replay but not in the file, and the index named another piece,
+//! which an item before it had moved into the destination already).
 
 use mitcad_dump::Fingerprint;
 use std::collections::HashMap;
@@ -241,16 +243,19 @@ impl<K: Kernel> Importer<'_, K> {
     }
 
     /// The body a record names where the producer's index names the other
-    /// piece of the same split in the same component (mitcad#6282, see the
-    /// module's notes); `None` for every other body.
-    fn recorded_piece(&self, fp: &Fingerprint, source: &str) -> Option<BodyUid> {
+    /// piece of the same split (mitcad#6282, see the module's notes), the
+    /// two in one component or the record's piece outside the one the item
+    /// `moved_by` moves the body into; `None` for every other body.
+    fn recorded_piece(&self, fp: &Fingerprint, source: &str, moved_by: i64) -> Option<BodyUid> {
         let stored = self.oracle.built_state(self.oracle.cursor?)?;
         let producer = fp.f3d.as_ref().and_then(|f| f.producer);
         let (uid, _) = self.body_of_record(source, producer, stored).ok()?;
         let other = self.produced_by_index(fp)?;
+        let at = self.doc.body_component(uid);
         (other != uid
             && self.split_siblings(uid, other)
-            && self.doc.body_component(uid) == self.doc.body_component(other))
+            && (at == self.doc.body_component(other)
+                || at != Some(self.components.of_item(moved_by))))
         .then_some(uid)
     }
 
@@ -261,12 +266,10 @@ impl<K: Kernel> Importer<'_, K> {
         if let (Some(entity), Some(now)) = (
             fp.f3d.as_ref().and_then(|f| f.body_entity),
             self.translating,
-        ) && self
-            .cut_sources()
-            .get(&entity)
-            .is_some_and(|&last| last >= now)
+        ) && let Some(&last) = self.cut_sources().get(&entity)
+            && last >= now
         {
-            let piece = self.recorded_piece(fp, &source);
+            let piece = self.recorded_piece(fp, &source, last);
             if crate::tracing() {
                 match piece {
                     Some(uid) => eprintln!(

@@ -28,6 +28,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/pick-list.mitcad-ui
 ui_start_display
 # In both layouts (mitcad#2957: the list the sketch reuses stays as it was).
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== $layout"
   export MITCAD_TEST_WORK=$work/$layout
   mkdir -p "$MITCAD_TEST_WORK"

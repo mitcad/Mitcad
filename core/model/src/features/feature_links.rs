@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::sketch::{SketchPlane, topo_features};
 use super::spatial_sketch::{SpatialSource, sources_of, sources_of_mut};
-use super::{FeatureDef, LoftSectionDef};
+use super::{FeatureDef, LoftSectionDef, PatternBoundary};
 use crate::datum::OriginDatum;
 use crate::ids::{BodyUid, FeatureUid};
 use crate::links::OccurrenceLink;
@@ -241,6 +241,7 @@ macro_rules! link_places {
                 profiles!(d.profiles.$iter());
                 profiles!(d.keepouts.$iter());
             }
+            D::LivingHinge(d) => profiles!(d.profiles.$iter()),
             D::SheetCut(d) => profiles!(d.profiles.$iter()),
             // A panel slot names its profile again, to keep the panel's
             // identity.
@@ -271,6 +272,15 @@ macro_rules! link_places {
                     }
                 }
                 features!(d.datum_links);
+            }
+            // The sketch profile that keeps its copies inside (mitcad#7076).
+            D::RectangularPattern(d) => {
+                if let Some(boundary) = d.boundary.$get()
+                    && let PatternBoundary::Profile { profile } = & $($mutable)? **boundary
+                {
+                    let key = LinkKey::Feature(profile.sketch);
+                    out.extend($one(Reference, key, profile.link.$get()));
+                }
             }
             // A tool by its body, or in an occurrence (mitcad#544).
             D::Combine(d) => {
@@ -326,7 +336,12 @@ macro_rules! link_places {
                     out.extend($one(Reference, LinkKey::Feature(mate), d.mate_link.$get()));
                 }
             }
-            D::Weld(d) => bodies!(d.links),
+            // And the second part's own, where it is a copy of the first's
+            // component (mitcad#7511).
+            D::Weld(d) => {
+                bodies!(d.links);
+                out.extend($one(Reference, LinkKey::Body(d.other), d.other_link.$get()));
+            }
             D::ReferenceFaces(d) => {
                 let kind = if d.detached.is_some() { Remembered } else { Reference };
                 for source in d.sources.$iter() {
@@ -434,7 +449,7 @@ macro_rules! link_places {
             | D::PocketInsert(_)
             | D::PressPull(_)
             | D::PrintRegions(_)
-            | D::RectangularPattern(_)
+            | D::RebuildSurface(_)
             | D::RemoveBody(_)
             | D::ReplaceFace(_)
             | D::Rest(_)
@@ -459,6 +474,7 @@ macro_rules! link_places {
             | D::SheetExtend(_)
             | D::SheetFlange(_)
             | D::SheetFold(_)
+            | D::SheetJog(_)
             | D::SheetLoftedFlange(_)
             | D::SheetPunch(_)
             | D::SheetRefold(_)
@@ -467,6 +483,7 @@ macro_rules! link_places {
             | D::SheetSweptFlange(_)
             | D::SheetUnfold(_)
             | D::Shell(_)
+            | D::SilhouetteCurve(_)
             | D::SnapFit(_)
             | D::SplitFace(_)
             | D::SplitForBed(_)
@@ -481,6 +498,7 @@ macro_rules! link_places {
             | D::Unstitch(_)
             | D::UntrimSurface(_)
             | D::Web(_)
+            | D::WingStructure(_)
             | D::WoodJoint(_)
             | D::WrapBody(_) => {}
         }
@@ -652,6 +670,14 @@ mod tests {
             &stored(
                 json!({"type": "weld", "kind": "fillet", "body": "F2.b0", "other": "F4.b0",
                            "size": 3, "links": {"F2.b0": link(1), "F4.b0": link(2)}}),
+            ),
+            &[1, 2],
+        );
+        // Two copies of one component (mitcad#7511).
+        check(
+            &stored(
+                json!({"type": "weld", "kind": "groove", "body": "F2.b0", "other": "F2.b0",
+                           "size": 3, "links": {"F2.b0": link(1)}, "other_link": link(2)}),
             ),
             &[1, 2],
         );

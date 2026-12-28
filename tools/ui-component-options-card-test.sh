@@ -31,7 +31,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-component-options-card.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-component-options-card.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_LIBRARIES_DIR=$work/cache
 lib=$work/test-cards
@@ -95,5 +95,5 @@ ui_expect_log 'Edit Options closed without a change' 'Cancel puts the component 
 ui_expect_log "Edit Options of " 'OK keeps the options'
 ui_expect_log 'Browser gear click Root/' 'the bin placed unchanged has the gear too (checked in the script)'
 ui_expect_log "Edit Options accepted: Size = 'double'" 'Edit Options works on the bin placed unchanged'
-ui_expect_log 'TestDriver: done' 'the placing card and the gear card previewed, kept and took back as expected'
+ui_expect_log 'TestDriver: done' 'the placing card and the gear card previewed, cancelled and kept as expected'
 ui_finish 'UI component options on tool cards'

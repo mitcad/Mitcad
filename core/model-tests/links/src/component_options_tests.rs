@@ -531,6 +531,14 @@ fn a_linked_design_with_options_follows_the_design_and_its_file() {
     std::fs::write(dir.join("board.mitcad"), wider.to_json()).unwrap();
     let messages = doc.update_links(Some(&dir)).unwrap();
     assert_eq!(messages.len(), 1, "{messages:?}");
+    assert!(
+        messages[0].contains("is updated from board.mitcad"),
+        "{messages:?}"
+    );
+    let configured = doc.component_options(board_uid).unwrap().configured;
+    let parameters = configured.expect("its design").state.parameters;
+    let width = parameters.value(parameters.find("W").unwrap()).unwrap();
+    assert!((width - 300.0).abs() < 1e-6, "{width}");
     assert!((length(&doc, board_uid) - 500.0).abs() < 1e-6);
     assert_eq!(doc.state().library_sources.0.len(), 1);
     // A copy has its own parameters.
@@ -763,4 +771,35 @@ fn a_library_part_inserted_unchanged_keeps_its_options_5555() {
     .unwrap());
     assert!(!doc.component_has_options(copy));
     assert!(doc.component_options(copy).is_none());
+}
+
+/// The `components` query says of each component with options its row, its
+/// values per occurrence and its variants, and configures it once for all
+/// of them (mitcad#7018).
+#[test]
+fn the_components_query_configures_each_component_once() {
+    let mut doc = shelf();
+    let boards: Vec<ComponentUid> = ["1000 mm", "1200 mm", "1400 mm"]
+        .iter()
+        .map(|length| {
+            uid(&insert(
+                &mut doc,
+                json!({"Length": length, "Color": "'White'"}),
+            ))
+        })
+        .collect();
+    let before = mitcad_model::part_options::configurations_made();
+    let listed = query(&doc, json!({"query": "components"}));
+    let made = mitcad_model::part_options::configurations_made() - before;
+    assert_eq!(made, boards.len() as u64);
+    for board in &boards {
+        let shown = listed["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["uid"] == board.to_string())
+            .unwrap();
+        assert_eq!(shown["has_options"], true, "{shown}");
+        assert_eq!(shown["occurrences"], 1, "{shown}");
+    }
 }

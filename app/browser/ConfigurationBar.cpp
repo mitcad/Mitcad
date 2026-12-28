@@ -23,6 +23,7 @@
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "DocumentHost.hpp"
 
 namespace mitcad {
@@ -448,7 +449,7 @@ void ConfigurationBar::run(const QJsonObject& command, const QString& what) {
       }
       if (!blocked.isEmpty()) {
         showNotice(blocked, true);
-        qDebug().noquote() << QStringLiteral("Configuration refused: %1").arg(blocked);
+        qDebug().noquote() << QStringLiteral("Configuration refused: %1").arg(logname::text(blocked));
         refresh();
         return;
       }
@@ -458,18 +459,18 @@ void ConfigurationBar::run(const QJsonObject& command, const QString& what) {
           const QString text = tr("%1 is refused: %2").arg(what, refused->describe());
           showNotice(text, true);
           m_host.showStatus(text, NoticeLevel::Error);
-          qDebug().noquote() << QStringLiteral("Configuration refused: %1").arg(refused->describe());
+          qDebug().noquote() << QStringLiteral("Configuration refused: %1").arg(logname::text(refused->describe()));
         } else {
           const QString notice = cfg::movesNotice(cfg::readMoves(result.value(QStringLiteral("moves"))));
           showNotice(notice, false);
           if (!notice.isEmpty()) {
             m_host.showStatus(notice, NoticeLevel::Information);
-            qDebug().noquote() << QStringLiteral("Configuration moves: %1").arg(notice);
+            qDebug().noquote() << QStringLiteral("Configuration moves: %1").arg(logname::text(notice));
           }
         }
       } else if (!m_host.lastCancelled()) {
         showNotice(mitcad::modelMessage(m_host.lastError()), true);
-        qDebug().noquote() << QStringLiteral("Configuration refused: %1").arg(m_host.lastError());
+        qDebug().noquote() << QStringLiteral("Configuration refused: %1").arg(logname::text(m_host.lastError()));
       }
       refresh();
     };
@@ -495,7 +496,7 @@ void ConfigurationBar::runForm(const QJsonObject& command) {
         blocked = m_host.changeBlockedReason();
       }
       if (!blocked.isEmpty()) {
-        qDebug().noquote() << QStringLiteral("Configuration refused: %1").arg(blocked);
+        qDebug().noquote() << QStringLiteral("Configuration refused: %1").arg(logname::text(blocked));
         refresh();
         m_form->showRefusal(blocked);
         return;
@@ -505,17 +506,17 @@ void ConfigurationBar::runForm(const QJsonObject& command) {
         refresh();
         m_form->showResult(result);
         if (const std::optional<cfg::Refusal> refused = cfg::readRefusal(result.value(QStringLiteral("refused")))) {
-          qDebug().noquote() << QStringLiteral("Configuration refused: %1").arg(refused->describe());
+          qDebug().noquote() << QStringLiteral("Configuration refused: %1").arg(logname::text(refused->describe()));
         } else if (const QString notice = cfg::movesNotice(cfg::readMoves(result.value(QStringLiteral("moves"))));
                    !notice.isEmpty()) {
           m_host.showStatus(notice, NoticeLevel::Information);
-          qDebug().noquote() << QStringLiteral("Configuration moves: %1").arg(notice);
+          qDebug().noquote() << QStringLiteral("Configuration moves: %1").arg(logname::text(notice));
         }
       } else if (m_host.lastCancelled()) {
         refresh();
       } else {
         const QString problem = mitcad::modelMessage(m_host.lastError());
-        qDebug().noquote() << QStringLiteral("Configuration refused: %1").arg(m_host.lastError());
+        qDebug().noquote() << QStringLiteral("Configuration refused: %1").arg(logname::text(m_host.lastError()));
         refresh();
         m_form->showRefusal(problem);
       }

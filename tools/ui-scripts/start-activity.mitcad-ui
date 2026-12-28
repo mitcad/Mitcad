@@ -54,7 +54,6 @@ expect-log '^Cloud activity: marked read 3, 0 unread$'
 
 # 4. The newest entry: the publication's page, signed in.
 wait-idle
-sleep 300
 mark
 click-logged '^Start page cloud activity 1 at '
 expect-log '^Start page chosen: Activity vote Cable clip$'
@@ -63,7 +62,6 @@ wait-log '^Cloud web link: opened$' 30
 
 # 5. Show All.
 wait-idle
-sleep 300
 mark
 click-logged '^Start page cloud activity all at '
 expect-log '^Start page chosen: Activity Show All$'
@@ -72,7 +70,6 @@ wait-log '^Cloud web link: opened$' 30
 
 # 6. Off: the Activity goes, nothing more asked.
 wait-idle
-sleep 300
 mark
 command cloud.sign_out
 wait-log '^Cloud: signed out$' 10

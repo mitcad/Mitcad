@@ -21,6 +21,7 @@
 #include <exception>
 
 #include "framework/Icons.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -96,7 +97,7 @@ void MainWindow::toggleSurroundingBodies(const BodyPlace& anchor) {
                   "measured."),
                NoticeLevel::Error);
     qWarning().noquote() << QStringLiteral("Surrounding bodies of %1 refused: %2")
-                                .arg(logged, QString::fromUtf8(error.what()));
+                                .arg(logged, logname::text(QString::fromUtf8(error.what())));
     return;
   }
   // Those the design hides: by their own light bulbs or their parents'

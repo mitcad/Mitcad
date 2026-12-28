@@ -25,6 +25,9 @@
 #     cut); Escape brings back the caps of the blocks at the marker, and the
 #     root is activated again.
 #   - Remove Section Analysis takes the caps away.
+#   - A section turned about an axis (mitcad#823): YZ turned -30 degrees
+#     about Z cuts two of the blocks aslant, 461.88 mm²; kept, edited with
+#     its Axis and Angle, and saved with them.
 #   - The clips off the UI thread (mitcad#438), each view round made to wait
 #     3 s: the window takes a new distance while the round at x = 0 runs,
 #     which is told to stop and shows nothing; the blocks are clipped and
@@ -34,9 +37,6 @@
 #     are logged by stage (mitcad#3408). Cancel while the
 #     round at x = 12 runs: it ends as cancelled, the blocks are whole
 #     again, nothing of it is shown or measured.
-#   - A section turned about an axis (mitcad#823): YZ turned 45 degrees
-#     about Z through a 10 mm cube's middle reads 141.42 mm²; kept, edited
-#     with its Axis and Angle, and saved with them.
 #   - The hatch lies in the section plane (mitcad#2146): the look line's
 #     largest distance of the hatch from the plane is 0 (within 0.000001
 #     mm) for the blocks' caps, and for a 2000 x 1000 x 500 mm block cut
@@ -80,6 +80,9 @@ cat > "$WORK/model.json" << EOF
 ]
 EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
+# The same blocks for the second start: the first saves an analysis in $FILE.
+ROUNDS=$WORK/rounds.mitcad
+cp "$FILE" "$ROUNDS"
 
 # The palette of app/browser/ComponentColors.hpp: the first and second
 # component, and the default cap colour.
@@ -205,6 +208,46 @@ ui_mark
 ui_step "remove section analysis (search)" ui_command "Remove Section Analysis"
 ui_expect_new "Section caps: none" "the caps are gone"
 
+# A section turned about an axis (mitcad#823), on the blocks as they are:
+# YZ turned -30 degrees about Z runs along x = y tan 30. It cuts the first
+# two blocks (x 0 to 11.5 and 17.3 to 28.9) in 20 / cos 30 = 23.094 mm by
+# 10 mm each, 461.88 mm2 and 132.376 mm in all, and passes the third (x 34.6
+# at y = 60). Unturned it lies on the blocks' side faces: no numbers read.
+# Remove Section Analysis only hid Section1, so this one is Section2.
+echo "--- Turned 30 degrees about Z"
+ui_mark
+ui_step "section analysis (search)"        ui_command "Section Analysis"
+ui_pick_origin_row YZ
+ui_expect_new "Section Analysis Faces/Plane: 1 plane [plane yz]" "YZ picked"
+ui_step "the Axis input"                   ui_click_logged "Panel Section Analysis input axis"
+ui_pick_origin_row Z
+ui_expect_new "Section Analysis Axis: 1 axis [axis z]" "Z the axis"
+ui_expect_new "Manipulator Section Analysis angle at" "a ring about the axis"
+ui_mark
+ui_step "-30 degrees"                      ui_type_in "Panel Section Analysis input angle" "-30"
+ui_expect_new "Inspect Section Analysis: area 461.88, length 132.376" "two blocks cut aslant: 461.88 mm²" 10
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Kept Section Analysis as Section2" "kept in the document"
+# The Origin folder, opened for the picks, leaves more rows than the
+# Browser's card shows in Floating, the Analysis folder below them
+# (mitcad#7613).
+ui_step "scroll the Browser to its row"    ui_browser_reveal "Browser Root/Analysis/Section2"
+ui_expect_new "Browser Root/Analysis/Section2 at" "listed in the Analysis folder"
+ui_double_click_expect "Browser Root/Analysis/Section2" "Editing analysis Section2 with Section Analysis" \
+  "its panel opens"
+ui_expect_new "Section Analysis Axis: 1 axis [axis z]" "with its axis"
+ui_expect_new "Inspect Section Analysis: area 461.88, length 132.376" "and its angle" 10
+ui_step "close (Escape)"                   ui_key Escape
+ui_expect_new "Command Section Analysis cancelled" "closed unchanged"
+ui_mark
+ui_step "save (Ctrl+S)"                    ui_key ctrl+s
+ui_expect_new "Saved $FILE" "saved"
+turned=$(python3 -c 'import json, sys
+a = json.load(open(sys.argv[1]))["analyses"][1]
+print(a["plane"], a["axis"], round(a["angle"], 6))' "$FILE") || ui_fail "no second analysis in the file"
+[ "$turned" = "yz z -0.523599" ] || ui_fail "the file's turned section: $turned"
+echo "ok   saved with its axis and angle"
+
 # line_of "text": the number of the first line since the mark that has the
 # text, 0 when none has.
 line_of() {
@@ -219,7 +262,7 @@ line_of() {
 # without waiting for the app to be idle.
 echo "--- Off the UI thread: a newer distance supersedes the round that runs"
 ui_stop_app
-MITCAD_TEST_SECTION_DELAY_MS=3000 ui_start_app --open "$FILE"
+MITCAD_TEST_SECTION_DELAY_MS=3000 ui_start_app --open "$ROUNDS"
 ui_step "fit (F6)"                         ui_key F6
 ui_expect_log "Bodies shown: " "the blocks shown"
 ui_mark
@@ -287,54 +330,6 @@ tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q '"origin":\[12,0,0\]}}: 3 bodies f
 [ "$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -c '^Inspect Section Analysis: area ')" = 0 ] ||
   ui_fail "the cancelled round's section was measured"
 echo "ok   nothing of the cancelled round shown, the app goes on"
-
-# A section turned about an axis (mitcad#823): a 10 mm cube about the Z
-# axis through its middle, YZ turned 45 degrees about Z cuts it along its
-# diagonal, 10 x 10 sqrt(2) = 141.42 mm².
-echo "--- Turned 45 degrees about an axis through the cube's middle"
-ui_stop_app
-cat > "$WORK/cube.json" << EOF
-[
-  {"cmd": "sketch.create"},
-  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [-5, -5], "width": 10, "height": 10},
-  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "$R"}],
-    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}}
-]
-EOF
-CUBE=$WORK/cube.mitcad
-"$CLI" run "$WORK/cube.json" --save "$CUBE" > "$WORK/cli-cube.log" 2>&1 || { cat "$WORK/cli-cube.log"; ui_fail "mitcad-cli (cube)"; }
-ui_start_app --open "$CUBE"
-ui_step "fit (F6)"                         ui_key F6
-ui_expect_log "Bodies shown: " "the cube shown"
-ui_mark
-ui_step "section analysis (search)"        ui_command "Section Analysis"
-ui_pick_origin_row YZ
-ui_expect_new "Section Analysis Faces/Plane: 1 plane [plane yz]" "YZ picked"
-ui_expect_new "Inspect Section Analysis: area 100, length 40" "the cube cut square across at x = 0" 10
-ui_step "the Axis input"                   ui_click_logged "Panel Section Analysis input axis"
-ui_pick_origin_row Z
-ui_expect_new "Section Analysis Axis: 1 axis [axis z]" "Z the axis"
-ui_expect_new "Manipulator Section Analysis angle at" "a ring about the axis"
-ui_mark
-ui_step "45 degrees"                       ui_type_in "Panel Section Analysis input angle" "45"
-ui_expect_new "Inspect Section Analysis: area 141.42" "the cut along the diagonal: 141.42 mm²" 10
-ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Kept Section Analysis as Section1" "kept in the document"
-ui_expect_new "Browser Root/Analysis/Section1 at" "listed in the Analysis folder"
-ui_double_click_expect "Browser Root/Analysis/Section1" "Editing analysis Section1 with Section Analysis" \
-  "its panel opens"
-ui_expect_new "Section Analysis Axis: 1 axis [axis z]" "with its axis"
-ui_expect_new "Inspect Section Analysis: area 141.42" "and its angle" 10
-ui_step "close (Escape)"                   ui_key Escape
-ui_expect_new "Command Section Analysis cancelled" "closed unchanged"
-ui_mark
-ui_step "save (Ctrl+S)"                    ui_key ctrl+s
-ui_expect_new "Saved $CUBE" "saved"
-turned=$(python3 -c 'import json, sys
-a = json.load(open(sys.argv[1]))["analyses"][0]
-print(a["plane"], a["axis"], round(a["angle"], 6))' "$CUBE") || ui_fail "no analyses in the file"
-[ "$turned" = "yz z 0.785398" ] || ui_fail "the file's turned section: $turned"
-echo "ok   saved with its axis and angle"
 
 # The hatch of a large body's caps in the section plane (mitcad#2146): the
 # shared input script, as the Windows test runs it.

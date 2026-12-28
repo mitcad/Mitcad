@@ -1,0 +1,1398 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: many contours on one face without repeated work
+(mitcad#7270).
+
+Where many edges of one face are rounded or bevelled, each contour read the
+whole boundary of that face again, and each pair of contours was compared
+with projections and intersections of curves. For every edge of a gear's two
+side faces (410 edges, 138 contours, 205 edges round each side face) that was
+two thirds of the rounding and three quarters of the bevel, and it grew with
+the square of the edges:
+
+- the face's classifier (BRepTopAdaptor_FClass2d) made by every
+  BRepTopAdaptor_TopolTool for itself: 17 % of the rounding, 26 % of the
+  bevel;
+- 64 points of every arc of the face, taken at each step of every walk
+  (BRepBlend_StepOverCut): 22 and 21 %;
+- every contact projected on every edge of the face
+  (ChFi3d_ContactsAlongFaceEdges): 8 and 8 %;
+- the pairs of contours and of their contacts (OverlappingStripes,
+  sameContact, ChFi3d_StripeEdgeInter, crossPartOfTheWay,
+  ChFi3d_JoinAcrossNotches): 20 and 20 %.
+
+What changes:
+
+- BRepTopAdaptor_TopolTool::SharedFaces (new): while one lives, the tools
+  the thread makes on the own faces of a shape share each face's classifier
+  (one for each tolerance) and its arcs' polygons (ArcPolygons, new).
+  ChFi3d_Builder::Compute holds one while it computes the stripes.
+- BRepBlend_StepOverCut takes these polygons, and of them only those whose
+  box the step reaches. Tools of a derived class are asked for their arcs as
+  before.
+- ChFi3d_FaceEdges (new) keeps the boxes of the faces' edges and of the
+  contacts, and the edges at a face's vertices. A projection, an
+  intersection or a comparison is left out where the boxes, enlarged by its
+  tolerance, already show that nothing is met; a curve without an exact box
+  is always looked at.
+- OverlappingStripes finds a contact's edge of the spine once, and
+  ChFi3d_JoinAcrossNotches reads the vertices of the stripes' ends, and
+  whether the faces of an arc are tangent, once.
+- ChFi3d_Builder::ThreadWorkCounts (new) counts the calling thread's work of
+  these kinds, asked for and done.
+
+The conditions are the same, and so are the results. The gear is rounded in
+4.8 s instead of 14.3 and bevelled in 3.6 s instead of 13.0 in the OCCT lab.
+
+The patch's test: third_party/vcpkg-ports/docs/repeated-work.md, section 7270.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+index 7405065d..299f1d2f 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+@@ -55,7 +55,9 @@
+ #include <cstdio>
+ #include <cstdlib>
+ #include <BRepAdaptor_Curve2d.hxx>
++#include <BRepTopAdaptor_TopolTool.hxx>
+ #include <BRep_Tool.hxx>
++#include <Bnd_Box2d.hxx>
+ #include <TopoDS_Edge.hxx>
+ #include <algorithm>
+ #include <vector>
+@@ -100,7 +102,47 @@ static bool BRepBlend_StepOverCut(const occ::handle<Adaptor3d_TopolTool>& Arcs,
+   }
+   // The parameters along P1 P2 (0 to 1) where it crosses the arcs' polygons.
+   std::vector<double> aCross;
+-  for (Arcs->Init(); Arcs->More(); Arcs->Next())
++  // (Side Q0 Q1 of an arc's polygon.)
++  const auto aCrossSide = [&](const gp_Pnt2d& aQ0, const gp_Pnt2d& aQ1) {
++    const gp_Vec2d aSv(aQ0, aQ1);
++    const double   aDen = aR.Crossed(aSv);
++    if (std::abs(aDen) > 1.e-14 * aR.Magnitude() * aSv.Magnitude())
++    {
++      const gp_Vec2d aW(P1, aQ0);
++      const double   t = aW.Crossed(aSv) / aDen;
++      const double   u = aW.Crossed(aR) / aDen;
++      if (t > 0. && t < 1. && u >= 0. && u < 1.)
++      {
++        aCross.push_back(t);
++      }
++    }
++  };
++  // (A face's own arcs: their polygons made once for the face, and only
++  // those whose boxes the step reaches looked at (mitcad#7270). Each step of
++  // each contour's walk took 64 points of every arc of the face anew, a
++  // fifth of the rounding of a gear's side face. A tool that gives other
++  // arcs than its face's, as one joined over a seam, is asked for them.)
++  const bool isOwn = Arcs->DynamicType() == STANDARD_TYPE(BRepTopAdaptor_TopolTool);
++  if (isOwn)
++  {
++    Bnd_Box2d aStep;
++    aStep.Add(P1);
++    aStep.Add(P2);
++    aStep.Enlarge(1.e-9 * (1. + aR.Magnitude() + std::max(P1.XY().Modulus(), P2.XY().Modulus())));
++    for (const BRepTopAdaptor_TopolTool::ArcPolygon& anArc :
++         occ::down_cast<BRepTopAdaptor_TopolTool>(Arcs)->ArcPolygons())
++    {
++      if (anArc.IsLeftOut || aStep.IsOut(anArc.Box))
++      {
++        continue;
++      }
++      for (size_t i = 1; i < anArc.Points.size(); i++)
++      {
++        aCrossSide(anArc.Points[i - 1], anArc.Points[i]);
++      }
++    }
++  }
++  for (Arcs->Init(); !isOwn && Arcs->More(); Arcs->Next())
+   {
+     const occ::handle<Adaptor2d_Curve2d>&  anArc = Arcs->Value();
+     const occ::handle<BRepAdaptor_Curve2d> aBArc = occ::down_cast<BRepAdaptor_Curve2d>(anArc);
+@@ -119,18 +161,7 @@ static bool BRepBlend_StepOverCut(const occ::handle<Adaptor3d_TopolTool>& Arcs,
+     for (int i = 1; i <= n; i++)
+     {
+       const gp_Pnt2d aQ1 = anArc->Value(f + (l - f) * i / n);
+-      const gp_Vec2d aSv(aQ0, aQ1);
+-      const double   aDen = aR.Crossed(aSv);
+-      if (std::abs(aDen) > 1.e-14 * aR.Magnitude() * aSv.Magnitude())
+-      {
+-        const gp_Vec2d aW(P1, aQ0);
+-        const double   t = aW.Crossed(aSv) / aDen;
+-        const double   u = aW.Crossed(aR) / aDen;
+-        if (t > 0. && t < 1. && u >= 0. && u < 1.)
+-        {
+-          aCross.push_back(t);
+-        }
+-      }
++      aCrossSide(aQ0, aQ1);
+       aQ0 = aQ1;
+     }
+   }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index b011fc54..831018f1 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -59,6 +59,7 @@
+ #include <TopOpeBRepDS_SurfaceCurveInterference.hxx>
+ #include <BRep_Tool.hxx>
+ #include <BRepTopAdaptor_TopolTool.hxx>
++#include <memory>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+ #include <GeomAdaptor_Curve.hxx>
+ #include <GeomAdaptor_Surface.hxx>
+@@ -1677,7 +1678,8 @@ static bool contactBeyond(const TopOpeBRepDS_DataStructure&   DStr,
+                           const occ::handle<ChFiDS_SurfData>& B,
+                           const int                           onB,
+                           const TopoDS_Edge&                  EB,
+-                          const double                        Tol)
++                          const double                        Tol,
++                          ChFi3d_FaceEdges&                   theEdges)
+ {
+   const ChFiDS_FaceInterference& IA = onA == 1 ? A->InterferenceOnS1() : A->InterferenceOnS2();
+   const ChFiDS_FaceInterference& IB = onB == 1 ? B->InterferenceOnS1() : B->InterferenceOnS2();
+@@ -1698,6 +1700,14 @@ static bool contactBeyond(const TopOpeBRepDS_DataStructure&   DStr,
+   const double ua1 = IA.FirstParameter(), ua2 = IA.LastParameter();
+   const double ub1 = std::min(IB.FirstParameter(), IB.LastParameter());
+   const double ub2 = std::max(IB.FirstParameter(), IB.LastParameter());
++  // (The first point is refused without the three projections where A lies
++  // out of reach by the boxes: on a face with a few hundred contours nearly
++  // every pair does, mitcad#7270.)
++  if (!ChFi3d_FaceEdges::CountPair(
++        theEdges.MayBeNearer(EB, CA->Value(ua1 + (ua2 - ua1) / 4.), theEdges.ContactBox(DStr, B, onB))))
++  {
++    return false;
++  }
+   for (int i = 1; i <= 3; i++)
+   {
+     const gp_Pnt                Pa = CA->Value(ua1 + (ua2 - ua1) * i / 4.);
+@@ -1863,7 +1873,8 @@ static bool contactsCrossTwice(const TopOpeBRepDS_DataStructure& DStr,
+                                int&                              theIB,
+                                int&                              theKB,
+                                double                            theTA[2],
+-                               double                            theTB[2]);
++                               double                            theTB[2],
++                               ChFi3d_FaceEdges*                 theEdges = nullptr);
+ 
+ // Whether stripes A and B are open and have no spine end in common (so no
+ // corner in common either).
+@@ -1885,12 +1896,13 @@ static bool crossPartOfTheWay(const TopOpeBRepDS_DataStructure& DStr,
+                               const occ::handle<ChFiDS_Stripe>& A,
+                               const occ::handle<ChFiDS_Stripe>& B,
+                               const double                      tol3d,
+-                              const double                      tol2d)
++                              const double                      tol2d,
++                              ChFi3d_FaceEdges*                 theEdges = nullptr)
+ {
+   int    ia = 0, ka = 0, ib = 0, kb = 0;
+   double tA[2], tB[2];
+   return shareNoSpineEnd(A, B)
+-         && contactsCrossTwice(DStr, A, B, tol3d, tol2d, ia, ka, ib, kb, tA, tB);
++         && contactsCrossTwice(DStr, A, B, tol3d, tol2d, ia, ka, ib, kb, tA, tB, theEdges);
+ }
+ 
+ // Whether contacts of stripes A and B on a face they share cross each other
+@@ -2401,6 +2413,22 @@ static void removeRideOf(const occ::handle<ChFiDS_Stripe>&             S,
+ 
+ NCollection_List<occ::handle<ChFiDS_Stripe>> ChFi3d_Builder::OverlappingStripes()
+ {
++  ChFi3d_FaceEdges                             aFaceEdges;
++  // (A contact's edge of its spine on its face, spineEdgeOfData, looked for
++  // among all of the face's edges: once, not for every other contact there.)
++  std::map<std::pair<const ChFiDS_SurfData*, int>, TopoDS_Edge> aSpineEdges;
++  const auto aSpineEdge = [&aSpineEdges](const occ::handle<ChFiDS_Stripe>&   S,
++                                         const TopoDS_Face&                  F,
++                                         const occ::handle<ChFiDS_SurfData>& D,
++                                         const int                           onS) {
++    const std::pair<const ChFiDS_SurfData*, int> aKey(D.get(), onS);
++    auto                                         it = aSpineEdges.find(aKey);
++    if (it == aSpineEdges.end())
++    {
++      it = aSpineEdges.emplace(aKey, spineEdgeOfData(S->Spine(), F, D, onS)).first;
++    }
++    return it->second;
++  };
+   NCollection_List<occ::handle<ChFiDS_Stripe>> again;
+   const TopOpeBRepDS_DataStructure&            DStr = myDS->DS();
+   const double                                 tol  = 10. * tolapp3d;
+@@ -2433,16 +2461,16 @@ NCollection_List<occ::handle<ChFiDS_Stripe>> ChFi3d_Builder::OverlappingStripes(
+                 continue;
+               }
+               const TopoDS_Face F  = TopoDS::Face(DStr.Shape(a->Index(ka)));
+-              const TopoDS_Edge EA = spineEdgeOfData(A->Spine(), F, a, ka);
+-              const TopoDS_Edge EB = spineEdgeOfData(B->Spine(), F, b, kb);
++              const TopoDS_Edge EA = aSpineEdge(A, F, a, ka);
++              const TopoDS_Edge EB = aSpineEdge(B, F, b, kb);
+               if (EA.IsNull() || EB.IsNull() || EA.IsSame(EB))
+               {
+                 continue;
+               }
+               // (Not where the stripes' contacts on F cross once: their ends
+               // reach past each other beyond the crossing, mitcad#4863.)
+-              if (contactBeyond(DStr, a, ka, b, kb, EB, tol)
+-                  && contactBeyond(DStr, b, kb, a, ka, EA, tol)
++              if (contactBeyond(DStr, a, ka, b, kb, EB, tol, aFaceEdges)
++                  && contactBeyond(DStr, b, kb, a, ka, EA, tol, aFaceEdges)
+                   && !contactsCrossOnceOn(DStr, A, B, a->Index(ka), tol))
+               {
+                 found = true;
+@@ -2509,6 +2537,7 @@ static TopoDS_Edge nearestSpineEdge(const occ::handle<ChFiDS_Spine>& Sp, const g
+ 
+ NCollection_List<occ::handle<ChFiDS_Stripe>> ChFi3d_Builder::RollsInsteadOfOverflow()
+ {
++  ChFi3d_FaceEdges                             aFaceEdges;
+   NCollection_List<occ::handle<ChFiDS_Stripe>> again;
+   const TopOpeBRepDS_DataStructure&            DStr = myDS->DS();
+   const double                                 tol  = 10. * tolapp3d;
+@@ -2563,7 +2592,7 @@ NCollection_List<occ::handle<ChFiDS_Stripe>> ChFi3d_Builder::RollsInsteadOfOverf
+                   0.5 * gp_Vec(b->Vertex(true, kb).Point(), b->Vertex(false, kb).Point()));
+                 EB = nearestSpineEdge(B->Spine(), Pb);
+               }
+-              across = !EB.IsNull() && contactBeyond(DStr, a, ka, b, kb, EB, tol);
++              across = !EB.IsNull() && contactBeyond(DStr, a, ka, b, kb, EB, tol, aFaceEdges);
+             }
+           }
+         }
+@@ -8812,7 +8841,8 @@ static bool contactsCrossTwice(const TopOpeBRepDS_DataStructure& DStr,
+                                int&                              theIB,
+                                int&                              theKB,
+                                double                            theTA[2],
+-                               double                            theTB[2])
++                               double                            theTB[2],
++                               ChFi3d_FaceEdges*                 theEdges)
+ {
+   if (A->SetOfSurfData().IsNull() || B->SetOfSurfData().IsNull())
+   {
+@@ -8851,6 +8881,11 @@ static bool contactsCrossTwice(const TopOpeBRepDS_DataStructure& DStr,
+             continue;
+           }
+           Geom2dAdaptor_Curve aCA(FA.PCurveOnFace(), a1, a2), aCB(FB.PCurveOnFace(), b1, b2);
++          // (Contacts whose boxes lie apart do not cross, mitcad#7270.)
++          if (theEdges != nullptr && !ChFi3d_FaceEdges::CountPair(theEdges->MayMeet(aCA, aCB, 100. * tol2d)))
++          {
++            continue;
++          }
+           Geom2dInt_GInter    anInter(aCA, aCB, tol2d, Precision::PConfusion());
+           if (!anInter.IsDone())
+           {
+@@ -13176,6 +13211,18 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+   // functions, for the stripes computed again below.)
+   NCollection_List<occ::handle<ChFiDS_Stripe>> aRollingInverseStripes;
+   myOcctInverseStripes.Clear();
++  // (The contours' walks and pieces share each input face's classifier and
++  // arcs until the corners begin, which raise tolerances: each contour read
++  // the whole boundary of its faces again, mitcad#7270.)
++  auto       aSharedFaces    = std::make_unique<BRepTopAdaptor_TopolTool::SharedFaces>(myShape);
++  const auto aEndSharedFaces = [&aSharedFaces]() {
++    if (aSharedFaces)
++    {
++      ThreadWorkCounts().FacesAsked += aSharedFaces->NbAsked();
++      ThreadWorkCounts().FacesMade += aSharedFaces->NbMade();
++      aSharedFaces.reset();
++    }
++  };
+   // (A constant rounding along a closed chain whose contact line folds over
+   // itself on a face, computed: again with its guides split around the folds
+   // and the walk across each twisted (ChFi3d_SetFoldStripes). 0 where its
+@@ -14618,7 +14665,22 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+         return true;
+       }
+       aBoxA.Enlarge(aTolPiece);
+-      const bool anOut = aBoxA.IsOut(aBoxB);
++      bool anOut = aBoxA.IsOut(aBoxB);
++      // (Or an end of the one contact off the other's line: both ways round
++      // sameContact wants each contact's ends on the other's line. The whole
++      // circle of a gear's tips, whose contacts are arcs of it, holds every
++      // other contact in its box; a tip's ends lie in no other tooth's,
++      // mitcad#7270.)
++      Bnd_Box aBoxBx = aBoxB;
++      aBoxBx.Enlarge(aTolPiece);
++      for (const bool f : {true, false})
++      {
++        Bnd_Box aNearA = aBoxA, aNearB = aBoxBx;
++        aNearA.Enlarge(2. * aTolPiece);
++        aNearB.Enlarge(2. * aTolPiece);
++        anOut = anOut || aNearA.IsOut(SB->Vertex(f, onB).Point()) || aNearB.IsOut(SA->Vertex(f, onA).Point());
++      }
++      ChFi3d_FaceEdges::CountPair(!anOut);
+       aApart += anOut ? 1 : 0;
+       return anOut;
+     };
+@@ -14799,6 +14861,7 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+                    aPairs, aApart);
+     }
+   }
++  aEndSharedFaces();
+   // The roundings of lenses' two edges, joined once the others are computed.
+   FinishLensRoundings(done);
+ 
+@@ -15442,6 +15505,7 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+     NCollection_List<occ::handle<ChFiDS_Stripe>> aCutA, aCutB;
+     NCollection_Sequence<gp_Pnt>                 aCutPoints;
+     NCollection_Sequence<int>                    aCutCurves, aCutAgainst;
++    ChFi3d_FaceEdges aCrossEdges; // (the contacts' boxes)
+     for (itel.Initialize(myListStripe); itel.More(); itel.Next())
+     {
+       const occ::handle<ChFiDS_Stripe>& A = itel.Value();
+@@ -15475,7 +15539,7 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+         }
+         gp_Pnt aX[2];
+         int    aCurve = 0, aSurfAgainst = 0;
+-        if (!aCommon && crossPartOfTheWay(DStr, A, B, tolapp3d, tol2d)
++        if (!aCommon && crossPartOfTheWay(DStr, A, B, tolapp3d, tol2d, &aCrossEdges)
+             && trimCrossingStripes(DStr, A, B, tolapp3d, tol2d, aX, aCurve, aSurfAgainst))
+         {
+           aCutA.Append(A);
+@@ -15671,6 +15735,7 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+         aFilOrder.Append(itel.Value());
+       }
+     }
++    ChFi3d_FaceEdges aFaceEdges; // (the faces' edges, kept between the stripes)
+     for (itel.Initialize(aFilOrder), i1 = 0; itel.More(); itel.Next(), i1++)
+     {
+       const occ::handle<ChFiDS_Stripe>& st = itel.Value();
+@@ -15709,7 +15774,7 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+         try
+         {
+           OCC_CATCH_SIGNALS
+-          ChFi3d_StripeEdgeInter(st, aCheckStripe, DStr, tol2d);
++          ChFi3d_StripeEdgeInter(st, aCheckStripe, DStr, tol2d, aFaceEdges);
+         }
+         catch (Standard_Failure const& anException)
+         {
+@@ -15728,7 +15793,7 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+       // 05/02/02 akm ^^^
+       int solidindex = st->SolidIndex();
+       // Contacts along whole edges of their faces, once the corners are done.
+-      ChFi3d_ContactsAlongFaceEdges(DStr, st, myEFMap, tolapp3d);
++      ChFi3d_ContactsAlongFaceEdges(DStr, st, myEFMap, tolapp3d, aFaceEdges);
+       ChFi3d_FilDS(solidindex, st, DStr, myRegul, tolapp3d, tol2d);
+       // Contacts ending at a vertex of the spine where the blend comes to
+       // nothing: on the spine's own edge there as well.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index daa4c19c..736e2b17 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -73,6 +73,22 @@ class ChFi3d_Builder
+ public:
+   DEFINE_STANDARD_ALLOC
+ 
++  //! What the calling thread's builds asked of pairs whose number grows with
++  //! the square of the edges picked on one face (mitcad#7270): a test holds
++  //! the pairs that cost something to a number that grows with the edges.
++  struct WorkCounts
++  {
++    size_t EdgesAsked = 0; //!< a contact against an edge or a vertex of its face
++    size_t EdgesNear  = 0; //!< those not told apart by their boxes: projected
++    size_t PairsAsked = 0; //!< the contacts of two contours against each other on a face
++    size_t PairsNear  = 0; //!< those not told apart by their boxes: projected or intersected
++    size_t FacesAsked = 0; //!< a contour's walk or pieces asking for a face's classifier or arcs
++    size_t FacesMade  = 0; //!< those made, of the face's whole boundary
++  };
++
++  //! The calling thread's counts, for the caller to read and to set to zero.
++  Standard_EXPORT static WorkCounts& ThreadWorkCounts();
++
+   Standard_EXPORT virtual ~ChFi3d_Builder();
+ 
+   Standard_EXPORT void SetParams(const double Tang,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index df8ab8a5..a5dfaa94 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -34,12 +34,14 @@
+ #include <BRepAdaptor_Surface.hxx>
+ #include <gp_Vec2d.hxx>
+ #include <BRepClass_FaceClassifier.hxx>
++#include <BndLib.hxx>
+ #include <BRepLib.hxx>
+ #include <BRepTools.hxx>
+ #include <BRepTopAdaptor_HVertex.hxx>
+ #include <BRepTopAdaptor_TopolTool.hxx>
+ #include <BRep_Builder.hxx>
+ #include <ChFi3d.hxx>
++#include <ChFi3d_Builder.hxx>
+ #include <ChFi3d_SeamSide.hxx>
+ #include <ChFiDS_ChamfSpine.hxx>
+ #include <ChFiDS_FilSpine.hxx>
+@@ -3510,6 +3512,267 @@ NCollection_List<TopoDS_Shape> ChFi3d_ConsumedSpineFaces(const TopOpeBRepDS_Data
+   return aConsumed;
+ }
+ 
++// Adds to B a box holding the piece [T1, T2] of curve C: a line's, a
++// circle's or an ellipse's own, the poles of that piece of a B-spline or of
++// a Bezier curve (they hold the curve). False for other curves, or where the
++// piece cannot be taken (mitcad#7270).
++static bool addPieceBox(const occ::handle<Geom_Curve>& C, const double T1, const double T2, Bnd_Box& B)
++{
++  const double t1 = std::min(T1, T2), t2 = std::max(T1, T2);
++  try
++  {
++    OCC_CATCH_SIGNALS
++    const GeomAdaptor_Curve aC(C);
++    switch (aC.GetType())
++    {
++      case GeomAbs_Line:
++        BndLib::Add(aC.Line(), t1, t2, 0., B);
++        return true;
++      case GeomAbs_Circle:
++        if (t2 - t1 < 2. * M_PI)
++        {
++          BndLib::Add(aC.Circle(), t1, t2, 0., B);
++        }
++        else
++        {
++          BndLib::Add(aC.Circle(), 0., B);
++        }
++        return true;
++      case GeomAbs_Ellipse:
++        if (t2 - t1 < 2. * M_PI)
++        {
++          BndLib::Add(aC.Ellipse(), t1, t2, 0., B);
++        }
++        else
++        {
++          BndLib::Add(aC.Ellipse(), 0., B);
++        }
++        return true;
++      case GeomAbs_BezierCurve: {
++        const occ::handle<Geom_BezierCurve> aBezier = aC.Bezier();
++        for (int i = 1; i <= aBezier->NbPoles(); i++)
++        {
++          B.Add(aBezier->Pole(i));
++        }
++        return true;
++      }
++      case GeomAbs_BSplineCurve: {
++        occ::handle<Geom_BSplineCurve> aSpline = aC.BSpline();
++        const double                   aF = aSpline->FirstParameter(), aL = aSpline->LastParameter();
++        if (aSpline->IsPeriodic() || t1 < aF - Precision::PConfusion() || t2 > aL + Precision::PConfusion())
++        {
++          return false;
++        }
++        if (t1 > aF + Precision::PConfusion() || t2 < aL - Precision::PConfusion())
++        {
++          aSpline = occ::down_cast<Geom_BSplineCurve>(aSpline->Copy());
++          aSpline->Segment(std::max(t1, aF), std::min(t2, aL));
++        }
++        for (int i = 1; i <= aSpline->NbPoles(); i++)
++        {
++          B.Add(aSpline->Pole(i));
++        }
++        return true;
++      }
++      default:
++        return false;
++    }
++  }
++  catch (Standard_Failure const&)
++  {
++    return false;
++  }
++}
++
++// The slack of a comparison with a box, over the tolerance asked for: what
++// the ends of a projection's range and the box itself are rounded by.
++static const double THE_BOX_SLACK = 10. * Precision::Confusion();
++
++// The box of the contact curve C on [T1, T2]; void where it has none
++// (addPieceBox), and then every point counts as near.
++static Bnd_Box contactBox(const occ::handle<Geom_Curve>& C, const double T1, const double T2)
++{
++  Bnd_Box aBox;
++  if (!addPieceBox(C, T1, T2, aBox))
++  {
++    aBox.SetVoid();
++  }
++  return aBox;
++}
++
++const ChFi3d_FaceEdges::VertexEdges& ChFi3d_FaceEdges::EdgesAtVertices(const TopoDS_Face& F)
++{
++  if (!myVertexEdges.IsBound(F))
++  {
++    VertexEdges aVE;
++    TopExp::MapShapesAndAncestors(F, TopAbs_VERTEX, TopAbs_EDGE, aVE);
++    myVertexEdges.Bind(F, aVE);
++  }
++  return myVertexEdges.Find(F);
++}
++
++const ChFi3d_FaceEdges::EdgeBox& ChFi3d_FaceEdges::boxOf(const TopoDS_Edge& E)
++{
++  if (!myEdgeBoxes.IsBound(E))
++  {
++    EdgeBox                       aNew;
++    double                        f = 0., l = 0.;
++    const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(E, f, l);
++    TopExp::Vertices(E, aNew.V1, aNew.V2);
++    aNew.IsBoxed = !aC.IsNull() && !aNew.V1.IsNull() && !aNew.V2.IsNull() && addPieceBox(aC, f, l, aNew.Box);
++    if (aNew.IsBoxed)
++    {
++      // (The vertices may lie off the curve, by their tolerances.)
++      aNew.Box.Add(BRep_Tool::Pnt(aNew.V1));
++      aNew.Box.Add(BRep_Tool::Pnt(aNew.V2));
++    }
++    myEdgeBoxes.Bind(E, aNew);
++  }
++  return myEdgeBoxes.Find(E);
++}
++
++bool ChFi3d_FaceEdges::MayBeNearer(const TopoDS_Edge& E, const gp_Pnt& P, const Bnd_Box& CBox)
++{
++  const EdgeBox& anEdge = boxOf(E);
++  if (!anEdge.IsBoxed || CBox.IsVoid())
++  {
++    return true;
++  }
++  // (The farthest any point of the contact lies from any of the edge.)
++  Bnd_Box aBoth = anEdge.Box;
++  aBoth.Add(CBox);
++  Bnd_Box aPoint;
++  aPoint.Add(P);
++  return aPoint.Distance(anEdge.Box) <= std::sqrt(aBoth.SquareExtent()) + THE_BOX_SLACK;
++}
++
++const Bnd_Box& ChFi3d_FaceEdges::ContactBox(const TopOpeBRepDS_DataStructure&   DStr,
++                                            const occ::handle<ChFiDS_SurfData>& D,
++                                            const int                           onS)
++{
++  const std::pair<const ChFiDS_SurfData*, int> aKey(D.get(), onS);
++  const auto                                   it = myContactBoxes.find(aKey);
++  if (it != myContactBoxes.end())
++  {
++    return it->second;
++  }
++  const ChFiDS_FaceInterference& FI = D->Interference(onS);
++  const occ::handle<Geom_Curve>  C =
++    FI.LineIndex() > 0 ? DStr.Curve(FI.LineIndex()).Curve() : occ::handle<Geom_Curve>();
++  Bnd_Box aBox;
++  if (!C.IsNull())
++  {
++    aBox = contactBox(C, FI.FirstParameter(), FI.LastParameter());
++  }
++  return myContactBoxes.emplace(aKey, aBox).first->second;
++}
++
++const Bnd_Box2d& ChFi3d_FaceEdges::boxOf(const Geom2dAdaptor_Curve& C)
++{
++  const double t1 = C.FirstParameter(), t2 = C.LastParameter();
++  const std::tuple<const Geom2d_Curve*, double, double> aKey(C.Curve().get(), t1, t2);
++  const auto                                            it = myPieceBoxes.find(aKey);
++  if (it != myPieceBoxes.end())
++  {
++    return it->second.Box;
++  }
++  PieceBox aPiece;
++  aPiece.Curve = C.Curve();
++  if (C.GetType() == GeomAbs_Line)
++  {
++    BndLib::Add(C.Line(), t1, t2, 0., aPiece.Box);
++  }
++  else if (C.GetType() == GeomAbs_Circle && t2 - t1 < 2. * M_PI)
++  {
++    BndLib::Add(C.Circle(), t1, t2, 0., aPiece.Box);
++  }
++  else if (C.GetType() == GeomAbs_BSplineCurve && !C.BSpline()->IsPeriodic())
++  {
++    // (The poles hold the curve.)
++    occ::handle<Geom2d_BSplineCurve> aSpline = C.BSpline();
++    if (t1 > aSpline->FirstParameter() + Precision::PConfusion()
++        || t2 < aSpline->LastParameter() - Precision::PConfusion())
++    {
++      try
++      {
++        OCC_CATCH_SIGNALS
++        const occ::handle<Geom2d_BSplineCurve> aCut = occ::down_cast<Geom2d_BSplineCurve>(aSpline->Copy());
++        aCut->Segment(std::max(t1, aSpline->FirstParameter()), std::min(t2, aSpline->LastParameter()));
++        aSpline = aCut;
++      }
++      catch (Standard_Failure const&)
++      {
++        // (The poles of the whole curve hold the piece too.)
++      }
++    }
++    for (int i = 1; i <= aSpline->NbPoles(); i++)
++    {
++      aPiece.Box.Add(aSpline->Pole(i));
++    }
++  }
++  return myPieceBoxes.emplace(aKey, aPiece).first->second.Box;
++}
++
++bool ChFi3d_FaceEdges::MayMeet(const Geom2dAdaptor_Curve& aC1, const Geom2dAdaptor_Curve& aC2, const double Tol)
++{
++  const Bnd_Box2d& aB1 = boxOf(aC1);
++  const Bnd_Box2d& aB2 = boxOf(aC2);
++  if (aB1.IsVoid() || aB2.IsVoid())
++  {
++    return true;
++  }
++  Bnd_Box2d aBox = aB1;
++  aBox.Enlarge(Tol);
++  return !aBox.IsOut(aB2);
++}
++
++bool ChFi3d_FaceEdges::CountPair(const bool theNear)
++{
++  ChFi3d_Builder::WorkCounts& aCounts = ChFi3d_Builder::ThreadWorkCounts();
++  aCounts.PairsAsked++;
++  aCounts.PairsNear += theNear ? 1 : 0;
++  return theNear;
++}
++
++bool ChFi3d_FaceEdges::MayTouch(const TopoDS_Edge& E, const gp_Pnt& P, const double Tol)
++{
++  const EdgeBox& anEdge = boxOf(E);
++  if (!anEdge.IsBoxed)
++  {
++    return true;
++  }
++  // (The vertices' tolerances as they are now: the build raises some.)
++  Bnd_Box aBox = anEdge.Box;
++  aBox.Enlarge(Tol + std::max(BRep_Tool::Tolerance(anEdge.V1), BRep_Tool::Tolerance(anEdge.V2)) + THE_BOX_SLACK);
++  return !aBox.IsOut(P);
++}
++
++ChFi3d_Builder::WorkCounts& ChFi3d_Builder::ThreadWorkCounts()
++{
++  static thread_local WorkCounts aCounts;
++  return aCounts;
++}
++
++bool ChFi3d_FaceEdges::Count(const bool theNear)
++{
++  ChFi3d_Builder::WorkCounts& aCounts = ChFi3d_Builder::ThreadWorkCounts();
++  aCounts.EdgesAsked++;
++  aCounts.EdgesNear += theNear ? 1 : 0;
++  return theNear;
++}
++
++// Whether point P may lie within Tol of the contact with box theContact.
++static bool nearContact(const Bnd_Box& theContact, const gp_Pnt& P, const double Tol)
++{
++  if (theContact.IsVoid())
++  {
++    return true;
++  }
++  Bnd_Box aBox = theContact;
++  aBox.Enlarge(Tol + THE_BOX_SLACK);
++  return !aBox.IsOut(P);
++}
++
+ // Whether the contact curve C on [T1, T2] runs along the whole edge E: its
+ // ends at the vertices of E and its points on E, within Tol.
+ static bool runsAlongEdge(const occ::handle<Geom_Curve>& C,
+@@ -3868,7 +4131,9 @@ static void ChFi3d_StripeEndAtVertex(TopOpeBRepDS_DataStructure&       DStr,
+ static TopoDS_Vertex chainVertexOnContact(const occ::handle<Geom_Curve>&   C,
+                                           const double                     T1,
+                                           const double                     T2,
++                                          const Bnd_Box&                   CBox,
+                                           const TopoDS_Face&               F,
++                                          ChFi3d_FaceEdges&                theEdges,
+                                           const occ::handle<ChFiDS_Spine>& Spine,
+                                           const double                     Tol,
+                                           double&                          tV)
+@@ -3893,13 +4158,16 @@ static TopoDS_Vertex chainVertexOnContact(const occ::handle<Geom_Curve>&   C,
+     }
+     return true;
+   };
+-  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aVE;
+-  TopExp::MapShapesAndAncestors(F, TopAbs_VERTEX, TopAbs_EDGE, aVE);
+-  TopoDS_Vertex aBest;
+-  double        aBestDist = RealLast();
++  const ChFi3d_FaceEdges::VertexEdges& aVE = theEdges.EdgesAtVertices(F);
++  TopoDS_Vertex                        aBest;
++  double                               aBestDist = RealLast();
+   for (int iv = 1; iv <= aVE.Extent(); iv++)
+   {
+-    const TopoDS_Vertex&        V = TopoDS::Vertex(aVE.FindKey(iv));
++    const TopoDS_Vertex& V = TopoDS::Vertex(aVE.FindKey(iv));
++    if (!theEdges.Count(nearContact(CBox, BRep_Tool::Pnt(V), Tol)))
++    {
++      continue;
++    }
+     GeomAPI_ProjectPointOnCurve aProj(BRep_Tool::Pnt(V), C, tmin, tmax);
+     if (aProj.NbPoints() == 0 || aProj.LowerDistance() > Tol)
+     {
+@@ -3956,7 +4224,9 @@ static TopoDS_Vertex chainVertexOnContact(const occ::handle<Geom_Curve>&   C,
+ static TopoDS_Vertex edgeEndOnContact(const occ::handle<Geom_Curve>&   C,
+                                       const double                     T1,
+                                       const double                     T2,
++                                      const Bnd_Box&                   CBox,
+                                       const TopoDS_Face&               F,
++                                      ChFi3d_FaceEdges&                theEdges,
+                                       const occ::handle<ChFiDS_Spine>& Spine,
+                                       const double                     Tol,
+                                       double&                          tV)
+@@ -4014,8 +4284,7 @@ static TopoDS_Vertex edgeEndOnContact(const occ::handle<Geom_Curve>&   C,
+     BRepClass_FaceClassifier aCl(F, gp_Pnt2d(u, v), Precision::PConfusion());
+     return aCl.State() == TopAbs_IN;
+   };
+-  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aVE;
+-  TopExp::MapShapesAndAncestors(F, TopAbs_VERTEX, TopAbs_EDGE, aVE);
++  const ChFi3d_FaceEdges::VertexEdges& aVE = theEdges.EdgesAtVertices(F);
+   // The vertices inside the contact, with their parameters and the side
+   // their edge along C lies on (+1 toward tmax, -1 toward tmin).
+   struct Cand
+@@ -4030,7 +4299,8 @@ static TopoDS_Vertex edgeEndOnContact(const occ::handle<Geom_Curve>&   C,
+   {
+     const TopoDS_Vertex& V = TopoDS::Vertex(aVE.FindKey(iv));
+     double               t = 0.;
+-    if (!onC(BRep_Tool::Pnt(V), Tol + BRep_Tool::Tolerance(V), t))
++    if (!theEdges.Count(nearContact(CBox, BRep_Tool::Pnt(V), Tol + BRep_Tool::Tolerance(V)))
++        || !onC(BRep_Tool::Pnt(V), Tol + BRep_Tool::Tolerance(V), t))
+     {
+       continue;
+     }
+@@ -4182,7 +4452,8 @@ static void ChFi3d_CutArcAtStripeEndVertex(TopOpeBRepDS_DataStructure&       DSt
+ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+                                    const occ::handle<ChFiDS_Stripe>& CorDat,
+                                    const ChFiDS_Map&                 EFMap,
+-                                   const double                      Tol3d)
++                                   const double                      Tol3d,
++                                   ChFi3d_FaceEdges&                 theEdges)
+ {
+   const occ::handle<ChFiDS_Spine>& aSpine = CorDat->Spine();
+   if (aSpine.IsNull() || CorDat->SetOfSurfData().IsNull())
+@@ -4213,13 +4484,20 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+         continue;
+       }
+       const TopoDS_Face F = TopoDS::Face(DStr.Shape(anIndex));
++      // (Each of the four searches below goes through all of F's edges or
++      // vertices and first asks for a distance none but the nearest ones
++      // have: those out of reach by their boxes are not projected
++      // (mitcad#7270). On a gear's side face with every edge rounded or
++      // bevelled, some 200 edges and as many contacts, that was a
++      // projection for every pair of them, several times over.)
++      const Bnd_Box aCBox = contactBox(C, T1, T2);
+       {
+         // A contact along a chain of edges of F end to end (a strip's far
+         // side split where other faces meet it, the strip consumed): the
+         // SurfData is split at the chain's inner vertices, each part then
+         // along one edge (the parts after it are taken in turn).
+         double              tV = 0.;
+-        const TopoDS_Vertex aV = chainVertexOnContact(C, T1, T2, F, aSpine, 0.1 * Tol3d, tV);
++        const TopoDS_Vertex aV = chainVertexOnContact(C, T1, T2, aCBox, F, theEdges, aSpine, 0.1 * Tol3d, tV);
+         if (!aV.IsNull())
+         {
+           const occ::handle<ChFiDS_SurfData> aNext = ChFi3d_SplitAtVertexOnLine(DStr, aSpine, Fd, ons, tV, aV, F);
+@@ -4238,7 +4516,7 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+         // along a whole edge, the others inside F up to its vertices, so
+         // that F keeps no strip of no width along the edge.
+         double              tV = 0.;
+-        const TopoDS_Vertex aV = edgeEndOnContact(C, T1, T2, F, aSpine, 0.1 * Tol3d, tV);
++        const TopoDS_Vertex aV = edgeEndOnContact(C, T1, T2, aCBox, F, theEdges, aSpine, 0.1 * Tol3d, tV);
+         if (!aV.IsNull())
+         {
+           const occ::handle<ChFiDS_SurfData> aNext = ChFi3d_SplitAtVertexOnLine(DStr, aSpine, Fd, ons, tV, aV, F);
+@@ -4266,10 +4544,22 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+         }
+         return 0.1 * Tol3d;
+       };
++      // (Where the contact runs along an open edge or a part of an edge, its
++      // start lies at a vertex or on the edge within the larger of the
++      // tolerances aTolAlong gives. A contact all along a closed edge may
++      // start a little beside it.)
++      const gp_Pnt aStart  = C->Value(T1);
++      const auto   mayRun = [&](const TopoDS_Edge& theE) {
++        return theEdges.Count(theEdges.MayTouch(theE, aStart, 0.2 * Tol3d));
++      };
+       TopoDS_Edge       E;
+       for (TopExp_Explorer ex(F, TopAbs_EDGE); ex.More() && E.IsNull(); ex.Next())
+       {
+         const TopoDS_Edge& aCur = TopoDS::Edge(ex.Current());
++        if (!TopExp::FirstVertex(aCur).IsSame(TopExp::LastVertex(aCur)) && !mayRun(aCur))
++        {
++          continue;
++        }
+         bool               onSpine = BRep_Tool::Degenerated(aCur);
+         for (int ie = 1; ie <= aSpine->NbEdges() && !onSpine; ie++)
+         {
+@@ -4289,6 +4579,10 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+       for (TopExp_Explorer ex(aFF, TopAbs_EDGE); ex.More() && E.IsNull(); ex.Next())
+       {
+         const TopoDS_Edge& aCur = TopoDS::Edge(ex.Current());
++        if (!mayRun(aCur))
++        {
++          continue;
++        }
+         bool               onSpine = BRep_Tool::Degenerated(aCur);
+         for (int ie = 1; ie <= aSpine->NbEdges() && !onSpine; ie++)
+         {
+@@ -6950,7 +7244,8 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+ void ChFi3d_StripeEdgeInter(const occ::handle<ChFiDS_Stripe>& theStripe1,
+                             const occ::handle<ChFiDS_Stripe>& theStripe2,
+                             TopOpeBRepDS_DataStructure& /*DStr*/,
+-                            const double tol2d)
++                            const double      tol2d,
++                            ChFi3d_FaceEdges& theEdges)
+ {
+   // Do not check the stripeshaving common corner points
+   for (int iSur1 = 1; iSur1 <= 2; iSur1++)
+@@ -7030,6 +7325,13 @@ void ChFi3d_StripeEdgeInter(const occ::handle<ChFiDS_Stripe>& theStripe1,
+       Geom2dAdaptor_Curve aPCurve2(aFI2.PCurveOnFace(),
+                                    aFI2.FirstParameter(),
+                                    aFI2.LastParameter());
++      // (Contacts whose boxes lie apart do not meet, and are not
++      // intersected: nearly every pair of a few hundred contours on one
++      // face, mitcad#7270. The slack is far over the intersection's own.)
++      if (!ChFi3d_FaceEdges::CountPair(theEdges.MayMeet(aPCurve1, aPCurve2, 100. * tol2d)))
++      {
++        continue;
++      }
+       anIntersector.Perform(aPCurve1, aPCurve2, tol2d, Precision::PConfusion());
+       // (Two roundings that consume the face between them meet along their
+       // contacts, which lie along each other all the way (a strip as wide
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index e205d848..1c3a1bbd 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -32,14 +32,17 @@
+ #include <NCollection_Sequence.hxx>
+ #include <ChFiDS_FaceInterference.hxx>
+ #include <ChFiDS_Map.hxx>
++#include <NCollection_IndexedDataMap.hxx>
+ #include <NCollection_IndexedMap.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
++#include <TopoDS_Edge.hxx>
+ #include <TopoDS_Face.hxx>
+ #include <TopoDS_Vertex.hxx>
+ #include <TopAbs_Orientation.hxx>
+ #include <TopoDS_Shape.hxx>
+ #include <IntSurf_TypeTrans.hxx>
+ #include <GeomFill_BoundWithSurf.hxx>
++#include <Geom2dAdaptor_Curve.hxx>
+ #include <Geom2d_Curve.hxx>
+ #include <Geom_Curve.hxx>
+ #include <Geom_TrimmedCurve.hxx>
+@@ -51,6 +54,7 @@
+ #include <Adaptor3d_Curve.hxx>
+ #include <Adaptor3d_Surface.hxx>
+ #include <Bnd_Box.hxx>
++#include <Bnd_Box2d.hxx>
+ #include <GeomAbs_Shape.hxx>
+ #include <gp_Pnt.hxx>
+ #include <NCollection_Array1.hxx>
+@@ -60,7 +64,10 @@
+ #include <Standard_NotImplemented.hxx>
+ #include <StdFail_NotDone.hxx>
+ 
++#include <map>
++#include <tuple>
+ #include <typeinfo>
++#include <utility>
+ #ifdef OCCT_DEBUG
+   #include <OSD_Chronometer.hxx>
+ extern OSD_Chronometer simul, elspine, chemine;
+@@ -522,10 +529,74 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+                   const double                      tol3d,
+                   const double                      tol2d);
+ 
++//! The edges of the faces a build's contacts lie on, kept while the build
++//! goes through its stripes (mitcad#7270): each face's edges by vertex, and
++//! each edge's box, taken once and not once for every contact on the face.
++//! The build changes no edge's curve, only tolerances, which are read anew.
++class ChFi3d_FaceEdges
++{
++public:
++  typedef NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
++    VertexEdges;
++
++  //! The edges of face F at each of its vertices.
++  const VertexEdges& EdgesAtVertices(const TopoDS_Face& F);
++
++  //! Whether point P may lie within Tol of edge E or, with its tolerance, of
++  //! a vertex of it: false where E's box tells that it does not.
++  bool MayTouch(const TopoDS_Edge& E, const gp_Pnt& P, const double Tol);
++
++  //! Whether a point P of one contact may lie nearer to edge E than the
++  //! point of the contact with box CBox that it projects to (the piece of a
++  //! contact, ContactBox): false where P is farther from E's box than any
++  //! point of CBox can be from any point of E.
++  bool MayBeNearer(const TopoDS_Edge& E, const gp_Pnt& P, const Bnd_Box& CBox);
++
++  //! The box of the contact of SurfData D's side onS on its face, void where
++  //! it cannot be taken; kept while the SurfData is as it is.
++  const Bnd_Box& ContactBox(const TopOpeBRepDS_DataStructure& DStr, const occ::handle<ChFiDS_SurfData>& D, const int onS);
++
++  //! Counts a contact's question to an edge or a vertex of its face
++  //! (ChFi3d_Builder::ThreadWorkCounts) and gives theNear back.
++  static bool Count(const bool theNear);
++
++  //! Whether the contacts aC1 and aC2 on one face (p-curves with their
++  //! ranges) may meet within Tol: false where their boxes lie farther apart.
++  bool MayMeet(const Geom2dAdaptor_Curve& aC1, const Geom2dAdaptor_Curve& aC2, const double Tol);
++
++  //! Counts two contacts compared on a face, and gives theNear back.
++  static bool CountPair(const bool theNear);
++
++private:
++  struct EdgeBox
++  {
++    bool          IsBoxed = false;
++    Bnd_Box       Box;
++    TopoDS_Vertex V1, V2;
++  };
++  NCollection_DataMap<TopoDS_Shape, VertexEdges, TopTools_ShapeMapHasher> myVertexEdges;
++  NCollection_DataMap<TopoDS_Shape, EdgeBox, TopTools_ShapeMapHasher>     myEdgeBoxes;
++  std::map<std::pair<const ChFiDS_SurfData*, int>, Bnd_Box>               myContactBoxes;
++
++  const EdgeBox& boxOf(const TopoDS_Edge& E);
++
++  //! A p-curve's box over a range; the curve is held, so that its address is
++  //! no other's while the box is kept.
++  struct PieceBox
++  {
++    occ::handle<Geom2d_Curve> Curve;
++    Bnd_Box2d                 Box;
++  };
++  std::map<std::tuple<const Geom2d_Curve*, double, double>, PieceBox> myPieceBoxes;
++
++  const Bnd_Box2d& boxOf(const Geom2dAdaptor_Curve& C);
++};
++
+ void ChFi3d_StripeEdgeInter(const occ::handle<ChFiDS_Stripe>& theStripe1,
+                             const occ::handle<ChFiDS_Stripe>& theStripe2,
+                             TopOpeBRepDS_DataStructure&       DStr,
+-                            const double                      tol2d);
++                            const double                      tol2d,
++                            ChFi3d_FaceEdges&                 theEdges);
+ 
+ int ChFi3d_IndexOfSurfData(const TopoDS_Vertex&              V1,
+                            const occ::handle<ChFiDS_Stripe>& CD,
+@@ -729,10 +800,12 @@ NCollection_List<TopoDS_Shape> ChFi3d_ConsumedSpineFaces(const TopOpeBRepDS_Data
+ //! edge, as a blend rolling on an obstacle does, so that the face it
+ //! consumes is dropped (ChFi3d_CutConsumedFaces) instead of being trimmed to
+ //! nothing.
++//! theEdges keeps what is asked of the faces between the stripes of a build.
+ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+                                    const occ::handle<ChFiDS_Stripe>& CorDat,
+                                    const ChFiDS_Map&                 EFMap,
+-                                   const double                      Tol3d);
++                                   const double                      Tol3d,
++                                   ChFi3d_FaceEdges&                 theEdges);
+ 
+ //! Two ends of analytic blends whose contacts on one face lie on one line
+ //! and whose other contacts end on edges of two faces of one surface,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 4a89fc34..f361fc54 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -36288,6 +36288,10 @@ void ChFi3d_JoinAcrossNotches(
+   const double                                                                        tol2d,
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<int>, TopTools_ShapeMapHasher>* EVIMap)
+ {
++  // (Whether an arc's faces are tangent, asked once for each arc and face:
++  // every pair of the stripes' ends asks it, mitcad#7270.)
++  using ArcTangency = NCollection_DataMap<TopoDS_Shape, bool, TopTools_ShapeMapHasher>;
++  NCollection_DataMap<TopoDS_Shape, ArcTangency, TopTools_ShapeMapHasher> aTangencies;
+   // The faces across the arc of a common point from F, not tangent to F.
+   const auto faceBeyond = [&](const ChFiDS_CommonPoint& CP, const TopoDS_Face& F, TopoDS_Face& B) {
+     if (!CP.IsOnArc() || CP.IsVertex() || !EFMap.Contains(CP.Arc()))
+@@ -36302,7 +36306,20 @@ void ChFi3d_JoinAcrossNotches(
+         B = TopoDS::Face(it.Value());
+       }
+     }
+-    return !B.IsNull() && !ChFi3d::IsTangentFaces(E, F, B);
++    if (B.IsNull())
++    {
++      return false;
++    }
++    if (!aTangencies.IsBound(F))
++    {
++      aTangencies.Bind(F, ArcTangency());
++    }
++    ArcTangency& aKnown = aTangencies.ChangeFind(F);
++    if (!aKnown.IsBound(E))
++    {
++      aKnown.Bind(E, ChFi3d::IsTangentFaces(E, F, B));
++    }
++    return !aKnown.Find(E);
+   };
+   // An analytic blend's end SurfData with its contact lines.
+   const auto analytic = [&](const occ::handle<ChFiDS_SurfData>& SD) {
+@@ -36363,21 +36380,31 @@ void ChFi3d_JoinAcrossNotches(
+     return true;
+   };
+ 
+-  // The number of stripe ends at vertex V (a corner of one stripe alone: 1).
+-  const auto nbEndsAt = [&](const TopoDS_Vertex& V) {
+-    int n = 0;
+-    for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator it(Stripes); it.More(); it.Next())
++  // The vertices of the stripes' ends (first, last; none for a periodic
++  // spine), in the stripes' order, and the number of stripe ends at each (a
++  // corner of one stripe alone: 1). Read once: every pair of the ends asks
++  // for them, and counted them over all the stripes (mitcad#7270).
++  std::vector<std::pair<TopoDS_Vertex, TopoDS_Vertex>>            anEndVertices;
++  NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> aNbEnds;
++  for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator it(Stripes); it.More(); it.Next())
++  {
++    const occ::handle<ChFiDS_Spine>& sp = it.Value()->Spine();
++    anEndVertices.emplace_back();
++    if (sp.IsNull() || sp->IsPeriodic())
++    {
++      continue;
++    }
++    anEndVertices.back() = std::make_pair(sp->FirstVertex(), sp->LastVertex());
++    for (const TopoDS_Vertex& V : {anEndVertices.back().first, anEndVertices.back().second})
+     {
+-      const occ::handle<ChFiDS_Spine>& sp = it.Value()->Spine();
+-      if (sp.IsNull() || sp->IsPeriodic())
++      if (!aNbEnds.IsBound(V))
+       {
+-        continue;
++        aNbEnds.Bind(V, 0);
+       }
+-      n += sp->FirstVertex().IsSame(V) ? 1 : 0;
+-      n += sp->LastVertex().IsSame(V) ? 1 : 0;
++      aNbEnds.ChangeFind(V)++;
+     }
+-    return n;
+-  };
++  }
++  const auto nbEndsAt = [&](const TopoDS_Vertex& V) { return aNbEnds.IsBound(V) ? aNbEnds.Find(V) : 0; };
+   NCollection_List<occ::handle<ChFiDS_Stripe>> aJoined[2]; // ends joined: first, last
+   const auto joined = [&](const occ::handle<ChFiDS_Stripe>& S, const bool isFirst) {
+     for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator it(aJoined[isFirst ? 0 : 1]); it.More(); it.Next())
+@@ -36444,8 +36471,10 @@ void ChFi3d_JoinAcrossNotches(
+     return E;
+   };
+ 
++  std::size_t iA = 0; // (SA's place in the stripes' order, from 1)
+   for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itA(Stripes); itA.More(); itA.Next())
+   {
++    iA++;
+     const occ::handle<ChFiDS_Stripe>& SA  = itA.Value();
+     const occ::handle<ChFiDS_Spine>&  spA = SA->Spine();
+     if (spA.IsNull() || spA->IsPeriodic() || SA->SetOfSurfData().IsNull() || SA->SetOfSurfData()->IsEmpty())
+@@ -36485,8 +36514,10 @@ void ChFi3d_JoinAcrossNotches(
+         {
+           continue;
+         }
++        std::size_t iB = 0; // (as iA)
+         for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itB(Stripes); itB.More() && !done; itB.Next())
+         {
++          iB++;
+           if (Message_ThreadUserBreak::UserBreak())
+           {
+             return;
+@@ -36506,8 +36537,8 @@ void ChFi3d_JoinAcrossNotches(
+               continue;
+             }
+             // (Its end at another vertex: the notch lies between them.)
+-            const TopoDS_Vertex Va = aFirst ? spA->FirstVertex() : spA->LastVertex();
+-            const TopoDS_Vertex Vb = bFirst ? spB->FirstVertex() : spB->LastVertex();
++            const TopoDS_Vertex& Va = aFirst ? anEndVertices[iA - 1].first : anEndVertices[iA - 1].second;
++            const TopoDS_Vertex& Vb = bFirst ? anEndVertices[iB - 1].first : anEndVertices[iB - 1].second;
+             if (Va.IsSame(Vb))
+             {
+               continue;
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepTopAdaptor/BRepTopAdaptor_TopolTool.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepTopAdaptor/BRepTopAdaptor_TopolTool.cxx
+index 548751d5..e3012293 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepTopAdaptor/BRepTopAdaptor_TopolTool.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepTopAdaptor/BRepTopAdaptor_TopolTool.cxx
+@@ -29,6 +29,10 @@
+ #include <Standard_Type.hxx>
+ #include <NCollection_Array2.hxx>
+ #include <TopoDS.hxx>
++#include <NCollection_DataMap.hxx>
++#include <TopTools_ShapeMapHasher.hxx>
++
++#include <map>
+ 
+ IMPLEMENT_STANDARD_RTTIEXT(BRepTopAdaptor_TopolTool, Adaptor3d_TopolTool)
+ 
+@@ -41,8 +45,7 @@ static void Analyse(const NCollection_Array2<gp_Pnt>& array2,
+ //=================================================================================================
+ 
+ BRepTopAdaptor_TopolTool::BRepTopAdaptor_TopolTool()
+-    : myFClass2d(nullptr),
+-      myU0(0.0),
++    : myU0(0.0),
+       myV0(0.0),
+       myDU(0.0),
+       myDV(0.0)
+@@ -53,7 +56,6 @@ BRepTopAdaptor_TopolTool::BRepTopAdaptor_TopolTool()
+ //=================================================================================================
+ 
+ BRepTopAdaptor_TopolTool::BRepTopAdaptor_TopolTool(const occ::handle<Adaptor3d_Surface>& S)
+-    : myFClass2d(nullptr)
+ {
+   Initialize(S);
+   // myS = S;
+@@ -78,8 +80,8 @@ void BRepTopAdaptor_TopolTool::Initialize(const occ::handle<Adaptor3d_Surface>&
+   TopoDS_Shape s_wnt = brhs->Face();
+   s_wnt.Orientation(TopAbs_FORWARD);
+   myFace = TopoDS::Face(s_wnt);
+-  delete (BRepTopAdaptor_FClass2d*)myFClass2d;
+-  myFClass2d   = nullptr;
++  myFClass2d.reset();
++  myPolygons.reset();
+   myNbSamplesU = -1;
+   myS          = S;
+   myCurves.Clear();
+@@ -171,6 +173,137 @@ occ::handle<Adaptor3d_HVertex> BRepTopAdaptor_TopolTool::Vertex()
+ 
+ //=================================================================================================
+ 
++// What is shared of the faces: the shape's own faces bound beforehand, each
++// filled when a tool first asks. A classifier holds its face, so no other
++// face comes to lie at its place.
++struct BRepTopAdaptor_TopolTool::SharedFaces::Data
++{
++  struct FaceData
++  {
++    std::map<double, std::shared_ptr<BRepTopAdaptor_FClass2d>> Classifiers; // by tolerance
++    std::shared_ptr<const std::vector<ArcPolygon>>             Polygons;
++  };
++  NCollection_DataMap<TopoDS_Shape, FaceData, TopTools_ShapeMapHasher> Faces;
++  size_t                                                               NbAsked = 0;
++  size_t                                                               NbMade  = 0;
++};
++
++namespace
++{
++thread_local BRepTopAdaptor_TopolTool::SharedFaces* THE_SHARED_FACES = nullptr;
++}
++
++BRepTopAdaptor_TopolTool::SharedFaces::SharedFaces(const TopoDS_Shape& theShape)
++    : myData(new Data()),
++      myOuter(THE_SHARED_FACES)
++{
++  for (TopExp_Explorer anExp(theShape, TopAbs_FACE); anExp.More(); anExp.Next())
++  {
++    if (!myData->Faces.IsBound(anExp.Current()))
++    {
++      myData->Faces.Bind(anExp.Current(), Data::FaceData());
++    }
++  }
++  THE_SHARED_FACES = this;
++}
++
++BRepTopAdaptor_TopolTool::SharedFaces::~SharedFaces()
++{
++  THE_SHARED_FACES = myOuter;
++}
++
++size_t BRepTopAdaptor_TopolTool::SharedFaces::NbAsked() const
++{
++  return myData->NbAsked;
++}
++
++size_t BRepTopAdaptor_TopolTool::SharedFaces::NbMade() const
++{
++  return myData->NbMade;
++}
++
++//=================================================================================================
++
++// (The tool's classifier is that of the tolerance it was first asked with,
++// for its whole life, as before it was shared.)
++const BRepTopAdaptor_FClass2d& BRepTopAdaptor_TopolTool::classifier(const double Tol)
++{
++  if (!myFClass2d)
++  {
++    SharedFaces::Data*           aData = THE_SHARED_FACES != nullptr ? THE_SHARED_FACES->myData.get() : nullptr;
++    SharedFaces::Data::FaceData* aFace = aData != nullptr ? aData->Faces.ChangeSeek(myFace) : nullptr;
++    if (aFace == nullptr)
++    {
++      myFClass2d = std::make_shared<BRepTopAdaptor_FClass2d>(myFace, Tol);
++      return *myFClass2d;
++    }
++    std::shared_ptr<BRepTopAdaptor_FClass2d>& aShared = aFace->Classifiers[Tol];
++    aData->NbAsked++;
++    if (!aShared)
++    {
++      aShared = std::make_shared<BRepTopAdaptor_FClass2d>(myFace, Tol);
++      aData->NbMade++;
++    }
++    myFClass2d = aShared;
++  }
++  return *myFClass2d;
++}
++
++//=================================================================================================
++
++const std::vector<BRepTopAdaptor_TopolTool::ArcPolygon>& BRepTopAdaptor_TopolTool::ArcPolygons()
++{
++  if (myPolygons)
++  {
++    return *myPolygons;
++  }
++  SharedFaces::Data*           aData = THE_SHARED_FACES != nullptr ? THE_SHARED_FACES->myData.get() : nullptr;
++  SharedFaces::Data::FaceData* aFace = aData != nullptr ? aData->Faces.ChangeSeek(myFace) : nullptr;
++  if (aFace != nullptr)
++  {
++    aData->NbAsked++;
++    if (aFace->Polygons)
++    {
++      myPolygons = aFace->Polygons;
++      return *myPolygons;
++    }
++    aData->NbMade++;
++  }
++  std::shared_ptr<std::vector<ArcPolygon>> aPolygons = std::make_shared<std::vector<ArcPolygon>>();
++  for (NCollection_List<occ::handle<Standard_Transient>>::Iterator anIt(myCurves); anIt.More(); anIt.Next())
++  {
++    const occ::handle<BRepAdaptor_Curve2d> anArc = occ::down_cast<BRepAdaptor_Curve2d>(anIt.Value());
++    ArcPolygon                             aPolygon;
++    if (BRep_Tool::Degenerated(anArc->Edge()) || BRep_Tool::IsClosed(anArc->Edge(), anArc->Face()))
++    {
++      aPolygon.IsLeftOut = true;
++      aPolygons->push_back(aPolygon);
++      continue;
++    }
++    const double f = anArc->FirstParameter(), l = anArc->LastParameter();
++    const int    n = anArc->GetType() == GeomAbs_Line ? 1 : 64;
++    aPolygon.Points.reserve(n + 1);
++    aPolygon.Points.push_back(anArc->Value(f));
++    for (int i = 1; i <= n; i++)
++    {
++      aPolygon.Points.push_back(anArc->Value(f + (l - f) * i / n));
++    }
++    for (const gp_Pnt2d& aP : aPolygon.Points)
++    {
++      aPolygon.Box.Add(aP);
++    }
++    aPolygons->push_back(aPolygon);
++  }
++  myPolygons = aPolygons;
++  if (aFace != nullptr)
++  {
++    aFace->Polygons = aPolygons;
++  }
++  return *myPolygons;
++}
++
++//=================================================================================================
++
+ TopAbs_State BRepTopAdaptor_TopolTool::Classify(const gp_Pnt2d& P,
+                                                 const double    Tol,
+                                                 const bool      RecadreOnPeriodic)
+@@ -179,11 +312,7 @@ TopAbs_State BRepTopAdaptor_TopolTool::Classify(const gp_Pnt2d& P,
+   {
+     return TopAbs_UNKNOWN;
+   }
+-  if (myFClass2d == nullptr)
+-  {
+-    myFClass2d = (void*)new BRepTopAdaptor_FClass2d(myFace, Tol);
+-  }
+-  return (((BRepTopAdaptor_FClass2d*)myFClass2d)->Perform(P, RecadreOnPeriodic));
++  return classifier(Tol).Perform(P, RecadreOnPeriodic);
+ }
+ 
+ //=================================================================================================
+@@ -192,20 +321,15 @@ bool BRepTopAdaptor_TopolTool::IsThePointOn(const gp_Pnt2d& P,
+                                             const double    Tol,
+                                             const bool      RecadreOnPeriodic)
+ {
+-  if (myFClass2d == nullptr)
+-  {
+-    myFClass2d = (void*)new BRepTopAdaptor_FClass2d(myFace, Tol);
+-  }
+-  return (TopAbs_ON
+-          == ((BRepTopAdaptor_FClass2d*)myFClass2d)->TestOnRestriction(P, Tol, RecadreOnPeriodic));
++  return classifier(Tol).TestOnRestriction(P, Tol, RecadreOnPeriodic) == TopAbs_ON;
+ }
+ 
+ //=================================================================================================
+ 
+ void BRepTopAdaptor_TopolTool::Destroy()
+ {
+-  delete (BRepTopAdaptor_FClass2d*)myFClass2d;
+-  myFClass2d = nullptr;
++  myFClass2d.reset();
++  myPolygons.reset();
+ }
+ 
+ //=================================================================================================
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepTopAdaptor/BRepTopAdaptor_TopolTool.hxx b/src/ModelingAlgorithms/TKTopAlgo/BRepTopAdaptor/BRepTopAdaptor_TopolTool.hxx
+index 04a8cf1a..2ac64413 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepTopAdaptor/BRepTopAdaptor_TopolTool.hxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepTopAdaptor/BRepTopAdaptor_TopolTool.hxx
+@@ -28,14 +28,59 @@
+ #include <TopAbs_State.hxx>
+ #include <TopAbs_Orientation.hxx>
+ 
++#include <Bnd_Box2d.hxx>
++#include <gp_Pnt2d.hxx>
++
++#include <cstddef>
++#include <memory>
++#include <vector>
++
+ class Adaptor3d_HVertex;
+-class gp_Pnt2d;
+ class gp_Pnt;
++class BRepTopAdaptor_FClass2d;
++class TopoDS_Shape;
+ 
+ class BRepTopAdaptor_TopolTool : public Adaptor3d_TopolTool
+ {
+ 
+ public:
++  //! An arc of the face as a polygon (ArcPolygons).
++  struct ArcPolygon
++  {
++    bool                  IsLeftOut = false; //!< a seam or a degenerated edge: no points
++    std::vector<gp_Pnt2d> Points;
++    Bnd_Box2d             Box;
++  };
++
++  //! While one lives, the tools the calling thread makes on the faces of a
++  //! shape share, for each face, what they otherwise each make of its whole
++  //! boundary: its classifier (one for each tolerance it is asked with) and
++  //! its arcs' polygons (mitcad#7270). The rounding of every edge of a face
++  //! makes tools on that face for each contour, and each read all of the
++  //! face's edges again: the work grew with the square of the edges.
++  //! For a time in which the shape does not change; faces that are not the
++  //! shape's own are not shared. A tool outlives it unharmed.
++  class SharedFaces
++  {
++  public:
++    Standard_EXPORT explicit SharedFaces(const TopoDS_Shape& theShape);
++    Standard_EXPORT ~SharedFaces();
++
++    SharedFaces(const SharedFaces&)            = delete;
++    SharedFaces& operator=(const SharedFaces&) = delete;
++
++    //! How often the faces' classifiers and polygons were asked for by a
++    //! tool, and how often one was made.
++    Standard_EXPORT size_t NbAsked() const;
++    Standard_EXPORT size_t NbMade() const;
++
++  private:
++    friend class BRepTopAdaptor_TopolTool;
++    struct Data;
++    std::unique_ptr<Data> myData;
++    SharedFaces*          myOuter;
++  };
++
+   Standard_EXPORT BRepTopAdaptor_TopolTool();
+ 
+   Standard_EXPORT BRepTopAdaptor_TopolTool(const occ::handle<Adaptor3d_Surface>& Surface);
+@@ -119,12 +164,21 @@ public:
+ 
+   Standard_EXPORT bool DomainIsInfinite() override;
+ 
++  //! The arcs of the face in the order Init, More and Next give them, each
++  //! as the polygon of its points at 64 even steps of its parameter, a line
++  //! as itself; made once.
++  Standard_EXPORT const std::vector<ArcPolygon>& ArcPolygons();
++
+   DEFINE_STANDARD_RTTIEXT(BRepTopAdaptor_TopolTool, Adaptor3d_TopolTool)
+ 
++private:
++  const BRepTopAdaptor_FClass2d& classifier(const double Tol);
++
+ private:
+   TopExp_Explorer                                             myVIterator;
+   TopoDS_Face                                                 myFace;
+-  void*                                                       myFClass2d;
++  std::shared_ptr<BRepTopAdaptor_FClass2d>                    myFClass2d;
++  std::shared_ptr<const std::vector<ArcPolygon>>              myPolygons;
+   occ::handle<BRepAdaptor_Curve2d>                            myCurve;
+   NCollection_List<occ::handle<Standard_Transient>>           myCurves;
+   NCollection_List<occ::handle<Standard_Transient>>::Iterator myCIterator;

@@ -45,6 +45,22 @@ void selectUnitInBox(QComboBox* box, const QString& unit);
 // The model's unit `box` holds: empty when it shows Number.
 QString unitOfBox(const QComboBox* box);
 
+// Whether `unit` is a text parameter's, Text (mitcad#664), in any case.
+bool isTextUnit(const QString& unit);
+
+// What an empty expression field of a text parameter shows: an example of
+// what it takes, a text in quotes (mitcad#7368).
+QString textExpressionExample();
+
+// How a text parameter's expression is written (mitcad#7368): in quotes, a
+// name without them being another parameter's.
+QString textExpressionHelp();
+
+// What is wrong with an expression `typed` for a parameter in `unit`: the
+// model's `problem`, and for a text without quotes, the most likely slip,
+// how a text is written on a line of its own (mitcad#7368).
+QString expressionProblemText(const QString& problem, const QString& unit, const QString& typed);
+
 // The parameters table's Unit column (mitcad#1920): its cell shows the
 // unit as unitDisplayText does and is edited in a Unit list of
 // parameterUnits() that starts at the cell's unit (Number for none); what

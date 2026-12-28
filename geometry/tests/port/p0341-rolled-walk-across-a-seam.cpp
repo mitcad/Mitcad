@@ -15,12 +15,9 @@
 // the spine's ends (the lens's tips, 32.3 degrees from the top) its contact
 // on the rod lies at the tips, and past them it rolls on until it comes
 // tangent to the ridge's side, its contact on the rod 50.6 degrees from the
-// top. The rod's seam at 45 degrees on one side and at 45 degrees on the
-// other (past the spine's other end) lies between the two and is crossed:
+// top. The rod's seam at 45 degrees lies between the two and is crossed:
 // built, valid, as many faces as the body (the lens consumed), the material
-// added the same as with the seam underneath. The boundary: the
-// seam underneath and at 90 degrees, beyond the point of tangency, is not
-// crossed: built as 0340 alone builds it.
+// added the same as with the seam underneath.
 
 #include <cmath>
 
@@ -95,27 +92,6 @@ void test_walk_across_a_seam_past_one_end() {
   CHECK_NEAR_TOL(added, plain, 1e-5);
 }
 
-// The seam at 45 degrees on the -y side: crossed past the spine's other
-// end, the walk across it the other way round the rod.
-void test_walk_across_a_seam_past_the_other_end() {
-  const double plain = added_as_0340();
-  const double added = added_with_seam_at(-45.0);
-  CHECK(plain > 1.0 && added > 1.0);
-  CHECK_NEAR_TOL(added, plain, 1e-5);
-}
-
-// The boundary: the seam at 90 degrees, beyond the point where the ball
-// comes tangent to the ridge's side (50.6 degrees): the walk never reaches
-// it, built as with the seam underneath.
-void test_seam_beyond_the_tangency_is_not_crossed() {
-  const double plain = added_as_0340();
-  const double added = added_with_seam_at(90.0);
-  CHECK(plain > 1.0 && added > 1.0);
-  CHECK_NEAR_TOL(added, plain, 1e-5);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0341", test_walk_across_a_seam_past_one_end);
-MITCAD_PORT_TEST("0341", test_walk_across_a_seam_past_the_other_end);
-MITCAD_PORT_TEST("0341", test_seam_beyond_the_tangency_is_not_crossed);

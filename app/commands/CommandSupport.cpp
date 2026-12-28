@@ -6,6 +6,7 @@
 #include <exception>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <utility>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -29,6 +30,9 @@
 #include "../framework/Language.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../framework/Numbers.hpp"
+#include "../framework/TextProfiles.hpp"
+#include "../mcp/LogNames.hpp"
+#include "FeatureComponent.hpp"
 #include "FramePicks.hpp"
 #include "ProfilePicks.hpp"
 #include "SketchNormal.hpp"
@@ -156,15 +160,10 @@ std::optional<FeatureHome> featureHome(const CommandState& state, const CommandC
     homePath = str(kept, "target");
     home = occurrenceComponent(homePath, context);
   } else if (kept.contains(QStringLiteral("sketch"))) {
-    try {
-      home = context
-                 .queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
-                               {QStringLiteral("uid"), str(kept, "sketch")}})
-                 .value(QStringLiteral("component"))
-                 .toString(QStringLiteral("C0"));
+    // Empty when the sketch is gone: as for a new feature.
+    home = componentOfFeature(str(kept, "sketch"), context);
+    if (!home.isEmpty()) {
       homePath = seenOccurrence(home, context);
-    } catch (const std::exception&) {
-      home.clear(); // the sketch is gone: as for a new feature
     }
   }
   if (home.isEmpty()) {
@@ -194,17 +193,8 @@ QJsonArray profileRefsOf(const Selection& items, const CommandState& state, cons
     QJsonValue ref = item.reference();
     if (item.kind == SelectKind::Profile) {
       if (!sketchComponents.contains(item.owner)) {
-        QString component;
-        try {
-          component = context
-                          .queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
-                                        {QStringLiteral("uid"), item.owner}})
-                          .value(QStringLiteral("component"))
-                          .toString(QStringLiteral("C0"));
-        } catch (const std::exception&) {
-          // Not a feature the model knows: left to the model.
-        }
-        sketchComponents.insert(item.owner, component);
+        // Empty for no feature the model knows: left to the model.
+        sketchComponents.insert(item.owner, componentOfFeature(item.owner, context));
       }
       const QString component = sketchComponents.value(item.owner);
       if (!component.isEmpty() && component != home) {
@@ -250,14 +240,6 @@ void keepProfileLinks(CommandState& state, const QJsonArray& refs) {
     }
   }
   state.setObject(kProfileTarget, kept);
-}
-
-QJsonArray bodyUids(const Selection& items) {
-  QJsonArray uids;
-  for (const SelectionItem& item : items) {
-    uids.append(item.owner);
-  }
-  return uids;
 }
 
 Selection bodiesOf(const QJsonArray& uids) {
@@ -580,6 +562,53 @@ std::optional<Selection> profileCurvesItems(const QJsonValue& entries, const Com
   return items;
 }
 
+QString spatialLoopEntries(const Selection& profiles, const CommandState& state, const CommandContext& context,
+                           QJsonArray& entries) {
+  entries = QJsonArray();
+  if (!holdsSpatialLoop(profiles, context)) {
+    return QString();
+  }
+  const QString sketch = profiles.first().owner;
+  const QString name = context.featureName(sketch);
+  // No link carries a profile of curves into another component's feature.
+  const std::optional<FeatureHome> home = featureHome(state, context);
+  const QString component = componentOfFeature(sketch, context);
+  if (home && !component.isEmpty() && component != home->component) {
+    return QObject::tr("The selected profile lies out of the sketch plane of %1, a sketch of another component: "
+                       "activate that component to use it.")
+        .arg(name);
+  }
+  std::optional<PlaneFrame> plane;
+  QJsonArray curves;
+  QJsonArray portions;
+  for (const SelectionItem& item : profiles) {
+    const std::optional<CommandContext::SpatialLoop> loop = spatialLoopOf(item, context);
+    const std::optional<PlaneFrame> frame = loop ? frameOf(item, context) : std::nullopt;
+    if (!frame || (plane && (!plane->normal.IsParallel(frame->normal, 1e-6) ||
+                             std::abs(gp_Vec(plane->origin, frame->origin).Dot(gp_Vec(plane->normal))) > 1e-4))) {
+      return QObject::tr("The selected profiles of %1 lie in different planes: select profiles of one plane.")
+          .arg(name);
+    }
+    plane = plane ? plane : frame;
+    for (const QJsonValue& curve : loop->entry.value(QStringLiteral("curves")).toArray()) {
+      if (curves.contains(curve)) {
+        return QObject::tr("The selected profiles of %1 share a curve: select profiles that have no curve in common.")
+            .arg(name);
+      }
+      curves.append(curve);
+    }
+    for (const QJsonValue& portion : loop->entry.value(QStringLiteral("portions")).toArray()) {
+      portions.append(portion);
+    }
+  }
+  QJsonObject entry{{QStringLiteral("sketch"), sketch}, {QStringLiteral("curves"), curves}};
+  if (!portions.isEmpty()) {
+    entry.insert(QStringLiteral("portions"), portions);
+  }
+  entries.append(entry);
+  return QString();
+}
+
 bool sketchCurvesAlone(const Selection& items) {
   return !items.isEmpty() && std::all_of(items.begin(), items.end(), [](const SelectionItem& item) {
     return item.kind == SelectKind::SketchCurve;
@@ -675,15 +704,6 @@ QVector<InputDef> operationInputs(bool newComponent) {
               })};
 }
 
-void addOperation(QJsonObject& def, const CommandState& state) {
-  const QString operation = state.choice(QStringLiteral("operation"));
-  def.insert(QStringLiteral("operation"), operation);
-  const Selection& objects = state.items(QStringLiteral("objects"));
-  if (operation != kNewBody && operation != QStringLiteral("new_component") && !objects.isEmpty()) {
-    def.insert(QStringLiteral("participants"), bodyUids(objects));
-  }
-}
-
 void loadOperation(const QJsonObject& def, CommandState& state) {
   state.setChoice(QStringLiteral("operation"), def.value(QStringLiteral("operation")).toString(kNewBody));
   state.setItems(QStringLiteral("objects"),
@@ -747,7 +767,7 @@ QVector<InputDef> objectInputs(const QString& suffix, std::function<bool(const C
           .withAccepts([](const SelectionItem& item) {
             return (item.kind != SelectKind::Edge && item.kind != SelectKind::SketchCurve) || isStraightLine(item);
           })
-          .withTooltip(points ? QObject::tr("A plane, face, body, point (sketch, vertex, construction) or straight "
+          .withTooltip(points ? QObject::tr("A plane, face, body, sketch or construction point, vertex or straight "
                                             "line the extent ends at")
                               : QObject::tr("A plane, a face or a body the extent ends at"))
           .withVisible(shown),
@@ -886,18 +906,7 @@ namespace {
 // The component of the profiles' sketch (a feature of the model): "C0" for
 // the root's; empty when the query fails.
 QString sketchComponentOf(const Selection& profiles, const CommandContext& context) {
-  if (profiles.isEmpty()) {
-    return QString();
-  }
-  try {
-    return context
-        .queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
-                      {QStringLiteral("uid"), profiles.first().owner}})
-        .value(QStringLiteral("component"))
-        .toString(QStringLiteral("C0"));
-  } catch (const std::exception&) {
-    return QString();
-  }
+  return profiles.isEmpty() ? QString() : componentOfFeature(profiles.first().owner, context);
 }
 
 // An edited feature's links' target, kept by keepLinksTarget().
@@ -1001,14 +1010,7 @@ QString planeComponent(const SelectionItem& item, const CommandContext& context)
       owner == QStringLiteral("yz")) {
     return QString(); // an origin plane is every component's own
   }
-  try {
-    return context
-        .queryObject({{QStringLiteral("query"), QStringLiteral("feature")}, {QStringLiteral("uid"), owner}})
-        .value(QStringLiteral("component"))
-        .toString(QStringLiteral("C0"));
-  } catch (const std::exception&) {
-    return QString();
-  }
+  return componentOfFeature(owner, context);
 }
 
 QString foreignPlane(const SelectionItem& item, const Selection& profiles, const CommandState& state,
@@ -1248,9 +1250,15 @@ std::optional<PlaneFrame> frameOf(const SelectionItem& item, const CommandContex
   }
   if (item.kind == SelectKind::Profile || item.kind == SelectKind::Sketch) {
     try {
-      const QJsonObject sketch = context.queryObject(
-          {{QStringLiteral("query"), QStringLiteral("sketch")}, {QStringLiteral("uid"), item.owner}});
-      const QJsonObject axes = sketch.value(QStringLiteral("frame")).toObject();
+      // A 3D sketch's loop out of its sketch plane in its own (mitcad#7383).
+      const std::optional<CommandContext::SpatialLoop> loop = spatialLoopOf(item, context);
+      const QJsonObject axes =
+          loop ? loop->frame
+               : context
+                     .queryObject({{QStringLiteral("query"), QStringLiteral("sketch")},
+                                   {QStringLiteral("uid"), item.owner}})
+                     .value(QStringLiteral("frame"))
+                     .toObject();
       if (axes.isEmpty()) {
         return std::nullopt;
       }
@@ -1397,14 +1405,21 @@ std::optional<std::pair<gp_Pnt, gp_Dir>> profilesOnFace(const Selection& profile
   const QJsonArray all = context
                              .query({{QStringLiteral("query"), QStringLiteral("profiles")},
                                      {QStringLiteral("sketch"), sketch},
-                                     {QStringLiteral("measures"), true}})
+                                     {QStringLiteral("measures"), true},
+                                     {QStringLiteral("texts"), true}})
                              .toArray();
   double area = 0.0;
   double u = 0.0;
   double v = 0.0;
   for (const QJsonValue& value : all) {
     const QJsonObject region = value.toObject();
-    if (!regions.contains(region.value(QStringLiteral("region")).toString())) {
+    // A whole text stands for each of its letters (mitcad#7368).
+    const QJsonArray texts = region.value(QStringLiteral("text_ink")).toArray();
+    const bool picked = regions.contains(region.value(QStringLiteral("region")).toString()) ||
+                        std::any_of(texts.begin(), texts.end(), [&](const QJsonValue& text) {
+                          return regions.contains(textProfileItem(sketch, text.toString()).name);
+                        });
+    if (!picked) {
       continue;
     }
     const double a = region.value(QStringLiteral("area")).toDouble();
@@ -1457,13 +1472,17 @@ std::optional<std::pair<gp_Pnt, gp_Dir>> profileNormal(const Selection& profiles
     // own frame there, so its carrier plane's frame, which the arrow takes
     // where the profiles cannot be laid on the face, is read from the
     // `sketch` query as before. A 3D sketch or one not evaluated is
-    // refused by both.
+    // refused by both; its loop out of its sketch plane has its own frame
+    // (mitcad#7383).
     const QString uid = profiles.first().owner;
-    const QJsonObject surface = context
-                                    .queryObject({{QStringLiteral("query"), QStringLiteral("sketch_surface")},
-                                                  {QStringLiteral("sketch"), uid}})
-                                    .value(QStringLiteral("surface"))
-                                    .toObject();
+    const std::optional<CommandContext::SpatialLoop> loop = spatialLoopOf(profiles.first(), context);
+    const QJsonObject surface = loop
+                                    ? QJsonObject{{QStringLiteral("frame"), loop->frame}}
+                                    : context
+                                          .queryObject({{QStringLiteral("query"), QStringLiteral("sketch_surface")},
+                                                        {QStringLiteral("sketch"), uid}})
+                                          .value(QStringLiteral("surface"))
+                                          .toObject();
     const QString kind = surface.value(QStringLiteral("kind")).toString();
     const bool onFace = !kind.isEmpty() && kind != QStringLiteral("plane");
     const auto carrierFrame = [&context, &uid] {
@@ -1916,7 +1935,7 @@ QString spatialRouteListing(const Selection& items, bool chain, bool reversed, c
       return text;
     }
     if (!why.isEmpty()) {
-      qDebug().noquote() << QStringLiteral("Path %1 of %2 is not one path: %3").arg(id, sketch, why);
+      qDebug().noquote() << QStringLiteral("Path %1 of %2 is not one path: %3").arg(id, sketch, logname::text(why));
     }
     return text;
   } catch (const std::exception&) {
@@ -2531,6 +2550,19 @@ QString solidCurveFeatureHint(const QString& surfaceCommand) {
   return QObject::tr("A curve feature's curve is no profile: a solid takes sketch profiles. Use %1 for a surface "
                      "of the curve, or draw the profile in a sketch.")
       .arg(surfaceCommand);
+}
+
+// ---------------------------------------------------------------------------
+// Conditions of a panel's inputs that ask the model (mitcad#7558)
+
+std::function<bool(const CommandState&)> askedWhenIdle(const CommandContext& context,
+                                                       std::function<bool(const CommandState&)> condition) {
+  return [&context, condition = std::move(condition), last = std::make_shared<bool>(false)](const CommandState& state) {
+    if (!context.modelBusy()) {
+      *last = condition(state);
+    }
+    return *last;
+  };
 }
 
 } // namespace mitcad::cmd

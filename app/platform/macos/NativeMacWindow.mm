@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "platform/NativeMacWindow.hpp"
+#include "platform/NativeInlineEditor.hpp"
 #include "NativeKeys.hpp"
 #include "NativeCardWidths.hpp"
 #include "NativeChatCard.hpp"
@@ -12,6 +13,7 @@
 #include "framework/RibbonFit.hpp"
 #include "framework/Theme.hpp"
 #include "browser/TimelinePresentation.hpp"
+#include "mcp/LogNames.hpp"
 
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -396,6 +398,13 @@ SEL editingSelector(const NativeMacAction* action) {
     if (!shortcut.isEmpty() && shortcut == QKeySequence(pair.first)) return pair.second;
   }
   return nullptr;
+}
+
+// Whether Undo and Redo are those of the text being edited: not in a sketch
+// tool's value field nothing is typed into, where they are the design's
+// (mitcad#7294).
+bool textTakesHistory() {
+  return [NSApp.keyWindow.firstResponder isKindOfClass:NSTextView.class] && !nativeInlineEditorLeavesHistory();
 }
 
 QPoint screenPoint(NSEvent* event) {
@@ -2505,6 +2514,15 @@ struct NativeMacWindowState {
     NSOutlineView* projectsOutline = nil;
     CGFloat projectsChrome = 0;
     CGFloat projectsRow = 24;
+    // The height of the first `rows` rows: a design's row with its preview
+    // is higher than the others (Show Previews, mitcad#7411). Rows past the
+    // last are as high as the first.
+    const auto projectsRows = [&projectsOutline, &projectsRow](NSInteger rows) -> CGFloat {
+      const NSInteger there = std::min<NSInteger>(rows, projectsOutline.numberOfRows);
+      const CGFloat shown =
+          there > 0 ? NSMaxY([projectsOutline rectOfRow:there - 1]) - NSMinY([projectsOutline rectOfRow:0]) : 0;
+      return shown + CGFloat(rows - there) * projectsRow;
+    };
     if (!projectsCard.hidden) {
       projectsOutline = outlineIn(projectsContent);
       const NSInteger count = projectsOutline.numberOfRows;
@@ -2517,7 +2535,7 @@ struct NativeMacWindowState {
       NativeColumnCard card;
       card.name = QStringLiteral("projects");
       card.collapsed = projectsCollapsed;
-      card.want = projectsCollapsed ? 30 : projectsChrome + CGFloat(std::max<NSInteger>(2, count)) * projectsRow;
+      card.want = projectsCollapsed ? 30 : projectsChrome + projectsRows(std::max<NSInteger>(2, count));
       card.least = projectsCollapsed ? 30 : projectsChrome + projectsRow;
       column.push_back(card);
       placed.emplace_back(projectsCard, cards.projects);
@@ -2572,8 +2590,12 @@ struct NativeMacWindowState {
     // Projects shows whole rows; what that leaves goes to the next open
     // card that wants more.
     if (!projectsCard.hidden && !projectsCollapsed && !heights.empty()) {
-      const int fit = std::max(1, int(std::floor((heights[0] - projectsChrome) / projectsRow)));
-      const CGFloat snapped = projectsChrome + fit * projectsRow;
+      NSInteger fit = 1;
+      while (fit < std::max<NSInteger>(2, projectsOutline.numberOfRows) &&
+             projectsChrome + projectsRows(fit + 1) <= heights[0]) {
+        ++fit;
+      }
+      const CGFloat snapped = projectsChrome + projectsRows(fit);
       if (snapped < heights[0]) {
         for (std::size_t i = 1; i < column.size(); ++i) {
           if (!column[i].collapsed && heights[i] < column[i].want) {
@@ -2755,7 +2777,7 @@ struct NativeMacWindowState {
       }
     }
     if (!error.isEmpty()) {
-      qCritical().noquote() << "Native Mac canvas:" << error;
+      qCritical().noquote() << "Native Mac canvas:" << logname::text(error);
       NSTextField* failure = label(ns(error));
       failure.lineBreakMode = NSLineBreakByWordWrapping;
       failure.textColor = NSColor.systemRedColor;
@@ -5359,7 +5381,7 @@ void setSearchListDetail(NSTableCellView* cell, const QString& detail, const QCo
   QString key = qt(item.itemIdentifier);
   if (!key.startsWith(QStringLiteral("command."))) return YES;
   key = key.mid(8);
-  if ([NSApp.keyWindow.firstResponder isKindOfClass:NSTextView.class]) {
+  if (textTakesHistory()) {
     if (key == QStringLiteral("edit.undo")) return NSApp.keyWindow.firstResponder.undoManager.canUndo;
     if (key == QStringLiteral("edit.redo")) return NSApp.keyWindow.firstResponder.undoManager.canRedo;
   }
@@ -5435,9 +5457,11 @@ void setSearchListDetail(NSTableCellView* cell, const QString& detail, const QCo
     }
     return;
   }
-  if ([NSApp.keyWindow.firstResponder isKindOfClass:NSTextView.class]) {
+  if (textTakesHistory()) {
     if (key == QStringLiteral("edit.undo")) { [NSApp sendAction:@selector(undo:) to:nil from:sender]; return; }
     if (key == QStringLiteral("edit.redo")) { [NSApp sendAction:@selector(redo:) to:nil from:sender]; return; }
+  }
+  if ([NSApp.keyWindow.firstResponder isKindOfClass:NSTextView.class]) {
     if (SEL selector = editingSelector(state->action(key))) {
       [NSApp sendAction:selector to:nil from:sender];
       return;
@@ -5491,8 +5515,9 @@ void setSearchListDetail(NSTableCellView* cell, const QString& detail, const QCo
     }
     // Plain CAD tool keys must leave the native field editor free to type.
     const bool textEditor = [NSApp.keyWindow.firstResponder isKindOfClass:NSTextView.class];
-    if (textEditor && action->id == QStringLiteral("edit.undo")) return NSApp.keyWindow.firstResponder.undoManager.canUndo;
-    if (textEditor && action->id == QStringLiteral("edit.redo")) return NSApp.keyWindow.firstResponder.undoManager.canRedo;
+    const bool textHistory = textTakesHistory();
+    if (textHistory && action->id == QStringLiteral("edit.undo")) return NSApp.keyWindow.firstResponder.undoManager.canUndo;
+    if (textHistory && action->id == QStringLiteral("edit.redo")) return NSApp.keyWindow.firstResponder.undoManager.canRedo;
     if (textEditor) if (SEL selector = editingSelector(action))
       return [NSApp targetForAction:selector to:nil from:item] != nil;
     if (state->nativeModalBlocked()) return NO;

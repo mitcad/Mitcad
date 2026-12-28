@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <functional>
 #include <numeric>
 #include <optional>
@@ -16,6 +17,7 @@
 #include <QFont>
 #include <QFocusEvent>
 #include <QFontMetrics>
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QIcon>
@@ -28,9 +30,12 @@
 #include <QPolygonF>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QRectF>
 #include <QSize>
+#include <QSizeF>
 #include <QSizePolicy>
 #include <QStyle>
+#include <QStringList>
 #include <QStyleOptionViewItem>
 #include <QTableWidget>
 #include <QTableWidgetItem>
@@ -38,12 +43,15 @@
 
 #include "../browser/DecimalAlignDelegate.hpp"
 #include "Command.hpp"
+#include "FlowLayout.hpp"
 #include "Icons.hpp"
 #include "Theme.hpp"
 #include "UiSizes.hpp"
 
 namespace mitcad {
 namespace {
+
+constexpr int kButtonGap = 6; // between the text buttons and between their lines
 
 // The note's text: wrapped, or on one line elided in the middle (so a
 // count at its end stays), the whole text its tooltip (mitcad#655: 3D
@@ -240,6 +248,8 @@ protected:
     // Several curves (mitcad#6123): told apart by their dashes, not by
     // color; the last one solid and wide. Their names under the chart.
     int named = 0;
+    std::vector<QPointF> marked; // every mark's place, and its name
+    QStringList markNames;
     for (std::size_t i = 0; i < m_chart.series.size(); ++i) {
       const NoteChartSeries& series = m_chart.series[i];
       QPolygonF lineOf;
@@ -253,9 +263,12 @@ protected:
       painter.setPen(pen);
       painter.drawPolyline(lineOf);
       painter.setPen(QPen(curveColor, 1.5));
-      for (const QPointF& mark : series.marks) {
+      for (std::size_t k = 0; k < series.marks.size(); ++k) {
+        const QPointF& mark = series.marks[k];
         if (std::isfinite(mark.x()) && std::isfinite(mark.y())) {
-          painter.drawEllipse(chartPlace(mark, axes, plot), 4.0, 4.0);
+          marked.push_back(chartPlace(mark, axes, plot));
+          markNames << series.markNames.value(static_cast<qsizetype>(k));
+          painter.drawEllipse(marked.back(), 4.0, 4.0);
         }
       }
       if (series.name.isEmpty()) {
@@ -275,6 +288,18 @@ protected:
       painter.drawText(QRectF(from, y - line / 2.0, room, line), Qt::AlignLeft | Qt::AlignVCenter,
                        metrics.elidedText(series.name, Qt::ElideRight, static_cast<int>(room)));
       ++named;
+    }
+    // The marks' names (mitcad#6852: a peak's mode), where there is room.
+    std::vector<QSizeF> sizes;
+    for (const QString& name : std::as_const(markNames)) {
+      sizes.push_back(name.isEmpty() ? QSizeF() : QSizeF(metrics.horizontalAdvance(name) + 2.0, line));
+    }
+    const std::vector<QRectF> places = chartNamePlaces(marked, sizes, plot);
+    painter.setPen(curveColor);
+    for (std::size_t k = 0; k < places.size(); ++k) {
+      if (!places[k].isEmpty()) {
+        painter.drawText(places[k], Qt::AlignCenter, markNames.at(static_cast<qsizetype>(k)));
+      }
     }
   }
 
@@ -550,13 +575,11 @@ NoteRow::NoteRow(QWidget* parent) : QWidget(parent) {
   m_figureView = new FigureView;
   m_figureView->hide();
   column->addWidget(m_figureView);
-  // The text buttons in a row of their own, hidden without any: no gap
-  // under a note that has none (mitcad#655).
+  // The text buttons in lines of their own, hidden without any: no gap
+  // under a note that has none (mitcad#655). A button that does not fit
+  // beside the one before it starts a new line (mitcad#7196).
   m_buttonsWidget = new QWidget;
-  m_buttonRow = new QHBoxLayout(m_buttonsWidget);
-  m_buttonRow->setContentsMargins(0, 0, 0, 0);
-  m_buttonRow->setSpacing(6);
-  m_buttonRow->addStretch(1);
+  new FlowLayout(m_buttonsWidget, kButtonGap);
   m_buttonsWidget->hide();
   column->addWidget(m_buttonsWidget);
   // Links without a button before them, each on a row of its own under
@@ -615,7 +638,7 @@ bool NoteRow::setNote(const QString& text, const QStringList& actions, const QSt
       button->deleteLater();
     }
     m_buttons.clear();
-    int below = 0;
+    bool below = false;
     for (int i = 0; i < actions.size(); ++i) {
       const QString icon = icons.value(i);
       QPushButton* button = icon == linkActionIcon() ? new LinkButton : new QPushButton;
@@ -636,8 +659,8 @@ bool NoteRow::setNote(const QString& text, const QStringList& actions, const QSt
         button->setText(actions.at(i));
         // Never clipped: as wide as its text.
         button->setMinimumWidth(button->sizeHint().width());
-        // Before the stretch: the buttons start at the left.
-        m_buttonRow->insertWidget(below++, button);
+        m_buttonsWidget->layout()->addWidget(button);
+        below = true;
       } else {
         // A small icon on the text's line, the action its tooltip.
         button->setIcon(themeIcon(icon));
@@ -649,9 +672,51 @@ bool NoteRow::setNote(const QString& text, const QStringList& actions, const QSt
       }
       m_buttons.push_back(button);
     }
-    m_buttonsWidget->setVisible(below > 0);
+    m_buttonsWidget->setVisible(below);
   }
   return true;
+}
+
+void NoteRow::setBesideLabelIn(QFormLayout* form) {
+  m_labelForm = form;
+  updateGeometry();
+}
+
+int NoteRow::buttonLineWidth() const {
+  if (m_buttonsWidget->isHidden()) {
+    return 0;
+  }
+  int width = 0;
+  const QLayout* buttons = m_buttonsWidget->layout();
+  for (int i = 0; i < buttons->count(); ++i) {
+    if (const QLayoutItem* item = buttons->itemAt(i); !item->isEmpty()) {
+      width += (width > 0 ? kButtonGap : 0) + item->sizeHint().width();
+    }
+  }
+  return width;
+}
+
+QSize NoteRow::sizeHint() const { return QWidget::sizeHint().expandedTo(QSize(buttonLineWidth(), 0)); }
+
+QSize NoteRow::minimumSizeHint() const {
+  QSize size = QWidget::minimumSizeHint();
+  if (m_labelForm != nullptr && m_labelForm->rowWrapPolicy() == QFormLayout::WrapLongRows) {
+    // The form's spacing too: it tests a field's least width against its own
+    // width without it (IconFlowLayout, CommandPanel.cpp).
+    if (const int line = buttonLineWidth(); line > 0) {
+      size = size.expandedTo(QSize(line + std::max(0, m_labelForm->horizontalSpacing()), 0));
+    }
+  }
+  return size;
+}
+
+void NoteRow::setUnavailable(const QList<int>& actions) {
+  for (std::size_t i = 0; i < m_buttons.size(); ++i) {
+    const bool on = !actions.contains(static_cast<int>(i));
+    if (m_buttons[i]->isEnabled() != on) {
+      m_buttons[i]->setEnabled(on);
+    }
+  }
 }
 
 bool NoteRow::setChart(const NoteChart& chart) {

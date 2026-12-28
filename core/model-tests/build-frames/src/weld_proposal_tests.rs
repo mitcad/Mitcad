@@ -6,7 +6,9 @@
 //! adds nothing, a deleted one comes back with the weld asked for, and
 //! the members asked for are checked. Members crossing side by side
 //! (mitcad#2379) get a fillet all around where they touch; a joint whose
-//! members touch along no edge is skipped in words naming it.
+//! members touch along no edge is skipped in words naming it. On a section
+//! a member left whole has its joint's weld in front of the plane too
+//! (mitcad#7008).
 
 use serde_json::{Value, json};
 
@@ -42,9 +44,9 @@ fn round_end_a(edge: &str) -> bool {
 /// A post 1000 long and a rail 300 long whose end A stands on the post's
 /// side half way up (a T joint); the kernel lists the post's four long
 /// edges and the rail's four edges round its end A (in the parts' own
-/// coordinates, their axes along z); a drawing of the design with its
-/// front view at 1:10. Returns the document, the post and the rail.
-fn frame() -> (Document<MockKernel>, Value, Value) {
+/// coordinates, their axes along z). Returns the document, the post and the
+/// rail.
+fn t_joint() -> (Document<MockKernel>, Value, Value) {
     let mut doc = design();
     let post = first(&mut doc, "p30", [0.0; 3], 1000.0);
     let pd = derived(&doc, component(&post));
@@ -91,6 +93,12 @@ fn frame() -> (Document<MockKernel>, Value, Value) {
             );
         }
     }
+    (doc, post, rail)
+}
+
+/// The [`t_joint`] with a drawing of the design, its front view at 1:10.
+fn frame() -> (Document<MockKernel>, Value, Value) {
+    let (mut doc, post, rail) = t_joint();
     front_view(&mut doc);
     (doc, post, rail)
 }
@@ -381,4 +389,59 @@ fn a_joint_touching_along_no_edge_is_skipped_in_words_naming_it() {
     );
     assert!(why.ends_with("no weld can be placed"), "{why}");
     assert!(welds(&doc).is_empty());
+}
+
+/// A section across the rail that keeps its far end takes the T joint's
+/// edges away with the post (mitcad#7008): cut, the rail gets no symbol;
+/// left whole, it is drawn with those edges and gets one; and none when all
+/// of it lies in front of the plane.
+#[test]
+fn a_member_a_section_leaves_whole_gets_its_joints_weld_in_front_of_the_plane() {
+    let (mut doc, _, rail) = t_joint();
+    bar_edges(&doc, component(&rail), 300.0, 0.0);
+    front_view(&mut doc);
+    let place = query(&doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0]["views"][0]
+        ["place"]
+        .clone();
+    let at = |k: usize| place[k].as_f64().unwrap();
+    let body = format!("{}.b0", derived(&doc, component(&rail)));
+    // The rail runs from x 15 to 315: across it, and far past its end.
+    for (x, placed) in [(100.0, true), (1200.0, false)] {
+        let line = [
+            [at(0) + x / 10.0, at(1) - 5.0],
+            [at(0) + x / 10.0, at(1) + 105.0],
+        ];
+        let id = command(
+            &mut doc,
+            json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1,
+                   "at": [330, 150], "line": line, "bounded": false}),
+        )
+        .unwrap()["view"]
+            .clone();
+        let cut = propose(&mut doc, json!({"view": id}));
+        assert_eq!(cut["annotations"], json!([]), "{cut}");
+        let why = cut["skipped"][0]["why"].as_str().unwrap();
+        assert!(why.starts_with("the view shows no edge of the "), "{why}");
+        command(
+            &mut doc,
+            json!({"cmd": "edit_drawing_hatch", "drawing": "D1", "view": id, "body": body,
+                   "occurrence": rail["occurrence"], "sectioned": false}),
+        )
+        .unwrap();
+        let whole = propose(&mut doc, json!({"view": id}));
+        let added = whole["annotations"].as_array().unwrap().len();
+        assert_eq!(added, usize::from(placed), "{whole}");
+        if placed {
+            let found = welds(&doc);
+            assert_eq!(found[0]["broken"], false, "{found:?}");
+            assert_eq!(found[0]["picks"][0]["occurrence"], rail["occurrence"]);
+        }
+        // Sectioned again for the next section of the sheet.
+        command(
+            &mut doc,
+            json!({"cmd": "edit_drawing_hatch", "drawing": "D1", "view": id, "body": body,
+                   "occurrence": rail["occurrence"], "reset": true}),
+        )
+        .unwrap();
+    }
 }

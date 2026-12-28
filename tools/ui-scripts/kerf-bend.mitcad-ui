@@ -4,8 +4,9 @@
 # mm3, kerf-bent across its middle as SheetFold1):
 #   1. SheetFold1 edited from the timeline opens in Kerf Bend (not Fold),
 #      its slit lattice loaded.
-#   2. Row Pitch 2: the lattice's least radius grows (13.5 mm), the strip
-#      keeps its volume (the neutral surface in the middle).
+#   2. Row Pitch 2: the lattice's least radius grows from 9.75 to 13.5 mm
+#      (t p / (2 w) - t / 2, as the Flat Pattern gives it), the strip keeps
+#      its volume (the neutral surface in the middle).
 # Run by tools/ui-kerf-bend-test.sh (Linux),
 # tools/ui-windows-kerf-bend-test.ps1 (Windows) and
 # tools/ui-macos-kerf-bend-test.sh (macOS).
@@ -34,3 +35,7 @@ wait-log '^Edited F5' 60
 wait-idle
 expect-never 'Failed features: [^n]'
 expect-model-bodies 1 30000
+model-command '{"cmd":"set_flat_pattern","body":"F3.b0"}'
+wait-idle
+capture-model-number radius '{"query":"flat_pattern","body":"F3.b0"}' bends.0.radius
+expect-near ${radius} 13.5 0 0.001

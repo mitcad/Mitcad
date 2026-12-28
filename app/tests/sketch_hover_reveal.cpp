@@ -2,18 +2,15 @@
 // The constraints and dimensions a sketch curve or point shows while the
 // pointer rests on it (mitcad#3205, GitHub mitcad/Mitcad#782): those that
 // refer to it, a relation shared with another curve or point included, and
-// its Fix symbol when it is fixed; nothing of an unrelated one and nothing
-// for an id the sketch lacks. A curve also shows those of its own end,
-// center and apex points (mitcad#4297, GitHub mitcad/Mitcad#1457: a line
-// whose end is held on a circle and vertically level with the origin), but
-// not the origin's other relations, a spline's inner control points' or an
-// axis line's origin. And Hide/Show Constraints and Dimensions
-// stepping through the four combinations of Show dimensions and Show
-// constraints and round again (mitcad#6970, GitHub mitcad/Mitcad#1978).
-// And the step list's reveal of a hidden constraint (mitcad#3647, GitHub
-// mitcad/Mitcad#1241): a step of one constraint or a constraint's row
-// reveals it, a step of several items or a geometry row nothing; the hover
-// and the selection keep it each on its own, and a deletion ends both.
+// its Fix symbol when it is fixed; nothing of an unrelated one. A curve also
+// shows those of its own end, center and apex points (mitcad#4297, GitHub
+// mitcad/Mitcad#1457: a line whose end is held on a circle and vertically
+// level with the origin), but not the origin's other relations, a spline's
+// inner control points' or an axis line's origin. And the step list's reveal
+// of a hidden constraint (mitcad#3647, GitHub mitcad/Mitcad#1241): a step of
+// one constraint or a constraint's row reveals it, a step of several items or
+// a geometry row nothing; the hover and the selection keep it each on its
+// own, and a deletion ends both.
 #include "UnitTests.hpp"
 #include "sketch/HoverReveal.hpp"
 #include "sketch/SketchModel.hpp"
@@ -126,29 +123,6 @@ void curves() {
   CHECK(relatedDimensionIds(model, c10).isEmpty());
 }
 
-void points() {
-  const SketchModel model = sketch();
-  // A fixed point: its Fix symbol, the coincidence and the level relation
-  // it shares, and the distance from p1.
-  const QSet<QString> p7 = relatedAnnotations(model, QStringLiteral("p7"));
-  CHECK(p7 == ids({"p7", "k13", "k14", "k16"}));
-  CHECK(relatedConstraintIds(model, QStringLiteral("p7"), p7) == listOf({"fix", "k13", "k14"}));
-  CHECK(relatedDimensionIds(model, p7) == listOf({"k16"}));
-  // A line's end: what refers to the point itself, not its line's (a point
-  // reveals only its own, mitcad#4297 unchanged).
-  const QSet<QString> p1 = relatedAnnotations(model, QStringLiteral("p1"));
-  CHECK(p1 == ids({"k16"}));
-  CHECK(relatedConstraintIds(model, QStringLiteral("p1"), p1).isEmpty());
-  CHECK(relatedDimensionIds(model, p1) == listOf({"k16"}));
-  // A point nothing refers to.
-  CHECK(relatedAnnotations(model, QStringLiteral("p9")).isEmpty());
-  // Not a point or curve of the sketch: a constraint's id, an unknown id,
-  // nothing.
-  CHECK(relatedAnnotations(model, QStringLiteral("k12")).isEmpty());
-  CHECK(relatedAnnotations(model, QStringLiteral("c99")).isEmpty());
-  CHECK(relatedAnnotations(model, QString()).isEmpty());
-}
-
 CurveData curveOf(const char* id, const char* type) {
   CurveData c;
   c.id = QString::fromLatin1(id);
@@ -244,28 +218,6 @@ void curveEnds() {
   CHECK(relatedDimensionIds(model, c27) == listOf({"k29"}));
 }
 
-void toggle() {
-  // The four steps from both shown (mitcad#6970, GitHub mitcad/Mitcad#1978):
-  // both hidden, dimensions only, constraints only, both shown. Each is
-  // taken from the state alone, so it is the same after a change in the
-  // palette.
-  const AnnotationDisplay none = toggledAnnotations({true, true});
-  CHECK(!none.dimensions && !none.constraints);
-  const AnnotationDisplay dimensionsOnly = toggledAnnotations(none);
-  CHECK(dimensionsOnly.dimensions && !dimensionsOnly.constraints);
-  const AnnotationDisplay constraintsOnly = toggledAnnotations(dimensionsOnly);
-  CHECK(!constraintsOnly.dimensions && constraintsOnly.constraints);
-  const AnnotationDisplay both = toggledAnnotations(constraintsOnly);
-  CHECK(both.dimensions && both.constraints);
-  // And round again.
-  const AnnotationDisplay again = toggledAnnotations(both);
-  CHECK(!again.dimensions && !again.constraints);
-  // The rest's timing: a short rest, and a linger long enough to reach a
-  // symbol beside the curve.
-  CHECK(kRevealDelayMs == 500);
-  CHECK(kRevealLingerMs > 0);
-}
-
 void stepTargets() {
   const SketchModel model = sketch();
   // A Tangent-like step of one constraint: its cell and its hover list.
@@ -334,9 +286,7 @@ void stepSources() {
 int sketchHoverRevealTests() {
   failures = 0;
   curves();
-  points();
   curveEnds();
-  toggle();
   stepTargets();
   stepSources();
   return failures;

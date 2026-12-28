@@ -34,12 +34,12 @@ mod slider_return_on_release_reported_2812_tests;
 // The sketch rebuilt from the screenshots of GitHub mitcad/Mitcad#859: one
 // Trim click removes the circle's cap and keeps the chord (mitcad#3042).
 mod sketch_trim_cap_reported_3042_tests;
-// The reporter's design of GitHub mitcad/Mitcad#1344: Perpendicular between
-// a line and a fit point spline at their Coincident (mitcad#3902).
-mod sketch_perpendicular_spline_reported_3902_tests;
 // The reporter's ellipse of GitHub mitcad/Mitcad#1348: a rim drag changes the
 // minor radius its held points leave free (mitcad#3899).
 mod sketch_ellipse_rim_reported_3899_tests;
+// The reporter's design of GitHub mitcad/Mitcad#1344: Perpendicular between
+// a line and a fit point spline at their Coincident (mitcad#3902).
+mod sketch_perpendicular_spline_reported_3902_tests;
 // A sketch text's height, place, angle and spacing as parameters, and the
 // reporter's design of cloud report #1640 (mitcad#4328).
 mod sketch_text_numbers_reported_4328_tests;
@@ -89,3 +89,6 @@ mod sketch_tangent_arc_joint_reported_6010_tests;
 // rounded outlines round a triangle after the reporter's steps, distances
 // between turned lines, a corner arc that keeps its side (mitcad#1774).
 mod sketch_rounded_offset_reported_1774_tests;
+// Comparisons of designs with CAM: setups, operations, toolpath patterns,
+// machines with their tools, nests, posts and holders (mitcad#7223).
+mod diff_cam_7223_tests;

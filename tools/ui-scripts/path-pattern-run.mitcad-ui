@@ -61,7 +61,6 @@ expect-near ${bx} 55 0 0.05
 expect-near ${by} 0 0 0.05
 # The run ends short of the bend: the copies stand in a straight row.
 expect-less ${ex} ${bx}
-screenshot '${MITCAD_TEST_WORK}/path-pattern-run-start.png'
 
 # 2. Start Point 0.5: the middle of the side at x = 60.
 mark
@@ -81,7 +80,6 @@ capture bx '^Preview marker Pattern on Path First bend world ([-0-9.e+]+),'
 capture by '^Preview marker Pattern on Path First bend world [-0-9.e+]+,([-0-9.e+]+),'
 expect-near ${bx} 60 0 0.05
 expect-near ${by} 35 0 0.05
-screenshot '${MITCAD_TEST_WORK}/path-pattern-run-middle.png'
 
 # 3. Flip: the run goes back down the side.
 mark
@@ -101,7 +99,6 @@ capture bx '^Preview marker Pattern on Path First bend world ([-0-9.e+]+),'
 capture by '^Preview marker Pattern on Path First bend world [-0-9.e+]+,([-0-9.e+]+),'
 expect-near ${bx} 60 0 0.05
 expect-near ${by} 5 0 0.05
-screenshot '${MITCAD_TEST_WORK}/path-pattern-run-flipped.png'
 mark
 button '^OK$'
 wait-log '^Added Pattern on Path' 60

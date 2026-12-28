@@ -20,8 +20,14 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 build=$(cd "$(dirname "$UI_APP")/.." && pwd)
 cli=${UI_CLI:-$build/tools/cli/mitcad-cli}
+# The design, the picture and the crash folder in the test's own temporary
+# folder, on the node that runs it (tools/testrun/README.md "Temporary
+# folders"), not in the build folder, which a node reaches over the network:
+# MitCad flushes each file it writes, and in the file server's pauses a test
+# of 8 s waited 14 to 43 s more with no more CPU time and no slow step of the
+# driver's (mitcad#7476). Without a TMPDIR (a run by hand) the build folder.
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-gl-reset.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-gl-reset.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 
 "$cli" run "$here/ui-scripts/gl-failure.json" --save "$work/design.mitcad" > "$work/cli.log" 2>&1 ||

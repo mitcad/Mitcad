@@ -16,6 +16,7 @@
 #include <QTimer>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "mcp/LogRing.hpp"
 
 namespace mitcad {
@@ -222,7 +223,7 @@ DebugLog::DebugLog() {
       open = m_file.isOpen() || m_pending;
     }
     if (!problem.isEmpty()) {
-      qWarning().noquote() << problem;
+      qWarning().noquote() << logname::text(problem);
     }
     if (!open) {
       m_timer->stop();

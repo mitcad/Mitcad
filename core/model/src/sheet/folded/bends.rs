@@ -244,7 +244,7 @@ pub(super) fn free(state: &SheetState, reference: &BoundaryRef) -> Result<(), St
     Ok(())
 }
 
-fn extent(patch: &SheetPatch, map: Isometry2) -> Result<([f64; 2], [f64; 2]), String> {
+pub(super) fn extent(patch: &SheetPatch, map: Isometry2) -> Result<([f64; 2], [f64; 2]), String> {
     let (a, b) = bounds(patch)?;
     let points = [a, [a[0], b[1]], b, [b[0], a[1]]].map(|p| map.point(p));
     Ok((
@@ -699,6 +699,7 @@ fn add_strip<K: Kernel>(
     moving_side: Vec<ShapePortSide>,
     width: f64,
     strip_regions: Option<Vec<MaterialRegion>>,
+    slot: u32,
 ) -> Result<(), String> {
     add_bend_strip(
         ctx,
@@ -709,7 +710,7 @@ fn add_strip<K: Kernel>(
         moving_side,
         width,
         strip_regions,
-        0,
+        slot,
     )?;
     state.charts.push(moving);
     Ok(())
@@ -1762,9 +1763,10 @@ fn flange_built<K: Kernel>(
     given: Option<Vec<FlangeStep>>,
 ) -> Result<FeatureOutput<K::Shape>, String> {
     // Several edges, or a corner gap to an existing flange's wall: the
-    // mitred walls of mitcad#1872.
+    // mitred walls of mitcad#1872. (A hem's gap is to a hem it meets, looked
+    // for below, mitcad#7348.)
     let several = !d.boundaries.is_empty()
-        || d.corner_gap.is_some()
+        || (d.corner_gap.is_some() && !super::flange_edges::hems::folds_back(d))
         || d.miter.is_some()
         || !d.corner_miters.is_empty();
     if given.is_some() && (several || d.run || d.profile.is_some() || d.hem.is_some()) {
@@ -1821,6 +1823,19 @@ fn flange_built<K: Kernel>(
                     .into(),
             );
         }
+        return super::flange_edges::flange_edges(d, ctx);
+    }
+    if d.corner_gap
+        .is_some_and(|gap| !gap.is_finite() || gap < 0.0)
+    {
+        return Err("The Corner Gap must not be negative.".into());
+    }
+    // A hem beside one that is there already (mitcad#7348): both legs are
+    // mitred at the corner.
+    if given.is_none()
+        && lofted.is_none()
+        && super::flange_edges::hems::meets_hem(d, ctx, &state, &rules)
+    {
         return super::flange_edges::flange_edges(d, ctx);
     }
     let run = if d.run {
@@ -2730,18 +2745,43 @@ pub(crate) fn fold<K: Kernel>(
         },
     };
     let metrics = BendMetrics::new(d.angle, d.radius, &rules)?;
-    let patch = chart(&state, d.panel)?.clone();
-    let (frame, parity) = plane(&patch)?;
-    let world_a = sketch.frame.point(a);
-    let world_b = sketch.frame.point(b);
+    let port = fold_line_frame(
+        chart(&state, d.panel)?,
+        [sketch.frame.point(a), sketch.frame.point(b)],
+        rules.thickness,
+        d.stationary_side,
+    )?;
+    fold_panel(
+        ctx,
+        &mut state,
+        &rules,
+        &metrics,
+        d.panel,
+        &port,
+        d.position,
+        d.relief.as_ref().unwrap_or(&rules.bend_relief),
+        FoldSlot::ONLY,
+    )?;
+    publish(ctx, state, &rules, None)
+}
+
+/// The operation frame of a bend line on the panel `patch` (a Fold's, a
+/// Jog's first bend's): `u` across the line towards the moving side, `v`
+/// along it from one end. The line runs from `world_a` to `world_b` (model
+/// points) on the panel's front or back surface.
+pub(super) fn fold_line_frame(
+    patch: &SheetPatch,
+    [world_a, world_b]: [[f64; 3]; 2],
+    thickness: f64,
+    stationary_side: StationarySide,
+) -> Result<PortFrame, String> {
+    let (frame, parity) = plane(patch)?;
     // On the front or the back surface of the panel
     // (mitcad#280: the line lies across the thickness at the same place).
     let material = scale(frame.normal(), parity.sign());
     let depth = |p: [f64; 3]| dot(sub(p, frame.origin), material);
     let (da, db) = (depth(world_a), depth(world_b));
-    if (da - db).abs() > TOLERANCE
-        || (da.abs() > TOLERANCE && (da - rules.thickness).abs() > TOLERANCE)
-    {
+    if (da - db).abs() > TOLERANCE || (da.abs() > TOLERANCE && (da - thickness).abs() > TOLERANCE) {
         return Err("fold line is not on a surface of the selected panel".into());
     }
     let project = |p: [f64; 3]| {
@@ -2751,7 +2791,7 @@ pub(crate) fn fold<K: Kernel>(
     let a = project(world_a);
     let b = project(world_b);
     let along = g2::unit(g2::sub(b, a));
-    let m = if d.stationary_side == StationarySide::Left {
+    let m = if stationary_side == StationarySide::Left {
         [along[1], -along[0]]
     } else {
         [-along[1], along[0]]
@@ -2762,7 +2802,7 @@ pub(crate) fn fold<K: Kernel>(
     } else {
         b
     };
-    let port = PortFrame {
+    Ok(PortFrame {
         origin: frame.point(start),
         m: add(scale(frame.x_axis, m[0]), scale(frame.y_axis, m[1])),
         e: add(scale(frame.x_axis, e[0]), scale(frame.y_axis, e[1])),
@@ -2773,18 +2813,7 @@ pub(crate) fn fold<K: Kernel>(
             y_axis: [m[1], e[1]],
         },
         width: g2::dist(a, b),
-    };
-    fold_panel(
-        ctx,
-        &mut state,
-        &rules,
-        &metrics,
-        d.panel,
-        &port,
-        d.position,
-        d.relief.as_ref().unwrap_or(&rules.bend_relief),
-    )?;
-    publish(ctx, state, &rules, None)
+    })
 }
 
 // Implementations below preserve semantic chart identity while moving only
@@ -2793,7 +2822,7 @@ pub(crate) fn fold<K: Kernel>(
 /// The domains of the moving branch reached from `start`, or the path by
 /// which it reaches the stationary panel `fixed` too: a second path, which
 /// no rigid fold or bend can keep (mitcad#1442).
-fn branch(
+pub(super) fn branch(
     state: &SheetState,
     start: SheetDomainRef,
     fixed: SheetDomainRef,
@@ -2838,7 +2867,7 @@ fn branch(
 /// A second path from a moving branch to its stationary panel: its
 /// domains, from the branch's start to the stationary panel (mitcad#1442).
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct SecondPath(Vec<SheetDomainRef>);
+pub(super) struct SecondPath(Vec<SheetDomainRef>);
 
 impl SecondPath {
     /// The earlier features whose material on the path joins the two
@@ -2867,7 +2896,7 @@ impl SecondPath {
 
 /// The operation a second path refuses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Bending {
+pub(super) enum Bending {
     Fold,
     Bend,
 }
@@ -2952,7 +2981,7 @@ fn second_path_message(bending: Bending, joining: &[(String, bool)]) -> String {
 
 /// [`second_path_message`] for a second path found while `ctx` makes its
 /// feature.
-fn second_path_refusal<K: Kernel>(
+pub(super) fn second_path_refusal<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     bending: Bending,
     path: &SecondPath,
@@ -2971,7 +3000,11 @@ fn second_path_refusal<K: Kernel>(
     second_path_message(bending, &joining)
 }
 
-fn move_branch(state: &mut SheetState, domains: &BTreeSet<SheetDomainRef>, transform: &Transform) {
+pub(super) fn move_branch(
+    state: &mut SheetState,
+    domains: &BTreeSet<SheetDomainRef>,
+    transform: &Transform,
+) {
     for p in &mut state.charts {
         if domains.contains(&p.domain) {
             p.embedding = p.embedding.transformed(transform);
@@ -3063,8 +3096,33 @@ fn fold_end(
     )
 }
 
+/// Which bend of its feature [`fold_panel`] makes: a Fold's only one, or a
+/// Jog's first or second. Bend and moving panel take the feature's slot
+/// `slot`, the generated curves are numbered from `100 slot`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct FoldSlot {
+    pub(super) slot: u32,
+    /// The bend starts at the moving tangent line of the feature's bend
+    /// before it, with no wall between them (a Jog of the least offset):
+    /// how far the frame's axial origin lies along that bend's. The folded
+    /// panel then lies wholly on the moving side and is no more.
+    pub(super) follows: Option<f64>,
+}
+
+impl FoldSlot {
+    pub(super) const ONLY: Self = Self {
+        slot: 0,
+        follows: None,
+    };
+}
+
+/// The refusal of a step without a wall between its bends whose material
+/// beside the first bend runs back past it.
+const NO_WALL_BESIDE: &str = "The step has no flat wall between its bends, and the material \
+     beside the end of its first bend would need one. Make the offset larger.";
+
 #[allow(clippy::too_many_arguments)]
-fn fold_panel<K: Kernel>(
+pub(super) fn fold_panel<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     state: &mut SheetState,
     rules: &SheetRulesDef<f64>,
@@ -3073,17 +3131,20 @@ fn fold_panel<K: Kernel>(
     frame: &PortFrame,
     position: SheetPosition,
     relief: &Relief<f64>,
+    FoldSlot { slot, follows }: FoldSlot,
 ) -> Result<(), String> {
     let old = chart(state, panel)?.clone();
     let stationary_domain = old.domain;
-    let moving_domain = SheetDomainRef::Panel(PanelId {
+    let moving_panel = PanelId {
         feature: ctx.uid,
-        slot: 0,
-    });
+        slot,
+    };
+    let moving_domain = SheetDomainRef::Panel(moving_panel);
     let strip_domain = SheetDomainRef::Bend(BendId {
         feature: ctx.uid,
-        slot: 0,
+        slot,
     });
+    let curves = 100 * slot;
     let tangent = metrics.offset(position)?;
     let far_tangent = tangent + metrics.allowance;
     let (min, max) = extent(&old, frame.to_operation)?;
@@ -3164,7 +3225,11 @@ fn fold_panel<K: Kernel>(
         y_axis: [1.0, 0.0],
     };
     let swapped = mapped_regions(&operation, swap);
-    if let Some(refusal) = no_material_beside(&swapped, frame.width)? {
+    if follows.is_some() {
+        if min[0] < -PLACED {
+            return Err(NO_WALL_BESIDE.into());
+        }
+    } else if let Some(refusal) = no_material_beside(&swapped, frame.width)? {
         return Err(refusal);
     }
     // How far the bend runs past each end that reaches the outline
@@ -3212,6 +3277,7 @@ fn fold_panel<K: Kernel>(
     let moving_tool = if refined {
         super::fold_ends::moving_tool(
             ctx.uid,
+            curves,
             tangent,
             far_tangent,
             min[0] - pad,
@@ -3222,7 +3288,7 @@ fn fold_panel<K: Kernel>(
             upper,
         )?
     } else {
-        rectangle(ctx.uid, 50, [far_tangent, low], [outside, high])?
+        rectangle(ctx.uid, 50 + curves, [far_tangent, low], [outside, high])?
     };
     trim(
         ctx,
@@ -3235,11 +3301,16 @@ fn fold_panel<K: Kernel>(
     // Past a bend that stops short, the moving tool took all the material:
     // what does not reach the bend's moving tangent line stays fixed.
     let kept_moving = if refined {
-        super::fold_ends::keep_moving(state, moving_domain, ctx.uid)?
+        super::fold_ends::keep_moving(state, moving_domain, ctx.uid, curves)?
     } else {
         Vec::new()
     };
-    let strip_tool = rectangle(ctx.uid, 40, [tangent, extent[0]], [far_tangent, extent[1]])?;
+    let strip_tool = rectangle(
+        ctx.uid,
+        40 + curves,
+        [tangent, extent[0]],
+        [far_tangent, extent[1]],
+    )?;
     trim(
         ctx,
         state,
@@ -3250,7 +3321,7 @@ fn fold_panel<K: Kernel>(
     )?;
     let mut removal = vec![rectangle(
         ctx.uid,
-        10,
+        10 + curves,
         [tangent, extent[0]],
         [outside, extent[1]],
     )?];
@@ -3261,7 +3332,7 @@ fn fold_panel<K: Kernel>(
         if runs[0] == Some(RunOn::Tear) {
             removal.push(rectangle(
                 ctx.uid,
-                70,
+                70 + curves,
                 [tangent - clearance, -clearance],
                 [far_tangent, 0.0],
             )?);
@@ -3269,7 +3340,7 @@ fn fold_panel<K: Kernel>(
         if runs[1] == Some(RunOn::Tear) {
             removal.push(rectangle(
                 ctx.uid,
-                80,
+                80 + curves,
                 [tangent - clearance, frame.width],
                 [far_tangent, frame.width + clearance],
             )?);
@@ -3278,13 +3349,19 @@ fn fold_panel<K: Kernel>(
     }
     if ends[0] == FoldEnd::Inside {
         removal.push(relief_tool(
-            ctx.uid, 20, relief, tangent, 0.0, false, outside,
+            ctx.uid,
+            20 + curves,
+            relief,
+            tangent,
+            0.0,
+            false,
+            outside,
         )?);
     }
     if ends[1] == FoldEnd::Inside {
         removal.push(relief_tool(
             ctx.uid,
-            30,
+            30 + curves,
             relief,
             tangent,
             frame.width,
@@ -3292,21 +3369,29 @@ fn fold_panel<K: Kernel>(
             outside,
         )?);
     }
-    trim(
-        ctx,
-        state,
-        &[stationary_domain],
-        SheetTrimOperation::Difference,
-        &removal,
-        &[frame.to_operation],
-    )?;
-    for (domain, slot) in [
-        (stationary_domain, 13),
-        (moving_domain, 53),
-        (strip_domain, 41),
-        (strip_domain, 43),
-    ] {
-        number_stretches(state, domain, &generated(ctx.uid, slot), frame.to_operation)?;
+    if follows.is_none() {
+        trim(
+            ctx,
+            state,
+            &[stationary_domain],
+            SheetTrimOperation::Difference,
+            &removal,
+            &[frame.to_operation],
+        )?;
+        number_stretches(
+            state,
+            stationary_domain,
+            &generated(ctx.uid, 13 + curves),
+            frame.to_operation,
+        )?;
+    }
+    for (domain, curve) in [(moving_domain, 53), (strip_domain, 41), (strip_domain, 43)] {
+        number_stretches(
+            state,
+            domain,
+            &generated(ctx.uid, curve + curves),
+            frame.to_operation,
+        )?;
     }
     let moving = state
         .charts
@@ -3326,12 +3411,19 @@ fn fold_panel<K: Kernel>(
     remap_lineage(&mut state.lineage, strip_domain, &strip.regions, map);
     // A line across holes or cut windows leaves the panels' new boundaries
     // in stretches: one seam each (mitcad#288).
-    let stationary = sides(
-        chart(state, panel)?,
-        &generated(ctx.uid, 13),
+    let stationary = match follows {
+        Some(along) => bend_end(state, ctx.uid, slot, along)?,
+        None => sides(
+            chart(state, panel)?,
+            &generated(ctx.uid, 13 + curves),
+            frame.to_operation,
+        )?,
+    };
+    let moving_side = sides(
+        &moving,
+        &generated(ctx.uid, 53 + curves),
         frame.to_operation,
     )?;
-    let moving_side = sides(&moving, &generated(ctx.uid, 53), frame.to_operation)?;
     let constructed = construction(frame, tangent, 0.0, metrics);
     let transform = moving_transform(frame, far_tangent, 0.0, &constructed);
     // Classify existing ports using their original material boundaries. A
@@ -3447,10 +3539,7 @@ fn fold_panel<K: Kernel>(
     super::bead::folded_beads(
         state,
         panel,
-        PanelId {
-            feature: ctx.uid,
-            slot: 0,
-        },
+        moving_panel,
         frame.to_operation,
         tangent,
         far_tangent,
@@ -3460,10 +3549,7 @@ fn fold_panel<K: Kernel>(
     super::punch::folded_punches(
         state,
         panel,
-        PanelId {
-            feature: ctx.uid,
-            slot: 0,
-        },
+        moving_panel,
         frame.to_operation,
         tangent,
         far_tangent,
@@ -3501,6 +3587,24 @@ fn fold_panel<K: Kernel>(
     state
         .charts
         .retain(|p| p.domain != moving_domain && p.domain != strip_domain);
+    if let Some(first) = stationary.first().filter(|_| follows.is_some()) {
+        // The bend before ends on this one: its panel is no more, and its
+        // moving boundary is its own line, as a hem's (`bend_strip`).
+        let own = first.boundary.clone();
+        state.charts.retain(|p| p.domain != stationary_domain);
+        state.joins.retain(|port| {
+            port.first.boundary.domain != stationary_domain
+                && port.second.boundary.domain != stationary_domain
+        });
+        state
+            .lineage
+            .retain(|l| l.boundary.domain != stationary_domain);
+        for bend in &mut state.bends {
+            if SheetDomainRef::Bend(bend.id) == own.domain {
+                bend.moving = own.clone();
+            }
+        }
+    }
     add_strip(
         ctx,
         state,
@@ -3511,9 +3615,41 @@ fn fold_panel<K: Kernel>(
         moving_side,
         frame.width,
         Some(strip_regions),
+        slot,
     )?;
     let _ = rules;
     Ok(())
+}
+
+/// The stretches of the moving tangent line of the bend before the
+/// feature's bend `slot`, for a bend that starts there with no wall between
+/// them ([`FoldSlot::follows`]): their axial coordinates less `along`.
+fn bend_end(
+    state: &SheetState,
+    feature: FeatureUid,
+    slot: u32,
+    along: f64,
+) -> Result<Vec<ShapePortSide>, String> {
+    let before = slot
+        .checked_sub(1)
+        .ok_or("a bend that follows another needs one before it")?;
+    let domain = SheetDomainRef::Bend(BendId {
+        feature,
+        slot: before,
+    });
+    let strip = state
+        .charts
+        .iter()
+        .find(|p| p.domain == domain)
+        .ok_or("a fold's material domain is unavailable")?;
+    sides(
+        strip,
+        &generated(feature, 41 + 100 * before),
+        Isometry2 {
+            origin: [0.0, -along],
+            ..Isometry2::IDENTITY
+        },
+    )
 }
 
 fn virtual_bend<K: Kernel>(
@@ -3712,6 +3848,7 @@ fn virtual_bend<K: Kernel>(
         vec![moving_side],
         frame.width,
         Some(strip_regions),
+        0,
     )
 }
 
@@ -3790,6 +3927,7 @@ fn positioned_bend<K: Kernel>(
         vec![moving_side],
         frame.width,
         None,
+        0,
     )
 }
 
@@ -3876,6 +4014,7 @@ pub(super) fn add_roll_join<K: Kernel>(
             vec![moving_side],
             frame.width,
             None,
+            0,
         ),
         None => {
             let (a, b) = (coverage(&stationary), coverage(&moving_side));

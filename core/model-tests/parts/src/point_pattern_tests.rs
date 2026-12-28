@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Pattern at Points: anchors, reference updates and shared occurrence lifetime.
 
-use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid};
+use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::test_support::def;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
@@ -37,6 +37,12 @@ fn pattern(objects: Value, targets: Value) -> Value {
 }
 fn add(definition: Value) -> Value {
     json!({"cmd":"add_feature", "def":definition})
+}
+fn failure(doc: &Document<MockKernel>, uid: FeatureUid) -> String {
+    match doc.status(uid) {
+        Some(FeatureStatus::Failed(error)) => error.agent_text().to_owned(),
+        other => panic!("expected a failure, got {other:?}"),
+    }
 }
 fn bounds(doc: &Document<MockKernel>, body: BodyUid) -> ([f64; 3], [f64; 3]) {
     let bounds = doc.body_shape(body).unwrap().bounds.unwrap();
@@ -182,6 +188,7 @@ fn point_pattern_duplicate_and_coincident_points_are_explicit_errors() {
         add(pattern(objects, json!([target([5.0, 5.0, 5.0])]))),
     );
     assert_eq!(result["status"], "error");
+    assert!(result["error"].as_str().unwrap().contains("coincides"));
     assert_eq!(doc.bodies().len(), 1);
 }
 
@@ -256,6 +263,12 @@ fn point_pattern_components_share_shapes_and_keep_orientation_and_ids() {
 #[test]
 fn point_pattern_component_edits_back_to_an_old_definition_do_not_reuse_removed_ids() {
     let (mut doc, definition, uid, _) = component_pattern();
+    // The paths of the copies, the source's own instance left out.
+    let copies = |doc: &Document<MockKernel>| -> Vec<Vec<OccurrenceUid>> {
+        let copies = doc.instances().into_iter().skip(1);
+        copies.map(|i| i.path).collect()
+    };
+    let mut removed = copies(&doc);
     let mut changed = definition.clone();
     changed["targets"] = json!([target([120.0, 80.0, 0.0])]);
     let result = preview(
@@ -266,10 +279,18 @@ fn point_pattern_component_edits_back_to_an_old_definition_do_not_reuse_removed_
     assert_eq!(result["instances"].as_array().unwrap().len(), 1);
     doc.edit_feature(uid, &def(changed)).unwrap();
     assert_eq!(doc.instances().len(), 2);
+    removed.extend(copies(&doc));
     doc.edit_feature(uid, &def(definition)).unwrap();
     assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
     assert_eq!(doc.instances().len(), 3);
     assert_eq!(doc.instances()[1].transform.translation, [50.0, 40.0, 0.0]);
+    // Neither the first two copies' ids nor the one's in between come back.
+    let back = copies(&doc);
+    assert_eq!((removed.len(), back.len()), (3, 2));
+    assert!(
+        back.iter().all(|path| !removed.contains(path)),
+        "{back:?}, removed {removed:?}"
+    );
 }
 
 #[test]
@@ -335,8 +356,10 @@ fn point_pattern_unavailable_instances_cannot_form_rigid_groups() {
         )
         .unwrap()
         .uid;
+    assert_eq!(doc.status(group), Some(&FeatureStatus::Ok));
     command(&mut doc, json!({"cmd":"suppress_feature","uid":uid}));
-    assert!(matches!(doc.status(group), Some(FeatureStatus::Failed(_))));
+    let error = failure(&doc, group);
+    assert!(error.contains("Part:2 is unavailable"), "{error}");
     assert_eq!(doc.instances().len(), 1);
 }
 
@@ -388,11 +411,10 @@ fn point_pattern_suppressed_instances_cannot_be_revived_by_a_later_capture() {
         )
         .unwrap()
         .uid;
+    assert_eq!(doc.status(capture), Some(&FeatureStatus::Ok));
     command(&mut doc, json!({"cmd":"suppress_feature","uid":uid}));
-    assert!(matches!(
-        doc.status(capture),
-        Some(FeatureStatus::Failed(_))
-    ));
+    let error = failure(&doc, capture);
+    assert!(error.contains("Part:2 is unavailable"), "{error}");
     assert_eq!(doc.instances().len(), 1);
 }
 

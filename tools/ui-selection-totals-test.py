@@ -5,7 +5,7 @@
 
 MitCad Cloud feedback report 1821: two edges of 2743 mm and 2993 mm
 selected outside a command show Total length 5736 mm. Run as the other
-selection-card tests (cmake/SelectionUiTests.cmake; Linux under Xvfb):
+selection-card tests (cmake/ui-tests/shared/ui-selection-totals.cmake; Linux under Xvfb):
   python3 ui-selection-totals-test.py <app> <cli> <output> [qt-bin]
 The TestDriver reads the visible selection card and checks its plain text.
 
@@ -15,7 +15,8 @@ The TestDriver reads the visible selection card and checks its plain text.
    eight blocks), its six faces (Total area 2200 mm²), a face with its
    body (no total of the two), two bodies (their area and volume) and a
    component picked with its own body (the body once: 6000 mm³, not
-   12000), and no Mass or Material line.
+   12000), and no Mass or Material line. The inch design comes with the
+   rims still selected.
 2. Mass and Material shown, Area and Volume hidden, as saved settings read
    at the start: a body's Mass and its material, a component of two
    materials (Mixed) with its bodies' mass, two bodies' Total mass, the
@@ -205,13 +206,23 @@ def _run_case(app, cli, out, qt_bin, gui_options, chrome, part):
             # view.* MCP replies wait for the camera animation to end.
             bridge.tool("ui_command", {"document": document, "id": "view.fit"})
             (work / "framed").touch()
+            # What is selected already is not selected again after the design
+            # changed: the card has to follow the change by itself.
+            held = None
+
+            def select(items):
+                nonlocal held
+                if items != held:
+                    bridge.tool("ui_select", {"document": document, "items": items})
+                    held = items
+
             for index, (step, commands, selected) in enumerate(steps):
-                if step in ("edited", "undone"):
-                    # The body stays selected while the design changes.
-                    bridge.tool("ui_select", {"document": document, "items": selected})
+                if step == "edited":
+                    # The body is selected before the design changes.
+                    select(selected)
                 for value in commands:
                     command(value)
-                bridge.tool("ui_select", {"document": document, "items": selected})
+                select(selected)
                 (work / step).touch()
                 following = steps[index + 1][0] if index + 1 < len(steps) else "finish"
                 marker = ": expect-file '${MITCAD_SELECTION_WORK}/" + following + "'"

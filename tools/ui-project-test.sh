@@ -180,11 +180,9 @@ ui_expect_new "MitCad adds the project beside the repository's files (README.md)
 ui_step "create (Enter)"                 ui_key Return
 ui_expect_new "New Project: created $PLATE: version " "made beside the README" 30
 ui_expect_new "Open Project: no designs in $PLATE" "no designs beside the README" 20
-new_design "plate"
-opened "$PLATE/plate.mitcad" "its first design opened" 20
+ui_focus_main
 expect_git "$PLATE" "log --reverse --format=%s" "Add a README
-Create project plate
-Add plate.mitcad" "the project's versions after the README's"
+Create project plate" "the project's version after the README's"
 [ -f "$PLATE/README.md" ] || ui_fail "no README.md in the project"
 echo "ok   the README is in the project's folder"
 expect_sent "$PLATE" "$README_REMOTE" "the remote has the project"

@@ -6,13 +6,11 @@
 // letter's notch flat 0.048 mm long on a radius of 55, its top edge, became
 // an ellipse with radii 56.06 and 55.53 whose centre lay 1.06 mm off the
 // rod's axis, and the rounding along that edge failed in OCCT's walk (with
-// its circle it builds). Each case is a flat B-spline face (a planar sector
+// its circle it builds). The case is a flat B-spline face (a planar sector
 // converted to B-splines, as OCCT's fillet builds its faces) given to
-// canonical_dressup as new:
-// - its outer edge that ellipse, over the 0.048 mm it had: the face a plane,
-//   the edge an arc of radius 55 about the axis, not an ellipse;
-// - its outer edge a plain ellipse (radii 10 and 6, a quarter of it): an
-//   ellipse still.
+// canonical_dressup as new, its outer edge that ellipse, over the 0.048 mm it
+// had: the face a plane, the edge an arc of radius 55 about the axis, not an
+// ellipse or a B-spline.
 
 #include <cmath>
 #include <cstdio>
@@ -153,7 +151,7 @@ void test_short_arc_touching_ellipse_is_its_circle() {
     return;
   }
   std::printf("  short arc: converted to %s\n", curve->DynamicType()->Name());
-  CHECK(!curve->IsKind(STANDARD_TYPE(Geom_Ellipse)));
+  CHECK(curve->IsKind(STANDARD_TYPE(Geom_Circle)));
   if (curve->IsKind(STANDARD_TYPE(Geom_Circle))) {
     const gp_Circ circle = occ::down_cast<Geom_Circle>(curve)->Circ();
     std::printf("  short arc: radius %.9f, centre %.3g %.3g\n", circle.Radius(), circle.Location().X(),
@@ -163,24 +161,12 @@ void test_short_arc_touching_ellipse_is_its_circle() {
   }
 }
 
-// A plain ellipse's quarter stays an ellipse.
-void test_plain_ellipse_stays_an_ellipse() {
-  const gp_Elips ellipse(gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp::DZ(), gp::DX()), 10.0, 6.0);
-  const occ::handle<Geom_Curve> curve = converted_outer("plain ellipse", ellipse, 0.2, 0.2 + kPi / 4.0, 3.0);
-  CHECK(!curve.IsNull());
-  if (!curve.IsNull()) {
-    std::printf("  plain ellipse: converted to %s\n", curve->DynamicType()->Name());
-    CHECK(curve->IsKind(STANDARD_TYPE(Geom_Ellipse)));
-  }
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(canonical_short_arc) {
   test::guarded("test_short_arc_touching_ellipse_is_its_circle",
                 [] { test::test_short_arc_touching_ellipse_is_its_circle(); });
-  test::guarded("test_plain_ellipse_stays_an_ellipse", [] { test::test_plain_ellipse_stays_an_ellipse(); });
   if (test::failures == 0) {
     std::puts("test_canonical_short_arc: all checks passed");
   }

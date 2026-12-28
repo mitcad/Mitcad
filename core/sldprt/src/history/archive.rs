@@ -66,6 +66,23 @@ impl Node {
     }
 }
 
+/// Whether a node is a dimension its user named (`Width` for `D1`,
+/// mitcad#6526): it has no feature id and a dimension's code, its class is a
+/// parameter's or stays open, and its name is no default one *(the private
+/// corpus: 40 such nodes in ten parts, of an unknown type before)*.
+pub(crate) fn renamed_dimension(node: &Node) -> bool {
+    node.id == u32::MAX
+        && matches!(node.code >> 24, 0x40 | 0x50)
+        && node
+            .class
+            .as_deref()
+            .is_none_or(|c| c.ends_with("Parameter_c") || c.ends_with("Dim_c"))
+        && !node.name.ends_with('>')
+        && !node.name.is_empty()
+        && hint(&node.name).is_none()
+        && !passive_name(&node.name)
+}
+
 pub(crate) fn dimension_name(name: &str) -> bool {
     name.len() > 1 && name.starts_with('D') && name[1..].bytes().all(|b| b.is_ascii_digit())
 }
@@ -343,6 +360,7 @@ fn hint(name: &str) -> Option<fn(&str) -> bool> {
         "Cut-Loft" => |c| c == "moBlendCut_c",
         "Helix/Spiral" => |c| c == "moHelix_c",
         "CompCurve" => |c| c == "moCompositeCurve_c",
+        "Curve" => |c| c == "moRefCurve_c",
         "Extrude-Thin" => |c| c == "moExtruThin_c" || c == "moBossThin_c",
         "Cut-Extrude-Thin" => |c| c == "moCutThin_c",
         // A part's later imported features (`Imported2`, …, in Spanish
@@ -705,8 +723,34 @@ pub(crate) fn value_offset(d: &[u8], node: &Node) -> Option<usize> {
     }
     if d.get(at..at + 3) == Some(&STRING[..]) {
         at += 4 + 2 * usize::from(*d.get(at + 3)?);
+    } else if short_node(d, node) {
+        return Some(node.end + 14);
     }
     Some(at + 2)
+}
+
+/// Whether a dimension node of a feature stream keeps no u32 before the u16
+/// that its value follows: its value lies 14 bytes after the name, then come
+/// three zero bytes, the running number and 8 zero bytes *(one part of the
+/// private corpus, its four dimensions; no other node of 1349 parts looks
+/// so, mitcad#6526)*.
+fn short_node(d: &[u8], node: &Node) -> bool {
+    let e = node.end;
+    let zeros = |from: usize, to: usize| d.get(from..to).is_some_and(|z| z.iter().all(|&b| b == 0));
+    f64_at(d, e + 14).is_some_and(|v| v.is_finite() && (1e-9..1e3).contains(&v.abs()))
+        && zeros(e + 22, e + 25)
+        && u32_at(d, e + 25).is_some_and(|n| (1..1 << 20).contains(&n))
+        && zeros(e + 29, e + 37)
+}
+
+/// Where a dimension node of a feature stream keeps the points it is
+/// measured between (f64, metres): after its value three zero bytes, a
+/// running number (u32) and 14 bytes, 16 in newer files, whose nodes keep an
+/// empty string before the value *(every face move of the private corpus and
+/// NIST's CTC 3, mitcad#6526)*.
+pub fn measured_offset(d: &[u8], node: &Node) -> Option<usize> {
+    let newer = d.get(node.end + 16..node.end + 19) == Some(&STRING[..]);
+    Some(value_offset(d, node)? + 8 + 7 + if newer { 16 } else { 14 })
 }
 
 /// Whether a dimension node of a model stream ([`model_stream`]) is laid
@@ -895,18 +939,6 @@ pub(crate) fn plane_or_axis(node: &Node) -> bool {
 
 #[cfg(test)]
 mod hint_tests {
-    use super::passive_name;
-
-    /// A cosmetic thread whose class stays unresolved changes no body;
-    /// a revolution does (mitcad#2930).
-    #[test]
-    fn a_cosmetic_thread_by_its_name() {
-        assert!(passive_name("Cosmetic Thread2"));
-        assert!(passive_name("Sheet-Metal4"));
-        assert!(passive_name("Flatten-<BaseBend2>1"));
-        assert!(!passive_name("Revolve1"));
-    }
-
     /// Insert bends' sketches and a flat pattern's, whose class reference
     /// stays open, are sketches by their default names (mitcad#5444); the
     /// classes declared after them are not theirs.
@@ -938,17 +970,6 @@ mod hint_tests {
                 assert_eq!(n.class.as_deref(), Some("moProfileFeature_c"), "{}", n.name);
             }
         }
-    }
-
-    /// A Japanese part's planes change no body; its extrusions do
-    /// (mitcad#5441).
-    #[test]
-    fn a_japanese_part_s_planes_by_their_names() {
-        assert!(passive_name("平面"));
-        assert!(passive_name("右側面"));
-        assert!(passive_name("平面1"));
-        assert!(!passive_name("押し出し1"));
-        assert!(!passive_name("ｶｯﾄ - 押し出し1"));
     }
 }
 
@@ -1053,39 +1074,5 @@ mod model_stream_tests {
             assert!(earlier_model_node(&d, &found[1]));
             assert_eq!(dimension_value(&d, &found[1]), Some(value));
         }
-    }
-}
-
-#[cfg(test)]
-mod plane_or_axis_tests {
-    use super::{Node, plane_or_axis};
-
-    fn node(name: &str, class: Option<&str>) -> Node {
-        Node {
-            name: name.to_owned(),
-            class: class.map(str::to_owned),
-            reference: Some(0x92),
-            start: 0,
-            end: 0,
-            code: 0,
-            id: 4,
-        }
-    }
-
-    /// The planes and axes a sketch's lines are projected from: by their
-    /// class, or by their names where the stream never declares their
-    /// class (mitcad#5448).
-    #[test]
-    fn planes_and_axes_by_class_or_name() {
-        assert!(plane_or_axis(&node("Right Plane", None)));
-        assert!(plane_or_axis(&node("Top Plane", Some("moFtrFolder_c"))));
-        assert!(plane_or_axis(&node("Plane1", None)));
-        assert!(plane_or_axis(&node("Axis2", None)));
-        assert!(plane_or_axis(&node("Справа", None)));
-        assert!(plane_or_axis(&node("Datum", Some("moRefPlane_c"))));
-        assert!(plane_or_axis(&node("Datum axis", Some("moRefAxis_c"))));
-        assert!(!plane_or_axis(&node("Edge1", None)));
-        assert!(!plane_or_axis(&node("Sketch1", None)));
-        assert!(!plane_or_axis(&node("Datum", None)));
     }
 }

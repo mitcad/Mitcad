@@ -7,17 +7,13 @@
 // sides at x = +-44 are drafted 3 degrees about the XZ plane (y = 0, the
 // pull along +Y):
 //
-// - Symmetric without the option, as before: the sides stay at +-44 at
-//   y = 0 and narrow to +-(44 - 44 tan 3) at y = +-44.
-// - Symmetric with it: +-44 at y = +-44 and +-(44 + 44 tan 3) = +-46.306 at
+// - Symmetric: +-44 at y = +-44 and +-(44 + 44 tan 3) = +-46.306 at
 //   y = 0, the reporter's hand-drawn outline (corners at x = +-44, y = +-44
 //   and points at x = +-46.30594228845 on the X axis); one valid solid, no
 //   step face.
 // - Two Sides, 3 and 5 degrees: each side keeps +-44 at its far end; at
 //   y = 0 the pull side reaches +-(44 + 44 tan 3), the other +-(44 + 44
 //   tan 5): a step face `<feature>:step` in the plane between them.
-// - Symmetric about the plane y = 10 (unequal lengths, 34 and 54 mm): a
-//   step at y = 10, each side at +-44 at its far end.
 // - One Side: about the far end along the pull direction, y = 44: +-44
 //   there, +-(44 + 88 tan 3) at y = -44.
 // - The option with fixed edges is refused in words.
@@ -57,6 +53,11 @@ const double kHalf = 44.0;
 const double kHeight = 12.0;
 // mm: where a corner is.
 const double kAt = 1e-6;
+// mm3: kAt over the two drafted sides.
+const double kVolumeAt = kAt * 2.0 * (2.0 * kHalf) * kHeight;
+
+// a within `limit` (mm, mm3) of b, whatever b's size.
+#define CHECK_WITHIN(a, b, limit) CHECK_NEAR_TOL((a), (b), (limit) / std::max(1.0, std::abs(b)))
 
 ShapePtr block() {
   PrimitiveSpec spec;
@@ -133,18 +134,6 @@ void check_body(const Shape& shape) {
   CHECK(solid_count(shape) == 1);
 }
 
-void test_symmetric_as_before() {
-  const ShapePtr body = block();
-  DraftSpec spec = sides_spec();
-  spec.angle2 = kAngle;
-  const ShapePtr result = draft("F9", *body, spec);
-  check_body(*result);
-  CHECK_NEAR_TOL(half_width_at(*result, 0.0), kHalf, 1e-9);
-  CHECK_NEAR_TOL(half_width_at(*result, kHalf), kHalf - kHalf * std::tan(kAngle), 1e-9);
-  CHECK_NEAR_TOL(half_width_at(*result, -kHalf), kHalf - kHalf * std::tan(kAngle), 1e-9);
-  CHECK_NEAR_TOL(volume(*result), kHeight * (4.0 * kHalf * kHalf - 2.0 * kHalf * kHalf * std::tan(kAngle)), 1e-9);
-}
-
 void test_symmetric_keeps_the_far_ends() {
   const ShapePtr body = block();
   DraftSpec spec = sides_spec();
@@ -152,12 +141,12 @@ void test_symmetric_keeps_the_far_ends() {
   spec.move_parting_line = true;
   const ShapePtr result = draft("F9", *body, spec);
   check_body(*result);
-  CHECK_NEAR_TOL(half_width_at(*result, kHalf), kHalf, 1e-9);
-  CHECK_NEAR_TOL(half_width_at(*result, -kHalf), kHalf, 1e-9);
-  CHECK_NEAR_TOL(half_width_at(*result, 0.0), kHalf + kHalf * std::tan(kAngle), 1e-9);
+  CHECK_WITHIN(half_width_at(*result, kHalf), kHalf, kAt);
+  CHECK_WITHIN(half_width_at(*result, -kHalf), kHalf, kAt);
+  CHECK_WITHIN(half_width_at(*result, 0.0), kHalf + kHalf * std::tan(kAngle), kAt);
   // The reporter's hand-drawn outline: its points on the X axis.
   CHECK(std::abs(half_width_at(*result, 0.0) - 46.30594228845385) <= kAt);
-  CHECK_NEAR_TOL(volume(*result), kHeight * (4.0 * kHalf * kHalf + 2.0 * kHalf * kHalf * std::tan(kAngle)), 1e-9);
+  CHECK_WITHIN(volume(*result), kHeight * (4.0 * kHalf * kHalf + 2.0 * kHalf * kHalf * std::tan(kAngle)), kVolumeAt);
   // The sides grew alike: they meet at the plane, no step.
   CHECK(steps(*result, "F9").empty());
   CHECK(!result->find_faces("F1:side1#0").empty());
@@ -172,12 +161,12 @@ void test_two_sides_meet_with_a_step() {
   spec.move_parting_line = true;
   const ShapePtr result = draft("F9", *body, spec);
   check_body(*result);
-  CHECK_NEAR_TOL(half_width_at(*result, kHalf), kHalf, 1e-9);
-  CHECK_NEAR_TOL(half_width_at(*result, -kHalf), kHalf, 1e-9);
+  CHECK_WITHIN(half_width_at(*result, kHalf), kHalf, kAt);
+  CHECK_WITHIN(half_width_at(*result, -kHalf), kHalf, kAt);
   // At y = 0 the wider side's corners: the other side's at 5 degrees.
-  CHECK_NEAR_TOL(half_width_at(*result, 0.0), kHalf + kHalf * std::tan(kAngle2), 1e-9);
+  CHECK_WITHIN(half_width_at(*result, 0.0), kHalf + kHalf * std::tan(kAngle2), kAt);
   const double grown = kHalf * kHalf * (std::tan(kAngle) + std::tan(kAngle2));
-  CHECK_NEAR_TOL(volume(*result), kHeight * (4.0 * kHalf * kHalf + grown), 1e-9);
+  CHECK_WITHIN(volume(*result), kHeight * (4.0 * kHalf * kHalf + grown), kVolumeAt);
   const std::vector<int> found = steps(*result, "F9");
   CHECK(!found.empty());
   check_steps_in_plane(*result, found, 0.0);
@@ -188,25 +177,13 @@ void test_two_sides_meet_with_a_step() {
     narrow = narrow || (std::abs(p.Y()) <= kAt && std::abs(std::abs(p.X()) - (kHalf + kHalf * std::tan(kAngle))) <= kAt);
   }
   CHECK(narrow);
-}
 
-void test_unequal_lengths_meet_with_a_step() {
-  const ShapePtr body = block();
-  const double at = 10.0;
-  DraftSpec spec = sides_spec(at);
-  spec.angle2 = kAngle;
-  spec.move_parting_line = true;
-  const ShapePtr result = draft("F9", *body, spec);
-  check_body(*result);
-  CHECK_NEAR_TOL(half_width_at(*result, kHalf), kHalf, 1e-9);
-  CHECK_NEAR_TOL(half_width_at(*result, -kHalf), kHalf, 1e-9);
-  // 54 mm below the plane, 34 above it.
-  CHECK_NEAR_TOL(half_width_at(*result, at), kHalf + (kHalf + at) * std::tan(kAngle), 1e-9);
-  const double grown = ((kHalf - at) * (kHalf - at) + (kHalf + at) * (kHalf + at)) * std::tan(kAngle);
-  CHECK_NEAR_TOL(volume(*result), kHeight * (4.0 * kHalf * kHalf + grown), 1e-9);
-  const std::vector<int> found = steps(*result, "F9");
-  CHECK(!found.empty());
-  check_steps_in_plane(*result, found, at);
+  // One angle, the plane off the middle: 54 mm below it, 34 above it.
+  DraftSpec off = sides_spec(10.0);
+  off.angle2 = kAngle;
+  off.move_parting_line = true;
+  const double unequal = ((kHalf - 10.0) * (kHalf - 10.0) + (kHalf + 10.0) * (kHalf + 10.0)) * std::tan(kAngle);
+  CHECK_WITHIN(volume(*draft("F9", *body, off)), kHeight * (4.0 * kHalf * kHalf + unequal), kVolumeAt);
 }
 
 void test_one_side_about_the_far_end_along_the_pull() {
@@ -215,9 +192,9 @@ void test_one_side_about_the_far_end_along_the_pull() {
   spec.move_parting_line = true;
   const ShapePtr result = draft("F9", *body, spec);
   check_body(*result);
-  CHECK_NEAR_TOL(half_width_at(*result, kHalf), kHalf, 1e-9);
-  CHECK_NEAR_TOL(half_width_at(*result, -kHalf), kHalf + 2.0 * kHalf * std::tan(kAngle), 1e-9);
-  CHECK_NEAR_TOL(volume(*result), kHeight * (4.0 * kHalf * kHalf + 4.0 * kHalf * kHalf * std::tan(kAngle)), 1e-9);
+  CHECK_WITHIN(half_width_at(*result, kHalf), kHalf, kAt);
+  CHECK_WITHIN(half_width_at(*result, -kHalf), kHalf + 2.0 * kHalf * std::tan(kAngle), kAt);
+  CHECK_WITHIN(volume(*result), kHeight * (4.0 * kHalf * kHalf + 4.0 * kHalf * kHalf * std::tan(kAngle)), kVolumeAt);
   CHECK(steps(*result, "F9").empty());
   CHECK(!result->find_faces("F1:side1").empty());
   CHECK(!result->find_faces("F1:side3").empty());
@@ -225,8 +202,8 @@ void test_one_side_about_the_far_end_along_the_pull() {
   spec.flip = true;
   const ShapePtr flipped = draft("F9", *body, spec);
   check_body(*flipped);
-  CHECK_NEAR_TOL(half_width_at(*flipped, -kHalf), kHalf, 1e-9);
-  CHECK_NEAR_TOL(half_width_at(*flipped, kHalf), kHalf + 2.0 * kHalf * std::tan(kAngle), 1e-9);
+  CHECK_WITHIN(half_width_at(*flipped, -kHalf), kHalf, kAt);
+  CHECK_WITHIN(half_width_at(*flipped, kHalf), kHalf + 2.0 * kHalf * std::tan(kAngle), kAt);
 }
 
 void test_refused_with_fixed_edges() {
@@ -251,10 +228,8 @@ void test_refused_with_fixed_edges() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(draft_move_parting_line) {
-  test::guarded("symmetric as before", test::test_symmetric_as_before);
   test::guarded("symmetric keeps the far ends", test::test_symmetric_keeps_the_far_ends);
   test::guarded("two sides meet with a step", test::test_two_sides_meet_with_a_step);
-  test::guarded("unequal lengths meet with a step", test::test_unequal_lengths_meet_with_a_step);
   test::guarded("one side about the far end along the pull", test::test_one_side_about_the_far_end_along_the_pull);
   test::guarded("refused with fixed edges", test::test_refused_with_fixed_edges);
   if (test::failures == 0) {

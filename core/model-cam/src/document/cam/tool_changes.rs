@@ -25,7 +25,7 @@ use crate::ops::*;
 use serde_json::{Map, Value, json};
 
 use super::super::Document;
-use super::patterns::ProgramPlace;
+use super::patterns::{ProgramPlace, placed_box};
 use super::{SetupFrame, SetupRun};
 use crate::cam::engine::machine::Bounds;
 use crate::cam::engine::{
@@ -240,9 +240,13 @@ impl<K: Kernel> CamToolChangesOps<K> for Document<K> {
         };
         // The stock whole, at each of its places: a change runs above it.
         let mut obstacles: Vec<Obstacle> = self
-            .cam_stock_shifts(setup, sf)?
+            .cam_stock_places(setup, sf)?
             .iter()
-            .map(|s| {
+            .map(|place| {
+                if place.turns() {
+                    return Obstacle::stock_mesh(placed_box(*place, sf.stock_min, sf.stock_max));
+                }
+                let s = place.shift;
                 let at = |p: [f64; 3]| [p[0] + s[0], p[1] + s[1], p[2]];
                 Obstacle::stock_box(Bounds {
                     min: at(sf.stock_min),

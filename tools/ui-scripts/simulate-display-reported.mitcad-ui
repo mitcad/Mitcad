@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: MIT
+# How a study shows its results, on the reported design (mitcad#6725), the
+# input script of tools/ui-simulate-display-reported-test.sh: a post
+# 20 x 20 x 60 (x and y from -10 to 10) with an arm 100 x 20 x 10 on it (x
+# from -10 to 90, z from 60 to 70), held at the post's base, loaded down at
+# the arm's end. Seen from the back (its face y = 10), the post is on the
+# right, away from the legend card.
+#
+#   1. Simulate: Fixed1's five symbols; Solve;
+#   2. Results, the displacement on the undeformed shape: Blue to Violet as
+#      nothing else was chosen, on the bodies and in the legend; then Green
+#      to Red, on both; the displacement along Z, whose largest is downward,
+#      red at the arm's end as well (mitcad#7529);
+#   3. Grid: at 10 mm, a tenth of the design's 100 mm, then at the typed
+#      20 mm: a line on the arm at x = 30 with the first only, one at x = 40
+#      with both, none between; then on the deformed shape, moved with it;
+#   4. Show Mesh and OK: the command is Hide Mesh and takes the mesh off.
+#
+# The pictures (look-picture) are taken only with MITCAD_TEST_LOOK_DIR.
+wait-idle
+command view.back
+command view.fit
+wait-idle
+
+# 1. The support's symbols, and the study solved.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-log '^Simulation glyphs: Static1 1 support[(]s[)], 1 load[(]s[)], 0 contact side[(]s[)]; 5 symbols, [1-9][0-9]* arrows, 0 hatched face triangle[(]s[)]$'
+wait-idle
+look-picture simulate-display-supports
+mark
+command simulate.solve
+wait-log '^Simulation solve Static1 started$' 30
+wait-log '^Simulation solved Static1: 1 load case[(]s[)], (solved|from the cache)$' 60
+wait-idle
+
+# 2. The colors: the scale's as before, then Green to Red.
+mark
+command simulate.results
+wait-log '^Simulation results panel: Static1, solved$'
+wait-log '^Simulation legend colors: #2b4fa8 #2aa7a7 #8e24aa$'
+mark
+qt-choice input_quantity 'Displacement'
+wait-log '^Simulation results overlay: Static1 .*displacement, '
+qt-choice input_deformation 'Undeformed'
+wait-log '^Simulation legend: Displacement.*; Undeformed'
+wait-idle
+# Low on the post, next to nothing moves; the arm moves the most at its end.
+expect-view-point-pixel 3,10,25 nearer SimulationLow SimulationHigh
+expect-view-point-pixel 87,10,65 nearer SimulationHigh SimulationLow
+look-picture simulate-display-blue-to-violet
+mark
+qt-choice input_colors 'Green to Red'
+wait-log '^Simulation view options: Static1 colors green_to_red$'
+wait-log '^Simulation legend colors: #2f9e44 #f2cc2e #f08a24 #d42a2a$'
+wait-idle
+expect-view-point-pixel 3,10,25 nearer '#2f9e44' SimulationLow
+expect-view-point-pixel 87,10,65 nearer '#d42a2a' SimulationHigh
+look-picture simulate-display-green-to-red
+# The arm goes down: the largest movement along Z is the lowest value.
+mark
+qt-choice input_quantity 'Displacement Z'
+wait-log '^Simulation legend: Displacement Z.* [(]magnitude[)]: 0 mm to '
+wait-idle
+expect-view-point-pixel 3,10,25 nearer '#2f9e44' '#d42a2a'
+expect-view-point-pixel 70,10,65 nearer '#d42a2a' '#2f9e44'
+mark
+qt-choice input_quantity 'Displacement'
+wait-log '^Simulation legend: Displacement[^Z]*: 0 mm to '
+wait-idle
+
+# 3. The grid.
+reveal-widget input_grid
+wait-idle
+mark
+click-logged '^Panel Results input grid at '
+wait-log '^Simulation view options: Static1 grid [1-9][0-9]*, colors green_to_red$'
+expect-input-text grid_size '^10 mm$'
+capture tens '^Simulation view options: Static1 grid ([0-9]+), '
+wait-idle
+# A line in the bodies' edge color stands out by more than 1.2:1, also where it
+# covers two pixels by halves; the colors alone hardly change over 3 mm.
+capture-view-edge-contrast tenAt30 33,10,65 30,10,63 30,10,65 30,10,67
+expect-less 1.2 ${tenAt30}
+reveal-widget input_grid_size
+wait-idle
+mark
+type-in '^Panel Results input grid_size at ' '20 mm'
+key Tab
+wait-idle
+# Past the grid of the half-typed size.
+sleep 500
+capture twenties '^Simulation view options: Static1 grid ([0-9]+), '
+expect-less ${twenties} ${tens}
+capture-view-edge-contrast twentyAt30 33,10,65 30,10,63 30,10,65 30,10,67
+expect-less ${twentyAt30} 1.2
+capture-view-edge-contrast twentyAt40 43,10,65 40,10,63 40,10,65 40,10,67
+expect-less 1.2 ${twentyAt40}
+look-picture simulate-display-grid
+capture-view-image '${MITCAD_TEST_WORK}/grid-undeformed.png'
+mark
+qt-choice input_deformation 'Exaggerated'
+wait-log '^Simulation legend: Displacement.*; Deformation '
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/grid-undeformed.png' changed 200
+look-picture simulate-display-grid-deformed
+mark
+key Return
+wait-log '^Simulation results kept: Simulation results overlay: Static1 '
+wait-idle
+
+# 4. Show Mesh, then Hide Mesh.
+expect-command-tooltip simulate.show_mesh '^Show Mesh: '
+mark
+command simulate.show_mesh
+wait-log '^Simulation mesh panel: Static1, solved$'
+key Return
+wait-log '^Simulation mesh kept: Simulation results overlay: Static1 '
+wait-log '^Simulation mesh command: Hide Mesh$'
+wait-idle
+expect-command-tooltip simulate.show_mesh '^Hide Mesh: '
+mark
+command simulate.show_mesh
+wait-log '^Simulation results shown: none$'
+wait-log '^Simulation results switch: off by Hide Mesh$'
+wait-log '^Simulation mesh command: Show Mesh$'
+wait-idle
+expect-no-log '^Command Show Mesh started'
+expect-command-tooltip simulate.show_mesh '^Show Mesh: '
+expect-never 'TestDriver: FAIL|Simulation solve [^ ]+ (refused|stopped)|Simulation glyphs not read'

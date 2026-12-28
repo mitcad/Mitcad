@@ -228,8 +228,9 @@ public:
   // preview written: .mitcad/preview.png (<w> x <h>, <n> kB), <n> waiting",
   // "Cloud: preview unchanged" or "Cloud: preview not written: <why>".
   // `over`: the SHA-256 of what the file was when the window last compared
-  // it before the write ("": no file, or not compared). A newer version an
-  // update put there since is not taken for the save's own: the upload asks
+  // it before the write, of a missing file what the window opened or last
+  // saved (mitcad#7035); "": not compared. A newer version an update put
+  // there since is not taken for the save's own: the upload asks
   // (mitcad#6895). Returns what the user was told when the save could not be
   // queued ("" otherwise).
   QString designSaved(const QString& path, const QImage& picture = QImage(), const QString& over = QString());

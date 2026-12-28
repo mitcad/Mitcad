@@ -400,8 +400,19 @@ fn as_built_joints_keep_the_stored_placements() {
                           "_f3d": {"placements": records}}})
     };
     let rigid = json!({"_type": "RigidJointMotion", "_f3d": {"type_code": 11, "values": []}});
+    let p = |n: &str, e: &str, v: f64| param_ref(n, e, v, "deg");
     let revolute = json!({"_type": "RevoluteJointMotion", "rotationValue": 0.0,
-        "_f3d": {"type_code": 1, "values": [{"value": 0.0, "axis": 2}]}});
+        "rotationLimits": {"_type": "JointLimits",
+            "minimumValue": p("d15", "-10 deg", -PI / 18.0), "isMinimumValueEnabled": true,
+            "maximumValue": p("d16", "90 deg", PI / 2.0), "isMaximumValueEnabled": true,
+            "restValue": p("d17", "20 deg", PI / 9.0), "isRestValueEnabled": true},
+        "_f3d": {"type_code": 1, "values": [{"value": 0.0, "axis": 2}],
+                 "motions": [{"motion": "rz", "axis": 2}]}});
+    let params = vec![
+        model_param("d15", "RotateMinimum", "-10 deg", -PI / 18.0, "deg", 1),
+        model_param("d16", "RotateMaximum", "90 deg", PI / 2.0, "deg", 1),
+        model_param("d17", "RotateRest", "20 deg", PI / 9.0, "deg", 1),
+    ];
     let items = vec![
         as_built(0, "As-built1", rigid.clone(), records(&arm)),
         as_built(1, "As-built2", revolute, records(&arm)),
@@ -413,7 +424,7 @@ fn as_built_joints_keep_the_stored_placements() {
             records(&shift([1.0, 0.0, 0.0]).after(&arm)),
         ),
     ];
-    let dump = assembly(&arm, items, Vec::new());
+    let dump = assembly(&arm, items, params);
     let mut doc = Document::new(MockKernel::default());
     let report = import(&mut doc, &dump);
     assert_eq!(report.joints.as_built, 3, "{}", report.text());
@@ -431,6 +442,9 @@ fn as_built_joints_keep_the_stored_placements() {
     let FeatureDef::AsBuiltJoint(def) = feature_of(&doc, &report, 1) else {
         panic!("an as-built joint");
     };
+    // Its limits and rest, held where the file places the occurrences.
+    assert_eq!(param_name(&doc, def.limits[&Motion::Rz].rest), "d17");
+    assert!(def.position.contains_key(&Motion::Rz));
     let origin = def.origin.unwrap();
     assert_eq!(origin.occurrence.to_string(), "O1");
     assert!(
@@ -697,43 +711,6 @@ fn captured_positions_come_in_and_place_the_joints() {
     assert_eq!(q["joints"][1]["state"], "satisfied", "{q}");
 }
 
-/// An as-built joint before a captured position takes the placements the
-/// file ends with (its records agree with them), not Arm's stored one.
-#[test]
-fn as_built_joints_before_captured_positions() {
-    let at = shift([30.0, 0.0, 5.0]);
-    let joint = shift([12.0, 3.0, 4.0]);
-    let records = json!([
-        {"occurrence": occurrence(json!([200])), "frame": cm(&inverse(&at).after(&joint))},
-        {"occurrence": occurrence(json!([100])), "frame": cm(&joint)}]);
-    let items = vec![
-        json!({"index": 0, "name": "As-built1", "objectType": "AsBuiltJoint",
-               "_f3d": {"component": 3},
-               "detail": {"occurrenceOne": occurrence(json!([200])),
-                          "occurrenceTwo": occurrence(json!([100])), "geometry": null,
-                          "jointMotion": {"_type": "RigidJointMotion",
-                                          "_f3d": {"type_code": 11, "values": []}},
-                          "_f3d": {"placements": records}}}),
-        json!({"index": 1, "name": "Position1", "objectType": "Snapshot",
-               "_f3d": {"component": 3},
-               "detail": {"positions": [{"occurrence": occurrence(json!([200])),
-                                         "transform": cm(&at)}]}}),
-    ];
-    let dump = assembly(&Transform::IDENTITY, items, Vec::new());
-    let mut doc = Document::new(MockKernel::default());
-    let report = import(&mut doc, &dump);
-    let j = &report.joints;
-    assert_eq!((j.as_built, j.positions), (1, 1), "{}", report.text());
-    assert!(report.warnings.is_empty(), "{}", report.text());
-    let FeatureDef::AsBuiltJoint(def) = feature_of(&doc, &report, 0) else {
-        panic!("an as-built joint");
-    };
-    let r = def.relative.unwrap();
-    assert!((0..3).all(|i| (r.translation[i] - at.translation[i]).abs() < 1e-9));
-    let arm = doc.placement(occurrence_named(&doc, "Arm:1")).unwrap();
-    assert!((0..3).all(|i| (arm.translation[i] - at.translation[i]).abs() < 1e-9));
-}
-
 /// A captured position names a sub-assembly by an id the occurrence tree
 /// does not have; the position of the part inside it tells which
 /// occurrence it is.
@@ -935,13 +912,14 @@ fn captured_positions_from_the_placements() {
 }
 
 /// A rigid group (mitcad#81) of Arm and the occurrence of another
-/// document; a member inside another follows it.
+/// document, which it names by a member inside that document, not linked
+/// (mitcad#3923); a member inside another follows it.
 #[test]
 fn rigid_groups_come_in() {
     let item = json!({"index": 0, "name": "RigidGroup1", "objectType": "RigidGroup",
                       "_f3d": {"component": 3},
                       "detail": {"occurrences": [occurrence(json!([200])),
-                                                 occurrence(json!([900])),
+                                                 occurrence(json!([900, null])),
                                                  occurrence(json!([200, 200]))]}});
     let dump = assembly(&shift([50.0, 0.0, 0.0]), vec![item], Vec::new());
     let mut doc = Document::new(MockKernel::default());
@@ -953,7 +931,10 @@ fn rigid_groups_come_in() {
     assert_eq!(def.occurrences.len(), 2);
     assert_eq!(
         report.items[0].note.as_deref(),
-        Some("1 of its members below the top level move with the occurrences they are in")
+        Some(
+            "1 of its members below the top level move with the occurrences they are in; 1 of \
+             its members inside components of other documents move with them"
+        )
     );
     assert_unmoved(&doc);
     // With the component's own geometry: Arm joined to it.
@@ -970,47 +951,6 @@ fn rigid_groups_come_in() {
     };
     assert_eq!(def.kind, JointKind::Rigid);
     assert!(def.b.0.is_empty());
-    assert_unmoved(&doc);
-}
-
-/// Members inside a component of another document whose document is not
-/// linked (mitcad#3923): each counts as in that component's occurrence of
-/// this design, so members all inside it have nothing to join, and with
-/// Arm the group joins Arm and that occurrence.
-#[test]
-fn rigid_group_members_inside_another_document_count_as_in_its_occurrence() {
-    let item = json!({"index": 0, "name": "RigidGroup1", "objectType": "RigidGroup",
-                      "_f3d": {"component": 3},
-                      "detail": {"occurrences": [occurrence(json!([900, null])),
-                                                 occurrence(json!([900, null, null]))]}});
-    let dump = assembly(&shift([50.0, 0.0, 0.0]), vec![item], Vec::new());
-    let mut doc = Document::new(MockKernel::default());
-    let report = import(&mut doc, &dump);
-    assert_eq!(report.joints.rigid_groups, 0, "{}", report.text());
-    assert_eq!(report.items[0].outcome, Outcome::Skipped);
-    let note = report.items[0].note.clone().unwrap_or_default();
-    assert!(
-        note.starts_with("no geometry: all its members are inside one occurrence"),
-        "{note}"
-    );
-    // With Arm: a rigid group of Arm and the occurrence of the other
-    // document (before, only Arm, and the group was left out).
-    let item = json!({"index": 0, "name": "RigidGroup1", "objectType": "RigidGroup",
-                      "_f3d": {"component": 3},
-                      "detail": {"occurrences": [occurrence(json!([200])),
-                                                 occurrence(json!([900, null]))]}});
-    let dump = assembly(&shift([50.0, 0.0, 0.0]), vec![item], Vec::new());
-    let mut doc = Document::new(MockKernel::default());
-    let report = import(&mut doc, &dump);
-    assert_eq!(report.joints.rigid_groups, 1, "{}", report.text());
-    let FeatureDef::RigidGroup(def) = feature_of(&doc, &report, 0) else {
-        panic!("a rigid group: {}", report.text());
-    };
-    assert_eq!(def.occurrences.len(), 2);
-    assert_eq!(
-        report.items[0].note.as_deref(),
-        Some("1 of its members inside components of other documents move with them")
-    );
     assert_unmoved(&doc);
 }
 
@@ -1054,45 +994,6 @@ fn rounded_offsets_come_from_the_placements() {
         }
         assert_unmoved(&doc);
     }
-}
-
-/// An as-built joint's limits hold at its recorded placement, its value
-/// 0 there: the rest value elsewhere gives it a position of 0.
-#[test]
-fn as_built_limits_hold_at_the_recorded_placement() {
-    let arm = shift([30.0, 0.0, 5.0]);
-    let joint = shift([12.0, 3.0, 4.0]);
-    let records = json!([
-        {"occurrence": occurrence(json!([200])), "frame": cm(&inverse(&arm).after(&joint))},
-        {"occurrence": occurrence(json!([100])), "frame": cm(&joint)}]);
-    let p = |n: &str, e: &str, v: f64, u: &str| param_ref(n, e, v, u);
-    let motion = json!({"_type": "RevoluteJointMotion",
-        "rotationLimits": {"_type": "JointLimits",
-            "minimumValue": p("d15", "-10 deg", -PI / 18.0, "deg"), "isMinimumValueEnabled": true,
-            "maximumValue": p("d16", "90 deg", PI / 2.0, "deg"), "isMaximumValueEnabled": true,
-            "restValue": p("d17", "20 deg", PI / 9.0, "deg"), "isRestValueEnabled": true},
-        "_f3d": {"type_code": 1, "motions": [{"motion": "rz", "axis": 2}]}});
-    let item = json!({"index": 0, "name": "As-built1", "objectType": "AsBuiltJoint",
-                      "_f3d": {"component": 3},
-                      "detail": {"occurrenceOne": occurrence(json!([200])),
-                                 "occurrenceTwo": occurrence(json!([100])),
-                                 "geometry": null, "jointMotion": motion,
-                                 "_f3d": {"placements": records}}});
-    let params = vec![
-        model_param("d15", "RotateMinimum", "-10 deg", -PI / 18.0, "deg", 0),
-        model_param("d16", "RotateMaximum", "90 deg", PI / 2.0, "deg", 0),
-        model_param("d17", "RotateRest", "20 deg", PI / 9.0, "deg", 0),
-    ];
-    let dump = assembly(&arm, vec![item], params);
-    let mut doc = Document::new(MockKernel::default());
-    let report = import(&mut doc, &dump);
-    assert_eq!(report.joints.as_built, 1, "{}", report.text());
-    let FeatureDef::AsBuiltJoint(def) = feature_of(&doc, &report, 0) else {
-        panic!("an as-built joint");
-    };
-    assert_eq!(param_name(&doc, def.limits[&Motion::Rz].rest), "d17");
-    assert!(def.position.contains_key(&Motion::Rz));
-    assert_unmoved(&doc);
 }
 
 /// The joint test model (mitcad#81; `MITCAD_F3D_MODELS`, default

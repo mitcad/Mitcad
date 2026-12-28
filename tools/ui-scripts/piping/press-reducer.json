@@ -1,0 +1,16 @@
+[
+{"comment": "Press reducer, of the test library of Piping (mitcad#7161)."},
+{"cmd": "add_parameter", "name": "Size", "unit": "Text", "expression": "'22'"},
+{"cmd": "add_parameter", "name": "Small", "unit": "Text", "expression": "'15'"},
+{"cmd": "add_parameter", "name": "D", "expression": "22 mm"},
+{"cmd": "add_parameter", "name": "Depth", "expression": "21 mm"},
+{"cmd": "add_parameter", "name": "D2", "expression": "15 mm"},
+{"cmd": "add_parameter", "name": "Depth2", "expression": "20 mm"},
+{"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": ["-(D / 2 + 5 mm)", "-(D / 2 + 5 mm)"], "length": "2 * (D / 2 + 5 mm)", "width": "2 * (D / 2 + 5 mm)", "height": "2 * (D / 2 + 5 mm)", "symmetric": true, "operation": "new_body"}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "center": [0, 0], "diameter": "D", "height": "D / 2 + 5 mm + Depth + 3 mm", "operation": "join", "participants": ["F1.b0"]}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "offset": "D / 2 + 5 mm + Depth + 3 mm", "mount": {"name": "end_a", "kind": "shaft", "port": {"joint": "press", "side": "outside", "size": "Size", "diameter": "D"}}}},
+{"cmd": "add_feature", "def": {"type": "tube", "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "center": [0, 0], "diameter": "D2 + 6 mm", "inner_diameter": "D2 + 0.4 mm", "height": "D / 2 + 5 mm + Depth2", "operation": "join", "participants": ["F1.b0"]}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "offset": "D / 2 + 5 mm + Depth2", "mount": {"name": "end_b", "kind": "hole", "port": {"joint": "press", "side": "inside", "size": "Small", "diameter": "D2", "depth": "Depth2"}}}},
+{"cmd": "set_configurations", "configurations": {"options": ["Size", "Small"], "closed": true, "parameters": ["D", "Depth", "D2", "Depth2"], "rows": [{"name": "22x15", "values": {"Size": "'22'", "Small": "'15'", "D": "22 mm", "Depth": "21 mm", "D2": "15 mm", "Depth2": "20 mm"}}, {"name": "28x15", "values": {"Size": "'28'", "Small": "'15'", "D": "28 mm", "Depth": "23 mm", "D2": "15 mm", "Depth2": "20 mm"}}, {"name": "28x22", "values": {"Size": "'28'", "Small": "'22'", "D": "28 mm", "Depth": "23 mm", "D2": "22 mm", "Depth2": "21 mm"}}]}},
+{"expect": {"bodies": 1}}
+]

@@ -58,11 +58,11 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-start-open-project.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-start-open-project.XXXXXX") || exit 2
 # A project without versions whose history can start must not be inside
-# another git repository (the source tree's build folder is): its own
-# folder outside it, as the test library's settings are.
-outside=$(mktemp -d /tmp/mitcad-ui-start-open-project.XXXXXX)
+# another git repository (the source tree's build folder is, where the work
+# folder is without a TMPDIR): its own folder outside it.
+outside=$(mktemp -d "${TMPDIR:-/tmp}/mitcad-ui-start-open-project.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}" "${outside:?}"' EXIT
 
 command -v git > /dev/null || { echo "git is required (apt-get install git)" >&2; exit 2; }
@@ -131,19 +131,6 @@ window_answers() {
   before=$(grep -c '^Sync [0-9]*$' "$UI_LOG")
   UI_SYNC_WAIT=10 ui_sync
   [ "$(grep -c '^Sync [0-9]*$' "$UI_LOG")" -gt "$before" ] || ui_fail "$1: the window took no input"
-  echo "ok   $1"
-}
-
-# expect_exit description [seconds]: waits (10 s, or that long) for the app
-# to quit with exit code 0.
-expect_exit() {
-  for _ in $(seq 1 $((${2:-10} * 5))); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: MitCad did not exit"
-  wait "$UI_RUNNER" || ui_fail "$1: exit code $?"
-  UI_RUNNER=""
   echo "ok   $1"
 }
 
@@ -420,109 +407,113 @@ project_cli version save "$gamma/gamma.mitcad" -m "Add gamma" --author "$author"
 in_git "$gamma" remote add origin "$gamma_remote"
 in_git "$gamma" push -q -u origin HEAD:main
 echo "ok   Gamma made (Cloud, its remote a bare repository in a folder)"
-ui_start_app --no-native-dialogs --chrome=docked
-UI_MARK=0 # a new log
-ui_expect_log "Start page at launch: shown" "the Start page at launch (Docked)"
-ui_expect_new "Start page projects: shown from earlier reads, 3 projects, read again" \
-  "the last run's projects shown at once" 20
-ui_expect_new "Start page projects: read times: " "the whole read behind them" 40
-shown_line=$(grep -n -F "Start page projects: shown from earlier reads, " "$UI_LOG" | head -1 | cut -d: -f1)
-whole_line=$(grep -n -F "Start page projects: all read in " "$UI_LOG" | head -1 | cut -d: -f1)
-[ "$shown_line" -lt "$whole_line" ] || ui_fail "the last run's projects showed only after the whole read"
-times=$(grep -F "Start page projects: read times: " "$UI_LOG" | head -1)
-grep -qE " Alpha project_tree [0-9]+ ms, presets [0-9]+ ms, unchanged( \||$)" <<< "$times" ||
-  ui_fail "the untouched Alpha was read again: $times"
-echo "ok   nothing of the untouched Alpha read again"
-grep -qE " Gamma project_tree [0-9]+ ms, presets [0-9]+ ms, 1 files read, history read( \||$)" <<< "$times" ||
-  ui_fail "Gamma, made since the last run, was not read: $times"
-ui_expect_new "Gamma (cloud)" "Gamma, made since the last run, listed" 20
-open_project_from_start
-ui_expect_new "Project picker row Alpha at " "Alpha listed" 30
-ui_step "Alpha"                          ui_click_logged "Project picker row Alpha"
-ui_expect_new "Project picker selected Alpha" "selected"
-ui_step "open (Enter)"                   ui_key Return
-ui_expect_new "Open Project: $alpha shown on the Start page, no design opened" "Alpha on the Start page" 20
-ui_expect_new "Start page place: Alpha (1 folders, 1 designs)" "its top: sub/ and top" 20
-no_open_since_mark "Open Project opened no design (Docked)"
-ui_focus_main
-ui_expect_new "Start page card Alpha/top.mitcad at " "top's card" 20
-ui_step "choose top"                     ui_click_logged "Start page card Alpha/top.mitcad"
-ui_expect_new "Opened $alpha/top.mitcad" "top opened once chosen" 30
-ui_focus_main
+if ui_layout_part docked; then
+  ui_start_app --no-native-dialogs --chrome=docked
+  UI_MARK=0 # a new log
+  ui_expect_log "Start page at launch: shown" "the Start page at launch (Docked)"
+  ui_expect_new "Start page projects: shown from earlier reads, 3 projects, read again" \
+    "the last run's projects shown at once" 20
+  ui_expect_new "Start page projects: read times: " "the whole read behind them" 40
+  shown_line=$(grep -n -F "Start page projects: shown from earlier reads, " "$UI_LOG" | head -1 | cut -d: -f1)
+  whole_line=$(grep -n -F "Start page projects: all read in " "$UI_LOG" | head -1 | cut -d: -f1)
+  [ "$shown_line" -lt "$whole_line" ] || ui_fail "the last run's projects showed only after the whole read"
+  times=$(grep -F "Start page projects: read times: " "$UI_LOG" | head -1)
+  grep -qE " Alpha project_tree [0-9]+ ms, presets [0-9]+ ms, unchanged( \||$)" <<< "$times" ||
+    ui_fail "the untouched Alpha was read again: $times"
+  echo "ok   nothing of the untouched Alpha read again"
+  grep -qE " Gamma project_tree [0-9]+ ms, presets [0-9]+ ms, 1 files read, history read( \||$)" <<< "$times" ||
+    ui_fail "Gamma, made since the last run, was not read: $times"
+  ui_expect_new "Gamma (cloud)" "Gamma, made since the last run, listed" 20
+  open_project_from_start
+  ui_expect_new "Project picker row Alpha at " "Alpha listed" 30
+  ui_step "Alpha"                          ui_click_logged "Project picker row Alpha"
+  ui_expect_new "Project picker selected Alpha" "selected"
+  ui_step "open (Enter)"                   ui_key Return
+  ui_expect_new "Open Project: $alpha shown on the Start page, no design opened" "Alpha on the Start page" 20
+  ui_expect_new "Start page place: Alpha (1 folders, 1 designs)" "its top: sub/ and top" 20
+  no_open_since_mark "Open Project opened no design (Docked)"
+  ui_focus_main
+  ui_expect_new "Start page card Alpha/top.mitcad at " "top's card" 20
+  ui_step "choose top"                     ui_click_logged "Start page card Alpha/top.mitcad"
+  ui_expect_new "Opened $alpha/top.mitcad" "top opened once chosen" 30
+  ui_focus_main
 
-echo "--- 5b. Docked: Open Project… of Gamma (Cloud, edit locks on): no edit lock while browsing"
-ui_mark
-ui_step "open project (search)"          ui_command "Open Project"
-ui_expect_new "Project picker Open a Project: a project, reading the projects" "the project picker"
-gamma_key=""
-for _ in $(seq 1 100); do
-  gamma_key=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Project picker project " | grep -F ": cloud, $gamma" |
-    tail -1 | sed 's/^Project picker project \(.*\): cloud, .*$/\1/')
-  [ -n "$gamma_key" ] && break
-  sleep 0.2
-done
-[ -n "$gamma_key" ] || ui_fail "Gamma is not listed as a Cloud project in the project picker"
-echo "ok   Gamma listed as a Cloud project ($gamma_key)"
-ui_focus_dialog '^Open a Project$'
-ui_expect_new "Project picker row $gamma_key at " "its row" 30
-ui_step "Gamma"                          ui_click_logged "Project picker row $gamma_key"
-ui_expect_new "Project picker selected $gamma_key" "selected"
-ui_step "open (Enter)"                   ui_key Return
-ui_expect_new "Open Project: $gamma shown on the Start page, no design opened" "Gamma on the Start page" 20
-ui_expect_new "Start page place: Gamma (0 folders, 1 designs)" "its design listed" 20
-reads_done "$UI_MARK" "the page's reads ended"
-ui_sync
-no_open_since_mark "Open Project opened no design (Gamma)"
-no_lock_since_mark "Open Project and the page took no edit lock"
-[ "$(lock_refs)" = 0 ] || ui_fail "Gamma's remote has $(lock_refs) lock refs while the page only shows the project"
-echo "ok   no lock ref in Gamma's remote"
-ui_focus_main
-ui_expect_new "Start page card Gamma/gamma.mitcad at " "gamma's card" 20
-ui_mark
-ui_step "choose gamma"                   ui_click_logged "Start page card Gamma/gamma.mitcad"
-ui_expect_new "Opened $gamma/gamma.mitcad" "gamma opened once chosen" 30
-# The control: the design chosen takes its edit lock, so the checks above
-# would have seen one.
-ui_expect_new "Edit lock taken: gamma.mitcad" "the design chosen takes its edit lock" 30
-[ "$(lock_refs)" = 1 ] || ui_fail "Gamma's remote has $(lock_refs) lock refs, expected 1 once gamma.mitcad is open"
-echo "ok   its lock ref in Gamma's remote"
-ui_focus_main
-ui_key ctrl+q
-expect_exit "exited, the edit lock released" 30
+  echo "--- 5b. Docked: Open Project… of Gamma (Cloud, edit locks on): no edit lock while browsing"
+  ui_mark
+  ui_step "open project (search)"          ui_command "Open Project"
+  ui_expect_new "Project picker Open a Project: a project, reading the projects" "the project picker"
+  gamma_key=""
+  for _ in $(seq 1 100); do
+    gamma_key=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Project picker project " | grep -F ": cloud, $gamma" |
+      tail -1 | sed 's/^Project picker project \(.*\): cloud, .*$/\1/')
+    [ -n "$gamma_key" ] && break
+    sleep 0.2
+  done
+  [ -n "$gamma_key" ] || ui_fail "Gamma is not listed as a Cloud project in the project picker"
+  echo "ok   Gamma listed as a Cloud project ($gamma_key)"
+  ui_focus_dialog '^Open a Project$'
+  ui_expect_new "Project picker row $gamma_key at " "its row" 30
+  ui_step "Gamma"                          ui_click_logged "Project picker row $gamma_key"
+  ui_expect_new "Project picker selected $gamma_key" "selected"
+  ui_step "open (Enter)"                   ui_key Return
+  ui_expect_new "Open Project: $gamma shown on the Start page, no design opened" "Gamma on the Start page" 20
+  ui_expect_new "Start page place: Gamma (0 folders, 1 designs)" "its design listed" 20
+  reads_done "$UI_MARK" "the page's reads ended"
+  ui_sync
+  no_open_since_mark "Open Project opened no design (Gamma)"
+  no_lock_since_mark "Open Project and the page took no edit lock"
+  [ "$(lock_refs)" = 0 ] || ui_fail "Gamma's remote has $(lock_refs) lock refs while the page only shows the project"
+  echo "ok   no lock ref in Gamma's remote"
+  ui_focus_main
+  ui_expect_new "Start page card Gamma/gamma.mitcad at " "gamma's card" 20
+  ui_mark
+  ui_step "choose gamma"                   ui_click_logged "Start page card Gamma/gamma.mitcad"
+  ui_expect_new "Opened $gamma/gamma.mitcad" "gamma opened once chosen" 30
+  # The control: the design chosen takes its edit lock, so the checks above
+  # would have seen one.
+  ui_expect_new "Edit lock taken: gamma.mitcad" "the design chosen takes its edit lock" 30
+  [ "$(lock_refs)" = 1 ] || ui_fail "Gamma's remote has $(lock_refs) lock refs, expected 1 once gamma.mitcad is open"
+  echo "ok   its lock ref in Gamma's remote"
+  ui_focus_main
+  ui_key ctrl+q
+  expect_exit "exited, the edit lock released" 30
+fi
 
 echo "--- 6. Docked, old.mitcad open: the Projects panel's Open Project of its project without versions browses"
-ui_start_app --no-native-dialogs --chrome=docked --open "$old/old.mitcad"
-UI_MARK=0 # a new log
-ui_expect_log "Opened $old/old.mitcad" "old.mitcad opened"
-ui_expect_log "Project: no versions Old at $old" "its project has no versions"
-ui_focus_main
-ui_expect_log "Projects panel at the start: " "the Projects panel's state at the start"
-ui_mark
-# Its visibility is a kept choice of the layout (the earlier Docked run may
-# have shown it); the Projects command toggles it, so it is used only when
-# the panel starts hidden.
-if grep -q "^Projects panel at the start: shown" "$UI_LOG"; then
-  echo "ok   the Projects panel shown at the start (as chosen)"
-else
-  ui_step "projects panel (search)"      ui_command "Projects"
-  ui_expect_new "Projects panel: shown" "the Projects panel"
+if ui_layout_part docked; then
+  ui_start_app --no-native-dialogs --chrome=docked --open "$old/old.mitcad"
+  UI_MARK=0 # a new log
+  ui_expect_log "Opened $old/old.mitcad" "old.mitcad opened"
+  ui_expect_log "Project: no versions Old at $old" "its project has no versions"
+  ui_focus_main
+  ui_expect_log "Projects panel at the start: " "the Projects panel's state at the start"
+  ui_mark
+  # Its visibility is a kept choice of the layout (the earlier Docked run may
+  # have shown it); the Projects command toggles it, so it is used only when
+  # the panel starts hidden.
+  if grep -q "^Projects panel at the start: shown" "$UI_LOG"; then
+    echo "ok   the Projects panel shown at the start (as chosen)"
+  else
+    ui_step "projects panel (search)"      ui_command "Projects"
+    ui_expect_new "Projects panel: shown" "the Projects panel"
+  fi
+  ui_expect_log "Projects row Old at " "Old listed (open)"
+  ui_mark
+  ui_step "right-click Old"                ui_click_logged "Projects row Old" 3
+  ui_expect_new "Context menu: " "its menu"
+  ui_step "open project"                   ui_menu_choose "Open Project"
+  ui_expect_new "Projects panel: Open Project of $old" "the panel's Open Project"
+  ui_expect_new "Open Project: $old: project" "the folder inspected"
+  ui_expect_new "Version history started in $old: version " "its history starts" 20
+  ui_expect_new "Open Project: $old shown on the Start page, no design opened" "Old on the Start page, as Open Project… shows it" 20
+  ui_expect_new "Start page place: Old (0 folders, 1 designs)" "its design listed" 20
+  reads_done "$UI_MARK" "the page's reads ended"
+  ui_sync
+  no_open_since_mark "the panel's Open Project opened no design"
+  no_lock_since_mark "the panel's Open Project took no edit lock"
+  ui_focus_main
+  ui_key ctrl+q
+  expect_exit "exited"
 fi
-ui_expect_log "Projects row Old at " "Old listed (open)"
-ui_mark
-ui_step "right-click Old"                ui_click_logged "Projects row Old" 3
-ui_expect_new "Context menu: " "its menu"
-ui_step "open project"                   ui_menu_choose "Open Project"
-ui_expect_new "Projects panel: Open Project of $old" "the panel's Open Project"
-ui_expect_new "Open Project: $old: project" "the folder inspected"
-ui_expect_new "Version history started in $old: version " "its history starts" 20
-ui_expect_new "Open Project: $old shown on the Start page, no design opened" "Old on the Start page, as Open Project… shows it" 20
-ui_expect_new "Start page place: Old (0 folders, 1 designs)" "its design listed" 20
-reads_done "$UI_MARK" "the page's reads ended"
-ui_sync
-no_open_since_mark "the panel's Open Project opened no design"
-no_lock_since_mark "the panel's Open Project took no edit lock"
-ui_focus_main
-ui_key ctrl+q
-expect_exit "exited"
 
 ui_finish "UI Open Project on the Start page, new work saved in the page's project (timings: Alpha read first in $launch_first_ms ms at launch, in $refresh_first_ms ms at a refresh)"

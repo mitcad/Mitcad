@@ -378,7 +378,10 @@ fn quadratics(pts: &[[f64; 2]]) -> Vec<Vec<[f64; 2]>> {
 }
 
 /// The length-prefixed UTF-16 strings (`ff fe ff`, a u8 count, the
-/// characters) in `d[from..to]`, with where each ends.
+/// characters) in `d[from..to]`, with where each ends; without the line
+/// breaks at its end, for which a text keeps no pen *(the private corpus: a
+/// plate's engraving with two empty lines after it, not read as a text
+/// before, so that its cut took the plate's whole top; mitcad#7117)*.
 fn strings(d: &[u8], from: usize, to: usize) -> Vec<(String, usize)> {
     let mut out = Vec::new();
     let mut at = from;
@@ -398,10 +401,13 @@ fn strings(d: &[u8], from: usize, to: usize) -> Vec<(String, usize)> {
             .iter()
             .map(|c| u16::from_le_bytes(*c))
             .collect();
-        if let Ok(s) = String::from_utf16(&units)
-            && !s.chars().any(char::is_control)
-        {
-            out.push((s, s1));
+        let Ok(s) = String::from_utf16(&units) else {
+            continue;
+        };
+        // Line breaks typed after a text have no character of their own.
+        let s = s.trim_end_matches(['\r', '\n']);
+        if !s.is_empty() && !s.chars().any(char::is_control) {
+            out.push((s.to_owned(), s1));
             at = s1;
         }
     }
@@ -411,7 +417,7 @@ fn strings(d: &[u8], from: usize, to: usize) -> Vec<(String, usize)> {
 /// The text the outlines before `to` are of: its string, the last one in
 /// `d[from..to]` with as many characters as pens (before the font's
 /// name), and its character format: the font's name, the string right
-/// before the height (a double between 0 and 1 m).
+/// before the height (a double between 0 and 1 m, or -1 for none).
 fn named(
     d: &[u8],
     from: usize,
@@ -421,11 +427,13 @@ fn named(
 ) -> Option<Text> {
     let found = strings(d, from, to);
     let (font, height, before) = match found.last() {
+        // (-1 where the format gives no height: NIST's FTC 7, mitcad#6526.)
         Some((s, end))
-            if f64_at(d, *end).is_some_and(|h| h > 1e-6 && h < 1.0)
+            if f64_at(d, *end).is_some_and(|h| (h > 1e-6 && h < 1.0) || h == -1.0)
                 && s.chars().count() != pens.len() =>
         {
-            (Some(s.clone()), f64_at(d, *end), found.len() - 1)
+            let height = f64_at(d, *end).filter(|&h| h > 0.0);
+            (Some(s.clone()), height, found.len() - 1)
         }
         _ => (None, None, found.len()),
     };
@@ -584,6 +592,8 @@ mod tests {
         // Each of the file's curves one edge: the L's two lines one piece
         // each; the arch's line one, its curve two.
         assert_eq!(t.edges, vec![vec![vec![1, 1]], vec![vec![1, 2]]]);
+        // A text without a format is in the font the formats name most.
+        assert_eq!(document_font(&d).as_deref(), Some("Arial"));
     }
 
     /// A curve's quadratics whose joint lies a micrometre off the line of
@@ -615,49 +625,6 @@ mod tests {
         assert_eq!(turned[0][2], lifted(1e-3)[2]);
     }
 
-    /// Without a character format the text has no font or height; a
-    /// string of the pens' count before it (a sketch's name) is passed
-    /// over for the last one.
-    #[test]
-    fn a_text_without_a_character_format() {
-        let dot = vec![vec![
-            (1, vec![[0.0, 0.0], [0.001, 0.0]]),
-            (1, vec![[0.001, 0.0], [0.0, 0.0]]),
-        ]];
-        let mut d = Vec::new();
-        d.extend_from_slice(&[0xff, 0xfe, 0xff, 1, b'S', 0]);
-        d.extend(record("x", None, &[dot], &[[0.0, 0.0]]));
-        let found = texts(&d, 0, d.len());
-        let [t] = &found[..] else {
-            panic!("{found:?}");
-        };
-        assert_eq!(t.text, "x");
-        assert_eq!(t.font, None);
-        assert_eq!(t.height, None);
-    }
-
-    /// The document's font: the one its formats name most, each name
-    /// followed by a height.
-    #[test]
-    fn the_document_s_font_is_the_one_its_formats_name_most() {
-        let mut d = Vec::new();
-        let format = |d: &mut Vec<u8>, name: &str, height: f64| {
-            d.extend_from_slice(&[0xff, 0xfe, 0xff, name.encode_utf16().count() as u8]);
-            for u in name.encode_utf16() {
-                d.extend_from_slice(&u.to_le_bytes());
-            }
-            d.extend_from_slice(&height.to_le_bytes());
-            d.extend_from_slice(&[0; 8]);
-        };
-        format(&mut d, "Arial", 0.005);
-        format(&mut d, "Century Gothic", 0.0035);
-        format(&mut d, "Century Gothic", 0.0035);
-        // A name without a height after it is no format.
-        d.extend_from_slice(&[0xff, 0xfe, 0xff, 1, b'x', 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        assert_eq!(document_font(&d).as_deref(), Some("Century Gothic"));
-        assert_eq!(document_font(&[]), None);
-    }
-
     /// An "o": its outline and its counter inside it, one letter.
     #[test]
     fn a_counter_is_not_a_letter() {
@@ -680,29 +647,5 @@ mod tests {
             edges: Vec::new(),
         };
         assert_eq!(t.letters(), 1);
-    }
-
-    /// A curve's samples on a straight line (a letter's straight side read
-    /// as a curve), each within a micrometre of it, give one line, from its
-    /// first point to its last; a bent one (10 µm off), or one going back
-    /// along the line, quadratics.
-    #[test]
-    fn a_straight_curve_is_one_line() {
-        let pts: Vec<[f64; 2]> = (0..5)
-            .map(|k| [0.001 * f64::from(k), 0.002 * f64::from(k)])
-            .collect();
-        assert_eq!(straight(&pts), Some(vec![[0.0, 0.0], [0.004, 0.008]]));
-        let mut bent = pts.clone();
-        bent[2][0] += 1e-5;
-        assert_eq!(straight(&bent), None);
-        assert_eq!(quadratics(&bent).len(), 2);
-        // Within a micrometre of it (the samples' precision): the line.
-        let mut near = pts.clone();
-        near[2][0] += 4e-7;
-        assert_eq!(straight(&near), Some(vec![[0.0, 0.0], [0.004, 0.008]]));
-        let mut back = pts.clone();
-        back.swap(1, 2);
-        assert_eq!(straight(&back), None);
-        assert_eq!(straight(&[[0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]), None);
     }
 }

@@ -341,6 +341,10 @@ fn line_fields(value: &mut Value, args: &RenderArgs, art: &LineArt, started: Ins
         "hidden": art.hidden,
         "highlight": art.highlighted,
     });
+    // The image references' outlines (mitcad#7204), when there are any.
+    if art.images > 0 {
+        value["paths"]["images"] = json!(art.images);
+    }
     value["polygonal"] = json!(art.polygonal);
     value["timing_ms"] = json!({
         "project": art.project_ms,

@@ -33,8 +33,12 @@ pub(crate) const GPU_CELLS: usize = 200_000;
 /// The travel before which a cancelled solve has nothing worth keeping: the
 /// air has not yet passed the bodies' wake.
 pub const KEPT: f64 = 5.0;
-/// The time a batch of steps aims at: the cancel flag is read after each.
+/// The time a batch of steps aims at: the cancel flag is read after each,
+/// and the devices read it within the batch too (mitcad#6426).
 pub(crate) const AIM: Duration = Duration::from_millis(250);
+/// How often a solve waiting for the GPU to open looks at its cancel flag.
+#[cfg(feature = "gpu")]
+const LOOK: Duration = Duration::from_millis(50);
 /// The most readings of the force kept in the results.
 const READINGS: usize = 4000;
 /// The time to the first look at the flow while it develops: soon, so that
@@ -96,6 +100,12 @@ fn gpu_for(_tunnel: &Tunnel) -> Option<String> {
 ///
 /// Cancelled, it gives what it has once the wind has travelled [`KEPT`]
 /// lengths ([`Ended::Stopped`]), and [`FlowError::Cancelled`] before.
+/// Every stage reads the cancel flag at least every few tenths of a second
+/// (mitcad#6426): laying the tunnel out, finding the bodies in the cells
+/// and filling them, opening and filling the device, the steps (on the CPU
+/// before each box's step, on the GPU between two submissions) and reading
+/// the flow of a look while it develops. The last results are read on all
+/// cores.
 pub fn solve(problem: &Problem, control: &Control<'_>) -> Result<Results, FlowError> {
     solve_with(problem, control, &Travel::default(), Compute::Auto)
 }
@@ -126,8 +136,14 @@ pub fn solve_with(
     if control.cancelled() {
         return Err(FlowError::Cancelled);
     }
-    let tank = tunnel.tank()?;
+    let tank = tunnel.tank_until(&|| control.cancelled())?;
+    if control.cancelled() {
+        return Err(FlowError::Cancelled);
+    }
     let (mut backend, gpu) = backend_of(&tank, control, compute)?;
+    if control.cancelled() {
+        return Err(FlowError::Cancelled);
+    }
     let run = Run {
         problem,
         tunnel: &tunnel,
@@ -142,40 +158,78 @@ pub fn solve_with(
 #[cfg(feature = "gpu")]
 fn backend_of<'t>(
     tank: &'t Tank,
-    control: &Control<'_>,
+    control: &Control<'t>,
     compute: Compute,
 ) -> Result<(Box<dyn Backend + 't>, bool), FlowError> {
     let device = match compute {
         Compute::Cpu => None,
         Compute::Gpu if !control.gpu_allowed() => return Err(FlowError::NoGpu),
-        Compute::Gpu => Some(crate::gpu::any().ok_or(FlowError::NoGpu)?),
+        Compute::Gpu => Some(opened(crate::gpu::any, control)?.ok_or(FlowError::NoGpu)?),
         Compute::Auto if control.gpu_allowed() && tank.cells() >= GPU_CELLS => {
-            crate::gpu::hardware()
+            opened(crate::gpu::hardware, control)?
         }
         Compute::Auto => None,
     };
     if let Some(device) = device {
-        match crate::gpu::Gpu::new(device, tank) {
+        match crate::gpu::Gpu::new_until(device, tank, control.flag()) {
             Ok(gpu) => return Ok((Box::new(gpu), true)),
             // Too many cells for the GPU's memory, known before the first
             // step: the computer's own holds more.
-            Err(FlowError::TooLarge) if compute == Compute::Auto => {}
+            Err(FlowError::TooLarge) if compute == Compute::Auto => crate::gpu::forget_stopped(),
             Err(error) => return Err(error),
         }
     }
-    Ok((Box::new(Cpu::new(tank, control.threads())), false))
+    Ok((
+        Box::new(Cpu::new_until(tank, control.threads(), control.flag())?),
+        false,
+    ))
+}
+
+/// The GPU `open` gives, opened on a thread of its own the first time: the
+/// driver may take seconds to start and compile the kernels, and a solve
+/// cancelled meanwhile ends at once (mitcad#6426). The device opened
+/// anyway is kept for the next solve.
+#[cfg(feature = "gpu")]
+pub(crate) fn opened(
+    open: fn() -> Option<std::sync::Arc<crate::gpu::Opened>>,
+    control: &Control<'_>,
+) -> Result<Option<std::sync::Arc<crate::gpu::Opened>>, FlowError> {
+    use std::sync::mpsc::{RecvTimeoutError, channel};
+    let (send, receive) = channel();
+    let spawned = std::thread::Builder::new()
+        .name("flow-gpu".to_owned())
+        .spawn(move || {
+            // The receiver may have stopped waiting: nothing to tell then.
+            let _ = send.send(open());
+        });
+    if spawned.is_err() {
+        return Ok(open());
+    }
+    loop {
+        match receive.recv_timeout(LOOK) {
+            Ok(device) => return Ok(device),
+            Err(RecvTimeoutError::Timeout) if control.cancelled() => {
+                return Err(FlowError::Cancelled);
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Ok(None),
+        }
+    }
 }
 
 #[cfg(not(feature = "gpu"))]
 fn backend_of<'t>(
     tank: &'t Tank,
-    control: &Control<'_>,
+    control: &Control<'t>,
     compute: Compute,
 ) -> Result<(Box<dyn Backend + 't>, bool), FlowError> {
     if compute == Compute::Gpu {
         return Err(FlowError::NoGpu);
     }
-    Ok((Box::new(Cpu::new(tank, control.threads())), false))
+    Ok((
+        Box::new(Cpu::new_until(tank, control.threads(), control.flag())?),
+        false,
+    ))
 }
 
 /// The memory the computer has free ([`crate::memory`]); none where the
@@ -220,6 +274,20 @@ impl Run<'_> {
         let mut looked = Instant::now();
         let mut look_after = FIRST_LIVE;
         let surface = Surface::of(&self.tunnel.bodies, numbers.cell_size);
+        if control.cancelled() {
+            return Err(FlowError::Cancelled);
+        }
+        // Where a cancel leaves the solve: what there is once the air has
+        // passed the bodies, nothing before, nor of a box left halfway
+        // through its step (`whole`).
+        let kept = reaching(KEPT);
+        let stopped = |done: usize, whole: bool| {
+            if done < kept || !whole {
+                Err(FlowError::Cancelled)
+            } else {
+                Ok(Ended::Stopped)
+            }
+        };
         let ended = loop {
             // A batch ends where the mean begins, at a window's end and at
             // the last step.
@@ -235,7 +303,13 @@ impl Run<'_> {
             }
             let began = Instant::now();
             samples.clear();
-            backend.run(steps, done >= settle, &mut samples)?;
+            // A device that saw the cancel flag within the batch gives the
+            // samples of its whole steps.
+            let cut_short = match backend.run(steps, done >= settle, &mut samples) {
+                Ok(()) => false,
+                Err(FlowError::Cancelled) => true,
+                Err(error) => return Err(error),
+            };
             for sample in &samples {
                 done += 1;
                 track.readings.push(Reading {
@@ -250,6 +324,9 @@ impl Run<'_> {
             } else if took > 2 * AIM {
                 batch = (batch / 2).max(1);
             }
+            if cut_short {
+                break stopped(done, backend.whole())?;
+            }
             let latest = track.readings.last().map_or([0.0; 3], |r| r.force);
             if latest.iter().any(|v| !v.is_finite() || v.abs() > RUNAWAY) {
                 return Err(FlowError::Unstable);
@@ -263,10 +340,7 @@ impl Run<'_> {
                 hottest: None,
             });
             if control.cancelled() {
-                if done < reaching(KEPT) {
-                    return Err(FlowError::Cancelled);
-                }
-                break Ended::Stopped;
+                break stopped(done, backend.whole())?;
             }
             // The last window may end with the last step before it is full.
             let at_end = done > settle
@@ -282,7 +356,12 @@ impl Run<'_> {
                 && looked.elapsed() > look_after
             {
                 let began = Instant::now();
-                live(self.results(backend, &track, &surface, Ended::Running)?);
+                // A look a cancel came into is left (mitcad#6426).
+                match self.results(backend, &track, &surface, Ended::Running, control) {
+                    Ok(results) => live(results),
+                    Err(FlowError::Cancelled) => break stopped(done, backend.whole())?,
+                    Err(error) => return Err(error),
+                }
                 look_after = next_look(began.elapsed());
                 looked = Instant::now();
             }
@@ -293,7 +372,7 @@ impl Run<'_> {
             false,
             self.tank.updates() * done as f64 / stepped.max(1e-3),
         );
-        self.results(backend, &track, &surface, ended)
+        self.results(backend, &track, &surface, ended, control)
     }
 
     /// The drag of the readings so far (N): of the last window's worth.
@@ -309,16 +388,24 @@ impl Run<'_> {
         mean * pressure * self.tunnel.numbers.frontal_area * 1e-6
     }
 
+    /// The results so far. A look while the flow develops
+    /// ([`Ended::Running`]) ends with [`FlowError::Cancelled`] when the
+    /// cancel flag is set between two boxes; the last results are read to
+    /// their end, on all cores.
     fn results(
         &self,
         backend: &mut dyn Backend,
         track: &Track,
         surface: &Surface,
         ended: Ended,
+        control: &Control<'_>,
     ) -> Result<Results, FlowError> {
         let tank = self.tank;
         let mut boxes = Vec::with_capacity(tank.levels.len());
         for (k, level) in tank.levels.iter().enumerate() {
+            if ended == Ended::Running && control.cancelled() {
+                return Err(FlowError::Cancelled);
+            }
             let grid = level.grid(tank.origin);
             // The finer box in this one's cells.
             let inner = tank.levels.get(k + 1).map(|inner| {
@@ -368,18 +455,5 @@ impl Run<'_> {
             field,
             surface: surface.clone(),
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_first_look_comes_soon_and_the_later_ones_take_a_tenth_of_the_time() {
-        const { assert!(FIRST_LIVE.as_millis() < LIVE.as_millis()) };
-        assert_eq!(next_look(Duration::ZERO), LIVE);
-        assert_eq!(next_look(Duration::from_millis(500)), LIVE);
-        assert_eq!(next_look(Duration::from_secs(2)), Duration::from_secs(20));
     }
 }

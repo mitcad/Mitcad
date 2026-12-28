@@ -46,6 +46,7 @@
 #include "../build/BuildModel.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CommandSupport.hpp"
 
 namespace mitcad {
@@ -224,7 +225,7 @@ void load(const QJsonObject& def, CommandState& state, const CommandContext& con
                                      {QStringLiteral("component"), componentUid}});
   } catch (const std::exception& error) {
     qWarning().noquote() << QStringLiteral("Derived component %1: its options not read: %2")
-                                .arg(componentUid, errorText(error));
+                                .arg(componentUid, logname::text(errorText(error)));
   }
   const QStringList rows = names(configure.value(QStringLiteral("rows")));
   QString row = str(def, "config");
@@ -315,7 +316,7 @@ void load(const QJsonObject& def, CommandState& state, const CommandContext& con
                      .toObject();
     } catch (const std::exception& error) {
       qWarning().noquote() << QStringLiteral("Derived component %1: its edge frame not read: %2")
-                                  .arg(componentUid, errorText(error));
+                                  .arg(componentUid, logname::text(errorText(error)));
     }
     const QString occurrence = build::rootPath(str(frameDef, "occurrence"), context);
     const auto item = [&occurrence](SelectKind kind, const QJsonObject& reference, const char* key) {

@@ -55,7 +55,7 @@ struct HangDumpWriter {
       qInfo().noquote() << QStringLiteral("Hang dump: mitcad-cli.exe (process %1) is ready to write one")
                                .arg(static_cast<qulonglong>(made->processId()));
     } else {
-      qInfo().noquote() << QStringLiteral("Hang dump: mitcad-cli.exe cannot write one: %1").arg(why);
+      qInfo().noquote() << QStringLiteral("Hang dump: mitcad-cli.exe cannot write one: %1").arg(logname::text(why));
     }
     {
       const std::lock_guard<std::mutex> lock(mutex);
@@ -170,7 +170,8 @@ void writeHangDump(const QString& folder, HangDumpWriter& writer) {
     }
   }
   g_dumpState = kDumpWriting;
-  qWarning().noquote() << QStringLiteral("Hang dump: MitCad writes it itself (mitcad-cli.exe did not: %1)").arg(why);
+  qWarning().noquote() << QStringLiteral("Hang dump: MitCad writes it itself (mitcad-cli.exe did not: %1)")
+                              .arg(logname::text(why));
   const std::wstring wide = shown.toStdWString();
   const HANDLE file =
       CreateFileW(wide.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);

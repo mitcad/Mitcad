@@ -49,6 +49,10 @@ signals:
   // A fetch brought something new (a version, or a source fetched for the
   // first time): lists that show libraries read them again.
   void updated();
+  // The library cache may hold other libraries than before: a fetch here, or
+  // one the user asked for (fetchLibraries), ended, or a source was removed
+  // or put back (mitcad#7161).
+  void librariesChanged();
   // A run ended: the text for the status bar (summary()), empty for none.
   void finished(const QString& message);
 

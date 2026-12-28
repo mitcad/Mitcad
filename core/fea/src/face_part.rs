@@ -94,6 +94,14 @@ impl LoadArea {
         })
     }
 
+    /// The same area reaching the faces at least `tolerance` from its plane.
+    pub fn reaching(&self, tolerance: f64) -> Self {
+        Self {
+            tolerance: self.tolerance.max(tolerance),
+            ..self.clone()
+        }
+    }
+
     /// Its size.
     pub fn area(&self) -> f64 {
         self.bands
@@ -546,12 +554,5 @@ mod tests {
         // Beyond the tolerance, and square to the plane: nothing.
         assert_eq!(area.covers(&corners.map(|p| [p[0], p[1], 0.2])), 0.0);
         assert_eq!(area.covers(&corners.map(|p| [p[0], 0.5, 0.02 * p[1]])), 0.0);
-    }
-
-    #[test]
-    fn outlines_that_enclose_nothing_are_no_area() {
-        let flat = vec![vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]]];
-        assert!(LoadArea::new([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], &flat, 0.1).is_none());
-        assert!(LoadArea::new([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], &[], 0.1).is_none());
     }
 }

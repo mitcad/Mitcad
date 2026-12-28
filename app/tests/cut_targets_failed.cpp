@@ -23,7 +23,7 @@ namespace {
 // row's name, then the kernel's text with its tail.
 const char* const kKernelText =
     "Cut produced an invalid shape: the tool body runs along a curved face of the body right on its seam, the "
-    "line where the face's surface closes on itself, within a few times the geometry kernel's modelling tolerance "
+    "line where the face's surface closes on itself, within a few times the geometry kernel's modeling tolerance "
     "of the face, and the geometry kernel cannot build the faces on both sides of that line; to build it, move "
     "the tool body about 0.1 mm off that line (with an offset or a sketch dimension of the feature) or turn it a "
     "little";

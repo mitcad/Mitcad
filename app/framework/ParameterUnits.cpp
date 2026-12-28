@@ -31,6 +31,26 @@ QString unitOfText(const QString& text) {
   return unit;
 }
 
+bool isTextUnit(const QString& unit) {
+  return unit.trimmed().compare(QStringLiteral("Text"), Qt::CaseInsensitive) == 0;
+}
+
+QString textExpressionExample() {
+  return QCoreApplication::translate("mitcad::ParameterUnits", "Text in quotes, such as \"Front\"");
+}
+
+QString textExpressionHelp() {
+  return QCoreApplication::translate("mitcad::ParameterUnits",
+                                     "Put text in quotes, such as \"Front\"; a name without quotes refers to "
+                                     "another parameter");
+}
+
+QString expressionProblemText(const QString& problem, const QString& unit, const QString& typed) {
+  const bool quoted = typed.contains(QLatin1Char('"')) || typed.contains(QLatin1Char('\''));
+  return problem.isEmpty() || quoted || !isTextUnit(unit) ? problem
+                                                          : problem + QLatin1Char('\n') + textExpressionHelp();
+}
+
 void fillUnitBox(QComboBox* box, const QStringList& units) {
   box->setEditable(true);
   box->setInsertPolicy(QComboBox::NoInsert);

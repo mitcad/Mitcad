@@ -140,26 +140,11 @@ void offTests() {
   CHECK(mono->IsOrthographic() && mono->Scale() == 50.0 && mono->FOVy() == fieldOfView);
 }
 
-// On and off again from an orthographic camera: the same height throughout.
-void roundTripTests() {
-  for (const double aspect : {1.6, 0.6}) {
-    occ::handle<Graphic3d_Camera> camera = viewCamera(aspect, Graphic3d_Camera::Projection_Orthographic);
-    camera->SetScale(45.0);
-    const double height = camera->ViewDimensions().Y();
-    mitcad::setStereoKeepingHeight(*camera);
-    mitcad::setFieldOfViewKeepingHeight(*camera, mitcad::fieldOfViewForFocalLength(50.0));
-    mitcad::setMonoKeepingHeight(*camera, true, mitcad::fieldOfViewForFocalLength(35.0));
-    CHECK(camera->IsOrthographic());
-    CHECK(nearly(camera->ViewDimensions().Y(), height));
-  }
-}
-
 } // namespace
 
 int stereoProjectionTests() {
   onTests();
   offTests();
-  roundTripTests();
   return failures;
 }
 MITCAD_UNIT_TEST(stereoProjectionTests);

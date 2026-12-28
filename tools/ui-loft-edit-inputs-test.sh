@@ -31,6 +31,11 @@ export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/loft-edit-inputs.mitcad-ui
 design=$work/loft-edit-inputs.mitcad
 "$cli" run "$here/ui-scripts/loft-edit-inputs.json" --save "$design" || exit 1
+# No hints in the message band (mitcad#7357): "Done." after each OK moved the
+# logged rows as it came and as it faded, which the script had to wait out,
+# 6 s each time.
+mkdir -p "$UI_CONFIG/Mitcad"
+printf '[view]\nmessageBandHints=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$design"
 for _ in $(seq 1 1500); do

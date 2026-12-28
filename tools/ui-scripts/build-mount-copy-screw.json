@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The screw of the Mount Component copy UI test (mitcad#7314; tools/ui-build-mount-copy-test.sh), added to the test library as test-screw: a shank 12 x 12 x 20 from its tip (z = 0) up to its bearing face (z = 20), where its shaft frame points down to the tip and gives the one size it has (12 across, 20 long). All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-6, -6], "length": 12, "width": 12, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "name": "mount:seat", "def": {"type": "joint_origin",
+    "geometry": {"origin": [0, 0, 20], "normal": [0, 0, -1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "seat", "kind": "shaft", "diameter": 12, "height": 20}}}
+]

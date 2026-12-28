@@ -17,7 +17,9 @@
 # y A to B". In the Docked layout the box was below the page's view: the
 # page must have scrolled (the panel's "message revealed ..., scrolled N"
 # with N above 0). (A long Flange panel's refusal had stayed below the
-# Docked dock's view, unseen.) The Floating window is 940 px high so that
+# Docked dock's view, unseen.) The box shows its text from the first line,
+# not scrolled down it (mitcad#1430; the script checks it in both layouts).
+# The Floating window is 940 px high so that
 # the Command card, which starts below the orientation cube nested beside
 # the toolbar panel's groups (mitcad#2872), shows the box and the field
 # together; the Docked one is 720 px high so that its page stays lower than
@@ -65,7 +67,7 @@ run_layout() {
   wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail "$1: the panel message driver failed"; exit 1; }
   ui_expect_log 'Preview Extrude: failed' "$1: a cut that reaches no body fails the preview"
   ui_expect_log 'Panel Extrude message box: error: ' "$1: its error in the panel's box"
-  ui_expect_log 'TestDriver: done' "$1: the error is brought into view"
+  ui_expect_log 'TestDriver: done' "$1: the error is brought into view, its box at its first line"
   # From the error to the panel's end (Esc).
   lines=$(sed -n '/^Panel Extrude message box: error: /,/^Command Extrude cancelled/p' "$UI_LOG")
   view=$(printf '%s\n' "$lines" | grep -E '^Panel Extrude view y [0-9-]+ to [0-9-]+, ' | tail -1)
@@ -85,6 +87,8 @@ run_layout() {
   fi
 }
 
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 run_layout floating
 ui_finish "UI a panel's new error scrolled into view"

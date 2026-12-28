@@ -5,6 +5,7 @@
 #include <cmath>
 #include <exception>
 #include <initializer_list>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <optional>
@@ -27,6 +28,7 @@
 #include <GProp_GProps.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <IntTools_Context.hxx>
+#include <Message_Alert.hxx>
 #include <Message_Report.hxx>
 #include <NCollection_List.hxx>
 #include <OSD_Parallel.hxx>
@@ -36,7 +38,9 @@
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_AlertWithShape.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Iterator.hxx>
 #include <TopoDS_Solid.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp.hxx>
@@ -287,7 +291,8 @@ ShapePtr solids_compound(const std::vector<const Shape*>& shapes) {
 
 ShapePtr grouped_union(const std::vector<const Shape*>& shapes,
                        const std::vector<std::vector<std::size_t>>& groups,
-                       const std::function<ShapePtr(const std::vector<const Shape*>&)>& unite_group) {
+                       const std::function<ShapePtr(const std::vector<const Shape*>&)>& unite_group,
+                       bool one_by_one) {
   // The groups of several, the largest first so that it does not start
   // last on a thread of its own.
   std::vector<std::size_t> jobs;
@@ -299,14 +304,21 @@ ShapePtr grouped_union(const std::vector<const Shape*>& shapes,
   std::stable_sort(jobs.begin(), jobs.end(),
                    [&groups](std::size_t a, std::size_t b) { return groups[a].size() > groups[b].size(); });
   std::vector<ShapePtr> united(groups.size());
-  parallel_jobs(jobs.size(), [&](std::size_t j) {
+  const auto unite_job = [&](std::size_t j) {
     const std::size_t g = jobs[j];
     std::vector<const Shape*> members;
     for (const std::size_t i : groups[g]) {
       members.push_back(shapes[i]);
     }
     united[g] = unite_group(members);
-  });
+  };
+  if (one_by_one) {
+    for (std::size_t j = 0; j < jobs.size(); ++j) {
+      unite_job(j);
+    }
+  } else {
+    parallel_jobs(jobs.size(), unite_job);
+  }
   std::vector<const Shape*> parts;
   bool valid = true;
   for (std::size_t g = 0; g < groups.size(); ++g) {
@@ -718,24 +730,28 @@ std::vector<std::size_t> contained_inputs(const std::vector<const Shape*>& shape
   return contained;
 }
 
-std::string lost_inputs_error(const std::vector<const Shape*>& shapes, const std::vector<std::size_t>& lost,
-                              const std::string& message) {
+namespace {
+
+// `message` placed with a point inside each of the shapes `inputs`, its
+// detail listing them after `words`.
+std::string inputs_error(const std::vector<const Shape*>& shapes, const std::vector<std::size_t>& inputs,
+                         const std::string& message, const char* words) {
   std::vector<const Shape*> found;
-  std::string detail = message + "; " + kLostInputs;
-  for (const std::size_t i : lost) {
+  std::string listed = std::string("; ") + words;
+  for (const std::size_t i : inputs) {
     if (i >= shapes.size()) {
       continue;
     }
     if (!found.empty()) {
-      detail += ", ";
+      listed += ", ";
     }
-    detail += std::to_string(i);
+    listed += std::to_string(i);
     found.push_back(shapes[i]);
   }
   if (found.empty()) {
     return message;
   }
-  // A point inside each lost shape, painted while the pointer is over the
+  // A point inside each such shape, painted while the pointer is over the
   // message; the first solid's first point (a shape OCCT fails on has
   // none).
   std::vector<ErrorPlace> places;
@@ -752,7 +768,25 @@ std::string lost_inputs_error(const std::vector<const Shape*>& shapes, const std
   } catch (const Standard_Failure&) {
     places.clear();
   }
-  return placed_error(message, detail, places);
+  // (An error placed already, an invalid union's with OCCT's finding, keeps
+  // its message and its detail; one line of places inside another would show
+  // the inner one to the person, mitcad#6829.)
+  if (message.find(kPlacedTail) != std::string::npos) {
+    return with_detail(message, listed, places);
+  }
+  return placed_error(message, message + listed, places);
+}
+
+} // namespace
+
+std::string lost_inputs_error(const std::vector<const Shape*>& shapes, const std::vector<std::size_t>& lost,
+                              const std::string& message) {
+  return inputs_error(shapes, lost, message, kLostInputs);
+}
+
+std::string unjoined_inputs_error(const std::vector<const Shape*>& shapes, const std::vector<std::size_t>& unjoined,
+                                  const std::string& message) {
+  return inputs_error(shapes, unjoined, message, kUnjoinedInputs);
 }
 
 namespace {
@@ -815,23 +849,132 @@ std::vector<LoneSeam> lone_seams(const std::vector<const Shape*>& shapes, double
   return seams;
 }
 
-bool acquires_self_intersection(const Shape& first, const Shape& second, double fuzzy) {
+namespace {
+
+// The acquired self-intersections OCCT's intersection of the shapes finds at
+// the fuzzy value.
+std::vector<occ::handle<Message_Alert>> acquired_in(const std::vector<TopoDS_Shape>& inputs, double fuzzy) {
   // On copies, with the settings of the union (united, pattern.cpp).
-  const std::vector<TopoDS_Shape> inputs = {first.occt(), second.occt()};
   const InputCopy copy(inputs);
   NCollection_List<TopoDS_Shape> arguments;
-  arguments.Append(copy.shape(0));
-  arguments.Append(copy.shape(1));
+  for (std::size_t i = 0; i < inputs.size(); ++i) {
+    arguments.Append(copy.shape(i));
+  }
   BOPAlgo_PaveFiller filler;
   filler.SetArguments(arguments);
   filler.SetNonDestructive(true);
   filler.SetRunParallel(true);
   filler.SetFuzzyValue(fuzzy);
   interruptible([&filler](const Message_ProgressRange& range) { filler.Perform(range); });
+  std::vector<occ::handle<Message_Alert>> acquired;
   for (const occ::handle<Message_Alert>& alert : filler.GetReport()->GetAlerts(Message_Warning)) {
     if (alert->IsKind(STANDARD_TYPE(BOPAlgo_AlertAcquiredSelfIntersection))) {
-      return true;
+      acquired.push_back(alert);
     }
+  }
+  return acquired;
+}
+
+} // namespace
+
+bool acquires_self_intersection(const Shape& first, const Shape& second, double fuzzy) {
+  return !acquired_in({first.occt(), second.occt()}, fuzzy).empty();
+}
+
+Bnd_Box meeting_place(const occ::handle<Message_Alert>& alert, double gap) {
+  Bnd_Box place;
+  if (alert.IsNull() || !alert->IsKind(STANDARD_TYPE(BOPAlgo_AlertAcquiredSelfIntersection))) {
+    return place;
+  }
+  const occ::handle<TopoDS_AlertWithShape> with = occ::down_cast<TopoDS_AlertWithShape>(alert);
+  if (with.IsNull() || with->GetShape().IsNull()) {
+    return place;
+  }
+  bool first = true;
+  for (TopoDS_Iterator it(with->GetShape()); it.More(); it.Next()) {
+    Bnd_Box box;
+    BRepBndLib::Add(it.Value(), box, false);
+    box.Enlarge(gap);
+    place = first ? box : common_box(place, box);
+    first = false;
+  }
+  return place;
+}
+
+std::vector<MeetingFaces> meeting_faces(const std::vector<const Shape*>& shapes, const std::vector<Bnd_Box>& places,
+                                        double gap) {
+  if (places.empty()) {
+    return {};
+  }
+  struct Face {
+    TopoDS_Shape face;
+    std::size_t shape = 0;
+    Bnd_Box box;
+  };
+  std::vector<Face> all;
+  for (std::size_t i = 0; i < shapes.size(); ++i) {
+    for (TopExp_Explorer it(shapes[i]->occt(), TopAbs_FACE); it.More(); it.Next()) {
+      Face face;
+      face.face = it.Current();
+      face.shape = i;
+      BRepBndLib::Add(face.face, face.box, false);
+      face.box.Enlarge(gap);
+      all.push_back(std::move(face));
+    }
+  }
+  // The places by the faces (positions in `all`) that reach them.
+  std::map<std::vector<std::size_t>, std::vector<Bnd_Box>> reached;
+  for (const Bnd_Box& place : places) {
+    if (place.IsVoid()) {
+      continue;
+    }
+    std::vector<std::size_t> near_place;
+    for (std::size_t f = 0; f < all.size(); ++f) {
+      if (!all[f].box.IsVoid() && !all[f].box.IsOut(place)) {
+        near_place.push_back(f);
+      }
+    }
+    if (near_place.empty() || 2 * near_place.size() > all.size() ||
+        all[near_place.front()].shape == all[near_place.back()].shape) {
+      continue;
+    }
+    reached[near_place].push_back(place);
+  }
+  std::vector<MeetingFaces> meetings;
+  for (const auto& [faces, where] : reached) {
+    MeetingFaces meeting;
+    meeting.faces = faces.size();
+    meeting.where = where;
+    BRep_Builder builder;
+    for (std::size_t k = 0; k < faces.size(); ++k) {
+      if (k == 0 || all[faces[k]].shape != all[faces[k - 1]].shape) {
+        TopoDS_Compound part;
+        builder.MakeCompound(part);
+        meeting.parts.push_back(part);
+      }
+      builder.Add(meeting.parts.back(), all[faces[k]].face);
+    }
+    meetings.push_back(std::move(meeting));
+  }
+  std::stable_sort(meetings.begin(), meetings.end(), [](const MeetingFaces& a, const MeetingFaces& b) {
+    return a.where.size() * b.faces > b.where.size() * a.faces;
+  });
+  return meetings;
+}
+
+bool acquires_self_intersection(const MeetingFaces& meeting, double fuzzy) {
+  try {
+    for (const occ::handle<Message_Alert>& alert : acquired_in(meeting.parts, fuzzy)) {
+      const Bnd_Box place = meeting_place(alert, std::max(fuzzy, kUnusedReach));
+      if (!place.IsVoid() && std::any_of(meeting.where.begin(), meeting.where.end(),
+                                         [&place](const Bnd_Box& where) { return !where.IsOut(place); })) {
+        return true;
+      }
+    }
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const Standard_Failure&) {
+    return false;
   }
   return false;
 }

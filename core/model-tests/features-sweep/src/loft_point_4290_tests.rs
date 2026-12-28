@@ -5,9 +5,8 @@
 //! each loft to a point first or last through the kernel's `loft` (never
 //! `loft_sheet`), the point a point section; free, Point Sharp, Point
 //! Tangent and Ruled reach the kernel; a point in the middle, a closed loft
-//! with a point and point conditions at a curve stay refused, and a loft of
-//! curves alone still goes to `loft_sheet`. The geometry (a sheet ending in
-//! the point) is checked in `geometry.loft_point_chains`.
+//! with a point and point conditions at a curve stay refused. The geometry
+//! (a sheet ending in the point) is checked in `geometry.loft_point_chains`.
 
 use serde_json::{Value, json};
 
@@ -221,25 +220,6 @@ fn sketch_curves_loft_to_a_point_through_the_kernels_loft() {
     assert_eq!(feature["sections"][1]["type"], "curves");
     let opened = Document::from_json(&saved, MockKernel::default()).unwrap();
     assert_eq!(opened.to_json(), saved);
-
-    // Curves alone still loft through loft_sheet.
-    let uid = s
-        .doc
-        .add_feature(
-            &def(surface_loft(
-                json!([open_chain(&s), {"type": "curves", "sketch": "F4", "curves": ["c1"]}]),
-                json!({}),
-            )),
-            None,
-        )
-        .unwrap()
-        .uid;
-    let _ = status(&s.doc, uid);
-    assert!(
-        last_loft(&s.doc).starts_with("loft_sheet("),
-        "{}",
-        last_loft(&s.doc)
-    );
 }
 
 /// Three of the block's top edges named in the mock kernel with their

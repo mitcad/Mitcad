@@ -9,6 +9,9 @@
 //! same mass are analysed as printed on the study's mesh
 //! ([`mitcad_fea::printed`]) for their two safety factors, and the chosen
 //! print's analysis is the study's results.
+//!
+//! With the target Lightest (mitcad#6645) it is the lightest print whose
+//! factors hold instead, [`mitcad_fea::topology::infill::lightest`].
 
 use std::sync::Mutex;
 
@@ -18,12 +21,15 @@ use mitcad_fea::printed::{
     PrintLayout, PrintedResults, PrintedSafety, element_infills, infill_carries, infill_law,
     zoned_materials,
 };
+use mitcad_fea::topology::infill::lightest::{AnalysedPrint, optimise_lightest_infill};
 use mitcad_fea::topology::infill::{
     DEFAULT_CAP, DEFAULT_FLOOR, DEFAULT_ITERATIONS, DEFAULT_LEVELS, InfillProgress, InfillSettings,
     PrintToCheck, optimise_infill,
 };
-use mitcad_fea::{Control, FeaError, SolverSettings, StaticProblem, StaticSolution};
+use mitcad_fea::topology::lightest::{Found, Wanted};
+use mitcad_fea::{Control, FeaError, GpuFailure, SolverSettings, StaticProblem, StaticSolution};
 
+use super::lightest::{self, TargetName};
 use super::printed::PrintedInputs;
 use super::problem::{SizedBy, solve_error};
 use super::{LoadSpec, SimulationStudy, SupportSpec};
@@ -31,16 +37,35 @@ use super::{LoadSpec, SimulationStudy, SupportSpec};
 /// The most design iterations a study may ask for.
 pub const MAX_ITERATIONS: usize = 1000;
 
+/// What an infill optimisation aims at.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum InfillTarget {
+    /// The stiffest print with the mass of this mean infill density (%).
+    Mean(f64),
+    /// The lightest print that holds the wanted safety factors
+    /// (mitcad#6645).
+    Named(TargetName),
+}
+
 /// A print strength study's infill optimisation: what is given here is the
 /// study's, every other the default. Densities are in percent as the print
 /// settings give them.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StudyInfill {
-    /// The mean infill density aimed at with the study's own wall loops;
-    /// none: the study's infill density.
+    /// The mean infill density aimed at with the study's own wall loops, or
+    /// the lightest print; none: the study's infill density.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub target: Option<f64>,
+    pub target: Option<InfillTarget>,
+    /// With the target Lightest: the lowest safety factor of the material
+    /// and of the layer adhesion the print must hold; none: 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_safety_factor: Option<f64>,
+    /// With the target Lightest: how far the loaded faces may move at the
+    /// most, mm; none: not limited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_displacement: Option<f64>,
     /// The levels the density is printed in, 2 to 5; none: 3.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub levels: Option<usize>,
@@ -66,13 +91,34 @@ pub struct StudyInfill {
 }
 
 impl StudyInfill {
+    /// The mean density aimed at (%), when one is given.
+    pub fn mean(&self) -> Option<f64> {
+        match self.target {
+            Some(InfillTarget::Mean(density)) => Some(density),
+            _ => None,
+        }
+    }
+
+    /// What the lightest print must hold; none with another target.
+    pub fn wanted(&self) -> Option<Wanted> {
+        matches!(self.target, Some(InfillTarget::Named(TargetName::Lightest)))
+            .then(|| lightest::wanted(self.min_safety_factor, self.max_displacement))
+    }
+
     /// Why the settings cannot be kept for the study `name`, whatever its
     /// print is.
     pub fn check(&self, name: &str) -> Result<(), String> {
         let percent = |v: Option<f64>| v.is_none_or(|v| v.is_finite() && v > 0.0 && v <= 100.0);
-        if !(percent(self.target) && percent(self.floor) && percent(self.cap)) {
+        if !(percent(self.mean()) && percent(self.floor) && percent(self.cap)) {
             return Err(format!(
                 "{name}: an infill density must be more than 0 and at most 100 %"
+            ));
+        }
+        let named = self.wanted().is_some();
+        lightest::check_limits(name, named, self.min_safety_factor, self.max_displacement)?;
+        if !named && self.min_safety_factor.is_some() {
+            return Err(format!(
+                "{name}: a minimum safety factor belongs to the target Lightest: the stiffest print is found for its mass"
             ));
         }
         let (floor, cap) = (
@@ -118,7 +164,7 @@ impl StudyInfill {
         let share = |v: Option<f64>, default: f64| v.map_or(default, |v| v / 100.0);
         let base = InfillSettings::of(layout);
         InfillSettings {
-            target: share(self.target, layout.infill_density),
+            target: share(self.mean(), layout.infill_density),
             levels: self.levels.unwrap_or(DEFAULT_LEVELS),
             floor: share(self.floor, DEFAULT_FLOOR),
             cap: share(self.cap, DEFAULT_CAP),
@@ -126,6 +172,7 @@ impl StudyInfill {
             wall_loops: self.wall_loops.unwrap_or(base.wall_loops),
             voxel_size: self.voxel_size,
             max_iterations: self.max_iterations.unwrap_or(DEFAULT_ITERATIONS),
+            lightest: self.wanted(),
             ..base
         }
     }
@@ -188,6 +235,26 @@ pub fn problems(study: &SimulationStudy, layout: Option<&PrintLayout>) -> Vec<St
     out
 }
 
+/// A print's analysis: its solution and its printed part.
+type Analysed = (StaticSolution, PrintedResults);
+
+/// The largest movement of the faces the load cases load, mm.
+fn moved(problem: &StaticProblem, solution: &StaticSolution) -> Result<f64, FeaError> {
+    let density = |body: usize| problem.materials[problem.bodies[body].material].required_density();
+    let forces = problem
+        .loads
+        .iter()
+        .map(|load| mitcad_fea::loads::nodal_forces(&problem.mesh, load, &density))
+        .collect::<Result<Vec<_>, _>>()?;
+    let cases: Vec<Vec<(usize, f64)>> = if problem.load_cases.is_empty() {
+        vec![(0..forces.len()).map(|load| (load, 1.0)).collect()]
+    } else {
+        problem.load_cases.iter().map(|c| c.loads.clone()).collect()
+    };
+    let moved = lightest::loaded_displacements(&forces, &cases, &solution.cases);
+    Ok(lightest::largest(&moved))
+}
+
 /// The chosen print's analysis: its solution and its printed part, with
 /// what the optimisation found.
 pub(super) fn solve_optimised(
@@ -202,12 +269,11 @@ pub(super) fn solve_optimised(
         .bodies
         .first()
         .ok_or("the study has no printed material")?;
-    // The stiffest count's analysis so far.
-    let mut kept: Option<(StaticSolution, PrintedResults)> = None;
     let mut settings = settings.clone();
     settings.memory_limit = solver.memory_limit;
     // The checks report no progress of their own: the search's goes on.
-    let mut check = |print: &PrintToCheck| -> Result<(f64, f64), FeaError> {
+    let quiet = control.quiet();
+    let analyse = |print: &PrintToCheck| -> Result<AnalysedPrint<Analysed>, FeaError> {
         control.check()?;
         let (law, _) = infill_law(&print.layout.infill_pattern);
         let infills = print.field.map_or_else(Vec::new, |field| {
@@ -216,11 +282,15 @@ pub(super) fn solve_optimised(
         let (materials, printed) =
             zoned_materials(&problem.mesh, print.layout, &inputs.bodies, &infills)
                 .map_err(FeaError::Setup)?;
-        let quiet = Control::none().with_gpu(control.gpu_allowed());
+        // Each count's solve stops with the search's cancel (mitcad#6426:
+        // it ran to its end before), without progress of its own.
+        control.check()?;
         let solution = mitcad_fea::solve_static_with_materials(problem, &materials, solver, &quiet)
             .map_err(|e| match e {
                 // On the study's mesh, not the search's voxels.
-                FeaError::TooLarge { .. } => FeaError::Setup(solve_error(e, SizedBy::Elements)),
+                FeaError::TooLarge { .. } | FeaError::Gpu(GpuFailure::NeitherFits) => {
+                    FeaError::Setup(solve_error(e, SizedBy::Elements))
+                }
                 other => other,
             })?;
         let lowest = |which| {
@@ -228,14 +298,19 @@ pub(super) fn solve_optimised(
                 .min_safety(&problem.mesh, &solution.cases, which)
                 .map_or(mitcad_fea::printed::SAFETY_CAP, |(_, _, value)| value)
         };
-        let found = (
-            lowest(PrintedSafety::Material),
-            lowest(PrintedSafety::Layer),
-        );
-        if print.leading {
-            kept = Some((solution, printed));
-        }
-        Ok(found)
+        let found = Found {
+            // The search weighs its prints itself.
+            amount: 0.0,
+            factor: lowest(PrintedSafety::Material),
+            layer_factor: Some(lowest(PrintedSafety::Layer)),
+            kept_factor: None,
+            displacement: moved(problem, &solution)?,
+        };
+        Ok(AnalysedPrint {
+            found,
+            factors: printed.lowest_by_node(&problem.mesh, &solution.cases),
+            kept: (solution, printed),
+        })
     };
     let observer = |progress: &InfillProgress| {
         let mut slot = match live.lock() {
@@ -243,6 +318,34 @@ pub(super) fn solve_optimised(
             Err(poisoned) => poisoned.into_inner(),
         };
         *slot = Some(progress.clone());
+    };
+    if settings.lightest.is_some() {
+        let mut analyse = analyse;
+        let (results, (solution, mut printed)) = optimise_lightest_infill(
+            problem,
+            &inputs.layout,
+            body,
+            &settings,
+            control,
+            &mut analyse,
+            &observer,
+        )
+        .map_err(|e| solve_error(e, SizedBy::InfillVoxels))?;
+        printed.optimised = Some(Box::new(results));
+        return Ok((solution, printed));
+    }
+    // The stiffest count's analysis so far.
+    let mut kept: Option<Analysed> = None;
+    let mut check = |print: &PrintToCheck| -> Result<(f64, f64), FeaError> {
+        let AnalysedPrint {
+            found,
+            kept: analysed,
+            ..
+        } = analyse(print)?;
+        if print.leading {
+            kept = Some(analysed);
+        }
+        Ok((found.factor, found.layer_factor.unwrap_or(found.factor)))
     };
     let results = optimise_infill(
         problem,
@@ -254,7 +357,7 @@ pub(super) fn solve_optimised(
         &observer,
     )
     .map_err(|e| solve_error(e, SizedBy::InfillVoxels))?;
-    let (solution, mut printed) = kept.ok_or("no wall count was analysed")?;
+    let (solution, mut printed) = kept.ok_or("no wall count was analyzed")?;
     printed.optimised = Some(Box::new(results));
     Ok((solution, printed))
 }
@@ -295,7 +398,7 @@ mod tests {
         assert_eq!(settings.wall_loops, [2, 4]);
         assert_eq!(settings.member_size, None);
         let own = StudyInfill {
-            target: Some(30.0),
+            target: Some(InfillTarget::Mean(30.0)),
             cap: Some(60.0),
             wall_loops: Some([3, 3]),
             ..StudyInfill::default()
@@ -332,10 +435,57 @@ mod tests {
         );
         assert!(
             refused(StudyInfill {
-                target: Some(0.0),
+                target: Some(InfillTarget::Mean(0.0)),
                 ..StudyInfill::default()
             })
             .contains("more than 0")
+        );
+    }
+
+    /// Lightest wants a factor of 2 when none is given, and its two limits
+    /// belong to it alone (mitcad#6645).
+    #[test]
+    fn the_target_lightest_has_its_own_limits() {
+        let value = serde_json::json!({"target": "lightest", "max_displacement": 0.5});
+        let infill: StudyInfill = serde_json::from_value(value.clone()).expect("reads");
+        assert_eq!(serde_json::to_value(&infill).expect("writes"), value);
+        assert!(infill.check("P").is_ok());
+        let wanted = infill.settings(&layout()).lightest.expect("wanted");
+        assert_eq!(wanted.safety_factor, 2.0);
+        assert_eq!(wanted.max_displacement, Some(0.5));
+        // The mean density is not asked for, so it is not checked either.
+        let dense = PrintLayout {
+            infill_density: 0.9,
+            ..layout()
+        };
+        assert!(infill.settings(&dense).check().is_ok());
+        assert_eq!(StudyInfill::default().settings(&layout()).lightest, None);
+        let refused = |infill: StudyInfill| infill.check("P").unwrap_err();
+        assert_eq!(
+            refused(StudyInfill {
+                max_displacement: Some(0.5),
+                ..StudyInfill::default()
+            }),
+            "P: a largest displacement belongs to the target Lightest"
+        );
+        assert!(
+            refused(StudyInfill {
+                target: Some(InfillTarget::Mean(25.0)),
+                min_safety_factor: Some(2.0),
+                ..StudyInfill::default()
+            })
+            .starts_with("P: a minimum safety factor belongs to the target Lightest")
+        );
+        assert_eq!(
+            refused(StudyInfill {
+                min_safety_factor: Some(0.0),
+                ..infill
+            }),
+            "P: the safety factor must be positive"
+        );
+        assert!(
+            serde_json::from_value::<StudyInfill>(serde_json::json!({"target": "stiffest"}))
+                .is_err()
         );
     }
 

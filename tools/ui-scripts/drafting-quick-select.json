@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "A design for tools/ui-scripts/drafting-quick-select.mitcad-ui (mitcad#5216): Drawing1 (D1) whose model space has two circles on the layer Holes (centers 10,10 and 30,10), one on layer 0 (50,10), all of radius 3, and two short lines on layer 0 that the script makes the blocks Bolt (10,50 to 18,50) and Nut (30,50 to 36,50)."},
+  {"comment": "A design for tools/ui-scripts/drafting-quick-select.mitcad-ui (mitcad#5216): Drawing1 (D1) whose model space has two circles on the layer Holes (centers 10,10 and 30,10), one on layer 0 (50,10), all of radius 3, two references of the block Bolt (10,30 and 30,30) and one of the block Nut (50,30). The blocks are made at the command line (Block, a window, delete) of two short lines on layer 0, 10,50 to 18,50 and 30,50 to 36,50."},
   {"cmd": "add_drawing", "size": "A3"},
   {"cmd": "drafting_add_layer", "drawing": "D1", "name": "Holes"},
   {"cmd": "drafting_add", "drawing": "D1", "entities": [
@@ -9,5 +9,24 @@
     {"type": "CIRCLE", "center": [50, 10], "radius": 3, "layer": "0"},
     {"type": "LINE", "start": [10, 50], "end": [18, 50], "layer": "0"},
     {"type": "LINE", "start": [30, 50], "end": [36, 50], "layer": "0"}
-  ]}
+  ]},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "block"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "Bolt"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "10,50"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "window"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "9,49"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "19,51"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "enter"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "delete"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "block"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "Nut"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "30,50"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "window"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "29,49"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "37,51"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "enter"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "delete"}},
+  {"cmd": "drafting_insert_block", "drawing": "D1", "block": "Bolt", "at": [10, 30]},
+  {"cmd": "drafting_insert_block", "drawing": "D1", "block": "Bolt", "at": [30, 30]},
+  {"cmd": "drafting_insert_block", "drawing": "D1", "block": "Nut", "at": [50, 30]}
 ]

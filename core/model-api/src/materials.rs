@@ -14,6 +14,7 @@ use super::ApiError;
 use super::dispatch::named_enum;
 use super::prelude::*;
 use mitcad_model::Document;
+use mitcad_model::european_materials;
 use mitcad_model::ids::BodyUid;
 use mitcad_model::internal::document::{library_kind, with_warnings, writable_library};
 use mitcad_model::kernel::Kernel;
@@ -21,7 +22,7 @@ use mitcad_model::material::{
     CURVE_DEFS, CurveDef, Material, MaterialChange, PRINTING_KEYS, PROPERTY_DEFS, PropertyDef,
     SN_CURVE,
 };
-use mitcad_model::material_dataset;
+use mitcad_model::material_dataset::{self, Region};
 use mitcad_model::material_exchange::{self, FileFormat, MaterialRow};
 use mitcad_model::material_units::{
     Quantity, ShownUnit, TemperatureUnit, UnitSystem, shown_unit, value_text,
@@ -596,10 +597,14 @@ pub(crate) struct MaterialUnitsQuery {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct MaterialDatasetQuery {
-    /// Words each listed material's name, material, grade or id holds
-    /// (any case); all when left out.
+    /// Words each listed material's name, material, grade, id or other
+    /// names hold (any case); all when left out.
     #[serde(default)]
     search: Option<String>,
+    /// `european` or `american`: only that region's grades (mitcad#7235);
+    /// all, those of no region too, when left out.
+    #[serde(default)]
+    region: Option<String>,
 }
 
 /// The `export_materials` query (mitcad#1213).
@@ -649,7 +654,7 @@ fn unit_json(unit: ShownUnit) -> Value {
 /// The fields of a material a query or a library item lists that the
 /// material keeps (the `materials` query adds others: `built_in`,
 /// `bodies`, ...).
-const MATERIAL_FIELDS: [&str; 14] = [
+const MATERIAL_FIELDS: [&str; 15] = [
     "id",
     "name",
     "density",
@@ -664,6 +669,7 @@ const MATERIAL_FIELDS: [&str; 14] = [
     "origin",
     "properties",
     "reference",
+    "machining",
 ];
 
 /// A material given whole, the fields it does not keep left out.
@@ -788,27 +794,58 @@ pub(super) fn material_property_rows(
 
 /// The `material_dataset` query (mitcad#1213): the bundled dataset's name,
 /// licence and caution, its `sources` (`{name, license}`: the third-party
-/// dataset and MitCad's own woods and panels, mitcad#1552), and its
+/// dataset, MitCad's own woods and panels, mitcad#1552, and MitCad's own
+/// European grades, mitcad#7235), and its
 /// materials a search finds, each with its `id`, `name`, `class`,
-/// `density`, `properties`, `filament` and `reference`, in the model's
-/// units.
-pub(super) fn material_dataset_json(query: &MaterialDatasetQuery) -> Value {
+/// `density`, `properties`, `filament`, `reference`, `machining`
+/// (mitcad#7215, null: none) and `appearance` (the look a material made of
+/// it gets), in the model's units; `region` (where the grade is from,
+/// mitcad#7235) when it is a region's, and a European grade's `other_names`,
+/// `values` (what each value is and its source) and `missing`.
+pub(super) fn material_dataset_json(query: &MaterialDatasetQuery) -> Result<Value, ApiError> {
+    let wanted = match query.region.as_deref() {
+        None => None,
+        Some(text) => Some(
+            Region::from_id(text)
+                .ok_or_else(|| ApiError(format!("{text} is no region: european or american")))?,
+        ),
+    };
     let rows: Vec<&MaterialRow> = material_dataset::search(query.search.as_deref().unwrap_or(""));
-    let materials: Vec<Value> = rows
-        .iter()
-        .map(|row| {
-            json!({
-                "id": row.id,
-                "name": row.name,
-                "class": row.class.map(|c| c.id()),
-                "density": row.density,
-                "properties": row.properties,
-                "filament": row.filament,
-                "reference": row.reference,
-            })
-        })
-        .collect();
-    json!({
+    let mut materials: Vec<Value> = Vec::with_capacity(rows.len());
+    for row in rows {
+        let id = row.id.as_deref().unwrap_or("");
+        let region = material_dataset::region(id);
+        if wanted.is_some() && region != wanted {
+            continue;
+        }
+        let mut entry = json!({
+            "id": row.id,
+            "name": row.name,
+            "class": row.class.map(|c| c.id()),
+            "density": row.density,
+            "properties": row.properties,
+            "filament": row.filament,
+            "reference": row.reference,
+            "machining": row.machining,
+            "appearance": material_dataset::appearance_of(id),
+        });
+        if let Some(region) = region {
+            entry["region"] = json!(region.id());
+        }
+        if let Some(details) = european_materials::details(id) {
+            let mut values = serde_json::Map::new();
+            for (key, note) in &details.values {
+                let mut value = json!(note);
+                value["source"] = json!(european_materials::sources().get(&note.source));
+                values.insert(key.clone(), value);
+            }
+            entry["other_names"] = json!(details.names);
+            entry["values"] = Value::Object(values);
+            entry["missing"] = json!(details.missing);
+        }
+        materials.push(entry);
+    }
+    Ok(json!({
         "name": material_dataset::NAME,
         "license": material_dataset::LICENSE_ID,
         "caution": material_dataset::CAUTION,
@@ -818,7 +855,7 @@ pub(super) fn material_dataset_json(query: &MaterialDatasetQuery) -> Value {
             .collect::<Vec<_>>(),
         "count": material_dataset::entries().len(),
         "materials": materials,
-    })
+    }))
 }
 
 /// The material a component's rows show (mitcad#1213): the one all its own
@@ -829,7 +866,7 @@ pub(super) fn component_made_of<K: Kernel>(
     component: mitcad_model::ids::ComponentUid,
 ) -> Option<&Material> {
     let mut found: Option<&Material> = None;
-    for body in doc.bodies() {
+    for body in doc.physical_bodies() {
         if doc.body_component(body.uid) != Some(component) {
             continue;
         }

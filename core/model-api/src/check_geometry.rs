@@ -13,7 +13,10 @@
 //! the application paints and frames. With several bodies, the gaps
 //! between free edges of different bodies too, each body where the design
 //! places it (`Kernel::check_gaps_between`, mitcad#3307): the gaps a
-//! Stitch of them meets. Nothing in the design changes.
+//! Stitch of them meets. Nothing in the design changes. In a model job (a
+//! monitor on the document) its Cancel stops the kernel's step that runs and
+//! starts no other, and the query answers that it was cancelled, never with
+//! the findings so far (mitcad#7139).
 
 use std::collections::BTreeMap;
 
@@ -23,12 +26,13 @@ use serde_json::{Map, Value, json};
 use super::ApiError;
 use super::analysis::{PlacedBody, SelectionArg};
 use super::prelude::*;
-use mitcad_model::Document;
 use mitcad_model::exchange::BodyKind;
 use mitcad_model::kernel::{
-    BodyGap, BoundingBox, GapSide, GeometryCheckSpec, GeometryFinding, Kernel, OpeningName,
+    BodyGap, BoundingBox, GapSide, GeometryCheckSpec, GeometryFinding, Kernel, KernelError,
+    OpeningName,
 };
 use mitcad_model::transform::Transform;
+use mitcad_model::{Document, ModelError};
 
 /// The limits when the query gives none (mm): free edges this far apart
 /// are a candidate gap; edges shorter and faces narrower are small.
@@ -153,6 +157,31 @@ fn places(
     out
 }
 
+/// Fails as cancelled once the model job the query runs in was cancelled.
+fn check_cancelled<K: Kernel>(doc: &Document<K>) -> Result<(), ApiError> {
+    if doc.monitor().is_some_and(|m| m.is_cancelled()) {
+        return Err(ModelError::Cancelled.into());
+    }
+    Ok(())
+}
+
+/// One kernel step of the check (a body's, or the gaps between them). In a
+/// model job the job's Cancel stops it inside (`Kernel::interruptible`,
+/// mitcad#7139): cancelled before it, it is not started; cancelled while it
+/// ran, what it returned is dropped, whether it failed or finished.
+fn step<K: Kernel, T>(
+    doc: &Document<K>,
+    check: impl FnOnce() -> Result<T, KernelError>,
+) -> Result<T, ApiError> {
+    check_cancelled(doc)?;
+    let found = match doc.monitor() {
+        Some(monitor) => doc.kernel().interruptible(monitor, check),
+        None => check(),
+    };
+    check_cancelled(doc)?;
+    found.map_err(|e| ApiError(e.to_string()))
+}
+
 /// Answers the query.
 pub(crate) fn query<K: Kernel>(
     doc: &Document<K>,
@@ -172,6 +201,7 @@ pub(crate) fn query<K: Kernel>(
     // The bodies placed, each placement once, for the gaps between them.
     let mut between: Vec<(PlacedBody<K::Shape>, Option<String>)> = Vec::new();
     for (index, arg) in query.bodies.iter().enumerate() {
+        check_cancelled(doc)?;
         let what = format!("bodies[{index}]");
         let placed = doc.placed_body(arg, &what)?;
         if matches!(doc.kernel().body_kind(&placed.shape), Ok(BodyKind::Mesh)) {
@@ -179,10 +209,7 @@ pub(crate) fn query<K: Kernel>(
                 "bodies[{index}] is a mesh body: it has no exact faces to check"
             )));
         }
-        let report = doc
-            .kernel()
-            .check_geometry(&placed.shape, &spec)
-            .map_err(|e| ApiError(e.to_string()))?;
+        let report = step(doc, || doc.kernel().check_geometry(&placed.shape, &spec))?;
         let uid = placed.uid.to_string();
         let occurrence = placed.occurrence.as_ref().map(ToString::to_string);
         let at = |p: [f64; 3]| placed.placed.apply_point(p);
@@ -280,10 +307,7 @@ pub(crate) fn query<K: Kernel>(
             .iter()
             .map(|(body, _)| (&body.shape, &body.placed))
             .collect();
-        let report = doc
-            .kernel()
-            .check_gaps_between(&placed, &spec)
-            .map_err(|e| ApiError(e.to_string()))?;
+        let report = step(doc, || doc.kernel().check_gaps_between(&placed, &spec))?;
         gaps_between = report.found;
         unlisted += report.found.saturating_sub(report.gaps.len());
         for gap in &report.gaps {

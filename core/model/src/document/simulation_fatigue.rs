@@ -27,6 +27,7 @@ use crate::simulation::fatigue::{
 };
 use crate::simulation::light_results::SessionResults;
 use crate::simulation::meshing::MeshingProgress;
+use crate::simulation::study_identity::StudyId;
 use crate::simulation::vibration::SWING_CASE;
 use crate::simulation::{SimulationStudy, StudyKind};
 
@@ -73,6 +74,8 @@ pub enum FatigueProgress {
 /// the document's session results.
 pub struct FatigueSolveJob {
     study: String,
+    /// The study its results are kept for (mitcad#7414).
+    id: StudyId,
     values: StudyFatigue,
     key: String,
     curves: Vec<BodyCurve>,
@@ -89,7 +92,7 @@ impl FatigueSolveJob {
         &self.study
     }
 
-    /// Asks the job to stop: it ends with "the analysis was cancelled"
+    /// Asks the job to stop: it ends with "the analysis was canceled"
     /// soon after.
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
@@ -144,7 +147,7 @@ impl FatigueSolveJob {
         )
         .map_err(|e| format!("{}: {e}", self.study))?;
         let results = Arc::new(results);
-        self.results.put(&self.study, Arc::clone(&results));
+        self.results.put(self.id, Arc::clone(&results));
         self.done.store(true, Ordering::Relaxed);
         Ok(FatigueReport {
             results,
@@ -306,12 +309,14 @@ impl<K: Kernel> Document<K> {
 
     /// The last results of a fatigue study in this session, current or not.
     pub fn fatigue_results(&self, name: &str) -> Option<Arc<FatigueResults>> {
-        self.side_cache::<FatigueSession>().get(name)
+        let study = self.simulation_study(name).ok()?;
+        self.side_cache::<FatigueSession>().get(study.identity.id())
     }
 
     /// A fatigue study's current results: from this session, else worked
     /// out from its static study's in the session or `folder`; None when
-    /// neither has them or it would take a while.
+    /// neither has them or it would take a while, and for a study added in
+    /// this session before its first solve (mitcad#7414).
     pub fn current_fatigue_results(
         &self,
         name: &str,
@@ -324,6 +329,9 @@ impl<K: Kernel> Document<K> {
         let key = self.fatigue_study_key(study)?;
         if let Some(results) = self.fatigue_results(name).filter(|r| r.numbers.key == key) {
             return Ok(Some(results));
+        }
+        if study.identity.is_added() && self.fatigue_results(name).is_none() {
+            return Ok(None);
         }
         let source = self.fatigue_source(&study.fatigue).map_err(invalid)?;
         let events = study
@@ -364,6 +372,7 @@ impl<K: Kernel> Document<K> {
             .map_err(invalid)?;
         Ok(FatigueSolveJob {
             study: study.name.clone(),
+            id: study.identity.id(),
             values: study.fatigue.clone(),
             key,
             curves,

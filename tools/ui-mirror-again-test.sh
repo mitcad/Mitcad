@@ -48,6 +48,8 @@ run() {
   ui_expect_log 'TestDriver: done' "the mirrors across two planes ($layout)"
 }
 
-run docked
+if ui_layout_part docked; then
+  run docked
+fi
 run floating --chrome=floating
 ui_finish 'UI Mirror again'

@@ -122,6 +122,7 @@ expect_folded() {
 ui_start_display
 
 for chrome in docked floating; do
+  ui_layout_pass "$chrome" || continue
   echo "=== $chrome"
   mkdir -p "$UI_CONFIG/Mitcad"
   printf '[browser]\ncomponentActivationAction=%s\n' "$ACTION" > "$UI_CONFIG/Mitcad/Mitcad.conf"

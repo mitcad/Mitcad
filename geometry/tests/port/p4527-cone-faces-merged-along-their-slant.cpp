@@ -13,14 +13,11 @@
 // faces of one cone, each with its origin at its own piece. Also mirrored
 // (x negated), the cone opening the other way along the axis.
 //
-// - The split revolution merged: one cone face, the volume of the unsplit
+// The split revolution merged: one cone face, the volume of the unsplit
 //   revolution, the edges' tolerances as small as before.
-// - A cylinder of radius 8 (the ring's slanted face crosses it at x = 3)
-//   from x = 0 to 5 cut by the split revolution and its result merged
-//   (SimplifyResult): valid, one cone face, the volume of the same cut by
-//   the unsplit revolution, small tolerances. The case of a gear's end
-//   chamfered by a full Revolve Cut whose reference line split the
-//   chamfer's side.
+// The reported case, a gear's end chamfered by a full Revolve Cut whose
+//   reference line split the chamfer's side:
+//   cli.gear_chamfer_revolve_reported.
 //
 // Before the patch the merge moved the second piece's pcurves by the
 // distance between the two cones' origins along the axis (2 mm), which is
@@ -35,11 +32,9 @@
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
-#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
-#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRep_Tool.hxx>
 #include <GeomAbs_SurfaceType.hxx>
@@ -50,7 +45,6 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Ax1.hxx>
-#include <gp_Ax2.hxx>
 #include <gp_Pnt.hxx>
 
 #include "port_test.hpp"
@@ -114,19 +108,6 @@ TopoDS_Shape merged(const TopoDS_Shape& shape) {
   return unify.Shape();
 }
 
-// A cylinder of radius 8 from x = 0 to 5 (to -5 for side -1) cut by the
-// revolution, the result merged as a boolean's caller asks.
-TopoDS_Shape cut(double side, bool split) {
-  const TopoDS_Shape body =
-      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(side, 0, 0)), 8.0, 5.0).Shape();
-  BRepAlgoAPI_Cut operation(body, revolution(side, split));
-  operation.SetNonDestructive(true);
-  operation.Build();
-  CHECK(operation.IsDone() && !operation.HasErrors());
-  operation.SimplifyResult();
-  return operation.Shape();
-}
-
 void test_revolution_merged() {
   for (const double side : {1.0, -1.0}) {
     const TopoDS_Shape whole = revolution(side, false);
@@ -149,23 +130,5 @@ void test_revolution_merged() {
   }
 }
 
-void test_cut_merged() {
-  for (const double side : {1.0, -1.0}) {
-    const TopoDS_Shape whole = cut(side, false);
-    const TopoDS_Shape result = cut(side, true);
-    std::printf("side %g: the merged cut %d cone faces, volume %.9g (whole side %.9g), tolerance %g\n", side,
-                static_cast<int>(cones(result).size()), port::volume_of(result), port::volume_of(whole),
-                port::max_tolerance(result));
-    CHECK(port::valid(whole));
-    CHECK(cones(whole).size() == 1);
-    CHECK(port::valid(result));
-    CHECK(cones(result).size() == 1);
-    CHECK_NEAR_TOL(port::volume_of(result), port::volume_of(whole), 1e-9);
-    CHECK(port::max_tolerance(result) < kTolerance);
-  }
-}
-
 MITCAD_PORT_TEST("4527", test_revolution_merged);
-MITCAD_PORT_TEST("4527", test_cut_merged);
-
 } // namespace

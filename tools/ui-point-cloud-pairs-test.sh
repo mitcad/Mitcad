@@ -17,17 +17,14 @@
 # clicked in the view (one point taken back by Backspace) and the best fit
 # moves the scan back onto the block within 0.01 mm RMS; Filter Point Cloud
 # with a crop box, its handle dragged and its values typed, keeps the 140
-# points inside it. The view's pictures stay in the work folder
-# (build/ui-point-cloud-pairs, overwritten by the next run; the aligned one
-# is copied to the path given).
+# points inside it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
-# Usage: tools/ui-point-cloud-pairs-test.sh [screenshot.png]
+# Usage: tools/ui-point-cloud-pairs-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
-shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 work=$root/build/ui-point-cloud-pairs
 mkdir -p "$work"
@@ -38,7 +35,6 @@ file=$work/point-cloud-pairs.mitcad
 "$cli" run "$here/ui-scripts/point-cloud-pairs.json" --save "$file" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; echo "FAIL: mitcad-cli: the block and its scan"; exit 1; }
 export MITCAD_TEST_INPUT=$here/ui-scripts/point-cloud-pairs.mitcad-ui
-export MITCAD_TEST_WORK=$work
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$file"
 for _ in $(seq 1 3000); do
@@ -55,7 +51,4 @@ ui_expect_log 'Aligned point cloud Scan to Body1: RMS 0.00' 'the cloud aligned w
 ui_expect_log 'cropped by a box from -1.000,-1.000,-1.000 to 9.000,21.000,11.000, inside kept' 'the box crop'
 ui_expect_log 'Point clouds drawn: Scan Filtered 140 points' 'the points inside the box kept'
 ui_expect_log 'TestDriver: done' 'point pairs and the crop box through the UI'
-[ -s "$work/point-cloud-pairs-aligned.png" ] || ui_fail "no picture point-cloud-pairs-aligned.png"
-echo "ok   pictures: $work/point-cloud-pairs-aligned.png, $work/point-cloud-pairs-box.png"
-[ -n "$shot" ] && cp "$work/point-cloud-pairs-aligned.png" "$shot"
 ui_finish 'UI point cloud pairs test'

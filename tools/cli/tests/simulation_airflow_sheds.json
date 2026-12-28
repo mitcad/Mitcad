@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. A whole airflow study in three dimensions whose flow sheds vortices (mitcad#7318): a round bar 20 mm across and 100 mm long with free, flat ends (F1, along Z) in a wind along X on 10 cells, a Reynolds number of 1.2 x 1 x 0.02 / 1.2e-4 = 200, solved on the CPU with the product's own start and lengths. The wind sees 20 x 100 = 2000 mm²."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
+    "center": [0, 0], "diameter": 20, "height": 100, "operation": "new_body"}},
+  {"cmd": "add_simulation_study", "kind": "airflow", "bodies": ["F1.b0"],
+    "airflow": {"direction": [1, 0, 0], "speed": 1, "cell_size": 2,
+                "fluid": {"density": 1.2, "viscosity": 1.2e-4}}},
+  {"expect": {"query": {"query": "simulation_airflow_estimate", "study": "ExternalFlow1", "gpu": false}, "tolerance": 0.02,
+    "result": {"cells_across": 10, "reynolds": 200, "frontal_area": 2000, "checked": false, "device": "CPU"}}},
+
+  {"comment": "The wake sheds, and the study tells how often. A bar as long as wide sheds 0.127 (Inoue and Sakuragi, Phys. Fluids 20, 2008, 033601) to 0.143 (Yang, Feng and Zhang, arXiv 2111.07356) times in the time the wind passes its width, at a Reynolds number of 300; it begins to at about 280, one twice as long as wide at about 185, longer ones earlier. An endless bar sheds 0.197 times at 200 (Williamson, J. Fluid Mech. 206, 1989, 579-627). This one lies between them: 0.16 within a quarter, 0.12 to 0.20. At 1 m/s past 20 mm that is 50 times as many a second."},
+  {"cmd": "solve_simulation_study", "name": "ExternalFlow1", "gpu": false},
+  {"expect": {"query": {"query": "simulation_results", "study": "ExternalFlow1"}, "tolerance": 0.25,
+    "result": {"solved": true, "current": true, "analysis": "airflow",
+      "airflow": {"strouhal": 0.16, "shedding_frequency": 8, "swings": false, "device": "CPU"}}}}
+]

@@ -43,6 +43,7 @@ use crate::tables::DxfValue;
 
 use super::read::{ACTIVE_PAPER, layout_tab};
 use crate::transform::Similarity;
+use crate::turn::Turn;
 use crate::ucs::{UcsSet, UcsState};
 
 // Annotative objects' extended data and context data (mitcad#4901).
@@ -167,6 +168,15 @@ pub struct ViewportOut {
     /// on the sheet goes on `Defpoints`, which is not plotted); None keeps
     /// the paper space's `VIEWPORT`'s, a new one's `0`.
     pub layer: Option<Handle>,
+    /// How far the model is turned in it (mitcad#6837); its size, view
+    /// center and view height are the turned view's
+    /// ([`ViewportOut::turned`]).
+    pub twist: Turn,
+    /// A detail view's (mitcad#6960): clipped to the circle its square
+    /// frame holds. It is written as a new `VIEWPORT` after the others,
+    /// never over one of the paper space, with the `CIRCLE` that clips it
+    /// (DXF 340 and bit 65536 of 90) on its layer.
+    pub round: bool,
 }
 
 /// The DXF version a drawing without `$ACADVER` is written as.
@@ -1345,16 +1355,23 @@ impl<'a> W<'a> {
         let d = self.d;
         let Some(store) = d.papers.get(&layout.key) else {
             if let Some(viewports) = &layout.viewports {
-                for (i, v) in viewports.iter().enumerate() {
-                    let e = self.new_viewport(v, 2 + i as u32);
-                    self.entity(&e, layout.record, true);
+                let (round, framed): (Vec<_>, Vec<_>) = viewports.iter().partition(|v| v.round);
+                for (i, v) in framed.into_iter().chain(round).enumerate() {
+                    self.write_new_viewport(v, 2 + i as u32, layout.record);
                 }
             }
             return;
         };
         let scale = self.paper_scale;
         let to_file = Similarity::scaling([0.0, 0.0], scale);
-        let mut viewports = layout.viewports.clone().map(|v| v.into_iter());
+        // The details' are none of the paper space's own (mitcad#6960).
+        let (round, framed): (Vec<ViewportOut>, Vec<ViewportOut>) = layout
+            .viewports
+            .iter()
+            .flatten()
+            .cloned()
+            .partition(|v| v.round);
+        let mut viewports = layout.viewports.is_some().then(|| framed.into_iter());
         let mut next_id = 2u32;
         for e in store.iter() {
             if let EntityKind::Viewport(vp) = &e.kind {
@@ -1384,12 +1401,9 @@ impl<'a> W<'a> {
             }
             self.entity(&e, layout.record, true);
         }
-        if let Some(rest) = viewports {
-            for v in rest.collect::<Vec<_>>() {
-                let e = self.new_viewport(&v, next_id);
-                next_id = next_id.saturating_add(1);
-                self.entity(&e, layout.record, true);
-            }
+        for v in viewports.into_iter().flatten().chain(round) {
+            self.write_new_viewport(&v, next_id, layout.record);
+            next_id = next_id.saturating_add(1);
         }
     }
 

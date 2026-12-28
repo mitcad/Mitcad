@@ -227,7 +227,9 @@ impl<S> Cache<S> {
                     Read::Formula(id, set, formula) => {
                         walk.params.formula_from(*id, set) == *formula
                     }
-                    Read::JoinTolerance(bits) => state.join_tolerance.map(f64::to_bits) == *bits,
+                    Read::JoinTolerance(_, bits) => {
+                        state.join_tolerance_in(entry.component).map(f64::to_bits) == *bits
+                    }
                     Read::Source(id, version) => state.library_sources.version(*id) == *version,
                     Read::PrintBed(uid, face) => {
                         super::print_bed_of(&state.body_attributes, *uid) == *face
@@ -468,6 +470,9 @@ fn role<S>(
                 | Read::PositionProblem(..)
                 // A saved explicit cut scope's places (mitcad#4588).
                 | Read::CutScope(..)
+                | Read::Available(..)
+                | Read::Structure(_)
+                | Read::RigidGroups(..)
                 | Read::Assembly(_) => {
                     true
                 }

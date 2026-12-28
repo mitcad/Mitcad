@@ -39,7 +39,7 @@
     {"type": "profile", "sketch": "F2", "region": "r{c3}"}, {"type": "profile", "sketch": "F6", "region": "r{c1}"}],
     "centerline": {"sketch": "F1", "curves": ["c1"]},
     "start_condition": {"type": "direction", "angle": 0, "weight": 1}, "operation": "new_body"}},
-  {"expect": {"feature": "Loft1", "status": "error", "error_contains": "unsupported: end conditions of a loft along a centre line"}},
+  {"expect": {"feature": "Loft1", "status": "error", "error_contains": "unsupported: end conditions of a loft along a center line"}},
   {"cmd": "edit_feature", "uid": "F7", "def": {"type": "loft", "sections": [
     {"type": "profile", "sketch": "F2", "region": "r{c3}"}, {"type": "point", "point": {"point": [30, 0, 0]}}],
     "rails": [{"start": [0, 2, 0], "end": [30, 0, 0]}], "operation": "new_body"}},

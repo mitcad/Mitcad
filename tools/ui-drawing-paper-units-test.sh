@@ -53,5 +53,7 @@ units() {
 }
 
 units "Floating" --chrome=floating
-units "Docked" --chrome=docked
+if ui_layout_part docked; then
+  units "Docked" --chrome=docked
+fi
 ui_finish 'UI drawing paper units'

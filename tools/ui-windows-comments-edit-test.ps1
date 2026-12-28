@@ -64,7 +64,7 @@ $env:MITCAD_TEST_STEP_MS = '100'
 # with it.
 function Run-Phase([string]$Script, [string[]]$Arguments = @()) {
   $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot "ui-scripts/$Script.mitcad-ui"
-  Ui-StartApp $Script (@('--ui=qt', '--no-mcp', '--open', $design) + $Arguments)
+  Ui-StartApp $Script (@('--ui=qt', '--no-mcp', '--open', $design) + $Arguments) -Docked
   $null = $script:UiProcess.Handle
   if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail "${Script}: the driver timed out" }
   $exitCode = $script:UiProcess.ExitCode

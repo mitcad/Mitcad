@@ -3,7 +3,9 @@
 
 #include <functional>
 
+#include <QJsonObject>
 #include <QString>
+#include <QVector>
 
 namespace mitcad {
 
@@ -34,5 +36,26 @@ QString shownVersionComparison(const QString& english, const ModelText& model);
 // diff in the application's words, else `model`'s, else its pieces
 // (", ") so, else as it is.
 QString shownComparisonPart(const QString& english, const ModelText& model);
+
+// The design's CAM in a comparison (mitcad#7223): the section "CNC:", a
+// setup's line with those of what differs in it under it.
+
+// `model` that also shows the fields of a setup, an operation or a tool
+// ("Feed 800 mm/min -> 1000 mm/min", "Geometry changed") by the names their
+// panels give them in the interface language: `cam` is the comparison's
+// `cam`, whose fields say their labels.
+ModelText withCamLabels(const QJsonObject& cam, const ModelText& model);
+
+// A line of the section that stands for something the Browser has a row of:
+// a setup, an operation or a toolpath pattern that is not deleted.
+struct CamComparisonLine {
+  int line = 0;       // of the text, the first 0
+  QJsonObject target; // {"cam_operation": 5}
+  QString name;
+};
+
+// Those lines of a comparison's text (`plain_text`, translated or not) by
+// its `cam`, in order.
+QVector<CamComparisonLine> camComparisonLines(const QString& text, const QJsonObject& cam);
 
 } // namespace mitcad

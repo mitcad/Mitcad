@@ -73,6 +73,28 @@ QString colorScaleKey(ColorScale scale);
 ColorScale colorScaleOf(const QString& key);
 QString colorScaleName(ColorScale scale);
 
+// Whether a quantity's low values are the ones to mind: a safety factor, a
+// fatigue life, the lift left before the stall (mitcad#6725).
+bool lowIsWorse(const QString& quantity);
+
+// Whether a quantity's sign is only its direction, so that its peak is the
+// value farthest from zero (mitcad#7529): a displacement along an axis, a
+// stress component, a principal stress.
+bool peakIsMagnitude(const QString& quantity);
+
+// The triangles a results mesh's colors are drawn on (coloredSurface): three
+// vertices each, the mesh's own and from its `vertices()` on the `zeros`, the
+// places where the value passes zero between two of its vertices.
+struct ColoredSurface {
+  struct Zero {
+    int from = 0;
+    int to = 0;
+    double share = 0.0; // of the way from `from` to `to`
+  };
+  std::vector<int> triangles;
+  std::vector<Zero> zeros;
+};
+
 struct ResultsMesh {
   std::vector<float> points;  // x, y, z per vertex
   std::vector<float> values;  // one per vertex; not a number where it is not known
@@ -122,6 +144,7 @@ struct ResultsMesh {
   std::vector<float> outline;
   QString besideStudy;
   QString besideCase;
+  bool besideCurrent = true;
   bool fixedRange = false;
   double rangeMin = 0.0;
   double rangeMax = 0.0;
@@ -145,7 +168,7 @@ struct ResultsMesh {
   bool rigid = false;
   // An airflow's (mitcad#6076): its first `plainVertices` vertices, the
   // bodies' surface, drawn in the bodies' own color and not on the scale
-  // (Air speed colors the lines and a section, not the bodies); its
+  // (Flow speed colors the lines and a section, not the bodies); its
   // vortices and moving dots.
   int plainVertices = 0;
   // A shape and not a field over it (a topology study's): lit in the scale's
@@ -162,11 +185,36 @@ struct ResultsMesh {
   double orMore = 0.0;
 
   int vertices() const { return static_cast<int>(points.size() / 3); }
-  // The range the colors span: the fixed one, else the values'.
-  double colorMin() const { return fixedRange ? rangeMin : min; }
-  double colorMax() const { return fixedRange ? rangeMax : max; }
+  // Whether the colors go by the values' magnitudes (mitcad#7529): Green to
+  // Red of a quantity whose peak may be negative, so that red is on the
+  // largest movement or stress whichever way it points. The values
+  // themselves (markers, probes, tables) keep their signs.
+  bool byMagnitude() const;
+  // The range the colors span: the fixed one, else the values'. By
+  // magnitude, from zero to the largest of them, or the magnitudes the fixed
+  // range covers.
+  double colorMin() const;
+  double colorMax() const;
   // Where `value` lies on the colors (0 to 1): on the range, banded.
   double colorAt(double value) const;
+  // The colors of the scale from the lowest value to the highest, evenly
+  // apart, for a light or a dark view background: everything drawn on the
+  // scale takes them here, as the legend does. Green to Red runs the other
+  // way for a quantity whose low values are the bad ones (reversed), so that
+  // red is always the end to mind (mitcad#6725).
+  // Values that are all zero have no peak: by magnitude the scale is then
+  // its first color alone.
+  std::vector<QColor> scaleColors(bool dark) const;
+  bool reversed() const;
+  // The triangles of the vertices from `first` on, to be drawn with a color at
+  // each vertex. By magnitude those whose corners have opposite signs are cut
+  // where the value is zero: the colors between two corners are mixed from
+  // theirs, which alone would show no zero between -5 and 5.
+  ColoredSurface coloredSurface(int first) const;
+  // The color of a marker's dot: the scale's first at the lowest value's
+  // place, its last at the highest's and the worst elements'; by magnitude
+  // the color of the marker's value.
+  QColor markerColor(const ResultsMarker& marker, bool dark) const;
   // A value of the mesh as the legend writes it (legendValue), with "or
   // more" at the largest value told.
   QString valueText(double value) const;
@@ -202,7 +250,8 @@ struct ResultsMesh {
   QString sectionLog() const;
   // "Simulation view options: Bracket 2 iso-surfaces, outline 12
   // segments, beside Fine, fixed range 0 MPa to 50 MPa, 5 bands, mesh
-  // edges 960, grid 212, 1 supports, 2 loads, colors green_to_red",
+  // edges 960, grid 212, 1 supports, 2 loads, colors green_to_red"
+  // (red_to_green for a reversed scale),
   // "Simulation view options: none" (mitcad#5178): the UI tests' line.
   QString optionsLog() const;
 };

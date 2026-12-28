@@ -44,10 +44,7 @@ Ui-Mark
 Ui-Step 'open (Ctrl+O)'                  { Ui-Key 'ctrl+o' }
 Ui-Step 'type the path'                  {
   Ui-FocusDialog '^Open$'
-  Ui-Key 'ctrl+a'
-  Ui-Type $package
-  Start-Sleep -Milliseconds 300
-  Ui-Key 'Return'
+  Ui-TypePath $package
   Ui-FocusMain
 }
 Ui-ExpectNew 'Import of Package.f3z started' 'the import runs in its own process' 60

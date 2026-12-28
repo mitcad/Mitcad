@@ -9,7 +9,8 @@
 # region flat on the carrier plane had it at (118.75, -91.65, 60); the New
 # Body preview turns Join with the cylinder as Local Bodies, and OK adds
 # the Join (it was refused for its cut targets).
-# Run by tools/ui-extrude-cylinder-face-test.sh when the design is there.
+# Run by tools/ui-extrude-cylinder-face-reported-test.sh when the design is
+# there.
 expect-ever 'View area'
 wait-idle
 command view.fit

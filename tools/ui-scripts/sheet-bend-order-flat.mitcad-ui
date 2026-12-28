@@ -33,7 +33,6 @@ wait-log '^Manipulator Bend Order bends[.]1 [(]off[)] "3" at ' 30
 wait-log '^Manipulator Bend Order bends[.]2 [(]off[)] "1" at ' 30
 wait-log '^Manipulator Bend Order bends[.]3 [(]off[)] "4" at ' 30
 wait-log '^Manipulator Bend Order bends[.]4 [(]off[)] "2" at ' 30
-screenshot '${MITCAD_TEST_WORK}/bend-order-flat-automatic.png'
 
 # 2. Two bend lines picked in a new order: the numbers follow at once.
 mark
@@ -52,7 +51,6 @@ wait-log '^Manipulator Bend Order bends[.]3 "1" at ' 30
 wait-log '^Manipulator Bend Order bends[.]2 [(]off[)] "3" at ' 30
 wait-log '^Manipulator Bend Order bends[.]4 [(]off[)] "4" at ' 30
 wait-idle 30
-screenshot '${MITCAD_TEST_WORK}/bend-order-flat-picked.png'
 
 # 3. OK keeps that order; the panel opened again shows it.
 mark

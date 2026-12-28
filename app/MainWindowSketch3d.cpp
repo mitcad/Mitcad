@@ -46,6 +46,7 @@
 #include "commands/Commands.hpp"
 #include "framework/CommandDockWidth.hpp"
 #include "framework/CommandRegistry.hpp"
+#include "framework/CommandKeyTexts.hpp"
 #include "framework/Diagnostics.hpp"
 #include "framework/FloatingLayout.hpp"
 #include "framework/GlassCard.hpp"
@@ -54,6 +55,7 @@
 #include "framework/Ribbon.hpp"
 #include "framework/TestSync.hpp"
 #include "framework/UserText.hpp"
+#include "mcp/LogNames.hpp"
 #include "sketch/Sketch3dController.hpp"
 #include "sketch/Sketch3dModel.hpp"
 #include "sketch/Sketch3dPalette.hpp"
@@ -73,8 +75,9 @@ const QString kRootComponent = QStringLiteral("C0");
 // The commands a 3D sketch keeps of the SKETCH tab's: Finish Sketch,
 // Delete of its own selection (deleteSketch3dSelection), the drawing
 // tools that draw in space (mitcad#1525: Point, Line, 3-Point, Center
-// Point and Tangent Arc, Fit Point and Control Point Spline) and Sketch
-// Fillet (mitcad#1548), which run the 3D sketch's own tools, and the
+// Point and Tangent Arc, Fit Point and Control Point Spline), Sketch
+// Fillet (mitcad#1548), Trim, Extend, Break, Split at Point and Offset
+// (mitcad#6979), which run the 3D sketch's own tools, and the
 // constraints and Sketch Dimension that
 // apply to its selection (mitcad#1526: sketch3dEditCommand), and Mirror,
 // Rectangular Pattern, Circular Pattern and Move/Copy, which open their 3D
@@ -201,6 +204,7 @@ void MainWindow::setUpSketch3d() {
     m_palette3dPage = scroll;
   }
   m_commandPages->addWidget(m_palette3dPage);
+  setUpSketchName(); // both palettes' name field (mitcad#6699)
   // The 2D Sketch Palette's 3D Sketch box (mitcad#1544).
   connect(m_palette, &sketch::SketchPalette::convertTo3dRequested, this, [this] { convertOpenSketchTo3d(); });
   // The 3D Sketch Palette's box unchecked (mitcad#1550).
@@ -226,7 +230,8 @@ void MainWindow::setUpSketch3d() {
                         [this](const QString& uid) { return featureName(uid); }, componentOf, names,
                         [this](const QString& source, const QJsonArray& places) {
                           hoverNoticePlaces(source, places, {});
-                        }});
+                        },
+                        [this](bool construction) { return constructionModeHint(*m_registry, construction); }});
   // The manipulator's keys as Keyboard Shortcuts has them now, for the hint
   // line and the palette's tooltips (mitcad#1661).
   m_sketch3d->setKeyText([this](const QString& id) {
@@ -401,7 +406,7 @@ void MainWindow::createSpatialSketch(const QJsonObject& fields) {
                                  "activate %1 to sketch on it")
                                   .arg(m_snapshot.componentName(component));
       showError(tr("Create Sketch: %1").arg(refused));
-      qInfo().noquote() << QStringLiteral("Create Sketch refused: %1").arg(refused);
+      qInfo().noquote() << QStringLiteral("Create Sketch refused: %1").arg(logname::text(refused));
       return;
     }
   }
@@ -429,6 +434,7 @@ void MainWindow::enterSketch3d(const QString& uid, bool existing, const QString&
   m_sketchExisting = existing;
   m_mcpSketchEdited = false;
   endAnnotationPick();
+  closeFolding(QStringLiteral("a sketch opened")); // mitcad#6759
   m_mode = Mode::Sketch;
   updatePlaneNormals(); // a hovered construction plane's goes (mitcad#6564)
   m_viewer->useModelCameraProjection();
@@ -460,6 +466,7 @@ void MainWindow::enterSketch3d(const QString& uid, bool existing, const QString&
   }
   m_ribbon->setSketchMode(true);
   m_commandPages->setCurrentWidget(m_palette3dPage);
+  keepKeyboardInView(m_palette3d); // mitcad#6699
   m_palette3d->opened();
   updateModeBanner(); // the 3D Sketch banner
   if (m_floating != nullptr) {
@@ -812,7 +819,7 @@ QJsonArray MainWindow::convertOpenSketchTo3d() {
   if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("sketch3d.convert")}, {QStringLiteral("sketch"), uid}},
                   &result)) {
     // The model's refusal is shown; it names the features in the way.
-    qInfo().noquote() << QStringLiteral("Convert to 3D Sketch refused: %1").arg(lastError());
+    qInfo().noquote() << QStringLiteral("Convert to 3D Sketch refused: %1").arg(logname::text(lastError()));
     refreshScene();
     return {};
   }
@@ -848,7 +855,8 @@ QJsonArray MainWindow::convertOpenSketchTo3d() {
   const QStringList lost = shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages"));
   if (!lost.isEmpty()) {
     showWarning(tr("%1 is a 3D sketch now, but not all of it was kept: %2.").arg(name, lost.join(QStringLiteral("; "))));
-    qInfo().noquote() << QStringLiteral("Convert to 3D Sketch did not keep: %1").arg(lost.join(QStringLiteral("; ")));
+    qInfo().noquote() << QStringLiteral("Convert to 3D Sketch did not keep: %1")
+                             .arg(logname::text(lost.join(QStringLiteral("; "))));
   }
   return result.value(QStringLiteral("warnings")).toArray();
 }
@@ -887,7 +895,7 @@ void MainWindow::convertOpenSketchTo2d() {
                   &result)) {
     // The model's refusal is shown; it names what lies out of the plane or
     // the features in the way.
-    qInfo().noquote() << QStringLiteral("Convert to 2D Sketch refused: %1").arg(lastError());
+    qInfo().noquote() << QStringLiteral("Convert to 2D Sketch refused: %1").arg(logname::text(lastError()));
     refreshScene();
     return;
   }

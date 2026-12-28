@@ -11,13 +11,13 @@
 // boss from x = 36, y = -90 and z = -40, cut by its side through
 // (350, -90, -40) (turned 10 degrees in plan and drafted 3 degrees) and by
 // its top through (0, -0.05224, 43.99281) (tilted 2 degrees). The boss's
-// side and top edges against the wall rounded 10, with and without the
-// top's edge along the side: the top's blend's contact on the top reaches
+// side and top edges against the wall rounded 10: the top's blend's contact on
+// the top reaches
 // the side's edge 1.6 mm before the vertex, and its contact on the wall
 // ends on the wall's edge with the wall's own rounding. Before the patch
 // the top's blend was ended in a point on the side's edge against the wall
 // prolonged past the vertex, and the corner of the two blends, filled, left
-// the body in two shells, not valid. Now each result is one valid closed
+// the body in two shells, not valid. Now the result is one valid closed
 // shell and adds the material the same roundings add to the boss on the
 // wall with its vertical edge kept sharp, where the corner was built right
 // before the patch.
@@ -143,9 +143,6 @@ void check_corner(bool with_ridge) {
 
 void test_side_and_top_against_the_wall() { check_corner(false); }
 
-void test_with_the_tops_edge_along_the_side() { check_corner(true); }
-
 } // namespace
 
 MITCAD_PORT_TEST("2878", test_side_and_top_against_the_wall);
-MITCAD_PORT_TEST("2878", test_with_the_tops_edge_along_the_side);

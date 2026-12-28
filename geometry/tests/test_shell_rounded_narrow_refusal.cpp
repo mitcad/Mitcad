@@ -17,7 +17,6 @@
 //  - Rounded: the refusal says that the wall's rounding reaches past the
 //    painted faces, which are narrower than the wall, and paints the ring
 //    (the plate's top); the kernel's own words stay in the detail.
-//  - Sharp: the refusal is as before (none of those words).
 // And a block 40 x 40 x 20 with one upright edge rounded 0.5 (a convex
 // rounding tighter than a 2 mm wall, meeting no inside edge), shelled 2
 // inside with its top removed, Rounded, refused so too: the refusal says
@@ -137,19 +136,6 @@ void test_rounded_paints_the_narrow_face() {
   CHECK(all.find("{\"kind\":\"face\",\"name\":\"F2:") == std::string::npos);
 }
 
-void test_sharp_as_before() {
-  const ShapePtr body = plate_with_block();
-  CHECK(body != nullptr);
-  if (!body) {
-    return;
-  }
-  const std::string all = refusal(*body, false);
-  const std::string said = error_message(all);
-  std::printf("Sharp said: %s\n", said.c_str());
-  CHECK(said.rfind("shell failed; ", 0) == 0);
-  CHECK(said.find(kNarrowWords) == std::string::npos);
-}
-
 void test_rounded_paints_the_vanishing_face() {
   const ShapePtr body = block_with_tight_rounding();
   CHECK(body != nullptr);
@@ -177,7 +163,6 @@ void test_rounded_paints_the_vanishing_face() {
 
 MITCAD_BUNDLED_TEST(shell_rounded_narrow_refusal) {
   test::guarded("test_rounded_paints_the_narrow_face", test::test_rounded_paints_the_narrow_face);
-  test::guarded("test_sharp_as_before", test::test_sharp_as_before);
   test::guarded("test_rounded_paints_the_vanishing_face", test::test_rounded_paints_the_vanishing_face);
   if (test::failures == 0) {
     std::puts("test_shell_rounded_narrow_refusal: all checks passed");

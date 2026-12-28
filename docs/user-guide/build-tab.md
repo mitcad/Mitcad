@@ -149,14 +149,22 @@ of Gap):
 - On the middle of a gap is From Middle of Gap, Offset 0
 - Elsewhere it is the nearer end and the distance from it
 
-A gap is the free stretch of the side between the profiles that stand on
-it, or between one of them and an end of the side. The preview marks the
-middle of each gap. For example, on a frame side with a cross member in
-the middle, click near the middle of either half. The new cross member
-goes in the middle of that half. It stays there when the middle member
-moves or the side gets longer. When you delete one of the profiles
-around it, the profile stays where it is. It is then bound to the nearer
-end of the side.
+A gap is the free stretch of the side between the profiles that touch it,
+or between one of them and an end of the side. The crossbar of a corner
+counts too: the gap starts at its face, not at the end of the side it
+covers. A profile that does not touch the side does not count.
+
+The preview marks the middle of each gap. For example, on a frame side
+with a cross member in the middle, click near the middle of either half.
+The new cross member goes in the middle of that half. It stays there when
+the middle member moves or the side gets longer. When you delete one of
+the profiles around it, the profile stays where it is. It is then bound to
+the nearer end of the side.
+
+A design from an older version opens with its profiles where they were.
+There a profile in a gap beside a corner can be off its middle. Select
+**Placement**, click the profile, type 0 in **Offset** and click **OK**: the
+profile moves to the middle of the gap.
 
 The new profile also snaps in line with the other profiles of the
 frame: a post beside the profile you click, a member above or below it,
@@ -486,11 +494,17 @@ the assembly tools.
    becomes the Component. **From Web…** closes the panel and opens
    Component from Web. When your download comes in, Mount Component opens
    again with it. A component brought in this way stands in the middle of
-   the view, without its planes and points. While it has no mount setup,
-   everything else is hidden until you have picked its face and holes, and
-   a message tells you so. Then your profiles come back.
+   the view, without its planes and points. While a component has no mount
+   setup, everything else is hidden until you have picked its face and
+   holes, and a message tells you so. Then your profiles come back.
 2. The first time, give the component its **mount setup**: click the
-   component's flat face that will lie on the profile (**Mount Face**). MitCad picks the
+   component's flat face that will lie on the profile (**Mount Face**). To make that
+   easy, the view turns to the component's largest flat face, seen at an
+   angle, and zooms until the component fills most of the free view. A
+   component without a flat face, such as a round shaft, is seen at an angle
+   to its length. If the face you want is on another side, orbit to it as
+   usual. When you have clicked the face, the view goes back to exactly
+   where it was, and also when you cancel. MitCad picks the
    holes of the most common size on that face for you (**Mount Holes**).
    To choose others, click a hole, its rim or its wall: MitCad then picks
    every hole of that size. A slot (an oblong hole) is one hole at its
@@ -499,7 +513,8 @@ the assembly tools.
    writes them with the component. A library part that has its mount face
    and holes already, such as the foot and the flange for ISO 15552
    cylinders, needs no setup: it lies on the face that has the holes.
-3. Click a long side of a profile (**Profile Side**), not its end. The
+3. Click a long side of a profile (**Profile Side**), not its end: a
+   click on an end picks nothing, and the status bar says so. The
    view shows the component where it goes and numbers the profile's
    holes. Shift+click mounts at once.
 4. Set where it goes along the profile: **From** End A, End B or the
@@ -574,6 +589,20 @@ Undo takes back. The holes keep their places in the timeline, and screws
 that you turn off are taken out. Click another side of a profile to move
 the component there.
 
+**Copy a mount to another profile.** Open the mount as for an edit and
+**Shift+click Mount**. The mount stays as it is, also when you had
+changed values in the panel, and the panel goes on as a new mount of the
+same component: it asks for a Profile Side and keeps Offset, Across,
+Rotate, Flip, the hole settings and the screws as the panel shows them.
+Click a side of another profile, or another side of the same one: the
+view shows the copy there beside the original. From is chosen for the new
+side as for any new mount. **Mount** makes the copy and closes the panel;
+Shift+click Mount makes it and asks for the next side. A set made with
+Count and Spacing is copied whole, with its count, spacing and screws.
+Until you mount the copy nothing changes, and Cancel leaves the design as
+it was. A shaft mounted in a hole has no such copy: there Shift+click
+Mount does what Mount does.
+
 **The mount in the Timeline.** The Timeline shows a mount as one cell,
 *Mount Bracket* with Mount Component's icon, where its joint is (one row
 in the History list): it stands for the joint, the points, the holes and
@@ -599,6 +628,44 @@ it is, no longer mounted, with its mount setup (a copy with its own
 features too), which show in the Timeline again. One Undo brings the
 mount back.
 
+**Several mounts in one cell.** What you mount in one go is one cell in
+the Timeline and one row in the History list, *Mount Bracket × 5*: the
+copies of Count, the copies of a pattern or a mirror with the mount they
+copy, and everything you mount from one panel with Shift+click on Mount.
+Rest the pointer on the cell, and the view marks all its components and
+the list above it names them (*Bracket:1*, *Bracket:2* and so on). Point
+at one to mark only that one. Click its arrow to see its joint, points,
+holes and fasteners in the list, and click the component's row to edit
+that mount.
+
+- **Click the cell.** For a Count set, Mount Component opens on the whole
+  set. Copies of a pattern and mounts made with Shift+click each have
+  their own settings, so the click shows each mount's cell instead. Click
+  the one you want to edit.
+- **The arrow before the cell** shows each mount's cell under a band.
+  Click the arrow again, or the band, to fold them. In the History list,
+  the row's arrow opens the list of components, and each component's
+  arrow opens what its mount contains.
+- **Take Out of Set** makes one mount a mount of its own: its place,
+  holes and fasteners stay as they are, and Mount Component edits it
+  alone. If the mount was between the first and the last of a Count set,
+  the others are no longer evenly spaced. MitCad tells you first: they
+  stay in one cell, but each then has its own place instead of Count and
+  Spacing.
+- **Separate into Features** turns the mount into separate features that
+  you edit one by one; Mount Component no longer edits them. On the cell
+  it does this to all its mounts. MitCad asks first, because only Undo
+  puts them together again.
+- **Delete** on the cell removes all its mounts, and on one mount's row or
+  cell only that one. The components stay where they are.
+
+Take Out of Set, Separate into Features and Delete are in the right-click
+menus of the cell and of each mount's row. The first two are also in the
+menu of a mounted component in the Browser and in the view. Each is one
+step that one Undo takes back. Designs from an earlier MitCad show their
+Count sets and patterns as one cell too; mounts made there with
+Shift+click keep a cell each.
+
 The holes follow the component. Move it with Build's Placement, by
 editing the mount, or by dragging it, and its holes move along. A step
 that you add later in the timeline (a new joint, a Move) is not seen by
@@ -607,36 +674,41 @@ Browser then shows the component's row in the warning color, says why in
 its tooltip, and its right-click menu offers **Bring the Holes Along**,
 which moves the holes after that step in one click. The mount's cell in
 the Timeline shows the same warning, and its right-click menu offers
-Bring the Holes Along too.
+Bring the Holes Along too. On a cell of several mounts it brings the
+holes of all of them along that need it.
 
 **Several along the side.** Mount Component's **Count** is how many to
 mount along the same side, this one first, and **Spacing** the distance
 from one to the next, away from the end that From names (from End B
 they go towards End A). The view shows every copy where it goes, and the
-panel says how many copies follow. Each copy is its own component with
-its own joint, holes and screws, and has its own mount cell in the
-Timeline. To change the count or the spacing of the whole set, click the
-cell of any of its mounts: Mount Component opens on the set, with the
-first mount's settings, its Count and its Spacing. More copies are made,
-the others move, and those no longer counted go with their holes and
-screws. Count 1 leaves the first mount alone. Rest the pointer on a
-copy's cell: its list says which set it is in, how many mounts the set
-has and how far apart they are.
+panel says how many copies follow. When a copy's hole lies past an end
+of the profile, the panel says which copy it is, and OK stays off: choose
+a lower Count, a smaller Spacing or another Offset. Each copy is its own
+component with its own joint, holes and screws; the whole set is one cell
+in the Timeline (*Mount Bracket × 3*). To change the count or the spacing,
+click that cell, or the cell of any of its mounts: Mount Component opens on the
+set, with the first mount's settings, its Count and its Spacing. More
+copies are made, the others move, and those no longer counted go with
+their holes and screws. Count 1 leaves the first mount alone. With the
+set's cell opened by its arrow, rest the pointer on a copy's cell: its
+list says which set it is in, how many mounts the set has and how far
+apart they are.
 
 **Patterns of a mount.** **Rectangular Pattern**, **Circular Pattern**,
 **Pattern on Path** and **Mirror** with the Pattern Type Components
 mount a copy of a mounted component wherever the pattern puts one: pick
 the mounted component in the view or in the Browser, or click its mount
 cell in the Timeline. Each copy is its own component, mounted on the
-profile side it lands on with its own joint, holes and screws, and its
-own mount cell. The view shows the copies where they land before you
-click OK. A copy that lands on no side of a profile is refused: the
+profile side it lands on with its own joint, holes and screws. The copies
+and the mount they copy are one cell in the Timeline. The view shows the
+copies where they land before you click OK. A copy that lands on no side of a profile is refused: the
 panel says which copy, and OK stays off. Copies that all lie along the
 component's own side, evenly spaced, become a set as Count and Spacing
 make it (a Rectangular Pattern or a Pattern on Path along the profile).
 A Circular Pattern about the profile's axis puts one on each side, and a
 Mirror across a plane through its axis one on the opposite side; these
-copies are edited one by one.
+copies are edited one by one: a click on their cell shows each mount's
+own.
 
 The component's holes are in the Cut List as the profile's machining.
 When you delete the component, its holes and screws go with it. Replace
@@ -645,7 +717,8 @@ changes their size in place when the holes are bigger or smaller, and
 chooses the screws again. When the replacement has no mount setup, OK in
 Replace Component shows it in place and opens **Mount Setup**: click its
 mount face and its mount holes, and **Replace** replaces it and cuts the
-holes again in one step. Cancel keeps the old component. Replacing a
+holes again in one step. The view turns to the new component for the face
+and goes back, as in Mount Component. Cancel keeps the old component. Replacing a
 connector keeps its holes and fasteners with the new connector.
 
 **A shaft into a hole.** For a rod, a pin or an axle, click its round
@@ -676,6 +749,12 @@ A shaft mount is one joint between the shaft and the hole. Nothing is
 cut, and the part with the hole is not changed. The Timeline shows it as
 one mount cell, which you click to edit it, and which Delete removes, as
 any mount.
+
+To mount several shafts, **Shift+click Mount**: the panel stays open.
+Click **Component** in the panel, then the next shaft, its round face and
+its hole. All that you mount from the panel, shafts and components on a
+profile, is one cell in the Timeline. Shift+click Mount again without
+another component changes the last shaft's mount; it makes no copy.
 
 A mesh (STL, OBJ, glTF, 3MF) has no faces and holes to mount by. Mount
 Component needs a model with a solid: a STEP, IGES or BRep file, or a
@@ -1006,8 +1085,9 @@ the design. When the parts change or move, the weld follows them.
      stiffener welded through a plate from the plate's far side.
 2. Select the **Part**: the part whose edges are welded, for example the
    standing plate or the tube's end.
-3. Select the **Other Part**: the part it is welded to. For a seam of one
-   part, select the same part again.
+3. Select the **Other Part**: the part it is welded to. It can be a second
+   copy of the same component. For a seam of one part, select the same part
+   again.
 4. Leave **Joint Edges** empty to weld the whole joint: MitCad finds the
    edges of the part that lie on the other part. A fillet then goes all
    round the joint, also round its corners, but not into a tube's bore.
@@ -1020,13 +1100,19 @@ the design. When the parts change or move, the weld follows them.
    - **Fillet**: **Leg z1** goes up the part and **Leg z2** along the
      other part. **Penetration s** is how far the bead reaches under the
      part from the joint edge (0 unless you change it); a solid bead takes
-     that much out of the part.
+     that much out of the part. **Root Gap** is for parts that do not touch,
+     for example a flange whose bore is wider than its pipe: the bead then
+     goes across an even gap that is not wider than this value. With 0, the
+     bead goes only where the parts touch. You cannot use a root gap and a
+     penetration together.
    - **Groove**: **Depth s**, and a bevel angle for each side: **Bevel
      Angle Beta1** in the part and **Bevel Angle Beta2** in the other part
      (30° each unless you change them). Different angles make an uneven V;
      0 leaves that side square. **Root Gap g1** goes from the joint to the
      groove's root in the part and **Root Gap g2** in the other part (0
-     unless you change them): the root is as wide as both together.
+     unless you change them): the root is as wide as both together. With
+     all four at 0 the bead fills the gap between the parts as it is, and
+     follows it when the gap changes.
    - **Spot**: the **Diameter**. **Stake**: the **Width**.
 
    Under the sizes MitCad shows what follows from them, for reading only: a
@@ -1066,6 +1152,16 @@ A frame's members are separate components. You can weld them in the
 assembly that holds the frame: pick the members where you see them, and
 the bead is a body of the assembly. When you move a member, the weld
 follows it.
+
+**A pipe that touches the other pipe's side.** When a branch pipe is set far
+to the side of the main pipe, their surfaces run into each other almost
+flat where they touch. No corner is left there for a fillet. MitCad welds
+the rest of the joint and stops the bead before and after that place. The
+panel then says that the weld is not complete, before you click OK. Hold
+the pointer over the message to see each gap in the view. The gaps are
+not in the weld's length or volume, and its symbol on a drawing is not all
+around. Shorter legs can make a gap smaller. If no corner is left anywhere
+along the joint, the weld is refused.
 
 MitCad says in words when a weld does not fit, for example "the other
 part's face does not reach under the weld's toe; a fillet weld needs a
@@ -1309,6 +1405,20 @@ part number and mass. A component with text options, such as a beam with
 a size and a steel grade, is named by them, and each size and grade has
 its own row and its own stock. The list also shows the stock lengths the parts
 come from, with the kerf (the saw cut's width), and the other components.
+
+With timber in the design, the **Stock** table tells two lengths apart.
+**Maximum Stock Length** is the longest length the timber is sold in; a
+longer component is listed under **Too Long for the Stock**. **Stock
+Lengths Used** is what to buy: MitCad fits the components into pieces of
+the maximum length and then takes, for each piece, the shortest length
+that holds its components, in cutting order. **Offcut** is what is left of
+all those pieces together. Every saw cut takes the **Kerf**, also the cut
+that separates the offcut. Components that fill a piece exactly need no
+such cut. For example, one component of 1200 mm from timber sold in 2700
+to 5400 mm has a Maximum Stock Length of 5400 mm and uses a 2700 mm piece.
+With a Kerf of 6 mm its Offcut is 2700 − 1200 − 6 = 1494 mm. Were the
+timber sold only in 5400 mm, the Offcut would be 4194 mm.
+
 Panels have a table of their own, **Panels**. Each panel shows its width,
 height and thickness as cut: a tongue, or the edge that goes into a dado
 or groove, is part of its size. It also shows which way the grain runs,
@@ -1383,6 +1493,20 @@ are **purchased items**: **Add Purchased Item…** below the list adds one,
 and they are listed after the components
 ([Purchased items](#purchased-items)).
 
+**Library parts in one row.** Equal parts from a library are one row with
+their total quantity, whether you copied the part or inserted it again.
+This also holds for a part that moves, such as a valve with a handle: an
+open and a closed valve are one row with the quantity 2, and each keeps
+its own position. Parts are equal when they come from the same version of
+the library, in the same size and with the same designation. An option or
+a dimension you typed makes a row of its own only when the designation
+names it. A part also gets a row of its own when you give it another
+**Part number**, **Supplier**, **Description**, **BOM Structure** or
+material, or cut it to another length. Every view of the list, its CSV
+file and PDF, and a drawing's Bill of Materials with its balloons follow
+the same rule. Profiles and other parts placed with the Build tab keep
+their own rows; **Group identical parts** combines them.
+
 Switch on **Group identical parts** to combine separate components and bodies
 with equal volume, local-frame bounding-box dimensions and face count, and the
 same material. Measurements within 0.000 001 match; a mirrored equal part can
@@ -1422,6 +1546,20 @@ choice stays with the design:
   out of the quantities, the mass and the volume.
 - *Inseparable*: made as one piece (a weldment, say): one item among the
   parts, while the structured view still shows what it holds.
+
+**Manufacturing Method** says how a component is made: *Sheet Metal*,
+*Milling*, *Turning*, *3D Printing*, *Injection Molding*, *Cut to Length*
+or *Other*. Type `Manufacturing Method` in **Property columns** to see it;
+sort, filter and print it as the other columns, and show it in a drawing's
+Bill of Materials. *Automatic*, the default, takes what the design already
+knows and shows it as *Milling (automatic)*: a sheet metal part, a profile
+of the Build tab, a part in a CNC setup, one set up for 3D printing, or one
+with a Plastic Rule or a plastic part feature. When nothing tells, or
+several things do, the cell is empty. Choose a method in the component's
+**Properties…** (the **Bill of Materials** set), type it in the cell, or
+choose it in [Manufacturing
+Check](modify-features.md#manufacturing-check); it goes with the component
+into other designs. A purchased or reference component has none.
 
 **View** chooses how the list shows them: **Every component** as above,
 **Structured** (each component under the one that holds it, numbered
@@ -1482,8 +1620,9 @@ library's stays in its **Library** set and the **Supplier Part Numbers**
 column. A property of a type refuses a value of another type, and the
 note below the table says why. Values worked out (Mass, Volume, Kind)
 and a library's own data cannot be set; their tooltips say so. A row
-that combines several parts (**Group identical parts**) cannot be set
-either: switch the option off to set them one by one. The drawing's
+that combines several parts cannot be set either: switch **Group identical
+parts** off to set them one by one, or, for equal library parts, set the
+value in the **Property Sets…** of each. The drawing's
 Bill of Materials shows the same numbers; its balloons keep the item
 numbers.
 
@@ -1505,14 +1644,25 @@ number: `ACME-0012-A`. Each new part then gets the project's next number
 when its design is saved. **Assign Missing Part Numbers** below the Bill
 of Materials gives one to every listed part that has none (in the Project
 scope, across the project); parts that have a number keep it. A number
-typed in a cell or in Property Sets… replaces the one given. While the
-project numbers its parts, a number another part of the project already
-has is refused, and numbers given to more than one part are named in the
-note and shown bold. Changing the rules leaves the numbers given as they
-are; the sequence goes on from where it was. Each assignment is recorded
-as a version of the project, so two people never get the same number: a
-second assignment made elsewhere at the same time meets a conflict when
-it syncs, which Sync reports.
+typed in a cell or in Property Sets… replaces the one given.
+
+Equal library parts of a design have one number, so they stay one row
+([Library parts in one row](#output)): a valve inserted after its equal
+was numbered gets the same number when the design is saved, and **Assign
+Missing Part Numbers** gives a row of several equal parts one number for
+all of them. If equal parts already have different numbers, a part
+without one takes the number that most of them have. MitCad does not
+change a number you typed. To keep one of the parts in a row of its own,
+type another number in its **Property Sets…** after the others have
+theirs.
+
+While the project numbers its parts, a number another part of the
+project already has is refused, and numbers given to more than one part
+are named in the note and shown bold. Changing the rules leaves the
+numbers given as they are; the sequence goes on from where it was. Each
+assignment is recorded as a version of the project, so two people never
+get the same number: a second assignment made elsewhere at the same time
+meets a conflict when it syncs, which Sync reports.
 
 **Sheet Parts** (the tab after Bill of Materials) lists every sheet
 part with its quantity, thickness and material, and its flat blank: the
@@ -1527,6 +1677,140 @@ step ([Cut sheets](outputs.md#cut-sheets)).
 lays it out: the same rows on each page and the same column widths, on any
 printer. The system's print dialog chooses the printer, the paper
 and the copies.
+
+### Piping
+
+**Piping** (Piping group) builds a line of pipes and fittings from your
+component libraries, end by end. The Build tab has this group when a
+library for it is on your computer or when MitCad Cloud lets you download
+one.
+
+You choose how the line is made, and then you click the ends. MitCad takes
+the size, the depth and the length from what you click.
+
+#### Build a line
+
+1. Select **Piping**. The panel opens, and the view marks the free ends of
+   the pipes and fittings that are in the design.
+2. Select the **Material**, the **Joint** and the **Shape**. The panel shows
+   only the materials that your libraries have. A joint or a shape that they
+   do not have for your other choices is dimmed. Hold the pointer over it to
+   see the reason.
+3. Click where the component goes: a free pipe end, a round end or a hole of
+   any body, or a flat face. The component shows in its place, in the size of
+   that end. If you click nothing, the component goes to the origin.
+4. Press Enter, or click **Place**. MitCad selects the next free end. After
+   a tee, this is the end of its run.
+5. Select the next shape and press Enter again, or click a different end.
+   Shift+click an end to place the component at once.
+6. Press Esc when the line is complete.
+
+Each component is an ordinary library component with a joint to the end that
+you clicked. One Undo removes it.
+
+When you start on an end before you choose, the panel takes the material and
+the joint from that end. What you select yourself stays. If the libraries
+have nothing for a combination, the panel goes to the nearest choices that
+are possible and shows them.
+
+#### The choices
+
+- **Joint**: **Threaded**, **Press**, **Welded** and **Flanged**, and other
+  joints when your libraries have them. It is the joint of the end that
+  connects.
+- **Other End**: **Inside** or **Outside**, for example for an elbow whose
+  other end also goes into a fitting. The panel shows it only when there are
+  both.
+- **Size**: the size of the end that you clicked, or else the size that you
+  used last. A size that you select stays.
+- **Component**, **Supplier** and **Standard**: shown when more than one
+  component fits. The button beside **Component** opens the
+  [component picker](libraries.md#component-picker).
+- **Connected End**: the end of the component that goes to the end that you
+  clicked. Press **F** with the pointer over the view to take the next one.
+  With a tee, the line can thus go on from its branch. Another component
+  starts from its own first end that fits.
+- The other options of the component, for example its wall, the form of a
+  flange's face or the second size of a reducer. They are in the order in
+  which they decide one another. The panel does not ask for a value that
+  follows from the others, for example the insertion depth of a reducer's
+  small end.
+
+A component that you weld to a pipe takes the wall of the pipe: an elbow on a
+pipe with a wall of 6.3 mm also has a wall of 6.3 mm. A wall that you select
+yourself stays for this component.
+
+Two ends fit when their joint, size and sides agree. If they do not, the
+panel tells you why and **Place** is off. Welded ends of the same outside
+diameter with different walls fit, with a warning. You see the warning when
+you select a different wall or when no library has the wall of the pipe.
+
+#### Angle, depth and length
+
+- **Rotate** turns the component about the line. The arrows of the field, the
+  mouse wheel in the field and the ring in the view turn it in steps of
+  45°. Hold Ctrl (Option on macOS) for steps of 5°. You can also type an
+  angle. Between two flanges, a step is one bolt hole, so that the holes
+  always meet.
+- The depth has the name that the joint gives it: **Gap** for a thread,
+  **Insertion Depth** for press, solder, compression and push-fit joints and
+  for sockets, **Root Gap** for a butt weld, and **Gasket** (the thickness)
+  between flanges. Leave the field empty for the value of the component.
+- **Length** is the length of a pipe from end to end. Type it, or drag the
+  arrow at the pipe's free end.
+- **To** makes a pipe go to a different free end or to a flat face. Click
+  **To**, and then click the end or the face. It must be on the pipe's axis,
+  and an end must point at the pipe. MitCad calculates the length, with the
+  depth in that end included. When the end or the face moves, the length
+  follows.
+
+#### Flanges and welds
+
+- **Matching Flange, Gasket and Bolts** places the second flange, the gasket
+  between the flanges, and a bolt and a nut in each hole, with a washer under
+  the nut if a library has one. The bolts, the nuts and the washers come from
+  the component libraries on your computer, for metric flanges and for inch
+  flanges. If no library has the bolts or the nuts, MitCad places the others
+  and tells you what is missing. A loose flange, which turns on its collar,
+  gets the same. A flange without a free face for another flange gets
+  nothing, and MitCad tells you so.
+- **Weld Seam** makes the weld at a welded joint as a
+  [weld](#welds) of the design. A butt weld fills the root gap, so with a
+  root gap of 0 there is no weld seam. The seam also joins two equal
+  components, for example two elbows one after the other. A flange or a
+  socket that a pipe goes into gets a fillet weld round the pipe, also when
+  its bore is wider than the pipe.
+
+Both are off until you select them. MitCad remembers your choice.
+
+#### Change a pipe or a fitting
+
+Double-click a pipe or a fitting in the view, or select **Edit Piping…** in
+its menu. The panel opens with its choices. Change the size, the shape, the
+angle, the depth or the length, and click **OK**. The components at its other
+ends stay joined and move with it. If an end does not fit after the change,
+MitCad names the component there and leaves it joined.
+
+The weld seams follow the change. A seam fills the new root gap, and it is as
+thick as the thinner wall. If you change the size of a weld yourself, your
+size stays. With a root gap of 0 there is nothing to fill: the seam shows an
+error, and MitCad tells you its name. Type a larger root gap and the seam is
+there again.
+
+The bolts of a flange do not change with the size of the flange. Replace them
+yourself.
+
+In the **Bill of Materials**, each pipe has its size, its material and its
+length. The **Cut List** has a row for the pipes of each size and length.
+
+#### Libraries for piping
+
+Some of the libraries are for the subscribers of MitCad Cloud (see
+[libraries](libraries.md)). If a component's library is not on your computer,
+MitCad asks you before it downloads the library when you place the component.
+A library that is on your computer continues to work after a subscription
+ends. A design with these components opens on every computer, and you can
+edit it with the other commands.
 
 ### Purchased items
 

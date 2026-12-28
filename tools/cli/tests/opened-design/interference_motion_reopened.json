@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The check over a motion of interference_motion.json, kept with the state of the design it was run on (interference-motion-reopened-test.cmake), in the design opened again, which has not changed since (mitcad#7382)."},
+  {"expect": {"query": {"query": "analyses"}, "result": [{"name": "Swing", "type": "interference", "changed": false}]}},
+  {"comment": "Another joint's place is a change until it is undone."},
+  {"cmd": "drive_joint", "joint": "F16", "values": {"tx": 5}},
+  {"expect": {"query": {"query": "analyses"}, "result": [{"name": "Swing", "changed": true}]}},
+  {"cmd": "undo"},
+  {"expect": {"query": {"query": "analyses"}, "result": [{"name": "Swing", "changed": false}]}},
+  {"comment": "Run again by its name."},
+  {"expect": {"query": {"query": "interference", "name": "Swing"}, "tolerance": 1.7e-05, "result": {"clear": false, "unchecked": [], "pairs": [{"a": "F3.b0", "b": "F5.b0", "kind": "collides", "first": 0.9092605547782131, "ranges": [{"from": 0.9092605547782131, "to": 1.1851345476149822}]}]}}}
+]

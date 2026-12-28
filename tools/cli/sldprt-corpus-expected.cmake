@@ -2,8 +2,9 @@
 # What single parts of the .sldprt corpus must come in as (mitcad#2930), for
 # sldprt-corpus.cmake: reads the table sldprt-corpus-expected.txt (its head
 # says the format) and checks a listed part's import on it, so that no test
-# imports the part again for its checks. Uses the including script's CLI
-# and WORK.
+# imports the part again for its checks. Uses the including script's CLI,
+# WORK (the traces, which stay after the test) and SCRATCH (a part's other
+# files).
 
 cmake_minimum_required(VERSION 3.24)
 
@@ -46,7 +47,7 @@ function(sldprt_corpus_expected_read file)
       if(NOT "${value}" STREQUAL "")
         set(known TRUE)
       endif()
-    elseif("${check}" STREQUAL "replayed")
+    elseif("${check}" MATCHES "^(replayed|trace)$")
       if("${value}" STREQUAL "")
         set(known TRUE)
       endif()
@@ -78,6 +79,16 @@ function(sldprt_corpus_expected_saves id out)
   set(${out} FALSE PARENT_SCOPE)
   foreach(check IN LISTS sldprt_expected_checks_${id})
     if(check MATCHES "^derived ")
+      set(${out} TRUE PARENT_SCOPE)
+    endif()
+  endforeach()
+endfunction()
+
+# Whether part `id` is imported with the import's whole trace (`trace`).
+function(sldprt_corpus_expected_traces id out)
+  set(${out} FALSE PARENT_SCOPE)
+  foreach(check IN LISTS sldprt_expected_checks_${id})
+    if(check MATCHES "^trace ")
       set(${out} TRUE PARENT_SCOPE)
     endif()
   endforeach()
@@ -124,8 +135,8 @@ function(sldprt_corpus_derived_offsets design out problem)
 endfunction()
 
 # Checks part `id` by the table: `out` is what its import printed, `status`
-# its exit, `took` its seconds, its report <WORK>/<id>.json and, where a
-# check reads it, its saved design <WORK>/<id>.mitcad. `missed`: what is not
+# its exit, `took` its seconds, its report <SCRATCH>/<id>.json and, where a
+# check reads it, its saved design <SCRATCH>/<id>.mitcad. `missed`: what is not
 # as the table says, empty when all is.
 function(sldprt_corpus_expected_check id out status took missed)
   set(wrong "")
@@ -161,8 +172,8 @@ function(sldprt_corpus_expected_check id out status took missed)
       # Replayed only as a full replay, never one the stored bodies replace
       # (mitcad#3429).
       set(json "")
-      if(EXISTS "${WORK}/${id}.json")
-        file(READ "${WORK}/${id}.json" json)
+      if(EXISTS "${SCRATCH}/${id}.json")
+        file(READ "${SCRATCH}/${id}.json" json)
       endif()
       string(JSON result ERROR_VARIABLE json_error GET "${json}" history replay replay_result)
       if(NOT "${result}" STREQUAL "matching")
@@ -198,8 +209,8 @@ function(sldprt_corpus_expected_check id out status took missed)
       endif()
     elseif("${kind}" STREQUAL "derived")
       set(design "")
-      if(EXISTS "${WORK}/${id}.mitcad")
-        file(READ "${WORK}/${id}.mitcad" design)
+      if(EXISTS "${SCRATCH}/${id}.mitcad")
+        file(READ "${SCRATCH}/${id}.mitcad" design)
       endif()
       sldprt_corpus_derived_offsets("${design}" sketches problem)
       set(held FALSE)
@@ -215,27 +226,22 @@ function(sldprt_corpus_expected_check id out status took missed)
       endif()
       # For the test's log: how many each sketch holds.
       list(JOIN sketches ", " sketches)
-      file(WRITE "${WORK}/${id}.offsets" "${sketches}")
+      file(WRITE "${SCRATCH}/${id}.offsets" "${sketches}")
     endif()
   endforeach()
   string(REGEX REPLACE "; $" "" wrong "${wrong}")
   set(${missed} "${wrong}" PARENT_SCOPE)
 endfunction()
 
-# Part `part` (content id `id`) imported again with the import's trace, at
-# most `limit` seconds, for a missed part's output: the lines of the regions
-# and contours its extrusions list and of the replay's check of them
+# What the import's trace `log` tells of a history's replay: the lines of the
+# regions and contours its extrusions list and of the replay's check of them
 # against the stored bodies, taken or why not (mitcad#5199, mitcad#5200,
-# mitcad#5499), of the stored bodies' material each item leaves the replay
+# mitcad#5499), of the regions a cut or an addition takes by the stored
+# bodies, of the definitions refused and the edges not in the replay
+# (mitcad#7117), of the stored bodies' material each item leaves the replay
 # short of and of the final comparison (the first item that deviates), then
-# the trace's end; the whole trace stays in <WORK>/<id>.missed.trace.log.
-function(sldprt_corpus_expected_trace part id limit out)
-  set(log "${WORK}/${id}.missed.trace.log")
-  execute_process(
-    COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 MITCAD_IMPORT_TRACE_LACK=1
-            "${CLI}" import-sldprt "${part}" --check
-    TIMEOUT ${limit}
-    OUTPUT_VARIABLE ignored ERROR_FILE "${log}" RESULT_VARIABLE status)
+# the trace's end.
+function(sldprt_corpus_trace_text log out)
   set(err "")
   if(EXISTS "${log}")
     file(READ "${log}" err)
@@ -244,7 +250,7 @@ function(sldprt_corpus_expected_trace part id limit out)
   string(REPLACE "[" "(" text "${text}")
   string(REPLACE "]" ")" text "${text}")
   string(REGEX MATCHALL
-         "(sldprt: [^\n]*it lists|import:[^\n]*(regions the file lists|the contours the file lists|listed check|a region box the file lists|material the replay lacks|the replay's bodies measure| comparing |faces only in the replay))[^\n]*"
+         "(sldprt: [^\n]*it lists|import:[^\n]*(regions the file lists|the contours the file lists|listed check|a region box the file lists|filled regions side| failed: |edge not in the replay|material the replay lacks|the replay's bodies measure| comparing |faces only in the replay))[^\n]*"
          lines "${text}")
   list(JOIN lines "\n" lines)
   string(LENGTH "${err}" err_length)
@@ -252,17 +258,55 @@ function(sldprt_corpus_expected_trace part id limit out)
     math(EXPR from "${err_length} - 20000")
     string(SUBSTRING "${err}" ${from} -1 err)
   endif()
-  set(${out} "imported again with its trace (exit ${status}); listed regions and contours read, and their check:\n${lines}\ntrace (end; the whole in ${log}):\n${err}\n" PARENT_SCOPE)
+  set(${out} "listed regions and contours read, and their check, definitions refused, edges not found:\n${lines}\ntrace (end; the whole in ${log}):\n${err}\n" PARENT_SCOPE)
+endfunction()
+
+# Part `part` (content id `id`) imported again with the import's trace, at
+# most `limit` seconds, for a missed part's output (sldprt_corpus_trace_text);
+# the whole trace stays in <WORK>/<id>.missed.trace.log.
+function(sldprt_corpus_expected_trace part id limit out)
+  set(log "${WORK}/${id}.missed.trace.log")
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 MITCAD_IMPORT_TRACE_LACK=1
+            "${CLI}" import-sldprt "${part}" --check
+    TIMEOUT ${limit}
+    OUTPUT_VARIABLE ignored ERROR_FILE "${log}" RESULT_VARIABLE status)
+  sldprt_corpus_trace_text("${log}" text)
+  set(${out} "imported again with its trace (exit ${status}); ${text}" PARENT_SCOPE)
+endfunction()
+
+# `text` with the file name and the stem of `part` replaced (the corpus is
+# private).
+function(sldprt_corpus_without_names part text out)
+  get_filename_component(file_name "${part}" NAME)
+  get_filename_component(stem "${part}" NAME_WE)
+  string(REPLACE "${file_name}" "<part>" text "${text}")
+  if(NOT "${stem}" STREQUAL "")
+    string(REPLACE "${stem}" "<part>" text "${text}")
+  endif()
+  set(${out} "${text}" PARENT_SCOPE)
 endfunction()
 
 # A listed part after its import: what is not as the table says into
-# <WORK>/<id>.missed (empty: all is), and then the import's output and the
-# traced second import's lines into <WORK>/<id>.missed.txt, the part's file
+# <SCRATCH>/<id>.missed (empty: all is), and then the import's output and the
+# traced second import's lines into <SCRATCH>/<id>.missed.txt, the part's file
 # name and stem replaced (the corpus is private). `left`: the seconds the
 # second import may take, what the part's time limit leaves (none below 1).
-function(sldprt_corpus_expected_part part id out status took left)
+# `traced`: the trace of this import, when it was made with one (`trace`),
+# else empty: while the part's history does not give its stored bodies, the
+# import's output and the trace's lines go into <SCRATCH>/<id>.traced.txt.
+function(sldprt_corpus_expected_part part id out status took left traced)
   sldprt_corpus_expected_check("${id}" "${out}" "${status}" "${took}" missed)
-  file(WRITE "${WORK}/${id}.missed" "${missed}")
+  file(WRITE "${SCRATCH}/${id}.missed" "${missed}")
+  set(replay "not replayed")
+  if(EXISTS "${SCRATCH}/${id}.replay")
+    file(READ "${SCRATCH}/${id}.replay" replay)
+  endif()
+  if(NOT "${traced}" STREQUAL "" AND NOT "${replay}" STREQUAL "replayed")
+    sldprt_corpus_trace_text("${traced}" trace)
+    sldprt_corpus_without_names("${part}" "${out}\n${trace}" details)
+    file(WRITE "${SCRATCH}/${id}.traced.txt" "${details}")
+  endif()
   if("${missed}" STREQUAL "")
     return()
   endif()
@@ -271,14 +315,8 @@ function(sldprt_corpus_expected_part part id out status took left)
     sldprt_corpus_expected_trace("${part}" "${id}" "${left}" trace)
     string(APPEND details "${trace}")
   endif()
-  get_filename_component(file_name "${part}" NAME)
-  get_filename_component(stem "${part}" NAME_WE)
-  foreach(text missed details)
-    string(REPLACE "${file_name}" "<part>" ${text} "${${text}}")
-    if(NOT "${stem}" STREQUAL "")
-      string(REPLACE "${stem}" "<part>" ${text} "${${text}}")
-    endif()
-  endforeach()
-  file(WRITE "${WORK}/${id}.missed" "${missed}")
-  file(WRITE "${WORK}/${id}.missed.txt" "${details}")
+  sldprt_corpus_without_names("${part}" "${missed}" missed)
+  sldprt_corpus_without_names("${part}" "${details}" details)
+  file(WRITE "${SCRATCH}/${id}.missed" "${missed}")
+  file(WRITE "${SCRATCH}/${id}.missed.txt" "${details}")
 endfunction()

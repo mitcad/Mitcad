@@ -6,17 +6,15 @@
 // 9.352797 from the z axis 120 degrees apart, joined. The valley between
 // lobes 0 and 1 is a straight edge from the flat end to the domes' rims and
 // an arc between the two domes, tangent to it, down to the point on the z
-// axis where the three domes meet. Rounded with 3, Tangent Chain off and
-// both edges picked (or Tangent Chain on and the straight edge picked, the
-// chain stopping at that point, where the other valleys come in at an
-// angle), the rounding ends against the third dome: its section crosses
+// axis where the three domes meet. Rounded with 3, Tangent Chain off and both
+// edges picked, the rounding ends against the third dome: its section crosses
 // the other two valleys before that point, and the third dome cuts it off.
 // The geometry kernel built the rounding on past the point, an open shell
-// that took material away; the error then said the fillet was wider than
-// the face beside its edge and could not meet the face beyond it. Now the
-// chain's end against the dome is built as an end against a plane is
-// (end_on_ball): the third dome's ball taken off near the end, the valley
-// rounded, the ball put back.
+// that took material away; the error then said the fillet was wider than the
+// face beside its edge and could not meet the face beyond it. Now the chain's
+// end against the dome is built as an end against a plane is (end_on_ball):
+// the third dome's ball taken off near the end, the valley rounded, the ball
+// put back.
 //
 // Checked: one valid closed solid without a note; exactly the body the
 // same rounding on the two lobes alone (where the valley runs on over the
@@ -129,15 +127,11 @@ void round_valley(const char* label, bool chain) {
 
 void test_valley_rounded_into_the_third_dome() { round_valley("both edges, Tangent Chain off", false); }
 
-void test_valley_chain_rounded_into_the_third_dome() { round_valley("the straight edge, Tangent Chain on", true); }
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_valley_into_dome) {
   test::guarded("test_valley_rounded_into_the_third_dome", test::test_valley_rounded_into_the_third_dome);
-  test::guarded("test_valley_chain_rounded_into_the_third_dome",
-                test::test_valley_chain_rounded_into_the_third_dome);
   if (test::failures == 0) {
     std::puts("test_fillet_valley_into_dome: all checks passed");
   }

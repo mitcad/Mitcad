@@ -18,6 +18,7 @@
 #include "framework/CommandPanel.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/Ribbon.hpp"
+#include "mcp/LogNames.hpp"
 #include "sketch/Sketch3dController.hpp"
 #include "sketch/SketchController.hpp"
 #include "sketch/SketchSurface.hpp"
@@ -52,7 +53,8 @@ bool MainWindow::runVisibilityCommands(const QJsonArray& commands, const QString
     if (m_session->def().inspect && showsOrHidesAnalysis(commands)) {
       const QString reason = changeBlockedReason();
       showStatus(reason, NoticeLevel::Error);
-      qDebug().noquote() << QStringLiteral("Visibility during %1 refused: %2").arg(m_session->def().name, reason);
+      qDebug().noquote() << QStringLiteral("Visibility during %1 refused: %2")
+                                .arg(m_session->def().name, logname::text(reason));
       return false;
     }
     if (m_overSession) {
@@ -263,7 +265,8 @@ void MainWindow::refusePlanePick(const SelectionItem& item) {
     return;
   }
   showError(tr("Create Sketch: %1").arg(reason));
-  qInfo().noquote() << QStringLiteral("Create Sketch: refused pick %1: %2").arg(item.logDescription(), reason);
+  qInfo().noquote() << QStringLiteral("Create Sketch: refused pick %1: %2")
+                           .arg(item.logDescription(), logname::text(reason));
 }
 
 // The sketches a command shows for its time (mitcad#546,
@@ -507,6 +510,28 @@ void MainWindow::registerViewShowCommands() {
       tr("Turns on the light bulb of every sketch in the design"));
   all("view.hide_all_sketches", false, tr("Hide All Sketches"),
       tr("Turns off the light bulb of every sketch in the design"));
+  // Every body and component, however deep (mitcad#7392, GitHub
+  // mitcad/Mitcad#1999), one undo step; also in the Browser's menus of the
+  // root and of components (BrowserController::showAllNested). No default
+  // key: Keyboard Shortcuts binds it.
+  CommandDef nested;
+  nested.id = QStringLiteral("view.show_all_including_nested");
+  nested.name = tr("Show All, Including Nested");
+  nested.icon = QStringLiteral("eye");
+  nested.tooltip = tr("Shows every hidden body and component, also those inside components");
+  nested.kind = CommandDef::Kind::Action;
+  nested.mode = CommandDef::Mode::Any;
+  nested.duringCommands = true;
+  nested.keywords = {QStringLiteral("body"),       QStringLiteral("component"), QStringLiteral("nested"),
+                     QStringLiteral("light bulb"), QStringLiteral("eye"),       QStringLiteral("visibility"),
+                     QStringLiteral("show"),       QStringLiteral("hidden"),    QStringLiteral("unhide"),
+                     QStringLiteral("all")};
+  nested.run = [this] {
+    if (m_controller != nullptr) {
+      m_controller->showAllNested(QString());
+    }
+  };
+  m_registry->add(nested);
   // Hide/Show of the selection by a key (mitcad#2356, GitHub
   // mitcad/Mitcad#612): the light bulbs of the bodies, components, sketches
   // and construction geometry selected in the view or the Browser, one undo
@@ -535,6 +560,34 @@ void MainWindow::registerViewShowCommands() {
     }
   };
   m_registry->add(toggle);
+  // Transparent of the selection by a key (mitcad#7412): the bodies and
+  // components selected in the view or the Browser, as the context menus'
+  // Transparent changes them (BrowserController::toggleTransparent), one
+  // undo step. Ctrl+T (Cmd+T) gives way to a key the user gave another
+  // command.
+  CommandDef transparent;
+  transparent.id = QStringLiteral("view.toggle_transparent");
+  transparent.name = tr("Transparent");
+  transparent.icon = QStringLiteral("eye-half");
+  transparent.tooltip = tr("Makes the selected bodies and components transparent, or opaque again");
+  transparent.kind = CommandDef::Kind::Action;
+  transparent.mode = CommandDef::Mode::Model;
+  transparent.shortcut = QKeySequence(Qt::CTRL | Qt::Key_T);
+  transparent.defaultKeyYields = true;
+  transparent.keywords = {QStringLiteral("transparent"), QStringLiteral("opaque"), QStringLiteral("see-through"),
+                          QStringLiteral("see inside"),  QStringLiteral("toggle"), QStringLiteral("body"),
+                          QStringLiteral("component")};
+  transparent.run = [this] {
+    if (m_controller == nullptr) {
+      return;
+    }
+    if (!m_controller->toggleTransparent(m_selection)) {
+      showStatus(tr("Select a body or component to make it transparent or opaque"), NoticeLevel::Information);
+      qDebug().noquote()
+          << QStringLiteral("Transparent by command: no body or component in %1 item(s)").arg(m_selection.size());
+    }
+  };
+  m_registry->add(transparent);
   // Isolate and Unisolate by keys of the user's own (mitcad#2482, GitHub
   // mitcad/Mitcad#613): the Browser row menu's entries as commands, with no
   // default key; Keyboard Shortcuts binds them (BrowserController::

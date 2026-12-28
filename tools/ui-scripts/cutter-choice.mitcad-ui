@@ -1,0 +1,171 @@
+# SPDX-License-Identifier: MIT
+# The Tool choice of the commands that ask for a cutter's sizes
+# (mitcad#7226, app/command-notes/cnc-libraries.md), in Dogbone and Kerf
+# Cuts on the design of cutter-choice.json. Shared by
+# tools/ui-cutter-choice-test.sh (Linux, light and dark),
+# tools/ui-windows-cam-libraries-test.ps1 and
+# tools/ui-macos-cam-libraries-test.sh. Pictures go to ${MITCAD_TEST_WORK}.
+#
+#   1. Dogbone: Sizes Typed Here first, then the design's router and the
+#      tool library; the drill is not offered; one with short flutes is
+#      listed with that remark and the panel says it. An 8 mm end mill of
+#      the library: the reliefs are its (87602.693623 mm3,
+#      tools/cli/tests/dogbone.json).
+#   2. The library's tool made 10 mm: the feature stays; its panel says so
+#      and Take the New Sizes takes them.
+#   3. Kerf Cuts: a V-bit and an end mill give their section and sizes; a
+#      width typed after it is one's own again.
+set scheme ${MITCAD_TEST_COLOR_SCHEME}
+expect-ever 'View area'
+wait-idle
+window-resize 1280 860
+focus-main
+key F6
+wait-idle
+
+# 1. Dogbone.
+mark
+command solid.dogbone
+wait-log '^Command Dogbone started' 30
+wait-log '^Cutters of dogbone: 2 in the design$'
+wait-log '^Cutters of dogbone: 1 in the libraries$'
+wait-log '^Panel Dogbone options cutter: Sizes Typed Here [|] Router: T1 6 mm flat [|] Router: T2 3 mm short [|] Shop Tools: 8 mm flat$'
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Dogbone Corners: 1 body [[]body F1[.]b0[]]$' 30
+wait-log '^Preview Dogbone: ok' 30
+wait-log '^Panel Dogbone options cutter: .*Router: T2 3 mm short [(]shorter than the cut[)] [|] Shop Tools: 8 mm flat$'
+wait-idle
+mark
+click-logged '^Panel Dogbone input cutter at '
+wait-log '^Tool picker opened: 4 entries'
+wait-log '^Tool picker sections: .*This design › Router.*My library › Shop Tools'
+focus-dialog '^Tool Picker$'
+screenshot-dialog ${MITCAD_TEST_WORK}/cutter-choice-${scheme}-picker.png
+type '3 mm short'
+wait-log '^Tool picker search: 3 mm short, first T2 3 mm short$'
+key Return
+wait-log '^Cutter chosen for dogbone: T2 3 mm short$'
+focus-main
+wait-log '^Panel Dogbone input cutter shows: T2 3 mm short$'
+wait-log '^Panel Dogbone note cutter_note: .*3 mm short is shorter than the cut: its flutes are 5.mm long, the cut is 10.mm deep[.]'
+expect-input-text diameter '^3([^0-9.]|$)'
+wait-idle
+screenshot ${MITCAD_TEST_WORK}/cutter-choice-${scheme}-shorter.png
+mark
+click-logged '^Panel Dogbone input cutter at '
+wait-log '^Tool picker opened: '
+focus-dialog '^Tool Picker$'
+type '8 mm flat'
+wait-log '^Tool picker search: 8 mm flat, first 8 mm flat$'
+key Return
+wait-log '^Cutter chosen for dogbone: 8 mm flat$'
+focus-main
+wait-log '^Preview Dogbone: ok' 30
+expect-input-text diameter '^8([^0-9.]|$)'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added dogbone [(]Diagonal[)], tool diameter 8$' 60
+capture relieved '^Body Body1 \(F1\.b0\): volume 88000\.000 -> ([0-9.]+) mm3$' 60
+expect-near ${relieved} 87602.693623
+wait-idle
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.cutter.name' '^8 mm flat$'
+
+# 2. The library's tool changes, the feature does not.
+mark
+command tools.cam_tool_library
+focus-dialog '^CNC Libraries$'
+focus-widget camToolsSearch
+type 'Shop Tools'
+wait-log '^CNC Tools groups: This design 0 [|] My library 1 [|] Built-in 0$'
+click-row camToolLibraryTree 1/0/0
+wait-log '^CNC Tools selected: Shop Tools [(]user[)]$'
+button '.*' camToolLibraryEditTool
+focus-dialog '^Edit Tool$'
+focus-widget camToolDiameter
+key ctrl+a
+type '10 mm'
+button '^OK$'
+wait-log '^CAM tool library: Changed 8 mm flat: now version 2'
+focus-dialog '^CNC Libraries$'
+key Escape
+wait-log '^CAM tool library closed$'
+focus-main
+wait-idle
+expect-no-log '^Body Body1 .*: volume '
+mark
+dblclick-logged '^Timeline Dogbone1 at '
+wait-log '^Editing F4 with Dogbone$' 30
+wait-log '^Panel Dogbone note cutter_note: .*8 mm flat now has diameter 10.mm [(]was 8.mm[)][.] This feature keeps the sizes it was made with[.]'
+expect-input-text diameter '^8([^0-9.]|$)'
+wait-idle
+screenshot ${MITCAD_TEST_WORK}/cutter-choice-${scheme}-new-sizes.png
+button '^Take the New Sizes$'
+wait-idle
+expect-input-text diameter '^10([^0-9.]|$)'
+key Escape
+wait-idle
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.cutter.sizes.diameter' '^8(\.0)?$'
+
+# 3. Kerf Cuts.
+mark
+command solid.kerf_cuts
+wait-log '^Command Kerf Cuts started' 30
+wait-log '^Cutters of kerf_cuts: 2 in the design$'
+wait-log '^Cutters of kerf_cuts: 2 in the libraries$'
+mark
+click-logged '^Panel Kerf Cuts input face at '
+wait-log '^Pick places:'
+click-pick 'face F3\.b0/F3:top at '
+mark
+click-logged '^Panel Kerf Cuts input from at '
+wait-log '^Pick places:'
+click-pick 'edge F3\.b0/E\{F3:side3\|F3:top\} at '
+wait-log '^Kerf Cuts From: 1 edge'
+type-in '^Panel Kerf Cuts input distance at ' '50 mm'
+type-in '^Panel Kerf Cuts input radius at ' '100 mm'
+wait-idle
+mark
+click-logged '^Panel Kerf Cuts input cutter at '
+wait-log '^Tool picker opened: 5 entries'
+focus-dialog '^Tool Picker$'
+type 'V 60'
+wait-log '^Tool picker search: V 60, first V 60$'
+key Return
+wait-log '^Cutter chosen for kerf_cuts: V 60$'
+focus-main
+expect-choice-text tool '^V-Bit / Tapered, Flat Tip$'
+expect-input-text diameter '^12([^0-9.]|$)'
+expect-input-text included_angle '^60([^0-9.]|$)'
+wait-idle
+mark
+click-logged '^Panel Kerf Cuts input cutter at '
+wait-log '^Tool picker opened: '
+focus-dialog '^Tool Picker$'
+type '6 mm flat'
+wait-log '^Tool picker search: 6 mm flat, first T1 6 mm flat$'
+key Return
+wait-log '^Cutter chosen for kerf_cuts: T1 6 mm flat$'
+focus-main
+wait-log '^Preview Kerf Cuts: ok' 60
+expect-choice-text tool '^Saw / Straight Bit$'
+expect-input-text kerf_width '^6([^0-9.]|$)'
+wait-idle
+screenshot ${MITCAD_TEST_WORK}/cutter-choice-${scheme}-kerf-cuts.png
+mark
+button '^OK$'
+wait-log '^Added kerf cuts [(]Saw / Straight Bit[)], [1-9][0-9]* kerfs$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.cutter.name' '^6 mm flat$'
+mark
+dblclick-logged '^Timeline KerfCuts1 at '
+wait-log '^Editing F5 with Kerf Cuts$' 30
+wait-log '^Panel Kerf Cuts input cutter shows: T1 6 mm flat$'
+wait-idle
+mark
+type-in '^Panel Kerf Cuts input kerf_width at ' '4 mm'
+wait-log '^Panel Kerf Cuts input cutter shows: Sizes Typed Here$'
+wait-idle
+key Escape
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

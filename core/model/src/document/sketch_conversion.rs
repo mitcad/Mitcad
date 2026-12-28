@@ -371,8 +371,9 @@ impl<K: Kernel> Document<K> {
             ))
         })?;
 
-        // As it evaluated: its airfoils as their values draw them now
-        // (mitcad#6184), its offsets as made again (mitcad#1234).
+        // As it evaluated: its airfoils and equation curves as their values
+        // draw them now (mitcad#6184, mitcad#6210), its offsets as made
+        // again (mitcad#1234).
         let planar = match output.retrimmed.as_ref().filter(|r| r.from == planar) {
             Some(retrimmed) => retrimmed.def.clone(),
             None => planar,

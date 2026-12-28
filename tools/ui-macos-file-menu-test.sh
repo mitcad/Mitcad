@@ -22,7 +22,7 @@ UI_TIMEOUT=240
 # Outside any git checkout (mitcad#1574).
 work=$(mktemp -d "${TMPDIR:-/tmp}/mitcad-ui-file-menu.XXXXXX")
 server=""
-trap '[ -n "$server" ] && kill "$server" 2> /dev/null; rm -rf -- "${work:?}"' EXIT
+trap '[ -n "$server" ] && kill "$server" 2> /dev/null; rm -rf -- "${work:?}"; ui_cleanup' EXIT
 mkdir -p "$work/shots" "$work/local"
 export GIT_CONFIG_GLOBAL=$work/gitconfig
 export GIT_CONFIG_NOSYSTEM=1
@@ -49,7 +49,6 @@ export MITCAD_CLOUD_SERVICE
 MITCAD_CLOUD_SERVICE=$(cat "$work/address")
 
 export MITCAD_TEST_KEYCHAIN=off MITCAD_TEST_CLOUD_ENABLED=1 MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null"
-export MITCAD_CLOUD_SHOTS=$work/shots
 MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=70 \
   MITCAD_TEST_INPUT=$here/ui-scripts/file-menu.mitcad-ui \
   ui_run_app file-menu --ui=qt --no-recovery --no-mcp --no-native-dialogs

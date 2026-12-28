@@ -14,10 +14,14 @@ namespace mitcad {
 namespace {
 
 // The texts of the "versions" of a library_fetch or library_list answer
-// ("v1.0.0 (3f9a2c1)"), newest first.
+// ("v1.0.0 (3f9a2c1)"), newest first; not of one that needs a newer MitCad,
+// which is no update (mitcad#7272).
 QStringList versionTexts(const QJsonArray& versions) {
   QStringList texts;
   for (const QJsonValue& version : versions) {
+    if (version.toObject().value(QStringLiteral("needs_mitcad")).isObject()) {
+      continue;
+    }
     const QString text = version.toObject().value(QStringLiteral("text")).toString();
     if (!text.isEmpty()) {
       texts << text;
@@ -150,6 +154,7 @@ void LibraryAutoUpdate::finish() {
   m_news.clear();
   if (!news.isEmpty()) {
     emit updated();
+    emit librariesChanged();
   }
   emit finished(summary(news, failed));
 }

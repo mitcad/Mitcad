@@ -13,6 +13,7 @@
 
 #include "../../framework/ParameterSuggest.hpp"
 #include "../../framework/TestSync.hpp"
+#include "../../mcp/LogNames.hpp"
 
 namespace {
 
@@ -325,7 +326,7 @@ void NativeExpressionField::fetch() {
   } catch (const std::exception& e) {
     // A job computes the model: the parameters read last.
     qDebug().noquote() << QStringLiteral("Parameter browser: parameters not read now: %1")
-                              .arg(QString::fromUtf8(e.what()));
+                              .arg(logname::text(QString::fromUtf8(e.what())));
   }
 }
 

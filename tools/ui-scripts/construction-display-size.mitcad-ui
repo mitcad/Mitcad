@@ -75,15 +75,18 @@ expect-input-text display_size '^$'
 mark
 button '^OK$'
 wait-log '^Edited F2$' 30
+wait-log '^Datum F2 drawn 100 x 100 mm \(default\)$' 30
+wait-log '^Message band full: hint Done[.]$' 30
+wait-idle
+# The edit's hint takes a row of the window at the bottom until it fades
+# (6 s), and a Fit frames into the part of the view the cards leave free:
+# step 7's fits are compared without it (mitcad#4768). Waited out, not
+# closed: Docked shows it in the status bar, where it has no x.
+wait-log '^Message band freed: hint Done\. \(faded\)$' 30
 wait-idle
 expect-model-text '{"query":"datum","uid":"F2"}' 'display_size' '^null$'
 expect-model-text '{"query":"datum","uid":"F2"}' 'drawn.source' '^default$'
-wait-log '^Datum F2 drawn 100 x 100 mm \(default\)$' 30
 expect-undo-depth ${start} 2
-# The edit's hint takes a row of the window at the bottom until it fades
-# (6 s), and a Fit frames into the part of the view the cards leave free:
-# step 7's fits are compared without it (mitcad#4768).
-wait-log '^Message band freed: hint Done\. \(faded\)$' 30
 
 # 3. Keep Screen Size on Plane1 and Axis1.
 mark
@@ -114,7 +117,6 @@ expect-undo-depth ${start} 4
 mark
 wheel-logged '^Datum F3 at ' 15
 wait-idle
-sleep 500
 wait-log '^Datum F2 at ' 30
 mark
 click-logged '^Datum F2 at '
@@ -164,7 +166,7 @@ expect-undo-depth ${placed} 1
 # narrower view the plane's 80 px square would lie over the axis.
 key Escape
 wait-idle
-sleep 500
+wait-log '^Datum F6 in O1 at ' 30
 mark
 click-logged '^Datum F6 in O1 at '
 wait-log '^Selected: .*\[axis F6 in O1\]' 30
@@ -183,7 +185,7 @@ expect-model-text '{"query":"datum","uid":"F5"}' 'screen_size' '^true$'
 expect-undo-depth ${placed} 2
 key Escape
 wait-idle
-sleep 500
+wait-log '^Datum F5 in O1 at ' 30
 mark
 click-logged '^Datum F5 in O1 at '
 wait-log '^Selected: .*\[plane F5 in O1\]' 30
@@ -198,7 +200,6 @@ wait-idle
 mark
 wheel-logged '^Datum F5 in O1 at ' 15
 wait-idle
-sleep 500
 wait-log '^Datum F5 in O1 at ' 30
 mark
 click-logged '^Datum F5 in O1 at '
@@ -230,8 +231,10 @@ mark
 button '^OK$'
 wait-log '^Edited F2$' 30
 wait-log '^Datum F2 drawn 50000 x 50000 mm \(display_size\)$' 30
-# Its hint faded first, as the first edit's (step 2): the fits below are
-# made with the same free part of the view as the one above.
+wait-log '^Message band full: hint Done[.]$' 30
+wait-idle
+# Its hint faded first, as step 2's: the fits below are made with the same
+# free part of the view as the one above.
 wait-log '^Message band freed: hint Done\. \(faded\)$' 30
 wait-idle
 mark
@@ -294,6 +297,8 @@ wait-log '^View: fitted, scale ' 30
 wait-idle
 capture fit_reopened '^View: fitted, scale ([0-9.]+) mm per view height$'
 expect-near ${fit_reopened} ${fit_default} 0.02
+# A pause: the camera's rest after the fit (250 ms) logs the places again
+# only when the fit moved the view, so there is no line to wait for.
 sleep 500
 mark
 click-logged '^Datum F5 in O1 at '

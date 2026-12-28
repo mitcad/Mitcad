@@ -15,9 +15,10 @@
 #   1. An unfinished command (Box, its Length typed and partly selected) in
 #      the holder: Ctrl held, Ctrl+Tab, Ctrl let go shows the part as a
 #      click on its tab does, and the other way round; back in the holder,
-#      the command, its typed text and selection are as they were. A held
-#      switch canceled with Esc changes nothing and gives the keyboard back
-#      to the field; the command is not canceled.
+#      the command, its typed text and selection are as they were, also
+#      after one quick Ctrl+Tab out of the field and one back. A held switch
+#      canceled with Esc changes nothing and gives the keyboard back to the
+#      field; the command is not canceled.
 #   2. The part lent to Edit in Place in the holder (a box added, not
 #      finished): the keys and the tabs give the same design, the lent
 #      part's disabled commands and its notice, and the holder's pending

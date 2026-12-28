@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! A drawing's sheets held shared (mitcad#4828): a command on one sheet of
 //! a drawing with many sheets copies that sheet only, so that `set_drawing`
-//! neither compares nor checks the others again; undo and redo bring back
-//! the very sheets; the model-wide passes (a parameter's rename, Reparent
-//! Occurrence) copy a drawing, and a sheet of it, only when they change it.
+//! neither compares nor checks the others again (undo and redo, which bring
+//! back the very drawings: `shared_drawings_4731_tests`); the model-wide
+//! passes (a parameter's rename, Reparent Occurrence) copy a drawing, and a
+//! sheet of it, only when they change it.
 
 use serde_json::{Value, json};
 
@@ -99,23 +100,10 @@ fn a_command_on_one_sheet_leaves_the_other_sheets_shared() {
     assert_eq!(shared_sheets(&after[1], &before[1]), all_but(3));
     assert_eq!(shared(&after, &before), [true, false, true]);
 
-    // The undo step holds the drawing as it was.
-    let step = doc.history_state(true).expect("an undo step");
-    assert_eq!(shared(&step.drawings, &before), [true, true, true]);
-
-    // Undo and redo bring back the very drawings and sheets.
-    doc.undo().expect("undone");
-    assert_eq!(shared(doc.drawings(), &before), [true, true, true]);
-    doc.redo().expect("done again");
-    assert_eq!(shared(doc.drawings(), &after), [true, true, true]);
-    assert_eq!(shared_sheets(&doc.drawings()[1], &before[1]), all_but(3));
-
-    // Recompute All compares the drawings by pointer: no step, nothing
-    // copied.
+    // Recompute All compares the drawings by pointer: no step.
     let depth = doc.undo_depth();
     doc.try_recompute_all().expect("recomputed");
     assert_eq!(doc.undo_depth(), depth);
-    assert_eq!(shared(doc.drawings(), &after), [true, true, true]);
 
     // A view moved on the first sheet copies that sheet only.
     let before = doc.drawings()[1].clone();

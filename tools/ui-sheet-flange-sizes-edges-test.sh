@@ -52,5 +52,7 @@ edges() {
 }
 
 edges "Floating" --chrome=floating
-edges "Docked" --chrome=docked
+if ui_layout_part docked; then
+  edges "Docked" --chrome=docked
+fi
 ui_finish 'UI sheet flange sizes on several edges'

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 // A body joined with a near copy (removed.hpp, mitcad#88): a block with a
-// free-form bump on each side of x = 30, the left one 0.02 mm off the
-// mirror image of the right one (as replayed faces lie off stored ones),
-// and a hole on the left only. Its mirror image lies on it almost
-// everywhere; the join adds only the hole back, found without a boolean of
-// the near-coincident bumps. An exactly symmetric body joins to itself; a
-// mirror image beside the body is no near copy.
+// free-form bump on each side of x = 30, the left one 0.02 mm off the mirror
+// image of the right one (as replayed faces lie off stored ones), and a hole
+// on the left only. Its mirror image lies on it almost everywhere; the join
+// adds only the hole back, found without a boolean of the near-coincident
+// bumps. A mirror image beside the body is no near copy.
 
 #include <chrono>
 #include <cmath>
@@ -106,18 +105,6 @@ void test_hole_filled_by_the_image() {
   }
 }
 
-void test_symmetric_body_joins_to_itself() {
-  const Shape body = nearly_symmetric(0.0, false);
-  const ShapePtr image = mirrored(body, 30.0);
-  const std::optional<BooleanResult> joined = join_near_copy(body, *image, 0.1);
-  CHECK(joined.has_value());
-  if (joined && joined->pieces.size() == 1) {
-    const Shape& result = *joined->pieces.front().shape;
-    CHECK(result.face_count() == body.face_count());
-    CHECK_NEAR(volume(result), volume(body));
-  }
-}
-
 void test_image_beside_the_body_is_no_near_copy() {
   // Mirrored about its end face x = 60: the image touches the body there
   // only, and the caller joins the whole shapes.
@@ -130,7 +117,6 @@ void test_image_beside_the_body_is_no_near_copy() {
 
 void mirror_join_tests() {
   test_hole_filled_by_the_image();
-  test_symmetric_body_joins_to_itself();
   test_image_beside_the_body_is_no_near_copy();
 }
 

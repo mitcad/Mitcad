@@ -17,13 +17,21 @@
 // the end face and the two curves where the vault meets the corner
 // roundings, one chain): the rounding vanishes where the vault comes
 // tangent to the corner roundings at the springing.
-// - r = 10 (tangent: the walk stops short of the vertex), 10.00001 and
-//   10.0001 (0.0014 and 0.0045 rad apart there): built, valid, each
-//   removing what the tangent vault's rounding removes when it ends in a
-//   point (4.8 to 4.9, within 1e-4), every tolerance within the hundredth
-//   of the radius the ends may move.
-// - The boundary: r = 10.001 (0.014 rad, past the 0.002): no end moved, a
-//   corner of its own, built and valid as before (removing a little less).
+// - r = 10 (tangent: the walk stops short of the vertex), 10.000001,
+//   10.00001 and 10.0001 (0.00045, 0.0014 and 0.0045 rad apart there):
+//   built, valid, each removing what the tangent vault's rounding removes
+//   when it ends in a point (4.8 to 4.9, within 1e-4), every tolerance
+//   within the hundredth of the radius the ends may move; up to 10.00001
+//   the rounding is five faces more. (At 10.000001 the walk stopped with an
+//   end section of micrometres off the vertex and the corner failed, at
+//   10.00001 a cap of micrometres was built whose wire intersects itself.)
+// - Port patch 7049: r = 10.0005, 10.002, 10.005 and 10.02 (0.010, 0.020,
+//   0.032 and 0.063 rad), and 10.001 with them: the vault and the wall go on
+//   at the same angle past the vertex, tangent for the contour, and the
+//   corner rounding runs out smoothly into the wall there, so that no face at
+//   the vertex closes the rounding: it ends in a point at the vertex. One
+//   valid solid each, removing 4.8 to 4.9, less the wider the angle. Without
+//   the patch 10.0005, 10.005 and 10.02 are not valid.
 
 #include <cmath>
 
@@ -85,8 +93,8 @@ TopoDS_Shape vault_end_rounded(const TopoDS_Shape& body) {
 }
 
 // What the rounding of the vault's end removes; -1 where it fails or is
-// invalid.
-double removed_by_rounding(double r, double& tolerance) {
+// invalid. `faces` gets how many faces it adds.
+double removed_by_rounding(double r, double& tolerance, int& faces) {
   const TopoDS_Shape body = vaulted_block(r);
   CHECK(port::valid(body));
   if (!port::valid(body)) {
@@ -98,36 +106,55 @@ double removed_by_rounding(double r, double& tolerance) {
     return -1.0;
   }
   tolerance = port::max_tolerance(result);
+  faces     = port::count_of(result, TopAbs_FACE) - port::count_of(body, TopAbs_FACE);
   return port::volume_of(body) - port::volume_of(result);
 }
 
-// The tangent vault and vaults a hundredth and a tenth of a micrometre
-// off: the rounding vanishes at the springing in a point.
+// The tangent vault and vaults a thousandth, a hundredth and a tenth of a
+// micrometre off: the rounding vanishes at the springing in a point.
 void test_rounding_vanishing_where_its_faces_come_tangent() {
   double       tolerance = 0.0;
-  const double tangent   = removed_by_rounding(10.0, tolerance);
+  int          faces     = 0;
+  const double tangent   = removed_by_rounding(10.0, tolerance, faces);
   CHECK(tangent > 4.8 && tangent < 4.9);
   CHECK(tolerance < 0.01);
-  for (const double r : {10.00001, 10.0001}) {
-    const double removed = removed_by_rounding(r, tolerance);
+  CHECK(faces == 5);
+  for (const double r : {10.000001, 10.00001, 10.0001}) {
+    const double removed = removed_by_rounding(r, tolerance, faces);
     CHECK(removed > 0.0);
     if (removed <= 0.0) {
       continue;
     }
     CHECK_NEAR_TOL(removed, tangent, 1e-4);
     CHECK(tolerance < 0.01);
+    std::printf("vault %.6f: %d faces more\n", r, faces);
+    if (r < 10.00005) {
+      CHECK(faces == 5);
+    }
   }
 }
 
-// The boundary: the vault crosses the walls at 0.014 rad, past the 0.002:
-// a corner of its own, as before, removing a little less.
-void test_rounding_at_a_vault_crossing_the_walls_is_as_before() {
-  double       tolerance = 0.0;
-  const double removed   = removed_by_rounding(10.001, tolerance);
-  CHECK(removed > 4.8 && removed < 4.9);
+// The vault crossing the walls at 0.010 to 0.063 rad: one valid solid at each
+// angle, removing evenly less the wider it is.
+void test_rounding_ending_between_nearly_tangent_faces() {
+  double before = 4.9;
+  for (const double r : {10.0005, 10.001, 10.002, 10.005, 10.02}) {
+    const TopoDS_Shape body = vaulted_block(r);
+    CHECK(port::valid(body));
+    const TopoDS_Shape result = vault_end_rounded(body);
+    CHECK(port::valid(result));
+    if (!port::valid(body) || !port::valid(result)) {
+      continue;
+    }
+    CHECK(port::count_of(result, TopAbs_SOLID) == 1);
+    const double removed = port::volume_of(body) - port::volume_of(result);
+    CHECK(removed > 4.8 && removed < before);
+    CHECK(port::max_tolerance(result) < 0.01);
+    before = removed;
+  }
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("0130", test_rounding_vanishing_where_its_faces_come_tangent);
-MITCAD_PORT_TEST("0130", test_rounding_at_a_vault_crossing_the_walls_is_as_before);
+MITCAD_PORT_TEST("0130", test_rounding_ending_between_nearly_tangent_faces);

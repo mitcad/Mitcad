@@ -12,16 +12,13 @@
 #include <optional>
 #include <vector>
 
+#include <QColor>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
 
 #include "CamToolpaths.hpp"
-
-namespace mitcad {
-enum class ColorRole; // framework/Theme.hpp
-}
 
 namespace mitcad::cam {
 
@@ -42,11 +39,12 @@ struct StockGrid {
   std::size_t nodes() const { return static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny); }
 };
 
-// Applies runs to the heights (one per node, mm): pairs of a height (µm)
-// and a count of nodes, a negative count leaving that many as they are.
+// Applies runs to the heights (one per node, mm): pairs of a height (µm,
+// or `perMm` units a millimetre) and a count of nodes, a negative count
+// leaving that many as they are.
 // False, the heights unchanged in part, when the runs do not cover the
 // nodes exactly.
-bool applyRuns(const QJsonArray& runs, std::vector<float>& heights);
+bool applyRuns(const QJsonArray& runs, std::vector<float>& heights, double perMm = 1000.0);
 
 // The classes of the stock compared with the part (simulation S6; the
 // `cam_playback` answer's `compare`), one per node: 0 no material, 1 left
@@ -56,16 +54,45 @@ bool applyRuns(const QJsonArray& runs, std::vector<float>& heights);
 enum class StockClass : unsigned char { Cut = 0, Left = 1, Within = 2, Over = 3, Gouge = 4, NotJudged = 5 };
 constexpr int kStockClasses = 6;
 
-// How the stock looks (S6-4): its Stock Material's colour and finish,
-// aluminium when none is set.
-enum class StockLook { Aluminium, Steel, Stainless, Plastic, Wood, Brass, Copper };
-// The look of a `cam_playback` answer's `material` (a Stock Material's
-// name, "aluminium_6061", or null).
+// How the stock looks (S6-4, mitcad#7215): its material's own appearance,
+// its colour and finish; aluminium without a Stock Material, or for one that
+// has no appearance.
+struct StockLook {
+  QString material;       // the material's id, for the log; empty without one
+  QColor color;           // its appearance's, sRGB; invalid for the aluminium
+  double metalness = 1.0; // 0 to 1
+  double roughness = 0.4; // 0 mirror to 1 matte
+  bool operator==(const StockLook& other) const {
+    return material == other.material && color == other.color && metalness == other.metalness &&
+           roughness == other.roughness;
+  }
+  bool operator!=(const StockLook& other) const { return !(*this == other); }
+};
+// The look of a `cam_playback` answer's `material` (`{id, name, look:
+// {color, metalness, roughness}}`, or null).
 StockLook stockLookOf(const QJsonValue& material);
-// Its colour's role (CamStockAluminium ...).
-ColorRole stockLookRole(StockLook look);
-// "aluminium", "steel", "stainless", "plastic", "wood": for the log.
-QString stockLookName(StockLook look);
+// Its colour in the view, on a light or a dark background: the material's
+// hue, between the darkest and the lightest at which steps, walls and shade
+// still show, and apart in lightness from the colours Simulate marks the
+// stock with (the material left, the comparison's classes, a cut into the
+// part) and from the part in the section, so that a cut face never reads as
+// one of them.
+QColor stockLookColor(const StockLook& look, bool dark);
+// How its surface takes the studio's light (view/StockShine.hpp): a metal
+// mirrors it, wood is matt, plastic smooth. By the appearance: a metal from
+// half metallic up; else matt from a roughness of 0.5, where the library's
+// woods and panels start and none of its plastics reaches.
+enum class StockSurface { Metal = 0, Matt = 1, Smooth = 2 };
+StockSurface stockSurface(const StockLook& look);
+// Its highlights: how bright (0 to 1) and how sharp (0 to 1).
+struct StockFinish {
+  double shine = 0.85;
+  double gloss = 0.78;
+};
+StockFinish stockFinish(const StockLook& look);
+// "aluminium" without a material, else its id and its appearance's colour,
+// "titanium #8a8d91": for the log.
+QString stockLookName(const StockLook& look);
 // Applies class runs (pairs of a class and a count, a negative count
 // leaving that many as they are); false as applyRuns.
 bool applyClassRuns(const QJsonArray& runs, std::vector<unsigned char>& classes);

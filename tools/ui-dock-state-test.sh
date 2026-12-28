@@ -47,6 +47,7 @@
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-test-lib.sh"
+ui_layout_only docked "the Docked layout's docks kept between starts"
 trap 'ui_cleanup' EXIT
 CONF=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 

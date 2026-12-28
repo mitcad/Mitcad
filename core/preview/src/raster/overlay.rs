@@ -48,6 +48,13 @@ pub(super) fn draw(
             }
         }
     }
+    // An image on the face lies behind it (mitcad#7204).
+    let drawn = target.depth.iter().zip(&depth);
+    for (cover, (now, was)) in target.cover.iter_mut().zip(drawn) {
+        if now != was {
+            *cover = *now;
+        }
+    }
     target.depth = depth;
     target.slack = slack;
 }

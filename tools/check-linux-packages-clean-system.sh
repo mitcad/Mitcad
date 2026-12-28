@@ -9,6 +9,8 @@
 #   /etc/os-release has a VERSION of its own and with programs whose
 #   --version prints a second line after the version (both failed the upgrade
 #   step of 0.96.0's run on every system); each step has one RESULT line;
+# - the launch step fails when MitCad does not use the saved interface
+#   language (mitcad#7064);
 # - the upgrade step fails when mitcad-cli prints another version after it,
 #   and names both versions;
 # - the removal fails when a file is left.
@@ -74,7 +76,15 @@ EOF
 stand_in mitcad << 'EOF'
 case $1 in
   --version) printf 'MitCad 1.2.3\ntrial identity: off\n' ;;
-  *) printf '\211PNG\r\n' > "${!#}" ;;
+  *)
+    code=$(sed -n 's/^language=//p' "$XDG_CONFIG_HOME/Mitcad/Mitcad.conf")
+    if [ "$CASE" = no-catalogue ]; then
+      echo "Language: en (preference $code has no catalogue)"
+    else
+      echo "Language: $code (preference)"
+    fi
+    printf '\211PNG\r\n' > "${!#}"
+    ;;
 esac
 EOF
 
@@ -100,6 +110,11 @@ grep -q "^RESULT launch ok MitCad 1\.2\.3, the demo block's screenshot (" "$WORK
 grep -qxF 'RESULT upgrade ok 1.2.3-0 -> 1.2.3-1' "$WORK/out" || fail "the upgrade did not pass"
 grep -qxF 'RESULT remove ok no file left' "$WORK/out" || fail "the removal did not pass"
 [ "$(grep -vc '^RESULT ' "$WORK/out")" = 0 ] || fail "a line of the output is no RESULT line"
+
+run no-catalogue
+[ "$status" = 1 ] || fail "a saved language that is not used ended with status $status"
+grep -qxF 'RESULT launch failed the saved interface language es is not used' "$WORK/out" ||
+  fail "the launch's failure does not name the language"
 
 run other-version
 [ "$status" = 1 ] || fail "another version after the upgrade ended with status $status"

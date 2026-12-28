@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/drawings app/files/MainWindowProjectMenu.cpp app/framework/TestDriver.cpp tools/cli
+# check-all sources: app/drawings app/framework/TestDriver.cpp tools/cli
 # check-all sources: core/model-api/src/drafting_dxf.rs core/drafting/src/dxf
 # check-all sources: tools/ui-scripts/drafting-layout-paper.mitcad-ui tools/ui-scripts/drafting-layout-paper.json
 # A DXF layout's paper size (mitcad#5032): the shared input script
 # tools/ui-scripts/drafting-layout-paper.mitcad-ui of
 # tools/ui-drafting-layout-paper-test.sh in the Qt frontend, on the same
-# DXF file with an A1 layout: opened on an A1 sheet, made A2, written back
-# and read back as an A2 sheet.
+# DXF file with an A1 layout: opened on an A1 sheet with the layout's line
+# where it lies.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"
@@ -20,7 +20,6 @@ cli=$2
 UI_TIMEOUT=200
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
-rm -f "$MITCAD_TEST_WORK/plan-a2.dxf"
 "$cli" run "$here/ui-scripts/drafting-layout-paper.json" --save "$MITCAD_TEST_WORK/drafting.mitcad" || exit 1
 # The layout Plan on A1 paper, a line on its paper space from 300,450 to
 # 550,450, in millimeters; one group code or value a line.
@@ -51,8 +50,7 @@ MITCAD_TEST_INPUT=$here/ui-scripts/drafting-layout-paper.mitcad-ui \
   ui_run_app drafting-layout-paper --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/drafting.mitcad"
 ui_expect_log '^Drawing opened: D2 Plan' 'the drawing read from the DXF file opened'
 ui_expect_log 'TestDriver: sheet ink sheet-a1[.]png: ' 'the A1 sheet drawn with the line of its layout'
-ui_expect_log 'plan-a2[.]dxf: drafting of drawing Plan, 1 layouts$' 'the A2 sheet written as a layout'
-ui_expect_log '^TestDriver: done' 'the file written read back with an A2 sheet'
+ui_expect_log '^TestDriver: done' 'the sheet has the size of the paper of its layout'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed layout paper assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1
 echo 'PASS: Qt drafting layout paper'

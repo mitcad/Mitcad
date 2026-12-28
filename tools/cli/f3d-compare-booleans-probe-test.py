@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: MIT
 """Where the final bodies' boolean differences spend their time (mitcad#5280;
-the design is never committed). A probe: it prints figures and never fails.
-Two ctests of the twice-daily category (tools/test-categories.tsv,
-mitcad#5994), so that a regression can be followed from check to check:
-cli.f3d_compare_booleans_bodies (`--part import`) imports the design and
-writes its final bodies, cli.f3d_compare_booleans_probe (`--part probe`)
-probes them, several at once. In one test, one after another, they took 230
-to 270 s of a check. Without --part both run, by hand.
+the design is never committed). A probe, run by hand: it prints figures and
+never fails, so it is no ctest (it was two until 27.12.2026). `--part import`
+imports the design and writes its final bodies, `--part probe` probes them,
+several at once; without --part both run, one after another, in 230 to 270 s.
 
 The design 5ef2dbd5 is found by its content id (the first 8 hex digits of
 its SHA-256) under MITCAD_F3D_MODELS and MITCAD_F3D_BACKUP (each one folder

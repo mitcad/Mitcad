@@ -11,8 +11,9 @@
 #      shown as before), the selection stays and so does the step. Body2's
 #      eye stays free (it hides and shows Body2); a pick of Body2's row is a
 #      mismatch and the step stays; Body1's row name completes it.
-#   2. Browser Show eye Right: the same holds in the right column, and the
-#      row name completes the step.
+#   2. Browser Show eye Right, with no panel open: the same holds in the
+#      right column, and the row name completes the step. (What is open plays
+#      no part in where the eye is; the contexts are step 1's.)
 #   3. Classic again, for the next run's start.
 # Run twice by tools/ui-guide-browser-eye-test.sh (Linux): in the Floating
 # and in the Docked layout.
@@ -45,8 +46,6 @@ expect-widget-property guideCalloutNote visible true
 expect-widget-property guideCallout visible true
 wait-idle
 expect-no-log '^Eye click |^Visibility Root/Bodies/Body1: |^Bodies shown: |^Selected: |^Guide: step rowC (done|left)'
-# Apart from the press, so that the two are no double-click.
-sleep 800
 mark
 dblclick-logged '^Browser eye Root/Bodies/Body1 at '
 expect-log '^Guide: step rowC Show eye of its target row held back [(]double-click[)]$' 20
@@ -54,19 +53,16 @@ wait-idle
 expect-widget-property guideCallout visible true
 expect-no-log '^Eye click |^Visibility Root/Bodies/Body1: |^Bodies shown: |^Selected: |^Guide: step rowC (done|left)'
 # Another row's eye stays free: Body2 hidden, then shown again.
-sleep 800
 mark
 click-logged '^Browser eye Root/Bodies/Body2 at '
 expect-log '^Visibility Root/Bodies/Body2: hidden$' 20
 wait-idle
-sleep 800
 mark
 click-logged '^Browser eye Root/Bodies/Body2 at '
 expect-log '^Visibility Root/Bodies/Body2: shown$' 20
 wait-idle
 expect-no-log '^Guide: step rowC Show eye|^Guide: step rowC (done|left)'
 # Another row picked: a mismatch, the step stays.
-sleep 800
 mark
 click-logged '^Browser Root/Bodies/Body2 at '
 expect-log '^Guide: step rowC pick body .*, not its body F1[.]b0$' 20
@@ -74,7 +70,6 @@ wait-idle
 expect-widget-property guideCallout visible true
 expect-no-log '^Guide: step rowC (done|left)'
 # The target row's name: done.
-sleep 800
 mark
 click-logged '^Browser Root/Bodies/Body1 at '
 expect-log '^Guide: step rowC done: body F1[.]b0 picked$' 20
@@ -103,7 +98,6 @@ mark
 click-logged '^Browser eye Root/Bodies/Body1 at '
 expect-log '^Guide: step sketchC Show eye of its target row held back [(]press[)]$' 20
 wait-idle
-sleep 800
 dblclick-logged '^Browser eye Root/Bodies/Body1 at '
 expect-log '^Guide: step sketchC Show eye of its target row held back [(]double-click[)]$' 20
 wait-idle
@@ -129,7 +123,6 @@ mark
 click-logged '^Browser eye Root/Bodies/Body1 at '
 expect-log '^Guide: step commandC Show eye of its target row held back [(]press[)]$' 20
 wait-idle
-sleep 800
 dblclick-logged '^Browser eye Root/Bodies/Body1 at '
 expect-log '^Guide: step commandC Show eye of its target row held back [(]double-click[)]$' 20
 wait-idle
@@ -165,13 +158,11 @@ mark
 click-logged '^Browser eye Root/Bodies/Body1 at '
 expect-log '^Guide: step rowR Show eye of its target row held back [(]press[)]$' 20
 wait-idle
-sleep 800
 dblclick-logged '^Browser eye Root/Bodies/Body1 at '
 expect-log '^Guide: step rowR Show eye of its target row held back [(]double-click[)]$' 20
 wait-idle
 expect-widget-property guideCallout visible true
 expect-no-log '^Eye click |^Visibility Root/Bodies/Body1: |^Bodies shown: |^Selected: |^Guide: step rowR (done|left)'
-sleep 800
 mark
 click-logged '^Browser Root/Bodies/Body1 at '
 expect-log '^Guide: step rowR done: body F1[.]b0 picked$' 20
@@ -179,62 +170,6 @@ wait-idle
 mark
 key Escape
 wait-log '^Selected: nothing' 20
-wait-idle
-
-# In a sketch, on Body2's top face again.
-mark
-command sketch.create
-wait-log '^Pick face F2[.]b0/F2:top at ' 20
-wait-idle
-mark
-click-pick 'face F2[.]b0/F2:top at '
-wait-log '^Sketch started on [{]"body":"F2[.]b0","face":"F2:top"[}]' 20
-wait-idle
-mark
-guide-step '{"id": "sketchR", "text": "Select Body1 in the Browser.", "target": {"browser": "Body1"}, "done": {"pick": {"body": "F1.b0"}}}'
-expect-log '^Guide: step sketchR started: target Browser row Body1' 20
-wait-idle
-mark
-click-logged '^Browser eye Root/Bodies/Body1 at '
-expect-log '^Guide: step sketchR Show eye of its target row held back [(]press[)]$' 20
-wait-idle
-sleep 800
-dblclick-logged '^Browser eye Root/Bodies/Body1 at '
-expect-log '^Guide: step sketchR Show eye of its target row held back [(]double-click[)]$' 20
-wait-idle
-expect-no-log '^Eye click |^Visibility Root/Bodies/Body1: |^Bodies shown: |^Selected: |^Guide: step sketchR (done|left)'
-mark
-guide-end
-expect-log '^Guide: step sketchR left [(]ended[)]$' 20
-wait-idle
-command sketch.finish
-wait-idle
-
-# With Fillet's panel open.
-mark
-command solid.fillet
-expect-log '^Command Fillet started'
-wait-idle
-mark
-guide-step '{"id": "commandR", "text": "Select Body1 in the Browser.", "target": {"browser": "Body1"}, "done": {"pick": {"body": "F1.b0"}}}'
-expect-log '^Guide: step commandR started: target Browser row Body1' 20
-wait-idle
-mark
-click-logged '^Browser eye Root/Bodies/Body1 at '
-expect-log '^Guide: step commandR Show eye of its target row held back [(]press[)]$' 20
-wait-idle
-sleep 800
-dblclick-logged '^Browser eye Root/Bodies/Body1 at '
-expect-log '^Guide: step commandR Show eye of its target row held back [(]double-click[)]$' 20
-wait-idle
-expect-no-log '^Eye click |^Visibility Root/Bodies/Body1: |^Bodies shown: |^Selected: |^Command Fillet (cancelled|finished)|^Guide: step commandR (done|left)'
-mark
-guide-end
-expect-log '^Guide: step commandR left [(]ended[)]$' 20
-wait-idle
-mark
-key Escape
-expect-log '^Command Fillet cancelled'
 wait-idle
 
 # 3. Classic again: the next run starts as this one did.

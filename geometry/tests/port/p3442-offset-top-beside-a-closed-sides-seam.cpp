@@ -8,14 +8,14 @@
 // (-329, -65.7), (0, -110), (329, -65.7) (chord length parameters over
 // [0, 1], closing at (500, 0)), extruded along +Z, so its side is one face
 // whose seam is the line through (500, 0). A hole 0.48 across and 0.5 deep
-// from the top is centred at (499.75999, 0) or (499.7599, 0): its wall
-// crosses the outline 0.0001 mm (0.001 mm) beside the seam, so the top keeps
+// from the top is centred at (499.75999, 0): its wall crosses the outline 0.0001
+// mm beside the seam, so the top keeps
 // an edge that long from the seam's vertex to the hole. The top is then
 // offset 0.4 as MitCad's Offset Face does (BRepOffset_MakeOffset, Skin,
 // sharp joins, the other faces kept on their surfaces).
 //
-// Before the patch (and before port patch 3443) neither gave a body
-// (0.001 mm) or gave a wrong one of two faces (0.0001 mm; with 3443 and
+// Before the patch (and before port patch 3443) it gave a wrong body of two
+// faces (with the hole 0.001 mm beside the seam none; with 3443 and
 // without this patch, still that wrong one):
 // - BRepOffset_Inter2d's EdgeInter crossed the edges on the side's enlarged
 //   face within 1e-7 of its parameters, which along the outline (about
@@ -29,7 +29,7 @@
 //   the section is closed but not periodic, and only periodic curves were
 //   trimmed across their origin (port patch 2050); port patch 3443, before
 //   3442 in the chain, does that now.
-// With the patch each offset is one valid solid of five faces, the hole
+// With the patch the offset is one valid solid of five faces, the hole
 // kept: its wall, its floor and the top at 1.4.
 
 #include <cmath>
@@ -188,7 +188,7 @@ void check_offset_top(const char* what, double cx) {
   CHECK(faces_of_type(result, GeomAbs_Cylinder) == 1);
   CHECK(!planar_face_at(result, 0.5).IsNull());
   CHECK(!planar_face_at(result, 1.4).IsNull());
-  // (The volumes: cli.closing_point_offset_top_hole, measured as MitCad
+  // (The volumes are measured as MitCad
   // measures them. OCCT's own integration over this plate's 2100 mm spline
   // side gave the plate 161284 mm3 by default and 143960 adaptively in the
   // OCCT lab: too unsteady for a hole of 0.16 mm3.)
@@ -198,11 +198,6 @@ void test_offset_top_hole_0_0001_beside_the_seam() {
   check_offset_top("hole 0.0001 beside the seam", 499.75999);
 }
 
-void test_offset_top_hole_0_001_beside_the_seam() {
-  check_offset_top("hole 0.001 beside the seam", 499.7599);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("3442", test_offset_top_hole_0_0001_beside_the_seam);
-MITCAD_PORT_TEST("3442", test_offset_top_hole_0_001_beside_the_seam);

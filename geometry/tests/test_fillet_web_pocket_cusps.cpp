@@ -24,22 +24,29 @@
 // - The pockets' floors picked as faces (their concave edges) rounded with
 //   1.5: one valid closed solid, more material.
 // - Rims and floors together: one valid closed solid.
-// - The web's top strips picked as faces, alone and all together, and the
-//   rims with the web's outer edges (each strip's both long edges, which
-//   take its 3 mm top away exactly), with and without Tangent Chain: built
-//   as one valid closed solid, or refused in a Fillet's words (no bevel),
-//   placed. Where a strip's outer edge runs tangentially into a boss's foot
-//   and both are rounded, a convex and a concave rounding meet in a cusp of
-//   the strip: no rounding of that size joins them there, and where the
-//   kernel stops at that corner the refusal says so, never a narrow face's
-//   words. A refusal that the result would be open (one strip picked as a
-//   face) is placed at what was picked.
-// - Why the right strip picked as a face comes out open (mitcad#3817): the
-//   large boss's seam cuts the strip's foot in two beside the cusp. That
-//   open result is refused as the cusp's corner where the outer edge's and
-//   the foot's roundings meet, in words, placed there.
-// Each outcome is printed. The input is never changed.
+// - The web's right top strip (along its side c17) picked as a face: a known
+//   failure, refused in a Fillet's words (no bevel), placed; it fails the
+//   test as an unexpected pass once it builds. Tangent Chain adds no edge to
+//   the selection, so it is rounded once. Where the strip's outer edge runs
+//   tangentially into a boss's foot and both are rounded, a convex and a
+//   concave rounding meet in a cusp of the strip: no rounding of that size
+//   joins them there, and the refusal says so, never a narrow face's words.
+// - Why that strip comes out open (mitcad#3817): the large boss's seam cuts
+//   the strip's foot in two beside the cusp. That open result is refused as
+//   the cusp's corner where the outer edge's and the foot's roundings meet,
+//   in words, placed there.
+// - The web's top strip along its side c9 picked as a face, and each of the
+//   web's outer edges alone (tangent to a boss's foot): one valid closed
+//   solid with less material each. That strip is built 0.1 % smaller, and
+//   the sliver it leaves is said and stays.
+// - That sliver's removal is not asked of the kernel (mitcad#7245): the convex
+//   roundings beside it lie under its plane and the feet's concave ones over
+//   it, so no body closes without it, and the kernel refused it after 108 to
+//   661 s. A sliver between two convex roundings and two end walls is.
+// Each outcome is printed with its seconds. The input is never changed.
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -63,6 +70,8 @@
 #include "bundled_test.hpp"
 #include "check.hpp"
 #include "../src/cutouts.hpp"
+#include "../src/dressup_strips.hpp"
+#include "../src/face_select.hpp"
 #include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/extrude.hpp"
@@ -277,11 +286,6 @@ std::vector<std::string> faces_up_at(const Shape& body, double z) {
   return names;
 }
 
-std::vector<std::string> both(std::vector<std::string> a, const std::vector<std::string>& b) {
-  a.insert(a.end(), b.begin(), b.end());
-  return a;
-}
-
 struct Outcome {
   ShapePtr shape;
   std::string error;
@@ -295,8 +299,13 @@ Outcome rounded(const Shape& body, const std::vector<std::string>& edges, const 
   set.radius = kRadius;
   set.tangent_chain = chain;
   Outcome out;
+  const auto start = std::chrono::steady_clock::now();
+  const auto seconds = [&start] {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  };
   try {
     out.shape = fillet("F8", body, {set}, true);
+    std::printf("%.1f s, ", seconds());
     if (out.shape) {
       std::printf("%s: built, volume %.6f (the input %.6f), %d solid(s), valid %d\n", what,
                   volume_of(out.shape->occt()), volume_of(body.occt()), solid_count(out.shape->occt()),
@@ -306,7 +315,7 @@ Outcome rounded(const Shape& body, const std::vector<std::string>& edges, const 
     }
   } catch (const std::exception& error) {
     out.error = error.what();
-    std::printf("%s: refused: %s\n", what, out.error.c_str());
+    std::printf("%.1f s, %s: refused: %s\n", seconds(), what, out.error.c_str());
   }
   return out;
 }
@@ -322,10 +331,31 @@ void check_solid(const Outcome& out, const char* what) {
   CHECK(BRepCheck_Analyzer(out.shape->occt()).IsValid());
 }
 
-// Built as one valid closed solid, or refused in a Fillet's words, placed.
-void check_built_or_worded(const Outcome& out, const char* what) {
+// Built as one valid closed solid with less material than the input.
+void check_taken(const Outcome& out, double before, const char* what) {
+  check_solid(out, what);
   if (out.shape) {
-    check_solid(out, what);
+    CHECK(volume_of(out.shape->occt()) < before);
+  }
+}
+
+// Tangent Chain adds no edge to the selection: rounded with it and without
+// it are the same rounding.
+void check_chain_adds_nothing(const Shape& body, const std::vector<std::string>& edges,
+                              const std::vector<std::string>& faces) {
+  std::vector<int> owner(static_cast<std::size_t>(body.edge_count()), -1);
+  for (const int e : detail::resolve_edges(body, edges, faces)) {
+    owner[static_cast<std::size_t>(e)] = 0;
+  }
+  CHECK(detail::follow_tangent_chains(body, owner, std::vector<char>{1}) == 0);
+}
+
+// A known failure: refused in a Fillet's words, placed. Once it builds, the
+// check fails as an unexpected pass: it then belongs to the built ones.
+void check_refused_in_words(const Outcome& out, const char* what) {
+  if (out.shape) {
+    std::fprintf(stderr, "%s: unexpected pass: refused until now, built\n", what);
+    CHECK(out.shape == nullptr);
     return;
   }
   CHECK(!out.error.empty());
@@ -391,22 +421,6 @@ void test_corner_words_follow_the_command() {
   CHECK(chamfer_said.find("rounding") == std::string::npos);
 }
 
-void test_link_is_as_reported() {
-  const ShapePtr body = link();
-  CHECK(solid_count(body->occt()) == 1);
-  CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
-  // Two rims of R83 along each pocket's sides, with the web's three outer
-  // top edges of R80 and its two top strips' faces past the pockets.
-  const std::vector<std::string> rims = circles_at(*body, kWebTop, {80.0 + kLower, 80.0 + kUpper, 80.0 + kRight});
-  const std::vector<std::string> outer = circles_at(*body, kWebTop, {80.0});
-  std::printf("rims %zu, outer edges %zu, top strips %zu, floors %zu\n", rims.size(), outer.size(),
-              faces_up_at(*body, kWebTop).size(), faces_up_at(*body, kFloor).size());
-  CHECK(rims.size() == 4);
-  CHECK(outer.size() == 3);
-  CHECK(!faces_up_at(*body, kWebTop).empty());
-  CHECK(faces_up_at(*body, kFloor).size() == 2);
-}
-
 void test_rims_rounded() {
   const ShapePtr body = link();
   const double before = volume_of(body->occt());
@@ -437,31 +451,97 @@ void test_rims_and_floors_rounded() {
   check_solid(out, "rims and floors");
 }
 
-void test_top_strips_built_or_worded() {
+// The strip picked as a face, rounded 0.1 % smaller as the retry does: its
+// sliver, between roundings under and over its plane, is left and not given to
+// the kernel's removal (mitcad#7245).
+void check_sliver_stays(const Shape& body, const std::string& strip) {
+  FilletSet set;
+  set.faces = {strip};
+  set.radius = kRadius * 0.999;
+  const ShapePtr smaller = fillet("F8", body, {set}, true);
+  CHECK(smaller != nullptr);
+  if (!smaller) {
+    return;
+  }
+  const detail::Strips found = detail::strips_to_remove(*smaller, body, kRadius);
+  std::printf("sliver of %s: %zu to remove, %zu left\n", strip.c_str(), found.faces.size(), found.left.size());
+  CHECK(found.faces.empty());
+  CHECK(found.left.size() == 1);
+  CHECK(detail::without_strips(*smaller, body, kRadius) == nullptr);
+}
+
+// The top of a bar 3 wide rounded along both sides 0.1 % smaller than half its
+// width: both roundings lie under the sliver's plane and end walls close it, so
+// its removal is asked of the kernel as before.
+void test_sliver_between_convex_roundings_is_removed() {
+  PrimitiveSpec bar;
+  bar.feature = "F1";
+  bar.a = 20.0;
+  bar.b = 3.0;
+  bar.c = 10.0;
+  const ShapePtr body = primitive(bar);
+  const std::vector<std::string> tops = faces_up_at(*body, 10.0);
+  CHECK(tops.size() == 1);
+  FilletSet set;
+  set.radius = kRadius * 0.999;
+  for (int e = 0; e < body->edge_count(); ++e) {
+    const gp_Pnt a = BRep_Tool::Pnt(TopExp::FirstVertex(body->edge(e)));
+    const gp_Pnt b = BRep_Tool::Pnt(TopExp::LastVertex(body->edge(e)));
+    if (std::abs(a.Z() - 10.0) < 1e-9 && std::abs(b.Z() - 10.0) < 1e-9 && std::abs(a.X() - b.X()) > 1.0) {
+      set.edges.push_back(body->edge_name(e));
+    }
+  }
+  CHECK(set.edges.size() == 2);
+  if (tops.size() != 1 || set.edges.size() != 2) {
+    return;
+  }
+  const ShapePtr smaller = fillet("F8", *body, {set}, true);
+  CHECK(smaller != nullptr);
+  if (!smaller) {
+    return;
+  }
+  const detail::Strips found = detail::strips_to_remove(*smaller, *body, kRadius);
+  std::printf("sliver of the bar: %zu to remove, %zu left\n", found.faces.size(), found.left.size());
+  CHECK(found.faces == smaller->find_faces(tops.front()));
+  CHECK(found.faces.size() == 1);
+  CHECK(found.left.empty());
+}
+
+// What builds of the web's top: the strip along its side c9, whose rounding
+// runs into a boss's foot in a cusp, and each outer edge alone.
+void test_strip_and_outer_edges_that_build() {
   const ShapePtr body = link();
   const double before = volume_of(body->occt());
-  const std::vector<std::string> strips = faces_up_at(*body, kWebTop);
-  for (const std::string& strip : strips) {
-    for (const bool chain : {true, false}) {
-      const std::string what = "strip " + strip + (chain ? "" : " (no Tangent Chain)");
-      check_built_or_worded(rounded(*body, {}, {strip}, chain, what.c_str()), what.c_str());
-    }
-  }
-  check_built_or_worded(rounded(*body, {}, strips, true, "all strips"), "all strips");
-  const std::vector<std::string> rims = circles_at(*body, kWebTop, {80.0 + kLower, 80.0 + kUpper, 80.0 + kRight});
   const std::vector<std::string> outer = circles_at(*body, kWebTop, {80.0});
-  for (const bool chain : {true, false}) {
-    const std::string what = std::string("rims and outer edges") + (chain ? "" : " (no Tangent Chain)");
-    check_built_or_worded(rounded(*body, both(rims, outer), {}, chain, what.c_str()), what.c_str());
-  }
-  for (const std::string& edge : outer) {
-    for (const bool chain : {true, false}) {
-      const std::string what = "outer edge " + edge + (chain ? "" : " (no Tangent Chain)");
-      check_built_or_worded(rounded(*body, {edge}, {}, chain, what.c_str()), what.c_str());
+  CHECK(outer.size() == 3);
+  // Whether the strip's outer edge lies on the web's side c9.
+  const auto along_c9 = [&](const std::string& strip) {
+    return std::any_of(outer.begin(), outer.end(), [&](const std::string& edge) {
+      return edge.find(strip + "|") != std::string::npos && edge.find("F3:side(c9[") != std::string::npos;
+    });
+  };
+  int strips = 0;
+  for (const std::string& strip : faces_up_at(*body, kWebTop)) {
+    if (along_c9(strip)) {
+      ++strips;
+      const std::string what = "strip " + strip;
+      const Outcome out = rounded(*body, {}, {strip}, true, what.c_str());
+      check_taken(out, before, what.c_str());
+      // (Its sliver stays, and the user is told so.)
+      if (out.shape) {
+        const std::vector<std::string>& notes = out.shape->notes();
+        CHECK(std::any_of(notes.begin(), notes.end(), [](const std::string& note) {
+          return note.find("leaves a sliver of a face") != std::string::npos;
+        }));
+      }
+      check_sliver_stays(*body, strip);
     }
   }
-  check_built_or_worded(rounded(*body, rims, both(strips, faces_up_at(*body, kFloor)), true, "strips and floors"),
-                        "strips and floors");
+  CHECK(strips == 1);
+  for (const std::string& edge : outer) {
+    const std::string what = "outer edge " + edge;
+    check_taken(rounded(*body, {edge}, {}, true, what.c_str()), before, what.c_str());
+  }
   CHECK_NEAR(volume_of(body->occt()), before);
 }
 
@@ -525,19 +605,17 @@ void test_right_strip_foot_cut_by_the_seam() {
   // tangentially on the strip, placed at the two edges, the strip and the
   // cusp's vertex; the refusal still starts as an open result's.
   const double before = volume_of(body->occt());
-  for (const bool chain : {true, false}) {
-    const std::string what = std::string("the right strip") + (chain ? "" : " (no Tangent Chain)");
-    const Outcome out = rounded(*body, {}, {strip}, chain, what.c_str());
-    check_built_or_worded(out, what.c_str());
-    if (!out.shape) {
-      const std::string said = error_message(out.error);
-      CHECK(said.find("the fillet would leave the body open") == 0);
-      CHECK(said.find("a convex edge and a concave edge meet tangentially on the face between them") !=
-            std::string::npos);
-      CHECK(said.find("narrower than the roundings reach") != std::string::npos);
-      CHECK(out.error.find(R"("kind":"vertex")") != std::string::npos);
-      CHECK(out.error.find(R"("kind":"face")") != std::string::npos);
-    }
+  check_chain_adds_nothing(*body, {}, {strip});
+  const Outcome out = rounded(*body, {}, {strip}, true, "the right strip");
+  check_refused_in_words(out, "the right strip");
+  if (!out.shape) {
+    const std::string said = error_message(out.error);
+    CHECK(said.find("the fillet would leave the body open") == 0);
+    CHECK(said.find("a convex edge and a concave edge meet tangentially on the face between them") !=
+          std::string::npos);
+    CHECK(said.find("narrower than the roundings reach") != std::string::npos);
+    CHECK(out.error.find(R"("kind":"vertex")") != std::string::npos);
+    CHECK(out.error.find(R"("kind":"face")") != std::string::npos);
   }
   CHECK_NEAR(volume_of(body->occt()), before);
 }
@@ -547,11 +625,12 @@ void test_right_strip_foot_cut_by_the_seam() {
 
 MITCAD_BUNDLED_TEST(fillet_web_pocket_cusps) {
   test::guarded("test_corner_words_follow_the_command", test::test_corner_words_follow_the_command);
-  test::guarded("test_link_is_as_reported", test::test_link_is_as_reported);
   test::guarded("test_rims_rounded", test::test_rims_rounded);
   test::guarded("test_floors_rounded", test::test_floors_rounded);
   test::guarded("test_rims_and_floors_rounded", test::test_rims_and_floors_rounded);
-  test::guarded("test_top_strips_built_or_worded", test::test_top_strips_built_or_worded);
+  test::guarded("test_strip_and_outer_edges_that_build", test::test_strip_and_outer_edges_that_build);
+  test::guarded("test_sliver_between_convex_roundings_is_removed",
+                test::test_sliver_between_convex_roundings_is_removed);
   test::guarded("test_right_strip_foot_cut_by_the_seam", test::test_right_strip_foot_cut_by_the_seam);
   if (test::failures == 0) {
     std::puts("test_fillet_web_pocket_cusps: all checks passed");

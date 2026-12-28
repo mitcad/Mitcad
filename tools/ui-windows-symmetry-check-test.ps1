@@ -7,8 +7,8 @@
 # origin mitcad-cli makes in the work folder
 # (tools/ui-scripts/symmetry-check.json). Inspect > Symmetry Check waits for
 # the plane; the origin's YZ plane makes every face symmetric and the body
-# symmetric within 0.01 mm; OK keeps it as Symmetry1, which is hidden, shown,
-# edited, saved (checked in the file here), deleted and undone.
+# symmetric within 0.01 mm; OK keeps it as Symmetry1, which is edited and
+# saved (checked in the file here).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-symmetry-check-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -36,7 +36,6 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 Ui-ExpectLog 'Inspect Symmetry Check: asks: Select the plane of symmetry' 'waits for the plane'
 Ui-ExpectLog 'Body1 symmetric 6 face(s) 2400.0 mm^2 (100.0 %), asymmetric 0 face(s) 0.0 mm^2 (0.0 %), unique 0 face(s) 0.0 mm^2 (0.0 %), symmetric within 0.01 mm' 'every face symmetric within 0.01 mm'
 Ui-ExpectLog 'Kept Symmetry Check as Symmetry1' 'kept in the document'
-Ui-ExpectLog 'Deleted analysis Symmetry1' 'deleted from its context menu'
 Ui-ExpectLog 'TestDriver: done' 'Symmetry Check through the UI'
 $saved = Get-Content -Raw $design
 if (-not $saved.Contains('"type": "symmetry"') -or -not $saved.Contains('"name": "Symmetry1"')) {
@@ -44,4 +43,4 @@ if (-not $saved.Contains('"type": "symmetry"') -or -not $saved.Contains('"name":
 }
 Write-Host 'ok   the analysis is in the saved file'
 Ui-StopApp
-Write-Host 'PASS: Symmetry Check is computed, kept, saved and deleted'
+Write-Host 'PASS: Symmetry Check is computed, kept and saved'

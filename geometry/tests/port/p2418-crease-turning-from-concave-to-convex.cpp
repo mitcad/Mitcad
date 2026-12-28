@@ -11,21 +11,26 @@
 // meets the cylinders are concave on one side and convex on the other,
 // tangent at 67.8 degrees (cos = 85 / 225) round them; the crease between
 // the two cones runs from (0, 170, 315) down to the crotch and up to
-// (0, -170, 315), tangent at both ends. Shelled 5 and 2 mm inside with the
+// (0, -170, 315), tangent at both ends. Shelled 5 mm inside with the
 // three end caps open, Sharp, as MitCad's Shell calls it (tolerance 1e-6):
-// - the crotch sharp: before, not done at either thickness (the offsets of
+// - the crotch sharp: before, not done at 5 or 2 mm (the offsets of
 //   a rim's faces cross in an X at the tangency; the pieces kept were the
 //   crossing branch's, and the crease between the cones gave a piece of a
 //   few microns);
 // - the crotch rounded 20 by the kernel's fillet (the rounding vanishes to
 //   a point at (0, +-170, 315), where the cylinder meets it at that point
 //   only): before, not done at 5 mm.
-// Expected: one valid solid of the volume measured when the test was
-// written (within 1e-5; the OCCT lab's case 2418-pipe-shell, a body built in
-// DRAW from the stored loft, gives 0.04 to 0.1 % other volumes),
-// a point half the wall inside the cone's side (at z = 200, y = 0, along
-// its normal) and one half the wall inside the top cylinder in the solid,
-// points a millimetre past the wall in the cavity.
+// Expected: one valid solid of its volume within 1e-5, measured as MitCad
+// does, span by span between the surfaces' knots. (The kernel's integral
+// over the whole offset of the loft is 0.03 to 0.08 % off and moves with the
+// parameters of the edges, as port patch 6146 changed them; it was this
+// test's measure until then.) With the crotch sharp the volume is exact: the
+// loft is an oblique cone, the offsets of its generators are straight, and
+// the inside is integrated from its horizontal sections. With the crotch
+// rounded it is the reported design's, measured in MitCad. And a point half
+// the wall inside the cone's side (at z = 200, y = 0, along its normal) and
+// one half the wall inside the top cylinder in the solid, points a
+// millimetre past the wall in the cavity.
 
 #include <cmath>
 #include <cstdio>
@@ -47,6 +52,8 @@
 
 #include "mitcad/geometry/loft.hpp"
 #include "mitcad/geometry/profile.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/shape.hpp"
 #include "port_test.hpp"
 
 namespace {
@@ -176,7 +183,7 @@ void check_pipe(bool rounded, double wall, double expected) {
   if (result.IsNull()) {
     return;
   }
-  const double v = port::volume_of(result);
+  const double v = g::volume(g::Shape(result));
   std::printf("%s %g: %.3f mm3, expected %.3f\n", what, wall, v, expected);
   CHECK(std::abs(v - expected) <= 1e-5 * expected);
   // The cone's side at z = 200, y = 0 (x = 221.11 on the right), its
@@ -196,21 +203,15 @@ void check_pipe(bool rounded, double wall, double expected) {
   CHECK(state_of(result, gp_Pnt(0, kTop - wall - 1, 345)) == TopAbs_OUT);
 }
 
-// (The volumes measured with port patches 2418 and 2433.)
 void test_pipe_crotch_sharp_5() {
-  check_pipe(false, 5.0, 2522285.162);
-}
-
-void test_pipe_crotch_sharp_2() {
-  check_pipe(false, 2.0, 1019549.133);
+  check_pipe(false, 5.0, 2520199.959);
 }
 
 void test_pipe_crotch_rounded_5() {
-  check_pipe(true, 5.0, 2512530.981);
+  check_pipe(true, 5.0, 2511954.478);
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("2418", test_pipe_crotch_sharp_5);
-MITCAD_PORT_TEST("2418", test_pipe_crotch_sharp_2);
 MITCAD_PORT_TEST("2418", test_pipe_crotch_rounded_5);

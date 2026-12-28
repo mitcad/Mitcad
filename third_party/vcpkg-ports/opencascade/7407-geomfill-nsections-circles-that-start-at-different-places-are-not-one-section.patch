@@ -1,0 +1,135 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+GeomFill_NSections: two circles are one constant section, or make a cone, only
+where they start at the same place round their axis (mitcad#7407).
+
+A pipe shell through two equal circles whose starts are turned against each
+other in the frame of the spine, by less than a tenth of the way round, blends
+them turned as they are (BRepFill_CompatibleWires with SetPercent(0.1) takes
+such starts as the same). On a bend of the spine the face is swept from that
+blend. On a straight leg GeomFill_Sweep::BuildKPart asks IsConstant whether the
+sections are one. For two lines that compares their end points; for two circles
+it compared the axes, the radii and the centers alone, and answered yes. The leg
+became the cylinder of the first circle, with that circle's seam, and did not
+meet the face beside it: their common edge lay up to the width of the turn away
+from where the cylinder had it, parameter for parameter (4.4 mm for circles of
+radius 10 turned by 27.25 degrees). BRepCheck: UnorientableShape,
+InvalidCurveOnSurface. Arcs of one circle, the round side of two half discs
+turned against each other, were taken for one section too, along a single line.
+
+IsConicalLaw had the same gap for two circles of different radii: it compared
+the parameters they start at, not the places. The cone's angle is taken from
+the line between the two starts, so turned circles gave a wider cone than
+theirs.
+
+Both now ask that the sections start and end at the same places round the axis
+and run the same way (IsSameRoundAxis new). Sections that do not are swept as
+the blend they are, on straight legs as in the bends.
+
+The limit is a gap of 1e-6 between the places, measured round the larger circle:
+as far as BuildKPart itself lets a cylinder lie off the sections (its TolProd).
+A start found by intersection, where BRepFill_CompatibleWires cuts the circles
+at each other's starts, is well inside it.
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 7407.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_NSections.cxx b/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_NSections.cxx
+index e4b44583aa1..0ae0b3bfdd6 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_NSections.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_NSections.cxx
+@@ -22,6 +22,7 @@
+ 
+ #include <GeomFill_NSections.hxx>
+ 
++#include <ElCLib.hxx>
+ #include <GCPnts_AbscissaPoint.hxx>
+ #include <Geom_BSplineSurface.hxx>
+ #include <Geom_Circle.hxx>
+@@ -35,13 +36,16 @@
+ #include <GeomFill_AppSurf.hxx>
+ #include <GeomFill_Line.hxx>
+ #include <GeomFill_SectionGenerator.hxx>
++#include <gp.hxx>
+ #include <gp_Circ.hxx>
+ #include <gp_Lin.hxx>
+ #include <gp_Pnt.hxx>
++#include <gp_Vec.hxx>
+ #include <Precision.hxx>
+ #include <NCollection_Array1.hxx>
+ #include <Standard_Integer.hxx>
+ 
++#include <algorithm>
+ #include <cstdio>
+ IMPLEMENT_STANDARD_RTTIEXT(GeomFill_NSections, GeomFill_SectionLaw)
+ 
+@@ -144,6 +148,42 @@ static bool verifD2(const NCollection_Array1<gp_Vec>& DP1,
+ }
+ #endif
+ 
++// (mitcad#7407) Whether two circular sections about one axis start and end at the
++// same places round it and run the same way: the points at their first and last
++// parameters and a quarter of the way between them. The gap is measured round the
++// larger circle, about the first one's axis, so that a small angle between the
++// axes, which the callers judge themselves, does not count.
++static bool IsSameRoundAxis(const gp_Circ& theCirc1,
++                            const double   theFirst1,
++                            const double   theLast1,
++                            const gp_Circ& theCirc2,
++                            const double   theFirst2,
++                            const double   theLast2)
++{
++  // As far as GeomFill_Sweep::BuildKPart lets a cylinder be off the sections.
++  constexpr double aTol    = 1.e-6;
++  const double     aRadius = std::max(theCirc1.Radius(), theCirc2.Radius());
++  if (std::min(theCirc1.Radius(), theCirc2.Radius()) <= gp::Resolution())
++  {
++    return true; // a point starts everywhere
++  }
++  const gp_Vec anAxis(theCirc1.Axis().Direction());
++  for (const double aPart : {0.0, 0.25, 1.0})
++  {
++    const double aU1 = theFirst1 + aPart * (theLast1 - theFirst1);
++    const double aU2 = theFirst2 + aPart * (theLast2 - theFirst2);
++    gp_Vec       aV1(theCirc1.Location(), ElCLib::Value(aU1, theCirc1));
++    gp_Vec       aV2(theCirc2.Location(), ElCLib::Value(aU2, theCirc2));
++    aV1 -= anAxis * aV1.Dot(anAxis);
++    aV2 -= anAxis * aV2.Dot(anAxis);
++    if (aV1.Angle(aV2) * aRadius > aTol)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
+ // fonction d'evaluation des poles et des poids de mySurface pour D1 et D2
+ static void ResultEval(const occ::handle<Geom_BSplineSurface>& surf,
+                        const double                            V,
+@@ -908,7 +948,15 @@ bool GeomFill_NSections::IsConstant(double& Error) const
+           gp_Ax1 D(C1.Location(), gp_Vec(C1.Location(), C2.Location()));
+           samepos = (C1.Axis().IsParallel(D, 1.e-4));
+         }
+-        isconst = samedir && samerad && samepos;
++        // (mitcad#7407) Turned against each other they are no constant section: the
++        // surface of the first one alone would not meet the faces beside it.
++        isconst = samedir && samerad && samepos
++                  && IsSameRoundAxis(C1,
++                                     AC1.FirstParameter(),
++                                     AC1.LastParameter(),
++                                     C2,
++                                     AC2.FirstParameter(),
++                                     AC2.LastParameter());
+       }
+       else if (CType == GeomAbs_Line)
+       {
+@@ -1003,6 +1051,8 @@ bool GeomFill_NSections::IsConicalLaw(double& Error) const
+           isconic = (std::abs(first1 - first2) <= Precision::PConfusion()
+                      && std::abs(last1 - last2) <= Precision::PConfusion());
+           //////////////////////////////////////////////////
++          // (mitcad#7407) A cone's lines join the same places of both circles.
++          isconic = isconic && IsSameRoundAxis(C1, first1, last1, C2, first2, last2);
+         }
+       }
+     }

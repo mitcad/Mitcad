@@ -239,6 +239,9 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     setBrowserSketchButtons(false);
     setBrowserSketchButtonClick(SketchButtonClick::Double);
   }
+  if (resetsRow("browserSketchButtonEyes")) {
+    setBrowserSketchButtonEyes(false); // mitcad#7398
+  }
   if (resetsRow("preferencesExtrudeStart")) {
     saveExtrudeStart(NewFeatureOperation::Automatic);
   }

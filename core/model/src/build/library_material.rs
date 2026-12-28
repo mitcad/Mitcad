@@ -138,6 +138,7 @@ pub fn library_material(
             grade: None,
             revision: None,
         }),
+        machining: None,
     })
 }
 

@@ -131,5 +131,8 @@ QString autoFixBadgeHint(int fixable);
 // (its timeline cell, its Browser row, a search result) tells it: marked
 // acknowledged, without the warning's word. Plain text.
 QString acknowledgedWarningText(const QString& message);
+// Its entry in the warnings badge's menu: what a click does, the feature and
+// the warning ("Show Warning Again: Fillet1: …", mitcad#7264).
+QString showWarningAgainText(const QString& feature, const QString& message);
 
 } // namespace mitcad

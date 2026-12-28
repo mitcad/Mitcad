@@ -37,12 +37,14 @@
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRepTools.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <Precision.hxx>
 #include <GeomAPI_Interpolate.hxx>
+#include <Geom_Curve.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <NCollection_Array1.hxx>
@@ -51,20 +53,26 @@
 #include <ShapeAnalysis_FreeBounds.hxx>
 #include <NCollection_List.hxx>
 #include <ShapeFix_Face.hxx>
+#include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Iterator.hxx>
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Ax1.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Mat.hxx>
 #include <gp_XYZ.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
+#include "bend_reach.hpp"
+#include "framed_copies.hpp"
 #include "history.hpp"
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/user_error.hpp"
@@ -208,11 +216,149 @@ TopoDS_Face profile_face(const std::vector<NamedWire>& loops) {
   return face;
 }
 
+// (mitcad#7053) A cap's name as the faces at both ends of a lone turned arc
+// carry it from before each end had its own: `F3:start(r1)` as
+// `F3:was_start(r1)`. (It sorts after the names of the ends, so the ends'
+// edges keep being named after those.)
+std::string was_name(const std::string& cap) {
+  const std::size_t role = cap.find(':');
+  return role == std::string::npos ? cap : cap.substr(0, role + 1) + "was_" + cap.substr(role + 1);
+}
+
+// The names of the shape's faces, face by face.
+std::vector<NameList> names_by_face(const Shape& shape) {
+  std::vector<NameList> names;
+  names.reserve(static_cast<std::size_t>(shape.face_count()));
+  for (int i = 0; i < shape.face_count(); ++i) {
+    names.push_back(shape.face_names(i));
+  }
+  return names;
+}
+
+// The shape with these names on its faces, face by face.
+ShapePtr with_face_names(const Shape& shape, const std::vector<NameList>& names) {
+  FaceNamer namer(shape.occt());
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    namer.add(shape.face(static_cast<int>(i)), names[i], -1);
+  }
+  return namer.shape();
+}
+
+bool holds_name(const NameList& held, const std::string& name) {
+  return std::find(held.begin(), held.end(), name) != held.end();
+}
+
+// (mitcad#7053) A sweep whose path starts or ends with an arc turned about
+// its axis and runs on beyond it, `swept`, its end faces numbered as they
+// were while the arc's cap at the joint had the end's name too (`turned`
+// gives that cap was_name). The cap shows where the profile's far side,
+// which turns backwards, leaves it bare, so the end was `F3:end(r1)#0` or
+// `#1`, in piece_order over both. The end keeps that number, by which saved
+// designs name it, and the cap at the joint is `F3:was_end(r1)#k` instead.
+// Where no cap at a joint shows, nothing is numbered here.
+ShapePtr with_joint_caps_numbered(const ShapePtr& swept, const std::vector<SweptProfile>& profiles) {
+  std::vector<NameList> names = names_by_face(*swept);
+  bool changed = false;
+  for (const SweptProfile& profile : profiles) {
+    for (const NameList* caps : {&profile.first, &profile.last}) {
+      for (const std::string& cap : *caps) {
+        const std::string was = was_name(cap);
+        std::vector<TopoDS_Shape> faces;
+        std::vector<std::size_t> at;
+        bool marked = false;
+        bool joint = false;
+        for (std::size_t i = 0; i < names.size(); ++i) {
+          const bool end = holds_name(names[i], cap);
+          const bool inner = holds_name(names[i], was);
+          if (end || inner) {
+            faces.push_back(swept->face(static_cast<int>(i)));
+            at.push_back(i);
+          }
+          marked = marked || inner;
+          joint = joint || (inner && !end);
+        }
+        if (!marked) {
+          continue;
+        }
+        changed = true;
+        std::size_t number = 0;
+        for (const std::size_t k : piece_order(faces)) {
+          NameList& held = names[at[k]];
+          const bool end = holds_name(held, cap);
+          held.erase(std::remove_if(held.begin(), held.end(),
+                                    [&](const std::string& name) { return name == cap || name == was; }),
+                     held.end());
+          const std::string tag = joint && faces.size() > 1 ? '#' + std::to_string(number++) : std::string();
+          held.push_back((end ? cap : was) + tag);
+        }
+      }
+    }
+  }
+  return changed ? with_face_names(*swept, names) : swept;
+}
+
+// (mitcad#7053) A sweep along one arc alone whose profile reaches past the
+// arc's axis, `swept`, with the numbers its end faces had while both ends
+// carried the first one's name: `F3:start(r1)#0`, `#1`, ... in piece_order
+// over the faces at both ends. Each keeps its number as `F3:was_start(r1)#k`,
+// by which the model finds the face a saved design means
+// (core/model/src/features/turned_ends.rs). Where the first end itself is in
+// several pieces, they are numbered from the count of those numbers on, so
+// that no old name finds another face than it did.
+ShapePtr with_former_end_names(const Shape& swept, const std::vector<SweptProfile>& profiles) {
+  std::vector<NameList> names = names_by_face(swept);
+  for (const SweptProfile& profile : profiles) {
+    for (std::size_t n = 0; n < std::min(profile.first.size(), profile.last.size()); ++n) {
+      const std::string& first = profile.first[n];
+      std::vector<TopoDS_Shape> ends;
+      std::vector<std::size_t> at;
+      std::size_t pieces = 0;
+      for (std::size_t i = 0; i < names.size(); ++i) {
+        const bool at_first = holds_name(names[i], first);
+        if (at_first || holds_name(names[i], profile.last[n])) {
+          ends.push_back(swept.face(static_cast<int>(i)));
+          at.push_back(i);
+          pieces += at_first ? 1 : 0;
+        }
+      }
+      if (ends.size() < 2) {
+        continue; // one face, which had no number
+      }
+      const std::string was = was_name(first);
+      std::size_t next = ends.size();
+      std::size_t number = 0;
+      for (const std::size_t k : piece_order(ends)) {
+        NameList& held = names[at[k]];
+        const auto own = std::find(held.begin(), held.end(), first);
+        if (pieces > 1 && own != held.end()) {
+          *own = first + '#' + std::to_string(next++);
+        }
+        held.push_back(was + '#' + std::to_string(number++));
+      }
+    }
+  }
+  return with_face_names(swept, names);
+}
+
+// Whether the two shapes have an edge in common.
+bool share_edge(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+  ShapeMap edges;
+  TopExp::MapShapes(a, TopAbs_EDGE, edges);
+  for (TopExp_Explorer e(b, TopAbs_EDGE); e.More(); e.Next()) {
+    if (edges.Contains(e.Current())) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // The profile the loops bound turned about the axis by `angle` (radians,
 // counter-clockwise about it): the profile cut along the axis's line, each
 // side turned on its own (a side that reaches past the axis turns through
 // it, so the profile turned whole folds), as several solids that overlap or
-// touch. Sides named after the loops' edges, caps `first` and `last`.
+// touch. Sides named after the loops' edges, caps `first` and `last`; with
+// names for one of them only (the path runs on at the other), the other cap
+// has their was_name (with_joint_caps_numbered).
 std::vector<ShapePtr> turned(const std::vector<NamedWire>& loops, const gp_Ax1& axis, double angle,
                              const NameList& first, const NameList& last, const char* what) {
   const TopoDS_Face face = profile_face(loops);
@@ -266,12 +412,142 @@ std::vector<ShapePtr> turned(const std::vector<NamedWire>& loops, const gp_Ax1& 
       }
     }
     if (!whole_turn) {
-      name_caps(namer, revol.FirstShape(), first);
-      name_caps(namer, revol.LastShape(), last);
+      // (mitcad#7053) The caps themselves, as Revolve names them: the edge
+      // the cut leaves on the axis stays put and bounds both, so name_caps,
+      // which goes by shared edges, would take both for the first one.
+      namer.add(revol.FirstShape(), first, -1);
+      namer.add(revol.LastShape(), last, -1);
+      if (first.empty() != last.empty() && share_edge(revol.FirstShape(), revol.LastShape())) {
+        const TopoDS_Shape joint = first.empty() ? revol.FirstShape() : revol.LastShape();
+        for (const std::string& name : first.empty() ? last : first) {
+          namer.add(joint, was_name(name));
+        }
+      }
     }
     out.push_back(namer.shape());
   }
   return out;
+}
+
+// Where an edge of a profile that reaches to the axis and not past it is
+// parted so that it touches the axis at its ends only, as BRepPrimAPI_MakeRevol
+// turns it (a point of the axis inside an edge would have no vertex): where
+// it touches the axis between its ends (a circle beside the axis), or, a
+// closed edge whose one vertex lies on the axis, half-way round. None for
+// any other edge. `inward`: the unit vector square to the axis from the
+// profile's side of it.
+std::optional<double> touching_axis_at(const TopoDS_Edge& edge, const gp_Ax1& axis, const gp_Vec& inward) {
+  if (BRep_Tool::Degenerated(edge)) {
+    return std::nullopt;
+  }
+  const BRepAdaptor_Curve curve(edge);
+  if (curve.GetType() == GeomAbs_Line) {
+    return std::nullopt;
+  }
+  const gp_Lin line(axis);
+  const auto on_axis = [&](const gp_Pnt& p) { return line.Distance(p) <= Precision::Confusion(); };
+  const double first = curve.FirstParameter();
+  const double last = curve.LastParameter();
+  if (on_axis(curve.Value(first)) || on_axis(curve.Value(last))) {
+    if (curve.Value(first).Distance(curve.Value(last)) <= Precision::Confusion()) {
+      return (first + last) / 2.0;
+    }
+    return std::nullopt;
+  }
+  const double at = farthest_on(edge, axis.Location(), inward).parameter;
+  return on_axis(curve.Value(at)) ? std::optional<double>(at) : std::nullopt;
+}
+
+// The loop with each edge parted there (touching_axis_at), both parts with
+// the edge's name; the other edges as they are.
+NamedWire parted_on_axis(const NamedWire& loop, const gp_Ax1& axis, const gp_Vec& inward) {
+  BRep_Builder builder;
+  TopoDS_Wire wire;
+  builder.MakeWire(wire);
+  NamedWire out;
+  bool parted = false;
+  for (TopoDS_Iterator e(loop.wire); e.More(); e.Next()) {
+    const TopoDS_Edge edge = TopoDS::Edge(e.Value());
+    std::vector<TopoDS_Edge> parts{edge};
+    if (const std::optional<double> at = touching_axis_at(edge, axis, inward)) {
+      double first = 0.0;
+      double last = 0.0;
+      const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
+      TopoDS_Vertex start;
+      TopoDS_Vertex end;
+      TopExp::Vertices(TopoDS::Edge(edge.Oriented(TopAbs_FORWARD)), start, end);
+      if (!curve.IsNull() && !start.IsNull() && !end.IsNull()) {
+        const TopoDS_Vertex middle = BRepBuilderAPI_MakeVertex(curve->Value(*at)).Vertex();
+        BRepBuilderAPI_MakeEdge one(curve, start, middle, first, *at);
+        BRepBuilderAPI_MakeEdge two(curve, middle, end, *at, last);
+        if (one.IsDone() && two.IsDone()) {
+          const TopAbs_Orientation way = edge.Orientation();
+          parts = {TopoDS::Edge(one.Edge().Oriented(way)), TopoDS::Edge(two.Edge().Oriented(way))};
+          if (way == TopAbs_REVERSED) {
+            std::swap(parts.front(), parts.back());
+          }
+          parted = true;
+        }
+      }
+    }
+    for (const TopoDS_Edge& part : parts) {
+      builder.Add(wire, part);
+      for (const auto& [named, name] : loop.edges) {
+        if (named.IsSame(edge)) {
+          out.edges.emplace_back(part, name);
+        }
+      }
+    }
+  }
+  if (!parted) {
+    return loop;
+  }
+  wire.Closed(true);
+  out.wire = wire;
+  return out;
+}
+
+// (mitcad#6957) The profile the loops bound turned about the axis of a
+// circular bend by `angle`, as `turned`, where it does not reach past the
+// axis: whole, so that no sliver of it is cut off. One that touches the axis
+// (within kAxisTouch) touches it exactly, the axis moved onto its farthest
+// point: an edge along the axis stays put and sweeps no face, a point on it
+// is a tip. One that reaches past it is cut (`turned`). `inward`: the unit
+// vector from the path towards the axis, square to it.
+std::vector<ShapePtr> turned_in_bend(const std::vector<NamedWire>& loops, const gp_Ax1& axis, const gp_Vec& inward,
+                                     double angle, const NameList& first, const NameList& last, const char* what) {
+  const double past = farthest_along(loop_edges(loops), axis.Location(), inward);
+  if (past > kAxisTouch) {
+    return turned(loops, axis, angle, first, last, what);
+  }
+  gp_Ax1 about = axis;
+  std::vector<NamedWire> profile = loops;
+  if (past >= -kAxisTouch) {
+    about.Translate(inward * past);
+    for (NamedWire& loop : profile) {
+      loop = parted_on_axis(loop, about, inward);
+    }
+  }
+  const TopoDS_Face face = profile_face(profile);
+  const bool whole_turn = angle >= kTwoPi - 1.0e-9;
+  BRepPrimAPI_MakeRevol revol(face, about, whole_turn ? kTwoPi : angle, true);
+  if (!revol.IsDone()) {
+    throw std::runtime_error(std::string(what) + ": the profile could not be turned about the bend's axis");
+  }
+  FaceNamer namer(oriented_solid(revol.Shape(), what));
+  for (const NamedWire& loop : profile) {
+    for (const auto& [edge, name] : loop.edges) {
+      namer.generated(revol, edge, name);
+    }
+  }
+  if (!whole_turn) {
+    // The caps themselves, as Revolve names them: an edge on the axis bounds
+    // both, so name_caps, which goes by shared edges, would take both for the
+    // first one.
+    namer.add(revol.FirstShape(), first, -1);
+    namer.add(revol.LastShape(), last, -1);
+  }
+  return {namer.shape()};
 }
 
 // The region beyond the plane square to `in` through the corner and before
@@ -1726,7 +2002,9 @@ void add_slotted_faces(BRepBuilderAPI_Sewing& sewing, const PathTube& tube, doub
 // about the axis of a circular arc, or (mitcad#1709) from its tube up to
 // where it meets itself: in a path in one plane (add_creased_faces) or in
 // none (add_slotted_faces), the whole path as its tube (whole_tube).
-enum class Bend { None, Turned, Creased, Slotted };
+// (mitcad#6957) Touched: a circular arc whose axis the profile reaches and
+// does not pass, turned about the axis likewise, but no fold.
+enum class Bend { None, Turned, Creased, Slotted, Touched };
 
 class Unfolder {
 public:
@@ -1773,6 +2051,14 @@ public:
       m_reach = std::max(m_reach, p.Distance(origin));
     }
     m_slack = 1.0e-9 * std::max(1.0, m_reach);
+    for (const SweptProfile& profile : profiles) {
+      const std::vector<TopoDS_Edge> edges = loop_edges(profile.loops);
+      m_edges.insert(m_edges.end(), edges.begin(), edges.end());
+    }
+    m_square = square_to(m_edges, m_spine.edge_tangent(at.edge, at.local));
+    if (!m_square && !m_round) {
+      m_leaning = plane_of_samples();
+    }
     m_inside = inside_radius(m_spine.edge_tangent(at.edge, at.local));
     m_joints = joints();
     find_bends();
@@ -1803,6 +2089,44 @@ public:
     return m_turns_back ? std::optional<gp_Pnt>(m_back) : std::nullopt;
   }
   bool folds() const { return m_folds; }
+  // (mitcad#7065) Whether a piece of the path is too short for its miters, and
+  // whether the profiles are square to the path.
+  bool short_leg() const { return !m_cuts.empty(); }
+  bool square() const { return m_square; }
+  // (mitcad#7069) Whether a profile that leans to the path runs backwards in a
+  // bend: known exactly, where the frames turn about the bend's axis.
+  bool leans_back() const { return m_leans_back; }
+  // (mitcad#6957) Whether the profile touches the axis of a circular bend.
+  bool touches() const { return std::find(m_bend.begin(), m_bend.end(), Bend::Touched) != m_bend.end(); }
+  // (mitcad#6957) The bend whose center the profile reaches farthest past
+  // for its radius, or reaches to; none where it stays clear of them all.
+  std::optional<BendReach> reached() const {
+    std::optional<BendReach> worst;
+    const auto look = [&](int edge, double local, double radius, const gp_Vec& inward, double place) {
+      const double reach = exact_extent({edge, local}, inward);
+      if (reach >= radius - kAxisTouch) {
+        worst = worse(worst, BendReach{radius, reach, m_spine.edge_point(edge, place), edge});
+      }
+    };
+    for (int i = 0; i < m_spine.edge_count(); ++i) {
+      const double length = m_spine.edge_length(i);
+      if (const std::optional<gp_Circ> circle = m_spine.edge_circle(i)) {
+        const gp_Vec inward = gp_Vec(m_spine.edge_point(i, 0.0), circle->Location()) / circle->Radius();
+        look(i, 0.0, circle->Radius(), inward, length / 2.0);
+        continue;
+      }
+      if (m_spine.edge_straight(i)) {
+        continue;
+      }
+      for (int k = 0; k <= kBendSamples; ++k) {
+        const double local = length * k / kBendSamples;
+        if (const auto curving = m_spine.edge_bend(i, local)) {
+          look(i, local, 1.0 / curving->first, gp_Vec(curving->second), local);
+        }
+      }
+    }
+    return worst;
+  }
   bool returns() const { return m_returning < std::numeric_limits<double>::infinity(); }
   // (mitcad#1788) Whether the path comes back closer to itself than twice
   // the radius of the circle inside the profiles (m_inside), between points
@@ -1873,11 +2197,13 @@ public:
         const std::vector<NamedWire> loops = placed(profile.loops, move_to(start));
         const int edge = start.edge;
         const double edge_end = m_spine.edge_start(edge) + m_spine.edge_length(edge);
-        if (bend(edge) == Bend::Turned && std::abs(from - m_spine.edge_start(edge)) <= m_eps &&
-            std::abs(to - edge_end) <= m_eps) {
+        if ((bend(edge) == Bend::Turned || bend(edge) == Bend::Touched) &&
+            std::abs(from - m_spine.edge_start(edge)) <= m_eps && std::abs(to - edge_end) <= m_eps) {
           const gp_Circ circle = *m_spine.edge_circle(edge);
-          for (const ShapePtr& part : turned(loops, circle.Axis(), m_spine.edge_length(edge) / circle.Radius(),
-                                             first, last, m_sweep.what)) {
+          const gp_Vec inward = gp_Vec(m_spine.edge_point(edge, 0.0), circle.Location()) / circle.Radius();
+          for (const ShapePtr& part : turned_in_bend(loops, circle.Axis(), inward,
+                                                     m_spine.edge_length(edge) / circle.Radius(), first, last,
+                                                     m_sweep.what)) {
             parts.push_back(part);
           }
           continue;
@@ -1929,7 +2255,11 @@ public:
       throw std::runtime_error(std::string(m_sweep.what) + ": its pieces' union does not hold them");
     }
     trace.stage("union checked");
-    return result;
+    // (mitcad#7053) The path one arc, turned: both ends had one name before.
+    if (bounds.size() == 2 && m_spine.edge_count() == 1 && bend(0) == Bend::Turned && !m_sweep.around) {
+      return with_former_end_names(*result, m_profiles);
+    }
+    return with_joint_caps_numbered(result, m_profiles);
   }
 
   // (mitcad#1709) Whether the sweep is built as its tube (whole_tube): it
@@ -2198,6 +2528,77 @@ private:
     return most;
   }
 
+  // (mitcad#6957) The same exactly: along the profile's edges, not at the
+  // points sampled on them.
+  double exact_extent(const Station& at, const gp_Vec& direction) const {
+    const gp_Trsf back = move_to(at).Inverted();
+    return farthest_along(m_edges, m_at.Location(), direction.Transformed(back));
+  }
+
+  // (mitcad#7069) The normal of the plane the profiles lie in, from their
+  // points; none where they span none.
+  std::optional<gp_Vec> plane_of_samples() const {
+    if (m_samples.empty()) {
+      return std::nullopt;
+    }
+    const gp_Pnt& from = m_samples.front();
+    gp_Vec longest;
+    for (const gp_Pnt& p : m_samples) {
+      const gp_Vec to(from, p);
+      if (to.SquareMagnitude() > longest.SquareMagnitude()) {
+        longest = to;
+      }
+    }
+    gp_Vec widest;
+    for (const gp_Pnt& p : m_samples) {
+      const gp_Vec across = longest.Crossed(gp_Vec(from, p));
+      if (across.SquareMagnitude() > widest.SquareMagnitude()) {
+        widest = across;
+      }
+    }
+    if (longest.Magnitude() <= m_slack || widest.Magnitude() <= m_slack * longest.Magnitude()) {
+      return std::nullopt;
+    }
+    return widest.Normalized();
+  }
+
+  // (mitcad#7069) How far (mm) a profile that leans to the path reaches, at
+  // the station in a bend, past the line of its plane where it runs backwards.
+  // Turned about the bend's axis b, a point at r from the axis goes through the
+  // profile's plane by N . (b x r) = r . (N x b), N the plane's normal: on the
+  // line where the plane that holds the axis and N cuts it, the foot of the
+  // perpendicular from the axis to the profile's plane, it turns round. (Square
+  // to the path that is the axis itself.) `radius`, `inward`: the bend there.
+  // Not above 0 where the profile goes on; none for a profile square to the
+  // path, and for one in the bend's plane, which sweeps nothing in the bend.
+  std::optional<double> past_foot(const Station& at, double radius, const gp_Vec& inward, const gp_Dir& axis) const {
+    if (!m_leaning) {
+      return std::nullopt;
+    }
+    gp_Vec across = m_leaning->Transformed(move_to(at)).Crossed(gp_Vec(axis));
+    if (across.Magnitude() <= 1.0e-9) {
+      return std::nullopt;
+    }
+    across.Normalize();
+    if (across.Dot(inward) < 0.0) {
+      across.Reverse();
+    }
+    // From the path's point to that plane.
+    const double away = radius * across.Dot(inward);
+    // A profile that lies past the line as a whole goes on too, the other way:
+    // sound along a lone arc, not beside a curve it goes on along. (One whose
+    // plane runs along the path starts on the line; either side will do.)
+    const bool either = away <= m_slack || (m_spine.edge_count() == 1 && m_spine.edge_circle(0).has_value());
+    const auto past_with = [&](bool exact) {
+      const auto reach = [&](const gp_Vec& way) { return exact ? exact_extent(at, way) : extent(at, way); };
+      const double beyond = reach(across) - away;
+      return either ? std::min(beyond, reach(across.Reversed()) + away) : beyond;
+    };
+    // (Exactly where the sampled points come near it, as find_bends().)
+    const double past = past_with(false);
+    return past > -0.1 * std::max(away, m_reach) ? past_with(true) : past;
+  }
+
   std::vector<Joint> joints() const {
     std::vector<Joint> out;
     const int n = m_spine.edge_count();
@@ -2248,7 +2649,8 @@ private:
   }
 
   // The arcs the profile reaches past the centre of (turned in pieces),
-  // the other curves it reaches past the centre of a bend of: (mitcad#1709)
+  // (mitcad#6957) those whose centre it reaches to within kAxisTouch (turned
+  // whole), the other curves it reaches past the centre of a bend of: (mitcad#1709)
   // under a round profile in one plane, a curve whose bend is tightest at
   // one point inside it is built from its tube (Bend::Creased, see
   // add_creased_faces), and in no plane the whole tube less where it meets
@@ -2259,24 +2661,53 @@ private:
   // folding; along a helix it stays put only where the frames follow its
   // screw motion, and the surface it sweeps touches the profile's plane at
   // each end of the piece, a knife edge that OCCT's union of the sides
-  // does not build reliably).
+  // does not build reliably). (mitcad#7069) A profile that leans to the path
+  // folds at the foot of the perpendicular from the bend's axis to its plane
+  // (past_foot), sooner than it reaches the centre where it leans in the bend's
+  // plane; not resolved here either: at an arc's ends its plane touches the
+  // surface that line sweeps, the same knife edge.
   void find_bends() {
     const int n = m_spine.edge_count();
     m_bend.assign(static_cast<std::size_t>(n), Bend::None);
+    const std::optional<gp_Dir> plane = m_leaning ? m_spine.plane_normal() : std::nullopt;
     for (int i = 0; i < n; ++i) {
       if (const std::optional<gp_Circ> circle = m_spine.edge_circle(i)) {
         const Station start{i, 0.0};
         const gp_Pnt p = m_spine.edge_point(i, 0.0);
         const double radius = circle->Radius();
         const gp_Vec inward = gp_Vec(p, circle->Location()) / radius;
-        if (extent(start, inward) > radius + m_slack) {
+        // Exactly where the sampled points come near the centre: a circle
+        // can touch the axis between two of them.
+        double reach = extent(start, inward);
+        if (reach > 0.9 * radius) {
+          reach = std::max(reach, exact_extent(start, inward));
+        }
+        const double touch = std::max(m_slack, kAxisTouch);
+        // Whether the frames turn about the arc's axis (below).
+        const bool about_axis =
+            !(m_binormal && !m_round && std::abs(circle->Axis().Direction().Dot(*m_binormal)) < 1.0 - 1.0e-9);
+        if (const std::optional<double> past =
+                about_axis ? past_foot(start, radius, inward, circle->Axis().Direction()) : std::nullopt) {
+          // (mitcad#7069) A leaning profile.
+          if (*past > touch) {
+            note_leaning_back(p);
+          } else if (std::abs(reach - radius) <= kAxisTouch) {
+            m_bend[static_cast<std::size_t>(i)] = Bend::Touched;
+          }
+          continue;
+        }
+        if (reach <= radius + touch) {
+          if (reach >= radius - kAxisTouch && about_axis) {
+            m_bend[static_cast<std::size_t>(i)] = Bend::Touched;
+          }
+        } else {
           m_bend[static_cast<std::size_t>(i)] = Bend::Turned;
           m_folds = true;
           note_where(p);
           // Turned about the arc's axis only where the frames turn about
           // it: a constant binormal along it, the corrected Frenet frame
           // (along a circle it turns about its axis), or a round profile.
-          if (m_binormal && !m_round && std::abs(circle->Axis().Direction().Dot(*m_binormal)) < 1.0 - 1.0e-9) {
+          if (!about_axis) {
             m_unresolvable = true;
           }
         }
@@ -2292,9 +2723,23 @@ private:
           m_tightest = std::min(m_tightest, 1.0 / curving->first);
         }
       }
+      // (mitcad#7069) About the normal of the path's plane the frames turn
+      // about the axis of the bend at each place.
+      const bool about_axes = m_leaning && m_binormal && plane &&
+                              std::abs(plane->Dot(*m_binormal)) >= 1.0 - 1.0e-9;
       for (int k = 0; k <= kBendSamples; ++k) {
         const Station at{i, length * k / kBendSamples};
         const auto curving = m_spine.edge_bend(i, at.local);
+        if (const std::optional<double> past =
+                about_axes && curving
+                    ? past_foot(at, 1.0 / curving->first, gp_Vec(curving->second), *m_binormal)
+                    : std::nullopt) {
+          if (*past > std::max(m_slack, kAxisTouch)) {
+            note_leaning_back(m_spine.edge_point(i, at.local));
+            break;
+          }
+          continue;
+        }
         if (curving && extent(at, gp_Vec(curving->second)) * curving->first > 1.0 + 1.0e-9) {
           m_folds = true;
           note_where(m_spine.edge_point(i, at.local));
@@ -2337,7 +2782,9 @@ private:
     while (again) {
       again = false;
       for (int i = 0; i < m_spine.edge_count(); ++i) {
-        if (bend(i) != Bend::None) {
+        // (An arc the profile touches the axis of folds where miters cut
+        // into it.)
+        if (bend(i) != Bend::None && bend(i) != Bend::Touched) {
           continue;
         }
         const bool straight = m_spine.edge_straight(i);
@@ -2428,6 +2875,14 @@ private:
       }
     }
     return false;
+  }
+
+  // (mitcad#7069) A leaning profile that runs backwards in a bend at `p`.
+  void note_leaning_back(const gp_Pnt& p) {
+    m_folds = true;
+    m_unresolvable = true;
+    m_leans_back = true;
+    note_where(p);
   }
 
   void note_where(const gp_Pnt& p) {
@@ -2618,7 +3073,13 @@ private:
   double m_slack = 0.0;
   gp_Ax3 m_at;
   std::vector<gp_Pnt> m_samples;
+  std::vector<TopoDS_Edge> m_edges;
   double m_reach = 0.0;
+  bool m_square = false;
+  // (mitcad#7069) The normal of the plane of a profile that leans to the path,
+  // where it lies, and whether it runs backwards in a bend.
+  std::optional<gp_Vec> m_leaning;
+  bool m_leans_back = false;
   std::vector<Joint> m_joints;
   std::vector<Bend> m_bend;
   std::vector<double> m_cuts;
@@ -2638,11 +3099,15 @@ private:
 };
 
 // The refusal of a sweep that folds and is not built: what is wrong in
-// words, where it folds as its place.
-std::string refusal(const FoldedSweep& sweep, const gp_Pnt& where, const std::string& why) {
-  return placed_error(std::string(sweep.what) +
-                          " passes through itself along its path and could not be built in pieces there",
-                      std::string(sweep.what) + " passes through itself; in pieces: " + why, {point_place(where)});
+// words, where it folds as its place. (mitcad#6957) Where the profile
+// reaches the center of a bend, that is what it says, with the numbers.
+std::string refusal(const FoldedSweep& sweep, const gp_Pnt& where, const std::string& why,
+                    const std::optional<BendReach>& bend) {
+  if (bend) {
+    return bend_refusal(sweep.what, sweep.profile, *bend,
+                        std::string(sweep.what) + " passes through itself; in pieces: " + why);
+  }
+  return crossing_refusal(sweep.what, why, where);
 }
 
 // The sweep in one piece: the shape and whether it is sound, or the error
@@ -2653,18 +3118,44 @@ struct Whole {
   std::exception_ptr error;
 
   // The shape as it is (unsound: the caller's check refuses it), or the
-  // error again.
-  UnfoldedSweep as_built() const {
+  // error again. (mitcad#6957) Where it is not sound and the profile
+  // reaches the center of a bend (`bend`), the refusal that says so; `why`,
+  // what the pieces failed at.
+  UnfoldedSweep as_built(const FoldedSweep& sweep, const std::optional<BendReach>& bend,
+                         const std::string& why) const {
+    if (!sound && bend) {
+      const std::string failed = shape ? std::string("the sweep in one piece is not sound") : said();
+      throw std::runtime_error(
+          bend_refusal(sweep.what, sweep.profile, *bend, why.empty() ? failed : failed + "; in pieces: " + why));
+    }
     if (!shape) {
       std::rethrow_exception(error);
     }
     return {shape, false};
   }
+
+  // What the error says.
+  std::string said() const {
+    try {
+      std::rethrow_exception(error);
+    } catch (const Standard_Failure& failure) {
+      return failure.what();
+    } catch (const std::exception& failure) {
+      return error_message(failure.what());
+    } catch (...) {
+      return "the sweep in one piece failed";
+    }
+  }
 };
 
+// (MITCAD_TEST_OCCT_REFUSES="sweep in one piece", for the refusal of one that
+// folds.)
 Whole built_whole(const std::function<ShapePtr()>& whole) {
   Whole out;
   try {
+    if (refusal_asked("sweep in one piece")) {
+      throw std::runtime_error(kNotSwept);
+    }
     out.shape = whole();
     out.sound = sound(*out.shape);
   } catch (const Cancelled&) {
@@ -2675,6 +3166,33 @@ Whole built_whole(const std::function<ShapePtr()>& whole) {
     out.error = std::current_exception();
   }
   return out;
+}
+
+// (mitcad#7065) Whether the sweep passes through itself for certain where the
+// unfolder found a fold. The profile's reach towards the center of a bend tells
+// it of a profile that stays square to the path; one that leans may reach past
+// the center and fold nowhere (a level disc along a helix), which its copies
+// tell, where the unfolder does not (mitcad#7069).
+bool passes_through_itself(const FoldedSweep& sweep, const std::vector<SweptProfile>& profiles,
+                           const Unfolder& unfolder) {
+  if (unfolder.short_leg() || unfolder.leans_back()) {
+    return true;
+  }
+  const std::optional<BendReach> bend = unfolder.reached();
+  const bool past = bend && bend->reach > bend->radius + kAxisTouch;
+  if (unfolder.square() && !sweep.asked_binormal) {
+    return past;
+  }
+  bool told = true;
+  for (const SweptProfile& profile : profiles) {
+    const std::optional<FramedProfile> framed =
+        framed_profile(*sweep.spine, sweep.at, sweep.mode, profile.loops, sweep.tolerance);
+    if (framed && fold_in_bend(framed->copies)) {
+      return true;
+    }
+    told = told && framed.has_value();
+  }
+  return !told && past;
 }
 
 // The normal of the plane of a spine of straight edges that turns in one
@@ -2709,6 +3227,142 @@ std::optional<gp_Dir> polyline_normal(const Spine& spine) {
   return normal;
 }
 
+// (mitcad#7059) The mode with frames known to the pieces that sweeps the same
+// solid as the sweep's own: the binormal of the path's plane where the frame
+// keeps its angle to that plane; and for round profiles that keep their angle
+// to the path any frame that does.
+std::optional<PipeMode> same_solid_mode(const FoldedSweep& sweep, const std::vector<SweptProfile>& profiles,
+                                        const FramedProfile& framed) {
+  const Spine& spine = *sweep.spine;
+  const bool round = keeps_angle(sweep.mode) &&
+                     round_profiles(profiles, spine.point(sweep.at), spine.tangent(sweep.at),
+                                    1.0e-7 * std::max(1.0, spine.length()));
+  if (!framed.steady && !round) {
+    return std::nullopt;
+  }
+  if (const std::optional<PipeMode> carried = carried_mode(spine)) {
+    return carried;
+  }
+  return perpendicular_mode(spine);
+}
+
+// The sweep in the other frame (mitcad#6896), where there is one and it is
+// sound there.
+std::optional<UnfoldedSweep> retried(const std::function<ShapePtr()>& retry_whole, FoldTrace& trace) {
+  if (!retry_whole) {
+    return std::nullopt;
+  }
+  const Whole retry = built_whole(retry_whole);
+  trace.stage(retry.sound ? "alternate frame: sound" : "alternate frame: failed");
+  return retry.sound ? std::optional<UnfoldedSweep>(UnfoldedSweep{retry.shape, false}) : std::nullopt;
+}
+
+// (mitcad#7065) A sweep known to pass through itself at `fold` and not built in
+// pieces (`why`): in one piece, `whole`, with the fold for the caller to tell,
+// where that is a sound solid, as saved designs hold such bodies; else
+// refused.
+UnfoldedSweep in_one_piece_folded(const FoldedSweep& sweep, const std::function<ShapePtr()>& whole,
+                                  const BendFold& fold, const std::string& why, FoldTrace& trace) {
+  const Whole one = built_whole(whole);
+  trace.stage(std::string("folds, not in pieces; swept in one piece: ") +
+              (one.shape ? (one.sound ? "sound, kept" : "unsound, refused") : "failed"));
+  if (one.sound) {
+    return {one.shape, false, fold};
+  }
+  throw std::runtime_error(refusal(
+      sweep, fold.at, why + "; in one piece: " + (one.shape ? std::string("not sound") : one.said()), fold.bend));
+}
+
+// (mitcad#7059) A sweep whose frames are not known to the Unfolder, `whole` in
+// one piece. The kernel's check of the finished solid does not tell a fold,
+// so the profile's copies are looked at first.
+UnfoldedSweep swept_in_its_frame(const FoldedSweep& sweep, const std::vector<SweptProfile>& profiles,
+                                 const std::function<ShapePtr()>& whole, const std::function<ShapePtr()>& retry_whole,
+                                 FoldTrace& trace) {
+  // In one piece where nothing folds. (mitcad#6896) Circles about the path only
+  // within the surfaces' tolerance come here too: the other frame, where the
+  // sweep is unsound.
+  const auto unfolded = [&]() -> UnfoldedSweep {
+    if (!retry_whole) {
+      return {whole(), false};
+    }
+    const Whole one = built_whole(whole);
+    if (!one.sound) {
+      if (std::optional<UnfoldedSweep> other = retried(retry_whole, trace)) {
+        return *other;
+      }
+    }
+    return one.as_built(sweep, std::nullopt, "");
+  };
+  if (!sweep.tell_folds) {
+    return unfolded();
+  }
+  // The worst fold of the profiles, else the bend one of them reaches.
+  std::optional<BendFold> fold;
+  std::optional<BendReach> reached;
+  std::optional<FramedProfile> framed;
+  bool steady = true;
+  int looked_at = 0;
+  for (const SweptProfile& profile : profiles) {
+    std::optional<FramedProfile> seen =
+        framed_profile(*sweep.spine, sweep.at, sweep.mode, profile.loops, sweep.tolerance);
+    if (!seen) {
+      continue;
+    }
+    ++looked_at;
+    steady = steady && seen->steady;
+    if (const std::optional<BendFold> found = fold_in_bend(seen->copies)) {
+      const std::optional<BendReach> bend = worse(fold ? fold->bend : std::nullopt, found->bend);
+      if (!fold) {
+        fold = found;
+      }
+      fold->bend = bend;
+    }
+    reached = worse(reached, bend_reached(seen->copies));
+    framed = std::move(seen);
+  }
+  trace.stage("copies of " + std::to_string(looked_at) + " profiles looked at: folds " + (fold ? "yes" : "no") +
+              ", reaches a center " + (reached ? "yes" : "no"));
+  if (!fold && !reached) {
+    return unfolded();
+  }
+  framed->steady = steady;
+  if (std::optional<PipeMode> same = same_solid_mode(sweep, profiles, *framed)) {
+    FoldedSweep other = sweep;
+    other.mode = std::move(*same);
+    other.tell_folds = false;
+    if (!fold) {
+      // (It only touches the center: turned about it.)
+      return swept_resolving_folds(other, profiles, whole, retry_whole);
+    }
+    try {
+      return swept_resolving_folds(other, profiles, []() -> ShapePtr {
+        throw std::runtime_error("the sweep in one piece passes through itself");
+      });
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::exception& error) {
+      throw_if_cancelled();
+      trace.stage("not built in pieces: " + error_message(error.what()));
+    }
+  }
+  if (fold) {
+    // (The other frame's sweep is built in pieces where it folds.)
+    if (std::optional<UnfoldedSweep> closed = retried(retry_whole, trace)) {
+      return *closed;
+    }
+    return in_one_piece_folded(sweep, whole, *fold,
+                               "the frame the sweep follows is not one whose folds are built in pieces", trace);
+  }
+  const Whole one = built_whole(whole);
+  if (!one.sound) {
+    if (std::optional<UnfoldedSweep> closed = retried(retry_whole, trace)) {
+      return *closed;
+    }
+  }
+  return one.as_built(sweep, reached, "");
+}
+
 } // namespace
 
 UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<SweptProfile>& profiles,
@@ -2721,18 +3375,41 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
   // in one plane, and (mitcad#1708) carried along a spine of lines and
   // circular arcs in no plane, or any frame for a round profile.
   std::optional<gp_Dir> binormal;
+  // (mitcad#1788) Where the time goes, with MITCAD_TRACE_PIPE_FOLDS set.
+  FoldTrace trace;
   if (sweep.mode.kind == PipeMode::Kind::Binormal) {
     binormal = sweep.mode.binormal;
+    // (mitcad#7059) About a binormal that leans from the path's plane the
+    // profile does not turn as the path bends: its copies tell where it folds.
+    // (mitcad#7065) Nor along a lone helix, about its axis: the profile moves
+    // as a screw, and one in a plane through the axis runs backwards from the
+    // axis on, before the center of the helix's bend.
+    if (sweep.tell_folds) {
+      const std::optional<gp_Dir> plane = sweep.spine->plane_normal();
+      const bool leans = plane && gp_Vec(*plane).Crossed(gp_Vec(*binormal)).Magnitude() > 1.0e-9;
+      if (!plane || (sweep.asked_binormal && leans)) {
+        std::optional<BendFold> fold;
+        for (const SweptProfile& profile : profiles) {
+          const std::optional<BendFold> found =
+              fold_of(framed_profile(*sweep.spine, sweep.at, sweep.mode, profile.loops, sweep.tolerance));
+          if (found) {
+            note_fold(fold, *found);
+          }
+        }
+        if (fold) {
+          return in_one_piece_folded(sweep, whole, *fold,
+                                     "the profile's copies run backwards in a bend of the path", trace);
+        }
+      }
+    }
   } else if (sweep.mode.kind == PipeMode::Kind::CorrectedFrenet || sweep.mode.kind == PipeMode::Kind::Carried) {
     // (mitcad#3489) Frames carried along a spine whose Frenet frame is not
     // defined somewhere are known here as the corrected Frenet frame's are:
     // for round profiles (such a spine is no polyline).
     binormal = polyline_normal(*sweep.spine);
   } else {
-    return {whole(), false};
+    return swept_in_its_frame(sweep, profiles, whole, retry_whole, trace);
   }
-  // (mitcad#1788) Where the time goes, with MITCAD_TRACE_PIPE_FOLDS set.
-  FoldTrace trace;
   std::optional<Unfolder> unfolder;
   try {
     unfolder.emplace(sweep, profiles, binormal);
@@ -2740,24 +3417,10 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
     throw;
   } catch (const std::exception&) {
     // Frames not known here (a path along the binormal, a profile at a
-    // corner, a curve in no plane under a profile that is not round): as
-    // before.
+    // corner, a curve in no plane under a profile that is not round).
     throw_if_cancelled();
-    trace.stage("frames not known here, swept in one piece");
-    if (!retry_whole) {
-      return {whole(), false};
-    }
-    // (mitcad#6896) Circles about the path only within the surfaces'
-    // tolerance come here too: the other frame, where the sweep is unsound.
-    const Whole one = built_whole(whole);
-    if (!one.sound) {
-      const Whole retry = built_whole(retry_whole);
-      trace.stage(retry.sound ? "alternate frame: sound" : "alternate frame: failed");
-      if (retry.sound) {
-        return {retry.shape, false};
-      }
-    }
-    return one.as_built();
+    trace.stage("frames not known here");
+    return swept_in_its_frame(sweep, profiles, whole, retry_whole, trace);
   }
   trace.stage(std::string("path looked at: folds ") + (unfolder->folds() ? "yes" : "no") + ", comes back near itself " +
               (unfolder->returns() ? "yes" : "no") + ", unresolvable " + (unfolder->unresolvable() ? "yes" : "no"));
@@ -2786,15 +3449,17 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
     trace.stage(std::string("swept in one piece: ") + (one.shape ? (one.sound ? "sound" : "unsound") : "failed"));
     return one;
   };
+  // (mitcad#6957) An arc the profile only touches the axis of is turned
+  // about it too, but the profile does not pass through itself there.
   std::string why;
-  if (unfolder->folds() && !unfolder->unresolvable()) {
+  if ((unfolder->folds() || unfolder->touches()) && !unfolder->unresolvable()) {
     if (ShapePtr shape = in_pieces(false, why)) {
-      return {shape, true};
+      return {shape, unfolder->folds()};
     }
   }
   if (unfolder->folds()) {
-    // Not resolved here: the sweep in one piece where it builds (the model
-    // warns of the fold), else the refusal.
+    // Not resolved here: in one piece where that is sound (the model warns of
+    // a pipe's fold, `fold` tells a sweep's), else the refusal.
     if (const std::optional<gp_Pnt> back = unfolder->turning_back()) {
       // (mitcad#1708) No miter can be built where the path turns right
       // back on itself, even when the kernel returns a negligible solid.
@@ -2803,14 +3468,19 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
           std::string(sweep.what) + " passes through itself where its path turns right back at a corner",
           {point_place(*back)}));
     }
+    if (why.empty()) {
+      why = "the fold is not of a kind built in pieces";
+    }
+    // (mitcad#7065) The kernel's check does not tell a fold: a sweep that
+    // nobody warns of is not given with one without a word.
+    if (sweep.tell_folds && passes_through_itself(sweep, profiles, *unfolder)) {
+      return in_one_piece_folded(sweep, whole, BendFold{unfolder->where(), unfolder->reached()}, why, trace);
+    }
     const Whole one = whole_traced();
     if (one.sound) {
       return {one.shape, false};
     }
-    if (why.empty()) {
-      why = "the fold is not of a kind built in pieces";
-    }
-    throw std::runtime_error(refusal(sweep, unfolder->where(), why));
+    throw std::runtime_error(refusal(sweep, unfolder->where(), why, unfolder->reached()));
   }
   if (unfolder->returns()) {
     // The path comes back near itself: a fold only where the sides cross.
@@ -2828,7 +3498,7 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
     }
     const Whole one = whole_traced();
     if (tried) {
-      return one.as_built();
+      return one.as_built(sweep, one.sound ? std::nullopt : unfolder->reached(), why);
     }
     if (one.sound) {
       const bool crossing = self_interfering(*one.shape);
@@ -2842,7 +3512,7 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
         return {pieces, true};
       }
     }
-    return one.as_built();
+    return one.as_built(sweep, one.sound ? std::nullopt : unfolder->reached(), why);
   }
   // No fold: in one piece; where that does not build, in pieces at the
   // corners.
@@ -2850,19 +3520,15 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
   if (one.sound) {
     return {one.shape, false};
   }
-  if (retry_whole) {
-    const Whole retry = built_whole(retry_whole);
-    trace.stage(retry.sound ? "alternate frame: sound" : "alternate frame: failed");
-    if (retry.sound) {
-      return {retry.shape, false};
-    }
+  if (std::optional<UnfoldedSweep> other = retried(retry_whole, trace)) {
+    return *other;
   }
   if (unfolder->has_corner()) {
     if (ShapePtr pieces = in_pieces(true, why)) {
       return {pieces, false};
     }
   }
-  return one.as_built();
+  return one.as_built(sweep, unfolder->reached(), why);
 }
 
 std::size_t faces_crossing_checks() { return g_crossing_checks.load(); }

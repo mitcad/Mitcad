@@ -28,6 +28,7 @@
 #include "framework/PanelTree.hpp"
 #include "framework/TestSync.hpp"
 
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 
 namespace mitcad {
@@ -169,7 +170,7 @@ MotionStudyDialog::MotionStudyDialog(MotionStudyHost host, const QString& study,
   m_value = new QLineEdit(this);
   m_value->setObjectName(QStringLiteral("motionKeyValue"));
   m_value->setPlaceholderText(tr("where the joint is"));
-  m_value->setToolTip(tr("The value to key (30 deg, 12 mm); empty: where the joint is in the design"));
+  m_value->setToolTip(tr("The value to key, like 30 deg or 12 mm; empty: where the joint is in the design"));
   auto* add = new QPushButton(tr("Add &Key"), this);
   auto* remove = new QPushButton(tr("&Remove Key"), this);
   auto* valueLabel = new QLabel(tr("&Value"), this);
@@ -555,7 +556,7 @@ bool MotionStudyDialog::goTo(double step) {
     m_message->setText(message);
     m_host.status(tr("%1: %2").arg(m_study, message), false);
     qDebug().noquote() << QStringLiteral("Playback of %1 stopped at step %2: %3")
-                              .arg(m_study, rounded(m_step), message);
+                              .arg(m_study, rounded(m_step), logname::text(message));
     m_lastValues = valuesText(answer);
     return false;
   }
@@ -617,7 +618,7 @@ void MotionStudyDialog::stop(const QString& why) {
     qDebug().noquote() << QStringLiteral("Played %1 to step %2: %3").arg(m_study, rounded(m_step), m_lastValues);
   } else {
     qDebug().noquote() << QStringLiteral("Paused %1 at step %2 (%3): %4")
-                              .arg(m_study, rounded(m_step), why, m_lastValues);
+                              .arg(m_study, rounded(m_step), logname::text(why), m_lastValues);
   }
 }
 
@@ -656,7 +657,7 @@ void MotionStudyDialog::addKey() {
     m_message->setText(why.isEmpty() ? tr("The key could not be added.")
                                      : tr("The key could not be added: %1").arg(why));
     qDebug().noquote() << QStringLiteral("Key not added to %1: %2 at step %3: %4")
-                              .arg(m_study, m_motion->currentText(), rounded(step), why);
+                              .arg(m_study, m_motion->currentText(), rounded(step), logname::text(why));
     return;
   }
   qDebug().noquote() << QStringLiteral("Key added to %1: %2 at step %3: %4")

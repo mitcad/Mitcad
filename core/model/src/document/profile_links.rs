@@ -17,19 +17,28 @@
 //! - Save Component as Design, and a design edited in place: a sketch
 //!   outside the saved component is frozen as a sketch of the feature's
 //!   component ([`Document::freeze_profiles`], called by
-//!   `freeze_scoped` in `save_component.rs`);
+//!   `freeze_scoped` in `save_component.rs`), also the one a Sweep or a
+//!   Loft takes curves or sections of beside its path (mitcad#7081,
+//!   `path_links.rs`);
 //! - Replace Component: a profile's `link` is the link of its object
 //!   (`replace_component/picks.rs`), so its sketch is re-pointed as the
 //!   other picks through a replaced occurrence are.
+//!
+//! A Sweep's regions and a Loft's `profile` sections of another component's
+//! sketch given without a `link`, beside a path along the same sketch that
+//! `datum_links` links, get that link (mitcad#7083): when the feature is
+//! added or edited ([`DocState::link_profiles`]) and when a design saved
+//! with one is opened ([`link_saved_profiles`]), so that all of the above
+//! keeps them as it keeps picked ones.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use super::copy::copy_def;
-use super::save_component::{CutKind, CutReference, note};
+use super::save_component::{CutKind, CutReference, note_left_out};
 use super::{DocState, Document, ModelError, invalid};
 use crate::features::{
-    FeatureDef, FeatureEntry, FrameDef, LoftSectionDef, ProfileRef, SketchPlane,
+    FeatureDef, FeatureEntry, FrameDef, LoftSectionDef, PatternBoundary, ProfileRef, SketchPlane,
 };
 use crate::ids::{ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
@@ -49,7 +58,7 @@ impl FeatureDef {
     /// Every sketch profile reference it holds, in a fixed order: the
     /// references [`FeatureDef::profile_links`] reads (its profiles, a
     /// Loft's profile sections, a Flex item's custom profile, a Cell Grid's
-    /// keep-out profiles), and a Sheet
+    /// keep-out profiles, a rectangular pattern's boundary), and a Sheet
     /// Face's panel slots, which name its profiles to keep each panel's
     /// identity (so they change with them).
     pub(crate) fn profile_slots_mut(&mut self) -> Vec<ProfileSlot<'_>> {
@@ -76,6 +85,7 @@ impl FeatureDef {
                     .map(slot)
                     .collect();
             }
+            FeatureDef::LivingHinge(d) => d.profiles.as_mut_slice(),
             FeatureDef::SheetCut(d) => d.profiles.as_mut_slice(),
             FeatureDef::SheetPerforate(d) => match &mut d.outline {
                 Some(outline) => outline.profiles.as_mut_slice(),
@@ -84,6 +94,11 @@ impl FeatureDef {
             FeatureDef::Flex(d) => match &mut d.profile {
                 Some(profile) => std::slice::from_mut(profile),
                 None => Default::default(),
+            },
+            // The one that keeps its copies inside (mitcad#7076).
+            FeatureDef::RectangularPattern(d) => match d.boundary.as_deref_mut() {
+                Some(PatternBoundary::Profile { profile }) => std::slice::from_mut(profile),
+                _ => Default::default(),
             },
             FeatureDef::SheetFace(d) => {
                 return d
@@ -115,6 +130,102 @@ impl FeatureDef {
         };
         refs.iter_mut().map(slot).collect()
     }
+
+    /// Gives each profile reference without a link whose sketch is of
+    /// another component than `component`, the feature's, the link the
+    /// feature's paths have for that sketch (mitcad#7083), so that the
+    /// region is read where the design shows it, as the path is. One of the
+    /// feature's own component stays where it is, also where a path runs
+    /// along its sketch seen at another occurrence. `home`: the component
+    /// of a feature.
+    fn link_profiles(
+        &mut self,
+        component: ComponentUid,
+        home: &dyn Fn(FeatureUid) -> Option<ComponentUid>,
+    ) {
+        let links = match self.path_links() {
+            Some(links) if !links.is_empty() => links.clone(),
+            _ => return,
+        };
+        for slot in self.profile_slots_mut() {
+            if slot.link.is_none()
+                && let Some(link) = links.get(&*slot.sketch)
+                && home(*slot.sketch).is_some_and(|c| c != component)
+            {
+                *slot.link = Some(link.clone());
+            }
+        }
+    }
+}
+
+impl DocState {
+    /// [`FeatureDef::link_profiles`] of a feature being added or edited.
+    pub(super) fn link_profiles(&self, entry: &mut FeatureEntry) {
+        let component = entry.component;
+        entry.def.link_profiles(component, &|uid| {
+            self.entry(uid).map(|sketch| sketch.component)
+        });
+    }
+}
+
+/// [`FeatureDef::link_profiles`] of the features of a design file
+/// (mitcad#7083). A loft that would then list one region twice (a section
+/// with the link and one without) stays as it was saved, so that the design
+/// opens; its evaluation reads both by the link.
+pub(crate) fn link_saved_profiles(entries: &mut [Arc<FeatureEntry>]) {
+    let along_links = |entry: &FeatureEntry| {
+        entry
+            .def
+            .path_links()
+            .is_some_and(|links| !links.is_empty())
+    };
+    if !entries.iter().any(|entry| along_links(entry)) {
+        return;
+    }
+    let homes: HashMap<FeatureUid, ComponentUid> =
+        entries.iter().map(|e| (e.uid, e.component)).collect();
+    for entry in entries.iter_mut().filter(|entry| along_links(entry)) {
+        let mut def = entry.def.clone();
+        def.link_profiles(entry.component, &|uid| homes.get(&uid).copied());
+        let repeats = matches!(&def, FeatureDef::Loft(loft)
+            if (1..loft.sections.len()).any(|i| loft.sections[..i].contains(&loft.sections[i])));
+        if !repeats && def != entry.def {
+            Arc::make_mut(entry).def = def;
+        }
+    }
+}
+
+/// Why a sketch outside could not be copied, for the person saving
+/// (mitcad#7081).
+const NOT_A_SKETCH: &str = "only a 2D sketch can be copied";
+const NO_RESULT: &str = "its sketch has no result to freeze";
+const ON_CURVED_FACE: &str = "a sketch on a curved face cannot be copied";
+
+/// `def` with its picks in the sketches of `uids` made picks in their
+/// copies: its profiles without a link, its curves, points and paths. A
+/// profile seen through a link that is not `outside` keeps its sketch and
+/// its link.
+pub(super) fn picks_in_copies(
+    def: &FeatureDef,
+    uids: &HashMap<FeatureUid, FeatureUid>,
+    outside: &dyn Fn(&OccurrenceLink) -> bool,
+) -> Result<FeatureDef, ModelError> {
+    let mut before = def.clone();
+    let mut renamed = copy_def(def, &HashMap::new(), uids)?;
+    for (slot, old) in renamed
+        .profile_slots_mut()
+        .into_iter()
+        .zip(before.profile_slots_mut())
+    {
+        if !uids.contains_key(&*old.sketch) {
+            continue;
+        }
+        match &*old.link {
+            Some(link) if !outside(link) => *slot.sketch = *old.sketch,
+            _ => *slot.link = None,
+        }
+    }
+    Ok(renamed)
 }
 
 /// The frozen copies of sketches outside a saved component made so far,
@@ -131,9 +242,14 @@ impl<K: Kernel> Document<K> {
     /// sources are and then fixed curves, its own dimensions copied as
     /// the copy's), and the feature's references to the sketch, its
     /// profiles and any other pick in it (a Revolve's axis on one of its
-    /// lines), name the copy without a link. A sketch on a curved face, or
-    /// one without a result, cannot be copied so: its profiles stay as they
-    /// are and are listed as left out.
+    /// lines), name the copy without a link. The sections of a Loft may be
+    /// of one sketch seen at two places: each names the copy at its own
+    /// (mitcad#7081). What a Sweep or a Loft picks in the sketch through
+    /// another link, its `datum_links`', is [`Self::freeze_paths`]' to
+    /// freeze. A sketch on a curved face, a 3D sketch, or one without a
+    /// result, cannot be copied so: its profiles stay as they are and are
+    /// listed as left out with the reason; Save Component as Design is then
+    /// refused with that list (`save_component.rs#unfreezable`).
     pub(super) fn freeze_profiles(
         &self,
         state: &mut DocState,
@@ -152,42 +268,67 @@ impl<K: Kernel> Document<K> {
         if cut.is_empty() {
             return Ok(());
         }
-        let mut uids: HashMap<FeatureUid, FeatureUid> = HashMap::new();
+        let mut made: Vec<(FeatureUid, OccurrenceLink, FeatureUid)> = Vec::new();
         for (sketch, link) in cut {
-            let key = (sketch, link.clone(), entry.component);
-            let copy = match copies.iter().find(|(k, _)| *k == key) {
-                Some((_, copy)) => Some(*copy),
-                None => {
-                    let made = self.frozen_sketch(state, entry, sketch, &link)?;
-                    if let Some(made) = made {
-                        copies.push((key, made));
-                    }
-                    made
-                }
-            };
+            let copy = self.sketch_copy(state, entry, sketch, &link, copies)?;
             let target = self.state.assembly.path_name(&link.source.0);
-            note(references, entry, CutKind::Profile, target, copy.is_some());
-            if let Some(copy) = copy {
-                uids.insert(sketch, copy);
+            note_left_out(references, entry, CutKind::Profile, target, copy.err());
+            if let Ok(copy) = copy {
+                made.push((sketch, link, copy));
             }
         }
-        if uids.is_empty() {
-            return Ok(());
-        }
-        let mut renamed = copy_def(def, &HashMap::new(), &uids)?;
-        let copied: BTreeSet<FeatureUid> = uids.values().copied().collect();
-        for slot in renamed.profile_slots_mut() {
-            if copied.contains(&*slot.sketch) {
+        // Each profile by its own link, then what else the feature picks in
+        // the sketches through the same one.
+        for slot in def.profile_slots_mut() {
+            let copy = slot.link.as_ref().and_then(|link| {
+                made.iter()
+                    .find(|(sketch, through, _)| *sketch == *slot.sketch && through == link)
+                    .map(|(_, _, copy)| *copy)
+            });
+            if let Some(copy) = copy {
+                *slot.sketch = copy;
                 *slot.link = None;
             }
         }
-        *def = renamed;
+        let mut uids: HashMap<FeatureUid, FeatureUid> = HashMap::new();
+        for (sketch, link, copy) in &made {
+            let along = def.path_links().and_then(|links| links.get(sketch));
+            if along.is_none_or(|along| along == link) {
+                uids.entry(*sketch).or_insert(*copy);
+            }
+        }
+        if !uids.is_empty() {
+            *def = picks_in_copies(def, &uids, outside)?;
+        }
         Ok(())
+    }
+
+    /// The frozen copy of `sketch` as `consumer` reads it through `link`:
+    /// the one made already for a feature of its component that reads it the
+    /// same way, else a new one ([`Self::frozen_sketch`]); why not, in
+    /// words, when it cannot be copied.
+    pub(super) fn sketch_copy(
+        &self,
+        state: &mut DocState,
+        consumer: &FeatureEntry,
+        sketch: FeatureUid,
+        link: &OccurrenceLink,
+        copies: &mut SketchCopies,
+    ) -> Result<Result<FeatureUid, &'static str>, ModelError> {
+        let key = (sketch, link.clone(), consumer.component);
+        if let Some((_, copy)) = copies.iter().find(|(k, _)| *k == key) {
+            return Ok(Ok(*copy));
+        }
+        let made = self.frozen_sketch(state, consumer, sketch, link)?;
+        if let Ok(copy) = made {
+            copies.push((key, copy));
+        }
+        Ok(made)
     }
 
     /// The frozen copy of `sketch` for the profiles `consumer` reads through
     /// `link`, added to `state` right before `consumer`, in its component;
-    /// None when the sketch cannot be copied so (see
+    /// why not, in words, when the sketch cannot be copied so (see
     /// [`Self::freeze_profiles`]).
     fn frozen_sketch(
         &self,
@@ -195,18 +336,18 @@ impl<K: Kernel> Document<K> {
         consumer: &FeatureEntry,
         sketch: FeatureUid,
         link: &OccurrenceLink,
-    ) -> Result<Option<FeatureUid>, ModelError> {
+    ) -> Result<Result<FeatureUid, &'static str>, ModelError> {
         let Some(source) = self.state.entry(sketch) else {
-            return Ok(None);
+            return Ok(Err(NO_RESULT));
         };
         let FeatureDef::Sketch(stored) = &source.def else {
-            return Ok(None);
+            return Ok(Err(NOT_A_SKETCH));
         };
         let Some(output) = self.sketch_output(sketch) else {
-            return Ok(None);
+            return Ok(Err(NO_RESULT));
         };
         if output.developed.is_some() {
-            return Ok(None);
+            return Ok(Err(ON_CURVED_FACE));
         }
         let transform = self.frozen_transform(consumer.component, link)?;
         // As it last evaluated (its linked projections where their sources
@@ -244,8 +385,10 @@ impl<K: Kernel> Document<K> {
             &BTreeSet::new(),
             true,
             &HashMap::new(),
+            &[],
         )?;
-        let def = copy_def(&original.def, &params.ids, &uids)?;
+        let mut def = copy_def(&original.def, &params.ids, &uids)?;
+        params.equation_curves(&mut def);
         let position = state
             .position(consumer.uid)
             .ok_or_else(|| invalid(format!("{} is gone", consumer.name)))?;
@@ -260,6 +403,6 @@ impl<K: Kernel> Document<K> {
         if position <= state.marker {
             state.marker += 1;
         }
-        Ok(Some(uid))
+        Ok(Ok(uid))
     }
 }

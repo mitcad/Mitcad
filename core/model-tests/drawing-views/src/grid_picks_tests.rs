@@ -130,6 +130,20 @@ fn group(doc: &Document<MockKernel>, class: &str) -> Value {
         .unwrap_or_else(|| panic!("no {class}: {groups}"))
 }
 
+/// The first item of a kind (`line`, `arc`) that annotation `id` draws.
+fn drawn_item(doc: &Document<MockKernel>, id: u64, kind: &str) -> Value {
+    let groups =
+        query(doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0]["groups"].clone();
+    groups
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|g| g["id"] == format!("A{id}").as_str())
+        .flat_map(|g| g["items"].as_array().unwrap())
+        .find_map(|i| i.get(kind).cloned())
+        .unwrap_or_else(|| panic!("annotation {id} draws no {kind}: {groups}"))
+}
+
 /// The texts' anchors of a group, in its order.
 fn texts_at(group: &Value) -> Vec<[f64; 2]> {
     group["items"]
@@ -266,20 +280,35 @@ fn line_and_arc_clicks_take_their_views_grid_or_the_sheets() {
     // place on it when the view moves.
     let a = landed(&doc, [87.9, 118.1], json!({"view": 1}));
     let b = landed(&doc, [104.2, 126.6], json!({"view": 1}));
-    command(
+    let line = command(
         &mut doc,
         json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "line",
                "points": [a, b]}),
+    )["annotation"]
+        .as_u64()
+        .unwrap();
+    let ends = drawn_item(&doc, line, "line");
+    assert!(
+        near2(point(&ends[0]), a) && near2(point(&ends[1]), b),
+        "{ends}"
     );
     // On the Sheet: the sheet's; an arc's center, start and end target.
     let c = landed(&doc, [40.8, 80.3], json!({}));
     let s = landed(&doc, [51.2, 79.6], json!({}));
     let e = landed(&doc, [39.1, 91.3], json!({}));
     assert!(near2(c, [40.0, 80.0]) && near2(s, [50.0, 80.0]) && near2(e, [40.0, 90.0]));
-    command(
+    let arc = command(
         &mut doc,
         json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0, "type": "arc",
                "points": [c, s, e]}),
+    )["annotation"]
+        .as_u64()
+        .unwrap();
+    let drawn_arc = drawn_item(&doc, arc, "arc");
+    assert!(near2(point(&drawn_arc["center"]), c), "{drawn_arc}");
+    assert!(
+        near(drawn_arc["radius"].as_f64().unwrap(), 10.0),
+        "{drawn_arc}"
     );
     // The view dragged onto the sheet's grid by whole steps: its line
     // keeps its place on the view's grid.
@@ -299,6 +328,14 @@ fn line_and_arc_clicks_take_their_views_grid_or_the_sheets() {
     let again = landed(&doc, plus(a, shift), json!({"view": 1}));
     assert!(near2(again, plus(a, shift)), "{again:?} {a:?} {shift:?}");
     assert!(on_grid(again, new_place, 5.0));
+    assert!(!near2(shift, [0.0, 0.0]), "the view has moved");
+    let ends = drawn_item(&doc, line, "line");
+    assert!(
+        near2(point(&ends[0]), plus(a, shift)) && near2(point(&ends[1]), plus(b, shift)),
+        "{ends}"
+    );
+    // The arc on the sheet stays.
+    assert_eq!(drawn_item(&doc, arc, "arc"), drawn_arc);
 }
 
 #[test]

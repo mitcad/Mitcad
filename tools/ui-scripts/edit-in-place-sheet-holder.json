@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The holder of tools/ui-edit-in-place-sheet-test.sh (mitcad#6946), run in the folder of bracket.mitcad: a plate of its own (40 x 40 x 5 in the component Plate, 8000 mm3) and the bracket linked at x = 100."},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Plate"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0],
+    "length": 40, "width": 40, "height": 5, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "insert_component", "path": "bracket.mitcad", "transform": [[1, 0, 0, 100], [0, 1, 0, 0], [0, 0, 1, 0]]},
+  {"expect": {"bodies": 2, "instances": 2}}
+]

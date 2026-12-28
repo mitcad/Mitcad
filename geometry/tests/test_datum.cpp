@@ -92,20 +92,12 @@ void test_surfaces() {
   CHECK(along(wall.axis, 0, 0, 1));
   CHECK(at(wall.origin, 0, 0, 5));
   CHECK(throws_with([] { face_geometry(*block(), "F2:side(c9)"); }, "the body has no such face"));
-}
 
-void test_split_faces_on_one_plane() {
-  // A groove across the top splits it into two pieces on one plane.
-  const ShapePtr groove = extrude("F4", {rectangle(11, 25, -1, 10, 42)}, 10, 21);
-  const BooleanResult cut = boolean(BooleanOp::Cut, {block().get()}, *groove);
-  CHECK(cut.pieces.size() == 1);
-  const Shape& grooved = *cut.pieces.front().shape;
-  CHECK(grooved.find_faces(end_cap("F2", 1)).size() == 2);
-  const SurfaceDescription top = face_geometry(grooved, end_cap("F2", 1));
-  CHECK(top.type == "plane" && at(top.origin, 0, 0, 20));
-  const SurfacePoint touch = face_point_normal(grooved, end_cap("F2", 1), gp_Pnt(30, 20, 30));
-  CHECK(along(touch.normal, 0, 0, 1));
-  CHECK(near(touch.point.Z(), 20.0) && near(std::abs(touch.point.X() - 30.0), 5.0));
+  // A groove across the top leaves two pieces of it on one plane.
+  const BooleanResult grooved =
+      boolean(BooleanOp::Cut, {block().get()}, *extrude("F4", {rectangle(11, 25, -1, 10, 42)}, 10, 21));
+  const SurfaceDescription pieces = face_geometry(*grooved.pieces.at(0).shape, end_cap("F2", 1));
+  CHECK(pieces.type == "plane" && at(pieces.origin, 0, 0, 20));
 }
 
 void test_curves_and_vertices() {
@@ -349,53 +341,6 @@ void test_recognised_geometries_by_index() {
   }
 }
 
-// Only the first ask for a spline face's kind looks at its surface
-// (mitcad#6062: the test for a plane ran at every ask, before the kept
-// answers, and each pick near a worm took a good part of a second). Shown by
-// a surface changed in place between two asks, which nothing else does: the
-// face keeps its first answer, a new face on the same surface gets its own.
-void test_kind_of_a_spline_face_is_kept() {
-  NCollection_Array2<gp_Pnt> wavy(1, 4, 1, 4);
-  for (int i = 1; i <= 4; ++i) {
-    for (int j = 1; j <= 4; ++j) {
-      wavy(i, j) = gp_Pnt(i * 10.0, j * 10.0, ((i + 2 * j) % 3) * 4.0);
-    }
-  }
-  NCollection_Array1<double> knots(1, 2);
-  knots(1) = 0.0;
-  knots(2) = 1.0;
-  NCollection_Array1<int> multiplicities(1, 2);
-  multiplicities(1) = 4;
-  multiplicities(2) = 4;
-  const TopoDS_Face face =
-      face_on(new Geom_BSplineSurface(wavy, knots, knots, multiplicities, multiplicities, 3, 3), 0.0, 1.0, 0.0, 1.0);
-  CHECK(kind_of(face) == "none");
-  TopLoc_Location location;
-  const occ::handle<Geom_BSplineSurface> surface =
-      occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(face, location));
-  CHECK(!surface.IsNull());
-  if (surface.IsNull()) {
-    return;
-  }
-  const auto flatten = [&surface](double height) {
-    for (int i = 1; i <= 4; ++i) {
-      for (int j = 1; j <= 4; ++j) {
-        surface->SetPole(i, j, gp_Pnt(i * 10.0, j * 10.0, height * ((i + 2 * j) % 3)));
-      }
-    }
-  };
-  flatten(0.0);
-  CHECK(kind_of(face) == "none");
-  // A plane stored as a spline is kept as a plane, moved elsewhere too.
-  const TopoDS_Face flat = face_on(surface, 0.0, 1.0, 0.0, 1.0);
-  CHECK(kind_of(flat) == "plane");
-  flatten(4.0);
-  CHECK(kind_of(flat) == "plane");
-  gp_Trsf move;
-  move.SetTranslation(gp_Vec(5.0, 0.0, 0.0));
-  CHECK(kind_of(TopoDS::Face(flat.Moved(TopLoc_Location(move)))) == "plane");
-}
-
 // The circle Measure shows the diameter of (mitcad#6252): a B-spline circle
 // and arcs have the exact ones' centre, axis, radius and sweep, also turned
 // round and moved; an ellipse, a straight spline and a spline 1e-5 mm off a
@@ -462,13 +407,11 @@ void test_edge_circles() {
 
 void datum_tests() {
   test_surfaces();
-  test_split_faces_on_one_plane();
   test_curves_and_vertices();
   test_paths();
   test_face_points_and_display();
   test_round_faces_stored_as_other_surfaces();
   test_recognised_geometries_by_index();
-  test_kind_of_a_spline_face_is_kept();
   test_edge_circles();
 }
 

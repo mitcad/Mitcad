@@ -126,7 +126,9 @@ struct JointData {
 
 // An end of a profile curve that no other profile curve meets (the
 // `sketch` query's `open_ends`, mitcad#5753): Show Open Ends marks it and
-// counts it. Found by the model with the regions, never again here.
+// counts it. Found by the model with the regions, never again here. Also a
+// join where a closed outline is lost to the regions (`loop_break`,
+// mitcad#7298), marked and counted the same.
 struct OpenEndData {
   QString curve; // the curve that ends there, c3
   V2 at;         // its end, in sketch coordinates
@@ -150,6 +152,10 @@ struct DimensionData {
   QString inactiveReason;
   QString parameter;  // a driving dimension's parameter or a driven one's reference (d3)
   QString expression; // its expression ("d1 / 2")
+  // Its value is a parameter's name alone (mitcad#7410, the
+  // `parameter_link` of the `sketch` query): a user parameter's, or one
+  // another dimension has too. `expression` is then that parameter's.
+  bool parameterLink = false;
   QString comment;    // its parameter's comment ("Sketch1 distance")
   double measured = 0.0; // mm or radians
   std::optional<V2> text; // where its value is shown, when placed
@@ -167,6 +173,13 @@ struct DimensionData {
   QString offsetLabel;
   int offsetRank = 0;
 
+  // The distance label of an offset of an ellipse, a spline or another such
+  // offset (mitcad#7206, the `derived_offset_labels` of the `sketch` query):
+  // no dimension of the sketch. Its id is the offset's, `refs` its source
+  // and copy, and `json` has where it stands (`from`, `to`). It is shown,
+  // picked and edited as an offset's label; nothing of it can be deleted,
+  // deactivated, made driven or placed elsewhere.
+  bool isDerivedOffset() const { return type == QStringLiteral("derived_offset"); }
   bool isAxisDistance() const {
     return type == QStringLiteral("horizontal_distance") || type == QStringLiteral("vertical_distance");
   }
@@ -329,11 +342,14 @@ struct EquationData {
   QString x;     // parametric x(t)
   QString y;     // explicit y(x), parametric y(t)
   QString r;     // polar r(t)
-  QString start; // the range, expressions in the design's units
+  QString start; // the range, expressions in the design's units (or the curve's own)
   QString end;
   double tolerance = 0.01; // mm
   int pointCount = 0;
   QString variableUnit = QStringLiteral("none"); // none, length or angle (mitcad#2264)
+  // A copied curve's own units, {"length": "mm", "angle": "deg"}
+  // (mitcad#6908); empty: the design's.
+  QJsonObject expressionUnits;
 };
 
 // An airfoil drawn from its values (the `sketch` query's `airfoils`,
@@ -566,10 +582,13 @@ public:
   // by index into `dimensions`, of those it can draw (`drawable`, by the
   // same index): every one but the distance dimensions of an offset, of
   // which each offset distance draws one label, its drawable one of the
-  // lowest rank. Sketch mode's dimensions and the finished sketch's Show
-  // Dimensions both draw these. In SketchOffsetLabels.cpp: the app's unit
-  // tests take it.
+  // lowest rank. Sketch mode, the finished sketch's Show Dimensions, Print
+  // Sketch and the parameter picker (mitcad#7208) draw these. In
+  // SketchOffsetLabels.cpp: the app's unit tests take it.
   std::vector<bool> drawnDimensions(const std::vector<bool>& drawable) const;
+  // Adds the distance labels of derived offsets to `dimensions`
+  // (mitcad#7206), from the `sketch` query's answer; load() calls it.
+  void addDerivedOffsetLabels(const QJsonObject& sketch);
   // Where point `id` is; also the midpoint of a line or an arc by its
   // midpoint id (`c4:mid`, mitcad#3356), and the tip of a Fit Point
   // Spline's tangent handle by the handle's (`c4:p3:after`, mitcad#6707).

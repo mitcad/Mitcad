@@ -102,9 +102,11 @@ test-status-message info 'Synthetic note 35'
 test-status-message info 'Synthetic note 36'
 test-status-message warning 'The warning the history opens from'
 wait-log '^Message band full: warning The warning the history opens from$'
-# The full message's × logs its place only when it moves (it stays where
-# step 4's message had it), so the warning is left to fade into its stub.
-wait-log '^Message band stub: warning The warning the history opens from [(]faded[)]$' 20
+# Closed with its × it leaves its stub at once. The × logs its place only
+# when it moves: it may stay where step 4's message had it.
+expect-ever '^Message band close at '
+click-logged '^Message band close at '
+wait-log '^Message band stub: warning The warning the history opens from [(]closed[)]$'
 wait-log '^Message stub at -?[0-9]+,-?[0-9]+$'
 wait-idle
 

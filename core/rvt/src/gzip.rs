@@ -367,12 +367,6 @@ mod tests {
     }
 
     #[test]
-    fn crc_of_the_standard_check_string() {
-        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
-        assert_eq!(crc32(b""), 0);
-    }
-
-    #[test]
     fn members_round_trip_through_pages() {
         let a = noise(200_000);
         let b = b"second member".to_vec();

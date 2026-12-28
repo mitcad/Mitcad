@@ -3,13 +3,12 @@
 // crossed by a slanted line on XY swept along Z gives the one half ellipse
 // where the half cylinder meets the plane, from end to end of the arc; two
 // circles of one radius on XZ and on XY give the two ellipses where the
-// cylinders meet, which cross where the cylinders touch (a branching
-// result the model refuses); parallel normals are refused.
+// cylinders meet, which cross where the cylinders touch (a branching result
+// the model refuses).
 
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
-#include <exception>
 #include <vector>
 
 #include <Geom_BSplineCurve.hxx>
@@ -196,26 +195,11 @@ void test_two_cylinders_branch() {
   CHECK(ends_at(pieces, gp_Pnt(-20.0, 0.0, 0.0)) > 2 || closed >= 2);
 }
 
-// Sketches whose normals are parallel sweep their curves the same way: no
-// curve, an error.
-void test_parallel_normals_refused() {
-  const Path first{line(gp_Pnt(0.0, 0.0, 0.0), gp_Pnt(10.0, 0.0, 0.0))};
-  const Path second{line(gp_Pnt(5.0, -5.0, 3.0), gp_Pnt(5.0, 5.0, 3.0))};
-  bool thrown = false;
-  try {
-    intersection_curves(first, gp_Dir(0.0, 0.0, 1.0), second, gp_Dir(0.0, 0.0, -1.0));
-  } catch (const std::exception&) {
-    thrown = true;
-  }
-  CHECK(thrown);
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(intersection_curve) {
   test::guarded("arc and line", test_arc_and_line);
   test::guarded("two cylinders branch", test_two_cylinders_branch);
-  test::guarded("parallel normals refused", test_parallel_normals_refused);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

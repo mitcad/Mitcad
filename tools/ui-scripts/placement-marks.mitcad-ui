@@ -37,7 +37,6 @@ expect-selection 1 0
 wait-log '^Timeline owner marks: F2 [^,]+, F3 Move1, F7 AsBuiltJoint1$'
 wait-idle
 expect-no-log '^Timeline selected: F'
-screenshot '${MITCAD_TEST_WORK}/placement-marks-first-${MITCAD_TEST_CHROME}.png'
 
 # 2. The second occurrence, then both, then none.
 focus-main
@@ -61,7 +60,6 @@ expect-selection 2 0
 wait-log '^Timeline owner marks: F2 [^,]+, entry:O2 Paste [^,]+:2, F3 Move1, F4 Move2, F7 AsBuiltJoint1, F8 AsBuiltJoint2$'
 wait-idle
 expect-no-log '^Timeline selected: F'
-screenshot '${MITCAD_TEST_WORK}/placement-marks-both-${MITCAD_TEST_CHROME}.png'
 focus-main
 focus-widget modelView
 mark
@@ -103,7 +101,6 @@ wait-log '^Timeline owner marks: F2 [^,]+, F3 Move1, F7 AsBuiltJoint1$'
 wait-idle
 expect-no-log '^Timeline group Joints expanded$'
 expect-no-log '^Timeline filter: all components$'
-screenshot '${MITCAD_TEST_WORK}/placement-marks-filtered-folded-${MITCAD_TEST_CHROME}.png'
 focus-main
 focus-widget modelView
 mark
@@ -121,7 +118,6 @@ wait-log '^Preferences: timeline list$'
 focus-main
 wait-log '^Timeline presentation: history list$'
 wait-idle
-sleep 500
 mark
 idle-pick-places
 wait-log '^Pick occurrence face F2[.]b0/[^ ]+ in O2 at ' 20
@@ -129,7 +125,6 @@ click-pick 'occurrence face F2[.]b0/[^ ]+ in O2 at '
 expect-selection 1 0
 wait-log '^Timeline owner marks: F2 [^,]+, entry:O2 Paste [^,]+:2, F4 Move2, F8 AsBuiltJoint2$'
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/placement-marks-history-${MITCAD_TEST_CHROME}.png'
 focus-main
 focus-widget modelView
 mark

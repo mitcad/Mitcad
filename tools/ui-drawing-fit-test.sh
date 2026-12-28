@@ -92,5 +92,7 @@ check_layout floating F6
 # Region's, which a saved Fit on it conflicts with and disables.
 mkdir -p "$XDG_CONFIG_HOME/Mitcad"
 printf '\n[shortcuts]\nview.fit=F7\n' >> "$XDG_CONFIG_HOME/Mitcad/Mitcad.conf"
-check_layout docked F7
+if ui_layout_part docked; then
+  check_layout docked F7
+fi
 ui_finish "Fit the drawing sheet"

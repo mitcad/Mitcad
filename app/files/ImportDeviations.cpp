@@ -225,7 +225,7 @@ QSet<qint64> askDeviations(QWidget* parent, const QString& file, const std::vect
   QPushButton* all = buttons->addButton(QObject::tr("&Keep All Parametric"), QDialogButtonBox::ActionRole);
   all->setToolTip(QObject::tr("Every item listed stays parametric with its own result"));
   QPushButton* none = buttons->addButton(QObject::tr("&Use Stored for All"), QDialogButtonBox::ActionRole);
-  none->setToolTip(QObject::tr("The file's stored geometry stands in for every item listed (as imported)"));
+  none->setToolTip(QObject::tr("The file's stored geometry stands in for every item listed, as imported"));
   QPushButton* apply = buttons->addButton(QObject::tr("&Apply"), QDialogButtonBox::AcceptRole);
   apply->setToolTip(QObject::tr("Runs the import again with the checked items kept parametric"));
   QPushButton* cancel = buttons->addButton(QDialogButtonBox::Cancel);

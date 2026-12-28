@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Single .f3d designs checked item by item (mitcad#311): each found by its
-# content id (the first 8 hex digits of its SHA-256) under the folders of
+# content id (the first 8 hex digits of its SHA-256; only files of its
+# row's `file size:` are read for it, mitcad#7556) under the folders of
 # MITCAD_F3D_CORPUS and MITCAD_F3D_BACKUP (each one folder or several
 # separated by ':' or ';') and the folders beside them whose names end in
 # `-reported` (files reported with import faults, kept apart; mitcad#1175),
@@ -142,9 +143,11 @@
 # it).
 #
 # With RUNNER (mitcad_run_parallel) each design is checked in a child
-# process of its own, several at once (MITCAD_CORPUS_JOBS, not 1; the
-# longest first by the designs' own times when the test runner gives them,
-# mitcad#832); each child is this script with DESIGN and DESIGN_FILE. The
+# process of its own, several at once (MITCAD_CORPUS_JOBS; with 1 too, one
+# child after another, so that the part keeps its own deadline and the test
+# runner gets its designs' times, mitcad#7462; the longest first by the
+# designs' own times when the test runner gives them, mitcad#832); each
+# child is this script with DESIGN and DESIGN_FILE. The
 # runner gets every design's expected time and peak (the test runner's
 # table of their last runs, the rows' check time and check memory for the
 # others; f3d_design_files_table, mitcad#4837), so that its memory gate
@@ -188,9 +191,7 @@
 # With OWN=<id> (mitcad#6060) only that design is checked, as a part of one
 # design: the ctest f3d.slow_designs.<id> of a design whose row says `own
 # test:` (its import takes over about 60 s), which no part checks. Its
-# lines and failure name it, its limit is f3d_design_own_timeout's, and it
-# runs in a child process with a deadline whatever MITCAD_CORPUS_JOBS says
-# (the test runner gives a test of one file one job).
+# lines and failure name it, and its limit is f3d_design_own_timeout's.
 #
 # Each import runs with MITCAD_TRACE_FILLET_SEAM_FORMS (mitcad#5859): the
 # rounding walk (OCCT port patch 5549) says on the standard error, in the
@@ -254,6 +255,7 @@ set(designs "${f3d_designs}")
 set(in_reference_folder "${f3d_in_reference_folder}")
 set(problems "${f3d_row_problems}")
 set(out_of_test "${f3d_out_of_test}")
+set(file_sizes "${f3d_file_sizes}")
 set(check_memory "${f3d_check_memory}")
 set(carried_rows "${f3d_carried}")
 set(body_traced "${f3d_body_traced}")
@@ -460,58 +462,31 @@ if(NOT DEFINED DESIGN)
   endif()
 endif()
 
-# The designs' ids, then each file's id until all are found.
+# The designs' ids, then their files, by their rows' sizes and their
+# contents (f3d_design_files_find, mitcad#7556).
 set(wanted "")
+set(wanted_files "")
 foreach(design IN LISTS designs)
   string(REPLACE "|" ";" fields "${design}")
   list(GET fields 0 id)
   list(APPEND wanted "${id}")
-endforeach()
-if(DEFINED DESIGN)
-  set(folders "")
-else()
-  set(found_ids "")
-endif()
-foreach(folder IN LISTS folders)
-  file(GLOB_RECURSE files "${folder}/*.f3d")
-  list(SORT files)
-  foreach(f IN LISTS files)
-    # (A name with a semicolon falls apart in the list: not looked at.)
-    if(NOT EXISTS "${f}" OR IS_DIRECTORY "${f}")
-      continue()
+  foreach(entry IN LISTS file_sizes)
+    if(entry MATCHES "^([^:]+):([0-9]+)$" AND CMAKE_MATCH_1 STREQUAL id)
+      list(APPEND wanted_files "${entry}")
+      set(size_${id} "${CMAKE_MATCH_2}")
     endif()
-    file(SHA256 "${f}" sum)
-    string(SUBSTRING "${sum}" 0 8 id)
-    get_filename_component(dir "${f}" DIRECTORY)
-    set(in_refs FALSE)
-    if(dir MATCHES "\\.refs$")
-      set(in_refs TRUE)
-    endif()
-    # The design's own entry and its `-outside` entry (mitcad#4243).
-    foreach(entry "${id}" "${id}-outside")
-      list(FIND wanted "${entry}" at)
-      list(FIND found_ids "${entry}" seen)
-      if(at EQUAL -1 OR seen GREATER -1)
-        continue()
-      endif()
-      if(entry MATCHES "-outside$")
-        # (Its copy outside a reference folder only.)
-        if(in_refs)
-          continue()
-        endif()
-      else()
-        # (A design checked from its reference folder's copy: another copy
-        # is not it.)
-        list(FIND in_reference_folder "${id}" in_folder)
-        if(in_folder GREATER -1 AND NOT in_refs)
-          continue()
-        endif()
-      endif()
-      list(APPEND found_ids "${entry}")
-      set(path_${entry} "${f}")
-    endforeach()
   endforeach()
 endforeach()
+if(NOT DEFINED DESIGN)
+  f3d_design_files_find(FOLDERS ${folders} WANTED ${wanted_files} REFERENCE ${in_reference_folder})
+  set(found_ids "${f3d_found}")
+  foreach(id IN LISTS found_ids)
+    set(path_${id} "${f3d_found_path_${id}}")
+  endforeach()
+  list(LENGTH found_ids found_count)
+  list(LENGTH wanted wanted_count)
+  message("f3d designs: ${found_count} of ${wanted_count} designs found, ${f3d_files_hashed} files read for their content ids")
+endif()
 if(NOT found_ids)
   # (A row file that cannot be read fails the test here too: skipped, it
   # would hide that.)
@@ -562,8 +537,7 @@ if(NOT DEFINED DESIGN AND NOT time_scale STREQUAL "" AND NOT time_scale STREQUAL
 endif()
 
 file(MAKE_DIRECTORY "${WORK}")
-set(jobs "$ENV{MITCAD_CORPUS_JOBS}")
-if(DEFINED RUNNER AND NOT DEFINED DESIGN AND (DEFINED OWN OR NOT jobs STREQUAL "1"))
+if(DEFINED RUNNER AND NOT DEFINED DESIGN)
   # Each design in a child process of its own; the runner prints their
   # lines in this order and "FAILED <id>: ..." for a child that failed.
   set(memory "$ENV{MITCAD_CORPUS_MEMORY}")
@@ -624,7 +598,7 @@ if(DEFINED RUNNER AND NOT DEFINED DESIGN AND (DEFINED OWN OR NOT jobs STREQUAL "
     endif()
   endforeach()
   foreach(id IN LISTS not_found)
-    message("f3d designs: ${id} not found, not checked")
+    message("f3d designs: ${id} not found, not checked (its row's file size: ${size_${id}} bytes)")
   endforeach()
   # The designs' expected times and peaks for the runner's start order and
   # memory gate (mitcad#4837, f3d_design_files_table): the test runner's
@@ -766,7 +740,9 @@ endfunction()
 # it by its place (`item <i>:` and `(item <i>)`, at most 80), the
 # decoder's lines about it (`decode: item <i + 1>:`), and the item's own
 # part of the trace (`own:`): from the line that starts it to the line that
-# starts the next item, at most 250 lines. The trace counts the items from
+# starts the next item, at most 250 lines, and of the lines after them the
+# shapes written as BREP text (`boolean-trace: operand` and `brep|`), whole or
+# of no use (mitcad#6282). The trace counts the items from
 # 1 (`item <i + 1>: <name>`), the report's places from 0: the 60 lines
 # after the first line naming item i, shown before, were mostly the item
 # before it (the sketch of a revolve). The trace's brackets and semicolons
@@ -841,17 +817,21 @@ function(diagnosis_trace id index text)
     endif()
     list(APPEND kept "${line}")
   endforeach()
-  list(LENGTH kept own_count)
   set(shown 0)
+  set(more 0)
   foreach(line IN LISTS kept)
-    if(shown GREATER_EQUAL 250)
-      math(EXPR more "${own_count} - ${shown}")
-      message("f3d designs: ${label} ${id} #${index} own: ... about ${more} more lines")
-      break()
+    if(line MATCHES "^boolean-trace: (brep[|]|operand )")
+      diagnosis_line("${id}" "${index}" own "${line}")
+    elseif(shown GREATER_EQUAL 250)
+      math(EXPR more "${more} + 1")
+    else()
+      diagnosis_line("${id}" "${index}" own "${line}")
+      math(EXPR shown "${shown} + 1")
     endif()
-    diagnosis_line("${id}" "${index}" own "${line}")
-    math(EXPR shown "${shown} + 1")
   endforeach()
+  if(more GREATER 0)
+    message("f3d designs: ${label} ${id} #${index} own: ... about ${more} more lines")
+  endif()
   if(listed_left GREATER 0)
     message("f3d designs: ${label} ${id} #${index} own: ${listed_left} more lines of the sketch's curves, regions and profile loops left out")
   endif()
@@ -1342,7 +1322,7 @@ foreach(design IN LISTS designs)
   list(FIND found_ids "${id}" at)
   if(at EQUAL -1)
     if(NOT DEFINED DESIGN)
-      message("f3d designs: ${id} not found, not checked")
+      message("f3d designs: ${id} not found, not checked (its row's file size: ${size_${id}} bytes)")
     endif()
     continue()
   endif()

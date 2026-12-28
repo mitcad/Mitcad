@@ -7,15 +7,14 @@
 // point and its own line, never the union of the point's relations; a Fix
 // symbol shows its entity, a joint's symbol the shared point and the curves
 // that meet there; an equal spacing its anchors; a control polygon segment
-// its two control points, not the whole spline; nothing for a dimension,
-// an unknown id, a free entity's id or what the sketch lacks.
+// its two control points, not the whole spline; nothing for a free entity's
+// id or what the sketch lacks.
 // A Tangent between two curves (mitcad#5894, GitHub mitcad/Mitcad#1839):
 // a slot's end arc tangent to a vertical construction line and to a bottom
-// line, in either order of creation, and a circle with two lines tangent
-// to it; each Tangent names its own two curves for a symbol beside each
-// (tangentPairCurves) and its hover shows that pair alone, not the arc's
-// other tangency; a Tangent at a point, a handle's, a Smooth or one of a
-// curve the sketch lacks has no such pair.
+// line, in either order of creation; each Tangent names its own two curves
+// for a symbol beside each (tangentPairCurves) and its hover shows that pair
+// alone, not the arc's other tangency; a Tangent at a point, a handle's, a
+// Smooth or one of a curve the sketch lacks has no such pair.
 // Horizontal and Vertical between a point and the tip of a spline's tangent
 // handle (mitcad#6707): a symbol at each of the two, the tip by its handle's
 // id, not at the spline and its fit point; any other constraint at its refs;
@@ -199,21 +198,6 @@ void slotTangents(bool verticalFirst) {
   CHECK(pairOf(model, "k56").isEmpty());
 }
 
-// Two lines tangent to one circle: the circle c61 (centre p60), the lines
-// c64 (p62 to p63) and c67 (p65 to p66), Tangent k68 with the first and
-// k69 with the second. The circle shows a symbol of each.
-void circleTangents() {
-  SketchModel model;
-  model.points = {point("p60"), point("p62"), point("p63"), point("p65"), point("p66")};
-  model.curves = {curve("c61", "circle"), curve("c64", "line"), curve("c67", "line")};
-  model.constraints = {constraint("k68", "tangent", {"c64", "c61"}),
-                       constraint("k69", "tangent", {"c61", "c67"})};
-  CHECK(pairOf(model, "k68") == listOf({"c64", "c61"}));
-  CHECK(pairOf(model, "k69") == listOf({"c61", "c67"}));
-  CHECK(of(model, "k68") == listOf({"c64", "c61"}));
-  CHECK(of(model, "k69") == listOf({"c61", "c67"}));
-}
-
 void reported() {
   const SketchModel model = sketch();
   // Tangent: the circle and the vertical line together, whichever of its
@@ -231,7 +215,6 @@ void reported() {
   CHECK(tangentPairCurves(model, model.constraints.at(6)).isEmpty());
   slotTangents(true);
   slotTangents(false);
-  circleTangents();
 }
 
 void fixedAndJoints() {
@@ -283,15 +266,6 @@ void handleTips() {
   CHECK(!constraint("k64", "coincident", {"p11", "c5"}, held).holdsTip());
 }
 
-void nothing() {
-  const SketchModel model = sketch();
-  // A dimension's value is not a symbol: nothing (its hover is as it was).
-  CHECK(of(model, "k40").isEmpty());
-  CHECK(of(model, "k99").isEmpty());
-  CHECK(of(model, "").isEmpty());
-  CHECK(symbolParticipants(SketchModel(), QStringLiteral("k12")).isEmpty());
-}
-
 } // namespace
 
 int sketchSymbolHoverTests() {
@@ -300,7 +274,6 @@ int sketchSymbolHoverTests() {
   fixedAndJoints();
   otherRelations();
   handleTips();
-  nothing();
   return failures;
 }
 

@@ -3,7 +3,7 @@
 # on parameters-sort.json: the user parameters len10 = 1 in, Width = 2 cm
 # (a favorite), len2 = 30 mm and count = 3, in this creation order, and
 # the model parameters of First block and Second block:
-#   1. The table opens in the creation order: Favorites, User Parameters,
+#   1. The table opens in the creation order: Published, User Parameters,
 #      then Model Parameters with First block before Second block.
 #   2. Name's header: count, len2, len10, Width (natural order, d2 before
 #      d10, case-insensitive); again: the reverse; a third time: the

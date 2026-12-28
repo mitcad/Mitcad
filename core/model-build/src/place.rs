@@ -737,8 +737,8 @@ pub fn side_offset<K: Kernel>(doc: &Document<K>, component: ComponentUid) -> Opt
         .unwrap_or(0.0);
     let offset = if from == SideFrom::Gap {
         let middle = (near + far) / 2.0;
-        let gap =
-            crate::gap::gap_of_part(doc, component, &info.name, j, tx + middle, length).ok()?;
+        let gap = crate::gap::gap_of_part(doc, component, &info.name, j, tx + middle, length, None)
+            .ok()?;
         tx + middle - gap.middle()
     } else {
         offset_of(from, tx, near, far, length)
@@ -971,8 +971,8 @@ pub struct SidePlan {
     /// still its foot's reach.
     pub long_point: bool,
     // The middle of a free stretch (mitcad#1401).
-    /// The free stretches the profiles standing on the slot leave
-    /// (`gap.rs`), from end A; the whole side when none stands on it.
+    /// The free stretches the profiles standing on the slot and touching
+    /// the side leave (`gap.rs`), from end A; the whole side without any.
     pub gaps: Vec<crate::gap::SideGap>,
     /// The free stretch the part stands in: the one it is centred in when
     /// `from` is `Gap`.
@@ -2901,6 +2901,12 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
             Some(_) => crate::gap::standing_on(self, &target.path, target.part()?, slot, None),
             None => Vec::new(),
         };
+        // And those that touch the side where the part goes, such as the
+        // member a corner hangs the side from (mitcad#7303).
+        let across = new
+            .bounds
+            .map(|b| reach_along(Some(b), &own_local, new.rotate, flip, 1));
+        let taken = crate::gap::with_touching(self, &standing, target, slot, across, None);
         let mut side = SidePlan {
             near,
             far,
@@ -2919,10 +2925,10 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
             from: SideFrom::A,
             from_offset: 0.0,
             long_point: tilted.is_some(),
-            // The free stretches between the profiles on the slot
+            // The free stretches between the profiles on the side
             // (mitcad#1401).
             gaps: match target.info.length {
-                Some((_, l)) => crate::gap::gaps_along(&standing, l),
+                Some((_, l)) => crate::gap::gaps_along(&taken, l),
                 None => Vec::new(),
             },
             gap: None,
@@ -2952,7 +2958,7 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
                 near,
                 far,
                 l,
-                &side.gaps,
+                &crate::gap::gaps_along(&standing, l),
                 &except,
             );
         }
@@ -4200,7 +4206,8 @@ pub trait EditBuild<K: Kernel> {
         depth: usize,
     ) -> Result<(), ModelError>;
 
-    /// A component by uid or name.
+    /// A component by uid (`C2`, `C0` the root) or name, the root by its
+    /// name too.
     fn component_by_ref(&self, text: &str) -> Result<ComponentUid, ModelError>;
 
     /// [`EditBuild::build_edit`] with the warnings it gives, in words
@@ -4287,6 +4294,11 @@ impl<K: Kernel> EditBuild<K> for Document<K> {
             && a.exists(uid)
         {
             return Ok(uid);
+        }
+        // The root by its name, in the order of the other commands'
+        // `component_ref` (mitcad#7157).
+        if text == a.root_name {
+            return Ok(ComponentUid::ROOT);
         }
         a.components
             .iter()
@@ -4589,6 +4601,7 @@ impl<K: Kernel> EditOnceOps<K> for Document<K> {
                         j,
                         tx + middle,
                         length,
+                        rotate,
                     )?)
                 } else {
                     None

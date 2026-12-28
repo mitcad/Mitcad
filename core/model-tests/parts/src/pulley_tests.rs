@@ -349,6 +349,17 @@ fn flanges_hubs_bores_and_set_screws() {
     )
     .unwrap();
     assert_eq!(status(&doc, threaded), FeatureStatus::Ok);
+    let mine = of_feature(&doc, "F3");
+    // The teeth and the tap drill.
+    assert_eq!(mine.len(), 2, "{mine:?}");
+    let threads = query(&doc, json!({"query": "threads"}));
+    let bores = threads
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["feature"] == json!("F3"))
+        .count();
+    assert_eq!(bores, 1, "{threads}");
 
     // A smooth idler with flanges and a bearing bore, and a toothed idler.
     let idler = add(
@@ -372,6 +383,12 @@ fn flanges_hubs_bores_and_set_screws() {
     )
     .unwrap();
     assert_eq!(status(&doc, toothed_idler), FeatureStatus::Ok);
+    let mine = of_feature(&doc, "F5");
+    // The teeth, two flanges and the bore.
+    assert_eq!(mine.len(), 4, "{mine:?}");
+    for face in ["F5:flange_a", "F5:bore"] {
+        assert!(has_face(&doc, "F5.b0", face), "{face}");
+    }
 }
 
 #[test]

@@ -4,7 +4,7 @@
 # A double bend edited from the timeline through the real UI (mitcad#288):
 # the Bend panel loads a double bend (`port_mode: "double"`, as the `.ipt`
 # import makes them) with its type and whole side, and an edit keeps it.
-# Design (mitcad-cli, as cli.sheet_double_bend): t = 1, r = 2, K = 0.4;
+# Design (made with mitcad-cli): t = 1, r = 2, K = 0.4;
 # panel A (x = -30..0, y = 0..20, z = 0..1) and a separate panel B (x =
 # 0..30, z = 5..6) joined at x = 0 by two opposite bends of angle a and the
 # straight between them, A's edge fixed: middle radius 2.5, straight L =
@@ -13,7 +13,9 @@
 #   - 45 degrees: 1300 - 100 sqrt 2 + 25 pi = 1237.1184601;
 #   - edited to 60 degrees: L = 2.5 / sin 60, run = 5 sin 60 + L cos 60,
 #     about 1246.985 (`volume` below);
-#   - the whole side edited to B's edge: the same volume by symmetry.
+#   - the whole side edited to B's edge: the same volume by symmetry, so the
+#     saved design is read back: `fixed` moving, the bend ok, the volume;
+#   - two undos take the two edits back: 45 degrees again.
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sheet-double-bend-test.sh [screenshot.png]
 
@@ -85,10 +87,24 @@ ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Edited F7" "edited to B's edge"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "F7.*error" && ui_fail "the edited double bend failed"
-echo "ok   B's edge whole: the bend still evaluates"
+ui_save_if_changed "$FILE"
+cat > "$WORK/check.json" << EOF
+[
+  {"expect":{"query":{"query":"feature","uid":"F7"},"result":{"status":"ok","def":{"port_mode":"double","fixed":"moving"}}}},
+  {"expect":{"body":"F3.b0","volume":$(volume 60)}}
+]
+EOF
+"$CLI" run "$WORK/check.json" --open "$FILE" > "$WORK/check.log" 2>&1 ||
+  { cat "$WORK/check.log"; ui_fail "the saved double bend is not whole at B's edge"; }
+echo "ok   B's edge whole: saved so, the same volume"
 
+ui_mark
 ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
+ui_expect_new "Undo: Edit SheetBend1" "the whole side undone"
+ui_mark
 ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
+ui_expect_new "Undo: Edit SheetBend1" "the angle undone"
+ui_sync
+ui_expect_volume "Body [A-Za-z0-9]* (F3.b0): volume [0-9.]* -> \([0-9.]*\) mm3" "$(volume 45)" "45 degrees again"
 
 ui_finish "UI sheet double bend test"

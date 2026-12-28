@@ -494,14 +494,20 @@ impl FeatureInfo for MeasuredParameterDef {
                 .geometry
                 .error(|what| format!("{what} has no {noun}: pick faces")));
         }
-        if self.value.flat_part().is_some() && !matches!(self.picks[0].geometry, GeomRef::Body(_)) {
+        // One Replace Component found no match for is marked on a face no
+        // face is: the parameter stays and fails on it (mitcad#7062).
+        let lost = self.picks[0].geometry.is_marked();
+        if self.value.flat_part().is_some()
+            && !lost
+            && !matches!(self.picks[0].geometry, GeomRef::Body(_))
+        {
             return Err(self.picks[0]
                 .geometry
                 .error(|what| format!("{what} has no {noun}: pick a sheet-metal body")));
         }
         // A point's X, Y or Z (mitcad#6005), and the distance Δx, Δy and Δz
         // follow.
-        if self.value.coordinate().is_some() && !point_pick(ctx, &self.picks[0].geometry) {
+        if self.value.coordinate().is_some() && !lost && !point_pick(ctx, &self.picks[0].geometry) {
             return Err(self.picks[0].geometry.error(|what| {
                 format!("{what} has no {noun}: pick a vertex, a construction point or the origin")
             }));
@@ -515,7 +521,8 @@ impl FeatureInfo for MeasuredParameterDef {
         }
         let picks: Vec<&MeasuredPick> = self.all_picks().collect();
         for (i, pick) in picks.iter().enumerate() {
-            if picks[..i].contains(pick) {
+            // Two lost picks are marked on the same face (mitcad#7062).
+            if picks[..i].contains(pick) && !pick.geometry.is_marked() {
                 return Err(pick
                     .geometry
                     .error(|what| format!("{what} is picked twice")));

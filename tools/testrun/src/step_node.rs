@@ -600,7 +600,7 @@ impl Queued {
     /// error when it does not answer, or gives the machine of the runs (a
     /// queue built before mitcad#4759 does not keep a step to the nodes).
     fn ask(&self, hosts: Vec<String>) -> Result<Option<String>, String> {
-        let (grants, _) = self.link.ask(
+        let grants = self.link.ask(
             hosts,
             self.rules.clone(),
             vec![self.entry.clone()],
@@ -622,9 +622,7 @@ impl Queued {
             host: Some(host.to_owned()),
             ..self.entry.clone()
         };
-        let _ = self
-            .link
-            .ask(Vec::new(), self.rules.clone(), Vec::new(), vec![running]);
+        self.link.tell(self.rules.clone(), vec![running]);
     }
 }
 

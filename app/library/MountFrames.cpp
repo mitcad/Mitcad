@@ -108,6 +108,16 @@ bool mountSizeFollows(const QJsonObject& sizes, const QString& frame, const QStr
   return sizes.contains(frame) && !mountSizeByHand(sizes, frame, byHand);
 }
 
+QStringList mountSizesKept(const QJsonObject& sizes, const QStringList& byHand) {
+  QStringList kept;
+  for (auto it = sizes.constBegin(); it != sizes.constEnd(); ++it) {
+    if (mountSizeByHand(sizes, it.key(), byHand)) {
+      kept << it.key();
+    }
+  }
+  return kept;
+}
+
 bool mountTakesAxes(const QString& kind) { return kind == QStringLiteral("hole") || kind == QStringLiteral("shaft"); }
 
 QString mountCellsText(const QJsonArray& cells) {

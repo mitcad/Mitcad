@@ -57,23 +57,14 @@ pub fn check_joined(
 ) -> Result<(), FeaError> {
     let count = body_names.len();
     let roots = first_joined(count, joined);
-    let node_bodies = mesh.node_bodies();
-    for (body, name) in body_names.iter().enumerate() {
-        if roots[body] != body {
-            continue;
-        }
-        let nodes: Vec<usize> = (0..mesh.nodes.len())
-            .filter(|&node| roots[node_bodies[node]] == body)
-            .collect();
-        if nodes.is_empty() {
-            continue;
-        }
+    for (body, nodes) in wholes(mesh, &roots) {
         let motions = free_motions(mesh, constraints, &nodes);
         if !motions.is_empty() {
             let others: Vec<&str> = (0..count)
                 .filter(|&other| other != body && roots[other] == body)
                 .map(|other| body_names[other].as_str())
                 .collect();
+            let name = &body_names[body];
             let body = if others.is_empty() {
                 name.clone()
             } else {
@@ -83,6 +74,37 @@ pub fn check_joined(
         }
     }
     Ok(())
+}
+
+/// How many rigid motions the supports leave free, over every group of
+/// `count` bodies that bonded contacts join (as [`check_joined`]): the
+/// number of a modal analysis' modes of 0 Hz.
+pub(crate) fn free_count(
+    mesh: &Mesh,
+    constraints: &Constraints,
+    count: usize,
+    joined: &[[usize; 2]],
+) -> usize {
+    wholes(mesh, &first_joined(count, joined))
+        .iter()
+        .map(|(_, nodes)| free_motions(mesh, constraints, nodes).len())
+        .sum()
+}
+
+/// The nodes of every group of bodies, by its first body (`roots`:
+/// [`first_joined`]); a group without a node is left out.
+fn wholes(mesh: &Mesh, roots: &[usize]) -> Vec<(usize, Vec<usize>)> {
+    let node_bodies = mesh.node_bodies();
+    (0..roots.len())
+        .filter(|&body| roots[body] == body)
+        .map(|body| {
+            let nodes: Vec<usize> = (0..mesh.nodes.len())
+                .filter(|&node| roots[node_bodies[node]] == body)
+                .collect();
+            (body, nodes)
+        })
+        .filter(|(_, nodes)| !nodes.is_empty())
+        .collect()
 }
 
 /// `a`, `a and b`, `a, b and c`.

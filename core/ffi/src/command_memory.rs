@@ -25,12 +25,16 @@
 //! `clear_cache`, ...: `memory_guard::UNGUARDED_COMMANDS`, mitcad#4281).
 //! A command refused before it started is not run at all and says that
 //! the memory was in use before it; a sketch edit's error advises freeing
-//! memory (mitcad#2437).
+//! memory (mitcad#2437). The commands that open a design
+//! (while an `OpeningDesign` lives on the thread, `bridge/memory.hpp`)
+//! have words of their own, and each refusal leaves a line with its figures
+//! in the log (mitcad#7468).
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 pub(crate) use mitcad_ffi_kernel::guard_reading::guard_command_memory;
-use mitcad_ffi_kernel::guard_reading::{commands_guarded, measurer};
+use mitcad_ffi_kernel::guard_reading::{commands_guarded, measurer_keeping};
+use mitcad_ffi_kernel::memory::{log_memory_refusal, opening_design};
 use mitcad_model::RecomputeMonitor;
 use mitcad_model::monitor::memory_guard::{self, GuardedWork};
 use mitcad_model_api::ApiError;
@@ -51,7 +55,11 @@ impl Document {
         json: &str,
         work: GuardedWork,
     ) -> Result<String, ApiError> {
-        self.guarded_work(work, |doc| mitcad_ffi_commands::command(doc, json))
+        self.guarded_work(
+            work,
+            || command_names(json),
+            |doc| mitcad_ffi_commands::command(doc, json),
+        )
     }
 
     /// Runs a caller-controlled model action under the same command guard.
@@ -59,14 +67,15 @@ impl Document {
         &mut self,
         action: impl FnOnce(&mut Model) -> Result<T, ApiError>,
     ) -> Result<T, ApiError> {
-        self.guarded_work(GuardedWork::Command, action)
+        self.guarded_work(GuardedWork::Command, || "agent-call".to_owned(), action)
     }
 
     /// [`Document::guarded_model_action`] with the guard's reason in the
-    /// words for `work`.
+    /// words for `work`; `name` names the command in the log.
     fn guarded_work<T>(
         &mut self,
         work: GuardedWork,
+        name: impl FnOnce() -> String,
         action: impl FnOnce(&mut Model) -> Result<T, ApiError>,
     ) -> Result<T, ApiError> {
         if !commands_guarded() {
@@ -81,18 +90,62 @@ impl Document {
                 own
             }
         };
+        let work = if work == GuardedWork::Command && opening_design() {
+            GuardedWork::Open
+        } else {
+            work
+        };
+        // Stopped by an earlier command of the job already, whose line is
+        // written.
+        let stopped_before = monitor.cancel_reason().is_some();
+        let last = Arc::new(Mutex::new(None));
+        let measure = measurer_keeping(Arc::clone(&last));
         // Refused before it started, the command is not run at all
         // (mitcad#2437): a sketch edit checks no monitor before it changes
         // the sketch.
-        let result = memory_guard::guarded_command(&monitor, work, measurer(), ApiError, || {
+        let result = memory_guard::guarded_command(&monitor, work, measure, ApiError, || {
             action(&mut self.0)
         });
         if attached.is_none() {
             self.0.set_monitor(None);
         }
         match (result, monitor.cancel_reason()) {
-            (Err(_), Some(reason)) => Err(ApiError(reason)),
+            (Err(_), Some(reason)) => {
+                if !stopped_before
+                    && let Some(memory) = &*last.lock().unwrap_or_else(PoisonError::into_inner)
+                {
+                    log_memory_refusal(&format!(
+                        "MemoryGuard: refused={}, {}",
+                        name(),
+                        memory.figures()
+                    ));
+                }
+                Err(ApiError(reason))
+            }
             (result, _) => result,
         }
+    }
+}
+
+/// The name of the command in `json`, or of an array's first few.
+fn command_names(json: &str) -> String {
+    const FIRST: usize = 5;
+    let name = |command: &serde_json::Value| {
+        command
+            .get("cmd")
+            .and_then(|c| c.as_str())
+            .unwrap_or("?")
+            .to_owned()
+    };
+    match serde_json::from_str(json) {
+        Ok(serde_json::Value::Array(commands)) => {
+            let mut names: Vec<String> = commands.iter().take(FIRST).map(name).collect();
+            if commands.len() > FIRST {
+                names.push(format!("... ({})", commands.len()));
+            }
+            format!("[{}]", names.join(" "))
+        }
+        Ok(command) => name(&command),
+        Err(_) => "?".to_owned(),
     }
 }

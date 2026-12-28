@@ -72,32 +72,36 @@ bool isFdm(const LibraryItem& item) {
 
 } // namespace
 
-QVector<MaterialPickerRow> materialPickerRows(const QVector<LibraryItem>& items) {
+QVector<MaterialPickerRow> materialPickerRows(const QVector<LibraryItem>& items, bool filamentsFirst) {
   // The headings in their order of first appearance within each rank, so
   // that two 3MFs keep the query's order.
   QVector<MaterialPickerRow> rows;
   for (const bool fdm : {true, false}) {
+    // Whether the item is in this part; in one part, all in the last.
+    const auto here = [fdm, filamentsFirst](const LibraryItem& item) {
+      return filamentsFirst ? isFdm(item) == fdm : !fdm;
+    };
     for (int wanted = 0; wanted <= 4; ++wanted) {
       QStringList headings;
       for (const LibraryItem& item : items) {
         int rank = 0;
         const QString heading = placeHeading(item, &rank);
-        if (isFdm(item) == fdm && rank == wanted && !headings.contains(heading)) {
+        if (here(item) && rank == wanted && !headings.contains(heading)) {
           headings << heading;
         }
       }
       for (const QString& heading : std::as_const(headings)) {
         for (const LibraryItem& item : items) {
           int rank = 0;
-          if (isFdm(item) != fdm || placeHeading(item, &rank) != heading || rank != wanted) {
+          if (!here(item) || placeHeading(item, &rank) != heading || rank != wanted) {
             continue;
           }
           MaterialPickerRow row;
           row.key = item.key();
           row.name = item.shownName(); // a built-in one translated (mitcad#1689)
-          row.heading = fdm ? heading : QObject::tr("Other materials: %1").arg(heading);
+          row.heading = fdm || !filamentsFirst ? heading : QObject::tr("Other materials: %1").arg(heading);
           row.color = item.displayColor;
-          row.fdm = fdm;
+          row.fdm = isFdm(item);
           rows.append(row);
         }
       }

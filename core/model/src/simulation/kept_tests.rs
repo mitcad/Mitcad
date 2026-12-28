@@ -290,7 +290,7 @@ fn checks_refuse_in_words() {
         other
             .check()
             .unwrap_err()
-            .contains("only a propeller, pump, airflow or aerodynamics study")
+            .contains("only a propeller, pump, external flow or aircraft study")
     );
 }
 
@@ -317,8 +317,9 @@ fn design() -> Document<MockKernel> {
 fn solve(doc: &Document<MockKernel>) {
     let mut results = solved(&propeller_study().propeller);
     results.key = doc.simulation_key("Propeller1").unwrap();
+    let id = doc.simulation_study("Propeller1").unwrap().identity.id();
     doc.side_cache::<SessionResults<PropellerResults>>()
-        .put("Propeller1", Arc::new(results));
+        .put(id, Arc::new(results));
 }
 
 fn pitch(doc: &Document<MockKernel>) -> f64 {

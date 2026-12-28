@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
-//! Joints between occurrences (mitcad#55) with the mock kernel: the kinds'
-//! free motions, joint origins on each kind of geometry, placements a
-//! joint settles without a solver, limits as values, as-built joints,
-//! rigid groups, degrees of freedom, suppress, edit, delete, undo, copies
-//! and the design file.
+//! Joints between occurrences (mitcad#55) with the mock kernel: joint
+//! origins on each kind of geometry, placements a joint settles without a
+//! solver, limits as values, as-built joints, rigid groups, degrees of
+//! freedom, suppress, edit, delete, undo, copies and the design file. (The
+//! kinds' free motions: core/model/src/joints.rs.)
 //!
 //! The mock's blocks are 10 x 10 x 5 at their component's origin: the
 //! planar end face's middle is (5, 5, 5) with the normal +Z, the start
 //! face's (5, 5, 0) with -Z.
 
-use std::collections::BTreeMap;
 use std::f64::consts::{FRAC_PI_2, PI};
 
 use serde_json::{Value, json};
@@ -17,7 +16,6 @@ use serde_json::{Value, json};
 use mitcad_model::datum::{CurveGeometry, Datum, SurfaceGeometry, Vec3};
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
-use mitcad_model::joints::{JointKind, Motion, SlideAxis, motion_transform, motion_values};
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::topo::{EdgeName, VertexName};
@@ -174,63 +172,6 @@ impl Rig {
             .find(|j| j["uid"] == uid.to_string())
             .unwrap()
             .clone()
-    }
-}
-
-#[test]
-fn every_kind_has_its_free_motions() {
-    use Motion as M;
-    let z = SlideAxis::Z;
-    assert_eq!(JointKind::Rigid.motions(z), vec![]);
-    assert_eq!(JointKind::Revolute.motions(z), vec![M::Rz]);
-    assert_eq!(JointKind::Slider.motions(SlideAxis::X), vec![M::Tx]);
-    assert_eq!(JointKind::Slider.motions(SlideAxis::Y), vec![M::Ty]);
-    assert_eq!(JointKind::Slider.motions(z), vec![M::Tz]);
-    assert_eq!(JointKind::Cylindrical.motions(z), vec![M::Tz, M::Rz]);
-    assert_eq!(JointKind::PinSlot.motions(z), vec![M::Tx, M::Rz]);
-    assert_eq!(JointKind::Planar.motions(z), vec![M::Tx, M::Ty, M::Rz]);
-    assert_eq!(JointKind::Ball.motions(z), vec![M::Rz, M::Ry, M::Rx]);
-    let constraints: Vec<u32> = JointKind::ALL.iter().map(|k| k.constraints()).collect();
-    assert_eq!(constraints, [6, 5, 5, 4, 4, 3, 3]);
-
-    // Each kind's motions at some values read back as those values, and
-    // a motion the kind does not have is no position of it.
-    let sample = BTreeMap::from([
-        (M::Tx, 3.0),
-        (M::Ty, -2.0),
-        (M::Tz, 7.5),
-        (M::Rx, 0.3),
-        (M::Ry, -0.4),
-        (M::Rz, 1.1),
-    ]);
-    for kind in JointKind::ALL {
-        for slide in [SlideAxis::X, SlideAxis::Y, SlideAxis::Z] {
-            if kind != JointKind::Slider && slide != z {
-                continue;
-            }
-            let motions = kind.motions(slide);
-            let values: BTreeMap<Motion, f64> = motions.iter().map(|m| (*m, sample[m])).collect();
-            let t = motion_transform(kind, slide, &values);
-            let read =
-                motion_values(kind, slide, &t).unwrap_or_else(|| panic!("{kind} {slide:?}: {t:?}"));
-            for m in &motions {
-                assert!((read[m] - values[m]).abs() < 1e-9, "{kind} {m}: {read:?}");
-            }
-            for other in M::ALL.into_iter().filter(|m| !motions.contains(m)) {
-                // The other motion alone, as a kind that has it gives it.
-                let has_it = match other {
-                    M::Rx | M::Ry | M::Rz => JointKind::Ball,
-                    M::Tx | M::Ty => JointKind::Planar,
-                    M::Tz => JointKind::Cylindrical,
-                };
-                let alone = motion_transform(has_it, z, &BTreeMap::from([(other, 0.5)]));
-                let moved = alone.after(&t);
-                assert!(
-                    motion_values(kind, slide, &moved).is_none(),
-                    "{kind} {slide:?} allows {other}"
-                );
-            }
-        }
     }
 }
 

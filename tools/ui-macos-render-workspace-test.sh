@@ -24,9 +24,6 @@ fi
 ui_init "$1" "$3"
 cli=$2
 UI_TIMEOUT=600
-# The shared script's pictures of the stages (render-look.png, ...).
-export MITCAD_TEST_PICTURES=$UI_OUT/pictures
-mkdir -p "$MITCAD_TEST_PICTURES"
 for layout in floating; do
   export MITCAD_TEST_WORK=$UI_OUT/files-$layout
   rm -rf "$MITCAD_TEST_WORK"

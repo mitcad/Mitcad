@@ -41,8 +41,12 @@ click-pick-offset 'face F2.b0/F2:top' 0 0 '^face F2:top of F2.b0$'
 wait-log '^Selected: 1 face \[face F2:top of F2[.]b0\]$'
 wait-log '^Make card: Body2: '
 wait-log '^Make card send to slicer at [0-9]+,[0-9]+$'
+# The button scrolled into sight first: in the Floating layout the
+# selection card's section ends below the card's visible part, where the
+# logged place lies over the view (mitcad#5991).
+reveal-widget makeCardSend
 mark
-click-logged '^Make card send to slicer at '
+button '^Send to Slicer$' makeCardSend
 wait-log '^Make card send to slicer: Body2$'
 wait-log '^Command Send to Slicer started'
 wait-log '^3D Print panel: 1 selected: Body2; format stl'

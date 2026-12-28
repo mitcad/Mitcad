@@ -456,6 +456,23 @@ impl TableSettings {
         self.check_split()
     }
 
+    /// Why an inspection table's settings (mitcad#6963) cannot be kept, if
+    /// they cannot, once its columns are checked: `known` says which it has
+    /// (`check_table` of the model's `drawing/inspection_def.rs`).
+    pub fn check_inspection(&self, known: impl Fn(&str) -> bool) -> Result<(), String> {
+        if !self.place.iter().all(|v| v.is_finite()) {
+            return Err("a table's place is a point".to_owned());
+        }
+        if self.tags != TagStyle::default()
+            || self.origin != TableOrigin::default()
+            || self.levels != Levels::default()
+            || self.group_identical
+        {
+            return Err("an inspection table has no tags, origin, levels or grouping".to_owned());
+        }
+        self.check_formats(known)
+    }
+
     /// The columns a hole table (`holes`) or a parts list shows.
     pub fn shown_columns(&self, holes: bool) -> Vec<String> {
         if !self.columns.is_empty() {

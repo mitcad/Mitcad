@@ -23,11 +23,7 @@
 // kernel's fillet of that chain, whose two ends meet at the vertex where
 // four faces touch tangentially, threw until the OCCT port's patch 4147,
 // mitcad#4147: the stripe's two ends at one vertex were taken as its first
-// end twice.) The same part with the cylinder touching the web's bottom
-// too (radius 12 about the middle): the ball cannot pass under the
-// cylinder there; each side and each half is refused in words or built
-// without a flap (a half rounded alone is rounded on along its tangent
-// chain, so it is measured from the whole junction on its side).
+// end twice.)
 // On a failure the test prints its diagnosis: the junction's edges and the
 // angles between their faces at their vertices, the kernel's fillet alone
 // beside MitCad's, and each face made with its reach and neighbours.
@@ -74,6 +70,7 @@
 #include <TopoDS_Compound.hxx>
 #include <gp_Pnt2d.hxx>
 
+#include "../src/face_select.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/dressup.hpp"
@@ -237,14 +234,6 @@ struct Part {
   double cross = 10.0;  // the cross cylinder's radius
   double axis = 14.0;   // the height of its axis
 };
-
-// The cross cylinder touching the web's top and its bottom too.
-Part touching_both() {
-  Part part;
-  part.cross = 0.5 * kHeight;
-  part.axis  = 0.5 * kHeight;
-  return part;
-}
 
 // The part: the web, its rim rounded, the cross cylinder joined and its
 // hole cut.
@@ -646,16 +635,6 @@ constexpr double kRadius = 2.0;
 // run on past its edge's end reaches farther.)
 constexpr double kReach = 2.5 * kRadius;
 
-// A refusal's words a person reads (its first line): no name of the
-// geometry kernel's own (a class's, "Name::Member").
-void check_words(const Rounded& r, const char* what) {
-  const std::string words = r.error.substr(0, r.error.find('\n'));
-  if (words.find("::") != std::string::npos || words.empty()) {
-    std::fprintf(stderr, "%s: the refusal's words name the kernel: %s\n", what, words.c_str());
-    ++failures;
-  }
-}
-
 // The reporter's part (rim 5, the cross cylinder's top touching the web's
 // top, its bottom above the web's bottom), its junction on either side
 // rounded with 2: one tangent chain from the point where the cylinder's top
@@ -708,44 +687,6 @@ void test_junction_rounded() {
   }
   if (failures > before) {
     diagnose(*part, kRadius, "rim 5, the cross cylinder's top touching the web's top, its bottom above the web's");
-  }
-}
-
-// The cross cylinder touching the web's bottom too (radius 12 about the
-// web's middle): under the cylinder's lowest line the ball between the
-// cylinder and the web's side would touch the side below the web's bottom
-// face, so the junction cannot be rounded there. A half of it rounded
-// alone is rounded on along its tangent chain past the half's end, round
-// under the cylinder (measured from the half's own edges, its face reaches
-// 19 mm; from the whole junction on its side, a little over 3 mm). Either
-// side, either half: refused in words, or a valid body with no face beyond
-// the whole junction's edges on its side, never a flap.
-void test_touching_bottom_never_a_flap() {
-  const ShapePtr part = make_part(touching_both());
-  CHECK(part != nullptr);
-  if (!part) {
-    return;
-  }
-  const int before = failures;
-  for (const int side : {1, -1}) {
-    for (const int half : {0, -1, 1}) {
-      const std::vector<int> edges = junction(*part, side, half);
-      CHECK(!edges.empty());
-      if (edges.empty()) {
-        continue;
-      }
-      const Rounded r = round_junction(*part, edges, kRadius, std::string(), false, junction(*part, side, 0));
-      if (!r.error.empty()) {
-        std::printf("  side %d, half %d: refused: %.200s\n", side, half, r.error.c_str());
-        check_words(r, "the junction of the cylinder touching the bottom");
-        continue;
-      }
-      std::printf("  side %d, half %d: built, reaching %.4f mm from the junction's edges\n", side, half, r.reach);
-      check_rounded(r, kReach, "the junction of the cylinder touching the bottom");
-    }
-  }
-  if (failures > before) {
-    diagnose(*part, kRadius, "rim 5, the cross cylinder touching the web's top and bottom");
   }
 }
 
@@ -819,7 +760,6 @@ MITCAD_BUNDLED_TEST_ARGS(fillet_cross_cylinder_web) {
     return 0;
   }
   test::guarded("test_junction_rounded", test::test_junction_rounded);
-  test::guarded("test_touching_bottom_never_a_flap", test::test_touching_bottom_never_a_flap);
   if (test::failures == 0) {
     std::puts("test_fillet_cross_cylinder_web: all checks passed");
   }

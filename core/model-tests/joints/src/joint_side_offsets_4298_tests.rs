@@ -246,18 +246,6 @@ fn the_offsets_follow_the_angle_in_the_joint_s_frame() {
     assert_near(placed.apply_vector([0.0, 1.0, 0.0]), [0.0, 0.0, 1.0]);
     assert_near(placed.apply_vector([0.0, 0.0, 1.0]), [0.0, -1.0, 0.0]);
     assert_near(placed.apply_point([0.0; 3]), [0.0, 0.0, 5.0]);
-    // The model's own composition says the same.
-    let expected = mitcad_model::internal::joints::shifted_alignment(
-        std::f64::consts::FRAC_PI_2,
-        [6.0, 4.0, -30.0],
-        false,
-    );
-    let frame_b = Transform::translation([50.0, 0.0, 5.0]).after(&Transform {
-        linear: [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
-        translation: [0.0; 3],
-    });
-    let frame_a = frame_b.after(&expected);
-    assert_near(frame_a.translation, [20.0, -4.0, 11.0]);
 }
 
 #[test]

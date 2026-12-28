@@ -10,7 +10,7 @@
 //! corners of both, each with its body, so that a row on the second body
 //! starts at its corner's worked-out distance; that row goes to the kernel
 //! as the distance it works out. The geometry's refusals are
-//! `cli.fillet_setback_refusals` and `cli.fillet_setback_distances`.
+//! `cli.fillet_setback_refusals`.
 
 use serde_json::{Value, json};
 
@@ -131,7 +131,7 @@ fn geometry_refusals_change_nothing_on_creation_and_edit() {
     assert_eq!(found.len(), 1, "{report}");
     let (on, vertex, automatic) = found[0].clone();
     assert_eq!(on, body);
-    assert_eq!(automatic, 3.0);
+    assert!((automatic - 3.0).abs() < 1e-6, "{automatic}");
     // Shorter than the roundings reach (the 2 mm radius), longer than the
     // block's 20 mm edge, at a vertex where no corner is set back.
     let other = vertex.replace(":end(", ":start(");
@@ -198,7 +198,7 @@ fn a_chamfer_blend_corner_refused_changes_nothing() {
     );
     let (_, vertex, automatic) = corners(&report)[0].clone();
     // Twice the 1 mm bevel.
-    assert_eq!(automatic, 2.0);
+    assert!((automatic - 2.0).abs() < 1e-6, "{automatic}");
     let cases = [(0.5, "too small"), (25.0, "shorter than the setback")];
     let listing = |distance: f64| {
         chamfer(
@@ -330,7 +330,10 @@ fn a_second_bodys_corners_start_at_their_worked_out_setback() {
             "{body}: {report}"
         );
     }
-    assert!(found.iter().all(|(_, _, d)| *d == 3.0), "{report}");
+    assert!(
+        found.iter().all(|(_, _, d)| (d - 3.0).abs() < 1e-6),
+        "{report}"
+    );
     let (_, vertex, automatic) = found
         .iter()
         .find(|(on, _, _)| *on == second)
@@ -346,6 +349,8 @@ fn a_second_bodys_corners_start_at_their_worked_out_setback() {
     );
     let again = preview(&mut b.doc, batch(&listed));
     assert_eq!(again["status"], json!("ok"), "{again}");
+    // Equal, not near: the row's distance is not looked at, the corners are
+    // worked out again by the same computation.
     assert_eq!(corners(&again), found);
     run(&mut b.doc, json!({"cmd": "add_feature", "def": one})).unwrap();
     let added = run(&mut b.doc, json!({"cmd": "add_feature", "def": listed})).unwrap();

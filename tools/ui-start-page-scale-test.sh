@@ -3,13 +3,13 @@
 # check-all sources: app/files/StartPage.cpp app/MainWindowStart.cpp app/framework/PaintWatch.cpp
 # check-all sources: app/framework/PaintWatch.hpp app/OcctViewer.cpp app/view/ViewViewport.hpp
 # check-all sources: app/view/ViewportSamples.hpp app/framework/InterfaceSize.cpp
-# check-all sources: tools/ui-scripts/start-page-scale.mitcad-ui tools/ui-scripts/start-page-open-fixture.mitcad-ui tools/cli
+# check-all sources: tools/ui-scripts/start-page-scale.mitcad-ui app/files/RecentDesigns.cpp tools/cli
 # The Start page at a display scale other than 100 % (mitcad#2975, GitHub
 # mitcad/Mitcad#979: on Windows at 125 % the welcome area stayed white), as
 # tools/ui-windows-start-page-scale-test.ps1 on Windows: two designs that
-# mitcad-cli makes, put in the recent list by
-# start-page-open-fixture.mitcad-ui, then MitCad on the Start tab with
-# those settings at each scale (QT_SCALE_FACTOR) and layout:
+# mitcad-cli makes, in the recent list of a new user's settings (written
+# before the first start), then MitCad on the Start tab with those settings
+# at each scale (QT_SCALE_FACTOR) and layout:
 #   - Floating at 1, at 1.25 in German (the reporter's language) and at
 #     1.5;
 #   - Docked at 1.25.
@@ -120,11 +120,10 @@ check_run() {
   [ "$count" = 3 ] || ui_fail "$title: $count repaint round(s) after the driver's requests, 3 wanted"
 }
 
-export MITCAD_START_PAGE=0
-run_script fixture start-page-open-fixture.mitcad-ui --chrome=floating --open "$work/open-a.mitcad"
-# Each run starts from the fixture's settings (its recent designs), not
-# from the window size the run before left.
-cp "$UI_CONFIG/Mitcad/Mitcad.conf" "$work/fixture.conf" || ui_fail "the fixture's settings were not saved"
+# Each run starts from these settings, a new user's with the two recent
+# designs (open-b the newest), not from the window size the run before left.
+mkdir -p "$UI_CONFIG/Mitcad"
+printf '[General]\nrecentFiles=%s, %s\n' "$work/open-b.mitcad" "$work/open-a.mitcad" > "$work/fixture.conf"
 export MITCAD_START_PAGE=1
 
 # scale_run chrome scale [arguments…]
@@ -146,6 +145,8 @@ scale_run() {
 scale_run floating 1
 scale_run floating 1.25 --language de
 scale_run floating 1.5
-scale_run docked 1.25
-unset QT_SCALE_FACTOR
+if ui_layout_part docked; then
+  scale_run docked 1.25
+  unset QT_SCALE_FACTOR
+fi
 ui_finish 'UI Start page at display scales 1, 1.25 and 1.5'

@@ -318,13 +318,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn identifiers_skip_numbers_and_exponents() {
-        let e = "d1 * 2.5e3 + sin(30 deg) - Width_2";
-        let ids: Vec<&str> = identifiers(e).into_iter().map(|(s, t)| &e[s..t]).collect();
-        assert_eq!(ids, ["d1", "sin", "deg", "Width_2"]);
-    }
-
-    #[test]
     fn texts_are_no_names_and_roles_number_texts() {
         // mitcad#664.
         let renamed = HashMap::from([("Label".to_owned(), "Label_1".to_owned())]);

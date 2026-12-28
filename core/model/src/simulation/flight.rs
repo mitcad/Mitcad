@@ -92,7 +92,7 @@ impl StudyFlight {
         let name = &study.name;
         if !flies(study.kind) && !self.is_default() {
             return Err(format!(
-                "{name}: only an aerodynamics study takes flight settings"
+                "{name}: only an aircraft study takes flight settings"
             ));
         }
         self.check_values().map_err(|e| format!("{name}: {e}"))
@@ -187,6 +187,9 @@ pub fn flight_notes(aircraft: &Aircraft, trim: Option<&Trim>) -> Vec<String> {
         "An estimate for rigid fixed-wing models at low speed. Stall and spin are indicative only."
             .to_owned(),
         "Left out: ground effect, take-off and landing roll, propeller wash over the tail, gusts and thermals."
+            .to_owned(),
+        // ISO 2533: 9.3 % less dense at 1000 m, so √(1/0.907) = 1.05.
+        "The air is as dense at every height as in the study. At 1000 m real air is 9 % thinner, and the aircraft flies and stalls 5 % faster."
             .to_owned(),
     ];
     let share = aircraft.air.moved_air(aircraft.density) / aircraft.mass.mass();

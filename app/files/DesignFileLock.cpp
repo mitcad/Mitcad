@@ -205,17 +205,18 @@ void DesignFileLock::answered(const OwnerAnswer& answer) {
       // of it and still edits.
       m_other = answer.owner.isValid() ? answer.owner : m_before;
       m_takeOverFailed = true;
-      qInfo().noquote() << QStringLiteral("Design lock: %1 not taken over (%2)").arg(logname::file(name), answer.error);
+      qInfo().noquote() << QStringLiteral("Design lock: %1 not taken over (%2)")
+                               .arg(logname::file(name), logname::text(answer.error));
       enter(State::Other);
       emit changed(before);
     } else if (before == State::Taking) {
       m_unread = answer.unread;
       qInfo().noquote() << QStringLiteral("Design lock: %1 is edited without one (%2)")
-                               .arg(logname::file(name), answer.error);
+                               .arg(logname::file(name), logname::text(answer.error));
       enter(State::Failed);
       emit changed(before);
     } else {
-      qDebug().noquote() << QStringLiteral("Design lock: not read: %1").arg(answer.error);
+      qDebug().noquote() << QStringLiteral("Design lock: not read: %1").arg(logname::text(answer.error));
     }
     return;
   }

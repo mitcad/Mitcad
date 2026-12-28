@@ -29,11 +29,18 @@ source "$(dirname "$0")/ui-test-lib.sh"
 
 SHOT=${1:-}
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-WORK=$(mktemp -d /tmp/mitcad-ui-fixed-plane.XXXXXX)
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/mitcad-ui-fixed-plane.XXXXXX") || exit 2
 FILE=$WORK/fixed.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 Z36='{"origin": [0, 0, 36], "normal": [0, 0, 1]}'
+# No multisampling (mitcad#7581, as mitcad#5989): the test reads logged
+# places, volumes and the saved file, never the view's pixels. The Floating
+# layout's view is the whole window, 2.6 times the Docked one's pixels, and
+# with four samples each on the software renderer the test took 64 to 74 s of
+# CPU time instead of 41 s. The samples are drawn by the UI tests that read
+# pixels.
+export MITCAD_VIEWPORT_AA=off
 
 cat > "$WORK/model.json" << EOF
 [

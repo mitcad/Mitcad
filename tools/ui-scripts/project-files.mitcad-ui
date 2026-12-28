@@ -46,7 +46,7 @@ context-menu-logged '^Projects row ${MITCAD_TEST_PROJECT} at ' 'Add Files'
 focus-dialog '^Add Files$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/outside/notes.txt"
-sleep 300
+expect-widget-property fileNameEdit text "${MITCAD_TEST_WORK}/outside/notes.txt"
 key Return
 focus-main
 wait-log '^Projects panel: add_files recorded as [0-9a-f]{7}$' 30

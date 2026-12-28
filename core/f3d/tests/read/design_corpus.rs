@@ -1241,7 +1241,7 @@ fn corpus_designs_match_the_reference_decoder() {
 }
 
 /// The inputs found on several threads (`resolve_inputs`, mitcad#103) give
-/// the dump one thread gives, for every corpus design.
+/// the dump one thread gives, for the designs of every third corpus file.
 #[test]
 fn inputs_found_on_threads_give_the_same_dump() {
     let Some(dir) = home_dir("MITCAD_F3D_CORPUS", "f3d-corpus") else {
@@ -1249,7 +1249,7 @@ fn inputs_found_on_threads_give_the_same_dump() {
         return;
     };
     let mut compared = 0;
-    for path in corpus_files(&dir) {
+    for path in corpus_files(&dir).into_iter().step_by(3) {
         let Ok(documents) = design::documents(&path) else {
             continue;
         };

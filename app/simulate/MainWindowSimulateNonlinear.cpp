@@ -13,7 +13,8 @@
 //   its OK puts them into the `nonlinear` part's `plastic` list. A plastic
 //   body's Browser row opens it on that body (mitcad#3354).
 // - Convergence: the residual per iteration of every load increment the
-//   solve tried, and why a study stopped short of its full load.
+//   solve tried, and why a study stopped short of its full load; during the
+//   solve, the increments that have ended and the running step (mitcad#7002).
 // - Load–Displacement: the displacement at a point at every load step
 //   (the simulation_results query's probe curve), drawn as a chart over
 //   its lines (mitcad#3354, framework/NoteChart.hpp).
@@ -26,12 +27,17 @@
 #include "../MainWindow.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/CommandSession.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/ModelMessages.hpp"
+#include "../mcp/LogNames.hpp"
 #include "ExperimentalNotice.hpp"
 #include "NonlinearSteps.hpp"
 #include "SimulationResults.hpp"
+#include "KeptInUnit.hpp"
 #include "SimulationUnits.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <exception>
 #include <utility>
@@ -39,6 +45,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QTimer>
 #include <QtLogging>
@@ -200,7 +207,7 @@ CommandDef MainWindow::simulationNonlinearCommand() {
                               {QStringLiteral("name"), name},
                               {QStringLiteral("nonlinear"), nonlinear}};
     if (!runModelCommand(command)) {
-      qInfo().noquote() << QStringLiteral("Simulation nonlinear settings refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Simulation nonlinear settings refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     qInfo().noquote()
@@ -234,6 +241,8 @@ CommandDef MainWindow::simulationPlasticityCommand() {
       return tr("%1 (%2)").arg(text, simulate::unitsFor(lengthUnit()).stress.name);
     };
   };
+  const KeptText keptStress =
+      simulate::keptIn([this] { return simulate::unitsFor(lengthUnit()); }, &simulate::Units::stress);
   def.inputs = {
       selectionInput(QStringLiteral("bodies"), tr("Bodies"), SelectKind::Body, 0, 0)
           .withTooltip(tr("The bodies that yield; none: every body of the study")),
@@ -248,10 +257,12 @@ CommandDef MainWindow::simulationPlasticityCommand() {
       valueInput(QStringLiteral("yield_strength"), tr("Yield Strength (MPa)"), ValueKind::Unitless, QString())
           .withAuto([](const CommandState&, const CommandContext&) { return MainWindow::tr("Material's"); })
           .withLabel(stressLabel(tr("Yield Strength")))
+          .withKept(keptStress)
           .withVisible(bilinear)
           .withTooltip(tr("Empty: the material's yield strength")),
       valueInput(QStringLiteral("tangent_modulus"), tr("Tangent Modulus (MPa)"), ValueKind::Unitless, QString())
           .withLabel(stressLabel(tr("Tangent Modulus")))
+          .withKept(keptStress)
           .withVisible(bilinear)
           .withTooltip(tr("The slope of the stress–strain line past yield; 0: perfectly plastic")),
       textInput(QStringLiteral("curve"), tr("Curve"))
@@ -391,7 +402,7 @@ CommandDef MainWindow::simulationPlasticityCommand() {
                               {QStringLiteral("name"), name},
                               {QStringLiteral("nonlinear"), nonlinear}};
     if (!runModelCommand(command)) {
-      qInfo().noquote() << QStringLiteral("Simulation plasticity refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Simulation plasticity refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     qInfo().noquote() << QStringLiteral("Simulation plasticity of %1: %2 for %3")
@@ -412,10 +423,20 @@ CommandDef MainWindow::simulationConvergenceCommand() {
   def.tooltip = tr("Lists each load step's residuals, iteration by iteration");
   def.keywords = {QStringLiteral("simulation"), QStringLiteral("nonlinear"), QStringLiteral("convergence"),
                   QStringLiteral("residual"), QStringLiteral("iterations"), QStringLiteral("history")};
+  // The running solve's increments (mitcad#7002), else the results'.
   const auto nonlinearOf = [](const CommandState& state) {
-    return state.object(QStringLiteral("results")).value(QStringLiteral("nonlinear")).toObject();
+    const QJsonObject live = state.object(QStringLiteral("live"));
+    return live.isEmpty() ? state.object(QStringLiteral("results")).value(QStringLiteral("nonlinear")).toObject() : live;
   };
   def.inputs = {
+      // The step being solved, as the status line has it (mitcad#7002).
+      noteInput(QStringLiteral("running"),
+                [](const CommandState& state) {
+                  InputNote note;
+                  note.text = str(state.object(QStringLiteral("live")), "running");
+                  return note;
+                },
+                nullptr),
       noteInput(QStringLiteral("stopped"),
                 [nonlinearOf](const CommandState& state) {
                   InputNote note;
@@ -429,34 +450,38 @@ CommandDef MainWindow::simulationConvergenceCommand() {
       noteInput(QStringLiteral("history"),
                 [nonlinearOf](const CommandState& state) {
                   InputNote note;
+                  const QJsonObject live = state.object(QStringLiteral("live"));
                   const QStringList lines = simulate::convergenceLines(nonlinearOf(state));
-                  note.text = lines.isEmpty() ? MainWindow::tr("No load steps solved.")
-                                              : lines.join(QLatin1Char('\n'));
+                  if (!lines.isEmpty()) {
+                    note.text = lines.join(QLatin1Char('\n'));
+                    // The log has only what is new of a list that grows.
+                    const qsizetype fresh = live.value(QStringLiteral("fresh")).toInt();
+                    note.log = lines.mid(std::max<qsizetype>(0, lines.size() - fresh)).join(QLatin1Char('\n'));
+                  } else if (live.value(QStringLiteral("solving")).toBool()) {
+                    note.text = MainWindow::tr("No load step has ended yet.");
+                  } else {
+                    note.text = MainWindow::tr("No load steps solved.");
+                  }
                   return note;
                 },
                 nullptr),
       simulate::experimentalNote(QStringLiteral("results")),
   };
   def.enabled = [this] { return isNonlinear(m_snapshot.simulationStudy(simulationStudy())); };
-  def.init = [this](CommandState& state, const CommandContext&) {
-    QJsonObject results;
-    try {
-      results = query({{QStringLiteral("query"), QStringLiteral("simulation_results")},
-                       {QStringLiteral("study"), simulationStudy()}})
-                    .toObject();
-    } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation results not read: %1").arg(QString::fromUtf8(e.what()));
-    }
-    state.setObject(QStringLiteral("results"), results);
-    const QJsonObject nonlinear = results.value(QStringLiteral("nonlinear")).toObject();
-    qInfo().noquote() << QStringLiteral("Simulation convergence panel: %1, %2 increment(s)")
-                             .arg(simulationStudy())
-                             .arg(nonlinear.value(QStringLiteral("history")).toArray().size());
-    for (const QString& line : simulate::convergenceLines(nonlinear)) {
-      qInfo().noquote() << QStringLiteral("Simulation convergence: %1").arg(simulate::loggedText(line));
+  def.init = [this](CommandState& state, const CommandContext&) { fillConvergence(state, simulationStudy()); };
+  // A solve's progress and its end (refreshConvergence); any other change of
+  // the design leaves what the panel shows.
+  def.modelChanged = [this](CommandState& state, const CommandContext&) {
+    const QJsonObject live = state.object(QStringLiteral("live"));
+    const QString study = live.isEmpty() ? simulationStudy() : str(live, "study");
+    if (!live.isEmpty() || (!study.isEmpty() && study == m_simulationSolveStudy)) {
+      fillConvergence(state, study);
     }
   };
   def.build = [this](const CommandState& state, const CommandContext&) -> Built {
+    if (!state.object(QStringLiteral("live")).isEmpty()) {
+      return Built::of(QJsonObject());
+    }
     const QJsonObject results = state.object(QStringLiteral("results"));
     if (!results.value(QStringLiteral("solved")).toBool()) {
       return Built::failure(tr("%1 has no results yet: solve it first.").arg(simulationStudy()));
@@ -468,6 +493,103 @@ CommandDef MainWindow::simulationConvergenceCommand() {
   };
   def.accept = [](const CommandState&, const CommandContext&) { return true; };
   return def;
+}
+
+void MainWindow::fillConvergence(CommandState& state, const QString& study) {
+  const QJsonObject before = state.object(QStringLiteral("live"));
+  // A cancelled or failed solve's increments stay in the panel that showed
+  // the solve; one opened later has the results' history, as ever.
+  const bool live = !study.isEmpty() && str(m_convergenceLive, "study") == study &&
+                    (m_convergenceLive.value(QStringLiteral("solving")).toBool() || !before.isEmpty());
+  if (live) {
+    QJsonObject shown = m_convergenceLive;
+    const qsizetype count = shown.value(QStringLiteral("history")).toArray().size();
+    const qsizetype known = before.value(QStringLiteral("history")).toArray().size();
+    shown.insert(QStringLiteral("fresh"), static_cast<qint64>(count - known));
+    state.setObject(QStringLiteral("live"), shown);
+    if (before.isEmpty()) {
+      qInfo().noquote()
+          << QStringLiteral("Simulation convergence panel: %1 is being solved, %2 increment(s) so far").arg(study).arg(count);
+    }
+    if (count > known) {
+      for (const QString& line : simulate::convergenceLines(shown).mid(known)) {
+        qInfo().noquote() << QStringLiteral("Simulation convergence: %1").arg(simulate::loggedText(line));
+      }
+    }
+    return;
+  }
+  state.setObject(QStringLiteral("live"), QJsonObject());
+  QJsonObject results;
+  try {
+    results = query({{QStringLiteral("query"), QStringLiteral("simulation_results")}, {QStringLiteral("study"), study}})
+                  .toObject();
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Simulation results not read: %1")
+                                .arg(logname::text(QString::fromUtf8(e.what())));
+  }
+  state.setObject(QStringLiteral("results"), results);
+  const QJsonObject nonlinear = results.value(QStringLiteral("nonlinear")).toObject();
+  qInfo().noquote() << QStringLiteral("Simulation convergence panel: %1, %2 increment(s)")
+                           .arg(study)
+                           .arg(nonlinear.value(QStringLiteral("history")).toArray().size());
+  for (const QString& line : simulate::convergenceLines(nonlinear)) {
+    qInfo().noquote() << QStringLiteral("Simulation convergence: %1").arg(simulate::loggedText(line));
+  }
+}
+
+void MainWindow::refreshConvergence() {
+  // Also one that waits set aside under Measure (mitcad#2769).
+  for (const QPointer<CommandSession>& panel : {m_session, m_overSession}) {
+    if (panel && panel->def().id == QLatin1String("simulate.convergence")) {
+      panel->refreshInputs();
+    }
+  }
+}
+
+void MainWindow::beginNonlinearSolve(const QString& study) {
+  m_convergenceLive = QJsonObject();
+  if (isNonlinear(m_snapshot.simulationStudy(study))) {
+    m_convergenceLive = QJsonObject{{QStringLiteral("study"), study},
+                                    {QStringLiteral("history"), QJsonArray()},
+                                    {QStringLiteral("running"), QString()},
+                                    {QStringLiteral("solving"), true}};
+  }
+  refreshConvergence();
+}
+
+void MainWindow::followNonlinearSolve(const QString& study, const QJsonArray& ended, const QString& running) {
+  if (str(m_convergenceLive, "study") != study ||
+      (ended.isEmpty() && str(m_convergenceLive, "running") == running)) {
+    return;
+  }
+  if (!ended.isEmpty()) {
+    QJsonArray history = m_convergenceLive.value(QStringLiteral("history")).toArray();
+    for (const QJsonValue& value : ended) {
+      QJsonObject increment = value.toObject();
+      // Why it did not converge, in the interface's language.
+      const QString reason = str(increment, "reason");
+      if (!reason.isEmpty()) {
+        increment.insert(QStringLiteral("reason"), modelMessage(userText(reason)));
+      }
+      history.append(increment);
+    }
+    m_convergenceLive.insert(QStringLiteral("history"), history);
+  }
+  m_convergenceLive.insert(QStringLiteral("running"), running);
+  refreshConvergence();
+}
+
+void MainWindow::endNonlinearSolve(const QString& study, bool solved) {
+  if (str(m_convergenceLive, "study") != study) {
+    return;
+  }
+  if (solved) {
+    m_convergenceLive = QJsonObject();
+  } else {
+    m_convergenceLive.insert(QStringLiteral("running"), QString());
+    m_convergenceLive.insert(QStringLiteral("solving"), false);
+  }
+  refreshConvergence();
 }
 
 // ---------------------------------------------------------------------------
@@ -531,7 +653,8 @@ CommandDef MainWindow::simulationCurveCommand() {
                        {QStringLiteral("study"), simulationStudy()}})
                     .toObject();
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation results not read: %1").arg(QString::fromUtf8(e.what()));
+      qWarning().noquote() << QStringLiteral("Simulation results not read: %1")
+                                  .arg(logname::text(QString::fromUtf8(e.what())));
     }
     state.setObject(QStringLiteral("results"), results);
     // The place of the last step's largest displacement to start with.
@@ -574,7 +697,8 @@ CommandDef MainWindow::simulationCurveCommand() {
                   .value(QStringLiteral("curve"))
                   .toArray();
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation results not read: %1").arg(QString::fromUtf8(e.what()));
+      qWarning().noquote() << QStringLiteral("Simulation results not read: %1")
+                                  .arg(logname::text(QString::fromUtf8(e.what())));
     }
     qInfo().noquote() << QStringLiteral("Simulation load-displacement of %1: %2")
                              .arg(simulationStudy(),
@@ -665,7 +789,8 @@ void MainWindow::animateSimulationSteps(const QJsonObject& field) {
                 .value(QStringLiteral("cases"))
                 .toArray();
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Simulation step animation not started: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("Simulation step animation not started: %1")
+                                .arg(logname::text(QString::fromUtf8(e.what())));
     return;
   }
   // Every step at the scale shown, so that the steps compare.
@@ -682,10 +807,17 @@ void MainWindow::animateSimulationSteps(const QJsonObject& field) {
       simulate::showInUnits(mesh, simulate::unitsFor(lengthUnit()));
       mesh.title = tr("%1, %2").arg(quantity, name);
       mesh.current = m_simulationShown.current;
+      // Colored as the still picture (mitcad#7532); on Automatic the steps
+      // share the range over them all (StepAnimation).
+      mesh.fixedRange = m_simulationShown.fixedRange;
+      mesh.rangeMin = m_simulationShown.rangeMin;
+      mesh.rangeMax = m_simulationShown.rangeMax;
+      mesh.bands = m_simulationShown.bands;
       mesh.colorScale = m_simulationShown.colorScale;
       steps.push_back(std::move(mesh));
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation step animation not started: %1").arg(QString::fromUtf8(e.what()));
+      qWarning().noquote() << QStringLiteral("Simulation step animation not started: %1")
+                                  .arg(logname::text(QString::fromUtf8(e.what())));
       return;
     }
   }
@@ -758,7 +890,8 @@ bool MainWindow::refreshStepsPanel(const QString& study) {
                                     {QStringLiteral("study"), study}}))
                   .toObject();
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Simulation results not read: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("Simulation results not read: %1")
+                                .arg(logname::text(QString::fromUtf8(e.what())));
     return true;
   }
   return m_session->changeInputs(

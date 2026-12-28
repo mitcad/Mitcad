@@ -55,11 +55,13 @@ ui_expect_log 'Hole preset saved: Printed M3' 'a heat-set insert preset saved'
 ui_expect_log 'Hole preset renamed: Clearance M6 to Screw M6' 'a preset renamed'
 # The presets are in the user's profile, for the next start.
 grep -q 'Printed M3' "$UI_CONFIG/Mitcad/Mitcad.conf" || { ui_fail 'the presets were not kept in the profile'; exit 1; }
-run_script hole-presets-b.mitcad-ui hole-presets-b.mitcad --chrome=docked
-ui_expect_log 'Hole preset Printed M3 applied' 'a preset applied in another design after a restart'
-ui_expect_log 'Hole preset deleted: Printed M3' 'the presets deleted'
-if grep -q 'Printed M3\|Screw M6' "$UI_CONFIG/Mitcad/Mitcad.conf"; then
-  ui_fail 'a deleted preset is still in the profile'
-  exit 1
+if ui_layout_part docked; then
+  run_script hole-presets-b.mitcad-ui hole-presets-b.mitcad --chrome=docked
+  ui_expect_log 'Hole preset Printed M3 applied' 'a preset applied in another design after a restart'
+  ui_expect_log 'Hole preset deleted: Printed M3' 'the presets deleted'
+  if grep -q 'Printed M3\|Screw M6' "$UI_CONFIG/Mitcad/Mitcad.conf"; then
+    ui_fail 'a deleted preset is still in the profile'
+    exit 1
+  fi
 fi
 ui_finish 'UI heat-set insert holes and Hole user presets'

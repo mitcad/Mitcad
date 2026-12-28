@@ -319,6 +319,8 @@ void MainWindow::waitForJob(const QString& label, ModelJob& job, const QElapsedT
     } else
 #endif
     {
+      // Without the dialog the input waits, the test driver's too.
+      const TestSync::InputHeld held(dialog == nullptr);
       loop.exec(dialog != nullptr ? QEventLoop::AllEvents : QEventLoop::ExcludeUserInputEvents);
     }
     // A loop returns at once while the application quits: wait a little.
@@ -357,7 +359,9 @@ QJsonObject MainWindow::command(const QJsonObject& command) {
   if (keepsNoChange() && !m_writeAnyway && !readOnlyModelCommand(name)) {
     throw ReadOnlyError(keepsNoChangeReason().toStdString());
   }
-  if (!m_writeAnyway && (name == QLatin1String("pose_occurrence") || name == QLatin1String("pose_by_move")) &&
+  if (!m_writeAnyway &&
+      (name == QLatin1String("pose_occurrence") || name == QLatin1String("pose_by_move") ||
+       name == QLatin1String("pose_occurrences") || name == QLatin1String("redo_pose")) &&
       !posingRefusal().isEmpty()) {
     throw ReadOnlyError(posingRefusal().toStdString());
   }

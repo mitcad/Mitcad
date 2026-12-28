@@ -1,8 +1,18 @@
 [
-  {"comment": "SPDX-License-Identifier: MIT. tools/ui-fillet-walk-stop-places-test.sh (mitcad#5890): on MitCad Cloud report #2272's design (opened with --open, never committed), the reporter's 2 mm fillet of the 14-edge tangent chain round the drafted plate's bottom, its lug and its boss, saved with the design as it fails (Walk, F19): the geometry kernel's walk stops part of the way."},
-  {"cmd": "add_feature", "uid": "F19", "name": "Walk", "def": {"type": "fillet", "body": "F3.b0",
-    "edges": ["E{F2:side(c4[c19,c3+c23])|F2:start(r{c2[c23,c23]#0,c3[c6+c23,c4+c23],c23[c2,c3+c4],c23[c3+c6,c2]})#0}"],
-    "radius": 2}},
-  {"expect": {"feature": "F19", "status": "error",
-    "error_contains": "the geometry kernel could not keep the rounding between face"}}
+  {"comment": "SPDX-License-Identifier: MIT. tools/ui-fillet-walk-stop-places-test.sh (mitcad#5890, mitcad#6441, mitcad#6599, mitcad#6748): a round bar of radius 10 along z from z = -30 to 60 (F1), its end cut off by a plane through (0, 0, 30) tilted by 60 degrees about y (F2, a box standing on that plane), and a 17 mm fillet of the slanted end's rim, one closed ellipse from z = 12.68 to z = 47.32, saved as it fails (Walk, F3): a ball of 17 mm, wider than the bar, rolls round the rim's blunt tip at the bottom and not on round the rest, so the geometry kernel's walk starts at that tip, gets a stretch round it and stops there. The error is the walk's own and no other: the slanted face has no other rim, the bar's side is longer than the rounding reaches down it, and at the rim's middle, its blunt tip, the rounding reaches 17 tan(15 degrees) = 4.56 mm along the slanted face, less than the rim's tightest bend of 5 mm (else the error names the bend and not the walk). The stop is marked only where the walk got somewhere: an 18 mm fillet of a bar narrowing from 23 to 2, which this test used before, fails with no point to mark."},
+  {"cmd": "add_feature", "uid": "F1", "name": "Bar", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [0, 0, -30], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [0, 0], "diameter": 20, "height": 90, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "name": "Slant", "def": {"type": "box",
+    "plane": {"type": "fixed", "origin": [0, 0, 30], "normal": [-0.8660254037844386, 0, 0.5], "x_axis": [0.5, 0, 0.8660254037844386]},
+    "corner": [-60, -60], "length": 120, "width": 120, "height": 60, "operation": "cut", "participants": ["F1.b0"]}},
+  {"comment": "Worked out by hand. The rim is an ellipse with the half axes 10 and 10 / cos(60) = 20 mm, so its tightest bend, at both tips, is 10 * 10 / 20 = 5 mm. (1) No ball of 17 mm rolls all round: where it touches the bar's side at the angle t (180 degrees at the blunt tip) its centre lies 17 - 10 = 7 mm beyond the bar's axis, at (-7 cos t, -7 sin t), and it touches the slanted plane at (-7 cos t - 17 sin(60), -7 sin t) seen along the bar. That lies within the bar, on the slanted face, only where (7 cos t + 14.72)^2 + (7 sin t)^2 <= 100, so cos t <= -0.804: up to 36.5 degrees to either side of the blunt tip. At the sharp tip it is 21.7 mm from the axis. (2) The refusal for a tight bend (rounding_past_bend) measures at the rim's middle, which this slant puts at the blunt tip (the bar's seam, where the rim starts, is at x = 10, the sharp tip): the faces' normals are 30 degrees apart there, and the reach 17 tan(15) = 4.56 mm is less than 5 mm (18.66 mm is the largest radius it lets by). With the slant the other way the middle is the sharp tip, the normals 150 degrees apart, and 8 mm already reaches 8 tan(75) = 29.86 mm: that refusal answers first."},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "F1.b0", "volume": 18849.555921538758, "faces": 3,
+    "has_edge": "E{F1:side0|F2:bottom}"}},
+  {"cmd": "add_feature", "uid": "F3", "name": "Walk", "def": {"type": "fillet", "body": "F1.b0",
+    "edges": ["E{F1:side0|F2:bottom}"], "radius": 17}},
+  {"expect": {"feature": "F3", "status": "error",
+    "error_contains": "stops part of the way on edge E{F1:side0|F2:bottom} at (",
+    "explain": [{"query": "feature", "uid": "F3"}]}}
 ]

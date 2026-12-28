@@ -16,6 +16,8 @@
 //!   meshed and seen from above on the same grid): over them (the
 //!   thickness left, its mean, the thickest places, the gouges) and beside
 //!   them.
+//! - **The pieces cut free** with nothing holding them after the last move
+//!   (`loose_pieces`, mitcad#7308): a warning, nothing is refused for them.
 
 #[allow(unused_imports)]
 use crate::ops::*;
@@ -29,14 +31,15 @@ use crate::cam::engine::TriMesh;
 use crate::cam::engine::machine::Bounds;
 use crate::cam::engine::stock::{
     self as sim, Grid, HeightMap, MAX_NODES, Place, RapidCut, Remaining, finest_step,
+    loose::{CutAway, LoosePiece, MIN_LOOSE_AREA, loose_pieces},
 };
 use crate::cam::simulate::{
     MAX_FRAMES, REMAINING_TOLERANCE, SimulateOptions, SimulatePlace, SimulateResult,
 };
 use crate::cam::{CamSetup, SetupRef};
-use crate::exchange::MeshTolerance;
+use crate::exchange::{MeshTolerance, TriangleMesh};
 use crate::ids::BodyUid;
-use crate::kernel::Kernel;
+use crate::kernel::{Kernel, KernelError};
 use crate::transform::Transform;
 
 /// The most nodes of the grid the run-alone check (LK0) cuts on: coarse
@@ -50,10 +53,27 @@ pub(super) fn mesh_deviation(grid: &Grid) -> f64 {
     (grid.step[0].min(grid.step[1]) / 4.0).clamp(0.001, 0.05)
 }
 
+/// A piece cut free as an answer has it, without its operation.
+pub(super) fn loose_piece_json(piece: &LoosePiece) -> Value {
+    json!({
+        "message": piece.message,
+        "size": piece.size,
+        "at": piece.at,
+        "area": piece.area,
+    })
+}
+
+/// How closely the part is meshed for a grid that a cut is held against:
+/// no coarser than the toolpaths' own meshes, or a tool that follows the
+/// part exactly is said to cut into it.
+pub(super) fn part_deviation(grid: &Grid) -> f64 {
+    mesh_deviation(grid).min(super::CAM_SURFACE_DEVIATION)
+}
+
 /// Commands and queries of this file, on a document.
 pub trait CamSimulateCommands<K: Kernel> {
     /// The `cam_simulate` query (the module's documentation): `{setup,
-    /// work, grid, until, rapid_cuts, removed, lowest}` (with
+    /// work, grid, until, rapid_cuts, loose_pieces, removed, lowest}` (with
     /// `rapid_cuts_alone` for `alone`, LK0) with `initial`,
     /// `heights`, `frames` and `part` (runs) for `result: heights`, and
     /// `remaining` when the setup has bodies. Refused while an operation
@@ -131,14 +151,14 @@ impl<K: Kernel> CamSimulateCommands<K> for Document<K> {
             None
         } else {
             let mesh = self
-                .cam_work_mesh(&bodies, sf, mesh_deviation(&grid))
+                .cam_part_mesh(&bodies, sf, part_deviation(&grid))
                 .map_err(invalid)?;
             // The part at every copy of the stock (PT1).
-            let shifts = self.cam_stock_shifts(setup, sf).map_err(invalid)?;
+            let places = self.cam_stock_places(setup, sf).map_err(invalid)?;
             Some(HeightMap::top_of_mesh(
                 grid,
                 initial.bottom,
-                &super::patterns::shifted_mesh(&mesh, &shifts),
+                &super::patterns::placed_mesh(&mesh, &places),
             ))
         };
 
@@ -147,7 +167,12 @@ impl<K: Kernel> CamSimulateCommands<K> for Document<K> {
         let mut last = initial.clone();
         let mut snapshots: Vec<Value> = Vec::new();
         let mut next = 0usize;
+        // What each operation cut away: which one frees a piece.
+        let mut cut_away = CutAway::new(&initial);
         let simulated = sim::simulate(&program, initial.clone(), until, |at, map| {
+            if at.move_index + 1 == program.operations[at.operation].toolpath.moves.len() {
+                cut_away.after(at.operation, map);
+            }
             while heights && next < frames.len() && frames[next] <= at {
                 let f = frames[next];
                 snapshots.push(copy_of(
@@ -185,6 +210,23 @@ impl<K: Kernel> CamSimulateCommands<K> for Document<K> {
                 )
             })
             .collect();
+        let mut loose = loose_pieces(&initial, &simulated.stock, MIN_LOOSE_AREA);
+        if let Some(last) = simulated.last {
+            // Stopped within an operation (`until`): that one as far as it cut.
+            cut_away.after(last.operation, &simulated.stock);
+        }
+        cut_away.name(&initial, &program, &mut loose);
+        let loose: Vec<Value> = loose
+            .iter()
+            .map(|piece| {
+                let mut value = loose_piece_json(piece);
+                let Some(operation) = piece.operation else {
+                    return value;
+                };
+                value["operation"] = json!(places[operation].id);
+                copy_of(operation, value)
+            })
+            .collect();
         let mut out = json!({
             "setup": setup.id,
             "work": Self::cam_frame_json(&run.frame),
@@ -198,6 +240,7 @@ impl<K: Kernel> CamSimulateCommands<K> for Document<K> {
             },
             "until": simulated.last.map(place_json),
             "rapid_cuts": rapid_cuts,
+            "loose_pieces": loose,
             "removed": simulated.removed,
             "lowest": simulated.stock.lowest(),
         });
@@ -256,6 +299,24 @@ pub(crate) trait CamSimulateOps<K: Kernel> {
         deviation: f64,
     ) -> Result<TriMesh, String>;
 
+    /// [`Self::cam_work_mesh`] measured against the bodies' surfaces, for
+    /// a mill's simulation: a wall the mesh cut short would show cuts into
+    /// the part that are none, and hide those that are.
+    fn cam_part_mesh(
+        &self,
+        bodies: &[(BodyUid, Transform)],
+        sf: &SetupFrame,
+        deviation: f64,
+    ) -> Result<TriMesh, String>;
+
+    fn cam_mesh_with(
+        &self,
+        bodies: &[(BodyUid, Transform)],
+        sf: &SetupFrame,
+        deviation: f64,
+        read: impl Fn(&K::Shape, &MeshTolerance) -> Result<TriangleMesh, KernelError>,
+    ) -> Result<TriMesh, String>;
+
     /// The rapids that cut the uncut stock when each operation of
     /// `program` runs on its own (LK0, `stock::rapid_cuts_alone`): from
     /// the setup's stock on the tools' grid, with at most [`ALONE_NODES`]
@@ -291,6 +352,29 @@ impl<K: Kernel> CamSimulateOps<K> for Document<K> {
         sf: &SetupFrame,
         deviation: f64,
     ) -> Result<TriMesh, String> {
+        self.cam_mesh_with(bodies, sf, deviation, |shape, tolerance| {
+            self.kernel().triangle_mesh(shape, tolerance)
+        })
+    }
+
+    fn cam_part_mesh(
+        &self,
+        bodies: &[(BodyUid, Transform)],
+        sf: &SetupFrame,
+        deviation: f64,
+    ) -> Result<TriMesh, String> {
+        self.cam_mesh_with(bodies, sf, deviation, |shape, tolerance| {
+            self.kernel().measured_triangle_mesh(shape, tolerance)
+        })
+    }
+
+    fn cam_mesh_with(
+        &self,
+        bodies: &[(BodyUid, Transform)],
+        sf: &SetupFrame,
+        deviation: f64,
+        read: impl Fn(&K::Shape, &MeshTolerance) -> Result<TriangleMesh, KernelError>,
+    ) -> Result<TriMesh, String> {
         let tolerance = MeshTolerance {
             deviation,
             angle: 15.0_f64.to_radians(),
@@ -302,12 +386,9 @@ impl<K: Kernel> CamSimulateOps<K> for Document<K> {
             let Some(shape) = self.body_shape(*body) else {
                 continue;
             };
-            let mesh = self
-                .kernel()
-                .triangle_mesh(shape, &tolerance)
-                .map_err(|_| {
-                    "A body of the setup cannot be meshed for the simulation.".to_owned()
-                })?;
+            let mesh = read(shape, &tolerance).map_err(|_| {
+                "A body of the setup cannot be meshed for the simulation.".to_owned()
+            })?;
             let base = out.vertices.len() as u32;
             out.vertices.extend(
                 mesh.vertices
@@ -366,7 +447,7 @@ impl<K: Kernel> CamSimulateOps<K> for Document<K> {
                     body: *body,
                     occurrence: occurrence.clone(),
                 })?;
-                let mesh = self.cam_work_mesh(&[placed], sf, mesh_deviation(&grid))?;
+                let mesh = self.cam_part_mesh(&[placed], sf, mesh_deviation(&grid))?;
                 HeightMap::top_of_mesh(grid, sf.stock_min[2], &mesh)
             }
         })
@@ -399,5 +480,23 @@ impl<K: Kernel> CamSimulateOps<K> for Document<K> {
             "part_nodes": left.part_nodes,
             "beside_nodes": left.beside_nodes,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::CAM_SURFACE_DEVIATION;
+    use super::*;
+
+    /// However coarse the stock's grid is, a cut is held against a part
+    /// meshed no coarser than the toolpaths' own meshes.
+    #[test]
+    fn the_part_a_cut_is_held_against_is_never_meshed_coarser_than_the_toolpaths() {
+        for step in [0.002, 0.01, 0.02, 0.1, 0.25, 1.25, 10.0] {
+            let grid = Grid::covering([0.0, 0.0], [100.0, 100.0], step);
+            let deviation = part_deviation(&grid);
+            assert!(deviation > 0.0 && deviation <= CAM_SURFACE_DEVIATION);
+            assert!(deviation <= mesh_deviation(&grid));
+        }
     }
 }

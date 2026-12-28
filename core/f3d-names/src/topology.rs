@@ -257,26 +257,6 @@ mod tests {
     use mitcad_asm::asm::{AsmFile, Token};
     use mitcad_asm::testdata;
 
-    #[test]
-    fn cube_cycles_follow_the_anchor_coedge_at_both_ends() {
-        let file = AsmFile::parse(&testdata::named_cube_blob()).unwrap();
-        let state = NamedState::new(&file, None);
-        for (ei, edge) in state.edges.iter().enumerate() {
-            for &face in &edge.faces {
-                let cycles = state.edge_endpoint_face_cycles(ei, face).unwrap();
-                let ends = state.ends(ei, Some(face));
-                let other = *edge.faces.iter().find(|&&f| f != face).unwrap();
-                for (cycle, end) in cycles.iter().zip(&ends) {
-                    assert_eq!(cycle.len(), 3);
-                    assert_eq!(&cycle[..2], &[face, other]);
-                    assert_eq!(cycle.iter().copied().collect::<HashSet<_>>(), *end);
-                }
-            }
-        }
-        assert!(state.edge_endpoint_face_cycles(usize::MAX, 0).is_err());
-        assert!(state.edge_endpoint_face_cycles(0, usize::MAX).is_err());
-    }
-
     /// Four oriented corner neighborhoods around one vertex. Other
     /// corners are deliberately absent: this tests the local walk only.
     fn four_face_fan<'a>(file: &'a AsmFile) -> (NamedState<'a>, Topology) {

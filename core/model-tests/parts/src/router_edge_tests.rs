@@ -2,10 +2,11 @@
 //! Router Edge (mitcad#2604, step 6) in documents with the mock kernel:
 //! what reaches the kernel for a profile along an edge (one sweep run out
 //! past the outside corners at its ends, no turn of the bit), along all
-//! the edges of a face (one run all round), and along a sketch path
-//! stopped at its end (a sweep run out at the start and the bit turned at
-//! the end); the body keeps its id; the refusals; a join of the cut the
-//! kernel refuses, refused in words (mitcad#4949). The volumes are checked
+//! the edges of a face (four runs that meet at the corners), and along a
+//! sketch path stopped at its end (a sweep run out at the start and the bit
+//! turned at the end); a custom profile following its sketch; the body
+//! keeps its id; the refusals; a join of the cut the kernel refuses,
+//! refused in words (mitcad#4949). The volumes are checked
 //! with OCCT in `cli.router_edge` (`tools/cli/tests/router_edge.json`).
 
 use serde_json::{Value, json};
@@ -168,9 +169,9 @@ fn a_stopped_groove_along_a_path_turns_the_bit_at_its_end() {
 #[test]
 fn a_custom_profile_drawn_in_a_sketch_follows_the_sketch() {
     let mut doc = board();
-    // A stepped half profile drawn top down left of the Y axis (F2).
-    add(
-        &mut doc,
+    // A stepped half profile drawn top down left of the Y axis (F2), its
+    // last line from the point `start`.
+    let drawn = |start: &str| {
         json!({"type": "sketch", "plane": "xy", "entities": [
             {"id": "p1", "type": "point", "at": [-4, 15], "fixed": true},
             {"id": "p2", "type": "point", "at": [-4, 12], "fixed": true},
@@ -178,9 +179,10 @@ fn a_custom_profile_drawn_in_a_sketch_follows_the_sketch() {
             {"id": "p4", "type": "point", "at": [-6, 5], "fixed": true},
             {"id": "c5", "type": "line", "start": "p1", "end": "p2", "fixed": true},
             {"id": "c6", "type": "line", "start": "p2", "end": "p3", "fixed": true},
-            {"id": "c7", "type": "line", "start": "p3", "end": "p4", "fixed": true}]}),
-    )
-    .unwrap();
+            {"id": "p8", "type": "point", "at": [-6, 9], "fixed": true},
+            {"id": "c7", "type": "line", "start": start, "end": "p4", "fixed": true}]})
+    };
+    let sketch = add(&mut doc, drawn("p3")).unwrap();
     let uid = add(
         &mut doc,
         router(
@@ -194,6 +196,16 @@ fn a_custom_profile_drawn_in_a_sketch_follows_the_sketch() {
     let specs = tool_specs(&doc, "F3");
     assert_eq!(specs.len(), 1, "{specs:?}");
     assert!(specs[0].starts_with("sweep F3 "), "{specs:?}");
+    // The sketch edited, its last line from 1 mm below the line before it:
+    // the cut follows and is refused; edited back, it is made again.
+    doc.edit_feature(sketch, &def(drawn("p8"))).unwrap();
+    let apart = error(&doc, uid);
+    assert!(
+        apart.contains("must join end to end into one open line"),
+        "{apart}"
+    );
+    doc.edit_feature(sketch, &def(drawn("p3"))).unwrap();
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
     // Its points belong to the sketch, not to the definition as well; and
     // a named profile is not drawn.
     let both = add(

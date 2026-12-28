@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: MIT
+# fx replaces the plain value of a field (mitcad#7365, cloud report #2620)
+# on parameter-fx-default.json (Stopkant = 8 mm, a 20 x 10 mm rectangle): a
+# new Extrude shows Distance 0 mm; Profiles takes the picks and the 3D View
+# has the keyboard, so the field's caret is before the 0 with nothing
+# selected; fx selects the whole 0 mm, a click on Stopkant replaces it (it
+# read "Stopkant0 mm", an unknown name, with OK disabled); OK adds 8 mm
+# (1600 mm3), and Stopkant = 12 mm makes it 2400 mm3.
+# Run by tools/ui-parameter-fx-default-test.sh (Linux), in both layouts.
+expect-ever 'View area'
+wait-idle 30
+window-resize 1400 990
+wait-idle 30
+
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile '
+wait-log '^Preview Extrude: not built: Type a distance or drag the arrow[.]$' 30
+wait-idle 30
+# The place of the field's fx is logged as the field gets the keyboard.
+focus-widget modelView
+focus-widget input_distance
+wait-log '^Parameter fx Extrude Distance at '
+click-logged '^Panel Extrude input profiles at '
+focus-widget modelView
+wait-idle 30
+expect-text-selection input_distance '0 mm' ''
+
+mark
+click-logged '^Parameter fx Extrude Distance at '
+wait-log '^Parameter browser opened for Extrude Distance$'
+expect-text-selection input_distance '0 mm' '0 mm'
+expect-focus-widget input_distance
+wait-log '^Parameter suggestion Stopkant at '
+click-logged '^Parameter suggestion Stopkant at '
+wait-log '^Parameter browser inserted Stopkant into Extrude Distance: Stopkant$'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-input-text distance '^Stopkant$'
+expect-widget-property commandOk enabled true
+
+focus-main
+mark
+button '^OK$'
+wait-log '^Added extrude ' 30
+wait-idle 30
+expect-model-bodies 1 1600
+model-command '{"cmd":"set_parameter","name":"Stopkant","expression":"12 mm"}'
+wait-idle 30
+expect-model-bodies 1 2400
+expect-never 'TestDriver: FAIL'

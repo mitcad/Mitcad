@@ -18,7 +18,7 @@ use serde_json::Value;
 use super::copy::Standing;
 use super::follow_paths::{renamed, renamed_at};
 use super::follow_placed::rename_reference;
-use super::{AnalysisDef, InterferenceBody, MeasurePick};
+use super::{AnalysisDef, CheckedMotion, InterferenceBody, MeasurePick};
 use crate::features::OccurrencePath;
 use crate::features::geom_ref::GeomRef;
 use crate::ids::{BodyUid, FeatureUid};
@@ -36,6 +36,9 @@ pub(super) trait AnalysisChange {
     fn obstacles(&self, obstacles: &mut Vec<MeasurePick>);
     /// The bodies of an interference check, as [`Self::obstacles`].
     fn checked(&self, bodies: &mut Vec<InterferenceBody>);
+    /// The joint of an interference check's motion, with its flexible
+    /// occurrence (mitcad#7238); as it is where joints keep their names.
+    fn motion(&self, _motion: &mut CheckedMotion) {}
 }
 
 /// A picked plane, line or direction with its occurrence, when there is one.
@@ -59,7 +62,9 @@ impl AnalysisDef {
                 out
             }
             Self::Draft(d) => picked(&mut d.pull, &mut d.occurrence),
+            Self::Manufacturing(d) => picked(&mut d.pull, &mut d.occurrence),
             Self::Zebra(d) => picked(&mut d.direction, &mut d.occurrence),
+            Self::ToleranceStack(d) => picked(&mut d.direction, &mut d.occurrence),
             // (Its method takes one of the two.)
             Self::Accessibility(d) => {
                 let geometry = if d.direction.is_some() {
@@ -137,6 +142,7 @@ pub(super) fn follow_analysis(def: &mut AnalysisDef, change: &impl AnalysisChang
             follow_faces(&mut d.bed_face, change);
         }
         AnalysisDef::Draft(d) => follow_bodies(&mut d.bodies, change),
+        AnalysisDef::Manufacturing(d) => follow_bodies(&mut d.bodies, change),
         AnalysisDef::PointCloudDeviation(d) => {
             let mut measured = (d.body, d.faces.clone());
             change.analysed(d.body, &mut measured);
@@ -173,12 +179,22 @@ pub(super) fn follow_analysis(def: &mut AnalysisDef, change: &impl AnalysisChang
                 change.obstacles(obstacles);
             }
         }
-        AnalysisDef::Interference(d) => change.checked(&mut d.bodies),
+        AnalysisDef::Interference(d) => {
+            change.checked(&mut d.bodies);
+            if let Some(motion) = &mut d.motion {
+                change.motion(motion);
+            }
+        }
         AnalysisDef::Thickness(d) => follow_bodies(&mut d.bodies, change),
         AnalysisDef::Symmetry(d) => follow_bodies(&mut d.bodies, change),
         AnalysisDef::SurfaceType(d) => {
             follow_bodies(&mut d.bodies, change);
             follow_faces(&mut d.faces, change);
+        }
+        AnalysisDef::ToleranceStack(d) => {
+            for pick in d.picks_mut() {
+                change.pick(pick);
+            }
         }
     }
     for mut reference in def.placed_geometry_mut() {
@@ -320,5 +336,12 @@ impl AnalysisChange for RenamedAnalysis<'_> {
         self.each(bodies, |checked| {
             checked.occurrence.is_none().then_some(checked.body)
         });
+    }
+
+    fn motion(&self, motion: &mut CheckedMotion) {
+        // (A study's name is no name of the design's items.)
+        if let CheckedMotion::Joint(joint) = motion {
+            renamed(joint, self.rename);
+        }
     }
 }

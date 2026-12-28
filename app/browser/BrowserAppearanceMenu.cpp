@@ -27,6 +27,7 @@
 #include "../framework/Icons.hpp"
 #include "../framework/MenuFill.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../print/AppearancePicker.hpp"
 #include "../print/MaterialMenuChoices.hpp"
 #include "Bindings.hpp"
@@ -306,7 +307,7 @@ void BrowserController::assignAppearanceFromMenu(const Selection& targets, const
   const bool done = commands.size() == 1 ? m_host.runModelCommand(commands.first().toObject())
                                          : m_host.runModelCommands(commands, tr("Appearance"));
   if (!done) {
-    qDebug().noquote() << QStringLiteral("Appearance from menu refused: %1").arg(m_host.lastError());
+    qDebug().noquote() << QStringLiteral("Appearance from menu refused: %1").arg(logname::text(m_host.lastError()));
     return;
   }
   m_host.commandInputsChanged();
@@ -335,7 +336,8 @@ void BrowserController::clearFaceAppearancesFromMenu(const FaceAppearanceClearin
   // Refused as a pick is while the model cannot change: the status bar
   // says why.
   if (!canChange()) {
-    qDebug().noquote() << QStringLiteral("Clear face appearances from menu refused: %1").arg(changeRefusal());
+    qDebug().noquote() << QStringLiteral("Clear face appearances from menu refused: %1")
+                              .arg(logname::text(changeRefusal()));
     return;
   }
   // A body target's faces all at once, a face target's own by the names
@@ -357,7 +359,8 @@ void BrowserController::clearFaceAppearancesFromMenu(const FaceAppearanceClearin
   const bool done = commands.size() == 1 ? m_host.runModelCommand(commands.first().toObject())
                                          : m_host.runModelCommands(commands, tr("Clear Face Appearances"));
   if (!done) {
-    qDebug().noquote() << QStringLiteral("Clear face appearances from menu refused: %1").arg(m_host.lastError());
+    qDebug().noquote() << QStringLiteral("Clear face appearances from menu refused: %1")
+                              .arg(logname::text(m_host.lastError()));
     return;
   }
   m_host.commandInputsChanged();

@@ -22,10 +22,34 @@ mod holes_h1b_tests;
 // The thread data of the holes found (H1c).
 #[path = "holes_h1c_tests.rs"]
 mod holes_h1c_tests;
+// Holes tapped with a cosmetic taper pipe thread (mitcad#7229).
+#[path = "taper_holes_7229_tests.rs"]
+mod taper_holes_7229_tests;
+// Holes whose modelled thread runs along a part of their wall
+// (mitcad#7239).
+#[path = "modelled_thread_part_7239_tests.rs"]
+mod modelled_thread_part_7239_tests;
+// Holes whose thread took all or a part of their wall: cosmetic tapering
+// ones, copies, later cuts over them (mitcad#7246).
+#[path = "threaded_bores_7246_tests.rs"]
+mod threaded_bores_7246_tests;
+// Holes with a Thread feature, and threaded holes in smaller copies and in
+// moved and derived bodies (mitcad#7247).
+#[path = "threaded_walls_7247_tests.rs"]
+mod threaded_walls_7247_tests;
+// Threaded holes in a body scaled after the thread (mitcad#7248).
+#[path = "scaled_threaded_bores_7248_tests.rs"]
+mod scaled_threaded_bores_7248_tests;
+// Threaded holes in bodies joined to others after the thread (mitcad#7251).
+#[path = "joined_threaded_bores_7251_tests.rs"]
+mod joined_threaded_bores_7251_tests;
 
 // The setup sheet (idea A9).
 #[path = "setup_sheet_a9_tests.rs"]
 mod setup_sheet_a9_tests;
+// Its unit, its parts and the design's version (mitcad#7224).
+#[path = "setup_sheet_7224_tests.rs"]
+mod setup_sheet_7224_tests;
 
 // Make Hole Operations with the holes' top under the stock top
 // (mitcad#5406).
@@ -45,6 +69,19 @@ mod helical_bore_6014_tests;
 #[path = "earlier_operations_6477_tests.rs"]
 mod earlier_operations_6477_tests;
 
+// The tap drill of every thread from the thread table (mitcad#7220).
+#[path = "tap_drill_7220_tests.rs"]
+mod tap_drill_7220_tests;
+
+// The same for a tapping on a lathe's axis (mitcad#7230).
+#[path = "lathe_tap_drill_7230_tests.rs"]
+mod lathe_tap_drill_7230_tests;
+
+// Make Hole Operations of holes whose modelled thread took their wall
+// (mitcad#7234).
+#[path = "modelled_thread_holes_7234_tests.rs"]
+mod modelled_thread_holes_7234_tests;
+
 /// A cylindrical face of the plate: its axis from `low` along `direction`.
 #[allow(clippy::too_many_arguments)]
 fn wall(
@@ -58,6 +95,16 @@ fn wall(
     share: f64,
 ) {
     let radius = diameter / 2.0;
+    // A Hole feature's wall runs from the hole's start, the plate's top, into
+    // the material, as the kernel has it: its thread is measured from there.
+    let (low, direction) = if internal && face.contains(":hole") && direction[2] > 0.0 {
+        (
+            std::array::from_fn(|i| low[i] + length * direction[i]),
+            direction.map(|d| -d),
+        )
+    } else {
+        (low, direction)
+    };
     kernel.face_cylinders.borrow_mut().insert(
         face.into(),
         Cylinder {

@@ -19,13 +19,11 @@
 expect-ever '^Dock state: none saved, the default arrangement$' 20
 expect-ever 'View area' 30
 wait-idle
-sleep 300
-wait-idle
+expect-dock browserDock shown
 
 # 1. The Browser with its Float button.
 dock-float-button browserDock
 expect-dock-area browserDock floating
-sleep 300
 wait-idle
 
 # 2. The Command panel floated at a place. The places lie wholly on the
@@ -35,12 +33,13 @@ wait-idle
 # floating (0.93.0 Windows gate).
 dock-float commandDock 560 60 420 600
 expect-dock-area commandDock floating
-sleep 300
 wait-idle
 
 # 3. The Timeline floated, hidden and shown again from View › Panels.
 dock-float timelineDock 100 560 700 160
 expect-dock-area timelineDock floating
+# The window manager takes a window mapped and drops one hidden on its own
+# time, which MitCad logs nowhere: a pause before each use of the entry.
 sleep 300
 wait-idle
 menu View/Panels/Timeline
@@ -49,7 +48,6 @@ sleep 300
 wait-idle
 menu View/Panels/Timeline
 expect-dock timelineDock shown
-sleep 500
 wait-idle
 
 # Each one's native window as the window system holds it.

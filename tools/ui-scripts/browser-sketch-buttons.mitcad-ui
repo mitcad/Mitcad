@@ -18,15 +18,20 @@
 #      it. A right click on it: Sketch2 chosen shows Sketch2's menu.
 #   5. Alt+Down on Sweep1's row: the list, chosen with the keys.
 #   6. Open with a single click (Preferences): a click on Extrude1's button
-#      opens Sketch1.
-#   7. Off again: no buttons.
+#      opens Sketch1. Show sketch eyes on feature rows, off until now, turned
+#      on with it: an eye after each button, none beside the list's button.
+#   7. The eyes (mitcad#7398, GitHub mitcad/Mitcad#2016): one click on
+#      Extrude1's shows Sketch1, the next hides it, Undo shows it again, the
+#      row still folded, nothing opened or selected; every eye follows,
+#      also a change from the sketch row's own eye and Show All Sketches.
+#   8. Off again: no buttons and no eyes.
 # Run by tools/ui-browser-sketch-buttons-test.sh (Linux) and
 # tools/ui-windows-browser-sketch-buttons-test.ps1 (Windows).
 expect-ever 'View area'
 wait-idle
 
 # 0. Off (the default).
-expect-never '^Browser sketch button'
+expect-never '^Browser sketch (button|eye)'
 
 # 1. On, from Preferences › Browser and Timeline: the buttons' checkbox and click wait
 # for Show used sketches under their features.
@@ -36,14 +41,18 @@ focus-dialog '^Preferences$'
 expect-widget-property browserSketchButtons checked false
 expect-widget-property browserSketchButtons enabled false
 expect-widget-property browserSketchButtonClick enabled false
+expect-widget-property browserSketchButtonEyes enabled false
 focus-widget browserConsumeSketches
 key Space
 expect-widget-property browserSketchButtons enabled true
 expect-widget-property browserSketchButtonClick enabled false
+expect-widget-property browserSketchButtonEyes enabled false
 focus-widget browserSketchButtons
 key Space
 expect-widget-property browserSketchButtons checked true
 expect-widget-property browserSketchButtonClick enabled true
+expect-widget-property browserSketchButtonEyes enabled true
+expect-widget-property browserSketchButtonEyes checked false
 key Return
 expect-dialog-gone '^Preferences$'
 focus-main
@@ -141,19 +150,32 @@ command sketch.finish
 wait-log '^Sketch finished$'
 wait-idle
 
-# 6. Open with a single click.
+# 6. Open with a single click, and the eyes on; none was there before.
+expect-never '^Browser sketch eye'
 mark
 command tools.preferences.browser
 focus-dialog '^Preferences$'
 expect-widget-property browserSketchButtonClick enabled true
 qt-choice browserSketchButtonClick 'Single click'
+focus-widget browserSketchButtonEyes
+key Space
+expect-widget-property browserSketchButtonEyes checked true
 key Return
 expect-dialog-gone '^Preferences$'
 focus-main
 wait-log '^Preferences: sketch buttons open with single$'
 expect-setting browser/sketchButtonClick single
 wait-log '^Browser sketch buttons on, open with a single click$'
+wait-log '^Preferences: sketch eyes on feature rows on$'
+expect-setting browser/sketchButtonEyes true
+wait-log '^Browser sketch eyes on$'
+wait-log '^Browser sketch eye Root/Features/Extrude1/Sketch1 at '
+wait-log '^Browser sketch eye Root/Features/Extrude2/Sketch1 at '
+wait-log '^Browser sketch eye Root/Features/Sweep1/Sketch2 at '
+wait-log '^Browser sketch eye Root/Features/Sweep1/Sketch3 at '
+wait-log '^Browser sketch buttons Root/Features/Sweep of the round rail.* as a list$'
 wait-idle
+expect-no-log '^Browser sketch eyes? Root/Features/(Sweep of|Fillet1)'
 mark
 click-logged '^Browser sketch button Root/Features/Extrude1/Sketch1 at '
 wait-log '^Browser sketch button open Root/Features/Extrude1/Sketch1$'
@@ -164,13 +186,59 @@ command sketch.finish
 wait-log '^Sketch finished$'
 wait-idle
 
-# 7. Off again: no buttons.
+# 7. The eyes, from every sketch hidden: a click shows Sketch1, on both of
+# its features' rows, and opens nothing though a single click opens a
+# sketch from its button.
+mark
+command view.hide_all_sketches
+wait-log '^All sketches Root: (already )?hidden'
+wait-idle
+mark
+click-logged '^Browser sketch eye Root/Features/Extrude1/Sketch1 at '
+wait-log '^Browser sketch eye click Root/Features/Extrude1/Sketch1 '
+wait-log '^Visibility Root/Features/Extrude1/Sketch1: shown$'
+wait-log '^Browser sketch eyes Root/Features/Extrude1: Sketch1 shown$'
+wait-log '^Browser sketch eyes Root/Features/Extrude2: Sketch1 shown$'
+wait-idle
+expect-no-log '^(Browser sketch button open|Editing sketch|Browser selected:) '
+# The next hides it; one Undo shows it again.
+mark
+click-logged '^Browser sketch eye Root/Features/Extrude1/Sketch1 at '
+wait-log '^Visibility Root/Features/Extrude1/Sketch1: hidden$'
+wait-log '^Browser sketch eyes Root/Features/Extrude1: Sketch1 hidden$'
+wait-log '^Browser sketch eyes Root/Features/Extrude2: Sketch1 hidden$'
+wait-idle
+expect-no-log '^Browser Root/Features/Extrude1/Sketch1 at '
+mark
+command edit.undo
+wait-log '^Undo: Hide Sketch1$'
+wait-log '^Browser sketch eyes Root/Features/Extrude1: Sketch1 shown$'
+wait-idle
+# The sketch row's own eye agrees (it hides the shown sketch), and the eyes
+# on the feature rows follow it and Show All Sketches.
+mark
+click-logged '^Browser arrow Root/Features/Extrude1 at '
+wait-log '^Browser eye Root/Features/Extrude1/Sketch1 at '
+wait-idle
+mark
+click-logged '^Browser eye Root/Features/Extrude1/Sketch1 at '
+wait-log '^Visibility Root/Features/Extrude1/Sketch1: hidden$'
+wait-log '^Browser sketch eyes Root/Features/Extrude2: Sketch1 hidden$'
+wait-idle
+mark
+command view.show_all_sketches
+wait-log '^Browser sketch eyes Root/Features/Extrude1: Sketch1 shown$'
+wait-log '^Browser sketch eyes Root/Features/Sweep1: Sketch[23] shown, Sketch[23] shown$'
+wait-idle
+
+# 8. Off again: no buttons and, without them, no eyes.
 mark
 command tools.preferences.browser
 focus-dialog '^Preferences$'
 focus-widget browserSketchButtons
 key Space
 expect-widget-property browserSketchButtonClick enabled false
+expect-widget-property browserSketchButtonEyes enabled false
 key Return
 expect-dialog-gone '^Preferences$'
 focus-main
@@ -178,5 +246,6 @@ wait-log '^Preferences: sketch buttons on feature rows off$'
 expect-setting browser/sketchButtons false
 wait-log '^Browser sketch buttons off, open with a single click$'
 wait-log '^Browser sketch button Root/Features/Extrude1/Sketch1 out of sight$'
+wait-log '^Browser sketch eye Root/Features/Extrude1/Sketch1 out of sight$'
 wait-idle
 expect-never 'Recompute failed|TestDriver: FAIL'

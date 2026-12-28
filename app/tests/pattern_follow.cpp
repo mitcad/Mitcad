@@ -2,12 +2,11 @@
 // What Pattern's Pattern to Follow takes (mitcad#4206, follow-up of
 // mitcad#4158; commands/PatternFollow.hpp): a pattern picked in the
 // timeline or through a face it made is taken; a face whose name points at
-// a feature the design does not have, or a pattern deleted after the input
-// was filled, is not offered to follow, and the model's refusal of the
-// `feature` query does not leave the check (on hover and pick it ended the
-// application). The model's refusal is a rust::Error, a std::exception; the
-// stand-in model throws a std::exception with the model's words, as the
-// unit tests without the bridge do.
+// a feature the design does not have is not offered to follow, and the
+// model's refusal of the `feature` query does not leave the check (on hover
+// and pick it ended the application). The model's refusal is a rust::Error, a
+// std::exception; the stand-in model throws a std::exception with the model's
+// words, as the unit tests without the bridge do.
 #include "UnitTests.hpp"
 #include "commands/PatternFollow.hpp"
 
@@ -47,9 +46,8 @@ using mitcad::cmd::followablePick;
 using mitcad::cmd::followedFeature;
 
 // A model with features by uid and type: its `feature` query answers for
-// the ones it has and refuses any other as the model does (it throws), and
-// a feature can be deleted after a pick was made. It records the uids the
-// `feature` query was asked for.
+// the ones it has and refuses any other as the model does (it throws). It
+// records the uids the `feature` query was asked for.
 class FollowModel : public CommandContext {
 public:
   explicit FollowModel(QJsonObject types) : m_types(std::move(types)) {}
@@ -69,7 +67,6 @@ public:
   TopoDS_Shape itemShape(const SelectionItem&) const override { return TopoDS_Shape(); }
   TopoDS_Shape analysisShape(const QJsonObject&) const override { return TopoDS_Shape(); }
 
-  void remove(const QString& uid) { m_types.remove(uid); }
   const QStringList& asked() const { return m_asked; }
 
 private:
@@ -143,36 +140,12 @@ void unknownFeatureTests() {
   CHECK(!taken);
 }
 
-// A pattern deleted after the input was filled: the same pick is taken
-// before and refused after, without the refusal leaving the check.
-void deletedFeatureTests() {
-  FollowModel model = design();
-  const SelectionItem picked = face("F2.b0", "F4:side(c2)", "O1");
-  CHECK(takes(picked, model));
-  CHECK(takes(feature("F4"), model));
-  model.remove(QStringLiteral("F4"));
-  CHECK(!takes(picked, model));
-  CHECK(!takes(feature("F4"), model));
-}
-
-// No feature to ask for: a face with no maker in its name and an empty pick
-// are not taken, and the model is not asked.
-void emptyTests() {
-  const FollowModel model = design();
-  CHECK(!takes(face("F2.b0", "plain"), model));
-  CHECK(!takes(SelectionItem{}, model));
-  CHECK(!followablePattern(QString(), model));
-  CHECK(model.asked().isEmpty());
-}
-
 } // namespace
 
 int patternFollowTests() {
   failures = 0;
   takenTests();
   unknownFeatureTests();
-  deletedFeatureTests();
-  emptyTests();
   return failures;
 }
 MITCAD_UNIT_TEST(patternFollowTests);

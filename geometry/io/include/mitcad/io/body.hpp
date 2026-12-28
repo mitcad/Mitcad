@@ -33,7 +33,7 @@ public:
 // cancel. Nothing of the file is given back.
 class Cancelled : public Error {
 public:
-  Cancelled() : Error("the operation was cancelled") {}
+  Cancelled() : Error("the operation was canceled") {}
 };
 
 // Display colour as sRGB components in [0, 1].

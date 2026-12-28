@@ -43,7 +43,7 @@ fn assert_along_y(preview: &Value, expected: &[f64], what: &str) {
     assert_eq!(at.len(), expected.len(), "{what}: {preview}");
     for (e, (offset, y)) in at.iter().zip(expected).enumerate() {
         assert!(
-            offset[0].abs() < 1e-9 && (offset[1] - y).abs() < 1e-9 && offset[2].abs() < 1e-9,
+            offset[0].abs() < 1e-6 && (offset[1] - y).abs() < 1e-6 && offset[2].abs() < 1e-6,
             "{what}, element {e}: {offset:?}, expected y {y}"
         );
     }

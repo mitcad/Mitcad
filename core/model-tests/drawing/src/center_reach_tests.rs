@@ -244,7 +244,7 @@ fn a_centerline_reaches_further_at_its_lower_end_alone_or_at_both_linked() {
 
     // The lower end alone, 4 mm further down: the upper one stays.
     edit(&mut doc, 2, json!({"reach": {"start": 4}}));
-    assert_eq!(undo_label(&doc), "Edit centreline 2 of Drawing1");
+    assert_eq!(undo_label(&doc), "Edit centerline 2 of Drawing1");
     assert_eq!(annotation(&doc, 2)["reach"], json!({"start": 4.0}));
     let [low, high] = ends(&doc, 2);
     assert!(near(low[1], 103.5), "{low:?}");

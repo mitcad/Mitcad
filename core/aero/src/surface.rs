@@ -11,7 +11,8 @@
 //! control point at its middle θ, not in its middle. With this pair the
 //! drag of an elliptic wing comes out exactly; with control points in the
 //! middle it is 3 to 12 % too low. Where the planform or a control surface
-//! breaks, the steps of θ change so that an edge falls on the break.
+//! breaks, the steps of θ change so that an edge falls on the break. Where
+//! another surface stands on it, a new part begins ([`crate::junction`]).
 
 use std::f64::consts::PI;
 
@@ -266,7 +267,7 @@ impl Surface {
     }
 
     /// Whether both halves meet in the middle.
-    fn is_joined(&self) -> bool {
+    pub(crate) fn is_joined(&self) -> bool {
         self.mirrored
             && self
                 .stations
@@ -439,6 +440,18 @@ impl Surface {
         strips: usize,
         controls: &[ControlSurface],
     ) -> Result<Vec<Strip>, AeroError> {
+        self.strips_from(index, strips, controls, &[])
+    }
+
+    /// The strips, beginning anew at each of `places` (shares of the way
+    /// from the first station to the last, on both halves).
+    pub(crate) fn strips_from(
+        &self,
+        index: usize,
+        strips: usize,
+        controls: &[ControlSurface],
+        places: &[f64],
+    ) -> Result<Vec<Strip>, AeroError> {
         self.check()?;
         let own: Vec<(usize, &ControlSurface)> = controls
             .iter()
@@ -455,13 +468,22 @@ impl Surface {
                 )));
             }
         }
-        let breaks: Vec<f64> = own.iter().flat_map(|(_, c)| [c.from, c.to]).collect();
-        let parts = self.parts(&breaks);
-        let each = (strips / parts.len()).max(2);
+        let breaks: Vec<f64> = own
+            .iter()
+            .flat_map(|(_, c)| [c.from, c.to])
+            .chain(places.iter().copied())
+            .collect();
+        let whole = self.parts(&breaks);
+        let parts: Vec<Vec<Node>> = whole.iter().flat_map(|p| split(p, places)).collect();
+        // A part has its strips by its length.
+        let least = if parts.len() > whole.len() { 4 } else { 2 };
+        let length = |nodes: &[Node]| nodes.last().map_or(0.0, |n| n.way);
+        let total: f64 = parts.iter().map(|p| length(p)).sum();
         let mut list = Vec::with_capacity(strips);
         for nodes in &parts {
             let first = list.len();
-            self.divide(index, nodes, each, &mut list);
+            let share = (strips as f64 * length(nodes) / total + 1e-9).floor() as usize;
+            self.divide(index, nodes, share.max(least), &mut list);
             for strip in &mut list[first..] {
                 strip.control = own
                     .iter()
@@ -534,6 +556,40 @@ impl Surface {
             }
         }
     }
+}
+
+/// A part in the pieces between `places`, each counting its way from its
+/// own start.
+fn split(part: &[Node], places: &[f64]) -> Vec<Vec<Node>> {
+    let last = part.len() - 1;
+    let mut cuts: Vec<usize> = Vec::new();
+    for place in places {
+        for mirrored in [true, false] {
+            // The middle of two joined halves belongs to both.
+            let beside = (0..part.len())
+                .filter(|&i| part[i].mirrored == mirrored || part[i].place == 0.0)
+                .min_by(|&i, &j| {
+                    let off = |k: usize| (part[k].place - place).abs();
+                    off(i).total_cmp(&off(j))
+                });
+            cuts.extend(beside.filter(|&i| i > 0 && i < last));
+        }
+    }
+    cuts.extend([0, last]);
+    cuts.sort_unstable();
+    cuts.dedup();
+    cuts.windows(2)
+        .map(|w| {
+            let start = part[w[0]].way;
+            part[w[0]..=w[1]]
+                .iter()
+                .map(|n| Node {
+                    way: n.way - start,
+                    ..*n
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// A line's length and direction are finite and not zero.

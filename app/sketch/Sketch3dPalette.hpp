@@ -34,6 +34,8 @@
 // and every linked reference with its source and status, Replace and
 // Detach.
 
+#include <utility>
+
 #include <QJsonArray>
 #include <QList>
 #include <QMap>
@@ -41,8 +43,11 @@
 #include <QStringList>
 #include <QWidget>
 
+#include "../framework/FeatureNameField.hpp"
+
 class QCheckBox;
 class QGridLayout;
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QScrollArea;
@@ -68,6 +73,11 @@ public:
   // the card from its top, its list not scrolled into sight as after an
   // edit, its places logged again.
   void opened();
+  // The sketch's name in an editable field of the title row, as the 2D
+  // Sketch Palette's (mitcad#6699); logged "3D Sketch Palette sketch name:
+  // Sketch1". refreshName shows it again.
+  void setNaming(SketchNaming naming) { m_naming = std::move(naming); }
+  void refreshName();
   // The status line as text, for live MCP's ui_state.
   QString statusText() const;
   // The lists' rows for live MCP's ui_state (mitcad#1652): each relation,
@@ -104,8 +114,12 @@ private:
   // Up: On Plane or Normal" when they change.
   void refreshKeyTips();
   // Where the tool's controls and fields are, for UI tests: "3D sketch
-  // control Plane YZ at x,y", "3D sketch field dx at x,y".
+  // control Plane YZ at x,y", "3D sketch field dx at x,y", and what the card
+  // shows of them: "3D sketch palette view y 120 to 560, scrolled 0 of 84,
+  // bar at x,y" (the bar only while the card scrolls).
   void logToolLayout();
+  // The card's scroll area, when the palette is in one.
+  QScrollArea* cardScroll() const;
   // The typed fields that just appeared (a Line's Delta X, Y and Z once
   // its start is placed) brought into the card's sight where it scrolls
   // (mitcad#3026).
@@ -138,10 +152,18 @@ private:
   // A Rotate field's Enter (the plane turned by its angle) and Esc
   // (mitcad#1661).
   bool rotateFieldEvent(QLineEdit* edit, const QString& axis, QEvent* event);
+  // Whether a field leaves an Undo or Redo key to the window: nothing is
+  // typed into it (mitcad#7294).
+  bool leavesHistoryKey(const QLineEdit* edit, bool typed, const QKeyEvent* key) const;
 
   Sketch3dController& m_c;
   CommandRegistry& m_registry;
   QLabel* m_title = nullptr;
+  // The sketch's name field after it (mitcad#6699, setNaming).
+  FeatureNameField* m_nameField = nullptr;
+  TitleRowField* m_namePlace = nullptr;
+  SketchNaming m_naming;
+  QString m_loggedName;
   // Checked; unchecking it turns the sketch back into 2D (mitcad#1544,
   // mitcad#1550).
   QCheckBox* m_kind = nullptr;
@@ -170,6 +192,9 @@ private:
   QWidget* m_modeRow = nullptr;
   QWidget* m_axisRow = nullptr;
   QWidget* m_normalRow = nullptr; // a Center Point Arc's normal
+  QWidget* m_extendRow = nullptr;  // Extend's Extend To (mitcad#6979)
+  QWidget* m_cornersRow = nullptr; // Offset's Corners
+  QCheckBox* m_chainSelection = nullptr;
   QLabel* m_normalText = nullptr;
   QWidget* m_planeRow = nullptr; // the temporary plane and the placement:
   QWidget* m_placeRow = nullptr; // not Fillet's, which places no point

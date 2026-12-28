@@ -8,6 +8,7 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QHash>
 #include <QHeaderView>
 #include <QJsonObject>
 #include <QLabel>
@@ -18,11 +19,12 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
-#include <utility>
+#include <algorithm>
+#include <functional>
 #include <vector>
 
 #include "../framework/Dialogs.hpp"
-#include "CamLengthBox.hpp"
+#include "../framework/LengthField.hpp"
 
 namespace mitcad::cam {
 namespace {
@@ -40,49 +42,45 @@ const char* const kHeightKey = "cam/nestHeight";
 const char* const kSpacingKey = "cam/nestSpacing";
 const char* const kEdgeKey = "cam/nestEdge";
 
-// A grain choice: the values `nest_parts` takes, the first one's text
-// standing for "left out".
-QComboBox* grainBox(const QString& name, const QList<std::pair<QString, QString>>& choices, const QString& tooltip) {
-  auto* box = new QComboBox;
-  box->setObjectName(name);
-  for (const auto& [value, text] : choices) {
-    box->addItem(text, value);
+// Kept for the next nest, mm; an expression belongs to its design.
+void keep(const char* key, const LengthField* field) {
+  if (const std::optional<double> length = field->millimetres()) {
+    QSettings().setValue(QString::fromLatin1(key), *length);
   }
-  box->setToolTip(tooltip);
-  return box;
+}
+
+// The choice with this data, else the first.
+void choose(QComboBox* box, const QJsonValue& data) {
+  box->setCurrentIndex(std::max(0, box->findData(data.toString())));
 }
 
 // A row of the stock table.
 struct StockRow {
-  CamLengthBox* width = nullptr;
-  CamLengthBox* height = nullptr;
+  LengthField* width = nullptr;
+  LengthField* height = nullptr;
   QSpinBox* count = nullptr;
   QComboBox* grain = nullptr;
 };
 
-QList<std::pair<QString, QString>> stockGrains() {
-  return {{QStringLiteral("width"), Text::tr("Along the width")},
-          {QStringLiteral("height"), Text::tr("Along the height")}};
-}
-
 } // namespace
 
 std::optional<NestPartsChoice> askNestParts(QWidget* parent, const QList<NestPartRow>& parts,
-                                            const QStringList& selected, const QList<NestOffcut>& offcuts,
-                                            const QList<NestTemplate>& templates, const QString& unit) {
-  // A length in the design's unit, from `low` to `high` mm.
-  const auto lengthBox = [&unit](const QString& name, double low, double high, double value, const QString& tooltip) {
-    auto* box = new CamLengthBox(low, high, 1, 1.0, unit);
-    box->setObjectName(name);
-    box->setMillimetres(value);
-    box->setToolTip(tooltip);
-    return box;
-  };
+                                            const QStringList& selected, const QList<sheetstock::Offcut>& offcuts,
+                                            const QList<NestTemplate>& templates, const QString& unit,
+                                            const QJsonObject& edited) {
+  // The parts of a nest to nest again, by "body|occurrence".
+  QHash<QString, QJsonObject> had;
+  for (const QJsonValue& value : edited.value(QStringLiteral("parts")).toArray()) {
+    const QJsonObject part = value.toObject();
+    had.insert(part.value(QStringLiteral("body")).toString() + QLatin1Char('|') +
+                   part.value(QStringLiteral("occurrence")).toString(),
+               part);
+  }
   QDialog dialog(parent);
   dialog.setObjectName(QStringLiteral("nestPartsDialog"));
   dialog.setWindowTitle(Text::tr("Nest Parts"));
   auto* column = new QVBoxLayout(&dialog);
-  auto* about = new QLabel(Text::tr("The parts are laid out on stock sheets of one thickness for the CNC router, "
+  auto* about = new QLabel(Text::tr("The components are laid out on stock sheets of one thickness for the CNC router, "
                                     "each lying on its largest flat face. Each sheet gets a milling setup of its "
                                     "own, and Export Nest PDF… writes a page per sheet."));
   about->setWordWrap(true);
@@ -91,7 +89,7 @@ std::optional<NestPartsChoice> askNestParts(QWidget* parent, const QList<NestPar
   // The parts: a check, the name, the copies and the grain.
   auto* table = new QTableWidget(static_cast<int>(parts.size()), 3);
   table->setObjectName(QStringLiteral("nestPartsParts"));
-  table->setHorizontalHeaderLabels({Text::tr("Part"), Text::tr("Copies"), Text::tr("Grain")});
+  table->setHorizontalHeaderLabels({Text::tr("Component"), Text::tr("Copies"), sheetstock::grainWords()});
   table->verticalHeader()->hide();
   table->setSelectionMode(QAbstractItemView::NoSelection);
   table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -104,30 +102,29 @@ std::optional<NestPartsChoice> askNestParts(QWidget* parent, const QList<NestPar
     QCheckBox* check = nullptr;
     QSpinBox* copies = nullptr;
     QComboBox* grain = nullptr;
+    QJsonValue face; // the machined face a nest nested again chose
   };
   std::vector<PartWidgets> rows;
-  const QList<std::pair<QString, QString>> partGrains = {
-      {QString(), Text::tr("As set on the part")},
-      {QStringLiteral("length"), Text::tr("Along its length")},
-      {QStringLiteral("width"), Text::tr("Along its width")},
-      {QStringLiteral("free"), Text::tr("None: free to turn")},
-  };
   for (int i = 0; i < parts.size(); ++i) {
     const NestPartRow& part = parts.at(i);
     auto* check = new QCheckBox(part.name);
     check->setObjectName(QStringLiteral("nestPartsPart%1").arg(i + 1));
-    check->setChecked(!anySelected || selected.contains(part.body + QLatin1Char('|') + part.occurrence));
+    const QString key = part.body + QLatin1Char('|') + part.occurrence;
+    check->setChecked(edited.isEmpty() ? (!anySelected && !part.reference) || selected.contains(key)
+                                       : had.contains(key));
     auto* copies = new QSpinBox;
     copies->setObjectName(QStringLiteral("nestPartsCopies%1").arg(i + 1));
     copies->setRange(1, 1000);
-    copies->setToolTip(Text::tr("How many of this part are cut"));
-    QComboBox* grain = grainBox(QStringLiteral("nestPartsGrain%1").arg(i + 1), partGrains,
-                                Text::tr("Which way the part's grain runs: a panel's own, or free to turn when "
-                                         "none is set"));
+    copies->setToolTip(Text::tr("How many of this component are cut"));
+    QComboBox* grain = sheetstock::partGrainBox(QStringLiteral("nestPartsGrain%1").arg(i + 1));
+    if (had.contains(key)) {
+      copies->setValue(had.value(key).value(QStringLiteral("count")).toInt(1));
+      choose(grain, had.value(key).value(QStringLiteral("grain")));
+    }
     table->setCellWidget(i, 0, check);
     table->setCellWidget(i, 1, copies);
     table->setCellWidget(i, 2, grain);
-    rows.push_back({&part, check, copies, grain});
+    rows.push_back({&part, check, copies, grain, had.value(key).value(QStringLiteral("face"))});
   }
   table->resizeColumnsToContents();
   table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
@@ -138,34 +135,52 @@ std::optional<NestPartsChoice> askNestParts(QWidget* parent, const QList<NestPar
   auto* stockTable = new QTableWidget(0, 4);
   stockTable->setObjectName(QStringLiteral("nestPartsStocks"));
   stockTable->setHorizontalHeaderLabels(
-      {Text::tr("Width"), Text::tr("Height"), Text::tr("Sheets"), Text::tr("Grain")});
+      {sheetstock::widthWords(), sheetstock::heightWords(), sheetstock::sheetsWords(), sheetstock::grainWords()});
   stockTable->verticalHeader()->hide();
   stockTable->setSelectionMode(QAbstractItemView::NoSelection);
   stockTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
   std::vector<StockRow> stocks;
-  const auto addStock = [stockTable, &stocks, &lengthBox](double width, double height) {
+  // Told of a changed field, once it is known what it changes.
+  std::function<void()> changed;
+  const auto addStock = [stockTable, &stocks, &unit, &changed, &dialog](const QJsonValue& width,
+                                                                        const QJsonValue& height) {
     const int row = stockTable->rowCount();
     stockTable->insertRow(row);
     StockRow stock;
-    stock.width = lengthBox(QStringLiteral("nestPartsStockWidth%1").arg(row + 1), 1.0, 100000.0, width,
-                            Text::tr("The stock sheet's width, along X"));
-    stock.height = lengthBox(QStringLiteral("nestPartsStockHeight%1").arg(row + 1), 1.0, 100000.0, height,
-                             Text::tr("The stock sheet's height, along Y"));
-    stock.count = new QSpinBox;
-    stock.count->setObjectName(QStringLiteral("nestPartsStockCount%1").arg(row + 1));
-    stock.count->setRange(0, 10000);
-    stock.count->setSpecialValueText(Text::tr("As needed"));
-    stock.count->setToolTip(Text::tr("How many sheets of this size there are"));
-    stock.grain = grainBox(QStringLiteral("nestPartsStockGrain%1").arg(row + 1), stockGrains(),
-                           Text::tr("Which way the sheet's grain runs"));
+    stock.width = sheetstock::widthField(QStringLiteral("nestPartsStockWidth%1").arg(row + 1), unit);
+    stock.height = sheetstock::heightField(QStringLiteral("nestPartsStockHeight%1").arg(row + 1), unit);
+    stock.width->setLength(width);
+    stock.height->setLength(height);
+    stock.count = sheetstock::sheetsBox(QStringLiteral("nestPartsStockCount%1").arg(row + 1));
+    stock.grain = sheetstock::sheetGrainBox(QStringLiteral("nestPartsStockGrain%1").arg(row + 1));
     stockTable->setCellWidget(row, 0, stock.width);
     stockTable->setCellWidget(row, 1, stock.height);
     stockTable->setCellWidget(row, 2, stock.count);
     stockTable->setCellWidget(row, 3, stock.grain);
+    for (LengthField* field : {stock.width, stock.height}) {
+      QObject::connect(field, &LengthField::lengthChanged, &dialog, [&changed] {
+        if (changed) {
+          changed();
+        }
+      });
+    }
     stocks.push_back(stock);
   };
-  addStock(settings.value(QString::fromLatin1(kWidthKey), 2440.0).toDouble(),
-           settings.value(QString::fromLatin1(kHeightKey), 1220.0).toDouble());
+  QJsonObject hadOffcut;
+  for (const QJsonValue& value : edited.value(QStringLiteral("stocks")).toArray()) {
+    const QJsonObject stock = value.toObject();
+    if (stock.value(QStringLiteral("kind")).toString() == QStringLiteral("offcut")) {
+      hadOffcut = stock;
+      continue;
+    }
+    addStock(stock.value(QStringLiteral("width")), stock.value(QStringLiteral("height")));
+    stocks.back().count->setValue(stock.value(QStringLiteral("count")).toInt());
+    choose(stocks.back().grain, stock.value(QStringLiteral("grain")));
+  }
+  if (stocks.empty()) {
+    addStock(settings.value(QString::fromLatin1(kWidthKey), 2440.0).toDouble(),
+             settings.value(QString::fromLatin1(kHeightKey), 1220.0).toDouble());
+  }
   stockTable->resizeColumnsToContents();
   column->addWidget(new QLabel(Text::tr("Stock sheets of the job's thickness:")));
   column->addWidget(stockTable);
@@ -181,25 +196,26 @@ std::optional<NestPartsChoice> askNestParts(QWidget* parent, const QList<NestPar
   // The offcut, the clearances, the thickness and the template.
   auto* form = new QFormLayout;
   column->addLayout(form);
-  auto* offcut = new QComboBox;
-  offcut->setObjectName(QStringLiteral("nestPartsOffcut"));
-  offcut->setToolTip(Text::tr("A closed sketch profile drawn round an offcut: it is filled before new sheets"));
-  offcut->addItem(Text::tr("None"), -1);
-  for (int i = 0; i < offcuts.size(); ++i) {
-    offcut->addItem(offcuts.at(i).label, i);
+  QComboBox* offcut = sheetstock::offcutBox(QStringLiteral("nestPartsOffcut"), offcuts);
+  QComboBox* offcutGrain = sheetstock::sheetGrainBox(QStringLiteral("nestPartsOffcutGrain"));
+  offcutGrain->setAccessibleName(Text::tr("Offcut grain"));
+  offcutGrain->setToolTip(Text::tr("Which way the offcut's grain runs"));
+  LengthField* spacing = sheetstock::spacingField(QStringLiteral("nestPartsSpacing"), unit, true);
+  spacing->setMillimetres(settings.value(QString::fromLatin1(kSpacingKey), 6.0).toDouble());
+  LengthField* edge = sheetstock::edgeField(QStringLiteral("nestPartsEdge"), unit);
+  edge->setMillimetres(settings.value(QString::fromLatin1(kEdgeKey), 10.0).toDouble());
+  auto* thickness =
+      new LengthField(QStringLiteral("nestPartsThickness"), 0.01, 1000.0, unit, Text::tr("Thickness"),
+                      Text::tr("The stock's thickness; components of another thickness are listed and not nested. "
+                               "Left empty it is the components' own, also when they change"));
+  thickness->setEmptyText(Text::tr("The components' most common"));
+  if (!edited.isEmpty()) {
+    spacing->setLength(edited.value(QStringLiteral("spacing")));
+    edge->setLength(edited.value(QStringLiteral("edge")));
+    thickness->setLength(edited.value(QStringLiteral("thickness")));
+    sheetstock::chooseOffcut(offcut, offcuts, hadOffcut);
+    choose(offcutGrain, hadOffcut.value(QStringLiteral("grain")));
   }
-  QComboBox* offcutGrain =
-      grainBox(QStringLiteral("nestPartsOffcutGrain"), stockGrains(), Text::tr("Which way the offcut's grain runs"));
-  CamLengthBox* spacing = lengthBox(QStringLiteral("nestPartsSpacing"), 0.0, 1000.0,
-                                    settings.value(QString::fromLatin1(kSpacingKey), 6.0).toDouble(),
-                                    Text::tr("The room between parts: at least the cutter's diameter"));
-  CamLengthBox* edge = lengthBox(QStringLiteral("nestPartsEdge"), 0.0, 1000.0,
-                                 settings.value(QString::fromLatin1(kEdgeKey), 10.0).toDouble(),
-                                 Text::tr("The room between the parts and the stock's edges"));
-  CamLengthBox* thickness =
-      lengthBox(QStringLiteral("nestPartsThickness"), 0.0, 1000.0, 0.0,
-                Text::tr("The stock's thickness; parts of another thickness are listed and not nested"));
-  thickness->setSpecialValueText(Text::tr("The parts' most common"));
   auto* setup = new QComboBox;
   setup->setObjectName(QStringLiteral("nestPartsTemplate"));
   setup->setToolTip(Text::tr("A setup whose machine and operations each sheet's new setup copies"));
@@ -207,27 +223,44 @@ std::optional<NestPartsChoice> askNestParts(QWidget* parent, const QList<NestPar
   for (const NestTemplate& t : templates) {
     setup->addItem(t.name, t.id);
   }
-  form->addRow(Text::tr("&Offcut"), offcut);
-  form->addRow(Text::tr("Offcut &grain"), offcutGrain);
-  form->addRow(Text::tr("S&pacing"), spacing);
-  form->addRow(Text::tr("&Edge clearance"), edge);
-  form->addRow(Text::tr("&Thickness"), thickness);
+  form->addRow(sheetstock::offcutWords(), offcut);
+  form->addRow(Text::tr("Offcut grain"), offcutGrain);
+  form->addRow(sheetstock::spacingWords(), spacing);
+  form->addRow(sheetstock::edgeWords(), edge);
+  form->addRow(Text::tr("Thickness"), thickness);
   form->addRow(Text::tr("&Copy setup from"), setup);
   QObject::connect(offcut, &QComboBox::currentIndexChanged, &dialog,
                    [offcut, offcutGrain] { offcutGrain->setEnabled(offcut->currentData().toInt() >= 0); });
-  offcutGrain->setEnabled(false);
+  offcutGrain->setEnabled(offcut->currentData().toInt() >= 0);
+  QLabel* wrong = sheetstock::problemLabel(QStringLiteral("nestPartsProblem"));
+  column->addWidget(wrong);
 
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   QPushButton* ok = buttons->button(QDialogButtonBox::Ok);
   ok->setText(Text::tr("Nest"));
   ok->setObjectName(QStringLiteral("nestPartsOk"));
-  const auto update = [&rows, ok] {
+  const auto update = [&rows, &stocks, spacing, edge, thickness, wrong, ok] {
     bool any = false;
     for (const PartWidgets& row : rows) {
       any = any || row.check->isChecked();
     }
-    ok->setEnabled(any);
+    QString problem;
+    const auto look = [&problem](const LengthField* field) {
+      problem = problem.isEmpty() ? field->problem() : problem;
+    };
+    for (const StockRow& stock : stocks) {
+      look(stock.width);
+      look(stock.height);
+    }
+    look(spacing);
+    look(edge);
+    look(thickness);
+    ok->setEnabled(sheetstock::showProblem(wrong, problem) && any);
   };
+  changed = update;
+  for (LengthField* field : {spacing, edge, thickness}) {
+    QObject::connect(field, &LengthField::lengthChanged, &dialog, update);
+  }
   for (const PartWidgets& row : rows) {
     QObject::connect(row.check, &QCheckBox::toggled, &dialog, update);
   }
@@ -254,36 +287,37 @@ std::optional<NestPartsChoice> askNestParts(QWidget* parent, const QList<NestPar
     if (!grain.isEmpty()) {
       part.insert(QStringLiteral("grain"), grain);
     }
+    if (row.face.isString()) {
+      part.insert(QStringLiteral("face"), row.face);
+    }
     choice.parts.append(part);
     choice.copies += row.copies->value();
   }
   for (const StockRow& stock : stocks) {
     QJsonObject value{{QStringLiteral("kind"), QStringLiteral("rectangle")},
-                      {QStringLiteral("width"), stock.width->millimetres()},
-                      {QStringLiteral("height"), stock.height->millimetres()},
+                      {QStringLiteral("width"), stock.width->length()},
+                      {QStringLiteral("height"), stock.height->length()},
                       {QStringLiteral("grain"), stock.grain->currentData().toString()}};
     if (stock.count->value() > 0) {
       value.insert(QStringLiteral("count"), stock.count->value());
     }
     choice.stocks.append(value);
   }
-  const int chosenOffcut = offcut->currentData().toInt();
-  if (chosenOffcut >= 0 && chosenOffcut < offcuts.size()) {
-    choice.stocks.append(QJsonObject{{QStringLiteral("kind"), QStringLiteral("offcut")},
-                                     {QStringLiteral("sketch"), offcuts.at(chosenOffcut).sketch},
-                                     {QStringLiteral("region"), offcuts.at(chosenOffcut).region},
-                                     {QStringLiteral("grain"), offcutGrain->currentData().toString()}});
+  if (QJsonObject from = sheetstock::offcutOf(offcut, offcuts); !from.isEmpty()) {
+    from.insert(QStringLiteral("kind"), QStringLiteral("offcut"));
+    from.insert(QStringLiteral("grain"), offcutGrain->currentData().toString());
+    choice.stocks.append(from);
   }
-  choice.spacing = spacing->millimetres();
-  choice.edge = edge->millimetres();
-  choice.thickness = thickness->millimetres();
+  choice.spacing = spacing->length();
+  choice.edge = edge->length();
+  choice.thickness = thickness->length();
   choice.templateSetup = setup->currentData().toInt();
   if (!stocks.empty()) {
-    settings.setValue(QString::fromLatin1(kWidthKey), stocks.front().width->millimetres());
-    settings.setValue(QString::fromLatin1(kHeightKey), stocks.front().height->millimetres());
+    keep(kWidthKey, stocks.front().width);
+    keep(kHeightKey, stocks.front().height);
   }
-  settings.setValue(QString::fromLatin1(kSpacingKey), choice.spacing);
-  settings.setValue(QString::fromLatin1(kEdgeKey), choice.edge);
+  keep(kSpacingKey, spacing);
+  keep(kEdgeKey, edge);
   return choice;
 }
 

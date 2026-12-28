@@ -5,6 +5,7 @@
 #include <exception>
 
 #include <QJsonValue>
+#include <QObject>
 #include <QString>
 
 #include "../framework/Command.hpp"
@@ -34,6 +35,22 @@ bool anyFreeMotion(const CommandContext& context) {
   const QJsonArray joints = jointList(context);
   return std::any_of(joints.begin(), joints.end(),
                      [](const QJsonValue& joint) { return !jointMotions(joint.toObject()).isEmpty(); });
+}
+
+bool isTurn(const QString& motion) { return motion.startsWith(QLatin1Char('r')); }
+
+QString motionLabel(const QString& motion) {
+  const QString axis = motion.right(1).toUpper();
+  return isTurn(motion) ? QObject::tr("Turn %1").arg(axis) : QObject::tr("Slide %1").arg(axis);
+}
+
+QJsonObject jointOf(const QString& uid, const CommandContext& context) {
+  for (const QJsonValue& value : jointList(context)) {
+    if (value.toObject().value(QStringLiteral("uid")).toString() == uid) {
+      return value.toObject();
+    }
+  }
+  return QJsonObject();
 }
 
 } // namespace cmd

@@ -19,6 +19,7 @@
 #include <gp_Ax3.hxx>
 #include <gp_Vec.hxx>
 
+#include "../mcp/LogNames.hpp"
 #include "OcctViewer.hpp"
 #include "framework/Diagnostics.hpp"
 #include "framework/Dialogs.hpp"
@@ -293,7 +294,7 @@ bool DatumHandles::eventFilter(QObject* watched, QEvent* event) {
   try {
     return viewerEvent(event);
   } catch (const std::exception& e) {
-    qWarning().noquote() << "Datum handles:" << e.what();
+    qWarning().noquote() << "Datum handles:" << logname::text(e.what());
     return false;
   }
 }

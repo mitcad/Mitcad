@@ -2,6 +2,8 @@
 //! A symmetric sparse matrix in compressed rows, both triangles stored
 //! (the matrix-vector product of the iterative solver reads rows whole).
 
+use crate::parallel;
+
 /// A square sparse matrix in compressed sparse rows; the columns of each
 /// row ascend.
 #[derive(Clone, Debug, PartialEq)]
@@ -70,20 +72,51 @@ impl CsrMatrix {
         }
     }
 
-    /// `y = A x`.
+    /// `y = A x`, the rows of a large matrix on several threads
+    /// (mitcad#7082).
     pub fn mul(&self, x: &[f64], y: &mut [f64]) {
-        for (row, out) in y.iter_mut().enumerate() {
+        parallel::for_rows(y, &self.row_start, |row, out| {
             let range = self.row_start[row]..self.row_start[row + 1];
             let mut sum = 0.0;
             for (col, value) in self.cols[range.clone()].iter().zip(&self.vals[range]) {
                 sum += value * x[*col];
             }
             *out = sum;
-        }
+        });
     }
 
     /// The diagonal.
     pub fn diagonal(&self) -> Vec<f64> {
         (0..self.n).map(|row| self.get(row, row)).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// mitcad#7082: a matrix of enough entries for several threads.
+    #[test]
+    fn a_large_product_is_each_rows_sum() {
+        let (n, wide) = (3000, 100);
+        let mut a = CsrMatrix::from_pattern(
+            (0..n)
+                .map(|row: usize| (row.saturating_sub(wide)..(row + 1).min(n)).collect())
+                .collect(),
+        );
+        assert!(a.nnz() > 200_000);
+        for (k, value) in a.vals.iter_mut().enumerate() {
+            *value = (k as f64 * 0.7).sin();
+        }
+        let x: Vec<f64> = (0..n).map(|k| (k as f64 * 0.3).cos()).collect();
+        let mut y = vec![f64::NAN; n];
+        a.mul(&x, &mut y);
+        for (row, y) in y.iter().enumerate() {
+            let mut sum = 0.0;
+            for col in a.row_cols(row) {
+                sum += a.get(row, *col) * x[*col];
+            }
+            assert_eq!(*y, sum, "row {row}");
+        }
     }
 }

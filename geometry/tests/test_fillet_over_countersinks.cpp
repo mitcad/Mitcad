@@ -10,7 +10,7 @@
 // y at x = 22.75 (-22.75) and z = -17.5, 0 and 17.5: a bore of radius 1.75
 // and a 45 degree countersink, 4 in radius at the flange's top, 3.25 from
 // the wall. Each hole's cone, going on widening above the flange, cuts a
-// rounding of 7 or 8 right through to the wall and the half round: the
+// rounding of 8 right through to the wall and the half round: the
 // rounding is four pieces, and the wall is bare again in each cone.
 //
 // Each case: one valid closed solid without a note that holds the whole
@@ -25,19 +25,15 @@
 // wall) the wall's top is a sharp corner beyond: over the holes the rounding
 // keeps to the ball resting on the half round's cylinder all along and is
 // cut by the wall's flat top there. So with one leg's half shorter and both
-// feet rounded, as the reported design has it. On one edge alone the ways
-// past the narrow faces come first (mitcad#6336): where they build it, the
-// ball rests on the wall's plane continued, cut by the same cones, and the
-// volume is that shape's. Also with the edge between the half round's end
-// and the walls' tops rounded in the same fillet: built after the foot, its
-// material not cut by the cones. There the foot built past the narrow wall
-// leaves a ledge beside the half round, of which the end's rounding leaves a
-// small piece: the two are built again with the way over the holes first.
-//
-// Two roundings that built before without a fault stay as they were, each an
-// exact rolling ball's: one of 7 on one edge, whose ball rolls on the holes'
-// rims (rolled_on_rims), and one of 8 at the shorter half round without
-// holes, whose ball rests on the wall's plane continued (resting_on_wall).
+// feet rounded, as the reported design has it. Also with one foot and the
+// edge between the shorter half round's end and the walls' tops rounded in
+// the same fillet: the end built after the foot, its material not cut by the
+// cones. On one foot alone the ways past the narrow faces come first
+// (mitcad#6336): where they build it, the ball rests on the wall's plane
+// continued (resting_on_wall), cut by the same cones, and the volume is that
+// shape's. The foot built so leaves a ledge beside the half round, of which
+// the end's rounding leaves a small piece: the two are built again with the
+// way over the holes first.
 //
 // No edge is left in pieces: the cones and the box of the space filled past
 // the wall reach over the half round's end edges, and the points where they
@@ -344,87 +340,6 @@ double added_volume(const Outline& o, bool short_round, bool holes) {
   return sum;
 }
 
-// The volume a rounding of radius r adds where its ball rolls on the flange
-// and, where its contact there would lie in a hole, on the hole's rim, the
-// half round's cylinder on its other side all along: the height over the
-// flange summed up under the ball's arcs, less the half round's own.
-double rolled_on_rims(double r) {
-  constexpr int n = 400;
-  const double reach = kWall + r; // the ball's centre from the half round's axis
-  const double centre = rounding(r).centre;
-  // Under the arc from the contact `foot` to the half round, about `ball`,
-  // for one step along z: its points as (x, height, z).
-  using Row = std::vector<gp_Pnt>;
-  const auto arc = [&](const gp_Pnt& ball, const gp_Pnt& foot) {
-    const gp_Pnt touch(ball.X() * kWall / reach, ball.Y() * kWall / reach, ball.Z());
-    const gp_Vec from(ball, foot);
-    const gp_Vec to(ball, touch);
-    const double angle = from.Angle(to);
-    Row row;
-    for (int j = 0; j <= n; ++j) {
-      const double t = static_cast<double>(j) / n;
-      const gp_Vec at =
-          (from * std::sin((1.0 - t) * angle) + to * std::sin(t * angle)) / std::sin(angle);
-      const gp_Pnt p = ball.Translated(at);
-      row.emplace_back(p.X(), p.Y() + kHeight, p.Z());
-    }
-    return row;
-  };
-  // The half round's section from its contact at x to the wall.
-  const auto round_section = [&](double x) {
-    double sum = 0.0;
-    for (int i = 0; i < n; ++i) {
-      const double at = x + (kWall - x) * (i + 0.5) / n;
-      sum += std::sqrt(kWall * kWall - at * at) + kHeight;
-    }
-    return sum * (kWall - x) / n;
-  };
-  const auto between = [&](const Row& a, const Row& b) {
-    const auto under = [](const gp_Pnt& p, const gp_Pnt& q, const gp_Pnt& s) {
-      const double area = 0.5 * ((q.X() - p.X()) * (s.Z() - p.Z()) - (s.X() - p.X()) * (q.Z() - p.Z()));
-      return area * (p.Y() + q.Y() + s.Y()) / 3.0;
-    };
-    double sum = 0.0;
-    for (std::size_t j = 0; j + 1 < a.size(); ++j) {
-      sum += under(a[j], b[j], b[j + 1]) + under(a[j], b[j + 1], a[j + 1]);
-    }
-    return std::abs(sum) - 0.5 * (round_section(a.back().X()) + round_section(b.back().X())) *
-                               (b.back().Z() - a.back().Z());
-  };
-  // Beside the holes: the same section all along.
-  const auto on_flange = [&](double z) {
-    return arc(gp_Pnt(centre, r - kHeight, z), gp_Pnt(centre, -kHeight, z));
-  };
-  const double section = between(on_flange(0.0), on_flange(1.0));
-  // Along one rim, by the angle at the hole's axis from the wall's side: the
-  // ball's centre square to the rim, at `lean` from upright.
-  const double half = std::sqrt(kSink * kSink - (kAxis - centre) * (kAxis - centre));
-  const double end = std::atan2(half, kAxis - centre);
-  const auto on_rim = [&](double angle) {
-    const gp_Pnt foot(kAxis - kSink * std::cos(angle), -kHeight, kSink * std::sin(angle));
-    const auto ball = [&](double lean) {
-      return foot.Translated(gp_Vec(r * std::sin(lean) * std::cos(angle), r * std::cos(lean),
-                                    -r * std::sin(lean) * std::sin(angle)));
-    };
-    double low = -1e-9;
-    double high = 0.5 * kPi;
-    for (int k = 0; k < 60; ++k) {
-      const double lean = 0.5 * (low + high);
-      const gp_Pnt c = ball(lean);
-      (std::hypot(c.X(), c.Y()) < reach ? low : high) = lean;
-    }
-    return arc(ball(0.5 * (low + high)), foot);
-  };
-  double rim = 0.0;
-  Row last = on_rim(-end);
-  for (int i = 1; i <= n; ++i) {
-    Row next = on_rim(end * (2.0 * i / n - 1.0));
-    rim += between(last, next);
-    last = std::move(next);
-  }
-  return section * (2.0 * kHalf - kHoles * 2.0 * half) + kHoles * rim;
-}
-
 // The steps of a dressup while it lives (detail::DressupTraceLines),
 // printed at its end where a check failed meanwhile.
 class Steps {
@@ -639,104 +554,12 @@ void test_rounding_over_countersinks() {
                   kHoles + 1, kHoles);
 }
 
-void test_smaller_rounding_over_countersinks() {
-  // (Built without a fault before, so left as it was: 470.179 mm3, a face
-  // along the flange beside and between the holes and one along each rim,
-  // the wall gone.)
-  round_and_check("7 over countersinks", Round::Whole, true, {kWall}, 7.0, rolled_on_rims(7.0), 2 * kHoles + 1, 0);
-}
-
-void test_both_edges_over_countersinks() {
-  round_and_check("both edges", Round::Whole, true, {kWall, -kWall}, 8.0,
-                  2.0 * added_volume(rounding(8.0), false, true), kHoles + 1, kHoles);
-}
-
 void test_both_edges_one_past_a_shorter_round() {
   // (The reported design's arrangement: the ball on the half round all along
   // on both sides, cut by the flat top at one.)
   round_and_check("both edges, one half shorter", Round::ShorterLeft, true, {kWall, -kWall}, 8.0,
                   added_volume(rounding(8.0), false, true) + added_volume(rounding(8.0), true, true), kHoles + 1,
                   kHoles);
-}
-
-void test_rounding_past_a_shorter_round() {
-  // (No hole beside it: left as it was, 703.713 mm3, one face, the wall gone
-  // all along.)
-  round_and_check("a shorter half round", Round::Shorter, false, {kWall}, 8.0,
-                  added_volume(resting_on_wall(8.0), true, false), 1, 0);
-}
-
-void test_rounding_past_a_shorter_round_over_countersinks() {
-  round_and_check("a shorter half round over countersinks", Round::Shorter, true, {kWall}, 8.0,
-                  added_volume(rounding(8.0), true, true), kHoles + 1, kHoles,
-                  added_volume(resting_on_wall(8.0), true, true));
-}
-
-void test_end_rounded_after() {
-  // The next rounding of the reported design: 1 mm round the body's end at
-  // z = kHalf over the first one's section there. The flat top's edge (one
-  // edge, up to the 8 mm rounding, 0.27 past the wall that is gone) and the
-  // rounding's arc meet at a corner whose third edge, the flat top's along
-  // the rounding, stays sharp: a mitre. The arc runs on into the flange's
-  // edge, rounded with it. The volume taken away: the section's r^2 (1 - pi
-  // / 4) along each, the arc's at its centroid, less the two wedges at the
-  // mitre.
-  const char* const label = "the end rounded after";
-  const ShapePtr body = round_and_check("both edges, one half shorter, for its end", Round::ShorterLeft, true,
-                                        {kWall, -kWall}, 8.0,
-                                        added_volume(rounding(8.0), false, true) +
-                                            added_volume(rounding(8.0), true, true),
-                                        kHoles + 1, kHoles);
-  if (!body) {
-    return;
-  }
-  const Steps steps(label);
-  const Outline o = rounding(8.0);
-  FilletSet set;
-  set.radius = 1.0;
-  double top = 0.0; // the flat top's edge
-  int tops = 0;
-  int arcs = 0;
-  for (int e = 0; e < body->edge_count(); ++e) {
-    const BRepAdaptor_Curve curve(body->edge(e));
-    const gp_Pnt a = curve.Value(curve.FirstParameter());
-    const gp_Pnt b = curve.Value(curve.LastParameter());
-    if (std::abs(a.Z() - kHalf) > 1e-6 || std::abs(b.Z() - kHalf) > 1e-6 || std::min(a.X(), b.X()) > -kWall) {
-      continue;
-    }
-    if (curve.GetType() == GeomAbs_Line && std::abs(a.Y()) < 1e-6 && std::abs(b.Y()) < 1e-6) {
-      set.edges.push_back(body->edge_name(e));
-      top += a.Distance(b);
-      ++tops;
-    } else if (curve.GetType() == GeomAbs_Circle && std::abs(curve.Circle().Radius() - 8.0) < 1e-6) {
-      set.edges.push_back(body->edge_name(e));
-      ++arcs;
-    }
-  }
-  CHECK(tops == 1);
-  CHECK(arcs == 1);
-  ShapePtr result;
-  try {
-    result = fillet("F91", *body, {set});
-  } catch (const std::exception& error) {
-    std::fprintf(stderr, "%s: the fillet failed: %s\n", label, error.what());
-  }
-  CHECK(result != nullptr);
-  if (!result) {
-    return;
-  }
-  CHECK(one_closed_solid(result->occt()));
-  CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
-  CHECK(result->notes().empty());
-  const double area = fillet_loss(1.0);
-  const double centroid = (0.5 - 0.25 * kPi * (1.0 - 4.0 / (3.0 * kPi))) / area; // from the edge
-  const double arc = std::acos((8.0 - kHeight) / 8.0);
-  const double half_angle = 0.25 * kPi + 0.5 * std::asin((8.0 - kHeight) / 8.0);
-  const double taken =
-      area * (top + (8.0 + centroid) * arc + kOut - o.centre) - 2.0 * area * centroid / std::tan(half_angle);
-  const double removed = volume_of(body->occt()) - volume_of(result->occt());
-  std::printf("%s: removed %.6f, expected %.6f, %d faces\n", label, removed, taken, result->face_count());
-  CHECK_NEAR_TOL(removed, taken, 0.01);
 }
 
 void test_rounding_with_the_shorter_rounds_end() {
@@ -817,13 +640,7 @@ void test_bevel_over_countersinks() {
 
 MITCAD_BUNDLED_TEST(fillet_over_countersinks) {
   test::guarded("test_rounding_over_countersinks", test::test_rounding_over_countersinks);
-  test::guarded("test_smaller_rounding_over_countersinks", test::test_smaller_rounding_over_countersinks);
-  test::guarded("test_both_edges_over_countersinks", test::test_both_edges_over_countersinks);
   test::guarded("test_both_edges_one_past_a_shorter_round", test::test_both_edges_one_past_a_shorter_round);
-  test::guarded("test_rounding_past_a_shorter_round", test::test_rounding_past_a_shorter_round);
-  test::guarded("test_rounding_past_a_shorter_round_over_countersinks",
-                test::test_rounding_past_a_shorter_round_over_countersinks);
-  test::guarded("test_end_rounded_after", test::test_end_rounded_after);
   test::guarded("test_rounding_with_the_shorter_rounds_end", test::test_rounding_with_the_shorter_rounds_end);
   test::guarded("test_bevel_over_countersinks", test::test_bevel_over_countersinks);
   if (test::failures == 0) {

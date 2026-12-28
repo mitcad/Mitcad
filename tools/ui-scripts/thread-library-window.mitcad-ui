@@ -25,6 +25,7 @@
 # files after it.
 expect-ever 'View area'
 wait-idle
+capture-undo-depth start
 
 # 1. Both places, no lists.
 mark
@@ -169,9 +170,13 @@ button '^Yes$'
 wait-log '^Thread library thread_library[.]delete_list: done$'
 wait-log '^Thread library: My library: Shop [[]M61x1 shop v2 [(]shadowed[)][]] [|] This project: Shop [[]M61x1 shop v3[]]$'
 
-# Closed; the design did not change.
+# Closed. Every change of a list file is one undo step of the design
+# (Undo writes the files back): New List, New Size, Duplicate, Edit, Copy
+# to Other Place, Edit, Import List (one step for both of its sizes),
+# Delete of a size, Delete of a list = 9. Export List only reads: none.
 focus-dialog '^Thread Library$'
 key Escape
 focus-main
 wait-idle
+expect-undo-depth ${start} 9
 expect-never 'TestDriver: FAIL'

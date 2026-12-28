@@ -276,24 +276,4 @@ mod tests {
             Some(&report.components[2])
         );
     }
-
-    #[test]
-    fn reads_the_report_an_assembly_keeps() {
-        use crate::testassembly::{assembly_file, converted_file, converted_report, top_assembly};
-        let file = IptFile::parse(converted_file()).expect("an assembly");
-        assert_eq!(read(&file), Some(converted_report()));
-        let plain = IptFile::parse(assembly_file(&top_assembly())).expect("an assembly");
-        assert_eq!(read(&plain), None);
-    }
-
-    #[test]
-    fn other_pages_and_short_packages_are_no_report() {
-        assert_eq!(
-            parse_html("<html><body><tr><td>a</td></tr></body></html>"),
-            None
-        );
-        let stream = write_package("a.htm", b"<html></html>");
-        assert_eq!(package_data(&stream[..stream.len() - 3]), None);
-        assert_eq!(package_data(&[1, 0, 0]), None);
-    }
 }

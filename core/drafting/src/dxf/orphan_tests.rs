@@ -4,9 +4,6 @@
 //! context data, are not written; objects of what is still in the drawing
 //! are, and every object written has its owner in the file. An undone
 //! erase writes its objects again.
-//!
-//! With `MITCAD_DXF_PROBE_DIR` set, the files written are saved there
-//! (`5065-*.dxf`), to be opened by another program's reader.
 
 use std::collections::HashSet;
 
@@ -197,14 +194,9 @@ fn object(bytes: &[u8], h: Handle) -> Record {
         .unwrap_or_else(|| panic!("no object {}", h.hex()))
 }
 
-/// The drawing as a DXF file, saved for a probe when asked.
-fn written(d: &Drafting, name: &str) -> Vec<u8> {
+/// The drawing as a DXF file.
+fn written(d: &Drafting) -> Vec<u8> {
     let bytes = write_bytes(d, &WriteOptions::default());
-    if let Some(dir) = std::env::var_os("MITCAD_DXF_PROBE_DIR") {
-        let dir = std::path::PathBuf::from(dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(format!("5065-{name}.dxf")), &bytes).unwrap();
-    }
     // It reads back.
     read(&bytes).unwrap_or_else(|e| panic!("{e}\n{}", String::from_utf8_lossy(&bytes)));
     bytes
@@ -221,7 +213,7 @@ fn has_none(written: &[Handle], unwanted: &[Handle]) -> bool {
 #[test]
 fn nothing_erased_every_object_is_written_with_its_owner() {
     let d = drawing();
-    let all = objects(&written(&d, "kept"));
+    let all = objects(&written(&d));
     assert!(has_all(&all, &TEXT_OBJECTS), "{all:?}");
     assert!(has_all(&all, &OTHERS), "{all:?}");
     assert!(has_all(&all, &[Handle(0x27), Handle(0x28)]), "{all:?}");
@@ -231,7 +223,7 @@ fn nothing_erased_every_object_is_written_with_its_owner() {
 fn an_erased_annotative_text_s_extension_dictionary_and_context_data_are_not_written() {
     let mut d = drawing();
     assert_eq!(erase(&mut d, &MODEL, &[TEXT]), 1);
-    let bytes = written(&d, "erased-text");
+    let bytes = written(&d);
     let all = objects(&bytes);
     assert!(has_none(&all, &TEXT_OBJECTS), "{all:?}");
     assert!(has_all(&all, &OTHERS), "{all:?}");
@@ -250,7 +242,7 @@ fn an_erased_annotative_text_s_extension_dictionary_and_context_data_are_not_wri
 fn an_erased_line_s_extension_dictionary_goes_with_what_is_under_it() {
     let mut d = drawing();
     assert_eq!(erase(&mut d, &MODEL, &[LINE]), 1);
-    let all = objects(&written(&d, "erased-line"));
+    let all = objects(&written(&d));
     assert!(has_none(&all, &[Handle(0x27), Handle(0x28)]), "{all:?}");
     assert!(has_all(&all, &TEXT_OBJECTS), "{all:?}");
     assert!(has_all(&all, &OTHERS), "{all:?}");
@@ -282,12 +274,12 @@ fn an_erased_copy_s_context_data_is_not_written_and_its_original_s_is() {
     let (mut d, copy) = copied();
     let theirs = contexts(&d, copy);
     // Before the erase both have theirs.
-    let all = objects(&written(&d, "copy"));
+    let all = objects(&written(&d));
     assert!(has_all(&all, &theirs), "{all:?}");
     assert!(has_all(&all, &TEXT_OBJECTS), "{all:?}");
 
     assert_eq!(erase(&mut d, &MODEL, &[copy]), 1);
-    let bytes = written(&d, "erased-copy");
+    let bytes = written(&d);
     let all = objects(&bytes);
     assert!(has_none(&all, &theirs), "{all:?}");
     assert!(has_all(&all, &TEXT_OBJECTS), "{all:?}");
@@ -310,7 +302,7 @@ fn a_copy_whose_original_is_erased_keeps_its_context_data() {
     let (mut d, copy) = copied();
     let theirs = contexts(&d, copy);
     assert_eq!(erase(&mut d, &MODEL, &[TEXT]), 1);
-    let bytes = written(&d, "erased-original");
+    let bytes = written(&d);
     let all = objects(&bytes);
     assert!(has_none(&all, &TEXT_OBJECTS), "{all:?}");
     assert!(has_all(&all, &theirs), "{all:?}");
@@ -324,12 +316,12 @@ fn an_undone_erase_writes_its_objects_again() {
     let mut d = drawing();
     let before = d.clone();
     erase(&mut d, &MODEL, &[TEXT, LINE]);
-    let all = objects(&written(&d, "erased-both"));
+    let all = objects(&written(&d));
     assert!(has_none(&all, &TEXT_OBJECTS), "{all:?}");
     assert!(has_none(&all, &[Handle(0x27), Handle(0x28)]), "{all:?}");
     // An undo puts the snapshot back (`crate::space`).
     d = before;
-    let bytes = written(&d, "undone");
+    let bytes = written(&d);
     let all = objects(&bytes);
     assert!(has_all(&all, &TEXT_OBJECTS), "{all:?}");
     assert!(has_all(&all, &[Handle(0x27), Handle(0x28)]), "{all:?}");

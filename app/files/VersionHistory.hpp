@@ -9,6 +9,9 @@
 #include <QDialog>
 #include <QJsonObject>
 #include <QString>
+#include <QVector>
+
+#include "VersionComparison.hpp"
 
 class QLabel;
 class QPlainTextEdit;
@@ -76,15 +79,27 @@ struct VersionReleaseResult {
 // project. Empty when the system gives no place.
 QString versionThumbnailPath(const QString& blob);
 
+// A comparison as the model answers it: the text for a person, in English,
+// and the CAM's changes (`cam`, mitcad#7223; empty without any).
+struct VersionComparisonAnswer {
+  QString text;
+  QJsonObject cam;
+};
+
 // What the window asks the main window to do (files/MainWindowVersions.cpp).
 struct VersionHistoryHost {
   // The comparison of a version with the open design, as text: nothing is
   // computed.
-  std::function<QString(const FileVersion& version)> compareWithOpen;
+  std::function<VersionComparisonAnswer(const FileVersion& version)> compareWithOpen;
   // The comparison with the bodies' volumes and areas: `version` and
   // `before` computed as a job, or `version` and the open design (`before`
   // null). Nothing when it was cancelled.
-  std::function<std::optional<QString>(const FileVersion* before, const FileVersion& version)> compareGeometry;
+  std::function<std::optional<VersionComparisonAnswer>(const FileVersion* before, const FileVersion& version)>
+      compareGeometry;
+  // The row of a comparison's setup, operation or toolpath pattern
+  // (mitcad#7223: `{"cam_operation": 5}`) selected in the Browser of the
+  // open design; false when it is not in the design any more.
+  std::function<bool(const QJsonObject& target)> selectCam;
   // Save Copy As of a version: asks where (over `parent`), writes it there.
   std::function<void(QWidget* parent, const FileVersion& version)> saveCopy;
   // Mark as Release (mitcad#3548): the version marked as a release named
@@ -134,7 +149,17 @@ private:
   const FileVersion* current() const;
   // The version before `version` in the list (older), or null.
   const FileVersion* before(const FileVersion& version) const;
-  void showComparison(const QString& heading, const QString& text);
+  // `text`: the comparison's in the interface language; `cam` its CAM's
+  // changes, whose lines select their rows in the Browser (mitcad#7223).
+  void showComparison(const QString& heading, const QString& text, const QJsonObject& cam = QJsonObject());
+  bool eventFilter(QObject* watched, QEvent* event) override;
+  // The comparison's line at `position` of its view that stands for a row
+  // of the Browser; null for another.
+  const CamComparisonLine* camLineAt(const QPoint& position) const;
+  void selectCamLine(const CamComparisonLine& line);
+  // Where those lines' names are, for the UI tests that click them:
+  // "Version History line Pocket 1 at 520,610".
+  void logCamLines() const;
   // Releases (mitcad#3548): shown from a `releases` answer, read again on
   // this thread after a mark, the selected version's, and Mark as Release.
   void showReleases(const QJsonObject& releases);
@@ -160,6 +185,7 @@ private:
   QRadioButton* m_withOpen = nullptr;
   QPushButton* m_geometry = nullptr;
   QPlainTextEdit* m_comparison = nullptr;
+  QVector<CamComparisonLine> m_camLines;
   QPushButton* m_open = nullptr;
   QPushButton* m_restore = nullptr;
   QPushButton* m_copy = nullptr;

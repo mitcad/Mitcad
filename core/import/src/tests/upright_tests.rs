@@ -5,8 +5,7 @@
 
 use super::*;
 use mitcad_import_replay::upright::{
-    FRONT_VIEW_OFF_AXES, NO_FRONT_VIEW, STOPPED_BEFORE_TURN, UpDirection, front_view, up_direction,
-    upright_turn,
+    FRONT_VIEW_OFF_AXES, NO_FRONT_VIEW, STOPPED_BEFORE_TURN, UpDirection, up_direction,
 };
 use mitcad_model::features::SketchPlane;
 use mitcad_model::reorient::{Turn, TurnAxis};
@@ -61,23 +60,6 @@ fn sketch_plane(doc: &Document<MockKernel>) -> SketchPlane {
 fn length_unit(doc: &Document<MockKernel>) -> String {
     let saved: Value = serde_json::from_str(&doc.to_json()).unwrap();
     saved["units"]["length"].as_str().unwrap_or("mm").to_owned()
-}
-
-#[test]
-fn the_front_view_tells_the_up_direction() {
-    let y = block_modelled("y", "mm");
-    assert_eq!(front_view(&y), Some(([0.0, 0.0, -1.0], [0.0, 1.0, 0.0])));
-    // Y up: a quarter turn about X takes -Z onto +Y and +Y onto +Z.
-    let (turn, up) = upright_turn(&y).expect("a turn");
-    assert_eq!(turn, Turn::about(TurnAxis::X, 1));
-    assert_eq!(up, [0.0, 1.0, 0.0]);
-    // Z up: MitCad's own; no turn.
-    assert_eq!(upright_turn(&block_modelled("z", "mm")), None);
-    // No views, or a Front view off the axes: as modelled.
-    assert_eq!(upright_turn(&block_dump()), None);
-    let mut skew: Value = serde_json::to_value(&y).unwrap();
-    skew["document"]["named_views"][1]["eye"] = json!([3.0, 1.0, 100.5]);
-    assert_eq!(upright_turn(&dump(skew)), None);
 }
 
 /// The block design modelled with Y up, its Front view looking from

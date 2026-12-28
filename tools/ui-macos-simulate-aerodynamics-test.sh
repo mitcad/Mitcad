@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/simulate app/view/FlightView.cpp app/browser/BrowserPanel.cpp app/framework/Ribbon.cpp app/resources/layout/default.json
 # check-all sources: tools/ui-scripts/simulate-aerodynamics.mitcad-ui tools/ui-scripts/simulate-aerodynamics.json
-# Aerodynamics studies and Test Flight in the Simulate workspace (mitcad#6073,
+# Aircraft studies and Test Flight in the Simulate workspace (mitcad#6073,
 # mitcad#6077) in the Qt frontend on macOS, in the Floating layout and the
 # Docked toolbar: the shared steps
 # tools/ui-scripts/simulate-aerodynamics.mitcad-ui on the glider mitcad-cli
@@ -34,13 +34,14 @@ for chrome in floating docked; do
   export MITCAD_SIMULATION_CACHE=$UI_ROOT/simulation-cache/$chrome
   MITCAD_TEST_INPUT=$here/ui-scripts/simulate-aerodynamics.mitcad-ui \
     ui_run_app "simulate-aerodynamics-$chrome" --ui=qt --no-recovery --no-mcp --chrome="$chrome" --open "$design"
+  ui_expect_log '^TestDriver: captured flight_height_label = Height 3[.,]0 m [(]testFlightHeightNow[.]text[)]$' "$chrome: the test flight height label shows 3 m"
   ui_expect_log 'TestDriver: done' \
     "$chrome: the aircraft read, solved and shown at the sliders' flight, a flight mode, and a test flight"
   ui_expect_no_log 'TestDriver: FAIL|OCCT view event failed' "$chrome: all assertions passed"
   if [ "$chrome" = floating ]; then
     last=$(grep -E '^Ribbon collapsed SIMULATE_AERODYNAMICS: ' "$UI_LOG_FILE" | tail -n 1)
     if [ "$last" != "Ribbon collapsed SIMULATE_AERODYNAMICS: none" ]; then
-      echo "FAIL $chrome: the Aerodynamics tab does not fit 1024 px ('${last:-no line}')"
+      echo "FAIL $chrome: the Aircraft tab does not fit 1024 px ('${last:-no line}')"
       UI_FAILURES=$((UI_FAILURES + 1))
     fi
   fi

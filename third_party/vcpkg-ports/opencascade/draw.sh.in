@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# The environment of OCCT's test program DRAWEXE, beside it in
+# tools/opencascade of the installed package (MitCad's port, feature draw).
+#
+#   draw.sh [DRAWEXE's arguments]   starts DRAWEXE with it
+#   . draw.sh                       sets it in the calling shell (bash)
+#
+# DRAWEXE -b starts without a display; without -b (or -h) it opens its
+# windows on the display of the caller. Every path is found from this file, so
+# that the package can be moved.
+draw_folder=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+CASROOT=$(cd "$draw_folder/../../share/opencascade" && pwd)
+export CASROOT
+export CSF_OCCTResourcePath=$CASROOT/resources
+export CSF_LANGUAGE=us
+export MMGT_CLEAR=1
+export CSF_SHMessage=$CSF_OCCTResourcePath/SHMessage
+export CSF_XSMessage=$CSF_OCCTResourcePath/XSMessage
+export CSF_TObjMessage=$CSF_OCCTResourcePath/TObj
+export CSF_MDTVTexturesDirectory=$CSF_OCCTResourcePath/Textures
+export CSF_ShadersDirectory=$CSF_OCCTResourcePath/Shaders
+export CSF_StandardDefaults=$CSF_OCCTResourcePath/StdResource
+export CSF_StandardLiteDefaults=$CSF_OCCTResourcePath/StdResource
+export CSF_PluginDefaults=$CSF_OCCTResourcePath/StdResource
+export CSF_XCAFDefaults=$CSF_OCCTResourcePath/StdResource
+export CSF_TObjDefaults=$CSF_OCCTResourcePath/StdResource
+export CSF_MIGRATION_TYPES=$CSF_OCCTResourcePath/StdResource/MigrationSheet.txt
+export CSF_IGESDefaults=$CSF_OCCTResourcePath/XSTEPResource
+export CSF_STEPDefaults=$CSF_OCCTResourcePath/XSTEPResource
+export CSF_XmlOcafResource=$CSF_OCCTResourcePath/XmlOcafResource
+export DRAWHOME=$CSF_OCCTResourcePath/DrawResources
+export CSF_DrawPluginDefaults=$DRAWHOME
+export DRAWDEFAULT=$DRAWHOME/DrawDefault
+# The folder of a Tcl/Tk 8.6 outside /usr (MITCAD_TCLTK_ROOT), which the
+# loader does not search; empty for the system's.
+draw_tcltk="@DRAW_LIBRARY_PATH@"
+if [ -n "$draw_tcltk" ]; then
+  export LD_LIBRARY_PATH=$draw_tcltk${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+fi
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  exec "$draw_folder/DRAWEXE" "$@"
+fi
+export PATH=$draw_folder:$PATH
+unset draw_folder draw_tcltk

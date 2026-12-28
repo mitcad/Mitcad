@@ -1,0 +1,11 @@
+[
+{"comment": "Press pipe, of the test library of Piping (mitcad#7161)."},
+{"cmd": "add_parameter", "name": "Size", "unit": "Text", "expression": "'22'"},
+{"cmd": "add_parameter", "name": "L", "expression": "500 mm"},
+{"cmd": "add_parameter", "name": "D", "expression": "22 mm"},
+{"cmd": "add_feature", "def": {"type": "tube", "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "center": [0, 0], "diameter": "D", "inner_diameter": "D - 3 mm", "height": "L", "operation": "new_body"}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "mount": {"name": "end_a", "kind": "shaft", "port": {"joint": "press", "side": "outside", "size": "Size", "diameter": "D"}}}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "offset": "L", "mount": {"name": "end_b", "kind": "shaft", "port": {"joint": "press", "side": "outside", "size": "Size", "diameter": "D"}}}},
+{"cmd": "set_configurations", "configurations": {"options": ["Size", "L"], "closed": true, "open": ["L"], "parameters": ["D"], "default": "22", "rows": [{"name": "15", "values": {"Size": "'15'", "D": "15 mm"}}, {"name": "22", "values": {"Size": "'22'", "D": "22 mm"}}, {"name": "28", "values": {"Size": "'28'", "D": "28 mm"}}]}},
+{"expect": {"bodies": 1}}
+]

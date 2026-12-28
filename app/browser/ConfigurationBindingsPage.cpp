@@ -24,6 +24,7 @@
 #include "../framework/Icons.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "BindingsCard.hpp"
 #include "DocumentHost.hpp"
 #include "DocumentSnapshot.hpp"
@@ -184,7 +185,7 @@ QStringList ConfigurationBindingsPage::usersOf(const QString& parameter) const {
   QStringList users;
   for (int i = 0; i < m_entries.size(); ++i) {
     if (m_readable[i].options.contains(parameter)) {
-      users << QStringLiteral("%1 %2").arg(m_entries[i].item, m_entries[i].property());
+      users << QStringLiteral("%1 %2").arg(m_entries[i].shownItem(), m_entries[i].property());
     }
   }
   return users;
@@ -204,7 +205,8 @@ void ConfigurationBindingsPage::fill() {
     const BindingEntry& entry = m_entries[i];
     const ReadableBinding& readable = m_readable[i];
     if ((!option.isEmpty() && !readable.options.contains(option)) ||
-        (!search.isEmpty() && !entry.item.contains(search, Qt::CaseInsensitive))) {
+        (!search.isEmpty() && !entry.item.contains(search, Qt::CaseInsensitive) &&
+         !entry.shownItem().contains(search, Qt::CaseInsensitive))) {
       continue;
     }
     if (!readable.warnings.isEmpty()) {
@@ -215,7 +217,7 @@ void ConfigurationBindingsPage::fill() {
     // The warning is its own text: the row's tooltip and, selected, the
     // status line (mitcad#862 review); Now says what it gives.
     const QString problems = readable.warnings.join(QLatin1Char('\n'));
-    const QString texts[] = {entry.item, entry.property(), readable.follows(), readable.now};
+    const QString texts[] = {entry.shownItem(), entry.property(), readable.follows(), readable.now};
     for (int column = kItem; column <= kNow; ++column) {
       auto* item = new QTableWidgetItem(texts[column]);
       item->setData(kEntryRole, i);
@@ -315,7 +317,7 @@ void ConfigurationBindingsPage::updateButtons() {
   if (problem != m_loggedProblem) {
     m_loggedProblem = problem;
     if (!problem.isEmpty()) {
-      qDebug().noquote() << QStringLiteral("Configurations bindings selected warning: %1").arg(problem);
+      qDebug().noquote() << QStringLiteral("Configurations bindings selected warning: %1").arg(logname::text(problem));
     }
   }
 }
@@ -366,7 +368,7 @@ void ConfigurationBindingsPage::removeSelected() {
   }
   m_message->setText(reason);
   m_message->show();
-  qDebug().noquote() << QStringLiteral("Configurations binding %1 refused: %2").arg(what, reason);
+  qDebug().noquote() << QStringLiteral("Configurations binding %1 refused: %2").arg(what, logname::text(reason));
 }
 
 void ConfigurationBindingsPage::logPlaces() {

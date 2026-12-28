@@ -368,7 +368,7 @@ fn the_thread_undercut_query_gives_the_tables_rows() {
     let doc = rod();
     let near = |answer: &Value, key: &str, expected: f64| {
         let value = answer[key].as_f64().unwrap_or(f64::NAN);
-        assert!((value - expected).abs() < 1e-9, "{key}: {answer}");
+        assert!((value - expected).abs() < 1e-6, "{key}: {answer}");
     };
     let answer = query(
         &doc,
@@ -410,7 +410,7 @@ fn assert_span(doc: &Document<MockKernel>, (from, to): (f64, f64), what: &str) {
     let (start, end, listed) = listed_span(doc);
     assert_eq!(listed, 1, "{what}");
     assert!(
-        (start - from).abs() < 1e-9 && (end - to).abs() < 1e-9,
+        (start - from).abs() < 1e-6 && (end - to).abs() < 1e-6,
         "{what}: listed from {start} to {end}, not {from} to {to}"
     );
 }

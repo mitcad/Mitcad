@@ -546,7 +546,7 @@ pub fn round_finish(op: &RoundOp, surface: &Surface, tool: &Tool) -> Result<Tool
             let (lo, hi) = boundary
                 .outer
                 .bounds()
-                .ok_or_else(|| CamError::new(NOTHING))?;
+                .ok_or_else(|| CamError::nothing(NOTHING))?;
             [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0]
         }
     };
@@ -561,6 +561,7 @@ pub fn round_finish(op: &RoundOp, surface: &Surface, tool: &Tool) -> Result<Tool
         lift: op.stock_to_leave,
         floor: op.bottom,
         max_slope: op.max_slope,
+        within: None,
         tolerance,
         spacing: (cutter.radius / 4.0).clamp(1e-3, 1.0),
     };
@@ -628,7 +629,7 @@ pub fn round_finish(op: &RoundOp, surface: &Surface, tool: &Tool) -> Result<Tool
             }
         }
     }
-    linker.finish().ok_or_else(|| CamError::new(NOTHING))
+    linker.finish().ok_or_else(|| CamError::nothing(NOTHING))
 }
 
 const NOTHING: &str = "The round finishing has nothing to cut within its boundary.";

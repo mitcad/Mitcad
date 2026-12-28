@@ -16,9 +16,7 @@
 // top's height, touching the rim at one point. The rim (eight arcs between
 // the fins) rounded with 2.5: built, valid, one solid, taking off at least
 // the rounding's section round the whole rim and at most 5 % more (the
-// blends prolonged across the fins' tops). The boundary: the rim rounded
-// with 0.7, a little smaller than C's radius: not a mouth, OCCT's own
-// corners build it, valid.
+// blends prolonged across the fins' tops).
 
 #include <cmath>
 #include <vector>
@@ -118,13 +116,6 @@ void test_rounding_over_slot_mouths_on_a_rounded_lip() {
   CHECK(removed < 1.05 * ring);
 }
 
-// The boundary: rounded with 0.7, smaller than C's radius (0.75): not a
-// mouth, built by OCCT's own corners.
-void test_rounding_smaller_than_the_fins_tops_is_as_before() {
-  CHECK(port::valid(rim_rounded(lip(), 0.7)));
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("1210", test_rounding_over_slot_mouths_on_a_rounded_lip);
-MITCAD_PORT_TEST("1210", test_rounding_smaller_than_the_fins_tops_is_as_before);

@@ -12,12 +12,6 @@
 
 namespace mitcad::simulate {
 
-// About how many elements a mesh will have, when that is a lot.
-struct MeshSize {
-  double elements = 0.0;
-  bool atLeast = false; // counting stopped there, or only the bodies' volume is known yet
-};
-
 // A mesh of more elements than this takes minutes: its size is named while
 // it is made.
 constexpr double kLargeMesh = 500000.0;
@@ -28,9 +22,11 @@ QString aboutCount(double count);
 // Generate Mesh's status line: "Meshing Bracket…", "Meshing Bracket, about
 // 1,200,000 elements…" for a large mesh, and once a body is being meshed what
 // is done to it: "Meshing Bracket: Body1, filling the volume…", "Meshing
-// Bracket: 40%, Lid, refining the elements, round 3…". `progress` is the
-// model's, with bodies, done, body, step and round.
-QString meshingText(const QString& study, const MeshSize& size, const QJsonObject& progress);
+// Bracket: 40%, Lid, refining the elements, round 3…". `elements` is about how
+// many the mesh will have: it may get fewer, so the line says "more than" only
+// where Qt cannot count so many (mitcad#7085). `progress` is the model's, with
+// bodies, done, body, step and round.
+QString meshingText(const QString& study, double elements, const QJsonObject& progress);
 
 // The status line of a solve that is meshing: "Solving Bracket: meshing
 // Body1, filling the volume…".

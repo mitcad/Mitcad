@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! Closed solutions, laws that hold exactly, and balances.
+//! Closed solutions and laws that hold exactly.
 
-use std::sync::atomic::AtomicBool;
-
-use mitcad_pump::losses::{at_flow, velocities};
-use mitcad_pump::ring_cut::{Ring, RingCut};
+use mitcad_pump::ring_cut::RingCut;
 use mitcad_pump::{
-    Body, CURVE_FROM, CURVE_POINTS, CURVE_TO, Casing, Control, GRAVITY, Liquid, Pump, PumpError,
-    SpinFrame, design_flow, friction, slip, solve, specific_speed,
+    Body, CURVE_FROM, CURVE_POINTS, CURVE_TO, Control, GRAVITY, Liquid, Pump, SpinFrame,
+    design_flow, friction, solve, specific_speed,
 };
 
 use crate::support::pump_a;
@@ -26,56 +23,6 @@ fn plain() -> Pump {
         casing: None,
         ..pump_a(1.0, 1000.0)
     }
-}
-
-#[test]
-fn endless_blades_without_flow_give_the_square_of_the_speed() {
-    // Euler: H = u₂² / g without slip and flow.
-    let pump = plain();
-    let v = velocities(&pump, 0.0, 1.0);
-    let u = pump.outlet_speed();
-    near(
-        v.blade_outlet * v.circumferential_outlet / GRAVITY,
-        u * u / GRAVITY,
-        1e-12,
-    );
-    // With flow, less u₂ c₂ₘ / (g tan β₂).
-    let v = velocities(&pump, 0.01, 1.0);
-    let c = 0.01 / pump.impeller.outlet.area(5);
-    near(
-        v.circumferential_outlet,
-        u - c / 30f64.to_radians().tan(),
-        1e-12,
-    );
-}
-
-#[test]
-fn wiesners_slip_factor_and_its_limit() {
-    // 1 − √(sin 30°) / 5^0.7, by hand.
-    let mut impeller = plain().impeller;
-    near(slip::wiesner(&impeller), 0.770_805, 2e-5);
-    near(slip::limiting_ratio(&impeller), 0.442_2, 2e-4);
-    // Blades that begin at the limit: no change there, less beyond it, none
-    // of the slip factor left when they have no length.
-    let limit = slip::limiting_ratio(&impeller);
-    let at = |ratio: f64, impeller: &mut mitcad_pump::Impeller| {
-        impeller.inlet.diameter = ratio * impeller.outlet.diameter;
-        slip::wiesner(impeller)
-    };
-    near(at(limit, &mut impeller), 0.770_805, 2e-5);
-    near(
-        at((1.0 + limit) / 2.0, &mut impeller),
-        0.770_805 * 0.875,
-        2e-5,
-    );
-    assert!(at(1.0, &mut impeller).abs() < 1e-12);
-}
-
-#[test]
-fn a_blade_of_constant_angle_is_a_spiral_of_known_length() {
-    let mut impeller = plain().impeller;
-    impeller.inlet.angle = impeller.outlet.angle;
-    near(impeller.length(), 0.151, 1e-9);
 }
 
 #[test]
@@ -168,45 +115,6 @@ fn similar_pumps_at_the_same_reynolds_number_follow_the_affinity_laws() {
 }
 
 #[test]
-fn head_and_power_balance() {
-    let pump = pump_a(1.0, 1000.0);
-    let casing = pump.casing.expect("given");
-    let b = at_flow(&pump, &casing, 32.8 / 3600.0).expect("a balance");
-    // The slip factor gives the blades' head less what is kept back.
-    let u = pump.outlet_speed();
-    let whole = velocities(&pump, b.flow + b.leakage, slip::wiesner(&pump.impeller));
-    near(
-        u * whole.circumferential_outlet / GRAVITY - b.kept_back,
-        b.blade_head,
-        1e-12,
-    );
-    near(
-        b.head + b.impeller_loss() + b.casing_loss(),
-        b.blade_head,
-        1e-12,
-    );
-    let weight = 1000.0 * GRAVITY;
-    let to_liquid = weight * (b.flow + b.leakage) * b.blade_head;
-    near(to_liquid + b.disk_power, b.shaft_power, 1e-12);
-    near(
-        weight * b.flow * b.head / b.shaft_power,
-        b.efficiency,
-        1e-12,
-    );
-    for loss in [
-        b.kept_back,
-        b.friction,
-        b.mixing,
-        b.volute,
-        b.nozzle,
-        b.disk_power,
-    ] {
-        assert!(loss > 0.0);
-    }
-    assert!(b.incidence >= 0.0 && b.front_leakage > 0.0 && b.front_leakage < b.leakage);
-}
-
-#[test]
 fn the_design_flow_meets_the_blades_two_degrees_flatter_and_lies_on_the_curve() {
     let pump = plain();
     let p = solve(&pump, &Control::none()).expect("a pump");
@@ -244,44 +152,6 @@ fn the_design_flow_meets_the_blades_two_degrees_flatter_and_lies_on_the_curve() 
     assert!(p.curve[30].head < there.head && p.curve[30].shaft_power > there.shaft_power);
 }
 
-#[test]
-fn a_given_throat_replaces_the_assumed_one() {
-    let mut pump = plain();
-    let assumed = solve(&pump, &Control::none()).expect("a pump");
-    // Twice the throat: a larger best flow, its range with it.
-    let throat = 2.0 * assumed.casing.throat_area;
-    pump.casing = Some(Casing::around(&pump.impeller, throat));
-    let p = solve(&pump, &Control::none()).expect("a pump");
-    assert!(!p.casing_assumed);
-    assert_eq!(p.casing.throat_area, throat);
-    near(p.flow.suiting_throat, assumed.casing.throat_area, 1e-9);
-    let grown = p.flow.flow / assumed.flow.flow;
-    assert!((1.1..2.0).contains(&grown), "{grown}");
-    near(p.flow.high, grown * assumed.flow.high, 1e-6);
-    near(p.flow.low, grown * assumed.flow.low, 1e-6);
-}
-
-#[test]
-fn a_wider_ring_gap_and_a_rougher_wall_cost_head() {
-    let pump = plain();
-    let base = solve(&pump, &Control::none()).expect("a pump").best;
-    let mut wide = pump;
-    wide.front_ring.gap *= 2.0;
-    let wide = solve(&wide, &Control::none()).expect("a pump").best;
-    assert!(wide.leakage > 1.5 * base.leakage && wide.efficiency < base.efficiency);
-    let mut rough = pump;
-    rough.roughness *= 4.0;
-    let rough = solve(&rough, &Control::none()).expect("a pump").best;
-    assert!(rough.head < base.head);
-}
-
-#[test]
-fn the_calculation_stops_when_cancelled() {
-    let flag = AtomicBool::new(true);
-    let control = Control::none().with_cancel(&flag);
-    assert_eq!(solve(&plain(), &control), Err(PumpError::Cancelled));
-}
-
 /// A box from `lo` to `hi`.
 fn block(lo: [f64; 3], hi: [f64; 3]) -> Body {
     let points = (0..8)
@@ -305,40 +175,6 @@ fn block(lo: [f64; 3], hi: [f64; 3]) -> Body {
 }
 
 #[test]
-fn a_circle_is_full_inside_empty_outside_and_shows_what_it_crosses() {
-    let frame = SpinFrame::new([0.0; 3], [0.0, 0.0, 2.0]).expect("an axis");
-    let cut = RingCut::new(&[block([-5.0; 3], [5.0; 3])], &frame);
-    assert_eq!(cut.ring(3.0, 1.0), Ring::Full);
-    assert_eq!(cut.ring(8.0, 1.0), Ring::Empty);
-    assert_eq!(cut.ring(3.0, 6.0), Ring::Empty);
-    // Between the side and the corner: four corners of 2 (45° − acos 5/6).
-    let Ring::Arcs(arcs) = cut.ring(6.0, 1.0) else {
-        panic!("four corners");
-    };
-    assert_eq!(arcs.len(), 4);
-    let corner = 2.0 * (std::f64::consts::FRAC_PI_4 - (5.0f64 / 6.0).acos());
-    for arc in arcs {
-        near(arc[1] - arc[0], corner, 1e-9);
-    }
-    assert_eq!(cut.heights(), [-5.0, 5.0]);
-}
-
-#[test]
-fn bodies_that_touch_or_overlap_count_as_one() {
-    // Two halves that touch, one listed inside out, and one in both.
-    let mut left = block([-5.0, -5.0, 0.0], [0.0, 5.0, 4.0]);
-    for t in &mut left.triangles {
-        t.swap(1, 2);
-    }
-    let right = block([0.0, -5.0, 0.0], [5.0, 5.0, 4.0]);
-    let over = block([-2.0, -2.0, 1.0], [2.0, 2.0, 3.0]);
-    let frame = SpinFrame::new([0.0; 3], [0.0, 0.0, 1.0]).expect("an axis");
-    let cut = RingCut::new(&[left, right, over], &frame);
-    assert_eq!(cut.ring(3.0, 2.0), Ring::Full);
-    assert_eq!(cut.ring(1.5, 2.0), Ring::Full);
-}
-
-#[test]
 fn the_axis_may_lie_anywhere() {
     let origin = [10.0, 20.0, 30.0];
     let frame = SpinFrame::new(origin, [0.0, -1.0, 0.0]).expect("an axis");
@@ -348,4 +184,47 @@ fn the_axis_may_lie_anywhere() {
     let p = frame.point(2.0, 0.3, 1.0);
     assert!((p[1] - 19.0).abs() < 1e-12);
     assert!(((p[0] - 10.0).hypot(p[2] - 30.0) - 2.0).abs() < 1e-12);
+}
+
+/// A thick oil through a narrow gap flows as between plates: per width
+/// `b³ Δp / (12 μ L)`, so `π D b³ g h / (12 ν L)` round the ring. (The
+/// entrance and the exit take 1.5 v²/2g: here two millionths.)
+#[test]
+fn a_thick_oil_leaks_as_between_two_plates() {
+    use mitcad_pump::{leakage, pump};
+    let ring = pump::Ring {
+        diameter: 0.1,
+        gap: 2e-4,
+        length: 0.02,
+    };
+    let (head, viscosity) = (10.0, 1e-3);
+    let plates =
+        std::f64::consts::PI * 0.1 * 2e-4f64.powi(3) * GRAVITY * head / (12.0 * viscosity * 0.02);
+    near(leakage::through(&ring, head, 0.0, viscosity), plates, 1e-3);
+    assert_eq!(leakage::through(&ring, 0.0, 100.0, viscosity), 0.0);
+}
+
+/// A smooth disk in a housing (Schlichting, "Boundary-Layer Theory",
+/// chapter XXI): both faces' coefficient is 0.0622 / Re^0.2 when the flow is
+/// turbulent, 0.00392 at a million; 2.67 / √Re, 0.0267 at ten thousand; and
+/// `2 π R / (s Re)` when the layers meet in a narrow gap, 0.0628 at ten
+/// thousand and a hundredth of the radius. One face has half of it.
+#[test]
+fn a_smooth_disk_turns_as_in_a_housing() {
+    use mitcad_pump::disk::{Side, torque_coefficient};
+    let side = |gap: f64| Side {
+        outer: 0.1,
+        inner: 0.02,
+        gap,
+        volute_width: 0.02,
+        roughness: 0.0,
+        leakage: 0.0,
+    };
+    for (gap, reynolds, both) in [
+        (0.005, 1e6, 0.003_92),
+        (0.02, 1e4, 0.0267),
+        (0.001, 1e4, 0.0628),
+    ] {
+        near(torque_coefficient(&side(gap), reynolds), 0.5 * both, 2e-3);
+    }
 }

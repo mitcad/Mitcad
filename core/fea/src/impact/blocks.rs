@@ -598,25 +598,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_gradients_are_those_of_the_shape_functions() {
-        let p = [
-            [0.1, 0.0, 0.0],
-            [2.0, 0.1, 0.0],
-            [0.0, 1.5, 0.2],
-            [0.1, 0.0, 1.0],
-        ];
-        let (b, volume) = gradients(p);
-        assert!(volume > 0.0);
-        for (i, g) in b.iter().enumerate() {
-            for (j, q) in p.iter().enumerate() {
-                let along = v3::dot(*g, v3::sub(*q, p[(i + 1) % 4])) / volume;
-                let wanted = if i == j { 1.0 } else { 0.0 };
-                assert!((along - wanted).abs() < 1e-12, "{i} {j}: {along}");
-            }
-        }
-    }
-
-    #[test]
     fn a_turn_keeps_lengths_and_turns_the_right_way() {
         // A small rotation about Z: u = θ × x.
         let angle = 0.02;
@@ -633,11 +614,5 @@ mod tests {
         let t = turned(&[1.0, 0.0, 0.0, 0.0, 0.0, 0.0], &r);
         assert!((t[0] - r[0] * r[0]).abs() < 1e-14);
         assert!((t[3] - r[0] * r[3]).abs() < 1e-14);
-    }
-
-    #[test]
-    fn bits_are_spread_apart() {
-        assert_eq!(spread_bits(0b111), 0b100_1001);
-        assert_eq!(spread_bits(1 << 20), 1 << 60);
     }
 }

@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: MIT
 cmake_minimum_required(VERSION 3.24)
 # mitcad-cli plot and convert of 2D drafting (mitcad#4748, mitcad#4749,
-# mitcad#4751): a synthetic plate written here (two lines and a circle, in
-# millimeters, nothing on a sheet) converted to PDF, its model space shown
-# on its sheet; plotted from the .dxf file and from a design with plot
-# settings given (MitCad's monochrome table, A4 portrait, fitted); the
+# mitcad#4751): a synthetic plate written here (two lines, one of them red,
+# and a circle, in millimeters, nothing on a sheet) converted to PDF, its
+# model space shown on its sheet; plotted from the .dxf file and from a
+# design with plot settings given (MitCad's monochrome table, A4 portrait,
+# fitted), the red line red in the SVG and black with that table; the
 # design's drawing written as a DXF file and read back with the same
 # entities; a plot to a file that is no PDF or SVG refused as a wrong
 # argument.
@@ -21,7 +22,7 @@ file(MAKE_DIRECTORY "${WORK}")
 
 set(groups [=[0|SECTION|2|HEADER|9|$INSUNITS|70|4|0|ENDSEC
 0|SECTION|2|ENTITIES
-0|LINE|8|0|10|0|20|0|30|0|11|100|21|0|31|0
+0|LINE|8|0|62|1|10|0|20|0|30|0|11|100|21|0|31|0
 0|LINE|8|0|10|100|20|0|30|0|11|100|21|50|31|0
 0|CIRCLE|8|0|10|50|20|25|30|0|40|10
 0|ENDSEC|0|EOF]=])
@@ -76,6 +77,24 @@ run(answer plot "${WORK}/plate.dxf" "${WORK}/plot.pdf" --style-table monochrome.
     --json)
 check("${answer}" "the sheets plotted" "1" sheets)
 pdf("${WORK}/plot.pdf")
+
+# The plot style table given takes effect: the red line is red in the SVG
+# converted without one and not in the one plotted with monochrome.ctb.
+run(ignored convert "${WORK}/plate.dxf" "${WORK}/plate.svg")
+run(ignored plot "${WORK}/plate.dxf" "${WORK}/monochrome.svg" --style-table monochrome.ctb)
+foreach(pair "plate=TRUE" "monochrome=FALSE")
+  string(REPLACE "=" ";" pair "${pair}")
+  list(GET pair 0 name)
+  list(GET pair 1 red)
+  file(READ "${WORK}/${name}.svg" svg)
+  if(NOT svg MATCHES "<svg")
+    message(FATAL_ERROR "${name}.svg is no SVG file:\n${svg}")
+  endif()
+  string(FIND "${svg}" "#ff0000" at)
+  if((red AND at EQUAL -1) OR (NOT red AND NOT at EQUAL -1))
+    message(FATAL_ERROR "${name}.svg: a red line expected: ${red}, '#ff0000' found at ${at}:\n${svg}")
+  endif()
+endforeach()
 
 # The design's drawing written as a DXF file and read back.
 run(ignored convert "${WORK}/plate.dxf" "${WORK}/plate.mitcad" --name Plate)

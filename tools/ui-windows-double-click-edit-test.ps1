@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/MainWindowFlexEdit.cpp app/MainWindowContextMenu.cpp app/framework/TestDriver.cpp tools/cli
+# check-all sources: app/MainWindowFlexEdit.cpp app/MainWindowContextMenu.cpp app/framework/TestDriver.cpp app/framework/CardSecondPress.cpp tools/cli
 # A double-click in the 3D view edits the feature that made the item
 # (mitcad#4143) in the build VM, as tools/ui-double-click-edit-test.sh on
 # Linux: the shared steps tools/ui-scripts/double-click-edit.mitcad-ui on

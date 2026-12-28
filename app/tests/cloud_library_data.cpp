@@ -15,7 +15,9 @@
 // counts with some of a library's components on this computer (mitcad#6930);
 // a place at a group's earlier path is no proposal (mitcad#6934); what Update
 // gets of a library, a daily limit in the service's words, and Update's report
-// (mitcad#6917).
+// (mitcad#6917); the badges under a component's name, MitCad for a library of
+// MitCad's own and Community for another (mitcad#7305); versions that need a
+// newer MitCad (mitcad#7272).
 #include "UnitTests.hpp"
 #include "cloud/CloudLibraryData.hpp"
 #include "cloud/CommunityCatalogue.hpp"
@@ -891,6 +893,129 @@ void updateTests() {
         QStringLiteral("Newer versions not downloaded, because that needs a MitCad Cloud account:\nMany pins 2.0.0"));
 }
 
+// The badges of a component's item (mitcad#7305), which its tile and its
+// details both show: the four texts, and Community when the answer does not
+// say whose library it is.
+void badgeTests() {
+  const QJsonObject answer = json(
+      R"({"items": [
+            {"library": {"key": "pipe-fittings", "official": true}, "key": "tee", "verified": false},
+            {"library": {"key": "pipe-fittings", "official": true}, "key": "elbow", "verified": true},
+            {"library": {"key": "example-bolts", "official": false}, "key": "hex-bolt", "verified": false},
+            {"library": {"key": "example-bolts", "official": false}, "key": "stud", "verified": true},
+            {"library": {"key": "older"}, "key": "nut"},
+            {"library": {"key": "older"}, "key": "washer", "verified": true}],
+          "next_cursor": "p2"})");
+  const QStringList wanted{QStringLiteral("MitCad"),    QStringLiteral("MitCad · Verified"),
+                           QStringLiteral("Community"), QStringLiteral("Community · Verified"),
+                           QStringLiteral("Community"), QStringLiteral("Community · Verified")};
+  const auto badges = [](const QList<cloudlibrary::Component>& components) {
+    QStringList texts;
+    for (const cloudlibrary::Component& component : components) {
+      texts << cloudlibrary::badgesText(cloudlibrary::componentItem(component));
+    }
+    return texts;
+  };
+  CHECK(badges(cloudlibrary::readComponents(answer)) == wanted);
+  CHECK(cloudlibrary::badgesText(QJsonObject()) == QStringLiteral("Community"));
+
+  // What was read before MitCad Cloud could not be reached keeps them.
+  cloudlibrary::CommunityCatalogue catalogue;
+  const auto first = catalogue.next(QString(), QString(), false);
+  CHECK(first.has_value());
+  if (first) {
+    CHECK(catalogue.take(*first, answer) == cloudlibrary::CommunityCatalogue::Taken::Read);
+  }
+  const auto second = catalogue.next(QString(), QString(), false);
+  CHECK(second.has_value());
+  if (second) {
+    CHECK(catalogue.take(*second, json(R"({"error": {"class": "network", "message": "x"}})")) ==
+          cloudlibrary::CommunityCatalogue::Taken::Failed);
+  }
+  CHECK(badges(catalogue.listed(false)) == wanted);
+
+  // The library's page says whose it is, and a web page's link.
+  CHECK(cloudlibrary::readOfficial(json(R"({"library": {"key": "pipe-fittings", "official": true}})")));
+  CHECK(!cloudlibrary::readOfficial(json(R"({"library": {"key": "example-bolts", "official": false}})")));
+  CHECK(!cloudlibrary::readOfficial(json(R"({"library": {"key": "older"}})")));
+  const cloudlibrary::LinkedComponent linked = cloudlibrary::readLinkedComponent(json(
+      R"({"component": {"library": {"key": "pipe-fittings", "official": true, "version": "1.0.0"}, "key": "tee"}})"));
+  CHECK(cloudlibrary::badgesText(cloudlibrary::componentItem(linked.component)) == QStringLiteral("MitCad"));
+}
+
+// Versions that need a newer MitCad (mitcad#7272): marked, never the one
+// chosen, got or counted as newer, and told.
+void needsMitcadTests() {
+  const QString needs = QStringLiteral("Example bolts needs MitCad 999.0.0 or newer.");
+  const QString waits = QStringLiteral("A newer version of Example bolts needs MitCad 999.0.0 or newer.");
+  const QList<cloudlibrary::LibraryVersion> cloud = cloudlibrary::readVersions(json(
+      R"({"library": {"versions": [
+          {"version": "1.3.0", "state": "approved", "needs_mitcad": {"library": "Example bolts", "mitcad": "999.0.0"}},
+          {"version": "1.2.0", "state": "approved", "needs_mitcad": {"library": "Example bolts", "mitcad": "998.0.0"}},
+          {"version": "1.1.0", "state": "approved", "needs_mitcad": null},
+          {"version": "1.0.0", "state": "approved"}]}})"));
+  CHECK(cloud.size() == 4);
+  CHECK(cloud.value(0).needsMitcad == QStringLiteral("999.0.0"));
+  CHECK(cloud.value(2).needsMitcad.isEmpty() && cloud.value(3).needsMitcad.isEmpty());
+  CHECK(cloudlibrary::versionLabel(cloud.value(0)) == QStringLiteral("1.3.0 (needs MitCad 999.0.0)"));
+  CHECK(cloudlibrary::needsMitcadText(QStringLiteral("Example bolts"), QStringLiteral("999.0.0")) == needs);
+  CHECK(cloudlibrary::newerNeedsMitcadText(QStringLiteral("Example bolts"), QStringLiteral("999.0.0")) == waits);
+
+  // Not on this computer: the newest that works instead of the catalogue's;
+  // the catalogue's when none does.
+  CHECK(cloudlibrary::versionShown(cloud, QStringLiteral("1.3.0")) == QStringLiteral("1.1.0"));
+  CHECK(cloudlibrary::versionShown(cloud, QStringLiteral("1.0.0")) == QStringLiteral("1.0.0"));
+  CHECK(cloudlibrary::versionShown(cloud.mid(0, 2), QStringLiteral("1.3.0")) == QStringLiteral("1.3.0"));
+  CHECK(cloudlibrary::versionShown({}, QStringLiteral("1.3.0")) == QStringLiteral("1.3.0"));
+  CHECK(cloudlibrary::waitingVersion(cloud, QStringLiteral("1.1.0")).version == QStringLiteral("1.3.0"));
+  CHECK(cloudlibrary::waitingVersion(cloud, QStringLiteral("1.3.0")).version.isEmpty());
+
+  // 1.0.0 on this computer, and 1.2.0 kept by a newer MitCad.
+  const QJsonArray kept =
+      json(R"json({"versions": [{"rev": "bbbbbbb1", "label": "v1.2.0", "text": "v1.2.0 (bbbbbbb)",
+                                "needs_mitcad": {"library": "Example bolts", "mitcad": "998.0.0"}},
+                               {"rev": "aaaaaaa1", "label": "v1.0.0", "text": "v1.0.0 (aaaaaaa)",
+                                "needs_mitcad": null}]})json")
+          .value(QStringLiteral("versions"))
+          .toArray();
+  CHECK(cloudlibrary::keptVersionText(kept.at(0).toObject()) == QStringLiteral("v1.2.0 (needs MitCad 998.0.0)"));
+  CHECK(cloudlibrary::keptVersionText(kept.at(1).toObject()) == QStringLiteral("v1.0.0 (aaaaaaa)"));
+  const QList<cloudlibrary::OfferedVersion> offered = cloudlibrary::offeredVersions(kept, cloud);
+  CHECK(offered.size() == 4);
+  CHECK(offered.value(0).text == QStringLiteral("1.3.0 (needs MitCad 999.0.0)"));
+  CHECK(offered.value(1).downloaded() && offered.value(1).needsMitcad == QStringLiteral("998.0.0"));
+  CHECK(cloudlibrary::preferredVersion(offered) == 2);
+  CHECK(cloudlibrary::versionToGet(offered) == QStringLiteral("1.1.0"));
+  CHECK(cloudlibrary::newerVersion(kept, cloud) == QStringLiteral("1.1.0"));
+  const cloudlibrary::NewerVersions newer = cloudlibrary::newerVersions(kept, cloud);
+  CHECK(newer.get == QStringLiteral("1.1.0") && newer.closed.version.isEmpty());
+  CHECK(newer.waiting.version == QStringLiteral("1.3.0"));
+  // Only a version for a newer MitCad is newer: Update gets nothing.
+  const QList<cloudlibrary::LibraryVersion> only{cloud.value(0), cloud.value(3)};
+  const cloudlibrary::NewerVersions none = cloudlibrary::newerVersions(kept, only);
+  CHECK(none.get.isEmpty() && none.closed.version.isEmpty() && none.waiting.version == QStringLiteral("1.3.0"));
+  // Nothing that works: none is got by itself.
+  CHECK(cloudlibrary::versionToGet(cloudlibrary::offeredVersions({}, cloud.mid(0, 2))).isEmpty());
+
+  // The core's fields and its refusal in words.
+  const QJsonObject answer =
+      json(R"({"needs_mitcad": null, "newer_needs_mitcad": {"library": "Example bolts", "mitcad": "999.0.0"}})");
+  CHECK(cloudlibrary::needsMitcadOf(answer).isEmpty());
+  CHECK(cloudlibrary::newerNeedsMitcadOf(answer) == waits);
+  CHECK(cloudlibrary::errorText(json(R"({"error": {"class": "needs_mitcad", "message": "x",
+      "detail": {"library": "Example bolts", "mitcad": "999.0.0"}}})")) == needs);
+  CHECK(cloudlibrary::infoCommand(QStringLiteral("https://cloud.example.invalid"), QStringLiteral("example-bolts"),
+                                  QStringLiteral("/data/libraries"))
+            .value(QStringLiteral("cache"))
+            .toString() == QStringLiteral("/data/libraries"));
+
+  // Update's report: told, and no failure.
+  cloudlibrary::UpdateReport report;
+  report.waiting << waits;
+  CHECK(report.fine());
+  CHECK(cloudlibrary::updateReportText(report) == waits);
+}
+
 } // namespace
 
 int cloudLibraryDataTests() {
@@ -908,6 +1033,8 @@ int cloudLibraryDataTests() {
   catalogueTests();
   movedGroupTests();
   updateTests();
+  badgeTests();
+  needsMitcadTests();
   return failures;
 }
 

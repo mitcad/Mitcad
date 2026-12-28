@@ -470,6 +470,9 @@ pub struct ExportTree<'a, S> {
     /// The definitions; `definitions[0]` is the design itself (the file's
     /// top assembly, named after the file), which nothing places.
     pub definitions: Vec<ExportDefinition<'a, S>>,
+    /// Named views with the annotations of the design's own definition
+    /// they show (mitcad#7236).
+    pub views: Vec<crate::step_annotations::FileView>,
 }
 
 /// A component in an [`ExportTree`]: its name, its bodies in its own
@@ -491,6 +494,9 @@ pub struct ExportDefinition<'a, S> {
     /// in a component keeps its name. False for the design and for every
     /// other component, whose structure stays as it was.
     pub body_product: bool,
+    /// The annotations about its bodies (mitcad#7236; a pick's body is an
+    /// index of `bodies`), their pictures in the bodies' coordinates.
+    pub annotations: Vec<crate::step_annotations::FileAnnotation>,
 }
 
 /// An instance of [`ExportTree::definitions`]`[definition]` in its parent

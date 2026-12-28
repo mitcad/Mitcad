@@ -314,3 +314,25 @@ fn the_simulated_hole_is_its_tap_drills() {
         assert!((inside(-30.0) - part.stock_inner_radius).abs() < 1e-9);
     }
 }
+
+/// One tap in two holes of its size, a taper pipe thread's and a straight
+/// one's (mitcad#7230): the holes' tap drills differ, the tap is the same.
+/// Another tap in its station is refused as before.
+#[test]
+fn one_tap_may_tap_holes_of_two_tap_drills() {
+    let straight = tap_of(21.336, 1.814, false);
+    let mut tapered = straight.clone();
+    if let TurningToolKind::Tap { drill, .. } = &mut tapered.kind {
+        *drill = 17.473;
+    }
+    let made = |t: &TurningTool| operation(t, tap(&bar(), &to(-15.0), t).unwrap());
+    program(vec![made(&tapered), made(&straight)])
+        .validate()
+        .unwrap();
+    let other = tap_of(21.336, 1.5, false);
+    let refusal = program(vec![made(&tapered), made(&other)])
+        .validate()
+        .unwrap_err()
+        .message;
+    assert!(refusal.contains("holds a different tool"), "{refusal}");
+}

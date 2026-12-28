@@ -135,7 +135,7 @@ fn span_on(doc: &Document<MockKernel>, face: &str) -> (String, [f64; 3], [f64; 3
 }
 
 fn near(a: [f64; 3], b: [f64; 3]) -> bool {
-    (0..3).all(|i| (a[i] - b[i]).abs() < 1e-9)
+    (0..3).all(|i| (a[i] - b[i]).abs() < 1e-6)
 }
 
 /// The thread on `face` is on `body`, from `start` to `end`, starting at

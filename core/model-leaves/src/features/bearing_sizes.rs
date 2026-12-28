@@ -281,3 +281,88 @@ pub fn short_number(value: f64) -> String {
     let text = text.trim_end_matches('0').trim_end_matches('.');
     text.to_owned()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn near(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1.0e-6
+    }
+
+    #[test]
+    fn standard_sizes_and_the_sizes_that_fit() {
+        let size = lookup("608").unwrap();
+        assert_eq!(
+            (size.bore, size.outside_diameter, size.width),
+            (8.0, 22.0, 7.0)
+        );
+        assert_eq!(size.flange, None);
+        // Case and spaces do not matter; an F size has its flange.
+        let flanged = lookup(" f608 ").unwrap();
+        assert_eq!(flanged.designation, "F608");
+        assert_eq!(flanged.flange, Some((25.0, 1.5)));
+        // The inch series, converted: R8 is 1/2 x 1 1/8 x 1/4 inch.
+        let r8 = lookup("R8").unwrap();
+        assert!(near(r8.bore, 12.7) && near(r8.outside_diameter, 28.575) && near(r8.width, 6.35));
+        let mr = lookup("MR105").unwrap();
+        assert_eq!((mr.bore, mr.outside_diameter, mr.width), (5.0, 10.0, 3.0));
+        for (designation, d, od, b) in [
+            ("6202", 15.0, 35.0, 11.0),
+            ("6305", 25.0, 62.0, 17.0),
+            ("6804", 20.0, 32.0, 7.0),
+            ("6901", 12.0, 24.0, 6.0),
+            ("16004", 20.0, 42.0, 8.0),
+            ("625", 5.0, 16.0, 5.0),
+        ] {
+            let s = lookup(designation).unwrap();
+            assert_eq!(
+                (s.bore, s.outside_diameter, s.width),
+                (d, od, b),
+                "{designation}"
+            );
+        }
+        assert!(size_of("609X").is_err());
+        // Every designation once, every size a ring.
+        for (i, s) in SIZES.iter().enumerate() {
+            assert!(s.bore < s.outside_diameter && s.width > 0.0, "{s:?}");
+            assert!(
+                SIZES[i + 1..]
+                    .iter()
+                    .all(|o| o.designation != s.designation),
+                "{} twice",
+                s.designation
+            );
+        }
+
+        // An 8 mm shaft: every size with a bore within 0.5 mm, the nearest
+        // first: the 8 mm bores in the table's order (608 first), then the
+        // inch R1810 (5/16 inch, 7.9375 mm).
+        let fits = fitting(Fit::Bore, 8.0, 0.5);
+        assert_eq!(fits[0].designation, "608");
+        assert!(fits.iter().all(|s| (s.bore - 8.0).abs() <= 0.5 + 1.0e-9));
+        for pair in fits.windows(2) {
+            assert!((pair[0].bore - 8.0).abs() <= (pair[1].bore - 8.0).abs() + 1.0e-12);
+        }
+        assert!(fits.iter().any(|s| s.designation == "688"));
+        assert_eq!(fits.last().unwrap().designation, "R1810", "{fits:?}");
+        // A 12.6 mm shaft takes R8 (12.7) within 0.5 mm, not the 12 mm bores.
+        let fits = fitting(Fit::Bore, 12.6, 0.5);
+        assert_eq!(fits.len(), 1, "{fits:?}");
+        assert_eq!(fits[0].designation, "R8");
+        // A 21.9 mm hole: the 22 mm outsides (608 first), then the inch R6
+        // (7/8 inch, 22.225 mm); a 22.2 mm hole takes the R6 first.
+        let fits = fitting(Fit::Outside, 21.9, 0.5);
+        assert_eq!(fits[0].designation, "608");
+        let (last, metric) = fits.split_last().unwrap();
+        assert!(
+            metric.iter().all(|s| s.outside_diameter == 22.0),
+            "{fits:?}"
+        );
+        assert_eq!(last.designation, "R6", "{fits:?}");
+        let fits = fitting(Fit::Outside, 22.2, 0.5);
+        assert_eq!(fits[0].designation, "R6", "{fits:?}");
+        // Nothing within 0.1 mm of a 23 mm hole.
+        assert!(fitting(Fit::Outside, 23.0, 0.1).is_empty());
+    }
+}

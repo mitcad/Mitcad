@@ -22,7 +22,6 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'boxes.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/view-hidden-dashes.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
-$env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/view-hidden-dashes.mitcad-ui'
 Ui-StartApp 'view-hidden-dashes' @('--ui=qt', '--no-mcp', '--open', $design)

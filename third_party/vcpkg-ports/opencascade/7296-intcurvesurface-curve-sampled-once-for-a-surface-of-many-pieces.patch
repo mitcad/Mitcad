@@ -1,0 +1,376 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Booleans, offsets and other curve/surface intersections: a surface that is
+not C2 is intersected with a curve one C2 piece after another
+(IntCurveSurface_InterImpl::PerformBounds), and for each piece the curve
+was sampled into its polygons again, though they do not depend on the
+surface. The offset of a cubic B-spline surface has a piece for each knot
+span, so that the shell of a loft whose sides' offsets have some thousand
+pieces each ran into MitCad's time limit (mitcad#7296): three quarters of
+its time went into sampling the same curves. The kept polyhedra of patch
+1691 were also looked up one after another in a list, once for each piece.
+
+IntCurveSurface_HInter now makes the curve's polygons once, when the first
+piece asks for them, and shares them between the pieces (CurvePolygons,
+new), and Polyhedra finds a polyhedron by a hash of its bounds. The same
+polygons and polyhedra, so the same intersections. HLRBRep_InterCSurf uses
+the same templates and works as before. Applies after 1691 and 5635.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7296.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.cxx
+index d2582903..6f8ea656 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.cxx
+@@ -105,13 +105,45 @@ void IntCurveSurface_HInter::DoNewBounds(const TheSurface&                 surfa
+ 
+ void IntCurveSurface_HInter::Perform(const TheCurve& curve, const TheSurface& surface)
+ {
++  // The curve's polygons made once for all the pieces of the surface (mitcad#7296).
++  IntCurveSurface_InterImpl::CurvePolygons<TheCurve, TheCurveTool, ThePolygon> aPolygons;
+   IntCurveSurface_InterImpl::Perform<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool>(
+     curve,
+     surface,
+     done,
+     [this]() { this->ResetFields(); },
+-    [this](const TheCurve& c, const TheSurface& s, double u0, double v0, double u1, double v1) {
+-      this->Perform(c, s, u0, v0, u1, v1);
++    [this, &aPolygons](const TheCurve&   c,
++                       const TheSurface& s,
++                       double            u0,
++                       double            v0,
++                       double            u1,
++                       double            v1) {
++      IntCurveSurface_InterImpl::
++        PerformBounds<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePolygon>(
++          c,
++          s,
++          u0,
++          v0,
++          u1,
++          v1,
++          aPolygons,
++          [this](const auto&       conic,
++                 const TheCurve&   cc,
++                 const TheSurface& ss,
++                 double            uu1,
++                 double            vv1,
++                 double            uu2,
++                 double            vv2) { this->PerformConicSurf(conic, cc, ss, uu1, vv1, uu2, vv2); },
++          [this](const TheCurve&   cc,
++                 const ThePolygon& p,
++                 const TheSurface& ss,
++                 double            uu1,
++                 double            vv1,
++                 double            uu2,
++                 double            vv2) { this->InternalPerform(cc, p, ss, uu1, vv1, uu2, vv2); },
++          [this](const TheCurve& cc, const TheSurface& ss) {
++            this->InternalPerformCurveQuadric(cc, ss);
++          });
+     });
+ }
+ 
+@@ -119,28 +151,32 @@ void IntCurveSurface_HInter::Perform(const TheCurve& curve, const TheSurface& su
+ 
+ IntCurveSurface_HInter::Polyhedra::~Polyhedra()
+ {
+-  for (const Entry& anEntry : myEntries)
++  for (NCollection_DataMap<Bounds, ThePolyhedron*, BoundsHasher>::Iterator anIt(myPolyhedra); anIt.More();
++       anIt.Next())
+   {
+-    delete anEntry.Polyhedron;
++    delete anIt.Value();
+   }
+ }
+ 
+ //=================================================================================================
+ 
++size_t IntCurveSurface_HInter::Polyhedra::BoundsHasher::operator()(const Bounds& theBounds) const noexcept
++{
++  // (Zero added: -0. and 0. are the same bound.)
++  const double aValues[4] = {theBounds.U1 + 0., theBounds.V1 + 0., theBounds.U2 + 0., theBounds.V2 + 0.};
++  return opencascade::hashBytes(aValues, static_cast<int>(sizeof(aValues)));
++}
++
++//=================================================================================================
++
+ const ThePolyhedron* IntCurveSurface_HInter::Polyhedra::Find(const double U1,
+                                                              const double V1,
+                                                              const double U2,
+                                                              const double V2) const
+ {
+   std::lock_guard<std::mutex> aLock(myMutex);
+-  for (const Entry& anEntry : myEntries)
+-  {
+-    if (anEntry.U1 == U1 && anEntry.V1 == V1 && anEntry.U2 == U2 && anEntry.V2 == V2)
+-    {
+-      return anEntry.Polyhedron;
+-    }
+-  }
+-  return nullptr;
++  ThePolyhedron* const*       aKept = myPolyhedra.Seek(Bounds{U1, V1, U2, V2});
++  return aKept != nullptr ? *aKept : nullptr;
+ }
+ 
+ //=================================================================================================
+@@ -152,15 +188,13 @@ const ThePolyhedron& IntCurveSurface_HInter::Polyhedra::Add(const double   U1,
+                                                             ThePolyhedron* thePolyhedron)
+ {
+   std::lock_guard<std::mutex> aLock(myMutex);
+-  for (const Entry& anEntry : myEntries)
++  const Bounds                aBounds{U1, V1, U2, V2};
++  if (ThePolyhedron* const* aKept = myPolyhedra.Seek(aBounds))
+   {
+-    if (anEntry.U1 == U1 && anEntry.V1 == V1 && anEntry.U2 == U2 && anEntry.V2 == V2)
+-    {
+-      delete thePolyhedron;
+-      return *anEntry.Polyhedron;
+-    }
++    delete thePolyhedron;
++    return **aKept;
+   }
+-  myEntries.Append(Entry{U1, V1, U2, V2, thePolyhedron});
++  myPolyhedra.Bind(aBounds, thePolyhedron);
+   return *thePolyhedron;
+ }
+ 
+@@ -171,18 +205,20 @@ void IntCurveSurface_HInter::Perform(const TheCurve&   curve,
+                                      Polyhedra&        thePolyhedra)
+ {
+   // Perform(curve, surface) with InternalPerform(c, p, s, u1, v1, u2, v2) taking the
+-  // polyhedron of each piece of the surface from thePolyhedra.
++  // polyhedron of each piece of the surface from thePolyhedra, and the curve's
++  // polygons made once for all the pieces (mitcad#7296).
++  IntCurveSurface_InterImpl::CurvePolygons<TheCurve, TheCurveTool, ThePolygon> aPolygons;
+   IntCurveSurface_InterImpl::Perform<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool>(
+     curve,
+     surface,
+     done,
+     [this]() { this->ResetFields(); },
+-    [this, &thePolyhedra](const TheCurve&   c,
+-                          const TheSurface& s,
+-                          double            u0,
+-                          double            v0,
+-                          double            u1,
+-                          double            v1) {
++    [this, &thePolyhedra, &aPolygons](const TheCurve&   c,
++                                      const TheSurface& s,
++                                      double            u0,
++                                      double            v0,
++                                      double            u1,
++                                      double            v1) {
+       IntCurveSurface_InterImpl::
+         PerformBounds<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePolygon>(
+           c,
+@@ -191,6 +227,7 @@ void IntCurveSurface_HInter::Perform(const TheCurve&   curve,
+           v0,
+           u1,
+           v1,
++          aPolygons,
+           [this](const auto&       conic,
+                  const TheCurve&   cc,
+                  const TheSurface& ss,
+@@ -280,6 +317,7 @@ void IntCurveSurface_HInter::Perform(const TheCurve&   curve,
+                                      const double      U2,
+                                      const double      V2)
+ {
++  IntCurveSurface_InterImpl::CurvePolygons<TheCurve, TheCurveTool, ThePolygon> aPolygons;
+   IntCurveSurface_InterImpl::
+     PerformBounds<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePolygon>(
+       curve,
+@@ -288,6 +326,7 @@ void IntCurveSurface_HInter::Perform(const TheCurve&   curve,
+       V1,
+       U2,
+       V2,
++      aPolygons,
+       [this](const auto&       conic,
+              const TheCurve&   c,
+              const TheSurface& s,
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.hxx b/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.hxx
+index c2e12a46..949a08c0 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.hxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_HInter.hxx
+@@ -23,7 +23,7 @@
+ #include <gp_Pnt.hxx>
+ #include <NCollection_Array2.hxx>
+ #include <NCollection_Array1.hxx>
+-#include <NCollection_List.hxx>
++#include <NCollection_DataMap.hxx>
+ 
+ #include <mutex>
+ 
+@@ -125,14 +125,25 @@ public:
+       IntCurveSurface_ThePolyhedronOfHInter* thePolyhedron);
+ 
+   private:
+-    struct Entry
++    struct Bounds
+     {
+-      double                                 U1, V1, U2, V2;
+-      IntCurveSurface_ThePolyhedronOfHInter* Polyhedron;
++      double U1, V1, U2, V2;
+     };
+ 
+-    NCollection_List<Entry> myEntries;
+-    mutable std::mutex      myMutex;
++    //! (mitcad#7296) A smooth surface's offset has a piece per knot span:
++    //! found by their bounds, not one after another.
++    struct BoundsHasher
++    {
++      Standard_EXPORT size_t operator()(const Bounds& theBounds) const noexcept;
++
++      bool operator()(const Bounds& theB1, const Bounds& theB2) const noexcept
++      {
++        return theB1.U1 == theB2.U1 && theB1.V1 == theB2.V1 && theB1.U2 == theB2.U2 && theB1.V2 == theB2.V2;
++      }
++    };
++
++    NCollection_DataMap<Bounds, IntCurveSurface_ThePolyhedronOfHInter*, BoundsHasher> myPolyhedra;
++    mutable std::mutex                                                                myMutex;
+   };
+ 
+   //! Compute the Intersection between the curve and the surface, as
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_Inter.pxx b/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_Inter.pxx
+index 1591225f..87e4a146 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_Inter.pxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_Inter.pxx
+@@ -85,6 +85,55 @@ void Perform(const CurveType&   theCurve,
+   }
+ }
+ 
++//! (mitcad#7296) The polygons of one curve's C2 intervals, made when first
++//! asked for: they do not depend on the surface, so that the pieces of a
++//! surface the curve is intersected with share them.
++//! @tparam CurveType The curve type
++//! @tparam CurveTool The curve tool class
++//! @tparam PolygonType The polygon type
++template <typename CurveType, typename CurveTool, typename PolygonType>
++class CurvePolygons
++{
++public:
++  //! The polygons of theCurve, which must be the same curve each time.
++  const NCollection_DynamicArray<PolygonType>& Of(const CurveType& theCurve)
++  {
++    if (!myIsDone)
++    {
++      const int nbIntervalsOnCurve = CurveTool::NbIntervals(theCurve, GeomAbs_C2);
++      if (nbIntervalsOnCurve > 1)
++      {
++        NCollection_Array1<double> TabW(1, nbIntervalsOnCurve + 1);
++        CurveTool::Intervals(theCurve, TabW, GeomAbs_C2);
++        for (int i = 1; i <= nbIntervalsOnCurve; i++)
++        {
++          Add(theCurve, TabW.Value(i), TabW.Value(i + 1));
++        }
++      }
++      else
++      {
++        Add(theCurve, CurveTool::FirstParameter(theCurve), CurveTool::LastParameter(theCurve));
++      }
++      myIsDone = true;
++    }
++    return myPolygons;
++  }
++
++private:
++  void Add(const CurveType& theCurve, const double theU1, const double theU2)
++  {
++    const double                                   defl  = 0.1;
++    const int                                      NbMin = 10;
++    const occ::handle<NCollection_HArray1<double>> aPars =
++      CurveTool::SamplePars(theCurve, theU1, theU2, defl, NbMin);
++    myPolygons.EmplaceAppend(theCurve, aPars->Array1());
++  }
++
++private:
++  NCollection_DynamicArray<PolygonType> myPolygons;
++  bool                                  myIsDone = false;
++};
++
+ //! Perform intersection with given UV bounds.
+ //! @tparam CurveType The curve type
+ //! @tparam CurveTool The curve tool class
+@@ -94,6 +143,8 @@ void Perform(const CurveType&   theCurve,
+ //! @tparam PerformConicFunc Callback for conic surface intersection
+ //! @tparam InternalPerformFunc Callback for internal perform
+ //! @tparam InternalPerformQuadricFunc Callback for quadric perform
++//! @param theCurvePolygons the curve's polygons, kept by the caller between
++//!        the pieces of the surface
+ template <typename CurveType,
+           typename CurveTool,
+           typename SurfaceType,
+@@ -108,6 +159,7 @@ void PerformBounds(const CurveType&           theCurve,
+                    const double               theV1,
+                    const double               theU2,
+                    const double               theV2,
++                   CurvePolygons<CurveType, CurveTool, PolygonType>& theCurvePolygons,
+                    PerformConicFunc           thePerformConic,
+                    InternalPerformFunc        theInternalPerform,
+                    InternalPerformQuadricFunc theInternalPerformQuadric)
+@@ -136,41 +188,13 @@ void PerformBounds(const CurveType&           theCurve,
+       thePerformConic(CurveTool::Hyperbola(theCurve), theCurve, theSurface, UU1, VV1, UU2, VV2);
+       break;
+     default: {
+-      int                 nbIntervalsOnCurve = CurveTool::NbIntervals(theCurve, GeomAbs_C2);
+-      GeomAbs_SurfaceType aSurfaceType       = SurfaceTool::GetType(theSurface);
++      const GeomAbs_SurfaceType aSurfaceType = SurfaceTool::GetType(theSurface);
+       if ((aSurfaceType != GeomAbs_Plane) && (aSurfaceType != GeomAbs_Cylinder)
+           && (aSurfaceType != GeomAbs_Cone) && (aSurfaceType != GeomAbs_Sphere))
+       {
+-        if (nbIntervalsOnCurve > 1)
+-        {
+-          NCollection_Array1<double> TabW(1, nbIntervalsOnCurve + 1);
+-          CurveTool::Intervals(theCurve, TabW, GeomAbs_C2);
+-          for (int i = 1; i <= nbIntervalsOnCurve; i++)
+-          {
+-            double u1 = TabW.Value(i);
+-            double u2 = TabW.Value(i + 1);
+-
+-            double                                   defl  = 0.1;
+-            int                                      NbMin = 10;
+-            occ::handle<NCollection_HArray1<double>> aPars =
+-              CurveTool::SamplePars(theCurve, u1, u2, defl, NbMin);
+-
+-            PolygonType polygon(theCurve, aPars->Array1());
+-            theInternalPerform(theCurve, polygon, theSurface, UU1, VV1, UU2, VV2);
+-          }
+-        }
+-        else
++        for (const PolygonType& aPolygon : theCurvePolygons.Of(theCurve))
+         {
+-          double u1 = CurveTool::FirstParameter(theCurve);
+-          double u2 = CurveTool::LastParameter(theCurve);
+-
+-          double                                   defl  = 0.1;
+-          int                                      NbMin = 10;
+-          occ::handle<NCollection_HArray1<double>> aPars =
+-            CurveTool::SamplePars(theCurve, u1, u2, defl, NbMin);
+-
+-          PolygonType polygon(theCurve, aPars->Array1());
+-          theInternalPerform(theCurve, polygon, theSurface, UU1, VV1, UU2, VV2);
++          theInternalPerform(theCurve, aPolygon, theSurface, UU1, VV1, UU2, VV2);
+         }
+       }
+       else
+diff --git a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_InterCSurf.cxx b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_InterCSurf.cxx
+index 325d5a32..7aaa9a2e 100644
+--- a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_InterCSurf.cxx
++++ b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_InterCSurf.cxx
+@@ -125,6 +125,7 @@ void HLRBRep_InterCSurf::Perform(const TheCurve& curve,
+                                  const double    U2,
+                                  const double    V2)
+ {
++  IntCurveSurface_InterImpl::CurvePolygons<TheCurve, TheCurveTool, ThePolygon> aPolygons;
+   IntCurveSurface_InterImpl::
+     PerformBounds<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePolygon>(
+       curve,
+@@ -133,6 +134,7 @@ void HLRBRep_InterCSurf::Perform(const TheCurve& curve,
+       V1,
+       U2,
+       V2,
++      aPolygons,
+       [this](const auto&     conic,
+              const TheCurve& c,
+              TheSurface      s,

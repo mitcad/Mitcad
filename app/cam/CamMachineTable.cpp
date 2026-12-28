@@ -19,6 +19,7 @@
 
 #include "../framework/Dialogs.hpp"
 #include "../framework/LengthUnits.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CamMachinesShared.hpp"
 
 namespace mitcad {
@@ -178,7 +179,7 @@ void CamMachineTablePage::readPart() {
   QString problem;
   m_part = m_fromFile(m_partPath, m_partUp->currentData().toString(), &problem);
   if (m_part.isEmpty()) {
-    qWarning().noquote() << QStringLiteral("CAM machine table: no part: %1").arg(problem);
+    qWarning().noquote() << QStringLiteral("CAM machine table: no part: %1").arg(logname::text(problem));
   } else {
     const QJsonArray size = m_part.value(QStringLiteral("size")).toArray();
     qInfo().noquote() << QStringLiteral("CAM machine table from %1: %2 x %3 x %4 mm")

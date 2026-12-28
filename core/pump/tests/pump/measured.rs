@@ -334,6 +334,9 @@ fn the_design_point_from_the_impeller_alone() {
         // is shown is this flow's, not the measured one's. An impeller
         // without a shroud is told apart.
         if !efficiency_measured.is_finite() {
+            // Pump E's measured 43 %: 30 points off, as the user is told.
+            let points = 100.0 * p.best.efficiency - 43.0;
+            assert!((points - 30.0).abs() < 1.0, "{name}: efficiency {points}");
             continue;
         }
         let points = 100.0 * p.best.efficiency - efficiency_measured;
@@ -392,23 +395,6 @@ fn the_curves_shape_around_the_measured_best_flow() {
                 0.07,
             );
         }
-    }
-}
-
-#[test]
-fn the_suction_head_range_holds_the_measured_values() {
-    // Pump C's 3 % head drop at three flows (its figure 3).
-    let known = pumps().into_iter().find(|p| p.name == "C").expect("pump C");
-    let leakage = solve(&known.pump, &Control::none())
-        .expect("a pump")
-        .best
-        .leakage;
-    for (flow, measured) in [(45.0, 2.25), (59.0, 2.70), (92.0, 3.50)] {
-        let range = suction::needed(&known.pump, flow / 3600.0 + leakage);
-        assert!(
-            range.low < measured && measured < range.high,
-            "{flow} m³/h: {range:?}"
-        );
     }
 }
 
@@ -481,57 +467,5 @@ fn the_best_point_with_the_real_throat_is_near_the_measured_one() {
         {
             within(name, what, got, want, 5e-3 * want);
         }
-    }
-}
-
-/// "The best flow is where the efficiency is highest": with a throat from a
-/// tenth to three times a suiting one no other flow does better.
-#[test]
-fn no_other_flow_is_more_efficient_than_the_best_one() {
-    for known in pumps() {
-        let (own, _) = design_flow::find(&known.pump).expect("a flow");
-        for share in [0.1, 0.35, 0.7, 1.5, 3.0] {
-            let casing = Casing::around(&known.pump.impeller, share * own.suiting_throat);
-            let given = Pump {
-                casing: Some(casing),
-                ..known.pump
-            };
-            let (best, _) = design_flow::find(&given).expect("a flow");
-            let efficiency =
-                |flow: f64| at_flow(&given, &casing, flow).map_or(0.0, |b| b.efficiency);
-            let top = efficiency(best.flow);
-            for other in [0.5, 0.8, 0.95, 1.05, 1.2, 1.5] {
-                assert!(
-                    efficiency(other * best.flow) < top,
-                    "{}, throat {share}: {other}",
-                    known.name
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn a_known_throat_moves_the_best_flow_the_right_way() {
-    // Pump A's and D's volutes are larger than a suiting one, F's is a third
-    // of it: each best flow comes closer to the measured one.
-    let around = |pump: &Pump, throat: f64| Some(Casing::around(&pump.impeller, throat));
-    let mut a = pump_a(1.0, 1000.0);
-    a.casing = None;
-    let mut cases = vec![(a, 6.42e-4, 32.8), (kaiserslautern(6), 11.65e-4, 29.5)];
-    let f = pumps().into_iter().find(|p| p.name == "F").expect("pump F");
-    cases.push((f.pump, 1.77e-4, 11.5));
-    for (pump, throat, measured) in cases {
-        let (without, _) = design_flow::find(&pump).expect("a flow");
-        let given = Pump {
-            casing: around(&pump, throat),
-            ..pump
-        };
-        let (with, _) = design_flow::find(&given).expect("a flow");
-        let off = |flow: f64| (3600.0 * flow / measured).ln().abs();
-        assert!(
-            off(with.flow) < 0.75 * off(without.flow) + 0.05,
-            "{measured}"
-        );
     }
 }

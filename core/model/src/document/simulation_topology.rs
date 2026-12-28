@@ -9,6 +9,9 @@
 //! the design, Undo and Redo are as before the command, also when a cancel
 //! made it fail (mitcad#6792).
 
+use mitcad_fea::topology::Surface;
+
+use super::simulation_job_reading::{JobReading, cancelled};
 use super::{Document, ModelError, invalid};
 use crate::exchange::{BaseInput, ImportBody, MeshTolerance};
 use crate::features::mesh_convert::{ConvertMode, MAX_TOLERANCE, MIN_TOLERANCE};
@@ -37,19 +40,23 @@ pub struct TopologyBody {
     pub dropped: usize,
 }
 
+/// A topology study's kept bodies, and what reads its obstacles' surfaces.
+type TopologyRead = (Option<TopologyInputs>, Option<JobReading<Vec<Surface>>>);
+
 impl<K: Kernel> Document<K> {
-    /// A topology study's obstacles' closed surfaces, each where its
-    /// occurrence places it in the design as the study's bodies are
-    /// (mitcad#4810), and its kept bodies in their placements; none for
-    /// another kind of study. Refused in words for an obstacle that is
-    /// gone, cannot be placed or triangulated, or lies where a body the
-    /// study analyses lies.
+    /// A topology study's kept bodies in their placements, and what reads
+    /// its obstacles' closed surfaces in the job (mitcad#6426), each where
+    /// its occurrence places it in the design as the study's bodies are
+    /// (mitcad#4810); neither for another kind of study. Refused in words
+    /// for an obstacle that is gone, cannot be placed or lies where a body
+    /// the study analyses lies; one that cannot be triangulated is refused
+    /// by the job.
     pub(super) fn topology_inputs(
         &self,
         study: &SimulationStudy,
-    ) -> Result<Option<TopologyInputs>, ModelError> {
+    ) -> Result<TopologyRead, ModelError> {
         if study.kind != StudyKind::Topology {
-            return Ok(None);
+            return Ok((None, None));
         }
         self.check_topology_placements(study).map_err(invalid)?;
         let tolerance = MeshTolerance {
@@ -58,7 +65,8 @@ impl<K: Kernel> Document<K> {
             face_triangles: 0,
             max_edge: 0.0,
         };
-        let mut obstacles = Vec::with_capacity(study.topology.obstacles.len());
+        let mut names = Vec::with_capacity(study.topology.obstacles.len());
+        let mut shapes = Vec::with_capacity(study.topology.obstacles.len());
         for obstacle in &study.topology.obstacles {
             let name = self.body_name(obstacle.body);
             let shape = self
@@ -69,24 +77,38 @@ impl<K: Kernel> Document<K> {
                         "obstacle {name} cannot be placed where its component is: {e}"
                     ))
                 })?;
-            let mesh = self
-                .kernel()
-                .triangle_mesh(&shape, &tolerance)
-                .map_err(|e| invalid(format!("obstacle {name} cannot be triangulated: {e}")))?;
-            obstacles.push(
-                mesh.triangles
-                    .iter()
-                    .map(|t| t.map(|v| mesh.vertices[v as usize]))
-                    .collect(),
-            );
+            shapes
+                .push(self.copied_for_estimate(&shape).map_err(|e| {
+                    invalid(format!("obstacle {name} cannot be triangulated: {e}"))
+                })?);
+            names.push(name);
         }
+        let obstacles = self.job_reading(shapes, move |kernel, shapes, stopped| {
+            let mut obstacles: Vec<Surface> = Vec::with_capacity(shapes.len());
+            for (name, shape) in names.iter().zip(shapes) {
+                if stopped() {
+                    return Err(cancelled());
+                }
+                let mesh = kernel
+                    .triangle_mesh(shape, &tolerance)
+                    .map_err(|e| format!("obstacle {name} cannot be triangulated: {e}"))?;
+                obstacles.push(
+                    mesh.triangles
+                        .iter()
+                        .map(|t| t.map(|v| mesh.vertices[v as usize]))
+                        .collect(),
+                );
+            }
+            Ok(obstacles)
+        });
         let kept_bodies = study
             .topology
             .kept_indices(study, &|body| self.simulation_body_path(body));
-        Ok(Some(TopologyInputs {
-            obstacles,
+        let inputs = TopologyInputs {
+            obstacles: Vec::new(),
             kept_bodies: Some(kept_bodies),
-        }))
+        };
+        Ok((Some(inputs), Some(obstacles)))
     }
 
     /// Why a topology study's kept bodies and obstacles cannot be placed
@@ -175,7 +197,7 @@ impl<K: Kernel> Document<K> {
     ) -> Result<TopologyBody, ModelError> {
         let study = self.simulation_study(name)?.clone();
         if study.kind != StudyKind::Topology {
-            return Err(invalid(format!("{name} is not a topology study")));
+            return Err(invalid(format!("{name} is not a topology optimization")));
         }
         let key = self.simulation_key(name)?;
         let results = self
@@ -185,7 +207,7 @@ impl<K: Kernel> Document<K> {
         let result = results
             .topology
             .as_ref()
-            .ok_or_else(|| invalid(format!("{name}'s results have no optimised shape")))?;
+            .ok_or_else(|| invalid(format!("{name}'s results have no optimized shape")))?;
         let threshold = threshold.unwrap_or(study.topology.threshold);
         if !(threshold.is_finite() && threshold > 0.0 && threshold < 1.0) {
             return Err(invalid("the threshold must be between 0 and 1"));
@@ -269,6 +291,8 @@ mod tests {
 
     use crate::Document;
     use crate::SimulationResults;
+    use crate::monitor::RecomputeMonitor;
+    use crate::simulation::StudyBody;
     use crate::test_support::{block, cancelled_leaves_redo, fails_and_leaves_redo, undo_a_step};
     use crate::testing::MockKernel;
 
@@ -296,6 +320,7 @@ mod tests {
                 dofs: 0,
                 memory: 0,
                 device: String::new(),
+                gpu_full: None,
             },
             eigen: None,
             thermal: None,
@@ -315,14 +340,51 @@ mod tests {
                 verification: None,
                 anchors: vec![0],
                 stress_limit: None,
+                lightest: None,
             }),
             printed: None,
             vibration: None,
             impact: None,
         };
+        let id = doc.simulation_study("Arm").unwrap().identity.id();
         doc.side_cache::<SimulationResults>()
-            .put("Arm", Arc::new(results));
+            .put(id, Arc::new(results));
         doc
+    }
+
+    /// The obstacles' surfaces are made in the job (mitcad#6426), as the
+    /// kernel gives them, and a cancel stops them.
+    #[test]
+    fn obstacles_are_read_in_the_job() {
+        let mut doc = optimised();
+        let wall: crate::features::FeatureDef<crate::ValueInput> = serde_json::from_value(json!({
+            "type": "box", "plane": {"type": "origin", "plane": "xy"},
+            "corner": [50, 0], "length": 5, "width": 5, "height": 5, "operation": "new_body"
+        }))
+        .unwrap();
+        doc.add_feature(&wall, None).unwrap();
+        let mut study = doc.simulation_study("Arm").unwrap().clone();
+        study.topology.obstacles = vec![StudyBody {
+            body: doc.bodies().last().unwrap().uid,
+            occurrence: Default::default(),
+        }];
+        doc.kernel().mesh_tolerances.borrow_mut().clear();
+        let read = |doc: &Document<MockKernel>| doc.topology_inputs(&study).unwrap().1.unwrap();
+        let surfaces = read(&doc)(&Arc::new(RecomputeMonitor::new())).unwrap();
+        assert_eq!(surfaces.len(), 1);
+        assert_eq!(surfaces[0].len(), 12);
+        assert!(doc.kernel().mesh_tolerances.borrow().is_empty());
+
+        doc.kernel().meshes_wait_for_cancel.set(true);
+        let read = read(&doc);
+        let monitor = Arc::new(RecomputeMonitor::new());
+        let said = std::thread::scope(|scope| {
+            let running = scope.spawn(|| read(&monitor));
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            monitor.cancel();
+            running.join().unwrap()
+        });
+        assert_eq!(said.unwrap_err(), "the analysis was canceled");
     }
 
     /// Make Body whose mesh cannot be made a solid: the mesh body's step

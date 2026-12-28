@@ -36,6 +36,8 @@
 #include "CloudConsent.hpp"
 #include "CloudController.hpp"
 #include "MoveProject.hpp"
+#include "PipingLibraries.hpp"
+#include "SettingLocks.hpp"
 #include "SettingsSync.hpp"
 #include "../mcp/LogNames.hpp"
 
@@ -125,6 +127,12 @@ void MainWindow::createCloud() {
       }
     });
   };
+  // Keyboard Shortcuts leaves the keys an organization locks as they are, in
+  // each shortcut set (mitcad#7316).
+  m_registry->setShortcutLocks([](const QString& key) {
+    const QStringList locks = SettingsSync::instance().locks();
+    return !locks.isEmpty() && settingLocked(key, locks);
+  });
   SettingsSync::Host sync;
   sync.cloud = m_cloud;
   sync.settingsShown = [this] { return m_viewController->settingsWindowShown(); };
@@ -134,7 +142,8 @@ void MainWindow::createCloud() {
   sync.status = [this](const QString& message, NoticeLevel level) { showStatus(message, level); };
   sync.commandName = [this](const QString& id) {
     const CommandDef* command = m_registry->find(id);
-    return command != nullptr ? command->name : QString();
+    // The drawing's Dimension told from the 3D view's (mitcad#6800).
+    return command != nullptr ? m_registry->shortcutName(*command) : QString();
   };
   SettingsSync::instance().attach(std::move(sync));
   // On or off from anywhere (this window, another one, the start page,
@@ -150,6 +159,18 @@ void MainWindow::createCloud() {
     updateCloudCommands();
     updateActions();
   });
+  // Build's Piping while a piping library for subscribers is on this
+  // computer or MitCad Cloud lets the account download one (mitcad#7161).
+  PipingLibraries& piping = PipingLibraries::instance();
+  connect(&piping, &PipingLibraries::shownChanged, this, [this](bool shown) {
+    m_registry->setOffered(PipingLibraries::commandId(), shown);
+    updateActions();
+  });
+  connect(m_cloud, &CloudController::accountChanged, this,
+          [this] { PipingLibraries::instance().cloudChanged(m_cloud->community()); });
+  connect(m_cloud, &CloudController::enabledChanged, this,
+          [this] { PipingLibraries::instance().cloudChanged(m_cloud->community()); });
+  piping.follow(m_cloud->community());
   // The account indicator as the controller starts (mitcad#2628).
   updateCloudCommands();
 }

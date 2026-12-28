@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Impacts (mitcad#6432): the analysis in time against closed formulas and
-//! published values, on meshes built in the tests. A bar hitting a wall and
-//! two bars hitting each other, whole and in two bonded halves (`bars.rs`);
-//! Taylor's copper bar (`taylor.rs`); an elastic ball that bounces and a
-//! block stopped by friction (`motion.rs`); a hard ball on a plate, a corner
-//! that yields, a plate that breaks, any number of threads and the results
-//! file (`drops.rs`); what is refused (`refusals.rs`). The limits are those
+//! published values, on meshes built in the tests. A bar hitting a wall and two
+//! bars hitting each other, one in two bonded halves (`bars.rs`); Taylor's
+//! copper bar (`taylor.rs`); a block stopped by friction (`motion.rs`); a
+//! corner that yields, a plate that breaks and its results file, any number of
+//! threads (`drops.rs`); what is refused (`refusals.rs`). The limits are those
 //! of the crate's README.
 //!
 //! One test binary of the crate's integration tests, the files of this

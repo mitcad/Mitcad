@@ -400,17 +400,65 @@ fn sizing_error(e: fieldcraft_mesh::Error) -> MeshError {
 }
 
 /// The constrained Delaunay tetrahedralisation of `boundary`, refused with
-/// FieldCraft's own error (the diagnosis reads where it stopped).
+/// FieldCraft's own error (the diagnosis reads where it stopped). It has no
+/// look at a cancel inside (third_party, changed only by an upstream diff),
+/// so it runs on a thread of its own that a cancel leaves (mitcad#6426).
 pub(crate) fn constrained_of(
     boundary: &BoundarySurface,
-) -> Result<CdtMesh, fieldcraft_mesh::Error> {
-    tetrahedralize(
-        boundary,
-        &CdtOptions {
-            max_tets: 4 * MAX_ELEMENTS,
-            ..CdtOptions::default()
-        },
-    )
+    control: &MeshControl,
+) -> Result<Result<CdtMesh, fieldcraft_mesh::Error>, MeshError> {
+    let boundary = boundary.clone();
+    unless_cancelled(control, move || {
+        tetrahedralize(
+            &boundary,
+            &CdtOptions {
+                max_tets: 4 * MAX_ELEMENTS,
+                ..CdtOptions::default()
+            },
+        )
+    })
+}
+
+/// How often the wait of [`unless_cancelled`] looks at the cancel.
+const LOOK: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// The stack of its thread, that of FieldCraft's own workers' size or more:
+/// a thread's usual one is a fourth of it.
+const STACK: usize = 8 << 20;
+
+/// What `work` gives, or [`MeshError::Cancelled`] as soon as the control is
+/// cancelled: `work` then goes on to its end on its thread, and what it
+/// gives is nobody's.
+fn unless_cancelled<T: Send + 'static>(
+    control: &MeshControl,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, MeshError> {
+    use std::sync::mpsc::{RecvTimeoutError, channel};
+    control.check()?;
+    let (send, receive) = channel();
+    let running = std::thread::Builder::new()
+        .name("tetrahedralisation".to_owned())
+        .stack_size(STACK)
+        .spawn(move || {
+            // The receiver may have stopped waiting: nothing to tell then.
+            let _ = send.send(work());
+        })
+        .map_err(|_| {
+            MeshError::Failed("the mesher could not fill its surface with elements".to_owned())
+        })?;
+    loop {
+        match receive.recv_timeout(LOOK) {
+            Ok(done) => return Ok(done),
+            Err(RecvTimeoutError::Timeout) => control.check()?,
+            // It panicked: so does the mesher, as if it had run here.
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err(match running.join() {
+                    Err(panic) => std::panic::resume_unwind(panic),
+                    Ok(()) => MeshError::Cancelled,
+                });
+            }
+        }
+    }
 }
 
 /// The thin-wall sizing: an element along a wall is at most this many times
@@ -863,13 +911,16 @@ pub(crate) fn mesh_observed(
         stages::begin();
         progress::stage(STAGE_SURFACE, None, "");
         let prepared = prepare(surface, sizes)?;
+        // Each stage looks at the cancel at its end too (mitcad#6426).
+        control.check()?;
         stages::mark("surface-sized");
         observe(Step::Sized(&prepared.sizing, &prepared.seconds));
         progress::stage(STAGE_CONSTRAINED, None, "");
-        let cdt = constrained_of(&prepared.boundary).map_err(|e| {
+        let cdt = constrained_of(&prepared.boundary, control)?.map_err(|e| {
             observe(Step::Refused(&e));
             error(e)
         })?;
+        control.check()?;
         stages::mark("constrained-tetrahedra");
         observe(Step::Constrained(&cdt, &prepared));
         let unrelaxed = prepared.sizing.unrelaxed;
@@ -898,6 +949,7 @@ pub(crate) fn mesh_observed(
             observe(Step::Refused(&e));
             error(e)
         })?;
+        control.check()?;
         stages::mark("volume-mesh");
         soup.restore_tags(&mut mesh);
         observe(Step::Meshed(&mesh, &boundary, &exact));
@@ -1383,5 +1435,33 @@ mod tests {
             project(&ring, [3.5, 0.0, 0.0]).unwrap(),
             [4.0, 0.0, 0.0]
         ));
+    }
+
+    /// What cannot look at a cancel itself is left when the cancel comes
+    /// (mitcad#6426), and gives what it makes otherwise.
+    #[test]
+    fn a_cancel_leaves_work_that_does_not_stop() {
+        use std::time::{Duration, Instant};
+        let control = MeshControl::new();
+        assert_eq!(unless_cancelled(&control, || 7), Ok(7));
+        // Goes on until the test lets it end.
+        let (end, ended) = std::sync::mpsc::channel::<()>();
+        let (began, running) = std::sync::mpsc::channel::<()>();
+        let shared = &control;
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let _ = running.recv();
+                shared.cancel();
+            });
+            let since = Instant::now();
+            let left = unless_cancelled(shared, move || {
+                let _ = began.send(());
+                let _ = ended.recv_timeout(Duration::from_secs(20));
+            });
+            assert_eq!(left, Err(MeshError::Cancelled));
+            assert!(since.elapsed() < Duration::from_secs(2));
+        });
+        drop(end);
+        assert_eq!(unless_cancelled(&control, || 7), Err(MeshError::Cancelled));
     }
 }

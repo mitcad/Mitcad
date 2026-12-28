@@ -60,3 +60,14 @@ mod loft_keep_opening_5928_tests;
 // A loft's matching points, tangency at inner sections and connection
 // lines in the preview (mitcad#4669).
 mod loft_matching_4669_tests;
+// A surface sweep of sketch curves with a guide rail, a second rail, guide
+// surfaces, a twist and a taper (mitcad#6975).
+mod surface_sweep_options_6975_tests;
+// Whether a coil's faces also have the names of whole faces (mitcad#7056).
+mod coil_whole_names_7056_tests;
+// A sweep between a straight path and one guide rail that end together at a
+// wing's tip, with the reported picks (mitcad#7388).
+mod sweep_shared_tip_7388_tests;
+// A sweep's chained path that ends along the profile itself, in its plane
+// (mitcad#7408).
+mod path_on_profile_7408_tests;

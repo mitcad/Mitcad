@@ -75,7 +75,7 @@ macro_rules! trace {
 pub(super) fn copy_faces<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     set: &mut BodySet<K::Shape>,
-    places: &[Placed],
+    places: &[&Placed],
     elements: &[Element],
 ) -> Result<bool, String> {
     if elements.is_empty() {

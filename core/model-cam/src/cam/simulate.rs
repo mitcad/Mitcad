@@ -101,6 +101,10 @@ pub struct PlaybackQuery {
     /// stock.
     #[serde(default)]
     pub start: PlaybackStart,
+    /// The units of a millimetre a milling setup's `heights` and `runs`
+    /// are given in: 1000 (micrometres) when left out, up to a million.
+    #[serde(default)]
+    pub per_mm: Option<f64>,
     /// Compare the stock with the part (simulation S6): the class of each
     /// node and the report, at the place asked.
     #[serde(default)]

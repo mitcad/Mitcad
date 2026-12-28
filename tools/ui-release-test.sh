@@ -5,7 +5,7 @@
 # Releases of designs (mitcad#3548) through the real UI, checked with the
 # system's git. A project made with mitcad-cli holds a design with versions
 # v1 and v2.
-#   1. Docked: Version History shows no release; v1 (v2 the working
+#   1. Version History shows no release; v1 (v2 the working
 #      version) is marked with Mark as Release, R1 offered and taken: one
 #      new version holds only the release's file, git status is clean, the
 #      list shows R1 as the current release; Open of v1 opens it as a new
@@ -87,16 +87,6 @@ version_id() {
   in_git "$PROJECT" log --format=%H -- block.mitcad | sed -n "$((count - $1 + 1))p" | cut -c1-7
 }
 
-expect_exit() {
-  for _ in $(seq 1 50); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: MitCad did not exit"
-  UI_RUNNER=""
-  echo "ok   $1"
-}
-
 cli project init "$PROJECT" --author "$AUTHOR"
 cat > "$WORK/block.json" << 'JSON'
 [
@@ -117,7 +107,7 @@ v2=$(version_id 2)
 
 ui_start_display
 
-echo "--- Docked: v1 marked as release R1 while v2 is the working version"
+echo "--- v1 marked as release R1 while v2 is the working version"
 ui_start_app --open "$FILE"
 ui_expect_log "Opened $FILE" "the design opened"
 ui_mark
@@ -151,6 +141,8 @@ ui_expect_new "Opened version v1 ($v1) of block.mitcad as block v1" "v1 opened a
 ui_expect_new "Opened version v1 is release R1" "the opened version is release R1"
 ui_key ctrl+q # exit
 expect_exit "exited"
+# Each start writes its log anew.
+ui_finish "releases in Version History: the first release"
 
 echo "--- Started again after v3: R1 stays current; v3 marked as R2"
 save_height 20 "Taller again"
@@ -178,6 +170,7 @@ ui_step "close (Esc)"                    ui_key Escape
 ui_focus_main
 ui_key ctrl+q # exit
 expect_exit "exited"
+ui_finish "releases in Version History: the second release"
 
 echo "--- Floating: R1 made the current release again"
 ui_start_app --open "$FILE" --chrome=floating
@@ -212,4 +205,4 @@ ui_focus_main
 ui_key ctrl+q # exit
 expect_exit "exited"
 
-echo "PASS: releases in Version History"
+ui_finish "releases in Version History: Floating"

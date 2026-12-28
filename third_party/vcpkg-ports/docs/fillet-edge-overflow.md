@@ -656,9 +656,9 @@ rounding; one piece named alone stays lost, as before.
   (OCCT's fillet alone) and the OCCT lab's case
   `5107-onsame-end-edge-with-the-wall`.
 - 5129: mitcad#5129, `geometry/tests/port/p5129-second-rounding-on-a-grown-whole-end-edge.cpp`
-  (OCCT's fillet alone), `geometry.port.4548`, the walked half of
-  `test_corner_rounding_beside_a_rounded_top_edge_is_cut_by_the_top` and
-  the OCCT lab's cases `4548-slot-full-round-through-round-posts` and
+  (OCCT's fillet alone), `geometry.port.4548`, `geometry.port.0074`, the walked
+  half of `test_corner_rounding_beside_a_rounded_top_edge_is_cut_by_the_top`
+  and the OCCT lab's cases `4548-slot-full-round-through-round-posts` and
   `2992-corner-beside-a-rounded-top-edge`; for 5107's whole edges in
   MitCad, `geometry.port.3936`, `geometry.suite.fillet_corners`,
   `cli.assembly_context_reported`, `ui-fillet-chain-remark` and the unit

@@ -31,6 +31,14 @@ fn is_zero(v: &f64) -> bool {
     *v == 0.0
 }
 
+fn both() -> [bool; 2] {
+    [true, true]
+}
+
+fn is_both(v: &[bool; 2]) -> bool {
+    *v == both()
+}
+
 /// A Swept Flange's panel. The feature builds the formed body itself; the
 /// sheet construction takes this chart laid flat only.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -76,23 +84,40 @@ pub struct SweptRun {
     pub spread: Option<SweptSpread>,
 }
 
-/// The part of the path an arc's turn is laid flat over: the arc and as much
-/// of the straight runs on both sides of it, its lines across the flange all
-/// running to one centre.
+/// The part of the path an arc's turn is laid flat over: the arc and a part
+/// of the runs beside it, as much of each where both are straight, its lines
+/// across the flange all running to one centre.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SweptSpread {
-    /// The centre, and its distance from the path's straight runs.
+    /// The centre, and its distance from the runs the part reaches along
+    /// (from the arc where it reaches along none).
     pub centre: [f64; 2],
     pub radius: f64,
     /// The unit direction from the centre to where the part starts.
     pub start: [f64; 2],
-    /// How far the part reaches along the straight run on either side (mm).
+    /// How far the part reaches along a straight run (mm).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub lead: f64,
+    /// Whether it reaches along the run before the arc and the run after it.
+    #[serde(default = "both", skip_serializing_if = "is_both")]
+    pub sides: [bool; 2],
     /// The path's length over the part less the integral of its distance
     /// from the centre over the turn (mm).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub excess: f64,
+    /// Where one of the runs it reaches along is a curve (mitcad#7118): the
+    /// fractions of the run before the arc and of the one after it that it
+    /// takes, `lead` and `sides` then saying nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken: Option<[f64; 2]>,
+}
+
+impl SweptSpread {
+    /// How far the part reaches along the straight runs before and after the
+    /// arc.
+    pub fn leads(&self) -> [f64; 2] {
+        self.sides.map(|on| if on { self.lead } else { 0.0 })
+    }
 }
 
 impl SweptEmbedding {

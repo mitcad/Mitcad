@@ -103,9 +103,6 @@ rounding, so the face would get a contact edge across its seam.
   both spheres, the notch's edge rounded beside the seam and with the notch
   turned 0.3 rad away, one valid solid each, the volumes within 5e-4 of
   each other.
-- `cli.fillet_notch_beside_sphere_seam`: the same with MitCad's commands
-  (sphere, box cut, cylinder cut, Fillet of the notch's edge), ok, with the
-  volumes.
 - OCCT lab case `3165-sphere-cap-notch-rounding-beside-the-seam`; the
   before/after proof is in
   [opencascade-patch-tests.md](opencascade-patch-tests.md#3165).

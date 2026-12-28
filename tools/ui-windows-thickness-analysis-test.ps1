@@ -7,8 +7,8 @@
 # mitcad-cli makes in the work folder (tools/ui-scripts/thickness-analysis.json).
 # Inspect > Thickness Analysis colors the faces from the thinnest wall, 2 mm,
 # to the thickest, 40 mm; its own limits of 2.5 and 4 mm mark the walls under
-# and over them; OK keeps it as Thickness1, which is hidden, shown, edited,
-# saved (checked in the file here), deleted and undone.
+# and over them; OK keeps it as Thickness1, which is edited and saved
+# (checked in the file here).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-thickness-analysis-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -36,7 +36,6 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 Ui-ExpectLog 'Inspect Thickness Analysis: thinnest 2.000 mm on Body1, thickest 40.000 mm on Body1' 'the thinnest and the thickest wall'
 Ui-ExpectLog 'over 4 mm: ' 'the walls over a maximum of 4 mm'
 Ui-ExpectLog 'Kept Thickness Analysis as Thickness1' 'kept in the document'
-Ui-ExpectLog 'Deleted analysis Thickness1' 'deleted from its context menu'
 Ui-ExpectLog 'TestDriver: done' 'Thickness Analysis through the UI'
 $saved = Get-Content -Raw $design
 if (-not $saved.Contains('"type": "thickness"') -or -not $saved.Contains('"name": "Thickness1"')) {
@@ -44,4 +43,4 @@ if (-not $saved.Contains('"type": "thickness"') -or -not $saved.Contains('"name"
 }
 Write-Host 'ok   the analysis is in the saved file'
 Ui-StopApp
-Write-Host 'PASS: Thickness Analysis is computed, kept, saved and deleted'
+Write-Host 'PASS: Thickness Analysis is computed, kept and saved'

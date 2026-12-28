@@ -28,6 +28,7 @@
 #include "../framework/DocumentSession.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/MessageBand.hpp"
+#include "../mcp/LogNames.hpp"
 #include "AgentContent.hpp"
 #include "AgentContentDialogs.hpp"
 #include "CloudInstructions.hpp"
@@ -132,7 +133,8 @@ QJsonObject MainWindow::agentCommentsAnswer() {
   try {
     return query({{QStringLiteral("query"), QStringLiteral("comments")}}).toObject();
   } catch (const std::exception& error) {
-    qInfo().noquote() << QStringLiteral("AI assistant content: no comments: %1").arg(QString::fromUtf8(error.what()));
+    qInfo().noquote() << QStringLiteral("AI assistant content: no comments: %1")
+                             .arg(logname::text(QString::fromUtf8(error.what())));
     return {};
   }
 }
@@ -149,7 +151,7 @@ QByteArray MainWindow::agentCommentImage(const QString& comment, const QString& 
     return QByteArray::fromBase64(answer.value(QStringLiteral("data")).toString().toLatin1());
   } catch (const std::exception& error) {
     qInfo().noquote() << QStringLiteral("AI assistant content: an image not read: %1")
-                             .arg(QString::fromUtf8(error.what()));
+                             .arg(logname::text(QString::fromUtf8(error.what())));
     return {};
   }
 }
@@ -161,7 +163,7 @@ QJsonObject MainWindow::agentDisclosure() {
           query({{QStringLiteral("query"), QStringLiteral("design_instructions")}}).toObject().value(QStringLiteral("text")).toString();
     } catch (const std::exception& error) {
       qInfo().noquote() << QStringLiteral("AI assistant content: no design instructions: %1")
-                               .arg(QString::fromUtf8(error.what()));
+                               .arg(logname::text(QString::fromUtf8(error.what())));
     }
   }
   agent::AgentDocument document;
@@ -186,7 +188,8 @@ QJsonObject MainWindow::agentComments() {
     open = query({{QStringLiteral("query"), QStringLiteral("comments")}, {QStringLiteral("status"), QStringLiteral("open")}})
                .toObject();
   } catch (const std::exception& error) {
-    qInfo().noquote() << QStringLiteral("AI assistant content: no comments: %1").arg(QString::fromUtf8(error.what()));
+    qInfo().noquote() << QStringLiteral("AI assistant content: no comments: %1")
+                             .arg(logname::text(QString::fromUtf8(error.what())));
     return {};
   }
   open.insert(QStringLiteral("document"), m_mcpDocumentId);
@@ -369,7 +372,7 @@ QJsonObject MainWindow::agentInstructionsView() {
   return view;
 }
 
-void MainWindow::shareOwnComment(const QString& item) {
+bool MainWindow::shareOwnComment(const QString& item) {
   const QJsonObject disclosure = agentDisclosure();
   const QJsonArray items = agent::AgentContent::instance().reviewItems(disclosure, agentCommentsAnswer());
   for (const QJsonValue& value : items) {
@@ -382,9 +385,12 @@ void MainWindow::shareOwnComment(const QString& item) {
                                                  entry.value(QStringLiteral("sha256")).toString(),
                                                  entry.value(QStringLiteral("text")).toString(), &error)) {
       showError(tr("Could not save the approval: %1").arg(error));
+      return false;
     }
-    return;
+    return true;
   }
+  showWarning(tr("Not shared with AI assistants. It waits for your review."));
+  return false;
 }
 
 bool MainWindow::confirmCloudInstructions(const QString& root, const QString& design) {

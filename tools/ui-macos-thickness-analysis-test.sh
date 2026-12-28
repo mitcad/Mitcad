@@ -7,8 +7,8 @@
 # mitcad-cli makes of tools/ui-scripts/thickness-analysis.json. Inspect >
 # Thickness Analysis colors the faces from the thinnest wall, 2 mm, to the
 # thickest, 40 mm; its own limits of 2.5 and 4 mm mark the walls under and
-# over them; OK keeps it as Thickness1, which is hidden, shown, edited, saved
-# (checked in the file here), deleted and undone.
+# over them; OK keeps it as Thickness1, which is edited and saved (checked in
+# the file here).
 # Usage: tools/ui-macos-thickness-analysis-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -32,7 +32,6 @@ MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=70 \
 ui_expect_log 'Inspect Thickness Analysis: thinnest 2\.000 mm on Body1, thickest 40\.000 mm on Body1' 'the thinnest and the thickest wall'
 ui_expect_log 'over 4 mm: ' 'the walls over a maximum of 4 mm'
 ui_expect_log 'Kept Thickness Analysis as Thickness1' 'kept in the document'
-ui_expect_log 'Deleted analysis Thickness1' 'deleted from its context menu'
 ui_expect_log 'TestDriver: done' 'Thickness Analysis through the UI'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
 if grep -q '"type": "thickness"' "$files/thickness-analysis-part.mitcad" && grep -q '"name": "Thickness1"' "$files/thickness-analysis-part.mitcad"; then

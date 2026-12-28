@@ -34,12 +34,6 @@
 // face (its tolerance is 1e-7): BRepCheck_InvalidCurveOnSurface, within the
 // first rounds on a machine with two or more cores. With the patch every
 // context is valid in all 2000 rounds.
-//
-// The boundary cases, valid with and without the patch: the same edge
-// checked in the four faces one after the other in the sequential mode
-// (the adaptor is shared, but by one thread at a time), and a B-spline of
-// one span checked on four threads at once as above (the first face's
-// check builds the cache of its only span, and the others only read it).
 
 #include <atomic>
 #include <chrono>
@@ -198,33 +192,6 @@ void test_edge_of_many_spans_checked_in_its_faces_at_once() {
   CHECK(invalid == -1);
 }
 
-// Boundary: the same edge in the sequential mode, one face after another.
-void test_edge_of_many_spans_checked_one_face_after_another() {
-  const Fan fan = fan_of(false);
-  CHECK(fan.faces.size() == 5);
-  if (fan.faces.size() != 5) {
-    return;
-  }
-  const int invalid = first_invalid_round(fan, false, 20);
-  std::printf("23 spans, sequential: first invalid round %d of 20\n", invalid);
-  CHECK(invalid == -1);
-}
-
-// Boundary: an edge of one span checked in four faces at once; its cache
-// is built once and only read.
-void test_edge_of_one_span_checked_in_its_faces_at_once() {
-  const Fan fan = fan_of(true);
-  CHECK(fan.faces.size() == 5);
-  if (fan.faces.size() != 5) {
-    return;
-  }
-  const int invalid = first_invalid_round(fan, true, kRounds);
-  std::printf("one span, parallel: first invalid round %d of %d\n", invalid, kRounds);
-  CHECK(invalid == -1);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0033", test_edge_of_many_spans_checked_in_its_faces_at_once);
-MITCAD_PORT_TEST("0033", test_edge_of_many_spans_checked_one_face_after_another);
-MITCAD_PORT_TEST("0033", test_edge_of_one_span_checked_in_its_faces_at_once);

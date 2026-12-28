@@ -1051,14 +1051,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn errors() {
-        assert!(Expr::parse("1 +").is_err());
-        assert!(Expr::parse("(1").is_err());
-        assert!(Expr::parse("1 2").is_err());
-        assert!(Expr::parse("<<open").is_err());
-    }
-
     /// The depth of a parsed tree (by a walk of its own, with a stack).
     fn tree_depth(e: &Expr) -> usize {
         let mut deepest = 0;

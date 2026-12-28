@@ -30,7 +30,8 @@ python3 -I tools/light-checks/<check>.py [WORKTREE] [--base REF] [--files F...] 
 ```
 
 - by default it reads the files the branch changed since its merge base
-  with `--base` (`origin/dev`): committed, uncommitted and untracked;
+  with `--base` (`origin/dev`): committed, uncommitted and untracked
+  ("What a branch changed" below);
 - `--files` reads the given files whole, `--all` every file of its kind
   (the proof that the tree as it is has no finding);
 - it prints a line per finding, `<file>:<line>: <what is wrong>`, and a
@@ -38,6 +39,29 @@ python3 -I tools/light-checks/<check>.py [WORKTREE] [--base REF] [--files F...] 
   run (a file it needs is missing, git fails), 3 when it has only
   warnings (`<file>:<line>: warning: ...`; a check that cannot be sure
   says so rather than fail).
+
+## What a branch changed
+
+`lclib.merge_base()` says which commit a worktree is compared with, for
+every check here and for `tools/translations/check-contexts.py`:
+
+- On a branch of dev it is the merge base of HEAD and `origin/dev`. While
+  a merge is not committed yet, what is being merged counts too
+  (`MERGE_HEAD`): dev's files in the open merge are dev's.
+- On a branch of another line (`--base` names it) that has merged dev or
+  main since, it is the commit of the line, dev or main that the fewest
+  files differ from. Otherwise all that dev did since the line last took
+  it would be the branch's change: 8321 files where 101 are its own.
+
+A file left out so is byte for byte the one dev or main has, and it was
+checked there. The line's own files differ from dev's, so they are read.
+A slip between what dev brought and what the line had needs one of them.
+M and N of `rust-slips.py` also read what the merge brought.
+
+Not seen: a method (`.name(…)`, E) or a C++ function (E of `cpp-slips.py`)
+whose arguments the merged dev changed, or that it took away, called in the
+line's own files in the old way. On a branch of dev that is the same once
+dev is merged in; the build finds it.
 
 ## The checks
 
@@ -60,17 +84,18 @@ python3 -I tools/light-checks/<check>.py [WORKTREE] [--base REF] [--files F...] 
 | `slow-steps-cmake.py` | A CMake script that uses `IN_LIST` itself or includes `slow-steps.cmake`, whose functions use it, without a `cmake_minimum_required` before it: `IN_LIST` needs policy CMP0057, which the build root's CMake 3.28 leaves unset in such a script, so the test fails at once there; CMake 4 always has it, so a run there cannot show the fault (mitcad#6315, mitcad#6321). `slow-steps.cmake` itself is only included and needs no line. | The changed `.cmake` scripts under `tools/`, whole, their comments left out. |
 | `settings-catalogue.py` | A settings key of the application without a class (synced, device, secret) in the settings catalogue, as core.cloud's test `every_settings_key_of_the_application_has_a_class` finds it (a text port of `core/cloud/src/tests/settings_catalogue.rs`: a change of its reading goes into both; mitcad#6395). On a branch only the keys its merge base has not: one it brought, or one whose row it took away; a key dev itself lacks a row for shows with `--all`. | The sources of `app/` (`.cpp`, `.hpp`, `.mm`, no `tests` folder), all of them once the branch changed one, the catalogue or the test; the rows of `core/cloud/src/settings/catalogue.rs`; the test's `NOT_SETTINGS`; the same at the merge base when a key has no row. |
 | `ui-log-pipes.py` | A UI test's "this was not logged" check that can pass although the line is there (mitcad#6474): `tail … "$UI_LOG" \| grep -q … && ui_fail`, or the same as `if …; then ui_fail`, in a script with `pipefail`. `grep -q` ends at the first match, the writer before it dies of SIGPIPE when more of the log follows, and the pipeline's status skips `ui_fail`. `ui_expect_none` (`tools/ui-test-lib.sh`) or `grep -q … < <(…)` has no such pipeline. A writer of a few lines (`echo`, `tail -1`, `head`, `sed -n 2p`) is no finding. | The changed `tools/ui-*.sh` that set `pipefail`, whole. |
-| `log-names.py` | A log line of the application (`qDebug`, `qInfo`, `qWarning`, `qCritical`) that writes a design's, project's or file's name without the mark a report's log is masked by, `logname::design(…)`, `project`, `file` (`app/mcp/LogNames.hpp`, mitcad#6885): a call that gives a name (`designCueName()`, `QFileInfo(…).fileName()`), a variable that got one before in the function, one called `design`, `projectName`, `m_file`. Also a mark in a statement without `noquote()`, which would write it out. A name that is no user's goes into the script's `SAFE` with why. | The lines the branch added in `app/`'s `.cpp`, `.hpp` and `.mm`, without its tests and the UI test driver. |
+| `log-names.py` | A log line of the application (`qDebug`, `qInfo`, `qWarning`, `qCritical`) that writes a design's, project's or file's name without the mark a report's log is masked by, `logname::design(…)`, `project`, `file` (`app/mcp/LogNames.hpp`, mitcad#6885): a call that gives a name (`designCueName()`, `QFileInfo(…).fileName()`, a project list's `keyOf(row)`, whose mark is `loggedRowKey(…)`), a variable that got one before in the function, one called `design`, `projectName`, `m_file`. Also the words of an error or a refusal, `errorText(…)`, `errorMessageOf(…)`, `modelText(…)`, `agentErrorText(…)`, `agentText(…)` or `errorDetailOf(…)`, or a variable or member that got them before in the function, without `logname::text(…)`: they can begin with a path or quote a name (mitcad#7045, mitcad#7046); so too in the words of a command's `result.log`, which the panel logs. The same words given back by a function, a member or a parameter, known by its name (`error`, `refusal`, `why`, `m_lastError`, `lastError()`, `e.what()`, an answer's `"message"`), and whatever a line that ends in `refused: %1`, `not read: %1`, `notice: %1`, ... or names a dialog's buttons puts there under any name (mitcad#7048); not a number, an error's class or a `const char*`. Also a mark in a statement without `noquote()`, which would write it out. A name that is no user's, and an error's words that can hold no name, go into the script's `SAFE` with why, a reason that is fixed words at every caller into `FIXED`. | The lines the branch added in `app/`'s `.cpp`, `.hpp` and `.mm`, without its tests and the UI test driver. |
 | `crate-reads.py` | A file or folder outside `core/` (and outside the crate) that a crate's tests open at run time through `CARGO_MANIFEST_DIR` and that `READS` of their `mitcad_cargo_test` does not name (mitcad#6474): a scoped check skips those tests when only that file changed. `include_str!` needs no declaration. A declared folder stands for its files without the Markdown documents, which `<folder>/*.md` names. `reference_files_tests.rs` of core/mcp, which reads every text file for links into the API reference, is left out: `reference-lint` reads the changed ones. | The changed `.rs` files of the workspace's crates, whole, every one when `core/CMakeLists.txt` changed; the registrations there; the members of `core/Cargo.toml`. |
 | `geometry-test-headers.py` | A shared header of the geometry tests that brings too much of MitCad (mitcad#6631): the umbrella `mitcad/geometry/geometry.hpp` in a header of `geometry/tests`, itself or through another header (a change in any geometry header then compiles every test with it again); any header of MitCad's libraries in `check_core.hpp` or `port/port_test.hpp`, or in a header of the tests' own that they include (the port's tests test OCCT alone). A test's own includes are not checked: `tools/geometry-test-includes.py` puts them in. | The headers of `geometry/tests` and what they include, comments left out, once the branch changed a header under `geometry/` or `tools/test-bundle/`. |
-| `rust-slips.py` | Rust that would not compile: a path or an import that leads nowhere, a struct's literal without one of its fields, a name twice, a call with another number of arguments, a missing `use`, `Eq` over a float, a `match` without a variant, a method on a number without a type, a field or tuple in the shape it had before a change elsewhere, a `#[path]` line without its module ("The slip checks" below, A to F, I, J and L to O). | The changed `.rs` files, and those that name what the branch took away or changed; the modules, imports and items they lead to (`rustmap.py`), on the branch and at its merge base; for M and N also what the target has changed since the branch was cut (`rustshapes.py`). |
-| `cpp-slips.py` | C++ that would not compile or link: one name for two values, a member or function twice, a call of what is gone or in the old way, a missing header (C to G there). | The changed C++ files and the headers they reach (`cppmap.py`), on both sides; `occt-headers.tsv`; for G the programs' sources as `test-links.py` reads them. |
+| `rust-slips.py` | Rust that would not compile: a path or an import that leads nowhere, a struct's literal without one of its fields, a name twice, a call with another number of arguments, a missing `use`, `Eq` over a float, a `match` without a variant, a method on a number without a type, a field or tuple in the shape it had before a change elsewhere, a `#[path]` line without its module, a document's call without `DocumentApi` ("The slip checks" below, A to F, I, J, L to O and Y). | The changed `.rs` files, and those that name what the branch took away or changed; the modules, imports and items they lead to (`rustmap.py`), on the branch and at its merge base; for M and N also what the target has changed since the branch was cut (`rustshapes.py`). |
+| `cpp-slips.py` | C++ that would not compile or link: one name for two values, a member or function twice, a call of what is gone or in the old way, a missing header, a function beside a namespace of its name or sought in the wrong one, a macro given too many arguments, a raw string too long for MSVC, the Rust bridge's headers in the unit test program (C to G and R to X there). | The changed C++ files and the headers they reach (`cppmap.py`), on both sides; `occt-headers.tsv`; for G the programs' sources as `test-links.py` reads them. |
 | `name-slips.py` | Two tests of one CMake name, two port tests of one patch number, one key twice in a `.toml` or `.tsv` table, `set_tests_properties` of a test that nothing makes (H, K and P there). | The CMake files and `geometry/tests/port/`; the changed `.toml` and `.tsv` files, on both sides. |
 | `unit-spaces.py` | A test's expected text with a plain space between a number and its unit where the program shows U+00A0; a UI script's `set nbsp ' '` with an ordinary space (Q there). | The lines the branch added to `app/tests/` and to the `*.mitcad-ui` scripts; once one of them has such a text, the literals of `app/` with U+00A0 and the CNC messages of `app/cam/CamMessages.cpp`, on the branch and on its target. |
 | `unnamed-modules.py` | A `.rs` file below a crate's `src/` that no module names (mitcad#6796): cargo leaves it out without a word, so its code is dead and tests in it never run. `mod name;` counts at any level, inside `mod outer { … }`, with `#[path = "…"]` and under any `#[cfg(…)]`, as does `include!("….rs")`; a line in a comment or a string does not. | The crates of the changed `.rs` and `Cargo.toml` files, whole (a line taken out of `lib.rs` leaves a file the branch did not touch), from the roots cargo starts at: `lib.rs`, `main.rs`, `src/bin`, `build.rs`, `tests`, `examples`, `benches` and the paths in `Cargo.toml`. |
 | `test-kernels.py` | A geometry kernel of a test's own (`impl Kernel for`) under `core/`, outside `core/ffi-kernel` (the OCCT kernel) and `core/model-testkit` (the mock kernel): the model, its api and the import are generic over the kernel, so every document made with it compiles them once more (mitcad#6630). The mock kernel gets a setting instead ([core/model-tests/README.md](../../core/model-tests/README.md)). Small kernels of one function's tests that make no document are listed by file and name (`LISTED`); an entry whose kernel is gone is a finding too. | The changed `.rs` files under `core/`, whole, their comments and strings left out. |
 | `query-commands.py` | A query of the model API that runs a command (`doc.fork()…command(…)`): the crate that compiles the queries for a kernel (`core/ffi-queries`, `core/model-tests/support-queries`) then compiles every command too (mitcad#6633). The query calls the function that does the command's work. The calls are followed by name from `query` and from the methods of `AnalysisApi` and `ReportApi`: a bare name through the source's `use` lines, a method on `Document` and on the types that the functions reached name. | Every source of `core/model-api/src` but its tests, once the branch changed one. |
 | `model-layers.py` | A CAM command written in `core/model` (a file `document/cam*`, or an `impl` of the document in `cam/`), and a dependency of `core/model`, or of its own tests, that leads to `core/model-cam` (mitcad#6409): either makes a change in a CAM command compile the model again. | The changed files of `core/model`'s CAM; every manifest of `core/` when one changed; with `--all` both, whole |
+| `ui-layout-passes.py` | A UI test that reads, after a loop with `ui_layout_pass "$layout" \|\| continue`, what another run's pass left (mitcad#7620): each run makes one pass of such a loop, Floating in the test's own run, Docked in its `-docked` twin. An array's item beyond those one pass adds (`${kept[1]}`), an item or a file under a layout's name that the body names by the loop's variable (`${size[docked]}`, `"$work/docked-look.png"`). What one pass compares, it makes itself. A line under `if ui_layout_part …; then` is no finding. Not seen: a pass that opens a design which the other pass saved, a loop inside another loop, an array filled in a loop of the body. | The changed `tools/ui-*.sh`, whole. |
 
 Not checked on purpose: level-2 sections of the reference, which are
 larger than `LIMIT` by design and answered in brief or in parts.
@@ -96,7 +121,22 @@ checkout's own build.)
 repository where the branch's changes matter, a stand-in compiler); each
 is the ctest `repo.light-checks-<name>` (`CMakeLists.txt` registers every
 `test_*.py`). Conflict markers in the tests are made at run time, so that
-the repository has none.
+the repository has none. The fixtures go to the test's own temporary folder
+from the test runner, on the machine the test runs on
+([Temporary folders](../testrun/README.md#temporary-folders)), not to the
+build folder, which a check node has over the network: a test with a
+repository for each of its cases waited there several times as long as it
+computed (mitcad#7518). Only the whole-tree tests' word index stays beside
+the build, for the next run.
+
+The fixtures (`lctest.py`) go into the folder the test runner gives each test
+([temporary folders](../testrun/README.md#temporary-folders)), without the
+runner into the build folder. A check node reaches the build folder over the
+network, and a fixture's repository is hundreds of small files: in the build
+folder `repo.light-checks-slips-merged` took 7 to 84 s on nodes for 2 to 6 s
+of CPU time (mitcad#7523). Each check a test starts is a Python and
+several gits of its own, so a test names the checks it is about (`--only`)
+and one test runs all of them.
 
 ## Label widths
 
@@ -136,8 +176,8 @@ from text to text, and Windows' font is not here to measure in.
 
 ## The slip checks
 
-Seventeen slips stopped merged bundles again and again, most of them the
-build (mitcad#6777, mitcad#6881). Four programs read them from the text,
+Twenty-five slips, most of which stopped merged bundles again and again, most
+of them the build (mitcad#6777, mitcad#6881, mitcad#7158; W, X and Y came later). Four programs read them from the text,
 without a compiler and without a build folder:
 
 - **on a branch** (`run-all.sh <worktree>`): the worktree against its merge
@@ -171,8 +211,10 @@ git's names of the texts, for every worktree of the machine: a run reads
 only the texts no run has read before. It is written over by a rename and
 made anew when it holds three times a tree's files or cannot be read, so it
 may be deleted at any time; the next run then takes some 10 s more. The
-tests keep none, but the one that reads this whole tree
-(`test_rust_slips_tree.py`), which keeps its own in the build folder.
+tests keep none, but the two that read this whole tree
+(`test_rust_slips_tree.py`, `test_cpp_slips_tree.py`), which keep their own
+in the build folder, as `test_unnamed_modules.py` keeps its answers about
+this tree's files (`kept.py`, below).
 
 A check that must read a whole tree for an answer a file gives alone keeps
 that answer beside the index (`kept.py`: `links.kept`, `rust-leads.kept`,
@@ -201,6 +243,14 @@ check that has grown is seen by its name.
 | O | A `#[path]` line without the `mod` it belongs to, or whose file is not there. | both |
 | P | `set_tests_properties` for a test that nothing makes: the configure stops. Loops over a `file(GLOB)` are worked out as CMake does it, whose `REGEX REPLACE "^test_"` takes a repeated `test_` off twice. | both |
 | Q | A number and its unit with a plain space in a test's expected text, where the program joins them with U+00A0; `set nbsp ' '` with an ordinary space. | both |
+| R | A helper `cmd()` of a namespace without a name, called outside that, where the file sees a namespace `cmd` beside it through its includes: the call is ambiguous. Also a function in the same namespace as a namespace of its name. Told in a file the change leaves alone too, when the change brings the namespace. | both |
+| S | `detail::f()` where `f` stands in a namespace around `detail` and not in it; also in a file the change leaves alone, when the change moves `f` out. | both |
+| T | A macro given more arguments than it takes, as a comma in braces, `< >` or `[ ]` parts them: `CHECK(list == QJsonArray{a, b})`. The file's own `#define` decides how many it takes, else those of its headers. | both |
+| U | A raw string literal over 16 380 bytes, which MSVC refuses (C2026; a `u` or `L` one counts two bytes a character). From 16 000 on a `warning`, which stops no branch. | both |
+| V | A call of a free function of the same file with a number of arguments that no function of its name takes, there or in the headers: two branches brought the two, so the older side need not have the function (E needs it). | both |
+| W | A source of `test_app` (`app/CMakeLists.txt`, `app/tests/unit/*.cmake`) that reaches `rust/cxx.h` or a generated `.rs.h` through its includes: that program is built without the bridge. Told at the source's own include, with the way. | both |
+| X | A class of ours that a file of `app/` names while nothing it includes has the name (F tells of one that is only declared ahead). | both |
+| Y | `doc.query()`, `doc.command()` or `doc.preview()` on a `Document` where the trait `DocumentApi` is not in scope. The value's type has to be written, or be what a function of the same file gives. | both |
 
 M and N look back further than the others. A branch cut before dev moved a
 field compiles alone and stops the bundle, so on a branch they read what the
@@ -218,8 +268,17 @@ struct by its written type or by the other fields the same function reads of
 it, and says nothing when another struct has them all; N says nothing of a
 name that holds two kinds of tuple, or a map; P nothing of a name that a call
 or list of another command has; Q nothing of a text without words around the
-number (`"6.35 mm"`) or of the log's own lines, which keep plain spaces. A
-finding the
+number (`"6.35 mm"`) or of the log's own lines, which keep plain spaces. R
+says nothing when the function that calls, or its class, has a value or
+member of the name; S nothing of a namespace's other name (`namespace a = b`),
+of one with a `using` that may bring the function, or of what the Rust bridge
+may have; T nothing of a macro that takes any number, or of a call with a
+preprocessor line in it; V nothing of a name that a value, class or macro has
+too, of `tr()` and other names of Qt's in a class, or of a call from which
+the change only took a line. W follows no include under an `#if`, and no
+source a CMake variable names; X says nothing outside `app/`, of a class
+nested in another, or of one of `core/` where a generated `.rs.h` may bring
+it; Y nothing of a document that another file's helper makes. A finding the
 older side has too is not told either: it is no branch's slip. So a clean
 run is no proof that the tree compiles.
 
@@ -376,6 +435,51 @@ False at first and near misses in the tests now: a struct of the branch's own
 that its target lacks, and lines a branch only moved to another file (M). The
 methods of A took up to 21 s on a branch that moves a crate's files; it now
 looks up only the names that can be hidden at all, with the same findings.
+
+**The checks of mitcad#7158**, R to V, were tried on ten bundles (1286, 1288,
+1291 to 1294, 1296, 1299, 1301, 1302): each merged tree after its last merge,
+and all 337 runs over their branches, each against dev as it was then.
+"Found" and "false" count branches + merged trees. The seconds are of
+processor time, the middle run and the slowest, after C to G in the same
+process, whose reading they share.
+
+| | Found | False | Seconds, a branch | Seconds, a merged tree |
+|---|---|---|---|---|
+| R | 2 + 2 | 0 | 0.04 / 0.22 | 0.27 / 0.44 |
+| S | 1 + 1 | 0 | 0 / 0.17 | 0.11 / 0.28 |
+| T | 1 + 1 | 0 | 0 / 0.02 | 0.02 / 0.05 |
+| U | 0 + 0 | 0 | 0 / 0.01 | 0.01 / 0.01 |
+| V | 0 + 1 | 0 | 0.01 / 0.11 | 0.10 / 0.24 |
+| all five | | | 0.05 / 0.42 | 0.52 / 1.00 |
+
+Their cases, each found on its bundle's own tree: R 1294 and 1302, S 1288, T
+1294, V 1286. U's was found by reading, before a Windows build (mitcad#7067).
+On the whole tree they tell nothing, which the ctest
+`repo.light-checks-cpp-slips-tree` keeps so. Four false kinds were found there
+on the way: a character literal read as no argument (`f('x')`, a fault of E
+too), a namespace after an Objective-C `@end` that was not seen, `tr()` in a
+class of Qt's, and `qHash()`, which F took for ours.
+
+R, S, T and V are taken out again when two weeks of branches and bundles have
+shown nothing true from them.
+
+**W, X and Y** were tried on ten branches of bundle 1329, each against dev as
+it was then, on its merged tree and on the whole of dev, where the two
+`…-slips-tree` ctests keep them silent: no false finding. Their cases, each
+found on its branch before the mend: W 1321, X 1324, Y 1268 and 1324. On the
+merged tree (47 merges), W and X take 0.2 s of processor time each and
+Y 2.6 s, after the checks before them in the same process, which took 60 s
+and 155 s; on a branch of 116 files each takes 0.2 s at most. The tree's test
+of Y also asks what it tells when the trait is known nowhere (1 364 files):
+its first form was silent for a wrong reason, a `query()` of another crate's
+`Document`. They too are taken out when two weeks show nothing true.
+
+Y made the tree's test read up to a quarter of the Rust files more, which took half
+as much processor time again (mitcad#7503). A check that reads so many files looks for
+what follows a name (`.query(`) and then reads the name before it
+(`treelib.word_before`): an expression that begins with `\w+` is tried at every
+word of every file. What is the same for the whole tree, such as who has a
+method of a name or which files a crate's root names, is asked once.
 
 ### Why the earlier programs did not find the cases
 

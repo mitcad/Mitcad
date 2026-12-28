@@ -129,10 +129,7 @@ Ui-Mark
 Ui-Step 'export flat pattern (Shift+F6)'    { Ui-Key 'shift+F6' }
 Ui-Step 'type the path'                     {
   Ui-FocusDialog 'Export Flat Pattern'
-  Ui-Key 'ctrl+a'
-  Ui-Type $dxf
-  Start-Sleep -Milliseconds 300
-  Ui-Key 'Return'
+  Ui-TypePath $dxf
   Ui-FocusMain
 }
 Ui-ExpectNew "Exported $workLogged/flat.dxf: dxf flat pattern of Body1, 5 entities (CUT_OUTER 4, BEND_" 'the drawing written' 30

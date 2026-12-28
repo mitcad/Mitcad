@@ -25,11 +25,24 @@
 // the material whose centre lies 1 from the bore (or, at the leg, from its
 // inner side) and 11 from the rounding of 10's axis (or 1 under the leg's
 // top): that is checked point by point, and with it the volume taken away.
+//
+// mitcad#6647, the edge's other face of the two other shapes:
+// - a cylinder with the material inside it: the leg's outer edge, along the
+//   tube's outside (radius 20 here, so that the rounding ends before the
+//   tube's top: the ball's centre comes down to the end's plane 14.583 up);
+// - a plane: a block instead of the tube, one flat side of it and of its leg.
+//   A fillet of the leg's edge alone ends in a run-out there (the next edge
+//   runs along a flat face), so the end is built as the fillet's last way
+//   builds it: the space filled (fill_tangent_ends), both edges rounded on
+//   that body, the space cut out again (cut_out_again).
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -49,6 +62,9 @@
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
 
+#include "../src/cutouts.hpp"
+#include "../src/history.hpp"
+#include "../src/tangent_ends.hpp"
 #include "bundled_test.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/boolean.hpp"
@@ -65,6 +81,7 @@ using namespace mitcad::geometry;
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kBore = 10.5;
 constexpr double kOutside = 15.5;
+constexpr double kWide = 20.0;   // the tube's outside, the rounding along it
 constexpr double kFoot = -10.5;  // the legs' lower ends, y
 constexpr double kEnd = -45.0;   // the tube's end, z
 constexpr double kLeg = -80.0;   // the left leg's end, z
@@ -80,6 +97,7 @@ Segment line(const std::string& name, const gp_Pnt2d& a, const gp_Pnt2d& b) {
   return s;
 }
 
+// The half circle about the tube's axis over its legs.
 Segment arc(const std::string& name, double radius) {
   Segment s;
   s.name = name;
@@ -126,34 +144,57 @@ std::string edge_near(const Shape& body, const gp_Pnt& p) {
   return best < 0 ? std::string() : body.edge_name(best);
 }
 
-// The tube on its legs, the rounding of 10 between the left leg and the
-// tube's end made.
-ShapePtr tube_on_legs() {
-  const ShapePtr tube =
-      prism("F1", "r{c1[c8,c2],c2[c1,c3],c3[c2,c4],c4[c3,c5],c5[c4,c6],c6[c5,c7],c7[c6,c8],c8[c7,c1]}",
-            {arc("c1[c8,c2]", kOutside), line("c2[c1,c3]", gp_Pnt2d(-kOutside, 0), gp_Pnt2d(-kOutside, kFoot)),
-             line("c3[c2,c4]", gp_Pnt2d(-kOutside, kFoot), gp_Pnt2d(-kBore, kFoot)),
-             line("c4[c3,c5]", gp_Pnt2d(-kBore, kFoot), gp_Pnt2d(-kBore, 0)), arc("c5[c4,c6]", kBore),
-             line("c6[c5,c7]", gp_Pnt2d(kBore, 0), gp_Pnt2d(kBore, kFoot)),
-             line("c7[c6,c8]", gp_Pnt2d(kBore, kFoot), gp_Pnt2d(kOutside, kFoot)),
-             line("c8[c7,c1]", gp_Pnt2d(kOutside, kFoot), gp_Pnt2d(kOutside, 0))},
-            kEnd, 0.0);
-  const ShapePtr leg = prism("F2", "r{c9[c12,c10],c10[c9,c11],c11[c10,c12],c12[c11,c9]}",
-                             {line("c9[c12,c10]", gp_Pnt2d(-kOutside, kFoot), gp_Pnt2d(-kBore, kFoot)),
-                              line("c10[c9,c11]", gp_Pnt2d(-kBore, kFoot), gp_Pnt2d(-kBore, 0)),
-                              line("c11[c10,c12]", gp_Pnt2d(-kBore, 0), gp_Pnt2d(-kOutside, 0)),
-                              line("c12[c11,c9]", gp_Pnt2d(-kOutside, 0), gp_Pnt2d(-kOutside, kFoot))},
-                             kLeg, 0.0);
-  const BooleanResult both = boolean(BooleanOp::Join, {tube.get()}, *leg);
+// `first` joined with `second`, and the edge nearest `at` rounded with 10.
+ShapePtr joined_and_rounded(const ShapePtr& first, const ShapePtr& second, const gp_Pnt& at) {
+  const BooleanResult both = boolean(BooleanOp::Join, {first.get()}, *second);
   CHECK(both.pieces.size() == 1);
   if (both.pieces.size() != 1) {
     return nullptr;
   }
   const Shape& body = *both.pieces.front().shape;
   FilletSet set;
-  set.edges = {edge_near(body, gp_Pnt(-0.5 * (kBore + kOutside), 0, kEnd))};
+  set.edges = {edge_near(body, at)};
   set.radius = kEarlier;
   return fillet("F3", body, std::vector<FilletSet>{set});
+}
+
+// The tube of the outer radius `outside` on its legs, the rounding of 10
+// between the left leg and the tube's end made.
+ShapePtr tube_on_legs(double outside) {
+  const ShapePtr tube =
+      prism("F1", "r{c1[c8,c2],c2[c1,c3],c3[c2,c4],c4[c3,c5],c5[c4,c6],c6[c5,c7],c7[c6,c8],c8[c7,c1]}",
+            {arc("c1[c8,c2]", outside), line("c2[c1,c3]", gp_Pnt2d(-outside, 0), gp_Pnt2d(-outside, kFoot)),
+             line("c3[c2,c4]", gp_Pnt2d(-outside, kFoot), gp_Pnt2d(-kBore, kFoot)),
+             line("c4[c3,c5]", gp_Pnt2d(-kBore, kFoot), gp_Pnt2d(-kBore, 0)), arc("c5[c4,c6]", kBore),
+             line("c6[c5,c7]", gp_Pnt2d(kBore, 0), gp_Pnt2d(kBore, kFoot)),
+             line("c7[c6,c8]", gp_Pnt2d(kBore, kFoot), gp_Pnt2d(outside, kFoot)),
+             line("c8[c7,c1]", gp_Pnt2d(outside, kFoot), gp_Pnt2d(outside, 0))},
+            kEnd, 0.0);
+  const ShapePtr leg = prism("F2", "r{c9[c12,c10],c10[c9,c11],c11[c10,c12],c12[c11,c9]}",
+                             {line("c9[c12,c10]", gp_Pnt2d(-outside, kFoot), gp_Pnt2d(-kBore, kFoot)),
+                              line("c10[c9,c11]", gp_Pnt2d(-kBore, kFoot), gp_Pnt2d(-kBore, 0)),
+                              line("c11[c10,c12]", gp_Pnt2d(-kBore, 0), gp_Pnt2d(-outside, 0)),
+                              line("c12[c11,c9]", gp_Pnt2d(-outside, 0), gp_Pnt2d(-outside, kFoot))},
+                             kLeg, 0.0);
+  return joined_and_rounded(tube, leg, gp_Pnt(-0.5 * (kBore + outside), 0, kEnd));
+}
+
+// A block (x from 0 to 20, y from -12 to 30, z from -45 to 0) on a leg as
+// wide (y up to 0, on to z = -80), the rounding of 10 between them made.
+ShapePtr block_on_leg() {
+  const auto box = [](const std::string& feature, int first, double top, double start) {
+    const auto side = [&](int k) { return "c" + std::to_string(first + k % 4); };
+    const std::array<gp_Pnt2d, 4> corners = {gp_Pnt2d(0, -12), gp_Pnt2d(20, -12), gp_Pnt2d(20, top), gp_Pnt2d(0, top)};
+    std::vector<Segment> segments;
+    std::string region = "r{";
+    for (int k = 0; k < 4; ++k) {
+      const std::string name = side(k) + "[" + side(k + 3) + "," + side(k + 1) + "]";
+      segments.push_back(line(name, corners[static_cast<std::size_t>(k)], corners[static_cast<std::size_t>((k + 1) % 4)]));
+      region += (k == 0 ? "" : ",") + name;
+    }
+    return prism(feature, region + "}", segments, start, 0.0);
+  };
+  return joined_and_rounded(box("F1", 1, 30.0, kEnd), box("F2", 5, 0.0, kLeg), gp_Pnt(10, 0, kEnd));
 }
 
 bool closed_solid(const Shape& shape) {
@@ -169,6 +210,24 @@ bool closed_solid(const Shape& shape) {
   return solids == 1 && BRepCheck_Analyzer(shape.occt()).IsValid();
 }
 
+// One shape of the edge's other face, and what the rounding is to be there.
+struct Side {
+  // How far a point in the material lies from the face.
+  std::function<double(const gp_Pnt&)> depth;
+  // Whether a point of the rounding lies past the vertex where the curve
+  // ends, over the end's plane.
+  std::function<bool(const gp_Pnt&)> past;
+  gp_Pnt last;        // where the rounding ends
+  double taken = 0.0; // the volume it takes away
+};
+
+// How far across the ball's centre is from the vertex's height, y = 10, where
+// it has come down to the end's plane: 11 from the axis of the rounding of
+// 10, 10 above it.
+double centre_across() {
+  return std::sqrt((kEarlier + kBall) * (kEarlier + kBall) - kEarlier * kEarlier);
+}
+
 // The points of the rounding's faces against the ball that touches them:
 // how many were measured, how many past the plane's tangent line (over the
 // tube's end), and the farthest a ball's centre lies from where it is to
@@ -181,13 +240,17 @@ struct Measured {
   double below = 0.0;
 };
 
-Measured measured_along(const Shape& body, const std::string& edge) {
+Measured measured_along(const Shape& body, const std::vector<std::string>& edges, const Side& side) {
   Measured out;
-  const std::string own = "F4:fillet(" + edge + ")";
+  const auto own = [&](const std::string& name) {
+    return std::any_of(edges.begin(), edges.end(), [&](const std::string& edge) {
+      const std::string made = "F4:fillet(" + edge + ")";
+      return name.compare(0, made.size(), made) == 0;
+    });
+  };
   for (int f = 0; f < body.face_count(); ++f) {
     const NameList& names = body.face_names(f);
-    if (std::none_of(names.begin(), names.end(),
-                     [&](const std::string& n) { return n.compare(0, own.size(), own) == 0; })) {
+    if (std::none_of(names.begin(), names.end(), own)) {
       continue;
     }
     ++out.faces;
@@ -214,17 +277,15 @@ Measured measured_along(const Shape& body, const std::string& edge) {
           inwards.Reverse();
         }
         const gp_Pnt centre = props.Value().Translated(inwards * kBall);
-        // From the bore, or the leg's inner side under it; from the rounding
-        // of 10, or the leg's top before it.
-        const double from_bore =
-            centre.Y() > 0.0 ? std::hypot(centre.X(), centre.Y()) - kBore : -centre.X() - kBore;
+        // From the edge's other face; from the rounding of 10, or the leg's
+        // top before it.
+        const double from_side = side.depth(centre);
         const double from_round = centre.Z() > kEnd - kEarlier
                                       ? std::hypot(centre.Y() - kEarlier, centre.Z() - (kEnd - kEarlier)) - kEarlier
                                       : -centre.Y();
         ++out.points;
-        out.off = std::max({out.off, std::abs(from_bore - kBall), std::abs(from_round - kBall)});
-        // (Past the vertex at y = 10, x = -3.2, where the curve ends.)
-        if (props.Value().X() > -3.0) {
+        out.off = std::max({out.off, std::abs(from_side - kBall), std::abs(from_round - kBall)});
+        if (side.past(props.Value())) {
           ++out.past;
           out.below = std::max(out.below, kEnd - props.Value().Z());
         }
@@ -234,8 +295,34 @@ Measured measured_along(const Shape& body, const std::string& edge) {
   return out;
 }
 
-void test_rounding_past_a_tangent_end() {
-  const ShapePtr body = tube_on_legs();
+// `rounded`, `body` with its edges `edges` rounded, against what `side` says.
+void check_rounding(const Shape& body, const Shape& rounded, const std::vector<std::string>& edges, const Side& side) {
+  CHECK(closed_solid(rounded));
+  for (int f = 0; f < rounded.face_count(); ++f) {
+    for (const std::string& name : rounded.face_names(f)) {
+      CHECK(name.compare(0, 10, "F4:runout(") != 0);
+    }
+  }
+  const Measured m = measured_along(rounded, edges, side);
+  std::printf("  %d face(s), %d points, %d past the curve's end, a ball's centre at most %.3g off, %.3g below\n",
+              m.faces, m.points, m.past, m.off, m.below);
+  CHECK(m.faces >= 1 && m.points > 200);
+  CHECK(m.past > 20);
+  CHECK(m.off < 1.0e-3);
+  CHECK(m.below < 1.0e-5);
+  double nearest = 1e100;
+  for (TopExp_Explorer vx(rounded.occt(), TopAbs_VERTEX); vx.More(); vx.Next()) {
+    nearest = std::min(nearest, BRep_Tool::Pnt(TopoDS::Vertex(vx.Current())).Distance(side.last));
+  }
+  std::printf("  the rounding's end (%.4f, %.4f): a vertex %.3g from it\n", side.last.X(), side.last.Y(), nearest);
+  CHECK(nearest < 1.0e-3);
+  const double taken = volume(body) - volume(rounded);
+  std::printf("  %d faces, %.6f mm3 taken away (%.4f)\n", rounded.face_count(), taken, side.taken);
+  CHECK(std::abs(taken - side.taken) < 0.01);
+}
+
+// The leg's edge nearest `at` rounded by a fillet, Tangent Chain off.
+void check_fillet(const ShapePtr& body, const gp_Pnt& at, const Side& side) {
   CHECK(body != nullptr);
   if (!body) {
     return;
@@ -243,7 +330,7 @@ void test_rounding_past_a_tangent_end() {
   CHECK(closed_solid(*body));
   const double before = volume(*body);
   FilletSet set;
-  set.edges = {edge_near(*body, gp_Pnt(-kBore, 0, 0.5 * (kLeg + kEnd - kEarlier)))};
+  set.edges = {edge_near(*body, at)};
   set.radius = kBall;
   set.tangent_chain = false;
   ShapePtr rounded;
@@ -256,40 +343,7 @@ void test_rounding_past_a_tangent_end() {
   if (!rounded) {
     return;
   }
-  CHECK(closed_solid(*rounded));
-  for (int f = 0; f < rounded->face_count(); ++f) {
-    for (const std::string& name : rounded->face_names(f)) {
-      CHECK(name.compare(0, 10, "F4:runout(") != 0);
-    }
-  }
-  const Measured m = measured_along(*rounded, set.edges.front());
-  std::printf("  %d face(s), %d points, %d past the curve's end, a ball's centre at most %.3g off, %.3g below\n",
-              m.faces, m.points, m.past, m.off, m.below);
-  CHECK(m.faces >= 1 && m.points > 200);
-  CHECK(m.past > 20);
-  CHECK(m.off < 1.0e-3);
-  CHECK(m.below < 1.0e-5);
-  // It ends on the bore's circle where the ball's centre is as high as the
-  // end's plane: 11 from the axis of the rounding of 10, 10 above it.
-  const double across = std::sqrt((kEarlier + kBall) * (kEarlier + kBall) - kEarlier * kEarlier);
-  const double centre_y = kEarlier - across;
-  const double to_wall = kBore / (kBore + kBall);
-  const double centre_x = std::sqrt((kBore + kBall) * (kBore + kBall) - centre_y * centre_y);
-  const gp_Pnt last(centre_x * to_wall, centre_y * to_wall, kEnd);
-  double nearest = 1e100;
-  for (TopExp_Explorer vx(rounded->occt(), TopAbs_VERTEX); vx.More(); vx.Next()) {
-    nearest = std::min(nearest, BRep_Tool::Pnt(TopoDS::Vertex(vx.Current())).Distance(last));
-  }
-  std::printf("  the rounding's end (%.4f, %.4f): a vertex %.3g from it\n", last.X(), last.Y(), nearest);
-  CHECK(nearest < 1.0e-3);
-  // Worked out apart from the program, in columns along z from the leg's end,
-  // the rounding of 10 or the end's plane up to the lowest ball over them:
-  // 5.7812 under the leg's top, 4.7240 on the rounding of 10 and 2.2112 past
-  // it, over the end's plane.
-  const double taken = before - volume(*rounded);
-  constexpr double kTaken = 12.7164;
-  std::printf("  %d faces, %.6f mm3 taken away (%.4f)\n", rounded->face_count(), taken, kTaken);
-  CHECK(std::abs(taken - kTaken) < 0.01);
+  check_rounding(*body, *rounded, set.edges, side);
   // Every face of the body before is there still under its name.
   for (int f = 0; f < body->face_count(); ++f) {
     for (const std::string& name : body->face_names(f)) {
@@ -303,11 +357,116 @@ void test_rounding_past_a_tangent_end() {
   CHECK(std::abs(volume(*body) - before) < 1.0e-9 * before);
 }
 
+void test_rounding_past_a_tangent_end() {
+  Side bore;
+  // From the bore, or the leg's inner side under it.
+  bore.depth = [](const gp_Pnt& p) { return p.Y() > 0.0 ? std::hypot(p.X(), p.Y()) - kBore : -p.X() - kBore; };
+  // (Past the vertex at y = 10, x = -3.2, where the curve ends.)
+  bore.past = [](const gp_Pnt& p) { return p.X() > -3.0; };
+  // It ends on the bore's circle where the ball's centre is as high as the
+  // end's plane, over the tube's top on the other side.
+  const double y = kEarlier - centre_across();
+  const double x = std::sqrt((kBore + kBall) * (kBore + kBall) - y * y);
+  const double to_wall = kBore / (kBore + kBall);
+  bore.last = gp_Pnt(x * to_wall, y * to_wall, kEnd);
+  // Worked out apart from the program, in columns along z from the leg's end,
+  // the rounding of 10 or the end's plane up to the lowest ball over them:
+  // 5.7812 under the leg's top, 4.7240 on the rounding of 10 and 2.2112 past
+  // it, over the end's plane.
+  bore.taken = 12.7164;
+  check_fillet(tube_on_legs(kOutside), gp_Pnt(-kBore, 0, 0.5 * (kLeg + kEnd - kEarlier)), bore);
+}
+
+void test_rounding_along_a_cylinder_from_inside() {
+  Side wall;
+  // From the tube's outside, or the leg's outer side under it.
+  wall.depth = [](const gp_Pnt& p) { return p.Y() > 0.0 ? kWide - std::hypot(p.X(), p.Y()) : p.X() + kWide; };
+  // (Past the vertex at y = 10, x = -17.3, going up.)
+  wall.past = [](const gp_Pnt& p) { return p.Y() > kEarlier + 0.1; };
+  const double y = kEarlier + centre_across();
+  const double x = -std::sqrt((kWide - kBall) * (kWide - kBall) - y * y);
+  const double to_wall = kWide / (kWide - kBall);
+  wall.last = gp_Pnt(x * to_wall, y * to_wall, kEnd);
+  // In columns along z as above: 5.7818 under the leg's top and 3.321 past
+  // it.
+  wall.taken = 9.103;
+  check_fillet(tube_on_legs(kWide), gp_Pnt(-kWide, 0, 0.5 * (kLeg + kEnd - kEarlier)), wall);
+}
+
+void test_rounding_along_a_plane() {
+  const ShapePtr given = block_on_leg();
+  CHECK(given != nullptr);
+  if (!given) {
+    return;
+  }
+  CHECK(closed_solid(*given));
+  const double before = volume(*given);
+  const ShapePtr body = detail::working_copy(*given);
+  // The leg's edge along the side x = 0, and the quarter circle it goes on
+  // into along the rounding of 10.
+  const double middle = kEarlier * std::sqrt(0.5);
+  const std::vector<std::string> edges = {
+      edge_near(*body, gp_Pnt(0, 0, 0.5 * (kLeg + kEnd - kEarlier))),
+      edge_near(*body, gp_Pnt(0, kEarlier - middle, kEnd - kEarlier + middle))};
+  CHECK(edges[0] != edges[1]);
+  std::vector<int> owner(static_cast<std::size_t>(body->edge_count()), -1);
+  for (const std::string& edge : edges) {
+    const std::vector<int> found = body->find_edges(edge);
+    CHECK(found.size() == 1);
+    if (found.size() != 1) {
+      return;
+    }
+    owner[static_cast<std::size_t>(found.front())] = 0;
+  }
+  std::string why;
+  const std::optional<detail::TangentEnds> filled = detail::fill_tangent_ends(*body, owner, {kBall}, false, why);
+  if (!filled) {
+    std::printf("  not filled: %s\n", why.c_str());
+  }
+  CHECK(filled.has_value());
+  if (!filled) {
+    return;
+  }
+  const Shape& whole = *filled->cutouts.body;
+  FilletSet set;
+  for (int e = 0; e < whole.edge_count(); ++e) {
+    if (filled->cutouts.owner[static_cast<std::size_t>(e)] >= 0) {
+      set.edges.push_back(whole.edge_name(e));
+    }
+  }
+  set.radius = kBall;
+  set.tangent_chain = false;
+  ShapePtr rounded;
+  try {
+    rounded = detail::cut_out_again(fillet("F4", whole, std::vector<FilletSet>{set}), filled->cutouts, *body);
+  } catch (const std::exception& error) {
+    std::printf("  refused: %s\n", error.what());
+  }
+  CHECK(rounded != nullptr);
+  if (!rounded) {
+    return;
+  }
+  Side side;
+  side.depth = [](const gp_Pnt& p) { return p.X(); };
+  side.past = [](const gp_Pnt& p) { return p.Y() > kEarlier + 0.1; };
+  side.last = gp_Pnt(0, kEarlier + centre_across(), kEnd);
+  // The corner a ball of 1 leaves, (1 - pi / 4) mm2: along the leg's 25 mm
+  // 5.3650, turned a quarter round the axis of the rounding of 10, its
+  // centroid 10.2234 from it, 3.4463, and past that, as far as it lies over
+  // the end's plane, 0.4166 (its width at each distance from the axis times
+  // the arc there).
+  side.taken = 9.2279;
+  check_rounding(*body, *rounded, set.edges, side);
+  CHECK(std::abs(volume(*given) - before) < 1.0e-9 * before);
+}
+
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_past_tangent_end) {
   test::guarded("test_rounding_past_a_tangent_end", test::test_rounding_past_a_tangent_end);
+  test::guarded("test_rounding_along_a_cylinder_from_inside", test::test_rounding_along_a_cylinder_from_inside);
+  test::guarded("test_rounding_along_a_plane", test::test_rounding_along_a_plane);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

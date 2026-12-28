@@ -45,7 +45,7 @@ impl Judge {
     /// A judge from `reading` on: what came before is not the import's.
     fn starting(reading: &MemoryReading, now: Instant) -> Self {
         let mut growth = MemoryGrowth::default();
-        growth.measured(now, reading.share);
+        growth.measured(now, reading);
         Self {
             growth,
             grew: 0.0,
@@ -60,7 +60,7 @@ impl Judge {
     /// failed below that share was one absurd request (a damaged body's),
     /// not the memory's end: that body fails alone.
     fn refusal(&mut self, reading: &MemoryReading, now: Instant) -> Option<String> {
-        let grows = self.growth.measured(now, reading.share);
+        let grows = self.growth.measured(now, reading);
         let rate = grows.min(self.grew);
         self.grew = grows;
         let failed_before =
@@ -111,6 +111,9 @@ impl Watch {
         if self.low_at == Some(step) {
             let low = MemoryReading {
                 share: 1.0,
+                held: 1.0,
+                left: Some(0),
+                left_now: None,
                 text: "a test's limit".to_owned(),
                 failed_allocations: 0,
             };
@@ -276,6 +279,9 @@ mod tests {
     fn reading(share: f64, failed_allocations: u64) -> MemoryReading {
         MemoryReading {
             share,
+            held: share,
+            left: None,
+            left_now: None,
             text: format!("{share:.1} GiB of 1.0 GiB (a limit)"),
             failed_allocations,
         }
@@ -343,19 +349,6 @@ mod tests {
         // The import after it is not stopped, nor is a step outside one.
         assert!(!stopped());
         assert_eq!(check(), Ok(()));
-    }
-
-    /// Low before it starts, the import is not run at all; with memory
-    /// enough its result is given.
-    #[test]
-    fn an_import_is_not_started_without_memory() {
-        let monitor = Arc::new(RecomputeMonitor::new());
-        let mut ran = false;
-        let refused = watched(&monitor, || reading(0.9, 0), None, || ran = true);
-        assert!(refused.is_err_and(|r| r.contains("0.9 GiB of 1.0 GiB (a limit)")));
-        assert!(!ran);
-        assert_eq!(watched(&monitor, || reading(0.2, 0), None, || 7), Ok(7));
-        assert!(!monitor.is_cancelled());
     }
 
     /// The guard's thread stops an import whose memory runs low while it

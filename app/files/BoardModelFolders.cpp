@@ -21,6 +21,7 @@
 
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "mitcad_bridge/lib.h"
 
@@ -108,7 +109,7 @@ void handBoardModelFolders(bool changed) {
       qDebug().noquote() << QStringLiteral("Circuit board model folders: %1").arg(foldersText(folders));
     }
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Circuit board model folders not set: %1").arg(errorText(e));
+    qWarning().noquote() << QStringLiteral("Circuit board model folders not set: %1").arg(logname::text(errorText(e)));
   }
 }
 

@@ -1085,7 +1085,8 @@ void ConnectAssistantDialog::refreshConnection() {
   // The extension's file in the tooltip as well (also shown below the line).
   m_setup->setToolTip(action == QStringLiteral("reveal") ? QDir::toNativeSeparators(m_bundleSaved)
       : action == QStringLiteral("disconnect") ? tr("Ends the connection and blocks it until you allow it; keeps your assistant setup")
-      : action == QStringLiteral("allow") ? tr("Lets %1 connect to MitCad again (its checkmark in the assistant menu)").arg(name)
+      : action == QStringLiteral("allow") ? tr("Lets %1 connect to MitCad again, as its checkmark in the assistant "
+                                               "menu does").arg(name)
       : QString());
   // Check again goes with How to install (Claude Code, Codex).
   const bool checkAgain = state == QStringLiteral("not-installed") && selected != AssistantClient::ClaudeDesktop;

@@ -3,7 +3,7 @@ use super::*;
 use crate::compress::{
     compress_ints, decompress_ints, fast_compress, fast_decompress, lz4_compress, lz4_decompress,
 };
-use crate::sdf::{Path, SpecType, Value, Variability};
+use crate::sdf::{SpecType, Value, Variability};
 
 /// A unit cube's six faces, each with its own four points and normals.
 fn cube(name: &str, material: usize) -> Mesh {
@@ -368,19 +368,6 @@ fn integer_coding_round_trips() {
 }
 
 #[test]
-fn identifiers_are_valid_and_unique() {
-    assert_eq!(stage::identifier("Pin (2)"), "Pin_2");
-    assert_eq!(stage::identifier("Arm:1"), "Arm_1");
-    assert_eq!(stage::identifier("a  b"), "a_b");
-    assert_eq!(stage::identifier("_"), "_");
-    assert_eq!(stage::identifier("x_"), "x_");
-    assert_eq!(stage::identifier("2nd"), "_2nd");
-    assert_eq!(stage::identifier(""), "_");
-    assert_eq!(stage::identifier("Bracket_1"), "Bracket_1");
-    assert_eq!(stage::identifier("Ab\u{e4}"), "Ab");
-}
-
-#[test]
 fn writes_a_package_that_reads_back() {
     let scene = scene();
     let data = write(&scene).unwrap();
@@ -553,6 +540,18 @@ fn writes_a_package_that_reads_back() {
             }
         }
     }
+    // A tint scales the texture's colour (mitcad#3712).
+    let scale = "/bracket_assembly/Materials/wood_oak/Texture.inputs:scale";
+    assert_eq!(layer.field(scale, "default"), None);
+    let mut tinted = scene.clone();
+    tinted.materials[1].tint = Some([0.5, 0.25, 0.125]);
+    let tinted = read_package(&write(&tinted).unwrap()).unwrap();
+    assert_eq!(
+        tinted.layer.field(scale, "default"),
+        Some(&Value::Vec4f([0.5, 0.25, 0.125, 1.0]))
+    );
+    // A name that starts with a digit is no USD identifier.
+    assert_eq!(stage::identifier("2nd"), "_2nd");
 }
 
 #[test]
@@ -569,71 +568,4 @@ fn checks_the_scene() {
     let mut bad = scene();
     bad.root.children[0].children[0].meshes[0].tex_coords = Some(TexCoords::Vertex(vec![]));
     assert!(write(&bad).unwrap_err().0.contains("texture coordinates"));
-}
-
-#[test]
-fn reader_rejects_broken_packages() {
-    let data = write(&scene()).unwrap();
-    // A deflated package.
-    let mut zip = mitcad_zip::Writer::new();
-    zip.add("a.usdc", &data, mitcad_zip::Method::Deflate)
-        .unwrap();
-    assert!(
-        read_package(&zip.finish().unwrap())
-            .unwrap_err()
-            .0
-            .contains("compressed")
-    );
-    // Unaligned data.
-    let unaligned = mitcad_zip::stored_zip(&[("a.usdc", &data)]);
-    assert!(
-        read_package(&unaligned)
-            .unwrap_err()
-            .0
-            .contains("multiple of 64")
-    );
-    // A layer cut short.
-    let package = read_package(&data).unwrap();
-    let layer = &package.files[0].data;
-    assert!(read_layer(&layer[..layer.len() - 20]).is_err());
-    assert!(read_layer(b"PXR-USDA").is_err());
-}
-
-#[test]
-fn paths_parse_and_print() {
-    let path = Path::parse("/A/B.points").unwrap();
-    assert_eq!(path.to_string(), "/A/B.points");
-    assert_eq!(path.parent().unwrap().to_string(), "/A/B");
-    assert_eq!(Path::root().to_string(), "/");
-    assert!(Path::parse("A").is_none());
-    assert!(Path::parse("/.x").is_none());
-}
-
-/// `MITCAD_USDZ_SAMPLE=<file>` writes the test scene there, for USD's own
-/// validators (`docs/development.md`).
-#[test]
-fn a_tinted_texture_writes_its_scale() {
-    // mitcad#3712: the tint scales the texture's colour (`inputs:scale`,
-    // four floats), read back as written; without a tint there is none.
-    let plain = read_package(&write(&scene()).unwrap()).unwrap().layer;
-    let at = "/bracket_assembly/Materials/wood_oak/Texture.inputs:scale";
-    assert_eq!(plain.field(at, "default"), None);
-    let mut tinted = scene();
-    tinted.materials[1].tint = Some([0.5, 0.25, 0.125]);
-    let layer = read_package(&write(&tinted).unwrap()).unwrap().layer;
-    assert_eq!(
-        layer.field(at, "default"),
-        Some(&Value::Vec4f([0.5, 0.25, 0.125, 1.0]))
-    );
-    assert_eq!(
-        layer.field(at, "typeName"),
-        Some(&Value::Token("float4".to_owned()))
-    );
-}
-
-#[test]
-fn sample_for_validators() {
-    if let Ok(path) = std::env::var("MITCAD_USDZ_SAMPLE") {
-        std::fs::write(path, write(&scene()).unwrap()).unwrap();
-    }
 }

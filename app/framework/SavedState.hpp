@@ -16,6 +16,7 @@
 #include <QString>
 
 #include "framework/Json.hpp"
+#include "mcp/LogNames.hpp"
 #include "mitcad_bridge/lib.h"
 
 namespace mitcad {
@@ -29,7 +30,7 @@ inline QString markSavedState(Document& document, const QString& what) {
     document.command(rustStr(compactJson({{QStringLiteral("cmd"), QStringLiteral("mark_saved")}})));
     return {};
   } catch (const std::exception& error) {
-    qWarning().noquote() << QStringLiteral("%1 was not marked saved: %2").arg(what, modelText(error));
+    qWarning().noquote() << QStringLiteral("%1 was not marked saved: %2").arg(what, logname::text(modelText(error)));
     return errorText(error);
   }
 }

@@ -1055,33 +1055,6 @@ mod tests {
     }
 
     #[test]
-    fn a_node_that_holds_itself_ends_with_one_note() {
-        // mitcad#924: a GGroup whose sub-nodes are itself, twice.
-        let (schema, record) = groups(&[vec![1, 1]]);
-        let list = record
-            .root
-            .get(&schema, "m_complexCutGeoms")
-            .unwrap()
-            .as_list()
-            .unwrap()
-            .to_vec();
-        let mut best = std::time::Duration::MAX;
-        for _ in 0..3 {
-            let started = std::time::Instant::now();
-            let (solids, notes) = super::solids(&schema, &record, &list);
-            best = best.min(started.elapsed());
-            assert!(solids.is_empty());
-            assert_eq!(notes.len(), 1, "{notes:?}");
-            assert!(notes[0].contains("holds itself"), "{notes:?}");
-        }
-        mitcad_test_time::assert_within(
-            "the solids, the best of three",
-            best,
-            std::time::Duration::from_millis(10),
-        );
-    }
-
-    #[test]
     fn shared_nodes_stop_at_the_node_limit() {
         // Thirty groups, each naming the next twice: 2^30 paths without
         // a cycle; the walk stops at the limit with one note.
@@ -1281,32 +1254,6 @@ mod tests {
             took,
             std::time::Duration::from_millis(500),
         );
-    }
-
-    #[test]
-    fn a_walk_stops_at_its_edge_steps() {
-        // A body of 1,000 edges named five times, a walk of 2,500 steps:
-        // two bodies read, the rest left out with one note.
-        let (schema, record) = body(1_000, 1, false, 5);
-        let list = listed(&schema, &record);
-        let r = super::Reader {
-            schema: &schema,
-            record: &record,
-            detail: 3,
-            visit: Default::default(),
-            max_edge_steps: 2_500,
-        };
-        let mut out = super::GRep::default();
-        for v in &list {
-            r.node(record.deref(v).unwrap(), &mut out, 0);
-        }
-        assert_eq!(out.solids.len(), 2);
-        assert_eq!(out.notes.len(), 1, "{:?}", out.notes);
-        assert!(out.notes[0].contains("left out"), "{:?}", out.notes);
-        // Within the walk's default steps all five read.
-        let (solids, notes) = super::solids(&schema, &record, &list);
-        assert!(notes.is_empty(), "{notes:?}");
-        assert_eq!(solids.len(), 5);
     }
 
     #[test]

@@ -45,7 +45,7 @@ expect-model-text '{"query":"cam_setups"}' 'setups.0.effective_dialect' '^grbl$'
 # 2. The machine's controller, kept and shown again.
 mark
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM machine shown: router: '
 button '.*' camEditMachine
 focus-dialog '^Edit Machine$'
@@ -54,12 +54,12 @@ mark
 button '^OK$'
 wait-log '^CAM machine set: router$'
 expect-model-text '{"query": "cam_machines"}' machines.id=router.machine.controller '^richauto_dsp$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camEditMachine
 focus-dialog '^Edit Machine$'
 expect-widget-property camMachineController currentText 'RichAuto DSP'
 key Escape
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 key Escape
 wait-log '^CAM machines dialog closed$'
 

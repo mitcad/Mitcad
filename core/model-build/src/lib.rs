@@ -60,12 +60,23 @@ pub(crate) mod mount_dissolve;
 // What a mount's timeline cell holds: its component's setup, a copy's
 // features (mitcad#4578).
 pub(crate) mod mount_cell;
+// The mounts of one operation: a Count set, a pattern's copies, one panel's
+// series (mitcad#7328).
+pub(crate) mod mount_sets;
 // A shaft mounted into a hole (mitcad#4605).
 pub(crate) mod mount_shaft;
 // A frame along sketch lines (mitcad#5579).
 pub(crate) mod line_frame;
 // The room between a connector's fasteners (mitcad#3655).
 pub(crate) mod clearance;
+// The profiles that touch a side without standing on its slot (mitcad#7303).
+pub(crate) mod touching;
+
+// Piping: the choices, placing and editing, and what goes with a flange or
+// a weld (mitcad#7161).
+pub(crate) mod piping;
+pub mod piping_choice;
+pub(crate) mod piping_set;
 
 // What the design file keeps of BUILD: the sources, the records and the
 // libraries' `build` blocks (mitcad#777).
@@ -128,6 +139,9 @@ pub use mount::{MountRivetNut, RivetNutInput};
 pub use mount::{MountSetupPicks, plan_move as mount_plan_move};
 // A mount dissolved (mitcad#4578).
 pub use mount_dissolve::{MountDissolveBuild, MountDissolved};
+// The mounts of one operation, and one taken out of it (mitcad#7328).
+pub use mount_dissolve::{MountTakenOut, MountsAsked};
+pub use mount_sets::{MountOperation, MountOperationKind, mount_operation, mount_operations};
 // What a mount's timeline cell holds (mitcad#4578).
 pub use mount_cell::{MountFold, mount_folds};
 // The places of a repeat's copies, for Mount Component's preview (mitcad#4606).
@@ -207,7 +221,16 @@ pub mod prelude {
     pub(crate) use super::line_frame::LineFrameCrateOps;
     // The room between a connector's fasteners (mitcad#3655).
     pub use super::clearance::ClearanceBuild;
+    // Piping (mitcad#7161).
+    pub use super::piping::PipingBuild;
+    pub(crate) use super::piping_set::PipingSetOps;
 }
+
+// Piping (mitcad#7161).
+pub use piping::{
+    NextEnd, PipingEdit, PipingEdited, PipingInput, PipingInsert, PipingNow, PipingPlaced,
+    PipingPlan, Run, SetItem, base_angle,
+};
 
 /// Items other Mitcad crates use; not part of this crate's API.
 ///
@@ -232,7 +255,7 @@ pub mod internal {
         Fastening, Member, WoodPlan, WoodSize, shaft_axis_is_aligned, wood_json,
     };
     // The middle of a free stretch of a side (mitcad#1401).
-    pub use crate::gap::{SideGap, Standing};
+    pub use crate::gap::{Boundary, SideGap, Standing};
     // Side snaps in line with other profiles (mitcad#1886).
     pub use crate::lineup::LineUp;
     // End caps (mitcad#2243).

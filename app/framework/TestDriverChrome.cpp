@@ -41,8 +41,25 @@
 
 namespace mitcad {
 
-void TestDriver::testRibbonLabels(const QStringList& expected) {
-  whenReady([this, expected] {
+void TestDriver::testRibbonLabels(const QStringList& labels) {
+  whenReady([this, labels] {
+    // `tr:<English name>`: the catalogue's own word for the tab, so that a
+    // later translation does not break the script (mitcad#7166). A name the
+    // catalogue does not translate fails.
+    QStringList expected;
+    for (const QString& label : labels) {
+      if (!label.startsWith(QLatin1String("tr:"))) {
+        expected << label;
+        continue;
+      }
+      const QString english = label.mid(3);
+      const QString word = QCoreApplication::translate("RibbonName", english.toUtf8().constData());
+      if (word.isEmpty() || word == english) {
+        m_waitDetail = QStringLiteral("the catalogue has no translation of the tab '%1'").arg(english);
+        return false;
+      }
+      expected << word;
+    }
     auto* ribbon = m_main ? m_main->findChild<Ribbon*>() : nullptr;
     QTabBar* tabs = ribbon ? ribbon->tabBar() : nullptr;
     // The failing line names the tab that differs (mitcad#5123: a catalogue

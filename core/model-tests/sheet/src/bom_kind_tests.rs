@@ -487,7 +487,7 @@ fn a_cut_sheet_takes_flat_patterns_and_writes_their_developed_outlines() {
     let warnings = after["warnings"].as_array().unwrap();
     assert_eq!(warnings.len(), 2, "{after}");
     assert!(
-        warnings[0].as_str().unwrap().starts_with("part 2 "),
+        warnings[0].as_str().unwrap().starts_with("component 2 "),
         "{after}"
     );
 }

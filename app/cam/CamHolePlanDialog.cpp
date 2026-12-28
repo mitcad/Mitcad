@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Make Hole Operations… (hole recognition HR2; CamHolePlanDialog.hpp).
 #include "CamHolePlanDialog.hpp"
+#include "CamStockMaterials.hpp"
 
 #include "../framework/InputTurn.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/PanelDefaults.hpp"
 #include "../framework/UserText.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CamMessages.hpp"
 #include "CamUnitTexts.hpp"
 
@@ -80,7 +82,7 @@ CamHolePlanDialog::CamHolePlanDialog(Host host, int setup, std::optional<double>
   m_spot = new QCheckBox(tr("Spot Drill First"), this);
   m_spot->setObjectName(QStringLiteral("camHolePlanSpot"));
   m_spot->setChecked(settings.value(QStringLiteral("cam/holePlanSpot"), true).toBool());
-  m_spot->setToolTip(tr("One Spot for all the holes, to start the drills (not a chamfer)"));
+  m_spot->setToolTip(tr("One Spot for all the holes, to start the drills, not to chamfer the holes"));
   spotRow->addWidget(m_spot);
   spotRow->addWidget(new QLabel(tr("Spot Diameter"), this));
   m_spotDiameter = new QLineEdit(this);
@@ -196,9 +198,14 @@ void CamHolePlanDialog::ask() {
                                       QSettings().value(QStringLiteral("cam/holeToolSkip")).toStringList())}}}};
   // The made default Stock Material (Make Default on New Setup's), for
   // made tools when the setup has none.
-  const QString material = madeDefault(QStringLiteral("make.cam_setup"), QStringLiteral("stock_material"));
-  if (!material.isEmpty()) {
-    asked.insert(QStringLiteral("material"), material);
+  // A material of this design or a built-in one, by its id; a cutting
+  // group's word from before goes as it is.
+  const QString made = madeDefault(QStringLiteral("make.cam_setup"), QStringLiteral("stock_material"));
+  if (made.startsWith(QStringLiteral("mitcad/")) || made.startsWith(QStringLiteral("design/"))) {
+    asked.insert(QStringLiteral("material"),
+                 QJsonObject{{QStringLiteral("material"), made.section(QLatin1Char('/'), 1)}});
+  } else if (!made.isEmpty() && made != cam::stockFromBody() && !made.contains(QLatin1Char('/'))) {
+    asked.insert(QStringLiteral("material"), made);
   }
   if (m_min) {
     asked.insert(QStringLiteral("min"), *m_min);
@@ -210,7 +217,8 @@ void CamHolePlanDialog::ask() {
     asked.insert(QStringLiteral("spot_diameter"), *spot);
     qInfo().noquote() << QStringLiteral("CAM Make Hole Operations spot diameter: %1 mm").arg(*spot, 0, 'g', 10);
   } else if (!m_problem.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("CAM Make Hole Operations spot diameter refused: %1").arg(m_spotAsked);
+    qInfo().noquote() << QStringLiteral("CAM Make Hole Operations spot diameter refused: %1")
+                             .arg(logname::text(m_spotAsked));
   }
   QJsonArray skip;
   for (const int g : m_skipped) {
@@ -238,7 +246,8 @@ void CamHolePlanDialog::ask() {
   } catch (const std::exception& e) {
     m_plan = QJsonObject();
     m_problem = cam::camMessage(userText(QString::fromUtf8(e.what())), m_host.lengthUnit);
-    qInfo().noquote() << QStringLiteral("CAM Make Hole Operations refused: %1").arg(QString::fromUtf8(e.what()));
+    qInfo().noquote() << QStringLiteral("CAM Make Hole Operations refused: %1")
+                             .arg(logname::text(QString::fromUtf8(e.what())));
   }
   // The tools made for the holes, named in the design's unit: so shown here
   // and put in the machine.

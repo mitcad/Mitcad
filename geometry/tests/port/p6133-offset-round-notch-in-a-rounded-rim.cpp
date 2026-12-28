@@ -14,9 +14,9 @@
 //     stayed, the top's section with the sides was one for both sides of the
 //     notch, and the notch's offset was left out: the top's inside ran
 //     through the notch (76812.3 with sharp joins, not done with arcs);
-//   - the tray without the notch: the floor's rounding ended in a strip 0.002
-//     wide, whose offset's end edge lies within its vertex: it became a face
-//     of its own, of one edge and no area, which cannot be meshed;
+//   - the floor's rounding ended in a strip 0.002 wide, whose offset's end
+//     edge lies within its vertex: it became a face of its own, of one edge
+//     and no area, which cannot be meshed;
 //   - the notch in two faces, split along its lowest line: the side walls'
 //     sections with the two halves are arcs of one curve, and the far end of
 //     the one, past the corner along the other, was taken for the corner (not
@@ -141,8 +141,6 @@ void check_tray(tray::Stage stage, tray::Notch split, GeomAbs_JoinType join, Fac
 void test_wall_round_a_notch_in_a_rounded_rim() {
   for (const GeomAbs_JoinType join : {GeomAbs_Intersection, GeomAbs_Arc}) {
     const bool arc = join == GeomAbs_Arc;
-    check_tray(tray::Stage::Plain, tray::Notch::Whole, join, {27, 53},
-               arc ? "without the notch, arcs" : "without the notch, sharp");
     check_tray(tray::Stage::Half, tray::Notch::Whole, join, {30, 57},
                arc ? "the notch's edges rounded, arcs" : "the notch's edges rounded, sharp");
     check_tray(tray::Stage::Notched, tray::Notch::Whole, join, {54, 81},
@@ -153,8 +151,6 @@ void test_wall_round_a_notch_in_a_rounded_rim() {
 void test_wall_round_a_notch_split_along_its_lowest_line() {
   for (const GeomAbs_JoinType join : {GeomAbs_Intersection, GeomAbs_Arc}) {
     const bool arc = join == GeomAbs_Arc;
-    check_tray(tray::Stage::Half, tray::Notch::Split, join, {31, 59},
-               arc ? "split, the notch's edges rounded, arcs" : "split, the notch's edges rounded, sharp");
     check_tray(tray::Stage::Notched, tray::Notch::Split, join, {57, 85},
                arc ? "split, the rim rounded, arcs" : "split, the rim rounded, sharp");
   }

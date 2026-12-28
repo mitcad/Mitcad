@@ -80,7 +80,6 @@ qt-choice input_result 'Split into Pieces'
 expect-choice-text result '^Split into Pieces$'
 wait-log '^Preview Print Regions: ok' 60
 wait-idle 60
-screenshot '${MITCAD_TEST_WORK}/print-regions-split-preview.png'
 mark
 click-logged '^Panel Print Regions OK at '
 wait-log '^Added print regions of F2[.]b0: 1 regions, split$' 60
@@ -272,7 +271,6 @@ expect-choice-text region '^Region 2$'
 expect-choice-text color '^Blue$'
 wait-log '^Preview Print Regions: ok' 60
 wait-idle 60
-screenshot '${MITCAD_TEST_WORK}/print-regions-colors-preview.png'
 
 # OK: the feature with the two regions.
 mark

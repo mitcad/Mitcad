@@ -133,4 +133,4 @@ grep -q "faces that could not be meshed" "$UI_LOG" && ui_fail "faces failed to m
 # The jobs' display meshings, for the record.
 grep -E "Display meshes of |Mesh trace " "$UI_LOG" | cut -c1-260
 ui_stop_app
-echo "PASS: preview meshing"
+ui_finish "preview meshing"

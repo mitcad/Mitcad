@@ -104,6 +104,12 @@ mod creased_body;
 pub(crate) mod swept;
 pub(crate) mod swept_map;
 pub(crate) use swept::swept_flange;
+// The finished straights of a Contour Flange's lines (mitcad#7307).
+mod contour_lines;
+// Jog: a step in a sheet, two of the Fold's bends with a flat wall between
+// them (mitcad#7240).
+mod jog;
+pub(crate) use jog::jog;
 
 use super::*;
 use crate::features::sheet::SheetRulesDef;

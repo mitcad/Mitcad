@@ -1,14 +1,45 @@
 # SPDX-License-Identifier: MIT
 # D for the 3D view's Dimension (the 3D Print tab's annotation) beside D, F,
 # D, C and D, S (mitcad#6711, GitHub mitcad/Mitcad#1935), on
-# shortcut-one-key-start.json; the wrapper writes the settings, the
-# drawing's Dimension without its default D.
+# shortcut-one-key-start.json; the wrapper writes the settings, with
+# Ctrl+Alt+F9 for the 3D view's Dimension to find its row by. The drawing's
+# Dimension keeps its default D (mitcad#6800).
+#   0. Keyboard Shortcuts: "Dimension (Drawing)" is the drawing's row; D
+#      recorded for the 3D view's Dimension marks no conflict, OK saves it.
 #   1. D, F: Fillet at once, and no Dimension, not after the pause either.
-#   2. D, C: Chamfer; D, S: Shell.
-#   3. D and a pause: Dimension.
-#   4. D, then Esc: nothing.
+#      D, C and D, S go the same way (shortcut-one-key-start.mitcad-ui).
+#   2. D and a pause: Dimension.
+#   3. D, then Esc: nothing.
+#   4. In the drawing D starts the drawing's Dimension at once, and not the
+#      3D view's; E, only the model's, is kept from it as before.
 # Run by tools/ui-shortcut-one-key-start-test.sh.
 wait-idle 30
+
+# 0. D for both Dimensions.
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
+focus-widget shortcutSearch
+type "Dimension (Drawing)"
+key Down
+wait-log '^Keyboard Shortcuts row: Dimension \(Drawing\) \| Drawing \| D$'
+focus-widget shortcutSearch
+key ctrl+a
+type "Ctrl+Alt+F9"
+key Down
+wait-log '^Keyboard Shortcuts row: Dimension \| 3D View \| Ctrl\+Alt\+F9$'
+key Return
+wait-log '^Keyboard Shortcuts recording: Dimension \| 3D View$'
+key d Return
+wait-log '^Keyboard Shortcuts key: Dimension \| 3D View = D$'
+focus-widget shortcutSearch
+key Return
+wait-log '^Keyboard Shortcuts saved$'
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+expect-no-log '^Keyboard Shortcuts (conflict|marked conflicts: [1-9])'
 
 # 1. D, F, longer than the pause.
 focus-widget modelView
@@ -23,27 +54,7 @@ key Escape
 wait-log '^Command Fillet cancelled$'
 wait-idle
 
-# 2. The other two.
-focus-widget modelView
-mark
-key d c
-wait-log '^Shortcut sequence: D, C$'
-wait-log '^Command Chamfer started$'
-key Escape
-wait-log '^Command Chamfer cancelled$'
-wait-idle
-expect-no-log '^Command Dimension started$'
-focus-widget modelView
-mark
-key d s
-wait-log '^Shortcut sequence: D, S$'
-wait-log '^Command Shell started$'
-key Escape
-wait-log '^Command Shell cancelled$'
-wait-idle
-expect-no-log '^Command Dimension started$'
-
-# 3. D alone, after the pause.
+# 2. D alone, after the pause.
 focus-widget modelView
 mark
 key d
@@ -54,7 +65,7 @@ key Escape
 wait-log '^Command Dimension cancelled$'
 wait-idle
 
-# 4. D, then Esc.
+# 3. D, then Esc.
 focus-widget modelView
 mark
 key d
@@ -63,4 +74,24 @@ key Escape
 wait-log '^Shortcut sequence cancelled: D \(Esc\)$'
 sleep 1500
 expect-no-log '^Command .+ started$'
+
+# 4. The same keys in the drawing.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+focus-widget drawingSheet
+mark
+key d
+wait-log '^Drawing tool: Dimension$'
+wait-idle
+expect-no-log '^Shortcut sequence |^Command Dimension started$|^Drawing shortcut ignored: |^Drawing closed$'
+key Escape
+wait-idle
+focus-widget drawingSheet
+mark
+key e
+wait-log '^Drawing shortcut ignored: E$'
+expect-no-log '^Drawing closed$|^Command .+ started$'
 expect-never 'Conflicting saved shortcuts are disabled|Disabled shortcut pressed|TestDriver: FAIL'

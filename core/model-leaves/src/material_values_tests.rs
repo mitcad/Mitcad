@@ -207,7 +207,7 @@ const RANGED: [&str; 5] = [
     "specific_heat",
 ];
 
-const FAMILIES: [Family; 11] = [
+const FAMILIES: [Family; 19] = [
     Family {
         ids: "aluminum/",
         density: (2.63, 2.85),
@@ -340,9 +340,109 @@ const FAMILIES: [Family; 11] = [
         ],
         tensile_over_yield: (1.0, 2.0),
     },
+    // The European grades (mitcad#7235).
+    Family {
+        ids: "en_steel/",
+        density: (7.7, 7.9),
+        ranges: [
+            (200e3, 215e3),
+            (0.27, 0.31),
+            (10.5, 13.5),
+            (33.0, 66.0),
+            (430.0, 500.0),
+        ],
+        tensile_over_yield: (1.0, 2.0),
+    },
+    Family {
+        ids: "en_stainless/",
+        density: (7.6, 8.05),
+        ranges: [
+            (190e3, 222e3),
+            (0.26, 0.32),
+            (9.5, 18.0),
+            (13.0, 30.0),
+            (410.0, 510.0),
+        ],
+        tensile_over_yield: (1.0, 3.2),
+    },
+    Family {
+        ids: "en_castiron/en-gjl-",
+        density: (6.9, 7.35),
+        ranges: [
+            (66e3, 145e3),
+            (0.21, 0.30),
+            (9.5, 12.5),
+            (38.0, 60.0),
+            (440.0, 550.0),
+        ],
+        tensile_over_yield: (1.0, 9.0),
+    },
+    Family {
+        ids: "en_castiron/en-gjs-",
+        density: (7.0, 7.2),
+        ranges: [
+            (155e3, 180e3),
+            (0.26, 0.31),
+            (10.5, 13.0),
+            (30.0, 40.0),
+            (440.0, 550.0),
+        ],
+        tensile_over_yield: (1.0, 2.0),
+    },
+    Family {
+        ids: "en_aluminum/",
+        density: (2.63, 2.85),
+        ranges: [
+            (68e3, 76e3),
+            (0.32, 0.35),
+            (21.0, 24.5),
+            (110.0, 240.0),
+            (850.0, 970.0),
+        ],
+        tensile_over_yield: (1.0, 2.3),
+    },
+    Family {
+        ids: "en_copper/",
+        density: (8.3, 9.0),
+        ranges: [
+            (90e3, 135e3),
+            (0.3, 0.38),
+            (16.0, 21.0),
+            (45.0, 400.0),
+            (360.0, 450.0),
+        ],
+        tensile_over_yield: (1.0, 3.5),
+    },
+    // From polyolefins, lighter than water, to a fluoropolymer; from soft
+    // plastics to one filled with glass.
+    Family {
+        ids: "en_plastic/",
+        density: (0.88, 2.25),
+        ranges: [
+            (400.0, 12e3),
+            (0.3, 0.48),
+            (20.0, 220.0),
+            (0.1, 0.5),
+            (900.0, 2300.0),
+        ],
+        tensile_over_yield: (1.0, 2.0),
+    },
+    // Along the grain.
+    Family {
+        ids: "en_timber/",
+        density: (0.35, 0.5),
+        ranges: [
+            (9e3, 15e3),
+            (0.3, 0.5),
+            (3.0, 6.0),
+            (0.1, 0.3),
+            (1200.0, 2000.0),
+        ],
+        tensile_over_yield: (1.0, 2.0),
+    },
 ];
 
-/// Every value of the dataset's metals, printing materials and woods is one
+/// Every value of the dataset's metals, plastics, printing materials and woods is one
 /// its family can have: a slip of a decimal place fails here.
 #[test]
 fn every_value_is_one_its_family_can_have() {
@@ -377,7 +477,7 @@ fn every_value_is_one_its_family_can_have() {
         );
     }
     assert!(outside.is_empty(), "{}", outside.join("\n"));
-    assert!(checked > 700, "{checked} values");
+    assert!(checked > 1000, "{checked} values");
     // MitCad's own entries behind built-in materials: the metals.
     for (id, modulus, expansion) in [
         ("copper", (110e3, 130e3), (16.0, 18.0)),
@@ -393,5 +493,65 @@ fn every_value_is_one_its_family_can_have() {
         };
         has("youngs_modulus", modulus);
         has("thermal_expansion", expansion);
+    }
+}
+
+/// The least strengths EN 10025-2 and EN 10149-2 name their steels by, up to
+/// 16 mm, and the tensile strengths beside them.
+#[test]
+fn european_structural_steels_yield_as_their_names_say() {
+    for (grade, yields, tensile) in [
+        ("s235jr", 235.0, 360.0),
+        ("s275jr", 275.0, 410.0),
+        ("s355j2", 355.0, 470.0),
+        ("s355mc", 355.0, 430.0),
+        ("s420mc", 420.0, 480.0),
+        ("s500mc", 500.0, 550.0),
+        ("s700mc", 700.0, 750.0),
+        ("p235gh", 235.0, 360.0),
+        ("p265gh", 265.0, 410.0),
+    ] {
+        let id = format!("en_steel/{grade}");
+        near(&id, "yield_strength", yields, 1e-9);
+        near(&id, "tensile_strength", tensile, 1e-9);
+    }
+}
+
+/// The cast irons' names are their least tensile strength and, the ductile
+/// ones', their elongation; the copper alloys' tempers (R250) the least
+/// tensile strength.
+#[test]
+fn european_cast_irons_and_copper_tempers_are_as_their_names_say() {
+    for (id, tensile) in [
+        ("en_castiron/en-gjl-200", 200.0),
+        ("en_castiron/en-gjl-250", 250.0),
+        ("en_castiron/en-gjs-400-15", 400.0),
+        ("en_castiron/en-gjs-500-7", 500.0),
+        ("en_copper/cw004a/r250", 250.0),
+        ("en_copper/cw614n/r430", 430.0),
+        ("en_copper/cw508l/r350", 350.0),
+        ("en_copper/cw453k/r450", 450.0),
+    ] {
+        near(id, "tensile_strength", tensile, 1e-9);
+    }
+    near("en_castiron/en-gjs-400-15", "elongation", 15.0, 1e-9);
+    near("en_castiron/en-gjs-500-7", "elongation", 7.0, 1e-9);
+}
+
+/// Timber's values are along the grain, where EN 338 gives C24 a mean
+/// modulus of 11 000 MPa and a characteristic tensile strength of 14.5 MPa,
+/// and EN 14080 gives GL24h 11 500 and 19.2 (across the grain: about a
+/// thirtieth); both say so.
+#[test]
+fn european_timber_is_along_the_grain() {
+    for (id, modulus, tensile) in [
+        ("en_timber/c24", 11_000.0, 14.5),
+        ("en_timber/gl24h", 11_500.0, 19.2),
+    ] {
+        near(id, "youngs_modulus", modulus, 1e-9);
+        near(id, "tensile_strength", tensile, 1e-9);
+        let reference = entry(id).unwrap().reference.as_ref().unwrap();
+        let grade = reference.grade.as_deref().unwrap();
+        assert!(grade.contains("along the grain"), "{id}: {grade}");
     }
 }

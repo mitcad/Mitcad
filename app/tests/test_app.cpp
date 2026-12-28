@@ -433,7 +433,14 @@ void shortcutBindingTests() {
     const ReservedShortcut ok = rowOf("command.accept");
     CHECK(ok.name == QStringLiteral("OK"));
     CHECK((ok.keys == QList<QKeySequence>{QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_Enter)}));
-    CHECK(rowOf("browser.rename").contexts == unsigned(ModelShortcutContext));
+    // A command panel's third button (mitcad#7113): its keys are no
+    // command's, and Ctrl+Enter stays the panel's OK.
+    const ReservedShortcut share = rowOf("command.accept_and_share");
+    CHECK(share.name == QStringLiteral("OK and Share with AI"));
+    CHECK((share.keys ==
+           QList<QKeySequence>{QKeySequence(Qt::ALT | Qt::Key_Return), QKeySequence(Qt::ALT | Qt::Key_Enter)}));
+    CHECK(share.contexts == unsigned(CommandShortcutContext) && !share.browserFocus);
+    CHECK(rowOf("browser.rename").contexts == unsigned(ModelShortcutContext | DrawingShortcutContext));
     // Ctrl+F, F2 and Delete work while the Browser or the timeline has the
     // keyboard focus; OK and Select All everywhere.
     CHECK(timeline.browserFocus && rowOf("browser.rename").browserFocus && rowOf("browser.delete").browserFocus);
@@ -557,7 +564,9 @@ void shortcutContextTests() {
     registry.add(command("tools.search", CommandDef::Mode::Any, s, true));
     registry.add(command("sketch.spline", CommandDef::Mode::Sketch, QKeySequence(), false));
     registry.add(command("sketch.create", CommandDef::Mode::Model, altS, false));
-    CHECK(registry.shortcutContexts(search) == AllShortcutContexts);
+    // (A command of no drawing: CommandDef::inDrawing is as it starts.)
+    CHECK(registry.shortcutContexts(search) ==
+          unsigned(ModelShortcutContext | SketchShortcutContext | CommandShortcutContext));
     CHECK(registry.shortcutContexts(spline) == SketchShortcutContext);
     CHECK(registry.shortcutContexts(create) == ModelShortcutContext);
     CHECK(registry.defaultShortcutConflicts().isEmpty());
@@ -587,7 +596,7 @@ void shortcutContextTests() {
     CHECK(shortcutContextPhrase(ModelShortcutContext | SketchShortcutContext) ==
           QStringLiteral("in the 3D view and in a sketch"));
     CHECK(shortcutContextPhrase(AllShortcutContexts) ==
-          QStringLiteral("in the 3D view, in a sketch and while a command panel is open"));
+          QStringLiteral("in the 3D view, in a sketch, while a command panel is open and in a drawing"));
     CHECK(shortcutContextName(CommandShortcutContext) == QStringLiteral("Command Panel"));
     CHECK(shortcutContextName(ModelShortcutContext | SketchShortcutContext) == QStringLiteral("3D View, Sketch"));
     // ...unless Command Search moves there too.
@@ -727,7 +736,7 @@ void shortcutContextTests() {
     CHECK(recentAction != nullptr);
     CHECK(registry.defaultShortcutConflicts().isEmpty());
     CHECK(registry.shortcutConflicts().isEmpty());
-    CHECK(registry.shortcuts(recent).size() == 3);
+    CHECK(registry.shortcuts(recent).size() == 4);
     for (const unsigned context : shortcutContextList(AllShortcutContexts)) {
       CHECK(registry.shortcut(recent, context) == ctrlR);
     }
@@ -1391,6 +1400,31 @@ void printTests() {
     const mitcad::SelectionItem bracket{mitcad::SelectKind::Component, QStringLiteral("C4"), QString(), QString(),
                                         QStringLiteral("O7")};
     CHECK(mitcad::printStartBodies({bracket}, bracketed, &selected) == mitcad::Selection({body("F4.b0", "O7")}));
+    CHECK(selected);
+  }
+  // A wing that is only its structure's reference (mitcad#7196) goes with
+  // neither the design nor its component, only by itself.
+  {
+    QJsonObject wing = instance("F1.b0", {QStringLiteral("O1")}, "Wing:1", true);
+    wing.insert(QStringLiteral("reference"), true);
+    const QJsonArray structured{wing, instance("F2.b0", {QStringLiteral("O1")}, "Wing:1", true)};
+    const mitcad::SelectionItem component{mitcad::SelectKind::Component, QStringLiteral("C1"), QString(), QString(),
+                                          QStringLiteral("O1")};
+    const mitcad::Selection rib{body("F2.b0", "O1")};
+    CHECK(mitcad::printStartBodies({}, structured, &selected) == rib);
+    CHECK(!selected);
+    // The wing is told in both cases, and not when it is picked or hidden.
+    CHECK(mitcad::printStartReferences({}, false, rib, structured) == QJsonArray{wing});
+    CHECK(mitcad::printStartReferences({component}, true, rib, structured) == QJsonArray{wing});
+    CHECK(mitcad::printStartReferences(rib, true, rib, structured).isEmpty());
+    CHECK(mitcad::printStartBodies({component}, structured, &selected) == rib);
+    CHECK(selected);
+    const mitcad::Selection outer{body("F1.b0", "O1")};
+    CHECK(mitcad::printStartReferences(outer, true, outer, structured).isEmpty());
+    QJsonObject unlit = wing;
+    unlit.insert(QStringLiteral("visible"), false);
+    CHECK(mitcad::printStartReferences({}, false, rib, {unlit}).isEmpty());
+    CHECK(mitcad::printStartBodies(outer, structured, &selected) == outer);
     CHECK(selected);
   }
 
@@ -2938,6 +2972,14 @@ void timelineSearchTests() {
   CHECK(TimelineQuery::parse(QStringLiteral("\"construction plane\"")).matches(plane));
   CHECK(!TimelineQuery::parse(QStringLiteral("fillet plane")).matches(fillet));
   CHECK(TimelineQuery::parse(QStringLiteral("  ")).isEmpty());
+  // A name shown otherwise than it is stored: by either (mitcad#7050).
+  TimelineSearchItem frame;
+  frame.name = QStringLiteral("mount:end_a");
+  frame.shownName = QStringLiteral("End A");
+  frame.type = QStringLiteral("joint_origin");
+  CHECK(TimelineQuery::parse(QStringLiteral("\"end a\"")).matches(frame));
+  CHECK(TimelineQuery::parse(QStringLiteral("mount:end_a")).matches(frame));
+  CHECK(!TimelineQuery::parse(QStringLiteral("\"end b\"")).matches(frame));
   // Components: in: or component:, quoted names with spaces, alternatives.
   CHECK(TimelineQuery::parse(QStringLiteral("fillet in:\"left arm\"")).matches(fillet));
   CHECK(!TimelineQuery::parse(QStringLiteral("fillet in:\"left arm\"")).matches(broken));
@@ -3506,6 +3548,17 @@ void viewNavigationTests() {
   CHECK(moving.active() && !moving.moving());
   moving.setTurning(false);
   CHECK(moving.update(2030, false) == Change::Ended && !moving.moving());
+  // A frame about to be drawn knows the input that came with it before the
+  // state is evaluated (mitcad#7385: lighter frames only in a motion): the
+  // first wheel step of a burst, the release of a drag, the turntable.
+  moving.stepped(3000);
+  CHECK(!moving.moving() && moving.movingAt(3000, false) && !moving.movingAt(3000 + quiet, false));
+  moving.setButtons(true);
+  moving.update(4000, false);
+  moving.setButtons(false);
+  CHECK(moving.moving() && !moving.movingAt(4010, false) && moving.movingAt(4010, true));
+  moving.setTurning(true);
+  CHECK(!moving.movingAt(4010, false));
 }
 
 // Where an orthographic render's camera stands (mitcad#215): on the view's

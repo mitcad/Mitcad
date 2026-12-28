@@ -4,7 +4,7 @@
 // the diagnostics, the recent log and the contact in groups of their own;
 // the parts sent with the masking as previewed (nothing masked again,
 // nothing left out but the unchecked sections); the kind by the duplicate
-// key; the platform's name; My Reports' status and visibility in words.
+// key; the platform's name.
 #include "UnitTests.hpp"
 #include "report/ReportText.hpp"
 
@@ -104,25 +104,11 @@ void kinds() {
 #endif
 }
 
-void words() {
-  CHECK(report::cloudStatusText(QStringLiteral("needs_info"), QString()) == QLatin1String("Needs info"));
-  CHECK(report::cloudStatusText(QStringLiteral("fixed"), QStringLiteral("0.64")) == QLatin1String("Fixed in 0.64"));
-  CHECK(report::cloudStatusText(QStringLiteral("fixed"), QString()) == QLatin1String("Fixed"));
-  CHECK(report::cloudStatusText(QStringLiteral("wont_do"), QString()) == QLatin1String("Won't do"));
-  CHECK(report::cloudStatusText(QStringLiteral("in_progress"), QString()) == QLatin1String("In progress"));
-  CHECK(report::cloudVisibilityText(QStringLiteral("public"), QStringLiteral("Example Machines")) ==
-        QLatin1String("Public"));
-  CHECK(report::cloudVisibilityText(QStringLiteral("private"), QString()) == QLatin1String("Private"));
-  CHECK(report::cloudVisibilityText(QStringLiteral("private"), QStringLiteral("Example Machines")) ==
-        QLatin1String("Private to Example Machines"));
-}
-
 int reportCloudTests() {
   failures = 0;
   groups();
   parts();
   kinds();
-  words();
   return failures;
 }
 

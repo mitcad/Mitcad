@@ -12,10 +12,11 @@
 #      within 0.01 mm; the view draws the faces with the legend naming the
 #      three classes.
 #   3. Tolerance 0.05 mm: the same classes within it.
-#   4. OK keeps it as Symmetry1, shown; the model's query agrees; its light
-#      bulb hides and shows it; a double-click edits it with its plane and
-#      tolerance; saved (the runner checks the file); deleted from its
-#      context menu and undone.
+#   4. OK keeps it as Symmetry1, shown; the model's query agrees; a
+#      double-click edits it with its plane and tolerance; saved (the runner
+#      checks the file).
+#      (Its light bulb, Delete and Undo, the same for every kept analysis:
+#      accessibility-analysis.mitcad-ui.)
 expect-ever 'View area' 600
 wait-idle 600
 command view.fit
@@ -65,18 +66,6 @@ expect-no-log '^Section analysis at '
 capture-model-number kept '{"query":"symmetry_check","bodies":["F1.b0"],"mode":"reference","references":["yz"],"tolerance":0.01,"triangles":false}' symmetric_share
 expect-near ${kept} 1 1e-9 1e-9
 
-# The light bulb hides and shows it.
-mark
-click-logged '^Browser eye Root/Analysis/Symmetry1 at '
-wait-log '^Visibility Root/Analysis/Symmetry1: hidden' 20
-wait-log '^Print overlay: none' 30
-wait-idle 60
-mark
-click-logged '^Browser eye Root/Analysis/Symmetry1 at '
-wait-log '^Visibility Root/Analysis/Symmetry1: shown' 20
-wait-log 'legend Symmetry1: ' 60
-wait-idle 60
-
 # A double-click edits it with its plane and tolerance; Esc leaves it as
 # it was.
 mark
@@ -94,17 +83,4 @@ mark
 command file.save
 wait-log 'Saved .*symmetry-box[.]mitcad' 30
 wait-idle
-
-# Deleted from its context menu, and undone.
-mark
-context-menu-logged '^Browser Root/Analysis/Symmetry1 at ' 'Delete'
-wait-log '^Context menu: Edit Symmetry Check [|] Hide [|] Rename [|] Delete' 20
-wait-log '^Deleted analysis Symmetry1' 20
-wait-log '^Print overlay: none' 30
-wait-idle 60
-mark
-key ctrl+z
-wait-log '^Undo: Delete Symmetry1' 20
-wait-log 'legend Symmetry1: ' 60
-wait-idle 60
 expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

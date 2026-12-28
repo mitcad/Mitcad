@@ -8,7 +8,10 @@
 // each state of the model (CommandContext::sketchFacts, mitcad#6628).
 // Plain Qt Core, read from the model's JSON answers.
 
+#include <optional>
+
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QString>
 
 #include "../framework/Command.hpp"
@@ -36,6 +39,27 @@ QString sketchCurveType(const QString& sketch, const QString& curve, const Comma
 bool planeCurveTakes(const SelectionItem& item, const CommandContext& context);
 // Why a click on a 3D sketch's curve is not taken; empty when it is.
 QString planeCurveRefusal(const SelectionItem& item, const CommandContext& context);
+
+// --- Closed flat loops of a 3D sketch out of its sketch plane
+// (mitcad#7383): Extrude, Revolve, Sweep and Loft take one by a click
+// inside it (InputDef::spatialLoops), as a profile (SelectKind::Profile)
+// named as the `spatial_profiles` query names it, and write it as a profile
+// of its curves (CommandSupport.hpp, spatialLoopEntries).
+
+// The loop a picked profile is; none for a region of a sketch plane and
+// anything else. While a job computes the model, as it was last read
+// (CommandContext::lastSpatialLoops): the rules that show and hide a
+// panel's rows ask this at any time.
+std::optional<CommandContext::SpatialLoop> spatialLoopOf(const SelectionItem& item, const CommandContext& context);
+// Whether one of the items is such a loop.
+bool holdsSpatialLoop(const Selection& items, const CommandContext& context);
+// The loops a saved profile of curves takes, as picked profiles; none when
+// it takes anything else (curves in a sketch plane or of several sketches,
+// a loop that closes no more), which the panel shows as before.
+std::optional<Selection> spatialLoopItems(const QJsonValue& entries, const CommandContext& context);
+// planeCurveRefusal in the Profiles of those commands: a curve that bounds
+// such a loop says to click inside it.
+QString profileCurveRefusal(const SelectionItem& item, const CommandContext& context);
 
 // Whether a path input takes an item: a 3D sketch's curve only when it can
 // be a path piece, a whole 3D sketch only when it is one route, a feature

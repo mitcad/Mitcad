@@ -36,7 +36,8 @@ $locked = Join-Path $work 'locked.dxf'
 if (Test-Path $locked) { Set-ItemProperty -Path $locked -Name IsReadOnly -Value $false }
 Copy-Item -Force (Join-Path $work 'site.dxf') $locked
 Set-ItemProperty -Path $locked -Name IsReadOnly -Value $true
-$env:MITCAD_TEST_WORK = $work
+# In the model's JSON command: forward slashes.
+$env:MITCAD_TEST_WORK = $work.Replace('\', '/')
 $env:MITCAD_TEST_STEP_MS = '100'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/drafting-xref-clip-edit.mitcad-ui'
 Ui-StartApp 'drafting-xref-clip-edit' @('--ui=qt', '--no-mcp', '--open', $design)

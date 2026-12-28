@@ -296,10 +296,22 @@ void menuFamilyTests() {
       {"insert-sheet-parts", "sheet-bump-bend"},
       // Swept Flange after Contour Roll there (mitcad#6670).
       {"sheet-swept-flange", "sheet-contour-roll", "sheet-lofted-flange", "sheet-contour-flange"},
+      // Jog between Fold and Bump Bending there (mitcad#7240).
+      {"sheet-jog", "sheet-fold", "sheet-bump-bend", "sheet-bend", "sheet-flange"},
       // The Model tab's Sketch Mode: its Constraints group's buttons and
       // menu, with Erase of the Modify group beside it (mitcad#6203).
       {"coincident", "constraint-horizontal", "constraint-vertical", "tangent", "equal", "parallel", "perpendicular",
        "fix", "concentric", "collinear", "symmetry", "constraints-delete", "delete"},
+      // The drop motion's player: to the start, play, pause and to the end
+      // (mitcad#7256).
+      {"player-to-start", "render-resume", "render-pause", "player-to-end"},
+      // Folding's, with the steps from fold to fold.
+      {"player-to-start", "player-step-back", "render-resume", "render-pause", "player-step-on", "player-to-end"},
+      // The CNC simulation's, with the jumps to an operation, a tool change
+      // and a problem (mitcad#7257).
+      {"player-to-start", "player-previous-tool-change", "player-previous-operation", "player-step-back",
+       "render-resume", "render-pause", "player-step-on", "player-next-operation", "player-next-tool-change",
+       "player-to-end", "player-previous-problem", "player-next-problem"},
   };
   struct Size {
     int side;

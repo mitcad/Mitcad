@@ -16,12 +16,11 @@
 // The bodies: the stress corpus' notched hole items (mitcad#3558): a closed
 // spline outline of 30 extruded 25, holes of 3.2 at x = -26.8 (the one at
 // y = -4.8 breaks the outline), 10 deep, then a square notch of 3.8, 12.5
-// deep, on the top's +y edge; the same with a box cut breaking the outline
-// instead of the hole; chamfered 3.2 across the top and 1.6 down as the
+// deep, on the top's +y edge; chamfered 3.2 across the top and 1.6 down as the
 // items' resolved scripts do (the outline's lower piece and the notch's
 // edges), and the other edge sets of the ticket. Then a block whose +y top
-// edge a hole breaks, and the same block with square, leaning and leaning
-// back notches, whose chamfers end at the notch's plane wall, exact.
+// edge a hole breaks, and the same block with square, leaning and leaning back
+// notches, whose chamfers end at the notch's plane wall, exact.
 
 #include <cmath>
 #include <cstddef>
@@ -208,16 +207,6 @@ void test_holed_outline() {
   check_built("holes: whole loop", chamfer_top(body, 25.0, joined(joined(kLower, kUpperLeft), kNotch), 3.2, 1.6));
 }
 
-// The same with a box cut breaking the outline: refused where the bevel is
-// wider than the box reaches into the top, built where it is narrower.
-void test_box_cut_outline() {
-  const TopoDS_Shape body = notched_outline(true);
-  check_refused("box: lower piece and notch", chamfer_top(body, 25.0, joined(kLower, kNotch), 3.2, 1.6));
-  check_refused("box: lower piece", chamfer_top(body, 25.0, kLower, 3.2, 1.6));
-  check_refused("box: upper left piece", chamfer_top(body, 25.0, kUpperLeft, 3.2, 1.6));
-  check_built("box: lower piece at 1.0", chamfer_top(body, 25.0, kLower, 1.0, 0.5));
-}
-
 // A block 60 x 40 x 25 whose +y top edge (y = 20) a cut breaks; the edge
 // from the block's corner at x = -30 up to the cut chamfered.
 TopoDS_Shape block_less(const TopoDS_Shape& cut) {
@@ -287,6 +276,5 @@ void test_block_plane_walls() {
 } // namespace
 
 MITCAD_PORT_TEST("3972", test_holed_outline);
-MITCAD_PORT_TEST("3972", test_box_cut_outline);
 MITCAD_PORT_TEST("3972", test_block_hole);
 MITCAD_PORT_TEST("3972", test_block_plane_walls);

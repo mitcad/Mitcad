@@ -12,15 +12,17 @@
 # linked twice (Machine:1, O1, and Machine:2, O2, 400 mm apart; the base
 # feature F1 holds F1.b0-F1.b2).
 #   1. Docked: Envelope (its test shortcut) with Machine:1 picked in the
-#      browser, Automatic Detail Size off and 20 mm: previewed, OK adds
+#      browser, Automatic Detail Size off and 25 mm: previewed, OK adds
 #      Envelope1 (F3) in the root, its body F3.b0 shown with the boxes.
-#   2. Envelope1 edited: the panel opens with Machine:1 and 20 mm; 30 mm,
-#      OK. Undo takes the edit back, a second undo the envelope.
+#   2. Envelope1 edited: the panel opens with Machine:1 and 25 mm (not the
+#      field's default, 20 mm): " + 5 mm" typed after it, OK. Undo takes the
+#      edit back, a second undo the envelope.
 #   3. Floating: Envelope on Machine:1 with the automatic detail size, OK.
 #   4. Show as Envelope... on Machine:2's row (its menu also offers Show
 #      All as Envelope...) at 20 mm: Machine:2 alone shows one body (a
 #      component of its own, Machine Envelope:2), Machine:1 keeps its
-#      three. Show in Full on its row: the three bodies in both again.
+#      three. Its row then offers both Show as Envelope... and Show in
+#      Full; Show in Full: the three bodies in both again.
 #      Undo: Machine:2 by its envelope again.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-envelope-command-test.ps1 [-App build\dev\mitcad.exe] [-Cli build\dev\tools\cli\mitcad-cli.exe] [-Out dir] [-QtBin dir]
@@ -177,12 +179,12 @@ function Expect-ShownWith([string]$Body, [bool]$Present, [string]$Description) {
 
 $boxes = @('F1.b0 in O1', 'F2.b0 in O1')
 
-Ui-StartApp 'envelope-command' @('--open', $cell)
+Ui-StartApp 'envelope-command' @('--open', $cell) -Docked
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
 Ui-ExpectLog 'Browser Root/Machine:1 at' 'the browser lists Machine:1'
 Expect-Shown $boxes 'the machine''s two boxes shown'
 
-Write-Host '--- 1. Docked: Envelope of Machine:1 at 20 mm'
+Write-Host '--- 1. Docked: Envelope of Machine:1 at 25 mm'
 Ui-Mark
 Ui-Step 'envelope (F8)'                  { Ui-Key 'F8' }
 Ui-ExpectNew 'Command Envelope started' 'the panel opened' 30
@@ -191,21 +193,33 @@ Ui-Step 'pick Machine:1 in the browser'  { Ui-ClickLogged 'Browser Root/Machine:
 Ui-ExpectNew 'Envelope Source: 1 component' 'Machine:1 picked as the source'
 Ui-Mark
 Ui-Step 'Automatic Detail Size off'      { Ui-ClickLogged 'Panel Envelope input automatic' }
-Ui-Step 'detail size 20'                 { Ui-TypeIn 'Panel Envelope input detail' '20' }
+Ui-Step 'detail size 25'                 { Ui-TypeIn 'Panel Envelope input detail' '25' }
 Ui-ExpectNew 'Preview Envelope: ok' 'previewed' 60
 Ui-Mark
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
-Ui-ExpectNew 'Added envelope of 1 component in O1, detail size 20 mm' 'the envelope added' 60
+Ui-ExpectNew 'Added envelope of 1 component in O1, detail size 25 mm' 'the envelope added' 60
 Ui-ExpectLog 'Timeline Envelope1 at ' 'Envelope1 in the timeline'
 Expect-Shown ($boxes + 'F3.b0') 'the envelope shown beside the boxes'
 if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
 
-Write-Host '--- 2. Envelope1 edited to 30 mm, then undone'
+Write-Host '--- 2. Envelope1 edited from 25 mm to 30 mm, then undone'
 Ui-Mark
 Ui-Step 'edit Envelope1 (double-click)'  { Ui-DoubleClickLogged 'Timeline Envelope1' }
 Ui-ExpectNew 'Editing F3 with Envelope' 'the envelope opens for editing' 30
+Ui-ExpectNew 'Envelope Source: 1 component' 'with Machine:1 as its source'
 Ui-Mark
-Ui-Step 'detail size 30'                 { Ui-TypeIn 'Panel Envelope input detail' '30' }
+# Typed after what the field holds, so that the line shows what it opened
+# with ("Panel field <input>: <text>", MITCAD_LOG_TYPED_TEXT).
+Ui-Step '5 mm added to the detail size' {
+  Ui-ClickLogged 'Panel Envelope input detail'
+  Ui-SyncOr 200
+  Ui-Key 'End'
+  Ui-Type ' + 5 mm'
+}
+Ui-Sync
+$typedDetail = Ui-LastMatch '^Panel field detail: (.*)$'
+if ("$typedDetail" -notmatch '^25( mm)? \+ 5 mm$') { Ui-Fail "the edit did not open with 25 mm: the field holds '$typedDetail'" }
+Write-Host "ok   the edit opened with 25 mm: $typedDetail"
 Ui-ExpectNew 'Preview Envelope: ok' 'the edit previewed' 60
 Ui-Mark
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
@@ -263,6 +277,7 @@ Expect-Shown ($first + 'F2.b0 in O2') 'Machine:2 one body, Machine:1 its three'
 Ui-ExpectLog 'Browser Root/Machine Envelope:2 at' 'Machine:2 placed by a component of its own'
 
 Row-Menu 'Machine Envelope:2'
+Expect-Entry 'Show as Envelope...' $true
 Expect-Entry 'Show in Full' $true
 Menu-Choose 'Show in Full'
 Ui-ExpectNew 'Shown Machine Envelope:2 in full: 3 body(ies)' 'Machine:2 shown in full' 60

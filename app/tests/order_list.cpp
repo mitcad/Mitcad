@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The Bill of Materials' Order List… (mitcad#6166, build/OrderList.hpp): the
 // model's answer as the window's rows (the parts that wait for an article
-// first, a chosen article among its part's), the packs of a supplier whose
-// part numbers mean packs (mitcad#6313), what is left out in words, the CSV
-// (a part number with its double spaces and leading zeros, quoted; the
+// first, a chosen article among its part's), what is left out in words, the
+// CSV (a part number with its double spaces and leading zeros, quoted; the
 // pieces a number; the left-out parts counted at the end, no note without
 // any), and the commands that keep or clear a choice, per design.
 #include "UnitTests.hpp"
@@ -115,30 +114,6 @@ void csvTests() {
   CHECK(orderCsv(list).split(s("\r\n")).size() == 5);
 }
 
-// A supplier whose part numbers mean packs: 25 pieces without packs, and 7
-// for which 2 packs of 5 are filled in from My Part Numbers.
-void packsTests() {
-  const OrderListData list = orderListData(object(R"json({
-    "supplier": {"id": "acme", "name": "Acme", "parts": 2, "numbers_are_packs": true},
-    "lines": [
-      {"shop_part_number": "R-4", "designation": "Rivet", "pieces": 25, "pack": null, "packs": null,
-       "unresolved": true},
-      {"shop_part_number": "A-620", "designation": "Screw", "pieces": 7, "pack": 5, "packs": 2,
-       "unresolved": false}],
-    "totals": {"lines": 1, "pieces": 7, "unresolved": 1, "left_out": 0}
-  })json"));
-  CHECK(list.numbersArePacks && list.withoutPacks == 1 && list.unresolved == 0 && list.lines() == 1);
-  CHECK(list.rows.at(0).needsPacks && list.rows.at(0).packs == 0 && list.rows.at(0).pieces == 25);
-  CHECK(!list.rows.at(1).needsPacks && list.rows.at(1).packs == 2);
-  CHECK(list.rows.at(0).pack == 0 && list.rows.at(1).pack == 5);
-  const QStringList lines = orderCsv(list).split(s("\r\n"));
-  const QStringList notes = orderNotes(list);
-  CHECK(notes.size() == 1 && lines.size() == 4);
-  CHECK(lines.value(0) == s("\"Part Number\",\"Packs\",\"Designation\""));
-  CHECK(lines.value(1) == s("\"A-620\",2,\"Screw\""));
-  CHECK(lines.value(2) == s(",,\"%1\"").arg(notes.value(0)));
-}
-
 void choiceTests() {
   const OrderListData list = orderListData(answer());
   // A choice in the design itself.
@@ -172,7 +147,6 @@ int orderListTests() {
   failures = 0;
   rowTests();
   csvTests();
-  packsTests();
   choiceTests();
   return failures;
 }

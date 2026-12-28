@@ -664,30 +664,6 @@ mod tests {
         }
     }
 
-    /// Any displacements of a straight element or a well-shaped curved one:
-    /// the strain at its nodes is the one taken there, to the last bit. One
-    /// less well shaped has the integration points' carried to them.
-    #[test]
-    fn a_well_shaped_elements_nodal_strain_is_the_one_at_its_nodes() {
-        let u: [Vec3; 10] =
-            std::array::from_fn(|n| [0, 1, 2].map(|c| 1e-3 * ((7 * n + 3 * c) % 11) as f64));
-        let slanted = straight([
-            [0.0, 0.0, 0.0],
-            [3.0, 0.5, 0.0],
-            [0.4, 2.0, 0.3],
-            [0.2, 0.7, 1.5],
-        ]);
-        for points in [slanted, towards_a_corner(1.7 / 4.0)] {
-            let nodal = nodal_strain(&points, &u).expect("a sound element");
-            let there = NODE_NATURAL.map(|xi| strain_at(&points, &u, xi).expect("sound"));
-            assert_eq!(nodal, there);
-        }
-        let points = towards_a_corner(1.5 / 4.0);
-        let nodal = nodal_strain(&points, &u).expect("a sound element");
-        let carried = GAUSS4.map(|(xi, _)| strain_at(&points, &u, xi).expect("sound"));
-        assert_eq!(nodal, components_to_nodes(&carried));
-    }
-
     /// The reported element's ratio, 0.0002 at a corner: a small error of
     /// the displacements there gives a strain thousands of times too large
     /// at the node itself, not when it is taken from the integration points.

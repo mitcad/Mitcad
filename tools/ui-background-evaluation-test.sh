@@ -24,9 +24,9 @@ work=$(mktemp -d "$root/build/ui-background-evaluation.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/background-evaluation.mitcad-ui
-# Each background evaluation 4 s longer, so that a command starts while
-# one runs (Diagnostics.hpp).
-export MITCAD_TEST_RECOMPUTE_DELAY_MS='background evaluation=4000'
+# Each background evaluation 2 s longer per feature, so that a command
+# starts while one runs (Diagnostics.hpp).
+export MITCAD_TEST_RECOMPUTE_DELAY_MS='background evaluation=2000'
 "$cli" run "$here/ui-scripts/background-evaluation.json" --save "$work/background.mitcad" || exit 1
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/background.mitcad"

@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: MIT
+# A click on the Start page's list counts when a read of the projects ends
+# between its press and its release (mitcad#7274). One git project, Team,
+# with bolt and washer at its top and parts/gear, whose background sync
+# comes round every second (MITCAD_TEST_BACKGROUND_SYNC_SECONDS=1), each
+# with a read of the projects after it. In each part the left button is held
+# until a read that began after the press has ended:
+#   1. The folder button parts: its folder shows.
+#   2. The breadcrumb's Team: the project's top shows.
+#   3. The search's found project Team: it shows.
+#   4. bolt's card. The runner puts the design nut into the project once the
+#      card is held: the list stays as it was until the release, which opens
+#      bolt, and the new list has nut.
+# Run with MITCAD_START_PAGE=1 by tools/ui-start-page-held-test.sh.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+expect-ever '^Start page project Team at ' 30
+wait-idle
+mark
+click-logged '^Start page project Team at '
+wait-log '^Start page place: Team \(1 folders, 2 designs\)$' 10
+wait-log '^Start page folder Team/parts/ at ' 10
+wait-log '^Start page card Team/bolt\.mitcad at ' 10
+wait-log '^Background sync: Team ' 30
+wait-idle
+
+# 1. The folder button.
+sleep 300
+pointer-logged press '^Start page folder Team/parts/ at ' left
+mark
+wait-log '^Start page projects: reading all$' 30
+mark
+wait-log '^Start page projects: all read in ' 30
+pointer-logged release '^Start page folder Team/parts/ at ' left
+wait-log '^Start page place: Team/parts/ \(0 folders, 1 designs\)$' 10
+wait-log '^Start page crumb Team at ' 10
+wait-idle
+
+# 2. The breadcrumb.
+sleep 300
+pointer-logged press '^Start page crumb Team at ' left
+mark
+wait-log '^Start page projects: reading all$' 30
+mark
+wait-log '^Start page projects: all read in ' 30
+pointer-logged release '^Start page crumb Team at ' left
+wait-log '^Start page place: Team \(1 folders, 2 designs\)$' 10
+wait-idle
+
+# 3. A project the search found.
+sleep 300
+mark
+click-logged '^Start page search at '
+type Team
+wait-log '^Start page search found: Team \(Projects\)$' 10
+wait-log '^Start page found Team at ' 10
+wait-idle
+sleep 300
+pointer-logged press '^Start page found Team at ' left
+mark
+wait-log '^Start page projects: reading all$' 30
+mark
+wait-log '^Start page projects: all read in ' 30
+pointer-logged release '^Start page found Team at ' left
+wait-log '^Start page place: Team \(1 folders, 2 designs\)$' 10
+wait-log '^Start page card Team/bolt\.mitcad at ' 10
+wait-idle
+
+# 4. The card. The process time line tells the runner that it is held.
+sleep 300
+pointer-logged press '^Start page card Team/bolt\.mitcad at ' left
+log-process-time held
+expect-file '${MITCAD_TEST_WORK}/projects/Team/nut.mitcad' 30
+mark
+wait-log '^Start page projects: reading all$' 30
+mark
+wait-log '^Start page projects: all read in ' 30
+expect-never '^Start page place: Team \(1 folders, 3 designs\)$'
+expect-never '^Start page chosen: open '
+mark
+pointer-logged release '^Start page card Team/bolt\.mitcad at ' left
+wait-log '^Start page chosen: open bolt\.mitcad$' 10
+wait-log '^Start page place: Team \(1 folders, 3 designs\)$' 10
+wait-log '^Opened .*Team/bolt\.mitcad$' 60
+wait-idle
+sleep 300
+click-logged '^Ribbon tab START at '
+wait-log '^Start page card Team/nut\.mitcad at ' 30
+expect-never 'TestDriver: FAIL'

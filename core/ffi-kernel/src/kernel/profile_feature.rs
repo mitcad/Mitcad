@@ -58,6 +58,8 @@ pub mod ffi {
         side1: ExtrudeSideInput,
         two_sides: bool,
         side2: ExtrudeSideInput,
+        /// `ExtrudeFeatureSpec::direction_by_offset` (mitcad#7491).
+        direction_by_offset: bool,
     }
 
     #[derive(Clone, Debug)]
@@ -75,7 +77,8 @@ pub mod ffi {
     /// (mitcad#1518: `pocket_*`, a `pocket_slot` of 0 for none) (the
     /// counterbore's diameter and depth, the countersink's angle); `extent`
     /// 0 distance, 1 through all (the first `through` bodies), 2 target, 3
-    /// target with the end on its surface (mitcad#2834).
+    /// target with the end on its surface (mitcad#2834), 4 to next (of the
+    /// first `through` bodies, mitcad#6526).
     #[derive(Clone, Debug)]
     struct HoleInput {
         origins: Vec<f64>,
@@ -430,6 +433,7 @@ pub fn extrude_input(
         two_sides: side2.is_some(),
         side2: side2.unwrap_or_else(|| side1.clone()),
         side1,
+        direction_by_offset: spec.direction_by_offset,
     })
 }
 
@@ -575,8 +579,12 @@ pub fn hole_input(
     }
     match &spec.end {
         HoleEnd::Distance(depth) => input.depth = *depth,
-        HoleEnd::ThroughAll => {
-            input.extent = 1;
+        HoleEnd::ThroughAll | HoleEnd::ToNext => {
+            input.extent = if matches!(spec.end, HoleEnd::ToNext) {
+                4
+            } else {
+                1
+            };
             for body in &spec.bodies {
                 bodies.add(body)?;
             }

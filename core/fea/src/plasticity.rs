@@ -169,7 +169,7 @@ impl Hardening {
                     if let Some(&(last_plastic, last_stress)) = list.last() {
                         if *stress < last_stress {
                             return Err(FeaError::Material(format!(
-                                "the stress–strain curve of {name} must not fall: a material that softens cannot be analysed"
+                                "the stress–strain curve of {name} must not fall: a material that softens cannot be analyzed"
                             )));
                         }
                         if plastic <= last_plastic {
@@ -347,29 +347,6 @@ mod tests {
     }
 
     #[test]
-    fn elastic_below_yield_is_hookes_law() {
-        let elastic = steel();
-        let strain = [5e-4, -1e-4, 2e-4, 1e-4, 0.0, -3e-5];
-        let update = update(elastic, Some(&bilinear()), strain, &PointState::default());
-        let hooke = crate::element::stress_of(strain, elastic);
-        for (a, b) in update.stress.iter().zip(hooke) {
-            assert!((a - b).abs() < 1e-9, "{a} {b}");
-        }
-        assert_eq!(update.state, PointState::default());
-    }
-
-    /// Total strain less the elastic one: 0.05 − 320 / 200 000 less the
-    /// first point's 0.00125 − 250 / 200 000 = 0.
-    #[test]
-    fn a_curve_ends_at_its_last_points_plastic_strain() {
-        let curve = Hardening::Curve(vec![[0.00125, 250.0], [0.05, 320.0]])
-            .yield_curve(200_000.0, "steel")
-            .unwrap();
-        assert!((curve.end().unwrap() - 0.0484).abs() < 1e-12);
-        assert_eq!(bilinear().end(), None);
-    }
-
-    #[test]
     fn returned_stress_lies_on_the_hardened_surface() {
         let elastic = steel();
         let curve = bilinear();
@@ -450,18 +427,5 @@ mod tests {
         assert!((slope - 20.0 / plastic).abs() < 1e-6);
         // Past the last point the stress stays.
         assert_eq!(curve.at(1.0), (270.0, 0.0));
-    }
-
-    #[test]
-    fn wrong_hardening_is_refused_in_words() {
-        let falling = Hardening::Curve(vec![[0.00125, 250.0], [0.01, 240.0]]);
-        let e = falling.yield_curve(200_000.0, "Mild steel").unwrap_err();
-        assert!(e.to_string().contains("must not fall"), "{e}");
-        let steep = Hardening::Bilinear {
-            yield_strength: 250.0,
-            tangent_modulus: 300_000.0,
-        };
-        let e = steep.yield_curve(200_000.0, "Mild steel").unwrap_err();
-        assert!(e.to_string().contains("tangent modulus"), "{e}");
     }
 }

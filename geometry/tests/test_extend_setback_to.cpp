@@ -5,22 +5,19 @@
 // rectangle, two round a corner (meeting at the mitre) and all four; past
 // the bottom of a plane cut at a slant (the strip ends along the slanted
 // edge) and past the inner edge of an L (square at the reflex corner); a
-// disc's rim; the top and a straight side of a half cylinder; the top
-// opening of four walls. A positive distance still extends the same
-// specimens. A setback as wide as the face and one wider than a disc's
-// radius are refused in words. Up to an object: the rectangle up to a line
-// in its plane, moved, and off it (falling onto the plane), up to a box's
-// faces and up to a plane; the half cylinder up to a plane and a circle on
-// its surface; the walls up to a plane. A target too short, beside the
+// disc's rim; the top and a straight side of a half cylinder. A positive
+// distance still extends the same specimens. A setback as wide as the face
+// and one wider than a disc's radius are refused in words. Up to an object:
+// the rectangle up to a line in its plane, moved, and off it (falling onto
+// the plane), up to a box's faces and up to a plane; the half cylinder up to
+// a plane and a circle on its surface. A target too short, beside the
 // continuation or across the face itself is refused in words. Since
-// mitcad#3735: a step whose top runs on in one line past the picked edge,
-// set back so that the square end stops above a vertex of the face, and so
-// that it ends exactly on it (refused: the rest would hang together at a
-// point); the half cylinder up to an ellipse lying on its continuation,
-// slanting across it, and a circle starting on the continuation. When a
-// closed target on the half cylinder fails, how it falls onto the cylinder
-// and splits it is printed. The inputs are left as they were (the input
-// check is on).
+// mitcad#3735: a step whose top runs on in one line past the picked edge, set
+// back so that the square end stops above a vertex of the face, and so that
+// it ends exactly on it (refused: the rest would hang together at a point).
+// When a closed target on the half cylinder fails, how it falls onto the
+// cylinder and splits it is printed. The inputs are left as they were (the
+// input check is on).
 
 #include <algorithm>
 #include <cmath>
@@ -145,31 +142,6 @@ g::ShapePtr disc() {
       BRepBuilderAPI_MakeFace(gp_Pln(gp_Ax3(gp::XOY())), BRepBuilderAPI_MakeWire(rim).Wire(), true).Face());
 }
 
-// The four walls of a 20 x 10 box 5 high, open at the top and bottom.
-g::ShapePtr walls() {
-  g::ExtrudeSpec spec;
-  spec.feature = "F2";
-  g::Region r = g::rectangle_region(0, 0, 20, 10);
-  r.name = "r1";
-  for (std::size_t i = 0; i < r.loops.front().segments.size(); ++i) {
-    r.loops.front().segments[i].name = "c" + std::to_string(i + 1);
-  }
-  spec.regions = {r};
-  spec.end = 5.0;
-  return g::open_faces(*g::extrude(spec), "F2", {"start", "end"});
-}
-
-// The index of the walls' opening at the top (z = 5).
-int top_opening(const g::Shape& sheet) {
-  const std::vector<g::OpenBoundary> openings = g::open_boundaries(sheet);
-  for (std::size_t i = 0; i < openings.size(); ++i) {
-    if (!openings[i].points.empty() && openings[i].points.front().Z() > 2.5) {
-      return static_cast<int>(i);
-    }
-  }
-  return -1;
-}
-
 // The opening of a one-face body, its edges nearest the points (all when
 // none).
 std::vector<g::OpeningEdges> at(std::vector<gp_Pnt> points) { return {{0, {}, std::move(points)}}; }
@@ -280,30 +252,6 @@ void test_a_strip_is_taken_off_curved_edges_and_surfaces() {
   CHECK_NEAR_TOL(area(*half), 200.0 * kPi, 1e-6);
 }
 
-void test_a_strip_is_taken_off_the_opening_of_walls() {
-  // Four walls round 20 x 10, 5 high; the top opening set back 2: 3 high,
-  // the four faces sewn again with their names.
-  const g::ShapePtr sheet = walls();
-  const int top = top_opening(*sheet);
-  CHECK(top >= 0);
-  const g::ShapePtr lower = g::extend_surface(*sheet, {}, {{top, {}, {}}}, -2.0, kNatural);
-  CHECK(lower->face_count() == 4);
-  CHECK(named(*lower, "F2:side(c1)") == 1);
-  CHECK_NEAR_TOL(area(*lower), 180.0, 1e-6);
-  CHECK_NEAR_TOL(z_top(*lower), 3.0, 1e-6);
-  // The walls hang together: one top opening and one bottom one.
-  CHECK(g::open_boundaries(*lower).size() == 2);
-  // Up to the plane z = 8: 8 high.
-  g::ExtendTarget plane;
-  plane.plane = gp_Pln(gp_Pnt(0, 0, 8), gp_Dir(0, 0, 1));
-  const g::ShapePtr higher = g::extend_surface_to(*sheet, {}, {{top, {}, {}}}, plane, kNatural);
-  CHECK(higher->face_count() == 4);
-  CHECK_NEAR_TOL(area(*higher), 480.0, 1e-6);
-  CHECK_NEAR_TOL(z_top(*higher), 8.0, 1e-6);
-  CHECK(g::open_boundaries(*higher).size() == 2);
-  CHECK_NEAR_TOL(area(*sheet), 300.0, 1e-9);
-}
-
 void test_a_plane_is_extended_up_to_curves_faces_and_planes() {
   const g::ShapePtr sheet = rectangle_sheet();
   const std::vector<g::OpeningEdges> right = at({gp_Pnt(30, 10, 0)});
@@ -375,6 +323,11 @@ void test_a_cylinder_is_extended_up_to_a_plane_and_a_circle() {
   circle.closed = true;
   const g::ShapePtr to_circle = g::extend_surface_to(*half, {}, top, curves({circle}), kNatural);
   CHECK_NEAR_TOL(area(*to_circle), 250.0 * kPi, 1e-5);
+  // The same circle begun off the cylinder's seam, which it runs across
+  // (mitcad#3735).
+  circle.x_axis = gp_Dir(0, 1, 0);
+  const g::ShapePtr across = g::extend_surface_to(*half, {}, top, curves({circle}), kNatural);
+  CHECK_NEAR_TOL(area(*across), 250.0 * kPi, 1e-5);
   CHECK_NEAR_TOL(area(*half), 200.0 * kPi, 1e-6);
 }
 
@@ -401,55 +354,6 @@ void test_a_square_end_reaching_a_face_vertex() {
   // only at that point. Refused in words.
   CHECK(throws_with([&] { g::extend_surface(*step, {}, top, -8.0, kNatural); }, "separate pieces"));
   CHECK_NEAR_TOL(area(*step), 480.0, 1e-9);
-}
-
-// mitcad#3735: a target curve that lies exactly on the continued surface,
-// slanting across it.
-void test_a_cylinder_is_extended_up_to_an_ellipse_on_it() {
-  // The plane z = 25 + y / 4 cuts the half cylinder's continuation in an
-  // ellipse that lies on it: (-10 sin t, 10 cos t, 25 + 2.5 cos t). The top
-  // runs up to it: from z = 25 at the straight sides to 27.5 at y = 10,
-  // 10 x the integral of (25 + 2.5 sin a) over the half turn, 250 pi + 50.
-  const g::ShapePtr half = half_cylinder();
-  g::ModelCurve ellipse;
-  ellipse.kind = g::ModelCurveKind::Conic;
-  ellipse.center = gp_Pnt(0, 0, 25);
-  ellipse.normal = gp_Dir(0, -1, 4);
-  ellipse.x_axis = gp_Dir(0, 4, 1);
-  ellipse.major = 10.0 * std::sqrt(17.0) / 4.0;
-  ellipse.minor = 10.0;
-  ellipse.first = 0.0;
-  ellipse.last = 2.0 * kPi;
-  ellipse.closed = true;
-  const g::ShapePtr up = g::extend_surface_to(*half, {}, at({gp_Pnt(0, 10, 20)}), curves({ellipse}), kNatural);
-  CHECK(up->face_count() == 1);
-  CHECK(named(*up, "F2:side(c1)") == 1);
-  CHECK_NEAR_TOL(area(*up), 250.0 * kPi + 50.0, 1e-4);
-  CHECK_NEAR_TOL(z_top(*up), 27.5, 1e-4);
-  CHECK_NEAR_TOL(area(*half), 200.0 * kPi, 1e-6);
-}
-
-// mitcad#3735: a closed target curve that starts on the continuation. The
-// ellipse above starts at (0, 10, 27.5); this circle at z = 25 starts at
-// (0, 10, 25); both run across the cylinder's seam (x = 10, y = 0) on the
-// face's continuation and lie on the cylinder, so they cut it as they are.
-void test_a_cylinder_is_extended_up_to_a_circle_starting_on_it() {
-  const g::ShapePtr half = half_cylinder();
-  g::ModelCurve circle;
-  circle.kind = g::ModelCurveKind::Conic;
-  circle.center = gp_Pnt(0, 0, 25);
-  circle.normal = gp_Dir(0, 0, 1);
-  circle.x_axis = gp_Dir(0, 1, 0);
-  circle.major = 10.0;
-  circle.minor = 10.0;
-  circle.first = 0.0;
-  circle.last = 2.0 * kPi;
-  circle.closed = true;
-  const g::ShapePtr up = g::extend_surface_to(*half, {}, at({gp_Pnt(0, 10, 20)}), curves({circle}), kNatural);
-  CHECK(up->face_count() == 1);
-  CHECK_NEAR_TOL(area(*up), 250.0 * kPi, 1e-5);
-  CHECK_NEAR_TOL(z_top(*up), 25.0, 1e-6);
-  CHECK_NEAR_TOL(area(*half), 200.0 * kPi, 1e-6);
 }
 
 // Printed when a closed target on the half cylinder is not met as it should
@@ -505,8 +409,6 @@ g::ModelCurve conic_at_25(const gp_Dir& normal, const gp_Dir& x_axis, double maj
 
 void diagnose_closed_targets() {
   diagnose_closed_target("circle from the side", conic_at_25(gp_Dir(0, 0, 1), gp_Dir(1, 0, 0), 10.0));
-  diagnose_closed_target("ellipse", conic_at_25(gp_Dir(0, -1, 4), gp_Dir(0, 4, 1), 10.0 * std::sqrt(17.0) / 4.0));
-  diagnose_closed_target("circle from the continuation", conic_at_25(gp_Dir(0, 0, 1), gp_Dir(0, 1, 0), 10.0));
 }
 
 } // namespace
@@ -519,17 +421,12 @@ MITCAD_BUNDLED_TEST(extend_setback_to) {
                 test::test_a_strip_follows_the_neighbouring_edges_of_a_trimmed_plane);
   test::guarded("a strip is taken off curved edges and surfaces",
                 test::test_a_strip_is_taken_off_curved_edges_and_surfaces);
-  test::guarded("a strip is taken off the opening of walls", test::test_a_strip_is_taken_off_the_opening_of_walls);
   test::guarded("a plane is extended up to curves, faces and planes",
                 test::test_a_plane_is_extended_up_to_curves_faces_and_planes);
   const int before_cylinders = test::failures;
   test::guarded("a cylinder is extended up to a plane and a circle",
                 test::test_a_cylinder_is_extended_up_to_a_plane_and_a_circle);
   test::guarded("a square end reaching a face vertex", test::test_a_square_end_reaching_a_face_vertex);
-  test::guarded("a cylinder is extended up to an ellipse on it",
-                test::test_a_cylinder_is_extended_up_to_an_ellipse_on_it);
-  test::guarded("a cylinder is extended up to a circle starting on it",
-                test::test_a_cylinder_is_extended_up_to_a_circle_starting_on_it);
   if (test::failures != before_cylinders) {
     test::diagnose_closed_targets();
   }

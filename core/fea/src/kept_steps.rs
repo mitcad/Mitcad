@@ -37,11 +37,13 @@ pub struct SolvedSoFar<'a> {
     pub load_case: &'a str,
     /// Every increment tried so far, in order.
     pub increments: &'a [Increment],
-    /// The solver used, its equations, the bytes it holds and its device.
+    /// The solver used, its equations, the bytes it holds, its device and
+    /// the GPU that was too small for it (mitcad#7295).
     pub method: Method,
     pub dofs: usize,
     pub memory: u64,
     pub device: &'a str,
+    pub gpu_full: Option<&'a str>,
 }
 
 /// Where a nonlinear analysis keeps its load steps while it runs.

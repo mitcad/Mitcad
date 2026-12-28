@@ -359,9 +359,11 @@ fn a_catalogue_component_names_its_preview() {
 
 /// A preview's ETag (mitcad#4684): asked with it, the service answers 304
 /// until it renders the library's pictures again; then the same address
-/// sends the new picture with a new ETag, and that one gets 304.
+/// sends the new picture with a new ETag, and that one gets 304. The
+/// stand-in alone: the client that asks with the ETag is the application's
+/// (`app/cloud/LibraryPreviews.cpp`).
 #[test]
-fn a_preview_is_sent_again_only_when_it_changed() {
+fn the_stand_in_sends_a_preview_again_only_when_it_changed() {
     let fake = FakeService::start(seeded_libraries());
     let url = format!(
         "{}/api/v1/libraries/example-bolts/components/hex-bolt/preview",
@@ -459,6 +461,61 @@ fn a_newer_version_has_pictures_of_its_own() {
     assert_eq!(get(preview).1, second);
     let taken = control(&fake, "library-newer", &newer);
     assert_eq!(taken["code"], "version_taken", "{taken}");
+}
+
+/// The sign-in the application's own picture requests carry (mitcad#7304):
+/// none without an account; the account's, which the stand-in knows; one
+/// the service refuses is renewed once, the rotated refresh token handed
+/// over; an ended sign-in gives none.
+#[test]
+fn a_library_picture_is_asked_for_with_the_accounts_sign_in() {
+    let fake = FakeService::start(seeded_libraries());
+    let command = json!({"cmd": "picture_sign_in", "service": fake.address});
+    assert!(ok(command.clone())["bearer"].is_null());
+    sign_in(&fake);
+    let client = reqwest::blocking::Client::new();
+    let get = |bearer: Option<&str>| {
+        let mut request = client.get(format!(
+            "{}/api/v1/libraries/example-bolts/components/hex-bolt/preview",
+            fake.address
+        ));
+        if let Some(bearer) = bearer {
+            request = request.header("Authorization", format!("Bearer {bearer}"));
+        }
+        request.send().expect("an answer")
+    };
+    let reads = || control(&fake, "state", &json!({}))["preview_reads"].clone();
+    let first = ok(command.clone());
+    let bearer = first["bearer"].as_str().expect("a sign-in").to_owned();
+    assert_eq!(get(Some(&bearer)).status().as_u16(), 200);
+    assert_eq!(reads(), json!({"signed_in": 1, "without": 0}));
+    assert_eq!(get(None).status().as_u16(), 200);
+    assert_eq!(reads(), json!({"signed_in": 1, "without": 1}));
+    // The same one until it runs out or the service refuses it.
+    assert_eq!(ok(command.clone())["bearer"], bearer.as_str());
+    fake.world().expire_access_tokens();
+    let again = json!({"cmd": "picture_sign_in", "service": fake.address, "refused": bearer});
+    let renewed = ok(again.clone());
+    assert_ne!(renewed["bearer"], bearer.as_str());
+    assert!(renewed["session"]["refresh_token"].is_string());
+    // Refused for a second picture too: renewed already.
+    let second = ok(again);
+    assert_eq!(second["bearer"], renewed["bearer"]);
+    assert!(second["session"].is_null(), "{second}");
+
+    // Too many requests: 429 and how long to wait.
+    control(&fake, "library-previews", &json!({"too_many": 7}));
+    let refused = get(None);
+    assert_eq!(refused.status().as_u16(), 429);
+    assert_eq!(refused.headers()["retry-after"], "7");
+    control(&fake, "library-previews", &json!({"too_many": 0}));
+    assert_eq!(get(None).status().as_u16(), 200);
+
+    fake.world().revoke_all();
+    let ended = cmd(json!({"cmd": "picture_sign_in", "service": fake.address,
+                           "refused": renewed["bearer"]}));
+    assert_eq!(ended["error"]["class"], "sign_in_ended", "{ended}");
+    assert!(ok(command)["bearer"].is_null(), "signed out");
 }
 
 /// The web page's insert links (mitcad#6182): the component at the link's

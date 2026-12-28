@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: MIT
-# Mount Component (mitcad#4345), on build-mount.json with the profile
-# library the runner makes (the side-middle test's 20x40 profile):
+# Mount Component (mitcad#4345), on build-mount.json with the library the
+# runner makes (build-mount-library.json: the side-middle test's 20x40
+# profile, a cap screw held by a shaft frame and a slot screw):
 # Upright (F1) standing 500 long at the origin, its x+ side at x = 10 from
 # y = -20 to 20; Bracket (F2.b0), a 40 x 40 x 4 plate with its mount setup
 # (a face frame and four 5.5 mm hole frames), beside it facing +X (x = 0
 # to 4, y = 60 to 100, z = 230 to 270). Seen from the right (+X).
-#   1. Mount Component: Screw lists the component library's six standards
-#      first, once each, and no vendor's special slot screw (mitcad#4533);
+#   1. Mount Component: Screw lists the three ISO kinds first, then the
+#      library's cap screw by its name, and not its slot screw, which has a
+#      slot frame (mitcad#4533);
 #      a click on the bracket: it has its mount setup, so its setup picks
 #      hide and the next click goes to the profile's side.
 #   2. Profile Hole Drill; a click on the upright's x+ side: the preview
@@ -14,7 +16,8 @@
 #      click (mitcad#4533). End A and End B are marked at the upright's two
 #      ends (mitcad#6293): From End B puts the bracket at the one, From End
 #      A at the other, and both stay marked while Across takes the holes off
-#      the side. Offset 100 set after it.
+#      the side. Offset 100 set after it. Count 3 from End B puts the
+#      copies towards End A (mitcad#7306).
 #      While its ghost shows where it goes, the bracket is left out where
 #      it is (mitcad#4533, item 29): its body is not drawn.
 #   3. Mount: the bracket lies on the side, centred across it, its near
@@ -43,14 +46,25 @@ capture-model-number faces0 '{"query": "properties", "bodies": ["F1.b0"]}' total
 mark
 command build.mount
 wait-log '^Command Mount Component started' 30
-wait-log '^Mount Component: Screw choices: Socket head ISO 4762 / DIN 912; Hexagon head ISO 4017 / DIN 933; Countersunk ISO 10642 / DIN 7991(;|$)' 30
-expect-no-log '^Mount Component: Screw choices: .*Special screw'
+wait-log '^Mount Component: Screw choices: Socket head ISO 4762 / DIN 912; Hexagon head ISO 4017 / DIN 933; Countersunk ISO 10642 / DIN 7991; Cap screw test M5x16$' 30
+expect-no-log '^Mount Component: Screw choices: .*Slot screw test'
 wait-idle
+# Nothing moves for a component with its setup, nor is anything hidden
+# (mitcad#7326).
+capture-view-orientation way
+capture-view-target middle
+capture-view-height height
 mark
 click-view-point 4,80,250
 wait-log '^Mount Component: .* has its mount setup' 30
 wait-log '^Message band: hint Mount Component: Click a side of a profile' 30
 wait-idle
+sleep 800
+expect-view-orientation ${way} unchanged
+expect-view-pan ${middle} unchanged
+expect-view-zoom ${height} unchanged
+expect-no-log '^Mount Component: the view '
+expect-no-log '^Isolated '
 
 # 2. Drilled holes, the side, then 100 from End A.
 # Profile Hole's Drill button (an icon row since mitcad#4533).
@@ -78,6 +92,16 @@ mark
 qt-choice input_from 'End B'
 wait-log '^Preview marker Mount Component [1-4] world 10,[^,]+,492 at ' 30
 wait-log '^Preview marker Mount Component End B world [^,]+,[^,]+,500 at ' 30
+wait-idle
+# Count 3 from End B: the copies towards End A, on the upright (mitcad#7306:
+# they ran off End B, where the holes meet no wall); Count 1 again.
+mark
+type-in '^Panel Mount Component input count at ' '3'
+wait-log '^Inspect Mount Component: mount Bracket on .* from b 0: drill M5, drill M5, drill M5, drill M5; copies at 100, 200$' 30
+wait-idle
+mark
+type-in '^Panel Mount Component input count at ' '1'
+wait-log '^Inspect Mount Component: mount Bracket on .* from b 0: drill M5, drill M5, drill M5, drill M5$' 30
 wait-idle
 mark
 qt-choice input_from 'End A'

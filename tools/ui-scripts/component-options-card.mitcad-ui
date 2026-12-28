@@ -24,13 +24,13 @@
 #   5. The gear after the bin's name in the Browser opens Edit Options as a
 #      tool card; One cell previewed live (37044 mm3); Cancel (Esc) puts the
 #      bin back as it was, no undo step.
-#   6. The gear again, One cell, OK: one undo step; Undo takes it back.
-#   7. The linked plate without options (mitcad#2865): its row never had a
+#   6. The linked plate without options (mitcad#2865): its row never had a
 #      gear nor room kept for one (the Browser logs a gear's place whether
 #      or not it is painted), while the bin's row has one.
-#   8. The bin placed again with the card as it opened (mitcad#5555),
+#   7. The bin placed again with the card as it opened (mitcad#5555),
 #      dropped in at the origin: its row has the gear, Edit Options shows
-#      its form, Two cells there is kept with OK.
+#      its form, Two cells there is kept with OK in one undo step (its
+#      Undo: edit-options-component.mitcad-ui).
 # Run by tools/ui-component-options-card-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
@@ -145,38 +145,13 @@ wait-idle
 expect-model-bodies 4 91828
 expect-undo-depth ${placed} 0
 
-# 6. The gear again, One cell, OK: one undo step; Undo takes it back.
-mark
-hover-logged '^Browser Root/${bin}:1 at '
-click-logged '^Browser gear Root/${bin}:1 at '
-wait-log '^Edit Options form of '
-wait-log '^Parameter form Size at '
-wait-log '^Panel Edit Options OK at '
-wait-idle
-focus-widget parameterFormField_Size
-key Up
-wait-log "^Edit Options tried: Size = 'single'"
-wait-log '^Preview Edit Options: ok'
-wait-idle
-mark
-click-logged '^Panel Edit Options OK at '
-wait-log "^Edit Options accepted: Size = 'single'"
-wait-log "^Edit Options of .*: Size = 'single'"
-wait-idle
-expect-model-bodies 4 54784
-expect-undo-depth ${placed} 1
-command edit.undo
-wait-idle
-expect-model-bodies 4 91828
-expect-undo-depth ${placed} 0
-
-# 7. The linked plate without options (mitcad#2865): its row, never a gear
+# 6. The linked plate without options (mitcad#2865): its row, never a gear
 #    on it (nor room kept for one); the bin's row has one.
 expect-ever '^Browser Root/plate:1 at '
 expect-never '^Browser gear Root/plate:1 at '
 expect-ever '^Browser gear Root/${bin}:1 at '
 
-# 8. The bin placed with the card as it opened (mitcad#5555): no value
+# 7. The bin placed with the card as it opened (mitcad#5555): no value
 #    changed, Place without a pick drops it in at the origin in its row
 #    Single (37044 mm3). It is a component with options all the same: the
 #    gear on its row opens Edit Options with its form, and Two cells there
@@ -235,6 +210,7 @@ wait-idle
 mark
 click-logged '^Panel Edit Options OK at '
 wait-log "^Edit Options accepted: Size = 'double'"
+wait-log "^Edit Options of .*: Size = 'double'"
 wait-idle
 expect-model-bodies 5 165916
 expect-undo-depth ${unchanged_placed} 1

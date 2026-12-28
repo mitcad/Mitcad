@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
-# Patch takes a sketch curve for its boundary from the Browser (mitcad#1978,
-# follow-up of mitcad#1972, GitHub mitcad/Mitcad#407), on the reported
+# Patch takes a sketch curve for its boundary in the view (mitcad#1972,
+# GitHub mitcad/Mitcad#407) and from the Browser (mitcad#1978), on the reported
 # design (a wall of a box cut at a slant: Body1 F2.b0, one planar face in
 # the plane y = -22.059883 whose four edges are all free, and its offset
 # copy Body7 F13.b0, hidden here so that Body1's edges are in view):
@@ -11,7 +11,8 @@
 #   folder of Component1:1;
 #   Patch lists the sketches' curves in the Browser while its boundary
 #   takes sketch curves; with Whole Opening off it takes the top and the
-#   slanted free edge in the view, then Cross's row opens to its curve,
+#   slanted free edge in the view, then the line there, which previews and
+#   is taken out by a second click; then Cross's row opens to its curve,
 #   Line 1, whose row paints the line in the view under the pointer and
 #   whose click takes it into the boundary; the preview builds, Stitch is
 #   turned off, OK adds the patch, and the curve rows go with the command.
@@ -65,6 +66,19 @@ wait-idle 30
 mark
 click-pick 'edge F2[.]b0/[{]"at":\[45[.]7333[0-9]*,-22[.]0598[0-9]*,5\][^ ]* at '
 wait-log '^Patch Profiles or Edges: 2 edges' 20
+wait-idle 30
+
+# The line in the view (mitcad#1972): the midpoint of c42 across the wall,
+# projected with the fitted camera. A second click takes it out again.
+mark
+click-view-point 8.577470,-22.059883,5
+wait-log '^Patch Profiles or Edges: 2 edges, 1 sketch curve ' 20
+expect-no-log ' not taken: '
+wait-log '^Preview Patch: ok' 60
+wait-idle 60
+mark
+click-view-point 8.577470,-22.059883,5
+wait-log '^Patch Profiles or Edges: 2 edges(?!, )' 20
 wait-idle 30
 
 # The line from the Browser: Cross's row opens to its curve. Its arrow

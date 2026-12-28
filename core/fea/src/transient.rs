@@ -12,6 +12,17 @@
 //! where the row sums of a quadratic tetrahedron give its corners negative
 //! ones.
 //!
+//! **The heat of the fluxes and the generation** is another matter: a node
+//! gets its share of it by the shape functions, not by its lumped capacity,
+//! so an insulated body that heats evenly would stay up to `q h²/2k` too
+//! cold at its elements' corners. The part of the warming they drive is
+//! therefore solved beside the temperatures with the consistent capacity,
+//! as a field `s` with no temperature held (`C s' + K s` and the losses of
+//! convection and radiation by the degree `= f`), and `(C − C_lumped) s'`
+//! goes into the temperatures' equations as a load. An even warming comes
+//! out even, sudden temperatures keep the lumped capacity that holds them
+//! in their range, and in a steady state `s'` is zero.
+//!
 //! **In time** the scheme is the two-stage, second-order, singly diagonally
 //! implicit Runge–Kutta method with `γ = 1 − 1/√2` (Alexander, "Diagonally
 //! implicit Runge–Kutta methods for stiff O.D.E.'s", SIAM Journal on
@@ -46,7 +57,8 @@
 //! (T_end − T_start)`, is the sum of the conditions' heats over time up to
 //! rounding ([`TransientResults::stored`], [`TransientResults::brought`]).
 //! A place that jumps to a fixed temperature takes its nodes' heat from
-//! that condition.
+//! that condition at once: that heat is in the sum, not in the power shown
+//! after the jump, where a held place warms only as its table says.
 //!
 //! Units are [`crate::thermal`]'s; the heat capacity is per volume, in
 //! mJ/(mm³·K) for millimetres, and times are in seconds.
@@ -64,8 +76,8 @@ use crate::solver::{self, Method, Prepared, SolverSettings};
 use crate::sparse::CsrMatrix;
 use crate::thermal::{
     Checked, ConditionHeat, MAX_RADIATION_ITERATIONS, Numbering, RADIATION_TOLERANCE, ThermalKind,
-    ThermalProblem, ThermalSolution, at_point, checked_when, conduction, fill_tied, generation,
-    numbering, recover_flux, scatter,
+    ThermalProblem, ThermalSolution, at_point, checked_when, conduction, fill_tied, first_guess,
+    generation, numbering, recover_flux, scatter,
 };
 
 /// The stages' diagonal coefficient, `1 − 1/√2`.
@@ -224,6 +236,12 @@ pub struct TransientResults {
     /// Steps of them taken with the first-order method, being too long for
     /// the second-order one to keep to the range.
     pub first_order_steps: usize,
+    /// The largest error estimate of a step of a given length, as a fraction
+    /// of the temperatures' range (0 for steps chosen by the estimate). A
+    /// body warming as `1 − e^(−t/τ)` with steps of `z τ` has 0.04 at
+    /// `z` = 0.5, where it is at most 0.4 % of the range off, 0.12 at 1
+    /// (1.7 %) and 0.33 at 2 (6.7 %).
+    pub step_error: f64,
     /// The shortest and the longest step.
     pub step_range: [f64; 2],
     /// Matrices factorised (or preconditioners made).
@@ -300,6 +318,7 @@ impl TransientResults {
             dofs: last.dofs,
             memory: last.memory,
             device: last.device.clone(),
+            gpu_full: last.gpu_full.clone(),
             transient: None,
         })
     }
@@ -544,26 +563,43 @@ struct Unknowns {
     base: CsrMatrix,
     /// The heat capacity of each unknown, its tied nodes' share included.
     capacity: Vec<f64>,
+    /// The consistent heat capacity, where a source drives the warming.
+    consistent: Option<CsrMatrix>,
+}
+
+/// Which system a matrix is of.
+#[derive(Clone, Copy, PartialEq)]
+enum System {
+    Temperatures,
+    /// The warming the sources drive.
+    Driven,
 }
 
 /// What a factorisation is of: the unknowns, the stage's step and the
 /// factors of the conditions in the matrix.
 #[derive(PartialEq)]
 struct Key {
+    system: System,
     unknowns: usize,
     step: u64,
     factors: Vec<u64>,
 }
 
-/// A stage solved: its temperatures and each condition's power.
+/// A stage solved: its temperatures, the warming the sources drove, and
+/// each condition's power.
 struct Solved {
     values: Vec<f64>,
+    driven: Vec<f64>,
+    /// With the heat a jump puts into the held nodes.
     power: Vec<f64>,
+    /// At the stage's time, a held place warming as its table says.
+    shown: Vec<f64>,
 }
 
 /// A step tried.
 struct Trial {
     values: Vec<f64>,
+    driven: Vec<f64>,
     /// The heat each condition brought in over the step.
     energy: Vec<f64>,
     /// Each condition's power at the step's first stage and at its end.
@@ -583,6 +619,10 @@ struct Run<'a> {
     conduct: CsrMatrix,
     /// The nodal heat of each heat flux and heat generation.
     sources: Vec<Vec<(usize, f64)>>,
+    /// The consistent heat capacity over every node, where there are any.
+    consistent: Option<CsrMatrix>,
+    /// The temperature the driven warming's loss by radiation is of.
+    radiating: f64,
     faces: Vec<Face>,
     /// The range no temperature leaves; infinite where heat is put in or
     /// taken out without a temperature.
@@ -595,6 +635,7 @@ struct Run<'a> {
     memory: u64,
     method: Method,
     device: String,
+    gpu_full: Option<String>,
 }
 
 fn flat(element: usize) -> FeaError {
@@ -640,6 +681,13 @@ impl<'a> Run<'a> {
             row.dedup();
         }
         let mut conduct = CsrMatrix::from_pattern(rows);
+        let driven = thermal.conditions.iter().any(|condition| {
+            matches!(
+                condition.kind,
+                ThermalKind::HeatGeneration { .. } | ThermalKind::HeatFlux { .. }
+            )
+        });
+        let mut consistent = driven.then(|| conduct.clone());
         let mut capacity = vec![0.0; mesh.nodes.len()];
         for (index, tet) in mesh.elements.iter().enumerate() {
             if index % 1024 == 0 {
@@ -655,6 +703,14 @@ impl<'a> Run<'a> {
                 capacity[tet.nodes[a]] += c[a];
                 for b in 0..10 {
                     conduct.add(tet.nodes[a], tet.nodes[b], k[a][b]);
+                }
+            }
+            if let Some(consistent) = &mut consistent {
+                let m = dynamics::mass(&points, rho_c).ok_or_else(|| flat(index))?;
+                for a in 0..10 {
+                    for b in 0..10 {
+                        consistent.add(tet.nodes[a], tet.nodes[b], m[a][b]);
+                    }
                 }
             }
         }
@@ -722,6 +778,8 @@ impl<'a> Run<'a> {
             capacity,
             conduct,
             sources,
+            consistent,
+            radiating: first_guess(thermal, checked),
             faces,
             low,
             high,
@@ -732,6 +790,7 @@ impl<'a> Run<'a> {
             memory: 0,
             method: Method::Direct,
             device: String::new(),
+            gpu_full: None,
         })
     }
 
@@ -741,6 +800,7 @@ impl<'a> Run<'a> {
         let numbering = numbering(mesh, &checked);
         let count = numbering.owner.len();
         let mut base = numbering.pattern.clone();
+        let mut consistent = self.consistent.is_some().then(|| base.clone());
         let mut unused = vec![0.0; count];
         for (index, tet) in mesh.elements.iter().enumerate() {
             if index % 1024 == 0 {
@@ -759,6 +819,20 @@ impl<'a> Run<'a> {
                 &k,
                 &[0.0; 10],
             );
+            if let Some(consistent) = &mut consistent {
+                let material = self.problem.thermal.bodies[tet.body].material;
+                let rho_c = self.problem.capacity[material].unwrap_or(0.0);
+                let m = dynamics::mass(&points, rho_c).ok_or_else(|| flat(index))?;
+                scatter(
+                    consistent,
+                    &mut unused,
+                    &numbering.equations,
+                    &checked,
+                    &tet.nodes,
+                    m.as_flattened(),
+                    &[0.0; 10],
+                );
+            }
         }
         for gap in &checked.gaps {
             scatter(
@@ -785,6 +859,7 @@ impl<'a> Run<'a> {
             numbering,
             base,
             capacity,
+            consistent,
         })
     }
 
@@ -818,14 +893,86 @@ impl<'a> Run<'a> {
         }
     }
 
+    /// How much less heat enters the driven warming per degree more: the
+    /// convection's own, a radiation's at the temperature the sources reach.
+    fn losing(&self, condition: usize, factor: f64) -> f64 {
+        self.entering(condition, factor, self.radiating).1
+    }
+
+    /// The warming the sources drive at the end of an implicit stage of
+    /// `step` from `base`, and what the lumped capacity misses of its heat:
+    /// `(C − C_lumped) s'` at every node. Empty without sources. A held
+    /// node's stays as it is, so only its neighbors' rates reach it.
+    fn driven(
+        &mut self,
+        unknowns: &Unknowns,
+        factors: &[f64],
+        step: f64,
+        base: &[f64],
+    ) -> Result<(Vec<f64>, Vec<f64>), FeaError> {
+        if self.consistent.is_none() {
+            return Ok((Vec::new(), Vec::new()));
+        }
+        let mut rest = vec![0.0; base.len()];
+        self.conduct.mul(base, &mut rest);
+        for (source, factor) in self.sources.iter().zip(factors) {
+            for (node, heat) in source {
+                rest[*node] -= factor * heat;
+            }
+        }
+        for face in &self.faces {
+            let slope = self.losing(face.condition, factors[face.condition]);
+            for (shape, area) in &face.points {
+                let heat = slope * at_point(shape, &face.nodes, base) * area;
+                for (node, n) in face.nodes.iter().zip(shape) {
+                    rest[*node] += heat * n;
+                }
+            }
+        }
+        let mut values = base.to_vec();
+        let right = self.right(unknowns, &rest);
+        if !right.is_empty() {
+            let system = System::Driven;
+            let x = self.solve(system, unknowns, factors, step, base, &right, false)?;
+            for (node, change) in unknowns.numbering.owner.iter().zip(&x) {
+                values[*node] += change;
+            }
+            fill_tied(&unknowns.checked.ties, &mut values);
+        }
+        let rate: Vec<f64> = values
+            .iter()
+            .zip(base)
+            .map(|(s, b)| (s - b) / step)
+            .collect();
+        let mut missed = vec![0.0; base.len()];
+        if let Some(consistent) = &self.consistent {
+            consistent.mul(&rate, &mut missed);
+        }
+        for (node, value) in missed.iter_mut().enumerate() {
+            *value -= self.capacity[node] * rate[node];
+        }
+        Ok((values, missed))
+    }
+
     /// The heat missing at every node for its rate of change: `C (u −
-    /// base)/step + K u` less what the conditions bring in. Zero at the
-    /// unknowns of a solved stage; at a held place what holds it brings.
-    fn residual(&self, factors: &[f64], u: &[f64], base: &[f64], step: f64) -> Vec<f64> {
+    /// base)/step + K u` with what the lumped capacity `missed`, less what
+    /// the conditions bring in. Zero at the unknowns of a solved stage; at a
+    /// held place what holds it brings.
+    fn residual(
+        &self,
+        factors: &[f64],
+        u: &[f64],
+        base: &[f64],
+        step: f64,
+        missed: &[f64],
+    ) -> Vec<f64> {
         let mut rest = vec![0.0; u.len()];
         self.conduct.mul(u, &mut rest);
         for (node, value) in rest.iter_mut().enumerate() {
             *value += self.capacity[node] * (u[node] - base[node]) / step;
+        }
+        for (value, heat) in rest.iter_mut().zip(missed) {
+            *value += heat;
         }
         for (source, factor) in self.sources.iter().zip(factors) {
             for (node, heat) in source {
@@ -844,10 +991,23 @@ impl<'a> Run<'a> {
         rest
     }
 
-    /// Solves the stage's matrix for `right`; the matrix is a kept one, or
-    /// made at `u` (again when `renewed`).
+    /// The unknowns' right-hand side that takes the heat missing at every
+    /// node away.
+    fn right(&self, unknowns: &Unknowns, rest: &[f64]) -> Vec<f64> {
+        self.gathered(unknowns, rest)
+            .iter()
+            .zip(&unknowns.numbering.equations)
+            .filter(|(_, equation)| equation.is_some())
+            .map(|(value, _)| -value)
+            .collect()
+    }
+
+    /// Solves the stage's matrix of `system` for `right`; the matrix is a
+    /// kept one, or made at `u` (again when `renewed`).
+    #[allow(clippy::too_many_arguments)]
     fn solve(
         &mut self,
+        system: System,
         unknowns: &Unknowns,
         factors: &[f64],
         step: f64,
@@ -857,6 +1017,7 @@ impl<'a> Run<'a> {
     ) -> Result<Vec<f64>, FeaError> {
         let conditions = &self.problem.thermal.conditions;
         let key = Key {
+            system,
             unknowns: unknowns.id,
             step: step.to_bits(),
             factors: factors
@@ -878,11 +1039,19 @@ impl<'a> Run<'a> {
         let index = match kept {
             Some(index) => index,
             None => {
-                let matrix = self.matrix(unknowns, factors, step, u);
-                // The room of the oldest one first, so that no more than
-                // the kept ones are ever held.
-                while self.factors.len() >= KEPT_FACTORS {
-                    self.factors.remove(0);
+                let matrix = match (system, &unknowns.consistent) {
+                    (System::Driven, Some(consistent)) => {
+                        self.driven_matrix(unknowns, consistent, factors, step)
+                    }
+                    _ => self.matrix(unknowns, factors, step, u),
+                };
+                // The room of the system's oldest one first, so that no more
+                // than the kept ones of each are ever held.
+                let own = |key: &Key| key.system == system;
+                while self.factors.iter().filter(|(key, _)| own(key)).count() >= KEPT_FACTORS {
+                    if let Some(oldest) = self.factors.iter().position(|(key, _)| own(key)) {
+                        self.factors.remove(oldest);
+                    }
                 }
                 let owner = &unknowns.numbering.owner;
                 let prepared =
@@ -891,6 +1060,7 @@ impl<'a> Run<'a> {
                 self.memory = self.memory.max(prepared.memory());
                 self.method = prepared.method();
                 prepared.device().clone_into(&mut self.device);
+                self.gpu_full = prepared.gpu_full();
                 self.factors.push((key, prepared));
                 self.factors.len() - 1
             }
@@ -916,15 +1086,51 @@ impl<'a> Run<'a> {
                 &[0.0],
             );
         }
+        self.add_losses(unknowns, factors, &mut matrix, |face, shape| {
+            let t = at_point(shape, &face.nodes, u);
+            self.entering(face.condition, factors[face.condition], t).1
+        });
+        matrix
+    }
+
+    /// The same of the warming the sources drive: the consistent capacity,
+    /// the losses by the degree.
+    fn driven_matrix(
+        &self,
+        unknowns: &Unknowns,
+        consistent: &CsrMatrix,
+        factors: &[f64],
+        step: f64,
+    ) -> CsrMatrix {
+        // Both have the unknowns' pattern.
+        let mut matrix = unknowns.base.clone();
+        for (value, c) in matrix.vals.iter_mut().zip(&consistent.vals) {
+            *value += c / step;
+        }
+        self.add_losses(unknowns, factors, &mut matrix, |face, _| {
+            self.losing(face.condition, factors[face.condition])
+        });
+        matrix
+    }
+
+    /// Adds what the convection and the radiation take off per degree, by
+    /// their `slope` at a face's point.
+    fn add_losses(
+        &self,
+        unknowns: &Unknowns,
+        factors: &[f64],
+        matrix: &mut CsrMatrix,
+        slope: impl Fn(&Face, &[f64; 6]) -> f64,
+    ) {
+        let equations = &unknowns.numbering.equations;
+        let mut unused = vec![0.0; matrix.n];
         for face in &self.faces {
-            let factor = factors[face.condition];
-            if factor == 0.0 {
+            if factors[face.condition] == 0.0 {
                 continue;
             }
             let mut k = [0.0; 36];
             for (shape, area) in &face.points {
-                let t = at_point(shape, &face.nodes, u);
-                let (_, slope) = self.entering(face.condition, factor, t);
+                let slope = slope(face, shape);
                 for i in 0..6 {
                     for j in 0..6 {
                         k[6 * i + j] += slope * shape[i] * shape[j] * area;
@@ -932,7 +1138,7 @@ impl<'a> Run<'a> {
                 }
             }
             scatter(
-                &mut matrix,
+                matrix,
                 &mut unused,
                 equations,
                 &unknowns.checked,
@@ -941,11 +1147,11 @@ impl<'a> Run<'a> {
                 &[0.0; 6],
             );
         }
-        matrix
     }
 
     /// The temperatures at `time` of an implicit stage of `step` from
-    /// `base`, Newton's method started at `guess`.
+    /// `base`, Newton's method started at `guess`; `driven` is the base of
+    /// the warming the sources drive.
     fn stage(
         &mut self,
         unknowns: &Unknowns,
@@ -953,16 +1159,13 @@ impl<'a> Run<'a> {
         step: f64,
         base: &[f64],
         guess: &[f64],
+        driven: &[f64],
     ) -> Result<Solved, FeaError> {
         let factors = self.problem.factors(time);
+        let (driven, missed) = self.driven(unknowns, &factors, step, driven)?;
         let ties = &unknowns.checked.ties;
         let mut u = guess.to_vec();
-        for (node, fixed) in unknowns.checked.fixed.iter().enumerate() {
-            if let Some((temperature, condition)) = fixed {
-                let start = self.problem.start[node];
-                u[node] = start + factors[*condition] * (temperature - start);
-            }
-        }
+        self.hold(unknowns, &factors, &mut u);
         fill_tied(ties, &mut u);
         let owner = &unknowns.numbering.owner;
         let radiates =
@@ -980,15 +1183,10 @@ impl<'a> Run<'a> {
         let mut iterations = 0;
         while !owner.is_empty() {
             iterations += 1;
-            let rest = self.residual(&factors, &u, base, step);
-            let right: Vec<f64> = self
-                .gathered(unknowns, &rest)
-                .iter()
-                .zip(&unknowns.numbering.equations)
-                .filter(|(_, equation)| equation.is_some())
-                .map(|(value, _)| -value)
-                .collect();
-            let x = self.solve(unknowns, &factors, step, &u, &right, renewed)?;
+            let rest = self.residual(&factors, &u, base, step, &missed);
+            let right = self.right(unknowns, &rest);
+            let system = System::Temperatures;
+            let x = self.solve(system, unknowns, &factors, step, &u, &right, renewed)?;
             for (node, change) in owner.iter().zip(&x) {
                 u[*node] += change;
             }
@@ -1012,9 +1210,44 @@ impl<'a> Run<'a> {
             last = change;
         }
         self.iterations += iterations.max(1);
-        let rest = self.residual(&factors, &u, base, step);
+        let mut rest = self.residual(&factors, &u, base, step, &missed);
         let power = self.power(unknowns, &factors, &u, &rest);
-        Ok(Solved { values: u, power })
+        // The rate a held place really has at the end of the stage, linear
+        // between the rows of its table.
+        let solved: Vec<f64> = u.iter().zip(base).map(|(u, b)| (u - b) / step).collect();
+        let mut rate = solved.clone();
+        let mut before = u.clone();
+        self.hold(
+            unknowns,
+            &self.problem.factors(time - 0.5 * step),
+            &mut before,
+        );
+        for (node, fixed) in unknowns.checked.fixed.iter().enumerate() {
+            if fixed.is_some() {
+                rate[node] = (u[node] - before[node]) / (0.5 * step);
+            }
+        }
+        fill_tied(ties, &mut rate);
+        for (node, value) in rest.iter_mut().enumerate() {
+            *value += self.capacity[node] * (rate[node] - solved[node]);
+        }
+        let shown = self.power(unknowns, &factors, &u, &rest);
+        Ok(Solved {
+            values: u,
+            driven,
+            power,
+            shown,
+        })
+    }
+
+    /// Puts the held nodes on their temperatures.
+    fn hold(&self, unknowns: &Unknowns, factors: &[f64], u: &mut [f64]) {
+        for (node, fixed) in unknowns.checked.fixed.iter().enumerate() {
+            if let Some((temperature, condition)) = fixed {
+                let start = self.problem.start[node];
+                u[node] = start + factors[*condition] * (temperature - start);
+            }
+        }
     }
 
     /// Nodal heats with the tied nodes' given to their masters.
@@ -1065,16 +1298,27 @@ impl<'a> Run<'a> {
         step: f64,
         until: f64,
         start: &[f64],
+        driven: &[f64],
     ) -> Result<Trial, FeaError> {
         let g = GAMMA * step;
-        let first = self.stage(unknowns, (time + g).min(until), g, start, start)?;
+        let first = self.stage(unknowns, (time + g).min(until), g, start, start, driven)?;
         // The first stage's rate over the rest of the step.
-        let base: Vec<f64> = start
-            .iter()
-            .zip(&first.values)
-            .map(|(t, u)| t + (1.0 - GAMMA) / GAMMA * (u - t))
-            .collect();
-        let second = self.stage(unknowns, (time + step).min(until), g, &base, &first.values)?;
+        let onward = |start: &[f64], first: &[f64]| -> Vec<f64> {
+            start
+                .iter()
+                .zip(first)
+                .map(|(t, u)| t + (1.0 - GAMMA) / GAMMA * (u - t))
+                .collect()
+        };
+        let base = onward(start, &first.values);
+        let second = self.stage(
+            unknowns,
+            (time + step).min(until),
+            g,
+            &base,
+            &first.values,
+            &onward(driven, &first.driven),
+        )?;
         let error = unknowns
             .numbering
             .owner
@@ -1092,9 +1336,10 @@ impl<'a> Run<'a> {
             .collect();
         Ok(Trial {
             values: second.values,
+            driven: second.driven,
             energy,
-            first_power: first.power,
-            power: second.power,
+            first_power: first.shown,
+            power: second.shown,
             error,
         })
     }
@@ -1108,13 +1353,22 @@ impl<'a> Run<'a> {
         step: f64,
         until: f64,
         start: &[f64],
+        driven: &[f64],
     ) -> Result<Trial, FeaError> {
-        let end = self.stage(unknowns, (time + step).min(until), step, start, start)?;
+        let end = self.stage(
+            unknowns,
+            (time + step).min(until),
+            step,
+            start,
+            start,
+            driven,
+        )?;
         Ok(Trial {
             values: end.values,
+            driven: end.driven,
             energy: end.power.iter().map(|p| step * p).collect(),
-            first_power: end.power.clone(),
-            power: end.power,
+            first_power: end.shown.clone(),
+            power: end.shown,
             error: 0.0,
         })
     }
@@ -1385,9 +1639,12 @@ fn retain<T>(items: &mut Vec<T>, keep: &[bool]) {
 struct Progress {
     time: f64,
     values: Vec<f64>,
+    /// The warming the sources drove, empty without any.
+    driven: Vec<f64>,
     power: Vec<f64>,
     steps: usize,
     first_order_steps: usize,
+    step_error: f64,
     step_range: [f64; 2],
     brought: Vec<f64>,
     highest: Extreme,
@@ -1396,13 +1653,15 @@ struct Progress {
 }
 
 impl Progress {
-    fn new(problem: &TransientProblem, most: usize) -> Self {
+    fn new(problem: &TransientProblem, most: usize, driven: usize) -> Self {
         let mut progress = Self {
             time: 0.0,
             values: problem.start.clone(),
+            driven: vec![0.0; driven],
             power: Vec::new(),
             steps: 0,
             first_order_steps: 0,
+            step_error: 0.0,
             step_range: [f64::INFINITY, 0.0],
             brought: vec![0.0; problem.thermal.conditions.len()],
             highest: Extreme {
@@ -1449,6 +1708,7 @@ impl Progress {
             *sum += energy;
         }
         self.values = trial.values;
+        self.driven = trial.driven;
         self.power = trial.power;
         self.note();
         self.keeper
@@ -1487,7 +1747,8 @@ pub fn solve_transient(
     let most = settings
         .most_kept
         .min((MAX_KEPT_VALUES / mesh.nodes.len().max(1)).max(MIN_KEPT_TIMES));
-    let mut progress = Progress::new(problem, most);
+    let driven = run.consistent.as_ref().map_or(0, |c| c.n);
+    let mut progress = Progress::new(problem, most, driven);
     let mut dofs = unknowns.numbering.owner.len();
     let mut longest = settings.end * FIRST_STEP;
     let mut completed = true;
@@ -1522,9 +1783,11 @@ pub fn solve_transient(
     let Progress {
         time,
         values,
+        driven,
         power,
         steps,
         first_order_steps,
+        step_error,
         step_range,
         brought,
         highest,
@@ -1532,12 +1795,19 @@ pub fn solve_transient(
         mut keeper,
     } = progress;
     keeper.finish(steps, time, &values, &power);
-    let stored = run
+    let mut stored: f64 = run
         .capacity
         .iter()
         .zip(values.iter().zip(&problem.start))
         .map(|(c, (now, start))| c * (now - start))
         .sum();
+    if let Some(consistent) = &run.consistent {
+        // The heat the lumped capacity missed.
+        let mut heat = vec![0.0; driven.len()];
+        consistent.mul(&driven, &mut heat);
+        let lumped = run.capacity.iter().zip(&driven).map(|(c, s)| c * s);
+        stored += heat.iter().sum::<f64>() - lumped.sum::<f64>();
+    }
     let named = |heat: &[f64]| -> Vec<ConditionHeat> {
         thermal
             .conditions
@@ -1563,6 +1833,7 @@ pub fn solve_transient(
         dofs,
         memory: run.memory,
         device: run.device.clone(),
+        gpu_full: run.gpu_full.clone(),
         transient: Some(TransientResults {
             times: keeper.times,
             temperature: keeper.temperature,
@@ -1572,6 +1843,7 @@ pub fn solve_transient(
             automatic: settings.step.is_none(),
             steps,
             first_order_steps,
+            step_error,
             step_range,
             factorisations: run.factorisations,
             highest,
@@ -1598,7 +1870,11 @@ fn fixed_steps(
     for i in 0..count {
         control.check()?;
         let time = progress.time;
-        let mut trial = run.second_order(unknowns, time, step, stretch.to, &progress.values)?;
+        let Progress { values, driven, .. } = &*progress;
+        let mut trial = run.second_order(unknowns, time, step, stretch.to, values, driven)?;
+        let tolerance = run.problem.settings.tolerance;
+        let error = tolerance * trial.error / run.allowed(&trial.values);
+        progress.step_error = progress.step_error.max(error);
         if !run.keep_in_range(unknowns, &mut trial.values) {
             trial = first_order_step(run, unknowns, time, step, stretch.to, progress)?;
         }
@@ -1624,7 +1900,8 @@ fn first_order_step(
     until: f64,
     progress: &mut Progress,
 ) -> Result<Trial, FeaError> {
-    let mut trial = run.first_order(unknowns, time, step, until, &progress.values)?;
+    let Progress { values, driven, .. } = &*progress;
+    let mut trial = run.first_order(unknowns, time, step, until, values, driven)?;
     run.keep_in_range(unknowns, &mut trial.values);
     progress.first_order_steps += 1;
     Ok(trial)
@@ -1660,7 +1937,8 @@ fn automatic_steps(
         let size = whole >> level;
         let step = span * (size as f64 / whole as f64);
         let time = progress.time;
-        let mut trial = run.second_order(unknowns, time, step, stretch.to, &progress.values)?;
+        let Progress { values, driven, .. } = &*progress;
+        let mut trial = run.second_order(unknowns, time, step, stretch.to, values, driven)?;
         let error = trial.error / run.allowed(&trial.values);
         // How much longer the step could be: the estimate goes as its
         // square.

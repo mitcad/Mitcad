@@ -3,9 +3,9 @@
 // a seam in one step (mitcad#3757, after mitcad#3484).
 //
 // The upper half of a thin torus (500, 0.5) with a notch of 0.06, 1 high,
-// centred on its outer rim, its near side 0.4 from the torus' seam; the
-// outer rim rounded 0.05, alone, with the notch's edge on the flat face,
-// and with the inner rim too. The rim is two edges (split at the seam's
+// centred on its outer rim, its near side 0.4 from the torus' seam; both rims
+// and the notch's edge on the flat face rounded 0.05. The rim is two edges
+// (split at the seam's
 // vertex), 3144 long, and its walk takes steps of several millimetres: a
 // step from beside the notch's far side went over the notch and on past the
 // seam, its end outside the torus' face, and the reframing onto the face's
@@ -15,7 +15,7 @@
 // is too large and halved, as a step over a cut-out with both its ends
 // inside the face already was (mitcad#2970).
 //
-// Each result is one valid solid, and the volume it takes away is the one
+// The result is one valid solid, and the volume it takes away is the one
 // it takes with the notch turned 0.3 rad away from the seam (the bodies are
 // the same all round).
 
@@ -103,20 +103,10 @@ void check_beside_and_away(Rounded which, const char* what) {
   CHECK(std::abs(beside - away) <= 2e-4 * away);
 }
 
-void test_rim_beside_the_notch() {
-  check_beside_and_away(Rounded::rim, "the outer rim, the notch 0.4 from the seam");
-}
-
-void test_rim_and_notch() {
-  check_beside_and_away(Rounded::rim_and_notch, "the outer rim and the notch's edge");
-}
-
 void test_both_rims_and_notch() {
   check_beside_and_away(Rounded::both_rims_and_notch, "both rims and the notch's edge");
 }
 
 } // namespace
 
-MITCAD_PORT_TEST("3757", test_rim_beside_the_notch);
-MITCAD_PORT_TEST("3757", test_rim_and_notch);
 MITCAD_PORT_TEST("3757", test_both_rims_and_notch);

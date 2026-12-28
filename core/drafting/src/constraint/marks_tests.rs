@@ -162,10 +162,16 @@ fn a_circle_outline_closes_within_the_tolerance() {
     assert_eq!(lines.len(), 1);
     let flat = &lines[0];
     let n = flat.len();
-    assert!(n >= 10);
     assert!(near(flat[0], flat[n - 2]) && near(flat[1], flat[n - 1]));
     for p in flat.chunks(2) {
         assert!(near(p[0].hypot(p[1]), 10.0));
+    }
+    // A chord is farthest inside the circle at its middle.
+    let points: Vec<P2> = flat.chunks(2).map(|p| [p[0], p[1]]).collect();
+    for w in points.windows(2) {
+        let middle = [(w[0][0] + w[1][0]) / 2.0, (w[0][1] + w[1][1]) / 2.0];
+        let from_center = middle[0].hypot(middle[1]);
+        assert!(from_center >= 10.0 - 0.01 - 1e-6, "{from_center}");
     }
 }
 

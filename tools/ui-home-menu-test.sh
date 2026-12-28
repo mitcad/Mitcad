@@ -19,7 +19,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 # The test's files stay in the git-ignored build folder.
-work=$root/build/ui-home-menu
+work=$root/build/ui-home-menu${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 trap 'ui_cleanup' EXIT
 export MITCAD_TEST_WORK=$work
@@ -28,6 +28,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/home-menu.mitcad-ui
 ui_start_display
 
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   echo "=== $chrome"
   ui_start_app --ui=qt --no-mcp --demo --chrome="$chrome"
   for _ in $(seq 1 900); do

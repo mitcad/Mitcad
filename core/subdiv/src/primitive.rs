@@ -48,7 +48,7 @@ fn finite(point: Vec3) -> Result<Vec3, String> {
     if point.iter().all(|c| c.is_finite()) {
         Ok(point)
     } else {
-        Err("the centre must be finite".to_owned())
+        Err("the center must be finite".to_owned())
     }
 }
 

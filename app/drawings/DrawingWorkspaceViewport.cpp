@@ -147,12 +147,18 @@ std::optional<DrawingWorkspace::ModelSpaceViewport> DrawingWorkspace::modelSpace
   const auto tiles = m_viewportTiles.constFind(id);
   if (tiles != m_viewportTiles.cend()) {
     const QJsonObject viewport = tiles->viewport();
+    // A detail of one (mitcad#6960) is no viewport of its own: moved,
+    // resized and scaled as a detail view is.
+    if (viewport.contains(QStringLiteral("circle"))) {
+      return std::nullopt;
+    }
     const std::optional<QRectF> window = rectOfCorners(viewport.value(QStringLiteral("window")));
     const double scale = viewport.value(QStringLiteral("scale")).toDouble();
     if (window && scale > 0.0) {
       out.mmPerUnit = millimetresPerUnit(tiles->units());
       out.placement = ViewportPlacement{*window, scale / out.mmPerUnit,
-                                        viewportPointOf(viewport.value(QStringLiteral("place")))};
+                                        viewportPointOf(viewport.value(QStringLiteral("place"))),
+                                        viewport.value(QStringLiteral("rotation")).toDouble()};
       out.frame = viewportFrame(out.placement, out.mmPerUnit);
       return out;
     }
@@ -171,7 +177,8 @@ std::optional<DrawingWorkspace::ModelSpaceViewport> DrawingWorkspace::modelSpace
   if (!window || !(scale > 0.0)) {
     return std::nullopt;
   }
-  out.placement = ViewportPlacement{*window, scale, viewportPointOf(view->json.value(QStringLiteral("place")))};
+  out.placement = ViewportPlacement{*window, scale, viewportPointOf(view->json.value(QStringLiteral("place"))),
+                                    view->json.value(QStringLiteral("rotation")).toDouble()};
   out.frame = view->box.isEmpty() ? viewportFrame(out.placement, out.mmPerUnit) : view->box;
   return out;
 }
@@ -252,9 +259,16 @@ void DrawingWorkspace::fillModelSpaceViewPanel(int id, const QJsonObject& json) 
   const std::optional<ModelSpaceViewport> viewport = modelSpaceViewport(id);
   // The scale: the list Plot to Sheet offers; Fit fits the model's extents
   // into the frame; any ratio typed.
-  const QString current = viewport ? viewportScaleText(viewport->placement.scale) : QString();
+  // The sheet's (mitcad#6965), which the view then follows: not for the view
+  // whose scale that is.
+  const bool atSheet = json.value(QStringLiteral("sheet_scale")).toBool();
+  const QString current = atSheet    ? QStringLiteral("sheet")
+                          : viewport ? viewportScaleText(viewport->placement.scale)
+                                     : QString();
   auto* scale = new QComboBox;
-  for (const auto& [value, label] : viewportScaleChoices(tr("Fit to the Frame"))) {
+  for (const auto& [value, label] :
+       viewportScaleChoices(tr("Fit to the Frame"),
+                            sheetScaleLabel(json.value(QStringLiteral("sheet_scale_text")).toString()))) {
     scale->addItem(label, value);
   }
   int index = scale->findData(current);
@@ -272,6 +286,10 @@ void DrawingWorkspace::fillModelSpaceViewPanel(int id, const QJsonObject& json) 
         return;
       }
       qDebug().noquote() << QStringLiteral("Drawing model space view %1 scale chosen: %2").arg(id).arg(chosen);
+      if (chosen == QStringLiteral("sheet")) {
+        editViewport(id, QJsonObject{{QStringLiteral("scale"), chosen}});
+        return;
+      }
       bool fit = false;
       const std::optional<double> ratio = viewportScaleOf(chosen, &fit);
       if (!ratio) {
@@ -287,7 +305,14 @@ void DrawingWorkspace::fillModelSpaceViewPanel(int id, const QJsonObject& json) 
         setStatus(tr("The drawing's model space has nothing to fit into the frame."), true);
         return;
       }
-      const ViewportPlacement fitted = fittedViewport(*extents, shown->frame, shown->mmPerUnit);
+      // A turned view's window lies across its frame (mitcad#6837): fitted
+      // into the frame turned back.
+      QRectF room = shown->frame;
+      if (viewportSidesSwapped(shown->placement.rotation)) {
+        room.setSize(room.size().transposed());
+        room.moveCenter(shown->frame.center());
+      }
+      const ViewportPlacement fitted = fittedViewport(*extents, room, shown->mmPerUnit);
       if (!(fitted.scale > 0.0)) {
         return;
       }
@@ -331,7 +356,9 @@ void DrawingWorkspace::fillModelSpaceViewPanel(int id, const QJsonObject& json) 
   // the sheet asks again after every edit, before the panel is rebuilt.
   const auto tiles = m_viewportTiles.constFind(id);
   if (tiles != m_viewportTiles.cend() && tiles->viewport().value(QStringLiteral("locked")).toBool()) {
-    auto* locked = new QLabel(tr("Display Locked: its scale and the model in it stay as they are."));
+    // At the sheet's scale it still changes with that (mitcad#6965).
+    auto* locked = new QLabel(atSheet ? tr("Display Locked: the model in it stays as it is; its scale is the sheet's.")
+                                      : tr("Display Locked: its scale and the model in it stay as they are."));
     locked->setObjectName(QStringLiteral("drawingViewportLocked"));
     locked->setWordWrap(true);
     m_form->addRow(locked);
@@ -600,7 +627,8 @@ std::optional<QRectF> DrawingWorkspace::sendInsideViewport() {
   // comes first).
   const double k = viewport->placement.scale * viewport->mmPerUnit * zoom;
   if (!dragged.isNull() && k > 0.0) {
-    fields.insert(QStringLiteral("pan"), QJsonArray{-dragged.x() / k, -dragged.y() / k});
+    const QPointF by = viewportPan(dragged, viewport->placement.rotation, k);
+    fields.insert(QStringLiteral("pan"), QJsonArray{by.x(), by.y()});
   }
   if (fields.isEmpty()) {
     m_sheetView->update();

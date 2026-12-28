@@ -872,7 +872,8 @@ fn coordinates_are_typed_absolute_world_and_in_the_drawings_units() {
         assert_eq!(parse_coord_in(bad, &units), None, "{bad:?}");
     }
 
-    // A distance's default in the drawing's format.
+    // A point step has no default; a distance typed in feet is in the
+    // drawing's inches.
     let r = line.input(&mut drafting, &model, text("probe"));
     assert_eq!(r.prompt.unwrap().default, None);
     PROBED.with(|p| p.borrow_mut().clear());
@@ -898,11 +899,16 @@ fn defaults_are_shown_in_the_drawings_formats() {
     assert_eq!(r.prompt.as_ref().unwrap().default.as_deref(), Some("2"));
     assert_eq!(r.command.as_deref(), Some("test_scale"));
     line.input(&mut drafting, &model, Input::Cancel);
-    assert_eq!(
-        units.show_length(18.5),
-        "1'-6 1/2\"",
-        "a length as the prompt shows it"
-    );
+    // A length: Fillet's radius, typed once and offered again.
+    let mut line = CommandLine::new(Registry::standard());
+    for input in ["f", "r", "1'-6 1/2\""] {
+        let r = line.input(&mut drafting, &model, text(input));
+        assert!(r.message.is_none(), "{input:?} refused: {:?}", r.message);
+    }
+    let r = line.input(&mut drafting, &model, text("r"));
+    let prompt = r.prompt.expect("the radius asked");
+    assert_eq!(prompt.prompt, "Fillet radius");
+    assert_eq!(prompt.default.as_deref(), Some("1'-6 1/2\""));
 }
 
 #[test]

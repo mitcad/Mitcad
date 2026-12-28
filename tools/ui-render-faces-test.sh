@@ -18,12 +18,13 @@
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-render-faces-test.sh [directory for screenshots]
-# check-all sources: tools/cli
+# check-all sources: tools/cli tools/ui-render-lib.sh
 
 UI_APP=${UI_APP:-$(cd "$(dirname "$0")/.." && pwd)/build/dev/app/mitcad}
 BUILD_DIR=$(cd "$(dirname "$UI_APP")/.." 2> /dev/null && pwd)
 
 source "$(dirname "$0")/ui-test-lib.sh"
+source "$(dirname "$0")/ui-render-lib.sh"
 
 SHOTS=${1:-}
 CLI=${UI_CLI:-$BUILD_DIR/tools/cli/mitcad-cli}
@@ -64,27 +65,31 @@ EOF
 # view_region: the view below the orientation cube and above the version
 # watermark (mitcad#1209, at the view's lower right: its text would count
 # as the body's pixels and widen the body, mitcad#1221), in screen
-# coordinates.
+# coordinates. Of the room no card covers (ui_free_area, mitcad#5991),
+# whose top corner the cube sits in: the cards' pixels would count as the
+# body's.
 view_region() {
-  local area vx vy vw vh height place wy wvy
-  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-  read -r _ _ vx vy vw vh <<< "$area"
-  height=$((vh - 220))
+  local free fx fy fw fh height place wy
+  free=$(ui_free_area) || ui_fail "the app did not log its view area"
+  read -r fx fy fw fh <<< "$free"
+  height=$((fh - 220))
   # The watermark's last place: "box x,y wxh, view x,y wxh" in the window,
   # unless it was hidden since.
   place=$(grep -E "^Version watermark ('.*' at |hidden)" "$UI_LOG" | tail -1 |
-    sed -nE 's/.*: box -?[0-9]+,(-?[0-9]+) [0-9]+x[0-9]+, view -?[0-9]+,(-?[0-9]+) .*/\1 \2/p')
+    sed -nE 's/.*: box -?[0-9]+,(-?[0-9]+) [0-9]+x[0-9]+, view -?[0-9]+,(-?[0-9]+) .*/\1/p')
   if [ -n "$place" ]; then
-    read -r wy wvy <<< "$place"
-    # Its top in the view's frame, less a gap.
-    [ $((wy - wvy - 4 - 200)) -lt "$height" ] && height=$((wy - wvy - 4 - 200))
+    read -r wy <<< "$place"
+    # Its top below the region's top, less a gap.
+    [ $((wy - 4 - fy - 200)) -lt "$height" ] && height=$((wy - 4 - fy - 200))
   fi
-  echo $((X + vx + 10)) $((Y + vy + 200)) $((vw - 20)) "$height"
+  echo $((X + fx + 10)) $((Y + fy + 200)) $((fw - 20)) "$height"
 }
 
 shot() {
   ui_sync
   xwd -root -silent > "$WORK/$1.xwd" || ui_fail "no screenshot"
+  # The region of the view as the cards over it lie now (mitcad#5991).
+  view_region > "$WORK/$1.region"
   if [ -n "$SHOTS" ]; then
     python3 "$TOOLS/xwd2png.py" "$WORK/$1.xwd" "$SHOTS/render-faces-$1.png"
   fi
@@ -94,7 +99,7 @@ shot() {
 # the red ones among them ("red": red clearly above green and blue), and
 # with another shot the red pixels of both and of either.
 red() {
-  python3 - "$TOOLS" "$WORK/$1.xwd" "${2:+$WORK/$2.xwd}" $(view_region) << 'EOF'
+  python3 - "$TOOLS" "$WORK/$1.xwd" "${2:+$WORK/$2.xwd}" $(cat "$WORK/$1.region") << 'EOF'
 import importlib.util, json, sys
 spec = importlib.util.spec_from_file_location("stats", sys.argv[1] + "/ui-image-stats.py")
 stats = importlib.util.module_from_spec(spec)
@@ -115,28 +120,6 @@ if sys.argv[3]:
     result["either"] = len(red | other)
 print(json.dumps(result))
 EOF
-}
-
-# expect_done description: the worker rendered all samples of the last
-# view, and the view shows its last frame (no new frame for a second).
-expect_done() {
-  local view frames last
-  for _ in $(seq 1 300); do
-    view=$(grep -o "Render view [0-9]*: " "$UI_LOG" | tail -1 | tr -dc 0-9)
-    [ -n "$view" ] && grep -qE "Render view $view: $MITCAD_RENDER_SAMPLES samples in" "$UI_LOG" && break
-    ui_crashed && ui_fail "$1: the app crashed"
-    sleep 0.2
-  done
-  grep -qE "Render view $view: $MITCAD_RENDER_SAMPLES samples in" "$UI_LOG" ||
-    ui_fail "$1: view $view did not get its $MITCAD_RENDER_SAMPLES samples"
-  last=-1
-  for _ in $(seq 1 20); do
-    frames=$(grep -cE "Render frame view $view " "$UI_LOG")
-    [ "$frames" = "$last" ] && break
-    last=$frames
-    sleep 1
-  done
-  echo "ok   $1"
 }
 
 # expect_red json min max description: the share of the body's pixels
@@ -179,7 +162,7 @@ ui_mark
 ui_step "View > Rendered"              ui_command "Rendered"
 ui_expect_new "Render worker ready: Cycles" "the worker runs Cycles" 30
 ui_expect_new "Render body F1.b0: appearance default, 1 faces paint_red" "the face's material goes to the worker"
-expect_done "the view rendered"
+render_done "the view rendered"
 shot rendered
 json=$(red rendered redface)
 python3 -c '
@@ -252,17 +235,16 @@ ui_expect_new "Appearance checker for 1 body(ies)" "the box gets the checker"
 rm "$WORK/checker.png"
 ui_step "Escape (clear the selection)" ui_key Escape
 ui_step "the view from the top"        ui_command "Top"
-sleep 1
 ui_wait_idle
 shot top
 ui_mark
 ui_step "View > Rendered"              ui_command "Rendered"
 ui_expect_new "Render body F1.b0: appearance checker" "the box goes with its checker" 30
-expect_done "the view rendered"
+render_done "the view rendered"
 shot checker
 # The box's width in the shaded view is 60 mm; the squares along the
 # row through the top face's middle are 10 mm.
-python3 - "$TOOLS" "$WORK/top.xwd" "$WORK/checker.xwd" $(view_region) << 'EOF' || ui_fail "the checker's squares"
+python3 - "$TOOLS" "$WORK/top.xwd" "$WORK/checker.xwd" $(cat "$WORK/top.region") << 'EOF' || ui_fail "the checker's squares"
 import importlib.util, statistics, sys
 spec = importlib.util.spec_from_file_location("stats", sys.argv[1] + "/ui-image-stats.py")
 stats = importlib.util.module_from_spec(spec)

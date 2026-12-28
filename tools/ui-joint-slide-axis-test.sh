@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/JointCommands.cpp app/framework/CommandSession.cpp
-# check-all sources: app/framework/ManipulatorOverlay.cpp core/model/src/joints.rs tools/cli
+# check-all sources: app/framework/ManipulatorOverlay.cpp core/model/src/joints.rs tools/cli tools/ui-joint-lib.sh
 # A slider's axis in the preview (mitcad#4418, MitCad Cloud report 1674):
 # Slide Along names an axis of the joint's frame, and the preview shows it
 # as a captioned arrow (Slide X, Slide Y or Slide Z) at the joint's origin,
@@ -27,12 +27,8 @@
 #   - Every arrow of both designs checked against the motion by
 #     mitcad-cli: a slider of that axis and angle, driven from 0 to 10 mm,
 #     moves the side that moves 10 mm the way the arrow points.
-#   - The reporter's design (MitCad Cloud report 1674; the archive and its
-#     design found by their content ids under MITCAD_MITCAD_REPORTED, never
-#     committed; skipped without the folder, failed when the folder has
-#     neither): its slider joint edited from the timeline shows Slide Y
-#     along the tube (the design's Z), and Slide Z across it along the
-#     design's X; cancelled.
+#
+# The reporter's design: ui-joint-slide-axis-reported-test.sh.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-joint-slide-axis-test.sh
@@ -40,6 +36,7 @@ set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
+. "$here/ui-joint-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 WORK=$(mktemp -d "$root/build/ui-joint-slide-axis.XXXXXX")
@@ -131,12 +128,6 @@ slides() {
     '{"expect": {"occurrence": "'"$occurrence"'", "body": "'"$body"'", "center": '"$(moved "$centre" "$way")"', "tolerance": 1e-6}}'
 }
 
-# last_arrow COMMAND: the last slide arrow COMMAND's preview showed,
-# "Slide <axis>: x,y,z".
-last_arrow() {
-  grep -F "Preview marker direction $1 Slide " "$UI_LOG" | tail -1 | sed "s/^.* $1 //"
-}
-
 # expect_arrow COMMAND AXIS WAY "description": the preview's slide arrow,
 # captioned Slide <AXIS>, points WAY ("x,y,z"); its log is read again after
 # each sync until it does (a changed input's arrow comes with its
@@ -206,7 +197,7 @@ joint() {
   grep -qE "Preview marker direction Joint Slide [XYZ]:" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
     ui_fail "$name: a rigid joint shows a slide arrow"
   ui_step "slider"                         ui_click_logged "Panel Joint input kind=slider"
-  ui_expect_log "Joint: Type = Slider" "$name: a slider"
+  ui_expect_new "Joint: Type = Slider" "$name: a slider"
 }
 
 echo "=== The post grounded, Floating"
@@ -243,7 +234,10 @@ expect_arrow "As-Built Joint" Y "0.000,0.000,1.000" "As-Built Joint on the Motio
 ui_step "revolute"                         ui_click_logged "Panel As-Built Joint input kind=revolute"
 ui_expect_log "As-Built Joint: Type = Revolute" "a revolute as-built joint"
 no_arrow "As-Built Joint" "As-Built Joint: Type = Revolute" "no slide arrow for a revolute as-built joint"
+ui_mark
 ui_step "slider again"                     ui_click_logged "Panel As-Built Joint input kind=slider"
+# A new line: the arrow before the revolute joint logged the same one.
+ui_expect_new "Preview marker direction As-Built Joint Slide Y: 0.000,0.000,1.000" "the slide arrow shown anew"
 expect_arrow "As-Built Joint" Y "0.000,0.000,1.000" "the arrow back for the slider"
 ui_mark
 ui_step "the Slide Direction input"        ui_click_logged "Panel As-Built Joint input slide_direction"
@@ -261,12 +255,14 @@ joint "Post grounded"
 axis_and_angle "Post grounded" POST_HELD
 ui_mark
 ui_step "revolute"                         ui_click_logged "Panel Joint input kind=revolute"
-ui_expect_log "Joint: Type = Revolute" "a revolute joint"
+ui_expect_new "Joint: Type = Revolute" "a revolute joint"
 no_arrow Joint "Joint: Type = Revolute" "no slide arrow for a revolute joint"
 ui_step "cylindrical"                      ui_click_logged "Panel Joint input kind=cylindrical"
 ui_expect_log "Joint: Type = Cylindrical" "a cylindrical joint"
 no_arrow Joint "Joint: Type = Cylindrical" "no slide arrow for a cylindrical joint"
+ui_mark
 ui_step "slider again"                     ui_click_logged "Panel Joint input kind=slider"
+ui_expect_new "Preview marker direction Joint Slide Z: ${POST_HELD[z90]}" "the slide arrow shown anew"
 expect_arrow Joint Z "${POST_HELD[z90]}" "the arrow back for the slider"
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
@@ -289,87 +285,22 @@ model "Block:1" > "$WORK/block-held.json"
 "$CLI" run "$WORK/block-held.json" --save "$WORK/block-held.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 cp "$WORK/block-held.mitcad" "$WORK/block-joint.mitcad"
-ui_start_app --chrome=docked --open "$WORK/block-joint.mitcad"
-ui_step "fit (F6)"                         ui_key F6
-joint "Block grounded"
-ui_expect_log "Preview Joint moves O1" "Block grounded: the preview moves the post"
-axis_and_angle "Block grounded" BLOCK_HELD
-ui_mark
-ui_step "cancel (Esc)"                     ui_key Escape
-ui_expect_new "Command Joint cancelled" "Joint cancelled"
-ui_stop_app
-
-echo "=== Every arrow against the motion (mitcad-cli)"
-for key in x0 y0 z0 x90 y90 z90; do
-  slides "$WORK/post-held.mitcad" "Block:1" Block "$BLOCK_AT" "${key:0:1}" "${key:1}" "${POST_HELD[$key]}"
-  slides "$WORK/block-held.mitcad" "Post:1" Post "$POST_AT" "${key:0:1}" "${key:1}" "${BLOCK_HELD[$key]}"
-done
-
-# The reporter's design: in its archive (dc7df6bf), or filed unpacked
-# (6ee3f3a1).
-content_id() {
-  sha256sum "$1" | cut -c1-8
-}
-reported="${MITCAD_MITCAD_REPORTED:-/nonexistent}/cloud-1674"
-mkdir -p "$WORK/unpacked"
-for candidate in "$reported"/*.zip; do
-  if [ -f "$candidate" ] && [ "$(content_id "$candidate")" = dc7df6bf ]; then
-    (cd "$WORK/unpacked" && cmake -E tar xf "$candidate") || ui_fail 'the reported archive was not unpacked'
-    break
-  fi
-done
-design=""
-while IFS= read -r candidate; do
-  [ "$(content_id "$candidate")" = 6ee3f3a1 ] && { design=$candidate; break; }
-done < <(find "$WORK/unpacked" "$reported" -name '*.mitcad' 2> /dev/null | sort)
-# The test files have the report's folder: a design not found there is a
-# failure, not a skip.
-if [ -z "$design" ] && [ -n "$(find "$reported" -maxdepth 1 -type f \( -name '*.zip' -o -name '*.mitcad' \) 2> /dev/null)" ]; then
-  ui_fail "the test files' folder of the report holds neither the archive dc7df6bf nor the design 6ee3f3a1"
-fi
-if [ -z "$design" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/cloud-1674)"
-else
-  echo "=== The reporter's design: its slider joint edited"
-  cp "$design" "$WORK/reported.mitcad"
-  UI_WINDOW_WAIT=180 ui_start_app --chrome=floating --open "$WORK/reported.mitcad"
-  for _ in $(seq 1 900); do
-    grep -qF -- "Opened $WORK/reported.mitcad" "$UI_LOG" && break
-    sleep 0.2
-  done
-  ui_expect_log "Opened $WORK/reported.mitcad" "the reported design opened"
-  ui_wait_idle
-  ui_sync
-  ui_place_valid "Timeline Joint12" || ui_fail "the slider joint is not in sight in the timeline"
+if ui_layout_part docked; then
+  ui_start_app --chrome=docked --open "$WORK/block-joint.mitcad"
+  ui_step "fit (F6)"                         ui_key F6
+  joint "Block grounded"
+  ui_expect_log "Preview Joint moves O1" "Block grounded: the preview moves the post"
+  axis_and_angle "Block grounded" BLOCK_HELD
   ui_mark
-  ui_step "double-click the slider joint"  ui_double_click_logged "Timeline Joint12"
-  ui_expect_new "Editing F33 with Joint" "editing the reporter's slider joint" 60
-  ui_expect_new "Preview Joint: ok" "previewed" 60
-  # Origin B on the tube's side face, whose normal is along the design's
-  # X: the joint's Y along the tube, its Z across it.
-  way=""
-  for _ in $(seq 1 30); do
-    ui_sync
-    way=$(last_arrow Joint)
-    case $way in "Slide Y: 0.000,0.000,1.000" | "Slide Y: 0.000,0.000,-1.000") break ;; esac
-  done
-  case $way in
-    "Slide Y: 0.000,0.000,1.000" | "Slide Y: 0.000,0.000,-1.000") echo "ok   Slide Y along the tube ($way)" ;;
-    *) ui_fail "the reporter's Slide Y arrow is '$way', not along the tube (the design's Z)" ;;
-  esac
-  ui_step "slide along Z"                  ui_click_logged "Panel Joint input slide_axis=z"
-  for _ in $(seq 1 30); do
-    ui_sync
-    way=$(last_arrow Joint)
-    case $way in "Slide Z: 1.000,0.000,0.000" | "Slide Z: -1.000,0.000,0.000") break ;; esac
-  done
-  case $way in
-    "Slide Z: 1.000,0.000,0.000" | "Slide Z: -1.000,0.000,0.000") echo "ok   Slide Z across the tube ($way)" ;;
-    *) ui_fail "the reporter's Slide Z arrow is '$way', not along the design's X" ;;
-  esac
-  ui_mark
-  ui_step "cancel (Esc)"                   ui_key Escape
-  ui_expect_new "Command Joint cancelled" "the edit cancelled"
+  ui_step "cancel (Esc)"                     ui_key Escape
+  ui_expect_new "Command Joint cancelled" "Joint cancelled"
   ui_stop_app
+
+  echo "=== Every arrow against the motion (mitcad-cli)"
+  for key in x0 y0 z0 x90 y90 z90; do
+    slides "$WORK/post-held.mitcad" "Block:1" Block "$BLOCK_AT" "${key:0:1}" "${key:1}" "${POST_HELD[$key]}"
+    slides "$WORK/block-held.mitcad" "Post:1" Post "$POST_AT" "${key:0:1}" "${key:1}" "${BLOCK_HELD[$key]}"
+  done
 fi
+
 ui_finish "UI Joint slide axis arrow"

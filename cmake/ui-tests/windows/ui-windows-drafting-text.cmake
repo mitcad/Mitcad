@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Texts, multileaders and text styles of 2D drafting (mitcad#4744): Text,
+# Texts, multileaders and text styles of 2D drafting (mitcad#4744):
 # Text Style, Multiline Text and Multileader in the in-place editor, and
 # Edit Text by a double-click.
 add_test(NAME app.ui-windows-drafting-text

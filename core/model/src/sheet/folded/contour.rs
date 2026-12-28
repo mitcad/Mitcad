@@ -32,10 +32,21 @@
 //! rules' or the feature's radius shapes the corners where two lines meet.
 //! Panels and bends are numbered by the lines and corners as before (an
 //! arc takes no slot of its own).
+//!
+//! mitcad#7307: a line measured by its Tangent Length is as long as its
+//! finished straight. The chain is then built again from the straights
+//! ([`finished_chain`]): from its first point, every line in its own
+//! direction, such a line longer by the setbacks of the bends at its ends,
+//! so that the corners are the virtual sharps this geometry starts from and
+//! everything above follows from them. A change of the thickness, a radius
+//! or an angle keeps the straights and moves what comes after.
 
 use super::bends::{BendMetrics, add_bend_strip, construction, port_frame, side};
 use super::*;
-use crate::features::sheet_contour::{ContourSide, SheetContourDef, rules_of};
+use crate::features::sheet_contour::{
+    ContourSide, SheetContourDef, SheetContourLength, line_length, rules_of,
+};
+use crate::features::sheet_folded::FlangeSizes;
 use crate::sketch::geometry as g2;
 use mitcad_vec3::cross;
 
@@ -56,6 +67,8 @@ fn world(frame: &SketchFrame, v: [f64; 2]) -> [f64; 3] {
 struct ChainPath {
     points: Vec<[f64; 2]>,
     arcs: Vec<Option<f64>>,
+    /// Each line's place among the section's curves (mitcad#7307).
+    lines: Vec<usize>,
 }
 
 /// The section's chains (see [`chains_of`]).
@@ -195,6 +208,7 @@ fn chains_of(curves: &[g2::Curve2], names: &[String]) -> Result<Vec<ChainPath>, 
         }
         let mut points = vec![run[0].0];
         let mut arcs = Vec::new();
+        let mut lines = Vec::new();
         let mut k = 0;
         while k < run.len() {
             let (a, b, kind, index) = run[k];
@@ -205,6 +219,7 @@ fn chains_of(curves: &[g2::Curve2], names: &[String]) -> Result<Vec<ChainPath>, 
                         points.push(a);
                         arcs.push(None);
                     }
+                    lines.push(index);
                     k += 1;
                 }
                 Piece::Arc {
@@ -241,7 +256,11 @@ fn chains_of(curves: &[g2::Curve2], names: &[String]) -> Result<Vec<ChainPath>, 
             }
         }
         points.push(run[run.len() - 1].1);
-        out.push(ChainPath { points, arcs });
+        out.push(ChainPath {
+            points,
+            arcs,
+            lines,
+        });
     }
     Ok(out)
 }
@@ -333,7 +352,7 @@ fn moved_left(points: &[[f64; 2]], offset: f64) -> Result<Vec<[f64; 2]>, String>
         let cos = g2::dot(a, b);
         if cos <= -1.0 + 1e-9 {
             return Err(format!(
-                "contour lines {i} and {} turn back onto each other: a wall centred on them has \
+                "contour lines {i} and {} turn back onto each other: a wall centered on them has \
                  no corner",
                 i + 1
             ));
@@ -349,13 +368,164 @@ fn moved_left(points: &[[f64; 2]], offset: f64) -> Result<Vec<[f64; 2]>, String>
         let now = g2::sub(moved[i + 1], moved[i]);
         if g2::dot(was, now) <= TOLERANCE * g2::norm(was) {
             return Err(format!(
-                "contour line {} is too short for a wall centred on it: its corners' faces \
+                "contour line {} is too short for a wall centered on it: its corners' faces \
                  cross",
                 i + 1
             ));
         }
     }
     Ok(moved)
+}
+
+/// A corner of a chain between two lines.
+struct Corner {
+    /// Its place in the chain, from 0.
+    index: usize,
+    /// The unit directions of the lines before and after it.
+    dirs: ([f64; 2], [f64; 2]),
+    /// The radius of the arc drawn there on the chain (mitcad#5489).
+    arc: Option<f64>,
+    /// Its inside radius given outright (mitcad#5823).
+    inside: Option<f64>,
+}
+
+/// The bend at a corner, and whether the chain is its outside (it turns
+/// towards the material).
+fn corner_bend(
+    d: &SheetContourDef<f64>,
+    rules: &SheetRulesDef<f64>,
+    corner: &Corner,
+) -> Result<(BendMetrics, bool), String> {
+    let t = rules.thickness;
+    let hand = side_hand(d.side);
+    let (a, b) = corner.dirs;
+    let turn = g2::dot(a, b).clamp(-1.0, 1.0).acos();
+    if turn <= 1e-9 {
+        return Err(format!(
+            "contour lines {} and {} run on in one line: there is no bend between them",
+            corner.index + 1,
+            corner.index + 2
+        ));
+    }
+    // Turning towards the material: the chain is the bend's outside.
+    let up = g2::cross(a, b) * hand < 0.0;
+    let towards_back = up == (rules.reference_side == SheetReferenceSide::Front);
+    let angle = if towards_back { turn } else { -turn };
+    // An arc drawn at the corner (mitcad#5489) is the bend's surface on
+    // the chain: its inside radius is the arc's less the thickness
+    // where the chain is the outside, the arc's where it is the inside.
+    // A centred wall's arc is the middle: its left surface, which the
+    // bend is built from, is half the thickness further from the
+    // centre where the chain turns right, nearer where it turns left.
+    let radius = match corner.arc {
+        // A Bump Bending's hit (mitcad#5823): its inside radius as given.
+        _ if corner.inside.is_some() => corner.inside,
+        None => d.radius,
+        Some(arc) => {
+            let surface = match d.side {
+                ContourSide::Center if g2::cross(a, b) > 0.0 => arc - t / 2.0,
+                ContourSide::Center => arc + t / 2.0,
+                _ => arc,
+            };
+            let inside = if up { surface - t } else { surface };
+            if inside <= TOLERANCE {
+                return Err(format!(
+                    "the arc at corner {} of the contour ({surface:.4} mm on the sheet's \
+                     surface) is not larger than the sheet's thickness on its inside: its \
+                     bend has no inside radius",
+                    corner.index + 1
+                ));
+            }
+            Some(inside)
+        }
+    };
+    Ok((BendMetrics::new(angle, radius, rules)?, up))
+}
+
+/// The material to the right of travel (seen from the sketch's front): 1,
+/// or to the left: -1; a centred wall's is right of its left surface.
+fn side_hand(side: ContourSide) -> f64 {
+    match side {
+        ContourSide::Right | ContourSide::Center => 1.0,
+        ContourSide::Left => -1.0,
+    }
+}
+
+/// Whether each line of the chain is measured by its Tangent Length.
+fn finished_lines(d: &SheetContourDef<f64>, path: &ChainPath) -> Vec<bool> {
+    path.lines
+        .iter()
+        .map(|&i| line_length(d.length, &d.lines, d.curves[i]) == SheetContourLength::Tangent)
+        .collect()
+}
+
+/// The chain of virtual sharps whose lines measured by their Tangent Length
+/// come out as straight as they are drawn (mitcad#7307): from the chain's
+/// first point, every line in its own direction, such a line longer by the
+/// setbacks, on the chain, of the bends at its ends. An arc's bend is drawn:
+/// the lines beside it end at their tangent lines whatever they measure, the
+/// chain's corner there already the arc's setback away.
+fn finished_chain(
+    d: &SheetContourDef<f64>,
+    rules: &SheetRulesDef<f64>,
+    mut path: ChainPath,
+) -> Result<ChainPath, String> {
+    let finished = finished_lines(d, &path);
+    if !finished.contains(&true) {
+        return Ok(path);
+    }
+    let n = path.points.len() - 1;
+    let mut dirs = Vec::with_capacity(n);
+    let mut lengths = Vec::with_capacity(n);
+    for (i, pair) in path.points.windows(2).enumerate() {
+        let length = g2::dist(pair[0], pair[1]);
+        if length <= TOLERANCE {
+            return Err(format!("contour line {} has no length", i + 1));
+        }
+        dirs.push(g2::unit(g2::sub(pair[1], pair[0])));
+        lengths.push(length);
+    }
+    // Each corner's setback on the chain, beyond what the lines have; none
+    // at the chain's ends.
+    let mut setbacks = vec![0.0; n + 1];
+    for i in 0..n - 1 {
+        if path.arcs[i].is_some() {
+            continue;
+        }
+        let corner = Corner {
+            index: i,
+            dirs: (dirs[i], dirs[i + 1]),
+            arc: None,
+            inside: None,
+        };
+        let (m, up) = corner_bend(d, rules, &corner)?;
+        // Within a hair of half a turn the lines never meet.
+        if m.angle.abs() >= std::f64::consts::PI - 1e-6 {
+            return Err(format!(
+                "Lines {} and {} of the section turn back onto each other: no corner lies \
+                 between them. Draw a short line across the fold between them.",
+                i + 1,
+                i + 2
+            ));
+        }
+        let on_chain = match d.side {
+            ContourSide::Center => m.radius + rules.thickness / 2.0,
+            _ if up => m.radius + rules.thickness,
+            _ => m.radius,
+        };
+        setbacks[i + 1] = on_chain * (m.angle.abs() / 2.0).tan();
+    }
+    let mut at = path.points[0];
+    for i in 0..n {
+        let longer = if finished[i] {
+            setbacks[i] + setbacks[i + 1]
+        } else {
+            0.0
+        };
+        at = g2::add(at, g2::scale(dirs[i], lengths[i] + longer));
+        path.points[i + 1] = at;
+    }
+    Ok(path)
 }
 
 pub(crate) fn contour<K: Kernel>(
@@ -396,9 +566,23 @@ pub(crate) fn contour<K: Kernel>(
             "a contour flange takes at most a thousand chains of at most 999 lines each".into(),
         );
     }
+    // An arc is a bend: only lines have a length of their own (mitcad#7307).
+    if d.lines.iter().any(|own| {
+        !chains
+            .iter()
+            .any(|c| c.lines.iter().any(|&i| d.curves[i] == own.curve))
+    }) {
+        return Err(
+            "Only a line of the section has a Measured of its own: an arc is a bend.".into(),
+        );
+    }
     let frame = sketch.frame;
     let mut output = FeatureOutput::default();
+    let mut lines = Vec::new();
+    let own = ctx.feature_name(ctx.uid);
     for (k, path) in chains.into_iter().enumerate() {
+        let measured = finished_lines(d, &path).contains(&true);
+        let path = finished_chain(d, &rules, path)?;
         let chain = Chain {
             index: k as u32,
             points: path.points,
@@ -409,12 +593,48 @@ pub(crate) fn contour<K: Kernel>(
             behind,
         };
         let state = chain_sheet(d, ctx, &rules, &rules_version, chain)?;
-        let one = publish(ctx, state, &rules, None)?;
+        // Panel `i` of the chain is line `i`, bend `i` the one into line
+        // `i + 1`.
+        let base = k as u32 * CHAIN_SLOTS;
+        let straights = straights(&state, ctx.uid, base);
+        let one = publish(ctx, state, &rules, None).map_err(|e| {
+            let line_of = |wall: bool, slot: u32| {
+                slot.checked_sub(base)
+                    .map_or(usize::MAX, |i| i as usize + usize::from(!wall))
+            };
+            super::contour_lines::meeting(e, &own, &straights, &line_of, WALLS_CLEAR)
+        })?;
+        if measured {
+            let walls: Vec<(u32, f64)> = (base..).zip(straights).collect();
+            lines.extend(super::contour_lines::spans(&one, ctx.uid, &walls, false));
+        }
         output.changes.extend(one.changes);
         output.sheets.extend(one.sheets);
         output.owners.extend(one.owners);
     }
+    // Each line's finished straight in the view (mitcad#7307).
+    if !lines.is_empty() {
+        ctx.flange_sizes = Some(FlangeSizes {
+            lines,
+            ..FlangeSizes::default()
+        });
+    }
     Ok(output)
+}
+
+/// What to change where two walls of a contour flange's own sheet meet.
+const WALLS_CLEAR: &str = " Change a length, an angle or the bend radius so that the walls clear \
+                           each other.";
+
+/// The finished straights of a chain's lines: the lengths of its panels, from
+/// slot `base` on.
+fn straights(state: &SheetState, feature: FeatureUid, base: u32) -> Vec<f64> {
+    (base..)
+        .map_while(|slot| {
+            let (min, max) = bounds(chart(state, PanelId { feature, slot }).ok()?).ok()?;
+            Some(max[0] - min[0])
+        })
+        .collect()
 }
 
 /// One chain of the section and where its sheet lies.
@@ -448,10 +668,10 @@ pub(super) fn chain_sheet<K: Kernel>(
     let t = rules.thickness;
     // Material to the right of travel (seen from the sketch's front), or
     // to the left; a centred wall's is right of its left surface.
-    let (points, hand) = match d.side {
-        ContourSide::Right => (chain.points, 1.0),
-        ContourSide::Left => (chain.points, -1.0),
-        ContourSide::Center => (moved_left(&chain.points, t / 2.0)?, 1.0),
+    let hand = side_hand(d.side);
+    let points = match d.side {
+        ContourSide::Right | ContourSide::Left => chain.points,
+        ContourSide::Center => moved_left(&chain.points, t / 2.0)?,
     };
     let width = chain.width;
     let base = chain.index * CHAIN_SLOTS;
@@ -470,50 +690,13 @@ pub(super) fn chain_sheet<K: Kernel>(
     let mut metrics = Vec::with_capacity(n.saturating_sub(1));
     let mut setbacks = Vec::with_capacity(n.saturating_sub(1));
     for i in 0..n.saturating_sub(1) {
-        let (a, b) = (dirs[i], dirs[i + 1]);
-        let turn = g2::dot(a, b).clamp(-1.0, 1.0).acos();
-        if turn <= 1e-9 {
-            return Err(format!(
-                "contour lines {} and {} run on in one line: there is no bend between them",
-                i + 1,
-                i + 2
-            ));
-        }
-        // Turning towards the material: the chain is the bend's outside.
-        let up = g2::cross(a, b) * hand < 0.0;
-        let towards_back = up == front_on_chain;
-        let angle = if towards_back { turn } else { -turn };
-        // An arc drawn at the corner (mitcad#5489) is the bend's surface on
-        // the chain: its inside radius is the arc's less the thickness
-        // where the chain is the outside, the arc's where it is the inside.
-        // A centred wall's arc is the middle: its left surface, which the
-        // bend is built from, is half the thickness further from the
-        // centre where the chain turns right, nearer where it turns left.
-        let radius = match chain.arcs.get(i).copied().flatten() {
-            // A Bump Bending's hit (mitcad#5823): its inside radius as given.
-            _ if chain.inside.get(i).copied().flatten().is_some() => {
-                chain.inside.get(i).copied().flatten()
-            }
-            None => d.radius,
-            Some(arc) => {
-                let surface = match d.side {
-                    ContourSide::Center if g2::cross(a, b) > 0.0 => arc - t / 2.0,
-                    ContourSide::Center => arc + t / 2.0,
-                    _ => arc,
-                };
-                let inside = if up { surface - t } else { surface };
-                if inside <= TOLERANCE {
-                    return Err(format!(
-                        "the arc at corner {} of the contour ({surface:.4} mm on the sheet's \
-                         surface) is not larger than the sheet's thickness on its inside: its \
-                         bend has no inside radius",
-                        i + 1
-                    ));
-                }
-                Some(inside)
-            }
+        let corner = Corner {
+            index: i,
+            dirs: (dirs[i], dirs[i + 1]),
+            arc: chain.arcs.get(i).copied().flatten(),
+            inside: chain.inside.get(i).copied().flatten(),
         };
-        let m = BendMetrics::new(angle, radius, rules)?;
+        let (m, up) = corner_bend(d, rules, &corner)?;
         let setback = if up {
             m.setback(m.outer, "outer")?
         } else {

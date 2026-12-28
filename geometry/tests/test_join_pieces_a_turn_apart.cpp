@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: MIT
 // The join of faces on one surface (join_same_surfaces, mitcad#1261) joins
 // pieces of one cylinder whose edges' curves on it lie a period apart
-// (mitcad#5044). Two cases the geometry kernel leaves:
-//
-// - A piece in a notch of a face closed round the cylinder, whose curves
-//   run a turn on from the face's: the edges between them each have two
-//   curves on the surface, a period apart, which the merge took for the
-//   surface's seam and kept, leaving the pieces apart (an extrusion's band
-//   beside a cylinder closed round, pattern copies' strips in notches of
-//   the face they cut into: a design's cylinder in four faces where the
-//   file has one).
-// - A piece whose wire jumps a turn and back (the curve of one of its edges
-//   a period from the others'): the merge joined it with the piece beside
-//   it into a wire that did not close, and the join was refused (a
-//   rounding's quarter cylinders, two where the file has one half).
+// (mitcad#5044), as the geometry kernel leaves them: a piece in a notch of a
+// face closed round the cylinder, whose curves run a turn on from the face's.
+// The edges between them each have two curves on the surface, a period apart,
+// which the merge took for the surface's seam and kept, leaving the pieces
+// apart (an extrusion's band beside a cylinder closed round, pattern copies'
+// strips in notches of the face they cut into: a design's cylinder in four
+// faces where the file has one).
 //
 // The curves move by whole periods only; the joined face is valid and the
 // volume stays.

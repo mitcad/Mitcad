@@ -54,7 +54,7 @@ if(NOT out MATCHES "3 timeline items: 3 parametric, 0 partial, 0 fallback, 0 ski
 endif()
 string(REGEX MATCH "\n +2 [^\n]*" row "${out}")
 string(STRIP "${row}" row)
-if(NOT row MATCHES " parametric +-> F[0-9]+ \\(verified\\): one flange on all its edges, mitred where they meet; corner relief: trim to bend")
+if(NOT row MATCHES " parametric +-> F[0-9]+ \\(verified\\): one flange on all its edges, mitered where they meet; corner relief: trim to bend")
   string(APPEND failed "\n  the flange: ${row}")
 endif()
 if(NOT out MATCHES "\\(sheet_flange\\): ok")

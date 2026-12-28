@@ -4,8 +4,10 @@
 //! the move in flight; a build that is stopped.
 
 use super::*;
+use crate::collision::TriMesh;
 use crate::machine::Bounds;
 use crate::program::{Coolant, ProgramOp, SpindleDirection};
+use crate::stock::compare::{Comparison, Following, PartDistance, class_runs_since};
 use crate::stock::{Place, simulate};
 use crate::tool::Tool;
 use crate::toolpath::Toolpath;
@@ -410,6 +412,59 @@ fn threads_tiles_and_closed_cut_give_the_straight_stock() {
         assert!(small.seek(done).z == straight[&done], "after {done} moves");
     }
 
+    // The stock shown from place to place (a frame of Simulate): the same as
+    // each place cut anew, the tiles not marked unchanged, and their
+    // changes and classes as over the whole stock.
+    let mut shown = Playback::build(&p, big(), one * 6, |_, _| true).unwrap();
+    let grid = big().grid;
+    let mut before = big();
+    let part = PartDistance::new(&ridge(), grid);
+    let mut following = Following::new(&part, 2.0);
+    let mut classes: Vec<u8> = Vec::new();
+    for (done, fraction) in [
+        (0, 0.4),
+        (1, 0.5),
+        (1, 0.5),
+        (2, 0.1),
+        (40, 0.0),
+        (700, 0.7),
+        (701, 0.2),
+        (300, 0.9),
+        (301, 1.0),
+        (total, 0.0),
+        (total - 1, 0.6),
+        (0, 0.0),
+    ] {
+        let mut changed = Tiles::none(&grid);
+        let (map, tip) = shown.show(done, fraction, &mut changed);
+        let (fresh, fresh_tip) = small.seek_partial(done, fraction);
+        assert!(map.z == fresh.z, "at {done} + {fraction}");
+        assert_eq!(tip, fresh_tip);
+        assert_eq!(
+            fresh.runs_since_within(&before, &changed, crate::stock::MICRONS),
+            fresh.runs_since(&before),
+            "at {done} + {fraction}"
+        );
+        let runs = following.follow(&part, map, 2.0, (0.1, 0.05), &changed);
+        let mut cmp = Comparison::new(&part, 2.0);
+        cmp.update(&part, &fresh, 2.0);
+        let now = cmp.classes(&part, 0.1, 0.05);
+        assert!(following.classes() == now, "at {done} + {fraction}");
+        assert_eq!(runs.is_none(), classes.is_empty());
+        if let Some(runs) = runs {
+            assert_eq!(runs, class_runs_since(&now, &classes));
+        }
+        assert_eq!(following.report(&part), cmp.report(&part, 0.1, 0.05));
+        classes = now;
+        before = fresh;
+    }
+    // Against another tolerance the classes are all new.
+    let runs = following.follow(&part, &before, 2.0, (0.1, 0.5), &Tiles::none(&grid));
+    assert_eq!(runs, None);
+    let mut cmp = Comparison::new(&part, 2.0);
+    cmp.update(&part, &before, 2.0);
+    assert!(following.classes() == cmp.classes(&part, 0.1, 0.5));
+
     // Simulate's search: the same to well within a micrometre.
     let whole = simulate(&p, big(), None, |_, _| {});
     let worst = full
@@ -772,4 +827,160 @@ fn a_gouge_already_in_the_start_stock_is_no_moves() {
     assert!(again.end.z != first.end.z, "the pass cuts");
     assert!(again.gouges.is_empty(), "{:?}", again.gouges);
     assert!(gouges_one_by_one(&next, first.end.clone(), &part, tolerance).is_empty());
+}
+
+/// A ridge along X, the part of the comparisons above.
+fn ridge() -> TriMesh {
+    let mut mesh = TriMesh::default();
+    for x in [2.0, 38.0] {
+        for (y, z) in [(2.0, -8.0), (13.0, -1.5), (26.0, -8.0)] {
+            mesh.vertices.push([x, y, z]);
+        }
+    }
+    mesh.triangles = vec![
+        [0, 3, 1],
+        [3, 4, 1],
+        [1, 4, 2],
+        [4, 5, 2],
+        [0, 2, 3],
+        [2, 5, 3],
+        [0, 1, 2],
+        [3, 5, 4],
+    ];
+    mesh
+}
+
+/// A block 20 x 20 under an arc of radius 20 along Y, a boss (its top at
+/// -2) or a hollow (its floor at -6), meshed within `deviation`, with a
+/// facet in the middle.
+fn arched(boss: bool, deviation: f64) -> TriMesh {
+    let span = 2.0 * 0.5_f64.asin();
+    let widest = 2.0 * (1.0 - deviation / 20.0).acos();
+    let facets = (span / widest).ceil() as u32 | 1;
+    let mut mesh = TriMesh::default();
+    for i in 0..=facets {
+        let a = span * (f64::from(i) / f64::from(facets) - 0.5);
+        let (x, up) = (20.0 * a.sin(), 20.0 * a.cos());
+        let z = if boss { -22.0 + up } else { 14.0 - up };
+        for (y, z) in [(0.0, z), (20.0, z), (0.0, -15.0), (20.0, -15.0)] {
+            mesh.vertices.push([x, y, z]);
+        }
+    }
+    for i in 0..facets {
+        let at = 4 * i;
+        for t in [
+            [0, 4, 5],
+            [0, 5, 1],
+            [2, 7, 6],
+            [2, 3, 7],
+            [2, 6, 4],
+            [2, 4, 0],
+            [3, 5, 7],
+            [3, 1, 5],
+        ] {
+            mesh.triangles.push(t.map(|v: u32| at + v));
+        }
+    }
+    let end = 4 * facets;
+    mesh.triangles.extend([
+        [2, 0, 1],
+        [2, 1, 3],
+        [end + 2, end + 1, end],
+        [end + 2, end + 3, end + 1],
+    ]);
+    mesh
+}
+
+/// A 10 mm ball following the arc of [`arched`] across it, `deeper` than
+/// its surface.
+fn along_the_arc(boss: bool, deeper: f64) -> Program {
+    let tip = |k: i32| {
+        let a = 0.005 * f64::from(k);
+        let z = if boss {
+            -22.0 + 25.0 * a.cos()
+        } else {
+            14.0 - 15.0 * a.cos()
+        };
+        let out = if boss { 25.0 } else { 15.0 };
+        [out * a.sin(), 10.0, z - 5.0 - deeper]
+    };
+    let above = |k: i32| Move::Rapid {
+        to: [tip(k)[0], 10.0, 2.0],
+    };
+    let mut moves = vec![above(-80)];
+    moves.extend((-80..=80).map(|k| Move::Line {
+        to: tip(k),
+        feed: 800.0,
+    }));
+    moves.push(above(80));
+    let mut cut = op(1, 10.0, moves);
+    cut.tool.shape = crate::tool::ToolShape::BallEndMill;
+    let mut p = Program::new("Part", 10.0);
+    p.operations.push(cut);
+    p
+}
+
+/// What the timeline (the moves that gouge, and how deep the end's stock
+/// lies in the part) and Compare to Part say of the ball `deeper` than an
+/// arc meshed within `deviation`.
+fn told_of_the_arc(boss: bool, deviation: f64, deeper: f64) -> (usize, f64, Option<f64>) {
+    let stock = HeightMap::of_box(
+        &Bounds {
+            min: [-12.0, -2.0, -15.0],
+            max: [12.0, 22.0, 0.0],
+        },
+        0.25,
+        100_000,
+    );
+    let mesh = arched(boss, deviation);
+    let part = HeightMap::top_of_mesh(stock.grid, stock.bottom, &mesh);
+    let tolerance = 0.01;
+    let check = GougeCheck {
+        heights: crate::stock::gouge_heights(&part),
+        tolerance,
+        meant: Vec::new(),
+    };
+    let p = along_the_arc(boss, deeper);
+    let built =
+        Playback::build_checked(&p, stock, DEFAULT_BUDGET, Some(check), |_, _| true).unwrap();
+    let deepest = crate::stock::remaining(&built.end, &part, tolerance, 1.0).gouge;
+    let measured = PartDistance::new(&mesh, built.end.grid);
+    let reach = crate::stock::compare::REACH;
+    let mut following = Following::new(&measured, reach);
+    following.follow(
+        &measured,
+        &built.end,
+        reach,
+        (0.0, crate::stock::compare::TOLERANCE),
+        &crate::stock::tiles::Tiles::all(&built.end.grid),
+    );
+    let compared = following.report(&measured).worst_gouge;
+    (built.gouges.len(), deepest, compared.map(|w| w.thickness))
+}
+
+/// The part is meshed within 0.005 mm for what a cut is held against: a
+/// ball exactly on a curved face is no gouge, and one 0.1 or 0.3 too deep
+/// is told as deep as it is. Meshed within 0.05, as the grid alone would
+/// have it, a hollow is said to be cut into where it is cut right.
+#[test]
+fn an_exact_cut_of_a_curved_face_is_no_gouge_and_a_true_one_is_told() {
+    for boss in [false, true] {
+        let (moves, _, compared) = told_of_the_arc(boss, 0.005, 0.0);
+        assert_eq!((moves, compared), (0, None), "boss {boss}");
+        for deeper in [0.1, 0.3] {
+            let (moves, deepest, compared) = told_of_the_arc(boss, 0.005, deeper);
+            assert!(moves > 0, "boss {boss}, {deeper} too deep");
+            assert!(
+                (deepest - deeper).abs() < 0.01,
+                "boss {boss}, {deeper} too deep: {deepest}"
+            );
+            let compared = compared.expect("a gouge in Compare to Part");
+            assert!(
+                (compared - deeper).abs() < 0.01,
+                "boss {boss}, {deeper} too deep: {compared}"
+            );
+        }
+    }
+    let (moves, ..) = told_of_the_arc(false, 0.05, 0.0);
+    assert!(moves > 0, "a coarse mesh stands in the hollow");
 }

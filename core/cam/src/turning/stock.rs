@@ -330,6 +330,45 @@ fn cut_operation(
     }
 }
 
+/// How far a tool in a bore stands in front of its bar at least (mm): what
+/// it cuts last at the bottom, the bar does not go into.
+const BAR_BEHIND: f64 = 1.0;
+
+/// The narrowest bore (radius, mm) the tool of each operation goes into, as
+/// the operations before it leave the stock and it starts: from the face to
+/// where it ends, less [`BAR_BEHIND`]. None for a tool that does not cut in
+/// a bore, one that stays at the face, and the operations from the first on
+/// the sub-spindle.
+pub fn bores_entered(part: &TurnPart, operations: &[super::TurningProgramOp]) -> Vec<Option<f64>> {
+    const STEP: f64 = 0.25;
+    let lowest = |op: &super::TurningProgramOp| op.path.bounds().map(|(min, _)| min[1]);
+    let mut out = vec![None; operations.len()];
+    let main = operations.iter().take_while(|o| !o.sub).count();
+    let Some(last) = operations[..main].iter().rposition(|o| o.tool.inside()) else {
+        return out;
+    };
+    let z_min = operations[..=last]
+        .iter()
+        .filter_map(lowest)
+        .fold(part.stock_face - STEP, f64::min);
+    let mut stock = TurnStock::new(part, z_min, STEP);
+    for (i, op) in operations[..=last].iter().enumerate() {
+        if op.tool.inside()
+            && let Some(low) = lowest(op)
+        {
+            out[i] = stock
+                .z
+                .iter()
+                .zip(stock.inner.iter().zip(&stock.outer))
+                .filter(|&(&z, (&inner, &outer))| z >= low + BAR_BEHIND && inner < outer - 1e-9)
+                .map(|(_, (&inner, _))| inner)
+                .reduce(f64::min);
+        }
+        cut_operation(&mut stock, i, op, STEP, &mut Vec::new(), None);
+    }
+    out
+}
+
 /// Cuts the program's toolpaths out of the part's stock, from `z_min`
 /// (towards the chuck) to the stock's face on nodes `step` apart, and
 /// compares what is left with the part within `tolerance`.

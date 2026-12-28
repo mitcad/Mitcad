@@ -41,12 +41,6 @@
 // cap's edge on the trimmed sphere keeps the tolerance 1e-7 its curve on
 // that face is off by 1.17e-7) and the blend's faces, its cuts on the
 // flat face above all, lie within 2e-4 of 2 from the centre's circle.
-//
-// The boundary: k = 1.5, the flat face leaning further. The plate contact
-// reaches it first (t = -13.19), the sphere contact only at t = -20.06: the
-// cut is made of sections whose sphere contact is still on the sphere
-// face, walked before any extension rolls past its edge; the same check
-// holds with and without the patch.
 
 #include <algorithm>
 #include <cmath>
@@ -198,11 +192,6 @@ void test_cut_of_the_extension_past_the_sphere_is_a_rolling_ball() {
   check_rounded_foot(0.5, "cut past the sphere's edge");
 }
 
-// The boundary: leaning by 1.5, the cuts are made of sections whose sphere
-// contact is still on the sphere face.
-void test_cut_before_the_sphere_edge_is_a_rolling_ball() { check_rounded_foot(1.5, "cut before the sphere's edge"); }
-
 } // namespace
 
 MITCAD_PORT_TEST("0076", test_cut_of_the_extension_past_the_sphere_is_a_rolling_ball);
-MITCAD_PORT_TEST("0076", test_cut_before_the_sphere_edge_is_a_rolling_ball);

@@ -116,7 +116,7 @@ function Expect-Planes([string]$Description) {
 }
 
 Write-Host '=== 1. Delete on a body''s row (Docked)'
-Ui-StartApp 'view-show-delete' @('--open', $imported)
+Ui-StartApp 'view-show-delete' @('--open', $imported) -Docked
 Ui-Step 'fit (F6)'                         { Ui-Key 'F6' }
 Ui-ExpectLog 'Bodies shown: F1.b0, F1.b1, F1.b2' 'the three imported bodies shown'
 Ui-ExpectLog 'View Show menu: Origins off | Construction on | Sketches on' 'View > Show''s entries, Origins unchecked while the Origin folder''s light bulb is off (mitcad#1642)'

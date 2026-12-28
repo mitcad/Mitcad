@@ -290,3 +290,16 @@ fn a_later_edit_that_breaks_the_fold_is_refused_with_its_places() {
             if m.contains("less than 180"))
     );
 }
+
+#[test]
+fn folding_refuses_a_curved_fold_in_words() {
+    // It turns about no straight bend line (mitcad#6759).
+    let mut sheet = Sheet::new(Some("board"));
+    let arc = sheet.arc();
+    let fold = sheet.fold(&[&arc], FRAC_PI_2);
+    let uid = sheet.add(fold);
+    assert_eq!(sheet.doc.status(uid), Some(&FeatureStatus::Ok));
+    let asked = json!({"query":"sheet_folding","body":sheet.body}).to_string();
+    let error = sheet.doc.query(&asked).unwrap_err().to_string();
+    assert!(error.contains("folded along a curved line"), "{error}");
+}

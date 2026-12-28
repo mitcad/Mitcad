@@ -20,7 +20,6 @@ mark
 context-menu-logged '^Timeline Block at ' 'Suppress Features'
 wait-log '^Suppress Block: also Hole, Round\?$'
 focus-dialog '^Suppress$'
-screenshot '${MITCAD_TEST_WORK}/suppress-question.png'
 key Escape
 expect-log '^Suppress Block cancelled$'
 focus-main
@@ -55,7 +54,6 @@ expect-no-log '^Recompute failed: '
 focus-main
 expect-model-bodies 0 0
 expect-undo-depth ${baseline} 1
-screenshot '${MITCAD_TEST_WORK}/suppressed-all.png'
 command edit.undo
 expect-undo-depth ${baseline} 0
 capture-model-number restored '{"query": "bodies", "volumes": true}' 0.volume

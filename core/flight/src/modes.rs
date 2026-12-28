@@ -156,6 +156,9 @@ fn matrix(
                 })
                 .collect();
             aircraft.air.set_memory(&late);
+            // The tail answers the late downwash with a finite wing's
+            // slope: the rest of the memory follows it.
+            aircraft.air.catch_up(&base_flow, controls);
             part(&aircraft.rate(&base, controls, &wind), &base, trim, along)
         };
         let (late, early) = (behind(1.0), behind(-1.0));

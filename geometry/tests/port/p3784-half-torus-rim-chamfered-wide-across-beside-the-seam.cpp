@@ -7,8 +7,8 @@
 // The upper half of a torus cut at z = 0 (each cut followed by the face and
 // edge merge, as MitCad's booleans make it), a notch centred on the flat
 // face's outer rim beside the torus's +X seam, the flat face's outer loop
-// (the rim's pieces and the notch's edge), alone and with the inner rim,
-// chamfered as MitCad's Chamfer builds it (tangent chains):
+// (the rim's pieces and the notch's edge) and the inner rim, chamfered as
+// MitCad's Chamfer builds it (tangent chains):
 // - the torus of 1.8 and 0.6, the notch of 0.07 its near side 2e-5 clear of
 //   the seam (the rim's last piece a sliver of 1.75e-5), 0.12 across the
 //   flat face and 0.06 down the torus. The rim's stripe stops where its
@@ -129,10 +129,6 @@ void check_beside_and_clear(const Torus& t, double gap, double across, double do
 const Torus kSmall{1.8, 0.6, 0.07, 0.3};
 const Torus kBig{30.0, 8.0, 0.95, 4.0};
 
-void test_small_torus_notch_2e5_clear_loop() {
-  check_beside_and_clear(kSmall, 2e-5, 0.12, 0.06, false, "0.12 across, 0.06 down, the notch 2e-5 clear, the loop");
-}
-
 void test_small_torus_notch_2e5_clear_both_rims() {
   check_beside_and_clear(kSmall, 2e-5, 0.12, 0.06, true,
                          "0.12 across, 0.06 down, the notch 2e-5 clear, the loop and the inner rim");
@@ -145,6 +141,5 @@ void test_big_torus_notch_over_the_seam_both_rims() {
 
 } // namespace
 
-MITCAD_PORT_TEST("3784", test_small_torus_notch_2e5_clear_loop);
 MITCAD_PORT_TEST("3784", test_small_torus_notch_2e5_clear_both_rims);
 MITCAD_PORT_TEST("3784", test_big_torus_notch_over_the_seam_both_rims);

@@ -169,10 +169,13 @@ fn base_name(path: &str) -> &str {
 }
 
 /// The packages a crate's test runs: `cargo-tests.cmake -- run <package>`,
-/// `-- parts <package>`, `-- build|doc [--release] <package>...`, or `cargo
-/// test --doc -p <package>...`; none for another command.
+/// `-- parts <package>`, `-- build|doc [--release] <package>...`, a script
+/// that runs them through its `-DRUNNER=<cargo-tests.cmake>` for its
+/// `-DPACKAGE=<package>,...` (`core/fea/gpu-check.cmake`, mitcad#7063), or
+/// `cargo test --doc -p <package>...`; none for another command.
 pub fn cargo_packages(command: &[String]) -> Vec<String> {
-    if command.iter().any(|w| base_name(w) == "cargo-tests.cmake")
+    let runner = |w: &String| base_name(w) == "cargo-tests.cmake";
+    if command.iter().any(runner)
         && let Some(at) = command.iter().position(|w| w == "--")
     {
         let rest = &command[at + 1..];
@@ -186,6 +189,18 @@ pub fn cargo_packages(command: &[String]) -> Vec<String> {
                 .collect(),
             _ => Vec::new(),
         };
+    }
+    if command
+        .iter()
+        .any(|w| w.starts_with("-DRUNNER=") && runner(w))
+    {
+        return command
+            .iter()
+            .filter_map(|w| w.strip_prefix("-DPACKAGE="))
+            .flat_map(|packages| packages.split(','))
+            .filter(|package| !package.is_empty())
+            .map(str::to_owned)
+            .collect();
     }
     let program = command.first().map_or("", |w| base_name(w));
     let cargo = program == "cargo" || program == "cargo.exe";
@@ -624,6 +639,17 @@ mod tests {
         let doc = "/r/bin/cargo test --doc --manifest-path /s/core/Cargo.toml";
         let doc = words(&format!("{doc} -p mitcad-model --package mitcad-solver"));
         assert_eq!(cargo_packages(&doc), ["mitcad-model", "mitcad-solver"]);
+        // A script that runs them itself (mitcad#7063).
+        let gpu = "cmake -DLIST=/b/t.tsv -DRUNNER=/s/core/cargo-tests.cmake";
+        let check = "-P /s/core/fea/gpu-check.cmake";
+        let one = words(&format!("{gpu} -DPACKAGE=mitcad-flow {check}"));
+        assert_eq!(cargo_packages(&one), ["mitcad-flow"]);
+        let two = words(&format!(
+            "{gpu} -DPACKAGE=mitcad-fea,mitcad-tetmesh {check}"
+        ));
+        assert_eq!(cargo_packages(&two), ["mitcad-fea", "mitcad-tetmesh"]);
+        let other = words("cmake -DRUNNER=/b/run_parallel -DPACKAGE=a -P /s/corpus.cmake");
+        assert!(cargo_packages(&other).is_empty());
         assert!(cargo_packages(&words("/b/app/test_app")).is_empty());
         assert!(cargo_packages(&words("cargo test -p mitcad-model")).is_empty());
         assert!(cargo_packages(&[]).is_empty());

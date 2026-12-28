@@ -12,6 +12,9 @@
 #      vcpkg tree: libheif and libde265 (LGPL) as shared libraries only,
 #      no GPL encoder (x265, x264: libheif's encoder features stay off),
 #      and the LGPL and GPL texts in their copyright files.
+#   4. SDL 3 (zlib licence), which the Windows and macOS packages bring for
+#      gamepads (cmake/Gamepad.cmake, mitcad#7318): its licence text in the
+#      build's vcpkg tree. A Linux build has none.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 (cd "$ROOT/core" && cargo deny --locked check)
@@ -39,6 +42,13 @@ licence "QtKeychain (BSD-3-Clause)" "$BUILD/_deps/qtkeychain-src/COPYING" \
   "Redistributions in binary form must reproduce the above copyright" \
   "may not be used to" \
   "endorse or promote products derived from this software without"
+
+for tree in "$BUILD"/vcpkg_installed/*/; do
+  [ -d "$tree/share/sdl3" ] || continue
+  licence "SDL 3 (zlib)" "$tree/share/sdl3/copyright" \
+    "This software is provided 'as-is', without any express or implied" \
+    "Altered source versions must be plainly marked as such"
+done
 
 heif_checked=""
 for tree in "$BUILD"/vcpkg_installed/*/; do

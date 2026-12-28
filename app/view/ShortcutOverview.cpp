@@ -6,17 +6,16 @@
 #include <QStringList>
 
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/KeyNames.hpp"
 
 namespace mitcad {
 
 QString overviewKeysText(const QList<QKeySequence>& keys) {
-  QStringList labels;
   bool sequence = false;
   for (const QKeySequence& key : keys) {
-    labels.append(key.toString(QKeySequence::NativeText));
     sequence = sequence || key.count() > 1;
   }
-  return labels.join(sequence ? QStringLiteral("; ") : QStringLiteral(", "));
+  return nativeKeyTexts(keys).join(sequence ? QStringLiteral("; ") : QStringLiteral(", "));
 }
 
 QVector<OverviewGroup> commandShortcutGroups(const CommandRegistry& registry,

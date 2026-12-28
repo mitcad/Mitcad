@@ -369,12 +369,13 @@ fn measure_column(
 }
 
 impl Columns {
-    fn of<K: Kernel>(
+    /// The columns pattern `uid` of the definition `def` reads.
+    fn of(
         def: &TablePatternDef,
+        uid: FeatureUid,
         table: &Table,
-        ctx: &EvalContext<'_, K>,
+        params: &Parameters,
     ) -> Result<Self, String> {
-        let params = ctx.env.params;
         let length = Unit::of_length(params.context().default_length_unit);
         let p = &def.placement;
         let x = measure_column(table, p.x.as_ref(), Dims::LENGTH, length)?;
@@ -390,7 +391,7 @@ impl Columns {
                 .get(*id)
                 .ok_or_else(|| format!("the parameter of column {name} does not exist"))?;
             let pname = param.name();
-            if params.owner(*id) == Some(ctx.uid) {
+            if params.owner(*id) == Some(uid) {
                 return Err(format!(
                     "column {name} must set a parameter of the design, not a value"
                 ));
@@ -973,9 +974,18 @@ fn row_values<K: Kernel>(
     columns: &Columns,
     sketches: &[Arc<FeatureEntry>],
 ) -> Result<RowValues, String> {
-    let label = table.row_label(r);
-    let cells = &table.rows[r];
-    let mut params = ctx.env.params.clone();
+    let (params, changed) = row_set(ctx.env.params, &table.rows[r], columns)?;
+    solved_values(ctx, table.row_label(r), false, params, changed, sketches)
+}
+
+/// The design's parameters `design` with a row's `cells` set, and the
+/// parameters whose values that changed.
+fn row_set(
+    design: &Parameters,
+    cells: &[TableCell],
+    columns: &Columns,
+) -> Result<(Parameters, BTreeSet<ParamId>), String> {
+    let mut params = design.clone();
     let mut changed = BTreeSet::new();
     for variable in &columns.variables {
         let name = params.name(variable.param);
@@ -998,7 +1008,49 @@ fn row_values<K: Kernel>(
         };
         changed.extend(set.map_err(|e| format!("{name}: {e}"))?);
     }
-    solved_values(ctx, label, false, params, changed, sketches)
+    Ok((params, changed))
+}
+
+/// The parameters a table pattern `uid` (`def`) built the copy of its
+/// element `element` with, and those the row changed, read after it was
+/// computed: from its table and the design's parameters `design`
+/// (mitcad#6730, `document/copied_holes.rs`). None for a pattern whose rows
+/// set no parameters, and where the row gives none.
+pub(crate) fn row_parameters(
+    def: &TablePatternDef,
+    uid: FeatureUid,
+    table: &Table,
+    design: &Parameters,
+    element: usize,
+) -> Option<(Parameters, BTreeSet<ParamId>)> {
+    if def.variables.is_empty() {
+        return None;
+    }
+    let cells = table.rows.get(element.checked_sub(1)?)?;
+    let columns = Columns::of(def, uid, table, design).ok()?;
+    row_set(design, cells, &columns).ok()
+}
+
+/// Whether a table pattern `uid` (`def`) left a feature with the
+/// suppression condition `condition` out of the copy of its element
+/// `element`, read after it was computed as [`row_parameters`]
+/// (mitcad#6736). A condition that gives no value there follows the
+/// design, as [`leave_outs`] takes it: not left out, for a feature the
+/// design builds.
+pub(crate) fn row_leaves_out(
+    def: &TablePatternDef,
+    uid: FeatureUid,
+    table: &Table,
+    design: &Parameters,
+    element: usize,
+    condition: &str,
+) -> bool {
+    row_parameters(def, uid, table, design, element).is_some_and(|(params, _)| {
+        matches!(
+            params.table().evaluate_value(condition),
+            Ok(Value::Number(q)) if q.value != 0.0
+        )
+    })
 }
 
 /// The values of a pattern's copy that steps parameters (mitcad#5440):
@@ -1146,7 +1198,7 @@ fn row_place(
 impl<K: Kernel> Evaluate<K> for TablePatternDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let table = ctx.table(&self.table)?;
-        let columns = Columns::of(self, table, ctx)?;
+        let columns = Columns::of(self, ctx.uid, table, ctx.env.params)?;
         read_copy_inputs(ctx, self.variables.values().copied());
         let frame = self.frame(ctx)?;
         let anchor = match &self.placement.anchor {

@@ -30,6 +30,8 @@ set-setting print/paper A4
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
 # The Command column keeps the room its longest name needs at the default
 # size and at the smallest (mitcad#2096; the Linux test compares the logged
 # widths).
@@ -46,6 +48,10 @@ key Return
 wait-log '^Keyboard Shortcuts recording: Keyboard and Mouse Overview \| '
 key g l
 # The pause after L ends the recording.
+# MitCad Default keeps its keys: the change goes into a copy (mitcad#7316).
+focus-dialog '^Save Shortcut Set As$'
+key Return
+focus-dialog '^Keyboard Shortcuts$'
 wait-log '^Keyboard Shortcuts key: Keyboard and Mouse Overview \| [^|]+ = G, L$'
 expect-no-log '^Keyboard Shortcuts recording ended by Enter$'
 # Esc while recording keeps the key the row had.
@@ -114,6 +120,8 @@ focus-main
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
 focus-widget shortcutSearch
 type Overview
 key Down
@@ -146,6 +154,8 @@ expect-no-log '^Keyboard Shortcuts saved$'
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
 focus-widget shortcutSearch
 type "2-Point Rectangle"
 key Down

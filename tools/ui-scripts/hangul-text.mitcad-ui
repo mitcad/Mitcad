@@ -4,11 +4,9 @@
 # with a text of Latin and Hangul in Droid Sans, which has no Hangul, the 3D
 # note 체결 메모 and Drawing1 with a two-line note, a Hangul title block and
 # revision A), opened from a folder and a file named in Hangul. Run by
-# tools/ui-hangul-text-test.sh once Docked in a small window at Text size
-# 100 %, then Floating at Text size 150 % with the application font DejaVu
-# Sans, which has no Hangul either (Qt's font fallback draws it), on the
-# design the first run saved. The runner sets:
-#   HT_RUN                 the run's name (its screenshots);
+# tools/ui-hangul-text-test.sh Docked in a small window at Text size 100 %;
+# its second run opens the design saved here with hangul-reopen.mitcad-ui.
+# The runner sets:
 #   HT_WIDTH, HT_HEIGHT    the window's size;
 #   HT_TITLE_SHOWN         the drawing's title as the design has it;
 #   HT_TITLE, HT_AUTHOR    the title and author typed in the Sheet dialog;
@@ -65,7 +63,6 @@ expect-texts-whole
 focus-widget shortcutOverviewFilter
 type '돌출'
 expect-widget-property shortcutOverviewFilter text '돌출'
-screenshot-dialog '${MITCAD_TEST_WORK}/overview-${HT_RUN}.png'
 key Escape
 expect-dialog-gone '^키보드 및 마우스 개요$'
 focus-main
@@ -76,7 +73,6 @@ command tools.shortcuts
 focus-dialog '^키보드 단축키$'
 expect-dialog-fits
 expect-texts-whole
-screenshot-dialog '${MITCAD_TEST_WORK}/shortcuts-${HT_RUN}.png'
 key Escape
 expect-dialog-gone '^키보드 단축키$'
 focus-main
@@ -103,7 +99,6 @@ key Return
 type '${HT_NOTE2}'
 expect-dialog-fits
 expect-texts-whole
-screenshot-dialog '${MITCAD_TEST_WORK}/note-${HT_RUN}.png'
 mark
 button '^(OK|확인)'
 wait-log '^Note dialog: ${HT_NOTE1:re} / ${HT_NOTE2:re}$'
@@ -125,7 +120,7 @@ type '${HT_TITLE}'
 focus-widget drawingSheetAuthor
 key ctrl+a
 type '${HT_AUTHOR}'
-screenshot-dialog '${MITCAD_TEST_WORK}/sheet-${HT_RUN}.png'
+expect-widget-property drawingSheetAuthor text '${HT_AUTHOR}'
 mark
 button '^(OK|확인)'
 focus-main
@@ -155,7 +150,6 @@ focus-widget drawingRevisionDescription
 key ctrl+a
 type '${HT_REVISION}'
 expect-widget-property drawingRevisionDescription text '${HT_REVISION}'
-screenshot-dialog '${MITCAD_TEST_WORK}/revision-${HT_RUN}.png'
 mark
 button '^(OK|확인)'
 focus-main
@@ -165,7 +159,6 @@ wait-idle
 expect-no-log '^Drawing command refused'
 reveal-widget drawingRevision_A
 expect-widget-property drawingRevision_A text '${HT_REVISION}'
-screenshot '${MITCAD_TEST_WORK}/drawing-${HT_RUN}.png'
 
 # The sheet printed (mitcad#4078): File › Print prints to the runner's PDF
 # (MITCAD_TEST_PRINT_PDF) in place of the system's print dialog.
@@ -200,7 +193,6 @@ focus-main
 wait-idle
 expect-no-log '^Annotation command refused'
 expect-ever '^Annotation text 체결 메모 [0-9.]+ px$'
-screenshot '${MITCAD_TEST_WORK}/note3d-${HT_RUN}.png'
 
 # 5. Sketch2's text in Edit Text: the kept text shown, a new one typed and
 # laid out in Droid Sans in one line.
@@ -225,7 +217,6 @@ key ctrl+Return
 wait-log '^Edited text t[0-9]+: "${HT_SKETCH:re}", Droid Sans, left$'
 wait-idle
 expect-sketch-text '^${HT_SKETCH:re}$' 1
-screenshot '${MITCAD_TEST_WORK}/sketch-${HT_RUN}.png'
 command sketch.finish
 wait-log '^Sketch finished'
 wait-idle

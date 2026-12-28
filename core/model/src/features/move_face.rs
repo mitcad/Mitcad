@@ -167,6 +167,16 @@ const AT_OBJECT: &str = "the faces already lie at the object, so they do not mov
 /// as the kernel lands a moved face on another's level.
 const LEVEL: f64 = 1e-6;
 
+/// Refusals of the geometry (`geometry/src/move_faces.cpp`) where the moved
+/// faces pass the body's other faces (mitcad#7151), listed as whole messages
+/// so that each is a template of the model's messages, as Offset Face's
+/// [`super::offset_face::GEOMETRY_REFUSALS`] (which has the one without a
+/// reason after it). A test checks that the geometry still says them.
+pub const GEOMETRY_REFUSALS: [&str; 2] = [
+    "moving the faces leaves no body",
+    "the neighboring faces cannot follow the moved faces: the moved faces would pass the far end of an edge beside them",
+];
+
 /// Whether two directions are parallel (either way), within
 /// [`LINE_ANGLE`].
 fn parallel(a: [f64; 3], b: [f64; 3]) -> bool {
@@ -268,4 +278,22 @@ fn body_stop<K: Kernel>(
     nearest
         .map(|ahead| start + ahead)
         .ok_or_else(|| NO_FACE_AHEAD.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GEOMETRY_REFUSALS;
+    use crate::test_support::joined_literals;
+
+    /// Each refusal listed is still the geometry's (mitcad#7151).
+    #[test]
+    fn the_listed_refusals_are_the_geometrys() {
+        let source = joined_literals(include_str!("../../../../geometry/src/move_faces.cpp"));
+        for refusal in GEOMETRY_REFUSALS {
+            assert!(
+                source.contains(refusal),
+                "the geometry no longer says \"{refusal}\""
+            );
+        }
+    }
 }

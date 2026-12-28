@@ -108,6 +108,13 @@ pub fn summary(report: &Value) -> String {
         ("boxes", "parts' bodies lie within their stored range boxes"),
     ] {
         let c = &report[key];
+        // Nothing to compare the placements with is no agreement
+        // (mitcad#7093).
+        if key == "display" && n(&c["compared"]) == 0 {
+            text += "  check: the placements could not be compared: the file does not keep where \
+                     it displayed them\n";
+            continue;
+        }
         text += &format!(
             "  check: {} of {} {} (largest difference {:.3} mm)\n",
             n(&c["agree"]),
@@ -229,6 +236,35 @@ mod tests {
     //! (mitcad#4444).
     use super::*;
     use serde_json::json;
+
+    /// The placement line (mitcad#7093): how many agree where the file keeps
+    /// what it displayed, else that they could not be compared, never "0 of
+    /// 0"; the bodies' line stays either way.
+    #[test]
+    fn placements_without_displayed_ones_are_said_not_to_be_compared() {
+        let report = |compared: usize| {
+            json!({
+                "file": "top.iam",
+                "display": {"compared": compared, "agree": compared, "worst": 0.0},
+                "boxes": {"compared": 4, "agree": 4, "worst": 0.0},
+            })
+        };
+        let text = summary(&report(7));
+        assert!(
+            text.contains("check: 7 of 7 placements agree with the displayed ones"),
+            "{text}"
+        );
+        let text = summary(&report(0));
+        assert!(
+            text.contains(
+                "check: the placements could not be compared: the file does not keep where it \
+                 displayed them\n"
+            ),
+            "{text}"
+        );
+        assert!(!text.contains("0 of 0 placements"), "{text}");
+        assert!(text.contains("check: 4 of 4 parts' bodies lie"), "{text}");
+    }
 
     /// Each replayed part file's counts summed once; a part that came in
     /// as its stored bodies (no `light_bulbs`, or null as a bundle once

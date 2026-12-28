@@ -33,8 +33,9 @@ root=$(cd "$here/.." && pwd)
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # One folder of its own under build/, written again by each run; another
 # for the run on a small screen, which may go beside this one
-# (tools/ui-sketch-tangent-pairs-small-screen-test.sh).
-work=$root/build/ui-sketch-tangent-pairs${UI_WORK_SUFFIX:-}
+# (tools/ui-sketch-tangent-pairs-small-screen-test.sh), and another for the
+# Docked run (mitcad#5991).
+work=$root/build/ui-sketch-tangent-pairs${UI_WORK_SUFFIX:-}${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
@@ -89,5 +90,7 @@ run_layout() {
 
 ui_start_display
 run_layout 'Floating' floating
-run_layout 'Docked' docked
+if ui_layout_part docked; then
+  run_layout 'Docked' docked
+fi
 ui_finish 'UI sketch tangent pairs'

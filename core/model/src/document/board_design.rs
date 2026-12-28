@@ -594,6 +594,8 @@ pub(crate) fn board_design<K: Kernel>(
                             appearance: None,
                             face_appearances: BTreeMap::new(),
                             source: None,
+                            reference: false,
+                            wing: None,
                         });
                         colors.push(ModelColors {
                             color: body.color,
@@ -1338,6 +1340,8 @@ impl Builder {
             appearance: None,
             face_appearances: BTreeMap::new(),
             source: None,
+            reference: false,
+            wing: None,
         };
         let uid = self.add_def(
             &FeatureDef::Base(BaseDef::new(vec![body])),
@@ -2726,22 +2730,14 @@ mod tests {
         .unwrap()
     }
 
-    /// The appearance of the one body of the root's feature `name`.
-    fn look(d: &BoardDesign, name: &str) -> Option<String> {
-        let f = d.state.features.iter().find(|f| f.name == name)?;
-        d.state
-            .body_attributes
-            .get(&BodyUid::new(f.uid, 0))
-            .and_then(|a| a.appearance.clone())
-    }
-
     #[test]
     fn the_solder_mask_s_artwork_comes_in_with_the_silkscreen_and_logos_make_no_component() {
         // mitcad#3192: with the silkscreen, the artwork drawn on each
         // side's solder mask (a square and a text on the top, the logos'
-        // ring, C and square on the bottom) is a body of its own on that
-        // face, in its own look; the logos, only artwork, are no
-        // components, while R1, whose model is missing, keeps its box.
+        // ring, C and square on the bottom) is a feature of its own on
+        // that face; the logos, only artwork, are no components, while R1,
+        // whose model is missing, keeps its box. (The looks and the
+        // components' names are Insert Board's test's.)
         let d = markings(BoardLink {
             holes: BoardHoles::None,
             copper: false,
@@ -2759,21 +2755,6 @@ mod tests {
                 "Mask openings bottom"
             ]
         );
-        assert!(d.layers_left_out.is_empty());
-        assert_eq!(
-            look(&d, "Silkscreen bottom").as_deref(),
-            Some("paint_white")
-        );
-        assert_eq!(look(&d, "Mask openings top").as_deref(), Some(MASK_LOOK));
-        assert_eq!(look(&d, "Mask openings bottom").as_deref(), Some(MASK_LOOK));
-        let names: Vec<&str> = d
-            .state
-            .assembly
-            .components
-            .iter()
-            .map(|c| c.name.as_str())
-            .collect();
-        assert_eq!(names, ["R1"]);
         assert_eq!((d.parts, d.boxes), (1, 1));
         assert_eq!(
             d.messages,

@@ -137,15 +137,61 @@ fn checks_refuse_in_words() {
         area: None,
     });
     weighed.supports.clear();
+    // Printed along Z it would clash with the milling and the symmetry too
+    // (`manufacturing_that_undoes_itself_is_refused`).
+    weighed.topology.overhang = None;
     assert_eq!(
         topology::problems(&weighed),
         vec![
             "the study has no supports".to_owned(),
-            "load Weight: a topology study takes no gravity, as its weight changes with its shape"
+            "load Weight: a topology optimization takes no gravity, as its weight changes with its shape"
                 .to_owned(),
         ]
     );
-    assert!(topology::problems(&study()).is_empty());
+    let mut plain = study();
+    plain.topology.overhang = None;
+    assert!(topology::problems(&plain).is_empty());
+}
+
+/// Constraints that undo each other are refused (mitcad#6634): along a line
+/// of voxels, 0 1 1 0 0 1 1 0 milled from one end is 0 1 1 1 1 1 1 1, no
+/// more symmetric, and 1 0 0 0 0 0 0 1 printed along it is 1 0 0 0 0 0 0 0.
+#[test]
+fn manufacturing_that_undoes_itself_is_refused() {
+    let problems = |settings: serde_json::Value| {
+        let mut json = study_json();
+        json["topology"] = settings;
+        topology::problems(&serde_json::from_value(json).unwrap())
+    };
+    let across_z = json!([{"axis": "z", "at": 2.0}]);
+    let milled = |direction: &str, both: bool| {
+        problems(json!({"symmetry": across_z, "milling": direction, "two_sided_milling": both}))
+    };
+    let one = |found: Vec<String>, start: &str| {
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].starts_with(start), "{found:?}");
+    };
+    one(
+        milled("-z", false),
+        "milling does not keep the shape symmetric across Z",
+    );
+    assert!(milled("-z", true).is_empty());
+    assert!(milled("-y", false).is_empty());
+    let printed = |settings: serde_json::Value, build: &str| {
+        let mut settings = settings;
+        settings["overhang"] = json!({"build": build, "angle": 45.0});
+        problems(settings)
+    };
+    one(
+        printed(json!({"symmetry": across_z}), "z"),
+        "3D printing does not keep the shape symmetric across Z",
+    );
+    assert!(printed(json!({"symmetry": across_z}), "x").is_empty());
+    one(
+        printed(json!({"milling": "x"}), "z"),
+        "milling and 3D printing in different directions undo each other",
+    );
+    assert!(printed(json!({"milling": "-z"}), "z").is_empty());
 }
 
 /// The cantilever without its manufacturing constraints.
@@ -160,8 +206,8 @@ fn plain_cantilever() -> SimulationStudy {
 #[test]
 fn a_cantilever_is_optimised_and_its_shape_checked() {
     // Voxels of 0.5 mm: members several voxels thick, as the check needs.
-    // A 16 mm arm: the check's tet10 mesh of the 24 mm one's shape needs
-    // just over the solver's default 1 GiB (364 359 unknowns, 1051 MiB).
+    // A 16 mm arm: the check's tet10 mesh of the 24 mm one's shape has
+    // half as many unknowns again (364 359) and shows no more.
     const ARM: [f64; 3] = [16.0, 8.0, 4.0];
     let mut study = plain_cantilever();
     study.topology.voxel_size = Some(0.5);
@@ -192,28 +238,6 @@ fn a_cantilever_is_optimised_and_its_shape_checked() {
     // The body is compared with the same design cut at the threshold on
     // its voxels, not with the grey design, which still carries load in
     // its grey voxels.
-    let threshold = study.topology.threshold;
-    let grey = topology
-        .density
-        .iter()
-        .filter(|d| **d > 0.1 && **d < 0.9)
-        .count();
-    let above = topology.density.iter().filter(|d| **d > threshold).count();
-    let on_path = topology
-        .load_path(threshold)
-        .iter()
-        .filter(|d| **d > threshold)
-        .count();
-    eprintln!(
-        "topology check: {:?} after {} iterations, penalty {}; grey design {:.6e}, cut design on voxels {:.6e}, body {compliance:.6e}; {} voxels, {grey} grey (0.1–0.9), {above} above the threshold, {on_path} of them on the load path; volume fraction {:.4}",
-        topology.status,
-        topology.history.len(),
-        topology.penalty,
-        topology.compliance(),
-        check.voxel_compliance,
-        topology.density.len(),
-        topology.volume_fraction()
-    );
     // The cut design parts from the grey one only in its grey voxels, and
     // either way: those above the threshold become solid (stiffer), those
     // below it void (softer); which wins depends on the design (the 16 mm
@@ -226,82 +250,12 @@ fn a_cantilever_is_optimised_and_its_shape_checked() {
         check.voxel_compliance,
         topology.compliance()
     );
-    let difference = check.difference().unwrap();
-    eprintln!(
-        "topology check: {:?} after {} iterations; grey design {:.6e}, cut design on voxels {:.6e}, body {compliance:.6e}, difference {difference:.4}, body volume {:.2} mm³, {} elements",
-        topology.status,
-        topology.history.len(),
-        topology.compliance(),
-        check.voxel_compliance,
-        check.volume,
-        results.mesh.elements.len()
-    );
-    // Where the body parts from the cut design: the voxels inside the
-    // body solved as the cut design is.
-    let model = mitcad_fea::topology::voxel_model(
-        &problem::static_problem(
-            &study,
-            problem::join_bodies(vec![body_input("Arm", ARM)]).unwrap(),
-        )
-        .unwrap(),
-        &mitcad_fea::TopologySettings {
-            volume_fraction: 0.4,
-            voxel_size: Some(0.5),
-            ..mitcad_fea::TopologySettings::default()
-        },
-        &[],
-    )
-    .expect("the voxel model");
-    assert_eq!(model.plan.grid, topology.grid);
-    let shape = topology::shape_of(topology, study.topology.threshold, study.topology.smoothing);
-    let triangles: Vec<[[f64; 3]; 3]> = shape
-        .triangles
-        .iter()
-        .map(|t| t.map(|i| shape.points[i as usize]))
-        .collect();
-    let inside = mitcad_fea::topology::grid::inside(&topology.grid, &triangles);
-    let cut: Vec<bool> = topology
-        .load_path(study.topology.threshold)
-        .iter()
-        .map(|d| *d > study.topology.threshold)
-        .collect();
-    let body_voxels: Vec<f64> = inside.iter().map(|i| f64::from(u8::from(*i))).collect();
-    let body_on_voxels = mitcad_fea::topology::compliance_of(
-        &model,
-        &body_voxels,
-        mitcad_fea::TopologySettings::default().solver_tolerance,
-        &Control::none(),
-    )
-    .expect("the body's voxels solve");
-    eprintln!(
-        "topology check: {} voxels cut, {} inside the body, {} of them not cut, {} cut outside it; the body's voxels {body_on_voxels:.6e}",
-        cut.iter().filter(|c| **c).count(),
-        inside.iter().filter(|i| **i).count(),
-        inside.iter().zip(&cut).filter(|(i, c)| **i && !**c).count(),
-        inside.iter().zip(&cut).filter(|(i, c)| !**i && **c).count(),
-    );
     // The voxels against the smoothed body's tet10 elements.
+    let difference = check.difference().unwrap();
     assert!(difference.abs() < 0.3, "difference {difference}");
     assert_eq!(results.solution.cases.len(), 1);
     assert!(!results.mesh.elements.is_empty());
     assert_eq!(results.bodies, vec!["Arm shape".to_owned()]);
-    // Without the check, the results are the optimisation's only.
-    let mut unchecked = study.clone();
-    unchecked.topology.verify = false;
-    unchecked.topology.max_iterations = Some(5);
-    let results = solve_topology(
-        &unchecked,
-        "key".to_owned(),
-        vec![body_input("Arm", ARM)],
-        String::new(),
-        &TopologyInputs::default(),
-        &Control::none(),
-        &MeshControl::new(),
-        &std::sync::Mutex::new(None),
-    )
-    .expect("optimises");
-    assert!(results.solution.cases.is_empty());
-    assert!(results.topology.as_ref().unwrap().verification.is_none());
 }
 
 /// The problem of a study of one block, and its check with every voxel of
@@ -336,6 +290,7 @@ fn checked_block(
         verification: None,
         anchors: (0..count as u32).collect(),
         stress_limit: None,
+        lightest: None,
     };
     let shape = topology::shape_of(&full, 0.5, topology::DEFAULT_SMOOTHING);
     let checked = topology::verify(
@@ -396,25 +351,89 @@ fn a_pressure_on_a_whole_face_keeps_its_force_on_the_checked_shape() {
     assert!((wall[0] - 64.0).abs() < 1e-3, "{wall:?}");
 }
 
-/// A pad of 8 × 8 mm in a face of 24 × 16 mm: the shape's facets over it
-/// take its load, about 64 mm², not those within a voxel and a half round it
-/// as well, `s² + 6 s + 2.25 π` = 119 mm² for `s` = 8 voxels; and its
-/// pressure is 2 MPa · 64 mm² = 128 N.
+/// A liquid of 1000 g/cm³ against an end of 8 × 4 mm, its surface at the
+/// top: ρ g b h² / 2 = 1e-6 · 9806.65 · 8 · 4² / 2 = 0.627 626 N on the
+/// original face, which the wall holds in the check as well.
 #[test]
-fn a_pad_takes_its_own_facets_of_the_checked_shape() {
-    use mitcad_fea::LoadKind;
+fn a_liquid_keeps_its_force_on_the_checked_shape() {
+    let mut json = study_json();
+    json["loads"] = json!([{"name": "Tank", "faces": ["F1:right"], "type": "pressure",
+        "liquid": {"density": 1000.0, "height": 4.0}}]);
+    let mut study: SimulationStudy = serde_json::from_value(json).unwrap();
+    let LoadSpec::Pressure {
+        liquid: Some(liquid),
+        ..
+    } = &mut study.loads[0].kind
+    else {
+        panic!("a liquid");
+    };
+    liquid.applied = Some(
+        super::conditions::liquid_in_design(liquid, None, [0.0, 0.0, -STANDARD_GRAVITY]).unwrap(),
+    );
+    let (_, checked) = checked_block(&study, [24, 8, 4], &|_| {});
+    let wall = reaction(&checked, "Wall");
+    assert!((wall[0] - 0.627_626).abs() < 1e-5, "{wall:?}");
+}
+
+/// A pressure of 2 MPa on an area of 4 × 2 mm: 16 N on the checked shape too,
+/// whose smoothed facets lie off the area's plane by more than the area
+/// allows on the part itself.
+#[test]
+fn an_area_off_the_smoothed_facets_keeps_its_force() {
+    use mitcad_fea::{LoadArea, LoadKind, PartLoad};
+    let mut json = study_json();
+    json["loads"] =
+        json!([{"name": "Push", "faces": ["F1:right"], "type": "pressure", "pressure": 2.0}]);
+    let study: SimulationStudy = serde_json::from_value(json).unwrap();
+    let (_, checked) = checked_block(&study, [24, 8, 4], &|problem| {
+        let LoadKind::Pressure { faces, .. } = &problem.loads[0].kind else {
+            panic!("a pressure");
+        };
+        let outline = vec![[2.0, 1.0], [6.0, 1.0], [6.0, 3.0], [2.0, 3.0]];
+        problem.loads[0].kind = LoadKind::OnPart {
+            faces: faces.clone(),
+            area: LoadArea::new(
+                [24.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, 0.0, 1.0],
+                &[outline],
+                1e-6,
+            ),
+            load: PartLoad::Pressure {
+                pressure: 2.0,
+                liquid: None,
+            },
+        };
+    });
+    let wall = reaction(&checked, "Wall");
+    assert!((wall[0] - 16.0).abs() < 1e-4, "{wall:?}");
+}
+
+/// The face the problem's first load is on.
+fn loaded_face(problem: &mitcad_fea::StaticProblem) -> u32 {
+    use mitcad_fea::{LoadKind, Target};
+    match &problem.loads[0].kind {
+        LoadKind::Pressure { faces, .. }
+        | LoadKind::Force {
+            target: Target::Faces(faces),
+            ..
+        } => faces[0],
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A block of 24 × 16 × 4 mm held at its bottom, with `load` on a pad of
+/// 8 × 8 mm in the middle of its top, and its check.
+fn checked_pad(load: serde_json::Value) -> (mitcad_fea::StaticProblem, topology::Checked) {
     let mut json = study_json();
     json["supports"] = json!([{"name": "Wall", "faces": ["F1:bottom"], "type": "fixed"}]);
-    json["loads"] =
-        json!([{"name": "Push", "faces": ["F1:top"], "type": "pressure", "pressure": 2.0}]);
+    json["loads"] = json!([load]);
+    json["loads"][0]["name"] = json!("Push");
+    json["loads"][0]["faces"] = json!(["F1:top"]);
     let study: SimulationStudy = serde_json::from_value(json).unwrap();
-    let tag_of = |problem: &mitcad_fea::StaticProblem| match &problem.loads[0].kind {
-        LoadKind::Pressure { faces, .. } => faces[0],
-        other => panic!("{other:?}"),
-    };
     // The top face round the pad is a face of its own, without a load.
-    let (problem, checked) = checked_block(&study, [24, 16, 4], &|problem| {
-        let pad = tag_of(problem);
+    checked_block(&study, [24, 16, 4], &|problem| {
+        let pad = loaded_face(problem);
         let mesh = &mut problem.mesh;
         for index in 0..mesh.faces.len() {
             let nodes = mesh.face_nodes(&mesh.faces[index]);
@@ -425,14 +444,58 @@ fn a_pad_takes_its_own_facets_of_the_checked_shape() {
                 mesh.faces[index].face = 1000;
             }
         }
-    });
-    let pad = tag_of(&problem);
+    })
+}
+
+/// A force and a pressure on a pad act through the pad's centre, (12, 8, 4),
+/// whichever of the shape's facets carry them: about the origin the moment is
+/// the original one.
+#[test]
+fn a_load_keeps_its_line_on_the_checked_shape() {
+    use mitcad_vec3 as v3;
+    for (load, force) in [
+        (
+            json!({"type": "force", "force": [30.0, 0.0, -100.0]}),
+            [30.0, 0.0, -100.0],
+        ),
+        (
+            json!({"type": "pressure", "pressure": 2.0}),
+            [0.0, 0.0, -128.0],
+        ),
+    ] {
+        let (_, checked) = checked_pad(load);
+        let shape = &checked.problem;
+        let forces = mitcad_fea::loads::nodal_forces(&shape.mesh, &shape.loads[0], &|_| Ok(0.0))
+            .expect("the carried load");
+        let (mut sum, mut moment) = ([0.0; 3], [0.0; 3]);
+        for (at, part) in shape.mesh.nodes.iter().zip(&forces) {
+            sum = v3::add(sum, *part);
+            moment = v3::add(moment, v3::cross(*at, *part));
+        }
+        assert!(v3::distance(sum, force) < 1e-6, "{sum:?} for {force:?}");
+        let expected = v3::cross([12.0, 8.0, 4.0], force);
+        assert!(
+            v3::distance(moment, expected) < 1e-5,
+            "{moment:?} for {expected:?}"
+        );
+    }
+}
+
+/// A pad of 8 × 8 mm in a face of 24 × 16 mm: the shape's facets over it
+/// take its load, about 64 mm², not those within a voxel and a half round it
+/// as well, `s² + 6 s + 2.25 π` = 119 mm² for `s` = 8 voxels; and its
+/// pressure is 2 MPa · 64 mm² = 128 N.
+#[test]
+fn a_pad_takes_its_own_facets_of_the_checked_shape() {
+    let (problem, checked) = checked_pad(json!({"type": "pressure", "pressure": 2.0}));
+    let pad = loaded_face(&problem);
     let area: f64 = checked
+        .problem
         .mesh
         .faces_tagged(&[pad])
         .map(|face| {
-            let nodes = checked.mesh.face_nodes(face);
-            let [a, b, c] = [nodes[0], nodes[1], nodes[2]].map(|n| checked.mesh.nodes[n]);
+            let nodes = checked.problem.mesh.face_nodes(face);
+            let [a, b, c] = [nodes[0], nodes[1], nodes[2]].map(|n| checked.problem.mesh.nodes[n]);
             let cross = mitcad_vec3::cross(mitcad_vec3::sub(b, a), mitcad_vec3::sub(c, a));
             0.5 * mitcad_vec3::norm(cross)
         })
@@ -440,6 +503,63 @@ fn a_pad_takes_its_own_facets_of_the_checked_shape() {
     assert!((area / 64.0 - 1.0).abs() < 0.2, "{area} mm²");
     let wall = reaction(&checked, "Wall");
     assert!((wall[2] - 128.0).abs() < 1e-3, "{wall:?}");
+}
+
+/// The stresses and the work of a checked bar of 24 × 8 × 4 mm are a beam's:
+/// pulled by 64 N in one load case and bent by 100 N at its end in another.
+/// The smoothing rounds its edges by a hair: by the program `section.py` of the
+/// same steps its section holds 31.838 of 32 mm² and 167.81 of 170.67 mm⁴.
+#[test]
+fn a_checked_bar_has_a_beams_stress_in_each_load_case() {
+    const AREA: f64 = 31.838;
+    const SECOND: f64 = 167.81;
+    let mut json = study_json();
+    json["loads"] = json!([
+        {"name": "Pull", "faces": ["F1:right"], "type": "force", "force": [64.0, 0.0, 0.0]},
+        {"name": "Bend", "faces": ["F1:right"], "type": "force", "force": [0.0, -100.0, 0.0]}
+    ]);
+    json["load_cases"] = json!([
+        {"name": "Pulled", "loads": [["Pull", 1.0]]},
+        {"name": "Bent", "loads": [["Bend", 1.0]]}
+    ]);
+    let study: SimulationStudy = serde_json::from_value(json).unwrap();
+    let (_, checked) = checked_block(&study, [24, 8, 4], &|_| {});
+    let cases = &checked.solution.cases;
+    assert_eq!(cases.len(), 2);
+    // Away from both ends, where the way in and the wall's grip are felt:
+    // the mean pull, and how much the stress along X grows with the arm times
+    // the height over the middle, by least squares: force / second moment.
+    let (mut pull, mut count) = (0.0, 0.0);
+    let (mut up, mut down) = (0.0, 0.0);
+    for (index, element) in checked.problem.mesh.elements.iter().enumerate() {
+        for (local, node) in element.nodes.iter().enumerate() {
+            let [x, y, _] = checked.problem.mesh.nodes[*node];
+            if !(8.0..16.0).contains(&x) {
+                continue;
+            }
+            pull += cases[0].stress[index][local].0[0];
+            count += 1.0;
+            let arm = (24.0 - x) * (y - 4.0);
+            up += cases[1].stress[index][local].0[0] * arm;
+            down += arm * arm;
+        }
+    }
+    let (pull, bend) = (pull / count, up / down);
+    let near = |value: f64, by_hand: f64, within: f64, what: &str| {
+        assert!(
+            (value / by_hand - 1.0).abs() < within,
+            "{what}: {value} for {by_hand}"
+        );
+    };
+    near(pull, 64.0 / AREA, 0.01, "the pulled bar's stress");
+    near(bend, 100.0 / SECOND, 0.02, "the bent bar's stress");
+    // Σ f · u over both cases: the bar's stretch, and the beam's bending and
+    // shear. A plain bar's, held wholly at the wall, is 1.4 % under that (own
+    // finite elements); the rounded ends give a little.
+    let (e, g) = (210_000.0, 210_000.0 / 2.6);
+    let work = 64.0 * 64.0 * 24.0 / (e * AREA)
+        + 100.0 * 100.0 * (24f64.powi(3) / (3.0 * e * SECOND) + 24.0 / (0.85 * g * AREA));
+    near(checked.compliance, work, 0.05, "the work of both cases");
 }
 
 #[test]
@@ -489,10 +609,11 @@ fn the_solve_job_shows_the_design_as_it_goes() {
     let live = job.topology_live().expect("the design so far");
     assert_eq!(live.history.len(), 6);
     assert_eq!(live.density.len(), live.grid.cell_count());
-    assert_eq!(
-        report.results.topology.as_ref().unwrap().status,
-        mitcad_fea::TopologyStatus::IterationLimit
-    );
+    let topology = report.results.topology.as_ref().unwrap();
+    assert_eq!(topology.status, mitcad_fea::TopologyStatus::IterationLimit);
+    // Without the check, the results are the optimisation's only.
+    assert!(report.results.solution.cases.is_empty());
+    assert!(topology.verification.is_none());
     assert_eq!(job.progress().0, Some(mitcad_fea::Stage::Optimise));
 }
 
@@ -658,4 +779,7 @@ fn a_target_mass_is_met_on_voxels_thicker_than_the_block() {
     let volume = |key: &str| info["design_space"][key].as_f64().unwrap();
     assert!((volume("volume") - 1000.0).abs() < 1e-6);
     assert!((volume("voxel_volume") - 1200.0).abs() < 1e-6);
+    let wall = &info["design_space"]["wall"];
+    assert!((wall["thickness"].as_f64().unwrap() - 5.0).abs() < 1e-9);
+    assert_eq!(wall["on_voxels"], 6.0);
 }

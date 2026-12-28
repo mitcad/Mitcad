@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Test Flight's panel (mitcad#6077, app/COMMANDS.md "The Simulate workspace:
-// Aerodynamics"): a dock under the 3D view, in the place of the milling
+// Aircraft"): a dock under the 3D view, in the place of the milling
 // player's. The first row is how a flight starts (height, speed, wind and
 // the propeller), kept with the study, and under it the warning that simulation
 // is experimental; the second Play or Pause, Reset, the
@@ -53,6 +53,9 @@ public:
   void setReadout(double speed, double height, double angle, double stalled);
   // The throttle in percent; negative: none, for a glider.
   void setThrottle(double share);
+  // The gamepad the flight can be flown with; its sticks are listed under the
+  // keys while it is connected.
+  void setGamepad(bool connected, const QString& name);
   // How the flight ended, or what is wrong; empty: only the keys.
   void setMessage(const QString& text);
 
@@ -92,6 +95,8 @@ private:
   QLabel* m_message = nullptr;
   QLabel* m_keys = nullptr;
   simulate::Units m_units;
+  bool m_gamepad = false;
+  QString m_gamepadName;
   QString m_loggedMessage;
 };
 

@@ -97,6 +97,6 @@ wait-idle 30
 expect-no-log 'Both picks are on'
 mark
 button '^OK$'
-wait-log '^Added joint( |$)' 60
+wait-log '^Added joint .*; made in Frame, which holds the picks$' 60
 wait-idle 30
 expect-never 'TestDriver: FAIL'

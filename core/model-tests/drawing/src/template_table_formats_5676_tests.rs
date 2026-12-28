@@ -298,6 +298,10 @@ fn a_bill_of_materials_format_goes_with_the_template_to_another_designs_drawing(
             assert!(text.contains(shown), "{what}: {shown}");
         }
         assert!(!text.contains("Plate"), "{what}");
+        // A header's accents as they are typed.
+        if *what == "svg" {
+            assert!(text.contains("DENOMINAÇÃO"), "{text}");
+        }
     }
 }
 

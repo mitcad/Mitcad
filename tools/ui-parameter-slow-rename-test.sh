@@ -59,5 +59,7 @@ renames() {
 }
 
 renames "Floating" "$work/floating.mitcad" --chrome=floating
-renames "Docked" "$work/docked.mitcad" --chrome=docked
+if ui_layout_part docked; then
+  renames "Docked" "$work/docked.mitcad" --chrome=docked
+fi
 ui_finish 'UI Edit Parameters slow second click rename'

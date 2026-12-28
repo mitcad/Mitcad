@@ -81,12 +81,12 @@
     "from": "twist",
     "pointer": "/reference_points/0/displacement/3"
    },
-   "value": 0.03208,
+   "value": 0.03411,
    "tolerance": {
     "relative": 0.02
    },
-   "reason": "MacNeal and Harder grade an element A within 2% of the theoretical value on this prescribed coarse mesh (p. 14); the moment reaches the end through a distributing coupling",
-   "known_failure": "0.892 of the theory, grade C: one element across the section cannot represent the torsion warping (MacNeal–Harder's HEXA(8): 0.910, HEX20: 0.904)"
+   "reason": "MacNeal and Harder grade an element A within 2% of the theoretical value on this prescribed coarse mesh (p. 14); the moment reaches the end through a distributing coupling. The theory is Saint-Venant's torsion of the 0.2 by 0.1 bar, T L / (G J) with J = 4.574e-5 (Timoshenko and Goodier); the original has 0.03208",
+   "known_failure": "0.839 of the theory, grade C: one element across the section cannot represent the torsion warping (MacNeal–Harder's HEXA(8): 0.910, HEX20: 0.904)"
   }
  ]
 }

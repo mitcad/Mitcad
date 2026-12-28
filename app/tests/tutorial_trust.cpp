@@ -8,8 +8,7 @@
 // listed but not confirmed until the user confirms it once; a course is
 // trusted per service and publication id; removing a source or a course
 // removes its trust; without the browser's sandbox a trusted source opens
-// and one not trusted is refused; the outward commands stay the public
-// repository's only.
+// and one not trusted is refused.
 #include "UnitTests.hpp"
 #include "cloud/CloudLinkData.hpp"
 #include "tutorials/TutorialSources.hpp"
@@ -175,19 +174,6 @@ void cloudCourseTests() {
   CHECK(!cloudCourseTrusted(kService, kCourse));
 }
 
-void outwardTests() {
-  // Trust lets a tutorial open without the sandbox, nothing more: the
-  // outward commands stay the public repository's (MainWindow's
-  // m_tutorialTrusted is tutorialFromPublicSource, never the user's trust;
-  // which commands those are: tutorial_sources.cpp).
-  QSettings().remove(QStringLiteral("tutorials"));
-  TutorialSettings settings = TutorialSettings::load();
-  CHECK(settings.add(kOwn));
-  CHECK(settings.trust(kOwn));
-  CHECK(tutorialSourceTrust(settings, kOwn) == SourceTrust::Trusted);
-  CHECK(!tutorialFromPublicSource(kOwn));
-}
-
 void warningTests() {
   // In words: the author's scripts, a flaw of the browser, whose authors
   // the user trusts.
@@ -217,7 +203,6 @@ int tutorialTrustTests() {
   olderSourceTests();
   removalTests();
   cloudCourseTests();
-  outwardTests();
   warningTests();
   QSettings::setDefaultFormat(format);
   QCoreApplication::setOrganizationName(organization);

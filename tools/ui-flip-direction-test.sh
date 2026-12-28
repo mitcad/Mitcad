@@ -19,9 +19,8 @@
 #      previews, no other operation is tried (mitcad#2216's retry stays
 #      off); OK cuts 1000 mm3 out of the block.
 #   2. The square inside the second block: automatic Cut; Join by hand
-#      (merges with the block: no turn, or, should it fail, it fails both
-#      ways and comes back); Cut by hand: it works going up, Flip stays
-#      off; OK cuts 1000 mm3 out of that block.
+#      merges with the block, no turn; Cut by hand: it works going up, Flip
+#      stays off; OK cuts 1000 mm3 out of that block.
 #   3. The far square: Cut by hand misses both ways: Operation, Flip and
 #      the failure stay as they are (no turn, no switch to Join).
 #
@@ -106,15 +105,11 @@ ui_mark
 ui_step "Join by hand"                   ui_choose_text "Panel Extrude input operation" "Join"
 ui_expect_new "Extrude: Operation = Join" "Join chosen"
 ui_expect_new "Extrude: operation chosen by hand" "the automatic choice is off"
+ui_expect_new "Preview Extrude: ok" "the join inside the block previewed"
 ui_wait_idle
-if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Extrude: Join misses"; then
-  # A tool wholly inside a body that the Join refuses: it misses the other
-  # way too, and the direction comes back.
-  ui_expect_new "Extrude: Join misses both ways, Flip = off again" "the Join inside fails both ways: Flip back off"
-else
-  no_new "Preview Extrude: failed" "the Join inside the block merges with it"
-  no_new "Flip = on" "a Join that works is never turned"
-fi
+no_new "Preview Extrude: failed" "the Join inside the block merges with it"
+no_new "misses" "a Join that works does not miss"
+no_new "Flip = " "a Join that works is never turned"
 ui_mark
 ui_step "Cut by hand again"              ui_choose_text "Panel Extrude input operation" "Cut"
 ui_expect_new "Extrude: Operation = Cut" "Cut chosen again"

@@ -143,7 +143,11 @@ bool machinery(const Frame& frame) {
       QStringLiteral("UnhandledExceptionFilter"), QStringLiteral("RtlCaptureStackBackTrace"),
       QStringLiteral("CaptureStackBackTrace"),
       // An unhandled C++ exception on Windows (mitcad#773): the throw.
-      QStringLiteral("RaiseException"), QStringLiteral("_CxxThrowException"), QStringLiteral("CxxThrowException")};
+      QStringLiteral("RaiseException"), QStringLiteral("_CxxThrowException"), QStringLiteral("CxxThrowException"),
+      // The C runtime's way to a failure it reports (mitcad#7060).
+      QStringLiteral("_invalid_parameter"), QStringLiteral("_invalid_parameter_internal"),
+      QStringLiteral("_invalid_parameter_noinfo"), QStringLiteral("_invalid_parameter_noinfo_noreturn"),
+      QStringLiteral("_invoke_watson"), QStringLiteral("_purecall")};
   static const QStringList prefixes{
       QStringLiteral("mitcad::crash::detail::"), QStringLiteral("mitcad::geometry::detail::dispatch_occt_signal"),
       QStringLiteral("mitcad::geometry::detail::call_signal_handler"), QStringLiteral("std::terminate"),
@@ -1064,6 +1068,61 @@ bool importHadErrors(const QJsonObject& result) {
   const QJsonArray designs = report.value(QStringLiteral("designs")).toArray();
   return std::any_of(designs.begin(), designs.end(),
                      [](const QJsonValue& design) { return designHadErrors(design.toObject()); });
+}
+
+void setImportedFiles(ImportedFile& imported, const QJsonObject& result) {
+  imported.files.clear();
+  imported.missing = 0;
+  const QJsonArray files =
+      result.value(QStringLiteral("report")).toObject().value(QStringLiteral("files")).toArray();
+  for (const QJsonValue& value : files) {
+    // Other imports' reports list their files otherwise (names alone).
+    const QJsonObject file = value.toObject();
+    if (!file.contains(QStringLiteral("path"))) {
+      continue;
+    }
+    const QString path = file.value(QStringLiteral("path")).toString();
+    if (path.isEmpty()) {
+      ++imported.missing;
+    } else {
+      imported.files.append(
+          ImportedPart{QFileInfo(path).absoluteFilePath(), file.value(QStringLiteral("saved")).toString()});
+    }
+  }
+}
+
+ImportedFilesNow importedFilesNow(const ImportedFile& imported) {
+  ImportedFilesNow now;
+  now.leftOut = imported.missing;
+  QSet<QString> seen;
+  const auto count = [&](const QString& path) {
+    const QString clean = QDir::cleanPath(path);
+    if (seen.contains(clean)) {
+      return;
+    }
+    seen.insert(clean);
+    const QFileInfo info(clean);
+    if (info.isFile()) {
+      ++now.files;
+      now.bytes += info.size();
+    } else {
+      ++now.leftOut;
+    }
+  };
+  count(imported.path);
+  for (const ImportedPart& part : imported.files) {
+    count(part.path);
+  }
+  return now;
+}
+
+QString importedFilesText(const ImportedFilesNow& now) {
+  QStringList parts{QCoreApplication::translate("ImportedFiles", "%n files", nullptr, now.files),
+                    designZipSizeText(now.bytes)};
+  if (now.leftOut > 0) {
+    parts << QCoreApplication::translate("ImportedFiles", "%n missing", nullptr, now.leftOut);
+  }
+  return parts.join(QStringLiteral(", "));
 }
 
 QString importedFileZipName(const QString& path) {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // An aerodynamics study's results in the Simulate workspace (mitcad#6073,
-// app/COMMANDS.md "The Simulate workspace: Aerodynamics"):
+// app/COMMANDS.md "The Simulate workspace: Aircraft"):
 //
 // - Results: the wing, the tail and the fin colored by how close each part
 //   is to its stall, the center of gravity and the neutral point marked, the
@@ -24,7 +24,9 @@
 #include "ExperimentalNotice.hpp"
 #include "FlightMath.hpp"
 #include "FlowStudyPanels.hpp"
+#include "KeptInUnit.hpp"
 #include "SimulationUnits.hpp"
+#include "mcp/LogNames.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -172,7 +174,7 @@ const MainWindow::AeroForces& MainWindow::aircraftForces(const QString& study, c
     forces.answer = queryObject(request);
   } catch (const std::exception& e) {
     forces.why = errorText(e);
-    qInfo().noquote() << QStringLiteral("Aircraft forces of %1 refused: %2").arg(study, modelText(e));
+    qInfo().noquote() << QStringLiteral("Aircraft forces of %1 refused: %2").arg(study, logname::text(modelText(e)));
   }
   m_aeroForces = std::move(forces);
   return m_aeroForces;
@@ -250,6 +252,7 @@ QString MainWindow::showAerodynamicsResults(const QString& study, const QJsonObj
     mesh.unit = unit.name;
   }
   mesh.rigid = true;
+  mesh.colorScale = simulate::colorScaleOf(str(display, "colors"));
   mesh.current = m_aeroPicture.current;
   mesh.title = stall ? tr("%1, at the Stall").arg(pictureName(mesh.quantity)) : pictureName(mesh.quantity);
   mesh.scene = simulate::FlowScene();
@@ -273,7 +276,7 @@ CommandDef MainWindow::aerodynamicsResultsCommand() {
   simulate::FlowResults results;
   results.kind = QStringLiteral("aerodynamics");
   results.id = kResultsPanel;
-  results.name = tr("Aerodynamics Results");
+  results.name = tr("Aircraft Results");
   results.tooltip = tr("Shows how close the wing is to stalling, the balance and the performance");
   results.keywords = {QStringLiteral("aerodynamics"), QStringLiteral("aircraft"),  QStringLiteral("lift"),
                       QStringLiteral("drag"),         QStringLiteral("stall"),     QStringLiteral("glide"),
@@ -293,6 +296,7 @@ CommandDef MainWindow::aerodynamicsResultsCommand() {
                    {QStringLiteral("lift_per_span"), QStringLiteral("Lift per span")}},
                   QStringLiteral("stall_margin"))
           .withTooltip(tr("What the wing, the tail and the fin are colored by")),
+      simulationColorScaleInput(), // mitcad#6725
       checkInput(QStringLiteral("band"), tr("Lift Band"))
           .withTooltip(tr("Draws the lift along the span as lines standing on the wing")),
       checkInput(QStringLiteral("marks"), tr("Balance Points"), true)
@@ -309,7 +313,10 @@ CommandDef MainWindow::aerodynamicsResultsCommand() {
           .withLabel([this](const CommandState&) {
             return tr("Speed (%1)")
                 .arg(simulate::flowUnit(QStringLiteral("m/s"), simulate::unitsFor(lengthUnit())).name);
-          }),
+          })
+          .withKept(simulate::keptIn([this](const CommandState&) {
+            return simulate::flowUnit(QStringLiteral("m/s"), simulate::unitsFor(lengthUnit()));
+          })),
   };
   for (int i = 0; i < kControlSliders; ++i) {
     results.inputs.push_back(
@@ -511,7 +518,7 @@ CommandDef MainWindow::flightModesCommand() {
                             {QStringLiteral("study"), study}});
     } catch (const std::exception& e) {
       answer = {{QStringLiteral("why"), errorText(e)}};
-      qInfo().noquote() << QStringLiteral("Flight modes of %1 refused: %2").arg(study, modelText(e));
+      qInfo().noquote() << QStringLiteral("Flight modes of %1 refused: %2").arg(study, logname::text(modelText(e)));
     }
     // Read once for the panel: the picture asks for it at every change.
     m_flightModeSpan = simulate::FlightAircraft::of(aircraftRead(study), m_flightModeAircraft)

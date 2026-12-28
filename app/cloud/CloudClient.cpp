@@ -51,6 +51,12 @@ void setCloudAppVersion(const QString& version) {
 }
 
 QString cloudWorkingCopiesFolder() {
+  // Loopback UI tests need fresh working copies even when the OS reuses a
+  // previous fixture server's address.
+  const QString testFolder = qEnvironmentVariable("MITCAD_TEST_CLOUD_WORKING_COPIES");
+  if (qEnvironmentVariableIntValue("MITCAD_TEST_CLOUD_ENABLED") == 1 && QDir::isAbsolutePath(testFolder)) {
+    return QDir::cleanPath(testFolder);
+  }
   const QString data = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
   return QDir::cleanPath(data + QStringLiteral("/MitCad Cloud"));
 }

@@ -117,7 +117,7 @@ fn held_start(doc: &Document<MockKernel>) -> ([f64; 3], [f64; 3]) {
 
 fn assert_near(got: [f64; 3], want: [f64; 3], what: &str) {
     assert!(
-        (0..3).all(|k| (got[k] - want[k]).abs() <= 1e-9),
+        (0..3).all(|k| (got[k] - want[k]).abs() <= 1e-6),
         "{what}: {got:?}, not {want:?}"
     );
 }

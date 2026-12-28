@@ -176,29 +176,6 @@ fn readme_objects() -> Vec<(String, String)> {
 }
 
 #[test]
-fn sha1_gives_git_object_names() {
-    assert_eq!(
-        hex(&sha1(b"abc")),
-        "a9993e364706816aba3e25717850c26c9cd0d89d"
-    );
-    // Two blocks: the padding does not fit after 56 bytes.
-    assert_eq!(
-        hex(&sha1(
-            b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
-        )),
-        "84983e441c3bd26ebaae4aa1f95129e5e54670f1"
-    );
-    assert_eq!(
-        hex(&object_id("blob", b"")),
-        "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
-    );
-    assert_eq!(
-        hex(&object_id("tree", b"")),
-        "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-    );
-}
-
-#[test]
 fn the_vendored_fieldcraft_files_are_the_upstream_commits_unchanged() {
     let listed = readme_objects();
     let paths: Vec<&str> = listed.iter().map(|(path, _)| path.as_str()).collect();

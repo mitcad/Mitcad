@@ -30,6 +30,7 @@
 
 #include "MainWindow.hpp"
 #include "agent/AgentContent.hpp"
+#include "mcp/LogNames.hpp"
 #include "cloud/CloudConsent.hpp"
 #include "WindowManager.hpp"
 #include "framework/Ribbon.hpp"
@@ -221,7 +222,7 @@ struct LiveServer::State {
       }
     } catch (const std::exception& failure) {
       qWarning().noquote() << QStringLiteral("MCP: AI assistant content not given to a client: %1")
-                                  .arg(QString::fromUtf8(failure.what()));
+                                  .arg(logname::text(QString::fromUtf8(failure.what())));
     }
   }
 
@@ -288,7 +289,8 @@ struct LiveServer::State {
           cached.error.clear();
         } catch (const std::exception& failure) {
           const QString error = QString::fromUtf8(failure.what());
-          if (error != cached.error) qInfo().noquote() << QStringLiteral("MCP: the comments could not be read: %1").arg(error);
+          if (error != cached.error) qInfo().noquote() << QStringLiteral("MCP: the comments could not be read: %1")
+                                                              .arg(logname::text(error));
           cached.error = error;
         }
       }
@@ -305,7 +307,8 @@ struct LiveServer::State {
       client.commentsDocument = document;
       if (!notification.empty()) write(client, QByteArray::fromStdString(notification) + '\n');
     } catch (const std::exception& failure) {
-      qWarning().noquote() << QStringLiteral("MCP: comments not given to a client: %1").arg(QString::fromUtf8(failure.what()));
+      qWarning().noquote() << QStringLiteral("MCP: comments not given to a client: %1")
+                                  .arg(logname::text(QString::fromUtf8(failure.what())));
     }
   }
 
@@ -319,7 +322,8 @@ struct LiveServer::State {
       client.guideGiven = text;
       if (!notification.empty()) write(client, QByteArray::fromStdString(notification) + '\n');
     } catch (const std::exception& failure) {
-      qWarning().noquote() << QStringLiteral("MCP: the guide step not given to a client: %1").arg(QString::fromUtf8(failure.what()));
+      qWarning().noquote() << QStringLiteral("MCP: the guide step not given to a client: %1")
+                                  .arg(logname::text(QString::fromUtf8(failure.what())));
     }
   }
 
@@ -347,7 +351,8 @@ struct LiveServer::State {
       client.cameraDocument = target->mcpDocumentId();
       if (!notification.empty()) write(client, QByteArray::fromStdString(notification) + '\n');
     } catch (const std::exception& failure) {
-      qWarning().noquote() << QStringLiteral("MCP: the camera not given to a client: %1").arg(QString::fromUtf8(failure.what()));
+      qWarning().noquote() << QStringLiteral("MCP: the camera not given to a client: %1")
+                                  .arg(logname::text(QString::fromUtf8(failure.what())));
     }
   }
 
@@ -393,7 +398,8 @@ struct LiveServer::State {
       client.contextGiven = text;
       if (!notification.empty()) write(client, QByteArray::fromStdString(notification) + '\n');
     } catch (const std::exception& failure) {
-      qWarning().noquote() << QStringLiteral("MCP: the working context not given to a client: %1").arg(QString::fromUtf8(failure.what()));
+      qWarning().noquote() << QStringLiteral("MCP: the working context not given to a client: %1")
+                                  .arg(logname::text(QString::fromUtf8(failure.what())));
     }
   }
 
@@ -461,7 +467,7 @@ struct LiveServer::State {
     // raw title, whose "[*]" is Qt's placeholder of the modified mark.
     endpoint.title = TitleBar::documentTitleOf(window()->windowTitle());
     QString error;
-    if (!publishWindowState(endpoint, &error)) qWarning().noquote() << error;
+    if (!publishWindowState(endpoint, &error)) qWarning().noquote() << logname::text(error);
   }
 
   void activated() {

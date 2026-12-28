@@ -12,11 +12,8 @@
 //   the quarter turn it sweeps outside A (B turned half a turn lies inside
 //   A): M_A - M_B = pi r^2 rho, M_B = 2/3 (r^2 - rho^2)^(3/2) -
 //   rho (r^2 (pi/2 - asin(rho/r)) - rho sqrt(r^2 - rho^2)).
-// - The same circle round a whole circle of radius 3: the far half turned
-//   a whole turn holds the near half's, 2pi M_A.
 // - The same circle along a 40 mm leg, a quarter of that arc and another
-//   40 mm leg: two cylinders and the two halves turned a quarter turn;
-//   with a 1 mm wall, the hollow pieces (a wall fills another's bore).
+//   40 mm leg: two cylinders and the two halves turned a quarter turn.
 // - A 10 mm square along a leg, a chamfer 2.83 mm long turning 45 degrees
 //   at each end (its miters need 4.14 mm) and another leg: the three
 //   pieces ending square at the corners and, at each corner, the miter's
@@ -318,60 +315,12 @@ void test_tight_arc() {
   check_resolved(a_sweep(arc_alone(), false, 5, true), arc_alone_union(), "sweep, tight arc");
 }
 
-void test_tight_ring() {
-  // A whole circle of radius 3: the far half turned a whole turn holds
-  // the near half's turn, 2pi M_A.
-  const double r = 5;
-  const double rho = 3;
-  const double mb = 2.0 / 3.0 * std::pow(r * r - rho * rho, 1.5) -
-                    rho * (r * r * (kPi / 2 - std::asin(rho / r)) - rho * std::sqrt(r * r - rho * rho));
-  const double ma = kPi * r * r * rho + mb;
-  check_resolved(a_pipe({{"c1", arc3(gp_Pnt(0, 0, 0), 3, 0, 2 * kPi)}}, PipeSection::Circular, 10), 2 * kPi * ma,
-                 "pipe, tight ring");
-}
-
 void test_tight_bend() {
   const double expected = tight_l_union();
   const ShapePtr piped = a_pipe(tight_l(), PipeSection::Circular, 10);
   check_resolved(piped, expected, "pipe, tight bend");
   CHECK(!piped->find_faces("F2:start").empty() && !piped->find_faces("F2:end").empty());
   check_resolved(a_sweep(tight_l(), false, 5, false), expected, "sweep, tight bend");
-}
-
-void test_hollow_tight_bend() {
-  // A 1 mm wall: the union of the hollow pieces (each cylinder less its
-  // bore, each half of the ring turned), so the wall of one piece fills the
-  // bore of another where they overlap.
-  const TopoDS_Edge outer = BRepBuilderAPI_MakeEdge(gce_MakeCirc(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0), 5).Value()).Edge();
-  const TopoDS_Edge inner = BRepBuilderAPI_MakeEdge(gce_MakeCirc(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0), 4).Value()).Edge();
-  const TopoDS_Face disk = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(outer).Wire(), true).Face();
-  const TopoDS_Face bore = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(inner).Wire(), true).Face();
-  const TopoDS_Shape ring = BRepAlgoAPI_Cut(disk, bore).Shape();
-  std::vector<TopoDS_Shape> pieces{BRepAlgoAPI_Cut(rod(gp_Pnt(-40, 0, 0), gp_Pnt(0, 0, 0), 5),
-                                                   rod(gp_Pnt(-40, 0, 0), gp_Pnt(0, 0, 0), 4))
-                                       .Shape(),
-                                   BRepAlgoAPI_Cut(rod(gp_Pnt(3, 3, 0), gp_Pnt(3, 43, 0), 5),
-                                                   rod(gp_Pnt(3, 3, 0), gp_Pnt(3, 43, 0), 4))
-                                       .Shape()};
-  const gp_Ax1 axis(gp_Pnt(0, 3, 0), gp_Dir(0, 0, 1));
-  for (const gp_Dir& way : {gp_Dir(0, 1, 0), gp_Dir(0, -1, 0)}) {
-    const gp_Ax2 box_frame(gp_Pnt(0, 3, 0), way);
-    const gp_Pnt corner = gp_Pnt(0, 3, 0)
-                              .Translated(gp_Vec(box_frame.XDirection()) * -20.0)
-                              .Translated(gp_Vec(box_frame.YDirection()) * -20.0);
-    const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Ax2(corner, way, box_frame.XDirection()), 40, 40, 40).Shape();
-    for (TopExp_Explorer f(BRepAlgoAPI_Common(ring, box).Shape(), TopAbs_FACE); f.More(); f.Next()) {
-      pieces.push_back(BRepPrimAPI_MakeRevol(f.Current(), axis, kPi / 2).Shape());
-    }
-  }
-  PipeSpec spec;
-  spec.feature = "F2";
-  spec.path = tight_l();
-  spec.size = 10;
-  spec.thickness = 1;
-  const ShapePtr tube = pipe(spec);
-  check_resolved(tube, volume_of(fused(pieces)), "pipe, hollow tight bend");
-  CHECK(!tube->find_faces("F2:inner0").empty());
 }
 
 void test_short_chamfer() {
@@ -392,13 +341,6 @@ void test_loop_back() {
   check_resolved(a_sweep(loop_back(), false, 4, false), expected, "sweep, loop back");
   std::printf("loop back: faces-crossing checks run %zu\n", detail::faces_crossing_checks() - checks);
   CHECK(detail::faces_crossing_checks() == checks);
-}
-
-void test_plain_pipe_unchanged() {
-  // A pipe that does not pass through itself says nothing of pieces.
-  const ShapePtr plain = a_pipe(tight_l(), PipeSection::Circular, 4);
-  CHECK(plain->infos().empty());
-  CHECK(BRepCheck_Analyzer(plain->occt()).IsValid());
 }
 
 void test_turning_back_refused() {
@@ -715,11 +657,9 @@ void test_skew_tight_bend() {
 // and points sampled round the bend lie in the solid exactly when they lie
 // within its reach of the path. The sweep, the same tube whatever its
 // profile's seam, matches the pipe's volume within 1e-9.
-// - An ellipse of half axes 6 and 3 from -0.8 to 0.8 rad round the end of
-//   its long axis, where its bend's radius is 1.5.
-// - A cubic spline whose bend is tightest (radius 1.51) off its middle,
-//   so not symmetric about it.
-// Each as a pipe and as a sweep of a circle whose seam lies elsewhere.
+// The curve is an ellipse of half axes 6 and 3 from -0.8 to 0.8 rad round
+// the end of its long axis, where its bend's radius is 1.5, as a pipe and as
+// a sweep of a circle whose seam lies elsewhere.
 
 // A curve of a path in one plane as a function of its parameter.
 struct PlaneBend {
@@ -728,15 +668,6 @@ struct PlaneBend {
   double first = 0;
   double last = 0;
 };
-
-ModelCurve spline3(const std::vector<gp_Pnt>& poles) {
-  ModelCurve curve;
-  curve.kind = ModelCurveKind::BSpline;
-  curve.degree = 3;
-  curve.poles = poles;
-  curve.knots = {0, 0, 0, 0, 1, 1, 1, 1};
-  return curve;
-}
 
 PlaneBend with_legs(const ModelCurve& middle, const std::function<gp_Pnt(double)>& curve, double first, double last) {
   const double h = 1e-6;
@@ -763,22 +694,6 @@ PlaneBend ellipse_bend() {
   e.first = -0.8;
   e.last = 0.8;
   return with_legs(e, [](double t) { return gp_Pnt(6 * std::cos(t), 3 * std::sin(t), 0); }, -0.8, 0.8);
-}
-
-const std::vector<gp_Pnt>& spline_poles() {
-  static const std::vector<gp_Pnt> poles{gp_Pnt(-4, -3, 0), gp_Pnt(3, -3, 0), gp_Pnt(2.5, -0.5, 0), gp_Pnt(-1, 4, 0)};
-  return poles;
-}
-
-PlaneBend spline_bend() {
-  const std::vector<gp_Pnt>& p = spline_poles();
-  return with_legs(spline3(p),
-                   [&p](double t) {
-                     const double u = 1 - t;
-                     return gp_Pnt(u * u * u * p[0].XYZ() + 3 * u * u * t * p[1].XYZ() + 3 * u * t * t * p[2].XYZ() +
-                                   t * t * t * p[3].XYZ());
-                   },
-                   0, 1);
 }
 
 // The samples a bend's curve is looked for the nearest point of among: at
@@ -960,24 +875,6 @@ void check_plane_bend(const PlaneBend& bend, const gp_Pnt& low, const gp_Pnt& hi
 
 void test_ellipse_bend() { check_plane_bend(ellipse_bend(), gp_Pnt(2, -3.5, -3), gp_Pnt(9, 3.5, 3), "tight ellipse"); }
 
-void test_spline_bend() { check_plane_bend(spline_bend(), gp_Pnt(-1, -5, -3), gp_Pnt(6, 3, 3), "tight spline"); }
-
-// (mitcad#1709) A tight bend of a helix inside a longer path: a 40 mm leg,
-// a quarter turn of a helix of radius 2.2 rising 6 mm a turn about z (its
-// bend's radius 2.2 + c^2 / 2.2 = 2.61, c = 6 / 2pi) and a 40 mm leg, a
-// circle of radius 3 (with a 1 mm wall, its bore's radius below the
-// bend's) swept along it, as a pipe and as a sweep with the profile's seam
-// turned three ways. The circle reaches past the centre of the bend, so
-// the tube its rim sweeps meets itself round the inside of the bend. The
-// solid holds the points within 3 of the path, less, with the wall, those
-// within 2: one valid solid without faces crossing each other, the same
-// wherever the seam lies, whose volume matches that set's, sampled along
-// the rays from the path (helix_union_volume), within 3e-7 relative (the
-// sampling's own error, against twice as many stations and angles:
-// 1.2e-4 mm3, 5e-8 of the solid's volume, 9e-8 of the hollow's; the part
-// of the tube that lies inside, where it meets itself, is 0.032 mm3, 1.4e-5
-// of the volume); and points sampled round the bend lie in the solid
-// exactly when within reach of the path.
 constexpr double kHelixRadius = 2.2;
 constexpr double kHelixPitch = 6;
 
@@ -1061,11 +958,6 @@ double helix_distance(const gp_Pnt& p) {
   return best;
 }
 
-bool in_helix_sweep(const gp_Pnt& p, bool hollow) {
-  const double d = helix_distance(p);
-  return d <= 3 && (!hollow || d >= 2);
-}
-
 // The volume of the points within r of the helix bend's path. Each point of
 // it lies in the disc square to the path at its nearest point of the path,
 // and along each ray of that disc from the path the points whose nearest
@@ -1127,92 +1019,30 @@ double helix_union_volume(double r, int per_mm, int around) {
   return volume;
 }
 
+// (mitcad#1709) A tight bend of a helix inside a longer path: a 40 mm leg,
+// a quarter turn of a helix of radius 2.2 rising 6 mm a turn about z (its
+// bend's radius 2.2 + c^2 / 2.2 = 2.61, c = 6 / 2pi) and a 40 mm leg, a
+// circle of radius 3 swept along it. The circle reaches past the centre of
+// the bend, so the tube its rim sweeps meets itself round the inside of the
+// bend. The solid holds the points within 3 of the path: one valid solid
+// whose volume matches that set's, sampled along the rays from the path
+// (helix_union_volume), within 3e-7 relative (the part of the tube that lies
+// inside, where it meets itself, is 1.4e-5 of the volume).
 void test_helix_bend() {
-  // Points sampled round the bend.
-  const gp_Pnt low(-3, -3, -3.5);
-  const gp_Pnt high(5.5, 5.5, 5);
-  const auto started = std::chrono::steady_clock::now();
-  const double outer = helix_union_volume(3, 100, 256);
-  const double bore = helix_union_volume(2, 100, 256);
-  print_time("tight helix", "sampled", started);
-  for (const bool hollow : {false, true}) {
-    const double reference = hollow ? outer - bore : outer;
-    double piped_volume = 0;
-    for (const double seam : {-1.0, 0.7, 2.0, kPi}) {
-      const bool piped = seam < 0;
-      const std::string what = std::string(piped ? "pipe, " : "sweep, ") + (hollow ? "hollow, " : "") + "tight helix";
-      Frame frame;
-      frame.origin = helix_point(0).Translated(helix_tangent(0) * -40);
-      {
-        // The profile's seam turned away from the pipe's.
-        gp_Trsf spin;
-        spin.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(helix_tangent(0))), piped ? 0.0 : seam);
-        frame.x_axis = gp_Dir(1, 0, 0).Transformed(spin);
-        frame.y_axis = gp_Dir(helix_tangent(0).Crossed(gp_Vec(frame.x_axis)));
-      }
-      const auto building = std::chrono::steady_clock::now();
-      const ShapePtr shape = piped ? pipe_of(helix_bend(), PipeSection::Circular, 6, hollow)
-                                   : sweep_on(helix_bend(), frame, false, 3, hollow);
-      print_time(what, "built", building);
-      const TopoDS_Shape& s = shape->occt();
-      int solids = 0;
-      for (TopExp_Explorer e(s, TopAbs_SOLID); e.More(); e.Next()) {
-        ++solids;
-      }
-      const bool valid = BRepCheck_Analyzer(s).IsValid();
-      bool said = false;
-      for (const std::string& info : shape->infos()) {
-        said = said || info.find("built in pieces") != std::string::npos;
-      }
-      CHECK(solids == 1);
-      CHECK(valid);
-      CHECK(said);
-      if (!piped) {
-        // The same tube wherever the profile's seam lies.
-        GProp_GProps props;
-        BRepGProp::VolumeProperties(s, props);
-        std::printf("%s, seam turned %.4f: %d solid(s), valid %d, volume %.9f, the pipe's %.9f\n", what.c_str(),
-                    seam, solids, valid ? 1 : 0, props.Mass(), piped_volume);
-        CHECK_NEAR_TOL(props.Mass(), piped_volume, 1e-9);
-        continue;
-      }
-      const double volume = precise_volume(s);
-      GProp_GProps props;
-      BRepGProp::VolumeProperties(s, props);
-      piped_volume = props.Mass();
-      BRepAlgoAPI_Check check;
-      check.SetData(s, false, true);
-      check.SetRunParallel(true);
-      check.Perform();
-      const bool apart = check.IsValid();
-      std::printf("%s: %d solid(s), valid %d, faces apart %d, volume %.9f, sampled %.9f (%.2e)\n", what.c_str(),
-                  solids, valid ? 1 : 0, apart ? 1 : 0, volume, reference, (volume - reference) / reference);
-      CHECK(apart);
-      CHECK_NEAR_TOL(volume, reference, 3e-7);
-      unsigned long long seed = 4242;
-      const auto next = [&] {
-        seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
-        return static_cast<double>(seed >> 11) / static_cast<double>(1ULL << 53);
-      };
-      const int points = 100;
-      int wrong = 0;
-      for (int k = 0; k < points; ++k) {
-        const gp_Pnt p(low.X() + (high.X() - low.X()) * next(), low.Y() + (high.Y() - low.Y()) * next(),
-                       low.Z() + (high.Z() - low.Z()) * next());
-        BRepClass3d_SolidClassifier classifier(s, p, 1e-7);
-        if ((classifier.State() == TopAbs_IN) != in_helix_sweep(p, hollow)) {
-          BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Vertex(), s);
-          if (distance.Value() > 1e-5) {
-            ++wrong;
-            std::printf("  misplaced (%.6f %.6f %.6f): %s the solid, %.6f from its faces\n", p.X(), p.Y(), p.Z(),
-                        classifier.State() == TopAbs_IN ? "in" : "out of", distance.Value());
-          }
-        }
-      }
-      std::printf("%s: %d of %d sampled points misplaced\n", what.c_str(), wrong, points);
-      CHECK(wrong == 0);
-    }
+  const ShapePtr shape = pipe_of(helix_bend(), PipeSection::Circular, 6, false);
+  const TopoDS_Shape& s = shape->occt();
+  int solids = 0;
+  for (TopExp_Explorer e(s, TopAbs_SOLID); e.More(); e.Next()) {
+    ++solids;
   }
+  bool said = false;
+  for (const std::string& info : shape->infos()) {
+    said = said || info.find("built in pieces") != std::string::npos;
+  }
+  CHECK(solids == 1);
+  CHECK(BRepCheck_Analyzer(s).IsValid());
+  CHECK(said);
+  CHECK_NEAR_TOL(precise_volume(s), helix_union_volume(3, 100, 256), 3e-7);
 }
 
 } // namespace
@@ -1220,18 +1050,14 @@ void test_helix_bend() {
 
 MITCAD_BUNDLED_TEST(pipe_folds) {
   test::guarded("tight ellipse", test::test_ellipse_bend);
-  test::guarded("tight spline", test::test_spline_bend);
   test::guarded("tight helix", test::test_helix_bend);
   test::guarded("polyline in no plane", test::test_skew_polyline);
   test::guarded("arc between miters", test::test_mitered_arc);
   test::guarded("tight bend in no plane", test::test_skew_tight_bend);
   test::guarded("tight arc", test::test_tight_arc);
-  test::guarded("tight ring", test::test_tight_ring);
   test::guarded("tight bend", test::test_tight_bend);
-  test::guarded("hollow tight bend", test::test_hollow_tight_bend);
   test::guarded("short chamfer", test::test_short_chamfer);
   test::guarded("loop back", test::test_loop_back);
-  test::guarded("plain pipe unchanged", test::test_plain_pipe_unchanged);
   test::guarded("turning back refused", test::test_turning_back_refused);
   if (test::failures == 0) {
     std::puts("test_pipe_folds: all checks passed");

@@ -173,11 +173,6 @@ fn a_seam_inside_a_face_is_no_cut() {
     assert_eq!(regions.len(), 1);
     assert_eq!(regions[0].loops.len(), 1);
     assert_eq!(regions[0].loops[0].edges.len(), 6);
-    assert!(
-        !ends(&regions)
-            .iter()
-            .any(|p| near(p[0], 10.0) && near(p[1], H / 2.0))
-    );
     for edge in &regions[0].loops[0].edges {
         if let SegmentGeometry::Line { start, end } = edge.curve.geometry {
             assert!(

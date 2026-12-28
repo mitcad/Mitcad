@@ -4,6 +4,7 @@
 # check-all sources: app/framework/DisplayPlatform.cpp app/framework/DisplayPlatform.hpp app/main.cpp
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/Snapshot.cpp tools/ui-image-stats.py
 # check-all sources: tools/ui-scripts/gl-failure.json
+# check-all sources: app/framework/ProgramFile.hpp app/framework/Language.cpp
 # The window when OpenGL cannot draw it at start (mitcad#2292, GitHub
 # mitcad/Mitcad#586 and #599): 0.70.0 showed users' Wayland desktops
 # (NVIDIA's driver, XWayland) a black window, or none, as Qt composes a
@@ -16,7 +17,9 @@
 #               second start logs the first one's reason, its window draws
 #               with GLX as up to 0.69, and the 3D view draws in its own EGL
 #               context, read back into the window: a box opened is drawn
-#               on the screen and the view says nothing failed;
+#               on the screen and the view says nothing failed; the saved
+#               interface language is kept (mitcad#7064: the second start
+#               found no catalogue folder and was in English);
 #   start-view  the same, with the view's own EGL context failing too: the
 #               window still draws, nothing else is left to start on, and
 #               the 3D view says once that it cannot start.
@@ -108,9 +111,18 @@ ui_start_display
 
 echo '--- start: X11 with GLX, the 3D view in its own EGL context'
 export MITCAD_TEST_GL_FAILURE=start
+conf=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
+mkdir -p "$(dirname "$conf")"
+printf '\n[interface]\nlanguage=es\n' >> "$conf"
+# The preference decides in this run only (ui-test-lib.sh sets English,
+# whose messages the next run reads).
+tests_language=$MITCAD_LANGUAGE
+unset MITCAD_LANGUAGE
 ui_start_app --ui=qt --no-mcp --open "$design"
+export MITCAD_LANGUAGE=$tests_language
 unset MITCAD_TEST_GL_FAILURE
 first_start start
+ui_expect_log 'Language: es (preference)' 'start: the second start keeps the saved interface language'
 grep -Eq "^Graphics check: the window draws with OpenGL .+: GL .+ through GLX; the 3D view through its own EGL context: GL .+ through EGL .+\$" "$UI_LOG" ||
   ui_fail 'start: the second start did not check its window with GLX and the view'"'"'s own EGL context'
 ui_expect_log '3D view: drawn in its own EGL context and read back into the window, as Qt' \

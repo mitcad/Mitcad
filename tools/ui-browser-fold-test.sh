@@ -13,9 +13,10 @@
 #     click on the added half step folds or opens the row once, and a
 #     click on the arrow (the area that folded it before) once more; only
 #     that row changes, the selection does not.
-#   - The pointer on the control shows it in the rect it clicks in
-#     ("Browser fold hover" equals "Browser fold area"); moving on, the
-#     rows stay where they were.
+#   - The pointer on the control's added half step shows it ("Browser fold
+#     hover"; that it is painted in the rect it is clicked in is the unit
+#     test browser_fold_hover.cpp's); moving on, the rows stay where they
+#     were.
 #   - A leaf row (Body1) has no fold control: a click before its icon
 #     selects it and folds nothing.
 #   - A click on a name still selects its row, Ctrl+click adds a row.
@@ -153,9 +154,9 @@ open_parents() {
 
 # check_area ROW: the fold control's area is the step and a half step wide
 # and the row's height high, and the pointer on its added half step shows
-# the control in that same rect.
+# the control (what it paints there: app.unit, browser_fold_hover.cpp).
 check_area() {
-  local area rest size step height hover
+  local area rest size step height
   ui_sync
   area=$(grep -F "Browser fold area $1: " "$UI_LOG" | tail -1)
   [ -n "$area" ] || ui_fail "no fold area logged for $1"
@@ -174,10 +175,6 @@ check_area() {
   ui_mark
   xdotool mousemove $(ui_logged_at "Browser fold edge $1")
   ui_expect_new "Browser fold hover $1: " "the pointer on $1's added half step shows its control"
-  hover=$(new_lines | grep -F "Browser fold hover $1: " | tail -1)
-  [ "${hover#"Browser fold hover $1: "}" = "$rest" ] ||
-    ui_fail "$1's control is painted in ${hover#"Browser fold hover $1: "}, its click area is $rest"
-  echo "ok   it is painted where it is clicked: $rest"
 }
 
 # check_branch ROW: a click on the added half step folds or opens it, a
@@ -224,6 +221,7 @@ start() {
 ui_start_display
 
 for chrome in docked floating; do
+  ui_layout_pass "$chrome" || continue
   echo "=== $chrome, standard row spacing (scale $UI_SCALE)"
   start "$chrome"
 

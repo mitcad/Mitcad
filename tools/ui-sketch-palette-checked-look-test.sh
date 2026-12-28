@@ -17,14 +17,14 @@
 # look review of mitcad#6229 (which reads these pictures): a free line in
 # the view with Unconstrained checked, Bodies and Above Sketch cleared, Show
 # and Snap to open, and in the Floating layout, where sections fold, both
-# folded too: build/ui-sketch-palette-checked-look/options-<layout>-<theme>.png
+# folded too: build/ui-sketch-palette-checked-look${UI_PASS_SUFFIX-}/options-<layout>-<theme>.png
 # and options-floating-<theme>-folded.png, overwritten by the next run.
 # Runs headless on Xvfb (see ui-test-lib.sh).
 
 source "$(dirname "$0")/ui-test-lib.sh"
 trap 'ui_cleanup' EXIT
 
-PICTURES=$(cd "$(dirname "$0")/.." && pwd)/build/ui-sketch-palette-checked-look
+PICTURES=$(cd "$(dirname "$0")/.." && pwd)/build/ui-sketch-palette-checked-look${UI_PASS_SUFFIX-}
 mkdir -p "$PICTURES"
 
 LOOK="outline accent yes, fill accent no, icon shown yes"
@@ -198,6 +198,7 @@ option_sections() {
 ui_start_display
 
 for run in "docked light" "docked dark" "floating light" "floating dark"; do
+  ui_layout_part "$run" || continue
   read -r layout theme <<< "$run"
   echo "=== The $layout layout, the $theme theme"
   # Written afresh for each start (a repeated [appearance] group, mitcad#2196).

@@ -8,6 +8,9 @@
 //   reads take the card's applied preview back first
 //   (CommandSession::takeBackPreviewForRead), so that its form compares with
 //   the component's values before the card; each change previews again.
+// - Piping's panel on a placed pipe or fitting (mitcad#7161,
+//   commands/BuildPipingCommand.hpp), by a double-click on it and by Edit
+//   Piping… in its menus.
 // - Place Component's options (commands/MountCommands.hpp): a configurable
 //   part's form or choosers (PlacingOptions) under the placing inputs, with
 //   the size's designation and articles (mitcad#6923); a change sets the
@@ -24,6 +27,8 @@
 #include <QPointer>
 #include <QtLogging>
 
+#include "cloud/PipingLibraries.hpp"
+#include "commands/BuildPipingCommand.hpp"
 #include "commands/EditOptionsCommand.hpp"
 #include "commands/MountCommands.hpp"
 #include "files/Libraries.hpp"
@@ -86,6 +91,20 @@ void MainWindow::editComponentOptions(const QJsonObject& target) {
     qDebug().noquote() << QStringLiteral("Edit Options not opened for %1")
                               .arg(target.value(QStringLiteral("name")).toString());
   }
+}
+
+bool MainWindow::editsPiping(const QString& occurrence) const {
+  return !windowReadOnly() && PipingLibraries::instance().shown() && !pipingPartAt(occurrence, *this).isEmpty();
+}
+
+void MainWindow::editPiping(const QString& occurrence) {
+  if (m_session) {
+    showStatus(tr("Piping opens once the open panel is closed."), NoticeLevel::Information);
+    return;
+  }
+  SelectionItem item{SelectKind::Component, m_snapshot.occurrenceComponent(occurrence), QString(), QString()};
+  item.occurrence = occurrence;
+  startCommand(QString::fromLatin1(kPipingEditCommand), {item}, nullptr);
 }
 
 void MainWindow::addComponentOptions(CommandPanel& panel, const CommandDef& def) {

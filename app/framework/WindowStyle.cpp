@@ -430,7 +430,7 @@ PanelTitleBar::PanelTitleBar(QDockWidget* dock) : QWidget(dock), m_dock(dock) {
   auto* closeButton = new TitleButton(TitleButton::Glyph::Close, this);
   closeButton->setObjectName(QStringLiteral("panelClose"));
   closeButton->setAccessibleName(tr("Close"));
-  closeButton->setToolTip(tr("Close the panel (View menu shows it again)"));
+  closeButton->setToolTip(tr("Close the panel; the View menu shows it again"));
   connect(closeButton, &QAbstractButton::clicked, dock, &QWidget::close);
   m_float = floatButton;
   m_close = closeButton;

@@ -18,7 +18,8 @@
 
 use super::geom_ref::{GeomRef, Want};
 use super::sheet::{Relief, warn_legacy_bend_relief};
-use super::sheet_folded::{SheetMiter, SheetMiterCorner, boundary_ref, map_relief};
+use super::sheet_contour::{SheetContourLength, SheetContourLine, check_lines};
+use super::sheet_folded::{SheetMiter, SheetMiterCorner, SheetPosition, boundary_ref, map_relief};
 use super::{
     ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
 };
@@ -45,13 +46,27 @@ pub enum SheetContourExtent<P> {
         width: P,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<GeomRef>,
+        /// `from`, a joint origin, is read as a point, its origin, not as
+        /// its plane, as a flange's `length.to_point` reads its pick
+        /// (mitcad#6945).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        from_point: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         reverse: bool,
     },
     /// Between two points (vertices, sketch or construction points) or
     /// planes (planar faces, construction or origin planes), each taken
     /// where it meets the edge (a point by its foot on the edge's line).
-    Between { from: GeomRef, to: GeomRef },
+    /// A joint origin is its plane, or with `from_point` and `to_point` a
+    /// point, its origin (mitcad#6945).
+    Between {
+        from: GeomRef,
+        to: GeomRef,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        from_point: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        to_point: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -93,6 +108,17 @@ pub struct SheetContourFlangeDef<P = ParamId> {
     /// `boundary`, 1 the first of `boundaries`), as a flange's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub corner_miters: Vec<SheetMiterCorner>,
+    /// What the lines' lengths are (Measured, mitcad#7307).
+    #[serde(default, skip_serializing_if = "SheetContourLength::is_default")]
+    pub length: SheetContourLength,
+    /// Lines of the section measured otherwise than `length` says.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<SheetContourLine>,
+    /// Where the first bend lies against the edge, as a flange's; none: the
+    /// section's start is that bend's virtual sharp (Section Start), however
+    /// the lines are measured (mitcad#7307).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<SheetPosition>,
 }
 
 impl<P> SheetContourFlangeDef<P> {
@@ -121,15 +147,24 @@ impl<P> SheetContourFlangeDef<P> {
                         SheetContourExtent::Width {
                             width,
                             from,
+                            from_point,
                             reverse,
                         } => SheetContourExtent::Width {
                             width: f("extent.width", width)?,
                             from: from.clone(),
+                            from_point: *from_point,
                             reverse: *reverse,
                         },
-                        SheetContourExtent::Between { from, to } => SheetContourExtent::Between {
+                        SheetContourExtent::Between {
+                            from,
+                            to,
+                            from_point,
+                            to_point,
+                        } => SheetContourExtent::Between {
                             from: from.clone(),
                             to: to.clone(),
+                            from_point: *from_point,
+                            to_point: *to_point,
                         },
                     })
                 })
@@ -143,6 +178,9 @@ impl<P> SheetContourFlangeDef<P> {
                 .transpose()?,
             miter: self.miter,
             corner_miters: self.corner_miters.clone(),
+            length: self.length,
+            lines: self.lines.clone(),
+            position: self.position,
         })
     }
 
@@ -159,7 +197,7 @@ impl<P> SheetContourFlangeDef<P> {
             Some(SheetContourExtent::Width {
                 from: Some(from), ..
             }) => vec![from],
-            Some(SheetContourExtent::Between { from, to }) => vec![from, to],
+            Some(SheetContourExtent::Between { from, to, .. }) => vec![from, to],
             _ => Vec::new(),
         }
     }
@@ -200,6 +238,7 @@ impl FeatureInfo for SheetContourFlangeDef {
                 return Err("A line of the contour flange's cross-section is listed twice.".into());
             }
         }
+        check_lines(&self.lines, &self.curves)?;
         let edges = self.edges();
         for (i, edge) in edges.iter().enumerate() {
             if edges[..i].contains(edge) {

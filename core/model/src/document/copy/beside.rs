@@ -50,6 +50,7 @@ use serde_json::Value;
 use super::brought::{Brought, Scope};
 use super::unique::Reach;
 use super::{CopyNames, DocState, Ids, remap_keeping};
+use crate::document::accepted_overlaps::follow_overlaps;
 use crate::document::analysis_references::{AnalysisChange, follow_analysis};
 use crate::document::follow_paths::renamed;
 use crate::document::follow_studies::StudyStanding;
@@ -384,8 +385,9 @@ impl Beside<'_> {
     }
 
     fn comment(&self, target: &mut CommentTarget) {
-        // A feature of the timeline is the original's still.
-        if target.feature.is_some() {
+        // A feature of the timeline is the original's still, and so is the
+        // CAM.
+        if target.feature.is_some() || target.is_cam() {
             return;
         }
         // A free point is in its component's coordinates, which the copy
@@ -639,6 +641,7 @@ impl DocState {
             && self.comments.is_empty()
             && self.decals.is_empty()
             && self.selection_sets.is_empty()
+            && self.accepted_overlaps.is_empty()
             && self.print_plates.is_empty()
             && self.display.isolated.is_empty()
             && self.display.unselectable.is_empty()
@@ -661,6 +664,8 @@ impl DocState {
         for analysis in &mut self.analyses {
             follow_analysis(&mut analysis.def, beside);
         }
+        // Accepted overlaps (mitcad#7242).
+        follow_overlaps(&mut self.accepted_overlaps, beside);
         for annotation in &mut self.annotations {
             for pick in annotation.picks_mut() {
                 beside.pick(pick);

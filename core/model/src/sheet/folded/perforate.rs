@@ -475,6 +475,9 @@ mod tests {
             true,
         )
         .unwrap();
+        // Four by four, less the five within 10.5 of the inner loop's
+        // centre.
+        assert_eq!(centres.len(), 11);
         assert_eq!(centres.first(), Some(&[27.5, 17.5]));
         assert!(centres.iter().all(|p| p[0] <= 62.5));
         assert!(

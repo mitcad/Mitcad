@@ -36,6 +36,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <regex>
 #include <sstream>
@@ -151,17 +152,34 @@ const Allowed* allowance(const std::string& unit) {
   return nullptr;
 }
 
+// What each alternative of checkUnit's four patterns needs in a file, so that
+// a file with none of these words is not searched (most of the app's text):
+// the views and the subclasses their base's name, the calls and the numbers
+// the name of what they call or set ("indentationPerLevel" and
+// "setIndentationPerLevel" share the last). The self-test checks every
+// planted unit with and without this filter and expects the same findings.
+const char* const kNeeds[] = {"QTreeWidget", "QTreeView", "setCompactIndentation", "setIndentation",
+                              "ndentationPerLevel"};
+
+bool mayMatch(const std::string& text) {
+  return std::any_of(std::begin(kNeeds), std::end(kNeeds),
+                     [&text](const char* needed) { return text.find(needed) != std::string::npos; });
+}
+
 // Checks one unit; prints its findings to `out`. Returns how many it printed.
-int checkUnit(const std::string& unit, const std::vector<Source>& files, std::ostream& out) {
+// `filtered` leaves the files that hold none of kNeeds out of the search (the
+// self-test compares it with the whole one).
+int checkUnit(const std::string& unit, const std::vector<Source>& files, std::ostream& out, bool filtered = true) {
   static const std::regex base = madePattern("QTreeWidget|QTreeView");
   static const std::regex subclass(
       "\\b(?:class|struct)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?:final\\s*)?:[^{;]*\\b(?:QTreeWidget|QTreeView)\\s*[{,]");
   static const std::regex call("\\bsetCompactIndentation\\s*\\(");
   static const std::regex own("\\bsetIndentation\\s*\\(|\\bindentationPerLevel\\s*=\\s*[0-9]"
                               "|\\bsetIndentationPerLevel\\s*:\\s*[0-9]");
+  // The code of each file searched; empty for the others.
   std::vector<std::string> code;
   for (const Source& file : files) {
-    code.push_back(codeOnly(file.text));
+    code.push_back(!filtered || mayMatch(file.text) ? codeOnly(file.text) : std::string());
   }
   // The subclasses the unit defines, where.
   std::vector<std::pair<std::string, Place>> classes;
@@ -171,6 +189,15 @@ int checkUnit(const std::string& unit, const std::vector<Source>& files, std::os
       classes.push_back({(*it)[1].str(),
                          {files[f].relative, lineAt(code[f], static_cast<std::size_t>(it->position(0))),
                           "a view class " + (*it)[1].str()}});
+    }
+  }
+  // A view of the unit's own class is made by that class's name, so any of
+  // its files may make one.
+  if (!classes.empty()) {
+    for (std::size_t f = 0; f < files.size(); ++f) {
+      if (code[f].empty()) {
+        code[f] = codeOnly(files[f].text);
+      }
     }
   }
   std::vector<Place> views;
@@ -271,6 +298,12 @@ int selfTest() {
                 << sink.str();
       ++failures;
     }
+    // The file filter keeps every finding of the whole search (kNeeds).
+    std::ostringstream whole;
+    if (checkUnit(unit, files, whole, false) != got || whole.str() != sink.str()) {
+      std::cerr << "self-test: " << what << ": the file filter changes the findings\n" << whole.str();
+      ++failures;
+    }
   };
   const auto one = [](const std::string& text) { return std::vector<Source>{{"print/Planted.cpp", text}}; };
   // The planted view without the helper fails; with it, it passes.
@@ -308,11 +341,17 @@ int selfTest() {
          one("class Keyed : public QTreeWidget {};\na = new Keyed;\npanel::setCompactIndentation(a, "
              "panel::Indent::Tree);\nb = new Keyed;"),
          2);
+  // Made in a file that holds none of the filter's words itself.
+  expect("a subclass made in another file of the unit", "projects/Planted",
+         {{"projects/Planted.cpp", "a = new Keyed;\nb = new Keyed;"},
+          {"projects/Planted.hpp", "class Keyed : public QTreeWidget {};"}},
+         2);
   // An indentation of its own fails, anywhere but in the helper's file.
   expect("a number of its own", "print/Planted",
          one("auto* list = new QTreeWidget;\npanel::setCompactIndentation(list, panel::Indent::Flat);\n"
              "list->setIndentation(14);"),
          1);
+  expect("a number of its own alone", "print/Planted", one("list->setIndentation(14);"), 1);
   expect("an AppKit number", "platform/macos/Planted",
          {{"platform/macos/Planted.mm", "outline.indentationPerLevel = 14;\n[outline setIndentationPerLevel:10];"}}, 2);
   expect("AppKit from the shared view", "platform/macos/Planted",

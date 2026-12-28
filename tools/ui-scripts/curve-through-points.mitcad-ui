@@ -12,7 +12,9 @@
 #      (121.07 mm), then 5 mm in the first row rounds the second point's
 #      corner (119.54 mm); OK adds it.
 #   3. Pipe along the straight curve: its Browser row clicked as the
-#      Path, Size 4 mm; OK makes the pipe.
+#      Path, Size 4 mm; OK makes the pipe, whose volume shows that the
+#      curve kept its rounded corner: pi 2^2 times 119.537 mm (with the
+#      corner sharp 1521.35 mm3).
 # Run by tools/ui-curve-through-points-test.sh in the Floating and the
 # Docked layout.
 expect-ever 'View area'
@@ -114,7 +116,6 @@ expect-undo-depth ${start} 2
 expect-model-text '{"query":"feature","uid":"F6"}' 'status' '^ok$'
 expect-model-text '{"query":"feature","uid":"F6"}' 'def.form' '^straight$'
 expect-model-text '{"query":"feature","uid":"F6"}' 'def.points.1.at' '^F2$'
-expect-model-text '{"query":"feature","uid":"F6"}' 'def.points.1.radius' '.'
 
 # 3. A pipe along the straight curve.
 expect-ever '^Browser Root/Construction/CurveThroughPoints2 at ' 30
@@ -135,6 +136,8 @@ wait-idle 60
 mark
 click-logged '^Panel Pipe OK at '
 wait-log '^Added Pipe as F7$' 60
+capture pipe '^New body .* [(]F7[.]b0[)]: volume ([0-9.]+) mm3' 30
+expect-near ${pipe} 1502.15 0.005
 wait-idle 60
 expect-model-text '{"query":"feature","uid":"F7"}' 'status' '^ok$'
 expect-model-text '{"query":"feature","uid":"F7"}' 'def.path.feature' '^F6$'

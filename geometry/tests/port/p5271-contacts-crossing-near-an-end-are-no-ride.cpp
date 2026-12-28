@@ -193,9 +193,9 @@ void test_contacts_crossing_near_an_end_are_no_ride() {
               removed);
   CHECK(after == before + 6);
   CHECK(cylinders == 5);
-  // (49.27 as DRAW prints the volumes, to about 0.01; the arm's end on the
+  // (49.268 here, 49.27 as DRAW prints the volumes; the arm's end on the
   // reported design took 49.27 too.)
-  CHECK_NEAR_TOL(removed, 49.27, 0.1);
+  CHECK(std::abs(removed - 49.268) < 0.01); // mm3
   const double k = 18.1 - 3. * std::sqrt(2.);
   CHECK(has_vertex_at(result, gp_Pnt(k - 7., 50., 7.), 1e-4));
   CHECK(has_vertex_at(result, gp_Pnt(7., 50., k - 7.), 1e-4));

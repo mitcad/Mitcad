@@ -58,6 +58,8 @@ run() {
   ui_expect_log 'TestDriver: done' "the construction points ($layout)"
 }
 
-run docked
+if ui_layout_part docked; then
+  run docked
+fi
 run floating --chrome=floating
 ui_finish 'UI construction points'

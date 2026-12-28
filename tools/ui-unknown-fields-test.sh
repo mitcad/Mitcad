@@ -46,12 +46,10 @@ FIELDS='"future_notes" in doc, "next_future_note" in doc'
 ui_start_display
 
 echo "--- A design, and what a newer MitCad adds to it"
-ui_start_app --demo --set d3=30 --no-native-dialogs
-ui_step "save as (Ctrl+Shift+S)"         ui_key ctrl+shift+s
-ui_step "type the path, Enter"           ui_type_path "Save As" "$FILE"
-ui_focus_main
-ui_expect_log "Saved $FILE" "saved"
-ui_stop_app
+# Converted: the test design is in the first file version, whose note on
+# opening would come beside the warning.
+"$CLI" convert "$(dirname "$0")/cli/tests/v1_boss.mitcad" "$FILE" > "$WORK/cli.log" 2>&1 ||
+  { cat "$WORK/cli.log"; ui_fail "mitcad-cli convert: the design"; }
 python3 -c '
 import json, sys
 path = sys.argv[1]

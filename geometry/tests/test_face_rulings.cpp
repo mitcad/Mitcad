@@ -179,6 +179,10 @@ void test_general_cone() {
   std::printf("general cone: kind %d, apex %.9g %.9g %.9g, %zu poles\n", static_cast<int>(rulings.kind),
               rulings.apex.X(), rulings.apex.Y(), rulings.apex.Z(), rulings.poles.size());
   CHECK(rulings.kind == g::FaceRulings::Kind::Cone);
+  // The apex is the point nearest to all of the face's lines, whose
+  // directions are measured on it, and a face passes for a cone when they
+  // miss it by less than 1e-5 of its size (some 5e-4 mm here).
+  std::printf("general cone: the apex off by %.2e mm\n", rulings.apex.Distance(kApex));
   CHECK(rulings.apex.Distance(kApex) < 1e-4);
   CHECK(rulings.degree >= 1);
   CHECK(rulings.poles.size() >= 2);

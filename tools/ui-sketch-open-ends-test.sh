@@ -79,6 +79,7 @@ own_row() {
 }
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== $layout"
   run "$layout" sketch-open-ends.mitcad-ui
   ui_expect_log 'Show Open Ends on, 6 open ends' "$layout: checked, six open ends"

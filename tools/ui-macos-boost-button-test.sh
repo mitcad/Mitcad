@@ -12,7 +12,7 @@
 # tabs' row's right end; the Floating layout's macOS toolbar row has no
 # Boost button): the button shown, a click logs the Ko-fi link (the tests'
 # URL log, no browser), its × hides it and saves it, the Settings window's
-# Display › Show the Boost development button brings it back; the Discord
+# Appearance › Show the Boost development button brings it back; the Discord
 # button right of it in the tab row (mitcad#2123): a click logs MitCad's
 # Discord link, it stays while Boost is hidden, Help › MitCad on Discord
 # logs the same link; its own × hides only it, the Settings window's Show

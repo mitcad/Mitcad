@@ -67,7 +67,7 @@ $wall = @(New-Bodies | Where-Object { $screws -notcontains $_ })
 # group's tools, mitcad#520).
 Ui-Step 'Close Wall (Escape)'            { Ui-Key 'Escape' }
 Ui-Mark
-Ui-Step 'Timber (F4)'                    { Ui-Key 'F4' }
+Ui-Step 'Timber (Shift+F3)'              { Ui-Key 'shift+F3' }
 Ui-ExpectNew 'Command Timber started' 'Timber started'
 Ui-Step 'Mode: Spacing'                  { Ui-ClickLogged 'Panel Timber input how=spacing' }
 Ui-Step '300 mm long'                    { Ui-TypeIn 'Panel Timber input length' '300' }

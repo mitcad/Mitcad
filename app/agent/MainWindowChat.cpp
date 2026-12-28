@@ -63,6 +63,7 @@
 #include "ChatController.hpp"
 #include "ChatPanel.hpp"
 #include "../framework/UiSizes.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -304,7 +305,8 @@ void MainWindow::createChat() {
       // As ui_screenshot gives it to an agent.
       return mcpScreenshot({{QStringLiteral("max_size"), 1024}}).value(QStringLiteral("image_base64")).toString().toLatin1();
     } catch (const std::exception& error) {
-      qInfo().noquote() << QStringLiteral("Chat: no picture of the view: %1").arg(QString::fromUtf8(error.what()));
+      qInfo().noquote() << QStringLiteral("Chat: no picture of the view: %1")
+                               .arg(logname::text(QString::fromUtf8(error.what())));
       return {};
     }
   };
@@ -588,7 +590,7 @@ bool MainWindow::saveConversationToModel(const QJsonObject& snapshot, QString* w
         m_document->set_design_conversation(rust::Str(before.data(), before.size()));
       } catch (const std::exception& e) {
         qWarning().noquote() << QStringLiteral("Chat: the design's saved conversation was not put back: %1")
-                                    .arg(modelText(e));
+                                    .arg(logname::text(modelText(e)));
       }
       return false;
     }

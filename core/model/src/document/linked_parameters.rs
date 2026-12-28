@@ -936,6 +936,7 @@ impl<K: Kernel> Document<K> {
             return Ok(lines);
         }
         let (depth, redo) = (self.undo.len(), self.redo.clone());
+        let poses = self.pose_history.clone();
         match self.apply(|state| {
             *state = next;
             Ok((String::new(), ()))
@@ -945,6 +946,7 @@ impl<K: Kernel> Document<K> {
                     self.undo.pop();
                 }
                 self.redo = redo;
+                self.pose_history.go_back_to(poses);
                 lines.extend(self.take_link_messages());
             }
             Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),

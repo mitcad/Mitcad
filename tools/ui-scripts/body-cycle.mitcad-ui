@@ -153,7 +153,6 @@ focus-widget modelView
 key N
 wait-log '^Cycle Bodies: F1\.b0, 1 of 6$'
 wait-log '^View transparent bodies: F2\.b0, F4\.b0@O1, F4\.b0@O3, F5\.b0@O1/O2, F5\.b0@${inner}$'
-screenshot '${MITCAD_TEST_WORK}/body-cycle-others.png'
 mark
 key N
 wait-log '^Cycle Bodies: F2\.b0, 2 of 6$'
@@ -196,6 +195,8 @@ wait-log '^Cycle Bodies step: highlight$'
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
 focus-widget shortcutSearch
 type 'Cycle Bodies'
 key Down
@@ -203,6 +204,10 @@ wait-log '^Keyboard Shortcuts row: Cycle Bodies \| [^|]+ \| N$'
 key Return
 wait-log '^Keyboard Shortcuts recording: Cycle Bodies \| '
 key F7
+# MitCad Default keeps its keys: the change goes into a copy (mitcad#7316).
+focus-dialog '^Save Shortcut Set As$'
+key Return
+focus-dialog '^Keyboard Shortcuts$'
 wait-log '^Keyboard Shortcuts key: Cycle Bodies \| [^|]+ = F7$'
 focus-widget shortcutSearch
 key Return

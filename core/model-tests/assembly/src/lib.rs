@@ -289,5 +289,18 @@ mod pasted_properties_6739_tests;
 // The occurrence a move of bodies is seen at, its `context` (mitcad#6481).
 mod move_context_6481_tests;
 
+// What a copied component keeps besides its features: names, split pieces,
+// sketch blocks, drawn items, sets and groups (mitcad#6935).
+mod copy_keeps_6935_tests;
+
 // When components were made and copied, in the timeline (mitcad#6671).
 mod timeline_entries_6671_tests;
+// A component with equation curves saved as a design, copied into another
+// one and pasted: the parameters its formulas name come along (mitcad#6905).
+mod copied_equation_curves_6905_tests;
+// The same curves copied into a design with other default units keep their
+// shape and follow their parameters (mitcad#6908).
+mod copied_curve_units_6908_tests;
+
+// The join tolerance of a copied design (mitcad#7119).
+mod copy_tolerance_7119_tests;

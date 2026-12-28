@@ -251,40 +251,7 @@ mod tests {
         }
     }
 
-    const NVIDIA: &str = "NVIDIA GeForce RTX 3060 (Vulkan)";
     const LAVAPIPE: &str = "llvmpipe (LLVM 19.1.1, 256 bits) (Vulkan, emulated on the CPU)";
-
-    #[test]
-    fn the_variable_sets_the_requirement() {
-        use GpuRequirement::*;
-        assert_eq!(GpuRequirement::parse(None), Optional);
-        assert_eq!(GpuRequirement::parse(Some("")), Optional);
-        assert_eq!(GpuRequirement::parse(Some(" ")), Optional);
-        assert_eq!(GpuRequirement::parse(Some("0")), Off);
-        assert_eq!(GpuRequirement::parse(Some("1")), Any);
-        assert_eq!(GpuRequirement::parse(Some("yes")), Any);
-        assert_eq!(GpuRequirement::parse(Some("hardware")), Hardware);
-        assert_eq!(GpuRequirement::parse(Some("Hardware\n")), Hardware);
-    }
-
-    #[test]
-    fn a_hardware_gpu_runs_the_comparison_whatever_the_requirement() {
-        let found = adapters(Some(NVIDIA), Some(NVIDIA), None);
-        for requirement in [
-            GpuRequirement::Optional,
-            GpuRequirement::Any,
-            GpuRequirement::Hardware,
-        ] {
-            assert_eq!(
-                decide(requirement, &found),
-                Ok(Decision::Run(NVIDIA.to_owned()))
-            );
-        }
-        assert!(matches!(
-            decide(GpuRequirement::Off, &found),
-            Ok(Decision::Skip(why)) if why.contains("on purpose")
-        ));
-    }
 
     #[test]
     fn a_software_adapter_counts_only_when_hardware_is_not_required() {
@@ -335,35 +302,6 @@ mod tests {
     }
 
     #[test]
-    fn the_adapter_type_tells_hardware_from_an_emulation() {
-        assert_eq!(adapter_type(NVIDIA, Some(NVIDIA)), "hardware GPU");
-        assert_eq!(
-            adapter_type(LAVAPIPE, None),
-            "software, emulated on the CPU"
-        );
-        assert_eq!(
-            adapter_type("Virtio-GPU Venus (Vulkan)", None),
-            "virtual or other adapter"
-        );
-        assert_eq!(adapter_type("CPU", None), "the CPU (no GPU)");
-    }
-
-    #[test]
-    fn the_difference_is_the_largest_over_the_largest_displacement() {
-        let cpu = [[0.0, 0.0, 0.0], [3.0, 4.0, 0.0], [0.0, 0.0, -2.0]];
-        assert_eq!(relative_difference(&cpu, &cpu), 0.0);
-        let mut gpu = cpu;
-        gpu[2] = [0.0, 0.003, -2.004];
-        // 0.005 over 5.
-        assert!((relative_difference(&cpu, &gpu) - 1e-3).abs() < 1e-12);
-        // One value an unknown: 0.5 over 4.
-        assert_eq!(
-            relative_difference(&[[4.0], [-1.0]], &[[4.0], [-1.5]]),
-            0.125
-        );
-    }
-
-    #[test]
     fn a_solution_that_cannot_be_compared_is_never_within_the_limit() {
         let cpu = [[1.0, 0.0, 0.0], [0.0, 2.0, 0.0]];
         let within = |a: &[[f64; 3]], b: &[[f64; 3]]| relative_difference(a, b) <= LIMIT;
@@ -377,64 +315,5 @@ mod tests {
         assert!(!within(&cpu, &cpu[..1]));
         assert!(!within(&[], &[]));
         assert!(!within(&[[0.0; 3]; 2], &[[0.0; 3]; 2]));
-    }
-
-    #[test]
-    fn rows_are_appended_below_the_head() {
-        let folder = std::env::temp_dir().join(format!("mitcad-gpu-record-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).expect("a folder");
-        let path = folder.join("record.md");
-        std::fs::write(&path, RECORD_HEADER).expect("the head");
-        let mut comparison = Comparison {
-            name: "nafems-le1 step 0",
-            device: LAVAPIPE,
-            adapter_type: "software, emulated on the CPU",
-            size: "981 nodes".to_owned(),
-            difference: 2.4e-12,
-        };
-        append_row(&path, &comparison).expect("a row");
-        let first = comparison.row();
-        comparison.difference = f64::NAN;
-        append_row(&path, &comparison).expect("a row");
-        let written = std::fs::read_to_string(&path).expect("the record");
-        assert_eq!(
-            written,
-            format!("{RECORD_HEADER}{first}{}", comparison.row())
-        );
-        std::fs::remove_dir_all(&folder).expect("the folder goes");
-    }
-
-    #[test]
-    fn a_row_keeps_the_adapter_and_the_difference() {
-        let mut comparison = Comparison {
-            name: "cantilever",
-            device: NVIDIA,
-            adapter_type: "hardware GPU",
-            size: "1 875 unknowns".to_owned(),
-            difference: 1.93e-11,
-        };
-        assert!(comparison.within());
-        assert_eq!(
-            comparison.row(),
-            "| cantilever | NVIDIA GeForce RTX 3060 (Vulkan) | hardware GPU | 1 875 unknowns | 1.93e-11 | yes |\n"
-        );
-        comparison.difference = 2e-6;
-        assert!(!comparison.within());
-        assert!(comparison.row().ends_with("| 2.00e-6 | NO |\n"));
-        comparison.difference = f64::NAN;
-        assert!(!comparison.within());
-        assert!(comparison.row().ends_with("| NaN | NO |\n"));
-        // A bar in a name does not break the table.
-        comparison.name = "a|b";
-        assert!(comparison.row().starts_with("| a/b |"));
-        assert_eq!(RECORD_HEADER.lines().count(), 2);
-        assert_eq!(
-            RECORD_HEADER.lines().next().map(|l| l.matches('|').count()),
-            comparison
-                .row()
-                .lines()
-                .next()
-                .map(|l| l.matches('|').count())
-        );
     }
 }

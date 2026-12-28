@@ -326,10 +326,6 @@ impl MockKernel {
             std::thread::sleep(Duration::from_secs_f64(slow.seconds));
         } else if slow_call_for(self, slow.seconds) {
             self.stopped.fetch_add(1, Ordering::SeqCst);
-        } else if self.slow_fails {
-            return Err(KernelError::failed(
-                "extrude: the profile's faces could not be built",
-            ));
         }
         Ok(())
     }

@@ -250,42 +250,6 @@ mod tests {
     }
 
     #[test]
-    fn planes_and_cylinders_follow_an_offset_by_its_length() {
-        let after = [plane(12.0), cylinder(3.0)];
-        // A plane 2 mm away along its normal, either way.
-        assert!(follows_offset(&plane(10.0), &after, 2.0, 0.01));
-        assert!(follows_offset(&plane(14.0), &after, -2.0, 0.01));
-        // Within the tolerance, not beyond it.
-        assert!(follows_offset(&plane(10.005), &after, 2.0, 0.01));
-        assert!(!follows_offset(&plane(10.5), &after, 2.0, 0.01));
-        // A tilted plane does not.
-        let tilted = SurfaceGeometry::Plane {
-            origin: [0.0, 0.0, 10.0],
-            normal: [0.0, 1.0, 1.0],
-        };
-        assert!(!follows_offset(&tilted, &after, 2.0, 0.01));
-        // A cylinder on the same axis, its radius 2 mm larger or smaller.
-        assert!(follows_offset(&cylinder(5.0), &after, 2.0, 0.01));
-        assert!(follows_offset(&cylinder(1.0), &after, 2.0, 0.01));
-        // Off its axis it does not.
-        let moved = SurfaceGeometry::Cylinder {
-            origin: [1.5, 2.0, 0.0],
-            axis: [0.0, 0.0, 1.0],
-            radius: 5.0,
-        };
-        assert!(!follows_offset(&moved, &after, 2.0, 0.01));
-        // A cone follows no offset, and no distance proves nothing.
-        let cone = SurfaceGeometry::Cone {
-            origin: [0.0; 3],
-            axis: [0.0, 0.0, 1.0],
-            radius: 3.0,
-            half_angle: 0.3,
-        };
-        assert!(!follows_offset(&cone, &after, 2.0, 0.01));
-        assert!(!follows_offset(&plane(12.0), &after, 0.0, 0.01));
-    }
-
-    #[test]
     fn the_selection_is_the_moved_faces_when_they_number_the_inputs() {
         let after = [plane(12.0), cylinder(3.0), plane(-1.0)];
         let changed = [

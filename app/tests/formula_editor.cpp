@@ -400,6 +400,32 @@ void codeEditorTests() {
   editor.reject();
 }
 
+// The formula of a curve copied from a design in millimetres (mitcad#6908):
+// the value shown is the model's in the curve's own units; without them, or
+// for a value that is no curve's formula, the query names none.
+void ownUnitsTests() {
+  using namespace mitcad;
+  QJsonObject asked;
+  ParameterSource source;
+  source.query=[&asked](const QJsonObject& query) {
+    if (query.contains(QStringLiteral("cursor"))) asked=query;
+    return QJsonObject{};
+  };
+  const QJsonObject units{{QStringLiteral("length"),QStringLiteral("mm")},{QStringLiteral("angle"),QStringLiteral("deg")}};
+  const auto query=[&](const QString& variable,const QJsonObject& own) {
+    ParameterFieldOptions options;
+    options.variable=variable;
+    options.expressionUnits=own;
+    asked=QJsonObject();
+    FormulaEditor editor(source,options,QStringLiteral("x^2 / 20"));
+    CHECK(asked.value(QStringLiteral("expression")).toString()==QStringLiteral("x^2 / 20"));
+    return asked;
+  };
+  CHECK(query(QStringLiteral("x"),units).value(QStringLiteral("expression_units")).toObject()==units);
+  CHECK(!query(QStringLiteral("x"),QJsonObject()).contains(QStringLiteral("expression_units")));
+  CHECK(!query(QString(),units).contains(QStringLiteral("expression_units")));
+}
+
 // Assignment formulas return library identifiers as text. OK must validate
 // the edited text with that kind before accepting the editor's result.
 void textFormulaTests() {
@@ -490,6 +516,7 @@ int formulaEditorTests() {
   completionTests(source,options);
   codeEditorTests();
   textFormulaTests();
+  ownUnitsTests();
   return failures;
 }
 MITCAD_UNIT_TEST(formulaEditorTests);

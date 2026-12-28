@@ -45,6 +45,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "OcctViewer.hpp"
 #include "browser/DocumentHost.hpp"
 #include "framework/Dialogs.hpp"
@@ -776,7 +777,7 @@ void RenderWorkspace::refresh() {
       m_displayStates << value.toObject().value(QStringLiteral("name")).toString();
     }
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Render workspace: the model was not read: %1").arg(e.what());
+    qWarning().noquote() << QStringLiteral("Render workspace: the model was not read: %1").arg(logname::text(e.what()));
     return;
   }
   // A shot that is gone (undo) is no longer the current one.
@@ -1298,7 +1299,7 @@ void RenderWorkspace::refreshLightList() {
     item->setIcon(1, themeIcon(on ? QStringLiteral("eye") : QStringLiteral("eye-off")));
     const QString type = renderLightTypeName(light.value(QStringLiteral("type")).toString());
     item->setToolTip(0, tr("A %1: its place, power and color").arg(type));
-    item->setToolTip(1, on ? tr("On: click to turn the light off (it is kept)") : tr("Off: click to turn the light on"));
+    item->setToolTip(1, on ? tr("On: click to turn the light off and keep it") : tr("Off: click to turn the light on"));
     if (!on) {
       item->setForeground(0, themeColor(quietTextRole()));
     }

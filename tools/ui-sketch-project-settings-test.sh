@@ -72,5 +72,7 @@ settings() {
 }
 
 settings "Floating" --chrome=floating
-settings "Docked" --chrome=docked
+if ui_layout_part docked; then
+  settings "Docked" --chrome=docked
+fi
 ui_finish "UI sketch Project's face outline and Geometry Type settings"

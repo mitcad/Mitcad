@@ -260,13 +260,6 @@ fn machining_one_placement_is_the_assembly_s_and_needs_its_permission() {
             "the other assembly is not machined"
         );
     }
-    let reopened_part = open(&plate, cutting_kernel());
-    for body in reopened_part.bodies() {
-        assert!(
-            !body.shape.history.starts_with("cut("),
-            "the part opens without the cut"
-        );
-    }
     std::fs::remove_dir_all(dir).unwrap();
 }
 

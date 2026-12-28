@@ -126,6 +126,12 @@
 // x,y", "Start page community: browse from the cloud card" ("from Open
 // Project"), and StartCommunity.hpp's lines.
 //
+// A design's card dragged onto a folder (mitcad#7379): "Start page
+// dragging <key>", "Start page drag: <key> to <place key>", "Start page
+// moved: <key> to <new key>", "Start page drop refused: <key>" (" on <place
+// key>"), "Start page drag ended without a drop: <why>", "Start page kept as
+// it was while a design was dragged" (made again after it).
+//
 // Reading the projects (mitcad#5750): nothing read by the page yet, the
 // projects earlier reads found, the last run's too (mitcad#6128), show at
 // once ("Start page projects: shown from earlier reads, <n> projects, read
@@ -153,10 +159,12 @@
 #include <QVector>
 #include <QWidget>
 
+#include "../framework/HeldRows.hpp"
 #include "../projects/ProjectRowText.hpp"
 #include "RecentDesigns.hpp"
 #include "StartAddCard.hpp"
 #include "StartBrowser.hpp"
+#include "StartCardDrag.hpp"
 #include "StartResources.hpp"
 
 class QAbstractButton;
@@ -331,12 +339,18 @@ public:
     // `nameRefused` in words for the page to ask again; other refusals are
     // told by the window.
     std::function<bool(const QString& root, const QString& path, QString* nameRefused)> newFolder;
+    // A context menu of the page is about to open, its kind in fixed words
+    // ("card", "folder", "project", "cloud project", "cloud folder", "cloud
+    // group", "tutorial"; no names), for a report's recent actions
+    // (mitcad#7207).
+    std::function<void(const QString& kind)> menuShown;
     QString version;    // "0.43.0"
     QString issuesUrl;  // the issue list
     QString releaseUrl; // this version's release page
   };
 
   StartPage(OcctViewer* viewer, Host host);
+  ~StartPage() override;
 
   // Shows it over the view with the list read again, or hides it.
   void showPage();
@@ -436,8 +450,13 @@ private:
   // window, over which view, at which scale; logged when it shows and when
   // it follows the view to a new size.
   void logGeometry() const;
-  // The right side for the row shown, or the search's results.
+  // The right side for the row shown, or the search's results; while a
+  // card or a button of it is held down, once it is let go (HeldRows,
+  // mitcad#7274).
   void rebuildList();
+  // Whether a card (its star, its Remove), a folder's button, a part of the
+  // breadcrumb or a found project or folder is pressed now.
+  bool listHeld() const;
   // The row shown (a click on it, a crumb, a folder); remembered for the
   // next start. A row chosen ends the search.
   void selectRow(const start::Row& row);
@@ -449,7 +468,9 @@ private:
   void rebuildTree(const ProjectRow& project);
   void togglePin(const start::Card& card);
   void removeDesign(const start::Card& card);
-  void showCardMenu(const start::Card& card, const QPoint& global);
+  // The menus' data by value (mitcad#7207): the cards are made again and
+  // the row shown can change while a menu is open.
+  void showCardMenu(start::Card card, const QPoint& global);
   // A Local or git project's design renamed (its name asked, again with
   // the refusal while the name is refused) or deleted (mitcad#5673): its pin
   // follows it or goes, and the cards and projects are read again.
@@ -457,13 +478,28 @@ private:
   void deleteProjectDesign(const start::Card& card);
   // Move to Project… (mitcad#6695): its pin follows it.
   void moveProjectDesign(const start::Card& card);
+  // A project design's card dragged onto a folder of its project
+  // (mitcad#7379): a row of the tree, a folder button or a part of the
+  // breadcrumb. cardDragEvent takes a card's events (true: the drag's, not
+  // the card's); dropFolderAt is the folder at a place of the screen;
+  // setDragOver highlights the folder that would take the design and sets
+  // the cursor; endCardDrag ends the drag without a drop. While a card is
+  // dragged the page is not made again (rebuildList), so that its folders
+  // stay under the pointer; the drop goes by the projects as read last.
+  bool cardDragEvent(QWidget* card, QEvent* event);
+  std::optional<QString> dropFolderAt(const QPoint& global) const;
+  void setDragOver(const std::optional<QString>& folder);
+  void markDropFolder(const QString& folder, bool on);
+  void endCardDrag(const QString& ending);
+  void cardDragDone();
+  void moveDesignToFolder(const start::Card& card, const QString& folder);
   // The project view's New Folder… (mitcad#5961): offered in a Local or git
   // project (start::foldersEditable) on a tree row, a folder button, the
   // empty place and the place row's button; the name asked (again with the
   // refusal while it is refused), the folder made by the host's newFolder
   // in `parent` ("" the project's top), shown at once (selected in Tree).
   bool newFolderOffered(const QString& root) const;
-  void showFolderMenu(const QString& root, const QString& folder, const QPoint& global);
+  void showFolderMenu(QString root, QString folder, const QPoint& global);
   void newProjectFolder(const QString& root, const QString& parent);
   // A folder's Rename… and Delete in the same menu (mitcad#6695): the
   // pins of the designs in it follow it or go, and the page stays at the
@@ -563,6 +599,7 @@ private:
 
   OcctViewer* m_viewer;
   Host m_host;
+  HeldRows m_held; // rebuildList waits while a card or a button is held down
   QVBoxLayout* m_column = nullptr;   // the page's margins follow the view's insets
   QScrollArea* m_scroll = nullptr;
   QAbstractButton* m_newDesign = nullptr;
@@ -656,6 +693,10 @@ private:
   StartCommunity* m_community = nullptr;
   QString m_loggedCommunity;
   QList<QPointer<QWidget>> m_cardWidgets;
+  start::CardDrag m_cardDrag{m_held};     // mitcad#7379; its end makes the put-off rebuildList
+  std::optional<QString> m_dragOver;      // the folder highlighted, relative ("" the top)
+  bool m_dragCursor = false;              // the application's cursor is the drag's
+  bool m_movingDesign = false;            // a dropped design is being moved
   int m_cardColumns = 2;
   int m_folderColumns = 4;
   QList<RecentDesign> m_designs; // all, as last read

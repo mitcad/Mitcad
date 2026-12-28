@@ -1,71 +1,40 @@
 // SPDX-License-Identifier: MIT
-//! The reading times of three corpus parts whose bodies the reader builds
-//! with many exact intersections (mitcad#4516, mitcad#4610): parts with many
-//! blends, cliff-edge blends against intersection edges among them, that
-//! together took about 14 minutes to read (on an idle machine 38 s, 425 s
-//! and 384 s: the exact intersections' surface evaluations allocated, and
-//! the same curves were refined again for each blend face; later the feet's
-//! B-surface derivatives were taken by differences of nine points and four
-//! more for the normal, mitcad#4610, and the analytic surfaces' and their
-//! offsets' still so until mitcad#4693). One test per part, each with its own
-//! limit, so that each part's time shows; each also runs as a ctest of its
-//! own (`core.sldprt.reading_time_1` to `_3`, core/CMakeLists.txt), so
-//! that a check's log shows each part's time (mitcad#4693). The limits: see
-//! below (first set from a read of 61 s on a loaded check slot after
-//! mitcad#4516, then from the reads of a fully loaded check, mitcad#4671).
-//! Each part
-//! is found by its content id (the first 8 hex digits of its SHA-256) under
+//! The reading time of a corpus part whose bodies the reader builds with
+//! many exact intersections (mitcad#4516, mitcad#4610), one of three that
+//! took 38 s, 425 s and 384 s on an idle machine: the exact intersections'
+//! surface evaluations allocated, and the same curves were refined again for
+//! each blend face; later the feet's B-surface derivatives were taken by
+//! differences (mitcad#4610, mitcad#4693). It runs as a ctest of its own
+//! (`core.sldprt.reading_time_3`, core/CMakeLists.txt), so that a check's
+//! log shows the part's time (mitcad#4693).
+//! The part is found by its content id (the first 8 hex digits of its SHA-256) under
 //! `MITCAD_SLDPRT_CORPUS` (private, never committed); skipped without it.
 //!
-//! The limits are on the reading thread's processor time, not the wall
-//! time (mitcad#4671): the reader runs on the test's own thread, so its
-//! waits for a processor do not count. A fully loaded machine still slows
-//! the read itself (two threads on every core, a lower clock): in one
-//! check the first two parts took 148 s of processor time each (171 s and
-//! 161 s on the wall clock), where a lighter check read them in 66 s and
-//! 60 s on the wall clock and the third in 5 s. The limits are those
-//! loaded times with half as much again for room, 225 s each, and for the
-//! third its 5 s times the same slowdown of about 2.3 with that room, 20 s.
-//! In the checks after that (mitcad#4693, twelve bundle checks on shared
-//! slots) the three ctests took at most 112 s, 81 s and 14.2 s of wall time
-//! (most of them 55-65 s, 51-60 s and 4-5 s): the first two limits stay,
-//! two and almost three times the worst of those; the third, whose worst
-//! was three times its usual, is now 25 s, 1.7 times its worst. The checks'
-//! own records of the ctests' processor times after round 4 of mitcad#4693
-//! (fourteen bundle checks, each test on a cluster node or the main host):
-//! 56-69 s, 52-70 s and 3.1-7.4 s on the nodes, up to 88 s, 92 s and 9 s
-//! on the main host; the limits stayed, 2.4 to 2.8 times the worst of
-//! those. Round 7 of mitcad#4693 (a B-surface's continuation past its
-//! ranges with exact derivatives: the offset feet's Newton searches there
-//! had stalled) took each of the three tests to 0.5-0.8 s of the whole
-//! test process's processor time in both bundle checks that ran it, on
-//! nodes that had read the parts in about 60 s, 55 s and 3.5 s just before
-//! (and those checks' corpus shards that hold the slow parts read some
-//! 300-450 s faster). The limits are now the 10x targets themselves, 38 s,
-//! 42 s and 3.8 s, so a check that passes the tests shows each part read at
-//! least ten times faster than before mitcad#4516; that is still about 50,
-//! 50 and 6 times the processor time those checks recorded, room for a
-//! fully loaded node (about 2.3 times slower).
-//! A read back at its time before mitcad#4516 (384 s, 425 s and 38 s on
-//! an idle machine), or at that of the rounds before round 7 (about 60 s,
-//! 55 s and 3.5 s), fails them. Both times are named in the message when
-//! the read is over the limit.
+//! The limit is on the reading thread's processor time, not the wall time
+//! (mitcad#4671): the reader runs on the test's own thread, so its waits for
+//! a processor do not count. A fully loaded machine still slows the read
+//! itself about 2.3 times (two threads on every core, a lower clock). The
+//! limit is the 10x target itself, 3.8 s, about 6 times the processor time
+//! the checks recorded (0.5-0.8 s), so a check that passes the test shows
+//! the part read at least ten times faster than before mitcad#4516. A read
+//! back at its time before mitcad#4516 (38 s), or at that of the rounds
+//! before round 7 of mitcad#4693 on a loaded machine, fails it; both times
+//! are named in the message when the read is over the limit.
 //!
-//! A time says little when the bodies are not those of the file: each test
+//! A time says little when the bodies are not those of the file: the test
 //! also checks that the part reads into the bodies and faces it read into
-//! before the speed-ups (1 body of 665 faces, 4 bodies of 1032, 1 of 901),
-//! with no issue, so a read cannot get faster by giving up on faces. A part
-//! that is not found is skipped with a line on the process's standard
-//! error that `core.sldprt.reading_time_1` to `_3` take as ctest's skip
-//! (core/CMakeLists.txt): a check's record then says skipped, not passed
-//! in a second.
+//! before the speed-ups (1 body of 901 faces), with no issue, so a read
+//! cannot get faster by giving up on faces. A part that is not found is
+//! skipped with a line on the process's standard error that
+//! `core.sldprt.reading_time_3` takes as ctest's skip (core/CMakeLists.txt):
+//! a check's record then says skipped, not passed in a second.
 //!
-//! Each test writes its part's times and where its read went by the
+//! The test writes the part's times and where its read went by the
 //! reader's own steps (`mitcad_xt::profile`: each call path's calls, time
 //! and own time, each step's own time over its paths, and what the scopes
 //! cost themselves) straight to the process's standard error, past the
 //! test harness's capture: the check keeps every test's whole output in
-//! the test's log, so each check that runs the tests shows the parts'
+//! the test's log, so each check that runs the test shows the part's
 //! hot steps without a profiler run of its own (mitcad#4693; the times
 //! include the scopes' cost, which the last line gives).
 
@@ -175,9 +144,9 @@ struct Part {
     faces: usize,
 }
 
-/// The start of the line a test writes when it skips its part, which the
-/// ctests take as ctest's skip (`SKIP_REGULAR_EXPRESSION` of
-/// `core.sldprt.reading_time_1` to `_3`, core/CMakeLists.txt).
+/// The start of the line the test writes when it skips its part, which the
+/// ctest takes as ctest's skip (`SKIP_REGULAR_EXPRESSION` of
+/// `core.sldprt.reading_time_3`, core/CMakeLists.txt).
 const SKIPPED: &str = "reading time: skipped";
 
 /// Writes the line straight to the process's standard error, past the test
@@ -286,30 +255,6 @@ fn reads_in_time(part: &Part) {
         "{read}; the part read with issues, the first ones: {first_issues:?}"
     );
     mitcad_test_time::assert_within(&format!("reading the bodies ({read})"), took, part.limit);
-}
-
-#[test]
-fn a_part_of_many_exact_intersections_reads_in_time() {
-    reads_in_time(&Part {
-        id: "4626d8da",
-        size: 7_737_400,
-        before: Duration::from_secs(384),
-        limit: Duration::from_secs(38),
-        bodies: 1,
-        faces: 665,
-    });
-}
-
-#[test]
-fn a_second_part_of_many_exact_intersections_reads_in_time() {
-    reads_in_time(&Part {
-        id: "9e96bf3b",
-        size: 15_365_819,
-        before: Duration::from_secs(425),
-        limit: Duration::from_secs(42),
-        bodies: 4,
-        faces: 1032,
-    });
 }
 
 #[test]

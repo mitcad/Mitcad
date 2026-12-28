@@ -40,6 +40,10 @@ using mitcad::analysis::detail::integrate_face;
 using mitcad::analysis::detail::Integral;
 using mitcad::analysis::detail::IntegralCost;
 
+// The areas are held to rounding, tighter than the tests' 1e-6 mm: the
+// integral of a plane face over straight edges is exact but for rounding.
+constexpr double kRounding = 1e-12;
+
 double area_of(const TopoDS_Face& face, IntegralCost* cost = nullptr) {
   const std::optional<GProp_GProps> props = integrate_face(face, gp::Origin(), Integral::Surface, cost);
   return props ? props->Mass() : -1.0;
@@ -69,7 +73,7 @@ void test_each_curve_looks_at_the_curves_at_its_end() {
   }
   IntegralCost cost;
   const double hole = 0.5 * kSides * kRadius * kRadius * std::sin(2.0 * kPi / kSides);
-  CHECK_NEAR_TOL(area_of(face.Face(), &cost), 1.0e4 - kHoles * kHoles * hole, 1e-12);
+  CHECK_NEAR_TOL(area_of(face.Face(), &cost), 1.0e4 - kHoles * kHoles * hole, kRounding);
   const std::size_t edges = 4 + static_cast<std::size_t>(kHoles * kHoles * kSides);
   CHECK(cost.curves == edges);
   CHECK(cost.next_curves == edges);
@@ -124,7 +128,7 @@ void test_gap_at_a_corner_two_outlines_share() {
   builder.Add(face, outer);
   builder.Add(face, hole);
   IntegralCost cost;
-  CHECK_NEAR_TOL(area_of(face, &cost), 100.0 - 13.5, 1e-12);
+  CHECK_NEAR_TOL(area_of(face, &cost), 100.0 - 13.5, kRounding);
   // Seven curves, two of which end where two begin, and the gap's segment.
   CHECK(cost.next_curves == 7 + 2);
   CHECK(cost.curves == 7 + 1);

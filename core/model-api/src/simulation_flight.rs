@@ -435,7 +435,7 @@ mod tests {
         flight.cancel();
         assert_eq!(
             flight.run().expect_err("cancelled").to_string(),
-            "the flight was cancelled"
+            "the flight was canceled"
         );
     }
 

@@ -11,12 +11,18 @@ use crate::geometry::{Nurbs, P2};
 /// The control points of the cubic spline through `points` at the
 /// parameters `stations` (strictly increasing, at least two), leaving the
 /// first with the derivative `start` and arriving at the last with `end`.
-/// They go with [`clamped_knots`]: `stations.len() + 2` points.
-pub(super) fn interpolate(stations: &[f64], points: &[P2], start: P2, end: P2) -> Vec<P2> {
+/// They go with [`clamped_knots`]: `stations.len() + 2` points. In a plane
+/// for a section, in space for a wing's surface (`mitcad_wing`).
+pub fn interpolate<const N: usize>(
+    stations: &[f64],
+    points: &[[f64; N]],
+    start: [f64; N],
+    end: [f64; N],
+) -> Vec<[f64; N]> {
     let n = stations.len() - 1;
     let step: Vec<f64> = stations.windows(2).map(|w| w[1] - w[0]).collect();
-    let mut control = vec![[0.0; 2]; n + 3];
-    for axis in 0..2 {
+    let mut control = vec![[0.0; N]; n + 3];
+    for axis in 0..N {
         let q = |i: usize| points[i][axis];
         // The derivatives at the stations: the ends' as given, the others'
         // from a continuous second derivative (a tridiagonal system).
@@ -54,7 +60,7 @@ pub(super) fn interpolate(stations: &[f64], points: &[P2], start: P2, end: P2) -
 }
 
 /// The full clamped knot vector of a spline on `stations`.
-pub(super) fn clamped_knots(stations: &[f64]) -> Vec<f64> {
+pub fn clamped_knots(stations: &[f64]) -> Vec<f64> {
     let (first, last) = (stations[0], stations[stations.len() - 1]);
     let mut knots = vec![first; DEGREE];
     knots.extend_from_slice(stations);
@@ -63,7 +69,7 @@ pub(super) fn clamped_knots(stations: &[f64]) -> Vec<f64> {
 }
 
 /// The spline of `control` on the full knot vector `knots`.
-pub(super) fn curve(control: Vec<P2>, knots: Vec<f64>) -> Nurbs {
+pub fn curve(control: Vec<P2>, knots: Vec<f64>) -> Nurbs {
     Nurbs {
         degree: DEGREE,
         control,
@@ -73,7 +79,7 @@ pub(super) fn curve(control: Vec<P2>, knots: Vec<f64>) -> Nurbs {
 }
 
 /// The same curve run the other way, on the same domain.
-pub(super) fn reversed(spline: &Nurbs) -> Nurbs {
+pub fn reversed(spline: &Nurbs) -> Nurbs {
     let sum = spline.knots[0] + spline.knots[spline.knots.len() - 1];
     Nurbs {
         degree: spline.degree,
@@ -86,7 +92,7 @@ pub(super) fn reversed(spline: &Nurbs) -> Nurbs {
 /// The distance of `p` from `spline` near the parameter `t`: a few Newton
 /// steps from there to the nearest point, never farther than the curve's
 /// point at `t` itself.
-pub(super) fn distance_near(spline: &Nurbs, p: P2, t: f64) -> f64 {
+pub fn distance_near(spline: &Nurbs, p: P2, t: f64) -> f64 {
     let (lo, hi) = spline.domain();
     let away = |at: P2| (at[0] - p[0]).hypot(at[1] - p[1]);
     let mut best = away(spline.point(t));

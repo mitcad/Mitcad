@@ -4,7 +4,7 @@
 # tools/ui-materials-class-fold-test.sh (Linux, Xvfb) and
 # tools/ui-macos-materials-class-fold-test.sh. The design is
 # materials-class-fold.json: two boxes and three FDM plastics of its own
-# (Shop PLA, Shop PETG, Shop TPU). Pictures go to ${MITCAD_TEST_WORK}.
+# (Shop PLA, Shop PETG, Shop TPU).
 #   1. Body1 picked, the Material tool: its Material Library… opens the
 #      Materials window; every class open.
 #   2. This design's FDM Plastics arrow folds the class: its materials out
@@ -42,7 +42,6 @@ wait-idle
 expect-ever '^Materials class design/fdm_plastics arrow at '
 expect-ever '^Materials design item Shop PLA at '
 expect-ever '^Materials folded: none$'
-screenshot-dialog '${MITCAD_TEST_WORK}/materials-classes-open.png'
 
 # 2. FDM Plastics folded by its arrow.
 mark
@@ -51,7 +50,6 @@ expect-log '^Materials class This design › FDM Plastics collapsed$'
 expect-log '^Materials folded: This design › FDM Plastics$'
 wait-idle
 expect-no-log '^Materials design item Shop (PLA|PETG|TPU) at '
-screenshot-dialog '${MITCAD_TEST_WORK}/materials-fdm-folded.png'
 
 # 3. A refresh of the list: a material made in This design.
 mark
@@ -79,7 +77,6 @@ expect-log '^Materials design item Shop PLA at '
 expect-log '^Materials design item Shop PETG at '
 expect-log '^Materials design item Shop TPU at '
 wait-idle
-screenshot-dialog '${MITCAD_TEST_WORK}/materials-search.png'
 mark
 key ctrl+a
 key Delete
@@ -96,7 +93,6 @@ expect-log '^Materials class This design › FDM Plastics expanded$'
 expect-log '^Materials folded: none$'
 expect-log '^Materials design item Shop PLA at '
 wait-idle
-screenshot-dialog '${MITCAD_TEST_WORK}/materials-fdm-open.png'
 button '^Close$' printManagerClose
 focus-main
 key Escape

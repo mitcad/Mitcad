@@ -11,7 +11,7 @@
 # at, and the Preferences dialog's Display and Sketch pages with the new
 # rows within 1366 x 690 (their size alone: session 0's screen, 1024 x 768,
 # is smaller, mitcad#6349): the scripts of
-# tools/ui-plane-construction-colors-look-test.sh on Linux and
+# tools/ui-plane-construction-colors-look.sh on Linux and
 # tools/ui-macos-plane-construction-colors-look-test.sh (which tells the
 # cases and the pictures' names), on the design mitcad-cli makes
 # (tools/ui-scripts/plane-construction-colors-look.json), one run of
@@ -64,7 +64,7 @@ $script = Join-Path $work 'plane-construction-colors-look.mitcad-ui'
 [IO.File]::WriteAllLines($script, [string[]]$lines, (New-Object Text.UTF8Encoding $false))
 
 $env:MITCAD_TEST_WORK = $work -replace '\\', '/'
-$env:MITCAD_TEST_STEP_MS = '100'
+$env:MITCAD_TEST_STEP_MS = '30'
 $env:MITCAD_TEST_PREFERENCES_DONE = 'Return' # OK of the Preferences dialog
 $env:MITCAD_TEST_INPUT = $script
 Ui-StartApp 'plane-construction-colors-look' @('--ui=qt', '--no-mcp', '--chrome=floating', '--open', $design)

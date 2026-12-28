@@ -53,5 +53,7 @@ run_pages() {
 
 ui_start_display
 run_pages floating
-run_pages docked
+if ui_layout_part docked; then
+  run_pages docked
+fi
 ui_finish 'UI preferences mnemonics'

@@ -17,6 +17,7 @@
 #include <TopoDS_Shape.hxx>
 #include <TopoDS_TShape.hxx>
 
+#include "coil_names.hpp"
 #include "mitcad/geometry/shape.hpp"
 
 namespace mitcad::geometry::detail {
@@ -63,6 +64,9 @@ private:
 // after the Shape was read, the input check counts that as a change of it
 // outside operations (mitcad#5043).
 ShapePtr working_copy(const Shape& shape, bool own_curves = false);
+// The same of several shapes copied together (InputCopy of several): the
+// sub-shapes they share stay shared.
+std::vector<ShapePtr> working_copies(const std::vector<ShapePtr>& shapes);
 
 // Gives the edges of a copy (InputCopy) curves on surfaces of their own.
 // The copy shares its source's p-curves, and shape healing moves p-curves
@@ -70,6 +74,8 @@ ShapePtr working_copy(const Shape& shape, bool own_curves = false);
 // missing seam), which would move the source's too: an operation that
 // heals a copy calls this on it first (mitcad#343).
 void own_pcurves(const TopoDS_Shape& copy);
+
+struct PieceWork; // (util.hpp)
 
 class FaceNamer {
 public:
@@ -140,7 +146,9 @@ public:
 
   // Numbers the pieces of split faces: a name held by several faces becomes
   // "<name>#k" on each, k in geometric order. Call once, after naming.
-  void finish();
+  // (The whole names of a coil's faces: coil_names.hpp.) What measuring the
+  // pieces took is added to `work` where it is given.
+  void finish(PieceWork* work = nullptr);
 
   const TopoDS_Shape& result() const { return m_result; }
   // Marks the shapes it makes as unified (Shape::unified).
@@ -182,6 +190,9 @@ private:
   std::vector<NameList> m_names;
   std::vector<std::set<int>> m_sources;
   std::vector<Shape::NamedOpenEdge> m_openEdges;
+  // The whole names of a coil's faces the input's and the result's faces
+  // hold (mitcad#7056).
+  WholeNames m_whole;
   bool m_unified = false;
   bool m_valid = false;
 };

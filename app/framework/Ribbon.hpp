@@ -156,6 +156,12 @@ public:
   // again once it ends. Applied once the events of the change are handled
   // (a tool switch ends one tool before the next starts).
   void showRunningVariant(const QString& id);
+  // The buttons of commands with a stand-in (CommandDef::standIn,
+  // mitcad#6426: Solve is Cancel Solve while the study is solved) show the
+  // command it gives now: called after the commands' enabled states are
+  // updated. Logged as "Ribbon button simulate.solve shows simulate.cancel:
+  // Cancel, 36 px" when a button changes, its width the same in both.
+  void applyStandIns();
 
   // A tab's groups in the application's layout, in order.
   static QStringList groups(const QString& tab);
@@ -322,7 +328,7 @@ public:
   // (SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD and MANAGE), SIMULATE
   // (a tab per study type: SIMULATE_STATIC, SIMULATE_MODAL,
   // SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS,
-  // SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_TOPOLOGY and
+  // SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY and
   // SIMULATE_PRINT_STRENGTH, and the flow studies' SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER,
   // SIMULATE_PUMP and SIMULATE_AIRFLOW; mitcad#5712, mitcad#6074), MAKE (MAKE_PRINT,
   // MAKE_LASER and MAKE_CNC: manufacturing, the owner 18.11.2026), RENDER (its
@@ -883,6 +889,21 @@ private:
   // showRunningVariant's tool, and whether its application is queued.
   QString m_runningVariant;
   bool m_runningVariantQueued = false;
+  // The buttons of commands with a stand-in (applyStandIns): the command
+  // whose button it is, the one it shows, since when (a double-click's
+  // second click on it is held back), and whether it changed back to its own
+  // then.
+  struct StandInButton {
+    QPointer<QToolButton> button;
+    QString own;
+    QString shown;
+    qint64 since = 0; // ms since the epoch, when it changed
+    bool back = false;
+  };
+  std::vector<StandInButton> m_standInButtons;
+  void addStandInButton(QToolButton* button, const QString& id);
+  // Whether `event` on a stand-in button is a click held back.
+  bool holdsStandInClick(QObject* watched, const QEvent* event) const;
   QHash<QWidget*, QList<GroupInfo>> m_groupsOfPage;
   QHash<QWidget*, QWidget*> m_classicPages;
   bool m_groupCards = false; // setGroupCards

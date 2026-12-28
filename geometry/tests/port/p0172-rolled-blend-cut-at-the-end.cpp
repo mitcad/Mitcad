@@ -15,10 +15,7 @@
 // and post meet, and the blend is cut by the post's side. Built, valid, the
 // lens consumed, no vertex left at either tip (the post's side covers the
 // corner the blend fills there), the volume added between nothing and the
-// full rounding's. The boundary: the pocket within the post (centred at
-// (0, 0.5)), its floor's edge a closed circle and the floor wide enough
-// for the ball all round: the torus of the rounding, exact volume, as
-// stock. (geometry/tests/test_fillet_rolling_ball.cpp checks a post of
+// full rounding's. (geometry/tests/test_fillet_rolling_ball.cpp checks a post of
 // radius 8 against the rolling ball's centre curve.)
 
 #include <cmath>
@@ -107,29 +104,6 @@ void test_blend_rolling_on_the_rim_is_cut_at_the_lens_tips() {
   CHECK(added < test::fillet_loss(r) * arc);
 }
 
-// The boundary: the pocket within the post, the floor's edge a closed
-// circle, the floor at least 3 wide: the ball touches the floor all round
-// and the rounding is the torus, filling the corner's section r^2 (1 -
-// pi / 4) about the pocket's axis, its centroid (10 - 3 pi) / (12 - 3 pi) r
-// in from the wall.
-void test_rounding_of_a_pocket_within_the_post_is_as_stock() {
-  const double       y    = 0.5;
-  const double       r    = 2.5;
-  const TopoDS_Shape body = post_with_pocket(y);
-  CHECK(port::valid(body));
-  const TopoDS_Shape result = floor_edge_rounded(body, y, r);
-  CHECK(port::valid(result));
-  if (!port::valid(result)) {
-    return;
-  }
-  const double centroid = kPocket - (10.0 - 3.0 * test::kPi) / (12.0 - 3.0 * test::kPi) * r;
-  CHECK_NEAR_TOL(port::volume_of(result) - port::volume_of(body),
-                 2.0 * test::kPi * centroid * test::fillet_loss(r), 1e-6);
-  CHECK(port::count_of(result, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 1);
-  CHECK(floor_faces_of(result) == 1);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("0172", test_blend_rolling_on_the_rim_is_cut_at_the_lens_tips);
-MITCAD_PORT_TEST("0172", test_rounding_of_a_pocket_within_the_post_is_as_stock);

@@ -102,8 +102,8 @@ fn the_policy_preselects_by_organisation() {
     for section in ["screenshot", "logs", "design", "files"] {
         assert_eq!(policy["defaults"][section], "private", "{section}");
     }
-    // The service's own default, 200 MiB (mitcad#5149).
-    assert_eq!(policy["max_report_bytes"], 209_715_200);
+    // The service's own default, 512 MiB (mitcad-cloud#194).
+    assert_eq!(policy["max_report_bytes"], 536_870_912);
 
     control(
         &fake,

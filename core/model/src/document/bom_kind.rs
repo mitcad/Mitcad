@@ -145,10 +145,14 @@ impl<K: Kernel> Document<K> {
         (library, profile, cut)
     }
 
-    /// The component's own bodies at the marker.
+    /// The component's own bodies at the marker, without a wing that is only
+    /// its structure's reference where there is anything else (mitcad#7196).
     fn own_bodies(&self, component: ComponentUid) -> Vec<BodyUid> {
         let result = self.last_result();
-        let mut bodies = result.bodies_of(component);
+        let mut bodies = self.physical_component_bodies(component);
+        if bodies.is_empty() {
+            bodies = result.bodies_of(component);
+        }
         bodies.retain(|body| result.bodies.contains_key(body));
         bodies
     }
@@ -289,7 +293,8 @@ impl<K: Kernel> Document<K> {
     /// The `sheet_metal_list` query: `rows` of the Sheet Metal list, each
     /// `body`, `name`, `component`, `component_name`, `quantity`,
     /// `thickness`, `material`, `width`, `height` (its developed blank's
-    /// box, mm), `area` (mm²), `bends` and, when it cannot be developed,
+    /// box, mm), `area` (mm²), `bends`, `kerf` (its Sheet Rules', mm; 0
+    /// when they set none, mitcad#7222) and, when it cannot be developed,
     /// `problem` (in words).
     pub fn sheet_metal_list_json(&self) -> Value {
         let rows: Vec<Value> = self
@@ -308,6 +313,7 @@ impl<K: Kernel> Document<K> {
                     "height": row.size.map(|s| s[1]),
                     "area": row.area,
                     "bends": row.bends,
+                    "kerf": self.rules_kerf_of_body(row.body),
                 });
                 if let Some(problem) = row.problem {
                     value["problem"] = json!(problem);

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/files/MainWindowPrint.cpp app/platform/macos/NativeDialogs app/platform/macos/NativeTestInput app/framework/Dialogs app/framework/CommandSession app/framework/Command.hpp app/framework/TestDriver tools/cli
 # Recent print UI (#828-#830): identical local synthetic profiles and presets
-# in Qt/AppKit, both appearances. No installed/user preset folder is read.
+# in Qt and AppKit (this one in both appearances). No installed/user preset folder is read.
 # Usage: ui-macos-slicer-parity-test.sh <app> <cli> <output> [qt|native|both]
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -53,7 +53,10 @@ PY
 [ -s "$MITCAD_TEST_WORK/plate.3mf" ] || { echo 'FAIL: missing synthetic slicer project' >&2; exit 1; }
 export MITCAD_TEST_SLICER_FOLDERS=$(cat "$MITCAD_TEST_WORK/folders.json")
 for frontend in $frontends; do
-  for scheme in light dark; do
+  # Nothing in the Qt steps looks at the theme: qt runs light, native both.
+  schemes=light
+  [ "$frontend" = qt ] || schemes='light dark'
+  for scheme in $schemes; do
     rm -rf "$MITCAD_SETTINGS_DIR"
     mkdir -p "$MITCAD_SETTINGS_DIR"
     export MITCAD_PRINT_LIBRARY_DIR=$UI_OUT/library-$frontend-$scheme
@@ -105,4 +108,4 @@ print("Verified: review cancellation, design undo, library file undo/redo, uncha
 PY
   done
 done
-echo "PASS: recent print UI and slicer import parity ($frontends, light and dark)"
+echo "PASS: recent print UI and slicer import parity ($frontends)"

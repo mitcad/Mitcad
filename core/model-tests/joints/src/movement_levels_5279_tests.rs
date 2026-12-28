@@ -132,6 +132,10 @@ fn x_of(doc: &Document<MockKernel>, o: OccurrenceUid) -> f64 {
     doc.placement(o).unwrap().translation[0]
 }
 
+fn z_of(doc: &Document<MockKernel>, o: OccurrenceUid) -> f64 {
+    doc.placement(o).unwrap().translation[2]
+}
+
 #[test]
 fn free_movement_moves_as_before() {
     let mut rig = rig();
@@ -139,8 +143,12 @@ fn free_movement_moves_as_before() {
     run(&mut rig.doc, place(loose, 25.0));
     assert!((x_of(&rig.doc, loose) - 25.0).abs() < 1e-9);
     run(&mut rig.doc, move_feature(loose, 5.0));
+    let y = rig.doc.placement(loose).unwrap().translation[1];
+    assert!((y - 5.0).abs() < 1e-6, "{y}");
     drag_stem(&mut rig.doc, -1.0).unwrap();
+    assert!((z_of(&rig.doc, rig.stem) + 1.0).abs() < 1e-6);
     run(&mut rig.doc, drive(&rig.slider, "-2 mm"));
+    assert!((z_of(&rig.doc, rig.stem) + 2.0).abs() < 1e-6);
     let level = query(&rig.doc, json!({"query": "movement_level"}));
     assert_eq!(
         level,
@@ -179,9 +187,10 @@ fn joints_keeps_moves_along_joints_and_refuses_free_ones() {
     // Along the slider: kept, one undo step each.
     drag_stem(&mut rig.doc, -1.0).unwrap();
     assert_eq!(rig.doc.undo_depth(), depth + 1);
-    assert!((rig.doc.placement(rig.stem).unwrap().translation[2] + 1.0).abs() < 1e-6);
+    assert!((z_of(&rig.doc, rig.stem) + 1.0).abs() < 1e-6);
     run(&mut rig.doc, drive(&rig.slider, "-2 mm"));
     assert_eq!(rig.doc.undo_depth(), depth + 2);
+    assert!((z_of(&rig.doc, rig.stem) + 2.0).abs() < 1e-6);
 
     // A pose keeps nothing: never refused.
     run(
@@ -337,6 +346,7 @@ fn a_component_just_placed_is_still_being_placed() {
     let fresh: OccurrenceUid = made["occurrence"].as_str().unwrap().parse().unwrap();
     // The step just before placed it: its placement is part of placing it.
     run(&mut rig.doc, place(fresh, 40.0));
+    assert!((x_of(&rig.doc, fresh) - 40.0).abs() < 1e-6);
     // A later step moves it.
     let why = refused(&mut rig.doc, place(fresh, 45.0));
     assert!(why.contains("only along their joints"), "{why}");
@@ -374,7 +384,12 @@ fn movement_is_left_out_of_the_json_while_free_and_the_presets_ignore_it() {
     let back = presets_to_json(&presets);
     assert_eq!(back[0]["policy"]["movement"], "joints");
     assert!(back[1]["policy"].get("movement").is_none(), "{back}");
-    assert!(presets_from_json(&json!([{"name": "Bad", "policy": {"movement": "fast"}}])).is_err());
+    let error =
+        presets_from_json(&json!([{"name": "Bad", "policy": {"movement": "fast"}}])).unwrap_err();
+    assert!(
+        error.contains("`movement` must be free, joints or play"),
+        "{error}"
+    );
 }
 
 #[test]

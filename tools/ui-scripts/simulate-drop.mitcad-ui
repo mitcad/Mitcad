@@ -1,0 +1,406 @@
+# SPDX-License-Identifier: MIT
+# Drop studies in the app (mitcad#7011, app/command-notes/drop.md), the input
+# script of tools/ui-simulate-drop-test.sh, app.ui-windows-simulate-drop and
+# app.ui-macos-simulate-drop, run in the Floating and the Docked layout on
+# tools/ui-scripts/simulate-drop.json (two bodies and their study DropTest1, made
+# by a script, with a value of its own for every setting, and a plastic case,
+# Body3, without a study), in a 1280 x 800 window:
+#
+#   0. Collapse All, then only Simulation Studies opened: the study's row in
+#      sight on a small screen;
+#   1. DropTest1's row double-clicked in Design: Edit Study, its type Drop
+#      Test; a new name and OK: the type, the fall, the bodies, the materials,
+#      the mesh and the contact are what the script gave;
+#   2. Undo: the old name;
+#   3. the same in the Simulate workspace, where the study's row shows the Drop
+#      Test tab; Drop Test opened on it and closed with OK changes no setting;
+#   4. New Study on the Drop Test tab for the case alone, its name DropTest1
+#      the next free one, its material and mesh;
+#      Check names what is missing, the height; no support and no load is
+#      offered for a fall;
+#   5. Drop Test: a height of 0 refused in words, the speed it hits with, the corner
+#      picked that hits first; OK tells how long a solve takes;
+#   6. Solve, stopped by Cancel Solve in its first stage and in its last one;
+#   7. Solve to its end: the verdict in words, the highest stress of the whole
+#      time in the view with its place marked, and the motion's player;
+#   8. Drop Test Results: the largest values with their moments, the body's, the
+#      force and the deceleration over the time, the energies folded;
+#   9. the motion played; the start and the moment after it by the keyboard;
+#      played again by Space; Escape closes the player and the panel brings it
+#      back; Save Report… with the picture in the view;
+#  10. in inches: the numbers in their units, and Drop Test's OK leaves the study,
+#      and so its results, as they were;
+#  11. Hide Results takes the player along; a knock: a ball of 20 g with 3 m/s
+#      on the top; the bodies can be held then, and the results are out of date.
+# A panel's table is logged as shown, a value and its unit kept together with
+# a no-break space (mitcad#6603), a dot in the expressions here; the "Drop ..."
+# and "Simulation ..." lines have ordinary ones.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+command view.fit
+wait-idle
+
+# 0. Only the studies' folder open.
+expect-ever '^Browser simulation: DropTest1 ' 30
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$' 10
+wait-log '^Browser Root/Simulation Studies/DropTest1 at ' 30
+wait-idle
+
+# 1. Edit Study from the row: a new name, everything else as it was.
+mark
+dblclick-logged '^Browser Root/Simulation Studies/DropTest1 at '
+wait-log '^Editing simulation study DropTest1 with New Study$'
+wait-idle
+expect-widget-property input_name text DropTest1
+expect-widget-property input_kind currentText 'Drop Test'
+type-in '^Panel New Study input name at ' 'Bottom fall'
+key Return
+wait-log '^Simulation study edited: Bottom fall$'
+wait-log '^Simulation study type of Bottom fall: drop$'
+wait-log '^Browser simulation: Bottom fall '
+wait-idle
+expect-model-text '{"query":"simulation_studies"}' '0.name' '^Bottom fall$'
+expect-model-text '{"query":"simulation_studies"}' '0.kind' '^drop$'
+expect-model-text '{"query":"simulation_studies"}' '0.bodies.0.body' '^F1[.]b0$'
+expect-model-text '{"query":"simulation_studies"}' '0.bodies.1.body' '^F2[.]b0$'
+expect-model-text '{"query":"simulation_studies"}' '0.materials.0.material' '^shop_plastic$'
+expect-model-text '{"query":"simulation_studies"}' '0.materials.1.material' '^shop_plastic$'
+expect-model-text '{"query":"simulation_studies"}' '0.mesh.max_size' '^8$'
+expect-model-text '{"query":"simulation_studies"}' '0.auto_contacts' '^false$'
+expect-model-text '{"query":"simulation_studies"}' '0.contacts.0.name' '^Seat$'
+expect-model-text '{"query":"simulation_studies"}' '0.contacts.0.friction' '^0[.]25$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.height' '^1000$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.first.faces.0' '^F1:bottom$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.friction' '^0[.]5$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.time' '^0[.]25$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.mass_scaling' '^0[.]125$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.frames' '^12$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.bodies.0.body' '^F2[.]b0$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.bodies.0.elastic' '^true$'
+
+# 2. One undo step.
+mark
+command edit.undo
+wait-log '^Browser simulation: DropTest1 '
+wait-idle
+expect-model-text '{"query":"simulation_studies"}' '0.name' '^DropTest1$'
+
+# 3. In the Simulate workspace.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+mark
+dblclick-logged '^Browser Root/Simulation Studies/DropTest1 at '
+wait-log '^Editing simulation study DropTest1 with New Study$'
+wait-idle
+expect-ever '^Ribbon tab shown: SIMULATE_DROP$' 10
+expect-widget-property input_kind currentText 'Drop Test'
+type-in '^Panel New Study input name at ' 'Shop floor'
+key Return
+wait-log '^Simulation study edited: Shop floor$'
+wait-log '^Simulation study type of Shop floor: drop$'
+wait-log '^Browser simulation: Shop floor '
+wait-idle
+expect-model-text '{"query":"simulation_studies"}' '0.name' '^Shop floor$'
+expect-model-text '{"query":"simulation_studies"}' '0.kind' '^drop$'
+expect-model-text '{"query":"simulation_studies"}' '0.bodies.0.body' '^F1[.]b0$'
+expect-model-text '{"query":"simulation_studies"}' '0.bodies.1.body' '^F2[.]b0$'
+expect-model-text '{"query":"simulation_studies"}' '0.materials.0.material' '^shop_plastic$'
+expect-model-text '{"query":"simulation_studies"}' '0.materials.1.material' '^shop_plastic$'
+expect-model-text '{"query":"simulation_studies"}' '0.mesh.max_size' '^8$'
+expect-model-text '{"query":"simulation_studies"}' '0.auto_contacts' '^false$'
+expect-model-text '{"query":"simulation_studies"}' '0.contacts.0.name' '^Seat$'
+expect-model-text '{"query":"simulation_studies"}' '0.contacts.0.friction' '^0[.]25$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.height' '^1000$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.first.faces.0' '^F1:bottom$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.friction' '^0[.]5$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.time' '^0[.]25$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.mass_scaling' '^0[.]125$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.frames' '^12$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.bodies.0.body' '^F2[.]b0$'
+expect-model-text '{"query":"simulation_studies"}' '0.drop.bodies.0.elastic' '^true$'
+expect-ever '^Ribbon group SIMULATE_DROP/STUDY buttons: simulate[.]new_study, simulate[.]drop' 30
+mark
+command simulate.drop
+wait-log '^Drop panel: Shop floor fall$'
+wait-idle
+expect-widget-property input_impact currentText Fall
+expect-widget-property input_by currentText 'What Hits First'
+button '^OK$'
+wait-log '^Drop values of Shop floor: [{]"bodies":[[][{]"body":"F2[.]b0","elastic":true[}][]],"first":[{]"faces":[[]"F1:bottom"[]][}],"frames":12,"friction":0[.]5,"height":1000,"mass_scaling":0[.]125,"time":0[.]25[}]$'
+wait-log '^Simulation check Shop floor: ready$'
+wait-log '^Drop estimate of Shop floor: Solving takes .+ of the impact in [0-9]+ steps[.]$' 60
+wait-idle
+
+# 4. The case alone in the view, its study, its material and its mesh.
+model-command '{"cmd":"set_body_visible","uid":"F1.b0","visible":false}'
+model-command '{"cmd":"set_body_visible","uid":"F2.b0","visible":false}'
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Browser arrow Root/Bodies at ' 30
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser row expanded: Root/Bodies$' 10
+wait-log '^Browser Root/Bodies/Body3 at ' 30
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Body3 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+wait-idle
+expect-widget-property input_name text DropTest1
+key Return
+wait-log '^Simulation study added: DropTest1$'
+wait-log '^Simulation study type of DropTest1: drop$'
+wait-idle
+expect-model-text '{"query":"simulation_studies"}' '1.name' '^DropTest1$'
+expect-model-text '{"query":"simulation_studies"}' '1.bodies.0.body' '^F3[.]b0$'
+expect-command-enabled simulate.drop true
+expect-command-enabled simulate.drop_results false
+expect-command-enabled simulate.fixed false
+expect-command-enabled simulate.force false
+expect-command-enabled simulate.gravity false
+mark
+click-logged '^Browser Root/Bodies/Body3 at '
+wait-log 'Selected: 1 '
+command simulate.material
+wait-log '^Command Study Material started'
+qt-choice input_material 'Shop plastic'
+key Return
+wait-log '^Simulation material of DropTest1: shop_plastic for F3[.]b0$'
+wait-idle
+mark
+command simulate.mesh_settings
+wait-log '^Command Mesh Settings started'
+type-in '^Panel Mesh Settings input max_size at ' '8 mm'
+key Return
+wait-log '^Simulation mesh settings of DropTest1: .*"max_size":8'
+wait-idle
+mark
+command simulate.check
+wait-log '^Simulation check DropTest1: .*give the height the bodies fall from, or their speed'
+wait-idle
+
+# 5. The fall: a meter, on the corner of the top beside the front and the left
+# side.
+mark
+command simulate.drop
+wait-log '^Drop panel: DropTest1 fall$'
+wait-log '^Panel Drop Test note hits: Hits at 4[.]43.m/s[.]$'
+wait-log '^Preview Drop Test: not built: Pick the face, edge or corner that hits first[.]$'
+wait-idle
+type-in '^Panel Drop Test input height at ' '0'
+wait-log '^Preview Drop Test: not built: The height must be above 0[.]$'
+type-in '^Panel Drop Test input height at ' '1000 mm'
+wait-idle
+click-logged '^Panel Drop Test input first at '
+wait-idle
+click-pick 'vertex F3[.]b0/V[{](?=[^ ]*F3:side0[|}])(?=[^ ]*F3:side3[|}])(?=[^ ]*F3:top[|}])[^ ]*[}] at '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-drop-${MITCAD_TEST_LAYOUT}-fall.png'
+mark
+button '^OK$'
+wait-log '^Drop values of DropTest1: [{]"first":[{]"vertices":[[]"V[{][^"]*[}]"[]][}],"height":1000[}]$'
+wait-log '^Simulation check DropTest1: ready$'
+wait-log '^Drop estimate of DropTest1: Solving takes .+: [0-9.]+ ms of the impact in [0-9]+ steps[.]$' 60
+wait-log '^Message band: info DropTest1 is ready to solve[.] Solving takes .* steps[.] Note: ' 10
+wait-idle
+
+# 6. Cancel Solve, in the first stage there is and in the last one.
+mark
+command simulate.solve
+wait-log '^Simulation solve DropTest1 started$' 60
+wait-log '^Simulation solve DropTest1 progress: (mesh|solve)$' 60
+command simulate.cancel
+wait-log '^Simulation solve DropTest1 stopped: .*cancell?ed$' 60
+wait-log '^Status info: Solving DropTest1 was canceled: nothing of it is kept[.]$' 10
+wait-idle
+expect-command-enabled simulate.drop_results false
+mark
+command simulate.solve
+wait-log '^Simulation solve DropTest1 started$' 60
+wait-log '^Simulation solve DropTest1 progress: solve$' 120
+command simulate.cancel
+wait-log '^Simulation solve DropTest1 stopped: .*cancell?ed$' 60
+wait-idle
+
+# 7. To its end.
+mark
+command simulate.solve
+wait-log '^Simulation solve DropTest1 started$' 60
+wait-log '^Drop solve of DropTest1: Solving takes .+ of the impact in [0-9]+ steps[.]$' 120
+wait-log '^Message band: progress Solving DropTest1: [0-9]+%' 120
+wait-log '^Drop solved: DropTest1: The highest stress is [0-9.]+ MPa in Body3, after [0-9.]+ ms[.] (The stress passes the tensile strength of Body3|Body3 has yielded by [0-9.]+ ms)[.]$' 240
+wait-log '^Simulation results after the solve of DropTest1: shown$'
+wait-idle
+expect-ever '^Simulation results switch: on by the drop.s Solve$' 10
+expect-ever '^Simulation results shown: DropTest1 von_mises$' 10
+expect-ever '^Drop picture of DropTest1: highest_stress, Highest stress of the whole time$' 10
+expect-ever '^Simulation legend: Highest stress of the whole time: 0 MPa to [0-9.]+ MPa' 10
+expect-ever '^Simulation markers: DropTest1 (hidden )?max [0-9.]+ MPa$' 10
+expect-ever '^Drop player: DropTest1, [0-9]+ moments to [0-9.]+ ms$' 10
+screenshot '${MITCAD_TEST_WORK}/simulate-drop-${MITCAD_TEST_LAYOUT}-highest.png'
+
+# 8. The results in the panel.
+mark
+command simulate.drop_results
+wait-log '^Simulation results panel: DropTest1, solved$'
+wait-log '^Drop verdict of DropTest1: The highest stress is [0-9.]+ MPa in Body3, after [0-9.]+ ms[.] '
+wait-log '^Panel Drop Test Results note verdict: The highest stress is '
+wait-log '^Panel Drop Test Results table numbers: Largest [|] After; Force on the floor: [0-9.]+.N [|] [0-9.]+.ms; Displacement: [0-9.]+.mm [|] [0-9.]+.ms$'
+wait-log '^Panel Drop Test Results table bodies: Body3; Highest stress: [0-9.]+.MPa; Highest stress after: [0-9.]+.ms; Yield strength: 40.MPa; Tensile strength: 45.MPa; Yielded by: [0-9.]+.ms; Plastic strain: [0-9.]+.%; Permanent deformation: [0-9.]+.mm; Deceleration: [0-9.]+.g; Deceleration after: [0-9.]+.ms$'
+wait-log '^Panel Drop Test Results chart forces: Time [(]ms[)] / Force [(]N[)]: curves Floor; [0-9]+ points, x 0 to '
+wait-log '^Panel Drop Test Results chart decelerations: Time [(]ms[)] / Deceleration [(]g[)]: [0-9]+ points, x 0 to '
+wait-idle
+expect-widget-property input_quantity currentText 'Highest stress of the whole time'
+expect-widget-property headingButton_energies checked false
+screenshot '${MITCAD_TEST_WORK}/simulate-drop-${MITCAD_TEST_LAYOUT}-results.png'
+button '^Energies$' headingButton_energies
+wait-idle
+expect-widget-property headingButton_energies checked true
+expect-ever '^Panel Drop Test Results chart energies: Time [(]ms[)] / Energy [(]J[)]: curves .*Motion' 10
+expect-ever '^Panel Drop Test Results table energy_table: At the End; Motion: .*; Missing: ' 10
+button '^Energies$' headingButton_energies
+wait-idle
+
+# 9. The motion. The player's buttons are icons with their names (mitcad#7256).
+expect-widget-property dropPlayerStart icon set
+expect-widget-property dropPlayerStart text ''
+expect-widget-property dropPlayerStart accessibleName 'To the start'
+expect-widget-property dropPlayerPlay icon set
+expect-widget-property dropPlayerEnd icon set
+expect-widget-property dropPlayerEnd text ''
+expect-widget-property dropPlayerEnd accessibleName 'To the end'
+expect-widget-property dropPlayerPlay text Play
+mark
+button '^Play$' dropPlayerPlay
+wait-log '^Drop motion: playing$'
+wait-log '^Drop motion: stopped$' 90
+wait-log '^Drop picture of DropTest1: von_mises, Von Mises stress at [0-9.]+ ms$'
+wait-idle
+expect-widget-property dropPlayerPlay text Play
+expect-widget-property input_quantity currentText 'Stress at the moment'
+mark
+focus-widget dropPlayerSlider
+key Home
+wait-log '^Drop picture of DropTest1: von_mises, Von Mises stress at 0 ms$'
+wait-idle
+expect-widget-property dropPlayerSlider value 0
+mark
+key Right
+wait-log '^Drop picture of DropTest1: von_mises, Von Mises stress at [0-9.]*[1-9][0-9]* ms$'
+wait-idle
+expect-widget-property dropPlayerSlider value 1
+mark
+key Space
+wait-log '^Drop motion: playing$'
+wait-log '^Drop motion: stopped$' 90
+wait-log '^Drop picture of DropTest1: von_mises, Von Mises stress at [0-9.]+ ms$'
+wait-idle
+mark
+qt-choice input_quantity 'Permanent deformation'
+wait-log '^Drop picture of DropTest1: permanent_displacement, Permanent deformation$'
+wait-idle
+mark
+qt-choice input_quantity 'Highest stress of the whole time'
+wait-log '^Drop picture of DropTest1: highest_stress, Highest stress of the whole time$'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Simulation results kept in the view: DropTest1$'
+wait-idle
+mark
+focus-widget dropPlayerSlider
+key Escape
+wait-log '^Drop player: closed$'
+wait-idle
+mark
+command simulate.report
+focus-dialog '^Save Report$'
+key Ctrl+A
+type '${MITCAD_TEST_WORK}/drop-report-${MITCAD_TEST_LAYOUT}.html'
+key Return
+focus-main
+wait-log '^Simulation report saved: DropTest1, html, 1 picture[(]s[)]$' 60
+expect-file '${MITCAD_TEST_WORK}/drop-report-${MITCAD_TEST_LAYOUT}.html'
+wait-idle
+
+# 10. In inches.
+model-command '{"cmd":"set_units","length":"in"}'
+wait-idle
+mark
+command simulate.drop_results
+wait-log '^Simulation results panel: DropTest1, solved$'
+wait-log '^Drop player: DropTest1, [0-9]+ moments to [0-9.]+ ms$'
+wait-log '^Panel Drop Test Results table numbers: Largest [|] After; Force on the floor: [0-9.]+.lbf [|] [0-9.]+.ms; Displacement: [0-9.]+.in [|] '
+wait-log '^Panel Drop Test Results chart forces: Time [(]ms[)] / Force [(]lbf[)]: curves Floor; '
+wait-idle
+button '^OK$'
+wait-log '^Simulation results kept in the view: DropTest1$'
+wait-idle
+mark
+command simulate.drop
+wait-log '^Drop panel: DropTest1 fall$'
+wait-log '^Panel Drop Test note hits: Hits at 14[.]5.ft/s[.]$'
+wait-idle
+button '^OK$'
+wait-log '^Drop values of DropTest1: [{]"first":[{]"vertices":[[]"V[{][^"]*[}]"[]][}],"height":1000[}]$'
+wait-idle
+mark
+command simulate.drop_results
+wait-log '^Simulation results panel: DropTest1, solved$'
+wait-idle
+button '^OK$'
+wait-log '^Simulation results kept in the view: DropTest1$'
+model-command '{"cmd":"set_units","length":"mm"}'
+wait-idle
+
+# 11. A knock.
+mark
+command simulate.hide_results
+wait-log '^Simulation results shown: none$'
+wait-log '^Drop player: hidden$'
+wait-idle
+mark
+command simulate.drop
+wait-log '^Drop panel: DropTest1 fall$'
+wait-idle
+qt-choice input_impact 'Knock'
+wait-idle
+qt-choice input_given 'Speed'
+wait-idle
+type-in '^Panel Drop Test input speed at ' '3'
+type-in '^Panel Drop Test input mass at ' '0.02'
+wait-idle
+click-logged '^Panel Drop Test input at at '
+wait-idle
+click-pick-offset 'face F3[.]b0/F3:top' 0 0 '^face F3:top'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-drop-${MITCAD_TEST_LAYOUT}-knock.png'
+mark
+button '^OK$'
+wait-log '^Drop values of DropTest1: [{]"ball":[{]"at":[{]"faces":[[]"F3:top"[]][}],"mass":0[.]02[}],"speed":3[}]$'
+wait-idle
+expect-command-enabled simulate.fixed true
+expect-command-enabled simulate.force false
+mark
+command simulate.drop_results
+wait-log '^Simulation results panel: DropTest1, out of date$'
+wait-log '^Panel Drop Test Results note stale: .*[[]Solve[]] [(]warning: The design changed since these results were solved[.][)]$'
+wait-idle
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation material refused|Drop study .+ refused|Drop picture of [^ ]+ not shown|Flow study query|Simulation solve [^ ]+ refused|Simulation report (refused|not saved)'

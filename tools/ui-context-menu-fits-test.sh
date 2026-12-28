@@ -34,6 +34,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/context-menu-fits.mitcad-ui
 (cd "$work" && "$cli" run "$here/ui-scripts/context-menu-fits.json" --save "$work/menus.mitcad") || exit 1
 ui_start_display
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "--- $layout"
   ui_start_app --ui=qt --no-mcp --chrome="$layout" --open "$work/menus.mitcad"
   for _ in $(seq 1 600); do

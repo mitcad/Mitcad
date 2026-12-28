@@ -120,7 +120,6 @@ def sign_in_runs(app, stub, out):
                 # buttons visible (mitcad#1590), at the new window's size and
                 # in a shorter window.
                 *whole_confirmation(),
-                "screenshot '" + str(out / ("chat-sign-in-again-" + label + ".png")) + "'",
                 # Narrower than the Windows VM's 1024 px screen: a wider
                 # frame is narrowed by the system after the fit, and the
                 # Docked toolbar panel folds its labels at the new width
@@ -129,7 +128,6 @@ def sign_in_runs(app, stub, out):
                 "fit-main-frame 1000 600 least",
                 "expect-main-frame 1000 600 least",
                 *whole_confirmation(),
-                "screenshot '" + str(out / ("chat-sign-in-again-" + label + "-short.png")) + "'",
                 "button '^Cancel$' chatSignInAgainCancel",
                 "wait-log 'Chat: Sign in Again cancelled' 10",
                 "expect-widget-property chatSignInAgainConfirm visible false",
@@ -207,7 +205,6 @@ def no_terminal_run(app, stub, out):
             "expect-widget-property chatSignInCommandsRow visible true",
             "button '^Copy$' chatSignInCommandsCopy",
             "wait-log 'Chat: sign-in commands copied: ' 10",
-            "screenshot '" + str(out / "chat-sign-in-again-no-terminal.png") + "'",
         ]
         text = chat.run(app, "sign-in-none", work, out, "floating", script,
                         extra_env={"TERMINAL": "", "MITCAD_TEST_TERMINAL": "", "PATH": str(work / "empty-path")})

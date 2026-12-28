@@ -119,11 +119,7 @@ Part part_of(const TopoDS_Face& face, double z0, double z1) {
   }
 }
 
-double volume_of(const TopoDS_Shape& shape) {
-  GProp_GProps properties;
-  BRepGProp::VolumeProperties(shape, properties);
-  return properties.Mass();
-}
+double volume_of(const TopoDS_Shape& shape) { return detail::closed_volume_of(shape); }
 
 // The caps on z = z0 of the shape's solids, each checked to be a straight
 // prism between z0 and z1 (throws std::invalid_argument when one is not).
@@ -182,11 +178,7 @@ bool surface_up(const TopoDS_Face& face) {
   return (plane.Axis().Direction().Z() > 0.0) == plane.Direct();
 }
 
-double area_of(const TopoDS_Shape& shape) {
-  GProp_GProps properties;
-  BRepGProp::SurfaceProperties(shape, properties);
-  return properties.Mass();
-}
+double area_of(const TopoDS_Shape& shape) { return detail::spanned_area_of(shape); }
 
 double length_of(const TopoDS_Shape& edge) {
   GProp_GProps properties;

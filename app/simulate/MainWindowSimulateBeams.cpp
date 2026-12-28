@@ -10,6 +10,7 @@
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 
 #include <cmath>
 
@@ -160,7 +161,7 @@ CommandDef MainWindow::simulationIdealisationCommand() {
                               {QStringLiteral("name"), study},
                               {QStringLiteral("idealisations"), idealisations}};
     if (!runModelCommand(command)) {
-      qInfo().noquote() << QStringLiteral("Simulation beams and shells refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Simulation beams and shells refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     setSimulationStudy(study);

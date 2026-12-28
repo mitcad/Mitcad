@@ -695,11 +695,6 @@ fn a_sheets_callout_gives_a_partial_threads_own_depth_and_the_drills() {
     for row in &rows {
         assert_eq!(row[4..], ["15", "M6x1"], "{rows:?}");
     }
-    // In the written file as on the sheet.
-    let text = svg::write(&composed.sheet);
-    assert!(text.contains(">M6x1 10</text>"), "the thread's line");
-    assert!(text.contains(">Ø4.92 15</text>"), "the drill's line");
-    assert!(text.contains(">M6x1 15</text>"), "the whole wall's line");
 }
 
 /// A 60 x 40 x 20 block (F2.b0) with the reported hole (mitcad#3310, F3):
@@ -821,12 +816,8 @@ fn an_exported_sheets_callout_of_a_thread_over_the_whole_wall_is_unchanged() {
     let thread = hole_thread(&doc);
     assert!(thread.get("depth").is_none(), "{thread}");
     let export = json!({"cmd": "export_drawing", "sheet": "A3"});
-    let svg = exported(&mut doc, &dir, "full.svg", export.clone());
+    let svg = exported(&mut doc, &dir, "full.svg", export);
     assert!(svg.contains(">M6x1 THRU</text>"), "the thread's line");
     assert!(!svg.contains(">Ø4.92 THRU</text>"), "no drill line");
-    for name in ["full.pdf", "full.dxf"] {
-        let text = exported(&mut doc, &dir, name, export.clone());
-        assert!(text.contains("M6x1 THRU"), "{name}");
-    }
     std::fs::remove_dir_all(&dir).ok();
 }

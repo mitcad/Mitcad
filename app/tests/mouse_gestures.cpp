@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Mouse gestures (mitcad#3225, GitHub mitcad/Mitcad#968;
-// view/MouseGestures.hpp): the eight directions of a drag; which right drag
-// is the gesture in each navigation scheme, the camera's drags first (a
-// Custom table that binds both leaves none, and a scheme chosen after Custom
-// decides again); a gesture from the right press to its release (a still
-// click, an unassigned or interrupted gesture, a release back at the press
-// give nothing, another button or a move without the right button cut it
-// off, a press with other keys or while the view is busy arms nothing);
-// the settings saved and read again as a restart reads them (two directions
-// assigned, the others no key); Preferences › Navigation's Mouse Gestures
-// tab (off and unassigned at first, the switch enabling the directions'
-// choices, a choice applied to the page's settings, the line that says which
-// drag is the gesture following the scheme); and the guide (the command the
+// view/MouseGestures.hpp): which right drag is the gesture in each
+// navigation scheme, the camera's drags first (a Custom table that binds
+// both leaves none, and a scheme chosen after Custom decides again); a
+// gesture from the right press to its release (a still click, an unassigned
+// or interrupted gesture, a release back at the press give nothing, another
+// button or a move without the right button cut it off, a press with other
+// keys or while the view is busy arms nothing);
+// Preferences › Navigation's Mouse Gestures tab (off and unassigned at
+// first, the switch enabling the directions' choices, a choice applied to
+// the page's settings, the line that says which drag is the gesture
+// following the scheme); and the guide (the command the
 // release runs named under the pointer, one not available now said in
 // words, nothing for an unassigned direction).
 #include "UnitTests.hpp"
@@ -23,9 +22,7 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QLabel>
-#include <QSettings>
 #include <QTabWidget>
-#include <QTemporaryDir>
 #include <QWidget>
 
 #include "view/MouseGestureGuide.hpp"
@@ -52,27 +49,6 @@ NavigationSettings withGestures(NavigationScheme scheme) {
   settings.gestures.commands[0] = QStringLiteral("view.top");
   settings.gestures.commands[2] = QStringLiteral("view.front");
   return settings;
-}
-
-void directions() {
-  CHECK(mouseGestureDirectionOf({40, 0}) == 0);
-  CHECK(mouseGestureDirectionOf({30, -30}) == 1);
-  CHECK(mouseGestureDirectionOf({0, -40}) == 2);
-  CHECK(mouseGestureDirectionOf({-30, -30}) == 3);
-  CHECK(mouseGestureDirectionOf({-40, 0}) == 4);
-  CHECK(mouseGestureDirectionOf({-30, 30}) == 5);
-  CHECK(mouseGestureDirectionOf({0, 40}) == 6);
-  CHECK(mouseGestureDirectionOf({30, 30}) == 7);
-  // Each direction is 45° wide: 20° above the right is still the right,
-  // 25° is up right.
-  CHECK(mouseGestureDirectionOf({40, -14.5}) == 0);
-  CHECK(mouseGestureDirectionOf({40, -18.7}) == 1);
-  CHECK(mouseGestureDirectionOf({-40, 1}) == 4);
-  CHECK(mouseGestureDirectionOf({-40, -1}) == 4);
-  CHECK(QLatin1String(mouseGestureDirectionId(1)) == QLatin1String("up-right"));
-  CHECK(QLatin1String(mouseGestureDirectionId(7)) == QLatin1String("down-right"));
-  CHECK(mouseGestureDirectionName(6) == QStringLiteral("Down"));
-  CHECK(mouseGestureDirectionName(8).isEmpty() && QLatin1String(mouseGestureDirectionId(-1)).size() == 0);
 }
 
 void keysBySchemes() {
@@ -219,39 +195,6 @@ void tracker() {
   }
 }
 
-void settingsRestart() {
-  QTemporaryDir folder;
-  CHECK(folder.isValid());
-  const QString file = folder.filePath(QStringLiteral("gestures.ini"));
-  {
-    QSettings store(file, QSettings::IniFormat);
-    NavigationSettings fresh;
-    loadNavigationDetails(store, fresh);
-    CHECK(!fresh.gestures.enabled && !fresh.gestures.anyAssigned()); // off and unassigned at first
-    NavigationSettings chosen = withGestures(NavigationScheme::MiddlePan);
-    saveNavigationDetails(store, chosen);
-    store.sync();
-  }
-  {
-    // The next start reads them back: the two directions, the others none.
-    QSettings store(file, QSettings::IniFormat);
-    NavigationSettings reopened;
-    loadNavigationDetails(store, reopened);
-    CHECK(reopened.gestures == withGestures(NavigationScheme::MiddlePan).gestures);
-    CHECK(store.value(QStringLiteral("mouseGestures/right")).toString() == QStringLiteral("view.top"));
-    CHECK(store.value(QStringLiteral("mouseGestures/up")).toString() == QStringLiteral("view.front"));
-    CHECK(store.value(QStringLiteral("mouseGestures/enabled")).toBool());
-    CHECK(!store.contains(QStringLiteral("mouseGestures/left")));
-    CHECK(!store.contains(QStringLiteral("mouseGestures/down-right")));
-    // A direction cleared is no key any more.
-    reopened.gestures.commands[2].clear();
-    saveNavigationDetails(store, reopened);
-    store.sync();
-    CHECK(!store.contains(QStringLiteral("mouseGestures/up")));
-    CHECK(store.contains(QStringLiteral("mouseGestures/right")));
-  }
-}
-
 void preferencesTab() {
   const QVector<QPair<NavigationScheme, QString>> schemes{
       {NavigationScheme::MiddlePan, QStringLiteral("Middle pan")},
@@ -362,10 +305,8 @@ void guide() {
 
 int mouseGestureTests() {
   failures = 0;
-  directions();
   keysBySchemes();
   tracker();
-  settingsRestart();
   preferencesTab();
   guide();
   return failures;

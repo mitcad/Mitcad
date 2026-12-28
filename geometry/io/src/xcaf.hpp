@@ -88,6 +88,11 @@ struct ItemName {
 std::vector<ItemName> add_tree(const occ::handle<TDocStd_Document>& document, const StepTree& tree,
                                const std::string& name);
 
+// The shapes of a definition's bodies as add_tree puts them into the
+// document, and where the part moves them (mitcad#7236: the design's own
+// part puts its bodies in a coordinate system's frame; else nowhere).
+std::vector<TopoDS_Shape> written_shapes(const StepTree& tree, std::size_t definition, TopLoc_Location& moved);
+
 // The parts of a document as bodies: assemblies are flattened with their
 // placements and parts made of several solids are split into solids (see
 // read_step). Unnamed bodies are called Body1, Body2, ...

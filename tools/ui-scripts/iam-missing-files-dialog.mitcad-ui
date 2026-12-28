@@ -19,7 +19,6 @@ command file.import
 focus-dialog '^Import$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/iam/top.iam"
-sleep 300
 key Return
 wait-log '^Import Assembly dialog opened: top\.iam, ' 60
 focus-dialog '^Import Assembly$' 20
@@ -35,7 +34,6 @@ button '^Browse' missingFileBrowse0
 focus-dialog '^Find missing\.ipt$' 20
 key ctrl+a
 type "${MITCAD_TEST_WORK}/moved/renamed/bracket.ipt"
-sleep 300
 key Return
 wait-log '^Missing Files: chose bracket\.ipt for missing\.ipt$' 20
 
@@ -48,7 +46,6 @@ button '^Search Folder' missingFilesSearch
 focus-dialog '^Search Folder$' 20
 key ctrl+a
 type "${MITCAD_TEST_WORK}/moved"
-sleep 300
 key Return
 wait-log '^Missing Files: searched .*/moved: 1 found \(missing\.ipt\)$' 30
 

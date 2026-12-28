@@ -11,9 +11,12 @@
 
 use mitcad_model::{BodyUid, ComponentUid, FeatureUid, Kernel};
 use mitcad_solidcraft::Feature;
+use mitcad_solidcraft::expr::Measure;
+use mitcad_solidcraft::inputs::Kind;
 use mitcad_solidcraft::kinds as k;
 use serde_json::{Value, json};
 
+use super::params::{Local, Reads};
 use super::{Importer, MapResult, Mapped, NotMapped};
 
 impl<K: Kernel> Importer<'_, '_, K> {
@@ -64,7 +67,11 @@ impl<K: Kernel> Importer<'_, '_, K> {
         let text = |field: &str| rule.get(field).and_then(Value::as_str).map(str::to_owned);
         let thickness =
             text("thickness").ok_or_else(|| format!("plastic rule `{name}` has no thickness"))?;
-        let e = self.params.expression(self.doc, &thickness)?;
+        // The unit the rule was typed in (format 92), for its numbers
+        // without one beside a parameter or `Thickness`.
+        let units = text("units").unwrap_or_default();
+        let length = Reads::Rule(units.clone(), Kind::Length);
+        let e = self.params.expression(self.doc, &thickness, &length)?;
         let slot = self.params.unnamed(self.doc, &e);
         let param = slot
             .split_once(" = ")
@@ -73,13 +80,23 @@ impl<K: Kernel> Importer<'_, '_, K> {
         if let Some(material) = text("material").filter(|m| !m.is_empty()) {
             def["material"] = json!(material);
         }
-        for (field, _) in mitcad_solidcraft::plastic::FIELDS.iter().skip(1) {
+        let local = (!self.params.has("Thickness")).then(|| Local {
+            name: "Thickness",
+            text: param.clone(),
+            measure: Measure::LENGTH,
+        });
+        for (field, angle) in mitcad_solidcraft::plastic::FIELDS.iter().skip(1) {
             let Some(expr) = text(field) else {
                 continue;
             };
-            let e =
-                self.params
-                    .expression_with(self.doc, &expr, &[("Thickness", param.clone())])?;
+            let reads = if *angle {
+                Reads::Rule(units.clone(), Kind::Angle)
+            } else {
+                length.clone()
+            };
+            let e = self
+                .params
+                .expression_with(self.doc, &expr, &reads, local.as_slice())?;
             let key = match *field {
                 "draft" => "draft_angle",
                 "min_draft" => "min_draft_angle",

@@ -91,7 +91,7 @@ fn a_milling_tool_has_its_outline_and_its_holder_or_the_spindle_nose() {
 }
 
 #[test]
-fn a_turning_tool_has_its_insert_and_holder_and_a_grooving_tool_none_yet() {
+fn a_lathe_tool_has_its_insert_and_holder() {
     let mut doc = Document::new(MockKernel::default());
     command(
         &mut doc,
@@ -146,5 +146,11 @@ fn a_turning_tool_has_its_insert_and_holder_and_a_grooving_tool_none_yet() {
     let coded = body(&tool(2));
     assert_eq!(coded["holder_size"], json!(25.0));
     assert_eq!(coded["thickness"], json!(6.35));
-    assert_eq!(body(&tool(3)), Value::Null);
+    // A grooving tool's from its own values.
+    let groove = body(&tool(3));
+    assert_eq!(groove["kind"], json!("turn"));
+    assert_eq!(groove["inside"], json!(false));
+    assert_eq!(groove["holder_size"], json!(20.0));
+    assert!(groove["outline"]["insert"].as_array().unwrap().len() >= 4);
+    assert!(groove["outline"]["holder"].as_array().unwrap().len() >= 4);
 }

@@ -1,0 +1,29 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. A body of S355J2 (mitcad#7235): a bar of 100 mm², 100 mm long, 10 cm³. The grade is found by its number and made in the design."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 100, "width": 10, "height": 10, "operation": "new_body"}},
+  {"expect": {"query": {"query": "material_dataset", "search": "1.0577", "region": "european"}, "result": {
+    "materials": [{"id": "en_steel/s355j2", "name": "S355J2", "class": "metal", "region": "european",
+      "values": {"yield_strength": {"kind": "minimum", "of": "thickness", "to": 16}}}]}}},
+  {"cmd": "create_material", "id": "bar_steel", "dataset": "en_steel/s355j2"},
+  {"cmd": "set_body_material", "uid": "F1.b0", "material": "bar_steel"},
+
+  {"comment": "Its mass: 10 cm³ of 7.85 g/cm³, 78.5 g."},
+  {"expect": {"query": {"query": "properties"}, "tolerance": 1e-6, "result": {
+    "bodies": [{"material": "bar_steel", "density": 7.85, "mass": 0.0785}]}}},
+
+  {"comment": "Pulled with 10 kN: 100 MPa in even stress, a factor of 355 / 100 to its yield strength and 470 / 100 to its tensile strength, and longer by 100 MPa over 210000 MPa of 100 mm, 0.047619 mm, with 0.3 of its strain across: the far corner moves 0.047662 mm."},
+  {"cmd": "add_simulation_study", "name": "Pull", "bodies": ["F1.b0"],
+    "supports": [{"name": "X", "faces": ["F1:side3"], "type": "displacement", "x": 0},
+                 {"name": "Y", "faces": ["F1:side0"], "type": "displacement", "y": 0},
+                 {"name": "Z", "faces": ["F1:bottom"], "type": "displacement", "z": 0}],
+    "loads": [{"name": "Pull", "faces": ["F1:side1"], "type": "force", "force": [10000, 0, 0]}],
+    "mesh": {"max_size": 10}},
+  {"cmd": "solve_simulation_study", "name": "Pull"},
+  {"expect": {"query": {"query": "simulation_results", "study": "Pull"}, "tolerance": 1e-3, "result": {
+    "solved": true, "current": true, "cases": [{
+      "max_von_mises": {"value": 100, "body": "Body1", "tensile_strength": 470},
+      "min_safety_factor": {"value": 3.55, "body": "Body1"},
+      "min_tensile_factor": {"value": 4.7, "body": "Body1"},
+      "max_displacement": {"value": 0.047662}}]}}}
+]

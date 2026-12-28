@@ -62,7 +62,10 @@ cancel() {
 }
 
 for frontend in $frontends; do
-  for scheme in light dark; do
+  # Nothing in the Qt steps looks at the theme: qt runs light, native both.
+  schemes=light
+  [ "$frontend" = qt ] || schemes='light dark'
+  for scheme in $schemes; do
   script=$UI_OUT/make-tab-$frontend-$scheme.mitcad-ui
   {
     echo '# SPDX-License-Identifier: MIT'
@@ -83,7 +86,7 @@ for frontend in $frontends; do
     else
       echo 'window-resize 1280 820'
     fi
-    echo "expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue Topology 'Print Strength' Aerodynamics Propeller Pump Airflow '3D Print' Laser CNC Manage"
+    echo "expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue 'Drop Test' Vibration Topology 'Print Strength' Aircraft Propeller Pump 'External Flow' '3D Print' Laser CNC Manage"
     if [ "$frontend" = qt ]; then
       echo 'mark'
       # Make's workspace first where the toolbar panel has the selector
@@ -133,7 +136,7 @@ for frontend in $frontends; do
       echo "click-logged 'Browser Root/Bodies/Body2'"
       echo "expect-log 'printer Bench \\(component Root\\); process Standard \\(component Root\\); own: Walls = 5 \\(body Body2\\)'"
     fi
-    # The picture for the ticket (light and dark, Qt and AppKit).
+    # The picture for the ticket (Qt light; AppKit light and dark).
     echo "screenshot '$MITCAD_TEST_WORK/make-tab-$frontend-$scheme.png'"
     if [ "$frontend" = native ]; then
       # No markers on the other tabs.

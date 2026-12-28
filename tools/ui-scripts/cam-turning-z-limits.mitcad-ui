@@ -40,11 +40,11 @@ expect-input-text limit_from '^-2 mm$'
 expect-input-text limit_to '^-8 mm$'
 expect-input-text limit_x '^30 mm$'
 expect-widget-property label_limit_from text "Limit Z+"
-expect-widget-property label_limit_from toolTip "The end of the cut towards the face (the Z+ side), in the work's Z"
-expect-widget-property input_limit_from toolTip "The end of the cut towards the face (the Z+ side), in the work's Z"
+expect-widget-property label_limit_from toolTip "The end of the cut on the Z+ side, towards the face, in the work's Z"
+expect-widget-property input_limit_from toolTip "The end of the cut on the Z+ side, towards the face, in the work's Z"
 expect-widget-property label_limit_to text "Limit Z-"
-expect-widget-property label_limit_to toolTip "The end of the cut towards the chuck (the Z- side), in the work's Z"
-expect-widget-property input_limit_to toolTip "The end of the cut towards the chuck (the Z- side), in the work's Z"
+expect-widget-property label_limit_to toolTip "The end of the cut on the Z- side, towards the chuck, in the work's Z"
+expect-widget-property input_limit_to toolTip "The end of the cut on the Z- side, towards the chuck, in the work's Z"
 expect-widget-property label_limit_x text "Limit X"
 # Values typed into Limit Z+ and Limit Z- go to limit_from and limit_to.
 type-in '^Panel Turn Roughing input limit_from at ' '-3 mm'
@@ -72,11 +72,11 @@ expect-input-text limit_from '^-1 mm$'
 expect-input-text limit_to '^-6 mm$'
 expect-input-text limit_x '^$'
 expect-widget-property label_limit_from text "Limit Z+"
-expect-widget-property label_limit_from toolTip "The end of the cut towards the face (the Z+ side), in the work's Z"
-expect-widget-property input_limit_from toolTip "The end of the cut towards the face (the Z+ side), in the work's Z"
+expect-widget-property label_limit_from toolTip "The end of the cut on the Z+ side, towards the face, in the work's Z"
+expect-widget-property input_limit_from toolTip "The end of the cut on the Z+ side, towards the face, in the work's Z"
 expect-widget-property label_limit_to text "Limit Z-"
-expect-widget-property label_limit_to toolTip "The end of the cut towards the chuck (the Z- side), in the work's Z"
-expect-widget-property input_limit_to toolTip "The end of the cut towards the chuck (the Z- side), in the work's Z"
+expect-widget-property label_limit_to toolTip "The end of the cut on the Z- side, towards the chuck, in the work's Z"
+expect-widget-property input_limit_to toolTip "The end of the cut on the Z- side, towards the chuck, in the work's Z"
 expect-widget-property label_limit_x text "Limit X"
 key Escape
 wait-idle
@@ -90,9 +90,9 @@ expect-input-text limit_from '^$'
 expect-input-text limit_to '^$'
 expect-input-text limit_x '^$'
 expect-widget-property label_limit_from text "Limit Z+"
-expect-widget-property label_limit_from toolTip "The end of the cut towards the face (the Z+ side), in the work's Z"
+expect-widget-property label_limit_from toolTip "The end of the cut on the Z+ side, towards the face, in the work's Z"
 expect-widget-property label_limit_to text "Limit Z-"
-expect-widget-property label_limit_to toolTip "The end of the cut towards the chuck (the Z- side), in the work's Z"
+expect-widget-property label_limit_to toolTip "The end of the cut on the Z- side, towards the chuck, in the work's Z"
 expect-widget-property label_limit_x text "Limit X"
 key Escape
 wait-idle
@@ -104,9 +104,9 @@ wait-log '^CAM turning panel turn_finish: setup Setup [12], tool 1$'
 expect-input-text limit_from '^$'
 expect-input-text limit_to '^$'
 expect-widget-property label_limit_from text "Limit Z+"
-expect-widget-property label_limit_from toolTip "The end of the cut towards the face (the Z+ side), in the work's Z"
+expect-widget-property label_limit_from toolTip "The end of the cut on the Z+ side, towards the face, in the work's Z"
 expect-widget-property label_limit_to text "Limit Z-"
-expect-widget-property label_limit_to toolTip "The end of the cut towards the chuck (the Z- side), in the work's Z"
+expect-widget-property label_limit_to toolTip "The end of the cut on the Z- side, towards the chuck, in the work's Z"
 expect-widget-property label_limit_x text "Limit X"
 key Escape
 wait-idle

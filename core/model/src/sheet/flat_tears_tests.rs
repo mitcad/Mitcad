@@ -124,6 +124,11 @@ fn the_flat_pattern_lists_each_tear() {
 fn region_with_top(top: SegmentGeometry) -> MaterialRegion {
     let mut pieces = notched();
     pieces[6] = top;
+    region_of(pieces)
+}
+
+/// A Flat Pattern's region of one loop of `pieces`.
+fn region_of(pieces: Vec<SegmentGeometry>) -> MaterialRegion {
     let segments = pieces
         .into_iter()
         .enumerate()
@@ -171,7 +176,9 @@ fn the_cut_sheets_outline_is_closed_across_a_tears_mouth() {
                 [60.0, 20.0]
             ))
     );
-    assert_eq!(tears(&[region]).len(), 1);
+    let found = tears(&[region]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!((found[0].length - 5.0).abs() <= 1e-6, "{found:?}");
 }
 
 #[test]
@@ -211,21 +218,6 @@ fn a_notch_wider_than_the_slit_stays_in_the_cut_sheets_outline() {
     pieces[3] = line([55.0, 16.0], [55.0, 16.0 + 2.0 * C]);
     pieces[4] = line([55.0, 16.0 + 2.0 * C], [60.0, 16.0 + 2.0 * C]);
     pieces[5] = line([60.0, 16.0 + 2.0 * C], [60.0, 20.0]);
-    let segments = pieces
-        .into_iter()
-        .enumerate()
-        .map(|(i, geometry)| SheetSegment {
-            id: SheetCurveId::Generated {
-                feature: "F3".parse().expect("a uid"),
-                slot: 20 + i as u32,
-            },
-            geometry,
-        })
-        .collect();
-    let region = MaterialRegion::from_legacy(&SheetRegion {
-        loops: vec![SheetLoop { segments }],
-    })
-    .expect("a region");
-    let loops = super::super::flat_dxf::outline_loops(&[region]).expect("an outline");
+    let loops = super::super::flat_dxf::outline_loops(&[region_of(pieces)]).expect("an outline");
     assert_eq!(loops[0].pieces.len(), 8, "{loops:?}");
 }

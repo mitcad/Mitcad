@@ -3358,6 +3358,26 @@ pub(super) struct SketchSource<'a> {
     pub(super) acknowledged: bool,
 }
 
+/// `def` as the values of `params` draw it, to solve it where no evaluation
+/// did (a suppressed sketch): its equation curves where their formulas put
+/// them (mitcad#2237), its airfoils from their values (mitcad#6184).
+pub(super) fn drawn_now<'a>(
+    def: &'a SketchDef,
+    params: &mitcad_model::parameters::Parameters,
+) -> Result<std::borrow::Cow<'a, SketchDef>, String> {
+    if def.equations.is_empty() && def.airfoils.is_empty() {
+        return Ok(std::borrow::Cow::Borrowed(def));
+    }
+    let mut def = def.clone();
+    let _ = mitcad_model::sketch::equation::follow_formulas(&mut def, params.table());
+    mitcad_model::sketch::sketch_airfoil::follow(&mut def, &mut |id| {
+        params
+            .value(id)
+            .ok_or_else(|| format!("parameter {} does not exist", params.name(id)))
+    })?;
+    Ok(std::borrow::Cow::Owned(def))
+}
+
 /// The `sketch` query's answer for a sketch: definition, solved geometry,
 /// status and regions.
 pub(super) fn sketch_def_json<K: Kernel>(
@@ -3517,6 +3537,13 @@ pub(super) fn sketch_def_json<K: Kernel>(
             })
             .collect();
         let offset_labels = mitcad_model::sketch::offset_labels::offset_labels(def);
+        // The parameters a dimension is linked to, not its own (mitcad#7410).
+        let linked = mitcad_model::sketch::parameter_links::linked_parameters(
+            def,
+            params,
+            uid,
+            &offset_labels,
+        );
         let dimensions: Vec<Value> = def
             .dimensions
             .iter()
@@ -3554,6 +3581,11 @@ pub(super) fn sketch_def_json<K: Kernel>(
                         value["limited"] = json!(limited.as_str());
                         value["limit_message"] = json!(super::limits::message(param));
                     }
+                }
+                // Its value is a parameter's name alone (mitcad#7410): the
+                // expression above is that parameter's, not typed here.
+                if d.value.is_some_and(|id| linked.contains(&id)) {
+                    value["parameter_link"] = json!(true);
                 }
                 // A distance dimension of an offset (mitcad#3468): the
                 // offset whose distance it shows and its rank there; a view
@@ -4084,16 +4116,62 @@ pub(super) fn sketch_def_json<K: Kernel>(
         // The ends of the profile curves that meet nothing (mitcad#5753),
         // as the regions found them: sketch mode's Show Open Ends marks
         // each and counts them, without finding any intersection again.
+        // With them the joins where a closed loop is lost to the regions
+        // (mitcad#7298), so that a missing profile always has a mark.
         let open_ends: Vec<Value> = output
             .map(|o| {
-                o.layout
+                let ends = o
+                    .layout
                     .open_ends()
                     .iter()
-                    .map(|end| json!({"point": end.point, "curve": end.curve.to_string()}))
-                    .collect()
+                    .map(|end| json!({"point": end.point, "curve": end.curve.to_string()}));
+                let breaks = o.layout.loop_breaks().iter().map(|found| {
+                    json!({"point": found.point, "curve": found.curves[0].to_string(),
+                           "loop_break": true})
+                });
+                ends.chain(breaks).collect()
             })
             .unwrap_or_default();
         result["open_ends"] = json!(open_ends);
+        // The distance labels of derived offsets (mitcad#7206), which have
+        // no dimension: where each stands across its gap. A view draws them
+        // as the labels `offset_label` marks among the dimensions.
+        if let Some(solved) = &solved {
+            let labels: Vec<Value> =
+                mitcad_model::sketch::offset_labels::derived_labels(def, solved, &|id| {
+                    params.value(id)
+                })
+                .iter()
+                .map(|l| {
+                    let mut value = json!({
+                        "offset": l.offset.to_string(),
+                        "source": Ref::Curve(l.source),
+                        "copy": Ref::Curve(l.copy),
+                        "from": l.from,
+                        "to": l.to,
+                        "value": params.name(l.distance),
+                        "measured": params.value(l.distance),
+                    });
+                    if let Some(param) = params.get(l.distance) {
+                        value["expression"] = json!(param.expression());
+                        value["comment"] = json!(param.comment());
+                        // A limit took effect (mitcad#665).
+                        if let Some(limited) = param.limited() {
+                            value["limited"] = json!(limited.as_str());
+                            value["limit_message"] = json!(super::limits::message(param));
+                        }
+                    }
+                    // As on a dimension (mitcad#7410).
+                    if linked.contains(&l.distance) {
+                        value["parameter_link"] = json!(true);
+                    }
+                    value
+                })
+                .collect();
+            if !labels.is_empty() {
+                result["derived_offset_labels"] = json!(labels);
+            }
+        }
         // The points, curves, constraints and dimensions in the order they
         // were made (mitcad#1492): sketch mode's list of them.
         let order: Vec<String> = def
@@ -5568,7 +5646,13 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     ];
                     for (of, v) in &numbers {
                         if let Some(v) = v {
-                            edit.set_text_number(uid, *of, v)?;
+                            if *of == TextNumberKind::Angle && edit.text_in_frame(uid) {
+                                // A text in a frame runs along it: its
+                                // angle turns the frame (mitcad#6990).
+                                edit.turn_text_frame(uid, v)?;
+                            } else {
+                                edit.set_text_number(uid, *of, v)?;
+                            }
                         }
                     }
                     // Its text from a text parameter, or no longer
@@ -7205,13 +7289,39 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
         let link = def.plane_link.clone();
         let occurrence = link.as_ref().map(|l| &l.source.0[..]);
         let context = link.as_ref().map(|l| &l.target.0[..]);
+        // The saved Position the plane is seen in (mitcad#7094).
+        let position = match link.as_ref().and_then(|l| l.position) {
+            Some(id) => Some(
+                self.assembly_positions()
+                    .iter()
+                    .find(|p| p.id == id)
+                    .map(|p| p.name.clone())
+                    .ok_or_else(|| {
+                        ApiError(mitcad_model::assembly_positions::MISSING_POSITION.to_owned())
+                    })?,
+            ),
+            None => None,
+        };
         let depth = self.undo_depth();
         let label = format!("Convert to Unlinked Sketch Geometry in {name}");
         // The projections made for it go again when it fails (mitcad#6778).
         self.taken_back_if_failed(|doc| {
             for source in &sources {
-                let report =
-                    doc.project_from(sketch, source, body, true, occurrence, context, false)?;
+                let report = match &position {
+                    Some(position) => doc.project_in_position(
+                        sketch,
+                        Some(source),
+                        body,
+                        occurrence,
+                        context,
+                        false,
+                        false,
+                        position,
+                    )?,
+                    None => {
+                        doc.project_from(sketch, source, body, true, occurrence, context, false)?
+                    }
+                };
                 for r in report.entities {
                     if !refs.contains(&r) {
                         refs.push(r);

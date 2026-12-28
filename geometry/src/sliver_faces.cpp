@@ -248,7 +248,10 @@ void curves_onto(const TopoDS_Face& face, double tolerance) {
     Approx_CurveOnSurface approx(new Geom2dAdaptor_Curve(pcurve, first, last), new GeomAdaptor_Surface(surface),
                                  first, last, 0.1 * tolerance);
     approx.Perform(1000, 14, GeomAbs_C1, true, false);
-    if (!approx.IsDone() || !approx.HasResult() || approx.Curve3d().IsNull()) {
+    // The edge keeps its curve where the new one is not on the outline
+    // within the tolerance (mitcad#7052).
+    if (!approx.IsDone() || !approx.HasResult() || !(approx.MaxError3d() <= tolerance) ||
+        approx.Curve3d().IsNull()) {
       continue;
     }
     builder.UpdateEdge(edge, approx.Curve3d(), BRep_Tool::Tolerance(edge));

@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+# Check Geometry stopped by the progress dialog's Cancel (mitcad#7139,
+# GitHub mitcad/Mitcad#2008: the check of a complex model went on for over
+# 20 minutes after Cancel, the window blocked), on check-geometry.json (an
+# open box, Body1: a surface body of five faces with one opening).
+#   1. The check's kernel call made half a minute long and deaf to every
+#      cancel (kernel-hang), as a pass of the kernel that asks nothing:
+#      Check Geometry on Body1 shows the progress dialog; its own Cancel
+#      button is clicked. The job ends, the dialog closes and the panel says
+#      that the inspection was canceled, with no finding of it.
+#   2. The window takes input: without the hang, Gap Search changed to 2 mm
+#      runs a fresh check to its end, the opening found.
+#   3. Escape: nothing is kept, the design is as it was.
+# Run by tools/ui-check-geometry-cancel-test.sh.
+expect-ever 'View area' 600
+wait-idle 60
+command view.fit
+wait-idle
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser Root/Bodies/Body1 at ' 30
+wait-idle
+capture-undo-depth before_check
+
+# --- 1. A long check, canceled with the dialog's button.
+mark
+command inspect.check_geometry
+wait-log '^Command Check Geometry started' 20
+wait-idle
+kernel-hang 30
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Progress dialog shown: check_geometry$' 20
+expect-model-busy true
+qt-cancel-progress check_geometry
+wait-log '^Computing check_geometry cancelled after [0-9]+ ms$' 10
+wait-log '^Inspect Check Geometry: cancelled$' 10
+wait-log '^Panel Check Geometry message.*: Inspection canceled; change an input to try again[.]$' 10
+wait-idle 10
+expect-model-busy false
+expect-no-log '^Panel Check Geometry result (values|Openings)|^Inspect Check Geometry: invalid|^Panel Check Geometry error: '
+
+# --- 2. An input changed: a fresh check, to its end.
+kernel-hang 0
+mark
+type-in '^Panel Check Geometry input gap at ' '2 mm'
+wait-log '^Inspect Check Geometry: invalid 0, opening 1, warning 0; Body1 surface: opening 1$' 30
+wait-log '^Panel Check Geometry result Openings [(]1[)]: Open boundary 1 = 60 mm round$' 20
+wait-idle 30
+expect-no-log '^Inspect Check Geometry: cancelled$'
+
+# --- 3. Closed: the design as it was.
+mark
+key Escape
+wait-log '^Command Check Geometry cancelled$' 20
+wait-idle
+expect-undo-depth ${before_check} 0
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

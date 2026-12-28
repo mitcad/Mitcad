@@ -14,7 +14,7 @@ group of its own in the crate's `tests/<group>/main.rs`
 |---|---|---|
 | `api` | `core.model.api` | Commands and queries in general: the document query, the browser, named views and DXF insert, small UI gaps and metric defaults, failed features, inserting at a timeline position, autoselected profiles, faces and edges, text parameters, parameter limits, the result caches and store, cancelling recomputes, preview placement, tables, the rolled-back features evaluated beside the document (mitcad#1267) |
 | `appearance` | `core.model.appearance` | Appearances, texture maps, render settings, mesh export, typed properties, materials |
-| `analysis` | `core.model.analysis` | Section analyses, Measure, plane geometry, measurement objects and annotations, image references |
+| `analysis` | `core.model.analysis` | Section analyses, Measure, plane geometry, measurement objects and annotations, image references and decals, also in `model_render`'s pictures (mitcad#7204) |
 | `sketch` | `core.model.sketch` | The general sketch: entities, constraints and dimensions, the sketch's axes and plane, inactive constraints, one solve per edit |
 | `sketch-offset` | `core.model.sketch-offset` | Sketch offsets: tangent corners, vanishing curves, several outlines, open chains, offsets freed from their source, round corners, points on derived offsets (mitcad#2867) |
 | `sketch-edit` | `core.model.sketch-edit` | Editing sketches: copy and paste, selections dragged, Sketch Scale, Mirror, Trim, Move/Copy, Extend to Meet, placed dimension values that move and turn (mitcad#2867) |
@@ -27,7 +27,7 @@ group of its own in the crate's `tests/<group>/main.rs`
 | `features-profile` | `core.model.features-profile` | Profile features (extrude options, revolve, hole, thread), extents up to a point, Extrude To Next |
 | `features-extrude` | `core.model.features-extrude` | Extrude scopes, extrudes from faces, the scopes of automatic and inserted cuts (mitcad#2867), profile offsets of Extrude and Revolve (mitcad#3211) |
 | `features-sweep` | `core.model.features-sweep` | Sweeps, lofts, pipes, coils, ribs and webs, thin walls along splines (mitcad#2867) |
-| `features-curves` | `core.model.features-curves` | The curve tools: Intersection Curve, Helix Curve, Isoparametric Curve (mitcad#2867), Blend Curve (mitcad#3116) |
+| `features-curves` | `core.model.features-curves` | The curve tools: Intersection Curve, Helix Curve, Isoparametric Curve (mitcad#2867), Blend Curve (mitcad#3116), Silhouette Curve (mitcad#7003) |
 | `features-holes` | `core.model.features-holes` | Holes (clearance holes by screw size, press-fit holes, print shapes, nut pockets and inserts, print bridging) and threads (fit, Auto Fix, mirrored taps and threads) (mitcad#2867) |
 | `features-solid` | `core.model.features-solid` | Patterns, mirrors, combine, moves, alignments, scales and primitives, dressups' picked edges, Dogbone, thread ends |
 | `features-patterns` | `core.model.features-patterns` | Renamed references, automatic operations and Auto Fix, patterns about two axes, of a pattern's element and of identical copies, mirrors that rebuild, runs of cuts (mitcad#2867) |
@@ -50,7 +50,8 @@ group of its own in the crate's `tests/<group>/main.rs`
 | `build-timber` | `core.model.build-timber` | BUILD: timber, wall bearings and splices, fasteners, profiled boards, the cut list, bound lengths, library sources |
 | `imports` | `core.model.imports` | The imports' tests that need the api (mitcad#831): the `.ipt` reader's test designs replayed by the import, the IFC import's property set levels, the `.solidcraft` import's contact sets, motion studies and motion links |
 | `cam` | `core.model.cam` | CAM (mitcad#1013): setups, operations, machines and tool libraries, toolpaths from faces, profiles and points, out-of-date marks, G-code in millimetres and inches, the design file's `cam` section, the machine library's files |
-| `support` | — | Not tests: the api's commands compiled once for the mock kernel and shared by every crate here (`api.rs`, mitcad#2867) and by the unit tests of `core/model-api`, `core/vcs` and `core/import` (mitcad#3741), and BUILD's test library of synthetic parts, shared by the BUILD crates |
+| `lightest` | `core.fea.lightest` | The search for the lightest shape and print (mitcad#6645) against closed solutions: it solves studies through the model, so it is not among the solver's own tests (`core/fea`), and it needs no api |
+| `support` | — | Not tests: the api's commands compiled once for the mock kernel and shared by every crate here (`api.rs`, mitcad#2867) and by the unit tests of `core/model-api`, `core/vcs` and `core/import` (mitcad#3741), BUILD's test library of synthetic parts, shared by the BUILD crates, and a library of valves with a joint (`valves.rs`, mitcad#7319) |
 | `support-queries` | — | Not tests: the api's queries compiled once for the mock kernel, below `support`, which links them (its commands reach them) and re-exports `query` (mitcad#3741) |
 | `support-import` | — | Not tests: the design import's replay compiled once for the mock kernel, shared by `imports` and the unit tests of `core/import` (mitcad#3741) |
 

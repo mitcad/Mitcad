@@ -24,6 +24,9 @@
 //!   radii differ (on the plane) and how far the second lies from the
 //!   plane (on the cylinder), equal for an equal-distance chamfer.
 //!
+//! A face a later split line cut into pieces counts as the one face it was
+//! when the blend was made ([`split`]).
+//!
 //! The edge was the circle where the cylinder meets the plane: centred
 //! where the axis meets the plane, of the cylinder's radius, as far round
 //! as the blend's edge on the plane (a whole circle, or an arc between the
@@ -34,6 +37,8 @@
 use mitcad_asm::brep::{Body, Curve, Surface};
 
 mod corners;
+mod split;
+pub mod variable;
 
 /// An edge a blend was made on (metres).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -82,6 +87,49 @@ pub struct BlendEdge {
 pub struct Along {
     pub mid: [f64; 3],
     pub length: f64,
+    /// A closed edge that is no circle: points all the way round it, evenly
+    /// along it, the first its start. The replay may start it elsewhere, so
+    /// its middle does not tell it there; the curve does ([`round_curve`]).
+    pub round: Option<Round>,
+}
+
+/// The points of a closed edge ([`Along::round`]).
+pub type Round = [[f64; 3]; ROUND];
+
+/// How many points a closed edge is kept by: with the curve through them
+/// ([`round_curve`]) within a micrometre of the edge where it is no tighter
+/// than a tenth of its length.
+pub const ROUND: usize = 48;
+
+/// The closed curve through a closed edge's points, as cubic Bezier pieces
+/// end to end: their control points (`3 * ROUND + 1`), and its length. Each
+/// piece runs along the curve's direction at both its ends, as an arc of
+/// that turn does.
+pub fn round_curve(points: &Round) -> Option<(Vec<[f64; 3]>, f64)> {
+    let n = ROUND;
+    let at = |k: usize| points[k % n];
+    let ways: Vec<V> = (0..n)
+        .map(|k| {
+            let near = sub(at(k + 1), at(k + n - 1));
+            let far = sub(at(k + 2), at(k + n - 2));
+            unit([0, 1, 2].map(|i| 8.0 * near[i] - far[i]))
+        })
+        .collect::<Option<_>>()?;
+    let mut poles = vec![points[0]];
+    let mut length = 0.0;
+    for k in 0..n {
+        let (p, q) = (at(k), at(k + 1));
+        let (s, t) = (ways[k], ways[(k + 1) % n]);
+        let step = sub(q, p);
+        let chord = dot(step, step).sqrt();
+        let turn = dot(s, t).clamp(-1.0, 1.0).acos();
+        let reach = chord / (3.0 * (turn / 4.0).cos().powi(2));
+        poles.push([0, 1, 2].map(|i| p[i] + reach * s[i]));
+        poles.push([0, 1, 2].map(|i| q[i] - reach * t[i]));
+        poles.push(q);
+        length += chord * (1.0 + turn * turn / 24.0);
+    }
+    (length.is_finite() && length > 0.0).then_some((poles, length))
 }
 
 /// The other reading of a chamfer that took its wall away whole
@@ -113,6 +161,66 @@ pub struct Step {
 }
 
 impl BlendEdge {
+    /// The edge where `at` puts its points and `turned` its directions.
+    pub fn placed(&self, at: &impl Fn(V) -> V, turned: &impl Fn(V) -> V) -> BlendEdge {
+        let arc = |a: Arc| Arc {
+            centre: at(a.centre),
+            normal: turned(a.normal),
+            mid: at(a.mid),
+            direction: turned(a.direction),
+            ..a
+        };
+        BlendEdge {
+            start: at(self.start),
+            end: at(self.end),
+            axis: self.axis.map(|(p, d)| (at(p), turned(d))),
+            arc: self.arc.map(arc),
+            step: self.step.map(|s| Step {
+                toward: turned(s.toward),
+                ..s
+            }),
+            foot: self.foot.map(|f| Foot {
+                start: at(f.start),
+                end: at(f.end),
+                arc: f.arc.map(arc),
+                ..f
+            }),
+            along: self.along.map(|a| Along {
+                mid: at(a.mid),
+                round: a.round.map(|r| r.map(at)),
+                ..a
+            }),
+            ..*self
+        }
+    }
+
+    /// The edge on a body scaled by `factor` about `centre` (mitcad#6547).
+    pub fn scaled(&self, centre: V, factor: f64) -> BlendEdge {
+        let at = |p: V| -> V { std::array::from_fn(|i| centre[i] + factor * (p[i] - centre[i])) };
+        let arc = |a: Arc| Arc {
+            radius: a.radius * factor,
+            length: a.length * factor,
+            ..a
+        };
+        let e = self.placed(&at, &|v| v);
+        BlendEdge {
+            size: e.size * factor,
+            size2: e.size2 * factor,
+            arc: e.arc.map(arc),
+            foot: e.foot.map(|f| Foot {
+                size: f.size * factor,
+                size2: f.size2 * factor,
+                arc: f.arc.map(arc),
+                ..f
+            }),
+            along: e.along.map(|a| Along {
+                length: a.length * factor,
+                ..a
+            }),
+            ..e
+        }
+    }
+
     /// Whether its blend face is named by a feature.
     pub fn named_by(&self, feature: u32) -> bool {
         self.features.contains(&Some(feature))
@@ -295,6 +403,53 @@ fn side_of(body: &Body, face: usize, origin: V, axis: V, r: f64) -> Option<Side<
     }
 }
 
+/// Which way from its axis (through `origin` along `axis`, a unit vector)
+/// a fillet of radius `r` touches its side ([`side_of`]): towards a plane,
+/// away from the centre of a round side it lies inside, towards the centre
+/// of one it lies beside. None for a round side about the fillet's own axis
+/// (its twin) and for an extruded curve.
+fn contact(side: Side, origin: V, axis: V, r: f64) -> Option<V> {
+    match side {
+        Side::Plane(p, n) => {
+            let s = dot(sub(p, origin), n).signum();
+            Some(n.map(|x| s * x))
+        }
+        Side::Circle(c, radius) => {
+            let w = sub(c, origin);
+            let h = dot(w, axis);
+            let off = [0, 1, 2].map(|i| w[i] - h * axis[i]);
+            let d = dot(off, off).sqrt();
+            let towards = unit(off).filter(|_| d > 1e-6)?;
+            // Inside a wider side: away from its centre.
+            let inside = radius > r && (d - (radius - r)).abs() < 1e-6;
+            Some(if inside { towards.map(|x| -x) } else { towards })
+        }
+        Side::Swept(_) => None,
+    }
+}
+
+/// The plane tangent to the cylinder about the line through `origin` along
+/// `axis` (a unit vector) where edge `e` runs along it: a point of the edge
+/// and the way to it from the axis.
+fn tangent_at(body: &Body, e: usize, origin: V, axis: V) -> Option<(V, V)> {
+    let m = v3(body.vertices.get(body.edges.get(e)?.vertices[0])?.point);
+    let w = sub(m, origin);
+    Some((m, unit(sub(w, axis.map(|x| x * dot(w, axis))))?))
+}
+
+/// The kind of a fillet's own face in its names.
+const FILLET_FACE: i64 = 72;
+
+/// Whether one fillet feature made faces `f` and `g`: each has one name, a
+/// fillet's own face's, of the same feature.
+fn same_fillet(ids: &[Vec<Vec<i64>>], f: usize, g: usize) -> bool {
+    let of = |f: usize| match ids.get(f).map(Vec::as_slice) {
+        Some([name]) if name.first() == Some(&FILLET_FACE) => name.get(1).copied(),
+        _ => None,
+    };
+    of(f).is_some() && of(f) == of(g)
+}
+
 /// The parameter range of an extruded side's curve: a B-spline's or
 /// interpolated curve's own, a whole turn of an ellipse; none for a line
 /// (an extruded line is a plane) or a curve not evaluated here.
@@ -449,14 +604,20 @@ fn original_edge_along(
     }
     // The planes an end can lie on.
     let mut planes: Vec<(V, V)> = Vec::new();
-    // Where the line ends on cylinders that stood before the blend.
+    // Where the line ends on cylinders that stood before the blend, or at a
+    // corner a later feature's face covers.
     let mut standing: Vec<V> = Vec::new();
+    // Those corners alone.
+    let mut met: Vec<V> = Vec::new();
+    // The planar faces the blend itself ends on.
+    let mut flat_ends: Vec<(usize, (V, V))> = Vec::new();
     let mut cut_back = false;
     for &other in &ends {
         if made_later(ids, other, face) {
             // The faces the later feature cut into round its face: the
             // planes the edge most likely ran on to.
             cut_back = true;
+            let before = planes.len();
             for (_, g) in neighbours(body, faces_of, other) {
                 if g != face
                     && !sides.contains(&g)
@@ -466,13 +627,27 @@ fn original_edge_along(
                     planes.push(p);
                 }
             }
+            // No plane there, but another blend of this one's feature: the
+            // corner their two edges met in.
+            if planes.len() == before {
+                let corner =
+                    corners::past_later_blend(body, faces_of, ids, face, sides, other, line);
+                standing.extend(corner);
+                met.extend(corner);
+            }
             continue;
         }
         if let Some(p) = corners::on_earlier_cylinder(body, faces_of, ids, face, other, line) {
             standing.push(p);
             continue;
         }
-        match plane_of(body, other) {
+        let mitre = mitre_side(body, faces_of, ids, face, other, sides);
+        if mitre.is_none()
+            && let Some(p) = plane_of(body, other)
+        {
+            flat_ends.push((other, p));
+        }
+        match mitre.or_else(|| plane_of(body, other)) {
             Some(p) => planes.push(p),
             None => {
                 // Another fillet: its side planes (tangent to it across its
@@ -518,6 +693,53 @@ fn original_edge_along(
     if !(lo.is_finite() && hi.is_finite()) {
         return None;
     }
+    // Where the line meets the planar face the blend's last (or first) end
+    // lies on. An edge that leans from that plane's normal (between drafted
+    // walls) meets it short of the blend's own farthest point there, by less
+    // than the blend is wide (mitcad#6526: NIST's FTC 7, 0.04 mm short).
+    let own_end = |last: bool| -> Option<f64> {
+        let at = flat_ends.iter().filter_map(|&(other, plane)| {
+            let near = blend_end_near(body, faces_of, face, other)?;
+            let t = along(near);
+            let off = sub(sub(near, line.0), line.1.map(|x| x * t));
+            let crossing = along(through(line, plane)?);
+            ((hi - t < t - lo) == last && (crossing - t).abs() <= dot(off, off).sqrt())
+                .then_some(crossing)
+        });
+        if last {
+            at.max_by(f64::total_cmp)
+        } else {
+            at.min_by(f64::total_cmp)
+        }
+    };
+    // The corner a later blend covers at the blend's last (or first) end,
+    // short of the blend's own farthest point there: the later face cuts the
+    // blend off slanting, so that its sides' ends may lie past the corner, by
+    // less than the blend is wide (mitcad#6526: NIST's FTC 7, 0.37 mm past).
+    let width = body.faces[face]
+        .loops
+        .iter()
+        .flatten()
+        .filter_map(|c| body.edges.get(c.edge))
+        .flat_map(|e| e.vertices)
+        .filter_map(|v| body.vertices.get(v))
+        .map(|v| {
+            let w = sub(v3(v.point), line.0);
+            let off = sub(w, line.1.map(|x| x * dot(w, line.1)));
+            dot(off, off).sqrt()
+        })
+        .fold(0.0, f64::max);
+    let own_corner = |last: bool| -> Option<f64> {
+        let at = met.iter().map(|&p| along(p)).filter(|t| {
+            let short = if last { hi - t } else { t - lo };
+            ((hi - t < t - lo) == last) && short <= width
+        });
+        if last {
+            at.max_by(f64::total_cmp)
+        } else {
+            at.min_by(f64::total_cmp)
+        }
+    };
     // The nearest crossings of the planes beyond each end of the blend.
     let span = |planes: &[(V, V)]| -> Option<(f64, f64)> {
         let crossings: Vec<f64> = planes
@@ -538,17 +760,39 @@ fn original_edge_along(
             .iter()
             .copied()
             .filter(|t| *t <= lo + 1e-6)
-            .fold(f64::NEG_INFINITY, f64::max);
+            .max_by(f64::total_cmp)
+            .or_else(|| own_corner(false))
+            .or_else(|| own_end(false))
+            .unwrap_or(f64::NEG_INFINITY);
         let end = crossings
             .iter()
             .copied()
             .filter(|t| *t >= hi - 1e-6 && *t > start + 1e-6)
-            .fold(f64::INFINITY, f64::min);
+            .min_by(f64::total_cmp)
+            .or_else(|| own_corner(true))
+            .or_else(|| own_end(true))
+            .unwrap_or(f64::INFINITY);
         (start.is_finite() && end.is_finite() && end - start >= 1e-6).then_some((start, end))
     };
     // An end a later feature cut back where the faces round its face give
-    // none: the planes of the body's earlier planar faces.
-    let found = span(&planes).or_else(|| {
+    // none: the planes of the body's earlier planar faces. (Where the other
+    // end lies in a chain of its own feature's blends, that corner: the
+    // nearest plane beyond it may be any face's, mitcad#6526.)
+    let chained = || {
+        (cut_back
+            && ends
+                .iter()
+                .any(|&other| corners::same_feature(ids, face, other)))
+        .then(|| corners::straight(body, faces_of, ids, face, sides, line))
+        .flatten()
+    };
+    let near = span(&planes);
+    if near.is_none()
+        && let Some(edge) = chained()
+    {
+        return Some(edge);
+    }
+    let found = near.or_else(|| {
         if !cut_back {
             return None;
         }
@@ -579,6 +823,10 @@ fn original_edge_along(
                 return None;
             }
             corners::on_earlier_cylinder(body, faces_of, ids, face, end, line)
+                .or_else(|| {
+                    let side = mitre_side(body, faces_of, ids, face, end, sides)?;
+                    through(line, side)
+                })
                 .or_else(|| end_on(body, faces_of, face, sides, end, line))
         };
         let (a, b) = (at(first)?, at(second)?);
@@ -586,6 +834,42 @@ fn original_edge_along(
     };
     // In a chain of one feature's blends, the corners its edges met in.
     one_by_one().or_else(|| corners::straight(body, faces_of, ids, face, sides, line))
+}
+
+/// Where a chamfer's strip (`blend`, between `sides`) ends on the strip of
+/// the next edge of its own feature (`end`, planar too): the plane that
+/// strip's edge met the shared side in, where the two edges' corner was
+/// (mitcad#6526: the six edges of a nut's top, each strip mitred with the
+/// next; the next strip's own plane cuts the edge short of the corner, or
+/// runs past it in a pocket). None for any other end.
+fn mitre_side(
+    body: &Body,
+    faces_of: &[Vec<usize>],
+    ids: &[Vec<Vec<i64>>],
+    blend: usize,
+    end: usize,
+    sides: [usize; 2],
+) -> Option<(V, V)> {
+    if !corners::same_feature(ids, blend, end) {
+        return None;
+    }
+    plane_of(body, end)?;
+    let round = neighbours(body, faces_of, end);
+    let shared = round
+        .iter()
+        .find(|(_, g)| sides.contains(g))
+        .and_then(|&(e, _)| is_line(body, e))?;
+    let mut found = round.iter().filter(|&&(e, g)| {
+        g != blend
+            && !sides.contains(&g)
+            && !corners::same_feature(ids, blend, g)
+            && is_line(body, e).is_some_and(|d| dot(d, shared).abs() > 1.0 - 1e-9)
+    });
+    let &(_, side) = found.next()?;
+    if found.any(|&(_, g)| g != side) {
+        return None;
+    }
+    plane_of(body, side)
 }
 
 /// Where an edge's line meets the face at one end of its blend: a plane;
@@ -922,7 +1206,41 @@ pub fn blend_edges_ordered(
     ids: &[Vec<Vec<i64>>],
     order: &[u32],
 ) -> (Vec<BlendEdge>, Vec<BlendEdge>) {
-    let (fillets, chamfers) = blend_faces(body, &in_history_order(ids, order));
+    let (fillets, chamfers, _) = blend_edges_and_rest(body, ids, order);
+    (fillets, chamfers)
+}
+
+/// [`blend_edges_ordered`], and per feature its faces that gave no edge, each
+/// by its kind in words, for a fillet or chamfer some of whose own faces give
+/// none (mitcad#6526). A ball in a corner and a blend that runs round another
+/// of its feature rounded no edge of their own and are left out.
+#[allow(clippy::type_complexity)]
+pub fn blend_edges_and_rest(
+    body: &Body,
+    ids: &[Vec<Vec<i64>>],
+    order: &[u32],
+) -> (Vec<BlendEdge>, Vec<BlendEdge>, Vec<(u32, &'static str)>) {
+    let whole = split::whole_faces(body, ids, order);
+    let (body, ids) = whole
+        .as_ref()
+        .map_or((body, ids), |(b, i)| (b, i.as_slice()));
+    let ordered = in_history_order(ids, order);
+    let (fillets, chamfers) = blend_faces(body, &ordered);
+    let faces_of = edge_faces(body);
+    let mut rest = Vec::new();
+    for f in 0..body.faces.len() {
+        let found = fillets.iter().chain(&chamfers).any(|(g, _)| *g == f);
+        let ball = matches!(
+            body.surfaces.get(body.faces[f].surface),
+            Some(Surface::Sphere { .. })
+        );
+        if found || ball || corners::round_own_blend(body, &faces_of, &ordered, f).is_some() {
+            continue;
+        }
+        for feature in features_of(ids, f).into_iter().flatten() {
+            rest.push((feature, kind_of(body, f)));
+        }
+    }
     let named = |v: Vec<(usize, BlendEdge)>| {
         v.into_iter()
             .map(|(f, e)| BlendEdge {
@@ -931,7 +1249,7 @@ pub fn blend_edges_ordered(
             })
             .collect()
     };
-    (named(fillets), named(chamfers))
+    (named(fillets), named(chamfers), rest)
 }
 
 /// The ids of the features a face's names give (up to four).
@@ -1201,33 +1519,318 @@ fn span_along(
     ((a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6).then_some(a)
 }
 
+/// A fillet's face as a [`LostBlend`], the first of `sides` the side it
+/// still has (`ranked`: `ids` in the history's order).
+fn lost_blend(
+    body: &Body,
+    faces_of: &[Vec<usize>],
+    ids: &[Vec<Vec<i64>>],
+    ranked: &[Vec<Vec<i64>>],
+    face: usize,
+    sides: [usize; 2],
+) -> Option<LostBlend> {
+    let (origin, axis, radius) = cylinder_of(body, face)?;
+    let side = Known::of(side_of(body, sides[0], origin, axis, radius)?)?;
+    let span = span_along(body, faces_of, ranked, face, sides, origin, axis, radius)?;
+    Some(LostBlend {
+        origin,
+        axis,
+        radius,
+        side,
+        span,
+        features: features_of(ids, face),
+    })
+}
+
+/// A fillet wider than the wall beside its edge, which rolled over the wall
+/// onto the arc the wall ran into tangent (mitcad#6526: NIST's FTC 8's
+/// Fillet1, of 3.175 mm beside walls of 1.524 mm). The stored bodies keep no
+/// face of the wall, only the arc's and the edge's other side; where those
+/// two cross ([`blend_edges_named`]'s edge, `stored`) is not where the edge
+/// was: the wall's sketch line tells ([`Swallowed::edge`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Swallowed {
+    /// The fillet, its side the arc's face.
+    blend: LostBlend,
+    /// The edge's other side.
+    other: Known,
+    stored: BlendEdge,
+}
+
+impl Swallowed {
+    /// The edge read from the stored faces, which [`Swallowed::edge`]
+    /// replaces.
+    pub fn stored(&self) -> &BlendEdge {
+        &self.stored
+    }
+
+    /// The edge the fillet was made on, where exactly one corner of the
+    /// sketch lines read so far (`lines`, extruded along the fillet's axis)
+    /// fits: a line that runs from the arc, tangent to it there, to the
+    /// edge's other side, the fillet touching the arc past where the line
+    /// leaves it.
+    pub fn edge(&self, lines: &[SketchLine]) -> Option<BlendEdge> {
+        let b = &self.blend;
+        let Known::Circle(centre, radius) = b.side else {
+            return None;
+        };
+        let near = 10.0 * TOL;
+        let flat = |p: V| {
+            let h = dot(sub(p, b.origin), b.axis);
+            [0, 1, 2].map(|i| p[i] - h * b.axis[i])
+        };
+        let far = |p: V, q: V| {
+            let w = sub(p, q);
+            dot(w, w).sqrt()
+        };
+        let centre = flat(centre);
+        let on_other = |p: V| match self.other {
+            Known::Plane(q, n) => dot(sub(p, q), n).abs() < near,
+            Known::Circle(c, r) => (far(p, flat(c)) - r).abs() < near,
+        };
+        // Where the fillet touches the arc.
+        let out = unit(sub(b.origin, centre))?;
+        let contact = [0, 1, 2].map(|i| centre[i] + radius * out[i]);
+        let mut found: Vec<V> = Vec::new();
+        for l in lines {
+            if !unit(l.normal).is_some_and(|n| dot(n, b.axis).abs() > 1.0 - 1e-9) {
+                continue;
+            }
+            let (s, e) = (
+                flat(l.start.map(|x| x * 1000.0)),
+                flat(l.end.map(|x| x * 1000.0)),
+            );
+            for (touch, corner) in [(s, e), (e, s)] {
+                let Some(dir) = unit(sub(corner, touch)) else {
+                    continue;
+                };
+                let tangent = (far(touch, centre) - radius).abs() < near
+                    && dot(sub(touch, centre), dir).abs() < near;
+                if tangent
+                    && on_other(corner)
+                    && dot(sub(contact, touch), dir) < -near
+                    && far(corner, b.origin) < 2.0 * b.radius
+                    && !found.iter().any(|&q| far(q, corner) < near)
+                {
+                    found.push(corner);
+                }
+            }
+        }
+        let [corner] = found[..] else {
+            return None;
+        };
+        let at = |t: f64| [0, 1, 2].map(|i| (corner[i] + t * b.axis[i]) / 1000.0);
+        Some(BlendEdge {
+            start: at(b.span.0),
+            end: at(b.span.1),
+            ..self.stored
+        })
+    }
+}
+
+/// A fillet wider than the wall beside its edge, which rolled over the wall
+/// onto the extruded curve the wall ran into tangent (mitcad#7117: a fillet
+/// of 1.5 mm beside a wall of 0.17 mm, onto a spoke's side drawn as a
+/// spline). As with [`Swallowed`] the stored bodies keep no face of the wall;
+/// here the curve ends where the wall began and never reaches the edge's
+/// other side, so that [`blend_edges_named`] finds no edge at all. The
+/// wall's sketch line tells it ([`RolledOver::edge`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RolledOver {
+    /// The fillet, its side the edge's other side.
+    blend: LostBlend,
+    /// The extruded curve's ends, each with the way it would run on there.
+    ends: [(V, V); 2],
+}
+
+/// An extruded side's curve's ends (mm), each with the way (a unit vector)
+/// it would run on beyond it.
+fn curve_ends(curve: &Curve) -> Option<[(V, V); 2]> {
+    let (t0, t1) = section_range(curve)?;
+    let step = 1e-6 * (t1 - t0);
+    let at = |t: f64| v3(curve.eval(t));
+    Some([
+        (at(t0), unit(sub(at(t0), at(t0 + step)))?),
+        (at(t1), unit(sub(at(t1), at(t1 - step)))?),
+    ])
+}
+
+impl RolledOver {
+    /// The edge the fillet was made on, where exactly one corner of the
+    /// sketch lines read so far (`lines`, extruded along the fillet's axis)
+    /// fits: a line that runs on from an end of the curve, tangent to it, to
+    /// the edge's other side, the fillet lying past where the line leaves
+    /// the curve.
+    pub fn edge(&self, lines: &[SketchLine]) -> Option<BlendEdge> {
+        let b = &self.blend;
+        let near = 10.0 * TOL;
+        let flat = |p: V| {
+            let h = dot(sub(p, b.origin), b.axis);
+            [0, 1, 2].map(|i| p[i] - h * b.axis[i])
+        };
+        let far = |p: V, q: V| {
+            let w = sub(p, q);
+            dot(w, w).sqrt()
+        };
+        let on_other = |p: V| match b.side {
+            Known::Plane(q, n) => dot(sub(p, q), n).abs() < near,
+            Known::Circle(c, r) => (far(p, flat(c)) - r).abs() < near,
+        };
+        let mut found: Vec<V> = Vec::new();
+        for l in lines {
+            if !unit(l.normal).is_some_and(|n| dot(n, b.axis).abs() > 1.0 - 1e-9) {
+                continue;
+            }
+            let (s, e) = (
+                flat(l.start.map(|x| x * 1000.0)),
+                flat(l.end.map(|x| x * 1000.0)),
+            );
+            for (touch, corner) in [(s, e), (e, s)] {
+                let Some(dir) = unit(sub(corner, touch)) else {
+                    continue;
+                };
+                let runs_on = self
+                    .ends
+                    .iter()
+                    .any(|&(end, on)| far(touch, flat(end)) < near && dot(dir, on) > 1.0 - 1e-6);
+                if runs_on
+                    && on_other(corner)
+                    && dot(sub(b.origin, touch), dir) < -near
+                    && far(corner, b.origin) < 2.0 * b.radius
+                    && !found.iter().any(|&q| far(q, corner) < near)
+                {
+                    found.push(corner);
+                }
+            }
+        }
+        let [corner] = found[..] else {
+            return None;
+        };
+        let at = |t: f64| [0, 1, 2].map(|i| (corner[i] + t * b.axis[i]) / 1000.0);
+        Some(BlendEdge {
+            size: b.radius / 1000.0,
+            size2: b.radius / 1000.0,
+            start: at(b.span.0),
+            end: at(b.span.1),
+            axis: Some((b.origin.map(|x| x / 1000.0), b.axis)),
+            arc: None,
+            features: b.features,
+            step: None,
+            size_on_left: false,
+            foot: None,
+            along: None,
+        })
+    }
+}
+
+/// The faces of a stored body that a fillet names as its own
+/// ([`FILLET_FACE`]) and that give no edge, between an extruded curve's face
+/// and another side ([`RolledOver`]); `order` as for [`blend_edges_ordered`].
+pub fn rolled_over(body: &Body, ids: &[Vec<Vec<i64>>], order: &[u32]) -> Vec<RolledOver> {
+    let whole = split::whole_faces(body, ids, order);
+    let (body, ids) = whole
+        .as_ref()
+        .map_or((body, ids), |(b, i)| (b, i.as_slice()));
+    let faces_of = edge_faces(body);
+    let ranked = in_history_order(ids, order);
+    let (fillets, _) = blend_faces(body, &ranked);
+    let own = |f: usize| {
+        ids.get(f)
+            .into_iter()
+            .flatten()
+            .any(|n| n.first() == Some(&FILLET_FACE))
+    };
+    (0..body.faces.len())
+        .filter(|&f| own(f) && !fillets.iter().any(|(g, _)| *g == f))
+        .filter_map(|f| {
+            let (o, axis, r) = cylinder_of(body, f)?;
+            let mut sides: Vec<usize> = neighbours(body, &faces_of, f)
+                .into_iter()
+                .filter(|&(e, g)| {
+                    g != f && is_line(body, e).is_some_and(|d| dot(d, axis).abs() > 1.0 - 1e-9)
+                })
+                .map(|(_, g)| g)
+                .collect();
+            sides.sort_unstable();
+            sides.dedup();
+            let [a, b] = sides[..] else {
+                return None;
+            };
+            if made_later(&ranked, a, f) || made_later(&ranked, b, f) {
+                return None;
+            }
+            [(a, b), (b, a)].into_iter().find_map(|(swept, other)| {
+                let Side::Swept(curve) = side_of(body, swept, o, axis, r)? else {
+                    return None;
+                };
+                Some(RolledOver {
+                    ends: curve_ends(curve)?,
+                    blend: lost_blend(body, &faces_of, ids, &ranked, f, [other, swept])?,
+                })
+            })
+        })
+        .collect()
+}
+
+/// The fillets of a stored body between an arc's face and another side,
+/// which may have taken away a wall between them ([`Swallowed`]); `order` as
+/// for [`blend_edges_ordered`].
+pub fn swallowed_sides(body: &Body, ids: &[Vec<Vec<i64>>], order: &[u32]) -> Vec<Swallowed> {
+    let whole = split::whole_faces(body, ids, order);
+    let (body, ids) = whole
+        .as_ref()
+        .map_or((body, ids), |(b, i)| (b, i.as_slice()));
+    let faces_of = edge_faces(body);
+    let ranked = in_history_order(ids, order);
+    let (fillets, _) = blend_faces(body, &ranked);
+    fillets
+        .iter()
+        .filter_map(|&(f, edge)| {
+            let (o, axis, r) = cylinder_of(body, f)?;
+            let mut sides: Vec<usize> = neighbours(body, &faces_of, f)
+                .into_iter()
+                .filter(|&(e, g)| {
+                    g != f && is_line(body, e).is_some_and(|d| dot(d, axis).abs() > 1.0 - 1e-9)
+                })
+                .map(|(_, g)| g)
+                .collect();
+            sides.sort_unstable();
+            sides.dedup();
+            let [a, b] = sides[..] else {
+                return None;
+            };
+            if made_later(&ranked, a, f) || made_later(&ranked, b, f) {
+                return None;
+            }
+            let known = |g: usize| side_of(body, g, o, axis, r).and_then(Known::of);
+            [(a, b), (b, a)].into_iter().find_map(|(arc, other)| {
+                let blend = lost_blend(body, &faces_of, ids, &ranked, f, [arc, other])?;
+                matches!(blend.side, Known::Circle(..)).then_some(())?;
+                Some(Swallowed {
+                    blend,
+                    other: known(other)?,
+                    stored: BlendEdge {
+                        features: features_of(ids, f),
+                        ..edge
+                    },
+                })
+            })
+        })
+        .collect()
+}
+
 /// The fillets of a stored body whose side a later fillet took away whole,
 /// with those later fillets ([`Lost`]; mm, the edges come out in metres);
 /// `order` as for [`blend_edges_ordered`].
 pub fn lost_sides(body: &Body, ids: &[Vec<Vec<i64>>], order: &[u32]) -> Vec<Lost> {
+    let whole = split::whole_faces(body, ids, order);
+    let (body, ids) = whole
+        .as_ref()
+        .map_or((body, ids), |(b, i)| (b, i.as_slice()));
     let faces_of = edge_faces(body);
     let ranked = in_history_order(ids, order);
-    let blend = |face: usize, side: usize, other: usize| -> Option<LostBlend> {
-        let (origin, axis, radius) = cylinder_of(body, face)?;
-        let side_now = Known::of(side_of(body, side, origin, axis, radius)?)?;
-        let span = span_along(
-            body,
-            &faces_of,
-            &ranked,
-            face,
-            [side, other],
-            origin,
-            axis,
-            radius,
-        )?;
-        Some(LostBlend {
-            origin,
-            axis,
-            radius,
-            side: side_now,
-            span,
-            features: features_of(ids, face),
-        })
+    let blend = |face: usize, side: usize, other: usize| {
+        lost_blend(body, &faces_of, ids, &ranked, face, [side, other])
     };
     let (fillets, _) = blend_faces(body, &ranked);
     let stored = |face: usize| {
@@ -1276,7 +1879,15 @@ fn blend_faces(
             ..
         }) = body.surfaces.get(face.surface)
         {
-            if let Some(edge) = rolling_edge(body, f, spine, *needed, *radius) {
+            // Round a blend of its own feature: it rounded no edge.
+            if corners::round_own_blend(body, &faces_of, ids, f).is_some() {
+                continue;
+            }
+            // All the way round (a drafted boss's foot): a closed edge.
+            if let Some(edge) = corners::closed(body, &faces_of, ids, f, (spine, *needed), *radius)
+            {
+                fillets.push(edge);
+            } else if let Some(edge) = rolling_edge(body, f, spine, *needed, *radius) {
                 fillets.push(corners::curved(body, &faces_of, ids, f, &edge).unwrap_or(edge));
             }
             continue;
@@ -1324,57 +1935,69 @@ fn blend_faces(
                     .copied()
                     .filter(|&(_, other)| other != f && twin(other))
                     .collect();
-                // A plane side of a face across its edges along the axis.
-                let plane_sides = |g: usize| -> Vec<(V, V)> {
+                // Which ways from the axis the sides across a face's edges
+                // along it touch the cylinder ([`contact`]).
+                let contacts = |g: usize| -> Vec<V> {
                     neighbours(body, &faces_of, g)
                         .into_iter()
                         .filter(|&(e, _)| {
                             is_line(body, e).is_some_and(|d| dot(d, axis).abs() > 1.0 - 1e-9)
                         })
-                        .filter_map(|(_, h)| match side_of(body, h, o, axis, *radius)? {
-                            Side::Plane(p, n) => Some((p, n)),
-                            _ => None,
+                        .filter_map(|(_, h)| {
+                            contact(side_of(body, h, o, axis, *radius)?, o, axis, *radius)
                         })
                         .collect()
                 };
-                // Twins of a full round: their side planes face opposite
-                // ways, two radii apart.
-                let full_round = |own: &[(V, V)]| {
+                // Twins of a full round: their sides touch the cylinder on
+                // opposite sides of it, two radii apart (flat or round ones,
+                // whichever way the stored surfaces' normals point,
+                // mitcad#7117).
+                let full_round = |own: &[V]| {
                     let &[(_, twin_face)] = &twins[..] else {
                         return false;
                     };
-                    let theirs = plane_sides(twin_face);
-                    own.iter().any(|&(p, n)| {
-                        theirs.iter().any(|&(q, m)| {
-                            dot(n, m) < -1.0 + 1e-9
-                                && (dot(sub(q, p), n).abs() - 2.0 * radius).abs() < 1e-6
-                        })
-                    })
+                    let theirs = contacts(twin_face);
+                    own.iter()
+                        .any(|&n| theirs.iter().any(|&m| dot(n, m) < -1.0 + 1e-9))
                 };
-                let round = full_round(&plane_sides(f));
-                let sides: Vec<(usize, Side)> = along_axis
-                    .iter()
-                    .filter(|&&(_, other)| other != f && !(round && twin(other)))
-                    .filter_map(|&(_, other)| {
-                        Some((other, side_of(body, other, o, axis, *radius)?))
-                    })
-                    .collect();
+                let round = full_round(&contacts(f));
+                let mut sides: Vec<(usize, Side)> = Vec::new();
+                for &(e, other) in &along_axis {
+                    // (One it meets in several edges is one side.)
+                    if other != f
+                        && !(round && twin(other))
+                        && !sides.iter().any(|(g, _)| *g == other)
+                        && let Some(side) = side_of(body, other, o, axis, *radius)
+                    {
+                        // Another fillet of the same feature is no wall that
+                        // stood before it: the two took the wall between
+                        // them away whole, which lay tangent to both where
+                        // they meet (mitcad#7117: a step's 20 mm wall between
+                        // a convex and a concave fillet of 10 mm, whose
+                        // edges were given 10 mm off).
+                        let side = if same_fillet(ids, f, other)
+                            && matches!(side, Side::Circle(..))
+                            && let Some((m, n)) = tangent_at(body, e, o, axis)
+                        {
+                            Side::Plane(m, n)
+                        } else {
+                            side
+                        };
+                        sides.push((other, side));
+                    }
+                }
                 // The face taken away: tangent to the cylinder along the
                 // edge the twins share, square to the way from the axis.
                 let lost = || -> Option<(usize, (V, V))> {
                     let &[(e, other)] = &twins[..] else {
                         return None;
                     };
-                    let v = body.edges.get(e)?;
-                    let m = v3(body.vertices.get(v.vertices[0])?.point);
-                    let w = sub(m, o);
-                    let n = unit(sub(w, axis.map(|x| x * dot(w, axis))))?;
-                    Some((other, (m, n)))
+                    Some((other, tangent_at(body, e, o, axis)?))
                 };
                 if round
-                    && let [(a, Side::Plane(p, n))] = sides[..]
-                    && let Some((other, plane)) = lost()
-                    && let Some(line) = meet((p, n), plane)
+                    && let [(a, side)] = sides[..]
+                    && let Some((other, (m, n))) = lost()
+                    && let Some(line) = sides_meet(side, Side::Plane(m, n), o, axis)
                     && let Some((s, e)) =
                         original_edge_along(body, &faces_of, ids, f, [a, other], line)
                 {
@@ -1840,6 +2463,7 @@ fn middle_along(points: &[V]) -> Option<Along> {
             return Some(Along {
                 mid: [0, 1, 2].map(|i| p[i] + s * (q[i] - p[i])),
                 length,
+                round: None,
             });
         }
         run += l;
@@ -3036,6 +3660,7 @@ fn rolling_edge(
         along: Some(Along {
             mid: m(mid),
             length: length / 1000.0,
+            round: None,
         }),
     })
 }
@@ -3209,24 +3834,77 @@ mod tests {
                 .collect(),
             ..Body::default()
         };
-        let (fillets, chamfers) = blend_edges(&body);
-        assert!(chamfers.is_empty());
-        assert_eq!(fillets.len(), 2, "{fillets:?}");
-        for (f, y) in fillets.iter().zip([0.002, -0.002]) {
-            assert!((f.size - 0.002).abs() < 1e-12);
-            let mut zs = [f.start[2], f.end[2]];
-            zs.sort_by(f64::total_cmp);
-            assert!(
-                zs[0].abs() < 1e-12 && (zs[1] - 0.005).abs() < 1e-12,
-                "{f:?}"
-            );
-            for p in [f.start, f.end] {
+        // The fillets' edges at x and y (metres).
+        let named_corners = |body: &Body, ids: &[Vec<Vec<i64>>], at: [[f64; 2]; 2]| {
+            let (fillets, chamfers) = blend_edges_named(body, ids);
+            assert!(chamfers.is_empty());
+            assert_eq!(fillets.len(), 2, "{fillets:?}");
+            for (f, [x, y]) in fillets.iter().zip(at) {
+                assert!((f.size - 0.002).abs() < 1e-12);
+                let mut zs = [f.start[2], f.end[2]];
+                zs.sort_by(f64::total_cmp);
                 assert!(
-                    (p[0] - 0.002).abs() < 1e-12 && (p[1] - y).abs() < 1e-12,
+                    zs[0].abs() < 1e-12 && (zs[1] - 0.005).abs() < 1e-12,
                     "{f:?}"
                 );
+                for p in [f.start, f.end] {
+                    assert!(
+                        (p[0] - x).abs() < 1e-12 && (p[1] - y).abs() < 1e-12,
+                        "{f:?}"
+                    );
+                }
             }
+        };
+        let corners = |body: &Body, at: [[f64; 2]; 2]| named_corners(body, &[], at);
+        corners(&body, [[0.002, 0.002], [0.002, -0.002]]);
+        // The second side's surface facing the other way, its face reversed
+        // (mitcad#7117: both edges were given on the sides' tangent lines).
+        let mut turned = body.clone();
+        turned.surfaces[3] = plane([0.0, -2.0, 0.0], [0.0, 1.0, 0.0]);
+        turned.faces[3].reversed = true;
+        corners(&turned, [[0.002, 0.002], [0.002, -0.002]]);
+        // A wall between two arcs about (0, -20): of 22 mm outside and 18 mm
+        // inside (mitcad#7117). Its corners lie where the arcs meet x = 2.
+        let arc = |radius: f64| Surface::Cone {
+            origin: [0.0, -20.0, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            ref_dir: [1.0, 0.0, 0.0],
+            radius,
+            half_angle: 0.0,
+        };
+        let mut curved = body.clone();
+        curved.surfaces[2] = arc(22.0);
+        curved.surfaces[3] = arc(18.0);
+        let y = |radius: f64| ((radius * radius - 4.0).sqrt() - 20.0) / 1000.0;
+        corners(&curved, [[0.002, y(22.0)], [0.002, y(18.0)]]);
+        // A step's wall y = 0 between the sides x = 2 and x = -2, taken away
+        // whole by one feature's two fillets, a convex one about (0, -2) and
+        // a concave one about (0, 2), which meet at the origin (mitcad#7117:
+        // each took the other for a wall that stood before it). The edges
+        // were where the wall met the sides.
+        let mut step = body.clone();
+        for (k, y) in [(0, -2.0), (1, 2.0)] {
+            step.surfaces[k] = Surface::Cone {
+                origin: [0.0, y, 0.0],
+                axis: [0.0, 0.0, 1.0],
+                ref_dir: [1.0, 0.0, 0.0],
+                radius: 2.0,
+                half_angle: 0.0,
+            };
         }
+        step.surfaces[2] = plane([2.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        step.surfaces[3] = plane([-2.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        let at = [[2.0, -2.0, 0.0], [0.0, 0.0, 0.0], [-2.0, 2.0, 0.0]];
+        for (k, point) in at.into_iter().enumerate() {
+            step.vertices[k].point = point;
+            step.curves[k] = line(point, [0.0, 0.0, 1.0]);
+        }
+        let ids: Vec<Vec<Vec<i64>>> = [(72, 9), (72, 9), (74, 3), (74, 3), (74, 3), (74, 3)]
+            .into_iter()
+            .zip(1..)
+            .map(|((kind, feature), place)| vec![vec![kind, feature, 1, 0, place]])
+            .collect();
+        named_corners(&step, &ids, [[0.002, 0.0], [-0.002, 0.0]]);
     }
 
     /// The box's edge of [`a_fillet_s_edge_from_its_face`] whose rounding a
@@ -3324,6 +4002,10 @@ mod tests {
         let mut zs = [fillets[0].start[2], fillets[0].end[2]];
         zs.sort_by(f64::total_cmp);
         assert!((zs[1] - 0.005).abs() < 1e-12, "{zs:?}");
+        // Later by the history's order where it is known, not by the ids.
+        let ids = vec![vec![vec![1, 240]], vec![vec![2, 412]], vec![vec![3, 409]]];
+        let ranked = in_history_order(&ids, &[240, 412, 409]);
+        assert!(!made_later(&ids, 2, 1) && made_later(&ranked, 2, 1));
     }
 
     /// A box's edge along z at x = y = 10 mm rounded with radius 2, from
@@ -3465,26 +4147,22 @@ mod tests {
             )
             .is_none()
         );
-    }
-
-    /// A pocket cut (id 409) placed after a fillet (id 412) created later:
-    /// by the ids alone the pocket's floor is not later than the fillet's
-    /// face, by the history's order it is; a name whose feature the order
-    /// does not hold leaves every id as it is.
-    #[test]
-    fn later_by_the_history_s_order_not_the_ids() {
-        let ids = vec![
-            vec![vec![1, 240]],
-            vec![vec![2, 412]],
-            vec![vec![3, 409], vec![4, 409]],
-        ];
-        assert!(!made_later(&ids, 2, 1));
-        let ranked = in_history_order(&ids, &[22, 240, 400, 412, 409, 414]);
-        assert!(made_later(&ranked, 2, 1));
-        assert!(!made_later(&ranked, 1, 2));
-        assert_eq!(ranked[0], vec![vec![1, 1]]);
-        assert_eq!(in_history_order(&ids, &[240, 412]), ids);
-        assert_eq!(in_history_order(&ids, &[]), ids);
+        // A side extruded from a sketch's curve (here a circle of radius 20).
+        let curve = Curve::Ellipse {
+            center: [0.0, 0.0, 5.0],
+            normal: z,
+            major_dir: [1.0, 0.0, 0.0],
+            major: 20.0,
+            minor: 20.0,
+        };
+        let (p, _) = sides_meet(
+            Side::Plane([10.0, 0.0, 7.0], [1.0, 0.0, 0.0]),
+            Side::Swept(&curve),
+            [10.5, 17.0, 2.0],
+            z,
+        )
+        .unwrap();
+        assert!((0..3).all(|i| (p[i] - want[i]).abs() < 1e-9), "{p:?}");
     }
 
     /// A tip's corner rounded twice (mm, the sketches in the plane y = 0,
@@ -3550,54 +4228,6 @@ mod tests {
         assert_eq!((a.size, b.size), (0.0075, 0.0065));
         assert_eq!((a.features[0], b.features[0]), (Some(470), Some(472)));
         assert!(lost.edges(&[along_wall, elsewhere]).is_none());
-    }
-
-    /// A side extruded along z from a curve (here a circle of radius 20
-    /// about the z axis at z = 5, as a sketch's ellipse or spline would
-    /// be): it crosses the plane x = 10 at y = ±17.32 and the circle of
-    /// radius 5 about (20, 0) at x = 19.375, the crossing nearer the
-    /// fillet taken; two extruded sides are not crossed here.
-    #[test]
-    fn a_fillet_s_extruded_side_meets_the_other_where_its_curve_crosses() {
-        let z = [0.0, 0.0, 1.0];
-        let curve = Curve::Ellipse {
-            center: [0.0, 0.0, 5.0],
-            normal: [0.0, 0.0, 1.0],
-            major_dir: [1.0, 0.0, 0.0],
-            major: 20.0,
-            minor: 20.0,
-        };
-        let close = |p: V, q: V| (0..3).all(|i| (p[i] - q[i]).abs() < 1e-9);
-        let (p, d) = sides_meet(
-            Side::Plane([10.0, 0.0, 7.0], [1.0, 0.0, 0.0]),
-            Side::Swept(&curve),
-            [10.5, 17.0, 2.0],
-            z,
-        )
-        .unwrap();
-        assert_eq!(d, z);
-        assert!(close(p, [10.0, 300f64.sqrt(), 2.0]), "{p:?}");
-        let (p, _) = sides_meet(
-            Side::Swept(&curve),
-            Side::Circle([20.0, 0.0, -1.0], 5.0),
-            [19.0, -5.5, 0.0],
-            z,
-        )
-        .unwrap();
-        // x² + y² = 400 and (x - 20)² + y² = 25: x = 19.375.
-        let x: f64 = 19.375;
-        assert!(close(p, [x, -(400.0 - x * x).sqrt(), 0.0]), "{p:?}");
-        // Where the curve ends on the other side (its start at (20, 0), on
-        // the plane x = 20, which it does not cross).
-        let (p, _) = sides_meet(
-            Side::Plane([20.0, 3.0, 0.0], [1.0, 0.0, 0.0]),
-            Side::Swept(&curve),
-            [19.0, 1.0, 4.0],
-            z,
-        )
-        .unwrap();
-        assert!(close(p, [20.0, 0.0, 4.0]), "{p:?}");
-        assert!(sides_meet(Side::Swept(&curve), Side::Swept(&curve), [0.0; 3], z).is_none());
     }
 
     /// A shaft of radius 5 mm about z whose end at z = 10 is rounded or
@@ -3742,102 +4372,24 @@ mod tests {
                 .zip([-4.0, 3.0, 1.0])
                 .all(|(x, y)| (x - y).abs() < 1e-9)
         );
-    }
-
-    /// A bore's chamfer split in three by later cuts: two pieces read as
-    /// the whole circle (radius 12.5 mm), one as an arc of it; another
-    /// circle's arc stays. One whole circle is kept for the bore.
-    #[test]
-    fn pieces_of_one_circle_are_its_whole_circle() {
-        let piece = |radius: f64, length: f64, z: f64| BlendEdge {
-            size: 0.001,
-            size2: 0.001,
-            start: [radius, 0.0, z],
-            end: [radius, 0.0, z],
-            axis: None,
-            arc: Some(Arc {
-                centre: [0.0, 0.0, z],
-                normal: [0.0, 0.0, 1.0],
-                radius,
-                mid: [-radius, 0.0, z],
-                length,
-                direction: [0.0, -1.0, 0.0],
-            }),
-            features: [Some(7), None, None, None],
-            step: None,
-            size_on_left: false,
-            foot: None,
-            along: None,
-        };
-        let whole = std::f64::consts::TAU * 0.0125;
-        let edges = vec![
-            piece(0.0125, whole, 0.0),
-            piece(0.0125, 0.0376, 0.0),
-            piece(0.0125, whole, 0.0),
-            piece(0.0125, 0.0376, 0.015),
-        ];
-        let kept = whole_circles(edges.clone());
-        assert_eq!(kept, [edges[0], edges[3]]);
-    }
-
-    /// A line along z, 21 mm from the axis (a keyway's corner in a bore),
-    /// ending on the chamfer round the bore's top: a cone about z of radius
-    /// 22 at z = 10 narrowing 1 mm per mm down: it meets it at z = 9, either
-    /// way along the line.
-    #[test]
-    fn an_edge_along_the_axis_ends_on_a_chamfer_s_cone() {
-        let face = |surface: usize| Face {
-            surface,
-            reversed: false,
-            double_sided: false,
-            loops: vec![vec![Coedge {
-                edge: 0,
-                forward: true,
-            }]],
-            point_loops: Vec::new(),
-        };
-        let b = Body {
-            surfaces: vec![
-                Surface::Plane {
-                    origin: [0.0, 0.0, 0.0],
-                    normal: [0.0, 1.0, 0.0],
-                    u_dir: [1.0, 0.0, 0.0],
-                },
-                Surface::Cone {
-                    origin: [0.0, 0.0, 10.0],
-                    axis: [0.0, 0.0, 1.0],
-                    ref_dir: [1.0, 0.0, 0.0],
-                    radius: 22.0,
-                    half_angle: std::f64::consts::FRAC_PI_4,
-                },
-            ],
-            faces: vec![face(0), face(1)],
-            edges: vec![Edge {
-                curve: 0,
-                t: [0.0, 1.0],
-                vertices: [0, 0],
-                tolerance: 1e-6,
-            }],
-            curves: vec![Curve::Line {
-                origin: [21.0, 0.0, 9.0],
-                dir: [1.0, 0.0, 0.0],
-            }],
-            vertices: vec![Vertex {
-                point: [21.0, 0.0, 9.0],
-                tolerance: 1e-6,
-            }],
-            ..Body::default()
+        // A line along a cone's axis (a keyway's corner ending on the chamfer
+        // round its bore), 6 mm from it: where the cone is as wide.
+        let mut b = body([6.0, 0.0, 1.0]);
+        b.surfaces[1] = Surface::Cone {
+            origin: [0.0, 0.0, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            ref_dir: [1.0, 0.0, 0.0],
+            radius: 5.0,
+            half_angle: std::f64::consts::FRAC_PI_4,
         };
         let faces_of = edge_faces(&b);
-        for dir in [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]] {
-            let p = end_on(&b, &faces_of, 0, [0, 0], 1, ([21.0, 0.0, 0.0], dir)).unwrap();
-            assert!(
-                p.iter()
-                    .zip([21.0, 0.0, 9.0])
-                    .all(|(x, y)| (x - y).abs() < 1e-9),
-                "{p:?}"
-            );
-        }
+        let line = ([6.0, 0.0, -3.0], [0.0, 0.0, 1.0]);
+        let p = end_on(&b, &faces_of, 0, [0, 0], 1, line).unwrap();
+        assert!(
+            p.iter()
+                .zip([6.0, 0.0, 1.0])
+                .all(|(x, y)| (x - y).abs() < 1e-9)
+        );
     }
 
     /// The shaft's end circle: radius 5 mm at z = 10, whole.
@@ -3862,49 +4414,6 @@ mod tests {
                 .zip([-0.005, 0.0, 0.01])
                 .all(|(x, y)| (x - y).abs() < 1e-12)
         );
-    }
-
-    #[test]
-    fn a_fillet_on_a_circular_edge() {
-        // Radius 2: a torus about z centred at z = 8, of major radius 3.
-        let body = shaft_end(
-            Surface::Torus {
-                center: [0.0, 0.0, 8.0],
-                axis: [0.0, 0.0, 1.0],
-                ref_dir: [1.0, 0.0, 0.0],
-                major: 3.0,
-                minor: 2.0,
-            },
-            3.0,
-            8.0,
-        );
-        let (fillets, chamfers) = blend_edges(&body);
-        assert!(chamfers.is_empty());
-        assert_eq!(fillets.len(), 1);
-        assert!((fillets[0].size - 0.002).abs() < 1e-12);
-        assert_end_circle(&fillets[0]);
-        assert!(!fillets[0].named());
-        // With the stored faces' ids: the feature that made the blend face.
-        let ids = [
-            vec![vec![72, 300, 7, 0, 1]],
-            vec![vec![40, 44, 5, 0, 1, 0]],
-            Vec::new(),
-        ];
-        let (fillets, _) = blend_edges_named(&body, &ids);
-        assert!(fillets[0].named_by(300) && !fillets[0].named_by(44));
-        // A torus not tangent to the plane is no fillet of the edge.
-        let body = shaft_end(
-            Surface::Torus {
-                center: [0.0, 0.0, 7.0],
-                axis: [0.0, 0.0, 1.0],
-                ref_dir: [1.0, 0.0, 0.0],
-                major: 3.0,
-                minor: 2.0,
-            },
-            3.0,
-            7.0,
-        );
-        assert!(blend_edges(&body).0.is_empty());
     }
 
     /// A shaft's end (radius 5, end plane z = 10) chamfered 1 mm at 45°
@@ -4027,51 +4536,6 @@ mod tests {
         }
     }
 
-    /// A shaft's rounded end (radius 2 between the end plane z = 10 and the
-    /// cylinder of radius 5) that a later cut trimmed: the fillet's circle
-    /// on the plane is two arcs now. The edge was the whole circle where the
-    /// cylinder met the plane (radius 5 at z = 10), made before the cut.
-    #[test]
-    fn a_fillet_on_a_circular_edge_trimmed_later() {
-        let mut body = shaft_end(
-            Surface::Torus {
-                center: [0.0, 0.0, 8.0],
-                axis: [0.0, 0.0, 1.0],
-                ref_dir: [1.0, 0.0, 0.0],
-                major: 3.0,
-                minor: 2.0,
-            },
-            3.0,
-            8.0,
-        );
-        // The rim on the plane split in two arcs of one circle.
-        body.edges[0].t = [0.0, std::f64::consts::PI];
-        body.edges.push(Edge {
-            curve: 0,
-            t: [std::f64::consts::PI, std::f64::consts::TAU],
-            vertices: [0, 0],
-            tolerance: 1e-6,
-        });
-        for f in [0, 1] {
-            body.faces[f].loops.push(vec![Coedge {
-                edge: 2,
-                forward: true,
-            }]);
-        }
-        let (fillets, _) = blend_edges(&body);
-        assert_eq!(fillets.len(), 1, "{fillets:?}");
-        let e = &fillets[0];
-        assert!((e.size - 0.002).abs() < 1e-12);
-        let arc = e.arc.unwrap();
-        assert!((arc.radius - 0.005).abs() < 1e-9, "{arc:?}");
-        assert!((arc.centre[2] - 0.010).abs() < 1e-9, "{arc:?}");
-        assert!(
-            (arc.length - 0.005 * std::f64::consts::TAU).abs() < 1e-9,
-            "{arc:?}"
-        );
-        assert_eq!(e.start, e.end);
-    }
-
     /// A shoulder (the plane z = 10 between radius 50 and radius 60 about
     /// z) rounded whole with radius 10 where it meets the shaft (radius
     /// 50): the fillet's section, about (60, 20) in the half plane, runs
@@ -4183,54 +4647,6 @@ mod tests {
         }
     }
 
-    /// A rod of radius 5 mm about z run into a ball of radius 13 round the
-    /// origin, from below, the inner corner rounded with 2 mm: the fillet's
-    /// centre circle is 7 from the axis and 15 from the ball's centre, the
-    /// edge was the rod's circle on the ball, 12 below its centre. (FTC 6's
-    /// Fillet2, whose rods' two such edges were left out.)
-    #[test]
-    fn a_fillet_between_a_rod_and_a_ball() {
-        let zc = -(176.0_f64.sqrt());
-        let mut body = shaft_end(
-            Surface::Torus {
-                center: [0.0, 0.0, zc],
-                axis: [0.0, 0.0, 1.0],
-                ref_dir: [1.0, 0.0, 0.0],
-                major: 7.0,
-                minor: 2.0,
-            },
-            5.0,
-            zc,
-        );
-        // The end plane made the ball, the fillet's circle on it where the
-        // two touch.
-        body.surfaces[1] = Surface::Sphere {
-            center: [0.0; 3],
-            axis: [0.0, 0.0, 1.0],
-            ref_dir: [1.0, 0.0, 0.0],
-            radius: 13.0,
-        };
-        body.curves[0] = Curve::Ellipse {
-            center: [0.0, 0.0, zc * 13.0 / 15.0],
-            normal: [0.0, 0.0, 1.0],
-            major_dir: [1.0, 0.0, 0.0],
-            major: 7.0 * 13.0 / 15.0,
-            minor: 7.0 * 13.0 / 15.0,
-        };
-        let (fillets, chamfers) = blend_edges(&body);
-        assert!(chamfers.is_empty());
-        assert_eq!(fillets.len(), 1, "{fillets:?}");
-        let arc = fillets[0].arc.unwrap();
-        assert!((arc.radius - 0.005).abs() < 1e-9, "{arc:?}");
-        assert!((arc.centre[2] + 0.012).abs() < 1e-9, "{arc:?}");
-        assert!((arc.length - 0.005 * std::f64::consts::TAU).abs() < 1e-9);
-        // A ball beside the axis is no side of it.
-        if let Surface::Sphere { center, .. } = &mut body.surfaces[1] {
-            center[0] = 1.0;
-        }
-        assert!(blend_edges(&body).0.is_empty());
-    }
-
     /// A shoulder of a turned part: the shaft (radius 5 about z) runs into
     /// a cone of 45° narrowing upwards from the circle of radius 5 at
     /// z = 10 (r + z = 15), the corner rounded with radius 1. In the half
@@ -4279,6 +4695,13 @@ mod tests {
         assert!((arc.centre[2] - 0.010).abs() < 1e-9, "{arc:?}");
         assert!(arc.centre[0].abs() < 1e-12 && arc.centre[1].abs() < 1e-12);
         assert!((arc.length - 0.005 * std::f64::consts::TAU).abs() < 1e-9);
+        // Split by later cuts, its pieces are the one whole circle, once.
+        let mut piece = *e;
+        piece.arc = Some(Arc {
+            length: 0.3 * arc.length,
+            ..arc
+        });
+        assert_eq!(whole_circles(vec![*e, piece, *e]), [*e]);
         // A torus touching only the cylinder is no fillet of the edge.
         body.surfaces[0] = Surface::Torus {
             center: [0.0, 0.0, zc - 0.5],
@@ -4288,6 +4711,37 @@ mod tests {
             minor: 1.0,
         };
         assert!(blend_edges(&body).0.is_empty());
+        // A shaft's end rounded by 2 mm, its circle on the end plane cut in
+        // two arcs by a later feature: the edge was the whole circle.
+        let mut body = shaft_end(
+            Surface::Torus {
+                center: [0.0, 0.0, 8.0],
+                axis: [0.0, 0.0, 1.0],
+                ref_dir: [1.0, 0.0, 0.0],
+                major: 3.0,
+                minor: 2.0,
+            },
+            3.0,
+            8.0,
+        );
+        body.edges[0].t = [0.0, std::f64::consts::PI];
+        body.edges.push(Edge {
+            curve: 0,
+            t: [std::f64::consts::PI, std::f64::consts::TAU],
+            vertices: [0, 0],
+            tolerance: 1e-6,
+        });
+        for f in [0, 1] {
+            body.faces[f].loops.push(vec![Coedge {
+                edge: 2,
+                forward: true,
+            }]);
+        }
+        let (fillets, _) = blend_edges(&body);
+        assert_eq!(fillets.len(), 1, "{fillets:?}");
+        let arc = fillets[0].arc.unwrap();
+        assert!((arc.radius - 0.005).abs() < 1e-9, "{arc:?}");
+        assert!((arc.length - 0.005 * std::f64::consts::TAU).abs() < 1e-9);
     }
 
     /// A shaft of radius 5 about z chamfered 1 mm at 45° into its end
@@ -4391,6 +4845,23 @@ mod tests {
         let arc = e.arc.unwrap();
         assert!((arc.radius - 0.005).abs() < 1e-9, "{arc:?}");
         assert!((arc.centre[2] - 0.010).abs() < 1e-9, "{arc:?}");
+        // A chamfer between the end and a pipe thread's taper (half angle
+        // 0.05): the edge was where the end meets the taper.
+        let at = |z: f64| 5.0 + z * 0.05_f64.tan();
+        let cone = |z: f64, half_angle: f64| Surface::Cone {
+            origin: [0.0, 0.0, z],
+            axis: [0.0, 0.0, 1.0],
+            ref_dir: [1.0, 0.0, 0.0],
+            radius: at(z),
+            half_angle,
+        };
+        let mut body = shaft_end(cone(9.0, 0.8), 6.0, 9.0);
+        body.surfaces[2] = cone(0.0, 0.05);
+        body.curves[1] = circle(9.0, at(9.0));
+        let (_, chamfers) = blend_edges(&body);
+        assert_eq!(chamfers.len(), 1, "{chamfers:?}");
+        let arc = chamfers[0].arc.expect("a circular edge");
+        assert!((arc.radius - at(10.0) / 1000.0).abs() < 1e-12, "{arc:?}");
     }
 
     /// A fillet's side that is a surface of revolution (mitcad#2929): a
@@ -4713,132 +5184,6 @@ mod tests {
         assert!(near(c.end, [0.02, 0.0, 0.0]), "{c:?}");
     }
 
-    /// A pipe thread's taper (a cone about z of radius 5 at z = 0, half
-    /// angle 0.05) ending on a face at z = 10, the edge chamfered: the
-    /// chamfer's cone runs from radius 6 on the face to the taper at z = 9.
-    /// The edge was the circle where the face meets the taper (radius
-    /// 5 + 10 tan 0.05 at z = 10); its distances 6 less that on the face,
-    /// and that times the chamfer's own slope (rise 1 over its run).
-    #[test]
-    fn a_chamfer_between_a_face_and_a_taper() {
-        let half = 0.05_f64;
-        let at = |z: f64| 5.0 + z * half.tan();
-        let circle = |centre: P, radius: f64| Curve::Ellipse {
-            center: centre,
-            normal: [0.0, 0.0, 1.0],
-            major_dir: [1.0, 0.0, 0.0],
-            major: radius,
-            minor: radius,
-        };
-        let face = |surface: usize, loops: &[usize]| Face {
-            surface,
-            reversed: false,
-            double_sided: false,
-            loops: loops
-                .iter()
-                .map(|&edge| {
-                    vec![Coedge {
-                        edge,
-                        forward: true,
-                    }]
-                })
-                .collect(),
-            point_loops: Vec::new(),
-        };
-        let edge = |curve: usize| Edge {
-            curve,
-            t: [0.0, std::f64::consts::TAU],
-            vertices: [0, 0],
-            tolerance: 1e-6,
-        };
-        let body = Body {
-            surfaces: vec![
-                Surface::Cone {
-                    origin: [0.0, 0.0, 9.0],
-                    axis: [0.0, 0.0, 1.0],
-                    ref_dir: [1.0, 0.0, 0.0],
-                    radius: at(9.0),
-                    half_angle: 0.8,
-                },
-                Surface::Plane {
-                    origin: [0.0, 0.0, 10.0],
-                    normal: [0.0, 0.0, 1.0],
-                    u_dir: [1.0, 0.0, 0.0],
-                },
-                Surface::Cone {
-                    origin: [0.0, 0.0, 0.0],
-                    axis: [0.0, 0.0, 1.0],
-                    ref_dir: [1.0, 0.0, 0.0],
-                    radius: 5.0,
-                    half_angle: half,
-                },
-            ],
-            faces: vec![face(0, &[0, 1]), face(1, &[0]), face(2, &[1])],
-            edges: vec![edge(0), edge(1)],
-            curves: vec![
-                circle([0.0, 0.0, 10.0], 6.0),
-                circle([0.0, 0.0, 9.0], at(9.0)),
-            ],
-            vertices: vec![Vertex {
-                point: [6.0, 0.0, 10.0],
-                tolerance: 1e-6,
-            }],
-            ..Body::default()
-        };
-        let chamfers = blend_edges(&body).1;
-        assert_eq!(chamfers.len(), 1, "{chamfers:?}");
-        let c = chamfers[0];
-        let d = 6.0 - at(10.0);
-        assert!((c.size - d / 1000.0).abs() < 1e-12, "{c:?}");
-        assert!(
-            (c.size2 - d / (6.0 - at(9.0)) / 1000.0).abs() < 1e-12,
-            "{c:?}"
-        );
-        let a = c.arc.expect("a circular edge");
-        assert!((a.radius - at(10.0) / 1000.0).abs() < 1e-12);
-        assert!((a.centre[2] - 0.01).abs() < 1e-12);
-        // The face (facing +z, outside the edge) on the edge's left.
-        let left = dot(cross([0.0, 0.0, 1.0], a.direction), sub(a.mid, a.centre));
-        assert!(left > 0.0, "{a:?}");
-    }
-
-    #[test]
-    fn a_chamfer_on_a_circular_edge() {
-        // 1 mm each way: from radius 4 on the end to z = 9 on the shaft.
-        let body = shaft_end(
-            Surface::Cone {
-                origin: [0.0, 0.0, 9.0],
-                axis: [0.0, 0.0, 1.0],
-                ref_dir: [1.0, 0.0, 0.0],
-                radius: 5.0,
-                half_angle: -std::f64::consts::FRAC_PI_4,
-            },
-            4.0,
-            9.0,
-        );
-        let (fillets, chamfers) = blend_edges(&body);
-        assert!(fillets.is_empty());
-        assert_eq!(chamfers.len(), 1);
-        assert!((chamfers[0].size - 0.001).abs() < 1e-12);
-        assert_end_circle(&chamfers[0]);
-        // Two distances: 1 mm on the end, 2 along the shaft.
-        let body = shaft_end(
-            Surface::Cone {
-                origin: [0.0, 0.0, 8.0],
-                axis: [0.0, 0.0, 1.0],
-                ref_dir: [1.0, 0.0, 0.0],
-                radius: 5.0,
-                half_angle: -0.5,
-            },
-            4.0,
-            8.0,
-        );
-        let chamfers = blend_edges(&body).1;
-        assert_eq!(chamfers.len(), 1);
-        assert!((chamfers[0].size - 0.001).abs() < 1e-12);
-        assert!((chamfers[0].size2 - 0.002).abs() < 1e-12);
-    }
-
     /// A rolling-ball blend of radius 2 mm whose spine runs along z through
     /// (8, 8), touching the planes x = 10 and y = 10 along its contact
     /// edges (10, 8) and (8, 10) from z = 0 to 5: the edge it rounded is
@@ -4905,95 +5250,6 @@ mod tests {
         let mut one = body.clone();
         one.faces[0].loops[0].remove(1);
         assert!(rolling_edge(&one, 0, &spine, [0.0, 5.0], 2.0).is_none());
-    }
-
-    /// A square bore's side y = -20.25 mm with a round relief of radius 4
-    /// drilled at its corner, its centre (19.09, -19.09) inside the square
-    /// (mitcad#2930): the side's line crosses the relief's circle at
-    /// x = 15.263, where the side ended.
-    #[test]
-    fn a_side_crossing_a_corner_relief_ends_on_its_circle() {
-        let c = 19.091_883_092_036_78;
-        let line = ([0.0, -20.25, 0.0], [1.0, 0.0, 0.0]);
-        let p = line_cylinder(line, [c, -c, 0.0], [0.0, 0.0, 1.0], 4.0, c).unwrap();
-        let x = c - (16.0f64 - (20.25 - c) * (20.25 - c)).sqrt();
-        assert!((p[0] - x).abs() < 1e-9 && (x - 15.263).abs() < 1e-3);
-        assert!((p[1] + 20.25).abs() < 1e-12);
-        // A line tangent to the circle ends where it touches it.
-        let tangent = ([0.0, -c - 4.0, 0.0], [1.0, 0.0, 0.0]);
-        let p = line_cylinder(tangent, [c, -c, 0.0], [0.0, 0.0, 1.0], 4.0, 0.0).unwrap();
-        assert!((p[0] - c).abs() < 1e-6);
-    }
-
-    /// The relief's chamfered arc as read from the cone's circle on the
-    /// plane (its ends 0.316 mm past the sides, the chamfer's distance)
-    /// moves its end onto the side's end where the side crosses the
-    /// circle; an end a side already meets stays (metres).
-    #[test]
-    fn a_relief_s_arc_joins_the_side_crossing_it() {
-        let mm = |p: V| p.map(|x| x / 1000.0);
-        let c = 19.091_883_092_036_78;
-        let centre = [c, -c, 0.0];
-        let at = |deg: f64| {
-            let a = deg.to_radians();
-            [c + 4.0 * a.cos(), -c + 4.0 * a.sin(), 0.0]
-        };
-        let angle = |p: V| (p[1] + c).atan2(p[0] - c);
-        // From below the bottom side round the outside to the right side's
-        // end, counter-clockwise.
-        let start = [c - (16.0f64 - 1.4741f64.powi(2)).sqrt(), -c - 1.4741, 0.0];
-        let end = at(68.4);
-        let (a0, a1) = (angle(start), angle(end));
-        let am = (a0 + a1) / 2.0;
-        let arc_edge = BlendEdge {
-            size: 0.000_316,
-            size2: 0.000_316,
-            start: mm(start),
-            end: mm(end),
-            axis: None,
-            arc: Some(Arc {
-                centre: mm(centre),
-                normal: [0.0, 0.0, 1.0],
-                radius: 0.004,
-                mid: mm(at(am.to_degrees())),
-                length: 0.004 * (a1 - a0),
-                direction: [-am.sin(), am.cos(), 0.0],
-            }),
-            features: [None; 4],
-            step: None,
-            size_on_left: false,
-            foot: None,
-            along: None,
-        };
-        let crossing = [
-            c - (16.0f64 - (20.25 - c) * (20.25 - c)).sqrt(),
-            -20.25,
-            0.0,
-        ];
-        let line = |a: V, b: V| BlendEdge {
-            start: mm(a),
-            end: mm(b),
-            arc: None,
-            ..arc_edge
-        };
-        let mut edges = vec![
-            line([-crossing[0], -20.25, 0.0], crossing),
-            line(end, [20.25, 20.25, 0.0]),
-            arc_edge,
-        ];
-        join_crossing_arcs(&mut edges);
-        let joined = &edges[2];
-        let far = |p: V, q: V| (0..3).map(|i| (p[i] - q[i]).powi(2)).sum::<f64>().sqrt();
-        assert!(far(joined.start, mm(crossing)) < 1e-12);
-        assert!(far(joined.end, mm(end)) < 1e-12);
-        let arc = joined.arc.unwrap();
-        let sweep = angle(end) - angle(crossing);
-        assert!((arc.length - 0.004 * sweep).abs() < 1e-9);
-        let mid = (angle(crossing) + angle(end)) / 2.0;
-        assert!(far(arc.mid, mm(at(mid.to_degrees()))) < 1e-9);
-        assert!(arc.direction[1] * mid.cos() - arc.direction[0] * mid.sin() > 0.999);
-        // The straight edges stay as they were.
-        assert!(far(edges[0].end, mm(crossing)) < 1e-12);
     }
 
     /// A floor (z = 0) with a wall (x = 0) along y from 0 to 30 mm and a

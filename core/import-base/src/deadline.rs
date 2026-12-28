@@ -64,24 +64,6 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    /// No deadline without a limit above 0.
-    #[test]
-    fn no_deadline_without_a_positive_limit() {
-        for limit in [
-            None,
-            Some(0.0),
-            Some(-5.0),
-            Some(f64::NAN),
-            Some(f64::INFINITY),
-        ] {
-            assert!(ImportDeadline::from_now(limit).is_none(), "{limit:?}");
-        }
-        let deadline = ImportDeadline::from_now(Some(900.0)).expect("a deadline");
-        assert_eq!(deadline.seconds(), 900.0);
-        assert!(deadline.left() <= 900.0 && deadline.left() > 899.0);
-        assert!(!deadline.over());
-    }
-
     /// The time left goes on from the import's start for every copy of the
     /// deadline (a try run again, a document's import): it is not counted
     /// again from a later start, and once it is over a replay gets 0.

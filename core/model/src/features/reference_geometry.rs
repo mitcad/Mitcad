@@ -67,7 +67,7 @@ use crate::links::OccurrenceLink;
 use crate::notice::FeatureError;
 use crate::parameters::ParamId;
 use crate::sweeps::PathCurve;
-use crate::topo::{EdgeName, FaceName, RoleKey};
+use crate::topo::{EdgeName, FaceName, REPLACED_ROLE, RoleKey};
 use crate::transform::{Instance, Transform};
 
 /// Faces or edges of one body, which the reference reads.
@@ -91,6 +91,16 @@ pub struct ReferenceSource {
     /// each a free curve of its body).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub edges: Vec<EdgeName>,
+}
+
+impl ReferenceSource {
+    /// Whether Replace Component marked some of its faces or edges
+    /// (mitcad#7250): marked ones go to one body of the replacement, also
+    /// those of two bodies.
+    fn is_marked(&self) -> bool {
+        let marked = |face: &FaceName| face.role == REPLACED_ROLE;
+        self.faces.iter().any(marked) || self.edges.iter().any(|e| e.faces().iter().any(marked))
+    }
 }
 
 /// A detached Reference Faces' body as it was when detached.
@@ -274,9 +284,10 @@ fn check_sources(
             }
             _ => {}
         }
-        if sources[..i]
-            .iter()
-            .any(|s| s.body == source.body && s.link == source.link)
+        if !source.is_marked()
+            && sources[..i]
+                .iter()
+                .any(|s| s.body == source.body && s.link == source.link && !s.is_marked())
         {
             return Err(FeatureError::new("a body is listed more than once")
                 .with_detail(detail("listed more than once"))

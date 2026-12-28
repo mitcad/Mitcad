@@ -68,5 +68,7 @@ EOF
 }
 
 acknowledge "Floating" --chrome=floating
-acknowledge "Docked" --chrome=docked
+if ui_layout_part docked; then
+  acknowledge "Docked" --chrome=docked
+fi
 ui_finish 'UI Sketch Palette Acknowledge Warning'

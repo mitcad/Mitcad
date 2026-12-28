@@ -64,7 +64,6 @@ wait-log '^Split Body Pieces: 2$' 30
 wait-log '^Preview Split Body: ok' 60
 wait-idle 60
 expect-input-text pieces '^2$'
-screenshot '${MITCAD_TEST_WORK}/split-body-keep-selected.png'
 
 # 3. OK: the clicked piece alone is left, the other removed by the split.
 mark

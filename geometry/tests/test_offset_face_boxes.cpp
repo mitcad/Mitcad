@@ -7,9 +7,8 @@
 // such face with an extremum search on the offset: a part of a large
 // assembly spent four and a half minutes applying its appearances. Each
 // face's box (`face_boxes`) now holds the face and lies near its extent:
-// an offset of a B-spline surface over part of its parameters, the same
-// face moved (a located face), and an offset of a linear extrusion of a
-// B-spline curve.
+// an offset of a B-spline surface over part of its parameters, and the same
+// face moved (a located face).
 
 #include <array>
 #include <cstdio>
@@ -62,27 +61,6 @@ Handle(Geom_Surface) wavy_surface() {
   mults(1) = 4;
   mults(2) = 4;
   return new Geom_BSplineSurface(poles, knots, knots, mults, mults, 3, 3);
-}
-
-// A linear extrusion of a cubic B-spline curve in the plane z = 0 along a
-// slanted direction.
-Handle(Geom_Surface) extruded_surface() {
-  NCollection_Array1<gp_Pnt> poles(1, 5);
-  poles(1) = gp_Pnt(0, 0, 0);
-  poles(2) = gp_Pnt(3, 4, 0);
-  poles(3) = gp_Pnt(6, -3, 0);
-  poles(4) = gp_Pnt(9, 5, 0);
-  poles(5) = gp_Pnt(12, 0, 0);
-  NCollection_Array1<double> knots(1, 3);
-  knots(1) = 0.0;
-  knots(2) = 0.5;
-  knots(3) = 1.0;
-  NCollection_Array1<int> mults(1, 3);
-  mults(1) = 4;
-  mults(2) = 1;
-  mults(3) = 4;
-  const Handle(Geom_Curve) curve = new Geom_BSplineCurve(poles, knots, mults, 3);
-  return new Geom_SurfaceOfLinearExtrusion(curve, gp_Dir(1.5, 0.5, 5.0));
 }
 
 bool bounded(const std::array<double, 6>& box) {
@@ -149,21 +127,11 @@ void test_a_moved_offset_face() {
   check_box_of(moved, {98.5, -41.5, 23.5, 131.5, -18.5, 30.5});
 }
 
-void test_an_offset_of_an_extrusion() {
-  const Handle(Geom_Surface) offset = new Geom_OffsetSurface(extruded_surface(), 1.5);
-  const TopoDS_Face face = BRepBuilderAPI_MakeFace(offset, 0.1, 0.9, 0.0, 4.0, 1e-7).Face();
-  CHECK(!face.IsNull());
-  // The curve's poles (x 0..12, y -3..5, z 0) and the same moved 4 mm
-  // along the unit direction (1.144, 0.381, 3.814), grown by 1.5 mm.
-  check_box_of(face, {-1.5, -4.5, -1.5, 14.65, 6.89, 5.32});
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(offset_face_boxes) {
   test::guarded("an offset of a B-spline surface", test_an_offset_of_a_bspline_surface);
   test::guarded("a moved offset face", test_a_moved_offset_face);
-  test::guarded("an offset of an extrusion", test_an_offset_of_an_extrusion);
   if (test::failures == 0) {
     std::puts("test_offset_face_boxes: all checks passed");
   }

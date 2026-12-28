@@ -3,6 +3,8 @@
   "property": "thermal_expansion",
   "unit": "um/(m*C)",
   "sources": {
+    "azom-1040": "AZoM - AISI 1040 Carbon Steel (UNS G10400), 20 to 100 C, https://www.azom.com/article.aspx?ArticleID=6525",
+    "smiths-metal-centres-1": "Smiths Metal Centres - Acetal (POM-C and POM-H) data sheet, POM-C column, https://www.smithmetal.com/pdf/plastics/acetal.pdf",
     "aalco-1": "Aalco - Stainless Steel - Austenitic - 201~201L~202~204 datasheet, https://www.aalco.co.uk/datasheets/Stainless-Steel-201201L202204_97.ashx",
     "aerospace-metals-1": "Aerospace Metals - Titanium Ti-5Al-2.5Sn Data Sheet (UNS R54520), https://www.aerospacemetals.com/wp-content/uploads/2023/07/Titanium-Ti-5Al-2.5Sn-Data-Sheet-.pdf",
     "allegheny-ludlum-1": "Allegheny Ludlum - Altemp A286 Alloy Technical Data Blue Sheet (copy hosted by PPPL NCSX project), https://ncsx.pppl.gov/NCSX_Engineering/ModCoil_TF-Coil_VVSA_Fab/Jobs1451_1459_1408/003-Modular%20Coils/003-Type%20C%20Coil/C1/Bolts/al286.pdf",
@@ -173,7 +175,11 @@
     "copper": {"value": 9.4, "unit": "uin/(in*F)", "source": "copper-development-assoc-5"},
     "brass": {"value": 11.1, "unit": "uin/(in*F)", "source": "copper-development-assoc-6"},
     "glass": {"value": 8.3, "source": "pilkington-north-america-1"},
-    "resin_standard": {"value": 114.1, "source": "formlabs-support-1"}
+    "resin_standard": {"value": 114.1, "source": "formlabs-support-1"},
+    "wood_balsa": {"value": 3, "source": "engineering-toolbox-2"},
+    "wood_spruce": {"value": 3, "source": "engineering-toolbox-2"},
+    "steel_1040": {"value": 11.3, "source": "azom-1040"},
+    "pom": {"value": 110, "source": "smiths-metal-centres-1"}
   },
   "missing": [
     "carbonsteel/astm_a516/default",
@@ -197,6 +203,7 @@
     "panel/plywood_eucalyptus",
     "panel/plywood_pine",
     "panel/plywood_spruce",
-    "water"
+    "water",
+    "carbon_fiber"
   ]
 }

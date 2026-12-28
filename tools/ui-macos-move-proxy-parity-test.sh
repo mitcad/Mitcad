@@ -23,7 +23,10 @@ for fixture in motion face; do
     exit 1
   }
 done
-for scheme in light dark; do
+# Nothing in the Qt steps looks at the theme: qt runs light, native both.
+schemes=light
+[ "$frontend" = qt ] || schemes='light dark'
+for scheme in $schemes; do
   for case in body-arrow rotate-ring point-arrow face-ring; do
     rm -rf "$MITCAD_SETTINGS_DIR"
     mkdir -p "$MITCAD_SETTINGS_DIR"
@@ -55,4 +58,4 @@ for scheme in light dark; do
   done
 done
 [ "$UI_FAILURES" = 0 ] || exit 1
-echo "PASS: held Move/Copy proxies, Move Face exact ring, geometry and undo/redo ($frontend, light and dark)"
+echo "PASS: held Move/Copy proxies, Move Face exact ring, geometry and undo/redo ($frontend, ${schemes/ / and })"

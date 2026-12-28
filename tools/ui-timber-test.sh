@@ -6,8 +6,8 @@
 # on the members of a wall through the real UI, with a small library of
 # synthetic parts (tools/ui-timber-lib.sh: a 48 x 98 timber member and a
 # wood screw):
-#   1. A wall from the origin placed with Wall (Enter); Timber's Mode has
-#      no Frame button: On a member, Spacing and Two points.
+#   1. In a design with a wall from the origin (mitcad-cli), Timber's Mode
+#      has no Frame button: On a member, Spacing and Two points.
 #   2. Two points from a stud's side to the next stud's (mitcad#509): the
 #      sides are not one plane, so the member is free between the points,
 #      as long as the studs' distance, its end cut back to the end stud's
@@ -27,17 +27,13 @@ source "$(dirname "$0")/ui-timber-lib.sh"
 
 timber_library ui-timber
 
+# A wall to place members on, 3600 mm from the origin along +X.
+wall_design timber '"start": [0, 0, 0], "end": [3600, 0, 0]'
+STUDS=$(wall_bodies timber studs) || ui_failed_within "$STUDS"
 ui_start_display
-# A new design (mitcad#394): Component1 active.
-ui_start_app --no-native-dialogs
+ui_start_app --open "$WORK/timber.mitcad" --no-native-dialogs
 
-echo "--- 1. A wall to place members on; Timber's modes"
-start_wall
-expect_inspect Wall "frame wall Wall 1, wall 3600 × 2400 mm, 9 member(s)" "the wall from the origin along +X"
-ui_mark
-ui_step "Place (Enter)"                    ui_key Return
-ui_expect_new "Placed frame Wall 1 (wall, lead C" "the wall frame placed" 60
-ui_step "close Wall (Escape)"              ui_key Escape
+echo "--- 1. Timber's modes"
 ui_mark
 ui_step "Timber (command search)"          ui_command "Timber"
 ui_expect_new "Command Timber started" "Timber started"
@@ -59,15 +55,12 @@ ui_expect_new "Inspect Timber: asks: Click where the member starts: a plane, a f
 ui_expect_new "Inspect Timber: OK off while it asks" "Place off while the panel waits for the start"
 ui_step "fit (F6)"                         ui_key F6
 ui_step "the start pick"                   ui_click_logged "Panel Timber input start"
-# The studs and king studs (2304 mm, 98 x 48: 10838016 mm3) and, of each,
-# its +X side: of its sides in sight, the one furthest right (the view from
-# the front right: +X and +Y to the right).
-studs=" $(sed -n -E 's/^New body .* \((F[0-9]+\.b[0-9]+)\): volume ([0-9.]+) mm3$/\2 \1/p' "$UI_LOG" |
-  awk '$1 > 10838015 && $1 < 10838017 { print $2 }' | tr '\n' ' ')"
+# Of each of the wall's studs its +X side: of its sides in sight, the one
+# furthest right (the view from the front right: +X and +Y to the right).
 start=$(grep -n "Pick places:" "$UI_LOG" | tail -1 | cut -d: -f1)
 sides=$(tail -n +"${start:-1}" "$UI_LOG" |
   sed -n -E 's/^Pick face (F[0-9]+\.b[0-9]+)\/[^ ]*:part\(F2:side\([^ ]* at ([0-9]+),([0-9]+)$/\1 \2 \3/p' |
-  awk -v studs="$studs" 'index(studs, " " $1 " ") && (!($1 in x) || $2 > x[$1]) { x[$1] = $2; y[$1] = $3 }
+  awk -v studs=" $STUDS " 'index(studs, " " $1 " ") && (!($1 in x) || $2 > x[$1]) { x[$1] = $2; y[$1] = $3 }
     END { for (b in x) print x[b], y[b] }' | sort -n)
 [ "$(wc -l <<< "$sides")" -ge 2 ] || ui_fail "fewer than two studs' sides in sight: $sides"
 # The two rightmost: the stud at 3000 and the end stud. Their +X sides are

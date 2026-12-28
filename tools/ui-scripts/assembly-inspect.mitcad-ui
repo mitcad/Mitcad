@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: MIT
+# The Assembly tab's Inspect group (mitcad#7585), the shared input script of
+# tools/ui-assembly-inspect-test.sh (Linux),
+# tools/ui-windows-assembly-inspect-test.ps1 (Windows) and
+# tools/ui-macos-assembly-inspect-test.sh (macOS), in the Floating and the
+# Docked layout, on assembly-inspect.json: a block that slides on a plate and
+# the motion study Slide. ASCII only: the Windows runner copies it as ASCII.
+#   1. In a 1024 px wide window every group of the tab is in sight with its
+#      buttons: none folds, none goes into the row's more menu.
+#   2. Motion Study opens from its button, Measure from its, and Interference
+#      from the group's menu.
+#   3. Move Group Right on the group's caption puts it after Insert; hidden in
+#      Customize Toolbar it is gone; Reset Toolbar brings it back in its place.
+expect-ever 'View area' 600
+wait-idle 600
+
+# --- 1. 1024 px wide.
+window-resize 1024 768
+wait-idle
+mark
+ribbon-tab ASSEMBLY
+wait-log '^Ribbon tab shown: ASSEMBLY$' 20
+wait-log '^Ribbon ASSEMBLY/ASSEMBLE at ' 20
+wait-log '^Ribbon ASSEMBLY/INSPECT at ' 20
+wait-log '^Ribbon ASSEMBLY/INSERT at ' 20
+wait-log '^Ribbon ASSEMBLY/SELECT at ' 20
+wait-log '^Ribbon button assemble[.]explode at ' 20
+wait-log '^Ribbon button inspect[.]measure at ' 20
+wait-log '^Ribbon button assemble[.]motion_study at ' 20
+wait-log '^Ribbon button insert[.]component at ' 20
+wait-idle
+expect-no-log '^Ribbon collapsed ASSEMBLY: (?!none$)'
+expect-no-log '^Ribbon more ASSEMBLY( at |: (?!none$))'
+
+# --- 2. The commands.
+mark
+click-logged '^Ribbon button assemble[.]motion_study at '
+wait-log '^Motion study Slide opened: 10 steps, 1 keys$' 30
+focus-dialog '^Motion Study$'
+wait-idle
+mark
+key Escape
+wait-log '^Motion study Slide closed$' 30
+focus-main
+wait-idle
+mark
+click-logged '^Ribbon button inspect[.]measure at '
+wait-log '^Command Measure started' 20
+wait-idle
+mark
+key Escape
+wait-log '^Command Measure cancelled' 20
+focus-main
+wait-idle
+mark
+click-logged '^Ribbon ASSEMBLY/INSPECT at '
+wait-log '^Ribbon menu ASSEMBLY/INSPECT: Measure [|] Interference [|] Motion Study' 20
+popup Interference
+wait-log '^Command Interference started' 20
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Interference cancelled' 20
+focus-main
+wait-idle
+
+# --- 3. Moved, hidden and brought back.
+mark
+context-menu-logged '^Ribbon ASSEMBLY/INSPECT at ' 'Move Group Right'
+wait-log '^Layout: moved the group ASSEMBLY/INSPECT: ASSEMBLE, INSERT, INSPECT, SELECT' 20
+wait-log '^Ribbon groups made again from the layout$' 20
+wait-log '^Ribbon groups of ASSEMBLY: ASSEMBLE, INSERT, INSPECT, SELECT$' 20
+wait-idle
+mark
+context-menu-logged '^Ribbon tab ASSEMBLY at ' 'Customize Toolbar'
+focus-dialog '^Customize Toolbar$'
+expect-widget-property 'customizeGroup_ASSEMBLY/INSPECT' checked true
+focus-widget 'customizeGroup_ASSEMBLY/INSPECT'
+key space
+key Return
+focus-main
+wait-log '^Customize Toolbar ASSEMBLY: group ASSEMBLY/INSPECT off$' 20
+wait-log '^Ribbon groups of ASSEMBLY: ASSEMBLE, INSERT, SELECT$' 20
+wait-log '^Ribbon groups made again from the layout$' 20
+wait-idle
+mark
+context-menu-logged '^Ribbon tab ASSEMBLY at ' 'Reset Toolbar'
+focus-dialog '^(Reset Toolbar|Reset the Assembly tab[?])$'
+button '^Reset$'
+focus-main
+wait-log '^Toolbar reset: ASSEMBLY$' 20
+wait-log '^Ribbon groups of ASSEMBLY: ASSEMBLE, INSPECT, INSERT, SELECT$' 20
+wait-idle
+expect-never 'TestDriver: FAIL'

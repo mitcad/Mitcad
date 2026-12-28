@@ -782,6 +782,7 @@ fn rate_limit() {
     assert!(!rate.exceeded(start + Duration::from_millis(1500), false));
 }
 
+/// A file's; a project's are `connection::tracked_tests`'.
 #[test]
 fn retained_limits() {
     let mut tracked = Tracked::default();
@@ -798,18 +799,6 @@ fn retained_limits() {
     tracked.set(&f, Some(&sessions[0]), true).unwrap();
     tracked.set(&f, None, false).unwrap();
     tracked.set(&f, Some(&sessions[63]), true).unwrap();
-    // Per project.
-    let mut tracked = Tracked::default();
-    let mut refused = 0;
-    for i in 0..10_050 {
-        if tracked
-            .set(&file(&format!("{i}.mitcad")), None, true)
-            .is_err()
-        {
-            refused += 1;
-        }
-    }
-    assert_eq!(refused, 50);
 }
 
 #[test]

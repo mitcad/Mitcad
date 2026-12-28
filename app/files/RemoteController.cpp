@@ -165,7 +165,7 @@ public:
 
   void present(const QString& text) {
     m_text->setText(text);
-    qInfo().noquote() << QStringLiteral("Remote notice: %1 [Sync Now, Dismiss]").arg(text);
+    qInfo().noquote() << QStringLiteral("Remote notice: %1 [Sync Now, Dismiss]").arg(logname::text(text));
     TestSync::singleShot(50, this, [this] {
       QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
       for (const QPushButton* button : {sync, dismiss}) {
@@ -370,7 +370,7 @@ std::optional<QString> RemoteController::versionAuthor(const QString& root) {
     const rust::Box<Project> repo = open_project(rustStr(root.toUtf8()));
     return m_host.author(*repo);
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Remote: %1").arg(errorText(e));
+    qWarning().noquote() << QStringLiteral("Remote: %1").arg(logname::text(errorText(e)));
     return std::nullopt;
   }
 }
@@ -467,7 +467,7 @@ QJsonObject RemoteController::local(const QString& path, const QJsonObject& comm
     return parseObject(repo->command(rustStr(compactJson(command))));
   } catch (const std::exception& e) {
     qWarning().noquote() << QStringLiteral("Remote: %1: %2").arg(command.value(QStringLiteral("cmd")).toString(),
-                                                                 errorText(e));
+                                                                 logname::text(errorText(e)));
     return {};
   }
 }
@@ -482,7 +482,7 @@ void RemoteController::refreshStatus() {
                        .toString();
       info = parseObject((*repo)->command(rustStr(compactJson(named("remote_info")))));
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Remote: %1").arg(errorText(e));
+      qWarning().noquote() << QStringLiteral("Remote: %1").arg(logname::text(errorText(e)));
     }
   }
   if (state.root != m_syncRoot) {
@@ -636,7 +636,7 @@ void RemoteController::taskFinished() {
   const QString cls = errorClass(answer);
   qInfo().noquote() << (cls.isEmpty() ? QStringLiteral("Remote task %1 done").arg(task->name())
                                       : QStringLiteral("Remote task %1 failed (%2): %3")
-                                            .arg(task->name(), cls, errorMessage(answer)));
+                                            .arg(task->name(), cls, logname::text(errorMessage(answer))));
   task->deleteLater();
   publishState();
   if (m_branchWait) {
@@ -724,7 +724,7 @@ QJsonObject RemoteController::runModal(RemoteTask* task, const QString& label, i
   const QString cls = errorClass(answer);
   qInfo().noquote() << (cls.isEmpty() ? QStringLiteral("Remote task %1 done").arg(task->name())
                                       : QStringLiteral("Remote task %1 failed (%2): %3")
-                                            .arg(task->name(), cls, errorMessage(answer)));
+                                            .arg(task->name(), cls, logname::text(errorMessage(answer))));
   delete task;
   publishState();
   return answer;
@@ -828,7 +828,7 @@ void RemoteController::shutDown(bool wait) {
       const QString cls = errorClass(answer);
       qInfo().noquote() << (cls.isEmpty() ? QStringLiteral("Remote task %1 done before closing").arg(pending->name())
                                           : QStringLiteral("Remote task %1 failed (%2): %3")
-                                                .arg(pending->name(), cls, errorMessage(answer)));
+                                                .arg(pending->name(), cls, logname::text(errorMessage(answer))));
     }
   }
   if (m_task != nullptr) {
@@ -844,7 +844,8 @@ void RemoteController::shutDown(bool wait) {
 }
 
 void RemoteController::logFailure(const QString& what, const QJsonObject& answer) {
-  qWarning().noquote() << QStringLiteral("%1 failed (%2): %3").arg(what, errorClass(answer), errorMessage(answer));
+  qWarning().noquote() << QStringLiteral("%1 failed (%2): %3")
+                              .arg(what, errorClass(answer), logname::text(errorMessage(answer)));
 }
 
 // ---------------------------------------------------------------------------
@@ -987,7 +988,7 @@ void RemoteController::push() {
                           answer.value(QStringLiteral("head")).toString());
       }
       for (const QString& warning : texts(answer.value(QStringLiteral("warnings")))) {
-        qWarning().noquote() << QStringLiteral("Remote push warning: %1").arg(warning);
+        qWarning().noquote() << QStringLiteral("Remote push warning: %1").arg(logname::text(warning));
         m_host.status(warning, true);
       }
       return;
@@ -1023,7 +1024,8 @@ void RemoteController::takeNewerIfFree() {
   const QString blocked = m_host.takeBlocked ? m_host.takeBlocked(root, changed) : QString();
   if (!blocked.isEmpty()) {
     // The notice of a newer version stays, as before.
-    qInfo().noquote() << QStringLiteral("Background sync: %1 left: %2 (open)").arg(logname::project(name), blocked);
+    qInfo().noquote() << QStringLiteral("Background sync: %1 left: %2 (open)")
+                             .arg(logname::project(name), logname::text(blocked));
     return;
   }
   auto* task = RemoteTask::command(root,
@@ -1357,7 +1359,7 @@ RemoteController::UpToDate RemoteController::bringUpToDate(const QString& path, 
       // As a design opened while the remote is out of reach: edited as it
       // is here.
       qInfo().noquote() << QStringLiteral("Edit in Place: %1 not brought up to date (fetch: %2): %3")
-                               .arg(logname::file(name), cls, errorMessage(fetched));
+                               .arg(logname::file(name), cls, logname::text(errorMessage(fetched)));
       m_host.status(tr("Newer versions of %1 could not be looked for (%2); it is edited as it is here.")
                         .arg(name, errorMessage(fetched)),
                     true);
@@ -1463,7 +1465,7 @@ RemoteController::UpToDate RemoteController::bringUpToDate(const QString& path, 
   if (!cls.isEmpty()) {
     // The remote out of reach: edited as it is here.
     qInfo().noquote() << QStringLiteral("Edit in Place: %1 not brought up to date (sync: %2): %3")
-                             .arg(logname::file(name), cls, errorMessage(answer));
+                             .arg(logname::file(name), cls, logname::text(errorMessage(answer)));
     m_host.status(tr("%1 could not be brought up to date (%2); it is edited as it is here.")
                       .arg(name, errorMessage(answer)),
                   true);
@@ -1587,12 +1589,12 @@ void RemoteController::syncFinished(const QString& author, const QJsonObject& an
   }
   const QStringList warnings = texts(answer.value(QStringLiteral("warnings")));
   for (const QString& warning : warnings) {
-    qWarning().noquote() << QStringLiteral("Sync warning: %1").arg(warning);
+    qWarning().noquote() << QStringLiteral("Sync warning: %1").arg(logname::text(warning));
   }
   if (!warnings.isEmpty()) {
     text += QLatin1Char(' ') + warnings.join(QStringLiteral(" "));
   }
-  qInfo().noquote() << QStringLiteral("Sync done: %1").arg(text);
+  qInfo().noquote() << QStringLiteral("Sync done: %1").arg(logname::text(text));
   m_host.status(text, !warnings.isEmpty());
 }
 

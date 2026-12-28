@@ -83,13 +83,13 @@ void AutosaveManager::apply(const GeneralSettings& settings) {
 
 void AutosaveManager::replaced() {
   discard();
-  m_baseDigest.clear();
+  m_base = {};
   emit baseChanged();
 }
 
-void AutosaveManager::saved(const QString& digest) {
+void AutosaveManager::saved(const FileContent& content) {
   discard();
-  m_baseDigest = digest;
+  m_base = content;
   emit baseChanged();
 }
 
@@ -99,10 +99,10 @@ void AutosaveManager::saveSoon() {
   }
 }
 
-void AutosaveManager::recovered(const QString& baseDigest, const QString& session,
+void AutosaveManager::recovered(const FileContent& base, const QString& session,
                                 std::unique_ptr<QLockFile> lock) {
   releaseRecovered();
-  m_baseDigest = baseDigest;
+  m_base = base;
   m_recoveredSession = session;
   m_recoveredLock = std::move(lock);
   emit baseChanged();
@@ -166,7 +166,7 @@ void AutosaveManager::tick() {
     timing.setDetail(QStringLiteral("%1 bytes").arg(taken.design.size()));
   } catch (const std::exception& e) {
     // Nothing may leave a timer's slot; the next tick tries again.
-    qWarning().noquote() << QStringLiteral("Autosave failed: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("Autosave failed: %1").arg(logname::text(QString::fromUtf8(e.what())));
     return;
   }
   // The results computed since the last save, taken with the snapshot
@@ -178,7 +178,8 @@ void AutosaveManager::tick() {
       storeResults = results();
     }
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Autosave of results failed: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("Autosave of results failed: %1")
+                                .arg(logname::text(QString::fromUtf8(e.what())));
   }
   QJsonObject about = aboutOf(taken.name, taken.path, now.revision);
   m_writing = true;
@@ -195,7 +196,8 @@ void AutosaveManager::tick() {
       qDebug().noquote() << QStringLiteral("Autosaved %1: %2 bytes to %3")
                                 .arg(logname::design(name), QString::number(data.size()), directory);
     } else {
-      qWarning().noquote() << QStringLiteral("Autosave of %1 failed: %2").arg(logname::design(name), error);
+      qWarning().noquote() << QStringLiteral("Autosave of %1 failed: %2")
+                                  .arg(logname::design(name), logname::text(error));
     }
     // Then the results (the design first: it is what recovers the work).
     if (storeResults) {
@@ -203,7 +205,8 @@ void AutosaveManager::tick() {
       try {
         stored = storeResults();
       } catch (const std::exception& e) {
-        qWarning().noquote() << QStringLiteral("Autosave of results failed: %1").arg(QString::fromUtf8(e.what()));
+        qWarning().noquote() << QStringLiteral("Autosave of results failed: %1")
+                                    .arg(logname::text(QString::fromUtf8(e.what())));
       }
       if (!stored.isEmpty()) {
         QMetaObject::invokeMethod(
@@ -241,7 +244,8 @@ QJsonObject AutosaveManager::aboutOf(const QString& name, const QString& path, q
       {QStringLiteral("application_version"), QCoreApplication::applicationVersion()},
       {QStringLiteral("document"), name},
       {QStringLiteral("path"), path},
-      {QStringLiteral("base_digest"), m_baseDigest},
+      {QStringLiteral("base_digest"), m_base.digest},
+      {QStringLiteral("base_sha256"), m_base.sha256},
       {QStringLiteral("saved_at"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
       {QStringLiteral("revision"), static_cast<qint64>(revision)},
   };
@@ -290,7 +294,7 @@ bool AutosaveManager::writeNow(bool keep) {
     }
     taken = snapshot();
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Recovery copy failed: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("Recovery copy failed: %1").arg(logname::text(QString::fromUtf8(e.what())));
     return false;
   }
   // The answer of an earlier write still queued no longer counts.
@@ -299,7 +303,8 @@ bool AutosaveManager::writeNow(bool keep) {
   QString error;
   if (!m_files->publish(m_files->ticket(), now.revision, taken.name, taken.design,
                         aboutOf(taken.name, taken.path, now.revision), error)) {
-    qWarning().noquote() << QStringLiteral("Recovery copy of %1 failed: %2").arg(logname::design(taken.name), error);
+    qWarning().noquote() << QStringLiteral("Recovery copy of %1 failed: %2")
+                                .arg(logname::design(taken.name), logname::text(error));
     return false;
   }
   // This session keeps the recovered document now.
@@ -325,7 +330,8 @@ void AutosaveManager::holdState(const State& now) {
     QJsonObject about = aboutOf(taken.name, taken.path, now.revision);
     m_files->hold({now.revision, now.marker, std::move(taken.name), std::move(about), std::move(taken.design)});
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Recovery state not kept: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("Recovery state not kept: %1")
+                                .arg(logname::text(QString::fromUtf8(e.what())));
   }
 }
 

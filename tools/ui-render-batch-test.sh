@@ -25,7 +25,6 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-render-batch.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_STEP_MS=80
 export MITCAD_TEST_INPUT=$here/ui-scripts/render-batch.mitcad-ui
 export MITCAD_RENDER_SAMPLES=16
 mkdir -p "$UI_CONFIG/Mitcad"

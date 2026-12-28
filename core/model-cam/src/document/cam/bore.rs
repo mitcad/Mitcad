@@ -19,7 +19,7 @@ use mitcad_cam::geom::Contour;
 use mitcad_cam::ops::BoreHole;
 use mitcad_vec3::sub;
 
-use super::holes::{FoundHole, HoleBottom, SAME, same_axis};
+use super::holes::{FoundHole, HoleBottom, SAME, coned_wall, same_axis};
 use super::{BottomSource, Document, ResolvedBottom, SetupFrame};
 use crate::cam::{CamInput, CamOperation, CamSetup};
 use crate::features::geom_ref::GeomRef;
@@ -79,6 +79,24 @@ fn circle_of(contour: &Contour) -> Option<([f64; 2], f64)> {
         }
     }
     found
+}
+
+/// The found hole a wall or an edge is of, and which of its steps: as wide
+/// and at its height. None for a sketch's circle.
+fn step_of<'a>(circle: &Circle, found: &'a [FoundHole]) -> Option<(&'a FoundHole, usize)> {
+    let (low, high) = match circle.picked {
+        Picked::Wall { top, bottom } => (bottom, top),
+        Picked::Edge { z } => (z, z),
+        Picked::Sketch => return None,
+    };
+    found.iter().filter(|h| h.hole).find_map(|h| {
+        let k = h.steps.iter().position(|s| {
+            (s.diameter - 2.0 * circle.radius).abs() < SAME
+                && s.bottom <= high + SAME
+                && s.top >= low - SAME
+        })?;
+        same_axis(h.center, circle.center).then_some((h, k))
+    })
 }
 
 /// A refusal about a hole, with its place.
@@ -204,7 +222,20 @@ impl<K: Kernel> CamBoreOps<K> for Document<K> {
         // circle; the last two are read as the outlines they are.
         let outline = match input {
             CamInput::Point { at, occurrence, .. } => match at {
-                GeomRef::Face { .. } => return self.cam_bore_wall(sf, input),
+                GeomRef::Face { .. } => {
+                    let mut walls = self.cam_bore_wall(sf, input)?;
+                    for wall in &mut walls {
+                        // The whole wall its face is a piece of: a thread
+                        // along a part of it left the piece (mitcad#7239).
+                        if let Some((hole, k)) = step_of(wall, found) {
+                            wall.picked = Picked::Wall {
+                                top: hole.steps[k].top,
+                                bottom: hole.steps[k].bottom,
+                            };
+                        }
+                    }
+                    return Ok(walls);
+                }
                 GeomRef::Edge { body, edge } => CamInput::Edges {
                     body: *body,
                     edges: vec![edge.clone()],
@@ -217,15 +248,12 @@ impl<K: Kernel> CamBoreOps<K> for Document<K> {
                         occurrence: occurrence.clone(),
                     }
                 }
-                // A modelled thread's bore has no face: Hole Selection
-                // names it by a point on its axis.
-                GeomRef::FixedPoint(p) => {
+                // The point on a modelled thread's bore's axis that an
+                // operation may still hold (`FoundHole::is_picked`).
+                GeomRef::FixedPoint(_) => {
                     let hole = found
                         .iter()
-                        .find(|h| {
-                            h.modelled_thread
-                                && sub(h.axis_point, *p).iter().all(|d| d.abs() < SAME)
-                        })
+                        .find(|h| h.is_picked(input))
                         .ok_or_else(|| NOT_ROUND.to_owned())?;
                     let step = hole
                         .steps
@@ -243,7 +271,9 @@ impl<K: Kernel> CamBoreOps<K> for Document<K> {
                 }
                 _ => return Err(NOT_ROUND.to_owned()),
             },
-            CamInput::Stock | CamInput::Body { .. } => return Err(NO_HOLES.to_owned()),
+            CamInput::Stock | CamInput::Body { .. } | CamInput::Avoid { .. } => {
+                return Err(NO_HOLES.to_owned());
+            }
             other => other.clone(),
         };
         let sketch = outline.source().1.is_some();
@@ -284,11 +314,19 @@ impl<K: Kernel> CamBoreOps<K> for Document<K> {
         let shape = self
             .body_shape(*body)
             .ok_or_else(|| super::GONE_BODY.to_owned())?;
+        // (A groove of a modelled thread is its bore, mitcad#7221.)
         let wall = self
-            .kernel()
-            .face_cylinder(shape, face)
-            .ok()
+            .cam_grooved_wall(*body, face)
+            .or_else(|| self.kernel().face_cylinder(shape, face).ok())
+            // (A taper pipe thread's cone is a part of its bore's wall,
+            // mitcad#7229.)
+            .or_else(|| {
+                let faces = self.kernel().faces(shape).ok()?;
+                Some(coned_wall(self, shape, &faces, face)?.cylinder)
+            })
             .filter(|c| c.internal && c.radius > 0.0 && c.length > 0.0)
+            // (The wall a modelled thread took, mitcad#7234.)
+            .or_else(|| self.cam_threaded_wall(*body, face))
             .ok_or_else(|| NOT_A_WALL.to_owned())?;
         let picked = self.cam_input_placement(input)?;
         let mut out = Vec::new();
@@ -342,19 +380,12 @@ impl<K: Kernel> CamBoreOps<K> for Document<K> {
         let refuse = |z: f64, words: &str| Err(at_hole(sf, circle.center, z, words));
         // The hole it is a step of: a picked wall's (its pieces joined), an
         // edge's of the edge's own size.
-        let (low, high) = match circle.picked {
-            Picked::Wall { top, bottom } => (bottom, top),
-            Picked::Edge { z } => (z, z),
+        let high = match circle.picked {
+            Picked::Wall { top, .. } => top,
+            Picked::Edge { z } => z,
             Picked::Sketch => unreachable!("a sketch's circle is taken above"),
         };
-        let step = found.iter().filter(|h| h.hole).find_map(|h| {
-            let k = h.steps.iter().position(|s| {
-                (s.diameter - 2.0 * circle.radius).abs() < SAME
-                    && s.bottom <= high + SAME
-                    && s.top >= low - SAME
-            })?;
-            same_axis(h.center, circle.center).then_some((h, k))
-        });
+        let step = step_of(circle, found);
         let wall_bottom = match (step, circle.picked) {
             (Some((h, k)), _) => Some(h.steps[k].bottom),
             (None, Picked::Wall { bottom, .. }) => Some(bottom),

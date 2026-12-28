@@ -69,11 +69,12 @@
     "tolerance": 2e-3, "has_face": "F7:side0", "no_face": "F7:start"}},
   {"expect": {"body": "F7.b0", "no_face": "F7:end"}},
 
-  {"comment": "A 12 mm section reaches past the spline's tight bends; the overlapping pipe is refused and adds no body. The script compares the error's text for agents (its detail), which says why the pieces could not be built; a person reads 'the pipe passes through itself along its path and could not be built in pieces there'."},
+  {"comment": "A 12 mm section reaches past the spline's tight bends; the overlapping pipe is refused and adds no body. The script compares the error's text for agents (its detail), which says why the pieces could not be built; a person reads 'the pipe could not be built: the path bends with radius ... mm at a curve of ...; the pipe needs at least 6 mm' (mitcad#6957), and the detail also says how far the section reaches towards the center of that bend."},
   {"cmd": "add_feature", "def": {"type": "pipe", "path": {"spatial_sketch": "F6", "curves": ["c9"], "chain": true},
     "size": 12, "operation": "new_body"}},
   {"expect": {"feature": "F8", "status": "error", "error_contains": "the pipe passes through itself; in pieces: ", "bodies": 4}},
   {"expect": {"feature": "F8", "error_contains": "the pipe needs at least 6 mm"}},
+  {"expect": {"feature": "F8", "error_contains": "the pipe could not be built: its section reaches 6\u00a0mm towards the center of a bend of the path with radius "}},
 
   {"comment": "F9: a 3 mm square round the same closed spline (mitcad#2863, GitHub #911). The section keeps its angle to the axis the loop winds round (Z), so it comes back to itself where the spline closes: one valid solid, its four sides closed round the loop, no caps. Every section is at right angles to the path with its centre on it, so the volume is the square's area 9 times the path's length 161.71803977. The circle round the square reaches 2.121 mm, inside the spline's tightest bends."},
   {"preview": {"cmd": "add_feature", "def": {"type": "pipe", "path": {"spatial_sketch": "F6", "curves": ["c9"], "chain": true},

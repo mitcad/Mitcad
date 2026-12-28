@@ -96,7 +96,8 @@ import keeps its exact motion until you change one of its values.
 
 Free Move's **Pivot**, below Move Type, says what its angles turn about
 and its distances move from, and where its handles are drawn:
-**Middle** (the default) is the middle of what moves; **Component
+**Middle** (the default) is the middle of what moves, or for components
+with no geometry yet the origin of the first one you picked; **Component
 Origin** is the origin of the picked component where it is placed (with
 several picked, the first one's), or for bodies the origin of the
 component they are in, so a placed component or sub-assembly can be
@@ -807,7 +808,7 @@ middle to remove the face.
 Fillet and Chamfer also take edges and faces of several bodies of one
 component at once, in one set or in sets of their own, also when you
 select them before you start the command. The preview shows every body
-rounded or bevelled, and the panel says that OK adds a fillet (or a
+rounded or beveled, and the panel says that OK adds a fillet (or a
 chamfer) to each of the bodies. OK adds one Fillet or Chamfer to the
 Timeline for each body, each with the sets that reach that body and their
 values, so that you can edit each of them on its own later. One Undo
@@ -843,7 +844,7 @@ computer, not in the design.
 ### Chamfer
 
 **Chamfer** bevels edges in sets, in the same way as Fillet. Its Corner
-Type sets what occurs where three bevelled edges meet:
+Type sets what occurs where three beveled edges meet:
 
 - Chamfer: a small face of its own
 - Miter: the bevels continue until they meet
@@ -1023,9 +1024,10 @@ edge of a board, or a groove anywhere on a face.
      **Profile Curves**. Lines can be drawn in any order; the lowest end
      is the tip of the bit. Change the sketch and the cut follows it.
 
-   Instead of typing the sizes, choose a router bit of your machines'
-   tools (Machines and Tools…) as **Bit**: it fills in the profile, its
-   sizes and the bearing.
+   Instead of typing the sizes, choose a router bit of the design's
+   machines or of your tool libraries as **Tool**: it fills in the
+   profile, its sizes and the bearing (refer to
+   [Where CNC items live](appearances-and-rendering.md#where-cnc-items-live)).
 4. Along edges, type the **Bearing Diameter** (0 for a bit without one).
    A roundover, cove, ogee or bead goes as deep as its profile is high; a
    chamfer, straight or dovetail bit, and every bit along a path, goes
@@ -1158,7 +1160,7 @@ in a narrow band straight down to the inside of the wall.
 Holes nearer to each other than twice the wall share one wall where they
 are that close: a drum with a ring of radial bores that come within 2 mm
 of each other at their inner ends, shelled 2 mm with no face removed, is
-hollow inside, with the walls round neighbouring bores merged near their
+hollow inside, with the walls round neighboring bores merged near their
 ends; so it is with its bottom face removed. With *Shell Type* Rounded this
 holds for blind holes narrower than the wall too: half a torus with six
 holes 1.6 mm across round a point of its flat face, 0.8 mm apart, shelled
@@ -1170,6 +1172,12 @@ where a hole in the flat face runs over the boss. When the wall cannot be built
 because its inside would cross itself, or would leave a gap between faces
 closer together than twice the wall thickness, the error says which kind
 of failure occurred. Hover over the error to see the affected faces.
+The same holds where the faces of the finished wall would cross each
+other: the shell stops and paints the faces whose walls they are, instead
+of leaving a body with a damaged inside. Where the wall is a valid solid
+but the inside of some faces came out so that it cannot be drawn, the
+shell is kept with a warning that paints those faces: try another
+thickness.
 A hole that comes nearer than the wall to a face it does not meet
 gets its full wall all the same: a block with small pads on its top, a
 hole biting into the side of a pad and a notch 0.00001 mm from a corner,
@@ -1240,7 +1248,16 @@ Make the wall thinner to hollow more of the body. That message comes only
 where no point of the body is further than the wall from every face kept:
 a plate 1 mm thick with a row of holes 0.4 mm across and 0.6 mm apart,
 shelled 0.24 mm with no face removed, gets its 0.52 mm void, the walls
-round neighbouring holes merged between them.
+round neighboring holes merged between them.
+
+A face can also narrow until the wall no longer fits beside it only
+towards one end. A wing section lofted along two rails, for example, may
+have a blunt trailing edge at its first section and a sharp one at its
+second: with the first section's face open and a Sharp wall, the inside of
+the wall follows the blunt edge as far as it goes, and from there on the
+insides of the upper and the lower side meet in one sharp edge. The body
+keeps its outside, and the wall its full thickness, solid where the
+trailing edge is too thin for a cavity.
 
 A body whose faces meet at a crease that fades out to a smooth join, such
 as the crotch of a Y-shaped tube where its arms leave the common straight
@@ -1294,7 +1311,7 @@ same way where its inside walls cannot be built through it. A step nearer
 an open face than the wall is thick lies under that opening: the wall
 there runs past the opening, so that part stays solid too, and where the
 wall still cannot be built, the message says that the wall comes out
-closed over the opening.
+closed over the opening and paints that opening.
 
 A face that meets the rest of the body only through roundings gets its
 Sharp wall like any other: a box whose bottom edges are rounded (its
@@ -1489,14 +1506,15 @@ Kerf Bend, which slits a living hinge into a folded plate.
   Height there must match the board: the message gives the length the
   board needs. *Measured On* says whether Radius, Width and Height are of
   the outside or the inside of the curve. The bend may go up to 360°.
-- *Tool*: Saw / Straight Bit (*Kerf Width*, and *Flute Length*, how deep
+- *Tool*: Sizes Typed Here, or a tool of the design's machines or of your
+  tool libraries, which fills in the fields below (refer to
+  [Where CNC items live](appearances-and-rendering.md#where-cnc-items-live)).
+- *Tool Type*: Saw / Straight Bit (*Kerf Width*, and *Flute Length*, how deep
   the bit cuts; empty for a saw), V-Bit / Tapered, Flat Tip (*Tip Width*,
   0 for a sharp V) or Tapered, Ball Tip (*Ball Radius*). A tapered bit
   takes its *Diameter* and either its *Included Angle* or its *Flute
   Length*, as vendors list it: a "R0.5-15-D3.175" taper ball nose is a Ball
   Radius of 0.5 mm, a Flute Length of 15 mm and a Diameter of 3.175 mm.
-  *From Library* copies the sizes of a tool of your CAM machine library
-  into these fields.
 - *Min Thickness*: the wood left under the kerfs. More than half the
   board's thickness warns: the board may crack before it bends. The right
   thickness depends on the wood; test on scrap first.
@@ -1530,6 +1548,75 @@ line, the panel adds the offset at the edges, for marking out by hand. A
 corner of the first or last kerf may run out through the end of the board:
 Kerf Cuts then warns that you should trim the end or move the bend in, and
 leaves the trimming to you.
+
+### Living Hinge
+
+**Living Hinge** (Solid › Modify) cuts rows of short slits through a flat
+plate, each row shifted half a step from the next, so that the plate bends
+there: a lid that folds round a corner, a box wrapped from one sheet, a
+printed cover that opens. The plate stays flat in the model and has the
+slits in it, ready for a 3D print or a laser.
+
+![A flat plate from above with rows of staggered slits across its middle, and the sizes Slit Length, Slit Gap, Row Pitch and Slit Width](../images/living-hinge/slits.svg)
+
+Draw the area that should bend as a closed shape in a sketch on the plate,
+usually a rectangle right across it from edge to edge, and choose Living
+Hinge.
+
+- *Profiles*: the area. A closed shape inside it, such as a circle round a
+  screw hole, is kept clear of slits.
+- *Slit Length*, *Slit Gap* (the uncut material between two slits of a
+  row), *Row Pitch* (from one row to the next) and *Slit Width*.
+- *Extent*: Through All, or Distance for slits only as deep as *Depth*, to
+  one side or both (*Direction*, *Flip*).
+- *Angle*: the direction of the slits. The plate bends about a line along
+  the slits. MitCad sets it along the longer side of the area until you
+  change it.
+- *Anchor*: a point where the middle of a slit sits. Without one, the slits
+  are centered on the area.
+- *Edge Slits*: what happens at the plate's own edge. *Run Out* cuts every
+  other row out through it, which is what lets the plate bend. *Shortened*
+  and *Whole* leave a solid border there, which looks neater but holds the
+  plate straight; the panel warns about it.
+- *Margin*: how much material to keep between the slits and the edges of the
+  area.
+- *Bodies*: which bodies to cut; empty cuts every body the slits reach.
+
+The panel counts the slits and says where they close: the inside radius and
+the angle at which the sides of the slits meet, so that the plate can go no
+further. This is worked out from the slits alone. Whether the material bends
+that far without breaking depends on the material, so try a small piece
+first. For a tighter bend, use wider slits or a smaller Row Pitch; for a
+larger angle, make the area wider. One hinge can have 1000 slits.
+
+**First values to try.** A laser cuts a slit as wide as its beam: start with
+the panel's own values (20, 3, 1.5 and 0.2 mm) for plywood, MDF or acrylic
+of about 3 mm. A 3D printer cannot leave a gap that narrow open. For a
+printed plate of 2 to 3 mm with a 0.4 mm nozzle, start with:
+
+| Value | First try | Why |
+|---|---|---|
+| Slit Width | 0.8 mm | Narrower slits can fuse shut |
+| Row Pitch | 2 mm | Leaves strips of 1.2 mm, three printed lines wide |
+| Slit Length | 20 mm | Longer slits bend more easily |
+| Slit Gap | 3 mm | Shorter gaps break more easily |
+
+Print the plate lying flat, in a tough material such as PETG or nylon.
+
+**On a cut sheet**, set *Kerf* to the width of your laser's beam. A slit no
+wider than that is written as a single line, so that the laser cuts it once;
+a wider slit is cut along its two sides.
+
+**Which command to use.**
+
+| You want | Use |
+|---|---|
+| A plate with the slits in it, flat in the model, to print or to cut | **Living Hinge** |
+| Laser sheet shown bent in the model, with the slits in its flat pattern | **Kerf Bend** in the Sheet Parts tab ([Make](make.md)) |
+| A thick board bent to a given radius by grooves on one side, cut with a saw or a router | [**Kerf Cuts**](#kerf-cuts) |
+
+In a sheet metal part, the slits of a Living Hinge are in its flat pattern
+too.
 
 ### Bend Board
 
@@ -1668,7 +1755,10 @@ Pick in *Corners*:
 - a body (in the browser): all of its inside corners along the tool axis.
 
 *Tool Diameter* is the bit's diameter (6.35 mm, a quarter inch, by
-default). *Extra* moves each relief that much beyond the sharp corner
+default). *Tool* fills it in from an end mill or a straight router bit of
+the design's machines or of your tool libraries (refer to
+[Where CNC items live](appearances-and-rendering.md#where-cnc-items-live)).
+*Extra* moves each relief that much beyond the sharp corner
 (0.1 mm by default). *Type* sets where the relief goes:
 
 - Diagonal: along the corner's bisector, into the corner;
@@ -1740,9 +1830,9 @@ cut, or use Press Pull on the region before deleting anything.
 **Panelize** (MODIFY, after Split Body) turns a box into panels, as for a
 cabinet. It splits the planar faces you pick off a body as panels of one
 thickness: each panel is the face pushed into the body by the thickness.
-What is left of the body stays one body, and the next Panelize works on
-it. So you make a cabinet step by step, and the order of the steps decides
-the joints: a panel made first runs through the corners.
+The next Panelize works on what is left of the body. So you make a
+cabinet step by step, and the order of the steps decides the joints: a
+panel made first runs through the corners.
 
 - *Faces*: planar faces of one body, one panel each.
 - *Thickness*: the panels' thickness (18 mm by default). It can be a
@@ -1751,6 +1841,8 @@ the joints: a panel made first runs through the corners.
   own.
 - *Remove Remainder*: removes what is left of the body after this step,
   such as the block inside a cabinet on the last step.
+- *Split Remainder* (on for a new Panelize): when what is left falls into
+  loose pieces, each becomes a body of its own (see below).
 - *Sheet Parts* (on for a new Panelize): each panel becomes a sheet part,
   so that it is listed with its size in the Bill of Materials' *Sheet
   Parts* tab and can go onto a cut sheet and be nested (see below).
@@ -1759,6 +1851,14 @@ A cabinet from a box: first the two sides, then the back, then the top
 and bottom with Remove Remainder. The sides then run the full height and
 depth, the back fits between the sides, and the top and bottom fit
 between the sides and in front of the back.
+
+You can also start from a cabinet drawn as one body that holds all its
+boards. Panelize takes its top off, then its bottom. With *Split
+Remainder* on, the uprights, which no longer touch each other, are then
+separate bodies. One keeps the name of the body, the others get new names,
+and all keep its material. They stay the same bodies when you edit the
+Panelize or an earlier feature. A Panelize made before this option existed
+keeps what is left as one body until you turn the option on.
 
 Faces that meet at an edge cannot be panelized in the same step, because
 their panels would overlap at the corner. The feature then fails with "the
@@ -2105,6 +2205,14 @@ uncut.
 
 ### Inspect: Measure, Annotations and Section Analysis
 
+The Inspect group is on the Solid tab, with all of these commands, and on
+the Assembly tab, with those that check an assembly: Measure, Interference,
+Motion Study, Minimum Distance, Tolerance Stack, Manufacturing Check,
+Section Analysis, Physical Properties, Center of Mass and Add Comment. The
+Make tabs have it too, and the Sketch tab has Measure. They are the same
+commands on every tab. Where this chapter says after which command one is,
+it means the Solid tab's group.
+
 **Measure** (I) measures a distance, an angle, a length, an area or a
 position. It also measures whole bodies. Use Measure for distances and
 angles between items. Measure gives positions and distances in the
@@ -2245,7 +2353,8 @@ from the design's coordinates, or while an exploded view shows the picks
 moved apart: the parameter would differ from the row.
 
 Measure also opens while the panel of Extrude or another modeling
-command is open: press I, or choose Solid › Inspect › Measure. The
+command is open: press I, or choose Inspect › Measure on the Solid or the
+Assembly tab. The
 command waits with its inputs, selections and preview, and Measure
 takes picks of its own. Measure measures the design as it is, not the
 command's preview; the top of its panel says so. While you edit a
@@ -2472,7 +2581,7 @@ that body, with the copies patterns and mirrors made of them (`4x`), the drill's
 countersink (`⌵ Ø12 × 90°`). The arrow points at the hole's edge where
 you clicked it. The callout follows the hole: change its size, depth or
 thread and the text changes too. On a pattern's copy of another size
-(*Size per Step*, a stepped parameter) it writes the copy's own sizes. A round face that is not from a hole
+(*Size per Step*, a stepped parameter, a table's row) it writes the copy's own sizes. A round face that is not from a hole
 feature gets its diameter. To add a position frame under it, as on a
 drawing, select it in the Annotations window and click *Add Frame…*.
 
@@ -2504,6 +2613,10 @@ drawing, shows a warning in the window. When you change a datum label's
 letter, the frames that refer to it follow, in the design and in the
 drawings. A frame refers to single datum labels: common datums (A-B)
 are not supported yet.
+
+The annotations go to other programs, and come in from them, in STEP AP242
+files ([Annotations in STEP
+files](import-and-export.md#annotations-in-step-files)).
 
 **How annotations look.** Annotations are drawn as a technical
 drawing's dimensions are (ISO 129-1, ISO 3098, ISO 128, ISO 1101), on a
@@ -2688,6 +2801,17 @@ edits, after undo and when you change the unit of the design. Measure's
 *Also show in inches* does not change the card: it shows the unit of the
 design only.
 
+When you select exactly two items, the card also shows what lies between
+them, so you do not need to start **Measure** for a quick look. Click the
+first item and Ctrl+click the second (Cmd+click on a Mac). It works for
+faces, edges, corners, sketch curves and points, and construction planes,
+axes and points. The card shows the **Distance** or the **Minimum
+distance**, the **Angle** when both items have a direction, and for two
+holes, circles or arcs the **Axis distance** and the **Center distance**.
+For example, two opposite edges of a plate show *Between edges*, *Minimum
+distance: 30 mm*, *Angle: 0°*. Start Measure when you also need the
+distance along X, Y and Z.
+
 The card lists up to eight items. Hover over the text to show their
 full geometry references.
 
@@ -2810,6 +2934,12 @@ Colors, by appearance or rendered. The lines are the same distance apart
 on every cap of the section, on a small component and on a large one.
 This distance follows the size of all the bodies you show (about a 150th
 of their diagonal), so it does not change when you move the plane.
+
+A face or a body you select is filled in the selection's color only where
+the section keeps it. The part that is cut away stays empty. The same is
+true of an edge or a vertex you select and of a feature you point at in the
+timeline. When the section cuts an edge into pieces, such as a circle into
+two arcs, click any of them to select the whole edge.
 
 MitCad cuts the bodies for Section Analysis in the background. While you
 drag the Distance arrow or the Angle ring, or type a new value, the view
@@ -3364,6 +3494,52 @@ look at where they meet with **Section Analysis**.
   back. Each can be undone on its own, also after the check is
   canceled; the check itself adds no undo step.
 
+Some bodies overlap because they are meant to: a pin pressed into its
+hole, a seal squeezed in its groove. Accept such an overlap, and the check
+no longer lists it among the faults, but tells you when it gets worse:
+
+1. Click the pair in the list. Ctrl-click more pairs to accept them
+   together.
+2. Click **Accept Overlap…** under the list, or choose it from the pair's
+   context menu.
+3. Type why the overlap is meant in **Note**, for example
+   `H7/p6 press fit`. The note is optional.
+4. Click **Accept**.
+
+The pair moves to the group **Accepted** under the list, which shows how
+many there are. Click the group to open it: each pair has its volume, its
+note and how much it may grow. When nothing else overlaps, the panel says
+for example *No interference. 3 overlaps accepted.*
+
+You accept the overlap as it is now. The pair comes back to the list as
+**Grown**, with the accepted and the new volume, when its volume is more
+than 10 % larger, when one body goes more than 0.01 mm deeper into the
+other, or when the bodies overlap at another place. A smaller overlap
+stays accepted. Set other limits in **Volume may grow by** and **Depth may
+grow by** when you accept the overlap, or later with **Edit…** in the
+group. To accept a grown pair as it is now, use **Accept Overlap…** again.
+
+- **Applies to** is there when a body is in a component. **This Placement**
+  accepts the overlap only where the two bodies are placed now. **Every
+  Placement of Both** accepts it wherever the two components are placed,
+  also in placements you add later, each with the same limits.
+- **Stop Accepting** in the group brings the pair back to the list.
+- An accepted pair whose bodies have moved apart says **No longer
+  overlaps**. If one of its bodies is deleted, the pair says that it is
+  broken: remove it with **Stop Accepting**, or undo the deletion.
+- What matching threads share is left out first, as described below; only
+  the rest is accepted. An overlap that cannot be computed is never
+  accepted.
+- A linked design brings its own accepted overlaps with it. They are shown
+  as accepted in that design; change them there.
+- **Copy All** in the context menu of a pair copies the whole answer with
+  the accepted pairs and their notes, to paste into a table.
+
+Accepted overlaps belong to the design, not to one check: every check
+knows them, also one over a motion, and they are saved with the design.
+Accepting, editing and **Stop Accepting** can each be undone, also after the
+check is canceled.
+
 A thread that is not modeled is drawn on a rod of its full diameter and
 in a hole of its core diameter, so the two overlap although the screw
 fits. With **Recognize Threads** on:
@@ -3420,6 +3596,265 @@ If a body of a check is deleted, or the copy of a component you picked it
 in, the check is red and its tooltip tells why. When you open it, the gone body is marked as missing in **Bodies**:
 remove it with ✕ in the list, or pick other bodies, and click **OK** to
 keep the check with its new bodies.
+
+##### Check a motion
+
+With **Check** set to **Motion**, Interference checks the bodies at every
+position of a joint's motion or of a motion study, not only where they are
+now. Use it to find out whether a door hits a pipe on its way, and how close
+a mechanism's parts come to each other. The design does not move.
+
+1. Set **Check** to **Motion**.
+2. Click **Joint** and pick a joint in the browser or in the timeline. For a
+   joint with more than one free motion, choose which one in **Motion**. In
+   a design with motion studies, you can set **Motion Of** to **Motion
+   Study** and choose a study: it is checked over all its steps.
+3. Leave **From** and **To** empty to check the joint between its limits, or
+   type a range. A turn without limits is checked over a whole turn. A slide
+   without limits needs both.
+4. To also list the pairs that come close without a collision, type how
+   close is too close in **Least Clearance**.
+
+Motion links, constraints and flexible components move along as they do
+when a motion study plays. The motion goes on through the contacts of
+contact sets, so later collisions are found too. Bodies that move together
+are not checked against each other.
+
+The panel lists one row for each pair, the worst first: where the two
+collide or come too close, and the largest overlap or the least clearance
+with its position. When nothing collides, it says so and shows the least
+clearance of all.
+
+- Click a row to see the pair at its worst position, with the overlap or
+  the shortest distance drawn. Click it again to go back. Closing the panel
+  puts the view back too.
+- Drag the **Position** slider to see any other position. The ranges with a
+  collision or too little clearance are marked on it.
+- **Keep Position** moves the design to the shown position, as one undo
+  step. As in Drive Joint, a contact of a contact set stops it on the way.
+- **Overlapping From the Start** lists bodies that already overlap where the
+  motion starts and do not overlap more on the way. Bodies that touch there
+  are only counted.
+- Overlaps you have accepted are in the group **Accepted**, and are no
+  collisions as long as they stay within their limits over the whole motion.
+  One that grows on the way is listed as **Grown**, with the position. To
+  accept an overlap or change one, set **Check** to **Shown Position**. For
+  a part that slides or turns in the other, such as a seal in its bore,
+  choose **Every Placement of Both**.
+- **Not Checked** lists the parts of the motion where MitCad cannot tell
+  whether two bodies collide, or where the motion cannot be made. The
+  result is then not called clear.
+
+A large assembly can take a minute. **Cancel** stops the check and keeps
+what was found so far.
+
+**OK** keeps the check in the **Analysis** folder with its motion.
+Double-click it there to run it again. When the design has changed since,
+the check's tooltip in the browser and the panel say so.
+
+#### Tolerance Stack
+
+**Tolerance Stack** (Inspect group, after Motion Study) tells whether
+parts still go together when every dimension is off within its tolerance.
+In the model a gap may be just right, and in the workshop nothing fits:
+each part is within its drawing, but the small errors add up. A tolerance
+stack adds them up before you make the parts. It changes no body and no
+feature.
+
+A stack is a chain of dimensions in one direction, from one side of a gap
+round to the other. Each one *opens* the gap (the gap grows when the
+dimension is larger, as with a housing's depth) or *closes* it (the gap
+shrinks, as with a part in the housing). Turning parts and slanted chains
+are not calculated.
+
+**An example.** A shaft with two bearings, a spacer between them and a
+retaining ring stands in a housing, and a cover closes the housing. The
+housing is 52.3 mm deep. The bearings are 15 mm each, the spacer 20 mm and
+the ring 2 mm: 52 mm together. A gap of 0.3 mm is left under the cover. It
+should be at least 0.05 mm, so that the cover does not press the ring, and
+at most 0.6 mm, so that the shaft does not rattle. To try it, start in an
+empty design; you need no model.
+
+1. Choose **Inspect › Tolerance Stack**.
+2. The panel starts with *Dimension 1*, the housing. Set **From** to
+   *Typed Value*, type `Housing` as **Name** and set **Effect** to *Opens
+   the Gap*. Type `52.3 mm` as **Value**. Set **Tolerance** to *Plus and
+   Minus* and type `0.15 mm` in **±**.
+3. Click **Add Dimension** for each part in the housing. Set **From** to
+   *Typed Value* and **Tolerance** to *Plus and Minus* again, and leave
+   **Effect** at *Closes the Gap*:
+
+    | Name | Value | ± |
+    |---|---|---|
+    | Bearing 1 | 15 mm | 0.05 mm |
+    | Spacer | 20 mm | 0.1 mm |
+    | Bearing 2 | 15 mm | 0.05 mm |
+    | Ring | 2 mm | 0.05 mm |
+
+4. Type `0.05 mm` as **Least Gap** and `0.6 mm` as **Largest Gap**.
+
+The panel now says:
+
+- **Nominal gap** 0.3 mm.
+- **Worst case:** -0.1 mm to 0.7 mm. *Does not pass*: **Too small** up to
+  0.15 mm and **Too large** up to 0.1 mm. With every dimension at the bad
+  end of its tolerance the ring stands 0.1 mm above the housing.
+- **Statistical:** 0.1 mm to 0.5 mm. *Passes*, with 0.0092 % of the
+  assemblies outside the target: about one in ten thousand.
+- **Simulated:** nearly the same, from 100000 random assemblies.
+- **Matters most in the worst case:** the housing first, 37.5 %, then the
+  spacer, 25 %, and 12.5 % for each of the others. In parentheses is the
+  share of the variance, which is what counts in the statistics.
+
+So for a few assemblies the parts are good as they are. If every single one
+must go together, tighten what matters most: type `0.05 mm` in **±** of
+the housing and of the spacer. The worst case is then 0.05 mm to 0.55 mm
+and passes too.
+
+**With a model** the dimensions follow it, and MitCad checks the chain
+against the gap you see:
+
+- **Gap:** pick the two faces of the gap, here the ring's top and the
+  housing's rim. **Gap in the model** shows their distance. When the
+  dimensions do not add up to it, a warning tells by how much: one is
+  missing, counted twice or on the wrong side. Such a stack is never shown
+  as passed. Leave **Gap** empty when there is no model to compare with.
+- **Direction:** the direction the dimensions add up in: an axis, a
+  straight edge or a face, whose normal counts. Without one it goes between
+  the picks of **Gap**, else between the first and the last pick of the
+  dimensions. A dimension that does not run along it is refused.
+
+**From** says where a dimension's size is from:
+
+- **Two Picks:** two faces, edges, corners, planes or axes. Their distance
+  along the direction is measured, and measured again when the model
+  changes.
+- **Annotation:** a length you keep in the design, with the tolerance it
+  has there.
+- **Dimension:** a sketch's dimension or a feature's value, by its name:
+  type it or choose it with **fx**.
+- **Typed Value:** a number or an expression, for example a bought part's
+  height from its data sheet.
+- **Coating:** a thickness, *On One Side* or *On Both Sides*. On both sides
+  it counts twice.
+
+**Tolerance** is one of these:
+
+- **Plus and Minus**, the same both ways.
+- **Upper and Lower Deviation**, each with its sign, for example `0 mm` and
+  `-0.12 mm` for a bearing's width.
+- **ISO 286 Fit:** a code such as `H7` or `g6`; MitCad looks up its
+  deviations at the dimension's size.
+- **General Tolerance** (for an annotation **The Annotation's**): the
+  dimension has none of its own and takes the one chosen in **General
+  Tolerance** below the list, by ISO 2768-1 (fine, medium, coarse or very
+  coarse, by the dimension's size) or a value you type. The result marks
+  these dimensions with *(general)*. With no general tolerance chosen the
+  stack is not calculated, and the panel tells which dimensions lack one.
+
+The three methods answer different questions:
+
+- **Worst case:** every dimension at the end of its tolerance that is
+  worst. If it passes, every assembly goes together, as long as each part
+  is within its drawing.
+- **Statistical:** it is rare that every part is at its worst at once. The
+  range holds 99.73 % of the assemblies. This holds only when the
+  dimensions vary independently and each process is centered, and the panel
+  says so: a batch of parts that are all at one end of the tolerance is
+  neither.
+- **Simulated:** random assemblies, counted. The same stack always gives
+  the same numbers.
+
+Under **Statistics**, **Cpk** is how capable the processes are: at 1 a
+tolerance is three standard deviations either way, at 1.33 four.
+**Assemblies** is how many the simulation makes. With **Distribution by
+Dimension** each dimension can be *Normal*, most parts near the middle, or
+*Even*, every size within the tolerance alike; it changes the simulation
+only.
+
+The view shows the chain as arrows side by side along the direction, and
+the gap. Point at a row under **Dimensions** in the result to see its arrow
+stronger.
+
+Under **Table**, **Copy as CSV**, **Save as CSV…** and **Print…** give the
+whole stack as a table, in the design's length unit: the dimensions with
+their tolerances and shares, the gap by each method and what it was
+calculated from.
+
+**OK** keeps the stack in the **Analysis** folder of the browser as
+`ToleranceStack1`. It is saved with the design and not drawn in the view,
+so it has no light bulb. Double-click it to calculate it again or to change
+it. Its context menu has **Duplicate**, to compare other tolerances side by
+side, **Rename** and **Delete**. If something a dimension was picked from
+is deleted, the stack is red and its tooltip tells why; open it and pick
+that dimension again. In a design with options the stack is calculated for
+the options shown now, and **Calculated for** names them.
+
+#### Manufacturing Check
+
+**Manufacturing Check** (Inspect group, after Tolerance Stack) tells whether
+each component can be made by its method, and what to change where it
+cannot. It changes no body and no feature.
+
+- **Bodies:** the bodies whose components to check. Leave it empty to check
+  every visible solid body. A component placed many times is checked once.
+- **Pull Direction** and **Flip**, with an injection molded component: how
+  the mold opens, as in Draft Analysis. Leave it empty to take the axis
+  with the fewest undercuts; the list says which one it took.
+- **Limits**, a section for each method checked: what the check goes by. An
+  empty field shows the value it uses and, under it, where that comes from:
+  the Sheet Rules, the Plastic Rule, the printer, the tool libraries, the
+  setup's machine, or a default. Type a value to use another one for this
+  check; ↺ in the field brings the default back.
+
+The list under them has each component with its method, its result and what
+was found, those with findings first:
+
+- Choose the **method** in the component's list. *Milling (automatic)* is
+  worked out from the design; when it says **Choose a method**, nothing in
+  the design tells how the component is made. The choice is the component's
+  **Manufacturing Method**, the same as in its **Properties…** and in the
+  [Bill of Materials](build-tab.md), and stays when you close the panel.
+- A finding says what is wrong, how much, what is needed and what to do: "A
+  hole is 3 mm from a bend; this sheet needs 6 mm. Move the hole or add a
+  relief." A red mark is a problem: the part cannot be made so. A yellow one
+  is a warning: it can, at a cost or a risk.
+- Findings of one kind are one row with their number. Click it to see them
+  one by one.
+- Point at a finding to see its place in the view, also behind other faces,
+  and click it to zoom to it.
+
+What each method checks:
+
+- **Sheet Metal:** in the flat pattern, holes too near a bend, the edge or
+  another hole, holes and slots too small to cut, and a blank larger than
+  the machine takes; in the folded part, flanges too short to bend, bends
+  tighter than the Sheet Rules' radius or longer than the press, a bend that
+  ends inside the sheet without a relief, and a part that meets itself while
+  it is bent. A board or a laser cut sheet has only the checks of the blank.
+- **Milling:** faces no straight tool reaches, and how many setups the rest
+  needs; inside corners that are sharp or too tight for your smallest end
+  mill at their depth; deep holes, narrow holes with a flat bottom and thin
+  walls. A part in a CNC setup is checked with that setup's directions and
+  machine.
+- **3D Printing:** overhangs, thin walls, narrow gaps and the build volume,
+  as Print Analysis finds them, holes and slots too small for the nozzle,
+  and a high body on a small contact with the bed.
+- **Injection Molding:** undercuts, faces with too little draft, walls
+  thinner or thicker than the plastic allows, and thick places that leave a
+  sink mark.
+
+*Turning*, *Cut to Length* and *Other* have no check yet, and the list says
+so. Purchased and reference components are left out.
+
+A large design takes a while: each component shows its result as it is
+ready, and **Cancel** in the progress stops the check. Change the design
+while the panel is open, a parameter for example, and only the components
+that changed are checked again.
+
+**OK** keeps the check in the **Analysis** folder of the browser as
+`Manufacturing1`, with its bodies and limits. Double-click it to see the
+results of the design as it is now.
 
 #### Thickness Analysis
 
@@ -3676,7 +4111,8 @@ may be missing. It changes nothing in the design.
   of a large body.
 
 The limits are shown in the design's unit. The check can take a while on
-large bodies: MitCad shows its progress with **Cancel**.
+large bodies: MitCad shows its progress with **Cancel**. Cancel stops the
+check at once and lists no findings; change an input to check again.
 
 The panel lists each body with a summary, then the findings in three
 groups:
@@ -3776,6 +4212,22 @@ the design, the materials and the values of the model stay as they are.
   in lb/in³, the principal moments in lb in² and the material's values in
   imperial units, for example psi. A 1 in cube shows 1 in³ and 6 in².
 
+**Mass** and **Density** below Units choose the unit of the masses and of
+the densities on their own: g, kg, oz or lb, and g/cm³, kg/m³, lb/in³ or
+lb/ft³. To read a small part in grams, choose **g** in Mass. Each changes
+only its own values (in the summary, the table, a body's values and what
+Copy puts on the clipboard) and leaves the other choice and all other
+units as they are. They start at the units of the design each time the
+window opens, and a choice in Units sets both to its own pair again: kg
+and g/cm³, or lb and lb/in³. Masses follow Decimals in every unit; on
+Automatic they have three decimals.
+
+Density is mass per volume. A weight per area, such as kg/m², belongs to a
+sheet of one thickness, and a solid in general has no single thickness, so
+the window does not show it. For a uniform sheet, multiply the density in
+g/cm³ by the thickness in mm to get kg/m²: steel of 7.85 g/cm³, 2 mm
+thick, weighs 7.85 × 2 = 15.7 kg/m².
+
 The lengths (the center of mass and the sizes) are in the unit of the
 design, or in mm (Metric) or inches (Imperial) when you choose the other
 system. Temperatures keep the unit that you prefer in the settings.
@@ -3785,8 +4237,8 @@ areas have: **Automatic** (the texts above) or 0 to 6. With 2, a mass of
 1.23648 kg reads 1.24 kg and one of 1.2 kg reads 1.20 kg, in the
 summary, the table, a body's values and what Copy puts on the clipboard
 alike; the value is rounded in the unit it is shown in. Unlike Units,
-Decimals belongs to the design: it is saved with it (one step to undo),
-and the mass in a drawing's title block, a property of the component
+Mass and Density, Decimals belongs to the design: it is saved with it (one
+step to undo), and the mass in a drawing's title block, a property of the component
 with a mass, area or volume that a title block field shows, a design
 parameter with an area or a volume that a title block field, a Text or a
 Note shows (in the parameter's unit; other parameters, such as lengths,

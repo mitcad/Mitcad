@@ -31,3 +31,5 @@ mod library_metal_tests;
 // Convert to Features keeps the part's bodies in explode views, the
 // isolation and what the view does not pick (mitcad#6325).
 mod convert_keeps_6325_tests;
+// A timber offcut after the cut that separates it (mitcad#7302).
+mod cut_list_offcut_7302_tests;

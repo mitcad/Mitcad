@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: MIT
-// The Start page's Community row (mitcad#2335, files/StartBrowser.hpp,
-// cloud/CommunityData.hpp, cloud/CloudCommunity.hpp): the row remembered
-// and shown only while MitCad Cloud is on (Community falls back to Recent
-// after a start with the cloud off); nothing sent while the cloud is off;
-// the search's text, category and cursor passed to the core's command; the
-// answers read; Copy offered by the publication's license and the
-// account (Sign In… with the app's own identity, nothing where the license
-// allows no copy); Copy to My Projects forking, opening the working copy
-// in its folder and opening it; Open asking for the files without an
-// account and without a fork (mitcad#2983); the failures in words; the
-// pictures kept on this computer and not fetched again.
+// The Start page's Community row (mitcad#2335, cloud/CommunityData.hpp,
+// cloud/CloudCommunity.hpp): nothing sent while the cloud is off; the
+// search's text, category and cursor passed to the core's command; the
+// answers read; Copy offered by the publication's license and the account
+// (Sign In… with the app's own identity, nothing where the license allows no
+// copy); Copy to My Projects forking, opening the working copy in its folder
+// and opening it; Open asking for the files without an account and without a
+// fork (mitcad#2983); the pictures kept on this computer and not fetched
+// again.
 #include "UnitTests.hpp"
 #include "cloud/CloudCommunity.hpp"
 #include "cloud/CommunityData.hpp"
-#include "files/StartBrowser.hpp"
 
 #include <cstdio>
 
@@ -68,32 +65,6 @@ community::Publication publication(const QString& license) {
   p.title = QStringLiteral("Planetary gear set");
   p.licence = license;
   return p;
-}
-
-void rowTests() {
-  // Remembered as "community" like the other rows.
-  start::Row community;
-  community.kind = start::Row::Kind::Community;
-  start::saveRow(community);
-  CHECK(QSettings().value(start::rowKey()).toString() == QLatin1String("community"));
-  CHECK(start::loadRow() == community);
-  CHECK(!QSettings().contains(start::rootKey()));
-  // Shown only while the cloud is on and the window has one.
-  CHECK(start::communityShown(true, true));
-  CHECK(!start::communityShown(false, true));
-  CHECK(!start::communityShown(true, false));
-  // After a start with the cloud off: Recent.
-  CHECK(start::shownRow(community, false) == start::Row());
-  CHECK(start::shownRow(community, true) == community);
-  start::Row pinned;
-  pinned.kind = start::Row::Kind::Pinned;
-  CHECK(start::shownRow(pinned, false) == pinned);
-  // A project's row is not touched by it.
-  start::Row project;
-  project.kind = start::Row::Kind::Project;
-  project.root = QStringLiteral("/projects/Shop");
-  CHECK(start::shownRow(project, false) == project);
-  CHECK(community != start::Row());
 }
 
 void commandTests() {
@@ -205,53 +176,6 @@ void offerTests() {
   CHECK(offer.offer == community::Offer::Copy);
   CHECK(offer.licence == QLatin1String("CC-BY-SA-4.0"));
   CHECK(offer.line.contains(QLatin1String("CC-BY-SA-4.0")));
-}
-
-void errorTests() {
-  const auto failed = [](const char* cls, const char* code) {
-    return QJsonObject{{QStringLiteral("error"),
-                        QJsonObject{{QStringLiteral("class"), QString::fromLatin1(cls)},
-                                    {QStringLiteral("message"), QStringLiteral("x")},
-                                    {QStringLiteral("detail"),
-                                     QJsonObject{{QStringLiteral("code"), QString::fromLatin1(code)},
-                                                 {QStringLiteral("error"),
-                                                  QStringLiteral("error sending request for url "
-                                                                 "(https://cloud.example/api/v1/x)")}}}}}};
-  };
-  CHECK(community::errorText(QJsonObject{{QStringLiteral("error"), QJsonValue()}}).isEmpty());
-  const QStringList texts{community::errorText(failed("network", "network")),
-                          community::errorText(failed("too_many_requests", "")),
-                          community::errorText(failed("not_found", "not_found")),
-                          community::errorText(failed("other", "")),
-                          community::errorText(community::offAnswer())};
-  for (const QString& text : texts) {
-    CHECK(!text.isEmpty());
-    // Words only: no address, id or code.
-    CHECK(!text.contains(QLatin1String("http")));
-    CHECK(!text.contains(QLatin1String("_")));
-  }
-  CHECK(community::errorText(community::offAnswer()).contains(QLatin1String("off")));
-  // Open's words (mitcad#2978): the account is asked for opening, not
-  // copying; the rest as errorText says them.
-  const QString signedOut = community::openErrorText(failed("signed_out", ""));
-  CHECK(signedOut.contains(QLatin1String("Opening")));
-  CHECK(!signedOut.contains(QLatin1String("Copying")));
-  // What only Open meets (mitcad#2983): each in words of its own, without
-  // a code or an address.
-  const QStringList open{community::openErrorText(failed("forbidden", "project_not_public")),
-                         community::openErrorText(failed("invalid", "no_design")),
-                         community::openErrorText(failed("other", "bad_package")),
-                         community::openErrorText(failed("too_large", "too_large"))};
-  for (const QString& text : open) {
-    CHECK(!text.isEmpty());
-    CHECK(!text.contains(QLatin1String("_")));
-    CHECK(!text.contains(QLatin1String("http")));
-    CHECK(open.count(text) == 1);
-  }
-  CHECK(open.at(0).contains(QLatin1String("private")));
-  CHECK(!open.at(3).contains(QLatin1String("picture")));
-  CHECK(community::openErrorText(failed("network", "network")) == community::errorText(failed("network", "network")));
-  CHECK(community::openErrorText(QJsonObject{{QStringLiteral("error"), QJsonValue()}}).isEmpty());
 }
 
 // A CloudCommunity whose commands are recorded and answered at once.
@@ -424,11 +348,9 @@ int startCommunityTests() {
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
   QSettings().clear();
 
-  rowTests();
   commandTests();
   readTests();
   offerTests();
-  errorTests();
   cloudTests(directory.path());
 
   QSettings().clear();

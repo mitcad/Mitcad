@@ -29,6 +29,11 @@
 #   each on the face with its holes, the profile's holes at the standard's
 #   spacing and in the screw size its holes are for.
 #
+# The library and everything saved from it go to the folder the test runner
+# made for this test alone (TMPDIR, `mitcad-test-...`: on the machine the
+# test runs on, removed after it), else to WORK (mitcad#7524). The seconds
+# of each part go into the check's log.
+#
 # cmake -DCLI=<mitcad-cli> -DPYTHON=<python3> -DLIBRARIES=<tools/libraries>
 #       -DSCRIPTS=<tools/cli/tests/pneumatic-cylinders> -DWORK=<folder> -P pneumatic-cylinders-library-test.cmake
 
@@ -37,6 +42,17 @@ foreach(var CLI PYTHON LIBRARIES SCRIPTS WORK)
     message(FATAL_ERROR "pneumatic-cylinders-library-test.cmake needs -D${var}=...")
   endif()
 endforeach()
+
+# A check node reaches the build folder over the network, where the test at
+# times waited 10 s and more for the designs it saves and opens again, on top
+# of 22 s of processor time (mitcad#7524).
+if(DEFINED ENV{TMPDIR})
+  file(TO_CMAKE_PATH "$ENV{TMPDIR}" own)
+  string(REGEX REPLACE "/+$" "" own "${own}")
+  if(own MATCHES "/mitcad-test-[^/]*$" AND IS_DIRECTORY "${own}")
+    set(WORK "${own}/pneumatic-cylinders-library")
+  endif()
+endif()
 
 set(library "${WORK}/library")
 # Each design goes into the folder of its category.
@@ -53,6 +69,17 @@ function(cli expect)
     message(FATAL_ERROR "mitcad-cli ${ARGN} failed (${status}):\n${out}${err}")
   endif()
   set(out "${out}${err}" PARENT_SCOPE)
+endfunction()
+
+# Notes the seconds since the last call (or the start) under `label`, for
+# the line at the end that tells which part of a slow run was slow.
+string(TIMESTAMP part_began "%s" UTC)
+set(parts "")
+function(part_done label)
+  string(TIMESTAMP now "%s" UTC)
+  math(EXPR seconds "${now} - ${part_began}")
+  set(part_began "${now}" PARENT_SCOPE)
+  set(parts "${parts}${label} ${seconds} s, " PARENT_SCOPE)
 endfunction()
 
 file(REMOVE_RECURSE "${WORK}")
@@ -98,6 +125,7 @@ foreach(pattern "\"designation\": \"ISO 15552 cylinder {Bore}x{Stroke}\""
     message(FATAL_ERROR "the manifest has no ${pattern}:\n${manifest}")
   endif()
 endforeach()
+part_done("the designs built and checked")
 
 # A physical material on every body, the masses of an inserted cylinder and
 # Update Link from the designs without materials (mitcad#6271).
@@ -109,12 +137,14 @@ if(NOT status EQUAL 0)
   message(FATAL_ERROR "the materials (${status}):\n${out}${err}")
 endif()
 message(STATUS "${out}")
+part_done("the materials")
 
 # Each cylinder linked with its options: frames, drive and stroke limits.
 set(here "${designs}")
 foreach(script stroke-15552 stroke-6432 stroke-21287)
   cli(ok run "${SCRIPTS}/${script}.json")
 endforeach()
+part_done("the strokes")
 
 # A cylinder on a plate, a rod clevis and a flange beside it; the frames'
 # joint origins from the inserts' answers.
@@ -189,6 +219,7 @@ endforeach()
 set(joined "${library}/joined.mitcad")
 cli(ok run "${WORK}/mount-b.json" --open "${placed}" --save "${joined}")
 cli(ok run "${WORK}/study.json" --open "${joined}")
+part_done("the cylinder on a plate, joined and driven")
 
 # The foot and the flange on a profile by Mount Component (mitcad#6095): a
 # 120 x 120 tube with 5 mm walls, the 50.8 x 50.8 x 3.175 one of
@@ -200,4 +231,8 @@ string(REPLACE "22.225" "55" tube "${tube}")
 string(REPLACE "3.175" "5" tube "${tube}")
 file(WRITE "${library}/tube.mitcad" "${tube}")
 cli(ok run "${SCRIPTS}/mount-profile.json" --open "${library}/tube.mitcad")
+part_done("the mountings on a profile")
+# ("measured: " takes the line into the check's log, passed or not;
+# mitcad#7524's review reads it.)
+message(STATUS "measured: ${parts}in ${WORK}")
 message(STATUS "pneumatic cylinders library: ok")

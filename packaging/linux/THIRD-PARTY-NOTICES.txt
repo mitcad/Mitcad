@@ -211,7 +211,23 @@ for View > Rendered.
   texts are in mitcad/licenses/cycles (in builds with Cycles' CUDA device
   also cuew, Blender Foundation, Apache License 2.0 with a stricter
   trademark clause: cuew-license.txt; it loads the system's GPU driver,
-  nothing of NVIDIA's is shipped). Open Image Denoise
+  nothing of NVIDIA's is shipped; with its HIP device likewise hipew,
+  under the same licence: hipew-license.txt; it loads the system's HIP
+  runtime, nothing of AMD's is shipped). The kernels in
+  usr/lib/mitcad/cycles/lib are Cycles' code compiled for the GPUs. In
+  builds with Cycles' oneAPI device also its kernels
+  (usr/lib/libcycles_kernel_oneapi_jit.so) and, linked dynamically, the
+  SYCL runtime of the open source DPC++ compiler
+  (https://github.com/intel/llvm, usr/lib/libsycl.so.8): Apache License
+  2.0 with LLVM exception (sycl-license.txt); the Unified Runtime
+  (libur_loader.so.0, libur_adapter_level_zero*.so.0): Apache License 2.0
+  with LLVM exception (unified-runtime-license.txt), with code of oneAPI
+  Level Zero, MIT (level-zero-license.txt); and the Unified Memory
+  Framework (https://github.com/oneapi-src/unified-memory-framework,
+  libumf.so.1): Apache License 2.0 with LLVM exception
+  (unified-memory-framework-license.txt), with hwloc, BSD-3-Clause
+  (unified-memory-framework-hwloc-license.txt). They load the system's
+  Intel GPU driver. Open Image Denoise
   (https://github.com/RenderKit/oidn, usr/lib/libOpenImageDenoise*.so*),
   Apache License 2.0, with its trained weights (Apache License 2.0); see
   mitcad/licenses/openimagedenoise. From vcpkg, linked dynamically:

@@ -18,7 +18,8 @@ enum class Integral { Volume, Surface };
 // (MITCAD_IMPORT_TRACE, mitcad#4882): its surface's kind (GeomAbs_SurfaceType),
 // the pieces of the direction integrated across and of the other one, its
 // boundary curves, the points along them (each an integral across the face)
-// and the surface points evaluated in all.
+// and the surface points evaluated in all: none when the integral was kept
+// from the same face measured before (kept_integrals.hpp, mitcad#7336).
 struct IntegralCost {
   int surface = 0;
   std::size_t across_pieces = 0;

@@ -89,8 +89,6 @@ for tab in "${DESIGN_TABS[@]:1}" SOLID; do
   ui_expect_new "Ribbon tab shown: $tab" "$tab shown"
   ui_wait_idle
   ui_sync
-  sleep 0.3
-  ui_sync
   expect_row "1024 px, $tab chosen" "$tab"
 done
 
@@ -107,8 +105,6 @@ for tab in MANAGE SOLID; do
   ui_step "choose $tab"                   ui_click_tab "$tab"
   ui_expect_new "Ribbon tab shown: $tab" "$tab shown"
   ui_wait_idle
-  ui_sync
-  sleep 0.3
   ui_sync
   expect_row "900 px, $tab chosen" "$tab"
 done

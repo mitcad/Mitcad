@@ -38,8 +38,9 @@ asks the fillet's feature:
 
 On the simplified design (two intersecting cylinders, the reporter's third
 file) the curve where the two cylinders meet (TUBES: the edges between
-their faces) is rounded with 1 and 3 mm too, built or refused in words as
-above.
+their faces) is rounded with 1 and 3 mm too, built (a valid solid with
+the rounding's faces, the volume it adds TUBES_ADDED's) or refused in words
+as above.
 
 On the cleaned design (BUILT) the chain must be built at 1 and 3 mm
 (mitcad#5695): status ok or warning, the body still a valid solid
@@ -54,7 +55,9 @@ into the edges they stand for (geometry/src/dressup.cpp,
 sew_narrow_faces), and the rounding runs between the cylinder and the
 loft. Before mitcad#5695 both radii were refused in words.
 
-Each case's outcome is printed. Skipped when the folder or the design is
+The design is opened twice: for its edges, and for every rounding of it in
+turn, each asked and taken back with undo before the next. Each case's
+outcome is printed. Skipped when the folder or the design is
 not there. Each design is a test of its own (`--design`, mitcad#6363).
 
   python3 fillet-sharp-spot-chain-reported-test.py --cli <mitcad-cli> --work <folder>
@@ -96,6 +99,16 @@ BUILT = {("304b9caa", 1.0): (58432.6902, 37),
 VOLUME_TOLERANCE = 0.05
 # The radii of the simplified design's cylinders' curve.
 TUBE_RADII = (1.0, 3.0)
+# What each adds (mm3), worked out from the design's sizes: two cylinders of
+# radius R = 19.05 whose axes meet at 45 degrees. The ball's centre runs on
+# the half ellipse in the plane between them, R + r from both axes; summed
+# along it, in the plane across its way, is the space between the ball's
+# section and the cylinders. The sphere of the same radius in the joint lies
+# 0.34 mm off the first cylinder's axis, which changes the sum by less than
+# 1e-6 and what the rounding does at the curve's flat ends a little: within
+# TUBES_WITHIN of it, at least VOLUME_TOLERANCE.
+TUBES_ADDED = {1.0: 0.5391, 3.0: 4.8458}
+TUBES_WITHIN = 0.05
 NARROW = "is wider than the face beside its edge"
 MORE_FACES = re.compile(r"\(and (\d+) more such faces?\)")
 # A name of the geometry kernel's own: a word with an underscore that does
@@ -151,14 +164,21 @@ def tube_edges(names, label):
     return curve
 
 
-def rounded(cli, work, design, case, edges, radius, before=None, expected=None):
-    """The fillet of `edges` with `radius`; with `expected` (BODY's volume
-    and faces after it, BUILT's) it must be built (mitcad#5595), `before`
-    BODY's volume and faces before it."""
-    steps = [{"cmd": "add_feature", "uid": "F5447",
-              "def": {"type": "fillet", "body": BODY, "edges": edges, "radius": radius}}]
-    _, (feature, bodies, checked) = run(cli, work, case.replace(" ", "-"), design, steps,
-                                        query=[{"query": "feature", "uid": "F5447"}, BODIES, CHECK])
+def rounding(edges, radius):
+    """The steps of a fillet of `edges` with `radius`: made, its feature,
+    the bodies and the checker asked, and taken back."""
+    return [{"cmd": "add_feature", "uid": "F5447",
+             "def": {"type": "fillet", "body": BODY, "edges": edges, "radius": radius}},
+            {"query": {"query": "feature", "uid": "F5447"}}, {"query": BODIES}, {"query": CHECK},
+            {"cmd": "undo"}]
+
+
+def rounded(case, answers, edges, radius, before, expected=None, added=None):
+    """The fillet of `edges` with `radius` from the `answers` of its steps
+    (`rounding`); with `expected` (BODY's volume and faces after it,
+    BUILT's) it must be built (mitcad#5595), `before` BODY's volume and
+    faces before it; with `added` the volume it adds where it is built."""
+    _, feature, bodies, checked, _ = answers
     check(isinstance(feature, dict), f"{case}: the feature query gave {feature!r}")
     status = feature.get("status")
     errors = [n for n in feature.get("notices") or [] if n.get("level") == "error"]
@@ -178,7 +198,16 @@ def rounded(cli, work, design, case, edges, radius, before=None, expected=None):
               f"{volume:.4f} mm3, {faces0} to {faces} faces, valid")
         return
     if status in ("ok", "warning"):
-        print(f"ok   {case}: the {len(edges)} edges rounded ({status})")
+        volume, faces, valid, body = body_state(case, bodies, checked)
+        volume0, faces0, _, _ = before
+        check(valid, f"{case}: {BODY} is not a valid solid after the rounding: {body}")
+        check(faces > faces0, f"{case}: {BODY} has {faces} faces after the rounding, {faces0} before: none is its own")
+        within = max(VOLUME_TOLERANCE, TUBES_WITHIN * added)
+        check(abs(volume - volume0 - added) <= within,
+              f"{case}: the rounding adds {volume - volume0:.4f} mm3 to {volume0:.4f}, not {added:.4f} "
+              f"(within {within:.3f})")
+        print(f"ok   {case}: the {len(edges)} edges rounded ({status}), {volume - volume0:.4f} mm3 added, "
+              f"{faces0} to {faces} faces, valid")
         return
     check(errors, f"{case}: status {status!r} without an error notice: {feature}")
     message = errors[0].get("message") or ""
@@ -220,14 +249,17 @@ def main():
     edges = chain_edges(names, label)
     print(f"{label}: {len(edges)} edges between the loft and the cylinder; {BODY} {before[0]:.4f} mm3, "
           f"{before[1]} faces")
-    for radius in radii:
-        rounded(args.cli, work, design, f"{label} {radius:g} mm", edges, radius, before,
-                BUILT.get((design_id, radius)))
+    cases = [(f"{label} {radius:g} mm", edges, radius, BUILT[(design_id, radius)], None) for radius in radii]
     if args.design == "simplified":
         curve = tube_edges(names, label)
         print(f"{label}: {len(curve)} edges between the two cylinders")
-        for radius in TUBE_RADII:
-            rounded(args.cli, work, design, f"{label} cylinders {radius:g} mm", curve, radius)
+        cases += [(f"{label} cylinders {radius:g} mm", curve, radius, None, TUBES_ADDED[radius])
+                  for radius in TUBE_RADII]
+    steps = [step for _, picked, radius, _, _ in cases for step in rounding(picked, radius)]
+    answers = run(args.cli, work, f"{label} rounded".replace(" ", "-"), design, steps, answers=True)[2]
+    each = len(steps) // len(cases)
+    for k, (case, picked, radius, expected, added) in enumerate(cases):
+        rounded(case, answers[k * each:(k + 1) * each], picked, radius, before, expected, added)
     return 0
 
 

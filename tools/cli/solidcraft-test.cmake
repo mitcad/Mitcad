@@ -19,11 +19,14 @@ endforeach()
 file(MAKE_DIRECTORY "${WORK}")
 
 # run(<name> <args>...): mitcad-cli with the arguments; fails the test
-# when it fails, and prints its first line.
+# when it fails (output is then empty; the test goes on, so that one run
+# shows every design that fails), and prints its first line.
 function(run name)
   execute_process(COMMAND "${CLI}" ${ARGN} RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
   if(NOT result EQUAL 0)
-    message(FATAL_ERROR "${name}: exit ${result}\n${out}\n${err}")
+    message(SEND_ERROR "${name}: exit ${result}\n${out}\n${err}")
+    set(output "" PARENT_SCOPE)
+    return()
   endif()
   string(REGEX MATCH "^[^\n]*" first "${out}")
   message(STATUS "${name}: ${first}")
@@ -42,8 +45,24 @@ foreach(design IN LISTS designs)
   endif()
   run("${stem}" import-solidcraft "${design}" --expected "${expected}"
       --save "${WORK}/${stem}.mitcad")
+  if("${output}" STREQUAL "")
+    continue()
+  endif()
   if(NOT output MATCHES "check: passed")
     message(FATAL_ERROR "${stem}: the check did not pass\n${output}")
+  endif()
+  # A corner of two steps' flanges the file closes and MitCad leaves open is
+  # in the later flange's note (mitcad#7343).
+  if(stem STREQUAL "format-102-corners-unnamed"
+     AND NOT output MATCHES "Leaning wall[^\n]*partial[^\n]*a corner of its walls stays open")
+    message(FATAL_ERROR "${stem}: no note of the corner that stays open\n${output}")
+  endif()
+  # So is one at a path flange that goes on into a further bend (mitcad#7345);
+  # two hems that meet are mitered, with no such note (mitcad#7348).
+  if(stem STREQUAL "format-102-corners-path-hem"
+     AND NOT (output MATCHES "Duct rim[^\n]*partial[^\n]*a corner of its walls stays open[^\n]*further bend"
+              AND NOT output MATCHES "Lid hems[^\n]*(unmapped|stays open)"))
+    message(FATAL_ERROR "${stem}: a corner's note is missing or wrong\n${output}")
   endif()
   # The design saved opens again with every feature computing.
   run("${stem} reopened" info "${WORK}/${stem}.mitcad")
@@ -75,6 +94,22 @@ run("frame-members, rail 150" import-solidcraft "${DESIGNS}/frame-members.solidc
     --set "rail=150 mm" --expected "${DESIGNS}/frame-members.rail150.expected.json")
 if(NOT output MATCHES "check: passed")
   message(FATAL_ERROR "frame-members with rail 150: the check did not pass\n${output}")
+endif()
+# Positions given by formulas and distances from edges follow their
+# parameters (mitcad#7141): the plate grows evenly about its middle, its
+# holes and its peg move out with it.
+run("motor-plate-formulas, size 120" import-solidcraft "${DESIGNS}/motor-plate-formulas.solidcraft.json"
+    --set "size=120 mm" --set "spacing=80 mm"
+    --expected "${DESIGNS}/motor-plate-formulas.size120.expected.json")
+if(NOT output MATCHES "check: passed")
+  message(FATAL_ERROR "motor-plate-formulas with size 120: the check did not pass\n${output}")
+endif()
+# A living hinge's slits follow their length, and the gap (mitcad#7214) and
+# the anchor (mitcad#7374) worked out from it.
+run("living-hinge, slit 16" import-solidcraft "${DESIGNS}/living-hinge.solidcraft.json"
+    --set "slit=16 mm" --expected "${DESIGNS}/living-hinge.slit16.expected.json")
+if(NOT output MATCHES "check: passed")
+  message(FATAL_ERROR "living-hinge with slit 16: the check did not pass\n${output}")
 endif()
 
 # The container: document.json in a zip with container.json.

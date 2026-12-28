@@ -141,7 +141,8 @@ Each feature type, command and query of this topic has one entry here:
   true` for a flat bottom.
 - `extent`: `{"type": "distance", "depth": d}` (to the shoulder, from the
   start; the point is extra), `{"type": "through_all"}` (past every
-  participant, flat) or `{"type": "to_object", "object": <object>,
+  participant, flat), `{"type": "to_next"}` (through the first wall, flat:
+  [Holes to the next space](#holes-to-the-next-space)) or `{"type": "to_object", "object": <object>,
   "offset": o}` (the cylinder ends where each axis first meets the
   object, the point beyond; a `point` or `line` object is the plane
   through it at right angles to the axis).
@@ -749,7 +750,9 @@ and a Center Mark take it, and the view draws its automatic centreline.
   M10x1.5 6g is 9.85, 8.141, 8.928); the size's basic diameters (D, D1 =
   D − 5H/4, D2 = D − 3H/4) when left out, a trapezoidal thread's with its
   crest clearance (below). A taper pipe thread's are those where it
-  starts (below).
+  starts (below). A custom thread's need no core of the calculated
+  profile ([its own profile
+  diameters](#a-custom-threads-own-profile-diameters)).
 - `rounded` (`true`; a modelled straight Whitworth thread, BSW, BSF or
   G, or a custom thread on the Whitworth basis, of one start without
   extra clearance): its crests and roots rounded as the standard's
@@ -1377,7 +1380,8 @@ end. A command without `grooves` gives a modelled thread `run_in`
 (`ThreadDef::settle_ends`, `HoleDef::settle_thread_ends`, with `ends`'
 `run_out`); an undercut stored without it in a design file is read as
 `flat`, so that the design keeps its shape until the thread is edited
-(the Thread and Hole panels write the undercut afresh). A cosmetic
+without it (the Hole panel writes the undercut afresh, the Thread panel
+keeps its `grooves` and the thread's `ends`). A cosmetic
 thread's undercut has none (it has no grooves). The kernel's
 `UndercutSpec::flat_ends` carries `flat` to the OCCT facade as
 `ThreadSpec::undercut_flat_ends`; the grooves' end is
@@ -1492,11 +1496,10 @@ Code: `ThreadDef::whole_faces` (`core/model/src/features/thread.rs`),
 `geometry/include/mitcad/geometry/thread.hpp`), `with_whole_faces` in
 `geometry/src/thread.cpp`, the import's thread definitions in
 `core/import-replay/src/ops.rs`. Tests: `geometry.thread_whole_faces`
-(an M10x1.5 bolt, an M10x1.5 thread through a plate and a rounded G 1
-thread: fewer faces, the same volume and area, every piece's name still
+(an M10x1.5 bolt and a rounded G 1 thread with its arcs joined: fewer
+faces, the same volume and area, every piece's name still
 found, nothing left to join, a flat profile's grooves one face per flank
-and root, the rounded one's flanks one face each and its arcs a face a
-turn: 30 groove faces), `core.import` (`thread_tests.rs`: the import's
+and root), `core.import` (`thread_tests.rs`: the import's
 modelled thread and a tapped hole's thread ask for whole faces).
 
 #### Run-outs short of the material past an end
@@ -1539,9 +1542,8 @@ shoulder likewise; a ring a thirtieth of a pitch thick in the relief; a
 clear end run out the whole pitch into a wider bore's wall beyond the
 crest, and not with flat ends; a taper pipe thread into a relief with a
 floor; a thin Shell following a thread that ends at a relief above a
-shoulder) and `cli.thread_runout_relief_reported` (scripts with the
-M68x1.5 6H and M10x1.5 6g designations, both `ends`), with
-`geometry.thread.1`–`3` (the countersink, short cone, chamfer run-out and
+shoulder), with `geometry.thread.1`–`3` (the countersink, short cone,
+chamfer run-out and
 undercut cases).
 
 #### A face at its crest
@@ -1583,15 +1585,12 @@ and `with_crest_cut_ends_joined` in `geometry/src/thread.cpp` (after the
 thread's faces are cut, with `detail::join_same_surfaces_near` on the
 thread's own planes square to its axis at an end of its face). Tests:
 `geometry.thread_near_crest.offsets` (M68x1.5 in a blind bore 0.0001 to
-0.005 mm inside the crest, thread angles 0, 90 and 180 degrees, M42x1.5
-and M60x1.5: valid bodies that keep the bore's pieces and mesh closed),
+0.005 mm inside the crest: valid bodies that keep the bore's pieces and
+mesh closed),
 `geometry.thread_near_crest.controls` (the exact crest, wider bores,
-0.01 mm inside (cut, its mesh closed), M20x2.5, M30x1.5, a through and a
-relieved bore, an external thread at a shoulder, a 0.2 pitch's limit),
-`geometry.thread_near_crest.beyond` (M68x1.5 0.007 to 0.1 mm beyond the
-crest in a blind and a through bore, on a shaft at a shoulder and a free
-one: cut to the crest, every mesh closed, the floor and the shoulder one
-face each), `geometry.thread_near_crest.shell`, and
+M20x2.5, M30x1.5, a through and a relieved bore, an external thread at a
+shoulder, a blind bore and a shaft 0.01 mm beyond the crest cut to it),
+`geometry.thread_near_crest.shell`, and
 `cli.thread_near_crest_stl` (a bore entered and fitted with `fit_faces`,
 written to STL and read back closed, and to STEP).
 
@@ -1866,12 +1865,9 @@ Traces:
 
 Tests: `geometry.thread_whole_faces` (`test_rounded_arcs_joined`: the
 rounded G 1 thread with its arcs joined is valid, of the same volume and
-area as a face a turn, every piece's name found, its groove faces 8 or
-fewer; `test_whole_faces_off`: with `whole` off in the options a thread
-asked for whole faces has the faces of one not asked). Each case's whole
-body also keeps the centre of mass of a face a turn, within 1e-4 of its
-size; the arcs-joined case only prints it, with each joined face's area
-and centre against its pieces' and against OCCT's adaptive rule.
+area as a face a turn, every piece's name found, its groove faces 7).
+Each case's whole body also keeps the centre of mass of a face a turn,
+within 1e-4 of its size.
 `test_join_pieces_checked`: an internal thread's pieces through a plate,
 joined with `pieces_checked` as the thread joins them, give the faces of
 the join checked in full, and the body is valid under OCCT's whole check.
@@ -2050,7 +2046,8 @@ wall, a boss's hole cone and drafted, turned ribs measured, ribs up to a
 wall and short of it), the `.solidcraft` test design `plastic`
 (`cli.import_solidcraft`), `tools/ui-plastic-test.sh` and
 `tools/ui-plastic-drafts-test.sh` (`app.ui-windows-plastic-drafts`,
-`app.ui-macos-plastic-drafts`: the panel's draft and rib fields).
+`app.ui-macos-plastic-drafts`: the panel's draft and rib fields). The snap
+fit's options have their own ([snap_fit](#snap_fit)).
 
 ### plastic_rule
 
@@ -2210,7 +2207,46 @@ towards `hook` (across the direction) over `catch_length` (shorter than
 the arm), a triangle from its foot out to the tip. Faces `side(c1)` …
 `side(c6)` round its side profile (c1 the arm's foot, c2 its face on the
 hook's side, c3 and c4 the catch, c5 the tip, c6 its back), its ends
-`start(…)` and `end(…)`. It can be patterned and mirrored.
+`start(…)` and `end(…)`. It can be patterned and mirrored, unless it has a
+`mating_face`.
+
+It also takes these fields, each of them optional:
+
+```json
+{"type": "snap_fit", "body": "F8.b0", "face": "F8:top", "point": [420, 8, 4],
+ "square_to": {"body": "F8.b0", "face": "F8:side1"}, "length": 15,
+ "thickness": 1.5, "width": 6, "catch_depth": 1, "catch_length": 3,
+ "rule": "F10", "mating_face": {"body": "F9.b0", "face": "F9:side3"}}
+```
+
+| Field | Meaning |
+|---|---|
+| `square_to` | in place of `hook` (one of the two is needed): a face `{"body", "face"}` the catch points square out of, its normal taken across the arm (a curved face's nearest to the arm); followed by its topological name |
+| `flip` | true: the catch points the other way |
+| `other_side` | true: the arm stands on the other side of the wall and grows away from it, against the direction; `point` stays on `face` |
+| `fit_foot` | true: the foot reaches a curved or leaning wall everywhere across the width and the thickness; without it the foot is flat, as in snap fits saved before, and a strongly curved wall leaves a gap under its ends. The application writes it where the wall is not flat, for the other side and with a direction of its own |
+| `rule` | a plastic rule before it: its clearance is the window's, and an arm (`thickness`) outside its walls is a warning |
+| `mating_face` | a flat face `{"body", "face"}` of another body of the component, facing the catch: the window the catch goes into is cut into that body |
+| `window_through` | true: the window goes through the wall behind the face; else `catch_depth` and the clearance deep, from the face |
+| `clearance` | round the catch on every side of the window: added on both sides of `catch_length` and of `width`, and to the depth; default the rule's, else 0 |
+
+The foot is found by crossing lines along the arm with the body, a grid of
+them over the foot (`core/model/src/features/plastic/foot.rs`,
+`Kernel::segments_crossings`): the arm starts just below the lowest place
+of the wall under it. The window's walls are the feature's faces
+`side(c21)` … `side(c24)`, its bottom `end(…)`; a wall it splits gives
+bodies of the feature's own. The feature changes both bodies.
+
+Refused in words, the face painted where one is the cause: neither `hook`
+nor `square_to`, or both; a `square_to` face that lies across the arm; a
+wall too curved or too thin for the foot, which would come out on its
+other side; a mating face that is not flat, is of the same body, does not
+face the catch or lies where the catch does not meet it.
+
+Tests: `core/model-tests/parts/src/snap_fit_6982_tests.rs` (mock kernel),
+`foot.rs`'s own, `cli.snap_fit_6982` (`tools/cli/tests/snap_fit_6982.json`:
+analytic volumes), `tools/ui-snap-fit-test.sh` (`app.ui-windows-snap-fit`,
+`app.ui-macos-snap-fit`).
 
 ### rest
 
@@ -2260,11 +2296,9 @@ worm's faces a quarter turn at most) and `features::gear_tests`,
 (spur gears) and a script per kind beside it, each in a small model:
 `gears_helical`, `gears_internal`, `gears_rack`, `gears_bevel`,
 `gears_bore` (bores, keyways, hubs, seats on shafts), `gears_cycloid`,
-`gears_cycloid_internal`, `gears_cycloid_helical`, `gears_worm` (a worm
-making its wheel), `gears_crown` and `gears_worm_mesh` (a wheel and the
-worm meshing it, apart for their memory), `gears_lantern`,
-`gears_hypocycloid`, `gears_spiral_bevel`, `gears_worm_throated` and
-`gears_crown_pair`; `tools/cli/tests/gears_link.json`,
+`gears_cycloid_internal`, `gears_worm` (a worm making its wheel),
+`gears_crown`, `gears_lantern`, `gears_hypocycloid`, `gears_spiral_bevel`,
+`gears_worm_throated`; `tools/cli/tests/gears_link.json`,
 `tools/ui-gear-test.sh`, `tools/ui-gear-kinds-test.sh`,
 `tools/ui-windows-gear-test.ps1`.
 
@@ -3191,17 +3225,17 @@ Tests: `gear_drives` (the values and refusals, each type's output,
 `core.model-api`), `core/model-tests/joints/src/gear_drive_tests.rs`
 (mock kernel: each type's components, joints and links; a planetary set
 driven from its sun keeping every mesh, the ratios at the joints; one
-undo step; `gear_drive` and `edit_gear_drive`; refusals leaving nothing),
+undo step; `gear_drive` and `edit_gear_drive`; a refusal leaving nothing),
 `core/model-tests/joints/src/gear_drive_2827_tests.rs` (mock kernel:
 every type's housing clear of every member's body by its clearance with
 a bore at each shaft; the members and the housing listed with the drive
 in the list, the structured view and the Cut List; an edit keeping every
 member's, joint's and link's id with a hole in the sun following it, a
 fourth planet added and dropped again; a worm drive driven from its
-worm, right- and left-handed, and a refusal),
+worm, right- and left-handed),
 `core/model-tests/joints/src/gear_drive_2932_tests.rs` (mock kernel: a
 crown drive in a housing, the pinion driving the crown gear by half, the
-pitch points under the pinion's axis moving together, a refusal; an edit
+pitch points under the pinion's axis moving together; an edit
 keeping the sun's driven value and its expression, the output kept and
 the input scaled by the new ratio when the sun is held or the driven
 shaft is gone, a rack's slide kept, undone; a right- and a left-handed
@@ -3216,7 +3250,7 @@ worm driven a quarter turn turning the wheel a fortieth back),
 crown drive in a housing without interference, the pinion driven a
 quarter turn, changed in place to 44 crown teeth keeping its ids and the
 pinion's driven value), the Linux UI test
-`tools/ui-build-gear-drive-test.sh` with
+`tools/ui-build-gear-drive-angled-test.sh` with
 `tools/ui-scripts/build-gear-drive-worm.mitcad-ui` and
 `tools/ui-scripts/build-gear-drive-crown.mitcad-ui`.
 
@@ -3591,7 +3625,7 @@ name). The operation's other fields: `turn_thread` in
 | Query | Arguments | Result |
 |---|---|---|
 | `cam_thread_standard` | `standard` (as `thread_sizes`; `iso_metric` when left out), `designation`, `inside` (false), `length` (the length X2 is worked out over; a taper pipe thread's standard length when left out), `pitch` (the pitch the depth is for; the standard's when left out), `tool_angle` (the tool's included angle; the form's when left out), `tip_radius` (a partial-profile insert's); without `designation`, a thread typed without a standard: `pitch` needed ("Give the thread's pitch."), `tool_angle` 60 when left out | A standard thread's numbers as Threading's panel fills them: `designation`, `form` (`iso`, `whitworth`, `npt`, `trapezoidal`), `angle` (the form's), `pitch`, `diameter` (X1: the major diameter outside, the basic minor diameter inside, `d - P` for a trapezoidal nut; a taper pipe thread's at its small end outside and its opening inside), `diameter_end` (X2 over `length`), `length` (none for a straight thread given none), `taper` (the change of the diameter per mm along the axis: 0.0625, or 0), `full_depth` (a full-profile insert's at `pitch`), `depth` (the depth the generation takes when it is left out) or, when the generation would refuse it, `depth_problem` (why, in words: also a `tip_radius` below 0, the other numbers still given). Without `designation` only `full_depth` and `depth` or `depth_problem` at `pitch`, as the generation takes them without a standard (Threading's panel passes the tip the operation's depth takes). Refused in words: a size not in the table, a multi-start thread, `custom`, a `length` not above zero |
-| `cam_turn_face` | `setup` (a lathe setup), `input` (`{"kind": "face", "body", "face", "occurrence"}`), `inside` (false), `sub_spindle` (false: the main spindle's work coordinates) | The face in the setup's work coordinates as the generation measures a threaded face for the values left out, and as the panel fills Z Start, Z End and X1 from it: `z_start` (towards the face), `z_end` (towards the chuck), `diameter` (the largest outside, the smallest in a bore). Refused in words: a setup not on a lathe, a body not in the design, a face not on the turned profile |
+| `cam_turn_face` | `setup` (a lathe setup), `input` (`{"kind": "face", "body", "face", "occurrence"}`), `inside` (false), `sub_spindle` (false: the main spindle's work coordinates) | The face in the setup's work coordinates as the generation measures a threaded face for the values left out, and as the panel fills Z Start, Z End and X1 from it: `z_start` (towards the face), `z_end` (towards the chuck), `diameter` (the largest outside, the smallest in a bore); `thread` when the model has one on the face ([The threads CAM reads from the design](manufacturing.md#the-threads-cam-reads-from-the-design)). Refused in words: a setup not on a lathe, a body not in the design, a face not on the turned profile |
 
 Tests: `core/model-cam/src/cam/threading.rs` (the forms' depths, the tip
 correction, X1 and X2 of standard threads, refusals; without a standard
@@ -3694,7 +3728,8 @@ plain bore or shaft past it.
   image of the original's, so each of `start` and `end` keeps its place
   along that axis, and `taper_from_end` is the original's. A copy whose
   leftover piece has another length or radius than the original's (no
-  image of it) is measured on itself.
+  image of it) is measured on itself. A copy of another size: [Taper
+  threads on copies of another size](#taper-threads-on-copies-of-another-size).
 - **Where it starts.** A tapering thread's entry has `taper_from_end`:
   true when it starts at `end`, where its `start_major_diameter` and
   `start_minor_diameter` are, false at `start`. As the kernel takes it:
@@ -3834,7 +3869,9 @@ thread:
   apex along the axis, and `taper_from_end` is the original's; the rest
   of the entry is the original's. A copy whose cone has another angle,
   or the material on the other side, is no image of the original's and
-  is not listed; neither is one whose cone is not at the marker.
+  is not listed; neither is one whose cone is not at the marker. A copy of
+  another size: [Taper threads on copies of another
+  size](#taper-threads-on-copies-of-another-size).
 - **The cone among its name's pieces.** Every face the thread's cut
   leaves of its tool carries the cone's name: where the cone meets a
   hole's closed end, a flat ring of the tool's end stays beside the
@@ -3843,7 +3880,10 @@ thread:
   The cones are measured on the piece that lies on a cone.
 
 A copy of a partial thread, of a straight or a modelled thread, is
-listed as before. Tests: `core/model-tests/features-holes`'s
+listed as before; one scaled whole with its hole or body has the thread's
+length and offset scaled with it, a tapering one's span the original's
+scaled ([Pattern
+increments](solid-features.md#pattern-increments-boundary-and-overrides)). Tests: `core/model-tests/features-holes`'s
 `taper_thread_whole_copies_5554_tests.rs` (an Rc 3/4 Full Length in a
 hole 22 deep: a thread feature mirrored and patterned with its hole, its
 body mirrored upside down, a tapped hole's body mirrored and patterned;
@@ -4301,3 +4341,249 @@ that file's, `core/model-tests/features-holes/src/clause_5_4_threads_7006_tests.
 `a_tapped_hole_of_a_clause_5_4_pitch_gives_its_designation` in
 `core/model-tests/drawing-views/src/hole_callout_tests.rs`, steps 1 and 4
 of `tools/ui-scripts/thread-size.mitcad-ui`.
+
+## Holes to the next space
+
+A hole with the extent `{"type": "to_next"}` (Extents: **To Next** in the
+Hole panel) goes through the first material along its axis and ends in the
+space behind it: in a bore that crosses it, between two flanges, or past the
+bodies where nothing is behind.
+
+```json
+{"type": "hole", "…": "…", "extent": {"type": "to_next"}}
+```
+
+- The first material is the nearest solid piece the hole would take out of
+  its participants. The hole runs until the whole of it is out of that
+  piece, also where the wall it leaves by is round and the hole's rim meets
+  it deeper than its axis does; the material on the far side of the space
+  stays.
+- It has no depth: the hole follows the bore or the wall when they move.
+  Each position has its own end.
+- The end is flat and lies in the space, halfway to the next material, so it
+  leaves no mark on a body. There is no drill point.
+- Any kind of hole takes it (counterbores, taps, press fits, print shapes).
+- "To Next finds no material ahead of the hole": nothing of the participants
+  lies along the axis. A hole into a sheet body (`surface` bodies) takes a
+  distance or `through_all`.
+- A hole callout gives the length of its wall as its depth.
+
+The `.sldprt` import gives a through hole that ends in a bore so.
+
+Code: `depth_to_next` in `geometry/src/hole.cpp`, `HoleExtent::ToNext`
+(`core/model/src/features/hole.rs`). Tests: `geometry.suite.hole`
+(`test_to_next`).
+
+## Taper threads on copies of another size
+
+A cosmetic tapering thread on a copy that a pattern makes in another size
+is listed by the `threads` query at the size the copy takes (an Rc 3/4 at
+50 %: Rc 1/4), with its `start` and `end` where the copy's own cone was cut,
+over the whole face or a part of it. The name of the copy's cone tells how the cone
+came there:
+
+- **Copied with its body** (`F7:inst1(F4:thread_taper(F3:hole0.wall))`, a
+  body patterned with a Size per Step or a `scale`): the cone was scaled with
+  everything else. `start` and `end` keep their distances from the cone's
+  apex times the factor, and `radius` is the original's times it.
+- **Cut again on the copy** (`F5:thread_taper(F5:inst1(F3:hole0.wall))`, a
+  pattern or mirror of the hole and its Thread feature): the copy of the
+  hole may have another diameter or depth, by a Size per Step or by a table
+  pattern's row, and is then no image of the original. The pattern keeps
+  each face it cuts such a cone into as it was before (`threaded_walls`, as
+  a tapped hole keeps its own), and the thread is measured on that. The cone
+  is that of the size the copy takes ([Thread features on copies of another
+  size](#thread-features-on-copies-of-another-size)): on a hole built again
+  as deep as the original it may meet the wall before the thread's end, and
+  `end` is the thread's. Over the whole face, the end it
+  starts at (`taper_from_end`) is the wide end of an internal cone, the
+  narrow one of an external cone.
+
+A copy of such a copy (its body mirrored or patterned after it) has that
+copy's span carried over. A copy of the original's size is listed as
+before. Tests: `core/model-tests/features-patterns`'s
+`copied_threads_6736_tests.rs`; on the real kernel `cli.copied_threads`
+(`tools/cli/copied-threads-test.py`: a hole patterned with its thread and a
+body, at 50 % and 100 %, whole and 15 mm long, each thread against the ends
+of its cone).
+
+## Thread features on copies of another size
+
+A pattern or mirror that repeats a `thread` feature together with the
+feature it is on, and scales the copies (a `size_step`, a `scale`), cuts the
+thread again on each copy at the size the copy takes, as a tapped hole's copy
+has it ([`size_step`](solid-features.md#pattern-increments-boundary-and-overrides)): the size of
+the thread's series at or below its major diameter times the copy's factor, a
+custom thread's major diameter times the factor at its own pitch. This holds
+for a cosmetic thread (what the `threads` query lists, and the cone of a
+tapering one) and for a modelled one.
+
+```json
+[{"cmd": "add_feature", "def": {"type": "thread", "modeled": true,
+  "faces": [{"body": "F1.b0", "face": "F2:hole0.wall"}],
+  "thread": {"designation": "M10", "class": "6H"}}},
+ {"cmd": "add_feature", "def": {"type": "rectangular_pattern",
+  "objects": {"type": "features", "features": ["F2", "F3"]},
+  "direction1": {"axis": "x", "quantity": 2, "distance": 25, "size_step": 80},
+  "distance_type": "spacing"}}]
+```
+
+The copy is an M8 thread in a hole 0.8 times as wide.
+
+- **Lengths along the axis** (`length`, `offset`, a fade's and an undercut's
+  given ones): the feature's own on the wall of a hole that is built again
+  with its own depth, times the factor on a face scaled whole (a boss, a
+  hole of a `scale` about the centre of mass, a mirror's image).
+- **Diameters:** a given `chamfer_diameter` and undercut diameter are
+  multiplied by the factor. Given profile `diameters` are the original
+  size's, so the copy has its own size's. The clearances stay as given.
+- **No such thread:** a copy that no size of the series is small enough for
+  has its hole or boss without the thread, and the pattern warns `copy <n> is
+  left without its thread: its thread has no standard size as small as the
+  scaled copy in the same series`. So has a copy that the size cannot be
+  modelled on (a series with few sizes, whose next one is too small for the
+  hole), with that reason.
+- The pattern refuses a thread alone: `a thread is scaled only together with
+  the feature it is on: add that feature to the pattern`. Fillets, chamfers
+  and drafts among the features are refused with a scale as before.
+- `compute` `optimized` cuts such copies as `adjust` does; it would copy the
+  thread's own faces scaled, to a pitch no size has.
+
+A copy of the original's size has the original's thread, as before. A body
+patterned with a scale is scaled with its modelled threads.
+
+Code: `core/model/src/features/dressup_copies.rs` (`Moved::thread_scale`),
+`ThreadScale` in `core/model/src/features/thread.rs`,
+`Document::copied_thread`. Tests: `core/model-tests/features-patterns`'s
+`scaled_thread_features_6741_tests.rs`; on the real kernel
+`cli.scaled_thread_features` (`tools/cli/scaled-thread-features-test.py`).
+
+## A thread patterned alone
+
+A pattern or mirror of a cosmetic Thread feature without the feature that
+made its face (a Table Pattern and a pattern at points too) puts the thread
+on the faces at the places its own face goes to, such as the other holes of
+an earlier pattern of the plain hole. Those faces are named by what made them
+(`F4:inst1(F3:hole0.wall)`), which does not tell of the thread, so the
+pattern keeps each with its result: the thread, the body, the face, and the
+face's cylinder as it was before the thread (`placed_threads`, not in any
+answer), and on a copy of another size what the thread was scaled by.
+
+The `threads` query lists the thread on each of them under the Thread
+feature, with its size, class, hand, part and end chamfers. What the thread
+took of a face, by an end chamfer, an undercut or a tapering thread's cone,
+is named by the pattern (`F6:thread_taper(F4:inst1(F3:hole0.wall))`); a
+tapering thread or one with an undercut is measured on the face as it was. A
+later pattern or mirror of the body, or of its faces, copies the thread with
+them, and so do a `move` with `copy` and a `derive` of the body; one of the
+hole's features alone does not. A face that already has the
+thread (its hole was patterned with it) is listed once, and one that another
+Thread feature threads itself under that feature only. With `"compute":
+"optimized"` a straight cosmetic thread alone is put on the faces the same
+way (it makes no faces to copy but those of its ends).
+
+[Print appearances](printing.md#print-appearances) read the same faces: their
+kind `threads` takes them, what the thread made of them and their copies with
+the body.
+
+A mirror or pattern of the hole, its pattern, the Thread feature and the
+thread's own pattern together threads every copy of the holes. The copies of
+the holes are named by the hole's pattern (`F7:inst1(F4:inst1(F3:hole0.wall))`)
+and those of the thread by its own (F6), so no body has the face by the name
+the thread's copy looks for: each threaded face without a copy of its name is
+then looked for at its place too, a modelled thread's as a cosmetic one's. A
+cosmetic thread is listed there as above. A copy with no face at its place
+either is left out with a warning, as before.
+
+With a Size per Step or a `scale`, that pattern or mirror threads each copy at
+the size the copy takes, as one of a hole and its thread does, and the
+`threads` query lists that size there: an M10 at 80 % as M8, an Rc 3/4 at
+50 % as Rc 1/4 with the start diameters of its cone. A thread's length and
+offset stay their own on a hole, which is built again, and are scaled on a
+boss, which is scaled whole. The copies of the body after that take their
+size from the thread's own, by both factors. A copy that no size of the
+series is small enough for is left without its thread, with a warning, and
+is not listed.
+
+Code: `thread_copy` and `keep_placed` in
+`core/model/src/features/dressup_copies.rs`, `threads_put_by_place`
+(`"optimized"`) in `core/model/src/features/pattern.rs`,
+`core/model/src/document/threads.rs`, `carry_placed` in
+`core/model/src/document/copied_holes.rs`. Tests:
+`core/model-tests/features-patterns`'s `placed_threads_6742_tests.rs`; on the
+real kernel `cli.placed_threads` (`tools/cli/placed-threads-test.py`: an M10
+and an Rc 3/4, whole and 15 mm long, over four holes by a Rectangular and a
+Table Pattern). The four features mirrored or patterned:
+`repeated_placed_threads_6745_tests.rs` and `cli.repeated_placed_threads`
+(`tools/cli/repeated-placed-threads-test.py`). At another size:
+`scaled_copy_at_place` in `dressup_copies.rs`, `ThreadOf::put_at` in
+`threads.rs`; `scaled_placed_threads_7129_tests.rs` and
+`cli.scaled_placed_threads` (`tools/cli/scaled-placed-threads-test.py`).
+
+## A custom thread's own profile diameters
+
+A modelled custom thread has two sets of diameters. `custom.major` and
+`custom.pitch` are its size: its name, its callouts and its axial pitch.
+`diameters` is the profile that is cut (its minor diameter, its major one
+and the pitch diameter between them), calculated from the size when left
+out. A thread that gives them needs no calculated profile, so a pitch too
+coarse for one is no fault there: one turn of 30 mm over a rod 20 mm across
+with a root of 10 mm is
+
+```json
+{"cmd": "add_feature", "def": {"type": "thread",
+  "faces": [{"body": "F2.b0", "face": "F2:side0"}],
+  "thread": {"standard": "custom"},
+  "custom": {"designation": "M20x30", "major": 20, "pitch": 30},
+  "diameters": {"major": 20, "minor": 10, "pitch": 15}, "modeled": true}}
+```
+
+and `custom.major` 35 cuts the same solid. The checks of such a thread:
+
+- every size finite and greater than zero, and the diameters growing from
+  the minor to the pitch to the major one;
+- the flanks, half a pitch wide at the pitch diameter and at the basis's
+  angle, reach the major and the minor diameter before they meet ("the
+  thread's flanks meet before its major diameter: ...");
+- the clearances leave the given profile its core and its crests;
+- the fit warning compares the face with the given diameters, and a
+  `shell` keeps clear of the given root.
+
+Without `diameters` the calculated profile still needs its core: the same
+size at 20 mm is refused ("... is too coarse for its diameter of 20 mm: the
+60-degree profile leaves no core ..."). The default end chamfer of a custom
+thread goes past the root that is cut, the given one where there is one. A
+root so near the axis that nothing of the shaft's end would be left asks for
+a `chamfer_diameter`.
+
+**The `threads` query** lists the size's `major_diameter`, `minor_diameter`,
+`pitch_diameter` and `pitch` as before, the middle two null where the size's
+calculated profile has no core. A thread feature that gives its diameters
+also has
+
+```json
+"profile": {"major_diameter": 20, "minor_diameter": 10, "pitch_diameter": 15}
+```
+
+so that the basic size and the geometry stay apart. Where `minor_diameter`
+is null, the view's cosmetic rings and the drawing's thread lines take the
+profile's.
+
+**The `thread_profile` query** (`major` and `pitch` in mm; `basis` as a
+custom thread's, ISO metric when left out; `internal`, false when left out)
+gives the calculated profile of a custom size: `major_diameter`,
+`minor_diameter` and `pitch_diameter`, the last two null where the pitch
+leaves no core. The Thread panel starts a profile of its own from them.
+
+**The `thread_chamfer` query** takes the optional `diameters` (`major`,
+`minor` and `pitch`, mm) for `custom`: the default chamfer goes past that
+profile's root.
+
+Code: `ThreadData::custom_with_profile` and `has_core`
+(`core/model-leaves/src/features/thread_table.rs`), `CustomSize::data_for`,
+`check_diameters` and `check_flanks` (`core/model/src/features/thread.rs`),
+`core/model/src/document/threads.rs`, `core/model-api/src/threads.rs`. Tests:
+`core/model-tests/features-holes`'s
+`explicit_profile_threads_7288_tests.rs`; on the real kernel
+`cli.explicit_profile_thread_7288`. The Thread panel:
+`app/command-notes/thread-profile.md`.

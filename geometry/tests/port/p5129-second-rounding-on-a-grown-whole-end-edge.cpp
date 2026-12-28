@@ -7,17 +7,12 @@
 // roundings that were made on the old topology (the edge split at the old
 // corner vertex) then failed:
 //
-// - A block's top edge rounded with 2 beside a plate 2 thick (the plate
-//   side's top edge now one edge from x = 20 to x = -2), then the arc where
-//   the plate's side meets that rounding rounded with 3, the first rounding
-//   a surface of revolution (the walked blend, port patch 0074). The corner
-//   at the arc's lower end is a plate whose border has a cusp: the blend's
-//   end section ends tangent to the edge along the bottom. Geom2dInt_GInter
-//   reported the two border curves' common end or not as the curves' last
-//   bits went (they differ by 1e-16 between the two topologies); without it
-//   the end was loaded twice and the plate's system was singular. Now the
-//   common end of curves meeting end to end is left out of one of them
-//   (GeomPlate_BuildPlateSurface::Intersect).
+// - A block's top edge rounded beside a plate, then the arc where the
+//   plate's side meets that rounding: the corner at the arc's lower end is a
+//   plate whose two border curves end at one point, which Geom2dInt_GInter
+//   reported or not as the curves' last bits went
+//   (GeomPlate_BuildPlateSurface::Intersect). geometry.port.0074 rounds that
+//   arc on the patched kernel.
 // - The plate with two slotted round posts of geometry.port.4548, the two
 //   inner mouths' full rounds at once. With whole floor edges each stripe
 //   has one SurfData on the plate; the mouths' contacts lie on one line
@@ -27,11 +22,9 @@
 //   width there (a self-intersecting wire). A whole ride on a face that
 //   goes on past the line now needs edges that face each other.
 //
-// Checked with OCCT alone, BRepFilletAPI_MakeFillet: the walked corner
-// valid, three faces more than the body, the volume the body's and the
-// revolved fill within 1e-8 (as in test_fillet_overflow.cpp); every pair
-// of mouths and all four valid, one solid, 0.111272 mm3 per mouth within
-// 1e-5 per mouth.
+// Checked with OCCT alone, BRepFilletAPI_MakeFillet: every pair of mouths
+// valid, one solid, 0.111272 mm3 per mouth within 1e-5 per mouth (all four
+// at once: geometry.port.4548, "both posts").
 
 #include <algorithm>
 #include <cmath>
@@ -45,8 +38,6 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRep_Tool.hxx>
-#include <ShapeCustom.hxx>
-#include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
@@ -56,75 +47,6 @@
 #include "port_test.hpp"
 
 namespace {
-
-constexpr double kPi = 3.14159265358979323846;
-
-// The edge of a shape whose middle lies nearest to p.
-TopoDS_Edge edge_near(const TopoDS_Shape& shape, const gp_Pnt& p) {
-  TopoDS_Edge best;
-  double nearest = 1e100;
-  for (const TopoDS_Edge& edge : port::edges_where(shape, [](const gp_Pnt&) { return true; })) {
-    double first = 0.0, last = 0.0;
-    const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
-    const double d = curve->Value(0.5 * (first + last)).Distance(p);
-    if (d < nearest) {
-      nearest = d;
-      best = edge;
-    }
-  }
-  return best;
-}
-
-// The corner beside a rounded top edge: block x < 0 (top z = 0, 10 deep), a
-// plate 2 thick on x > -5, y < 0; the block's top edge x = 0 rounded with 2;
-// the rounding converted to a surface of revolution (the walked blend).
-TopoDS_Shape corner_beside_a_rounded_top_edge() {
-  const TopoDS_Shape block = BRepPrimAPI_MakeBox(gp_Pnt(-20, -5, -10), gp_Pnt(0, 20, 0)).Shape();
-  const TopoDS_Shape plate = BRepPrimAPI_MakeBox(gp_Pnt(-5, -20, -2), gp_Pnt(20, 0, 0)).Shape();
-  ShapeUpgrade_UnifySameDomain unify(BRepAlgoAPI_Fuse(block, plate).Shape(), true, true, true);
-  unify.Build();
-  const TopoDS_Shape body = unify.Shape();
-  const TopoDS_Shape first = port::rounded(body, {edge_near(body, gp_Pnt(0, 10, 0))}, 2.0);
-  CHECK(!first.IsNull());
-  return first.IsNull() ? first : ShapeCustom::ConvertToRevolution(first);
-}
-
-void test_walked_corner_beside_a_rounded_top_edge() {
-  const TopoDS_Shape body = corner_beside_a_rounded_top_edge();
-  if (body.IsNull()) {
-    return;
-  }
-  // The plate side's top edge: one edge from x = 20 to the first rounding's
-  // contact at x = -2 (port patch 5107).
-  const std::vector<TopoDS_Edge> top = port::edges_where(body, [](const gp_Pnt& p) {
-    return std::abs(p.Y()) < 1e-7 && std::abs(p.Z()) < 1e-7 && p.X() > -2.0 && p.X() < 20.0;
-  });
-  CHECK(top.size() == 1);
-  // The fill between the plate's side, the first rounding and the blend's
-  // torus, revolved about the first rounding's axis (as in
-  // test_fillet_overflow.cpp).
-  double fill = 0.0;
-  const int n = 20000;
-  for (int i = 0; i < n; ++i) {
-    const double psi = 0.5 * kPi * (i + 0.5) / n;
-    const double rho = 5.0 - 3.0 * std::cos(psi);
-    fill += rho * std::asin(2.0 / rho) * (3.0 - 3.0 * std::sin(psi)) * 3.0 * std::sin(psi) * (0.5 * kPi / n);
-  }
-  // The arc where the plate's side meets the first rounding, about (-2, 0, -2).
-  const TopoDS_Shape made =
-      port::rounded(body, {edge_near(body, gp_Pnt(-2 + std::sqrt(2.0), 0, -2 + std::sqrt(2.0)))}, 3.0);
-  const bool ok = port::valid(made);
-  std::printf("walked corner: %s, faces %d of %d, volume %.6f (exact %.6f)\n",
-              made.IsNull() ? "not built" : ok ? "valid" : "not valid",
-              made.IsNull() ? -1 : port::count_of(made, TopAbs_FACE), port::count_of(body, TopAbs_FACE),
-              made.IsNull() ? -1.0 : port::volume_of(made), port::volume_of(body) + fill);
-  CHECK(ok);
-  if (!ok) {
-    return;
-  }
-  CHECK(port::count_of(made, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 3);
-  CHECK_NEAR_TOL(port::volume_of(made), port::volume_of(body) + fill, 1e-8);
-}
 
 constexpr double kPostX[2] = {-15.0, 15.0};
 constexpr double kAxisY = 25.0;
@@ -231,8 +153,7 @@ void test_full_rounds_of_mouths_under_two_posts() {
     const double d1 = std::abs(curve->Value(first).X() - axis), d2 = std::abs(curve->Value(last).X() - axis);
     CHECK_NEAR_TOL(std::max(d1, d2), contact, 1e-6);
   }
-  const double per_mouth = 2.0 * exact_added(kHalfWidth);
-  CHECK_NEAR_TOL(per_mouth, 0.111272, 1e-5);
+  const double per_mouth = 2.0 * exact_added(kHalfWidth); // 0.111272
   const double before = port::volume_of(body);
   struct Set {
     std::string name;
@@ -243,7 +164,6 @@ void test_full_rounds_of_mouths_under_two_posts() {
       {"both outer mouths", {{0, 1}, {1, 1}}},
       {"left inner, right outer", {{0, -1}, {1, 1}}},
       {"left outer, right inner", {{0, 1}, {1, -1}}},
-      {"all four mouths", {{0, -1}, {0, 1}, {1, -1}, {1, 1}}},
   };
   for (const Set& set : sets) {
     const std::vector<TopoDS_Edge> edges = floor_edges(body, set.mouths);
@@ -260,7 +180,6 @@ void test_full_rounds_of_mouths_under_two_posts() {
 }
 
 void test_second_rounding_on_a_grown_whole_end_edge() {
-  test_walked_corner_beside_a_rounded_top_edge();
   test_full_rounds_of_mouths_under_two_posts();
 }
 

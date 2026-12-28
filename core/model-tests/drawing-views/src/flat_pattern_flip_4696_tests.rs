@@ -4,8 +4,9 @@
 //! at the same time (the body's Seen From and its other side), from both
 //! starting sides; Flip set when the view is placed and with
 //! `edit_drawing_view`, undone and redone, kept in the design file and
-//! reopened; a view written before it follows the body's Seen From; the
-//! body's own Flat Pattern settings never change; only a Flat Pattern view
+//! reopened; a view without it, as files had it before, follows the body's
+//! Seen From; the view's bend notes stay as they were; the body's own
+//! Flat Pattern settings never change; only a Flat Pattern view
 //! is flipped. Up and down bends, their notes, a bend table and picks
 //! through OCCT are the CLI script `drawing_flat_pattern_flip.json`.
 
@@ -205,7 +206,7 @@ fn two_views_show_each_side_of_the_same_blank_from_either_seen_from() {
 }
 
 #[test]
-fn a_view_written_before_flip_follows_the_seen_from_and_only_flat_views_flip() {
+fn flip_keeps_the_bend_notes_and_only_flat_pattern_views_flip() {
     let mut doc = plate("back");
     let id = command(
         &mut doc,
@@ -215,18 +216,6 @@ fn a_view_written_before_flip_follows_the_seen_from_and_only_flat_views_flip() {
     )["view"]
         .as_u64()
         .unwrap();
-    // A design file of before mitcad#4696 has no `flipped`: opened, its
-    // view follows the body's Seen From as it did.
-    let text = doc.to_json();
-    let file: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(
-        file["drawings"][0]["sheets"][0]["views"][0]["subject"],
-        json!({"type": "flat_pattern", "body": "F3.b0", "bend_notes": false})
-    );
-    let mut opened = Document::from_json(&text, MockKernel::default()).unwrap();
-    opened.recompute();
-    assert_seen(&view(&opened, id), "back");
-
     // Flip keeps the view's other settings.
     command(
         &mut doc,

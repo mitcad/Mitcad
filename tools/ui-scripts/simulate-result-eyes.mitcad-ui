@@ -19,7 +19,11 @@
 #   4. Hide Results: the eye and the switch off; the Static tab then shows
 #      nothing;
 #   5. the unsolved study's eye says it has no results and changes nothing
-#      else (no tab, no eye).
+#      else (no tab, no eye);
+#   6. Static1 deleted with its results in the view and made again, the same
+#      (mitcad#7414): no results, Results off and its eye saying so until
+#      Solve, which takes them from the cache; Undo brings the first one back
+#      with its results, and Thermal1 has had its own all along.
 expect-ever 'View area' 30
 window-resize 1280 800
 wait-idle
@@ -150,4 +154,46 @@ wait-log '^Simulation study eye Modal1: no results$'
 wait-idle
 sleep 300
 expect-no-log '^Ribbon tab shown: |^Simulation results shown: |^Browser study eyes: '
+
+# 6. A study made again under a deleted one's name.
+mark
+click-logged '^Browser eye Root/Simulation Studies/Static1 at '
+wait-log '^Simulation results shown: Static1 von_mises$'
+wait-log '^Browser study eyes: Static1 on$'
+wait-idle
+mark
+context-menu-logged '^Browser Root/Simulation Studies/Static1 at ' 'Delete'
+wait-log '^Simulation results of Static1 taken off: the study is gone$'
+wait-log '^Browser study eyes: none on$'
+wait-idle
+mark
+model-command '{"cmd":"add_simulation_study","bodies":["F1.b0"],"supports":[{"name":"Wall","faces":["F1:side3"],"type":"fixed"}],"loads":[{"name":"Tip","faces":["F1:side1"],"type":"force","force":[0,0,-100]}],"mesh":{"max_size":10}}'
+wait-log '^Simulation results follow Static1: none$'
+wait-log '^Browser eye Root/Simulation Studies/Static1 at ' 30
+wait-idle
+expect-command-enabled simulate.results false
+expect-command-tooltip simulate.results '^Results: solve the study first$'
+click-logged '^Browser eye Root/Simulation Studies/Static1 at '
+wait-log '^Simulation study eye Static1: no results$'
+wait-idle
+expect-no-log '^Simulation results shown: Static1'
+mark
+command simulate.solve
+wait-log '^Simulation solved Static1: 1 load case[(]s[)], from the cache$' 60
+wait-log '^Simulation results shown: Static1 von_mises$'
+wait-idle
+mark
+command edit.undo
+wait-log '^Simulation results of Static1 taken off: the study is gone$'
+wait-idle
+mark
+command edit.undo
+wait-log '^Simulation results shown: Static1 von_mises$'
+wait-log '^Browser study eyes: Static1 on$'
+wait-idle
+expect-command-enabled simulate.results true
+mark
+click-logged '^Ribbon tab SIMULATE_THERMAL at '
+wait-log '^Simulation results shown: Thermal1 temperature$'
+wait-idle
 expect-never 'TestDriver: FAIL|Simulation solve [^ ]+ (refused|stopped)|Simulation results of [^ ]+ not (read|shown)'

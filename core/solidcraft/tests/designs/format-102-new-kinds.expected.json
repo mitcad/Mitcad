@@ -1,0 +1,11 @@
+{
+  "comment": "Worked out by hand (mitcad#7141). Wedge: a 20 x 10 near face run 10 to a 10 x 10 far face, sections (20 - y) x 10: 1500. Block: a 10 cube's top turned 10 degrees about its middle line and moved up by lift = 2: 1200, its high side 5 tan 10 over 12. Cube: a corner cut off 3 along its edges, 27 / 6: 995.5. Front and Side: plates of 3200 crossing in 4 x 4 x 20, the 20 in five parts of 64, three to Front: 3072 and 3008. Frame: 40 x 40 x 5 with a 20 x 20 window (6000), each inside corner relieved by a circle of radius 2 through it on its bisector: two segments of 90 degrees, 4 (pi / 2 - 1), 5 thick. Wall: the solid stays, Skin its midsurface 400 at z 1. Core: 20 x 20 x 10 drafted 5 degrees both ways from its middle: two frustums of 5.",
+  "volume_tolerance": 1e-06,
+  "body_count": 9,
+  "total": {"volume_mm3": 20357.410389},
+  "bbox": {"min": [0, 0, 0], "max": [220, 40, 20]},
+  "bodies": [{"name": "Wedge", "volume_mm3": 1500, "bbox": {"min": [0, 0, 0], "max": [20, 10, 10]}}, {"name": "Block", "volume_mm3": 1200, "bbox": {"min": [30, 0, 0], "max": [40, 10, 12.881634903542325]}}, {"name": "Cube", "volume_mm3": 995.5, "bbox": {"min": [50, 0, 0], "max": [60, 10, 10]}}, {"name": "Front", "volume_mm3": 3072, "bbox": {"min": [70, 0, 0], "max": [110, 4, 20]}}, {"name": "Side", "volume_mm3": 3008, "bbox": {"min": [70, 0, 0], "max": [74, 40, 20]}}, {"name": "Frame", "volume_mm3": 5954.336294, "bbox": {"min": [120, 0, 0], "max": [160, 40, 5]}}, {"name": "Wall", "volume_mm3": 800, "bbox": {"min": [170, 0, 0], "max": [190, 20, 2]}}, {"name": "Skin", "area_mm2": 400, "bbox": {"min": [170, 0, 1], "max": [190, 20, 1]}}, {"name": "Core", "volume_mm3": 3827.574095, "bbox": {"min": [200, 0, 0], "max": [220, 20, 10]}}],
+  "valid": true,
+  "parametric": 13,
+  "timeline": [{"name": "Wedge"}, {"name": "Block"}, {"name": "Tilted top"}, {"name": "Cube"}, {"name": "Cut corner"}, {"name": "Front"}, {"name": "Side"}, {"name": "Fingers"}, {"name": "Frame"}, {"name": "Window"}, {"name": "Reliefs"}, {"name": "Wall"}, {"name": "Middle"}, {"name": "Core"}, {"name": "Parting"}]
+}

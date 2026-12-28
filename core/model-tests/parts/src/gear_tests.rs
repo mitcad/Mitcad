@@ -10,6 +10,8 @@ use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, FeatureStatus, ModelError};
 use mitcad_model_api::DocumentApi;
 
+use crate::seat_tests::mount;
+
 fn command(doc: &mut Document<MockKernel>, value: Value) -> Value {
     serde_json::from_str(&doc.command(&value.to_string()).unwrap()).unwrap()
 }
@@ -169,6 +171,15 @@ fn bores_hubs_and_keyways() {
     )
     .unwrap();
     assert_eq!(status(&doc, threaded), FeatureStatus::Ok);
+    // The teeth and the bore's tap drill.
+    let sweeps = doc
+        .kernel()
+        .specs
+        .borrow()
+        .iter()
+        .filter(|s| s.starts_with("gear_sweep F2 "))
+        .count();
+    assert_eq!(sweeps, 2);
 }
 
 #[test]
@@ -682,6 +693,8 @@ fn a_crown_gear_makes_its_pinion_and_meshes_with_spur_gears() {
     assert!(inside > 78.0 && inside < 84.0, "{values}");
     assert!(number(&values, "max_face_width") > 4.0, "{values}");
     // The pinion: 8 wide along x, centred on the teeth, its axis 27.5 up.
+    // (y and z within 0.5 mm only: a pair's mate keeps no frame, so its axis
+    // is read from the box round its teeth.)
     let (min, max) = bounds(&doc, "F1.b1");
     assert!(near(max[0] - min[0], 8.0), "{min:?} {max:?}");
     assert!(
@@ -712,14 +725,11 @@ fn a_crown_gear_makes_its_pinion_and_meshes_with_spur_gears() {
     assert_eq!(status(&doc, pinion), FeatureStatus::Ok);
     let (min, max) = bounds(&doc, "F3.b0");
     assert!(near(max[1] - min[1], 6.0), "{min:?} {max:?}");
-    assert!(
-        ((min[0] + max[0]) / 2.0 - 300.0).abs() < 0.5,
-        "{min:?} {max:?}"
-    );
     // Its axis 4 + 2.5 + 15 above the crown's back.
+    let (origin, _) = mount(&doc, pinion, "gear");
     assert!(
-        ((min[2] + max[2]) / 2.0 - 21.5).abs() < 0.5,
-        "{min:?} {max:?}"
+        near(origin[0], 300.0) && near(origin[2], 21.5),
+        "{origin:?}"
     );
     let values = gear_values(&doc, pinion);
     assert!(
@@ -878,11 +888,9 @@ fn a_lantern_gear_meshes_with_its_driver() {
     )
     .unwrap();
     assert_eq!(status(&doc, driver), FeatureStatus::Ok);
+    let (origin, _) = mount(&doc, driver, "gear");
+    assert!(near(origin[0], 40.0) && near(origin[1], 0.0), "{origin:?}");
     let (min, max) = bounds(&doc, "F2.b0");
-    assert!(
-        ((min[0] + max[0]) / 2.0 - 40.0).abs() < 0.5,
-        "{min:?} {max:?}"
-    );
     assert!(near(min[2], 0.0) && near(max[2], 10.0), "{min:?} {max:?}");
     let values = gear_values(&doc, driver);
     assert!(values.get("error").is_none(), "{values}");
@@ -921,11 +929,9 @@ fn a_lantern_gear_meshes_with_its_driver() {
     )
     .unwrap();
     assert_eq!(status(&doc, other), FeatureStatus::Ok);
+    let (origin, _) = mount(&doc, other, "gear");
+    assert!(near(origin[0], 40.0) && near(origin[1], 40.0), "{origin:?}");
     let (min, max) = feature_bounds(&doc, other);
-    assert!(
-        ((min[1] + max[1]) / 2.0 - 40.0).abs() < 0.5,
-        "{min:?} {max:?}"
-    );
     assert!(near(min[2], -3.0) && near(max[2], 15.0), "{min:?} {max:?}");
     let values = gear_values(&doc, other);
     assert!(
@@ -1214,12 +1220,9 @@ fn a_hypocycloid_disc_rolls_in_its_pin_ring() {
     )
     .unwrap();
     assert_eq!(status(&doc, meshed), FeatureStatus::Ok);
+    let (origin, _) = mount(&doc, meshed, "gear");
+    assert!(near(origin[0], 0.7) && near(origin[1], 200.0), "{origin:?}");
     let (min, max) = feature_bounds(&doc, meshed);
-    assert!(
-        ((min[0] + max[0]) / 2.0 - 0.7).abs() < 0.5
-            && ((min[1] + max[1]) / 2.0 - 200.0).abs() < 0.5,
-        "{min:?} {max:?}"
-    );
     assert!(near(min[2], 0.0) && near(max[2], 10.0), "{min:?} {max:?}");
     let values = gear_values(&doc, meshed);
     assert!(values.get("error").is_none(), "{values}");
@@ -1363,12 +1366,14 @@ fn hypocycloid_discs_refuse_what_does_not_roll() {
 }
 
 #[test]
-fn a_spiral_bevel_gear_makes_its_mate_of_the_other_hand() {
+fn a_spiral_bevel_gear_makes_its_mate() {
     let mut doc = Document::new(MockKernel::default());
     // A spiral bevel gear of 20 teeth (mitcad#2607), module 2, for a mate of
     // 30 at 90 degrees, 8 wide, the spiral 35 degrees left-handed: its
     // teeth on the spherical involute, lofted through sections, and cut by
-    // the blank; its pair makes the mate (right-handed) the same way.
+    // the blank; its pair makes the mate the same way. That the mate is
+    // right-handed is not seen here (the mock keeps no sections):
+    // `cli.gears_spiral_bevel` checks that the real pair does not interfere.
     let gear = add(
         &mut doc,
         json!({"type": "gear", "kind": "bevel", "plane": "xy", "module": 2, "teeth": 20,

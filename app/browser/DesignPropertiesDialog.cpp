@@ -16,6 +16,8 @@
 #include <QWidget>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
+
 namespace mitcad {
 
 DesignPropertiesDialog::DesignPropertiesDialog(Query query, const DesignTimes& session, bool editable, QWidget* parent)
@@ -26,7 +28,7 @@ DesignPropertiesDialog::DesignPropertiesDialog(Query query, const DesignTimes& s
   try {
     answer = query({{QStringLiteral("query"), QStringLiteral("design_properties")}});
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Design Properties: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("Design Properties: %1").arg(logname::text(QString::fromUtf8(e.what())));
   }
   m_summary = answer.value(QStringLiteral("summary")).toObject();
   const QJsonObject statistics = answer.value(QStringLiteral("statistics")).toObject();

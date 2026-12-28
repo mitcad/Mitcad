@@ -453,15 +453,8 @@ mod tests {
     }
 
     #[test]
-    fn versions() {
+    fn the_newest_version_s_id() {
+        // The refused ids: tests/read/malformed.rs.
         assert_eq!(version_of(b"AC1032\0\0").unwrap(), Version::R2018);
-        assert!(matches!(
-            version_of(b"AC1009"),
-            Err(DwgError::Unsupported(_))
-        ));
-        assert!(matches!(
-            version_of(b"PK\x03\x04xx"),
-            Err(DwgError::NotDwg(_))
-        ));
     }
 }

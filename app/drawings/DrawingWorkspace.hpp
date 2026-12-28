@@ -337,6 +337,15 @@ public:
   // review copies; off by default and when the application starts.
   void setIncludeViewWarnings(bool on);
   bool includeViewWarnings() const { return m_includeViewWarnings; }
+  // Fillable Inspection Fields (mitcad#6963): an inspection table's blank
+  // cells and its sign-off row as form fields of the exported PDF
+  // (`fillable_fields`); on when the application starts.
+  void setFillableFields(bool on);
+  bool fillableFields() const { return m_fillableFields; }
+  // Renumber Inspection Balloons (mitcad#6963): the open drawing's items
+  // from 1 without gaps, one undo step; and whether it has any.
+  void renumberInspection();
+  bool hasInspectionItems() const { return !inspectionItems().isEmpty(); }
   // Snap to Grid, the open drawing's setting (mitcad#4137): views placed or
   // dragged snap their place to the sheet's grid, annotations to their
   // view's grid; set on the drawing (`edit_drawing`, one undo step).
@@ -403,7 +412,7 @@ public:
   void setCutLabels(bool on);
   bool cutLabels() const { return m_cutLabels; }
   // A cut sheet's nesting and plasma program (mitcad#2553,
-  // CutSheetCutting.cpp): Nest Components… (the spacing asked for,
+  // CutSheetCutting.cpp): Nest Components… (the clearances asked for,
   // nest_cut_sheet), Show Cutting Paths (the drawing query's cutting_paths
   // drawn over the sheet, the layout's problems in the status bar and the
   // panel) and Cutting Program… (the torch's settings tried with the
@@ -463,10 +472,33 @@ public:
   // being drawn, its panel's Show on Sheet). Logs "Drawing item chosen:
   // sheet 1, view 2, annotation 0".
   void selectItem(int sheet, int view, int annotation);
+  // Several of the sheet shown chosen in the Drawings card with Ctrl or
+  // Shift (mitcad#7451): the tool ends as above, then these views and
+  // annotations are selected and nothing else, their panel the one of
+  // several selected on the sheet; none: nothing is selected. Logs "Drawing
+  // items chosen: sheet 1, 1 views, 2 annotations", unless they are what is
+  // selected already.
+  void selectItems(int sheet, const QList<int>& views, const QList<int>& annotations);
+  // Views and annotations of a drawing (`name`: its name), open or not,
+  // deleted as the sheet's Delete does (mitcad#7451): one undo step, a view
+  // with the views made from it. An open drawing sketch is finished and an
+  // edited title block kept first.
+  void deleteItems(const QString& drawing, const QString& name, const QList<int>& views,
+                   const QList<int>& annotations);
   // A view or an annotation on a view of a drawing hidden on its sheet, or
   // shown again (mitcad#2620): edit_drawing_view or edit_drawing_annotation
   // with `hidden`, one undo step; false with the model's reason shown.
   bool setItemHidden(const QString& drawing, int view, int annotation, bool hidden);
+  // A view of a drawing converted (mitcad#6966,
+  // DrawingWorkspaceConvertView.cpp): `to` "base" at once; "projected" once
+  // its parent is clicked on `sheet` of the open drawing. One undo step.
+  void convertView(const QString& drawing, int sheet, int view, const QString& to);
+  // Views of a drawing, open or not, moved to its sheet `sheet` (from 0,
+  // mitcad#6961): move_drawing_views, one undo step, an open drawing sketch
+  // finished first. The sheet shown stays. The status says where they went
+  // and how many leaders and offsets to views left behind were removed.
+  // Logged "Drawing views 1, 3 moved to sheet 2, 1 links removed".
+  void moveViewsToSheet(const QString& drawing, const QList<int>& views, int sheet);
   // A 3D mouse on the open drawing (mitcad#3132): the sheet shown pans
   // and zooms by its rates in its Navigation mode's direction (zero rates
   // stop it), the wheel waits while the cap is deflected, and a button's
@@ -493,10 +525,9 @@ public:
   void sheetRowMenu(const QString& drawing, int index, const QPoint& at, const std::function<void()>& openDrawing);
 
 signals:
-  // The selection on the sheet changed (mitcad#2620: the Drawings card's
-  // rows follow it): the view or the annotation selected alone, or the
-  // first of several; 0 for none.
-  void selectionShown(int view, int annotation);
+  // The selection on the sheet changed (mitcad#2620, mitcad#7451: the
+  // Drawings card's rows follow it): every view and annotation selected.
+  void selectionShown(const QList<int>& views, const QList<int>& annotations);
   void closed();
   // Another sheet shown (its tab, the Drawings card; mitcad#1990).
   void sheetShown(int index);
@@ -513,6 +544,8 @@ signals:
   // The open drawing's Snap to Grid, on or off (mitcad#4137): the ribbon's
   // entry shows it checked.
   void snapGridChanged(bool on);
+  // Fillable Inspection Fields taken on or off (mitcad#6963).
+  void fillableFieldsChanged(bool on);
   // The Model tab shown or left (mitcad#5346): the ribbon's tools are
   // enabled as modelTabShown says.
   void modelTabChanged(bool shown);
@@ -583,6 +616,7 @@ private:
   // `view`).
   bool selectNow(int view, int annotation);
   void selectionFollowed();
+  void tellSelection();
   void addHiddenRow(const QString& text, int view, int annotation);
   void place();
   // A sheet whose views the kernel has to project (mitcad#1997): the
@@ -645,6 +679,16 @@ private:
   // inches or feet (mitcad#5022): its scale choices then add the
   // architectural scales.
   bool imperialSheet() const;
+  // The view whose scale is a sheet's (mitcad#6965: the first base view,
+  // whose scale the title block gives), as the drawing query lists it; with
+  // `other`, the first view of a sheet without a base view. Empty when
+  // there is none: nothing can follow it.
+  QJsonObject sheetScaleView(int sheet, bool other = false) const;
+  // Base View's and Flat Pattern View's Scale as their panel is built
+  // (mitcad#6965): the sheet's when the tool starts on a sheet with a base
+  // view, and once its first one is placed; the sheet's no more where the
+  // sheet has none.
+  void settleScaleOption(const QString& tool);
   void fillToolPanel(const DrawingToolDef& tool);
   // A tool without picks (Model Items, mitcad#1406) run from its panel's
   // Apply: on the selected views, none: all the sheet's; then the
@@ -682,6 +726,27 @@ private:
   void customTableCellTyped(int annotation, int row, int column, const QString& text);
   // A custom table's row's lower border dragged: its height, one step.
   void customTableRowResized(int annotation, int row, double height);
+  // Inspection balloons, fiducials and inspection tables (mitcad#6963,
+  // app/drawings/DrawingInspection.cpp). The drawing's items by their
+  // numbers, and as Fiducial's Item choices.
+  QJsonArray inspectionItems() const;
+  QList<QPair<QString, QString>> inspectionItemChoices() const;
+  // Inspection Balloon started numbers what is selected; Fiducial takes the
+  // balloon selected.
+  void inspectionToolStarted(const QString& id);
+  // Fiducial's item (0: clicked on the sheet next), and the one chosen; 0
+  // also while another tool is on.
+  void chooseFiducialItem(int item);
+  int fiducialItem() const;
+  // A click of the three tools; false for another tool.
+  bool pickedInspection(ToolPicks picks);
+  // A cell typed for an item, in its table or its balloon's panel.
+  void inspectionCellTyped(int balloon, const QString& column, const QString& text);
+  // The rows of their own in an inspection balloon's and an inspection
+  // table's panel.
+  void fillInspectionBalloonPanel(int annotation, const QJsonObject& json);
+  void fillInspectionTableRows(int annotation, const QJsonObject& json);
+  void addRenumberRow();
   // Bold, Italic and Underline check boxes one under the other (mitcad#5430,
   // as a table's Header Style of mitcad#5247), named
   // `name` + Bold, Italic and Underline, set from `style`; a toggle gives
@@ -894,6 +959,10 @@ private:
   // a break's second side at its first's place along its Direction, a
   // detail's edge on its middle; a hint says to click elsewhere.
   bool pickRefused(const ToolPicks& picks, const QPointF& next);
+  // A view the tool makes no view from (DrawingSheetView::setParentRefused,
+  // mitcad#6960): Section, Projected and Auxiliary View on a view of the
+  // drafting; a hint says why.
+  bool parentRefused(int view);
   // The drag that puts a view's label (letter -1) or a section's or a
   // detail's letter with its anchor on the sheet's grid (mitcad#4635);
   // none while Snap to Grid is off, freely or without its anchor.
@@ -956,6 +1025,9 @@ private:
   // Why Apply Template Format is disabled on a table of this type, empty
   // when its sheet's template keeps a format for it.
   QString noTemplateFormatReason(const QString& type) const;
+  // Center Text (mitcad#7441): the edit that puts a linear dimension's text
+  // back in the middle between its extension lines.
+  QJsonObject centerTextEdit(int annotation) const;
   // Runs one field's change of an annotation after the event that made it.
   void editAnnotation(const QJsonObject& command);
   // Re-attach (mitcad#3643): a broken annotation whose pick names geometry a
@@ -1058,6 +1130,9 @@ private:
   // A base view's Exploded View list (mitcad#2113): Assembled, then the
   // drawing's component's explode views by name.
   QList<QPair<QString, QString>> explodeChoices() const;
+  // Its Step list (mitcad#7285, explodeStepChoices): All Steps, then the
+  // steps of the exploded view of that name; empty: All Steps alone.
+  QList<QPair<QString, QString>> stepChoices(const QString& explode) const;
   // The design's named views (mitcad#4361, the `named_views` query): a
   // base view's Orientation lists them after Current View.
   QJsonArray namedViews() const;
@@ -1092,6 +1167,20 @@ private:
   void setDirection(int view, const QString& direction);
   void viewMoved(int view, QPointF delta);
   void deleteView(int view);
+  // Convert to Projected View… (mitcad#6966): the view waiting for a click
+  // on its parent (0: none). The menu entry of a view that can be
+  // converted; the click (false: none awaited); the wait ended.
+  void addConversion(QMenu& menu, QStringList& entries, int view);
+  bool convertPick(int parent);
+  void endConvertPick();
+  int m_convertView = 0;
+  // After a sheet's deletion: how many views of other sheets, made from its
+  // views, went with it (mitcad#6961); nothing when none did.
+  void sayDeletedElsewhere(const QJsonObject& result);
+  // Move to Sheet2, or Move to Sheet ▸ with several other sheets, of the
+  // views in a menu of the sheet (mitcad#6961, addMoveToSheet); its text,
+  // empty when the drawing has no other sheet.
+  QString addMoveToSheetEntry(QMenu& menu, const QList<int>& views);
   // A local section of a view changed from the view's panel (mitcad#3854):
   // Section View's Local Section takes the next click on a view across it
   // as its depth (`depthOnly`), or its boundary drawn again on the view.
@@ -1134,6 +1223,19 @@ private:
   bool toggleLineEdge(int view, QPointF at);
   // The edges picked with Ctrl+click let go, with their marks.
   void clearLineEdges();
+  // The edges picked with Ctrl+click in a view when `pick` is one of two or
+  // more of them, else none: what Edit Line's Picked Edges and Hide Edges
+  // change.
+  QList<QJsonObject> pickedLineEdges(int view, const QJsonObject& pick) const;
+  // The marks of the picks on the sheet as they are without a menu over
+  // them: the edges picked with Ctrl+click, else a tool's picks.
+  void showPickMarks();
+  // Show Edge… in a view's panel (mitcad#6952): the menu of the edges the
+  // view leaves out one by one, under `button`; the edge of the entry
+  // pointed at is marked on the sheet, a chosen one is drawn again, Show
+  // All draws them all. Logs "Drawing hidden edges of view <n>: <name> |
+  // <name>" and "Drawing hidden edge marked: <name>".
+  void openHiddenEdges(int view, const QWidget* button);
   // The automatic centre mark or centreline under the pointer (mitcad#5933,
   // the `drawing_center_mark` query): its `mark`, empty for none.
   QJsonObject centerMarkAt(int view, QPointF at);
@@ -1169,6 +1271,10 @@ private:
   void editNoteText(int annotation);
   // Several selected items (Ctrl+click): deleted, moved, in the panel.
   void deleteSelection();
+  // The annotations, then the views, of a drawing deleted in one undo step;
+  // `count` of them in its label. False with the reason in the status.
+  bool runDelete(const QString& drawing, const QString& name, const QList<int>& annotations, QList<int> views,
+                 qsizetype count);
   // The selected annotations that take a color set to it, or to Auto
   // (empty), as one undo step (mitcad#3188); with `text`, their texts' color
   // (mitcad#5680: `auto`, a color, or Same as Color when empty).
@@ -1369,6 +1475,9 @@ private:
   // (mitcad#2620); 0: none.
   int m_pendingView = 0;
   int m_pendingAnnotation = 0;
+  // The selection last told (selectionShown, mitcad#7451).
+  QList<int> m_toldViews;
+  QList<int> m_toldAnnotations;
   // The sheet (sheetKey) Edit Title Block waits for to be drawn
   // (mitcad#6418); empty: none. Another sheet shown, a tool chosen or the
   // drawing closed drops it.
@@ -1438,6 +1547,9 @@ private:
   QString m_placingAlong;
   // The tools' options, by tool id and option id, kept between uses.
   QHash<QString, QHash<QString, QString>> m_options;
+  // Whether the sheet had a base view when the tool's Scale was last
+  // settled (settleScaleOption, mitcad#6965); false when a tool starts.
+  bool m_scaleSettled = false;
   // The Shows choice taken from the selection (setSelectionSubject): the
   // drawing it is for, the choice and its label, and the choice before it
   // (absent: none was made).
@@ -1497,6 +1609,8 @@ private:
   // dragged alone whose snap is asked next (0: an annotation's or a place).
   bool m_snapGrid = false;
   double m_gridStep = 5.0;
+  // Snap to Grid with Center Dimension Text (mitcad#7441): both on.
+  bool m_centersText = false;
   int m_snapView = 0;
   // Several selected items dragged together: the snap asked is that of
   // the one under the pointer, shown for all of them.
@@ -1619,14 +1733,21 @@ private:
   // Include View Warnings (mitcad#3649) and its item in the bar's Export…
   // menu; the sheet tabs' out-of-date marks as logged last.
   bool m_includeViewWarnings = false;
+  bool m_fillableFields = true;
   QAction* m_viewWarningsAction = nullptr;
   QString m_loggedStaleTabs;
   QString m_loggedCutting;
   // The cutting paths' state of the drawing query's answer: logged and in
   // the status bar when it changes.
   void showCutting(const QJsonObject& answer);
-  // The panel's rows of the cutting paths' state (fillCutSheetPanel).
+  // The panel's rows of the kerf, an out-of-date layout and the cutting
+  // paths' state (fillCutSheetPanel).
   void addCuttingRows();
+  void addKerfRows();
+  void addOutOfDateRows();
+  // nest_cut_sheet with these fields, what is left out as the sheet has it
+  // (mitcad#7222); how many sheets and how much of each is used is said.
+  void nestNow(const QJsonObject& fields);
   // The title block editor while it is on (mitcad#1625), and its sheet.
   std::optional<TitleBlockEditor> m_blockEditor;
   // askTitleBlock's warning is open.
@@ -1719,7 +1840,8 @@ private:
   // selected there.
   bool addModelPropertiesSection();
   // The section for a `drafting_properties` query (`sheet` none for the
-  // model space's selection); false when it found no entity.
+  // model space; `selected` its space's selection, which has the panel to
+  // itself); false when it found no entity.
   bool addDraftProperties(const QJsonObject& query, std::optional<int> sheet);
   // The panel built again once the Model tab's selection changed, and no
   // command asks for input (mitcad#5217).
@@ -1804,7 +1926,8 @@ private:
   // click rule (DraftSelection.hpp), with no command running or at a
   // command's selection prompt; the selection's highlight and grips drawn
   // from drafting_selection; a press on a grip starts Grip Edit there. On
-  // a sheet, clicks and windows select at a selection prompt.
+  // a sheet, clicks and windows select at a selection prompt; with no
+  // command running, as below (mitcad#7453).
   struct DraftClick {
     QPointF at;
     double tolerance = 0.0;
@@ -1839,6 +1962,83 @@ private:
   bool m_draftSelectionStale = true;
   bool m_draftSelectionPending = false;
   QString m_loggedDraftSelection;
+
+  // The same on a sheet with no command running (mitcad#7453,
+  // DrawingWorkspaceSheetSelect.cpp, app/command-notes/drafting-on-a-sheet.md):
+  // the entities of its paper space that are no items of the sheet's own (a
+  // placed symbol, a polyline) hover, select, drag by the Move command, show
+  // their Properties and go with Delete; their grips start Grip Edit.
+  struct SheetDraftDrag {
+    // Where it was pressed (sheet mm), on which entity, and the point of
+    // what is dragged that snaps.
+    QPointF from;
+    QString pressed;
+    QPointF base;
+    QStringList handles;
+    bool grip = false;
+    // The Move or the Grip Edit it is runs and asks for its point.
+    bool started = false;
+    // Nothing to drag, or the command could not start.
+    bool failed = false;
+    // Let go without a drag: a Shift press toggles the pressed entity, a
+    // press on one of several leaves it selected alone.
+    bool toggle = false;
+    bool alone = false;
+  };
+  // No command, tool or other mode of the sheet has its clicks.
+  bool sheetDraftSelects() const;
+  // m_sheetSelection is the shown sheet's, with something selected.
+  bool sheetSelectionShown() const;
+  QRectF sheetDraftWindow() const;
+  // `drafting_pick`'s answer for a sheet point, with its highlight or not.
+  QJsonObject sheetDraftAt(const QPointF& at, double pixel, bool highlight) const;
+  std::optional<int> sheetGripAt(const QPointF& at, double pixel) const;
+  // `drafting_select` on the sheet: set, add, remove or clear.
+  bool sheetDraftSelect(const QString& how, const QStringList& handles);
+  void clearSheetSelection();
+  // The sheet's hooks (DrawingSheetView::DraftHooks).
+  bool sheetDraftTake(const QPointF& at, double pixel, Qt::KeyboardModifiers modifiers);
+  bool startSheetMove();
+  void sheetDraftDragged(const QPointF& at, double pixel, Qt::KeyboardModifiers modifiers);
+  void sheetDraftDropped(const QPointF& at, double pixel, Qt::KeyboardModifiers modifiers, bool moved);
+  void sheetDraftDragCancelled();
+  bool sheetDraftHover(const std::optional<QPointF>& at, double pixel);
+  bool sheetDraftMenu(const QPointF& at, double pixel);
+  bool sheetDraftErase();
+  bool sheetDraftKey(QKeyEvent* event);
+  // No command runs any more: what a drag moved is selected again.
+  void sheetDraftCommandEnded();
+  // The selection may have changed: asked again after the event.
+  void sheetSelectionChanged();
+  void refreshSheetSelection();
+  void dropSheetHover();
+  // Another sheet, drawing or the Model tab: nothing of it is shown.
+  void dropSheetSelection();
+  bool addSheetPropertiesSection();
+  void paintSheetSelection(QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget) const;
+  // Whether a drafting command's point on the sheet snaps to its views'
+  // points and its grid, and those points worked out ahead in a job, once
+  // for each command.
+  bool draftSnapsOnViews() const;
+  void prepareDraftSnaps();
+  DraftSelectionState m_sheetSelection;
+  QString m_sheetSelectionKey;
+  bool m_sheetSelectionPending = false;
+  QString m_loggedSheetSelection;
+  // The entity under the pointer, by its handle, and its highlight.
+  QString m_sheetHover;
+  DraftSelectionState m_sheetHoverState;
+  std::optional<int> m_sheetHotGrip;
+  std::optional<SheetDraftDrag> m_sheetDrag;
+  // What the running drag's command moves (no snap to where it was), and
+  // what is selected again when it ends.
+  QStringList m_sheetMoving;
+  QStringList m_sheetReselect;
+  // The context menu opens on the drafting selection, not on the sheet's.
+  bool m_menuOnDraft = false;
+  // Shift or Alt held with the pointer on the sheet: its point is free.
+  bool m_draftFree = false;
+  bool m_draftPicksPrepared = false;
 
   // Texts, multileaders and tables of 2D drafting (mitcad#4744,
   // DrawingWorkspaceText.cpp): the in-place text editor over the drawing
@@ -2066,8 +2266,9 @@ private:
     // whole drawing (mitcad#5591), given back when it ends without a view
     // placed (Esc); none when the Model tab had not been shown yet.
     std::optional<QRectF> modelViewBefore;
-    // "fit", or a ratio as viewportScaleText writes it; Plot to Sheet's
-    // Fit worked out for the sheet chosen (`drafting_viewport_fit`).
+    // "fit", "sheet" (the sheet's, followed as it changes, mitcad#6965), or
+    // a ratio as viewportScaleText writes it; Plot to Sheet's Fit worked out
+    // for the sheet chosen (`drafting_viewport_fit`).
     QString scale = QStringLiteral("fit");
     double fitScale = 0.0;
     QPointF fitPlace;
@@ -2116,6 +2317,11 @@ private:
   bool setPlotScale(const QString& value);
   void fitPlot();
   bool plotFits() const { return m_plot.scale == QLatin1String("fit"); }
+  // At the sheet's scale (mitcad#6965); its scale as words write it, a
+  // ratio; and as the command that places the view takes it.
+  bool plotAtSheetScale() const { return m_plot.scale == QLatin1String("sheet"); }
+  QString plotScaleText() const;
+  QJsonValue plotScaleJson() const;
   // Plot to Sheet's scale fitted into the sheet's free area, or chosen.
   double plotRatio() const;
   // Where the view would go now; none when nothing can be placed yet.

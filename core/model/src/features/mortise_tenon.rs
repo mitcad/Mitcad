@@ -65,8 +65,8 @@ use super::bearing_sizes::short_number;
 use super::face_refs::{add_faces, check_faces, kernel_error};
 use super::mapping::map_params;
 use super::{
-    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, OccurrencePath,
-    RecomputeRole, References, is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
+    OccurrencePath, RecomputeRole, References, is_false,
 };
 use crate::ids::{BodyUid, EntityUid};
 use crate::kernel::{
@@ -173,6 +173,9 @@ pub struct MortiseTenonDef<P = ParamId> {
     /// Where `mortise_body` is placed, the same way.
     #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
     pub mortise_occurrence: OccurrencePath,
+    /// The tool the sizes were taken from (mitcad#7226): for the panel only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cutter: Option<super::CutterOrigin>,
 }
 
 impl<P> MortiseTenonDef<P> {
@@ -199,6 +202,7 @@ impl<P> MortiseTenonDef<P> {
             end_offset: option,
             body_occurrence: clone,
             mortise_occurrence: clone,
+            cutter: clone,
         }
     }
 
@@ -522,6 +526,11 @@ impl<K: Kernel> Evaluate<K> for MortiseTenonDef {
             changes,
             owners,
             tool: Some(mortise),
+            // How deep the cutter goes for the deepest mortise.
+            extras: Extras {
+                cut_depth: lengths.iter().copied().reduce(f64::max).map(|l| l + c),
+                ..Extras::default()
+            },
             ..FeatureOutput::default()
         })
     }
@@ -565,6 +574,7 @@ pub(super) fn extrude<K: Kernel>(
                 walls: None,
             },
             side2: None,
+            direction_by_offset: false,
         })
         .map_err(kernel_error)
 }

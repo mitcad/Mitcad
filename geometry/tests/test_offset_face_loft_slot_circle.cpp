@@ -11,7 +11,7 @@
 // which the geometry kernel counts as only C0 continuous (an offset of a C1
 // surface), and its offset of the body refused the whole body for it
 // (BRepOffset_C0Geometry): moving the outer wall 2 mm out, Tangent Chain
-// on, failed with "the neighbouring faces cannot follow the moved faces".
+// on, failed with "the neighboring faces cannot follow the moved faces".
 // The offset now splits such a face at its creases in its working copy
 // (faceops.cpp, move_faces), as Shell does.
 //

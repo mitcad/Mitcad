@@ -157,7 +157,13 @@ impl CoolingResults {
     /// Whether the bodies and their warmth are like those of the measured heat
     /// sinks, and the cells fine enough.
     pub fn checked(&self) -> bool {
-        MEASURED.is_some_and(|(least, most)| (least..=most).contains(&self.rayleigh))
+        self.checked_in(MEASURED)
+    }
+
+    /// [`Self::checked`] with the measured heat sinks' range of Rayleigh
+    /// numbers.
+    pub fn checked_in(&self, measured: Option<(f64, f64)>) -> bool {
+        measured.is_some_and(|(least, most)| (least..=most).contains(&self.rayleigh))
             && !self.windy
             && self.openings.is_empty()
             && self.numbers.thin.is_none()

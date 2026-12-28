@@ -60,3 +60,6 @@ mod shaft_groove_tests;
 // Patterns of components in a component below the root whose axis, path,
 // plane or followed pattern is the root's (mitcad#6494).
 mod component_pattern_root_picks_6494_tests;
+// Snap Fit square to a face, on a wall's other side, with a rule and a
+// window in a mating body (mitcad#6982).
+mod snap_fit_6982_tests;

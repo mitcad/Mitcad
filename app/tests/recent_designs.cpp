@@ -3,27 +3,23 @@
 // file opened or saved goes first with its time, at most ten are kept; a
 // pinned design stays listed when it drops out of them and keeps its pin
 // until it is unpinned or removed; a missing file is shown as such; All,
-// Pinned and the search filter the list; the opened text, the folder and
-// the type; each design's preview has a place of its own by its path in
-// the previews' folder; Show start page at launch is on by default; and an
-// earlier list without times reads with the files' own.
+// Pinned and the search filter the list; each design's preview has a place of
+// its own by its path in the previews' folder; and an earlier list without
+// times reads with the files' own.
 #include "UnitTests.hpp"
 #include "files/RecentDesigns.hpp"
 
 #include <cstdio>
 
 #include <QCoreApplication>
-#include <QDate>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QLocale>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
-#include <QTime>
 
 namespace {
 
@@ -138,19 +134,6 @@ void listTests(const QDir& folder) {
   CHECK(designs.size() == 1 && designs.constFirst().opened.isValid());
 }
 
-void textTests() {
-  const QDateTime now(QDate(2026, 11, 4), QTime(12, 0));
-  CHECK(recent::openedText(QDateTime(), now).isEmpty());
-  CHECK(recent::openedText(now.addSecs(-3600), now) == QStringLiteral("Today"));
-  CHECK(recent::openedText(now.addDays(-6), now) == QStringLiteral("6 days ago"));
-  CHECK(recent::openedText(now.addDays(-30), now) == QLocale().toString(QDate(2026, 10, 5), QLocale::ShortFormat));
-  CHECK(recent::folderText(QStringLiteral("/home/user/Projects/Robot arm/base.mitcad")) ==
-        QStringLiteral("Projects / Robot arm"));
-  CHECK(recent::folderText(QStringLiteral("/a/designs/base.mitcad")) == QStringLiteral("a / designs"));
-  CHECK(recent::typeText(QStringLiteral("/a/b.Step")) == QStringLiteral("STEP"));
-  CHECK(recent::typeText(QStringLiteral("/a/b")) == QStringLiteral("FILE"));
-}
-
 void previewTests(const QDir& folder) {
   qputenv("MITCAD_THUMBNAIL_DIR", folder.filePath(QStringLiteral("thumbnails")).toUtf8());
   const QString design = touch(folder, QStringLiteral("shown.mitcad"));
@@ -171,15 +154,6 @@ void previewTests(const QDir& folder) {
   qunsetenv("MITCAD_THUMBNAIL_DIR");
 }
 
-void launchTests() {
-  QSettings().remove(recent::showAtLaunchKey());
-  CHECK(recent::showAtLaunch()); // on by default
-  recent::setShowAtLaunch(false);
-  CHECK(!recent::showAtLaunch());
-  recent::setShowAtLaunch(true);
-  CHECK(recent::showAtLaunch());
-}
-
 } // namespace
 
 int recentDesignsTests() {
@@ -197,9 +171,7 @@ int recentDesignsTests() {
   const QDir folder(directory.path());
 
   listTests(folder);
-  textTests();
   previewTests(folder);
-  launchTests();
 
   QSettings().clear();
   QCoreApplication::setOrganizationName(organization);

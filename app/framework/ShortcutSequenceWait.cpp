@@ -38,6 +38,24 @@ bool available(const QAction* action) {
          action->shortcutContext() != Qt::WidgetWithChildrenShortcut;
 }
 
+// The keys of those of `actions` that are available.
+QList<QKeySequence> availableKeys(const QList<QAction*>& actions) {
+  QList<QKeySequence> keys;
+  for (const QAction* action : actions) {
+    if (available(action)) keys.append(action->shortcuts());
+  }
+  return keys;
+}
+
+// Whether `key` alone is one of `sequences` and starts one of two keys.
+bool isPairKey(const QList<QKeySequence>& sequences, QKeyCombination key) {
+  if (!sequences.contains(QKeySequence(key))) return false;
+  for (const QKeySequence& sequence : sequences) {
+    if (sequence.count() == 2 && sequence[0] == key) return true;
+  }
+  return false;
+}
+
 } // namespace
 
 ShortcutSequenceWait::ShortcutSequenceWait(Hooks hooks, QObject* parent) : QObject(parent), m_hooks(std::move(hooks)) {
@@ -128,25 +146,28 @@ bool ShortcutSequenceWait::startsWaitingPair(QKeyCombination key) const {
 
 bool ShortcutSequenceWait::startsOneKeyPair(QKeyCombination key) const {
   if (!m_hooks.actions) return false;
-  QList<QKeySequence> sequences;
-  const QList<QAction*> actions = m_hooks.oneKeyActions ? m_hooks.oneKeyActions() : m_hooks.actions();
-  for (const QAction* action : actions) {
-    if (available(action)) sequences.append(action->shortcuts());
-  }
-  const auto pairKey = [&sequences](QKeyCombination first) {
-    if (!sequences.contains(QKeySequence(first))) return false;
-    for (const QKeySequence& sequence : std::as_const(sequences)) {
-      if (sequence.count() == 2 && sequence[0] == first) return true;
+  // Asked at every key, and again at each parent of the widget that leaves
+  // it (Enter in a drawing's command line): most keys start no such pair,
+  // which all the commands' keys tell without asking which of them count now
+  // (mitcad#7101).
+  const QList<QKeySequence> all = availableKeys(m_hooks.actions());
+  bool possible = false;
+  for (const QKeySequence& sequence : all) {
+    if (sequence.isEmpty() || sequence[0] != key) continue;
+    for (int i = 0; i < sequence.count() && !possible; ++i) {
+      possible = isPairKey(all, sequence[static_cast<uint>(i)]);
     }
-    return false;
-  };
-  if (pairKey(key)) return true;
+    if (possible) break;
+  }
+  if (!possible) return false;
+  const QList<QKeySequence> sequences = m_hooks.oneKeyActions ? availableKeys(m_hooks.oneKeyActions()) : all;
+  if (isPairKey(sequences, key)) return true;
   // A command's whole key that starts no pair runs at once, by Qt.
   if (sequences.contains(QKeySequence(key))) return false;
-  for (const QKeySequence& sequence : std::as_const(sequences)) {
+  for (const QKeySequence& sequence : sequences) {
     if (sequence.isEmpty() || sequence[0] != key) continue;
     for (int i = 1; i < sequence.count(); ++i) {
-      if (pairKey(sequence[static_cast<uint>(i)])) return true;
+      if (isPairKey(sequences, sequence[static_cast<uint>(i)])) return true;
     }
   }
   return false;

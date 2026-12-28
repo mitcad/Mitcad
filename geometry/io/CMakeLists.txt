@@ -23,6 +23,7 @@ target_sources(mitcad_geometry_io PRIVATE
 # Two display meshings compared face by face (mitcad-cli mesh-compare, mitcad#644).
 target_sources(mitcad_geometry_io PRIVATE
   src/mesh_compare.cpp
+  src/mesh_hold.cpp
   include/mitcad/io/mesh_compare.hpp)
 # Display triangulations kept in the result store (mitcad#858).
 target_sources(mitcad_geometry_io PRIVATE
@@ -35,7 +36,7 @@ target_sources(mitcad_geometry_io PRIVATE
 target_include_directories(mitcad_geometry_io PUBLIC include)
 target_link_libraries(mitcad_geometry_io
   PUBLIC TKernel TKMath TKG3d TKBRep TKMesh
-  PRIVATE TKTopAlgo TKShHealing TKXSBase TKDE TKDESTEP TKDEIGES TKDESTL TKDEOBJ TKRWMesh
+  PRIVATE TKTopAlgo TKGeomBase TKShHealing TKXSBase TKDE TKDESTEP TKDEIGES TKDESTL TKDEOBJ TKRWMesh
           TKLCAF TKCAF TKXCAF mitcad_warnings)
 # The faces' true areas of the mesh comparison come from the analysis
 # library's integrals, as every area MitCad reports (mitcad#1200).
@@ -68,6 +69,23 @@ if(BUILD_TESTING)
   add_executable(test_probe_face_meshing tests/probe_face_meshing.cpp)
   target_link_libraries(test_probe_face_meshing
     PRIVATE mitcad_geometry_io TKTopAlgo TKBRep TKGeomBase TKShHealing mitcad_warnings)
+endif()
+
+# The 3D annotations of STEP AP242 files (mitcad#7236).
+target_sources(mitcad_geometry_io PRIVATE
+  src/step_annotations.hpp
+  src/step_annotations_read.cpp
+  src/step_annotations_write.cpp
+  include/mitcad/io/step_annotation.hpp)
+if(BUILD_TESTING)
+  target_sources(test_geometry_base PRIVATE tests/test_step_annotations.cpp)
+  foreach(group kinds tree files)
+    add_test(NAME geometry.io.annotations_${group}
+      COMMAND test_geometry_base step_annotations "${CMAKE_CURRENT_BINARY_DIR}/test-files/annotations_${group}" ${group})
+  endforeach()
+  # The public files of other programs under MITCAD_IPT_CORPUS; skipped
+  # without them.
+  set_tests_properties(geometry.io.annotations_files PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 # The view's meshes at an apex of a surface: a node for each triangle there

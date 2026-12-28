@@ -36,7 +36,25 @@ ui_step "pick the top front right corner"  ui_click_pick "vertex F2.b0/V{$TOP|$F
 ui_expect_log "Coordinate System Origin: 1 vertex" "the corner is the origin"
 ui_step "pick the top front edge"          ui_click_pick "edge F2.b0/E{$TOP|$FRONT}"
 ui_expect_log "Coordinate System Z Axis: 1 edge" "the top front edge is Z"
-ui_step "pick the front right edge"        ui_click_pick "edge F2.b0/E{$FRONT|$RIGHT}"
+# The preview's angle ring around the corner can lie over the front right
+# edge's logged place, its middle (the block drawn larger when the view
+# spans the window, mitcad#5991), and a click on the ring keeps it, not the
+# edge. The edge is clicked where it lies farthest from the ring, between
+# the corner (the ring's centre) and the edge's lower end.
+ui_expect_log "Ring centre Coordinate System angle.0 at " "the preview's angle ring shown"
+ui_sync
+lower=$(ui_pick_at "vertex F2.b0/V{$FRONT|$RIGHT|F2:start($R)}") ||
+  ui_fail "no place of the front right edge's lower end logged"
+ring=$(ui_logged_at "Ring centre Coordinate System angle.0") || ui_failed_within "$ring"
+handle=$(ui_logged_at "Manipulator Coordinate System angle.0") || ui_failed_within "$handle"
+edge_at=$(awk -v o="$ring" -v h="$handle" -v b="$lower" 'BEGIN {
+  split(o, O, " "); split(h, H, " "); split(b, B, " ")
+  r = sqrt((H[1] - O[1]) ^ 2 + (H[2] - O[2]) ^ 2); l = sqrt((B[1] - O[1]) ^ 2 + (B[2] - O[2]) ^ 2)
+  best = -1
+  for (f = 0.2; f <= 0.801; f += 0.05) { d = f * l - r; if (d < 0) d = -d; if (d > best) { best = d; at = f } }
+  printf "%d %d\n", O[1] + at * (B[1] - O[1]) + 0.5, O[2] + at * (B[2] - O[2]) + 0.5
+}')
+ui_step "pick the front right edge"        xdotool mousemove $edge_at click 1
 ui_expect_log "Coordinate System X Axis: 1 edge" "the front right edge is X"
 ui_expect_log "Preview Coordinate System: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return

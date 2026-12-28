@@ -280,9 +280,17 @@ impl InsertGeometry {
         let side = unit(std::f64::consts::PI - kappa);
         let trail = unit(std::f64::consts::PI - kappa - eps);
         // A triangle (T) has three corners, a rhombus (C, D, E, M, V) or a
-        // square (S) four.
+        // square (S) four, a trigon (W) six, every other one of 160 degrees.
         let mut corners = vec![(0.0, 0.0), scale(trail, len)];
-        if (self.tip_angle - 60.0).abs() < 1e-9 {
+        if self.insert.starts_with('W') {
+            let mut heading = std::f64::consts::PI - kappa - eps;
+            for turn in [20f64, 100.0, 20.0] {
+                heading += turn.to_radians();
+                let last = corners[corners.len() - 1];
+                corners.push(add(last, scale(unit(heading), len)));
+            }
+            corners.push(scale(side, len));
+        } else if (self.tip_angle - 60.0).abs() < 1e-9 {
             corners.push(scale(side, len));
         } else {
             corners.push(add(scale(trail, len), scale(side, len)));
@@ -406,7 +414,7 @@ fn add(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
 
 /// A counter-clockwise polygon with its corners rounded by `r`, as points;
 /// with the centre of the first corner's arc.
-fn round_corners(corners: &[(f64, f64)], r: f64) -> (Vec<(f64, f64)>, (f64, f64)) {
+pub(super) fn round_corners(corners: &[(f64, f64)], r: f64) -> (Vec<(f64, f64)>, (f64, f64)) {
     let n = corners.len();
     let mut out = Vec::new();
     let mut first_centre = corners[0];
@@ -457,7 +465,7 @@ fn num(v: f64) -> String {
 
 /// The insert shapes: letter, name, tip angle, edge length per inscribed
 /// circle.
-const SHAPES: [(char, &str, f64, f64); 7] = [
+const SHAPES: [(char, &str, f64, f64); 8] = [
     ('S', "square", 90.0, 1.0),
     ('T', "triangle", 60.0, 1.732_051),
     ('C', "rhombic 80", 80.0, 1.015_427),
@@ -465,10 +473,12 @@ const SHAPES: [(char, &str, f64, f64); 7] = [
     ('E', "rhombic 75", 75.0, 1.035_276),
     ('M', "rhombic 86", 86.0, 1.002_442),
     ('V', "rhombic 35", 35.0, 1.743_447),
+    // Its six edges as long as each other, 80 degrees at every other corner.
+    ('W', "trigon 80", 80.0, 0.684_040),
 ];
 
 /// Shapes the codes know but the tool's outline does not draw yet.
-const OTHER_SHAPES: &str = "HOPLRWABK";
+const OTHER_SHAPES: &str = "HOPLRABK";
 
 /// The standard inscribed circles (mm).
 const CIRCLES: [f64; 18] = [
@@ -558,7 +568,7 @@ pub fn parse_insert(text: &str) -> Result<InsertCode, String> {
     let shape = chars[0];
     let Some((_, shape_name, tip_angle, factor)) = shape_row(shape) else {
         return Err(if OTHER_SHAPES.contains(shape) {
-            format!("Insert shape {shape} is not supported yet (S, T, C, D, E, M and V are).")
+            format!("Insert shape {shape} is not supported yet (S, T, C, D, E, M, V and W are).")
         } else {
             format!("{shape} is not an insert shape letter.")
         });
@@ -692,7 +702,7 @@ pub fn parse_holder(text: &str) -> Result<HolderCode, String> {
     }
     if shape_row(shape).is_none() {
         return Err(format!(
-            "Holders for insert shape {shape} are not supported yet (S, T, C, D, E, M and V are)."
+            "Holders for insert shape {shape} are not supported yet (S, T, C, D, E, M, V and W are)."
         ));
     }
     let Some(approach_angle) = STYLES.iter().find(|s| s.0 == style).map(|s| s.1) else {
@@ -938,5 +948,34 @@ mod tests {
             .iter()
             .fold((f64::MAX, f64::MIN), |(l, h), p| (l.min(p[1]), h.max(p[1])));
         assert!(lo < 0.0 && hi > 0.0, "{lo} {hi}");
+    }
+
+    /// A trigon insert (WNMG in an MWLNR): read like a C insert of its
+    /// 80 degree corners, its edge from the inscribed circle, drawn with
+    /// its six corners.
+    #[test]
+    fn a_trigon_insert_is_read_and_drawn() {
+        for (code, circle, edge) in [("WNMG 080408", 12.7, 8.687), ("WNMG 060408", 9.525, 6.515)] {
+            let i = parse_insert(code).unwrap();
+            assert_eq!((i.shape, i.tip_angle, i.nose_radius), ('W', 80.0, 0.8));
+            assert_eq!(i.inscribed_circle, circle);
+            assert!((i.edge_length - edge).abs() < 1e-3, "{}", i.edge_length);
+        }
+        let g = read("WNMG 080408", "MWLNR 2525 M08").unwrap().geometry;
+        assert_eq!((g.tip_angle, g.approach_angle), (80.0, 95.0));
+        assert_eq!(g.back_angle(), 5.0);
+        // Sharp, its corners: all edges as long, all as far from the middle
+        // of its inscribed circle.
+        let o = g.outline(0.0, false, 25.0).insert;
+        assert_eq!(o.len(), 6, "{o:?}");
+        let middle = [0, 1].map(|k| o.iter().map(|p| p[k]).sum::<f64>() / 6.0);
+        for i in 0..6 {
+            let (a, b) = (o[i], o[(i + 1) % 6]);
+            let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+            let edge = dx.hypot(dz);
+            assert!((edge - g.edge_length).abs() < 1e-9, "{edge}");
+            let off = ((middle[0] - a[0]) * dz - (middle[1] - a[1]) * dx).abs() / edge;
+            assert!((off - 12.7 / 2.0).abs() < 1e-3, "{off}");
+        }
     }
 }

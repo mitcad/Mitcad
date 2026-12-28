@@ -99,7 +99,8 @@ QJsonArray installedSlicers(PrintItemsHost& host, const QString& into, QJsonArra
     }
     return answer.value(QStringLiteral("slicers")).toArray();
   } catch (const std::exception& e) {
-    qDebug().noquote() << QStringLiteral("Installed slicers not read: %1").arg(QString::fromUtf8(e.what()));
+    qDebug().noquote() << QStringLiteral("Installed slicers not read: %1")
+                              .arg(logname::text(QString::fromUtf8(e.what())));
     return {};
   }
 }
@@ -123,7 +124,7 @@ bool runPrintImport(PrintItemsHost& host, QJsonObject command, const QString& fi
     if (error != nullptr) {
       *error = host.lastCancelled() ? QString() : plainModelError(host.lastError(), keys, command);
     }
-    qDebug().noquote() << QStringLiteral("%1 import refused: %2").arg(log, host.lastError());
+    qDebug().noquote() << QStringLiteral("%1 import refused: %2").arg(log, logname::text(host.lastError()));
     return false;
   }
   SlicerImportResult done;
@@ -157,7 +158,7 @@ bool runPrintImport(PrintItemsHost& host, QJsonObject command, const QString& fi
                                                             : summary.leftOut.join(QStringLiteral("; ")),
                                   summary.problems.isEmpty()
                                       ? QString()
-                                      : QStringLiteral("; not read: %1").arg(summary.problems.join(QStringLiteral("; "))));
+                                      : QStringLiteral("; not read: %1").arg(logname::text(summary.problems.join(QStringLiteral("; ")))));
     qInfo().noquote() << QStringLiteral("%1 import: %2").arg(log, summary.line);
   } else {
     QStringList items;

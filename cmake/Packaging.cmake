@@ -36,6 +36,9 @@ install(TARGETS mitcad-mcp-launcher RUNTIME DESTINATION bin)
 # (packaging/windows/filetype.nsh). A module: system DLLs and the C++
 # runtime only, which bin has.
 install(TARGETS mitcad-thumbnails LIBRARY DESTINATION bin RUNTIME DESTINATION bin)
+# The crash module (mitcad#7060, app/report/CrashModule.cpp), which the
+# programs beside it register with Windows Error Reporting; system DLLs only.
+install(TARGETS mitcad-crash LIBRARY DESTINATION bin RUNTIME DESTINATION bin)
 # The render worker (docs/rendering.md) next to mitcad, where the
 # application looks for it, with its libraries: vcpkg's and Open Image
 # Denoise's through the runtime dependencies below, and Open Image
@@ -44,7 +47,15 @@ install(TARGETS mitcad-render RUNTIME_DEPENDENCY_SET mitcad_runtime RUNTIME DEST
 get_property(mitcad_oidn_dlls GLOBAL PROPERTY MITCAD_OIDN_DLLS)
 install(FILES ${mitcad_oidn_dlls} DESTINATION bin)
 set(mitcad_runtime_directories "${MITCAD_RENDER_DEPS}/install/oidn/bin")
-# The GPU devices' kernels (build-cycles.ps1 -Cuda, mitcad#202) where the
+# Cycles' oneAPI kernels and the SYCL runtime they need (build-cycles.ps1
+# -OneApi, mitcad#7165) next to the worker, which links two of them; the
+# runtime loads the others by name.
+get_property(mitcad_oneapi_dlls GLOBAL PROPERTY MITCAD_CYCLES_ONEAPI_RUNTIME)
+if(mitcad_oneapi_dlls)
+  install(FILES ${mitcad_oneapi_dlls} DESTINATION bin)
+  list(APPEND mitcad_runtime_directories "${MITCAD_RENDER_DEPS}/install/cycles/oneapi")
+endif()
+# The GPU devices' kernels (build-cycles.ps1 -Cuda -Hip, mitcad#202) where the
 # worker looks for them: cycles\lib next to it, as in the build folder.
 get_property(mitcad_cycles_kernels GLOBAL PROPERTY MITCAD_CYCLES_KERNELS)
 if(mitcad_cycles_kernels)

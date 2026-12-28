@@ -18,7 +18,7 @@
 #      is on again at the end.
 # The wrapper puts it into the script once for each colour and background
 # (tools/ui-macos-plane-construction-colors-look-test.sh,
-# tools/ui-plane-construction-colors-look-test.sh on Linux,
+# tools/ui-plane-construction-colors-look.sh on Linux,
 # tools/ui-windows-plane-construction-colors-look-test.ps1), setting
 # MITCAD_TEST_LOOK and MITCAD_TEST_LOOK_BACKGROUND with set-env before it.
 mark
@@ -27,18 +27,26 @@ wait-idle
 command view.iso
 command view.fit
 wait-idle
-sleep 300
 
 # 1. The reporter's case: Create Sketch's plane pick.
 mark
 command sketch.create
 wait-log '^Create Sketch: select a plane$'
-# The band's hint fades out a few seconds into the pick; the view's insets
-# change with it and the hover is looked for again, which ended the hover
-# cue over XY before its picture (the first run): every picture after it.
-wait-log '^Message band freed: hint Create Sketch' 30
+wait-log '^Message band full: hint Create Sketch'
 wait-idle
-sleep 500
+# The band's hint would fade out a few seconds into the pick; the view's
+# insets change with it and the hover is looked for again, which ended the
+# hover cue over XY before its picture (the first run): closed by its x,
+# every picture after it. The camera's line is the view at rest without the
+# band's row. The click leaves the pointer where the band was: off the view,
+# to a button of the timeline.
+expect-ever '^Message band close at '
+mark
+click-logged '^Message band close at '
+wait-log '^Message band freed: hint Create Sketch.*[(]closed[)]$'
+wait-log '^Camera direction '
+hover-logged '^Timeline button filter at '
+wait-idle
 expect-ever '^Datum F1 (in O[0-9]+ )?at '
 expect-ever '^Datum xy (in O[0-9]+ )?at '
 capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_LOOK}-reporter.png'
@@ -64,8 +72,8 @@ set-setting sketch/hidePlanesWhileSketching true
 mark
 dblclick-logged '^Timeline Sketch2 at '
 wait-log '^Editing sketch F3 \(Sketch2\)' 30
+wait-log '^Camera direction 0 0 -1 ' 30
 wait-idle
-sleep 300
 expect-ever '^Sketch constrained curves: .*; free construction [0-9.]+ px in #[0-9a-f]{6}, dashed$'
 capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_LOOK}-commenter-hide-planes-on.png'
 mark
@@ -76,8 +84,8 @@ set-setting sketch/hidePlanesWhileSketching false
 mark
 dblclick-logged '^Timeline Sketch2 at '
 wait-log '^Editing sketch F3 \(Sketch2\)' 30
+wait-log '^Camera direction 0 0 -1 ' 30
 wait-idle
-sleep 300
 expect-no-log '^View origin drawn: planes none'
 capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_LOOK}-commenter-hide-planes-off.png'
 mark

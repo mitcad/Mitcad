@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::ids::{BodyUid, ComponentUid};
-use mitcad_model::testing::MockKernel;
+use mitcad_model::testing::{MockKernel, unique_temp_dir};
 use mitcad_model_api::DocumentApi;
 use mitcad_serp::testfile::{
     self, TestBlock, TestLayer, TestMesh, TestObject, TestScene, TestShape,
@@ -24,11 +24,9 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
 }
 
-/// `scene` written as `name` into a folder of the test's own.
+/// `scene` written as `name` into a folder of its own.
 fn written(scene: &TestScene, name: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("mitcad-serp-import-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+    let path = unique_temp_dir("serp-import").join(name);
     std::fs::write(&path, testfile::write(scene)).unwrap();
     path.to_string_lossy().into_owned()
 }
@@ -184,9 +182,22 @@ fn the_file_s_unit_scales_the_bodies_and_becomes_the_design_s() {
     scene.units = Some("cm".to_owned());
     let path = written(&scene, "centimetres.serp");
     let mut doc = Document::new(MockKernel::default());
+    // The mock then keeps each transform.
+    doc.kernel().measures_selections.set(true);
     command(&mut doc, json!({"cmd": "import_file", "path": path})).unwrap();
     // Each B-rep scaled by 10 (the mesh's points are scaled as read).
-    assert_eq!(doc.kernel().count("transform"), 3);
+    let scales: Vec<[f64; 3]> = doc
+        .kernel()
+        .moved
+        .borrow()
+        .iter()
+        .map(|(_, _, t)| std::array::from_fn(|i| t.linear[i][i]))
+        .collect();
+    assert_eq!(scales.len(), 3);
+    assert!(
+        scales.iter().flatten().all(|s| (s - 10.0).abs() < 1e-9),
+        "{scales:?}"
+    );
     let document = query(&doc, json!({"query": "document"}));
     assert_eq!(document["units"]["length"], "cm");
     // Into a design with features the unit stays the design's.
@@ -354,7 +365,7 @@ fn into_a_design_with_content_a_serp_file_comes_in_its_own_component() {
     let answer = query(&doc, json!({"query": "file_structure", "path": path}));
     assert_eq!(
         answer,
-        json!({"assembly": false, "content": true, "wrap": true})
+        json!({"annotations": false, "assembly": false, "content": true, "wrap": true})
     );
     let result = command(&mut doc, json!({"cmd": "import_file", "path": path})).unwrap();
     assert_eq!(result["component"]["name"], "vase", "{result}");

@@ -14,15 +14,15 @@
 #   5. the toolbar's labels under the icons: every label of every tab whole,
 #      none elided (German compounds are long; the long ones have short
 #      labels, translated in the context RibbonLabel).
-# Layouts: Docked and Floating (tools/ui-language-test.sh runs it in both,
-# mitcad#2779).
-# Run by tools/ui-language-test.sh (Linux) and
+# Layouts: Docked and Floating (tools/ui-language-de-test.sh runs it in
+# both, mitcad#2779).
+# Run by tools/ui-language-de-test.sh (Linux) and
 # tools/ui-windows-language-test.ps1 (Windows).
 expect-ever '^Language: de [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels Start Volumenkörper Flächen Netz Plattenteile Baugruppe Bauen Statisch Modal Knicken Thermisch Wärmespannung Nichtlinear Ermüdung Topologie Druckteil Aerodynamik Propeller Pumpe Luftströmung 3D-Druck Laser CNC Verwalten
+expect-ribbon-labels Start Volumenkörper Flächen Netz Plattenteile Baugruppe Bauen Statisch Modal Knicken Thermisch Wärmespannung Nichtlinear Ermüdung Falltest Schwingung Topologie Druckteil tr:Aircraft Propeller Pumpe Umströmung 3D-Druck Laser CNC Verwalten
 
 # 2. The English name in the command search; Preferences opens in German.
 command tools.search

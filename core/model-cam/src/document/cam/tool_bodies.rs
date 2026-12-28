@@ -50,7 +50,7 @@ impl<K: Kernel> CamToolBodiesCommands<K> for Document<K> {
                         let mut body = t.body(&machine.machine);
                         // A holder of the user's own (TL6b): its outline
                         // and its picture, instead of the spindle nose.
-                        let (holder, _) = self.cam_tool_holder(t, true);
+                        let (holder, _) = self.cam_tool_holder(t, true, None);
                         if body.get("kind").and_then(Value::as_str) == Some("mill")
                             && holder.get("own").is_some()
                         {

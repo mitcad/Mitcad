@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# Face's Rules drop-down open, for a picture of its headings (mitcad#7265),
+# on sheet-process.json (a 60 x 40 rectangle); My library is empty. Run in
+# the light and the dark theme by tools/ui-picker-headings-look-test.sh,
+# which measures the picture ${MITCAD_TEST_PICTURE}.
+expect-ever 'View area'
+wait-idle
+mark
+command sheet.face
+wait-log '^Command Face started' 30
+wait-idle
+expect-ever '^Panel Face options rules: New Rules [|] Built-in [|] Aluminum 1 mm [|] '
+click-logged '^Panel Face input rules at '
+wait-idle
+screenshot-popup '${MITCAD_TEST_PICTURE}'
+key Escape
+expect-no-qt-popup
+key Escape
+wait-idle

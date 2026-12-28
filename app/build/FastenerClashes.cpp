@@ -10,6 +10,7 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/NoticePlaces.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad::build {
 
@@ -50,7 +51,8 @@ void warnOfClashes(DocumentHost& host, const CommandContext& model, const QStrin
                                 {QStringLiteral("components"), QJsonArray::fromStringList(components)}});
   } catch (const std::exception& e) {
     // The parts are placed: only the check of their room is missing.
-    qWarning().noquote() << QStringLiteral("BUILD fasteners not checked: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("BUILD fasteners not checked: %1")
+                                .arg(logname::text(QString::fromUtf8(e.what())));
     return;
   }
   showClashNotices(host, clashNotices(answer));

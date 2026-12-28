@@ -22,7 +22,8 @@
 // eight orientations (the pillar made upwards or downwards, its seam at +x
 // or -x, the flange from +y or -y) the merge made that face: the join not
 // valid (the wire not closed, the shell not orientable). In the other two
-// it gave the group up (port patch 5052). With the patch every orientation
+// it gave the group up (port patch 5052, whose test has those two; this one
+// has the six). With the patch every orientation
 // gives the group up: the join valid, of the unmerged join's volume, the
 // pillar's side as two faces as the join left them; the pipe of the report
 // (radii 10 and 14, from 28 off the axis) joined onto the flanged pillar
@@ -183,12 +184,21 @@ bool merged_well(const char* what, const TopoDS_Shape& target, const TopoDS_Shap
   return ok_result && !plain.IsNull() && test::near(volume, expected, 1e-7) && kept && on_side == side;
 }
 
-// The eight orientations of the pillar and the flange, joined with the
+// The two orientations in which the merge gave the group up before this patch
+// too: port patch 5052's test joins them, with the same checks.
+bool in_5052(bool up, double seam, double side) {
+  return up && (seam == 0.0 ? side > 0.0 : side < 0.0);
+}
+
+// The other six orientations of the pillar and the flange, joined with the
 // merge; then the pipe in the bore joined onto the flanged pillar.
-void test_eight_orientations_joined() {
+void test_six_orientations_joined() {
   for (const bool up : {true, false}) {
     for (const double seam : {0.0, 180.0}) {
       for (const double side : {1.0, -1.0}) {
+        if (in_5052(up, seam, side)) {
+          continue;
+        }
         char what[96];
         std::snprintf(what, sizeof what, "pillar made %s, seam at %g, flange from %s", up ? "upwards" : "downwards",
                       seam, side > 0 ? "+y" : "-y");
@@ -204,13 +214,16 @@ void test_eight_orientations_joined() {
   }
 }
 
-// The merge called on its own on the unmerged join, in the eight
+// The merge called on its own on the unmerged join, in the same six
 // orientations: valid, of the join's volume, the side's faces as they were,
 // its input as it was.
 void test_merge_on_its_own() {
   for (const bool up : {true, false}) {
     for (const double seam : {0.0, 180.0}) {
       for (const double side : {1.0, -1.0}) {
+        if (in_5052(up, seam, side)) {
+          continue;
+        }
         const TopoDS_Shape             plain  = joined(pillar(up, seam), ring(side, kCentre, kRadius, kBore), false);
         const std::vector<const void*> before = curves_of(plain);
         CHECK(port::valid(plain));
@@ -270,6 +283,6 @@ void test_pinched_wire_followed_round_kept() {
 
 } // namespace
 
-MITCAD_PORT_TEST("5092", test_eight_orientations_joined);
+MITCAD_PORT_TEST("5092", test_six_orientations_joined);
 MITCAD_PORT_TEST("5092", test_merge_on_its_own);
 MITCAD_PORT_TEST("5092", test_pinched_wire_followed_round_kept);

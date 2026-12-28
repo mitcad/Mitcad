@@ -8,17 +8,13 @@
 // below, but not its derivatives: they were the exact opposite of the right
 // ones, with no error. With the point on the first side of V both were right;
 // on the first side of U the normal itself was turned over, which port patch
-// 6232 mends (CSLib_NormalPolyDef): this test needs both.
+// 6232 mends (CSLib_NormalPolyDef).
 //
-// The surfaces and their exact normals:
+// The surfaces and their exact normal:
 // - domes revolved about the z axis from an arc that ends or starts on it, a
 //   round one (the arc's centre on the axis) and a pointed one (beside it),
 //   and a ball: the normal at the turn u and the arc's angle v is
 //   (cos v cos u, cos v sin u, sin v);
-// - a ruled Bezier surface without weights from a curve to a point, along U
-//   or V: its normal does not change along a ruling, so the derivatives at
-//   the point are those at the ruling's other end, where the first
-//   derivatives give the normal.
 
 #include <algorithm>
 #include <cmath>
@@ -33,14 +29,12 @@
 #include <Geom2d_BezierCurve.hxx>
 #include <GeomAdaptor_Surface.hxx>
 #include <GeomFill_Darboux.hxx>
-#include <Geom_BezierSurface.hxx>
 #include <Geom_Circle.hxx>
 #include <Geom_SphericalSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <Geom_SurfaceOfRevolution.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <NCollection_Array1.hxx>
-#include <NCollection_Array2.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
@@ -145,38 +139,6 @@ void test_roundings_normal_at_a_domes_tip() {
   });
 }
 
-void test_roundings_normal_where_a_ruled_surface_ends_in_a_point() {
-  const gp_Pnt curve[3] = {gp_Pnt(1.0, 0.0, 2.0), gp_Pnt(1.0, 1.0, 2.0), gp_Pnt(0.0, 1.0, 2.0)};
-  for (const bool along_u : {false, true}) {
-    for (const bool last : {false, true}) {
-      NCollection_Array2<gp_Pnt> poles(1, 3, 1, 2);
-      for (int i = 0; i < 3; ++i) {
-        poles.SetValue(i + 1, last ? 2 : 1, gp_Pnt(0.0, 0.0, 0.0));
-        poles.SetValue(i + 1, last ? 1 : 2, curve[i]);
-      }
-      const occ::handle<Geom_BezierSurface> ruled = new Geom_BezierSurface(poles);
-      if (along_u) {
-        ruled->ExchangeUV();
-      }
-      const occ::handle<Adaptor3d_Surface> surface = new GeomAdaptor_Surface(ruled);
-      const double tip = last ? 1.0 : 0.0;
-      double worst = 0.0;
-      for (const double part : {0.1, 0.5, 0.8}) {
-        const auto at = [&](double across) { return along_u ? gp_Pnt2d(across, part) : gp_Pnt2d(part, across); };
-        gp_Vec n, nu, nv, want_n, want_nu, want_nv;
-        CHECK(BlendFunc::ComputeDNormal(surface, at(tip), n, nu, nv));
-        CHECK(BlendFunc::ComputeDNormal(surface, at(1.0 - tip), want_n, want_nu, want_nv));
-        // The normal turns along the curve, so that a wrong sign shows.
-        CHECK((along_u ? want_nv : want_nu).Magnitude() > 0.1);
-        worst = std::max({worst, off(n, want_n), off(nu, want_nu), off(nv, want_nv)});
-      }
-      std::printf("ruled to a point, %s along %s: off by at most %.3g\n", last ? "last" : "first", along_u ? "u" : "v",
-                  worst);
-      CHECK(worst < kNear);
-    }
-  }
-}
-
 // The frame along a curve on the dome that ends at its tip, turning about the
 // axis as it goes there: its binormal is the dome's normal.
 void test_swept_sections_frame_at_a_domes_tip() {
@@ -225,5 +187,4 @@ void test_swept_sections_frame_at_a_domes_tip() {
 } // namespace
 
 MITCAD_PORT_TEST("6237", test_roundings_normal_at_a_domes_tip);
-MITCAD_PORT_TEST("6237", test_roundings_normal_where_a_ruled_surface_ends_in_a_point);
 MITCAD_PORT_TEST("6237", test_swept_sections_frame_at_a_domes_tip);

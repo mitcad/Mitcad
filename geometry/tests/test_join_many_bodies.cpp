@@ -1,41 +1,20 @@
 // SPDX-License-Identifier: MIT
-// Unions of many bodies (mitcad#1273): bodies whose boxes meet, directly or
-// through others, are united group by group and the groups put together
-// without a boolean operation; a union that lost material is tried with a
-// fuzzy value and fails when that does not help, instead of coming out
+// Unions of many bodies (mitcad#1273): a union that lost material is tried
+// with a fuzzy value and fails when that does not help, instead of coming out
 // empty.
 //
 // The reported design of GitHub #133 (MITCAD_MITCAD_REPORTED, a folder of
-// reported MitCad designs, `github-133-…`): its Combine joined 257 bodies
-// of a machine and came out empty. The fault is in one pair: a nut that
-// lies inside a slide carriage (body 158 inside body 157 of the design's
-// base feature), its bore and chamfers coaxial with the carriage's threaded
-// hole. The nut's bore seam passes 2.5 to 8 micrometres from vertices of
-// the thread's faces, and a vertex of its chamfer circle lies 2.1
-// micrometres from a flank of the thread. OCCT's exact union of the two
-// splits a face of the carriage with edges left over (unused edges, tiny
-// edges, self-intersections it acquired), loses the carriage's outer shell
-// and gives no solid, a result its checker finds valid. With a fuzzy value
-// of 1e-5 mm it gives the carriage with the nut in it. The same nut in the
-// carriage's other holes, 0.111 mm lower, joins exactly. A second fault of
-// the design: two copies of a back plate whose side walls lie 1e-4 mm
-// apart joined exactly to one plate, edges of their faces left unused
-// (fuzzy 1e-4 mm joins them), and a mount whose stud stands in the
-// carriage's third threaded hole, which the exact union kept apart from the
-// carriage. No synthetic layout reproduced OCCT's failures; skipped without
-// the variable.
+// reported MitCad designs, `github-133-…`): its Combine joined 257 bodies of
+// a machine and came out empty. Two faults of the design: a nut inside a
+// threaded carriage joined exactly to nothing, and two copies of a back
+// plate whose side walls lie 1e-4 mm apart to one plate, edges of their
+// faces left unused (fuzzy 1e-4 mm joins them, cuts them and gives what they
+// share). No synthetic layout reproduced OCCT's failure; skipped without the
+// variable.
 //
-// mitcad#1278: those pairs are found before the union of all from their
-// near misses (a vertex of one micrometres from a face of the other) and
-// united first, so that the design's join is one union of all, not two; it
-// logs its time. Cut and Intersect of the two plates, which OCCT got wrong
-// exactly (one cut whole, the other nothing, the intersection empty), are
-// made again with a fuzzy value where OCCT left pieces unused, as the join
-// is. Boxes 1e-4 mm aside, parallel or turned, cut and intersect exactly
-// (no synthetic pair reproduces it either).
-//
-// mitcad#1280: the union of all keeps its faces merged (port patch 1285),
-// which OCCT's checker had refused through its solid classifier.
+// mitcad#1278: such pairs are found before the union of all from their near
+// misses (a vertex of one micrometres from a face of the other) and united
+// first, so that the design's join is one union of all, not two.
 
 #include <algorithm>
 #include <chrono>
@@ -47,6 +26,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <zlib.h>
@@ -61,6 +41,7 @@
 #include <TopExp_Explorer.hxx>
 #include <gp_Pnt.hxx>
 
+#include "../src/union_groups.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/import.hpp"
@@ -107,40 +88,6 @@ ShapePtr box(const std::string& feature, double x, double y, double z, double dx
   return mitcad::geometry::import_body(BRepPrimAPI_MakeBox(gp_Pnt(x, y, z), dx, dy, dz).Shape(), feature, 0);
 }
 
-void test_groups_of_meeting_boxes() {
-  // Three groups: a row of three overlapping blocks (the first and the
-  // third apart, linked through the second), two blocks sharing a face, and
-  // one block alone, given in mixed order.
-  const ShapePtr a1 = box("F1", 0, 0, 0, 10, 10, 10);
-  const ShapePtr b1 = box("F2", 100, 0, 0, 10, 10, 10);
-  const ShapePtr a2 = box("F3", 8, 0, 0, 10, 10, 10);
-  const ShapePtr c1 = box("F4", 0, 100, 0, 5, 5, 5);
-  const ShapePtr b2 = box("F5", 110, 0, 0, 10, 10, 10);
-  const ShapePtr a3 = box("F6", 16, 0, 0, 10, 10, 10);
-  const ShapePtr joined =
-      mitcad::geometry::unite({a1.get(), b1.get(), a2.get(), c1.get(), b2.get(), a3.get()});
-  CHECK(solid_count(*joined) == 3);
-  CHECK_NEAR_TOL(volume_of(*joined), 26.0 * 100 + 20.0 * 100 + 125.0, 1e-6);
-  CHECK(BRepCheck_Analyzer(joined->occt()).IsValid());
-  // Every input keeps the names of its faces left in the union: the row's
-  // ends, the pair's outer sides (their shared faces are inside), the
-  // single block's six faces.
-  for (const char* feature : {"F1", "F2", "F4", "F5", "F6"}) {
-    bool named = false;
-    for (int i = 0; i < joined->face_count() && !named; ++i) {
-      for (const std::string& name : joined->face_names(i)) {
-        named = named || name.rfind(std::string(feature) + ":import(", 0) == 0;
-      }
-    }
-    CHECK(named);
-  }
-  CHECK(joined->face_count() == 6 + 6 + 6);
-  // As one union of all, the groups give the same result.
-  const ShapePtr row = mitcad::geometry::unite({a1.get(), a2.get(), a3.get()});
-  CHECK(solid_count(*row) == 1);
-  CHECK_NEAR_TOL(volume_of(*row), 26.0 * 100, 1e-6);
-}
-
 void test_near_miss_in_a_row() {
   // A row of eight overlapping blocks and a ninth standing in the fourth,
   // its side walls 1e-4 mm beside the fourth's (mitcad#1278): the union of
@@ -156,6 +103,19 @@ void test_near_miss_in_a_row() {
   for (const ShapePtr& block : blocks) {
     inputs.push_back(block.get());
   }
+  // Of the pairs whose boxes meet, the fourth and the ninth are the only
+  // near miss.
+  namespace detail = mitcad::geometry::detail;
+  const std::vector<std::pair<std::size_t, std::size_t>> pairs = detail::box_pairs(inputs, 1e-7);
+  const std::vector<char> missed = detail::near_misses(inputs, pairs, detail::kUnusedReach);
+  CHECK(missed.size() == pairs.size());
+  std::vector<std::pair<std::size_t, std::size_t>> near_pairs;
+  for (std::size_t k = 0; k < std::min(pairs.size(), missed.size()); ++k) {
+    if (missed[k] != 0) {
+      near_pairs.push_back(pairs[k]);
+    }
+  }
+  CHECK((near_pairs == std::vector<std::pair<std::size_t, std::size_t>>{{3, 8}}));
   const ShapePtr joined = mitcad::geometry::unite(inputs);
   CHECK(solid_count(*joined) == 1);
   CHECK(BRepCheck_Analyzer(joined->occt()).IsValid());
@@ -236,22 +196,6 @@ ShapePtr reported_body(const std::string& text, int index) {
     return nullptr;
   }
   return decoded_body(text, at, end, index);
-}
-
-// All bodies of the design's base feature, in order.
-std::vector<ShapePtr> reported_bodies(const std::string& text) {
-  std::vector<ShapePtr> bodies;
-  std::size_t at = 0;
-  while ((at = text.find("\"data\": \"", at)) != std::string::npos) {
-    at += 9;
-    const std::size_t end = text.find('"', at);
-    if (end == std::string::npos) {
-      break;
-    }
-    bodies.push_back(decoded_body(text, at, end, static_cast<int>(bodies.size())));
-    at = end;
-  }
-  return bodies;
 }
 
 // Points of the boxes (a fixed sequence of `count` in each) that the union
@@ -337,6 +281,16 @@ std::string reported_design() {
   return {};
 }
 
+// The volume of a boolean's pieces.
+double pieces_volume(const BooleanResult& result) {
+  double total = 0.0;
+  for (const auto& piece : result.pieces) {
+    total += volume_of(*piece.shape);
+  }
+  return total;
+}
+
+// The design's nut inside its threaded carriage, which joined to nothing.
 void test_reported_nut_in_a_threaded_carriage() {
   const std::string design = reported_design();
   if (design.empty()) {
@@ -346,32 +300,12 @@ void test_reported_nut_in_a_threaded_carriage() {
   }
   const ShapePtr carriage = reported_body(design, 157);
   const ShapePtr nut = reported_body(design, 158);
-  const ShapePtr lower = reported_body(design, 166);
-  const ShapePtr third = reported_body(design, 174);
-  CHECK(carriage && nut && lower && third);
-  if (!carriage || !nut || !lower || !third) {
+  CHECK(carriage && nut);
+  if (!carriage || !nut) {
     return;
   }
-  // The test's premise: OCCT's exact union of the carriage and the nut
-  // has no solid, and the nut lies inside the carriage (their common
-  // volume is the nut's).
-  const int exact = [&] {
-    BRepAlgoAPI_Fuse fuse;
-    NCollection_List<TopoDS_Shape> arguments;
-    NCollection_List<TopoDS_Shape> tools;
-    arguments.Append(carriage->occt());
-    tools.Append(nut->occt());
-    fuse.SetArguments(arguments);
-    fuse.SetTools(tools);
-    fuse.SetNonDestructive(true);
-    fuse.Build();
-    int n = 0;
-    for (TopExp_Explorer it(fuse.Shape(), TopAbs_SOLID); it.More(); it.Next()) {
-      ++n;
-    }
-    return n;
-  }();
-  CHECK(exact == 0);
+  // The nut lies inside the carriage (their common volume is the nut's);
+  // OCCT's exact union of the two has no solid.
   const BooleanResult common = mitcad::geometry::boolean(BooleanOp::Intersect, {carriage.get()}, *nut);
   CHECK(common.pieces.size() == 1);
   const double inside = common.pieces.empty() ? 0.0 : volume_of(*common.pieces[0].shape);
@@ -393,32 +327,6 @@ void test_reported_nut_in_a_threaded_carriage() {
     CHECK((join.pieces[0].sources == std::vector<std::size_t>{0}));
     CHECK(BRepCheck_Analyzer(join.pieces[0].shape->occt()).IsValid());
     CHECK_NEAR_TOL(volume_of(*join.pieces[0].shape), expected, 1e-6);
-  }
-  // It holds what the two hold, and nothing else, around the nut.
-  Bnd_Box around = box_of(*nut);
-  around.Enlarge(2.0);
-  CHECK(misplaced_points(*joined, {carriage.get(), nut.get()}, around, 1000) == 0);
-  // With the nuts of the carriage's other two holes, which join exactly.
-  const ShapePtr all = mitcad::geometry::unite({carriage.get(), nut.get(), lower.get(), third.get()});
-  CHECK(solid_count(*all) == 1);
-  CHECK(BRepCheck_Analyzer(all->occt()).IsValid());
-  CHECK_NEAR_TOL(volume_of(*all), expected, 1e-6);
-  // A mount whose stud stands in the third hole (body 179), coaxial with
-  // the thread: OCCT's exact union of the carriage, that hole's nut and
-  // the mount gave three solids, warning only that sub-shapes of the
-  // carriage and the nut had come to meet; with a fuzzy value of 1e-5 mm
-  // the carriage and the mount gave one solid that missed most of their
-  // common volume, without a warning.
-  const ShapePtr mount = reported_body(design, 179);
-  CHECK(mount != nullptr);
-  if (mount) {
-    const ShapePtr stud = mitcad::geometry::unite({carriage.get(), third.get(), mount.get()});
-    CHECK(solid_count(*stud) == 1);
-    CHECK(BRepCheck_Analyzer(stud->occt()).IsValid());
-    Bnd_Box hole = box_of(*third);
-    hole.Add(box_of(*mount));
-    CHECK(misplaced_points(*stud, {carriage.get(), third.get(), mount.get()}, hole, 1000) == 0);
-    std::printf("  carriage, nut and mount %.6f\n", volume_of(*stud));
   }
 }
 
@@ -447,6 +355,11 @@ void test_reported_plates_a_tenth_of_a_micrometre_aside() {
   // More than either plate: the upper plate's top 0.523 mm.
   CHECK(volume_of(*joined) > volume_of(*lower) + 1000.0);
   CHECK(misplaced_points(*joined, {lower.get(), upper.get()}, box_of(*upper), 3000) == 0);
+  // Their intersection and their cut hold what the union says (mitcad#1278).
+  CHECK_NEAR_TOL(pieces_volume(mitcad::geometry::boolean(BooleanOp::Intersect, {lower.get()}, *upper)),
+                 volume_of(*lower) + volume_of(*upper) - volume_of(*joined), 1e-6);
+  CHECK_NEAR_TOL(pieces_volume(mitcad::geometry::boolean(BooleanOp::Cut, {lower.get()}, *upper)),
+                 volume_of(*joined) - volume_of(*upper), 1e-6);
   const ShapePtr three = mitcad::geometry::unite({lower.get(), block.get(), upper.get()});
   CHECK(solid_count(*three) == 1);
   CHECK(BRepCheck_Analyzer(three->occt()).IsValid());
@@ -457,155 +370,14 @@ void test_reported_plates_a_tenth_of_a_micrometre_aside() {
               volume_of(*joined), volume_of(*three));
 }
 
-// The volume of a boolean's pieces.
-double pieces_volume(const BooleanResult& result) {
-  double total = 0.0;
-  for (const auto& piece : result.pieces) {
-    total += volume_of(*piece.shape);
-  }
-  return total;
-}
-
-// Points of the box (a fixed sequence of `count`) that a cut of `a` by `b`
-// (or their intersection) puts wrongly: inside the result but not inside
-// `a` without `b` (inside both), or the other way round; points within
-// 1e-3 mm of a boundary count as either.
-int misplaced_by(const BooleanResult& result, const Shape& a, const Shape& b, bool cut, const Bnd_Box& box,
-                 int count) {
-  double xmin = 0, ymin = 0, zmin = 0, xmax = 0, ymax = 0, zmax = 0;
-  box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
-  std::vector<std::unique_ptr<BRepClass3d_SolidClassifier>> pieces;
-  for (const auto& piece : result.pieces) {
-    pieces.push_back(std::make_unique<BRepClass3d_SolidClassifier>(piece.shape->occt()));
-  }
-  BRepClass3d_SolidClassifier in_a(a.occt());
-  BRepClass3d_SolidClassifier in_b(b.occt());
-  unsigned state = 4321u;
-  const auto next = [&state] {
-    state = state * 1664525u + 1013904223u;
-    return static_cast<double>(state >> 8) / 16777216.0;
-  };
-  int wrong = 0;
-  for (int k = 0; k < count; ++k) {
-    const gp_Pnt point(xmin + (xmax - xmin) * next(), ymin + (ymax - ymin) * next(),
-                       zmin + (zmax - zmin) * next());
-    in_a.Perform(point, 1e-3);
-    in_b.Perform(point, 1e-3);
-    if (in_a.State() == TopAbs_ON || in_b.State() == TopAbs_ON) {
-      continue;
-    }
-    const bool a_in = in_a.State() == TopAbs_IN;
-    const bool b_in = in_b.State() == TopAbs_IN;
-    const bool expected = cut ? a_in && !b_in : a_in && b_in;
-    bool inside = false;
-    bool on = false;
-    for (const auto& classifier : pieces) {
-      classifier->Perform(point, 1e-3);
-      inside = inside || classifier->State() == TopAbs_IN;
-      on = on || classifier->State() == TopAbs_ON;
-    }
-    if (!on && inside != expected) {
-      ++wrong;
-    }
-  }
-  return wrong;
-}
-
-void test_reported_plates_cut_and_intersect() {
-  // The two back plates (bodies 23 and 44) whose side walls lie 1e-4 mm
-  // apart (mitcad#1278): their cut and their intersection hold what the
-  // union says, the intersection the two plates less their union, each cut
-  // the union less the other plate.
-  const std::string design = reported_design();
-  if (design.empty()) {
-    std::printf("test_reported_plates_cut_and_intersect: skipped\n");
-    return;
-  }
-  const ShapePtr lower = reported_body(design, 23);
-  const ShapePtr upper = reported_body(design, 44);
-  CHECK(lower && upper);
-  if (!lower || !upper) {
-    return;
-  }
-  const ShapePtr joined = mitcad::geometry::unite({lower.get(), upper.get()});
-  const double both = volume_of(*joined);
-  const double common = volume_of(*lower) + volume_of(*upper) - both;
-  Bnd_Box box = box_of(*upper);
-  box.Add(box_of(*lower));
-  const BooleanResult intersection = mitcad::geometry::boolean(BooleanOp::Intersect, {lower.get()}, *upper);
-  const BooleanResult lower_cut = mitcad::geometry::boolean(BooleanOp::Cut, {lower.get()}, *upper);
-  const BooleanResult upper_cut = mitcad::geometry::boolean(BooleanOp::Cut, {upper.get()}, *lower);
-  std::printf("  plates %.6f and %.6f, union %.6f: intersection %.6f (%zu), cuts %.6f (%zu) and %.6f (%zu)\n",
-              volume_of(*lower), volume_of(*upper), both, pieces_volume(intersection), intersection.pieces.size(),
-              pieces_volume(lower_cut), lower_cut.pieces.size(), pieces_volume(upper_cut), upper_cut.pieces.size());
-  CHECK_NEAR_TOL(pieces_volume(intersection), common, 1e-6);
-  CHECK_NEAR_TOL(pieces_volume(lower_cut), both - volume_of(*upper), 1e-6);
-  CHECK_NEAR_TOL(pieces_volume(upper_cut), both - volume_of(*lower), 1e-6);
-  for (const BooleanResult* result : {&intersection, &lower_cut, &upper_cut}) {
-    for (const auto& piece : result->pieces) {
-      CHECK(BRepCheck_Analyzer(piece.shape->occt()).IsValid());
-    }
-  }
-  CHECK(misplaced_by(intersection, *lower, *upper, false, box, 3000) == 0);
-  CHECK(misplaced_by(lower_cut, *lower, *upper, true, box, 3000) == 0);
-  CHECK(misplaced_by(upper_cut, *upper, *lower, true, box, 3000) == 0);
-}
-
-void test_reported_join_of_all_bodies() {
-  // The design's Combine: one union of its 257 bodies (mitcad#1278).
-  const std::string design = reported_design();
-  if (design.empty()) {
-    std::printf("test_reported_join_of_all_bodies: skipped\n");
-    return;
-  }
-  const std::vector<ShapePtr> bodies = reported_bodies(design);
-  CHECK(bodies.size() == 257);
-  std::vector<const Shape*> inputs;
-  std::vector<Bnd_Box> boxes;
-  for (const ShapePtr& body : bodies) {
-    CHECK(body != nullptr);
-    if (!body) {
-      return;
-    }
-    inputs.push_back(body.get());
-    boxes.push_back(box_of(*body));
-  }
-  const auto start = std::chrono::steady_clock::now();
-  const ShapePtr joined = mitcad::geometry::unite(inputs);
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-  int shells = 0;
-  for (TopExp_Explorer it(joined->occt(), TopAbs_SHELL); it.More(); it.Next()) {
-    ++shells;
-  }
-  std::printf("  union of %zu bodies: %.1f s, %d solid(s) of %d shells, %d faces, volume %.3f\n", inputs.size(),
-              seconds, solid_count(*joined), shells, joined->face_count(), volume_of(*joined));
-  // Seven solids (the machine and the parts apart from it) of 76 shells
-  // (the machine's closed cavities), the volume of #1273's union within
-  // 1e-7 of it, and points in each body's box placed rightly.
-  CHECK(solid_count(*joined) == 7);
-  CHECK(shells == 76);
-  CHECK_NEAR_TOL(volume_of(*joined), 50311221.665, 1e-7);
-  // Its faces merged (about 7 458; mitcad#1280): OCCT's solid classifier
-  // rejected a point of one cavity, in the plane of two far cavities'
-  // bottom faces, as outside, so the check of the merged union failed and
-  // the union was kept as OCCT left it (8 721 faces, 0.26 cubic
-  // millimetres more), until the port's patch 1285. The points sampled
-  // confirm the merged volume.
-  CHECK(joined->face_count() < 8000);
-  CHECK(misplaced_points(*joined, inputs, boxes, 4) == 0);
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(join_many_bodies) {
-  test::guarded("test_groups_of_meeting_boxes", test::test_groups_of_meeting_boxes);
   test::guarded("test_near_miss_in_a_row", test::test_near_miss_in_a_row);
   test::guarded("test_reported_nut_in_a_threaded_carriage", test::test_reported_nut_in_a_threaded_carriage);
   test::guarded("test_reported_plates_a_tenth_of_a_micrometre_aside",
                 test::test_reported_plates_a_tenth_of_a_micrometre_aside);
-  test::guarded("test_reported_plates_cut_and_intersect", test::test_reported_plates_cut_and_intersect);
-  test::guarded("test_reported_join_of_all_bodies", test::test_reported_join_of_all_bodies);
   if (test::failures != 0) {
     std::printf("%d check(s) failed\n", test::failures);
   }

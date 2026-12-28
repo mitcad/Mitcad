@@ -33,6 +33,7 @@
 #include "../framework/Theme.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/MenuFill.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../print/MaterialMenuChoices.hpp"
 #include "../print/MaterialTargets.hpp"
 #include "../print/MaterialsDialog.hpp"
@@ -215,15 +216,18 @@ void BrowserController::fillSourceMaterialMenu(QMenu* submenu, const MaterialTar
     entries << note;
   }
   submenu->addSeparator();
-  addSourceActions(submenu, targets.sourceLink, entries);
+  addSourceActions(submenu, targets.sourceComponent(), entries);
   qDebug().noquote() << QStringLiteral("Context menu Material: from the linked design: %1")
                             .arg(entries.join(QStringLiteral(" | ")));
 }
 
-void BrowserController::addSourceActions(QMenu* submenu, const QString& link, QStringList& entries) {
+void BrowserController::addSourceActions(QMenu* submenu, const QString& component, QStringList& entries) {
+  // The link this design has: a component inside a design linked with its
+  // components has none of its own (mitcad#7209).
+  const QString owner = linkedSourceOwner(m_snapshot, component);
   QString path;
   for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
-    if (c.uid == link) {
+    if (c.uid == owner) {
       path = c.link;
     }
   }
@@ -235,20 +239,20 @@ void BrowserController::addSourceActions(QMenu* submenu, const QString& link, QS
     entries << closed->text();
   } else {
     QAction* inPlace = new QAction(themeIcon(QStringLiteral("edit")), tr("Edit in Place"), submenu);
-    connect(inPlace, &QAction::triggered, submenu, [this, submenu, link] {
-      runMaterialPick(submenu, [this, link] {
+    connect(inPlace, &QAction::triggered, submenu, [this, submenu, component] {
+      runMaterialPick(submenu, [this, component] {
         if (canChange()) {
-          qDebug().noquote() << QStringLiteral("Material sent to the source: Edit in Place of %1").arg(link);
-          m_host.editInPlace(link);
+          qDebug().noquote() << QStringLiteral("Material sent to the source: Edit in Place of %1").arg(component);
+          m_host.editInPlace(component);
         }
       });
     });
     submenu->addAction(inPlace);
     QAction* open = new QAction(themeIcon(QStringLiteral("open")), tr("Open Linked Design"), submenu);
-    connect(open, &QAction::triggered, submenu, [this, submenu, link] {
-      runMaterialPick(submenu, [this, link] {
-        qDebug().noquote() << QStringLiteral("Material sent to the source: Open Linked Design of %1").arg(link);
-        m_host.openLinkedDesign(link);
+    connect(open, &QAction::triggered, submenu, [this, submenu, component] {
+      runMaterialPick(submenu, [this, component] {
+        qDebug().noquote() << QStringLiteral("Material sent to the source: Open Linked Design of %1").arg(component);
+        m_host.openLinkedDesign(component);
       });
     });
     submenu->addAction(open);
@@ -684,7 +688,7 @@ void BrowserController::assignMaterialFromMenu(const LibraryItem& item, const QS
     const bool done = commands.size() == 1 ? m_host.runModelCommand(commands.first().toObject())
                                            : m_host.runModelCommands(commands, tr("Material"));
     if (!done) {
-      qDebug().noquote() << QStringLiteral("Material from menu refused: %1").arg(m_host.lastError());
+      qDebug().noquote() << QStringLiteral("Material from menu refused: %1").arg(logname::text(m_host.lastError()));
       return;
     }
     m_host.commandInputsChanged();
@@ -710,7 +714,7 @@ void BrowserController::assignMaterialFromMenu(const LibraryItem& item, const QS
   const bool done = commands.size() == 1 ? m_host.runModelCommand(commands.first().toObject())
                                          : m_host.runModelCommands(commands, tr("Material"));
   if (!done) {
-    qDebug().noquote() << QStringLiteral("Material from menu refused: %1").arg(m_host.lastError());
+    qDebug().noquote() << QStringLiteral("Material from menu refused: %1").arg(logname::text(m_host.lastError()));
     return;
   }
   m_host.commandInputsChanged();

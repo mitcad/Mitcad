@@ -30,7 +30,6 @@ command make.cam_setup
 wait-log '^Command New Setup started'
 wait-log '^CAM setup panel: program units inches [(]the design in in[)]$'
 wait-log '^CAM setup panel: like Setup 1 [(]machine router, units inches, the design.s[)]$'
-screenshot '${MITCAD_TEST_WORK}/cam-program-units-inch.png'
 key Return
 wait-log '^CAM setup added: Setup 2$'
 wait-idle

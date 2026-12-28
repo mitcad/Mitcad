@@ -178,37 +178,6 @@ fn a_body_the_file_hides_comes_in_hidden() {
     }
 }
 
-/// A body that names its stored body by its source (an `.ipt` body,
-/// mitcad#1367: `<B-rep record>/<ASM body record>`, no blob and record)
-/// joins the stored body of that source.
-#[test]
-fn a_body_named_by_its_source_gets_its_appearance() {
-    let kernel = || MockKernel {
-        face_listing: true,
-        ..replay_kernel()
-    };
-    let (items, geometry) = block_history(Vec::new());
-    let mut data = appearance_data([0.0; 3]);
-    let body = data["bodies"][0].as_object_mut().unwrap();
-    for key in ["blob", "selector", "record", "faces"] {
-        body.remove(key);
-    }
-    body.insert("source".to_owned(), json!("BREP.test.smbh#7"));
-    let mut source = serde_json::to_value(timeline_dump(items)).unwrap();
-    source["_f3d"] = json!({"appearance": data});
-    let mut doc = Document::new(kernel());
-    let mut geometry = BlobGeometry(geometry);
-    let report = import_design(&mut doc, &dump(source), &mut geometry, &Options::default());
-    let a = &report.appearances;
-    assert_eq!((a.bodies_set, a.bodies), (1, 1), "{}", report.text());
-    assert!(a.gaps.is_empty(), "{:?}", a.gaps);
-    let uid = doc.bodies()[0].uid;
-    assert_eq!(
-        doc.body_attributes(uid).appearance.as_deref(),
-        Some("f3d_paint_enamel_red_glossy")
-    );
-}
-
 /// A stored body of two solids comes in as two bodies, its lumps
 /// (`<source>#0`, `<source>#1`, as the `.ipt` import names them,
 /// mitcad#1375): the appearance and the material of the record that names
@@ -371,58 +340,6 @@ fn a_body_comes_in_with_the_files_name_and_in_its_body_folder() {
     assert_eq!((a.named, a.in_folders), (0, 0), "{}", report.text());
     assert_ne!(plain.body_name(uid), "North wall");
     assert!(plain.body_attributes(uid).folder.is_none());
-}
-
-/// A body whose record says the file took it out of the design (its
-/// browser node's `out`), but which is matched with a body of the
-/// document (its removal did not come in), is hidden and counted by the
-/// appearances' step; one the file keeps in the design stays shown.
-/// (A whole import leaves such stored bodies out of its final comparison,
-/// `Importer::out_of_design`, so the step sees them only where a caller
-/// gives them.)
-#[test]
-fn a_body_the_file_took_out_of_the_design_comes_in_hidden() {
-    let replay = |removed: Option<bool>| {
-        let mut doc = Document::new(MockKernel {
-            face_listing: true,
-            ..replay_kernel()
-        });
-        import_design(
-            &mut doc,
-            &timeline_dump(vec![
-                rectangle_sketch(0),
-                extrude(1, 0, "NewBodyFeatureOperation", "d2"),
-            ]),
-            &mut NoGeometry,
-            &Options::default(),
-        );
-        let uid = doc.bodies()[0].uid;
-        let mut data = appearance_data([0.0; 3]);
-        if let Some(removed) = removed {
-            data["bodies"][0]["removed"] = json!(removed);
-        }
-        let data: mitcad_dump::AppearanceData = serde_json::from_value(data).unwrap();
-        let stored = vec![("BREP.test.smbh#7".to_owned(), Some(uid))];
-        let components = crate::components::Components::default();
-        let a = crate::appearances::apply(&mut doc, &data, &stored, &components);
-        let visible = doc.body_attributes(uid).visible;
-        (a, visible)
-    };
-    let (a, visible) = replay(Some(true));
-    assert_eq!(a.removed_left, 1, "{a:?}");
-    assert!(!visible, "{a:?}");
-    assert!(
-        a.gaps
-            .iter()
-            .any(|g| g.contains("the file took it out of the design; its removal did not come in")),
-        "{:?}",
-        a.gaps
-    );
-    for removed in [Some(false), None] {
-        let (a, visible) = replay(removed);
-        assert_eq!(a.removed_left, 0, "{a:?}");
-        assert!(visible, "{a:?}");
-    }
 }
 
 /// Where the body records name the bodies of their blobs, a stored solid

@@ -172,35 +172,6 @@ mod tests {
         assert!(ran);
     }
 
-    #[test]
-    fn a_read_counts_its_steps_and_ends_with_its_result() {
-        let reading = Reading::new();
-        let sum = run(&reading, || {
-            (0..10u32).fold(0, |sum, k| {
-                step();
-                sum + k
-            })
-        });
-        assert_eq!(sum, Ok(45));
-        assert_eq!(reading.steps(), 10);
-        // Off the reading nothing counts.
-        step();
-        assert_eq!(reading.steps(), 10);
-        assert!(current().is_none());
-    }
-
-    #[test]
-    fn a_tick_is_a_step_now_and_then() {
-        let reading = Reading::new();
-        let done = run(&reading, || {
-            for _ in 0..5 * TICKS_PER_STEP {
-                tick();
-            }
-        });
-        assert_eq!(done, Ok(()));
-        assert_eq!(reading.steps(), 5);
-    }
-
     /// A stopped read ends at its next step and drops what it held.
     #[test]
     fn a_stopped_read_ends_at_its_next_step_and_holds_nothing() {

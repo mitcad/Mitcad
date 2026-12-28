@@ -59,6 +59,8 @@ const QVector<ActivatingCommand>& activatingCommands() {
       {QStringLiteral("solid.cone"), {QStringLiteral("at")}}, // mitcad#2239
       {QStringLiteral("solid.tube"), {QStringLiteral("at")}}, // mitcad#5761
       {QStringLiteral("solid.wing"), {QStringLiteral("at")}}, // mitcad#6185
+      // Wing Structure (mitcad#7196): in the component of its wing.
+      {QStringLiteral("solid.wing_structure"), {QStringLiteral("source")}},
       // Fill Cavity (mitcad#1818): the body it fills and its seed face.
       {QStringLiteral("solid.fill_cavity"), {QStringLiteral("body"), QStringLiteral("seed")}},
       // Panelize (mitcad#2005): the faces it splits off.

@@ -98,7 +98,7 @@ int camToolFitTests() {
   CHECK(cuttersOf(QStringLiteral("contour"), on) == Cutters::EndMillOrVBit);
   CHECK(numbers(offeredTools(every, Cutters::EndMillOrVBit, -1)) == texts({"3", "4", "5", "6"}));
   // The finishing: a ball first, the end mills offered too.
-  for (const char* type : {"raster_finish", "waterline_finish", "round_finish"}) {
+  for (const char* type : {"raster_finish", "waterline_finish", "round_finish", "slope_finish"}) {
     CHECK(cuttersOf(QString::fromLatin1(type), outside) == Cutters::Finishing);
     CHECK(defaultTool(every, QString::fromLatin1(type), outside) == QStringLiteral("1"));
   }
@@ -138,6 +138,18 @@ int camToolFitTests() {
   CHECK(toolFits(tool(1, "ball"), Cutters::Deburring));
   CHECK(defaultTool(QJsonArray{tool(1, "flat"), tool(2, "ball")}, QStringLiteral("deburr"), outside) ==
         QStringLiteral("2"));
+  // And from below a lollipop and a dovetail mill, which nothing else takes.
+  for (const char* kind : {"lollipop", "dovetail_mill"}) {
+    const QJsonObject under = tool(3, kind);
+    CHECK(toolFits(under, Cutters::Deburring));
+    for (const Cutters other : {Cutters::EndMill, Cutters::EndMillOrVBit, Cutters::Finishing, Cutters::VBit,
+                                Cutters::Engraver, Cutters::FlatEndMill, Cutters::ThreadMill, Cutters::Tracing}) {
+      CHECK(!toolFits(under, other));
+    }
+    CHECK(defaultTool(QJsonArray{under, tool(4, "chamfer")}, QStringLiteral("deburr"), outside) ==
+          QStringLiteral("4"));
+    CHECK(defaultTool(QJsonArray{tool(1, "flat"), under}, QStringLiteral("deburr"), outside) == QStringLiteral("3"));
+  }
   // Thread Milling: a thread mill, whatever else is there; none, no tool.
   QJsonArray threads = every;
   threads.append(tool(8, "thread_mill"));

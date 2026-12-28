@@ -1,0 +1,77 @@
+{
+  "comment": "Worked out by hand (mitcad#7141): a size x size x t plate with its corners rounded at r, of two crossing bars and four cylinders whose places are formulas (90 x 90 x 8 less (4 - pi) 10 10 8), less a bore of 30 through its middle and four holes of 6 at half the spacing each way, one of them by its distances from two edges; a peg of radius 3 and height 5 on its top, by its distances from two edges. Total 57695.000332.",
+  "volume_tolerance": 1e-07,
+  "body_count": 1,
+  "total": {
+    "volume_mm3": 57695.000332
+  },
+  "bbox": {
+    "min": [
+      -45.0,
+      -45.0,
+      0
+    ],
+    "max": [
+      45.0,
+      45.0,
+      13
+    ]
+  },
+  "timeline": [
+    {
+      "name": "Wide bar"
+    },
+    {
+      "name": "Deep bar"
+    },
+    {
+      "name": "Corner1"
+    },
+    {
+      "name": "Corner2"
+    },
+    {
+      "name": "Corner3"
+    },
+    {
+      "name": "Corner4"
+    },
+    {
+      "name": "Bore"
+    },
+    {
+      "name": "Mount1"
+    },
+    {
+      "name": "Mount2"
+    },
+    {
+      "name": "Mount3"
+    },
+    {
+      "name": "Mount4"
+    },
+    {
+      "name": "Peg"
+    }
+  ],
+  "params": [
+    {
+      "name": "size"
+    },
+    {
+      "name": "spacing"
+    },
+    {
+      "name": "t"
+    },
+    {
+      "name": "r"
+    },
+    {
+      "name": "bore"
+    }
+  ],
+  "valid": true,
+  "parametric": 12
+}

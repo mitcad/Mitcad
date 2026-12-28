@@ -5,7 +5,7 @@
 # check-all sources: app/browser/BrowserController.cpp app/browser/DocumentHost.hpp app/framework/FloatingLayout.cpp
 # check-all sources: app/mcp core/mcp core/ffi/src/mcp.rs tools/cli
 # Create Sketch waiting for a plane (mitcad#474), through the real UI, in
-# the Docked and the Floating layout, on a block and a ball:
+# the default and the Floating layout, on a block and a ball:
 #   - the view's banner "Create Sketch: pick a plane, a planar face or a
 #     cylindrical or conical face. Esc cancels." shows while the mode lasts
 #     and below the cards floating over the view's top; the MCP's ui_state
@@ -139,7 +139,7 @@ refused_sphere() {
   expect_none "View banner hidden" "$1: the banner stays"
 }
 
-echo "=== Docked"
+echo "=== The default layout"
 ui_start_display
 ui_start_app --open "$FILE"
 ui_expect_log "MCP live instance:" "the application's MCP listener is up"
@@ -151,11 +151,11 @@ mcp_request initialize '{"protocolVersion": "2025-11-25", "capabilities": {},
 jq -e '.result.protocolVersion == "2025-11-25"' "$WORK/answer.json" > /dev/null || ui_fail "initialize failed"
 mcp_send '{"jsonrpc": "2.0", "method": "notifications/initialized"}'
 
-start_pick Docked
+start_pick "Default layout"
 mcp_tool ui_state '{}'
 expect '.mode == "pick_plane" and .hint == $banner and .hint_is_error == false' \
   "ui_state's hint is the banner's text while the mode lasts" --arg banner "$BANNER"
-refused_sphere Docked
+refused_sphere "Default layout"
 mcp_tool ui_state '{}'
 expect '.mode == "pick_plane" and .hint == $banner and (.status_line | contains("is neither planar")) and .status_line_is_error' \
   "after the refused pick too, the refusal in its status line" --arg banner "$BANNER"

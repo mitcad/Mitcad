@@ -46,9 +46,24 @@ follow when the sketch changes. The extents of the four features are:
 | --- | --- |
 | Surface Extrude | A distance one way, both ways, or two distances, each side with a taper angle |
 | Surface Revolve | A full turn or an angle about a sketch line, an axis or a straight edge, a straight open edge of a surface too |
-| Surface Sweep | Along a path of sketch curves or edges, the open edges of a surface too |
+| Surface Sweep | Along a path of sketch curves or edges, the open edges of a surface too. **Type** adds a guide rail or a guide surface, as a [Sweep](create-features.md#sweep) has |
 | Surface Loft | Through sections in order. Each section is a sketch curve with the curves joined to it, a profile, or a face of a body or a surface (its edges); a point can be the first or the last section. A 3D sketch's curves can be sections in any plane. Rails guide a loft of profiles or faces, and a loft of sketch curves or edges, closed sections such as two circles or open ones such as two edges; a rail can be curves of a 3D sketch. Each end has a Start Condition or an End Condition, as a [Loft](create-features.md#loft) has, Perpendicular to Face too. **Guide Type** None, Rails or Centerline, Matching Points, Tangent Sections and Section Sketches as a [Loft](create-features.md#loft) has |
 | Surface Helix | Revolutions and a pitch, revolutions and a height, or a height and a pitch about a sketch line, an axis or a straight edge (a straight open edge of a surface too), rising along it, with a growth ([Helix](create-features.md#helix)) |
+
+**Surface Sweep** shapes the surface along the path as Sweep shapes a
+solid, for profiles and for sketch curves, open or closed. With **Type**
+set to Single Path, **Taper Angle** widens the surface along the path, or
+narrows it with a negative angle, and **Twist Angle** turns it about the
+path. Path + Guide Rail adds a **Guide Rail**: sketch curves or edges
+beside the path. The surface turns toward the rail, and **Profile
+Scaling** says if its size follows the rail. An optional **Second Rail**
+guides its other side. Path + Guide Surface turns the surface with the
+faces that the path lies on. With a Taper Angle, open curves lean away
+from their hollow side, so that a channel opens. A straight line leans
+away from the path; a line that runs through the path has no such side,
+so move it beside the path. Along a path with sharp corners, the taper
+carries on round each corner. On the inside of a corner, the walls before
+and after it meet with a small step.
 
 A sketch curve picked as a section brings the curves joined to it end to
 end, so the section is their whole chain. To take only the curves you
@@ -297,7 +312,7 @@ before you fill it: pick their edges, or the faces whose open edges you
 mean, into Boundary Edges and Open Edges Of. The edges of each body make
 one chain of the loop. Where two bodies' chains end apart by more than
 0.01 mm, MitCad says the loop does not close and shows the gap. Where a
-surface's edge runs on past the hole along a neighbouring surface, pick
+surface's edge runs on past the hole along a neighboring surface, pick
 the whole edge: where the other edges of the loop end on it, MitCad uses
 only its part between them. Each
 chain meets the surface with Edge Continuity unless you give it its own:
@@ -362,6 +377,20 @@ Curves Tangent for G1, or Curvature for G2, at the edges they leave.
 Continuity Analysis shows the result once the surfaces are stitched into
 one body. G3 is not offered: continuity in MitCad goes up to G2.
 
+To model one half of a symmetric part and mirror it, let the half leave
+the mirror plane at right angles, or a crease shows down the middle. In a
+network, the curve in the mirror plane must be the first or the last of
+its list, and a sketch curve or a curve feature. Give it a row in Own
+Continuity, set **Meets** to Normal to Plane, pick the plane (an origin
+plane, a construction plane or a planar face) into Plane and choose G1 or
+G2. You need no helper surface. The curve must lie in the plane, and
+curves crossing it must leave the plane at right angles too: MitCad says so
+and shows the place where one does not. In a loop, click Add Curve under
+**Normal to Plane**, pick one of the Boundary Curves that lies in the
+mirror plane, and pick the plane: the row is for all curves of that
+curve's sketch in the loop. Then mirror the surface in the same plane and
+stitch the two halves.
+
 **Match Surface** rebuilds a face of a surface. The side of the face
 nearest to a chain of edges of another body then lies on that chain.
 That side also meets the face beside the chain smoothly. The opposite
@@ -371,6 +400,21 @@ no holes.
 **Fair Surface** smooths B-spline faces in a tolerance. B-spline faces
 come from imports, fills and networks. The edges of the faces stay. With
 Keep Tangents at Edges, the tangents at the edges also stay.
+
+**Rebuild Surface** makes B-spline faces again with fewer control points.
+Blends, fills and imports can have many more control points than their
+shape needs. Select faces of one surface body, or the body for all of its
+faces. No place on a new face is farther from the old face than the
+Tolerance. The Mode Automatic finds the fewest control points. With the
+Mode Degree and Spans you set the degree and the number of spans yourself.
+Edge Continuity says what the edges keep, so that the face meets the faces
+beside it as before: G0 keeps the edges, G1 also the tangents, G2 also the
+curvature. The edges stay within 0.0005 mm, so a larger Tolerance does not
+always give fewer control points. Before you click OK, the panel shows the
+number of control points before and after, and the largest deviation. If
+fewer control points are not possible in the tolerance, the panel says so.
+A trimmed face cannot be rebuilt: the face must fill its whole surface,
+with four sides and no holes.
 
 An import or a script can make a surface with options that the surface
 panels do not show. Examples are tapers, an extent up to an object, and
@@ -616,8 +660,9 @@ moulded plastic parts. Its **Type** selects the feature:
   groove is cut in. The band goes along the opening or along the outer
   edge. A groove is wider and deeper by its gap. The gap is the
   clearance for the lip that goes into the groove.
-- **Snap Fit:** a cantilever arm on a face with a catch at its tip. You
-  select the direction in which the catch points.
+- **Snap Fit:** a cantilever arm on a face with a catch at its tip. The
+  catch points along an axis or square to a wall. The snap fit can also
+  cut the window for its catch in a mating body.
 - **Rest:** a pad on a face. The pad is round or a rectangle, and solid
   or a wall.
 - **Plastic Rule:** the design values of a moulded part. The values are
@@ -629,12 +674,12 @@ moulded plastic parts. Its **Type** selects the feature:
 **Manage › Rules › Plastic Rules** opens Plastic Feature with its type
 set to Plastic Rule.
 
-A boss, a rest, a lip and a groove name a plastic rule. The rule is the
-newest one before the feature, or None. Where the feature's own draft or
-gap is 0, the feature takes the draft or the clearance of the rule. The
-timeline shows a warning when a draft is below the smallest draft of the
-rule. The timeline also shows a warning when a wall is outside the walls
-of the rule.
+A boss, a rest, a lip, a groove and a snap fit name a plastic rule. The
+rule is the newest one before the feature, or None. Where the feature's
+own draft, gap or clearance is 0, the feature takes the draft or the
+clearance of the rule. The timeline shows a warning when a draft is below
+the smallest draft of the rule. The timeline also shows a warning when a
+wall, or the arm of a snap fit, is outside the walls of the rule.
 
 A lip or a groove has two sides: the side along the edge of the rim and
 the side further into the rim face.
@@ -663,6 +708,36 @@ A boss has more settings for its ribs and its hole:
   at its length.
 - **Hole Draft** and **Hole Draft Angle:** the hole becomes narrower
   towards its bottom. The hole diameter is measured at the top.
+
+For a snap fit, the picture at the top of the panel shows which size each
+field sets. These settings place it:
+
+- **Faces:** click where the snap fit stands. Each click adds one more
+  snap fit on the same body. OK adds them all with the same sizes, and one
+  Undo takes them all away. Click a point again to take it out. When you
+  edit a snap fit, a click moves it.
+- To move the last point, drag its handle in the view, type **Point X**,
+  **Point Y** and **Point Z**, or click a vertex or a construction point.
+  The point always goes onto the face.
+- **Catch Toward:** the direction in which the catch points. Select an
+  axis direction, or select **Square to a Face** and then click the face
+  for **Square To**. The catch then points square out of that face. Beside
+  a wall that does not run along an axis, a new snap fit is square to that
+  wall without a click. **Flip** turns the catch the other way.
+- **Other Side:** the arm stands on the other side of the wall and grows
+  away from it.
+- **Mating Body** and **Mating Face:** the body that the catch holds, and
+  its flat face across from the catch. The body gets a window for each
+  catch. It must be in the same component as the snap fit.
+- **Window:** **As Deep as the Catch** cuts the depth of the catch and the
+  clearance. **Through the Wall** cuts through the wall.
+- **Clearance:** the gap around the catch on every side of the window. At
+  0, it is the clearance of the plastic rule.
+
+On a curved wall the arm stays straight and its foot reaches the wall
+everywhere. A snap fit from an older design keeps its shape until you
+edit it and click OK. A snap fit with a mating body cannot be patterned
+or mirrored as a feature. Add a snap fit at each place instead.
 
 When MitCad cannot make a lip, a groove or a boss with these values, it
 says why, and the view shows the face it is about. For example, a draft
@@ -1683,8 +1758,8 @@ panel opens and the cage is drawn over the view. Creased edges are drawn
 thicker, the edges behind the shape dashed.
 
 1. Choose the edit in **Edit**: Transform (the one the panel opens on),
-   Move, Rotate, Scale, Extrude Faces, Insert Edge Loop, Delete Edge Loop,
-   Crease, Uncrease, Delete Faces, Symmetry, Fill Hole or Bridge. For
+   Move, Rotate, Scale, Extrude Faces, Slide Edge, Insert Edge Loop, Delete
+   Edge Loop, Crease, Uncrease, Delete Faces, Symmetry, Fill Hole or Bridge. For
    Transform, Move, Rotate, Scale, Crease and Uncrease, **Select** says
    whether a click picks faces, edges or vertices.
 2. Click the cage in the view to pick. Ctrl+click or Shift+click adds to
@@ -1693,6 +1768,21 @@ thicker, the edges behind the shape dashed.
    vertex straight away: press on it and move the mouse; it moves in the
    plane through it that faces you, and where you let go it stays. Each
    drag is one step that Undo (and **Undo Last Edit**) takes back.
+   To pick several at once:
+   - drag a box, starting beside the faces, edges or vertices that **Select**
+     names. From left to right it picks what lies in it whole, from right to
+     left also what it touches. It replaces the picks. Hold Shift or Ctrl
+     (Cmd on macOS) to add what it catches, or take out what was picked. Esc
+     ends the drag;
+   - double-click an edge to pick its edge loop. The loop runs on both ways
+     until it closes, reaches the end of an open cage, or comes to a point
+     where not exactly four edges meet. With Shift or Ctrl the loop is added,
+     or taken out;
+   - pick one face and double-click the face beside it with Shift: the strip
+     of faces that runs through both is picked.
+
+   Insert Edge Loop, Delete Edge Loop and Fill Hole take one edge, so there a
+   double-click picks only that edge.
 3. Give the values, or drag the handles in the view:
    - **Transform**: move and turn the picks in one edit, with all the
      handles at once at the middle of the picks, as Move/Copy's Free Move
@@ -1709,6 +1799,14 @@ thicker, the edges behind the shape dashed.
    - **Scale**: the **Scale Factor**, 1 for no change;
    - **Extrude Faces**: the **Distance** the picked faces go out, with
      new faces round their sides; a negative distance goes inwards;
+   - **Slide Edge**: pick an edge, or a loop by a double-click, and drag the
+     arrow or type **Slide**: 0.5 is half way to the next edges, a negative
+     value goes to the other side. Each point follows its own edge of the
+     cage, so a loop on a curved shape follows the shape, and the cage keeps
+     its faces and creases. The slide stops at 0.99, short of the next edge.
+     When the picked edges branch, do not meet or have no single edge to
+     follow, or **Slide** is out of range, the panel shows an error that says
+     why, and **Apply** is off until you change the picks or the value;
    - **Insert Edge Loop**: pick one edge; a new loop of edges runs across
      it at **Position** (0.5: the middle), round the shape until it
      closes;
@@ -1735,9 +1833,12 @@ When the smooth body and the lines over it make the picture busy, choose
 **Box** in **Display**: the Form's body is not drawn while you edit, the
 cage is drawn with shaded faces, and the preview shows the new cage
 alone. Picking, the handles and dragging vertices work as before.
-**Smooth** (the default) shows the body again. Display only changes what
-you see: it is not saved in the design, is no step for Undo, and changes
-no light bulb. When the panel closes the body is drawn smooth again, and
+**Smooth** (the default) shows the body again. Press Tab to change between
+the two while the 3D view has the keyboard (click in the view first if you
+just typed in a field, where Tab goes to the next field). Display only
+changes what you see: it is not saved in the design, is no step for Undo,
+and changes no light bulb. When the panel closes the body is drawn smooth
+again, and
 the next Edit Form starts with the Display you chose last.
 
 Click **Close** (or press Esc) when you are done: the edits stay. **Undo
@@ -1769,7 +1870,7 @@ Pick the mesh body in the view or in the browser, select the **Type**,
 and click OK.
 
 - **Faceted Solid** (the default) works with every closed mesh. Each
-  triangle, or each group of neighbouring triangles that lie in one
+  triangle, or each group of neighboring triangles that lie in one
   plane, becomes a flat face of a new solid body. The mesh body stays in
   the design but is hidden. Show it again with its light bulb.
   - **Weld Tolerance** (0.01 mm by default): corners closer together
@@ -1779,7 +1880,7 @@ and click OK.
     parts of its surface, MitCad only removes edges shorter than the weld
     tolerance, and only where the mesh stays closed. No corner moves
     further than the weld tolerance.
-  - **Merge Angle** (0.5° by default): two neighbouring triangles become
+  - **Merge Angle** (0.5° by default): two neighboring triangles become
     one flat face when the angle between them is less than this, and
     their corners lie within the weld tolerance of one plane.
   - The mesh must be closed: every edge must be on exactly two
@@ -2050,6 +2151,54 @@ edges. The Corner Relief command uses it too, unless you set another
 relief in its panel. The walls of a flange on several edges still meet by
 the flange's miters and corner gaps.
 
+**Manufacturing limits**, at the end of the panel, tell [Manufacturing
+Check](modify-features.md#manufacturing-check) what your shop can cut and
+bend: **Hole to Bend** (2 times the thickness unless you change it),
+**Hole to Edge** (1.5), **Smallest Hole** (1) and **Smallest Web** (1),
+each a multiple of the thickness or a length of its own, and the machines'
+**Largest Blank Width**, **Largest Blank Length** and **Longest Bend**,
+which are not checked while they are empty. They change no shape.
+
+**Sheet rules of your own.** **Tools › Libraries › Sheet Rules Library…**
+keeps sheet rules for every design. The window lists them by place, and in
+each place by **Category**: *This design*, *This project* (in the project's
+folder), *My library* (on this computer) and *Built-in* (common thicknesses
+of steel, stainless steel and aluminum). **New…** asks for the place and
+opens a form with every value of sheet rules, the bend table included, and
+an optional category and material. **Edit…**, **Rename…** and **Delete**
+change the rules of My library and This project. Built-in rules are locked:
+**Duplicate** makes a copy you can edit.
+
+To use library rules, choose them in **Rules** of Face, Contour Flange,
+Contour Roll, Lofted Flange, Bump Bending or Convert to Sheet Metal, where
+they are listed under their place after the design's own. In **Sheet
+Rules**, choose them in **Start From** and change what you need. Rules for
+the sheet's material come first in their place; choosing rules never
+changes the material.
+
+To save a design's rules, right-click the rules row under the sheet metal
+body in the browser and choose **Copy to › My library** or **This project**
+(**Copy to My Library** when the design is in no project), or select the
+rules under This design in the window and use **Copy to ▾**.
+The library gets the values the rules have now; parameters stay in the
+design.
+
+A design keeps a full copy of the rules it uses, so it opens the same on a
+computer without the library, and a change in the library never changes it
+by itself. When the library's rules are newer, Edit Sheet Rules and the
+window offer the change: **Use the Changes**, or **Keep This Design's
+Settings**, after which that version is not offered again. The window also
+lists every rule with a newer version, with **Update**, **Update All** and
+**Keep These**. An update is one undo step and changes every sheet that uses
+the rules. Changing a value in Edit Sheet Rules, or **Detach from Library**
+in the rules row's menu or the window, ends the link; the values stay and no
+change is offered.
+
+**Export…** writes the selected rules, or all of a category or place, to a
+file, and **Import…** reads one. When the place has some of them with other
+values, MitCad asks once: **Keep Existing**, **Replace** or **Keep Both**.
+The rules of a standard box belong to the box and are not kept in a library.
+
 At a flange corner the two bends run up to each other's tangent line on the
 face, where they start, and the relief is measured from the inner corner
 where those two lines meet:
@@ -2124,6 +2273,41 @@ changes neither the Flat Pattern nor its DXF file. Export Bend Table
 lists the bends in this order, and a drawing's Flat Pattern view puts
 each bend's number on its bend note and can show a **Bend Table** (see
 [Tables and balloons](outputs.md#tables-and-balloons)).
+
+**Folding** in Sheet Parts › Inspect shows a sheet part on its way from the
+flat pattern to the finished part, for metal, board and plastic alike.
+Select the sheet (a design's only sheet needs no selection) and click
+Folding: a panel opens under the view, and the part is drawn at the stage
+the panel says.
+
+- The slider goes from 0 % (the flat pattern) to 100 % (the finished
+  part). The first button goes to the flat pattern and the last to the
+  finished part, the buttons beside Play go to the previous and the next
+  fold, and Play folds the sheet and pauses. With the panel in use, Space
+  plays and pauses, Left and Right step a fold, Home and End go to the
+  ends and Escape closes the panel.
+- The folds are made one after the other in the sheet's Bend Order, or in
+  the automatic order when you have set none. The fold under way is colored
+  in the view, and the panel tells its number and its angle now. *Fold all
+  at once* turns every fold together.
+- Each stage is exact: the flat length of a bend goes over into its arc by
+  the bend's own K-factor, bend table, equation or crease.
+- **Find Collision** looks for the first stage where the sheet runs into
+  itself, goes there, colors the two walls that meet and names the fold and
+  its angle. Change the Bend Order and look again to find an order that
+  works. Only the sheet itself is looked at: the punches, dies and gauges
+  of a press brake are not.
+- What cannot be shown at a stage is said under the slider. Beads and
+  punched forms keep their finished shape and move with their wall. A
+  rolled profile and the formed regions of a lofted flange are drawn
+  between their flat and their finished shape, not as the machine forms
+  them. Bends that an Unfold leaves open stay flat, and folds on one line
+  that hold the same walls turn together. A sheet that is laid flat
+  approximately, by triangles, has no exact stages and cannot be shown,
+  and neither can one folded along a curved line or with a Swept Flange.
+
+Folding only looks: nothing in the design changes. Closing the panel, or
+starting a command, shows the part as it is.
 
 The Length of a **Flange** is *Measured* from one of two lines. The
 first is the tangent line of the bend. The second is the virtual sharp
@@ -2226,8 +2410,15 @@ Radius**. **Flip** turns the hem to the other side of the face.
 (*Tangent to Side*) or starts the bend at the edge (*At Edge*). **Width**
 works as for a flange. A hem develops into the Flat Pattern and unfolds
 like any flange; it is a flange in the timeline, and Flange can edit it
-too. Double-click a hem to open it in Hem. A hem goes on one edge: make a
-hem for each edge. The Hem command is for metal sheet.
+too. Double-click a hem to open it in Hem. The Hem command is for metal
+sheet.
+
+A Flat or an Open hem goes on several edges at once: pick them all. Where two
+of the edges meet at an outside corner of the face, the two hems are mitered
+on the line that halves the corner, and their bends run on to it. A hem beside
+one that you made before is mitered with it in the same way. **Own Corner
+Gap** with **Corner Gap** sets the gap between them; without it the gap is the
+sheet's thickness. Make the other forms one edge at a time.
 
 **Width** sets how much of the edge the flange covers. *Whole Edge* covers
 all of it. *Offsets from the Ends* leaves the Start Offset and the End
@@ -2449,12 +2640,46 @@ refused too: folding draws the ends of an arc together, and at 90 degrees an
 open strip of 254 degrees is almost a full ring. A sheet takes one curved
 fold, on a face without other bends.
 
+**Jog** (Sheet Parts › Create, after Fold) makes a step in a sheet: two bends
+of the same angle in opposite directions with a flat wall between them, so
+that the sheet goes on at another height. Use it where a sheet laps over
+another one or has to clear something.
+
+1. Draw one straight line across the flat face, where the step starts.
+2. Start **Jog**, pick the face and the **Bend Line**, and choose the **Fixed
+   Side**, the side that stays.
+3. Type the **Offset**, or drag its arrow in the view. **Flip** turns the step
+   the other way. The **Angle** of both bends is 90 degrees for a square step;
+   smaller makes a gentler one.
+
+**Measured** says which distance the Offset is. Outside is from the outer side
+of the fixed part to the outer side of the moved one, Inside is the clear step
+between them, and Overall is the whole height with both thicknesses.
+
+![The offset measured Outside, Inside and Overall](../images/jog/offset-measured.svg)
+
+With **Keep Length** on, the sheet stays as long as it was, measured along the
+fixed part, and the material for the step is added to the blank. Off, the blank
+stays as you drew it and the part gets shorter. The Flat Pattern shows the
+blank either way.
+
+Two bends need some height. When the Offset is too small for them, the panel
+tells you the least one that fits and offers a button that sets it. A smaller
+angle or bend radius needs less. Below the angle, **Bend Position** places the
+first bend against the line as Fold does, and the bends can have a radius,
+relief and allowance of their own.
+
+A hole across the line, a slanted side and a line that ends inside the face
+work as with Fold. Holes and flanges you add later on the moved part stay on it
+when you change the step. **Unfold** takes the two bends together or one by one.
+Laser-cut sheet does not fold, so Jog is for metal and board.
+
 **Corner Round** and **Corner Chamfer** take edges through the thickness
 at corners of a flat face. This includes a corner where a bend starts: a
 side of a wall (or of the face) that meets the bend line at an angle other
 than 90 degrees, such as the slanted side of a profiled flange. Select the
 edge between that side and the side of the bend. The corner is rounded or
-bevelled as it lies in the flat pattern: the bend's side is trimmed with
+beveled as it lies in the flat pattern: the bend's side is trimmed with
 the wall's, through the bend and on into the face beyond it where its side
 runs on in line, and the Flat Pattern shows the rounded outline. A round
 larger than the bend's straight side allows, or an inside corner there,
@@ -2467,7 +2692,7 @@ along the bend line past the end of the bend (a Flange **At Edge** with
 offsets, its **Tear** relief between them), select the edge where the
 face's side meets the bend's side. **Corner Round** and **Corner Chamfer**
 fill that inside corner as it lies in the flat pattern: the bend gains the
-rounded or bevelled material beyond its end and stays joined to the face
+rounded or beveled material beyond its end and stays joined to the face
 along it, as a **Sheet Cut** across the bend with a rounded corner leaves
 it. A side that meets the bend line at 90 degrees runs on straight into
 the bend's side, so the flat pattern has no corner there to round, and the
@@ -2479,7 +2704,7 @@ the corners at the back of a flange's relief, rounds or bevels them in
 the flat outline as **Corner Round** and **Corner Chamfer** do. The body
 stays a sheet metal body, so **Unfold**, **Refold**, **Bend**, **Fold**,
 **Perforate** and the Flat Pattern keep working, with the rounded or
-bevelled corners in the blank and in its DXF. A round or chamfer larger
+beveled corners in the blank and in its DXF. A round or chamfer larger
 than the sides of the corner allow is refused with that reason. A
 **Fillet** or **Chamfer** that also picks an edge of a face's surface
 keeps the sheet's developed form from being made, and **Unfold** and the
@@ -2620,6 +2845,14 @@ that adds material across a bend makes the body an ordinary solid; the
 sheet tools after it and the Flat Pattern row in the Browser say which
 feature did so and what you can do: after a cut, use Sheet Cut instead;
 after added material, add it with Face, Flange or Extend instead.
+
+A cut that leaves the body in several pieces (Extrude, Revolve, Hole,
+Combine or Split Body) keeps every piece a sheet, whichever pieces you
+keep: you can add a Flange to any of them, and each unfolds. When a piece
+cannot stay sheet metal, the feature warns before you click **OK** and
+says why. The Browser marks such a body with a warning, and its tooltip
+names the feature that took the sheet metal away. A sheet metal feature
+that you then use on the body says the same.
 
 An Extrude cut in a design with sheet metal has the row **Sheet Walls**.
 **Square to Sheet**, the default for a new cut, makes the cut's walls
@@ -2832,14 +3065,31 @@ the rules. For a new sheet you can also draw an arc between two lines,
 tangent to both: it becomes the bend there, its radius the arc's on that
 surface.
 
+**Measured** says what the length of a line is. **Virtual Sharp** measures
+from corner to corner, so the finished straight is shorter by what the bends
+take of it. **Tangent Length** makes each line the finished straight itself,
+between the bends at its ends or from a bend to a free end: a line of 40 mm
+comes out 40 mm straight. The section starts where you drew it and every line
+keeps its direction; the walls after a bend move out by the room the bend
+needs. Change the thickness, the bend radius or an angle later and the
+straights keep their lengths. While the panel is open, each line's straight
+shows in the view as a dimension; to change one, edit the sketch. In
+**Lines**, **Add Line** and pick a line of the section to give it a
+**Measured** of its own. Beside an arc the lines are finished straights
+already. You can change Measured at any time: edit the Contour Flange in the
+Timeline.
+
 On an edge of a sheet, the section adds its walls and bends to that
 sheet. Sketch the section on a plane at right angles to a straight free
 edge, for example the end face of the plate, starting at the edge's top
 or bottom corner. Pick the lines as **Section** and the edge as **Edge**.
 The first line's corner with the face is the first bend; the lines'
 other corners are the next ones. The sheet's thickness, bend radius and
-reliefs apply. **Width** says how much of the edge the section runs
-along: the whole **Edge**; a **Width** of a **Length** from a point
+reliefs apply. **Position** says where the first bend lies on the edge:
+**Section Start**, the first line's corner with the face, or as for Flange
+**Bend Line**, **Inside**, **Outside**, **At Edge** or **Tangent to Side**.
+The walls are the same at each. **Width** says how much of the edge the
+section runs along: the whole **Edge**; a **Width** of a **Length** from a point
 (**From**, a vertex or a plane across the edge; none: the section's
 plane), towards the edge's farther end unless you check **Reverse**;
 **Offsets from the Ends**, a **Start Offset** and an **End Offset**; or
@@ -3099,7 +3349,7 @@ so it takes no material from the facets beside it. To round or bevel a
 free corner of a flat facet, use **Corner Round** or **Corner Chamfer**
 and pick the corner, or **Fillet** or **Chamfer** on the edge through the
 thickness there: the corner is trimmed square through the sheet, and the
-Flat Pattern shows the rounded or bevelled corner. Other sheet features
+Flat Pattern shows the rounded or beveled corner. Other sheet features
 (Bend, Fold, Unfold) on a lofted flange are not supported yet; the panel
 says so when you pick such an edge.
 
@@ -3256,13 +3506,15 @@ extended, given a flange or moved while it lay flat, and says why. A
 contour roll joined to a sheet does not unfold yet.
 
 **Swept Flange** (Sheet Parts › Create) adds a flange along edges that
-turn: a stepped edge, a rounded corner, the rim of a disc. Sketch the
+turn: a stepped edge, a rounded corner, a wavy side. Sketch the
 flange's profile in a plane at right angles to the edge, through one end of
 it: lines and arcs joined end to end, starting on the edge. Pick them as the
 **Flange Profile**, and the connected edges of one flat face, or their side
 faces, as the **Edge Path**. With **Tangent Chain** on, the path goes on by
-itself along the edges that run on smoothly. The flange joins the sheet:
-the result is one part that you can edit.
+itself along the edges that run on smoothly. The path needs two ends: a
+rim that closes on itself, such as a round disc's, does not work. Where the
+edges run all the way round, turn **Tangent Chain** off and leave one of them
+out. The flange joins the sheet: the result is one part that you can edit.
 
 The flange bends in two ways, and each has its own bend radius and
 K-factor:
@@ -3272,8 +3524,18 @@ K-factor:
   flange is laid flat.
 - **Transverse**: the turns across it, where the path changes direction. A
   sharp corner of the path is rounded, in the flange and in the face, so
-  that the flange is nowhere tighter than the radius. An arc you picked stays
-  as it is. The K-factor sets how much material the turn takes.
+  that the flange is nowhere tighter than the radius. This works between
+  straight edges, arcs and curves. An arc or a curve you picked keeps its
+  shape; a rounded corner only shortens it. The K-factor sets how much
+  material the turn takes.
+
+Where the path turns towards the flange, the flange needs room to be laid
+flat. Steep corners work too, up to 90 degrees and more, when the edges on
+both sides of the corner are long enough for the flange. Room runs out first
+where a steep corner has short edges beside it, or an arc that itself turns
+towards the flange. MitCad then says that the material would fold over
+itself. Make the flange lower, the transverse radius larger or the edges
+beside the corner longer.
 
 All four come from the sheet metal rules. To use another value for one of
 them, turn on **Own Longitudinal Radius**, **Own Longitudinal K-Factor**,
@@ -3447,6 +3709,9 @@ both bodies. The bodies keep their names.
      router cuts. With Rounded, the corners of the mortise have the
      radius of the **Tool Diameter**. The edges of the tenon are
      rounded to match, so the clearance is the same all around.
+     **Tool** fills the diameter in from a tool of the design's machines
+     or of your tool libraries (refer to
+     [Where CNC items live](appearances-and-rendering.md#where-cnc-items-live)).
 5. Click OK.
 
 When you change a size later, MitCad builds both bodies again. MitCad

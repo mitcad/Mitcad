@@ -96,6 +96,16 @@ impl Triangulation {
         }
         six / 6.0
     }
+
+    /// The area of the triangles.
+    pub fn area(&self) -> f64 {
+        (0..self.triangles.len())
+            .map(|t| {
+                let [a, b, c] = self.corners(t);
+                v3::norm(v3::cross(v3::sub(b, a), v3::sub(c, a))) / 2.0
+            })
+            .sum()
+    }
 }
 
 /// A body's surface for meshing (see the module).

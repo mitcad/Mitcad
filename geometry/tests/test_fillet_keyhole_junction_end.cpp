@@ -30,7 +30,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -41,7 +40,6 @@
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
-#include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
@@ -216,29 +214,6 @@ double largest_tolerance(const TopoDS_Shape& shape, double below = 1e9) {
   return worst;
 }
 
-// Writes `shape` as `<folder>/<name>.brep` when MITCAD_KEYHOLE_BREP_DIR
-// names a folder (for looking at a failing step's body).
-void write_step(const TopoDS_Shape& shape, const char* name) {
-  std::string folder;
-#ifdef _MSC_VER
-  char* value = nullptr;
-  std::size_t length = 0;
-  if (_dupenv_s(&value, &length, "MITCAD_KEYHOLE_BREP_DIR") == 0 && value != nullptr) {
-    folder = value;
-  }
-  std::free(value);
-#else
-  if (const char* value = std::getenv("MITCAD_KEYHOLE_BREP_DIR")) {
-    folder = value;
-  }
-#endif
-  if (folder.empty()) {
-    return;
-  }
-  const std::string path = folder + "/" + name + ".brep";
-  std::printf("  wrote %s: %s\n", path.c_str(), BRepTools::Write(shape, path.c_str()) ? "yes" : "no");
-}
-
 // The body before the junction's rounding, built in the stored design's
 // order; null where a step fails (a failed check).
 ShapePtr dressed_head() {
@@ -280,7 +255,6 @@ ShapePtr dressed_head() {
     }
     std::printf("  %s: lowest z %.3g, largest tolerance %.3g\n", step.feature, lowest_z(body->occt()),
                 largest_tolerance(body->occt()));
-    write_step(body->occt(), step.feature);
   }
   // (The two bevels meet at z = 0: the head keeps no bottom face, the
   // bottom is the stem's alone; the box takes in the faces' tolerances of

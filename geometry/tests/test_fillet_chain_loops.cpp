@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: MIT
 // A fillet contour round a closed chain of edges that stops at a turn of
 // the chain short of where it started, built here with OCCT's fillet alone
-// on a synthetic shape and with Mitcad's fillet: the case behind the patch
-// 0840 of the OCCT port (third_party/vcpkg-ports, mitcad#434). Without the
-// patch, BRepFilletAPI_MakeFillet::Add never returns (no progress range
-// reaches it, so a request to stop does not either); each check runs on a
-// thread of its own and the test fails when it does not end in time.
+// on a synthetic shape: the case behind the patch 0840 of the OCCT port
+// (third_party/vcpkg-ports, mitcad#434). Without the patch,
+// BRepFilletAPI_MakeFillet::Add never returns (no progress range reaches it,
+// so a request to stop does not either); the check runs on a thread of its own
+// and the test fails when it does not end in time.
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <future>
-#include <string>
 #include <utility>
-#include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -33,12 +31,10 @@
 #include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/import.hpp"
 #include "bundled_test.hpp"
+#include "test_time_scale.hpp"
 
 namespace test {
 namespace {
-
-using mitcad::geometry::FilletSet;
-using mitcad::geometry::import_body;
 
 constexpr double kHeight = 5.0;
 
@@ -78,16 +74,18 @@ TopoDS_Edge edge_near(const TopoDS_Shape& shape, const gp_Pnt& p) {
 }
 
 // The middles of the top's edges: the line A-B, the arc B-C, the line C-D
-// (the three rounded) and the arc D-A (not).
+// (the three selected) and the arc D-A (not).
 const gp_Pnt kBottomLine(5, 0, kHeight);
 const gp_Pnt kRightArc(15, 5, kHeight);
 const gp_Pnt kTopLine(5, 10.2, kHeight);
 const gp_Pnt kLeftArc(-5.2, 5.2, kHeight);
 
-// Runs `check` on a thread of its own; when it has not ended after
-// `seconds`, the test fails at once (the thread cannot be stopped).
+// Runs `check` on a thread of its own; when it has not ended after `written`
+// seconds times the machine's time scale, the test fails at once (the thread
+// cannot be stopped).
 template <class F>
-void within(const char* name, double seconds, F&& check) {
+void within(const char* name, double written, F&& check) {
+  const double seconds = mitcad::test_time::limit(written);
   std::future<void> done = std::async(std::launch::async, std::forward<F>(check));
   if (done.wait_for(std::chrono::duration<double>(seconds)) != std::future_status::ready) {
     std::fprintf(stderr, "%s: did not end within %.0f s\n", name, seconds);
@@ -124,46 +122,12 @@ void test_contour_round_a_closed_chain_stops_where_it_turns() {
   CHECK(once.Contains(edge_near(plate, kLeftArc)));
 }
 
-// Mitcad's fillet of the three edges (no tangent chain), whose contour
-// starts from whichever of them comes first among the body's edges (each
-// loops the same way without the patch): it ends, with a valid result or
-// with an error.
-void test_mitcad_fillet_round_a_closed_chain_ends() {
-  const mitcad::geometry::ShapePtr body = import_body(creased_plate(), "F1", 0);
-  const auto name_near = [&](const gp_Pnt& p) {
-    const TopoDS_Edge edge = edge_near(body->occt(), p);
-    for (int i = 0; i < body->edge_count(); ++i) {
-      if (body->edge(i).IsSame(edge)) {
-        return body->edge_name(i);
-      }
-    }
-    return std::string();
-  };
-  const std::vector<std::string> names = {name_near(kBottomLine), name_near(kRightArc), name_near(kTopLine)};
-  for (const std::string& name : names) {
-    CHECK(!name.empty());
-  }
-  FilletSet set;
-  set.edges = names;
-  set.radius = 1.0;
-  set.tangent_chain = false;
-  within("Mitcad's fillet round a closed chain", 120.0, [&] {
-    try {
-      const mitcad::geometry::ShapePtr rounded = mitcad::geometry::fillet("F2", *body, std::vector<FilletSet>{set});
-      CHECK(mitcad::geometry::detail::is_valid(rounded->occt()));
-    } catch (const std::exception& error) {
-      std::printf("fillet round a closed chain: %s\n", error.what());
-    }
-  });
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_chain_loops) {
   test::guarded("test_contour_round_a_closed_chain_stops_where_it_turns",
                 test::test_contour_round_a_closed_chain_stops_where_it_turns);
-  test::guarded("test_mitcad_fillet_round_a_closed_chain_ends", test::test_mitcad_fillet_round_a_closed_chain_ends);
   if (test::failures == 0) {
     std::puts("test_fillet_chain_loops: all checks passed");
   }

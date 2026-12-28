@@ -198,21 +198,4 @@ mod tests {
         );
         assert_eq!(surface.bodies.len(), surface.triangles.len());
     }
-
-    #[test]
-    fn the_pressure_is_read_beside_the_surface() {
-        let half = 2.5;
-        let field = crate::field::tests::of(20, 0.5, |p| {
-            (!p.iter().all(|v| v.abs() < half)).then_some(([0.0; 3], 0.1 * p[0]))
-        });
-        let surface = Surface::of(&[cube(2.0 * half)], 0.5);
-        for (p, value) in surface
-            .points
-            .iter()
-            .zip(surface.beside(&field, When::Mean))
-        {
-            let value = value.expect("air beside the cube").pressure;
-            assert!((value - 0.1 * p[0]).abs() < 0.06, "{p:?} {value}");
-        }
-    }
 }

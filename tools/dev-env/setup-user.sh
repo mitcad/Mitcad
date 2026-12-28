@@ -6,7 +6,8 @@
 # Run as the developer, not as root, after install-packages.sh.
 #
 # Optional: MITCAD_GPU_ADAPTER=NVIDIA selects the GPU Mesa uses under WSLg;
-# MITCAD_RENDER_CUDA=0 builds the renderer without its CUDA device.
+# MITCAD_RENDER_CUDA=0 builds the renderer without its GPU devices
+# (MITCAD_RENDER_HIP, MITCAD_RENDER_ONEAPI: below).
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -140,13 +141,18 @@ echo "export MITCAD_CEF_ROOT=\"$CEF_ROOT\"" >> "$HOME/.profile"
 
 # Every build has the render worker (docs/rendering.md "Building"): Cycles
 # and Open Image Denoise, built once outside the build folders; re-running
-# skips what is done. With Cycles' CUDA device and its kernels (mitcad#202),
-# which the releases need; MITCAD_RENDER_CUDA=0 leaves them out on a
-# development machine that does not want the kernels' build (about 10
-# minutes).
-# No CUDA on aarch64 (build-cycles.sh: the CPU device only there).
+# skips what is done. With Cycles' CUDA, HIP and oneAPI devices and their
+# kernels (mitcad#202, mitcad#7165); the releases need CUDA.
+# MITCAD_RENDER_CUDA=0 leaves all of them out on a development machine that
+# does not want the kernels' build; MITCAD_RENDER_HIP and MITCAD_RENDER_ONEAPI
+# (0 or 1) decide for AMD's and Intel's alone.
+# No GPU devices on aarch64 (build-cycles.sh: the CPU device only there).
 CYCLES_ARGS=()
-[ "${MITCAD_RENDER_CUDA:-1}" = 0 ] || [ "$SCCACHE_ARCH" = aarch64 ] || CYCLES_ARGS+=(--cuda)
+if [ "$SCCACHE_ARCH" != aarch64 ]; then
+  [ "${MITCAD_RENDER_CUDA:-1}" = 0 ] || CYCLES_ARGS+=(--cuda)
+  [ "${MITCAD_RENDER_HIP:-${MITCAD_RENDER_CUDA:-1}}" = 0 ] || CYCLES_ARGS+=(--hip)
+  [ "${MITCAD_RENDER_ONEAPI:-${MITCAD_RENDER_CUDA:-1}}" = 0 ] || CYCLES_ARGS+=(--oneapi)
+fi
 echo "== The render worker's libraries (build-cycles.sh ${CYCLES_ARGS[*]})"
 "$SCRIPT_DIR/build-cycles.sh" "${CYCLES_ARGS[@]}"
 

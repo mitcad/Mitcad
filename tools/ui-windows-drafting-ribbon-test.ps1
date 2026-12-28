@@ -25,6 +25,10 @@ if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
 # The screenshots' folder, with forward slashes.
 $env:MITCAD_TEST_WORK = $work.Replace('\', '/')
 $env:MITCAD_TEST_STEP_MS = '100'
+# With the labels the Model tab's Draw folds to one button in session 0's
+# 1024 px desktop, and Line and Rectangle have no buttons of their own to
+# click, as in tools/ui-windows-drafting-sheet-ribbon-test.ps1.
+Ui-IconsOnly
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/drafting-ribbon.mitcad-ui'
 Ui-StartApp 'drafting-ribbon' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle

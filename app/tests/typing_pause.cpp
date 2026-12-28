@@ -30,9 +30,9 @@ void check(bool condition, const char* expression, int line) {
 
 using namespace mitcad;
 
-// The test's pause, and a window three of them long in which nothing runs.
+// The test's pause, and a window two of them long in which nothing runs.
 constexpr int kPauseMs = 150;
-constexpr int kQuietMs = 3 * kPauseMs;
+constexpr int kQuietMs = 2 * kPauseMs;
 
 // The events for `ms` milliseconds.
 void wait(int ms) {
@@ -88,8 +88,7 @@ int typingPauseTests() {
   pause.typed(QStringLiteral("din 912"));
   pause.flush();
   CHECK(runs == QStringList({QStringLiteral("din 912")}));
-  wait(kQuietMs);
-  CHECK(runs.size() == 1);
+  CHECK(!pause.waiting());
 
   // Cleared: the empty search runs too.
   runs.clear();

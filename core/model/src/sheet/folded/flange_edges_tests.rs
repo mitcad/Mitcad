@@ -457,7 +457,7 @@ fn outline(region: &MaterialRegion) -> Vec<(u32, [f64; 2], [f64; 2])> {
 /// leaves part of the next bend uncovered is refused in words.
 #[test]
 fn a_walls_far_end_carries_the_next_bend_and_is_free_beside_it() {
-    let region = wall_polygon(
+    let (region, _) = wall_polygon(
         uid("F9"),
         300,
         6.0,
@@ -465,6 +465,7 @@ fn a_walls_far_end_carries_the_next_bend_and_is_free_beside_it() {
         (-2.0, 12.0),
         &[],
         Some((1.0, 9.0)),
+        (false, false),
         &[],
     )
     .expect("a wall");
@@ -486,7 +487,9 @@ fn a_walls_far_end_carries_the_next_bend_and_is_free_beside_it() {
         assert!(near(*a, p) && near(*b, q), "{slot}: {lines:?}");
     }
     // The last wall of a section keeps its far end whole, `51`.
-    let last = wall_polygon(uid("F9"), 300, 6.0, 10.0, (0.0, 10.0), &[], None, &[]).unwrap();
+    let whole = (0.0, 10.0);
+    let free = (false, false);
+    let (last, _) = wall_polygon(uid("F9"), 300, 6.0, 10.0, whole, &[], None, free, &[]).unwrap();
     let slots: Vec<u32> = outline(&last).iter().map(|(slot, _, _)| *slot).collect();
     assert_eq!(slots, [350, 351, 352, 353]);
     // A corner's line y >= x / 2 - 1 covers the whole root but leaves the
@@ -501,6 +504,7 @@ fn a_walls_far_end_carries_the_next_bend_and_is_free_beside_it() {
         (-2.0, 12.0),
         &[(cut, 58)],
         Some((1.0, 9.0)),
+        (false, false),
         &[],
     )
     .expect_err("the next bend uncovered");

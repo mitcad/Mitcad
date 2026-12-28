@@ -9,7 +9,7 @@
 # tools/cli/tests/cam_auto_bottom.json: a Contour's Tab Layout At Positions
 # takes a click on two of the outline's edges as two tabs, a click on a tab
 # takes it out; opened again both are there, Tab Shape Triangular is saved
-# with them, and Generate and Simulate take the operation.
+# with them, and Generate takes the operation.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-placed-tabs-test.sh
@@ -21,7 +21,6 @@ CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-cam-placed-tabs.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
-export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/cam-placed-tabs.mitcad-ui
 export MITCAD_CAM_LIBRARY_DIR=$WORK/cam-library
 "$CLI" run "$here/cli/tests/cam_auto_bottom.json" --save "$WORK/plate.mitcad" > "$WORK/cli.log" 2>&1 ||
@@ -34,5 +33,5 @@ for _ in $(seq 1 1000); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "CAM placed tabs driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'TestDriver: done' "two clicks on the outline are two tabs, kept when opened again, triangular, generated and simulated"
+ui_expect_log 'TestDriver: done' "two clicks on the outline are two tabs, kept when opened again, triangular, generated"
 ui_finish "UI CAM placed tabs: Contour's tabs where the outline is clicked, and their Triangular shape"

@@ -16,7 +16,9 @@ Each command, query and feature type of this topic has one entry here:
   [Minimum distance](#minimum-distance), [Surface quality analyses](#surface-quality-analyses),
   [Accessibility analysis](#accessibility-analysis), [Thickness analysis](#thickness-analysis),
   [Symmetry Check](#symmetry-check), [Curvature comb](#curvature-comb),
-  [Interference](#interference), [Surface type analysis](#surface-type-analysis);
+  [Interference](#interference), [Surface type analysis](#surface-type-analysis),
+  [Tolerance stack](#tolerance-stack),
+  [Manufacturing check](#manufacturing-check);
 - checks that keep nothing: [Continuity analysis](#continuity-analysis),
   [Check geometry](#check-geometry), [Comparison of bodies by their surfaces](#comparison-of-bodies-by-their-surfaces).
 
@@ -143,7 +145,8 @@ shows another component than the part's ("the link of the mount frame
 leads to another component than the one with the frame: pick the frame
 again"; at recompute the feature fails). A design saved with an unlinked
 one opens, the frame read as if the two components were placed alike,
-until the feature is edited.
+until the feature is edited. A joint origin of another component, linked by
+its own uid, gives the same plane, line and point.
 
 `datum_links` follow reparenting, copies and moves as `links` do, and count
 as references for the design policy.
@@ -886,25 +889,23 @@ adds it (app/COMMANDS.md, "Make Parameter from Measure").
 
 Tests: `core.model.analysis` (`measured_parameter_4708_tests.rs`, mock
 kernel, whose `measures_edge_lengths` gives an edge's length: a total
-length driving a later Extrude and following the box, a gone pick, Undo,
-the order refusal, the distance across parallel faces, the refusals;
+length driving a later Extrude and following the box, a gone pick,
+the order refusal;
 `measured_parameter_4787_tests.rs`: with a sub-component active, its own
 box's total length and a held component's edge through that occurrence,
-holding and following their boxes, and paths from the root failing;
+holding and following their boxes;
 `measured_parameter_5597_tests.rs`: two holes' walls, their axis and
 maximum distances as the `measure` query gives them, following the second
-hole moved, a half wall and planes without them;
+hole moved;
 `measured_parameter_5629_tests.rs`: two faces of a box, their boundary,
-outer and inner following the box, the faces gone, a sheet plate's Flat
-Pattern boundary following its width, a body that is no sheet, the
-refusals; the boundary's rules in
+outer and inner following the box, a sheet plate's Flat
+Pattern boundary following its width; the boundary's rules in
 `core/model-leaves/src/features/measured_parameter/boundary_tests.rs`;
 `measured_parameter_6005_tests.rs`: one face's boundary, outer and inner
 equal to the `measure` query's with and without holes, following the
 box; a corner's, a construction point's and the origin's X, Y and Z;
 Δx, Δy and Δz between the box and a construction point, signed both
-ways, and across two parallel faces, equal to the query's `main_points`;
-a gone corner, the refusals),
+ways, equal to the query's `main_points`; a gone corner),
 `cli.measured_parameter_6005` (`tools/cli/tests/measured_parameter_6005.json`,
 real kernel: a box top with a hole and a cylinder's wall with a cross
 hole, their boundary, outer and inner as the query gives them; a hole's
@@ -1095,6 +1096,8 @@ Set in the row and view menus (app/COMMANDS.md "Selection Sets"). Code:
 | `datum` | `uid` (`F3`, or an origin datum by id or name in any case: `"xy"`, `"XY"`, `"xz"`, `"yz"`, `"x"`, `"y"`, `"z"`, `"origin"`) | `type` `plane`: `origin`, `normal`, `x_axis`, `y_axis`; `axis`: `origin`, `direction`; `point`: `point`; `display_size`, `screen_size` and `drawn` as `datums` gives them |
 
 A coordinate system's or a joint origin's datum is a plane with its frame.
+Where a feature wants a line or a point, a joint origin also gives its z axis
+through its origin, and its origin; a coordinate system does not.
 `display_size` is set by `set_datum_display_size` ([Display size of
 construction planes and
 axes](app-and-agents.md#display-size-of-construction-planes-and-axes))
@@ -1179,9 +1182,11 @@ area of the end face:
 A selection is one of:
 
 - **Fields:** `{"body": "F2.b0"}` with an optional `"face"`, `"edge"` or
-  `"vertex"`, or `"opening"` and `"at"` (one open edge, below), or
+  `"vertex"`, or `"opening"` and `"at"` (one open edge, below),
   `{"datum": "F5"}` (a construction feature, or an origin
-  datum), either with an optional `"occurrence"` ([Measure in the
+  datum), or `{"sketch": "F4", "curve": "c3"}` or `{"sketch": "F4",
+  "point": "p1"}` (a sketch's curve or point, below), each with an
+  optional `"occurrence"` ([Measure in the
   design](#measure-in-the-design));
 - **an entity** as `ui_state` lists the selection (below);
 - **text:** `"Body1"`, `"F2.b0"`, `"Body1/F2:end(r{c5})"`, `"xy"`, `"F5"`.
@@ -1233,10 +1238,12 @@ every refusal names the values that would be taken (`api::analysis`
   owner}`, `plane`, `axis` and `point` are `{"datum": owner}` (`name`
   empty), each with the entity's `occurrence`; so `{"kind": "point",
   "owner": "origin", "name": "", "occurrence": "O1/O3"}` is that
-  occurrence's origin point. Other kinds (sketch curves, profiles,
-  components, sketches, features) are refused (`a sketch entity cannot be
+  occurrence's origin point. `sketch_curve` and
+  `sketch_point` are `{"sketch": owner, "curve" | "point": name}`. Other
+  kinds (profiles, components, sketches, features) are refused (`a sketch
+  entity cannot be
   measured: …`), as is an entity that also gives `body`, `face`, `edge`,
-  `vertex`, `datum`, `opening` or `at`.
+  `vertex`, `datum`, `opening`, `at`, `sketch`, `curve` or `point`.
 - **One open edge of a surface body.** An edge of one face only, on the
   open boundary of a surface body, has no name. It is given by the opening it lies on, as a
   definition names one (`faces`, the faces the opening's edges bound, and
@@ -1255,14 +1262,24 @@ every refusal names the values that would be taken (`api::analysis`
   edge where it was picked: pick the edge again`), and so is an `opening`
   without `at` or the other way round. A Measured Parameter and the
   annotations take named picks only.
+- **A sketch's curve or point.** `{"sketch": "F4", "curve":
+  "c3"}` or `{"sketch": "F4", "point": "p1"}`, with an optional `occurrence`,
+  is `a` or `b` as any other pick, where the sketch as last solved has it: a
+  curve answers as an edge, a point as a vertex, and `between` has the
+  distance, the angle, `axis_distance` and `center_distance` as for a body's
+  edges and vertices. The exact curve is measured (`Kernel::free_curves`,
+  `core/model-api/src/measure_sketch_picks.rs`). A curve or point the sketch
+  does not have is refused (`Sketch1 has no solved c99`). The selection card
+  shows a pair of sketch picks from it.
 
-Tests: `api::measure_tests` (`errors_name_the_occurrences_that_place_a_selection`,
-`occurrence_paths_are_taken_by_names`, `origin_datums_are_taken_by_name`,
+Tests: `api::measure_tests` (`occurrence_paths_are_taken_by_names`,
 `the_entity_form_measures_as_the_fields`: a component placed three times
-in a nested assembly, and twelve times for the list's limit),
+in a nested assembly),
 `measure_open_edge_6374_tests` (open edges on the mock kernel) and
 `cli.measure_open_edges_6374` (`tools/cli/tests/measure_open_edges_6374.json`,
-OCCT: an open box's rim and a tube's round ends).
+OCCT: an open box's rim and a tube's round ends),
+`measure_sketch_pick_6968_tests` (sketch curves and points on the mock
+kernel) and `cli.measure_sketch_picks_6968` (OCCT).
 
 ### Measure in the design
 
@@ -1534,11 +1551,9 @@ frustum; a drilled ball, outer 0 and its holes 12π mm; a drilled ring,
 the holes off and across its seam, outer 0),
 `core/model-api/src/analysis.rs` (`boundary_split_tests`: the two fields
 and the CLI's text, none without holes, a curved face's fields and text,
-outer 0 kept), `cli.measure_boundary_split`,
-`cli.measure_boundary_split_text` and `cli.measure_boundary_split_side_text`
+outer 0 kept), `cli.measure_boundary_split_text`
 (`tools/cli/tests/measure_boundary_split.json`: the plate made by the CLI,
-its top and bottom faces' three lengths, its side face without the split),
-`cli.measure_boundary_split_curved` and
+its top and bottom faces' three lengths),
 `cli.measure_boundary_split_curved_text`
 (`tools/cli/tests/measure_boundary_split_curved.json`: a quarter tube's
 outer wall with two round holes, alone and as the second pick beside a
@@ -1592,9 +1607,8 @@ Code: `core/model/src/sheet/flat_dxf.rs` (`boundary_lengths`),
 `flat_dxf_tests.rs` (`boundary_lengths_are_the_drawn_contours`: the
 developed L's outer and inner lengths are its DXF drawing's `CUT_OUTER`
 and `CUT_INNER` entities' lengths; `a_curved_contour_is_measured_along_the_curve`),
-`core.model.analysis` (`measure_flat_pattern_5421_tests.rs`, mock kernel:
-a 40 × 20 Face's 120 mm with and without a Flat Pattern item, a block
-without `flat_pattern`) and `cli.measure_flat_pattern_boundary`
+`core.model.analysis` (`measured_parameter_5629_tests.rs`, mock kernel:
+a plate's boundary following its width) and `cli.measure_flat_pattern_boundary`
 (`tools/cli/tests/measure_flat_pattern_boundary.json`: a 2 mm bracket
 with two 90° bends and a 10 mm hole, its blank 131.31 × 60 mm as the Flat
 Pattern view gives it, its DXF's four outline lines and one circle,
@@ -1657,7 +1671,7 @@ callout of the last pick points there.
 
 Tests: `core/model-tests/analysis/src/measure_click_3551_tests.rs` (a
 click through two nested occurrences, a root body's, none without a
-click, two numbers refused).
+click).
 
 ### Bounded face separation
 
@@ -1687,7 +1701,8 @@ ordinary measure query. Supporting planes that intersect outside the
 selected faces do not turn the bounded minimum into zero; touching or
 intersecting bounded faces do have minimum zero. `offset` means
 perpendicular separation of parallel supporting planes. The idle
-selection card requests this query automatically for exactly two faces.
+selection card requests this query automatically for exactly two faces,
+and without `face_range` for any other two picks.
 
 Tests: `cli.face_separation` checks a known parallel gap, an angled pair
 with minimum 5 mm and maximum 17 mm whose supporting planes meet outside
@@ -1905,13 +1920,11 @@ also gives each body's overall size and its topology, and their totals
   a body's `bounding box [min] to [max], size X x Y x Z mm` and `F faces,
   E edges, V vertices`, and the totals' before the `Total:` line.
 
-Tests: `physical_properties_tests` (core/model-tests/analysis: two boxes,
-one in a turned component, along the design's axes; the counts; a
+Tests: `physical_properties_tests` (core/model-tests/analysis: a
 component's bodies with its sub-component's; a component placed twice
 and moved, an entry per occurrence with the total the `center_of_mass`
 query's; an occurrence in a component with a default material), the
-unit test of the turned inertia tensor in `physical_extent.rs`, `cli.analysis`
-(`tools/cli/tests/analysis.json`, on the OCCT kernel), the Physical
+unit test of the turned inertia tensor in `physical_extent.rs`, the Physical
 Properties steps of `tools/ui-modify-more-test.sh` and
 `tools/ui-windows-workflow-test.ps1`.
 
@@ -1919,9 +1932,9 @@ Properties steps of `tools/ui-modify-more-test.sh` and
 
 The values themselves (`volume` mm³, `area` mm², `mass` kg, `density`
 g/cm³, `principal_moments` kg mm², points and boxes in mm) are the
-model's; the window converts them for its Units choice (app/COMMANDS.md
-*Physical Properties*), so a choice never asks the model again and changes
-nothing in the design. Beside them the answer gives:
+model's; the window converts them for its Units, Mass and Density choices
+(app/COMMANDS-3.md *Physical Properties*), so a choice never asks the model
+again and changes nothing in the design. Beside them the answer gives:
 
 | Field | Meaning |
 |---|---|
@@ -2001,10 +2014,8 @@ gives the same value everywhere.
   rule.
 - Accuracy: within 1e-9 (relative) of the exact value for planes,
   cylinders, cones, spheres, tori, extrusions, revolutions and B-spline
-  faces of the tests, and within 1e-8 of a reference integration for
-  lofts and their shells and offsets (`geometry.accurate_volumes`: an
-  adaptive Gauss-Kronrod rule for curved faces, a dense polygon through
-  the boundary curves for plane ones). The geometry kernel's own rules
+  faces of the tests (`geometry.accurate_volumes`; a loft and its shells
+  in `geometry.merged_loft_volumes`). The geometry kernel's own rules
   (OCCT's `BRepGProp`, with or without an accuracy) integrate along a
   face's boundary curves alone, so where an offset leaves gaps between
   the curves' ends (within the edges' tolerance) they leave out a strip
@@ -2081,9 +2092,11 @@ browser's Analysis folder. Each is a `def` with a `type`:
 | `accessibility` | `Accessibility1`, … | an [accessibility analysis](#accessibility-analysis): its bodies, method, direction or plane, flip, tool radius and obstacles | `approach` (where the tool comes from at the marker) |
 | `interference` | `Interference1`, … | an [interference check](#interference) | — |
 | `thickness` | `Thickness1`, … | a [thickness analysis](#thickness-analysis) | `limits` |
+| `manufacturing` | `Manufacturing1`, … | a [manufacturing check](#manufacturing-check) | — |
 | `curvature_comb` | `CurvatureComb1`, … | a [curvature comb](#curvature-comb) | — |
 | `symmetry` | `Symmetry1`, … | a [symmetry check](#symmetry-check) | `plane` {`origin`, `normal`} |
 | `surface_type` | `SurfaceType1`, … | a [surface type analysis](#surface-type-analysis): its bodies and faces | — |
+| `tolerance_stack` | `ToleranceStack1`, … | a [tolerance stack](#tolerance-stack): its chain of dimensions, direction, gap and target | — |
 
 Each analysis gets `error` in the `analyses` query instead, in words,
 while what it needs is not there at the marker (a body, a face, a
@@ -2092,11 +2105,12 @@ shows it red with the reason. Each kind's own section says which.
 
 | Command | Fields | Result |
 |---|---|---|
-| `add_analysis` | `def`, `name` (the next free one of the type's default names, above, when left out) | `name`; undo step `Add Section1`. It is shown and the others are hidden; an interference check is never shown and leaves the others as they are |
-| `edit_analysis` | `name`, `def`, `visible` (optional: true shows it and hides the others, false hides it; as it was when left out; true is refused for an interference check) | undo step `Edit Section1` unless nothing changes |
-| `set_analysis_visible` | `name`, `visible` | undo step `Show Section1` / `Hide Section1` unless nothing changes; showing hides the others. Showing an interference check is refused in words, hiding it changes nothing |
+| `add_analysis` | `def`, `name` (the next free one of the type's default names, above, when left out) | `name`; undo step `Add Section1`. It is shown and the others are hidden; an interference check and a tolerance stack are never shown and leave the others as they are |
+| `edit_analysis` | `name`, `def`, `visible` (optional: true shows it and hides the others, false hides it; as it was when left out; true is refused for an interference check and a tolerance stack) | undo step `Edit Section1` unless nothing changes |
+| `set_analysis_visible` | `name`, `visible` | undo step `Show Section1` / `Hide Section1` unless nothing changes; showing hides the others. Showing an interference check or a tolerance stack is refused in words, hiding it changes nothing |
 | `rename_analysis` | `name`, `new_name` | undo step `Rename Section1` |
 | `delete_analysis` | `name` | undo step `Delete Section1` |
+| `duplicate_analysis` | `name`, `new_name` (`Section1 (2)`, the next free number, when left out) | `name`; undo step `Duplicate Section1`. The copy stands right after it and is not shown; a broken one is copied too |
 
 | Query | Fields | Result |
 |---|---|---|
@@ -2104,8 +2118,8 @@ shows it red with the reason. Each kind's own section says which.
 
 - At most one analysis is shown at a time: one section cuts the bodies.
   Showing one hides the others, also in a file read with several shown
-  (the first shown stays). An interference check is never shown
-  (`AnalysisDef::is_drawn`).
+  (the first shown stays). An interference check and a tolerance stack
+  are never shown (`AnalysisDef::is_drawn`).
 - Analyses change no geometry and recompute nothing. They are saved in
   the design file (`"analyses": [...]`, each in its file form with
   `"visible"` only when false, left out when there are none; files
@@ -2360,7 +2374,7 @@ shelled body's inner offset faces) is read like any other, so such a body
 is sectioned like any other. `cli.section_bounds_reported`
 (`tools/cli/section-bounds-reported-test.py`, on a reported design under
 `MITCAD_MITCAD_REPORTED`; skipped without it) checks the shelled bottle's
-box (`mitcad-cli info --properties`) at its own sides, its sections at YZ
+box (the `properties` query) at its own sides, its sections at YZ
 moved 48 mm (also in design coordinates and through a kept analysis), at
 YZ and at XY moved 114 mm (one body cut, an area and an outline), and YZ
 moved 114 mm, past the body (kept whole, or removed whole when flipped).
@@ -2493,7 +2507,7 @@ name.
 
 | Query | Fields | Result |
 |---|---|---|
-| `min_radius_analysis` | `bodies`, `faces` as above (every body at the marker when both are empty or left out), `limit` (mm; none when left out), `deviation` (mm, the marked faces' mesh; the 3MF export's 0.03 when left out), `triangles` (true; false: the numbers only) | `smallest` (mm, the smallest radius of all, null when no face bends), `at` (where it is, design coordinates), `body`, `body_name`, `face` (its face's name), `limit`, `under_count` and `under_area` (the faces under the limit, their exact area in mm²), `bodies`: [{`body`, `name`, `faces` (how many were analysed), `smallest`, `at`, `face`, `under_count`, `under_faces` (their names), `under_area`, `triangles`: the marked faces' triangles [[x, y, z, x, y, z, x, y, z], …]}] |
+| `min_radius_analysis` | `bodies`, `faces` as above (every body at the marker but a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) when both are empty or left out), `limit` (mm; none when left out), `deviation` (mm, the marked faces' mesh; the 3MF export's 0.03 when left out), `triangles` (true; false: the numbers only) | `smallest` (mm, the smallest radius of all, null when no face bends), `at` (where it is, design coordinates), `body`, `body_name`, `face` (its face's name), `limit`, `under_count` and `under_area` (the faces under the limit, their exact area in mm²), `bodies`: [{`body`, `name`, `faces` (how many were analysed), `smallest`, `at`, `face`, `under_count`, `under_faces` (their names), `under_area`, `triangles`: the marked faces' triangles [[x, y, z, x, y, z, x, y, z], …]}] |
 
 A radius equal to the limit is not under it. A body is analysed where
 Print Analysis analyses it (its first shown occurrence, else its first),
@@ -2517,7 +2531,7 @@ Radius"). Code: `core/model/src/document/analyses.rs`
 `core/model-tests/analysis/src/min_radius_tests.rs` (the mock kernel's
 block with sides taken for roundings of 2, 5 and 10 mm: 2 mm at the 2 mm
 one, a limit of 4 mm marking it alone, 6 mm two; a block of planes
-reporting none; refusals, a lost body, saved and read back),
+reporting none; saved and read back),
 `core/tests/test_bridge.cpp` (`test_minimum_radius_of_a_filleted_block`:
 the real kernel's block with fillets of 2, 5 and 10 mm, the smallest 2 mm
 on the 2 mm fillet, a limit of 4 mm marking that face alone with its
@@ -2545,7 +2559,7 @@ names `MinDistance1`, `MinDistance2`, …):
 
 | Field | Value |
 |---|---|
-| `first`, `second` | each at least one pick, as the `measure` query's selections given as fields: `{"body"}` a body, `{"body", "face" \| "edge" \| "vertex"}` a face, edge or vertex of it, each with an optional `"occurrence"` (a path from the root, `"O1/O3"`, for a body of a component placed more than once); or `{"occurrence"}` alone, a component as placed there: every body in that occurrence and in the components inside it (`""` the root: every body of the design). Datums are refused. Faces, edges and vertices follow the model by their topological names |
+| `first`, `second` | each at least one pick, as the `measure` query's selections given as fields: `{"body"}` a body, `{"body", "face" \| "edge" \| "vertex"}` a face, edge or vertex of it, each with an optional `"occurrence"` (a path from the root, `"O1/O3"`, for a body of a component placed more than once); or `{"occurrence"}` alone, a component as placed there: every body in that occurrence and in the components inside it (`""` the root: every body of the design), without a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) where there is another body. Datums are refused. Faces, edges and vertices follow the model by their topological names |
 | `clearance` | mm, greater than zero; left out (the default): no clearance checked |
 
 Other fields are refused, in commands and in design files.
@@ -2598,13 +2612,11 @@ Code: `core/model/src/document/analyses.rs` (`MinimumDistanceAnalysis`,
 (`min_distance` with a progress range), `core/cpp/bridge/analysis.cpp`
 (`analysis_between`). Tests: `core.model`
 (`core/model-tests/analysis/src/minimum_distance_tests.rs`): two boxes
-5 mm apart give 5 mm and their closest points, touching ones 0; a 6 mm
-clearance marks the pair, 4 mm and 5 mm do not; a component stands for its
+5 mm apart give 5 mm and their closest points, touching ones 0; a component stands for its
 bodies, the far one not measured; several picks a side; a body against
 itself refused in words; kept as `MinDistance1`, measured again after a
 parameter change and an occurrence moved, edited, hidden by a section;
-refused definitions; a deleted body said in words until undone; saved and
-read back. `api::min_distance::tests` (boxes apart, meeting, unknown).
+saved and read back. `api::min_distance::tests` (boxes apart, meeting, unknown).
 `geometry.analysis` (`test_distance_cancelled`: a stopped range stops the
 distance of a sphere and a box, an empty one measures 3 mm).
 
@@ -2744,7 +2756,7 @@ An accessibility analysis is kept in the document as an
 | `occurrence` | the direction's or plane's occurrence, as a section's |
 | `flip` | the direction reversed; not with the plane method |
 | `tool_radius` | mm, 0 or more (default 0: a ray) |
-| `obstacles` | picks `{"body"}` (its every placement), `{"body", "occurrence"}` or `{"occurrence"}` (every body it places; `""` all); empty: only the analysed bodies; left out: every shown body |
+| `obstacles` | picks `{"body"}` (its every placement), `{"body", "occurrence"}` or `{"occurrence"}` (every body it places, without a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) where there is another; `""` all); empty: only the analysed bodies; left out: every shown body but a reference wing |
 
 The analysed bodies are always in their own way. Other fields are
 refused; so are no body, a negative tool radius, the plane method without
@@ -2849,7 +2861,7 @@ with a boss 5 mm high, each triangle's wall, 2 and 5 mm found, one region
 of 2382 mm² under 2.5 mm, two regions over 4 mm;
 `a_large_triangle_under_a_boss_and_beside_it_is_coloured_in_pieces`),
 `core/model-tests/analysis/src/thickness_analysis_tests.rs` (the limits
-from a Plastic Rule, given or off, edits, undo and redo, refusals, saved
+from a Plastic Rule, given or off, edits, undo and redo, saved
 and read back, the query on the mock kernel's plate),
 `core/preview/src/overlay_tests.rs`, the UI tests
 `tools/ui-thickness-analysis-test.sh`, `app.ui-windows-thickness-analysis`
@@ -2938,7 +2950,7 @@ Draft Analysis' pull.
 
 | Query | Fields | Result |
 |---|---|---|
-| `symmetry_check` | `bodies` (every solid body at the marker when empty or left out), `mode`, `references`, `occurrences`, `tolerance` as above, `deviation` (mm; the 3MF export's 0.03 when left out), `triangles` (true; false: the faces and areas only) | `plane` {`origin`, `normal`}, `tolerance`, `bodies`: [{`body`, `name`, `faces`: [{`face` (its name, or null), `class`, `area`}], `area`, `symmetric_area`, `asymmetric_area`, `unique_area` (mm²), `symmetric_share`, `asymmetric_share`, `unique_share` (0 to 1), `symmetric` (every face `symmetric`), `triangles`: {`symmetric`, `asymmetric`, `unique`: [[x, y, z, x, y, z, x, y, z], …]}}], and `area`, the three areas and shares of all the bodies together (weighted by their areas) and `symmetric` (every body's) |
+| `symmetry_check` | `bodies` (every solid body at the marker but a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) when empty or left out), `mode`, `references`, `occurrences`, `tolerance` as above, `deviation` (mm; the 3MF export's 0.03 when left out), `triangles` (true; false: the faces and areas only) | `plane` {`origin`, `normal`}, `tolerance`, `bodies`: [{`body`, `name`, `faces`: [{`face` (its name, or null), `class`, `area`}], `area`, `symmetric_area`, `asymmetric_area`, `unique_area` (mm²), `symmetric_share`, `asymmetric_share`, `unique_share` (0 to 1), `symmetric` (every face `symmetric`), `triangles`: {`symmetric`, `asymmetric`, `unique`: [[x, y, z, x, y, z, x, y, z], …]}}], and `area`, the three areas and shares of all the bodies together (weighted by their areas) and `symmetric` (every body's) |
 
 Areas are the faces' triangles as Draft Analysis takes them (each body's
 `Kernel::triangle_mesh_faces` at the mesh tolerance), grouped by their
@@ -2961,10 +2973,10 @@ Check"). Code: `core/model/src/document/symmetry_analysis.rs`
 `Document::symmetry_classes`), `core/model-api/src/print.rs`
 (`SymmetryOps`), `geometry/src/symmetry_check.cpp` (`symmetry_check`,
 `faces_centroid`), `core/cpp/bridge/symmetry_check.cpp`. Tests:
-`core/model-tests/analysis/src/symmetry_check_tests.rs` (the definition,
-the three plane modes, refusals, the query's classes, areas and status on
+`core/model-tests/analysis/src/symmetry_check_tests.rs` (the
+plane from two faces and two points, the query's classes, areas and status on
 the mock kernel's boxes, two bodies of different areas, lost and repaired
-references, a failed computation, the lifecycle, saved and read back) and
+references, a failed computation, saved and read back) and
 `geometry.symmetry_check` (`geometry/tests/test_symmetry_check.cpp`, the
 real kernel: a centered box about its middle and its face x = 10, the plane
 moved 0.0025, 0.005 (exactly at the tolerance) and 0.01 mm, blind holes of
@@ -3124,16 +3136,14 @@ equality, a short bump under the limit without a tooth, opposite bends
 alike, Read Radius bent, straight and undefined, a placed curve,
 `a_curve_that_stands_still_has_undefined_curvature`),
 `core/model-tests/analysis/src/curvature_comb_tests.rs` (the query on
-sketch curves in the design's and the sketch's coordinates, an edge's
-B-spline and circle on the mock kernel, geometry items, refusals),
+sketch curves, an edge's B-spline and circle on the mock kernel, geometry
+items),
 `core/model-tests/analysis/src/curvature_comb_3636_tests.rs` (a 3D
-sketch's fitted and control-point splines in its frame and in an
-occurrence away from the origin, an included helix, density and scale
-independence, ties, a line's reading, the kept analysis saved, edited,
+sketch's fitted and control-point splines in an occurrence away from the
+origin, density and scale independence, a line's reading, the kept analysis saved, edited,
 shown one at a time and red once a curve is removed),
 `core/model-tests/analysis/src/curvature_comb_3702_tests.rs` (still,
-bent and straight splines by their geometry; a 2D sketch's fit point
-spline and a 3D sketch's spline), the app unit test `curvature_comb` and
+bent and straight splines by their geometry), the app unit test `curvature_comb` and
 the UI tests `tools/ui-curvature-comb-test.sh`,
 `app.ui-windows-curvature-comb` and `app.ui-macos-curvature-comb`.
 
@@ -3141,7 +3151,7 @@ the UI tests `tools/ui-curvature-comb-test.sh`,
 
 | Query | Fields | Result |
 |---|---|---|
-| `interference` | `bodies` (default all; each a body uid, every placement of the body, or `{"body", "occurrence"}`, the body where that occurrence path places it, by ids or names), or `name` (a kept interference check: its bodies, all when it has none), `min_volume` (mm³, default 1e-6), `threads` (whether mating threads are recognised, [Threaded joints in the interference check](#threaded-joints-in-the-interference-check); left out: as the kept check has it, else true) | `bodies` (count of the placements checked), `pairs`: `a`, `b` (body uids), `names`, `volume`, and where a component places either body `occurrences` (the two paths by ids, `""` for a root body) and `occurrence_names` (the same by names), and unless `threads` is false `kind`, `excused_volume`, `remaining_volume` and, where there are any, `threads` and `diagnostics`; `uncomputed` (the same fields without `volume`), only when there are [pairs whose overlap could not be computed](assemblies.md#pairs-whose-overlap-could-not-be-computed); `warning` (text for an agent) when there are such pairs, or when no `bodies` were given and the design's bodies make more than 1000 pairs |
+| `interference` | `bodies` (default all; each a body uid, every placement of the body, or `{"body", "occurrence"}`, the body where that occurrence path places it, by ids or names), or `name` (a kept interference check: its bodies, all when it has none), `min_volume` (mm³, default 1e-6), `threads` (whether mating threads are recognised, [Threaded joints in the interference check](#threaded-joints-in-the-interference-check); left out: as the kept check has it, else true), `motion` with its own fields (checked while the design moves: [Interference over a motion](#interference-over-a-motion)) | `bodies` (count of the placements checked), `pairs`: `a`, `b` (body uids), `names`, `volume`, and where a component places either body `occurrences` (the two paths by ids, `""` for a root body) and `occurrence_names` (the same by names), and unless `threads` is false `kind`, `excused_volume`, `remaining_volume` and, where there are any, `threads` and `diagnostics`; `accepted`, only when the design has [accepted overlaps](#accepted-overlaps); `uncomputed` (the same fields without `volume`), only when there are [pairs whose overlap could not be computed](assemblies.md#pairs-whose-overlap-could-not-be-computed); `warning` (text for an agent) when there are such pairs, or when no `bodies` were given and the design's bodies make more than 1000 pairs |
 
 The `interference` query, a kept interference check and the
 `analysis_shape` request `interference` check each body where the design
@@ -3257,13 +3267,10 @@ Code: `core/model-api/src/analysis.rs` (`InterferenceTarget`,
 (`core/model-tests/analysis/src/interference_analysis_tests.rs`: a check
 of two of three bodies kept as `Interference1` and run again after a
 parameter raises one clear (none) and half way (half the volume), a body
-added since left out of it; a check of every body that takes in a body
-added later; never shown, a shown section left shown, showing refused,
+added since left out of it; never shown, a shown section left shown, showing refused,
 edited; a file without `visible` read with the section shown; a deleted
 body said in words until an undo or an edit, two gone said with their
-count; refused definitions and queries; saved and read back, renamed, and
-the bodies, the file and the undo history unchanged by keeping and running
-the checks; `interference_placement_tests.rs`: three boxes in sibling
+count; `interference_placement_tests.rs`: three boxes in sibling
 components, A–B before and A–C after the occurrences are moved, with the
 overlap drawn there; nested rotated and translated occurrences; two
 placements of one body overlapping each other, the only body of the
@@ -3298,7 +3305,9 @@ class before it: `g2` needs `g1` and `g0`, `g1` needs `g0`; `none` is a
 gap wider than its tolerance. A seam (where a closed face meets itself)
 is measured between its two sides. A free edge (one face) and an edge
 none of whose samples has a normal on both faces (a pole) are
-`unmeasured`. Degenerate edges are left out.
+`unmeasured`. A sample where a face comes to a point (the corner a loft's
+side tapers to, a cone's apex) has no normal there and is passed over.
+Degenerate edges are left out.
 
 | Query | Fields | Result |
 |---|---|---|
@@ -3365,7 +3374,7 @@ geometry (`Kernel::check_geometry`, `geometry/src/geometry_check.cpp`):
 | `collapsed_face` | a face no wider than its tolerance, `value` its width (twice its area over its perimeter) | `invalid` |
 | `small_face` | a face narrower than `small` (a sliver), `value` its width | `warning` |
 | `self_intersecting_face` | a face whose boundary crosses itself or whose boundaries cross (the checker's `BRepCheck_SelfIntersectingWire`, `BRepCheck_IntersectingWires`), or whose surface folds over itself inside its boundary (an own check, the kernel's checker has none: the surface's normals on a 24 x 24 grid of its parameter range, neighbours turned against each other followed to where the normal turns over; a fold where it still turns by more than about 154° there, inside the face; `detail` `the surface folds over itself`, `at` the fold) | `invalid` |
-| `intersecting_faces` | faces, edges or vertices of the body that cross where they share nothing, at least one a face (the kernel's non-destructive self-interference check; only with `intersections`); faces only touching along free edges, which the gaps report, are left out (edges crossing at a point do not count) | `invalid` |
+| `intersecting_faces` | faces, edges or vertices of the body that cross where they share nothing, at least one a face (the kernel's non-destructive self-interference check; only with `intersections`); faces only touching along free edges, which the gaps report, are left out (edges crossing at a point do not count); a face said to cross itself where every crossing found is one place of its surface taken twice crosses nothing and is left out too | `invalid` |
 | `orientation` | faces whose normals disagree across their edge (the edge runs the same way in both): one face when every neighbour disagrees with it (the face turned over), else the two | `invalid` |
 | `inside_out` | a closed solid whose faces agree but point into it (negative volume), its faces | `invalid` |
 | `invalid` | what else the kernel's checker finds, `part` where (`vertex`, `edge`, `face` or `shell`), `detail` its status names | `invalid` |
@@ -3430,6 +3439,10 @@ in the first body's coordinates, then each body's edge (by name, or a free
 edge by its opening as above, each with its own `body` and `occurrence`),
 so that the view paints both edges.
 
+In a model job a cancel ends the query with `the computation was canceled`
+within a moment, wherever the check is, and starts neither the next body
+nor the gaps between bodies; the findings so far are not returned.
+
 A box, a cylinder and a knife edge of 1.7° have no findings. A box's five
 faces as a surface body have one `opening` (`opening`, 40 mm round for a
 10 mm cube); the same shell as a solid has it `invalid`.
@@ -3451,25 +3464,23 @@ squares and boxes through each other, a turned face, a solid inside out,
 the body read only; two squares as two bodies 0.05 mm apart, one gap
 between them, also placed by moves and by a mirror, none within 0.01 mm;
 a face folding over itself, at its fold, and no fold in a tight hairpin
-bend, a sphere, a torus and a cylinder),
-`geometry.geometry_check_imported`
-(`geometry/tests/test_geometry_check_imported.cpp`: a single-face surface
-model of OCCT's published test data read as the STEP import reads it, from
-`MITCAD_OCCT_TEST_DATA`, skipped without it: its one opening, 240 mm
-round, and nothing else; placed twice 70.05 mm apart, one gap of
-0.05 mm), the limits and places in `check_geometry.rs`,
+bend, a sphere, a torus and a cylinder; a cancel in the check's own passes,
+among the crossing faces and among the gaps between two bodies),
+the limits and places in `check_geometry.rs`,
 `core/model-tests/analysis/src/check_geometry_tests.rs` (the mock
 kernel; two surface patches 0.05 mm apart: a gap between them painting
-both, none within 0.01 mm or for one body given twice), the application's
+both; a cancel before the check, during a body and during the gaps), `core.bridge` (a kernel call deaf
+to the cancel given up), the application's
 `app/tests/check_geometry.cpp` and the UI tests
-`tools/ui-check-geometry-test.sh`, `app.ui-windows-check-geometry` and
+`tools/ui-check-geometry-test.sh`,
+`tools/ui-check-geometry-cancel-test.sh`, `app.ui-windows-check-geometry` and
 `app.ui-macos-check-geometry`.
 
 ## Comparison of bodies by their surfaces
 
 | Query | Fields | Result |
 |---|---|---|
-| `compare_step` | `file`, `bodies`, `step_body` (name or index), `samples`, `fuzzy`, `max_deviation`, `max_relative`, `booleans_above` (mm, default 0: the volume booleans are left out when every point was sampled and none lies farther than this from the other side; of nearly coincident bodies they are slow) | `step_bodies`, `volume`, `step_volume`, `volume_only_mitcad`, `volume_only_step`, `relative_difference`, `max_deviation`, `complete` (every point of both sides measured: with a time limit, `max_deviation` is the largest of the points measured otherwise), `mitcad_to_step` and `step_to_mitcad` {`max`, `rms`, `at`, `samples` (measured), `points` (sampled), `every_face` (each face with a point had one measured)} (exact distances of points sampled on one side's faces from the other side's faces, edges and vertices; each face's projection is set up once for all the points, so that lofted faces of hundreds of spans take seconds, not minutes), `bounds_difference`; with limits `pass` and `exceeded` |
+| `compare_step` | `file`, `bodies` (all but a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) when left out, as an export writes them), `step_body` (name or index), `samples`, `fuzzy`, `max_deviation`, `max_relative`, `booleans_above` (mm, default 0: the volume booleans are left out when every point was sampled and none lies farther than this from the other side; of nearly coincident bodies they are slow) | `step_bodies`, `volume`, `step_volume`, `volume_only_mitcad`, `volume_only_step`, `relative_difference`, `max_deviation`, `complete` (every point of both sides measured: with a time limit, `max_deviation` is the largest of the points measured otherwise), `mitcad_to_step` and `step_to_mitcad` {`max`, `rms`, `at`, `samples` (measured), `points` (sampled), `every_face` (each face with a point had one measured)} (exact distances of points sampled on one side's faces from the other side's faces, edges and vertices; each face's projection is set up once for all the points, so that lofted faces of hundreds of spans take seconds, not minutes), `bounds_difference`; with limits `pass` and `exceeded` |
 
 `compare_step`, and the `.f3d` import's comparison of its final bodies
 with the bodies stored in the file (ten seconds a body), compare two
@@ -3582,7 +3593,10 @@ XY plane, made in a component placed through occurrence O1:
 A link of an origin datum the definition does not use is refused ("the
 link of the origin XZ names nothing the plane uses"), and so is an id
 that is no origin datum. The links follow reparenting and copies as
-`datum_links` do, count as references for the design policy, and make
+`datum_links` do, go to the replacement's component or are marked in
+Replace Component ([Replace
+Component](linked-designs.md#replace-component)), count as references for
+the design policy, and make
 the plane `fixed` where it is when its component is saved on its own
 with the linked component outside. The `.f3d` import writes them for a
 plane at an angle picked in the assembly about another component's
@@ -3747,7 +3761,7 @@ face references as the surface quality analyses'.
 
 | Query | Fields | Result |
 |---|---|---|
-| `surface_type_analysis` | `bodies` (all at the marker when empty and no `faces`), `faces`, `deviation` (mm; the 3MF export's 0.03 when left out), `triangles` (true; false: the numbers only) | `bodies`: [{`body`, `name`, `faces`, `area` (mm²), `classes`: [{`class`, `faces`, `spline_faces`, `area`, `share` (0 to 1)}, … all seven in the order above], `triangles`: {class: [[x, y, z, x, y, z, x, y, z], …], one list per class}}], and `faces`, `area` and `classes` of all of them |
+| `surface_type_analysis` | `bodies` (all at the marker but a [reference wing](solid-features.md#wing-structure-ribs-and-spars-made-to-a-wing) when empty and no `faces`), `faces`, `deviation` (mm; the 3MF export's 0.03 when left out), `triangles` (true; false: the numbers only) | `bodies`: [{`body`, `name`, `faces`, `area` (mm²), `classes`: [{`class`, `faces`, `spline_faces`, `area`, `share` (0 to 1)}, … all seven in the order above], `triangles`: {class: [[x, y, z, x, y, z, x, y, z], …], one list per class}}], and `faces`, `area` and `classes` of all of them |
 
 Areas are the faces' exact areas (`Kernel::faces`), the triangles those
 of the mesh Print Analysis makes (`Kernel::triangle_mesh_faces`). A body
@@ -3846,8 +3860,20 @@ the fields and values it had before.
   mirror's, a Move with Copy's and a Derive's, so on the mirrored component
   of a threaded part with no plane of symmetry too. A copy
   made before the thread has none: its overlap is an ordinary interference.
-  A modelled thread counts on a mirror's or a pattern's copy too, which
-  the `threads` query does not list.
+  A modelled thread counts on these copies too, which the `threads` query
+  does not list: where each copy has it, with the moves of the body before,
+  between and after the copies.
+- **Scaled and joined bodies.** A modelled thread whose body was scaled after
+  it is compared at the size the `threads` query lists for it there (M10x1.5
+  in a body scaled by 2: M20x2.5; within 5 % its own size), at its place and
+  length in the scaled body. One whose body was joined to another is on the
+  joined body, with the moves and scales of each before and after the join.
+  Its teeth are the ones that were cut, scaled: what of them reaches past the
+  size it is compared at stays in the overlap. A Thread feature's and a
+  tapped hole's cosmetic thread, and the threads of a linked body and of a part
+  made with options, cosmetic and modelled, are found so too: a cosmetic one is as long as what
+  the join left of its face, and one whose face the join took whole is none of
+  the joined body's.
 - **Bodies elsewhere.** A linked design's bodies keep their threads in the
   record of where they come from
   ([Linked designs](linked-designs.md#faces-of-a-linked-design-followed-when-it-is-read-again)),
@@ -3855,7 +3881,15 @@ the fields and values it had before.
   with options answers for its row and values. A tapering thread is known
   there by its cone, which takes the place of the face it was cut from. A
   link saved before the record, or before it told of modelled threads,
-  takes it when its unchanged file is next read.
+  takes it when its unchanged file is next read. A design linked as its
+  one component answers alike wherever its root places that component.
+- **Scaled copies.** On a copy a pattern makes at another size (a Size per
+  Step, a `scale`) a cosmetic thread has the size of its series that suits
+  the copy, as the `threads` query lists it (M10x1.5 at 90 %: M9x1.25; a
+  custom thread its own major diameter scaled, at its pitch), and is
+  compared by that size. So have the copies of a linked body and of a part
+  made with options. A copy of a scaled copy goes by the size the thread was
+  given and both scales.
 - **Copies of a linked body**, or of a part made with options, have its
   threads as the body has them, modelled and tapering ones and cones at
   their ends too: on a body of their own, on one the copy was joined to,
@@ -3864,8 +3898,11 @@ the fields and values it had before.
   A copy that a Thread feature threads itself has that thread instead.
 - **When it cannot tell**, nothing is excused and `diagnostics` says why:
   a thread that failed or whose face is gone (on a copy of a linked body
-  too), a linked design whose threads are not known, a scaled body or a
-  scaled copy of a linked one, a modelled thread that a pattern made at
+  too), a linked design whose threads are not known, a body placed scaled, a
+  scaled copy that no size of the thread's series is small enough for (or a
+  scaled body's thread), a thread that a scale left oval, a scaled body or
+  copy linked before its record told the sizes its threads
+  were given (until its file is next read), a modelled thread that a pattern made at
   another size or that cannot be measured, or an overlap that cannot be
   split reliably. What concerns a modelled thread is told only where the
   other body has a cosmetic one. Where only the grooves' way into a cone is
@@ -3886,11 +3923,443 @@ cone; `Kernel::end_cones` and `Kernel::faces_along` read the body),
 (`geometry/analysis/src/interference.cpp`). Tests:
 `cli.interference_cosmetic_threads` (a plate and a rod: matching, partly
 threaded, chamfered, custom, differing, off the axis, blind, linked,
-patterned, mirrored and failed), `cli.interference_modeled_threads` (one and two modelled threads,
+patterned, mirrored, copied at another size, joined and scaled, and failed), `cli.interference_modeled_threads` (one and two modelled threads,
 their pitch, turn and own diameters, countersinks, chamfers and flat ends,
 a cone past a partial thread, a long cone, a fade, copied, moved and linked
-ones, and copies of linked ones), `core/model-tests/analysis/src/thread_joints_6575_tests.rs` and
+ones, copies of moved and of linked ones), `core/model-tests/analysis/src/thread_joints_6575_tests.rs` and
 `thread_ends_6703_tests.rs`, `thread_joint_copies_6615_tests.rs` (copies of
-a linked body), the unit tests of the three model files, `geometry.analysis`
+a linked body), `thread_moved_copies_7036_tests.rs` (copies of a moved body),
+`threads_in_scaled_bodies_7416_tests.rs` (scaled and joined bodies, linked
+ones and cosmetic threads too),
+`thread_joint_placed_7255_tests.rs` (a linked design's one component placed
+away from its origin), the unit tests of the three model files, `geometry.analysis`
 (`test_rings_taken_off_an_overlap`), and the panel's (`app/COMMANDS.md`,
 "Interference: threaded joints and thread mismatches").
+
+## Interference over a motion
+
+The `interference` query with a `motion` checks bodies against each other
+while a joint goes over its range, or a motion study over its steps. It
+moves nothing in the design.
+
+| With a motion | Fields | Result |
+|---|---|---|
+| `interference` | `motion`: `{"study": name}`, or `{"joint": uid or name, "motion": "rx" \| "ry" \| "rz" \| "tx" \| "ty" \| "tz" (default: its first free one), "occurrence": a flexible occurrence's path, "from", "to"}` (mm or radians, or expressions; default: the joint's limits); `clearance` (mm, default 0: collisions only); `steps` (1 to 10 000, at least 48 are used: how many equal steps the search begins with; it does not change what is found); `time_limit` (s, default none); and `bodies`, `name`, `threads` and `min_volume` as [without a motion](#interference) | `bodies` (count), `motion`, `clearance`, `clear`, `pairs`, `overlapping`, `accepted`, `touching`, `unchecked`, `least`, `checked`, `of`, `positions`, `stopped`, `check` (below) |
+
+One position of such a motion, for a preview:
+
+| Query | Fields | Result |
+|---|---|---|
+| `motion_pose` | `motion` as above, `at` (the joint's value in mm or radians, or the study's step) | `at`, `placements`: `path` (an occurrence, by ids) and `transform` (4×4, row by row) of each occurrence that the motion places elsewhere there than the design does |
+
+```json
+{"query": "interference", "motion": {"joint": "Hinge"}}
+{"query": "interference", "motion": {"joint": "Rail", "from": 0, "to": "120 mm"}, "clearance": 0.5}
+{"query": "interference", "motion": {"study": "Study1"}, "bodies": ["Arm", "Post"]}
+```
+
+- **The range.** A turn without limits goes a whole turn from where it is,
+  or from the `start` (radians) in the motion of a kept check; `start` counts
+  only where `from`, `to` and the limits are missing. A
+  slide without limits needs `from` and `to`; with one of them missing the
+  query is refused in words.
+- **The motion** is a study's playback: motion links, constraints and
+  flexible occurrences follow by the same code (`MotionPoser`). It goes
+  through the contacts of contact sets, so that a collision behind one is
+  found too.
+- **The pairs.** Bodies as without a motion (none given: all). Two bodies
+  that keep their places against each other over the whole motion are not a
+  pair of it.
+
+The answer:
+
+| Field | Meaning |
+|---|---|
+| `motion` | `joint`, `joint_name`, `motion` and `occurrence`, `occurrence_name` where it moves in one; or `study`; and `from`, `to`, `unit` (`mm`, `rad` or `step`: the unit of every position below) |
+| `clear` | true when no pair is in `pairs` or `overlapping`, everything was checked and the check ran to its end |
+| `pairs` | the pairs that collide or come closer than `clearance`, worst first: collisions by their overlap, then clearances. Each has `a`, `b`, `names`, `occurrences`, `occurrence_names` as without a motion, `kind` (`collides` or `close`), `first` (the first position), `ranges` (`from`, `to` each), `at` (the worst position), and there `volume` (mm³) and `center`, or `distance` (mm) and `points` (the nearest two). A collision of a pair that overlapped from the start has `volume_at_start` too |
+| `overlapping` | the pairs that overlap where the motion starts and whose overlap does not grow: `volume`, `at`, `center` |
+| `accepted` | the pairs whose overlap the design [accepts](#accepted-overlaps) wherever the motion brings it, with the fields they would have in `pairs` or `overlapping`, and `state` (`accepted`), `depth` (the greatest) and `accepted`; only when there are any |
+| `touching` | how many pairs touch where the motion starts and do not run into each other |
+| `unchecked` | what could not be decided: `from`, `to`, `message` and `reason`: `motion` (the assembly cannot be placed there) or `close` (the pair, with its fields, is so close there that a contact cannot be ruled out) |
+| `least` | the least clearance of all with its pair, `distance`, `at` and `points`; only when no pair is listed |
+| `checked`, `of`, `positions` | the pairs checked of all there are; the positions of the motion that were placed |
+| `stopped` | null; else `reason` (`cancelled` or `time`), `checked`, `message`: what was found until then stays in the answer |
+| `check` | the check as a definition for `add_analysis`, with the state it was run on |
+
+- **Nothing is passed over silently.** Between two positions the clearance
+  changes at most by the way the pair's points move against each other, for a
+  turn and a slide at once too. A span whose clearances add up to that way
+  has no contact in it; any other is halved until it is ruled out. A face
+  that only slides along itself (a pin in its hole, a carriage on its rail)
+  is ruled out by its surface. A span that stays undecided is in `unchecked`,
+  and the answer is not `clear`. [`assembly_path`](assemblies.md#assembly-paths)
+  rules out, halves and refines with the same functions.
+- **Contacts from the start** are no collisions as long as the overlap does
+  not grow. Threads that mate are left out as [without a
+  motion](#threaded-joints-in-the-interference-check).
+- **Exactness.** The first contact and the ends of a range are found to
+  0.0001 mm of movement. An overlap no thicker than 0.000 01 mm over the
+  smaller body's faces is a touch.
+- **Speed.** Pairs whose boxes stay apart over the whole motion are left out
+  first; the others are measured beside each other on the processors. The
+  query runs as a [model job](core.md#long-live-queries-as-model-jobs) with
+  progress; its cancel answers with what was found so far.
+
+`analysis_shape` with `"shape": "interference"` takes `motion` and `at` too
+and gives the overlap of the two bodies at that position.
+
+**Kept in the document.** `add_analysis` takes `motion` (the joint by its
+uid), `clearance` and `checked` beside `bodies` and `threads` of a [kept
+check](#interference-checks-kept-in-the-document); the query's `check` is
+such a definition, ready to be kept (one kept without `checked` has no
+`changed`, below). The `interference` query by `name` runs
+it over its motion again. `checked` holds the state of the design it was run
+on, and the `analyses` query then has `changed`: whether the bodies, the
+components' places and whether they are grounded, the
+motion or what moves with it differ from that state. Moving the checked
+joint itself is no change, nor is saving the design and opening it again; a
+design opened and not recomputed yet says `false`. For a check in one flexible `occurrence` it is
+the joint in that occurrence that is no change; moving it in its own component, which moves
+the component's other occurrences, is one. A check whose joint or study
+is gone has its `error` in words.
+A check over a whole turn without limits is kept
+with where the turn began, `start` in its `motion` (the query's `check` has
+it, `add_analysis` and `edit_analysis` write it where it is missing), so it
+goes over the same range again wherever the joint is driven.
+Making an occurrence flexible or rigid is a change, and so is moving a free
+part or a free joint of a flexible occurrence that the check does not move
+itself. Moved by a drag, the checked joint is no change either, when the
+parts it moves are held to something grounded or to the design's own
+geometry.
+
+```json
+{"cmd": "add_analysis", "def": {"type": "interference", "motion": {"joint": "F9", "motion": "rz"}, "clearance": 0.5}}
+```
+
+Code: `core/model-leaves/src/motion_search.rs` (the search, without a
+kernel), `core/model/src/document/checked_motion.rs` (`MotionPoser`, the
+ranges, the state), `core/model/src/document/analyses.rs`
+(`InterferenceAnalysis`), `core/model-api/src/interference_motion.rs` (the
+query on the kernel). Tests: `core/model-leaves/src/motion_search_tests.rs`
+(motions whose contacts are known), `core/model-tests/joints/src/interference_motion_7238_tests.rs`
+(on the model), `cli.interference_motion`, `cli.interference_motion_reopened`
+and `cli.interference_motion_100` (`tools/cli/ctests/interference-motion.cmake`:
+the kernel's shapes, and 100 bodies with one swinging arm). In the
+application: [command note](../../../../app/command-notes/interference-motion.md).
+
+## Tolerance stack
+
+Does it still go together when every dimension is off within its
+tolerance? A tolerance stack is a chain of dimensions in one direction,
+each of which opens a gap or closes it, and the gap they leave: in the
+worst case, by statistics and by a simulation of random assemblies. It is
+kept as an analysis of `"type": "tolerance_stack"`
+([Analyses](#analyses)), changes no body, is never shown in the view, and
+is calculated by the `tolerance_stack` query. Stacks in two or three
+directions (turning parts, slanted chains) are not calculated.
+
+```json
+{"cmd": "add_analysis", "name": "End play", "def": {
+  "type": "tolerance_stack",
+  "gap": {"a": {"body": "F8.b0", "face": "F8:end"}, "b": {"body": "F2.b0", "face": "F2:end"}},
+  "rows": [
+    {"name": "Housing", "sign": "opens", "from": {"type": "dimension", "parameter": "depth"},
+     "tolerance": {"type": "symmetric", "value": "0.15"}},
+    {"name": "Bearing", "sign": "closes", "from": {"type": "value", "value": "15"},
+     "tolerance": {"type": "deviations", "upper": "0", "lower": "-0.12"}},
+    {"name": "Ring", "sign": "closes", "from": {"type": "annotation", "annotation": "Distance1"}}],
+  "general": {"type": "iso2768", "class": "m"},
+  "least": "0.05", "largest": "0.6"}}
+```
+
+| Field | Value |
+|---|---|
+| `direction`, `occurrence` | a plane's normal or a line's direction, as a draft analysis' `pull`; left out: between the gap's two picks, else between the first and the last pick of the rows (the normal of a planar one) |
+| `gap` | `a` and `b`, the gap's two sides in the model: picks as `measure` takes them (a face, edge or vertex of a body, or a datum) |
+| `rows` | the chain, 1 to 200 rows |
+| `general` | the tolerance of the rows that have none: `{"type": "iso2768", "class": "f"\|"m"\|"c"\|"v"}` or `{"type": "value", "value": "0.1"}` |
+| `least`, `largest` | the gap allowed, either or both |
+| `cpk` | the process capability, over 0 up to 10, default 1 |
+| `tries` | the simulation's random assemblies, 1000 to 1000000, default 100000 |
+
+A row has a `sign` (`opens` or `closes`), a `name` (what it is picked from
+when left out), a `distribution` for the simulation (`normal`, the default,
+or `even`), a `tolerance` of its own and a `from`:
+
+| `from` | Fields | Nominal value |
+|---|---|---|
+| `annotation` | `annotation` (its name) | the length the annotation shows, and its tolerance unless the row has one |
+| `dimension` | `parameter` | a sketch's dimension or a feature's value, by its parameter |
+| `measured` | `a`, `b` (picks) | their distance along the direction |
+| `value` | `value` | typed |
+| `coating` | `thickness`, `times` (1 or 2) | typed; with 2 the same thickness on both sides, off by the same amount |
+
+| `tolerance` | Fields |
+|---|---|
+| `symmetric` | `value` |
+| `deviations` | `upper`, `lower`, signed |
+| `fit` | `code`, ISO 286 (`H7`, `g6`) at the row's nominal value; of a radius, half its diameter's |
+
+- Values, tolerances and limits are expressions of the design's parameters;
+  a bare number is in the design's length unit. A rename rewrites them, and
+  a parameter or table they use is not deleted.
+- A row picked from an annotation or a dimension follows its rename. When it
+  is deleted the row gets `"gone": true` and stays broken until it is picked
+  again; a later one of the same name does not take its place. Undo brings
+  both back.
+- `add_analysis` and `edit_analysis` refuse a row whose pick is gone, an
+  expression that gives no length and a least gap over the largest.
+
+**The query** `tolerance_stack` takes a kept stack's `name` or a `def`.
+
+| Answer | |
+|---|---|
+| `calculated`, `error` | whether the gap was calculated, or why not |
+| `rows` | each row's `row`, `name`, `sign`, `times`, `distribution`, `nominal`, `upper`, `lower`, `tolerance_from` (`row`, `annotation`, `general` or null), `arrow` (two points, the way it counts: where a measured row is, the others end to end from the gap's first side, or from its second when the first row opens the gap); or its `error`, with `broken` when its pick is gone |
+| `without_tolerance` | the rows that lack a tolerance |
+| `direction`, `direction_from` | the unit direction or null; `picked`, `picks` or `none` |
+| `nominal` | the gap of the nominal values |
+| `gap`, `gap_arrow` | with a `gap`: `measured` (less than 0 where two faces have passed each other), `difference` (the rows' gap less the measured one), `adds_up` (within 0.001 mm) |
+| `target` | `least`, `largest` in mm, or null |
+| `worst_case`, `statistical`, `simulated` | each `minimum`, `maximum`, `passed` (null without a target), `under` and `over`: how much it misses the target |
+| `matters_most` | each row's share of the worst case and of the variance, 0 to 1, the largest first |
+| `shown_for` | in a design with options: the `configuration`'s row (null between rows) and the `options` it was calculated for |
+
+- A row that does not run along the direction is refused in words: a face
+  or an edge that slants, an annotation or a sketch's dimension that
+  measures another way, an extrusion's distance along another direction.
+  `direction_unknown` marks a dimension whose direction MitCad does not
+  know (a value of another feature, a component placed several times).
+- A row without a tolerance and without a general one leaves the stack
+  uncalculated.
+- A chain that does not add up to the measured gap is calculated, and its
+  `passed` is false by every method.
+- *Worst case*: every row at the end that makes the gap least, or largest;
+  unequal deviations as they are.
+- *Statistical*: root sum of squares about the middle of each tolerance. A
+  row's standard deviation is half its tolerance over 3 `cpk`; the range is
+  the `mean` ± 3 standard deviations (`deviation`), 99.73 % of the
+  assemblies; `outside` is the share outside the target. It assumes
+  independent dimensions and centered processes (`assumes`).
+- *Simulated*: `tries` random assemblies from a fixed `seed`, so that the
+  same stack gives the same numbers; the range holds 99.73 % of them,
+  `least_seen` and `largest_seen` are the extremes, `outside` the counted
+  share.
+
+Code: `core/model-base/src/tolerance_stack.rs` (the calculation, a pure
+function), `core/model-base/src/iso2768.rs`,
+`core/model/src/document/tolerance_stack.rs` (the definition),
+`core/model-api/src/tolerance_stack.rs` (the query). Tests: those files'
+own, `core/model-tests/analysis/src/tolerance_stack_tests.rs`,
+`cli.tolerance_stack` and the panel's
+(`app/command-notes/tolerance-stack.md`).
+
+## Manufacturing check
+
+Whether each component can be made by its **Manufacturing Method**
+([Properties](parameters.md#properties), `Bill of Materials /
+Manufacturing Method`), and what to change where it cannot
+(`core/model-api/src/manufacturing_check.rs` and its folder; the measuring
+in `core/model-leaves/src/manufacturing/`).
+
+```json
+{"query": "manufacturing_check", "bodies": ["F3.b0"], "limits": {"hole_to_bend": 5}}
+```
+
+| Field | Meaning |
+|---|---|
+| `bodies` | The bodies whose components to check, by uid; left out or empty: every visible solid body. A component is checked once however often it is placed, with only its bodies of the list. |
+| `method` | Checks every component as if it were made so (`Sheet Metal`, `Milling`, `3D Printing`, `Injection Molding`, …); the design keeps its methods. |
+| `limits` | The caller's own limits by their keys (below), in place of what the design or the defaults give: mm, degrees, a ratio or a whole number. |
+| `pull`, `occurrence`, `flip` | A mold's pull direction, as [Draft analysis](#draft-analysis) takes it; without it the component's X, Y or Z axis with the fewest undercuts, which a note says. |
+| `project` | A project's folder, for its tool libraries. |
+| `name` | A kept check by its name, in place of `bodies`, `limits` and the pull. |
+| `check` | `false`: the components with their methods and limits and what is known of those that did not change; nothing is worked out, the others are `waiting`. |
+
+The answer: `problems` and `warnings` (their numbers over all components),
+`components` (those with the most problems first, then warnings) and
+`left_out` (`component` or `body`, `name` and `why`: `purchased`, also for
+a reference component, or `not_solid`). While a listed body or the pull is
+not there at the marker the answer is `{"error": …}`, in words. A
+component has:
+
+| Field | Meaning |
+|---|---|
+| `component`, `name`, `bodies` | Which one, and its bodies checked. |
+| `method`, `method_from`, `method_text` | The method; `query`, `chosen` (its property), `automatic` or `none`; and as the interface shows it (`Milling (automatic)`). |
+| `status` | `findings`, `no_problems`, `choose_method` (none is worked out), `not_checked` (there is no check for the method), `waiting`, or `failed` with `error`. |
+| `limits` | Each limit of the method: `key`, `label`, `unit` (`length`, `angle`, `number`, `count`), `value` (null: not checked), `source`, `from` (the rules', printer's or machine's name), and what it is without the caller's own: `default`, `default_source`. |
+| `findings` | What is wrong, each with `kind`, `title`, `level`, `message`, `advice`, `measured`, `needed`, `measure` (what the two are: `length`, `angle`, `area`, `count`), `body`, `places` (faces by their [topological names](core.md#references-to-geometry), or the body) and the box round the place in the design, `min` and `max`. |
+| `problems`, `warnings`, `notes` | Their numbers, and what else is worth saying in words. |
+| `pull` | A molded component's `direction` and `from` (`given`, `automatic`). |
+| `unchanged` | True when nothing it depends on changed since it was checked last: the answer is the kept one. |
+
+`level` is `problem` (it cannot be made so), `warning` (costly or risky)
+or `info` (a fact). The kinds:
+
+| Method | Kinds |
+|---|---|
+| Sheet Metal | `no_flat_pattern`, `hole_to_bend`, `hole_to_edge`, `web`, `small_hole`, `narrow_slot`, `blank`, `long_bend`, `bend_radius` (warning), `short_flange`, `no_relief`, `bend_collision`; a board or a laser cut sheet has those of the blank only |
+| Milling | `unreachable`, `setups` (info, a warning over the limit), `sharp_corner`, `tight_corner`, `deep_hole` (warning), `narrow_flat_hole`, `thin_wall` (warning), `machine_travel` |
+| 3D Printing | `overhang` (warning), `thin_wall`, `narrow_gap`, `build_volume` as [`design_review`](app-and-agents.md#design-review) answers them, `small_hole`, `narrow_slot`, `small_contact` (warning) |
+| Injection Molding | `undercut`, `low_draft` (warning), `thin_wall`, `thick_wall` (warning), `sink_mark` (warning) |
+
+**Limits** and where they come from (`source`: `given`, `sheet_rules`,
+`plastic_rule`, `printer`, `nozzle`, `parameter`, `tool_libraries`,
+`machine`, `material` or `default`):
+
+| Method | Key | Without the caller's own |
+|---|---|---|
+| Sheet Metal | `hole_to_bend`, `hole_to_edge`, `smallest_hole`, `smallest_web` | the body's Sheet Rules ([Limits for the Manufacturing Check](sheet-metal.md#limits-for-the-manufacturing-check)), else 2, 1.5, 1 and 1 thicknesses |
+| | `bend_radius` | the rules' bend radius |
+| | `blank_width`, `blank_length`, `longest_bend` | the rules', else not checked |
+| | `flange_ratio` | 2.5: a flange is at least so many thicknesses and the bend's setback high |
+| Milling | `smallest_cutter`, `depth_to_diameter` | the end mills of the setup's machine, else of the tool libraries, each to its own reach; else 3 mm and 4 |
+| | `hole_depth_ratio`, `setups` | 10, 3 |
+| | `milled_wall` | 0.8 mm for a metal, 1.5 mm for plastics and wood |
+| 3D Printing | `nozzle`, `overhang_angle` | the printer's nozzle, else 0.4 mm; 45 degrees from vertical |
+| | `printed_wall`, `printed_hole`, `printed_gap` | from the nozzle; the gap as [`print_min_gap`](printing.md)'s |
+| | `bed_height_ratio` | 8: a body is at most so many times as high as its contact with the bed is wide |
+| Injection Molding | `smallest_draft`, `smallest_wall`, `largest_wall`, `nominal_wall` | the component's Plastic Rule, else the design's own, else 1 degree, 0.8 mm, 4 mm and the part's usual wall as measured |
+| | `sink_ratio` | 1.5 times the walls round it |
+
+A body in CNC setups is checked with those setups' directions and machine
+only. A wrong key or value is refused in words.
+
+**Kept in the document** as an analysis (`add_analysis`, `edit_analysis`)
+of type `manufacturing` with `bodies`, `limits`, `pull`, `occurrence` and
+`flip`, each as above and each optional:
+
+```json
+{"cmd": "add_analysis", "def": {"type": "manufacturing", "bodies": ["F3.b0"], "limits": {"hole_to_bend": 5}}}
+```
+
+As an [interference check](#interference-checks-kept-in-the-document) it
+is not drawn, so `visible` cannot be set; the query with its `name` gives
+the results of the design as it is now.
+
+In the live server the query is a
+[model job](core.md#long-live-queries-as-model-jobs) with its progress and
+Cancel, unless `check` is `false`. The findings of a component are kept by
+all they depend on (its bodies, limits, method and what they come from),
+so that a component that did not change is not worked out again. A Cancel
+also stops the kernel inside its operations (`Kernel::interruptible`), and
+nothing of the component it stopped in is kept.
+
+Tests: `core/model-tests/analysis/src/manufacturing_check_7292_tests.rs`
+(mock kernel), `core/model-leaves/src/manufacturing/tests.rs`,
+`cli.manufacturing_check_sheet`, `_milling`, `_printing` and `_molding`
+with the real kernel, each also with 200 holes (`…_holes`), and
+`app.manufacturing_check_cancel`.
+
+## Accepted overlaps
+
+Some bodies overlap because they are meant to: a pin pressed into its hole,
+a seal squeezed in its groove. Such an overlap is accepted by a command and
+kept with the design. Every [interference](#interference) check, kept or
+not, then lists it apart from the overlaps that are faults, and tells it
+again when it gets worse.
+
+| Command | Fields | Result |
+|---|---|---|
+| `accept_overlap` | `pairs`: `a` and `b` of each, a body as the `interference` query takes it (a uid or `{"body", "occurrence"}`); `note` (why it is meant; may be `""`, but an agent must give one); `every` (default false: the two placements given; true: every placement of both bodies); `volume_limit` (percent, default 10), `depth_limit` (mm, default 0.01); `threads` (default true, as the query's) | `accepted`: each overlap accepted, `id`, `names`, `note`, `volume`, `depth`, `volume_limit`, `depth_limit`, `every`; undo step `Accept Overlap` / `Accept 3 Overlaps` |
+| `edit_accepted_overlap` | `id`, and any of `note`, `volume_limit`, `depth_limit`; the rest stays | `accepted`, as above; undo step `Edit Accepted Overlap`, none when nothing changes |
+| `remove_accepted_overlap` | `ids` | none; undo step `Stop Accepting Overlap` / `Stop Accepting 3 Overlaps` |
+
+```json
+{"cmd": "accept_overlap", "pairs": [{"a": "F2.b0", "b": "F4.b0"}], "note": "H7/p6 press fit"}
+{"accepted": [{"id": 1, "names": ["Plate", "Pin"], "note": "H7/p6 press fit",
+  "volume": 3.141, "depth": 0.02, "volume_limit": 10, "depth_limit": 0.01, "every": false}]}
+
+{"query": "interference"}
+{"bodies": 2, "pairs": [], "accepted": [{"a": "F2.b0", "b": "F4.b0", "names": ["Plate", "Pin"],
+  "volume": 3.141, "excused_volume": 0, "remaining_volume": 3.141, "kind": "solid",
+  "state": "accepted", "depth": 0.02,
+  "accepted": {"id": 1, "note": "H7/p6 press fit", "volume": 3.141, "depth": 0.02,
+    "volume_limit": 10, "depth_limit": 0.01, "every": false}}]}
+```
+
+- **What is accepted** is the overlap of the moment the command runs, which
+  measures it: its volume, its greatest depth and its place. What matching
+  threads share by design is taken off first
+  ([Threaded joints in the interference
+  check](#threaded-joints-in-the-interference-check)), so only the rest is
+  accepted; with `"threads": false` the whole overlap is. Bodies that do
+  not overlap, that overlap only where their threads mate, or whose overlap
+  could not be computed are refused.
+- **The depth** is the greatest distance from a point of one body's surface
+  inside the other to the other's surface: a pin 0.04 mm wider than its
+  hole goes 0.02 mm deep.
+- **The place** is the box of each separate piece of the overlap, in the
+  coordinates of each of the two bodies.
+- **An accepted overlap has grown** when its volume is more than
+  `volume_limit` percent larger than accepted, its depth more than
+  `depth_limit` mm deeper, or when it is at another place: the middle of
+  one of its pieces is outside every piece accepted, whatever the limits
+  (a deeper overlap that still covers the middle of the piece accepted may
+  have its own up to `depth_limit` outside it). A smaller overlap
+  stays accepted. A pair that has grown is back in `pairs`, with `grown`:
+  `in` (`volume`, `depth`, `place`: what is past the limits), `depth` (now)
+  and `accepted` (what was accepted). Accepting it again takes the overlap
+  it has now, under the same `id`.
+- **By placement.** Without `every` the two bodies are meant where the
+  given occurrences place them, and the overlap must stay at its place on
+  both. With `every` all placements of both count, also those added later,
+  each with the same limits; the overlaps of all the placements given are
+  accepted together (the largest volume and depth, every place), and each
+  overlap must be at an accepted place on one of the two bodies: a dowel
+  pin overlaps at the same place of the pin in every hole of the plate, a
+  seal that slides in its bore at the same place of the seal. A body placed
+  more than once needs its occurrence without `every`. Accepting for every
+  placement replaces what was accepted for single placements of the two.
+- **The bodies** are kept by their ids. A new name, a moved component and
+  added features change nothing; Body Transfer, moving, copying and
+  replacing components take the overlaps along as they do a kept check's
+  bodies. A copy of a component with both bodies has the overlap too.
+- **A linked design's own** accepted overlaps hold in the design that links
+  it, at each of its placements, with `from` (the linked component's name)
+  in place of `id`: they are changed in their own design. They are taken
+  whenever the linked design is read, and kept with the link. This design's
+  own come first, and an overlap that any of them accepts is accepted.
+
+The query's `accepted` lists the overlaps accepted in the check, each with
+the pair's fields and `state`:
+
+| `state` | The two bodies |
+|---|---|
+| `accepted` | overlap, within the limits; `depth` is the depth now |
+| `gone` | overlap no longer |
+| `threads` | overlap only where their threads mate; the pair is in `pairs` as a threaded joint |
+| `uncomputed` | are among the pairs that could not be computed, so are not accepted |
+| `broken` | a body is not in the design at the timeline marker, or not placed where it was; it has the name it had |
+
+A check without `bodies` lists all of them; one of chosen bodies those
+whose two bodies are both checked. `accepted` is there only when there is
+something to list: a design that accepts none is answered, and written, as
+before. A pair whose depth or place could not be measured stays in `pairs`,
+with that in its `diagnostics`.
+
+[Over a motion](#interference-over-a-motion) a pair is compared at every
+position at which its overlap was measured, the largest first. It is
+accepted when it is within the limits at all of them, and is then neither in
+`pairs` nor in `overlapping`, nor does it keep the motion from being
+`clear`. Else it stays there with `grown`, whose `at` is a position where it
+is past the limits. A seal that slides in its bore moves along one of the
+two bodies: accept it with `every`. The overlaps that are gone or broken are
+told by a check without a motion.
+
+Design file: `accepted_overlaps`, and `overlaps` in a component's `link`.
+The version comparison lists the ones added, deleted and changed.
+
+Code: `core/model-leaves/src/overlap_extent.rs` (`OverlapExtent::growth`,
+`deepest`), `core/model/src/document/accepted_overlaps.rs`
+(`AcceptedOverlap`, `resolved_overlaps`),
+`core/model-api/src/accepted_overlaps.rs` (the commands, `judge`,
+`Judgement`), `core/mcp/src/accepted_overlaps.rs` (the note an agent must
+give), `Kernel::distances_from_both`. Tests:
+`core/model-tests/analysis/src/accepted_overlaps_7242_tests.rs`, over a
+motion `core/model-tests/joints/src/interference_motion_7238_tests.rs` and
+`cli.interference_motion`, `cli.accepted_overlaps`, the app.unit test
+`accepted_overlaps` and the UI tests `tools/ui-accepted-overlaps-test.sh`,
+`app.ui-windows-accepted-overlaps` and `app.ui-macos-accepted-overlaps`.

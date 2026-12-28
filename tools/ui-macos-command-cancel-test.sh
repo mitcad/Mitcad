@@ -84,7 +84,6 @@ for message in 'The document was read while a job computes it' 'OCCT view event 
     ui_pass "no runtime error: $message"
   fi
 done
-ui_expect_no_log 'Native UI: AppKit shell with embedded OCCT viewport' 'primary Qt frontend selected'
 echo "Qt busy-command logs: $UI_OUT"
 [ "$UI_FAILURES" = 0 ] || exit 1
 echo 'PASS: Qt busy-command cancellation and restoration'

@@ -42,7 +42,6 @@ command tools.macro_save
 focus-dialog '^Save Macro$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/fillet-block.json"
-sleep 300
 key Return
 focus-main
 wait-log '^Macro: saved 4 steps to ${MITCAD_TEST_WORK:re}/fillet-block\.json$'
@@ -64,7 +63,6 @@ command tools.run_script
 focus-dialog '^Run Script$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/fillet-block.json"
-sleep 300
 key Return
 focus-main
 wait-log '^New body Body1 \(F2\.b0\): volume 47961\.372 mm3$' 60
@@ -76,7 +74,6 @@ command file.export_script
 focus-dialog '^Export Timeline as Script$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/block-timeline.json"
-sleep 300
 key Return
 focus-main
 wait-log '^Script: exported 3 features, [0-9]+ steps to ${MITCAD_TEST_WORK:re}/block-timeline\.json$'

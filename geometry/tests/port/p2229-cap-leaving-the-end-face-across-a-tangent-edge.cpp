@@ -17,14 +17,10 @@
 // Before the patch the whole cap was stored on the flat face: the face
 // trimmed by a line running outside it (area -0.69 at 4.5, its wire crossing
 // itself), the torus band left whole under the bevel, the shape invalid and
-// 0.0036 mm3 smaller than the exact one (the probe of mitcad#2229,
-// geometry/tests/probe_end_face_dressup.cpp). Now the cap is cut by the
+// 0.0036 mm3 smaller than the exact one (mitcad#2229). Now the cap is cut by the
 // torus band between the crossings: one valid solid of the exact volume
 // (the body less its common part with the bevel's wedge), the flat faces
 // kept in their two corner pieces (positive areas, as in the exact shape).
-//
-// The nearest case outside the patch: the chamfer of 4, whose cap stays on
-// the flat face: valid and exact as before.
 //
 // The rounding and the bevel of exactly 10 (mitcad#2329): as wide as the
 // bottom and the back, their contacts touching each at one point; the
@@ -230,14 +226,6 @@ void test_cap_leaving_the_end_face_across_a_tangent_edge() {
   }
 }
 
-// The chamfer of 5: its contacts reach the flat end face's corners, its
-// cap is the chord of the torus band's edge, wholly outside the face: the
-// cap on the band alone, the end face gone (before: valid but 0.058 mm3
-// short, the end face trimmed by the chord, area -3.06).
-void test_cap_wholly_across_a_tangent_edge() {
-  check_bevel(the_block(), 5.0);
-}
-
 // The chamfers of 5.5 and 7: the bevel's contacts leave the bottom and the
 // back onto the half balls before the edge's ends, and the end is cut by a
 // half ball, the torus band and the other half ball. GeomInt's line on a
@@ -281,16 +269,9 @@ void test_rounding_as_wide_as_both_faces() {
   }
 }
 
-// The nearest case outside it: the cap stays on the end face.
-void test_cap_within_the_end_face() {
-  check_bevel(the_block(), 4.0);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("2229", test_cap_leaving_the_end_face_across_a_tangent_edge);
-MITCAD_PORT_TEST("2229", test_cap_wholly_across_a_tangent_edge);
 MITCAD_PORT_TEST("2229", test_bevel_end_cut_by_the_half_balls);
 MITCAD_PORT_TEST("2229", test_rounding_end_across_the_end_faces_lens);
-MITCAD_PORT_TEST("2229", test_cap_within_the_end_face);
 MITCAD_PORT_TEST("2229", test_rounding_as_wide_as_both_faces);

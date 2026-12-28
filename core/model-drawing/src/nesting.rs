@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: MIT
-//! Nesting parts on stock sheets for a CNC router (mitcad#3362,
-//! `docs/cam.md`, "Nest Parts"), and the job's PDF of the sheets.
+//! Nesting parts on stock sheets: for a CNC router (mitcad#3362,
+//! `docs/cam.md`, "Nest Parts") and on cut sheets (mitcad#7222, "Sheet
+//! cutting"), and the router job's PDF of the sheets.
 //!
 //! [`nest`] packs parts' outlines (each a polygon of its outer outline in
 //! its own coordinates, with the turns it may take) on stock contours:
 //! rectangles of several sizes, as many of each as needed or as given, and
 //! drawn offcuts, concave ones too. A part keeps `spacing` from every
 //! other part and `edge` from its stock's boundary; its material lies
-//! within the stock's contour.
+//! within the stock's contour. A cut sheet's part is the path its cut
+//! takes, with half the kerf as its `margin`: what the cut takes away is
+//! then kept apart, not the parts.
+//!
+//! A part given with its `holes` can hold others: a part that fits in a
+//! hole of one already on the sheet goes there first (the lowest, then
+//! leftmost such place). A part given without them is solid.
 //!
 //! The parts are placed largest first. Each goes on the first sheet
 //! already in use where it fits, at the lowest, then leftmost place found
@@ -41,6 +48,11 @@ pub struct NestItem {
     /// The same for every copy of one part: a shape that did not fit on a
     /// sheet is not tried there again.
     pub shape: usize,
+    /// Its holes that other parts may lie in, in its own coordinates.
+    pub holes: Vec<Vec<P2>>,
+    /// How far what is cut away reaches past its outline and into its
+    /// holes, mm: added to the spacing and to the edge clearance.
+    pub margin: f64,
 }
 
 /// A kind of stock.
@@ -91,9 +103,21 @@ pub struct NestResult {
     pub unplaced: Vec<(usize, Unplaced)>,
 }
 
+/// How far a nesting has come ([`nest_watched`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NestStep {
+    /// Parts done, of how many.
+    pub done: usize,
+    pub total: usize,
+    /// The one being placed; none at the end.
+    pub item: Option<usize>,
+}
+
 // --- Polygons ----------------------------------------------------------------
 
 const EPS: f64 = 1e-7;
+/// Boundaries no farther apart than this touch, mm.
+const TOUCHING: f64 = 1e-6;
 /// How close a slide gets to the last valid place, mm.
 const SLIDE_STEP: f64 = 0.05;
 /// How many of the parts that follow try a new sheet of each size.
@@ -183,6 +207,14 @@ fn crosses(p0: P2, p1: P2, q0: P2, q1: P2) -> bool {
     u > EPS && u < 1.0 - EPS && v > EPS && v < 1.0 - EPS
 }
 
+/// The least distance between two segments that do not cross.
+fn segments_apart(p0: P2, p1: P2, q0: P2, q1: P2) -> f64 {
+    point_segment(p0, q0, q1)
+        .min(point_segment(p1, q0, q1))
+        .min(point_segment(q0, p0, p1))
+        .min(point_segment(q1, p0, p1))
+}
+
 /// The room between two closed boundaries: the least distance between
 /// their segments, negative when they cross.
 fn room(a: &[P2], b: &[P2]) -> f64 {
@@ -195,11 +227,7 @@ fn room(a: &[P2], b: &[P2]) -> f64 {
             if crosses(p0, p1, q0, q1) {
                 return -1.0;
             }
-            let d = point_segment(p0, q0, q1)
-                .min(point_segment(p1, q0, q1))
-                .min(point_segment(q0, p0, p1))
-                .min(point_segment(q1, p0, p1));
-            least = least.min(d);
+            least = least.min(segments_apart(p0, p1, q0, q1));
         }
     }
     least
@@ -228,7 +256,12 @@ fn inside_points(polygon: &[P2]) -> impl Iterator<Item = P2> + '_ {
 /// material just inside one's sides in the other.
 fn share(a: &[P2], b: &[P2], touching: bool) -> bool {
     if touching {
-        inside_points(a).any(|p| inside(b, p)) || inside_points(b).any(|p| inside(a, p))
+        // (A point outside the box is not inside the polygon.)
+        let within = |polygon: &[P2], (lo, hi): (P2, P2), p: P2| {
+            (0..2).all(|k| p[k] >= lo[k] && p[k] <= hi[k]) && inside(polygon, p)
+        };
+        let (of_a, of_b) = (bounds(a), bounds(b));
+        inside_points(a).any(|p| within(b, of_b, p)) || inside_points(b).any(|p| within(a, of_a, p))
     } else {
         inside(b, a[0]) || inside(a, b[0])
     }
@@ -242,40 +275,159 @@ fn ccw(mut polygon: Vec<P2>) -> Vec<P2> {
     polygon
 }
 
-/// A polygon placed on a sheet.
+/// How many sides of a polygon have a box together ([`Placed::boxes`]).
+const RUN: usize = 16;
+
+/// A part's polygon placed on a sheet, or to be placed there, its holes
+/// with it.
 #[derive(Debug, Clone)]
 struct Placed {
     points: Vec<P2>,
+    holes: Vec<Vec<P2>>,
+    margin: f64,
     lo: P2,
     hi: P2,
+    /// The box of each [`RUN`] sides in a row, so that only those near
+    /// another polygon are measured to it: a curved outline has hundreds.
+    boxes: Vec<(P2, P2)>,
+}
+
+/// Whether two boxes are more than `far` apart along an axis.
+fn beyond((alo, ahi): (P2, P2), (blo, bhi): (P2, P2), far: f64) -> bool {
+    (0..2).any(|k| ahi[k] + far < blo[k] || bhi[k] + far < alo[k])
+}
+
+fn moved(p: P2, by: P2) -> P2 {
+    [p[0] + by[0], p[1] + by[1]]
+}
+
+fn shifted(polygon: &[P2], by: P2) -> Vec<P2> {
+    polygon.iter().map(|p| moved(*p, by)).collect()
 }
 
 impl Placed {
-    fn new(points: Vec<P2>) -> Self {
+    fn new(points: Vec<P2>, holes: Vec<Vec<P2>>, margin: f64) -> Self {
         let (lo, hi) = bounds(&points);
-        Placed { points, lo, hi }
-    }
-
-    fn moved(&self, by: P2) -> Self {
+        let n = points.len();
+        let boxes = (0..n)
+            .step_by(RUN)
+            .map(|first| {
+                let last = (first + RUN).min(n);
+                let (lo, hi) = bounds(&points[first..last]);
+                // The end of its last side.
+                let end = points[last % n];
+                (
+                    [lo[0].min(end[0]), lo[1].min(end[1])],
+                    [hi[0].max(end[0]), hi[1].max(end[1])],
+                )
+            })
+            .collect();
         Placed {
-            points: self
-                .points
-                .iter()
-                .map(|p| [p[0] + by[0], p[1] + by[1]])
-                .collect(),
-            lo: [self.lo[0] + by[0], self.lo[1] + by[1]],
-            hi: [self.hi[0] + by[0], self.hi[1] + by[1]],
+            points,
+            holes,
+            margin,
+            lo,
+            hi,
+            boxes,
         }
     }
+
+    /// An item turned by `degrees`, moved by `by`.
+    fn of(item: &NestItem, degrees: f64, by: P2) -> Self {
+        let turned = |polygon: &Vec<P2>| shifted(&rotated(polygon, degrees), by);
+        Placed::new(
+            turned(&item.polygon),
+            item.holes.iter().map(turned).collect(),
+            item.margin,
+        )
+    }
+
+    /// The part moved by `by`, its holes with it.
+    fn shifted_by(&self, by: P2) -> Self {
+        Placed::new(
+            shifted(&self.points, by),
+            self.holes.iter().map(|h| shifted(h, by)).collect(),
+            self.margin,
+        )
+    }
+
+    /// Its sides from the box `run`, each with its ends.
+    fn sides(&self, run: usize) -> impl Iterator<Item = (P2, P2)> + '_ {
+        let n = self.points.len();
+        (run * RUN..((run + 1) * RUN).min(n))
+            .map(move |i| (self.points[i], self.points[(i + 1) % n]))
+    }
+
+    /// The room between its boundary, moved by `by`, and another's: the
+    /// least distance between their sides. None when they cross or are less
+    /// than `clear` apart (but for [`TOUCHING`]). Only what is within
+    /// `clear` is measured, so of more room it says no more than that.
+    fn room(&self, by: P2, other: &Placed, clear: f64) -> Option<f64> {
+        let far = clear.max(TOUCHING) + EPS;
+        let mut least = f64::INFINITY;
+        for (i, (lo, hi)) in self.boxes.iter().enumerate() {
+            let near = (moved(*lo, by), moved(*hi, by));
+            if beyond(near, (other.lo, other.hi), far) {
+                continue;
+            }
+            for (j, there) in other.boxes.iter().enumerate() {
+                if beyond(near, *there, far) {
+                    continue;
+                }
+                for (p0, p1) in self.sides(i) {
+                    let (p0, p1) = (moved(p0, by), moved(p1, by));
+                    let side = bounds(&[p0, p1]);
+                    if beyond(side, *there, far) {
+                        continue;
+                    }
+                    for (q0, q1) in other.sides(j) {
+                        if beyond(side, bounds(&[q0, q1]), far) {
+                            continue;
+                        }
+                        if crosses(p0, p1, q0, q1) {
+                            return None;
+                        }
+                        least = least.min(segments_apart(p0, p1, q0, q1));
+                        if least < clear - TOUCHING {
+                            return None;
+                        }
+                    }
+                }
+            }
+        }
+        Some(least)
+    }
+
+    /// Whether it lies in one of the holes of `other`, `s` away from the
+    /// hole's edge.
+    fn in_a_hole_of(&self, other: &Placed, s: f64) -> bool {
+        other.holes.iter().any(|hole| {
+            let (lo, hi) = bounds(hole);
+            let within = (0..2).all(|k| self.lo[k] >= lo[k] - EPS && self.hi[k] <= hi[k] + EPS);
+            if !within {
+                return false;
+            }
+            let r = room(&self.points, hole);
+            r >= 0.0
+                && r >= s - 1e-6
+                && if r <= 1e-6 {
+                    inside_points(&self.points).all(|p| inside(hole, p))
+                } else {
+                    self.points.first().is_some_and(|p| inside(hole, *p))
+                }
+        })
+    }
 }
+
+/// How many corners of a hole give places to try; a rounder hole's are
+/// taken evenly.
+const HOLE_CORNERS: usize = 32;
 
 /// A sheet in use.
 #[derive(Debug, Clone)]
 struct OpenSheet {
     stock: usize,
-    contour: Vec<P2>,
-    lo: P2,
-    hi: P2,
+    contour: Placed,
     parts: Vec<Placed>,
     /// The shapes that did not fit: they do not fit later either.
     failed: HashSet<usize>,
@@ -283,117 +435,185 @@ struct OpenSheet {
 
 impl OpenSheet {
     fn new(stock: usize, contour: &[P2]) -> Self {
-        let (lo, hi) = bounds(contour);
         OpenSheet {
             stock,
-            contour: contour.to_vec(),
-            lo,
-            hi,
+            contour: Placed::new(contour.to_vec(), Vec::new(), 0.0),
             parts: Vec::new(),
             failed: HashSet::new(),
         }
     }
 
-    /// Whether the part may lie there: in the stock with its edge
-    /// clearance, apart from the other parts by the spacing.
-    fn valid(&self, part: &Placed, rules: NestRules) -> bool {
-        let edge = rules.edge;
-        if part.lo[0] < self.lo[0] + edge - EPS
-            || part.lo[1] < self.lo[1] + edge - EPS
-            || part.hi[0] > self.hi[0] - edge + EPS
-            || part.hi[1] > self.hi[1] - edge + EPS
+    /// Whether the part `shape` may lie moved by `at`: in the stock with
+    /// its edge clearance, apart from the other parts by the spacing, or in
+    /// a hole of one of them.
+    fn valid(&self, shape: &Placed, at: P2, rules: NestRules) -> bool {
+        let edge = rules.edge + shape.margin;
+        let (lo, hi) = (moved(shape.lo, at), moved(shape.hi, at));
+        if lo[0] < self.contour.lo[0] + edge - EPS
+            || lo[1] < self.contour.lo[1] + edge - EPS
+            || hi[0] > self.contour.hi[0] - edge + EPS
+            || hi[1] > self.contour.hi[1] - edge + EPS
         {
             return false;
         }
+        // The other parts first: most places tried are too near to one.
+        let mut near: Vec<(&Placed, f64, bool)> = Vec::new();
+        for other in &self.parts {
+            let s = rules.spacing + shape.margin + other.margin;
+            if hi[0] + s <= other.lo[0] + EPS
+                || other.hi[0] + s <= lo[0] + EPS
+                || hi[1] + s <= other.lo[1] + EPS
+                || other.hi[1] + s <= lo[1] + EPS
+            {
+                continue;
+            }
+            match shape.room(at, other, s) {
+                Some(r) => near.push((other, s, r <= TOUCHING)),
+                None => return false,
+            }
+        }
         // In the stock: a point inside, the boundaries apart by the edge
         // clearance (a simple contour round it cannot reach into it then).
-        let Some(first) = part.points.first() else {
+        let Some(r) = shape.room(at, &self.contour, edge) else {
             return false;
         };
-        let r = room(&part.points, &self.contour);
-        if r < 0.0 || r < edge - 1e-6 {
+        let points = shifted(&shape.points, at);
+        let Some(first) = points.first() else {
             return false;
-        }
-        let within = if r <= 1e-6 {
-            inside_points(&part.points).all(|p| inside(&self.contour, p))
+        };
+        let contour = &self.contour.points;
+        let within = if r <= TOUCHING {
+            inside_points(&points).all(|p| inside(contour, p))
         } else {
-            inside(&self.contour, *first)
+            inside(contour, *first)
         };
         if !within {
             return false;
         }
-        let s = rules.spacing;
-        for other in &self.parts {
-            if part.hi[0] + s <= other.lo[0] + EPS
-                || other.hi[0] + s <= part.lo[0] + EPS
-                || part.hi[1] + s <= other.lo[1] + EPS
-                || other.hi[1] + s <= part.lo[1] + EPS
-            {
-                continue;
+        near.iter().all(|&(other, s, touching)| {
+            if !share(&points, &other.points, touching) {
+                return true;
             }
-            let r = room(&part.points, &other.points);
-            if r < 0.0 || r < s - 1e-6 || share(&part.points, &other.points, r <= 1e-6) {
-                return false;
-            }
-        }
-        true
+            let part = shape.shifted_by(at);
+            part.in_a_hole_of(other, s) || other.in_a_hole_of(&part, s)
+        })
     }
 
-    /// The lowest, then leftmost valid place of the part turned by
-    /// `degrees` (its points as turned, the lower left corner of their box
-    /// at the origin): the place's offset.
-    fn place(&self, shape: &Placed, rules: NestRules) -> Option<P2> {
-        let (w, h) = (shape.hi[0], shape.hi[1]);
-        let e = rules.edge;
-        let s = rules.spacing;
-        if w > self.hi[0] - self.lo[0] - 2.0 * e + EPS
-            || h > self.hi[1] - self.lo[1] - 2.0 * e + EPS
-        {
-            return None;
-        }
-        let mut xs = vec![self.lo[0] + e];
-        let mut ys = vec![self.lo[1] + e];
-        for v in &self.contour {
-            xs.push(v[0] + e);
-            xs.push(v[0] - w - e);
-            ys.push(v[1] + e);
-            ys.push(v[1] - h - e);
-        }
-        for p in &self.parts {
-            xs.push(p.hi[0] + s);
-            xs.push(p.lo[0]);
-            ys.push(p.hi[1] + s);
-            ys.push(p.lo[1]);
-        }
-        let keep = |v: &mut Vec<f64>, lo: f64, hi: f64| {
-            v.retain(|x| *x >= lo - EPS && *x <= hi + EPS);
+    /// The first of the places `xs` × `ys` where the part may lie, the
+    /// lowest, then leftmost, slid towards `floor`. `go` says whether to go
+    /// on, asked for each row.
+    fn first_place(
+        &self,
+        shape: &Placed,
+        rules: NestRules,
+        (mut xs, mut ys): (Vec<f64>, Vec<f64>),
+        (floor, ceiling): (P2, P2),
+        go: &dyn Fn() -> bool,
+    ) -> Option<P2> {
+        let keep = |v: &mut Vec<f64>, k: usize| {
+            v.retain(|x| *x >= floor[k] - EPS && *x <= ceiling[k] + EPS);
             v.sort_by(f64::total_cmp);
             v.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
         };
-        keep(&mut xs, self.lo[0] + e, self.hi[0] - e - w);
-        keep(&mut ys, self.lo[1] + e, self.hi[1] - e - h);
+        keep(&mut xs, 0);
+        keep(&mut ys, 1);
         for &y in &ys {
+            if !go() {
+                return None;
+            }
             for &x in &xs {
-                let moved = shape.moved([x, y]);
-                if self.valid(&moved, rules) {
-                    return Some(self.slid([x, y], shape, rules));
+                if self.valid(shape, [x, y], rules) {
+                    return Some(self.slid([x, y], shape, rules, floor));
                 }
             }
         }
         None
     }
 
+    /// The lowest, then leftmost place of the part in a hole of a part on
+    /// the sheet.
+    fn place_in_hole(&self, shape: &Placed, rules: NestRules, go: &dyn Fn() -> bool) -> Option<P2> {
+        let size = [shape.hi[0], shape.hi[1]];
+        let mut best: Option<P2> = None;
+        for part in &self.parts {
+            let s = rules.spacing + shape.margin + part.margin;
+            for hole in &part.holes {
+                let (lo, hi) = bounds(hole);
+                let floor = [lo[0] + s, lo[1] + s];
+                let ceiling = [hi[0] - s - size[0], hi[1] - s - size[1]];
+                if (0..2).any(|k| ceiling[k] < floor[k] - EPS) {
+                    continue;
+                }
+                // Its box's corners, its middle (the one place of a part
+                // that hardly fits a round hole) and its corners.
+                let every = hole.len().div_ceil(HOLE_CORNERS).max(1);
+                let along = |k: usize| {
+                    let mut out = vec![floor[k], ceiling[k], (floor[k] + ceiling[k]) / 2.0];
+                    for v in hole.iter().step_by(every) {
+                        out.push(v[k] + s);
+                        out.push(v[k] - size[k] - s);
+                    }
+                    // Beside the parts already in it.
+                    for p in &self.parts {
+                        if (0..2).all(|k| p.lo[k] >= lo[k] - EPS && p.hi[k] <= hi[k] + EPS) {
+                            let s = rules.spacing + shape.margin + p.margin;
+                            out.push(p.hi[k] + s);
+                            out.push(p.lo[k]);
+                        }
+                    }
+                    out
+                };
+                let places = (along(0), along(1));
+                if let Some(at) = self.first_place(shape, rules, places, (floor, ceiling), go)
+                    && best.is_none_or(|b| lower(at, b))
+                {
+                    best = Some(at);
+                }
+            }
+        }
+        best
+    }
+
+    /// The lowest, then leftmost valid place of the part turned by
+    /// `degrees` (its points as turned, the lower left corner of their box
+    /// at the origin): the place's offset.
+    fn place(&self, shape: &Placed, rules: NestRules, go: &dyn Fn() -> bool) -> Option<P2> {
+        let (w, h) = (shape.hi[0], shape.hi[1]);
+        let e = rules.edge + shape.margin;
+        let (lo, hi) = (self.contour.lo, self.contour.hi);
+        if w > hi[0] - lo[0] - 2.0 * e + EPS || h > hi[1] - lo[1] - 2.0 * e + EPS {
+            return None;
+        }
+        let mut xs = vec![lo[0] + e];
+        let mut ys = vec![lo[1] + e];
+        for v in &self.contour.points {
+            xs.push(v[0] + e);
+            xs.push(v[0] - w - e);
+            ys.push(v[1] + e);
+            ys.push(v[1] - h - e);
+        }
+        for p in &self.parts {
+            let s = rules.spacing + shape.margin + p.margin;
+            xs.push(p.hi[0] + s);
+            xs.push(p.lo[0]);
+            ys.push(p.hi[1] + s);
+            ys.push(p.lo[1]);
+        }
+        let floor = [lo[0] + e, lo[1] + e];
+        let ceiling = [hi[0] - e - w, hi[1] - e - h];
+        self.first_place(shape, rules, (xs, ys), (floor, ceiling), go)
+    }
+
     /// A valid place slid down, then left, as far as it stays valid
-    /// (halving the step), twice over.
-    fn slid(&self, mut at: P2, shape: &Placed, rules: NestRules) -> P2 {
-        let floor = [self.lo[0] + rules.edge, self.lo[1] + rules.edge];
+    /// (halving the step), twice over, no further than `floor`.
+    fn slid(&self, mut at: P2, shape: &Placed, rules: NestRules, floor: P2) -> P2 {
         for _ in 0..2 {
             for axis in [1, 0] {
                 let mut step = at[axis] - floor[axis];
                 while step > SLIDE_STEP {
                     let mut tried = at;
                     tried[axis] -= step;
-                    if self.valid(&shape.moved(tried), rules) {
+                    if self.valid(shape, tried, rules) {
                         at = tried;
                     } else {
                         step /= 2.0;
@@ -404,33 +624,47 @@ impl OpenSheet {
         at
     }
 
-    /// The best place of an item on this sheet: lowest, then leftmost,
+    /// The best place of an item on this sheet: in a hole of a part there
+    /// when it fits in one, else on the stock; the lowest, then leftmost
     /// over its turns. Its turn and the offset of its turned points.
-    fn best(&self, item: &NestItem, rules: NestRules) -> Option<(f64, P2)> {
-        let mut best: Option<(f64, P2, P2)> = None;
-        for &degrees in &item.angles {
-            let turned = rotated(&item.polygon, degrees);
-            let (lo, _) = bounds(&turned);
-            let shape = Placed::new(turned.iter().map(|p| sub(*p, lo)).collect());
-            if let Some(at) = self.place(&shape, rules) {
-                let better = best.is_none_or(|(_, b, _)| {
-                    at[1] < b[1] - 1e-6 || ((at[1] - b[1]).abs() <= 1e-6 && at[0] < b[0] - 1e-6)
-                });
-                if better {
-                    best = Some((degrees, at, lo));
+    fn best(&self, item: &NestItem, rules: NestRules, go: &dyn Fn() -> bool) -> Option<(f64, P2)> {
+        let turns: Vec<(f64, P2, Placed)> = item
+            .angles
+            .iter()
+            .map(|&degrees| {
+                let (lo, _) = bounds(&rotated(&item.polygon, degrees));
+                let shape = Placed::of(item, degrees, [-lo[0], -lo[1]]);
+                (degrees, lo, shape)
+            })
+            .collect();
+        let over_turns = |place: &dyn Fn(&Placed) -> Option<P2>| {
+            let mut best: Option<(f64, P2, P2)> = None;
+            for (degrees, lo, shape) in &turns {
+                if let Some(at) = place(shape)
+                    && best.is_none_or(|(_, b, _)| lower(at, b))
+                {
+                    best = Some((*degrees, at, *lo));
                 }
             }
-        }
-        best.map(|(degrees, at, lo)| (degrees, sub(at, lo)))
+            best
+        };
+        let holed = self.parts.iter().any(|p| !p.holes.is_empty());
+        let in_hole = holed
+            .then(|| over_turns(&|shape| self.place_in_hole(shape, rules, go)))
+            .flatten();
+        in_hole
+            .or_else(|| over_turns(&|shape| self.place(shape, rules, go)))
+            .map(|(degrees, at, lo)| (degrees, sub(at, lo)))
     }
 
     fn put(&mut self, item: &NestItem, degrees: f64, by: P2) {
-        let points = rotated(&item.polygon, degrees)
-            .into_iter()
-            .map(|p| [p[0] + by[0], p[1] + by[1]])
-            .collect();
-        self.parts.push(Placed::new(points));
+        self.parts.push(Placed::of(item, degrees, by));
     }
+}
+
+/// Whether a place is lower than another, or as low and further left.
+fn lower(at: P2, than: P2) -> bool {
+    at[1] < than[1] - 1e-6 || ((at[1] - than[1]).abs() <= 1e-6 && at[0] < than[0] - 1e-6)
 }
 
 /// Whether there is more of a stock to take.
@@ -440,6 +674,17 @@ fn left(stocks: &[NestStock], taken: &[u32], k: usize) -> bool {
 
 /// The parts laid out on the stock (see the module's text).
 pub fn nest(items: &[NestItem], stocks: &[NestStock], rules: NestRules) -> NestResult {
+    nest_watched(items, stocks, rules, &|_| true).unwrap_or_default()
+}
+
+/// [`nest`], telling `watch` how far it has come, often while a part is
+/// placed too; it answers whether to go on. None when it did not.
+pub fn nest_watched(
+    items: &[NestItem],
+    stocks: &[NestStock],
+    rules: NestRules,
+    watch: &dyn Fn(NestStep) -> bool,
+) -> Option<NestResult> {
     // Counter-clockwise outlines and contours.
     let items: Vec<NestItem> = items
         .iter()
@@ -487,13 +732,22 @@ pub fn nest(items: &[NestItem], stocks: &[NestStock], rules: NestRules) -> NestR
         .collect();
     let mut placed: Vec<(usize, usize, f64, P2)> = Vec::new();
     for (n, &i) in order.iter().enumerate() {
+        let step = NestStep {
+            done: n,
+            total: order.len(),
+            item: Some(i),
+        };
+        let go = || watch(step);
+        if !go() {
+            return None;
+        }
         let item = &items[i];
         let mut done = false;
         for (s, sheet) in sheets.iter_mut().enumerate() {
             if sheet.failed.contains(&item.shape) {
                 continue;
             }
-            match sheet.best(item, rules) {
+            match sheet.best(item, rules, &go) {
                 Some((degrees, by)) => {
                     sheet.put(item, degrees, by);
                     placed.push((i, s, degrees, by));
@@ -512,11 +766,11 @@ pub fn nest(items: &[NestItem], stocks: &[NestStock], rules: NestRules) -> NestR
         // parts that follow fill best.
         let fits: Vec<usize> = (0..stocks.len())
             .filter(|k| !stocks[*k].offcut && stocks[*k].contour.len() >= 3)
-            .filter(|k| empty[*k].best(item, rules).is_some())
+            .filter(|k| empty[*k].best(item, rules, &go).is_some())
             .collect();
         let anywhere = !fits.is_empty()
             || stocks.iter().enumerate().any(|(k, s)| {
-                s.offcut && s.contour.len() >= 3 && empty[k].best(item, rules).is_some()
+                s.offcut && s.contour.len() >= 3 && empty[k].best(item, rules, &go).is_some()
             });
         let usable: Vec<usize> = fits
             .iter()
@@ -531,14 +785,14 @@ pub fn nest(items: &[NestItem], stocks: &[NestStock], rules: NestRules) -> NestR
                 .map(|k| {
                     let mut trial = empty[k].clone();
                     let mut covered = area(item);
-                    if let Some((d, by)) = trial.best(item, rules) {
+                    if let Some((d, by)) = trial.best(item, rules, &go) {
                         trial.put(item, d, by);
                     }
                     for &j in &next {
                         if trial.failed.contains(&items[j].shape) {
                             continue;
                         }
-                        match trial.best(&items[j], rules) {
+                        match trial.best(&items[j], rules, &go) {
                             Some((d, by)) => {
                                 trial.put(&items[j], d, by);
                                 covered += area(&items[j]);
@@ -564,7 +818,7 @@ pub fn nest(items: &[NestItem], stocks: &[NestStock], rules: NestRules) -> NestR
             Some(k) => {
                 let mut sheet = OpenSheet::new(k, &stocks[k].contour);
                 taken[k] += 1;
-                if let Some((degrees, by)) = sheet.best(item, rules) {
+                if let Some((degrees, by)) = sheet.best(item, rules, &go) {
                     sheet.put(item, degrees, by);
                     placed.push((i, sheets.len(), degrees, by));
                 }
@@ -573,6 +827,15 @@ pub fn nest(items: &[NestItem], stocks: &[NestStock], rules: NestRules) -> NestR
             None if anywhere => result.unplaced.push((i, Unplaced::NoStockLeft)),
             None => result.unplaced.push((i, Unplaced::FitsNoStock)),
         }
+    }
+    // Stopped while the last part was placed.
+    let end = NestStep {
+        done: order.len(),
+        total: order.len(),
+        item: None,
+    };
+    if !watch(end) {
+        return None;
     }
     // The sheets with parts, in the order taken.
     let mut number = vec![usize::MAX; sheets.len()];
@@ -593,7 +856,48 @@ pub fn nest(items: &[NestItem], stocks: &[NestStock], rules: NestRules) -> NestR
         .collect();
     result.placed.sort_by_key(|p| (p.sheet, p.item));
     result.unplaced.sort_by_key(|u| u.0);
-    result
+    Some(result)
+}
+
+/// Where a part goes that is added by hand to a sheet with `others` on it
+/// (as they lie): the highest, then leftmost free place, at its first turn.
+/// The offset of its turned points; None when there is no room. The others
+/// are solid, their holes not used.
+pub fn free_place(
+    contour: &[P2],
+    others: &[NestItem],
+    item: &NestItem,
+    rules: NestRules,
+) -> Option<P2> {
+    // The lowest place on the sheet seen upside down.
+    let flipped = |polygon: &[P2]| ccw(polygon.iter().map(|p| [p[0], -p[1]]).collect());
+    let degrees = item.angles.first().copied().unwrap_or(0.0);
+    let turned = |item: &NestItem, degrees: f64| NestItem {
+        polygon: flipped(&rotated(&item.polygon, degrees)),
+        angles: vec![0.0],
+        shape: 0,
+        holes: Vec::new(),
+        margin: item.margin,
+    };
+    if contour.len() < 3 || item.polygon.len() < 3 {
+        return None;
+    }
+    let mut sheet = OpenSheet::new(0, &flipped(contour));
+    for other in others.iter().filter(|o| o.polygon.len() >= 3) {
+        sheet.put(&turned(other, 0.0), 0.0, [0.0, 0.0]);
+    }
+    let (_, at) = sheet.best(&turned(item, degrees), rules, &|| true)?;
+    Some([at[0], -at[1]])
+}
+
+/// Whether a polygon lies within a stock's contour (touching its edge is
+/// within).
+pub fn lies_in(contour: &[P2], polygon: &[P2]) -> bool {
+    if contour.len() < 3 || polygon.len() < 3 {
+        return false;
+    }
+    let polygon = ccw(polygon.to_vec());
+    room(&polygon, contour) >= 0.0 && inside_points(&polygon).all(|p| inside(contour, p))
 }
 
 /// The point `p` of a part where a placement puts it.
@@ -783,7 +1087,7 @@ fn page(s: &PageSheet, number: usize, total: usize) -> Sheet {
         text,
         0.0,
         Anchor::Start,
-        "Part",
+        "Component",
     );
     list.text(
         [columns[2], top - row + 1.0],

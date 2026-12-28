@@ -12,7 +12,8 @@
 # (tools/ui-scripts/hole-repeat.json): a tapped countersink Hole with a
 # custom thread of 12 mm; Enter repeats it, its sizes filled for 12 mm
 # before the panel is there, and its countersink, not typed at the OK,
-# follows a new Major Diameter; one typed stays typed after Repeat.
+# follows a new Major Diameter; one typed stays typed after Repeat. Then a
+# nut pocket with a slot up to a face (mitcad#3668), added and edited.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-hole-repeat-test.sh

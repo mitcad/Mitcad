@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MIT
+# Interference over a motion (mitcad#7238), the second shared input script of
+# tools/ui-interference-motion-test.sh and its Windows and macOS runners: the
+# design interference-motion.mitcad-ui saved, opened again in the dark theme
+# and the Floating layout. The kept check runs again on its joint and finds
+# the same collision; the row's position is shown and Cancel puts the view
+# back. ASCII only.
+expect-ever 'View area' 600
+wait-idle 600
+expect-model-bodies 4 59679.38
+command view.fit
+wait-idle
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-idle 60
+mark
+click-logged '^Browser arrow Root/Analysis at '
+wait-log '^Browser Root/Analysis/Interference1 at ' 20
+wait-idle 60
+capture-undo-depth start
+mark
+dblclick-logged '^Browser Root/Analysis/Interference1 at '
+wait-log '^Editing analysis Interference1 with Interference' 20
+wait-log '^Inspect Interference: 1 collide; Door x Pipe collides 51[.]37[0-9]*[.][.]64[.]7[78]' 120
+wait-log '^Panel Interference result Door . Pipe at ' 20
+wait-idle 60
+mark
+click-logged '^Panel Interference result Door . Pipe at '
+wait-log '^Motion position: 1 occurrence[(]s[)] moved$' 30
+wait-log '^View interference drawn over the bodies' 30
+wait-idle 60
+screenshot '${MITCAD_TEST_WORK}/interference-motion-dark.png'
+mark
+key escape
+wait-log '^Motion position: the design as it is$' 30
+wait-log '^Command Interference cancelled' 20
+wait-idle 60
+expect-undo-depth ${start} 0
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

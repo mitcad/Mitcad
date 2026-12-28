@@ -13,7 +13,7 @@
 # Sets `out_var` to why a configure must stop, else to an empty string:
 #   - `required` (MITCAD_RENDER_REQUIRED_DEVICES) names OPTIX: no build of
 #     MitCad requires it;
-#   - `required` is set (a release configure, which asks for CPU;CUDA) and
+#   - `required` is set (a release configure, which names CPU;CUDA) and
 #     the prefix's `devices` (MITCAD_CYCLES_DEVICES) have OPTIX, or one of
 #     its `kernels` (MITCAD_CYCLES_KERNELS) is an OptiX kernel: the shipped
 #     worker never has OptiX.

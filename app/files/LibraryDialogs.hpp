@@ -63,6 +63,7 @@
 #include <QSize>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 
 #include "../cloud/CloudLibraryData.hpp"
 #include "../cloud/CommunityCatalogue.hpp"
@@ -73,6 +74,7 @@
 class QCheckBox;
 class QComboBox;
 class QFormLayout;
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -93,6 +95,7 @@ class ComponentVotes;
 class LibraryPreviews;
 class ParameterForm;
 class PartGrid;
+class SelectedDetails;
 struct PickerPart;
 struct UsedPart;
 
@@ -211,6 +214,8 @@ protected:
   // The details column's width at the dialog's (splitDetails).
   void resizeEvent(QResizeEvent* event) override;
   void showEvent(QShowEvent* event) override;
+  // Enter while the selected component's details are read (insertSelected).
+  void keyPressEvent(QKeyEvent* event) override;
 
 private:
   // The details column, which holds the form, grows with the dialog
@@ -245,8 +250,25 @@ private:
   // from its answer. The grid's search field asks for it once the typing
   // pauses (PartGrid, TypingPause; mitcad#3997), not on every key.
   void search();
-  // Its library_search: m_searchAnswer.
+  // Its library_search: m_searchAnswer, without reading a design. A part
+  // number (or the user's own ones) that the libraries' designs have to be
+  // read for is searched for again outside this thread (m_searchReader),
+  // and the tiles are listed anew when that answers.
   void readSearch();
+  // Whether the Pro and Enterprise check box leaves none of an answer.
+  bool noneListed(const QJsonObject& answer);
+  // The answer of a search for the part number `text`; false for none found.
+  // Those that the check box leaves out are not found.
+  bool takeByNumber(const QString& text, const QJsonObject& answer);
+  // The answer of the search shown with the designs read: listed anew when
+  // it tells something else.
+  void takeWhole(const QJsonObject& answer);
+  // The tiles of m_searchAnswer, the first one (or the one the browser was
+  // left at) selected.
+  void showFound();
+  // The same with the tile and the scroll position kept.
+  void listAgain();
+  SelectedDetails* m_searchReader = nullptr;
   // The grid's tiles from m_items, with the Community components' pictures
   // kept so far.
   QList<PickerPart> tileParts();
@@ -258,15 +280,58 @@ private:
   // the Source filter; then the grid's tiles and groups from them.
   void listItems();
   void listTiles();
+  // A component of library_search's answer as an item of m_items, with the
+  // id its library has in MitCad Cloud (`cloud_library`, mitcad#4192).
+  QJsonObject installedItem(const QJsonObject& found) const;
   // The group shown goes to All components when it has none of the parts
   // listed next (the check box turned off in a group for subscribers).
   bool m_leaveEmptyGroup = false;
+  // The tiles listed anew from the last library_search: the component
+  // selected and the scroll position stay while it is still listed.
+  // `followTile`: the group shown goes with the component selected.
+  void relist(bool followTile);
+  // The component selected (mitcad#7269): its name, version and votes at
+  // once; its library's answer for it alone (componentQuestion) is read
+  // outside this thread (m_reader, SelectedDetails.hpp), so that the tiles
+  // and the selection are painted meanwhile, and then showDetails. Until
+  // then the button is off. One read before shows at once.
   void select();
+  void showSelected();
+  // Asks for `item` at the version `rev`; `take` gets the item as it is
+  // listed when the answer comes, and the answer, unless another selection
+  // or version came first.
+  void askDetails(const QJsonObject& item, const QString& rev,
+                  const std::function<void(const QJsonObject& current, const QJsonObject& answer)>& take);
+  void showDetails(const QJsonObject& item, const QString& rev, const QJsonObject& shown);
+  // showVersion without what waited for it (SelectedDetails::settle).
+  void showChosenVersion();
+  // The details of a component that its library did not give.
+  void showUnread(const QJsonObject& item);
+  // No size, options, form or part of it, and the button off.
+  void showNoSizes();
+  // Inserts (or downloads) the selected component; one whose details are
+  // still read as they come, unless another is selected first.
+  void insertSelected();
+  SelectedDetails* m_reader = nullptr;
+  QTimer m_slowDetails; // says that they are being read, once that takes a while
+  bool m_versionsWaited = false; // its versions come with the first answer
+  // showForm's first answers, by the component, its version and its row.
+  QHash<QString, QJsonObject> m_formsRead;
   // The primary button (mitcad#6917): Download while a press gets a library
   // (itemToDownload), else Insert; `enabled` whether it can now, off in any
   // case while a library is downloaded. Logs "Library browser button:
   // Insert" ("Download"), with " (off)" while disabled, when that changes.
+  // Off too, with the reason as its tip and after the state in the log,
+  // for a version that needs a newer MitCad (neededMitcad).
   void setPrimary(bool enabled);
+  // Why the version shown is neither got nor inserted (mitcad#7272):
+  // "Example bolts needs MitCad 0.97.0 or newer."; "" for one that works.
+  QString neededMitcad() const;
+  // What a version of the component's library newer than `version` ("" not
+  // of MitCad Cloud) waits for; "" for none.
+  QString newerWaits(const QJsonObject& item, const QString& version) const;
+  // The library's name for people, else its id.
+  static QString libraryNameOf(const QJsonObject& item);
   // The Community component whose library a press gets, at the version
   // chosen: one whose library is not on this computer, or an installed one's
   // version not downloaded; empty when a press inserts.
@@ -280,7 +345,7 @@ private:
   bool busy() const { return m_fetching || m_libraryUpdate != nullptr; }
   void busyBegins();
   void busyEnds();
-  // The primary button pressed (or a tile activated).
+  // The primary button pressed.
   void primary();
   // After a Community library was fetched (mitcad#4070): that component of
   // the fetched library selected (by its key, its library's id, or its
@@ -410,7 +475,7 @@ private:
   QString m_loggedTile;
   QPushButton* m_pressed = nullptr; // the button the focus goes back to (busyEnds)
   QJsonArray m_items;
-  QJsonObject m_shown; // library_show of the selected item's version
+  QJsonObject m_shown; // library_show of the selected item at its version
   std::optional<LibraryChoice> m_choice;
   // A library design's form (mitcad#2691), shown in place of m_size.
   JsonRunner m_formQuery;
@@ -450,13 +515,28 @@ private:
   // no check box, no badge, no version for subscribers that is not on this
   // computer and no word of subscriptions; a version on this computer is
   // listed as any other. Shown: "Show Pro and Enterprise libraries" (off at
-  // first, kept in libraryBrowser/showSubscriberLibraries) lists the
-  // catalogue's too, and the badges are on the tiles and the details'
-  // picture. Logged "Library browser: Pro and Enterprise libraries shown"
-  // ("hidden") and "... listed" ("not listed").
+  // first, kept in libraryBrowser/showSubscriberLibraries) lists them, the
+  // catalogue's and those on this computer (mitcad#7159), and the badges are
+  // on the tiles and the details' picture. Logged "Library browser: Pro and
+  // Enterprise libraries shown" ("hidden") and "... listed" ("not listed").
   void followSubscriberLibraries(bool shown);
+  // The switch and the check box now.
+  cloudlibrary::SubscriberLibraries subscribers() const;
   // Whether the catalogue's are listed now.
-  bool subscriberListed() const;
+  bool subscriberListed() const { return subscribers().fromCatalogue(); }
+  // The access level of the version that an installed component's tile
+  // inserts (cloudlibrary::accessToInsert); `known`: as versionToGet's.
+  QString accessToInsert(const QJsonObject& item, QHash<QString, QString>& known);
+  // The level listItems found for an item (its `level`), else its version's
+  // on this computer.
+  static QString listedAccess(const QJsonObject& item);
+  // The versions of `library` were read: the tiles listed anew when that
+  // changes the level of one of its components, listed or not.
+  void followLevels(const QString& library);
+  // The installed components that the cleared check box leaves out of
+  // m_items. MitCad Cloud is asked about their libraries as about the listed
+  // ones, so that selecting it has nothing to ask of them.
+  QJsonArray m_hiddenItems;
   // The library's versions that may be told of (cloudlibrary::shownVersions).
   QList<cloudlibrary::LibraryVersion> cloudVersions(const QString& library) const;
   // The badge of an access level, "" while hidden.
@@ -479,6 +559,12 @@ private:
   // (m_previewGenerations; the details' document made anew).
   void askPreviews(bool again = false);
   void showPreviews();
+  // The files of the pictures asked for of the tiles in sight and of the
+  // component selected: asked for first once MitCad Cloud, which had
+  // refused more pictures for a while, may be asked again (mitcad#7304).
+  QSet<QString> picturesInSight() const;
+  // A Community component of any version, by its library's id there.
+  static QString componentKey(const QString& library, const QString& component);
   QString cloudDetails(const QJsonObject& item) const;
   void askVersions(const QJsonObject& item);
   void showCloudVersions(const QJsonObject& item);
@@ -491,6 +577,7 @@ private:
   LibraryPreviews* m_previews = nullptr;
   QHash<QString, QString> m_previewFiles; // pictureKey -> picture file
   QHash<QString, QString> m_lastPictures; // a Community component's itemKey -> the picture that came last
+  QHash<QString, QString> m_askedPictures; // componentKey -> the picture file asked for last
   bool m_previewsPending = false;
   QHash<QString, int> m_previewGenerations; // picture file -> times written while open
   bool m_previewsWritten = false;           // a picture written since showPreviews
@@ -599,6 +686,15 @@ private:
   bool m_picturesAgain = false;   // after Update: kept ones asked again too
   bool m_communityListed = false; // the catalogue has answered in this window
   QString m_detailsPicture;       // the picture last logged of the details
+  QString m_detailsBadges;        // the badges last logged of the details
+  // The libraries of MitCad's own by library_info's answers (mitcad#7305),
+  // for a component that the catalogue's answers do not have (cloudItemOf).
+  QSet<QString> m_official;
+  // The badges under the names of the Community components' tiles, for the
+  // UI tests: "Library browser tile badges: <library>/<component>
+  // "MitCad", …"; the details' "Library browser details badges of
+  // <library>/<component>: MitCad".
+  void logBadges(const QList<PickerPart>& parts) const;
   // The Community library's id of an item: a catalogue component's
   // library, an installed one's `cloud_library`; "" none.
   static QString cloudLibraryOf(const QJsonObject& item);
@@ -625,7 +721,7 @@ private:
   std::optional<cloudlibrary::LinkedComponent> m_linked;
   bool m_linkedPinned = false;
   bool m_linkedPending = false; // selected on the first listing
-  QJsonArray m_kept; // library_show's versions of the selected installed item
+  QJsonArray m_kept; // library_show's versions of the selected installed item; none while they are read
   QList<cloudlibrary::Component> m_catalogued; // askCatalogueOf's answers
   QSet<QString> m_catalogueAsked;
 };
@@ -704,6 +800,13 @@ private:
   // version it uses, is not on this computer. A git library's fetch brings
   // every version, a Community library's one.
   static bool missing(const Part& part);
+  // Why the version `rev` of the part's library ("" the chosen one) is not
+  // used here (mitcad#7272): it needs a newer MitCad; "" for one that works.
+  static QString neededMitcad(const Part& part, const QString& rev = QString());
+  // The part's library by its manifest's name, else its id.
+  static QString libraryNameOf(const Part& part);
+  // Version goes back to the part's own, the reason under Changes.
+  void keepVersion(const QString& reason);
   // Gets the versions one after another, then shows the parts again and
   // names in one warning what failed (`failures` so far, those of the git
   // libraries among them).

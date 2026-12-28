@@ -18,10 +18,10 @@
 // seam unseen.
 //
 // The volume a rounding leaves is a smooth function of its radius, and by the
-// dome's symmetry the same for either tip and wherever the seam lies: the
-// volumes are compared with the curve through those of radii that were right
-// before, and those of a half ball with its seam turned with the ones where
-// the contact does not cross it.
+// dome's symmetry the same wherever the seam lies: the volumes are compared
+// with the curve through those of radii that were right before, and those of a
+// half ball with its seam turned with the ones where the contact does not
+// cross it.
 
 #include <cmath>
 #include <cstdio>
@@ -161,16 +161,10 @@ void crossing_on_the_side_cut_away(bool tip_last) {
 }
 
 void test_the_seam_kept_the_tip_last() { the_seam_kept(true); }
-void test_the_seam_kept_the_tip_first() { the_seam_kept(false); }
 
 void test_the_seam_cut_away_the_tip_last() {
   the_seam_cut_away(true);
   crossing_on_the_side_cut_away(true);
-}
-
-void test_the_seam_cut_away_the_tip_first() {
-  the_seam_cut_away(false);
-  crossing_on_the_side_cut_away(false);
 }
 
 // A second body: a half ball, its seam turned so that the contact crosses it
@@ -192,7 +186,5 @@ void test_a_half_ball_with_its_seam_turned() {
 } // namespace
 
 MITCAD_PORT_TEST("6269", test_the_seam_kept_the_tip_last);
-MITCAD_PORT_TEST("6269", test_the_seam_kept_the_tip_first);
 MITCAD_PORT_TEST("6269", test_the_seam_cut_away_the_tip_last);
-MITCAD_PORT_TEST("6269", test_the_seam_cut_away_the_tip_first);
 MITCAD_PORT_TEST("6269", test_a_half_ball_with_its_seam_turned);

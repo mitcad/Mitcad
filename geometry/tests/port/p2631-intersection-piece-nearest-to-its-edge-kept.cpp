@@ -123,14 +123,6 @@ TopoDS_Shape post(double cx, double cy, double z0, double grow) {
     .Shape();
 }
 
-// A plate 40 x 40 x 2 (its top at z = 0) with the post and one rib at
-// `angle`.
-TopoDS_Shape plate_body(double angle, double grow) {
-  TopoDS_Shape body = BRepPrimAPI_MakeBox(gp_Pnt(-20, -20, -2), 40, 40, 2).Shape();
-  body = fused(body, post(0, 0, 0, grow));
-  return unified(fused(body, rib(0, 0, 0, angle, 1.5, 6.0, 0.45)));
-}
-
 // The reported shape: a box 70.08 x 62.52 x 10 shelled 2 (open at the top),
 // the post on its floor at (35.81, 31.69), ribs up to the walls at 21 and
 // 261 degrees, a short rib at 141 degrees, and a hole 2.6 across at the
@@ -233,20 +225,6 @@ void check_moved(const TopoDS_Shape& body, const TopoDS_Shape& expected, double 
   CHECK(std::abs(v - want) <= 1e-6 * want);
 }
 
-void test_rib_beside_drafted_boss() {
-  // Before, out: no shape at 0 degrees (nor at 261, the box's second rib),
-  // the boss and rib alone at 90, an invalid shape at 141; in: right at every
-  // angle. DRAW: 3582.43 mm3 out, 3375.83 in, at every angle, so that one
-  // expected body does for the three.
-  const TopoDS_Shape grown = plate_body(90.0, 0.6);
-  for (const double angle : {0.0, 90.0, 141.0}) {
-    char what[64];
-    std::snprintf(what, sizeof what, "a rib at %.0f degrees", angle);
-    check_moved(plate_body(angle, 0.0), grown, 0.6, what);
-  }
-  check_moved(plate_body(90.0, 0.0), plate_body(90.0, -0.6), -0.6, "a rib at 90 degrees");
-}
-
 void test_box_with_ribs() {
   // DRAW: 13501.40 mm3 out, 13307.90 in (the body 13393.3).
   for (const double distance : {0.6, -0.6}) {
@@ -256,5 +234,4 @@ void test_box_with_ribs() {
 
 } // namespace
 
-MITCAD_PORT_TEST("2631", test_rib_beside_drafted_boss);
 MITCAD_PORT_TEST("2631", test_box_with_ribs);

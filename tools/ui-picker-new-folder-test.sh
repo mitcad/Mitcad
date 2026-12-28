@@ -28,7 +28,7 @@ command -v git > /dev/null || { echo "git is required (apt-get install git)" >&2
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-picker-new-folder.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-picker-new-folder.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export HOME=$work/home
 mkdir -p "$HOME"
@@ -83,9 +83,9 @@ echo "ok   the folders and the design are in the project"
 # Each folder a version of its own, then the design's.
 log=$(git -C "$shop" log --format=%s)
 for subject in "Add folder Brackets" "Add folder New Folder"; do
-  printf '%s\n' "$log" | grep -qxF "$subject" || ui_fail "no version \"$subject\": $log"
+  grep -qxF "$subject" <<< "$log" || ui_fail "no version \"$subject\": $log"
 done
-printf '%s\n' "$log" | grep -qE '^Save .*gear\.mitcad' || ui_fail "no version of gear.mitcad: $log"
+grep -qE '^Save .*gear\.mitcad' <<< "$log" || ui_fail "no version of gear.mitcad: $log"
 echo "ok   the folders and the design are versions"
 
 ui_finish "UI project picker New Folder test"

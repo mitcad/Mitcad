@@ -1,0 +1,22 @@
+{
+  "format": "solidcraft/102",
+  "name": "Flanges with two setbacks",
+  "units": "mm",
+  "params": [{"name": "stop", "expr": "10 mm", "unit": "mm"}],
+  "sheet": {"rules": [{"name": "Plate", "thickness": "2 mm", "k_factor": "0.5", "bend_radius": "2 mm", "relief_width": "2 mm", "relief_depth": "1 mm"}], "active": "Plate"},
+  "features": [
+    {"id": 1, "name": "Outline", "type": "sketch", "plane": {"type": "origin", "name": "XY"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [0.0, 0.0], "fixed": true}, {"id": "p2", "pos": [100.0, 0.0], "fixed": true}, {"id": "p3", "pos": [100.0, 50.0], "fixed": true}, {"id": "p4", "pos": [0.0, 50.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}, {"id": "l2", "type": "line", "a": 2, "b": 3}, {"id": "l3", "type": "line", "a": 3, "b": 4}, {"id": "l4", "type": "line", "a": 4, "b": 1}], "constraints": []}},
+    {"id": 2, "name": "Tray base", "type": "sheet_base", "body_names": ["Tray"], "sketch": 1, "profiles": {"type": "all"}},
+    {"id": 3, "name": "Walls", "type": "sheet_flange", "body": "Tray", "edges": [[50, 0, 2], [50, 50, 2]], "height": "20", "angle": "90 deg", "position": "inside", "start_setback": "stop", "end_setback": "25"},
+    {"id": 4, "name": "Turned outline", "type": "sketch", "plane": {"type": "origin", "name": "XY"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [200.0, 0.0], "fixed": true}, {"id": "p2", "pos": [300.0, 0.0], "fixed": true}, {"id": "p3", "pos": [300.0, 50.0], "fixed": true}, {"id": "p4", "pos": [200.0, 50.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}, {"id": "l2", "type": "line", "a": 2, "b": 3}, {"id": "l3", "type": "line", "a": 3, "b": 4}, {"id": "l4", "type": "line", "a": 4, "b": 1}], "constraints": []}},
+    {"id": 5, "name": "Turned base", "type": "sheet_base", "body_names": ["Turned"], "sketch": 4, "profiles": {"type": "all"}, "flip": true},
+    {"id": 6, "name": "Turned wall", "type": "sheet_flange", "body": "Turned", "edges": [[250, 0, -2]], "height": "20", "angle": "90 deg", "position": "inside", "start_setback": "stop", "end_setback": "25"},
+    {"id": 7, "name": "Front", "type": "box", "corner": [-5, -1, 10], "length": "110", "width": "4", "height": "5", "operation": "new_body", "body_names": ["Front"]},
+    {"id": 8, "name": "Front part", "type": "combine", "target": "Front", "tools": ["Tray"], "operation": "intersect", "keep_tools": true},
+    {"id": 9, "name": "Rear", "type": "box", "corner": [-5, 47, 10], "length": "110", "width": "4", "height": "5", "operation": "new_body", "body_names": ["Rear"]},
+    {"id": 10, "name": "Rear part", "type": "combine", "target": "Rear", "tools": ["Tray"], "operation": "intersect", "keep_tools": true},
+    {"id": 11, "name": "Under", "type": "box", "corner": [195, -1, -15], "length": "110", "width": "4", "height": "5", "operation": "new_body", "body_names": ["Under"]},
+    {"id": 12, "name": "Under part", "type": "combine", "target": "Under", "tools": ["Turned"], "operation": "intersect", "keep_tools": true}
+  ],
+  "next_id": 13
+}

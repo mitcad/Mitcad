@@ -4,5 +4,6 @@
   {"expect": {"query": {"query": "components"},
     "result": {"occurrences": [{"name": "Rail:1", "folder": "Frame"}, {"name": "Post:1"},
                                {"name": "Panel:1", "folder": "Frame"}]}}},
+  {"expect": {"query": {"query": "bodies"}, "none": {"folder": "Folder1"}}},
   {"expect": {"query": {"query": "bodies"}, "none": {"folder": "Glass"}}}
 ]

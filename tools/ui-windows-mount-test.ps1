@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/MountCommands.cpp app/commands/JointCommands.cpp app/library app/files tools/cli
+# check-all sources: tools/ui-windows-next-design-lib.ps1
 # Input-driven Windows UI test of mount frames of any part and Place Part
 # (mitcad#525) in the build VM (tools/ui-windows-lib.ps1 says how the input
 # is posted); the Linux test is tools/ui-mount-test.sh. Synthetic parts
 # mitcad-cli makes (no model is downloaded) in local git repositories (no
-# network); skipped where git is not installed (fetching needs it):
+# network); fails where git is not installed (fetching needs it):
 #   1. Gridfinity: a baseplate of 3 x 2 cells of 42 mm (each cell a block of
 #      its own) dropped in as a copy with Enter, a 1 x 1 bin on cell (2, 1),
 #      a 2 x 1 bin turned 90 degrees refused on (2, 0) and (2, 1) (one is
@@ -31,6 +32,8 @@
 #      Place Component starts with the rim as Place On, the screw shown in
 #      the hole; Enter places it, head on the face, a rigid joint to the
 #      hole; no other screw at the origin.
+# One start of MitCad: the later designs are opened (Ctrl+O) in the running
+# application, the scene of 1 and 2 as a copy of its saved file.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-mount-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -39,6 +42,7 @@ param(
   [string]$QtBin = '')
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
+. (Join-Path $PSScriptRoot 'ui-windows-next-design-lib.ps1')
 
 # Any error of the script fails the test and stops the app: an app left
 # running keeps ctest's output pipe open, and ctest waited for its time-out.
@@ -49,11 +53,7 @@ Ui-Init $App $Out $QtBin @{
   'assemble.joint' = 'F11'; 'tools.publish_library' = 'F12'; 'solid.fillet' = 'Shift+F5' } -StepPause 0
 
 $git = Get-Command git -ErrorAction SilentlyContinue
-if (-not $git) {
-  Write-Host 'note: git is not installed; libraries cannot be fetched, nothing to test'
-  Write-Host 'PASS: UI Windows mount test (skipped)'
-  exit 0
-}
+if (-not $git) { Ui-Fail 'git is not installed: the libraries cannot be fetched' }
 $cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
   ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $cli) { Ui-Fail "no mitcad-cli.exe beside $($script:UiApp)" }
@@ -413,7 +413,7 @@ Check 'the lamp is free on the plate''s top: carried by the plate, slid by a dra
   "{`"expect`": {`"occurrence`": `"Lamp:1`", `"body`": `"$lamp`", `"center`": [$mx, $my, 62.5], `"tolerance`": 1e-2}}")
 
 Write-Host '--- 3. An own screw: a mount frame under its head, published, placed into the hole'
-Ui-StartApp 'mount-screw' @('--open', $screw)
+Ui-OpenNext $screw
 Ui-Step 'fit (F6)'                         { Ui-Key 'F6' }
 Ui-Mark
 Ui-Step 'Joint Origin (F7)'                { Ui-Key 'F7' }
@@ -455,7 +455,11 @@ if (-not (Select-String -Path (Join-Path $mine 'mitcad-library.json') -Pattern '
 }
 Write-Host 'ok   the published screw lists its frame'
 
-Ui-StartApp 'mount-place' @('--open', $scene)
+# The scene as saved, under a name of its own: the scene itself is still
+# open, and opened again it would only be shown.
+$placeScene = Join-Path $work 'scene-place.mitcad'
+Copy-Item $scene $placeScene
+Ui-OpenNext $placeScene
 Ui-Step 'fit (F6)'                         { Ui-Key 'F6' }
 Ui-Mark
 Ui-Step 'Library Sources (F8)'             { Ui-Key 'F8' }
@@ -473,11 +477,25 @@ Ui-Step 'Insert (Alt+I)'                   { Ui-Key 'alt+i' }
 Ui-FocusMain
 Ui-ExpectNew 'frames head (into a hole, turns and slides)' "Place Part with the screw's frame"
 Ui-ExpectNew 'Command Place Component started' 'Place Part started'
+# This command's places, logged clear of its card: the ones logged before it
+# started can lie under the card, which takes the click.
+Ui-ExpectNew 'Pick places:' 'where a click picks the hole'
+Ui-Sync
 Ui-Mark
 # The hole's wall (F2's face), else its rim on the plate's top: whichever
-# the view shows (the wall's middle can be out of sight in the hole).
+# the view shows (the wall's middle can be out of sight in the hole); with
+# both under a card, the view is fitted once (F6) into the room it leaves,
+# as Ui-PickAt does.
 Ui-Step "click the hole's wall or rim"     {
-  $hole = Pick-Of '^(face F1\.b0/F2:|edge F1\.b0/E\{.*F1:top.*F2:|edge F1\.b0/E\{.*F2:.*F1:top)'
+  $wanted = '^(face F1\.b0/F2:|edge F1\.b0/E\{.*F1:top.*F2:|edge F1\.b0/E\{.*F2:.*F1:top)'
+  $hole = Pick-Of $wanted
+  if (-not $hole) {
+    Write-Host 'note: the hole has no place clear of the cards; the view fitted (F6) into the room they leave'
+    Ui-Key 'F6'
+    Ui-ExpectNew 'Pick places:' 'its places after the fit'
+    Ui-Sync
+    $hole = Pick-Of $wanted
+  }
   if (-not $hole) { Ui-Fail "neither the hole's wall nor its rim among the pick places" }
   Write-Host "note: the hole by $hole"
   Ui-ClickPick "$hole at"
@@ -491,18 +509,18 @@ Ui-ExpectNew 'cylindrical joint Joint' 'a cylindrical joint'
 Ui-ExpectNew 'at (270, 30, 10)' 'its head on the hole''s rim, coaxial'
 $screwBody = (Bodies-Of 'Placed part Screw M8')[0]
 Ui-Step 'close (Escape)'                   { Ui-Key 'Escape' }
-Save
+Save $placeScene
 # The head (14 x 3) on the plate's top, the shank (8 x 20) down through the
 # hole: the centre of mass on the hole's axis, 10 - 6.380086 mm up.
 Check 'the screw is coaxial with the hole, its head on the plate' @(
-  "{`"expect`": {`"occurrence`": `"Screw M8:1`", `"body`": `"$screwBody`", `"center`": [270, 30, 3.619914], `"tolerance`": 1e-3}}")
+  "{`"expect`": {`"occurrence`": `"Screw M8:1`", `"body`": `"$screwBody`", `"center`": [270, 30, 3.619914], `"tolerance`": 1e-3}}") $placeScene
 
 Write-Host '--- 4. A drop-in joined afterwards with Joint by its mount frame'
 # A design of its own: in the scene the plate's top is under the first
 # lamp and its sides are a few pixels high in session 0's view, so Joint
 # finds none of its faces (only its edges). Here a plate 100 x 60 x 10 at
 # (20, 20), its top's middle at (70, 50, 10), in sight.
-Ui-StartApp 'mount-join' @('--open', $joinPlate)
+Ui-OpenNext $joinPlate
 Ui-Step 'fit (F6)'                         { Ui-Key 'F6' }
 Insert 'Lamp' 'lamp'
 Ui-Mark
@@ -513,7 +531,7 @@ $dropped = (Bodies-Of 'Inserted component Lamp')[0]
 Ui-Step 'close (Escape)'                   { Ui-Key 'Escape' }
 # The inserted component's rows come in folded (mitcad#5418): its row and
 # its Joints folder are opened to reach the frame.
-Ui-ExpectLog 'Browser inserted rows folded: Root/Lamp:1' "the lamp's rows folded"
+Ui-ExpectDesign 'Browser inserted rows folded: Root/Lamp:1' "the lamp's rows folded"
 Ui-Step "open the lamp's row"              { Ui-ClickLogged 'Browser arrow Root/Lamp:1' }
 Ui-Step 'open its joints'                  { Ui-ClickLogged 'Browser arrow Root/Lamp:1/Joints' }
 Ui-Mark
@@ -534,7 +552,7 @@ Check 'the dropped-in lamp stands on the plate''s top, by its mount frame' @(
   "{`"expect`": {`"occurrence`": `"Lamp:1`", `"body`": `"$dropped`", `"center`": [70, 50, 12.5], `"tolerance`": 1e-6}}") $joinPlate
 
 Write-Host '--- 5. A hole''s rim selected before Insert from Library: ISO 4762 placed in the hole (mitcad#1197)'
-Ui-StartApp 'mount-selected' @('--open', $holed)
+Ui-OpenNext $holed
 Ui-Step 'fit (F6)'                         { Ui-Key 'F6' }
 Ui-Mark
 Ui-Step 'Library Sources (F8)'             { Ui-Key 'F8' }

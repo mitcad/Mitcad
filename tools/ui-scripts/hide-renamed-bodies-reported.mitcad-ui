@@ -19,7 +19,6 @@ expect-ever 'View area'
 wait-idle
 window-resize 1400 990
 wait-idle
-sleep 300
 
 # 0. The features renamed (one undo step each, as the timeline's Rename).
 model-command '{"cmd":"rename_feature","uid":"F1","name":"Floor (steps and wall) š"}'
@@ -43,7 +42,6 @@ focus-main
 expect-setting timeline/presentation list
 wait-log '^Timeline presentation: history list$'
 wait-idle
-sleep 500
 expect-ever '^History eye Floor \(steps and wall\) š at ' 30
 expect-ever '^History eye Shelves \(back\) Đ at ' 30
 

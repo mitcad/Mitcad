@@ -2,9 +2,7 @@
 # The timeline's History list (mitcad#2427, GitHub mitcad/Mitcad#581) in the
 # Docked layout, on tools/ui-scripts/timeline-history-list.json (Sketch1,
 # Base, Plane1, the group Posts of Post and Cap; the marker at the end):
-#   0. The strip at the bottom (timeline-history-list.mitcad-ui and
-#      timeline-history-list-drag.mitcad-ui, run before it, leave the strip
-#      in the settings the runs share).
+#   0. The default: the strip at the bottom.
 #   1. Preferences › Browser and Timeline › Timeline: History list. The
 #      Timeline dock goes under the Browser's dock in its column; the rows
 #      name the items in timeline order, the group a folder row with its
@@ -82,7 +80,6 @@ expect-log '^History marker dragged to 2$'
 expect-log '^History marker dragged to 1$'
 expect-no-log '^History marker dragged to [03-5]$'
 wait-log '^History list: Sketch1, Base, Plane1, \[Posts: Post, Cap\]; marker after Sketch1$'
-sleep 300
 drag-logged '^History marker at ' '^History row Plane1 at ' 0 3
 wait-log '^Marker at 3 of 5$'
 wait-idle
@@ -104,7 +101,6 @@ wait-idle
 expect-log '^History marker drag released at 1: [0-9]+ boundaries, 0 back$'
 expect-no-log '^History marker dragged to [03-5]$'
 wait-log '^History list: Sketch1, Base, Plane1, \[Posts: Post, Cap\]; marker after Sketch1$'
-sleep 300
 mark
 drag-logged-modal '^History marker at ' '^History row Plane1 at ' 0 3
 wait-log '^Test modal dialog closed$'

@@ -85,7 +85,7 @@ impl<K: Kernel> Document<K> {
                 if self.undo.len() > depth
                     && let Some(step) = self.undo.last_mut()
                 {
-                    step.state.next_uid = before;
+                    Arc::make_mut(&mut step.state).next_uid = before;
                 }
             }
             Err(_) => self.state.next_uid = before,
@@ -130,7 +130,11 @@ impl<K: Kernel> Document<K> {
                 if self.undo.len() > depth
                     && let Some(step) = self.undo.last_mut()
                 {
-                    put_back(&mut step.state.split_pieces, uid, before);
+                    put_back(
+                        &mut Arc::make_mut(&mut step.state).split_pieces,
+                        uid,
+                        before,
+                    );
                 }
             }
             Err(_) => put_back(&mut self.state.split_pieces, uid, before),

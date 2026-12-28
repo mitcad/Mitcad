@@ -1,0 +1,91 @@
+(WARNING: MitCad CAM is highly experimental.)
+(Treat this machine code with caution. Check every toolpath)
+(in a simulator, then run it first without stock, at a low)
+(feed, with a hand on the emergency stop, before cutting.)
+(CutSheet1)
+(Plasma cutting for grbl 1.1: the torch on M3, off M5)
+(Sheet 300 x 200 mm; work zero: its lower left corner on its top surface)
+(Kerf 1.5 mm: the paths are moved half of it off the components)
+(6 cuts, 3 holes; bend lines and marks are not cut)
+G90 G94 G17
+G21
+G54
+M5
+G0 Z10
+(Part 1, hole)
+G0 X41.655 Y16
+G0 Z3.8
+M3 S1000
+G4 P0.5
+G1 Z1.5 F2000
+G1 X40.405
+G3 X42.905 Y16 I1.25 J0
+G3 X40.405 Y16 I-1.25 J0
+M5
+G0 Z10
+(Part 1, outer boundary)
+G0 X31.327 Y30.75
+G0 Z3.8
+M3 S1000
+G4 P0.5
+G1 Z1.5
+G1 Y26.75
+G1 X57.405
+G1 Y5.25
+G1 X5.25
+G1 Y26.75
+G1 X31.327
+M5
+G0 Z10
+(Part 2, hole)
+G0 X98.31 Y16
+G0 Z3.8
+M3 S1000
+G4 P0.5
+G1 Z1.5
+G1 X97.06
+G3 X99.56 Y16 I1.25 J0
+G3 X97.06 Y16 I-1.25 J0
+M5
+G0 Z10
+(Part 2, outer boundary)
+G0 X87.982 Y30.75
+G0 Z3.8
+M3 S1000
+G4 P0.5
+G1 Z1.5
+G1 Y26.75
+G1 X114.06
+G1 Y5.25
+G1 X61.905
+G1 Y26.75
+G1 X87.982
+M5
+G0 Z10
+(Part 3, hole)
+G0 X134.31 Y13.5
+G0 Z3.8
+M3 S1000
+G4 P0.5
+G1 Z1.5
+G1 X132.06
+G3 X136.56 Y13.5 I2.25 J0
+G3 X132.06 Y13.5 I-2.25 J0
+M5
+G0 Z10
+(Part 3, outer boundary)
+G0 X134.31 Y25.75
+G0 Z3.8
+M3 S1000
+G4 P0.5
+G1 Z1.5
+G1 Y21.75
+G1 X150.06
+G1 Y5.25
+G1 X118.56
+G1 Y21.75
+G1 X134.31
+M5
+G0 Z10
+G0 X0 Y0
+M30

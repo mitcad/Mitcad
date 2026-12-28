@@ -17,11 +17,12 @@
 #      dragged down makes Distance 2 larger: the sheet runs from that far
 #      below the sketch up to 30 mm, half the thickness on each side of
 #      the lines (y down to -1, x up to 41).
-#   3. Side 2 and Symmetric, Distance 40 mm: the material inside the L,
-#      20 mm on each side of the sketch: 40 (120 + 4 pi) mm3.
-#   4. New Component with Own Bend Radius 5 and Distance 50 mm: the body in
-#      a new component, 50 (120 + 6 pi) mm3 (cli.sheet_contour_options'
-#      own radius); edited from the timeline, the panel loads them back.
+#   3. Side 2, Symmetric, Distance 40 mm, New Component and Own Bend
+#      Radius 5, none of them a default: the material inside the L, 20 mm on
+#      each side of the sketch, the body in a new component. The bend takes
+#      5 + 2 mm of each line, so the straights are 33 and 23 mm:
+#      40 (112 + 6 pi) mm3. Edited from the timeline, the panel loads them
+#      back.
 # Run by tools/ui-sheet-contour-options-test.sh (Linux) in the Floating
 # and the Docked layout.
 expect-ever 'View area'
@@ -155,7 +156,8 @@ wait-log '^Undo: ' 20
 wait-idle 30
 expect-model-bodies 0 0
 
-# 3. Side 2 and Symmetric.
+# 3. Side 2 and Symmetric, New Component with its own bend radius; edited,
+#    the panel loads them.
 command view.home
 wait-idle 30
 # The camera settled before the command logs where the lines are.
@@ -186,48 +188,6 @@ type-in '^Panel Contour Flange input distance at ' '40 mm'
 wait-log '^Contour Flange Distance: 40 mm = 40 mm' 30
 wait-log '^Preview Contour Flange: ok' 60
 wait-idle 30
-focus-main
-mark
-button '^OK$'
-wait-log '^Added contour flange of 2 line[(]s[)] as a new sheet, distance 40 mm, wall side2, symmetric$' 60
-capture sheet '^Added Contour Flange as (F[0-9]+)$'
-wait-idle 30
-expect-never 'Failed features: [^n]'
-expect-model-bodies 1 5302.6548245743669
-capture-model-number high '{"query":"properties","bodies":["${sheet}.b0"]}' total.bbox.max.2
-expect-near ${high} 20 1e-4 0.01
-capture-model-number low '{"query":"properties","bodies":["${sheet}.b0"]}' total.bbox.min.2
-expect-near ${low} -20 1e-4 0.01
-focus-widget modelView
-mark
-key ctrl+z
-wait-log '^Undo: ' 20
-wait-idle 30
-expect-model-bodies 0 0
-
-# 4. New Component with its own bend radius; edited, the panel loads them.
-command view.home
-wait-idle 30
-# The camera settled before the command logs where the lines are.
-sleep 800
-mark
-command sheet.contour_flange
-wait-log '^Command Contour Flange started' 30
-wait-log '^Sketch entity F2/c4 at ' 30
-wait-idle 30
-mark
-click-logged '^Sketch entity F2/c1 at '
-wait-log '^Preview Contour Flange: ok' 60
-wait-idle 30
-mark
-click-logged '^Sketch entity F2/c4 at '
-wait-log '^Preview Contour Flange: ok' 60
-wait-idle 30
-mark
-type-in '^Panel Contour Flange input distance at ' '50 mm'
-wait-log '^Contour Flange Distance: 50 mm = 50 mm' 30
-wait-log '^Preview Contour Flange: ok' 60
-wait-idle 30
 mark
 qt-choice input_operation 'New Component'
 wait-log '^Preview Contour Flange: ok' 60
@@ -248,26 +208,30 @@ wait-idle 30
 focus-main
 mark
 button '^OK$'
-wait-log '^Added contour flange of 2 line[(]s[)] as a new sheet, distance 50 mm, wall side1, one_side, new component$' 60
+wait-log '^Added contour flange of 2 line[(]s[)] as a new sheet, distance 40 mm, wall side2, symmetric, new component$' 60
 capture sheet '^Added Contour Flange as (F[0-9]+)$'
 wait-idle 30
 expect-never 'Failed features: [^n]'
 expect-no-log '^Hybrid assembly question: '
-expect-model-bodies 1 6942.4777960769380
+expect-model-bodies 1 5233.98223686155
 expect-model-text '{"query":"bodies"}' 0.component '^C[1-9][0-9]*$'
+capture-model-number high '{"query":"properties","bodies":["${sheet}.b0"]}' total.bbox.max.2
+expect-near ${high} 20 1e-4 0.01
+capture-model-number low '{"query":"properties","bodies":["${sheet}.b0"]}' total.bbox.min.2
+expect-near ${low} -20 1e-4 0.01
 mark
 dblclick-logged '^Timeline SheetContour[0-9]+ at '
 wait-log '^Editing ${sheet} with Contour Flange$' 30
 wait-log '^Preview Contour Flange: ok' 60
 wait-idle 30
-expect-choice-text wall '^Side 1$'
-expect-choice-text direction '^One Side$'
+expect-choice-text wall '^Side 2$'
+expect-choice-text direction '^Symmetric$'
 expect-choice-text operation '^New Component$'
-expect-input-text distance '^50( mm)?$'
+expect-input-text distance '^40( mm)?$'
 expect-input-text radius '^5( mm)?$'
 focus-main
 mark
 key Escape
 wait-log '^Command Contour Flange cancelled' 30
 wait-idle 30
-expect-model-bodies 1 6942.4777960769380
+expect-model-bodies 1 5233.98223686155

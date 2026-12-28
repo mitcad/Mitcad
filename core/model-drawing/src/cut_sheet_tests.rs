@@ -344,7 +344,13 @@ fn the_svg_file_has_its_layers_at_the_material_size() {
     assert!(layer(CUT_OUTER).matches(" Z\"").count() == 2);
     // The first part's outline from (10, 10) to (110, 70) of the sheet:
     // y down from the top in SVG.
-    assert!(layer(CUT_OUTER).contains("M 10 290") || layer(CUT_OUTER).contains("290"));
+    let outer = layer(CUT_OUTER);
+    for corner in ["10 290", "110 290", "110 230", "10 230"] {
+        assert!(
+            outer.contains(&format!(" L {corner} ")),
+            "{corner}: {outer}"
+        );
+    }
     // Circles as two arcs of their radius.
     assert!(layer(CUT_INNER).contains("A 5 5 0 0"));
     assert_eq!(layer(LABEL).matches(">Rib 3</text>").count(), 2);

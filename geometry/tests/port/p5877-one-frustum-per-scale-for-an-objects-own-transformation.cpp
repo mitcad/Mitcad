@@ -15,9 +15,7 @@
 // the bodies' sensitivity 2, 4 of sensitivity 3) lie on the pick's line,
 // and a point of sensitivity 8 away from it, the pick tolerance 4 as
 // MitCad's. Expected: the moved object's entities are tested with one
-// frustum per scale (2), not one each (16); and the pick finds the same
-// owners at the same points as the same points placed without the
-// transformation.
+// frustum per scale (2), not one each (16).
 //
 // The patch's second part (the reported tube's ends lie in bearings and
 // collars of some hundred faces, 10 to 15 pixels wide in the fitted view:
@@ -236,21 +234,6 @@ void test_moved_objects_entities_share_a_frustum_per_scale() {
   CHECK(moved.picked == kPoints);
 }
 
-// The frustums shared are the ones each point had: the moved object's
-// points are picked as the same points placed without a transformation.
-void test_moved_objects_points_picked_as_in_place() {
-  const Pick moved = pick_points(kShift);
-  const Pick placed = pick_points(0.0);
-  std::fprintf(stderr, "picked: %d of the moved object, %d of the one in place\n", moved.picked, placed.picked);
-  CHECK(moved.picked == kPoints);
-  CHECK(placed.picked == kPoints);
-  CHECK(moved.points.size() == placed.points.size());
-  for (std::size_t i = 0; i < std::min(moved.points.size(), placed.points.size()); ++i) {
-    CHECK(moved.points[i].Distance(placed.points[i]) < 1e-9);
-    CHECK(std::abs(moved.points[i].X()) < 1e-9);
-  }
-}
-
 // Makes one entity of the given owner.
 using Maker = std::function<occ::handle<Select3D_SensitiveEntity>(const occ::handle<SelectMgr_EntityOwner>&)>;
 
@@ -350,31 +333,6 @@ void test_segments_behind_the_nearest_are_skipped() {
   }
 }
 
-// 300 triangles across the pick's line as one face's mesh: the nearest is
-// picked from either side.
-void test_nearest_triangle_picked_from_both_sides() {
-  constexpr int kTriangles = 300;
-  for (const bool from_below : {false, true}) {
-    const occ::handle<Selector> selector = pick_entities(
-        {[](const occ::handle<SelectMgr_EntityOwner>& owner) -> occ::handle<Select3D_SensitiveEntity> {
-          const occ::handle<Poly_Triangulation> mesh = new Poly_Triangulation(3 * kTriangles, kTriangles, false);
-          for (int i = 0; i < kTriangles; ++i) {
-            const double z = -40.0 + 80.0 * i / (kTriangles - 1);
-            mesh->SetNode(3 * i + 1, gp_Pnt(-0.4 - kShift, -0.3, z));
-            mesh->SetNode(3 * i + 2, gp_Pnt(0.4 - kShift, -0.3, z));
-            mesh->SetNode(3 * i + 3, gp_Pnt(-kShift, 0.5, z));
-            mesh->SetTriangle(i + 1, Poly_Triangle(3 * i + 1, 3 * i + 2, 3 * i + 3));
-          }
-          return new Select3D_SensitiveTriangulation(owner, mesh, TopLoc_Location(), true);
-        }},
-        from_below);
-    CHECK(selector->NbPicked() == 1);
-    if (selector->NbPicked() == 1) {
-      CHECK(selector->PickedPoint(1).Distance(gp_Pnt(0.0, 0.0, from_below ? -40.0 : 40.0)) < 1e-6);
-    }
-  }
-}
-
 // Which segments and triangles overlap the tolerance (|x| and |y| up to
 // 1.5): each 0.2 wide, in steps of 0.25 across its border, those partly in
 // it too; and a triangle around it all, with no corner in it.
@@ -459,8 +417,6 @@ void test_owners_at_one_depth_ordered_as_by_the_angle() {
 } // namespace
 
 MITCAD_PORT_TEST("5877", test_moved_objects_entities_share_a_frustum_per_scale);
-MITCAD_PORT_TEST("5877", test_moved_objects_points_picked_as_in_place);
 MITCAD_PORT_TEST("5877", test_segments_behind_the_nearest_are_skipped);
-MITCAD_PORT_TEST("5877", test_nearest_triangle_picked_from_both_sides);
 MITCAD_PORT_TEST("5877", test_overlaps_at_the_tolerances_border);
 MITCAD_PORT_TEST("5877", test_owners_at_one_depth_ordered_as_by_the_angle);

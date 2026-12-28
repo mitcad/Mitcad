@@ -6,8 +6,9 @@
 # Linux counterparts are tools/ui-project-save-test.sh and
 # tools/ui-version-save-to-project-test.sh. A project of the projects folder made with
 # mitcad-cli, two loose designs outside it, no network:
-#   1. The File menu has Save to Project right after Save As and no Move to
-#      a Project. F12 is saved in the settings under the id the command had
+#   1. The File menu has Save with Description after Save As and Revert, and
+#      neither Save to Project (mitcad#2628: Save As... chooses the place) nor
+#      Move to a Project. F12 is saved in the settings under the id the command had
 #      as Move to a Project (file.move_to_project): it still starts Save to
 #      Project. The project picker lists the project; a name typed there
 #      saves the loose design in the project's top, as Save As does: the

@@ -402,6 +402,7 @@ function Print-Case([string]$Name, [string]$Script, [string]$Drawing, [string]$J
     Start-Sleep -Milliseconds 250
   }
   if (-not (Test-Path $pdf)) { Ui-Fail "the printer wrote no PDF at $pdf" }
+  if ((Get-Item $pdf).Length -eq 0) { Ui-Fail "the printer wrote an empty PDF at $pdf" }
   Write-Host "ok   the printer wrote $pdf"
   Ui-StopApp
 }

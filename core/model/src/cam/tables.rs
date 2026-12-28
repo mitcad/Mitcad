@@ -5,13 +5,13 @@
 //! its delete is refused, as for the parameters they use (mitcad#1830).
 //! Which values there are is listed in `values.rs`.
 
-use super::{CamOperation, CamSetup, CamState, CamValue};
+use super::{CamNest, CamOperation, CamSetup, CamState, CamValue};
 use crate::expr::{Expr, replace_table_references};
 
 impl CamValue {
     /// Whether it is an expression that reads the table `table` (its column
     /// `column` when given).
-    fn uses_table(&self, table: &str, column: Option<&str>) -> bool {
+    pub(crate) fn uses_table(&self, table: &str, column: Option<&str>) -> bool {
         match self {
             CamValue::Number(_) => false,
             CamValue::Expression(text) => {
@@ -22,7 +22,7 @@ impl CamValue {
 
     /// Rewrites an expression's references to a renamed table (`column`
     /// None) or column; a number, and a text that does not parse, stay.
-    fn rename_table(&mut self, table: &str, column: Option<&str>, new: &str) {
+    pub(crate) fn rename_table(&mut self, table: &str, column: Option<&str>, new: &str) {
         if let CamValue::Expression(text) = self
             && let Ok(expr) = Expr::parse(text)
         {
@@ -64,6 +64,9 @@ impl CamState {
                 }
             }
         }
+        for (value, _) in self.nests.iter_mut().flat_map(CamNest::values_mut) {
+            value.rename_table(table, column, new);
+        }
     }
 
     /// The setups and operations with a value that reads the table `table`
@@ -79,6 +82,12 @@ impl CamState {
                 if op.uses_table(table, column) {
                     users.push(format!("the CAM operation {} of {}", op.name, setup.name));
                 }
+            }
+        }
+        for nest in &self.nests {
+            let reads = |(value, _): &(&CamValue, _)| value.uses_table(table, column);
+            if nest.values().iter().any(reads) {
+                users.push(format!("the nest {}", nest.name));
             }
         }
         users

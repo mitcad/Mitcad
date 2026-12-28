@@ -23,6 +23,8 @@ mitcad-print-keys = { path = "../print-keys" }
 mitcad-3mf = { path = "../3mf" }
 # The check of a material's S-N curve.
 mitcad-fea = { path = "../fea" }
+# The cutting groups and numbers of a material's machining values.
+mitcad-cam = { path = "../cam" }
 # The program's name in STL files.
 mitcad-appinfo = { path = "../appinfo" }
 serde.workspace = true

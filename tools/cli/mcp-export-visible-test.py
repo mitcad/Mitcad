@@ -7,7 +7,8 @@
    query says visible false. A plain 3MF, a 3MF for Bambu Studio and an
    STL without bodies each answer bodies ["F2.b0"] and hold one box in
    the file (the STL's at x 0 to 10); an STL and a 3MF on the print bed
-   too. "bodies": [] writes both boxes (as before); a hidden body listed is
+   too, the STL's box, 7 mm over the plate in the design, on it and over its
+   centre. "bodies": [] writes both boxes (as before); a hidden body listed is
    written alone.
 2. The painted case: Print Regions in paint mode on a box hides the box
    and makes the painted mesh. With PLA chosen for the mesh (a print
@@ -245,8 +246,7 @@ def reported(session, workspace):
     for name, fmt, extra in [("hidden-plain.3mf", "3mf", {}),
                              ("hidden-bambu.3mf", "3mf", {"dialect": "bambu_studio"}),
                              ("hidden.stl", "stl", {}),
-                             ("bed.3mf", "3mf", {"on_bed": True}),
-                             ("bed.stl", "stl", {"on_bed": True})]:
+                             ("bed.3mf", "3mf", {"on_bed": True})]:
         result = design.export(name, fmt, **extra)
         check(result["bodies"] == ["F2.b0"], f"{name}: bodies {result['bodies']} is the shown box")
         if fmt == "3mf":
@@ -254,6 +254,21 @@ def reported(session, workspace):
     low, high, _ = stl_box(design.file("hidden.stl"))
     check(near(low, [0, 0, 0]) and near(high, [10, 10, 5]),
           f"hidden.stl is the box at x 0 to 10 alone: {low} {high}")
+    # On the print bed: the same boxes 7 mm up, so that the box has to come
+    # down, over the centre of the plate of 256 mm.
+    lifted = Design(session, workspace)
+    up = {"origin": [0, 0, 7], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}
+    lifted.command([{"cmd": "add_feature", "def": {
+        "type": "box", "plane": up, "corner": [x, 0], "length": 10, "width": 10, "height": 5,
+        "operation": "new_body"}} for x in (0, 20)]
+                   + [{"cmd": "set_body_visible", "uid": "F2.b0", "visible": False}])
+    result = lifted.export("bed.stl", "stl", on_bed=True)
+    check(result["bodies"] == ["F1.b0"], f"bed.stl: bodies {result['bodies']} is the shown box")
+    low, high, _ = stl_box(lifted.file("bed.stl"))
+    middle = [(low[i] + high[i]) / 2 for i in range(2)]
+    check(abs(low[2]) <= NEAR and near(middle, [128, 128])
+          and near(sorted(high[i] - low[i] for i in range(3)), [5, 10, 10]),
+          f"bed.stl is that box on the bed, over its centre: {low} {high}")
     # Every body, as before, when asked for.
     result = design.export("all.stl", "stl", bodies=[])
     check(result["bodies"] == ["F2.b0", "F4.b0"], f"bodies [] writes both: {result['bodies']}")

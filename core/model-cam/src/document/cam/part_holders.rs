@@ -2,7 +2,7 @@
 //! Holders of the user's own made from a part (TL6b, docs/cam.md "Tool
 //! holders"): a body modelled as the holder sits in the spindle (its axis
 //! on Z, the gauge line on the XY plane, the holder hanging down) saved
-//! into the user's library as a holder file
+//! into the user's or the project's library as a holder file
 //! ([`crate::cam::library::HolderFile`]): its revolved outline below the
 //! gauge line for the checks and the body's mesh for the picture. A tool
 //! whose holder names it uses it before the library's generated holders;
@@ -13,11 +13,14 @@
 #[allow(unused_imports)]
 use crate::ops::*;
 
+use std::path::Path;
+
 use serde_json::{Value, json};
 
 use super::super::{Document, ModelError, invalid};
 use crate::cam::engine::holder::{PartHolder, holder_from_mesh};
 use crate::cam::library::{self, CamLibrary, HOLDER_FORMAT, HolderFile, HolderSource};
+use crate::cam::places;
 use crate::cam::{CamState, DesignHolder};
 use crate::exchange::MeshTolerance;
 use crate::ids::BodyUid;
@@ -31,7 +34,7 @@ const PICTURE_TRIANGLES: usize = 20_000;
 
 /// A holder file's id from its name: lower-case letters and digits with
 /// hyphens.
-fn id_of(name: &str) -> String {
+pub(super) fn id_of(name: &str) -> String {
     let mut id = String::new();
     for c in name.trim().chars() {
         if c.is_ascii_alphanumeric() {
@@ -70,6 +73,18 @@ impl CamPartHoldersCamStateCommands for CamState {
     }
 }
 
+/// Where a holder or a fixture is saved
+/// ([`CamPartHoldersCommands::save_cam_holder`]).
+#[derive(Debug, Clone, Copy)]
+pub struct LibrarySaveTo<'a> {
+    pub library: CamLibrary,
+    pub project: Option<&'a Path>,
+    /// Replaces the library's holder of the name.
+    pub replace: bool,
+    /// The revision read of the one replaced.
+    pub expected: Option<&'a str>,
+}
+
 /// Commands and queries of this file, on a document.
 pub trait CamPartHoldersCommands<K: Kernel> {
     /// The `cam_holder_from_body` query: the holder a body would save as
@@ -81,31 +96,44 @@ pub trait CamPartHoldersCommands<K: Kernel> {
         deviation: Option<f64>,
     ) -> Result<Value, ModelError>;
 
-    /// Saves a body as a holder of the user's own into the user's library
+    /// Saves a body as a holder of the user's own into a library
     /// (`cam_holder_save`): named `name`, its file's id made from the name.
     /// A holder of that name in the library is replaced only with
-    /// `replace`; refused in words otherwise. The design is unchanged.
+    /// `replace`, and not when its file changed since the revision
+    /// `expected` was read; refused in words otherwise. The design is
+    /// unchanged.
     fn save_cam_holder(
         &self,
         body: BodyUid,
         name: &str,
         deviation: Option<f64>,
-        replace: bool,
+        to: LibrarySaveTo<'_>,
     ) -> Result<Value, ModelError>;
 
     /// The holders of the user's own (`cam_holders`' `own`): the design's,
-    /// then the user's library's not in the design, by name; each `{name,
-    /// id, gauge_length, diameter, in_design, library}`.
-    fn cam_own_holders_json(&self) -> Vec<Value>;
+    /// then the project's library's, then the user's; each `{name, id,
+    /// gauge_length, diameter, in_design, library}`, a library's with its
+    /// `path` and `revision`. One of a name a nearer place has too (the
+    /// one its tools use) is left out, or with `all` listed with
+    /// `shadowed` true; `changed` marks a design's holder that differs
+    /// from the library's of its name (its `source_library`).
+    fn cam_own_holders_json(&self, project: Option<&Path>, all: bool) -> Vec<Value>;
 
     /// A milling tool's holder as the pictures draw it and the tool
     /// editor's note on it: a holder of the user's own its text names
     /// (with its mesh when `mesh`), else the holder library's (TL6a).
-    fn cam_tool_holder(&self, tool: &crate::cam::CamTool, mesh: bool) -> (Value, Option<String>);
+    /// `project`: the project whose library is read, the design's own when
+    /// left out.
+    fn cam_tool_holder(
+        &self,
+        tool: &crate::cam::CamTool,
+        mesh: bool,
+        project: Option<&Path>,
+    ) -> (Value, Option<String>);
 
     /// The holder of the user's own a tool's holder text names: the
-    /// design's, else the user's library's.
-    fn cam_own_holder(&self, name: &str) -> Option<HolderFile>;
+    /// design's, else the project's library's, else the user's.
+    fn cam_own_holder(&self, name: &str, project: Option<&Path>) -> Option<HolderFile>;
 }
 
 impl<K: Kernel> CamPartHoldersCommands<K> for Document<K> {
@@ -129,23 +157,32 @@ impl<K: Kernel> CamPartHoldersCommands<K> for Document<K> {
         body: BodyUid,
         name: &str,
         deviation: Option<f64>,
-        replace: bool,
+        to: LibrarySaveTo<'_>,
     ) -> Result<Value, ModelError> {
         let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
         if name.is_empty() {
             return Err(invalid("Name the holder."));
         }
         let holder = self.cam_holder_of_body(body, deviation)?;
-        let folder = library::library_folder(CamLibrary::User, None).map_err(invalid)?;
-        let (found, _) = library::read_holders(CamLibrary::User, &folder);
+        let project = self.cam_project(to.project);
+        let folder = library::library_folder(to.library, project.as_deref()).map_err(invalid)?;
+        let (found, _) = library::read_holders(to.library, &folder);
         let key = HolderFile::key(&name);
         let same = found
             .iter()
             .find(|h| HolderFile::key(&h.holder.name) == key);
-        if same.is_some() && !replace {
-            return Err(invalid(format!(
-                "Your library has a holder named {name}: replace it, or give this one another name."
-            )));
+        if let Some(same) = same {
+            if !to.replace {
+                return Err(invalid(match to.library {
+                    CamLibrary::User => format!(
+                        "Your library has a holder named {name}: replace it, or give this one another name."
+                    ),
+                    CamLibrary::Project => format!(
+                        "The project's library has a holder named {name}: replace it, or give this one another name."
+                    ),
+                }));
+            }
+            places::check_revision(&name, to.expected, &same.path).map_err(invalid)?;
         }
         let id = match same {
             Some(h) => h.id.clone(),
@@ -176,43 +213,77 @@ impl<K: Kernel> CamPartHoldersCommands<K> for Document<K> {
         Ok(json!({
             "id": id,
             "name": name,
+            "library": to.library.id(),
             "path": path.display().to_string(),
+            "revision": places::revision(&path),
             "gauge_length": file.gauge_length,
             "diameter": 2.0 * radius(&file.outline),
             "replaced": same.is_some(),
         }))
     }
 
-    fn cam_own_holders_json(&self) -> Vec<Value> {
+    fn cam_own_holders_json(&self, project: Option<&Path>, all: bool) -> Vec<Value> {
+        let project = self.cam_project(project);
+        let (libraries, _) = places::reachable_holders(project.as_deref());
         let mut out: Vec<Value> = Vec::new();
         let mut keys: Vec<String> = Vec::new();
         for kept in &self.state().cam.holders {
             if let Ok(h) = kept.read() {
-                keys.push(HolderFile::key(&h.name));
-                out.push(
-                    json!({"name": h.name, "id": kept.id, "gauge_length": h.gauge_length,
-                                "diameter": 2.0 * radius(&h.outline), "in_design": true,
-                                "library": "design"}),
-                );
+                let key = HolderFile::key(&h.name);
+                let mut value = json!({"name": h.name, "id": kept.id,
+                                       "gauge_length": h.gauge_length,
+                                       "diameter": 2.0 * radius(&h.outline), "in_design": true,
+                                       "library": "design"});
+                // The library's holder of its name, and whether it is
+                // another now: the design keeps its own.
+                if let Some(source) = libraries
+                    .iter()
+                    .find(|l| HolderFile::key(&l.holder.name) == key)
+                {
+                    value["source_library"] = json!(source.library.id());
+                    value["changed"] = json!(
+                        (source.holder.gauge_length - h.gauge_length).abs() > 1e-9
+                            || source.holder.outline != h.outline
+                    );
+                }
+                keys.push(key);
+                out.push(value);
             }
         }
-        if let Ok(folder) = library::library_folder(CamLibrary::User, None) {
-            for h in library::read_holders(CamLibrary::User, &folder).0 {
-                if keys.contains(&HolderFile::key(&h.holder.name)) {
-                    continue;
-                }
-                out.push(json!({"name": h.holder.name, "id": h.id,
-                                "gauge_length": h.holder.gauge_length,
-                                "diameter": 2.0 * radius(&h.holder.outline), "in_design": false,
-                                "library": "user", "path": h.path.display().to_string()}));
+        for h in &libraries {
+            let key = HolderFile::key(&h.holder.name);
+            let shadowed = keys.contains(&key);
+            if shadowed && !all {
+                continue;
             }
+            let mut value = json!({"name": h.holder.name, "id": h.id,
+                                   "gauge_length": h.holder.gauge_length,
+                                   "diameter": 2.0 * radius(&h.holder.outline),
+                                   "in_design": false,
+                                   "library": h.library.id(),
+                                   "path": h.path.display().to_string()});
+            if all {
+                value["shadowed"] = json!(shadowed);
+                value["revision"] = json!(places::revision(&h.path));
+                value["profile"] = json!(h.holder.outline);
+            }
+            keys.push(key);
+            out.push(value);
         }
         out
     }
 
-    fn cam_tool_holder(&self, tool: &crate::cam::CamTool, mesh: bool) -> (Value, Option<String>) {
+    fn cam_tool_holder(
+        &self,
+        tool: &crate::cam::CamTool,
+        mesh: bool,
+        project: Option<&Path>,
+    ) -> (Value, Option<String>) {
         if !tool.shape.is_turning()
-            && let Some(own) = tool.holder.as_deref().and_then(|n| self.cam_own_holder(n))
+            && let Some(own) = tool
+                .holder
+                .as_deref()
+                .and_then(|n| self.cam_own_holder(n, project))
         {
             let mut value = json!({
                 "name": own.name,
@@ -234,18 +305,13 @@ impl<K: Kernel> CamPartHoldersCommands<K> for Document<K> {
         )
     }
 
-    fn cam_own_holder(&self, name: &str) -> Option<HolderFile> {
+    fn cam_own_holder(&self, name: &str, project: Option<&Path>) -> Option<HolderFile> {
         if name.trim().is_empty() {
             return None;
         }
         self.state().cam.holder_named(name).or_else(|| {
-            let folder = library::library_folder(CamLibrary::User, None).ok()?;
-            let key = HolderFile::key(name);
-            library::read_holders(CamLibrary::User, &folder)
-                .0
-                .into_iter()
-                .find(|h| HolderFile::key(&h.holder.name) == key)
-                .map(|h| h.holder)
+            let project = self.cam_project(project);
+            places::reachable_holder(name, project.as_deref()).map(|h| h.holder)
         })
     }
 }
@@ -300,22 +366,14 @@ impl<K: Kernel> CamPartHoldersOps<K> for Document<K> {
     }
 }
 
-/// Into `cam`: the user's library's holder `name` names when the design
-/// keeps none of that name yet (a tool was given it). Nothing when the
-/// library has none.
-pub(super) fn bring_cam_holder(cam: &mut CamState, name: &str) {
+/// Into `cam`: the libraries' holder `name` names (the project's, else the
+/// user's) when the design keeps none of that name yet (a tool was given
+/// it). Nothing when neither has one.
+pub(super) fn bring_cam_holder(cam: &mut CamState, name: &str, project: Option<&Path>) {
     if name.trim().is_empty() || cam.holder_named(name).is_some() {
         return;
     }
-    let Ok(folder) = library::library_folder(CamLibrary::User, None) else {
-        return;
-    };
-    let key = HolderFile::key(name);
-    let Some(found) = library::read_holders(CamLibrary::User, &folder)
-        .0
-        .into_iter()
-        .find(|h| HolderFile::key(&h.holder.name) == key)
-    else {
+    let Some(found) = places::reachable_holder(name, project) else {
         return;
     };
     let Ok(value) = serde_json::to_value(&found.holder) else {

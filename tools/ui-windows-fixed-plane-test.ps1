@@ -74,7 +74,6 @@ $output = Ui-Run $cli run $modelJson --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 Ui-StartApp 'fixed-plane' @('--open', $design)
-Start-Sleep -Milliseconds 800
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
 Ui-ExpectLog 'Bodies shown: F2.b0' 'the design shown'
 

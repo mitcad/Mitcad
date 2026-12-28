@@ -388,20 +388,10 @@ fn edge_break_symbols_refuse_what_they_cannot_be() {
         json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "edge_break",
                "picks": [corner(&names[0])], "edge_break": edge_break})
     };
-    // Either way needs both limits.
+    // Either way needs both limits (the limits' other rules: the model's
+    // `edge_break_def` tests).
     let error = refused(&mut doc, add(json!({"deviation": "either", "upper": 0.1})));
     assert!(error.contains("both limits"), "{error}");
-    // A passing's limits are more than 0, an undercut's less.
-    let error = refused(&mut doc, add(json!({"deviation": "passing", "upper": -1})));
-    assert!(error.contains("more than 0"), "{error}");
-    let error = refused(&mut doc, add(json!({"deviation": "undercut", "lower": 1})));
-    assert!(error.contains("less than 0"), "{error}");
-    // The upper limit above the lower.
-    let error = refused(
-        &mut doc,
-        add(json!({"deviation": "undercut", "upper": -0.5, "lower": -0.1})),
-    );
-    assert!(error.contains("upper limit"), "{error}");
     // An unknown type of edge, an unknown field.
     let error = refused(&mut doc, add(json!({"deviation": "chamfer"})));
     assert!(

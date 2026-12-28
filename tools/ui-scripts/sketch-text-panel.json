@@ -1,0 +1,7 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Sketch1 on XY for the Text tool's settings panel (mitcad#6990): two free points that frame the view's fit at (-30, -22) and (30, 22). The texts are placed with the Text tool."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-30,-22]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[30,22]}
+]

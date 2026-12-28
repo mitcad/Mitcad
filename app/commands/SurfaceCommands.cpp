@@ -101,7 +101,7 @@ QVector<InputDef> sheetInputs(const CommandContext& context, bool acrossSketches
       : acrossSketches
           ? QObject::tr("Profiles' boundaries and sketch curves, open or closed; curves alone may be of several "
                         "sketches")
-          : QObject::tr("Profiles (their boundaries) and sketch curves, open or closed, of one sketch");
+          : QObject::tr("Profiles' boundaries and sketch curves, open or closed, of one sketch");
   InputDef profiles =
       selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"), kinds, 1, 0)
           .withTooltip(tooltip)
@@ -130,7 +130,8 @@ QVector<InputDef> sheetInputs(const CommandContext& context, bool acrossSketches
               return QString();
             }
             return planeCurveRefusal(item, context);
-          });
+          })
+          .withWholeTexts(); // mitcad#7368
   if (bodyEdges) {
     // Edges of one body alone (mitcad#5020); a curve feature's curve not
     // beside them (mitcad#5021).
@@ -235,8 +236,11 @@ bool addSheetInputs(QJsonObject& def, const CommandState& state, const CommandCo
 void loadSheetInputs(const QJsonObject& feature, CommandState& state, const CommandContext& context) {
   Selection picked = profilesOf(feature.value(QStringLiteral("profiles")).toArray());
   bool chain = true;
-  if (feature.contains(QStringLiteral("curves"))) {
-    if (const auto curves = pathItems(feature.value(QStringLiteral("curves")), context, &chain)) {
+  // Curves Replace Component marked are an edge that is not there
+  // (mitcad#7068): nothing to show, so other curves are picked.
+  const QJsonValue swept = feature.value(QStringLiteral("curves"));
+  if (feature.contains(QStringLiteral("curves")) && !swept.toObject().contains(QStringLiteral("edges"))) {
+    if (const auto curves = pathItems(swept, context, &chain)) {
       picked += *curves;
     }
   }
@@ -803,23 +807,68 @@ CommandDef surfaceSweepCommand(const CommandContext& context) {
                                   QObject::tr("Sweeps profiles' boundaries and sketch curves along a path into "
                                               "surfaces"));
   def.featureType = QStringLiteral("sweep");
-  def.inputs = sheetInputs(context, true);
+  // The solid Sweep's Type with its inputs, for profiles and for sketch
+  // curves (mitcad#6975).
+  const auto single = choiceIs(QStringLiteral("type"), QStringLiteral("single"));
+  const auto rail = choiceIs(QStringLiteral("type"), QStringLiteral("rail"));
+  const auto surface = choiceIs(QStringLiteral("type"), QStringLiteral("surface"));
+  // A 3D sketch's curves too, as the typed path a Pipe's is (mitcad#1550); a
+  // surface body's free edges, single ones (mitcad#2820).
+  const auto pathInput = [&context](const QString& id, const QString& name, int min) {
+    return selectionInput(id, name, kPathKinds, min, 0)
+        .withTooltip(QObject::tr("Sketch curves or edges, joined end to end"))
+        .withAccepts([&context](const SelectionItem& item) { return spatialPathTakes(item, context); })
+        .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
+          return spatialPathRefusal(item, context);
+        })
+        .withFreeEdges();
+  };
+  def.inputs = {
+      choiceInput(QStringLiteral("type"), QObject::tr("Type"),
+                  {{QStringLiteral("single"), QStringLiteral("Single Path")},
+                   {QStringLiteral("rail"), QStringLiteral("Path + Guide Rail")},
+                   {QStringLiteral("surface"), QStringLiteral("Path + Guide Surface")}},
+                  QStringLiteral("single"))
+          .withTooltip(QObject::tr("Along the path alone, or also turned by a guide rail or by the faces the path "
+                                   "lies on")),
+  };
+  def.inputs += sheetInputs(context, true);
   def.inputs += {
-      // A 3D sketch's curves too, as the typed path a Pipe's is
-      // (mitcad#1550); a surface body's free edges, single ones
-      // (mitcad#2820).
-      selectionInput(QStringLiteral("path"), QObject::tr("Path"), kPathKinds, 1, 0)
-          .withTooltip(QObject::tr("Sketch curves or edges, joined end to end"))
-          .withAccepts([&context](const SelectionItem& item) { return spatialPathTakes(item, context); })
-          .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
-            return spatialPathRefusal(item, context);
-          })
-          .withFreeEdges(),
+      pathInput(QStringLiteral("path"), QObject::tr("Path"), 1),
+      pathInput(QStringLiteral("rail"), QObject::tr("Guide Rail"), 1).withVisible(rail),
+      pathInput(QStringLiteral("rail2"), QObject::tr("Second Rail"), 0)
+          .withTooltip(QObject::tr("Optional: a second rail the profile turns and sizes with"))
+          .withVisible(rail),
+      selectionInput(QStringLiteral("surfaces"), QObject::tr("Guide Surface"), SelectKind::Face, 1, 0)
+          .withoutMeshes()
+          .withTooltip(QObject::tr("Faces the path lies on; the profile turns with their normal"))
+          .withVisible(surface),
       choiceInput(QStringLiteral("orientation"), QObject::tr("Orientation"),
                   {{QStringLiteral("perpendicular"), QStringLiteral("Perpendicular")},
                    {QStringLiteral("parallel"), QStringLiteral("Parallel")}},
                   QStringLiteral("perpendicular"))
-          .withTooltip(QObject::tr("Perpendicular turns the profile with the path; Parallel keeps its direction")),
+          .withTooltip(QObject::tr("Perpendicular turns the profile with the path; Parallel keeps its direction"))
+          .withVisible(single),
+      valueInput(QStringLiteral("taper"), QObject::tr("Taper Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(QObject::tr("Positive widens the profile as it goes along the path; negative narrows it"))
+          .withVisible(single),
+      valueInput(QStringLiteral("twist"), QObject::tr("Twist Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(QObject::tr("How far the profile turns about the path over the swept length"))
+          .withVisible(single),
+      choiceInput(QStringLiteral("scaling"), QObject::tr("Profile Scaling"),
+                  {{QStringLiteral("scale"), QStringLiteral("Scale")},
+                   {QStringLiteral("stretch"), QStringLiteral("Stretch")},
+                   {QStringLiteral("none"), QStringLiteral("None")}},
+                  QStringLiteral("scale"))
+          .withTooltip(QObject::tr("How the rail sizes the profile: Scale evenly, Stretch only toward the rail, "
+                                   "or None"))
+          .withVisible(rail),
+      choiceInput(QStringLiteral("rail_point"), QObject::tr("Rail Point"),
+                  {{QStringLiteral("plane"), QStringLiteral("Square to Path")},
+                   {QStringLiteral("fraction"), QStringLiteral("Fraction of Length")}},
+                  QStringLiteral("plane"))
+          .withTooltip(QObject::tr("Where the profile meets the rail: square to the path or at the same fraction"))
+          .withVisible(rail),
   };
   def.enabled = [&context] { return hasSketches(context, true); };
   def.build = [](const CommandState& state, const CommandContext& model) {
@@ -843,14 +892,58 @@ CommandDef surfaceSweepCommand(const CommandContext& context) {
     // from where they were picked as the solid Sweep's panel links them.
     QJsonObject datumLinks;
     addPathLinks(state.items(QStringLiteral("path")), model, state.object(kSurfaceKeptPathLinks), datumLinks);
-    const bool parallel = state.choice(QStringLiteral("orientation")) == QStringLiteral("parallel");
+    const QString type = state.choice(QStringLiteral("type"));
+    const bool single = type != QStringLiteral("rail") && type != QStringLiteral("surface");
+    if (type == QStringLiteral("rail")) {
+      // The guide rails (mitcad#6975), written as the path is.
+      const auto addRail = [&](const QString& id, const QString& key) {
+        const QJsonValue rail =
+            sheetPathOf(state.items(id), false, result, id, model, keptPathReversed(state, id));
+        if (!result.error.isEmpty()) {
+          return false;
+        }
+        definition.insert(key, rail);
+        addPathLinks(state.items(id), model, state.object(kSurfaceKeptPathLinks), datumLinks);
+        return true;
+      };
+      if (state.items(QStringLiteral("rail")).isEmpty()) {
+        return Built::failure(QObject::tr("Select the guide rail."), QStringLiteral("rail"));
+      }
+      if (!addRail(QStringLiteral("rail"), QStringLiteral("guide_rail")) ||
+          (!state.items(QStringLiteral("rail2")).isEmpty() &&
+           !addRail(QStringLiteral("rail2"), QStringLiteral("guide_rail2")))) {
+        return result;
+      }
+      definition.insert(QStringLiteral("profile_scaling"), state.choice(QStringLiteral("scaling")));
+      if (state.choice(QStringLiteral("rail_point")) == QStringLiteral("plane")) {
+        definition.insert(QStringLiteral("rail_point"), QStringLiteral("plane"));
+      }
+    } else if (type == QStringLiteral("surface")) {
+      QJsonArray faces;
+      for (const SelectionItem& item : state.items(QStringLiteral("surfaces"))) {
+        faces.append(item.reference());
+      }
+      if (faces.isEmpty()) {
+        return Built::failure(QObject::tr("Select the guide surface."), QStringLiteral("surfaces"));
+      }
+      definition.insert(QStringLiteral("guide_surfaces"), faces);
+    } else {
+      if (nonZero(state, QStringLiteral("taper"))) {
+        definition.insert(QStringLiteral("taper_angle"), state.expression(QStringLiteral("taper")));
+      }
+      if (nonZero(state, QStringLiteral("twist"))) {
+        definition.insert(QStringLiteral("twist_angle"), state.expression(QStringLiteral("twist")));
+      }
+    }
+    const bool parallel = single && state.choice(QStringLiteral("orientation")) == QStringLiteral("parallel");
     if (parallel) {
       definition.insert(QStringLiteral("orientation"), QStringLiteral("parallel"));
     }
     // An edited surface sweep's frame (made through the API), which the
-    // panel does not show, kept while it stays perpendicular, with its
-    // auxiliary curve's link (mitcad#5487), as the solid Sweep keeps it.
-    const QJsonObject frame = keptFrame(state.object(kSurfaceSweepKeptFrame), !parallel,
+    // panel does not show, kept while it stays perpendicular along the path
+    // alone, with its auxiliary curve's link (mitcad#5487), as the solid
+    // Sweep keeps it.
+    const QJsonObject frame = keptFrame(state.object(kSurfaceSweepKeptFrame), single && !parallel,
                                         state.object(kSurfaceKeptPathLinks), datumLinks);
     if (!frame.isEmpty()) {
       definition.insert(QStringLiteral("frame"), frame);
@@ -862,33 +955,69 @@ CommandDef surfaceSweepCommand(const CommandContext& context) {
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     loadSheetInputs(feature, state, context);
-    if (const auto path = sheetPathItems(feature.value(QStringLiteral("path")), context)) {
-      state.setItems(QStringLiteral("path"), *path);
-    }
     // Curves of other components back where they were picked, the links
     // kept for the frame's auxiliary curve (mitcad#5487).
     const QJsonObject datumLinks = feature.value(QStringLiteral("datum_links")).toObject();
-    unlinkPath(state, QStringLiteral("path"), datumLinks);
+    const auto loadPath = [&](const QString& id, const QString& key) {
+      if (const auto path = sheetPathItems(feature.value(key), context)) {
+        state.setItems(id, *path);
+      }
+      unlinkPath(state, id, datumLinks);
+      keepPathDirection(feature.value(key), state, id);
+    };
+    loadPath(QStringLiteral("path"), QStringLiteral("path"));
     state.setObject(kSurfaceKeptPathLinks, datumLinks);
     state.setObject(kSurfaceSweepKeptFrame, feature.value(QStringLiteral("frame")).toObject());
-    keepPathDirection(feature.value(QStringLiteral("path")), state, QStringLiteral("path"));
+    // The guide rails, guide surfaces, taper and twist (mitcad#6975). A
+    // definition without `rail_point` has the fraction rule.
+    if (feature.contains(QStringLiteral("guide_rail"))) {
+      state.setChoice(QStringLiteral("type"), QStringLiteral("rail"));
+      loadPath(QStringLiteral("rail"), QStringLiteral("guide_rail"));
+      if (feature.contains(QStringLiteral("guide_rail2"))) {
+        loadPath(QStringLiteral("rail2"), QStringLiteral("guide_rail2"));
+      }
+      state.setChoice(QStringLiteral("scaling"),
+                      feature.value(QStringLiteral("profile_scaling")).toString(QStringLiteral("scale")));
+      state.setChoice(QStringLiteral("rail_point"),
+                      feature.value(QStringLiteral("rail_point")).toString(QStringLiteral("fraction")));
+    } else if (feature.contains(QStringLiteral("guide_surfaces"))) {
+      state.setChoice(QStringLiteral("type"), QStringLiteral("surface"));
+      Selection faces;
+      for (const QJsonValue& face : feature.value(QStringLiteral("guide_surfaces")).toArray()) {
+        faces.append(itemOf(face, context));
+      }
+      state.setItems(QStringLiteral("surfaces"), faces);
+    }
+    loadValue(state, QStringLiteral("taper"), feature.value(QStringLiteral("taper_angle")), feature, context);
+    loadValue(state, QStringLiteral("twist"), feature.value(QStringLiteral("twist_angle")), feature, context);
     state.setChoice(QStringLiteral("orientation"), feature.value(QStringLiteral("orientation")).toString() ==
                                                            QStringLiteral("parallel")
                                                        ? QStringLiteral("parallel")
                                                        : QStringLiteral("perpendicular"));
   };
-  // A plain path, as the panel shows it: the solid Sweep's options stay
-  // with its panel.
+  // What the panel shows: the end scale, the extent, a fixed binormal and
+  // Flip are not in it, and a rail or guide surfaces beside a twist or a
+  // taper, which the model then ignores, would hide those.
   def.canEdit = [&context](const QJsonObject& feature) {
-    for (const char* key : {"guide_rail", "guide_rail2", "guide_surfaces", "twist_angle", "taper_angle",
-                            "end_scale", "extent", "binormal", "flip"}) {
+    for (const char* key : {"end_scale", "extent", "binormal", "flip"}) {
       if (feature.contains(QString::fromLatin1(key))) {
         return false;
       }
     }
-    const QJsonObject path = feature.value(QStringLiteral("path")).toObject();
-    return sheetEditable(feature, context) && !path.value(QStringLiteral("chain")).toBool() &&
-           sheetPathItems(path, context).has_value();
+    if ((feature.contains(QStringLiteral("guide_rail")) || feature.contains(QStringLiteral("guide_surfaces"))) &&
+        (feature.contains(QStringLiteral("twist_angle")) || feature.contains(QStringLiteral("taper_angle")))) {
+      return false;
+    }
+    for (const char* key : {"path", "guide_rail", "guide_rail2"}) {
+      const QJsonObject path = feature.value(QString::fromLatin1(key)).toObject();
+      if (path.isEmpty() && qstrcmp(key, "path") != 0) {
+        continue;
+      }
+      if (path.value(QStringLiteral("chain")).toBool() || !sheetPathItems(path, context).has_value()) {
+        return false;
+      }
+    }
+    return sheetEditable(feature, context);
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
     return QStringLiteral("Added surface sweep of %1").arg(sheetCount(state));
@@ -1291,8 +1420,8 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
                    {QStringLiteral("rails"), QStringLiteral("Rails")},
                    {QStringLiteral("centerline"), QStringLiteral("Centerline")}},
                   QStringLiteral("none"))
-          .withTooltip(QObject::tr("None, Rails the sections follow, or a Centerline the loft runs along (profiles "
-                                   "and faces)")),
+          .withTooltip(QObject::tr("None, Rails the sections follow, or a Centerline a loft of profiles and faces runs "
+                                   "along")),
       // Rails guide a loft of profiles, and of closed curve sections
       // (mitcad#3051); a 3D sketch's curves in any plane too, typed as a
       // Pipe's path (mitcad#1550); a surface body's free edges, single
@@ -1907,7 +2036,8 @@ CommandDef patchCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Sketch profiles, or edges of one body closing a loop: open edges and "
                                    "sketch curves too"))
           .withoutMeshes()
-          .withOpenings(kWholeOpening),
+          .withOpenings(kWholeOpening)
+          .withWholeTexts(), // mitcad#7368
       wholeOpeningInput(),
       choiceInput(QStringLiteral("continuity"), QObject::tr("Continuity"), kContinuity, QStringLiteral("g0"))
           .withTooltip(QObject::tr("How a patch of edges meets the faces beside them")),
@@ -3306,11 +3436,31 @@ void loadEdgeChains(const QVector<QJsonObject>& chains, CommandState& state, con
 // and the continuity it meets it with.
 const QString kCurveContinuity = QStringLiteral("curve_continuity");
 
+// What such a row's curve meets (mitcad#6981, GitHub #1961): the face along
+// it (beside an edge), or a plane it lies in, which the surface leaves at
+// right angles as the half of a symmetric part does.
+const QString kAlongFace = QStringLiteral("face");
+const QString kNormalToPlane = QStringLiteral("plane");
+const Choices kMeets = {{kAlongFace, QStringLiteral("Along Face")},
+                        {kNormalToPlane, QStringLiteral("Normal to Plane")}};
+
+bool leavesPlane(const CommandState& row) { return row.choice(QStringLiteral("meets")) == kNormalToPlane; }
+
+// The Plane field of a row whose curve the surface leaves a plane along.
+InputDef normalPlaneInput() {
+  return selectionInput(QStringLiteral("plane"), QObject::tr("Plane"), kPlaneKinds, 0, 1)
+      .withTooltip(QObject::tr("The plane or planar face the curve lies in: the surface leaves it at right angles"))
+      .withAccepts(isPlanar)
+      .withoutMeshes();
+}
+
 // A network's entry without what an Own Continuity row gives it: its
-// continuity, an edge's face beside it, a curve's face to meet.
+// continuity, an edge's face beside it, a curve's face to meet or its plane
+// to leave at right angles.
 QJsonObject curveOnly(QJsonObject entry) {
   entry.remove(QStringLiteral("continuity"));
   entry.remove(QStringLiteral("to_face"));
+  entry.remove(QStringLiteral("normal_to"));
   if (entry.contains(QStringLiteral("body"))) {
     entry.remove(QStringLiteral("face"));
   }
@@ -3328,10 +3478,11 @@ QJsonArray curvesOnly(const QJsonArray& entries) {
 // Each Own Continuity row's curve, among Curves One Way (`u`) and Crossing
 // Curves (`v`), given its continuity and its face: an edge the face beside
 // it (`face`, of the edge's body; none for an edge of one face), sketch
-// curves or a curve feature's curve the face they meet (`to_face`). The
+// curves or a curve feature's curve the face they meet (`to_face`) or the
+// plane the surface leaves at right angles along them (`normal_to`). The
 // model refuses an inner curve in words. False (with the error in
-// `result`) for a row's curve that is in neither list, a curve in two rows
-// or a curve without the face it meets.
+// `result`) for a row's curve that is in neither list, a curve in two rows,
+// a curve without the face or the plane it meets, or an edge with a plane.
 bool addCurveContinuity(QJsonArray& u, QJsonArray& v, const CommandState& state, Built& result) {
   const Selection& ways = state.items(QStringLiteral("u"));
   const Selection& crossing = state.items(QStringLiteral("v"));
@@ -3365,6 +3516,23 @@ bool addCurveContinuity(QJsonArray& u, QJsonArray& v, const CommandState& state,
     }
     QJsonObject entry = list.at(index).toObject();
     entry.insert(QStringLiteral("continuity"), continuity);
+    if (leavesPlane(row)) {
+      if (entry.contains(QStringLiteral("body"))) {
+        result = Built::failure(QObject::tr("Pick a sketch curve or a curve feature to leave a plane at right "
+                                            "angles. An edge meets the face beside it."),
+                                curveInput);
+        return false;
+      }
+      const Selection& plane = row.items(QStringLiteral("plane"));
+      if (plane.isEmpty()) {
+        result = Built::failure(QObject::tr("Pick the plane that the surface leaves at right angles."),
+                                CommandState::rowKey(kCurveContinuity, i, QStringLiteral("plane")));
+        return false;
+      }
+      entry.insert(QStringLiteral("normal_to"), plane.first().reference());
+      list.replace(index, entry);
+      continue;
+    }
     const Selection& face = row.items(QStringLiteral("face"));
     if (entry.contains(QStringLiteral("body"))) {
       // An edge: the face beside it, needed where it lies between two.
@@ -3390,7 +3558,7 @@ bool addCurveContinuity(QJsonArray& u, QJsonArray& v, const CommandState& state,
 // The Own Continuity rows of a loaded network: one for each entry of `u`
 // and `v` with a continuity, its curve the entry's pick (`items`, as
 // singleCurveItems reads the entries), its face the edge's face beside it
-// or the curve's face to meet.
+// or the curve's face to meet, or its plane to leave at right angles.
 void loadCurveContinuity(const QJsonArray& u, const QJsonArray& v, const Selection& ways, const Selection& crossing,
                          CommandState& state, const CommandContext& context) {
   int rows = 0;
@@ -3412,6 +3580,13 @@ void loadCurveContinuity(const QJsonArray& u, const QJsonArray& v, const Selecti
       if (!face.isEmpty()) {
         state.setItems(CommandState::rowKey(kCurveContinuity, rows, QStringLiteral("face")), face);
       }
+      const bool square = entry.contains(QStringLiteral("normal_to"));
+      if (square) {
+        state.setItems(CommandState::rowKey(kCurveContinuity, rows, QStringLiteral("plane")),
+                       Selection{itemOf(entry.value(QStringLiteral("normal_to")), context)});
+      }
+      state.setChoice(CommandState::rowKey(kCurveContinuity, rows, QStringLiteral("meets")),
+                      square ? kNormalToPlane : kAlongFace);
       state.setChoice(CommandState::rowKey(kCurveContinuity, rows, QStringLiteral("continuity")), continuity);
       ++rows;
     }
@@ -3422,13 +3597,20 @@ void loadCurveContinuity(const QJsonArray& u, const QJsonArray& v, const Selecti
 }
 
 // Whether the panel writes a network's entries as they are: a face only
-// with a continuity, a face to meet only on sketch curves or a curve
-// feature's curve.
-bool curveContinuityEditable(const QJsonArray& entries) {
+// with a continuity, a face to meet or a plane to leave at right angles
+// (one the Plane field shows) only on sketch curves or a curve feature's
+// curve.
+bool curveContinuityEditable(const QJsonArray& entries, const CommandContext& context) {
   for (const QJsonValue& value : entries) {
     const QJsonObject entry = value.toObject();
     const bool met = continuityOf(entry) != QStringLiteral("g0");
     const bool edge = entry.contains(QStringLiteral("body"));
+    if (entry.contains(QStringLiteral("normal_to"))) {
+      if (!met || edge || !isShowable(entry.value(QStringLiteral("normal_to")), context)) {
+        return false;
+      }
+      continue;
+    }
     if (!met && (entry.contains(QStringLiteral("to_face")) || (edge && entry.contains(QStringLiteral("face"))))) {
       return false;
     }
@@ -3437,6 +3619,81 @@ bool curveContinuityEditable(const QJsonArray& entries) {
     }
   }
   return true;
+}
+
+// --- A loop's sketch curves leaving a plane at right angles (mitcad#6981)
+
+// Fill a Loop's Normal to Plane list: rows of a sketch's curve among
+// Boundary Curves, the plane that sketch's curves of the loop lie in and
+// the continuity. The loop has one entry of each sketch's curves, so a row
+// is for them all.
+const QString kNormalPlanes = QStringLiteral("normal_planes");
+
+// Shown with Type `loop` while sketch curves are picked.
+std::function<bool(const CommandState&)> picksSketchCurves(const std::function<bool(const CommandState&)>& loop) {
+  return [loop](const CommandState& state) {
+    const CommandState all = state.whole();
+    return loop(all) && !curveSketches(all.items(QStringLiteral("curves"))).isEmpty();
+  };
+}
+
+// The Normal to Plane rows into the loop's entries of sketch curves: the
+// continuity and `normal_to`, in place of Tangent to Sketch Plane. False
+// (with the error in `result`) for a row whose curve is of none of the
+// loop's sketches, a sketch in two rows or a row without its plane.
+bool addNormalPlanes(QJsonArray& boundary, const CommandState& state, Built& result) {
+  QStringList given;
+  for (int i = 0; i < state.rows(kNormalPlanes); ++i) {
+    const CommandState row = state.row(kNormalPlanes, i);
+    const Selection& pick = row.items(QStringLiteral("curve"));
+    if (pick.isEmpty()) {
+      continue; // a row added but not picked yet changes nothing
+    }
+    const QString sketch = pick.first().owner;
+    const QString curveInput = CommandState::rowKey(kNormalPlanes, i, QStringLiteral("curve"));
+    int index = -1;
+    for (int k = 0; k < static_cast<int>(boundary.size()); ++k) {
+      if (str(boundary.at(k).toObject(), "sketch") == sketch) {
+        index = k;
+        break;
+      }
+    }
+    if (index < 0) {
+      result = Built::failure(QObject::tr("Pick one of the Boundary Curves in each Normal to Plane row."), curveInput);
+      return false;
+    }
+    if (given.contains(sketch)) {
+      result = Built::failure(QObject::tr("Give the curves of each sketch their plane in one row only."), curveInput);
+      return false;
+    }
+    given << sketch;
+    const Selection& plane = row.items(QStringLiteral("plane"));
+    if (plane.isEmpty()) {
+      result = Built::failure(QObject::tr("Pick the plane that the surface leaves at right angles."),
+                              CommandState::rowKey(kNormalPlanes, i, QStringLiteral("plane")));
+      return false;
+    }
+    QJsonObject entry = boundary.at(index).toObject();
+    entry.insert(QStringLiteral("continuity"), row.choice(QStringLiteral("continuity")));
+    entry.insert(QStringLiteral("normal_to"), plane.first().reference());
+    boundary.replace(index, entry);
+  }
+  return true;
+}
+
+// The Normal to Plane row of a loaded loop's entry: its first curve
+// (`curves` the entry's picks), its plane and its continuity.
+void loadNormalPlane(const QJsonObject& entry, const Selection& curves, CommandState& state,
+                     const CommandContext& context) {
+  if (curves.isEmpty()) {
+    return;
+  }
+  const int row = state.rows(kNormalPlanes);
+  state.setItems(CommandState::rowKey(kNormalPlanes, row, QStringLiteral("curve")), Selection{curves.first()});
+  state.setItems(CommandState::rowKey(kNormalPlanes, row, QStringLiteral("plane")),
+                 Selection{itemOf(entry.value(QStringLiteral("normal_to")), context)});
+  state.setChoice(CommandState::rowKey(kNormalPlanes, row, QStringLiteral("continuity")), continuityOf(entry));
+  state.setRows(kNormalPlanes, row + 1);
 }
 
 CommandDef boundarySurfaceCommand(const CommandContext& context) {
@@ -3465,9 +3722,23 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
       // Only while a planar sketch's curves are picked (mitcad#2198).
       checkInput(QStringLiteral("tangent"), QObject::tr("Tangent to Sketch Plane"), false)
           .withTooltip(QObject::tr("The surface leaves the curves of planar sketches along their sketch's plane"))
-          .withVisible([loop, &context](const CommandState& state) {
-            return loop(state) && hasPlanarCurves(state.items(QStringLiteral("curves")), context);
-          }),
+          .withVisible([loop, planar = askedWhenIdle(context, [&context](const CommandState& state) {
+                          return hasPlanarCurves(state.items(QStringLiteral("curves")), context);
+                        })](const CommandState& state) { return loop(state) && planar(state); }),
+      // The curves in a mirror plane, left at right angles (mitcad#6981).
+      listInput(kNormalPlanes, QObject::tr("Normal to Plane"),
+                {selectionInput(QStringLiteral("curve"), QObject::tr("Curve"), SelectKind::SketchCurve, 0, 1)
+                     .withTooltip(QObject::tr("One of the Boundary Curves: the row is for all curves of its sketch "
+                                              "in the loop")),
+                 normalPlaneInput(),
+                 choiceInput(QStringLiteral("continuity"), QObject::tr("Continuity"),
+                             {kContinuity.at(1), kContinuity.at(2)}, kG1)
+                     .withTooltip(QObject::tr("In a loop both leave the plane at right angles, which mirrors the "
+                                              "curvature too"))},
+                QObject::tr("Add Curve"), QObject::tr("Curve %1"), 0)
+          .withTooltip(QObject::tr("Curves in a mirror plane: the surface leaves it squarely and joins its image "
+                                   "smoothly"))
+          .withVisible(picksSketchCurves(loop)),
       // Curves inside the loop the face runs through (mitcad#2526), the
       // curves of curve features too (mitcad#4714).
       selectionInput(QStringLiteral("guides"), QObject::tr("Guide Curves"),
@@ -3543,22 +3814,29 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
           .withoutMeshes()
           .withFreeEdges()
           .withVisible(network),
-      // The outer curves meeting faces (mitcad#4571, GitHub #1516): a row
-      // for each, with the face it meets and the continuity.
+      // The outer curves meeting faces (mitcad#4571, GitHub #1516) or
+      // leaving planes at right angles (mitcad#6981, GitHub #1961): a row
+      // for each, with the face or the plane it meets and the continuity.
       listInput(kCurveContinuity, QObject::tr("Own Continuity"),
                 {selectionInput(QStringLiteral("curve"), QObject::tr("Curve"), kPathKinds, 0, 1)
                      .withTooltip(QObject::tr("The first or the last of Curves One Way or of Crossing Curves"))
                      .withAccepts(isPathItem)
                      .withoutMeshes()
                      .withFreeEdges(),
+                 choiceInput(QStringLiteral("meets"), QObject::tr("Meets"), kMeets, kAlongFace)
+                     .withTooltip(QObject::tr("Along Face: smoothly on from a face. Normal to Plane: at right angles "
+                                              "to a mirror plane")),
                  selectionInput(QStringLiteral("face"), QObject::tr("Face"), SelectKind::Face, 0, 1)
                      .withTooltip(QObject::tr("The face the curve meets: beside an edge, or along a sketch curve or "
                                               "curve feature"))
-                     .withoutMeshes(),
+                     .withoutMeshes()
+                     .withVisible([](const CommandState& row) { return !leavesPlane(row); }),
+                 normalPlaneInput().withVisible(leavesPlane),
                  choiceInput(QStringLiteral("continuity"), QObject::tr("Continuity"), kContinuity, kG1)
-                     .withTooltip(QObject::tr("How the surface meets the face along this curve"))},
+                     .withTooltip(QObject::tr("How the surface meets the face along this curve; G1 and G2 both leave a "
+                                              "plane at right angles"))},
                 QObject::tr("Add Curve"), QObject::tr("Curve %1"), 0)
-          .withTooltip(QObject::tr("Outer curves that meet a face tangent or with curvature"))
+          .withTooltip(QObject::tr("Outer curves that meet a face smoothly or a plane at right angles"))
           .withVisible(network),
   };
   // Any sketch, 3D sketches too (mitcad#2198), a body, or curve features
@@ -3622,6 +3900,10 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
         entry.insert(QStringLiteral("portions"), kept);
       }
       boundary.append(entry);
+    }
+    // The sketches' curves that leave a plane at right angles (mitcad#6981).
+    if (!addNormalPlanes(boundary, state, result)) {
+      return result;
     }
     // A portion of a sketch none of whose curves bound the loop.
     for (const SelectionItem& item : state.items(QStringLiteral("portions"))) {
@@ -3690,6 +3972,7 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
       return;
     }
     state.setChoice(QStringLiteral("mode"), kLoop);
+    state.setRows(kNormalPlanes, 0); // loadNormalPlane() adds each (mitcad#6981)
     // Every sketch's curves into Boundary Curves (mitcad#2198); canEdit
     // holds their entries to one Chain Selection and one Tangent to Sketch
     // Plane (a 3D sketch's are never tangent).
@@ -3700,8 +3983,13 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
     for (const QJsonValue& value : feature.value(QStringLiteral("boundary")).toArray()) {
       const QJsonObject entry = value.toObject();
       if (entry.contains(QStringLiteral("sketch"))) {
+        const bool square = entry.contains(QStringLiteral("normal_to"));
         if (const auto items = pathItems(entry, context)) {
           curves += *items;
+          // The plane left at right angles (mitcad#6981).
+          if (square) {
+            loadNormalPlane(entry, *items, state, context);
+          }
         }
         // The portions to keep (mitcad#3212), each at its point.
         for (const QJsonValue& kept : entry.value(QStringLiteral("portions")).toArray()) {
@@ -3719,7 +4007,7 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
           portions.append(item);
         }
         state.setChecked(QStringLiteral("chain"), entry.value(QStringLiteral("chain")).toBool());
-        tangent = tangent || str(entry, "continuity") == kG1;
+        tangent = tangent || (!square && str(entry, "continuity") == kG1);
       } else if (entry.contains(QStringLiteral("feature"))) {
         // A curve feature's curve, whole (mitcad#4714), as pathItems reads it.
         if (const auto items = pathItems(entry, context)) {
@@ -3764,8 +4052,8 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
       const QJsonArray u = feature.value(QStringLiteral("u")).toArray();
       const QJsonArray v = feature.value(QStringLiteral("v")).toArray();
       return singleCurveItems(curvesOnly(u), context).has_value() &&
-             singleCurveItems(curvesOnly(v), context).has_value() && curveContinuityEditable(u) &&
-             curveContinuityEditable(v);
+             singleCurveItems(curvesOnly(v), context).has_value() && curveContinuityEditable(u, context) &&
+             curveContinuityEditable(v, context);
     }
     QStringList sketches;
     std::optional<bool> chain;
@@ -3783,11 +4071,20 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
         const QString continuity = str(entry, "continuity");
         const bool chained = entry.value(QStringLiteral("chain")).toBool();
         const bool tangential = continuity == kG1;
-        if (sketches.contains(sketch) || !(continuity.isEmpty() || tangential) || (chain && *chain != chained)) {
+        // Left at right angles to a plane its row shows (mitcad#6981), with
+        // G1 or G2, whatever Tangent to Sketch Plane says of the others.
+        const bool square = entry.contains(QStringLiteral("normal_to"));
+        const bool shown = square ? continuityOf(entry) != QStringLiteral("g0") &&
+                                        isShowable(entry.value(QStringLiteral("normal_to")), context)
+                                  : continuity.isEmpty() || tangential;
+        if (sketches.contains(sketch) || !shown || (chain && *chain != chained)) {
           return false;
         }
         sketches << sketch;
         chain = chained;
+        if (square) {
+          continue;
+        }
         if (isSpatialSketch(sketch, context)) {
           if (tangential) {
             return false;
@@ -3839,7 +4136,8 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
       for (int i = 0; i < state.rows(kCurveContinuity); ++i) {
         const CommandState row = state.row(kCurveContinuity, i);
         if (!row.items(QStringLiteral("curve")).isEmpty()) {
-          own << row.choice(QStringLiteral("continuity"));
+          own << row.choice(QStringLiteral("continuity")) +
+                     (leavesPlane(row) ? QStringLiteral(" normal to plane") : QString());
         }
       }
       return own.isEmpty() ? through
@@ -3849,7 +4147,15 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
                                 .arg(state.items(QStringLiteral("curves")).size())
                                 .arg(state.items(QStringLiteral("open_faces")).size());
     const auto guides = state.items(QStringLiteral("guides")).size();
-    const QString guided = guides == 0 ? filling : filling + QStringLiteral(" through %1 guide curves").arg(guides);
+    QString guided = guides == 0 ? filling : filling + QStringLiteral(" through %1 guide curves").arg(guides);
+    // The planes left at right angles (mitcad#6981).
+    int planes = 0;
+    for (int i = 0; i < state.rows(kNormalPlanes); ++i) {
+      planes += state.row(kNormalPlanes, i).items(QStringLiteral("curve")).isEmpty() ? 0 : 1;
+    }
+    if (planes > 0) {
+      guided += QStringLiteral(", normal to %1 planes").arg(planes);
+    }
     // Several bodies' chains and their own continuities (mitcad#4146).
     Selection picks = state.items(QStringLiteral("edges"));
     picks += state.items(QStringLiteral("open_faces"));
@@ -4101,6 +4407,8 @@ void registerSurfaceCommands(CommandRegistry& registry, const CommandContext& co
   registry.add(referenceEdgesCommand(context));
   // Faces laid flat as one surface body (mitcad#6260), after Unstitch.
   registry.add(flattenCommand(context));
+  // Faces with fewer control points (mitcad#6976), after Fair Surface.
+  registry.add(rebuildSurfaceCommand(context));
 }
 
 } // namespace mitcad

@@ -512,7 +512,7 @@ Track Leaning::track(const Wall& w, const Joint& joint, double moved) const {
     result.radius = w.radius - w.sense * moved;
     if (!(result.radius > 1.0e-6)) {
       refuse(kFolds, "the arc " + w.name + " of radius " + number(w.radius) + " mm moves " + number(std::abs(moved)) +
-                         " mm towards its centre",
+                         " mm towards its center",
              w.curve->Value(0.5 * (w.first + w.last)));
     }
     return result;

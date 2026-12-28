@@ -6,6 +6,7 @@
 #include "mitcad/io/exchange.hpp"
 #include "mitcad/io/face_mesh.hpp"
 #include "mitcad/io/mesh_compare.hpp"
+#include "mitcad/io/mesh_hold.hpp"
 #include "mitcad/io/mesh_store.hpp"
 
 #include "../../tests/step_null_face_bound.hpp"
@@ -61,7 +62,11 @@
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
+#include <GeomAbs_Shape.hxx>
+#include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
+#include <Geom_BezierSurface.hxx>
+#include <Geom_Circle.hxx>
 #include <Geom_Surface.hxx>
 #include <Precision.hxx>
 #include <NCollection_Array1.hxx>
@@ -1100,6 +1105,15 @@ void test_mesh_all_in_place() {
   CHECK(mitcad::io::mesh_all_in_place(stopped, view, stop->Start()) == 0);
   CHECK(!mitcad::io::has_triangulation(stopped[0]));
   CHECK(!mitcad::io::has_triangulation(stopped[1]));
+  // A copy's triangles too (mitcad#6426), which says so.
+  bool cancelled = false;
+  try {
+    const occ::handle<StopAtOnce> at_once = new StopAtOnce();
+    mitcad::io::indexed_mesh(holed_block(), view, at_once->Start());
+  } catch (const mitcad::io::Cancelled&) {
+    cancelled = true;
+  }
+  CHECK(cancelled);
 
   // Nothing to mesh.
   CHECK(mitcad::io::mesh_all_in_place({}, view) == 0);
@@ -1269,6 +1283,83 @@ void test_mesh_report_and_fast_planes() {
   CHECK(delabella.nodes == slow.nodes);
   CHECK(delabella.triangles == slow.triangles);
   CHECK(face_triangles(quick) == face_triangles(plate));
+}
+
+// Triangles that lie flat across a free-form face are split onto it (the
+// mesher left a mold's lofted wall 0.6 mm off at 0.005 mm asked for), and
+// those that hold stay as they are.
+void test_deviation_held() {
+  // A wall bulging by 2 mm over its 40 mm, 16 mm high.
+  NCollection_Array2<gp_Pnt> poles(1, 3, 1, 2);
+  for (int row = 1; row <= 2; ++row) {
+    const double z = 16.0 * (row - 1);
+    poles(1, row) = gp_Pnt(0.0, 0.0, z);
+    poles(2, row) = gp_Pnt(20.0, 4.0 + z / 16.0, z);
+    poles(3, row) = gp_Pnt(40.0, 0.0, z);
+  }
+  const occ::handle<Geom_BezierSurface> wall = new Geom_BezierSurface(poles);
+  const TopoDS_Face face = BRepBuilderAPI_MakeFace(wall, 1e-7).Face();
+  // Two rows of points along its long edges, 16 pieces each, and one flat
+  // strip of triangles leaning over the middle: each long.
+  mitcad::io::FaceTriangles mesh;
+  const auto add = [&](double u, double v) {
+    mesh.parameters.emplace_back(u, v);
+    mesh.points.push_back(wall->Value(u, v));
+    return static_cast<int>(mesh.points.size() - 1);
+  };
+  constexpr int kPieces = 16;
+  std::vector<int> low;
+  std::vector<int> high;
+  for (int k = 0; k <= kPieces; ++k) {
+    low.push_back(add(static_cast<double>(k) / kPieces, 0.0));
+    high.push_back(add(static_cast<double>(k) / kPieces, 1.0));
+  }
+  // A fan from the first corner of the low edge over the whole high one,
+  // and one from the last corner of the high edge over the low one.
+  for (std::size_t k = 0; k < kPieces; ++k) {
+    mesh.triangles.push_back({low.front(), high[k + 1], high[k]});
+    mesh.triangles.push_back({high.back(), low[k], low[k + 1]});
+  }
+  const mitcad::io::FaceTriangles before = mesh;
+  CHECK(mitcad::io::triangles_deviation(face, mesh) > 1.0);
+  const auto area_of = [](const mitcad::io::FaceTriangles& m) {
+    double sum = 0.0;
+    double least = 1e9;
+    for (const std::array<int, 3>& t : m.triangles) {
+      const auto uv = [&](int i) { return m.parameters[static_cast<std::size_t>(i)].XY(); };
+      const double turned = 0.5 * (uv(t[1]) - uv(t[0])).Crossed(uv(t[2]) - uv(t[0]));
+      sum += turned;
+      least = std::min(least, turned);
+    }
+    return std::pair<double, double>(sum, least);
+  };
+  const std::size_t added = mitcad::io::hold_deviation(face, mesh, 0.005);
+  CHECK(added > 0);
+  CHECK(mesh.points.size() == before.points.size() + added);
+  CHECK(mitcad::io::triangles_deviation(face, mesh) <= 0.0051);
+  // Still the whole face once, nothing turned over.
+  CHECK(near(area_of(mesh).first, 1.0, 1e-9));
+  CHECK(area_of(mesh).second > 0.0);
+  // The boundary's pieces are the ones it had.
+  std::map<std::pair<int, int>, int> edges;
+  for (const std::array<int, 3>& t : mesh.triangles) {
+    for (std::size_t k = 0; k < 3; ++k) {
+      ++edges[std::minmax(t[k], t[(k + 1) % 3])];
+    }
+  }
+  const auto rim = std::count_if(edges.begin(), edges.end(), [](const auto& e) { return e.second == 1; });
+  CHECK(rim == 2 * kPieces + 2);
+  CHECK(std::all_of(edges.begin(), edges.end(), [](const auto& e) { return e.second <= 2; }));
+  // The same again: nothing more to split, nothing changed.
+  const mitcad::io::FaceTriangles held = mesh;
+  CHECK(mitcad::io::hold_deviation(face, mesh, 0.005) == 0);
+  CHECK(mesh.triangles == held.triangles);
+  // A plane is left alone, whatever its triangles.
+  mitcad::io::FaceTriangles flat;
+  flat.points = {gp_Pnt(0, 0, 0), gp_Pnt(9, 0, 0), gp_Pnt(0, 9, 0)};
+  flat.parameters = {gp_Pnt2d(0, 0), gp_Pnt2d(9, 0), gp_Pnt2d(0, 9)};
+  flat.triangles = {{0, 1, 2}};
+  CHECK(mitcad::io::hold_deviation(BRepBuilderAPI_MakeFace(gp_Pln(), 0.0, 9.0, 0.0, 9.0).Face(), flat, 1e-6) == 0);
 }
 
 // The perforated plate meshed by default and with planes through Delabella,
@@ -2021,6 +2112,38 @@ void test_abandoned_face() {
   CHECK(mitcad::io::has_triangulation(plain));
   CHECK(plainReport.abandoned == 0 && plainReport.meshed == 3);
   CHECK(face_triangles(plain) == face_triangles(again));
+}
+
+// MeshOptions::abandon_seconds (mitcad#7292): a stopped meshing whose
+// options wait less for a face that does not end returns before the default
+// wait is over, here from the mesh of a job (indexed_mesh).
+void test_abandon_seconds() {
+  mitcad::io::MeshOptions options;
+  options.abandon_seconds = 0.1;
+  EndlessState state;
+  mitcad::io::use_face_algorithms_for_tests(new EndlessCylinders(state));
+  const TopoDS_Shape cylinder = BRepPrimAPI_MakeCylinder(10.0, 30.0).Shape();
+  const occ::handle<StopWhenStuck> stop = new StopWhenStuck(state, 2);
+  const std::size_t abandonedBefore = mitcad::io::abandoned_faces();
+  bool cancelled = false;
+  const auto start = std::chrono::steady_clock::now();
+  try {
+    mitcad::io::indexed_mesh(cylinder, options, stop->Start());
+  } catch (const mitcad::io::Cancelled&) {
+    cancelled = true;
+  }
+  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  CHECK(cancelled);
+  CHECK(mitcad::test_time::within(seconds, mitcad::io::kMeshAbandonSeconds, "stopping with a short wait"));
+  CHECK(mitcad::io::abandoned_faces() == abandonedBefore + 1);
+  mitcad::io::use_face_algorithms_for_tests(occ::handle<IMeshTools_MeshAlgoFactory>());
+
+  // The abandoned face ends before its state goes.
+  state.release = true;
+  for (int i = 0; i < 2000 && mitcad::io::abandoned_faces() != abandonedBefore; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  CHECK(mitcad::io::abandoned_faces() == abandonedBefore);
 }
 
 // A meshing whose range is never stopped while a face's triangulation does
@@ -3257,6 +3380,122 @@ void test_close_edges_of_one_wire() {
   }
 }
 
+// An arc about `centre` (axis Z) as a spline of `pieces` quadratic arcs
+// that meet at double knots, as joined curves come from exchange files: the
+// circle exactly, each piece smooth, its parameter only continuous between.
+TopoDS_Edge arc_in_pieces(const gp_Pnt& centre, double radius, double from, double to, int pieces) {
+  NCollection_Array1<gp_Pnt> poles(1, 2 * pieces + 1);
+  NCollection_Array1<double> weights(1, 2 * pieces + 1);
+  NCollection_Array1<double> knots(1, pieces + 1);
+  NCollection_Array1<int> multiplicities(1, pieces + 1);
+  const double half = (to - from) / (2.0 * pieces);
+  for (int i = 0; i <= 2 * pieces; ++i) {
+    // Each piece's middle pole is where the tangents at its ends meet.
+    const double weight = i % 2 == 0 ? 1.0 : std::cos(half);
+    const double angle = from + half * i;
+    poles(i + 1) = gp_Pnt(centre.X() + radius / weight * std::cos(angle),
+                          centre.Y() + radius / weight * std::sin(angle), centre.Z());
+    weights(i + 1) = weight;
+  }
+  for (int i = 0; i <= pieces; ++i) {
+    knots(i + 1) = i;
+    multiplicities(i + 1) = i == 0 || i == pieces ? 3 : 2;
+  }
+  const occ::handle<Geom_BSplineCurve> curve = new Geom_BSplineCurve(poles, weights, knots, multiplicities, 2);
+  return BRepBuilderAPI_MakeEdge(curve).Edge();
+}
+
+constexpr int kArcPieces = 120;
+
+// Two edges of very many pieces that run at one distance (mitcad#6833): the
+// slotted ring ten times as large, its two arcs splines of 120 pieces each.
+// Their chords cross, so the meshing asks how far apart they are, and
+// OCCT's search over all pairs of their pieces went through everything it
+// had found before again after each pair: a time that grows with the cube
+// of the pieces, while a file is opened.
+// The ring is meshed, every face triangulated and the mesh closed.
+void test_close_edges_of_many_pieces() {
+  const double kTwoPi = 8.0 * std::atan(1.0);
+  const double outer = 32.34579;
+  const double inner = outer - 1.8e-4;
+  const gp_Pnt origin(0.0, 0.0, 0.0);
+  const auto at = [](double radius, double angle) {
+    return gp_Pnt(radius * std::cos(angle), radius * std::sin(angle), 0.0);
+  };
+  const TopoDS_Edge big = arc_in_pieces(origin, outer, 0.3, kTwoPi - 0.3, kArcPieces);
+  const TopoDS_Edge small = arc_in_pieces(origin, inner, 0.37, kTwoPi - 0.37, kArcPieces);
+  BRepBuilderAPI_MakeWire wire;
+  wire.Add(big);
+  wire.Add(BRepBuilderAPI_MakeEdge(at(outer, kTwoPi - 0.3), at(inner, kTwoPi - 0.37)).Edge());
+  wire.Add(small);
+  wire.Add(BRepBuilderAPI_MakeEdge(at(inner, 0.37), at(outer, 0.3)).Edge());
+  CHECK(wire.IsDone());
+  const TopoDS_Face face = BRepBuilderAPI_MakeFace(wire.Wire(), true).Face();
+  const TopoDS_Shape shape = BRepPrimAPI_MakePrism(face, gp_Vec(0.0, 0.0, 1.0)).Shape();
+  std::string error;
+  mitcad::io::IndexedMesh mesh;
+  try {
+    mesh = mitcad::io::indexed_mesh(shape, mitcad::io::MeshOptions::from(mitcad::io::Refinement::Medium));
+  } catch (const mitcad::io::Error& failure) {
+    error = failure.what();
+  }
+  std::fprintf(stderr, "ring of arcs in %d pieces: %zu triangles %s\n", kArcPieces, mesh.triangles.size(),
+               error.c_str());
+  CHECK(error.empty());
+  CHECK(!mesh.triangles.empty());
+  CHECK(closed(mesh));
+}
+
+// How far apart two edges' curves are (mitcad#6833, edges_apart): whole
+// curves and curves of many pieces alike, 0 where they touch or cross and
+// where an edge cannot be measured.
+void test_edges_apart() {
+  using mitcad::io::edges_apart;
+  const double kTwoPi = 8.0 * std::atan(1.0);
+  const double outer = 32.34579;
+  const double inner = outer - 1.8e-4;
+  const gp_Pnt origin(0.0, 0.0, 0.0);
+  const gp_Dir up(0.0, 0.0, 1.0);
+  const TopoDS_Edge big = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(origin, up), outer), 0.3, kTwoPi - 0.3).Edge();
+  const TopoDS_Edge small = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(origin, up), inner), 0.37, kTwoPi - 0.37).Edge();
+  CHECK(near(edges_apart(big, small), 1.8e-4, 1e-7));
+
+  const TopoDS_Edge big_pieces = arc_in_pieces(origin, outer, 0.3, kTwoPi - 0.3, kArcPieces);
+  const TopoDS_Edge small_pieces = arc_in_pieces(origin, inner, 0.37, kTwoPi - 0.37, kArcPieces);
+  // Far more pairs of pieces than OCCT's search takes whole.
+  CHECK(BRepAdaptor_Curve(big_pieces).NbIntervals(GeomAbs_C1) == kArcPieces);
+  CHECK(BRepAdaptor_Curve(small_pieces).NbIntervals(GeomAbs_C1) == kArcPieces);
+  CHECK(near(edges_apart(big_pieces, small_pieces), 1.8e-4, 1e-7));
+  CHECK(near(edges_apart(small_pieces, big_pieces), 1.8e-4, 1e-7));
+  // 0.1 mm smaller and 0.05 mm off the centre: nearest at one place.
+  const TopoDS_Edge beside =
+      arc_in_pieces(gp_Pnt(-0.05, 0.0, 0.0), outer - 0.1, 0.37, kTwoPi - 0.37, kArcPieces);
+  CHECK(near(edges_apart(big_pieces, beside), 0.05, 1e-6));
+  // As large, 0.05 mm off the centre: they cross.
+  const TopoDS_Edge across = arc_in_pieces(gp_Pnt(-0.05, 0.0, 0.0), outer, 0.37, kTwoPi - 0.37, kArcPieces);
+  CHECK(edges_apart(big_pieces, across) == 0.0);
+
+  // What cannot be measured is as if it touched.
+  TopoDS_Edge degenerate;
+  for (TopExp_Explorer it(BRepPrimAPI_MakeSphere(5.0).Shape(), TopAbs_EDGE); it.More(); it.Next()) {
+    if (BRep_Tool::Degenerated(TopoDS::Edge(it.Current()))) {
+      degenerate = TopoDS::Edge(it.Current());
+    }
+  }
+  CHECK(!degenerate.IsNull());
+  CHECK(edges_apart(big, degenerate) == 0.0);
+  BRep_Builder builder;
+  TopoDS_Edge without_curve;
+  builder.MakeEdge(without_curve);
+  CHECK(edges_apart(big, without_curve) == 0.0);
+  CHECK(edges_apart(without_curve, big) == 0.0);
+  const occ::handle<Geom_Circle> circle = new Geom_Circle(gp_Ax2(origin, up), 5.0);
+  TopoDS_Edge short_edge;
+  builder.MakeEdge(short_edge, circle, Precision::Confusion());
+  builder.Range(short_edge, 0.0, 1e-9);
+  CHECK(edges_apart(big, short_edge) == 0.0);
+}
+
 // A face a meshing leaves without a triangulation is named in the error
 // (mitcad#1568): its index among the shape's faces and its surface's kind.
 void test_untriangulated_face_named() {
@@ -4295,8 +4534,13 @@ const IoCase kIoCases[] = {
     {"mesh_reuse", [](const std::string&) { test_reuse_join_on_end(); }},
     {"mesh_reuse", [](const std::string&) { test_display_mesh_bytes(); }},
     {"mesh_compare", [](const std::string&) { test_compare_meshing(); }},
+    {"mesh", [](const std::string&) { test_deviation_held(); }},
     {"mesh", [](const std::string&) { test_checked_planes(); }},
-    {"mesh_stopped", [](const std::string&) { test_abandoned_face(); }},
+    {"mesh_stopped",
+     [](const std::string&) {
+       test_abandoned_face();
+       test_abandon_seconds();
+     }},
     {"mesh_stopped", [](const std::string&) { test_throwing_face(); }},
     {"mesh", [](const std::string&) { test_nearly_cocircular_planes(); }},
     {"mesh", [](const std::string&) { test_face_checker_wire_boxes(); }},
@@ -4326,6 +4570,8 @@ const IoCase kIoCases[] = {
     {"mesh_reuse", [](const std::string&) { test_joined_fins_meet_base(); }},
     {"step", [](const std::string&) { test_step_name_recoding(); }},
     {"step", [](const std::string& dir) { test_step_name_central_european(dir); }},
+    {"mesh", [](const std::string&) { test_edges_apart(); }},
+    {"mesh", [](const std::string&) { test_close_edges_of_many_pieces(); }},
 };
 
 } // namespace

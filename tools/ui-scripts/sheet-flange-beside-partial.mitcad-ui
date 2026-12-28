@@ -25,6 +25,11 @@
 #      the edge's only free piece left, so its boundary has no point: both
 #      flanges ok, each on its own stretch (F7 adds what F6 added there),
 #      one body.
+#   5. SheetFlange2 given a width between two joint origins at the ends of
+#      its stretch, slanted to the edge and read as points, as Convert to
+#      Features leaves a flange that ran to a part's mount frames
+#      (mitcad#6945): the flange as before. Edited, Length 12 mm, OK: the
+#      panel does not show how they are read, and the edit keeps it.
 # Run by tools/ui-sheet-flange-beside-partial-test.sh (Linux),
 # tools/ui-windows-sheet-flange-beside-partial-test.ps1 (Windows) and
 # tools/ui-macos-sheet-flange-beside-partial-test.sh (macOS).
@@ -170,3 +175,33 @@ expect-less ${moved} ${both}
 # at 12 mm (3040.527 - 2962.115), so F7 covers that stretch only.
 expect-near ${both} 3173.350 1e-5 0.01
 expect-model-bodies 1 ${both}
+
+# 5. A width between joint origins read as points, kept by an edit.
+model-command '{"cmd":"add_feature","after":"F6","def":{"type":"joint_origin","geometry":{"origin":[5,0,0],"normal":[0,0.6,0.8],"x_axis":[1,0,0]}}}'
+model-command '{"cmd":"add_feature","after":"F6","def":{"type":"joint_origin","geometry":{"origin":[5,4,0],"normal":[0,0.6,0.8],"x_axis":[1,0,0]}}}'
+model-command '{"cmd":"edit_feature","uid":"F7","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"},"piece":0,"at":[5,2]},"angle":"90 deg","length":{"mode":"tangent","value":10},"position":"inside","width":{"type":"between","from":"F8","to":"F9","from_point":true,"to_point":true}}}'
+wait-idle
+expect-model-text '{"query":"feature","uid":"F7"}' status '^ok$'
+expect-model-bodies 1 ${both}
+mark
+dblclick-logged '^Timeline SheetFlange2 at '
+wait-log '^Editing F7 with Flange$'
+wait-log '^Panel Flange choices: .*position=inside' 30
+wait-idle
+mark
+type-in '^Panel Flange input length at ' '12 mm'
+wait-log '^Preview Flange: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F7' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F7"}' status '^ok$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.width.from '^F8$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.width.from_point '^true$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.width.to '^F9$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.width.to_point '^true$'
+capture-model-number longer '{"query":"properties"}' total.volume
+expect-less ${both} ${longer}
+expect-model-bodies 1 ${longer}

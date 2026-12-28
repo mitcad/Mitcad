@@ -13,7 +13,7 @@ use crate::error::FeaError;
 use crate::mesh::{Mesh, TET10_FACES};
 
 pub use mitcad_voxel::grid::{
-    Surface, VoxelGrid, closest_on_triangle, inside, near_triangles, trilinear,
+    Surface, VoxelGrid, closest_on_triangle, inside, near_triangles, touched, trilinear,
 };
 
 /// What a voxel is in the optimisation.

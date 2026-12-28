@@ -9,7 +9,9 @@
 # tools/ui-windows-new-component-fillets-test.ps1 and
 # tools/ui-macos-new-component-fillets-test.sh) on a design that mitcad-cli
 # makes (tools/ui-scripts/new-component-fillets.json): a block with a joined
-# boss and a fillet on the boss's edge, in a component. Edited to New
+# boss and a fillet on the boss's edge, in a component. The edits are model
+# commands (edit_feature), not Extrude's panel; what is looked at is the
+# timeline after them. Edited to New
 # Component, no feature fails and the timeline marks the extrude and the
 # fillet in the new component's colour at once; undo and the edit back to
 # Join bring the component's colour back.
@@ -25,7 +27,6 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-new-component-fillets.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/new-component-fillets.mitcad-ui
-export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/new-component-fillets.json" --save "$work/new-component-fillets.mitcad" || exit 1
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/new-component-fillets.mitcad"

@@ -13,9 +13,6 @@ param(
   [string]$QtBin = '')
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 Ui-Init $App $Out $QtBin @{}
-$work = Join-Path $script:UiOut 'files'
-New-Item -ItemType Directory -Force $work | Out-Null
-$env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/preview-transparency.mitcad-ui'
 Ui-StartApp 'preview-transparency' @('--ui=qt', '--no-mcp')

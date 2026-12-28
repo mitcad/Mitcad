@@ -65,7 +65,7 @@ wait-log '^Hang node F4 n2 free at '
 wait-log '^Hang middle of F4 at '
 wait-log '^Panel Let It Hang action clear[.]0 at ' 20
 wait-idle
-expect-no-log '^Browser gravity: '
+expect-no-log '^Browser Root/.*[Gg]ravity.* at '
 expect-undo-depth ${start} 1
 
 # 2b. A left press beside the hose (at the gravity marker in the view's
@@ -156,7 +156,6 @@ wait-idle
 mark
 click-pick 'face F1[.]b0/F1:top'
 wait-log '^Hang started F4 '
-wait-log '^Hang rest F4: ' 75
 wait-idle
 mark
 type-in '^Panel Let It Hang input length at ' '200'

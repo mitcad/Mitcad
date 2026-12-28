@@ -131,6 +131,11 @@ pub(crate) fn check_feature_curve(
     ctx: &CheckContext<'_>,
     feature: FeatureUid,
 ) -> Result<(), String> {
+    // A curve feature a replacement does not have (mitcad#7075): the
+    // evaluation reports it.
+    if feature.is_missing() {
+        return Ok(());
+    }
     let entry = ctx.feature(feature)?;
     if entry.def.makes_curve() {
         return Ok(());
@@ -152,6 +157,9 @@ pub(crate) fn feature_curve_pieces<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     feature: FeatureUid,
 ) -> Result<Vec<PathCurve>, String> {
+    if feature.is_missing() {
+        return Err(super::MISSING_PROFILE.to_owned());
+    }
     let name = ctx.feature_name(feature);
     let curve = ctx
         .feature_curve(feature)

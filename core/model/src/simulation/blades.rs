@@ -29,14 +29,29 @@ pub struct BladeSurface {
 
 impl BladeSurface {
     /// The surface of the bodies, whose faces' geometries are `faces` (none
-    /// for a mesh body).
+    /// for a mesh body). Each body is seen from outside, whatever way it
+    /// lists its triangles: joined with others, one listed inside out would
+    /// count as a hole (mitcad#6634).
     pub fn of(bodies: &[Triangulation], faces: &[SurfaceGeometry]) -> Self {
         let mut points = Vec::new();
         let mut triangles = Vec::new();
         for body in bodies {
             let first = points.len() as u32;
             points.extend_from_slice(&body.points);
-            triangles.extend(body.triangles.iter().map(|t| t.map(|i| i + first)));
+            let corner = |i: u32| v3::sub(body.points[i as usize], body.points[0]);
+            let inside_out = body
+                .triangles
+                .iter()
+                .map(|t| {
+                    let [a, b, c] = t.map(corner);
+                    v3::dot(a, v3::cross(b, c))
+                })
+                .sum::<f64>()
+                < 0.0;
+            triangles.extend(body.triangles.iter().map(|t| {
+                let [a, b, c] = t.map(|i| i + first);
+                if inside_out { [a, c, b] } else { [a, b, c] }
+            }));
         }
         let axes = likely_axes(&points, &triangles, faces);
         Self {
@@ -241,5 +256,23 @@ mod tests {
     #[test]
     fn nothing_has_no_axes() {
         assert_eq!(BladeSurface::of(&[], &[]), BladeSurface::default());
+    }
+
+    /// A part listed inside out beside another is not a hole: its triangles
+    /// are turned, the other's stay.
+    #[test]
+    fn a_body_listed_inside_out_is_turned() {
+        let bodies = [
+            block([0.0; 3], [1.0; 3]),
+            block([5.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+        ];
+        let right = BladeSurface::of(&bodies, &[]);
+        let mut turned = bodies.clone();
+        for t in &mut turned[0].triangles {
+            t.swap(1, 2);
+        }
+        let again = BladeSurface::of(&turned, &[]);
+        assert_eq!(again.points, right.points);
+        assert_eq!(again.triangles, right.triangles);
     }
 }

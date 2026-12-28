@@ -1747,7 +1747,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             }
             (Some(_), HoleAt::Face(..)) if modeled => {
                 return Err(
-                    "a modelled thread of a hole at a face's circles is not translated".to_owned(),
+                    "a modeled thread of a hole at a face's circles is not translated".to_owned(),
                 );
             }
             _ => None,
@@ -1843,7 +1843,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 if lifted {
                     let at: Vec<[f64; 3]> = positions.iter().flatten().copied().collect();
                     if at.len() != points.len() {
-                        return Err("a hole's centre did not solve".to_owned());
+                        return Err("a hole's center did not solve".to_owned());
                     }
                     notes.push(format!(
                         "drilled from {object}'s face {offset:.3} mm off its sketch's plane, at \

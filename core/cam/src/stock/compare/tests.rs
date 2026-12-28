@@ -372,3 +372,23 @@ fn class_runs_count_and_skip_the_unchanged() {
         vec![0, -2, 2, 1, 0, -2, 4, 1]
     );
 }
+
+/// Cancel is asked for before every piece of the work, on every thread:
+/// pressed at the fourth question, three pieces were measured.
+#[test]
+fn a_cancel_stops_the_measuring_between_its_pieces() {
+    use std::sync::Arc;
+
+    let mesh = wedge();
+    let g = grid(0.0, 10.0, 0.05);
+    assert!(g.nodes() > 4 * 4096);
+    let questions = AtomicUsize::new(0);
+    let stop = crate::stop::stop_when(Some(Arc::new(move || {
+        questions.fetch_add(1, Ordering::Relaxed) >= 3
+    })));
+    let part = PartDistance::new(&mesh, g);
+    assert_eq!(part.columns.len(), 3 * 4096);
+    drop(stop);
+    // Nobody asks any more: whole again.
+    assert_eq!(PartDistance::new(&mesh, g).columns.len(), g.nodes());
+}

@@ -18,6 +18,7 @@
 #include "../browser/BrowserPanel.hpp"
 #include "../framework/CommandSession.hpp"
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 #include "FlowStudy.hpp"
 #include "NonlinearSteps.hpp"
 #include "SimulationResults.hpp"
@@ -54,6 +55,11 @@ void MainWindow::setSimulationShown(const simulate::ResultsMesh& mesh, bool draw
   // An airflow's vortices and moving dots (mitcad#6076).
   m_viewer->setAirflowPicture(m_simulationShown);
   followAirflowDots();
+  // Any other picture than a drop study's has no motion to play
+  // (mitcad#7011).
+  if (!m_dropDrawing) {
+    hideDropPlayer();
+  }
   const QString study = m_simulationShown.empty() ? QString() : m_simulationShown.study;
   if (m_controller != nullptr && m_controller->browser() != nullptr) {
     m_controller->browser()->setSimulationResultsShown(study);
@@ -66,10 +72,13 @@ void MainWindow::setSimulationShown(const simulate::ResultsMesh& mesh, bool draw
   if (line != m_loggedSimulationShown) {
     const bool shownBefore = m_loggedSimulationShown != QLatin1String("Simulation results shown: none") &&
                              !m_loggedSimulationShown.isEmpty();
+    const auto ofMesh = [](const QString& logged) { return logged.endsWith(QLatin1String(" element_quality")); };
+    const bool meshChanged = ofMesh(m_loggedSimulationShown) != ofMesh(line);
     m_loggedSimulationShown = line;
     qInfo().noquote() << line;
-    // Hide Results is enabled only while results are shown (mitcad#5947).
-    if (shownBefore != !study.isEmpty()) {
+    // Hide Results is enabled only while results are shown (mitcad#5947),
+    // Show Mesh is Hide Mesh while the mesh is (mitcad#6725).
+    if (shownBefore != !study.isEmpty() || meshChanged) {
       updateActions();
     }
   }
@@ -79,6 +88,15 @@ void MainWindow::clearSimulationShown() {
   animateSimulationMode(QJsonObject());
   animateSimulationSteps(QJsonObject());
   setSimulationShown(simulate::ResultsMesh());
+}
+
+void MainWindow::hideSimulationResults(const QString& by) {
+  // The eye and the session's switch off (mitcad#5924): a tab change then
+  // shows nothing.
+  m_simulationResultsOn = false;
+  m_simulationFollowed.clear();
+  clearSimulationShown();
+  qInfo().noquote() << QStringLiteral("Simulation results switch: off by %1").arg(by);
 }
 
 bool MainWindow::simulationStudySolved(const QString& study) {
@@ -93,7 +111,8 @@ bool MainWindow::simulationStudySolved(const QString& study) {
                                              {QStringLiteral("cache"), simulationCacheFolder()}});
     return results.value(QStringLiteral("solved")).toBool();
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Simulation results of %1 not read: %2").arg(study, errorText(e));
+    qWarning().noquote() << QStringLiteral("Simulation results of %1 not read: %2")
+                                .arg(study, logname::text(errorText(e)));
     return false;
   }
 }
@@ -110,6 +129,11 @@ bool MainWindow::showSimulationStudy(const QString& study) {
   // A running animation stops: the shown study changes.
   animateSimulationMode(QJsonObject());
   animateSimulationSteps(QJsonObject());
+  // Its mesh, when a vibration study showed that last (mitcad#6852).
+  if (const QJsonObject mesh = m_simulationDisplays.value(study).value(QStringLiteral("mesh")).toObject();
+      !mesh.isEmpty() && kindOf(m_snapshot.simulationStudy(study)) == QLatin1String("vibration")) {
+    return showSimulationMesh(mesh).isEmpty();
+  }
   // Its own picture (mitcad#6074; a fatigue study's too, mitcad#6150).
   if (simulate::isFlowKind(kindOf(m_snapshot.simulationStudy(study))) || flowStudyKind(study) != nullptr) {
     return showFlowStudy(study);
@@ -130,9 +154,9 @@ bool MainWindow::showSimulationStudy(const QString& study) {
       if (!shape.value(QStringLiteral("solved")).toBool()) {
         return false;
       }
-      showTopologyShape(study, shape, QString());
+      showTopologyShape(study, shape, 0);
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation topology shape not read: %1").arg(errorText(e));
+      qWarning().noquote() << QStringLiteral("Simulation topology shape not read: %1").arg(logname::text(errorText(e)));
       return false;
     }
     return !m_simulationShown.empty();
@@ -147,7 +171,7 @@ bool MainWindow::showSimulationStudy(const QString& study) {
       results = queryObject(withStepsSoFar({{QStringLiteral("query"), QStringLiteral("simulation_results")},
                                             {QStringLiteral("study"), study}}));
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation results not read: %1").arg(errorText(e));
+      qWarning().noquote() << QStringLiteral("Simulation results not read: %1").arg(logname::text(errorText(e)));
       return false;
     }
     const QJsonArray cases = results.value(QStringLiteral("cases")).toArray();
@@ -174,15 +198,19 @@ bool MainWindow::showSimulationStudy(const QString& study) {
   field.remove(QStringLiteral("view"));
   const QString why = showSimulationField(field);
   if (!why.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Simulation results of %1 not shown: %2").arg(study, why);
+    qInfo().noquote() << QStringLiteral("Simulation results of %1 not shown: %2").arg(study, logname::text(why));
     return false;
   }
   return true;
 }
 
 bool MainWindow::simulationMeshToShow(const QString& study) {
-  // Studies without a mesh of their own.
-  if (simulate::isFlowKind(kindOf(m_snapshot.simulationStudy(study))) || flowStudyKind(study) != nullptr) {
+  // Studies without a mesh of their own; a drop study, whose pictures are
+  // among theirs, has one (mitcad#7011), and so has a vibration study
+  // (mitcad#6852).
+  const QString kind = kindOf(m_snapshot.simulationStudy(study));
+  if (simulate::isFlowKind(kind) || (flowStudyKind(study) != nullptr && kind != QLatin1String("drop") &&
+                                     kind != QLatin1String("vibration"))) {
     return false;
   }
   try {
@@ -194,7 +222,7 @@ bool MainWindow::simulationMeshToShow(const QString& study) {
       return false;
     }
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Simulation mesh of %1 not read: %2").arg(study, errorText(e));
+    qWarning().noquote() << QStringLiteral("Simulation mesh of %1 not read: %2").arg(study, logname::text(errorText(e)));
     return false;
   }
   if (!m_simulationDisplays.value(study).contains(QStringLiteral("mesh"))) {

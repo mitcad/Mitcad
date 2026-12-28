@@ -401,6 +401,10 @@ impl<R: Resolver> Resolver for OneBody<'_, R> {
         self.inner.datum(uid)
     }
 
+    fn joint_origin(&self, uid: crate::ids::FeatureUid) -> bool {
+        self.inner.joint_origin(uid)
+    }
+
     fn shape(&mut self, body: BodyUid) -> Result<<R::Kernel as Kernel>::Shape, String> {
         if body == self.body {
             Ok(self.shape.clone())
@@ -416,8 +420,8 @@ impl<R: Resolver> Resolver for OneBody<'_, R> {
         self.inner.sketch(uid)
     }
 
-    fn renamed(&mut self, what: &str, stored: &str, found: &str, maker: crate::ids::FeatureUid) {
-        self.inner.renamed(what, stored, found, maker);
+    fn renamed(&mut self, what: &str, stored: &str, found: &str, cause: super::renamed::Cause) {
+        self.inner.renamed(what, stored, found, cause);
     }
 
     fn feature_curve(

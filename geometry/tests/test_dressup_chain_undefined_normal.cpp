@@ -39,12 +39,14 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepCheck_Analyzer.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRep_Tool.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <Geom_BezierCurve.hxx>
 #include <NCollection_Array1.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopoDS_Face.hxx>
 #include <gp.hxx>
 #include <gp_Ax1.hxx>
@@ -198,16 +200,24 @@ void test_chain_beside_an_undefined_normal() {
   CHECK(grown_z.size() == 1);
 
   // A fillet of A with its tangent chain no longer stops at the normal's
-  // error: it builds, or its refusal is about the rounding itself.
+  // error: it builds one valid solid.
   FilletSet rounding;
   rounding.edges = {body->edge_name(a)};
   rounding.radius = 1.0;
+  ShapePtr rounded;
   try {
-    const ShapePtr rounded = fillet("F9", *body, std::vector<FilletSet>{rounding});
-    std::printf("  the fillet of A built: %s\n", rounded ? "yes" : "no");
+    rounded = fillet("F9", *body, std::vector<FilletSet>{rounding});
   } catch (const std::exception& error) {
-    std::printf("  the fillet of A refused: %s\n", error.what());
-    CHECK(std::string(error.what()).find("no normal") == std::string::npos);
+    std::fprintf(stderr, "  the fillet of A refused: %s\n", error.what());
+  }
+  CHECK(rounded != nullptr);
+  if (rounded) {
+    int solids = 0;
+    for (TopExp_Explorer solid(rounded->occt(), TopAbs_SOLID); solid.More(); solid.Next()) {
+      ++solids;
+    }
+    CHECK(solids == 1);
+    CHECK(BRepCheck_Analyzer(rounded->occt()).IsValid());
   }
 }
 

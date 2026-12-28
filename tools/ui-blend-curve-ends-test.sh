@@ -69,6 +69,7 @@ prompt_above() {
 }
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   for part in sketch solid; do
     echo "=== $part, $layout"
     export MITCAD_TEST_WORK=$work/$layout-$part

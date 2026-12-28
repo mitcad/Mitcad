@@ -59,9 +59,11 @@
 #include "framework/DialogFolders.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/Json.hpp"
+#include "framework/KeyNames.hpp"
 #include "framework/Ribbon.hpp"
 #include "framework/TestSync.hpp"
 #include "framework/UserText.hpp"
+#include "mcp/LogNames.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/geometry/sheet_develop.hpp"
 #include "print/MakeBodyCard.hpp"
@@ -248,8 +250,7 @@ void MainWindow::registerAnnotateCommands() {
                      .withMultiLine()
                      .withTooltip(tr("What the note says, at the end of its leader; Enter starts a new line, "
                                      "%1 adds the note")
-                                      .arg(QKeySequence(Qt::CTRL | Qt::Key_Enter)
-                                               .toString(QKeySequence::NativeText)))};
+                                      .arg(nativeKeyText(Qt::CTRL | Qt::Key_Return)))};
   // Also over an open sketch, 2D or 3D, which stays open (mitcad#5780):
   // the idle sketch's context menu starts it on the curve or point
   // selected; its Add is a step inside the sketch's range.
@@ -430,7 +431,7 @@ bool MainWindow::addAnnotationFrom(const CommandState& state, const QString& kin
   if (!runAnnotationCommand(command, label)) {
     m_measurementKept = false;
     showHint(mitcad::modelMessage(lastError()));
-    qDebug().noquote() << QStringLiteral("Annotation %1 not added: %2").arg(kind, lastError());
+    qDebug().noquote() << QStringLiteral("Annotation %1 not added: %2").arg(kind, logname::text(lastError()));
     return false;
   }
   return true;
@@ -565,6 +566,8 @@ void MainWindow::nestFlatPatterns() {
   }
   QJsonArray rows;
   QList<drawings::NestCutSheet> cutSheets;
+  QList<sheetstock::Offcut> offcuts;
+  QStringList before; // the cut sheets there are
   try {
     rows = queryObject({{QStringLiteral("query"), QStringLiteral("sheet_metal_list")}})
                .value(QStringLiteral("rows"))
@@ -575,13 +578,13 @@ void MainWindow::nestFlatPatterns() {
         continue;
       }
       const QString uid = drawing.value(QStringLiteral("drawing")).toVariant().toString();
-      const QJsonObject cut = queryObject({{QStringLiteral("query"), QStringLiteral("drawing")},
-                                           {QStringLiteral("drawing"), uid},
-                                           {QStringLiteral("geometry"), false}});
+      before << uid;
       cutSheets.append({uid, drawing.value(QStringLiteral("name")).toString(),
-                        cut.value(QStringLiteral("width")).toDouble(), cut.value(QStringLiteral("height")).toDouble(),
-                        cut.value(QStringLiteral("kerf")).toDouble()});
+                        queryObject({{QStringLiteral("query"), QStringLiteral("cut_sheet")},
+                                     {QStringLiteral("drawing"), uid},
+                                     {QStringLiteral("geometry"), false}})});
     }
+    offcuts = sheetstock::offcutsOf(queryArray(QStringLiteral("profiles")));
   } catch (const std::exception& e) {
     showError(mitcad::modelMessage(QString::fromUtf8(e.what())));
     return;
@@ -594,62 +597,86 @@ void MainWindow::nestFlatPatterns() {
   for (const QJsonValue& body : selectedModelBodies()) {
     selected << (body.isObject() ? body.toObject().value(QStringLiteral("body")).toString() : body.toString());
   }
-  const std::optional<drawings::NestChoice> choice = drawings::askNestFlatPatterns(this, rows, cutSheets, selected);
+  const std::optional<drawings::NestChoice> choice =
+      drawings::askNestFlatPatterns(this, rows, cutSheets, selected, offcuts, lengthUnit());
   if (!choice) {
     return;
   }
-  QString uid = choice->cutSheet;
-  if (uid.isEmpty()) {
-    QJsonObject result;
-    if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("add_cut_sheet")},
-                     {QStringLiteral("flat"), true},
-                     {QStringLiteral("nest"), true},
-                     {QStringLiteral("width"), choice->width},
-                     {QStringLiteral("height"), choice->height},
-                     {QStringLiteral("gap"), choice->gap},
-                     {QStringLiteral("kerf"), choice->kerf},
-                     {QStringLiteral("bodies"), choice->bodies}},
-                    &result)) {
-      showError(mitcad::modelMessage(m_lastError));
-      return;
+  // Both ways one undo step with the further sheets the parts go on to; a
+  // nesting too large for a moment's work shows its progress and Cancel.
+  const auto with = [](QJsonObject command, const QJsonObject& fields) {
+    for (auto it = fields.begin(); it != fields.end(); ++it) {
+      command.insert(it.key(), it.value());
     }
+    return command;
+  };
+  QString uid = choice->cutSheet;
+  bool nested = false;
+  if (uid.isEmpty()) {
+    QJsonObject sheet = choice->sheet;
+    if (sheet.value(QStringLiteral("offcut")).isNull()) {
+      sheet.remove(QStringLiteral("offcut"));
+    }
+    QJsonObject result;
+    nested = runCommand(with(with({{QStringLiteral("cmd"), QStringLiteral("add_cut_sheet")},
+                                   {QStringLiteral("flat"), true},
+                                   {QStringLiteral("nest"), true},
+                                   {QStringLiteral("bodies"), choice->bodies}},
+                                  sheet),
+                             choice->nesting),
+                        &result);
     uid = result.value(QStringLiteral("drawing")).toVariant().toString();
   } else {
-    // The material and kerf, the parts added and every part nested again:
-    // one undo step.
-    const QJsonArray commands{QJsonObject{{QStringLiteral("cmd"), QStringLiteral("edit_cut_sheet")},
-                                          {QStringLiteral("drawing"), uid},
-                                          {QStringLiteral("width"), choice->width},
-                                          {QStringLiteral("height"), choice->height},
-                                          {QStringLiteral("kerf"), choice->kerf}},
-                              QJsonObject{{QStringLiteral("cmd"), QStringLiteral("add_cut_sheet_parts")},
-                                          {QStringLiteral("drawing"), uid},
-                                          {QStringLiteral("flat"), true},
-                                          {QStringLiteral("bodies"), choice->bodies}},
-                              QJsonObject{{QStringLiteral("cmd"), QStringLiteral("nest_cut_sheet")},
-                                          {QStringLiteral("drawing"), uid},
-                                          {QStringLiteral("gap"), choice->gap}}};
-    if (!runCommands(commands, tr("Nest Flat Patterns"))) {
-      showError(mitcad::modelMessage(m_lastError));
-      return;
-    }
+    // The sheet's fields, the parts added and every part nested again.
+    nested = runCommands(QJsonArray{with({{QStringLiteral("cmd"), QStringLiteral("edit_cut_sheet")},
+                                          {QStringLiteral("drawing"), uid}},
+                                         choice->sheet),
+                                    QJsonObject{{QStringLiteral("cmd"), QStringLiteral("add_cut_sheet_parts")},
+                                                {QStringLiteral("drawing"), uid},
+                                                {QStringLiteral("flat"), true},
+                                                {QStringLiteral("bodies"), choice->bodies}},
+                                    with({{QStringLiteral("cmd"), QStringLiteral("nest_cut_sheet")},
+                                          {QStringLiteral("drawing"), uid}},
+                                         choice->nesting)},
+                         tr("Nest Flat Patterns"));
   }
-  QJsonObject sheet;
+  if (!nested) {
+    if (!m_lastCancelled) {
+      showError(mitcad::modelMessage(m_lastError));
+    }
+    return;
+  }
+  // The sheets the parts lie on: the one asked for and those made for the
+  // rest.
+  QJsonArray sheets;
+  QStringList names;
+  int warnings = 0;
   try {
-    sheet = queryObject({{QStringLiteral("query"), QStringLiteral("cut_sheet")},
-                         {QStringLiteral("drawing"), uid},
-                         {QStringLiteral("geometry"), false}});
+    for (const QJsonValue& value : queryArray(QStringLiteral("drawings"))) {
+      const QJsonObject drawing = value.toObject();
+      const QString id = drawing.value(QStringLiteral("drawing")).toVariant().toString();
+      if (drawing.value(QStringLiteral("kind")).toString() != QStringLiteral("cut_sheet") ||
+          (id != uid && before.contains(id))) {
+        continue;
+      }
+      const QJsonObject sheet = queryObject({{QStringLiteral("query"), QStringLiteral("cut_sheet")},
+                                             {QStringLiteral("drawing"), id},
+                                             {QStringLiteral("geometry"), false}});
+      sheets.append(sheet);
+      names << sheet.value(QStringLiteral("name")).toString(id);
+      warnings += static_cast<int>(sheet.value(QStringLiteral("warnings")).toArray().size());
+    }
   } catch (const std::exception&) {
   }
-  const QString name = sheet.value(QStringLiteral("name")).toString(uid);
-  const int warnings = static_cast<int>(sheet.value(QStringLiteral("warnings")).toArray().size());
   qInfo().noquote() << QStringLiteral("Nest Flat Patterns: %1 part(s) on %2, %3 warning(s)")
                            .arg(choice->count)
-                           .arg(name)
+                           .arg(names.join(QStringLiteral(", ")))
                            .arg(warnings);
   openDrawing(uid);
   if (warnings == 0) {
-    showHint(tr("%n Flat Pattern(s) nested on %1.", nullptr, choice->count).arg(name));
+    showHint(tr("%1 nested on %2: %3.")
+                 .arg(tr("%n Flat Pattern(s)", nullptr, choice->count),
+                      tr("%n cut sheet(s)", nullptr, static_cast<int>(sheets.size())), sheetstock::sheetsUsed(sheets)));
   }
 }
 
@@ -695,7 +722,7 @@ QString MainWindow::faceDxfRefusal(const SelectionItem& item) const {
         curved = !twoWays;
       } catch (const std::exception& e) {
         qDebug().noquote() << QStringLiteral("Export Face as DXF: the bending of face %1 of %2 not read: %3")
-                                  .arg(item.name, item.owner, QString::fromUtf8(e.what()));
+                                  .arg(item.name, item.owner, logname::text(QString::fromUtf8(e.what())));
       }
     }
   }
@@ -742,7 +769,7 @@ bool MainWindow::exportFaceDxf(const SelectionItem& face, bool faceOnly) {
   QJsonObject result;
   if (!runCommand(command, &result)) {
     sheetWarning(this, tr("Export Face as DXF"), tr("Could not export:\n%1").arg(m_lastError));
-    qInfo().noquote() << QStringLiteral("Export of the face of %1 refused: %2").arg(name, m_lastError);
+    qInfo().noquote() << QStringLiteral("Export of the face of %1 refused: %2").arg(name, logname::text(m_lastError));
     // A face that cannot be laid flat (mitcad#4131): the message paints
     // the face while the pointer is over it (mitcad#3273).
     const QJsonArray places = userPlaces(m_lastModelError);
@@ -895,7 +922,7 @@ void MainWindow::setMakeCardOrientation(const QString& side) {
     qInfo().noquote() << QStringLiteral("Make card on the bed: %1 (%2)").arg(shown, bodyName(body));
   } else {
     showError(tr("On the bed: %1").arg(mitcad::modelMessage(lastError())));
-    qInfo().noquote() << QStringLiteral("Make card on the bed: %1 refused: %2").arg(shown, lastError());
+    qInfo().noquote() << QStringLiteral("Make card on the bed: %1 refused: %2").arg(shown, logname::text(lastError()));
   }
   updateMakeCard();
 }
@@ -924,7 +951,8 @@ void MainWindow::layMakeCardFlat() {
     qInfo().noquote() << QStringLiteral("Make card lay flat: %1 (%2)").arg(face.name, bodyName(body));
   } else {
     showError(tr("Lay Flat: %1").arg(mitcad::modelMessage(lastError())));
-    qInfo().noquote() << QStringLiteral("Make card lay flat: %1 refused: %2").arg(face.name, lastError());
+    qInfo().noquote() << QStringLiteral("Make card lay flat: %1 refused: %2")
+                             .arg(face.name, logname::text(lastError()));
   }
   updateMakeCard();
 }
@@ -977,7 +1005,7 @@ void MainWindow::setMakeCardMaterial(const QString& key) {
         << QStringLiteral("Material %1 set for 1 body(ies), appearance %2").arg(id, assignment.appearance);
   } else {
     showError(tr("Material: %1").arg(mitcad::modelMessage(lastError())));
-    qInfo().noquote() << QStringLiteral("Make card material refused: %1").arg(lastError());
+    qInfo().noquote() << QStringLiteral("Make card material refused: %1").arg(logname::text(lastError()));
   }
   updateMakeCard();
 }
@@ -1024,7 +1052,7 @@ void MainWindow::setMakeCardProfile(const QString& kind, const QString& key) {
     qInfo().noquote() << QStringLiteral("Make card %1 set: %2").arg(plain, name);
   } else {
     showError(tr("%1: %2").arg(plain, mitcad::modelMessage(lastError())));
-    qInfo().noquote() << QStringLiteral("Make card %1: %2 refused: %3").arg(plain, name, lastError());
+    qInfo().noquote() << QStringLiteral("Make card %1: %2 refused: %3").arg(plain, name, logname::text(lastError()));
   }
   updateMakeCard();
 }
@@ -1046,7 +1074,7 @@ void MainWindow::setMakeCardProperty(const QString& set, const QString& key, con
     qInfo().noquote() << QStringLiteral("Make card %1 set: %2").arg(plain, shown);
   } else {
     showError(tr("%1: %2").arg(plain, mitcad::modelMessage(lastError())));
-    qInfo().noquote() << QStringLiteral("Make card %1: %2 refused: %3").arg(plain, shown, lastError());
+    qInfo().noquote() << QStringLiteral("Make card %1: %2 refused: %3").arg(plain, shown, logname::text(lastError()));
   }
   updateMakeCard();
 }
@@ -1067,7 +1095,8 @@ void MainWindow::setMakeCardValue(const QString& set, const QString& key, const 
   const QJsonValue value = printValueOf(*printKey, typed, &error);
   if (!error.isEmpty() || value.isNull()) {
     showError(tr("%1: %2").arg(printKey->name, error.isEmpty() ? tr("type a value") : error));
-    qInfo().noquote() << QStringLiteral("Make card %1: %2 refused: %3").arg(printKey->name, typed, error);
+    qInfo().noquote() << QStringLiteral("Make card %1: %2 refused: %3")
+                             .arg(printKey->name, typed, logname::text(error));
     updateMakeCard();
     return;
   }
@@ -1139,7 +1168,8 @@ void MainWindow::addMakeCardValue() {
         updateMakeCard();
       } else {
         showError(tr("%1: %2").arg(choice.name, mitcad::modelMessage(lastError())));
-        qInfo().noquote() << QStringLiteral("Make card %1: adding refused: %2").arg(choice.name, lastError());
+        qInfo().noquote() << QStringLiteral("Make card %1: adding refused: %2")
+                                 .arg(choice.name, logname::text(lastError()));
         updateMakeCard();
         return;
       }
@@ -1171,7 +1201,7 @@ void MainWindow::removeMakeCardValue(const QString& set, const QString& key, con
     qInfo().noquote() << QStringLiteral("Make card %1 removed").arg(name);
   } else {
     showError(tr("%1: %2").arg(name, mitcad::modelMessage(lastError())));
-    qInfo().noquote() << QStringLiteral("Make card %1: removing refused: %2").arg(name, lastError());
+    qInfo().noquote() << QStringLiteral("Make card %1: removing refused: %2").arg(name, logname::text(lastError()));
   }
   updateMakeCard();
 }
@@ -1296,7 +1326,7 @@ void MainWindow::updateMakeCard() {
       }
     }
   } catch (const std::exception& e) {
-    qDebug().noquote() << QStringLiteral("Make card: %1").arg(QString::fromUtf8(e.what()));
+    qDebug().noquote() << QStringLiteral("Make card: %1").arg(logname::text(QString::fromUtf8(e.what())));
     return;
   }
   m_makeCard->setData(card);
@@ -1346,7 +1376,7 @@ void MainWindow::updateMakeMarkers() {
         markers.insert(text(body, "body"), what.join(QLatin1Char('\n')));
       }
     } catch (const std::exception& e) {
-      qDebug().noquote() << QStringLiteral("Browser Make markers: %1").arg(QString::fromUtf8(e.what()));
+      qDebug().noquote() << QStringLiteral("Browser Make markers: %1").arg(logname::text(QString::fromUtf8(e.what())));
       return;
     }
   }

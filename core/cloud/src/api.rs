@@ -178,6 +178,20 @@ fn dispatch(command: &Value, control: Option<&Control>) -> Result<Value> {
             events::stop_all(&service);
             Ok(json!({"signed_out": session::sign_out(&service)}))
         }
+        // The account's sign-in for a library's picture, which the
+        // application asks for itself (mitcad#7304).
+        "picture_sign_in" => {
+            let service = service_of(command)?;
+            let bearer = if crate::community::has_account(&service) {
+                Some(session::access_token(
+                    &service,
+                    optional(command, "refused"),
+                )?)
+            } else {
+                None
+            };
+            Ok(json!({"bearer": bearer}))
+        }
         // Browsing (Open from MitCad Cloud, New Project).
         "browse" => browse(&service_of(command)?),
         "children" => {
@@ -318,6 +332,8 @@ fn dispatch(command: &Value, control: Option<&Control>) -> Result<Value> {
         | "library_changes"
         | "library_submit"
         | "community_library_fetch" => crate::libraries::command(name, command, control),
+        // The piping libraries that the account may download (mitcad#7161).
+        "piping_libraries" => crate::piping::command(command, control),
         // The application's settings through sync profiles (mitcad#1959).
         name if name.starts_with("settings_") => crate::settings::command(name, command),
         // Votes on and reports of its components (mitcad#1962).

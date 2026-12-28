@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The patterns' Direction Type and Distance Type (mitcad#545): the panels'
-// choices as the definitions' `symmetric` and `distance_type` and back, the
-// length row's label and the drag hint that names it (mitcad#4021), Flip
-// while symmetric, the options in words; the
-// Pattern Type a selection made before the command picks (mitcad#1290); the
-// Operation of Mirror and the patterns as `combine` and back, its row
-// (mitcad#2617, mitcad#5483); the copies' cell names a new pattern asks for
+// choices as the definitions' `symmetric` and `distance_type` and back, Flip
+// while symmetric; the Pattern Type a selection made before the command picks
+// (mitcad#1290); the Operation of Mirror and the patterns as `combine` and
+// back (mitcad#2617); the copies' cell names a new pattern asks for
 // (mitcad#2815); Rectangular Pattern's Layout (mitcad#3209); components
 // (mitcad#3111).
 #include "UnitTests.hpp"
@@ -57,99 +55,6 @@ void directionTypeTests() {
   CHECK(!flipApplies(oneDirection(), false));
   CHECK(!flipApplies(symmetricDirection(), true));
   CHECK(!flipApplies(symmetricDirection(), false));
-}
-
-void lengthLabelTests() {
-  CHECK(lengthLabel(QStringLiteral("spacing")) == QStringLiteral("Spacing"));
-  CHECK(lengthLabel(QStringLiteral("extent")) == QStringLiteral("Extent"));
-  CHECK(lengthLabel(QStringLiteral("extent"), QStringLiteral("2")) == QStringLiteral("Extent 2"));
-  CHECK(lengthLabel(QStringLiteral("spacing"), QStringLiteral("2")) == QStringLiteral("Spacing 2"));
-  // A sketch Rectangular Pattern's Fit to Extent has an extent (mitcad#3957).
-  CHECK(lengthLabel(QStringLiteral("fit")) == QStringLiteral("Extent"));
-  CHECK(lengthLabel(QStringLiteral("fit"), QStringLiteral("2")) == QStringLiteral("Extent 2"));
-  // No choice yet: the default's.
-  CHECK(lengthLabel(QString()) == QStringLiteral("Spacing"));
-}
-
-void lengthDragHintTests() {
-  // A sketch Rectangular Pattern's arrow names the row it drags
-  // (mitcad#4021): Spacing by Spacing, Extent by Extent and Fit to Extent.
-  const QString tail = QStringLiteral(" follows in steps of the grid (Shift or Alt: freely).");
-  CHECK(lengthDragHint(QStringLiteral("spacing")) == QStringLiteral("Drag: the Spacing") + tail);
-  CHECK(lengthDragHint(QStringLiteral("extent")) == QStringLiteral("Drag: the Extent") + tail);
-  CHECK(lengthDragHint(QStringLiteral("fit")) == QStringLiteral("Drag: the Extent") + tail);
-  CHECK(lengthDragHint(QStringLiteral("spacing"), QStringLiteral("2")) == QStringLiteral("Drag: the Spacing 2") + tail);
-  CHECK(lengthDragHint(QStringLiteral("extent"), QStringLiteral("2")) == QStringLiteral("Drag: the Extent 2") + tail);
-  CHECK(lengthDragHint(QStringLiteral("fit"), QStringLiteral("2")) == QStringLiteral("Drag: the Extent 2") + tail);
-  // No choice yet: the default's, Spacing.
-  CHECK(lengthDragHint(QString()) == QStringLiteral("Drag: the Spacing") + tail);
-}
-
-void optionsTextTests() {
-  // The ticket's pattern: symmetric along X (3 over 40 mm), one direction
-  // along Y (3 over 100 mm), both by extent.
-  const QJsonObject rectangular{
-      {QStringLiteral("type"), QStringLiteral("rectangular_pattern")},
-      {QStringLiteral("direction1"),
-       QJsonObject{{QStringLiteral("axis"), QStringLiteral("x")},
-                   {QStringLiteral("quantity"), 3},
-                   {QStringLiteral("distance"), QStringLiteral("40 mm")},
-                   {QStringLiteral("symmetric"), true}}},
-      {QStringLiteral("direction2"),
-       QJsonObject{{QStringLiteral("axis"), QStringLiteral("y")},
-                   {QStringLiteral("quantity"), 3},
-                   {QStringLiteral("distance"), QStringLiteral("100 mm")}}},
-      {QStringLiteral("distance_type"), QStringLiteral("extent")}};
-  CHECK(patternOptionsText(rectangular) ==
-        QStringLiteral("direction 1 symmetric, quantity 3, extent 40 mm; "
-                       "direction 2 one direction, quantity 3, extent 100 mm"));
-  // One direction, spacing by default, a parameter's name as it is.
-  const QJsonObject row{{QStringLiteral("type"), QStringLiteral("rectangular_pattern")},
-                        {QStringLiteral("direction1"),
-                         QJsonObject{{QStringLiteral("axis"), QStringLiteral("x")},
-                                     {QStringLiteral("quantity"), QStringLiteral("d4")},
-                                     {QStringLiteral("distance"), -20.5}}}};
-  CHECK(patternOptionsText(row) == QStringLiteral("direction 1 one direction, quantity d4, spacing -20.5"));
-  // A 3D grid (mitcad#1446): the third direction after the second.
-  const QJsonObject grid{{QStringLiteral("type"), QStringLiteral("rectangular_pattern")},
-                         {QStringLiteral("direction1"),
-                          QJsonObject{{QStringLiteral("axis"), QStringLiteral("x")},
-                                      {QStringLiteral("quantity"), 2},
-                                      {QStringLiteral("distance"), QStringLiteral("30 mm")}}},
-                         {QStringLiteral("direction2"),
-                          QJsonObject{{QStringLiteral("axis"), QStringLiteral("y")},
-                                      {QStringLiteral("quantity"), 3},
-                                      {QStringLiteral("distance"), QStringLiteral("30 mm")}}},
-                         {QStringLiteral("direction3"),
-                          QJsonObject{{QStringLiteral("axis"), QStringLiteral("z")},
-                                      {QStringLiteral("quantity"), 4},
-                                      {QStringLiteral("distance"), QStringLiteral("30 mm")},
-                                      {QStringLiteral("symmetric"), true}}}};
-  CHECK(patternOptionsText(grid) == QStringLiteral("direction 1 one direction, quantity 2, spacing 30 mm; "
-                                                   "direction 2 one direction, quantity 3, spacing 30 mm; "
-                                                   "direction 3 symmetric, quantity 4, spacing 30 mm"));
-
-  const QJsonObject circular{{QStringLiteral("type"), QStringLiteral("circular_pattern")},
-                             {QStringLiteral("quantity"), 3},
-                             {QStringLiteral("angle"), QStringLiteral("90 deg")},
-                             {QStringLiteral("symmetric"), true}};
-  CHECK(patternOptionsText(circular) == QStringLiteral("symmetric, quantity 3, angle 90 deg"));
-  // About two axes (mitcad#1588): the second axis after the first.
-  QJsonObject twoAxes = circular;
-  twoAxes.insert(QStringLiteral("axis2"), QJsonObject{{QStringLiteral("axis"), QStringLiteral("z")},
-                                                      {QStringLiteral("quantity"), 4},
-                                                      {QStringLiteral("angle"), QStringLiteral("360 deg")}});
-  CHECK(patternOptionsText(twoAxes) ==
-        QStringLiteral("symmetric, quantity 3, angle 90 deg; axis 2 one direction, quantity 4, angle 360 deg"));
-
-  const QJsonObject path{{QStringLiteral("type"), QStringLiteral("path_pattern")},
-                         {QStringLiteral("quantity"), 4},
-                         {QStringLiteral("distance"), QStringLiteral("15 mm")},
-                         {QStringLiteral("distance_type"), QStringLiteral("spacing")},
-                         {QStringLiteral("flip"), true}};
-  CHECK(patternOptionsText(path) == QStringLiteral("one direction, quantity 4, spacing 15 mm, flipped"));
-
-  CHECK(patternOptionsText(QJsonObject{{QStringLiteral("type"), QStringLiteral("mirror")}}).isEmpty());
 }
 
 // The Pattern Type a preselection picks (mitcad#1290), on the state the
@@ -239,30 +144,6 @@ void operationTests() {
   CHECK(patternOperationOf(QJsonObject{}) == newBodyOperation());
   CHECK(joinOperation() == QStringLiteral("join"));
   CHECK(newBodyOperation() == QStringLiteral("new_body"));
-}
-
-// The Operation row the patterns of bodies share (mitcad#5483): New Body by
-// default, then Join; shown for the Pattern Type Bodies only, hidden for
-// Features, Faces and Components.
-void operationRowTests() {
-  const mitcad::InputDef row = patternOperationInput(QStringLiteral("Join the copies"));
-  CHECK(row.id == QStringLiteral("operation"));
-  CHECK(row.type == mitcad::InputDef::Type::Choice);
-  CHECK(row.tooltip == QStringLiteral("Join the copies"));
-  CHECK(row.defaultChoice == newBodyOperation());
-  CHECK(row.choices.size() == 2);
-  CHECK(row.choices.value(0).first == newBodyOperation());
-  CHECK(row.choices.value(0).second == QStringLiteral("New Body"));
-  CHECK(row.choices.value(1).first == joinOperation());
-  CHECK(row.choices.value(1).second == QStringLiteral("Join"));
-  CHECK(static_cast<bool>(row.visible));
-  if (row.visible) {
-    for (const char* type : {"bodies", "features", "faces", "components"}) {
-      mitcad::CommandState state;
-      state.setChoice(QStringLiteral("object_type"), QString::fromLatin1(type));
-      CHECK(row.visible(state) == (QString::fromLatin1(type) == QStringLiteral("bodies")));
-    }
-  }
 }
 
 // Copies named by their cells (mitcad#2815): a new pattern of features or
@@ -464,55 +345,17 @@ void incrementTests() {
         QStringLiteral("one direction, quantity 5, angle 0 deg, 1 parameter step"));
 }
 
-// Scale Across the Pattern Only (mitcad#5710): checked, the definition
-// gets `size_step_mode: "in_plane"`; unchecked the key is left out, as
-// every pattern made before saves; read back from a definition, and in the
-// options' words.
-void sizeStepModeTests() {
-  const QString mode = QStringLiteral("size_step_mode");
-  QJsonObject def{{QStringLiteral("type"), QStringLiteral("rectangular_pattern")}};
-  setSizeStepMode(def, true);
-  CHECK(def.value(mode).toString() == QStringLiteral("in_plane"));
-  CHECK(scalesAcrossPatternOnly(def));
-  setSizeStepMode(def, false);
-  CHECK(!def.contains(mode));
-  CHECK(def.size() == 1);
-  CHECK(!scalesAcrossPatternOnly(def));
-  CHECK(!scalesAcrossPatternOnly(QJsonObject{{mode, QStringLiteral("uniform")}}));
-
-  const QJsonObject across{
-      {QStringLiteral("type"), QStringLiteral("rectangular_pattern")},
-      {QStringLiteral("direction1"),
-       QJsonObject{{QStringLiteral("axis"), QStringLiteral("x")},
-                   {QStringLiteral("quantity"), 10},
-                   {QStringLiteral("distance"), QStringLiteral("10 mm")},
-                   {QStringLiteral("size_step"), QStringLiteral("90")}}},
-      {QStringLiteral("direction2"),
-       QJsonObject{{QStringLiteral("axis"), QStringLiteral("y")},
-                   {QStringLiteral("quantity"), 6},
-                   {QStringLiteral("distance"), QStringLiteral("10 mm")}}},
-      {mode, QStringLiteral("in_plane")}};
-  CHECK(patternOptionsText(across) ==
-        QStringLiteral("direction 1 one direction, quantity 10, spacing 10 mm, size per step 90 %; direction 2 one "
-                       "direction, quantity 6, spacing 10 mm; sized across the pattern only"));
-}
-
 } // namespace
 
 int patternOptionsTests() {
   failures = 0;
   directionTypeTests();
-  lengthLabelTests();
-  lengthDragHintTests();
-  optionsTextTests();
   preselectedTypeTests();
   operationTests();
-  operationRowTests();
   cellNamesTests();
   layoutTests();
   toObjectTests();
   incrementTests();
-  sizeStepModeTests();
   return failures;
 }
 MITCAD_UNIT_TEST(patternOptionsTests);

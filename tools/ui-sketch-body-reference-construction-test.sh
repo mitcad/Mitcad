@@ -88,6 +88,7 @@ whole() {
 }
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== Project Body References as Construction, $layout"
   run "$layout" sketch-body-reference-construction
   ui_expect_log 'Palette: Project Body References as Construction checked' "$layout: checked on the palette"

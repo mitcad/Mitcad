@@ -28,19 +28,18 @@ base=$(sed -n 's/.*framebuffer [0-9]*x[0-9]*, scale \([0-9.]*\);.*/\1/p' "$UI_LO
 for chrome in floating docked; do
   for scale in 1 2; do
     factor=$(awk -v wanted="$scale" -v base="$base" 'BEGIN { print wanted/base }')
-    for scheme in light dark; do
-      name=$chrome-${scale}x-$scheme
-      export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$name
-      export MITCAD_TEST_SHOTS=$UI_OUT/$name
-      mkdir -p "$MITCAD_SETTINGS_DIR" "$MITCAD_TEST_SHOTS"
-      QT_SCALE_FACTOR=$factor MITCAD_TEST_COLOR_SCHEME=$scheme \
-        MITCAD_TEST_INPUT=$here/ui-scripts/macos-selection-create.mitcad-ui \
-        ui_run_app "$name" --ui=qt --chrome="$chrome" --no-recovery --no-mcp --open "$UI_OUT/files/body.mitcad"
-      ui_expect_log "framebuffer .*scale $scale;" "$name: actual device pixel ratio $scale"
-      ui_expect_log 'TestDriver: done' "$name: body and face Create buttons retain styling and selection"
-      ui_expect_no_log 'TestDriver: FAIL' "$name: no failed Create assertions"
-      [ "$UI_FAILURES" = 0 ] || exit 1
-    done
+    # The steps look at no colour: light only.
+    name=$chrome-${scale}x
+    export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$name
+    export MITCAD_TEST_SHOTS=$UI_OUT/$name
+    mkdir -p "$MITCAD_SETTINGS_DIR" "$MITCAD_TEST_SHOTS"
+    QT_SCALE_FACTOR=$factor MITCAD_TEST_COLOR_SCHEME=light \
+      MITCAD_TEST_INPUT=$here/ui-scripts/macos-selection-create.mitcad-ui \
+      ui_run_app "$name" --ui=qt --chrome="$chrome" --no-recovery --no-mcp --open "$UI_OUT/files/body.mitcad"
+    ui_expect_log "framebuffer .*scale $scale;" "$name: actual device pixel ratio $scale"
+    ui_expect_log 'TestDriver: done' "$name: body and face Create buttons retain styling and selection"
+    ui_expect_no_log 'TestDriver: FAIL' "$name: no failed Create assertions"
+    [ "$UI_FAILURES" = 0 ] || exit 1
   done
 done
-echo "PASS: macOS Create buttons, Floating/Docked, light/dark, DPR 1/2; evidence in $UI_OUT"
+echo "PASS: macOS Create buttons, Floating/Docked, DPR 1/2; evidence in $UI_OUT"

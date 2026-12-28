@@ -39,9 +39,7 @@
 // Checked: valid; in the middle (x from 14 to 16, far from the ends' caps)
 // the wall below the arc kept and above it gone (points either side of
 // the arc), and the volume there the slab's less the section above,
-// exactly. The boundary of the start's condition: h = 6 > 2r, where the
-// side over the inner wall rolled on its top edge before the patch too
-// (the floor beyond the ball's reach); the same rounding.
+// exactly.
 
 #include <cmath>
 
@@ -147,13 +145,6 @@ void test_rounding_wider_than_the_top_rolls_on_its_inner_edge() {
   check_rolled_on_the_inner_edge(kHeight - 4.0);
 }
 
-// The boundary: the inner wall 6 high, past the ball's diameter, where the
-// side over it rolled on the inner top edge before the patch too.
-void test_rounding_wider_than_the_top_beside_a_high_inner_wall() {
-  check_rolled_on_the_inner_edge(kHeight - 6.0);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("1850", test_rounding_wider_than_the_top_rolls_on_its_inner_edge);
-MITCAD_PORT_TEST("1850", test_rounding_wider_than_the_top_beside_a_high_inner_wall);

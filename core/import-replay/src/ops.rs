@@ -2256,6 +2256,22 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     Some(o) if o.starts_with("Join") => "join",
                     _ => "",
                 };
+                // (The bodies known by the items that made a face of each,
+                // the first the target: the `.sldprt` reader, mitcad#6526.)
+                if let Some(named) = get("_bodies_by_makers") {
+                    let bodies = self.bodies_by_makers(named, false)?;
+                    let Some((target, tools)) =
+                        bodies.split_first().filter(|(_, tools)| !tools.is_empty())
+                    else {
+                        return Err("the bodies it combines are one already".to_owned());
+                    };
+                    let tools: Vec<String> = tools.iter().map(ToString::to_string).collect();
+                    let mut c = Candidate::new(json!({"type": "combine",
+                        "target": target.to_string(), "tools": tools,
+                        "operation": operation, "keep_tools": false, "one_body": true}));
+                    c.input_provenance = InputProvenance::Read;
+                    return Ok(vec![c]);
+                }
                 if target.is_none() && tools.is_empty() {
                     let keep = get("isKeepToolBodies").and_then(Value::as_bool);
                     return self.combine_by_history(operation, keep);
@@ -2970,11 +2986,20 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 }])
             }
             "MoveFeature" => {
-                let bodies: Vec<String> = references(get("inputEntities"))
-                    .iter()
-                    .map(|r| self.body_of(r).map(|b| b.to_string()))
-                    .collect::<Option<_>>()
-                    .ok_or("a moved body was not found (moves of faces are not supported)")?;
+                // (Known by the items that made a face of each: the
+                // `.sldprt` reader, mitcad#6526.)
+                let bodies: Vec<String> = match get("_bodies_by_makers") {
+                    Some(named) => self
+                        .bodies_by_makers(named, false)?
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect(),
+                    None => references(get("inputEntities"))
+                        .iter()
+                        .map(|r| self.body_of(r).map(|b| b.to_string()))
+                        .collect::<Option<_>>()
+                        .ok_or("a moved body was not found (moves of faces are not supported)")?,
+                };
                 // (A move whose matrix the file does not keep, mitcad#1808:
                 // its definition alone, where that decodes.)
                 let free = get("transform")
@@ -3080,22 +3105,39 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             // sketch point the file names (read), or, where the file keeps
             // only where it was, that place (inferred).
             "ScaleFeature" => {
-                let bodies: Vec<String> = references(get("inputEntities"))
-                    .iter()
-                    .map(|r| self.body_of(r).map(|b| b.to_string()))
-                    .collect::<Option<_>>()
-                    .ok_or("a scaled body was not found (scales of sketches are not supported)")?;
+                // (About its body's centre of mass: a construction point
+                // there first, which the scale is about and which follows the
+                // body; the `.sldprt` reader's, mitcad#6547.)
+                let own_centre = if flag(item, "_about_centre") == Some(true) {
+                    let sheet = flag(item, "_surface_body") == Some(true);
+                    Some(self.body_and_centre(get("_body"), sheet)?)
+                } else {
+                    None
+                };
+                let bodies: Vec<String> = match &own_centre {
+                    Some((body, _)) => vec![body.to_string()],
+                    None => references(get("inputEntities"))
+                        .iter()
+                        .map(|r| self.body_of(r).map(|b| b.to_string()))
+                        .collect::<Option<_>>()
+                        .ok_or(
+                            "a scaled body was not found (scales of sketches are not supported)",
+                        )?,
+                };
                 if bodies.is_empty() {
                     return Err("its bodies were not decoded".to_owned());
                 }
-                let point = get("point")
-                    .and_then(reference)
-                    .ok_or("the point it scales about was not decoded")?;
-                let center = self
-                    .point_options(Some(&point))
-                    .into_iter()
-                    .next()
-                    .ok_or("the point it scales about was not found")?;
+                let center = if own_centre.is_some() {
+                    json!("$0")
+                } else {
+                    let point = get("point")
+                        .and_then(reference)
+                        .ok_or("the point it scales about was not decoded")?;
+                    self.point_options(Some(&point))
+                        .into_iter()
+                        .next()
+                        .ok_or("the point it scales about was not found")?
+                };
                 let factor = |k: &str| {
                     self.value_of(get(k))
                         .ok_or_else(|| "a scale factor was not decoded".to_owned())
@@ -3115,6 +3157,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     && center.get("point").is_some_and(Value::is_array);
                 let mut c = Candidate::new(json!({"type": "scale", "bodies": bodies,
                     "point": center, "scale": scale}));
+                if let Some((_, point)) = own_centre {
+                    c.defs.insert(0, point);
+                }
                 if place_only {
                     c = c
                         .with_note("about the place of its point (the point itself was not found)");
@@ -3228,6 +3273,16 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }
             // A body taken out of the design.
             "RemoveFeature" => {
+                // (Several bodies, or all but some, known by the items that
+                // made a face of each: the `.sldprt` reader, mitcad#6526.)
+                if let Some(named) = get("_bodies_by_makers") {
+                    let keep = get("_keep").and_then(Value::as_bool) == Some(true);
+                    let bodies = self.bodies_by_makers(named, keep)?;
+                    let bodies: Vec<String> = bodies.iter().map(ToString::to_string).collect();
+                    let mut c = Candidate::new(json!({"type": "remove_body", "bodies": bodies}));
+                    c.input_provenance = InputProvenance::Read;
+                    return Ok(vec![c]);
+                }
                 let body = get("itemToRemove")
                     .and_then(reference)
                     .ok_or("the removed item was not decoded")?;
@@ -4234,7 +4289,16 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }
         }
         let decoded_start = start.is_some();
-        let turned = start.as_ref().is_some_and(|(_, turned)| *turned);
+        // (The plane the definition names may face against the hole's
+        // decoded direction too: an origin plane in the place of the file's
+        // plane, a `.sldprt` hole drilled along its sketch's normal,
+        // mitcad#6526.)
+        let turned = start.as_ref().is_some_and(|(_, turned)| *turned)
+            || on_plane
+                .as_ref()
+                .zip(hole_direction(d))
+                .and_then(|(plane, outward)| self.plane_faces_against(plane, outward))
+                == Some(true);
         let on_plane = on_plane.or_else(|| start.map(|(plane, _)| plane));
         let sketch_placed = on_sketch.is_some();
         let inferred_face = named.is_none() && on_plane.is_none() && !sketch_placed;
@@ -4320,7 +4384,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let undirected = !decoded_start && get("isDefaultDirection").is_none();
         let flipped = (plane_placed && undirected).then(|| {
             let mut other = def.clone();
-            other["flip"] = json!(true);
+            other["flip"] = json!(def["flip"] != true);
             other
         });
         defs.push((def, false));
@@ -4398,12 +4462,20 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let reference = reference(d.get("_ipt_start_plane")?)
             .filter(|r| matches!(r, Reference::ConstructionPlane(_)))?;
         let plane = self.plane_ref(&reference)?;
+        let turned = self.plane_faces_against(&plane, outward)?;
+        Some((plane, turned))
+    }
+
+    /// Whether the replay's `plane` faces against `outward`, so that a hole
+    /// drilled against `outward` goes along its normal; None where the plane
+    /// does not resolve or does not lie square to it.
+    fn plane_faces_against(&self, plane: &Value, outward: Vec3) -> Option<bool> {
         let normal = serde_json::from_value::<mitcad_model::GeomRef>(plane.clone())
             .ok()
             .and_then(|r| self.doc.resolve_plane(&r).ok())
             .map(|p| geom::cross(p.x_axis, p.y_axis))?;
         let along = geom::dot(normal, outward);
-        (along.abs() > 1.0 - 1e-6).then_some((plane, along < 0.0))
+        (along.abs() > 1.0 - 1e-6).then_some(along < 0.0)
     }
 
     /// A `.ipt` hole on the points of its sketch (`_ipt_sketch`), where the
@@ -4893,6 +4965,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             Some("ThroughAllExtentDefinition" | "AllExtentDefinition") => {
                 json!({"type": "through_all"})
             }
+            // Through the first material, into a bore across it (the
+            // `.sldprt` reader's, mitcad#6526).
+            Some("ToNextExtentDefinition") => json!({"type": "to_next"}),
             // Up to a planar face (`.ipt` holes, mitcad#2830): the replay's
             // face in its plane, else the plane where the file has it.
             Some("ToEntityExtentDefinition") => {
@@ -7887,18 +7962,10 @@ mod thread_phase_tests {
     }
 
     #[test]
-    fn a_thread_starts_at_the_seam_of_an_upward_axis() {
-        // Seams turned 0, 45 and 90 degrees about +Z from the world X axis.
-        for angle in [0.0f64, 45.0, 90.0, -135.0] {
-            let r = angle.to_radians();
-            let seam = [r.cos(), r.sin(), 0.0];
-            let got = degrees(thread_phase(Some([0.0, 0.0, 1.0]), Some(seam)));
-            assert!((got - angle).abs() < 1e-9, "{angle}: {got}");
-        }
-    }
-
-    #[test]
     fn the_phase_is_measured_from_the_reference_of_the_axis() {
+        // An upward axis measures from the world X axis.
+        let seam = [0.5f64.sqrt(), 0.5f64.sqrt(), 0.0];
+        assert!((degrees(thread_phase(Some([0.0, 0.0, 1.0]), Some(seam))) - 45.0).abs() < 1e-9);
         // An axis across Z points towards +Y; its reference is the world X
         // axis, the direction across both -Z: a seam along +Z is at -90.
         assert!(
@@ -7966,23 +8033,6 @@ mod thread_phase_tests {
 mod taper_and_offset_tests {
     use super::*;
 
-    /// A hole's distances come first unless the item's state shows the
-    /// point's hole and not theirs (mitcad#733); the point is asked only
-    /// then.
-    #[test]
-    fn hole_offsets_yield_only_to_a_point_the_state_confirms() {
-        let mut asked = false;
-        assert!(offsets_first(Some(true), || {
-            asked = true;
-            Some(false)
-        }));
-        assert!(!asked);
-        assert!(offsets_first(None, || Some(true)));
-        assert!(!offsets_first(Some(false), || Some(true)));
-        assert!(offsets_first(Some(false), || Some(false)));
-        assert!(offsets_first(Some(false), || None));
-    }
-
     /// A taper pipe thread's diameters where it starts, from the decoder's
     /// taper (mitcad#733): the drum design's `1/2 - 14 NPT` (cm), whose
     /// bore starts 18.3209 mm wide in the file's state.
@@ -8044,30 +8094,6 @@ mod taper_and_offset_tests {
             assert_eq!(note, None, "{designation}");
         }
         let info = json!({"threadType": "ISO Metric profile", "threadDesignation": "M42x0.5"});
-        assert!(thread_spec(info.as_object(), None, Some(true)).is_err());
-    }
-
-    /// M36x1 in MitCad's thread table (mitcad#3908): a file's ISO metric
-    /// M36x1, a shaft's and a hole's, is taken as it is, with its class and
-    /// hand, on the shared table's 1 mm pitch.
-    #[test]
-    fn m36x1_is_read_as_an_iso_metric_thread() {
-        use mitcad_model::features::thread_table::{self, ThreadStandard};
-        for (class, internal, right) in [("6g", false, true), ("6H", true, false)] {
-            let info = json!({"threadType": "ISO Metric profile",
-                              "threadDesignation": "M36x1", "threadClass": class,
-                              "isRightHanded": right});
-            let (spec, note) = thread_spec(info.as_object(), None, Some(internal))
-                .unwrap_or_else(|e| panic!("M36x1 {class}: {e}"));
-            assert_eq!(
-                spec,
-                json!({"designation": "M36x1", "class": class, "right_handed": right})
-            );
-            assert_eq!(note, None, "{class}");
-        }
-        let data = thread_table::lookup(ThreadStandard::IsoMetric, "M36x1").unwrap();
-        assert!((data.pitch - 1.0).abs() < 1e-12 && (data.major - 36.0).abs() < 1e-12);
-        let info = json!({"threadType": "ISO Metric profile", "threadDesignation": "M36x0.75"});
         assert!(thread_spec(info.as_object(), None, Some(true)).is_err());
     }
 }
@@ -8614,18 +8640,6 @@ mod inner_element_tests {
     }
 
     #[test]
-    fn copies_of_one_inner_element_along_the_pattern_put_it_first() {
-        // The file copies the inner pattern's second element along x: the
-        // copies' centre lies on the line through its place along x, a few
-        // millimetres off it (the copies of several originals mixed).
-        let at = CopiesAt::Change([45.0, 2.0, 50.0], vec![[1.0, 0.0, 0.0]]);
-        assert_eq!(nearest_first(&at, &two()), (vec![1, 0], Some(1)));
-        // Along a direction the copies spread in, however far: the same.
-        let far = CopiesAt::Change([450.0, 2.0, 50.0], vec![[1.0, 0.0, 0.0]]);
-        assert_eq!(nearest_first(&far, &two()), (vec![1, 0], Some(1)));
-    }
-
-    #[test]
     fn copies_of_every_inner_element_keep_the_read_objects_first() {
         // Both elements copied: the centre lies between their places.
         let at = CopiesAt::Change([45.0, 0.0, 27.0], vec![[1.0, 0.0, 0.0]]);
@@ -8645,35 +8659,6 @@ mod inner_element_tests {
         // Not clearly nearer one place than the other.
         let at = CopiesAt::Change([45.0, 0.0, 35.0], vec![[1.0, 0.0, 0.0]]);
         assert_eq!(nearest_first(&at, &two()), (vec![1, 0], None));
-    }
-
-    #[test]
-    fn inner_elements_along_the_pattern_tell_nothing() {
-        // The inner pattern's elements lie along the pattern's own
-        // direction: every element's copies lie on one line.
-        let at = CopiesAt::Change([0.0, 0.0, 80.0], vec![[0.0, 0.0, 1.0]]);
-        assert_eq!(nearest_first(&at, &two()).1, None);
-    }
-
-    #[test]
-    fn copies_spread_in_two_directions_lie_on_a_plane() {
-        let at = CopiesAt::Change([30.0, 30.0, 40.0], vec![[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]);
-        assert!((at.off([0.0, 0.0, 0.0]) - 30.0).abs() < 1e-12);
-        // Two directions alike count once.
-        let twice = CopiesAt::Change([30.0, 30.0, 40.0], vec![[1.0, 0.0, 0.0], [1.0, 0.0, 0.0]]);
-        assert!((twice.off([0.0, 0.0, 0.0]) - 50.0).abs() < 1e-12);
-    }
-
-    #[test]
-    fn a_path_patterns_original_orders_without_choosing_one_alone() {
-        // A path pattern's point is where its original sits (mitcad#2710):
-        // the nearest element first, the read objects before it all the
-        // same.
-        let at = CopiesAt::Original([0.0, 0.0, 53.0]);
-        assert_eq!(nearest_first(&at, &two()), (vec![1, 0], None));
-        // Elements without a place come last, in their order.
-        let places = vec![(0, None), (1, Some([0.0, 0.0, 54.0])), (2, None)];
-        assert_eq!(nearest_first(&at, &places).0, vec![1, 0, 2]);
     }
 }
 

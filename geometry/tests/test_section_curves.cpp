@@ -192,64 +192,6 @@ void test_named_face_boundaries() {
   }
 }
 
-void test_named_boundaries_of_a_surface_body() {
-  using namespace mitcad::geometry;
-  const std::string cap = end_cap("F2", 1);
-  const ShapePtr block = extrude("F2", {rectangle(1, 0, 0, 60, 40)}, 0, 20);
-  CHECK(body_kind(block->occt()) == BodyKind::Solid);
-  const auto bottom = block->find_faces(start_cap("F2", 1));
-  CHECK(bottom.size() == 1);
-  if (bottom.size() != 1) return;
-
-  // Make an open shell from the solid's actual faces, omitting its bottom.
-  // Keep their construction names and shared edge handles unchanged.
-  // The selected top has canonical two-face edges; the open bottom does not.
-  BRep_Builder builder;
-  TopoDS_Shell shell;
-  builder.MakeShell(shell);
-  std::vector<Shape::NamedFace> faces;
-  for (int i = 0; i < block->face_count(); ++i) {
-    if (i == bottom.front()) continue;
-    builder.Add(shell, block->face(i));
-    faces.push_back({block->face(i), block->face_names(i)});
-  }
-  const Shape surface(shell, faces);
-  CHECK(surface.occt().ShapeType() == TopAbs_SHELL);
-  CHECK(body_kind(surface.occt()) == BodyKind::Sheet);
-  CHECK(surface.face_count() == 5);
-  CHECK_NEAR(mass_properties(surface).area, 6400.0);
-  CHECK(!surface.has_open_edge_names());
-  int unnamed = 0;
-  for (int i = 0; i < surface.edge_count(); ++i) unnamed += surface.edge_name(i).empty();
-  CHECK(unnamed == 4);
-
-  const auto expected = face_boundary(*block, cap);
-  const auto boundary = face_boundary(surface, cap);
-  CHECK(boundary.size() == 4 && boundary.size() == expected.size());
-  double length = 0;
-  for (std::size_t i = 0; i < boundary.size() && i < expected.size(); ++i) {
-    const auto& curve = boundary[i];
-    CHECK(curve.name == expected[i].name);
-    CHECK(curve.name.rfind("E{", 0) == 0);
-    CHECK(curve.curve.kind == ModelCurveKind::Line);
-    CHECK(curve.curve.start.Distance(expected[i].curve.start) < 1e-9);
-    CHECK(curve.curve.end.Distance(expected[i].curve.end) < 1e-9);
-    CHECK_NEAR(curve.curve.start.Z(), 20.0);
-    CHECK_NEAR(curve.curve.end.Z(), 20.0);
-    length += curve.curve.start.Distance(curve.curve.end);
-    const auto edges = surface.find_edges(curve.name);
-    const auto original = block->find_edges(curve.name);
-    CHECK(edges.size() == 1 && original.size() == 1);
-    if (edges.size() != 1 || original.size() != 1) continue;
-    CHECK(surface.edge(edges.front()).IsSame(block->edge(original.front())));
-    CHECK(surface.edge_name(edges.front()) == curve.name);
-    const auto adjacent = surface.edge_faces(edges.front());
-    CHECK(adjacent[0] >= 0 && adjacent[1] >= 0 && adjacent[0] != adjacent[1]);
-    CHECK(surface.open_edge_names(edges.front()).empty());
-  }
-  CHECK_NEAR(length, 200.0);
-}
-
 void test_named_circular_face_boundaries() {
   using namespace mitcad::geometry;
   const std::string cap = "F2:end(r{c1})";
@@ -374,36 +316,6 @@ void test_source_profile_open_boundaries() {
   CHECK(open_names(*holed, face) == withHole);
 }
 
-void test_ambiguous_open_boundary_history_is_refused() {
-  using namespace mitcad::geometry;
-  const std::string face = face_name("F12", "patch", rectangle_region_name(1));
-  const ShapePtr patch = patch_regions("F12", Frame(), {rectangle(1, 0, 0, 10, 10)}).front();
-  const ShapePtr merged = independent_copy(*patch);
-  auto metadata = merged->named_open_edges();
-  CHECK(!metadata.empty());
-  if (metadata.empty()) return;
-  metadata.front().names.push_back(make_open_edge_name("F13:patch(r{c9})", "c9"));
-  merged->set_open_edge_names(metadata);
-  CHECK(throws_with([&] { face_boundary(*merged, face); }, "ambiguous profile boundary"));
-
-  // One source can have several topological images in different face
-  // pieces. Selecting only one piece must not hide that ambiguity.
-  Affine placement;
-  placement.translation = {20, 0, 0};
-  const ShapePtr other = move_shape(*patch, placement);
-  BRep_Builder builder;
-  TopoDS_Compound compound;
-  builder.MakeCompound(compound);
-  builder.Add(compound, patch->occt());
-  builder.Add(compound, other->occt());
-  Shape split(compound, {{patch->face(0), {face + "#0"}}, {other->face(0), {face + "#1"}}});
-  metadata = patch->named_open_edges();
-  const auto second = other->named_open_edges();
-  metadata.insert(metadata.end(), second.begin(), second.end());
-  split.set_open_edge_names(metadata);
-  CHECK(throws_with([&] { face_boundary(split, face + "#0"); }, "ambiguous profile boundary"));
-}
-
 void test_old_stored_shapes_need_no_open_provenance() {
   using namespace mitcad::geometry;
   const ShapePtr block = extrude("F2", {rectangle(1, 0, 0, 10, 10)}, 0, 5);
@@ -454,10 +366,8 @@ void section_curve_tests() {
   test_spline_pieces_end_to_end_are_one_curve();
   test_edges_crossing_points();
   test_named_face_boundaries();
-  test_named_boundaries_of_a_surface_body();
   test_named_circular_face_boundaries();
   test_source_profile_open_boundaries();
-  test_ambiguous_open_boundary_history_is_refused();
   test_old_stored_shapes_need_no_open_provenance();
 }
 

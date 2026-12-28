@@ -62,6 +62,10 @@ pub(super) struct ExportDrawingCommand {
     /// review copy, each out-of-date view marked beside it; off, the
     /// files never carry the marks.
     include_view_warnings: bool,
+    /// `fillable_fields` (Fillable Inspection Fields, mitcad#6963): the
+    /// inspection tables' blank cells and their sign-off rows as fields of
+    /// the PDF's form; off, a plain PDF.
+    fillable_fields: bool,
     options: DrawingOptions,
 }
 
@@ -110,6 +114,15 @@ impl<'de> Deserialize<'de> for ExportDrawingCommand {
                 ));
             }
         };
+        let fillable_fields = match map.remove("fillable_fields") {
+            None | Some(Value::Null) => true,
+            Some(Value::Bool(on)) => on,
+            Some(_) => {
+                return Err(D::Error::custom(
+                    "\"fillable_fields\" must be true or false",
+                ));
+            }
+        };
         let file_units = match map.get("units") {
             None | Some(Value::Null) => None,
             Some(Value::String(units)) => Some(units.clone()),
@@ -146,6 +159,7 @@ impl<'de> Deserialize<'de> for ExportDrawingCommand {
             title,
             file_units,
             include_view_warnings,
+            fillable_fields,
             options,
         })
     }
@@ -256,6 +270,9 @@ pub(super) fn threads_of(threads: &Value) -> Vec<ThreadOf> {
                 minor: t
                     .get("minor_diameter")
                     .and_then(Value::as_f64)
+                    // (A custom size whose calculated profile has no core
+                    // has the given profile's only, mitcad#7288.)
+                    .or_else(|| t.get("profile")?.get("minor_diameter")?.as_f64())
                     .unwrap_or(0.0),
                 taper: t.get("taper").and_then(Value::as_f64).unwrap_or(0.0),
                 start_diameters: t
@@ -629,6 +646,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                         path: None,
                         section_type: Default::default(),
                         placement: Default::default(),
+                        depth: None,
                     },
                 ));
             }
@@ -666,6 +684,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                     sketch: Vec::new(),
                     lines: Vec::new(),
                     explode: None,
+                    explode_step_id: None,
                     hidden: false,
                     scope: None,
                     frame: Default::default(),
@@ -680,7 +699,9 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                     hidden_marks: Vec::new(),
                     hidden_placements: Vec::new(),
                     show_zone: false,
+                    given_direction: None,
                     model_space_number: None,
+                    sheet_scale: false,
                 };
                 sheet.views.push(view.clone());
                 let mut spec = sheet.spec(view.id).map_err(ApiError)?;
@@ -755,6 +776,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
             exported: 0,
             defaults: Default::default(),
             cut_sheet: None,
+            instructions: None,
             drafting: Default::default(),
         };
         Ok(AutoDrawing {
@@ -1245,7 +1267,14 @@ impl<K: Kernel> DrawingLocal<K> for Document<K> {
         };
         match format {
             Format::Pdf => {
-                let pages: Vec<_> = composed.iter().map(|c| c.sheet.clone()).collect();
+                let mut pages: Vec<_> = composed.iter().map(|c| c.sheet.clone()).collect();
+                // The places filled in by hand are form fields unless they
+                // are to be drawn only (mitcad#6963).
+                if !command.fillable_fields {
+                    for group in pages.iter_mut().flat_map(|p| &mut p.groups) {
+                        group.fields.clear();
+                    }
+                }
                 write(
                     &command.path,
                     &pdf::write_plotted(&pages, &plots, &document_title),

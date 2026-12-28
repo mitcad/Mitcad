@@ -672,6 +672,12 @@ QIcon maskIcon(const QImage& mask) {
   return mask.isNull() ? QIcon() : QIcon(new MaskIconEngine(mask));
 }
 
+QIcon blankIcon(const QSize& size) {
+  QPixmap pixmap(size);
+  pixmap.fill(Qt::transparent);
+  return QIcon(pixmap);
+}
+
 QIcon swatchIcon(const QColor& color) {
   QPixmap pixmap(12, 12);
   pixmap.fill(Qt::transparent);

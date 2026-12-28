@@ -17,9 +17,8 @@
 #   5. Base renamed from its row's context menu, in its row.
 #   6. Timeline: Strip again: the strip at the bottom, no rows.
 # Run by tools/ui-timeline-history-list-test.sh (Linux) and
-# tools/ui-windows-timeline-history-list-test.ps1 (Windows), before
-# timeline-history-list-docked.mitcad-ui (the Docked layout's steps), which
-# starts from the strip this run leaves in the settings the runs share.
+# tools/ui-windows-timeline-history-list-test.ps1 (Windows);
+# timeline-history-list-docked.mitcad-ui has the Docked layout's steps.
 expect-ever 'View area'
 wait-idle
 window-resize 1260 860
@@ -96,7 +95,6 @@ expect-log '^History marker dragged to 2$'
 expect-log '^History marker dragged to 1$'
 expect-no-log '^History marker dragged to [03-5]$'
 wait-log '^History list: Sketch1, Base, Plane1, \[Posts: Post, Cap\]; marker after Sketch1$'
-sleep 300
 mark
 drag-logged '^History marker at ' '^History row Plane1 at ' 0 3
 wait-log '^Marker at 3 of 5$'

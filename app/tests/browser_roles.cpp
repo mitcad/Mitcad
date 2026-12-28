@@ -797,9 +797,16 @@ void camReasonTests() {
                              {QStringLiteral("name"), QStringLiteral("Adaptive 1")},
                              {QStringLiteral("state"), QStringLiteral("failed")},
                              {QStringLiteral("error"), refusal}};
+  // A drill larger than its holes (mitcad#7220): under the state.
+  const QJsonObject drill{
+      {QStringLiteral("id"), 2},
+      {QStringLiteral("name"), QStringLiteral("Drill 1")},
+      {QStringLiteral("state"), QStringLiteral("up_to_date")},
+      {QStringLiteral("warning"), QStringLiteral("Drill 1: the Ø19.5 drill is over the tap drill Ø17.473 of its 1/2-14 "
+                                                 "NPT holes: the thread would be shallow.")}};
   snapshot.camSetups.append(QJsonObject{{QStringLiteral("id"), 1},
                                         {QStringLiteral("name"), QStringLiteral("Mill")},
-                                        {QStringLiteral("operations"), QJsonArray{adaptive}}});
+                                        {QStringLiteral("operations"), QJsonArray{adaptive, drill}}});
   snapshot.camSetups.append(
       QJsonObject{{QStringLiteral("id"), 2},
                   {QStringLiteral("name"), QStringLiteral("Turn")},
@@ -818,6 +825,12 @@ void camReasonTests() {
   CHECK(tip("mm", "Adaptive 1")
             .endsWith(QStringLiteral("the Minimum Ramp Diameter is 12.7\u00a0mm, and at most 6.35\u00a0mm fits here. "
                                  "Use a smaller tool or a smaller Minimum Ramp Diameter.")));
+  CHECK(tip("mm", "Drill 1") ==
+        QStringLiteral("Drill 1: toolpath up to date\nDrill 1: the Ø19.5 drill is over the tap drill Ø17.473 of its "
+                       "1/2-14 NPT holes: the thread would be shallow."));
+  CHECK(tip("in", "Drill 1")
+            .endsWith(QStringLiteral("the Ø0.7677 drill is over the tap drill Ø0.6879 of its 1/2-14 NPT holes: the "
+                                     "thread would be shallow.")));
   CHECK(tip("in", "Turn") == QStringLiteral("Turn: The bar (1.5\u00a0in) is thinner than the part (1.5748\u00a0in)."));
   CHECK(tip("mm", "Turn") == QStringLiteral("Turn: The bar (38.1\u00a0mm) is thinner than the part (40\u00a0mm)."));
 }
@@ -849,7 +862,7 @@ void originsFolderEyeTests() {
     if (tree == nullptr) {
       return;
     }
-    const QModelIndex row = rowNamed(tree, QStringLiteral("mount:LeftEdge"));
+    const QModelIndex row = rowNamed(tree, QStringLiteral("LeftEdge")); // in words (mitcad#7050)
     CHECK(row.isValid());
     if (row.isValid()) {
       CHECK(look(tree, row).bulb == (hidden ? QStringLiteral("eye-off") : QStringLiteral("eye")));

@@ -20,6 +20,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::CamValue;
 use crate::features::OccurrencePath;
 use crate::ids::{BodyUid, FeatureUid};
 use crate::topo::{FaceName, RegionKey};
@@ -95,8 +96,8 @@ pub struct NestPart {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum NestStock {
     Rectangle {
-        width: f64,
-        height: f64,
+        width: CamValue,
+        height: CamValue,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         count: Option<u32>,
         #[serde(default)]
@@ -215,14 +216,28 @@ pub struct NestLayout {
     pub copies: Vec<NestCopy>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub issues: Vec<NestIssue>,
+    /// The nest's lengths it was worked out with (mitcad#7222), mm, in the
+    /// order of [`CamNest::values`]; kept when one of them is an
+    /// expression, whose length may change later.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lengths: Vec<f64>,
 }
 
-fn default_spacing() -> f64 {
-    6.0
+fn default_spacing() -> CamValue {
+    CamValue::Number(6.0)
 }
 
-fn default_edge() -> f64 {
-    10.0
+fn default_edge() -> CamValue {
+    CamValue::Number(10.0)
+}
+
+/// A length as a number, none for an expression: what is checked of it
+/// without the design's parameters.
+fn number(value: &CamValue) -> Option<f64> {
+    match value {
+        CamValue::Number(number) => Some(*number),
+        CamValue::Expression(_) => None,
+    }
 }
 
 /// A nest: its inputs and its layout.
@@ -233,15 +248,15 @@ pub struct CamNest {
     pub name: String,
     pub parts: Vec<NestPart>,
     pub stocks: Vec<NestStock>,
-    /// Between parts, mm.
+    /// Between parts.
     #[serde(default = "default_spacing")]
-    pub spacing: f64,
-    /// Between a part and its stock's boundary, mm.
+    pub spacing: CamValue,
+    /// Between a part and its stock's boundary.
     #[serde(default = "default_edge")]
-    pub edge: f64,
-    /// The job's thickness, mm; the parts' most common one when left out.
+    pub edge: CamValue,
+    /// The job's thickness; the parts' most common one when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thickness: Option<f64>,
+    pub thickness: Option<CamValue>,
     #[serde(default)]
     pub layout: NestLayout,
     /// Fixed places of the copies (mitcad#5795: Insert Sheet Parts' Keep
@@ -280,7 +295,7 @@ impl CamNest {
     pub fn check(&self) -> Result<(), String> {
         super::check_name(&self.name, "nest")?;
         if self.parts.is_empty() {
-            return Err("A nest needs a part.".to_owned());
+            return Err("A nest needs a component.".to_owned());
         }
         if self.stocks.is_empty() {
             return Err("A nest needs a stock sheet or an offcut.".to_owned());
@@ -288,7 +303,7 @@ impl CamNest {
         let copies: u64 = self.parts.iter().map(|p| u64::from(p.count)).sum();
         if self.parts.iter().any(|p| p.count == 0) || copies > u64::from(MAX_NEST_COPIES) {
             return Err(format!(
-                "A nest has 1 to {MAX_NEST_COPIES} copies of its parts."
+                "A nest has 1 to {MAX_NEST_COPIES} copies of its components."
             ));
         }
         for stock in &self.stocks {
@@ -299,7 +314,11 @@ impl CamNest {
                 ..
             } = stock
             {
-                if !(width.is_finite() && height.is_finite() && *width > 0.0 && *height > 0.0) {
+                if [width, height]
+                    .into_iter()
+                    .filter_map(number)
+                    .any(|v| !(v.is_finite() && v > 0.0))
+                {
                     return Err(
                         "A stock sheet's width and height must be more than zero.".to_owned()
                     );
@@ -309,13 +328,14 @@ impl CamNest {
                 }
             }
         }
-        if !(self.spacing.is_finite() && self.spacing >= 0.0) {
-            return Err("The spacing between parts must not be negative.".to_owned());
+        let negative = |v: &CamValue| number(v).is_some_and(|v| !(v.is_finite() && v >= 0.0));
+        if negative(&self.spacing) {
+            return Err("The spacing between components must not be negative.".to_owned());
         }
-        if !(self.edge.is_finite() && self.edge >= 0.0) {
+        if negative(&self.edge) {
             return Err("The clearance from the stock's edges must not be negative.".to_owned());
         }
-        if let Some(t) = self.thickness
+        if let Some(t) = self.thickness.as_ref().and_then(number)
             && !(t.is_finite() && t > 0.0)
         {
             return Err("The job's thickness must be more than zero.".to_owned());
@@ -326,13 +346,15 @@ impl CamNest {
                 p.part >= self.parts.len()
                     || !(p.middle.iter().all(|v| v.is_finite()) && p.rotation.is_finite())
             }) {
-                return Err("A fixed place names a part of the nest and a finite place.".to_owned());
+                return Err(
+                    "A fixed place names a component of the nest and a finite place.".to_owned(),
+                );
             }
             for (i, part) in self.parts.iter().enumerate() {
                 let placed = self.places.iter().filter(|p| p.part == i).count();
                 if placed as u64 != u64::from(part.count) {
                     return Err(
-                        "With fixed places, each copy of each part has one place.".to_owned()
+                        "With fixed places, each copy of each component has one place.".to_owned(),
                     );
                 }
             }
@@ -385,14 +407,14 @@ mod tests {
                 grain: Some(PartGrain::Length),
             }],
             stocks: vec![NestStock::Rectangle {
-                width: 2440.0,
-                height: 1220.0,
+                width: 2440.0.into(),
+                height: 1220.0.into(),
                 count: None,
                 grain: StockGrain::Height,
             }],
-            spacing: 6.0,
-            edge: 10.0,
-            thickness: Some(18.0),
+            spacing: 6.0.into(),
+            edge: 10.0.into(),
+            thickness: Some(18.0.into()),
             layout: NestLayout {
                 thickness: 18.0,
                 sheets: vec![NestSheet {
@@ -415,13 +437,51 @@ mod tests {
                     placement: Transform::translation([3600.0, 16.0, -100.0]),
                 }],
                 issues: Vec::new(),
+                lengths: Vec::new(),
             },
             places: Vec::new(),
         };
         let text = serde_json::to_string(&nest).expect("written");
+        // Numbers are written as before, and nothing new with them.
+        assert!(text.contains("\"spacing\":6.0"), "{text}");
+        assert!(!text.contains("lengths"), "{text}");
         let back: CamNest = serde_json::from_str(&text).expect("read");
         assert_eq!(back, nest);
         assert!(nest.check().is_ok());
+    }
+
+    /// The nest's lengths as expressions (mitcad#7222): listed, renamed in
+    /// and read back.
+    #[test]
+    fn a_nest_s_lengths_take_expressions() {
+        let text = r#"{"id": 1, "name": "Nest 1", "parts": [{"body": "F2.b0"}],
+            "stocks": [{"kind": "rectangle", "width": "board * 2", "height": 1220}],
+            "spacing": "cutter + 1 mm", "thickness": "thickness"}"#;
+        let mut nest: CamNest = serde_json::from_str(text).expect("read");
+        assert!(nest.check().is_ok());
+        let uses = |nest: &CamNest, name: &str| {
+            nest.values()
+                .iter()
+                .filter(|(v, _)| v.uses_parameter(name))
+                .count()
+        };
+        // The stock's width and height, the spacing, the edge clearance and
+        // the thickness.
+        assert_eq!(nest.values().len(), 5);
+        for name in ["board", "cutter", "thickness"] {
+            assert_eq!(uses(&nest, name), 1, "{name}");
+        }
+        for (value, _) in nest.values_mut() {
+            value.rename_parameter("thickness", "panel");
+        }
+        assert_eq!((uses(&nest, "thickness"), uses(&nest, "panel")), (0, 1));
+        let written = serde_json::to_string(&nest).expect("written");
+        assert_eq!(
+            serde_json::from_str::<CamNest>(&written).expect("read"),
+            nest
+        );
+        nest.spacing = (-1.0).into();
+        assert!(nest.check().is_err());
     }
 
     /// Fixed places (mitcad#5795): one per copy, read back as written, on a
@@ -439,13 +499,13 @@ mod tests {
                 grain: None,
             }],
             stocks: vec![NestStock::Rectangle {
-                width: 1000.0,
-                height: 500.0,
+                width: 1000.0.into(),
+                height: 500.0.into(),
                 count: Some(1),
                 grain: StockGrain::Width,
             }],
-            spacing: 6.0,
-            edge: 10.0,
+            spacing: 6.0.into(),
+            edge: 10.0.into(),
             thickness: None,
             layout: NestLayout::default(),
             places: vec![NestPlace {

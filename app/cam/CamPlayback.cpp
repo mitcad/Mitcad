@@ -8,6 +8,7 @@
 
 #include <QCoreApplication>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QJsonValue>
 #include <QLocale>
 
@@ -377,6 +378,27 @@ std::vector<PlayerProblem> problemsOf(const QJsonArray& problems, const PlayerTi
     problem.time = first.start;
     problem.end = last.start + last.duration;
     out.push_back(problem);
+  }
+  return out;
+}
+
+QJsonArray withLoosePieces(const QJsonArray& problems, const QJsonArray& pieces) {
+  std::vector<QJsonObject> all;
+  for (const QJsonValue& value : problems) {
+    all.push_back(value.toObject());
+  }
+  for (const QJsonValue& value : pieces) {
+    QJsonObject piece = value.toObject();
+    piece.insert(QStringLiteral("kind"), QStringLiteral("loose"));
+    piece.insert(QStringLiteral("index"), piece.value(QStringLiteral("index")).toInt(0));
+    all.push_back(piece);
+  }
+  std::stable_sort(all.begin(), all.end(), [](const QJsonObject& a, const QJsonObject& b) {
+    return a.value(QStringLiteral("index")).toInt() < b.value(QStringLiteral("index")).toInt();
+  });
+  QJsonArray out;
+  for (const QJsonObject& problem : all) {
+    out.append(problem);
   }
   return out;
 }

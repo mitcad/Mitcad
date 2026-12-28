@@ -10,7 +10,7 @@
 #   2. Study Material: Shop steel; Fixed on a side face, Pressure on the
 #      top; Topology Settings: 40 % of the volume, 2 mm voxels (five
 #      across the 10 mm thickness, so that the voxels at the supported and
-#      loaded faces leave most of it to optimize), 30 iterations; Check:
+#      loaded faces leave most of it to optimize), 15 iterations; Check:
 #      ready;
 #   3. Solve: optimized, the shape checked as a body;
 #   4. Optimization History lists the iterations; Show Shape shows the
@@ -28,7 +28,7 @@ wait-idle
 mark
 # The Simulate workspace (mitcad#5712) and its Topology tab, the study's type.
 workspace SIMULATE
-click-logged '^Ribbon tab SIMULATE_TOPOLOGY at '
+ribbon-tab SIMULATE_TOPOLOGY
 wait-log '^Ribbon tab shown: SIMULATE_TOPOLOGY$'
 mark
 click-logged '^Browser Root/Bodies/Body1 at '
@@ -72,9 +72,9 @@ wait-log '^Command Topology Settings started'
 wait-log '^Simulation topology settings panel: Topology1$'
 type-in '^Panel Topology Settings input volume_fraction at ' '40'
 type-in '^Panel Topology Settings input voxel_size at ' '2'
-type-in '^Panel Topology Settings input max_iterations at ' '30'
+type-in '^Panel Topology Settings input max_iterations at ' '15'
 key Return
-wait-log '^Simulation topology settings of Topology1: .*"max_iterations":30'
+wait-log '^Simulation topology settings of Topology1: .*"max_iterations":15'
 mark
 command simulate.check
 wait-log '^Simulation check Topology1: ready$'

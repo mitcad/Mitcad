@@ -9,7 +9,8 @@
 // reconstruction of the result about a third at its end. Before the patch
 // BRepFilletAPI_MakeFillet::Build ignored its range (ChFi3d_Builder::Compute
 // asked no user break), so a build whose break was asked for kBreakAt
-// seconds in ran to its end. With the patch each walk asks before every
+// seconds in ran to its end. (That such rims can be rounded is seen on one
+// prism, unbroken.) With the patch each walk asks before every
 // section and the build between its stripes: it returns within kReach of the
 // break, not done, and the input compound is as it was (its sub-shapes and
 // their tolerances). The times are written for a plain build; they are
@@ -157,27 +158,32 @@ bool rims_rounded(const TopoDS_Shape& body, const std::vector<TopoDS_Edge>& rims
 }
 
 void test_rounding_stopped_by_a_break() {
+  const auto on_rim = [](const gp_Pnt& p) { return std::abs(p.Z()) < 1.0e-6 || std::abs(p.Z() - 10.0) < 1.0e-6; };
+
+  // One prism's rims, unbroken: they can be rounded, so that a refusal below
+  // is the break's.
+  {
+    const TopoDS_Shape one = wavy_prism();
+    const std::vector<TopoDS_Edge> rims = port::edges_where(one, on_rim);
+    CHECK(rims.size() == 2);
+    const occ::handle<BreakAfter> never = new BreakAfter(-1.0);
+    const Clock::time_point start = Clock::now();
+    const bool done = rims_rounded(one, rims, *never);
+    std::printf("one prism's rims rounded without a break: %s in %.3f s, %lld questions for a user break\n",
+                done ? "built" : "failed", seconds_of(Clock::now() - start), never->asked());
+    CHECK(done);
+  }
+
   const TopoDS_Shape body = twelve_prisms();
   CHECK(port::valid(body));
-  const std::vector<TopoDS_Edge> rims = port::edges_where(
-      body, [](const gp_Pnt& p) { return std::abs(p.Z()) < 1.0e-6 || std::abs(p.Z() - 10.0) < 1.0e-6; });
+  const std::vector<TopoDS_Edge> rims = port::edges_where(body, on_rim);
   std::printf("twelve wavy prisms: %d faces, %zu rims\n", port::count_of(body, TopAbs_FACE), rims.size());
   CHECK(rims.size() == 24);
   if (rims.size() != 24) {
     return;
   }
 
-  // The whole build, unbroken.
-  {
-    const occ::handle<BreakAfter> never = new BreakAfter(-1.0);
-    const Clock::time_point start = Clock::now();
-    const bool done = rims_rounded(body, rims, *never);
-    std::printf("the rims rounded without a break: %s in %.3f s, %lld questions for a user break\n",
-                done ? "built" : "failed", seconds_of(Clock::now() - start), never->asked());
-    CHECK(done);
-  }
-
-  // The same build with a break asked for kBreakAt seconds in.
+  // All twelve with a break asked for kBreakAt seconds in.
   const std::vector<double> before = tolerances_of(body);
   const int faces = port::count_of(body, TopAbs_FACE);
   const occ::handle<BreakAfter> breaker = new BreakAfter(kBreakAt);

@@ -2415,13 +2415,21 @@ pub struct TimelineOptions {
     #[serde(default)]
     pub replay_items: Option<Vec<(i64, i64)>>,
     /// A factor on the time an item is tried from its own start first
-    /// (`mitcad_import::Options::own_start_scale`, half of the item's 60 s;
-    /// mitcad#847), and on a thread's sizing offset's 2 s (mitcad#874): a debug build's checks give it their slowdown, so that
-    /// an item's outcome does not hang on the build or the load. None, or
-    /// not a number above 0: 1. Passed on to the documents the design
-    /// refers to.
+    /// (`mitcad_import::Options::own_start_scale`, half of the item's time,
+    /// [`TimelineOptions::item_seconds`]; mitcad#847), and on a thread's
+    /// sizing offset's 2 s (mitcad#874): a debug build's checks give it
+    /// their slowdown, so that an item's outcome does not hang on the build
+    /// or the load. None, or not a number above 0: 1. Passed on to the
+    /// documents the design refers to.
     #[serde(default)]
     pub own_start_time_scale: Option<f64>,
+    /// Seconds one timeline item's definitions are tried
+    /// (`mitcad_import::Options::item_seconds`, mitcad#7056): a long item
+    /// of a large design, which fails at the usual time, gets more. None,
+    /// or not a number above 0: `mitcad_import::DEFAULT_ITEM_SECONDS`,
+    /// 60 s. Passed on to the documents the design refers to.
+    #[serde(default)]
+    pub item_seconds: Option<f64>,
     /// How far (mm) the replay's geometry may be from the file's where no
     /// exact result is (`mitcad_import::Options::geometric_tolerance`,
     /// mitcad#224); 0.01 mm when left out.
@@ -2824,7 +2832,7 @@ fn memory_beside_abandoned(options: &TimelineOptions) -> f64 {
         limit: 0,
         resident: memory.resident,
         limit_kind: String::new(),
-        failed_allocations: memory.failed_allocations,
+        ..memory
     }
     .within(memory_limit_bytes(options.memory_limit))
     .within_physical_memory()
@@ -3050,11 +3058,7 @@ fn measurer(limit: Option<u64>, physical: bool) -> Measure {
         if physical {
             note_peak(&memory);
         }
-        MemoryReading {
-            share: memory.share(),
-            text: memory.describe(),
-            failed_allocations: memory.failed_allocations,
-        }
+        memory.reading()
     })
 }
 
@@ -4009,6 +4013,7 @@ impl Document {
             replay_only: options.replay_items.clone(),
             failed_items: attempt.failed.clone(),
             threads: options.threads.unwrap_or(1).max(1),
+            item_seconds: mitcad_import::Options::item_seconds_of(options.item_seconds),
             own_start_scale: own_start_scale(options),
             // A slower machine's tests (MITCAD_TEST_TIME_SCALE, mitcad#2683):
             // every time of an item that many times as long; 1 for users.

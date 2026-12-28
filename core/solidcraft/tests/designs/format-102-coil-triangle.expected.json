@@ -1,0 +1,10 @@
+{
+  "comment": "Worked out by hand (mitcad#7335): two coils of pitch 10 and two turns about Z, their section an equilateral triangle of side 6 (the parameter `side`) with its point toward the axis: 3 sqrt 3 = 5.196152 deep, area 9 sqrt 3. A screw motion of a section in a plane through the axis sweeps its area times the way of its centroid round the axis, which lies a sixth of the depth outside the middle of the depth. On: the middle of the depth on the diameter of 20, so the centroid at 10.866025 and the outer side at 12.598076; Inside: the depth inside the diameter, the centroid at 8.267949, the outer side at 10. The section is 6 high along the axis: from 3 below the start to 3 above the end at 20.",
+  "volume_tolerance": 0.0001,
+  "body_count": 2,
+  "total": {"volume_mm3": 3748.160623},
+  "bodies": [{"name": "On", "volume_mm3": 2128.549317, "bbox": {"min": [-12.598076, -12.598076, -3], "max": [12.598076, 12.598076, 23]}}, {"name": "Inside", "volume_mm3": 1619.611307, "bbox": {"min": [50.0, -10.0, -3], "max": [70.0, 10.0, 23]}}],
+  "valid": true,
+  "parametric": 2,
+  "timeline": [{"name": "On"}, {"name": "Inside"}]
+}

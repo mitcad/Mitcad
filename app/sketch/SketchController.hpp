@@ -47,6 +47,7 @@
 #include "SketchSnap.hpp"
 #include "SketchView.hpp"
 #include "SymbolFilter.hpp"
+#include "TextCommands.hpp"
 #include "ToolTurn.hpp"
 #include "WaitingPresses.hpp"
 
@@ -99,6 +100,16 @@ public:
   // Starts a command of the registry (an edit panel opened by a
   // double-click).
   virtual void trigger(const QString& id) = 0;
+  // The running sketch tool's own panel (mitcad#6990: the Text tool's
+  // settings): starts the registry's panel command `id` over the sketch with
+  // the tool kept, paused, until the panel ends, and calls `finished` once
+  // the window is back in the sketch. False when no panel opened (another is
+  // open, or a host without one): the tool then goes on without it.
+  virtual bool openToolPanel(const QString& /*id*/, std::function<void(bool committed)> /*finished*/) {
+    return false;
+  }
+  // Sets a value or a text of that panel as if typed into it.
+  virtual void setToolPanelInput(const QString& /*input*/, const QString& /*text*/) {}
   // Whether sketch mode's selection filter (mitcad#217) lets a click take
   // an item of the edited sketch that sketch mode itself picks: its
   // dimensions and constraints, and its curves and points a press would
@@ -196,6 +207,7 @@ namespace sketch {
 
 class SketchOverlay;
 class SketchTool;
+struct FieldRoom;
 struct ToolMenuEntry;
 
 // A value typed in the view while drawing (heads-up input).
@@ -356,6 +368,10 @@ public:
     m_label = label;
     m_relabel = true;
   }
+  // Goes on with the action of the last undo step, whose name it keeps
+  // (mitcad#6990: what OK in a tool's panel added); commit() then makes the
+  // two one step.
+  void continueLast();
   // Ends the action as one undo step and shows the result; or takes it
   // all back.
   bool commit();
@@ -542,6 +558,25 @@ public:
   void setGuideCheck(GuideCheck check) { m_guideCheck = std::move(check); }
   // Whether the running tool shows the value box `id` now (mitcad#2440).
   bool hasField(const QString& id) const { return fieldIndex(id) >= 0; }
+  // Opens the running tool's own panel, the registry's command `command`
+  // (mitcad#6990: the Text tool's settings), once the tool's handler has
+  // returned and the model is idle. The tool stays, paused, and hears of the
+  // panel (SketchTool::panelOpened, panelEdited, panelEnded). Nothing when
+  // the tool has gone on meanwhile (no new text waits).
+  void openToolPanel(const QString& command);
+  // An input of that panel changed: told by its command.
+  void toolPanelEdited(const QString& input, const QString& text, double value);
+  // The text the Text tool placed and has not added yet (mitcad#6990), which
+  // its panel's command reads and whose preview's answer it leaves here;
+  // null without one.
+  const NewText* newText() const { return m_newText ? &*m_newText : nullptr; }
+  void setNewText(NewText text) { m_newText = std::move(text); }
+  void setNewTextAnswer(const QJsonObject& answer) {
+    if (m_newText) {
+      m_newText->answer = answer;
+    }
+  }
+  std::optional<NewText> takeNewText() { return std::exchange(m_newText, std::nullopt); }
   // Enter and Esc; false when sketch mode had nothing to do with them.
   bool confirm();
   bool cancel();
@@ -1018,6 +1053,11 @@ public:
   std::optional<V2> sketchAt(const QPointF& screen) const;
   // The unrounded inverse of toScreen, for dimension/editor layout.
   std::optional<V2> sketchAtF(const QPointF& screen) const;
+  // Whether the value fields over the view are dark now (mitcad#5162), and
+  // the dimensions' labels with them (mitcad#6956): Preferences › Sketch ›
+  // Dark value fields on a dark view is on and the view's background is
+  // dark (OcctViewer::backgroundDark).
+  bool darkFields() const;
   // Millimetres per pixel near the sketch origin.
   double pixel() const;
   // Where the pointer clicked `curve` on the sketch plane (Blend Curve's
@@ -1217,8 +1257,25 @@ public:
   // joins the field to it. None for a field on its value's place (its
   // dimension drawn through the field's middle) or without a dimension.
   std::optional<QPointF> fieldValuePlace(const QString& id) const;
+  // For UI tests (mitcad#6950): where a value field (its id) or the open
+  // value editor ("editor") lies, with its label when it shows one; where
+  // it would lie on its value or beside the pointer, before it kept off
+  // the view's edges and the cards; and whether its whole text shows. View
+  // pixels; empty without that field.
+  struct ValueBox {
+    QRectF field;
+    QRectF label;
+    QRectF asked;
+    bool wholeText = false;
+  };
+  ValueBox valueBox(const QString& id) const;
   // Shows what the cursor gives, while nothing is typed.
   void setLive(const QString& id, double value);
+  // The field's text set by the tool's panel, as if typed into the field;
+  // the tool is not told (mitcad#6990).
+  void setFieldText(const QString& id, const QString& text);
+  // The first field takes the keyboard, its text left as it is.
+  void focusFields();
   // A value editor at a view position (a dimension's value); Up, Down and
   // the wheel step its value down to `stepLimit` (mitcad#1254). `name` is
   // the parameter's, shown before the text; with `nameInText` the text
@@ -1453,15 +1510,12 @@ private:
   // Show open ends as another window's palette (or this one's) set it,
   // without saving or logging it again (mitcad#6296).
   void applyShowOpenEnds(bool on);
-  // Whether the value fields over the view are dark now (mitcad#5162):
-  // Preferences › Sketch › Dark value fields on a dark view is on and the
-  // view's background is dark (OcctViewer::backgroundDark).
-  bool darkFields() const;
   // A value field's style sheet, light or dark as darkFields says.
   QString fieldStyle(bool invalid) const;
   // Every open value field, its name label, the value editor with its name
-  // and R/Ø switch styled again: the preference, the view's background or
-  // the theme changed (mitcad#5162).
+  // and R/Ø switch styled again, and the dimensions' labels drawn again:
+  // the preference, the view's background or the theme changed
+  // (mitcad#5162, mitcad#6956).
   void restyleFields();
   // The combs read again for the curves a preview or the kept analysis
   // combs, from the sketch query's answer last read (mitcad#2520); logged
@@ -1485,6 +1539,9 @@ private:
     int baseWidth = 0;
     // Its value's place when it was moved off it (fieldValuePlace).
     std::optional<QPointF> valuePlace;
+    // Where it would lie, its label with it, before it kept off anything
+    // (valueBox).
+    QRectF asked;
   };
 
   // While one lives, a handler of the tool runs (mitcad#6161): the left
@@ -1509,9 +1566,10 @@ private:
 
   bool viewerEvent(QEvent* event);
   bool fieldEvent(QLineEdit* edit, QEvent* event);
-  // Whether `key` in the tool's value field `edit` is Hide/Show Bodies' key
-  // while nothing is typed into the field (mitcad#3236): the shortcut
-  // runs instead of a letter in the field.
+  // Whether `key` in the tool's value field `edit` is the window's while
+  // nothing is typed into the field: Hide/Show Bodies' or Construction's
+  // key, which runs instead of a letter in the field (mitcad#3236,
+  // mitcad#3691), and the Undo and Redo keys (mitcad#7294).
   bool liveValueShortcut(const QLineEdit* edit, const QKeyEvent* key) const;
   // The mouse on a field the user does not type into (`source`: the field
   // or its fx button) goes to the view while a tool waits for a point.
@@ -1521,11 +1579,21 @@ private:
   void updateCursor(const QPointF& position);
   void placeFields();
   void fieldEdited(int index);
-  // A drawing tool's field as wide as its text, from its own width up to a
-  // third of the view (mitcad#1724); true when its width changed.
+  // Reads a field's text: whether something is typed and what it gives.
+  void readField(Field& field);
+  // A drawing tool's field as wide as its text, from its own width up to
+  // grownFieldLimit (mitcad#1724); true when its width changed.
   bool fitField(Field& field);
-  // The value editor likewise, kept inside the view.
+  // The value editor likewise, kept inside the view and off the cards.
   void fitEditor();
+  // Where the fields and the value editor may lie: the view below the rows
+  // of cards at its top, off the cards over it (mitcad#6950).
+  FieldRoom fieldRoom() const;
+  // The place of the value editor `edit` nearest `box` in that room.
+  QPoint editorPlace(const QLineEdit& edit, const QRectF& box) const;
+  // Moves the open value editor there when it no longer is: it grew, or a
+  // card or the view's edge moved over it.
+  void keepEditorClear();
   void acceptEditor();
   void closeEditor();
   // An error of `source` (mitcad#1621): error() and the value editor's own.
@@ -1956,6 +2024,7 @@ private:
   void pressReplace(int offer);
   std::optional<int> m_editorToolSession; // a callback belonging to this tool session
   QPointer<QLabel> m_editorLabel; // "d3 =" before the editor (mitcad#231)
+  QRectF m_editorAsked;            // where it was asked to open, on its value (valueBox)
   int m_editorBaseWidth = 0;       // its width before its text grows it (mitcad#1724)
   QString m_editorDimension;       // the dimension it edits
   QString m_editorText;            // the text it opened with
@@ -2043,6 +2112,10 @@ private:
                     double& bestDistance) const;
   QString m_revision; // the document's, when the sketch was read
   int m_toolSession = 0;
+  std::optional<NewText> m_newText; // mitcad#6990
+  // The view takes a tool's clicks (its cursor, its hint keys), or not while
+  // the tool's panel has the view.
+  void setToolInput(bool on);
   int m_modelRevision = 0;
   // A sketch on a cylindrical or conical face (mitcad#1768): the placement
   // of its component in the view (the pointer's rays go back by it), the

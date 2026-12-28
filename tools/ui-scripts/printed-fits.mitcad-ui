@@ -3,7 +3,7 @@
 expect-ever 'View area'
 window-resize 1280 900
 key F6
-sleep 600
+wait-idle
 capture-undo-depth initial
 
 # Reports and field values must work while these user parameters do not exist.

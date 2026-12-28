@@ -39,6 +39,7 @@
 
 #include "../browser/DocumentHost.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../mcp/LogNames.hpp"
 #include "DrawingSheetView.hpp"
 
 namespace mitcad::drawings {
@@ -219,7 +220,7 @@ void DrawingWorkspace::chooseTangent(const QString& side, int view, QPointF at) 
   try {
     answer = readModel().queryObject(query);
   } catch (const std::exception& e) {
-    qDebug().noquote() << QStringLiteral("%1 refused: %2").arg(toolMenuLog(), QString::fromUtf8(e.what()));
+    qDebug().noquote() << QStringLiteral("%1 refused: %2").arg(toolMenuLog(), logname::text(e.what()));
     setStatus(mitcad::modelMessage(e.what()), true);
     return;
   }
@@ -276,7 +277,7 @@ bool DrawingWorkspace::tangentTypePick(int view, QPointF at) {
   try {
     answer = readModel().queryObject(query);
   } catch (const std::exception& e) {
-    qDebug().noquote() << QStringLiteral("Drawing pick: tangent refused: %1").arg(e.what());
+    qDebug().noquote() << QStringLiteral("Drawing pick: tangent refused: %1").arg(logname::text(e.what()));
     setStatus(mitcad::modelMessage(e.what()), true);
     return true;
   }
@@ -301,7 +302,7 @@ bool DrawingWorkspace::tangentTypePick(int view, QPointF at) {
   try {
     first = tangentOfPicked(m_pickView, m_toolPicks.first(), side, *plain);
   } catch (const std::exception& e) {
-    qDebug().noquote() << QStringLiteral("Drawing pick: tangent refused: %1").arg(e.what());
+    qDebug().noquote() << QStringLiteral("Drawing pick: tangent refused: %1").arg(logname::text(e.what()));
     setStatus(mitcad::modelMessage(e.what()), true);
     return true;
   }

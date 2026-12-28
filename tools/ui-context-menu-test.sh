@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/MainWindow.cpp app/MainWindowContextMenu.cpp app/framework/Command.cpp
+# check-all sources: app/MainWindow.cpp app/MainWindowContextMenu.cpp app/framework/Command.cpp app/framework/KindSubmenu.cpp
 # check-all sources: app/framework/Command.hpp app/browser app/build app/commands tools/cli
 # check-all sources: core/model/src/build core/model-build core/vcs/src/library
 # The view's context menu (mitcad#494) through the real UI, on a design
@@ -39,7 +39,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-context-menu.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-context-menu.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 export MITCAD_LIBRARIES_DIR=$WORK/cache
 LIB=$WORK/test-timber

@@ -246,7 +246,7 @@ Wait-Width 'Drawing panel' $wide 'the panel keeps its width'
 Wait-Width 'Drawing panel drawingViewShows' ($shows + $wide - $narrowest) 'Shows keeps its width'
 
 Write-Host '--- 4. Docked, at the next start: the width again, and wider still'
-Ui-StartApp 'drawing-panel-width-docked' @('--open', $design)
+Ui-StartApp 'drawing-panel-width-docked' @('--open', $design) -Docked
 Ui-ExpectLog 'plates.mitcad' 'the design opened'
 Drawings-In-Sight
 Open-Drawing

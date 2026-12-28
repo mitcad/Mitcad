@@ -10,8 +10,7 @@
 # a refused value, undo, a favorite unstarred, the toggle. After each a
 # second start finds the card shown as chosen and its own close button
 # hides it (favorite-parameters-close-floating.mitcad-ui and
-# -close-docked.mitcad-ui). Pictures of the card, light and dark, stay in
-# the work folder.
+# -close-docked.mitcad-ui).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-favorite-parameters-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -31,7 +30,6 @@ $env:MITCAD_TEST_STEP_MS = '100'
 
 function Run-Script([string]$Script, [string]$Layout, [string]$What) {
   $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot "ui-scripts/$Script"
-  $env:FAVORITES_LAYOUT = $Layout
   Ui-StartApp "favorite-parameters-$Layout-$($Script.Replace('.mitcad-ui', ''))" @('--ui=qt', '--no-mcp', "--chrome=$Layout", '--open', $design)
   $null = $script:UiProcess.Handle
   if (-not $script:UiProcess.WaitForExit(300000)) { Ui-Fail "${What}: the driver timed out" }
@@ -47,10 +45,6 @@ foreach ($layout in @('floating', 'docked')) {
   Ui-ExpectLog 'Favorite parameter width set: 900 mm = 900 mm' "${layout}: a typed value, the unit added"
   Ui-ExpectLog 'Favorite parameter width refused: 2600 mm: ' "${layout}: a value above the strict maximum refused"
   Ui-ExpectLog 'Favorite parameters card: none' "${layout}: the empty card"
-  foreach ($picture in @('empty', 'light', 'dark', 'drag')) {
-    $path = Join-Path $work "favorite-parameters-$picture-$layout.png"
-    if (-not (Test-Path $path)) { Ui-Fail "no picture $picture ($layout)" }
-  }
   Run-Script "favorite-parameters-close-$layout.mitcad-ui" $layout "Favorite Parameters closed ($layout)"
   Ui-ExpectLog 'Favorite parameters panel at the start: shown (as chosen)' "${layout}: shown as chosen"
   Ui-ExpectLog 'Favorite parameters: closed by its button' "${layout}: its own close button hides it"

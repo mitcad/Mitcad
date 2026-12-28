@@ -426,6 +426,7 @@ pub fn from_planar(
                 start: *start,
                 end: *end,
                 normal,
+                frame: None,
             },
             EntityKind::Spline {
                 degree,

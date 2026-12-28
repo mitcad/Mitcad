@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MIT
+pload MODELING
+box b 10 10 10
+explode b e

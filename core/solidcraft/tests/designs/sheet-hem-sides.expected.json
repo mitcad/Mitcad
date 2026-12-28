@@ -1,0 +1,7 @@
+{
+  "comment": "Worked out by hand (mitcad#7172): a 100 x 50 sheet 2 thick (z 0..2) with a hem on each long edge, both picked on the top face (z 2), gap 3, so inside radius 1.5 and outer radius 3.5. A hem folds over the face opposite the pick: the first bends from y 0 down to y -3.5, its leg z -5..-3; its 10 are measured from the bend's outer face, so the leg is 10 - 3.5 = 6.5 long. The second is flipped, over the picked face: out to y 53.5, its leg z 5..7, 12 - 3.5 = 8.5 long. Volume: 100 * 50 * 2 = 10000, two half rings pi / 2 * (3.5^2 - 1.5^2) * 100 = 1570.796327 each, the legs 6.5 * 2 * 100 = 1300 and 8.5 * 2 * 100 = 1700.",
+  "body_count": 1,
+  "total": {"volume_mm3": 16141.592654},
+  "bbox": {"min": [0, -3.5, -5], "max": [100, 53.5, 7]},
+  "parametric": 2
+}

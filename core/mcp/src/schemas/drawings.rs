@@ -56,6 +56,15 @@ pub(super) const COMMANDS: &[&str] = &[
     "show_drawing_lines",
     "hide_drawing_center_mark",
     "show_drawing_center_marks",
+    // Inspection balloons, fiducials and inspection tables (mitcad#6963).
+    "add_inspection_balloons",
+    "renumber_inspection_balloons",
+    "add_fiducial",
+    "add_inspection_table",
+    // A projected view made a base view and the other way (mitcad#6966).
+    "convert_drawing_view",
+    // Views moved to another sheet of their drawing (mitcad#6961).
+    "move_drawing_views",
 ];
 
 /// The named sheet sizes (`SheetSize`).
@@ -147,7 +156,26 @@ fn p2(description: &str) -> Value {
 /// A section's cutting line of more than one leg (mitcad#3954): its corners.
 fn section_path() -> Value {
     json!({"type": "array", "minItems": 3, "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
-           "description": "A section's cutting line of more than one leg on its parent, in place of line: its corners, sheet points [[x, y], [x, y], ...]; an offset section's are squared into legs along the line and jogs across it, an angled section's are three (start, bend, end)"})
+           "description": "A section's cutting line of more than one leg on its parent, in place of line: its corners, sheet points [[x, y], [x, y], ...]; an offset section's are squared into legs along the line and jogs across it, an angled section's are its start, its bends (one or more, a degree at least at each) and its end"})
+}
+
+/// A new section's `depth` (mitcad#6983).
+fn section_depth() -> Value {
+    json!({"type": "number", "exclusiveMinimum": 0,
+           "description": "A section view's depth, model mm: only what lies within it behind the cut is shown, the cut faces staying; everything behind the cut when left out. Not for a cross-section"})
+}
+
+/// A placed section's `depth`: millimetres, its line dragged, or none
+/// again.
+fn edited_section_depth() -> Value {
+    json!({"description": "A section view's depth, only what lies within it behind the cut being shown: model mm above 0; {\"leg\": k, \"to\": [x, y]}, as far behind the plane of its cutting line's leg k (0 the first) as this sheet point on the parent lies; null shows everything behind the cut again",
+           "anyOf": [
+               {"type": "number", "exclusiveMinimum": 0},
+               {"type": "object",
+                "properties": {"leg": {"type": "integer", "minimum": 0},
+                               "to": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}},
+                "required": ["leg", "to"], "additionalProperties": false},
+               {"type": "null"}]})
 }
 
 /// What a section's `path` makes (mitcad#3954).
@@ -194,11 +222,12 @@ fn with_section_line_edits(mut schema: Value) -> Value {
             "cut".into(),
             section_cut("What path makes (the section's own kind when left out, else offset)"),
         );
+        properties.insert("depth".into(), edited_section_depth());
     }
     schema
 }
 
-fn size() -> Value {
+pub(super) fn size() -> Value {
     json!({
         "description": "The sheet size: a named one, or {\"width\", \"height\"} in mm of the user's own (10 to 10 000 each way)",
         "oneOf": [
@@ -264,7 +293,7 @@ fn template() -> Value {
 }
 
 fn scale() -> Value {
-    json!({"type": ["string", "number"], "description": "\"1:2\", \"2:1\", an architectural scale (\"3/4\\\" = 1'\", \"5/8\\\" = 1'\", \"1 1/2\\\" = 1'-0\\\"\"; its label and the title block then write it so) or a positive number; \"parent\" for its parent's; \"fit\" for one that fits the sheet (a base view's)"})
+    json!({"type": ["string", "number"], "description": "\"1:2\", \"2:1\", an architectural scale (\"3/4\\\" = 1'\", \"5/8\\\" = 1'\", \"1 1/2\\\" = 1'-0\\\"\"; its label and the title block then write it so) or a positive number; \"parent\" for its parent's; \"sheet\" for the sheet's, the first base view's, which it then follows (not for that view itself; a linked design's view takes neither it nor \"fit\"); \"fit\" for one that fits the sheet (a base view's)"})
 }
 
 fn style() -> Value {
@@ -322,7 +351,7 @@ fn subject() -> Value {
 fn picks() -> Value {
     json!({
         "type": "array",
-        "description": "What it is attached to: picks of model topology seen in the view ({\"body\", \"occurrence\", \"edge\" or \"face\", \"point\": start|end|center, ...}, as the drawing_pick query answers), or sheet points [x, y] (mm) where the nearest pick of the view is found",
+        "description": "What it is attached to: picks of model topology seen in the view ({\"body\", \"occurrence\", \"edge\" or \"face\", \"point\": start|end|center, \"leg\": on an angled section the leg it is on, from 1 after the first bend, ...}, as the drawing_pick query answers), or sheet points [x, y] (mm) where the nearest pick of the view is found",
         "items": {"type": ["object", "array"]}
     })
 }
@@ -433,13 +462,58 @@ fn break_input() -> Value {
 fn part_bodies(description: &str) -> Value {
     json!({
         "type": "array",
-        "description": format!("{description}: each a body's uid or name, or {{\"body\", \"occurrence\", \"count\"}} with the occurrence path that places it and how many of it (the command's count when left out)"),
+        "description": format!("{description}: each a body's uid or name, or {{\"body\", \"occurrence\", \"count\", \"grain\"}} with the occurrence path that places it, how many of it (the command's count when left out) and its grain (length, width or free; a BUILD panel's own, else free, when left out)"),
         "items": {"type": ["string", "object"]}
     })
 }
 
 fn count() -> Value {
     json!({"type": "integer", "minimum": 1, "maximum": 1000, "description": "How many of each"})
+}
+
+/// A cut sheet's kerf (mitcad#7222).
+fn kerf() -> Value {
+    json!({"type": ["number", "string", "null"], "description": "The width the cut takes away, mm (0 to 10; 0: none) or an expression, for every part; null: From Rules, each part's own Sheet Rules' kerf. Outer outlines are cut half of it outside, holes half of it inside"})
+}
+
+/// The room about nested parts (mitcad#7222).
+fn nest_room(name: &str) -> Value {
+    match name {
+        "gap" => super::length(
+            "The room between two cuts and from the edges; as nested last when left out, else 5 mm",
+        ),
+        "edge" => super::length("The room from the sheet's edges when it is not gap"),
+        _ => {
+            json!({"type": "integer", "minimum": 1, "description": "The most sheets the parts may take (an offcut not counted); as many as needed when left out"})
+        }
+    }
+}
+
+/// Which way the material's grain runs.
+fn sheet_grain() -> Value {
+    choice(
+        &["width", "height"],
+        "Which way the material's grain runs; along the width by default",
+    )
+}
+
+/// The offcut a cut sheet is cut from (mitcad#7222).
+fn offcut(null: bool) -> Value {
+    let kind = if null {
+        json!(["object", "null"])
+    } else {
+        json!("object")
+    };
+    json!({
+        "type": kind,
+        "description": format!("The offcut the first sheet is cut from: a closed sketch profile without holes{}; further sheets are width by height", if null { "; null for a whole sheet" } else { "" }),
+        "properties": {
+            "sketch": id("The sketch (F7)"),
+            "region": text("The profile's region key in the sketch")
+        },
+        "required": ["sketch", "region"],
+        "additionalProperties": false
+    })
 }
 
 /// A cut sheet's parts as their bodies' Flat Patterns (mitcad#1980).
@@ -490,6 +564,7 @@ fn drawings(name: &str) -> Option<Value> {
                 "decimal_separator": json!({"type": "string", "enum": ["point", "comma"], "description": "Decimal Separator: the numbers the drawing writes (dimensions, tolerances, computed table cells, filled values) with a point (12.5) or a comma (12,5)"}),
                 "grid": nullable("Its grid's step, paper mm, 0.1 to 100; null: 5", "number"),
                 "snap_grid": json!({"type": "boolean", "description": "Snap to Grid: views placed or dragged snap their place to the sheet's grid, annotations on a view to their view's grid (drawing_snap tells where)"}),
+                "center_dimension_text": json!({"type": "boolean", "description": "Center Dimension Text: while Snap to Grid is on, a linear dimension placed, dragged or re-attached on the grid keeps its text in the middle between its extension lines, the middle of its line on the grid"}),
                 "label_height": nullable("View Label Height: the letters' height of every view's label (SECTION A-A, DETAIL B) and of its section lines' and detail circles' letters, paper mm, 1.8 to 20; null: 5", "number"),
                 "extension_gap": nullable("Extension Line Gap: how far every extension line of its dimensions, edge extensions and datum labels stands off what it starts from (past the tip of a center mark's arm it runs along), paper mm, 0 to 10; null: 1", "number"),
                 "paper_units": nullable("Paper Units: the length unit (mm, cm, m, in, ft, um, mil) the application shows and takes its Drawing settings' paper lengths in on every sheet; they stay stored in paper mm and nothing drawn, printed or exported changes; null: the shown sheet's Units", "string"),
@@ -564,25 +639,27 @@ fn drawings(name: &str) -> Option<Value> {
                 "parent": json!({"type": "integer", "description": "The view it comes from (projected, section, detail and auxiliary views)"}),
                 "edge": json!({"description": "An auxiliary view's straight edge on its parent: a model edge as drawing_pick answers it ({\"body\", \"edge\", ...}), or a sheet point [x, y] where the parent's straight edge nearest it is found; an edge seen as a point or a curved one is refused"}),
                 "side": choice(SIDES, "A projected view's side of its parent; from at when left out"),
-                "at": p2("Where the view's middle goes (a detail's centre); beside its parent or in the sheet's middle when left out"),
+                "at": p2("Where the view's middle goes (a detail's center); beside its parent or in the sheet's middle when left out"),
                 "line": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, "description": "A section's line on its parent: two sheet points [[x, y], [x, y]]"},
                 "path": section_path(),
                 "cut": section_cut("What path makes (offset when left out)"),
                 "flip": flag(false, "A section seen the other way; an auxiliary view looking from the other side of its edge than at says"),
                 "bounded": json!({"type": "boolean", "description": "A section limited to its line: only that stretch is cut and hatched, and its mark runs along it (a half section: from an outside edge to the symmetry axis); the whole plane, marked across the whole parent, when false; the drawing's sections_along_line when left out"}),
+                "depth": section_depth(),
                 "section_type": json!({"type": "string", "enum": ["view", "cross_section"], "description": "A section view (what lies in the plane and behind it; when left out) or a cross-section (only what lies in the plane: the cut faces, hatched, and their outlines)"}),
                 "placement": json!({"type": "string", "enum": ["removed", "revolved"], "description": "A cross-section drawn as a view of its own (removed; when left out) or turned a quarter onto its line on the parent and drawn there at the parent's scale, without label or section line (revolved; makes it a cross-section when section_type is left out)"}),
                 "letter": text("A section's, a detail's or an auxiliary view's letter; the next free one when left out"),
                 "hatch": json!({"type": "boolean", "description": "A section's cut faces hatched (on when left out)"}),
-                "center": p2("A detail's circle on its parent: its centre"),
+                "center": p2("A detail's circle on its parent: its center"),
                 "radius": number("A detail's circle on its parent: its radius on the sheet, mm"),
                 "scale": scale(),
                 "style": style(),
-                "label": text("Its label; the default when left out"),
-                "center_marks": json!({"type": "boolean", "description": "Centre marks and centre lines worked out from the model (on when left out)"}),
+                "label": text("Its label; when left out the default, with its scale where that is not the sheet's (SCALE 1:2, SECTION A-A (1:2))"),
+                "center_marks": json!({"type": "boolean", "description": "Center marks and center lines worked out from the model (on when left out)"}),
                 "retrieved_dimensions": json!({"type": "boolean", "description": "The sketch dimensions it sees square on (off when left out)"}),
                 "model_annotations": json!({"type": "boolean", "description": "The model's annotations it sees square on (off when left out)"}),
                 "explode": text("A base view's explode view by name: its subject at the explode's places with thin phantom trail lines; assembled when left out"),
+                "explode_step": {"type": "integer", "minimum": 0, "description": "One step of it alone, by its number in assembly instructions (1 is the first thing put in place: the explode view's last step): what is in place before it light, what it adds in its color with trail lines ending in an arrowhead, what comes later left out; every step done when left out"},
                 "frame": frame(),
                 "camera": camera(),
                 "on_grid": json!({"type": "boolean", "description": "Its place snapped to the drawing's grid while the drawing's Snap to Grid is on (an aligned view's along its parent only); as worked out when left out"}),
@@ -622,7 +699,7 @@ fn drawings(name: &str) -> Option<Value> {
                 "bounded": json!({"type": "boolean", "description": "A section limited to its line, or of the whole plane (one with its line on a parent)"}),
                 "section_type": json!({"type": "string", "enum": ["view", "cross_section"], "description": "A section view or a cross-section (only what lies in the plane); a section view is removed"}),
                 "placement": json!({"type": "string", "enum": ["removed", "revolved"], "description": "A cross-section removed (a view of its own beside its parent) or revolved onto its line on the parent (one with its line on a parent; makes it a cross-section when section_type is left out)"}),
-                "center": p2("A detail's circle: its centre"),
+                "center": p2("A detail's circle: its center"),
                 "radius": number("A detail's circle: its radius on the sheet, mm"),
                 "breaks": {"type": "array", "items": break_input(), "description": "The breaks, all of them (an empty list removes them)"},
                 "add_break": break_input(),
@@ -632,11 +709,12 @@ fn drawings(name: &str) -> Option<Value> {
                 "remove_local_section": json!({"type": "integer", "minimum": 0, "description": "A local section taken out, by its index among the view's"}),
                 "edit_local_section": local_section_edit(),
                 "aligned": json!({"type": "boolean", "description": "Kept in line with its parent"}),
-                "center_marks": json!({"type": "boolean", "description": "Centre marks and centre lines worked out from the model"}),
+                "center_marks": json!({"type": "boolean", "description": "Center marks and center lines worked out from the model"}),
                 "retrieved_dimensions": json!({"type": "boolean", "description": "The sketch dimensions it sees square on"}),
                 "model_annotations": json!({"type": "boolean", "description": "The model's annotations it sees square on"}),
-                "rotation": number("How far it is turned on the sheet, degrees counter-clockwise"),
-                "explode": text("A base view's explode view by name; \"\" shows the design assembled"),
+                "rotation": number("How far it is turned on the sheet, degrees counter-clockwise; a model space view by quarter turns only, its 2D drafting and frame with it"),
+                "explode": text("A base view's explode view by name; \"\" shows the design assembled; another one shows every step done"),
+                "explode_step": {"type": "integer", "minimum": 0, "description": "One step of its explode view alone, by its number in assembly instructions (1 is the first thing put in place: the explode view's last step); 0 shows every step done"},
                 "bend_notes": json!({"type": "boolean", "description": "A Flat Pattern view's bend notes (direction, angle and inside radius beside each bend line) on or off"}),
                 "flipped": json!({"type": "boolean", "description": "A Flat Pattern view's Flip: its blank seen from the other side of the body's Seen From (bend directions, notes and bend tables follow), or false to follow the body's Seen From again"}),
                 "hidden": json!({"type": "boolean", "description": "Hidden on the sheet (kept with its annotations and links, not drawn, exported or printed), or shown again"}),
@@ -646,7 +724,7 @@ fn drawings(name: &str) -> Option<Value> {
                 "inherit_breaks": json!({"type": "boolean", "description": "Inherit Break of a projected view in line with its parent: on, its own breaks across the shared axis give way to the parent's; off, the parent's bands it took stay as its own"}),
                 "edit_break": json!({"type": "object", "properties": {"index": {"type": "integer", "minimum": 0}, "from": {"type": "number"}, "to": {"type": "number"}, "gap": {"type": "number", "minimum": 0}}, "required": ["index"], "additionalProperties": false, "description": "One of its own breaks (by its index in breaks) edited in place: from and to in view mm along its direction (model mm from the component's origin), gap in paper mm; what is left out stays; an overlapping band is refused"}),
                 "thread_symbols": json!({"type": "boolean", "description": "Thread Symbols: its threads drawn by the drawing convention (on) or as their edges show them (off); the view's own, kept through style and orientation changes"}),
-                "show_zone": json!({"type": "boolean", "description": "Show Zone in Label, of a section or a detail view (others are refused): its label also names the sheet and the zone of its line's middle or its circle's center on its parent view, DETAIL A (4:1) (SHEET 1 A2), while the sheet's frame has zones"}),
+                "show_zone": json!({"type": "boolean", "description": "Show Zone in Label, of a section or a detail view (others are refused): its label also names the sheet and the zone of its line's middle or its circle's center on its parent view, DETAIL A (4:1) (SHEET 1 A2), while the frame of its parent's sheet has zones"}),
                 "hidden_placements": hidden_placements("The bodies and components this view alone hides, all of them (an empty list shows them all again); each must be in the view"),
                 "hide_placements": hidden_placements("Bodies and components hidden in the view, or in the views in_views says; they stay in its Bill of Materials"),
                 "show_placements": hidden_placements("Hidden bodies and components shown again, a component with what is hidden within it"),
@@ -670,7 +748,7 @@ fn drawings(name: &str) -> Option<Value> {
             "examples": [{"cmd": "delete_drawing_view", "drawing": "D1", "view": 3}]
         }),
         "add_drawing_annotation" => json!({
-            "description": "Adds an annotation on a view (a dimension, centre mark, datum, frame, finish, table, balloon, ...), a text note on a sheet (type text without view), a surface finish symbol of the sheet (type finish without view, with sheet and at), or a line, arc or text drawn on the sheet or in a view. Result: the annotation's id (ids for a series).",
+            "description": "Adds an annotation on a view (a dimension, center mark, datum, frame, finish, table, balloon, ...), a text note on a sheet (type text without view), a surface finish symbol of the sheet (type finish without view, with sheet and at), or a line, arc or text drawn on the sheet or in a view. Result: the annotation's id (ids for a series).",
             "properties": {
                 "drawing": drawing(),
                 "view": json!({"type": "integer", "description": "The view it is on (every type but a sheet's text note, line and arc)"}),
@@ -690,7 +768,7 @@ fn drawings(name: &str) -> Option<Value> {
                 "series": choice(&["baseline", "chain"], "Linear dimensions made at once: from the first pick to each other one (baseline) or from each to the next (chain)"),
                 "table": described("A hole table's, a parts list's or a bend table's settings (at: its place); split_rows, repeat_header, split_side and split_gap split a long table into blocks side by side", "Tables on drawing views"),
                 "balloons": flag(false, "A parts list's balloons, one on each row's bodies the view shows"),
-                "points": {"type": "array", "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, "description": "A line's two ends, an arc's centre, start and end, sheet mm"},
+                "points": {"type": "array", "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, "description": "A line's two ends, an arc's center, start and end, sheet mm"},
                 "pen": choice(PEN_NAMES, "A line's or an arc's pen by its older name"),
                 "width": choice(PEN_WIDTHS, "A line's or an arc's width (over pen)"),
                 "pattern": choice(PEN_PATTERNS, "A line's or an arc's pattern (over pen)"),
@@ -700,13 +778,13 @@ fn drawings(name: &str) -> Option<Value> {
                 "spacing": number("A hatch's spacing, paper mm, 0.5 to 20 (2.5 when left out)"),
                 "edge_break": described("An edge break symbol's type of edge (passing, undercut, either) and signed limits in the drawing's length unit (ISO 13715); an undercut's sign alone when left out", "Edge break symbols on drawing views"),
                 "picked_at": p2("Where on the sheet the first pick was clicked, when picks are given as the model's picks: on a round face seen from the side, a leader's arrow goes to the outline clicked (else the first outline)"),
-                "on_grid": json!({"type": "boolean", "description": "While the drawing's Snap to Grid is on, a linear dimension's line through its view's grid point nearest at and its text, left in the middle, on the grid's line across the dimension line nearest the middle between its extension lines; as placed when left out"}),
+                "on_grid": json!({"type": "boolean", "description": "While the drawing's Snap to Grid is on, a linear dimension's line through its view's grid point nearest at and its text, left in the middle, on the grid's line across the dimension line nearest the middle between its extension lines; with Center Dimension Text on too, its text in the middle and the middle of its line on the grid; as placed when left out"}),
                 "reverse_a": json!({"type": "boolean", "description": "An angle's sector: its first line's ray from the corner away from the pick's far end (along the line's extension). Left out with reverse_b too: the sector at is in (none: towards both far ends)"}),
                 "reverse_b": json!({"type": "boolean", "description": "An angle's sector: its second line's ray from the corner away from the pick's far end"}),
                 "style": described("A text's or a note's Bold, Italic and Underline (bold, italic, underline: true; Normal when left out)", "Text styles and custom tables on drawings"),
                 "custom_table": described("With type custom_table (on a sheet, at its upper left corner): its columns (width mm, align), rows (height mm) and cells (text, align, style); 2 x 2 empty cells, 40 mm by 8 mm, when left out", "Text styles and custom tables on drawings"),
                 "reference": reference(false),
-                "hide_end": json!({"type": "string", "enum": ["first", "second"], "description": "One end hidden, its arrow and extension line: a linear's, a diameter's or a radius's seen from the side, by the picks' order (a radius: the centre's end first; a diameter seen end on: the end away from its value first); the line runs from the other arrow to the value and 2 mm past it. Both shown when left out"}),
+                "hide_end": json!({"type": "string", "enum": ["first", "second"], "description": "One end hidden, its arrow and extension line: a linear's, a diameter's or a radius's seen from the side, by the picks' order (a radius: the center's end first; a diameter seen end on: the end away from its value first); the line runs from the other arrow to the value and 2 mm past it. Both shown when left out"}),
                 "pitch_circle": flag(false, "A hole callout's extra line with the diameter of the circle its holes lie on (@ Ø190 PCD; Ø190 B.C. under ASME), worked out on every draw"),
                 "angular_spacing": flag(false, "On that line, how the holes are spaced: EQSP all the way round, else the angle between neighbors"),
                 "color": json!({"type": ["string", "null"], "enum": ["red", "yellow", "green", "cyan", "blue", "magenta", "gray", null], "description": "Its own color; null: Auto, the sheet's ink. Left out: a dimension takes the drawing's dimension_color, anything else is Auto. A line, an arc, a hatch or a text drawn in a view takes none"})
@@ -764,8 +842,11 @@ fn drawings(name: &str) -> Option<Value> {
                 "rectangle": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, "description": "Given on any side of a rectangle drawn with type rectangle: its first and third corner on the sheet, mm; all four sides drawn anew along the sheet's axes in one step, each keeping its id and pen; with refs alone (four, one per corner, in a view)"},
                 "style": json!({"type": ["object", "null"], "description": "A text's or a note's Bold, Italic and Underline as a whole (bold, italic, underline: true); null: Normal (model_reference {\"section\": \"Text styles and custom tables on drawings\"})"}),
                 "custom_table_edit": described("A custom table's change in one undo step: insert_row, insert_column, remove_row or remove_column (one, by index), then columns [{index, width, align}], rows [{index, height}] and cells [{row, column, text, align (null: the column's), style (null: Normal)}]", "Text styles and custom tables on drawings"),
+                "inspection": described("An inspection balloon's cells typed in the tables by the columns' keys ({name: Shaft bore}; null clears one: name, dimension and tolerance where the annotation writes none, own:<column>); or an inspection table's own_columns (all their names) and sign_off (the final sign-off row)", "Inspection balloons, fiducials and inspection tables"),
                 "reference": reference(true),
                 "hide_end": json!({"type": ["string", "null"], "enum": ["first", "second", null], "description": "One end hidden, its arrow and extension line: a linear's, a diameter's or a radius's seen from the side, by the picks' order (the drawing query's end_names names them as the sheet shows them); null: both shown again"}),
+                "on_grid": flag(false, "With move, at or picks: while the drawing's Snap to Grid and Center Dimension Text are on, a linear dimension keeps its text in the middle between its extension lines, the middle of its line on its view's grid; a move clearly beyond an extension line keeps the text there"),
+                "center_text": flag(false, "Center Text: a linear dimension's text back in the middle between its extension lines, and the middle of its line on the grid while Snap to Grid and Center Dimension Text are on"),
                 "pitch_circle": json!({"type": "boolean", "description": "A hole callout's extra line with the diameter of the circle its holes lie on (@ Ø190 PCD; Ø190 B.C. under ASME)"}),
                 "angular_spacing": json!({"type": "boolean", "description": "On that line, how the holes are spaced: EQSP all the way round, else the angle between neighbors"})
             },
@@ -844,7 +925,7 @@ fn drawings(name: &str) -> Option<Value> {
             "examples": [{"cmd": "keep_drawing_model_items", "drawing": "D1", "view": 1}]
         }),
         "edit_drawing_line" => json!({
-            "description": "A width, a pattern, a color and whether they are drawn for the lines of an edge, a body or an occurrence in one view, or (reset) the view's own lines again; several edges at once with edges, one undo step (mitcad#5933). A new choice starts as its lines are drawn. Not on a cut sheet.",
+            "description": "A width, a pattern, a color and whether they are drawn for the lines of an edge, a body or an occurrence in one view, or (reset) the view's own lines again; several edges at once with edges, one undo step (mitcad#5933). A new choice starts as its lines are drawn. An edge given only shown is hidden or drawn again and nothing else (Hide Edge, Show Edge…); the drawing query's view lists such edges in hidden_edges. Not on a cut sheet.",
             "properties": {
                 "drawing": drawing(),
                 "view": view(),
@@ -1080,6 +1161,75 @@ fn drawings(name: &str) -> Option<Value> {
             "required": ["drawing", "view"],
             "examples": [{"cmd": "show_drawing_center_marks", "drawing": "D1", "view": 1}]
         }),
+        "add_inspection_balloons" => json!({
+            "description": "Inspection Balloon (mitcad#6963): numbers dimensions and other annotations on any of the drawing's sheets for an inspection report, each with its item number in a hexagon on a short leader; the numbers run on over the whole drawing in the order given. An annotation that has one keeps it. One undo step. Result: drawing, balloons (annotation, item, of, sheet).",
+            "properties": {
+                "drawing": drawing(),
+                "annotations": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}, "description": "The dimensions and annotations by their annotation ids, in the order to number them"}
+            },
+            "required": ["drawing", "annotations"],
+            "examples": [{"cmd": "add_inspection_balloons", "drawing": "D1", "annotations": [3, 4, 7]}]
+        }),
+        "renumber_inspection_balloons" => json!({
+            "description": "Renumber Inspection Balloons (mitcad#6963): the drawing's inspection items numbered from 1 without gaps in the order of their numbers; a balloon whose dimension or annotation was deleted is taken away first, with its row and its fiducials. One undo step, none when nothing changes. Result: drawing, renumbered (how many), removed (their ids).",
+            "properties": {"drawing": drawing()},
+            "required": ["drawing"],
+            "examples": [{"cmd": "renumber_inspection_balloons", "drawing": "D1"}]
+        }),
+        "add_fiducial" => json!({
+            "description": "Fiducial (mitcad#6963): an inspection item's number in a triangle, placed freely on a sheet or on a view it then moves with; the inspection table's Fiducial column gives its sheet and zone, the one the sheet's frame marks there (ISO 5457 on A sizes and custom sizes, ASME Y14.1 on ANSI sizes; without zones by the same rule). One undo step. Result: drawing, annotation.",
+            "properties": {
+                "drawing": drawing(),
+                "sheet": json!({"type": "integer", "minimum": 0, "default": 0, "description": "The sheet by its index"}),
+                "item": json!({"type": "integer", "minimum": 1, "description": "The inspection item by its number"}),
+                "at": p2("Its middle"),
+                "view": view()
+            },
+            "required": ["drawing", "item", "at"],
+            "examples": [{"cmd": "add_fiducial", "drawing": "D1", "sheet": 1, "item": 2, "at": [120, 180]}]
+        }),
+        "add_inspection_table" => json!({
+            "description": "Inspection Table (mitcad#6963): one row per inspection balloon of the drawing, on whatever sheet: its item, name, dimension, tolerance, fiducials, and blank cells to fill in by hand (fields of the exported PDF's form), with a final sign-off row. Starts with the format its sheet's template keeps. One undo step. Result: drawing, annotation.",
+            "properties": {
+                "drawing": drawing(),
+                "sheet": json!({"type": "integer", "minimum": 0, "default": 0, "description": "The sheet by its index"}),
+                "at": p2("Its upper left corner"),
+                "table": described("Its settings: columns (item, name, dimension, tolerance, fiducial, inspected_value, inspection_date, inspector, own:<name>), sort, descending, title, column_formats, row_height, header_row, header_style, split_rows, dock", "Inspection balloons, fiducials and inspection tables"),
+                "own_columns": {"type": "array", "items": {"type": "string"}, "description": "The names of its own columns"},
+                "sign_off": flag(true, "The final sign-off row: Serial Number, Purchase Order, Company Name, Signatory, Date-Time, Signature")
+            },
+            "required": ["drawing", "at"],
+            "examples": [{"cmd": "add_inspection_table", "drawing": "D1", "sheet": 1, "at": [20, 280], "own_columns": ["Gauge"]}]
+        }),
+        "convert_drawing_view" => json!({
+            "description": "Converts a view with everything on it kept (dimensions, notes, breaks, the views from it), one undo step (mitcad#6966). to base: a projected view becomes a base view that looks, draws and stands as before, so that deleting its old parent leaves it. to projected: a base view becomes a projected view of parent and moves onto its line (drawn as before, its own breaks kept); refused unless a view projected from parent to one side would look the same way and show the same, and when parent comes from the view itself. Result: drawing, view, type; to projected also parent, side.",
+            "properties": {
+                "drawing": drawing(),
+                "view": view(),
+                "to": choice(&["base", "projected"], "What it becomes: base (of a projected view) or projected (of a base view)"),
+                "parent": json!({"type": "integer", "minimum": 1, "description": "to projected: the view on the same sheet it is to come from"})
+            },
+            "required": ["drawing", "view", "to"],
+            "examples": [
+                {"cmd": "convert_drawing_view", "drawing": "D1", "view": 2, "to": "base"},
+                {"cmd": "convert_drawing_view", "drawing": "D1", "view": 3, "to": "projected", "parent": 1}
+            ]
+        }),
+        "move_drawing_views" => json!({
+            "description": "Moves views to another sheet of their drawing (mitcad#6961): the same views (ids, letters) with their annotations, sketches, drawn lines, breaks, local sections, labels and choices. Each keeps its place where it fits the sheet, else they go together clear of the other views. The views made from one stay and keep it as their parent: its cutting line, circle and letters stay on the parent's sheet, naming the other sheet. Leaders and offsets to a view left behind are removed. A revolved cross-section goes with its parent only; not on a cut sheet. One undo step; views on the sheet already change nothing. Result: drawing, sheet, views (those moved), links_removed (how many leaders and offsets).",
+            "properties": {
+                "drawing": drawing(),
+                "views": {
+                    "type": "array",
+                    "items": {"type": "integer", "minimum": 1},
+                    "minItems": 1,
+                    "description": "The views moved, by their ids in the drawing, on whichever sheets they are (the drawing query lists them)"
+                },
+                "sheet": sheet("The sheet they go on, from 0")
+            },
+            "required": ["drawing", "views", "sheet"],
+            "examples": [{"cmd": "move_drawing_views", "drawing": "D1", "views": [3, 4], "sheet": 1}]
+        }),
         _ => return None,
     };
     Some(spec)
@@ -1089,18 +1239,22 @@ fn drawings(name: &str) -> Option<Value> {
 fn cut_sheets(name: &str) -> Option<Value> {
     let spec = match name {
         "add_cut_sheet" => json!({
-            "description": "Adds a cut sheet to a component's Drawings folder (the root's when left out): its material's size and the parts it starts with, laid out. Result: drawing, name, component, parts (their ids), warnings.",
+            "description": "Adds a cut sheet to a component's Drawings folder (the root's when left out): its material's size and the parts it starts with, laid out. Result: drawing, name, component, parts (their ids), sheets (each cut sheet made with its drawing, name, how many parts it has and how much of it they cover), warnings.",
             "properties": {
                 "component": id("The component (uid or name)"),
                 "name": text("Its name; default the next free one"),
-                "width": number("The material's width, mm (default 600)"),
-                "height": number("The material's height, mm (default 300)"),
+                "width": super::length("The material's width (default 600)"),
+                "height": super::length("The material's height (default 300)"),
                 "bodies": part_bodies("The bodies it starts with as parts"),
                 "count": count(),
                 "flat": flat(),
-                "kerf": number("The cutting beam's width, mm (0 to 10): the export moves outer outlines out and holes in by half of it"),
-                "nest": flag(false, "The parts placed by simple automatic nesting"),
-                "gap": number("The room between nested parts and from the edges, mm; 5 when left out"),
+                "kerf": kerf(),
+                "nest": flag(false, "The parts nested by their outlines; those that do not fit go on to further cut sheets of the same size"),
+                "gap": nest_room("gap"),
+                "edge": nest_room("edge"),
+                "sheets": nest_room("sheets"),
+                "grain": sheet_grain(),
+                "offcut": offcut(false),
                 "cutting": cutting()
             },
             "required": [],
@@ -1110,13 +1264,15 @@ fn cut_sheets(name: &str) -> Option<Value> {
             ]
         }),
         "edit_cut_sheet" => json!({
-            "description": "Renames a cut sheet and changes its material's size.",
+            "description": "Renames a cut sheet and changes its material, its kerf and its cutting settings. The parts stay where they are: a sheet nested before says that it is out of date until it is nested again.",
             "properties": {
                 "drawing": cut_sheet(),
                 "name": text("Its new name"),
-                "width": number("The material's width, mm"),
-                "height": number("The material's height, mm"),
-                "kerf": number("The cutting beam's width, mm (0 to 10; 0: none)"),
+                "width": super::length("The material's width"),
+                "height": super::length("The material's height"),
+                "kerf": kerf(),
+                "grain": sheet_grain(),
+                "offcut": offcut(true),
                 "cutting": cutting()
             },
             "required": ["drawing"],
@@ -1146,6 +1302,7 @@ fn cut_sheets(name: &str) -> Option<Value> {
                 "rotation": number("Its angle, degrees counter-clockwise"),
                 "turn": number("Turned by this many degrees more (90: a quarter turn left)"),
                 "face": json!({"type": ["string", "null"], "description": "A planar face of its body it is seen along, by its topological name; null for the largest"}),
+                "grain": json!({"type": ["string", "null"], "enum": ["length", "width", "free", null], "description": "Its grain when nested: along its longer or its shorter side, or free to turn; null: a BUILD panel's own, else free"}),
                 "marks": marks()
             },
             "required": ["drawing", "part"],
@@ -1161,10 +1318,12 @@ fn cut_sheets(name: &str) -> Option<Value> {
             "examples": [{"cmd": "delete_cut_sheet_parts", "drawing": "D1", "parts": [2, 3]}]
         }),
         "nest_cut_sheet" => json!({
-            "description": "Places every part of a cut sheet by simple automatic nesting: each turned so its longer side lies along the sheet's width, in rows from the lower left corner, the tallest first (mitcad#1939). Result: drawing, warnings.",
+            "description": "Nests the parts of a cut sheet by their outlines, the largest first: parts lie in the holes of others where they fit, one with a grain turns only along the sheet's, and the spacing is what is left between two cuts. Parts that do not fit go on to further cut sheets of the same size, one undo step; a part larger than the sheet refuses it (mitcad#7222). Result: drawing, sheets (each with its drawing, name, how many parts it has and how much of it they cover), warnings.",
             "properties": {
                 "drawing": cut_sheet(),
-                "gap": number("The room between parts and from the edges, mm; 5 when left out")
+                "gap": nest_room("gap"),
+                "edge": nest_room("edge"),
+                "sheets": nest_room("sheets")
             },
             "required": ["drawing"],
             "examples": [{"cmd": "nest_cut_sheet", "drawing": "D1", "gap": 5}]

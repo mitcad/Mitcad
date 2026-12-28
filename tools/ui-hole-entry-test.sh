@@ -190,10 +190,12 @@ ui_expect_volume "Body Body1 (F2.b0): volume 48000.000 -> \([0-9.]*\) mm3" \
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_stop_app
 
-hole_on_top "Docked" --chrome=docked
-tab_steps
-ui_step "Esc (cancel)"                     ui_key Escape
-ui_stop_app
+if ui_layout_part docked; then
+  hole_on_top "Docked" --chrome=docked
+  tab_steps
+  ui_step "Esc (cancel)"                     ui_key Escape
+  ui_stop_app
+fi
 
 echo "=== A reference picked in its row (mitcad#1285)"
 # The sketch line of a top edge (c1 along X at y 0, c2 at x 60, c3 at y 40,

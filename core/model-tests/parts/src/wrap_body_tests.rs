@@ -179,7 +179,15 @@ fn wraps_are_refused_in_words() {
     // refused before the feature runs.
     let mut no_plane = wrap(&body, -50.0, json!({}));
     no_plane["neutral"] = json!("x");
-    assert!(!rejected(&mut doc, no_plane).is_empty());
+    let error = rejected(&mut doc, no_plane);
+    assert!(error.contains("is not a plane or a planar face"), "{error}");
+    let mut no_line = wrap(&body, -50.0, json!({}));
+    no_line["axis"] = json!("xy");
+    let error = rejected(&mut doc, no_line);
+    assert!(
+        error.contains("is not an axis, an edge or a face with an axis"),
+        "{error}"
+    );
 }
 
 /// A box on XY from x = `x0`, `length` across, y from 0 to 10, z from 0
@@ -315,6 +323,14 @@ fn a_wrap_by_the_axis_distance_is_saved_without_an_angle() {
     let uid = add(&mut doc, wrap(&body, -50.0, json!({}))).unwrap();
     assert_eq!(status(&doc, uid), FeatureStatus::Ok);
     assert!(!has_angle(&doc, uid));
+    let saved: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    let written = saved["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["type"] == "wrap_body")
+        .expect("the wrap in the file");
+    assert!(written.get("angle").is_none(), "{written}");
     // At R = 50 a body 2 pi 50 across goes once round in this mode too.
     let wide = strip(
         &mut doc,

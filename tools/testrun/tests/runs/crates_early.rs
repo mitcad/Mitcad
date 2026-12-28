@@ -28,32 +28,10 @@
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
-fn program(variable: &str, default: &str) -> String {
-    std::env::var(variable)
-        .ok()
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| default.to_owned())
-}
-
-/// A path as a CMake bracket argument.
-fn bracket(path: &Path) -> String {
-    format!("[==[{}]==]", path.display())
-}
-
-/// The scratch folder of a test, empty.
-fn scratch(test: &str) -> PathBuf {
-    let root =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{test}-{}", std::process::id()));
-    if root.exists() {
-        fs::remove_dir_all(&root).unwrap();
-    }
-    fs::create_dir_all(root.join("build")).unwrap();
-    fs::create_dir_all(root.join("fake")).unwrap();
-    root
-}
+use crate::tree::{bracket, program, scratch};
 
 /// The fake `core/cargo-tests.cmake`.
 const SCRIPT: &str = r#"
@@ -199,7 +177,7 @@ fn started(root: &Path) -> String {
 
 #[test]
 fn a_crates_tests_start_once_its_binaries_are_linked() {
-    let root = scratch("a_crates_tests_start_early");
+    let root = scratch("a_crates_tests_start_early", &["build", "fake"]);
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     build_tree(&root, &cmake);
     let (said, code) = run(&root);
@@ -231,7 +209,7 @@ fn an_earlier_runs_build_does_not_start_a_crates_tests() {
     // in the run's folder, naming the crate's binary, which is still there
     // from that build. This run's build links it again two seconds after
     // it starts: the crate's test waits for that, not runs the old binary.
-    let root = scratch("an_earlier_runs_build_does_not_count");
+    let root = scratch("an_earlier_runs_build_does_not_count", &["build", "fake"]);
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     build_tree(&root, &cmake);
     fs::write(root.join("link-later"), "").unwrap();
@@ -250,7 +228,7 @@ fn a_crates_tests_wait_for_a_binary_not_yet_there() {
     // it is there (no earlier build's binary either, as after `cargo
     // clean`): the crate's test waits for it rather than fail on a missing
     // file, and still starts before the build has ended.
-    let root = scratch("a_crates_tests_wait_for_their_binary");
+    let root = scratch("a_crates_tests_wait_for_their_binary", &["build", "fake"]);
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     build_tree(&root, &cmake);
     fs::write(root.join("message-first"), "").unwrap();

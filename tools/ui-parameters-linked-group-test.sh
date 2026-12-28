@@ -13,14 +13,14 @@
 # skeleton_parameters_6566_tests.rs.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh); its two designs stay in
-# build/ui-parameters-linked-group, written again by the next run.
+# build/ui-parameters-linked-group${UI_PASS_SUFFIX-}, written again by the next run.
 # Usage: tools/ui-parameters-linked-group-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-parameters-linked-group
+work=$root/build/ui-parameters-linked-group${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 trap ui_cleanup EXIT
 ui_clear_design_locks "$work"
@@ -50,5 +50,7 @@ group() {
 }
 
 group "Floating" --chrome=floating
-group "Docked" --chrome=docked
+if ui_layout_part docked; then
+  group "Docked" --chrome=docked
+fi
 ui_finish 'UI Edit Parameters: the read-only group of a linked skeleton'

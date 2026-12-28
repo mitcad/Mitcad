@@ -11,7 +11,11 @@
 //! 1951).
 //!
 //! **Drag:** a flat plate's friction over the wetted surface, with a factor
-//! for the fineness (Hoerner, "Fluid-Dynamic Drag", 1965).
+//! for the fineness (Raymer, "Aircraft Design: A Conceptual Approach"), and
+//! behind a cut-off tail the suction on its base (Hoerner's relation in
+//! Saltzman, Wang and Iliff, Journal of Spacecraft and Rockets 44(2), 2007,
+//! equation (11)): the more friction before it, the thicker the layer that
+//! covers the base and the less the suction.
 
 use std::f64::consts::PI;
 
@@ -26,6 +30,9 @@ use crate::lattice::Motion;
 const ACROSS: f64 = 1.2;
 /// The Reynolds number a smooth body's layer turns turbulent at.
 const CHANGE: f64 = 5.0e5;
+/// A base's drag coefficient times the root of the drag coefficient of the
+/// body before it, both by the base's area (Hoerner).
+const BASE: f64 = 0.029;
 
 /// A cut across the fuselage.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -112,6 +119,16 @@ impl Fuselage {
 
     /// The drag coefficient times its area (m²) along the flow.
     pub fn drag_area(&self, speed: f64, air: &Air) -> f64 {
+        let fore = self.friction_area(speed, air);
+        let base = self.cuts.last().map_or(0.0, |c| c.area);
+        if fore <= 0.0 || base <= 0.0 {
+            return fore;
+        }
+        fore + BASE / (fore / base).sqrt() * base
+    }
+
+    /// The friction's part of it.
+    pub fn friction_area(&self, speed: f64, air: &Air) -> f64 {
         let reynolds = air.reynolds(speed, self.length()).max(1.0);
         let laminar = 1.328 / reynolds.sqrt();
         let turbulent = 0.455 / reynolds.max(1e3).log10().powf(2.58);

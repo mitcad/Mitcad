@@ -33,7 +33,6 @@ $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/selecting-caption.m
 foreach ($run in @('floating:light:100', 'floating:dark:175', 'docked:dark:175')) {
   $layout, $scheme, $size = $run -split ':'
   $name = "selecting-caption-$layout-$scheme-$size"
-  $env:MITCAD_TEST_LAYOUT = "$layout-$scheme-$size"
   $env:MITCAD_TEST_COLOR_SCHEME = $scheme
   if ($size -eq '100') {
     Remove-Item Env:MITCAD_TEST_SYSTEM_TEXT_SIZE -ErrorAction SilentlyContinue
@@ -51,7 +50,6 @@ foreach ($run in @('floating:light:100', 'floating:dark:175', 'docked:dark:175')
   Ui-ExpectLog 'TestDriver: done' "${name}: only the input taking the picks says Selecting..., counts kept"
   Ui-StopApp
 }
-Remove-Item Env:MITCAD_TEST_LAYOUT -ErrorAction SilentlyContinue
 Remove-Item Env:MITCAD_TEST_COLOR_SCHEME -ErrorAction SilentlyContinue
 Remove-Item Env:MITCAD_TEST_SYSTEM_TEXT_SIZE -ErrorAction SilentlyContinue
 Write-Host 'PASS: the selection button taking the picks says Selecting...'

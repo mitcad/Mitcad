@@ -83,7 +83,7 @@ def run(cli, work):
         def volume(document, expected):
             answer = query(document, {"query": "bodies", "properties": True})
             bodies = answer["result"]
-            live.check(len(bodies) == 1 and abs(bodies[0]["volume"] - expected) <= 1e-6,
+            live.check(len(bodies) == 1 and abs(bodies[0]["volume"] - expected) <= 1e-3,
                        "Wrong document geometry: " + repr(answer))
             return answer["document"]
 

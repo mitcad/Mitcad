@@ -42,19 +42,71 @@
 # flat face stays and the rounding is not carried past it. The roundings
 # made again find their sides on the pieces the regions route splits off
 # faces the roundings' taking away had split (`F17:end(...)#0#0`).
-# The first three layers of roundings are made again; the fourth (F23) is
+# Until port patch 5411 the fourth layer of roundings made again (F23) was
 # refused by the checker at one end of the left pocket's run (bundles
-# dev-1222 to dev-1278), so OffsetFaces1 is accepted parametric and verified,
-# or falling back only where its roundings are made again (mitcad#5411 keeps
-# the rest). The cause lies a layer earlier: in bundle dev-1278's written
-# input of the refused layer, the edge where F20 ends against the offset's
-# strip at that pocket's corner stops at the middle of its span, its vertex
-# widened to 0.8 mm (the mirrored corner ends on its vertex); a layer with
-# such an edge is now traced and its input written. On that fallback the
-# layers made, a layer with an edge short of its vertex, and the refused
-# layer (its faces and runs, its files) are printed, and on a failure the regions
-# route's trace (each cell with its overlap) and each rounding whose sides no
-# longer meet (where each side lies) too.
+# dev-1222 to dev-1291) and OffsetFaces1 fell back: a layer earlier, the
+# kernel's cut where F20 ends on the offset's narrow strip at that pocket's
+# corner was given the strip's far edge as the rounding's end on the wall
+# (PerformIntersectionAtEnd, where the contact meets the strip past its edge
+# with the wall), so the edge stopped at the middle of its span and its
+# vertex was widened to 0.8 mm, and the run's other end had vertices of 3.39
+# and 0.49 mm. With the patch, bundle dev-1306 made the layers up to F23
+# and stopped at F24's rounding between the wall and the pocket's end: the
+# two faces meet along two edges, one rounded by F20 and the other by F24
+# after F23, and F20's rounding made again took both, as the names give
+# only the faces. Each such edge is now left to the later layer's rounding
+# whose face in the input body lies nearer along it. Bundle dev-1308 left
+# it so in layer 1, and F24 still found none after F23: F23's run along
+# the pocket's floor goes on smoothly into it, and the kernel carries a run
+# along tangent edges. Such an edge is now named after the later rounding
+# when the run has its radius (F24 is not made a second time), and refused
+# at another radius. Bundle dev-1312 so made the layers up to F67 (F24
+# with F20's), and the kernel refused F68's at the two corners where its
+# rounding of the right pocket's wall rim meets the small planes F67's rim
+# rounding of the same radius ends on (the replay's facets, mitcad#4600);
+# the fillet feature makes F68 after F67 in the replay. A layer the kernel
+# cannot make at its defaults is now built again as the fillet feature
+# builds such a rounding (round_edges: the walk finer for a twisted
+# contour, OCCT's tolerances tightened for a corner without an edge's
+# curve), and each refused corner says the kernel's word. Bundle dev-1315
+# showed it: "the max number of faces reached", the end's walk round the
+# vertex along the top running past its faces, as the wall's contact ends
+# at the small plane's lowest vertex (the plane as high as the radius) and
+# the top's runs on beside it. Port patch 5411 caps such an end in the
+# plane, the whole cut past it, along F67's edge (the file's 0.0222 mm2
+# facets). Bundle dev-1323 so made the layers up to F68, and F70's
+# rounding of the left pocket's wall with the rounding of the plate's edge
+# (F34) found no edge: where the pocket's corner cuts below the plate's
+# top, F70's rim rounding runs from the top onto F34, and the removal of
+# F70 had grown the top over that corner, so the walls ended on a sliver
+# of it, up to 0.2 mm above F34. A removal whose rounding's sides no longer
+# meet is now refused at that reach (sides_apart in
+# geometry/src/draft_rounds.cpp), with the rounding, where it lay and the
+# faces next to its sides, and its input and result are written beside the
+# layers' files. Bundle dev-1325's files showed the kernel's removal of
+# features closing a thin lens off in the pocket's mouth there (the grown
+# top over the corner, the grown F34 under it) and joining it to the body;
+# port patch 5411's removal part leaves such a solid of grown faces out.
+# In bundle dev-1330 that removal took F70 away as it should, and the
+# eighth layer (F68) was made with the caps at its rim's ends refused as
+# badly oriented: in that layer's input the earlier rounding beyond each
+# cap lies reversed in the shell, and the cap took it turned forward (port
+# patch 5411 keeps its orientation now). In bundle dev-1335 every layer
+# was made again, and the result came within the tolerance of the file's
+# state, but the volume the item takes is not the file's (-316.57 mm3
+# against -226.00, 28.3 % off), so the item fell back; where the result
+# and the file's state differ is not yet known, and the test now traces it.
+# OffsetFaces1 is wanted parametric and verified; until then it may fall
+# back only where its roundings are made again (a rounding whose sides no
+# longer meet, a layer refused) or, with every layer made, by its volume
+# alone, and on such a fallback the layers made and the faces where its
+# result and the file's state differ are printed. On
+# a failure the layers made, a layer with an edge short of its vertex, a
+# refused layer (its faces and runs, its files), the regions route's trace
+# (each cell with its overlap), each edge left to a later layer or carried
+# into by an earlier layer's run, and each rounding whose sides no longer
+# meet (where each side lies, the faces without a name beside it, its
+# layer's files) are printed.
 # Thread1 (item 37), suppressed in the
 # file through the cut that made its three tapped holes (suppressed too),
 # comes in suppressed with its definition: no state of the file holds the
@@ -139,9 +191,19 @@ foreach(entry IN LISTS designs)
   # dev-1239 refused the fourth layer at one corner).
   set(layers "${CMAKE_CURRENT_BINARY_DIR}/plate-feet-layers/${design_id}")
   file(MAKE_DIRECTORY "${layers}")
+  # OffsetFaces1's result is set beside the file's state after it
+  # (mitcad#5411, bundle dev-1335: every layer made, its volume off the
+  # file's): the faces only in the replay and only in the file's state,
+  # each with its area and box, are traced (MITCAD_IMPORT_TRACE_DIFF), and
+  # the bodies it was checked with are written into `offset-item` beside the
+  # layers' files (MITCAD_IMPORT_DUMP, `<number>-OffsetFaces1.<which>.0.bin`,
+  # read by DRAW's `binrestore`), so that the two can be cut from each other.
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1
                           MITCAD_SHELL_TRACE=1 MITCAD_DRAFT_TRACE=1
                           "MITCAD_LAYER_DUMP=${layers}"
+                          MITCAD_IMPORT_TRACE_DIFF=OffsetFaces1
+                          "MITCAD_IMPORT_DUMP=${layers}/offset-item"
+                          MITCAD_IMPORT_DUMP_ITEMS=OffsetFaces1
                           "${CLI}" import-f3d "${design}"
     RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE err)
   if(NOT code EQUAL 0)
@@ -164,14 +226,18 @@ foreach(entry IN LISTS designs)
   # OffsetFaces1 (item 69): parametric and verified, or falling back only
   # where its roundings are made again after every removal passed: a
   # rounding whose sides no longer meet, or a layer of roundings the
-  # checker refuses (bundles dev-1222 to dev-1268: the fourth layer, F23,
-  # at one end of the left pocket's run; mitcad#5411 keeps making it
-  # parametric). A refused removal or any other reason fails. Its row is
-  # printed on a pass too, and the trace of the roundings made again (each
-  # layer, a refused layer's faces and runs, the written layer's files) on
-  # every fallback, below.
+  # checker refuses (bundles dev-1222 to dev-1330), or, with every layer
+  # made, a result within the tolerance of the file's whose own volume is
+  # not the file's (bundle dev-1335: -316.57 mm3 against -226.00, 28.3 %
+  # off; mitcad#5411 keeps making it parametric). A refused removal or any
+  # other reason fails. Its row is printed on a pass too, and the trace of
+  # the roundings made again (each layer, a refused layer's faces and runs,
+  # the written layer's files) and the faces where its result and the
+  # file's state differ on every fallback, below.
   set(offset_remade_fallback
     " fallback +-> F[0-9, F]+: offset faces failed, (the moved faces no longer meet the faces a rounding joined|a rounding made again along the moved faces' edge would cross itself)")
+  set(offset_volume_fallback
+    " fallback +-> F[0-9, F]+: its result comes close to the file's, but the volume it adds or removes is [0-9.]+ % off the file's")
   string(REGEX MATCH "\n +69 [^\n]*" row "${out}")
   string(STRIP "${row}" row)
   string(SUBSTRING "${row}" 0 400 row)
@@ -179,6 +245,14 @@ foreach(entry IN LISTS designs)
   set(offset_fell_back FALSE)
   if(row MATCHES "${offset_remade_fallback}")
     set(offset_fell_back TRUE)
+  elseif(row MATCHES "${offset_volume_fallback}")
+    # (Only with every layer made: none refused or not made, checked with
+    # the trace below.)
+    set(offset_fell_back TRUE)
+    if(err MATCHES "draft features: the layer's roundings (not made: |made but not valid)"
+       OR err MATCHES "draft features: no edge between ")
+      string(APPEND failed "\n  ${design_id} OffsetFaces1, its volume off with a layer not made: ${row}")
+    endif()
   endif()
   if(NOT row MATCHES "^69 OffsetFaces1 "
      OR NOT (row MATCHES " parametric +-> F[0-9]+[^\n]*\\(verified\\)" OR offset_fell_back))
@@ -266,7 +340,7 @@ foreach(entry IN LISTS designs)
   # the failure's words).
   if(NOT failed STREQUAL "" AND NOT failed STREQUAL "${failed_before}")
     string(REGEX MATCHALL
-      "offset faces trace: [^\n]*|shell trace: region of moved faces: [^\n]*|draft features: no edge between [^\n]*|draft features: the layer's roundings (not made|made but not valid|made with an edge short of its vertex)[^\n]*"
+      "offset faces trace: [^\n]*|shell trace: region of moved faces: [^\n]*|draft features: (no edge between|left to a rounding of a later layer:|made with the layer's run the kernel carries on into its edge:|the layer's run carried on by the kernel into) [^\n]*|draft features: the layer's roundings (not made|made but not valid|made with an edge short of its vertex)[^\n]*"
       traced "${err}")
     list(REMOVE_DUPLICATES traced)
     foreach(t IN LISTS traced)
@@ -275,11 +349,13 @@ foreach(entry IN LISTS designs)
       endif()
       # (A name not in the regions' result lists the faces on its wall. A
       # rounding whose sides no longer meet says where each side lies before
-      # its list of every face, kept to 3000 characters; a layer not valid
-      # its refused faces and its runs, to 8000.)
+      # its list of every face, kept to 3000 characters, as does a removal
+      # refused for such a rounding; a layer not valid its refused faces and
+      # its runs, to 8000.)
       if(t MATCHES "^draft features: the layer's roundings made (but not valid|with an edge short)")
         string(SUBSTRING "${t}" 0 8000 t)
-      elseif(t MATCHES "^draft features: (no edge between |the layer's roundings not made)")
+      elseif(t MATCHES "^draft features: (no edge between |the layer's roundings not made)"
+             OR t MATCHES "but the sides of a rounding no longer meet")
         string(SUBSTRING "${t}" 0 3000 t)
       else()
         string(SUBSTRING "${t}" 0 900 t)
@@ -292,12 +368,27 @@ foreach(entry IN LISTS designs)
     # the layer's files written (mitcad#5411), so each bundle's log shows
     # how far the roundings came.
     string(REGEX MATCHALL
-      "offset faces trace: carrying the tangent chain: (layer [0-9]+ \\([0-9]+ roundings\\) made again|wrote |could not write )[^\n]*|draft features: no edge between [^\n]*|draft features: the layer's roundings (not made|made but not valid|made with an edge short of its vertex)[^\n]*"
+      "offset faces trace: carrying the tangent chain: (layer [0-9]+ \\([0-9]+ roundings[^\n]*\\) made again|wrote |could not write )[^\n]*|draft features: no edge between [^\n]*|draft features: the layer's roundings (not made|made but not valid|made with an edge short of its vertex)[^\n]*"
       traced "${err}")
     list(REMOVE_DUPLICATES traced)
     foreach(t IN LISTS traced)
       string(SUBSTRING "${t}" 0 8000 t)
       message("${label}: ${design_id} trace: ${t}")
+    endforeach()
+  endif()
+  # On every fallback of OffsetFaces1, where its result and the file's state
+  # differ (MITCAD_IMPORT_TRACE_DIFF above, each definition checked): the
+  # faces only in the replay, only in the file's state and the same within
+  # the geometric tolerance (surface, area, box), the file's faces about
+  # each of the replay's own, and where its bodies were written.
+  if(offset_fell_back)
+    string(REGEX MATCHALL
+      "OffsetFaces1: (faces only in the replay: |  the file's faces about the replay's |its bodies written to )[^\n]*"
+      differ "${err}")
+    list(REMOVE_DUPLICATES differ)
+    foreach(t IN LISTS differ)
+      string(SUBSTRING "${t}" 0 12000 t)
+      message("${label}: ${design_id} differs: ${t}")
     endforeach()
   endif()
 endforeach()

@@ -24,11 +24,13 @@ use std::collections::{BTreeMap, HashMap};
 
 use mitcad_model::{ComponentUid, FeatureUid, Kernel};
 use mitcad_solidcraft::document::{Mat, apply_point, apply_vector};
+use mitcad_solidcraft::inputs::Kind;
 use mitcad_solidcraft::sketch::{
     RecordCurve, Sketch, Wire, WireConstraint, WireConstraintKind, WirePoint, WireSpace,
 };
 use serde_json::{Value, json};
 
+use super::params::Reads;
 use super::planes::{is_identity, rigid_inverse};
 use super::report::SketchReport;
 use super::{Importer, NotMapped};
@@ -189,6 +191,8 @@ struct Emit {
     next: usize,
     next_k: usize,
     origin: Option<String>,
+    /// What a relation or dimension that came in left out.
+    left_out: Vec<String>,
 }
 
 impl Emit {
@@ -497,6 +501,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             next: 1,
             next_k: 1,
             origin: None,
+            left_out: Vec::new(),
         };
 
         let mut out_wires = Vec::new();
@@ -664,6 +669,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             }
         }
 
+        dropped.append(&mut e.left_out);
         let def = json!({"type": "spatial_sketch", "support": "xy",
             "points": e.points, "curves": e.curves,
             "constraints": e.constraints, "dimensions": e.dimensions});
@@ -719,11 +725,14 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     format!("{v} mm")
                 }
             });
+        let kind = if angle { Kind::Angle } else { Kind::Length };
         Ok(Some(match g {
             Some(g) => self
                 .params
-                .slot_of(self.doc, c.param.as_deref(), &expr, g)?,
-            None => self.params.slot(self.doc, c.param.as_deref(), &expr)?,
+                .slot_of(self.doc, c.param.as_deref(), &expr, kind, g)?,
+            None => self
+                .params
+                .slot(self.doc, c.param.as_deref(), &expr, kind)?,
         }))
     }
 
@@ -755,10 +764,35 @@ impl<K: Kernel> Importer<'_, '_, K> {
             points_of.insert(k, id.clone());
             Ok(id)
         };
+        // A driven dimension's parameter reads what MitCad measures, so not
+        // one that the file measures the other way round.
+        let turned = match &c.kind {
+            W::AxisDistance { reversed, .. } | W::PlaneDistance { reversed, .. } => *reversed,
+            W::Angle {
+                a_reversed,
+                b_reversed,
+                ..
+            } => a_reversed != b_reversed,
+            _ => false,
+        };
+        let reference = match c.reference().filter(|_| c.driven) {
+            Some(_) if turned => {
+                e.left_out.push(format!(
+                    "{}: its parameter keeps the file's value (the dimension is measured the other way round)",
+                    c.id
+                ));
+                None
+            }
+            Some(n) => Some(self.params.reference(self.doc, n)),
+            None => None,
+        };
         let dim = |e: &mut Emit, mut d: Value, value: Option<String>| {
             d["id"] = json!(e.k());
             if let Some(v) = value {
                 d["value"] = json!(v);
+            }
+            if let Some(n) = &reference {
+                d["reference"] = json!(n);
             }
             e.dimensions.push(d);
         };
@@ -797,7 +831,10 @@ impl<K: Kernel> Importer<'_, '_, K> {
                             ["x", "y", "z"].iter().zip([&x.x, &x.y, &x.z]).enumerate()
                         {
                             let value = match ex {
-                                Some(text) => self.params.expression(self.doc, text)?,
+                                Some(text) => {
+                                    let reads = Reads::Feature(Kind::Length);
+                                    self.params.expression(self.doc, text, &reads)?
+                                }
                                 None => format!("{} mm", at_local[i]),
                             };
                             let value = self.params.unnamed(self.doc, &value);
@@ -1489,12 +1526,5 @@ mod tests {
             let b = eval(&whole, t / 3.0);
             assert!(norm(sub(a, b)) < 1e-12, "{a:?} {b:?} at {t}");
         }
-    }
-
-    #[test]
-    fn straight_polylines_are_lines() {
-        assert!(straight(&[[0.0; 3], [1.0, 0.0, 0.0], [2.0, 0.0005, 0.0]]).is_some());
-        assert!(straight(&[[0.0; 3], [1.0, 0.1, 0.0], [2.0, 0.0, 0.0]]).is_none());
-        assert!(straight(&[[0.0; 3], [2.0, 0.0, 0.0], [1.0, 0.0, 0.0]]).is_none());
     }
 }

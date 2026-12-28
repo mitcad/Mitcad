@@ -12,8 +12,8 @@
 # does on Linux: SOLID's MODIFY, ASSEMBLE (mitcad#2859), CONSTRUCT, INSPECT
 # and INSERT, SURFACE's CREATE, MODIFY and CONSTRUCT, SHEET PARTS's CREATE,
 # MODIFY, RULES and CONSTRUCT (mitcad#3955), MESH's INSERT, REPAIR, MODIFY,
-# CONVERT and CONSTRUCT (mitcad#5250), ASSEMBLY's ASSEMBLE (mitcad#2690) and INSERT
-# (mitcad#2859) and MANAGE's MATERIALS, LIBRARIES, SHARE,
+# CONVERT and CONSTRUCT (mitcad#5250), ASSEMBLY's ASSEMBLE (mitcad#2690), INSPECT
+# (mitcad#7585) and INSERT (mitcad#2859) and MANAGE's MATERIALS, LIBRARIES, SHARE,
 # RULES and DESIGN as they open, every entry
 # in its place and a separator ("-") between two sections
 # (app/COMMANDS.md, "Sections"), so that a command registered out of its
@@ -59,7 +59,7 @@ $rules = 'Sheet Rules | Edit Sheet Rules'
 $assemble = ('New Component | Replace Component...' +
   ' | - | Joint | As-Built Joint | Joint Origin | Rigid Group | Constraint | Constraint Set | Pocket Insert' +
   ' | - | Drive Joint | Motion Link | Contact Set | Pose Component | Capture Position | Show Position' +
-  ' | - | Let It Hang | - | Animate Joint | Motion Study... | Explode... | - | Mode').Replace('...', $e)
+  ' | - | Let It Hang | - | Animate Joint | Explode... | - | Mode').Replace('...', $e)
 # The menus by TAB/GROUP, the tabs in their order.
 $menus = [ordered]@{
   'SOLID/MODIFY' = 'Press Pull | Fillet | Chamfer | Router Edge | Shell | Knurl | Draft' +
@@ -68,25 +68,25 @@ $menus = [ordered]@{
     ' | Mesh > [Convert Mesh | Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface' +
     ' | Smooth Mesh | Combine Meshes | Offset Mesh | Align Mesh | Plane Cut]' +
     ' | - | Move/Copy | Clone Body | Align' +
-    ' | - | Kerf Cuts | Bend Board | Flatten Board | Bend Again | Joinery > [Dogbone | Mortise and Tenon]' +
+    ' | - | Kerf Cuts | Bend Board | Flatten Board | Bend Again | Living Hinge | Joinery > [Dogbone | Mortise and Tenon]' +
     ' | - | Material | Appearance'
   'SOLID/ASSEMBLE' = $assemble
   'SOLID/CONSTRUCT' = $construct
-  'SOLID/INSPECT' = 'Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Surface Type Analysis | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment'
+  'SOLID/INSPECT' = 'Measure | Interference | Motion Study... | Tolerance Stack | Manufacturing Check | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Surface Type Analysis | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment'.Replace('...', $e)
   'SOLID/INSERT' = ('Insert from Library | Insert Component | From an Open Design... | Component from Web... | Insert Board...' +
     ' | - | Import... | Insert Mesh | - | Insert DXF | Insert SVG | Insert Points' +
     ' | - | Image Reference | Point Cloud | - | Decal').Replace('...', $e)
   'SURFACE/CREATE' = 'Create Sketch | - | Surface Extrude | Surface Revolve | Surface Sweep | Surface Loft | Surface Helix' +
     ' | - | Patch | Ruled Surface | Boundary Surface | Blend Surface | - | Offset Surface | Midsurface' +
     ' | - | Reference Geometry | Reference Edges'
-  'SURFACE/MODIFY' = 'Trim | Untrim | Extend | - | Stitch | Unstitch | Flatten | Reverse Normal | - | Match Surface | Fair Surface' +
+  'SURFACE/MODIFY' = 'Trim | Untrim | Extend | - | Stitch | Unstitch | Flatten | Reverse Normal | - | Match Surface | Fair Surface | Rebuild Surface' +
     ' | - | Thicken | Boundary Fill'
   'SURFACE/CONSTRUCT' = $construct + ' | - | New Construction Set | Deactivate Construction Set'
   'MESH/REPAIR' = 'Repair Mesh | Decimate Mesh | Smooth Mesh | Remove Region'
   'MESH/MODIFY' = 'Combine Meshes | Offset Mesh | Align Mesh | Plane Cut | Segment Mesh'
   'MESH/CONVERT' = 'Convert Mesh | Fit Surface | Mesh Section'
   'MESH/CONSTRUCT' = $construct
-  'SHEET PARTS/CREATE' = 'Create Sketch | - | Face | Flange | Contour Flange | Hem | Convert to Sheet Metal | Insert Sheet Parts... | Lofted Flange | Contour Roll | Swept Flange | - | Bend | Fold | Bump Bending'.Replace('...', $e)
+  'SHEET PARTS/CREATE' = 'Create Sketch | - | Face | Flange | Contour Flange | Hem | Convert to Sheet Metal | Insert Sheet Parts... | Lofted Flange | Contour Roll | Swept Flange | - | Bend | Fold | Jog | Bump Bending'.Replace('...', $e)
   'SHEET PARTS/MODIFY' = ('Sheet Cut | Perforate | Bead | Extend | Punch' +
     ' | - | Corner Relief | Corner Round | Corner Chamfer | Corner Seam | Rip' +
     ' | - | Unfold | Refold | Flat Pattern | Show Flat Pattern | Bend Order' +
@@ -94,13 +94,15 @@ $menus = [ordered]@{
   'SHEET PARTS/RULES' = $rules
   'SHEET PARTS/CONSTRUCT' = $construct
   'ASSEMBLY/ASSEMBLE' = $assemble
+  'ASSEMBLY/INSPECT' = ('Measure | Interference | Motion Study... | Minimum Distance | Tolerance Stack | Manufacturing Check' +
+    ' | - | Section Analysis | - | Physical Properties | Center of Mass | - | Add Comment').Replace('...', $e)
   'ASSEMBLY/INSERT' = ('Insert from Library | Insert Component | Place Component | - | From an Open Design...' +
     ' | Component from Web... | - | Components in This Design...').Replace('...', $e)
   'MANAGE/MATERIALS' = 'Edit Materials... | Edit Appearances...'.Replace('...', $e)
   'MANAGE/LIBRARIES' = 'Components in This Design... | Publish to Library... | Library Manager...'.Replace('...', $e)
   'MANAGE/SHARE' = 'Publish Design to MitCad Cloud... | Web Viewer... | Update Web Viewer'.Replace('...', $e)
   'MANAGE/RULES' = $rules + ' | - | Plastic Rules'
-  'MANAGE/DESIGN' = 'Recompute All | Units... | - | Design Properties... | Optimize Design...'.Replace('...', $e)
+  'MANAGE/DESIGN' = 'Recompute All | Units... | Export on Save... | - | Design Properties... | Optimize Design...'.Replace('...', $e)
 }
 # The groups' own buttons, in the menus' order.
 $buttons = [ordered]@{
@@ -120,8 +122,10 @@ $buttons = [ordered]@{
   'SHEET PARTS/CREATE' = 'sketch.create, sheet.face, sheet.flange, sheet.bend'
   'SHEET PARTS/MODIFY' = 'sheet.unfold, sheet.flat_pattern'
   'SHEET PARTS/RULES' = 'sheet.rules'
+  'SHEET PARTS/INSPECT' = 'sheet.folding'
   'ASSEMBLY/ASSEMBLE' = 'solid.new_component, assemble.joint, assemble.as_built_joint, assemble.joint_origin' +
     ', assemble.rigid_group, assemble.constraint_one, assemble.drive_joint, assemble.animate_joint, assemble.explode, assemble.mode'
+  'ASSEMBLY/INSPECT' = 'inspect.measure, assemble.motion_study'
   'ASSEMBLY/INSERT' = 'insert.library_component, insert.component'
   'MANAGE/PARAMETERS' = 'solid.parameters, manage.favorite_parameters'
   'MANAGE/CONFIGURATIONS' = 'solid.configurations'
@@ -129,7 +133,7 @@ $buttons = [ordered]@{
   'MANAGE/LIBRARIES' = 'tools.library_parts, tools.publish_library, tools.library_manager'
   'MANAGE/SHARE' = 'cloud.publish_design'
   'MANAGE/RULES' = 'sheet.rules, manage.plastic_rules'
-  'MANAGE/DESIGN' = 'manage.recompute_all, manage.units, file.design_properties, file.optimize_design'
+  'MANAGE/DESIGN' = 'manage.recompute_all, manage.units, manage.export_on_save, file.design_properties, file.optimize_design'
 }
 
 function Round([string]$Layout, [string]$Chrome) {

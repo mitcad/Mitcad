@@ -414,6 +414,8 @@ CommandDef embossCommand(const CommandContext& context) {
           .withConvert(wholeTextProfile)
           // Inside a letter, that letter, not the outline around it.
           .withTextOutlinesBehindLetters()
+          // Every letter of a text picked: the text (mitcad#7368).
+          .withWholeTexts()
           .withRefusedHint([](const SelectionItem& item, const CommandState&) {
             if (item.kind == SelectKind::SketchCurve) {
               return QObject::tr("Emboss raises the areas that closed curves bound: click inside one. For a wall "

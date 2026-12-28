@@ -45,7 +45,12 @@ the sketch's coordinates) the points p1 (15, 40: the hole's place), p2
 - Mirror about z = 55 with `edges_by_name`: the image at z = 70 on the
   seam, matched by name.
 
-Each case first runs with the hole alone in the pattern (no rounding): the
+Four mitcad-cli runs: the rod with the hole, whose rim's last piece the
+roundings name; the hole alone; Chamfer1; Fillet1. The last three build the
+rod, its rounding, the sketches and the two tables once and make each
+case's pattern on them, taken back with `undo` before the next.
+
+Each case first has the hole alone in the pattern (no rounding): the
 copies' rims as the kernel cuts them, by name (no rim, whole, the copy of
 the original's piece, other pieces), which must be what the case is for.
 Then with the rounding, for Chamfer1 and Fillet1: the rounding builds, the
@@ -118,40 +123,40 @@ def path(curve, turned, quantity, distance):
             "compute": "adjust"}
 
 
-# name: (steps before the pattern, the pattern's definition without its
-# objects, each copy's rim as cut: "missing", "whole", "named" (the copy of
-# the original's piece by its name) or "other" (other pieces)).
+# name: (the pattern's definition without its objects, each copy's rim as
+# cut: "missing", "whole", "named" (the copy of the original's piece by its
+# name) or "other" (other pieces)).
 CASES = {
-    "rectangular": ([], {
+    "rectangular": ({
         "type": "rectangular_pattern",
         "direction1": {"axis": "z", "quantity": 3, "distance": 45.0},
         "distance_type": "spacing", "compute": "adjust"},
         {1: "named", 2: "missing"}),
-    "path turned": ([], path(("F4", "c2"), True, 3, RADIUS * math.pi / 2.0),
+    "path turned": (path(("F4", "c2"), True, 3, RADIUS * math.pi / 2.0),
                     {1: "whole", 2: "whole"}),
-    "path straight": ([], path(("F5", "c7"), False, 2, 30.0), {1: "named"}),
-    "points": ([], {
+    "path straight": (path(("F5", "c7"), False, 2, 30.0), {1: "named"}),
+    "points": ({
         "type": "pattern_at_points", "targets": [target("p2"), target("p3")],
         "anchor": target("p1"), "compute": "adjust"},
         {1: "named", 2: "named"}),
-    "points off the rim": ([], {
+    "points off the rim": ({
         "type": "pattern_at_points", "targets": [target("p2"), target("p4")],
         "anchor": target("p1"), "compute": "adjust"},
         {1: "named", 2: "missing"}),
-    "table turned": ([TURNS], {
+    "table turned": ({
         "type": "table_pattern", "table": "Turns",
         "placement": {"x": "X", "y": "Y", "angle": "A"}},
         {1: "whole", 2: "whole"}),
-    "table straight": ([PLACES], {
+    "table straight": ({
         "type": "table_pattern", "table": "Places",
         "placement": {"x": "X", "y": "Y", "sketch": "F5"}},
         {1: "named", 2: "named"}),
-    "mirror by name": ([], {
+    "mirror by name": ({
         "type": "mirror", "plane": "yz", "compute": "adjust", "edges_by_name": True},
         {1: "whole"}),
-    "mirror": ([], {"type": "mirror", "plane": "yz", "compute": "adjust"},
+    "mirror": ({"type": "mirror", "plane": "yz", "compute": "adjust"},
                {1: "whole"}),
-    "mirror by name on the seam": ([], {
+    "mirror by name on the seam": ({
         "type": "mirror", "plane": {"origin": [0.0, 0.0, 55.0], "normal": [0.0, 0.0, 1.0]},
         "compute": "adjust", "edges_by_name": True},
         {1: "named"}),
@@ -176,24 +181,31 @@ def check(condition, message):
         fail(message)
 
 
-def run(cli, work, case, steps, query):
-    """mitcad-cli run of the script `steps` on a new design; the answer of
-    `query`."""
-    stem = re.sub(r"[^a-z0-9]+", "-", case.lower()).strip("-")
-    script = os.path.join(work, f"{stem}-script.json")
+def run(cli, work, name, start, cases):
+    """mitcad-cli run on a new design of the steps `start` and then of
+    `cases`, each (its name, its steps); for each case the answer of its one
+    query step. When the run fails, which steps are which case's is
+    printed."""
+    script = os.path.join(work, f"{name}-script.json")
+    steps = [{"comment": f"mitcad#4808: {name}."}] + start
+    own = {}  # case: its first step's index and the one after its last
+    for case, asked in cases:
+        own[case] = (len(steps), len(steps) + len(asked))
+        steps = steps + asked
     with open(script, "w", encoding="utf-8") as f:
-        json.dump([{"comment": f"mitcad#4808: {case}."}] + steps, f, indent=1)
-    asked = os.path.join(work, f"{stem}-query.json")
-    with open(asked, "w", encoding="utf-8") as f:
-        json.dump(query, f, indent=1)
-    answer = os.path.join(work, f"{stem}-answer.json")
-    done = subprocess.run([cli, "run", script, "--query", asked, answer],
+        json.dump(steps, f, indent=1)
+    answers = os.path.join(work, f"{name}-answers.json")
+    done = subprocess.run([cli, "run", script, "--answers", answers],
                           capture_output=True, text=True, encoding="utf-8",
                           errors="replace")
     if done.returncode != 0:
-        fail(f"{case}: mitcad-cli run failed ({done.returncode}):\n{done.stdout}{done.stderr}")
-    with open(answer, encoding="utf-8") as f:
-        return json.load(f)
+        for case, (first, end) in own.items():
+            print(f"  steps[{first}] to steps[{end - 1}]: {case}")
+        fail(f"{name}: mitcad-cli run failed ({done.returncode}):\n{done.stdout}{done.stderr}")
+    with open(answers, encoding="utf-8") as f:
+        given = json.load(f)
+    return {case: next(given[i] for i in range(first, end) if "query" in steps[i])
+            for case, (first, end) in own.items()}
 
 
 def faces_of(name):
@@ -274,10 +286,15 @@ def pattern_step(definition, features):
     return {"cmd": "add_feature", "uid": PATTERN, "def": definition}
 
 
-def cut_rims(cli, work, case, extra, definition, piece):
-    """Each copy's rim as the hole alone in the pattern cuts it."""
-    steps = base() + [CIRCLE, POINTS] + extra + [pattern_step(definition, ["F2"])]
-    edges = run(cli, work, f"{case} cut", steps, {"query": "edges", "body": BODY})
+def cut_steps(definition):
+    """The hole alone in the pattern, the edges it cuts, and the pattern
+    taken back."""
+    return [pattern_step(definition, ["F2"]), {"query": {"query": "edges", "body": BODY}}, {"cmd": "undo"}]
+
+
+def cut_rims(case, edges, piece):
+    """Each copy's rim as the hole alone in the pattern cuts it, by the
+    `edges` cut_steps asked."""
     check(isinstance(edges, list), f"{case} cut: the edges query answered {edges}")
     kinds = {}
     for n in range(1, 4):
@@ -295,19 +312,31 @@ def cut_rims(cli, work, case, extra, definition, piece):
     return kinds
 
 
-def rounded(cli, work, case, extra, definition, kinds, piece, rounding):
-    """The case with `rounding` (its name, its faces' prefix and its
-    definition) among the pattern's features. A copy without the rim
-    (Pattern at Points' explicit target too) is left out with the existing
-    warning (mitcad#4080)."""
-    name, kind, make = rounding
-    missing = [n for n, k in sorted(kinds.items()) if k == "missing"]
-    copies = [n for n, k in sorted(kinds.items()) if k != "missing"]
-    steps = base() + [
+def rounded_start(piece, rounding):
+    """The rod with `rounding` (its name, its faces' prefix and its
+    definition) on the original's rim, and what the patterns need."""
+    _, _, make = rounding
+    return base() + [
         {"cmd": "add_feature", "uid": "F3", "def": make(piece)},
         {"expect": {"feature": "F3", "status": "ok", "bodies": 1}},
         {"expect": {"body": BODY, "no_edge": rim(HOLE)}},
-        CIRCLE, POINTS] + extra + [pattern_step(definition, ["F2", "F3"])]
+        CIRCLE, POINTS, TURNS, PLACES]
+
+
+def missing_and_copies(kinds):
+    """The elements without the rim and those with it."""
+    return ([n for n, k in sorted(kinds.items()) if k == "missing"],
+            [n for n, k in sorted(kinds.items()) if k != "missing"])
+
+
+def rounded_steps(definition, kinds, rounding):
+    """The case with `rounding` among the pattern's features, the faces it
+    leaves, and the pattern taken back. A copy without the rim
+    (Pattern at Points' explicit target too) is left out with the existing
+    warning (mitcad#4080)."""
+    name = rounding[0]
+    missing, copies = missing_and_copies(kinds)
+    steps = [pattern_step(definition, ["F2", "F3"])]
     if missing:
         listed = ", ".join(str(n) for n in missing)
         element = "elements" if len(missing) > 1 else "element"
@@ -321,7 +350,14 @@ def rounded(cli, work, case, extra, definition, kinds, piece, rounding):
                               "result": {"status": "ok", "level": None}}}]
     steps += [{"expect": {"bodies": 1}}, {"expect": {"body": BODY, "no_edge": rim(HOLE)}}]
     steps += [{"expect": {"body": BODY, "no_edge": rim(copy_hole(n))}} for n in copies]
-    faces = run(cli, work, f"{case} {kind}", steps, {"query": "faces", "body": BODY})
+    return steps + [{"query": {"query": "faces", "body": BODY}}, {"cmd": "undo"}]
+
+
+def check_rounded(case, faces, kinds, rounding):
+    """Each copy's rounding as large as the original's, by the `faces`
+    rounded_steps asked."""
+    name, kind, _ = rounding
+    missing, copies = missing_and_copies(kinds)
     check(isinstance(faces, list), f"{case}, {name}: the faces query answered {faces}")
     original = rounding_area(faces, f"F3:{kind}", HOLE)
     check(original > 0.0, f"{case}, {name}: the original rim has no {kind} face")
@@ -344,7 +380,8 @@ def main():
     os.makedirs(work, exist_ok=True)
 
     # The rim on the rod with the hole: in pieces, cut by the rod's seam.
-    edges = run(options.cli, work, "rim", base(), {"query": "edges", "body": BODY})
+    edges = run(options.cli, work, "rim", base(),
+                [("rim", [{"query": {"query": "edges", "body": BODY}}])])["rim"]
     check(isinstance(edges, list), f"rim: the edges query answered {edges}")
     pieces = sorted((n for n in rim_edges(edges, HOLE) if re.search(r"}#\d+$", n)),
                     key=lambda n: int(n.rsplit("#", 1)[1]))
@@ -353,16 +390,26 @@ def main():
     piece = pieces[-1]
     print(f"ok   rim: {len(pieces)} pieces, the roundings name {piece}")
 
-    for case, (extra, definition, wanted) in CASES.items():
-        kinds = cut_rims(options.cli, work, case, extra, definition, piece)
-        cut = {n: k for n, k in kinds.items() if n in wanted}
+    # The hole alone in each pattern.
+    edges = run(options.cli, work, "cut", base() + [CIRCLE, POINTS, TURNS, PLACES],
+                [(case, cut_steps(definition)) for case, (definition, _) in CASES.items()])
+    cuts = {}
+    for case, (_, wanted) in CASES.items():
+        kinds = cut_rims(case, edges[case], piece)
+        cuts[case] = {n: k for n, k in kinds.items() if n in wanted}
         # A copy on the seam whose pieces the kernel numbered otherwise
         # ("other") is repeated by the rule as a whole one is; it serves.
-        alike = {n: "named" if k == "other" else k for n, k in cut.items()}
+        alike = {n: "named" if k == "other" else k for n, k in cuts[case].items()}
         check(alike == wanted and all(kinds[n] == "missing" for n in kinds if n not in wanted),
               f"{case}: the copies' rims are {kinds}, the case is for {wanted}")
-        for rounding in ROUNDINGS:
-            rounded(options.cli, work, case, extra, definition, cut, piece, rounding)
+
+    # With the rounding.
+    for rounding in ROUNDINGS:
+        faces = run(options.cli, work, rounding[1], rounded_start(piece, rounding),
+                    [(case, rounded_steps(definition, cuts[case], rounding))
+                     for case, (definition, _) in CASES.items()])
+        for case in CASES:
+            check_rounded(case, faces[case], cuts[case], rounding)
     return 0
 
 

@@ -17,7 +17,7 @@
   {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"body":"F3.b0","owner":"C0","rules":"F1","status":"valid"}}},
   {"comment":"Oversized corner edits fail without discarding the original material or leaving a valid stale sheet."},
   {"cmd":"edit_feature","uid":"F4","def":{"type":"sheet_corner_chamfer","body":"F3.b0","corners":[{"panel":{"feature":"F3","slot":0},"incoming":{"type":"sketch","sketch":"F2","segment":"c9[c12,c10]"},"outgoing":{"type":"sketch","sketch":"F2","segment":"c12[c11,c9]"}}],"distances":{"first":100,"second":3}}},
-  {"expect":{"feature":"F4","status":"error"}},
+  {"expect":{"feature":"F4","status":"error","error_contains":"the chamfer is longer than the sides of the corner allow"}},
   {"expect":{"body":"F3.b0","volume":2200,"min":[0,0,-2],"max":[40,30,0]}},
   {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"body":"F3.b0","owner":"C0","rules":"F1","status":"blocked"}}},
   {"cmd":"undo"},

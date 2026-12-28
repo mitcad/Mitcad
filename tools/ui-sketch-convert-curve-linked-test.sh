@@ -25,6 +25,7 @@ sed "s/^ENTER_SKETCH$/dblclick-logged '^Timeline Sketch1 at '/" \
   "$here/ui-scripts/sketch-convert-curve-linked.mitcad-ui" > "$MITCAD_TEST_INPUT"
 ui_start_display
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== $layout"
   # A design of its own per layout: the script saves it edited.
   export MITCAD_TEST_WORK=$WORK/$layout

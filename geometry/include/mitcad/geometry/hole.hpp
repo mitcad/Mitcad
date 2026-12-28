@@ -18,7 +18,7 @@ namespace mitcad::geometry {
 
 // NutPocket (mitcad#1518): a round hole with a hex pocket for a nut.
 enum class HoleType { Simple, Counterbore, Countersink, Counterdrill, NutPocket };
-enum class HoleExtent { Distance, ThroughAll, Target };
+enum class HoleExtent { Distance, ThroughAll, Target, ToNext };
 // A press-fit hole's section for printed parts (mitcad#1517): a regular
 // polygon (a hex or square hole) or a round bore with crush ribs.
 enum class PressFit { None, Polygon, CrushRibs };
@@ -44,6 +44,9 @@ struct HoleSlotEnd {
 //   hole from its diameter at the start as it goes deeper; the drill point
 //   starts from the wall's end;
 // - ThroughAll runs past every body in `bodies` and has a flat end;
+// - ToNext (mitcad#6526) runs, with a flat end, through the first material
+//   of `bodies` along the axis until the whole hole is out of it (a bore
+//   across it, the space between two flanges) and stops before the next;
 // - Target ends the cylindrical part where the axis first meets the target
 //   (moved by its offset), with the drill point beyond; with
 //   `follow_target` (mitcad#2834) the hole ends on the target instead, a

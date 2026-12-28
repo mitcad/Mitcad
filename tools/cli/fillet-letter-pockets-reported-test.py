@@ -34,11 +34,8 @@ selected, and prints its outcome (the ticket's table of letters and radii):
   material outside), and no edge of 1e-4 mm or shorter left in the
   letter's box (the narrow strip was taken out before the rounding);
 - fits or too tight (previewed as the Fillet panel does): the preview's
-  status ok, or its error notice saying the rounding is larger than the edge's
-  tightest bend, never the corner's failure;
-- too tight: refused with "the rounding is larger than the edge's
-  tightest bend: at most N mm fits", N in the range the letter's tightest
-  convex bend gives, the edge's name not in the words.
+  status ok and the rounding then built as above, or its error notice saying the rounding is larger than the edge's
+  tightest bend, never the corner's failure.
 
 The cases (radius or chamfer distance in mm):
 
@@ -48,9 +45,8 @@ The cases (radius or chamfer distance in mm):
   fits or too tight (in the STEP model refused, at most 0.816 and 1.012 mm
   fitting). Fillet 2 and 4 on the first letter and 4 on the fourth only in
   the STEP model (mitcad#6054): the drawing's outlines are the same, and
-  the larger radii were refused there in the same words. No case is expected too tight: the second letter's (U-shaped)
-  Fillet 4, once expected so from the drawing's control points round the
-  material between its arms, builds in the STEP model (a valid solid,
+  the larger radii were refused there in the same words. The second
+  letter's (U-shaped) Fillet 4 builds in the STEP model (a valid solid,
   700.0 mm3 taken against the swept section's 713.0 mm3); the unit test
   geometry.fillet_pocket_rim_jog covers a refusal round such a tongue.
 - the STEP model: Fillet 1 and 4 built on the second letter, Fillet 1
@@ -71,6 +67,10 @@ The cases (radius or chamfer distance in mm):
   largest of the ticket's radii its neighbours and the frame leave room
   for: the neighbouring pockets are about 5.4 mm from it and the frame
   about 4.6 mm, well under the pockets' 15 mm depth).
+
+A source's built cases are one mitcad-cli run, each taken back with undo;
+where that run fails, each runs alone, traced (trace_crash). Each preview
+is a run of its own.
 
   python3 fillet-letter-pockets-reported-test.py --cli <mitcad-cli> --work <folder>
 """
@@ -100,26 +100,21 @@ VOLUME_FLOOR = 0.05  # mm3: the volume's own precision
 TOO_TIGHT = "the rounding is larger than the edge's tightest bend: at most "
 WALL = "the rounding is larger than the face beside its edge: "  # mitcad#5723
 CORNER_FAILURE = "cannot end the rounding"
-FITTING = (2.5, 3.0)  # mm: the radius said to fit round the second letter's tightest bend
 PLATE = 16.0  # mm: the SVG plate's thickness
 DEPTH = 15.0  # mm: the SVG pockets' depth
 
 FIRST, SECOND, THIRD, FOURTH = range(LETTERS)
 
 # Both sources: (letter, feature type, size) built; (letter, radius) fits or
-# too tight; (letter, radius) too tight.
+# too tight.
 COMMON_BUILT = [(k, "fillet", 0.4) for k in range(LETTERS)] + [(k, "chamfer", 0.4) for k in range(LETTERS)]
 COMMON_FITS_OR_TOO_TIGHT = [(FIRST, 1.0), (FOURTH, 1.0), (FOURTH, 2.0)]
-# (None: the U-shaped letter's Fillet 4, once expected here, builds in the
-# STEP model, mitcad#5169.)
-COMMON_TOO_TIGHT = []
 
 SOURCES = {
     "step": {
         "built": COMMON_BUILT + [(SECOND, "fillet", 1.0), (SECOND, "fillet", 4.0),
                                  (THIRD, "fillet", 1.0), (THIRD, "fillet", 2.0)],
         "fits_or_too_tight": COMMON_FITS_OR_TOO_TIGHT + [(FIRST, 2.0), (FIRST, 4.0), (FOURTH, 4.0)],
-        "too_tight": COMMON_TOO_TIGHT,
         # (The third letter at 4 mm, mitcad#5723.)
         "built_or_refused": [(THIRD, 4.0)],
     },
@@ -127,7 +122,6 @@ SOURCES = {
         "built": COMMON_BUILT + [(SECOND, "fillet", 1.0), (SECOND, "fillet", 2.0),
                                  (THIRD, "fillet", 1.0), (THIRD, "fillet", 2.0), (THIRD, "fillet", 4.0)],
         "fits_or_too_tight": COMMON_FITS_OR_TOO_TIGHT + [(SECOND, 4.0)],
-        "too_tight": COMMON_TOO_TIGHT,
     },
 }
 
@@ -427,19 +421,26 @@ def letter_cases(cli, work, source, design, body):
               f"{count} edges of {SHORT} mm or shorter in it")
     print(f"{source}: the plate {volume:.3f} mm3, its top at z {top:.4f}")
 
-    def check_built(k, kind, size):
-        """The dressup built on the letter's whole rim: one valid solid,
-        the volume taken within its band, no short edge left."""
-        case = f"{source}: letter {k + 1}, {kind} {size:g}"
+    def dressup_steps(k, kind, size):
+        """The dressup on the letter's whole rim, then what check_built
+        asks."""
         names = [e["name"] for e in letters[k]]
-        steps = [
+        return [
             {"cmd": "add_feature", "def": definition(body, kind, names, size)},
             {"expect": {"feature": f"{kind.capitalize()}1", "status": "ok"}},
             {"expect": {"bodies": 1}},
+            {"query": bodies_query}, {"query": short_query}, {"query": faces_query},
         ]
-        slug = f"{source}-{k + 1}-{kind}-{size:g}"
-        _, (after, left, faces) = traced_run(cli, work, slug, design, steps,
-                                             query=[bodies_query, short_query, faces_query])
+
+    def check_built(k, kind, size, answers=None):
+        """The dressup built on the letter's whole rim: one valid solid,
+        the volume taken within its band, no short edge left. `answers`:
+        those of its dressup_steps, run here when not given."""
+        case = f"{source}: letter {k + 1}, {kind} {size:g}"
+        if answers is None:
+            answers = traced_run(cli, work, f"{source}-{k + 1}-{kind}-{size:g}", design,
+                                 dressup_steps(k, kind, size), answers=True)[2]
+        after, left, faces = answers[-3:]
         rounded = body_of(after, body)
         check(rounded.get("kind") == "solid", f"{case}: {body} is {rounded.get('kind')}, not a solid")
         area, offset = section(kind, size)
@@ -462,8 +463,18 @@ def letter_cases(cli, work, source, design, body):
         print(f"ok   {case}: built, {taken:.4f} mm3 taken (the swept section {wanted:.4f} mm3), "
               f"no short edge left in the letter")
 
-    for k, kind, size in cases["built"]:
-        check_built(k, kind, size)
+    # The built cases in one run; where it fails, each alone.
+    steps = [dressup_steps(*case) + [{"cmd": "undo"}] for case in cases["built"]]
+    try:
+        answers = run(cli, work, f"{source}-built", design, sum(steps, []), answers=True)[2]
+    except SystemExit:
+        print(f"{source}: the built cases failed in one run, each alone:")
+        for case in cases["built"]:
+            check_built(*case)
+        fail(f"{source}: the built cases failed in one run, though each builds alone")
+    for i, case in enumerate(cases["built"]):
+        at = sum(len(earlier) for earlier in steps[:i])
+        check_built(*case, answers=answers[at:at + len(steps[i]) - 1])
 
     def preview(k, radius):
         names = [e["name"] for e in letters[k]]
@@ -479,66 +490,16 @@ def letter_cases(cli, work, source, design, body):
         said = str(notices[0].get("message") or "") if notices else ""
         return answer.get("status"), said, str(answer.get("error") or "")
 
-    def explain_built(k, radius):
-        """A rounding expected to be refused that the preview built: what it
-        built (the body, the kernel's checker's findings, the volume taken
-        against the section swept round the rim) and the dressups' trace of
-        how, so that the check's log shows it."""
-        names = [e["name"] for e in letters[k]]
-        steps = [{"cmd": "add_feature", "def": definition(body, "fillet", names, radius)}]
-        slug = f"{source}-{k + 1}-built-{radius:g}"
-        check_query = {"query": "check_geometry", "bodies": [body], "intersections": True}
-        _, (after, checked) = traced_run(cli, work, slug, design, steps, query=[bodies_query, check_query])
-        rounded = body_of(after, body)
-        area, offset = section("fillet", radius)
-        length = sum(float(e["length"]) for e in letters[k])
-        print(f"  built: {rounded.get('kind')}, {volume - float(rounded.get('volume') or 0.0):.4f} mm3 taken "
-              f"(the section swept round the rim {area * (length + 2.0 * math.pi * offset):.4f} mm3), "
-              f"its box {rounded.get('bbox')}")
-        if isinstance(checked, dict):
-            for found in checked.get("bodies") or []:
-                print(f"  checked: valid {found.get('valid')}, counts {found.get('counts')}")
-            print(f"  findings: {json.dumps(checked.get('findings'))[:1500]}")
-        script = os.path.join(work, f"{slug}-script.json")
-        try:
-            again = subprocess.run([cli, "run", script, "--open", design], capture_output=True, text=True,
-                                   errors="replace", timeout=GDB_TIMEOUT,
-                                   env=dict(os.environ, MITCAD_DRESSUP_TRACE="1"))
-        except subprocess.TimeoutExpired:
-            print(f"  the dressups' trace: not done in {GDB_TIMEOUT} s")
-            return
-        lines = again.stderr.splitlines()
-        print(f"  the dressups' trace ({len(lines)} lines):")
-        for line in lines[:TRACED_LINES]:
-            print(f"    {line[:300]}")
-
     for k, radius in cases["fits_or_too_tight"]:
         case = f"{source}: letter {k + 1}, fillet {radius:g}"
         status, said, error = preview(k, radius)
         if status == "ok":
-            print(f"ok   {case}: built")
+            check_built(k, "fillet", radius)
             continue
         check(TOO_TIGHT in said and CORNER_FAILURE not in said + error,
               f"{case}: refused ({status}) without saying it is larger than the tightest bend: "
               f"said {said!r}, for agents {error}")
         print(f"ok   {case}: refused as larger than the tightest bend: {said}")
-
-    for k, radius in cases["too_tight"]:
-        case = f"{source}: letter {k + 1}, fillet {radius:g}"
-        status, said, error = preview(k, radius)
-        if status == "ok":
-            explain_built(k, radius)
-        check(status != "ok", f"{case}: built, not refused as larger than the tightest bend")
-        check(TOO_TIGHT in said, f"{case}: refused ({status}) without saying it is larger than the "
-                                 f"tightest bend: said {said!r}, for agents {error}")
-        check(CORNER_FAILURE not in said + error and "E{" not in said and "import(" not in said,
-              f"{case}: the refusal names the corner's failure or the edge in its words: {said!r}")
-        found = re.search(re.escape(TOO_TIGHT) + r"([0-9.]+) mm fits", said)
-        check(found is not None, f"{case}: no radius that fits in the words: {error}")
-        fitting = float(found.group(1))
-        check(FITTING[0] <= fitting <= FITTING[1],
-              f"{case}: {fitting} mm said to fit, not between {FITTING[0]} and {FITTING[1]}")
-        print(f"ok   {case}: refused: {said}")
 
     # (mitcad#5723) Built as check_built asks, or refused in words that say
     # what the rounding is larger than (the edge's tightest bend, or a face

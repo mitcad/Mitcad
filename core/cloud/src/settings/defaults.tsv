@@ -143,6 +143,7 @@ view/quick_snapshot_format	png
 browser/consumeSketches	false
 browser/sketchButtons	false
 browser/sketchButtonClick	double
+browser/sketchButtonEyes	false
 browser/activateButtonPlace	classic
 browser/showEyePlace	classic
 browser/rowSpacing	standard
@@ -288,5 +289,6 @@ view/timelineHidden	false
 view/toolbarPanelHidden	false
 projects/panel	false
 projects/panelTopBar	false
+projects/previews	false
 drawings/panelWidth	280
 commandSearch/width	520

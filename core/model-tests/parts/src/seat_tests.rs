@@ -57,7 +57,11 @@ fn near3(a: [f64; 3], b: [f64; 3]) -> bool {
 }
 
 /// The mount frame a feature's result keeps: its origin and its axis.
-fn mount(doc: &Document<MockKernel>, uid: FeatureUid, name: &str) -> ([f64; 3], [f64; 3]) {
+pub(crate) fn mount(
+    doc: &Document<MockKernel>,
+    uid: FeatureUid,
+    name: &str,
+) -> ([f64; 3], [f64; 3]) {
     let frame = doc
         .last_result()
         .result(uid)

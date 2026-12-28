@@ -8,23 +8,23 @@
 # (mitcad-cli mcp --connect), on the reported design: two disjoint
 # 10 x 10 x 5 boxes, F2.b0 at x 0 to 10 and F4.b0 at x 20 to 30.
 #   1. F4.b0 hidden with set_body_visible (the bodies query says visible
-#      false): a plain 3MF, a 3MF for Bambu Studio and an STL without
-#      bodies answer bodies ["F2.b0"] and hold that box alone in the file;
-#      "bodies": [] writes both; a hidden body listed is written. A URDF
+#      false): a plain 3MF and an STL without bodies answer bodies
+#      ["F2.b0"] and hold that box alone in the file; "bodies": [] writes
+#      both; a hidden body listed is written. A URDF
 #      package whose folder is a link out of the folder for designs is
 #      refused with overwrite, the link's target as it was; one whose
 #      folders are not there yet is written (mitcad#6158).
 #      A Display State saved then and F4.b0 shown again (mitcad#6142,
-#      GitHub #1871): an STL and a 3MF with "display_state" write F2.b0
-#      alone, both boxes stay shown and no undo step is made.
-#   2. Print Regions in paint mode on F2.b0 hides it: a 3MF for Bambu
-#      Studio without bodies, with PLA chosen for the painted mesh, writes
-#      the painted mesh alone, filaments [1, 2].
-#   3. Nothing shown: an STL and a 3MF are refused, an existing file kept
-#      as it was with overwrite and no new file made.
-#   4. A URDF package named with "package" (mitcad#6147): written; its
+#      GitHub #1871): an STL with "display_state" writes F2.b0 alone, both
+#      boxes stay shown and no undo step is made.
+#   2. Nothing shown: an STL is refused, an existing file kept as it was
+#      with overwrite and no new file made.
+#   3. A URDF package named with "package" (mitcad#6147): written; its
 #      folder there already, refused without overwrite with its files
 #      kept, and replaced with it.
+# A slicer's 3MF, a painted mesh and repeated placements are the headless
+# test's (tools/cli/mcp-export-visible-test.py): both servers plan an
+# export with the same function (core/mcp/src/export_plan.rs).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-mcp-export-visible-test.sh
@@ -203,9 +203,6 @@ expect_result '[.result[] | {(.uid): (.visible != false)}] | add == {"F2.b0": tr
 export_file hidden-plain.3mf 3mf
 expect_result '.exported == true and .result.bodies == ["F2.b0"]' "a plain 3MF writes F2.b0 alone"
 written hidden-plain.3mf '.meshes == 1' "hidden-plain.3mf holds one box"
-export_file hidden-bambu.3mf 3mf '{"dialect": "bambu_studio"}'
-expect_result '.result.bodies == ["F2.b0"]' "a 3MF for Bambu Studio writes F2.b0 alone"
-written hidden-bambu.3mf '.meshes == 1' "hidden-bambu.3mf holds one box"
 export_file hidden.stl stl
 expect_result '.result.bodies == ["F2.b0"]' "an STL writes F2.b0 alone"
 written hidden.stl '.min == [0, 0, 0] and .max == [10, 10, 5]' "hidden.stl is the box at x 0 to 10 alone"
@@ -235,12 +232,9 @@ model_cmd '[{"cmd": "add_display_state", "name": "One"},
   {"cmd": "set_body_visible", "uid": "F4.b0", "visible": true}]'
 mcp_tool model_query "$(jq -cn --arg d "$DOC" '{document: $d, query: {query: "document"}}')"
 UNDO=$(jq -c '.result | [.undo_depth, .undo]' "$WORK/result.json")
-for format in stl 3mf; do
-  export_file "state.$format" "$format" '{"display_state": "One"}'
-  expect_result '.exported == true and .result.bodies == ["F2.b0"]' "$format by the Display State writes F2.b0 alone"
-done
+export_file state.stl stl '{"display_state": "One"}'
+expect_result '.exported == true and .result.bodies == ["F2.b0"]' "an STL by the Display State writes F2.b0 alone"
 written state.stl '.min == [0, 0, 0] and .max == [10, 10, 5]' "state.stl is the box at x 0 to 10 alone"
-written state.3mf '.meshes == 1' "state.3mf holds one box"
 mcp_tool model_query "$(jq -cn --arg d "$DOC" '{document: $d, query: {query: "document"}}')"
 [ "$(jq -c '.result | [.undo_depth, .undo]' "$WORK/result.json")" = "$UNDO" ] ||
   ui_fail "the export changed the undo history from $UNDO: $(head -c 2000 "$WORK/result.json")"
@@ -250,30 +244,12 @@ expect_result '[.result[] | {(.uid): (.visible != false)}] | add == {"F2.b0": tr
   "both boxes are still shown"
 model_cmd '{"cmd": "set_body_visible", "uid": "F4.b0", "visible": false}'
 
-echo "--- 2. Print Regions hides its source: the painted mesh alone"
-model_cmd '{"cmd": "add_feature", "def": {"type": "print_regions", "body": "F2.b0",
-  "regions": [{"color": [0.86, 0.16, 0.16], "picks": [{"height": {"from": 1, "to": 3}}]}]}}'
-mcp_tool model_query "$(jq -cn --arg d "$DOC" '{document: $d, query: {query: "bodies"}}')"
-PAINTED=$(jq -c '[.result[] | select(.visible != false) | .uid]' "$WORK/result.json")
-[ "$(jq 'length' <<< "$PAINTED")" = 1 ] || ui_fail "not one painted mesh shown: $(head -c 2000 "$WORK/result.json")"
-echo "ok   the painted mesh $PAINTED is the one body shown"
-# A material chosen makes a print project, whose colours print with
-# filaments of their own (without one: geometry only, one filament).
-model_cmd "$(jq -cn --argjson p "$PAINTED" '{cmd: "set_body_material", uid: $p[0], material: "pla"}')"
-export_file painted.3mf 3mf '{"dialect": "bambu_studio"}'
-jq -e --argjson painted "$PAINTED" '.result.bodies == $painted and .result.filaments == [1, 2]' \
-  "$WORK/result.json" > /dev/null ||
-  ui_fail "the slicer's 3MF is not the painted mesh alone with filaments [1, 2]: $(head -c 2000 "$WORK/result.json")"
-echo "ok   the slicer's 3MF has the painted mesh alone, filaments [1, 2]"
-written painted.3mf '.meshes == 1' "painted.3mf holds one mesh"
-
-echo "--- 3. Nothing shown: refused, no file made or replaced"
-model_cmd "$(jq -cn --argjson p "$PAINTED" '{cmd: "set_body_visible", uid: $p[0], visible: false}')"
+echo "--- 2. Nothing shown: refused, no file made or replaced"
+model_cmd '{"cmd": "set_body_visible", "uid": "F2.b0", "visible": false}'
 printf 'kept as it was' > "$DESIGNS/kept.stl"
-for name in kept.stl none.stl none.3mf; do
-  format=${name##*.}
-  mcp_call model_export "$(jq -cn --arg d "$DOC" --arg p "$name" --arg f "$format" \
-    '{document: $d, path: $p, format: $f, overwrite: true}')"
+for name in kept.stl none.stl; do
+  mcp_call model_export "$(jq -cn --arg d "$DOC" --arg p "$name" \
+    '{document: $d, path: $p, format: "stl", overwrite: true}')"
   [ "$(jq -r '.result.isError // false' "$WORK/answer.json")" = true ] ||
     ui_fail "$name: nothing shown was not refused: $(head -c 2000 "$WORK/answer.json")"
   jq -e '.error | tostring | contains("no visible bodies")' "$WORK/result.json" > /dev/null ||
@@ -282,10 +258,9 @@ for name in kept.stl none.stl none.3mf; do
 done
 [ "$(cat "$DESIGNS/kept.stl")" = "kept as it was" ] || ui_fail "the refused export replaced kept.stl"
 [ -e "$DESIGNS/none.stl" ] && ui_fail "a refused export made none.stl"
-[ -e "$DESIGNS/none.3mf" ] && ui_fail "a refused export made none.3mf"
 echo "ok   no file was made or replaced"
 
-echo "--- 4. A URDF package's folder: replaced only with overwrite"
+echo "--- 3. A URDF package's folder: replaced only with overwrite"
 model_cmd '{"cmd": "set_body_visible", "uid": "F2.b0", "visible": true}'
 # urdf_arguments overwrite: robot.urdf's export as the package arm.
 urdf_arguments() {
@@ -306,4 +281,4 @@ grep -q '<name>arm</name>' "$DESIGNS/arm/package.xml" || ui_fail "overwrite did 
 echo "ok   with overwrite the package is replaced"
 bridge_close
 ui_stop_app
-echo "PASS"
+ui_finish "MCP export of the shown bodies"

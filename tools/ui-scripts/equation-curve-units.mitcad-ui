@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# Two equation curves copied from a millimetre design into an inch design
+# (mitcad#6908), edited there in their panels: the numbers without units in
+# their formulas and ranges stay millimetres. Run by
+# tools/ui-equation-curve-units-test.sh, which makes the design and reads the
+# file saved at the end.
+wait-idle
+
+# 1. The 3D Equation Curve (t, 0, 5 t / (10 mm)), t a length from 0 to 10:
+#    its panel opens with the range's unit written out and previews the curve
+#    as it is; a new formula is read in millimetres too.
+mark
+dblclick-logged '^Timeline EquationCurve1 at '
+wait-log '^Editing F[0-9]+ with 3D Equation Curve'
+wait-log '^Preview curve: .*from \(0\.000, 0\.000, 0\.000\) to \(10\.000, 0\.000, 5\.000\)'
+wait-idle
+expect-input-text end_x '^10 mm$'
+mark
+type-in '^Panel 3D Equation Curve input z at ' '6 * t / (10 mm)'
+wait-log '^Preview curve: .*from \(0\.000, 0\.000, 0\.000\) to \(10\.000, 0\.000, 6\.000\)'
+wait-idle
+button '^OK$'
+wait-log '^Edited F[0-9]+'
+wait-idle
+
+# 2. The sketch's Equation Curve y = x^2 / 20, x from 0 to 10, on 8 points:
+#    a double-click midway along its middle piece opens it. Its upper end lies
+#    behind the orientation cube, where the second click of a double-click
+#    would meet an arrow that the pointer has made appear.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F[0-9]+ \(Sketch1\)'
+key F6
+wait-idle
+mark
+sketch-dblclick 5 1.25
+wait-log '^Command Edit Equation Curve started'
+wait-log '^Edit Equation Curve opened on explicit: c[0-9]+, 8 points from p[0-9]+ \(0\.000, 0\.000\) to p[0-9]+ \(10\.000, 5\.000\), open$'
+wait-idle
+expect-input-text start_x '^0 mm$'
+expect-input-text end_x '^10 mm$'
+mark
+type-in '^Panel Edit Equation Curve input y at ' 'x^2 / 20 + 1'
+wait-log '^Preview Edit Equation Curve curve: c[0-9]+, 8 points from p[0-9]+ \(0\.000, 1\.000\) to p[0-9]+ \(10\.000, 6\.000\), open, deviation '
+wait-idle
+button '^OK$'
+wait-log '^Edited equation curve c[0-9]+, explicit y = x\^2 / 20 \+ 1, x from 0 mm to 10 mm'
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -319,7 +319,7 @@ pub(super) fn rebind(
 /// line that boundary still has, the other side's boundary keeping the rest
 /// as a free edge. None when the boundary no longer lies along the seam in
 /// one stretch.
-fn shortened(
+pub(super) fn shortened(
     before: &SheetState,
     after: &SheetState,
     port: &ShapePort,

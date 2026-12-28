@@ -9,9 +9,10 @@
 # Linux: the shared steps tools/ui-scripts/edit-in-place-tabs.mitcad-ui
 # click the lent part's own tab, the holder's tab, the lent notice's Show
 # holder.mitcad and both tabs' close buttons (Continue Editing) at the
-# places the tabs log by index, in the Floating and the Docked layout, each
-# at 1280 x 800 and at 900 x 700; then edit-in-place-windows.mitcad-ui
-# with the designs in windows of their own (Floating). The driver's clicks
+# places the tabs log by index, in the Floating and the Docked layout at
+# 900 x 700, the narrow window (the Linux test has 1280 x 800 too); then
+# edit-in-place-windows.mitcad-ui with the designs in windows of their own
+# (Floating, 1280 x 800). The driver's clicks
 # go to the widgets at the places the window logs, so session 0's 1024x768
 # desktop, which may hold the 1280 x 800 window to its own size, changes
 # nothing the steps read.
@@ -67,9 +68,7 @@ function Run-Script([string]$Script, [string]$Chrome, [int]$Width, [int]$Height)
   Ui-StopApp
 }
 
-Run-Script 'edit-in-place-tabs' 'floating' 1280 800
 Run-Script 'edit-in-place-tabs' 'floating' 900 700
-Run-Script 'edit-in-place-tabs' 'docked' 1280 800
 Run-Script 'edit-in-place-tabs' 'docked' 900 700
 Run-Script 'edit-in-place-windows' 'floating' 1280 800
 foreach ($variable in 'MITCAD_TEST_INPUT', 'MITCAD_TEST_WINDOW_WIDTH', 'MITCAD_TEST_WINDOW_HEIGHT', 'MITCAD_TEST_RUN') {

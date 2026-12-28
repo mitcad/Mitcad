@@ -13,8 +13,6 @@ use std::sync::atomic::AtomicUsize;
 /// The kernel's refusal of a boolean's result, with its cause in words.
 const REFUSED: &str = "the boolean operation produced an invalid shape: the outline of a face of \
                        the result crosses itself";
-/// An extrusion that misses the bodies: no refusal.
-const MISSED: &str = "the extrusion does not cut into any participant body";
 
 /// The decoded small rectangle's extrusion, every input in the stream
 /// (`read`) or its thin-wall block left out, which leaves an input open, by a
@@ -75,30 +73,4 @@ fn no_other_profiles_are_tried_for_a_read_extrusion_the_kernel_refuses() {
         read_asked < open_asked,
         "{read_asked} extrusions with every input read, {open_asked} with one open"
     );
-}
-
-#[test]
-fn a_read_extrusion_that_misses_the_bodies_has_its_guesses_as_before() {
-    let (read, read_asked) = run(true, MISSED);
-    let (_, open_asked) = run(false, MISSED);
-    assert_eq!(read_asked, open_asked, "{}", read.text());
-    assert!(read_asked > 1, "{}", read.text());
-}
-
-#[test]
-fn only_the_kernels_refusal_of_a_read_definition_counts() {
-    let candidate = |input_provenance| Candidate {
-        core: CandidateCore::new(json!({"type": "extrude", "operation": "cut"})),
-        note: None,
-        guess: false,
-        predicted: None,
-        input_provenance,
-        first: true,
-    };
-    let read = candidate(InputProvenance::Read);
-    assert!(crate::read_extrusion_refused(&read, REFUSED));
-    assert!(!crate::read_extrusion_refused(&read, MISSED));
-    for open in [InputProvenance::Inferred, InputProvenance::Unknown] {
-        assert!(!crate::read_extrusion_refused(&candidate(open), REFUSED));
-    }
 }

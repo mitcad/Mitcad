@@ -22,7 +22,6 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'project-again-successor.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/project-again-successor.json') --save $design
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) { Ui-Fail 'project again successor fixture creation failed' }
-$env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/project-again-successor.mitcad-ui'
 $env:MITCAD_TEST_STEP_MS = '100'
 Ui-StartApp 'project-again-successor' @('--ui=qt', '--no-mcp', '--open', $design)

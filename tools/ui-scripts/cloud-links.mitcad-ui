@@ -50,7 +50,6 @@ expect-document-windows 2
 wait-log "^Document tabs shown: 'housing[^']*' 'housing v1'$" 30
 expect-never '^Cloud link question:'
 expect-never '^Cloud link panel: shown, .*housing'
-screenshot ${MITCAD_CLOUD_SHOTS}/l2-opened.png
 
 # 2. A later start's link, through the socket: a copy of someone else's,
 # the other design chosen in the panel.
@@ -59,7 +58,6 @@ wait-log '^Cloud link panel: shown, 2 designs [(]hex-key-holder[.]mitcad [|] hex
 wait-log '^Cloud link panel: in sight$'
 wait-log '^Cloud link panel open at [0-9]+,[0-9]+$'
 wait-idle
-screenshot ${MITCAD_CLOUD_SHOTS}/l3-copy-panel.png
 click-row cloudLinkDesigns 1
 wait-log '^Cloud link panel: selected hex-key-tray[.]mitcad$'
 button '^Open as Copy$' cloudLinkOpenCopy
@@ -68,7 +66,6 @@ wait-log '^Cloud link panel: hidden$'
 wait-log '^Cloud link: opened a copy of [0-9a-f-]{36} from the Community, license MIT, design hex-key-tray[.]mitcad$' 120
 wait-idle
 expect-document-windows 3
-screenshot ${MITCAD_CLOUD_SHOTS}/l4-copy.png
 
 # 3. A hostile link.
 mark

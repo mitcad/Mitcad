@@ -224,7 +224,7 @@ fn a_boring_bar_is_drawn_in_the_bore_and_mismatches_are_refused() {
         (
             json!({"kind": "turning"}),
             json!({"insert": "RCMT 1204M0"}),
-            "Insert shape R is not supported yet (S, T, C, D, E, M and V are).",
+            "Insert shape R is not supported yet (S, T, C, D, E, M, V and W are).",
         ),
         (
             json!({"kind": "grooving", "width": "3 mm"}),
@@ -379,6 +379,37 @@ fn kept_tool(doc: &Document<MockKernel>) -> Value {
 
 /// Tools and designs without an insert read, show and are kept as before:
 /// no `insert` in the tool, and an empty one is none.
+/// The other lathe tools have a picture too, from their own values.
+#[test]
+fn grooving_parting_and_threading_tools_have_an_outline() {
+    let doc = lathe_doc();
+    for shape in [
+        json!({"kind": "grooving", "width": 3, "nose_radius": 0.2}),
+        json!({"kind": "parting", "width": 3}),
+        json!({"kind": "threading", "angle": 60, "inside": true}),
+    ] {
+        let answer = shape_of(
+            &doc,
+            json!({"number": 2, "shape": shape, "diameter": 20, "flute_length": 2, "length": 40}),
+        );
+        assert_eq!(answer["tool"]["shape"]["kind"], shape["kind"]);
+        for part in ["insert", "holder"] {
+            assert!(
+                answer["outline"][part].as_array().unwrap().len() >= 4,
+                "{answer}"
+            );
+        }
+        assert!(answer.get("back_angle").is_none(), "{answer}");
+    }
+    // A turning tool whose insert is not described still has none.
+    let plain = shape_of(
+        &doc,
+        json!({"number": 2, "shape": {"kind": "turning", "nose_radius": 0.4},
+               "diameter": 20, "flute_length": 3, "length": 30}),
+    );
+    assert!(plain.get("outline").is_none(), "{plain}");
+}
+
 #[test]
 fn tools_without_an_insert_are_as_before() {
     let mut doc = lathe_doc();
@@ -405,4 +436,76 @@ fn tools_without_an_insert_are_as_before() {
     );
     assert!(shape.get("outline").is_none());
     assert_eq!(shape["tool"]["shape"]["nose_radius"], json!(0.0));
+}
+
+/// The code of a grooving, parting or threading tool read; other texts are
+/// none.
+#[test]
+fn a_grooving_or_threading_tools_code_is_read() {
+    let doc = lathe_doc();
+    let read =
+        |code: &str| query(&doc, json!({"query": "cam_lathe_code", "code": code}))["code"].clone();
+    assert_eq!(
+        read("MGIVL 2520-3"),
+        json!({"kind": "grooving", "hand": "left", "inside": true, "size": 20.0, "width": 3.0,
+               "min_bore": 25.0})
+    );
+    assert_eq!(
+        read("SER 2020K16; 16ER AG60"),
+        json!({"kind": "threading", "hand": "right", "inside": false, "size": 20.0, "angle": 60.0,
+               "full_profile": false})
+    );
+    assert_eq!(read("PCLNR 2525 M12"), Value::Null);
+}
+
+/// A trigon insert and its holder, like the other ISO codes.
+#[test]
+fn a_trigon_insert_goes_by_its_codes() {
+    let shape = shape_of(
+        &lathe_doc(),
+        json!({"number": 2, "shape": {"kind": "turning"}, "diameter": 25, "flute_length": 3, "length": 30,
+               "insert": {"insert": "WNMG 080408", "holder": "MWLNR 2525 M08"}}),
+    );
+    assert_eq!(shape["tool"]["shape"]["nose_radius"], json!(0.8));
+    assert_eq!(shape["tool"]["insert"]["tip_angle"], json!(80.0));
+    assert_eq!(shape["back_angle"], json!(5.0));
+}
+
+/// The grooving, parting and threading tools of MitCad's turning library
+/// have the values their own codes say.
+#[test]
+fn the_default_lathe_tools_agree_with_their_codes() {
+    let (_, text) = mitcad_model::cam::tool_library::DEFAULT_TOOL_LIBRARIES
+        .iter()
+        .find(|(id, _)| *id == "mitcad-turning-metric")
+        .unwrap();
+    let library: Value = serde_json::from_str(text).unwrap();
+    let doc = lathe_doc();
+    let mut seen = 0;
+    for entry in library["tools"].as_array().unwrap() {
+        let tool = &entry["tool"];
+        let shape = &tool["shape"];
+        if !["grooving", "parting", "threading"].contains(&shape["kind"].as_str().unwrap()) {
+            continue;
+        }
+        seen += 1;
+        let part = &tool["catalog"]["part_number"];
+        let code = query(&doc, json!({"query": "cam_lathe_code", "code": part}))["code"].clone();
+        assert_eq!(code["kind"], shape["kind"], "{part}");
+        assert_eq!(code["size"], tool["diameter"], "{part}");
+        for key in ["width", "angle", "inside"] {
+            if !code[key].is_null() {
+                assert_eq!(code[key], shape[key], "{part}: {key}");
+            }
+        }
+        if !code["min_bore"].is_null() {
+            assert_eq!(code["min_bore"], tool["min_bore"], "{part}");
+        }
+        assert_eq!(
+            code["full_profile"] == json!(true),
+            shape["kind"] == "threading" && shape["tip_radius"].is_null(),
+            "{part}"
+        );
+    }
+    assert_eq!(seen, 32);
 }

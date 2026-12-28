@@ -3,7 +3,10 @@
 #include "framework/ModelMessages.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <functional>
+#include <memory>
 #include <utility>
 
 #include <QByteArrayView>
@@ -21,6 +24,7 @@
 #include "../framework/NoticePlaces.hpp"
 #include "../framework/QueryAnswer.hpp"
 #include "../framework/StepTimings.hpp"
+#include "../library/MountFrames.hpp"
 #include "../mcp/LogNames.hpp"
 #include "SnapshotKey.hpp"
 
@@ -182,6 +186,55 @@ QHash<QString, QString> conditionValuesOf(const TimedQueries& queries, const QJs
   return values;
 }
 
+// DocumentSnapshot::timelineKey from the answers' texts. Of the features all
+// but their light bulbs, which the strip does not show and the History list
+// draws again by itself.
+QByteArray timelineKeyOf(QByteArrayView timeline, QByteArrayView components, QByteArrayView joints,
+                         QByteArrayView mounts, const QVector<DocumentSnapshot::Occurrence>& occurrences) {
+  snapshotkey::Builder key;
+  snapshotkey::eachMember(timeline, [&](QByteArrayView name, qsizetype, qsizetype value, qsizetype end) {
+    const QByteArrayView part = timeline.sliced(value, end - value);
+    key.add(name);
+    if (name == QByteArrayView("features")) {
+      key.add(snapshotkey::withoutMember(snapshotkey::withoutMember(part, "visible"), "visible_set"));
+    } else {
+      key.add(part);
+    }
+  });
+  key.add(snapshotkey::member(components, "active"));
+  key.addMembers(snapshotkey::member(components, "components"), {"uid", "name", "color", "variants"});
+  // Which occurrences there are, of what and where; not where they stand.
+  QByteArray placed;
+  const std::function<void(const QVector<DocumentSnapshot::Occurrence>&)> place =
+      [&](const QVector<DocumentSnapshot::Occurrence>& level) {
+        placed.append('(');
+        for (const DocumentSnapshot::Occurrence& occurrence : level) {
+          placed.append(occurrence.uid.toUtf8()).append(' ').append(occurrence.component.toUtf8());
+          place(occurrence.children);
+        }
+        placed.append(')');
+      };
+  place(occurrences);
+  key.add(placed);
+  // What each joint, constraint set and rigid group joins.
+  const QByteArrayView list = snapshotkey::member(joints, "joints");
+  QByteArray sides;
+  snapshotkey::eachValue(list, [&](qsizetype start, qsizetype end) {
+    const QByteArrayView joint = list.sliced(start, end - start);
+    sides.append(snapshotkey::member(joint, "uid"));
+    for (const char* side : {"a", "b"}) {
+      sides.append('\t');
+      sides.append(snapshotkey::member(snapshotkey::member(joint, side), "path"));
+    }
+    sides.append('\t');
+  });
+  key.add(sides);
+  key.addMembers(snapshotkey::member(joints, "constraints"), {"uid", "rows"});
+  key.addMembers(snapshotkey::member(joints, "rigid_groups"), {"uid", "occurrences"});
+  key.add(mounts);
+  return key.take();
+}
+
 } // namespace
 
 DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
@@ -217,6 +270,10 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   // Trailing zeros and the angles' places (mitcad#3618).
   snapshot.sketchNumbers = sketch::SketchNumberStyles::fromUnits(units);
   snapshot.units = units;
+  // The files a save writes (mitcad#7241): in the answer while there are any.
+  for (const QJsonValue& format : document.value(QStringLiteral("export_on_save")).toArray()) {
+    snapshot.exportOnSave << format.toString();
+  }
   // The key: every list read here that the Browser shows is in it, each at
   // its place; one left out keeps the rows of items that are gone
   // (mitcad#6412: a deleted sketch block's; the display states the same).
@@ -233,6 +290,7 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   key.add(snapshotkey::withoutMember(profilesAnswer.text, "hash"));
   key.add(snapshotkey::member(documentAnswer.text, "units"));
   key.add(snapshotkey::member(documentAnswer.text, "display"));
+  key.add(snapshotkey::member(documentAnswer.text, "export_on_save"));
   // A list's answer into the key as it is.
   const auto listed = [&queries, &key](const char* name) {
     const QueryAnswer answer = queries.ask(name);
@@ -264,10 +322,27 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   const QueryAnswer jointsAnswer = queries.ask("joints");
   key.add(jointsAnswer.text);
   snapshot.joints = jointsAnswer.value.toObject();
+  snapshot.answers = {{QStringLiteral("components"), componentsAnswer.value},
+                      {QStringLiteral("bodies"), bodiesAnswer.value},
+                      {QStringLiteral("joints"), jointsAnswer.value}};
   // Sheet-metal bodies with their rules and Flat Patterns (mitcad#210).
-  snapshot.sheets = listedIfKnown("sheet_bodies");
+  try {
+    const QueryAnswer sheets = queries.ask("sheet_bodies");
+    key.add(sheets.text);
+    snapshot.sheets = sheets.value.toArray();
+    snapshot.answers.insert(QStringLiteral("sheet_bodies"), sheets.value);
+  } catch (const std::exception&) {
+    key.add({});
+  }
   // The boards a Bend Board bent and the shape each has now.
   snapshot.boardStates = listedIfKnown("board_states");
+  // The bodies where they are placed: what the view shows next, and no part
+  // of the key.
+  try {
+    snapshot.answers.insert(QStringLiteral("instances"), queries.ask("instances").value);
+  } catch (const std::exception&) {
+    // Asked again by whoever shows them, with its error.
+  }
   // Motion studies and contact sets (mitcad#454).
   snapshot.motionStudies = listed("motion_studies");
   snapshot.contactSets = listed("contact_sets");
@@ -312,11 +387,13 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     key.add({});
   }
   // Mounted components whose holes a later step left behind (mitcad#4374).
+  QByteArray mountsText;
   try {
     const QueryAnswer answer = queries.ask("build_mounts");
     const QJsonObject mounts = answer.value.toObject();
     // A dissolved mount changes only its record, and its timeline cell goes.
-    key.add(snapshotkey::member(answer.text, "mounts"));
+    mountsText = snapshotkey::member(answer.text, "mounts").toByteArray();
+    key.add(mountsText);
     snapshot.buildMounts = mounts.value(QStringLiteral("mounts")).toArray(); // mitcad#4578
     for (const QJsonValue& value : mounts.value(QStringLiteral("mounts")).toArray()) {
       const QJsonObject mount = value.toObject();
@@ -680,6 +757,8 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   }
   snapshot.occurrences = occurrencesOf(components.value(QStringLiteral("occurrences")).toArray());
   setPaths(snapshot.occurrences, QString());
+  snapshot.timelineKey = timelineKeyOf(timelineAnswer.text, componentsAnswer.text, jointsAnswer.text, mountsText,
+                                       snapshot.occurrences);
 
   for (const QJsonValue& value : bodies) {
     const QJsonObject b = value.toObject();
@@ -694,6 +773,7 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     body.visible = b.value(QStringLiteral("visible")).toBool(true);
     body.transparent = b.value(QStringLiteral("transparent")).toBool();
     body.mesh = b.value(QStringLiteral("mesh")).toBool();
+    body.reference = b.value(QStringLiteral("reference")).toBool(); // mitcad#7196
     body.kind = b.value(QStringLiteral("kind")).toString(); // mitcad#4534
     body.folder = b.value(QStringLiteral("folder")).toString(); // mitcad#1802
     body.lastFeature = b.value(QStringLiteral("last_feature")).toString(); // mitcad#1704
@@ -726,7 +806,102 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     }
     snapshot.bodies.insert(body.uid, body);
   }
+  snapshot.lookups();
   return snapshot;
+}
+
+struct DocumentSnapshot::Lookups {
+  // What they were made from. A list changed since is another one: these
+  // copies keep the old one alive, so that a change copies it first.
+  QVector<Feature> features;
+  QVector<Component> components;
+  QVector<Occurrence> occurrences;
+  QJsonObject joints;
+
+  QHash<QString, QVector<qsizetype>> featuresOf;
+  QHash<QString, QVector<qsizetype>> infillsOf;
+  QHash<QString, qsizetype> componentAt;
+  QHash<QString, QString> pathOf;
+  QHash<QString, QJsonObject> joint;
+  QHash<QString, QJsonObject> jointDof;
+  QHash<QString, int> occurrenceDof;
+
+  bool madeFrom(const DocumentSnapshot& snapshot) const {
+    const auto same = [](const auto& a, const auto& b) { return a.size() == b.size() && a.constData() == b.constData(); };
+    return same(features, snapshot.features) && same(components, snapshot.components) &&
+           same(occurrences, snapshot.occurrences) && joints == snapshot.joints;
+  }
+};
+
+namespace {
+
+std::atomic<int> madeLookups{0};
+
+// Of more than one of a key the first counts, as in a search from the start.
+template <typename Value>
+void insertFirst(QHash<QString, Value>& table, const QString& key, const Value& value) {
+  if (!table.contains(key)) {
+    table.insert(key, value);
+  }
+}
+
+} // namespace
+
+int DocumentSnapshot::lookupsMade() { return madeLookups; }
+
+const DocumentSnapshot::Lookups& DocumentSnapshot::lookups() const {
+  if (m_lookups && m_lookups->madeFrom(*this)) {
+    return *m_lookups;
+  }
+  ++madeLookups;
+  const auto made = std::make_shared<Lookups>();
+  made->features = features;
+  made->components = components;
+  made->occurrences = occurrences;
+  made->joints = joints;
+  for (qsizetype i = 0; i < features.size(); ++i) {
+    made->featuresOf[features.at(i).component].append(i);
+    if (!features.at(i).infillBody.isEmpty()) {
+      made->infillsOf[features.at(i).infillBody].append(i);
+    }
+  }
+  for (qsizetype i = 0; i < components.size(); ++i) {
+    insertFirst(made->componentAt, components.at(i).uid, i);
+  }
+  const std::function<void(const QVector<Occurrence>&)> place = [&](const QVector<Occurrence>& level) {
+    for (const Occurrence& occurrence : level) {
+      insertFirst(made->pathOf, occurrence.uid, occurrence.path);
+      place(occurrence.children);
+    }
+  };
+  place(occurrences);
+  for (const QJsonValue& value : joints.value(QStringLiteral("joints")).toArray()) {
+    const QJsonObject joint = value.toObject();
+    insertFirst(made->joint, joint.value(QStringLiteral("uid")).toString(), joint);
+  }
+  // A constraint set (mitcad#148) as a joint of the kind "constraint", with
+  // its first row's sides.
+  for (const QJsonValue& value : joints.value(QStringLiteral("constraints")).toArray()) {
+    QJsonObject set = value.toObject();
+    const QJsonObject row = set.value(QStringLiteral("rows")).toArray().first().toObject();
+    set.insert(QStringLiteral("kind"), QStringLiteral("constraint"));
+    set.insert(QStringLiteral("a"), row.value(QStringLiteral("a")));
+    set.insert(QStringLiteral("b"), row.value(QStringLiteral("b")));
+    insertFirst(made->joint, set.value(QStringLiteral("uid")).toString(), set);
+  }
+  for (const QJsonValue& value : joints.value(QStringLiteral("dof")).toArray()) {
+    const QJsonObject dof = value.toObject();
+    insertFirst(made->jointDof, dof.value(QStringLiteral("component")).toString(), dof);
+    for (const QJsonValue& unitValue : dof.value(QStringLiteral("units")).toArray()) {
+      const QJsonObject unit = unitValue.toObject();
+      const int freedom = unit.value(QStringLiteral("dof")).toInt();
+      for (const QJsonValue& uid : unit.value(QStringLiteral("occurrences")).toArray()) {
+        insertFirst(made->occurrenceDof, uid.toString(), freedom);
+      }
+    }
+  }
+  m_lookups = made;
+  return *m_lookups;
 }
 
 QString DocumentSnapshot::TimelineEntry::title() const {
@@ -793,21 +968,11 @@ DocumentSnapshot::TimelinePlace placeIn(const QVector<int>& order, int place) {
   return found;
 }
 
-// The path to an occurrence among `occurrences` and below them.
-QString pathTo(const QVector<DocumentSnapshot::Occurrence>& occurrences, const QString& uid) {
-  for (const DocumentSnapshot::Occurrence& occurrence : occurrences) {
-    if (occurrence.uid == uid) {
-      return occurrence.path;
-    }
-    const QString inside = pathTo(occurrence.children, uid);
-    if (!inside.isEmpty()) {
-      return inside;
-    }
-  }
-  return QString();
-}
-
 } // namespace
+
+QString DocumentSnapshot::Feature::shownName(const QString& featureType, const QString& name) {
+  return featureType == QStringLiteral("joint_origin") ? mountOriginWords(name) : name;
+}
 
 const DocumentSnapshot::TimelineEntry* DocumentSnapshot::timelineEntry(const QString& uid) const {
   for (const TimelineEntry& entry : timelineEntries) {
@@ -882,7 +1047,9 @@ DocumentSnapshot::TimelinePlace DocumentSnapshot::reorderPlace(const QString& ui
   return placeIn(order, index);
 }
 
-QString DocumentSnapshot::occurrencePath(const QString& occurrence) const { return pathTo(occurrences, occurrence); }
+QString DocumentSnapshot::occurrencePath(const QString& occurrence) const {
+  return lookups().pathOf.value(occurrence);
+}
 
 const DocumentSnapshot::Feature* DocumentSnapshot::feature(const QString& uid) const {
   const auto found = featureIndex.constFind(uid);
@@ -1130,12 +1297,25 @@ QStringList DocumentSnapshot::conditionParts(const QString& condition) const {
 }
 
 const DocumentSnapshot::Component* DocumentSnapshot::component(const QString& uid) const {
-  for (const Component& component : components) {
-    if (component.uid == uid) {
-      return &component;
-    }
+  const auto& table = lookups().componentAt;
+  const auto found = table.constFind(uid);
+  return found != table.cend() ? &components.at(*found) : nullptr;
+}
+
+QVector<const DocumentSnapshot::Feature*> DocumentSnapshot::featuresOf(const QString& component) const {
+  QVector<const Feature*> found;
+  for (const qsizetype at : lookups().featuresOf.value(component)) {
+    found.append(&features.at(at));
   }
-  return nullptr;
+  return found;
+}
+
+QVector<const DocumentSnapshot::Feature*> DocumentSnapshot::infillsOf(const QString& body) const {
+  QVector<const Feature*> found;
+  for (const qsizetype at : lookups().infillsOf.value(body)) {
+    found.append(&features.at(at));
+  }
+  return found;
 }
 
 QString DocumentSnapshot::componentName(const QString& uid) const {
@@ -1407,46 +1587,13 @@ QJsonObject DocumentSnapshot::explodeView(const QString& name) const {
   return QJsonObject();
 }
 
-QJsonObject DocumentSnapshot::joint(const QString& uid) const {
-  for (const QJsonValue& value : joints.value(QStringLiteral("joints")).toArray()) {
-    if (value.toObject().value(QStringLiteral("uid")).toString() == uid) {
-      return value.toObject();
-    }
-  }
-  // A constraint set (mitcad#148) as a joint of the kind "constraint", with
-  // its first row's sides.
-  for (const QJsonValue& value : joints.value(QStringLiteral("constraints")).toArray()) {
-    QJsonObject set = value.toObject();
-    if (set.value(QStringLiteral("uid")).toString() == uid) {
-      const QJsonObject row = set.value(QStringLiteral("rows")).toArray().first().toObject();
-      set.insert(QStringLiteral("kind"), QStringLiteral("constraint"));
-      set.insert(QStringLiteral("a"), row.value(QStringLiteral("a")));
-      set.insert(QStringLiteral("b"), row.value(QStringLiteral("b")));
-      return set;
-    }
-  }
-  return QJsonObject();
-}
+QJsonObject DocumentSnapshot::joint(const QString& uid) const { return lookups().joint.value(uid); }
 
 QJsonObject DocumentSnapshot::jointDof(const QString& component) const {
-  for (const QJsonValue& value : joints.value(QStringLiteral("dof")).toArray()) {
-    if (value.toObject().value(QStringLiteral("component")).toString() == component) {
-      return value.toObject();
-    }
-  }
-  return QJsonObject();
+  return lookups().jointDof.value(component);
 }
 
-int DocumentSnapshot::occurrenceDof(const QString& uid) const {
-  for (const QJsonValue& value : joints.value(QStringLiteral("dof")).toArray()) {
-    for (const QJsonValue& unit : value.toObject().value(QStringLiteral("units")).toArray()) {
-      if (unit.toObject().value(QStringLiteral("occurrences")).toArray().contains(uid)) {
-        return unit.toObject().value(QStringLiteral("dof")).toInt();
-      }
-    }
-  }
-  return -1;
-}
+int DocumentSnapshot::occurrenceDof(const QString& uid) const { return lookups().occurrenceDof.value(uid, -1); }
 
 QJsonObject DocumentSnapshot::sheet(const QString& body) const {
   for (const QJsonValue& value : sheets) {
@@ -1505,6 +1652,8 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("composite_curve"), QStringLiteral("composite-curve")},
       // Curve Through Points (mitcad#4130).
       {QStringLiteral("curve_through_points"), QStringLiteral("curve-through-points")},
+      // Silhouette Curve (mitcad#7003).
+      {QStringLiteral("silhouette_curve"), QStringLiteral("silhouette-curve")},
       {QStringLiteral("reference_faces"), QStringLiteral("link")},
       {QStringLiteral("reference_edges"), QStringLiteral("link")},
       {QStringLiteral("base"), QStringLiteral("base-feature")},
@@ -1561,6 +1710,8 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("sheet_contour_roll"), QStringLiteral("sheet-contour-roll")},
       // Swept Flange (mitcad#6670).
       {QStringLiteral("sheet_swept_flange"), QStringLiteral("sheet-swept-flange")},
+      // Jog (mitcad#7240).
+      {QStringLiteral("sheet_jog"), QStringLiteral("sheet-jog")},
       // Motion links (mitcad#466).
       {QStringLiteral("motion_link"), QStringLiteral("motion-link")},
       // Emboss (mitcad#458).
@@ -1581,6 +1732,7 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("boundary_surface"), QStringLiteral("boundary-surface")},
       {QStringLiteral("match_surface"), QStringLiteral("match-surface")},
       {QStringLiteral("fair_surface"), QStringLiteral("fair-surface")},
+      {QStringLiteral("rebuild_surface"), QStringLiteral("rebuild-surface")},
       // Plastic part features (mitcad#459).
       {QStringLiteral("plastic_rule"), QStringLiteral("plastic")},
       {QStringLiteral("boss"), QStringLiteral("plastic")},
@@ -1626,6 +1778,8 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("boundary_fill"), QStringLiteral("boundary-fill")},
       // Cell Grid (mitcad#2238).
       {QStringLiteral("cell_grid"), QStringLiteral("cell-grid")},
+      // Living Hinge (mitcad#7214).
+      {QStringLiteral("living_hinge"), QStringLiteral("living-hinge")},
       // Cone (mitcad#2239).
       {QStringLiteral("cone"), QStringLiteral("cone")},
       // Wood Joint (mitcad#2604).
@@ -1676,6 +1830,8 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("infill_zones"), QStringLiteral("infill-zones")},
       // Wing (mitcad#6185).
       {QStringLiteral("wing"), QStringLiteral("wing")},
+      // Wing Structure (mitcad#7196).
+      {QStringLiteral("wing_structure"), QStringLiteral("wing-structure")},
   };
   return icons.value(type, QStringLiteral("feature"));
 }

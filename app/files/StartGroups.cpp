@@ -39,6 +39,7 @@
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
+#include "../framework/KeptCallback.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/TestSync.hpp"
@@ -126,7 +127,8 @@ public:
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   }
 
-  std::function<void(const QPoint& global)> menu;
+  // Kept while its menu is open: the rows can be made again meanwhile.
+  KeptCallback<void(const QPoint& global)> menu;
   // The drag's steps (StartGroups): true when the event was the drag's.
   std::function<bool(QMouseEvent*)> pressed;
   std::function<bool(QMouseEvent*)> moved;
@@ -215,11 +217,13 @@ protected:
     if (released && released(event)) {
       setDown(false);
       event->accept();
+      emit QAbstractButton::released(); // as Qt's own release says it (HeldRows)
       return;
     }
     if (event->button() == Qt::LeftButton && trailingClicked && trailingRect().contains(event->position().toPoint())) {
       setDown(false);
       event->accept();
+      emit QAbstractButton::released();
       trailingClicked();
       return;
     }
@@ -410,7 +414,8 @@ QString freeFolderName(const CloudSpaces* cloud, const QString& parentId) {
 
 } // namespace
 
-StartGroups::StartGroups(Host host, QWidget* parent) : QWidget(parent), m_host(std::move(host)) {
+StartGroups::StartGroups(Host host, QWidget* parent)
+    : QWidget(parent), m_host(std::move(host)), m_held(this, [this] { rebuild(); }) {
   setObjectName(QStringLiteral("startPageGroups"));
   m_layout = new QVBoxLayout(this);
   m_layout->setContentsMargins(0, 0, 0, 0);
@@ -527,6 +532,7 @@ QAbstractButton* StartGroups::addRow(const RowInfo& info) {
   auto* row = new GroupRow(look, info.depth, QString(), info.name);
   row->setCheckable(info.kind != RowInfo::Kind::Header && info.kind != RowInfo::Kind::Add);
   connect(row, &QAbstractButton::clicked, this, [this, row] { rowClicked(row); });
+  m_held.watch(row);
   row->menu = [this, row](const QPoint& global) { rowMenu(row, global); };
   if (info.kind == RowInfo::Kind::Folder || info.kind == RowInfo::Kind::Project) {
     row->pressed = [this, row](QMouseEvent* event) {
@@ -673,7 +679,21 @@ void StartGroups::addNameField(const spaces::Group& group, const QString& parent
   });
 }
 
+bool StartGroups::rowHeld() const {
+  // A row that is dragged is not down any more.
+  if (m_dragging && m_pressed && m_pressed->isVisible()) {
+    return true;
+  }
+  return std::any_of(m_rows.cbegin(), m_rows.cend(), [](const QPointer<QWidget>& widget) {
+    return HeldRows::down(qobject_cast<const QAbstractButton*>(widget.data()));
+  });
+}
+
 void StartGroups::rebuild() {
+  // Not between a row's press and its release: the click would be lost.
+  if (m_held.putOff(rowHeld())) {
+    return;
+  }
   if (m_editField) {
     m_editText = m_editField->text();
   }
@@ -1154,6 +1174,9 @@ void StartGroups::rowMenu(QAbstractButton* row, const QPoint& global) {
       qInfo().noquote() << QStringLiteral("Context menu tooltip: %1: %2").arg(move->text(), move->toolTip());
     }
     qInfo().noquote() << QStringLiteral("Context menu tooltip: %1: %2").arg(remove->text(), remove->toolTip());
+    if (m_host.menuShown) {
+      m_host.menuShown(QStringLiteral("project"));
+    }
     QAction* chosen = execMenu(&menu, global);
     if (chosen != nullptr && chosen == sync) {
       qInfo().noquote() << QStringLiteral("Start page sync: %1").arg(logname::project(info.name));
@@ -1227,6 +1250,9 @@ void StartGroups::rowMenu(QAbstractButton* row, const QPoint& global) {
   QAction* remove = menu.addAction(tr("Delete from MitCad Cloud…"));
   remove->setEnabled(entry.manageable());
   logMenu();
+  if (m_host.menuShown) {
+    m_host.menuShown(folder ? QStringLiteral("cloud folder") : QStringLiteral("cloud project"));
+  }
   QAction* chosen = execMenu(&menu, global);
   if (chosen == nullptr) {
     return;
@@ -1277,6 +1303,9 @@ void StartGroups::headerMenu(const spaces::Group& group, const QPoint& global) {
   newFolder->setEnabled(group.role == QLatin1String("editor") || group.role == QLatin1String("manager"));
   QAction* add = menu.addAction(group.addText);
   qInfo().noquote() << QStringLiteral("Context menu: %1 | %2").arg(newFolder->text(), add->text());
+  if (m_host.menuShown) {
+    m_host.menuShown(QStringLiteral("cloud group"));
+  }
   QAction* chosen = execMenu(&menu, global);
   if (chosen == newFolder) {
     startNewFolder(group, group.rootId);
@@ -1393,7 +1422,7 @@ void StartGroups::commitProjectName(const QString& name) {
     QString problem;
     if (!m_host.renameProject || !m_host.renameProject(root, name, &problem)) {
       m_editProblem = problem;
-      qInfo().noquote() << QStringLiteral("Start page name refused: %1").arg(problem);
+      qInfo().noquote() << QStringLiteral("Start page name refused: %1").arg(logname::text(problem));
       rebuild();
       return;
     }
@@ -1445,7 +1474,7 @@ void StartGroups::commitName() {
   const QString problem = spaces::nameProblem(name);
   if (!problem.isEmpty()) {
     m_editProblem = problem;
-    qInfo().noquote() << QStringLiteral("Start page name refused: %1").arg(problem);
+    qInfo().noquote() << QStringLiteral("Start page name refused: %1").arg(logname::text(problem));
     rebuild();
     return;
   }
@@ -1458,7 +1487,7 @@ void StartGroups::commitName() {
     if (!error.isEmpty() && taken) {
       // Asked again in place, with the reason under the name.
       m_editProblem = error;
-      qInfo().noquote() << QStringLiteral("Start page name refused: %1").arg(error);
+      qInfo().noquote() << QStringLiteral("Start page name refused: %1").arg(logname::text(error));
       rebuild();
       return;
     }

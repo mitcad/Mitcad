@@ -1,5 +1,5 @@
 [
-  {"comment": "SPDX-License-Identifier: MIT. A glue flap (mitcad#1939): on a 2 mm board sheet 100 x 60 (rules F1, sketch F2, Face F3), add_glue_flap on its right edge: the flange's profile sketch (its plane F4 and sketch F5, before the flange) made a trapezoid slanting in by 15 degrees at both ends, the flange F6 30 long with that profile."},
+  {"comment": "SPDX-License-Identifier: MIT. A glue flap (mitcad#1939): on a 2 mm board sheet 100 x 60 (rules F1, sketch F2, Face F3), add_glue_flap on its right edge: the flange's profile sketch (its plane F4 and sketch F5, before the flange) made a trapezoid slanting in by 15 degrees at both ends, the flange F6 30 long with that profile. The wall's front face is the trapezoid: its root 60 - 2 x 2 = 56, its far side 56 - 2 x 30 tan 15 = 39.923048, (56 + 39.923048) / 2 x 30 = 1438.845727 mm2."},
   {"cmd": "add_feature", "def": {"type": "sheet_rules", "process": "board", "thickness": 2, "bend_radius": 0.25,
     "allowance": {"type": "bend_deduction", "deduction": 2}, "reference_side": "front",
     "bend_relief": {"type": "round", "width": 1, "depth": 1}, "corner_relief": {"type": "round", "width": 1, "depth": 1}}},
@@ -18,5 +18,6 @@
     "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c6[c5,c7]"}},
     "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 30}, "position": "inside"}},
   {"expect": {"feature": "F6", "status": "ok", "bodies": 1}},
+  {"expect": {"query": {"query": "measure", "a": {"body": "F3.b0", "face": "F6:sheet_front(0)"}}, "result": {"a": {"area": 1438.8457268119896}}}},
   {"expect": {"query": {"query": "sheet_process"}, "result": {"process": "board"}}}
 ]

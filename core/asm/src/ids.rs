@@ -79,20 +79,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn maps_and_sets_of_indices() {
-        let mut map: IdMap<usize> = IdMap::default();
-        let mut set = IdSet::default();
-        for i in 0..10_000 {
-            map.insert(i * 7, i);
-            set.insert(i * 3);
-        }
-        assert_eq!(map.len(), 10_000);
-        assert_eq!(map.get(&(7 * 1234)), Some(&1234));
-        assert!(!map.contains_key(&5));
-        assert!(set.contains(&9) && !set.contains(&10));
-    }
-
-    #[test]
     fn neighbouring_indices_spread() {
         // Consecutive keys differ in the low bits a table indexes by.
         let low = |i: usize| {

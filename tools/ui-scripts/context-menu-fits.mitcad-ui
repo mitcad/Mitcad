@@ -10,8 +10,11 @@
 # (Interference first: the linked design placed twice enables it,
 # mitcad#2685);
 # the component's Show All Sketches and Hide All Sketches in Sketches ▸,
-# Assembly Pose and Pose Component… in Pose ▸. The menu of a linked
-# component (Bracket:1, mitcad#5640) fits too, its own entries in Link ▸.
+# Assembly Pose and Pose Component… in Pose ▸, Move Up and Move Down in
+# Order ▸, what the view draws and picks of it in In the View ▸
+# (mitcad#7392: Show All, Including Nested came to the top level). The menu
+# of a linked component (Bracket:1, mitcad#5640) fits too, its own entries
+# in Link ▸. Both have at most 36 rows (docs/ui-reference/menus.md).
 #
 # Run by tools/ui-context-menu-fits-test.sh in the Floating and the Docked
 # layout, on the design tools/ui-scripts/context-menu-fits.json makes.
@@ -28,10 +31,12 @@ context-menu-logged '^Browser Root/Part:1 at ' keep-open
 wait-log '^Context menu: '
 expect-log '^Context menu Sketches: Show All Sketches [|] Hide All Sketches$'
 expect-log '^Context menu Pose: Assembly Pose [|] Pose Component…$'
-expect-log '^Context menu: .*[|] Sketches [|]'
+expect-log '^Context menu Order: Move Up [|] Move Down$'
+expect-log '^Context menu In the View: Show When… [|] Transparent [|] Selectable [|] Hide Origins$'
+expect-log '^Context menu: .*[|] Sketches [|] Show All, Including Nested [|]'
 expect-log '^Context menu: .*[|] Pose [|]'
 expect-no-log '^Context menu: .*Show All Sketches'
-expect-popup-fits
+expect-popup-fits 36
 key Escape
 wait-idle
 key Escape
@@ -47,7 +52,7 @@ wait-log '^Context menu: '
 expect-log '^Context menu Link: Show as Envelope… [|] Show All as Envelope… [|] Show in Full [|] Update Link [|] Update All Links [|] Choose Linked Parts…$'
 expect-log '^Context menu: .*[|] Edit Options… [|] Link [|]'
 expect-no-log '^Context menu: .*(Envelope|Show in Full|Update Link|Choose Linked Parts)'
-expect-popup-fits
+expect-popup-fits 36
 key Escape
 wait-idle
 key Escape
@@ -76,7 +81,7 @@ mark
 click-logged '^Body F2[.]b0 at ' right
 wait-log '^Context menu: '
 expect-selection 1 0
-expect-log '^Context menu Inspect: Interference [|] Draft Analysis [|] .*Check Geometry'
+expect-log '^Context menu Inspect: Interference [|] Manufacturing Check [|] Draft Analysis [|] .*Check Geometry'
 expect-log '^Context menu: .*[|] Inspect [|] Add Comment [|]'
 expect-no-log '^Context menu: .*Zebra'
 expect-popup-fits

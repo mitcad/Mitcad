@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -95,6 +96,11 @@ struct SkinExtra {
   std::vector<std::vector<gp_Pnt>> matches;
   std::vector<std::size_t> numbers;
   std::vector<std::optional<gp_Dir>> crossing;
+  // (mitcad#7369) The matches are the sections' corners (loft_corners.hpp),
+  // not points a person gave: where an edge is cut between them, every
+  // piece runs by arc length, so that two sides beside a cut that all the
+  // sections run through smoothly are tangent along it.
+  bool by_length = false;
 };
 
 ShapePtr skinned_loft(const std::vector<SkinSection>& sections, const LoftEnd& start, const LoftEnd& end,
@@ -124,5 +130,20 @@ PointMatched matched_at_points(const std::vector<SkinSection>& sections, const N
 // such a side as a clamped surface, which the kernel's offset does not take
 // outward. True when a face changed.
 bool periodic_closed_sides(const TopoDS_Shape& loft);
+
+// --- For the pairing of sections at their corners (loft_corners.hpp,
+// mitcad#7369)
+
+// Per section, whether it is run the other way round when closed sections
+// are matched at points, so that each goes round as the one before it (a
+// point section and the first one never are).
+std::vector<bool> turned_sections(const std::vector<SkinSection>& sections);
+
+// Whether OCCT's matching gives the sections as many edges each.
+bool kernel_matches(const std::vector<SkinSection>& sections);
+
+// The i-th of `count` sections in words: "the first profile", "the last
+// profile" (of three or more), "profile 12".
+std::string section_words(std::size_t i, std::size_t count, const std::string& noun);
 
 } // namespace mitcad::geometry::detail

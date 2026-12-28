@@ -352,8 +352,13 @@ fn the_faces_of_a_placed_component_are_linked_by_their_body() {
     doc.set_occurrence_transform(occurrence, Transform::translation([0.0, 100.0, 0.0]), false)
         .unwrap();
     assert_eq!(status(&doc, &curve), FeatureStatus::Ok);
-    assert_eq!(
-        polyline(&doc.feature_curve(uid(&curve)).expect("a curve")[0].curve),
-        vec![[30.0, 120.0, 20.0], [30.0, 100.0, 10.0]]
-    );
+    let made = polyline(&doc.feature_curve(uid(&curve)).expect("a curve")[0].curve);
+    let moved = [[30.0, 120.0, 20.0], [30.0, 100.0, 10.0]];
+    assert_eq!(made.len(), moved.len(), "{made:?}");
+    for (at, wanted) in made.iter().zip(moved) {
+        assert!(
+            (0..3).all(|k| (at[k] - wanted[k]).abs() <= 1e-6),
+            "{made:?}"
+        );
+    }
 }

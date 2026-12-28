@@ -36,11 +36,14 @@ $config = "$Theme-$Chrome"
 # test, and the 3D side's panels and dialogs to compare them with.
 $tests = @(
   'drafting-quick-select', 'drafting-properties-model', 'drafting-layers', 'drafting-layer-states',
-  'drafting-page-setup', 'drafting-named-views', 'drafting-background', 'drafting-images',
+  # The plot style editor's test begins with the sheet's Page Setup.
+  'drafting-plot-style-editor', 'drafting-named-views', 'drafting-background', 'drafting-images',
   'drafting-spline-edit', 'drafting-pedit', 'drafting-wblock', 'drafting-recover',
   'drafting-command-history', 'drafting-xref-clip-edit', 'drafting-look-reference',
   # Edit Block's faded drawing and the first command's strip (mitcad#5381).
-  'drafting-blocks')
+  'drafting-blocks',
+  # Quick Select, Image Adjust and PDF Adjust (mitcad#5453).
+  'drafting-dialogs')
 if ($Only) { $tests = @($tests | Where-Object { ($Only -split ',') -contains $_ }) }
 
 $env:MITCAD_TEST_LOOK_THEME = $Theme

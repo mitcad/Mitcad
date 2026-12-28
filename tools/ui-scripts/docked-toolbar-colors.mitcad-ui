@@ -21,7 +21,6 @@ wait-idle
 color-scheme dark
 capture window '^Window style: dark, window (#[0-9a-f]+), panels #[0-9a-f]+,' 10
 wait-idle
-sleep 500
 expect-widget-background titleRow ${window} 6
 expect-widget-background titleQuickAccess ${window} 6
 expect-widget-theme titleChat dark
@@ -30,7 +29,6 @@ expect-widget-theme ribbonPanel dark
 color-scheme light
 capture window '^Window style: light, window (#[0-9a-f]+), panels #[0-9a-f]+,' 10
 wait-idle
-sleep 500
 expect-widget-background titleRow ${window} 6
 expect-widget-background titleQuickAccess ${window} 6
 expect-widget-theme titleChat light
@@ -39,7 +37,6 @@ expect-widget-theme ribbonPanel light
 color-scheme dark
 capture window '^Window style: dark, window (#[0-9a-f]+), panels #[0-9a-f]+,' 10
 wait-idle
-sleep 500
 expect-widget-background titleRow ${window} 6
 expect-widget-theme ribbonPanel dark
 expect-never 'TestDriver: FAIL'

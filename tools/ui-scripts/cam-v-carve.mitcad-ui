@@ -113,6 +113,7 @@ wait-log '^CAM operation added: V-Carve 3 to Setup 1' 30
 mark
 command make.cam_generate
 wait-log '^CAM generate Setup 1: V-Carve 1 up_to_date, [1-9][0-9]* moves, .*; V-Carve 2 up_to_date, [1-9][0-9]* moves, .*; V-Carve 3 up_to_date, [1-9][0-9]* moves' 120
+capture movesBefore '^CAM generate Setup 1: V-Carve 1 up_to_date, ([0-9]+) moves, '
 expect-never 'CAM generate Setup 1: .*failed'
 mark
 command file.save
@@ -168,6 +169,8 @@ wait-idle
 mark
 command make.cam_generate
 wait-log '^CAM generate Setup 1: V-Carve 1 up_to_date, [1-9][0-9]* moves' 120
+# The longer text is cut: not the toolpath of the text before it.
+expect-no-log '^CAM generate Setup 1: V-Carve 1 up_to_date, ${movesBefore} moves'
 expect-never 'CAM generate Setup 1: .*failed'
 
 # 6. The typed text shown again; Edit as Sketch.

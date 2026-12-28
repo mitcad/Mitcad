@@ -7,10 +7,9 @@
 //! the pickers' Supplier filters and Supplier Articles have them. The
 //! libraries and the designs are left as they are.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::{Arc, Mutex};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
-use gix::ObjectId;
 use mitcad_model::configurations::{ConfigurationRow, constant_text_in};
 use mitcad_model::expr::Unit;
 use mitcad_model::library::{NON_STANDARD, SupplierPart, standard_in_pattern};
@@ -19,15 +18,16 @@ use mitcad_model::part_options::CutLength;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::kept_designs::Designs;
 use super::manifest::{Manifest, ManifestComponent, Supplier};
-use super::{LibraryCache, LibraryRepo, RepoKind};
+use super::{LibraryCache, RepoKind};
 use crate::VcsError;
 use crate::api::{optional, text};
 
 /// The designations of one size of a component: a configuration row, or
 /// the component itself when its design has no rows.
 #[derive(Debug, Clone, Default, PartialEq)]
-struct SizeNames {
+pub(super) struct SizeNames {
     row: Option<String>,
     /// By each standard the row belongs to.
     names: Vec<String>,
@@ -84,38 +84,24 @@ struct TableOnly {
     parameters: Vec<Value>,
 }
 
-/// The sizes of a component's design at a commit; read once per process,
-/// as a commit never changes.
-fn sizes_of(
-    repo: &LibraryRepo,
-    commit: ObjectId,
-    component: &ManifestComponent,
-) -> Arc<Vec<SizeNames>> {
-    type Read = HashMap<(ObjectId, String), Arc<Vec<SizeNames>>>;
-    static READ: Mutex<Option<Read>> = Mutex::new(None);
-    let key = (commit, component.id.clone());
-    if let Some(sizes) = READ
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()
-        .and_then(|read| read.get(&key))
-    {
-        return sizes.clone();
-    }
-    let design = repo
-        .read(commit, &component.path)
-        .ok()
-        .flatten()
-        .and_then(|data| serde_json::from_slice::<TableOnly>(&data).ok());
-    let Some(design) = design else {
-        return Arc::default();
+/// The sizes of a component of the design read as `design`.
+pub(super) fn design_sizes(design: &Value, component: &ManifestComponent) -> Vec<SizeNames> {
+    let table = TableOnly {
+        configurations: design.get("configurations").cloned(),
+        parameters: design
+            .get("parameters")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default(),
     };
-    let sizes = Arc::new(sizes_in(design, component));
-    READ.lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get_or_insert_with(HashMap::new)
-        .insert(key, sizes.clone());
-    sizes
+    sizes_in(table, component)
+}
+
+/// The sizes of a component of the design file `data`, of which only the
+/// table and the parameters are read; None for one that is no design.
+pub(super) fn file_sizes(data: &[u8], component: &ManifestComponent) -> Option<Vec<SizeNames>> {
+    let table = serde_json::from_slice::<TableOnly>(data).ok()?;
+    Some(sizes_in(table, component))
 }
 
 fn sizes_in(design: TableOnly, component: &ManifestComponent) -> Vec<SizeNames> {
@@ -287,10 +273,10 @@ pub(super) struct OwnArticles {
 }
 
 impl OwnArticles {
-    /// The numbers of `component`; nothing is read without a list.
+    /// The numbers of `component`, of the version `designs`; nothing is
+    /// read without a list.
     pub(super) fn of(
-        repo: &LibraryRepo,
-        commit: ObjectId,
+        designs: &Designs<'_>,
         manifest: &Manifest,
         component: &ManifestComponent,
     ) -> Self {
@@ -301,7 +287,7 @@ impl OwnArticles {
         let known = known_suppliers(manifest);
         let mut rows = BTreeMap::new();
         let mut all = Vec::new();
-        for size in sizes_of(repo, commit, component).iter() {
+        for size in designs.sizes(component).iter() {
             let own = list.articles(size.names.iter().map(String::as_str), &known);
             if !size.lengths.is_empty() {
                 all.extend(list.articles_where(|name| size.has_length(name), &known));
@@ -397,11 +383,13 @@ pub(super) fn library_sizes(cache: &LibraryCache, designations: &[String]) -> Li
         if repo.kind(head) != RepoKind::Library {
             continue;
         }
+        // Not of a version that needs a newer MitCad (mitcad#7272).
         let Some(commit) = repo
-            .newest()
+            .used()
             .ok()
             .flatten()
-            .and_then(|version| repo.resolve(&version.rev).ok())
+            .filter(|used| used.needs.is_none())
+            .and_then(|used| repo.resolve(&used.version.rev).ok())
         else {
             continue;
         };
@@ -416,8 +404,9 @@ pub(super) fn library_sizes(cache: &LibraryCache, designations: &[String]) -> Li
         if found.is_empty() {
             continue;
         }
+        let designs = Designs::new(&repo, commit);
         for component in &manifest.components {
-            for size in sizes_of(&repo, commit, component).iter() {
+            for size in designs.sizes(component).iter() {
                 let mut add = |name: &str, names: &[String]| {
                     if let Some(sizes) = found.get_mut(name) {
                         let sizes = sizes.get_or_insert_default();

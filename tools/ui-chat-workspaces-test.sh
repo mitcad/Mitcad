@@ -71,6 +71,8 @@ else
 fi
 ui_expect_log 'Drawing column ends at ' 'the drawing logged its column end (floating)'
 
-run_layout docked
-ui_expect_log 'Dock state: the default arrangement restored: ' 'Restore Default Layout during Render (docked)'
+if ui_layout_part docked; then
+  run_layout docked
+  ui_expect_log 'Dock state: the default arrangement restored: ' 'Restore Default Layout during Render (docked)'
+fi
 ui_finish 'UI chat in Drawing and Render'

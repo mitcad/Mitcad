@@ -1397,7 +1397,7 @@ Handle(Geom_Curve) curve_on_surface(const Handle(Geom_Surface)& surface, const H
   const Handle(GeomAdaptor_Surface) s = new GeomAdaptor_Surface(surface);
   Approx_CurveOnSurface approx(c, s, pcurve->FirstParameter(), pcurve->LastParameter(), 1e-6);
   approx.Perform(1000, 14, GeomAbs_C2, true, false);
-  if (!approx.IsDone() || !approx.HasResult()) {
+  if (!approx.IsDone() || !approx.HasResult() || !(approx.MaxError3d() <= kMaxApproxError)) {
     throw std::runtime_error("curve on a surface: its approximation failed");
   }
   return approx.Curve3d();

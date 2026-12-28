@@ -10,9 +10,10 @@
 // the cube's face can leave it): 5e-10 rad is one plane to the join
 // (detail::kOneSurfaceAngle, 1e-9) but not to OCCT's merge (1e-12 rad), so
 // the union's top is one face holding both names, the body valid with its
-// six faces; 1e-3 rad is a real crease, which stays, seven faces. Three
-// blocks in a row, the middle one tilted by 5e-10 (copies of a pattern
-// united), make one top too.
+// six faces; 1e-3 rad is a real crease, which stays, seven faces. A top that
+// a block standing in its middle splits is two faces under its name, numbered
+// along x (mitcad#7342: the numbers are given only in the union that is
+// taken).
 
 #include <cmath>
 #include <cstdio>
@@ -23,6 +24,7 @@
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <GProp_GProps.hxx>
 #include <TopExp_Explorer.hxx>
@@ -127,24 +129,28 @@ void test_a_real_crease_stays() {
   CHECK(top.size() == 2);
 }
 
-void test_copies_in_a_row_make_one_top() {
-  const ShapePtr first = block("A", 0.0, 0.0);
-  const ShapePtr middle = block("B", kSide, 5.0e-10);
-  const ShapePtr last = block("C", 2.0 * kSide, 0.0);
-  const ShapePtr united = unite({first.get(), middle.get(), last.get()});
+void test_the_pieces_of_a_split_top_are_numbered() {
+  // Three blocks long; the second stands in its middle third, 5 mm deep.
+  const TopoDS_Shape slab = BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 3.0 * kSide, kSide, kSide).Shape();
+  std::vector<Shape::NamedFace> names;
+  for (TopExp_Explorer it(slab, TopAbs_FACE); it.More(); it.Next()) {
+    const bool top = std::abs(centre(it.Current()).Z() - kSide) < 0.1;
+    names.push_back({it.Current(), {top ? "S:top" : "S:f" + std::to_string(names.size())}});
+  }
+  const Shape first(slab, names);
+  const TopoDS_Shape post = BRepPrimAPI_MakeBox(gp_Pnt(kSide, 0.0, 0.5 * kSide), kSide, kSide, kSide).Shape();
+  const Shape second(post, {});
+  const ShapePtr united = unite({&first, &second});
   CHECK(united != nullptr);
   if (!united) {
     return;
   }
   const std::vector<int> top = tops(*united);
-  std::printf("union same surface: three in a row: %d faces, %zu on top\n", united->face_count(), top.size());
-  CHECK(BRepCheck_Analyzer(united->occt()).IsValid());
-  CHECK(united->face_count() == 6);
-  CHECK(top.size() == 1);
-  if (top.size() == 1) {
-    CHECK(named_from(*united, top.front(), "A"));
-    CHECK(named_from(*united, top.front(), "B"));
-    CHECK(named_from(*united, top.front(), "C"));
+  CHECK(top.size() == 2);
+  for (const int face : top) {
+    const std::string expected = centre(united->face(face)).X() < 1.5 * kSide ? "S:top#0" : "S:top#1";
+    const auto& held = united->face_names(face);
+    CHECK(held.size() == 1 && held.front() == expected);
   }
 }
 
@@ -153,7 +159,7 @@ void test_copies_in_a_row_make_one_top() {
 MITCAD_BUNDLED_TEST(union_same_surface) {
   test::guarded("tops_within_the_join_tolerance_are_one_face", test_tops_within_the_join_tolerance_are_one_face);
   test::guarded("a_real_crease_stays", test_a_real_crease_stays);
-  test::guarded("copies_in_a_row_make_one_top", test_copies_in_a_row_make_one_top);
+  test::guarded("the_pieces_of_a_split_top_are_numbered", test_the_pieces_of_a_split_top_are_numbered);
   if (test::failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

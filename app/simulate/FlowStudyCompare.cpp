@@ -22,6 +22,7 @@
 #include "FlowStudyPanels.hpp"
 #include "GpuFaultLog.hpp"
 #include "SimulationPreferences.hpp"
+#include "mcp/LogNames.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -422,9 +423,13 @@ CommandDef MainWindow::flowRangeCommand() {
         InputNote note;
         const QString study = simulationStudy();
         if (m_flowRange) {
-          note.text = tr("Solving %1's range: %2")
-                          .arg(m_flowRange->study,
-                               simulate::rangeProgressText(parseObject((*m_flowRange->prepared)->progress())));
+          // Once canceled, no second Cancel Range (mitcad#6426).
+          if (m_flowRangeCanceling) {
+            note.text = simulationCancelingText(SimulationWork::Range);
+            return note;
+          }
+          note.text = simulate::rangeSolvingText(m_flowRange->study,
+                                                 parseObject((*m_flowRange->prepared)->progress()));
           note.actions = {tr("Cancel Range")};
           return note;
         }
@@ -446,9 +451,7 @@ CommandDef MainWindow::flowRangeCommand() {
           }
         }
         if (!added.isEmpty()) {
-          note.text = tr("%1. Solve Range also adds %2 to the study's design parameters.")
-                          .arg(simulate::rangeEstimateText({{QStringLiteral("steps"), steps}}),
-                               added.join(QStringLiteral(", ")));
+          note.text = simulate::rangeAddsText(steps, added);
           note.actions = {tr("Solve Range")};
           return note;
         }
@@ -661,15 +664,35 @@ void MainWindow::fillFlowRange(CommandState& state, bool chosen) {
   }
 }
 
+bool MainWindow::stopFlowRange() {
+  if (!m_flowRange || m_flowRangeCanceling) {
+    return false;
+  }
+  m_flowRangeCanceling = true;
+  qInfo().noquote() << QStringLiteral("Flow study %1 range cancelling").arg(m_flowRange->study);
+  (*m_flowRange->prepared)->cancel();
+  return true;
+}
+
 void MainWindow::cancelFlowRange() {
-  if (m_flowRange) {
-    qInfo().noquote() << QStringLiteral("Flow study %1 range cancelling").arg(m_flowRange->study);
-    (*m_flowRange->prepared)->cancel();
+  // Cancel Range disabled until it stops, "Canceling …" at once
+  // (mitcad#6426).
+  if (stopFlowRange()) {
+    const QString text = simulationCancelingText(SimulationWork::Range);
+    qInfo().noquote() << QStringLiteral("Simulation work canceling: %1").arg(text);
+    showStatus(text, NoticeLevel::Progress);
+    updateActions();
+    refreshFlowPanel();
   }
 }
 
 void MainWindow::solveFlowRange(const QString& study, const QJsonArray& parameters) {
   if (m_flowRange || parameters.isEmpty()) {
+    return;
+  }
+  // One at a time (mitcad#6426): a solve or a meshing that runs first.
+  if (m_simulationSolve || m_simulationMeshing) {
+    showHint(tr("%1: Cancel Solve stops it.").arg(simulationWorkText()));
     return;
   }
   if (modelBusy()) {
@@ -694,7 +717,7 @@ void MainWindow::solveFlowRange(const QString& study, const QJsonArray& paramete
       !runModelCommand({{QStringLiteral("cmd"), QStringLiteral("set_simulation_parameters")},
                         {QStringLiteral("name"), study},
                         {QStringLiteral("parameters"), QJsonArray::fromStringList(names)}})) {
-    qInfo().noquote() << QStringLiteral("Flow study %1 range refused: %2").arg(study, m_lastError);
+    qInfo().noquote() << QStringLiteral("Flow study %1 range refused: %2").arg(study, logname::text(m_lastError));
     return;
   }
   auto run = std::make_shared<FlowRangeRun>();
@@ -707,20 +730,27 @@ void MainWindow::solveFlowRange(const QString& study, const QJsonArray& paramete
   try {
     run->prepared.emplace(idleDocument().prepare_simulation_range(rustStr(compactJson(command))));
   } catch (const std::exception& e) {
-    qInfo().noquote() << QStringLiteral("Flow study %1 range refused: %2").arg(study, modelText(e));
+    qInfo().noquote() << QStringLiteral("Flow study %1 range refused: %2").arg(study, logname::text(modelText(e)));
     showStatus(errorText(e), NoticeLevel::Error);
     return;
   }
   m_flowRange = run;
-  updateActions();
+  m_flowRangeStudy = study;
+  m_flowRangeOf = {study, simulationIdentity(study)};
+  m_flowRangeCanceling = false;
+  updateActions(); // Solve is its Cancel Range (mitcad#6426)
   qInfo().noquote() << QStringLiteral("Flow study %1 range started: %2")
                            .arg(study, QString::fromUtf8(QJsonDocument(parameters).toJson(QJsonDocument::Compact)));
   auto* timer = new QTimer(this);
   timer->setInterval(250);
   connect(timer, &QTimer::timeout, this, [this, run] {
+    if (m_flowRange != run) {
+      return; // let go with its design (detachSimulationWork)
+    }
+    run->study = simulationWorkName(m_flowRangeStudy, m_flowRangeOf);
     const QJsonObject progress = parseObject((*run->prepared)->progress());
-    showStatus(tr("Solving %1's range: %2").arg(run->study, simulate::rangeProgressText(progress)),
-               NoticeLevel::Progress);
+    // Cancel beside it (mitcad#6426).
+    showSimulationProgress(simulate::rangeSolvingText(run->study, progress), SimulationWork::Range);
     const int done = progress.value(QStringLiteral("done")).toInt();
     if (done != run->done) {
       run->done = done;
@@ -740,17 +770,31 @@ void MainWindow::solveFlowRange(const QString& study, const QJsonArray& paramete
     }
   });
   thread->setObjectName(QStringLiteral("simulation range"));
+  keepSimulationThread(thread); // waited for when the window closes (mitcad#6426)
   connect(thread, &QThread::finished, this, [this, run, thread, timer] {
     timer->stop();
     timer->deleteLater();
     thread->deleteLater();
+    if (m_flowRange != run) { // its design closed before it stopped
+      qInfo().noquote() << QStringLiteral("Flow study %1 range ended after its design closed").arg(run->study);
+      return;
+    }
+    const bool gone = m_flowRangeStudy.isEmpty(); // its study was deleted (mitcad#7414)
+    run->study = gone ? m_flowRangeOf.name : m_flowRangeStudy;
     m_flowRange.reset();
+    m_flowRangeStudy.clear();
+    m_flowRangeCanceling = false;
     updateActions();
     refreshFlowPanel();
+    simulate::logGpuFault(run->study); // the device's own error (mitcad#3882)
     if (!run->error.isEmpty()) {
-      qInfo().noquote() << QStringLiteral("Flow study %1 range stopped: %2").arg(run->study, run->error);
-      simulate::logGpuFault(run->study); // the device's own error (mitcad#3882)
+      qInfo().noquote() << QStringLiteral("Flow study %1 range stopped: %2").arg(run->study, logname::text(run->error));
       showStatus(userText(run->error), NoticeLevel::Error);
+      return;
+    }
+    if (gone) {
+      qInfo().noquote() << QStringLiteral("Flow study %1 range ended after its study was deleted").arg(run->study);
+      showStatus(simulationGoneText(run->study), NoticeLevel::Information);
       return;
     }
     const QJsonObject range = flowQuery("simulation_range", run->study);

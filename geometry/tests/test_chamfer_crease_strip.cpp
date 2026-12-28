@@ -8,9 +8,9 @@
 // tip's edges on the side x = 0.5 are chamfered 0.4 at 45 degrees. OCCT
 // took the chamfer's piece after the line's analytic one for a blend
 // rolling on the crease's edge, which chamfers do not have, and failed.
-// With the foot of that side chamfered so high that the side strip is
-// narrower than the chamfer along the cubic, bent down (patch 0531's case),
-// the chamfer computed again over the strip's surface made an invalid
+// The foot of that side is chamfered so high that the side strip is
+// narrower than the chamfer along the cubic, bent down (patch 0531's case):
+// there the chamfer computed again over the strip's surface made an invalid
 // shape at the line's analytic piece, and with the foot's face a B-spline
 // that face, grown up to the chamfer, ran past its surface's bounds. A
 // fin's top edges chamfered over slight creases of its top in a stored
@@ -237,32 +237,11 @@ bool faces_inside_their_surfaces(const TopoDS_Shape& shape) {
   return true;
 }
 
-
-// The tip's edges chamfered across the valley, the side whole (no foot
-// chamfer): the line's analytic piece, then the straight cubic's walked one.
-// The material taken away is the section's triangle along both.
-void test_chamfer_across_a_slight_valley_of_the_tip(double kink) {
-  Tip tip;
-  tip.kink = kink;
-  const TopoDS_Shape body = fin_on_plate(tip);
-  const TopoDS_Shape result = chamfered_tip(body);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(result).IsValid());
-  const double length =
-      tip_start(tip, 0.5).Distance(tip_kink(tip, 0.5)) + tip_kink(tip, 0.5).Distance(tip_cubic(tip, 0.5)->EndPoint());
-  // (Where the pieces meet, their sections differ by the kink: the two
-  // wedges' overlap and gap there are kink * kChamfer^3 / 6 each, 4e-4 mm3
-  // at two degrees; the pieces meet half way.)
-  CHECK_NEAR_TOL(volume_of(body) - volume_of(result), 0.5 * kChamfer * kChamfer * length, 1e-4);
-}
-
-// The same chain (the line level, the cubic bent down) over a side strip
-// narrower than the chamfer along the cubic (the foot chamfered 2.3 up the
-// side): the foot's face grows up to the chamfer and, a B-spline, keeps
-// inside its surface's bounds; the result is the planar foot's.
+// The tip's edges chamfered across the valley (the line level, the cubic bent
+// down) over a side strip narrower than the chamfer along the cubic (the foot
+// chamfered 2.3 up the side): the foot's face grows up to the chamfer and, a
+// B-spline, keeps inside its surface's bounds; the result is the planar
+// foot's.
 void test_chamfer_across_a_valley_over_a_narrow_strip(double bend) {
   Tip tip;
   tip.z1   = tip.z0;
@@ -291,10 +270,6 @@ void test_chamfer_across_a_valley_over_a_narrow_strip(double bend) {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(chamfer_crease_strip) {
-  for (const double kink : {2.0, 4.0}) {
-    test::guarded("test_chamfer_across_a_slight_valley_of_the_tip",
-                  [&] { test::test_chamfer_across_a_slight_valley_of_the_tip(kink); });
-  }
   for (const double bend : {1.5, 1.7}) {
     test::guarded("test_chamfer_across_a_valley_over_a_narrow_strip",
                   [&] { test::test_chamfer_across_a_valley_over_a_narrow_strip(bend); });

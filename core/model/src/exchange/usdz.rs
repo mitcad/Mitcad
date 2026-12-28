@@ -96,7 +96,7 @@ impl Materials {
                     self.textures.insert(index, t.clone());
                 }
                 Err(why) => self.warnings.push(format!(
-                    "{}: {why}; its base colour is written",
+                    "{}: {why}; its base color is written",
                     if appearance.name.is_empty() {
                         key
                     } else {

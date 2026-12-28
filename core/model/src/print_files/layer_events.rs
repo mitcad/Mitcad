@@ -254,7 +254,7 @@ fn write_prusa(shared: &Shared<'_>, changes: &ChangeExport, out: &mut ExportOutp
                         && differs(start, target)
                     {
                         out.warnings.push(format!(
-                            "{}: PrusaSlicer changes the colour only at {} mm (a colour change of \
+                            "{}: PrusaSlicer changes the color only at {} mm (a color change of \
                              the one filament): {} prints with the settings of {}",
                             plate.label,
                             mm(event.height),

@@ -237,6 +237,14 @@ fn api(service: &Service, force: bool, stale: Option<&str>) -> Result<Api> {
     Ok(Api::new(session.service.clone(), session.access.clone()))
 }
 
+/// The access token of the session of `service` for a request the
+/// application sends itself (a library's picture, mitcad#7304), refreshed
+/// as [`with_api`]'s: before it expires, and once `refused`, the one the
+/// service answered 401 to, is still the session's.
+pub(crate) fn access_token(service: &Service, refused: Option<&str>) -> Result<String> {
+    api(service, refused.is_some(), refused).map(|api| api.token().to_owned())
+}
+
 /// Runs `call` with the session's API; once more after a refresh when the
 /// service refuses the access token.
 pub fn with_api<T>(service: &Service, mut call: impl FnMut(&Api) -> Result<T>) -> Result<T> {

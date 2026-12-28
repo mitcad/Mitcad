@@ -31,7 +31,7 @@ $env:MITCAD_TEST_INPUT = $workflow
 $env:MITCAD_TEST_STEP_MS = '100'
 Ui-StartApp 'sketch-keep-selection' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle
-if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail 'kept selection driver timed out' }
+if (-not $script:UiProcess.WaitForExit(210000)) { Ui-Fail 'kept selection driver timed out' }
 $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "kept selection driver failed (exit code $exitCode)"

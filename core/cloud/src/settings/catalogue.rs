@@ -478,6 +478,12 @@ pub const RULES: &[Rule] = &[
     ),
     synced(
         "view",
+        Switch,
+        "browser/sketchButtonEyes",
+        "Sketch eyes on feature rows",
+    ),
+    synced(
+        "view",
         Text,
         "browser/activateButtonPlace",
         "Activate button's place",
@@ -1181,6 +1187,12 @@ pub const RULES: &[Rule] = &[
     ),
     synced(
         "layout",
+        Switch,
+        "projects/previews",
+        "Projects panel previews",
+    ),
+    synced(
+        "layout",
         Number,
         "drawings/panelWidth",
         "Drawing panel width",
@@ -1250,6 +1262,7 @@ pub const RULES: &[Rule] = &[
     device("commands/"),
     device("panel-defaults/"),
     device("materials/recent"),
+    device("materials/datasetRegion"),
     device("appearances/recent"),
     device("render/favoriteAppearances"),
     device("render/recentAppearances"),
@@ -1264,9 +1277,16 @@ pub const RULES: &[Rule] = &[
     device("designFolds/"),
     device("panelLayouts"),
     device("panelLayouts/"),
+    // Keyboard Shortcuts' named sets (mitcad#7316): the keys in use are the
+    // synced group's.
+    device("shortcutSets/"),
     device("toolbarPins"),
     device("toolbarPins/"),
     device("editInPlace/lent"),
+    // The folder and the files of Export on Save, by the design's file
+    // (mitcad#7241).
+    device("exportOnSave"),
+    device("exportOnSave/"),
     // Folders and programs of this computer.
     device("textures/folders"),
     device("textures/libraryAsked"),
@@ -1324,6 +1344,9 @@ pub const RULES: &[Rule] = &[
     device("testFlight/"),
     // That a trial version has taken the release's preferences.
     device("trial/"),
+    // How the Keyboard Shortcuts window lists the commands (mitcad#7315), as
+    // Edit Parameters' order above; the keys themselves are "shortcuts/".
+    device("keyboardShortcuts/"),
 ];
 
 /// The row of a settings key; `None` for a key without a class, which

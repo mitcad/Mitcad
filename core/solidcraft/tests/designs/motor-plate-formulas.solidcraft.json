@@ -1,0 +1,27 @@
+{
+  "format": "solidcraft/102",
+  "name": "Motor plate",
+  "units": "mm",
+  "params": [
+    {"name": "size", "expr": "90 mm", "unit": "mm"},
+    {"name": "spacing", "expr": "60 mm", "unit": "mm"},
+    {"name": "t", "expr": "8 mm", "unit": "mm"},
+    {"name": "r", "expr": "10 mm", "unit": "mm"},
+    {"name": "bore", "expr": "30 mm", "unit": "mm"}
+  ],
+  "features": [
+    {"id": 1, "name": "Wide bar", "type": "box", "param_names": ["d1", "d2", "d3"], "corner": ["-size / 2", "r - size / 2", "0"], "length": "size", "width": "size - 2 * r", "height": "t", "operation": "new_body", "body_names": ["Plate"]},
+    {"id": 2, "name": "Deep bar", "type": "box", "param_names": ["d4", "d5", "d6"], "corner": ["0", "0", "t / 2"], "length": "size - 2 * r", "width": "size", "height": "t", "operation": "join", "centred": true},
+    {"id": 3, "name": "Corner1", "type": "cylinder", "param_names": ["d7", "d8"], "base": ["size / 2 - r", "size / 2 - r", "0"], "axis": [0, 0, 1], "radius": "r", "height": "t", "operation": "join"},
+    {"id": 4, "name": "Corner2", "type": "cylinder", "param_names": ["d9", "d10"], "base": ["r - size / 2", "size / 2 - r", "0"], "axis": [0, 0, 1], "radius": "r", "height": "t", "operation": "join"},
+    {"id": 5, "name": "Corner3", "type": "cylinder", "param_names": ["d11", "d12"], "base": ["r - size / 2", "r - size / 2", "0"], "axis": [0, 0, 1], "radius": "r", "height": "t", "operation": "join"},
+    {"id": 6, "name": "Corner4", "type": "cylinder", "param_names": ["d13", "d14"], "base": ["size / 2 - r", "r - size / 2", "0"], "axis": [0, 0, 1], "radius": "r", "height": "t", "operation": "join"},
+    {"id": 7, "name": "Bore", "type": "hole", "param_names": ["d15"], "position": [0, 0, 8], "at": ["0", "0", "t"], "direction": [0, 0, -1], "diameter": "bore", "hole": {"type": "simple"}},
+    {"id": 8, "name": "Mount1", "type": "hole", "param_names": ["d16"], "position": [-30, 30, 8], "at": ["-spacing / 2", "spacing / 2", "t"], "direction": [0, 0, -1], "diameter": "6 mm", "hole": {"type": "simple"}},
+    {"id": 9, "name": "Mount2", "type": "hole", "param_names": ["d17"], "position": [-30, -30, 8], "at": ["-spacing / 2", "-spacing / 2", "t"], "direction": [0, 0, -1], "diameter": "6 mm", "hole": {"type": "simple"}},
+    {"id": 10, "name": "Mount3", "type": "hole", "param_names": ["d18"], "position": [30, -30, 8], "at": ["spacing / 2", "-spacing / 2", "t"], "direction": [0, 0, -1], "diameter": "6 mm", "hole": {"type": "simple"}},
+    {"id": 11, "name": "Mount4", "type": "hole", "param_names": ["d19", "d20", "d21"], "position": [30, 30, 8], "direction": [0, 0, -1], "diameter": "6 mm", "hole": {"type": "simple"}, "references": [{"edge": [45, 0, 8], "distance": "(size - spacing) / 2"}, {"edge": [0, 45, 8], "distance": "(size - spacing) / 2"}]},
+    {"id": 12, "name": "Peg", "type": "cylinder", "param_names": ["d22", "d23", "d24", "d25"], "base": [0, -30, 8], "axis": [0, 0, 1], "radius": "3 mm", "height": "5 mm", "operation": "join", "references": [{"edge": [-45, 0, 8], "distance": "size / 2"}, {"edge": [0, -45, 8], "distance": "(size - spacing) / 2"}]}
+  ],
+  "next_id": 13
+}

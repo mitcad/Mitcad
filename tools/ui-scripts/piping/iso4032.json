@@ -1,0 +1,8 @@
+[
+{"comment": "Hexagon nut, of the test library of Piping (mitcad#7161)."},
+{"cmd": "add_parameter", "name": "Size", "unit": "Text", "expression": "'M16'"},
+{"cmd": "add_feature", "def": {"type": "tube", "plane": "xy", "center": [0, 0], "diameter": 24, "inner_diameter": 16.2, "height": -14.8, "operation": "new_body"}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "mount": {"name": "seat", "kind": "hole"}}},
+{"cmd": "set_configurations", "configurations": {"options": ["Size"], "closed": true, "parameters": [], "rows": [{"name": "M16", "values": {"Size": "'M16'"}}]}},
+{"expect": {"bodies": 1}}
+]

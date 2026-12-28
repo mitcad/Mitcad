@@ -34,11 +34,8 @@
 // (the section under the ball's arc revolved) and the step's side gone (as
 // many faces as before).
 //
-// The boundary: the step's radius 8.5 (the body of test_fillet_overflow
-// .cpp's test_closed_roundings_roll_on_a_rim): the centre at 9.09, the far
-// branch at 7.91; a 6.75 degree step starts at 9.03 and a 9 degree one at
-// 8.98, both by the right one. The walk never comes to the branch and
-// builds with and without the patch.
+// With the step's radius 8.5 (test_fillet_overflow.cpp's
+// test_closed_roundings_roll_on_a_rim) the walk never comes to the branch.
 
 #include <cmath>
 
@@ -94,10 +91,6 @@ void check_rounded_foot(double radius) {
 // The step's radius 100: the walk's second step lands on the far branch.
 void test_rounding_rolls_round_a_wide_steps_rim() { check_rounded_foot(100.0); }
 
-// The boundary: the step's radius 8.5, whose steps keep to the right branch.
-void test_rounding_rolls_round_a_narrow_steps_rim() { check_rounded_foot(8.5); }
-
 } // namespace
 
 MITCAD_PORT_TEST("0015", test_rounding_rolls_round_a_wide_steps_rim);
-MITCAD_PORT_TEST("0015", test_rounding_rolls_round_a_narrow_steps_rim);

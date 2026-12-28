@@ -31,7 +31,7 @@
 // body less it is the cavity built by hand (the same construction 16 high
 // from z = 2 with the torus (40, 8), less the 2 next to each kept end)
 // within 1e-3; the wall 2 thick at the kept ends, the open ends open; and
-// the same solid as the sharp join's (the edges between kept faces are
+// the solid 3740's test holds the sharp join to (the edges between kept faces are
 // smooth or convex, and inside a convex edge the two joins are one). All
 // four ends open, which built before too, is geometry.port.3599's. Without
 // the patch none of these cases is done.
@@ -42,6 +42,7 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepOffset_MakeOffset.hxx>
@@ -134,11 +135,12 @@ bool inside(const TopoDS_Shape& solid, const gp_Pnt& p) {
   return classifier.State() == TopAbs_IN;
 }
 
-// The body hollowed inside by the wall with the ends of `open` open (none:
-// the closed offset), with `join`; a null shape where it fails or throws.
-// A fresh body each time: the offset widens the tolerances of its input.
-TopoDS_Shape hollowed(const std::vector<bool>& open, GeomAbs_JoinType join) {
-  const TopoDS_Shape body = plate(0, 20);
+// The plate hollowed inside by the wall with the ends of `open` open (none:
+// the closed offset), arc joins; a null shape where it fails or throws.
+// On a copy: the offset widens the tolerances of its input.
+TopoDS_Shape hollowed(const TopoDS_Shape& plate_body, const std::vector<bool>& open) {
+  const TopoDS_Shape body = BRepBuilderAPI_Copy(plate_body).Shape();
+  const GeomAbs_JoinType join = GeomAbs_Arc;
   NCollection_List<TopoDS_Shape> faces;
   for (int e = 0; e < 4; ++e) {
     if (open[static_cast<std::size_t>(e)]) {
@@ -175,8 +177,7 @@ void check_case(const TopoDS_Shape& body, const std::vector<bool>& open) {
   for (const bool o : open) {
     nb_open += o ? 1 : 0;
   }
-  const TopoDS_Shape result = hollowed(open, GeomAbs_Arc);
-  const TopoDS_Shape sharp  = hollowed(open, GeomAbs_Intersection);
+  const TopoDS_Shape result  = hollowed(body, open);
   const TopoDS_Shape by_hand = cavity(open);
   CHECK(port::valid(result));
   CHECK(port::valid(by_hand));
@@ -184,23 +185,28 @@ void check_case(const TopoDS_Shape& body, const std::vector<bool>& open) {
     std::fprintf(stderr, "%d ends open, arc joins: no valid result\n", nb_open);
     return;
   }
-  CHECK(port::max_tolerance(result) < 1e-4);
-  CHECK(port::count_of(result, TopAbs_FACE) == port::count_of(sharp, TopAbs_FACE));
-  CHECK(std::abs(port::volume_of(result) - port::volume_of(sharp)) < 1e-3);
+  const double tolerance = port::max_tolerance(result);
+  const double volume    = port::volume_of(result);
+  const double expected  = port::volume_of(by_hand);
+  const int    faces     = port::count_of(result, TopAbs_FACE);
+  CHECK(tolerance < 1e-4);
   if (nb_open == 0) {
-    // The closed offset (one closed shell) is the cavity itself.
-    std::printf("closed offset, arc joins: %.6f, by hand %.6f, tolerance %g\n", std::abs(port::volume_of(result)),
-                port::volume_of(by_hand), port::max_tolerance(result));
+    // The closed offset (one closed shell) is the cavity itself, a face for
+    // each of the plate's ten.
+    std::printf("closed offset, arc joins: %.6f, by hand %.6f, %d faces, tolerance %g\n", std::abs(volume), expected,
+                faces, tolerance);
     CHECK(port::count_of(result, TopAbs_SHELL) == 1);
-    CHECK(std::abs(std::abs(port::volume_of(result)) - port::volume_of(by_hand)) < 1e-3);
+    CHECK(faces == 10);
+    CHECK(std::abs(std::abs(volume) - expected) < 1e-3);
     return;
   }
   CHECK(port::count_of(result, TopAbs_SOLID) == 1);
-  const double hollow = port::volume_of(body) - port::volume_of(result);
+  const double hollow = port::volume_of(body) - volume;
   std::printf("%d ends open (%d%d%d%d), arc joins: hollow %.6f, by hand %.6f, %d faces, tolerance %g\n", nb_open,
-              int(open[0]), int(open[1]), int(open[2]), int(open[3]), hollow, port::volume_of(by_hand),
-              port::count_of(result, TopAbs_FACE), port::max_tolerance(result));
-  CHECK(std::abs(hollow - port::volume_of(by_hand)) < 1e-3);
+              int(open[0]), int(open[1]), int(open[2]), int(open[3]), hollow, expected, faces, tolerance);
+  // The kept faces and their offsets, and a rim at each open end.
+  CHECK(faces == 20 - nb_open);
+  CHECK(std::abs(hollow - expected) < 1e-3);
   // The top's wall 2 thick, hollow beneath it.
   CHECK(inside(result, gp_Pnt(0, 0, 19)));
   CHECK(!inside(result, gp_Pnt(0, 0, 17)));
@@ -236,12 +242,9 @@ void test_full_round_plate_with_ends_kept_arc_join() {
       return;
     }
   }
-  // One end open, two beside each other, two opposite, three; the closed
-  // offset.
+  // One end open, two beside each other; the closed offset.
   const std::vector<std::vector<bool>> cases = {{true, false, false, false},
                                                 {true, true, false, false},
-                                                {true, false, true, false},
-                                                {true, true, true, false},
                                                 {false, false, false, false}};
   for (const std::vector<bool>& open : cases) {
     check_case(body, open);

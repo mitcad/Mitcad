@@ -8,7 +8,9 @@ and what the plan does with the helper's answer (`ui_fingerprints_all`).
 
     python3 -I tools/test_ui_fingerprints.py        (the ctest repo.ui-fingerprints)
 
-The scratch trees go to $UI_FINGERPRINTS_WORK (default
+The scratch trees go to the folder the test runner made for this test alone
+(TMPDIR, `mitcad-test-...`: on the machine it runs on, removed after it).
+Without that runner they go to $UI_FINGERPRINTS_WORK (default
 build/ui-fingerprints-self-test in the checkout), one per test, overwritten by
 each run and never removed. With UI_FINGERPRINTS_TREE=<a checkout> a test more
 compares UI_FINGERPRINTS_COUNT (20) of that checkout's UI tests.
@@ -22,16 +24,29 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK = os.path.join(HERE, "check-all.sh")
-WORK = os.path.abspath(os.environ.get("UI_FINGERPRINTS_WORK")
-                       or os.path.join(HERE, "..", "build", "ui-fingerprints-self-test"))
+
+
+def work_folder():
+    """Where the scratch trees go. The build folder is on a network file system
+    for a check node, where the thousands of small files that find, sort and
+    md5sum read here took up to three times the test's own processor time
+    (mitcad#7336); the runner's folder is on the node itself."""
+    own = os.environ.get("TMPDIR", "")
+    if os.path.basename(own.rstrip("/")).startswith("mitcad-test-") and os.path.isdir(own):
+        return os.path.join(os.path.abspath(own), "ui-fingerprints")
+    return os.path.abspath(os.environ.get("UI_FINGERPRINTS_WORK")
+                           or os.path.join(HERE, "..", "build", "ui-fingerprints-self-test"))
+
+
+WORK = work_folder()
 
 # In a check this test runs with what the check exports: its settings (the
 # pending rows' MITCAD_TEST_CATEGORIES_FILE among them) are not the test's.
 for _name in [n for n in os.environ if n.startswith("MITCAD_")]:
     del os.environ[_name]
 
-FUNCTIONS = ("now_us", "seconds_since", "files_digest", "ui_declared", "ui_declares_geometry", "ui_smoke",
-             "ui_test_deps", "ui_fingerprint", "ui_fingerprints_all")
+FUNCTIONS = ("now_us", "seconds_since", "files_digest", "ui_declared", "ui_smoke", "ui_test_deps",
+             "ui_fingerprint", "ui_fingerprints_all")
 
 # The script's own variables, its digests given.
 PRELUDE = r"""
@@ -48,8 +63,13 @@ UI_CLI_FINGERPRINT=c11
 ui_wanted() { return 0; }
 """
 
-# Both ways for every test, the loop's four at a time: "name one-pass loop".
+# Both ways for every test, four of the loop's at a time, the next as soon as
+# one has ended: "name one-pass loop". The plan's own comparison is of COMPARED
+# tests: one where this compares every test itself, as each of the loop's
+# starts some 7 programs, and with the plan's 20 every one was made twice
+# (mitcad#7336).
 BOTH = r"""
+UI_FINGERPRINTS_COMPARED=${COMPARED:-1}
 ui_fingerprints_all
 echo "said $UI_ONE_PASS_SAID"
 both() {
@@ -63,7 +83,7 @@ for test in tools/ui-*-test.sh; do
   case $name in macos*) continue ;; esac
   both "$name" &
   started=$((started + 1))
-  [ $((started % 4)) != 0 ] || wait
+  [ "$started" -lt 4 ] || wait -n
 done
 wait
 """
@@ -219,9 +239,9 @@ class UiFingerprints(unittest.TestCase):
                 rows[name] = (one, loop)
         return said, rows
 
-    def same(self, compared=20, **env):
+    def same(self, compared=1, **env):
         """Every test's fingerprint, once both ways gave the same."""
-        said, rows = self.run_both(body="UI_FINGERPRINTS_COMPARED=%d\n" % compared + BOTH, **env)
+        said, rows = self.run_both(COMPARED=str(compared), **env)
         self.assertEqual(sorted(rows), sorted(DECLARES))
         self.assertEqual({n for n, (one, loop) in rows.items() if one != loop}, set(), said)
         self.assertRegex(said, r"^in [\d.]+ s \(%d compared with the loop's in [\d.]+ s, the same\)$" % compared)
@@ -229,7 +249,8 @@ class UiFingerprints(unittest.TestCase):
 
     def test_the_same_bytes_and_a_change_of_each_kind(self):
         self.small_tree()
-        before = self.same()
+        # (The plan's own comparison of 20 too.)
+        before = self.same(compared=20)
         self.assertEqual(len(set(before.values())), len(before), "each test has its own")
         everyone = set(DECLARES)
         app = {"plain", "slash", "twice", "links", "cli", "driver", "dots", "smoke"}
@@ -257,7 +278,7 @@ class UiFingerprints(unittest.TestCase):
                     self.move("spare/new.cpp", name)
                 else:
                     self.write(name, text)
-                after = self.same(compared=1)
+                after = self.same()
                 self.assertEqual({n for n in everyone if after[n] != before[n]}, moved)
                 before = after
 
@@ -276,7 +297,7 @@ class UiFingerprints(unittest.TestCase):
     def same_or_not_used(self, **env):
         """Where names tie, the two ways may differ: then nothing of the one
         pass is used, and only tests with such names are the reason."""
-        said, rows = self.run_both(**env)
+        said, rows = self.run_both(COMPARED="20", **env)
         self.assertEqual(sorted(rows), sorted(DECLARES))
         if "none used" in said:
             self.assertRegex(said, r"another fingerprint than the loop's for ui-(order|slash|twice)"
@@ -369,7 +390,7 @@ class UiFingerprints(unittest.TestCase):
                 ("pass\n", r"it made none", BOTH),
                 (some, r"none used: another fingerprint than the loop's for ui-(plain ui-cli|cli ui-plain)\)$", BOTH)):
             with self.subTest(said=said):
-                got, rows = self.run_both(body=body, PIPE=self.helper(text))
+                got, rows = self.run_both(body=body, PIPE=self.helper(text), COMPARED="20")
                 self.assertRegex(got, said)
                 self.assertEqual({one for one, _ in rows.values()}, {"none"})
 

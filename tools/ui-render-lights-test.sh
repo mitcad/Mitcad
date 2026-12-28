@@ -17,11 +17,12 @@
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-render-lights-test.sh [directory for screenshots]
-# check-all sources: tools/cli
+# check-all sources: tools/cli tools/ui-render-lib.sh
 
 UI_APP=${UI_APP:-$(cd "$(dirname "$0")/.." && pwd)/build/dev/app/mitcad}
 BUILD_DIR=$(cd "$(dirname "$UI_APP")/.." 2> /dev/null && pwd)
 source "$(dirname "$0")/ui-test-lib.sh"
+source "$(dirname "$0")/ui-render-lib.sh"
 
 SHOTS=${1:-}
 CLI=${UI_CLI:-$BUILD_DIR/tools/cli/mitcad-cli}
@@ -43,48 +44,30 @@ EOF
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
 # view_region: the view below the orientation cube, in screen coordinates.
+# Of the room no card covers (ui_free_area, mitcad#5991: the cards' pixels
+# would count as the block's), whose top corner the cube sits in.
 view_region() {
-  local area vx vy vw vh
-  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-  read -r _ _ vx vy vw vh <<< "$area"
-  echo $((X + vx + 10)) $((Y + vy + 200)) $((vw - 20)) $((vh - 220))
+  local free fx fy fw fh
+  free=$(ui_free_area) || ui_fail "the app did not log its view area"
+  read -r fx fy fw fh <<< "$free"
+  echo $((X + fx + 10)) $((Y + fy + 200)) $((fw - 20)) $((fh - 220))
 }
 
 shot() {
   ui_sync
   xwd -root -silent > "$WORK/$1.xwd" || ui_fail "no screenshot"
+  # The region of the view as the cards over it lie now (mitcad#5991).
+  view_region > "$WORK/$1.region"
   if [ -n "$SHOTS" ]; then
     python3 "$TOOLS/xwd2png.py" "$WORK/$1.xwd" "$SHOTS/render-lights-$1.png"
   fi
-}
-
-# expect_done description: the worker rendered all samples of the last
-# view, and the view shows its last frame (no new frame for a second).
-expect_done() {
-  local view frames last
-  for _ in $(seq 1 300); do
-    view=$(grep -o "Render view [0-9]*: " "$UI_LOG" | tail -1 | tr -dc 0-9)
-    [ -n "$view" ] && grep -qE "Render view $view: $MITCAD_RENDER_SAMPLES samples in" "$UI_LOG" && break
-    ui_crashed && ui_fail "$1: the app crashed"
-    sleep 0.2
-  done
-  grep -qE "Render view $view: $MITCAD_RENDER_SAMPLES samples in" "$UI_LOG" ||
-    ui_fail "$1: view $view did not get its $MITCAD_RENDER_SAMPLES samples"
-  last=-1
-  for _ in $(seq 1 20); do
-    frames=$(grep -cE "Render frame view $view " "$UI_LOG")
-    [ "$frames" = "$last" ] && break
-    last=$frames
-    sleep 1
-  done
-  echo "ok   $1"
 }
 
 # stats shaded shot [x y]: JSON with the mean luminance of the block's
 # rendered pixels (where the shaded view shows it, inside its outline), and
 # with a point (screen) the mean luminance of the 15 x 15 pixels around it.
 stats() {
-  python3 - "$TOOLS" "$WORK/$1.xwd" "$WORK/$2.xwd" $(view_region) "${3:--1}" "${4:--1}" << 'EOF'
+  python3 - "$TOOLS" "$WORK/$1.xwd" "$WORK/$2.xwd" $(cat "$WORK/$1.region") "${3:--1}" "${4:--1}" << 'EOF'
 import importlib.util, json, sys
 spec = importlib.util.spec_from_file_location("stats", sys.argv[1] + "/ui-image-stats.py")
 stats = importlib.util.module_from_spec(spec)
@@ -134,7 +117,7 @@ def reflection(rows):
 '
 
 screen_reflection() {
-  python3 - "$TOOLS" "$WORK/$1.xwd" $(view_region) << EOF
+  python3 - "$TOOLS" "$WORK/$1.xwd" $(cat "$WORK/$1.region") << EOF
 import importlib.util, json, sys
 spec = importlib.util.spec_from_file_location("stats", sys.argv[1] + "/ui-image-stats.py")
 stats = importlib.util.module_from_spec(spec)
@@ -180,6 +163,16 @@ ui_start_display
 ui_start_app --open "$WORK/block.mitcad" --no-native-dialogs
 ui_expect_log "Opened $WORK/block.mitcad" "the block opened"
 ui_step "hide the layout grid" ui_command "Layout Grid"
+# Two wheel steps out at the middle of the room the cards leave: the block
+# opened fitted into the Floating layout's view reaches down to the
+# navigation bar (mitcad#5991), and the ground below it, where its
+# reflection is looked for, would be out of the region read.
+for _ in 1 2; do
+  xdotool mousemove $(UI_VIEW_FREE=1 ui_view_at 50 50) click 5
+  ui_sync
+done
+ui_wait_idle
+sleep 1
 shot shaded
 
 echo "--- The dark studio without lights"
@@ -187,7 +180,7 @@ ui_mark
 ui_step "View > Rendered" ui_command "Rendered"
 ui_expect_new "Render worker ready: Cycles" "the worker runs Cycles" 30
 ui_expect_new "Render environment studio_dark, background view, ground shadows, 0 lights" "no lights yet"
-expect_done "the dark studio rendered"
+render_done "the dark studio rendered"
 shot dark
 dark=$(stats shaded dark)
 echo "     no lights: $dark"
@@ -208,7 +201,7 @@ ui_mark
 ui_step "Add (Point)" ui_click_logged "Render light field add"
 ui_expect_new "Render light light1 added (point)" "a light is added in the model"
 ui_expect_new "Render environment studio_dark, background view, ground shadows, 1 lights" "the worker gets the light"
-expect_done "the light rendered"
+render_done "the light rendered"
 shot added
 added=$(stats shaded added "$mx" "$my")
 echo "     a light at the camera: $added"
@@ -223,7 +216,7 @@ ui_step "click the block" eval "xdotool mousemove $mx $my click 1"
 ui_expect_new "Render light light1 aimed at " "the light is aimed at the face"
 ui_expect_new "Render light light1 aimed at a face" "the model has the new place"
 ui_expect_new "Render environment studio_dark, background view, ground shadows, 1 lights" "the worker gets it"
-expect_done "the aimed light rendered"
+render_done "the aimed light rendered"
 shot aimed
 aimed=$(stats shaded aimed "$mx" "$my")
 echo "     aimed at the face: $aimed"
@@ -253,7 +246,7 @@ ui_focus_main
 ui_mark
 ui_step "undo (ctrl+z)" ui_key ctrl+z
 ui_expect_new "Render environment studio_dark, background view, ground shadows, 1 lights" "undo brings the light back"
-expect_done "the light is back"
+render_done "the light is back"
 
 echo "--- Reflections on the ground: reddish below the block"
 ui_step "View > Render Environment..." ui_command "Render Environment"
@@ -270,7 +263,7 @@ ui_step "Reflections on the ground" ui_click_logged "Render settings field groun
 ui_expect_new "Render setting ground.reflections = true" "reflections are on"
 ui_expect_new "Render environment studio_dark, background view, ground shadows and reflections, 1 lights" \
   "the worker renders the polished ground"
-expect_done "the reflections rendered"
+render_done "the reflections rendered"
 shot reflections
 seen=$(screen_reflection reflections)
 echo "     with reflections: $seen"

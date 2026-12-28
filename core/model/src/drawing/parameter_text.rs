@@ -263,6 +263,7 @@ impl Drawing {
     pub fn rename_parameter(&mut self, old: &str, new: &str) -> bool {
         let mut changed = self.change_texts(&mut |text| rename_references(text, old, new));
         changed |= self.rename_parameter_in_view_sketches(old, new);
+        changed |= self.rename_parameter_in_cut_sheet(old, new);
         // Its drafting's dimensional constraints' expressions
         // (mitcad#4753).
         if self

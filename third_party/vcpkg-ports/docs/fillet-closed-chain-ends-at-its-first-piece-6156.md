@@ -66,4 +66,3 @@ walls be cut.
 
 - `geometry.port.6156` (OCCT alone), the numbers and the OCCT lab's runs:
   [opencascade-patch-tests.md, section 6156](opencascade-patch-tests.md#6156).
-- The reporter's design: `cli.fillet_closed_chain_start_reported`.

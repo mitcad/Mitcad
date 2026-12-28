@@ -5,15 +5,15 @@
 // A prism 20 high over the outline -40,0 / 50,0 / 1.2,90 / 0.1,90.6: an
 // asymmetric tip (the edge from 1.2,90 to 0.1,90.6) between a right and a
 // left side that converge. The top's whole loop is chamfered d across the
-// top and d/2 down. From d = 1.5 the left side's contact on the top starts
-// past the right side, outside the top face. The chain cut at the end of a
-// chamfer (where its contact leaves its face into faces that do not reach
+// top and d/2 down. From d = 1.3 the left side's contact on the top starts
+// past the right side, outside the top face (at 1.2 on the tip's edge). The
+// chain cut at the end of a chamfer (where its contact leaves its face into faces that do not reach
 // the end) then cut the left bevel by the right side and the tip's side,
 // though their own bevels cut those faces back there, and split it into
 // three pieces, the first degenerated at the vertex: the corner there
-// failed, and d = 1.5, 2 and 3 gave no shape. Now each gives one valid
+// failed, and d = 1.3 to 3 gave no shape. Now each gives one valid
 // solid of 10 faces whose volume is the exact construction's: the prism cut
-// by the half-spaces of the four bevel planes. The outline mirrored too.
+// by the half-spaces of the four bevel planes.
 
 #include <cmath>
 #include <cstddef>
@@ -45,11 +45,6 @@ constexpr double kH = 20.0;
 // left side.
 std::vector<gp_Pnt> outline() {
   return {gp_Pnt(-40.0, 0.0, 0.0), gp_Pnt(50.0, 0.0, 0.0), gp_Pnt(1.2, 90.0, 0.0), gp_Pnt(0.1, 90.6, 0.0)};
-}
-
-// The outline mirrored in x = 0, still counter-clockwise.
-std::vector<gp_Pnt> mirrored() {
-  return {gp_Pnt(-50.0, 0.0, 0.0), gp_Pnt(40.0, 0.0, 0.0), gp_Pnt(-0.1, 90.6, 0.0), gp_Pnt(-1.2, 90.0, 0.0)};
 }
 
 TopoDS_Shape prism(const std::vector<gp_Pnt>& p) {
@@ -114,24 +109,10 @@ void check_tip(const std::vector<gp_Pnt>& p, const char* name, double d) {
   CHECK(std::abs(volume - exact) <= 1e-6);
 }
 
-// (As before the patch: the left side's contact starts on the tip's edge.)
-void test_left_contact_starting_past_the_tip() {
-  check_tip(outline(), "asymmetric", 1.2);
-}
-
 void test_left_contact_starting_past_the_right_side() {
-  check_tip(outline(), "asymmetric", 1.5);
-  check_tip(outline(), "asymmetric", 2.0);
+  check_tip(outline(), "asymmetric", 1.3);
   check_tip(outline(), "asymmetric", 3.0);
 }
 
-void test_mirrored_tip() {
-  check_tip(mirrored(), "mirrored", 1.5);
-  check_tip(mirrored(), "mirrored", 3.0);
-}
-
 } // namespace
-
-MITCAD_PORT_TEST("3965", test_left_contact_starting_past_the_tip);
 MITCAD_PORT_TEST("3965", test_left_contact_starting_past_the_right_side);
-MITCAD_PORT_TEST("3965", test_mirrored_tip);

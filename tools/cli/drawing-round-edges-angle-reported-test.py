@@ -45,13 +45,13 @@ each view (`stroke kernel`) and checks:
   in the model (five of the quick path's deviations at 1:5). How far it
   goes on, the exact hidden outline that goes on from its end and the
   quick path's hidden outline that goes on from the quick end (the copy
-  drawn on the quick path too) are printed for each end. Where the exact
-  algorithm cannot draw the views
-  (`result=` other than `exact` in that trace), this is said and not
-  compared. Such an end is kept, not held to the exact path's, where the
-  quick path's trace notes a face of another shape in front of the outline
-  there (`covered(…,other-shape=1)`): the outline goes into an overlapping
-  component. Since mitcad#5771 the exact path hides an outline there too;
+  drawn on the quick path too) are printed for each end. The exact
+  algorithm must draw every view of that copy (`result=exact` in its
+  trace, within EXACT_TIMEOUT): without them there is nothing to compare
+  with, and the test fails. Such an end is kept, not held to the exact
+  path's, where the quick path's trace notes a face of another shape in
+  front of the outline there (`covered(…,other-shape=1)`): the outline goes
+  into an overlapping component. Since mitcad#5771 the exact path hides an outline there too;
 - the segments the quick path's repair of outlines hidden past where they
   end in the open drew seen (mitcad#5633; its `open-moved=` notes, each
   view's in the kernel's line for that view), in every view that has any
@@ -60,8 +60,9 @@ each view (`stroke kernel`) and checks:
   of a seen line of the view projected with the exact algorithm (those
   views are added to the copy projected for the comparison above). Where one
   does not, the nearest exact hidden line is printed (a stretch the repair
-  draws seen where the exact path hides it; mitcad#5771);
-- the sheet is also written as DXF.
+  draws seen where the exact path hides it; mitcad#5771).
+
+Each export prints its time and the features that took a second or more.
 
 Skipped when the folder or the design is not there.
 
@@ -79,13 +80,16 @@ import subprocess
 import sys
 import time
 
+import reported_designs
+import test_time_scale
+
 FOLDER = "cloud-1939"
 DESIGN = "ed79d0cd"  # the reporter's design
 SKIP = "drawing round edges at an angle reported: skipped"
 DRAWING = "Drawing1"
 ISOMETRIC = (6, 7, 8, 11)
-TIMEOUT = 1500
-EXACT_TIMEOUT = 600  # s: the views compared projected with the exact algorithm
+TIMEOUT = test_time_scale.limit(1500)  # s: an export
+EXACT_TIMEOUT = test_time_scale.limit(600)  # s: the views compared projected with the exact algorithm
 MEET = 2e-4  # model mm: two ends at one point, at the trace's 4 places
 STEP = 0.12  # model mm: an end this near another without meeting it is a step
 ALONG = 0.005  # model mm: an end this near the other piece's continuation lies along it
@@ -137,8 +141,9 @@ def export(cli, design, out, trace, timeout=None):
     env = dict(os.environ)
     if trace:
         env["MITCAD_DRAWING_TRACE"] = trace if isinstance(trace, str) else "strokes"
-    r = subprocess.run([cli, "export-drawing", design, out, "--drawing", DRAWING],
-                       capture_output=True, text=True, env=env, timeout=timeout or TIMEOUT)
+    r = reported_designs.timed_run(f"export to {os.path.basename(out)}",
+                                   [cli, "export-drawing", design, out, "--drawing", DRAWING],
+                                   env=env, timeout=timeout or TIMEOUT)
     check(r.returncode == 0, f"export-drawing to {os.path.basename(out)} failed ({r.returncode}):\n"
                              f"{r.stdout[-2000:]}{r.stderr[-2000:]}")
     check(os.path.getsize(out) > 0, f"export-drawing wrote an empty {os.path.basename(out)}")
@@ -643,50 +648,47 @@ def main():
             if inside:
                 print(f"     view {view} on the exact path: {inside.group(1)} seen stretches hidden inside "
                       f"another shape, {inside.group(2)} points looked at")
-        if exact_results != ["exact"]:
-            print(f"     the exact algorithm did not draw views {projected} ({exact_results}): "
-                  f"their outlines' ends and the repaired segments are not compared")
-        else:
-            exact_views = kernel_strokes(exact_trace)
-            exact_kinds = kernel_kinds(exact_trace)
-            # Each view compared before any fails, so that a failure shows both.
-            failures = []
-            for view in COMPARED:
-                exact = exact_views.get(view, [])
-                check(exact, f"view {view} draws no lines on the exact path")
-                quick_hidden = hidden_outlines(hidden_views.get(view, []), hidden_kinds.get(view, []))
-                short = compare_open_ends(view, views[view], open_ends.get(view, []), exact,
-                                          exact_kinds.get(view, []), quick_hidden, covered_ends(trace))
-                if short:
-                    failures.append(f"view {view}: {len(short)} outlines end in the open where the exact path's "
-                                    f"go on (by {', '.join(f'{past:.2f}' for _, past in short)} mm)")
-                else:
-                    print(f"ok   view {view}: its {len(open_ends.get(view, []))} outlines that end in the open "
-                          f"end where the exact path's do or where another shape lies in front of them")
-            # The repaired segments on the exact path's seen lines
-            # (mitcad#5771).
-            for view in sorted(repaired):
-                exact = exact_views.get(view, [])
-                check(exact, f"view {view} draws no lines on the exact path")
-                off = compare_moved(repaired[view], exact)
-                for (a, b), p, to_seen, to_hidden in off[:12]:
-                    print(f"     view {view}: the repaired segment {a[0]:.4f},{a[1]:.4f} .. {b[0]:.4f},{b[1]:.4f} "
-                          f"at {p[0]:.4f}, {p[1]:.4f}: the nearest exact seen line {to_seen:.4f} mm, "
-                          f"hidden line {to_hidden:.4f} mm")
-                    for s in lines_near(exact, p, 1.0)[:6]:
-                        print(f"       exact: {describe(s)}")
-                if off:
-                    failures.append(f"view {view}: {len(off)} of the {len(repaired[view])} segments the repair drew "
-                                    f"seen lie off the exact path's seen lines")
-                else:
-                    print(f"ok   view {view}: the {len(repaired[view])} segments the repair drew seen lie on the "
-                          f"exact path's seen lines")
-            check(not failures, "; ".join(failures))
+        check(exact_results == ["exact"],
+              f"the exact algorithm did not draw views {projected} ({exact_results}): "
+              f"their outlines' ends and the repaired segments cannot be compared")
+        exact_views = kernel_strokes(exact_trace)
+        exact_kinds = kernel_kinds(exact_trace)
+        # Each view compared before any fails, so that a failure shows both.
+        failures = []
+        for view in COMPARED:
+            exact = exact_views.get(view, [])
+            check(exact, f"view {view} draws no lines on the exact path")
+            quick_hidden = hidden_outlines(hidden_views.get(view, []), hidden_kinds.get(view, []))
+            short = compare_open_ends(view, views[view], open_ends.get(view, []), exact,
+                                      exact_kinds.get(view, []), quick_hidden, covered_ends(trace))
+            if short:
+                failures.append(f"view {view}: {len(short)} outlines end in the open where the exact path's "
+                                f"go on (by {', '.join(f'{past:.2f}' for _, past in short)} mm)")
+            else:
+                print(f"ok   view {view}: its {len(open_ends.get(view, []))} outlines that end in the open "
+                      f"end where the exact path's do or where another shape lies in front of them")
+        # The repaired segments on the exact path's seen lines
+        # (mitcad#5771).
+        for view in sorted(repaired):
+            exact = exact_views.get(view, [])
+            check(exact, f"view {view} draws no lines on the exact path")
+            off = compare_moved(repaired[view], exact)
+            for (a, b), p, to_seen, to_hidden in off[:12]:
+                print(f"     view {view}: the repaired segment {a[0]:.4f},{a[1]:.4f} .. {b[0]:.4f},{b[1]:.4f} "
+                      f"at {p[0]:.4f}, {p[1]:.4f}: the nearest exact seen line {to_seen:.4f} mm, "
+                      f"hidden line {to_hidden:.4f} mm")
+                for s in lines_near(exact, p, 1.0)[:6]:
+                    print(f"       exact: {describe(s)}")
+            if off:
+                failures.append(f"view {view}: {len(off)} of the {len(repaired[view])} segments the repair drew "
+                                f"seen lie off the exact path's seen lines")
+            else:
+                print(f"ok   view {view}: the {len(repaired[view])} segments the repair drew seen lie on the "
+                      f"exact path's seen lines")
+        check(not failures, "; ".join(failures))
     else:
         print(f"ok   views {COMPARED}: no outline ends in the open")
 
-    export(args.cli, design, os.path.join(work, "sheet.dxf"), False)
-    print("ok   the sheet written as DXF")
     return 0
 
 

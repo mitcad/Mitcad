@@ -208,6 +208,14 @@ impl<K: Kernel> Document<K> {
         )
     }
 
+    /// What the joints of the recomputes so far took (mitcad#7018, tests
+    /// only): how many times a joint's side was looked up, how many joints
+    /// in effect the solves read, and how many times the solver ran.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn joint_work(&self) -> [u64; 3] {
+        self.cache.joint_work.counts()
+    }
+
     /// How many times [`Document::joint_dof`] worked out a report instead
     /// of giving a kept one (tests only).
     #[cfg(any(test, feature = "testing"))]

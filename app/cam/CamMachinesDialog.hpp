@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Machines and Tools… of the CNC group (mitcad#1013, app/COMMANDS.md "The
+// A machine's page of the CNC Libraries window (mitcad#7226: Machines and
+// Tools…, Machine Library…): Machines and Tools… of the CNC group (mitcad#1013, app/COMMANDS.md "The
 // CNC group"): the design's machines with their tool libraries (owner
 // 12.11.2026: a tool library per machine in the user's settings, with a
 // copy in the project). A machine is added, edited and deleted; its tools
@@ -19,13 +20,12 @@
 // id there in the settings: New Setup copies it into a design without a
 // copy of it and starts with it.
 //
-// The libraries edited in place (mitcad#2839, GitHub mitcad/Mitcad#902):
-// Library… (and Tools › Libraries › Machine Library…, also with no design
-// open) opens the same window on your library or the project's
-// (`Host::library`): its machines and tools are edited there and written
-// to the library's files at once (no undo; deletes ask first), with
-// Duplicate Machine and Add to Design. Designs that copied a machine keep
-// their own copies.
+// The libraries edited in place (mitcad#2839, GitHub mitcad/Mitcad#902),
+// also with no design open: a dialog on your library or the project's
+// (`Host::library`), whose machines and tools are written to the library's
+// files at once (no undo; deletes ask first), each change naming the
+// version it read. Designs that copied a machine keep their own copies. The
+// window's list (CamLibraryPanel) chooses the machine and its place.
 //
 // The tool table (both windows; CamToolTable.cpp): searched and filtered by
 // shape, sorted by any column (lengths by value), its columns chosen and
@@ -101,13 +101,35 @@ public:
   // Selects a machine by its id (none when it is not there).
   void selectMachine(const QString& id);
 
-  // As the Libraries window's Machines tab (ML1): the machines only, their
-  // tools left to the Tools tab ("Open in Tool Library" asks for them with
-  // toolsWanted), no Close button nor Library… of its own; the tab's
-  // source list chooses the library (showLibrary).
+  // The machine tool table behind the Tools tab (ML2), itself never shown
+  // (actFor, fillToolsMenu).
   void embedInLibraries();
-  // A library window shown on `library` ("user", "project").
+  // A library window shown on `library` ("user", "project", or "examples",
+  // MitCad's own, to read only).
   void showLibrary(const QString& library) { switchLibrary(library); }
+
+  // As the page of the CNC Libraries window's Machines tab (mitcad#7226):
+  // the tab's list chooses the machine and its place (showListed) and its
+  // buttons make, name, copy and delete it, with the functions below; the
+  // machine's settings, its tools and its files stay here. machinesRead
+  // after every reading: a command here may have made or taken one.
+  void embedAsPage();
+  // Shows the machine `id` of `library` (empty: the design); false when it
+  // is not there.
+  bool showListed(const QString& library, const QString& id);
+  QString shownMachine() const { return currentMachine(); }
+  QString shownLibrary() const { return m_host.library; }
+  void createMachine() { newMachine(); }
+  void duplicateShown() { duplicateMachine(); }
+  void deleteShown() { deleteMachine(); }
+  void addShownToDesign() { addToDesign(); }
+  void saveShown(const QString& library) { saveMachine(library); }
+  void importFile() { importMachineFile(); }
+  // Gives the machine shown another name; false when refused (said).
+  bool renameShown(const QString& name);
+  // The tool table: its rows are dragged onto the tab's list, and
+  // transferTo copies or moves the tools selected in it.
+  QTreeWidget* toolTable() const { return m_tools; }
 
   // The tool table's jobs for the Tool Library's crib and design views
   // (ML2), this window kept hidden: the machine `machine` shown (read
@@ -133,6 +155,8 @@ signals:
   void toolsWanted(const QString& library, const QString& machine);
   // A job of fillToolsMenu or transferTo has run: the tools may differ.
   void toolsChanged();
+  // The machines were read again.
+  void machinesRead();
 
 public:
 
@@ -181,15 +205,16 @@ private:
   // in your library's window the entry itself is made the default.
   void setDefault(bool on);
   void addTool();
-  QString designStockMaterial(const QString& machineId) const;
+  QString designCuttingGroup(const QString& machineId) const;
+  QList<std::pair<QString, QString>> designMaterials() const;
   void editTool();
   void deleteTool();
 
   // The libraries (mitcad#2839).
   bool inLibrary() const { return !m_host.library.isEmpty(); }
-  // Library…: the window on a machine library; the design read again after.
-  void openLibrary(const QString& library);
-  // A library window shown on the other library (its Library choice).
+  // MitCad's own machines: shown, copied from, never changed.
+  bool readOnly() const { return m_host.library == QStringLiteral("examples"); }
+  // A library window shown on the other library.
   void switchLibrary(const QString& library);
   // In a library window: a copy of the machine under a new id, and the
   // machine copied into the design (`cam_machine_from_library`).
@@ -273,13 +298,13 @@ private:
   QLabel* m_listLabel = nullptr;
   QLabel* m_summary = nullptr;
   QTreeWidget* m_tools = nullptr;
+  QPushButton* m_importLibrary = nullptr;
   QPushButton* m_editMachine = nullptr;
   QPushButton* m_deleteMachine = nullptr;
   QPushButton* m_saveMachine = nullptr;
   QPushButton* m_duplicateMachine = nullptr;
   QPushButton* m_addToDesign = nullptr;
   QCheckBox* m_default = nullptr;
-  QComboBox* m_libraryChoice = nullptr; // a library window's: My library, This project
   QPushButton* m_addTool = nullptr;
   QPushButton* m_editTool = nullptr;
   QPushButton* m_deleteTool = nullptr;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/drawings app/framework/TestDriver.cpp app/framework/TestDriverSketch.cpp tools/cli
+# check-all sources: app/drawings app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp app/framework/TestDriverSketch.cpp tools/cli
 # check-all sources: core/model-api/src/drafting_viewports.rs core/model-api/src/drafting_view.rs
 # check-all sources: tools/ui-scripts/drafting-viewport-model-tab-5814.mitcad-ui tools/ui-scripts/drafting-viewport-model-tab-5814.json
 # A model space view's drafting edited on the Model tab (mitcad#5814): the
@@ -11,8 +11,9 @@
 # the model placed by Plot to Sheet at 1:10, entered by a double-click,
 # zoomed once and double-clicked again (the zoom sent, then the Model tab
 # showing its window), a line drawn there and shown by the view, Edit on
-# the Model Tab of a view with Display Locked, the smaller view's window of
-# one inside another, and a double-click while a drafting command runs.
+# the Model Tab of a view with Display Locked, its panel's Display Locked
+# note shown and gone again (mitcad#5826), the smaller view's window of one
+# inside another, and a double-click while a drafting command runs.
 # Also run by tools/ui-windows-drafting-viewport-model-tab-5814-test.ps1 and
 # tools/ui-macos-drafting-viewport-model-tab-5814-test.sh.
 #
@@ -39,6 +40,7 @@ kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'viewport model tab driver timed 
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'at 150,150, scale 1:10, frame 130,140 to 170,160' 'part of the model placed at 1:10'
 ui_expect_log 'on the Model tab: a double-click inside, window 33.3' 'a double-click inside the entered view shows its zoomed window'
+ui_expect_log 'model space view 1 panel note: Display Locked' 'the note shown while the frame has Display Locked'
 ui_expect_log 'on the Model tab: Edit on the Model Tab, window 500,250 to 1000,500' 'Edit on the Model Tab of a view with Display Locked'
 ui_expect_log 'on the Model tab: a double-click inside, window 0,0 to 50,50' 'the smaller view inside another shown'
 ui_expect_log 'TestDriver: done' 'a model space view edited on the Model tab'

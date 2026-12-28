@@ -443,6 +443,22 @@ fn a_linked_library_box_is_read_again_with_its_components_when_opened() {
         [0.0, 10.0, 10.0],
         "opened wide",
     );
+
+    // Saved before the design's names were recorded (mitcad#7367), under a
+    // name the design has left behind: the same version gives its own.
+    let mut file: Value = serde_json::from_str(&reopened.to_json()).unwrap();
+    let recorded = file.as_object_mut().unwrap().remove("linked_feature_names");
+    assert!(recorded.is_some(), "no names were recorded");
+    for feature in file["features"].as_array_mut().unwrap() {
+        if feature["uid"] == json!(hinge) {
+            feature["name"] = json!("Old hinge");
+        }
+    }
+    let mut reopened = Document::from_json(&file.to_string(), MockKernel::default()).unwrap();
+    reopened.set_link_resolver(Some(library.clone()));
+    let messages = reopened.update_links(None).unwrap();
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert_eq!(reopened.feature(hinge).unwrap().name, "Hinge");
 }
 
 #[test]

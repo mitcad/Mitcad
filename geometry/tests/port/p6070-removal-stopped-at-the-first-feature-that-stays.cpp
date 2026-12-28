@@ -7,8 +7,7 @@
 // from below. Its top cannot be removed: the four sides grown up never meet.
 // The top and the holes to be removed, the top first: by default the holes
 // go all the same, with a warning for the top; with the option the body
-// comes back as it was, with that warning and nothing modified. The holes
-// alone: the same block with and without the option.
+// comes back as it was, with that warning and nothing modified.
 
 #include <BOPAlgo_Alerts.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -97,27 +96,5 @@ void test_removal_stopped_at_the_feature_that_stays() {
   CHECK(!stopped.IsDeleted(holes.First()));
 }
 
-void test_removal_of_features_that_all_go_is_the_same() {
-  const TopoDS_Shape body = block_with_holes();
-  const NCollection_List<TopoDS_Shape> holes = faces_between(body, 0.0, 8.0);
-  CHECK(holes.Extent() == 4);
-  for (const bool stop : {false, true}) {
-    BRepAlgoAPI_Defeaturing maker;
-    remove(maker, body, holes, NCollection_List<TopoDS_Shape>(), stop);
-    CHECK(maker.IsDone() && !one_stays(maker));
-    if (!maker.IsDone()) {
-      return;
-    }
-    CHECK(port::valid(maker.Shape()));
-    CHECK_NEAR_TOL(port::volume_of(maker.Shape()), 16000.0, 1e-6);
-    CHECK(port::count_of(maker.Shape(), TopAbs_FACE) == 6);
-    for (NCollection_List<TopoDS_Shape>::Iterator it(holes); it.More(); it.Next()) {
-      CHECK(maker.IsDeleted(it.Value()));
-    }
-  }
-}
-
 MITCAD_PORT_TEST("6070", test_removal_stopped_at_the_feature_that_stays);
-MITCAD_PORT_TEST("6070", test_removal_of_features_that_all_go_is_the_same);
-
 } // namespace

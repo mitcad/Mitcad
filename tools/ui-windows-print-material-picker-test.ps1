@@ -8,7 +8,7 @@
 # Body2 of Shop PETG and Body3 of Shop PLA, and Shop TPU, all three
 # materials of the design's with a Bambu Studio filament preset:
 #   1. Body1 selected, Send to Slicer (a shortcut of the test's): one row,
-#      Material, "No material: choose one", not "Default (Steel)"; no
+#      Material, "None (slicer's own)" (mitcad#2008), not "Default (Steel)"; no
 #      warning names Steel.
 #   2. Shop TPU chosen in the row's picker (a window of its own, "Material
 #      Picker"): Body1 is of Shop TPU at once, the row shows it, no

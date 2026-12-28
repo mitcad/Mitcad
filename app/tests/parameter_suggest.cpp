@@ -41,6 +41,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QLineEdit>
 #include <QList>
 #include <QMenu>
@@ -654,6 +655,62 @@ void fieldTests() {
   field->openBrowser();
   field->openBrowser();
   CHECK(!field->isOpen());
+
+  // The fx button on a plain value the user has not selected (mitcad#7365,
+  // cloud report #2620: "Stopkant0 mm"): the number and its unit are
+  // selected and the choice replaces them in one edit, after a `name = `
+  // too. Esc leaves the text, the field's undo brings the value back. A
+  // selection of the user's and an expression's caret stay where they are,
+  // and so does the caret in a field of any kind (a condition).
+  struct FxCase {
+    const char* text;
+    int caret;
+    int selected; // characters the user selected from the caret on
+    ParameterKind kind;
+    bool anyKind;
+    const char* shown; // selected while the list is open
+    const char* after; // with the list's first choice
+  };
+  const FxCase fxCases[] = {
+      {"0 mm", 0, 0, ParameterKind::Length, false, "0 mm", "thickness"},
+      {"25.5 mm", 3, 0, ParameterKind::Length, false, "25.5 mm", "thickness"},
+      {"0 deg", 0, 0, ParameterKind::Angle, false, "0 deg", "tilt"},
+      {"depth = 30 mm", 0, 0, ParameterKind::Length, false, "30 mm", "depth = thickness"},
+      {"0 mm", 0, 1, ParameterKind::Length, false, "0", "thickness mm"},
+      {"2 * ", 4, 0, ParameterKind::Length, false, "", "2 * thickness"},
+      {"5", 0, 0, ParameterKind::Unitless, true, "", "thickness5"},
+  };
+  for (const FxCase& each : fxCases) {
+    QLineEdit value(&window);
+    value.setGeometry(20, 100, 200, 24);
+    ParameterFieldOptions valueOptions;
+    valueOptions.label = QStringLiteral("test value");
+    valueOptions.create = false;
+    valueOptions.kind = each.kind;
+    valueOptions.anyKind = each.anyKind;
+    ParameterField* valueField = ParameterField::attach(&value, valueOptions);
+    value.show();
+    const QString text = QString::fromLatin1(each.text);
+    value.setText(text);
+    value.setCursorPosition(each.caret);
+    if (each.selected > 0) {
+      value.setSelection(each.caret, each.selected);
+    }
+    int changes = 0;
+    QObject::connect(&value, &QLineEdit::textEdited, [&changes](const QString&) { ++changes; });
+    valueField->activateFx();
+    CHECK(valueField->isOpen());
+    CHECK(value.selectedText() == QString::fromLatin1(each.shown));
+    CHECK(press(value, Qt::Key_Escape));
+    CHECK(!valueField->isOpen());
+    CHECK(value.text() == text && changes == 0);
+    valueField->activateFx();
+    CHECK(press(value, Qt::Key_Return));
+    CHECK(value.text() == QString::fromLatin1(each.after));
+    CHECK(changes == 1);
+    value.undo();
+    CHECK(value.text() == text);
+  }
 
   // The field's own parameter is not offered (mitcad#231 fields): nothing
   // matches, and Enter puts nothing in.
@@ -1592,8 +1649,10 @@ void removeNameTests() {
   edit->setText(QStringLiteral("gap = 20 mm"));
   QHelpEvent named(QEvent::ToolTip, at, edit->mapToGlobal(at));
   QApplication::sendEvent(edit, &named);
-  CHECK(QToolTip::text() == QStringLiteral("own tip\nBackspace on an empty value removes the name"));
-  CHECK(ParameterField::removeNameHint() == QStringLiteral("Backspace on an empty value removes the name"));
+  const QString hint = QStringLiteral("%1 on an empty value removes the name")
+                           .arg(QKeySequence(Qt::Key_Backspace).toString(QKeySequence::NativeText));
+  CHECK(QToolTip::text() == QStringLiteral("own tip\n") + hint);
+  CHECK(ParameterField::removeNameHint() == hint);
   QToolTip::hideText();
   edit->setText(QStringLiteral("20 mm"));
   QHelpEvent plain(QEvent::ToolTip, at, edit->mapToGlobal(at));

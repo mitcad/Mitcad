@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "RecentCommandGrid.hpp"
 
+#include "CommandSearchRank.hpp"
+
 #include <algorithm>
 #include <climits>
 #include <utility>
@@ -145,11 +147,10 @@ QHash<QString, int> countsIn(const QString& group) {
   return counts;
 }
 
-void countIn(const QString& group, const QString& id) {
+void countIn(const QString& group, const QString& id, QSettings& settings) {
   if (id.isEmpty() || id.contains(QLatin1Char('/'))) {
     return;
   }
-  QSettings settings;
   const QString key = group + QLatin1Char('/') + id;
   const int count = std::max(0, settings.value(key).toInt());
   settings.setValue(key, count < INT_MAX ? count + 1 : count);
@@ -166,16 +167,34 @@ QHash<QString, int> recentCommandCounts() {
   return countsIn(countsGroup());
 }
 
-void countRecentStart(const QString& id) {
-  countIn(countsGroup(), id);
+void countRecentStart(const QString& id, QSettings& settings) {
+  countIn(countsGroup(), id, settings);
 }
 
 QHash<QString, int> recentSketchCommandCounts() {
   return countsIn(sketchCountsGroup());
 }
 
-void countRecentSketchStart(const QString& id) {
-  countIn(sketchCountsGroup(), id);
+void countRecentSketchStart(const QString& id, QSettings& settings) {
+  countIn(sketchCountsGroup(), id, settings);
+}
+
+void rememberStart(const QString& id, bool sketchEditing) {
+  // The search itself would head its own empty list.
+  if (id == QLatin1String("tools.search") || id == QLatin1String("tools.recent")) {
+    return;
+  }
+  // One object: it writes the file when it goes, with every value set.
+  QSettings settings;
+  rememberRecentCommand(id, settings);
+  if (recordsRecentStart(id, sketchEditing)) {
+    rememberRecentListCommand(id, settings);
+    countRecentStart(id, settings);
+  }
+  if (recordsRecentSketchStart(id, sketchEditing)) {
+    rememberRecentSketchCommand(id, settings);
+    countRecentSketchStart(id, settings);
+  }
 }
 
 QStringList recentGrid(const QStringList& used, const QStringList& pinned, const QHash<QString, int>& counts,

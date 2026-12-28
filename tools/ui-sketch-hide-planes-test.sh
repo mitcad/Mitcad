@@ -15,8 +15,9 @@
 # Sketch and Esc draw the planes again. Edit Sketch hides them too. A 3D
 # sketch keeps them and takes the construction plane in Symmetric's plane
 # step. Preferences › Sketch › Hide planes while sketching turned off with a
-# sketch open draws them at once; a new sketch then keeps them. No light
-# bulb changes.
+# sketch open draws them at once; a new sketch then keeps them, and its
+# plane pick marks the construction plane under the pointer. No light bulb
+# changes.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-hide-planes-test.sh
@@ -47,5 +48,6 @@ ui_expect_log 'Esc: ' 'Esc draws the planes again'
 ui_expect_log '3D sketch edit symmetric about {"construction":"F1"}: done' \
   "a 3D sketch takes the construction plane in its plane step"
 ui_expect_log 'Preferences: hide planes while sketching off' 'the preference turned off with a sketch open'
+ui_expect_log 'View plane hover cue: plane F1' "Create Sketch's plane pick marks the construction plane"
 ui_expect_log 'TestDriver: done' 'the planes are hidden while a sketch is edited and shown again after it'
 ui_finish 'UI sketch hide planes'

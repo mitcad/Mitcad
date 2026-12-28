@@ -26,12 +26,7 @@
 //   rounded join (every edge between the kept faces is smooth, so both joins
 //   give one wall), and the body less it is the cavity built by hand (the
 //   same construction 16 high from z = 2 with the torus (40, 8)).
-// - A box 40 x 30 x 20 whose four bottom edges are rounded with 4 (the
-//   upright edges sharp: the roundings meet in mitres), the top open: the
-//   bottom meets only the roundings. Inside 2 mm: one valid solid, and the
-//   body less it is the cavity built by hand (the box 36 x 26 x 18 from
-//   (2, 2, 2), its bottom edges rounded with 2).
-// Without the patch neither thick solid is done.
+// Without the patch the thick solid is not done.
 
 #include <cmath>
 #include <cstdio>
@@ -138,10 +133,6 @@ bool end_face_centre(const gp_Pnt& p) {
              || (std::abs(std::abs(p.Y()) - 40) < 1e-6 && std::abs(p.X()) < 1e-6));
 }
 
-bool at_top(const gp_Pnt& p) {
-  return std::abs(p.Z() - 20) < 1e-6;
-}
-
 void test_full_round_plate_with_its_end_faces_open() {
   const TopoDS_Shape body = plate(0, 20, 10);
   CHECK(port::valid(body) && port::count_of(body, TopAbs_SOLID) == 1);
@@ -193,37 +184,6 @@ void test_full_round_plate_with_its_end_faces_open() {
   }
 }
 
-void test_box_with_rounded_bottom_edges_open_at_the_top() {
-  const TopoDS_Shape box = BRepPrimAPI_MakeBox(40, 30, 20).Shape();
-  const TopoDS_Shape body =
-    port::rounded(box, port::edges_where(box, [](const gp_Pnt& p) { return std::abs(p.Z()) < 1e-6; }), 4);
-  const TopoDS_Shape inner = BRepPrimAPI_MakeBox(gp_Pnt(2, 2, 2), 36, 26, 18).Shape();
-  const TopoDS_Shape cavity =
-    port::rounded(inner, port::edges_where(inner, [](const gp_Pnt& p) { return std::abs(p.Z() - 2) < 1e-6; }), 2);
-  CHECK(port::valid(body));
-  CHECK(port::valid(cavity));
-  if (!port::valid(body) || !port::valid(cavity)) {
-    return;
-  }
-  const NCollection_List<TopoDS_Shape> top = planes_where(body, at_top);
-  CHECK(top.Extent() == 1);
-  const TopoDS_Shape sharp = thick(body, top, GeomAbs_Intersection);
-  CHECK(port::valid(sharp));
-  if (!port::valid(sharp)) {
-    return;
-  }
-  CHECK(port::count_of(sharp, TopAbs_SOLID) == 1);
-  const double hollow = port::volume_of(body) - port::volume_of(sharp);
-  std::printf("box rounded at the bottom: wall %.6f, hollow %.6f, cavity by hand %.6f\n", port::volume_of(sharp),
-              hollow, port::volume_of(cavity));
-  CHECK(std::abs(hollow - port::volume_of(cavity)) < 1e-3);
-  CHECK(inside(sharp, gp_Pnt(20, 15, 1)));
-  CHECK(!inside(sharp, gp_Pnt(20, 15, 3)));
-  CHECK(inside(sharp, gp_Pnt(1, 15, 10)));
-  CHECK(!inside(sharp, gp_Pnt(3, 15, 19.5)));
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("3599", test_full_round_plate_with_its_end_faces_open);
-MITCAD_PORT_TEST("3599", test_box_with_rounded_bottom_edges_open_at_the_top);

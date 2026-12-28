@@ -32,3 +32,4 @@ check time: 93
 # after it (15.12.2026).
 after the replay: 15
 own test: up to 124 s in the bundle checks of 22.12.2026 (mitcad#6060)
+file size: 7906188

@@ -8,16 +8,15 @@
 # picker still read v2.9.0). The parts library's ASTM A500 tubes, made here
 # by tools/libraries/make-profile-library.py and published to a local bare
 # repository:
-#   1. v2.9.0 with the rectangular A500 tube only: Library Sources with the
-#      bare repository in place of the default sources; Update in Browse
-#      Components fetches it, and the log names v2.9.0 as the version the
-#      pickers read. Profile's part picker reads mitcad-parts v2.9.0, and
-#      A500 4x2x3/16 finds the rectangular tube.
+#   1. v2.9.0 with the rectangular A500 tube only, the only source of the
+#      settings and fetched by mitcad-cli before the start: Profile's part
+#      picker reads mitcad-parts v2.9.0.
 #   2. v2.10.0 with the square A500 tube too, pushed with its tag while the
-#      application runs: Update again; the log names v2.10.0 first and as
-#      the version the pickers read. Profile's picker, opened again, reads
-#      v2.10.0 and lists more rows, and A500 3x3x3/16 finds the square tube
-#      HSS 3x3x3/16.
+#      application runs: Update in Insert from Library; the log names
+#      v2.10.0 first and as the version the pickers read. Profile's picker,
+#      opened again, reads v2.10.0 and lists more rows.
+# The picker's search for these tubes is ui-tube-picker's, the clicks in
+# Library Sources are ui-browse-components'.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-library-update-test.sh
@@ -27,7 +26,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-library-update.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-library-update.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 export MITCAD_LIBRARIES_DIR=$WORK/cache
 LIB=$WORK/mitcad-parts
@@ -85,68 +84,27 @@ close_picker() {
   ui_sync
 }
 
-# search TEXT: the picker's search (Alt+S) typed over with TEXT. RESULT is
-# what the picker logged for it, the first "Part picker group <group>: <n>
-# parts, first <tile>" after its "Part picker search '<TEXT>'" line from
-# "<n> parts" on (as tools/ui-tube-picker-test.sh reads it).
-type_search() { ui_key alt+s; ui_key ctrl+a; xdotool type --delay 40 "$1"; }
-search() {
-  local start after
-  ui_mark
-  ui_step "search '$1'"                    type_search "$1"
-  ui_expect_new "Part picker search '$1'" "the picker's search '$1'"
-  RESULT=""
-  for _ in $(seq 1 50); do
-    start=$(grep -nF "Part picker search '$1'" "$UI_LOG" | tail -1 | cut -d: -f1)
-    after=$(tail -n +"$((start + 1))" "$UI_LOG")
-    RESULT=$(grep -m1 -E '^Part picker group .*: [0-9]+ parts, first ' <<< "$after" |
-      sed 's/^Part picker group .*: \([0-9]* parts, first \)/\1/' || true)
-    [ -n "$RESULT" ] && return 0
-    sleep 0.2
-  done
-  ui_fail "no group logged after the search '$1'"
-}
-
 make_version hss-rect-a500 2.9.0
 git clone -q --bare "$LIB" "$BARE" || ui_fail "the bare repository was not made"
+"$CLI" library fetch "$BARE" --libraries "$MITCAD_LIBRARIES_DIR" > "$WORK/fetch.log" 2>&1 ||
+  { cat "$WORK/fetch.log"; ui_fail "mitcad-cli library fetch"; }
+ui_library_sources "$BARE"
 
 ui_start_display
 ui_start_app --no-native-dialogs
 
-echo "--- 1. v2.9.0: Library Sources, Update, Profile's picker"
-ui_mark
-ui_step "Library Sources (command search)" ui_command "Library Sources"
-ui_focus_dialog '^Library Sources$'
-ui_expect_new "Library source https://github.com/mitcad/parts.git (on): not fetched" "the default source listed"
-ui_step "remove the default (Alt+R)"       ui_key alt+r
-ui_expect_new "Library source removed: https://github.com/mitcad/parts.git" "the default removed"
-ui_step "Add URL (Alt+A)"                  ui_key alt+a
-ui_focus_dialog '^Add Library$'
-ui_step "the bare repository"              eval 'ui_type_text "$BARE"; ui_key Return'
-ui_focus_dialog '^Library Sources$'
-ui_expect_new "Library source added: $BARE" "the bare repository added"
-ui_step "close (Alt+C)"                    ui_key alt+c
-ui_focus_main
-update 2.9.0
+echo "--- 1. v2.9.0, fetched before the start: Profile's picker"
 picker 2.9.0
 FIRST=$ROWS
-search "A500 4x2x3/16"
-[ "$RESULT" = "1 parts, first mitcad-parts/hss-rect-a500 (4x2x3/16)" ] ||
-  ui_fail "A500 4x2x3/16 lists '$RESULT', not the rectangular tube HSS 4x2x3/16 alone"
-echo "ok   A500 4x2x3/16: HSS 4x2x3/16"
 close_picker
 
-echo "--- 2. v2.10.0 pushed: Update again, Profile's picker reads it"
+echo "--- 2. v2.10.0 pushed: Update, Profile's picker reads it"
 make_version hss-square-a500,hss-rect-a500 2.10.0
 git -C "$LIB" push -q "$BARE" main v2.10.0 || ui_fail "v2.10.0 was not pushed"
 update 2.10.0
 picker 2.10.0
 [ "$ROWS" -gt "$FIRST" ] || ui_fail "the picker lists $ROWS parts after Update, not more than the $FIRST of v2.9.0"
 echo "ok   $ROWS tiles, $FIRST before"
-search "A500 3x3x3/16"
-[ "$RESULT" = "1 parts, first mitcad-parts/hss-square-a500 (3x3x3/16)" ] ||
-  ui_fail "A500 3x3x3/16 lists '$RESULT', not the square tube HSS 3x3x3/16 alone"
-echo "ok   A500 3x3x3/16: HSS 3x3x3/16, new in v2.10.0"
 close_picker
 ui_stop_app
 

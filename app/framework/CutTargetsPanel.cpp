@@ -21,6 +21,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "ModelMessages.hpp"
 #include "NoticeLevel.hpp"
@@ -471,7 +472,7 @@ void CutTargetsPanel::setStatus(const QString& text) {
   }
   m_status->setText(text);
   // What the Affected components line says, for UI tests (mitcad#2118).
-  qDebug().noquote() << QStringLiteral("Cut targets status: %1").arg(text);
+  qDebug().noquote() << QStringLiteral("Cut targets status: %1").arg(logname::text(text));
 }
 
 void CutTargetsPanel::rebuild() {
@@ -583,7 +584,7 @@ void CutTargetsPanel::rebuild() {
     }
     if (failed) {
       // As the row shows it, for UI tests (mitcad#5895).
-      qDebug().noquote() << QStringLiteral("Cut target %1@%2 failed: %3").arg(component, path, said);
+      qDebug().noquote() << QStringLiteral("Cut target %1@%2 failed: %3").arg(component, path, logname::text(said));
     }
     qDebug().noquote() << QStringLiteral("Cut target %1@%2: %3, %4, %5%6%7")
         .arg(component, path, eligible ? QStringLiteral("eligible") : machinable ? QStringLiteral("machinable here") : moves ? QStringLiteral("moves through joints")
@@ -688,15 +689,23 @@ void CutTargetsPanel::highlight(const QModelIndex& index) {
     }
   }
   qDebug().noquote() << QStringLiteral("Cut target highlight: %1 item(s)").arg(items.size());
-  emit highlightChanged(items);
+  setHighlighted(items);
   // Where its reason is about (mitcad#5895: a failed boolean's places).
   setHoveredPlaces(m_current && !m_refreshing && index.isValid() ? index.data(kPlacesRole).toJsonArray()
                                                                   : QJsonArray());
 }
 
 void CutTargetsPanel::clearHover() {
-  emit highlightChanged({});
+  setHighlighted({});
   setHoveredPlaces({});
+}
+
+void CutTargetsPanel::setHighlighted(const Selection& items) {
+  if (items == m_highlighted) {
+    return;
+  }
+  m_highlighted = items;
+  emit highlightChanged(items);
 }
 
 void CutTargetsPanel::setHoveredPlaces(const QJsonArray& places) {

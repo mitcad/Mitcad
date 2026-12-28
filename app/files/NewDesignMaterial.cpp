@@ -11,6 +11,7 @@
 
 #include "../framework/AppSettings.hpp"
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 #include "mitcad_bridge/lib.h"
 
 namespace mitcad {
@@ -58,7 +59,8 @@ QString newDesignMaterialKey() {
   if (problem.isEmpty()) {
     return key;
   }
-  qWarning().noquote() << QStringLiteral("New designs start with Steel again, not with %1: %2").arg(key, problem);
+  qWarning().noquote() << QStringLiteral("New designs start with Steel again, not with %1: %2")
+                              .arg(key, logname::text(problem));
   saveNewDesignMaterial(steel);
   lost() = true;
   return steel;

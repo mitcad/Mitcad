@@ -51,6 +51,15 @@ struct ClippedFace {
   std::vector<TopoDS_Shape> pieces;
 };
 
+// An edge or a vertex of a shape that clip's boolean split or made anew,
+// and what is left of it: its edges or vertices in the clipped shape
+// (mitcad#6991: a closed circle whose own vertex is kept is left as two
+// arcs, both pieces of the one circle).
+struct ClippedPart {
+  TopoDS_Shape part;
+  std::vector<TopoDS_Shape> pieces;
+};
+
 // The ways clip cuts a shape the plane crosses, tried in this order until
 // one works (mitcad#1230): the plain boolean against the slab beyond the
 // plane; the same with a fuzzy value (a small multiple of the shape's
@@ -73,6 +82,10 @@ struct ClipReport {
   double fuzzy = 0.0;
   double shift = 0.0;
   std::string failed;
+  // The shape's edges and vertices that are in the clipped shape as other
+  // edges and vertices than the shape's own. Those it has as they were, and
+  // those cut away, are not listed; the cut's own edges come from none.
+  std::vector<ClippedPart> parts;
 };
 
 // The shape with the half-space on the normal side of the plane removed,

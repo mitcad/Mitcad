@@ -371,10 +371,15 @@ QVector<ListTable> cutListTables(const QJsonObject& answer, const LengthFormat& 
     }
     rows.rows.append(total);
   }
+  // With timber the longest stock length, what the pieces are fitted into,
+  // is named apart from the lengths used (mitcad#7302).
+  const QString stockLength = timber ? lengthHeader(unit, QT_TRANSLATE_NOOP("QObject", "Maximum Stock Length (mm)"),
+                                                    QT_TRANSLATE_NOOP("QObject", "Maximum Stock Length (%1)"))
+                                     : lengthHeader(unit, QT_TRANSLATE_NOOP("QObject", "Stock Length (mm)"),
+                                                    QT_TRANSLATE_NOOP("QObject", "Stock Length (%1)"));
   ListTable stock{QObject::tr("Stock"),
                   {QObject::tr("Component"),
-                   lengthHeader(unit, QT_TRANSLATE_NOOP("QObject", "Stock Length (mm)"),
-                                QT_TRANSLATE_NOOP("QObject", "Stock Length (%1)")),
+                   stockLength,
                    lengthHeader(unit, QT_TRANSLATE_NOOP("QObject", "Pieces (mm, in cutting order; | between stock pieces)"),
                                 QT_TRANSLATE_NOOP("QObject", "Pieces (%1, in cutting order; | between stock pieces)")),
                    QObject::tr("Stock Pieces"),
@@ -387,8 +392,8 @@ QVector<ListTable> cutListTables(const QJsonObject& answer, const LengthFormat& 
   if (timber) {
     // Stock per size, each piece's stock length (mitcad#478).
     stock.columns << QObject::tr("Size")
-                  << lengthHeader(unit, QT_TRANSLATE_NOOP("QObject", "Stock Lengths (mm)"),
-                                  QT_TRANSLATE_NOOP("QObject", "Stock Lengths (%1)"));
+                  << lengthHeader(unit, QT_TRANSLATE_NOOP("QObject", "Stock Lengths Used (mm)"),
+                                  QT_TRANSLATE_NOOP("QObject", "Stock Lengths Used (%1)"));
   }
   for (const QJsonValue& value : answer.value(QStringLiteral("stock")).toArray()) {
     // {source, designation, stock_length, pieces, bars, needed, offcut, too_long}

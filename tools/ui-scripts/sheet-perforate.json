@@ -1,5 +1,5 @@
 [
-  {"comment":"SPDX-License-Identifier: MIT. A contour flange with one flat-face outline. It overlaps part of the bend's developed width, and its circular inner loop excludes one hole."},
+  {"comment":"SPDX-License-Identifier: MIT. A contour flange with one flat-face outline. It overlaps part of the bend's developed width, and its circular inner loop excludes one hole. Beside it on the same face a text of two letters (x 1 to 9), picked letter by letter (mitcad#7533)."},
   {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":2,"bend_radius":3,"allowance":{"type":"k_factor","k":0.3},"reference_side":"front","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
   {"cmd":"sketch.create"},
   {"cmd":"sketch.add_line","sketch":"F2","start":[0,0],"end":[60,0]},
@@ -8,5 +8,6 @@
   {"expect":{"feature":"F3","status":"ok","body":"F3.b0","volume":10028.318530717958}},
   {"cmd":"sketch.create","plane":"xz","upright":true},
   {"cmd":"sketch.add_rectangle","sketch":"F4","corner":[10,5],"width":58,"height":40},
-  {"cmd":"sketch.add_circle","sketch":"F4","center":[27.5,22.5],"diameter":4}
+  {"cmd":"sketch.add_circle","sketch":"F4","center":[27.5,22.5],"diameter":4},
+  {"cmd":"sketch.add_text","sketch":"F4","text":"IO","at":[1,20],"height":6}
 ]

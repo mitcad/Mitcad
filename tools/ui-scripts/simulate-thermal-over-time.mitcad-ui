@@ -97,7 +97,6 @@ click-logged '^Panel Heat Generation action time_file[.]0 at '
 focus-dialog '^Import Times and Factors$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/heater.csv"
-sleep 300
 key Return
 focus-main
 wait-log '^Simulation times imported: 3 row[(]s[)]$' 20
@@ -157,7 +156,9 @@ qt-choice input_quantity 'Temperature'
 wait-idle
 click-logged '^Panel Results input animate_times at '
 wait-log '^Simulation time animation: Thermal1, 40 pictures to 1800 s, 20 °C to 41([.][0-9])? °C$'
-wait-log '^Simulation time animation: Thermal1 shown to its end$' 30
+# 40 pictures, each a frame of the whole scene drawn by the processor: 4 s,
+# but over 0.7 s a picture on a loaded machine, past 30 s.
+wait-log '^Simulation time animation: Thermal1 shown to its end$' 90
 mark
 key Escape
 wait-log '^Simulation time animation: stopped$'

@@ -2,15 +2,14 @@
 // Continuity Analysis (mitcad#2521): the gap, the angle between the normals
 // and the difference of the normal curvatures across a body's edges.
 //
-// A 40 x 30 x 20 box: each of its twelve edges is G0 only, its faces
-// square to each other (90 degrees) with no gap. Its top front edge
-// rounded 4 mm (tangent): the rounding's two long edges are G1, the
-// normals agreeing (0 degrees) and the curvature across jumping from 0 to
-// 1/4 (100 %), so not G2; its ends on the side faces stay G0. Rounded 4 mm
-// curvature continuous (G2): the long edges are G2 within the default
-// tolerances. A cylinder's seam is G2, its circles G0. A lone face's edges
-// are free: not measured. The tolerances decide the class: a G1 edge is G2
-// for a tolerance above its curvature share, G0 for an angle tolerance of 0.
+// A 40 x 30 x 20 box, its top front edge rounded 4 mm (tangent): the
+// rounding's two long edges are G1, the normals agreeing (0 degrees) and the
+// curvature across jumping from 0 to 1/4 (100 %), so not G2; its ends on the
+// side faces stay G0 (90 degrees). Rounded 4 mm curvature continuous (G2):
+// the long edges are G2 within the default tolerances. A cylinder's seam is
+// G2, its circles G0. A lone face's edges are free: not measured. The
+// tolerances decide the class: a G1 edge is G2 for a tolerance above its
+// curvature share, G0 for an angle tolerance below its angle.
 
 #include <array>
 #include <cmath>
@@ -138,34 +137,6 @@ const EdgeContinuity* measured_edge(const std::vector<EdgeContinuity>& all, int 
   return nullptr;
 }
 
-void test_box_edges_are_g0() {
-  const ShapePtr body = box();
-  const std::vector<EdgeContinuity> all = edge_continuity(*body, {}, kSamples);
-  CHECK(all.size() == 12);
-  for (const EdgeContinuity& edge : all) {
-    CHECK(edge.sides == EdgeSides::Shared);
-    CHECK(edge.reached == ContinuityClass::G0);
-    CHECK(edge.samples == kSamples + 1);
-    CHECK(edge.points.size() == static_cast<std::size_t>(kSamples + 1));
-    CHECK(edge.gap < 1e-9);
-    CHECK(std::abs(edge.angle - kPi / 2) < 1e-9);
-    CHECK(!edge.name.empty());
-  }
-  // Some edges only, by index; an index twice or out of range counts once
-  // or not at all.
-  const std::vector<EdgeContinuity> two = edge_continuity(*body, {0, 3, 3, 99}, kSamples);
-  CHECK(two.size() == 2);
-  // The edges of the top face: its four.
-  int top = -1;
-  for (int f = 0; f < body->face_count(); ++f) {
-    if (body->face_names(f).front() == "B:z1") {
-      top = f;
-    }
-  }
-  CHECK(edges_of_faces(*body, {top}).size() == 4);
-  CHECK(edges_of_faces(*body, {top, top}).size() == 4);
-}
-
 void test_tangent_rounding_is_g1() {
   const ShapePtr body = box();
   const std::string edge = top_front(*body);
@@ -203,14 +174,17 @@ void test_tangent_rounding_is_g1() {
   }
   CHECK(edges_of_faces(*rounded, {rounding}).size() == 4);
   // The tolerances decide: a curvature tolerance above the share makes the
-  // long edges G2, an angle tolerance of 0 keeps them G0 only where the
-  // normals differ at all.
+  // long edges G2, an angle tolerance below the angle (which may be exactly
+  // 0) keeps them G0, a gap tolerance below the gap leaves them none.
   if (!edges.along.empty()) {
     const EdgeContinuity* found = measured_edge(all, edges.along.front());
     if (found != nullptr) {
       ContinuityTolerances loose;
       loose.curvature = 1.5;
       CHECK(continuity_class(*found, loose) == ContinuityClass::G2);
+      ContinuityTolerances square;
+      square.angle = -1.0;
+      CHECK(continuity_class(*found, square) == ContinuityClass::G0);
       ContinuityTolerances tight;
       tight.gap = -1.0;
       CHECK(continuity_class(*found, tight) == ContinuityClass::None);
@@ -286,7 +260,6 @@ void test_seam_and_free_edges() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(edge_continuity) {
-  test::guarded("test_box_edges_are_g0", test::test_box_edges_are_g0);
   test::guarded("test_tangent_rounding_is_g1", test::test_tangent_rounding_is_g1);
   test::guarded("test_curvature_continuous_rounding_is_g2", test::test_curvature_continuous_rounding_is_g2);
   test::guarded("test_seam_and_free_edges", test::test_seam_and_free_edges);

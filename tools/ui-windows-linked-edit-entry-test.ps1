@@ -30,7 +30,7 @@ try {
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/linked-edit-entry.mitcad-ui'
 $env:MITCAD_TEST_STEP_MS = '100'
-Ui-StartApp 'linked-edit-entry' @('--ui=qt', '--no-mcp', '--no-recovery', '--open', (Join-Path $work 'holder.mitcad'))
+Ui-StartApp 'linked-edit-entry' @('--ui=qt', '--no-mcp', '--no-recovery', '--open', (Join-Path $work 'holder.mitcad')) -Docked
 $null = $script:UiProcess.Handle
 if (-not $script:UiProcess.WaitForExit(360000)) { Ui-Fail 'linked edit entry driver timed out' }
 $exitCode = $script:UiProcess.ExitCode

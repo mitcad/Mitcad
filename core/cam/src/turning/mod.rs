@@ -58,7 +58,9 @@ pub mod turret;
 // Finishing into undercuts: the plunge modes (mitcad#2503).
 pub mod plunge;
 // A turning tool's insert and holder from their ISO codes (mitcad#2502).
+pub mod codes;
 pub mod insert;
+pub mod outline;
 // A contour from a table of points (a points profile).
 pub mod points;
 // A turning program's stock at any place, and its timeline, for
@@ -157,7 +159,7 @@ pub use profile::{PV, TurnPart};
 pub use solid::{SolidSim, Voxels, simulate_solid};
 // The 3D stock against a revolved section (mitcad#2816).
 pub use solid::{SolidTarget, simulate_solid_against};
-pub use stock::{TurnStock, TurnedStock, simulate_turning};
+pub use stock::{TurnStock, TurnedStock, bores_entered, simulate_turning};
 pub use tool::{TurningTool, TurningToolKind};
 pub use turret::turret_hits;
 // A turning tool's insert and holder (mitcad#2502).
@@ -165,6 +167,9 @@ pub use insert::{
     Hand, HolderCode, InsertCode, InsertGeometry, ReadInsert, ToolOutline, TypedInsert,
     parse_holder, parse_insert,
 };
+// The other lathe tools' codes and pictures.
+pub use codes::{CodeKind, LatheCode, parse_lathe_code};
+pub use outline::{OutlineHolder, grooving_outline, threading_outline};
 // LinuxCNC with a remapped T word (mitcad#2804).
 pub use post::{LinuxCncTurningRemappedT, TRemap};
 
@@ -756,8 +761,17 @@ impl TurningProgram {
         for (i, op) in self.operations.iter().enumerate() {
             // A live station's cutter is part of its tool.
             let cutter = |o: &TurningProgramOp| o.live.as_ref().map(|l| l.cutter.clone());
+            // A tap's drill is its hole's, not the tap's: one tap may cut a
+            // taper pipe thread and a straight one (mitcad#7230).
+            let held = |o: &TurningProgramOp| {
+                let mut tool = o.tool.clone();
+                if let TurningToolKind::Tap { drill, .. } = &mut tool.kind {
+                    *drill = 0.0;
+                }
+                tool
+            };
             let other = self.operations[..i].iter().find(|o| {
-                o.tool.number == op.tool.number && (o.tool != op.tool || cutter(o) != cutter(op))
+                o.tool.number == op.tool.number && (held(o) != held(op) || cutter(o) != cutter(op))
             });
             if other.is_some() {
                 return Err(CamError::new(format!(

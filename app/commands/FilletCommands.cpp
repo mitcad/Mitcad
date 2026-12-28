@@ -886,7 +886,7 @@ CommandDef filletCommand(const CommandContext& context) {
                 QObject::tr("Add Set"), QObject::tr("Set %1")),
       listInput(kMid, QObject::tr("Mid Radii"),
                 {valueInput(QStringLiteral("set"), QObject::tr("Set"), ValueKind::Unitless, QStringLiteral("1"))
-                     .withTooltip(QObject::tr("The variable set (1, 2, …) the radius is on")),
+                     .withTooltip(QObject::tr("The number of the variable set the radius is on")),
                  valueInput(QStringLiteral("position"), QObject::tr("Position"), ValueKind::Unitless,
                             QStringLiteral("0.5"))
                      .withTooltip(QObject::tr("Where along the chain, 0 at the start to 1 at the end")),
@@ -899,7 +899,7 @@ CommandDef filletCommand(const CommandContext& context) {
       // (mitcad#464), in order along the chain.
       listInput(kControl, QObject::tr("Control Radii"),
                 {valueInput(QStringLiteral("set"), QObject::tr("Set"), ValueKind::Unitless, QStringLiteral("1"))
-                     .withTooltip(QObject::tr("The spline set (1, 2, …) the control radius is of")),
+                     .withTooltip(QObject::tr("The number of the spline set the control radius is of")),
                  valueInput(QStringLiteral("radius"), QObject::tr("Radius"), ValueKind::Length,
                             QStringLiteral("3 mm")).withStepMinimum(0.0, true)
                      .withTooltip(QObject::tr("A control radius between the set's Radius and End Radius, in "
@@ -1562,10 +1562,10 @@ CommandDef chamferCommand(const CommandContext& context) {
                    {QStringLiteral("miter"), QStringLiteral("Miter")},
                    {QStringLiteral("blend"), QStringLiteral("Blend")}},
                   QStringLiteral("chamfer"))
-          .withTooltip(QObject::tr("How three bevelled edges meet: a corner face, a miter or a smooth blend"))
+          .withTooltip(QObject::tr("How three beveled edges meet: a corner face, a miter or a smooth blend"))
           .withVisible(edgeForm),
       // The setback asked for at chosen blend corners (mitcad#3952).
-      setbacksInput(QObject::tr("A blend corner of the chamfer, where three or more bevelled edges meet"),
+      setbacksInput(QObject::tr("A blend corner of the chamfer, where three or more beveled edges meet"),
                     QObject::tr("How far from the corner the bevels stop; starts at the worked-out distance"),
                     chamferSetsBack),
       // After the edge form's inputs (hidden in Vertex, so the panel shows
@@ -1582,11 +1582,11 @@ CommandDef chamferCommand(const CommandContext& context) {
                  vertexDistance("distance", QObject::tr("Distance"),
                                 QObject::tr("Along each of the vertex's three edges; its arrow drags it"), 0,
                                 equalDistance),
-                 vertexDistance("d1", QObject::tr("D1"), QObject::tr("Along the edge labelled D1 in the view"), 0,
+                 vertexDistance("d1", QObject::tr("D1"), QObject::tr("Along the edge labeled D1 in the view"), 0,
                                 threeDistances),
-                 vertexDistance("d2", QObject::tr("D2"), QObject::tr("Along the edge labelled D2 in the view"), 1,
+                 vertexDistance("d2", QObject::tr("D2"), QObject::tr("Along the edge labeled D2 in the view"), 1,
                                 threeDistances),
-                 vertexDistance("d3", QObject::tr("D3"), QObject::tr("Along the edge labelled D3 in the view"), 2,
+                 vertexDistance("d3", QObject::tr("D3"), QObject::tr("Along the edge labeled D3 in the view"), 2,
                                 threeDistances)},
                 QObject::tr("Add Vertex"), QObject::tr("Vertex %1"))
           .withVisible(vertexForm),

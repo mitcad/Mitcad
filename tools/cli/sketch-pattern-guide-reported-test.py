@@ -26,8 +26,8 @@ centers on the arc. Each step is a `mitcad-cli run` on the opened design:
    ok. Sketch5's regions: each slot is closed (its regions, which the arc
    splits, add up to the slot's area: two half circles and the rectangle
    between their centers).
-3. Extrude5 edited to cut every slot's regions: ok, and the bodies lose
-   volume.
+3. Extrude5 edited to cut every slot's regions: ok, and the body has the
+   volume measured with all five slots cut (CUT_VOLUME).
 4. The arc's radius 58 mm (d24): the copies' lower cap centers on the new
    arc, their upper ones as the original's; Extrude5 still ok. Saved.
 5. The saved design opened again and recomputed: the same pattern and
@@ -63,6 +63,11 @@ UPPER_CAP = "c64"
 RADIUS = "d24"
 PITCH = 14.0
 COUNT = 5
+# mm3, measured on this design with the five slots cut (18741.909081): its
+# 19406.785622 as reported less the four copies' areas (443.251027 mm2 by
+# their cap centers) times Extrude5's 1.5 mm.
+CUT_VOLUME = 18741.909081
+VOLUME_TOLERANCE = 1e-6  # relative
 TOLERANCE = 1e-6  # mm, solved places
 # Relative, a slot's regions' area against its exact area: the regions'
 # area is measured on the loops' sampled points.
@@ -117,28 +122,31 @@ def find_design(work):
 
 
 def run(cli, work, case, steps, design, save=None, query=None):
-    """mitcad-cli run of `steps` on `design`; with `query` its answer."""
+    """mitcad-cli run of `steps` on `design`; with `query` its answer, or
+    with a list of queries the list of their answers."""
     script = os.path.join(work, f"{case}.json")
     with open(script, "w", encoding="utf-8") as f:
         json.dump(steps, f, indent=1)
     command = [cli, "run", script, "--json", "--open", design]
     if save:
         command += ["--save", save]
-    answer = None
-    if query is not None:
-        request = os.path.join(work, f"{case}-query.json")
-        answer = os.path.join(work, f"{case}-answer.json")
+    queries = query if isinstance(query, list) else [query] if query is not None else []
+    answers = []
+    for k, asked in enumerate(queries):
+        request = os.path.join(work, f"{case}-query-{k}.json")
+        answers.append(os.path.join(work, f"{case}-answer-{k}.json"))
         with open(request, "w", encoding="utf-8") as f:
-            json.dump(query, f)
-        command += ["--query", request, answer]
+            json.dump(asked, f)
+        command += ["--query", request, answers[-1]]
     done = subprocess.run(command, cwd=work, capture_output=True, text=True, encoding="utf-8",
                           errors="replace")
     if done.returncode != 0:
         fail(f"{case}: mitcad-cli run failed ({done.returncode}):\n{done.stdout}{done.stderr}")
-    if answer is None:
-        return None
-    with open(answer, encoding="utf-8") as f:
-        return json.load(f)
+    found = []
+    for path in answers:
+        with open(path, encoding="utf-8") as f:
+            found.append(json.load(f))
+    return found if isinstance(query, list) else (found or [None])[0]
 
 
 def ok(*features):
@@ -247,13 +255,15 @@ def main():
                {"cmd": "sketch.rectangular_pattern", "sketch": SKETCH, "entities": SLOT,
                 "direction": [1, 0], "count": [COUNT, 1], "spacing": [PITCH, 10],
                 "guide": {"curve": GUIDE, "point": LOWER}}] + ok(SKETCH, CUT)
-    sketch = run(cli, work, "pattern", pattern, design, query={"query": "sketch", "uid": SKETCH})
+    sketch, profiles, feature = run(
+        cli, work, "pattern", pattern, design,
+        query=[{"query": "sketch", "uid": SKETCH},
+               {"query": "profiles", "sketch": SKETCH, "measures": True},
+               {"query": "feature", "uid": CUT}])
     radius = 60.0
     lengths = check_slots(sketch, radius)
     print("ok   five slots " + f"{PITCH:g} mm apart, their tops level, their lower cap centers on the arc: "
           + ", ".join(f"{lengths[i]:.3f}" for i in sorted(lengths)) + " mm between the cap centers")
-    profiles = run(cli, work, "profiles", pattern, design,
-                   query={"query": "profiles", "sketch": SKETCH, "measures": True})
     regions = slot_regions(sketch, profiles)
     check(sorted(regions) == list(range(COUNT)), f"the slots with regions: {sorted(regions)}")
     cap = math.hypot(*[a - b for a, b in zip(at(sketch, entity(sketch, LOWER_CAP)["start"]), at(sketch, LOWER))])
@@ -265,13 +275,13 @@ def main():
     print(f"ok   every slot closed: its regions add up to its area (caps of {cap:.3f} mm)")
 
     # 3. Extrude5 cuts every slot.
-    feature = run(cli, work, "feature", pattern, design, query={"query": "feature", "uid": CUT})
     cut = dict(feature["def"])
     cut["profiles"] = [{"sketch": SKETCH, "region": r["region"]} for i in sorted(regions) for r in regions[i]]
     edited = pattern + [{"cmd": "edit_feature", "uid": CUT, "def": cut}] + ok(SKETCH, CUT)
     after = run(cli, work, "cut", edited, design, query=bodies)
     cut_volume = sum(b.get("volume", 0.0) for b in after)
-    check(cut_volume < volume - 1.0, f"Extrude5 of the five slots leaves {cut_volume:.3f} mm3 of {volume:.3f}")
+    check(abs(cut_volume - CUT_VOLUME) <= VOLUME_TOLERANCE * CUT_VOLUME,
+          f"Extrude5 of the five slots leaves {cut_volume:.6f} mm3 of {volume:.6f}, not {CUT_VOLUME:.6f}")
     print(f"ok   Extrude5 cuts the five slots: {cut_volume:.3f} mm3")
 
     # 4. The arc made smaller.

@@ -182,7 +182,8 @@ Segment edge_segment(const Frame& frame, const TopoDS_Edge& edge) {
     spline = GeomConvert::CurveToBSplineCurve(piece);
   } else {
     GeomConvert_ApproxCurve approximation(piece, kTolerance, GeomAbs_C2, 200, 9);
-    if (approximation.HasResult()) {
+    // A result that misses its tolerance is one too (mitcad#7052).
+    if (approximation.HasResult() && approximation.MaxError() <= 10.0 * kTolerance) {
       spline = approximation.Curve();
     }
   }

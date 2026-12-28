@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-detail-6960.mitcad-ui (mitcad#6960): Drawing1 (D1) with one A3 sheet; in its model space a 200 x 100 rectangle and two circles in its upper right corner; and a model space view of it at 1:2 about 100,200 on the sheet (its frame 50,175 to 150,225; the circles about 140,215)."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "entities": [
+    {"type": "LINE", "start": [0, 0], "end": [200, 0]},
+    {"type": "LINE", "start": [200, 0], "end": [200, 100]},
+    {"type": "LINE", "start": [200, 100], "end": [0, 100]},
+    {"type": "LINE", "start": [0, 100], "end": [0, 0]},
+    {"type": "CIRCLE", "center": [180, 80], "radius": 6},
+    {"type": "CIRCLE", "center": [180, 80], "radius": 10}
+  ]},
+  {"cmd": "drafting_add_viewport", "drawing": "D1", "sheet": 0, "window": [[0, 0], [200, 100]], "place": [100, 200], "scale": 0.5}
+]

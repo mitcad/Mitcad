@@ -5,7 +5,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Instant;
 
 use gix::bstr::ByteSlice;
 use mitcad_model::features::Brep;
@@ -94,6 +93,19 @@ mod parameter_numbers_6878;
 // The numbers of its features, occurrences and components likewise
 // (mitcad#6880).
 mod next_numbers_6880;
+// One component of a library asked for, and the designs read once
+// (mitcad#7269).
+mod library_show_7269;
+// Libraries and versions for a newer MitCad (mitcad#7272).
+mod library_needs_7272;
+// A design's history walks only the versions since its last read
+// (mitcad#7379).
+mod kept_history_7379;
+// The flow data of a library's designs: their check and the index
+// (mitcad#7193).
+mod flow_data_7193;
+// Piping components: their ends checked, indexed and listed (mitcad#7161).
+mod library_piping_7161;
 
 /// A fresh folder in the temporary directory, removed afterwards.
 struct Scratch(PathBuf);
@@ -1520,6 +1532,8 @@ fn the_system_git_agrees() {
 #[test]
 #[ignore]
 fn measure_commits_and_history() {
+    use std::time::Instant;
+
     let scratch = Scratch::new("measure");
     let (repo, mut doc, part) = project(&scratch);
     // A large B-rep file (about 1.2 MB compressed), as big imported bodies
@@ -1580,6 +1594,27 @@ fn measure_commits_and_history() {
     bodies(&mut old);
 }
 
+#[test]
+fn the_project_id_is_the_first_commit_of_the_history() {
+    // Live updates (mitcad#89): a project's topics are under its first
+    // commit, the same in every clone.
+    let scratch = Scratch::new("project-id");
+    let (repo, _, part) = project(&scratch);
+    let first = repo.head_commit().unwrap().unwrap().to_string();
+    let answer = |repo: &ProjectRepo| -> serde_json::Value {
+        serde_json::from_str(&repo.command(r#"{"cmd": "project_id"}"#).unwrap()).unwrap()
+    };
+    assert_eq!(answer(&repo)["project"], first.as_str());
+    repo.commit(std::slice::from_ref(&part), "", &author())
+        .unwrap();
+    assert_ne!(repo.head_commit().unwrap().unwrap().to_string(), first);
+    assert_eq!(answer(&repo)["project"], first.as_str());
+    if has_git() {
+        let root = git(repo.root(), &["rev-list", "--max-parents=0", "HEAD"]).unwrap();
+        assert_eq!(root.trim(), first);
+    }
+}
+
 /// Times of commits of a large design file of version 3 that
 /// `MITCAD_VCS_LARGE` names, with its B-rep files, copied into a project
 /// with history (release builds: `MITCAD_VCS_LARGE=<file> cargo test -p
@@ -1587,6 +1622,8 @@ fn measure_commits_and_history() {
 #[test]
 #[ignore]
 fn measure_a_large_project() {
+    use std::time::Instant;
+
     let Some(source) = std::env::var_os("MITCAD_VCS_LARGE").map(PathBuf::from) else {
         eprintln!("MITCAD_VCS_LARGE is not set");
         return;
@@ -1643,25 +1680,4 @@ fn measure_a_large_project() {
         "an older version read with its B-rep data: {:?}",
         start.elapsed()
     );
-}
-
-#[test]
-fn the_project_id_is_the_first_commit_of_the_history() {
-    // Live updates (mitcad#89): a project's topics are under its first
-    // commit, the same in every clone.
-    let scratch = Scratch::new("project-id");
-    let (repo, _, part) = project(&scratch);
-    let first = repo.head_commit().unwrap().unwrap().to_string();
-    let answer = |repo: &ProjectRepo| -> serde_json::Value {
-        serde_json::from_str(&repo.command(r#"{"cmd": "project_id"}"#).unwrap()).unwrap()
-    };
-    assert_eq!(answer(&repo)["project"], first.as_str());
-    repo.commit(std::slice::from_ref(&part), "", &author())
-        .unwrap();
-    assert_ne!(repo.head_commit().unwrap().unwrap().to_string(), first);
-    assert_eq!(answer(&repo)["project"], first.as_str());
-    if has_git() {
-        let root = git(repo.root(), &["rev-list", "--max-parents=0", "HEAD"]).unwrap();
-        assert_eq!(root.trim(), first);
-    }
 }

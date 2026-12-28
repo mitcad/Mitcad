@@ -52,17 +52,45 @@ void CloudCommunity::send(const QJsonObject& command, Answer done) {
     done(community::offAnswer());
     return;
   }
-  m_host.run(command, std::move(done));
+  m_host.run(command, tellingFetched(command, std::move(done)));
+}
+
+CloudCommunity::Answer CloudCommunity::tellingFetched(const QJsonObject& command, Answer done) {
+  if (command.value(QStringLiteral("cmd")).toString() != QLatin1String("community_library_fetch")) {
+    return done;
+  }
+  return [self = QPointer<CloudCommunity>(this), done = std::move(done)](const QJsonObject& answer) {
+    if (done) {
+      done(answer);
+    }
+    if (self != nullptr && errorClass(answer).isEmpty()) {
+      emit self->libraryFetched();
+    }
+  };
 }
 
 void CloudCommunity::command(const QJsonObject& cmd, Answer done) { send(cmd, std::move(done)); }
+
+void CloudCommunity::pictureSignIn(const QString& refused, std::function<void(const QString&)> done) {
+  if (!hasAccount()) {
+    done(QString());
+    return;
+  }
+  QJsonObject cmd{{QStringLiteral("cmd"), QStringLiteral("picture_sign_in")}, {QStringLiteral("service"), service()}};
+  if (!refused.isEmpty()) {
+    cmd.insert(QStringLiteral("refused"), refused);
+  }
+  send(cmd, [done = std::move(done)](const QJsonObject& answer) {
+    done(answer.value(QStringLiteral("bearer")).toString());
+  });
+}
 
 std::function<void()> CloudCommunity::cancellable(const QJsonObject& cmd, Answer done) {
   if (!enabled() || !m_host.runCancellable) {
     send(cmd, std::move(done));
     return {};
   }
-  return m_host.runCancellable(cmd, std::move(done));
+  return m_host.runCancellable(cmd, tellingFetched(cmd, std::move(done)));
 }
 
 QString CloudCommunity::subscriberCaller() const {

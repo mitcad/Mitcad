@@ -5,7 +5,7 @@
 # check-all sources: app/view/PreferencesRestore.cpp app/view/PreferencesTransfer.cpp app/framework/SettingsTransfer.cpp
 # check-all sources: app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/high-contrast-pointer.mitcad-ui tools/ui-scripts/sketch-halo-face.json
-# Preferences › Display › High-contrast pointer (mitcad#3368): on, the 3D
+# Preferences › Appearance › High-contrast pointer (mitcad#3368): on, the 3D
 # view's arrow the high-contrast arrow, also in a sketch and its Line tool
 # with Sketch pen pointer and Sketch precision cross at their defaults
 # (off, mitcad#4442); with both turned on the sketch editor's idle pen

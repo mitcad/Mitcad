@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="600mm" height="300mm" viewBox="0 0 600 300">
+<g id="CUT_OUTER" inkscape:groupmode="layer" inkscape:label="CUT_OUTER" fill="none" stroke="#ff0000" stroke-width="0.1">
+<path data-part="1" d="M 10 7.5 A 2.5 2.5 0 0 0 5 7.5 A 2.5 2.5 0 0 0 10 7.5 Z"/>
+</g>
+<g id="CUT_INNER" inkscape:groupmode="layer" inkscape:label="CUT_INNER" fill="none" stroke="#0000ff" stroke-width="0.1">
+</g>
+</svg>

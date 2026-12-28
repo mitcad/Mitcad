@@ -8,6 +8,8 @@
 # Tool ids never change: machines keep their links.
 import csv, json, os, subprocess, sys, tempfile
 
+import earlier
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 CLI = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build/rel/tools/cli/mitcad-cli")
@@ -46,7 +48,7 @@ def shape(r):
     s = {"kind": kind}
     if kind in ("turning", "boring"):
         # Left out when the insert code gives it (checked below).
-        if not r["insert"] or r["insert"][0] == "W":
+        if not r["insert"]:
             s["nose_radius"] = float(r["nose_radius"])
     elif kind == "grooving":
         s.update(width=float(r["width"]), nose_radius=float(r["nose_radius"]), inside=r["inside"] == "yes")
@@ -91,16 +93,15 @@ for number, r in enumerate(rows, 1):
          "catalog": {"vendor": "", "part_number": codes, "notes": "; ".join(notes)}}
     if "drill" in r["kind"]:
         t["shank_diameter"] = float(r["shank"])
+    if r["min_bore"]:
+        t["min_bore"] = float(r["min_bore"])
     if r["kind"] in ("turning", "boring") and r["insert"]:
         t["insert"] = {"insert": r["insert"], "holder": r["holder"]}
-        if r["insert"][0] == "W":
-            # A trigon's code is not read by MitCad yet: its 80 degree corner
-            # in a 95 degree (L style) holder, the codes in the name.
-            assert r["holder"][2] == "L", r["name"]
-            t["insert"] = {"tip_angle": 80, "approach_angle": 95, "hand": hands[r["hand"]]}
     run(cmd="cam_tool_put", machine="lathe", tool=t)
 machines = tool("model_query", document=doc, query={"query": "cam_machines"})["machines"]
-kept = [{"id": "t-" + r["id"], "version": 1, "tool": dict(t, number=0)}
+# A tool changed here gets the next `version`: a copy of the library is
+# offered it again (cam_default_tools).
+kept = [{"id": "t-" + r["id"], "version": int(r["version"] or 1), "tool": dict(t, number=0)}
         for r, t in zip(rows, machines[0]["tools"]["tools"], strict=True)]
 for r, k in zip(rows, kept):
     t = k["tool"]
@@ -111,7 +112,9 @@ for r, k in zip(rows, kept):
         assert t["insert"].get("hand", "right") == hands[r["hand"]], r["name"]
         print(f'{r["name"]}: tip {t["insert"]["tip_angle"]:g}, approach {t["insert"]["approach_angle"]:g}, '
               f'{t["insert"].get("hand")}')
-with open(f"{ROOT}/resources/cam/tools/mitcad-turning-metric.json", "w") as f:
+library = f"{ROOT}/resources/cam/tools/mitcad-turning-metric.json"
+earlier.keep(library, kept)
+with open(library, "w") as f:
     json.dump({"format": "mitcad-cam-tool-library", "version": 1, "name": "Turning (metric)", "tools": kept},
               f, indent=2, ensure_ascii=False)
     f.write("\n")

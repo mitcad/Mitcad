@@ -8,7 +8,7 @@
 # raise's kernel phases (MITCAD_BOOLEAN_TRACE) printed. TIMEOUT 100 s, the
 # most a ctest may take; the script's own deadline is a little under it, so
 # that a slow run fails with its stages printed and "the raise is too slow:
-# optimise the program, see mitcad#5889". A timeout is the signal this test
+# optimize the program, see mitcad#5889". A timeout is the signal this test
 # is for: it leads to a ticket that makes the program faster, never to a
 # relaxed limit or a simplified drawing. Run twice a day
 # (tools/test-categories.tsv); timed alone, on a node (the raised body is

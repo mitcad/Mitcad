@@ -58,4 +58,9 @@ ShapePtr screwed_brep(const NamedWire& loop, const gp_Ax1& axis, double pitch, d
 std::vector<occ::handle<Geom_Surface>> screwed_surfaces(const NamedWire& loop, const gp_Ax1& axis, double pitch,
                                                         double revolutions, bool left_handed, double exact);
 
+// Whether the surface is a B-spline that screwed_brep sweeps with cubic
+// helices, moved or not: its second parameter is the angle of the screw
+// motion, from two turns before the loop (no other surface starts there).
+bool is_screwed(const occ::handle<Geom_Surface>& surface);
+
 } // namespace mitcad::geometry::detail

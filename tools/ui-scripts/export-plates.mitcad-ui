@@ -18,7 +18,6 @@ focus-dialog '^Export$'
 wait-log 'Export dialog opened: .*type 3mf, .*plates one_file \(2\), slicer bambu_studio'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/kit.3mf"
-sleep 300
 key Return
 focus-main
 wait-log 'Export dialog: 3MF for 3D printing \(\*\.3mf\) to ${MITCAD_TEST_WORK:re}/kit\.3mf, refinement [a-z]+, plates one_file, slicer bambu_studio, on the bed'
@@ -33,10 +32,8 @@ focus-dialog '^Export$'
 wait-log 'Export dialog opened: .*plates one_file \(2\)'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/each.3mf"
-sleep 300
 focus-widget exportPlates
 key Down
-sleep 300
 key Return
 focus-main
 wait-log 'Export dialog: 3MF for 3D printing \(\*\.3mf\) to ${MITCAD_TEST_WORK:re}/each\.3mf, refinement [a-z]+, plates file_per_plate, slicer bambu_studio, on the bed'
@@ -52,10 +49,8 @@ focus-dialog '^Export$'
 wait-log 'Export dialog opened: .*plates one_file \(2\)'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/two.3mf"
-sleep 300
 focus-widget exportPlates
 key Down Down Down
-sleep 300
 key Return
 focus-main
 wait-log 'Export dialog: 3MF for 3D printing \(\*\.3mf\) to ${MITCAD_TEST_WORK:re}/two\.3mf, refinement [a-z]+, plates plate plate2, slicer bambu_studio, on the bed'

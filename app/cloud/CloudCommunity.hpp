@@ -128,6 +128,12 @@ public:
   // are sent (the Community library's, mitcad#2776, cloud/CloudLibraryData.hpp):
   // while off, `done` gets offAnswer() at once and nothing is sent.
   void command(const QJsonObject& cmd, Answer done);
+  // The account's sign-in for a request the application sends itself, a
+  // library's picture (mitcad#7304, `picture_sign_in`): `done` gets the
+  // access token, "" while off, without an account (the app's own identity
+  // has none for this) or when it could not be renewed. `refused`: the one
+  // the service refused ("" none), renewed then.
+  void pictureSignIn(const QString& refused, std::function<void(const QString& token)> done);
   // The same for work the user can cancel (mitcad#6917): the function
   // returned cancels it; empty while off. `done` comes in every case, and
   // cancelling a command that has ended does nothing.
@@ -147,17 +153,22 @@ public:
   // same answer (mitcad#6700); empty until this caller was answered. The
   // counts hold the libraries for subscribers while those are shown.
   QList<cloudlibrary::Group> communityGroups() const;
-
-signals:
-  void subscriberLibrariesAnswered(bool shown);
-
-private:
   // The kept answer's name of this service and caller: a hash, so that the
   // settings name no account.
   QString subscriberCaller() const;
+
+signals:
+  void subscriberLibrariesAnswered(bool shown);
+  // A library came from the Community library into the library cache
+  // (community_library_fetch answered; mitcad#7161).
+  void libraryFetched();
+
+private:
   // Runs a command while on; while off answers offAnswer() at once and
   // sends nothing.
   void send(const QJsonObject& command, Answer done);
+  // `done` of a library's fetch, which then tells libraryFetched().
+  Answer tellingFetched(const QJsonObject& command, Answer done);
   void nextPicture();
   // `cmd` (fetchPart's or openPart's) sent for the publication `ref`.
   void fetch(const QJsonObject& cmd, const QString& ref, bool opening,

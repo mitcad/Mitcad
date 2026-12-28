@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use super::remote::{slashes, system_git};
 use super::*;
+use crate::library::kept_designs::KeptDesigns;
 use crate::library::{LibraryCache, LibraryResolver, api};
 use crate::remote::GitCli;
 use mitcad_model_api::DocumentApi;
@@ -208,6 +209,29 @@ fn a_list_of_a_supplier_no_library_knows_is_filtered_by_and_listed() {
     );
     assert_eq!(linked["parts"][1].get("product_url"), None);
 
+    // One component asked for (mitcad#7269): the list as it is now, a
+    // changed one at once, though the designs are not read again.
+    let reads = || KeptDesigns::shared().reads();
+    let before = reads();
+    // The list's articles are matched by the sizes read before.
+    let quick = run(json!({"cmd": "library_search", "read_designs": false}));
+    assert_eq!(quick["designs_unread"], false, "{quick}");
+    assert_eq!(quick["components"], all["components"]);
+    let bolt = || {
+        run(json!({"cmd": "library_show", "url": url, "component": "bolt"}))["components"][0]
+            .clone()
+    };
+    assert_eq!(bolt(), shown["components"][0]);
+    let changed = LIST.replace("0061 10;", "0061 11;");
+    run(json!({"cmd": "import_my_part_numbers", "text": changed}));
+    let number = |bolt: &Value| {
+        bolt["configurations"]["rows"][0]["supplier_parts"][0]["part_number"].clone()
+    };
+    assert_eq!(number(&bolt()), "0061 11");
+    run(json!({"cmd": "import_my_part_numbers", "text": LIST}));
+    assert_eq!(bolt(), shown["components"][0]);
+    assert_eq!(reads(), before);
+
     // The shops that can be checked: the user's suppliers in every region.
     for region in ["", "FI"] {
         let chosen = run(json!({"cmd": "supplier_shops", "region": region,
@@ -259,4 +283,6 @@ fn a_list_of_a_supplier_no_library_knows_is_filtered_by_and_listed() {
     let none = run(json!({"cmd": "library_search", "supplier": "Screw Shop"}));
     assert_eq!(none["components"], json!([]));
     assert_eq!(parts_list(&doc)["supplier_parts_text"], "");
+    assert_eq!(number(&bolt()), "A 6 10");
+    assert_eq!(reads(), before);
 }

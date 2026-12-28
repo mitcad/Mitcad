@@ -15,6 +15,8 @@
 #include <QToolTip>
 #include <QWidget>
 
+#include "DimensionLabelLook.hpp"
+#include "SketchPreferences.hpp"
 #include "../OcctViewer.hpp"
 #include "../framework/Diagnostics.hpp"
 #include "../framework/TestSync.hpp"
@@ -36,6 +38,8 @@ ShownDimensions::ShownDimensions(OcctViewer& viewer) : QObject(&viewer), m_viewe
                                  this);
   viewer.installEventFilter(this);
   connect(&viewer, &OcctViewer::backgroundToneChanged, this, [this] { m_layer->update(); });
+  connect(&SketchPreferenceNotifier::instance(), &SketchPreferenceNotifier::darkValueFieldsChanged, this,
+          [this] { m_layer->update(); });
   // The halos keep off the curves at their widths (mitcad#4948).
   connect(&ProjectedCurveWidthNotifier::instance(), &ProjectedCurveWidthNotifier::changed, this,
           [this] { m_layer->update(); });
@@ -185,10 +189,21 @@ void ShownDimensions::paint(QPainter& painter) {
     }
   }
   const bool dark = m_viewer.backgroundDark();
+  // Their labels as sketch mode's, dark with the value fields (mitcad#6956).
+  const bool darkLabels = dark && darkValueFields();
+  const QString labels = QStringLiteral("%1 %2").arg(all.size()).arg(darkLabels ? QStringLiteral("dark")
+                                                                                : QStringLiteral("light"));
+  if (labels != m_loggedLabels) {
+    m_loggedLabels = labels;
+    qDebug().noquote() << QStringLiteral("Shown dimension labels: %1").arg(labels);
+  }
   for (const Layout& layout : all) {
     const DimensionData& d = m_sketches[layout.sketch].model.dimensions[layout.dimension];
-    const auto [color, lines] = SketchOverlay::dimensionColors(d.driven, !d.active, key(layout) == m_hovered, dark);
-    SketchOverlay::paintDimension(painter, layout.shape, layout.textRect, color, lines, d.driven, !d.active);
+    const bool hovered = key(layout) == m_hovered;
+    const auto [color, lines] = SketchOverlay::dimensionColors(d.driven, !d.active, hovered, dark);
+    const DimensionLabelState state{d.driven, !d.active, false, hovered};
+    SketchOverlay::paintDimension(painter, layout.shape, layout.textRect, dimensionLabelLook(color, state, darkLabels),
+                                  lines, !d.active);
   }
   m_logTimer.start();
 }
@@ -273,6 +288,7 @@ void ShownDimensions::logPlaces() {
   }
   QStringList drawn;
   QStringList places;
+  QStringList texts;
   if (m_layer->isShown() && m_viewer.isVisible()) {
     const std::vector<Layout> all = layouts();
     QWidget* top = m_viewer.window();
@@ -285,6 +301,9 @@ void ShownDimensions::logPlaces() {
                          m_sketches[layout.sketch].model.dimensions[layout.dimension].id)
                     .arg(at.x())
                     .arg(at.y());
+      texts << QStringLiteral("%1 %2 %3")
+                   .arg(m_sketches[layout.sketch].name,
+                        m_sketches[layout.sketch].model.dimensions[layout.dimension].id, layout.shape.text);
     }
     for (std::size_t s = 0; s < m_sketches.size(); ++s) {
       if (counts[s] > 0) {
@@ -303,6 +322,12 @@ void ShownDimensions::logPlaces() {
     for (const QString& place : std::as_const(places)) {
       qDebug().noquote() << place;
     }
+  }
+  // "Shown dimension texts: Sketch1 k5 fx: 20.0000, …" (mitcad#7410).
+  const QString said = texts.join(QStringLiteral(", "));
+  if (said != m_loggedTexts) {
+    m_loggedTexts = said;
+    qDebug().noquote() << QStringLiteral("Shown dimension texts: %1").arg(said.isEmpty() ? QStringLiteral("none") : said);
   }
 }
 

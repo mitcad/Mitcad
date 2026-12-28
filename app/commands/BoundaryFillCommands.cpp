@@ -202,7 +202,7 @@ CommandDef boundaryFillCommand(const CommandContext& context) {
 
   InputDef cells =
       textInput(kCells, QObject::tr("Cells"), QString())
-          .withTooltip(QObject::tr("The closed regions to fill, by number (1, 3): click their dots in the view"))
+          .withTooltip(QObject::tr("The closed regions to fill, by number, like 1, 3: click their dots in the view"))
           .withToggles([cache](const CommandState& state, const CommandContext& model, const QJsonObject&) {
             std::vector<Manipulator> toggles;
             const Regions& regions = regionsOf(state.items(kTools), model, *cache);

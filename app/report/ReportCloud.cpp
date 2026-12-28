@@ -10,6 +10,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include <QApplication>
@@ -29,6 +30,7 @@
 #include <QTimer>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "cloud/CloudClient.hpp"
 #include "cloud/CloudConsent.hpp"
 #include "cloud/CloudService.hpp"
@@ -72,6 +74,50 @@ bool waits(const QString& cls) {
   return cls == QLatin1String("network") || cls == QLatin1String("too_many_requests") ||
          cls == QLatin1String("timed_out") || cls == QLatin1String("signed_out") ||
          cls == QLatin1String("sign_in_ended");
+}
+
+// The code of an answer's failure ("" none).
+QString errorCode(const QJsonObject& answer) {
+  return answer.value(QStringLiteral("error"))
+      .toObject()
+      .value(QStringLiteral("detail"))
+      .toObject()
+      .value(QStringLiteral("code"))
+      .toString();
+}
+
+// Files made for a report that did not go; the ones that did are gone.
+void removeFiles(const QStringList& files) {
+  for (const QString& file : files) {
+    QFile::remove(file);
+  }
+}
+
+// The imported files are larger than a report takes once packed
+// (mitcad#7096): whether the report goes without them.
+bool sendWithoutFiles(const QJsonObject& error, QWidget* parent) {
+  const QJsonObject detail = error.value(QStringLiteral("detail")).toObject();
+  const qint64 size = detail.value(QStringLiteral("size")).toInteger();
+  const qint64 limit = detail.value(QStringLiteral("limit")).toInteger();
+  QMessageBox box(parent);
+  box.setObjectName(QStringLiteral("cloudFilesTooLarge"));
+  box.setIcon(QMessageBox::Warning);
+  box.setWindowTitle(ReportCenter::tr("Send Feedback"));
+  box.setText(ReportCenter::tr("The imported files are %1 packed. With them the report is larger than the %2 a "
+                               "report takes, so nothing was sent.")
+                  .arg(report::designZipSizeText(size), report::designZipSizeText(limit)));
+  box.setInformativeText(ReportCenter::tr("Send the report without the files, or go back to it to change what it "
+                                          "holds."));
+  QPushButton* without = box.addButton(ReportCenter::tr("Send &Without the Files"), QMessageBox::AcceptRole);
+  box.addButton(ReportCenter::tr("&Back to the Report"), QMessageBox::RejectRole);
+  box.setDefaultButton(without);
+  prepareModal(&box);
+  qInfo().noquote() << QStringLiteral("Cloud report files too large: %1 bytes packed, limit %2").arg(size).arg(limit);
+  execDialog(&box);
+  const bool goes = box.clickedButton() == without;
+  qInfo().noquote() << (goes ? QStringLiteral("Cloud report: sent without the imported files")
+                             : QStringLiteral("Cloud report: back to the form"));
+  return goes;
 }
 
 } // namespace
@@ -135,6 +181,10 @@ QString ReportCenter::outboxFolder() {
   return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/reports/outbox");
 }
 
+QString ReportCenter::additionsFolder() {
+  return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/reports/added");
+}
+
 void ReportCenter::resetCloudPolicy() {
   ++m_cloudPolicyRequest;
   m_cloudPolicy = QJsonObject();
@@ -193,7 +243,17 @@ QJsonObject ReportCenter::cloudPolicy(bool withoutAccount) {
     QEventLoop loop;
     QTimer::singleShot(kPolicyWaitMs, &loop, &QEventLoop::quit);
     connect(this, &ReportCenter::cloudPolicyReady, &loop, &QEventLoop::quit);
-    if (!waitForCloud(loop)) {
+    // The open form whose preview waits says so (mitcad#7148). It may close
+    // meanwhile, which ends the wait, or be deleted with the window.
+    const QPointer<report::FeedbackDialog> form(m_feedbackPreviewing ? m_feedbackForm.data() : nullptr);
+    if (!form.isNull()) {
+      form->setWaiting(true);
+    }
+    const bool open = waitForCloud(loop);
+    if (!form.isNull()) {
+      form->setWaiting(false);
+    }
+    if (!open) {
       return {};
     }
   }
@@ -233,16 +293,17 @@ report::CloudPreview ReportCenter::cloudPreview(const QStringList& files) {
   return cloud;
 }
 
-void ReportCenter::deliverToCloud(const report::Report& sent, const QImage& screenshot, QWidget* parent,
+bool ReportCenter::deliverToCloud(const report::Report& sent, const QImage& screenshot, QWidget* parent,
                                   const QString& logFile, const QString& designZip, const QStringList& sessionLogs,
                                   const QStringList& files, const report::ReportPreviewDialog& choices,
-                                  const QString& importedFile) {
+                                  const report::ImportedFile& imported) {
   const report::Report& report = sent;
+  const QString importedFile = imported.path;
   QWidget* owner = parent != nullptr ? parent : &m_window;
   // Without an account (mitcad-cloud#36): this computer's identity first.
   if (!cloudOn()) {
     if (!registerForReport(owner)) {
-      return;
+      return true;
     }
     // Read the policy again for the newly registered identity.
     cloudPolicy();
@@ -250,8 +311,17 @@ void ReportCenter::deliverToCloud(const report::Report& sent, const QImage& scre
     // The account may have changed while the public preview was open.
     cloudPolicy();
   }
-  if (m_windowClosed) {
-    return;
+  if (m_windowClosed || m_feedbackClosed) {
+    // The window (mitcad#6498) or the form (mitcad#7095) closed while the
+    // policy was read, before anything was sent.
+    if (!designZip.isEmpty()) {
+      QFile::remove(designZip);
+    }
+    if (m_feedbackClosed) {
+      qInfo().noquote() << QStringLiteral("Cloud report: not sent, the form closed first");
+      m_host.showHint(tr("The report was not sent."));
+    }
+    return true;
   }
   {
     const qint64 stated = m_cloudPolicy.value(QStringLiteral("max_report_bytes")).toInteger();
@@ -264,6 +334,9 @@ void ReportCenter::deliverToCloud(const report::Report& sent, const QImage& scre
   const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
   QJsonArray attachments;
   QStringList names;
+  // The files made for the report, which go into the outbox with it; left
+  // here only when it was not sent.
+  QStringList made;
   const auto add = [&](const QString& path, const QString& name, const QString& section, const QString& group,
                        bool owned) {
     attachments.append(QJsonObject{{QStringLiteral("path"), path},
@@ -272,6 +345,9 @@ void ReportCenter::deliverToCloud(const report::Report& sent, const QImage& scre
                                    {QStringLiteral("visibility"), visibilityName(choices.groupPublic(group))},
                                    {QStringLiteral("owned"), owned}});
     names << QStringLiteral("%1 %2").arg(name, visibilityName(choices.groupPublic(group)));
+    if (owned) {
+      made << path;
+    }
   };
   // The screenshot as cropped.
   if (!screenshot.isNull()) {
@@ -289,12 +365,27 @@ void ReportCenter::deliverToCloud(const report::Report& sent, const QImage& scre
     if (zip.error.isEmpty()) {
       add(designZip, QFileInfo(designZip).fileName(), QStringLiteral("design"), QStringLiteral("design"), true);
     } else {
-      qWarning().noquote() << QStringLiteral("Cloud report: the design's zip not made: %1").arg(zip.error);
+      qWarning().noquote() << QStringLiteral("Cloud report: the design's zip not made: %1")
+                                  .arg(logname::text(zip.error));
     }
   }
-  // The file the design was imported from (mitcad#4670): sent as it is, in
-  // the design's part, so private always; the user's file, never removed.
-  if (!importedFile.isEmpty()) {
+  // An imported assembly with the other files its import read
+  // (mitcad#7096): one zip the core packs before it sends the report, in
+  // the design's part. Otherwise the file the design was imported from
+  // (mitcad#4670): sent as it is, in the design's part, so private always;
+  // the user's file, never removed.
+  QJsonObject pack;
+  if (!imported.files.isEmpty() && QFileInfo(importedFile).isFile()) {
+    QJsonArray parts;
+    for (const report::ImportedPart& part : imported.files) {
+      parts.append(QJsonObject{{QStringLiteral("path"), part.path}, {QStringLiteral("saved"), part.saved}});
+    }
+    pack = QJsonObject{{QStringLiteral("zip"), QDir(folder).filePath(QStringLiteral("imported-%1.zip").arg(stamp))},
+                       {QStringLiteral("name"), QFileInfo(importedFile).completeBaseName() + QStringLiteral(".zip")},
+                       {QStringLiteral("main"), importedFile},
+                       {QStringLiteral("files"), parts}};
+    names << QStringLiteral("imported <files>.zip private");
+  } else if (!importedFile.isEmpty()) {
     if (QFileInfo(importedFile).isFile()) {
       add(importedFile, QFileInfo(importedFile).fileName(), QStringLiteral("design"), QStringLiteral("design"),
           false);
@@ -343,12 +434,15 @@ void ReportCenter::deliverToCloud(const report::Report& sent, const QImage& scre
   if (!parts.contact.isEmpty()) {
     body.insert(QStringLiteral("contact"), parts.contact);
   }
-  const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("feedback_send")},
-                            {QStringLiteral("service"), m_cloud.service()},
-                            {QStringLiteral("outbox"), outboxFolder()},
-                            {QStringLiteral("report"), body},
-                            {QStringLiteral("attachments"), attachments},
-                            {QStringLiteral("policy"), m_cloudPolicy}};
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("feedback_send")},
+                      {QStringLiteral("service"), m_cloud.service()},
+                      {QStringLiteral("outbox"), outboxFolder()},
+                      {QStringLiteral("report"), body},
+                      {QStringLiteral("attachments"), attachments},
+                      {QStringLiteral("policy"), m_cloudPolicy}};
+  if (!pack.isEmpty()) {
+    command.insert(QStringLiteral("imported_files"), pack);
+  }
   qInfo().noquote() << QStringLiteral("Cloud report sending: '%1', %2, text %3, diagnostics %4%5; attachments: %6")
                            .arg(report.title, report::reportKind(report),
                                 body.value(QStringLiteral("text_visibility")).toString(),
@@ -356,70 +450,54 @@ void ReportCenter::deliverToCloud(const report::Report& sent, const QImage& scre
                                 report.key.isEmpty() ? QString() : QStringLiteral(", key mitcad-") + report.key,
                                 names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(", ")));
 
-  // Send with its progress; Cancel ends it (nothing then reaches anyone).
-  QProgressDialog progress(tr("Sending the report to MitCad Cloud…"), tr("Cancel"), 0, 100, owner);
-  progress.setObjectName(QStringLiteral("cloudReportProgress"));
-  progress.setWindowTitle(tr("Send Feedback"));
-  progress.setWindowModality(Qt::WindowModal);
-  progress.setMinimumDuration(0);
-  progress.setAutoClose(false);
-  progress.setAutoReset(false);
-  progress.setValue(0);
-  QEventLoop loop;
-  const auto awaited = std::make_shared<Awaited>();
-  awaited->loop = &loop;
-  QMetaObject::Connection cancelled;
-  QPointer<RemoteTask> task = m_cloud.run(command, takeInto(awaited));
-  if (!task.isNull()) {
-    connect(task, &RemoteTask::progressed, &progress, [&progress](const QString& text, int percent) {
-      if (percent >= 0) {
-        progress.setValue(percent);
-      }
-      // "Sending <name>": the file in words.
-      if (text.startsWith(QLatin1String("Sending "))) {
-        const QString name = text.mid(8);
-        progress.setLabelText(name == QLatin1String("the report") ? tr("Sending the report to MitCad Cloud…")
-                                                                  : tr("Sending %1 to MitCad Cloud…").arg(name));
-      }
-    });
-    cancelled = connect(&progress, &QProgressDialog::canceled, task, [task] {
-      qInfo().noquote() << QStringLiteral("Cloud report: Cancel");
-      if (!task.isNull()) {
-        task->cancel();
-      }
-    });
+  // An assembly's files take a while to pack and to send: the window stays
+  // usable, the form is out of the way until the report is sent.
+  const bool windowFree = !pack.isEmpty();
+  const QScopedValueRollback<bool> sendingFiles(m_sendingFiles, windowFree || m_sendingFiles);
+  if (windowFree) {
+    owner = &m_window;
+    if (parent != nullptr && parent == m_feedbackForm.data()) {
+      parent->hide();
+    }
   }
-  progress.show();
-  qInfo().noquote() << QStringLiteral("Cloud report progress shown");
-  const bool open = awaited->done || task.isNull() || waitForCloud(loop);
-  // Hidden, not closed: closing it would ask the finished task to cancel.
-  disconnect(cancelled);
-  progress.hide();
-  if (!open || (!awaited->done && !task.isNull())) {
-    // The window closed, or MitCad ends: the report goes on without it, and
-    // what its answer says is told by the window left (mitcad#6498).
-    qInfo().noquote() << QStringLiteral("Cloud report: its sending goes on without the window");
-    return;
+  std::optional<QJsonObject> given = sendToCloud(command, owner, windowFree);
+  QString code = given ? errorCode(*given) : QString();
+  if (code == QLatin1String("files_too_large")) {
+    // Only known once packed (mitcad#7096): nothing was sent.
+    if (!sendWithoutFiles(given->value(QStringLiteral("error")).toObject(), owner)) {
+      removeFiles(made);
+      return false;
+    }
+    command.remove(QStringLiteral("imported_files"));
+    given = sendToCloud(command, owner, windowFree);
+    code = given ? errorCode(*given) : QString();
   }
-  QJsonObject answer = awaited->answer;
-  if (!awaited->done) {
-    answer = QJsonObject{{QStringLiteral("error"), QJsonObject{{QStringLiteral("class"), QStringLiteral("other")},
-                                                               {QStringLiteral("message"), tr("the send did not start")}}}};
+  if (!given) {
+    return true;
   }
-
+  const QJsonObject answer = *given;
   const QJsonObject error = answer.value(QStringLiteral("error")).toObject();
+  // What was made for the report and did not go into the outbox.
+  removeFiles(made);
   if (error.isEmpty()) {
+    const QJsonObject packed = answer.value(QStringLiteral("packed")).toObject();
+    if (!packed.isEmpty()) {
+      qInfo().noquote() << QStringLiteral("Cloud report imported files: %1 packed, %2 left out, %3 bytes")
+                               .arg(packed.value(QStringLiteral("files")).toInt())
+                               .arg(packed.value(QStringLiteral("left_out")).toInt())
+                               .arg(packed.value(QStringLiteral("size")).toInteger());
+    }
     showCloudSent(answer.value(QStringLiteral("report")).toObject(), owner);
-    return;
+    return true;
   }
   const QString cls = error.value(QStringLiteral("class")).toString();
   const int waiting = answer.value(QStringLiteral("waiting")).toInt();
   qInfo().noquote() << QStringLiteral("Cloud report not sent: %1; %2 waiting").arg(cls).arg(waiting);
   if (cls == QLatin1String("cancelled")) {
     m_host.showHint(tr("The report was not sent."));
-    return;
+    // With an assembly's files the form comes back with its draft.
+    return !windowFree;
   }
-  const QString code = error.value(QStringLiteral("detail")).toObject().value(QStringLiteral("code")).toString();
   QString text;
   if (code == QLatin1String("report_kind_closed") || code == QLatin1String("vote_karma")) {
     // The reporting limits (mitcad-cloud#84): the service's own sentence
@@ -449,8 +527,66 @@ void ReportCenter::deliverToCloud(const report::Report& sent, const QImage& scre
   } else {
     text = tr("Could not send the report: %1").arg(cloudErrorText(answer));
   }
-  qInfo().noquote() << QStringLiteral("Cloud report note: %1").arg(text);
+  qInfo().noquote() << QStringLiteral("Cloud report note: %1").arg(logname::text(text));
   sheetInformation(owner, tr("Send Feedback"), text);
+  return true;
+}
+
+std::optional<QJsonObject> ReportCenter::sendToCloud(const QJsonObject& command, QWidget* owner, bool windowFree) {
+  // Send with its progress; Cancel ends it (nothing then reaches anyone).
+  QProgressDialog progress(tr("Sending the report to MitCad Cloud…"), tr("Cancel"), 0, 100, owner);
+  progress.setObjectName(QStringLiteral("cloudReportProgress"));
+  progress.setWindowTitle(tr("Send Feedback"));
+  progress.setWindowModality(windowFree ? Qt::NonModal : Qt::WindowModal);
+  progress.setMinimumDuration(0);
+  progress.setAutoClose(false);
+  progress.setAutoReset(false);
+  progress.setValue(0);
+  QEventLoop loop;
+  const auto awaited = std::make_shared<Awaited>();
+  awaited->loop = &loop;
+  QMetaObject::Connection cancelled;
+  QPointer<RemoteTask> task = m_cloud.run(command, takeInto(awaited));
+  if (!task.isNull()) {
+    connect(task, &RemoteTask::progressed, &progress, [&progress](const QString& text, int percent) {
+      if (percent >= 0) {
+        progress.setValue(percent);
+      }
+      if (text == QLatin1String("Packing the files")) {
+        progress.setLabelText(tr("Packing the imported files…"));
+        return;
+      }
+      // "Sending <name>": the file in words.
+      if (text.startsWith(QLatin1String("Sending "))) {
+        const QString name = text.mid(8);
+        progress.setLabelText(name == QLatin1String("the report") ? tr("Sending the report to MitCad Cloud…")
+                                                                  : tr("Sending %1 to MitCad Cloud…").arg(name));
+      }
+    });
+    cancelled = connect(&progress, &QProgressDialog::canceled, task, [task] {
+      qInfo().noquote() << QStringLiteral("Cloud report: Cancel");
+      if (!task.isNull()) {
+        task->cancel();
+      }
+    });
+  }
+  progress.show();
+  qInfo().noquote() << QStringLiteral("Cloud report progress shown");
+  const bool open = awaited->done || task.isNull() || waitForCloud(loop);
+  // Hidden, not closed: closing it would ask the finished task to cancel.
+  disconnect(cancelled);
+  progress.hide();
+  if (!open || (!awaited->done && !task.isNull())) {
+    // The window closed, or MitCad ends: the report goes on without it, and
+    // what its answer says is told by the window left (mitcad#6498).
+    qInfo().noquote() << QStringLiteral("Cloud report: its sending goes on without the window");
+    return std::nullopt;
+  }
+  if (!awaited->done) {
+    return QJsonObject{{QStringLiteral("error"), QJsonObject{{QStringLiteral("class"), QStringLiteral("other")},
+                                                             {QStringLiteral("message"), tr("the send did not start")}}}};
+  }
+  return awaited->answer;
 }
 
 void ReportCenter::showCloudSent(const QJsonObject& sent, QWidget* parent) {
@@ -598,7 +734,7 @@ bool ReportCenter::registerForReport(QWidget* parent) {
                            .arg(!words.isEmpty() ? words
                                 : done           ? cloudErrorText(answer)
                                                  : tr("the registration did not start"));
-  qInfo().noquote() << QStringLiteral("Cloud report note: %1").arg(text);
+  qInfo().noquote() << QStringLiteral("Cloud report note: %1").arg(logname::text(text));
   sheetInformation(parent, tr("Send Feedback"), text);
   return false;
 }
@@ -783,7 +919,14 @@ void ReportCenter::showMyReports() {
       withService.insert(QStringLiteral("service"), m_cloud.service());
       m_cloud.run(withService, std::move(done));
     };
+    host.start = [this](const QJsonObject& command, std::function<void(const QJsonObject&)> done) {
+      QJsonObject withService = command;
+      withService.insert(QStringLiteral("service"), m_cloud.service());
+      withService.insert(QStringLiteral("folder"), additionsFolder());
+      return m_cloud.run(withService, std::move(done));
+    };
   }
+  host.hint = m_host.showHint;
   host.waiting = [this] { return waitingReports(); };
   host.sendWaiting = [this](std::function<void()> done) {
     sendWaiting(false);

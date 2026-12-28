@@ -499,7 +499,7 @@ fn curved_edges(patch: &SheetPatch) -> Vec<&MaterialEdge> {
 /// on the front surface. No registered seam pairs them, being straight, but
 /// the sheet's construction fuses them into one material, so they develop
 /// together. Two edges meet where their ends and middles coincide.
-fn fused_seams(
+pub(crate) fn fused_seams(
     state: &SheetState,
     thickness: f64,
 ) -> Result<Vec<(SheetDomainRef, SheetDomainRef, V3)>, String> {
@@ -956,39 +956,12 @@ pub(crate) fn check_overlaps<K: Kernel>(kernel: &K, state: &SheetState) -> Resul
                 if overlap(0) <= CLOSURE || overlap(1) <= CLOSURE {
                     continue;
                 }
-                let result = kernel
-                    .sheet_trim_domain(&SheetTrimSpec {
-                        operation: SheetTrimOperation::Intersection,
-                        domains: &[TrimDomain {
-                            domain: a.0,
-                            regions: a.1.clone(),
-                            to_operation: Isometry2::IDENTITY,
-                        }],
-                        tools: &b.1,
-                        seams: &[],
-                        tolerance: TOLERANCE,
-                    })
-                    .map_err(|e| e.to_string())?;
-                let mut common = 0.0;
-                for region in result.domains.iter().flat_map(|d| &d.regions) {
-                    let material = MaterialRegion {
-                        loops: region
-                            .loops
-                            .iter()
-                            .map(|l| MaterialLoop {
-                                edges: l
-                                    .edges
-                                    .iter()
-                                    .map(|e| MaterialEdge {
-                                        piece: generated(FeatureUid(0), e.token),
-                                        curve: e.curve.clone(),
-                                    })
-                                    .collect(),
-                            })
-                            .collect(),
-                    };
-                    common += region_area(&material)?;
-                }
+                let domain = TrimDomain {
+                    domain: a.0,
+                    regions: a.1.clone(),
+                    to_operation: Isometry2::IDENTITY,
+                };
+                let common = common_area(kernel, &domain, &b.1)?;
                 if common > 1e-6_f64.max(1e-9 * a.4.min(b.4)) {
                     return Err(format!(
                         "sheet self-overlap: {} and {} occupy the same material area ({common:.6} mm2)",
@@ -1000,6 +973,44 @@ pub(crate) fn check_overlaps<K: Kernel>(kernel: &K, state: &SheetState) -> Resul
         }
     }
     Ok(())
+}
+
+/// The area `domain` and the regions `tools` have in common.
+pub(super) fn common_area<K: Kernel>(
+    kernel: &K,
+    domain: &TrimDomain,
+    tools: &[MaterialRegion],
+) -> Result<f64, String> {
+    let result = kernel
+        .sheet_trim_domain(&SheetTrimSpec {
+            operation: SheetTrimOperation::Intersection,
+            domains: std::slice::from_ref(domain),
+            tools,
+            seams: &[],
+            tolerance: TOLERANCE,
+        })
+        .map_err(|e| e.to_string())?;
+    let mut common = 0.0;
+    for region in result.domains.iter().flat_map(|d| &d.regions) {
+        let material = MaterialRegion {
+            loops: region
+                .loops
+                .iter()
+                .map(|l| MaterialLoop {
+                    edges: l
+                        .edges
+                        .iter()
+                        .map(|e| MaterialEdge {
+                            piece: generated(FeatureUid(0), e.token),
+                            curve: e.curve.clone(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+        };
+        common += region_area(&material)?;
+    }
+    Ok(common)
 }
 
 /// A curved panel laid flat by an Unfold with no bends (mitcad#3393): its

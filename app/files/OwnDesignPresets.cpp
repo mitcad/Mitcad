@@ -12,6 +12,7 @@
 #include <QtLogging>
 
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -52,7 +53,7 @@ QStringList applyOwnDesignPresets() {
     const QByteArray json = QJsonDocument(ownDesignPresetsJson(presets)).toJson(QJsonDocument::Compact);
     renamed = parseObject(read_own_design_presets(rustStr(json))).value(QStringLiteral("renamed")).toArray();
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Own design presets not used: %1").arg(errorText(e));
+    qWarning().noquote() << QStringLiteral("Own design presets not used: %1").arg(logname::text(errorText(e)));
     return {};
   }
   QStringList notices;
@@ -106,7 +107,8 @@ ProjectDesignPolicy projectDesignPolicyAt(const QString& root) {
         project->command(rustStr(compactJson({{QStringLiteral("cmd"), QStringLiteral("project_settings")}}))));
     return projectDesignPolicyOf(settings.value(QStringLiteral("shared")).toObject());
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Design policy of %1 not read: %2").arg(root, errorText(e));
+    qWarning().noquote() << QStringLiteral("Design policy of %1 not read: %2")
+                                .arg(logname::file(root), logname::text(errorText(e)));
     return {};
   }
 }
@@ -123,7 +125,8 @@ QJsonObject useProjectPolicy(Document& document, const QString& path) {
                                        : QStringLiteral(" (the design does not match it)"));
     return answer;
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Project design policy not given to the design: %1").arg(errorText(e));
+    qWarning().noquote() << QStringLiteral("Project design policy not given to the design: %1")
+                                .arg(logname::text(errorText(e)));
     return {};
   }
 }

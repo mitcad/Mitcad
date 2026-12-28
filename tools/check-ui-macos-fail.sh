@@ -18,6 +18,8 @@
 #   the screen is read;
 # - overtime: ui_run_app takes the picture of an app over its time before it
 #   stops it;
+# - deadline: ui_run_app ends an app within its time but at ctest's limit
+#   of the test (MITCAD_TEST_TIMEOUT), and says so;
 # - refused, failing, empty, hanging: no permission to record the screen, a
 #   screencapture that fails, writes nothing or does not end: one line says
 #   why there is no picture, and no screencapture runs without the
@@ -107,13 +109,14 @@ case $CASE in
   driver-silent) echo "TestDriver: line 1: wait-log 'x'" >> "$UI_LOG_FILE" ;;
   driver-failed) echo "TestDriver: FAIL line 3: a step failed" >> "$UI_LOG_FILE" ;;
   unset) MITCAD_TEST_FAILURE_PICTURE= ;;
+  deadline) UI_TIMEOUT=60 MITCAD_TEST_TIMEOUT=31 ;;
 esac
 case $CASE in
-  driver | ended | overtime) ;;
+  driver | ended | overtime | deadline) ;;
   *) sleep 60 & UI_PID=$! ;;
 esac
-if [ "$CASE" = overtime ]; then
-  ui_run_app overtime # the failing call
+if [ "$CASE" = overtime ] || [ "$CASE" = deadline ]; then
+  ui_run_app "$CASE" # the failing call
 else
   ui_fail "a check of the test" # the failing call
   ui_fail "a second check"
@@ -131,7 +134,7 @@ fail() {
 # its picture belongs.
 run() {
   local call=ui_fail
-  if [ "$1" = overtime ]; then call=ui_run_app; fi
+  case $1 in overtime | deadline) call=ui_run_app ;; esac
   dir=$WORK/case-$1
   mkdir -p "$dir/root" || exit 2
   # An earlier run's picture must not stand in for this one's.
@@ -139,7 +142,8 @@ run() {
   : > "$dir/app.log"
   : > "$dir/screencapture.args"
   picture=$dir/screen.fail-$(grep -n "^  $call .*# the failing call" "$WORK/fail-child-test.sh" | cut -d: -f1).png
-  env PATH="$WORK/bin:$PATH" CASE="$1" CASE_DIR="$dir" WORK="$WORK" UI_TEST_LIB="$ROOT/tools/ui-macos-lib.sh" \
+  env -u MITCAD_TEST_TIMEOUT PATH="$WORK/bin:$PATH" CASE="$1" CASE_DIR="$dir" WORK="$WORK" \
+    UI_TEST_LIB="$ROOT/tools/ui-macos-lib.sh" \
     UI_PICTURE_SECONDS="${SECONDS_LIMIT:-10}" MITCAD_TEST_HEADLESS=0 MITCAD_UI_LLDB=0 \
     bash "$WORK/fail-child-test.sh" > "$dir/output" 2>&1
   grep -q '^FAIL: ' "$dir/output" || fail "$1: no FAIL line"
@@ -199,6 +203,10 @@ run big 2; taken big 1; ended big
 run driver 2; taken driver 0; ended driver
 SECONDS_LIMIT=2 run driver-silent 2; taken driver-silent 1; ended driver-silent
 run overtime 1; taken overtime 1; ended overtime
+run deadline 1; taken deadline 1
+grep -Eq '^FAIL: deadline: .* within [0-9]+ s, stopped before ctest.s limit of 31 s$' "$dir/output" ||
+  fail "deadline: ctest's limit is not named"
+ended deadline
 run refused 2; none refused 0 "this session may not record the screen"; ended refused
 run failing 2; none failing 1 "screencapture gave no picture"; ended failing
 run empty 2; none empty 1 "screencapture gave no picture"; ended empty

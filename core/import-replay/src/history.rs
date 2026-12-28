@@ -991,24 +991,6 @@ mod tests {
     }
 
     #[test]
-    fn body_sets_match_in_any_order_within_tolerance() {
-        assert!(same_bodies(
-            &[sig(10.0), sig(20.0)],
-            &[sig(20.0), sig(10.0001)]
-        ));
-        assert!(!same_bodies(&[sig(10.0), sig(20.0)], &[sig(20.0)]));
-        assert!(!same_bodies(
-            &[sig(10.0), sig(10.0)],
-            &[sig(10.0), sig(20.0)]
-        ));
-        assert!(!same_bodies(&[sig(10.0)], &[sig(10.5)]));
-        let mut moved = sig(10.0);
-        moved.center[0] += 1.0;
-        assert!(!same_bodies(&[sig(10.0)], &[moved]));
-        assert!(same_bodies(&[], &[]));
-    }
-
-    #[test]
     fn bodies_a_join_merged_stay_in_the_state_but_not_in_the_result() {
         // Before: bodies 1 and 2 (volumes 10 and 20). The join merges 2
         // into 1 (30 + 5 for the new material); the state keeps body 2.
@@ -1030,6 +1012,11 @@ mod tests {
         // Bodies without an id are never left out.
         let after = [(Some(3), merged), (None, b)];
         assert!(without_merged(&before, &after, &[merged]).is_none());
+        // Bodies are the same in any order, but not at another place.
+        assert!(same_bodies(&[sig(10.0), b], &[b, sig(10.0)]));
+        let mut moved = sig(10.0);
+        moved.center[0] += 1.0;
+        assert!(!same_bodies(&[sig(10.0)], &[moved]));
     }
 
     /// mitcad#3766: a join of three bodies with a thin tool. The history

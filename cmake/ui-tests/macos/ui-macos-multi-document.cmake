@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
-# Independent document owners, recovery after a real crash, and one real
-# MCP bridge serving two handles (mitcad#1172). Portable frame tests use
-# the guarded Qt-only fixture; product macOS keeps the system tab bar.
+# Document tabs and windows, and one real MCP bridge serving two handles
+# (mitcad#1172). Portable frame tests use the guarded Qt-only fixture;
+# product macOS keeps the system tab bar. Quit with two changed designs and
+# their recovery after a kill: tools/ui-multi-document-recovery-test.sh.
 if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND TARGET mitcad AND TARGET mitcad-cli
    AND BASH_EXECUTABLE)
   # The system window tabs of the 0.48 macOS presentation only; the shared
@@ -11,7 +12,7 @@ if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND TARGET mitcad AND TARGE
     add_test(NAME app.ui-macos-multi-document
       COMMAND "${BASH_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ui-macos-multi-document-test.sh"
               "$<TARGET_FILE:mitcad>" "$<TARGET_FILE:mitcad-cli>"
-              "${CMAKE_BINARY_DIR}/ui-macos-multi-document" qt all)
+              "${CMAKE_BINARY_DIR}/ui-macos-multi-document" qt mcp)
     set_tests_properties(app.ui-macos-multi-document PROPERTIES
       TIMEOUT 900 SKIP_RETURN_CODE 77 RESOURCE_LOCK macos_desktop)
   endif()
@@ -25,7 +26,7 @@ if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND TARGET mitcad AND TARGE
     add_test(NAME app.ui-macos-native-multi-document
       COMMAND "${BASH_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ui-macos-multi-document-test.sh"
               "$<TARGET_FILE:mitcad>" "$<TARGET_FILE:mitcad-cli>"
-              "${CMAKE_BINARY_DIR}/ui-macos-native-multi-document" native all)
+              "${CMAKE_BINARY_DIR}/ui-macos-native-multi-document" native mcp)
     set_tests_properties(app.ui-macos-native-multi-document PROPERTIES
       TIMEOUT 900 SKIP_RETURN_CODE 77 RESOURCE_LOCK macos_desktop)
   endif()

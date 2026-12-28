@@ -151,3 +151,49 @@ fn a_curve_on_no_round_face_whose_points_fit_a_circle_is_that_circle() {
         assert!((to - from - TAU / 3.0).abs() < 1e-6, "{seen:?}");
     }
 }
+
+/// The edge of a hole of radius 4.5 where it leaves through a round of
+/// radius 10 about the axis along y through (30, 0, 20), square to it and
+/// halfway along the round (mitcad#6952): closed, from its point at the
+/// angle `from` round the hole.
+fn notch_edge(from: f64) -> Vec<Vec3> {
+    (0..=60)
+        .map(|i| {
+            let a = from + TAU * f64::from(i) / 60.0;
+            let across = 4.5 * a.cos();
+            let along = (100.0 - across * across).sqrt();
+            [
+                30.0 + (along + across) * FRAC_1_SQRT_2,
+                15.0 + 4.5 * a.sin(),
+                20.0 + (along - across) * FRAC_1_SQRT_2,
+            ]
+        })
+        .collect()
+}
+
+#[test]
+fn a_closed_curve_out_and_back_over_a_round_is_the_arc_it_covers() {
+    let round = ([30.0, 0.0, 20.0], AXIS, 10.0);
+    // Wherever the edge starts, and whether the round's own circle or the
+    // one its points fit is taken.
+    for from in [0.0, 0.7, 2.9] {
+        for rounds in [vec![round], vec![]] {
+            let points = notch_edge(from);
+            let seen = seen(&points, &rounds);
+            let (center, radius, arc) = end_on(&seen);
+            assert!((radius - 10.0).abs() < 1e-6, "{seen:?}");
+            assert!(len2(sub2(center, [30.0, 20.0])) < 1e-6, "{seen:?}");
+            // About 45 degrees, asin(0.45) to either side (the points'
+            // steps miss the ends a little).
+            let (start, end) = arc.expect("an arc");
+            let half = 0.45_f64.asin();
+            assert!((end - start - 2.0 * half).abs() < 5e-3, "{seen:?}");
+            let middle = ((start + end) / 2.0 - PI / 4.0).rem_euclid(TAU);
+            assert!(middle.min(TAU - middle) < 5e-3, "{seen:?}");
+            // Picked on the notch, not where the rest of the circle runs.
+            let on = |a: f64| [30.0 + 10.0 * a.cos(), 20.0 + 10.0 * a.sin()];
+            assert!(seen.distance(on(PI / 4.0)) < 1e-6, "{seen:?}");
+            assert!(seen.distance(on(PI)) > 5.0, "{seen:?}");
+        }
+    }
+}

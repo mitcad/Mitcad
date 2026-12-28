@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/Configuration app/configurations app/platform/macos app/framework/TestDriver
 # Configuration controls and the rule canvas in both macOS frontends, with
-# synthetic geometry, actual field edits and both appearances.
+# synthetic geometry and actual field edits (AppKit in both appearances).
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"
@@ -33,7 +33,10 @@ if [ "$frontend" = native ]; then
     [ "$UI_FAILURES" = 0 ] || exit 1
   done
 fi
-for scheme in light dark; do
+# Nothing in the Qt steps looks at the theme: qt runs light, native both.
+schemes=light
+[ "$frontend" = qt ] || schemes='light dark'
+for scheme in $schemes; do
   rm -rf "$MITCAD_SETTINGS_DIR"
   mkdir -p "$MITCAD_SETTINGS_DIR"
   if ! "$cli" run "$here/ui-scripts/configurations.json" \
@@ -54,4 +57,4 @@ for scheme in light dark; do
   done
   [ "$UI_FAILURES" = 0 ] || exit 1
 done
-echo "PASS: macOS configuration and rule parity ($frontend, light and dark)"
+echo "PASS: macOS configuration and rule parity ($frontend, ${schemes/ / and })"

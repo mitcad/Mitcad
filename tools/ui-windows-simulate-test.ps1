@@ -29,7 +29,7 @@ $env:MITCAD_TEST_STEP_MS = '100'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/simulate.mitcad-ui'
 Ui-StartApp 'simulate' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle
-if (-not $script:UiProcess.WaitForExit(600000)) { Ui-Fail 'simulate driver timed out' }
+if (-not $script:UiProcess.WaitForExit(570000)) { Ui-Fail 'simulate driver timed out' }
 $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "simulate driver failed (exit code $exitCode)"

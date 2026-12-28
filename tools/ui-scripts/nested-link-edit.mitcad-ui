@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: MIT
+# Edit in Place of a part that a linked subassembly links in turn
+# (mitcad#7205, GitHub mitcad/Mitcad#1998), the reported steps: top.mitcad
+# holds a plate of its own and links sub.mitcad, which holds Bracket and
+# links part.mitcad (a 10 mm cube), all in one folder. Edit in Place on the
+# part in the top edits part.mitcad with the plate and Bracket around it; a
+# sketch and an extrusion of it are accepted; Save writes part.mitcad;
+# Finish shows the new body in the top at once as one undo step and says
+# that sub.mitcad takes it later. Open Linked Design of the part then opens
+# part.mitcad. All geometry is synthetic.
+wait-idle
+expect-model-bodies 3 10000
+capture-undo-depth topUndo
+expect-ever '^Browser opened (folded|expanded): ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/sub:1 at '
+wait-log '^Browser Root/sub:1/part:1 at ' 30
+wait-idle
+
+# The part's own file, its root active, the other bodies around it.
+mark
+context-menu-logged '^Browser Root/sub:1/part:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: part[.]mitcad read, 2 bodies of the assembly$'
+expect-log '^Linked design of C[0-9]+: part[.]mitcad, linked designs between: 1$'
+wait-idle
+expect-log '^Message band: info Editing shared source part[.]mitcad[.] '
+expect-model-bodies 3 10000
+expect-document-modified no
+wait-log '^View inactive ghosts: [0-9]+ bod(y|ies) [(]active the design edited in place[)]$'
+screenshot '${MITCAD_TEST_WORK}/nested-link-edit.png'
+
+# The sketch the report could not make, and a block extruded from it.
+model-command '{"cmd":"sketch.create"}'
+capture-model-text sketch '{"query":"timeline"}' 'features.1.uid'
+model-command '{"cmd":"sketch.add_rectangle","sketch":"${sketch}","corner":[2,12],"width":4,"height":4}'
+capture-model-text region '{"query":"profiles","sketch":"${sketch}"}' '0.region'
+model-command '{"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"${sketch}","region":"${region}"}],"extent":{"type":"distance","distance":3},"operation":"new_body","participants":[]}}'
+expect-model-bodies 4 10048
+expect-document-modified yes
+mark
+command file.save
+wait-log '^Edit in Place: saved .*/part[.]mitcad$'
+expect-document-modified no
+
+# Finish: the top shows it through the subassembly, in one undo step.
+mark
+command assemble.finish_edit_in_place
+wait-log '^Finish Edit in Place C[0-9]+: changed, saved; Edit in Place part$'
+wait-log '^Message band: info part takes the edits made in place$'
+wait-log '^Message band: info sub[.]mitcad takes the change when it is next opened or updated$'
+wait-idle
+expect-model-bodies 4 10048
+expect-undo-depth ${topUndo} 1
+screenshot '${MITCAD_TEST_WORK}/nested-link-edit-finished.png'
+
+# Open Linked Design of the part: its own file in a tab.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/sub:1 at '
+wait-log '^Browser Root/sub:1/part:1 at ' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/sub:1/part:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/part[.]mitcad$'
+wait-idle
+expect-document-windows 2
+expect-model-bodies 2 1048
+quit

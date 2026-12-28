@@ -140,6 +140,7 @@ void test_walls_taken() {
       detail::fill_overflow(*body, owner, 2.0, 1.0, true, false, nullptr, false, false, false, &with);
   CHECK(walled.has_value());
   CHECK(with.searched);
+  CHECK(!with.nothing_past);
   CHECK(with.regions);
   // (Nothing taken by the walls' search: the try is left out.)
   CHECK(!with.walls);

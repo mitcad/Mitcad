@@ -61,6 +61,7 @@
 #include <QWidgetAction>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "Dialogs.hpp"
 #include "ExpressionCheck.hpp"
 #include "FormulaEditor.hpp"
@@ -416,7 +417,6 @@ public:
     m_name->setObjectName(QStringLiteral("createParameterName"));
     m_expression = new QLineEdit;
     m_expression->setObjectName(QStringLiteral("createParameterExpression"));
-    m_expression->setPlaceholderText(tr("A value or an expression, such as 30 or d1 * 2"));
     m_unit = new QComboBox;
     m_unit->setObjectName(QStringLiteral("createParameterUnit"));
     QStringList units{QStringLiteral("mm"), QStringLiteral("cm"), QStringLiteral("m"), QStringLiteral("in"),
@@ -429,6 +429,7 @@ public:
     fillUnitBox(m_unit, units);
     m_unit->setToolTip(tr("Number for a number without a unit"));
     selectUnitInBox(m_unit, m_setup.unit);
+    showExample();
     m_comment = new QLineEdit;
     m_error = new QLabel;
     m_error->setWordWrap(true);
@@ -468,7 +469,10 @@ public:
     // The expression checked while it is typed and when the unit changes
     // (mitcad#2181): Create stays disabled while the design would refuse it.
     connect(m_expression, &QLineEdit::textChanged, this, [this] { checkExpression(); });
-    connect(m_unit, &QComboBox::currentTextChanged, this, [this] { checkExpression(); });
+    connect(m_unit, &QComboBox::currentTextChanged, this, [this] {
+      showExample();
+      checkExpression();
+    });
     // The expression's fx opens Edit Formula with the field's text, never
     // the list (mitcad#2179, mitcad#2290); typing a name lists the
     // parameters that match it. Its kind follows the unit.
@@ -489,6 +493,15 @@ public:
   QString unit() const { return unitOfBox(m_unit); }
 
 private:
+  // The empty Expression's example, and for Text how it is written
+  // (mitcad#7368), in the chosen unit.
+  void showExample() {
+    const bool text = isTextUnit(unitOfBox(m_unit));
+    m_expression->setPlaceholderText(text ? textExpressionExample()
+                                          : tr("A value or an expression, such as 30 or d1 * 2"));
+    m_expression->setToolTip(text ? textExpressionHelp() : QString());
+  }
+
   // The Expression field's suggestions and its fx (mitcad#2290), of the
   // kind the chosen unit gives; no Add User Parameter… inside this one.
   void attachFormula() {
@@ -583,7 +596,7 @@ private:
       problem = error.isEmpty() ? tr("The design did not take the parameter.") : error;
     }
     m_error->setText(problem);
-    qDebug().noquote() << QStringLiteral("Add User Parameter %1 refused: %2").arg(name, problem);
+    qDebug().noquote() << QStringLiteral("Add User Parameter %1 refused: %2").arg(name, logname::text(problem));
   }
 
   // The expression as the design would take it (mitcad#2181): what is
@@ -596,7 +609,7 @@ private:
         m_setup.source != nullptr ? m_setup.source->query : std::function<QJsonObject(const QJsonObject&)>();
     const ExpressionProblem problem =
         mitcad::checkExpression(query, typed, numberWithUnit(typed.trimmed(), unit), unit);
-    m_expressionProblem->setText(problem.message);
+    m_expressionProblem->setText(expressionProblemText(problem.message, unit, typed));
     m_expressionProblem->setVisible(!problem.isEmpty());
     markExpressionRange(m_expression, problem.start, problem.end);
     m_create->setEnabled(problem.isEmpty());
@@ -606,7 +619,7 @@ private:
     if (logged != m_loggedProblem) {
       m_loggedProblem = logged;
       qDebug().noquote() << QStringLiteral("Add User Parameter expression problem: %1; Create %2")
-                                .arg(logged, problem.isEmpty() ? QStringLiteral("enabled") : QStringLiteral("disabled"));
+                                .arg(logname::text(logged), problem.isEmpty() ? QStringLiteral("enabled") : QStringLiteral("disabled"));
     }
   }
 
@@ -861,7 +874,7 @@ void ParameterField::fetch() {
   } catch (const std::exception& e) {
     // A job computes the model: the parameters read last.
     qDebug().noquote() << QStringLiteral("Parameter suggestions for %1: parameters not read now: %2")
-                              .arg(m_options.label, mitcad::modelMessage(e.what()));
+                              .arg(m_options.label, logname::text(mitcad::modelMessage(e.what())));
   }
 }
 
@@ -1336,8 +1349,11 @@ void ParameterField::showProblem(QTreeWidgetItem* item) {
   }
   m_footer->setStyleSheet(QString());
   m_footer->setForegroundRole(QPalette::PlaceholderText);
-  QString hint = m_mode == Mode::Browsing ? tr("Type to search; Enter puts the name in; Esc closes the list.")
-                                          : tr("Enter puts the name in; Esc closes the list.");
+  //: %1 a key's name: "Esc closes the list."
+  QString hint = (m_mode == Mode::Browsing ? tr("Type to search; Enter puts the name in; %1 closes the list.")
+                                           //: %1 a key's name: "Esc closes the list."
+                                           : tr("Enter puts the name in; %1 closes the list."))
+                     .arg(QKeySequence(Qt::Key_Escape).toString(QKeySequence::NativeText));
   if (m_options.naming) {
     hint += QLatin1Char(' ') + tr("name = value names this field's own parameter.");
   }
@@ -1480,7 +1496,7 @@ bool ParameterField::stepText(const QString& before, const ParameterFieldOptions
         bareUnit = lengthUnitSize(source->lengthUnit());
       } catch (const std::exception& error) {
         qDebug().noquote() << QStringLiteral("Value field %1: %2 not stepped: %3")
-                                  .arg(what, how, mitcad::modelMessage(error.what()));
+                                  .arg(what, how, logname::text(mitcad::modelMessage(error.what())));
         return false;
       }
     }
@@ -1503,8 +1519,8 @@ bool ParameterField::stepText(const QString& before, const ParameterFieldOptions
   return true;
 }
 
-QString ParameterField::stepTooltip(const QString& tooltip) {
-  const QString hint = valueStepHint(kMacKeys);
+QString ParameterField::stepTooltip(const QString& tooltip, const ValueStepLimit& limit) {
+  const QString hint = valueStepHint(kMacKeys, limit);
   return tooltip.isEmpty()              ? hint
          : Qt::mightBeRichText(tooltip) ? QStringLiteral("%1<br>%2").arg(tooltip, hint.toHtmlEscaped())
                                         : QStringLiteral("%1\n%2").arg(tooltip, hint);
@@ -1612,6 +1628,9 @@ void ParameterField::updateStepButtons() {
   if (!shown) {
     m_stepsEnabled = -1;
     return;
+  }
+  if (const QString tip = valueStepButtonHint(kMacKeys, m_options.stepLimit); m_stepWidget->toolTip() != tip) {
+    m_stepWidget->setToolTip(tip);
   }
   // Enabled through the action, which sets its widget so (and would set it
   // back on its next change otherwise).
@@ -1749,7 +1768,7 @@ void ParameterField::activate(QTreeWidgetItem* item) {
     // Said instead of putting in what the field cannot take.
     m_list->setCurrentItem(item);
     showProblem(item);
-    qDebug().noquote() << QStringLiteral("Parameter suggestion %1 refused: %2").arg(name, problem);
+    qDebug().noquote() << QStringLiteral("Parameter suggestion %1 refused: %2").arg(name, logname::text(problem));
     return;
   }
   const bool function = item->data(0,kActionRole).toInt()==kFunction;
@@ -1810,7 +1829,8 @@ QString ParameterField::insertFromParameterRow(const QString& name) {
     }
   }
   if (!problem.isEmpty()) {
-    qDebug().noquote() << QStringLiteral("Parameter row %1 refused for %2: %3").arg(name, m_options.label, problem);
+    qDebug().noquote() << QStringLiteral("Parameter row %1 refused for %2: %3")
+                              .arg(name, m_options.label, logname::text(problem));
     return problem;
   }
   insert(name, QStringLiteral("row"), where);
@@ -1831,6 +1851,17 @@ void ParameterField::activateFx() {
     const std::function<void(const QString&)> formula = m_options.formula;
     formula(m_edit->text());
     return;
+  }
+  // A plain value (a new Extrude's "0 mm") is selected whole, so that the
+  // choice takes its place wherever the caret was left ("Stopkant", not
+  // "Stopkant0 mm", mitcad#7365); before openBrowser keeps the selection,
+  // which the list's checks and the choice both go by. A selection made by
+  // the user and an expression's caret stay, and so does a field that takes
+  // any kind (a condition, an option's binding).
+  if (m_popupEnabled && m_mode != Mode::Browsing && !m_options.anyKind && !m_edit->hasSelectedText()) {
+    if (const std::optional<PlainValueRange> value = plainValueRange(m_edit->text(), m_options.kind)) {
+      m_edit->setSelection(value->start, value->length);
+    }
   }
   openBrowser();
 }
@@ -1988,7 +2019,9 @@ bool ParameterField::removeName() {
 }
 
 QString ParameterField::removeNameHint() {
-  return tr("Backspace on an empty value removes the name");
+  //: %1 a key's name: "Backspace on an empty value …".
+  return tr("%1 on an empty value removes the name")
+      .arg(QKeySequence(Qt::Key_Backspace).toString(QKeySequence::NativeText));
 }
 
 bool ParameterField::backspaceName(const QKeyEvent& key) {
@@ -2238,7 +2271,7 @@ bool ParameterField::eventFilter(QObject* watched, QEvent* event) {
     // with a line on how its value steps (mitcad#1254). Added as it shows:
     // the field's owner sets its tooltip again as its parameter changes.
     if (m_options.steps) {
-      QToolTip::showText(help->globalPos(), withHint(stepTooltip(m_edit->toolTip())), m_edit);
+      QToolTip::showText(help->globalPos(), withHint(stepTooltip(m_edit->toolTip(), m_options.stepLimit)), m_edit);
       return true;
     }
     if (!nameHint.isEmpty()) {

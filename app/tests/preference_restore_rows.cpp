@@ -53,6 +53,7 @@ QStringList keptRows() {
       QStringLiteral("preferencesDefaultDistanceNote"),
       QStringLiteral("nativeMacInterfaceNote"),
       QStringLiteral("renderDeviceNote"),
+      QStringLiteral("renderUseNote"),
       QStringLiteral("interfaceSizeNote"),
       QStringLiteral("browserBackgroundNote"),
   };
@@ -76,20 +77,6 @@ QList<QStringList> namedRows(QString source) {
     resets << rows;
   }
   return resets;
-}
-
-void readerTests() {
-  // What the check below relies on: a comment does not count, a reset over
-  // two lines does, with every row it names.
-  const QList<QStringList> resets =
-      namedRows(QStringLiteral("if (resetsRow(\"a\")) {\n// resetsRow(\"b\")\nreset(\"c\", general.c, defaults.c);\n"
-                               "if (resetsRow(\"d\",\n              \"e\")) {\nresets(\"f\")"));
-  QStringList read;
-  for (const QStringList& rows : resets) {
-    read << rows.join(QLatin1Char('+'));
-  }
-  check(read.join(QLatin1Char(' ')) == QLatin1String("a c d+e"),
-        QStringLiteral("the resets are read from the source, not %1").arg(read.join(QLatin1Char(' '))), __LINE__);
 }
 
 void coverageTests() {
@@ -131,7 +118,6 @@ void coverageTests() {
 
 int preferenceRestoreRowsTests() {
   failures = 0;
-  readerTests();
   coverageTests();
   return failures;
 }

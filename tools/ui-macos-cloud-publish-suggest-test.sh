@@ -27,7 +27,7 @@ UI_TIMEOUT=240
 # Outside any git checkout (mitcad#1574).
 work=$(mktemp -d "${TMPDIR:-/tmp}/mitcad-ui-cloud-publish-suggest.XXXXXX")
 server=""
-trap '[ -n "$server" ] && kill "$server" 2> /dev/null; rm -rf -- "${work:?}"' EXIT
+trap '[ -n "$server" ] && kill "$server" 2> /dev/null; rm -rf -- "${work:?}"; ui_cleanup' EXIT
 mkdir -p "$work/shots"
 export GIT_CONFIG_GLOBAL=$work/gitconfig
 export GIT_CONFIG_NOSYSTEM=1

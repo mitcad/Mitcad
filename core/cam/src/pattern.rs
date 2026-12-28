@@ -2,9 +2,11 @@
 //! Toolpath patterns (PT1, `~/Documents/MitCad/designs/MitCad toolpath
 //! patterns - plan.md`): several parts from one program. A pattern copies
 //! a run of operations (its members) to more places of the setup's work
-//! XY, Linear (along a direction) or Grid (along two). Copy 1 is the
-//! members as they are; copy `k` is them shifted. Only the program's
-//! expansion makes the copies, so an edited operation changes every copy.
+//! XY, Linear (along a direction), Grid (along two) or Circular (about an
+//! axis along the work Z). Copy 1 is the members as they are; copy `k` is
+//! them shifted, or turned about the axis ([`CopyPlace`]): its moves keep
+//! their form, an arc an arc. Only the program's expansion makes the
+//! copies, so an edited operation changes every copy.
 //!
 //! The copies are cut **By tool** (each member on every copy before the
 //! next member: one tool change per member) or **By part** (every member
@@ -23,7 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::CamError;
 use crate::program::ProgramOp;
-use crate::toolpath::{Move, Toolpath};
+use crate::toolpath::{Move, Toolpath, arc_sweep};
 
 /// At most this many copies along one direction.
 pub const MAX_PER_DIRECTION: u32 = 1000;
@@ -52,6 +54,19 @@ pub enum PatternKind {
         direction2: [f64; 2],
         count2: u32,
         spacing2: f64,
+    },
+    /// `count` copies about `center` (work XY), counter-clockwise from
+    /// copy 1 for an `angle` above zero (degrees): a full circle has them
+    /// `angle / count` apart, less than that `angle / (count - 1)`, the
+    /// last one at `angle`, as the design's Circular Pattern has them.
+    Circular {
+        center: [f64; 2],
+        count: u32,
+        angle: f64,
+        /// Each copy turned about the center; off: only moved, as `about`
+        /// (a point of copy 1) goes round it.
+        rotate: bool,
+        about: [f64; 2],
     },
 }
 
@@ -87,12 +102,153 @@ pub struct Pattern {
     pub work_offsets: bool,
 }
 
-/// One copy: its number (1 is the members as they are) and how far it is
-/// from copy 1 in work X and Y.
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+
+/// Where a copy is: copy 1 turned about the work zero by `turn` degrees
+/// (counter-clockwise seen from above), then moved by `shift`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CopyPlace {
+    pub shift: [f64; 2],
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub turn: f64,
+}
+
+/// The cosine and sine of an angle in degrees, exact at quarter turns.
+fn cos_sin(degrees: f64) -> (f64, f64) {
+    let d = degrees.rem_euclid(360.0);
+    for (at, found) in [
+        (0.0, (1.0, 0.0)),
+        (90.0, (0.0, 1.0)),
+        (180.0, (-1.0, 0.0)),
+        (270.0, (0.0, -1.0)),
+        (360.0, (1.0, 0.0)),
+    ] {
+        if (d - at).abs() < 1e-10 {
+            return found;
+        }
+    }
+    let (sin, cos) = d.to_radians().sin_cos();
+    (cos, sin)
+}
+
+impl CopyPlace {
+    /// Only moved.
+    pub fn moved(shift: [f64; 2]) -> CopyPlace {
+        CopyPlace { shift, turn: 0.0 }
+    }
+
+    /// Only turned, about the work zero.
+    fn turned(turn: f64) -> CopyPlace {
+        CopyPlace {
+            shift: [0.0, 0.0],
+            turn,
+        }
+    }
+
+    /// Turned by `turn` degrees about `center`.
+    pub fn turned_about(center: [f64; 2], turn: f64) -> CopyPlace {
+        let to = CopyPlace::turned(turn).at()(center);
+        CopyPlace {
+            shift: [center[0] - to[0], center[1] - to[1]],
+            turn,
+        }
+    }
+
+    /// Whether the copy is turned, not only moved.
+    pub fn turns(&self) -> bool {
+        self.turn != 0.0
+    }
+
+    /// Where a point of copy 1 is in the copy (work X and Y).
+    pub fn at(&self) -> impl Fn([f64; 2]) -> [f64; 2] + Copy + use<> {
+        let (shift, turns) = (self.shift, self.turns());
+        let (cos, sin) = cos_sin(self.turn);
+        move |p| {
+            // (Only moved: the sums alone, as before there were turns.)
+            let q = if turns {
+                [cos * p[0] - sin * p[1], sin * p[0] + cos * p[1]]
+            } else {
+                p
+            };
+            [q[0] + shift[0], q[1] + shift[1]]
+        }
+    }
+
+    /// The place that takes the copy back to copy 1.
+    pub fn back(&self) -> CopyPlace {
+        let turn = if self.turns() { -self.turn } else { 0.0 };
+        let shift = CopyPlace::turned(turn).at()([-self.shift[0], -self.shift[1]]);
+        CopyPlace { shift, turn }
+    }
+
+    /// Whether the two are one place, to `within` (mm; degrees, for the
+    /// turns).
+    pub fn is_near(&self, other: &CopyPlace, within: f64) -> bool {
+        let turn = (self.turn - other.turn).rem_euclid(360.0);
+        (0..2).all(|k| (self.shift[k] - other.shift[k]).abs() <= within)
+            && turn.min(360.0 - turn) <= within
+    }
+
+    /// The corners of the box from `min` to `max` in the copy,
+    /// counter-clockwise.
+    pub fn corners(&self, min: [f64; 2], max: [f64; 2]) -> [[f64; 2]; 4] {
+        [min, [max[0], min[1]], max, [min[0], max[1]]].map(self.at())
+    }
+}
+
+/// One copy: its number (1 is the members as they are) and where it is:
+/// turned about the work zero by `turn` degrees (written only when it is
+/// turned), then `shift` in work X and Y.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PatternCopy {
     pub number: u32,
     pub shift: [f64; 2],
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub turn: f64,
+}
+
+impl PatternCopy {
+    pub fn place(&self) -> CopyPlace {
+        CopyPlace {
+            shift: self.shift,
+            turn: self.turn,
+        }
+    }
+}
+
+/// Whether the stock (work X and Y from `min` to `max`) of two of the
+/// copies overlaps, each turned with its copy. Stock that only touches
+/// does not.
+pub fn stock_overlaps(copies: &[PatternCopy], min: [f64; 2], max: [f64; 2]) -> bool {
+    /// Overlaps up to this (mm) are touching.
+    const TOUCH: f64 = 1e-6;
+    let middle = [(min[0] + max[0]) / 2.0, (min[1] + max[1]) / 2.0];
+    let across = (max[0] - min[0]).hypot(max[1] - min[1]);
+    let mut stocks: Vec<([f64; 2], [[f64; 2]; 4])> = copies
+        .iter()
+        .map(|c| (c.place().at()(middle), c.place().corners(min, max)))
+        .collect();
+    stocks.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]));
+    // Whether a side of `a` has all of `b` outside it.
+    let apart = |a: &[[f64; 2]; 4], b: &[[f64; 2]; 4]| {
+        (0..4).any(|i| {
+            let (p, q) = (a[i], a[(i + 1) % 4]);
+            let side = [q[0] - p[0], q[1] - p[1]];
+            let length = side[0].hypot(side[1]);
+            length > 0.0
+                && b.iter()
+                    .all(|c| (side[0] * (c[1] - p[1]) - side[1] * (c[0] - p[0])) / length <= TOUCH)
+        })
+    };
+    stocks.iter().enumerate().any(|(i, (at, a))| {
+        stocks[i + 1..]
+            .iter()
+            .take_while(|(other, _)| other[0] - at[0] < across)
+            .filter(|(other, _)| (other[1] - at[1]).abs() < across)
+            .any(|(_, b)| !apart(a, b) && !apart(b, a))
+    })
 }
 
 /// How a copy's operations are written in a work offset of their own
@@ -174,12 +330,15 @@ impl Pattern {
         match self.kind {
             PatternKind::Linear { count, .. } => count,
             PatternKind::Grid { count, count2, .. } => count.saturating_mul(count2),
+            PatternKind::Circular { count, .. } => count,
         }
     }
 
     /// What is wrong with it: a direction of no length, grid directions
-    /// along each other, a count or spacing out of range, too many
-    /// copies, a skipped copy it does not have, every copy skipped.
+    /// along each other, a count, spacing or angle out of range, too many
+    /// copies, a skipped copy 0, every copy skipped, turned copies in work
+    /// offsets of their own. A skipped number past the last copy is kept
+    /// and has no effect: the count may follow a parameter.
     pub fn validate(&self) -> Result<(), CamError> {
         match self.kind {
             PatternKind::Linear {
@@ -213,6 +372,31 @@ impl Pattern {
                     ));
                 }
             }
+            PatternKind::Circular {
+                center,
+                count,
+                angle,
+                rotate,
+                about,
+            } => {
+                if !center.iter().chain(&about).all(|v| v.is_finite()) {
+                    return Err(CamError::new("The pattern's axis cannot be found."));
+                }
+                check_count(count, Which::First)?;
+                if !(angle.is_finite() && angle.abs() > 1e-9) {
+                    return Err(CamError::new("The pattern's angle must not be zero."));
+                }
+                if angle.abs() > 360.0 + 1e-9 {
+                    return Err(CamError::new(
+                        "The pattern's angle must be at most a full circle.",
+                    ));
+                }
+                if self.work_offsets && rotate {
+                    return Err(CamError::new(
+                        "A work offset cannot turn a copy: turn off Rotate Copies or Work Offset per Copy.",
+                    ));
+                }
+            }
         }
         let total = self.count();
         if total > MAX_COPIES {
@@ -220,10 +404,10 @@ impl Pattern {
                 "A pattern has at most {MAX_COPIES} copies."
             )));
         }
-        if let Some(n) = self.skipped.iter().find(|n| **n == 0 || **n > total) {
-            return Err(CamError::new(format!(
-                "The pattern has no copy {n} to skip: its copies are 1 to {total}."
-            )));
+        if self.skipped.contains(&0) {
+            return Err(CamError::new(
+                "The pattern has no copy 0 to skip: its copies are numbered from 1.",
+            ));
         }
         if (1..=total).all(|n| self.skipped.contains(&n)) {
             return Err(CamError::new(
@@ -234,7 +418,8 @@ impl Pattern {
     }
 
     /// Its copies in the order they are cut, the skipped ones left out:
-    /// along the first direction, row by row along the second.
+    /// along the first direction, row by row along the second; round the
+    /// circle the way of the angle.
     pub fn copies(&self) -> Result<Vec<PatternCopy>, CamError> {
         self.validate()?;
         let (a, n, s, b, m, t) = match self.kind {
@@ -265,6 +450,39 @@ impl Pattern {
                 count2,
                 spacing2,
             ),
+            PatternKind::Circular {
+                center,
+                count,
+                angle,
+                rotate,
+                about,
+            } => {
+                let full = (angle.abs() - 360.0).abs() <= 1e-9;
+                let steps = if full { count } else { count.max(2) - 1 };
+                let place = |number: u32| {
+                    let turn = angle * f64::from(number - 1) / f64::from(steps);
+                    let turned = CopyPlace::turned_about(center, turn);
+                    if number == 1 {
+                        CopyPlace::default()
+                    } else if rotate {
+                        turned
+                    } else {
+                        let to = turned.at()(about);
+                        CopyPlace::moved([to[0] - about[0], to[1] - about[1]])
+                    }
+                };
+                return Ok((1..=count)
+                    .filter(|number| !self.skipped.contains(number))
+                    .map(|number| {
+                        let CopyPlace { shift, turn } = place(number);
+                        PatternCopy {
+                            number,
+                            shift,
+                            turn,
+                        }
+                    })
+                    .collect());
+            }
         };
         let mut copies = Vec::new();
         for j in 0..m {
@@ -277,6 +495,7 @@ impl Pattern {
                 copies.push(PatternCopy {
                     number,
                     shift: [a[0] * u + b[0] * v, a[1] * u + b[1] * v],
+                    turn: 0.0,
                 });
             }
         }
@@ -321,6 +540,76 @@ pub fn shifted(path: &Toolpath, d: [f64; 2]) -> Toolpath {
     }
 }
 
+/// Two ends of an arc nearer than this in X and Y (mm) are one point.
+const ONE_POINT: f64 = 1e-9;
+
+/// A toolpath where a copy is ([`CopyPlace`]): moved, or turned with every
+/// move in its form. An arc stays an arc the same way round (so climb stays
+/// climb) with its radius, a helix a helix, a full circle a full circle; the
+/// heights, feeds, cycles and dwells are the original's.
+pub fn placed(path: &Toolpath, place: CopyPlace) -> Toolpath {
+    if !place.turns() {
+        return shifted(path, place.shift);
+    }
+    let at = place.at();
+    let at3 = |p: [f64; 3]| {
+        let q = at([p[0], p[1]]);
+        [q[0], q[1], p[2]]
+    };
+    let mut moves: Vec<Move> = Vec::with_capacity(path.moves.len());
+    // Where the original's move starts.
+    let mut from: Option<[f64; 3]> = None;
+    for m in &path.moves {
+        let turned = match *m {
+            Move::Rapid { to } => Move::Rapid { to: at3(to) },
+            Move::Line { to, feed } => Move::Line { to: at3(to), feed },
+            Move::Arc {
+                to,
+                center,
+                ccw,
+                feed,
+            } => {
+                let mut end = at3(to);
+                // An arc whose ends meet is a full turn, or none at all:
+                // which of them must not hang on the turn's rounding.
+                let sweep = from
+                    .filter(|f| (f[0] - to[0]).hypot(f[1] - to[1]) <= ONE_POINT)
+                    .map(|f| arc_sweep([f[0], f[1]], [to[0], to[1]], center, ccw));
+                if let Some(sweep) = sweep
+                    && sweep.abs() <= std::f64::consts::PI
+                {
+                    Move::Line { to: end, feed }
+                } else {
+                    if sweep.is_some()
+                        && let Some(start) = moves.last().map(Move::to)
+                    {
+                        (end[0], end[1]) = (start[0], start[1]);
+                    }
+                    Move::Arc {
+                        to: end,
+                        center: at(center),
+                        ccw,
+                        feed,
+                    }
+                }
+            }
+        };
+        moves.push(turned);
+        from = Some(m.to());
+    }
+    let mut cycles = path.cycles.clone();
+    for c in &mut cycles {
+        for h in &mut c.holes {
+            *h = at(*h);
+        }
+    }
+    Toolpath {
+        moves,
+        cycles,
+        dwells: path.dwells.clone(),
+    }
+}
+
 /// `path` with `link` before its moves: its cycles and dwells still at
 /// their moves.
 fn with_link(path: Toolpath, link: Vec<Move>) -> Toolpath {
@@ -346,7 +635,7 @@ fn with_link(path: Toolpath, link: Vec<Move>) -> Toolpath {
 }
 
 /// The operations of a pattern of `members` in the order they are cut,
-/// each copy's named "<name>, copy k of n". Between two of them with the
+/// each copy's named "<name>, copy k of n" and where it is. Between two of them with the
 /// same tool the tool goes up to `safe_z` where the first ended, across
 /// to above where the second starts, and down by its first move.
 /// `work_offset` is the program's (with [`Pattern::work_offsets`] copy `k`
@@ -393,7 +682,7 @@ pub fn expand(
     let mut out: Vec<PatternedOp> = Vec::with_capacity(order.len());
     for (m, copy) in order {
         let member = &members[m];
-        let mut path = shifted(&member.toolpath, copy.shift);
+        let mut path = placed(&member.toolpath, copy.place());
         // The link from the one before, with the same tool (a tool change
         // goes up to the safe height already).
         if let Some(before) = out.last()

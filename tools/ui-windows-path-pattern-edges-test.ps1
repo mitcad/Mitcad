@@ -6,8 +6,9 @@
 # tools/ui-path-pattern-edges-test.sh on Linux, with the same input
 # scripts: tools/ui-scripts/path-pattern-edges.mitcad-ui on the block that
 # mitcad-cli makes (tools/ui-scripts/path-pattern-edges.json), one top edge
-# as the path with its tangent chain; then mitcad-cli checks that the
-# copies follow the rounded outline (tools/ui-scripts/path-pattern-edges-check.json).
+# as the path with its tangent chain and the preview's run markers
+# (mitcad#3477); then mitcad-cli checks that the copies follow the rounded
+# outline (tools/ui-scripts/path-pattern-edges-check.json).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-path-pattern-edges-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

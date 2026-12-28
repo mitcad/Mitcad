@@ -34,6 +34,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <utility>
 #include <vector>
 
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -337,6 +339,13 @@ void test_end_face_strip_and_eave_end() {
   }
 }
 
+// The material test_tip_corner_of_three's corner takes at the radii 0.9 and
+// 1, as tip_corner_removes works it out from the slab's section (8 s): a
+// changed slab needs them worked out again, with
+// `test_geometry_fillet_a_e fillet_eave --integrate`.
+constexpr double kTipCornerAt0_9 = 22.793091;
+constexpr double kTipCornerAt1 = 27.245162;
+
 // Whether (y, z) lies inside the slab's section (even-odd rule).
 bool in_section(const std::vector<gp_Pnt2d>& s, double y, double z) {
   bool in = false;
@@ -352,20 +361,55 @@ bool in_section(const std::vector<gp_Pnt2d>& s, double y, double z) {
 
 // The tip's edge, the eave's end edge and the left slope's top edge on the
 // end face x = 0 (port patch 1653): at the tip's vertex the three blends cut
-// each other pairwise and meet at one point. The union of the removal sets:
-// the tip's section along the whole length, and over the section outside
-// it the larger of the end edge's and the slope edge's depths in x (both
-// roundings of 90 degree edges on the end face: {x < r - sqrt(r^2 - (17.8 +
-// r - z)^2)} and {x < r - sqrt(r^2 - (r - t)^2)}, t the distance from the top
-// slope), integrated on a grid of 0.004 along the slope by 0.0005 across.
-void test_tip_corner_of_three() {
-  const TopoDS_Shape body = slab();
-  const double v = volume_of(body);
+// each other pairwise and meet at one point. What it takes of the slab at
+// the radius r, the union of the removal sets: the tip's section along the
+// whole length, and over the section outside it the larger of the end
+// edge's and the slope edge's depths in x (both roundings of 90 degree edges
+// on the end face: {x < r - sqrt(r^2 - (17.8 + r - z)^2)} and {x < r -
+// sqrt(r^2 - (r - t)^2)}, t the distance from the top slope), integrated on
+// a grid of 0.004 along the slope by 0.0005 across. No body goes in.
+double tip_corner_removes(double r) {
   const std::vector<gp_Pnt2d> s = slab_section();
   const double dl = std::hypot(1.506, 2.6);
   const double dy = 1.506 / dl, dz = 2.6 / dl, ny = dz, nz = -dy;
   const double length = std::hypot(10.9 - kTip, s[6].Y() - kEave) + 0.5;
-  for (const double r : {0.9, 1.0}) {
+  const TipRounding tip = tip_rounding(r);
+  // The tip's section: the triangle of the tip, its contact P on the top
+  // slope and the obtuse edge O, less the ball.
+  const double along = (kInner - kTip) * dy;
+  const double across = (kInner - kTip) * ny;
+  const double sp = along + std::sqrt(r * r - (r - across) * (r - across));
+  const double py = kTip + sp * dy, pz = kEave + sp * dz;
+  const auto in_tip = [&](double y, double z) {
+    const auto side = [](double ay, double az, double by, double bz, double qy, double qz) {
+      return (by - ay) * (qz - az) - (bz - az) * (qy - ay);
+    };
+    const double s1 = side(kTip, kEave, py, pz, y, z), s2 = side(py, pz, kInner, kEave, y, z),
+                 s3 = side(kInner, kEave, kTip, kEave, y, z);
+    const bool in = (s1 <= 0 && s2 <= 0 && s3 <= 0) || (s1 >= 0 && s2 >= 0 && s3 >= 0);
+    return in && (y - tip.cy) * (y - tip.cy) + (z - tip.cz) * (z - tip.cz) > r * r;
+  };
+  const double ds = 0.004, dt = 0.0005;
+  double rest = 0.0;
+  for (double sa = ds / 2; sa < length; sa += ds) {
+    for (double t = dt / 2; t < 1.3; t += dt) {
+      const double y = kTip + sa * dy + t * ny, z = kEave + sa * dz + t * nz;
+      if ((t >= r && z >= kEave + r) || !in_section(s, y, z) || in_tip(y, z)) {
+        continue;
+      }
+      const double h3 = kEave + r - z;
+      const double x3 = z < kEave + r ? r - std::sqrt(r * r - h3 * h3) : 0.0;
+      const double x20 = t < r ? r - std::sqrt(r * r - (r - t) * (r - t)) : 0.0;
+      rest += std::max(x3, x20) * ds * dt;
+    }
+  }
+  return tip.area * kLength + rest;
+}
+
+void test_tip_corner_of_three() {
+  const TopoDS_Shape body = slab();
+  const double v = volume_of(body);
+  for (const auto& [r, expected] : {std::make_pair(0.9, kTipCornerAt0_9), std::make_pair(1.0, kTipCornerAt1)}) {
     std::printf(" radius %.1f\n", r);
     const TopoDS_Shape result =
       rounded(body, {slab_edge(body, 0, -1, 0), slab_edge(body, 0, 1, 0.0), slab_edge(body, 6, 0, 0.0)}, r);
@@ -373,44 +417,27 @@ void test_tip_corner_of_three() {
       continue;
     }
     check_closed_solid(result);
-    const TipRounding tip = tip_rounding(r);
-    // The tip's section: the triangle of the tip, its contact P on the top
-    // slope and the obtuse edge O, less the ball.
-    const double along = (kInner - kTip) * dy;
-    const double across = (kInner - kTip) * ny;
-    const double sp = along + std::sqrt(r * r - (r - across) * (r - across));
-    const double py = kTip + sp * dy, pz = kEave + sp * dz;
-    const auto in_tip = [&](double y, double z) {
-      const auto side = [](double ay, double az, double by, double bz, double qy, double qz) {
-        return (by - ay) * (qz - az) - (bz - az) * (qy - ay);
-      };
-      const double s1 = side(kTip, kEave, py, pz, y, z), s2 = side(py, pz, kInner, kEave, y, z),
-                   s3 = side(kInner, kEave, kTip, kEave, y, z);
-      const bool in = (s1 <= 0 && s2 <= 0 && s3 <= 0) || (s1 >= 0 && s2 >= 0 && s3 >= 0);
-      return in && (y - tip.cy) * (y - tip.cy) + (z - tip.cz) * (z - tip.cz) > r * r;
-    };
-    const double ds = 0.004, dt = 0.0005;
-    double rest = 0.0;
-    for (double sa = ds / 2; sa < length; sa += ds) {
-      for (double t = dt / 2; t < 1.3; t += dt) {
-        const double y = kTip + sa * dy + t * ny, z = kEave + sa * dz + t * nz;
-        if ((t >= r && z >= kEave + r) || !in_section(s, y, z) || in_tip(y, z)) {
-          continue;
-        }
-        const double h3 = kEave + r - z;
-        const double x3 = z < kEave + r ? r - std::sqrt(r * r - h3 * h3) : 0.0;
-        const double x20 = t < r ? r - std::sqrt(r * r - (r - t) * (r - t)) : 0.0;
-        rest += std::max(x3, x20) * ds * dt;
-      }
-    }
-    check_within(v - volume_of(result), tip.area * kLength + rest, 2e-3, "tip's corner of three: removed");
+    check_within(v - volume_of(result), expected, 2e-3, "tip's corner of three: removed");
+  }
+}
+
+// `--integrate`: the stored values worked out again, printed and checked.
+void test_tip_corner_values() {
+  for (const auto& [r, stored] : {std::make_pair(0.9, kTipCornerAt0_9), std::make_pair(1.0, kTipCornerAt1)}) {
+    std::printf(" radius %.1f\n", r);
+    check_within(tip_corner_removes(r), stored, 1e-5, "tip's corner of three: integrated");
   }
 }
 
 } // namespace
 } // namespace test
 
-MITCAD_BUNDLED_TEST(fillet_eave) {
+MITCAD_BUNDLED_TEST_ARGS(fillet_eave) {
+  for (int i = 1; i < argc; ++i) {
+    if (std::strcmp(argv[i], "--integrate") == 0) {
+      test::guarded("test_tip_corner_values", test::test_tip_corner_values);
+    }
+  }
   test::guarded("test_eave_long_edges", test::test_eave_long_edges);
   test::guarded("test_eave_all_edges", test::test_eave_all_edges);
   test::guarded("test_end_face_strip_and_eave_end", test::test_end_face_strip_and_eave_end);

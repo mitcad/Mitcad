@@ -13,8 +13,8 @@
 #      the proposed name writes Box.mitcad in the design's folder, without
 #      the link to A:1; the design keeps Box's features.
 #   3. Box:1 again with Replace with a link to the new file: Box2.mitcad
-#      written and Box:1 linked to it; its row then has no Save Component
-#      as Design… (a linked component).
+#      written and Box:1 linked to it; its row then has Open Linked Design
+#      and no Save Component as Design… (a linked component).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-save-component-test.sh
@@ -140,8 +140,10 @@ ui_expect_new "Saved component Box as design $WORK/Box2.mitcad: 1 reference(s), 
   "written and replaced by a link" 30
 [ -f "$WORK/Box2.mitcad" ] || ui_fail "Box2.mitcad was not written"
 ui_step "Escape (clear the selection)"     ui_key Escape
-ui_expect_log "Browser Root/Box:1 at" "the browser lists Box:1 still"
 row_menu "Browser Root/Box:1"
+# The row itself, not another at its old place, and a linked component's menu.
+ui_expect_new "Browser menu row: Root/Box:1" "the browser lists Box:1 still"
+has "Open Linked Design"
 lacks "$ENTRY"
 close_menu
 

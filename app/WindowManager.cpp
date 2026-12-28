@@ -10,6 +10,7 @@
 #include "framework/DockState.hpp"
 #include "framework/InterfaceSize.hpp"
 #include "framework/OpenSteps.hpp"
+#include "framework/OpeningDesign.hpp"
 #include "framework/SessionEnd.hpp"
 #include "framework/ShutdownSteps.hpp"
 #include "framework/WaitCursor.hpp"
@@ -476,8 +477,10 @@ MainWindow* WindowManager::openFile(MainWindow* source, const QString& path, QSt
   bool ready = false; // false: an error stopped the step, or it was dropped
   if (const QString failure = runOpenStep(QStringLiteral("the window for %1").arg(name), [&] {
         created = target == nullptr || (!reusable(target) && !current);
-        if (created) target = createWindow(false, source, false);
-        else if (!replaceAsked) goOn = target->maybeSave();
+        if (created) {
+          const OpeningDesign ofOpen; // the memory guard's words (mitcad#7468)
+          target = createWindow(false, source, false);
+        } else if (!replaceAsked) goOn = target->maybeSave();
         ready = true;
       });
       !ready) {
@@ -550,7 +553,10 @@ MainWindow* WindowManager::openFileBeside(MainWindow* source, const QString& pat
   QPointer<MainWindow> target;
   // A model error of the new window's design stops the open (mitcad#4335).
   if (const QString failure = runOpenStep(QStringLiteral("the window for %1").arg(name),
-                                          [&] { target = createWindow(false, source, false); });
+                                          [&] {
+                                            const OpeningDesign ofOpen; // (mitcad#7468)
+                                            target = createWindow(false, source, false);
+                                          });
       !failure.isEmpty() || !target) {
     error = failure;
     closeWindowsMadeSince(before, sourceGuard);
@@ -595,6 +601,17 @@ bool WindowManager::closeWindow(MainWindow* window) {
   return guarded && guarded->closeDocumentWindow();
 }
 
+bool WindowManager::closeAllWindows() {
+  saveActiveWindowPlace();
+  const QScopedValueRollback<bool> closing(m_closingAll, true);
+  QList<QPointer<MainWindow>> open;
+  for (MainWindow* window : windows()) open.append(window);
+  for (const auto& window : open) {
+    if (window && !closeWindow(window)) return false;
+  }
+  return true;
+}
+
 bool WindowManager::quitsOnLastClose() { return GeneralSettings::load().quitOnLastClose; }
 
 bool WindowManager::closeDesign(MainWindow* window) {
@@ -637,13 +654,14 @@ void WindowManager::windowClosed(MainWindow* window) {
   releaseMenusOf(window, QStringLiteral("its design closed"), true);
   const bool wasActive = m_active == window;
   if (wasActive) m_active.clear();
-  // The window that closes has the last place (mitcad#1710); Quit kept the
-  // active window's before it closed them all.
+  // The window that closes has the last place (mitcad#1710); Quit and an
+  // update (closeAllWindows) kept the active window's before they closed
+  // them all.
   // A saved design keeps its own panel arrangement and tab color as it
   // closes (mitcad#3634), its floating docks still shown.
   if (window != nullptr && !window->usesNativeUi()) window->rememberDesignPanelLayout();
   if (window != nullptr) window->rememberDesignFolds(); // mitcad#6572
-  if (!m_quitting && window != nullptr && !window->usesNativeUi()) {
+  if (!m_quitting && !m_closingAll && window != nullptr && !window->usesNativeUi()) {
     saveWindowPlace(window->window());
     // The last window's docks too (mitcad#2070): MitCad ends with it, and
     // no window is left for the quit to keep them from. Before it hides,

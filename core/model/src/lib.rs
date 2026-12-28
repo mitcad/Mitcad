@@ -72,7 +72,13 @@ pub use document::SourceParameter;
 // What a linked skeleton's parameter follows (mitcad#6566).
 pub use document::LinkedParameter;
 // How a pattern built its copy of a hole (mitcad#6723).
-pub use document::CopiedHole;
+pub use document::{CopiedHole, thread_words};
+// A drag's pose taken back or made again (mitcad#7378).
+pub use document::PoseStepTaken;
+// A tapped hole's bore before its thread (mitcad#7246).
+pub use document::{ThreadedBore, wall_under_thread};
+// The threads on the walls of holes (mitcad#7247).
+pub use document::{ThreadStart, WallThread, WallThreads};
 // Design Instructions for AI assistants (mitcad#5776).
 pub use document::{MAX_DESIGN_INSTRUCTIONS, check_instructions, normalized_instructions};
 pub use exchange::{BaseInput, BodyKind, ImportBody, Imported};
@@ -248,6 +254,8 @@ pub use surface_modelling::{
 };
 // A network's outer curve meets a face (mitcad#4571).
 pub use surface_modelling::CurveFace;
+// A boundary surface leaves a plane at right angles (mitcad#6981).
+pub use surface_modelling::NormalPlane;
 // Plastic part features and plastic rules (mitcad#459).
 pub use features::plastic::PlasticValues;
 pub use kernel::RimBandSpec;
@@ -365,11 +373,11 @@ pub use file::{DesignStatistics, SaveStamp, SessionTime};
 pub use document::{
     AttachmentSource, COMMENT_USER, Comment, CommentAttachment, CommentEdit, CommentEdited,
     CommentFound, CommentReply, CommentSketchItem, CommentStatus, CommentTarget, CommentTargetKind,
-    MAX_COMMENT_IMAGE, attachment_number, comment_number,
+    MAX_COMMENT_IMAGE, attachment_number, cam_target_name, comment_number,
 };
 
 // Read-only BOM grouping (mitcad#1176).
-pub use document::{BomNeed, BomRow, PartSignature};
+pub use document::{BomNeed, BomRow, EqualPart, EqualParts, PartSignature};
 
 // Print plates: bodies and occurrences on plates with counts, plate-level
 // print settings, 3MF files of several plates (mitcad#1050).
@@ -497,7 +505,7 @@ pub mod explode;
 pub use document::{ExplodePart, ExplodePlacements, ExplodeState, ExplodeTrail, ResolvedStep};
 // Edit in Place: a linked component edited inside the assembly that holds
 // it (mitcad#2321).
-pub use document::{InPlaceContext, InPlaceMode, InPlaceSource};
+pub use document::{InPlaceContext, InPlaceMode, InPlaceSource, InPlaceTarget};
 // The drawing book: drawings of the design and of its linked designs
 // printed as one job (mitcad#2448).
 pub use document::{BookDrawing, BookEntry, BookSource, DrawingBook, SourceDrawing, SourceView};
@@ -545,7 +553,7 @@ pub use mitcad_model_leaves::parameter_forms;
 // The form of an inserted configurable component, or of a library's
 // component before it is inserted, and a component with its variants
 // (mitcad#2691).
-pub use document::{ComponentForm, VariantFamily};
+pub use document::{ComponentForm, OptionsOnce, VariantFamily};
 // Thickness Analysis kept in the document (mitcad#2639).
 pub use document::{
     LimitSource, ThicknessAnalysis, ThicknessLimits, ThicknessScale, check_thickness_limits,
@@ -739,6 +747,8 @@ pub mod symbol_library;
 pub use document::{
     FittedSize, HOLE_CLEARANCE, HoleFrame, HoleFrom, MountSize, SizedBy, SizedFrame,
 };
+// The frame a part is placed by, chosen by what was picked (mitcad#7310).
+pub use document::{FrameBy, FrameChoice, FrameChosen};
 
 // A definition through its JSON form, its parameters as markers: which of
 // its strings are references and which are texts (mitcad#6460).
@@ -761,7 +771,7 @@ pub use document::{
 
 // Mating cosmetic threads for the interference check (mitcad#6575).
 pub mod thread_mates;
-pub use document::{BodyThreads, LinkedThreads};
+pub use document::{BodyThreads, FaceThreads, LinkedThreads, Unthreaded};
 
 // References kept beside the timeline with the occurrence they were picked
 // at (mitcad#6507).
@@ -770,9 +780,16 @@ mod placed_references;
 // Joints of threaded ends (mitcad#6756): the depth, the Gap and whether the
 // threads go together.
 pub mod thread_seat;
+pub use features::mount_port::{MountPort, PortBolts, PortJoint};
 pub use features::mount_thread::{MountThread, MountThreadSide};
 // A threaded end in or on an ordinary body (mitcad#6920).
 mod thread_bore;
+
+// Pipe ends: which go together and how far apart they stand (mitcad#7161).
+pub mod pipe_fit;
+
+// The libraries' piping components and their ends in every size (mitcad#7161).
+pub mod piping_parts;
 
 // An importer's commands one undo step as they are made, the newest still
 // taken back alone (mitcad#6475, `Document::merge_undo_as_made`).
@@ -793,7 +810,95 @@ pub mod modeled_threads;
 // The material new designs start with (mitcad#6570).
 pub use document::StartMaterial;
 
+// What a copied component keeps besides its features (mitcad#6935).
+pub use document::{CopiedItems, LeftOut};
+
 // When components were made and copied, in the timeline (mitcad#6671).
 pub use document::{TimelineEntryKind, TimelineEntryView};
 // A bent board's two shapes: its state and `switch_board`.
 pub use document::{BoardState, Switched};
+
+// The words of a feature's default name, for the name field of a command's
+// panel (mitcad#6699).
+pub use document::NameWords;
+// Sheet rules kept in My library and This project, and MitCad's own
+// (mitcad#6984).
+pub mod sheet_rules_library;
+pub use document::{DesignRules, RulesFields, RulesUpdate, RulesWrite, export_sheet_rules};
+// What later moves, scales and joins of bodies made of their threads
+// (mitcad#7249).
+mod body_history;
+pub use body_history::BodyStretch;
+// The set of the design's summary (mitcad#7224).
+pub use document::SUMMARY_SET;
+
+// Why a wing is left out of masses, bills of materials and exports, and a
+// Wing Structure worked out for a query (mitcad#7196).
+pub use document::{REFERENCE_WING, StructureFit};
+
+// The European grades of the bundled material dataset (mitcad#7235).
+pub use mitcad_model_leaves::european_materials;
+
+// What a design shows in groups that no view can show together (mitcad#7093).
+pub use mitcad_model_base::far_groups;
+
+// A component's Manufacturing Method (mitcad#7292).
+pub use document::{
+    AUTOMATIC_METHOD, ComponentMethod, ManufacturingAnalysis, ManufacturingMethod,
+    is_method_column, manufacturing_method_choices,
+};
+// What the Manufacturing Check measures, and its limits (mitcad#7292).
+pub use mitcad_model_leaves::manufacturing;
+
+// The bore a cosmetic taper pipe thread's cone was cut into (mitcad#7229).
+pub use document::ConedBore;
+
+// The material a CAM setup's stock is made of (mitcad#7215).
+pub use document::StockFound;
+
+// The 3D annotations of STEP AP242 files (mitcad#7236).
+pub use mitcad_model_base::step_annotations;
+
+// Bodies over a motion: the search of a pair, and the joint's range or the
+// motion study an interference check goes over (mitcad#7238).
+pub use document::{
+    CheckedJoint, CheckedMotion, CheckedStudy, LEAST_STEPS, MOST_STEPS, MotionPose, MotionPoser,
+    MotionRange, MotionUnit,
+};
+pub use mitcad_model_leaves::motion_search;
+
+// Flow data of components (mitcad#7193): their format, their values and what
+// a library's check says of them; the reference calculation that reads them.
+pub mod flow_data;
+pub use document::{FlowData, FlowOrigin, GivenFacts};
+pub use mitcad_pipe_flow as pipe_flow;
+// The design's pipe ends and what a placed piping component is (mitcad#7161).
+pub use document::{EndPick, PlacedEnd, PlacedPiping};
+
+// Tolerance stacks kept in the document, their calculation and ISO 2768-1
+// general tolerances (mitcad#7237).
+pub use document::{
+    DimensionWay, GeneralTolerance, StackGap, StackSign, StackSource, StackTolerance,
+    ToleranceStackAnalysis, ToleranceStackRow,
+};
+pub use mitcad_model_base::{iso2768, tolerance_stack};
+
+// Export on Save (mitcad#7241): what a save writes besides the design.
+pub use document::{
+    EXPORT_ON_SAVE_FORMATS, ExportFolder, ExportFolderProblem, ExportOnSave, check_export_folder,
+    export_folder, file_sha256,
+};
+
+// Overlaps that are meant, and what an overlap is measured by (mitcad#7242).
+pub use document::{AcceptedOverlap, ResolvedOverlap};
+pub use mitcad_model_leaves::overlap_extent;
+
+// What deleting a selection of features takes, and what stays because this
+// design cannot change it (mitcad#7409).
+pub use document::{DeletePlan, KeptFeature, Protection};
+
+// A 3D sketch's closed flat profile out of its sketch plane (mitcad#7383).
+pub use features::curve_loop::spatial_loops::SpatialLoop;
+
+// The bolts, nuts and washers of the component libraries (mitcad#7429).
+pub mod fasteners;

@@ -35,7 +35,7 @@ rm -rf "$work"
 mkdir -p "$work/shots"
 server=""
 second=""
-trap '[ -n "$server" ] && kill "$server" 2> /dev/null; [ -n "$second" ] && kill "$second" 2> /dev/null' EXIT
+trap '[ -n "$server" ] && kill "$server" 2> /dev/null; [ -n "$second" ] && kill "$second" 2> /dev/null; ui_cleanup' EXIT
 
 # A fresh stand-in; its address, the course and its links in the
 # environment.
@@ -102,19 +102,13 @@ fi
 # 2. The shared steps; once the first lesson's step started, a later start
 # hands a lesson's link to the running MitCad through the socket and ends.
 start_server
-(
-  log=$UI_OUT/cloud-tutorial-links.log
-  for _ in $(seq 1 1200); do
-    grep -q 'Tutorial page says: started sketch' "$log" 2> /dev/null && break
-    sleep 0.2
-  done
-  env -u MITCAD_TEST_INPUT -u MITCAD_TEST_STEP_MS "$UI_APP" -ApplePersistenceIgnoreState YES -- "$MITCAD_LINK_LESSON" \
-    > "$UI_OUT/cloud-tutorial-links-second.log" 2>&1
-  echo "exit $?" >> "$UI_OUT/cloud-tutorial-links-second.log"
-) &
+: > "$UI_OUT/cloud-tutorial-links.log"
+: > "$UI_OUT/cloud-tutorial-links-second.log.ended"
+ui_later_start 'Tutorial page says: started sketch' "$UI_OUT/cloud-tutorial-links.log" "$UI_OUT/cloud-tutorial-links-second.log" -- "$MITCAD_LINK_LESSON" &
 second=$!
 MITCAD_TEST_INPUT=$here/ui-scripts/cloud-tutorial-links.mitcad-ui \
   ui_run_app cloud-tutorial-links --ui=qt --no-recovery --no-mcp --no-native-dialogs -- "$MITCAD_LINK_COURSE&handoff=$handoff"
+echo ended > "$UI_OUT/cloud-tutorial-links-second.log.ended"
 wait "$second" 2> /dev/null
 second=""
 if grep -q 'Links: forwarded to the running MitCad' "$UI_OUT/cloud-tutorial-links-second.log" &&

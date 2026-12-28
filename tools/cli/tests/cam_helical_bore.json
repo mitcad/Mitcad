@@ -53,10 +53,10 @@
     "tolerance": 1e-6,
     "result": {"values": {"bottom": {"value": -5, "source": "blind_hole"}}}}},
 
-  {"comment": "Simulated against the plate: no rapid through the stock, nothing cut into a wall or a floor, and the three holes' volume taken off, pi (3.15^2 6 + 9^2 5 + 5^2 10) but for the grid (a core left in the wide hole would be 141 mm3)."},
+  {"comment": "Simulated against the plate: no rapid through the stock, nothing cut into a wall or a floor, and the three holes' volume taken off, pi (3.15^2 6 + 9^2 5 + 5^2 10) within 60 mm3 for the grid (a core left in the wide hole would be 141 mm3)."},
   {"expect": {"query": {"query": "cam_simulate", "setup": 1, "result": "remaining", "resolution": 0.25},
     "tolerance": 1e-6,
     "result": {"rapid_cuts": [], "lowest": -10, "remaining": {"gouge": 0, "gouges": []}}}},
   {"expect": {"query": {"query": "cam_simulate", "setup": 1, "result": "remaining", "resolution": 0.25},
-    "tolerance": 60, "result": {"removed": 2244.778}}}
+    "tolerance": 0.027, "result": {"removed": 2244.778}}}
 ]

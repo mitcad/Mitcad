@@ -98,6 +98,20 @@ wait-log '^Drag warning: Put Back of O3$' 30
 wait-idle
 capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
 expect-near ${x} ${posedx} 1e-9 1e-6
+# Undo goes on to the drag before, never the one put back; Redo makes that
+# one again (mitcad#7378).
+mark
+key ctrl+z
+wait-log '^Undo: Pose Loose:1$' 30
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${loosex} 1e-9 1e-6
+mark
+key ctrl+y
+wait-log '^Redo: Pose Loose:1$' 30
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${posedx} 1e-9 1e-6
 
 # 2c. Dragged out and released where it started: no warning.
 mark
@@ -107,7 +121,8 @@ pointer-logged move '^Body F3[.]b0 in O3 at ' left -40 0
 wait-log '^Drag of Loose:1 started ' 10
 pointer-logged move '^Body F3[.]b0 in O3 at ' left 0 0
 pointer-logged release '^Body F3[.]b0 in O3 at ' left 0 0
-wait-log '^Drag warning: none, nothing moved$' 30
+wait-log '^Drag of Loose:1 moved nothing$' 30
+wait-log '^Drag warning: none, nothing moved$' 10
 wait-idle
 expect-no-log '^Status warning: '
 expect-no-log '^Drag warning: .* offered'

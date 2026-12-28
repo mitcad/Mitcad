@@ -12,6 +12,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPointer>
+#include <QSet>
 #include <QStringList>
 #include <QtLogging>
 
@@ -132,7 +133,10 @@ std::vector<ParameterPicker::Label> ParameterPicker::layout() const {
                                   screenDistance(toScreen(sketch::V2{0.0, 1.0}), origin));
     const sketch::Projection projection{toScreen, perMm > 1e-9 ? 1.0 / perMm : 1.0,
                                         model.surface ? model.surface->step() : 0.0};
-    for (const sketch::DimensionData& d : model.dimensions) {
+    std::vector<std::pair<std::size_t, Label>> laid;
+    QSet<QString> shaped; // the offset distances a dimension shows with its lines
+    for (std::size_t i = 0; i < model.dimensions.size(); ++i) {
+      const sketch::DimensionData& d = model.dimensions[i];
       if (d.parameter.isEmpty()) {
         continue;
       }
@@ -155,9 +159,23 @@ std::vector<ParameterPicker::Label> ParameterPicker::layout() const {
       if (!label.shape.valid) {
         // Only the value then, where the dimension shows it.
         label.shape.textAt = toScreen(d.text ? *d.text : sketch::defaultTextPosition(d, model, projection));
+      } else if (!d.offsetLabel.isEmpty()) {
+        shaped.insert(d.offsetLabel);
       }
       label.rect = box(label.shape.textAt, label.text);
-      labels.push_back(std::move(label));
+      laid.emplace_back(i, std::move(label));
+    }
+    // One label per offset distance, as sketch mode draws it (mitcad#7208):
+    // the value alone only when no dimension of the distance has its lines.
+    std::vector<bool> drawable(model.dimensions.size(), false);
+    for (const auto& [index, label] : laid) {
+      drawable[index] = label.shape.valid || !shaped.contains(model.dimensions[index].offsetLabel);
+    }
+    const std::vector<bool> drawn = model.drawnDimensions(drawable);
+    for (auto& [index, label] : laid) {
+      if (drawn[index]) {
+        labels.push_back(std::move(label));
+      }
     }
   }
   return labels;

@@ -2,7 +2,8 @@
 # Render All Shots of checked standard views, in the background, with the
 # 2 x 2 image, and Save… of a render of the view numbered (mitcad#5432,
 # GitHub mitcad/Mitcad#1728) on render-batch.json (two bodies, no shots;
-# each image 960 x 640 runs to its five-second time limit), in a 1024 x 768 window:
+# each image 960 x 640 runs to its time limit, five seconds in step 2 and
+# one second from step 3 on), in a 1024 x 768 window:
 #   1. Render from the workspace selector, its Output stage: the shots to
 #      render list The View and the standard views Front … Home, each view
 #      with a check box, none checked; Render All Shots is off until one is.
@@ -87,7 +88,9 @@ expect-no-log '^Render image cancelled$'
 expect-no-log '^Render all shots: .* canceled$'
 expect-files "${MITCAD_TEST_WORK}" 'render-batch-*.png' 3 30
 
-# 3. Render again: the checks kept; Home too and the 2 x 2 image.
+# 3. Render again: the checks kept; Home too and the 2 x 2 image. Nothing
+# happens during these renders, so a second each is enough.
+model-command '{"cmd":"set_render_settings","output":{"time_limit":1}}'
 mark
 click-logged '^Ribbon workspace at '
 wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'

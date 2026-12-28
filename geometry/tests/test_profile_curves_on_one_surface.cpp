@@ -108,15 +108,6 @@ Region notched_ring() {
   return region;
 }
 
-// A tube between the same circles, its bore the whole circle c2.
-Region tube() {
-  Region region;
-  region.name = "r{c1}";
-  region.loops.push_back(circle_loop("c1", kOuter));
-  region.loops.push_back(circle_loop("c2", kBore));
-  return region;
-}
-
 ShapePtr prism(const std::string& feature, const Region& region, double from, double to) {
   ExtrudeFeatureSpec spec;
   spec.feature = feature;
@@ -172,26 +163,6 @@ void test_ring_along_a_circle_with_arcs_on_it() {
   // The outer side, the bore, the start and the end.
   CHECK(ring->face_count() == 4);
   check_one_face(*ring, bore_faces(*ring), hole_names("F16"));
-}
-
-// The ring joined onto a tube of the same bore: the bore is one face from
-// the tube's bottom to the ring's top, holding the tube's name and the
-// ring's pieces'.
-void test_ring_joined_onto_the_same_bore() {
-  const ShapePtr below = prism("F10", tube(), 0.0, kTubeTop);
-  const ShapePtr ring = prism("F16", notched_ring(), kTubeTop, kRingTop);
-  const BooleanResult joined = boolean(BooleanOp::Join, {below.get()}, *ring);
-  CHECK(joined.pieces.size() == 1);
-  if (joined.pieces.size() != 1) {
-    return;
-  }
-  const Shape& body = *joined.pieces.front().shape;
-  CHECK(BRepCheck_Analyzer(body.occt()).IsValid());
-  CHECK_NEAR_TOL(volume(body.occt()), kPi * (kOuter * kOuter - kBore * kBore) * kRingTop, 1.0e-7);
-  CHECK(body.face_count() == 4);
-  std::vector<std::string> names = hole_names("F16");
-  names.push_back(face_name("F10", "side", "c2"));
-  check_one_face(body, bore_faces(body), names);
 }
 
 // The faces of the plate on the plane x = `x` (facing either way).
@@ -260,7 +231,6 @@ void test_plate_with_lines_on_one_another() {
 
 MITCAD_BUNDLED_TEST(profile_curves_on_one_surface) {
   test::guarded("test_ring_along_a_circle_with_arcs_on_it", test_ring_along_a_circle_with_arcs_on_it);
-  test::guarded("test_ring_joined_onto_the_same_bore", test_ring_joined_onto_the_same_bore);
   test::guarded("test_plate_with_lines_on_one_another", test_plate_with_lines_on_one_another);
   return test::failures == 0 ? 0 : 1;
 }

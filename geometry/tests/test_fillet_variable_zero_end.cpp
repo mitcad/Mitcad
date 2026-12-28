@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Variable radius fillets that narrow to a point where their start or end
 // radius is zero (mitcad#3798): 0 at the start, 1 half way, 0 at the end.
-// Along an open chain (a block's top edge, and the half circle of an oval
-// boss's rim alone, Tangent Chain off) the rounding reaches the original
-// edge at both ends; round a closed chain (a cylinder's rim, the oval's
-// whole rim with Tangent Chain on) the start and the end are one point, a
-// single zero. The radius is checked by points just inside the faces, which
-// the rounding takes away only where it is large enough, and the chain's
-// zero ends by points on the original edge, which stay on the body's
-// boundary. Negative radii, a set with no radius above zero, a zero mid
-// radius, unequal ends round a closed chain and a law that would dip below
-// zero are refused in words. With Tangent Chain off, one zero end and no
-// Start Vertex (mitcad#3850), the zero goes to the kernel's start of the
-// selected edges, and a radius above zero where they run on smoothly is
-// refused saying what to do.
+// Along an open chain (the half circle of an oval boss's rim alone, Tangent
+// Chain off) the rounding reaches the original edge at both ends; round a
+// closed chain (a cylinder's rim, the oval's whole rim with Tangent Chain on)
+// the start and the end are one point, a single zero. The radius is checked
+// by points just inside the faces, which the rounding takes away only where
+// it is large enough, and the chain's zero ends by points on the original
+// edge, which stay on the body's boundary. Negative radii, a set with no
+// radius above zero, a zero mid radius, unequal ends round a closed chain and
+// a law that would dip below zero are refused in words. With Tangent Chain
+// off, one zero end and no Start Vertex (mitcad#3850), the zero goes to the
+// kernel's start of the selected edges, and a radius above zero where they
+// run on smoothly is refused saying what to do.
 
 #include <cmath>
 #include <cstdio>
@@ -113,48 +112,6 @@ FilletSet zero_one_zero(const std::string& edge) {
   return set;
 }
 
-// A block 20 x 10 x 10, its top edge along x at y = 0 rounded 0 -> 1 -> 0:
-// an open chain ending at two corners of the block, where the rounding
-// narrows to the block's corner points.
-void test_open_chain_on_a_block() {
-  const ShapePtr block = import_body(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(20, 10, 10)).Shape(), "F1", 0);
-  const FilletSet set = zero_one_zero(edge_near(*block, gp_Pnt(10, 0, 10)));
-  const ShapePtr result = rounded("the 0 -> 1 -> 0 rounding of the block's edge", *block, set);
-  CHECK(result != nullptr);
-  if (!result) {
-    return;
-  }
-  CHECK(mitcad::geometry::detail::is_valid(result->occt()));
-  // Less than the block, more than the block rounded 1 all along.
-  FilletSet constant;
-  constant.edges = set.edges;
-  constant.radius = 1.0;
-  const double whole = volume_of(*mitcad::geometry::fillet("F2", *block, std::vector<FilletSet>{constant}));
-  const double volume = volume_of(*result);
-  CHECK(volume < 2000.0 - 1e-4);
-  CHECK(volume > whole + 1e-3);
-  // Half way the rounding is 1: a point 0.05 inside both faces is taken;
-  // 0.5 from the ends it is a few hundredths: the same point is kept.
-  CHECK(!inside(*result, gp_Pnt(10, 0.05, 9.95)));
-  CHECK(inside(*result, gp_Pnt(0.5, 0.05, 9.95)));
-  CHECK(inside(*result, gp_Pnt(19.5, 0.05, 9.95)));
-  // The rounding reaches the original edge at its zero ends: the block's
-  // corners stay on the body.
-  CHECK(state_of(*result, gp_Pnt(0, 0, 10)) == TopAbs_ON);
-  CHECK(state_of(*result, gp_Pnt(20, 0, 10)) == TopAbs_ON);
-
-  // A zero at the start only: 0 -> 2 without mid radii.
-  FilletSet one_end = set;
-  one_end.mid.clear();
-  one_end.radius2 = 2.0;
-  const ShapePtr sloped = rounded("the 0 -> 2 rounding of the block's edge", *block, one_end);
-  CHECK(sloped != nullptr);
-  if (sloped) {
-    CHECK(mitcad::geometry::detail::is_valid(sloped->occt()));
-    CHECK(volume_of(*sloped) < 2000.0 - 1e-4);
-  }
-}
-
 // A cylinder of radius 10 and height 10, its top rim (one closed edge, the
 // start at its seam, x = 10, y = 0) rounded 0 at the seam and 1 half way
 // round: the start and end radius one zero.
@@ -177,10 +134,9 @@ void test_closed_chain_of_a_cylinder() {
   CHECK(state_of(*result, gp_Pnt(10, 0, 10)) == TopAbs_ON);
 
   // Unequal ends meet at the same point round a closed chain: refused in
-  // words, with or without mid radii.
+  // words, also without mid radii (with them: geometry.fillet_closed_variable;
+  // round a chain of several edges: test_oval_boss_rim).
   set.radius2 = 1.0;
-  CHECK(throws_with([&] { mitcad::geometry::fillet("F2", *body, std::vector<FilletSet>{set}); },
-                    "start and end radii meet at the same point"));
   set.mid.clear();
   CHECK(throws_with([&] { mitcad::geometry::fillet("F2", *body, std::vector<FilletSet>{set}); },
                     "start and end radii meet at the same point"));
@@ -236,6 +192,12 @@ void test_oval_boss_rim() {
     CHECK(inside(*rim, gp_Pnt(0.2, 5 - depth, 10 - depth)));
     CHECK(state_of(*rim, gp_Pnt(0, 5, 10)) == TopAbs_ON);
   }
+
+  // 0 and 1 at the same point of that closed chain of four edges: refused
+  // in words (the check of a chain, not that of one closed edge).
+  chain.radius2 = 1.0;
+  CHECK(throws_with([&] { mitcad::geometry::fillet("F2", *boss, std::vector<FilletSet>{chain}); },
+                    "start and end radii meet at the same point"));
 }
 
 // Tangent Chain off, one zero end and no Start Vertex (mitcad#3850): the
@@ -351,7 +313,6 @@ void test_refused() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_variable_zero_end) {
-  test::guarded("test_open_chain_on_a_block", test::test_open_chain_on_a_block);
   test::guarded("test_closed_chain_of_a_cylinder", test::test_closed_chain_of_a_cylinder);
   test::guarded("test_oval_boss_rim", test::test_oval_boss_rim);
   test::guarded("test_one_zero_end_without_start_vertex", test::test_one_zero_end_without_start_vertex);

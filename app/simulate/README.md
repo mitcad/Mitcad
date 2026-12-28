@@ -18,8 +18,9 @@ The workspace of analysis (mitcad#1335; its own workspace, right after
 Design in the workspace selector's list, since mitcad#5712, a Simulate tab
 in the Design workspace before). Its entry in the selector's list reads
 "Static · Modal · Buckling · Thermal · Thermal Stress · Nonlinear ·
-Fatigue · Topology · Print Strength · Aerodynamics · Propeller · Pump · Airflow"; it
-opens on Static, or on the study type used last.
+Fatigue · Drop Test · Vibration · Topology · Print Strength · Aircraft ·
+Propeller · Pump · External Flow"; it opens on Static, or on the study type
+used last.
 
 - **A tab per study type**: **Static**, **Modal**, **Buckling**,
   **Thermal**, **Thermal Stress**, **Nonlinear**, **Topology**, **Print
@@ -33,8 +34,8 @@ opens on Static, or on the study type used last.
   the conditions its type takes (Static and the others: **Supports**,
   **Loads**; Thermal: **Thermal**), **Contacts**, **Mesh**, **Solve**,
   **Results** with the report.
-- **The flow studies' tabs** (mitcad#6074): **Aerodynamics**,
-  **Propeller**, **Pump**, **Airflow** (`SIMULATE_AERODYNAMICS` …
+- **The flow studies' tabs** (mitcad#6074): **Aircraft**,
+  **Propeller**, **Pump**, **External Flow** (`SIMULATE_AERODYNAMICS` …
   `SIMULATE_AIRFLOW`), after the strength types. Three groups: **Study**
   (New Study, the type's settings, Design Parameters), **Solve** (Check,
   Solve, Parameter Range) and **Results** (the type's Results, Keep Result,
@@ -44,6 +45,20 @@ opens on Static, or on the study type used last.
   (`SIMULATE_FATIGUE`), after Nonlinear. **Study** (New Study, Load Cycles,
   Fatigue Settings), **Solve** and **Results**: the study repeats a static
   study's loads and has no bodies, supports, loads or mesh of its own.
+- **The drop study's tab** (mitcad#7011, decided 26.12.2026): **Drop
+  Test** (`SIMULATE_DROP`), after Fatigue. **Study** (New Study, Drop Test),
+  **Materials**, **Supports**, **Contacts**, **Mesh**, **Solve** and
+  **Results** (Drop Test Results); no Loads, which it does not take. One
+  panel, **Drop Test**, sets a fall or a knock. What was picked hits first, and a
+  direction is the alternative. After Solve the highest stress of the whole
+  time is in the view. The charts of the forces and the decelerations are in
+  Drop Test Results, the energies folded under them, and a slider with **Play**
+  under the view plays the motion
+  ([its notes](../command-notes/drop.md)).
+- **The vibration study's tab** (mitcad#6852): **Vibration**
+  (`SIMULATE_VIBRATION`), after Drop Test. A whole tab, as Modal's: **Study** has
+  Shaking and Frequencies and Damping beside New Study, and **Loads** only those
+  that can swing.
 - **Second places**: a command on several of these tabs has its home on
   the first (Static's) and second places (repeats) on the others.
 - **The Browser**: a study's conditions are its rows in the Browser's
@@ -57,9 +72,9 @@ where they differ.
 
 | Roles | Values | Use |
 |---|---|---|
-| `SimulationLow`, `SimulationMid`, `SimulationHigh` | #2b4fa8 / #6f8fe0, #2aa7a7 / #4fc9c9, #8e24aa / #ce6fdd | Simulation results (mitcad#1335): a continuous scale from the lowest value (blue) through teal to the highest (violet), by the view's background, with the legend in the Results panel; none of the status hues, so a high stress never reads as an error. Show Mesh colors elements by their quality on the same scale (blue poor, violet regular) with the element edges in the bodies' `Edge`; the markers of the lowest and highest values are dots in `SimulationLow` and `SimulationHigh` (the worst elements' in `SimulationHigh`) with a label each (mitcad#3352). The surface shows the scale's colors as the legend has them, unlit, so that a place can be read off the legend; its sharp edges are drawn in `Edge` to keep its shape seen (mitcad#6074). What is not on the scale (an airflow's bodies with Air speed, a topology study's shape) is lit. |
+| `SimulationLow`, `SimulationMid`, `SimulationHigh` | #2b4fa8 / #6f8fe0, #2aa7a7 / #4fc9c9, #8e24aa / #ce6fdd | Simulation results (mitcad#1335): a continuous scale from the lowest value (blue) through teal to the highest (violet), by the view's background, with the legend in the Results panel; none of the status hues, so a high stress never reads as an error. Show Mesh colors elements by their quality on the same scale (blue poor, violet regular) with the element edges in the bodies' `Edge`; the markers of the lowest and highest values are dots in `SimulationLow` and `SimulationHigh` (the worst elements' in `SimulationHigh`) with a label each (mitcad#3352). The surface shows the scale's colors as the legend has them, unlit, so that a place can be read off the legend; its sharp edges are drawn in `Edge` to keep its shape seen (mitcad#6074). What is not on the scale (an external flow's bodies with Flow speed, a topology study's shape) is lit. |
 | `SimulationSupport`, `SimulationLoad`, `SimulationContactA`, `SimulationContactB` | #3949ab / #8c9eff, #e8590c / #ff9a5c, #00838f / #4dd0e1, #7b1fa2 / #ce93d8 | A study's glyphs in the Simulate workspace (mitcad#3881, mitcad#5712): the supports' symbols (small cones standing on the surface, a fixed support's with a bar across its base) and their edges in indigo; the loads' arrows (scaled to their values, a moment's with two heads, a rotation's turning about its axis) and a pressure's faces hatched in orange; a contact's first side tinted cyan and its second purple. By the view's background, lighter on a dark one; none of the status hues and apart from the results' scale, which hides the glyphs while it is shown, unless Results' Supports and Loads draws the supports and loads over it (mitcad#6728). With Preferences' Simulation Glyphs on Shaded they are lit cones and arrows in the same roles. |
-| `SimulationGreen`, `SimulationYellow`, `SimulationOrange`, `SimulationRed` | #2f9e44, #f2cc2e, #f08a24, #d42a2a | Results' Color Scale **Green to Red** (mitcad#6728), from the lowest value to the highest, the same on either background. An exception to the rule that the status hues say a status: the user chooses this scale, the legend with its values is always beside it, and no other part of the interface uses the roles. The default scale stays off the status hues. |
+| `SimulationGreen`, `SimulationYellow`, `SimulationOrange`, `SimulationRed` | #2f9e44, #f2cc2e, #f08a24, #d42a2a | Results' Color Scale **Green to Red** (mitcad#6728), from the lowest value to the highest, the same on either background; from red to green for a quantity whose low values are the bad ones, so that red is always the end to mind (mitcad#6725, `simulate::lowIsWorse`: a safety factor, a life, the lift left before the stall). Everything drawn on the scale takes its colors from `ResultsMesh::scaleColors`. An exception to the rule that the status hues say a status: the user chooses this scale, the legend with its values is always beside it, and no other part of the interface uses the roles. The default scale stays off the status hues. |
 | `SimulationThermal0` to `SimulationThermal4` | #1c1050, #7a1a8c, #d6404f, #f79a24, #fff2b3 | Results' Color Scale **Thermal** (mitcad#6728), as a thermal camera shows heat: lighter at every step from the lowest value to the highest, so that it reads without its hues. Its red and orange are an exception to the status hues' rule, as Green to Red's are. |
 | `SimulationMember` | #455a64 / #b0bec5 | A study's beams and shells among its glyphs (mitcad#4809): a beam's line between its ends and a shell's outline on its mid-surface, drawn wide in a blue gray over the body it stands for. Gray enough to read as none of the glyphs' hues nor a status hue; lighter on a dark view background; hidden with the other glyphs while results are shown. |
 
@@ -69,12 +84,12 @@ points in `SimulationLoad`; a direction an arrow is compared with as a dashed
 line without a head in `Edge`; lines in `SimulationMember`, or on the results'
 scale when they carry a value; all unlit. They are drawn over the bodies, and
 end where the rows at the top of the view and the cards along its bottom
-begin, as an airflow's section does. The captions and the legend card say in
+begin, as an external flow's section does. The captions and the legend card say in
 words what each arrow is, so that none is told by its color.
 
-An airflow study's picture (mitcad#6076) uses the same roles: the wind's arrow
+An external flow study's picture (mitcad#6076) uses the same roles: the flow's arrow
 and the moving dots in `SimulationLoad`; the ground's grid, the
-plain streamlines and the plain vortices in `SimulationMember`; with Air speed
+plain streamlines and the plain vortices in `SimulationMember`; with Flow speed
 the streamlines, the see-through vortices and a section on the results' scale
 while the bodies are drawn in `Body`. One quantity has the colors at a time, and
 the one legend is its.
@@ -100,7 +115,7 @@ a thin edge in the window's color, so that it is told from a surface of its own
 color, and is drawn whole over the bodies, as its label is. A mark on the far
 side of a body is therefore seen through it. Do not draw one with OCCT's own
 markers: the surface it lies on cuts them in half, and the small ones are hollow.
-The dots that move along an airflow's lines are the same flat dots, smaller, but
+The dots that move along an external flow's lines are the same flat dots, smaller, but
 hidden behind the bodies, as the lines are.
 
 The legend card (`view/SimulationResultsOverlay.cpp`) is in the view's lower
@@ -179,6 +194,10 @@ accessible name is its log line).
   numbers are of. At most six; the note says when there are more. The
   probes of a thermal study over time (mitcad#6152) are curves of the same
   kind, over a table of every kept time.
+- **A named point** (mitcad#6852: a vibration's peaks, each by its mode,
+  `NoteChartSeries::markNames`): the name beside its ring in the text's color,
+  over it when there is room, else beside or under it; left out where it would
+  cover another ring or name. The table under the chart names them all.
 - **Measured points** (mitcad#6862: a rubber's tensile test under the law
   fitted to it): a curve with marks and no line, drawn as rings, its legend
   sample a ring.

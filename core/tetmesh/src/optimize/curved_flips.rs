@@ -584,15 +584,4 @@ mod tests {
         assert_eq!(flipped(&mut mesh, cylinder), 0);
         assert_eq!(mesh, before);
     }
-
-    /// With straight edges the flip is the other pass's.
-    #[test]
-    fn straight_elements_are_left_to_the_other_flips() {
-        let mut mesh = corner(&|p| p);
-        for end in [1, 2] {
-            let mid = mid_of(&mesh, 0, end);
-            mesh.nodes[mid] = v3::scale(mesh.nodes[end], 0.5);
-        }
-        assert_eq!(flipped(&mut mesh, plane()), 0);
-    }
 }

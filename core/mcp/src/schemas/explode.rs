@@ -50,6 +50,8 @@ fn step(description: &str) -> Value {
         "description": description,
         "properties": {
             "name": text("Its own name; Step <n> when left out"),
+            "note": text("What to do or watch when its parts are put in place, shown on its page of assembly instructions; at most 2000 characters, empty for none"),
+            "id": {"type": "integer", "minimum": 1, "description": "In edit_explode_view's steps alone: which of the view's steps it is (explode_views' id), so that the drawings that show it follow it; left out, a step that moves the same as before is that one"},
             "occurrences": ids("The occurrences it moves, paths from the view's component by uids or names (Arm:1/Pin:1)"),
             "bodies": ids("Bodies of the view's component itself it moves, by uid or name"),
             "placed_bodies": {"type": "array", "description": "Single bodies of components placed below the view's that it moves, without the rest of their occurrence", "items": {
@@ -63,9 +65,9 @@ fn step(description: &str) -> Value {
             "distance": value("How far it moves them along direction", "mm"),
             "direction": axis("The direction it moves them in"),
             "angle": value("How far it turns them about axis", "degrees"),
-            "axis": axis("The axis it turns them about; a vector alone turns about the moved parts' centre"),
+            "axis": axis("The axis it turns them about; a vector alone turns about the moved parts' center"),
             "trails": flag(true, "Trail lines from each moved part back to where the step found it"),
-            "point": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "The trails' reference point in the component's coordinates, assembled; each part's box centre when left out"},
+            "point": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "The trails' reference point in the component's coordinates, assembled; each part's box center when left out"},
             "seconds": {"type": "number", "exclusiveMinimum": 0, "description": "Its time in the animation; 1 when left out"},
             "move": {"type": "boolean", "description": "In set: false takes the step's move away"},
             "turn": {"type": "boolean", "description": "In set: false takes the step's turn away"}
@@ -115,7 +117,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "remove_explode_view", "name": "Apart"}]
         }),
         "auto_explode" => json!({
-            "description": "Auto Explode: steps that move the chosen occurrences (the component's top-level ones by default) out from the assembly's centre, each along a slider or cylindrical joint's axis where one lets it slide, else along the main axis of the line from the centre to it, by its size times factor, the outermost first. Replaces the named view's steps (after them with append), or makes a new view. One undo step. Result: name, steps (the count).",
+            "description": "Auto Explode: steps that move the chosen occurrences (the component's top-level ones by default) out from the assembly's center, each along a slider or cylindrical joint's axis where one lets it slide, else along the main axis of the line from the center to it, by its size times factor, the outermost first. Replaces the named view's steps (after them with append), or makes a new view. One undo step. Result: name, steps (the count).",
             "properties": {
                 "name": text("The view; a new one (this name, or Explode<n>) when there is none of this name"),
                 "component": text("A new view's component (uid or name); the root when left out"),

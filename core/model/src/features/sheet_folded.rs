@@ -73,6 +73,13 @@ pub enum SheetFlangeWidth<P> {
     Between {
         from: Box<GeomRef>,
         to: Box<GeomRef>,
+        /// `from`, a joint origin, is read as a point, its origin, not as
+        /// its plane ([`SheetLength::to_point`]).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        from_point: bool,
+        /// `to` likewise.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        to_point: bool,
         #[serde(default = "Option::default", skip_serializing_if = "Option::is_none")]
         root: Option<P>,
     },
@@ -272,6 +279,13 @@ pub struct SheetLength<P> {
     /// then not used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<GeomRef>,
+    /// `to`, a joint origin, is read as a point, its origin, not as its
+    /// plane (mitcad#6945): a part's mount frame is read as a point, and
+    /// Convert to Features puts a joint origin in its place, so it sets this
+    /// and the wall keeps its length. Without it a joint origin is its
+    /// plane. Of no effect on a pick that is no plane of the design.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub to_point: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -583,7 +597,7 @@ pub(super) fn map_relief<P, Q, E>(
 }
 
 /// A fold's own allowance, its slots under `allowance` (mitcad#1939).
-fn map_allowance<P, Q, E>(
+pub(super) fn map_allowance<P, Q, E>(
     a: &Option<Allowance<P>>,
     f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
 ) -> Result<Option<Allowance<Q>>, E> {
@@ -606,6 +620,7 @@ impl<P> SheetFlangeDef<P> {
                 mode: self.length.mode,
                 value: f("length.value", &self.length.value)?,
                 to: self.length.to.clone(),
+                to_point: self.length.to_point,
             },
             position: self.position,
             offsets: self
@@ -632,9 +647,17 @@ impl<P> SheetFlangeDef<P> {
                             after: f("width.after", after)?,
                             root: root.as_ref().map(|r| f("width.root", r)).transpose()?,
                         },
-                        SheetFlangeWidth::Between { from, to, root } => SheetFlangeWidth::Between {
+                        SheetFlangeWidth::Between {
+                            from,
+                            to,
+                            from_point,
+                            to_point,
+                            root,
+                        } => SheetFlangeWidth::Between {
                             from: from.clone(),
                             to: to.clone(),
+                            from_point: *from_point,
+                            to_point: *to_point,
                             root: root.as_ref().map(|r| f("width.root", r)).transpose()?,
                         },
                     })
@@ -1104,9 +1127,20 @@ pub struct SizeRing {
     pub reference: [f64; 3],
 }
 
-/// Where a flange's sizes are drawn in the view while its panel is open
+/// A finished straight of a Contour Flange's section drawn in the view
+/// (mitcad#7307): from `origin` along `direction` (a unit vector) by
+/// `length` (mm, the feature's component's coordinates).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SizeSpan {
+    pub origin: [f64; 3],
+    pub direction: [f64; 3],
+    pub length: f64,
+}
+
+/// Where a flange's sizes, or a Jog's (mitcad#7240, `angle`, `offset` and
+/// `least_offset`), are drawn in the view while its panel is open
 /// (mitcad#3717; `crate::sheet::folded::flange_sizes` works them out), each
-/// named as the Flange panel's input it shows.
+/// named as the panel's input it shows.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct FlangeSizes {
     /// About the bend's axis at the middle of the bend, from the panel's
@@ -1133,4 +1167,16 @@ pub struct FlangeSizes {
     /// circle lies inside it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relief_depth: Option<SizeArrow>,
+    /// A Contour Flange's, where a line is measured by its tangent length:
+    /// each line's finished straight in the section's order (mitcad#7307).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<SizeSpan>,
+    /// A Jog's (mitcad#7240): from the surface its offset is measured from,
+    /// where the second bend ends, towards the moved face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<SizeArrow>,
+    /// The least offset (mm, as the Jog measures it, rounded up to 0.001 mm)
+    /// its two bends fit in, when its own offset is less.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub least_offset: Option<f64>,
 }

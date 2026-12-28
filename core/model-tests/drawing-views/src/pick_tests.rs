@@ -365,6 +365,16 @@ fn a_pictorial_view_measures_in_three_dimensions() {
     assert_eq!(aligned["along"], "aligned");
     assert!(near(aligned["value"].as_f64().unwrap(), 20.0), "{aligned}");
     assert_eq!(aligned["label"], "20");
+    // Between the two whole upright sides 40 mm apart (mitcad#4333: a
+    // dimension takes its picks as points on a view from an angle): their
+    // points' true distance, not the drawn gap between the two lines.
+    let across = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": iso, "type": "linear",
+               "picks": [edge(&names[0]), edge(&names[1])]}),
+    );
+    let across = annotation(&doc, "D1", across["annotation"].as_u64().unwrap());
+    assert!(near(across["value"].as_f64().unwrap(), 40.0), "{across}");
     // Turned horizontal: refused.
     let error = refused(
         &mut doc,
@@ -935,21 +945,6 @@ fn a_symbol_on_a_round_face_seen_from_the_side_goes_on_the_outline_clicked() {
             );
         }
     }
-    // A finish without where it was clicked (a command of before): where
-    // it always went, the same outline whichever side.
-    let id = command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "finish",
-               "picks": [face]}),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-    let tip = point(&group_of(&doc, id)["items"][0]["line"][0]);
-    assert!(
-        near(tip[1], 120.0) && (near(tip[0], 80.0) || near(tip[0], 90.0)),
-        "{tip:?}"
-    );
-    assert!(annotation(&doc, "D1", id).get("at").is_none());
 }
 
 /// `holed`'s hole made `radius` wide and the first block `height` high
@@ -1048,7 +1043,10 @@ fn a_finish_stays_on_the_outline_clicked_after_the_bores_diameter_changes() {
         .as_u64()
         .unwrap();
     let older_tip = tip_of(&doc, older);
-    assert!(near(older_tip[1], 120.0), "{older_tip:?}");
+    assert!(
+        near(older_tip[1], 120.0) && (near(older_tip[0], 80.0) || near(older_tip[0], 90.0)),
+        "{older_tip:?}"
+    );
 
     rebore(&mut doc, 8.0, 22.0);
     let widened = pick_at(&doc, 1, [93.0, 120.0], "circle")["pick"].clone();

@@ -11,13 +11,17 @@
 // A block 40 x 30 x 20 with its four upright edges rounded 1, hollowed 1
 // inside with its top removed: the cavity takes the roundings (no wider than
 // the wall, whose offsets vanish) away and offsets the plain block, the
-// inside corners sharp 1 from the roundings. One valid solid of the rounded
+// inside corners sharp 1 from the roundings. The shell's trace names both
+// crashes (the kernel's offset, after which the shell goes on to the
+// cavity, and the cavity's own). One valid solid of the rounded
 // block's volume less the inside 38 x 28 x 19 (3766.831853 mm3).
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <exception>
 #include <string>
+#include <vector>
 
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
@@ -26,6 +30,7 @@
 #include <TopExp_Explorer.hxx>
 #include <gp_Pnt.hxx>
 
+#include "../src/shell_cavity.hpp"
 #include "bundled_test.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/dressup.hpp"
@@ -73,13 +78,24 @@ void test_cavity_goes_on_after_its_offset_crashed() {
   spec.faces = {"F1:top"};
   spec.inside = 1.0;
   ShapePtr result;
+  std::vector<std::string> trace;
   try {
+    const detail::ShellTraceCapture capture;
     result = shell("F3", *body, spec);
+    trace = capture.lines();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "the shell failed: %s\n", error.what());
     CHECK(false);
     return;
   }
+  // Both offsets crashed, each taken as its own failure: the wall below is
+  // the one built after them, not one built with nothing crashed.
+  const auto traced = [&trace](const char* text) {
+    return std::any_of(trace.begin(), trace.end(),
+                       [text](const std::string& line) { return line.find(text) != std::string::npos; });
+  };
+  CHECK(traced("the geometry kernel's offset crashed"));
+  CHECK(traced("cavity: the inward offset crashed"));
   CHECK(result != nullptr);
   if (!result) {
     return;

@@ -30,8 +30,8 @@
 #     Esc and a click in the view clear it; a chamfer after the marker or
 #     suppressed highlights nothing.
 #   - A fillet's and a chamfer's picked edges where they were (mitcad#957):
-#     a click on the rib's fillet of four edges, then on the block's fillet
-#     and chamfer, logs their edges drawn; Esc takes them away.
+#     a click on the block's fillet and chamfer logs their edges drawn; Esc
+#     takes them away (a fillet of four edges: ui-timeline-inspection).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-timeline-test.sh [screenshot.png]
@@ -254,7 +254,11 @@ ui_mark
 ui_step "click the band"                 ui_click_logged "Timeline group Group1"
 ui_expect_new "Timeline group Group1 collapsed" "folded into one cell"
 ui_expect_new "Timeline group Group1 at" "the folded cell"
-tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "Timeline Extrude1 at" && ui_fail "Extrude1 still shown"
+# In the places logged after the fold: the strip may log its places between
+# the mark and the click too (mitcad#7138).
+ui_sync
+grep -q "^Timeline Extrude1 at" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed '1,/^Timeline group Group1 collapsed$/d') &&
+  ui_fail "Extrude1 still shown"
 echo "ok   its features are not shown"
 ui_mark
 ui_step "double-click the folder"        ui_double_click_logged "Timeline group Group1"
@@ -414,16 +418,6 @@ tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Panel Chamfer message box: warni
   ui_fail "Cone's panel has a warning box"
 ui_step "cancel (Esc)"                   ui_key Escape
 
-echo "--- A fillet's picked edges where they were (mitcad#957)"
-ui_wait_idle
-ui_mark
-ui_step "click Fillet1"                  ui_click_logged "Timeline Fillet1"
-expect_last "Selected: " "1 feature [feature F3]" "the fillet is selected"
-expect_last "Feature inputs highlighted: " "Fillet1 edges 4" "its four rounded edges are drawn where they were"
-ui_mark
-ui_step "Esc"                            ui_key Escape
-expect_last "Feature inputs highlighted: " "none" "and go with the selection"
-
 echo "--- The wheel scrolls the timeline (mitcad#826)"
 # wheel_strip up|down notches: turns the wheel over the strip, where Plane2
 # was before it scrolled (the first of the 60 planes: Tilted, mitcad#1040,
@@ -495,11 +489,15 @@ expect_last "Selected: " "1 body, 2 features [body F2.b0; feature F3; feature F4
 expect_last "Feature faces highlighted: " "F3 1, F4 1" "the fillet's and the chamfer's faces highlighted"
 expect_last "Feature inputs highlighted: " "Fillet1 edges 1, Chamfer1 edges 1" "and their edges where they were"
 ui_mark
-ui_step "click beside the block"         ui_view_click 4 50
+# Below and left of the block, clear of the Browser card over the view's
+# left side in the default layout and of the navigation bar (mitcad#5991).
+ui_step "click beside the block"         ui_view_click 25 80
 expect_last "Selected: " "nothing" "a click in the view clears it"
 expect_last "Feature faces highlighted: " "none" "and the highlight"
+expect_last "Timeline selected: " "nothing" "and the run in the timeline (mitcad#7409)"
 ui_mark
 ui_step "right-click Fillet1"            ui_click_logged "Timeline Fillet1" 3
+ui_expect_new "Context menu: Edit Feature | " "the menu of Fillet1 alone"
 ui_step "Roll Timeline Marker Here"       ui_menu_choose "Roll Timeline Marker Here"
 ui_expect_new "Marker at 3 of 4" "the marker before Chamfer1"
 ui_mark

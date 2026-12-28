@@ -66,11 +66,9 @@ mark
 open-link ${MITCAD_LINK_BRACKET}
 focus-dialog '^Instructions for AI Assistants$' 60
 expect-widget-property cloudInstructionsScope text "Open Without AI Instructions keeps the project's instructions and the design's own from AI assistants in bracket, on this computer. Other designs of the project stay as they are."
-screenshot-dialog ${MITCAD_CLOUD_SHOTS}/i1-warning.png
 button '^Preview Instructions$'
 focus-dialog '^Preview Instructions$'
 expect-widget-property instructionsPreviewText plainText ${MITCAD_PREVIEW_TEXT}
-screenshot-dialog ${MITCAD_CLOUD_SHOTS}/i2-preview.png
 button '^Close$'
 focus-dialog '^Instructions for AI Assistants$'
 button '^Open$'
@@ -138,7 +136,6 @@ key space
 button '^Enable Instructions$'
 wait-log '^AI assistant content: review lists 1 waiting, 1 shared, 2 in all$'
 expect-widget-property agentContentDetail text 'Waiting for review'
-screenshot-dialog ${MITCAD_CLOUD_SHOTS}/i3-enabled.png
 button '^Close$'
 focus-main
 wait-log '^Message band: info AI assistant content waiting for your review: the design.s instructions[.] AI assistants read none of it until you approve it[.]$'

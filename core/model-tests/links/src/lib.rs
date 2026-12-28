@@ -256,6 +256,9 @@ mod library_threads_6716_tests;
 // A derived part's own mount frame in another component, moved by its link
 // (mitcad#6939).
 mod own_frame_links_6939_tests;
+// An Equation Curve linked, or frozen with a saved component's profile,
+// after a change of its parameter alone (mitcad#6210).
+mod equation_curve_link_6210_tests;
 // A parameter that only a name's formula, an Equation Curve or a linked
 // design's option uses is not deleted, and stays when its feature goes
 // (mitcad#6697).
@@ -281,6 +284,9 @@ mod replace_component_frames_6937_tests;
 // Convert to Features gives a part's link to the joint origins that stand for
 // its mount frames (mitcad#6940).
 mod convert_frame_links_6940_tests;
+// The line and the point of a part's mount frame after Convert to Features:
+// the joint origin's (mitcad#6942).
+mod convert_frame_line_point_6942_tests;
 // A sketch, or an occurrence with a construction plane, undone there after
 // a save: its number is given to no other (mitcad#6877).
 mod skeleton_feature_undo_6877_tests;
@@ -290,3 +296,75 @@ mod linked_component_undo_6879_tests;
 // An older version of a linked assembly or skeleton restored, or saved over
 // it: the same for its components, occurrences and sketches (mitcad#6880).
 mod linked_component_restore_6880_tests;
+// Convert to Features keeps the length and width of a flange that runs to a
+// mount frame of the part (mitcad#6945).
+mod convert_flange_frame_6945_tests;
+// Curves, areas and profiles of another component's sketch swept where its
+// link shows them (mitcad#7076).
+mod swept_curves_7076_tests;
+// Replace Component re-points the plane of a planar sketch turned into a 3D
+// sketch as a planar sketch's (mitcad#7076).
+mod replace_component_7076_tests;
+// A region of a linked sketch without a link of its own lies where the
+// path along that sketch does (mitcad#7083).
+mod linked_profile_regions_7083_tests;
+// Replace Component re-points a frame read as an axis or a point, and marks a
+// pick that nothing stands for in the form its field takes (mitcad#7062).
+mod replace_component_frames_7062_tests;
+// Save Component as Design: the curves and sections of a sweep's or loft's
+// linked sketch from a copy of it, with the path (mitcad#7081).
+mod save_swept_curves_7081_tests;
+// Replace Component carries a construction plane's link to an origin plane
+// or axis of a component inside the replaced one (mitcad#7081).
+mod replace_component_origins_7081_tests;
+// Curves of a linked sketch as a sweep's profile and a loft's sections lie
+// where the design shows them, as the path along the same sketch does
+// (mitcad#7079).
+mod linked_profile_curves_7079_tests;
+// Replace Component carries the paths and links through which patterns,
+// mirrors and moves of components and sketches read an origin plane or axis
+// of a component inside the replaced one (mitcad#7089).
+mod replace_component_origin_paths_7089_tests;
+// The faces, edges and points a dependency's child names on its parent
+// (mitcad#7005).
+mod dependency_geometry_7005_tests;
+// Replace Component marks a 3D sketch's attached point and a surface sweep's
+// curves that nothing of the replacement stands for (mitcad#7068).
+mod replace_component_7068_tests;
+// Replace Component marks profiles of regions and of curves that nothing of
+// the replacement stands for, and what is picked in a linked region's sketch
+// follows the region (mitcad#7075).
+mod replace_component_7075_tests;
+// Convert to Features keeps a joint on a fixed point aimed along the part's
+// mount frame (mitcad#7218).
+mod convert_frame_direction_7218_tests;
+// The bodies of a chosen occurrence keep their numbers when others of it go
+// or come back (mitcad#7203).
+mod chosen_body_numbers_7203_tests;
+// Equal library parts that keep their components are one row of the bill of
+// materials (mitcad#7319).
+mod library_rows_7319_tests;
+// Flow data of components: the format's values, renames, and the way they go
+// with an insert, a copy, a size, a version and a save (mitcad#7193).
+mod flow_data_7193_tests;
+// Replace Component keeps a pattern whose boundary, and a loft, a sweep and a
+// cell grid two of whose picks, nothing of the replacement stands for, and a
+// Flex item whose port lands on a face that is no end (mitcad#7250).
+mod replace_component_7250_tests;
+// Linked designs whose faces' names are read alone, without measuring the
+// faces (mitcad#7297).
+mod linked_face_reads_7297_tests;
+// Equal library parts are told from the others whatever their part numbers,
+// so that a project's numbering gives them one (mitcad#7323).
+mod library_numbers_7323_tests;
+// A linked design's feature suppressed by a condition of this design
+// (mitcad#7370).
+mod linked_suppress_when_7370_tests;
+// A linked design's Manufacturing Method (mitcad#7292).
+mod linked_method_7292_tests;
+// The names of a linked design's joints and other relationships follow the
+// design (mitcad#7367).
+mod linked_feature_names_7367_tests;
+// What deleting a selection takes and what of it stays, with features of
+// linked designs in it (mitcad#7409).
+mod delete_plan_7409_tests;

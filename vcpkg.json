@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "mitcad",
-  "version": "0.97.0",
+  "version": "0.98.0",
   "description": "Open source parametric desktop CAD",
   "license": "MIT",
   "builtin-baseline": "3aea538b2bb21a586502c67b00eb474fdd2e3098",
@@ -19,7 +19,8 @@
     "zstd",
     "zlib",
     "cgltf",
-    { "name": "sse2neon", "platform": "arm64 & (osx | linux)" }
+    { "name": "sse2neon", "platform": "arm64 & (osx | linux)" },
+    { "name": "sdl3", "default-features": false, "platform": "windows | osx" }
   ],
   "default-features": ["heif"],
   "features": {
@@ -27,6 +28,12 @@
       "description": "HEIF/HEIC image references (MITCAD_HEIF): libheif with the libde265 HEVC decoder only; its default feature hevc (the x265 encoder, GPL) stays off",
       "dependencies": [
         { "name": "libheif", "default-features": false }
+      ]
+    },
+    "occt-draw": {
+      "description": "OCCT's test program DRAWEXE built with the port (MITCAD_OCCT_DRAW, Linux); for the geometry.draw_* tests, never shipped",
+      "dependencies": [
+        { "name": "opencascade", "features": ["draw"] }
       ]
     }
   },

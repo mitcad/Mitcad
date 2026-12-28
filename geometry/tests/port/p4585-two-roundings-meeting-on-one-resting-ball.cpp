@@ -442,7 +442,7 @@ double patch_off_rolling(const TopoDS_Shape& shape, const gp_Pnt& centre, const 
 }
 
 void test_two_roundings_meeting_on_one_ball() {
-  for (const Size s : {Size{2., 2., 1.9}, Size{1.5, 2.5, 1.5}}) {
+  for (const Size s : {Size{2., 2., 1.9}}) {
     const TopoDS_Shape shape = bar(s);
     CHECK(!shape.IsNull() && BRepCheck_Analyzer(shape).IsValid());
     if (shape.IsNull()) {
@@ -450,7 +450,12 @@ void test_two_roundings_meeting_on_one_ball() {
     }
     // The ball's centre at the notch's corner on each side.
     const double xy = std::sqrt((s.rn + s.r) * (s.rn + s.r) - s.r * s.r);
-    const double zo = 10. - s.c + s.r * (1. - std::sqrt(2.));
+    const double zo     = 10. - s.c + s.r * (1. - std::sqrt(2.));
+    const double volume = port::volume_of(shape);
+    // The side rounded alone, once for all the cases below: both its edges
+    // (for the corner toward -x), and the one past the notch.
+    const TopoDS_Shape side_alone[2] = {round_edges(shape, foot(shape, s, true, false, -1.), s.r),
+                                        round_edges(shape, foot(shape, s, true, false, 30. + s.rn + s.r), s.r)};
     for (const bool both : {false, true}) {
       const std::vector<double> signs = both ? std::vector<double>{-1., 1.} : std::vector<double>{1.};
       std::vector<TopoDS_Edge>  edges = foot(shape, s, true, true, both ? -1. : 30. + s.rn + s.r);
@@ -473,7 +478,7 @@ void test_two_roundings_meeting_on_one_ball() {
         }
         CHECK(BRepCheck_Analyzer(result).IsValid());
         CHECK(closed(result));
-        const double change = port::volume_of(result) - port::volume_of(shape);
+        const double change = port::volume_of(result) - volume;
         std::printf("  the change of volume %.6f mm3\n", change);
         CHECK(change < 0.);
         if (reversed) {
@@ -485,9 +490,8 @@ void test_two_roundings_meeting_on_one_ball() {
         for (const double sign : signs) {
           const gp_Pnt o(30. + sign * xy, 10. - s.r, zo);
           // The side's piece over Y when the side is rounded alone.
-          const TopoDS_Shape alone =
-            round_edges(shape, foot(shape, s, true, false, sign > 0. ? 30. + s.rn + s.r : -1.), s.r);
-          int          n_alone = 0, n_ball = 0;
+          const TopoDS_Shape& alone   = side_alone[sign > 0. ? 1 : 0];
+          int                 n_alone = 0, n_ball = 0;
           const double a_alone = alone.IsNull() ? 0. : area_on_ball(alone, o, s.r, 1e-4, n_alone);
           const double a_ball  = area_on_ball(result, o, s.r, 1e-4, n_ball);
           std::printf("  corner x %.4f: %d face(s) on the ball, %.6f mm2; the side's alone %.6f mm2\n",

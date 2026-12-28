@@ -78,6 +78,11 @@ pub trait AirModel: Send {
         true
     }
 
+    /// Moves what is not behind in this flow (no lag in
+    /// [`AirModel::memory_lag`]) to where it stays, the rest of the memory
+    /// held.
+    fn catch_up(&mut self, _flow: &Flow, _controls: &Controls) {}
+
     /// The memory's numbers, for the motion's linearisation.
     fn memory(&self) -> Vec<f64> {
         Vec::new()

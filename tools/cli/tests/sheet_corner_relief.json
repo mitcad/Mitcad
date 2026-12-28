@@ -42,9 +42,10 @@
   {"expect":{"feature":"F9","status":"ok","body":"F3.b0","volume":1799.2743157957,"min":[0,0,0]}},
   {"cmd":"add_feature","def":{"type":"sheet_refold","body":"F3.b0","unfold":"F9"}},
   {"expect":{"feature":"F10","status":"ok","body":"F3.b0","volume":1808.04311705843}},
-  {"comment":"A rule edit after the relief: K=0.5 changes BA and moves C; the relief follows (developed area loses 6*(6-h') again)."},
+  {"comment":"A rule edit after the relief: K=0.5 changes BA and moves C; the relief follows. BA = 1.25 pi, h' = BA/2, and a bend holds as much folded as developed (2.5/2.5): both measures are 1617 + 61 BA - 6*(6-h'), less the cut's 23 mm2."},
   {"cmd":"set_parameter","name":"d3","value":0.5},
   {"expect":{"feature":"F6","status":"ok","bodies":1}},
-  {"expect":{"feature":"F10","status":"ok"}},
+  {"expect":{"feature":"F10","status":"ok","body":"F3.b0","volume":1809.3274122871835}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1809.3274122871835}}},
   {"cmd":"undo"}
 ]

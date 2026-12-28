@@ -12,6 +12,16 @@ set-setting print/paper A4
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
+# A set of this look's own (mitcad#7316): the looks share their settings.
+button '^Save As' shortcutSetSaveAs
+focus-dialog '^Save Shortcut Set As$'
+focus-widget shortcutSetName
+key Ctrl+a
+type '${MITCAD_LOOK}'
+key Return
+focus-dialog '^Keyboard Shortcuts$'
 focus-widget shortcutSearch
 type Overview
 key Down
@@ -32,6 +42,8 @@ focus-main
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
 # Every row, at the default and the smallest size (mitcad#2096).
 wait-log '^Keyboard Shortcuts columns: '
 wait-idle

@@ -180,6 +180,9 @@ ExplodeViewDialog::ExplodeViewDialog(ExplodeViewHost host, const QString& view, 
   m_auto->setToolTip(tr("Moves each component out from the assembly's center, in place of the view's steps or after "
                         "them"));
   mac::auxiliaryButton(m_auto);
+  m_instructions = new QPushButton(tr("Create &Instructions…"), this);
+  m_instructions->setObjectName(QStringLiteral("explodeCreateInstructions"));
+  mac::auxiliaryButton(m_instructions);
   auto* factorLabel = new QLabel(tr("&Factor"), this);
   factorLabel->setBuddy(m_factor);
   options->addWidget(m_trails);
@@ -188,6 +191,11 @@ ExplodeViewDialog::ExplodeViewDialog(ExplodeViewHost host, const QString& view, 
   options->addWidget(m_factor);
   options->addWidget(m_auto);
   layout->addLayout(options);
+  // On a row of its own, right under what the steps are made with.
+  auto* instructions = new QHBoxLayout;
+  instructions->addStretch(1);
+  instructions->addWidget(m_instructions);
+  layout->addLayout(instructions);
 
   auto* time = new QHBoxLayout;
   m_slider = new QSlider(Qt::Horizontal, this);
@@ -268,6 +276,12 @@ ExplodeViewDialog::ExplodeViewDialog(ExplodeViewHost host, const QString& view, 
     }
   });
   connect(m_auto, &QPushButton::clicked, this, [this] { autoExplode(); });
+  connect(m_instructions, &QPushButton::clicked, this, [this] {
+    if (m_host.ready()) {
+      play(0);
+      m_host.createInstructions(m_view);
+    }
+  });
   connect(m_slider, &QSlider::valueChanged, this, [this](int value) {
     if (!m_updating && m_direction == 0) {
       goTo(seconds() * value / kTicks);
@@ -404,6 +418,11 @@ void ExplodeViewDialog::fillSteps() {
                           static_cast<QWidget*>(m_slider)}) {
     widget->setEnabled(has);
   }
+  // Instructions are pages of the steps: without one it waits, and says so.
+  const bool any = m_steps->topLevelItemCount() > 0;
+  m_instructions->setEnabled(any);
+  m_instructions->setToolTip(any ? tr("Makes a drawing of assembly instructions: a parts page and a page for each step")
+                                 : tr("Add a step or use Auto Explode first: each step is a page of the instructions"));
   m_updating = false;
 }
 

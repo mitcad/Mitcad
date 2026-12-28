@@ -6,8 +6,9 @@
 //! 28): `drafting_dynamic_blocks` gives the parameters and the reference's
 //! values, `drafting_set_dynamic_value` sets one as one undo step and a
 //! visibility state set afterwards keeps it, the command line's Dynamic
-//! Value sets one, a value the parameter does not take is refused in
-//! words, and the drawing written as DXF reads back with its values.
+//! Value sets one and its Visibility State keeps it, a value the parameter
+//! does not take is refused in words, and the drawing written as DXF reads
+//! back with its values.
 
 use std::path::PathBuf;
 
@@ -214,7 +215,7 @@ fn a_value_the_parameter_does_not_take_is_refused_in_words() {
 }
 
 #[test]
-fn the_command_line_s_dynamic_value_sets_a_value() {
+fn the_command_line_sets_a_value_and_a_visibility_state_that_keeps_it() {
     let mut doc = door();
     let r = typed(&mut doc, "dynamic_value");
     assert_eq!(
@@ -230,6 +231,22 @@ fn the_command_line_s_dynamic_value_sets_a_value() {
     assert_eq!(values(&doc, "D1")["Width"], json!(32.0));
     let undo = query(&doc, json!({"query": "document"}))["undo"].clone();
     assert_eq!(undo, "Dynamic Value in the model space of Door");
+
+    // Visibility State typed on it: shown closed, the width kept.
+    let r = typed(&mut doc, "visibility_state");
+    assert_eq!(
+        r["prompt"]["prompt"], "Select a dynamic block reference",
+        "{r}"
+    );
+    let r = line_input(&mut doc, json!({"input": "point", "at": [110.0, 102.0]}));
+    assert_eq!(r["prompt"]["prompt"], "Visibility state", "{r}");
+    let r = typed(&mut doc, "closed");
+    assert_eq!(r["ended"], "finished", "{r}");
+    let values_now = values(&doc, "D1");
+    assert_eq!(values_now["Visibility State"], "Closed");
+    assert_eq!(values_now["Width"], json!(32.0));
+    let undo = query(&doc, json!({"query": "document"}))["undo"].clone();
+    assert_eq!(undo, "Visibility State in the model space of Door");
 }
 
 #[test]

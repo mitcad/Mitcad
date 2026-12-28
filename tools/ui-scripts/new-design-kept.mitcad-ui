@@ -35,7 +35,6 @@ wait-log '^Document window created: ' 30
 wait-log '^Opened .*open-a\.mitcad$' 60
 wait-idle
 expect-document-windows 2
-screenshot '${MITCAD_TEST_WORK}/new-design-kept.png'
 focus-document-window untitled
 expect-model-bodies 0 0
 expect-document-windows 2

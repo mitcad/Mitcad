@@ -12,7 +12,8 @@
 # fall back to FreeCAD's stored shape: a document known to fall back is
 # listed by its id in the lab queue of the MITCAD_FCSTD_CORPUS folders and
 # skipped (lab-queue.cmake, mitcad#2739; the fourth field that allowed
-# fallbacks is gone).
+# fallbacks is gone). A document listed by its id alone is checked by the
+# outcomes of its listed objects only.
 #
 # Skipped when none of the documents is found.
 #
@@ -20,7 +21,7 @@
 
 cmake_minimum_required(VERSION 3.24)
 
-# <id>|<least volume, mm3>|<greatest volume, mm3>
+# <id>|<least volume, mm3>|<greatest volume, mm3>, or <id> alone
 set(designs
     # A sleeve padded as two halves 4 mm apart (two solids), a threaded
     # hole drilled into one half, a hole through both from a binder's
@@ -44,6 +45,10 @@ set(designs
     # counterpart, a Body starting from a union of scripted profiles. The
     # last feature, a revolution: FreeCAD's volume 2460698.195 mm3.
     "c903cbb0|2460695.735|2460700.656"
+    # A reported assembly (FreeCAD 1.1) with three sketches on geometry of
+    # features before them (mitcad#998); two scripted objects in it have no
+    # parametric counterpart.
+    "7a8cd05b"
 )
 
 # "<content id> <object> <outcome>" each: the outcome of a sketch or a
@@ -61,6 +66,13 @@ set(outcomes
     "bb41188f Hole002 partial"
     "bb41188f Hole003 partial"
     "bb41188f Sketch011 partial"
+    # mitcad#998: external geometry that is the intersection of another
+    # sketch's curves with the sketch's plane, of a binder's edges with it,
+    # and a face of an earlier feature that later features of its body split
+    # (projected as it was before them).
+    "7a8cd05b Sketch001 parametric"
+    "7a8cd05b Sketch002 parametric"
+    "7a8cd05b Sketch018 parametric"
 )
 
 foreach(var CLI WORK)
@@ -140,8 +152,12 @@ set(failed "")
 foreach(design IN LISTS designs)
   string(REPLACE "|" ";" fields "${design}")
   list(GET fields 0 id)
-  list(GET fields 1 least)
-  list(GET fields 2 greatest)
+  list(LENGTH fields outcomes_only)
+  if(outcomes_only GREATER 1)
+    set(outcomes_only OFF)
+    list(GET fields 1 least)
+    list(GET fields 2 greatest)
+  endif()
   list(FIND found_ids "${id}" at)
   if(at EQUAL -1)
     message("not found ${id}")
@@ -154,9 +170,9 @@ foreach(design IN LISTS designs)
   set(problems "")
   if(NOT status EQUAL 0)
     string(APPEND problems "\n    the import failed (${status}): ${err}")
-  elseif(NOT summary MATCHES ", 0 fallback,"
+  elseif(NOT outcomes_only AND (NOT summary MATCHES ", 0 fallback,"
          OR (out MATCHES "fallbacks by group:" AND NOT out MATCHES
-             "fallbacks by group: 0 missing in MitCad, 0 without a parametric counterpart, 0 other"))
+             "fallbacks by group: 0 missing in MitCad, 0 without a parametric counterpart, 0 other")))
     # Fully parametric: no object and no feature falls back.
     string(REGEX MATCHALL "\n  feature [^\n]*: fallback[^\n]*\n    note: [^\n]*" fallbacks "${out}")
     string(REPLACE ";" "" fallbacks "${fallbacks}")
@@ -182,7 +198,7 @@ foreach(design IN LISTS designs)
   endif()
   if(volume STREQUAL "")
     string(APPEND problems "\n    no feature was checked")
-  elseif(volume LESS least OR volume GREATER greatest)
+  elseif(NOT outcomes_only AND (volume LESS least OR volume GREATER greatest))
     string(APPEND problems "\n    ${object}: volume ${volume} mm3, not within ${least} to ${greatest}")
   endif()
   # The outcomes of its listed objects, from the same report.

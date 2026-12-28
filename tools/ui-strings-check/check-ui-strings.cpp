@@ -28,7 +28,10 @@
 //                                  COMMANDS-2.md, COMMANDS-3.md and the folder
 //                                  app/command-notes, mitcad#1478, mitcad#6632:
 //                                  it names code, logs and keys
-//                                  the other rules would read as UI texts)
+//                                  the other rules would read as UI texts);
+//                                  under a DIR also the string literals of the
+//                                  .cpp and .hpp files, for the same spellings
+//                                  (the geometry's sources, mitcad#7228)
 //   mitcad-check-ui-strings --self-test
 //                                  checks the scan on planted sources
 //
@@ -49,6 +52,23 @@
 // test helper, a field; the scan goes on after it) and finds a value quoted
 // as '{x}' (rule 6: a name stands unquoted, a value that could be misread
 // gets curly quotes).
+//
+// The spelling of the model's messages is read in their generated list
+// (app/framework/ModelMessageTemplates.cpp, mitcad#7228), which has every
+// message of the Rust sources and no log line, key or panic of theirs: a
+// finding there is mended in the Rust source that has the text, and the list
+// is written again (docs/translations.md, "The model's messages"). The
+// geometry has no such list. All its literals are read, not only those of a
+// throw statement, because a thrown text is often a constant or put together
+// from pieces before the throw; only a single word in lower case is left out,
+// as it is a role in a topological name or a key ("mitre").
+//
+// The descriptions of the MCP tools (core/mcp/src, mitcad#7233) are read for
+// the spellings too: an assistant reads them, and its answers repeat their
+// words. There all the literals are read as well (a description is often put
+// together from pieces, and the instructions to the assistant stand beside
+// them), but not a value or a key: a literal that is a single word in lower
+// case, and a word in quotes inside a text ("\"corners\": \"mitre\"").
 //
 // A text that must keep a word the rules retire (a string of Qt's own
 // translation context, a file format's own term) goes into kAllowed with
@@ -80,11 +100,23 @@ struct Allowed {
 const Allowed kAllowed[] = {
     {"\"...\"", "Show Details...", "QMessageBox's own source text, looked up in Qt's translations"},
     {"\"...\"", "Hide Details...", "QMessageBox's own source text, looked up in Qt's translations"},
-    {"deg", "The value to key (30 deg, 12 mm)", "an example of the expression typed in the field"},
+    {"deg", "The value to key, like 30 deg or 12 mm", "an example of the expression typed in the field"},
     {"modelling", "\"Surface modelling\"", "a heading of core's API reference, quoted by its name in app/COMMANDS.md"},
     {"centre", "\"Corners and centre lines on drawing views\"",
      "a heading of core's API reference, quoted by its name in app/COMMANDS.md"},
     {"licence", "MitCad Part Library Licence", "a licence's own name (mitcad#6093)"},
+    {"licence", "Choose a licence for the project: everyone will be able to see",
+     "a sentence of the MitCad Cloud service, translated as the service sends it"},
+    {"licence", "and its licence (LICENSE) can be saved in a library's project",
+     "a sentence of the MitCad Cloud service, translated as the service sends it"},
+    {"cancelled", "received, opened, cancelled or failed", "the states of a hand-over, words of the service's API"},
+    {"metre", "MILLI METRE", "a length unit's name in an IFC file"},
+    {"metre", "CENTI METRE", "a length unit's name in an IFC file"},
+    {"metre", "build.mass_per_metre", "a stored key of a library's component"},
+    {"optimisation", "infill optimisation", "a part of a stored result's fingerprint, not a message"},
+    {"mitre", "corners is mitre, butt or none", "a stored value of a line frame's corners"},
+    {"cancelled", "Result: cancelled (whether an item hung)", "a key of the flex_hang_cancel command's result"},
+    {"organisation", "organisation has disabled", "words of an assistant's own error, matched in either spelling"},
 };
 
 // Objective-C literals that read as text but are not the frontend's own
@@ -150,16 +182,24 @@ const char* const kRetired[] = {
 
 // Retired words, matched as whole words in any case: the British spellings,
 // and "ribbon" (the toolbar), which the spelling-only scan leaves to the
-// developer documents.
+// developer documents. A spelling of two words ("per cent", mitcad#7091) is
+// found with white space between them, over two joined literals and over a
+// line's end of a document too.
 const std::set<std::string> kBritishSpellings = {
     "colour",     "colours",     "coloured",   "colouring",  "centre",     "centres",    "centred",
+    "centreline", "analyse",     "analysed",   "analysing",  "optimise",   "optimised",  "optimisation",
+    "recognised", "synchronises", "organisation", "ageing",
+    "bevelled",   "bevelling",   "labelled",   "idealised",  "idealisation",
     "centring",   "metre",       "metres",     "millimetre", "millimetres", "centimetre", "centimetres",
     "kilometre",  "kilometres",  "licence",    "licences",   "cancelled",  "cancelling", "modelling",
     "modelled",   "favourite",   "favourites", "mitre",      "mitres",     "mitred",     "grey",
     "greys",      "greyed",      "behaviour",  "behaviours", "neighbour",  "neighbours", "catalogue",
-    "catalogues", "aluminium",
+    "catalogues", "aluminium",   "per cent",   "neighbouring",
 };
 const char* const kRetiredWord = "ribbon";
+// What may stand between the two words of a spelling: white space, and the
+// backslash that continues a literal on the next line.
+const std::string kWordGap = " \t\r\n\\";
 
 bool identStart(char c) {
   return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
@@ -308,18 +348,38 @@ bool allowedText(const std::string& rule, const std::string& text) {
   return false;
 }
 
+// The word a line ends with, in lower case: white space may follow it; empty
+// when something else does.
+std::string lastWord(const std::string& line) {
+  std::string word;
+  for (std::size_t i = line.size(); i > 0; --i) {
+    const char c = line[i - 1];
+    if (letter(c)) {
+      word.insert(word.begin(), static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    } else if (!word.empty() || kWordGap.find(c) == std::string::npos) {
+      break;
+    }
+  }
+  return word;
+}
+
 // The rules a text breaks, each by its name ("\"...\"", "Mitcad", ...);
 // `source` for a text of the app's sources, not of a document; `spelling`
-// for the British spellings only.
-std::vector<std::string> broken(const std::string& text, bool source, bool spelling = false) {
+// for the British spellings only; `before` the document's line before it,
+// whose last word may start a spelling of two words.
+std::vector<std::string> broken(const std::string& text, bool source, bool spelling = false,
+                                const std::string& before = std::string()) {
   std::vector<std::string> rules;
   const auto add = [&rules, &text](const std::string& rule) {
     if (!allowedText(rule, text) && std::find(rules.begin(), rules.end(), rule) == rules.end()) {
       rules.push_back(rule);
     }
   };
-  // The retired words, whole in any case.
-  const auto words = [&text, &add, spelling] {
+  // The retired words, whole in any case; a word also with the one before it
+  // when only a gap is between them (`adjacent`).
+  const auto words = [&text, &add, &before, spelling] {
+    std::string previous = lastWord(before);
+    bool adjacent = true;
     std::string word;
     for (std::size_t i = 0; i <= text.size(); ++i) {
       const char c = i < text.size() ? text[i] : ' ';
@@ -330,7 +390,16 @@ std::vector<std::string> broken(const std::string& text, bool source, bool spell
       if (kBritishSpellings.count(word) || (!spelling && word == kRetiredWord)) {
         add(word);
       }
-      word.clear();
+      if (!word.empty()) {
+        const std::string pair = previous + " " + word;
+        if (adjacent && kBritishSpellings.count(pair)) {
+          add(pair);
+        }
+        previous = word;
+        adjacent = true;
+        word.clear();
+      }
+      adjacent = adjacent && kWordGap.find(c) != std::string::npos;
     }
   };
   if (spelling) {
@@ -624,10 +693,10 @@ bool identifier(const std::string& text) {
 }
 
 // `source` for a text of the app's sources, `objc` for an Objective-C
-// literal (rule 10).
+// literal (rule 10), `before` for the line before a document's line.
 void checkText(const std::string& file, int line, const std::string& text, bool source, bool objc,
-               std::vector<Violation>& out) {
-  std::vector<std::string> rules = broken(text, source);
+               std::vector<Violation>& out, const std::string& before = std::string()) {
+  std::vector<std::string> rules = broken(text, source, false, before);
   if (objc && objcText(text) && !objcAllowed(text)) {
     rules.push_back("@\"text\"");
   }
@@ -726,6 +795,86 @@ void scanSource(const std::string& file, const std::string& source, std::vector<
   scanLogDescriptions(file, t, out);
 }
 
+// A literal's text with a space for each escape, whose letter would else join
+// the word after it ("\\ncentre").
+std::string withoutEscapes(const std::string& text) {
+  std::string out;
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    if (text[i] == '\\' && i + 1 < text.size()) {
+      out += ' ';
+      ++i;
+    } else {
+      out += text[i];
+    }
+  }
+  return out;
+}
+
+// A Rust literal's text without the words in quotes in it, which are stored
+// values and keys (mitcad#7233): "corners is \"mitre\" or \"butt\"", or the
+// JSON of an example. The quotes may be escaped, or plain in a raw string.
+std::string withoutQuotedValues(const std::string& text) {
+  std::string out;
+  for (std::size_t i = 0; i < text.size();) {
+    if (text[i] == '"') {
+      const std::size_t close = text.find('"', i + 1);
+      if (close != std::string::npos) {
+        std::string word = text.substr(i + 1, close - i - 1);
+        if (!word.empty() && word.back() == '\\') {
+          word.pop_back(); // the closing quote's escape
+        }
+        if (!word.empty() && identifier(word)) {
+          out += ' ';
+          i = close + 1;
+          continue;
+        }
+      }
+    }
+    out += text[i++];
+  }
+  return out;
+}
+
+// The British spellings in the message templates of a generated list
+// (mitcad#1284, mitcad#7228): each text of its own line, the spellings only.
+void scanTemplates(const std::string& file, const std::string& source, std::vector<Violation>& out) {
+  const std::vector<Token> t = Lexer(source).run();
+  for (std::size_t i = 0; i + 4 < t.size(); ++i) {
+    if (t[i].kind != Kind::Ident || t[i].text != "QT_TRANSLATE_NOOP" || !punct(t[i + 1], "(") ||
+        t[i + 2].kind != Kind::String || !punct(t[i + 3], ",") || t[i + 4].kind != Kind::String) {
+      continue;
+    }
+    const std::vector<std::string> rules = broken(withoutEscapes(t[i + 4].text), false, true);
+    if (!rules.empty()) {
+      out.push_back({file, t[i + 4].line, rules, t[i + 4].text});
+    }
+  }
+}
+
+// The British spellings in the string literals of a C++ source whose thrown
+// texts are messages (geometry/src, mitcad#7228): adjacent literals joined,
+// one that is a single word in lower case (a key, a role) left out.
+void scanLiterals(const std::string& file, const std::string& source, std::vector<Violation>& out) {
+  const std::vector<Token> t = Lexer(source).run();
+  for (std::size_t i = 0; i < t.size(); ++i) {
+    if (t[i].kind != Kind::String) {
+      continue;
+    }
+    const int line = t[i].line;
+    std::string text = t[i].text;
+    while (i + 1 < t.size() && t[i + 1].kind == Kind::String) {
+      text += t[++i].text;
+    }
+    if (identifier(text)) {
+      continue;
+    }
+    const std::vector<std::string> rules = broken(withoutEscapes(text), false, true);
+    if (!rules.empty()) {
+      out.push_back({file, line, rules, text});
+    }
+  }
+}
+
 // Markdown prose without its code, link targets, URLs and HTML tags. The
 // text is a line or a block of lines: a code span may go on over the
 // block's lines (its line breaks are kept, so the lines keep their
@@ -790,15 +939,19 @@ void scanMarkdown(const std::string& file, const std::string& source, std::vecto
   std::string line;
   int number = 0;
   bool fence = false;
+  std::string before; // the prose of the line before
   while (std::getline(in, line)) {
     ++number;
     const std::size_t first = line.find_first_not_of(" \t");
     if (first != std::string::npos && (line.compare(first, 3, "```") == 0 || line.compare(first, 3, "~~~") == 0)) {
       fence = !fence;
+      before.clear();
       continue;
     }
     if (!fence) {
-      checkText(file, number, prose(line), false, false, out);
+      const std::string text = prose(line);
+      checkText(file, number, text, false, false, out, before);
+      before = text;
     }
   }
 }
@@ -851,11 +1004,13 @@ void scanMarkdownSpelling(const std::string& file, const std::string& source, st
   const auto flush = [&file, &out, &block, &first] {
     std::istringstream lines(prose(block));
     std::string text;
+    std::string before; // the block's line before
     for (int at = first; std::getline(lines, text); ++at) {
-      const std::vector<std::string> rules = broken(text, false, true);
+      const std::vector<std::string> rules = broken(text, false, true, before);
       if (!rules.empty()) {
         out.push_back({file, at, rules, text});
       }
+      before = text;
     }
     block.clear();
   };
@@ -1088,6 +1243,21 @@ void scanRust(const std::string& file, const std::string& source, std::vector<Vi
   }
 }
 
+// The British spellings in the string literals of a Rust source whose texts an
+// assistant reads (the MCP tools' descriptions, mitcad#7233): only those, the
+// values and keys left out.
+void scanRustSpelling(const std::string& file, const std::string& source, std::vector<Violation>& out) {
+  for (const auto& [line, text] : rustStrings(source)) {
+    if (identifier(text)) {
+      continue;
+    }
+    const std::vector<std::string> rules = broken(withoutEscapes(withoutQuotedValues(text)), false, true);
+    if (!rules.empty()) {
+      out.push_back({file, line, rules, text});
+    }
+  }
+}
+
 std::string readFile(const std::filesystem::path& path) {
   std::ifstream in(path, std::ios::binary);
   std::stringstream text;
@@ -1095,8 +1265,8 @@ std::string readFile(const std::filesystem::path& path) {
   return text.str();
 }
 
-// `spelling`: the Markdown files, and the folders of them, scanned for the
-// British spellings only.
+// `spelling`: the Markdown files, and the folders of them and of C++ sources,
+// scanned for the British spellings only.
 std::vector<Violation> scan(const std::vector<std::string>& paths, const std::vector<std::string>& spelling) {
   namespace fs = std::filesystem;
   std::vector<Violation> out;
@@ -1119,11 +1289,7 @@ std::vector<Violation> scan(const std::vector<std::string>& paths, const std::ve
       const std::string stem = it->path().stem().string();
       const bool test = stem == "tests" || stem == "testdata" ||
                         (stem.size() > 6 && stem.compare(stem.size() - 6, 6, "_tests") == 0);
-      // The generated list of the model's message templates (mitcad#1284,
-      // `mitcad-translations messages`) copies the Rust sources' texts: they
-      // are checked where they are written, not again in the copy.
-      const bool generated = it->path().filename() == "ModelMessageTemplates.cpp";
-      if (it->is_regular_file() && !generated &&
+      if (it->is_regular_file() &&
           (ext == ".cpp" || ext == ".hpp" || ext == ".mm" || (ext == ".rs" && !test))) {
         files.push_back(it->path());
       }
@@ -1132,7 +1298,17 @@ std::vector<Violation> scan(const std::vector<std::string>& paths, const std::ve
     for (const fs::path& file : files) {
       const std::string name = file.lexically_relative(base).generic_string();
       if (file.extension() == ".rs") {
-        scanRust(name, readFile(file), out);
+        const std::string source = readFile(file);
+        scanRust(name, source, out);
+        if (name.compare(0, 13, "core/mcp/src/") == 0) {
+          scanRustSpelling(name, source, out);
+        }
+      } else if (file.filename() == "ModelMessageTemplates.cpp") {
+        // The generated list of the model's message templates (mitcad#1284,
+        // `mitcad-translations messages`) copies the Rust sources' texts:
+        // their quoting is checked where they are written, their spelling
+        // here, where they stand without the sources' other strings.
+        scanTemplates(name, readFile(file), out);
       } else {
         scanSource(name, readFile(file), out);
       }
@@ -1144,7 +1320,8 @@ std::vector<Violation> scan(const std::vector<std::string>& paths, const std::ve
     std::vector<fs::path> files;
     if (fs::is_directory(path)) {
       for (const fs::directory_entry& entry : fs::recursive_directory_iterator(path)) {
-        if (entry.is_regular_file() && entry.path().extension() == ".md") {
+        const std::string ext = entry.path().extension().string();
+        if (entry.is_regular_file() && (ext == ".md" || ext == ".cpp" || ext == ".hpp")) {
           files.push_back(entry.path());
         }
       }
@@ -1155,7 +1332,12 @@ std::vector<Violation> scan(const std::vector<std::string>& paths, const std::ve
       throw std::runtime_error("not a file or a folder: " + given);
     }
     for (const fs::path& file : files) {
-      scanMarkdownSpelling(file.lexically_relative(base).generic_string(), readFile(file), out);
+      const std::string name = file.lexically_relative(base).generic_string();
+      if (file.extension() == ".md") {
+        scanMarkdownSpelling(name, readFile(file), out);
+      } else {
+        scanLiterals(name, readFile(file), out);
+      }
     }
   }
   return out;
@@ -1192,6 +1374,88 @@ void scanPlantedNotes(std::vector<Violation>& out) {
   fs::remove_all(root);
 }
 
+// An app/ with a generated list of message templates and a geometry/src with a
+// thrown text (mitcad#7228), planted in the working folder and scanned as the
+// ctest scans the real ones, so that the choice of the files is tested too.
+void scanPlantedMessages(std::vector<Violation>& out) {
+  namespace fs = std::filesystem;
+  const fs::path root = fs::current_path() / "mitcad-check-ui-strings-messages-self-test";
+  const fs::path app = root / "app";
+  const fs::path geometry = root / "geometry" / "src";
+  fs::create_directories(app / "framework");
+  fs::create_directories(geometry);
+  const auto plant = [](const fs::path& path, const char* text) {
+    std::ofstream file(path, std::ios::binary);
+    file << text;
+    if (!file.flush()) {
+      throw std::runtime_error("cannot write the planted source " + path.generic_string());
+    }
+  };
+  plant(app / "framework" / "ModelMessageTemplates.cpp",
+        "// the colour\n"                                                          // 1: a comment
+        "const char* const kModelMessageTemplates[] = {\n"                         // 2
+        "    QT_TRANSLATE_NOOP(\"ModelMessage\", \"%1:\\ncentre\"),\n"              // 3: centre
+        "    QT_TRANSLATE_NOOP(\"ModelMessage\", \"%1 has no center...\"),\n"      // 4: spellings only
+        "    QT_TRANSLATE_NOOP(\"ModelMessage\", \"MILLI METRE\"),\n"              // 5: allowed
+        "    QT_TRANSLATE_NOOP(\"ModelMessage\", \"it was \\\"Cancelled\\\"\"),\n" // 6: cancelled
+        "    QT_TRANSLATE_NOOP(\"ModelMessage\", \"an optimised shape\"),\n"       // 7: optimised
+        "    QT_TRANSLATE_NOOP(\"ModelMessage\", \"no bevelled edges meet\"),\n"   // 8: bevelled
+        "};\n");
+  plant(geometry / "planted.cpp",
+        "#include \"colour in a path.hpp\"\n"                                     // 1: no text
+        "// \"the centre line\"\n"                                                // 2: a comment
+        "const char* const kSplit = \"the mitred roundings split the body\";\n"   // 3: a constant
+        "void f() {\n"                                                            // 4
+        "  throw std::runtime_error(\"the sections could not be \"\n"             // 5: joined
+        "                           \"lofted along the centre line\");\n"         // 6
+        "  throw std::runtime_error(\"the center line of \" + face(\"mitre\"));\n" // 7: a role
+        "  const char* const same = \"bevelling that face's far edges\";\n"      // 8: bevelling
+        "}\n");
+  plant(geometry / "planted.hpp", "inline Stopped() : Error(\"the check was cancelled\") {}\n"); // 1
+  const std::vector<Violation> found = scan({app.string()}, {geometry.string()});
+  out.insert(out.end(), found.begin(), found.end());
+  fs::remove_all(root);
+}
+
+// A core/ with an MCP tool's description, its values and its test, and with
+// another crate's source (mitcad#7233), planted in the working folder and
+// scanned as the ctest scans the real one.
+void scanPlantedDescriptions(std::vector<Violation>& out) {
+  namespace fs = std::filesystem;
+  const fs::path root = fs::current_path() / "mitcad-check-ui-strings-descriptions-self-test";
+  const fs::path mcp = root / "core" / "mcp" / "src";
+  const fs::path other = root / "core" / "other" / "src";
+  fs::create_directories(mcp / "schemas");
+  fs::create_directories(other);
+  const auto plant = [](const fs::path& path, const char* text) {
+    std::ofstream file(path, std::ios::binary);
+    file << text;
+    if (!file.flush()) {
+      throw std::runtime_error("cannot write the planted source " + path.generic_string());
+    }
+  };
+  plant(mcp / "schemas" / "planted.rs",
+        "// \"the centre\"\n"                                                       // 1: a comment
+        "fn f() -> Value { json!({\n"                                              // 2
+        "    \"description\": \"Turns about the centre.\",\n"                      // 3: centre
+        "    \"units\": choice(&[\"millimetres\", \"inches\"], \"Its units\"),\n"  // 4: a value
+        "    \"corners\": text(\"\\\"mitre\\\" (default) or \\\"butt\\\"\"),\n"      // 5: quoted values
+        "    \"mitre\": text(\"A \\\"cut\\\" mitre\"),\n"                              // 6: mitre
+        "    \"example\": r#\"{\"units\": \"millimetres\"}\"#,\n"                    // 7: a value
+        "    \"note\": format!(\"in the \\\n"                                     // 8: colour, continued
+        "        colours of {name}\"),\n"                                          // 9
+        "    \"ended\": text(\"Result: cancelled (whether an item hung).\"),\n"   // 10: allowed
+        "}) }\n"                                                                   // 11
+        "#[cfg(test)]\n"                                                           // 12
+        "mod tests { const T: &str = \"the centre line\"; }\n");                   // 13: a test
+  plant(mcp / "catalog.rs", "const C: &str = \"A labelled, bevelled edge; bevelling it\";\n"); // 1: three
+  plant(mcp / "planted_tests.rs", "const C: &str = \"the centre line\";\n");  // a test's file
+  plant(other / "lib.rs", "const C: &str = \"the centre line\";\n");          // no description
+  const std::vector<Violation> found = scan({(root / "core").string()}, {});
+  out.insert(out.end(), found.begin(), found.end());
+  fs::remove_all(root);
+}
+
 // Planted sources: what the scan must find, and what it must not.
 int selfTest() {
   const std::string source =
@@ -1212,7 +1476,7 @@ int selfTest() {
       "  k.identifier = @\"native.ribbon\";\n"                                 // 15: an identifier
       "  l.label = @\"Scroll the ribbon\";\n"                                  // 16: ribbon
       "  m = QMessageBox::tr(\"Show Details...\");\n"                          // 17: allowed
-      "  n = tr(\"Recolouring and centrelines\");\n"                           // 18: not whole words
+      "  n = tr(\"Recolouring and centrepieces\");\n"                           // 18: not whole words
       "  o = tr(\"Grey\");\n"                                                   // 19: any case
       "  p = tr(\"Save As Mesh and Save as Copy\");\n"                          // 20: Title Case
       "  q = tr(\"%1 x %2 mm, M10x1.5, at 30 deg; 30 degrees\");\n"             // 21: x, deg
@@ -1231,6 +1495,13 @@ int selfTest() {
       "  ab = tr(\"%L1 hidden feature(s) and %n face(s)\", nullptr, n);\n"    // 34: a count
       "  ac = tr(\"%n edge(s) of %1; %1 of the face(s), %1 (s)\", nullptr, n);\n" // 35: fine
       "  ad = QStringLiteral(\"%1 face(s)\").arg(n);\n"                       // 36: a log
+      "  ae = tr(\"How much of the inside is filled, in per cent\");\n"      // 37: per cent
+      "  af = tr(\"How much of it is filled, in per \"\n"                     // 38: per cent, joined
+      "          \"cent\");\n"                                                // 39
+      "  ag = tr(\"Filled, in Per  \\\n"                                      // 40: per cent, continued
+      "cent\");\n"                                                            // 41
+      "  ah = tr(\"15 percent, per 10 cent, a super cent, per (cent)\");\n" // 42: fine
+      "  ai = tr(\"Neighbouring faces beside the neighboring ones\");\n"       // 43: neighbouring
       "}\n";
   const std::string markdown =
       "# Title\n"                                                              // 1
@@ -1241,7 +1512,13 @@ int selfTest() {
       "```\n"                                                                  // 6
       "See https://example.invalid/colour and <a href=\"centre\">x</a>.\n"     // 7: fine
       "The licence of Mitcad.\n"                                               // 8: two rules
-      "Use **Save As Mesh** at 30 deg on 2 x 3 mm.\n";                         // 9: no x rule here
+      "Use **Save As Mesh** at 30 deg on 2 x 3 mm.\n"                          // 9: no x rule here
+      "Its share in per\n"                                                    // 10: goes on
+      "cent of the whole, in percent.\n"                                      // 11: per cent
+      "Its price is per\n"                                                    // 12: fine
+      "\n"                                                                    // 13
+      "cent, a coin.\n"                                                       // 14: a new paragraph
+      "The share is in per cent.\n";                                          // 15: per cent
   std::vector<Violation> found;
   const std::string rust =
       "// SPDX-License-Identifier: MIT\n"                                      // 1
@@ -1293,9 +1570,17 @@ int selfTest() {
       "In commands.md, \"Corners and centre lines on drawing views\".\n"       // 17: allowed
       "\n"                                                                     // 18
       "Logs `Section caps: 3 colour(s) [a\n"                                   // 19: a span
-      "#4b2d0b hatch], colours` (the caps).\n";                                // 20: no heading
+      "#4b2d0b hatch], colours` (the caps).\n"                                 // 20: no heading
+      "\n"                                                                     // 21
+      "The difference (mm\xC2\xB3 and per cent), its largest in per\n"         // 22: per cent
+      "cent; `in per cent` is a key.\n"                                       // 23: per cent
+      "- A price per\n"                                                       // 24: fine
+      "- cent.\n"                                                             // 25: a new item
+      "- Two neighbouring faces.\n";                                          // 26: neighbouring
   scanMarkdownSpelling("spelling.md", spelling, found);
   scanPlantedNotes(found);
+  scanPlantedMessages(found);
+  scanPlantedDescriptions(found);
   const std::set<std::string> expected = {
       "planted.cpp:3 \"...\"",          "planted.cpp:5 Mitcad",
       "planted.cpp:8 \" > \"",          "planted.cpp:10 Parts List, colour",
@@ -1307,6 +1592,9 @@ int selfTest() {
       "planted.md:9 Title Case, deg",   "planted.cpp:28 Mitcad",
       "planted.cpp:29 logDescription()", "planted.cpp:30 logDescription()",
       "planted.cpp:33 count before (s)", "planted.cpp:34 count before (s)",
+      "planted.cpp:37 per cent",        "planted.cpp:38 per cent",
+      "planted.cpp:40 per cent",        "planted.md:11 per cent",
+      "planted.md:15 per cent",         "planted.cpp:43 neighbouring",
       "core/planted/src/lib.rs:6 '{x}'",  "core/planted/src/lib.rs:9 '{x}'",
       "core/planted/src/lib.rs:11 '{x}'", "core/planted/src/lib.rs:16 '{x}'",
       "core/planted/src/lib.rs:17 '{x}'", "core/planted/src/lib.rs:20 '{x}'",
@@ -1314,9 +1602,22 @@ int selfTest() {
       "spelling.md:1 colour",           "spelling.md:2 colour",
       "spelling.md:3 grey",             "spelling.md:6 licence",
       "spelling.md:8 mitre",            "spelling.md:14 colour, centre",
-      "spelling.md:15 centre",
+      "spelling.md:15 centre",          "spelling.md:22 per cent",
+      "spelling.md:23 per cent",        "spelling.md:26 neighbouring",
       "command-notes/first-panel.md:3 colour",
       "command-notes/second-panel.md:5 centre",
+      "app/framework/ModelMessageTemplates.cpp:3 centre",
+      "app/framework/ModelMessageTemplates.cpp:6 cancelled",
+      "app/framework/ModelMessageTemplates.cpp:7 optimised",
+      "app/framework/ModelMessageTemplates.cpp:8 bevelled",
+      "src/planted.cpp:3 mitred",
+      "src/planted.cpp:5 centre",
+      "src/planted.hpp:1 cancelled",
+      "src/planted.cpp:8 bevelling",
+      "core/mcp/src/schemas/planted.rs:3 centre",
+      "core/mcp/src/schemas/planted.rs:6 mitre",
+      "core/mcp/src/schemas/planted.rs:8 colours",
+      "core/mcp/src/catalog.rs:1 labelled, bevelled, bevelling",
   };
   std::set<std::string> got;
   for (const Violation& v : found) {

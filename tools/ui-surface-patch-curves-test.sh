@@ -22,8 +22,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 zip=${MITCAD_MITCAD_REPORTED:-}/github-407/surfacing_bug.zip
 if [ -z "${MITCAD_MITCAD_REPORTED:-}" ] || [ ! -f "$zip" ] || ! command -v unzip > /dev/null; then
-  echo "skip: the reported design of the private test files (MITCAD_MITCAD_REPORTED/github-407) or unzip is not here"
-  exit 0
+  echo "skipped: the reported design of the private test files (MITCAD_MITCAD_REPORTED/github-407) or unzip is not here"
+  exit 77
 fi
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"

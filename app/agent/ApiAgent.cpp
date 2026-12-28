@@ -27,6 +27,7 @@
 #include <qtkeychain/keychain.h>
 
 #include "../mcp/LocalEndpoint.hpp"
+#include "../mcp/LogNames.hpp"
 #include "ChatLogic.hpp"
 #include "ChatSettings.hpp"
 
@@ -293,7 +294,7 @@ void ApiAgent::listModels(const QString& base, const QString& key, int generatio
     if (status == 0) {
       // No answer: a local model's server not running, no network.
       const QString why = listed.value(QStringLiteral("text")).toString();
-      qInfo().noquote() << QStringLiteral("Chat: no answer from %1 at %2: %3").arg(name(), base, why);
+      qInfo().noquote() << QStringLiteral("Chat: no answer from %1 at %2: %3").arg(name(), base, logname::text(why));
       const bool local = chatRequest({{QStringLiteral("op"), QStringLiteral("api_endpoint")}, {QStringLiteral("url"), base}})
                              .value(QStringLiteral("local"))
                              .toBool();
@@ -806,7 +807,8 @@ void ApiAgent::stop() {
   qInfo().noquote() << QStringLiteral("Chat: stopping %1").arg(name());
   QString error;
   if (!control({{QStringLiteral("op"), QStringLiteral("interrupt")}}, &error)) {
-    qInfo().noquote() << QStringLiteral("Chat: %1's message could not be stopped (%2)").arg(name(), error);
+    qInfo().noquote() << QStringLiteral("Chat: %1's message could not be stopped (%2)")
+                             .arg(name(), logname::text(error));
     emit panelEvent({{QStringLiteral("kind"), QStringLiteral("status")},
                      {QStringLiteral("subtype"), QStringLiteral("interrupt_failed")}});
     endConversation(error);
@@ -841,7 +843,7 @@ void ApiAgent::endConversation(const QString& text) {
     qInfo().noquote() << QStringLiteral("Chat: %1's conversation closed").arg(name());
     return;
   }
-  qInfo().noquote() << QStringLiteral("Chat: %1 ended: %2").arg(name(), text);
+  qInfo().noquote() << QStringLiteral("Chat: %1 ended: %2").arg(name(), logname::text(text));
   emit exited(1, text, false);
 }
 
@@ -885,7 +887,7 @@ void removeApiKey(const QString& agent, QObject* context, std::function<void(con
                               ? QString()
                               : finished->errorString();
     qInfo().noquote() << (error.isEmpty() ? QStringLiteral("Keychain: removed %1's API key").arg(agent)
-                                          : QStringLiteral("Keychain: remove %1's API key failed (%2)").arg(agent, error));
+                                          : QStringLiteral("Keychain: remove %1's API key failed (%2)").arg(agent, logname::text(error)));
     done(error);
   });
   job->start();

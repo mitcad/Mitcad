@@ -22,11 +22,12 @@
 // and the corner rounding meeting in a ball corner) failed with the
 // kernel's raw "ChFi3d_Builder:only 2 faces" (the corner line an edge of
 // more than two faces); it and the bevel of 5 of the same edges build
-// valid closed solids, the material added in the inner triangle's corner,
-// and the end face stays one face.
+// valid closed solids, a face named after each picked edge, the material
+// added exactly that of the roundings or bevels and their corner, and the
+// end face stays one face.
 //
 // Run with `--probe` it prints the body's faces by plane, its internal
-// edges and, for each dressup, its outcome.
+// edges and, for each dressup, its notes.
 
 #include <algorithm>
 #include <cmath>
@@ -261,13 +262,78 @@ std::vector<std::string> inner_edges(const Shape& body) {
   return names;
 }
 
-void report(const char* what, const ShapePtr& made, double before) {
+// The material the dressups of kSize add, exact. The inner triangle is
+// symmetric about y = 30: the walls stand at the angle b = atan(30 / 80) to
+// that line on either side, in plan. In the plan of one wall, d off it, a
+// line along the wall runs from the middle line to the right end x = 80,
+// 80 / cos b - d / (sin b cos b) long.
+double wall_angle() { return std::atan2(30.0, 80.0); }
+
+// Both floor edges rounded, the corner edge left: the two cylinders cross
+// over the middle line. The rounding is s - sqrt(s^2 - (s - d)^2) high at d
+// off its wall; its area is s^2 (1 - pi / 4), its moment about the wall
+// s^3 (5 / 6 - pi / 4).
+double floor_rounding_adds() {
+  const double b = wall_angle();
+  const double s = kSize;
+  return 2.0 * (80.0 / std::cos(b) * s * s * (1.0 - kPi / 4.0) -
+                s * s * s * (5.0 / 6.0 - kPi / 4.0) / (std::sin(b) * std::cos(b)));
+}
+
+// The corner edge rounded too: the ball at rest touches the walls s / tan b
+// along them from the corner. Beyond, the two floor roundings, ended by the
+// plane x = 80; under its centre, the corner's kite in plan less the ball's
+// lune; above it, up to the walls' top at 20, the kite less the sector.
+double corner_rounding_adds() {
+  const double b = wall_angle();
+  const double s = kSize;
+  const double along = s / std::tan(b);
+  const double beyond = 2.0 * ((80.0 / std::cos(b) - along) * s * s * (1.0 - kPi / 4.0) -
+                               std::tan(b) * s * s * s * (5.0 / 6.0 - kPi / 4.0));
+  const double lune = (kPi - 2.0 * b) * s * s * s / 3.0;
+  const double column = (s * along - (kPi / 2.0 - b) * s * s) * (20.0 - s);
+  return beyond + (s * along * s - lune) + column;
+}
+
+// All three edges bevelled. The bevels' lines meet in three points: P on the
+// floor's middle line, s / tan b along either wall, and Q1 and Q2 on the
+// walls, s along them and s high. With the plane P Q1 Q2 for the corner: at
+// the height z the floor's bevels are a = s - z wide, crossing on the middle
+// line, and the plane adds a triangle of z^2 sin b cos b past the crossing;
+// above s the corner's bevel is the triangle of two sides s.
+//
+// The kernel's corner face (the corner type `chamfer`) is that plane only
+// where the points leave nearly a triangle
+// (ChFi3d_ChBuilder::PerformThreeCorner). Here it cuts the second floor
+// bevel square across at P, up to R on its wall, s / tan b along and s high,
+// and fills P Q1 Q2 R, four straight sides not in one plane, with a patch.
+// The patch halves the tetrahedron P Q1 Q2 R, which the plane and the
+// bevel's own triangle P Q2 R leave out: its base Q1 Q2 R, at the height s,
+// is s / tan b - s along the wall by 2 s sin b cos b across, halved, its
+// height s. (Either floor bevel may be the one cut: the body is symmetric.)
+double corner_bevel_adds() {
+  const double b = wall_angle();
+  const double s = kSize;
+  const double steep = std::sin(b) * std::cos(b);
+  const double floor = 2.0 * (80.0 / std::cos(b) * s * s / 2.0 - s * s * s / 6.0 / steep);
+  const double plane = floor + steep * s * s * s / 3.0 + steep * s * s * (20.0 - s);
+  const double tetrahedron = (s / std::tan(b) - s) * (2.0 * s * steep) / 2.0 * s / 3.0;
+  return plane + tetrahedron / 2.0;
+}
+
+// The dressup `F3:<kind>` of the edges: one valid closed solid that has
+// gained `expected`, with a face named after each picked edge, one face a
+// plane, and `lines` internal edges (the walls' corner line where it still
+// touches the end face).
+void report(const char* what, const ShapePtr& made, double before, const char* kind,
+            const std::vector<std::string>& edges, double expected, int lines) {
   const TopoDS_Shape& shape = made->occt();
   const bool closed = closed_solid(shape);
   const double added = volume_of(shape) - before;
+  const int internal = internal_edges(shape);
+  std::printf("%s: closed valid solid %d, faces %d, added %.6f (expected %.6f), internal edges %d\n", what,
+              closed ? 1 : 0, count(shape, TopAbs_FACE), added, expected, internal);
   if (g_probe) {
-    std::printf("%s: closed valid solid %d, faces %d, added %.6f\n", what, closed ? 1 : 0, count(shape, TopAbs_FACE),
-                added);
     for (const std::string& note : made->notes()) {
       std::printf("  note: %s\n", note.c_str());
     }
@@ -276,11 +342,22 @@ void report(const char* what, const ShapePtr& made, double before) {
     }
   }
   CHECK(closed);
-  // (Concave edges: the dressup only adds material, in the inner
-  // triangle's corner and along its floor edges.)
-  CHECK(added > 100.0 && added < 5000.0);
+  CHECK_NEAR_TOL(added, expected, 1e-4);
+  CHECK(edges.size() >= 2);
+  for (const std::string& edge : edges) {
+    const std::string name = std::string("F3:") + kind + "(" + edge + ")";
+    bool named = false;
+    for (int f = 0; f < made->face_count(); ++f) {
+      const NameList& names = made->face_names(f);
+      named = named || std::find(names.begin(), names.end(), name) != names.end();
+    }
+    if (!named) {
+      std::fprintf(stderr, "%s: no face named %s\n", what, name.c_str());
+    }
+    CHECK(named);
+  }
   CHECK(planes_in_pieces(shape) == 0);
-  internal_edges(shape);
+  CHECK(internal == lines);
 }
 
 void test_flush_prisms_joined_one_face_per_plane() {
@@ -317,7 +394,7 @@ void test_inner_corner_rounded() {
   set.edges = inner_edges(*body);
   set.radius = kSize;
   try {
-    report("fillet", fillet("F3", *body, {set}), before);
+    report("fillet", fillet("F3", *body, {set}), before, "fillet", set.edges, corner_rounding_adds(), 0);
   } catch (const std::exception& error) {
     std::printf("fillet failed: %s\n", error.what());
     CHECK(false);
@@ -336,7 +413,7 @@ void test_inner_corner_bevelled() {
   set.spec.type = ChamferType::EqualDistance;
   set.spec.distance = kSize;
   try {
-    report("chamfer", chamfer("F3", *body, {set}), before);
+    report("chamfer", chamfer("F3", *body, {set}), before, "chamfer", set.edges, corner_bevel_adds(), 0);
   } catch (const std::exception& error) {
     std::printf("chamfer failed: %s\n", error.what());
     CHECK(false);
@@ -360,7 +437,8 @@ void test_floor_edges_rounded() {
   set.edges = edges;
   set.radius = kSize;
   try {
-    report("fillet of the floor edges", fillet("F3", *body, {set}), before);
+    report("fillet of the floor edges", fillet("F3", *body, {set}), before, "fillet", set.edges,
+           floor_rounding_adds(), 1);
   } catch (const std::exception& error) {
     std::printf("fillet of the floor edges failed: %s\n", error.what());
     CHECK(false);

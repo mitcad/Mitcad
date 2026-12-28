@@ -17,7 +17,8 @@
 #      top;
 #   3. Print Settings: every value from the body's print settings, the
 #      build direction +Z by default; a layer height of the study's own,
-#      marked as its own when the panel opens again;
+#      marked as its own when the panel opens again; the infill patterns
+#      with their icons (mitcad#7112);
 #   4. Use in Print Settings: the body's print settings take it, the study
 #      reads it from them again;
 #   5. Check: ready; Solve; Results shows the print safety factor first,
@@ -104,6 +105,8 @@ mark
 command simulate.print_settings
 wait-log '^Command Print Settings started'
 wait-log '^Simulation print settings panel: PrintStrength1: layer_height 0[.]2 body, line_width 0[.]45 body, wall_loops 2 body, top_layers 4 body, bottom_layers 3 body, infill_density 20 body, infill_pattern gyroid body, build_direction [+]Z default$'
+# The patterns with the print settings' icons (mitcad#7112).
+wait-log '^Panel Print Settings option icons infill_pattern: none \| print-pattern-gyroid \| print-pattern-cubic \| print-pattern-grid \| print-pattern-rectilinear \| print-pattern-line \| print-pattern-triangles \| print-pattern-stars \| print-pattern-concentric \| none$'
 type-in '^Panel Print Settings input layer_height at ' '0.25'
 wait-log '^Panel Print Settings layer_height note: The study.s own value$'
 key Return

@@ -35,6 +35,7 @@
 #include <QWindow>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "Diagnostics.hpp"
 #include "GlassCard.hpp"
 #include "Icons.hpp"
@@ -185,17 +186,32 @@ void MessageCenter::post(const QString& text, NoticeLevel level, const QString& 
     }
     return;
   }
-  qDebug().noquote() << QStringLiteral("Message band: %1 %2").arg(noticeLevelName(level), text);
+  // A running solve posts its progress several times a second, which keeps it
+  // in the band; the session log has it once until its text changes
+  // (mitcad#6954: a long solve filled one log after another).
+  const MessageEntry* before = m_log.latest();
+  const bool repeated = level == NoticeLevel::Progress && before != nullptr && before->level == level &&
+                        before->text == text && before->feature == feature;
+  if (!repeated) {
+    qDebug().noquote() << QStringLiteral("Message band: %1 %2").arg(noticeLevelName(level), logname::text(text));
+  }
+  const bool wasFull = m_log.shown() == MessageLog::Shown::Full;
   const bool full = m_log.add(text, level, feature, QDateTime::currentDateTime(), QString(), source, subject,
                               places, details, notice, refusal);
-  logEntryNumber();
+  if (!repeated) {
+    logEntryNumber();
+  }
   if (full) {
-    qDebug().noquote() << QStringLiteral("Message band full: %1 %2").arg(noticeLevelName(level), text);
+    // Shown again after it went (closed, another design): that is told.
+    if (!repeated || !wasFull) {
+      qDebug().noquote() << QStringLiteral("Message band full: %1 %2").arg(noticeLevelName(level), logname::text(text));
+    }
     restartTimer();
   } else if (!m_log.hintsShown() && level == NoticeLevel::Hint && !notice) {
     // Preferences › Display › Show hints in the message band off
     // (mitcad#4535): in the history only.
-    qDebug().noquote() << QStringLiteral("Message band kept out: %1 %2").arg(noticeLevelName(level), text);
+    qDebug().noquote() << QStringLiteral("Message band kept out: %1 %2")
+                              .arg(noticeLevelName(level), logname::text(text));
   }
   emit changed();
 }
@@ -233,10 +249,10 @@ void MessageCenter::setPointerOver(bool over) {
   }
   if (over) {
     qDebug().noquote() << QStringLiteral("Message band held under the pointer: %1 %2")
-                              .arg(noticeLevelName(full->level), full->text);
+                              .arg(noticeLevelName(full->level), logname::text(full->text));
   } else {
     qDebug().noquote() << QStringLiteral("Message band released: %1 %2 (%3 ms)")
-                              .arg(noticeLevelName(full->level), full->text)
+                              .arg(noticeLevelName(full->level), logname::text(full->text))
                               .arg(m_log.fullLifetime());
   }
 }
@@ -248,7 +264,7 @@ void MessageCenter::logEntryNumber() const {
   if (const MessageEntry* latest = m_log.latest()) {
     qInfo().noquote() << QStringLiteral("Message log entry %1: %2 %3")
                              .arg(latest->number)
-                             .arg(noticeLevelName(latest->level), latest->text);
+                             .arg(noticeLevelName(latest->level), logname::text(latest->text));
   }
 }
 
@@ -259,19 +275,25 @@ void MessageCenter::postAction(const QString& text, NoticeLevel level, const QSt
     post(text, level, QString(), source);
     return;
   }
-  m_actionText = text;
-  m_actionTooltip = tooltip;
-  m_actionRun = std::move(run);
-  m_lead = lead.label.isEmpty() || !lead.run ? MessageButton() : std::move(lead);
-  qDebug().noquote() << QStringLiteral("Message band: %1 %2").arg(noticeLevelName(level), text);
-  if (!m_lead.label.isEmpty()) {
-    qDebug().noquote() << QStringLiteral("Message band action: %1").arg(m_lead.label);
+  if (!lead.run) {
+    lead = MessageButton();
+  }
+  qDebug().noquote() << QStringLiteral("Message band: %1 %2").arg(noticeLevelName(level), logname::text(text));
+  if (!lead.label.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Message band action: %1").arg(lead.label);
   }
   qDebug().noquote() << QStringLiteral("Message band action: %1").arg(action);
   const bool full = m_log.add(text, level, QString(), QDateTime::currentDateTime(), action, source);
   logEntryNumber();
   if (full) {
-    qDebug().noquote() << QStringLiteral("Message band full: %1 %2").arg(noticeLevelName(level), text);
+    // Only of the message shown: one that waits for its answer keeps its
+    // own buttons while a solve's progress with Cancel goes to the history
+    // (mitcad#6426).
+    m_actionText = text;
+    m_actionTooltip = tooltip;
+    m_actionRun = std::move(run);
+    m_lead = lead.label.isEmpty() ? MessageButton() : std::move(lead);
+    qDebug().noquote() << QStringLiteral("Message band full: %1 %2").arg(noticeLevelName(level), logname::text(text));
     restartTimer();
   }
   emit changed();
@@ -282,7 +304,8 @@ void MessageCenter::runAction() {
   if (full == nullptr || full->action.isEmpty() || full->text != m_actionText || !m_actionRun) {
     return;
   }
-  qDebug().noquote() << QStringLiteral("Message band action %1 pressed: %2").arg(full->action, full->text);
+  qDebug().noquote() << QStringLiteral("Message band action %1 pressed: %2")
+                            .arg(full->action, logname::text(full->text));
   // The message goes to the stub first: what the button does may post the
   // next one.
   const std::function<void()> run = std::move(m_actionRun);
@@ -301,7 +324,8 @@ void MessageCenter::runLeadAction() {
       !m_lead.run) {
     return;
   }
-  qDebug().noquote() << QStringLiteral("Message band action %1 pressed: %2").arg(m_lead.label, full->text);
+  qDebug().noquote() << QStringLiteral("Message band action %1 pressed: %2")
+                            .arg(m_lead.label, logname::text(full->text));
   // As the message's own button: the stub first, then what it does.
   const std::function<void()> run = std::move(m_lead.run);
   clearActions();
@@ -333,7 +357,8 @@ void MessageCenter::dismissStub() {
   if (stub == nullptr) {
     return;
   }
-  const QString line = QStringLiteral("Message band stub dismissed: %1 %2").arg(noticeLevelName(stub->level), stub->text);
+  const QString line = QStringLiteral("Message band stub dismissed: %1 %2")
+                           .arg(noticeLevelName(stub->level), logname::text(stub->text));
   if (m_log.dismiss()) {
     qDebug().noquote() << line;
     emit changed();
@@ -381,7 +406,7 @@ void MessageCenter::closeSource(const QString& source) {
   const NoticeLevel level = full != nullptr ? full->level : NoticeLevel::Hint;
   if (m_log.sourceClosed(source)) {
     qDebug().noquote() << QStringLiteral("Message band source closed: %1 %2 (%3)")
-                              .arg(noticeLevelName(level), text, source);
+                              .arg(noticeLevelName(level), logname::text(text), source);
     if (text == m_actionText) {
       // Its button goes with it (mitcad#2090), its second one too
       // (mitcad#3617).
@@ -401,7 +426,8 @@ void MessageCenter::resolve(const QString& subject) {
   if (!m_log.resolve(subject)) {
     return;
   }
-  qDebug().noquote() << QStringLiteral("Message band put right: %1 %2 (%3)").arg(noticeLevelName(level), text, subject);
+  qDebug().noquote() << QStringLiteral("Message band put right: %1 %2 (%3)")
+                            .arg(noticeLevelName(level), logname::text(text), subject);
   if (before == MessageLog::Shown::Full) {
     m_timer.stop();
   }
@@ -425,7 +451,8 @@ void MessageCenter::toStub(const char* reason) {
   const QString what = m_log.shown() == MessageLog::Shown::Stub ? QStringLiteral("Message band stub")
                                                                  : QStringLiteral("Message band freed");
   qDebug().noquote() << QStringLiteral("%1: %2 %3 (%4)")
-                            .arg(what, noticeLevelName(latest->level), latest->text, QString::fromLatin1(reason));
+                            .arg(what, noticeLevelName(latest->level), logname::text(latest->text),
+                                 QString::fromLatin1(reason));
 }
 
 void MessageCenter::restartTimer() {
@@ -1083,7 +1110,7 @@ void MessageHistory::fill() {
     row->setProperty("historyLine", QStringLiteral("%1 row %2: %3 %4%5%6")
                                         .arg(logName())
                                         .arg(index)
-                                        .arg(noticeLevelName(entry.level), oneLine(entry.text),
+                                        .arg(noticeLevelName(entry.level), logname::text(oneLine(entry.text)),
                                              entry.resolved ? QStringLiteral(" (put right)") : QString(),
                                              details ? QStringLiteral(" (details)") : QString()));
     const QString feature = entry.feature;

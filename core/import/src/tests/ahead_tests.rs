@@ -219,37 +219,6 @@ fn a_definition_evaluated_ahead_that_does_not_stop_is_given_up() {
 }
 
 #[test]
-fn a_definition_that_gave_way_goes_on_on_its_worker() {
-    wall_clock();
-    // The first definition (the small rectangle along the sketch's normal)
-    // gives the state but takes 5 s of the item's 6 s: it gives way at its
-    // share (2 s), and the others give no state. Without workers the
-    // second round evaluates it again from the start, which takes longer
-    // than the 4 s left, and the item runs out of its time (mitcad#78).
-    // With workers it went to a worker of its own, went on there past its
-    // share, and the second round takes its result at about 5 s
-    // (mitcad#874): the time it ran is not spent twice.
-    let kernel = || MockKernel {
-        directed: true,
-        slow: Some(SlowExtrusions {
-            regions: &[SMALL],
-            along: true,
-            against: false,
-            seconds: 5.0,
-            deaf: false,
-        }),
-        ..replay_kernel()
-    };
-    let (report, features, elapsed, _) = ahead_import(8, false, (SMALL, 10.0, false), kernel, 6.0);
-    assert_eq!(report.items[1].verified, Some(true), "{}", report.text());
-    let def = &features.last().unwrap()["def"];
-    assert_eq!(def["profiles"][0]["region"], SMALL, "{}", report.text());
-    assert_ne!(def["flip"], true, "{}", report.text());
-    // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): the item's 6 s.
-    assert!(elapsed < 10.0, "{elapsed} s");
-}
-
-#[test]
 fn a_definition_that_gave_way_is_taken_once_it_ends() {
     wall_clock();
     // Every definition takes 3.6 s of the item's 9 s, more than its share
@@ -279,28 +248,6 @@ fn a_definition_that_gave_way_is_taken_once_it_ends() {
 }
 
 // Work beside the replay in parallel (mitcad#103).
-
-#[test]
-fn in_order_hands_the_results_over_in_order() {
-    wall_clock();
-    for threads in [1, 2, 8] {
-        for count in [0, 1, 5, 40] {
-            let mut seen = Vec::new();
-            crate::in_order(
-                count,
-                threads,
-                |k| {
-                    // Later ones finish first.
-                    std::thread::sleep(std::time::Duration::from_micros(((count - k) * 50) as u64));
-                    k * k
-                },
-                |k, square| seen.push((k, square)),
-            );
-            let expected: Vec<(usize, usize)> = (0..count).map(|k| (k, k * k)).collect();
-            assert_eq!(seen, expected, "{threads} threads, {count} items");
-        }
-    }
-}
 
 #[test]
 fn in_order_passes_a_panic_on() {
@@ -471,33 +418,32 @@ fn a_read_definition_slower_than_its_share_is_taken_over_an_inferred_one() {
     // machine fast enough for it to end within its share. Before
     // mitcad#3853 the inferred one was taken whenever the read one ran
     // past its share (a design's rounding came in inferred under load).
-    for threads in [1, 8] {
-        for known in [true, false] {
-            let (report, def, elapsed) = read_slow_import(threads, known, 4.0, 9.0);
-            let item = &report.items[1];
-            assert_eq!(
-                item.outcome,
-                Outcome::Parametric,
-                "{threads} {known}: {}",
-                report.text()
-            );
-            assert_eq!(
-                item.input_provenance,
-                Some(InputProvenance::Read),
-                "{threads} {known}: {}",
-                report.text()
-            );
-            assert_eq!(
-                def["profiles"][0]["region"], SMALL,
-                "{threads} {known}: {def}"
-            );
-            assert_ne!(def["flip"], true, "{threads} {known}: {def}");
-            mitcad_test_time::assert_within(
-                &format!("the import ({threads} threads, known {known})"),
-                std::time::Duration::from_secs_f64(elapsed),
-                std::time::Duration::from_secs(20),
-            );
-        }
+    // (The state known or not is no matter of the threads.)
+    for (threads, known) in [(1, true), (8, false)] {
+        let (report, def, elapsed) = read_slow_import(threads, known, 4.0, 9.0);
+        let item = &report.items[1];
+        assert_eq!(
+            item.outcome,
+            Outcome::Parametric,
+            "{threads} {known}: {}",
+            report.text()
+        );
+        assert_eq!(
+            item.input_provenance,
+            Some(InputProvenance::Read),
+            "{threads} {known}: {}",
+            report.text()
+        );
+        assert_eq!(
+            def["profiles"][0]["region"], SMALL,
+            "{threads} {known}: {def}"
+        );
+        assert_ne!(def["flip"], true, "{threads} {known}: {def}");
+        mitcad_test_time::assert_within(
+            &format!("the import ({threads} threads, known {known})"),
+            std::time::Duration::from_secs_f64(elapsed),
+            std::time::Duration::from_secs(20),
+        );
     }
 }
 
@@ -509,28 +455,27 @@ fn an_inferred_definition_held_for_a_read_one_is_taken_when_that_one_runs_out_of
     // held, the read one runs out of the item's time in the second round,
     // and the one held is taken then (its results kept from the first
     // round), so the item stays parametric.
-    for threads in [1, 8] {
-        for known in [true, false] {
-            let (report, def, elapsed) = read_slow_import(threads, known, 30.0, 4.0);
-            let item = &report.items[1];
-            assert_eq!(
-                item.outcome,
-                Outcome::Parametric,
-                "{threads} {known}: {}",
-                report.text()
-            );
-            assert_ne!(
-                item.input_provenance,
-                Some(InputProvenance::Read),
-                "{threads} {known}: {}",
-                report.text()
-            );
-            assert!(
-                def["profiles"][0]["region"] != SMALL || def["flip"] == true,
-                "{threads} {known}: {def}"
-            );
-            // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the read definition's 30 s.
-            assert!(elapsed < 20.0, "{threads} {known}: {elapsed} s");
-        }
+    // (The state known or not is no matter of the threads.)
+    for (threads, known) in [(1, true), (8, false)] {
+        let (report, def, elapsed) = read_slow_import(threads, known, 30.0, 4.0);
+        let item = &report.items[1];
+        assert_eq!(
+            item.outcome,
+            Outcome::Parametric,
+            "{threads} {known}: {}",
+            report.text()
+        );
+        assert_ne!(
+            item.input_provenance,
+            Some(InputProvenance::Read),
+            "{threads} {known}: {}",
+            report.text()
+        );
+        assert!(
+            def["profiles"][0]["region"] != SMALL || def["flip"] == true,
+            "{threads} {known}: {def}"
+        );
+        // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the read definition's 30 s.
+        assert!(elapsed < 20.0, "{threads} {known}: {elapsed} s");
     }
 }

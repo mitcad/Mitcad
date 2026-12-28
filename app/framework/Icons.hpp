@@ -118,6 +118,10 @@ QColor maskIconInk(QIcon::Mode mode, const QPalette& palette = QGuiApplication::
 // size asked, centred; a null image gives a null icon.
 QIcon maskIcon(const QImage& mask);
 
+// An empty icon, for the options without one in a list whose others have one,
+// so that all their names start in one line (mitcad#7112).
+QIcon blankIcon(const QSize& size);
+
 // A small square of a colour, for the selection inputs of command panels.
 QIcon swatchIcon(const QColor& color);
 

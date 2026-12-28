@@ -38,6 +38,7 @@
 #include <TopoDS_Iterator.hxx>
 #include <TopoDS_Vertex.hxx>
 
+#include "framework/SharedLoop.hpp"
 #include "view/HiddenEdgeLines.hpp"
 
 namespace mitcad {
@@ -77,22 +78,19 @@ occ::handle<Prs3d_IsoAspect> ownIso(const occ::handle<Prs3d_IsoAspect>& shared) 
   return own;
 }
 
-// Calls task(block, from, to) for each block of a whole sketch's parts, on
-// all cores. False when one failed (its exception stays in its task).
+// Calls task(block, from, to) for each block of a whole sketch's parts, with
+// threads that help (sharedLoop). False when one failed (its exception stays
+// in its task).
 template <typename Task>
 bool inBlocks(std::size_t size, std::size_t block, const Task& task) {
   std::atomic<bool> made{true};
-  OSD_Parallel::For(
-      0, static_cast<int>((size + block - 1) / block),
-      [&made, &task, size, block](int i) {
-        const std::size_t at = static_cast<std::size_t>(i);
-        try {
-          task(at, at * block, std::min(size, (at + 1) * block));
-        } catch (const Standard_Failure&) {
-          made = false;
-        }
-      },
-      size <= block);
+  sharedLoop(size, block, [&made, &task, block](std::size_t from, std::size_t to) {
+    try {
+      task(from / block, from, to);
+    } catch (const Standard_Failure&) {
+      made = false;
+    }
+  });
   return made;
 }
 
@@ -768,6 +766,26 @@ void SketchEntityBatches::release() {
   m_bins.clear();
   m_dirty = false;
   m_context.Nullify();
+}
+
+void SketchEntityBatches::memberBoxes(std::vector<Bnd_Box>& boxes,
+                                      std::unordered_set<const Graphic3d_Structure*>& structures) const {
+  for (const auto& [key, bin] : m_bins) {
+    (void)key;
+    for (const occ::handle<SketchEntityBatch>& chunk : bin.chunks) {
+      if (chunk.IsNull()) {
+        continue;
+      }
+      for (const occ::handle<PrsMgr_Presentation>& presentation : chunk->Presentations()) {
+        structures.insert(presentation.get());
+      }
+      for (const occ::handle<SketchEntityShape>& member : chunk->members) {
+        if (!member.IsNull() && member->m_batch == chunk.get()) {
+          boxes.push_back(static_cast<AIS_Shape&>(*member).BoundingBox());
+        }
+      }
+    }
+  }
 }
 
 std::size_t SketchEntityBatches::objects() const {

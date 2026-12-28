@@ -9,10 +9,14 @@
 // values show in the design's units (mitcad#3332, SimulationUnits.hpp): °C,
 // W/m², W/m³ and W/(m²·K) in a metric design, °F, BTU/(h·ft²), BTU/(h·ft³)
 // and BTU/(h·ft²·°F) in an inch design; the model keeps the metric ones.
+// The defaults below are in the model's units: an inch design starts at the
+// same quantity in its own (mitcad#7321, simulate::startsIn).
 #include "../MainWindow.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
+#include "KeptInUnit.hpp"
 #include "SimulationUnits.hpp"
 #include "ThermalTimes.hpp"
 
@@ -200,29 +204,43 @@ CommandDef MainWindow::simulationThermalCommand(const QString& type) {
       return tr("%1 (%2)").arg(text, (simulate::unitsFor(lengthUnit()).*quantity).name);
     };
   };
+  // Its text as Make Default and Repeat keep it (mitcad#7325).
+  const auto kept = [this](simulate::QuantityUnit simulate::Units::* quantity) {
+    return simulate::keptIn([this] { return simulate::unitsFor(lengthUnit()); }, quantity);
+  };
   if (type == QStringLiteral("temperature")) {
     def.inputs.push_back(valueInput(QStringLiteral("temperature"), tr("Temperature (°C)"), ValueKind::Unitless,
                                     QStringLiteral("100"))
                              .withLabel(unitLabel(tr("Temperature"), &simulate::Units::temperature))
+                             .withDefaultInUnit(simulate::startsIn(&simulate::Units::temperature))
+                             .withKept(kept(&simulate::Units::temperature))
                              .withTooltip(tr("°C in a metric design, °F in an inch design")));
   } else if (type == QStringLiteral("convection")) {
     def.inputs.push_back(valueInput(QStringLiteral("coefficient"), tr("Coefficient (W/(m²·K))"),
                                     ValueKind::Unitless, QStringLiteral("25"))
                              .withLabel(unitLabel(tr("Coefficient"), &simulate::Units::convection))
+                             .withDefaultInUnit(simulate::startsIn(&simulate::Units::convection))
+                             .withKept(kept(&simulate::Units::convection))
                              .withTooltip(tr("Still air is about 3 to 10 W/(m²·K) on most parts, moving air 25 to 250")));
     def.inputs.push_back(valueInput(QStringLiteral("ambient"), tr("Fluid Temperature (°C)"), ValueKind::Unitless,
                                     QStringLiteral("20"))
                              .withLabel(unitLabel(tr("Fluid Temperature"), &simulate::Units::temperature))
+                             .withDefaultInUnit(simulate::startsIn(&simulate::Units::temperature))
+                             .withKept(kept(&simulate::Units::temperature))
                              .withTooltip(tr("The fluid's temperature away from the faces")));
   } else if (type == QStringLiteral("heat_flux")) {
     def.inputs.push_back(valueInput(QStringLiteral("flux"), tr("Heat Flux (W/m²)"), ValueKind::Unitless,
                                     QStringLiteral("1000"))
                              .withLabel(unitLabel(tr("Heat Flux"), &simulate::Units::heatFlux))
+                             .withDefaultInUnit(simulate::startsIn(&simulate::Units::heatFlux))
+                             .withKept(kept(&simulate::Units::heatFlux))
                              .withTooltip(tr("Into the body; negative takes heat out")));
   } else if (generation) {
     def.inputs.push_back(valueInput(QStringLiteral("power"), tr("Power (W/m³)"), ValueKind::Unitless,
                                     QStringLiteral("100000"))
                              .withLabel(unitLabel(tr("Power"), &simulate::Units::heatGeneration))
+                             .withDefaultInUnit(simulate::startsIn(&simulate::Units::heatGeneration))
+                             .withKept(kept(&simulate::Units::heatGeneration))
                              .withTooltip(tr("The heat made per volume")));
   } else {
     def.inputs.push_back(valueInput(QStringLiteral("emissivity"), tr("Emissivity"), ValueKind::Unitless,
@@ -231,6 +249,8 @@ CommandDef MainWindow::simulationThermalCommand(const QString& type) {
     def.inputs.push_back(valueInput(QStringLiteral("ambient"), tr("Surroundings (°C)"), ValueKind::Unitless,
                                     QStringLiteral("20"))
                              .withLabel(unitLabel(tr("Surroundings"), &simulate::Units::temperature))
+                             .withDefaultInUnit(simulate::startsIn(&simulate::Units::temperature))
+                             .withKept(kept(&simulate::Units::temperature))
                              .withTooltip(tr("The temperature of what the faces radiate to")));
     // Every face radiates as if nothing stood before it (view factor 1).
     def.inputs.push_back(noteInput(
@@ -334,7 +354,7 @@ CommandDef MainWindow::simulationThermalCommand(const QString& type) {
       item.insert(QStringLiteral("time_table"), times);
     }
     if (!putSimulationItem(study, QStringLiteral("thermal"), edited.isEmpty() ? name : str(edited, "name"), item)) {
-      qInfo().noquote() << QStringLiteral("Simulation thermal condition refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Simulation thermal condition refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     setSimulationStudy(study);

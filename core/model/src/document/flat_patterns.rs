@@ -16,6 +16,7 @@ use crate::ids::{BodyUid, ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::sheet::bend_order;
 use crate::sheet::flat::{self, FlatFailure, FlatPattern, FlatPatternDef};
+use crate::sheet::folding::{FoldingPlan, Source};
 use crate::sheet::process::SheetProcess;
 use crate::sheet::{BendId, EdgeChange, FeatureWords, PanelId, SheetDomainRef, SheetReferenceSide};
 
@@ -43,6 +44,8 @@ impl<S> Default for FlatCache<S> {
 
 #[doc(hidden)]
 pub type FlatOutcome<S> = Arc<Result<FlatPattern<S>, FlatFailure>>;
+/// The last folding's plan, with its body and what it was made from.
+pub(crate) type FoldingCache = std::sync::Mutex<Option<(BodyUid, u128, Arc<FoldingPlan>)>>;
 
 /// A refusal a person reads as `shown`, in words, and agents read as
 /// `detail`, with the body's and the features' ids (mitcad#1639, the rule
@@ -215,7 +218,12 @@ impl<K: Kernel> Document<K> {
             return kept;
         }
         let outcome = Arc::new(self.unfold(body, def));
-        if let Ok(mut kept) = self.flat_cache.kept.lock() {
+        // A cancelled job's kernel stops inside the unfolding (the
+        // Manufacturing Check, mitcad#7292): its failure is no reason of
+        // the sheet's.
+        if !self.flat_job_cancelled()
+            && let Ok(mut kept) = self.flat_cache.kept.lock()
+        {
             kept.insert(slot, (key, outcome.clone()));
         }
         outcome
@@ -284,6 +292,12 @@ impl<K: Kernel> Document<K> {
         kept.get(&slot)
             .filter(|(made_of, _)| *made_of == key)
             .map(|(_, outcome)| outcome.clone())
+    }
+
+    /// Whether the job that asks was cancelled, and what the kernel answers
+    /// it may be cut short.
+    fn flat_job_cancelled(&self) -> bool {
+        self.monitor().is_some_and(|m| m.is_cancelled())
     }
 
     /// Unfolds a sheet (counted), keeping nothing.
@@ -581,6 +595,83 @@ impl<K: Kernel> Document<K> {
         Ok(bend_order::of_pattern(pattern, &def.bend_order))
     }
 
+    /// What the stages between a sheet's flat pattern and the finished part
+    /// are made from (mitcad#6759, `sheet/folding.rs`): the body as its
+    /// Flat Pattern lays it flat with its own settings (a new item's when
+    /// it has none), its folds in the Bend Order in force. Nothing in the
+    /// design changes. The last plan is kept while the body, its Flat
+    /// Pattern and its Bend Order stay as they are, so each stage of a
+    /// slider only moves points. A body that is no sheet, whose Flat
+    /// Pattern is not valid or that has no folds is the error, in words.
+    pub fn folding(&self, body: BodyUid) -> Result<Arc<FoldingPlan>, ModelError> {
+        let (def, outcome) = self.evaluate_flat_pattern(body, None)?;
+        let pattern = outcome.as_ref().as_ref().expect("a valid Flat Pattern");
+        let result = self.last_result();
+        let name = |feature: FeatureUid| self.flat_feature_name(feature);
+        let noted = |feature: FeatureUid| self.flat_feature_note(feature);
+        let edges = |feature: FeatureUid| self.flat_feature_edges(feature);
+        let order = bend_order::of_pattern(pattern, &def.bend_order);
+        let mut fp = crate::fingerprint::Fingerprint::new("sheet-folding-v1");
+        let made_from = json!([
+            format!(
+                "{:032x}",
+                flat::fingerprint(result, body, &def, &name, &noted)
+            ),
+            order,
+        ]);
+        serde_json::to_writer(&mut fp, &made_from).expect("folding key serializes");
+        let key = fp.finish();
+        if let Ok(cache) = self.folding_cache.lock()
+            && let Some((of, cached, plan)) = cache.as_ref()
+            && (*of, *cached) == (body, key)
+        {
+            return Ok(plan.clone());
+        }
+        let refused = |failure: FlatFailure| {
+            told(failure.diagnostics.join("; "), {
+                format!("the folding of {body}: {}", failure.agent_reasons())
+            })
+        };
+        let words = FeatureWords {
+            name: &name,
+            edges: &edges,
+            noted: &noted,
+        };
+        let (state, thickness, picked) =
+            flat::folded_sheet(&self.kernel, result, body, &def, &words).map_err(refused)?;
+        let mut plan = FoldingPlan::new(&Source {
+            state: &state,
+            thickness,
+            developed: &pattern.developed,
+            stationary: pattern.def.stationary,
+            angles: pattern.bends.iter().map(|b| (b.bend, b.angle)).collect(),
+            order: &order,
+            picked,
+        })
+        .map_err(refused)?;
+        if let Some(shape) = result.bodies.get(&body) {
+            plan.add_formed(&self.kernel, &shape.value, &state);
+        }
+        let plan = Arc::new(plan);
+        // (A stopped kernel leaves out what is formed on the walls.)
+        if !self.flat_job_cancelled()
+            && let Ok(mut cache) = self.folding_cache.lock()
+        {
+            *cache = Some((body, key, plan.clone()));
+        }
+        Ok(plan)
+    }
+
+    /// A wall of a sheet as its messages name it: its feature's name in the
+    /// timeline, `(bend)` for a bend, `(wall 2)` for a further wall.
+    pub fn sheet_wall_name(&self, domain: SheetDomainRef) -> String {
+        let label = match domain {
+            SheetDomainRef::Panel(p) => format!("panel {} slot {}", p.feature, p.slot),
+            SheetDomainRef::Bend(b) => format!("bend {} slot {}", b.feature, b.slot),
+        };
+        crate::sheet::name_walls(&label, &|feature| self.flat_feature_name(feature))
+    }
+
     /// Numbers bends of a sheet (mitcad#3124, Bend Order): the `picked`
     /// bends, in the order given, take the numbers from `first` (1 for the
     /// first bend) on, the others keep their order around them. The whole
@@ -776,7 +867,9 @@ impl<K: Kernel> Document<K> {
     /// (`blank_at`, mitcad#6200): the face of the roll's body it lies on
     /// and the point there.
     pub fn sheet_blank_place_json(&self, body: BodyUid, at: [f64; 2]) -> Result<Value, String> {
-        crate::sheet::pick::blank_place(self.sheet_at(body)?.0, at)
+        let (state, _) = self.sheet_at(body)?;
+        crate::sheet::pick::blank_place(state, at)
+            .map_err(|e| self.lost_sheet_said(state).unwrap_or(e))
     }
 
     /// [`Self::sheet_reference_json`] with the boundary an edit loaded for
@@ -817,7 +910,9 @@ impl<K: Kernel> Document<K> {
             let (start, end) = match curve {
                 crate::datum::CurveGeometry::Line { start, end }
                 | crate::datum::CurveGeometry::Other { start, end, .. } => (start, end),
-                crate::datum::CurveGeometry::Circle { .. } => return answer,
+                crate::datum::CurveGeometry::Circle { .. } => {
+                    return answer.map_err(|e| self.lost_sheet_said(state).unwrap_or(e));
+                }
             };
             if let Ok(mut corner) = crate::sheet::pick::corner_at(state, thickness, start, end) {
                 corner["body"] = serde_json::json!(body);
@@ -843,9 +938,27 @@ impl<K: Kernel> Document<K> {
         {
             return Ok(found);
         }
-        // The Sheet commands show the refusal of a pick in their panels
-        // (mitcad#1942): walls and features by their names.
-        answer.map_err(|e| crate::sheet::worded(&e, &|f| self.flat_feature_name(f)))
+        answer.map_err(|e| self.pick_refusal(state, &e))
+    }
+
+    /// The refusal `error` of a pick on the sheet `state` as the Sheet
+    /// commands show it in their panels (mitcad#1942): walls and features by
+    /// their names. On a sheet a feature took away, that feature and why
+    /// (mitcad#7363), not that the picked wall is none of the sheet's.
+    fn pick_refusal(&self, state: &crate::sheet::SheetState, error: &str) -> String {
+        self.lost_sheet_said(state)
+            .unwrap_or_else(|| crate::sheet::worded(error, &|f| self.flat_feature_name(f)))
+    }
+
+    /// Why the sheet `state` is no longer one, as a sheet feature on it is
+    /// refused (mitcad#1628); None while no feature took it away.
+    fn lost_sheet_said(&self, state: &crate::sheet::SheetState) -> Option<String> {
+        state.invalidated.as_ref()?;
+        Some(crate::sheet::refusal_noted(
+            state,
+            &|f| self.flat_feature_name(f),
+            &|f| self.flat_feature_note(f),
+        ))
     }
 
     /// The `sheet_corner_edges` query (mitcad#1766): the thickness edge
@@ -893,7 +1006,8 @@ impl<K: Kernel> Document<K> {
         edges: &[crate::sheet::BoundaryRef],
     ) -> Result<Value, String> {
         let (state, thickness) = self.sheet_at(body)?;
-        let corners = crate::sheet::folded::flange_edges::edge_corners(state, thickness, edges)?;
+        let corners = crate::sheet::folded::flange_edges::edge_corners(state, thickness, edges)
+            .map_err(|e| self.lost_sheet_said(state).unwrap_or(e))?;
         let corners: Vec<Value> = corners
             .into_iter()
             .map(|(edges, at)| json!({"edges": edges, "at": at}))
@@ -913,7 +1027,7 @@ impl<K: Kernel> Document<K> {
         // Bend's panel shows the refusal (mitcad#1942): walls by their
         // features' names.
         crate::sheet::pick::seam(state, stationary, moving)
-            .map_err(|e| crate::sheet::worded(&e, &|f| self.flat_feature_name(f)))
+            .map_err(|e| self.pick_refusal(state, &e))
     }
 
     /// The process profile of sheet rules (mitcad#1939): the one they name,
@@ -932,6 +1046,18 @@ impl<K: Kernel> Document<K> {
         self.body_component(body)
             .and_then(|component| self.component_process(component))
             .unwrap_or_default()
+    }
+
+    /// The kerf a body's own Sheet Rules give, mm (mitcad#7222): the one
+    /// place where sheet cutting takes a part's kerf from. None for a body
+    /// that is no sheet; 0 when its rules set none.
+    pub fn rules_kerf_of_body(&self, body: BodyUid) -> Option<f64> {
+        let rules = self.last_result().sheets.get(&body)?.value.rules;
+        let FeatureDef::SheetRules(def) = &self.feature(rules)?.def else {
+            return None;
+        };
+        let kerf = def.kerf.and_then(|id| self.parameters().value(id));
+        Some(kerf.filter(|k| k.is_finite() && *k > 0.0).unwrap_or(0.0))
     }
 
     /// A sketch's curves and text outlines as 3D polylines in its
@@ -1117,6 +1243,7 @@ impl<K: Kernel> Document<K> {
                     "body": body,
                     "name": self.body_name(*body),
                     "status": state.status(),
+                    "reason": self.lost_sheet_said(state),
                     "rules": state.rules,
                     "rules_name": self.feature(state.rules).map(|f| f.name.clone()),
                     "thickness": rules.map(|r| r.thickness),

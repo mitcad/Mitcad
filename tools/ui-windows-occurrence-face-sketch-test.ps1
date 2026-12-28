@@ -136,9 +136,13 @@ function Front-Fit([string]$Where) {
 # Sketch-OnFace where [keep|activate]: Create Sketch on the block's top
 # face, seen from the front and orbited from there; the frame and the view
 # (along the face's inward normal) checked; a line from the face's middle
-# 7 mm along the sketch's x axis and 4 mm against its y axis, its ends
-# checked: the end to the right of and below the middle on the screen, away
-# from the orientation cube's corner and the controls in it (mitcad#3926).
+# 7 mm against the sketch's x axis and 4 mm against its y axis, its ends
+# checked: the end to the left of and below the middle on the screen, away
+# from the orientation cube's corner and the controls in it (mitcad#3926)
+# and from the Sketch Palette's card below them, which in this small window
+# lay over the place as far to the right (mitcad#7652: the view keeps what
+# its middle showed before the card came, so the face is right of the middle
+# of the room left).
 # With keep or activate, the pick asks whether to activate Box:1
 # (mitcad#960) and is answered so; without, it asks nothing.
 function Sketch-OnFace([string]$Where, [string]$Answer = '') {
@@ -195,7 +199,7 @@ function Sketch-OnFace([string]$Where, [string]$Answer = '') {
   $sx = [double]::Parse($Matches[1], $invariant)
   $sy = [double]::Parse($Matches[2], $invariant)
   Ui-Step "start at the face's middle"   { Ui-SketchClick $sx $sy }
-  Ui-Step 'end beside it'                { Ui-SketchClick ($sx + 7) ($sy - 4) }
+  Ui-Step 'end beside it'                { Ui-SketchClick ($sx - 7) ($sy - 4) }
   Ui-ExpectNew 'Line c1 in the design from' "${Where}: a line drawn"
   if ((New-Line 'Line c1 in the design from') -notmatch 'from \(([^)]*)\) to \(([^)]*)\)$') {
     Ui-Fail "${Where}: no line ends"

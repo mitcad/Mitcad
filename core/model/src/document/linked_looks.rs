@@ -99,6 +99,14 @@
 //! follows the face through the part's end cuts and joinery as every face
 //! name does. The link records what was given (`LinkLook::faces`, by that
 //! name), and the faces follow the source by the same rules.
+//!
+//! A body that is only a reference in the source design, the wing that a
+//! Wing Structure stands in the place of (mitcad#7196), is one here too:
+//! the base body records it (`BaseBody::reference`), and a derived part's
+//! evaluation says which of its bodies are (`Extras::wing_bodies`).
+//! Nothing sets it here, so it is the source's at each reading; a link
+//! that keeps its bodies keeps it, and a design that links this one takes
+//! it from here.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -119,6 +127,7 @@ use crate::library::LibraryRequest;
 use crate::material::{self, Material};
 use crate::recompute::Recomputed;
 use crate::topo::{FaceName, RoleKey};
+use crate::transform::Transform;
 
 /// What a linked design gives one of its shown bodies (mitcad#1921): the
 /// material it is made of there, that material's own appearance when it
@@ -139,6 +148,10 @@ pub(crate) struct SourceLook {
     /// orientation as a direction in the linked body's coordinates (a
     /// print bed face by its outward normal), [`source_print_down`].
     pub print_down: Option<PrintDown>,
+    /// The direction a link made before mitcad#7255 took for `print_down`,
+    /// in the coordinates of the design's root, where the body comes in in
+    /// those of its one component ([`SourceLook::turn_print_down`]).
+    pub root_print_down: Option<PrintDown>,
     /// The body's print appearance there (mitcad#6169), its faces by their
     /// place among the body's faces.
     pub print_appearance: Option<super::PlacedPrintAppearance>,
@@ -152,6 +165,10 @@ pub(crate) struct SourceLook {
     /// The same faces as a derived part made from the source names them
     /// (mitcad#2940).
     pub named_looks: Vec<(PartFace, Appearance)>,
+    /// For a body with an accepted overlap there, from the coordinates it
+    /// was made in to the linked body's (mitcad#7242); filled where the
+    /// shapes are read ([`DocState::overlap_made_at`]).
+    pub made_at: Option<Transform>,
 }
 
 /// A face of a derived part's body made from a face of its source
@@ -469,19 +486,58 @@ pub(super) fn source_look(
         named_looks: Vec::new(),
         // Filled where the body's shape is known (`whole_look`).
         print_down: None,
+        root_print_down: None,
+        made_at: None,
     }
 }
 
-/// Everything `source` gives the body `instance` places, whose shape there
-/// is `shape`: its material and appearance ([`source_look`]), its painted
-/// faces in the order a move keeps (mitcad#2926, [`add_face_looks`]), its
-/// print orientation (mitcad#2910, [`source_print_down`]) and its print
-/// appearance (mitcad#6169, [`add_print_appearance`]). The one reading of
-/// both links, the plain one and the one with the design's components
-/// (mitcad#6473): what a link is to bring next goes here.
+impl SourceLook {
+    /// Turns the print direction by `transform`, as the body it is given
+    /// to is moved from where the design's root places it (mitcad#7255).
+    pub(super) fn turn_print_down(&mut self, transform: &Transform) {
+        self.root_print_down = self.print_down;
+        self.print_down = self
+            .print_down
+            .and_then(|down| PrintDown::of(transform.apply_vector(down.0)));
+    }
+}
+
+/// Two unit vectors no further apart are one direction, as a link made on
+/// another machine gives it.
+const SAME_DIRECTION: f64 = 1e-9;
+
+/// The direction a linked body took from a link made before mitcad#7255 (its
+/// record there, `was`, is older), which left it as the design's root has
+/// it, is `given`'s now. Another one was set on the body in this design and
+/// stays.
+fn mend_print_down(attributes: &mut BodyAttributes, was: &BaseBody, given: &SourceLook) {
+    let older = was.source.as_ref().is_some_and(|source| {
+        source
+            .threads
+            .as_ref()
+            .is_none_or(|threads| !threads.is_in_the_bodys_place())
+    });
+    let (true, Some(has), Some(took)) = (older, attributes.print_down, given.root_print_down)
+    else {
+        return;
+    };
+    if mitcad_vec3::distance(has.0, took.0) <= SAME_DIRECTION {
+        attributes.print_down = given.print_down;
+    }
+}
+
+/// Everything `source` (evaluated: `result`) gives the body `instance`
+/// places, whose shape there is `shape`: its material and appearance
+/// ([`source_look`]), its painted faces in the order a move keeps
+/// (mitcad#2926, [`add_face_looks`]), its print orientation (mitcad#2910,
+/// [`source_print_down`]) and its print appearance (mitcad#6169,
+/// [`add_print_appearance`]). The one reading of both links, the plain one
+/// and the one with the design's components (mitcad#6473): what a link is to
+/// bring next goes here.
 pub(super) fn whole_look<K: Kernel>(
     kernel: &K,
     source: &DocState,
+    result: &Recomputed<K::Shape>,
     made: &BTreeMap<BodyUid, BodyUid>,
     instance: &Instance,
     shape: &K::Shape,
@@ -491,7 +547,7 @@ pub(super) fn whole_look<K: Kernel>(
     add_face_looks(kernel, source, instance.body, shape, origin, &mut look);
     look.print_down = source_print_down(kernel, source, instance, shape);
     let chain = super::made_from::made_chain_in(made, instance.body);
-    add_print_appearance(kernel, source, &chain, shape, &mut look);
+    add_print_appearance(kernel, source, result, &chain, shape, &mut look);
     look
 }
 
@@ -662,11 +718,13 @@ impl DocState {
                 .map(|(face, look)| (first_face.saturating_add(*face), self.take_look(look)))
                 .collect();
             let number = body.number.unwrap_or(i);
-            let (was_material, was_appearance, was_faces) = before
+            let was = before
                 .iter()
                 .zip(0u32..)
                 .find(|(b, j)| b.number.unwrap_or(*j) == number)
-                .map(|(b, _)| {
+                .map(|(b, _)| b);
+            let (was_material, was_appearance, was_faces) = was
+                .map(|b| {
                     (
                         b.material.clone(),
                         b.appearance.clone(),
@@ -690,6 +748,9 @@ impl DocState {
                 &linked_faces(feature, &was_faces),
                 &linked_faces(feature, &face_looks),
             );
+            if let Some(was) = was {
+                mend_print_down(&mut attributes, was, given);
+            }
             take_print_down(&mut attributes, given.print_down);
             take_print_appearance(
                 &mut attributes,
@@ -817,8 +878,11 @@ impl<K: Kernel> Document<K> {
 /// appearance of its own and no face an appearance (mitcad#2940). A copy
 /// takes its look from a body that has one of its own (mitcad#3623), so a
 /// source whose copies show one is never taken for one that gives nothing.
+/// Nor is one with accepted overlaps (mitcad#7242): the part records which
+/// of its bodies is which there.
 fn gives_nothing(source: &DocState) -> bool {
     !paints_faces(source)
+        && source.overlap_bodies().is_empty()
         && source
             .component_materials
             .values()
@@ -985,6 +1049,7 @@ impl DocState {
             // (`DocState::follow_part_names`, mitcad#6286).
             let now = &mut given[at];
             now.body.clone_from(&look.body);
+            now.made_at = look.made_at;
             now.material = material;
             now.appearance = appearance;
             now.faces = faces;

@@ -22,6 +22,7 @@
 #include <BRepCheck_Status.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
@@ -33,9 +34,12 @@
 #include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
 #include <BRepFill_TypeOfContact.hxx>
+#include <BndLib_Add2dCurve.hxx>
+#include <Bnd_Box2d.hxx>
 #include <ElCLib.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <GeomAPI_PointsToBSpline.hxx>
+#include <GeomAbs_CurveType.hxx>
 #include <NCollection_HArray1.hxx>
 #include <gp_Ax2.hxx>
 #include <ShapeAnalysis_Surface.hxx>
@@ -56,8 +60,12 @@
 #include <gp_Vec2d.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_Curve.hxx>
+#include <Geom_Line.hxx>
+#include <Geom_RectangularTrimmedSurface.hxx>
+#include <Geom_SurfaceOfLinearExtrusion.hxx>
 #include <TopLoc_Location.hxx>
 #include <Geom_Surface.hxx>
+#include <Geom_SurfaceOfLinearExtrusion.hxx>
 #include <ShapeConstruct_ProjectCurveOnSurface.hxx>
 #include <Standard_Failure.hxx>
 #include <Standard_Type.hxx>
@@ -73,6 +81,7 @@
 #include <TopoDS_Solid.hxx>
 #include <gp_Circ.hxx>
 #include <gp_Elips.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
 
 #include "history.hpp"
@@ -994,37 +1003,202 @@ occ::handle<Geom2d_Curve> curve_on(const TopoDS_Face& face, const occ::handle<Ge
   return pcurve;
 }
 
+// A path's edge with its curve on a face: `on` counts among the faces.
+struct LaidEdge {
+  TopoDS_Edge edge;
+  occ::handle<Geom_Curve> curve;
+  double first = 0.0;
+  double last = 0.0;
+  occ::handle<Geom2d_Curve> pcurve;
+  std::size_t on = 0;
+};
+
+// The plane of a face, or null for any other surface.
+occ::handle<Geom_Plane> plane_under(const TopoDS_Face& face) {
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  if (const occ::handle<Geom_RectangularTrimmedSurface> trimmed =
+          occ::down_cast<Geom_RectangularTrimmedSurface>(surface);
+      !trimmed.IsNull()) {
+    return occ::down_cast<Geom_Plane>(trimmed->BasisSurface());
+  }
+  return occ::down_cast<Geom_Plane>(surface);
+}
+
+// (mitcad#7059) A face that has the plane's normal all along the laid edge
+// and is no plane itself, and the edge's curve on it: for a straight edge the
+// cylinder that touches the plane along it (the kernel still sees a straight
+// path with a constant normal and sweeps exact faces), for any other the
+// plane written as a line moved along its other axis, with the same
+// parameters.
+TopoDS_Face along_plane(LaidEdge& laid, const occ::handle<Geom_Plane>& plane) {
+  gp_Pnt origin;
+  gp_Vec du;
+  gp_Vec dv;
+  plane->D1(0.0, 0.0, origin, du, dv);
+  const GeomAdaptor_Curve curve(laid.curve, laid.first, laid.last);
+  if (curve.GetType() == GeomAbs_Line) {
+    const gp_Lin line = curve.Line();
+    constexpr double kTouching = 1.0; // its radius: any
+    // (The line lies opposite the cylinder's seam.)
+    gp_Ax3 axes(line.Location(), line.Direction(), gp_Dir(du.Crossed(dv)).Reversed());
+    axes.Translate(gp_Vec(axes.XDirection()) * kTouching);
+    const double half = kTwoPi / 2.0;
+    laid.pcurve = new Geom2d_Line(gp_Pnt2d(half, 0.0), gp_Dir2d(0.0, 1.0));
+    const occ::handle<Geom_Surface> touching = new Geom_CylindricalSurface(axes, kTouching);
+    return BRepBuilderAPI_MakeFace(touching, half - 1.0, half + 1.0, laid.first - 1.0, laid.last + 1.0,
+                                   Precision::Confusion())
+        .Face();
+  }
+  Bnd_Box2d box;
+  BndLib_Add2dCurve::Add(laid.pcurve, laid.first, laid.last, 1.0, box);
+  double u0 = 0.0;
+  double v0 = 0.0;
+  double u1 = 0.0;
+  double v1 = 0.0;
+  box.Get(u0, v0, u1, v1);
+  const occ::handle<Geom_Curve> moved = new Geom_Line(origin, gp_Dir(du));
+  const occ::handle<Geom_Surface> same = new Geom_SurfaceOfLinearExtrusion(moved, gp_Dir(dv));
+  return BRepBuilderAPI_MakeFace(same, u0, u1, v0, v1, Precision::Confusion()).Face();
+}
+
 } // namespace
 
-TopoDS_Wire on_faces(const TopoDS_Wire& wire, const std::vector<TopoDS_Face>& faces, double tolerance) {
+TopoDS_Wire on_faces(const TopoDS_Wire& wire, const std::vector<TopoDS_Face>& faces, double tolerance,
+                     TopoDS_Compound& support) {
   BRepBuilderAPI_Copy copy(wire, true, false);
   const TopoDS_Wire result = TopoDS::Wire(copy.Shape());
-  BRep_Builder builder;
+  std::vector<LaidEdge> edges;
   for (TopExp_Explorer e(result, TopAbs_EDGE); e.More(); e.Next()) {
     const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
     if (BRep_Tool::Degenerated(edge)) {
       continue;
     }
-    double first = 0.0;
-    double last = 0.0;
-    const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
-    if (curve.IsNull()) {
+    LaidEdge laid;
+    laid.edge = edge;
+    laid.curve = BRep_Tool::Curve(edge, laid.first, laid.last);
+    if (laid.curve.IsNull()) {
       throw std::invalid_argument("a path curve has no geometry");
     }
-    bool found = false;
-    for (const TopoDS_Face& face : faces) {
-      const occ::handle<Geom2d_Curve> pcurve = curve_on(face, curve, first, last, tolerance);
-      if (!pcurve.IsNull()) {
-        builder.UpdateEdge(edge, pcurve, face, std::max(tolerance, BRep_Tool::Tolerance(edge)));
-        found = true;
+    for (; laid.on < faces.size(); ++laid.on) {
+      laid.pcurve = curve_on(faces[laid.on], laid.curve, laid.first, laid.last, tolerance);
+      if (!laid.pcurve.IsNull()) {
         break;
       }
     }
-    if (!found) {
+    if (laid.pcurve.IsNull()) {
       throw std::invalid_argument("the path must lie on the guide surface: a path curve lies on none of its faces");
     }
+    edges.push_back(laid);
+  }
+  // The kernel takes for each edge the first face of the support that gives a
+  // curve of it, and a plane gives one of every edge: its projection. On more
+  // faces than one no plane may be among them (mitcad#7059).
+  const bool one_face = std::all_of(edges.begin(), edges.end(),
+                                    [&](const LaidEdge& laid) { return laid.on == edges.front().on; });
+  BRep_Builder builder;
+  builder.MakeCompound(support);
+  std::vector<bool> added(faces.size(), false);
+  for (LaidEdge& laid : edges) {
+    TopoDS_Face face = faces[laid.on];
+    const occ::handle<Geom_Plane> plane = one_face ? occ::handle<Geom_Plane>() : plane_under(face);
+    if (!plane.IsNull()) {
+      face = along_plane(laid, plane);
+      builder.Add(support, face);
+    } else if (!added[laid.on]) {
+      builder.Add(support, face);
+      added[laid.on] = true;
+    }
+    builder.UpdateEdge(laid.edge, laid.pcurve, face, std::max(tolerance, BRep_Tool::Tolerance(laid.edge)));
   }
   return result;
+}
+
+// Fixed binormals (mitcad#397).
+
+namespace {
+
+// How far the surface a path sweeps along a fixed binormal reaches from
+// the path (mm; mitcad#397: only its normal along the path is used).
+constexpr double kBinormalReach = 10.0;
+
+// Throws where the wire's curves (its closing joint included) meet at a
+// corner: the frames on either side do not meet in a mitre.
+void require_no_corners(const TopoDS_Wire& wire) {
+  std::vector<std::pair<gp_Vec, gp_Vec>> ends;
+  for (BRepTools_WireExplorer e(wire); e.More(); e.Next()) {
+    const BRepAdaptor_Curve curve(e.Current());
+    gp_Pnt p;
+    gp_Vec a;
+    gp_Vec b;
+    curve.D1(curve.FirstParameter(), p, a);
+    curve.D1(curve.LastParameter(), p, b);
+    if (e.Current().Orientation() == TopAbs_REVERSED) {
+      ends.emplace_back(-b, -a);
+    } else {
+      ends.emplace_back(a, b);
+    }
+  }
+  const std::size_t joints =
+      ends.size() < 2 ? 0 : (BRep_Tool::IsClosed(wire) ? ends.size() : ends.size() - 1);
+  for (std::size_t i = 0; i < joints; ++i) {
+    const gp_Vec& out = ends[i].second;
+    const gp_Vec& in = ends[(i + 1) % ends.size()].first;
+    if (out.Magnitude() > 0.0 && in.Magnitude() > 0.0 && out.Angle(in) > kBinormalKink) {
+      throw std::invalid_argument("unsupported: a fixed binormal along a path with corners");
+    }
+  }
+}
+
+} // namespace
+
+void require_binormal_frames(const TopoDS_Wire& wire, const gp_Dir& binormal) {
+  const Spine spine(wire);
+  constexpr int kStations = 64;
+  for (int i = 0; i < spine.edge_count(); ++i) {
+    for (int k = 0; k <= kStations; ++k) {
+      const gp_Dir tangent = spine.edge_tangent(i, spine.edge_length(i) * k / kStations);
+      if (gp_Vec(tangent).Crossed(gp_Vec(binormal)).Magnitude() < 1.0e-6) {
+        throw std::invalid_argument("the path runs along the sweep's binormal");
+      }
+    }
+  }
+  require_no_corners(wire);
+}
+
+TopoDS_Compound binormal_support(const TopoDS_Wire& wire, const gp_Dir& binormal, TopoDS_Wire& spine) {
+  require_no_corners(wire);
+  BRepBuilderAPI_Copy copy(wire, true, false);
+  spine = TopoDS::Wire(copy.Shape());
+  BRep_Builder builder;
+  TopoDS_Compound support;
+  builder.MakeCompound(support);
+  for (TopExp_Explorer e(spine, TopAbs_EDGE); e.More(); e.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    TopLoc_Location location;
+    double first = 0.0;
+    double last = 0.0;
+    occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, location, first, last);
+    if (curve.IsNull()) {
+      throw std::invalid_argument("a path curve has no geometry");
+    }
+    if (!location.IsIdentity()) {
+      curve = occ::handle<Geom_Curve>::DownCast(curve->Transformed(location.Transformation()));
+    }
+    const gp_Dir along = edge.Orientation() == TopAbs_REVERSED ? binormal.Reversed() : binormal;
+    const occ::handle<Geom_SurfaceOfLinearExtrusion> surface = new Geom_SurfaceOfLinearExtrusion(curve, along);
+    BRepBuilderAPI_MakeFace face(surface, first, last, -kBinormalReach, kBinormalReach, Precision::Confusion());
+    if (!face.IsDone()) {
+      throw std::runtime_error("the path could not be swept along the binormal");
+    }
+    // (The edge's own location is taken into account by the builder.)
+    builder.UpdateEdge(edge, new Geom2d_Line(gp_Pnt2d(0.0, 0.0), gp_Dir2d(1.0, 0.0)), face.Face(),
+                       BRep_Tool::Tolerance(edge));
+    builder.Add(support, face.Face());
+  }
+  return support;
 }
 
 // Paths beside guide surfaces (mitcad#161).
@@ -1316,7 +1490,7 @@ ShapePtr pipe_shell_with(const NamedWire& loop, const TopoDS_Wire& spine, const 
   pipe.Add(loop.wire, false, false);
   detail::build(pipe);
   if (!pipe.IsDone()) {
-    throw std::runtime_error("the profile could not be swept along the path");
+    throw std::runtime_error(kNotSwept);
   }
   if (check_fit && !(pipe.ErrorOnSurface() <= tolerance)) {
     throw std::runtime_error("the swept surface could not be fitted within tolerance");
@@ -1586,7 +1760,7 @@ ShapePtr pipe_shell(const NamedWire& loop, const TopoDS_Wire& spine, const PipeM
   }
   ShapePtr built;
   std::exception_ptr error;
-  const char* const first_try = rounded ? "rounded" : "mitred";
+  const char* const first_try = rounded ? "rounded" : "mitered";
   try {
     built = pipe_shell_with(loop, spine, mode, first, last, tolerance, asked);
     trace_try(first_try, *built);
@@ -1606,7 +1780,7 @@ ShapePtr pipe_shell(const NamedWire& loop, const TopoDS_Wire& spine, const PipeM
   // two halves joined a quarter turn from that seam builds them (the
   // corners asked for, rounded ones too).
   if (const std::optional<NamedWire> other = halved(loop)) {
-    const char* const halved_try = rounded ? "rounded, halved section" : "mitred, halved section";
+    const char* const halved_try = rounded ? "rounded, halved section" : "mitered, halved section";
     try {
       ShapePtr again = pipe_shell_with(*other, spine, mode, first, last, tolerance, asked);
       trace_try(halved_try, *again);
@@ -1622,7 +1796,7 @@ ShapePtr pipe_shell(const NamedWire& loop, const TopoDS_Wire& spine, const PipeM
   }
   for (const BRepBuilderAPI_TransitionMode transition : {instead, BRepBuilderAPI_Transformed}) {
     const char* const next_try = transition == BRepBuilderAPI_RoundCorner   ? "rounded"
-                                 : transition == BRepBuilderAPI_RightCorner ? "mitred"
+                                 : transition == BRepBuilderAPI_RightCorner ? "mitered"
                                                                             : "turned through";
     try {
       ShapePtr other = pipe_shell_with(loop, spine, mode, first, last, tolerance, transition);
@@ -1700,11 +1874,7 @@ ShapePtr with_holes(const ShapePtr& outer, const std::vector<ShapePtr>& holes, c
 
 namespace {
 
-double area_of(const TopoDS_Shape& face) {
-  GProp_GProps props;
-  BRepGProp::SurfaceProperties(face, props);
-  return props.Mass();
-}
+double area_of(const TopoDS_Shape& face) { return detail::spanned_area_of(face); }
 
 // The cap of the outer sweep with the holes' caps at the same end as its
 // holes: a new face on the cap's plane, its outer wire the cap's, each

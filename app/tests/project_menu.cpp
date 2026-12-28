@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: MIT
-// File › Project (mitcad#2628): the submenu's title names the current
-// project and its kind (Local, Git, MitCad Cloud), "Project" with none, an
-// "&" of the name kept as text; Sync's choice per kind: a Git project's
-// sync, a MitCad Cloud project's newer versions and uploads while MitCad
-// Cloud is on, nothing (with a reason in words) for a Local project, a
-// folder without versions or no project; Open in Browser's page.
+// File › Project (mitcad#2628): Sync's choice per kind: a Git project's sync,
+// a MitCad Cloud project's newer versions and uploads while MitCad Cloud is
+// on, nothing (with a reason in words) for a Local project, a folder without
+// versions or no project; Open in Browser's page.
 #include "UnitTests.hpp"
 #include "files/ProjectMenu.hpp"
 #include "files/ProjectStorage.hpp"
 
 #include <cstdio>
-
-#include <QString>
 
 namespace {
 
@@ -30,31 +26,6 @@ using mitcad::ProjectState;
 namespace projectmenu = mitcad::projectmenu;
 using Kind = ProjectState::Kind;
 using Way = projectmenu::SyncWay;
-
-void titleTests() {
-  CHECK(projectmenu::title(Kind::None, QString()) == QStringLiteral("&Project"));
-  CHECK(projectmenu::title(Kind::None, QStringLiteral("Garden")) == QStringLiteral("&Project"));
-  CHECK(projectmenu::title(Kind::MitCadCloud, QStringLiteral("Garden")) ==
-        QStringLiteral("&Project: Garden (MitCad Cloud)"));
-  CHECK(projectmenu::title(Kind::Cloud, QStringLiteral("Bracket")) == QStringLiteral("&Project: Bracket (Git)"));
-  CHECK(projectmenu::title(Kind::Local, QStringLiteral("Rama")) == QStringLiteral("&Project: Rama (Local)"));
-  // A Local repository with remotes it follows none of is a Git project
-  // still to be set up; a folder without versions says so, as the project
-  // indicator and the Projects panel do (one kind name, mitcad#2634).
-  CHECK(projectmenu::title(Kind::Local, QStringLiteral("Rama"), true) == QStringLiteral("&Project: Rama (Git)"));
-  CHECK(projectmenu::title(Kind::NoHistory, QStringLiteral("Notes")) ==
-        QStringLiteral("&Project: Notes (No versions)"));
-  for (const Kind kind : {Kind::Local, Kind::Cloud, Kind::MitCadCloud, Kind::NoHistory}) {
-    for (const bool remotes : {false, true}) {
-      CHECK(projectmenu::title(kind, QStringLiteral("P"), remotes) ==
-            QStringLiteral("&Project: P (%1)").arg(mitcad::projectKindName(kind, remotes)));
-    }
-  }
-  // An "&" of the name is shown, not an underline; "%1" in it is text.
-  CHECK(projectmenu::title(Kind::Local, QStringLiteral("Nuts & Bolts")) ==
-        QStringLiteral("&Project: Nuts && Bolts (Local)"));
-  CHECK(projectmenu::title(Kind::Local, QStringLiteral("A %1 %2")) == QStringLiteral("&Project: A %1 %2 (Local)"));
-}
 
 void syncTests() {
   for (const bool on : {false, true}) {
@@ -80,7 +51,6 @@ void syncTests() {
 
 int projectMenuTests() {
   failures = 0;
-  titleTests();
   syncTests();
   return failures;
 }

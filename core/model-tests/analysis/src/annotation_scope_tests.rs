@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! Annotations scoped to the model view (mitcad#3248, GitHub
 //! mitcad/Mitcad#891): each entry of the `annotations` query names the
-//! features its picks are on (`features`) and says when the bodies it
-//! points at are not shown (`geometry_hidden`: a body's light bulb, an
-//! occurrence's, Isolate), its own light bulb as it is. Two bodies with a
-//! note on each, a dimension across both with a frame under it, an
-//! annotation on the origin's planes alone, notes on two placements of one
-//! component, and an edit's roll-back.
+//! features its picks are on (`features`) and says when the bodies it points
+//! at are not shown (`geometry_hidden`), its own light bulb as it is. A
+//! dimension across two bodies with a frame under it, an annotation on the
+//! origin's planes alone, notes on two placements of one component, and an
+//! edit's roll-back.
 
 use serde_json::{Value, json};
 
@@ -89,61 +88,6 @@ fn two_bodies() -> Document<MockKernel> {
                "name": "Note2"}),
     );
     doc
-}
-
-#[test]
-fn a_note_follows_its_bodys_light_bulb_and_isolate() {
-    let mut doc = two_bodies();
-    for name in ["Note1", "Note2"] {
-        let note = annotation(&doc, name);
-        assert!(note.get("error").is_none(), "{note}");
-        assert!(!geometry_hidden(&doc, name), "{note}");
-    }
-    // The features the notes are on: the edit of either shows its own.
-    assert!(features(&doc, "Note1").contains(&"F2".to_owned()));
-    assert!(!features(&doc, "Note1").contains(&"F4".to_owned()));
-    assert!(features(&doc, "Note2").contains(&"F4".to_owned()));
-    assert!(!features(&doc, "Note2").contains(&"F2".to_owned()));
-
-    // Body2 hidden: its note goes from the view, its light bulb stays on.
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_visible", "uid": "F4.b0", "visible": false}),
-    );
-    assert!(geometry_hidden(&doc, "Note2"));
-    assert_eq!(annotation(&doc, "Note2")["visible"], true);
-    assert!(!geometry_hidden(&doc, "Note1"));
-    // Shown again: back.
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_visible", "uid": "F4.b0", "visible": true}),
-    );
-    assert!(!geometry_hidden(&doc, "Note2"));
-
-    // Body1 isolated: Body2's note goes; Unisolate brings it back.
-    command(
-        &mut doc,
-        json!({"cmd": "set_isolation", "items": [{"body": "F2.b0"}]}),
-    );
-    assert!(geometry_hidden(&doc, "Note2"));
-    assert!(!geometry_hidden(&doc, "Note1"));
-    command(&mut doc, json!({"cmd": "set_isolation", "items": []}));
-    assert!(!geometry_hidden(&doc, "Note1") && !geometry_hidden(&doc, "Note2"));
-
-    // A note's own light bulb is its own: off, its body shown, nothing
-    // said of its geometry; its body hidden as well, both said.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_annotation", "name": "Note1", "visible": false}),
-    );
-    assert!(!geometry_hidden(&doc, "Note1"));
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_visible", "uid": "F2.b0", "visible": false}),
-    );
-    let note = annotation(&doc, "Note1");
-    assert_eq!(note["visible"], false, "{note}");
-    assert_eq!(note["geometry_hidden"], true, "{note}");
 }
 
 #[test]

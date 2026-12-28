@@ -90,7 +90,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {
                 "drawing": {"type": "string", "description": "The drawing, by id (D1) or name"},
                 "save": {"type": "boolean", "description": "Save back (the default, file IO: refused through MCP) or discard (false)"},
-                "base": {"type": "string", "description": "The design's folder, which Save needs. File IO: MCP refuses it; leave it out"}
+                "base": {"type": "string", "description": "The design's folder, which Save needs. File IO: MCP refuses it; leave it out"},
+                "leave_out_bodies": {"type": "boolean", "description": "Save also without the 3D content of a .dwg that cannot be put back into it unchanged (default false: such a save is refused, nothing written)"}
             },
             "required": ["drawing"],
             "examples": [{"cmd": "drafting_close_xref_edit", "drawing": "D1", "save": false}]

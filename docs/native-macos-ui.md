@@ -268,7 +268,10 @@ menu tracking or WindowServer foreground-input acceptance. See the
   the same commands, item model, selection and edits.
   Projects uses a bounded native outline below its toolbar. Its height follows
   actual AppKit row geometry, including source-list insets, and long lists
-  scroll within that viewport. The Configuration card and Browser follow
+  scroll within that viewport. With Show Previews (mitcad#7411) a design's
+  row takes the height of its picture (`NativePictureSizeRole`, set by the
+  shared panel) and the card still ends after a whole row. The Configuration
+  card and Browser follow
   below it in the shared left column (mitcad#1020, "The Configuration card
   and the left column").
   The Projects disclosure arrow collapses only the content and leaves its
@@ -703,7 +706,7 @@ Return in a column-name or comment field commits that field and returns
 focus to the table; it does not activate the dialog's OK. The paired
 `ui-macos-table-parity-test.sh` workflow exercises the column editors,
 unit conversion, refused and corrected numeric cells, the dependent
-extrusion and one-step undo in both frontends and both appearances.
+extrusion and one-step undo in either frontend, AppKit in both appearances.
 
 `app.ui-macos-native-dialog-layout` first checks these rules with synthetic
 presenters: field widths, label and field columns, side-by-side slider
@@ -1432,7 +1435,7 @@ change of selection reuses those controls, including their style and
 accessible command names. `app.ui-macos-selection-create` covers a body
 and a planar face, starts Rectangular Pattern and Extrude through their
 actual buttons, and checks that the selection reaches each command. It
-runs in Floating and Docked layout, light and dark appearance, at device
+runs in Floating and Docked layout, at device
 pixel ratios 1 and 2, with captures for visual review. Qt scale overrides
 exercise dense layout and artwork without changing the physical display.
 
@@ -1460,8 +1463,8 @@ Finish Sketch appears in the ribbon and the Sketch Palette while a sketch
 is open; the Qt title row keeps its normal search control as its final
 item. `app.ui-macos-sketch-finish-layout` checks the title layout and mask,
 then finishes through the ribbon button, the palette button, the collapsed
-ribbon group's menu and the standard shortcut. Floating and Docked layout,
-light and dark appearance, and wide and narrow windows are covered. The
+ribbon group's menu and the standard shortcut. Floating and Docked layout
+and wide and narrow windows are covered. The
 AppKit toolbar's default items already omit Finish Sketch; its native
 ribbon retains the Finish Sketch group when other groups collapse.
 The native palette places its ordinary Finish action in the inspector's

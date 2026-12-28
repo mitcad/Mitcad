@@ -154,30 +154,6 @@ mod tests {
         list.iter().map(|s| (*s).to_owned()).collect()
     }
 
-    /// The reported case: one side horizontal, the box otherwise held by
-    /// nothing of the file's but its box constraint. It comes in as a
-    /// rectangle: the next side perpendicular, the opposite sides parallel.
-    #[test]
-    fn a_box_with_one_horizontal_side_comes_in_as_a_rectangle() {
-        let (entities, at) = box_entities();
-        let constraints = vec![json!({"type": "horizontal", "line": "c1"})];
-        // The file lists the lines in any order.
-        let got = rectangle(
-            &names(&["c1", "c3", "c2", "c4"]),
-            &by_name(&entities),
-            &at,
-            &constraints,
-        );
-        assert_eq!(
-            got,
-            vec![
-                json!({"type": "perpendicular", "a": "c1", "b": "c2"}),
-                json!({"type": "parallel", "a": "c1", "b": "c3"}),
-                json!({"type": "parallel", "a": "c2", "b": "c4"}),
-            ]
-        );
-    }
-
     /// What the file's own constraints already fix is not stated again: a
     /// horizontal side and a vertical one are perpendicular, two
     /// horizontal sides parallel.

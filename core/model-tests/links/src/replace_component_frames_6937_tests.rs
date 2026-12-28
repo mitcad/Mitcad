@@ -16,8 +16,8 @@
 //!   while that has the frame, else it goes to the joint origin.
 //!
 //! One undo step brings the old state back each time. A pattern that turns
-//! about the frame needs an axis, which a joint origin does not give: it is
-//! marked, and the replacement is not refused.
+//! about the frame follows another derived part's too (a linked file's:
+//! `replace_component_frames_7062_tests.rs`).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -290,12 +290,6 @@ impl Rig {
         run(&mut self.doc, with(fields, more))
     }
 
-    /// The replacement by the linked design `name`.
-    fn replace_by_file(&mut self, name: &str) -> Value {
-        let fields = linked(&self.dir, name);
-        self.replace(fields)
-    }
-
     fn assert_ok(&self, uid: FeatureUid, what: &str) {
         let status = self.doc.status(uid);
         assert!(status.is_some_and(|s| s.is_ok()), "{what}: {status:?}");
@@ -507,7 +501,7 @@ fn a_part_s_own_frame_stays_the_part_s_on_a_replacement_with_options() {
 }
 
 #[test]
-fn a_frame_read_as_an_axis_is_marked_where_only_a_joint_origin_stands_for_it() {
+fn a_frame_read_as_an_axis_stays_the_part_s_on_a_replacement_with_options() {
     let mut rig = Rig::new("6937-axis");
     let turned = block(&mut rig.doc, "Turned", 100.0);
     let (_, frame) = own_frame(&rig.doc, rig.fitting);
@@ -520,27 +514,10 @@ fn a_frame_read_as_an_axis_is_marked_where_only_a_joint_origin_stands_for_it() {
     ));
     rig.assert_ok(pattern, "before");
 
-    // Another derived part gives the axis.
     let reply = rig.replace(with_options("taller"));
     assert_eq!(reply["unmatched"], 0, "{reply}");
     assert_eq!(row(&reply, pattern)["message"], SAME_NAME, "{reply}");
     rig.assert_ok(pattern, "on the part");
-    run(&mut rig.doc, json!({"cmd": "undo"}));
-
-    // A linked file has a joint origin: not refused, the pattern marked, the
-    // others on it.
-    let reply = rig.replace_by_file("taller");
-    assert_eq!(reply["unmatched"], 1, "{reply}");
-    let marked = row(&reply, pattern);
-    assert_eq!(marked["matched"], Value::Null, "{reply}");
-    let message = marked["message"].as_str().unwrap();
-    assert!(
-        message.contains("mount frame End B is a joint origin")
-            && message.contains("no axis and no point"),
-        "{message}"
-    );
-    rig.assert_fails(pattern, "marked");
-    rig.rows_say(&reply, json!("name"), SAME_NAME);
-    rig.hold(25.0, "beside the marked one");
+    rig.hold(25.0, "beside the pattern");
     mitcad_model::testing::remove_temp(&rig.dir);
 }

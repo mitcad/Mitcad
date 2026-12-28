@@ -1313,6 +1313,130 @@ std::vector<SweepFace> chain_wall_faces(const std::string& feature, const Frame&
   return faces;
 }
 
+SweptChain offset_chain(const gp_Pln& plane, const SweptChain& chain, double distance, bool left) {
+  constexpr const char* folds = "the curves fold up where they are offset";
+  // Named by the curves' places in the chain, as one name may be in it twice.
+  NamedEdges numbered;
+  std::vector<std::string> labels;
+  for (std::size_t i = 0; i < chain.edges.size(); ++i) {
+    numbered.emplace_back(chain.edges[i].first, std::to_string(i));
+    labels.push_back(face_name("", "side", std::to_string(i)));
+  }
+  const TopoDS_Face base = BRepBuilderAPI_MakeFace(plane).Face();
+  const auto [outline, named] = offset_open(plane, base, chain.wire, numbered, distance, left, "", "side");
+  // The offset's edges in order, each with its curve's place (a spline's
+  // offset comes in pieces, cut where its curvature peaks or turns).
+  std::vector<std::pair<TopoDS_Edge, std::size_t>> pieces;
+  for (const TopoDS_Edge& edge : edges_of(outline)) {
+    std::optional<std::size_t> place;
+    for (const auto& [image, label] : named) {
+      if (image.IsSame(edge)) {
+        place = static_cast<std::size_t>(std::find(labels.begin(), labels.end(), label) - labels.begin());
+        break;
+      }
+    }
+    if (!place || *place >= labels.size()) {
+      throw std::invalid_argument(folds);
+    }
+    pieces.emplace_back(edge, *place);
+  }
+  if (pieces.empty()) {
+    throw std::invalid_argument(folds);
+  }
+  // Running as the chain does: as the curve of the first piece at its point
+  // nearest to the piece's middle.
+  {
+    const TopoDS_Edge& piece = pieces.front().first;
+    const TopoDS_Edge& own = chain.edges[pieces.front().second].first;
+    const auto along = [](const TopoDS_Edge& edge, double fraction, gp_Pnt& at) {
+      const BRepAdaptor_Curve curve(edge);
+      gp_Vec tangent;
+      curve.D1(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * fraction, at, tangent);
+      return edge.Orientation() == TopAbs_REVERSED ? tangent.Reversed() : tangent;
+    };
+    gp_Pnt middle;
+    const gp_Vec way = along(piece, 0.5, middle);
+    constexpr int kSamples = 256;
+    double nearest = std::numeric_limits<double>::infinity();
+    gp_Vec own_way;
+    for (int i = 0; i <= kSamples; ++i) {
+      gp_Pnt at;
+      const gp_Vec tangent = along(own, static_cast<double>(i) / kSamples, at);
+      if (at.Distance(middle) < nearest) {
+        nearest = at.Distance(middle);
+        own_way = tangent;
+      }
+    }
+    if (way.Dot(own_way) < 0.0) {
+      std::reverse(pieces.begin(), pieces.end());
+      for (auto& [edge, place] : pieces) {
+        edge.Reverse();
+      }
+    }
+  }
+  // One edge per curve: the pieces of a spline's offset joined, so that every
+  // copy of the chain has the chain's edges.
+  const auto run_curve = [](const TopoDS_Edge& edge) {
+    double first = 0.0;
+    double last = 0.0;
+    occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
+    if (curve.IsNull()) {
+      BRepLib::BuildCurve3d(edge);
+      curve = BRep_Tool::Curve(edge, first, last);
+    }
+    if (curve.IsNull()) {
+      throw std::runtime_error("an offset curve has no geometry");
+    }
+    const occ::handle<Geom_TrimmedCurve> piece = new Geom_TrimmedCurve(curve, first, last);
+    if (edge.Orientation() == TopAbs_REVERSED) {
+      piece->Reverse();
+    }
+    return piece;
+  };
+  constexpr double kJoined = 1.0e-5; // how closely the offset's edges meet
+  BRep_Builder builder;
+  BRepBuilderAPI_MakeWire wire;
+  SweptChain result;
+  std::size_t next = 0;
+  for (std::size_t i = 0; i < chain.edges.size(); ++i) {
+    std::size_t end = next;
+    while (end < pieces.size() && pieces[end].second == i) {
+      ++end;
+    }
+    if (end == next) {
+      throw std::invalid_argument(folds);
+    }
+    TopoDS_Edge edge;
+    if (end == next + 1) {
+      const occ::handle<Geom_Curve> curve = run_curve(pieces[next].first);
+      edge = BRepBuilderAPI_MakeEdge(curve).Edge();
+    } else {
+      GeomConvert_CompCurveToBSplineCurve joined(run_curve(pieces[next].first));
+      for (std::size_t k = next + 1; k < end; ++k) {
+        if (!joined.Add(run_curve(pieces[k].first), kJoined, true, false)) {
+          throw std::invalid_argument(folds);
+        }
+      }
+      const occ::handle<Geom_Curve> curve = joined.BSplineCurve();
+      edge = BRepBuilderAPI_MakeEdge(curve).Edge();
+    }
+    next = end;
+    for (TopExp_Explorer v(edge, TopAbs_VERTEX); v.More(); v.Next()) {
+      builder.UpdateVertex(TopoDS::Vertex(v.Current()), kJoined);
+    }
+    wire.Add(edge);
+    if (!wire.IsDone()) {
+      throw std::invalid_argument(folds);
+    }
+    result.edges.emplace_back(wire.Edge(), chain.edges[i].second);
+  }
+  if (next != pieces.size()) {
+    throw std::invalid_argument(folds);
+  }
+  result.wire = wire.Wire();
+  return result;
+}
+
 SweepFace transformed(const SweepFace& face, const gp_Trsf& trsf) {
   BRepBuilderAPI_Transform transform(face.face, trsf, true);
   SweepFace result{TopoDS::Face(transform.Shape()), {}, face.regions};

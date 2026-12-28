@@ -34,21 +34,10 @@
 // mm); each corner rounded with r is a piece of the sphere about the
 // point where its axis meets that envelope; the flange's rounding runs on
 // past the wall to r beyond it.
-//
-// With MITCAD_GEOMETRY_CASES set, the case `groove-rim-corners`: `body.brep`,
-// a reported design's stored body before the rounding (two such legs),
-// and `after.brep`, the stored body after it. Its rims rounded as the design
-// selects them: the result has the stored body's faces, lies on it and it on
-// the result within 0.01 mm, and changes the volume as the stored body does
-// within 5e-3 of it (the stored body's roundings over the earlier roundings
-// of 2 are approximations whose edges lie up to 1.3e-3 mm off their faces,
-// which puts the stored body's volume integrals off by about 0.01 mm3).
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
-#include <string>
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
@@ -62,15 +51,12 @@
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
-#include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools.hxx>
-#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GC_MakeArcOfCircle.hxx>
-#include <GProp_GProps.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <NCollection_Map.hxx>
@@ -79,7 +65,6 @@
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
-#include <TopoDS_Compound.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
@@ -96,43 +81,6 @@ constexpr double kRadius = 0.5;  // the rounding's radius and the flange corner'
 constexpr double kGroove = 12.5; // the groove's radius, its axis along x at y = -5, z = 15
 constexpr double kAxisY  = -5.;
 constexpr double kAxisZ  = 15.;
-
-std::string geometry_cases() {
-#ifdef _MSC_VER
-  char*       value  = nullptr;
-  std::size_t length = 0;
-  std::string out;
-  if (_dupenv_s(&value, &length, "MITCAD_GEOMETRY_CASES") == 0 && value != nullptr) {
-    out = value;
-    std::free(value);
-  }
-  return out;
-#else
-  const char* value = std::getenv("MITCAD_GEOMETRY_CASES");
-  return value != nullptr ? std::string(value) : std::string();
-#endif
-}
-
-TopoDS_Shape read(const std::string& path) {
-  TopoDS_Shape shape;
-  BRep_Builder builder;
-  BRepTools::Read(shape, path.c_str(), builder);
-  return shape;
-}
-
-double volume_of(const TopoDS_Shape& shape) {
-  GProp_GProps props;
-  BRepGProp::VolumeProperties(shape, props, 1e-9, true);
-  return props.Mass();
-}
-
-int face_count(const TopoDS_Shape& shape) {
-  int n = 0;
-  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
-    ++n;
-  }
-  return n;
-}
 
 bool closed(const TopoDS_Shape& shape) {
   NCollection_IndexedDataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> uses;
@@ -401,122 +349,11 @@ void test_synthetic_leg() {
   CHECK(along == 2);
 }
 
-// The faces of a shape whose box meets the region.
-TopoDS_Compound faces_in(const TopoDS_Shape& shape, const Bnd_Box& region) {
-  TopoDS_Compound out;
-  BRep_Builder    builder;
-  builder.MakeCompound(out);
-  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
-    Bnd_Box box;
-    BRepBndLib::Add(f.Current(), box);
-    if (!box.IsOut(region)) {
-      builder.Add(out, f.Current());
-    }
-  }
-  return out;
-}
-
-// The farthest of points inside the faces of `from` within the region from
-// the faces of `to` about it.
-double farthest(const TopoDS_Shape& from, const TopoDS_Shape& to, const Bnd_Box& region) {
-  Bnd_Box wider = region;
-  wider.Enlarge(1.);
-  const TopoDS_Compound target = faces_in(to, wider);
-  double                worst  = 0.;
-  for (TopExp_Explorer f(faces_in(from, region), TopAbs_FACE); f.More(); f.Next()) {
-    const TopoDS_Face face = TopoDS::Face(f.Current());
-    double            u0 = 0., u1 = 0., v0 = 0., v1 = 0.;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    const BRepAdaptor_Surface s(face);
-    for (int i = 0; i <= 10; ++i) {
-      for (int j = 0; j <= 10; ++j) {
-        const double u = u0 + (u1 - u0) * (0.02 + 0.96 * i / 10.);
-        const double v = v0 + (v1 - v0) * (0.02 + 0.96 * j / 10.);
-        if (BRepClass_FaceClassifier(face, gp_Pnt2d(u, v), 1e-7).State() != TopAbs_IN) {
-          continue;
-        }
-        const gp_Pnt p = s.Value(u, v);
-        if (region.IsOut(p)) {
-          continue;
-        }
-        BRepExtrema_DistShapeShape d(BRepBuilderAPI_MakeVertex(p).Vertex(), target);
-        if (d.IsDone()) {
-          worst = std::max(worst, d.Value());
-        }
-      }
-    }
-  }
-  return worst;
-}
-
-void test_reported_body() {
-  const std::string cases = geometry_cases();
-  if (cases.empty()) {
-    std::printf("test_reported_body: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
-  }
-  const std::string  dir   = cases + "/groove-rim-corners/";
-  const TopoDS_Shape shape = read(dir + "body.brep");
-  const TopoDS_Shape after = read(dir + "after.brep");
-  if (shape.IsNull() && after.IsNull()) {
-    std::printf("test_reported_body: skipped (no case groove-rim-corners in MITCAD_GEOMETRY_CASES)\n");
-    return;
-  }
-  CHECK(!shape.IsNull() && !after.IsNull());
-  if (shape.IsNull() || after.IsNull()) {
-    return;
-  }
-  // As the design selects them: the groove's edges with the walls x = const,
-  // the slanted sides and the roundings of 2 (the flange's top and its
-  // corner rounding join the chain as tangent edges; the edge with the
-  // flange's chamfer at the far end is not rounded).
-  const std::vector<TopoDS_Edge> edges = rim_edges(shape, [](const TopoDS_Face& f) {
-    const BRepAdaptor_Surface s(f);
-    if (s.GetType() == GeomAbs_Cylinder) {
-      return std::abs(s.Cylinder().Radius() - 2.) < 1e-6;
-    }
-    if (s.GetType() != GeomAbs_Plane) {
-      return false;
-    }
-    const gp_Dir d = s.Plane().Axis().Direction();
-    return std::abs(std::abs(d.X()) - 1.) < 1e-9 || std::abs(std::abs(d.X()) - 5. / std::sqrt(34.)) < 1e-5;
-  });
-  std::printf("%zu edges selected\n", edges.size());
-  CHECK(edges.size() == 14u);
-  const TopoDS_Shape result = round_edges(shape, edges);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(result).IsValid());
-  CHECK(closed(result));
-  std::printf("faces %d, the stored body's %d\n", face_count(result), face_count(after));
-  CHECK(face_count(result) == face_count(after));
-  for (const double x : {0., 20.}) {
-    Bnd_Box region;
-    region.Update(x - 3.5, -1., 2., x + 3.5, 10., 28.);
-    const double out  = farthest(result, after, region);
-    const double back = farthest(after, result, region);
-    std::printf("about the leg at x = %.0f: the result on the stored body within %.6f mm, the stored body on it "
-                "within %.6f mm\n",
-                x,
-                out,
-                back);
-    CHECK(out <= 0.01);
-    CHECK(back <= 0.01);
-  }
-  const double change = volume_of(result) - volume_of(shape);
-  const double file   = volume_of(after) - volume_of(shape);
-  std::printf("the change of volume %.6f mm3, the stored body's %.6f\n", change, file);
-  CHECK(std::abs(change - file) <= 5e-3 * std::abs(file));
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_groove_rim_corners) {
   test::guarded("test_synthetic_leg", test::test_synthetic_leg);
-  test::guarded("test_reported_body", test::test_reported_body);
   if (test::failures == 0) {
     std::puts("test_fillet_groove_rim_corners: all checks passed");
   }

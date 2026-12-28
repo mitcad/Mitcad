@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Saved by the UI (mitcad#6976): the blend rebuilt automatically within 0.02 mm, its curvature kept at the edges, one face under its name; the two sheets as they were. The design rebuilds when it is opened again."},
+  {"expect": {"feature": "RebuildSurface1", "status": "ok"}},
+  {"expect": {"body": "F6.b0", "faces": 1, "edges": 4, "has_face": "F6:blend"}},
+  {"expect": {"body": "F2.b0", "faces": 1, "has_face": "F2:side(c4)"}},
+  {"expect": {"body": "F5.b0", "faces": 1, "has_face": "F5:side(c4)"}}
+]

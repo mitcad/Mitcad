@@ -29,7 +29,8 @@ namespace mitcad {
 // | Number            | a number field with its unit               |
 // | Percent           | a number field with `%`                    |
 // | Number or percent | a number field with a [unit \| %] box      |
-// | Choice            | a drop-down of plain names                 |
+// | Choice            | a drop-down of plain names, a pattern's   |
+// |                   | with its icon (mitcad#7112)                |
 // | Colour            | a field-wide button: its swatch, the picker  |
 // | Text              | a text field                               |
 // | Outline           | `256 × 256 mm` and Edit…                   |
@@ -50,7 +51,9 @@ namespace mitcad {
 // is opened: Enter on an empty field sets nothing. A value is committed
 // when Enter is pressed or the field is left after a change (a choice and
 // a colour at once); ↺ beside
-// the field clears a set value; a refusal shows under the field. Drop-downs
+// the field clears a set value (in a design's copy of a library item it
+// goes back to the library's value: setLibraryValue); a refusal shows under
+// the field. Drop-downs
 // and spin boxes take the mouse wheel only while they have the keyboard. The field
 // commits nothing itself: `committed` gives the value (null: clear) to the
 // window, which runs the model command and shows the value it then has.
@@ -95,6 +98,15 @@ public:
   // A small grey hint after the field (mitcad#655: the value Update would
   // bring), its tooltip saying where it comes from; empty hides it.
   void setHint(const QString& hint, const QString& tooltip = QString());
+  QString hint() const;
+  // The field of a design's copy of a library item (mitcad#7111;
+  // `compared` false: as without one): ↺ shows for a `changed` value only
+  // and goes back to `library`, the library's (null: it sets none; one
+  // slicer's field: that slicer's name), as `tooltip` says; a drop-down, the
+  // color picker and an outline's Edit… then offer Slicer default, which
+  // clears.
+  void setLibraryValue(bool compared, bool changed = false, const QJsonValue& library = QJsonValue(),
+                       const QString& tooltip = QString());
   // Whether a set value shows ↺ (Property Sets: only a value of the level
   // shown).
   void setClearable(bool clearable);
@@ -128,6 +140,8 @@ private:
   // one, else reports why not.
   void commitTyped();
   void commit(const QJsonValue& value);
+  // Clears a set value; an unset field shows itself again.
+  void clearValue();
   // One slicer's field: the value with this slicer's entry `name` (empty:
   // taken out), committed when it changes.
   void commitPreset(const QString& name);
@@ -148,6 +162,9 @@ private:
   bool m_dirty = false;   // typed since shown
   bool m_readOnly = false;
   bool m_clearable = true;
+  bool m_compared = false;   // a design's copy of a library item (setLibraryValue)
+  bool m_changed = false;    // ... its value is not the library's
+  QJsonValue m_library;      // ... the library's value, which ↺ sets
   QWidget* m_editor = nullptr;
   QToolButton* m_clear = nullptr;
   QLineEdit* m_line = nullptr;

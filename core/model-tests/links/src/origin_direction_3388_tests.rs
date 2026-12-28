@@ -13,9 +13,9 @@
 //! - a design linked with its components whose file turns the axis one of
 //!   its joints is aimed along: Update Link turns the part with it;
 //! - a link that stood for its design's one component and comes back
-//!   whole (mitcad#2441): the joints on a point of it aimed along its
-//!   body's face or its origin axis name them through the new occurrence
-//!   and hold where they did.
+//!   whole (mitcad#2441): the joint on a point of it aimed along its
+//!   body's face names them through the new occurrence and holds where it
+//!   did (one aimed along its origin axis: `origin_direction_3480_tests`).
 
 use std::path::{Path, PathBuf};
 
@@ -476,44 +476,27 @@ fn directions_follow_when_a_one_component_link_comes_back_whole() {
         },
     );
 
-    // Lid:1 held on a point of the link aimed along the face's axis,
-    // Plate:1 on the same point aimed along its origin X axis.
-    let mut joints = Vec::new();
-    let mut parts = Vec::new();
-    for (name, direction) in [
-        ("Lid", json!({"body": own_body, "face": round})),
-        ("Plate", json!("x")),
-    ] {
-        let (_, part) = doc
-            .create_component(Some(name), Transform::translation([30.0, 0.0, 0.0]), true)
-            .unwrap();
-        block(&mut doc, 0.0);
-        doc.activate_component(ComponentUid::ROOT).unwrap();
-        let reply = run(
-            &mut doc,
-            json!({"cmd": "add_joint", "kind": "rigid",
-                   "a": {"occurrence": part.to_string(), "geometry": {"point": [0, 0, 0]}},
-                   "b": {"occurrence": occurrence.to_string(),
-                         "geometry": {"point": [1, 2, 3]},
-                         "direction": {"geometry": direction}}}),
-        );
-        assert_eq!(reply["solved"], true, "{reply}");
-        joints.push(uid(&reply));
-        parts.push(part);
-    }
-    let (lid, plate) = (parts[0], parts[1]);
+    // Lid:1 held on a point of the link aimed along the face's axis.
+    let (_, lid) = doc
+        .create_component(Some("Lid"), Transform::translation([30.0, 0.0, 0.0]), true)
+        .unwrap();
+    block(&mut doc, 0.0);
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "add_joint", "kind": "rigid",
+               "a": {"occurrence": lid.to_string(), "geometry": {"point": [0, 0, 0]}},
+               "b": {"occurrence": occurrence.to_string(),
+                     "geometry": {"point": [1, 2, 3]},
+                     "direction": {"geometry": {"body": own_body, "face": round}}}}),
+    );
+    assert_eq!(reply["solved"], true, "{reply}");
+    let joint = uid(&reply);
     // The link's point through its occurrence at (5, 0, 10).
     let check = |doc: &Document<MockKernel>, when: &str| {
         let lid_at = doc.placement(lid).unwrap();
         assert_near(lid_at.apply_point([0.0; 3]), [6.0, 2.0, 13.0], when);
         assert_near(lid_at.apply_vector([0.0, 0.0, 1.0]), [0.0, 1.0, 0.0], when);
-        let plate_at = doc.placement(plate).unwrap();
-        assert_near(plate_at.apply_point([0.0; 3]), [6.0, 2.0, 13.0], when);
-        assert_near(
-            plate_at.apply_vector([0.0, 0.0, 1.0]),
-            [1.0, 0.0, 0.0],
-            when,
-        );
     };
     check(&doc, "before");
 
@@ -536,14 +519,12 @@ fn directions_follow_when_a_one_component_link_comes_back_whole() {
     );
     assert!(!messages.contains("picked again"), "{messages}");
     let first = named(&doc, "Component1:1");
-    // Both joints name the point and its direction through Component1:1,
-    // the face's direction by the same name, and hold where they did.
-    for joint in &joints {
-        assert_eq!(side_b(&doc, *joint).occurrence.0, [occurrence, first]);
-        holds(&doc, *joint);
-    }
+    // The joint names the point and its direction through Component1:1,
+    // the face by the same name, and holds where it did.
+    assert_eq!(side_b(&doc, joint).occurrence.0, [occurrence, first]);
+    holds(&doc, joint);
     assert_eq!(
-        side_b(&doc, joints[0]).direction.map(|d| d.geometry),
+        side_b(&doc, joint).direction.map(|d| d.geometry),
         Some(GeomRef::Face {
             body: own_body,
             face: round.parse().unwrap()

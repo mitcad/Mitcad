@@ -6,8 +6,9 @@
 // hidden by an occurrence above or following Show When are left), its undo
 // step's name, each row passed once, its log lines and the scrolling at the
 // rows' edges; its calls in the order they came while the model is busy, one
-// undo step (mitcad#5186). Through the real UI: tools/ui-browser-test.sh,
-// "Eye swipe", and tools/ui-browser-eye-swipe-group-test.sh.
+// undo step (mitcad#5186). Through the real UI:
+// tools/ui-browser-eye-swipe-group-test.sh and, scrolling the rows,
+// tools/ui-browser-long-list-test.sh.
 #include "UnitTests.hpp"
 #include "browser/EyeSwipe.hpp"
 

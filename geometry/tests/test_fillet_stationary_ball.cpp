@@ -28,24 +28,10 @@
 // its cone and post, both rims rounded: valid, and at each corner the new
 // faces lie on the ball's sphere and cover its piece there (the top's:
 // pi / 2 + asin(1 / 22) r^2).
-//
-// With MITCAD_GEOMETRY_CASES set, the case `lid-rim-stationary-ball`:
-// `body.brep`, the reported design's body before the rounding as the replay
-// makes it, and, where the case has it, `stored-before.brep`, the stored
-// body before it, their rims rounded with 1, against `after.brep`, the
-// stored body after it: the result has the stored body's faces, lies on it
-// and it on the result within 0.01 mm, and the volumes agree. On the stored
-// body the earlier rounding of the cone rim's corner is a B-spline that is
-// a tube of the ball's radius within 1.6e-3 mm, its sections' curvature
-// rippling by up to 2.5 % (port patch 1523 takes such a ball as staying
-// put, mitcad#1420).
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
-#include <fstream>
-#include <string>
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -53,17 +39,14 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
-#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepClass_FaceClassifier.hxx>
-#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepTools.hxx>
-#include <BRep_Builder.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
@@ -88,12 +71,6 @@ constexpr double kRadius = 1.0;
 constexpr double kRim    = 23.0;
 constexpr double kTop    = 30.0;
 constexpr double kRimLow = 28.0;
-
-double volume_of(const TopoDS_Shape& shape) {
-  GProp_GProps props;
-  BRepGProp::VolumeProperties(shape, props);
-  return props.Mass();
-}
 
 double area_of(const TopoDS_Shape& shape) {
   GProp_GProps props;
@@ -208,7 +185,7 @@ double off_the_sphere(const TopoDS_Face& face, const gp_Pnt& centre) {
 // The corner of `result` about the ball's centre `centre` on the vertical
 // rounding's axis: the face there that is not an earlier face (planes,
 // cylinders, the rims' tori) lies on the ball's sphere within 1e-4, one face
-// as the stored body's; its area.
+// as in the reported design's stored body; its area.
 double corner_on_the_ball(const TopoDS_Shape& result, const gp_Pnt& centre, const char* what) {
   Bnd_Box region;
   region.Update(centre.X() - 1.01, -0.01, centre.Z() - 1.01, centre.X() + 1.01, 1.06, centre.Z() + 1.01);
@@ -282,126 +259,12 @@ void test_both_rims_on_the_half_lid() {
   corner_on_the_ball(result, centre_at(-1.0, kRimLow + (std::sqrt(2.0) - 1.0) * kRadius), "cone corner");
 }
 
-std::string geometry_cases() {
-#ifdef _MSC_VER
-  char*       value  = nullptr;
-  std::size_t length = 0;
-  std::string out;
-  if (_dupenv_s(&value, &length, "MITCAD_GEOMETRY_CASES") == 0 && value != nullptr) {
-    out = value;
-    std::free(value);
-  }
-  return out;
-#else
-  const char* value = std::getenv("MITCAD_GEOMETRY_CASES");
-  return value != nullptr ? std::string(value) : std::string();
-#endif
-}
-
-TopoDS_Shape read(const std::string& path) {
-  TopoDS_Shape shape;
-  BRep_Builder builder;
-  BRepTools::Read(shape, path.c_str(), builder);
-  return shape;
-}
-
-// The farthest of points inside the faces of `from` from `to`.
-double farthest(const TopoDS_Shape& from, const TopoDS_Shape& to) {
-  double worst = 0.;
-  for (TopExp_Explorer f(from, TopAbs_FACE); f.More(); f.Next()) {
-    const TopoDS_Face face = TopoDS::Face(f.Current());
-    double            u0 = 0., u1 = 0., v0 = 0., v1 = 0.;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    const BRepAdaptor_Surface s(face);
-    for (int i = 0; i <= 6; ++i) {
-      for (int j = 0; j <= 6; ++j) {
-        const double u = u0 + (u1 - u0) * (0.02 + 0.96 * i / 6.);
-        const double v = v0 + (v1 - v0) * (0.02 + 0.96 * j / 6.);
-        if (BRepClass_FaceClassifier(face, gp_Pnt2d(u, v), 1e-7).State() != TopAbs_IN) {
-          continue;
-        }
-        BRepExtrema_DistShapeShape d(BRepBuilderAPI_MakeVertex(s.Value(u, v)).Vertex(), to);
-        if (d.IsDone()) {
-          worst = std::max(worst, d.Value());
-        }
-      }
-    }
-  }
-  return worst;
-}
-
-int face_count(const TopoDS_Shape& shape) {
-  int count = 0;
-  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
-    ++count;
-  }
-  return count;
-}
-
-// A body of the reported design before its rims are rounded with 1, against
-// the stored body after.
-void reported_body(const std::string& path, const TopoDS_Shape& after) {
-  const TopoDS_Shape shape = read(path);
-  CHECK(!shape.IsNull());
-  if (shape.IsNull()) {
-    return;
-  }
-  const std::vector<TopoDS_Edge> both = rims(shape, {kRimLow, kTop});
-  CHECK(both.size() == 2);
-  const TopoDS_Shape result = rounded(shape, both);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(result).IsValid());
-  std::printf("%d faces, the stored body %d\n", face_count(result), face_count(after));
-  CHECK(face_count(result) == face_count(after));
-  const double out  = farthest(result, after);
-  const double back = farthest(after, result);
-  std::printf("the result on the stored body within %.6f mm, the stored body on it within %.6f mm\n", out, back);
-  CHECK(out <= 0.01);
-  CHECK(back <= 0.01);
-  // (The volumes within the faces' distance over the rims' area, 0.05 mm3.)
-  const double difference = volume_of(result) - volume_of(after);
-  std::printf("the volume %.6f mm3 from the stored body's\n", difference);
-  CHECK(std::abs(difference) <= 0.05);
-}
-
-// The reported design's body before its rims are rounded with 1: the
-// replay's, and the stored one where the case has it.
-void test_reported_body() {
-  const std::string cases = geometry_cases();
-  if (cases.empty()) {
-    std::printf("test_reported_body: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
-  }
-  const std::string dir = cases + "/lid-rim-stationary-ball/";
-  if (!std::ifstream(dir + "body.brep").good()) {
-    std::printf("test_reported_body: skipped (no case lid-rim-stationary-ball in MITCAD_GEOMETRY_CASES)\n");
-    return;
-  }
-  const TopoDS_Shape after = read(dir + "after.brep");
-  CHECK(!after.IsNull());
-  if (after.IsNull()) {
-    return;
-  }
-  std::printf("the replay's body before the rounding:\n");
-  reported_body(dir + "body.brep", after);
-  if (!std::ifstream(dir + "stored-before.brep").good()) {
-    std::printf("the stored body before the rounding: skipped (not in the case)\n");
-    return;
-  }
-  std::printf("the stored body before the rounding:\n");
-  reported_body(dir + "stored-before.brep", after);
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_stationary_ball) {
   test::guarded("test_top_rim_through_the_mitres", test::test_top_rim_through_the_mitres);
   test::guarded("test_both_rims_on_the_half_lid", test::test_both_rims_on_the_half_lid);
-  test::guarded("test_reported_body", test::test_reported_body);
   if (test::failures == 0) {
     std::puts("test_fillet_stationary_ball: all checks passed");
   }

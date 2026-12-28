@@ -21,6 +21,7 @@
 #include "../framework/IdleCall.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "NozzleAssignments.hpp"
 #include "PrintLibrary.hpp"
@@ -168,7 +169,7 @@ void OwnSettingsDialog::assignNozzles(const QJsonArray& nozzles) {
                                 .arg(plate.isEmpty() ? QStringLiteral("build") : plate,
                                      words.isEmpty() ? QStringLiteral("cleared") : words);
     } else if (!m_host.lastCancelled()) {
-      qDebug().noquote() << QStringLiteral("Plate nozzles refused: %1").arg(m_host.lastError());
+      qDebug().noquote() << QStringLiteral("Plate nozzles refused: %1").arg(logname::text(m_host.lastError()));
       m_message->setText(mitcad::modelMessage(m_host.lastError()));
       m_message->show();
     }
@@ -250,7 +251,7 @@ void OwnSettingsDialog::edit(const QString& key, const QJsonValue& value) {
                                            : (printKey != nullptr ? printValueText(*printKey, value)
                                                                   : value.toVariant().toString()));
     } else if (!m_host.lastCancelled()) {
-      qDebug().noquote() << QStringLiteral("Own settings: %1 refused: %2").arg(key, m_host.lastError());
+      qDebug().noquote() << QStringLiteral("Own settings: %1 refused: %2").arg(key, logname::text(m_host.lastError()));
       refresh();
       m_form->setError(key, m_keys.plainText(mitcad::modelMessage(m_host.lastError())));
       return;

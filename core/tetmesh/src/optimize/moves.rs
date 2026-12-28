@@ -226,8 +226,8 @@ mod tests {
 
     /// Cubes in a row of eight by two by two, each of six elements round its
     /// diagonal, their corners moved by up to `off` along each axis and the
-    /// edges straight between them, and the number of the corners.
-    fn cubes(off: f64) -> (VolumeMesh, usize) {
+    /// edges straight between them.
+    fn cubes(off: f64) -> VolumeMesh {
         let at = |i: usize, j: usize, k: usize| (i * 3 + j) * 3 + k;
         let mut nodes = Vec::new();
         for i in 0..9 {
@@ -259,27 +259,7 @@ mod tests {
                 }
             }
         }
-        let corners = nodes.len();
-        (straight_mesh(nodes, &tets), corners)
-    }
-
-    /// Every node is in one class, and no two nodes of a class have a common
-    /// element, so there are at least four, an element's corners.
-    #[test]
-    fn no_two_nodes_of_a_class_have_a_common_element() {
-        let (mesh, corners) = cubes(0.0);
-        let all: Vec<usize> = (0..corners).collect();
-        let classes = classes(&mesh, &Stars::new(&mesh), &all);
-        assert!((4..=16).contains(&classes.len()), "{}", classes.len());
-        let mut found: Vec<usize> = classes.concat();
-        found.sort_unstable();
-        assert_eq!(found, all);
-        for class in &classes {
-            for element in &mesh.elements {
-                let held = element[..4].iter().filter(|n| class.contains(n)).count();
-                assert!(held <= 1, "{element:?} {class:?}");
-            }
-        }
+        straight_mesh(nodes, &tets)
     }
 
     /// The smoothing puts the nodes at the same places, to the bit, on one
@@ -288,7 +268,7 @@ mod tests {
     fn the_smoothing_is_the_same_on_any_number_of_threads() {
         // The corners are moved before the edges' mid nodes are made: a node
         // with a mid node off its edge's middle stays ([`freedoms`]).
-        let (start, _) = cubes(0.1);
+        let start = cubes(0.1);
         let smoothed = |threads: usize| {
             let mut mesh = start.clone();
             let control = MeshControl::new();

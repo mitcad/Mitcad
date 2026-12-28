@@ -15,10 +15,12 @@
 # shows it, a second Update gets a 304 and downloads nothing.
 # The second run goes on with a library on this computer, many-pins 1.0.0,
 # whose newer versions the stand-in then offers (/fake/library-newer,
-# mitcad#6793): while the pictures are refused the tiles keep theirs; once
-# they are answered, the window opened again shows 1.1.0's in the tiles and
-# the details, with only pictures and catalogue answers downloaded
-# (/fake/state's blob_reads). Then Update (mitcad#6917) in the open window
+# mitcad#6793): while the pictures are refused as too many requests (429,
+# mitcad#7304) the tiles keep theirs and none is told as failed; once they
+# are answered, the window opened again shows 1.1.0's in the tiles and
+# the details as the wait ends, with only pictures and catalogue answers
+# downloaded (/fake/state's blob_reads) and every picture asked for with the
+# account's sign-in (its preview_reads). Then Update (mitcad#6917) in the open window
 # downloads 1.2.0 and no library that is not on this computer; a second one
 # downloads nothing, and a third stops at the used-up daily download limit
 # (/fake/library-downloads).
@@ -80,6 +82,12 @@ blob_reads() {
   control state '{}' | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["blob_reads"])'
 }
 
+# How many pictures the stand-in was asked for with an account's sign-in
+# (signed_in) or without one (without).
+preview_reads() {
+  control state '{}' | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["preview_reads"][sys.argv[1]])' "$1"
+}
+
 # answer_step: what the running script asked for with its picture
 # step-<name>.png (its steps 5 to 10), once each, answered with did-<name>.
 answer_step() {
@@ -105,15 +113,19 @@ print(json.dumps({
           \"library\": \"many-pins\", \"version\": \"1.0.0\", \"cache\": \"$MITCAD_LIBRARIES_DIR\"}" \
           > "$work/make.log" 2>&1 || { cat "$work/make.log" >&2; ui_fail "many-pins 1.0.0 was not got"; }
         blob_reads > "$work/reads-before"
+        preview_reads signed_in > "$work/previews-signed-before"
+        preview_reads without > "$work/previews-without-before"
         ;;
       refused)
-        control library-previews '{"refuse": true}' > "$work/control.log"
+        control library-previews '{"too_many": 2}' > "$work/control.log"
         control library-newer '{"library": "many-pins", "version": "1.1.0", "width": 200}' >> "$work/control.log"
         ;;
-      answered) control library-previews '{"refuse": false}' > "$work/control.log" ;;
+      answered) control library-previews '{"too_many": 0}' > "$work/control.log" ;;
       newer)
         # Before Update: only pictures and catalogue answers were sent.
         blob_reads > "$work/reads-pictures"
+        preview_reads signed_in > "$work/previews-signed-after"
+        preview_reads without > "$work/previews-without-after"
         control library-newer '{"library": "many-pins", "version": "1.2.0", "width": 240}' > "$work/control.log"
         ;;
       again) blob_reads > "$work/reads-updated" ;;
@@ -170,7 +182,7 @@ ui_expect_log 'Library preview unchanged: example-bolts/hex-bolt' 'the second Up
 echo "ok   the new picture's ETag kept"
 
 echo "--- 4. The newer version's pictures, and nothing else of it"
-ui_expect_log 'Library preview not fetched: many-pins/pin-01' 'the refused picture'
+ui_expect_log 'Library previews refused as too many requests: none asked for in the next 2 s' 'the refused pictures'
 ui_expect_log 'Part picker picture of many-pins/pin-01: 200x150 from the kept file' "the tile shows 1.1.0's picture"
 ui_expect_log 'Library browser details picture of many-pins/pin-01: version 1.1.0, 200x150' "the details show 1.1.0's"
 same_reads() { # before after what
@@ -179,6 +191,10 @@ same_reads() { # before after what
   echo "ok   $3: none"
 }
 same_reads reads-before reads-pictures "a library's files downloaded before Update"
+same_reads previews-without-before previews-without-after "pictures asked for without the account's sign-in"
+[ "$(cat "$work/previews-signed-after")" -ge "$(($(cat "$work/previews-signed-before") + 40))" ] ||
+  ui_fail "the pictures were not asked for with the account's sign-in"
+echo "ok   the pictures asked for with the account's sign-in"
 
 echo "--- 5. Update downloads the newer version, once"
 [ "$(cat "$work/reads-updated")" -gt "$(cat "$work/reads-pictures")" ] || ui_fail "Update downloaded no file"

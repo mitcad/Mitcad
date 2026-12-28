@@ -1,0 +1,1648 @@
+// SPDX-License-Identifier: MIT
+//! Slope finishing: the split, the cusp height it leaves, its links.
+
+use super::*;
+use crate::collision::TriMesh;
+use crate::ops::raster::tests::{ball, cutting, hemisphere};
+use crate::tool::ToolShape;
+use crate::toolpath::Move;
+
+/// A profile (radius, height) turned round the Z axis.
+fn turned(profile: &[(f64, f64)], segments: usize) -> TriMesh {
+    let mut mesh = TriMesh::default();
+    for &(r, z) in profile {
+        for k in 0..segments {
+            let a = std::f64::consts::TAU * k as f64 / segments as f64;
+            mesh.vertices.push([r * a.cos(), r * a.sin(), z]);
+        }
+    }
+    let at = |i: usize, k: usize| (i * segments + k % segments) as u32;
+    for i in 0..profile.len() - 1 {
+        for k in 0..segments {
+            // Facing up where the radius grows downwards or outwards alike:
+            // the drop-cutter turns normals up by itself.
+            mesh.triangles
+                .push([at(i, k), at(i + 1, k), at(i + 1, k + 1)]);
+            mesh.triangles
+                .push([at(i, k), at(i + 1, k + 1), at(i, k + 1)]);
+        }
+    }
+    mesh
+}
+
+/// A profile (x, z) from left to right drawn along Y from `y0` to `y1`.
+fn drawn(profile: &[(f64, f64)], y0: f64, y1: f64) -> TriMesh {
+    let mut mesh = TriMesh::default();
+    for &(x, z) in profile {
+        mesh.vertices.push([x, y0, z]);
+        mesh.vertices.push([x, y1, z]);
+    }
+    for i in 0..profile.len() - 1 {
+        let k = 2 * i as u32;
+        mesh.triangles.push([k, k + 2, k + 3]);
+        mesh.triangles.push([k, k + 3, k + 1]);
+    }
+    mesh
+}
+
+fn op(top: f64, bottom: f64) -> SlopeOp {
+    SlopeOp {
+        boundary: None,
+        shallow: ShallowPasses::Scallop,
+        angle: 0.0,
+        split: Some(45.0),
+        cusp: Some(0.05),
+        stepover: None,
+        step_down: None,
+        overlap: None,
+        floors: false,
+        areas: SlopeAreas::Both,
+        slope_from: None,
+        slope_to: None,
+        order: SlopeOrder::SteepFirst,
+        by_depth: false,
+        spiral_steep: false,
+        spiral_shallow: false,
+        direction: Direction::Climb,
+        both_ways: false,
+        top,
+        bottom,
+        heights: Heights {
+            clearance: top + 15.0,
+            retract: top + 5.0,
+            feed: None,
+        },
+        stock_to_leave: 0.0,
+        cutting: cutting(),
+        no_engagement_feed: None,
+        fast_feed: None,
+        lowest_way: None,
+        tolerance: None,
+    }
+}
+
+/// The places of a path's cutting moves, `step` apart, with their feeds.
+fn places(path: &Toolpath, step: f64) -> Vec<P3> {
+    let mut out = Vec::new();
+    let mut at: Option<P3> = None;
+    for m in &path.moves {
+        let to = m.to();
+        if let (Some(a), Move::Line { .. }) = (at, m) {
+            let n = (dist3(a, to) / step).ceil().max(1.0) as usize;
+            for i in 0..=n {
+                let t = i as f64 / n as f64;
+                out.push([
+                    a[0] + (to[0] - a[0]) * t,
+                    a[1] + (to[1] - a[1]) * t,
+                    a[2] + (to[2] - a[2]) * t,
+                ]);
+            }
+        }
+        at = Some(to);
+    }
+    out
+}
+
+/// The most material a tool of `r` with corners of `round` leaves over the surface at the places
+/// `inside` says, square to it, and where.
+fn cusp_left(
+    path: &Toolpath,
+    surface: &Surface,
+    r: f64,
+    round: f64,
+    (lo, hi): (P2, P2),
+    inside: impl Fn(P2) -> bool,
+) -> (f64, P2) {
+    let g = 0.1;
+    let nx = ((hi[0] - lo[0]) / g) as usize + 1;
+    let ny = ((hi[1] - lo[1]) / g) as usize + 1;
+    let mut low = vec![f64::INFINITY; nx * ny];
+    for p in places(path, 0.05) {
+        let at = |v: f64, o: f64, n: usize| (((v - o) / g).max(0.0) as usize).min(n - 1);
+        let (i0, i1) = (at(p[0] - r, lo[0], nx), at(p[0] + r, lo[0], nx));
+        let (j0, j1) = (at(p[1] - r, lo[1], ny), at(p[1] + r, lo[1], ny));
+        for j in j0..=j1 {
+            for i in i0..=i1 {
+                let (x, y) = (lo[0] + i as f64 * g, lo[1] + j as f64 * g);
+                let d2 = (x - p[0]).powi(2) + (y - p[1]).powi(2);
+                if d2 < r * r {
+                    let e = (d2.sqrt() - (r - round)).max(0.0);
+                    let z = p[2] + round - (round * round - e * e).sqrt();
+                    let cell = &mut low[j * nx + i];
+                    *cell = cell.min(z);
+                }
+            }
+        }
+    }
+    let needle = SurfaceCutter::flat(1e-6);
+    let mut worst = (f64::NEG_INFINITY, [0.0; 2]);
+    for j in 0..ny {
+        for i in 0..nx {
+            let p = [lo[0] + i as f64 * g, lo[1] + j as f64 * g];
+            if !inside(p) {
+                continue;
+            }
+            // On the facets, not on their edges.
+            if let Some(c) = surface.drop_cutter(&needle, p) {
+                let n = surface
+                    .drop_cutter(&SurfaceCutter::ball(1e-4), p)
+                    .map_or(1.0, |c| c.normal[2]);
+                let left = (low[j * nx + i] - c.z) * n;
+                if left > worst.0 {
+                    worst = (left, p);
+                }
+            }
+        }
+    }
+    worst
+}
+
+/// Whether a ball of `r` that much smaller all round, on the same center,
+/// stays clear of the surface all along a path's cutting moves; else where
+/// it does not and how far below.
+fn dug(path: &Toolpath, surface: &Surface, r: f64, less: f64) -> Option<(P3, f64)> {
+    let cutter = SurfaceCutter::ball(r - less);
+    places(path, 0.1)
+        .into_iter()
+        .filter_map(|p| {
+            let rest = surface.drop_cutter(&cutter, xy(p))?.z;
+            Some((p, rest - (p[2] + less)))
+        })
+        .filter(|(_, d)| *d > 1e-6)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+/// Where the tool cuts into the part by more than 0.012 mm square to its
+/// surface, seen every `step` along the path's cutting moves, and how deep:
+/// the worst of each 2 mm.
+fn cuts_into(path: &Toolpath, surface: &Surface, tool: &Tool, step: f64) -> Vec<(P3, f64)> {
+    let whole = SurfaceCutter::of_tool(tool).unwrap();
+    let all = places(path, step);
+    let into = |p: P3, deep: f64| {
+        let less = SurfaceCutter::bull(whole.radius - deep, (whole.corner - deep).max(0.0));
+        surface.rests_above(&less, xy(p), p[2] + deep)
+    };
+    let deep = spread(all.len(), |k| {
+        let steps = [0.012, 0.02, 0.03, 0.05, 0.08, 0.12, 0.2, 0.3, 0.5, 1.0];
+        steps.into_iter().take_while(|&d| into(all[k], d)).last()
+    })
+    .unwrap();
+    let mut worst: BTreeMap<[i64; 3], (P3, f64)> = BTreeMap::new();
+    for (&p, deep) in all.iter().zip(deep) {
+        let Some(deep) = deep else { continue };
+        let cell = p.map(|v| (v / 2.0).floor() as i64);
+        let most = worst.entry(cell).or_insert((p, deep));
+        if deep > most.1 {
+            *most = (p, deep);
+        }
+    }
+    let mut out: Vec<(P3, f64)> = worst.into_values().collect();
+    out.sort_by(|a, b| b.1.total_cmp(&a.1));
+    out
+}
+
+/// No rapid but straight up or down under the retract height, and none of
+/// those down under the height the feed starts at.
+fn check_rapids(path: &Toolpath, op: &SlopeOp) {
+    let mut at: Option<P3> = None;
+    for m in &path.moves {
+        let to = m.to();
+        if let (Some(a), Move::Rapid { .. }) = (at, m) {
+            if to[2] < a[2] {
+                assert!(to[2] >= op.heights.approach() - 1e-9, "down to {to:?}");
+            }
+            if dist2(xy(a), xy(to)) > 1e-9 {
+                assert!(
+                    a[2].min(to[2]) >= op.heights.retract - 1e-9,
+                    "across at {a:?} to {to:?}"
+                );
+            }
+        }
+        at = Some(to);
+    }
+}
+
+/// The shapes the passes are measured on: a dome, a hollow, a cone of 20
+/// degrees on a wall of 80, and a roof with faces of exactly 45 degrees;
+/// each with its lowest height and how far out it is measured.
+fn dome() -> (TriMesh, f64) {
+    let phis: Vec<f64> = (0..=36)
+        .map(|i| (f64::from(i) * 2.5).to_radians())
+        .collect();
+    (hemisphere([0.0, 0.0, -15.0], 15.0, &phis, 96), -15.0)
+}
+
+fn bowl() -> (TriMesh, f64) {
+    let rim = 72.0_f64.to_radians();
+    let profile: Vec<(f64, f64)> = (0..=36)
+        .map(|i| {
+            let a = (f64::from(i) * 2.0).to_radians();
+            (20.0 * a.sin(), -20.0 * a.cos())
+        })
+        .chain([(30.0, -20.0 * rim.cos())])
+        .collect();
+    (turned(&profile, 96), -20.0)
+}
+
+fn hat() -> (TriMesh, f64) {
+    let edge = -12.0 * 20.0_f64.to_radians().tan();
+    let foot = edge - 2.0 * 80.0_f64.to_radians().tan();
+    (
+        turned(&[(0.0, 0.0), (12.0, edge), (14.0, foot), (25.0, foot)], 96),
+        foot,
+    )
+}
+
+fn roof() -> TriMesh {
+    drawn(
+        &[(-20.0, -10.0), (-10.0, 0.0), (10.0, 0.0), (20.0, -10.0)],
+        -15.0,
+        15.0,
+    )
+}
+
+/// A bull nose end mill 6 mm wide with corners of 1.5 mm.
+fn bull() -> Tool {
+    Tool {
+        shape: ToolShape::BullNose { corner_radius: 1.5 },
+        ..ball(1, 6.0)
+    }
+}
+
+#[test]
+fn one_cusp_height_gives_both_spacings() {
+    let mut op = op(0.0, -10.0);
+    // None set: 2 √(2 · 3 · 0.005 - 0.005²) = 0.34627 along the surface.
+    (op.cusp, op.split) = (None, None);
+    let s = op.spacing(&ball(1, 6.0)).unwrap();
+    assert!((s.stepover - 0.34627).abs() < 1e-4, "{s:?}");
+    assert!((s.step_down - 0.29987).abs() < 1e-4, "{s:?}");
+    assert!((op.overlap_for(s) - 1.0388).abs() < 1e-4);
+    (op.cusp, op.split) = (Some(0.05), Some(45.0));
+    // The loops are as far apart along the surface.
+    let s = op.spacing(&ball(1, 6.0)).unwrap();
+    assert!((s.stepover - 1.0909).abs() < 1e-4, "{s:?}");
+    assert!((s.step_down - 0.94473).abs() < 1e-4, "{s:?}");
+    assert!((op.overlap_for(s) - 3.2726).abs() < 1e-4);
+    op.shallow = ShallowPasses::Parallel;
+    // 2 √(2 · 3 · 0.05 - 0.05²) = 1.0909 along the surface.
+    let s = op.spacing(&ball(1, 6.0)).unwrap();
+    assert!((s.stepover - 0.77136).abs() < 1e-4, "{s:?}");
+    assert!((s.step_down - 0.94473).abs() < 1e-4, "{s:?}");
+    op.split = Some(30.0);
+    let s = op.spacing(&ball(1, 6.0)).unwrap();
+    assert!((s.stepover - 0.94473).abs() < 1e-4, "{s:?}");
+    assert!((s.step_down - 0.94473).abs() < 1e-4, "{s:?}");
+    assert!((op.overlap_for(s) - 3.2726).abs() < 1e-4);
+    // A steeper split: its own shallowest levels leave the cusp height.
+    op.split = Some(70.0);
+    let s = op.spacing(&ball(1, 6.0)).unwrap();
+    assert!((s.step_down - 1.02509).abs() < 1e-4, "{s:?}");
+    // Levels far apart run on as far as they are apart at the split.
+    (op.split, op.step_down) = (Some(30.0), Some(2.0));
+    let s = op.spacing(&ball(1, 6.0)).unwrap();
+    assert!((op.overlap_for(s) - 4.0).abs() < 1e-9);
+    op.step_down = None;
+    // A bull nose counts with its corners.
+    op.split = Some(45.0);
+    let s = op.spacing(&bull()).unwrap();
+    assert!((s.stepover - 0.54314).abs() < 1e-4, "{s:?}");
+    // What is typed counts as typed.
+    op.stepover = Some(0.3);
+    op.step_down = Some(0.4);
+    op.overlap = Some(0.0);
+    let s = op.spacing(&ball(1, 6.0)).unwrap();
+    assert_eq!((s.stepover, s.step_down), (0.3, 0.4));
+    assert_eq!(op.overlap_for(s), 0.0);
+}
+
+#[test]
+fn refusals_in_words() {
+    let surface = Surface::new(&dome().0).unwrap();
+    let refused = |change: &dyn Fn(&mut SlopeOp), tool: &Tool| {
+        let mut op = op(0.0, -15.0);
+        change(&mut op);
+        slope_finish(&op, &surface, tool).unwrap_err().message
+    };
+    let d6 = ball(1, 6.0);
+    let flat = Tool {
+        shape: ToolShape::FlatEndMill,
+        ..ball(1, 6.0)
+    };
+    assert!(refused(&|_| {}, &flat).contains("leaves steps, not cusps"));
+    assert!(refused(&|o| o.stepover = Some(0.5), &flat).contains("leaves steps"));
+    assert!(refused(&|o| o.split = Some(3.0), &d6).contains("5 to 85"));
+    assert!(refused(&|o| o.split = Some(f64::NAN), &d6).contains("5 to 85"));
+    assert!(refused(&|o| o.cusp = Some(0.0), &d6).contains("more than zero"));
+    assert!(refused(&|o| o.cusp = Some(3.0), &d6).contains("less than the radius"));
+    assert!(refused(&|o| o.stepover = Some(7.0), &d6).contains("tool's diameter"));
+    assert!(refused(&|o| o.step_down = Some(-1.0), &d6).contains("step down"));
+    assert!(refused(&|o| o.overlap = Some(-0.1), &d6).contains("overlap"));
+    assert!(refused(&|o| o.no_engagement_feed = Some(0.0), &d6).contains("feeds"));
+    assert!(refused(&|o| o.top = -20.0, &d6).contains("bottom"));
+    // More passes than there is time and room for.
+    let fine = |o: &mut SlopeOp| o.stepover = Some(0.0005);
+    assert!(refused(&fine, &d6).contains("stepover is too small for this area"));
+    assert!(refused(&|o| o.step_down = Some(5e-4), &d6).contains("too small for the depth"));
+    // A flat end mill with both spacings typed.
+    let mut typed = op(0.0, -15.0);
+    typed.stepover = Some(0.5);
+    typed.step_down = Some(0.5);
+    slope_finish(&typed, &surface, &flat).unwrap();
+}
+
+/// Slope finishing of `mesh`: no gouge, no rapid low down, and what it
+/// leaves within `out` of the middle; the path too.
+fn measured(mesh: &TriMesh, op: &SlopeOp, tool: &Tool, out: f64) -> (f64, SlopePath) {
+    let surface = Surface::new(mesh).unwrap();
+    let made = slope_finish(op, &surface, tool).unwrap();
+    check_rapids(&made.toolpath, op);
+    let r = tool.diameter / 2.0;
+    let round = SurfaceCutter::of_tool(tool).unwrap().corner;
+    if (round - r).abs() < 1e-9 {
+        // 0.03 all round: the points between those of the path, too.
+        let deep = dug(&made.toolpath, &surface, r, 0.03);
+        assert!(deep.is_none(), "{deep:?}");
+    }
+    let (left, at) = cusp_left(
+        &made.toolpath,
+        &surface,
+        r,
+        round,
+        ([-out; 2], [out; 2]),
+        |p| p[0].hypot(p[1]) < out,
+    );
+    println!("left {left:.4} at {at:.1?}, {} lifts", made.lifts);
+    (left, made)
+}
+
+#[test]
+fn cusps_stay_under_the_set_height() {
+    for cusp in [0.03, 0.1] {
+        for tool in [ball(1, 4.0), ball(1, 6.0), bull()] {
+            let r = SurfaceCutter::of_tool(&tool).unwrap().corner;
+            // A little farther apart where the loops step over to the
+            // next, and the tolerance of the path and of the measuring grid.
+            let most = 1.15 * cusp + 0.008;
+            let (mesh, bottom) = dome();
+            let mut op = op(0.0, bottom);
+            op.cusp = Some(cusp);
+            let (left, made) = measured(&mesh, &op, &tool, 14.0);
+            assert!(left <= most, "dome {}: {left}", tool.diameter);
+            assert!(made.lifts <= 2, "dome: {} lifts", made.lifts);
+            assert!(!made.floors_left);
+            let (mesh, bottom) = hat();
+            op.bottom = bottom;
+            // Up to where the corner at the wall's foot begins.
+            let (left, _) = measured(&mesh, &op, &tool, 13.4);
+            assert!(left <= most, "hat {}: {left}", tool.diameter);
+            if tool.shape != ball(1, 6.0).shape {
+                // Its flat does not reach into the hollow.
+                continue;
+            }
+            let (mesh, bottom) = bowl();
+            op.bottom = bottom;
+            let (left, made) = measured(&mesh, &op, &tool, 18.0);
+            // Higher in a hollow, the more the ball fills it, and round the
+            // last small loops, where the steps over are short.
+            let hollow = 1.4 * cusp / (1.0 - r / 20.0) + 0.008;
+            assert!(
+                left <= hollow,
+                "bowl {}: {left} over {hollow}",
+                tool.diameter
+            );
+            assert!(made.lifts <= 8, "bowl: {} lifts", made.lifts);
+        }
+    }
+}
+
+/// The longest cutting move across the roof's faces (along X) and along
+/// them (Y, level), away from their edges.
+fn on_the_faces(path: &Toolpath) -> (f64, f64) {
+    let mut at: Option<P3> = None;
+    let (mut across, mut along) = (0.0_f64, 0.0_f64);
+    for m in &path.moves {
+        let to = m.to();
+        if let (Some(a), Move::Line { .. }) = (at, m) {
+            let (lo, hi) = (a[2].min(to[2]), a[2].max(to[2]));
+            // The part of it between these heights.
+            let (from, till) = (lo.max(-7.0), hi.min(-3.0));
+            let down = dist2(xy(a), xy(to)) < 1e-6;
+            if from <= till && !down && xy(a)[1].abs().max(to[1].abs()) < 15.0 + 1e-6 {
+                if hi - lo > 1e-6 {
+                    across = across.max(till - from);
+                } else {
+                    along = along.max((to[1] - a[1]).abs());
+                }
+            }
+        }
+        at = Some(to);
+    }
+    (across, along)
+}
+
+#[test]
+fn a_face_at_the_split_angle_gets_one_kind_of_pass() {
+    // The same with the mesh's points off by a hair either way.
+    for noise in [0.0, 2e-6, -2e-6] {
+        let mut mesh = roof();
+        for (k, v) in mesh.vertices.iter_mut().enumerate() {
+            v[2] += if k % 3 == 0 { noise } else { -noise };
+        }
+        let surface = Surface::new(&mesh).unwrap();
+        let mut op = op(0.0, -10.0);
+        op.cusp = Some(0.05);
+        let tool = ball(1, 6.0);
+        let made = slope_finish(&op, &surface, &tool).unwrap();
+        let (across, along) = on_the_faces(&made.toolpath);
+        assert!(across < 1.0, "rows on the face: {across}");
+        assert!(along > 25.0, "no levels on the face: {along}");
+        assert!(made.floors_left);
+        op.split = Some(46.5);
+        op.shallow = ShallowPasses::Parallel;
+        let made = slope_finish(&op, &surface, &tool).unwrap();
+        let (across, along) = on_the_faces(&made.toolpath);
+        assert!(across > 3.9, "no rows on the face: {across}");
+        assert!(along < 2.0, "levels on the face: {along}");
+        // The loops go round both ways, one cusp width apart along it.
+        op.shallow = ShallowPasses::Scallop;
+        let made = slope_finish(&op, &surface, &tool).unwrap();
+        assert!(on_the_faces(&made.toolpath).0 > 1.0, "no loops on the face");
+    }
+}
+
+#[test]
+fn no_way_in_or_out_cuts_the_corner_of_a_wall() {
+    // Bores with upright walls and a sharp rim in shallow ground, some
+    // hardly wider than the tool, the ground round them tilted so that the
+    // loops and rows run over the rims at every angle.
+    let tool = ball(1, 6.0);
+    for bore in [3.1, 3.6, 5.0] {
+        for tilt in [0.0, 0.15] {
+            let mut mesh = turned(
+                &[(0.0, -12.0), (bore, -12.0), (bore, 0.0), (14.0, -1.5)],
+                48,
+            );
+            for v in &mut mesh.vertices {
+                if v[2] > -11.0 {
+                    v[2] += tilt * v[0] - 14.0 * tilt;
+                }
+            }
+            let surface = Surface::new(&mesh).unwrap();
+            for (shallow, spiral, both_ways) in [
+                (ShallowPasses::Scallop, false, false),
+                (ShallowPasses::Scallop, true, false),
+                (ShallowPasses::Parallel, false, true),
+            ] {
+                let mut op = op(0.0, -12.0);
+                op.cusp = Some(0.05);
+                op.floors = true;
+                op.shallow = shallow;
+                op.spiral_shallow = spiral;
+                op.spiral_steep = spiral;
+                op.both_ways = both_ways;
+                op.angle = 20.0;
+                for areas in [SlopeAreas::Both, SlopeAreas::Shallow] {
+                    op.areas = areas;
+                    let made = slope_finish(&op, &surface, &tool).unwrap();
+                    let into = cuts_into(&made.toolpath, &surface, &tool, 0.05);
+                    let deep = into.first().map_or(0.0, |w| w.1);
+                    assert!(
+                        deep < 0.02,
+                        "bore {bore} tilt {tilt} {shallow:?} {areas:?}: {:?}",
+                        into.first()
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn level_floors_are_left_out_unless_asked_for() {
+    let mesh = roof();
+    let surface = Surface::new(&mesh).unwrap();
+    let tool = ball(1, 6.0);
+    let mut op = op(0.0, -10.0);
+    let on_top = |path: &Toolpath| {
+        places(path, 0.2)
+            .iter()
+            .any(|p| p[0].abs() < 4.0 && p[1].abs() < 10.0 && p[2] < 1e-6)
+    };
+    let made = slope_finish(&op, &surface, &tool).unwrap();
+    assert!(made.floors_left && !on_top(&made.toolpath));
+    // Nothing else is shallow between the roof's ends.
+    op.areas = SlopeAreas::Shallow;
+    op.boundary = Some(Region::new(
+        Contour::rectangle([-18.0, -10.0], [18.0, 10.0]),
+        Vec::new(),
+    ));
+    let refused = slope_finish(&op, &surface, &tool).unwrap_err().to_string();
+    assert!(refused.contains("Exclude Flat Areas"), "{refused}");
+    op.areas = SlopeAreas::Both;
+    op.boundary = None;
+    op.floors = true;
+    let made = slope_finish(&op, &surface, &tool).unwrap();
+    assert!(!made.floors_left && on_top(&made.toolpath));
+}
+
+#[test]
+fn a_groove_too_narrow_for_the_ball_is_cut_as_deep_as_it_goes() {
+    // 3 mm wide with walls 60 degrees steep, in a level top.
+    let deep = 1.5 * 60.0_f64.to_radians().tan();
+    let mesh = drawn(
+        &[
+            (-20.0, 0.0),
+            (-1.5, 0.0),
+            (0.0, -deep),
+            (1.5, 0.0),
+            (20.0, 0.0),
+        ],
+        -15.0,
+        15.0,
+    );
+    let surface = Surface::new(&mesh).unwrap();
+    let mut op = op(1.0, -5.0);
+    op.cusp = Some(0.05);
+    op.overlap = Some(1.09);
+    op.shallow = ShallowPasses::Parallel;
+    let made = slope_finish(&op, &surface, &ball(1, 6.0)).unwrap();
+    // On both edges: 3 - √(3² - 1.5²) down.
+    let low = 3.0 - (9.0_f64 - 2.25).sqrt();
+    let ground: Vec<P3> = places(&made.toolpath, 0.1)
+        .into_iter()
+        .filter(|p| p[1].abs() < 14.0 && p[2] < 0.5)
+        .collect();
+    assert!(ground.iter().all(|p| p[0].abs() < 2.5), "off the groove");
+    for y in -13..=13 {
+        let reached = ground
+            .iter()
+            .filter(|p| (p[1] - f64::from(y)).abs() < 0.6)
+            .fold(f64::INFINITY, |m, p| m.min(p[2]));
+        assert!((reached + low).abs() < 0.01, "at {y}: {reached}");
+    }
+    // Along the edge of a plain wall there is nothing of the kind.
+    let mesh = drawn(&[(-20.0, 0.0), (0.0, 0.0), (0.001, -10.0)], -15.0, 15.0);
+    let surface = Surface::new(&mesh).unwrap();
+    op.bottom = -10.0;
+    let made = slope_finish(&op, &surface, &ball(1, 6.0)).unwrap();
+    let high = places(&made.toolpath, 0.1)
+        .into_iter()
+        .filter(|p| p[1].abs() < 14.0 && p[2] < 0.5 && p[2] > -1.8)
+        .count();
+    let down = made
+        .toolpath
+        .moves
+        .windows(2)
+        .filter(|w| dist2(xy(w[0].to()), xy(w[1].to())) < 1e-9)
+        .count();
+    assert!(high <= 25 * down, "{high} places round the edge");
+}
+
+#[test]
+fn stays_inside_the_boundary_and_over_the_stock_to_leave() {
+    let (mesh, bottom) = dome();
+    let surface = Surface::new(&mesh).unwrap();
+    let mut op = op(0.0, bottom);
+    op.stock_to_leave = 0.3;
+    let island = Contour::rectangle([-3.0, -3.0], [3.0, 3.0]);
+    op.boundary = Some(Region::new(
+        Contour::rectangle([-9.0, -13.0], [11.0, 12.0]),
+        vec![island],
+    ));
+    let made = slope_finish(&op, &surface, &ball(1, 4.0)).unwrap();
+    check_rapids(&made.toolpath, &op);
+    let cut: Vec<P3> = places(&made.toolpath, 0.1);
+    assert!(cut.len() > 1000);
+    let grown = SurfaceCutter::ball(2.3);
+    let e = 0.02;
+    for p in cut {
+        assert!(
+            p[0] > -9.0 - e && p[0] < 11.0 + e && p[1] > -13.0 - e && p[1] < 12.0 + e,
+            "outside at {p:?}"
+        );
+        assert!(
+            p[0].abs() > 3.0 - e || p[1].abs() > 3.0 - e,
+            "in the island at {p:?}"
+        );
+        let rest = surface.drop_cutter(&grown, xy(p)).unwrap().z + 0.3;
+        // Square to the surface; up to 4 times as much straight up.
+        assert!(p[2] > rest - 0.05, "{p:?} rests at {rest}");
+    }
+}
+
+/// The heights of the level passes in the order they are cut, with the
+/// side of X they are on.
+fn passes_down(path: &Toolpath) -> Vec<(bool, f64)> {
+    let mut out: Vec<(bool, f64)> = Vec::new();
+    let mut at: Option<P3> = None;
+    for m in &path.moves {
+        let to = m.to();
+        if let (Some(a), Move::Line { .. }) = (at, m)
+            && (a[2] - to[2]).abs() < 1e-9
+            && (to[1] - a[1]).abs() > 5.0
+        {
+            let pass = (to[0] > 0.0, to[2]);
+            if out.last() != Some(&pass) {
+                out.push(pass);
+            }
+        }
+        at = Some(to);
+    }
+    out
+}
+
+/// Two ridges with walls 85 degrees steep, their middles `apart`.
+fn ridges(apart: f64) -> TriMesh {
+    let (h, w) = (12.0, 12.0 / 85.0_f64.to_radians().tan());
+    let x = apart / 2.0;
+    drawn(
+        &[
+            (-x - w - 1.0, -h),
+            (-x - 1.0, 0.0),
+            (-x + 1.0, 0.0),
+            (-x + w + 1.0, -h),
+            (x - w - 1.0, -h),
+            (x - 1.0, 0.0),
+            (x + 1.0, 0.0),
+            (x + w + 1.0, -h),
+        ],
+        -15.0,
+        15.0,
+    )
+}
+
+#[test]
+fn walls_far_apart_one_after_another_and_close_ones_side_by_side() {
+    let tool = ball(1, 4.0);
+    let mut op = op(0.0, -12.0);
+    op.step_down = Some(1.5);
+    op.stepover = Some(1.0);
+    let changes = |apart: f64| {
+        let surface = Surface::new(&ridges(apart)).unwrap();
+        let made = slope_finish(&op, &surface, &tool).unwrap();
+        let passes = passes_down(&made.toolpath);
+        assert!(passes.len() >= 14, "{passes:?}");
+        passes.windows(2).filter(|w| w[0].0 != w[1].0).count()
+    };
+    let (far, close) = (changes(60.0), changes(9.0));
+    assert!(far <= 3, "far apart: {far} changes");
+    assert!(close >= 5, "close: {close} changes");
+}
+
+#[test]
+fn open_passes_go_back_one_way_or_to_and_fro() {
+    let surface = Surface::new(&roof()).unwrap();
+    let tool = ball(1, 6.0);
+    let mut op = op(0.0, -10.0);
+    op.cusp = Some(0.05);
+    // One way: every long level pass on a face runs the same way.
+    let ways = |path: &Toolpath| {
+        let mut at: Option<P3> = None;
+        let mut ways = [0usize; 2];
+        for m in &path.moves {
+            let to = m.to();
+            if let (Some(a), Move::Line { .. }) = (at, m)
+                && (a[2] - to[2]).abs() < 1e-9
+                && to[0] > 11.0
+                && (to[1] - a[1]).abs() > 20.0
+                && surface
+                    .drop_cutter(&SurfaceCutter::ball(3.0), [to[0], 0.0])
+                    .is_some_and(|c| (c.z - to[2]).abs() < 0.05)
+            {
+                ways[usize::from(to[1] > a[1])] += 1;
+            }
+            at = Some(to);
+        }
+        ways
+    };
+    let one = slope_finish(&op, &surface, &tool).unwrap();
+    let [a, b] = ways(&one.toolpath);
+    assert!(a.min(b) == 0 && a.max(b) > 5, "{a} and {b}");
+    // A fast feed back beats lifting.
+    op.no_engagement_feed = Some(8000.0);
+    let back = slope_finish(&op, &surface, &tool).unwrap();
+    assert_eq!(ways(&back.toolpath), [a, b]);
+    assert!(back.lifts < one.lifts, "{} {}", back.lifts, one.lifts);
+    check_rapids(&back.toolpath, &op);
+    assert!(dug(&back.toolpath, &surface, 3.0, 0.03).is_none());
+    op.direction = Direction::Conventional;
+    let other = slope_finish(&op, &surface, &tool).unwrap();
+    assert_eq!(ways(&other.toolpath), [b, a]);
+    op.both_ways = true;
+    let both = slope_finish(&op, &surface, &tool).unwrap();
+    let [a, b] = ways(&both.toolpath);
+    assert!(a.min(b) > 2, "{a} and {b}");
+    let ups = |made: &SlopePath| made.lifts + made.low_lifts;
+    assert!(ups(&both) <= ups(&back));
+}
+
+#[test]
+fn shallow_first_changes_the_order_only() {
+    let (mesh, bottom) = dome();
+    let surface = Surface::new(&mesh).unwrap();
+    let mut op = op(0.0, bottom);
+    let tool = ball(1, 6.0);
+    let lowest_first = |path: &Toolpath| {
+        let at = |z: f64| places(path, 0.5).iter().position(|p| p[2] < z);
+        let top = places(path, 0.5)
+            .iter()
+            .position(|p| p[0].hypot(p[1]) < 3.0 && p[2] < 0.0);
+        at(-14.0).unwrap() < top.unwrap()
+    };
+    let steep = slope_finish(&op, &surface, &tool).unwrap();
+    assert!(lowest_first(&steep.toolpath));
+    op.order = SlopeOrder::ShallowFirst;
+    let shallow = slope_finish(&op, &surface, &tool).unwrap();
+    assert!(!lowest_first(&shallow.toolpath));
+    let long = |p: &Toolpath| places(p, 0.05).len() as f64;
+    assert!((long(&steep.toolpath) / long(&shallow.toolpath) - 1.0).abs() < 0.02);
+}
+
+/// The cutting places over the dome of [`dome`] with how steep the ball's
+/// contact is there (degrees), the ones on its surface only.
+fn steepness_on_the_dome(path: &Toolpath, r: f64) -> Vec<f64> {
+    places(path, 0.3)
+        .into_iter()
+        .filter_map(|p| {
+            let (out, up) = (p[0].hypot(p[1]), p[2] + r + 15.0);
+            let on = (out.hypot(up) - 15.0 - r).abs() < 0.03;
+            on.then(|| out.atan2(up).to_degrees())
+        })
+        .collect()
+}
+
+#[test]
+fn steep_only_and_shallow_only_cut_their_own_ground() {
+    let (mesh, bottom) = dome();
+    let surface = Surface::new(&mesh).unwrap();
+    let tool = ball(1, 6.0);
+    let mut op = op(0.0, bottom);
+    op.overlap = Some(1.09);
+    // That is 4.2 degrees on a dome of 15 mm.
+    let past = 5.5;
+    op.areas = SlopeAreas::Steep;
+    let made = slope_finish(&op, &surface, &tool).unwrap();
+    check_rapids(&made.toolpath, &op);
+    let on = steepness_on_the_dome(&made.toolpath, 3.0);
+    let low = on.iter().copied().fold(f64::INFINITY, f64::min);
+    assert!(on.len() > 100 && low > 45.0 - past, "steep only from {low}");
+    op.areas = SlopeAreas::Shallow;
+    let made = slope_finish(&op, &surface, &tool).unwrap();
+    check_rapids(&made.toolpath, &op);
+    let on = steepness_on_the_dome(&made.toolpath, 3.0);
+    let high = on.iter().copied().fold(0.0, f64::max);
+    assert!(
+        on.len() > 100 && high < 45.0 + past,
+        "shallow only to {high}"
+    );
+}
+
+#[test]
+fn an_overlap_not_set_is_the_one_the_operation_tells() {
+    let (mesh, bottom) = dome();
+    let surface = Surface::new(&mesh).unwrap();
+    let tool = ball(1, 6.0);
+    for shallow in [ShallowPasses::Scallop, ShallowPasses::Parallel] {
+        let mut op = op(0.0, bottom);
+        op.shallow = shallow;
+        let auto = slope_finish(&op, &surface, &tool).unwrap().toolpath;
+        op.overlap = Some(op.overlap_for(op.spacing(&tool).unwrap()));
+        let set = slope_finish(&op, &surface, &tool).unwrap().toolpath;
+        assert!(auto == set, "{shallow:?}");
+        op.overlap = Some(1.09);
+        let less = slope_finish(&op, &surface, &tool).unwrap().toolpath;
+        assert!(less.cut_length() < auto.cut_length(), "{shallow:?}");
+    }
+}
+
+#[test]
+fn a_slope_range_leaves_out_the_rest() {
+    let (mesh, bottom) = dome();
+    let surface = Surface::new(&mesh).unwrap();
+    let tool = ball(1, 6.0);
+    for shallow in [ShallowPasses::Scallop, ShallowPasses::Parallel] {
+        let mut op = op(0.0, bottom);
+        op.overlap = Some(1.09);
+        op.shallow = shallow;
+        op.slope_from = Some(20.0);
+        op.slope_to = Some(70.0);
+        let made = slope_finish(&op, &surface, &tool).unwrap();
+        check_rapids(&made.toolpath, &op);
+        assert!(dug(&made.toolpath, &surface, 3.0, 0.03).is_none());
+        let on = steepness_on_the_dome(&made.toolpath, 3.0);
+        let (low, high) = on
+            .iter()
+            .fold((90.0_f64, 0.0_f64), |(a, b), &s| (a.min(s), b.max(s)));
+        // A row stays down where it comes back within one more spacing at
+        // the split, 1.34 mm: 5.1 degrees.
+        let least = match shallow {
+            ShallowPasses::Scallop => 15.5,
+            ShallowPasses::Parallel => 10.7,
+        };
+        assert!(low > least && low < 21.0, "{shallow:?} from {low}");
+        assert!(high < 76.0 && high > 69.0, "{shallow:?} to {high}");
+    }
+    let mut op = op(0.0, bottom);
+    op.slope_from = Some(60.0);
+    op.slope_to = Some(20.0);
+    let why = slope_finish(&op, &surface, &tool).unwrap_err().message;
+    assert!(why.contains("the first less than the second"), "{why}");
+}
+
+#[test]
+fn top_first_goes_from_the_highest_ground_down() {
+    // A cone of 20 degrees on top of a wall.
+    let (mesh, bottom) = hat();
+    let surface = Surface::new(&mesh).unwrap();
+    let tool = ball(1, 6.0);
+    let mut op = op(0.0, bottom);
+    op.cusp = Some(0.05);
+    let cone_first = |op: &SlopeOp| {
+        let made = slope_finish(op, &surface, &tool).unwrap();
+        check_rapids(&made.toolpath, op);
+        let all = places(&made.toolpath, 0.3);
+        let cone = all.iter().position(|p| p[0].hypot(p[1]) < 5.0).unwrap();
+        let wall = all.iter().position(|p| p[2] < bottom + 1.0).unwrap();
+        cone < wall
+    };
+    op.order = SlopeOrder::TopFirst;
+    assert!(cone_first(&op));
+    op.order = SlopeOrder::SteepFirst;
+    assert!(!cone_first(&op));
+}
+
+#[test]
+fn order_by_depth_takes_the_walls_level_by_level() {
+    let surface = Surface::new(&ridges(60.0)).unwrap();
+    let tool = ball(1, 4.0);
+    let mut op = op(0.0, -12.0);
+    op.step_down = Some(1.5);
+    op.stepover = Some(1.0);
+    op.by_depth = true;
+    let made = slope_finish(&op, &surface, &tool).unwrap();
+    check_rapids(&made.toolpath, &op);
+    let passes = passes_down(&made.toolpath);
+    let up = passes.windows(2).filter(|w| w[1].1 > w[0].1 + 1e-6).count();
+    assert_eq!(up, 0, "{passes:?}");
+    let changes = passes.windows(2).filter(|w| w[0].0 != w[1].0).count();
+    assert!(changes >= 5, "{passes:?}");
+}
+
+#[test]
+fn spirals_leave_no_more_than_the_loops_do() {
+    let tool = ball(1, 6.0);
+    for (name, (mesh, bottom), out) in [("dome", dome(), 14.0), ("bowl", bowl(), 18.0)] {
+        let mut op = op(0.0, bottom);
+        op.cusp = Some(0.05);
+        let (plain, loops) = measured(&mesh, &op, &tool, out);
+        op.spiral_steep = true;
+        op.spiral_shallow = true;
+        let (spiral, made) = measured(&mesh, &op, &tool, out);
+        assert!(
+            spiral <= plain.max(0.05) * 1.15 + 0.008,
+            "{name}: {spiral} against {plain}"
+        );
+        let ups = |made: &SlopePath| made.lifts + made.low_lifts;
+        assert!(ups(&made) <= ups(&loops), "{name}: {} lifts", ups(&made));
+        // Down round the walls it stays level nowhere.
+        let long = |p: &Toolpath| places(p, 0.05).len() as f64;
+        let more = long(&made.toolpath) / long(&loops.toolpath);
+        assert!((0.9..1.15).contains(&more), "{name}: {more} times as long");
+    }
+}
+
+/// A level plate with a square block `high` on it, 10 mm wide, its sides 85
+/// degrees steep.
+fn block(high: f64) -> TriMesh {
+    let side = |half: f64, z: f64| {
+        [
+            [-half, -half, z],
+            [half, -half, z],
+            [half, half, z],
+            [-half, half, z],
+        ]
+    };
+    let w = high / 85.0_f64.to_radians().tan();
+    let mut mesh = TriMesh::default();
+    for ring in [side(5.0, high), side(5.0 + w, 0.0), side(20.0, 0.0)] {
+        mesh.vertices.extend(ring);
+    }
+    mesh.triangles.extend([[0, 1, 2], [0, 2, 3]]);
+    for ring in 0..2u32 {
+        for k in 0..4u32 {
+            let (a, b) = (ring * 4 + k, ring * 4 + (k + 1) % 4);
+            mesh.triangles.extend([[a, a + 4, b + 4], [a, b + 4, b]]);
+        }
+    }
+    mesh
+}
+
+#[test]
+fn a_low_step_is_traced_without_level_passes() {
+    let tool = ball(1, 6.0);
+    let mut op = op(5.0, 0.0);
+    op.cusp = Some(0.05);
+    op.split = None;
+    // As low as a letter: the loops follow it over its edge.
+    let surface = Surface::new(&block(0.4)).unwrap();
+    for floors in [false, true] {
+        op.floors = floors;
+        let made = slope_finish(&op, &surface, &tool).unwrap();
+        check_rapids(&made.toolpath, &op);
+        let deep = dug(&made.toolpath, &surface, 3.0, 0.03);
+        assert!(deep.is_none(), "{deep:?}");
+        assert!(made.lifts <= 2, "floors {floors}: {} lifts", made.lifts);
+        let all = places(&made.toolpath, 0.2);
+        // All round it, near the block's sides.
+        for side in [[8.0, 0.0], [-8.0, 0.0], [0.0, 8.0], [0.0, -8.0]] {
+            let near = all.iter().any(|&p| dist2(xy(p), side) < 1.5);
+            assert!(near, "floors {floors}: nothing near {side:?}");
+        }
+        // The level plate far from it only when asked for.
+        let far = all.iter().any(|p| p[0].abs() > 14.0 && p[2] < 0.01);
+        assert_eq!(far, floors);
+    }
+    // A tall one gets levels round it.
+    let surface = Surface::new(&block(6.0)).unwrap();
+    op.top = 8.0;
+    op.floors = false;
+    let made = slope_finish(&op, &surface, &tool).unwrap();
+    let levels = passes_down(&made.toolpath);
+    assert!(levels.len() > 5, "{levels:?}");
+}
+
+/// The triangles of a mesh whose middles `is` says.
+fn some_of(mesh: &TriMesh, is: impl Fn(P3) -> bool) -> TriMesh {
+    let middle = |t: &[u32; 3]| -> P3 {
+        std::array::from_fn(|i| t.iter().map(|&v| mesh.vertices[v as usize][i]).sum::<f64>() / 3.0)
+    };
+    TriMesh {
+        vertices: mesh.vertices.clone(),
+        triangles: mesh
+            .triangles
+            .iter()
+            .copied()
+            .filter(|t| is(middle(t)))
+            .collect(),
+    }
+}
+
+/// Slope finishing of `mesh` clear of the faces `is` says: no gouge, no
+/// rapid low down, nowhere nearer to them than `clearance`; the places it
+/// cuts.
+fn kept_clear(
+    mesh: &TriMesh,
+    op: &SlopeOp,
+    clearance: f64,
+    is: impl Fn(P3) -> bool,
+) -> (Vec<P3>, SlopePath) {
+    let tool = ball(1, 6.0);
+    let surface = Surface::new(mesh).unwrap();
+    let faces = Surface::new(&some_of(mesh, is)).unwrap();
+    let avoid = Avoid {
+        faces: &faces,
+        clearance,
+    };
+    let made = slope_finish_clear_of(op, &surface, &tool, Some(avoid)).unwrap();
+    check_rapids(&made.toolpath, op);
+    let deep = dug(&made.toolpath, &surface, 3.0, 0.03);
+    assert!(deep.is_none(), "{deep:?}");
+    let near = dug(&made.toolpath, &faces, 3.0, 0.02 - clearance);
+    assert!(near.is_none(), "too near by {near:?}");
+    (places(&made.toolpath, 0.1), made)
+}
+
+#[test]
+fn faces_to_avoid_keep_their_clearance() {
+    let mesh = block(6.0);
+    let mut op = op(8.0, 0.0);
+    op.split = None;
+    op.floors = true;
+    let on_plate = |p: P3| p[2] < 1e-6;
+    let deep = |all: &[P3]| all.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min);
+    for shallow in [ShallowPasses::Scallop, ShallowPasses::Parallel] {
+        op.shallow = shallow;
+        for clearance in [0.0, 0.3, 1.0] {
+            let what = format!("{shallow:?}, {clearance}");
+            // The plate avoided: down the block's walls to the clearance.
+            let (all, made) = kept_clear(&mesh, &op, clearance, on_plate);
+            let low = deep(&all);
+            assert!((low - clearance).abs() < 0.02, "{what}: down to {low}");
+            assert!(all.iter().any(|p| (p[2] - 6.0).abs() < 1e-3), "{what}");
+            assert!(made.lifts <= 3, "{what}: {} lifts", made.lifts);
+            // The block avoided: the plate up to the clearance from it.
+            let (all, made) = kept_clear(&mesh, &op, clearance, |p| !on_plate(p));
+            assert!(
+                all.iter()
+                    .all(|p| p[2] < 1e-3 || dist2(xy(*p), [0.0; 2]) > 8.0)
+            );
+            let near = |p: &&P3| p[2] < 1e-3 && p[1].abs() < 3.0;
+            let nearest = all
+                .iter()
+                .filter(near)
+                .map(|p| p[0].abs())
+                .fold(f64::INFINITY, f64::min);
+            // The foot of the wall, the ball beside its 85 degrees.
+            let foot = 5.0 + 6.0 / 85.0_f64.to_radians().tan();
+            let beside =
+                (3.0 + clearance) / 85.0_f64.to_radians().sin() - 3.0 / 85.0_f64.to_radians().tan();
+            let gap = nearest - (foot + beside);
+            assert!((-0.03..0.1).contains(&gap), "{what}: {gap} from the wall");
+            // Rows end one after the other round the corners of the clearance.
+            let most = if shallow == ShallowPasses::Parallel {
+                10
+            } else {
+                4
+            };
+            assert!(made.lifts <= most, "{what}: {} lifts", made.lifts);
+        }
+    }
+    // Every face avoided leaves nothing.
+    let surface = Surface::new(&mesh).unwrap();
+    let avoid = Avoid {
+        faces: &surface,
+        clearance: 0.0,
+    };
+    let why = slope_finish_clear_of(&op, &surface, &ball(1, 6.0), Some(avoid)).unwrap_err();
+    assert!(why.message.contains("nothing to cut"), "{}", why.message);
+    let avoid = Avoid {
+        faces: &surface,
+        clearance: -1.0,
+    };
+    let why = slope_finish_clear_of(&op, &surface, &ball(1, 6.0), Some(avoid)).unwrap_err();
+    assert!(why.message.contains("clearance"), "{}", why.message);
+}
+
+/// A clamp beside the block, no part of the bodies, up to Z 30.
+#[test]
+fn a_clamp_to_avoid_higher_than_the_retract_height_is_refused() {
+    let surface = Surface::new(&block(6.0)).unwrap();
+    let mut clamp = turned(&[(0.001, 30.0), (2.0, 30.0), (2.0, 0.0)], 24);
+    for v in &mut clamp.vertices {
+        v[0] += 12.0;
+    }
+    let clamp = Surface::new(&clamp).unwrap();
+    let avoid = Avoid {
+        faces: &clamp,
+        clearance: 1.0,
+    };
+    let tool = ball(1, 6.0);
+    let mut op = op(8.0, 0.0);
+    op.floors = true;
+    for retract in [13.0, 30.5] {
+        op.heights.retract = retract;
+        op.heights.clearance = 40.0;
+        let why = slope_finish_clear_of(&op, &surface, &tool, Some(avoid)).unwrap_err();
+        assert_eq!(
+            why.message,
+            "The faces to avoid reach up to the retract height with their clearance: raise it above them."
+        );
+    }
+    op.heights.retract = 32.0;
+    let made = slope_finish_clear_of(&op, &surface, &tool, Some(avoid)).unwrap();
+    check_rapids(&made.toolpath, &op);
+    let near = dug(&made.toolpath, &clamp, 3.0, 0.02 - 1.0);
+    assert!(near.is_none(), "too near by {near:?}");
+}
+
+#[test]
+fn what_is_not_avoided_is_cut_as_ever() {
+    for (mesh, bottom) in [dome(), bowl(), hat()] {
+        let mut op = op(0.0, bottom);
+        op.cusp = Some(0.05);
+        op.stock_to_leave = 0.0;
+        let surface = Surface::new(&mesh).unwrap();
+        for spiral in [false, true] {
+            op.spiral_steep = spiral;
+            op.spiral_shallow = spiral;
+            // One half of it avoided: the other is cut to the same cusps.
+            let (_, made) = kept_clear(&mesh, &op, 0.2, |p| p[0] < 0.0);
+            let (left, at) = cusp_left(
+                &made.toolpath,
+                &surface,
+                3.0,
+                3.0,
+                ([0.0, -12.0], [12.0, 12.0]),
+                // Not in the sharp corners of the half, where loops turn.
+                |p| (p[0] > 7.0 || (p[0] > 4.0 && p[1].abs() < 3.0)) && p[0].hypot(p[1]) < 11.0,
+            );
+            // 0.05, and more in the middle where loops of two sides meet.
+            assert!(left < 0.09, "{bottom}, spiral {spiral}: {left} at {at:?}");
+        }
+    }
+}
+
+#[test]
+fn loops_that_meet_leave_no_more_between_them() {
+    // A shallow ring round a steep post, narrower and wider: the loops from
+    // its two borders meet with every gap between them.
+    let tool = ball(1, 6.0);
+    let mut worst = (0.0, 0.0, [0.0; 2]);
+    for k in 0..10 {
+        let edge = 16.0 + 0.25 * f64::from(k);
+        let mesh = turned(
+            &[
+                (0.0, 5.0),
+                (4.0, 5.0),
+                (4.5, 0.0),
+                (edge, -2.0),
+                (edge + 4.0, -2.0),
+            ],
+            96,
+        );
+        let mut op = op(5.0, -2.0);
+        op.cusp = Some(0.05);
+        let surface = Surface::new(&mesh).unwrap();
+        let made = slope_finish(&op, &surface, &tool).unwrap();
+        check_rapids(&made.toolpath, &op);
+        let deep = dug(&made.toolpath, &surface, 3.0, 0.03);
+        assert!(deep.is_none(), "{deep:?}");
+        let (left, at) = cusp_left(
+            &made.toolpath,
+            &surface,
+            3.0,
+            3.0,
+            ([-edge; 2], [edge; 2]),
+            |p| (8.5..edge - 0.5).contains(&p[0].hypot(p[1])),
+        );
+        assert!(made.lifts <= 5, "{edge}: {} lifts", made.lifts);
+        if left > worst.0 {
+            worst = (left, edge, at);
+        }
+    }
+    assert!(worst.0 <= 1.15 * 0.05 + 0.008, "{worst:?}");
+}
+
+#[test]
+fn a_large_step_down_links_no_farther_than_the_tool_is_wide() {
+    // Terraces: walls 6 mm high with level steps 9 mm wide between them.
+    let mesh = drawn(
+        &[
+            (-30.0, 0.0),
+            (0.0, 0.0),
+            (0.01, -6.0),
+            (9.0, -6.0),
+            (9.01, -12.0),
+            (30.0, -12.0),
+        ],
+        -15.0,
+        15.0,
+    );
+    let surface = Surface::new(&mesh).unwrap();
+    let mut op = op(0.0, -12.0);
+    op.stepover = Some(1.0);
+    op.step_down = Some(6.0);
+    op.overlap = Some(0.5);
+    let made = slope_finish(&op, &surface, &ball(1, 4.0)).unwrap();
+    check_rapids(&made.toolpath, &op);
+    assert!(dug(&made.toolpath, &surface, 2.0, 0.03).is_none());
+    let mut at: Option<P3> = None;
+    for m in &made.toolpath.moves {
+        let to = m.to();
+        if let (Some(a), Move::Line { .. }) = (at, m)
+            && to[1].abs() < 11.0
+            && a[1].abs() < 11.0
+        {
+            assert!((to[0] - a[0]).abs() < 4.0 + 1e-6, "{a:?} to {to:?}");
+        }
+        at = Some(to);
+    }
+}
+
+/// A ledge before a tall wall: a shank wider than the ball stays off the
+/// wall, on the rows of the ledge as on the levels down the wall.
+#[test]
+fn a_wide_shank_stays_off_the_wall() {
+    let mesh = drawn(
+        &[(-10.0, 0.0), (0.0, 0.0), (0.0, -20.0), (20.0, -20.0)],
+        0.0,
+        10.0,
+    );
+    let surface = Surface::new(&mesh).unwrap();
+    let mut op = op(0.0, -20.0);
+    (op.floors, op.cusp) = (true, Some(0.1));
+    let mut tool = ball(1, 2.0);
+    (tool.flute_length, tool.length) = (4.0, 40.0);
+    let held = |path: &Toolpath, tool: &Tool| {
+        crate::ops::held_by_shank(&surface, tool, [0.0; 2], path).unwrap()
+    };
+    // How near the wall the tool comes, across the middle of it.
+    let near = |path: &Toolpath| {
+        let ends: Vec<P3> = path.moves.iter().map(Move::to).collect();
+        let across = ends.windows(2).filter_map(|w| {
+            let t = (5.0 - w[0][1]) / (w[1][1] - w[0][1]);
+            let on = |k: usize| w[0][k] + (w[1][k] - w[0][k]) * t;
+            ((0.0..=1.0).contains(&t) && on(2) < -6.0).then(|| on(0))
+        });
+        across.fold(f64::INFINITY, f64::min)
+    };
+    let path = slope_finish(&op, &surface, &tool).unwrap().toolpath;
+    assert!((near(&path) - 1.0).abs() < 0.02, "{}", near(&path));
+    assert_eq!(held(&path, &tool), 0.0);
+    tool.shank = Some(crate::tool::Shank {
+        diameter: 6.0,
+        neck: None,
+    });
+    // The shank starts 4 mm over the tip, 3 mm wide and 0.2 clear.
+    let path = slope_finish(&op, &surface, &tool).unwrap().toolpath;
+    assert!(near(&path) > 3.19, "{}", near(&path));
+    assert!(held(&path, &tool) > 1.0);
+}
+
+/// Typed under the top of the part, the Feed Height is no place to rapid
+/// down to over it.
+#[test]
+fn no_rapid_goes_into_the_part_with_a_feed_height_below_its_top() {
+    let (mesh, bottom) = dome();
+    let surface = Surface::new(&mesh).unwrap();
+    let tool = ball(1, 6.0);
+    let cutter = SurfaceCutter::of_tool(&tool).unwrap();
+    let mut op = op(-10.0, bottom);
+    op.heights = Heights {
+        clearance: 15.0,
+        retract: 5.0,
+        feed: Some(-8.0),
+    };
+    let rows = crate::ops::RasterOp {
+        boundary: None,
+        angle: 0.0,
+        stepover: Some(2.0),
+        top: op.top,
+        bottom,
+        heights: op.heights,
+        stock_to_leave: 0.0,
+        max_slope: None,
+        cutting: cutting(),
+        tolerance: None,
+    };
+    let slope = slope_finish(&op, &surface, &tool).unwrap().toolpath;
+    let raster = crate::ops::raster(&rows, &surface, &tool).unwrap();
+    for (name, path) in [("slope", slope), ("raster", raster)] {
+        // The dome's top is cut, so the tool came down over it.
+        assert!(places(&path, 0.5).iter().any(|p| p[2] > -1.0), "{name}");
+        for m in &path.moves {
+            if let Move::Rapid { to } = *m {
+                let into = surface.rests_above(&cutter, xy(to), to[2] + 1e-6);
+                assert!(!into, "{name}: a rapid to {to:?}");
+            }
+        }
+    }
+}
+
+/// A large overlap runs the passes on farther; it leaves no short wall out.
+#[test]
+fn the_wall_of_a_small_hole_is_cut_with_a_large_overlap() {
+    // 7 mm wide: the center of the ball goes round it on 1 mm.
+    let hole = [(0.0, -10.0), (3.49, -10.0), (3.5, 0.0), (20.0, 0.0)];
+    let surface = Surface::new(&turned(&hole, 96)).unwrap();
+    let mut op = op(0.0, -9.0);
+    for overlap in [None, Some(10.0)] {
+        op.overlap = overlap;
+        let made = slope_finish(&op, &surface, &ball(1, 6.0)).unwrap();
+        let down = places(&made.toolpath, 0.1)
+            .into_iter()
+            .filter(|p| p[2] < -5.0 && (p[0].hypot(p[1]) - 0.5).abs() < 0.05)
+            .count();
+        assert!(down > 50, "{overlap:?}: {down} places on the wall");
+    }
+}
+
+#[test]
+fn rows_step_over_along_the_edge_of_the_area() {
+    // They end on the edge itself: of the parts, and of a boundary.
+    let surface = Surface::new(&block(6.0)).unwrap();
+    let mut op = op(8.0, 0.0);
+    op.floors = true;
+    op.shallow = ShallowPasses::Parallel;
+    let sides = Contour::rectangle([-15.0, -14.0], [15.0, 14.0]);
+    for boundary in [None, Some(Region::new(sides, Vec::new()))] {
+        op.boundary = boundary;
+        for overlap in [None, Some(4.0)] {
+            op.overlap = overlap;
+            let made = slope_finish(&op, &surface, &ball(1, 6.0)).unwrap();
+            assert!(made.lifts <= 3, "{overlap:?}: {} lifts", made.lifts);
+        }
+    }
+}
+
+/// The most (mm) that the fast ways of `path` (over the cutting feed, and
+/// the rapids) take off a whole block round `surface`, never roughed, and
+/// where.
+fn fast_through(
+    path: &Toolpath,
+    op: &SlopeOp,
+    surface: &Surface,
+    tool: &Tool,
+    step: f64,
+) -> (f64, P3) {
+    use crate::stock::{Cutter, HeightMap};
+    let (lo, hi) = surface.bounds();
+    let block = crate::machine::Bounds {
+        min: [lo[0] - 1.0, lo[1] - 1.0, op.bottom - 1.0],
+        max: [hi[0] + 1.0, hi[1] + 1.0, op.top],
+    };
+    let mut stock = HeightMap::of_box(&block, step, 60_000_000);
+    let cutter = Cutter::of(tool);
+    let mut worst = (0.0, [0.0; 3]);
+    let mut at: Option<P3> = None;
+    for m in &path.moves {
+        let to = m.to();
+        if let Some(a) = at {
+            let taken = stock.cut_line(&cutter, a, to);
+            let fast = match m {
+                Move::Line { feed, .. } => *feed > op.cutting.feed,
+                _ => true,
+            };
+            if fast && taken.depth > worst.0 {
+                worst = (taken.depth, taken.at.unwrap_or(to));
+            }
+        }
+        at = Some(to);
+    }
+    worst
+}
+
+/// The ways between the cuts that run fast take nothing off, neither the low
+/// ones nor the rapids.
+#[test]
+fn the_low_ways_touch_no_stock() {
+    let tool = ball(1, 6.0);
+    let mut low = 0;
+    for (name, (mesh, bottom)) in [("bowl", bowl()), ("hat", hat()), ("dome", dome())] {
+        let surface = Surface::new(&mesh).unwrap();
+        for shallow in [ShallowPasses::Scallop, ShallowPasses::Parallel] {
+            let mut op = op(0.0, bottom);
+            op.shallow = shallow;
+            op.cusp = Some(0.05);
+            op.fast_feed = Some(9000.0);
+            let made = slope_finish(&op, &surface, &tool).unwrap();
+            check_rapids(&made.toolpath, &op);
+            low += made.low_lifts;
+            let (deep, at) = fast_through(&made.toolpath, &op, &surface, &tool, 0.2);
+            assert!(deep < 0.01, "{name}, {shallow:?}: {deep:.3} mm at {at:?}");
+            // No way across is below the clamps' height.
+            op.lowest_way = Some(-0.5);
+            let over = slope_finish(&op, &surface, &tool).unwrap();
+            let mut at: Option<P3> = None;
+            for m in &over.toolpath.moves {
+                let to = m.to();
+                if let (Some(a), Move::Line { feed, .. }) = (at, m)
+                    && *feed > op.cutting.feed
+                    && dist2(xy(a), xy(to)) > 1e-9
+                {
+                    assert!(a[2].min(to[2]) >= -0.5 - 1e-9, "{a:?} {to:?}");
+                }
+                at = Some(to);
+            }
+        }
+    }
+    assert!(low > 0);
+}
+
+/// Over a face to avoid the stock still stands, a narrow one or a wide one:
+/// the low ways touch none of it.
+#[test]
+fn the_low_ways_keep_off_what_stands_on_a_face_to_avoid() {
+    let tool = ball(1, 6.0);
+    let mut low = 0;
+    for (name, (mesh, bottom)) in [("bowl", bowl()), ("dome", dome())] {
+        let surface = Surface::new(&mesh).unwrap();
+        for half in [1.0, 3.0, 7.0] {
+            let patch = some_of(&mesh, |m| m[0].abs() < half && m[1].abs() < 2.0 * half);
+            assert!(!patch.triangles.is_empty(), "{name}, {half}");
+            let faces = Surface::new(&patch).unwrap();
+            let mut op = op(0.0, bottom);
+            op.cusp = Some(0.05);
+            op.fast_feed = Some(9000.0);
+            let avoid = Avoid {
+                faces: &faces,
+                clearance: 0.0,
+            };
+            let made = slope_finish_clear_of(&op, &surface, &tool, Some(avoid)).unwrap();
+            check_rapids(&made.toolpath, &op);
+            low += made.low_lifts;
+            let (deep, at) = fast_through(&made.toolpath, &op, &surface, &tool, 0.2);
+            assert!(deep < 0.01, "{name}, {half}: {deep:.3} mm at {at:?}");
+        }
+    }
+    assert!(low > 0);
+}
+
+/// A bar with a level top, running narrower along X, its sides going down at
+/// `wall` degrees with a round of 8 mm between, in strips of `turn` degrees.
+fn bar(wall: f64, turn: f64) -> TriMesh {
+    let n = (wall / turn).round() as usize;
+    let mut half = vec![[0.0, 0.0], [6.0, 0.0]];
+    for i in 1..=n {
+        let a = (wall * i as f64 / n as f64).to_radians();
+        half.push([6.0 + 8.0 * a.sin(), 8.0 * (1.0 - a.cos())]);
+    }
+    let [y, z] = half[half.len() - 1];
+    let up = 14.0 - z;
+    half.push([y + up / wall.to_radians().tan(), 14.0]);
+    let mut across: Vec<P2> = half[1..].iter().rev().map(|p| [-p[0], p[1]]).collect();
+    across.extend(&half);
+    let k = across.len() as u32;
+    let mut vertices = Vec::new();
+    for (x, less) in [(0.0, 0.0), (120.0, 3.0)] {
+        for p in &across {
+            let y = if p[0] == 0.0 {
+                0.0
+            } else {
+                p[0] - less * p[0].signum()
+            };
+            // (Rounded as a mesh from a file is.)
+            vertices.push([x, y, 14.0 - p[1]].map(|v| (v * 1e4).round() / 1e4));
+        }
+    }
+    let triangles = (0..k - 1)
+        .flat_map(|i| [[i, i + k, i + 1], [i + 1, i + k, i + k + 1]])
+        .collect();
+    TriMesh {
+        vertices,
+        triangles,
+    }
+}
+
+/// The loops along a bar that narrows run straight, though the outline
+/// they follow crosses the grid's rows, and also with its walls at the very
+/// angle the loops run on to, or at the split angle.
+#[test]
+fn the_loops_along_a_narrowing_bar_are_straight() {
+    let tool = ball(1, 6.0);
+    for wall in [70.0, STEEPEST, 85.0] {
+        let surface = Surface::new(&bar(wall, 7.0)).unwrap();
+        let mut op = op(14.0, 0.0);
+        op.floors = true;
+        op.cusp = Some(0.05);
+        op.areas = SlopeAreas::Shallow;
+        let made = slope_finish(&op, &surface, &tool).unwrap();
+        // Along the middle of the bar, off the loops' ends and the ways
+        // from one to the next: no pass turns more than the walls do.
+        let mut last: Option<P3> = None;
+        let mut turned = 0.0;
+        let mut long = 0.0;
+        for m in &made.toolpath.moves {
+            let to = m.to();
+            if let (Some(a), Move::Line { .. }) = (last, m) {
+                let (dx, dy) = ((to[0] - a[0]).abs(), (to[1] - a[1]).abs());
+                let on = to[0].max(a[0]).min(90.0) - to[0].min(a[0]).max(30.0);
+                if on > 0.0 && dy < 0.2 * dx {
+                    long += on;
+                    if dy > 0.03 * dx {
+                        turned += on;
+                    }
+                }
+            }
+            last = Some(to);
+        }
+        assert!(long > 600.0, "{wall}: {long}");
+        println!("{wall}: {turned:.1} of {long:.1} mm");
+        assert!(turned < 0.05 * long, "{wall}: {turned} of {long} mm");
+    }
+}
+
+/// A round post in the middle, no part of the bodies: 16 mm across, its top
+/// at Z 10.
+fn post() -> TriMesh {
+    turned(&[(0.001, 10.0), (8.0, 10.0), (8.0, 0.0)], 96)
+}
+
+/// A level plate of 40 mm at Z 0, the post on it.
+fn plate() -> TriMesh {
+    drawn(&[(-20.0, 0.0), (20.0, 0.0)], -20.0, 20.0)
+}
+
+/// The low way from `from` to `to` on the plate cut as near to the post as
+/// the tool's side comes: how high it is; none when there is none.
+fn low_way_by_the_post(from: P2, to: P2, avoided: bool, within: Option<&Area>) -> Option<f64> {
+    let tool = ball(1, 6.0);
+    let (plate, post) = (
+        Surface::new(&plate()).unwrap(),
+        Surface::new(&post()).unwrap(),
+    );
+    let grown = SurfaceCutter::of_tool(&tool).unwrap();
+    let kept_off = avoided.then(|| KeptOff {
+        faces: &post,
+        grown: grown.grown(OFF),
+        off: OFF,
+    });
+    let grid = Grid::covering([-23.0; 2], [23.0; 2], 0.5).unwrap();
+    let ground = Ground::new(
+        &plate,
+        grown,
+        0.0,
+        kept_off,
+        0.0,
+        DEFAULT_SPLIT,
+        [0.0, 90.0],
+        false,
+        1.0,
+        0.35,
+        grid,
+    )
+    .unwrap();
+    let cutting = cutting();
+    let mut b = PathBuilder::new();
+    let mut around = 11.02;
+    while around < 18.0 {
+        b.rapid([around, 0.0, 15.0]);
+        for k in 0..=96 {
+            let (sin, cos) = (std::f64::consts::TAU * f64::from(k) / 96.0).sin_cos();
+            b.line([around * cos, around * sin, 0.0], cutting.feed);
+        }
+        let end = b.at().unwrap();
+        b.rapid([end[0], end[1], 15.0]);
+        around += 0.3;
+    }
+    b.rapid([from[0], from[1], 15.0]);
+    b.line([from[0], from[1], 0.0], cutting.plunge_feed);
+    let mut maker = Maker {
+        b,
+        ground: &ground,
+        heights: Heights {
+            clearance: 25.0,
+            retract: 15.0,
+            feed: None,
+        },
+        cutting: &cutting,
+        no_engagement_feed: cutting.feed,
+        fast_feed: 9000.0,
+        tolerance: TOLERANCE,
+        been: Been::new(Cutter::of(&tool), [-26.0; 2], [26.0; 2], 0.346),
+        lowest_way: f64::NEG_INFINITY,
+        lifts: 0,
+        low_lifts: 0,
+        round: 0.6,
+        off: Vec::new(),
+        area: within,
+    };
+    maker.been.follow(maker.b.moves());
+    maker.low_way([to[0], to[1], 0.0]).map(|(_, hop)| hop.z)
+}
+
+/// Beside a clamp the stock map lets anything stand in the tool's rim, half
+/// a millimeter of the clamp too.
+#[test]
+fn a_low_way_does_not_cut_the_corner_of_a_clamp_or_of_the_boundary() {
+    // Past the post's side: the tool's own side would be 0.5 mm into it.
+    let past = ([-3.4, 10.5], [3.4, 10.5]);
+    let clear = ([-3.4, 14.0], [3.4, 14.0]);
+    // By the ground alone there is a way there, under the post's top.
+    let low = low_way_by_the_post(past.0, past.1, false, None);
+    assert!(low.is_some_and(|z| z < 10.0), "{low:?}");
+    assert_eq!(low_way_by_the_post(past.0, past.1, true, None), None);
+    // A Boundary drawn round the post, for the tool's center.
+    let ring = Area::of_region(&Region::new(
+        Contour::rectangle([-19.0, -19.0], [19.0, 19.0]),
+        vec![Contour::circle([0.0, 0.0], 11.01)],
+    ));
+    assert_eq!(
+        low_way_by_the_post(past.0, past.1, false, Some(&ring)),
+        None
+    );
+    // Farther out it stays low.
+    for (avoided, within) in [(true, None), (false, Some(&ring))] {
+        let low = low_way_by_the_post(clear.0, clear.1, avoided, within);
+        assert!(low.is_some_and(|z| z < 10.0), "{avoided}: {low:?}");
+    }
+}
+
+/// Of a whole operation round the post every move below its top stays off
+/// it, whatever its feed.
+#[test]
+fn every_way_round_a_clamp_keeps_off_it() {
+    let (tool, post) = (ball(1, 6.0), Surface::new(&post()).unwrap());
+    let surface = Surface::new(&plate()).unwrap();
+    let ring = Region::new(
+        Contour::rectangle([-19.0, -19.0], [19.0, 19.0]),
+        vec![Contour::circle([0.0, 0.0], 11.01)],
+    );
+    let mut low = 0;
+    for shallow in [ShallowPasses::Scallop, ShallowPasses::Parallel] {
+        for (stepover, avoided) in [(None, true), (Some(1.0), true), (Some(1.0), false)] {
+            let what = format!("{shallow:?}, {stepover:?}, avoided {avoided}");
+            let mut op = op(5.0, 0.0);
+            op.split = None;
+            op.floors = true;
+            op.cusp = None;
+            op.shallow = shallow;
+            op.stepover = stepover;
+            op.heights.retract = 15.0;
+            op.heights.clearance = 25.0;
+            op.fast_feed = Some(9000.0);
+            op.boundary = (!avoided).then(|| ring.clone());
+            let avoid = avoided.then_some(Avoid {
+                faces: &post,
+                clearance: 0.0,
+            });
+            let made = slope_finish_clear_of(&op, &surface, &tool, avoid).unwrap();
+            check_rapids(&made.toolpath, &op);
+            low += made.low_lifts;
+            let near = dug(&made.toolpath, &post, 3.0, 0.03);
+            assert!(near.is_none(), "{what}: into the post by {near:?}");
+        }
+    }
+    assert!(low > 0, "no low way at all");
+}

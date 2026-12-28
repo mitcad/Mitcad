@@ -65,7 +65,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             (Some(k), GeoRef::Edge { at: pick, name }) => {
                 self.snap_on_edge(component, k, *pick, name.as_deref(), at)
             }
-            (Some(k), GeoRef::Face { at: pick, name }) => {
+            (Some(k), GeoRef::Face { at: pick, name, .. }) => {
                 self.snap_on_face(component, k, *pick, name.as_deref(), at)
             }
             (Some(SnapKind::Centre), GeoRef::SketchCurve { sketch, curve }) => {
@@ -80,7 +80,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         notes.push(
             match snap {
                 Some(SnapKind::Centre) => {
-                    "the centre of an edge, face or curve it snaps to is fixed where it is now"
+                    "the center of an edge, face or curve it snaps to is fixed where it is now"
                 }
                 Some(SnapKind::Middle) => {
                     "the middle of an edge, face or curve it snaps to is fixed where it is now"

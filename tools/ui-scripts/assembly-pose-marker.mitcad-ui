@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: MIT
+# The move arrows left of a component's eye in the Browser (mitcad#7377,
+# cloud report 2570) say what a click on them shows, on drag-warning.json:
+# Loose:1 (occurrence 2 of the components query), held by no joint, is
+# built 20 mm along X. The front view:
+#   1. Loose:1 dragged in the view (the report's case): its row has the
+#      arrows, and their tooltip.
+#   2. A click on the arrows: the component where it is built, no arrows.
+#   3. Pose > Assembly Pose in the row's menu: the pose shown again.
+#   4. Pose > Reset Pose: where it is built, its Assembly Pose still on;
+#      turned off and on again it stays there, with the same tooltip.
+#   5. Turned off; Pose > Pose Component… 30 mm along X: the same tooltip.
+# None of it is an undo step. Run by tools/ui-assembly-pose-marker-test.sh
+# in the Floating and the Docked layout.
+expect-ever 'View area' 30
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.front
+wait-idle
+command view.fit
+wait-idle
+capture-undo-depth start
+capture-model-number builtx '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${builtx} 20
+expect-never '^Browser isolated marker '
+
+# 1. The drag.
+mark
+pointer-logged move '^Body F3[.]b0 in O3 at ' none 0 0
+wait-log '^Drag hint: Drag to pose Loose:1' 10
+drag-from '^Body F3[.]b0 in O3 at ' 40 0
+wait-log '^Posed Loose:1 by \(' 30
+wait-log '^Browser assembly pose marker Root/Loose:1: on$' 20
+wait-log '^Browser isolated marker Root/Loose:1 tooltip "Click to turn off Assembly Pose and show the component as built"$' 10
+wait-idle
+capture-model-number posedx '{"query":"components"}' occurrences.2.world.0.3
+expect-less ${builtx} ${posedx}
+
+# 2. The click: as built, the arrows gone.
+mark
+click-logged '^Browser isolated marker Root/Loose:1 at '
+wait-log '^Browser assembly pose click Root/Loose:1$' 10
+wait-log '^Assembly Pose off Loose:1$' 20
+wait-log '^Browser assembly pose marker Root/Loose:1: none$' 20
+wait-log '^Browser isolated marker Root/Loose:1 out of sight$' 10
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${builtx} 1e-9 1e-6
+
+# 3. The menu's entry: the pose was kept.
+mark
+context-menu-logged '^Browser Root/Loose:1 at ' 'Pose/Assembly Pose'
+wait-log '^Assembly Pose on Loose:1$' 20
+wait-log '^Browser assembly pose marker Root/Loose:1: on$' 20
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${posedx} 1e-9 1e-6
+
+# 4. Reset Pose clears it: off and on again, nothing is displaced.
+mark
+context-menu-logged '^Browser Root/Loose:1 at ' 'Pose/Reset Pose'
+wait-log '^Reset pose of Loose:1$' 20
+wait-idle
+expect-no-log '^Browser assembly pose marker Root/Loose:1: none$'
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${builtx} 1e-9 1e-6
+mark
+click-logged '^Browser isolated marker Root/Loose:1 at '
+wait-log '^Browser isolated marker Root/Loose:1 out of sight$' 20
+wait-idle
+mark
+context-menu-logged '^Browser Root/Loose:1 at ' 'Pose/Assembly Pose'
+wait-log '^Browser assembly pose marker Root/Loose:1: on$' 20
+wait-log '^Browser isolated marker Root/Loose:1 tooltip "Click to turn off Assembly Pose and show the component as built"$' 10
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} ${builtx} 1e-9 1e-6
+
+# 5. Pose Component… turns it on again.
+mark
+click-logged '^Browser isolated marker Root/Loose:1 at '
+wait-log '^Browser isolated marker Root/Loose:1 out of sight$' 20
+wait-idle
+mark
+context-menu-logged '^Browser Root/Loose:1 at ' 'Pose/Pose Component…'
+wait-log '^Command Pose Component started' 20
+wait-log '^Panel Pose Component input tx at ' 20
+wait-idle
+mark
+type-in '^Panel Pose Component input tx at ' '30 mm'
+wait-log '^Preview Pose Component: ok' 30
+wait-idle
+mark
+key Return
+wait-log '^Posed 1 \(' 30
+wait-log '^Browser assembly pose marker Root/Loose:1: on$' 20
+wait-log '^Browser isolated marker Root/Loose:1 tooltip "Click to turn off Assembly Pose and show the component as built"$' 10
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.world.0.3
+expect-near ${x} 50 1e-9 1e-6
+expect-undo-depth ${start} 0
+expect-never 'Recompute failed|TestDriver: FAIL'

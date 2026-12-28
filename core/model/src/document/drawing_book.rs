@@ -211,7 +211,7 @@ pub(super) fn offered(state: &DocState) -> Vec<SourceDrawing> {
                         kind: v.kind.key().to_owned(),
                         sheet: si,
                         sheet_name: sheet.name.clone(),
-                        label: sheet.label(v.id),
+                        label: sheet.named_label(v.id),
                         model_space: v.model_space_number,
                     })
                 })

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "SettingField.hpp"
+#include "PatternIcons.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -41,7 +42,10 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/Numbers.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/NativeDialogs.hpp"
+#include "LibraryChangesBar.hpp"
+#include "SlicerDefaultChoice.hpp"
 
 namespace mitcad {
 namespace {
@@ -178,7 +182,9 @@ class OutlineDialog : public QDialog {
   Q_DECLARE_TR_FUNCTIONS(mitcad::OutlineDialog)
 
 public:
-  OutlineDialog(const PrintKey& key, const QJsonValue& points, QWidget* parent) : QDialog(parent) {
+  // `offerDefault`: a Slicer default button, whose points are null.
+  OutlineDialog(const PrintKey& key, const QJsonValue& points, QWidget* parent, bool offerDefault = false)
+      : QDialog(parent) {
     setWindowTitle(key.name);
     auto* layout = new QVBoxLayout(this);
     const QJsonArray given = points.toArray();
@@ -252,6 +258,12 @@ public:
     m_error->hide();
     layout->addWidget(m_error);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    if (offerDefault) {
+      addSlicerDefaultButton(buttons, [this] {
+        m_value = QJsonValue();
+        accept();
+      });
+    }
     layout->addWidget(buttons);
 
     const bool rectangle = given.isEmpty() || isRectangle(given, minX, minY, maxX, maxY);
@@ -411,11 +423,15 @@ void SettingField::build() {
     return m_line;
   };
   const auto comboField = [this]() {
-    auto* combo = new QComboBox;
-    m_combo = combo;
+    // A pattern's names have their icons (mitcad#7112).
+    m_combo = isPrintPatternKey(m_key.key) ? new PatternComboBox(m_key.key) : new QComboBox;
     m_combo->setPlaceholderText(tr("Slicer default"));
     connect(m_combo, &QComboBox::activated, this, [this](int index) {
       const QVariant data = m_combo->itemData(index);
+      if (!data.isValid()) { // Slicer default (setLibraryValue)
+        clearValue();
+        return;
+      }
       commit(data.typeId() == QMetaType::Bool ? QJsonValue(data.toBool()) : QJsonValue(data.toString()));
     });
     return m_combo;
@@ -524,19 +540,17 @@ void SettingField::build() {
   editor->addStretch(0);
   // ↺ right after the field; every field has the same width, so the ↺ of
   // a form make one column.
-  m_clear = new QToolButton;
-  m_clear->setText(QStringLiteral("↺"));
-  m_clear->setAutoRaise(true);
+  m_clear = makeResetValueButton();
   // A name, not a rule (mitcad#655).
   m_clear->setAccessibleName(tr("Reset"));
   m_clear->setToolTip(tr("Reset"));
-  m_clear->setFocusPolicy(Qt::NoFocus);
-  m_clear->setFixedWidth(24);
   connect(m_clear, &QToolButton::clicked, this, [this] {
+    // The library's value in a copy of its item (mitcad#7111), else none.
+    const QJsonValue back = m_compared ? m_library : QJsonValue();
     if (m_slicer.isEmpty()) {
-      commit(QJsonValue());
+      commit(back);
     } else {
-      commitPreset(QString()); // this slicer's entry only (mitcad#1062)
+      commitPreset(back.toString().trimmed()); // this slicer's entry only (mitcad#1062)
     }
   });
   box->addWidget(m_editor);
@@ -604,6 +618,28 @@ void SettingField::setHint(const QString& hint, const QString& tooltip) {
   m_hint->setVisible(!hint.isEmpty());
 }
 
+QString SettingField::hint() const { return m_hint->text(); }
+
+void SettingField::setLibraryValue(bool compared, bool changed, const QJsonValue& library, const QString& tooltip) {
+  m_compared = compared;
+  m_changed = compared && changed;
+  m_library = library.isUndefined() ? QJsonValue() : library;
+  if (m_combo != nullptr && m_slicer.isEmpty()) {
+    offerSlicerDefault(m_combo, compared);
+  }
+  m_clear->setToolTip(m_changed ? tooltip : tr("Reset"));
+  m_clear->setAccessibleName(m_changed ? tooltip : tr("Reset"));
+  updateState();
+}
+
+void SettingField::clearValue() {
+  if (m_set) {
+    commit(QJsonValue());
+  } else {
+    showValue(); // the unset field as before
+  }
+}
+
 void SettingField::showUnit() {
   if (m_unitBox == nullptr || m_unitPlain == nullptr) {
     return;
@@ -650,7 +686,7 @@ void SettingField::showValue() {
   case PrintKey::Kind::Boolean: {
     const QSignalBlocker block(m_combo);
     const bool on = value.isBool() ? value.toBool() : printValueOf(m_key, value.toVariant().toString()).toBool();
-    m_combo->setCurrentIndex(none ? -1 : (on ? 0 : 1));
+    m_combo->setCurrentIndex(none ? -1 : m_combo->findData(on));
     break;
   }
   case PrintKey::Kind::Integer:
@@ -712,7 +748,7 @@ void SettingField::updateState() {
   QSizePolicy policy = m_clear->sizePolicy();
   policy.setRetainSizeWhenHidden(true);
   m_clear->setSizePolicy(policy);
-  m_clear->setVisible(m_set && m_clearable && !m_readOnly);
+  m_clear->setVisible((m_compared ? m_changed : m_set && m_clearable) && !m_readOnly);
 }
 
 void SettingField::startEditing() {
@@ -774,7 +810,7 @@ void SettingField::commitTyped() {
   const QJsonValue typed = printValueOf(m_key, typedText(), &error, m_dialect);
   if (!error.isEmpty()) {
     setError(error); // at the field (mitcad#655)
-    qDebug().noquote() << QStringLiteral("Setting %1 refused: %2").arg(m_key.key, error);
+    qDebug().noquote() << QStringLiteral("Setting %1 refused: %2").arg(m_key.key, logname::text(error));
     emit refused(m_key.key, error);
     return;
   }
@@ -826,9 +862,13 @@ void SettingField::commitPreset(const QString& name) {
 }
 
 void SettingField::editOutline() {
-  OutlineDialog dialog(m_key, m_set ? m_value : QJsonValue(QJsonArray()), this);
+  OutlineDialog dialog(m_key, m_set ? m_value : QJsonValue(QJsonArray()), this, m_compared);
   prepareModal(&dialog);
   if (execDialog(&dialog) != QDialog::Accepted) {
+    return;
+  }
+  if (dialog.points().isNull()) { // Slicer default (mitcad#7111)
+    clearValue();
     return;
   }
   commit(dialog.points());
@@ -838,6 +878,17 @@ void SettingField::pickColor() {
   QColor initial(m_set ? m_value.toVariant().toString() : QString());
   if (!initial.isValid()) {
     initial = QColor(m_placeholder.toString()); // the colour used instead
+  }
+  if (m_compared) {
+    // A copy's ↺ is the library's color, so the picker clears (mitcad#7111).
+    const std::optional<QColor> picked =
+        pickColorOrSlicerDefault(initial.isValid() ? initial : QColor(Qt::white), this, m_key.name);
+    if (picked && picked->isValid()) {
+      commit(QJsonValue(picked->name().toUpper()));
+    } else if (picked) {
+      clearValue();
+    }
+    return;
   }
   const QColor chosen = dialogColor(initial.isValid() ? initial : QColor(Qt::white), this, m_key.name);
   if (chosen.isValid()) {

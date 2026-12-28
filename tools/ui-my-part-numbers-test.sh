@@ -22,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-my-part-numbers.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-my-part-numbers.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_LIBRARIES_DIR=$work/cache MITCAD_PRINT_LIBRARY_DIR=$work/print-library
 lib=$work/fasteners

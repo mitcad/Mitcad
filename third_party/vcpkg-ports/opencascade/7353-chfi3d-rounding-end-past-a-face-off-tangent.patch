@@ -1,0 +1,680 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding up to an earlier one of its radius, at an angle to it, runs
+on to the vertex and is cut there (mitcad#7353), after 7273.
+
+A tube's rim is rounded up to the earlier rounding Fv of the foot beside it, of
+the same radius r, which leaves the tube at an angle a. The balls' centre lines
+cross at a point C before the vertex V. With its centre there the ball lies in
+Fv's tube: it touches Fv all along a section, from its contact on the flat side,
+which comes to Fv's edge just there (K), upwards. Its contact on the tube is
+still about a r / 2 short of V: 3.8e-4 mm with r = 0.1 and a = 0.0079 rad, 0.0052
+with r = 1 and a = 0.01. 6647 and 7273 end the walk where that is within the
+walk's tolerance, 1e-4 mm. Farther from V one thing went wrong first, whatever
+the size and the angle:
+
+- The flat side's edge at K leads smoothly into Fv, so the walk went on between
+  the tube and Fv. Both contacts hold the ball's centre at C: it could only turn
+  on the spot, its contact running up Fv's section, and made a piece of no width.
+
+What came of that piece depends on the end:
+
+- a below 0.01 rad, Fv and the tube tangent to OCCT at V: the piece ends at the
+  guide's end, both contacts a r apart beside V, and no corner was found (0.1 at
+  0.0079 rad, 0.5 and 1 at 0.0098 rad) where the foot overlaps the tube.
+- a above it: the piece ends on no edge at V, the walk goes on up the side past
+  the spine's end, and the corner gets that piece (0.5 and 1 at 0.0102 rad), or
+  a body that is not valid came out (0.1 at 0.02 rad).
+- Both contacts on their edges at K, V within the tolerance of one, but a above
+  0.01 rad: 7273 does not take them for the end, and no section is found for a
+  walk on (0.1 at 0.0113 rad).
+
+ChFi3d_Builder::ComputeData now tells that the ball lies in Fv's tube
+(ChFi3d_RestsInTube): the ball's circle through K, in the direction Fv bends in
+there as the ball does (its curvature 1/r within a fiftieth, 6797's limit), lies
+on Fv within the walk's tolerance. This asks nothing of a. V is less than the
+section's width from the other contact, and Fv and that contact's face meet in a
+crease at V. Where they are smooth along their edge into V, Fv goes on from that
+face and cuts nothing there: such ends (6205, 6797) stay as they were.
+Fv is then the face at the end: the flat side's contact ends at K, and the other
+goes on alone to V, the ball rolling on over the flat side's surface as at any
+end whose one contact comes to its edge first. Also where the spine's end is
+tangent (its code 4), where a walk on was never made: 0.01 rad is OCCT's limit
+for tangent, and this face cuts the blend below it too.
+
+The corner cuts the blend with Fv from K to V (PerformOneCorner), by their
+intersection, or by the straight line in the blend's parameters where that lies
+on Fv, tangent to it within 0.01 rad (0540, 6647). Where the foot overlaps the
+tube, a ledge between them starts at V: the end counts as OnSame, whose corner
+looks for the edge the contact runs on to. ChFi3d_EndsInTubeOfFace asks there, as
+ChFi3d_EndsAtRestInFace (7273) within 0.01 rad, whether the ball lies in the tube
+of the face at K's edge; the end is then no OnSame one.
+
+At K the blend and Fv are both tangent to the flat side, so to each other: two
+branches of their intersection cross there, and the computed one is not
+determined near K. It stopped up to 0.037 mm beside K (r = 10, a = 0.0119), a
+gap a vertex as wide closed, or left aside in the last millimetre, and the body
+was not valid (r = 10 at 0.0141 rad, r = 1 at 0.0183). ChFi3d_CutIntoTangency
+(6582, 6797) runs such a cut on into K, by a parabola in space over the stretch
+that is not determined; here that stretch is up to 1 mm and the parabola leaves
+the round surfaces by 1e-3. For this end the function now always runs the cut on
+into K, along the blend's surface (ChFi3d_RunOnSurfaceInto): a parabola in the
+blend's parameters, and on Fv the points nearest to it. It is taken only where it
+lies on both surfaces within the cut's tolerance, 1e-4 mm; the function's other
+callers get what they got.
+
+Constant radii only: a ball whose radius changes lies in no tube. From 0.1 rad on
+the edge between tube and foot is sharp enough for the spine to run on up it, and
+no end is at V.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7353.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 106af021..0ff45f58 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -78,6 +78,7 @@
+ #include <GeomLib.hxx>
+ #include <GeomProjLib.hxx>
+ #include <GeomLProp_CLProps.hxx>
++#include <GeomLProp_SLProps.hxx>
+ #include <Geom_Ellipse.hxx>
+ #include <Geom_Line.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
+@@ -12857,6 +12858,75 @@ bool ChFi3d_BendsAsArc(const occ::handle<Geom_Surface>& S, const gp_Pnt& P, cons
+ 
+ //=================================================================================================
+ 
++bool ChFi3d_RestsInTube(const gp_Pnt&             C,
++                        const double              R,
++                        const ChFiDS_CommonPoint& CP,
++                        const gp_Pnt&             Own,
++                        const TopoDS_Face&        Fend,
++                        const double              Tol)
++{
++  if (!CP.IsOnArc() || C.Distance(CP.Point()) <= gp::Resolution())
++  {
++    return false;
++  }
++  double                          f = 0., l = 0.;
++  const occ::handle<Geom_Surface> S   = BRep_Tool::Surface(Fend);
++  const occ::handle<Geom2d_Curve> aPc = BRep_Tool::CurveOnSurface(CP.Arc(), Fend, f, l);
++  if (S.IsNull() || aPc.IsNull())
++  {
++    return false;
++  }
++  // From the contact CP the ball's circle runs towards Own, in Fend's direction
++  // of most bend.
++  const gp_Dir aN(gp_Vec(C, CP.Point()));
++  const gp_Vec aChord(CP.Point(), Own);
++  const gp_Vec aToOwn = aChord - gp_Vec(aN) * aChord.Dot(gp_Vec(aN));
++  if (aToOwn.Magnitude() <= Tol)
++  {
++    return false;
++  }
++  const gp_Pnt2d    uv = aPc->Value(CP.ParameterOnArc());
++  GeomLProp_SLProps aProps(S, uv.X(), uv.Y(), 2, Precision::Confusion());
++  if (!aProps.IsCurvatureDefined())
++  {
++    return false;
++  }
++  gp_Vec aT    = aToOwn;
++  double aBend = aProps.MaxCurvature();
++  if (!aProps.IsUmbilic())
++  {
++    gp_Dir aMax, aMin;
++    aProps.CurvatureDirections(aMax, aMin);
++    const bool isMax = std::abs(aToOwn.Dot(gp_Vec(aMax))) > std::abs(aToOwn.Dot(gp_Vec(aMin)));
++    aBend            = isMax ? aProps.MaxCurvature() : aProps.MinCurvature();
++    aT               = gp_Vec(isMax ? aMax : aMin);
++    aT -= gp_Vec(aN) * aT.Dot(gp_Vec(aN));
++  }
++  if (aT.Magnitude() <= gp::Resolution() || std::abs(std::abs(aBend) * R - 1.) > 0.02)
++  {
++    return false;
++  }
++  aT.Normalize();
++  if (aT.Dot(aToOwn) < 0.)
++  {
++    aT.Reverse();
++  }
++  const double aSpan = gp_Vec(aN).Angle(gp_Vec(C, Own));
++  for (int i = 1; i <= 3; i++)
++  {
++    const double aPhi = 0.25 * i * aSpan;
++    const gp_Pnt aP   = C.Translated((gp_Vec(aN) * std::cos(aPhi) + aT * std::sin(aPhi)) * R);
++    GeomAPI_ProjectPointOnSurf aPr(aP, S);
++    if (aPr.NbPoints() == 0 || aPr.LowerDistance() > Tol)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//=================================================================================================
++
+ bool ChFi3d_VanishesOverTangentFaces(const occ::handle<ChFiDS_SurfData>& SD,
+                                      const bool                          isFirst,
+                                      const TopoDS_Vertex&                V,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index 30981088..9eefcbff 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -937,6 +937,21 @@ bool ChFi3d_ContactOntoTangentFaceAtEnd(const occ::handle<ChFiDS_SurfData>& SD,
+ //! on any surface tangent to it; this tells the surface of its own ball.
+ bool ChFi3d_BendsAsArc(const occ::handle<Geom_Surface>& S, const gp_Pnt& P, const gp_Vec& T, const gp_Vec& K);
+ 
++//! Whether the ball of centre C and radius R, its contact CP on the edge a
++//! face has with the face Fend and its other contact at Own, lies in the tube
++//! of Fend: an earlier rounding of the ball's radius whose centre line the
++//! ball's centre has come to. The ball's circle through CP across that line,
++//! in the direction Fend bends in as the ball does, then lies on Fend, at
++//! whatever angle the blend comes to it: with a contact on Fend the ball could
++//! only turn on the spot. (Fend's bend is asked for as a narrow section lies
++//! on any tangent face within Tol, mitcad#7353.)
++bool ChFi3d_RestsInTube(const gp_Pnt&             C,
++                        const double              R,
++                        const ChFiDS_CommonPoint& CP,
++                        const gp_Pnt&             Own,
++                        const TopoDS_Face&        Fend,
++                        const double              Tol);
++
+ //! (mitcad#6797) Whether the blend SD of radius R, ending (isFirst: at its
+ //! first end) near the spine's end vertex V, vanishes there past a face it
+ //! came onto: its contact left its face across a smooth edge into V, the
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index 10d5951b..f83ab192 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -68,6 +68,7 @@
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+ #include <GeomAPI_ProjectPointOnSurf.hxx>
+ #include <GeomLib.hxx>
++#include <gp_Circ.hxx>
+ #include <gp_Dir2d.hxx>
+ #include <gp_Pnt.hxx>
+ #include <gp_Pnt2d.hxx>
+@@ -4384,6 +4385,115 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+     }
+     return false;
+   };
++  // The ball in the tube of the face theNext at the spine's end vertex, an
++  // earlier rounding of its radius (ChFi3d_RestsInTube): its contact on side
++  // theSide came to the edge onto that face before the other one came to the
++  // vertex, less than the section's width on. That face, in a crease with the
++  // other contact's at the vertex, is then the face at the end: the other
++  // contact goes on to the vertex, and the face cuts the blend (mitcad#7353).
++  // One that goes on smoothly from the other contact's face cuts nothing there
++  // (EndsOnEarlierBall, mitcad#6797).
++  const auto RestsInTube = [&](const bool theAtStart, const int theSide, const TopoDS_Face& theNext) {
++    const TopoDS_Vertex&      aV     = theAtStart ? aVFirst : aVLast;
++    BRepBlend_ConstRad*       aConst = dynamic_cast<BRepBlend_ConstRad*>(&Func);
++    const Blend_Point&        aP     = Lin->Point(theAtStart ? 1 : Lin->NbPoints());
++    const ChFiDS_CommonPoint& aCP    = Data->Vertex(theAtStart, theSide);
++    if (aConst == nullptr || aV.IsNull() || theNext.IsNull() || !myVEMap.Contains(aV) || !aCP.IsOnArc()
++        || aCP.IsVertex())
++    {
++      return false;
++    }
++    const gp_Pnt anOwn = theSide == 1 ? aP.PointOnS2() : aP.PointOnS1();
++    if (anOwn.Distance(BRep_Tool::Pnt(aV)) > anOwn.Distance(aCP.Point()))
++    {
++      return false;
++    }
++    const TopoDS_Face& anOwnFace = theSide == 1 ? F2 : F1;
++    bool               isCrease  = false;
++    for (const TopoDS_Shape& anEdge : myVEMap.FindFromKey(aV))
++    {
++      const TopoDS_Edge& E      = TopoDS::Edge(anEdge);
++      bool               isNext = false, isOwn = false;
++      if (BRep_Tool::Degenerated(E) || !myEFMap.Contains(E))
++      {
++        continue;
++      }
++      for (const TopoDS_Shape& aFace : myEFMap.FindFromKey(E))
++      {
++        isNext = isNext || aFace.IsSame(theNext);
++        isOwn  = isOwn || aFace.IsSame(anOwnFace);
++      }
++      if (isNext && isOwn)
++      {
++        if (ChFi3d::IsTangentFaces(E, anOwnFace, theNext))
++        {
++          return false;
++        }
++        isCrease = true;
++      }
++    }
++    if (!isCrease)
++    {
++      return false;
++    }
++    double  u1, v1, u2, v2, aDeb = 0., aFin = 0.;
++    gp_Circ aBall;
++    aP.ParametersOnS1(u1, v1);
++    aP.ParametersOnS2(u2, v2);
++    aConst->Section(aP.Parameter(), u1, v1, u2, v2, aDeb, aFin, aBall);
++    const bool isAtRest = ChFi3d_RestsInTube(aBall.Location(), aBall.Radius(), aCP, anOwn, theNext, tolapp3d);
++    if (isAtRest && ChFi3d_TracingWalkOnFaces())
++    {
++      std::fprintf(stderr,
++                   "fillet walk: the ball rests in an earlier rounding's tube at (%.6f %.6f %.6f), %.3g before the "
++                   "end vertex\n",
++                   aCP.Point().X(), aCP.Point().Y(), aCP.Point().Z(), anOwn.Distance(BRep_Tool::Pnt(aV)));
++    }
++    return isAtRest;
++  };
++  // (Whether a contact ends at the spine's end vertex or on an edge of theFace.)
++  const auto EndsOnFace = [&](const ChFiDS_CommonPoint& theOther, const TopoDS_Face& theFace, const bool theAtStart) {
++    if (theOther.IsVertex())
++    {
++      return theOther.Vertex().IsSame(theAtStart ? aVFirst : aVLast);
++    }
++    if (theOther.IsOnArc() && myEFMap.Contains(theOther.Arc()))
++    {
++      for (const TopoDS_Shape& aFace : myEFMap.FindFromKey(theOther.Arc()))
++      {
++        if (aFace.IsSame(theFace))
++        {
++          return true;
++        }
++      }
++    }
++    return false;
++  };
++  // The face at the end in whose tube the ball lies (RestsInTube), none if
++  // there is no such. Both contacts that ended on an edge end there; one that
++  // did not goes on alone.
++  const auto EndAtRest = [&](const bool         theAtStart,
++                             const bool         theArc1,
++                             const bool         theArc2,
++                             const TopoDS_Face& theNext1,
++                             const TopoDS_Face& theNext2,
++                             bool&              theCas1,
++                             bool&              theCas2) {
++    for (int k = 1; k <= 2; k++)
++    {
++      const TopoDS_Face& aNext   = k == 1 ? theNext1 : theNext2;
++      const bool         isOther = k == 1 ? theArc2 : theArc1;
++      if ((k == 1 ? theArc1 : theArc2) && !(k == 1 ? theCas1 : theCas2)
++          && (!isOther || EndsOnFace(Data->Vertex(theAtStart, 3 - k), aNext, theAtStart))
++          && RestsInTube(theAtStart, k, aNext))
++      {
++        theCas1 = theArc1;
++        theCas2 = theArc2;
++        return aNext;
++      }
++    }
++    return TopoDS_Face();
++  };
+   // A contact ending on the spine's own edge near the vertex where the
+   // spine goes on (ChFi3d_OwnEdgeNearVertex): taken at that vertex, its way
+   // that of the contact's last step.
+@@ -4657,7 +4767,14 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+     {
+       debcas2 = true;
+     }
+-    bool oncontinue = !noproldeb && (narc1 != 0 || narc2 != 0);
++    // (The ball in the tube of the face one side's edge goes on into: that is
++    // the face at the end, and the other contact goes on alone, mitcad#7353.)
++    TopoDS_Face aRestFace;
++    if (!debobst1 && !debobst2)
++    {
++      aRestFace = EndAtRest(true, debarc1, debarc2, aNextFirst1, aNextFirst2, debcas1, debcas2);
++    }
++    bool oncontinue = (!aRestFace.IsNull() || !noproldeb) && (narc1 != 0 || narc2 != 0);
+     if (debobst1 || debobst2)
+     {
+       oncontinue = false;
+@@ -4725,7 +4842,8 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+             // 	    }
+           }
+           else if (debcas2
+-                   && IntoEndFace(bif, F2, Data->VertexFirstOnS1(), Data->VertexFirstOnS2(), debcas2, aVFirst, false))
++                   && ((!aRestFace.IsNull() && EndsOnFace(Data->VertexFirstOnS1(), aRestFace, true))
++                       || IntoEndFace(bif, F2, Data->VertexFirstOnS1(), Data->VertexFirstOnS2(), debcas2, aVFirst, false)))
+           {
+             // (The edge goes on tangentially into the face at the end.)
+             debcas1 = true;
+@@ -4763,7 +4881,8 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+             //             }
+           }
+           else if (debcas1
+-                   && IntoEndFace(bif, F1, Data->VertexFirstOnS2(), Data->VertexFirstOnS1(), debcas1, aVFirst, false))
++                   && ((!aRestFace.IsNull() && EndsOnFace(Data->VertexFirstOnS2(), aRestFace, true))
++                       || IntoEndFace(bif, F1, Data->VertexFirstOnS2(), Data->VertexFirstOnS1(), debcas1, aVFirst, false)))
+           {
+             debcas2 = true;
+           }
+@@ -4930,7 +5049,14 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+     {
+       fincas2 = true;
+     }
+-    bool oncontinue = !noprolfin && (narc1 != 0 || narc2 != 0);
++    // (The ball in the tube of the face one side's edge goes on into: that is
++    // the face at the end, and the other contact goes on alone, mitcad#7353.)
++    TopoDS_Face aRestFace;
++    if (!finobst1 && !finobst2)
++    {
++      aRestFace = EndAtRest(false, finarc1, finarc2, aNextLast1, aNextLast2, fincas1, fincas2);
++    }
++    bool oncontinue = (!aRestFace.IsNull() || !noprolfin) && (narc1 != 0 || narc2 != 0);
+     if (finobst1 || finobst2)
+     {
+       oncontinue = false;
+@@ -4993,7 +5119,8 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+             // 	    }
+           }
+           else if (fincas2
+-                   && IntoEndFace(bif, F2, Data->VertexLastOnS1(), Data->VertexLastOnS2(), fincas2, aVLast, true))
++                   && ((!aRestFace.IsNull() && EndsOnFace(Data->VertexLastOnS1(), aRestFace, false))
++                       || IntoEndFace(bif, F2, Data->VertexLastOnS1(), Data->VertexLastOnS2(), fincas2, aVLast, true)))
+           {
+             // (The edge goes on tangentially into the face at the end.)
+             fincas1 = true;
+@@ -5026,7 +5153,8 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+             // 	    }
+           }
+           else if (fincas1
+-                   && IntoEndFace(bif, F1, Data->VertexLastOnS2(), Data->VertexLastOnS1(), fincas1, aVLast, true))
++                   && ((!aRestFace.IsNull() && EndsOnFace(Data->VertexLastOnS2(), aRestFace, false))
++                       || IntoEndFace(bif, F1, Data->VertexLastOnS2(), Data->VertexLastOnS1(), fincas1, aVLast, true)))
+           {
+             fincas2 = true;
+           }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 9759ae7b..6ea9b1c4 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -1345,6 +1345,110 @@ static occ::handle<CurveT> ChFi3d_JoinAsParametrized(const occ::handle<CurveT>&
+   return aJoined;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_RunOnSurfaceInto
++// purpose  : The last stretch of a cut of the surface HG by HB, for the
++//            parameters from wS to wS + aH (aH negative: before wS): on HG
++//            from its point at PcG(wS), in its direction there, to UVG, a
++//            parabola in HG's parameters; on HB the points nearest to it, from
++//            PcB(wS) to UVB; and C, the curve they lie on, which starts with
++//            DS. Interpolated through points, so that it lies on a surface
++//            that is round along it over a long stretch too (mitcad#7353).
++//=======================================================================
++
++static bool ChFi3d_RunOnSurfaceInto(const occ::handle<Adaptor3d_Surface>& HG,
++                                    const occ::handle<Adaptor3d_Surface>& HB,
++                                    const occ::handle<Geom2d_Curve>&      PcG,
++                                    const occ::handle<Geom2d_Curve>&      PcB,
++                                    const gp_Pnt2d&                       UVG,
++                                    const gp_Pnt2d&                       UVB,
++                                    const double                          wS,
++                                    const double                          aH,
++                                    const gp_Vec&                         DS,
++                                    occ::handle<Geom_BSplineCurve>&       C,
++                                    occ::handle<Geom2d_BSplineCurve>&     CG,
++                                    occ::handle<Geom2d_BSplineCurve>&     CB)
++{
++  const int                                  aNb     = 17;
++  occ::handle<NCollection_HArray1<gp_Pnt>>   aPoints = new NCollection_HArray1<gp_Pnt>(1, aNb);
++  occ::handle<NCollection_HArray1<gp_Pnt2d>> aOnG    = new NCollection_HArray1<gp_Pnt2d>(1, aNb);
++  occ::handle<NCollection_HArray1<gp_Pnt2d>> aOnB    = new NCollection_HArray1<gp_Pnt2d>(1, aNb);
++  occ::handle<NCollection_HArray1<double>>   aParams = new NCollection_HArray1<double>(1, aNb);
++  gp_Pnt2d                                   aG0, aB0;
++  gp_Vec2d                                   aDG0, aDB0;
++  PcG->D1(wS, aG0, aDG0);
++  PcB->D1(wS, aB0, aDB0);
++  // The step in HB's parameters that comes nearest to V.
++  const auto aStepOnB = [&HB](const gp_Pnt2d& theUV, const gp_Pnt& theFrom, const gp_Vec& theV, gp_Vec2d& theStep) {
++    gp_Pnt aP;
++    gp_Vec aDU, aDV;
++    HB->D1(theUV.X(), theUV.Y(), aP, aDU, aDV);
++    const gp_Vec aV   = theV + gp_Vec(aP, theFrom);
++    const double aUU  = aDU.SquareMagnitude(), aVV = aDV.SquareMagnitude(), aUV = aDU.Dot(aDV);
++    const double aDet = aUU * aVV - aUV * aUV;
++    if (aDet <= gp::Resolution())
++    {
++      return false;
++    }
++    theStep.SetCoord((aV.Dot(aDU) * aVV - aV.Dot(aDV) * aUV) / aDet, (aV.Dot(aDV) * aUU - aV.Dot(aDU) * aUV) / aDet);
++    return true;
++  };
++  const auto aParabola = [aH](const gp_Pnt2d& theP, const gp_Vec2d& theD, const gp_Pnt2d& theEnd, const double t) {
++    const gp_XY aMid = theP.XY() + 0.5 * aH * theD.XY();
++    return gp_Pnt2d((1. - t) * (1. - t) * theP.XY() + 2. * t * (1. - t) * aMid + t * t * theEnd.XY());
++  };
++  for (int i = 0; i < aNb; i++)
++  {
++    const double   t   = double(i) / (aNb - 1);
++    const int      n   = aH > 0. ? i + 1 : aNb - i;
++    const gp_Pnt2d uvG = aParabola(aG0, aDG0, UVG, t);
++    gp_Pnt2d       uvB = aParabola(aB0, aDB0, UVB, t);
++    const gp_Pnt   aP  = HG->Value(uvG.X(), uvG.Y());
++    for (int it = 0; it < 5 && i > 0 && i < aNb - 1; it++)
++    {
++      gp_Vec2d aStep;
++      if (!aStepOnB(uvB, aP, gp_Vec(), aStep))
++      {
++        return false;
++      }
++      uvB.Translate(aStep);
++    }
++    aPoints->SetValue(n, aP);
++    aOnG->SetValue(n, uvG);
++    aOnB->SetValue(n, uvB);
++    aParams->SetValue(n, wS + aH * t);
++  }
++  // The derivatives at the end.
++  const gp_Vec2d aDG1((UVG.XY() - aG0.XY() - 0.5 * aH * aDG0.XY()) * (2. / aH));
++  gp_Pnt         aEnd;
++  gp_Vec         aDU, aDV;
++  gp_Vec2d       aDB1;
++  HG->D1(UVG.X(), UVG.Y(), aEnd, aDU, aDV);
++  const gp_Vec aD1 = aDU * aDG1.X() + aDV * aDG1.Y();
++  if (!aStepOnB(UVB, HB->Value(UVB.X(), UVB.Y()), aD1, aDB1) || aD1.Magnitude() <= gp::Resolution()
++      || aDG1.Magnitude() <= gp::Resolution() || aDB1.Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  GeomAPI_Interpolate   aLine(aPoints, aParams, false, Precision::Confusion());
++  Geom2dAPI_Interpolate aTraceG(aOnG, aParams, false, Precision::PConfusion());
++  Geom2dAPI_Interpolate aTraceB(aOnB, aParams, false, Precision::PConfusion());
++  aLine.Load(aH > 0. ? DS : aD1, aH > 0. ? aD1 : DS, false);
++  aTraceG.Load(aH > 0. ? aDG0 : aDG1, aH > 0. ? aDG1 : aDG0, false);
++  aTraceB.Load(aH > 0. ? aDB0 : aDB1, aH > 0. ? aDB1 : aDB0, false);
++  aLine.Perform();
++  aTraceG.Perform();
++  aTraceB.Perform();
++  if (!aLine.IsDone() || !aTraceG.IsDone() || !aTraceB.IsDone())
++  {
++    return false;
++  }
++  C  = aLine.Curve();
++  CG = aTraceG.Curve();
++  CB = aTraceB.Curve();
++  return true;
++}
++
+ //=======================================================================
+ // function : ChFi3d_CutIntoTangency
+ // purpose  : (mitcad#6582) The cut C of a blend's surface HG by a face's
+@@ -1361,6 +1465,10 @@ static occ::handle<CurveT> ChFi3d_JoinAsParametrized(const occ::handle<CurveT>&
+ //            curves on the surfaces with the same parameters. Nothing
+ //            changes where the cut does not turn, or where the new end
+ //            leaves the surfaces by more than the cut's tolerance.
++//            theOnSurface: a cut that is to come to X, and does not where it
++//            is not determined whether it turns or not: always run on into X
++//            from where it is, on the blend's surface
++//            (ChFi3d_RunOnSurfaceInto, mitcad#7353).
+ //=======================================================================
+ 
+ static void ChFi3d_CutIntoTangency(const occ::handle<Adaptor3d_Surface>& HG,
+@@ -1375,7 +1483,8 @@ static void ChFi3d_CutIntoTangency(const occ::handle<Adaptor3d_Surface>& HG,
+                                    occ::handle<Geom2d_Curve>&            PcG,
+                                    occ::handle<Geom2d_Curve>&            PcB,
+                                    double&                               Tolreached,
+-                                   const bool                            theComesToX = false)
++                                   const bool                            theComesToX  = false,
++                                   const bool                            theOnSurface = false)
+ {
+   if (C.IsNull() || PcG.IsNull() || PcB.IsNull())
+   {
+@@ -1424,7 +1533,11 @@ static void ChFi3d_CutIntoTangency(const occ::handle<Adaptor3d_Surface>& HG,
+   }
+   if (aFrac == 0.)
+   {
+-    return;
++    if (!theOnSurface)
++    {
++      return;
++    }
++    aFrac = 0.5;
+   }
+   const double wS = at(aFrac);
+   gp_Pnt       aS;
+@@ -1447,7 +1560,7 @@ static void ChFi3d_CutIntoTangency(const occ::handle<Adaptor3d_Surface>& HG,
+       aTurn = std::max(aTurn, (atLast ? aDP : -aDP).Angle(aChord));
+     }
+   }
+-  if (aTurn < 0.1)
++  if (aTurn < 0.1 && !theOnSurface)
+   {
+     return;
+   }
+@@ -1467,7 +1580,12 @@ static void ChFi3d_CutIntoTangency(const occ::handle<Adaptor3d_Surface>& HG,
+   aPoles(atLast ? 3 : 1) = X;
+   const double                         wF = atLast ? w1 : wS, wL = atLast ? wS : w2;
+   const occ::handle<Geom_BSplineCurve> aKept = GeomConvert::CurveToBSplineCurve(new Geom_TrimmedCurve(C, wF, wL));
+-  const occ::handle<Geom_BSplineCurve> aRun  = new Geom_BSplineCurve(aPoles, aKnots, aMults, 2);
++  occ::handle<Geom_BSplineCurve>       aRun  = new Geom_BSplineCurve(aPoles, aKnots, aMults, 2);
++  occ::handle<Geom2d_BSplineCurve>     aRunG, aRunB;
++  if (theOnSurface && !ChFi3d_RunOnSurfaceInto(HG, HB, PcG, PcB, UVG, UVB, wS, aH, aDS, aRun, aRunG, aRunB))
++  {
++    return;
++  }
+   const occ::handle<Geom_Curve>        aNew  = ChFi3d_JoinAsParametrized<Geom_BSplineCurve, gp_Pnt>(
+     atLast ? aKept : aRun,
+     atLast ? aRun : aKept);
+@@ -1484,7 +1602,8 @@ static void ChFi3d_CutIntoTangency(const occ::handle<Adaptor3d_Surface>& HG,
+     aPoles2(atLast ? 3 : 1) = k == 0 ? UVG : UVB;
+     const occ::handle<Geom2d_BSplineCurve> aKept2 =
+       Geom2dConvert::CurveToBSplineCurve(new Geom2d_TrimmedCurve(aPc, wF, wL));
+-    const occ::handle<Geom2d_BSplineCurve> aRun2 = new Geom2d_BSplineCurve(aPoles2, aKnots, aMults, 2);
++    const occ::handle<Geom2d_BSplineCurve> aRun2 =
++      theOnSurface ? (k == 0 ? aRunG : aRunB) : new Geom2d_BSplineCurve(aPoles2, aKnots, aMults, 2);
+     aNewPc[k] = ChFi3d_JoinAsParametrized<Geom2d_BSplineCurve, gp_Pnt2d>(atLast ? aKept2 : aRun2,
+                                                                          atLast ? aRun2 : aKept2);
+   }
+@@ -4035,6 +4154,75 @@ static bool ChFi3d_EndsAtRestInFace(const TopOpeBRepDS_DataStructure&   DStr,
+     tol);
+ }
+ 
++//=======================================================================
++// function : ChFi3d_EndsInTubeOfFace
++// purpose  : Whether the rounding of radius R ends with one contact at the
++//            corner's vertex Vtx and the other where its ball came to rest in
++//            the tube of a face there, on that face's edge
++//            (ChFi3d_RestsInTube): an earlier rounding of its radius at an
++//            angle to it. That face cuts the blend, whatever the edges at Vtx
++//            make of the end's state: a ledge beside Vtx made an OnSame end of
++//            it, as in ChFi3d_EndsAtRestInFace (mitcad#7353).
++//=======================================================================
++
++static bool ChFi3d_EndsInTubeOfFace(const TopOpeBRepDS_DataStructure&   DStr,
++                                    const occ::handle<ChFiDS_Spine>&    Spine,
++                                    const occ::handle<ChFiDS_SurfData>& Fd,
++                                    const bool                          isfirst,
++                                    const TopoDS_Vertex&                Vtx,
++                                    const ChFiDS_CommonPoint&           CV1,
++                                    const ChFiDS_CommonPoint&           CV2,
++                                    const ChFiDS_Map&                   EFMap,
++                                    const ChFiDS_Map&                   VFMap,
++                                    const double                        tol)
++{
++  const occ::handle<ChFiDS_FilSpine> aFsp = occ::down_cast<ChFiDS_FilSpine>(Spine);
++  if (aFsp.IsNull() || !aFsp->IsConstant() || CV1.IsVertex() == CV2.IsVertex() || Fd->Surf() <= 0)
++  {
++    return false;
++  }
++  const int                        k     = CV1.IsVertex() ? 2 : 1;
++  const ChFiDS_CommonPoint&        aCP   = k == 1 ? CV1 : CV2;
++  const ChFiDS_CommonPoint&        atVtx = k == 1 ? CV2 : CV1;
++  const occ::handle<Geom_Surface>& S     = DStr.Surface(Fd->Surf()).Surface();
++  const ChFiDS_FaceInterference&   Fi    = k == 1 ? Fd->InterferenceOnS1() : Fd->InterferenceOnS2();
++  if (!atVtx.Vertex().IsSame(Vtx) || !aCP.IsOnArc() || !EFMap.Contains(aCP.Arc()) || !VFMap.Contains(Vtx)
++      || S.IsNull() || Fi.PCurveOnSurf().IsNull())
++  {
++    return false;
++  }
++  // The ball at that contact: along the blend's normal, on the other one's side.
++  const gp_Pnt2d uv = Fi.PCurveOnSurf()->Value(Fi.Parameter(isfirst));
++  gp_Pnt         aP;
++  gp_Vec         aDU, aDV;
++  S->D1(uv.X(), uv.Y(), aP, aDU, aDV);
++  gp_Vec aN = aDU.Crossed(aDV);
++  if (aN.Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  aN.Normalize();
++  if (aN.Dot(gp_Vec(aCP.Point(), atVtx.Point())) < 0.)
++  {
++    aN.Reverse();
++  }
++  const double R = aFsp->Radius();
++  for (const TopoDS_Shape& aFace : EFMap.FindFromKey(aCP.Arc()))
++  {
++    bool atEnd = false;
++    for (const TopoDS_Shape& aFv : VFMap.FindFromKey(Vtx))
++    {
++      atEnd = atEnd || aFv.IsSame(aFace);
++    }
++    if (atEnd && !aFace.IsSame(DStr.Shape(Fd->IndexOfS1())) && !aFace.IsSame(DStr.Shape(Fd->IndexOfS2()))
++        && ChFi3d_RestsInTube(aCP.Point().Translated(aN * R), R, aCP, atVtx.Point(), TopoDS::Face(aFace), tol))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //=======================================================================
+ // function : ChFi3d_EndSectionAlongEdge
+ // purpose  : OnSame end of a stripe whose end section is the edge Arcprol
+@@ -16369,9 +16557,13 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+     }
+   }
+   // (OnSame, but the ball at rest in a face at the vertex, its whole end
+-  // section on that face: ChFi3d_EndsAtRestInFace, mitcad#7273.)
++  // section on that face: ChFi3d_EndsAtRestInFace, mitcad#7273. Or in the tube
++  // of one at an angle to it: ChFi3d_EndsInTubeOfFace, mitcad#7353.)
++  const bool isInTube =
++    aRideSide == 0 && !thePrepareOnSame
++    && ChFi3d_EndsInTubeOfFace(DStr, spine, Fd, isfirst, Vtx, CV1, CV2, myEFMap, myVFMap, 10. * tolapp3d);
+   if (onsame && aRideSide == 0 && !thePrepareOnSame
+-      && ChFi3d_EndsAtRestInFace(DStr, Fd, isfirst, Vtx, CV1, CV2, myVFMap, 10. * tolapp3d))
++      && (isInTube || ChFi3d_EndsAtRestInFace(DStr, Fd, isfirst, Vtx, CV1, CV2, myVFMap, 10. * tolapp3d)))
+   {
+     onsame = false;
+   }
+@@ -17426,6 +17618,16 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+                           10 * tolapp3d,
+                           tolreached);
+     }
++    // (Where the ball came to rest in the tube of the face at the end, both
++    // surfaces touch the contact's face, and each other: the cut comes to that
++    // contact in a tangency and may turn aside before it, across the contact's
++    // line, mitcad#7353.)
++    else if (isInTube)
++    {
++      const bool atLast = CV1.IsVertex();
++      ChFi3d_CutIntoTangency(HGs, HBs, (atLast ? CV2 : CV1).Point(), atLast ? pfil2 : pfil1, atLast ? pfac2 : pfac1,
++                             atLast, DStr.Surface(Isurf).Tolerance(), tolapp3d, Cc, Ps, Pc, tolreached, true, true);
++    }
+ 
+     Udeb = Cc->FirstParameter();
+     Ufin = Cc->LastParameter();

@@ -73,7 +73,7 @@ void clearSettings() {
 }
 
 // Keyboard Shortcuts' OK without a change: every command's keys as it
-// shows them (ShortcutDialog::fill, accept).
+// shows them (ShortcutDialog::showSet, accept).
 void acceptDialogUnchanged(mitcad::CommandRegistry& registry) {
   QHash<QString, mitcad::ContextShortcuts> keys;
   for (const auto& def : registry.commands()) {

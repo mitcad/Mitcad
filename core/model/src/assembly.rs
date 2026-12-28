@@ -79,6 +79,14 @@ pub struct ComponentDef {
     /// that it follows the palette the user has chosen; None for the
     /// automatic one (by its place among the components).
     pub color: Option<u8>,
+    /// The join tolerance (mm) its features are made with where it is not
+    /// the design's own: a component copied from a design with another one
+    /// (mitcad#7119, `DocState::join_tolerance_in`). Zero for exact joins in
+    /// a design that has a tolerance; None follows the design.
+    pub join_tolerance: Option<f64>,
+    /// Its flow data (mitcad#7193, `document/flow_data.rs`): the block
+    /// written for it, or the one its design gave it.
+    pub flow: Option<crate::flow_data::FlowBlock>,
 }
 
 /// How many colors the application's component palette has (mitcad#3134):
@@ -155,6 +163,11 @@ pub struct ExternalLink {
     /// set for a board, whose file has no policy.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub policy: bool,
+    /// The overlaps the design accepts among its bodies (mitcad#7242,
+    /// `document/accepted_overlaps.rs`), in its names, taken with its
+    /// policy: they hold here too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub overlaps: Vec<crate::document::AcceptedOverlap>,
 }
 
 /// The sketches and construction planes, axes and points of a linked
@@ -447,6 +460,13 @@ pub struct LinkedOccurrence {
 pub struct LinkedFeature {
     pub source: FeatureUid,
     pub feature: FeatureUid,
+    /// The name the design gave it when it was last read (mitcad#7367,
+    /// `document/linked_feature_names.rs`); a feature called otherwise was
+    /// renamed in this design. None: linked before this was recorded. A
+    /// design file has the names at its top level, so that a MitCad without
+    /// them opens the design.
+    #[serde(skip)]
+    pub name: Option<String>,
 }
 
 impl LinkTree {
@@ -514,10 +534,28 @@ pub struct LinkPart {
     /// bodies again when it is read again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bodies: Vec<u32>,
+    /// Which body of the design each number of its bodies is, by the
+    /// numbers (mitcad#7203, `document/linked_numbers.rs`): also those the
+    /// design did not give when it was last read, whose numbers no other
+    /// body takes and which have them again when they are back. Empty: a
+    /// link saved before it, recorded when its design is next read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<LinkPartSource>,
     /// While the design is read again: it is gone from the design and its
     /// bodies are the saved ones. Not saved.
     #[serde(skip)]
     pub gone: bool,
+}
+
+/// A body a chosen part has given (mitcad#7203, [`LinkPart::sources`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkPartSource {
+    /// Its number in the base feature (`<feature>.b<number>`).
+    pub number: u32,
+    /// The body in the design, as `BaseBody::source` names it (`O1/F3.b0`,
+    /// [`Instance::source_key`]).
+    pub body: String,
 }
 
 impl LinkPart {
@@ -548,7 +586,7 @@ impl Eq for ExternalLink {}
 /// appearances of the faces painted in the design (mitcad#2940), by the
 /// part's face name (`<part>:part(<the design's name>)`), and the body's
 /// name (mitcad#6286).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinkLook {
     /// The body of the design this is of (mitcad#6301): the occurrences it
@@ -574,7 +612,15 @@ pub struct LinkLook {
     /// such body.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// A body with an accepted overlap in its source design (mitcad#7242):
+    /// from the coordinates it was made in there to this body's
+    /// (`document/accepted_overlaps.rs`). None: a body without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_at: Option<Transform>,
 }
+
+// Its numbers are a design's, all finite.
+impl Eq for LinkLook {}
 
 /// A joint origin's frame on a linked design's geometry, kept while the
 /// design is shown by its envelope (mitcad#1276): the geometry as the
@@ -746,6 +792,8 @@ pub struct Assembly {
     /// Where each occurrence is in `occurrences`, by its uid (mitcad#3721):
     /// never saved, and no part of the state's value.
     index: OccurrenceIndex,
+    /// Where each component is in `components`, the same way (mitcad#7018).
+    component_index: ComponentIndex,
 }
 
 impl Default for Assembly {
@@ -760,7 +808,93 @@ impl Default for Assembly {
             next_occurrence: 1,
             poses: crate::assembly_pose::AssemblyPoses::default(),
             index: OccurrenceIndex::default(),
+            component_index: ComponentIndex::default(),
         }
+    }
+}
+
+impl Assembly {
+    /// Whether the timeline goes through this assembly as through `other`
+    /// (mitcad#7018): they are the same but for the active component, which
+    /// evaluation does not read, for the numbers the next component and
+    /// occurrence take ([`Self::same_but_counters`]), and for which
+    /// occurrences were joined at the last recompute, which counts only
+    /// where one is posed.
+    pub(crate) fn walks_as(&self, other: &Self) -> bool {
+        let Self {
+            root_name,
+            components,
+            occurrences,
+            active: _,
+            next_component: _,
+            next_occurrence: _,
+            root_policy,
+            poses,
+            index: _,
+            component_index: _,
+        } = self;
+        *root_policy == other.root_policy
+            && *root_name == other.root_name
+            && poses.start_as(&other.poses)
+            && *components == other.components
+            && *occurrences == other.occurrences
+    }
+}
+
+/// How many components are looked up by going through them, without an
+/// index.
+const FEW_COMPONENTS: usize = 16;
+
+/// The components' places in [`Assembly::components`] by their uids
+/// (mitcad#7018), which trusts nothing it holds either
+/// ([`OccurrenceIndex`]): what is not where it says is looked for in the
+/// list, and the index made again from it.
+#[derive(Default)]
+struct ComponentIndex(RwLock<HashMap<ComponentUid, usize>>);
+
+impl ComponentIndex {
+    /// Where `uid` is in `list`, if anywhere.
+    fn position(&self, list: &[ComponentDef], uid: ComponentUid) -> Option<usize> {
+        let search = || list.iter().position(|c| c.uid == uid);
+        if list.len() <= FEW_COMPONENTS {
+            return search();
+        }
+        let kept = self
+            .0
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&uid)
+            .copied();
+        if let Some(at) = kept.filter(|at| list.get(*at).is_some_and(|c| c.uid == uid)) {
+            return Some(at);
+        }
+        let at = search()?;
+        let mut index = self.0.write().unwrap_or_else(PoisonError::into_inner);
+        index.clear();
+        for (i, c) in list.iter().enumerate() {
+            index.entry(c.uid).or_insert(i);
+        }
+        Some(at)
+    }
+}
+
+impl Clone for ComponentIndex {
+    fn clone(&self) -> Self {
+        let index = self.0.read().unwrap_or_else(PoisonError::into_inner);
+        Self(RwLock::new(index.clone()))
+    }
+}
+
+/// No part of the assembly's value, as [`OccurrenceIndex`].
+impl PartialEq for ComponentIndex {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl std::fmt::Debug for ComponentIndex {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ComponentIndex")
     }
 }
 
@@ -870,10 +1004,16 @@ impl Instance {
     /// comes from: the occurrences it is placed through and its id
     /// (`O1/F3.b0`), which tell two placements of one body apart.
     pub(crate) fn source_key(&self) -> String {
-        let mut key: Vec<String> = self.path.iter().map(ToString::to_string).collect();
-        key.push(self.body.to_string());
-        key.join("/")
+        source_key(&self.path, self.body)
     }
+}
+
+/// [`Instance::source_key`] of the body `body` placed through the
+/// occurrence path `path`.
+pub(crate) fn source_key(path: &[OccurrenceUid], body: BodyUid) -> String {
+    let mut key: Vec<String> = path.iter().map(ToString::to_string).collect();
+    key.push(body.to_string());
+    key.join("/")
 }
 
 /// How deep occurrences may nest (a guard against cycles in loaded data).
@@ -889,11 +1029,13 @@ impl Assembly {
     }
 
     pub fn component(&self, uid: ComponentUid) -> Option<&ComponentDef> {
-        self.components.iter().find(|c| c.uid == uid)
+        let at = self.component_index.position(&self.components, uid)?;
+        self.components.get(at)
     }
 
     pub fn component_mut(&mut self, uid: ComponentUid) -> Option<&mut ComponentDef> {
-        self.components.iter_mut().find(|c| c.uid == uid)
+        let at = self.component_index.position(&self.components, uid)?;
+        self.components.get_mut(at)
     }
 
     /// The numbers of the bodies of the derived part `part` that makes
@@ -1040,6 +1182,27 @@ impl Assembly {
             .map(|c| c.uid)
     }
 
+    /// Whether `component` is a linked design, or a component of one kept
+    /// with its components: made from a file and read again from it.
+    pub(crate) fn is_linked(&self, component: ComponentUid) -> bool {
+        self.component(component).is_some_and(|c| c.link.is_some())
+            || self.linked_in(component).is_some()
+    }
+
+    /// [`Assembly::linked_in`] of every component that is kept with a
+    /// linked one, for a walk through all of them (mitcad#7018).
+    pub fn linked_in_all(&self) -> BTreeMap<ComponentUid, ComponentUid> {
+        let mut out = BTreeMap::new();
+        for c in &self.components {
+            if let Some(tree) = c.link.as_ref().and_then(|l| l.tree.as_ref()) {
+                for held in &tree.components {
+                    out.entry(held.component).or_insert(c.uid);
+                }
+            }
+        }
+        out
+    }
+
     /// An occurrence's display name, `Component1:2`.
     pub fn occurrence_name(&self, uid: OccurrenceUid) -> String {
         self.occurrence(uid).map_or_else(
@@ -1152,6 +1315,8 @@ impl Assembly {
             in_place: false,
             purchased: Vec::new(),
             color: None,
+            join_tolerance: None,
+            flow: None,
         });
         uid
     }
@@ -1171,6 +1336,7 @@ impl Assembly {
             root_policy,
             poses,
             index: _,
+            component_index: _,
         } = self;
         *active == other.active
             && *root_name == other.root_name
@@ -1802,6 +1968,18 @@ pub fn saved_placement(t: &Transform) -> Transform {
             Transform::IDENTITY
         }
     })
+}
+
+/// The placement a design has for `t` once it is saved and opened again:
+/// [`saved_placement`], and exactly the identity, which a file leaves out,
+/// for one that is the identity but for rounding.
+pub fn reopened_placement(t: &Transform) -> Transform {
+    let saved = saved_placement(t);
+    if saved.is_identity() {
+        Transform::IDENTITY
+    } else {
+        saved
+    }
 }
 
 impl Assembly {

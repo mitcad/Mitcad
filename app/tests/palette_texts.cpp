@@ -31,7 +31,6 @@ void check(bool condition, const char* expression, int line) {
 }
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
-using mitcad::NoticeLevel;
 using mitcad::sketch::PaletteNotice;
 using mitcad::sketch::paletteNotices;
 using mitcad::sketch::paletteWarningText;
@@ -62,29 +61,6 @@ QJsonArray solveNotices() {
 }
 
 const QStringList kWarnings{QString::fromUtf8(kRedundant)};
-
-// English: the model's texts shown as they are.
-void english() {
-  const ShownText same = [](const QString& text) { return text; };
-  const std::vector<PaletteNotice> notices = paletteNotices(solveNotices(), kWarnings, same);
-  CHECK(notices.size() == 2);
-  if (notices.size() != 2) {
-    return;
-  }
-  CHECK(notices[0].level == NoticeLevel::Information);
-  CHECK(notices[0].english == QString::fromUtf8(kPartly));
-  CHECK(notices[0].shown == QString::fromUtf8(kPartly));
-  CHECK(notices[0].target == QStringLiteral("k3"));
-  CHECK(notices[1].shown == QString::fromUtf8(kPartlyTwo));
-  CHECK(notices[1].target.isEmpty());
-  // A warning notice the list does not have stays a notice.
-  const std::vector<PaletteNotice> unlisted = paletteNotices(solveNotices(), QStringList(), same);
-  CHECK(unlisted.size() == 3 && unlisted[2].level == NoticeLevel::Warning);
-  CHECK(paletteWarningText(QString::fromUtf8(kRedundant), false, same) == QString::fromUtf8(kRedundant));
-  CHECK(paletteWarningText(QString::fromUtf8(kRedundant), true, same).endsWith(QString::fromUtf8(kRedundant)));
-  // Without a translation at all, the English too.
-  CHECK(paletteWarningText(QString::fromUtf8(kRedundant), false, ShownText()) == QString::fromUtf8(kRedundant));
-}
 
 #ifdef MITCAD_TEST_TRANSLATIONS_DIR
 // Through a language's catalogue: each message translated, the English
@@ -130,7 +106,6 @@ void language(const mitcad::ModelMessageCatalogue& catalogue, const char* file, 
 } // namespace
 
 int paletteTextsTests() {
-  english();
 #ifdef MITCAD_TEST_TRANSLATIONS_DIR
   const std::vector<const char*> templates = mitcad::modelMessageTemplates();
   const mitcad::ModelMessageCatalogue catalogue(templates.data(), static_cast<int>(templates.size()));

@@ -3,11 +3,12 @@
 //! mock kernel: a sheet Face of `w` x 20 (1 mm thick, no bends: the mock
 //! kernel develops flat panels only) seen square on along its pattern's
 //! frame whatever direction is given, its blank's size following the
-//! sketch and the pattern's side, its bend notes turned off and on, no
-//! projected view from it, the view kept with the reason in words while
-//! the pattern cannot be made, and the design file round trip. The bend
-//! lines of real bends (up and down in their two patterns, their notes and
-//! a dimension on the view) are checked through OCCT by the CLI script
+//! sketch, its bend notes turned off and on, no projected view from it,
+//! and the view kept with the reason in words while the pattern cannot be
+//! made. The pattern's other side and the design file round trip:
+//! `flat_pattern_flip_4696_tests`. The bend lines of real bends (up and
+//! down in their two patterns, their notes and a dimension on the view)
+//! are checked through OCCT by the CLI script
 //! `drawing_flat_pattern_view.json`.
 
 use serde_json::{Value, json};
@@ -209,17 +210,6 @@ fn a_flat_pattern_view_shows_the_blank_square_on_and_follows_it() {
     let [w, h] = size(&view(&doc, id));
     assert!((w - 50.0).abs() < 1e-6 && (h - 20.0).abs() < 1e-6);
 
-    // Seen from its back (the pattern's own side): mirrored, the eye on
-    // the other side.
-    command(
-        &mut doc,
-        json!({"cmd": "set_flat_pattern", "body": "F3.b0", "reference_side": "back"}),
-    );
-    let back = view(&doc, id);
-    assert_axes(&back, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
-    let [w, h] = size(&back);
-    assert!((w - 50.0).abs() < 1e-6 && (h - 20.0).abs() < 1e-6, "{back}");
-
     // A scale leaves the body no sheet metal: the view stays, not drawn,
     // with the reason in words; it comes back with the pattern.
     command(
@@ -239,20 +229,6 @@ fn a_flat_pattern_view_shows_the_blank_square_on_and_follows_it() {
     let again = view(&doc, id);
     assert!(again.get("broken").is_none(), "{again}");
     assert!((size(&again)[0] - 50.0).abs() < 1e-6, "{again}");
-
-    // The design file keeps the subject; reopened, the view is the same.
-    let text = doc.to_json();
-    let file: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(
-        file["drawings"][0]["sheets"][0]["views"][0]["subject"],
-        json!({"type": "flat_pattern", "body": "F3.b0"})
-    );
-    let mut opened = Document::from_json(&text, MockKernel::default()).unwrap();
-    opened.recompute();
-    let reopened = view(&opened, id);
-    assert_eq!(reopened["subject"], back["subject"]);
-    assert_axes(&reopened, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
-    assert_eq!(size(&reopened), size(&back));
 }
 
 #[test]

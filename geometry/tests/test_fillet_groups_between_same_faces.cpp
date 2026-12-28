@@ -15,7 +15,7 @@
 // that the floor and the wall meet in three concave edges, 16 long each,
 // between the same two faces; and a rib 2 wide along the floor, its top
 // taken away by a full round (which the kernel does not build at its exact
-// size), as in test_fillet_independent_groups. The rib's two top edges
+// size). The rib's two top edges
 // and the three concave edges rounded with 1 in one fillet: four groups
 // apart. The body also turned half round about the vertical (the edges'
 // geometric order then runs the other way against their indices, so that

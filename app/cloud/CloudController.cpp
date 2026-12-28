@@ -19,6 +19,7 @@
 #include <QPushButton>
 #include <QSet>
 #include <QSettings>
+#include <QShowEvent>
 #include <QTimer>
 #include <QToolBar>
 #include <QtLogging>
@@ -374,11 +375,40 @@ public:
         clicked(plain);
       });
     }
-    qInfo().noquote() << QStringLiteral("Cloud band: %1").arg(QString(line).remove(QLatin1Char('&')));
+    qInfo().noquote() << QStringLiteral("Cloud band: %1").arg(logname::text(QString(line).remove(QLatin1Char('&'))));
+    logPlaces();
+  }
+
+  void clear() {
+    if (!m_shown.isEmpty()) {
+      qInfo().noquote() << QStringLiteral("Cloud band: cleared");
+    }
+    m_shown.clear();
+  }
+
+protected:
+  // Shown later than its text was set: a window just opened for a project
+  // moved to MitCad Cloud can take longer to show than the wait of
+  // logPlaces, and its band's places were never logged (mitcad#7650).
+  void showEvent(QShowEvent* event) override {
+    QWidget::showEvent(event);
+    if (!m_shown.isEmpty()) {
+      logPlaces();
+    }
+  }
+
+private:
+  // Where the band's buttons are, for UI tests, once it is laid out.
+  void logPlaces() {
+    if (m_placesQueued) {
+      return;
+    }
+    m_placesQueued = true;
     TestSync::singleShot(50, this, [this] {
+      m_placesQueued = false;
       QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
       if (!isVisible() || window() == nullptr) {
-        return;
+        return; // showEvent logs them
       }
       for (const QPushButton* button : std::as_const(m_list)) {
         const QPoint center = button->mapTo(window(), button->rect().center());
@@ -390,14 +420,7 @@ public:
     });
   }
 
-  void clear() {
-    if (!m_shown.isEmpty()) {
-      qInfo().noquote() << QStringLiteral("Cloud band: cleared");
-    }
-    m_shown.clear();
-  }
-
-private:
+  bool m_placesQueued = false;
   QLabel* m_icon = nullptr;
   QLabel* m_text = nullptr;
   QHBoxLayout* m_buttons = nullptr;
@@ -1672,7 +1695,7 @@ void CloudController::savePreview(const QString& root, const QImage& picture) {
     const QString name = cloudpreview::relativePath();
     const QString problem = answer.value(QStringLiteral("problem")).toString();
     if (!problem.isEmpty()) {
-      qWarning().noquote() << QStringLiteral("Cloud: preview not written: %1").arg(problem);
+      qWarning().noquote() << QStringLiteral("Cloud: preview not written: %1").arg(logname::text(problem));
     } else if (!answer.value(QStringLiteral("changed")).toBool()) {
       qInfo().noquote() << QStringLiteral("Cloud: preview unchanged: %1").arg(logname::file(name));
     } else {
@@ -1680,7 +1703,8 @@ void CloudController::savePreview(const QString& root, const QImage& picture) {
                                                           {QStringLiteral("paths"),
                                                            QJsonArray{cloudpreview::filePath(root)}}}));
       if (!cloudErrorClass(saved).isEmpty()) {
-        qWarning().noquote() << QStringLiteral("Cloud: preview not queued: %1").arg(cloudErrorText(saved));
+        qWarning().noquote() << QStringLiteral("Cloud: preview not queued: %1")
+                                    .arg(logname::text(cloudErrorText(saved)));
       } else {
         const QJsonObject status = saved.value(QStringLiteral("status")).toObject();
         qInfo().noquote() << QStringLiteral("Cloud: preview written: %1 (%2 x %3, %4 kB), %5 waiting")
@@ -2039,7 +2063,7 @@ void CloudController::setReadOnly(const QString& reason) {
   }
   m_readOnlyReason = reason;
   qInfo().noquote() << QStringLiteral("Cloud: %1").arg(reason.isEmpty() ? QStringLiteral("editable")
-                                                                         : QStringLiteral("read-only: %1").arg(reason));
+                                                                         : QStringLiteral("read-only: %1").arg(logname::text(reason)));
   if (m_host.readOnlyChanged) {
     m_host.readOnlyChanged();
   }

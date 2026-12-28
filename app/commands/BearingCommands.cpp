@@ -206,7 +206,8 @@ CommandDef bearingCommand(const CommandContext& context) {
           .withExactDefault()
           .withTooltip(QObject::tr("The bearing's length along its axis"))
           .withVisible(custom),
-      checkInput(QStringLiteral("flange"), QObject::tr("Flange"), false)
+      // Told apart from the sheet-metal command Flange (mitcad#7057).
+      checkInput(QStringLiteral("flange"), QObject::tr("Flange", "bearing"), false)
           .withTooltip(QObject::tr("A flange round the outer race at the face on the plane")),
       valueInput(QStringLiteral("flange_diameter"), QObject::tr("Flange Diameter"), ValueKind::Length,
                  QStringLiteral("25 mm"))

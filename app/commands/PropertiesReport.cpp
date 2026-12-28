@@ -89,34 +89,108 @@ QString manualText(const QString& text, bool manual) {
 
 } // namespace
 
+PropertiesMassUnit propertiesMassUnit(PropertiesSystem system) {
+  return system == PropertiesSystem::Imperial ? PropertiesMassUnit::Pounds : PropertiesMassUnit::Kilograms;
+}
+
+PropertiesDensityUnit propertiesDensityUnit(PropertiesSystem system) {
+  return system == PropertiesSystem::Imperial ? PropertiesDensityUnit::PoundsPerCubicInch
+                                              : PropertiesDensityUnit::GramsPerCubicCentimetre;
+}
+
+QString propertiesUnitSymbol(PropertiesMassUnit unit) {
+  switch (unit) {
+  case PropertiesMassUnit::Grams:
+    return QStringLiteral("g");
+  case PropertiesMassUnit::Kilograms:
+    return QStringLiteral("kg");
+  case PropertiesMassUnit::Ounces:
+    return QStringLiteral("oz");
+  case PropertiesMassUnit::Pounds:
+    return QStringLiteral("lb");
+  }
+  return QStringLiteral("kg");
+}
+
+QString propertiesUnitSymbol(PropertiesDensityUnit unit) {
+  switch (unit) {
+  case PropertiesDensityUnit::GramsPerCubicCentimetre:
+    return QStringLiteral("g/cm³");
+  case PropertiesDensityUnit::KilogramsPerCubicMetre:
+    return QStringLiteral("kg/m³");
+  case PropertiesDensityUnit::PoundsPerCubicInch:
+    return QStringLiteral("lb/in³");
+  case PropertiesDensityUnit::PoundsPerCubicFoot:
+    return QStringLiteral("lb/ft³");
+  }
+  return QStringLiteral("g/cm³");
+}
+
+double propertiesMassIn(double kilograms, PropertiesMassUnit unit) {
+  switch (unit) {
+  case PropertiesMassUnit::Grams:
+    return kilograms * 1000.0;
+  case PropertiesMassUnit::Kilograms:
+    return kilograms;
+  case PropertiesMassUnit::Ounces:
+    return kilograms / kKilogramsPerPound * 16.0;
+  case PropertiesMassUnit::Pounds:
+    return kilograms / kKilogramsPerPound;
+  }
+  return kilograms;
+}
+
+double propertiesDensityIn(double gramsPerCubicCentimetre, PropertiesDensityUnit unit) {
+  switch (unit) {
+  case PropertiesDensityUnit::GramsPerCubicCentimetre:
+    return gramsPerCubicCentimetre;
+  case PropertiesDensityUnit::KilogramsPerCubicMetre:
+    return gramsPerCubicCentimetre * 1000.0;
+  case PropertiesDensityUnit::PoundsPerCubicInch:
+    return gramsPerCubicCentimetre / kGramsPerCubicCentimetreInPoundsPerCubicInch;
+  case PropertiesDensityUnit::PoundsPerCubicFoot:
+    return gramsPerCubicCentimetre / kGramsPerCubicCentimetreInPoundsPerCubicInch * 1728.0;
+  }
+  return gramsPerCubicCentimetre;
+}
+
 PropertiesUnits propertiesUnits(PropertiesUnitChoice choice, const QString& designLength,
                                 PropertiesSystem designSystem) {
   const QString length = unitOf(designLength);
+  const auto units = [](const QString& shownLength, PropertiesSystem system) {
+    return PropertiesUnits{shownLength, system, std::nullopt, propertiesMassUnit(system),
+                           propertiesDensityUnit(system)};
+  };
   switch (choice) {
   case PropertiesUnitChoice::Design:
-    return {length, designSystem, std::nullopt};
+    return units(length, designSystem);
   case PropertiesUnitChoice::Metric:
-    return {designSystem == PropertiesSystem::Metric ? length : QStringLiteral("mm"), PropertiesSystem::Metric,
-            std::nullopt};
+    return units(designSystem == PropertiesSystem::Metric ? length : QStringLiteral("mm"), PropertiesSystem::Metric);
   case PropertiesUnitChoice::Imperial:
-    return {designSystem == PropertiesSystem::Imperial ? length : QStringLiteral("in"), PropertiesSystem::Imperial,
-            std::nullopt};
+    return units(designSystem == PropertiesSystem::Imperial ? length : QStringLiteral("in"),
+                 PropertiesSystem::Imperial);
   }
-  return {length, designSystem, std::nullopt};
+  return units(length, designSystem);
+}
+
+QString propertiesMassText(double kilograms, PropertiesMassUnit unit, std::optional<int> decimals) {
+  return fixedText(propertiesMassIn(kilograms, unit), decimals.value_or(3)) + QLatin1Char(' ') +
+         propertiesUnitSymbol(unit);
 }
 
 QString propertiesMassText(double kilograms, PropertiesSystem system, std::optional<int> decimals) {
-  const bool imperial = system == PropertiesSystem::Imperial;
-  return fixedText(imperial ? kilograms / kKilogramsPerPound : kilograms, decimals.value_or(3)) +
-         (imperial ? QStringLiteral(" lb") : QStringLiteral(" kg"));
+  return propertiesMassText(kilograms, propertiesMassUnit(system), decimals);
 }
 
-QString propertiesDensityText(double gramsPerCubicCentimetre, PropertiesSystem system) {
-  if (system == PropertiesSystem::Imperial) {
-    const double poundsPerCubicInch = gramsPerCubicCentimetre / kGramsPerCubicCentimetreInPoundsPerCubicInch;
-    return QStringLiteral("%1 lb/in³").arg(plainDecimal(poundsPerCubicInch, 5));
+QString propertiesDensityText(double gramsPerCubicCentimetre, PropertiesDensityUnit unit) {
+  int decimals = 3;
+  if (unit == PropertiesDensityUnit::GramsPerCubicCentimetre) {
+    decimals = 4;
+  } else if (unit == PropertiesDensityUnit::PoundsPerCubicInch) {
+    decimals = 5;
   }
-  return QStringLiteral("%1 g/cm³").arg(plainDecimal(gramsPerCubicCentimetre, 4));
+  return plainDecimal(propertiesDensityIn(gramsPerCubicCentimetre, unit), decimals) + QLatin1Char(' ') +
+         propertiesUnitSymbol(unit);
 }
 
 QString propertiesMomentsText(const PropertiesPoint& kilogramSquareMillimetres, PropertiesSystem system) {
@@ -398,7 +472,7 @@ QStringList propertiesRowCells(const PropertiesReport& report, int row, const Pr
     }
   }
   return {QString::number(static_cast<int>(members.size())), names.join(QStringLiteral(", ")), first.material,
-          first.hasMass ? manualText(propertiesMassText(first.mass, units.system, units.decimals), first.manualMass)
+          first.hasMass ? manualText(propertiesMassText(first.mass, units.mass, units.decimals), first.manualMass)
                         : QString(),
           propertiesVolumeText(first.volume, units.system, units.decimals),
           first.hasBox ? propertiesSizeText(first.size, units.length) : QString()};
@@ -408,7 +482,7 @@ QVector<QPair<QString, QString>> propertiesSummaryValues(const PropertiesSummary
                                                          const PropertiesUnits& units) {
   Values values;
   add(values, QObject::tr("Bodies"), QString::number(summary.count));
-  add(values, QObject::tr("Mass"), propertiesMassText(summary.mass, units.system, units.decimals));
+  add(values, QObject::tr("Mass"), propertiesMassText(summary.mass, units.mass, units.decimals));
   if (summary.withoutMaterial > 0) {
     add(values, QObject::tr("Bodies without material"), QString::number(summary.withoutMaterial));
   }
@@ -419,7 +493,7 @@ QVector<QPair<QString, QString>> propertiesSummaryValues(const PropertiesSummary
   // Each component's or occurrence's, which stands for its bodies once.
   for (const PropertiesOverride& shown : summary.overrides) {
     add(values, QObject::tr("Mass of %1").arg(shown.name),
-        manualText(propertiesMassText(shown.mass, units.system, units.decimals), true));
+        manualText(propertiesMassText(shown.mass, units.mass, units.decimals), true));
   }
   add(values, QObject::tr("Volume"), propertiesVolumeText(summary.volume, units.system, units.decimals));
   if (summary.center) {
@@ -437,7 +511,7 @@ PropertiesGroups propertiesGroups(const PropertiesBody& body, const PropertiesUn
   PropertiesGroups groups;
   add(groups.physical, QObject::tr("Material"), body.material);
   if (body.hasMaterial) {
-    add(groups.physical, QObject::tr("Density"), propertiesDensityText(body.density, units.system));
+    add(groups.physical, QObject::tr("Density"), propertiesDensityText(body.density, units.density));
     groups.physical += units.system == PropertiesSystem::Imperial ? body.imperialMaterialValues
                                                                   : body.metricMaterialValues;
   }
@@ -445,11 +519,11 @@ PropertiesGroups propertiesGroups(const PropertiesBody& body, const PropertiesUn
   // (mitcad#5822).
   if (body.hasMass) {
     add(groups.physical, QObject::tr("Mass"),
-        manualText(propertiesMassText(body.mass, units.system, units.decimals), body.manualMass));
+        manualText(propertiesMassText(body.mass, units.mass, units.decimals), body.manualMass));
   }
   if (body.calculatedMass) {
     add(groups.physical, QObject::tr("Calculated mass"),
-        propertiesMassText(*body.calculatedMass, units.system, units.decimals));
+        propertiesMassText(*body.calculatedMass, units.mass, units.decimals));
   }
   if (!body.coveredBy.isEmpty()) {
     add(groups.physical, QObject::tr("Counted in"), QObject::tr("The manual mass properties of %1").arg(body.coveredBy));

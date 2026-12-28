@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use super::{DocState, Document, ModelError, invalid};
 use crate::assembly::Occurrence;
 use crate::datum::Vec3;
+use crate::drawing::shared::SharedDrawing;
 use crate::explode::{
     AXIS_ELSEWHERE, DEFAULT_AUTO_FACTOR, DIRECTION_ELSEWHERE, ExplodeAxis, ExplodeStep,
     ExplodeView, ExplodedBody, value_text,
@@ -63,6 +64,8 @@ impl ExplodePart {
 /// A step of an explode worked out.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedStep {
+    /// The step's identity in its view (mitcad#7285).
+    pub id: u32,
     /// Its own name, else `Step <n>`.
     pub name: String,
     /// How far it has gone (0 to 1) at the time asked for.
@@ -131,13 +134,49 @@ impl ExplodeState {
     }
 
     /// [`ExplodeState::offset`] after the first `steps` steps.
-    fn offset_through(
+    pub fn offset_through(
         &self,
         steps: usize,
         path: &[OccurrenceUid],
         body: Option<BodyUid>,
     ) -> Transform {
         offset_in(&self.steps[..steps], path, body)
+    }
+
+    /// Where the body `body` at `path` is while step `step` is put in place
+    /// (mitcad#7285), as an offset from where the design has it; None for
+    /// what comes later. The design is put together in the opposite order
+    /// to its steps, so a body appears with the last step that moves it,
+    /// where that step and those before it leave it, and each earlier one
+    /// takes its own motion back; what no step moves is there from the
+    /// start.
+    pub fn while_placing(
+        &self,
+        step: usize,
+        path: &[OccurrenceUid],
+        body: BodyUid,
+    ) -> Option<Transform> {
+        let body = Some(body);
+        let later = self.steps.iter().skip(step).any(|s| s.moves(path, body));
+        let through = (step + 1).min(self.steps.len());
+        let moved = self.steps[..step.min(self.steps.len())]
+            .iter()
+            .any(|s| s.moves(path, body));
+        (later || !moved).then(|| self.offset_through(through, path, body))
+    }
+
+    /// Whether step `step` moves the body `body` at `path` (mitcad#7285).
+    pub fn step_moves(&self, step: usize, path: &[OccurrenceUid], body: BodyUid) -> bool {
+        self.steps
+            .get(step)
+            .is_some_and(|s| s.moves(path, Some(body)))
+    }
+
+    /// The last step that moves the body `body` at `path`, with which it
+    /// comes in the assembly instructions (mitcad#7285); None for what is
+    /// there from the start.
+    pub fn comes_with(&self, path: &[OccurrenceUid], body: BodyUid) -> Option<usize> {
+        self.steps.iter().rposition(|s| s.moves(path, Some(body)))
     }
 
     /// Each part the steps move, once, in the order they first move it,
@@ -259,6 +298,42 @@ impl DocState {
                     *text = crate::expr::replace_references(text, &expr, old, new);
                 }
             }
+        }
+    }
+
+    /// The drawings' views of the explode view `old`, and the assembly
+    /// instructions made of it, show `new`, its name now (mitcad#7285).
+    fn rename_explode_in_drawings(&mut self, old: &str, new: &str) {
+        for drawing in &mut self.drawings {
+            let of_it = drawing
+                .instructions
+                .as_ref()
+                .is_some_and(|i| i.explode == old)
+                || drawing
+                    .sheets
+                    .iter()
+                    .flat_map(|s| &s.views)
+                    .any(|v| v.explode.as_deref() == Some(old));
+            if !of_it {
+                continue;
+            }
+            let drawing = SharedDrawing::make_mut(drawing);
+            if let Some(instructions) = &mut drawing.instructions
+                && instructions.explode == old
+            {
+                instructions.explode = new.to_owned();
+            }
+            drawing.change_sheets(|sheet| {
+                let mut changed = false;
+                for view in &mut sheet.views {
+                    if view.explode.as_deref() == Some(old) {
+                        view.explode = Some(new.to_owned());
+                        changed = true;
+                    }
+                }
+                changed
+            });
+            drawing.link_sheets();
         }
     }
 
@@ -838,6 +913,7 @@ impl<K: Kernel> Document<K> {
             return Err(invalid(format!("an explode view {} exists", view.name)));
         }
         self.check_explode_view(&view, None)?;
+        view.number_steps();
         let name = view.name.clone();
         let label = format!("Add {name}");
         self.apply_with(|state| {
@@ -871,6 +947,8 @@ impl<K: Kernel> Document<K> {
         }
         if let Some(steps) = steps {
             view.steps = steps;
+            view.keep_steps(&old.steps, false);
+            view.number_steps();
         }
         if view == old {
             return Ok(());
@@ -882,6 +960,10 @@ impl<K: Kernel> Document<K> {
             format!("Edit {}", old.name)
         };
         self.apply_with(|state| {
+            // The drawings' views of it follow its new name (mitcad#7285).
+            if view.name != old.name {
+                state.rename_explode_in_drawings(&old.name, &view.name);
+            }
             state.explode_views[i] = view;
             Ok((label, (), false))
         })
@@ -1062,6 +1144,7 @@ impl<K: Kernel> Document<K> {
                 }
             }
             steps.push(ResolvedStep {
+                id: step.id,
                 name: step.shown_name(i),
                 fraction: f,
                 seconds: step.seconds(),
@@ -1439,8 +1522,12 @@ impl<K: Kernel> Document<K> {
         if append {
             view.steps.extend(steps);
         } else {
-            view.steps = steps;
+            // A part's new step is its old one (mitcad#7285): its page in
+            // the assembly instructions and its note stay.
+            let old = std::mem::replace(&mut view.steps, steps);
+            view.keep_steps(&old, true);
         }
+        view.number_steps();
         self.check_explode_view(&view, index.map(|i| &self.state.explode_views[i]))?;
         let name = view.name.clone();
         let label = format!("Auto Explode {name}");

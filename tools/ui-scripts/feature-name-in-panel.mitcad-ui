@@ -1,0 +1,239 @@
+# SPDX-License-Identifier: MIT
+# A feature named in its command's panel and a sketch in the Sketch Palette
+# (mitcad#6699, GitHub mitcad/Mitcad#1925; app/COMMANDS.md "Naming a feature
+# in its panel"), on feature-name-in-panel.json (Sketch1 with a rectangle):
+#   1. A new Extrude: the title row's field shows Extrude1, the name it
+#      would get. Another name typed there, Enter: the feature has it on the
+#      timeline; one Undo takes back the feature with its name, Redo brings
+#      both back.
+#   2. Its edit shows that name; another one typed renames it in the edit's
+#      one undo step.
+#   3. An edit canceled with a name typed: the name stays.
+#   4. The field emptied: the default name.
+#   5. Measure, which makes no feature, has no field.
+#   6. A new sketch: the palette's field shows Sketch2; a name typed there
+#      and a line drawn, Finish Sketch: the name in the Browser and on the
+#      timeline, one undo step with the sketch.
+#   7. That sketch opened again, a name typed, Cancel Sketch: the name
+#      stays. Opened again, Undo in the view takes a typed name back; another
+#      one and Finish Sketch rename it in one undo step.
+# Run by tools/ui-feature-name-in-panel-test.sh (Linux),
+# tools/ui-windows-feature-name-in-panel-test.ps1 (Windows) and
+# tools/ui-macos-feature-name-in-panel-test.sh (macOS) in the Floating and
+# the Docked layout.
+expect-ever 'View area'
+wait-idle
+capture-undo-depth start
+
+# 1. A new Extrude, named before it is made.
+mark
+command solid.extrude
+wait-log '^Command Extrude started$'
+wait-log '^Extrude Profiles: 1 profile '
+wait-log '^Panel Extrude name: Extrude1$'
+wait-log '^Panel Extrude name at [0-9]+,[0-9]+$'
+wait-idle
+expect-widget-property commandFeatureName text Extrude1
+expect-widget-property commandFeatureName focus false
+expect-widget-property commandFeatureName accessibleName 'Extrude Extrude1'
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+# A low panel scrolled to its Distance: the title row back in view, as Tab
+# scrolls to the field.
+reveal-widget commandFeatureName
+wait-idle
+focus-widget commandFeatureName
+key ctrl+a
+type 'Main block'
+expect-widget-whole commandFeatureName
+expect-focus-widget commandFeatureName
+expect-widget-property commandFeatureName text 'Main block'
+expect-widget-property commandFeatureName accessibleName 'Extrude Main block'
+screenshot '${MITCAD_TEST_WORK}/extrude-named.png'
+key Return
+wait-log '^Extrude: named Main block in its panel$' 30
+wait-log '^Added Extrude as F2$' 30
+wait-log '^Timeline Main block at ' 30
+wait-idle
+expect-model-text '{"query": "timeline"}' features.1.name '^Main block$'
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Undo: Add Main block$' 30
+wait-idle
+expect-undo-depth ${start} 0
+expect-model-text '{"query": "timeline"}' features.1.name '^null$'
+mark
+command edit.redo
+wait-log '^Redo: Add Main block$' 30
+wait-log '^Timeline Main block at ' 30
+wait-idle
+
+# 2. The edit renames it, one undo step.
+mark
+dblclick-logged '^Timeline Main block at '
+wait-log '^Editing F2 with Extrude' 30
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+expect-widget-property commandFeatureName text 'Main block'
+focus-widget commandFeatureName
+key ctrl+a
+type 'Tall block'
+key Return
+wait-log '^Edited F2$' 30
+wait-log '^Timeline Tall block at ' 30
+wait-idle
+expect-model-text '{"query": "timeline"}' features.1.name '^Tall block$'
+expect-undo-depth ${start} 2
+
+# 3. Cancel keeps the name.
+mark
+dblclick-logged '^Timeline Tall block at '
+wait-log '^Editing F2 with Extrude' 30
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+focus-widget commandFeatureName
+key ctrl+a
+type 'Wrong name'
+expect-widget-property commandFeatureName text 'Wrong name'
+key Escape
+wait-log '^Command Extrude cancelled$' 30
+wait-idle
+expect-model-text '{"query": "timeline"}' features.1.name '^Tall block$'
+expect-undo-depth ${start} 2
+expect-no-log '^Timeline Wrong name at '
+
+# 4. Emptied: the default name.
+mark
+dblclick-logged '^Timeline Tall block at '
+wait-log '^Editing F2 with Extrude' 30
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+focus-widget commandFeatureName
+key ctrl+a
+key Delete
+expect-widget-property commandFeatureName text ''
+expect-widget-property commandFeatureName placeholderText Extrude1
+key Return
+wait-log '^Edited F2$' 30
+wait-log '^Timeline Extrude1 at ' 30
+wait-idle
+expect-undo-depth ${start} 3
+
+# 5. A command that makes no feature.
+mark
+command inspect.measure
+wait-log '^Command Measure started$'
+wait-idle
+expect-no-widget commandFeatureName
+key Escape
+wait-idle
+
+# 6. A new sketch, named in the palette.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane' 10
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/XY at ' 10
+wait-idle
+click-logged '^Browser Root/Origin/XY at '
+wait-log 'Sketch started on xy' 10
+wait-log '^Palette sketch name: Sketch2$'
+wait-idle
+expect-widget-property paletteSketchName text Sketch2
+expect-widget-property paletteSketchName accessibleName 'Sketch Sketch2'
+expect-widget-property paletteSketchName focus false
+key F6
+wait-idle
+command sketch.line
+wait-log '^Sketch tool Line'
+# On the body that Fit shows: in view in each layout, off its middle.
+sketch-click 64 66
+sketch-click 76 66
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+wait-idle
+reveal-widget paletteSketchName
+wait-idle
+focus-widget paletteSketchName
+key ctrl+a
+type 'Base lines'
+expect-widget-whole paletteSketchName
+expect-focus-widget paletteSketchName
+screenshot '${MITCAD_TEST_WORK}/sketch-named.png'
+# Enter leaves the field: the view has the keyboard, the sketch stays open.
+key Return
+expect-focus-widget modelView
+expect-widget-property paletteSketchName text 'Base lines'
+mark
+command sketch.finish
+wait-log '^Sketch named Base lines in its palette$' 30
+wait-log '^Sketch finished$' 30
+wait-log '^Timeline Base lines at ' 30
+wait-idle
+# Origin folded again: with larger text its rows push the sketches' under the
+# Docked Browser's edge, and only the rows in view are logged.
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/XY out of sight$' 10
+wait-log '^Browser Root/Sketches/Base lines at ' 30
+wait-idle
+expect-model-text '{"query": "timeline"}' features.2.name '^Base lines$'
+expect-undo-depth ${start} 4
+mark
+command edit.undo
+wait-log '^Undo: Add Base lines$' 30
+wait-idle
+expect-undo-depth ${start} 3
+expect-model-text '{"query": "timeline"}' features.2.name '^null$'
+mark
+command edit.redo
+wait-log '^Redo: Add Base lines$' 30
+wait-log '^Timeline Base lines at ' 30
+wait-idle
+
+# 7. Cancel Sketch keeps the name; Finish Sketch gives the new one.
+mark
+dblclick-logged '^Timeline Base lines at '
+wait-log '^Editing sketch F3 \(Base lines\)' 30
+wait-idle
+focus-widget paletteSketchName
+key ctrl+a
+type 'Wrong name'
+expect-widget-property paletteSketchName text 'Wrong name'
+mark
+command sketch.cancel
+wait-log '^Sketch cancelled: Base lines, 0 step\(s\) taken back$' 30
+wait-idle
+expect-model-text '{"query": "timeline"}' features.2.name '^Base lines$'
+expect-undo-depth ${start} 4
+mark
+dblclick-logged '^Timeline Base lines at '
+wait-log '^Editing sketch F3 \(Base lines\)' 30
+wait-idle
+focus-widget paletteSketchName
+key ctrl+a
+type 'Wrong name'
+key Return
+expect-focus-widget modelView
+command edit.undo
+wait-log '^Undo: the name Wrong name typed in the palette taken back$'
+expect-widget-property paletteSketchName text 'Base lines'
+focus-widget paletteSketchName
+key ctrl+a
+type 'Guide lines'
+mark
+command sketch.finish
+wait-log '^Sketch named Guide lines in its palette$' 30
+wait-log '^Timeline Guide lines at ' 30
+wait-log '^Browser Root/Sketches/Guide lines at ' 30
+wait-idle
+expect-undo-depth ${start} 5
+mark
+command edit.undo
+wait-log '^Undo: Edit Guide lines$' 30
+wait-log '^Timeline Base lines at ' 30
+wait-idle
+expect-undo-depth ${start} 4

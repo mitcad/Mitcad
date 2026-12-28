@@ -23,22 +23,18 @@
 // their curves.
 //
 // The pipe of the report (radii 10 and 14, from 28 off the axis) joined
-// onto the flanged pillar meets the same group: valid with the patch. The
-// merge called on its own (ShapeUpgrade_UnifySameDomain on the join made
-// without SimplifyResult, as MitCad's same-surface join calls it) gives
-// the group up the same way: its result valid, its input left as it was.
+// onto the flanged pillar meets the same group: valid with the patch.
 //
-// The boundary: the pillar standing on z = 0, the flange's footprint
-// inside its side, not reaching the seam's ends: the merge joins what it
-// joins, valid with and without the patch. (In the other orientations of
-// the pillar and the flange the merge built one face pinched at the
-// vertex, which this patch does not change; port patch 5092 gives that
-// group up too, and its test covers all eight orientations.)
+// (In the other orientations of the pillar and the flange the merge built one
+// face pinched at the vertex, which this patch does not change; port patch
+// 5092 gives that group up too, and its test joins those six; these two are
+// joined here only.)
 
 #include <cmath>
 #include <cstdio>
 #include <vector>
 
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
@@ -47,7 +43,6 @@
 #include <BRep_Tool.hxx>
 #include <Geom_Surface.hxx>
 #include <NCollection_List.hxx>
-#include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
@@ -131,26 +126,48 @@ std::vector<const void*> curves_of(const TopoDS_Shape& shape) {
   return curves;
 }
 
+// The faces of `shape` on the pillar's side: on a cylinder of radius 25
+// about the z axis.
+int side_faces(const TopoDS_Shape& shape) {
+  int count = 0;
+  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
+    const BRepAdaptor_Surface surface(TopoDS::Face(f.Current()), false);
+    if (surface.GetType() != GeomAbs_Cylinder) {
+      continue;
+    }
+    const gp_Cylinder cylinder = surface.Cylinder();
+    const gp_Ax1      axis     = cylinder.Axis();
+    if (std::abs(cylinder.Radius() - kRadius) < 1e-7 && axis.Direction().IsParallel(gp::DZ(), 1e-9) &&
+        std::hypot(axis.Location().X(), axis.Location().Y()) < 1e-7) {
+      ++count;
+    }
+  }
+  return count;
+}
+
 // The merged join of `tool` onto `target`: valid, of the unmerged join's
 // volume, and `target` valid as it was, with its curves as they were when
 // `same_curves` (where the merge joins no face of it: a group it merges
 // gives the edges curves on the merged face, also where the target shares
-// them).
+// them). `given_up`: the pillar's side in as many faces as the unmerged join
+// leaves.
 bool merged_well(const char* what, const TopoDS_Shape& target, const TopoDS_Shape& tool, bool same_curves,
-                 TopoDS_Shape& result) {
+                 bool given_up, TopoDS_Shape& result) {
   const std::vector<const void*> before = curves_of(target);
   // (The unmerged join measured before the merged one runs: the two share
   // sub-shapes, which the merge without the patch left broken.)
   const TopoDS_Shape plain    = joined(target, tool, false);
   const double       expected = plain.IsNull() ? 0.0 : port::volume_of(plain);
+  const int          side     = plain.IsNull() ? -1 : side_faces(plain);
   result                      = joined(target, tool, true);
   const bool   kept       = (!same_curves || curves_of(target) == before) && port::valid(target);
   const double volume     = result.IsNull() ? 0.0 : port::volume_of(result);
+  const int    on_side    = result.IsNull() ? 0 : side_faces(result);
   const bool   ok         = port::valid(result) && !plain.IsNull() && test::near(volume, expected, 1e-7) && kept;
-  std::printf("%s: %s, %d faces, volume %.3f (unmerged %.3f), the target %s\n", what,
+  std::printf("%s: %s, %d faces (%d on the side; unmerged %d), volume %.3f (unmerged %.3f), the target %s\n", what,
               port::valid(result) ? "valid" : "not valid", result.IsNull() ? 0 : port::count_of(result, TopAbs_FACE),
-              volume, expected, kept ? "as it was" : "changed");
-  return ok;
+              on_side, side, volume, expected, kept ? "as it was" : "changed");
+  return ok && (!given_up || on_side == side);
 }
 
 // The flange and the pipe joined onto the pillar with its seam at `seam`
@@ -161,13 +178,13 @@ void flange_and_pipe(double foot, double seam, double side, bool given_up) {
   char what[96];
   std::snprintf(what, sizeof what, "pillar from %g, seam at %g, flange from %s", foot, seam, side > 0 ? "+y" : "-y");
   TopoDS_Shape flanged;
-  CHECK(merged_well(what, pillar(foot, seam), ring(side, kCentre, kRadius, kBore), given_up, flanged));
+  CHECK(merged_well(what, pillar(foot, seam), ring(side, kCentre, kRadius, kBore), given_up, given_up, flanged));
   if (flanged.IsNull()) {
     return;
   }
   std::snprintf(what, sizeof what, "  and the pipe in its bore");
   TopoDS_Shape piped;
-  CHECK(merged_well(what, flanged, ring(side, 28.0, 14.0, 10.0), false, piped));
+  CHECK(merged_well(what, flanged, ring(side, 28.0, 14.0, 10.0), false, given_up, piped));
 }
 
 // The two orientations in which the merge gives the side's faces up.
@@ -176,35 +193,6 @@ void test_group_given_up_keeps_its_curves() {
   flange_and_pipe(24.0, 180.0, -1.0, true);
 }
 
-// The merge called on its own on the unmerged join: the group given up,
-// its input as it was.
-void test_merge_on_its_own_keeps_its_input() {
-  for (const double seam : {0.0, 180.0}) {
-    const double                   side  = seam == 0.0 ? 1.0 : -1.0;
-    const TopoDS_Shape             plain = joined(pillar(24.0, seam), ring(side, kCentre, kRadius, kBore), false);
-    const std::vector<const void*> before = curves_of(plain);
-    CHECK(port::valid(plain));
-    ShapeUpgrade_UnifySameDomain unify(plain, true, true, false);
-    unify.Build();
-    const TopoDS_Shape merged = unify.Shape();
-    const bool         kept   = curves_of(plain) == before && port::valid(plain);
-    std::printf("the merge alone, seam at %g: %s, %d faces, its input %s\n", seam,
-                port::valid(merged) ? "valid" : "not valid", port::count_of(merged, TopAbs_FACE),
-                kept ? "as it was" : "changed");
-    CHECK(port::valid(merged));
-    CHECK(test::near(port::volume_of(merged), port::volume_of(plain), 1e-7));
-    CHECK(kept);
-  }
-}
-
-// The boundary: the pillar standing on z = 0, the seam's ends not reached.
-void test_footprint_inside_the_side() {
-  flange_and_pipe(0.0, 0.0, 1.0, false);
-  flange_and_pipe(0.0, 180.0, -1.0, false);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("5052", test_group_given_up_keeps_its_curves);
-MITCAD_PORT_TEST("5052", test_merge_on_its_own_keeps_its_input);
-MITCAD_PORT_TEST("5052", test_footprint_inside_the_side);

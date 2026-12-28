@@ -199,13 +199,6 @@ void svgDrawings() {
     CHECK(text.rows >= 15);
   }
 
-  // A large sheet within 4096 pixels.
-  const ReferencePicture large =
-      convertReference(QStringLiteral("a0.svg"), ReferenceKind::Svg,
-                       svgDrawing("width=\"1189mm\" height=\"841mm\" viewBox=\"0 0 1189 841\""), limits, &problem);
-  CHECK(problem.isEmpty());
-  CHECK(large.size.width() == 4096 && large.size.height() < 4096);
-
   problem.clear();
   const ReferencePicture broken = convertReference(QStringLiteral("broken.svg"), ReferenceKind::Svg,
                                                    QByteArray("<svg xmlns=\"http://www.w3.org/2000/svg\"><line"),

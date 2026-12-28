@@ -240,7 +240,21 @@ mcp_tool ui_select "$(jq -cn --arg d "$DOC" '{document: $d, items: [], reveal: "
 
 mcp_tool model_command "$(jq -cn --arg d "$DOC" '{document: $d, command: {cmd: "set_isolation", items: [{body: "F1.b0"}]}}')"
 mcp_tool ui_command "$(jq -cn --arg d "$DOC" '{document: $d, id: "view.fit"}')"
-expect "$NEAR"' near(.camera.target[0]; 10; 2) and .camera.height < 100' "view.fit frames only the isolated block"
+# The fit puts the block in the room the cards over the view leave free
+# (ui_free_area; the whole view where none lies over it), not in the view's
+# middle (mitcad#5991): the block's sides, seen along +Y (right +X, up +Z),
+# lie within that room, in fractions of the view.
+read -r _ _ VX VY VW VH <<< "$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)"
+FREE=$(ui_free_area) || ui_fail "the app did not log its view area"
+read -r FX FY FW FH <<< "$FREE"
+expect "$NEAR"' .camera as $c | near($c.direction[1]; 1; 1e-6) and $c.height < 100
+  and (0.5 + (0 - $c.target[0]) / $c.width) >= $l and (0.5 + (20 - $c.target[0]) / $c.width) <= $r
+  and (0.5 - (20 - $c.target[2]) / $c.height) >= $t and (0.5 - (0 - $c.target[2]) / $c.height) <= $b' \
+  "view.fit frames only the isolated block" \
+  --argjson l "$(awk -v a="$FX" -v v="$VX" -v w="$VW" 'BEGIN { print (a - v) / w }')" \
+  --argjson r "$(awk -v a="$FX" -v s="$FW" -v v="$VX" -v w="$VW" 'BEGIN { print (a + s - v) / w }')" \
+  --argjson t "$(awk -v a="$FY" -v v="$VY" -v h="$VH" 'BEGIN { print (a - v) / h }')" \
+  --argjson b "$(awk -v a="$FY" -v s="$FH" -v v="$VY" -v h="$VH" 'BEGIN { print (a + s - v) / h }')"
 mcp_tool model_command "$(jq -cn --arg d "$DOC" '{document: $d, command: {cmd: "set_isolation", items: []}}')"
 mcp_tool ui_command "$(jq -cn --arg d "$DOC" '{document: $d, id: "view.fit"}')"
 expect '.camera.width > 500' "without isolation view.fit frames both blocks"
@@ -296,16 +310,33 @@ MODIFIED=$(jq -r '.modified' "$WORK/result.json")
 mcp_tool model_export "$(jq -cn --arg d "$DOC" --arg b "$LID" '{document: $d, path: "lid.stl", format: "stl", bodies: [$b]}')"
 expect '.exported == true and (.path | endswith("/allowed/lid.stl"))' "model_export writes the chosen body into the allowed folder"
 [ -s "$ALLOWED/lid.stl" ] || ui_fail "lid.stl was not written"
+LID_BYTES=$(wc -c < "$ALLOWED/lid.stl")
 mcp_tool ui_state '{}'
 expect '.modified == ($modified == "true")' "the export does not change the document" --arg modified "$MODIFIED"
 mcp_tool model_export "$(jq -cn --arg d "$DOC" '{document: $d, path: "lid.stl", format: "stl"}')" true
 expect '.error | contains("already exists")' "an existing file is refused"
-# mitcad#1569: replaced with overwrite, the mesh by refinement; outside the
-# folder still refused with overwrite.
+# mitcad#1569: replaced with overwrite (a word is written into the file
+# first, so that a file left as it was shows), the mesh by refinement (a
+# cylinder's: a box has the same triangles at every one); outside the folder
+# still refused with overwrite.
+printf 'not a mesh' > "$ALLOWED/lid.stl"
 mcp_tool model_export "$(jq -cn --arg d "$DOC" --arg b "$LID" '{document: $d, path: "lid.stl", format: "stl", bodies: [$b],
   overwrite: true, refinement: {deviation: 0.03, angle: 0.052}}')"
-expect '.exported == true and (.path | endswith("/allowed/lid.stl"))' "overwrite: true replaces it, with a refinement"
-[ -s "$ALLOWED/lid.stl" ] || ui_fail "lid.stl was not written again"
+expect '.exported == true and (.path | endswith("/allowed/lid.stl"))' "overwrite: true replaces it"
+[ "$(wc -c < "$ALLOWED/lid.stl")" -eq "$LID_BYTES" ] ||
+  ui_fail "lid.stl was not written again: $(wc -c < "$ALLOWED/lid.stl") bytes, $LID_BYTES before"
+mcp_tool model_command "$(jq -cn --arg d "$DOC" '{document: $d, command: {cmd: "add_feature", def: {type: "cylinder",
+  plane: {type: "origin", plane: "xy"}, center: [0, -40], diameter: 20, height: 10, operation: "new_body"}}}')"
+ROUND=$(jq -r '[.changes.bodies[] | select(.change == "added")][0].uid' "$WORK/result.json")
+for refinement in low high; do
+  mcp_tool model_export "$(jq -cn --arg d "$DOC" --arg b "$ROUND" --arg r "$refinement" \
+    '{document: $d, path: "round-\($r).stl", format: "stl", bodies: [$b], refinement: $r}')"
+done
+[ "$(wc -c < "$ALLOWED/round-high.stl")" -gt "$(wc -c < "$ALLOWED/round-low.stl")" ] ||
+  ui_fail "the refinement high gives the cylinder no more triangles than low"
+echo "ok   the refinement sets the mesh"
+mcp_tool model_command "$(jq -cn --arg d "$DOC" '{document: $d, command: {cmd: "undo"}}')"
+expect '.applied == true' "the cylinder is undone"
 mcp_tool model_export "$(jq -cn --arg d "$DOC" '{document: $d, path: "coarse.stl", format: "stl", refinement: "coarse"}')" true
 [ -e "$ALLOWED/coarse.stl" ] && ui_fail "an export with an unknown refinement wrote coarse.stl"
 mcp_tool model_export "$(jq -cn --arg d "$DOC" '{document: $d, path: "lid.step", format: "step", refinement: "high"}')" true

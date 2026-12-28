@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // An aerodynamics study's results in the Simulate workspace (mitcad#6073,
-// app/COMMANDS.md "The Simulate workspace: Aerodynamics"): the balance and
+// app/COMMANDS.md "The Simulate workspace: Aircraft"): the balance and
 // the advice in words, the aircraft in any flight as the Results panel's
 // sliders give it, the marks of the center of gravity and the neutral
 // point, the band of the lift along the span that stands on the wing, and

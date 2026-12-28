@@ -21,6 +21,9 @@ spline faces had control points half a metre from a castor 70 mm across.
    picture a fitted view gives any part (library_previews.FRAMED_EXTENT
    explains the 0.39), and the check finds nothing (0.86.0 drew it
    spanning 12 % of the picture). Skipped where no render worker renders.
+3. Sheets that lie in the ground's plane (the .3dm test writer's three
+   plane surfaces at z 0) are lit from above: the ground is a hair under
+   the lowest bodies, in their plane it leaves them black (mitcad#1738).
 
     python3 render-framing-test.py --cli <mitcad-cli> [--worker <mitcad-render>]
         --libraries <tools/libraries> --script <render_far_control_points.json> --work <folder>
@@ -93,6 +96,27 @@ def check_pictures(previews):
         fail(f"an empty picture was not found empty: {problem}")
 
 
+def check_sheets(cli, worker, work, previews):
+    """Sheets in the ground's plane, rendered from above, are lit."""
+    model = os.path.join(work, "sheets.3dm")
+    design = os.path.join(work, "sheets.mitcad")
+    image = os.path.join(work, "sheets.png")
+    run([cli, "import-3dm", "--write-test", model, "--case", "plane-surfaces"], "the sheets' file")
+    run([cli, "import-3dm", model, "--save", design], "the sheets' import")
+    run([cli, "render", design, "-o", image, "--view", "top", "--size", "160x100", "--samples", "8",
+         "--no-denoise", "--device", "cpu", "--transparent", "--worker", worker], "the sheets' render")
+    with open(image, "rb") as f:
+        width, height, rows = previews.read_png(f.read())
+    lumas = [0.299 * row[x] + 0.587 * row[x + 1] + 0.114 * row[x + 2]
+             for row in rows for x in range(0, len(row), 4) if row[x + 3] >= 128]
+    lit = sum(luma >= 128 for luma in lumas)
+    dark = sum(luma < 64 for luma in lumas)
+    print(f"sheets on the ground: {len(lumas)} pixels, {lit} lit, {dark} dark")
+    # Three 20 mm squares 10 mm apart fill about a fifth of the view.
+    if lit < 0.05 * width * height or dark > 0.02 * len(lumas):
+        fail(f"sheets in the ground's plane are dark from above: {lit} of {len(lumas)} pixels lit, {dark} dark")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
@@ -133,6 +157,7 @@ def main():
     problem = previews.framing_problem(data)
     if problem:
         fail(f"the generator's check finds the picture framed wrongly: {problem}")
+    check_sheets(args.cli, worker, work, previews)
     print("render framing: passed")
 
 

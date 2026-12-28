@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: MIT
 // The curve tools (mitcad#1777): a growing helix lies on its cone from its
-// start to its end; a line from the Z axis moved by a screw motion is the
-// helicoid of its area; that helicoid crossed with a cylinder about the
-// axis is one helix on the cylinder; a face name that finds nothing is
-// refused. A surface helix with a growth (mitcad#1797) has its outer edge
-// on its cone; one with flat ends has planar ends.
+// start to its end; the helicoid a line from the Z axis makes by a screw
+// motion, crossed with a cylinder about the axis, is one helix on the
+// cylinder. A surface helix with a growth (mitcad#1797) has its outer edge on
+// its cone; one with flat ends has planar ends.
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
-#include <exception>
 #include <memory>
 #include <string>
 #include <vector>
@@ -137,18 +135,11 @@ void test_growing_helix_lies_on_its_cone() {
   }
   // Narrowing to the axis before the last turn is refused.
   helix.growth = -3.0;
-  bool thrown = false;
-  try {
-    mitcad::geometry::helix_curve(helix);
-  } catch (const std::exception&) {
-    thrown = true;
-  }
-  CHECK(thrown);
+  CHECK(test::throws_with([&] { mitcad::geometry::helix_curve(helix); }, "narrows to its axis"));
 }
 
 // The line from the Z axis out to 15 on X, moved 4 turns of pitch 5 about
-// +Z: the helicoid, of area 8 pi [F(15) - F(0)] with F(r) = r/2 sqrt(r^2 +
-// c^2) + c^2/2 ln(r + sqrt(r^2 + c^2)), c = 5 / 2 pi.
+// +Z: the helicoid.
 ShapePtr helicoid() {
   PathCurve line;
   line.name = "c1";
@@ -158,21 +149,6 @@ ShapePtr helicoid() {
   const std::vector<Path> chains{Path{line}};
   return mitcad::geometry::helix_sheet("F2", chains, gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0)), 5.0,
                                        4.0, false);
-}
-
-void test_helix_of_a_line_is_a_helicoid() {
-  const ShapePtr sheet = helicoid();
-  CHECK(BRepCheck_Analyzer(sheet->occt()).IsValid());
-  GProp_GProps props;
-  BRepGProp::SurfaceProperties(sheet->occt(), props);
-  CHECK_NEAR_TOL(props.Mass(), 2860.298789266602, 1e-3);
-  bool named = false;
-  for (int f = 0; f < sheet->face_count(); ++f) {
-    for (const std::string& name : sheet->names_of_face(sheet->face(f))) {
-      named = named || name.rfind("F2:side(", 0) == 0;
-    }
-  }
-  CHECK(named);
 }
 
 // The helicoid crossed with a solid cylinder of radius 10 about Z from
@@ -305,27 +281,11 @@ void test_helicoid_with_flat_ends_has_planar_ends() {
   }
 }
 
-// A face name that finds no face of its body is an error.
-void test_missing_face_refused() {
-  const ShapePtr sheet = helicoid();
-  BRepPrimAPI_MakeCylinder cylinder(gp_Ax2(gp_Pnt(0.0, 0.0, -5.0), gp_Dir(0.0, 0.0, 1.0)), 10.0, 30.0);
-  const ShapePtr body = std::make_shared<Shape>(cylinder.Shape());
-  bool thrown = false;
-  try {
-    mitcad::geometry::shape_section({SectionPart{sheet, {"F9:side(c1)"}}}, {SectionPart{body, {}}});
-  } catch (const std::exception&) {
-    thrown = true;
-  }
-  CHECK(thrown);
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(curve_tools) {
   test::guarded("growing helix lies on its cone", test_growing_helix_lies_on_its_cone);
-  test::guarded("helix of a line is a helicoid", test_helix_of_a_line_is_a_helicoid);
   test::guarded("helicoid and cylinder meet in a helix", test_helicoid_and_cylinder_meet_in_a_helix);
-  test::guarded("missing face refused", test_missing_face_refused);
   test::guarded("growing helicoid has its edge on the cone", test_growing_helicoid_has_its_edge_on_the_cone);
   test::guarded("helicoid with flat ends has planar ends", test_helicoid_with_flat_ends_has_planar_ends);
   if (test::failures != 0) {

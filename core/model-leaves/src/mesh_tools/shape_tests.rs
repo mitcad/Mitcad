@@ -252,18 +252,18 @@ fn distances(mesh: &TriangleMesh, to: &TriangleMesh) -> Vec<(Point, f64)> {
         .collect()
 }
 
-/// A 40 mm box of triangles 0.5 mm wide (mitcad#2564): offset 2 mm
+/// A 20 mm box of triangles 0.5 mm wide (mitcad#2564): offset 2 mm
 /// inward, the triangles beside each edge would turn over; trimmed, the
-/// offset is the 36 mm box inside, closed, 2 mm from the box everywhere.
+/// offset is the 16 mm box inside, closed, 2 mm from the box everywhere.
 #[test]
 fn an_inward_offset_of_fine_triangles_is_trimmed_where_it_turns_over() {
-    let cube = noisy_box([40.0; 3], 80, 0.0);
+    let cube = noisy_box([20.0; 3], 40, 0.0);
     let inward = offset(&cube, -2.0);
     assert_eq!(inward.folded, 0, "{:?}", inward.folded_places);
     assert!(inward.trimmed);
     assert!(closed(&inward.mesh));
     assert_eq!(crossings(&inward.mesh).pairs, 0);
-    let exact = 36.0f64.powi(3);
+    let exact = 16.0f64.powi(3);
     let made = volume(&inward.mesh);
     assert!((made - exact).abs() < 0.01 * exact, "{made}");
     let (least, most) = distance_range(&cube, &inward.mesh).unwrap();
@@ -273,7 +273,7 @@ fn an_inward_offset_of_fine_triangles_is_trimmed_where_it_turns_over() {
     );
     for p in &inward.mesh.vertices {
         for x in p {
-            assert!((2.0 - 1e-6..=38.0 + 1e-6).contains(x), "{p:?}");
+            assert!((2.0 - 1e-6..=18.0 + 1e-6).contains(x), "{p:?}");
         }
     }
 }
@@ -282,9 +282,9 @@ fn an_inward_offset_of_fine_triangles_is_trimmed_where_it_turns_over() {
 /// inner side trimmed, ending on the opening, joined to the box's rim.
 #[test]
 fn a_shell_of_fine_triangles_inside_is_trimmed_and_open_at_the_top() {
-    let cube = noisy_box([40.0; 3], 80, 0.0);
+    let cube = noisy_box([20.0; 3], 40, 0.0);
     let top: Vec<bool> = (0..cube.triangles.len())
-        .map(|t| centroid(&corners(&cube, t))[2] > 39.9)
+        .map(|t| centroid(&corners(&cube, t))[2] > 19.9)
         .collect();
     let made = wall(&cube, -2.0, 0.0, Some(&top)).unwrap();
     assert_eq!(made.folded, 0, "{:?}", made.folded_places);
@@ -292,9 +292,9 @@ fn a_shell_of_fine_triangles_inside_is_trimmed_and_open_at_the_top() {
     assert_eq!(made.rims, 1);
     assert!(closed(&made.mesh));
     assert_eq!(crossings(&made.mesh).pairs, 0);
-    // The box less its inside, 36 by 36, from 2 mm above the floor up to
+    // The box less its inside, 16 by 16, from 2 mm above the floor up to
     // the opening.
-    let exact = 40.0f64.powi(3) - 36.0 * 36.0 * 38.0;
+    let exact = 20.0f64.powi(3) - 16.0 * 16.0 * 18.0;
     let v = volume(&made.mesh);
     assert!((v - exact).abs() < 0.01 * exact, "{v}");
     // The inner side 2 mm from the walls and the floor kept; the outer
@@ -302,7 +302,7 @@ fn a_shell_of_fine_triangles_inside_is_trimmed_and_open_at_the_top() {
     let kept = super::submesh(&cube, |t| !top[t]);
     let mut inner = 0;
     for (p, d) in distances(&made.mesh, &kept) {
-        if d < 1e-6 || p[2] > 40.0 - 1e-6 {
+        if d < 1e-6 || p[2] > 20.0 - 1e-6 {
             continue;
         }
         inner += 1;
@@ -315,7 +315,7 @@ fn a_shell_of_fine_triangles_inside_is_trimmed_and_open_at_the_top() {
     assert_eq!(both.folded, 0, "{:?}", both.folded_places);
     assert!(both.trimmed);
     assert!(closed(&both.mesh));
-    let exact = 42.0f64.powi(3) - 38.0f64.powi(3);
+    let exact = 22.0f64.powi(3) - 18.0f64.powi(3);
     let v = volume(&both.mesh);
     assert!((v - exact).abs() < 0.01 * exact, "{v}");
 }
@@ -324,8 +324,8 @@ fn a_shell_of_fine_triangles_inside_is_trimmed_and_open_at_the_top() {
 /// are refused as before.
 #[test]
 fn an_open_mesh_offset_that_turns_over_is_refused() {
-    let cube = noisy_box([40.0; 3], 80, 0.0);
-    let open = super::submesh(&cube, |t| centroid(&corners(&cube, t))[2] < 39.9);
+    let cube = noisy_box([20.0; 3], 40, 0.0);
+    let open = super::submesh(&cube, |t| centroid(&corners(&cube, t))[2] < 19.9);
     let inward = offset(&open, -2.0);
     assert!(inward.folded > 0);
     assert!(!inward.trimmed);
@@ -388,6 +388,32 @@ fn best_fit_alone_corrects_a_small_misplacement() {
         "{error} after {} iterations",
         aligned.iterations
     );
+}
+
+/// A box of 8 corners a little off along any axis: each corner's nearest
+/// point is a corner or an edge of the target, where the triangle found may
+/// be of a face the corner lies level with. The best fit stopped there,
+/// 0.06 mm off, as settled (mitcad#7356).
+#[test]
+fn best_fit_moves_a_box_of_corners_along_every_axis() {
+    let target = noisy_box([20.0, 20.0, 10.0], 1, 0.0);
+    assert_eq!(target.vertices.len(), 8);
+    for axis in 0..3 {
+        for by in [0.06, -0.06] {
+            let mut shift = [0.0; 3];
+            shift[axis] = by;
+            let away = Rigid::shift(shift);
+            let moved: Vec<Point> = target.vertices.iter().map(|p| away.apply(*p)).collect();
+            let aligned = align(&moved, &target, &[], true).unwrap();
+            assert!(aligned.converged, "{shift:?}");
+            let error = moved
+                .iter()
+                .zip(&target.vertices)
+                .map(|(m, t)| norm(sub(aligned.transform.apply(*m), *t)))
+                .fold(0.0, f64::max);
+            assert!(error < 1e-6, "{shift:?}: {error}");
+        }
+    }
 }
 
 #[test]

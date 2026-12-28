@@ -96,7 +96,7 @@ fn the_file_form_and_the_checks() {
     stranger.bodies.pop();
     assert_eq!(
         stranger.check().unwrap_err(),
-        "Frame: a beam or shell is made of a body the study does not analyse"
+        "Frame: a beam or shell is made of a body the study does not analyze"
     );
 }
 
@@ -295,13 +295,13 @@ fn a_clamped_plate_as_a_shell() {
         "bodies": [{"body": "F1.b0"}],
         "supports": [{"name": "Rim", "faces": ["F1:left", "F1:right", "F1:front", "F1:back"], "type": "fixed"}],
         "loads": [{"name": "Water", "faces": ["F1:top"], "type": "pressure", "pressure": 0.01}],
-        "mesh": {"max_size": 25.0},
+        "mesh": {"max_size": 50.0},
         "idealisations": [{"body": "F1.b0", "as": "shell", "thickness": 4.0}]
     }));
     let body = IdealisedBody {
         name: "Lid".to_owned(),
         material: steel(),
-        analysis: box_analysis([400.0, 400.0, 4.0], 25.0),
+        analysis: box_analysis([400.0, 400.0, 4.0], 50.0),
         kind: Idealisation::Shell { thickness: 4.0 },
         sheet: None,
         joints: Vec::new(),

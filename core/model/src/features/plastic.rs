@@ -41,7 +41,14 @@
 //! - A **Snap Fit** is a cantilever arm on a face: `thickness` across,
 //!   `width` wide, `length` up from the face, with a catch at its tip that
 //!   sticks out `catch_depth` towards `hook` over `catch_length`; the face
-//!   of the arm on the catch's side stands on the point.
+//!   of the arm on the catch's side stands on the point. Since mitcad#6982
+//!   the catch may point square to a face instead (`square_to`, the other
+//!   way with `flip`), the arm may stand on the wall's other side
+//!   (`other_side`) and its foot reach a curved or leaning wall everywhere
+//!   (`fit_foot`, [`foot`]); with a `mating_face` of another body the
+//!   feature also cuts the window the catch goes into there, wider all
+//!   round by the clearance (`clearance`, or the rule's). A snap fit saved
+//!   before them has none and is built as it was.
 //! - A **Rest** is a pad on a face, round (`width` the diameter) or a
 //!   rectangle (`length` along `along`, `width` across it), `height` high,
 //!   narrowing by its draft, solid or a wall of `thickness`.
@@ -63,7 +70,8 @@
 //! (`side(c2)`) and its top `end(…)`; a snap fit's faces `side(c1…c6)`
 //! round its side profile (c1 the arm's foot, c2 the face on the catch's
 //! side, c3 and c4 the catch, c5 the tip, c6 the back) and its ends
-//! `start(…)` and `end(…)`; a lip's or groove's band
+//! `start(…)` and `end(…)`, its window's walls `side(c21…c24)` and bottom
+//! `end(…)`; a lip's or groove's band
 //! [`RimBandSpec`]'s.
 
 use serde::{Deserialize, Serialize};
@@ -74,6 +82,7 @@ use super::base::apply_tool;
 use super::extrude::Operation;
 use super::face_refs::{add_faces, check_faces, kernel_error};
 use super::mapping::map_params;
+use super::reference::FaceRef;
 use super::{
     BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo,
     FeatureOutput, References, ToolUse, is_false,
@@ -89,6 +98,8 @@ use crate::recompute::{FeatureStatus, Read};
 use crate::sweeps::{PathCurve, RibSpec, ThicknessLocation};
 use crate::topo::{EdgeName, FaceName, RegionKey, SegmentKey};
 use mitcad_vec3::{cross, dot};
+
+mod foot;
 
 /// The steepest draft a feature takes, as tapered extrusions do.
 const MAX_DRAFT: f64 = 85.0 * std::f64::consts::PI / 180.0;
@@ -449,6 +460,8 @@ struct Placed<S> {
     shape: S,
     origin: [f64; 3],
     z: [f64; 3],
+    /// The face is flat and the feature grows square to it.
+    square: bool,
 }
 
 fn placed<K: Kernel>(
@@ -460,24 +473,30 @@ fn placed<K: Kernel>(
 ) -> Result<Placed<K::Shape>, String> {
     let shape = ctx.surface_body(body)?;
     let face = ctx.face_on(body, &shape, face)?;
-    let (origin, normal) = match ctx.kernel.face_plane(&shape, &face) {
+    let (origin, normal, flat) = match ctx.kernel.face_plane(&shape, &face) {
         Ok(plane) => {
             let d = dot(sub(point, plane.origin), plane.normal);
-            (sub(point, scale(plane.normal, d)), plane.normal)
+            (sub(point, scale(plane.normal, d)), plane.normal, true)
         }
         Err(_) => {
             let on = ctx
                 .kernel
                 .face_point_normal(&shape, &face, point)
                 .map_err(kernel_error)?;
-            (on.point, on.normal)
+            (on.point, on.normal, false)
         }
     };
     let z = match direction {
         Some(d) => unit_div(d).ok_or("the direction must not be zero")?,
         None => unit_div(normal).ok_or("the face has no normal there")?,
     };
-    Ok(Placed { shape, origin, z })
+    let lean = cross(z, normal);
+    Ok(Placed {
+        shape,
+        origin,
+        z,
+        square: flat && dot(lean, lean) < 1e-18,
+    })
 }
 
 /// Replaces what `changes` say of `body` with `new`.
@@ -1003,6 +1022,7 @@ impl<K: Kernel> Evaluate<K> for BossDef {
                     walls: None,
                 },
                 side2: None,
+                direction_by_offset: false,
             })
             .map_err(kernel_error)?;
         let mut tools = vec![post];
@@ -1031,6 +1051,7 @@ impl<K: Kernel> Evaluate<K> for BossDef {
                                 walls: None,
                             },
                             side2: None,
+                            direction_by_offset: false,
                         })
                         .map_err(kernel_error)?,
                 )
@@ -1132,6 +1153,7 @@ impl<K: Kernel> Evaluate<K> for BossDef {
                         walls: None,
                     },
                     side2: None,
+                    direction_by_offset: false,
                 })
             }
             .map_err(kernel_error)?;
@@ -1221,6 +1243,7 @@ impl BossDef {
                     walls: None,
                 },
                 side2: None,
+                direction_by_offset: false,
             })
             .map_err(kernel_error)
     }
@@ -1648,14 +1671,47 @@ pub struct SnapFitDef<P = ParamId> {
     /// The arm grows along it; default out of the face.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<[f64; 3]>,
-    /// The catch sticks out this way, across the arm.
-    pub hook: [f64; 3],
+    /// The catch sticks out this way, across the arm; none with
+    /// `square_to`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hook: Option<[f64; 3]>,
     pub length: P,
     pub thickness: P,
     pub width: P,
     pub catch_depth: P,
     /// The catch's height along the arm.
     pub catch_length: P,
+    /// In place of `hook` (mitcad#6982): the catch sticks out square to
+    /// this face, out of it, across the arm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub square_to: Option<FaceRef>,
+    /// The catch sticks out the other way.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub flip: bool,
+    /// The arm stands on the other side of the wall and grows away from
+    /// it, its length measured from there.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub other_side: bool,
+    /// The arm's foot reaches a curved or leaning wall everywhere. Without
+    /// it the foot is flat, as in snap fits saved before mitcad#6982.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub fit_foot: bool,
+    /// Its clearance is the window's; an arm outside its walls is warned
+    /// of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<FeatureUid>,
+    /// The flat face of another body, across from the catch, that gets the
+    /// window the catch goes into.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mating_face: Option<FaceRef>,
+    /// The window goes through the wall behind the face instead of as deep
+    /// as the catch and the clearance.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub window_through: bool,
+    /// Round the catch in its window, on every side; default the rule's,
+    /// else 0.
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub clearance: Option<P>,
 }
 
 impl<P> SnapFitDef<P> {
@@ -1674,6 +1730,14 @@ impl<P> SnapFitDef<P> {
             width: param,
             catch_depth: param,
             catch_length: param,
+            square_to: clone,
+            flip: copy,
+            other_side: copy,
+            fit_foot: copy,
+            rule: copy,
+            mating_face: clone,
+            window_through: copy,
+            clearance: option,
         }
     }
 }
@@ -1692,15 +1756,75 @@ fn snap_fit_sizes(l: f64, t: f64, w: f64, cd: f64, cl: f64) -> Result<(), String
     Ok(())
 }
 
+/// A snap fit's error about a face, which the view paints.
+fn at_face(face: &FaceRef, said: &str) -> String {
+    crate::notice::placed(
+        said,
+        crate::notice::NoticePlace::face(face.face.to_string()).in_body(&face.body.to_string()),
+        format!("{said} (face {} of {})", face.face, face.body),
+    )
+}
+
+/// A snap fit's sizes (mm), checked.
+#[derive(Clone, Copy)]
+struct SnapSizes {
+    length: f64,
+    thickness: f64,
+    width: f64,
+    catch_depth: f64,
+    catch_length: f64,
+}
+
+/// Where a snap fit's arm stands: its foot's point, the way it grows, the
+/// way its catch sticks out and the way across both (z × hook).
+struct Arm {
+    origin: [f64; 3],
+    z: [f64; 3],
+    hook: [f64; 3],
+    y: [f64; 3],
+}
+
 impl FeatureInfo for SnapFitDef {
     fn references(&self) -> References {
-        face_references(self.body, &self.face, None)
+        let mut references = face_references(self.body, &self.face, self.rule);
+        for face in self.square_to.iter().chain(&self.mating_face) {
+            face.add_references(&mut references);
+        }
+        references
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
-        check_on_face(ctx, self.body, &self.face, None)?;
+        check_on_face(ctx, self.body, &self.face, self.rule)?;
         check_direction("snap fit's direction", self.direction)?;
-        check_direction("snap fit's hook", Some(self.hook))
+        check_direction("snap fit's hook", self.hook)?;
+        match (&self.hook, &self.square_to) {
+            (None, None) => {
+                return Err(
+                    "a snap fit needs the way its catch points: a direction, or a face the catch is square to"
+                        .to_owned(),
+                );
+            }
+            (Some(_), Some(_)) => {
+                return Err(
+                    "a snap fit's catch points along a direction or square to a face, not both"
+                        .to_owned(),
+                );
+            }
+            _ => {}
+        }
+        if let Some(face) = &self.square_to {
+            face.check(ctx)?;
+        }
+        if let Some(face) = &self.mating_face {
+            face.check(ctx)?;
+            if face.body == self.body {
+                return Err(
+                    "the mating body must be another body than the one the snap fit stands on"
+                        .to_owned(),
+                );
+            }
+        }
+        Ok(())
     }
 
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
@@ -1710,10 +1834,24 @@ impl FeatureInfo for SnapFitDef {
             value(self.width),
             value(self.catch_depth),
             value(self.catch_length),
+        )?;
+        not_negative(
+            "clearance of the snap fit's window",
+            value_of(value, self.clearance).unwrap_or(0.0),
         )
     }
 
+    fn creates_bodies(&self) -> bool {
+        // The pieces of a mating body that the window splits.
+        self.mating_face.is_some()
+    }
+
     fn tool_use(&self) -> Option<ToolUse> {
+        // With a window it is two tools on two bodies, which patterns and
+        // mirrors cannot repeat as one.
+        if self.mating_face.is_some() {
+            return None;
+        }
         Some(ToolUse {
             operation: Operation::Join,
             participants: vec![self.body],
@@ -1721,7 +1859,10 @@ impl FeatureInfo for SnapFitDef {
     }
 
     fn changed_bodies(&self) -> ChangedBodies {
-        ChangedBodies::these([self.body])
+        match &self.mating_face {
+            Some(mating) => ChangedBodies::these([self.body, mating.body]).making_own_bodies(),
+            None => ChangedBodies::these([self.body]),
+        }
     }
 
     fn stored(&self) -> bool {
@@ -1729,19 +1870,255 @@ impl FeatureInfo for SnapFitDef {
     }
 }
 
+impl SnapFitDef {
+    /// The way the catch sticks out, across the arm.
+    fn catch_way<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        shape: &K::Shape,
+        origin: [f64; 3],
+        z: [f64; 3],
+    ) -> Result<[f64; 3], String> {
+        let hook = match (&self.square_to, self.hook) {
+            (Some(square), _) => {
+                let of = if square.body == self.body {
+                    shape.clone()
+                } else {
+                    ctx.surface_body(square.body)?
+                };
+                let face = ctx.face_on(square.body, &of, &square.face)?;
+                let normal = match ctx.kernel.face_plane(&of, &face) {
+                    Ok(plane) => plane.normal,
+                    // A curved wall's normal beside the arm.
+                    Err(_) => {
+                        ctx.kernel
+                            .face_point_normal(&of, &face, origin)
+                            .map_err(kernel_error)?
+                            .normal
+                    }
+                };
+                let across = sub(normal, scale(z, dot(normal, z)));
+                if dot(across, across) < 1e-12 {
+                    return Err(at_face(
+                        square,
+                        "the catch cannot point square to a face that lies across the arm; pick a wall beside the arm",
+                    ));
+                }
+                unit_div(across)
+            }
+            (None, Some(hook)) => unit_div(sub(hook, scale(z, dot(hook, z)))),
+            (None, None) => None,
+        }
+        .ok_or("the snap fit's hook must point across the arm")?;
+        Ok(if self.flip {
+            hook.map(|c| 0.0 - c)
+        } else {
+            hook
+        })
+    }
+
+    /// How far below the arm's point its tool starts so that the foot
+    /// reaches the wall everywhere ([`foot`]): a little past the place
+    /// where the wall falls away most, not out of its other side.
+    fn foot_depth<K: Kernel>(
+        &self,
+        ctx: &EvalContext<'_, K>,
+        shape: &K::Shape,
+        arm: &Arm,
+        sizes: SnapSizes,
+    ) -> Result<f64, String> {
+        let stands = FaceRef {
+            body: self.body,
+            face: self.face.clone(),
+        };
+        let half = sizes.width / 2.0;
+        let wall = foot::wall_under(
+            ctx.kernel,
+            shape,
+            &foot::Patch {
+                origin: arm.origin,
+                x: arm.hook,
+                y: arm.y,
+                z: arm.z,
+                x_range: [0.0 - sizes.thickness, 0.0],
+                y_range: [0.0 - half, half],
+            },
+        )
+        .map_err(kernel_error)?
+        .ok_or_else(|| {
+            at_face(
+                &stands,
+                "the snap fit's arm stands beside the wall; move its point onto the face",
+            )
+        })?;
+        let bite = overlap(sizes.length);
+        let room = (wall.first_end - wall.sag) / 2.0;
+        if room < bite && room < sizes.width.max(sizes.thickness) / 100.0 {
+            return Err(at_face(
+                &stands,
+                "the wall is too curved or too thin for the snap fit's foot, which would come out on its other side; make the arm narrower or thinner",
+            ));
+        }
+        Ok(wall.sag + bite.min(room))
+    }
+
+    /// The window the catch goes into, cut into the mating face: the
+    /// catch's length and width and the clearance on every side of them,
+    /// as deep below the face as the catch and the clearance, or through
+    /// the wall behind it.
+    fn window<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        mating: &FaceRef,
+        arm: &Arm,
+        sizes: SnapSizes,
+        clearance: f64,
+    ) -> Result<Vec<BodyChange<K::Shape>>, String> {
+        const MISSED: &str = "the catch does not meet the mating body; move the snap fit or pick the face across from its catch";
+        let shape = ctx.surface_body(mating.body)?;
+        let face = ctx.face_on(mating.body, &shape, &mating.face)?;
+        let plane = ctx
+            .kernel
+            .face_plane(&shape, &face)
+            .map_err(|_| at_face(mating, "the mating face must be flat"))?;
+        let facing = dot(plane.normal, arm.hook);
+        if facing > -0.1 {
+            return Err(at_face(
+                mating,
+                "the mating face must face the catch; pick the face its tip points at",
+            ));
+        }
+        let low = sizes.length - sizes.catch_length - clearance;
+        let high = sizes.length + clearance;
+        let half = sizes.width / 2.0 + clearance;
+        // How far along the catch's way the face lies from the arm's.
+        let away = |across: f64, up: f64| {
+            let at = add(arm.origin, add(scale(arm.y, across), scale(arm.z, up)));
+            dot(sub(plane.origin, at), plane.normal) / facing
+        };
+        let corners = [
+            away(0.0 - half, low),
+            away(half, low),
+            away(half, high),
+            away(0.0 - half, high),
+        ];
+        let nearest = corners.into_iter().fold(f64::INFINITY, f64::min);
+        let farthest = corners.into_iter().fold(f64::NEG_INFINITY, f64::max);
+        if farthest < 0.0 {
+            // The face lies behind the arm, on its other side.
+            return Err(at_face(mating, MISSED));
+        }
+        let deep = sizes.catch_depth + clearance;
+        let end = if self.window_through {
+            let up = sizes.length - sizes.catch_length / 2.0;
+            let middle = away(0.0, up);
+            let origin = add(arm.origin, add(scale(arm.z, up), scale(arm.hook, middle)));
+            let wall = foot::wall_under(
+                ctx.kernel,
+                &shape,
+                &foot::Patch {
+                    origin,
+                    x: arm.y,
+                    y: arm.z,
+                    z: arm.hook.map(|c| 0.0 - c),
+                    x_range: [0.0 - half, half],
+                    y_range: [low - up, high - up],
+                },
+            )
+            .map_err(kernel_error)?
+            .ok_or_else(|| at_face(mating, MISSED))?;
+            middle + wall.last_end + overlap(wall.last_end)
+        } else {
+            farthest + deep
+        };
+        let start = nearest - overlap(deep);
+        let opening = region(vec![polygon_loop(
+            21,
+            &[
+                [0.0 - half, low],
+                [half, low],
+                [half, high],
+                [0.0 - half, high],
+            ],
+        )]);
+        let tool = ctx
+            .kernel
+            .extrude(&ExtrudeSpec {
+                feature: ctx.uid,
+                frame: SketchFrame {
+                    origin: arm.origin,
+                    x_axis: arm.y,
+                    y_axis: arm.z,
+                },
+                regions: std::slice::from_ref(&opening),
+                direction: arm.hook,
+                start,
+                end,
+            })
+            .map_err(kernel_error)?;
+        // (apply_tool's words for a tool that touches none of its bodies.)
+        let missed = "the snap fit's window does not cut into any participant body";
+        apply_tool(
+            ctx,
+            BooleanOp::Cut,
+            &[(mating.body, shape)],
+            &tool,
+            "snap fit's window",
+        )
+        .map_err(|e| {
+            if e == missed {
+                at_face(mating, MISSED)
+            } else {
+                e
+            }
+        })
+    }
+}
+
 impl<K: Kernel> Evaluate<K> for SnapFitDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        let rule = rule_values(ctx, self.rule)?;
         let l = ctx.param(self.length)?;
         let t = ctx.param(self.thickness)?;
         let w = ctx.param(self.width)?;
         let cd = ctx.param(self.catch_depth)?;
         let cl = ctx.param(self.catch_length)?;
         snap_fit_sizes(l, t, w, cd, cl)?;
-        let at = placed(ctx, self.body, &self.face, self.point, self.direction)?;
-        let hook = unit_div(sub(self.hook, scale(at.z, dot(self.hook, at.z))))
-            .ok_or("the snap fit's hook must point across the arm")?;
+        let clearance = match self.clearance {
+            Some(id) => ctx.param(id)?,
+            None => rule.as_ref().map_or(0.0, |(_, r)| r.clearance),
+        };
+        not_negative("clearance of the snap fit's window", clearance)?;
+        warn_wall(ctx, &rule, "snap fit's arm", t);
+        let sizes = SnapSizes {
+            length: l,
+            thickness: t,
+            width: w,
+            catch_depth: cd,
+            catch_length: cl,
+        };
+        let mut at = placed(ctx, self.body, &self.face, self.point, self.direction)?;
+        if self.other_side {
+            let through = foot::thickness(ctx.kernel, &at.shape, at.origin, at.z)
+                .map_err(kernel_error)?
+                .ok_or("the wall has no other side there for the snap fit to stand on")?;
+            at.origin = sub(at.origin, scale(at.z, through));
+            at.z = at.z.map(|c| 0.0 - c);
+        }
+        let hook = self.catch_way(ctx, &at.shape, at.origin, at.z)?;
         let y = cross(at.z, hook);
-        let delta = overlap(l);
+        let arm = Arm {
+            origin: at.origin,
+            z: at.z,
+            hook,
+            y,
+        };
+        // The wall's other side is not known to be flat or square.
+        let delta = if self.fit_foot && (self.other_side || !at.square) {
+            self.foot_depth(ctx, &at.shape, &arm, sizes)?
+        } else {
+            overlap(l)
+        };
         // The side profile (x towards the catch, y up the arm) swept across
         // the width.
         let profile = region(vec![polygon_loop(
@@ -1770,13 +2147,16 @@ impl<K: Kernel> Evaluate<K> for SnapFitDef {
                 end: w,
             })
             .map_err(kernel_error)?;
-        let changes = apply_tool(
+        let mut changes = apply_tool(
             ctx,
             BooleanOp::Join,
             &[(self.body, at.shape)],
             &tool,
             "snap fit",
         )?;
+        if let Some(mating) = &self.mating_face {
+            changes.extend(self.window(ctx, mating, &arm, sizes, clearance)?);
+        }
         Ok(FeatureOutput {
             changes,
             tool: Some(tool),
@@ -1963,6 +2343,7 @@ impl<K: Kernel> Evaluate<K> for RestDef {
                     walls: None,
                 },
                 side2: None,
+                direction_by_offset: false,
             })
             .map_err(kernel_error)?;
         let changes = apply_tool(

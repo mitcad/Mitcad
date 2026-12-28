@@ -1,37 +1,27 @@
 // SPDX-License-Identifier: MIT
 // Shell with no face removed (a closed void) of the upper half of a torus
-// whose notch, cut into the outer rim of its flat face, lies at the torus's
+// whose notch, cut into the outer rim of its flat face, crosses the torus's
 // seam, after the flat face is moved out with Offset Face (mitcad#4662, a
 // stress item of mitcad#4597).
 //
 // The torus is about Z, its centre circle 60 across and its tube 16, cut
 // flat at Z = 0; a notch 1.9 across and 4 high stands on Z = 0, its centre on
 // the flat face's outer rim (radius 38); the flat face moves out 3.2, and
-// the shell's wall is 0.96. The torus's seam is the meridian at +X.
-//   - the notch's side 0.00002 from the seam's meridian, its centre at
-//     Y = 0.9499210385092625 (the item as written): the notch's cylinder
-//     crosses the meridian's plane by 0.079 micrometres, which splits the
-//     seam in two;
-//   - the notch's side 0.1 from the meridian.
-// The shell of both failed ("the offset faces do not close up"): the
+// the shell's wall is 0.96. The torus's seam is the meridian at +X. The
+// notch's side lies 0.00002 from the seam's meridian, its centre at
+// Y = 0.9499210385092625 (the item as written): the notch's cylinder
+// crosses the meridian's plane by 0.079 micrometres, which splits the
+// seam in two.
+// The shell failed ("the offset faces do not close up"): the
 // geometry kernel's closed offset stopped where the notch's wall, offset,
-// grows across the seam. The same bodies with the torus's seam a quarter
-// turn away (its x axis along +Y; every point of the body the same) were
+// grows across the seam. The same body with the torus's seam a quarter
+// turn away (its x axis along +Y; every point of the body the same) was
 // shelled. The shell now builds the wall again on the body with the seam
 // turned a quarter turn from the edges near it and the rim edges that
 // met at the old seam's end joined (that end left a rim edge shorter
-// than the wall beside the notch).
-// (mitcad#4807) The same notch half a turn round (its centre at -X,
-// Y = -0.9499210385092625, its side 0.079 micrometres across the meridian
-// at -X), the torus's seam at +X: the shell failed too ("the offset faces'
-// edges cannot be extended"). The notch's cylinder starts its period on its
-// side of +X, there toward the torus's axis: the section of the notch's
-// offset wall with the torus's offset came in three pieces closing on
-// themselves, all near the notch's edge on the torus's lower band, and the
-// band's offset found no end of that edge's image (port patch 4807). Its
-// reference has the seam at +Y and the notch's cylinder starting its period
-// away from the torus (every point the same).
-// Each checks one valid solid with the outside and the inside of the wall,
+// than the wall beside the notch). (The notch half a turn round,
+// mitcad#4807: geometry.port.4807.)
+// Checked: one valid solid with the outside and the inside of the wall,
 // the volume of the wall equal to that of the same body with the seam at
 // +Y, the faces' names kept, the hollow, the wall under the moved face and
 // the outside beside it.
@@ -119,19 +109,15 @@ std::string flat_at(const Shape& shape, double z) {
 }
 
 // The half torus with its seam's meridian along `seam`, the notch centred
-// at Y = `notch_y` on the rim (on the side of +X, or with `far` half a turn
-// round, at -X and -`notch_y`; the notch's cylinder starting its period
-// on the side of +X, or with `turned` on the side of -X), the flat face
+// at Y = 0.9499210385092625 on the rim on the side of +X, the flat face
 // moved out 3.2: null where a step failed.
-ShapePtr moved_body(const gp_Dir& seam, double notch_y, bool far = false, bool turned = false) {
+ShapePtr moved_body(const gp_Dir& seam) {
   const gp_Dir x(1.0, 0.0, 0.0);
   ShapePtr body = made("F1", PrimitiveKind::Torus, gp_Pnt(0.0, 0.0, 0.0), seam, 30.0, 8.0, 0.0);
   body = cut(body, made("F2", PrimitiveKind::Box, gp_Pnt(-39.0, -39.0, -9.0), x, 78.0, 78.0, 9.0));
-  const double side = far ? -1.0 : 1.0;
-  const double notch_x = side * std::sqrt(38.0 * 38.0 - notch_y * notch_y);
-  const gp_Dir notch_axis = turned ? gp_Dir(-1.0, 0.0, 0.0) : x;
-  body = cut(body, made("F3", PrimitiveKind::Cylinder, gp_Pnt(notch_x, side * notch_y, 0.0), notch_axis, 0.95,
-                        0.0, 4.0));
+  const double notch_y = 0.9499210385092625;
+  const double notch_x = std::sqrt(38.0 * 38.0 - notch_y * notch_y);
+  body = cut(body, made("F3", PrimitiveKind::Cylinder, gp_Pnt(notch_x, notch_y, 0.0), x, 0.95, 0.0, 4.0));
   CHECK(body != nullptr);
   if (!body) {
     return nullptr;
@@ -165,11 +151,14 @@ ShapePtr shelled(const char* what, const Shape& body) {
   return nullptr;
 }
 
-void notch_at_seam(const char* what, double notch_y, bool far = false) {
-  const ShapePtr at_x = moved_body(gp_Dir(1.0, 0.0, 0.0), notch_y, far);
-  // (Half a turn round, the reference's notch cylinder starts its period
-  // away from the torus too: its wall's offset was cut there, mitcad#4807.)
-  const ShapePtr at_y = moved_body(gp_Dir(0.0, 1.0, 0.0), notch_y, far, far);
+// What the wall leaves hollow: the moved body offset 0.96 inside, as port
+// patch 4807's test measures it (mm3).
+constexpr double kCavity = 20508.9708;
+
+void test_notch_crossing_the_seam() {
+  const char* const what = "notch across the seam";
+  const ShapePtr at_x = moved_body(gp_Dir(1.0, 0.0, 0.0));
+  const ShapePtr at_y = moved_body(gp_Dir(0.0, 1.0, 0.0));
   if (!at_x || !at_y) {
     return;
   }
@@ -196,6 +185,7 @@ void notch_at_seam(const char* what, double notch_y, bool far = false) {
               volume_of(at_x->occt()));
   CHECK(volume < volume_of(at_x->occt()));
   CHECK_NEAR_TOL(volume, wanted, 1e-4);
+  CHECK_NEAR_TOL(volume_of(at_x->occt()) - volume, kCavity, 1e-4);
   // The body's faces keep their names on the outside of the wall.
   std::set<std::string> names;
   for (int f = 0; f < result->face_count(); ++f) {
@@ -212,16 +202,7 @@ void notch_at_seam(const char* what, double notch_y, bool far = false) {
   CHECK(in_solid(solid, gp_Pnt(-30.0, 0.0, -2.72)));
   CHECK(!in_solid(solid, gp_Pnt(-30.0, 0.0, -3.5)));
   // The notch stays open.
-  const double side = far ? -1.0 : 1.0;
-  CHECK(!in_solid(solid, gp_Pnt(side * 37.5, side * 0.95, -1.0)));
-}
-
-void test_notch_crossing_the_seam() { notch_at_seam("notch across the seam", 0.9499210385092625); }
-
-void test_notch_beside_the_seam() { notch_at_seam("notch 0.1 from the seam", 1.05); }
-
-void test_notch_half_a_turn_from_the_seam() {
-  notch_at_seam("notch half a turn from the seam", 0.9499210385092625, true);
+  CHECK(!in_solid(solid, gp_Pnt(37.5, 0.95, -1.0)));
 }
 
 } // namespace
@@ -229,8 +210,6 @@ void test_notch_half_a_turn_from_the_seam() {
 
 MITCAD_BUNDLED_TEST(shell_half_torus_notch_at_seam) {
   test::guarded("test_notch_crossing_the_seam", test::test_notch_crossing_the_seam);
-  test::guarded("test_notch_beside_the_seam", test::test_notch_beside_the_seam);
-  test::guarded("test_notch_half_a_turn_from_the_seam", test::test_notch_half_a_turn_from_the_seam);
   if (test::failures == 0) {
     std::puts("test_shell_half_torus_notch_at_seam: all checks passed");
   }

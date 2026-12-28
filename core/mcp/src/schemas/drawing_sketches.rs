@@ -35,7 +35,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             ]
         }),
         "edit_drawing_sketch" => json!({
-            "description": "Edits a sketch under a drawing view: the edits in order, then the sketch solved in true size. One undo step, refused as a whole when the sketch no longer solves or a new constraint contradicts or repeats the others. Points are sheet points in millimetres, or a sketch point's id (p3). Result: what was made and removed, the freedom left and warnings (a projected line whose edge or drafted line the view no longer shows).",
+            "description": "Edits a sketch under a drawing view: the edits in order, then the sketch solved in true size. One undo step, refused as a whole when the sketch no longer solves or a new constraint contradicts or repeats the others. Points are sheet points in millimeters, or a sketch point's id (p3). Result: what was made and removed, the freedom left and warnings (a projected line whose edge or drafted line the view no longer shows).",
             "properties": {
                 "drawing": drawing,
                 "view": view,

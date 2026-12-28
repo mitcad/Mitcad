@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: MIT
+# Undo and Redo by their keys while a drawing tool's value field has the
+# keyboard (mitcad#7294, GitHub mitcad/Mitcad#2015,
+# app/command-notes/undo-over-value-fields.md), on sketch-field-undo.json:
+#   1. The report: two lines drawn in one chain with Line, the chain still
+#      running and its Length field with the keyboard, nothing typed.
+#      Ctrl+Z ends the chain and takes the second line back; Line stays on.
+#   2. The start of a new chain clicked, so that the field has the keyboard
+#      again: Ctrl+Y brings the second line back. The same with Ctrl+Z and
+#      Ctrl+Shift+Z, only the start of a chain placed.
+#   3. 12 typed in the field: Ctrl+Z takes the typed text back and undoes
+#      nothing of the sketch, and pressed again neither; Esc ends the chain.
+#   4. Another tool, 2-Point Rectangle, its first corner placed: Ctrl+Z of
+#      a Russian layout (the letter at Z's place).
+#   5. A 3D sketch's Line: its field Delta Z still has the keyboard after
+#      Enter made the line of the values typed: Ctrl+Z takes the line back,
+#      Ctrl+Y brings it again.
+# The clicks stay within x -30..30 mm, y -25..25 mm, the free part of the
+# view after the fit. Run by tools/ui-sketch-field-undo-test.sh (Linux),
+# tools/ui-windows-sketch-field-undo-test.ps1 (Windows) and
+# tools/ui-macos-sketch-field-undo-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+capture-undo-depth start
+
+# 1. Two lines in one chain, then Ctrl+Z.
+mark
+command sketch.line
+wait-log '^Sketch tool Line$'
+sketch-click -25 -20
+sketch-click -8 -12
+capture first '^Added line (c[0-9]+) from '
+wait-idle
+mark
+sketch-click 18 -21
+capture second '^Added line (c[0-9]+) from '
+wait-idle
+expect-undo-depth ${start} 2
+sketch-move 25 -6
+expect-focus-widget sketchField_length
+mark
+key ctrl+z
+wait-log '^Line chain ended$'
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${first}.type' '^line$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${second}.type' '^null$'
+expect-no-log '^Sketch tool ended'
+expect-command-checked sketch.line true
+
+# 2. Redo's two keys over the untouched field of a chain just started.
+mark
+sketch-click -20 14
+expect-focus-widget sketchField_length
+key ctrl+y
+wait-log '^Redo: '
+wait-idle
+expect-undo-depth ${start} 2
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${second}.type' '^line$'
+expect-focus-widget sketchField_length
+mark
+key ctrl+z
+wait-log '^Line chain ended$'
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${start} 1
+mark
+sketch-click -20 14
+expect-focus-widget sketchField_length
+key ctrl+shift+z
+wait-log '^Redo: '
+wait-idle
+expect-undo-depth ${start} 2
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${second}.type' '^line$'
+
+# 3. A typed field keeps the key for its own text.
+sketch-move 6 19
+expect-focus-widget sketchField_length
+capture-widget-property live sketchField_length text
+mark
+type 12
+wait-log '^Sketch value length: 12 = '
+expect-widget-property sketchField_length text 12
+key ctrl+z
+expect-widget-property sketchField_length text '${live}'
+key ctrl+z
+wait-idle
+expect-no-log '^Undo: '
+expect-no-log '^Line chain ended$'
+expect-undo-depth ${start} 2
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${second}.type' '^line$'
+key Escape
+wait-log '^Line chain ended$'
+
+# 4. Another tool, with the key of a Russian layout.
+mark
+command sketch.rectangle
+wait-log '^Sketch tool 2-Point Rectangle$'
+sketch-click -20 8
+sketch-move 4 20
+expect-focus-widget sketchField_width
+mark
+key-russian ctrl+z
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${second}.type' '^null$'
+expect-no-log '^Sketch tool ended'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 5. A 3D sketch's field.
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F2 [(]3DSketch1[)]' 30
+wait-log '^3D sketch frame at '
+wait-idle
+capture-undo-depth start3d
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started; on the XY plane'
+wait-idle
+click-logged '^3D sketch frame at '
+wait-log '^3D sketch Line: pending point 1 at '
+wait-idle
+click-logged '^3D sketch field dx at '
+type 10
+wait-log '^3D sketch field dx: 10'
+key Tab
+wait-log '^3D sketch field focus: dy'
+type 0
+key Tab
+wait-log '^3D sketch field focus: dz'
+type 15
+wait-log '^3D sketch field dz: 15'
+key Return
+wait-log '^3D sketch Line: made c[0-9]+ from '
+wait-idle
+expect-undo-depth ${start3d} 1
+expect-focus-widget 'sketch3dField dz'
+mark
+key ctrl+z
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${start3d} 0
+key ctrl+y
+wait-log '^Redo: '
+wait-idle
+expect-undo-depth ${start3d} 1
+expect-never 'Recompute failed|TestDriver: FAIL'

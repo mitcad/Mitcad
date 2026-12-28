@@ -34,6 +34,7 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QHash>
 #include <QHeaderView>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -63,6 +64,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/Appearances.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../framework/ModelMessages.hpp"
@@ -70,6 +72,7 @@
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
 #include "../framework/WindowStyle.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -102,6 +105,19 @@ const QStringList& latheKinds() {
   static const QStringList kinds{QStringLiteral("turning"), QStringLiteral("boring"), QStringLiteral("grooving"),
                                  QStringLiteral("parting"), QStringLiteral("threading")};
   return kinds;
+}
+
+SizeNames sizeNames(const QStringList& kinds) {
+  const auto lathe = [](const QString& kind) { return latheKinds().contains(kind); };
+  if (kinds.isEmpty() || std::none_of(kinds.begin(), kinds.end(), lathe)) {
+    return {CamMachinesDialog::tr("Diameter"), CamMachinesDialog::tr("Flute Length"), CamMachinesDialog::tr("Stick-Out")};
+  }
+  if (!std::all_of(kinds.begin(), kinds.end(), lathe)) {
+    return {CamMachinesDialog::tr("Size"), CamMachinesDialog::tr("Depth of Cut"), CamMachinesDialog::tr("Stick-Out")};
+  }
+  const bool bars = std::all_of(kinds.begin(), kinds.end(), [](const QString& k) { return k == QStringLiteral("boring"); });
+  return {bars ? CamMachinesDialog::tr("Bar Diameter") : CamMachinesDialog::tr("Holder Size"),
+          CamMachinesDialog::tr("Depth of Cut"), CamMachinesDialog::tr("Overhang")};
 }
 
 QString shapeName(const QString& kind) {
@@ -175,7 +191,7 @@ QJsonArray machinesOf(const CamMachinesDialog::Host& host) {
         .value(QStringLiteral("machines"))
         .toArray();
   } catch (const std::exception& e) {
-    qInfo().noquote() << QStringLiteral("CAM machines not read: %1").arg(QString::fromUtf8(e.what()));
+    qInfo().noquote() << QStringLiteral("CAM machines not read: %1").arg(logname::text(QString::fromUtf8(e.what())));
     return {};
   }
 }
@@ -204,7 +220,10 @@ CamMachinesDialog::Host libraryHost(const CamMachinesDialog::Host& design) {
     }
     return object;
   };
-  host.query = [query = design.query, inLibrary, library, project](const QJsonObject& asked) -> QJsonValue {
+  // The version each machine was read as: a change names it, and is refused
+  // when another save came in between (a shared folder, mitcad#7226).
+  auto versions = std::make_shared<QHash<QString, int>>();
+  host.query = [query = design.query, inLibrary, library, project, versions](const QJsonObject& asked) -> QJsonValue {
     const QString name = asked.value(QStringLiteral("query")).toString();
     // A library's machines have no operations.
     if (name == QStringLiteral("cam_tool_uses")) {
@@ -233,13 +252,16 @@ CamMachinesDialog::Host libraryHost(const CamMachinesDialog::Host& design) {
               .toObject();
       machine.insert(QStringLiteral("used_by"), QJsonArray());
       machine.insert(QStringLiteral("version"), entry.value(QStringLiteral("version")));
+      versions->insert(text(entry, "id"), entry.value(QStringLiteral("version")).toInt());
       machines.append(machine);
     }
     return QJsonObject{{QStringLiteral("machines"), machines}};
   };
   auto refused = std::make_shared<QString>();
-  host.run = [run = design.run, inLibrary, refused](const QJsonObject& command, QJsonObject* result) {
+  host.run = [run = design.run, inLibrary, refused, versions](const QJsonObject& command, QJsonObject* result) {
     const QString cmd = command.value(QStringLiteral("cmd")).toString();
+    const QJsonValue named = command.value(QStringLiteral("machine"));
+    const QString id = named.isObject() ? text(named.toObject(), "id") : named.toString();
     QJsonObject sent;
     if (cmd == QStringLiteral("cam_machine_put")) {
       QJsonObject machine = putForm(command.value(QStringLiteral("machine")).toObject());
@@ -264,7 +286,22 @@ CamMachinesDialog::Host libraryHost(const CamMachinesDialog::Host& design) {
       return false;
     }
     refused->clear();
-    return run(inLibrary(sent), result);
+    if (versions->contains(id) && !command.value(QStringLiteral("new")).toBool()) {
+      sent.insert(QStringLiteral("expected_version"), versions->value(id));
+    }
+    QJsonObject answer;
+    if (!run(inLibrary(sent), &answer)) {
+      return false;
+    }
+    if (cmd == QStringLiteral("cam_machine_delete")) {
+      versions->remove(id);
+    } else {
+      versions->insert(id, answer.value(QStringLiteral("version")).toInt());
+    }
+    if (result != nullptr) {
+      *result = answer;
+    }
+    return true;
   };
   host.lastError = [lastError = design.lastError, refused] { return refused->isEmpty() ? lastError() : *refused; };
   return host;
@@ -351,26 +388,6 @@ CamMachinesDialog::CamMachinesDialog(Host host, QWidget* parent)
   auto* leftWidget = new QWidget;
   auto* left = new QVBoxLayout(leftWidget);
   left->setContentsMargins(0, 0, 0, 0);
-  if (inLibrary()) {
-    // Which library the window edits: yours, or the project's when the
-    // design (or the window) is in a project.
-    auto* choiceRow = new QHBoxLayout;
-    auto* choiceLabel = new QLabel(tr("Library:"));
-    m_libraryChoice = new QComboBox;
-    m_libraryChoice->setObjectName(QStringLiteral("camLibraryChoice"));
-    m_libraryChoice->setToolTip(tr("The machine library this window edits"));
-    m_libraryChoice->addItem(tr("My library"), QStringLiteral("user"));
-    if (!m_design.projectFolder.isEmpty()) {
-      m_libraryChoice->addItem(tr("This project"), QStringLiteral("project"));
-    }
-    m_libraryChoice->setCurrentIndex(std::max(0, m_libraryChoice->findData(m_host.library)));
-    choiceLabel->setBuddy(m_libraryChoice);
-    choiceRow->addWidget(choiceLabel);
-    choiceRow->addWidget(m_libraryChoice, 1);
-    left->addLayout(choiceRow);
-    connect(m_libraryChoice, &QComboBox::currentIndexChanged, this,
-            [this] { switchLibrary(m_libraryChoice->currentData().toString()); });
-  }
   m_listLabel = new QLabel;
   left->addWidget(m_listLabel);
   m_list = new QListWidget;
@@ -411,10 +428,10 @@ CamMachinesDialog::CamMachinesDialog(Host host, QWidget* parent)
     m_addToDesign->setVisible(m_design.design);
     left->addWidget(m_addToDesign);
   }
-  auto* importButton = button("camImportMachine", tr("Import from Library…"),
-                              tr("Copies a machine with its tools and zones from your or the project's library"),
-                              [this] { importMachine(); });
-  left->addWidget(importButton);
+  m_importLibrary = button("camImportMachine", tr("Import from Library…"),
+                           tr("Copies a machine with its tools and zones from your or the project's library"),
+                           [this] { importMachine(); });
+  left->addWidget(m_importLibrary);
   m_saveMachine = new QPushButton(tr("Save to Library"));
   m_saveMachine->setObjectName(QStringLiteral("camSaveMachine"));
   m_saveMachine->setToolTip(tr("Writes the machine with its tools and zones to your or the project's library"));
@@ -426,25 +443,9 @@ CamMachinesDialog::CamMachinesDialog(Host host, QWidget* parent)
   connect(project, &QAction::triggered, this, [this] { saveMachine(QStringLiteral("project")); });
   m_saveMachine->setMenu(saveMenu);
   left->addWidget(m_saveMachine);
-  // The machine libraries edited in place (mitcad#2839).
-  auto* libraryButton = new QPushButton(tr("Library…"));
-  libraryButton->setObjectName(QStringLiteral("camMachineLibrary"));
-  libraryButton->setToolTip(tr("Edits the machines and tools of your or the project's library"));
-  libraryButton->setAutoDefault(false);
-  auto* libraryMenu = new QMenu(libraryButton);
-  QAction* userLibrary = libraryMenu->addAction(tr("My library"));
-  userLibrary->setObjectName(QStringLiteral("camOpenUserLibrary"));
-  connect(userLibrary, &QAction::triggered, this, [this] { openLibrary(QStringLiteral("user")); });
-  QAction* projectLibrary = libraryMenu->addAction(tr("This project"));
-  projectLibrary->setObjectName(QStringLiteral("camOpenProjectLibrary"));
-  projectLibrary->setEnabled(!m_host.projectFolder.isEmpty());
-  connect(projectLibrary, &QAction::triggered, this, [this] { openLibrary(QStringLiteral("project")); });
-  libraryButton->setMenu(libraryMenu);
-  left->addWidget(libraryButton);
   // A library window's machines are in the library already.
-  importButton->setVisible(!inLibrary());
+  m_importLibrary->setVisible(!inLibrary());
   m_saveMachine->setVisible(!inLibrary());
-  libraryButton->setVisible(!inLibrary());
   // The machine New Setup starts with in every design (mitcad#2805); in
   // your library's window the entry itself.
   m_default = new QCheckBox(tr("Default for new setups"));
@@ -468,7 +469,9 @@ CamMachinesDialog::CamMachinesDialog(Host host, QWidget* parent)
   m_search = new QLineEdit;
   m_search->setObjectName(QStringLiteral("camToolSearch"));
   m_search->setPlaceholderText(tr("Search tools: number, name, holder, size…"));
-  m_search->setToolTip(tr("Shows the tools with all these words in their number, name, shape, sizes or holder (Ctrl+F)"));
+  //: %1 a shortcut: "… sizes or holder (Ctrl+F)".
+  m_search->setToolTip(tr("Shows the tools with all these words in their number, name, shape, sizes or holder (%1)")
+                           .arg(QKeySequence(QKeySequence::Find).toString(QKeySequence::NativeText)));
   m_search->setClearButtonEnabled(true);
   findRow->addWidget(m_search, 1);
   m_shapeFilter = new QComboBox;
@@ -622,7 +625,7 @@ CamMachinesDialog::CamMachinesDialog(Host host, QWidget* parent)
   connect(m_tools, &QTreeWidget::itemActivated, this, [this] { editTool(); });
   connect(m_tools, &QTreeWidget::itemSelectionChanged, this, [this] { updateToolButtons(); });
   connect(m_tools, &QWidget::customContextMenuRequested, this, [this](const QPoint& at) {
-    if (machineJson(currentMachine()).isEmpty()) {
+    if (machineJson(currentMachine()).isEmpty() || readOnly()) {
       return;
     }
     QMenu menu(this);
@@ -670,7 +673,7 @@ void CamMachinesDialog::refresh() {
                      .value(QStringLiteral("dialects"))
                      .toArray();
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("CAM machines not read: %1").arg(QString::fromUtf8(e.what()));
+    qWarning().noquote() << QStringLiteral("CAM machines not read: %1").arg(logname::text(QString::fromUtf8(e.what())));
     m_machines = QJsonArray();
   }
   {
@@ -708,6 +711,7 @@ void CamMachinesDialog::refresh() {
     m_list->setCurrentRow(0);
   }
   showMachine();
+  emit machinesRead();
 }
 
 void CamMachinesDialog::reject() {
@@ -723,36 +727,25 @@ void CamMachinesDialog::reject() {
 void CamMachinesDialog::embedInLibraries() {
   setWindowFlags(Qt::Widget);
   m_embedded = true;
-  // The tools are the Tools tab's.
-  for (QWidget* w : std::initializer_list<QWidget*>{m_search, m_shapeFilter, m_count, m_tools, m_addTool, m_editTool,
-                                                     m_deleteTool, m_moreTools}) {
-    w->hide();
-  }
-  for (const char* name : {"camImportToolsFile", "camExportCsv", "camExportTools"}) {
-    if (auto* action = findChild<QAction*>(QString::fromLatin1(name))) {
-      action->setVisible(false);
-    }
-  }
-  // The tab's window closes, and its source list chooses the library.
   for (QDialogButtonBox* box : findChildren<QDialogButtonBox*>()) {
     box->hide();
   }
-  if (auto* library = findChild<QPushButton*>(QStringLiteral("camMachineLibrary"))) {
-    library->hide();
+}
+
+void CamMachinesDialog::embedAsPage() {
+  setWindowFlags(Qt::Widget);
+  m_embedded = true;
+  layout()->setContentsMargins(0, 0, 0, 0); // the tab has its own
+  for (QDialogButtonBox* box : findChildren<QDialogButtonBox*>()) {
+    box->hide(); // the window's closes
   }
-  if (m_libraryChoice != nullptr) {
-    m_libraryChoice->hide();
-    for (QLabel* label : findChildren<QLabel*>()) {
-      if (label->buddy() == m_libraryChoice) {
-        label->hide();
-      }
-    }
-  }
+  // The machine's own buttons in a row above its values; the list's place
+  // is the tab's.
   auto* right = qobject_cast<QVBoxLayout*>(m_summary->parentWidget()->layout());
-  auto* open = new QPushButton(tr("Open in Tool Library"));
+  auto* row = new QHBoxLayout;
+  auto* open = new QPushButton(tr("Open in Tools Tab"));
   open->setObjectName(QStringLiteral("camOpenInToolLibrary"));
-  open->setToolTip(inLibrary() ? tr("Shows the machine's tool crib in the Tools tab")
-                               : tr("Shows the tools of the design's machine in the Tools tab"));
+  open->setToolTip(tr("Shows the machine's tools in the Tools tab, compared with the library they came from"));
   open->setAutoDefault(false);
   connect(open, &QPushButton::clicked, this, [this] {
     const QString id = currentMachine();
@@ -762,12 +755,46 @@ void CamMachinesDialog::embedInLibraries() {
       emit toolsWanted(inLibrary() ? m_host.library : QString(), id);
     }
   });
-  connect(m_list, &QListWidget::currentItemChanged, open, [this, open] { open->setEnabled(!currentMachine().isEmpty()); });
-  open->setEnabled(!currentMachine().isEmpty());
-  if (right != nullptr) {
-    right->insertWidget(1, open, 0, Qt::AlignLeft);
-    right->insertStretch(2, 1);
+  for (QWidget* w : std::initializer_list<QWidget*>{m_editMachine, m_importLibrary, m_saveMachine, open}) {
+    row->addWidget(w);
   }
+  row->addStretch(1);
+  row->addWidget(m_default);
+  if (right != nullptr) {
+    right->insertLayout(0, row);
+  }
+  m_list->setObjectName(QStringLiteral("camMachinePageList"));
+  m_list->parentWidget()->hide();
+}
+
+bool CamMachinesDialog::showListed(const QString& library, const QString& id) {
+  if (!library.isEmpty()) {
+    switchLibrary(library);
+  }
+  if (machineJson(id).isEmpty()) {
+    refresh();
+  }
+  if (currentMachine() != id) {
+    selectMachine(id);
+  }
+  return currentMachine() == id;
+}
+
+bool CamMachinesDialog::renameShown(const QString& name) {
+  const QString id = currentMachine();
+  QJsonObject machine = putForm(machineJson(id));
+  if (id.isEmpty() || readOnly() || name.trimmed().isEmpty()) {
+    return false;
+  }
+  QJsonObject body = machine.value(QStringLiteral("machine")).toObject();
+  body.insert(QStringLiteral("name"), name.trimmed());
+  machine.insert(QStringLiteral("machine"), body);
+  if (!run({{QStringLiteral("cmd"), QStringLiteral("cam_machine_put")}, {QStringLiteral("machine"), machine}},
+           tr("Could not rename the machine"), QStringLiteral("rename machine"))) {
+    return false;
+  }
+  qInfo().noquote() << QStringLiteral("CAM machine renamed: %1").arg(id);
+  return true;
 }
 
 void CamMachinesDialog::selectMachine(const QString& id) {
@@ -801,8 +828,8 @@ int CamMachinesDialog::currentTool() const {
 void CamMachinesDialog::showMachine() {
   const QJsonObject machine = machineJson(currentMachine());
   const bool any = !machine.isEmpty();
-  m_editMachine->setEnabled(any);
-  m_deleteMachine->setEnabled(any);
+  m_editMachine->setEnabled(any && !readOnly());
+  m_deleteMachine->setEnabled(any && !readOnly());
   m_saveMachine->setEnabled(any);
   {
     // Ticked for the design's copy of the default machine: its origin is
@@ -811,19 +838,20 @@ void CamMachinesDialog::showMachine() {
     const QJsonObject origin = machine.value(QStringLiteral("origin")).toObject();
     const QString wanted = defaultMachine();
     const QSignalBlocker blocker(m_default);
-    m_default->setVisible(m_host.library != QStringLiteral("project"));
+    m_default->setVisible(m_host.library != QStringLiteral("project") && !readOnly());
     m_default->setEnabled(any);
     m_default->setChecked(any && !wanted.isEmpty() &&
                           (inLibrary() ? currentMachine() == wanted
                                        : text(origin, "library") == QStringLiteral("user") &&
                                              text(origin, "id") == wanted));
   }
-  m_addTool->setEnabled(any);
+  m_addTool->setEnabled(any && !readOnly());
+  m_import->setEnabled(!readOnly());
   if (inLibrary()) {
     m_duplicateMachine->setEnabled(any);
     m_addToDesign->setEnabled(any && m_design.design);
   }
-  m_moreTools->setEnabled(any);
+  m_moreTools->setEnabled(any && !readOnly());
   m_export->setEnabled(any);
   // The tools selected stay selected when the same machine is shown again.
   const QString shownId = currentMachine();
@@ -835,8 +863,8 @@ void CamMachinesDialog::showMachine() {
   m_shown = shownId;
   m_tools->clear();
   if (!any) {
-    m_summary->setText(inLibrary() ? tr("No machine in this library yet: New Machine…, or Save to Library in a "
-                                        "design's Machines and Tools…")
+    m_summary->setText(inLibrary() ? tr("No machine in this library yet: New Machine…, or Save to Library on a "
+                                        "design's machine")
                                    : tr("No machine yet: New Machine… or Import from Library…"));
     m_shapeFilter->clear();
     m_count->clear();
@@ -1076,7 +1104,7 @@ bool CamMachinesDialog::run(const QJsonObject& command, const QString& what, con
     return true;
   }
   const QString reason = modelMessage(userText(m_host.lastError()));
-  qInfo().noquote() << QStringLiteral("CAM machines: %1 refused: %2").arg(action, m_host.lastError());
+  qInfo().noquote() << QStringLiteral("CAM machines: %1 refused: %2").arg(action, logname::text(m_host.lastError()));
   sheetWarning(this, windowTitle(), QStringLiteral("%1:\n%2").arg(what, reason));
   refresh();
   return false;
@@ -1497,7 +1525,8 @@ void CamMachinesDialog::editMachine() {
                        .value(QStringLiteral("dialects"))
                        .toArray();
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("CAM dialects not read: %1").arg(QString::fromUtf8(e.what()));
+      qWarning().noquote() << QStringLiteral("CAM dialects not read: %1")
+                                  .arg(logname::text(QString::fromUtf8(e.what())));
     }
     // The post as the list names it, chosen; a post kept again keeps its
     // row with its new name.
@@ -2487,7 +2516,8 @@ void CamMachinesDialog::saveMachine(const QString& libraryName) {
       }
       entries = m_host.query(asked).toObject().value(QStringLiteral("machines")).toArray();
     } catch (const std::exception& e) {
-      qInfo().noquote() << QStringLiteral("CAM machine library not read: %1").arg(QString::fromUtf8(e.what()));
+      qInfo().noquote() << QStringLiteral("CAM machine library not read: %1")
+                               .arg(logname::text(QString::fromUtf8(e.what())));
     }
     QStringList ids;
     QString existing;
@@ -2538,7 +2568,10 @@ void CamMachinesDialog::saveMachine(const QString& libraryName) {
                      tr("Saved %1 to %2 as version %3.")
                          .arg(text(machineJson(id).value(QStringLiteral("machine")).toObject(), "name"),
                               libraryName == QStringLiteral("project") ? tr("this project's library") : tr("your library"))
-                         .arg(result.value(QStringLiteral("version")).toInt()));
+                         .arg(result.value(QStringLiteral("version")).toInt()) +
+                         // What stayed in the design (mitcad#7215).
+                         (text(result, "note").isEmpty() ? QString()
+                                                         : QLatin1Char('\n') + modelMessage(text(result, "note"))));
   }
 }
 
@@ -2598,6 +2631,10 @@ void CamMachinesDialog::setDefault(bool on) {
                            .arg(library)
                            .arg(result.value(QStringLiteral("version")).toInt());
   showMachine();
+  // What stayed in the design (mitcad#7215).
+  if (const QString note = text(result, "note"); !note.isEmpty()) {
+    sheetInformation(this, windowTitle(), modelMessage(note));
+  }
 }
 
 void CamMachinesDialog::addTool() {
@@ -2628,7 +2665,8 @@ void CamMachinesDialog::addTool() {
   options.lengthUnit = m_host.lengthUnit;
   options.machines = {{text(machine.value(QStringLiteral("machine")).toObject(), "name"),
                        machine.value(QStringLiteral("machine")).toObject()}};
-  options.material = designStockMaterial(text(machine, "id"));
+  options.material = designCuttingGroup(text(machine, "id"));
+  options.designMaterials = designMaterials();
   const std::optional<QJsonObject> tool = editCamTool(this, QJsonObject(), options);
   if (!tool) {
     return;
@@ -2653,9 +2691,10 @@ void CamMachinesDialog::addTool() {
   }
 }
 
-// The stock material of the design's first setup on the machine that has
-// one: what the speeds and feeds calculator offers first.
-QString CamMachinesDialog::designStockMaterial(const QString& machineId) const {
+// The cutting group of the first setup's stock on the machine that has one:
+// what the speeds and feeds calculator of a tool's row offers first (a row
+// holds for every material of its group).
+QString CamMachinesDialog::designCuttingGroup(const QString& machineId) const {
   if (!m_design.query) {
     return {};
   }
@@ -2664,8 +2703,9 @@ QString CamMachinesDialog::designStockMaterial(const QString& machineId) const {
         m_design.query({{QStringLiteral("query"), QStringLiteral("cam_setups")}}).toObject().value(QStringLiteral("setups")).toArray();
     for (const QJsonValue& value : setups) {
       const QJsonObject setup = value.toObject();
-      if (text(setup, "machine") == machineId && !text(setup, "stock_material").isEmpty()) {
-        return text(setup, "stock_material");
+      const QString group = text(setup.value(QStringLiteral("stock_material_now")).toObject(), "group");
+      if (text(setup, "machine") == machineId && !group.isEmpty()) {
+        return group;
       }
     }
   } catch (const std::exception&) {
@@ -2673,7 +2713,30 @@ QString CamMachinesDialog::designStockMaterial(const QString& machineId) const {
   return {};
 }
 
+// The design's materials with cutting values of their own (mitcad#7215),
+// which a tool of the design may have a row for; none in a library's window.
+QList<std::pair<QString, QString>> CamMachinesDialog::designMaterials() const {
+  QList<std::pair<QString, QString>> materials;
+  if (!m_design.query || !m_host.library.isEmpty()) {
+    return materials;
+  }
+  try {
+    const QJsonArray rows = m_design.query({{QStringLiteral("query"), QStringLiteral("materials")}}).toArray();
+    for (const QJsonValue& value : rows) {
+      const QJsonObject material = value.toObject();
+      if (!material.value(QStringLiteral("machining")).toObject().value(QStringLiteral("numbers")).toObject().isEmpty()) {
+        materials.append({text(material, "id"), shownMaterialName(text(material, "id"), text(material, "name"))});
+      }
+    }
+  } catch (const std::exception&) {
+  }
+  return materials;
+}
+
 void CamMachinesDialog::editTool() {
+  if (readOnly()) {
+    return; // Enter or a double click on a built-in machine's tool
+  }
   const QString id = currentMachine();
   const QList<int> chosen = selectedTools();
   // Several tools: what they share, changed together.
@@ -2707,7 +2770,8 @@ void CamMachinesDialog::editTool() {
   options.lengthUnit = m_host.lengthUnit;
   options.machines = {{text(machine.value(QStringLiteral("machine")).toObject(), "name"),
                        machine.value(QStringLiteral("machine")).toObject()}};
-  options.material = designStockMaterial(text(machine, "id"));
+  options.material = designCuttingGroup(text(machine, "id"));
+  options.designMaterials = designMaterials();
   const std::optional<QJsonObject> changed = editCamTool(this, tool, options);
   if (!changed) {
     return;
@@ -2748,7 +2812,7 @@ void CamMachinesDialog::editTool() {
                    .toObject();
   } catch (const std::exception& e) {
     const QString reason = QString::fromUtf8(e.what());
-    qInfo().noquote() << QStringLiteral("CAM machines: edit tool refused: %1").arg(reason);
+    qInfo().noquote() << QStringLiteral("CAM machines: edit tool refused: %1").arg(logname::text(reason));
     sheetWarning(this, windowTitle(),
                  QStringLiteral("%1:\n%2").arg(tr("Could not change the tool"), modelMessage(userText(reason))));
     return;
@@ -2785,6 +2849,9 @@ void CamMachinesDialog::editTool() {
 }
 
 void CamMachinesDialog::deleteTool() {
+  if (readOnly()) {
+    return;
+  }
   const QString id = currentMachine();
   QList<int> numbers = selectedTools();
   if (numbers.isEmpty() && currentTool() > 0) {
@@ -2829,18 +2896,6 @@ void CamMachinesDialog::deleteTool() {
   if (putTools(id, kept, tr("Could not delete the tools"), QStringLiteral("delete tools"))) {
     qInfo().noquote() << QStringLiteral("CAM tools deleted: %1 %2").arg(id, named.join(QLatin1Char(' ')));
   }
-}
-
-void CamMachinesDialog::openLibrary(const QString& library) {
-  Host host = m_design;
-  host.library = library;
-  CamMachinesDialog dialog(std::move(host), this);
-  qInfo().noquote() << QStringLiteral("CAM machine library opened: %1").arg(library);
-  prepareModal(&dialog);
-  execDialog(&dialog);
-  qInfo().noquote() << QStringLiteral("CAM machine library closed: %1").arg(library);
-  // Add to Design and Copy to Machine there changed the design.
-  refresh();
 }
 
 void CamMachinesDialog::switchLibrary(const QString& library) {
@@ -2908,7 +2963,8 @@ void CamMachinesDialog::addToDesign() {
   }
   QJsonObject result;
   if (!m_design.run(command, &result)) {
-    qInfo().noquote() << QStringLiteral("CAM machines: add to design refused: %1").arg(m_design.lastError());
+    qInfo().noquote() << QStringLiteral("CAM machines: add to design refused: %1")
+                             .arg(logname::text(m_design.lastError()));
     sheetWarning(this, windowTitle(), QStringLiteral("%1:\n%2").arg(tr("Could not add the machine to the design"),
                                                                      modelMessage(userText(m_design.lastError()))));
     return;

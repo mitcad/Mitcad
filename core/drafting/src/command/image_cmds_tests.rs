@@ -7,13 +7,12 @@
 //! External References' Detach of both by name.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::command::{CommandLine, Input, Response};
 use crate::entity::EntityKind;
 use crate::kinds::{Image, PdfUnderlay};
 use crate::space::{Drafting, SpaceId};
-use crate::underlay::samples;
+use crate::underlay::{image_clip_ring, samples};
 use crate::xref::XrefFiles;
 
 fn typed(line: &mut CommandLine, d: &mut Drafting, text: &str) -> Response {
@@ -40,14 +39,13 @@ fn type_all(line: &mut CommandLine, d: &mut Drafting, inputs: &[&str]) {
     }
 }
 
-/// A folder of its own for each call: the tests run beside each other, and one
-/// must not read a file while another writes it.
-fn folder() -> PathBuf {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
+/// A folder of its own for a test, with an image and a PDF file: the tests
+/// run beside each other, and one must not read a file while another writes
+/// it.
+fn folder(test: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
-        "mitcad-image-cmds-5219-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
+        "mitcad-image-cmds-5219-{test}-{}",
+        std::process::id()
     ));
     std::fs::create_dir_all(dir.join("pictures")).unwrap();
     std::fs::write(
@@ -87,7 +85,7 @@ fn the_underlay(d: &Drafting) -> PdfUnderlay {
 
 #[test]
 fn images_are_attached_clipped_adjusted_and_detached_on_the_command_line() {
-    let dir = folder();
+    let dir = folder("image");
     let mut d = Drafting::new();
     let mut line = CommandLine::default();
 
@@ -121,7 +119,10 @@ fn images_are_attached_clipped_adjusted_and_detached_on_the_command_line() {
     assert_eq!(def.path, "pictures/site.png");
     assert_eq!(def.name, "site");
 
-    // ICL: picked on its left edge, a new rectangular boundary.
+    let whole = i.clip.clone();
+
+    // ICL: picked on its left edge, a new rectangular boundary, of the
+    // corners typed.
     type_all(
         &mut line,
         &mut d,
@@ -129,10 +130,28 @@ fn images_are_attached_clipped_adjusted_and_detached_on_the_command_line() {
     );
     let i = the_image(&d);
     assert!(i.clipping && i.clip_type == 1, "{i:?}");
+    let ring = image_clip_ring(&i).expect("clipped");
+    for (axis, least, greatest) in [(0, 20.0, 60.0), (1, 15.0, 40.0)] {
+        let low = ring.iter().map(|p| p[axis]).fold(f64::INFINITY, f64::min);
+        let high = ring
+            .iter()
+            .map(|p| p[axis])
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            (low - least).abs() < 1e-6 && (high - greatest).abs() < 1e-6,
+            "{ring:?}"
+        );
+    }
+    // Off keeps the boundary, Delete gives back the whole image's.
     type_all(&mut line, &mut d, &["icl", "10,20", "off"]);
-    assert!(!the_image(&d).clipping);
+    let off = the_image(&d);
+    assert!(!off.clipping);
+    assert_eq!(off.clip, i.clip);
+    assert_ne!(off.clip, whole);
     type_all(&mut line, &mut d, &["imageclip", "10,20", "delete"]);
-    assert_eq!(the_image(&d).clip_type, 1);
+    let i = the_image(&d);
+    assert!(!i.clipping && i.clip_type == 1, "{i:?}");
+    assert_eq!(i.clip, whole);
 
     // Image Adjust on every image, then Transparency on.
     type_all(
@@ -165,7 +184,7 @@ fn images_are_attached_clipped_adjusted_and_detached_on_the_command_line() {
 
 #[test]
 fn a_pdf_page_is_attached_its_layer_turned_off_clipped_and_adjusted() {
-    let dir = folder();
+    let dir = folder("pdf");
     let mut d = Drafting::new();
     let mut line = CommandLine::default();
     line.set_files(Some(XrefFiles {

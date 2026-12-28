@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BuildMountCommand.cpp app/commands/BuildCommands.cpp app/build/BuildModel.cpp app/framework/Selection.cpp app/MainWindow.cpp app/framework/TestDriver.cpp core/model-build core/model-api/src/build.rs tools/cli tools/ui-scripts/build-mount-setup.mitcad-ui tools/ui-scripts/build-mount-setup.json tools/ui-scripts/build-side-middle-profile.json tools/ui-scripts/build-side-middle-library.json
+# check-all sources: app/commands/BuildMountCommand.cpp app/commands/BuildCommands.cpp app/build/BuildModel.cpp app/build/MainWindowMountView.cpp app/view/PickFaceView.cpp app/view/PickFaceView.hpp app/view/PickFaceGlide.cpp app/framework/CommandSession.cpp app/framework/TestDriverViewCamera.cpp app/framework/Selection.cpp app/MainWindow.cpp app/framework/TestDriver.cpp core/model-build core/model-api/src/build.rs tools/cli tools/ui-scripts/build-mount-setup.mitcad-ui tools/ui-scripts/build-mount-setup.json tools/ui-scripts/build-side-middle-profile.json tools/ui-scripts/build-side-middle-library.json
 # Mount Component of a component without its mount setup (mitcad#4533)
 # in the build VM: the steps tools/ui-scripts/build-mount-setup.mitcad-ui,
 # with the side-middle test's library of one synthetic 20x40 profile made
@@ -8,7 +8,9 @@
 # beside it: a click on the plate shows Mount Face, the face pick picks its
 # four holes, the side pick previews four drilled M5 holes before the setup
 # is made, Mount sets the plate up and mounts it with its frames hidden and
-# closes the panel, one undo takes it back.
+# closes the panel, one undo takes it back. The view goes to the plate's
+# largest face for the mount face, and back after the pick, after Esc and
+# after the user's own orbit (mitcad#7326).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-build-mount-setup-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -67,6 +69,8 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "mount setup driver failed (exit code $exitCode)"
 }
 Ui-ExpectLog 'needs its mount setup' 'a plate without its mount setup asks for its setup picks'
+Ui-ExpectLog 'the view for the mount face: 45.0 degrees to its face' 'the view goes to the plate for its mount face'
+Ui-ExpectLog 'the view goes back to where it was' 'the view goes back after the face'
 Ui-ExpectLog 'mount face picked, 4 hole(s) of its most common size' 'the face pick picks its four holes'
 Ui-ExpectLog 'drill M5, drill M5, drill M5, drill M5' 'the preview lists four drilled M5 holes before the setup'
 Ui-ExpectLog 'mounted, 4 hole(s), 0 hardware' 'the plate set up and mounted with its four holes'

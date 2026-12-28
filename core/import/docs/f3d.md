@@ -580,15 +580,10 @@ it, their own curves before their reference and construction ones
 and copies of sketches stay fixed as before.
 
 Tests: `sketch::axis_distance_tests` (`mitcad-import-replay`: a negative
-distance signed with the file's side, a positive one plain),
+distance signed with the file's side),
 `linked::sketch_curve_tests` (the rectangle's four lines follow the earlier
 sketch's own lines, a line drawn the other way turned, a line no sketch has
-and a tie kept fixed, an edge's projection first) and the ctest
-`cli.f3d_reported_storage_bins` (`tools/cli/f3d-reported-storage-bins-test.py`,
-two reported designs under `MITCAD_F3D_REPORTED` or the `f3d-reported`
-folder beside `MITCAD_F3D_CORPUS`: no item partial or falling back, and the
-height, floor, cell size and grid count changes rebuilding with no failed
-feature, the bin's volume changed and the label following the bin's width).
+and a tie kept fixed, an edge's projection first).
 
 ## Smooth joins with a fitted spline (mitcad#3932)
 
@@ -635,11 +630,8 @@ one as `a`). A tangent distance to a line takes its side the same way
 (near, `inside` for a line that cuts the circle, or `far`); a dimension
 without a value keeps the near side.
 
-Tests: `a_tangent_distance_dimension_between_two_circles_is_their_gap`
-(`mitcad-import`: two 5 mm circles 20 mm apart, the 10 mm gap measured
-and driven by its parameter, the circles in either order),
-`a_tangent_distance_dimension_takes_the_side_the_file_measures` (each side
-between circles and to a point, from the file's value) and
+Tests: `a_tangent_distance_dimension_takes_the_side_the_file_measures`
+(`mitcad-import`: each side between circles and to a point, from the file's value) and
 `f3d.models_loft` (`diff_dim_kind_tangent_distance` under
 `MITCAD_F3D_MODELS`: every item parametric from the streams and from the
 dump, the volume within 1e-6).
@@ -670,8 +662,8 @@ as the file's distances in space").
 
 Tests: `sketch::offset_in_space_tests` (`mitcad-import-replay`: the
 design's own numbers, a 0.5 mm offset to a line 0.0457 mm off the plane,
-come in at the file's 0.4979 mm in the plane; lines in the plane, a value
-shorter than the height and a driven dimension as they were; the
+come in at the file's 0.4979 mm in the plane; a value shorter than the
+height as it was; the
 parameter's expression evaluates to the distance in the plane) and
 `f3d.corpus_designs` (`c3e08097` and `bd57969c` under `MITCAD_F3D_BACKUP`,
 two versions of the design: every item parametric but those that build
@@ -758,10 +750,7 @@ inferred, so the item's inputs are counted as inferred; where no plane of
 the replay lies there, the plane stays fixed as before. Only mid planes:
 another definition with such an input keeps the fixed plane.
 
-Tests: `a_mid_plane_keeps_the_profile_of_a_deleted_sketch`
-(`mitcad-f3d-design`: the input of a missing sketch is a profile of no
-sketch, an existing sketch's keeps its sketch),
-`deleted_sketch_mid_plane_4227_tests` (`mitcad-import`: a mid plane of an
+Tests: `deleted_sketch_mid_plane_4227_tests` (`mitcad-import`: a mid plane of an
 offset plane and a deleted sketch's plane comes in as the mid plane of the
 offset plane and the XY plane, parametric with inferred inputs; one whose
 mirrored plane meets no plane stays fixed),
@@ -830,9 +819,8 @@ read a path from the spatial sketch at its solved positions.
 Tests: `sketch::lift::tests` (`mitcad-import-replay`: the reported
 sketch's decoded points, the relations' forms in space, the portions of
 the panel's loop), `spatial_loop_plane_4223_tests`
-(`mitcad-model-tests-features-extrude`), the reported panel in
-`cli.f3d_straight_run_chamfer`, and `f3d.corpus_designs` for the
-reported design once it comes in fully parametric.
+(`mitcad-model-tests-features-extrude`) and the reported design's row of
+`f3d.corpus_designs`.
 
 ## Tangency ends, angular sectors and fixed points the file stores (mitcad#4377)
 

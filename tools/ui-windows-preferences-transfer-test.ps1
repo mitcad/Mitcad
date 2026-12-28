@@ -22,7 +22,7 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $settingsFile = Join-Path $work 'setup.mitcad-settings'
 if (Test-Path $settingsFile) { Remove-Item -Force $settingsFile }
 $env:MITCAD_TEST_WORK = $work
-$env:MITCAD_TEST_STEP_MS = '100'
+$env:MITCAD_TEST_STEP_MS = '50'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/preferences-transfer.mitcad-ui'
 Ui-StartApp 'preferences-transfer' @('--ui=qt', '--no-mcp', '--chrome=floating')
 $null = $script:UiProcess.Handle

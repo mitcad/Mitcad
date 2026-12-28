@@ -54,7 +54,7 @@
   {"cmd": "set_parameter", "name": "d4", "value": 6},
   {"expect": {"body": "Body1", "volume": 11151.769983530756}},
 
-  {"comment": "Overlapping copies (spacing 4 mm) still cut as one tool."},
+  {"comment": "Overlapping copies (spacing 4 mm) still cut as one tool: two rows of three circles of radius 3, neighbours sharing a lens of 2 * 9 acos(2/3) - 2 sqrt(20) mm2."},
   {"cmd": "set_parameter", "name": "d6", "value": 4},
-  {"expect": {"feature": "RectangularPattern1", "status": "ok", "bodies": 1}}
+  {"expect": {"feature": "RectangularPattern1", "status": "ok", "bodies": 1, "body": "Body1", "volume": 11275.669266735227}}
 ]

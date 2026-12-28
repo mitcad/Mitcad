@@ -587,7 +587,8 @@ mod tests {
         // Cut inside its boxes, or larger than MitCad takes.
         let file = hevc_file(64, 32, 0, 8);
         for length in [30, 60, file.len() - 3] {
-            assert!(read(&file[..length]).is_err(), "{length}");
+            let error = error(&file[..length]);
+            assert!(error.contains("ends inside"), "{length}: {error}");
         }
         assert!(error(&hevc_file(40_000, 30, 0, 8)).contains("more than 32768"));
         assert!(error(&hevc_file(0, 30, 0, 8)).contains("no pixels"));

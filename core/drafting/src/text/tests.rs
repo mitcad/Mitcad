@@ -477,10 +477,19 @@ mod rich_layout {
             ("\\S1/2;", StackKind::Bar),
             ("\\S1#2;", StackKind::Diagonal),
             ("\\S+0.1^-0.2;", StackKind::Tolerance),
+            ("\\S+0.1^ -0.1;", StackKind::Tolerance),
         ] {
             let ps = parse_mtext(code);
             assert_eq!(ps[0].spans[0].stack.as_ref().unwrap().kind, kind, "{code}");
         }
+        // A caret as a file holds it, a space after it: no part has the
+        // space.
+        let ps = parse_mtext("\\S+0.1^ -0.1;");
+        let stack = ps[0].spans[0].stack.as_ref().unwrap();
+        assert_eq!(
+            (stack.top.as_str(), stack.bottom.as_str()),
+            ("+0.1", "-0.1")
+        );
     }
 
     /// A first-line indent; a hanging one with a list's marker before a

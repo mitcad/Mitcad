@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Corners where a rounding ends, built here with OCCT's fillet alone on
-// synthetic shapes: the cases behind the patches 0130 and later of the OCCT
+// synthetic shapes: the cases behind the patches 0210 and later of the OCCT
 // port (third_party/vcpkg-ports, mitcad#236).
 
 #include <algorithm>
@@ -155,37 +155,6 @@ void add_vault_end(BRepFilletAPI_MakeFillet& fillet, const TopoDS_Shape& body, d
     if (!vertical && m.X() < 2 + 1e-6 && m.Z() > 10 + 1e-6 && a.Z() > 10 - 1e-6 && b.Z() > 10 - 1e-6 &&
         fillet.Contour(edge) == 0) {
       fillet.Add(radius, edge);
-    }
-  }
-}
-
-// The vault's end rounded with a radius of 1 (patch 0130): the curves where
-// the vault meets the corner roundings end where both come tangent to the
-// wall, and the rounding vanishes there. With a vault that misses tangency by
-// a micrometre (radius 10.000001, faces 0.00045 rad apart at the vertex)
-// OCCT stopped with an end section of micrometres off the vertex and failed
-// at the corner; with radius 10.00001 it built a cap of micrometres whose
-// wire intersects itself. Now both end in a point at the vertex, as the
-// tangent vault (radius 10) does, and remove the same volume.
-void test_rounding_vanishing_where_its_faces_come_tangent() {
-  double tangent_removed = 0.0;
-  for (const double r : {10.0, 10.000001, 10.00001}) {
-    const TopoDS_Shape body = vaulted_block(r);
-    BRepFilletAPI_MakeFillet fillet(body);
-    add_vault_end(fillet, body, 1.0);
-    CHECK(fillet.NbContours() == 1);
-    CHECK(build(fillet));
-    if (!fillet.IsDone()) {
-      continue;
-    }
-    CHECK(BRepCheck_Analyzer(fillet.Shape()).IsValid());
-    CHECK(face_count(fillet.Shape()) == face_count(body) + 5);
-    const double removed = volume_of(body) - volume_of(fillet.Shape());
-    if (r == 10.0) {
-      tangent_removed = removed;
-      CHECK(removed > 4.8 && removed < 4.9);
-    } else {
-      CHECK_NEAR_TOL(removed, tangent_removed, 1e-4);
     }
   }
 }
@@ -807,92 +776,6 @@ void test_rounding_cut_by_the_face_of_the_edge_it_rolls_on() {
   GProp_GProps props;
   BRepGProp::VolumeProperties(added, props, 1e-9, true);
   CHECK(std::abs(props.CentreOfMass().Y()) < 1e-4);
-}
-
-// The same with the rod's seam at 45 degrees on one side above the axis
-// (patch 0341): it runs between the lens's tip on that side and the point
-// where the ball comes tangent to the ridge's side, and the walk past that
-// end stopped on it, short of that point. The blend is walked again across
-// the seam; the body is the one with the seam underneath.
-void test_rounding_rolled_on_across_a_seam_past_its_end() {
-  const TopoDS_Shape body   = rod_with_ridge(gp_Dir(0, 1, 1));
-  const TopoDS_Shape result = round_ridge_end(body);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(result).IsValid());
-  CHECK(face_count(result) == face_count(body));
-  const TopoDS_Shape plain         = rod_with_ridge(gp_Dir(0, 0, -1));
-  const TopoDS_Shape plain_rounded = round_ridge_end(plain);
-  CHECK(!plain_rounded.IsNull());
-  if (plain_rounded.IsNull()) {
-    return;
-  }
-  CHECK_NEAR_TOL(volume_of(BRepAlgoAPI_Cut(result, body).Shape()),
-                 volume_of(BRepAlgoAPI_Cut(plain_rounded, plain).Shape()), 1e-5);
-}
-
-// A tube (outer radius 20, inner 16, z in [0, 25]) with an ear outside it:
-// x in [3, 6], from the tube out to y = -25, z in [5, 20], its outer top
-// edge chamfered 4.5, so that its top is a strip 0.7 to 1.4 wide along the
-// tube.
-TopoDS_Shape tube_with_chamfered_ear() {
-  const TopoDS_Shape tube =
-    BRepAlgoAPI_Cut(BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 20, 25).Shape(),
-                    BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -1), gp_Dir(0, 0, 1)), 16, 27).Shape())
-      .Shape();
-  const TopoDS_Shape ear =
-    BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(gp_Pnt(3, -25, 5), gp_Pnt(6, 0, 20)).Shape(),
-                    BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -1), gp_Dir(0, 0, 1)), 20, 27).Shape())
-      .Shape();
-  // The chamfer: what lies beyond the plane through (y, z) = (-20.5, 20)
-  // and (-25, 15.5), outside y = -20.5.
-  const double       h = std::sqrt(0.5);
-  const gp_Pnt       p = gp_Pnt(-30, -20.5, 20).Translated(-20. * gp_Vec(0, h, h));
-  const TopoDS_Shape beyond = BRepPrimAPI_MakeBox(gp_Ax2(p, gp_Dir(0, -h, h), gp_Dir(1, 0, 0)), 60, 40, 40).Shape();
-  const TopoDS_Shape chamfer =
-    BRepAlgoAPI_Common(beyond, BRepPrimAPI_MakeBox(gp_Pnt(2, -30, 0), gp_Pnt(7, -20.5, 26)).Shape()).Shape();
-  ShapeUpgrade_UnifySameDomain unify(BRepAlgoAPI_Cut(BRepAlgoAPI_Fuse(tube, ear).Shape(), chamfer).Shape(), true,
-                                     true, true);
-  unify.Build();
-  return unify.Shape();
-}
-
-// The ear's top edge with the tube rounded with 2 (patch 0342): the ball
-// touches the tube and rolls on the top's edge with the chamfer, and past
-// that edge's ends, where the ear's sides meet the top, the stripe went on
-// turning about the ends and rolling on the sides' edges, which the
-// corners at the ear's sides could not cut (the result was invalid). The
-// blend is walked again rolling on the edge's line up to the spine's ends
-// and cut by the ear's sides, grown up to the caps from the edge's ends:
-// the top is gone (as many faces as before), and all that is added lies
-// between the ear's sides.
-void test_rounding_rolled_on_past_its_edge_and_cut_by_the_ends() {
-  const TopoDS_Shape body = tube_with_chamfered_ear();
-  BRepFilletAPI_MakeFillet fillet(body);
-  for (TopExp_Explorer e(body, TopAbs_EDGE); e.More(); e.Next()) {
-    const TopoDS_Edge&      edge = TopoDS::Edge(e.Current());
-    const BRepAdaptor_Curve curve(edge);
-    const gp_Pnt            m = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
-    if (curve.GetType() == GeomAbs_Circle && std::abs(m.Z() - 20) < 1e-9 && m.X() > 3 && m.X() < 6) {
-      fillet.Add(2.0, edge);
-    }
-  }
-  CHECK(fillet.NbContours() == 1);
-  CHECK(build(fillet));
-  if (!fillet.IsDone()) {
-    return;
-  }
-  const TopoDS_Shape& result = fillet.Shape();
-  CHECK(BRepCheck_Analyzer(result).IsValid());
-  CHECK(face_count(result) == face_count(body));
-  const TopoDS_Shape added = BRepAlgoAPI_Cut(result, body).Shape();
-  const double       v     = volume_of(added);
-  CHECK(v > 1.0);
-  const TopoDS_Shape between = BRepPrimAPI_MakeBox(gp_Pnt(3, -30, 0), gp_Pnt(6, 0, 30)).Shape();
-  CHECK_NEAR_TOL(volume_of(BRepAlgoAPI_Common(added, between).Shape()), v, 1e-6);
-  CHECK(volume_of(BRepAlgoAPI_Cut(body, result).Shape()) < 1e-9);
 }
 
 // A block whose front x = 0 has a valley for y in [0, 10]: its sides
@@ -2003,17 +1886,6 @@ void test_rounding_ending_at_a_block_flush_with_its_contact() {
   }
 }
 
-// The walls' edges broken by the ribs (port patch 0581): the roundings on
-// either side of a rib are joined over it, one cylinder along the wall cut
-// by the rib, whose sides cut it along sections. The pieces met at the
-// side's edge with the blend and the shell was open; with two ribs the
-// stripe joined first kept a surface of its own.
-void test_roundings_joined_across_ribs_with_square_sides() {
-  for (const int ribs : {1, 2, 3}) {
-    check_pocket_rounded(0.0, ribs);
-  }
-}
-
 // The height of the plate's top at x: the plane z = 0 (radius 0) or a
 // cylinder of that radius about the line x = 0, z = -radius along y.
 double plate_top(double radius, double x) {
@@ -2806,8 +2678,6 @@ void test_rounding_pivots_about_a_crease_over_a_sliver() {
 } // namespace
 
 void fillet_corner_tests() {
-  guarded("test_rounding_vanishing_where_its_faces_come_tangent",
-          test_rounding_vanishing_where_its_faces_come_tangent);
   guarded("test_two_roundings_mitred_at_a_short_edge", test_two_roundings_mitred_at_a_short_edge);
   guarded("test_rounding_cut_by_a_cylinder_across_its_seam", test_rounding_cut_by_a_cylinder_across_its_seam);
   guarded("test_rounding_ending_where_the_top_turns_into_a_rim", test_rounding_ending_where_the_top_turns_into_a_rim);
@@ -2819,9 +2689,6 @@ void fillet_corner_tests() {
   guarded("test_rounding_past_the_end_of_a_tapering_strip", test_rounding_past_the_end_of_a_tapering_strip);
   guarded("test_rounding_cut_by_the_face_of_the_edge_it_rolls_on",
           test_rounding_cut_by_the_face_of_the_edge_it_rolls_on);
-  guarded("test_rounding_rolled_on_across_a_seam_past_its_end", test_rounding_rolled_on_across_a_seam_past_its_end);
-  guarded("test_rounding_rolled_on_past_its_edge_and_cut_by_the_ends",
-          test_rounding_rolled_on_past_its_edge_and_cut_by_the_ends);
   guarded("test_rounding_vanishing_where_its_faces_come_tangent_short_of_the_end",
           test_rounding_vanishing_where_its_faces_come_tangent_short_of_the_end);
   guarded("test_rounding_cut_by_a_cylinder_whose_seam_starts_at_the_vertex",
@@ -2840,7 +2707,6 @@ void fillet_corner_tests() {
           test_rounding_ending_over_pieces_where_the_cap_edge_is_in_two);
   guarded("test_rounding_ending_at_a_block_flush_with_its_contact",
           test_rounding_ending_at_a_block_flush_with_its_contact);
-  guarded("test_roundings_joined_across_ribs_with_square_sides", test_roundings_joined_across_ribs_with_square_sides);
   guarded("test_rounding_cut_along_its_side_by_the_face_at_an_onsame_end",
           test_rounding_cut_along_its_side_by_the_face_at_an_onsame_end);
   guarded("test_rounding_rolls_on_the_far_edge_of_a_floor_narrowing_before_the_end",

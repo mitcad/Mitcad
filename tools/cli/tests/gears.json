@@ -1,5 +1,5 @@
 [
-  {"comment": "Gears (mitcad#472): spur gears. The other kinds are scripts of their own, each in a small model (mitcad#2845: the one script of every kind needed over 8 GB): gears_helical, gears_internal, gears_rack, gears_bevel, gears_bore, gears_cycloid, gears_cycloid_internal, gears_cycloid_helical, gears_worm, gears_crown, gears_worm_mesh."},
+  {"comment": "Gears (mitcad#472): spur gears. The other kinds are scripts of their own, each in a small model (mitcad#2845: the one script of every kind needed over 8 GB): gears_helical, gears_internal, gears_rack, gears_bevel, gears_bore, gears_cycloid, gears_cycloid_internal, gears_worm, gears_crown."},
   {"comment": "Gear1 F1: a spur gear of 20 teeth, module 2, 10 wide on XY: outside diameter m (z + 2) = 44."},
   {"cmd": "add_feature", "def": {"type": "gear", "kind": "spur", "plane": "xy", "module": 2, "teeth": 20,
     "face_width": 10, "operation": "new_body"}},

@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -46,6 +48,7 @@
 #include <NCollection_HArray1.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
+#include <OSD_Parallel.hxx>
 #include <Precision.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
@@ -376,6 +379,31 @@ occ::handle<Geom2d_Curve> fitted(const std::function<gp_Pnt2d(double)>& exact, d
   return nullptr;
 }
 
+// `work` of each number below `count`, on all cores (mitcad#7461), each
+// stopped as the calling thread's operation is; the error each ended with,
+// null where it ended well.
+std::vector<std::exception_ptr> each_on_all_cores(int count, const std::function<void(int)>& work) {
+  std::vector<std::exception_ptr> errors(static_cast<std::size_t>(count));
+  const CancelSource* source = cancel_source();
+  OSD_Parallel::For(
+      0, count,
+      [&errors, &work, source](int i) {
+        try {
+          OCC_CATCH_SIGNALS
+          std::optional<CancelScope> scope;
+          if (source != nullptr) {
+            scope.emplace(*source);
+          }
+          throw_if_cancelled();
+          work(i);
+        } catch (...) {
+          errors[static_cast<std::size_t>(i)] = std::current_exception();
+        }
+      },
+      count < 2);
+  return errors;
+}
+
 // The images of a shape's faces, edges and vertices, for
 // BRepTools_Modifier.
 class Bend : public BRepTools_Modification {
@@ -383,7 +411,12 @@ public:
   Bend(const Mapper& mapper, const LaidFaces& laid, double tolerance, const LaidCurves& laid_curves = {})
       : m_mapper(mapper), m_laid(laid), m_laid_curves(laid_curves), m_tolerance(tolerance) {}
 
-  // Every face's and edge's image; false where one cannot be made.
+  // Every face's and edge's image; false where one cannot be made. Each is
+  // fitted on its own, on all cores (mitcad#7461: the fits of a body of 178
+  // spline faces, one after another, took 3.5 s of a wrap of 6 s): the tasks
+  // only read the shape and the map, whose functions keep nothing between
+  // their calls, and each writes its own image. The first face, then the
+  // first edge in the shape's order that has none is the one said.
   bool prepare(const TopoDS_Shape& shape) {
     Bnd_Box box;
     BRepBndLib::Add(shape, box);
@@ -399,11 +432,19 @@ public:
       return failed("the map flattens space at the shape's middle", "the bend would flatten the body");
     }
     m_inside_out = turn < 0.0;
-    for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
-      const TopoDS_Face& face = TopoDS::Face(it.Current());
-      if (!m_faces.IsBound(face) && !prepare_face(face)) {
-        return false; // (prepare_face says why)
-      }
+    ShapeMap all_faces;
+    TopExp::MapShapes(shape, TopAbs_FACE, all_faces);
+    std::vector<FaceImage> face_images(static_cast<std::size_t>(all_faces.Extent()));
+    std::vector<std::optional<Unfit>> unfit(face_images.size());
+    std::vector<std::exception_ptr> errors = each_on_all_cores(all_faces.Extent(), [&](int i) {
+      const auto k = static_cast<std::size_t>(i);
+      unfit[k] = fit_face(TopoDS::Face(all_faces.FindKey(i + 1)), face_images[k]);
+    });
+    if (!all_fitted(errors, unfit)) {
+      return false;
+    }
+    for (std::size_t k = 0; k < face_images.size(); ++k) {
+      m_faces.Bind(all_faces.FindKey(static_cast<int>(k) + 1), face_images[k]);
     }
     // Each edge's faces: its curves on them are its old ones (or fitted
     // within the tolerance on a laid face), so they lie off its new curve by
@@ -442,17 +483,13 @@ public:
       }
       return most;
     };
-    for (TopExp_Explorer it(shape, TopAbs_EDGE); it.More(); it.Next()) {
-      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
-      if (BRep_Tool::Degenerated(edge) || m_curves.IsBound(edge)) {
-        continue;
-      }
+    const auto fit_edge = [&](const TopoDS_Edge& edge, CurveImage& mapped) -> std::optional<Unfit> {
       TopLoc_Location location;
       double first = 0.0;
       double last = 0.0;
       occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, location, first, last);
       if (curve.IsNull() || !(last > first)) {
-        return failed("an edge has no curve or no range", kNoCurve, edge);
+        return Unfit{"an edge has no curve or no range", kNoCurve, edge};
       }
       if (!location.IsIdentity()) {
         curve = occ::down_cast<Geom_Curve>(curve->Transformed(location.Transformation()));
@@ -461,32 +498,50 @@ public:
       // (mitcad#5024: Wrap Body's lines along its axis).
       if (m_laid_curves) {
         if (const occ::handle<Geom_Curve> exact = m_laid_curves(curve); !exact.IsNull()) {
-          CurveImage mapped;
           mapped.curve = exact;
           mapped.stretch = stretch_along(curve, first, last);
           mapped.faces_error = faces_error(edge);
           mapped.apart = apart(edge);
-          m_curves.Bind(edge, mapped);
-          continue;
+          return std::nullopt;
         }
       }
       const occ::handle<MappedCurve> image =
           new MappedCurve(curve, &m_mapper, first, last, 1.0e-4 * (last - first));
       GeomConvert_ApproxCurve approximation(image, m_tolerance, GeomAbs_C1, 200, 11);
       if (!approximation.HasResult() || !(approximation.MaxError() <= std::max(10.0 * m_tolerance, 1.0e-5))) {
-        return failed(std::string("an edge's curve could not be approximated (") +
-                          (approximation.HasResult() ? "error " + std::to_string(approximation.MaxError())
-                                                     : "no result") +
-                          ", tolerance " + std::to_string(m_tolerance) + ")",
-                      "an edge's bent curve could not be fitted closely enough", edge);
+        return Unfit{std::string("an edge's curve could not be approximated (") +
+                         (approximation.HasResult() ? "error " + std::to_string(approximation.MaxError())
+                                                    : "no result") +
+                         ", tolerance " + std::to_string(m_tolerance) + ")",
+                     "an edge's bent curve could not be fitted closely enough", edge};
       }
-      CurveImage mapped;
       mapped.curve = approximation.Curve();
       mapped.error = approximation.MaxError();
       mapped.stretch = stretch_along(curve, first, last);
       mapped.faces_error = faces_error(edge);
       mapped.apart = apart(edge);
-      m_curves.Bind(edge, mapped);
+      return std::nullopt;
+    };
+    ShapeMap all_edges;
+    TopExp::MapShapes(shape, TopAbs_EDGE, all_edges);
+    std::vector<TopoDS_Edge> edges;
+    for (int i = 1; i <= all_edges.Extent(); ++i) {
+      const TopoDS_Edge& edge = TopoDS::Edge(all_edges.FindKey(i));
+      if (!BRep_Tool::Degenerated(edge)) {
+        edges.push_back(edge);
+      }
+    }
+    std::vector<CurveImage> curve_images(edges.size());
+    unfit.assign(edges.size(), std::nullopt);
+    errors = each_on_all_cores(static_cast<int>(edges.size()), [&](int i) {
+      const auto k = static_cast<std::size_t>(i);
+      unfit[k] = fit_edge(edges[k], curve_images[k]);
+    });
+    if (!all_fitted(errors, unfit)) {
+      return false;
+    }
+    for (std::size_t k = 0; k < edges.size(); ++k) {
+      m_curves.Bind(edges[k], curve_images[k]);
     }
     return true;
   }
@@ -601,10 +656,34 @@ private:
     double apart = 0.0; // how far its old curves lie apart, at least its tolerance
   };
 
-  bool prepare_face(const TopoDS_Face& face) {
+  // Why a face or an edge has no image, as failed() takes it.
+  struct Unfit {
+    std::string why;
+    const char* words;
+    TopoDS_Shape place;
+  };
+
+  // Whether every image was made, by what each one's work ended with: the
+  // first error in their order is thrown, the first one without an image
+  // said (failed).
+  bool all_fitted(const std::vector<std::exception_ptr>& errors, const std::vector<std::optional<Unfit>>& unfit) {
+    for (std::size_t k = 0; k < errors.size(); ++k) {
+      if (errors[k]) {
+        std::rethrow_exception(errors[k]);
+      }
+      if (unfit[k]) {
+        return failed(unfit[k]->why, unfit[k]->words, unfit[k]->place);
+      }
+    }
+    return true;
+  }
+
+  // The face's image; why there is none otherwise. (On several threads at
+  // once: it changes nothing but `image`.)
+  std::optional<Unfit> fit_face(const TopoDS_Face& face, FaceImage& image) const {
     const occ::handle<Geom_Surface> surface = placed_surface(face);
     if (surface.IsNull()) {
-      return failed("a face has no surface", kNoSurface, face);
+      return Unfit{"a face has no surface", kNoSurface, face};
     }
     double u0 = 0.0;
     double u1 = 0.0;
@@ -612,9 +691,8 @@ private:
     double v1 = 0.0;
     BRepTools::UVBounds(face, u0, u1, v0, v1);
     if (!(u1 > u0) || !(v1 > v0)) {
-      return failed("a face has no parameter range", kNoSurface, face);
+      return Unfit{"a face has no parameter range", kNoSurface, face};
     }
-    FaceImage image;
     std::optional<LaidFace> laid;
     if (m_laid) {
       laid = m_laid(face);
@@ -644,15 +722,14 @@ private:
         normal = du.Crossed(dv);
       }
       if (!(std::abs(normal.Dot(mapped)) > 0.0)) {
-        return failed("a laid face's surface stands across the map's image of it",
-                      "a flat face would stand across its bent place", face);
+        return Unfit{"a laid face's surface stands across the map's image of it",
+                     "a flat face would stand across its bent place", face};
       }
       image.surface = laid->surface;
       image.parameters = laid->parameters;
       image.turned = normal.Dot(mapped) < 0.0;
       image.reversed = image.turned != m_inside_out;
-      m_faces.Bind(face, image);
-      return true;
+      return std::nullopt;
     }
     // The face's parameters and a little round them (its curves on the
     // surface reach to its bounds), within the surface's own.
@@ -679,20 +756,19 @@ private:
         new MappedSurface(surface, &m_mapper, u0, u1, v0, v1, 1.0e-4 * (u1 - u0), 1.0e-4 * (v1 - v0));
     GeomConvert_ApproxSurface approximation(mapped, m_tolerance, GeomAbs_C1, GeomAbs_C1, 11, 11, 100, 1);
     if (!approximation.HasResult() || !(approximation.MaxError() <= std::max(10.0 * m_tolerance, 1.0e-5))) {
-      return failed(std::string("a face's surface could not be approximated (") +
-                        (approximation.HasResult() ? "error " + std::to_string(approximation.MaxError())
-                                                   : "no result") +
-                        ", tolerance " + std::to_string(m_tolerance) + ", type " +
-                        std::to_string(static_cast<int>(GeomAdaptor_Surface(surface).GetType())) + ")",
-                    "a face's bent surface could not be fitted closely enough", face);
+      return Unfit{std::string("a face's surface could not be approximated (") +
+                       (approximation.HasResult() ? "error " + std::to_string(approximation.MaxError())
+                                                  : "no result") +
+                       ", tolerance " + std::to_string(m_tolerance) + ", type " +
+                       std::to_string(static_cast<int>(GeomAdaptor_Surface(surface).GetType())) + ")",
+                   "a face's bent surface could not be fitted closely enough", face};
     }
     image.surface = approximation.Surface();
     image.error = approximation.MaxError();
     // The same parameters: the new normal is the map's of the old one,
     // turned over where the map turns space inside out.
     image.reversed = m_inside_out;
-    m_faces.Bind(face, image);
-    return true;
+    return std::nullopt;
   }
 
   // The words of the steps that fail for want of geometry in the input.

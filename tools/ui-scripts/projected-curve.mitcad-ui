@@ -101,6 +101,10 @@ mark
 button '^OK$'
 wait-log '^Edited F5' 60
 wait-idle 60
+# "Edited F5" comes after every edit and the curve is the same both ways, so
+# the feature's own settings are read.
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.both_sides' '^false$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.flip' '^true$'
 expect-model-text '{"query":"feature","uid":"F5"}' 'status' '^ok$'
 capture-model-number editedZ '{"query":"feature_curves"}' 0.points.0.2
 expect-near ${editedZ} 9.797958971132712 0 0.005

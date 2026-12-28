@@ -46,11 +46,12 @@ options() {
   ui_expect_log 'Manipulator Contour Flange distance dragged to' "$name: the Distance arrow dragged"
   ui_expect_log 'Manipulator Contour Flange distance2 dragged to' "$name: the Distance 2 arrow dragged"
   ui_expect_log 'wall center, two_sides' "$name: a centred sheet on two sides"
-  ui_expect_log 'wall side2, symmetric' "$name: Side 2, symmetric"
-  ui_expect_log 'wall side1, one_side, new component' "$name: a sheet in a new component"
+  ui_expect_log 'wall side2, symmetric, new component' "$name: Side 2, symmetric, in a new component"
   ui_expect_log 'TestDriver: done' "$name: the options made through the panel"
 }
 
 options "Floating" --chrome=floating
-options "Docked" --chrome=docked
+if ui_layout_part docked; then
+  options "Docked" --chrome=docked
+fi
 ui_finish 'UI sheet contour options'

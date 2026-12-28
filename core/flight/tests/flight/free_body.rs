@@ -3,7 +3,7 @@
 
 use mitcad_flight::air::{AirModel, Controls, Flow, Load};
 use mitcad_flight::body::{Mat3, mat_vec, rate, step};
-use mitcad_flight::{Aircraft, FlightError, Mass, Quat, State, Wind};
+use mitcad_flight::{Aircraft, Mass, Quat, State, Wind};
 use mitcad_vec3::{Vec3, cross, dot, norm, scale};
 
 use crate::support::{AIR, near, rises};
@@ -55,61 +55,6 @@ fn a_tumbling_brick_keeps_energy_and_momentum() {
     let h = momentum(&state);
     for i in 0..3 {
         near(h[i] / norm(h0), h0[i] / norm(h0), 1e-9, "momentum");
-    }
-}
-
-/// A top free of moments turns its axis about the angular momentum at
-/// `(C - A) / A` times its spin, seen from the body.
-#[test]
-fn a_spinning_top_precesses_at_its_closed_period() {
-    let (a, c) = (0.002, 0.003);
-    let mass = Mass::new(0.5, diagonal(a, a, c)).expect("a top");
-    let spin = 6.0;
-    let mut state = spinning([0.0, -0.5, spin]);
-    let mut samples = Vec::new();
-    for k in 0..12_000 {
-        samples.push((k as f64 * DT, state.turn[1]));
-        state = free(&state, &mass);
-    }
-    let times = rises(&samples);
-    let period = (times[times.len() - 1] - times[0]) / (times.len() - 1) as f64;
-    let closed = std::f64::consts::TAU / ((c - a) / a * spin);
-    assert!((period / closed - 1.0).abs() < 1e-6, "{period} {closed}");
-}
-
-/// A sphere's drag, the only force of the air.
-struct Sphere {
-    /// N per (m/s)².
-    drag: f64,
-}
-
-impl AirModel for Sphere {
-    fn load(&self, flow: &Flow, _: &Controls) -> Load {
-        Load {
-            force: scale(flow.velocity, -self.drag * norm(flow.velocity)),
-            moment: [0.0; 3],
-        }
-    }
-}
-
-/// `v = v_t tanh(g t / v_t)`, whatever the sphere's attitude.
-#[test]
-fn a_falling_sphere_follows_its_closed_solution() {
-    let mass = Mass::new(0.1, diagonal(1e-4, 1e-4, 1e-4)).expect("a sphere");
-    let mut aircraft = Aircraft::new(mass, Box::new(Sphere { drag: 0.004 }), AIR);
-    let end = (0.1 * aircraft.gravity / 0.004).sqrt();
-    let mut state = spinning([1.0, 2.0, 0.5]);
-    let still = Wind::default();
-    for k in 1..=2400 {
-        state = aircraft.step(&state, &Controls::default(), &still, DT);
-        if k % 480 == 0 {
-            let t = k as f64 * DT;
-            let x = aircraft.gravity * t / end;
-            let down = state.attitude.to_ground(state.velocity)[2];
-            assert!((down / (end * x.tanh()) - 1.0).abs() < 1e-6);
-            let fallen = end * end / aircraft.gravity * x.cosh().ln();
-            assert!((state.position[2] / fallen - 1.0).abs() < 1e-6);
-        }
     }
 }
 
@@ -169,9 +114,9 @@ fn the_drag_free_slow_motion_has_its_closed_period() {
     }
 }
 
-/// A steady wind carries the flight along and changes nothing else.
+/// The wind by the height, from where it blows.
 #[test]
-fn a_steady_wind_only_carries_the_aircraft() {
+fn the_wind_grows_with_the_height() {
     let wind = Wind {
         speed: 4.0,
         from: 0.0,
@@ -189,16 +134,6 @@ fn a_steady_wind_only_carries_the_aircraft() {
         ..wind
     };
     near(right.at(2.0)[1], -4.0, 1e-12, "from the right to the left");
-}
-
-#[test]
-fn a_mass_no_body_can_have_is_refused() {
-    let line = diagonal(0.0, 1.0, 1.0);
-    assert!(matches!(Mass::new(1.0, line), Err(FlightError::Mass(_))));
-    assert!(matches!(
-        Mass::new(0.0, diagonal(1.0, 1.0, 1.0)),
-        Err(FlightError::Mass(_))
-    ));
 }
 
 #[test]

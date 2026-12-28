@@ -194,7 +194,24 @@ FlightCamera pilotCamera(const FlightPose& pose, double span) {
 
 void FlightControls::hold(FlightKey key, bool held) { m_held[static_cast<std::size_t>(key)] = held; }
 
-void FlightControls::release() { m_held.fill(false); }
+void FlightControls::release() {
+  m_held.fill(false);
+  m_sticks = {};
+}
+
+FlightSticks FlightSticks::of(double leftX, double leftY, double rightX, double rightY) {
+  constexpr double kMiddle = 0.125;
+  const auto pushed = [](double way) {
+    const double out = std::clamp((std::abs(way) - kMiddle) / (1.0 - kMiddle), 0.0, 1.0);
+    return way < 0.0 ? -out : out;
+  };
+  FlightSticks sticks;
+  sticks.elevator = pushed(rightY);
+  sticks.ailerons = pushed(rightX);
+  sticks.rudder = pushed(leftX);
+  sticks.throttle = -pushed(leftY);
+  return sticks;
+}
 
 void FlightControls::reset(double start) {
   elevator = 0.0;
@@ -216,11 +233,19 @@ void FlightControls::advance(double seconds) {
     const double step = seconds / (out ? kOutSeconds : kBackSeconds);
     value = value < wanted ? std::min(wanted, value + step) : std::max(wanted, value - step);
   };
-  move(elevator, pushed(FlightKey::NoseUp, FlightKey::NoseDown));
-  move(ailerons, pushed(FlightKey::RollRight, FlightKey::RollLeft));
-  move(rudder, pushed(FlightKey::YawRight, FlightKey::YawLeft));
-  throttle = std::clamp(
-      throttle + pushed(FlightKey::ThrottleUp, FlightKey::ThrottleDown) * seconds / kThrottleSeconds, 0.0, 1.0);
+  const auto steered = [&move](double& value, double keys, double stick) {
+    if (keys == 0.0 && stick != 0.0) {
+      value = stick;
+    } else {
+      move(value, keys);
+    }
+  };
+  steered(elevator, pushed(FlightKey::NoseUp, FlightKey::NoseDown), m_sticks.elevator);
+  steered(ailerons, pushed(FlightKey::RollRight, FlightKey::RollLeft), m_sticks.ailerons);
+  steered(rudder, pushed(FlightKey::YawRight, FlightKey::YawLeft), m_sticks.rudder);
+  const double more =
+      std::clamp(pushed(FlightKey::ThrottleUp, FlightKey::ThrottleDown) + m_sticks.throttle, -1.0, 1.0);
+  throttle = std::clamp(throttle + more * seconds / kThrottleSeconds, 0.0, 1.0);
 }
 
 FlightKey elevatorKey(bool downArrow, bool reversed) {

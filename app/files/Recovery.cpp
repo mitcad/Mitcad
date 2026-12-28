@@ -67,6 +67,7 @@ void readSession(RecoverableSession& found) {
   }
   found.path = about.value(QStringLiteral("path")).toString();
   found.baseDigest = about.value(QStringLiteral("base_digest")).toString();
+  found.baseSha256 = about.value(QStringLiteral("base_sha256")).toString();
   const QDateTime savedAt = QDateTime::fromString(about.value(QStringLiteral("saved_at")).toString(), Qt::ISODate);
   if (savedAt.isValid()) {
     found.savedAt = savedAt.toUTC();

@@ -8,14 +8,13 @@
 # the shared input script tools/ui-scripts/preferences-pages.mitcad-ui (also
 # run by tools/ui-windows-preferences-pages-test.ps1 and
 # tools/ui-macos-preferences-pages-test.sh) on a new design, in the Floating
-# and the Docked layout, each in the light and the dark theme, with a
-# picture of every page for the look check (preferences-look in
-# MITCAD_UI_LOG_DIR): the old page id `display` opens Appearance under the
-# Look heading, every row of the forms has its place, the search finds
-# "anaglyph", "calibrate", "autosave", "slicer" and "dark" on the pages that
-# hold those settings now, Extrude's card and the selection card have pages
-# of their own, and the settings split off Display's rows are on 3D View,
-# Sketch and Design.
+# and the Docked layout, in the light theme: the old page id `display`
+# opens Appearance under the Look heading, every row of the forms has its
+# place, the search finds "anaglyph", "calibrate", "autosave", "slicer" and
+# "dark" on the pages that hold those settings now, Extrude's card and the
+# selection card have pages of their own, and the settings split off
+# Display's rows are on 3D View, Sketch and Design. (Pictures of the pages
+# for a look review: tools/ui-preferences-pages-look.sh.)
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-preferences-pages-test.sh
@@ -28,17 +27,12 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/preferences-pages.mitcad-ui
 # Closes Preferences (Cancel: nothing changed).
 export MITCAD_TEST_PREFERENCES_DONE=Escape
 ui_start_display
-# The look check (mitcad#5812): a picture of every page in each layout and
-# theme, in preferences-look/<layout>-<theme> of MITCAD_UI_LOG_DIR.
-LOOK=${MITCAD_UI_LOG_DIR:-$UI_CONFIG}/preferences-look
-for run in floating-light docked-light floating-dark docked-dark; do
-  chrome=${run%-*}
-  theme=${run#*-}
-  echo "--- the $chrome layout, the $theme theme"
+for chrome in floating docked; do
+  ui_layout_part "$chrome" || continue
+  echo "--- the $chrome layout"
   mkdir -p "$UI_CONFIG/Mitcad"
   # The theme written afresh, as in ui-half-way-highlight-test.sh.
-  printf '[appearance]\ntheme=%s\n\n' "$theme" > "$UI_CONFIG/Mitcad/Mitcad.conf"
-  export MITCAD_TEST_LOOK_DIR=$LOOK/$run
+  printf '[appearance]\ntheme=light\n\n' > "$UI_CONFIG/Mitcad/Mitcad.conf"
   ui_start_app --ui=qt --no-mcp --chrome=$chrome
   for _ in $(seq 1 900); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
@@ -57,8 +51,5 @@ for run in floating-light docked-light floating-dark docked-dark; do
     echo "ok   every row has its place ($chrome)"
   fi
   ui_expect_log 'TestDriver: done' "pages, headings, search and the split rows as expected ($chrome)"
-  ui_expect_log 'TestDriver: look-picture preferences-22-navigation /' "the pages' pictures saved ($run)"
 done
-unset MITCAD_TEST_LOOK_DIR
-echo "ok   the pages' pictures: $LOOK"
 ui_finish 'UI preferences pages'

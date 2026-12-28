@@ -23,8 +23,11 @@ dblclick-logged '^Timeline Sketch1 at '
 wait-log '^Editing sketch F1 \(Sketch1\)'
 key F6
 wait-idle
+# Zoomed out 2.05 times about the middle: the picks from (-20, 20) to
+# (30, -30) stay in the room the cards over the view leave (mitcad#5991:
+# at 1.45 times the value's place below the line lay on the message band).
 mark
-wheel 50 50 -3
+wheel 50 50 -7
 wait-idle
 wait-log '^Sketch view '
 

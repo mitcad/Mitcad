@@ -21,7 +21,7 @@
 #   6. Nest Parts: the sizes in inches, kept for the next nest in mm.
 #   7. The other CNC texts (mitcad#6458): Calculate… in Facing's panel, its
 #      note and the model's notes under it in inches and feet per minute;
-#      New Pattern's Spacing tooltip; the Libraries window's holder details,
+#      New Pattern's Spacing tooltip; the CNC Libraries window's holder details,
 #      and its Cutting Data tab, which says that its table is metric.
 #   8. The same dialogs with the design in millimetres, as they were; the
 #      tool table's values the stored ones.
@@ -35,7 +35,7 @@ wait-log '^Ribbon tab shown: MAKE_CNC$'
 # 1. Edit Tool on T1.
 mark
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM machines dialog: 1 machine\(s\): router 2 tool\(s\)$'
 focus-widget camToolSearch
 type 'flat'
@@ -72,7 +72,7 @@ expect-model-text '{"query":"cam_machines"}' 'machines.0.tools.tools.0.length' '
 
 # 2. Edit Tools on T1 and T2.
 mark
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 focus-widget camToolSearch
 key ctrl+a
 key Backspace
@@ -116,7 +116,7 @@ expect-model-text '{"query":"cam_machines"}' 'machines.0.tools.tools.1.length' '
 expect-model-text '{"query":"cam_machines"}' 'machines.0.tools.tools.1.flute_length' '^15$'
 
 # 3. A new tool's sizes.
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camAddTool
 focus-dialog '^Add Tool$'
 expect-widget-property camToolDiameter text '0.2362 in'
@@ -125,7 +125,7 @@ expect-widget-property camToolFeedLabel text 'Feed (in/min)'
 key Escape
 
 # 4. The machine: its travel, its feeds, a zone's bounds.
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camEditMachine
 focus-dialog '^Edit Machine$'
 expect-widget-property camMachineTravelX text '23.622 in'
@@ -168,7 +168,7 @@ expect-model-text '{"query":"cam_machines"}' 'machines.0.machine.travel.max.0' '
 expect-model-text '{"query":"cam_machines"}' 'machines.0.machine.travel.max.1' '^400$'
 expect-model-text '{"query":"cam_machines"}' 'machines.0.machine.max_feed' '^5000$'
 expect-model-text '{"query":"cam_machines"}' 'machines.0.machine.rapid_feed' '^6000$'
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 key Escape
 wait-log '^CAM machines dialog closed$'
 focus-main
@@ -279,9 +279,20 @@ wait-log '^CAM operation panel facing: setup Setup 1, tool 1$'
 button '^Feeds and speeds$' headingButton_coolant
 wait-log '^Panel Facing section Feeds and speeds shown$' 10
 wait-idle
-qt-choice input_calc_material 'Mild steel 1040'
+reveal-widget input_calc_material
+wait-idle
+mark
+click-logged '^Panel Facing input calc_material at '
+wait-log '^Stock Material picker opened: '
+focus-dialog '^Stock Material Picker$'
+type 'Steel 1040'
+wait-log '^Stock Material picker search: Steel 1040, first Steel 1040$'
+key Return
+wait-log '^Stock Material picker chose: Steel 1040$'
+focus-main
+wait-idle
 button '^Calculate$' button_calc_material
-wait-log '^Panel Facing note calc_note: Worked out for Mild steel 1040: cutting speed 495.ft/min, chip load 0[.]00118.in, power [0-9.]+ kW[.]\n(?:.*\n)*8,000.rpm is the machine.s slowest speed: this 0[.]2362.in tool runs at 495.ft/min instead of 492, so it wears faster[.]' 30
+wait-log '^Panel Facing note calc_note: Worked out for Steel 1040: cutting speed 495.ft/min, chip load 0[.]00118.in, power [0-9.]+ kW[.]\n(?:.*\n)*8,000.rpm is the machine.s slowest speed: this 0[.]2362.in tool runs at 495.ft/min instead of 492, so it wears faster[.]' 30
 expect-input-text feed '^18[.]8[0-9]* in$'
 # The log keeps mm and mm/min.
 wait-log '^CAM operation calculator: facing steel_1040: 8000 rpm, (480|479) mm/min, '
@@ -303,19 +314,18 @@ wait-idle
 # table of the Cutting Data tab.
 mark
 command tools.cam_tool_library
-focus-dialog '^Libraries$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM libraries opened on tools$'
 focus-widget camLibrariesTabs
 key Right
 key Right
-focus-widget camHolderTree
-key Home
-key End
-key Right
-key Down
+focus-widget camHoldersSearch
+type 'TTS-ER16-48'
+wait-log '^CNC Holders groups: This design 0 [|] My library 0 [|] Built-in 1$'
+click-row camHolderTree 2/0/0
 wait-log '^CAM libraries holder shown: TTS-ER16-48$'
 expect-widget-property camHolderDetails text '<b>TTS-ER16-48</b><br>Taper TTS, ER16 (collet chuck).<br>Gauge length 1.8898 in; grips 0.0394 to 0.3937 in; nose 0.8661 in long.'
-expect-widget-property camCuttingDataHint text "Type your shop's numbers over MitCad's (gray). An empty cell uses MitCad's number. Shared by every machine; Calculate… uses them. This table is metric in every design: speeds in m/min, chip loads and feeds in millimeters."
+expect-widget-property camCuttingDataHint text "Your shop's numbers for each cutting group: every material that cuts like it uses them. Type them over MitCad's (gray). An empty cell uses MitCad's number. Shared by every machine; Calculate… uses them. This table is metric in every design: speeds in m/min, chip loads and feeds in millimeters."
 key Escape
 wait-log '^CAM tool library closed$'
 focus-main
@@ -330,24 +340,35 @@ mark
 command make.cam_facing
 wait-log '^CAM operation panel facing: setup Setup 1, tool 1$'
 wait-idle
-qt-choice input_calc_material 'Mild steel 1040'
+reveal-widget input_calc_material
+wait-idle
+mark
+click-logged '^Panel Facing input calc_material at '
+wait-log '^Stock Material picker opened: '
+focus-dialog '^Stock Material Picker$'
+type 'Steel 1040'
+wait-log '^Stock Material picker search: Steel 1040, first Steel 1040$'
+key Return
+wait-log '^Stock Material picker chose: Steel 1040$'
+focus-main
+wait-idle
 button '^Calculate$' button_calc_material
-wait-log '^Panel Facing note calc_note: Worked out for Mild steel 1040: cutting speed 150[.]8.m/min, chip load 0[.]03.mm, power [0-9.]+ kW[.]\n(?:.*\n)*8,000.rpm is the machine.s slowest speed: this 6.mm tool runs at 151.m/min instead of 150, so it wears faster[.]' 30
+wait-log '^Panel Facing note calc_note: Worked out for Steel 1040: cutting speed 150[.]8.m/min, chip load 0[.]03.mm, power [0-9.]+ kW[.]\n(?:.*\n)*8,000.rpm is the machine.s slowest speed: this 6.mm tool runs at 151.m/min instead of 150, so it wears faster[.]' 30
 key Escape
 wait-log '^Command Facing cancelled'
 wait-idle
 mark
 command make.cam_nest_parts
 focus-dialog '^Nest Parts$'
-expect-widget-property nestPartsStockWidth1 text '1016.0 mm'
-expect-widget-property nestPartsStockHeight1 text '1220.0 mm'
-expect-widget-property nestPartsSpacing text '6.0 mm'
+expect-widget-property nestPartsStockWidth1 text '1016 mm'
+expect-widget-property nestPartsStockHeight1 text '1220 mm'
+expect-widget-property nestPartsSpacing text '6 mm'
 key Escape
 expect-dialog-gone '^Nest Parts$'
 focus-main
 mark
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 focus-widget camToolSearch
 type 'flat'
 wait-log "^CAM tool filter: 'flat' any: 1 of 2 shown$"
@@ -362,7 +383,7 @@ expect-widget-property camToolPlungeLabel text 'Plunge Feed (mm/min)'
 expect-widget-property camToolFeed text '508 mm'
 expect-widget-property camToolFeed toolTip 'Cutting feed, mm/min'
 key Escape
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 button '.*' camEditMachine
 focus-dialog '^Edit Machine$'
 expect-widget-property camMachineTravelX text '508 mm'
@@ -377,7 +398,7 @@ button '^OK$'
 focus-dialog '^Edit Machine$'
 expect-widget-property camMachineMessage text 'The Corner Tolerance must be a length of zero or more (as 0.01${nbsp}mm), or empty.'
 key Escape
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 key Escape
 wait-log '^CAM machines dialog closed$'
 focus-main

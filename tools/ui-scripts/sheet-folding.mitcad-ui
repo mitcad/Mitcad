@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: MIT
+# Folding (mitcad#6759, app/command-notes/folding.md) on the channel that
+# sheet-folding.json makes, F3.b0: four folds, one step each.
+#   1. The panel opens at the finished part, the stage drawn in place of the
+#      body.
+#   2. The slider dragged to the middle and on; the fold under way is marked.
+#   3. The keys: Home the flat pattern, Right the end of fold 1 and then of
+#      fold 2, Left back to fold 1.
+#   4. Play, paused by Space on its way, and again to the end.
+#   5. Find Collision: fold 4 brings a lip down on the other; the stage goes
+#      there with the two walls marked.
+#   6. Fold all at once: no fold is told alone.
+#   7. Escape closes it: the body is back and the design is as it was, with
+#      no undo step.
+#   8. Opened again, a command closes it.
+# Run by tools/ui-sheet-folding-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle 30
+capture-undo-depth before
+
+# 1.
+mark
+command sheet.folding
+wait-log '^Folding opened: .+, 4 fold[(]s[)] in 4 step[(]s[)]$' 30
+wait-log '^Sheet stage: [0-9]+ triangles, 0 turning, 0 meeting, 1 place[(]s[)]$' 30
+wait-log '^Bodies shown: none$' 30
+wait-log '^Folding slider 50 % at ' 30
+wait-idle 30
+
+# 2.
+mark
+drag-logged '^Folding slider 100 % at ' '^Folding slider 50 % at '
+wait-log '^Sheet stage: [0-9]+ triangles, 1 turning, 0 meeting, 1 place[(]s[)]$' 30
+wait-log '^Folding at (49|50|51)[.][0-9] %: Fold [23] of 4: ' 30
+wait-idle 30
+mark
+# To about 32 %, 10 pixels right of the place of 25 %: well inside fold 2, as
+# a pixel is 0.7 % and the drag starts from where the first one ended.
+drag-logged '^Folding slider 50 % at ' '^Folding slider 25 % at ' 10 0
+wait-log '^Folding at [23][0-9][.][0-9] %: Fold 2 of 4: [0-9.]+° of 90[.]0°$' 30
+wait-idle 30
+screenshot '${MITCAD_TEST_WORK}/folding-dragged.png'
+
+# 3.
+mark
+focus-widget foldingSlider
+key Home
+wait-log '^Folding at 0[.]0 %: Fold 1 of 4: 0[.]0° of 90[.]0°$' 30
+wait-idle 30
+screenshot '${MITCAD_TEST_WORK}/folding-flat.png'
+mark
+key Right
+wait-log '^Folding at 25[.]0 %: Fold 1 of 4: 90[.]0° of 90[.]0°$' 30
+mark
+key Right
+wait-log '^Folding at 50[.]0 %: Fold 2 of 4: 90[.]0° of 90[.]0°$' 30
+mark
+key Left
+wait-log '^Folding at 25[.]0 %: Fold 1 of 4: 90[.]0° of 90[.]0°$' 30
+
+# 4.
+mark
+key Space
+wait-log '^Folding plays$' 30
+wait-log '^Folding at [3-9][0-9][.][0-9] %: ' 30
+key Space
+wait-log '^Folding pauses at ' 30
+mark
+key Space
+wait-log '^Folding at 100[.]0 %: Fold 4 of 4: 90[.]0° of 90[.]0°$' 30
+wait-log '^Folding pauses at 100[.]0 %$' 30
+
+# 5.
+mark
+focus-widget foldingFindCollision
+key Space
+# Fold 4 at 51.58°, 89.33 % of the way: the lower lip's tip reaches the higher
+# lip's end. Worked out in the section, the walls 35 and 20 high between
+# their bends (each lip's inside bend takes 5, radius and thickness, of the
+# 40 and 25).
+wait-log '^Folding collision: The sheet runs into itself at fold 4, at 51[.]6°: SheetFlange2 meets SheetFlange4[.]$' 60
+wait-log '^Folding at 89[.]3 %: Fold 4 of 4: 51[.]6° of 90[.]0°$' 30
+wait-log '^Sheet stage: [0-9]+ triangles, 1 turning, 2 meeting, 1 place[(]s[)]$' 30
+wait-idle 30
+screenshot '${MITCAD_TEST_WORK}/folding-collision.png'
+
+# 6.
+mark
+focus-widget foldingTogether
+key Space
+wait-log '^Folding at 89[.]3 %: All folds at once$' 30
+wait-idle 30
+
+# 7.
+mark
+focus-widget foldingSlider
+key Escape
+wait-log '^Folding closed$' 30
+wait-log '^Sheet stage: none$' 30
+wait-log '^Bodies shown: F3[.]b0$' 30
+wait-idle 30
+expect-undo-depth ${before} 0
+
+# 8.
+mark
+command sheet.folding
+wait-log '^Folding opened: ' 30
+wait-idle 30
+mark
+command sheet.bend_order
+wait-log '^Folding closes: a command started$' 30
+wait-log '^Command Bend Order started' 30
+wait-idle 30
+key Escape
+wait-log '^Command Bend Order cancelled' 30
+wait-idle 30
+expect-undo-depth ${before} 0
+expect-never 'Recompute failed|The document was read while a job computes it|TestDriver: FAIL'

@@ -10,6 +10,7 @@
 #include "../commands/CommandSupport.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/Json.hpp"
+#include "KeptInUnit.hpp"
 #include "SimulationUnits.hpp"
 
 #include <algorithm>
@@ -79,6 +80,8 @@ void MainWindow::addLoadDirection(CommandDef& def, const QString& type) {
                                   "that it then follows")),
       valueInput(kSize, tr("Force (N)"), ValueKind::Unitless, QStringLiteral("100"))
           .withLabel(sizeLabel)
+          .withDefaultInUnit(simulate::startsIn(&simulate::Units::force))
+          .withKept(simulate::keptIn([this] { return simulate::unitsFor(lengthUnit()); }, &simulate::Units::force))
           .withStepMinimum(0.0, true)
           .withVisible(pointed)
           .withTooltip(tr("The size of the total force")),

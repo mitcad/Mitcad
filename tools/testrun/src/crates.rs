@@ -20,8 +20,10 @@
 //! the table as `MITCAD_CARGO_BINARIES`, which `cargo-tests.cmake run`
 //! reads instead of the build's list (written only at the build's end).
 //! The fixture's rules stay: a test whose crate is not complete waits for
-//! the build's end as before, and a test that has not started when the
-//! build fails is not run.
+//! the build's end as before. The build goes on after a crate that does not
+//! compile: when it fails, the runner reads its messages once more and runs
+//! the tests of the crates it linked, always from their table and never from
+//! the list; the tests of the other crates are not run.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;

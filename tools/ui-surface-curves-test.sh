@@ -39,6 +39,7 @@ JSON
 ui_start_display
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   ui_start_app --ui=qt --no-mcp --chrome=$layout --open "$work/cube.mitcad"
   for _ in $(seq 1 600); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
@@ -51,7 +52,7 @@ for layout in floating docked; do
   ui_expect_log 'Ribbon group SURFACE/CURVES buttons: surface.curve_on_face, solid.blend_curve, solid.intersection_curve, surface.offset_curve' \
     "the Curves group's buttons ($layout)"
   ui_expect_log 'Ribbon menu SURFACE/CURVES: ' "the Curves group's menu ($layout)"
-  ui_expect_log 'Curve Through Points | Curve on Face | Offset Curve]' \
+  ui_expect_log 'Curve Through Points | Curve on Face | Offset Curve | Silhouette Curve]' \
     "Solid > Create > Curves holds the same curve commands ($layout)"
   cp -f "$UI_LOG" "$work/$layout.log"
 done

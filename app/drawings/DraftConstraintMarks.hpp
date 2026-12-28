@@ -19,7 +19,7 @@
 // a double-click on a label edits its expression).
 //
 // Plain Qt: the colors come from the caller (DraftConstraintLook), so that
-// the unit test draft_constraint_marks reads the layout without the theme.
+// the layout needs no theme.
 
 #include <functional>
 #include <optional>

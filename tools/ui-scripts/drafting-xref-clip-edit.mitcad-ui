@@ -3,15 +3,15 @@
 # (mitcad#5215) on drafting-xref.json: Drawing1 with an empty model space,
 # saved beside site.dxf (tools/ui-scripts/drafting-xref-site.json written
 # by mitcad-cli convert: lines 0,0-100,0 and 100,0-100,50, in millimeters)
-# and locked.dxf (a read-only copy of it). Everything is typed at the
-# command line on the Model tab.
+# and locked.dxf (a read-only copy of it). The commands tested are typed at
+# the command line on the Model tab.
 #   1. site.dxf attached at the origin (XATTACH).
 #   2. Clipped by a rectangle (XCLIP, New boundary, Rectangular), the
 #      clip frame shown and plotted (XCLIPFRAME 1).
 #   3. Clipped again, inverted (the old boundary deleted first).
-#   4. A line of the drawing itself and locked.dxf attached at 0,200;
-#      Edit Reference on locked is refused in words: its file is
-#      read-only.
+#   4. A line of the drawing itself and locked.dxf attached at 0,200 (both
+#      by the model's commands); Edit Reference on locked is refused in
+#      words: its file is read-only.
 #   5. Edit Reference on site: a line drawn in it; the drawing's own line
 #      cannot be erased (refused in words); Close Reference, Save: the
 #      file holds the line, its .bak is kept, site loaded again.
@@ -128,33 +128,19 @@ look-picture xref-clip-edit-xclip-inverted
 wait-idle
 
 # 4. A line of the drawing itself, and locked.dxf (read-only) attached at
-# 0,200: Edit Reference on it is refused in words. (A command's last
-# answer names no command: its undo step does.)
+# 0,200, both by the model's commands: Edit Reference on locked is refused
+# in words.
 mark
-type line
-key Return
-type 0,300
-key Return
-type 50,300
-key Return
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line )'
+model-command '{"cmd":"drafting_add","drawing":"D1","entities":[{"type":"LINE","start":[0,300],"end":[50,300]}]}'
+wait-log '^TestDriver model command: drafting_add'
+wait-idle
 capture-model-text own '{"query":"drafting_pick","drawing":"D1","at":[25,300],"tolerance":0.5}' 'entity.handle'
+model-command '{"cmd":"drafting_attach_xref","drawing":"D1","path":"locked.dxf","base":"${MITCAD_TEST_WORK}","at":[0,200]}'
+wait-log '^TestDriver model command: drafting_attach_xref'
+wait-idle
+expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=locked.entities' '^2$'
 mark
-type xattach
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Drawing file to attach")'
-type locked.dxf
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Reference type")'
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Insertion point")'
-type 0,200
-key Return
-key Return
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Attach External Reference in the model space of Drawing1")'
-mark
+focus-widget draft_command_field
 type refedit
 key Return
 wait-log '^Drafting command line: (?=.*"command":"refedit")(?=.*"prompt":"Select an external reference to edit")'

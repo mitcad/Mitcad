@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! The first component inserted into an empty assembly with the preference
-//! Ground first component on and off (mitcad#6175) with the mock kernel:
-//! `insert_component` with `ground_first` answers `grounded` in both cases,
-//! in one undo step; the second insert, one without `ground_first` and one
-//! whose source grounds its own component do not; and the steps Component
-//! from Web runs on a download the preference grounded (freed, placed and
-//! grounded again) stay one undo step.
+//! Ground first component on (mitcad#6175) with the mock kernel:
+//! `insert_component` with `ground_first` answers `grounded` as it does
+//! with the preference off (first_ground_5831_tests), in one undo step; the
+//! second insert does not, nor, with the preference on or off, one without
+//! `ground_first` whose source grounds its own component; and the steps
+//! Component from Web runs on a download the preference grounded (freed,
+//! placed and grounded again) stay one undo step.
 
 use std::path::{Path, PathBuf};
 
@@ -79,34 +80,34 @@ fn grounded(doc: &Document<MockKernel>, uid: OccurrenceUid) -> bool {
 }
 
 #[test]
-fn the_first_insert_answers_grounded_with_the_preference_on_and_off() {
+fn the_first_insert_answers_grounded_with_the_preference_on() {
+    // (With the preference off: first_ground_5831_tests'
+    // the_first_insert_into_an_empty_assembly_is_grounded_as_the_base.)
     let path = block_file("6175-first", false);
-    for on in [false, true] {
-        let mut doc = new_design(DesignPreset::Assembly, on);
-        let depth = doc.undo_depth();
-        let base = insert(&mut doc, &path, "Base", true);
-        let first = occurrence(&base);
-        assert_eq!(base["first"], true, "{on}: {base}");
-        assert_eq!(base["grounded"]["occurrence"], json!(first), "{on}: {base}");
-        assert_eq!(base["grounded"]["name"], "Base:1", "{on}: {base}");
-        assert!(grounded(&doc, first), "{on}");
-        // One undo step under the insert's label.
-        assert_eq!(doc.undo_depth(), depth + 1, "{on}");
-        let label = doc.undo_label().unwrap().to_owned();
-        assert!(label.starts_with("Insert "), "{on}: {label}");
-        // The second insert says nothing and is free.
-        let second = insert(&mut doc, &path, "Second", true);
-        assert!(second.get("grounded").is_none(), "{on}: {second}");
-        assert!(!grounded(&doc, occurrence(&second)), "{on}");
-        // Undo takes the base and its grounding back together, redo brings
-        // both.
-        doc.undo();
-        doc.undo();
-        assert_eq!(doc.undo_depth(), depth, "{on}");
-        assert!(doc.assembly().occurrence(first).is_none(), "{on}");
-        doc.redo();
-        assert!(grounded(&doc, first), "{on}");
-    }
+    let mut doc = new_design(DesignPreset::Assembly, true);
+    let depth = doc.undo_depth();
+    let base = insert(&mut doc, &path, "Base", true);
+    let first = occurrence(&base);
+    assert_eq!(base["first"], true, "{base}");
+    assert_eq!(base["grounded"]["occurrence"], json!(first), "{base}");
+    assert_eq!(base["grounded"]["name"], "Base:1", "{base}");
+    assert!(grounded(&doc, first));
+    // One undo step under the insert's label.
+    assert_eq!(doc.undo_depth(), depth + 1);
+    let label = doc.undo_label().unwrap().to_owned();
+    assert!(label.starts_with("Insert "), "{label}");
+    // The second insert says nothing and is free.
+    let second = insert(&mut doc, &path, "Second", true);
+    assert!(second.get("grounded").is_none(), "{second}");
+    assert!(!grounded(&doc, occurrence(&second)));
+    // Undo takes the base and its grounding back together, redo brings
+    // both.
+    doc.undo();
+    doc.undo();
+    assert_eq!(doc.undo_depth(), depth);
+    assert!(doc.assembly().occurrence(first).is_none());
+    doc.redo();
+    assert!(grounded(&doc, first));
 }
 
 #[test]

@@ -80,7 +80,7 @@ in 0270's part of the code): a box 100 wide whose top's two edges and two
 vertical edges at their ends are rounded with 50 (OCCT's bug119) came out
 invalid, its corners built round the top that vanishes. Without the ride
 the corners cut the roundings by each other: valid, 809366.2 against the
-two roundings' 809366.23 computed apart (`test_fillet_occt_cases.cpp`).
+two roundings' 809366.23 computed apart (`geometry.draw_occt`).
 
 ## 0200: a walked blend about a standing contact
 

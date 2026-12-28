@@ -11,7 +11,9 @@
 #      lips (4 curves).
 #   4. Flat Pattern Center Mark: a cross at each point (8 lines).
 #   5. Form From Component (Boss, its first body pressed in, its second cut
-#      through) and Flat Pattern Formed: the bosses' outlines.
+#      through) and Flat Pattern Formed: the bosses' outlines; the plate is
+#      9600 + 56 pi mm3 (as cli.sheet_punch_form's: each boss 25 pi x 2
+#      outside, 16 pi x 2 cut under it, the pin's 4 pi through its top).
 # Run by tools/ui-sheet-punch-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
@@ -25,6 +27,10 @@ mark
 command sheet.punch
 wait-log '^Command Punch started' 30
 wait-log '^Pick places:' 30
+wait-idle
+# Fitted again now that the Command card is open (mitcad#5991): the plate's
+# sketch points, logged where they are drawn, lie clear of the card.
+command view.fit
 wait-idle
 expect-choice-text form '^Louver$'
 click-pick 'face F3[.]b0/[^ ]*sheet_(front|back)[(]0[)]'
@@ -99,3 +105,8 @@ wait-log '^Edited F9' 60
 wait-log '^Flat pattern forms shown: [1-9][0-9]* curves [(]formed 1[)]$' 60
 wait-idle
 expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.form' '^component$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.tool' '^F6[.]b0$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.cutter' '^F8[.]b0$'
+capture-model-number volume '{"query":"properties","bodies":["F3.b0"]}' total.volume
+expect-near ${volume} 9775.929188601028 0 0.001

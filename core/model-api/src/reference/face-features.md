@@ -33,7 +33,11 @@ A face whose surface is only C0 continuous (a B-spline with a crease in its
 parametrisation, as imported bodies have them) is split at its creases
 before the geometry kernel's offset by Shell, the closed offset and Offset
 Face: the split cuts the surface (and an edge only where a face's split
-meets it), and the pieces carry the face's name with `#k`.
+meets it), and the pieces carry the face's name with `#k`. A piece of a cut
+edge that the geometry kernel's check refuses gets the tolerance the check
+asks for, up to ten times the edge's own and 0.001 mm (the check looks at 23
+points of an edge, and can miss the farthest one until the edge is cut
+there); a piece it accepts keeps the edge's tolerance.
 
 ### shell
 
@@ -178,7 +182,10 @@ thick solid (with removed faces) or closed offset (a closed void). Before
 that:
 
 - faces only C0 continuous are split at their creases ([in
-  common](#face-features-in-common));
+  common](#face-features-in-common)); with a Sharp wall inside, a removed
+  face that is the far side of a thickened smooth surface stays whole: the
+  kernel does not offset it, and the edges between its pieces kept the wall
+  from closing;
 - a face on a spindle torus (a circle revolved about an axis nearer its
   centre than its radius, as a profile swept along an arc tighter than it
   is deep leaves it, built as a surface of revolution) is put on that torus,
@@ -200,9 +207,11 @@ that:
 The kernel's wall is not taken where it holds a point under a removed face
 farther than the wall's thickness from every kept face (the removed face
 rebuilt across the opening): "shell failed; the wall comes out closed over
-the opening of a removed face instead of leaving it open"; points within
-the wall's reach of the kept faces (near the opening's rim) are not
-checked. A wall the kernel builds with a face whose wire does not close
+the opening of a removed face instead of leaving it open", that removed
+face its place. With Rounded joins, where kept faces are narrower than the
+wall or vanish in it, the shell fails with those faces painted instead.
+Points within the wall's reach of the kept faces (near the opening's rim)
+are not checked. A wall the kernel builds with a face whose wire does not close
 because two vertices for one corner lie at most 1 µm apart has those
 vertices joined by shape healing, the names carried, where the healed wall
 is one valid solid of the same volume (within 1e-6); a wider gap is never
@@ -260,7 +269,9 @@ one is refused):
    from.
 4. The body kept inside balls: where some kept faces lie on spheres with
    the material inside and no vertex outside the sphere (a ball with a
-   removed face is not used), those faces are taken away (the faces round
+   removed face is not used, nor one whose face goes on smoothly into a face
+   that bends tighter, a rounding: extended, it runs inside the ball), those
+   faces are taken away (the faces round
    them extended), and where that body kept inside the balls holds as much
    as the body, its cavity kept inside the balls shrunk by the wall is the
    cavity (the inside of a common part's wall is the common part of the
@@ -355,7 +366,12 @@ with their own faces:
   extended over it (the loft's side down to the plate's bottom), and the
   cavity of the rest is built; where that fails too, the geometry kernel's
   wall of the rest is built and the part, solid, joined to it; where that
-  fails as well, the part is put back.
+  fails as well, the part is put back;
+- with Rounded joins, before all of these: the geometry kernel's wall of
+  the whole body with every edge that turns from an inside to an outside
+  corner along its length split where its faces meet smoothly (the kernel
+  rounds or intersects an edge's walls for all of its length). The body is
+  the same, and the pieces are joined again on the wall's outside.
 
 How thin the body is under a face is measured along its normals from a
 5 by 5 grid of points over the face's bounds; a face that grid misses (a
@@ -405,6 +421,34 @@ valid solid", "… that it keeps the other faces of the body whole", "… that
 the body is hollow inside it"), the kernel's text in the detail. The checks
 that the inside of the kernel's wall does not cross itself or the body's
 faces find no fault where the kernel cannot measure.
+
+A wall built any way (the kernel's, the cavity's, with faces of their own
+thickness, inside or outside) is then looked at for what the kernel's
+checker passes, as it checks each face alone
+(`geometry/src/wall_crossing.cpp`): faces that cross each other away from
+their edges, at least one of them made by the shell, and faces the shell
+made of which no triangles can be made (the 3D view leaves such a face
+out).
+
+- Faces that cross are never kept: the cavity is tried in place of the
+  kernel's wall, and where it builds no sound wall either, the shell is
+  refused: "shell failed; the inside of the wall would cross itself where
+  the walls of the painted faces meet", its places the body's faces whose walls they are and a point of the crossing, the detail
+  naming the wall's faces and how far they pass through each other. Two
+  faces cross where each goes on past the other by more than a hundredth of
+  the wall on both sides of their section; faces that only touch, or that
+  meet nearly smoothly a little off their common edge, do not. They are
+  looked at where their triangles meet, so that faces that touch along a
+  curve (the arms of a Y tube where they leave the trunk) take no longer than
+  others.
+- A wall with faces that cannot be drawn is a valid solid and is kept (the
+  cavity is not tried in its place), with the warning "the geometry kernel
+  built the wall of a face broken, so it cannot be drawn there; try another
+  wall thickness" ("… the walls of some faces broken, so
+  they …"), its places the body's faces whose walls they are.
+
+The check gives up after 5 s and then goes by what it has found. Tests:
+`geometry.shell_wall_crossing`, `cli.shell_surface_body_reported_*`.
 
 Not named: a face whose wall reaches exactly to a removed face (under
 every point of a 15 by 15 grid over it, the body along its normal ends
@@ -539,7 +583,15 @@ Besides those above, the shell fails in these words, its places painted:
   offset faces' vertices cannot be joined", "… the offset faces' edges
   cannot be extended", "… faces meet partly smoothly and partly at an angle
   along an edge", and else "shell failed; the thickness may be too large
-  for the body". An inside wall with Rounded joins whose offset does not
+  for the body". An inside wall with Sharp joins whose offset faces do not
+  close up, where neither a corner nor an edge that turns back says why,
+  says as the Rounded one below which faces vanish in the wall or where the
+  cavity's offset came out broken; else, where edges between kept faces
+  have an angle that fades to a fifth or less towards an end, "shell
+  failed; the offset faces do not close up, most likely along the painted
+  edges: the angle between the faces there fades out towards an end of the
+  edge, which the geometry kernel's offset often cannot follow", those
+  edges its places. An inside wall with Rounded joins whose offset does not
   close up where kept faces narrower than the wall meet another kept face
   along a concave edge says instead "shell failed; the offset faces do not
   close up: with Rounded joins the wall rounds the inside edge beside the
@@ -569,7 +621,9 @@ Besides those above, the shell fails in these words, its places painted:
   wall at the painted place: the offsets of the painted faces come out
   broken where they meet" (or "the offset of the painted face comes out
   broken there"), its places the kept faces whose offsets reach the place
-  the checker finds broken and that place as a point.
+  the checker finds broken and that place as a point. Where none of these is
+  found and the offset faces do not close up, it says "… most likely along
+  the painted edges", as with Sharp joins above.
 - With Rounded joins, where the cavity cannot be built either: "shell
   failed; with Rounded joins the geometry kernel cannot build the wall
   where a face narrower than the wall meets an edge the wall rounds (the
@@ -618,6 +672,13 @@ others:
   equal size joined, the second ending on the first's path, their three
   ends open, the inside corner along the crease rounded to the wall with
   Rounded;
+- a plate with a loft of one face (Tangent Edges merged) from its rounded
+  rectangular top to a circle and a tube, a ball or slanted cylinders on
+  that circle, the plate's bottom and the tube's end open, Rounded: along
+  the plate's long edges and the circle the loft meets its neighbours at an
+  inside corner on a part of the edge and at an outside one on the rest;
+  also with flat ledges a hundredth of a millimetre wide left on the
+  circle;
 - a sweep past a tight arc's axis (its top a spindle torus), Sharp inside
   and outside and Rounded inside; a dome standing on the removed face and
   poking out through a slanted side, Sharp, Rounded inside and Rounded
@@ -693,7 +754,7 @@ chamfered.
   its inside runs through a face).
 - Traces: `MITCAD_SHELL_TRACE` (the cavity's steps, why no part was taken at
   an unmet corner, both volume differences with the pieces and the
-  accuracy, "offset: N faces merged into a neighbour on the same plane", why
+  accuracy, "offset: N faces merged into a neighbor on the same plane", why
   a spindle-torus change was refused); `MITCAD_SHELL_DUMP` writes the
   cavity's offset input (`shell-<stamp>-<n>-cavity-offset-input.brep`),
   which `test_geometry_loft_shell probe_shell_cavity_offset <body.brep>
@@ -714,6 +775,13 @@ chamfered.
   errors are raised on request with `MITCAD_TEST_OCCT_REFUSES="shell wall
   notes"`, `"shell wall check"` and `"shell offset and wall check"`. Test:
   `geometry.shell_measuring_raises`.
+- The failure a shell stands at while it tries another way
+  (`note_failure`, for the kernel's time limit): the offset's before the
+  cavity, a corner's before Rounded is tried, the own thicknesses' before
+  each face is tried alone, and the first try's before a seam is moved.
+  `MITCAD_TEST_OCCT_REFUSES="shell offset, cavity hangs"` fails the offset
+  and makes the cavity wait until it is stopped. Test:
+  `geometry.shell_failure_noted`.
 - Most of the shapes listed under "Shell: shapes and limits" are built by
   the OCCT port's patches of the kernel's offset
   (`third_party/vcpkg-ports/opencascade/*.patch`, described in
@@ -731,44 +799,35 @@ chamfered.
   joins (failures named, a narrow face dropped, a crossed removed face).
   The OCCT lab keeps the cases of the half torus's holes and bosses.
 - Tests: the `geometry.port.*` test of each patch (OCCT alone);
-  `geometry.shell_notch_in_rounded_rim`, `cli.shell_notched_tray_reported`
-  (a round notch through a rounded rim), `geometry.shell_equal_pipes_joined`, `geometry.shell_pattern_copy`,
+  `geometry.shell_equal_pipes_joined`,
   `geometry.shell_own_thickness`, `geometry.shell_own_thickness_to_opening`,
   `geometry.shell_thin_parts`, `geometry.shell_twisted_sweep`,
   `geometry.threaded_shell`, `geometry.thread_runout_relief`
   (`test_shell_following_a_thread_at_a_relief`), `geometry.shell_spindle_sweep`,
-  `geometry.shell_notched_extrusion`, `geometry.shell_notched_extrusion_rounded`,
-  `geometry.shell_notch_through_extrusion`,
-  `geometry.shell_closed_void_notched_plate`, `geometry.shell_block_in_ball`,
+  `geometry.shell_notched_extrusion`,
+  `geometry.shell_closed_void_notched_plate`, `cli.shell_block_in_ball_stress_items`,
   `geometry.shell_block_in_ball_features`, `geometry.shell_notched_cross_bore`,
   `geometry.shell_dome_edge`, `geometry.shell_stress_constructions`,
-  `geometry.shell_spline_plate_small_parts` and its `_tube` part,
-  `geometry.shell_boss_past_side`,
+  `geometry.shell_spline_plate_small_parts`,
   `geometry.shell_boss_by_neck`, `geometry.shell_rounded_half_torus_holes`,
   `geometry.shell_rounded_half_torus_bosses`, `geometry.shell_left_solid_refusal`
   (not on Windows), `geometry.shell_after_offset_face_sphere_cap`,
   `geometry.shell_after_offset_face_past_edge`,
-  `geometry.shell_combined_sphere_loft_plate_rounded_1` and its
-  `_rounded_2`, `_sharp_1`, `_sharp_2` parts (a failing shell prints its
+  `geometry.shell_combined_sphere_loft_plate_rounded_2` and its
+  `_sharp_1` part (a failing shell prints its
   trace and the body's faces); `cli.shell_equal_pipes_joined`,
   `cli.shell_reported` (`shell_reported1496.json`,
   `shell_reported1496_whole.json`), `cli.shell_sharp_reported`
   (`shell_sharp_reported974.json`, `shell_sharp_reported974_edit.json`,
   `shell_own_thickness_reported710.json`), `cli.shell_sharp_reported642b`,
-  `cli.shell_stepped_taper_sharp`, `cli.shell_twisted_sweep_reported`,
   `cli.shell_threaded_rod`, `cli.shell_threaded_stress_shapes`,
   `cli.shell_threaded_undercut`, `cli.shell_threaded_long_refused`,
-  `cli.shell_threaded_part_of_face`, `cli.shell_closed_cone_flush_threaded_boss`,
-  `cli.shell_boss_ball_left_solid`, `cli.shell_boss_at_spline_tip`,
-  `cli.shell_hole_under_boss_cylinder`, `cli.shell_hole_under_boss_ball`,
-  `cli.shell_hole_under_boss_half_torus`, `cli.shell_split_notch_floor_on_plane`,
+  `cli.shell_hole_under_boss_cylinder`, `cli.shell_split_on_hole_floor_spline_outline`,
   `cli.shell_closed_void_symmetric_notched_spline_plates`,
-  `cli.shell_slit_hole_spline_outline` and its `_large_open`, `_large_closed`,
-  `_groove`, `_holes_after` cases, `cli.shell_split_on_hole_floor_spline_outline`,
+  `cli.shell_slit_hole_spline_outline_large_open`,
   `cli.shell_pattern_holes_near_spline_side` (the hollowed bodies turned
   about the origin or moved 10 m keep their volume),
-  `cli.shell_drafted_cylinder_cut_along_seam`, `cli.cut_along_seam_reported`
-  (`tools/cli/tests/`, `tools/cli/ctests/`).
+  `cli.shell_drafted_cylinder_cut_along_seam`.
 
 ### draft
 
@@ -1033,11 +1092,18 @@ other side; the parting line and the faces beyond it stay where they are.
   steep for the angle (it runs within the angle of the pull direction), a
   face that runs square to the pull direction at the line, an edge with no
   face on the drafted side or with both faces drafted.
-- The surface is a ruled B-spline on the parting line's own curve (the
+- From a line that is one whole circle square to the pull direction the
+  surface is exactly a cone. From any other line it is a ruled B-spline on
+  the parting line's own curve (the
   edges' curves joined, each pole moved both ways along the ruling at it),
-  exact along the line, its rulings blended between the poles; where the
-  rulings of a tightly curved line converge within the reach of the faces
-  around, the surface folds there and the draft fails.
+  exact along the line, its rulings blended between the poles. It ends short
+  of where the rulings of a tightly curved line meet (radius / sin(angle)
+  from the line for a level one): a draft of faces that run on past that
+  fails.
+- Where the face runs along the pull direction at the line and curves away
+  from it (a barrel drafted from its silhouette), the drafted
+  surface starts inside the old face and crosses it further on: material is
+  removed beside the line and added beyond it.
 - The `.f3d` import translates a parting-line draft (its pull plane and
   parting tool) as such a draft, the line the edges where the drafted faces
   meet the faces of the parting tool on their body, any number of tool
@@ -1146,11 +1212,11 @@ a face beside the drafted ones "with the faces beside it tilted by this
 angle, the face's …"), the face in its `places`, the checker's finding in
 the `detail`; where nothing is left of the body, "… the face leaves nothing
 of the body; …". The kernel's failure without a cause ("draft failed; the
-neighbouring faces cannot follow the drafted faces", below) marks the faces
+neighboring faces cannot follow the drafted faces", below) marks the faces
 asked for.
 
 Where the kernel's draft fails without a cause ("draft failed; the
-neighbouring faces cannot follow the drafted faces") and the way past
+neighboring faces cannot follow the drafted faces") and the way past
 features standing at the drafted faces' edge fails too, the refusal adds
 why: "…, and a feature standing at their edge cannot be taken away to draft
 the body without it: the faces around it cannot be grown to close the body
@@ -1233,14 +1299,11 @@ edges together builds.
   ends of a symmetric body change the volume alike, by MitCad's own
   integration `geometry/analysis/src/face_integral.cpp`),
   `geometry.draft_pull_direction`, `geometry.draft_parting_line`
-  (`test_two_sided_straight_parting_line`, `test_two_sided_curved_parting_line`,
+  (`test_two_sided_curved_parting_line`,
   `test_tangent_chain_with_faces_given`), `geometry.suite.faceops`
   (`test_draft_fixed_edges`), `geometry/tests/test_cancel.cpp`
   (`test_build_within`); `cli.draft_neutral_plane_reported`,
-  `cli.draft_parting_line`, `cli.draft_swept_ends_reported`
-  (`tools/cli/draft-swept-ends-reported-test.py`),
-  `geometry.draft_seam_at_corner`, `cli.draft_cutter_teeth_reported`
-  (`tools/cli/draft-cutter-teeth-reported-test.py`); `app.unit`
+  `cli.draft_parting_line`, `geometry.draft_seam_at_corner`; `app.unit`
   `draftTypeTests`; `drafts_from_a_parting_line_take_edges_and_a_pull_direction`,
   `drafts_from_a_parting_line_take_both_sides`,
   `drafts_pull_along_an_edge_an_axis_or_a_plane_apart_from_the_hinge`,
@@ -1427,7 +1490,7 @@ the faces as its places:
 - "the faces cannot be moved: the body rebuilt around them does not close
   up (the geometry kernel's offset leaves gaps between the body's faces)",
   the body staying as it was (Replace Face says the same);
-- "the neighbouring faces cannot follow the moved faces: a face of the body
+- "the neighboring faces cannot follow the moved faces: a face of the body
   has a crease inside it …", the creased faces as its places;
 - "the moved faces would carry a face around them past the edge where it
   runs smoothly into the next face, instead of meeting that face", the face
@@ -1475,22 +1538,14 @@ cone's seam below the rib's top before the move and only above it after.
   `geometry.offset_face_across_seams_rib` (a rib between two pockets moved
   by -0.1: the body loses the distance times the moved faces' area),
   `test_offset_split_mitre` (geometry tests), `test_end_offset_and_pulled_across_a_step`,
-  `test_offset_loft_side_through_sections` (`geometry.suite.press_pull`),
+  `test_offset_loft_side` (`geometry.suite.press_pull`),
   `geometry.offset_face_loft_slot_circle`, `geometry.offset_face_pad_past_narrowing_edge`,
   `geometry.offset_face_wavy_band` (a band's wavy inner wall
   of twelve smoothly joined faces, rings and beads fused round its outside,
   moved -0.5, -0.1 and +0.5 from one pick with the chain on and as the
   twelve faces listed, measured at every face; a fold refused in words),
-  `geometry.port.*` of the patches; `cli.offset_split_reported`,
-  `cli.offset_face_shell_roundings_reported`, `cli.offset_face_boss_ribs_reported`,
-  `cli.offset_face_loft_slot_circle`, `cli.offset_face_loft_reported`
-  (`tools/cli/offset-face-loft-reported-test.cmake`, the reporter's design
-  found by its content id under `MITCAD_MITCAD_REPORTED` in `github-723/`,
-  opened by `mitcad-cli run --open` with
-  `tools/cli/tests/offset_face_reported723.json`; on a failure it prints
-  where the walls come closest and writes the body before and after the
-  move as BRep files), `cli.offset_face_lowered_rim_reported`
-  (`tools/cli/offset-face-lowered-rim-reported-test.py`).
+  `geometry.port.*` of the patches, `cli.offset_face_shell_roundings_reported`,
+  `cli.offset_face_boss_ribs_reported`, `cli.offset_face_loft_slot_circle`.
 
 ### move_face
 
@@ -1530,13 +1585,17 @@ its foot following on the plate, also further than the boss is wide.
 
 Every face keeps its names, and the body keeps its faces, edges and
 vertices: a motion that would make a face vanish or split, or leave an
-edge's faces apart near it, fails ("the neighbouring faces cannot follow
+edge's faces apart near it, fails ("the neighboring faces cannot follow
 the moved faces"); one that takes the moved faces over the edge of a face
 that stays (a boss moved off the side of its block) says "the moved faces
 would reach past the edge of a face around them" where a face that stays
 comes out invalid on its own, else "the moved faces would run past the
-boundary of a neighbouring face", unless the faces bound a feature that
-moves whole or stretches (below).
+boundary of a neighboring face", unless the faces bound a feature that
+moves whole or stretches (below). A motion that takes the moved faces past
+the far end of an edge beside them says "the moved faces would pass the far
+end of an edge beside them" after the same words, and one that leaves
+nothing of the body (a block's top pushed past its bottom) "moving the faces
+leaves no body".
 
 **A feature moved whole.** Where the faces' rebuild fails and the moved
 faces bound a feature, a boss, a pocket or a rib whose faces around close
@@ -1709,7 +1768,11 @@ direction, which the app's Rotate ring turns about.
   vertices where they meet; where the motion takes a face's surface onto
   itself, `onto_itself`, the edge goes with the moved face or stays as it
   is: a rounding only touches the side it runs into; the edges' curves
-  are followed past the ends they are stored with, `global_curve`);
+  are followed past the ends they are stored with, `global_curve`; an edge
+  that would run backwards is refused before OCCT reads it,
+  `has_turned_edge`, and a kernel failure without a message gets words,
+  `with_reason`; `GEOMETRY_REFUSALS` in `move_face.rs` lists the two
+  refusals as whole message templates);
   across a step `detail::move_planar_faces`, a feature moved whole
   `detail::move_feature_faces`, a feature stretched
   `stretched_feature` with `detail::feature_region` and
@@ -1719,10 +1782,11 @@ direction, which the app's Rotate ring turns about.
 - Tests: `move_face_moves_faces_by_a_rigid_motion`,
   `move_face_moves_flat_faces_up_to_an_object`
   (`core/model/src/features/f2_tests.rs`, mock kernel);
-  `geometry/tests/test_move_faces.cpp` (`test_end_moved_across_a_step`,
-  `test_end_offset_and_pulled_across_a_step`, bosses of a circle and of
-  eight arcs slid along their plate, sharp, chamfered and rounded,
-  `test_boss_slid_off_its_plate`, `test_filleted_boss_moved_off_its_block`,
+  `geometry/tests/test_move_faces.cpp` (`test_moves_that_change_the_faces`,
+  a block's top pushed past its bottom and onto it;
+  `test_end_moved_across_a_step`,
+  `test_end_offset_and_pulled_across_a_step`, a round boss slid along its
+  plate, sharp, chamfered and rounded, `test_boss_slid_off_its_plate`,
   `test_pocket_moved_over_the_side`, `test_arc_end_moved_out`, an arc end
   at an angle to its sides and a tangent one moved out 4.9 to 20,
   `test_single_wall_moved_off_its_plate`,
@@ -1733,17 +1797,14 @@ direction, which the app's Rotate ring turns about.
   `geometry.move_faces_through_region`;
   `cli.move_face_boss_over_edge` (`tools/cli/ctests/move-face-boss-over-edge.cmake`:
   a boss lifted and moved half over its plate's edge);
-  `cli.move_face_boss_slides` (`tools/cli/tests/move_face_boss_slides.json`);
-  `cli.move_face_boss_curved_face` and `cli.move_face_boss_curved_face_reported`
-  (`tools/cli/ctests/move-face-boss-curved-face.cmake`: a boss on a concave
-  face moved over the flat beside it; `continued_to_body` in
-  `geometry/src/replace.cpp`);
-  `cli.f3d_reported_deleted_sketches`; `cli.move_face_reported`
+  `cli.move_face_boss_curved_face`; `cli.f3d_reported_deleted_sketches`;
+  `cli.move_face_reported`
   (`tools/cli/move-face-reported-test.cmake`: the reported designs are found
   under `MITCAD_MITCAD_REPORTED` in their `github-<n>/` folders by their
   content ids, unpacked into the build folder and opened by `mitcad-cli run
-  --open` with `tools/cli/tests/move_face_reported<issue>_*.json`; every
-  script runs, the failures listed together, a missing design skipped;
+  --open` with `tools/cli/tests/move-face-reported/move_face_reported<issue>_*.json`,
+  a design's scripts in one run, each alone too when that fails, the
+  failures listed together, a missing design skipped;
   each case previewed and committed, one body with the expected volume and
   the moved faces in their places and by their names: a round boss's wall,
   chamfer and cap by Free Move (12.4, 0, 0) mm and an eight-arc boss's
@@ -1902,7 +1963,7 @@ until they close the gap. The other faces keep their names.
   body, also where they border one free-form face and one of them is many
   times longer than another.
 - Refused, the body keeping its faces: "the faces cannot be deleted: the
-  neighbouring faces do not close the gap" (two opposite sides of a box),
+  neighboring faces do not close the gap" (two opposite sides of a box),
   "a face could not be deleted".
 
 The `.f3d` import reads the file's deletes so (an overhang's underside, a
@@ -1927,10 +1988,8 @@ a line deleted, a valid block of six faces), `geometry.delete_channel_wall`
 `MITCAD_GEOMETRY_CASES`, `delete-channel-wall`), `geometry.delete_faces_gap_case`
 (the reported delete on the file's own state under `MITCAD_GEOMETRY_CASES`),
 `geometry.port.*` of the patches, `cli.delete_face_closed_over`
-(`tools/cli/tests/delete_face_closed_over.json`), `cli.f3d_channel_wall_delete.<content id>`
-(the design's two versions by their content ids under `MITCAD_F3D_BACKUP`
-and `MITCAD_F3D_CORPUS`), `cli.delete_faces_any_order_reported` (a reported
-body's slivers, strip and plate sides in four orders), `delete_face_closed_over_tests`
+(`tools/cli/tests/delete_face_closed_over.json`), `f3d.corpus_designs`
+(the design's row: both deletes parametric), `delete_face_closed_over_tests`
 (`core/model-tests/features-solid`, mock kernel), the Linux UI test
 `tools/ui-delete-face-closed-over-test.sh` (Floating and Docked).
 
@@ -2267,10 +2326,7 @@ imports do not make it. The app logs its box (`Preview extended tool:`).
   `core/model-tests/features-surface/src/split_body_sides_3846_tests.rs`
   (a box resized 50 → 20 → 50 mm with its upper piece shelled, saved,
   reopened and resized again, undone; a kept side changed), `geometry`
-  (`test_split.cpp`), `cli.split_body_other_component_reported` (a body cut
-  by a planar face of another component's body, linked as the panel writes
-  it: two solids of the body's volume at the face's height, the other
-  components as they were), `cli.split_body_sides_reported`
+  (`test_split.cpp`), `cli.split_body_sides_reported`
   (`tools/cli/split-body-sides-reported-test.py`), `cli.split_extended_curves_reported`,
   `cli.split_open_curves_reported`.
 
@@ -2363,14 +2419,7 @@ Code: `geometry/src/faceops.cpp` (`lasting_turned_edge`,
 Test: `geometry.shell_chamfered_notch_on_cone_rim`
 (`geometry/tests/test_shell_chamfered_notch_on_cone_rim.cpp`: the body made
 by booleans with the notch 0.5 rad from the seam, shelled 48: a valid
-hollow solid or the refusal in words, within a minute) and
-`cli.shell_chamfered_notch_on_cone_rim_stress_items`
-(`tools/cli/shell-chamfered-notch-on-cone-rim-stress-items-test.py`: the
-two stress corpus items of this kind, the large cone above with its notch
-beside the seam line and a thin cone 6 to 1 over 1000 with a notch 0.12
-across chamfered 0.1 by 0.05 and shelled 0.06, built with the model's
-commands: each a valid hollow solid or refused with a message in words,
-the shell within a minute; the shell trace printed on a failure).
+hollow solid or the refusal in words, within a minute).
 
 ## Offset Face lowering a face between walls
 
@@ -2395,12 +2444,6 @@ the regions the faces enclose, with the offset's reason. The moved faces
 keep their names, the walls theirs, every other face stays as it was.
 Tangent Chain, the geometry checks, cancelling and the time limit work as
 for any Offset Face; Replace Face and Move Face do not take this way.
-Test: `cli.offset_face_lowered_rim_reported`
-(`tools/cli/offset-face-lowered-rim-reported-test.py`, the reporter's
-design under `MITCAD_MITCAD_REPORTED`: the preview, the committed
-feature and Recompute All timed, the body one valid solid less the ring,
-the rim 2 mm lower with its name, every face name kept; Press Pull and
-Tangent Chain off the same).
 
 ## Offset Face past the edge of a narrowing face beside it
 
@@ -2427,8 +2470,8 @@ Code: `replace_by_slab` in `geometry/src/replace.cpp`. Test:
 `geometry.offset_face_pad_past_narrowing_edge`
 (`geometry/tests/test_offset_face_pad_past_narrowing_edge.cpp`). It
 covers a frustum's top with two pads side by side whose corner ends up
-past the moved top's edge, and a long frustum's top with a pad turned
-45 degrees, its corner 0.00002 mm inside the edge, moved out 0.06 mm.
+past the moved top's edge, and a half ring's flat with a pad turned
+45 degrees, its corner 0.00002 mm inside the edge.
 For each it checks the top at its height, the pads, the corner outside
 the cone, and the volume of the frustum to the new height with the pads
 joined.
@@ -2621,8 +2664,7 @@ Fixed Edges is empty, writes it ([app/COMMANDS.md](../../../../app/COMMANDS.md)
 tests: `geometry.draft_move_parting_line`,
 `drafts_move_the_parting_line_about_a_plane_only` (`f2_tests.rs`),
 `a_mirrored_draft_moves_the_parting_line_as_the_original`,
-`cli.draft_move_parting_line`, `cli.draft_move_parting_line_reported`
-and the app unit test `draft_type`.
+`cli.draft_move_parting_line` and the app unit test `draft_type`.
 
 ## Shell refused at a corner is not tried again with a seam moved
 
@@ -2647,10 +2689,7 @@ offset and the cavity each ran about 25 s, and was refused the same
 after 66 s.
 
 Code: `geometry/src/faceops.cpp` (`shell`, `shell_built`'s
-`unmet_corner`, `unmet_corner_error`'s `at_corner`). Test:
-`cli.shell_chamfered_notch_on_cone_rim_stress_items` (a refusal at such a
-corner has no try with a seam moved in its shell trace, and the shell
-stays under 60 s).
+`unmet_corner`, `unmet_corner_error`'s `at_corner`).
 
 ## Move Face and Offset Face past a smooth edge of a face around them
 
@@ -2735,5 +2774,41 @@ carried on along the arc's surface); `cli.move_face_reported` with
 in `tools/cli/tests/move-face-reported/` (the reported design's MoveFace1
 and the same end offset 3.95 mm: the volume and the section just above the
 flat base grown by the block out to the moved end, no step face,
-recomputed; kept apart from the scripts the `cli.script_round_trip` tests
-replay, as they run only on the opened design).
+recomputed; kept apart from the scripts `script_export_tests.rs`
+replays, as they run only on the opened design).
+
+## Shell where a face narrows away before the wall ends
+
+An open shell (a face removed) with a sharp wall inside builds a body on
+which a kept face narrows towards one end until, moved in by the wall, it
+ends before the wall does. From there on the insides of the faces on both
+its sides meet each other, along an edge the body has not, and the geometry
+kernel's offset, which intersects the offset of a face only with those of
+the faces beside it, may not close. An example is a wing section lofted
+along two rails from a section with a blunt trailing edge, 35.5 high and in
+two halves, to one with a sharp trailing edge, its blunt end removed: with a
+2 mm wall the two halves of the blunt edge end some 1.4 mm before the inside
+of the far end. The kernel closes the offset of some such lofts and not of
+others that differ from them by little.
+
+Where the kernel's wall and the ways of the cavity before it fail, the
+cavity is then what lies on the inside of every kept face's surface moved in
+by the wall and of the removed faces' surfaces where they are: each surface,
+extended past its face, is intersected with every other, and the volumes
+they make on the inside of all the faces round them are the cavity. It is
+tried for a body of at most 24 faces whose kept faces meet one another only
+along sharp convex edges, and taken only where it comes no nearer to a kept
+face than the wall. The surfaces are those of the wall asked for, not an
+approximation. The faces keep the names of a shell
+(`<feature>:offset(<face>)`), and nothing is left out, so the feature has no
+warning for it.
+
+Code: `geometry/src/shell_cavity.cpp` (`cavity_between_moved_faces`,
+`moved_beyond`, `kept_edges_convex`). Tests:
+`geometry.shell_loft_blunt_to_sharp_edge.wall_2`, `.wall_1` and `.wall_0_8`
+(`geometry/tests/test_shell_loft_blunt_to_sharp_edge.cpp`; the kernel's own
+wall builds them), `.wall_2_between_moved_faces` (the kernel's offsets
+refused, so that this cavity builds the wall), `.wall_2_cancelled` (the 2 mm
+wall stopped while it runs); `cli.shell_two_rail_wing_reported`, `_wall_1`
+and `_wall_0_8` (the reported design at the three walls, the first saved and
+opened again, the others undone).

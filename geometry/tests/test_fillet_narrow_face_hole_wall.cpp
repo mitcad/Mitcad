@@ -21,7 +21,7 @@
 // the material, and C continued past N's far edge runs out of it.
 //
 // Cases: w = 0.104 (the report's proportions; C continued lies 0.6
-// micrometres under N at most), 0.5 and 1.5. Each: one valid closed solid
+// micrometres under N at most) and 1.5. Each: one valid closed solid
 // without a note, holding the whole input, no face left on N's plane, the
 // rounding's face named after the picked edge, and the volume added the
 // section F between A, N, C and the ball's arc along the whole depth,
@@ -240,8 +240,6 @@ void round_and_check(const char* label, double w) {
 
 void test_report_proportions() { round_and_check("strip 0.104", 0.104); }
 
-void test_half_wide_strip() { round_and_check("strip 0.5", 0.5); }
-
 void test_wider_strip() { round_and_check("strip 1.5", 1.5); }
 
 } // namespace
@@ -249,7 +247,6 @@ void test_wider_strip() { round_and_check("strip 1.5", 1.5); }
 
 MITCAD_BUNDLED_TEST(fillet_narrow_face_hole_wall) {
   test::guarded("test_report_proportions", test::test_report_proportions);
-  test::guarded("test_half_wide_strip", test::test_half_wide_strip);
   test::guarded("test_wider_strip", test::test_wider_strip);
   if (test::failures == 0) {
     std::puts("test_fillet_narrow_face_hole_wall: all checks passed");

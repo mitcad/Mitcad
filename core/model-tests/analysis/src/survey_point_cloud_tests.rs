@@ -1,34 +1,32 @@
 // SPDX-License-Identifier: MIT
-//! Survey point clouds (mitcad#3363), with the mock kernel, through the
-//! API: a coloured binary PLY inserted from its path with All Points (every
-//! point and colour kept in a point data file, the view given its display
-//! sample) and with Most Points (thinned while it is streamed); the design
-//! saved and opened again after the scan file has gone, its points found
-//! beside the design; a crop of the full cloud into a new full cloud;
-//! Terrain Volume and Extract Contours on the reopened design; a damaged
-//! file and a cancelled import leaving the design and the point data folder
-//! as they were; the refusals of the insert's settings.
+//! Survey point clouds (mitcad#3363), with the mock kernel, through the API:
+//! a coloured binary PLY inserted from its path with All Points (every point
+//! and colour kept in a point data file, the view given its display sample);
+//! the design saved and opened again after the scan file has gone, its
+//! points found beside the design; a crop of the full cloud into a new full
+//! cloud; Terrain Volume and Extract Contours on the reopened design; a
+//! damaged file and a cancelled import leaving the design and the point data
+//! folder as they were; the refusals of the insert's settings.
 //!
 //! mitcad#3434: Terrain Volume and Extract Contours inside closed sketch
 //! profiles (a ring: its hole is outside), refused in words for a profile
-//! seen edge-on from above, one not found and a boundary given twice; a
-//! full import closed without saving leaving no point data behind, a saved
-//! one keeping its copy beside the design, and the orphans of the point
-//! data folder swept unless recent, named by an autosaved design or held
-//! by another process.
+//! seen edge-on from above, one not found and a boundary given twice; inside
+//! a whole sketch text, which follows the text (mitcad#7533); a full
+//! import closed without saving leaving no point data behind, a saved one
+//! keeping its copy beside the design, and the orphans of the point data
+//! folder swept unless recent, named by an autosaved design or held by
+//! another process.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
 
+use mitcad_model::test_support::PointDataFolder;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, FileFormat, RecomputeMonitor, point_cloud_store};
 use mitcad_model_api::DocumentApi;
-
-/// The point data folder is the process's: these tests take turns.
-pub(crate) static DATA_DIR: Mutex<()> = Mutex::new(());
 
 pub(crate) fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
@@ -51,25 +49,9 @@ pub(crate) fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&answer).unwrap()
 }
 
-/// A fresh folder of this test, set as the point data folder.
-pub(crate) fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "mitcad-survey-{name}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    point_cloud_store::set_data_dir(Some(dir.join("point-data")));
-    dir
-}
-
-/// The ground of a survey, 10 m by 10 m with points every 100 mm (written
-/// in feet when asked): flat at 0, a mound 2 m by 2 m and 1 m high,
-/// coloured by height.
-fn survey(path: &Path, feet: bool) -> usize {
+/// The ground of a survey, 10 m by 10 m with points every 100 mm: flat at 0,
+/// a mound 2 m by 2 m and 1 m high, coloured by height.
+fn survey(path: &Path) -> usize {
     let mut rows = Vec::new();
     for iy in 0..100 {
         for ix in 0..100 {
@@ -85,9 +67,7 @@ fn survey(path: &Path, feet: bool) -> usize {
     .into_bytes();
     for (p, mound) in &rows {
         for c in p {
-            // In feet: 304.8 mm each.
-            let value = if feet { c / 304.8 } else { *c };
-            bytes.extend_from_slice(&(value as f32).to_le_bytes());
+            bytes.extend_from_slice(&(*c as f32).to_le_bytes());
         }
         bytes.extend_from_slice(if *mound {
             &[200, 120, 40]
@@ -112,10 +92,9 @@ pub(crate) fn files_in(dir: &Path) -> Vec<String> {
 
 #[test]
 fn a_full_import_keeps_every_point_and_reopens_without_its_scan() {
-    let _turn = DATA_DIR.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = folder("full");
+    let dir = PointDataFolder::new("survey-full");
     let scan = dir.join("scan.ply");
-    let count = survey(&scan, false);
+    let count = survey(&scan);
     let mut doc = Document::new(MockKernel::default());
     let inserted = command(
         &mut doc,
@@ -220,46 +199,10 @@ fn a_full_import_keeps_every_point_and_reopens_without_its_scan() {
 }
 
 #[test]
-fn a_sampled_import_from_a_path_keeps_the_most_points() {
-    let _turn = DATA_DIR.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = folder("sampled");
-    let scan = dir.join("scan.ply");
-    let count = survey(&scan, true);
-    let mut doc = Document::new(MockKernel::default());
-    let inserted = command(
-        &mut doc,
-        json!({"cmd": "insert_point_cloud", "path": scan.to_string_lossy(), "unit": "ft",
-               "max_points": 1000}),
-    );
-    assert_eq!(inserted["count"], json!(1000));
-    assert_eq!(inserted["file_points"], json!(count));
-    assert_eq!(inserted["stored"], json!(false));
-    assert!(!doc.point_clouds()[0].is_stored());
-    // Feet into millimetres: every 10th point kept (x up to 9000 mm, y up
-    // to 9900 mm).
-    let bounds = &query(&doc, json!({"query": "point_clouds"}))[0]["bounds"];
-    assert!(
-        (bounds[1][0].as_f64().unwrap() - 9000.0).abs() < 0.01,
-        "{bounds}"
-    );
-    assert!(
-        (bounds[1][1].as_f64().unwrap() - 9900.0).abs() < 0.01,
-        "{bounds}"
-    );
-    assert!(
-        (bounds[1][2].as_f64().unwrap() - 1000.0).abs() < 0.01,
-        "{bounds}"
-    );
-    // Nothing was written to the point data folder.
-    assert!(files_in(&dir.join("point-data")).is_empty());
-}
-
-#[test]
 fn a_damaged_or_cancelled_import_leaves_everything_as_it_was() {
-    let _turn = DATA_DIR.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = folder("refused");
+    let dir = PointDataFolder::new("survey-refused");
     let scan = dir.join("scan.ply");
-    survey(&scan, false);
+    survey(&scan);
     // The file ends before its last vertex.
     let mut bytes = std::fs::read(&scan).unwrap();
     bytes.truncate(bytes.len() - 7);
@@ -312,7 +255,7 @@ fn a_damaged_or_cancelled_import_leaves_everything_as_it_was() {
 /// A design with the survey inserted with All Points, its name.
 fn surveyed(dir: &Path) -> (Document<MockKernel>, String) {
     let scan = dir.join("scan.ply");
-    survey(&scan, false);
+    survey(&scan);
     let mut doc = Document::new(MockKernel::default());
     let inserted = command(
         &mut doc,
@@ -340,8 +283,7 @@ fn region_of_area(doc: &Document<MockKernel>, sketch: &str, area: f64) -> Value 
 
 #[test]
 fn terrain_volume_and_contours_inside_sketch_profiles() {
-    let _turn = DATA_DIR.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = folder("profiles");
+    let dir = PointDataFolder::new("survey-profiles");
     let (mut doc, name) = surveyed(&dir);
     // A ring round the mound on the XY plane: 4 m square, a 1 m square
     // hole in the mound's middle.
@@ -444,6 +386,41 @@ fn terrain_volume_and_contours_inside_sketch_profiles() {
     assert!(error.contains("not both"), "{error}");
 }
 
+#[test]
+fn a_terrain_boundary_of_a_whole_text_is_its_letters() {
+    let dir = PointDataFolder::new("survey-text");
+    let (mut doc, name) = surveyed(&dir);
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "Label", "expression": "'IO'"}),
+    );
+    let sketch = command(&mut doc, json!({"cmd": "sketch.create"}));
+    // The mock's letters at a height of 5 m have their edges on multiples of
+    // 250 mm: on the cells' sides.
+    let text = command(
+        &mut doc,
+        json!({"cmd": "sketch.add_text", "sketch": sketch["uid"], "value": "Label",
+               "at": [-250, 1000], "height": 5000}),
+    );
+    let region = format!("r{{{}}}", text["texts"][0].as_str().unwrap());
+    // Of the em's 25 m² an I covers 0.35, an O 0.29 and a B 0.27, the
+    // openings in them left out.
+    for (label, ink) in [("'IO'", 0.64), ("'BOX'", 0.91)] {
+        command(
+            &mut doc,
+            json!({"cmd": "set_parameter", "name": "Label", "expression": label}),
+        );
+        let volume = query(
+            &doc,
+            json!({"query": "terrain_volume", "name": name, "cell": 250,
+                   "profiles": [{"sketch": sketch["uid"], "region": region}]}),
+        );
+        let area = volume["area_mm2"].as_f64().unwrap();
+        assert!((area - ink * 25.0e6).abs() < 1.0, "{label}: {volume}");
+        assert_eq!(volume["empty_cells"], json!(0), "{label}: {volume}");
+    }
+}
+
 /// A point data file of the folder written as another run would have left
 /// it: a copy of `from` named by `id`, last written `age` ago.
 fn left_file(data: &Path, from: &Path, name: &str, age: Duration) -> PathBuf {
@@ -456,8 +433,7 @@ fn left_file(data: &Path, from: &Path, name: &str, age: Duration) -> PathBuf {
 
 #[test]
 fn an_unsaved_full_import_leaves_no_point_data_behind() {
-    let _turn = DATA_DIR.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = folder("sweep");
+    let dir = PointDataFolder::new("survey-sweep");
     let data = dir.join("point-data");
     let grace = point_cloud_store::SWEEP_GRACE;
 

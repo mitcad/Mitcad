@@ -22,25 +22,23 @@
 #      left the keyboard in Distance.
 #      The same button from the keyboard (mitcad#6317): the card opened
 #      without it on the button; Tab goes from Distance to the next fields
-#      and, after the last, to the button, which shows its focus ring (a
-#      picture); Space and then Return open the same setting, and each time
+#      and, after the last, to the button, which shows its focus ring;
+#      Space and then Return open the same setting, and each time
 #      the card is still open with its 12 and the button has the keyboard
 #      again; Tab goes on to Distance.
-#      Two Sides: Distance 2 on its label's row. Pictures of the card with
-#      one side and two sides.
+#      Two Sides: Distance 2 on its label's row.
 #   5. Editing Extrude1: the same settings button opens the same settings.
 #   6. Chamfer: its settings button opens Default distance (a setting
-#      other cards share, on Design). A picture of the card.
+#      other cards share, on Design).
 #   7. The Selection card (mitcad#6009): Extrude2 selected on the timeline;
 #      the card's settings button at the right end of its heading row; a
 #      click opens the Selection card page at its lines; the selection
-#      stays and the keyboard is still in the timeline. A picture of the
-#      card.
+#      stays and the keyboard is still in the timeline.
 #      The same button from the keyboard (mitcad#6453): with nothing
 #      selected it is hidden and no Tab stop; the card shown for a new
 #      selection leaves the keyboard in the 3D view; Tab goes from the
 #      orientation cube's Home button to its handle and then to the button,
-#      which shows its focus ring (a picture); Space and then Return open
+#      which shows its focus ring; Space and then Return open
 #      the same page, and each time the selection is still there and the
 #      button has the keyboard again; Shift+Tab goes back to the Home
 #      button; Esc on the button clears the selection and gives the keyboard
@@ -148,7 +146,6 @@ expect-widgets-in-order input_distance input_flip input_taper
 expect-no-widget label_manual_profiles
 expect-widgets-level input_distance label_distance first-line
 expect-widget-property commandHeader_settings focus false
-screenshot '${MITCAD_TEST_WORK}/extrude-settings-one-side.png'
 focus-widget input_distance
 key ctrl+a
 type 12
@@ -187,7 +184,6 @@ wait-log '^Panel .* Tab: profile_offset -> settings$'
 expect-focus-widget commandHeader_settings
 wait-idle
 expect-focus-ring commandHeader_settings
-screenshot '${MITCAD_TEST_WORK}/extrude-settings-focus.png'
 # Space.
 mark
 key space
@@ -215,17 +211,20 @@ wait-idle
 expect-no-log '^Command .* cancelled$'
 expect-input-text distance '^12( mm)?$'
 expect-widget-property input_distance visible true
-# The card goes on: Tab from the button to its first field.
+# The card goes on: Tab from the button to the name in the title row
+# (mitcad#6699), then to its first field.
 mark
 key Tab
-wait-log '^Panel .* Tab: settings -> distance$'
+wait-log '^Panel .* Tab: settings -> name$'
+expect-focus-widget commandFeatureName
+key Tab
+wait-log '^Panel .* Tab: name -> distance$'
 expect-focus-widget input_distance
 # Two sides: the button stays where it is; Distance 2 on its label's row.
 button '.' input_direction_two_sides
 wait-idle
 expect-widget-property input_distance2 visible true
 expect-widgets-level input_distance2 label_distance2 first-line
-screenshot '${MITCAD_TEST_WORK}/extrude-settings-two-sides.png'
 mark
 key Escape
 wait-log '^Command .* cancelled$'
@@ -264,7 +263,6 @@ wait-log '^Panel .* title row: parameters, settings, help$'
 wait-log '^Panel .* settings at '
 wait-idle
 expect-no-log ' distance settings button: '
-screenshot '${MITCAD_TEST_WORK}/chamfer-settings.png'
 mark
 click-logged '^Panel .* settings at '
 wait-log '^Preference link distance_settings opened: design at preferencesDefaultDistance$'
@@ -318,7 +316,6 @@ wait-log '^Selection card title row: (.*, )?settings$'
 wait-idle
 expect-widget-property selectionCardSettings visible true
 expect-focus-widget timelineStrip
-screenshot '${MITCAD_TEST_WORK}/selection-card-settings.png'
 mark
 click-logged '^Selection card settings at '
 wait-log '^Preference link selection_card_settings opened: selection_card at selectionCardFields$'
@@ -344,7 +341,6 @@ key Tab
 expect-focus-widget selectionCardSettings
 wait-idle
 expect-focus-ring selectionCardSettings
-screenshot '${MITCAD_TEST_WORK}/selection-card-settings-focus.png'
 # Backtab returns to Home with all-controls focus and to the model view
 # with text-only focus. Home has one extra stop before the card button.
 tab-focus-value selectionBacktabDestination viewHome modelView

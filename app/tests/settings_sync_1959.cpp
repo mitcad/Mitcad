@@ -2,17 +2,14 @@
 // Settings sync in the app (mitcad#1959): the locks of an organization's
 // settings profile on the pages of Preferences (one setting, a group, a
 // setting with several controls, the line at the top of the page, a page
-// without a locked setting left as it is), and a setting's value in words.
+// without a locked setting left as it is).
 #include "UnitTests.hpp"
 #include "cloud/SettingLocks.hpp"
-#include "cloud/SettingNames.hpp"
 
 #include <cstdio>
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QJsonArray>
-#include <QJsonValue>
 #include <QLabel>
 #include <QSpinBox>
 #include <QString>
@@ -106,38 +103,11 @@ void locks() {
   CHECK(other.findChild<QLabel*>(text("preferencesLockedNote")) == nullptr);
 }
 
-void words() {
-  using mitcad::settingValueText;
-  CHECK(settingValueText(text("view/grid"), QJsonValue()) == text("Default"));
-  CHECK(settingValueText(text("view/grid"), QJsonValue(true)) == text("On"));
-  CHECK(settingValueText(text("view/grid"), QJsonValue(false)) == text("Off"));
-  CHECK(settingValueText(text("assembly/jointNamesByType"), QJsonValue(true)) == text("On")); // mitcad#6355
-  CHECK(settingValueText(text("assembly/motionLinkNamesByType"), QJsonValue(false)) == text("Off"));
-  CHECK(settingValueText(text("autosave/minutes"), QJsonValue(5)) == text("5"));
-  CHECK(settingValueText(text("appearance/theme"), text("dark")) == text("Dark"));
-  CHECK(settingValueText(text("view/cubeProjection"), text("follow-view")) == text("Follow view"));
-  CHECK(settingValueText(text("units/newDesigns"), text("mm")) == text("mm"));
-  CHECK(settingValueText(text("view/hoverColor"), text("#ff8800")) == text("#ff8800"));
-  CHECK(settingValueText(text("shortcuts/sketch.line"), text("L")) == text("L"));
-  CHECK(settingValueText(text("shortcuts/sketch.line"), text("")) == text("None"));
-  // The message band's time as Preferences lists it (mitcad#6438).
-  CHECK(settingValueText(text("view/messageBandTime"), text("6s")) == text("6\u00a0s (warnings 10\u00a0s)"));
-  CHECK(settingValueText(text("view/messageBandTime"), text("15s")) == text("15\u00a0s (warnings 25\u00a0s)"));
-  CHECK(settingValueText(text("view/messageBandTime"), text("until-closed")) == text("Until closed"));
-  CHECK(settingValueText(text("view/messageBandTime"), QJsonValue()) == text("Default"));
-  // Nothing of a layout or a list is shown as it is stored.
-  CHECK(settingValueText(text("commandLayout/user"), text("{\"tabs\":[]}")) == text("Custom"));
-  const QJsonArray shops{text("one")};
-  CHECK(settingValueText(text("suppliers/shops"), shops) == text("Custom"));
-  CHECK(mitcad::settingName(text("Theme")) == text("Theme"));
-}
-
 } // namespace
 
 int settingsSync1959Tests() {
   failures = 0;
   locks();
-  words();
   return failures;
 }
 

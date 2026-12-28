@@ -6,16 +6,19 @@
 //! (`core/model-commands/src/document/dependencies.rs`).
 
 use mitcad_model_commands::prelude::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::ApiError;
 use mitcad_model::Document;
 use mitcad_model::FeatureStatus;
+use mitcad_model::cam::{CamSource, CamState};
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::Kernel;
+use mitcad_model::topo::TopoName;
 use mitcad_model_commands::{
-    DependencyBranch, DependencyChange, DependencyDirection, DependencyEdge, DependencyImpact,
-    DependencyNode, DependencyTarget, TrialOutcome, dependency_tree,
+    DependencyBranch, DependencyChange, DependencyDirection, DependencyEdge, DependencyGeometry,
+    DependencyImpact, DependencyNode, DependencyTarget, NamedGeometry, TrialOutcome, UsedGeometry,
+    dependency_tree,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -46,6 +49,11 @@ pub(super) struct DependencyOf {
     /// A node's key from an earlier answer.
     #[serde(default)]
     node: Option<String>,
+    /// A CAM setup or an operation, by its id (mitcad#7223).
+    #[serde(default)]
+    cam_setup: Option<u32>,
+    #[serde(default)]
+    cam_operation: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -78,6 +86,8 @@ fn target<K: Kernel>(doc: &Document<K>, of: &DependencyOf) -> Result<DependencyT
         of.occurrence.is_some(),
         of.origin.is_some(),
         of.node.is_some(),
+        of.cam_setup.is_some(),
+        of.cam_operation.is_some(),
     ]
     .iter()
     .filter(|g| **g)
@@ -85,7 +95,7 @@ fn target<K: Kernel>(doc: &Document<K>, of: &DependencyOf) -> Result<DependencyT
     if given > 1 || (given == 1 && of.component.is_some() && of.origin.is_none()) {
         return Err(ApiError(
             "dependencies of one object at a time: give one of feature, body, parameter, \
-             component, occurrence, origin or node"
+             component, occurrence, origin, node, cam_setup or cam_operation"
                 .to_owned(),
         ));
     }
@@ -123,12 +133,18 @@ fn target<K: Kernel>(doc: &Document<K>, of: &DependencyOf) -> Result<DependencyT
             .ok_or_else(|| ApiError(format!("no dependency node {key}")))?;
         return Ok(DependencyTarget::Node(node));
     }
+    if let Some(id) = of.cam_setup {
+        return Ok(DependencyTarget::Node(DependencyNode::CamSetup(id)));
+    }
+    if let Some(id) = of.cam_operation {
+        return Ok(DependencyTarget::Node(DependencyNode::CamOperation(id)));
+    }
     if let Some(component) = of.component {
         return Ok(DependencyTarget::Component(component));
     }
     Err(ApiError(
-        "dependencies of what: give feature, body, parameter, component, occurrence, origin or \
-         node"
+        "dependencies of what: give feature, body, parameter, component, occurrence, origin, \
+         node, cam_setup or cam_operation"
             .to_owned(),
     ))
 }
@@ -230,14 +246,113 @@ fn node_json<K: Kernel>(doc: &Document<K>, node: &DependencyNode) -> Value {
             value["uid"] = json!(uid);
             value["broken"] = json!(true);
         }
+        DependencyNode::CamSetup(_)
+        | DependencyNode::CamOperation(_)
+        | DependencyNode::CamNest(_) => cam_node_json(&doc.state().cam, node, &mut value),
     }
     value
+}
+
+/// A piece of geometry a dependency uses (mitcad#7005): what it is, by its
+/// names, and the occurrence path from the root it was picked at.
+fn geometry_json(used: &UsedGeometry) -> Value {
+    let mut value = match &used.geometry {
+        NamedGeometry::Element { name, body } => {
+            let kind = match name {
+                TopoName::Face(_) => "face",
+                TopoName::Edge(_) => "edge",
+                TopoName::Vertex(_) => "vertex",
+            };
+            let mut value = json!({"kind": kind, "name": name.to_string()});
+            if let Some(body) = body {
+                value["body"] = json!(body);
+            }
+            value
+        }
+        NamedGeometry::FreeEdges {
+            body,
+            opening,
+            faces,
+            at,
+        } => {
+            let mut value = json!({"kind": "free_edges"});
+            if let Some(body) = body {
+                value["body"] = json!(body);
+            }
+            if let Some(opening) = opening {
+                value["opening"] = json!(opening);
+            }
+            if !faces.is_empty() {
+                value["faces"] = json!(faces);
+            }
+            if let Some(at) = at {
+                value["at"] = json!(at);
+            }
+            value
+        }
+        NamedGeometry::SketchCurve { sketch, name } => {
+            json!({"kind": "sketch_curve", "sketch": sketch, "name": name})
+        }
+        NamedGeometry::SketchPoint { sketch, name } => {
+            json!({"kind": "sketch_point", "sketch": sketch, "name": name})
+        }
+        NamedGeometry::Datum(feature) => json!({"kind": "datum", "feature": feature}),
+        NamedGeometry::Mount { feature, name } => {
+            json!({"kind": "mount", "feature": feature, "name": name})
+        }
+    };
+    if let Some(source) = &used.source {
+        value["source"] = json!(path_text(source));
+    }
+    value
+}
+
+/// The edges a tree's branches were reached through.
+fn branch_edges(branches: &[DependencyBranch], out: &mut BTreeSet<usize>) {
+    for branch in branches {
+        out.insert(branch.edge);
+        branch_edges(&branch.branches, out);
+    }
+}
+
+/// What an answer says of a setup, an operation or a nest (mitcad#7223).
+fn cam_node_json(cam: &CamState, node: &DependencyNode, value: &mut Value) {
+    match node {
+        DependencyNode::CamSetup(id) => {
+            value["id"] = json!(id);
+            if let Some(setup) = cam.setups.iter().find(|s| s.id == *id) {
+                value["name"] = json!(setup.name);
+            }
+        }
+        DependencyNode::CamOperation(id) => {
+            value["id"] = json!(id);
+            if let Some((setup, operation)) = cam.find_operation(*id) {
+                let setup = &cam.setups[setup];
+                let operation = &setup.operations[operation];
+                value["name"] = json!(operation.name);
+                value["type"] = json!(operation.kind.id());
+                value["setup"] = json!(setup.id);
+                value["setup_name"] = json!(setup.name);
+                if operation.suppressed {
+                    value["suppressed"] = json!(true);
+                }
+            }
+        }
+        DependencyNode::CamNest(id) => {
+            value["id"] = json!(id);
+            if let Some(nest) = cam.nest(*id) {
+                value["name"] = json!(nest.name);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn branch_json<K: Kernel>(
     doc: &Document<K>,
     branch: &DependencyBranch,
     edges: &[DependencyEdge],
+    geometry: &BTreeMap<usize, DependencyGeometry>,
     nodes: &mut Vec<DependencyNode>,
 ) -> Value {
     let edge = &edges[branch.edge];
@@ -265,6 +380,11 @@ fn branch_json<K: Kernel>(
         value["target"] = json!(path_text(target));
         value["target_name"] = json!(assembly.path_name(target));
     }
+    // What of the parent the child names, and the child (mitcad#7005).
+    if let Some(used) = geometry.get(&branch.edge) {
+        value["geometry"] = used.items.iter().map(geometry_json).collect();
+        value["used_by"] = json!(used.feature);
+    }
     if branch.cycle {
         value["cycle"] = json!(true);
     }
@@ -275,7 +395,7 @@ fn branch_json<K: Kernel>(
         branch
             .branches
             .iter()
-            .map(|b| branch_json(doc, b, edges, nodes))
+            .map(|b| branch_json(doc, b, edges, geometry, nodes))
             .collect(),
     );
     value
@@ -373,9 +493,12 @@ pub(super) fn dependencies_json<K: Kernel>(
         }
         let (tree, cut) = dependency_tree(&edges, &start, direction, limit);
         truncated |= cut;
+        let mut reached = BTreeSet::new();
+        branch_edges(&tree, &mut reached);
+        let geometry = doc.dependency_geometry(&edges, &reached);
         answer[key] = Value::Array(
             tree.iter()
-                .map(|b| branch_json(doc, b, &edges, &mut nodes))
+                .map(|b| branch_json(doc, b, &edges, &geometry, &mut nodes))
                 .collect(),
         );
     }
@@ -390,4 +513,48 @@ pub(super) fn dependencies_json<K: Kernel>(
     }
     answer["nodes"] = Value::Object(described.into_iter().collect::<Map<String, Value>>());
     Ok(answer)
+}
+
+/// The CAM setups, operations and nests that use the feature or one that
+/// goes with it when it is deleted (the `dependents` query), in the
+/// design's order: they stay, without what they used (mitcad#7223).
+pub(super) fn cam_users_json<K: Kernel>(
+    doc: &Document<K>,
+    uid: FeatureUid,
+) -> Result<Vec<Value>, ApiError> {
+    let cam = &doc.state().cam;
+    if cam.setups.is_empty() && cam.nests.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut gone: BTreeSet<FeatureUid> = doc.feature_dependents(uid)?.into_iter().collect();
+    gone.insert(uid);
+    Ok(cam_users_of(doc, &gone))
+}
+
+/// The CAM setups, operations and nests that use a feature of `gone`, in
+/// the design's order, each once.
+pub(super) fn cam_users_of<K: Kernel>(
+    doc: &Document<K>,
+    gone: &BTreeSet<FeatureUid>,
+) -> Vec<Value> {
+    let cam = &doc.state().cam;
+    let uses = |sources: Vec<CamSource>| sources.iter().any(|s| !s.features.is_disjoint(gone));
+    let mut users = Vec::new();
+    for nest in cam.nests.iter().filter(|n| uses(n.sources())) {
+        users.push(json!({"cam_nest": nest.id, "name": nest.name}));
+    }
+    for setup in &cam.setups {
+        if uses(setup.sources()) {
+            users.push(json!({"cam_setup": setup.id, "name": setup.name}));
+        }
+        for operation in setup.operations.iter().filter(|o| uses(o.sources())) {
+            users.push(json!({
+                "cam_operation": operation.id,
+                "name": operation.name,
+                "setup": setup.id,
+                "setup_name": setup.name,
+            }));
+        }
+    }
+    users
 }

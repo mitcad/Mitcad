@@ -125,8 +125,34 @@ pub fn merge(files: &mut BTreeMap<String, FileRun>, rows: &[(String, FileRun)], 
 /// own history (its whole time in one process) rather than by children it
 /// does not start (it was planned at its longest design's 314 s and took
 /// 498 s, with two children's memory, 7 GiB, held for it in the budget).
-pub fn one_process(passed: bool, recorded: usize, known_files: usize) -> bool {
-    passed && recorded == 0 && known_files > 0
+/// A run told to import one file at a time (`jobs`, mitcad#7462) says
+/// nothing of it: with `JOBS` at 1 the corpus scripts import in their own
+/// process, whatever they do with more, and the next run would be planned
+/// without the files' times.
+pub fn one_process(passed: bool, recorded: usize, known_files: usize, jobs: Option<usize>) -> bool {
+    passed && recorded == 0 && known_files > 0 && jobs != Some(1)
+}
+
+/// The seconds a run's own children took together (mitcad#7462), kept with
+/// the run (`Run::child_seconds`) for `child_cores`: the sum of the rows
+/// they recorded, None when they are fewer than the files the test declares
+/// (a run cut short: its CPU time is of more than its rows). A run that
+/// recorded none imported one file after another in its own process when it
+/// was told to take one at a time (`jobs`): its wall time then.
+pub fn child_seconds(
+    rows: &[(String, FileRun)],
+    declared: Option<usize>,
+    jobs: Option<usize>,
+    wall: f64,
+) -> Option<f64> {
+    let seconds = if rows.is_empty() {
+        (jobs == Some(1)).then_some(wall)?
+    } else if declared.is_some_and(|count| rows.len() < count) {
+        return None;
+    } else {
+        rows.iter().map(|(_, run)| run.wall).sum::<f64>()
+    };
+    (seconds.is_finite() && seconds > 0.0).then_some(seconds)
 }
 
 /// The table handed to the test (`FILES`): key, seconds and peak bytes,
@@ -338,16 +364,31 @@ pub struct Room {
 /// those tests booked a third to two thirds of what they took, and four of
 /// them filled the node of `cli.taper_many_edges_reported` (one core,
 /// 500 s alone) with 12 to 14 busy threads: it took 575 to 659 s.
+///
+/// Each run by its own children's seconds (`child_seconds`, mitcad#7462);
+/// the files' last times stand in for them only while no run has its own.
+/// They are the newest run's files, and a dealt part's older runs had
+/// others: with bundles of two deals of the designs in turn,
+/// f3d.corpus_designs.10's runs of one deal (140 to 180 s of CPU time) were
+/// divided by the seconds of the other's light designs, and read as 7 to 8
+/// cores a child. No node had room for two such children, so its designs
+/// ran one after another, 38 to 46 s instead of 25 s.
 pub fn child_cores(runs: &[crate::profile::Run], files: &BTreeMap<String, FileRun>) -> f64 {
+    let measured = || {
+        runs.iter()
+            .filter(|r| r.result.measured() && r.cpu > 0.0 && r.wall > 0.0)
+    };
+    let own: Vec<f64> = measured()
+        .filter_map(|r| r.child_seconds.filter(|&s| s > 0.0).map(|s| r.cpu / s))
+        .collect();
+    if let Some(cores) = crate::profile::p90(&own) {
+        return clamp_child_cores(cores);
+    }
     let work: f64 = files.values().map(|r| r.wall).sum();
     if !work.is_finite() || work <= 0.0 {
         return 1.0;
     }
-    let per_child: Vec<f64> = runs
-        .iter()
-        .filter(|r| r.result.measured() && r.cpu > 0.0 && r.wall > 0.0)
-        .map(|r| r.cpu / work)
-        .collect();
+    let per_child: Vec<f64> = measured().map(|r| r.cpu / work).collect();
     crate::profile::p90(&per_child).map_or(1.0, clamp_child_cores)
 }
 
@@ -548,7 +589,52 @@ mod tests {
             load: 0.0,
             limit: None,
             beside: None,
+            child_seconds: None,
+            rerun_of: None,
         }
+    }
+
+    #[test]
+    fn a_parts_runs_of_another_deal_do_not_raise_its_childs_cores() {
+        use crate::profile::ResultKind::Passed;
+        // mitcad#7462: f3d.corpus_designs.10's runs in checks of two deals
+        // in turn, about 3 cores a child in each; its newest run is of the
+        // light deal, 15 s of designs.
+        let of = |cpu: f64, seconds: f64| crate::profile::Run {
+            child_seconds: Some(seconds),
+            ..run(Passed, 30.0, cpu)
+        };
+        let mut runs = vec![of(155.6, 52.0), of(183.0, 60.0), of(45.7, 15.0)];
+        let row = |key: &str, wall: f64| {
+            let file = FileRun {
+                wall,
+                peak: MIB,
+                ..FileRun::default()
+            };
+            (key.to_owned(), file)
+        };
+        let light = [row("a", 10.0), row("b", 5.0)];
+        let files: BTreeMap<String, FileRun> = light.iter().cloned().collect();
+        let cores = child_cores(&runs, &files);
+        assert!((cores - 3.05).abs() < 0.05, "{cores}");
+        // Two children fit a node of 8 threads; by the light deal's seconds
+        // they were 8 cores each, one at a time.
+        let node = Room {
+            cores: 8,
+            memory: 64 * GIB,
+        };
+        assert_eq!(fit_children(2, &[MIB; 5], 1.0, cores, node), 2);
+        // A run without its own seconds beside them does not count.
+        runs.push(run(Passed, 30.0, 183.0));
+        assert!(child_cores(&runs, &files) < 3.1);
+
+        // What a run keeps: its rows' seconds, none when it was cut short;
+        // told to take one file at a time and without rows, its wall time.
+        assert_eq!(child_seconds(&light, Some(2), Some(2), 11.0), Some(15.0));
+        assert_eq!(child_seconds(&light, Some(5), Some(2), 11.0), None);
+        assert_eq!(child_seconds(&[], Some(5), Some(1), 38.3), Some(38.3));
+        assert_eq!(child_seconds(&[], Some(5), Some(2), 38.3), None);
+        assert_eq!(child_seconds(&[], None, None, 38.3), None);
     }
 
     #[test]
@@ -687,10 +773,13 @@ mod tests {
         assert!(files.values().all(|run| !run.failed && run.when == 1500));
         // A test that passed without its children recording anything runs
         // in one process now: its files go.
-        assert!(one_process(true, 0, 2));
-        assert!(!one_process(false, 0, 2));
-        assert!(!one_process(true, 1, 2));
-        assert!(!one_process(true, 0, 0));
+        assert!(one_process(true, 0, 2, Some(2)));
+        assert!(one_process(true, 0, 2, None));
+        assert!(!one_process(false, 0, 2, None));
+        assert!(!one_process(true, 1, 2, None));
+        assert!(!one_process(true, 0, 0, None));
+        // Told to take one file at a time, it says nothing (mitcad#7462).
+        assert!(!one_process(true, 0, 2, Some(1)));
         merge(&mut files, &[], 2000);
         assert!(files.is_empty());
     }

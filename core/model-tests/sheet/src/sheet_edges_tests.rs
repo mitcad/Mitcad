@@ -130,15 +130,11 @@ fn several_edges_are_refused_in_words_before_any_geometry() {
     twice["boundaries"] = json!([edge(body, sketch, "c1[c4,c2]")]);
     twice["corner_miters"] = json!([]);
     refused(&mut doc, twice, "the same edge twice");
-    // A hem, and At Edge.
+    // A hem of a form that takes one edge, and At Edge.
     let mut hem = flange(body, sketch);
     hem["hem"] = json!({"form":"teardrop","gap":1});
     hem["length"] = json!({"mode":"outer_tangent","value":10});
-    refused(
-        &mut doc,
-        hem,
-        "takes no profile, hem, corner joint, offsets or width",
-    );
+    refused(&mut doc, hem, "hem goes on one edge");
     let mut at_edge = flange(body, sketch);
     at_edge["position"] = json!("edge");
     refused(&mut doc, at_edge, "cannot be At Edge");

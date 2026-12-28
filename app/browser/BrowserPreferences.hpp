@@ -140,6 +140,15 @@ SketchButtonClick browserSketchButtonClick();
 // Saves the choice and tells every window's Browser when it changed;
 // Restore Defaults saves Double.
 void setBrowserSketchButtonClick(SketchButtonClick click);
+// The sketch's Show eye after each sketch button (mitcad#7398, GitHub
+// mitcad/Mitcad#2016, Preferences > Browser and Timeline > "Show sketch
+// eyes on feature rows"; settings "browser/sketchButtonEyes"), off by
+// default: shows or hides the sketch with a click while the feature's row
+// is folded (BrowserPanel::setSketchEyes). Only while the buttons are on;
+// every window's Browser follows a change at once; Restore Defaults turns
+// it off.
+bool browserSketchButtonEyes();
+void setBrowserSketchButtonEyes(bool on);
 
 // Component activation action (mitcad#3417, GitHub mitcad/Mitcad#1151,
 // Preferences > Assembly; settings "browser/componentActivationAction"):
@@ -270,8 +279,9 @@ signals:
   // again with browserShowDesignPolicy().
   void showDesignPolicyChanged();
   // The sketch buttons were turned on or off, or their click changed
-  // (mitcad#3199): both read again with browserSketchButtons() and
-  // browserSketchButtonClick().
+  // (mitcad#3199), or their Show eyes were turned on or off (mitcad#7398):
+  // all read again with browserSketchButtons(), browserSketchButtonClick()
+  // and browserSketchButtonEyes().
   void sketchButtonsChanged();
   // Edit in Place from a linked component's row was turned on or off
   // (mitcad#3617), read again with browserLinkedRowEditInPlace().

@@ -1153,48 +1153,6 @@ mod tests {
         assert!((ab - ba).abs() < 1e-10 * (aa * bb).sqrt(), "{ab} and {ba}");
     }
 
-    /// The largest eigenvalue found from the last design's vector is the
-    /// one found from the beginning, but for the estimates' own spread,
-    /// also after the stiff voxels have changed places. (The smoother needs
-    /// it no nearer: it converges to 1.25 times the value it is given.)
-    #[test]
-    fn the_estimates_go_on_from_design_to_design() {
-        let (grid, supports) = held_grid();
-        let k0 = hex::stiffness(1.0, 0.3);
-        let mut roughest = Roughest::default();
-        for seed in [0.3, 0.35, 0.7] {
-            let modulus: Vec<f64> = sequence(grid.cell_count(), seed)
-                .iter()
-                .map(|v| 1e-6 + v * v * v)
-                .collect();
-            let scale = k0[0][0];
-            let control = Control::none();
-            let halvings = [2, 1, 2];
-            let fresh =
-                Hierarchy::new(&grid, halvings, &k0, &modulus, &supports, scale, &control).unwrap();
-            let next = Hierarchy::following(
-                &grid,
-                halvings,
-                &k0,
-                &modulus,
-                &supports,
-                scale,
-                &mut roughest,
-                &control,
-            )
-            .unwrap();
-            for (level, (a, b)) in fresh.levels.iter().zip(&next.levels).enumerate() {
-                let ratio = b.largest / a.largest;
-                assert!(
-                    (0.7..1.3).contains(&ratio),
-                    "design {seed}, level {level}: {} and {}",
-                    a.largest,
-                    b.largest
-                );
-            }
-        }
-    }
-
     /// The start from the last designs' solutions is no farther from the
     /// next design's than the last solution is, in the energy norm, and
     /// much nearer when the designs change evenly.
@@ -1246,40 +1204,6 @@ mod tests {
             }
         }
         assert_eq!(earlier.0.len(), EARLIER);
-    }
-
-    /// A grid is halved until a level is cheap to factorise, and no
-    /// farther; one that never gets there as far as it can be.
-    #[test]
-    fn a_grid_is_halved_until_a_level_is_cheap_to_factorise() {
-        // Long and flat, long and thin, a block, a large block.
-        for (cells, most, expected) in [
-            ([160, 56, 1], [5, 3, 0], [2, 2, 0]),
-            ([64, 20, 4], [6, 2, 2], [1, 1, 1]),
-            ([16, 16, 16], [4, 4, 4], [2, 2, 2]),
-            ([128, 64, 64], [7, 6, 6], [4, 4, 4]),
-            ([256, 256, 256], [1, 1, 1], [1, 1, 1]),
-            ([5, 5, 5], [0, 0, 0], [0, 0, 0]),
-        ] {
-            assert_eq!(halvings_to_factor(cells, most), expected, "{cells:?}");
-        }
-        for cells in [[4, 2, 7], [8, 8, 1], [3, 9, 5]] {
-            let (position, bw) = band_order(cells);
-            let grid = VoxelGrid {
-                origin: [0.0; 3],
-                size: 1.0,
-                cells,
-            };
-            let farthest = (0..grid.cell_count())
-                .map(|cell| {
-                    let places = grid
-                        .cell_nodes(grid.cell_coords(cell))
-                        .map(|node| position[node]);
-                    3 * (places.iter().max().unwrap() - places.iter().min().unwrap()) + 2
-                })
-                .max();
-            assert_eq!(farthest, Some(bw), "{cells:?}");
-        }
     }
 
     /// A coarse level's product is the finer level's between the

@@ -11,7 +11,7 @@ to read and change each of them.
 
 The Browser is a tree. It shows these rows:
 
-- Design Settings (the unit)
+- Design Settings (the unit, [Export on Save](files-and-projects.md#export-on-save))
 - Named Views
 - Origin
 - The root component
@@ -29,9 +29,9 @@ keys of the number pad do the same. While you rename a row, + and - are
 only characters of the name. A row without rows under it has no arrow.
 
 MitCad remembers which rows you opened and folded in each saved design,
-and which groups you folded in the timeline. When you open the design
-again, also after you restart MitCad, the rows and the groups are as you
-left them. If somebody changed the design meanwhile, new rows open in the
+and which groups and mounts you folded or opened in the timeline. When
+you open the design again, also after you restart MitCad, the rows, the
+groups and the mounts are as you left them. If somebody changed the design meanwhile, new rows open in the
 usual way. MitCad keeps this on your computer and not in the design's
 file: a person you share the design with does not get your folded rows.
 
@@ -175,6 +175,19 @@ sketches, use **Sketches › Show All Sketches** or **Hide All Sketches** in
 the same menu. To hide everything but a few items without changing their eyes,
 select them and choose **Isolate**.
 
+**Show everything, also inside components.** Right-click the top row of
+the Browser and choose **Show All, Including Nested** to turn on the eyes
+of every body and component in the design, however deep they are. In the
+menu of a component's row, the same entry shows that component and
+everything in it. If a component above it is hidden, that one is shown
+too, but the other hidden items in it stay hidden. Hidden Bodies folders
+are turned on as well. Each use is one undo step. Items that follow **Show
+When** keep their condition, and the status bar names them. A linked
+design is shown as a whole, and what is hidden in its own file stays
+hidden. If a component is placed more than once, its bodies are shown in
+every place. The command is also in the command search, for the whole
+design, and you can give it a key in **Tools › Keyboard Shortcuts**.
+
 **Invert Visibility.** To look at what you hid, use the command **Invert
 Visibility** (in the command search, or with a key that you give it in
 **Tools › Keyboard Shortcuts**). It works on the active component: its
@@ -260,7 +273,8 @@ the row you use decides: the body or sketch is not selectable in that
 copy only, and the other copies stay selectable. The sketch you are
 editing can always be picked.
 
-The row of a component has **Selectable** too. Turn it off to keep a
+The row of a component has **Selectable** too, under **In the View** in
+its menu. Turn it off to keep a
 large part in sight without picking it, such as a housing or a building
 around the parts that you work on: the view picks nothing that the
 component holds in that place, also its components, and a click goes
@@ -642,9 +656,14 @@ row is closed. Hold the pointer on a button to see the sketch's name.
 - With the keyboard, select the feature's row and press **Alt+Down**
   (Option+Down on a Mac) for the same list, then choose with the arrow
   keys and Return.
+- To show or hide a sketch without opening the row, turn on **Show sketch
+  eyes on feature rows** as well. Each button then has the sketch's eye after
+  it, the same eye as on the sketch's own row: click it once to show or hide
+  the sketch. Undo takes it back. The one button of a narrow row has no eye;
+  there, right-click a name in its list and choose **Show** or **Hide**.
 
-A feature that uses no sketch has no button. Both settings are off and
-Double-click by default, and the timeline does not change.
+A feature that uses no sketch has no button. The buttons and the eyes are off
+and the click is Double-click by default, and the timeline does not change.
 
 **See which components use each other's geometry.** When a feature uses
 geometry of another component directly, both ends show a small chain
@@ -683,7 +702,8 @@ the highlight goes when the pointer leaves the row. Move the pointer
 down the rows to find the parts of a large assembly one after the other.
 
 **Hide in the view.** In the view, the context menu of a face, an edge,
-a vertex or a body has the entry **Hide**. It holds two entries:
+a vertex or a body has the entry **Hide**. It holds two entries. When
+only the first one fits, **Hide Body** is in the menu itself:
 
 - **Hide Body** hides the bodies of everything that is selected.
 - **Hide Component** hides the occurrences that put these bodies in
@@ -759,7 +779,8 @@ it: Isolate keeps only the bodies you selected, Isolate Component the
 whole placement that you clicked.
 
 **See inside: Transparent.** The context menu of a body or a component
-has the entry **Transparent**, in the view and in the Browser. It
+has the entry **Transparent**, in the view and in the Browser (on a
+component's row under **In the View**). It
 applies to all the bodies and components that are selected. On a
 component it applies to all that the component holds, also its
 components. The view shows a transparent body as a faint surface with
@@ -769,15 +790,34 @@ sight. The entry has a check mark while all the selected bodies and
 components are transparent. Click it again to make them opaque. The
 appearance and the material do not change.
 
+**Transparent with a key.** Select bodies or components, in the view or
+in the Browser, and press **Ctrl+T** (Cmd+T on macOS; the command
+**Transparent**, also in the command search). All of them become
+transparent. When all of them are transparent already, they become opaque.
+A face, an edge or a vertex stands for its body. The bodies and
+components that you did not select stay as they are, and one Undo step
+undoes it. It works outside sketches. Give the command another key in
+Tools › Keyboard Shortcuts. If you had given Ctrl+T to another command,
+that command keeps it, and Transparent has no key until you give it one.
+
+About transparent bodies and components:
+
 - The eye stays an eye with two states. A click on it shows or hides
   the row, as before. While a transparent body or component is shown,
   its eye is half open.
 - A hidden transparent body stays transparent. When you show it again,
   it is transparent.
-- A click in the view goes through a transparent body to the body
+- A click in the view on an edge or a corner of a transparent body
+  selects that edge or corner, also where another body lies behind it. A
+  back edge that you see through the front face is selected the same way.
+- Elsewhere, the click goes through the transparent body to the body
   behind it. Where there is no other body behind it, the click selects
-  the transparent body. In the Browser, a click on its row always
-  selects it.
+  the face of the transparent body. To select a face of it in front of
+  another body, hold the button still and choose the face in the list.
+- In the wireframe styles, in the rendered view and in sketch mode, the
+  edges and corners of a transparent body do not come first: the click
+  goes through them also.
+- In the Browser, a click on its row always selects it.
 - The design saves the state, as it saves the eyes. Each change is one
   Undo step.
 - In the rendered view a transparent body shows its appearance with
@@ -794,7 +834,7 @@ appearance and the material do not change.
 
 **Look through a group for a while: Set All to Transparent.** In the
 Browser, some rows have the checkbox **Set All to Transparent** in their
-context menu. It is not checked at first. Check it to see through a group
+context menu (on a component's row under **In the View**). It is not checked at first. Check it to see through a group
 of bodies; uncheck it, and each body looks as it did before.
 
 - On the root row it applies to the whole design. The row has it when
@@ -878,6 +918,9 @@ these entries:
   with the row, or the row alone)
 - Set All to Transparent (for the root, a component and a body: the
   row's group, for a while; see "Look through a group for a while")
+- In the View (for a component: Show When…, Transparent, Set All to
+  Transparent, Selectable, and Hide Origins or Show Origins)
+- Show All, Including Nested (for the root and a component)
 - Isolate (for bodies and components: the body and component rows that
   are selected with the row, also rows of a selection set's items, or the
   row alone when it is not selected), and Unisolate while something is
@@ -899,7 +942,7 @@ these entries:
   selected with the row)
 - Move to Folder and Remove from Folder (for bodies and components; refer
   to **Folders** below)
-- Move Up and Move Down (for components; refer to **The order of the
+- Order: Move Up and Move Down (for components; refer to **The order of the
   components** below)
 - Create Sketch
 - Look At
@@ -938,11 +981,12 @@ is only a group in the Browser. It changes no geometry, timeline, bill
 of materials, joint, drawing or export.
 
 1. Select the rows of the bodies or of the components.
-2. Right-click one of them and choose **Move to Folder › New Folder**.
+2. Right-click one of them and choose **Move to New Folder**. When there are
+   other folders already, choose **Move to Folder › New Folder**.
 3. Type the name of the folder (MitCad proposes Folder1, Folder2, …) and
    press Enter.
 
-**Move to Folder** also lists the folders that are there already.
+**Move to Folder** also lists those folders.
 **Remove from Folder** takes the rows out of their folder. You can also
 drag the rows onto the row of a folder, and drag them out onto the
 **Bodies** folder or onto the row of the component that holds them. While
@@ -1087,7 +1131,8 @@ Construction folders still hide the items of their kind in the sets.
   component again.
 - **Move to Construction Set** in the menu of a body, a sketch or a
   construction row puts it (with the rows of the same component that you
-  selected with it) into another set. **Remove from Construction Set**
+  selected with it) into another set. When there is only one other set, the
+  entry names it: **Move to Guides**. **Remove from Construction Set**
   puts it back in its usual folder.
 - **Rename** renames the set. **Dissolve Construction Set** removes the
   set only: its items stay in the design and go back to their usual
@@ -1105,7 +1150,8 @@ near the top edge of that row to put it before that component, or near
 the bottom edge to put it after. A green line shows where it goes. The
 middle of the row puts it into that component (see below). You can drag
 several selected components of the same parent at a time. You can also
-choose **Move Up** or **Move Down** in the menu of a component's row. At
+choose **Order › Move Up** or **Order › Move Down** in the menu of a
+component's row. At
 the first or the last component, the entry is not available, and its
 tooltip tells you why. The order changes in a folder or among the
 components in no folder. When you drop a component among the components of
@@ -1371,7 +1417,8 @@ A warning you have seen can be acknowledged: **Acknowledge Warning** in
 the feature's context menu in the timeline or the Browser, or in the
 warnings badge's menu. The feature is then no longer yellow and the
 badge no longer counts it, while its tooltip still tells the warning;
-**Show Warning Again** brings it back. While you edit a sketch, the
+**Show Warning Again** brings it back, also in the badge's menu while
+other warnings are left. While you edit a sketch, the
 Sketch Palette offers the same for the sketch's own warnings: the
 **Acknowledge Warning** button under them, or a right-click on one of
 them, takes them all together; they then read "Acknowledged warning:"
@@ -1415,7 +1462,7 @@ shows above the marker in the same way. The selection card names the
 selected timeline features and their components and shows their main dimensions.
 
 A selected or hovered Fillet or Chamfer also shows the edges it picked, as
-blue lines where they were before the feature rounded or bevelled them
+blue lines where they were before the feature rounded or beveled them
 away; the parts behind or inside the body are dashed. On a dark background
 the lines are a lighter blue with a dark outline. Its own faces are then
 shaded amber, so that they stand apart from the lines. The lines only show
@@ -1430,12 +1477,16 @@ picked and its size (for example, **12 edges; Radius: 2 mm**).
 - For a feature that changes a body (fillet, chamfer, hole, shell and
   other such features), the faces that the feature made
 
-Shift+click selects a run of features. These features highlight
-nothing:
+Shift+click selects a run of features. Ctrl+click (Cmd+click on a Mac)
+adds one feature to the selection or takes it out. These features
+highlight nothing:
 
 - A feature after the marker
 - A suppressed feature
 - A feature whose faces a later feature removed
+
+A click on empty space in the view, or Esc, clears the selection in the
+timeline too.
 
 A double-click on a feature edits it.
 
@@ -1450,6 +1501,19 @@ command panel or a sketch is open, or the design is open read-only,
 nothing can be renamed: the second click then says why in the message
 band, as the menu's Rename does (beside the pointer too when Preferences
 › Appearance › Warnings at cursor is on). The same holds for a Browser row.
+
+You can also name a feature while you make or edit it. The title row of
+its command panel has a field with the name, after the command's name. For
+a new feature the field shows the name that MitCad will give, such as
+*Extrude3*. Type another name there and click **OK**: the feature gets that
+name, and one Undo takes back the feature with its name. **Cancel** keeps
+the earlier name. If you empty the field, the feature gets the default name.
+In a narrow panel the field is on a line of its own under the title. A
+command that makes no feature, such as Measure, has no such field. While a
+command makes several features at once, such as Points from Coordinates with
+two points, the field is disabled and each feature gets its default name.
+You name a sketch in the same way
+in the Sketch Palette (refer to [Sketch mode](sketches.md#sketch-mode)).
 
 **What you pick in the view.** When you click a face, an edge or a body
 in the 3D view, the timeline marks the feature that made it with a
@@ -1508,12 +1572,24 @@ and a click on the row of the occurrence in the Browser selects the entry.
 name of its component and goes when you delete the occurrence. You cannot
 drag, rename, suppress or delete the entry itself, and the numbers of
 features do not count it. The timeline filter shows an entry with the
-component that it placed and with the component that it is in.
+component that it placed and with the component that it is in. An entry
+between the features of a timeline group is in the group, and folds with
+it.
 
 An entry only shows when the component came. With the marker before an
 entry, the component stays in the design. A change to a component that is
 placed more than once still changes all its occurrences. Designs that you
 made with an earlier version have no entries for what was done before.
+
+**Mounts made together.** Components that you mounted in one go with
+Mount Component are one item, for example *Mount Bracket × 5*, with an
+arrow before it. Click the arrow to show each mount's own icon under a
+band, and click the arrow or the band to fold them again. The item shows
+the worst state of its mounts. When the marker is between them, half of
+its icon is dimmed, and the tooltip or the row says how many are rolled
+back. To put the marker between two of them by dragging, open the item
+first; the playback buttons step through them in any case. See
+[Mount Component](build-tab.md#mount-component).
 
 **The context menu of a feature.** The context menu of a feature has
 these entries:
@@ -1521,7 +1597,9 @@ these entries:
 - Edit
 - Auto Fix. This entry shows only for a feature with a warning that a
   sketch change caused, such as "a region found again after a change in
-  Sketch9" ("2 edges found again …", "a region found as 2 regions …").
+  Sketch9" ("2 edges found again …", "a region found as 2 regions …"),
+  or an earlier change that joined or renumbered the pieces of a face
+  ("a face found again after an earlier change joined its pieces").
   MitCad used what it found in place of the old reference, and the
   warning says so in its second sentence. While you edit such a feature,
   its panel marks the pick the warning is about with the warning icon,
@@ -1538,7 +1616,10 @@ these entries:
   hold some points twice": its Mirror held the points the copied curves
   share once for each curve. Auto Fix rewrites those symmetries so that
   each point is held once; the sketch keeps its shape, and the copies
-  still follow their originals.
+  still follow their originals. A design with a square or triangular coil
+  saved with an older MitCad can warn that "it is not certain which of the
+  faces was picked": Auto Fix keeps the face the feature uses now; edit the
+  feature and pick another face when that is the wrong one.
 - Rename
 - Suppress. Select several features to suppress or unsuppress them all
   in one step, in the timeline or as feature and joint rows in the
@@ -1553,13 +1634,42 @@ these entries:
   feature that has a Suppress When… condition keeps following it.
   Unsuppress brings back only the features you selected; one Undo takes
   back a Suppress All.
-- Delete. MitCad asks you about the dependent features.
+- Delete. Select several features to delete them all in one step, with
+  the Delete key or with this entry. MitCad asks you about the dependent
+  features. Refer to **Delete features of a linked design** below.
 - Move to Component. For a component made from bodies, the entry is
   **Move the Features That Made It into the Component**.
 - Keep as Placement, for a move of components. It takes the move out of
   the timeline, and the components stay where the move put them
   ([Keep a move as the placement](components-and-assemblies.md#moving-features-and-bodies)).
 - Roll Timeline Marker Here
+
+**The context menu of several features.** When you right-click one of
+several selected features in the timeline, the menu has no entries for one
+feature only, such as Edit Sketch, Rename or Suppress When. It has:
+
+- Auto Fix, Suppress Features, Delete and Acknowledge Warning, for all the
+  selected features.
+- Create Group, when the features are next to each other and in no group.
+  When they are all in one group, the menu has Collapse Group and Ungroup.
+- Discard History, when the features are all in one component.
+- Roll Timeline Marker Here, which moves the marker to the feature that you
+  right-clicked.
+
+To edit or rename one feature, select it alone first. A right-click on a
+feature that is not selected selects that feature alone and opens its own
+menu.
+
+**Delete features of a linked design.** A feature that belongs to a linked
+design changes only in that design, so Delete leaves it in place. When you
+select such features together with features of your own, MitCad shows one
+question before it deletes anything. The question lists what will be
+deleted, what will stay and why. A feature of your own also stays when a
+feature of a linked design uses it. Click **Delete** to delete only the
+listed features, or **Cancel** to change nothing. One Undo brings back all
+that was deleted. When nothing in the selection can be deleted, the message
+band says so and why. For a linked design it also has **Edit in Place** and
+**Open Linked Design**, which open the design that has the features.
 
 **Feature names.** Features can have the same name. For example, you can
 name a sketch and the extrude made from it both Holder. A name cannot be
@@ -1607,6 +1717,9 @@ icons at the bottom again. Every open window changes at once.
   it. Click the arrow of the group to fold it or open it. A double-click
   on the group's row does the same. The strip and the list fold the same
   groups.
+- Mounts made together are one row, for example *Mount Bracket × 5*.
+  Click its arrow for a row per mounted component (*Bracket:1*), and the
+  arrow of a component for its joint, points, holes and fasteners.
 - A sketch, a construction feature and a feature that made a body have an
   eye, as in the Browser. The eye of a sketch or a construction feature
   shows or hides it. The eye of a feature that made or last changed bodies
@@ -1714,6 +1827,10 @@ The search finds the features whose name or type contains every word
 that you type. Examples are "fillet2", "rounded edge", "fillet" and
 "construction plane". A "quoted phrase" is one word. The search looks
 only at the features that the timeline filter shows.
+
+The Browser and the timeline show the joint origin of a mount frame by
+the frame's name in words, such as "End A" for `mount:end_a`. The search
+finds it by both names. Rename starts with the stored name.
 
 The matches are outlined in orange. They are also listed above the
 field with the color and the name of their component. This is
@@ -1968,8 +2085,20 @@ reason, **External** for a linked file or the assembly around a design you
 edit in place, **Circular** where a path leads back to an object above
 it. Open a row's arrow to follow the path further: from a failed fillet
 you can go through its extrusion and sketch to the projection that lost
-its edge and the master sketch. Choosing a row highlights its object;
-**Find in Browser**, **Find in Timeline** and **Edit** take you to it, and
+its edge and the master sketch. Choosing a row highlights what is used of
+its object and moves the view to it: under a constraint, the face you gave
+it on that component; under a fillet, the edges it rounds; under a sketch,
+the face it lies on. A row that uses no single face or edge, such as a
+whole body, and the object in bold highlight the whole object. When a row
+has nothing to show in the view, a parameter or a sketch used as a profile
+for example, the view stays where it is. The window stays open while you
+work in the view: orbit, pan and zoom as usual. To see the row's whole
+object, choose **Fit**, or press F6 (Cmd+0 on macOS) while the window has
+the keyboard; Fit is off for a row whose object has nothing to show, such
+as a parameter or a linked file. Rest the pointer on a button that is off
+to read why. Choosing **Dependencies…** on another object shows it in the
+same window. **Find in Browser**, **Find in Timeline** and **Edit** take you
+to the object, and
 **Show Dependencies** shows the chosen object's own. Under **What If**,
 choose **Edit It** or **Delete It** to list everything that change may
 affect and the components they are in, before you make it: **Loses an
@@ -1977,10 +2106,21 @@ input**, **May change** and **Fails now**. Whether they still build is
 known only once the change is made; with a command open on the object,
 its preview tells you which of them it built and which fail. The window
 only shows: nothing in the design changes. When the design changes
-while the window is open, for example an Undo or a recompute that an
-assistant asks for, the window lists the design as it is now: an object
+while the window is open, for example with an Undo or a recompute, the
+window lists the design as it is now: an object
 that is gone has no row and no highlight. If the object the window shows
 is gone itself, the window says so.
+
+The setups and operations of the CAM are listed too, for example **Pocket 1
+in Setup 1** under **Used By** of the sketch it cuts. A setup is made from
+its bodies, its stock, its fixtures and what its work zero and its toolpath
+patterns are picked from; an operation from its setup, what you picked for it, the
+parameters in its values and the earlier operations it goes by, such as the
+roughing a rest machining follows. Click its row to select it in the
+Browser, or right-click a setup or an operation there and choose
+**Dependencies…**. When you delete a sketch or a feature that setups or
+operations use, MitCad names them first: they stay, without what you picked
+for them.
 
 **Making a model parameter a user parameter.** A sketch dimension's or a
 feature's value, such as the distance of an Extrude, is a model
@@ -2082,7 +2222,8 @@ the grouped rows as in the others: a parameter that shows in several
 places is one parameter, and every row of it changes with it. You can
 add a parameter in the empty row at the end. Right-click a name in a
 heading, for example the body or a component, and choose **Find in
-Browser** or **Find in Timeline** to find it there: a body is found in
+Browser** or **Find in Timeline** to find it there (a click beside the
+names lists them all): a body is found in
 the timeline by the feature that made it, and a component shows only its
 features in the timeline. While a sketch is open, the groups change as
 you change its dimensions. MitCad remembers the grouping of each design,
@@ -2188,8 +2329,8 @@ configuration's rules adjust other values, a line at the top of the form
 says which; a refused change says why there.
 
 **Change several parameters and update once.** When the design takes long
-to compute, clear **Update at once** at the bottom of the Form tab. Your
-changes then wait: the form shows them and follows them (fields that show
+to compute, clear **Update on each change** at the bottom of the Form tab.
+Your changes then wait: the form shows them and follows them (fields that show
 or hide, allowed values, warnings), but MitCad does not compute the design
 yet. A dot after a field's name marks a value that is not applied; hold the
 pointer over the field to see the value the design has. The names of the
@@ -2206,8 +2347,8 @@ If you go to another tab, close Edit Parameters or start a command while
 changes wait, MitCad asks whether to apply them. **Apply** applies them,
 **Discard** drops them, and **Cancel** takes you back to the form with your
 changes. A **Preset** sets all its values in one update, so it is applied as
-soon as you choose it. MitCad remembers how you left **Update at once**. To
-keep whole sets of values and switch between them, save them as rows in
+soon as you choose it. MitCad remembers how you left **Update on each
+change**. To keep whole sets of values and switch between them, save them as rows in
 [Configurations](configurations.md).
 
 Right-click a parameter or a group on a parameter tab, or a field or a
@@ -2399,7 +2540,8 @@ The function names are in English in all languages.
 value instead of a number, for example the label `6qt` on a lid. In
 the empty row of Edit Parameters or **Add User Parameter**, choose the unit **Text**, or type a text
 expression and leave the unit empty. Write a text in single or double
-quotes: `'6qt'` or `"6qt"`. To put a quote of the same kind into the
+quotes: `'6qt'` or `"6qt"`. A name without quotes refers to another
+parameter. To put a quote of the same kind into the
 text, type it twice: `'It''s'`. A text can use other parameters:
 
 - `&` joins texts and numbers: `"Box " & GridX & "x" & GridY` gives
@@ -2431,8 +2573,18 @@ To extrude or emboss such a text, click the outline of the text in
 text as one entry, "Text of Sketch1". The extrusion or the emboss
 follows the text: when the parameter or a configuration changes the
 text, it takes every letter of the new text, and the openings of the
-letters (the inside of an "O", the two of a "B") stay open. Letters that
-you click one by one are those regions only, and do not follow the text.
+letters (the inside of an "O", the two of a "B") stay open.
+
+You get the same entry when Profiles hold every letter of the text: when
+Extrude or Emboss starts with the text, when you click its sketch in the
+Browser, when you drag a frame around the text, or when you click the
+letters one by one. This applies also to Revolve, Sweep, Helix, Patch,
+Cell Grid, Living Hinge, Sheet Cut, a Face that joins a sheet, the Outline
+of Perforate, Support Regions, and the Sketch Profiles boundary of Extract
+Contours and Terrain Volume. A part of the letters stays those letters
+only, and does not follow the text. To leave a letter out, click it. Click
+it again to have the whole text back. A feature that you saved with single
+letters keeps them.
 
 **Sketch text size and place from parameters.** In **Edit Text**, a
 parameter or an expression typed into **Height**, **Position X**,
@@ -2440,8 +2592,10 @@ parameter or an expression typed into **Height**, **Position X**,
 **Width Scale (%)** or **Frame Margin** stays there: the
 field shows it again when you open Edit Text, and when the parameter
 changes the text changes its size, place, angle or spacing, and so does
-an emboss or an extrude of the text. The Text tool's Height and Edit QR
-Code's **Module Size** and **Position** keep a parameter the same way. A
+an emboss or an extrude of the text. The Text tool's panel, which has the
+same settings, and Edit QR Code's **Module Size** and **Position** keep a
+parameter the same way. The **Angle** of a text in a frame goes to the
+angle dimension that holds the frame's direction, when there is one. A
 plain number is the text's own, as before; type a number over a formula to
 place the text freely again. A text whose Position follows a formula stays
 where the formula puts it when you drag or move it.
@@ -2544,7 +2698,9 @@ list tells you why.
 **The fx button.** Click **fx** at the right of a value field to see all
 the parameters, also when the field is empty. Type to search the names
 and the comments. The text in the field does not change until you choose
-a parameter.
+a parameter. When the field has only a number, for example `0 mm`, **fx**
+selects it, and the parameter you choose replaces it. In an expression, the
+parameter goes in at the cursor or replaces the text you selected.
 
 **Name a value or make a parameter.** Type `name = value` to give the
 field's own parameter a name, for example `width = 30 mm`. When you type
@@ -2822,8 +2978,12 @@ features follow.
   Formula Editor and stays as it is until the tool sets a table.
 - **Suppress When…** (in the context menu of a feature in the timeline
   and the browser): a condition, for example `Holes == 'No'` or `Length <
-  500 mm`. The feature is suppressed while it holds.
-- **Show When…** (in the context menu of a body or a component): the body
+  500 mm`. The feature is suppressed while it holds. The feature of a
+  linked design takes a condition too; the linked file does not change.
+  If a condition cannot be used, the dialog keeps your text and says why
+  under the field.
+- **Show When…** (in the context menu of a body; for a component, under
+  **In the View** in the menu of its Browser row): the body
   or the component is shown while the condition holds.
 
 A body, a component or a feature that follows parameters has a small

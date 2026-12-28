@@ -427,7 +427,7 @@ fn unit_of(text: &str) -> String {
             return unit.to_owned();
         }
     }
-    let length = word("mm") || word("millimetres");
+    let length = word("mm") || word("millimeters") || word("millimetres");
     let angle = word("radians") || word("rad");
     let degrees = word("degrees") || lower.contains('°');
     match (length, angle, degrees) {
@@ -1789,6 +1789,8 @@ mod tests {
             unit_of("a number in mm (a length) or radians (an angle)"),
             "mm or rad"
         );
+        assert_eq!(unit_of("two corners, sheet millimeters"), "mm");
+        assert_eq!(unit_of("numbers in millimetres"), "mm");
         assert_eq!(unit_of("the radius of the arc"), "");
         assert_eq!(unit_of("min_volume (mm³, default 1e-6)"), "mm³");
         assert_eq!(default_of("`dependents` (default false)"), "false");

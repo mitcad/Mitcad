@@ -33,7 +33,9 @@
 //! `mount`, the fields with `kind` `shaft`, so that `build_mounts` lists it,
 //! the timeline shows it as one mount cell, Mount Component edits it (the
 //! same command again on the mounted component) and the dissolve and the
-//! removal of a mount (mitcad#4578) take it as any other mount.
+//! removal of a mount (mitcad#4578) take it as any other mount. With
+//! `series` it joins the operation of another mount (mitcad#7457,
+//! `mount_sets.rs`), and it stays there when it is mounted again.
 
 use std::collections::BTreeMap;
 
@@ -55,7 +57,7 @@ use mitcad_model::kernel::Kernel;
 use mitcad_model::transform::Transform;
 use mitcad_model::{DocState, Document, HoleFrame, MOUNT_TOLERANCE, ModelError, ShaftHole};
 
-use super::mount::{Mounted, component_of, free_occurrence, round_mm};
+use super::mount::{Mounted, component_of, free_occurrence, round_mm, series_with};
 
 /// The record's `kind` of a shaft mount.
 pub const SHAFT_KIND: &str = "shaft";
@@ -134,6 +136,11 @@ pub struct BuildMountShaftInput {
     /// mm ([`SHAFT_CLEARANCE`] when left out).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clearance: Option<ValueInput>,
+    /// Joins the mount to the operation of this mounted component
+    /// (mitcad#7457), as `build_mount`'s `series`; a shaft that is in it
+    /// already stays the one mount it is. Not kept in the record's `mount`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<String>,
     /// The preview's only: where the pointer is (in the Build host's
     /// coordinates) while it is over no hole; the shaft's ghost stands
     /// there with its tip, turned as it is.
@@ -263,6 +270,11 @@ impl<K: Kernel> MountShaftBuild<K> for Document<K> {
                 "point is for the preview only: give the hole the shaft goes into",
             ));
         }
+        let series = input
+            .series
+            .as_deref()
+            .map(|with| series_with(self, with))
+            .transpose()?;
         let plan = self.plan_mount_shaft(input)?;
         let edit = self
             .assembly()
@@ -274,7 +286,7 @@ impl<K: Kernel> MountShaftBuild<K> for Document<K> {
         } else {
             format!("Mount {}", plan.name)
         };
-        apply_shaft(self, &plan, label)
+        apply_shaft(self, &plan, label, series)
     }
 
     fn build_mount_shaft_again(
@@ -312,20 +324,27 @@ impl<K: Kernel> MountShaftBuild<K> for Document<K> {
                  clearance: {e}"
             ))
         })?;
+        let series = input
+            .series
+            .as_deref()
+            .map(|with| series_with(self, with))
+            .transpose()?;
         let occurrence = self
             .placed_in_host(component)
             .and_then(|p| p.first().copied());
         let plan = plan_shaft(self, &input, component, occurrence, Some(&record))?;
         let label = label.unwrap_or_else(|| format!("Edit {}", plan.name));
-        apply_shaft(self, &plan, label)
+        apply_shaft(self, &plan, label, series)
     }
 }
 
-/// The plan made, as one undo step.
+/// The plan made, and joined to the operation of the mounted component
+/// `series`, as one undo step.
 fn apply_shaft<K: Kernel>(
     doc: &mut Document<K>,
     plan: &ShaftPlan,
     label: String,
+    series: Option<ComponentUid>,
 ) -> Result<Mounted, ModelError> {
     if plan.joint.is_none() {
         return Err(refuse("click the hole the shaft goes into"));
@@ -334,6 +353,9 @@ fn apply_shaft<K: Kernel>(
     doc.state().editable(active)?;
     doc.apply(|state| {
         let made = make_shaft(state, plan, active)?;
+        if let Some(with) = series {
+            crate::mount_sets::join_alone(&mut state.assembly, made.component, with);
+        }
         Ok((label, made))
     })
 }
@@ -520,6 +542,7 @@ fn plan_shaft<K: Kernel>(
     if let Some(o) = record_fields.as_object_mut() {
         o.remove("component");
         o.remove("point");
+        o.remove("series");
         o.insert("kind".to_owned(), json!(SHAFT_KIND));
     }
     let mut plan = ShaftPlan {
@@ -755,6 +778,8 @@ fn make_shaft(
         joint: Some(joint),
         mount: Some(plan.record.clone()),
         copied: old.as_ref().is_some_and(|r| r.copied),
+        // The series it is in (mitcad#7457, `mount_sets.rs`).
+        spacing: old.as_ref().and_then(|r| r.spacing.clone()),
         ..BuildRecord::default()
     };
     if let Some(c) = state.assembly.component_mut(component) {

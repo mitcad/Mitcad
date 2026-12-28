@@ -3,7 +3,7 @@
 # check-all sources: core/model/src/simulation core/model/src/document/simulation.rs core/aero core/airfoil core/flight core/ffi/src/flight.rs
 # check-all sources: core/model-api/src/simulation.rs core/model-api/src/simulation_aerodynamics.rs
 # check-all sources: tools/ui-scripts/simulate-aerodynamics.mitcad-ui tools/ui-scripts/simulate-aerodynamics.json
-# Aerodynamics studies and Test Flight in the Simulate workspace (mitcad#6073,
+# Aircraft studies and Test Flight in the Simulate workspace (mitcad#6073,
 # mitcad#6077) in the build VM, as tools/ui-simulate-aerodynamics-test.sh on
 # Linux: the shared steps tools/ui-scripts/simulate-aerodynamics.mitcad-ui in
 # the Floating and the Docked layout on the glider that mitcad-cli makes
@@ -41,15 +41,22 @@ foreach ($chrome in @('floating', 'docked')) {
   if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
     Ui-Fail "${chrome}: the aerodynamics driver failed (exit code $exitCode)"
   }
-  Ui-ExpectLog 'Simulation solved Aerodynamics1: ' "${chrome}: the aerodynamics study solved"
-  Ui-ExpectLog 'Test flight ended: Aerodynamics1 (closed)' "${chrome}: a test flight flown and closed"
+  Ui-ExpectLog 'Simulation solved Aircraft1: ' "${chrome}: the aerodynamics study solved"
+  Ui-ExpectLog 'Test flight ended: Aircraft1 (closed)' "${chrome}: a test flight flown and closed"
+  # A regular expression (a decimal point or comma, a no-break space before
+  # the unit), which Ui-ExpectLog does not take; the driver has ended.
+  if ("$(Ui-LogText)" -match '(?m)^TestDriver: captured flight_height_label = Height 3[.,]0\u00A0m [(]testFlightHeightNow[.]text[)]\r?$') {
+    Write-Host "ok   ${chrome}: the test flight height label shows 3 m"
+  } else {
+    Ui-Fail "${chrome}: the test flight height label does not show 3 m"
+  }
   Ui-ExpectLog 'TestDriver: done' "${chrome}: the aircraft read, solved and shown at the sliders' flight, a flight mode, and a test flight"
   if ($chrome -eq 'floating') {
     $collapsed = Get-Content -LiteralPath $script:UiLog | Where-Object { $_ -match '^Ribbon collapsed SIMULATE_AERODYNAMICS: ' } | Select-Object -Last 1
     if ($collapsed -ne 'Ribbon collapsed SIMULATE_AERODYNAMICS: none') {
-      Ui-Fail "${chrome}: the Aerodynamics tab does not fit 1024 px ('$collapsed')"
+      Ui-Fail "${chrome}: the Aircraft tab does not fit 1024 px ('$collapsed')"
     }
-    Write-Host "ok   ${chrome}: the Aerodynamics tab fits 1024 px"
+    Write-Host "ok   ${chrome}: the Aircraft tab fits 1024 px"
   }
   Ui-StopApp
 }

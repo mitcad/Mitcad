@@ -16,7 +16,8 @@
 # the ps1's header says why). There the 3D view is about 255 logical pixels
 # wide beside the docks, and the release gate of 0.95.0 found the selected
 # cylinder side stepped (expect-view-face-unstepped, two notches closer)
-# while tools/ui-selection-look-test.sh passed on its larger screen. This
+# while tools/ui-selection-look-test.sh passed on its larger screen (it
+# runs at 1 and 2; the ratio 1.25 is this test's alone on Linux). This
 # run shows such a change before a Windows release; a failure of the step
 # leaves the view's frame and the square enlarged beside the screen's
 # picture (MITCAD_TEST_FAILURE_PICTURE.fail-<line>.view.png and

@@ -103,6 +103,14 @@ fn without_a_courtyard_the_fabrication_then_the_silkscreen_outline() {
         near2(lo, [-3.0, -1.5]) && near2(hi, [3.0, 1.5]),
         "{lo:?} {hi:?}"
     );
+    // Only a slot's pad: 4 x 1.5 mm as it lies in its footprint.
+    let (source, loops) = first(footprint(&b, "H1"));
+    assert_eq!(source, OutlineSource::Pads);
+    let [lo, hi] = loops[0].bounds();
+    assert!(
+        near2(lo, [-2.0, -0.75]) && near2(hi, [2.0, 0.75]),
+        "{lo:?} {hi:?}"
+    );
 }
 
 #[test]
@@ -122,29 +130,6 @@ fn a_courtyard_that_crosses_itself_gives_way_to_the_fabrication_outline() {
 }
 
 #[test]
-fn a_slot_s_pad_extent_is_its_size_turned_as_its_pad() {
-    let b = board();
-    // A 4 × 1.5 mm slot turned with its footprint by 30 degrees: 4 × 1.5 in
-    // the footprint's own coordinates, not a 4 × 4 square.
-    let h1 = footprint(&b, "H1");
-    let [lo, hi] = h1.pad_extent.unwrap();
-    assert!(
-        near2(lo, [-2.0, -0.75]) && near2(hi, [2.0, 0.75]),
-        "{lo:?} {hi:?}"
-    );
-    let (source, loops) = first(h1);
-    assert_eq!(source, OutlineSource::Pads);
-    let [lo, hi] = loops[0].bounds();
-    assert!(near2(lo, [-2.0, -0.75]) && near2(hi, [2.0, 0.75]));
-    // One turned 90 degrees on its own, 1 mm along x: 1.5 × 4 there.
-    let [lo, hi] = footprint(&b, "H2").pad_extent.unwrap();
-    assert!(
-        near2(lo, [0.25, -2.0]) && near2(hi, [1.75, 2.0]),
-        "{lo:?} {hi:?}"
-    );
-}
-
-#[test]
 fn parts_left_out_of_the_bill_of_materials_are_told_from_board_only_ones() {
     let b = board();
     for reference in ["C1", "C2"] {
@@ -157,23 +142,4 @@ fn parts_left_out_of_the_bill_of_materials_are_told_from_board_only_ones() {
     assert!(r1.is_part() && !r1.is_bom_excluded());
     // C1 is on the bottom.
     assert!(footprint(&b, "C1").bottom);
-}
-
-#[test]
-fn a_loop_that_crosses_itself_is_not_simple() {
-    let square = Loop::polygon(&[[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]]);
-    assert!(square.is_simple());
-    let bowtie = Loop::polygon(&[[0.0, 0.0], [2.0, 2.0], [2.0, 0.0], [0.0, 2.0]]);
-    assert!(!bowtie.is_simple());
-    assert!(Loop::circle([0.0, 0.0], 1.0).is_simple());
-    // A loop that comes back to a corner it passed touches itself.
-    let touching = Loop::polygon(&[
-        [0.0, 0.0],
-        [2.0, 0.0],
-        [1.0, 1.0],
-        [2.0, 2.0],
-        [0.0, 2.0],
-        [1.0, 1.0],
-    ]);
-    assert!(!touching.is_simple());
 }

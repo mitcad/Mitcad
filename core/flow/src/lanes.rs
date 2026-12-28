@@ -28,6 +28,8 @@ pub trait Eight: Copy {
     fn over(self, other: Self) -> Self;
     /// Each value without its sign.
     fn size(self) -> Self;
+    /// `yes` where the value is at most `other`'s, else `no`.
+    fn up_to(self, other: Self, yes: Self, no: Self) -> Self;
 }
 
 /// The registers every processor of the kind has.
@@ -45,8 +47,8 @@ pub use avx::Whole as Wide;
 #[cfg(target_arch = "x86_64")]
 mod sse {
     use std::arch::x86_64::{
-        __m128, _mm_add_ps, _mm_andnot_ps, _mm_div_ps, _mm_loadu_ps, _mm_mul_ps, _mm_set1_ps,
-        _mm_storeu_ps, _mm_sub_ps,
+        __m128, _mm_add_ps, _mm_and_ps, _mm_andnot_ps, _mm_cmple_ps, _mm_div_ps, _mm_loadu_ps,
+        _mm_mul_ps, _mm_or_ps, _mm_set1_ps, _mm_storeu_ps, _mm_sub_ps,
     };
 
     use super::{Eight, LANES};
@@ -105,6 +107,17 @@ mod sse {
                 Self(_mm_andnot_ps(sign, self.0), _mm_andnot_ps(sign, self.1))
             }
         }
+
+        #[inline(always)]
+        fn up_to(self, other: Self, yes: Self, no: Self) -> Self {
+            unsafe {
+                let (a, b) = (_mm_cmple_ps(self.0, other.0), _mm_cmple_ps(self.1, other.1));
+                Self(
+                    _mm_or_ps(_mm_and_ps(a, yes.0), _mm_andnot_ps(a, no.0)),
+                    _mm_or_ps(_mm_and_ps(b, yes.1), _mm_andnot_ps(b, no.1)),
+                )
+            }
+        }
     }
 }
 
@@ -113,8 +126,9 @@ mod sse {
 #[cfg(target_arch = "x86_64")]
 mod avx {
     use std::arch::x86_64::{
-        __m256, _mm256_add_ps, _mm256_andnot_ps, _mm256_div_ps, _mm256_loadu_ps, _mm256_mul_ps,
-        _mm256_set1_ps, _mm256_storeu_ps, _mm256_sub_ps,
+        __m256, _CMP_LE_OQ, _mm256_add_ps, _mm256_andnot_ps, _mm256_blendv_ps, _mm256_cmp_ps,
+        _mm256_div_ps, _mm256_loadu_ps, _mm256_mul_ps, _mm256_set1_ps, _mm256_storeu_ps,
+        _mm256_sub_ps,
     };
 
     use super::{Eight, LANES};
@@ -164,6 +178,14 @@ mod avx {
         fn size(self) -> Self {
             Self(unsafe { _mm256_andnot_ps(_mm256_set1_ps(-0.0), self.0) })
         }
+
+        #[inline(always)]
+        fn up_to(self, other: Self, yes: Self, no: Self) -> Self {
+            Self(unsafe {
+                let least = _mm256_cmp_ps::<_CMP_LE_OQ>(self.0, other.0);
+                _mm256_blendv_ps(no.0, yes.0, least)
+            })
+        }
     }
 }
 
@@ -171,8 +193,8 @@ mod avx {
 #[cfg(target_arch = "aarch64")]
 mod neon {
     use std::arch::aarch64::{
-        float32x4_t, vabsq_f32, vaddq_f32, vdivq_f32, vdupq_n_f32, vld1q_f32, vmulq_f32, vst1q_f32,
-        vsubq_f32,
+        float32x4_t, vabsq_f32, vaddq_f32, vbslq_f32, vcleq_f32, vdivq_f32, vdupq_n_f32, vld1q_f32,
+        vmulq_f32, vst1q_f32, vsubq_f32,
     };
 
     use super::{Eight, LANES};
@@ -227,6 +249,16 @@ mod neon {
         #[inline(always)]
         fn size(self) -> Self {
             unsafe { Self(vabsq_f32(self.0), vabsq_f32(self.1)) }
+        }
+
+        #[inline(always)]
+        fn up_to(self, other: Self, yes: Self, no: Self) -> Self {
+            unsafe {
+                Self(
+                    vbslq_f32(vcleq_f32(self.0, other.0), yes.0, no.0),
+                    vbslq_f32(vcleq_f32(self.1, other.1), yes.1, no.1),
+                )
+            }
         }
     }
 }
@@ -287,6 +319,17 @@ pub mod plain {
         fn size(self) -> Self {
             self.with(self, |a, _| a.abs())
         }
+
+        #[inline(always)]
+        fn up_to(self, other: Self, yes: Self, no: Self) -> Self {
+            Self(std::array::from_fn(|k| {
+                if self.0[k] <= other.0[k] {
+                    yes.0[k]
+                } else {
+                    no.0[k]
+                }
+            }))
+        }
     }
 }
 
@@ -298,6 +341,12 @@ impl<V: Eight> Lanes<V> {
     #[inline(always)]
     pub fn zero() -> Self {
         Self(V::all(0.0))
+    }
+
+    /// The same value for each cell.
+    #[inline(always)]
+    pub fn all(value: f32) -> Self {
+        Self(V::all(value))
     }
 
     #[inline(always)]
@@ -329,6 +378,30 @@ impl<V: Eight> Lanes<V> {
     pub fn share(self, limit: f32) -> Self {
         let size = self.0.size();
         Self(size.over(size.plus(V::all(limit))))
+    }
+
+    /// `self / other`.
+    #[inline(always)]
+    pub fn over(self, other: Self) -> Self {
+        Self(self.0.over(other.0))
+    }
+
+    /// `|self|`.
+    #[inline(always)]
+    pub fn size(self) -> Self {
+        Self(self.0.size())
+    }
+
+    /// `yes` where the cell's value is at most `other`'s, else `no`.
+    #[inline(always)]
+    pub fn up_to(self, other: Self, yes: Self, no: Self) -> Self {
+        Self(self.0.up_to(other.0, yes.0, no.0))
+    }
+
+    /// The smaller of two values.
+    #[inline(always)]
+    pub fn least(self, other: Self) -> Self {
+        self.up_to(other, self, other)
     }
 }
 

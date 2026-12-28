@@ -48,6 +48,8 @@ run_layout() {
   echo "ok   one click on the design's tab showed its design ($1)"
 }
 
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 run_layout floating
 ui_finish 'UI design tab back from Home'

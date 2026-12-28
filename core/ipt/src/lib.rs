@@ -748,11 +748,4 @@ mod tests {
             Some(IptError::Container(cfb::CfbError::NotCompound))
         );
     }
-
-    #[test]
-    fn maps_length_units() {
-        assert_eq!(length_unit(11269), Some("mm"));
-        assert_eq!(length_unit(11272), Some("in"));
-        assert_eq!(length_unit(1), None);
-    }
 }

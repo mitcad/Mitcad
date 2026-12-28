@@ -31,3 +31,5 @@ face difference: 31
 # checks of 16.12.2026 (35 to 63 s); without it the row counted the
 # default 30 s and its part's limit was too short for it.
 check time: 39
+out of the test: every item, with the same allowances, is in the row 48ff426e, the last version of the design
+file size: 1146869

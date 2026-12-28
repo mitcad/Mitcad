@@ -11,6 +11,7 @@
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
+#include "KeptInUnit.hpp"
 #include "SimulationConditions.hpp"
 #include "SimulationUnits.hpp"
 
@@ -53,6 +54,9 @@ const QString kPerArea = QStringLiteral("per_area");
 const QString kAlong = QStringLiteral("along");
 const QString kEdited = QStringLiteral("edited");
 const QString kName = QStringLiteral("name");
+// The starts of a new pressure (MPa) and stiffness (N/mm, or N/mm³ per area).
+const QString kPressureStart = QStringLiteral("1");
+const QString kStiffnessStart = QStringLiteral("1000");
 // The stems of the names OK gives.
 const QString kElasticStem = QStringLiteral("Elastic");
 const QString kMassStem = QStringLiteral("Mass");
@@ -153,24 +157,27 @@ QVector<InputDef> pressureInputs(const std::function<Units()>& units) {
   return {
       choiceInput(kDistribution, MainWindow::tr("Distribution"),
                   {{kUniform, QStringLiteral("Uniform")}, {kLiquid, QStringLiteral("Liquid")}}, kUniform)
-          .withOnChange([](CommandState& state, const CommandContext&) {
+          .withOnChange([units](CommandState& state, const CommandContext&) {
             // A liquid's surface has no pressure on it unless one is given.
             const bool liquid = isLiquid(state);
-            if (state.text(kPressure) == (liquid ? QStringLiteral("1") : QStringLiteral("0"))) {
-              state.setText(kPressure, liquid ? QStringLiteral("0") : QStringLiteral("1"));
+            const QString start = startText(kPressureStart, units().stress);
+            if (state.text(kPressure) == (liquid ? start : QStringLiteral("0"))) {
+              state.setText(kPressure, liquid ? QStringLiteral("0") : start);
               // Its value is read again from the new text.
               state.setValue(kPressure, std::numeric_limits<double>::quiet_NaN());
             }
           })
           .withTooltip(MainWindow::tr("Uniform: the same everywhere; Liquid: growing with the depth below its surface")),
-      valueInput(kPressure, MainWindow::tr("Pressure (MPa)"), ValueKind::Unitless, QStringLiteral("1"))
+      valueInput(kPressure, MainWindow::tr("Pressure (MPa)"), ValueKind::Unitless, kPressureStart)
           .withLabel([units](const CommandState& state) {
             return MainWindow::tr("%1 (%2)").arg(
                 isLiquid(state) ? MainWindow::tr("Pressure on the Surface") : MainWindow::tr("Pressure"),
                 units().stress.name);
           })
+          .withDefaultInUnit(startsIn(&Units::stress))
+          .withKept(keptIn(units, &Units::stress))
           .withTooltipFor([](const CommandState& state) {
-            return isLiquid(state) ? MainWindow::tr("The gas pressure in a closed tank, on all of the picked faces, "
+            return isLiquid(state) ? MainWindow::tr("The gas pressure in a closed tank, on all the picked faces, "
                                                     "also above the liquid; 0: an open tank")
                                    : MainWindow::tr("Normal to the faces; positive pushes into the body");
           })
@@ -179,6 +186,7 @@ QVector<InputDef> pressureInputs(const std::function<Units()>& units) {
           .withLabel([units](const CommandState&) {
             return MainWindow::tr("%1 (%2)").arg(MainWindow::tr("Density"), units().density.name);
           })
+          .withKept(keptIn(units, &Units::density))
           .withAuto([](const CommandState&, const CommandContext&) { return MainWindow::tr("Water"); })
           .withVisible(isLiquid)
           .withTooltip(MainWindow::tr("The liquid's density; empty: water's")),
@@ -296,6 +304,14 @@ CommandDef MainWindow::elasticSupportCommand() {
   const auto unitOf = [](const simulate::Units& units, const CommandState& state) {
     return state.choice(kOver) == kPerArea ? units.stiffnessPerArea : units.stiffness;
   };
+  // A stiffness still at its start starts per area too, and back: the same
+  // number in the model's units, not in the design's (mitcad#7325).
+  const auto followOver = [this, unitOf](CommandState& state) {
+    const simulate::Units units = simulate::unitsFor(lengthUnit());
+    const bool perArea = state.choice(kOver) == kPerArea;
+    simulate::followStart(state, QStringLiteral("simulate.elastic"), kStiffness, kStiffnessStart,
+                          perArea ? units.stiffness : units.stiffnessPerArea, unitOf(units, state));
+  };
   def.inputs = {
       simulationNameInput(kElasticStem),
       selectionInput(kWhere, tr("Held"), SelectKind::Face, 1, 0)
@@ -304,18 +320,29 @@ CommandDef MainWindow::elasticSupportCommand() {
                   {{QStringLiteral("total"), QStringLiteral("All Faces Together")},
                    {kPerArea, QStringLiteral("Per Area")}},
                   QStringLiteral("total"))
+          .withOnChange([followOver](CommandState& state, const CommandContext&) { followOver(state); })
           .withTooltip(tr("Whether the force per unit of length is for all faces together or for each unit of area")),
-      valueInput(kStiffness, tr("Stiffness (N/mm)"), ValueKind::Unitless, QStringLiteral("1000"))
+      valueInput(kStiffness, tr("Stiffness (N/mm)"), ValueKind::Unitless, kStiffnessStart)
           .withLabel([this, unitOf](const CommandState& state) {
             return tr("%1 (%2)").arg(tr("Stiffness"), unitOf(simulate::unitsFor(lengthUnit()), state).name);
           })
+          .withDefaultInUnit(simulate::startsIn(&simulate::Units::stiffness))
+          .withKept(simulate::keptIn([this, unitOf](const CommandState& state) {
+            return unitOf(simulate::unitsFor(lengthUnit()), state);
+          }))
           .withStepMinimum(0.0, true)
           .withTooltip(tr("How much force it takes to press it in")),
       choiceInput(kAlong, tr("Gives"),
                   {{QStringLiteral("normal"), QStringLiteral("Along the Normal")},
                    {QStringLiteral("all"), QStringLiteral("In Every Direction")}},
                   QStringLiteral("normal"))
-          .withTooltip(tr("Along the Normal leaves the faces free to slide; In Every Direction holds them sideways too")),
+          .withTooltip(tr("Along the Normal lets faces slide, half as stiff sideways in a hole; In Every Direction holds")),
+  };
+  // Per Area made the default: the built-in stiffness starts per area too.
+  def.init = [followOver](CommandState& state, const CommandContext&) {
+    if (state.choice(kOver) == kPerArea) {
+      followOver(state);
+    }
   };
   def.load = [this](const QJsonObject& item, CommandState& state, const CommandContext&) {
     const simulate::Units units = simulate::unitsFor(lengthUnit());
@@ -370,12 +397,17 @@ CommandDef MainWindow::pointMassCommand() {
       return tr("%1 (%2)").arg(text, (simulate::unitsFor(lengthUnit()).*quantity).name);
     };
   };
+  const auto kept = [this](simulate::QuantityUnit simulate::Units::* quantity) {
+    return simulate::keptIn([this] { return simulate::unitsFor(lengthUnit()); }, quantity);
+  };
   def.inputs = {
       simulationNameInput(kMassStem),
       selectionInput(kWhere, tr("Carried By"), SelectKind::Face, 1, 0)
           .withTooltip(tr("The faces of the study's bodies it is fastened to")),
       valueInput(kMass, tr("Mass (kg)"), ValueKind::Unitless, QStringLiteral("1"))
           .withLabel(label(tr("Mass"), &simulate::Units::mass))
+          .withDefaultInUnit(simulate::startsIn(&simulate::Units::mass))
+          .withKept(kept(&simulate::Units::mass))
           .withStepMinimum(0.0, true)
           .withTooltip(tr("It weighs under Gravity, pulls under Rotation and vibrates in a modal study")),
       selectionInput(kPoint, tr("Center"), cmd::kPointKinds, 0, 1)
@@ -396,6 +428,7 @@ CommandDef MainWindow::pointMassCommand() {
     def.inputs.push_back(valueInput(QStringLiteral("j") + id, tr("Inertia %1 (kg·mm²)").arg(id.toUpper()),
                                     ValueKind::Unitless, QStringLiteral("0"))
                              .withLabel(label(tr("Inertia %1").arg(id.toUpper()), &simulate::Units::inertia))
+                             .withKept(kept(&simulate::Units::inertia))
                              .withStepMinimum(0.0)
                              .withVisible([kInertia](const CommandState& state) { return state.checked(kInertia); })
                              .withTooltip(tr("Its moment of inertia about %1 through its center").arg(id.toUpper())));
@@ -450,7 +483,7 @@ CommandDef MainWindow::pointMassCommand() {
     }
     return item;
   };
-  def.build = [this, kMass, kInertia, itemOf](const CommandState& state, const CommandContext& context) -> Built {
+  def.build = [this, kPoint, kMass, kInertia, itemOf](const CommandState& state, const CommandContext& context) -> Built {
     if (!(state.value(kMass) > 0.0)) {
       return Built::failure(tr("Set a mass above 0."), kMass);
     }
@@ -460,6 +493,12 @@ CommandDef MainWindow::pointMassCommand() {
         if (valueOf(state, id, 0.0) < 0.0) {
           return Built::failure(tr("A moment of inertia is not negative."), id);
         }
+      }
+      // A picked center is in the design's axes, its moments of inertia are
+      // not.
+      if (!state.items(kPoint).isEmpty() && state.object(kEdited).value(QStringLiteral("frame")).isObject()) {
+        return Built::failure(tr("Type the center instead of picking it: the moments of inertia are about the axes of a coordinate system."),
+                              kPoint);
       }
     }
     // Drawn before OK (mitcad#6728); not while its center is nowhere.

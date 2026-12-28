@@ -79,6 +79,10 @@ pub struct SpatialEditReport {
     /// dimension's new value uses them (mitcad#1535), as a planar sketch's
     /// edit reports them.
     pub kept: Vec<KeptParameter>,
+    /// Each curve a Break split and the pieces after it, in order along it
+    /// (mitcad#6979): a later feature's path or curves that list the curve
+    /// take them too.
+    pub broken: Vec<(EntityUid, Vec<EntityUid>)>,
 }
 
 /// One segment of a route: a line from `start` to `end` with what is asked
@@ -1540,7 +1544,7 @@ impl<'a> SpatialEdit<'a> {
                 let radius = norm(radial);
                 if radius <= SPATIAL_MIN_SEGMENT {
                     return Err(format!(
-                        "the start is at the centre: the radius must be longer than \
+                        "the start is at the center: the radius must be longer than \
                          {SPATIAL_MIN_SEGMENT} mm"
                     ));
                 }
@@ -1596,7 +1600,7 @@ impl<'a> SpatialEdit<'a> {
         };
         if end == start || end == center || start == center {
             return Err(
-                "an arc needs a centre, a start and an end that are three points".to_owned(),
+                "an arc needs a center, a start and an end that are three points".to_owned(),
             );
         }
         let c = self.position(center)?;
@@ -3255,3 +3259,13 @@ impl SpatialEdit<'_> {
         Ok(())
     }
 }
+
+// Trim, Extend and Break (mitcad#6979).
+mod cut;
+pub use cut::{
+    CutMade, ExtendMade, Extension, REACH, ShownSketch, SpatialBreakAt, SpatialExtendTo, TrimPick,
+    break_places, extension, extension_piece, not_reached, trim_piece,
+};
+// Offset of a chain in one plane (mitcad#6979).
+mod offset;
+pub use offset::{SpatialOffsetMade, SpatialOffsetRequest};

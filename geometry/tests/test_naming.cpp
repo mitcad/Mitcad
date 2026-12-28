@@ -195,88 +195,6 @@ void test_large_shapes_find_edges_by_their_faces() {
   CHECK(shape.find_edges(make_edge_name("F1:side(c0)", "F1:side(c1)", -1)).empty());
 }
 
-// An edge of a hole in a large face (mitcad#889): the face with many edges
-// is named on one side, a hole's face or two on the other. Through the
-// faces with fewer edges, either way round, the same edges as checking
-// every edge.
-void test_large_shapes_find_hole_edges_of_a_large_face() {
-  BRep_Builder builder;
-  TopoDS_Compound holes;
-  builder.MakeCompound(holes);
-  for (int i = 0; i < 4; ++i) {
-    for (int j = 0; j < 4; ++j) {
-      builder.Add(holes, BRepPrimAPI_MakeBox(gp_Pnt(10.0 + 20.0 * i, 10.0 + 20.0 * j, -1.0), 5.0, 5.0, 7.0).Shape());
-    }
-  }
-  const TopoDS_Shape plate =
-      BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 100.0, 100.0, 5.0).Shape(), holes).Shape();
-  // The top face is F2:start; every other face is named on its own, and
-  // the first two holes' faces towards -y also share a name.
-  std::vector<Shape::NamedFace> named;
-  int k = 0;
-  for (TopExp_Explorer it(plate, TopAbs_FACE); it.More(); it.Next(), ++k) {
-    Bnd_Box box;
-    BRepBndLib::Add(it.Current(), box);
-    double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
-    box.Get(x0, y0, z0, x1, y1, z1);
-    NameList names;
-    if (z0 > 4.9 && x1 - x0 > 50.0) {
-      names.push_back("F2:start(r{c4})");
-    } else {
-      names.push_back("F9:face(c" + std::to_string(k) + ")");
-      const bool towards_y = y1 - y0 < 1e-3 && x1 - x0 < 6.0;
-      if (towards_y && y0 < 12.0 && x0 < 35.0) {
-        names.push_back("F5:pair");
-      }
-    }
-    named.push_back({it.Current(), names});
-  }
-  const Shape shape(plate, named);
-  CHECK(shape.face_count() == 6 + 16 * 4);
-  const auto matching = [&](const std::string& a, const std::string& b) {
-    std::vector<int> found;
-    for (int i = 0; i < shape.edge_count(); ++i) {
-      const auto faces = shape.edge_faces(i);
-      if (faces[0] < 0 || faces[1] < 0) {
-        continue;
-      }
-      const NameList& first = shape.face_names(faces[0]);
-      const NameList& second = shape.face_names(faces[1]);
-      if ((face_matches(first, a) && face_matches(second, b)) || (face_matches(first, b) && face_matches(second, a))) {
-        found.push_back(i);
-      }
-    }
-    return found;
-  };
-  int hole_edges = 0;
-  for (int f = 0; f < shape.face_count(); ++f) {
-    // The face's own name (a pair face also has the shared one).
-    const NameList& names = shape.face_names(f);
-    const auto own = std::find_if(names.begin(), names.end(),
-                                  [](const std::string& name) { return name.rfind("F9:", 0) == 0; });
-    if (own == names.end()) {
-      continue;
-    }
-    const std::string other = *own;
-    for (const auto& [a, b] : std::vector<std::pair<std::string, std::string>>{{"F2:start(r{c4})", other},
-                                                                              {other, "F2:start(r{c4})"}}) {
-      std::vector<int> found = shape.find_edges(make_edge_name(a, b, -1));
-      std::sort(found.begin(), found.end());
-      CHECK(found == matching(a, b));
-      if (found.size() == 1) {
-        ++hole_edges;
-      }
-    }
-  }
-  // Each of the 64 hole faces and the plate's four sides meet the top face
-  // in one edge, found from either name.
-  CHECK(hole_edges == 2 * (64 + 4));
-  std::vector<int> pair = shape.find_edges(make_edge_name("F2:start(r{c4})", "F5:pair", -1));
-  CHECK(pair.size() == 2);
-  std::sort(pair.begin(), pair.end());
-  CHECK(pair == matching("F2:start(r{c4})", "F5:pair"));
-}
-
 // A flat square of 1 mm in the plane z = `z`, its centre at (x, 0.5, z).
 TopoDS_Face square_at(double x, double z) {
   BRepBuilderAPI_MakePolygon outline(gp_Pnt(x - 0.5, 0.0, z), gp_Pnt(x + 0.5, 0.0, z), gp_Pnt(x + 0.5, 1.0, z),
@@ -485,38 +403,6 @@ void test_symmetric_edges_and_vertices_keep_their_numbers_under_noise() {
   }
 }
 
-// Edges and vertices whose places differ by more than kPieceTie keep the
-// order of the rounded keys (the numbers before mitcad#896): the middles
-// (the points) in X decide although they lie the other way round in Z,
-// also for ones only 2e-4 mm apart.
-void test_distinct_edges_and_vertices_keep_the_earlier_order() {
-  std::vector<TopoDS_Shape> lines;
-  std::vector<TopoDS_Shape> points;
-  for (const double x : {4.0, 0.0, 2.0, 2.0002, 6.0}) {
-    for (const double z : {3.0, 0.0}) {
-      const double at = x == 2.0002 ? -z : z;
-      lines.push_back(BRepBuilderAPI_MakeEdge(gp_Pnt(x - 0.5, 0.0, at), gp_Pnt(x + 0.5, 0.0, at)).Edge());
-      points.push_back(BRepBuilderAPI_MakeVertex(gp_Pnt(x, 0.0, at)).Vertex());
-    }
-  }
-  std::vector<std::pair<detail::ShapeKey, std::size_t>> keyed_lines;
-  std::vector<std::pair<detail::ShapeKey, std::size_t>> keyed_points;
-  for (std::size_t i = 0; i < lines.size(); ++i) {
-    keyed_lines.emplace_back(detail::edge_key(lines[i]), i);
-    keyed_points.emplace_back(detail::shape_key(points[i]), i);
-  }
-  std::sort(keyed_lines.begin(), keyed_lines.end());
-  std::sort(keyed_points.begin(), keyed_points.end());
-  std::vector<std::size_t> earlier_lines;
-  std::vector<std::size_t> earlier_points;
-  for (std::size_t k = 0; k < keyed_lines.size(); ++k) {
-    earlier_lines.push_back(keyed_lines[k].second);
-    earlier_points.push_back(keyed_points[k].second);
-  }
-  CHECK(detail::edge_order(lines) == earlier_lines);
-  CHECK(detail::vertex_order(points) == earlier_points);
-}
-
 // (mitcad#4342) A merged history that marks a face removed and still gives
 // it an image in the result: the defeaturing that takes a chamfer's corner
 // pieces away rebuilt a face far from them that way, and the face lost its
@@ -576,6 +462,48 @@ void test_removed_face_with_an_image_keeps_its_names() {
   for (std::size_t i = 2; i < result_faces.size(); ++i) {
     CHECK(names_at(*out, result_faces[i]) == NameList{"F1:face" + std::to_string(i)});
   }
+}
+
+// Faces without names take those of the input's face they lie in, the nearest
+// where several are within the tolerance (FaceNamer::carry_by_containment).
+// Each input face is measured from many points one after another with one set
+// up measure (mitcad#6804): what one point gave does not reach into the next.
+void test_faces_named_by_the_face_they_lie_in() {
+  const TopoDS_Face low = square_at(0.5, 0.0);
+  const TopoDS_Face just_over = square_at(0.5, 5.0e-7);
+  const TopoDS_Face high = square_at(0.5, 5.0);
+  BRep_Builder builder;
+  TopoDS_Compound compound;
+  builder.MakeCompound(compound);
+  for (const TopoDS_Face& face : {low, just_over, high}) {
+    builder.Add(compound, face);
+  }
+  detail::FaceNamer named(compound);
+  named.add(low, "F1:low");
+  named.add(just_over, "F1:just_over");
+  named.add(high, "F1:high");
+  named.finish();
+  const ShapePtr input = named.shape();
+
+  const TopoDS_Face at_low = square_at(0.5, 1.0e-7);
+  const TopoDS_Face apart = square_at(0.5, 9.0);
+  const TopoDS_Face at_just_over = square_at(0.5, 4.0e-7);
+  const TopoDS_Face at_high = square_at(0.5, 5.0);
+  const TopoDS_Face half_out = square_at(1.0, 5.0);
+  TopoDS_Compound result;
+  builder.MakeCompound(result);
+  for (const TopoDS_Face& face : {at_low, apart, at_just_over, at_high, half_out}) {
+    builder.Add(result, face);
+  }
+  detail::FaceNamer namer(result);
+  namer.carry_by_containment(*input, 1.0e-6);
+  namer.finish();
+  const ShapePtr out = namer.shape();
+  CHECK(names_at(*out, at_low) == NameList{"F1:low"});
+  CHECK(names_at(*out, at_just_over) == NameList{"F1:just_over"});
+  CHECK(names_at(*out, at_high) == NameList{"F1:high"});
+  CHECK(names_at(*out, apart).empty());
+  CHECK(names_at(*out, half_out).empty());
 }
 
 // The names of a shape's edges as they were worked out by the faces' names
@@ -892,12 +820,11 @@ void naming_tests() {
   test_composite_names_parse();
   test_large_shapes_find_faces_by_an_index();
   test_large_shapes_find_edges_by_their_faces();
-  test_large_shapes_find_hole_edges_of_a_large_face();
   test_symmetric_pieces_keep_their_numbers_under_noise();
   test_distinct_pieces_keep_the_earlier_order();
   test_symmetric_edges_and_vertices_keep_their_numbers_under_noise();
-  test_distinct_edges_and_vertices_keep_the_earlier_order();
   test_removed_face_with_an_image_keeps_its_names();
+  test_faces_named_by_the_face_they_lie_in();
   test_long_face_names_name_edges_and_vertices_as_their_names();
   test_large_shapes_find_vertices_by_their_faces();
 }

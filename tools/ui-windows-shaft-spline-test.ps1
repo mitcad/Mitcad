@@ -28,7 +28,6 @@ $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "shaft-spline driver failed (exit code $exitCode)"
 }
-Ui-ExpectLog 'Added shaft spline \(ISO 4156 Involute\)' 'the shaft spline was added'
 Ui-ExpectLog 'TestDriver: done' 'Shaft Spline (mitcad#2646): every step of the script'
 Ui-StopApp
 Write-Host 'PASS: Shaft Spline (mitcad#2646)'

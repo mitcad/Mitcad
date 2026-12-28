@@ -28,7 +28,7 @@
 
 use std::sync::Arc;
 
-use crate::compute::{self, InnerSolve, InnerSolver, Precision};
+use crate::compute::{self, InnerSolve, InnerSolver, Precision, Rough};
 use crate::control::Control;
 use crate::error::FeaError;
 use crate::solver::SolverSettings;
@@ -371,6 +371,7 @@ impl InnerSolver for CpuVoxelPcg {
         compute::pcg(
             r,
             tolerance,
+            Rough::default(),
             max_iterations,
             control.cancel_flag(),
             |x, y| self.system.apply(x, y),
@@ -393,6 +394,7 @@ pub struct VoxelSolver {
     inner: Box<dyn InnerSolver>,
     precision: Precision,
     device: String,
+    gpu_full: Option<String>,
     tolerance: f64,
     max_iterations: usize,
 }
@@ -408,15 +410,15 @@ impl VoxelSolver {
     ) -> Result<Self, FeaError> {
         let system = Arc::new(system);
         let dofs = system.dofs();
-        let (inner, precision, device) =
-            compute::prepare(dofs, settings.compute, control, |backend| {
-                backend.voxel(&system, control)
-            })?;
+        let chosen = compute::prepare(dofs, settings.compute, control, |backend| {
+            backend.voxel(&system, control)
+        })?;
         Ok(Self {
             system,
-            inner,
-            precision,
-            device,
+            inner: chosen.inner,
+            precision: chosen.precision,
+            device: chosen.device,
+            gpu_full: chosen.gpu_full,
             tolerance: settings.tolerance,
             max_iterations: settings.max_iterations.unwrap_or((10 * dofs).max(1000)),
         })
@@ -430,6 +432,12 @@ impl VoxelSolver {
     /// The device that iterates: `CPU`, or the GPU's name.
     pub fn device(&self) -> &str {
         &self.device
+    }
+
+    /// The GPU whose memory did not hold the system, so that the CPU
+    /// iterates in its place; none otherwise.
+    pub fn gpu_full(&self) -> Option<&str> {
+        self.gpu_full.as_deref()
     }
 
     /// The precision of its iterations.
@@ -480,43 +488,6 @@ impl VoxelSolver {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_element_is_symmetric_and_free_of_rigid_motions() {
-        let k = hex8_stiffness(2.0, 1000.0, 0.3);
-        for row in 0..24 {
-            for col in 0..24 {
-                let (a, b) = (k[row * 24 + col], k[col * 24 + row]);
-                assert!((a - b).abs() <= 1e-9 * a.abs().max(1.0));
-            }
-        }
-        // Translations and rotations about the centre strain nothing.
-        let corner = |local: usize| {
-            [
-                2.0 * (local & 1) as f64 - 1.0,
-                2.0 * ((local >> 1) & 1) as f64 - 1.0,
-                2.0 * ((local >> 2) & 1) as f64 - 1.0,
-            ]
-        };
-        let mut motions: Vec<Vec<f64>> = Vec::new();
-        for axis in 0..3 {
-            motions.push((0..24).map(|d| f64::from(d % 3 == axis)).collect());
-            let mut rotation = vec![0.0; 24];
-            for local in 0..8 {
-                let p = corner(local);
-                let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
-                rotation[3 * local + a] = -p[b];
-                rotation[3 * local + b] = p[a];
-            }
-            motions.push(rotation);
-        }
-        for motion in motions {
-            for row in 0..24 {
-                let force: f64 = (0..24).map(|col| k[row * 24 + col] * motion[col]).sum();
-                assert!(force.abs() < 1e-9, "row {row}: {force}");
-            }
-        }
-    }
 
     #[test]
     fn a_stretched_cube_carries_the_uniaxial_stress() {

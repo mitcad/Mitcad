@@ -11,3 +11,5 @@
 parametric: #1,#3,#4,#5,#8,#10,#11,#13,#14
 check memory: 2494
 check time: 49
+out of the test: an earlier version of c344e751, which has the same items and more
+file size: 141534

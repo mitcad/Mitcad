@@ -271,9 +271,8 @@ if [ -n "${MITCAD_IPT_CORPUS:-}" ]; then
   done
 fi
 if [ -z "$IPT" ]; then
-  echo "skip the .ipt draft: MITCAD_IPT_CORPUS has no part d0027e64"
-  ui_finish "UI Draft pull direction and fixed edges"
-  exit 0
+  echo "skipped: the part of the .ipt draft is not here (MITCAD_IPT_CORPUS has no part d0027e64)"
+  exit 77
 fi
 cp "$IPT" "$WORK/drafted.ipt" || ui_fail "cannot copy the part"
 ui_start_app --open "$WORK/drafted.ipt" --no-native-dialogs

@@ -102,9 +102,6 @@ the walked blend's approximation.
   the small half torus with the notch 1e-4, 1e-3, 1e-2 and 0.05 clear of
   the seam, both rims and the notch's edge rounded 0.084: one valid solid
   each, the volume taken within 2e-5 of the notch turned 0.3 rad away.
-- `cli.fillet_small_torus_rims_and_notch_edge_consumed_beside_the_seam`:
-  the stress corpus' S9202 and S9875 (the same commands) with MitCad's
-  commands, ok, the lab's volume.
 - OCCT lab case `3816-small-torus-rim-consuming-a-notch-edge-at-the-seam`:
   the rows above and the reference. Of the lab's shared set (180 cases)
   only the rows of this body in 3304's and 3788's cases change (0.0437211

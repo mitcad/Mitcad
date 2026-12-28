@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! A table as CSV (mitcad#804) in the model, on the mock kernel: a round
 //! trip with every unit kind, a `;`-separated file with decimal commas,
-//! units in cells, inferred columns and renamed column names, refused
-//! cells, and an import refused because a key in use disappears. They use
-//! the tables of mitcad#803 and the lookups of mitcad#802 (`XLOOKUP`,
-//! `INDEX`, `MATCH`); the CSV alone is tested in `tables_csv::tests`.
+//! the summary's counts, refused cells, and an import refused because a key
+//! in use disappears. They use the tables of mitcad#803 and the lookups of
+//! mitcad#802 (`XLOOKUP`, `INDEX`, `MATCH`); the CSV alone (units in
+//! cells, inferred columns, renamed column names) is tested in
+//! `tables_csv::tests`.
 
 use crate::Document;
 use crate::document::TableCsvChange;
@@ -85,60 +86,15 @@ fn a_semicolon_separated_file_with_decimal_commas() {
 }
 
 #[test]
-fn units_in_cells_inferred_columns_and_renamed_column_names() {
+fn a_summary_counts_the_renamed_and_the_inferred_columns() {
+    // (The columns and the cells themselves: `tables_csv::tests`.)
     let csv = "Size,Head diameter [mm],Length,Count,d [mm],d [mm]\n\
                M3,0.25 in,10 mm,2,3,3.1\n\
                M4,7,0.5 in,3,4,4.1\n";
-    let mut doc = new_doc();
-    let preview = doc.preview_table_csv("Parts", csv).unwrap();
-    let columns: Vec<(&str, Option<&str>, String, bool)> = preview
-        .columns
-        .iter()
-        .map(|c| {
-            (
-                c.name.as_str(),
-                c.renamed.as_deref(),
-                c.unit.to_string(),
-                c.inferred,
-            )
-        })
-        .collect();
-    assert_eq!(
-        columns,
-        [
-            ("Size", None, "Text".to_owned(), true),
-            (
-                "Head diameter",
-                Some("Head_diameter"),
-                "mm".to_owned(),
-                false
-            ),
-            ("Length", None, "mm".to_owned(), true),
-            ("Count", None, String::new(), true),
-            ("d", None, "mm".to_owned(), false),
-            ("d", Some("d_1"), "mm".to_owned(), false),
-        ]
-    );
-    let number = |row: usize, column: usize| match &preview.rows[row][column] {
-        crate::tables_csv::CsvCell::Number(n) => *n,
-        other => panic!("not a number: {other:?}"),
-    };
-    // `0.25 in` in an mm column is 6.35; `0.5 in` in an inferred one 12.7.
-    assert!(close(number(0, 1), 6.35));
-    assert!(close(number(0, 2), 10.0));
-    assert!(close(number(1, 2), 12.7));
-    assert!(close(number(1, 3), 3.0));
+    let preview = new_doc().preview_table_csv("Parts", csv).unwrap();
     assert_eq!(
         preview.summary(),
         "new table Parts: 6 columns, 2 rows, 2 renamed, 3 inferred"
-    );
-    doc.import_table_csv("Parts", csv).unwrap();
-    let (exported, _) = doc.table_csv("Parts").unwrap();
-    assert!(
-        exported.starts_with(
-            "Size [Text],Head_diameter [mm],Length [mm],Count [],d [mm],d_1 [mm]\r\nM3,"
-        ),
-        "{exported}"
     );
 }
 

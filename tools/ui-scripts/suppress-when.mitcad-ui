@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: MIT
+# Suppress When on a linked design's feature (mitcad#7370, GitHub
+# mitcad/Mitcad#2038) on suppress-when.json: Base11 is the feature of a
+# linked 20 mm cube, which Suppress When refused as an edit of the linked
+# file, after its dialog had closed.
+#   1. Armour_Config (Forks, Wedge) made an option in Configurations.
+#   2. Suppress When from the timeline: Cancel sets nothing; a text alone is
+#      refused in the dialog, its text kept, nothing in the message band; the
+#      Formula Editor refuses it too, and shows 'Wedge' in the comparison as
+#      a text beside the value 0; OK keeps the condition while it gives 0:
+#      the fx badge, one row in Bindings, the reopened dialog's text.
+#   3. Wedge in the Configuration bar suppresses Base11, Forks restores it.
+#   4. The Bindings tab's Edit: 1 suppresses at once; Undo and Redo.
+#   5. Saved with the comparison, for suppress-when-reopened.mitcad-ui.
+# Run by tools/ui-suppress-when-test.sh (Linux),
+# tools/ui-windows-suppress-when-test.ps1 and
+# tools/ui-macos-suppress-when-test.sh.
+wait-idle
+expect-ever '^Timeline Base11 at '
+expect-model-bodies 1 8000
+
+# 1. The option.
+mark
+command solid.configurations
+focus-dialog '^Configurations$'
+button '^Add Option$' configurationsAddOption
+focus-dialog '^Add Option$'
+key Return
+wait-log '^Configurations added option Armour_Config$'
+focus-dialog '^Configurations$'
+button '^Close$' configurationsClose
+focus-main
+wait-log '^Configuration bar: Armour_Config = Forks '
+wait-idle
+capture-undo-depth before
+
+# 2. Cancel.
+mark
+context-menu-logged '^Timeline Base11 at ' 'Suppress When'
+focus-dialog '^Suppress Base11 When$'
+expect-log '^Condition dialog Suppress Base11 When: none$'
+expect-widget-property bindingCondition placeholderText "Color == 'Black'"
+focus-widget bindingCondition
+type '1'
+button '^Cancel$'
+focus-main
+expect-undo-depth ${before} 0
+
+# A text alone: refused where it is typed.
+mark
+context-menu-logged '^Timeline Base11 at ' 'Suppress When'
+focus-dialog '^Suppress Base11 When$'
+focus-widget bindingCondition
+type "'Wedge'"
+button '^OK$'
+wait-log '^Suppress When of Base11 refused: '
+focus-dialog '^Suppress Base11 When$'
+expect-widget-property bindingConditionProblem visible true
+expect-widget-property bindingCondition text "'Wedge'"
+expect-no-log '^Status error'
+expect-undo-depth ${before} 0
+
+# The Formula Editor.
+button '^Formula Editor$'
+focus-dialog '^Formula Editor$'
+button '^OK$'
+focus-dialog '^Formula Editor$'
+expect-widget-property formulaText plainText "'Wedge'"
+expect-widget-property formulaValue text 'Value: '
+focus-widget formulaText
+key ctrl+a
+mark
+type "Armour_Config == 'Wedge'"
+wait-log "^Formula part: 'Wedge' → Wedge$"
+expect-widget-property formulaValue text 'Value: 0'
+expect-widget-property formulaError text ''
+button '^OK$'
+wait-log "^Condition from the Formula Editor: Armour_Config == 'Wedge'$"
+focus-dialog '^Suppress Base11 When$'
+button '^OK$'
+wait-log "^Suppress Base11 when Armour_Config == 'Wedge'$"
+focus-main
+wait-log '^Timeline fx Base11 at '
+expect-undo-depth ${before} 1
+expect-model-text '{"query": "timeline"}' features.name=Base11.suppressed '^false$'
+expect-model-bodies 1 8000
+
+# Kept: the reopened dialog and the Bindings tab.
+mark
+context-menu-logged '^Timeline Base11 at ' 'Suppress When'
+focus-dialog '^Suppress Base11 When$'
+expect-widget-property bindingCondition text "Armour_Config == 'Wedge'"
+button '^Cancel$'
+focus-main
+mark
+command solid.configurations
+focus-dialog '^Configurations$'
+wait-log '^Configurations binding Base11 Suppressed: when Armour_Config = Wedge; now not suppressed$'
+expect-log '^Configurations bindings status: 1 binding$'
+button '^Close$' configurationsClose
+focus-main
+
+# 3. The option switched.
+mark
+qt-choice configurationChooser_Armour_Config 'Wedge'
+wait-log '^Configuration chosen: Armour_Config = Wedge$'
+wait-idle
+expect-model-text '{"query": "timeline"}' features.name=Base11.suppressed '^true$'
+expect-model-bodies 0 0
+mark
+qt-choice configurationChooser_Armour_Config 'Forks'
+wait-log '^Configuration chosen: Armour_Config = Forks$'
+wait-idle
+expect-model-text '{"query": "timeline"}' features.name=Base11.suppressed '^false$'
+expect-model-bodies 1 8000
+
+# 4. A plain 1, from the Bindings tab.
+capture-undo-depth compared
+mark
+command solid.configurations
+focus-dialog '^Configurations$'
+expect-ever '^Configurations tab Bindings at '
+dialog-click-logged '^Configurations tab Bindings at '
+button '^Edit$' configurationsBindingsEdit
+focus-dialog '^Suppress Base11 When$'
+focus-widget bindingCondition
+key ctrl+a
+type '1'
+button '^OK$'
+wait-log '^Suppress Base11 when 1$'
+focus-dialog '^Configurations$'
+button '^Close$' configurationsClose
+focus-main
+wait-idle
+expect-model-text '{"query": "timeline"}' features.name=Base11.suppressed '^true$'
+expect-model-bodies 0 0
+expect-undo-depth ${compared} 1
+command edit.undo
+expect-undo-depth ${compared} 0
+expect-model-text '{"query": "timeline"}' features.name=Base11.suppressed_when "^Armour_Config == 'Wedge'$"
+expect-model-bodies 1 8000
+command edit.redo
+expect-undo-depth ${compared} 1
+expect-model-text '{"query": "timeline"}' features.name=Base11.suppressed_when '^1$'
+expect-model-bodies 0 0
+command edit.undo
+expect-undo-depth ${compared} 0
+
+# 5. Saved while the condition gives 0.
+command file.save
+wait-idle
+expect-document-modified no
+expect-never 'TestDriver: FAIL'

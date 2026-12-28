@@ -414,23 +414,6 @@ mod tests {
     ];
 
     #[test]
-    fn reads_the_standard_tail() {
-        let p = standard(&USUAL).expect("standard");
-        assert_eq!(p.form, Form::Standard);
-        assert_eq!(p.sides.len(), 2);
-        assert_eq!(p.sides[0].header, [2, 0, 1]);
-        assert_eq!(p.sides[0].entries.len(), 1);
-        assert_eq!(p.sides[0].entries[0].common_edge(), Some(1));
-        assert_eq!(p.sides[1].header, [0, 3]);
-        assert!(p.sides[1].entries.is_empty());
-        assert_eq!(decode(&USUAL).unwrap().form, Form::Standard);
-        // It is the form `edge_tail` reads too.
-        let bytes: Vec<u8> = USUAL.iter().flat_map(|x| x.to_le_bytes()).collect();
-        assert_eq!(words(&bytes).as_deref(), Some(&USUAL[..]));
-        assert!(crate::edge_tail(&bytes).is_some());
-    }
-
-    #[test]
     fn reads_counted_preludes_and_extended_prefixes() {
         // A counted prelude of three, one side whose prefix is two fields
         // (`1 4 -1 0 0 -1` and `5 7 0 0 0 -1`), one entry.

@@ -22,6 +22,7 @@
 #include <gp_Pnt.hxx>
 
 #include "../framework/CommandRegistry.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../view/ViewReveal.hpp"
 #include "SketchChains.hpp"
 #include "SketchOverlay.hpp"
@@ -411,7 +412,8 @@ bool SketchController::selectChainAt(const QPointF& screen, Qt::KeyboardModifier
     }
   } catch (const std::exception& failure) {
     // The open chain then.
-    qDebug().noquote() << QStringLiteral("sketch_loop of %1: %2").arg(id, QString::fromUtf8(failure.what()));
+    qDebug().noquote() << QStringLiteral("sketch_loop of %1: %2")
+                              .arg(id, logname::text(QString::fromUtf8(failure.what())));
   }
   const QStringList chain = doubleClickChain(m_model, id, loop);
   const bool adding = modifiers.testFlag(Qt::ControlModifier) || modifiers.testFlag(Qt::ShiftModifier);

@@ -12,6 +12,7 @@
 #include <QThread>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "../web/WebPage.hpp"
 #include "RecentDesigns.hpp"
 
@@ -79,7 +80,7 @@ void makeViewer(QObject* context, const QStringList& designs,
   QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
   QObject::connect(worker, &QThread::finished, context, [folder, made, failed, done = std::move(done)] {
     for (const QString& failure : std::as_const(*failed)) {
-      qWarning().noquote() << QStringLiteral("Start page publish: no 3D view of %1").arg(failure);
+      qWarning().noquote() << QStringLiteral("Start page publish: no 3D view of %1").arg(logname::text(failure));
     }
     done(folder, *made);
   });

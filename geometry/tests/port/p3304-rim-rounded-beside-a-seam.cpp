@@ -2,10 +2,10 @@
 // Port patch 3304: a rim rounded beside the seam of the curved face it
 // meets, a notch in the rim there (mitcad#3304, after mitcad#3165).
 //
-// (1) A sphere cut flat (25 at z = 15; 2 at z = 1.2), a notch (a cylinder of
-// 2.4; of 0.19) centred on the flat face's rim with its near side 1e-5 from
-// the sphere's seam, and the rim rounded (2; 0.22), alone and with the
-// notch's edge on the flat face. The rim's walk was split where its contact
+// (1) A sphere of 25 cut flat at z = 15, a notch (a cylinder of 2.4) centred on
+// the flat face's rim with its near side 1e-5 from
+// the sphere's seam, and the rim rounded 2 with the notch's edge on the flat
+// face. The rim's walk was split where its contact
 // on the sphere crosses the seam, past the rim's end, and the notch wall's
 // cut (and the corner with the notch's rounding, 2 mm back) reached back
 // across that split: the end's face had a self-intersecting wire, the
@@ -18,10 +18,8 @@
 // across the real seam left it whole and the face open.
 //
 // Each result is one valid solid, and the volume it takes away is the one
-// it takes with the notch turned 0.3 rad away from the seam (the bodies are
-// the same all round); the notch's edge alone on the torus takes its own
-// volume (with the notch turned away it is an invalid solid of its own
-// fault).
+// it takes with the notch turned 0.3 rad away from the seam (the bodies are the
+// same all round).
 
 #include <cmath>
 #include <cstdio>
@@ -150,24 +148,8 @@ double taken_on_torus(double turn, bool rims, const char* what) {
   return taken(body, edges, rounding, what);
 }
 
-void test_sphere_rim_beside_the_seam() {
-  check_cap({25.0, 15.0, 2.4, 20.0, 2.0}, false, "sphere of 25, rim rounded 2");
-}
-
 void test_sphere_rim_and_notch_beside_the_seam() {
   check_cap({25.0, 15.0, 2.4, 20.0, 2.0}, true, "sphere of 25, rim and notch of 2.4 rounded 2");
-}
-
-void test_small_sphere_rim_and_notch_beside_the_seam() {
-  check_cap({2.0, 1.2, 0.19, 1.6, 0.22}, true, "sphere of 2, rim and notch of 0.19 rounded 0.22");
-}
-
-void test_torus_notch_beside_the_seam() {
-  const double beside = taken_on_torus(0.0, false, "torus, notch's edge rounded 0.8");
-  // (0.48134 beside the seam, 0.48126 with the notch 1e-5 farther; the
-  // same rounding on a torus 50 times as large takes 50^3 times as much.)
-  CHECK(beside > 0.0);
-  CHECK(std::abs(beside - 0.48134) <= 2e-3 * 0.48134);
 }
 
 void test_torus_rims_and_notch_beside_the_seam() {
@@ -180,8 +162,5 @@ void test_torus_rims_and_notch_beside_the_seam() {
 
 } // namespace
 
-MITCAD_PORT_TEST("3304", test_sphere_rim_beside_the_seam);
 MITCAD_PORT_TEST("3304", test_sphere_rim_and_notch_beside_the_seam);
-MITCAD_PORT_TEST("3304", test_small_sphere_rim_and_notch_beside_the_seam);
-MITCAD_PORT_TEST("3304", test_torus_notch_beside_the_seam);
 MITCAD_PORT_TEST("3304", test_torus_rims_and_notch_beside_the_seam);

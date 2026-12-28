@@ -172,6 +172,7 @@ fn import<K: Kernel>(
         exported: 0,
         defaults: DrawingDefaults::default(),
         cut_sheet: None,
+        instructions: None,
         drafting: DrawingDrafting::of(drafting),
     };
     let uid = doc.add_drawing(drawing)?;

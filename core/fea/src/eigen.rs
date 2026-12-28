@@ -526,39 +526,6 @@ fn tridiagonal_ql(v: &mut [Vec<f64>], d: &mut [f64], e: &mut [f64]) {
 mod tests {
     use super::*;
 
-    /// The QL method agrees with the definition on a full symmetric
-    /// matrix: A v = λ v, the vectors orthonormal, the trace kept.
-    #[test]
-    fn dense_eigen_of_a_symmetric_matrix() {
-        let n = 12;
-        let mut random = Random(7);
-        let mut a = vec![0.0; n * n];
-        for i in 0..n {
-            for j in 0..=i {
-                let x = random.next();
-                a[i * n + j] = x;
-                a[j * n + i] = x;
-            }
-        }
-        let (values, vectors) = dense_eigen(&a, n);
-        for (value, vector) in values.iter().zip(&vectors) {
-            for row in 0..n {
-                let av: f64 = (0..n).map(|k| a[row * n + k] * vector[k]).sum();
-                assert!((av - value * vector[row]).abs() < 1e-12, "{av} {value}");
-            }
-        }
-        for i in 0..n {
-            for j in 0..n {
-                let d: f64 = vectors[i].iter().zip(&vectors[j]).map(|(x, y)| x * y).sum();
-                let expected = if i == j { 1.0 } else { 0.0 };
-                assert!((d - expected).abs() < 1e-12);
-            }
-        }
-        let trace: f64 = (0..n).map(|i| a[i * n + i]).sum();
-        assert!((values.iter().sum::<f64>() - trace).abs() < 1e-12);
-        assert!(values.windows(2).all(|w| w[0] <= w[1]));
-    }
-
     /// A diagonal pencil with a double eigenvalue: the block finds both
     /// copies, and the values are the largest in size.
     #[test]

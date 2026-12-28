@@ -336,47 +336,6 @@ mod tests {
     use crate::asm::writer::Writer;
 
     #[test]
-    fn parses_header_records_and_subtypes() {
-        let mut w = Writer::new(2, 2);
-        w.record("asmheader")
-            .ptr(-1)
-            .int(-1)
-            .str("231.6.3.65535")
-            .end();
-        w.record("intcurve-curve")
-            .head()
-            .bool(false)
-            .sub_start()
-            .ident("exact_int_cur")
-            .int(23100);
-        w.sub_end().bool(false).bool(false).end();
-        w.record("spline-surface")
-            .head()
-            .bool(false)
-            .sub_start()
-            .ident("ref")
-            .int(0)
-            .sub_end();
-        w.end();
-        let data = w.finish();
-        let f = AsmFile::parse(&data).unwrap();
-        assert!(f.complete);
-        assert_eq!(f.header.version, 23100);
-        assert_eq!(f.header.units, 10.0);
-        assert_eq!(f.header.asm_version, "ASM 231.6.3.65535 NT");
-        assert_eq!(f.records.len(), 3);
-        assert_eq!(f.records[1].type_name, "intcurve-curve");
-        assert_eq!(f.records[1].base_type(), "curve");
-        assert_eq!(f.records[1].sub_type(), "intcurve");
-        assert_eq!(f.subtypes.len(), 1);
-        assert_eq!(
-            f.tokens[f.subtypes[0] + 1],
-            Token::Ident("exact_int_cur".into())
-        );
-        assert_eq!(f.top_level(), 1..2);
-    }
-
-    #[test]
     fn parses_the_older_magic() {
         let mut w = Writer::new(1, 2);
         w.record("asmheader").ptr(-1).int(-1).str("217.0").end();

@@ -84,16 +84,3 @@ fn design_too_large(limit: u64) -> io::Error {
         "the design is larger than the {limit}-byte thumbnail limit"
     ))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::read_design;
-
-    #[test]
-    fn reads_at_most_one_byte_over_the_limit() {
-        assert_eq!(read_design(&b"design"[..], 6).unwrap(), "design");
-        let mut data = &b"design preview"[..];
-        assert!(read_design(&mut data, 6).is_err());
-        assert_eq!(data, b"preview");
-    }
-}

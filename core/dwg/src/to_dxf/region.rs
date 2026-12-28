@@ -7,7 +7,8 @@
 //! DXF keeps one: a record of the data section (`ACDSDATA`) with the
 //! region's handle, the region's groups naming the body's revision (290,
 //! 2). A region without a body, and one of the binary form whose
-//! wireframe leaves the drawing's plane, are left to the 3D import.
+//! wireframe leaves the drawing's plane, are left to the 3D import (its
+//! body in the data storage stays there for [`super::carried`]).
 //!
 //! After the body: the wireframe (a point, the isolines' count, the
 //! wires), the silhouettes per viewport, a second empty bit, a count
@@ -56,6 +57,9 @@ pub(super) fn region(o: &mut Obj, item: &mut Item, cx: &mut Cx) -> Result<bool, 
             let first = end.heights.first().copied().unwrap_or(0.0);
             if end.heights.iter().any(|z| (z - first).abs() > FLAT) {
                 o.data.set_position(at);
+                if stored {
+                    cx.stored.insert(item.handle, body);
+                }
                 return Ok(false);
             }
             g.s(100, "AcDbModelerGeometry");

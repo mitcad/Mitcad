@@ -10,6 +10,7 @@
 
 use serde_json::{Value, json};
 
+use super::project_files::refused;
 use super::remote::{AUTHOR, bare, connected, error_class, run, system_git, tip};
 use super::*;
 use crate::projects::{FOLDER_PLACEHOLDER, inspect_folder};
@@ -33,43 +34,6 @@ fn done(repo: &ProjectRepo, mut command: Value) -> Value {
     assert_eq!(answer["error"], Value::Null, "{answer}");
     assert!(answer["commit"].is_string(), "{answer}");
     answer
-}
-
-/// Runs a write that must be refused with `class`, changing nothing:
-/// HEAD and the folder's files stay.
-fn refused(repo: &ProjectRepo, mut command: Value, class: &str) -> Value {
-    command["author"] = json!(AUTHOR);
-    let head = repo.head_commit().unwrap();
-    let before = files_of(repo.root());
-    let answer = run(repo, command);
-    assert_eq!(error_class(&answer), class, "{answer}");
-    assert_eq!(answer["commit"], Value::Null, "{answer}");
-    assert!(answer["error"]["message"].is_string(), "{answer}");
-    assert_eq!(repo.head_commit().unwrap(), head, "{answer}");
-    assert_eq!(files_of(repo.root()), before, "{answer}");
-    answer
-}
-
-/// The files under a folder (relative, `/`), leaving out `.git`.
-fn files_of(root: &Path) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut folders = vec![(root.to_path_buf(), String::new())];
-    while let Some((folder, prefix)) = folders.pop() {
-        for entry in fs::read_dir(&folder).unwrap().flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if name == ".git" {
-                continue;
-            }
-            let path = format!("{prefix}{name}");
-            if entry.file_type().unwrap().is_dir() {
-                folders.push((entry.path(), format!("{path}/")));
-            } else {
-                out.push(path);
-            }
-        }
-    }
-    out.sort();
-    out
 }
 
 fn tree(repo: &ProjectRepo) -> Value {

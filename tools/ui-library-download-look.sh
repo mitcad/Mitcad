@@ -11,10 +11,14 @@
 #   <dir>/<theme>/update-report-limit.png  the daily download limit used up
 #   <dir>/<theme>/update-report-needs.png  one updated, one that needs a
 #                                          subscription
+#   <dir>/<theme>/official.png             components of MitCad's own
+#                                          libraries and of another
+#                                          (mitcad#7305)
 #
 # What to look for: the main button in one place and of one width with both
 # texts, the default one; the details say Download; the reports' lines whole
-# and readable on both schemes.
+# and readable on both schemes; in official.png MitCad under the Index pin's
+# name and Community under the Hex bolt's.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-library-download-look.sh <dir>

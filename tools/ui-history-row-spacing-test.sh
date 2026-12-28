@@ -12,10 +12,10 @@
 # design (tools/ui-scripts/timeline-history-list.json):
 # tools/ui-scripts/history-row-spacing.mitcad-ui shows the History list,
 # at Standard, then sets Preferences › Browser and Timeline › History list
-# row spacing to Compact (rows lower than at Standard, in timeline order,
-# the Browser's spacing unchanged; a stepped drag of the marker visits the
-# boundaries one row at a time), Comfortable (rows higher) and Compact
-# again; after a restart history-row-spacing-restart.mitcad-ui finds the
+# row spacing to Comfortable (rows higher than at Standard) and Compact
+# (rows lower, in timeline order, the Browser's spacing unchanged; a
+# stepped drag of the marker visits the boundaries one row at a time);
+# after a restart history-row-spacing-restart.mitcad-ui finds the
 # list at Compact, the rows as high as before the restart, and Restore
 # Defaults for Browser and Timeline sets Standard again. The heights come
 # from the log: "History list row spacing <spacing>: rows <n> px high".
@@ -57,6 +57,7 @@ height() {
 }
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "--- the $layout layout"
   # Fresh settings: the strip and every spacing at its default.
   mkdir -p "$UI_CONFIG/Mitcad"

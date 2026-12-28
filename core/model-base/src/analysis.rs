@@ -421,6 +421,52 @@ pub const MATERIALS: &[Material] = &[
         name: "Resin - Standard",
         density: 1.15,
     },
+    // The alloys and the plastic the CAM cuts by a row of their own
+    // (mitcad#7215).
+    Material {
+        id: "steel_1040",
+        name: "Steel 1040",
+        density: 7.845,
+    },
+    Material {
+        id: "steel_4140",
+        name: "Alloy Steel 4140",
+        density: 7.85,
+    },
+    Material {
+        id: "stainless_316",
+        name: "Stainless Steel 316",
+        density: 8.0,
+    },
+    Material {
+        id: "aluminum_7075",
+        name: "Aluminum 7075",
+        density: 2.81,
+    },
+    // Acetal copolymer, as sheets and rods for machining are.
+    Material {
+        id: "pom",
+        name: "POM",
+        density: 1.41,
+    },
+    // What model aircraft are built of (mitcad#7196): a laminate of carbon
+    // fiber and epoxy, medium balsa and aircraft spruce. Typical round
+    // figures, not taken from a published table: no source is cited for them.
+    Material {
+        id: "carbon_fiber",
+        name: "Carbon Fiber",
+        density: 1.6,
+    },
+    Material {
+        id: "wood_balsa",
+        name: "Wood - Balsa",
+        density: 0.16,
+    },
+    Material {
+        id: "wood_spruce",
+        name: "Wood - Spruce",
+        density: 0.45,
+    },
 ];
 
 pub fn material(id: &str) -> Option<&'static Material> {

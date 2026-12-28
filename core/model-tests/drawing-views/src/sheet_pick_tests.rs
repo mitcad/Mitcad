@@ -204,6 +204,18 @@ fn folded() -> (Document<MockKernel>, Edges) {
             true_curves.insert(name, curve);
         }
     }
+    // The free-form edge's S, 1 mm either side of its chord (mitcad#6832:
+    // one drawn as its chord is a straight edge).
+    doc.kernel().curve_points.borrow_mut().insert(
+        others[3].clone(),
+        vec![
+            free_ends.0,
+            top([12.0, FREE_Y - 1.0]),
+            top([16.5, FREE_Y]),
+            top([21.0, FREE_Y + 1.0]),
+            free_ends.1,
+        ],
+    );
     doc.kernel().surfaces.borrow_mut().insert(
         face.clone(),
         SurfaceGeometry::Cylinder {
@@ -358,11 +370,8 @@ fn a_spline_stored_hole_bend_and_flange_are_picked_as_circle_arc_and_lines() {
         let entry = annotation(&doc, id);
         assert_eq!(entry["broken"], false, "{entry}");
         assert_eq!(entry["type"], "angle", "{entry}");
-        let v = value(&entry);
-        assert!(
-            near(v, flange) || near(v, std::f64::consts::PI - flange),
-            "{entry}"
-        );
+        // Placed between the edges: their own angle, not its supplement.
+        assert!(near(value(&entry), flange), "{entry}");
     }
 
     // A linear control: one flange edge's length, between its ends.

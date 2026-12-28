@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BendBoardCommands.cpp app/commands/ModifyCommands.cpp
+# check-all sources: app/commands/BoardResultLines.cpp app/commands/BendBoardCommands.cpp app/commands/ModifyCommands.cpp
 # check-all sources: core/model/src/features/bend_board.rs core/model/src/features/bend_board core/model-api/src/bend_board.rs tools/cli
 # Bend Board through the real UI, on a design mitcad-cli makes in inches: a
 # board 400 x 100 x 18 mm (Box1, F1, Body1) with a V-fold's Kerf Cuts (KerfCuts1,
@@ -21,6 +21,9 @@
 # Usage: tools/ui-bend-board-test.sh [screenshot.png]
 
 source "$(dirname "$0")/ui-test-lib.sh"
+
+# The space between a size and its unit in the result lines.
+NBSP=$'\xc2\xa0'
 
 SHOT=${1:-}
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
@@ -77,7 +80,7 @@ ui_mark
 ui_step "Amount 50"                        ui_type_in "Panel Bend Board input bends.0.amount" "50"
 # The count is a %n text: "1 hinge" with the English plurals.
 ui_expect_new "Panel Bend Board note result: KerfCuts1: bent 45° of 90° · 1 hinge" "the result line" 30
-ui_expect_log "at 45° · kerfs 0.738 in open" "the result line in inches"
+ui_expect_log "at 45° · kerfs 0.738${NBSP}in open" "the result line in inches"
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return

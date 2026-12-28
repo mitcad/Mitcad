@@ -50,6 +50,11 @@ DesignFolds someFolds() {
   folds.rows.insert(QStringLiteral("origin"), true);
   folds.groups.insert(DesignFolds::groupKey(QStringLiteral("Posts"), QStringLiteral("F4")), true);
   folds.groups.insert(DesignFolds::groupKey(QStringLiteral("Frame"), QStringLiteral("F7")), false);
+  // The timeline's operations of mounts and the mounts left open
+  // (mitcad#7328).
+  folds.openMountSets.insert(QStringLiteral("C5"));
+  folds.openMounts.insert(QStringLiteral("C6"));
+  folds.openMounts.insert(QStringLiteral("C7"));
   return folds;
 }
 
@@ -98,6 +103,11 @@ void settingTests() {
     CHECK(plate.rows.size() == 1);
     CHECK(!plate.rows.value(QStringLiteral("bodies@"), true));
     CHECK(plate.groups.isEmpty());
+    CHECK(plate.openMountSets.isEmpty() && plate.openMounts.isEmpty());
+    DesignFolds mounts; // nothing folded but a set left open: kept
+    mounts.openMountSets.insert(QStringLiteral("C5"));
+    CHECK(!mounts.isEmpty());
+    CHECK(DesignFolds::fromText(mounts.toText()) == mounts);
     // Nothing to keep: forgotten, the other design's kept.
     DesignFolds().save(settings, kPlate);
     CHECK(DesignFolds::load(settings, kPlate).isEmpty());

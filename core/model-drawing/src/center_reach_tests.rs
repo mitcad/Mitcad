@@ -233,7 +233,8 @@ fn a_reach_is_checked_and_given_by_the_drawing() {
     let mut annotation = ViewAnnotation::new(1, AnnotationType::Linear, Vec::new());
     annotation.along = Some(crate::annotate::Along::Horizontal);
     annotation.pattern = Some(PenPattern::Dashed);
-    assert!(annotation.check().is_err());
+    let why = annotation.check().unwrap_err();
+    assert!(why.contains("ends and a pattern of its own"), "{why}");
     let reach = CenterReach {
         start: 1e6,
         ..CenterReach::default()

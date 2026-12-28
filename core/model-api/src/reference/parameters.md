@@ -332,7 +332,7 @@ parameters](core.md#timeline-and-parameters); a component's form is in
 
 | Query | Fields | Result |
 |---|---|---|
-| `formula_help` | `expression`, `cursor` and optional `selection_end` (UTF-8 byte positions), `kind` (`length`, the default, `angle`, `unitless` or `text`), optional `unit` (`"mm"`, `"deg"`, `"mm^2"`, `""` for a number, `"Text"`: checks the value in that unit, in place of `kind`'s), `parameter` (evaluates in that existing parameter's unit), `tokens_only`, and for an equation curve's formula `variable`, `variable_value`, `variable_unit` (below) | `functions`, and as the formula allows `signature`, `result`, `selection`, `error`, `units`, `tokens`, `tables` (below); with `tokens_only` only `tokens`. Read-only: it never changes the formula, parameters or limits |
+| `formula_help` | `expression`, `cursor` and optional `selection_end` (UTF-8 byte positions), `kind` (`length`, the default, `angle`, `unitless` or `text`), optional `unit` (`"mm"`, `"deg"`, `"mm^2"`, `""` for a number, `"Text"`: checks the value in that unit, in place of `kind`'s), `parameter` (evaluates in that existing parameter's unit), `tokens_only`, and for an equation curve's formula `variable`, `variable_value`, `variable_unit`, `expression_units` (below) | `functions`, and as the formula allows `signature`, `result`, `selection`, `error`, `units`, `tokens`, `tables` (below); with `tokens_only` only `tokens`. Read-only: it never changes the formula, parameters or limits |
 
 ```json
 {"query":"formula_help","expression":"FLOOR(length / pitch)","cursor":6,"selection_end":20,"kind":"unitless"}
@@ -346,7 +346,10 @@ parameters](core.md#timeline-and-parameters); a component's form is in
   AST node containing the cursor or selection, its byte range and
   evaluated text. It keeps lexical `LET` bindings and reports actual
   dimensions rather than promoting a selected ratio to the field's length
-  unit. `tables` gives each table's `name` and `columns` (`name`,
+  unit. A piece that gives a text is told as its text, without `value`
+  (`'Black'` and `Color` in `Color == 'Black'`, beside the comparison's
+  number in `result`); a formula that as a whole gives a text where a
+  number is wanted keeps its error. `tables` gives each table's `name` and `columns` (`name`,
   `unit`), for completion ([Tables](#tables)).
 - **Errors.** `error` has `message` in the words of a refused parameter
   command (`table_lenght is not a parameter. Did you mean
@@ -375,7 +378,9 @@ parameters](core.md#timeline-and-parameters); a component's form is in
   [Equation curves in a
   sketch](sketch-geometry.md#equation-curves-in-a-sketch)).
   `variable_unit` (`length` or `angle`) makes the variable that quantity,
-  `variable_value` in the design's length or angle unit.
+  `variable_value` in the design's length or angle unit. A copied curve's
+  `expression_units` (its record's) are read instead of the design's units;
+  `result`'s `text` stays in the design's length unit.
 
 The editor's templates are ordinary expression text; limits are set with
 `set_parameter` ([Parameter limits](#parameter-limits)).
@@ -447,7 +452,8 @@ reference parameter. Each use is an object with `kind`, `direct` and
   parameter, also one a field holds directly); a field's own parameter
   has none, its formula is that field's value;
 - `other`: another stored use, in `text` as the model names it when it
-  refuses a delete (`the CAM setup Setup 1`, `the suppression of
+  refuses a delete (`the CAM setup Setup 1`, `the nest Nest 1`, `the cut
+  sheet CutSheet1`, `the suppression of
   Extrude2`, `the condition of the field Hole_size`, `the name of the
   component Panel Oak`, `an Equation Curve of Sketch1`, `EquationCurve1`,
   `the option Length of slide`, `the explode view Explode1`, `a sketch
@@ -1776,6 +1782,23 @@ hold stored values. A component's `Bill of Materials / BOM Structure` is
 worked out and overridden likewise ([BOM Structure and the Bill of
 Materials' views](drawing-annotations.md#bills-of-materials)).
 
+A component's `Bill of Materials / Manufacturing Method` says how it is
+made: `Automatic` (the default, never stored), `Sheet Metal`, `Milling`,
+`Turning`, `3D Printing`, `Injection Molding`, `Cut to Length` or `Other`;
+another value is refused with the choices. Only a component has it, not an
+occurrence of its own; it goes with the component into copies, linked
+designs and other designs. `Automatic` is shown with what the design
+knows, `Milling (automatic)`: `Sheet Metal` for a sheet part; else `Cut to
+Length` for a Build profile; else, when just one of these holds, `Milling`
+or `Turning` (a body of it in a CNC setup, by the setup's kind), `3D
+Printing` (a print bed face, a print plate or a printer or process of its
+own) or `Injection Molding` (a Plastic Rule or a plastic part feature in
+it); else empty. A component whose BOM Structure is `Purchased` or
+`Reference` has no method: the property is not listed, and setting it is
+refused. The [Manufacturing
+check](construction-measure.md#manufacturing-check) goes by it
+(`core/model/src/document/manufacturing_method.rs`).
+
 `Thickness` (`length`, read-only, never stored) is a key the
 `parts_list` query and a drawing's parts list take as a column, a title
 block field's `{Thickness}`, a search's `Thickness > 1 mm`, and a value a
@@ -1998,11 +2021,9 @@ MitCad does not otherwise use come in as well:
   `Description` (set `Component`).
 
 Tests: `core/ifc/src/properties.rs`, `core/import-ifc/src/tests.rs`
-(`property_sets_land_on_their_levels`), `core/import-rvt/src/lib.rs`
-(`elements_bring_their_identity_and_parameters`),
-`core/import/src/tests/property_tests.rs`, `core/ipt/src/lib.rs`,
-`core/import-rvt/tests/corpus/rvt_corpus.rs` and
-`core/ifc/tests/read/corpus.rs` (corpus files by content id).
+(`property_sets_land_on_their_levels`),
+`core/import/src/tests/property_tests.rs`, `core/ipt/src/lib.rs` and
+`core/import-rvt/tests/corpus/rvt_corpus.rs` (corpus files by content id).
 
 ### Property value formats
 

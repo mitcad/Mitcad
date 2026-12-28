@@ -57,6 +57,7 @@ wait-log '^Library browser source: community$' 10
 wait-log '^Library browser: Community catalog "" in all groups$' 10
 wait-log '^Library browser: 1 Community components$' 30
 wait-log '^Library browser selected example-bolts/hex-bolt of the Community library 1\.1\.0, licence ' 30
+wait-log '^Library browser details badges of example-bolts/hex-bolt: Community$' 10
 wait-log '^Library preview fetched: example-bolts/hex-bolt$' 30
 wait-log '^Library browser versions of the Community library example-bolts: 1\.1\.0, 1\.0\.0; chosen 1\.1\.0$' 30
 wait-log '^Library browser button: Download$' 10

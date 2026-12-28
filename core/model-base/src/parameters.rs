@@ -647,9 +647,17 @@ pub fn slot_unit(slot: &str) -> Unit {
     }
     // A mount frame's system and a foot's systems (mitcad#3997).
     // A threaded end's designation (mitcad#6756).
+    // A pipe end's size, class and standard, its bolts' size (mitcad#7161).
     if slot == "mount.system"
         || slot.starts_with("mount.systems[")
         || slot == "mount.thread.designation"
+        || matches!(
+            slot,
+            "mount.port.size"
+                | "mount.port.class"
+                | "mount.port.standard"
+                | "mount.port.bolts.size"
+        )
     {
         return Unit::TEXT;
     }
@@ -672,6 +680,9 @@ pub fn slot_unit(slot: &str) -> Unit {
         || field.starts_with("fraction")
         || field.ends_with("weight")
         || slot == "allowance.k"
+        // The Sheet Rules' sizes for the Manufacturing Check in thicknesses
+        // (mitcad#7292).
+        || (slot.starts_with("manufacturing.") && field == "times")
         // A motion link's ratio (mitcad#466).
         || slot == "coupling.ratio"
         // A gear's teeth and profile shift (mitcad#472).
@@ -706,6 +717,8 @@ pub fn slot_unit(slot: &str) -> Unit {
             slot,
             "mount.cells_x" | "mount.cells_y" | "mount.footprint_x" | "mount.footprint_y"
         )
+        // How many bolts a flange's pipe end has (mitcad#7161).
+        || slot == "mount.port.bolts.count"
         // Decimate Mesh's share of the triangles to keep, in percent
         // (mitcad#3528).
         || slot == "keep"
@@ -720,6 +733,9 @@ pub fn slot_unit(slot: &str) -> Unit {
         || field.ends_with("_ratio")
         || field.ends_with("_coefficient")
         || field.ends_with("_index")
+        // A wing structure's rib count and a rib's share of its stretch
+        // (mitcad#7196).
+        || (slot.starts_with("ribs[") && matches!(field, "count" | "ratio"))
     {
         Unit::NONE
     } else {
@@ -765,8 +781,14 @@ pub fn one_turn_slot(feature: &str, slot: &str) -> bool {
         "press_pull" => slot == "taper_angle",
         // A wing's sweep, dihedral, incidence and twist (mitcad#6185).
         "wing" => field.ends_with("_angle"),
+        // A silhouette curve's draft angle (mitcad#7003).
+        "silhouette_curve" => slot == "angle",
         // A cell grid's turn about its anchor (mitcad#2238).
         "cell_grid" => slot == "angle",
+        // The direction of a living hinge's slits (mitcad#7214).
+        "living_hinge" => slot == "angle",
+        // A wing structure's rib planes and spar rotations (mitcad#7196).
+        "wing_structure" => field.ends_with("angle"),
         _ => false,
     }
 }
@@ -925,14 +947,35 @@ pub fn slot_limits(feature_type: &str, slot: &str) -> Option<Bounds> {
             max: Some(1.0),
             step: None,
         }),
-        // A wing's angles up to a right one and its twist axis on the chord
-        // (`features/wing/panel.rs`, mitcad#6185).
+        // A wing's angles up to a right one, its twist axis and the line that has a
+        // section's sweep on the chord, the part of the ellipse a panel's chord
+        // follows and the point a wingtip is aligned to (`features/wing/`,
+        // mitcad#6185, mitcad#7196).
         ("wing", "sweep_angle" | "dihedral_angle" | "incidence_angle") => Some(Bounds {
             min: Some(-std::f64::consts::FRAC_PI_2),
             max: Some(std::f64::consts::FRAC_PI_2),
             step: None,
         }),
-        ("wing", "twist_axis_ratio") => Some(Bounds {
+        ("wing", "twist_axis_ratio" | "sweep_reference_ratio" | "start_ratio" | "end_ratio") => {
+            Some(Bounds {
+                min: Some(0.0),
+                max: Some(1.0),
+                step: None,
+            })
+        }
+        ("wing", "chord_ratio") if slot == "wingtip.alignment.chord_ratio" => Some(Bounds {
+            min: Some(0.0),
+            max: Some(1.0),
+            step: None,
+        }),
+        // A wing structure's ribs in a stretch, both ends counted, and its
+        // places on a panel and on the chord
+        // (`features/wing_structure/settings.rs`, mitcad#7196).
+        ("wing_structure", "count") => whole(2.0, Some(401.0)),
+        (
+            "wing_structure",
+            "ratio" | "at_ratio" | "chord_ratio" | "chord_start_ratio" | "chord_end_ratio",
+        ) => Some(Bounds {
             min: Some(0.0),
             max: Some(1.0),
             step: None,
@@ -1121,6 +1164,15 @@ mod tests {
         // mitcad#664.
         assert_eq!(slot_unit("texts[t5].text"), Unit::TEXT);
         assert_eq!(slot_unit("text"), Unit::MM);
+        // A pipe end's texts; its bolts are a count, the rest of it lengths
+        // (mitcad#7161).
+        for slot in ["size", "class", "standard", "bolts.size"] {
+            assert_eq!(slot_unit(&format!("mount.port.{slot}")), Unit::TEXT);
+        }
+        assert_eq!(slot_unit("mount.port.bolts.count"), Unit::NONE);
+        for slot in ["diameter", "depth", "gap", "bolts.circle", "bolts.hole"] {
+            assert_eq!(slot_unit(&format!("mount.port.{slot}")), Unit::MM);
+        }
         assert!(fits_slot(Unit::TEXT, Unit::TEXT));
         assert!(!fits_slot(Unit::TEXT, Unit::NONE));
         assert!(!fits_slot(Unit::TEXT, Unit::MM));
@@ -1188,5 +1240,41 @@ mod tests {
             (limits.min, limits.max, limits.step),
             (Some(2.0), Some(4000.0), Some(1.0))
         );
+    }
+
+    #[test]
+    fn a_wing_structures_slots_have_their_units() {
+        // Its slots by the ids of what they are in (mitcad#7196).
+        for (slot, unit) in [
+            ("ribs[r1].distribution.count", Unit::NONE),
+            ("ribs[r1].distribution.spacing", Unit::MM),
+            ("ribs[r1].distribution.positions[x1].ratio", Unit::NONE),
+            ("ribs[r1].extra[x2].ratio", Unit::NONE),
+            ("ribs[r1].extra[x2].distance", Unit::MM),
+            ("ribs[r1].thickness", Unit::MM),
+            ("ribs[r1].orientation.angle", Unit::DEG),
+            ("ribs[r1].chord_start_ratio", Unit::NONE),
+            ("overrides[r1:root].thickness", Unit::MM),
+            ("overrides[r1:p1.3/6/root-p1].thickness", Unit::MM),
+            ("overrides[r1:p1.3/6/root-p1].chord_end_ratio", Unit::NONE),
+            (
+                "overrides[r1:p1.3/6/root-p1].cutouts[s1].clearance",
+                Unit::MM,
+            ),
+            ("spars[s1].section.diameter", Unit::MM),
+            ("spars[s1].start.at_ratio", Unit::NONE),
+            ("spars[s1].start.chord_distance", Unit::MM),
+            ("spars[s1].rotation_angle", Unit::DEG),
+            ("skin.upper_allowance", Unit::MM),
+            ("minimum_material", Unit::MM),
+        ] {
+            assert_eq!(slot_unit(slot), unit, "{slot}");
+        }
+        let count = slot_limits("wing_structure", "ribs[r1].distribution.count").expect("limits");
+        assert_eq!(
+            (count.min, count.max, count.step),
+            (Some(2.0), Some(401.0), Some(1.0))
+        );
+        assert!(one_turn_slot("wing_structure", "spars[s1].rotation_angle"));
     }
 }

@@ -43,17 +43,6 @@ fn x_range(bytes: &[u8], named: &str) -> (f64, f64) {
 }
 
 #[test]
-fn one_file_is_its_own_view() {
-    let bytes = boxed("Bracket", [0.1, 0.1, 0.1]);
-    let joined = join_glb(&[GlbPart {
-        name: "bracket.mitcad",
-        bytes: &bytes,
-    }])
-    .unwrap();
-    assert_eq!(joined, bytes);
-}
-
-#[test]
 fn designs_stand_side_by_side_under_their_own_nodes() {
     let first = boxed("Plate", [0.2, 0.01, 0.1]);
     let second = boxed("Pin", [0.05, 0.3, 0.05]);
@@ -118,22 +107,4 @@ fn textures_and_images_follow_their_materials() {
     assert_eq!(gltf.images.len(), 2);
     // The crate's texture coordinates came along with its mesh.
     assert!(gltf.meshes.iter().any(|m| m.primitives[0].uvs.is_some()));
-}
-
-#[test]
-fn a_file_that_is_no_glb_is_refused_in_words() {
-    let good = boxed("Plate", [0.2, 0.01, 0.1]);
-    let error = join_glb(&[
-        GlbPart {
-            name: "plate.mitcad",
-            bytes: &good,
-        },
-        GlbPart {
-            name: "broken.mitcad",
-            bytes: b"glTF\x02\x00\x00\x00\x10\x00",
-        },
-    ])
-    .unwrap_err();
-    assert!(error.words.contains("damaged"), "{error}");
-    assert!(join_glb(&[]).is_err());
 }

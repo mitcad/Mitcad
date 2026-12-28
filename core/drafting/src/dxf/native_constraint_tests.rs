@@ -870,6 +870,7 @@ fn another_version_keeps_its_groups() {
 /// block reference's block compared with the nodes); the constraints read
 /// go round.
 #[test]
+#[ignore = "needs the drawings of MITCAD_DWG_SAMPLES (the ctest core.drafting-samples)"]
 fn the_sample_drawings_groups_read() {
     let Some(root) = std::env::var_os("MITCAD_DWG_SAMPLES") else {
         eprintln!("MITCAD_DWG_SAMPLES is not set: the sample drawings are skipped");

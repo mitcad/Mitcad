@@ -19,11 +19,9 @@ QString installedBridge(const QString& applicationDirectory);
 // the one lookup of Connect AI Assistant, the chat panel, the assistant
 // indicator and the UI tests' driver.
 //
-// The folder of the running executable. On Linux the real executable's
-// (/proc/self/exe), as the render worker is found: for an AppImage, Qt names
-// the AppImage file's folder as the application's, while the executables are
-// in the AppImage's mount folder. Elsewhere QCoreApplication's
-// applicationDirPath.
+// The folder of the running executable (framework/ProgramFile.hpp): for an
+// AppImage usr/bin of its mount folder, for a system package started by its
+// link in /usr/bin the folder the link leads to.
 QString executableDirectory();
 // installedBridge of executableDirectory(): the bundled mitcad-cli (a path
 // inside a running AppImage's mount folder, valid while MitCad runs).

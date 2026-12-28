@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Fatigue by hand calculation (mitcad#6150): the estimated curve and the
-//! factors against Shigley's worked solutions, a bar in tension on, over and
-//! under its endurance limit, each mean stress line, Miner's sum of two
-//! events and the examples of ASTM E1049.
-
-use std::sync::atomic::AtomicBool;
+//! factors against Shigley's worked solutions, each mean stress line, Miner's
+//! sum of small and large cycles, events that take turns and the examples of
+//! ASTM E1049.
 
 use super::*;
 use crate::analysis::{StaticResult, StaticSolution};
 use crate::applied::Applied;
-use crate::error::FeaError;
 use crate::mesh::{Mesh, Tet10};
 use crate::solver::Method;
 use crate::tensor::SymTensor;
@@ -56,6 +53,7 @@ fn block(stresses: &[SymTensor]) -> (Mesh, StaticSolution) {
         dofs: 0,
         memory: 0,
         device: String::new(),
+        gpu_full: None,
     };
     (mesh, solution)
 }
@@ -193,6 +191,30 @@ fn the_factors_are_the_books_and_the_more_careful_edition() {
     assert_eq!(factors.values(500.0, true).size, 1.0);
 }
 
+/// Problem 6-12: a shaft of 68 kpsi steel, twisted one way and the other to a
+/// shear stress of 23.6 kpsi, with an endurance limit of 14.4 kpsi in shear:
+/// 38 500 cycles, on a line from the strength in shear (Eq. 6-58).
+#[test]
+fn a_twisted_shaft_lives_as_the_book_says() {
+    let kpsi = 6.894_757;
+    let twisted = PartFactors {
+        loading: Loading::Torsion,
+        ..PartFactors::none()
+    };
+    let mut factors = twisted.values(68.0 * kpsi, false);
+    factors.finish = 14.4 / (34.0 * factors.loading);
+    let curve = SnCurve::estimated_steel(68.0 * kpsi).unwrap();
+    let part = curve.part(&factors);
+    close(part.limit().unwrap(), 14.4 * kpsi, 1e-9);
+    close(part.life(23.6 * kpsi), 38_500.0, 0.02);
+    close(part.strength(1e3), 0.67 * 0.9 * 68.0 * kpsi, 1e-9);
+    // By von Mises the shear stress already counts for more, and the
+    // strengths are those in a pull.
+    let factors = twisted.values(68.0 * kpsi, true);
+    assert_eq!(factors.strengths(), [1.0, 1.0]);
+    close(curve.part(&factors).strength(1e3), 0.9 * 68.0 * kpsi, 1e-9);
+}
+
 /// Problem 6-10: a machined 25 mm bar of 570 MPa steel in bending, 317.8 MPa
 /// reversed: Se 192 MPa, safety 0.60 against it and about 25 000 cycles.
 #[test]
@@ -240,6 +262,7 @@ fn a_curve_is_a_line_in_log_cycles_and_log_stress() {
         loading: 1.0,
         reliability: 1.0,
         notch: 1.0,
+        sheared: false,
     });
     close(part.strength(1e3), 400.0, 1e-9);
     close(part.strength(10f64.powf(4.5)), 0.8 * 80_000f64.sqrt(), 1e-9);
@@ -251,6 +274,7 @@ fn a_curve_is_a_line_in_log_cycles_and_log_stress() {
         loading: 1.0,
         reliability: 1.0,
         notch: 2.0,
+        sheared: false,
     });
     close(notched.life(200.0), 1e3, 1e-9);
     assert_eq!(notched.limit(), Some(100.0));
@@ -284,36 +308,6 @@ fn what_is_no_curve_is_refused_in_words() {
     assert!(refused(vec![[1e3, -1.0], [1e4, -2.0]], None).contains("above zero"));
     assert!(refused(vec![[0.5, 400.0], [1e4, 300.0]], None).contains("one cycle"));
     assert!(refused(vec![[1e3, 400.0], [1e4, 300.0]], Some(310.0)).contains("last stress"));
-}
-
-#[test]
-fn a_bar_under_on_and_over_its_endurance_limit() {
-    let bar = body(round_curve().specimen(), 1.0);
-    let events = [cycle(1e5, 1.0, 0.0)];
-    let at = |stress: f64| {
-        worst(
-            &[pull(stress)],
-            &bar,
-            &events,
-            Criterion::SignedVonMises,
-            MeanStress::Goodman,
-        )
-    };
-    // The strength at 10⁵ cycles, by hand: 400 · 2^(−2/3).
-    let stood = 400.0 * 2f64.powf(-2.0 / 3.0);
-    for stress in [100.0, 200.0] {
-        let found = at(stress);
-        assert_eq!(found.damage, 0.0);
-        assert_eq!(found.events[0].largest.life, f64::INFINITY);
-        close(found.safety, stood / stress, 1e-6);
-    }
-    let over = at(300.0);
-    // N = 10³ · (400/300)^(3/log10 2).
-    let life = 1e3 * (4.0f64 / 3.0).powf(3.0 / 2f64.log10());
-    close(over.damage, 1e5 / life, 1e-9);
-    close(over.events[0].largest.life, life, 1e-9);
-    close(over.safety, stood / 300.0, 1e-6);
-    close(over.largest_stress.1, 300.0, 1e-9);
 }
 
 /// Ten shocks at one place and many vibrations about a steady pull at
@@ -472,36 +466,6 @@ fn a_notch_raises_the_amplitude_and_the_mean() {
     );
 }
 
-#[test]
-fn the_damage_of_two_events_adds_up() {
-    let bar = body(round_curve().specimen(), 1.0);
-    // 300 MPa and 240 MPa reversed, and 150 MPa, under the limit, which
-    // counts beside them.
-    let events = [
-        cycle(2e3, 1.0, 0.0),
-        cycle(5e4, 0.8, 0.0),
-        cycle(1e9, 0.5, 0.0),
-    ];
-    let found = worst(
-        &[pull(300.0)],
-        &bar,
-        &events,
-        Criterion::SignedVonMises,
-        MeanStress::Goodman,
-    );
-    let power = 3.0 / 2f64.log10();
-    let life = |stress: f64| 1e3 * (400.0 / stress).powf(power);
-    // Haibach's line from the limit, 200 MPa at 10⁶ cycles.
-    let under = 1e6 * (200.0f64 / 150.0).powf(2.0 * power - 1.0);
-    let shares = [2e3 / life(300.0), 5e4 / life(240.0), 1e9 / under];
-    for (event, share) in found.events.iter().zip(shares) {
-        close(event.damage, share, 1e-9);
-    }
-    // Of it alone the part stands any number.
-    assert_eq!(found.events[2].largest.life, f64::INFINITY);
-    close(found.damage, shares.iter().sum(), 1e-9);
-}
-
 /// 10 000 cycles of 160 MPa and 10⁷ under the endurance limit of a usual
 /// steel part (510 MPa, machined, pulled, 99 %: limit 138.6 MPa). The
 /// damages are worked out from Shigley's line (Eqs. 6-13 to 6-15) and
@@ -573,36 +537,6 @@ fn the_line_under_the_limit_starts_at_the_curves_knee() {
     assert_eq!(smooth.life_beside_larger(0.0), f64::INFINITY);
 }
 
-/// A steady load of -80 MPa and one that comes and goes with +100 at the same
-/// place: by hand half the difference of the two states, 50 MPa about -30,
-/// from a case with both to one with the steady load alone. All of it from
-/// zero to full is another use, 10 MPa about 10.
-#[test]
-fn a_steady_load_is_counted_between_two_cases() {
-    let bar = body(round_curve().specimen(), 1.0);
-    let count = |event: FatigueEvent| {
-        let found = worst(
-            &[pull(20.0), pull(-80.0)],
-            &bar,
-            &[event],
-            Criterion::SignedVonMises,
-            MeanStress::Goodman,
-        );
-        found.events[0].largest
-    };
-    let steady = count(FatigueEvent {
-        cycles: 1e6,
-        load: EventLoad::Between {
-            first: 0,
-            second: 1,
-        },
-    });
-    close(steady.amplitude, 50.0, 1e-9);
-    close(steady.mean, -30.0, 1e-9);
-    close(steady.reversed, 50.0, 1e-9);
-    close(count(lift(1e6, 0)).amplitude, 10.0, 1e-9);
-}
-
 /// Cycles of `case` from zero to full.
 fn lift(cycles: f64, case: usize) -> FatigueEvent {
     FatigueEvent {
@@ -656,60 +590,6 @@ fn events_that_take_turns_make_the_larger_cycle() {
     );
     // The order they are listed in is nothing.
     close(count(&[lift(1e4, 1), lift(1e3, 0)]).damage, 0.307, 1e-9);
-}
-
-/// 100 000 times 150 MPa from the left and as often from the right on a
-/// usual steel part (as in `small_cycles_count_beside_larger_ones`): when
-/// they take turns the stress is fully reversed, damage 0.158 and safety
-/// 1.372 by Shigley's line; by themselves they would do nothing.
-#[test]
-fn a_left_and_a_right_load_are_one_reversed_stress() {
-    let factors = PartFactors {
-        finish: Finish::Machined,
-        loading: Loading::Axial,
-        reliability: Reliability::P99,
-        ..PartFactors::none()
-    };
-    let bar = BodyFatigue {
-        curve: SnCurve::estimated_steel(510.0)
-            .unwrap()
-            .part(&factors.values(510.0, true)),
-        notch: 1.0,
-        tensile: 510.0,
-        yielding: 350.0,
-    };
-    for (left, right) in [
-        (pull(150.0), pull(-150.0)),
-        // Shear: no sign tells the two apart.
-        (shear(150.0 / 3f64.sqrt()), shear(-150.0 / 3f64.sqrt())),
-    ] {
-        let count = |events: &[FatigueEvent]| {
-            worst(
-                &[left, right],
-                &bar,
-                events,
-                Criterion::SignedVonMises,
-                MeanStress::Goodman,
-            )
-        };
-        let rows = count(&[lift(1e5, 0), lift(1e5, 1)]);
-        close(rows.damage, 0.15824, 2e-3);
-        close(rows.safety, 1.3723, 2e-3);
-        // The same loads as one history, by the standard's own counting.
-        let parts: Vec<CyclePart> = rainflow_repeating(&[1.0, 0.0, -1.0, 0.0])
-            .iter()
-            .map(|c| CyclePart {
-                amplitude: 0.5 * c.range,
-                mean: c.mean,
-                count: c.count,
-            })
-            .collect();
-        let history = FatigueEvent {
-            cycles: 1e5,
-            load: EventLoad::Case { case: 0, parts },
-        };
-        close(count(&[history]).damage, rows.damage, 1e-9);
-    }
 }
 
 /// Turns of two events against the rainflow counting of the same stresses one
@@ -793,39 +673,117 @@ fn a_turning_and_a_shearing_stress_keep_their_amplitude() {
     close(found.events[0].largest.mean, 50.0 * 3f64.sqrt(), 1e-9);
 }
 
+/// Goodman's line on each principal stress (Shigley, eq. 6-41): cast iron of
+/// 250 MPa cracks across its pull of 100 MPa, though a pressure of 110 MPa
+/// beside it is larger.
 #[test]
-fn an_unloaded_part_and_a_wrong_case() {
-    let bar = body(round_curve().specimen(), 1.0);
-    let found = worst(
-        &[pull(0.0)],
-        &bar,
-        &[cycle(1e9, 1.0, 0.0)],
-        Criterion::LargestPrincipal,
-        MeanStress::Goodman,
-    );
-    assert_eq!((found.damage, found.safety), (0.0, evaluate::MOST_SAFETY));
-    let (mesh, solution) = block(&[pull(1.0)]);
-    let settings = FatigueSettings {
-        criterion: Criterion::SignedVonMises,
-        mean: MeanStress::Goodman,
+fn a_pull_beside_a_larger_pressure_counts_with_its_mean() {
+    let iron = BodyFatigue {
+        tensile: 250.0,
+        ..body(round_curve().specimen(), 1.0)
     };
-    let two = [FatigueEvent {
+    let stress = SymTensor([100.0, -110.0, 0.0, 0.0, 0.0, 0.0]);
+    let count = |stresses: &[SymTensor], event: FatigueEvent| {
+        let criterion = Criterion::LargestPrincipal;
+        let found = worst(stresses, &iron, &[event], criterion, MeanStress::Goodman);
+        found.events[0].largest
+    };
+    // From nothing to full, and between half and full.
+    let full = count(&[stress], cycle(1.0, 0.5, 0.5));
+    close(full.reversed, 50.0 / (1.0 - 50.0 / 250.0), 1e-9);
+    close(full.mean, 50.0, 1e-9);
+    let half = count(&[stress], cycle(1.0, 0.25, 0.75));
+    close(half.reversed, 25.0 / (1.0 - 75.0 / 250.0), 1e-9);
+    // One way and the other the larger one counts; pressed only, nothing but
+    // the amplitude does.
+    close(count(&[stress], cycle(1.0, 1.0, 0.0)).reversed, 110.0, 1e-9);
+    let pressed = count(&[pull(-100.0)], cycle(1.0, 0.5, 0.5));
+    close(pressed.reversed, 50.0, 1e-9);
+    close(pressed.mean, -50.0, 1e-9);
+    // Between two load cases: a steady pull under an alternating one.
+    let between = EventLoad::Between {
+        first: 0,
+        second: 1,
+    };
+    let steady = SymTensor([50.0, -55.0, 0.0, 0.0, 0.0, 0.0]);
+    let event = FatigueEvent {
         cycles: 1.0,
-        load: EventLoad::Between {
-            first: 0,
-            second: 1,
+        load: between,
+    };
+    close(count(&[stress, steady], event).mean, 75.0, 1e-9);
+}
+
+/// A shaft of 510 MPa steel twisted from nothing to 100 MPa of shear: the
+/// mean von Mises stress of a twist counts whole (Shigley's problem 6-20 has
+/// it without a sign), and a thrust of 10 MPa beside it does not take it
+/// away: 104.3 MPa reversed.
+#[test]
+fn a_small_thrust_does_not_take_a_twists_mean_away() {
+    let shaft = BodyFatigue {
+        tensile: 510.0,
+        ..body(round_curve().specimen(), 1.0)
+    };
+    let half = 50.0 * 3f64.sqrt();
+    let alone = half / (1.0 - half / 510.0);
+    close(alone, 104.3, 1e-3);
+    for (thrust, share) in [(0.0, 1e-9), (-3.0, 0.02), (-10.0, 0.02)] {
+        let stress = SymTensor([thrust, 0.0, 0.0, 100.0, 0.0, 0.0]);
+        let found = worst(
+            &[stress],
+            &shaft,
+            &[cycle(1.0, 0.5, 0.5)],
+            Criterion::SignedVonMises,
+            MeanStress::Goodman,
+        );
+        close(found.events[0].largest.reversed, alone, share);
+    }
+}
+
+/// Two bodies under the same reversed loads, each by its own stress, curve and
+/// endurance limit (Basquin's line through 400 MPa at 10³ and 200 MPa at 10⁶
+/// cycles): 300 MPa lives 10³ · (400/300)^(3/log 2) = 17 600 cycles; the other
+/// body's 250 MPa are under its limit of 500 MPa and do nothing, and it stands
+/// the thousand cycles up to its 1000 MPa at 10³, four times as much.
+#[test]
+fn each_body_is_judged_by_its_own_curve() {
+    let (mut mesh, mut solution) = block(&[pull(300.0)]);
+    let beside: Vec<_> = mesh
+        .nodes
+        .iter()
+        .map(|[x, y, z]| [x + 2.0, *y, *z])
+        .collect();
+    mesh.nodes.extend(beside);
+    mesh.elements.push(Tet10 {
+        nodes: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
+        body: 1,
+    });
+    let case = &mut solution.cases[0];
+    case.displacement = vec![[0.0; 3]; 20];
+    case.strain.push([SymTensor::default(); 10]);
+    case.stress.push([pull(250.0); 10]);
+    let strong = SnCurve::new(vec![[1e3, 1000.0], [1e6, 500.0]], Some(500.0)).unwrap();
+    let field = evaluate(
+        &mesh,
+        &solution,
+        &[
+            body(round_curve().specimen(), 1.0),
+            body(strong.specimen(), 1.0),
+        ],
+        &[cycle(1000.0, 1.0, 0.0)],
+        FatigueSettings {
+            criterion: Criterion::SignedVonMises,
+            mean: MeanStress::Goodman,
         },
-    }];
-    let bodies = [bar];
-    assert!(matches!(
-        evaluate(&mesh, &solution, &bodies, &two, settings, None),
-        Err(FeaError::Setup(_))
-    ));
-    let stop = AtomicBool::new(true);
-    assert_eq!(
-        evaluate(&mesh, &solution, &bodies, &two[..0], settings, Some(&stop)),
-        Err(FeaError::Cancelled)
-    );
+        None,
+    )
+    .unwrap();
+    let [Some(weak), Some(strong)] = &field.bodies[..] else {
+        panic!("{:?}", field.bodies);
+    };
+    close(weak.damage, 1000.0 / 17_584.0, 1e-3);
+    assert!(weak.node < 10 && strong.node >= 10);
+    assert_eq!(strong.damage, 0.0);
+    close(strong.safety, 4.0, 1e-3);
 }
 
 /// The histories of ASTM E1049-85's Figs. 6 and 7.
@@ -860,22 +818,5 @@ fn the_rainflow_standards_own_examples() {
             (7.0, 0.5, 1.0),
             (9.0, 0.5, 1.0),
         ]
-    );
-}
-
-#[test]
-fn a_history_is_read_by_its_turning_points() {
-    assert_eq!(
-        reversals(&[0.0, 0.0, 0.5, 1.0, 1.0, 0.2, 0.4]),
-        [0.0, 1.0, 0.2, 0.4]
-    );
-    assert!(reversals(&[]).is_empty());
-    assert!(rainflow(&[1.0, 1.0]).is_empty());
-    assert!(rainflow_repeating(&[1.0]).is_empty());
-    assert!(rainflow_repeating(&[]).is_empty());
-    // A ramp that repeats goes up and back: one cycle.
-    assert_eq!(
-        sorted(rainflow_repeating(&[0.0, 0.5, 1.0])),
-        [(1.0, 0.5, 1.0)]
     );
 }

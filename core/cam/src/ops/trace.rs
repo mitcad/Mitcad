@@ -366,7 +366,10 @@ fn check(op: &TraceOp, tool: &Tool) -> Result<(), CamError> {
     }
     if matches!(
         tool.shape,
-        ToolShape::Drill { .. } | ToolShape::Router { .. }
+        ToolShape::Drill { .. }
+            | ToolShape::Router { .. }
+            | ToolShape::Lollipop { .. }
+            | ToolShape::Dovetail { .. }
     ) {
         return Err(CamError::new(
             "A trace needs an end mill, an engraving cutter or a chamfer mill: this tool does not cut along a line.",

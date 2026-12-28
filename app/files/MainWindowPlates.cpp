@@ -48,6 +48,7 @@
 #include "../OcctViewer.hpp"
 #include "../browser/BrowserController.hpp"
 #include "../framework/TestSync.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../print/NozzleAssignments.hpp"
 #include "mitcad/geometry/import.hpp"
 
@@ -251,7 +252,7 @@ CommandDef MainWindow::platesCommand() {
       panel->plates = queryObject({{QStringLiteral("query"), QStringLiteral("print_plates")}});
     } catch (const std::exception& e) {
       panel->plates = QJsonObject();
-      qWarning().noquote() << QStringLiteral("Plates: %1").arg(QString::fromUtf8(e.what()));
+      qWarning().noquote() << QStringLiteral("Plates: %1").arg(logname::text(QString::fromUtf8(e.what())));
     }
   };
   // The rows follow the plates: the chosen plate (one just added, else the

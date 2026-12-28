@@ -8,8 +8,8 @@
 # app/COMMANDS.md "Failed CAM operations in the Browser"), when the private
 # test files have it (MITCAD_MITCAD_REPORTED, github-893/, the reporter's
 # archive filed there by mitcad#3219; never committed; its archive and
-# design found by their content ids, the test skipped without the folder
-# and failed when the folder has neither): two mill setups, each with an
+# design found by their content ids, the test skipped (exit 77) without the
+# folder and failed when the folder has neither): two mill setups, each with an
 # operation on a tool the
 # machine's library does not have. The input script
 # tools/ui-scripts/cam-generate-failures-reported.mitcad-ui: Generate marks
@@ -55,9 +55,8 @@ if [ -z "$design" ] && [ -n "$(find "$reported" -maxdepth 1 -type f \( -name '*.
   ui_fail "the test files' folder of the report holds neither the archive 4a22c8eb nor the design 376d5430"
 fi
 if [ -z "$design" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/github-893)"
-  echo "PASS: failed CAM operations in the Browser on the reported design (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files (MITCAD_MITCAD_REPORTED/github-893) is not here"
+  exit 77
 fi
 # A copy to open: the test files stay as they are.
 cp "$design" "$WORK/cam-generate-failures.mitcad"

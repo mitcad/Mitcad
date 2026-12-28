@@ -1,0 +1,39 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A Surface Sweep of an open spline shaped by a guide rail, twisted and tapered (mitcad#6975, GitHub mitcad/Mitcad#1956), with the geometry kernel: the report's own commands. A path of 100 mm along X (F1), a rail beside it (F2, 10 mm off the path at its ends and 25 in the middle) and an open section (F3) 20 mm wide along Z and 8 deep towards -Y."},
+  {"cmd": "sketch.create", "plane": "xz"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [100, 0]},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.spline", "sketch": "F2", "points": [[0, 10], [50, 25], [100, 10]]},
+  {"cmd": "sketch.create", "plane": "yz"},
+  {"cmd": "sketch.spline", "sketch": "F3", "points": [[-10, 0], [0, -8], [10, 0]]},
+  {"cmd": "add_feature", "def": {"type": "sweep", "surface": true, "curves": {"sketch": "F3", "curves": ["c1"]}, "path": {"sketch": "F1", "curves": ["c1"]}, "operation": "new_body", "guide_rail": {"sketch": "F2", "curves": ["c1"]}}},
+  {"comment": "The width follows the rail: 2.5 times as wide and deep halfway along the path."},
+  {"expect": {"feature": "F4", "status": "ok", "body": "F4.b0", "faces": 1, "min": [0, -20, -25], "max": [100, 0, 25], "tolerance": 0.01}},
+  {"expect": {"query": {"query": "faces", "body": "F4.b0"}, "result": [{"names": ["F4:side(c1)"]}]}},
+
+  {"comment": "The same with a quarter turn instead of the rail: at the path's end the section stands across, 10 mm either way along Y."},
+  {"cmd": "add_feature", "def": {"type": "sweep", "surface": true, "curves": {"sketch": "F3", "curves": ["c1"]}, "path": {"sketch": "F1", "curves": ["c1"]}, "operation": "new_body", "twist_angle": "90 deg"}},
+  {"expect": {"feature": "F5", "status": "ok", "body": "F5.b0", "faces": 1, "min": [0, -10, -10], "max": [100, 10, 10], "tolerance": 0.01}},
+
+  {"comment": "And with a taper: one wall, named after its curve."},
+  {"cmd": "add_feature", "def": {"type": "sweep", "surface": true, "curves": {"sketch": "F3", "curves": ["c1"]}, "path": {"sketch": "F1", "curves": ["c1"]}, "operation": "new_body", "taper_angle": "5 deg"}},
+  {"expect": {"feature": "F6", "status": "ok", "body": "F6.b0", "faces": 1}},
+  {"expect": {"query": {"query": "faces", "body": "F6.b0"}, "result": [{"names": ["F6:side(c1)"]}]}},
+
+  {"comment": "A second rail across the path (F7), and a guide surface: a flat sheet (F9) on which the path lies."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.spline", "sketch": "F7", "points": [[0, -10], [50, -25], [100, -10]]},
+  {"cmd": "add_feature", "def": {"type": "sweep", "surface": true, "curves": {"sketch": "F3", "curves": ["c1"]}, "path": {"sketch": "F1", "curves": ["c1"]}, "operation": "new_body", "guide_rail": {"sketch": "F2", "curves": ["c1"]}, "guide_rail2": {"sketch": "F7", "curves": ["c1"]}}},
+  {"expect": {"feature": "F8", "status": "ok", "body": "F8.b0", "faces": 1, "min": [0, -20, -25], "max": [100, 0, 25], "tolerance": 0.01}},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F1", "curves": ["c1"]}, "extent": {"type": "symmetric", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "sweep", "surface": true, "curves": {"sketch": "F3", "curves": ["c1"]}, "path": {"sketch": "F1", "curves": ["c1"]}, "operation": "new_body", "guide_surfaces": [{"body": "F9.b0", "face": "F9:side(c1)"}]}},
+  {"expect": {"feature": "F10", "status": "ok", "body": "F10.b0", "faces": 1, "min": [0, -8, -10], "max": [100, 0, 10], "tolerance": 0.01}},
+
+  {"comment": "The taper round a sharp corner of the path (mitcad#7216; F11), which halves the section: the wall each side of the corner, the section run on to the corner's plane from both outside it, and the step inside it."},
+  {"cmd": "sketch.create", "plane": "xz"},
+  {"cmd": "sketch.add_line", "sketch": "F11", "start": [0, 0], "end": [100, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F11", "start": [100, 0], "end": [100, 60]},
+  {"cmd": "add_feature", "def": {"type": "sweep", "surface": true, "curves": {"sketch": "F3", "curves": ["c1"]}, "path": {"sketch": "F11", "curves": ["c1", "c4"]}, "operation": "new_body", "taper_angle": "5 deg"}},
+  {"expect": {"feature": "F12", "status": "ok", "body": "F12.b0", "faces": 5}}
+]

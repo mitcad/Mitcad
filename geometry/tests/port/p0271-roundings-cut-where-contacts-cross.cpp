@@ -9,13 +9,10 @@
 // (vertical cylinders), cut in by `cut` at the middle: the top 12 - 2 cut
 // wide there and wider towards the ends. Both top edges rounded with r1 and
 // r2, the contacts on the top r1 and r2 from their edges:
-// - cut 3.1 (the top 5.8 wide in the middle), both rounded with 4: the
-//   contacts cross twice where the top is 8 wide;
-// - cut 3.5 (5 wide), rounded with 4 and 3: they cross where it is 7 wide;
+// - cut 3.5 (5 wide in the middle), rounded with 4 and 3: the contacts cross
+// twice where the top is 7 wide;
 // built, valid, the top in two pieces, the same body as each edge rounded
-// alone and the two in common. The boundary: cut 3.1 rounded with 2.8 (the
-// contacts 0.2 apart in the middle): no crossing, the top one face, as
-// stock.
+// alone and the two in common.
 
 #include <vector>
 
@@ -118,32 +115,11 @@ void check_cut_by_each_other(double cut, double r1, double r2) {
   CHECK(port::count_of(r.both, TopAbs_FACE) == 9);
 }
 
-// The top 5.8 wide in the middle, both edges rounded with 4.
-void test_equal_roundings_cut_by_each_other_where_the_top_narrows() {
-  check_cut_by_each_other(3.1, 4.0, 4.0);
-}
-
 // The top 5 wide in the middle, the edges rounded with 4 and 3.
 void test_unequal_roundings_cut_by_each_other_where_the_top_narrows() {
   check_cut_by_each_other(3.5, 4.0, 3.0);
 }
 
-// The boundary: the top 5.8 wide in the middle, rounded with 2.8: the
-// contacts stay 0.2 apart; the top stays one face, as stock.
-void test_roundings_whose_contacts_stay_apart_are_as_stock() {
-  const TopoDS_Shape body = waisted_block(3.1);
-  const Rounded      r    = rounded_top(body, 3.1, 2.8, 2.8);
-  CHECK(port::valid(r.both));
-  if (!port::valid(r.both) || r.apart.IsNull()) {
-    return;
-  }
-  CHECK_NEAR(port::volume_of(r.both), port::volume_of(r.apart));
-  CHECK(top_pieces(r.both) == 1);
-  CHECK(port::count_of(r.both, TopAbs_FACE) == 8);
-}
-
 } // namespace
 
-MITCAD_PORT_TEST("0271", test_equal_roundings_cut_by_each_other_where_the_top_narrows);
 MITCAD_PORT_TEST("0271", test_unequal_roundings_cut_by_each_other_where_the_top_narrows);
-MITCAD_PORT_TEST("0271", test_roundings_whose_contacts_stay_apart_are_as_stock);

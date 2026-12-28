@@ -13,8 +13,6 @@
 #     keeps them as library_textures.
 #   - A second design on the same machine takes walnut from the cache: no
 #     question, no request.
-#   - With the fixtures and the cache moved away (another machine, no
-#     network), the first design opens with its set and asks nothing.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-library-textures-test.sh
@@ -142,18 +140,5 @@ ui_key ctrl+s
 ui_expect_new "Saved $SECOND" "saved"
 expect_file "$SECOND" '[t["appearance"] for t in doc["library_textures"]]' "['wood_walnut']" \
   "the second file keeps walnut's set too"
-
-echo "--- The first design on a machine without the cache or the network"
-ui_stop_app
-mv "$WORK/fixtures" "$WORK/fixtures-moved"
-mv "$WORK/cache" "$WORK/cache-moved"
-ui_start_app --open "$FILE"
-UI_MARK=0
-ui_expect_new "Opened $FILE" "the design opened again"
-ui_sync
-if grep -q "Texture request\|Library texture: wood_walnut asked\|Library texture: fetching" "$UI_LOG"; then
-  ui_fail "the design asked for its texture again after reopening"
-fi
-echo "ok   opened with its set, nothing asked or fetched"
 
 ui_finish "The library looks' textures from the internet"

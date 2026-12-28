@@ -25,11 +25,6 @@
 #     features, the part's material and units. With MITCAD_IPT_CORPUS (real
 #     part files, never committed) the smallest of them too, its features
 #     replayed with the history and reported.
-#   - An .iam assembly through File > Open (mitcad#60, stage 4): the test
-#     project of test_exchange --write-iam (a sub-assembly, parts found
-#     relative to the assembly and by name, a missing one, a suppressed
-#     occurrence) imported in the import process, the missing one left
-#     missing in the Missing Files dialog (mitcad#2658), its report shown.
 #   - An IFC building model through File > Open (mitcad#273): the IFC
 #     reader's test building (mitcad-cli import-ifc --write-test), every
 #     product accounted for in the report. With MITCAD_IFC_CORPUS (never
@@ -40,9 +35,6 @@
 #     parameters, its report shown; the same design saved as .sc
 #     (mitcad#1622) likewise, and a .sc file of another program refused
 #     by its format key ("Not a SolidCraft design: ...").
-#   - A DWG drawing through File > Open (mitcad#453): the reader's test
-#     drawing (mitcad-cli import-dwg --write-test), its entities accounted
-#     for, its blocks as components.
 #   - With MITCAD_F3D_CORPUS (real .f3d files, never committed): a small
 #     .f3d (MITCAD_F3D_UI_PART, else the corpus' smallest part) opened
 #     through File > Open, imported with its history to its end behind a
@@ -75,20 +67,19 @@
 # twice a day), makes the export where the design shows the bodies and the
 # imports of a STEP assembly.
 # UI_IMPORT_PART=formats, which tools/ui-import-formats-test.sh sets (run
-# twice a day), opens the FreeCAD documents, the real .ipt part, the .iam
-# assembly, the SolidCraft designs and the other program's .sc file, the
-# IFC models, the DWG drawing and the .f3d part.
+# twice a day), opens the FreeCAD documents, the real .ipt part, the
+# SolidCraft designs and the other program's .sc file, the IFC models and
+# the .f3d part. An .iam assembly is opened by tools/ui-iam-history-test.sh,
+# a DWG drawing by tools/ui-dwg-import-test.sh.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh); Qt's own file dialogs
 # (--no-native-dialogs), so that paths can be typed.
 # Usage: tools/ui-import-test.sh
 # check-all sources: core/import core/f3d core/freecad core/ipt core/zip core/dxf core/tests tools/cli core/usdz
 # check-all sources: core/ffi-kernel/src/brep_import.rs core/ffi-imports/src/f3d_import.rs core/ffi-imports/src/fcstd_import.rs
-# check-all sources: core/ffi-imports/src/ipt_import.rs core/ffi-imports/src/ipt_history.rs core/ffi-imports/src/iam_import.rs
-# check-all sources: app/files/MissingFilesDialog.cpp app/files/IamMissingFiles.cpp
+# check-all sources: core/ffi-imports/src/ipt_import.rs core/ffi-imports/src/ipt_history.rs
 # check-all sources: core/ifc core/ffi-imports/src/ifc_import.rs
 # check-all sources: core/solidcraft core/ffi-imports/src/solidcraft_import.rs
-# check-all sources: core/dwg core/ffi-imports/src/dwg_import.rs
 # check-all sources: core/dump core/asm core/f3d-names core/f3d-file core/f3d-design core/f3d-decode
 # check-all sources: core/import-base core/import-ifc core/import-fcstd
 # check-all sources: core/import-solidcraft core/import-replay core/import-joints core/import-sheet core/import-primitives core/import-appearances
@@ -530,32 +521,6 @@ else
   echo "skip a real .ipt part: MITCAD_IPT_CORPUS is not set"
 fi
 
-echo "--- .iam assembly (mitcad#60, stage 4)"
-"$TEST_EXCHANGE" --write-iam "$WORK/iam" || ui_fail "cannot write the test assemblies"
-ui_mark
-ui_step "open the assembly (Ctrl+O)"       open_unsaved "$WORK/iam/top.iam"
-ui_expect_new "Import Assembly dialog opened: top.iam, parts with their design history on" \
-  "asked how the parts come in, with their history by default (mitcad#507)"
-ui_focus_dialog '^Import Assembly$'
-ui_step "import (Enter)"                   ui_key Return
-# Its missing part asked for (mitcad#2658), imported without it.
-ui_expect_new "Missing Files dialog opened: top.iam, 1 missing: missing.ipt" \
-  "the Missing Files dialog lists the missing part" 120
-ui_focus_dialog '^Missing Files$'
-ui_step "import without it (Enter)"        ui_key Return
-ui_expect_new "Missing Files: import of top.iam: 0 chosen, 0 found by search, 0 skipped, 1 missing" \
-  "the part left missing"
-ui_expect_new "Import of top.iam started" "the import runs in its own process"
-ui_expect_new "Import report: top.iam: 7 occurrences placed, 1 suppressed, 3 part files imported, 1 missing, 0 failed" \
-  "the occurrences placed, the parts imported, the missing one reported" 120
-ui_expect_new "Import report summary: top.iam (assembly) 7 occurrences placed, 1 suppressed, 3 part files imported, 1 missing, 0 failed; 1 sub-assemblies. Files found: 1 by name, 1 missing, 3 relative to the assembly. Checked against the file: 7 of 7 placements agree with the displayed ones, 5 of 5 parts' bodies lie within their range boxes." \
-  "the report: how the files were found and the checks against the file"
-ui_focus_dialog '^Import Report$'
-ui_step "close the report (Enter)"         ui_key Return
-ui_focus_main
-ui_expect_new "Imported top.iam: 5 bodies" "a new document with the parts' bodies in their components"
-expect_title "top* - MitCad"
-
 echo "--- SolidCraft design (mitcad#450)"
 cp "$(dirname "$0")/../core/solidcraft/tests/designs/box-fillet-hole.solidcraft.json" "$WORK/box-fillet-hole.solidcraft" ||
   ui_fail "cannot copy the test design"
@@ -622,22 +587,6 @@ if [ -n "$REAL_IFC" ]; then
 else
   echo "skip the IFC project: MITCAD_IFC_CORPUS is not set"
 fi
-
-echo "--- DWG drawing (mitcad#453)"
-"$CLI" import-dwg --write-test "$WORK/truss.dwg" --version R2018 || ui_fail "cannot write the test drawing"
-ui_mark
-ui_step "open the drawing (Ctrl+O)"        open_unsaved "$WORK/truss.dwg"
-ui_expect_new "Import of truss.dwg started" "the import runs in its own process"
-ui_expect_new "Import report: truss.dwg: 2 3DFACE, 2 3DSOLID, 5 INSERT, 1 MESH, 1 MINSERT, 1 POLYLINE (polyface mesh)" \
-  "every entity accounted for" 120
-ui_expect_new "Import report summary: truss.dwg (drawing R2018 (AC1032)) 6 bodies (3 solids, 3 meshes), 2 components." \
-  "the report: bodies, components, entities taken and left out"
-ui_focus_dialog '^Import Report$'
-ui_step "close the report (Enter)"         ui_key Return
-ui_focus_main
-ui_expect_new "Imported truss.dwg: 6 bodies" "a new document with the drawing's bodies"
-ui_expect_new "Imported truss.dwg: components " "the blocks as components"
-expect_title "truss* - MitCad"
 
 if [ -n "${MITCAD_F3D_CORPUS:-}" ] && [ -d "${MITCAD_F3D_CORPUS:-}" ]; then
   echo "--- .f3d import ($MITCAD_F3D_CORPUS)"

@@ -5,7 +5,12 @@ mitcad#3520, mitcad#3560, cloud report #1153; never committed).
 The reports' archives are under MITCAD_MITCAD_REPORTED: the first bracket's
 in `github-824/`, the two later ones' in `cloud-1153/`, each found by its
 content id (the first 8 hex digits of its SHA-256), each part in it by its
-own, copied into the work folder. Three brackets of one author:
+own, copied into the work folder. Under the test runner that is the folder it
+made for this test alone (TMPDIR, `mitcad-test-...`: on the machine it runs on,
+removed after it), else `--work`. That one is in the build folder, which a
+check node reaches over the network: in a pause of the file server the test
+took 25 s instead of 6 s with the same 10 s of processor time (mitcad#7546).
+Three brackets of one author:
 
 - bracket-01, 1.6 mm sheet (t 1.6, r 1.6, K 0.47): a channel of two flanges
   with corner rounds, a corner chamfer on the far corner of its second
@@ -59,6 +64,14 @@ def content_id(data):
 
 def fail(message):
     sys.exit(f"FAIL: {message}")
+
+
+def work_folder(work):
+    """The folder the test runner made for this test, or `work` without it."""
+    own = os.path.normpath(os.environ.get("TMPDIR") or ".")
+    if os.path.basename(own).startswith("mitcad-test-") and os.path.isdir(own):
+        return os.path.join(own, "sheet-ipt-brackets-reported")
+    return work
 
 
 def find_parts(work):
@@ -174,6 +187,7 @@ def main():
     parser.add_argument("--cli", required=True)
     parser.add_argument("--work", required=True)
     options = parser.parse_args()
+    options.work = work_folder(options.work)
     parts = find_parts(options.work)
     if parts is None:
         return 0

@@ -2,8 +2,9 @@
 //! A section's extent (mitcad#2479): a section of the whole plane marks
 //! the whole parent view however short its line; one limited to its line
 //! (`bounded`) marks the line and gives the kernel the strip it cuts; both
-//! read back after saving, on the sheet and in the PDF; files from before
-//! read their sections as of the whole plane.
+//! read back after saving, on the sheet and in the PDF. That files from
+//! before read their sections as of the whole plane:
+//! `cross_section_tests`.
 
 use serde_json::{Value, json};
 
@@ -219,39 +220,21 @@ fn a_section_limited_to_its_line_marks_and_cuts_only_along_it() {
 }
 
 #[test]
-fn a_saved_section_from_before_is_of_the_whole_plane() {
-    // A section as files had it before mitcad#2479: no `bounded`.
-    let old = json!({
+fn a_saved_limited_sections_spec_cuts_the_strip_along_its_line() {
+    let saved = json!({
         "uid": "D1",
         "name": "Drawing1",
         "sheets": [{"name": "Sheet1", "size": "A3", "views": [
             {"id": 1, "kind": {"type": "base", "direction": "front"}, "place": [100, 120],
              "scale": 1.0},
             {"id": 2, "kind": {"type": "section", "parent": 1, "origin": [20.0, 0.0, 0.0],
-             "normal": [-1.0, 0.0, 0.0], "span": [-5.0, 25.0], "letter": "A"},
+             "normal": [-1.0, 0.0, 0.0], "span": [-5.0, 25.0], "bounded": true, "letter": "A"},
              "place": [250, 120]}
         ]}]
     });
-    let drawing: Drawing = serde_json::from_value(old).unwrap();
-    drawing.check().unwrap();
-    let ViewKind::Section { bounded, .. } = &drawing.sheets[0].views[1].kind else {
-        panic!("a section");
-    };
-    assert!(!bounded);
-    // Its spec cuts the whole plane.
-    let spec = drawing.sheets[0].spec(2).unwrap();
-    assert!(spec.section.is_some_and(|plane| plane.bound.is_none()));
-    // Written again as it was read.
-    let again = serde_json::to_value(&drawing).unwrap();
-    assert!(!again.to_string().contains("\"bounded\""), "{again}");
-
-    // Limited, its spec cuts the strip along the line on the front view
-    // (the model's z).
-    let mut limited = drawing.clone();
-    if let ViewKind::Section { bounded, .. } = &mut limited.sheets[0].views[1].kind {
-        *bounded = true;
-    }
+    let mut limited: Drawing = serde_json::from_value(saved).unwrap();
     limited.check().unwrap();
+    // The strip along the line on the front view (the model's z).
     let bound = limited.sheets[0]
         .spec(2)
         .unwrap()

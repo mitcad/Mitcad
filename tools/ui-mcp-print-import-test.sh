@@ -212,6 +212,8 @@ import_refused '{"cmd": "import_print_profile", "path": "plates/source.3mf", "in
   ui_fail "My library was written: $(ls -R "$MITCAD_PRINT_LIBRARY_DIR")"
 echo "ok   nothing was written to My library"
 
+mcp_tool model_query "$(jq -cn --arg d "$DOC" '{document: $d, query: {query: "document"}}')"
+UNDO_DEPTH=$(jq '.result.undo_depth' "$WORK/result.json")
 mcp_tool model_command "$(jq -cn --arg d "$DOC" '{document: $d, command: {cmd: "import_print_profile",
   path: "plates/source.3mf"}}')"
 expect_result '.applied == true' "import_print_profile of the slicer project in the folder for designs"
@@ -221,7 +223,8 @@ expect_result '[.result.materials[].name] == ["Fixture PLA"]' "its material is i
 expect_result '.result.chosen == true' "the root chose the printer and process read"
 MATERIAL=$(jq -r '.result.materials[0].id' "$WORK/result.json")
 mcp_tool model_query "$(jq -cn --arg d "$DOC" '{document: $d, query: {query: "document"}}')"
-expect_result '.result.undo | endswith("(agent)")' "one undo step labelled (agent)"
+expect_result '.result.undo | endswith("(agent)")' "its undo step is labelled (agent)"
+expect_result ".result.undo_depth == $UNDO_DEPTH + 1" "the import is one undo step"
 
 mcp_tool model_query "$(jq -cn --arg d "$DOC" '{document: $d, query: {query: "bodies"}}')"
 BODY=$(jq -r '.result[0].uid // empty' "$WORK/result.json")

@@ -9,7 +9,7 @@ target_sources(test_app PRIVATE tests/feedback_imported.cpp report/ReportDialogs
                report/FeedbackRefine.cpp report/FeedbackRefine.hpp framework/GlassCard.cpp framework/GlassCard.hpp framework/ChromeStyle.cpp framework/ChromeStyle.hpp
                framework/WindowStyle.cpp framework/WindowStyle.hpp framework/TestSync.cpp
                framework/TestSync.hpp framework/UiSizes.cpp framework/UiSizes.hpp framework/FitToScreen.cpp
-               framework/FitToScreen.hpp)
+               framework/FitToScreen.hpp framework/BusyMark.cpp framework/BusyMark.hpp)
 if(WIN32)
   # WindowStyle's frame and TestSync's sync key, as in the app.
   target_sources(test_app PRIVATE platform/windows/WindowsFrame.cpp platform/windows/WindowsTestSync.cpp)

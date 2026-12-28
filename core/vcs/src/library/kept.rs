@@ -7,7 +7,8 @@
 //! for. An updated library is another commit and is read anew.
 //!
 //! Only commits are kept: the folder of a library being made is read by
-//! `publish` and `edit` from its files, each time.
+//! `publish` and `edit` from its files, each time. What the lists read of
+//! the designs of a version is kept beside it ([`super::kept_designs`]).
 
 use std::ops::Deref;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -47,24 +48,64 @@ impl Deref for KeptManifest {
 
 /// What was read of a commit: its manifest, or why its text is none; nothing
 /// before the first read is done.
-type Slot = Arc<Mutex<Option<Result<Arc<KeptManifest>, String>>>>;
+type Slot = Mutex<Option<Result<Arc<KeptManifest>, String>>>;
 
-/// The manifests kept, the one asked for last at the end.
+/// The manifests kept.
 pub(crate) struct KeptManifests {
-    slots: Mutex<Vec<(ObjectId, Slot)>>,
+    slots: ByCommit<Slot>,
     /// How many manifests were read from a repository.
     #[cfg(test)]
     reads: std::sync::atomic::AtomicUsize,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// What is kept of the last few versions asked for, the last one at the
+/// end.
+pub(super) struct ByCommit<T>(Mutex<Vec<(ObjectId, Arc<T>)>>);
+
+impl<T: Default> ByCommit<T> {
+    pub(super) const fn new() -> Self {
+        Self(Mutex::new(Vec::new()))
+    }
+
+    /// The place of `commit`, now the last one asked for; None for one that
+    /// has none.
+    fn slot(&self, commit: ObjectId) -> Option<Arc<T>> {
+        let mut slots = lock(&self.0);
+        let at = slots.iter().position(|(id, _)| *id == commit)?;
+        let kept = slots.remove(at);
+        let slot = kept.1.clone();
+        slots.push(kept);
+        Some(slot)
+    }
+
+    /// The place of `commit`, now the last one asked for: a new one takes
+    /// that of the one not asked for the longest.
+    pub(super) fn make(&self, commit: ObjectId) -> Arc<T> {
+        if let Some(slot) = self.slot(commit) {
+            return slot;
+        }
+        let mut slots = lock(&self.0);
+        // Another thread may have made it meanwhile.
+        if let Some((_, slot)) = slots.iter().find(|(id, _)| *id == commit) {
+            return slot.clone();
+        }
+        if slots.len() >= MOST_KEPT {
+            slots.remove(0);
+        }
+        let slot = Arc::new(T::default());
+        slots.push((commit, slot.clone()));
+        slot
+    }
 }
 
 impl KeptManifests {
     pub(crate) const fn new() -> Self {
         Self {
-            slots: Mutex::new(Vec::new()),
+            slots: ByCommit::new(),
             #[cfg(test)]
             reads: std::sync::atomic::AtomicUsize::new(0),
         }
@@ -93,24 +134,6 @@ impl KeptManifests {
         self.reads.load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    /// The place of `commit`, now the last one asked for; a new one, in
-    /// place of the one not asked for the longest, only with `make`.
-    fn slot(&self, commit: ObjectId, make: bool) -> Option<Slot> {
-        let mut slots = lock(&self.slots);
-        let slot = match slots.iter().position(|(id, _)| *id == commit) {
-            Some(at) => slots.remove(at).1,
-            None if make => {
-                if slots.len() >= MOST_KEPT {
-                    slots.remove(0);
-                }
-                Slot::default()
-            }
-            None => return None,
-        };
-        slots.push((commit, slot.clone()));
-        Some(slot)
-    }
-
     /// The manifest at `commit`, a commit of `repo`. Threads that ask for
     /// the same version at the same time wait for one read; another version
     /// is not waited for. An error of the repository is not kept.
@@ -125,14 +148,14 @@ impl KeptManifests {
                 commit.to_hex_with_len(7)
             ))
         };
-        let slot = match self.slot(commit, false) {
+        let slot = match self.slots.slot(commit) {
             Some(slot) => slot,
             None => {
                 // A repository of something else takes no library's place.
                 if repo.blob_id(commit, LIBRARY_MANIFEST)?.is_none() {
                     return Err(none());
                 }
-                self.slot(commit, true).ok_or_else(none)?
+                self.slots.make(commit)
             }
         };
         let mut kept = lock(&slot);

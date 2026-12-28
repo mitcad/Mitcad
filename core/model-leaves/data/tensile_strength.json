@@ -3,6 +3,8 @@
   "property": "tensile_strength",
   "unit": "MPa",
   "sources": {
+    "azom-1040": "AZoM - AISI 1040 Carbon Steel (UNS G10400), https://www.azom.com/article.aspx?ArticleID=6525",
+    "smiths-metal-centres-1": "Smiths Metal Centres - Acetal (POM-C and POM-H) data sheet, POM-C column, https://www.smithmetal.com/pdf/plastics/acetal.pdf",
     "copper-development-assoc-1": "Copper Development Association - alloys.copper.org, C11000 data, https://alloys.copper.org/alloy/C11000",
     "copper-development-assoc-2": "Copper Development Association - alloys.copper.org, C26000 data, https://alloys.copper.org/alloy/C26000",
     "formlabs-1": "Formlabs - Grey Resin V5 store page, Material Properties table, https://formlabs.com/store/materials/grey-resin/",
@@ -12,7 +14,9 @@
     "copper": {"value": 32, "unit": "ksi", "source": "copper-development-assoc-1"},
     "brass": {"value": 47, "unit": "ksi", "source": "copper-development-assoc-2"},
     "glass": {"value": 41, "source": "pilkington-north-america-1"},
-    "resin_standard": {"value": 62, "source": "formlabs-1"}
+    "resin_standard": {"value": 62, "source": "formlabs-1"},
+    "steel_1040": {"value": 620, "source": "azom-1040"},
+    "pom": {"value": 67, "source": "smiths-metal-centres-1"}
   },
   "missing": [
     "lowalloysteel/astm_a533/class_3",
@@ -35,6 +39,9 @@
     "wood/pine",
     "wood/teak",
     "wood/walnut",
-    "water"
+    "water",
+    "carbon_fiber",
+    "wood_balsa",
+    "wood_spruce"
   ]
 }

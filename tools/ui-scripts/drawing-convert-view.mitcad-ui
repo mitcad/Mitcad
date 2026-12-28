@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: MIT
+# Convert to Base View and Convert to Projected View… of a drawing's views
+# (mitcad#6966, GitHub #1981) on drawing-convert-view.json: a front view (1),
+# the view projected to its right (2) and a right base view (3), both with a
+# dimension, and a top base view (4).
+#   1. The projected view made a base view from its menu on the sheet; its
+#      old parent deleted leaves it with its dimension; Undo twice makes it
+#      projected again.
+#   2. Convert to Projected View… on view 3 ended by Esc: nothing changes.
+#   3. There again, the top view clicked: refused in the status bar; then
+#      the front view clicked: view 3 is projected from it, its dimension
+#      with it; one step, Undo.
+#   4. Both from the views' rows in the Drawings card.
+# Run by tools/ui-drawing-convert-view-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 4 at '
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 [|] Projected View 2 \[Dimension 1\] [|] Base View 3 \[Dimension 2\] [|] Base View 4$'
+wait-idle
+capture-undo-depth start
+
+# 1. To a base view; its old parent deleted leaves it.
+mark
+drawing-sheet-context-menu 200 120 'Convert to Base View'
+wait-log '^Context menu: .* [|] Convert to Base View [|] Hide View [|] (.* [|] )?Delete View( [|] .*)?$'
+wait-log '^Drawing command: (?=.*"cmd":"convert_drawing_view")(?=.*"to":"base")(?=.*"view":2[,}])'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 [|] Base View 2 \[Dimension 1\] [|] Base View 3 \[Dimension 2\] [|] Base View 4$'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+drawing-sheet-context-menu 100 120 'Delete View'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 2 \[Dimension 1\] [|] Base View 3 \[Dimension 2\] [|] Base View 4$'
+wait-idle
+expect-undo-depth ${start} 2
+mark
+key ctrl+z
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 [|] Base View 2 '
+wait-idle
+mark
+key ctrl+z
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 [|] Projected View 2 \[Dimension 1\] [|] '
+wait-idle
+expect-undo-depth ${start} 0
+
+# 2. Esc ends the wait for the parent.
+mark
+drawing-sheet-context-menu 300 180 'Convert to Projected View…'
+wait-log '^Context menu: .* [|] Convert to Projected View… [|] Hide View [|] (.* [|] )?Delete View( [|] .*)?$'
+wait-log '^Drawing hint: Click the view it is to be projected from'
+wait-idle
+key Escape
+wait-log '^Drawing Convert to Projected View ended: view 3$'
+wait-idle
+expect-no-log '^Drawing command: '
+expect-undo-depth ${start} 0
+
+# 3. A parent it would look otherwise from is refused, the front one taken.
+mark
+drawing-sheet-context-menu 300 180 'Convert to Projected View…'
+wait-log '^Drawing hint: Click the view it is to be projected from'
+wait-idle
+mark
+drawing-sheet-click 100 220
+wait-log '^Drawing command refused: the view is turned on the sheet unlike a view projected from that one'
+wait-log '^Status error: .*view is turned on the sheet'
+wait-idle
+expect-undo-depth ${start} 0
+mark
+drawing-sheet-click 100 120
+wait-log '^Drawing command: (?=.*"cmd":"convert_drawing_view")(?=.*"parent":1[,}])(?=.*"to":"projected")(?=.*"view":3[,}])'
+wait-log '^Drawing Convert to Projected View ended: view 3$'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 [|] Projected View 2 \[Dimension 1\] [|] Projected View 3 \[Dimension 2\] [|] Base View 4$'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+key ctrl+z
+wait-log '^Drawings card sheet 1: .* [|] Base View 3 \[Dimension 2\] [|] Base View 4$'
+wait-idle
+
+# 4. From the Drawings card's rows.
+mark
+context-menu-logged '^Drawings card Drawing1/Sheet1 › Projected View 2 at ' 'Convert to Base View'
+wait-log '^Drawings card menu: Convert to Base View [|] Hide( [|] .*)?$'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 [|] Base View 2 \[Dimension 1\] [|] '
+wait-idle
+expect-undo-depth ${start} 1
+mark
+context-menu-logged '^Drawings card Drawing1/Sheet1 › Base View 3 at ' 'Convert to Projected View…'
+wait-log '^Drawings card menu: Convert to Projected View… [|] Hide( [|] .*)?$'
+wait-log '^Drawing hint: Click the view it is to be projected from'
+wait-idle
+mark
+drawing-sheet-click 100 120
+wait-log '^Drawings card sheet 1: .* [|] Projected View 3 \[Dimension 2\] [|] Base View 4$'
+wait-idle
+expect-undo-depth ${start} 2
+expect-never 'TestDriver: FAIL'

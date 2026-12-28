@@ -25,6 +25,8 @@
 //! is a view state, saved in the design file and changed by undoable
 //! commands that recompute nothing.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::datum::Vec3;
@@ -40,6 +42,11 @@ pub const MAX_STEP_SECONDS: f64 = 3600.0;
 pub const DEFAULT_AUTO_FACTOR: f64 = 1.0;
 /// The most steps a view may have.
 pub const MAX_STEPS: usize = 10_000;
+/// The largest identity a step may have (mitcad#7285): room for every one
+/// after it.
+const MAX_STEP_ID: u32 = 1_000_000_000;
+/// The longest note a step may have, in characters.
+pub const MAX_NOTE: usize = 2000;
 /// Why a step cannot be given a direction whose occurrence is not in the
 /// view's component (mitcad#6667).
 pub const DIRECTION_ELSEWHERE: &str =
@@ -59,6 +66,10 @@ fn is_root(component: &ComponentUid) -> bool {
     component.is_root()
 }
 
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
 /// An explode view of an assembly component.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -72,6 +83,10 @@ pub struct ExplodeView {
     pub component: ComponentUid,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<ExplodeStep>,
+    /// The largest identity a step of it was ever given (mitcad#7285), so
+    /// that a new step never takes a removed one's.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub last_step: u32,
 }
 
 /// One body of a component placed below an explode view's (mitcad#6653),
@@ -90,6 +105,13 @@ pub struct ExplodedBody {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExplodeStep {
+    /// Its identity in its view (mitcad#7285), from 1, kept through its
+    /// edits, renames and moves: what a drawing view of one step names it
+    /// by. 0 in a step not (yet) kept and in a design file written before
+    /// it, whose steps get theirs when it is read
+    /// ([`ExplodeView::number_steps`]).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub id: u32,
     /// Its own name; left out, the panel and the query call it `Step <n>`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
@@ -128,6 +150,11 @@ pub struct ExplodeStep {
     /// [`DEFAULT_STEP_SECONDS`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<f64>,
+    /// A text for the person who puts the design together (mitcad#7285),
+    /// shown on the step's page of the assembly instructions; lines split
+    /// at `\n`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 /// A step's direction or axis: a fixed vector in the view component's
@@ -185,18 +212,38 @@ impl ExplodeStep {
     /// A step that moves occurrences along a fixed direction.
     pub fn moving(occurrences: Vec<OccurrencePath>, distance: &str, direction: Vec3) -> Self {
         Self {
-            name: String::new(),
             occurrences,
-            bodies: Vec::new(),
-            placed_bodies: Vec::new(),
             distance: Some(distance.to_owned()),
             direction: Some(ExplodeAxis::along(direction)),
+            ..Self::empty()
+        }
+    }
+
+    /// A step that moves nothing yet, its trail lines on: what a command
+    /// fills in.
+    pub fn empty() -> Self {
+        Self {
+            id: 0,
+            name: String::new(),
+            occurrences: Vec::new(),
+            bodies: Vec::new(),
+            placed_bodies: Vec::new(),
+            distance: None,
+            direction: None,
             angle: None,
             axis: None,
             trails: true,
             point: None,
             seconds: None,
+            note: String::new(),
         }
+    }
+
+    /// Whether it moves exactly what `other` does.
+    pub fn moves_the_same(&self, other: &Self) -> bool {
+        self.occurrences == other.occurrences
+            && self.bodies == other.bodies
+            && self.placed_bodies == other.placed_bodies
     }
 
     /// Its values' expressions: the distance and the angle it has.
@@ -232,7 +279,7 @@ impl ExplodeStep {
     }
 
     /// Whether an occurrence it moves places what lies at `path`.
-    pub(crate) fn carries(&self, path: &[OccurrenceUid]) -> bool {
+    pub fn carries(&self, path: &[OccurrenceUid]) -> bool {
         self.occurrences
             .iter()
             .any(|o| !o.is_empty() && path.starts_with(&o.0))
@@ -346,6 +393,9 @@ impl ExplodeStep {
                 "its time must be more than 0 and at most {MAX_STEP_SECONDS} seconds"
             ));
         }
+        if self.note.chars().count() > MAX_NOTE {
+            return Err(format!("its note has at most {MAX_NOTE} characters"));
+        }
         Ok(())
     }
 }
@@ -357,7 +407,63 @@ impl ExplodeView {
             name: name.into(),
             component,
             steps: Vec::new(),
+            last_step: 0,
         }
+    }
+
+    /// Gives each step without an identity, or with another step's, one of
+    /// its own that no step of the view ever had (mitcad#7285).
+    pub fn number_steps(&mut self) {
+        let largest = self.steps.iter().map(|s| s.id).max().unwrap_or(0);
+        self.last_step = self.last_step.max(largest);
+        let mut given = BTreeSet::new();
+        for step in &mut self.steps {
+            if step.id == 0 || !given.insert(step.id) {
+                self.last_step += 1;
+                step.id = self.last_step;
+                given.insert(step.id);
+            }
+        }
+    }
+
+    /// Steps given anew in place of `old` (mitcad#7285): one without an
+    /// identity that moves exactly what a step of `old` moved, and that
+    /// none of the others is, is that step; with `notes` it keeps its note
+    /// too.
+    pub(crate) fn keep_steps(&mut self, old: &[ExplodeStep], notes: bool) {
+        let mut kept: BTreeSet<u32> = self.steps.iter().map(|s| s.id).collect();
+        for step in self.steps.iter_mut().filter(|s| s.id == 0) {
+            let Some(was) = old
+                .iter()
+                .find(|was| !kept.contains(&was.id) && was.moves_the_same(step))
+            else {
+                continue;
+            };
+            step.id = was.id;
+            kept.insert(was.id);
+            if notes && step.note.is_empty() {
+                step.note.clone_from(&was.note);
+            }
+        }
+    }
+
+    /// A step's index by its identity.
+    pub fn step_index(&self, id: u32) -> Option<usize> {
+        self.steps.iter().position(|s| s.id == id)
+    }
+
+    /// The number a step has in the assembly instructions (mitcad#7285):
+    /// the design is put together in the opposite order to its exploded
+    /// view, so 1 is the view's last step.
+    pub fn instruction_number(&self, id: u32) -> Option<usize> {
+        self.step_index(id).map(|i| self.steps.len() - i)
+    }
+
+    /// The step with a number of the assembly instructions
+    /// ([`ExplodeView::instruction_number`]).
+    pub fn instruction_step(&self, number: usize) -> Option<&ExplodeStep> {
+        let i = self.steps.len().checked_sub(number)?;
+        self.steps.get(i)
     }
 
     /// The animation's length: every step's time (seconds).
@@ -394,6 +500,12 @@ impl ExplodeView {
         if self.steps.len() > MAX_STEPS {
             return Err(format!(
                 "{}: an explode view has at most {MAX_STEPS} steps",
+                self.name
+            ));
+        }
+        if self.last_step > MAX_STEP_ID || self.steps.iter().any(|s| s.id > MAX_STEP_ID) {
+            return Err(format!(
+                "{}: a step's id is at most {MAX_STEP_ID}",
                 self.name
             ));
         }
@@ -439,6 +551,50 @@ mod tests {
         assert_eq!(view.fractions(Some(1.0)), vec![0.5, 0.0]);
         assert_eq!(view.fractions(Some(2.5)), vec![1.0, 0.5]);
         assert_eq!(view.fractions(Some(9.0)), vec![1.0, 1.0]);
+    }
+
+    #[test]
+    fn a_steps_identity_is_its_own_for_good() {
+        let step = |distance: &str, direction| ExplodeStep::moving(vec![], distance, direction);
+        let mut view = ExplodeView::new("E", ComponentUid::ROOT);
+        view.steps = vec![step("1", [1.0, 0.0, 0.0]), step("2", [1.0, 0.0, 0.0])];
+        view.number_steps();
+        let ids = |v: &ExplodeView| v.steps.iter().map(|s| s.id).collect::<Vec<_>>();
+        assert_eq!(ids(&view), [1, 2]);
+        // The instructions go the other way: their first step is the last.
+        assert_eq!(view.instruction_number(2), Some(1));
+        assert_eq!(view.instruction_step(2).unwrap().id, 1);
+        assert!(view.instruction_step(3).is_none());
+        // A removed step's identity is not given again.
+        view.steps.pop();
+        view.steps.push(step("3", [0.0, 1.0, 0.0]));
+        view.number_steps();
+        assert_eq!(ids(&view), [1, 3]);
+        // A copy of a step in the same view gets its own.
+        view.steps.push(view.steps[0].clone());
+        view.number_steps();
+        assert_eq!(ids(&view), [1, 3, 4]);
+    }
+
+    #[test]
+    fn steps_given_anew_keep_those_that_move_the_same() {
+        let moving = |n: u32| {
+            ExplodeStep::moving(
+                vec![OccurrencePath(vec![OccurrenceUid(n)])],
+                "10",
+                [1.0, 0.0, 0.0],
+            )
+        };
+        let mut view = ExplodeView::new("E", ComponentUid::ROOT);
+        view.steps = vec![moving(1), moving(2)];
+        view.number_steps();
+        view.steps[1].note = "Gently".to_owned();
+        let old = view.steps.clone();
+        view.steps = vec![moving(2), moving(3)];
+        view.keep_steps(&old, true);
+        view.number_steps();
+        assert_eq!((view.steps[0].id, view.steps[1].id), (2, 3));
+        assert_eq!(view.steps[0].note, "Gently");
     }
 
     #[test]

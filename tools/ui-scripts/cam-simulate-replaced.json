@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The block of tools/ui-cam-simulate-replaced-test.sh (mitcad#4343), run with --open on the design that tools/ui-scripts/cam-mill-turn.json builds (a 40 x 30 block 10 high on a mill-turn lathe): Setup 1 with Turn Facing 1, Drill 1 (a hole at a corner of the block to Z -6, a live tool on the face), Pocket 1 (1 deep on the face) and Drill 2 (a cross hole down to a 30 mm diameter), none generated. The panels that make them are ui-cam-mill-turn's."},
+  {"cmd": "cam_setup_add", "setup": {"machine": "mill-turn",
+    "stock": {"kind": "around_bodies", "side": 2, "top": 1, "bottom": 5}}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "turn_face"}, "tool": 1}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "drill"}, "tool": 5, "live": "face",
+    "inputs": [{"kind": "point", "at": {"point": [40, 30, 10]}}], "depths": {"bottom": "-6 mm"}}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "pocket"}, "tool": 6, "live": "face",
+    "inputs": [{"kind": "region", "sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "depths": {"top": "0 mm", "bottom": "-1 mm"}}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "drill"}, "tool": 7, "live": "diameter",
+    "inputs": [{"kind": "point", "at": {"point": [40, 15, 5]}}], "depths": {"bottom": "30 mm"}}}
+]

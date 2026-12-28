@@ -83,7 +83,7 @@ class SlicerImportBar;
 // place: one `edit_material` and undo step (a library item's file with the
 // design's copies of it, as before; a design's copy alone). A copy whose
 // library item another design changed is asked about once
-// (askChangedElsewhere: Use the changes, Keep these). Built-in ones are
+// (askChangedElsewhere: Use the Changes, Keep This Design's Settings). Built-in ones are
 // read only: Duplicate makes the user's own copy. New asks the class
 // (Metal, Plastic, Other), then where (This design when a design is open,
 // else My library, first); Duplicate asks where; both select it. Delete
@@ -109,7 +109,7 @@ class SlicerImportBar;
 // Density and the mechanical, thermal and, for an FDM plastic, printing
 // values in the design's units (the `material_units` query; temperatures
 // in the preferred unit), each saved as Name is; its source and a line
-// that the values are typical. New ▾ › Browse Material Dataset… picks
+// to check the values against the supplier's data. New ▾ › Browse Material Dataset… picks
 // materials of the bundled dataset (MaterialDatasetDialog, several at once
 // since mitcad#1706), then where they go: `create_dataset_materials`, one
 // undo step; the message line says how many were made and how many were
@@ -188,8 +188,11 @@ private:
   void inPlace(QJsonObject& command, const QString& place) const;
   void newMaterial();
   // Browse Material Dataset… of New ▾ (mitcad#1213): a dataset's material
-  // made the user's own where they choose, selected.
-  void newFromDataset();
+  // made the user's own where they choose, selected. It opens searching for
+  // `wanted` (mitcad#7235: this window's search; empty: none).
+  void newFromDataset(const QString& wanted);
+  // The button under the list saying how many the search finds there.
+  void showDatasetFound();
   // Import… and Export… (mitcad#1213): materials as JSON or CSV files.
   void importMaterials();
   void exportMaterials();
@@ -312,6 +315,7 @@ private:
   QPushButton* m_delete = nullptr;
   QPushButton* m_hide = nullptr;     // Hide or Unhide of a base material (mitcad#1270)
   QCheckBox* m_showHidden = nullptr; // Show hidden, under the list
+  QPushButton* m_datasetFound = nullptr; // "3 in the Material Dataset…" while searching (mitcad#7235)
   QPushButton* m_import = nullptr; // Import… of materials files (mitcad#1213)
   QPushButton* m_export = nullptr;
   QVector<std::pair<QString, QPushButton*>> m_windowButtons; // addButton's

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // External references loaded when a DXF file opens (mitcad#5192; see
-// DraftXrefReport.hpp). Plain Qt Core, read by the unit test
-// draft_xref_report.
+// DraftXrefReport.hpp). Plain Qt Core.
 #include "DraftXrefReport.hpp"
 
 #include <QCoreApplication>

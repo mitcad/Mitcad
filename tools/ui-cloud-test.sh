@@ -80,16 +80,6 @@ new_design() {
   ui_expect_new "New Design: made " "made as a version" 20
 }
 
-expect_exit() {
-  for _ in $(seq 1 50); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: Mitcad did not exit"
-  UI_RUNNER=""
-  echo "ok   $1"
-}
-
 # open_from_cloud url: the Open from Cloud dialog with the address typed.
 open_from_cloud() {
   ui_mark

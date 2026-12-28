@@ -128,8 +128,11 @@ wait-idle
 expect-no-log '^Sketch point markers: [1-9]'
 screenshot '${MITCAD_TEST_WORK}/sketch-show-points-selected.png'
 mark
-# Off the axes, which a click selects (mitcad#899).
-sketch-click 25 5
+# Off the axes, which a click selects (mitcad#899), and away from the
+# circle: the symbol of its centre's Fix constraint stands a fixed number of
+# pixels above it, at (25, 5) in the Windows desktop's small view, and took
+# the click there (mitcad#7652).
+sketch-click 10 7
 wait-log '^Selected: nothing'
 wait-idle
 mark

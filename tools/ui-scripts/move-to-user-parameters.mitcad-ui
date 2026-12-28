@@ -29,8 +29,8 @@ command solid.parameters
 wait-log '^Parameters dialog opened$'
 focus-dialog '^Parameters( |$)'
 wait-idle
-expect-parameter-tooltip depth 5 '^Only user parameters are published: move it to User Parameters first [(]its context menu[)]$'
-expect-parameter-tooltip ring_od 5 '^Only user parameters are published: move it to User Parameters first [(]its context menu[)]$'
+expect-parameter-tooltip depth 5 '^Only user parameters are published: its context menu moves it to User Parameters$'
+expect-parameter-tooltip ring_od 5 '^Only user parameters are published: its context menu moves it to User Parameters$'
 # The ★ and Strict tooltips say what they do (mitcad#5678): Published
 # stays in the design; Strict on and off.
 expect-parameter-tooltip @header 5 '^Published: on the design.s form and listed first[.] Other designs do not see it[.]$'

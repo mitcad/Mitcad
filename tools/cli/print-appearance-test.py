@@ -10,12 +10,19 @@ F13), a snap fit (F14), an emboss (F15, F16) and two patterned copies of the
 Hole (F17, mitcad#6519). Its appearance has a height image; the print
 appearance's depth is 0.6, its detail 1.
 
+A second plate has five plain holes in a row, a pattern of one, and a
+cosmetic Thread feature on the first, a pattern of which alone puts the
+thread on the first four; its body is copied after that (mitcad#6744).
+
 - With each Exclude box alone exactly its faces lose the relief: the
   `print_appearance` query's triangles, told apart by where they are.
-- The STL file with --print-textures has every point of the smooth faces,
+- The STL file with the relief (the export's print_textures; the 3MF file by
+  mitcad-cli's --print-textures) has every point of the smooth faces,
   their edges too, where the file without it has it, to the last bit; the
   other faces have relief. Without a depth, or without the option, the STL
   and 3MF files are the same byte for byte; the volume is as it was.
+- On the second plate and its copy Threads leaves out the four threaded
+  walls and nothing else: the fifth hole keeps its relief.
 - A hole made after the depth was set stays smooth, and so does the bore
   of a body imported from a STEP file.
 - The query's `check` finds that the print can have the relief exported.
@@ -218,6 +225,16 @@ class Folder:
                 answers.append(json.load(f))
         return answers
 
+    def ask(self, name, steps, opened, save=None):
+        """One run of the design: the answers of the query steps, in turn."""
+        with open(self.path(f"{name}.json"), "w", encoding="utf-8") as f:
+            json.dump(steps, f, indent=1)
+        self.call("run", f"{name}.json", "--open", opened, "--answers", f"{name}-answers.json",
+                  *(["--save", save] if save else []))
+        with open(self.path(f"{name}-answers.json"), encoding="utf-8") as f:
+            answers = json.load(f)
+        return [answer for step, answer in zip(steps, answers) if "query" in step]
+
     def read(self, name):
         with open(self.path(name), "rb") as f:
             return f.read()
@@ -233,43 +250,96 @@ def relief_regions(answer):
     return states["relief"], states["smooth"]
 
 
-def excluded(here):
+# The faces each Exclude box leaves out.
+GONE = {"holes": {"hole", "mirrored", "patterned", "patterned twice", "circle", "cosmetic"},
+        "threads": {"cosmetic", "outside"},
+        "machine_elements": {"gear"},
+        "fits_and_joints": {"snap"},
+        "print_bed_face": {"bed"},
+        "fillets_and_chamfers": {"corner"},
+        "emboss": {"emboss"}}
+
+
+def exclude_cases():
+    """The choices of Exclude (none, each box alone, the defaults) and the
+    query of each."""
+    cases = [[]] + [[kind] for kind in GONE] + [DEFAULTS]
+    # The mesh is asked with a depth too small to see: each point is where
+    # the face has it.
+    return cases, [{"query": "print_appearance", "body": BODY, "mesh": 200000,
+                    "setting": {"depth": 0.0001, "detail": 1, "exclude": case}} for case in cases]
+
+
+def excluded(cases, answers):
     """Each Exclude box alone: exactly its faces have no relief."""
     # A thread's flanks and a gear's are neither planes nor cylinders: some
     # of theirs are smooth whatever is checked.
     all_regions = {"plate", "bed", "hole", "mirrored", "patterned", "patterned twice", "circle", "cosmetic",
                    "outside", "gear", "corner", "snap", "emboss"}
-    gone = {"holes": {"hole", "mirrored", "patterned", "patterned twice", "circle", "cosmetic"},
-            "threads": {"cosmetic", "outside"},
-            "machine_elements": {"gear"},
-            "fits_and_joints": {"snap"},
-            "print_bed_face": {"bed"},
-            "fillets_and_chamfers": {"corner"},
-            "emboss": {"emboss"}}
-    cases = [[]] + [[kind] for kind in gone] + [DEFAULTS]
-    # The mesh is asked with a depth too small to see: each point is where
-    # the face has it.
-    queries = [{"query": "print_appearance", "body": BODY, "mesh": 200000,
-                "setting": {"depth": 0.0001, "detail": 1, "exclude": case}} for case in cases]
-    answers = here.run("excluded", NOTHING, queries, opened="plate.mitcad")
     for case, answer in zip(cases, answers):
-        away = set().union(*(gone[kind] for kind in case)) if case else set()
+        away = set().union(*(GONE[kind] for kind in case)) if case else set()
         relief, smooth = relief_regions(answer)
         relief.discard("modelled")
         smooth.discard("modelled")
         check(relief == all_regions - away,
               f"{case}: relief on {sorted(relief)}, not on {sorted(all_regions - away)}")
         check(smooth - {"gear"} == away - {"gear"}, f"{case}: smooth {sorted(smooth)}, not {sorted(away)}")
-        for kind in gone:
+        for kind in GONE:
             check(answer["kinds"].get(kind, 0) > 0, f"no face of {kind}: {answer['kinds']}")
         check(answer["relief"] + answer["left_out"] + answer["curved"] == answer["faces"], f"{answer}")
         check((answer["left_out"] > 0) == bool(case), f"{case}: {answer['left_out']} faces left out")
     print(f"ok   {len(cases)} choices of Exclude leave out exactly their faces")
 
 
+def patterned_thread(here, image):
+    """A cosmetic Thread feature patterned alone (mitcad#6744): Threads takes
+    the holes it is put on, on the plate and on a copy of its body."""
+    apart, away = 20, 200
+    along = {"type": "rectangular_pattern", "distance_type": "spacing"}
+
+    def pattern(objects, quantity, distance):
+        return add({**along, "objects": objects,
+                    "direction1": {"axis": "x", "quantity": quantity, "distance": distance}})
+
+    steps = [
+        add({"type": "box", "plane": "xy", "corner": [0, 0], "length": 110, "width": 30, "height": 10,
+             "operation": "new_body"}),
+        add({"type": "hole", "placement": {"type": "face", "body": BODY, "face": "F1:top",
+                                           "points": [[15, 15, 10]]},
+             "diameter": 8.5, "extent": {"type": "through_all"}}),
+        pattern({"type": "features", "features": ["F2"]}, 5, apart),
+        add({"type": "thread", "faces": [{"body": BODY, "face": "F2:hole0.wall"}],
+             "thread": {"designation": "M10x1.5", "class": "6H"}, "modeled": False}),
+        pattern({"type": "features", "features": ["F4"]}, 4, apart),
+        ok("F5"),
+        pattern({"type": "bodies", "bodies": [BODY]}, 2, away),
+        {"expect": {"feature": "F6", "status": "ok", "bodies": 2}},
+        appearance("waves", image, [16, 16])]
+    bodies = {BODY: 0, "F6.b0": away}
+    # (A depth too small to see, as in `excluded`.)
+    answers = here.run("patterned-thread", steps, [
+        {"query": "print_appearance", "body": body, "appearance": "waves", "mesh": 100000,
+         "setting": {"depth": 0.0001, "detail": 1, "exclude": ["threads"]}} for body in bodies])
+    for (body, left), answer in zip(bodies.items(), answers):
+        check(answer["kinds"].get("threads") == 4 and answer["left_out"] == 4,
+              f"{body}: not the four threaded walls: {answer['kinds']}, {answer['left_out']} left out")
+        walls = {"relief": set(), "smooth": set()}
+        for group in answer["mesh"]["groups"]:
+            at = group["positions"]
+            for t in range(0, len(at), 9):
+                x, y, z = (sum(at[t + i:t + 9:3]) / 3.0 for i in range(3))
+                near = [k for k in range(5)
+                        if math.hypot(x - left - 15 - k * apart, y - 15) < 4.25 + 0.01]
+                flat = max(at[t + 2:t + 9:3]) - min(at[t + 2:t + 9:3]) < Z_SAME
+                walls[group["state"]].add(near[0] if near and not flat else "plate")
+        check(walls == {"relief": {4, "plate"}, "smooth": {0, 1, 2, 3}},
+              f"{body}: the holes with relief and without: {walls}")
+    print("ok   a cosmetic thread patterned alone: its four holes smooth, the plain one not")
+
+
 def exported(here):
     """The file with the relief: smooth faces to the last bit."""
-    plain, textured = stl(here.path("smooth.stl")), stl(here.path("relief.stl"))
+    plain, textured = stl(here.path("a/plate.stl")), stl(here.path("relief.stl"))
     points = {corner for triangle in textured for corner in triangle}
     smooth = {"bed", "hole", "mirrored", "patterned", "patterned twice", "circle", "modelled", "cosmetic",
               "outside", "gear", "snap"}
@@ -310,41 +380,45 @@ def main():
     here.run("plate", plate() + [
         appearance("waves", waves, [16, 16]),
         {"cmd": "set_body_appearance", "uid": BODY, "appearance": "waves"}], save="smooth.mitcad")
-    # Both measured on the saved design: only the setting differs.
-    before, listed = here.run("smooth", NOTHING, [properties, bodies], opened="smooth.mitcad")
+    # Without a depth the option changes nothing (files a and b), without the
+    # option the depth changes nothing (c, of the design opened with it).
+    # (The files' names are in them.) The properties are measured on the
+    # saved design: only the setting differs.
+    def written(folder, **option):
+        os.makedirs(here.path(folder), exist_ok=True)
+        return [{"cmd": "export", "path": f"{folder}/plate.{kind}", **option} for kind in ("stl", "3mf")]
+
+    before, listed, after, listed_set = here.ask("smooth", [
+        {"query": properties}, {"query": bodies}, *written("a"), *written("b", print_textures=True),
+        {"cmd": "set_print_appearance", "uid": BODY, "setting": setting},
+        {"query": properties}, {"query": bodies}], opened="smooth.mitcad", save="plate.mitcad")
     check(all("print_appearance" not in b or b["print_appearance"] is None for b in listed),
           f"a print appearance nobody set: {listed}")
-    after, listed = here.run("set", [{"cmd": "set_print_appearance", "uid": BODY, "setting": setting}],
-                             [properties, bodies], opened="smooth.mitcad", save="plate.mitcad")
     check(before == after, f"the body's properties changed: {before} {after}")
-    own = listed[0]["print_appearance"]
+    own = listed_set[0]["print_appearance"]
     check(own["depth"] == DEPTH and own["exclude"] == DEFAULTS and own["own"], f"{own}")
 
-    # Without a depth the option changes nothing, without the option the
-    # depth changes nothing. (The files' names are in them.)
-    for name, design, option, kept in (("a", "smooth", [], None), ("b", "smooth", ["--print-textures"], "a"),
-                                       ("c", "plate", [], "a")):
-        os.makedirs(here.path(name), exist_ok=True)
+    # The plate with the depth, opened once: its files, each choice of
+    # Exclude, whether the print can have the relief exported, and a hole
+    # made after the depth was set.
+    query = {"query": "print_appearance", "body": BODY}
+    cases, exclude = exclude_cases()
+    *answers, old, checked, new = here.ask("plate-set", [
+        *written("c"), {"cmd": "export", "path": "relief.stl", "print_textures": True},
+        *[{"query": q} for q in exclude],
+        {"query": query}, {"query": dict(query, check=True)},
+        hole(90, -12), {"query": query}], opened="plate.mitcad")
+    for name in ("b", "c"):
         for kind in ("stl", "3mf"):
-            here.call("export", f"{design}.mitcad", f"{name}/plate.{kind}", *option)
-            if kept:
-                check(here.read(f"{name}/plate.{kind}") == here.read(f"{kept}/plate.{kind}"),
-                      f"plate.{kind} of case {name} is not the one of {kept}")
+            check(here.read(f"{name}/plate.{kind}") == here.read(f"a/plate.{kind}"),
+                  f"plate.{kind} of case {name} is not the one of a")
     print("ok   the files are the same without a depth and without the option")
-    here.call("export", "smooth.mitcad", "smooth.stl")
-    here.call("export", "plate.mitcad", "relief.stl", "--print-textures")
     here.call("export", "plate.mitcad", "relief.3mf", "--print-textures")
     check(len(here.read("relief.3mf")) > len(here.read("a/plate.3mf")), "no relief in the 3MF file")
     exported(here)
-    excluded(here)
-
-    # A hole made after the depth was set.
-    query = {"query": "print_appearance", "body": BODY}
-    old, = here.run("before", NOTHING, [query], opened="plate.mitcad")
-    # Whether the print can have it: the relief exported above can be made.
-    checked, = here.run("checked", NOTHING, [dict(query, check=True)], opened="plate.mitcad")
+    excluded(cases, answers)
+    patterned_thread(here, waves)
     check(checked == old, f"the check changed the answer: {old} {checked}")
-    new, = here.run("later", [hole(90, -12)], [query], opened="plate.mitcad")
     check(new["left_out"] == old["left_out"] + 1 and new["kinds"]["holes"] == old["kinds"]["holes"] + 1,
           f"the later hole has relief: {old} {new}")
     print("ok   a hole made later stays smooth")

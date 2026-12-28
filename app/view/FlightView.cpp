@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // A test flight and a flight mode in the 3D view (mitcad#6077, app/COMMANDS.md
-// "The Simulate workspace: Aerodynamics"). The aircraft stays where the
+// "The Simulate workspace: Aircraft"). The aircraft stays where the
 // design has it (of one modeled by half the other half is drawn too, its
 // bodies' mirror images); what moves is the ground under it (a grid, the
 // horizon and the aircraft's shadow on the view's own background, in the

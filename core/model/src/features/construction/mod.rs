@@ -40,6 +40,15 @@ pub fn datum_kind(def: &FeatureDef) -> Option<DatumKind> {
     }
 }
 
+/// Whether a feature's datum can be taken as a `wanted` one: a datum of
+/// that kind, or a joint origin, whose frame is a plane, a line (its z axis
+/// through its origin) and a point (its origin), as a derived part's mount
+/// frame is (mitcad#6942: Convert to Features puts a joint origin in the
+/// frame's place).
+pub(crate) fn stands_for(def: &FeatureDef, wanted: DatumKind) -> bool {
+    matches!(def, FeatureDef::JointOrigin(_)) || datum_kind(def) == Some(wanted)
+}
+
 /// The slot of a position along a path: a length from its start with
 /// `physical`, else a unitless fraction of its length (mitcad#662).
 pub(crate) fn along_slot(physical: bool) -> &'static str {
@@ -51,10 +60,12 @@ pub(crate) fn along_slot(physical: bool) -> &'static str {
 }
 
 /// Checks that no reference is listed twice, e.g. a midplane between a
-/// plane and itself.
+/// plane and itself. Picks Replace Component found no counterpart for are
+/// all marked on one face no face is: two of them were two picks, and the
+/// feature stays and fails on them (mitcad#7062, mitcad#7089).
 pub(crate) fn distinct(references: &[&GeomRef]) -> Result<(), String> {
     for (i, reference) in references.iter().enumerate() {
-        if references[..i].contains(reference) {
+        if !reference.is_marked() && references[..i].contains(reference) {
             return Err(format!("{reference} is selected twice"));
         }
     }

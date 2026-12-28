@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: MIT
+# The opening of a raised letter "o" on a cylinder of a large radius
+# (mitcad#7291, MitCad Cloud report #2577), on letter.step of test_exchange
+# --write-letter: Letter, dark, its opening 2.04 mm wide and 4.62 mm high
+# round the origin, and the light Plate behind it, which from the front only
+# the opening shows. In the report half of the opening was filled as the
+# letter, at every zoom, and selecting the letter highlighted it too.
+#   1. As opened, seen from the front at three zoom levels: both halves of
+#      the opening show the plate, near its sides too, and the letter is
+#      dark on both sides of it.
+#   2. The letter's face selected, at the same levels: the letter is in the
+#      selection's blue on both sides, both halves of the opening as before.
+# Run by tools/ui-letter-opening-test.sh, tools/ui-windows-letter-opening-test.ps1
+# and tools/ui-macos-letter-opening-test.sh, Floating and Docked.
+wait-log '^Imported letter\.step as ' 120
+expect-ever 'View area'
+wait-idle 60
+
+# The style and the projection are settings the app keeps: set each run.
+command view.style.visible_edges
+wait-idle
+command view.orthographic
+wait-idle
+command view.front
+wait-idle
+
+# 1. Shaded. The pointer rests beside the letter: over it, it would paint it
+# in the hover's colour.
+view-frame-box -14,0,-14 14,3,14
+move-view-point 6,0,6
+wait-idle
+expect-view-point-pixel -0.5,2,0 nearer '#d8d8d8' '#2a2a2a'
+expect-view-point-pixel 0.5,2,0 nearer '#d8d8d8' '#2a2a2a'
+expect-view-point-pixel -1.9,0,0 nearer '#2a2a2a' '#d8d8d8'
+expect-view-point-pixel 1.9,0,0 nearer '#2a2a2a' '#d8d8d8'
+capture-view-point-pixel farLeft -0.5,2,0
+capture-view-point-pixel farRight 0.5,2,0
+expect-colors-near ${farLeft} ${farRight} 12
+
+view-frame-box -5,0,-5 5,3,5
+move-view-point 4.5,0,3
+wait-idle
+expect-view-point-pixel -0.75,2,0 nearer '#d8d8d8' '#2a2a2a'
+expect-view-point-pixel 0.75,2,0 nearer '#d8d8d8' '#2a2a2a'
+expect-view-point-pixel -0.4,2,1.6 nearer '#d8d8d8' '#2a2a2a'
+expect-view-point-pixel 0.4,2,1.6 nearer '#d8d8d8' '#2a2a2a'
+expect-view-point-pixel -0.4,2,-1.6 nearer '#d8d8d8' '#2a2a2a'
+expect-view-point-pixel 0.4,2,-1.6 nearer '#d8d8d8' '#2a2a2a'
+expect-view-point-pixel -1.6,0,0 nearer '#2a2a2a' '#d8d8d8'
+expect-view-point-pixel 1.6,0,0 nearer '#2a2a2a' '#d8d8d8'
+capture-view-point-pixel left -0.75,2,0
+capture-view-point-pixel right 0.75,2,0
+expect-colors-near ${left} ${right} 12
+
+view-frame-box -3.2,0,-3.2 3.2,3,3.2
+move-view-point 3.2,0,2.6
+wait-idle
+expect-view-point-pixel -0.85,2,0 nearer '#d8d8d8' '#2a2a2a'
+expect-view-point-pixel 0.85,2,0 nearer '#d8d8d8' '#2a2a2a'
+expect-view-point-pixel -1.25,0,0 nearer '#2a2a2a' '#d8d8d8'
+expect-view-point-pixel 1.25,0,0 nearer '#2a2a2a' '#d8d8d8'
+
+# 2. The letter's face selected.
+mark
+click-view-point 1.6,0,0
+wait-log '^Selected: 1 face ' 20
+move-view-point 3.2,0,2.6
+wait-idle
+expect-view-point-pixel -1.6,0,0 blue-over-red
+expect-view-point-pixel 1.6,0,0 blue-over-red
+expect-view-point-pixel -0.85,2,0 nearer '#d8d8d8' '#2253aa'
+expect-view-point-pixel 0.85,2,0 nearer '#d8d8d8' '#2253aa'
+
+view-frame-box -5,0,-5 5,3,5
+move-view-point 4.5,0,3
+wait-idle
+expect-view-point-pixel -1.6,0,0 blue-over-red
+expect-view-point-pixel 1.6,0,0 blue-over-red
+expect-view-point-pixel -0.75,2,0 nearer '#d8d8d8' '#2253aa'
+expect-view-point-pixel 0.75,2,0 nearer '#d8d8d8' '#2253aa'
+expect-view-point-pixel -0.4,2,1.6 nearer '#d8d8d8' '#2253aa'
+expect-view-point-pixel 0.4,2,1.6 nearer '#d8d8d8' '#2253aa'
+capture-view-point-pixel leftSelected -0.75,2,0
+capture-view-point-pixel rightSelected 0.75,2,0
+expect-colors-near ${leftSelected} ${left} 12
+expect-colors-near ${rightSelected} ${right} 12
+
+view-frame-box -14,0,-14 14,3,14
+move-view-point 6,0,6
+wait-idle
+expect-view-point-pixel -1.9,0,0 blue-over-red
+expect-view-point-pixel 1.9,0,0 blue-over-red
+expect-view-point-pixel -0.5,2,0 nearer '#d8d8d8' '#2253aa'
+expect-view-point-pixel 0.5,2,0 nearer '#d8d8d8' '#2253aa'

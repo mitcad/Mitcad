@@ -7,11 +7,11 @@
 # mitcad/Mitcad#993) in the Qt frontend on macOS, as
 # tools/ui-gear-panel-fit-test.sh on Linux: the shared steps
 # tools/ui-scripts/gear-panel-fit.mitcad-ui in a new design, Floating and
-# Docked in English, then Floating in Spanish: Gear placed on the XY plane
-# with two reference distances, each of its fourteen types picked by its
-# icon, then in a 1024 x 520 window Profile Shift scrolled into view and
-# typed and OK clicked under the scrolled inputs. No Gear panel's input is
-# ever logged clipped; Profile Shift lies within the page's view, and in
+# Docked in English, then Floating in Spanish: each of Gear's fourteen types
+# picked by its icon, the last, Spur, placed on the XY plane with two
+# reference distances, then in a 1024 x 520 window Profile Shift scrolled
+# into view and typed and OK clicked under the scrolled inputs. No Gear
+# panel's input is ever logged clipped; Profile Shift lies within the page's view, and in
 # the Floating card the page scrolls.
 # Usage: tools/ui-macos-gear-panel-fit-test.sh <app> [output directory]
 set -uo pipefail

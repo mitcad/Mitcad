@@ -1,0 +1,186 @@
+# SPDX-License-Identifier: MIT
+# Symbols on a drawing's sheet (mitcad#7453) on symbols-sheet-7453.json:
+# Drawing1's sheet with a plate's top view, Snap to Grid on (10 mm), and
+# This Design's symbol Plate Mark, a line 20 long to the right of its base
+# point and one 8 up from its end.
+#   1. Add Symbol from its command: the insertion point on the grid, on the
+#      middle of the plate's lower edge, its upper right corner and its
+#      hole's centre (its quadrants shown on the way), and with Shift where
+#      it is clicked; Esc with the sheet having the keys ends the command,
+#      the five kept as one undo step.
+#   2. SY: a right click ends it before anything is placed; again, Enter
+#      with the sheet having the keys ends it, one placed.
+#   3. The first one hovered, selected by a click and dragged by its middle:
+#      its insertion point lands on the grid; it stays selected, its
+#      Rotation is typed in Properties, Esc lets it go, Delete erases it.
+#   4. The last one's context menu: Delete.
+# Sheet points are in sheet millimetres (y up). The clicks land within a
+# pixel of them, less than the snaps reach. A pointer that rests on a snap
+# point acquires it, which the snap's line then says; whether it rested long
+# enough is the machine's pace, so the lines are taken with and without it,
+# and no click is near the extension of a line placed before it.
+# Run in the Floating layout by tools/ui-symbols-sheet-7453-test.sh (Linux,
+# hidden Xvfb), tools/ui-windows-symbols-sheet-7453-test.ps1 (Windows) and
+# tools/ui-macos-symbols-sheet-7453-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing command line at '
+wait-idle
+capture-undo-depth baseline
+
+# 1. Add Symbol from its command, five placed, Esc on the sheet.
+mark
+command drafting.add_symbol
+wait-log '^Add Symbol card shown: '
+focus-widget symbolFilter
+type 'plate mark'
+wait-log '^Add Symbol lists: Plate Mark( [|]|$)'
+key Return
+wait-log '^Drafting symbol on the pointer: design:'
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Insertion point")'
+button '.*' symbolBrowserClose
+wait-log '^Add Symbol card closed$'
+wait-idle
+mark
+drawing-sheet-move 62 41
+wait-log '^Drafting snap: grid at 60,40( \([0-9]+ acquired\))?$'
+drawing-sheet-click 62 41
+wait-log '^Drafting snap click: grid at 60,40( \([0-9]+ acquired\))?$'
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Insertion point")'
+wait-idle
+mark
+drawing-sheet-click 119.5 205.5
+wait-log '^Drafting snap click: midpoint at 120,205( \([0-9]+ acquired\))?$'
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Insertion point")'
+wait-idle
+mark
+drawing-sheet-click 144.5 234.5
+wait-log '^Drafting snap click: endpoint at 145,235( \([0-9]+ acquired\))?$'
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Insertion point")'
+wait-idle
+mark
+# The hole's top and its right, one of which its seam may end on.
+drawing-sheet-move 110.4 225.4
+wait-log '^Drafting snap: quadrant at 110,225( \([0-9]+ acquired\))?$'
+drawing-sheet-move 115.4 220.4
+wait-log '^Drafting snap: quadrant at 115,220( \([0-9]+ acquired\))?$'
+drawing-sheet-click 110.5 219.5
+wait-log '^Drafting snap click: center at 110,220( \([0-9]+ acquired\))?$'
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Insertion point")'
+wait-idle
+mark
+drawing-sheet-click 35 95 left shift
+wait-log '^Drafting snap click: free at 3[4-6]([.][0-9]+)?,9[4-6]([.][0-9]+)?$'
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Insertion point")'
+wait-idle
+focus-widget drawingSheet
+mark
+key Escape
+wait-log '^Drawing Esc: ends symbol$'
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")(?=.*"undo":"Add Symbol in the paper space of Sheet1 of Drawing1")'
+wait-idle
+expect-no-widget draft_command_prompt
+expect-undo-depth ${baseline} 1
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[60,40],"tolerance":0.01}' 'entity.type' '^INSERT$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[110,220],"tolerance":0.01}' 'entity.type' '^INSERT$'
+
+# 2. SY: a right click, then Enter on the sheet.
+focus-widget draft_command_field
+mark
+type sy
+key Return
+wait-log '^Symbol search shown at '
+type 'plate mark'
+wait-log '^Symbol search lists: Plate Mark( [|]|$)'
+key Return
+wait-log '^Drafting symbol on the pointer: design:'
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Insertion point")'
+wait-idle
+mark
+drawing-sheet-click 220 130 right
+wait-log '^Drawing right-click: Esc of the drafting command$'
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+wait-idle
+expect-no-widget draft_command_prompt
+expect-undo-depth ${baseline} 1
+focus-widget draft_command_field
+mark
+type sy
+key Return
+wait-log '^Symbol search shown at '
+type 'plate mark'
+wait-log '^Symbol search lists: Plate Mark( [|]|$)'
+key Return
+wait-log '^Drafting symbol on the pointer: design:'
+wait-idle
+mark
+drawing-sheet-click 221 131
+wait-log '^Drafting snap click: grid at 220,130( \([0-9]+ acquired\))?$'
+wait-log '^Drafting command line: (?=.*"command":"symbol")(?=.*"prompt":"Insertion point")'
+wait-idle
+focus-widget drawingSheet
+mark
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Add Symbol in the paper space of Sheet1 of Drawing1")'
+wait-idle
+expect-undo-depth ${baseline} 2
+
+# 3. The first one hovered, selected, dragged, turned and erased.
+mark
+drawing-sheet-move 70 40
+wait-log '^Drafting hover on the sheet: INSERT '
+drawing-sheet-click 70 40
+wait-log '^Drafting selection: 1 selected by set$'
+wait-log '^Drafting selection shown on the sheet: 1 selected, 1 grips, 1 drawn$'
+wait-log '^Drafting properties: (?=.*"count":1)(?=.*"type":"INSERT")'
+wait-idle
+expect-undo-depth ${baseline} 2
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/symbols-sheet-selected.png'
+mark
+drawing-sheet-drag 70 40 93 72
+wait-log '^Drafting drag on the sheet from 60,40$'
+wait-log '^Drafting snap click: grid at 80,70( \([0-9]+ acquired\))?$'
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Move in the paper space of Sheet1 of Drawing1")'
+wait-log '^Drafting selection: 1 selected by set$'
+wait-idle
+expect-undo-depth ${baseline} 3
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[90,70],"tolerance":0.01}' 'entity.type' '^INSERT$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[70,40],"tolerance":0.01}' 'entity' '^null$'
+mark
+reveal-widget draftGeometry_rotation
+qt-type-now draftGeometry_rotation '90'
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"drafting_set_properties")(?=.*"sheet":0)(?=.*"rotation":"90")'
+wait-idle
+expect-undo-depth ${baseline} 4
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[80,80],"tolerance":0.01}' 'entity.type' '^INSERT$'
+focus-widget drawingSheet
+mark
+key Escape
+wait-log '^Drafting selection: 0 selected by clear$'
+wait-idle
+mark
+drawing-sheet-click 80 80
+wait-log '^Drafting selection: 1 selected by set$'
+wait-log '^Drafting selection shown on the sheet: 1 selected, '
+wait-idle
+mark
+key Delete
+wait-log '^Drafting Delete: 1 selected$'
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Erase in the paper space of Sheet1 of Drawing1")'
+wait-idle
+expect-undo-depth ${baseline} 5
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[80,80],"tolerance":0.01}' 'entity' '^null$'
+
+# 4. The last one's context menu.
+mark
+drawing-sheet-context-menu 230 130 Delete
+wait-log '^Context menu: .*Delete$'
+wait-log '^Drafting Delete: 1 selected$'
+wait-idle
+expect-undo-depth ${baseline} 6
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[230,130],"tolerance":0.01}' 'entity' '^null$'
+expect-never '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

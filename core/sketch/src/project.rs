@@ -2033,6 +2033,10 @@ struct Pairing {
     /// The pairs would tear points the projection's curves share: nothing
     /// follows (mitcad#249).
     kept: bool,
+    /// The pairs put an end the projection's lines share in two places:
+    /// lines are lost or lie on each other (mitcad#7154). Taken only where
+    /// no other pairing keeps the ends together.
+    parted: bool,
 }
 
 /// A pair of an old and a fresh entity (indices), how unlike they are and
@@ -2051,6 +2055,11 @@ type Pair = (usize, usize, f64, bool);
 /// everything follows with it, and for the same curves only moved or
 /// resized the nearest once the old outline's bounds are laid over the new
 /// one's ([`aligned_pairs`], mitcad#1303); else nothing follows (`kept`).
+/// One that puts an end its lines share in two places gives way to the
+/// same others, and to the order of the lists with every curve in its listed
+/// direction, where one keeps the shared ends together (a square turned
+/// about its corner, mitcad#7154); else it stands: the source's own lines
+/// may have come apart there.
 /// When that leaves anything over, the source's arcs that run as several of
 /// the projection's arcs of one circle run are split as those are
 /// ([`split_like`], mitcad#1325), and that pairing is taken where
@@ -2296,21 +2305,22 @@ fn pair_once(
     // Nearest first.
     let nearest = nearest_first(olds.len(), news.len(), &cost);
     let total = |pairs: &[Pair]| pairs.iter().map(|p| p.2).sum::<f64>();
-    // The pairing taken, then the other one when that tears (mitcad#1303).
-    let mut tries: Vec<Vec<Pair>> = Vec::new();
+    // The pairing taken, then the other one when that tears (mitcad#1303);
+    // each with whether it is the order of the lists.
+    let mut tries: Vec<(Vec<Pair>, bool)> = Vec::new();
     match in_order {
         Some(in_order)
             if in_order.len() > nearest.len()
                 || total(&in_order) <= total(&nearest) * (1.0 + 1e-9) + 1e-12 =>
         {
-            tries.push(in_order);
-            tries.push(nearest);
+            tries.push((in_order, true));
+            tries.push((nearest, false));
         }
         Some(in_order) => {
-            tries.push(nearest);
-            tries.push(in_order);
+            tries.push((nearest, false));
+            tries.push((in_order, true));
         }
-        None => tries.push(nearest),
+        None => tries.push((nearest, false)),
     }
     // What counts as the same, by the size of the projection's geometry
     // (wherever it lies, mitcad#3422).
@@ -2319,11 +2329,29 @@ fn pair_once(
         olds.iter()
             .flat_map(|e| anchors(&e.kind, old_at).map(|a| a.0).unwrap_or_default()),
     );
-    for (k, pairs) in tries.into_iter().enumerate() {
+    // The first pairing that only parts ends its lines share: taken when no
+    // other keeps them together (mitcad#7154).
+    let mut parted: Option<Pairing> = None;
+    for (k, (pairs, in_order)) in tries.into_iter().enumerate() {
+        // Every curve in its listed direction: of a line that turned far
+        // the nearer direction is the wrong one (mitcad#7154).
+        let listed: Option<Vec<Pair>> =
+            in_order.then(|| pairs.iter().map(|p| (p.0, p.1, p.2, false)).collect());
         let out = settle_pairs(&olds, old_at, &news, &fresh_at, pairs, &cost, tol);
         // The other pairing only when everything follows with it.
         if !out.kept && (k == 0 || out.unfollowed.is_empty()) {
-            return out;
+            if !out.parted {
+                return out;
+            }
+            parted = parted.or(Some(out));
+        }
+        if parted.is_some()
+            && let Some(listed) = listed
+        {
+            let out = settle_pairs(&olds, old_at, &news, &fresh_at, listed, &cost, tol);
+            if !out.kept && !out.parted && out.unfollowed.is_empty() {
+                return out;
+            }
         }
     }
     // An outline that only moved or was resized, of the same curves
@@ -2334,13 +2362,16 @@ fn pair_once(
     {
         let out = settle_pairs(&olds, old_at, &news, &fresh_at, pairs, &cost, tol);
         if !out.kept && out.unfollowed.is_empty() && out.unmatched == 0 {
-            return out;
+            if !out.parted {
+                return out;
+            }
+            parted = parted.or(Some(out));
         }
     }
-    Pairing {
+    parted.unwrap_or_else(|| Pairing {
         kept: true,
         ..Pairing::default()
-    }
+    })
 }
 
 /// The pairs of old and fresh entities (indices) by `cost`, cheapest first,
@@ -2432,7 +2463,8 @@ fn aligned_pairs(
 /// The kinds a pairing of a projection's entities (`olds`) with fresh ones
 /// (`news`) gives them, with the repeats of a paired entity (a curve
 /// projected twice) following its fresh one, or `kept` when the pairs tear
-/// the points its arcs share (mitcad#249). `tol` is how far apart two
+/// the points its arcs share (mitcad#249); `parted` when they put another
+/// shared point in two places (mitcad#7154). `tol` is how far apart two
 /// places may be and still be the same ([`SAME`] of the size of the
 /// projection's geometry, [`tolerance`]).
 fn settle_pairs(
@@ -2463,7 +2495,8 @@ fn settle_pairs(
     let mut moved: BTreeMap<EntityUid, P2> = BTreeMap::new();
     // A point of an arc the pairs would put in two places tears the
     // projection's joints: the arc's centre and ends would no longer fit
-    // (mitcad#249). Lines take either place and stay lines.
+    // (mitcad#249). Lines take either place and stay lines, but may lose
+    // their length or fall on each other: `parted` (mitcad#7154).
     let bound = |kind: &EntityKind| {
         matches!(
             kind,
@@ -2488,7 +2521,10 @@ fn settle_pairs(
             let from = if back { fp[n - 1 - k] } else { fp[k] };
             if let Some(at) = fresh_at(from) {
                 let to = *moved.entry(*id).or_insert(at);
-                torn |= arc_points.contains(id) && dist(to, at) > tol;
+                if dist(to, at) > tol {
+                    torn |= arc_points.contains(id);
+                    out.parted = true;
+                }
             }
         }
         let kind = match (&o.kind, &f.kind) {

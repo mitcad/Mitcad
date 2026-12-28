@@ -213,3 +213,37 @@ fn drilling_with_a_clamp_height_hops_at_the_clearance_never_g99() {
         assert!(z >= 25.0 - 1e-6, "across at Z{z}: {line}\n{text}");
     }
 }
+
+#[test]
+fn a_clearance_height_not_above_the_stock_is_refused() {
+    let mut doc = machined();
+    let contour = operations(&doc)[2]["id"].clone();
+    let setups = query(&doc, json!({"query": "cam_setups"}));
+    let top = setups["setups"][0]["work"]["stock_max"][2]
+        .as_f64()
+        .unwrap();
+    let mut state = |clearance: Value| {
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_edit", "operation": contour,
+                   "changes": {"heights": {"clearance": clearance, "retract": null}}}),
+        );
+        command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+        operations(&doc)
+            .into_iter()
+            .find(|o| o["id"] == contour)
+            .unwrap()
+    };
+    // On the stock's top the tool would still rub over it.
+    let refused = state(json!(top));
+    assert!(
+        refused["error"]
+            .to_string()
+            .contains("must be above the stock's top"),
+        "{refused:#}"
+    );
+    for good in [json!(top + 1.0), Value::Null] {
+        let op = state(good);
+        assert_eq!(op["error"], Value::Null, "{op:#}");
+    }
+}

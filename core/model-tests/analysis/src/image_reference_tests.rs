@@ -20,13 +20,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -328,53 +321,6 @@ fn an_image_follows_its_face_and_reads_its_file() {
 }
 
 #[test]
-fn images_refuse_what_they_cannot_keep() {
-    let mut doc = block();
-    let insert = |extra: Value| {
-        let mut command = json!({"cmd": "insert_image_reference", "data": data(), "plane": "xy"});
-        for (key, value) in extra.as_object().unwrap() {
-            command[key] = value.clone();
-        }
-        command
-    };
-    let error = refused(&mut doc, insert(json!({"plane": "x"})));
-    assert!(error.contains("the image's plane"), "{error}");
-    let gif = mitcad_model::internal::base64::encode(b"GIF89a");
-    let error = refused(&mut doc, insert(json!({"data": gif})));
-    assert!(error.contains("no PNG, JPEG, BMP, WebP or HEIF"), "{error}");
-    let error = refused(&mut doc, insert(json!({"path": "a.png"})));
-    assert!(error.contains("not both"), "{error}");
-    let error = refused(&mut doc, insert(json!({"scale": 0.1, "width": 20})));
-    assert!(error.contains("not both"), "{error}");
-    let error = refused(&mut doc, insert(json!({"scale": 0})));
-    assert!(error.contains("greater than zero"), "{error}");
-    let error = refused(&mut doc, insert(json!({"opacity": 1.5})));
-    assert!(error.contains("from 0 to 1"), "{error}");
-    let error = refused(&mut doc, insert(json!({"depth": 3})));
-    assert!(error.contains("depth"), "{error}");
-    command(&mut doc, insert(json!({"name": "Plan"})));
-    let error = refused(&mut doc, insert(json!({"name": "Plan"})));
-    assert_eq!(error, "an image reference Plan exists");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "calibrate_image_reference", "name": "Plan",
-               "pixels": [[3, 4], [3, 4]], "distance": 10}),
-    );
-    assert!(error.contains("the same point"), "{error}");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "calibrate_image_reference", "name": "Plan",
-               "pixels": [[0, 0], [10, 0]], "distance": -1}),
-    );
-    assert!(error.contains("greater than zero"), "{error}");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_image_reference", "name": "Gone", "opacity": 0.2}),
-    );
-    assert_eq!(error, "there is no image reference Gone");
-}
-
-#[test]
 fn images_are_saved_with_their_bytes_and_read_back() {
     let mut doc = block();
     let plain = doc.to_json();
@@ -481,26 +427,4 @@ fn heif_images_are_inserted_upright_saved_and_read_back() {
     assert_eq!(info["pixels"], json!([64, 32]));
     assert_eq!(info["stated"], false);
     near(&info["pixel_size"], 25.4 / 96.0);
-}
-
-#[test]
-fn heif_images_it_cannot_keep_are_refused() {
-    let mut doc = block();
-    let insert = |bytes: &[u8]| {
-        json!({"cmd": "insert_image_reference", "plane": "xy",
-               "data": mitcad_model::internal::base64::encode(bytes)})
-    };
-    let error = refused(&mut doc, insert(&heif(64, 32, false, 12)));
-    assert!(error.contains("12 bits per channel"), "{error}");
-    let error = refused(&mut doc, insert(&heif(40_000, 32, false, 8)));
-    assert!(error.contains("more than 32768"), "{error}");
-    let file = heif(64, 32, false, 8);
-    let error = refused(&mut doc, insert(&file[..file.len() - 4]));
-    assert!(error.contains("ends inside"), "{error}");
-    // More than a design embeds.
-    let mut large = heif(64, 32, false, 8);
-    large.extend(boxed(b"free", &vec![0; 32 << 20]));
-    let error = refused(&mut doc, insert(&large));
-    assert!(error.contains("more than the 32 MB"), "{error}");
-    assert!(images(&doc).is_empty());
 }

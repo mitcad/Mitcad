@@ -69,8 +69,14 @@ std::optional<SelectionItem> automaticProfile(const QJsonArray& profiles, const 
 // QR code brings the code's other dark regions, so that the code extrudes
 // whole (mitcad#473). A region of a 3D sketch (mitcad#1550) is taken alone
 // (mitcad#2087): the planar `sketch` query, which refuses a 3D sketch, is
-// asked only for a planar sketch.
+// asked only for a planar sketch. A letter of a sketch text, or an opening
+// in one, brings the text as one entry while no letter of it is used
+// (mitcad#7368, framework/TextProfiles.hpp).
 void newestProfile(CommandState& state, const CommandContext& context);
+
+// newestProfile for an input of one region per entry (a new sheet's Face,
+// whose panels each keep a region): a letter alone, never its text.
+void newestRegion(CommandState& state, const CommandContext& context);
 
 // The outline set of a sketch (mitcad#2194, core/model-api reference/sketch-projections.md
 // "The outline set"): the regions its own curves bound at an even nesting
@@ -98,13 +104,16 @@ QString crossingSketch(const CommandState& state);
 // empty Profiles takes the unused members of the outline set of the sketch
 // newestProfile would take a region of, else newestProfile's region (the
 // set all used, or the sketch's closed curves cross, which the panel then
-// says: crossingNote). A QR code's region keeps newestProfile's rule.
+// says: crossingNote). A QR code's region keeps newestProfile's rule. Each
+// text whose letters are all taken is one entry, and a sketch of one text
+// alone starts with it also where a line crosses it (mitcad#7368).
 void newestOutline(CommandState& state, const CommandContext& context);
 
 // Each whole sketch (SelectKind::Sketch) in Profiles, picked on its Browser
 // row or its timeline cell, replaced by the unused members of its outline
 // set, after the entries already there; for a sketch whose closed curves
-// cross, by nothing, and crossingSketch names it. Profiles' onPick and
+// cross, by nothing, and crossingSketch names it. A text is one entry, also
+// with letters of it picked before (mitcad#7368). Profiles' onPick and
 // newestOutline's first step.
 void expandWholeSketches(CommandState& state, const CommandContext& context);
 
@@ -167,6 +176,24 @@ void startSketchProfiles(CommandState& state, const CommandContext& context);
 // picks of the sketch it held out of Profiles. The same sketch again
 // changes nothing.
 void sketchChosen(CommandState& state, const CommandContext& context);
+
+// Extrude's starting areas for its Operation (mitcad#7363): a Cut on a
+// sketch on a face of valid sheet metal takes the cutouts (the areas inside
+// the outline set's, the holes of a plate drawn on the face), since cutting
+// the outline set would leave each cutout's material as a piece of its own;
+// another Operation takes the outline set again. Only while Profiles hold
+// what the command took by itself (its start, a Sketch chosen, Manual
+// Profile Selection turned off): areas clicked or selected before stay, as
+// an edited feature's do. The reaction to a changed Operation, the user's
+// and the automatic one; the start and a Sketch chosen call it themselves.
+void profilesForOperation(CommandState& state, const CommandContext& context);
+
+// The same for an Operation the model chose from the preview's tool. The
+// swap changes that tool, and the cutouts' own may suggest another
+// Operation where the outline set's suggests Cut (cutouts drawn over holes
+// there already): then the outline set stays for these inputs, else each
+// preview would swap them again without end.
+void profilesForAutoOperation(CommandState& state, const CommandContext& context);
 
 // A whole sketch clicked into Profiles (its Browser row) with Manual
 // Profile Selection on becomes the Sketch instead (sketchChosen), its

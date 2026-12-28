@@ -16,7 +16,9 @@
 # straight, an angled and an offset section's corner and an offset
 # section's leg dragged near a hole's centre snap onto it and edit the
 # section; with Shift held from the press on, the corner stays where it is
-# dropped.
+# dropped. A section's depth set in its panel and by its line dragged on the
+# parent, and an angled section's leg turned square to an edge at 73 degrees
+# (mitcad#6983).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-section-drag-test.sh
@@ -57,9 +59,13 @@ drags() {
     "$name: an angled section's corner snapped with no tool"
   ui_expect_log 'Drawing view 4 section line leg 2 dragged to 240.0,150.0' \
     "$name: an offset section's leg snapped with no tool"
+  ui_expect_log 'Drawing view 2 depth line 0 dragged to ' "$name: a section's depth line dragged"
+  ui_expect_log 'Drawing snap: section line at 343 degrees' "$name: a leg square to an inclined edge"
   ui_expect_log 'TestDriver: quit' "$name: the clicks and the drags ran"
 }
 
-drags "Docked" --chrome=docked
+if ui_layout_part docked; then
+  drags "Docked" --chrome=docked
+fi
 drags "Floating" --chrome=floating
 ui_finish 'UI drawing section drag'

@@ -1,12 +1,27 @@
 # SPDX-License-Identifier: MIT
 # Installs the Mitcad Windows toolchain with pinned versions, ccache too
 # (setup-ccache-windows.ps1), builds the render worker's libraries
-# (build-cycles.ps1 -Cuda; MITCAD_RENDER_CUDA=0 without CUDA) and writes CMakeUserPresets.json for a checkout. Meant for the isolated Windows build VM; run as an
+# (build-cycles.ps1 -Cuda -Hip -OneApi; MITCAD_RENDER_CUDA=0 without GPU devices) and writes CMakeUserPresets.json for a checkout. Meant for the isolated Windows build VM; run as an
 # administrator. Visual Studio 2022 or newer with the C++ desktop tools
 # must already be installed.
 #
-# Usage: powershell -ExecutionPolicy Bypass -File setup-windows.ps1 [-Repo C:\dev\src\mitcad]
-param([string]$Repo = 'C:\dev\src\mitcad')
+# -Root (default C:\dev) is the folder of what this script manages itself:
+# ccache, vcpkg, Qt, aqt (tools\aqt), CEF and the render worker's libraries
+# (mitcad-render-deps). -Repo is the checkout, wherever it is (default
+# <Root>\src\mitcad). winget's packages, Rust and cargo-deny go where their
+# installers put them.
+#
+# A -Root that is given (C:\dev too) also takes the caches out of the user's
+# profile, for every checkout of the user: ccache's (<Root>\ccache-cache, in
+# the user's ccache configuration) and vcpkg's binary cache
+# (<Root>\vcpkg-cache, the user's VCPKG_DEFAULT_BINARY_CACHE), and names the
+# render prefix as the user's MITCAD_RENDER_DEPS. Without -Root these stay as
+# they are, and VCPKG_ROOT, QT_ROOT_DIR and MITCAD_RENDER_DEPS of the
+# environment are what the render libraries' build and a new
+# CMakeUserPresets.json take. An existing CMakeUserPresets.json is kept.
+#
+# Usage: powershell -ExecutionPolicy Bypass -File setup-windows.ps1 [-Repo <checkout>] [-Root C:\dev]
+param([string]$Repo = '', [ValidateNotNullOrEmpty()][string]$Root = 'C:\dev')
 
 $ErrorActionPreference = 'Stop'
 # The pins below are mirrored in versions.sh for the bash setup scripts.
@@ -17,7 +32,36 @@ $AqtSpec = 'aqtinstall @ git+https://github.com/miurahr/aqtinstall@076e1659807d0
 $CargoDenyVersion = '0.20.2'
 # Must match "builtin-baseline" in vcpkg.json.
 $VcpkgCommit = '3aea538b2bb21a586502c67b00eb474fdd2e3098'
-$Root = 'C:\dev'
+
+. (Join-Path $PSScriptRoot 'setup-windows-lib.ps1')
+$RootGiven = $PSBoundParameters.ContainsKey('Root')
+$Root = Get-FullPath $Root
+$Repo = if ($Repo) { Get-FullPath $Repo } else { Join-Path $Root 'src\mitcad' }
+[IO.Directory]::CreateDirectory($Root) | Out-Null
+$vcpkg = Join-Path $Root 'vcpkg'
+$qtDir = Join-Path $Root "Qt\$QtVersion\msvc2022_64"
+
+# What the render libraries' build and the preset take: this root's, or
+# without -Root what the environment names.
+$buildVcpkg = $vcpkg
+$buildQt = $qtDir
+$renderDeps = Join-Path $Root 'mitcad-render-deps'
+if (-not $RootGiven) {
+  # A Visual Studio developer shell may name Visual Studio's own vcpkg,
+  # which is nobody's choice for MitCad.
+  if ($env:VCPKG_ROOT -and -not ($env:VSINSTALLDIR -and
+      $env:VCPKG_ROOT.StartsWith($env:VSINSTALLDIR, [StringComparison]::OrdinalIgnoreCase))) {
+    $buildVcpkg = Get-FullPath $env:VCPKG_ROOT
+  }
+  if ($env:QT_ROOT_DIR) { $buildQt = Get-FullPath $env:QT_ROOT_DIR }
+  if ($env:MITCAD_RENDER_DEPS) { $renderDeps = Get-FullPath $env:MITCAD_RENDER_DEPS }
+}
+
+# An environment variable of the user, for this run too.
+function Set-UserVariable([string]$Name, [string]$Value) {
+  [Environment]::SetEnvironmentVariable($Name, $Value, 'User')
+  Set-Item "Env:$Name" $Value
+}
 
 function Refresh-Path {
   $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
@@ -48,7 +92,9 @@ if (Get-Service mosquitto -ErrorAction SilentlyContinue) {
   Set-Service mosquitto -StartupType Disabled
 }
 # The compiler cache for the C++ compiles, shared by the checkouts.
-& (Join-Path $PSScriptRoot 'setup-ccache-windows.ps1')
+$ccache = @{ Dir = (Join-Path $Root 'ccache') }
+if ($RootGiven) { $ccache.CacheDir = Join-Path $Root 'ccache-cache' }
+& (Join-Path $PSScriptRoot 'setup-ccache-windows.ps1') @ccache
 Refresh-Path
 
 # The toolchain pinned in rust-toolchain.toml, with its components, so that
@@ -74,7 +120,12 @@ if ($denyVersion -notmatch [regex]::Escape($CargoDenyVersion)) {
 }
 
 Write-Host "== vcpkg at $VcpkgCommit"
-$vcpkg = Join-Path $Root 'vcpkg'
+if ($RootGiven) {
+  # Before anything builds a port. vcpkg wants the folder to exist.
+  $vcpkgCache = Join-Path $Root 'vcpkg-cache'
+  [IO.Directory]::CreateDirectory($vcpkgCache) | Out-Null
+  Set-UserVariable 'VCPKG_DEFAULT_BINARY_CACHE' $vcpkgCache
+}
 if (-not (Test-Path (Join-Path $vcpkg '.git'))) {
   Invoke-Checked { git clone --quiet https://github.com/microsoft/vcpkg $vcpkg }
 }
@@ -83,7 +134,6 @@ Invoke-Checked { git -C $vcpkg checkout --quiet $VcpkgCommit }
 Invoke-Checked { & (Join-Path $vcpkg 'bootstrap-vcpkg.bat') -disableMetrics }
 
 Write-Host "== Qt $QtVersion"
-$qtDir = Join-Path $Root "Qt\$QtVersion\msvc2022_64"
 if (-not (Test-Path $qtDir)) {
   $aqt = Join-Path $Root 'tools\aqt'
   # The py launcher avoids the Microsoft Store alias for python.exe.
@@ -122,27 +172,42 @@ foreach ($file in 'bin\lrelease.exe', 'bin\lupdate.exe', 'translations\qtbase_fi
 Write-Host '== CEF (fetch-cef.ps1)'
 $cefRoot = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'fetch-cef.ps1') -Root (Join-Path $Root 'cef') | Select-Object -Last 1
 if ($LASTEXITCODE -ne 0 -or -not $cefRoot) { throw 'fetch-cef.ps1 failed' }
-[Environment]::SetEnvironmentVariable('MITCAD_CEF_ROOT', $cefRoot, 'User')
-$env:MITCAD_CEF_ROOT = $cefRoot
+Set-UserVariable 'MITCAD_CEF_ROOT' $cefRoot
 
 # Every build has the render worker (docs/rendering.md "Building"): Cycles
 # and Open Image Denoise, built once outside the build folders, in the
-# MSVC environment; re-running skips what is done. With Cycles' CUDA
-# device and its kernels (mitcad#202), which the releases need;
-# MITCAD_RENDER_CUDA=0 leaves them out on a development machine that does
-# not want the kernels' build.
-$cycles = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'build-cycles.ps1'))
-if ($env:MITCAD_RENDER_CUDA -ne '0') { $cycles += '-Cuda' }
-Write-Host "== The render worker's libraries (build-cycles.ps1 $(if ($cycles -contains '-Cuda') { '-Cuda' }))"
+# MSVC environment; re-running skips what is done. With Cycles' CUDA, HIP
+# and oneAPI devices and their kernels (mitcad#202, mitcad#7165); the
+# releases need CUDA. MITCAD_RENDER_CUDA=0 leaves all of them out on a development
+# machine that does not want the kernels' build; MITCAD_RENDER_HIP and
+# MITCAD_RENDER_ONEAPI (0 or 1) decide for AMD's and Intel's alone.
+$cycles = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'build-cycles.ps1'),
+            '-Prefix', $renderDeps, '-VcpkgRoot', $buildVcpkg)
+$gpuDevices = @()
+if ($env:MITCAD_RENDER_CUDA -ne '0') { $gpuDevices += '-Cuda' }
+$others = if ($env:MITCAD_RENDER_CUDA) { $env:MITCAD_RENDER_CUDA } else { '1' }
+if ($(if ($env:MITCAD_RENDER_HIP) { $env:MITCAD_RENDER_HIP } else { $others }) -ne '0') { $gpuDevices += '-Hip' }
+if ($(if ($env:MITCAD_RENDER_ONEAPI) { $env:MITCAD_RENDER_ONEAPI } else { $others }) -ne '0') { $gpuDevices += '-OneApi' }
+$cycles += $gpuDevices
+Write-Host "== The render worker's libraries (build-cycles.ps1 $gpuDevices)"
 Invoke-Checked { & (Join-Path $PSScriptRoot 'msvc.cmd') powershell @cycles }
+# cmake/RenderDeps.cmake finds the prefix by it, also with a preset of the
+# user's own that does not name it.
+if ($RootGiven) { Set-UserVariable 'MITCAD_RENDER_DEPS' $renderDeps }
 
 Write-Host '== CMakeUserPresets.json'
-New-Item -ItemType Directory -Force $Repo | Out-Null
+[IO.Directory]::CreateDirectory($Repo) | Out-Null
 $presets = Join-Path $Repo 'CMakeUserPresets.json'
-if (-not (Test-Path $presets)) {
-  $qtPath = $qtDir -replace '\\', '/'
-  $vcpkgPath = $vcpkg -replace '\\', '/'
-  @"
+$qtPath = $buildQt -replace '\\', '/'
+$vcpkgPath = $buildVcpkg -replace '\\', '/'
+$renderPath = $renderDeps -replace '\\', '/'
+if (Test-Path $presets) {
+  Write-Host "Kept as it is: $presets. This setup's folders, for its preset's environment:"
+  Write-Host "  VCPKG_ROOT $vcpkgPath"
+  Write-Host "  QT_ROOT_DIR $qtPath"
+  Write-Host "  MITCAD_RENDER_DEPS $renderPath"
+} else {
+  $text = @"
 {
   "version": 6,
   "configurePresets": [
@@ -152,7 +217,8 @@ if (-not (Test-Path $presets)) {
       "inherits": "windows-release",
       "environment": {
         "VCPKG_ROOT": "$vcpkgPath",
-        "QT_ROOT_DIR": "$qtPath"
+        "QT_ROOT_DIR": "$qtPath",
+        "MITCAD_RENDER_DEPS": "$renderPath"
       }
     }
   ],
@@ -161,9 +227,13 @@ if (-not (Test-Path $presets)) {
     { "name": "dev", "configurePreset": "dev", "output": { "outputOnFailure": true } }
   ]
 }
-"@ | Set-Content -Encoding ascii $presets
+"@
+  # UTF-8 without a byte order mark, as CMake reads it: a folder's name need
+  # not be ASCII.
+  [IO.File]::WriteAllText($presets, "$text`r`n")
 }
 
 Write-Host 'Done. Build from a shell with the MSVC environment, e.g.:'
 Write-Host '  tools\dev-env\msvc.cmd cmake --preset dev'
-Write-Host 'To run the app without a GPU, build Mesa with setup-mesa-windows.ps1.'
+$mesaOptions = if ($RootGiven) { " -Out ""$(Join-Path $Root 'mesa')"" -Vcpkg ""$vcpkg""" } else { '' }
+Write-Host "To run the app without a GPU, build Mesa with setup-mesa-windows.ps1$mesaOptions."

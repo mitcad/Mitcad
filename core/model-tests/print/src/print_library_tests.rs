@@ -70,6 +70,7 @@ fn petg(version: u32) -> ItemData {
             origin: None,
             properties: Default::default(),
             reference: None,
+            machining: None,
         },
         appearances: vec![Appearance {
             id: "acme_teal".to_owned(),

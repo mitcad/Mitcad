@@ -9,8 +9,7 @@
 #      reply with its image.
 #   3. The details pane shows both as thumbnails; a click on one opens the
 #      viewer, which zooms and closes.
-#   4. Saved; comments-attachments-reopen.mitcad-ui reads them again from
-#      the saved design.
+#   4. Saved; the wrappers read the file.
 # Run by tools/ui-comments-attachments-test.sh (Linux),
 # tools/ui-windows-comments-attachments-test.ps1 (Windows) and
 # tools/ui-macos-comments-attachments-test.sh (macOS).

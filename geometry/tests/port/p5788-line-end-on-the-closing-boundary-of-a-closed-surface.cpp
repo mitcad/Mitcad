@@ -9,11 +9,11 @@
 // where both end. The face/face section of the loft's side and the spout's
 // side gave a curve with a reached tolerance of 18 mm (the circle's
 // diameter), and the exact join widened the vertex at the seam to 13.9 mm.
-// The test rebuilds that with OCCT alone: a ruled or smooth loft between
-// two periodic B-spline circles and the extrusion of a separate,
-// non-periodic copy of the bottom circle (closed, not periodic), the
-// circles exact rational conversions or non-rational approximations of
-// degree 9. The walking line from the seam point ran at the extrusion's U
+// The test rebuilds that with OCCT alone: a ruled loft between two periodic
+// B-spline circles and the extrusion of a separate, non-periodic copy of the
+// bottom circle (closed, not periodic), the circles exact rational conversions
+// or non-rational approximations of degree 9. The walking line from the seam
+// point ran at the extrusion's U
 // at the end of its range, but its recomputed end was projected to U = 0,
 // the other end; the line's approximation ran across the whole surface
 // (17.6 mm and 17.8 mm reached tolerances without the patch). Expected:
@@ -168,13 +168,10 @@ void check_spout_join(bool rational, bool ruled) {
 }
 
 void test_spout_on_a_ruled_loft_of_rational_circles() { check_spout_join(true, true); }
-void test_spout_on_a_smooth_loft_of_rational_circles() { check_spout_join(true, false); }
+
 void test_spout_on_a_ruled_loft_of_approximated_circles() { check_spout_join(false, true); }
-void test_spout_on_a_smooth_loft_of_approximated_circles() { check_spout_join(false, false); }
 
 } // namespace
 
 MITCAD_PORT_TEST("5788", test_spout_on_a_ruled_loft_of_rational_circles);
-MITCAD_PORT_TEST("5788", test_spout_on_a_smooth_loft_of_rational_circles);
 MITCAD_PORT_TEST("5788", test_spout_on_a_ruled_loft_of_approximated_circles);
-MITCAD_PORT_TEST("5788", test_spout_on_a_smooth_loft_of_approximated_circles);

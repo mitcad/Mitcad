@@ -200,6 +200,8 @@ ui_focus_main
 [ "$(ui_window_title)" = "block.mitcad - MitCad" ] || ui_fail "the window's design changed: $(ui_window_title)"
 echo "ok   the window keeps the block"
 ui_stop_app
+# Each start writes its log anew.
+ui_finish "kernel cancel: over MCP and from the progress dialog"
 
 echo "--- 3. The kernel's time limit fails the fillet in words"
 export MITCAD_KERNEL_TIME_LIMIT=2
@@ -221,4 +223,4 @@ expect '.applied == true' "the design goes on: undo"
 [ "$(volume)" = 48000 ] || ui_fail "the block changed: $(head -c 2000 "$WORK/result.json")"
 bridge_close
 ui_stop_app
-echo "PASS"
+ui_finish "kernel cancel: the time limit"

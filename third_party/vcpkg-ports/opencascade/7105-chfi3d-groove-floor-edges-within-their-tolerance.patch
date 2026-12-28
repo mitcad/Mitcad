@@ -1,0 +1,352 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the curve of a cut into the point where a rounding ends lies within
+its edge's tolerance all along it (mitcad#7105).
+
+A cylinder of radius 8 with a crescent groove cut from above, the floor's edge
+with the wall rounded: past the groove's lips the cylinder's side cuts the
+rounding, up to the point where the ball touches it (RolledCutToEnd,
+ChFi3d_KPartCutCurve). At some radii and slopes of the wall the cut's curve on
+the rounding lay farther off the cut than the edge's tolerance, near that
+point: 1.04e-4 with a tolerance of 4.3e-5, 6.4e-4 with 4.9e-5, 8.7e-5 with
+3.3e-5. The usual check looks at 23 even places along an edge and found the
+bodies valid; the exact one did not.
+
+The rounding's sections crowd towards that point (with a radius of 2, 28 of its 50
+spans lie within the last 4e-7 of its length), and two steps went wrong there:
+
+- The cut was projected on the rounding (GeomProjLib, which searches the points
+  one by one from a curve through 61 of them): up to 7e-4 off the cut. The
+  intersection that made the cut makes its curves on both surfaces along with
+  it, and they were not used; the one on the rounding is within 1.6e-5.
+  ChFi3d_TakeIntersectionsPCurve (new) takes it where the projected one lies
+  farther off than half the rounding's tolerance and it at least twice as near.
+- Giving the edge its same parameters (BRepLib::SameParameter, to 1e-7) made a
+  good curve, 2.4e-7 off, anew with other parameters near its end, 1.06e-4 off.
+  Port patch 6450 puts the earlier curve back where the new one is farther off,
+  but looked at 45 even places, where it was 3.5e-8 off.
+  ChFi3d_KeepNearerPCurves now looks all along the edge too
+  (ChFi3d_FarthestAlong, new), and puts back a curve at least twice as near
+  that lies within the rounding's tolerance; where both shoot off their face
+  neither is better, and the edge stays as it was.
+
+A curve that leaves the rounding's surface is measured on the surface's bounds:
+that fault is mitcad#7070's.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7105.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index a354d918..b04e098b 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -19,6 +19,8 @@
+ #include <exception>
+ #include <initializer_list>
+ #include <typeinfo>
++#include <algorithm>
++#include <vector>
+ #include <OSD_Environment.hxx>
+ #include <Approx_SweepFunction.hxx>
+ #include <BRepBlend_AppFunc.hxx>
+@@ -438,6 +440,96 @@ static void ChFi3d_NotePCurves(const TopoDS_Shape& F, NCollection_List<ChFi3d_PC
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_FarthestAlong
++// purpose  : (mitcad#7105) The largest distance between the curve C and its
++//            place P on the surface S (moved by T), all along from f to l:
++//            twice as many places as the degree in each part between the
++//            knots of both curves, and the peaks near the highest climbed.
++//            With theWithin, P's places past S's bounds are moved onto them.
++//=======================================================================
++
++double ChFi3d_FarthestAlong(const occ::handle<Geom_Curve>&   C,
++                            const occ::handle<Geom2d_Curve>& P,
++                            const occ::handle<Geom_Surface>& S,
++                            const gp_Trsf&                   T,
++                            const double                     f,
++                            const double                     l,
++                            const bool                       theWithin)
++{
++  double u1 = -RealLast(), u2 = RealLast(), v1 = -RealLast(), v2 = RealLast();
++  if (theWithin && !S->IsUPeriodic() && !S->IsVPeriodic())
++  {
++    S->Bounds(u1, u2, v1, v2);
++  }
++  const GeomAdaptor_Curve   aC(C, f, l);
++  const Geom2dAdaptor_Curve aP(P, f, l);
++  const auto                anOff = [&](const double t) {
++    const gp_Pnt2d uv   = aP.Value(t);
++    const gp_Pnt   aPnt = S->Value(std::min(std::max(uv.X(), u1), u2), std::min(std::max(uv.Y(), v1), v2));
++    return aPnt.Transformed(T).Distance(aC.Value(t));
++  };
++  int                          aDegree = 4;
++  NCollection_Sequence<double> aKnots;
++  if (aC.GetType() == GeomAbs_BSplineCurve)
++  {
++    const occ::handle<Geom_BSplineCurve> aB = aC.BSpline();
++    aDegree                                 = std::max(aDegree, aB->Degree());
++    for (int i = 1; i <= aB->NbKnots(); i++)
++    {
++      aKnots.Append(aB->Knot(i));
++    }
++  }
++  if (aP.GetType() == GeomAbs_BSplineCurve)
++  {
++    const occ::handle<Geom2d_BSplineCurve> aB = aP.BSpline();
++    aDegree                                   = std::max(aDegree, aB->Degree());
++    for (int i = 1; i <= aB->NbKnots(); i++)
++    {
++      aKnots.Append(aB->Knot(i));
++    }
++  }
++  std::vector<double> aParts(1, f);
++  for (const double k : aKnots)
++  {
++    if (k > f + Precision::PConfusion() && k < l - Precision::PConfusion())
++    {
++      aParts.push_back(k);
++    }
++  }
++  std::sort(aParts.begin(), aParts.end());
++  aParts.push_back(l);
++  std::vector<double> aT(1, f), aD(1, anOff(f));
++  for (size_t k = 1; k < aParts.size(); k++)
++  {
++    const double a = aParts[k - 1], b = aParts[k];
++    for (int i = 1; i <= 2 * aDegree && b > a; i++)
++    {
++      aT.push_back(a + (b - a) * i / (2. * aDegree));
++      aD.push_back(anOff(aT.back()));
++    }
++  }
++  const double aHighest = *std::max_element(aD.begin(), aD.end());
++  double       aMax     = aHighest;
++  for (size_t i = 0; i < aT.size(); i++)
++  {
++    const size_t aPrev = i == 0 ? 0 : i - 1, aNext = std::min(i + 1, aT.size() - 1);
++    if (aD[i] < 0.7 * aHighest || aD[i] < aD[aPrev] || aD[i] < aD[aNext])
++    {
++      continue;
++    }
++    double a = aT[aPrev], b = aT[aNext];
++    for (int j = 0; j < 12; j++)
++    {
++      const double c = a + 0.382 * (b - a), d = a + 0.618 * (b - a);
++      const double aDc = anOff(c), aDd = anOff(d);
++      aMax = std::max(aMax, std::max(aDc, aDd));
++      (aDc > aDd ? b : a) = aDc > aDd ? d : c;
++    }
++  }
++  return aMax;
++}
++
+ //=======================================================================
+ // function : ChFi3d_KeepNearerPCurves
+ // purpose  : (mitcad#6450) Giving an edge its same parameters
+@@ -450,9 +542,17 @@ static void ChFi3d_NotePCurves(const TopoDS_Shape& F, NCollection_List<ChFi3d_PC
+ //            new curve lies farther off than the edge's tolerance and the
+ //            one before lies nearer, the one before is put back, the
+ //            edge's tolerance at least its distance.
++//            (mitcad#7105) So is one that came back at least twice as far
++//            off between the places looked at first: a cut into the point
++//            where a rounding ends, 2.4e-7 off its curve at most, came back
++//            on the same way but with other parameters near that point,
++//            1.1e-4 off its curve there and 3.5e-8 at those places, with an
++//            edge tolerance of 4.3e-5. Only one within theFit, the tolerance
++//            the rounding's curves are fitted to: of two that shoot off
++//            their face neither is better, and no edge tolerance covers it.
+ //=======================================================================
+ 
+-static void ChFi3d_KeepNearerPCurves(const NCollection_List<ChFi3d_PCurveBefore>& theNoted)
++static void ChFi3d_KeepNearerPCurves(const NCollection_List<ChFi3d_PCurveBefore>& theNoted, const double theFit)
+ {
+   BRep_Builder aB;
+   for (const ChFi3d_PCurveBefore& aBefore : theNoted)
+@@ -477,13 +577,30 @@ static void ChFi3d_KeepNearerPCurves(const NCollection_List<ChFi3d_PCurveBefore>
+       }
+       return aD;
+     };
+-    const double aNew = anOff(aNow);
+-    if (aNew <= 1.01 * BRep_Tool::Tolerance(aBefore.E) + Precision::Confusion())
++    const double aMost  = 1.01 * BRep_Tool::Tolerance(aBefore.E) + Precision::Confusion();
++    double       aNew   = anOff(aNow);
++    double       anOld  = 0.;
++    double       aTimes = 1.;
++    if (aNew > aMost)
+     {
+-      continue;
++      anOld = anOff(aBefore.C);
++    }
++    else
++    {
++      const gp_Trsf aT = aBefore.L.Transformation();
++      aNew = ChFi3d_FarthestAlong(C, aNow, aBefore.S, aT, f, l, false);
++      if (aNew <= aMost)
++      {
++        continue;
++      }
++      anOld  = ChFi3d_FarthestAlong(C, aBefore.C, aBefore.S, aT, f, l, false);
++      aTimes = 2.;
++      if (anOld > theFit)
++      {
++        continue;
++      }
+     }
+-    const double anOld = anOff(aBefore.C);
+-    if (anOld < aNew)
++    if (aTimes * anOld < aNew)
+     {
+       aB.UpdateEdge(aBefore.E, aBefore.C, aBefore.S, aBefore.L, std::max(BRep_Tool::Tolerance(aBefore.E), 1.01 * anOld));
+       aB.Range(aBefore.E, aBefore.S, aBefore.L, f, l);
+@@ -15935,7 +16052,7 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+         ChFi3d_NotePCurves(aF, aNoted);
+         BRepLib::SameParameter(aF, SameParTol, true);
+         ShapeFix::SameParameter(aF, false, SameParTol);
+-        ChFi3d_KeepNearerPCurves(aNoted);
++        ChFi3d_KeepNearerPCurves(aNoted, tolapp3d);
+       }
+     }
+     if (aStopped())
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 4d61d91b..6c0e45f8 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -10097,6 +10097,51 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+ 
+ //=================================================================================================
+ 
++// (ChFi3d_Builder.cxx)
++double ChFi3d_FarthestAlong(const occ::handle<Geom_Curve>&   C,
++                            const occ::handle<Geom2d_Curve>& P,
++                            const occ::handle<Geom_Surface>& S,
++                            const gp_Trsf&                   T,
++                            const double                     f,
++                            const double                     l,
++                            const bool                       theWithin = false);
++
++//=======================================================================
++// function : ChFi3d_TakeIntersectionsPCurve
++// purpose  : (mitcad#7105) P, the cut C projected on surface S, replaced by
++//            the curve on S that the intersection made along with C where P
++//            lies farther than half of Tol off C and that one at least twice
++//            as near. The sections of a walked blend that ends in a point
++//            crowd towards it, and the projection of a cut into that point
++//            (its points searched one by one from a curve through 61 of
++//            them) strayed 8.7e-5 to 7e-4 off the cut there; the
++//            intersection's own kept within 1.6e-5. (Where P leaves S's
++//            bounds it is measured on them: S runs on past them as its end
++//            spans' polynomials, which is no measure of P.)
++//=======================================================================
++
++static void ChFi3d_TakeIntersectionsPCurve(occ::handle<Geom2d_Curve>&       P,
++                                           const occ::handle<Geom2d_Curve>& Own,
++                                           const occ::handle<Geom_Curve>&   C,
++                                           const occ::handle<Geom_Surface>& S,
++                                           const double                     Tol)
++{
++  if (Own.IsNull())
++  {
++    return;
++  }
++  const double f = C->FirstParameter(), l = C->LastParameter();
++  if (Own->FirstParameter() > f + Precision::PConfusion() || Own->LastParameter() < l - Precision::PConfusion())
++  {
++    return;
++  }
++  const double anOff = ChFi3d_FarthestAlong(C, P, S, gp_Trsf(), f, l, true);
++  if (anOff > 0.5 * Tol && 2. * ChFi3d_FarthestAlong(C, Own, S, gp_Trsf(), f, l) < anOff)
++  {
++    P = Own;
++  }
++}
++
+ //=======================================================================
+ // function : ChFi3d_PCurveByPoints
+ // purpose  : The p-curve of curve C (from f to l) on surface S through the
+@@ -10283,8 +10328,11 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+       aLines.Append(aTrim->BasisCurve());
+     }
+   }
+-  // (The arcs across the blend between the points, from all lines.)
+-  NCollection_Sequence<occ::handle<Geom_Curve>> aCandidates;
++  // (The arcs across the blend between the points, from all lines; for a
++  // part of one line, the curves on S and on SB the intersection made along
++  // with it, else null.)
++  NCollection_Sequence<occ::handle<Geom_Curve>>   aCandidates;
++  NCollection_Sequence<occ::handle<Geom2d_Curve>> aCandidatesOnS, aCandidatesOnB;
+   for (int i = 1; i <= aLines.Length(); i++)
+   {
+     // (The arcs' p-curves are made below; an analytic line, e.g. a conic
+@@ -10328,6 +10376,7 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+     // round the other way (on a line closed without being periodic, the
+     // rest of the line joined across its ends).
+     NCollection_Sequence<occ::handle<Geom_Curve>> anArcs;
++    occ::handle<Geom2d_Curve>                     aDirectOnS, aDirectOnB;
+     {
+       occ::handle<Geom_Curve> aDirect = new Geom_TrimmedCurve(C, std::min(t1, t2), std::max(t1, t2));
+       if (t2 < t1)
+@@ -10335,6 +10384,31 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+         aDirect->Reverse();
+       }
+       anArcs.Append(aDirect);
++      // (The same part of the line's curve on a surface.)
++      const auto partOn = [&](const occ::handle<Geom2d_Curve>& theOn) {
++        occ::handle<Geom2d_Curve> aPart;
++        if (!theOn.IsNull() && !theOn->IsPeriodic()
++            && theOn->FirstParameter() <= std::min(t1, t2) + Precision::PConfusion()
++            && theOn->LastParameter() >= std::max(t1, t2) - Precision::PConfusion())
++        {
++          aPart = new Geom2d_TrimmedCurve(theOn,
++                                          std::max(std::min(t1, t2), theOn->FirstParameter()),
++                                          std::min(std::max(t1, t2), theOn->LastParameter()));
++          if (t2 < t1)
++          {
++            aPart->Reverse();
++          }
++        }
++        return aPart;
++      };
++      if (i <= anInter.NbLines() && anInter.HasLineOnS1(i))
++      {
++        aDirectOnS = partOn(anInter.LineOnS1(i));
++      }
++      if (i <= anInter.NbLines() && anInter.HasLineOnS2(i))
++      {
++        aDirectOnB = partOn(anInter.LineOnS2(i));
++      }
+     }
+     if (C->IsPeriodic())
+     {
+@@ -10409,6 +10483,8 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+         continue;
+       }
+       aCandidates.Append(aC);
++      aCandidatesOnS.Append(a == 1 ? aDirectOnS : occ::handle<Geom2d_Curve>());
++      aCandidatesOnB.Append(a == 1 ? aDirectOnB : occ::handle<Geom2d_Curve>());
+     }
+   }
+   if (aCandidates.IsEmpty())
+@@ -10579,6 +10655,8 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+           if (inBand)
+           {
+             aCandidates.Append(aC);
++            aCandidatesOnS.Append(occ::handle<Geom2d_Curve>());
++            aCandidatesOnB.Append(occ::handle<Geom2d_Curve>());
+           }
+         }
+       }
+@@ -10707,6 +10785,8 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+       {
+         continue;
+       }
++      ChFi3d_TakeIntersectionsPCurve(aP1, aCandidatesOnS.Value(a), aC, S, tol3d);
++      ChFi3d_TakeIntersectionsPCurve(aP2, aCandidatesOnB.Value(a), aC, SB, tol3d);
+       auto toPeriod = [&](occ::handle<Geom2d_Curve>& aP, const occ::handle<Geom_Surface>& aS, const gp_Pnt2d& uv0) {
+         const gp_Pnt2d p0 = aP->Value(uf);
+         double         du = 0., dv = 0.;

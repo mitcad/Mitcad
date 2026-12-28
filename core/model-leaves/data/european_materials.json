@@ -1,0 +1,1043 @@
+{
+  "about": "European material grades for MitCad's bundled material dataset (mitcad#7235). MitCad's own data (MIT licence): each value was read from the public source its note names and read again by a second reader (26.12.2026). None is computed, guessed or taken from another grade; a property no public source gives is listed as missing. docs/material-values.md lists them.",
+  "format": "mitcad-materials",
+  "version": 1,
+  "units": {"density": "g/cm3", "stress": "MPa", "temperature": "C", "expansion": "um/(m*K)", "conductivity": "W/(m*K)", "strain": "%", "specific_heat": "J/(kg*K)"},
+  "materials": [
+    {"id": "en_steel/s235jr", "name": "S235JR", "class": "metal", "density": 7.85, "youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235, "tensile_strength": 360, "elongation": 26, "thermal_expansion": 11.1, "thermal_conductivity": 54, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "S235JR (1.0038)", "grade": "Hot rolled; least strengths, up to 16 mm thick", "revision": "2026-12"}},
+    {"id": "en_steel/s275jr", "name": "S275JR", "class": "metal", "density": 7.85, "youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 275, "tensile_strength": 410, "elongation": 23, "thermal_expansion": 12, "thermal_conductivity": 48, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "S275JR (1.0044)", "grade": "Hot rolled; least strengths, up to 16 mm thick", "revision": "2026-12"}},
+    {"id": "en_steel/s355j2", "name": "S355J2", "class": "metal", "density": 7.85, "youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 355, "tensile_strength": 470, "elongation": 22, "thermal_expansion": 11.5, "thermal_conductivity": 48, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "S355J2 (1.0577)", "grade": "Hot rolled; least strengths, up to 16 mm thick", "revision": "2026-12"}},
+    {"id": "en_steel/s355mc", "name": "S355MC", "class": "metal", "density": 7.85, "poissons_ratio": 0.3, "yield_strength": 355, "tensile_strength": 430, "elongation": 23, "thermal_expansion": 12.5, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "S355MC (1.0976)", "grade": "Thermomechanically rolled; least strengths", "revision": "2026-12"}},
+    {"id": "en_steel/s420mc", "name": "S420MC", "class": "metal", "density": 7.85, "poissons_ratio": 0.3, "yield_strength": 420, "tensile_strength": 480, "elongation": 19, "thermal_expansion": 12.5, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "S420MC (1.0980)", "grade": "Thermomechanically rolled; least strengths", "revision": "2026-12"}},
+    {"id": "en_steel/s500mc", "name": "S500MC", "class": "metal", "density": 7.85, "poissons_ratio": 0.3, "yield_strength": 500, "tensile_strength": 550, "elongation": 14, "thermal_expansion": 12.5, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "S500MC (1.0984)", "grade": "Thermomechanically rolled; least strengths", "revision": "2026-12"}},
+    {"id": "en_steel/s700mc", "name": "S700MC", "class": "metal", "density": 7.85, "youngs_modulus": 212000, "poissons_ratio": 0.3, "yield_strength": 700, "tensile_strength": 750, "elongation": 12, "thermal_expansion": 12.5, "thermal_conductivity": 49.4, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "S700MC (1.8974)", "grade": "Thermomechanically rolled; least strengths, up to 8 mm thick", "revision": "2026-12"}},
+    {"id": "en_steel/dc01", "name": "DC01", "class": "metal", "density": 7.85, "youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 140, "tensile_strength": 270, "elongation": 28, "thermal_expansion": 11.9, "thermal_conductivity": 48, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "DC01 (1.0330)", "grade": "Cold rolled; least strengths", "revision": "2026-12"}},
+    {"id": "en_steel/dx51d_z", "name": "DX51D+Z", "class": "metal", "density": 7.85, "youngs_modulus": 210000, "poissons_ratio": 0.3, "tensile_strength": 270, "elongation": 22, "thermal_expansion": 12, "thermal_conductivity": 52.4, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "DX51D+Z (1.0917)", "grade": "Hot-dip galvanized; values of the steel; least strengths", "revision": "2026-12"}},
+    {"id": "en_steel/p235gh", "name": "P235GH", "class": "metal", "density": 7.852, "youngs_modulus": 212000, "poissons_ratio": 0.285, "yield_strength": 235, "tensile_strength": 360, "elongation": 24, "thermal_expansion": 12.5, "thermal_conductivity": 47.5, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "P235GH (1.0345)", "grade": "Normalized; least strengths, up to 16 mm thick", "revision": "2026-12"}},
+    {"id": "en_steel/p265gh", "name": "P265GH", "class": "metal", "density": 7.843, "youngs_modulus": 212000, "poissons_ratio": 0.285, "yield_strength": 265, "tensile_strength": 410, "elongation": 22, "thermal_expansion": 12.5, "thermal_conductivity": 42.1, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "P265GH (1.0425)", "grade": "Normalized; least strengths, up to 16 mm thick", "revision": "2026-12"}},
+    {"id": "en_steel/c15e", "name": "C15E", "class": "metal", "density": 7.8, "youngs_modulus": 212000, "poissons_ratio": 0.285, "yield_strength": 280, "tensile_strength": 430, "elongation": 9, "thermal_expansion": 12.5, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "C15E (1.1141)", "grade": "Cold drawn, not case hardened; least strengths, 16 to 40 mm thick", "revision": "2026-12"}},
+    {"id": "en_steel/c45/n", "name": "C45 +N", "class": "metal", "density": 7.85, "youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 305, "tensile_strength": 580, "elongation": 16, "thermal_expansion": 11.5, "specific_heat": 480, "reference": {"source": "MitCad European material grades", "material": "C45 +N (1.0503)", "grade": "Normalized; least strengths, diameter 16 to 100 mm", "revision": "2026-12"}},
+    {"id": "en_steel/c45/qt", "name": "C45 +QT", "class": "metal", "density": 7.85, "youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 430, "tensile_strength": 650, "elongation": 16, "thermal_expansion": 11.5, "specific_heat": 480, "reference": {"source": "MitCad European material grades", "material": "C45 +QT (1.0503)", "grade": "Quenched and tempered; least strengths, diameter 16 to 40 mm", "revision": "2026-12"}},
+    {"id": "en_steel/42crmo4/qt", "name": "42CrMo4 +QT", "class": "metal", "density": 7.85, "youngs_modulus": 212000, "poissons_ratio": 0.3, "yield_strength": 750, "tensile_strength": 1000, "elongation": 11, "thermal_expansion": 12.1, "thermal_conductivity": 45.1, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "42CrMo4 +QT (1.7225)", "grade": "Quenched and tempered; least strengths, diameter 16 to 40 mm", "revision": "2026-12"}},
+    {"id": "en_steel/34crnimo6/qt", "name": "34CrNiMo6 +QT", "class": "metal", "density": 7.829, "youngs_modulus": 212000, "poissons_ratio": 0.3, "yield_strength": 900, "tensile_strength": 1100, "elongation": 10, "thermal_expansion": 12.1, "thermal_conductivity": 35.5, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "34CrNiMo6 +QT (1.6582)", "grade": "Quenched and tempered; least strengths, diameter 16 to 40 mm", "revision": "2026-12"}},
+    {"id": "en_steel/16mncr5", "name": "16MnCr5", "class": "metal", "density": 7.85, "youngs_modulus": 212000, "poissons_ratio": 0.3, "yield_strength": 590, "tensile_strength": 780, "elongation": 10, "thermal_expansion": 12.1, "thermal_conductivity": 45.9, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "16MnCr5 (1.7131)", "grade": "Core after case hardening; least strengths, diameter 30 mm", "revision": "2026-12"}},
+    {"id": "en_steel/11smnpb30", "name": "11SMnPb30", "class": "metal", "density": 7.85, "youngs_modulus": 212000, "poissons_ratio": 0.285, "yield_strength": 375, "tensile_strength": 460, "elongation": 8, "thermal_expansion": 12.5, "thermal_conductivity": 57.5, "specific_heat": 461, "reference": {"source": "MitCad European material grades", "material": "11SMnPb30 (1.0718)", "grade": "Cold drawn; least strengths, 16 to 40 mm thick", "revision": "2026-12"}},
+    {"id": "en_stainless/1_4301", "name": "1.4301", "class": "metal", "density": 7.9, "youngs_modulus": 200000, "poissons_ratio": 0.3, "yield_strength": 230, "tensile_strength": 540, "elongation": 45, "max_service_temperature": 550, "thermal_expansion": 16, "thermal_conductivity": 15, "specific_heat": 500, "reference": {"source": "MitCad European material grades", "material": "1.4301 (X5CrNi18-10)", "grade": "Cold-rolled strip, solution annealed; least strengths, up to 8 mm thick", "revision": "2026-12"}},
+    {"id": "en_stainless/1_4307", "name": "1.4307", "class": "metal", "density": 7.9, "youngs_modulus": 200000, "poissons_ratio": 0.3, "yield_strength": 220, "tensile_strength": 520, "elongation": 45, "max_service_temperature": 550, "thermal_expansion": 16, "thermal_conductivity": 15, "specific_heat": 500, "reference": {"source": "MitCad European material grades", "material": "1.4307 (X2CrNi18-9)", "grade": "Cold-rolled strip, solution annealed; least strengths, up to 8 mm thick", "revision": "2026-12"}},
+    {"id": "en_stainless/1_4401", "name": "1.4401", "class": "metal", "density": 8, "youngs_modulus": 200000, "poissons_ratio": 0.3, "yield_strength": 240, "tensile_strength": 530, "elongation": 40, "max_service_temperature": 550, "thermal_expansion": 16, "thermal_conductivity": 15, "specific_heat": 500, "reference": {"source": "MitCad European material grades", "material": "1.4401 (X5CrNiMo17-12-2)", "grade": "Cold-rolled strip, solution annealed; least strengths, up to 8 mm thick", "revision": "2026-12"}},
+    {"id": "en_stainless/1_4404", "name": "1.4404", "class": "metal", "density": 8, "youngs_modulus": 200000, "poissons_ratio": 0.3, "yield_strength": 240, "tensile_strength": 530, "elongation": 40, "max_service_temperature": 550, "thermal_expansion": 16, "thermal_conductivity": 15, "specific_heat": 500, "reference": {"source": "MitCad European material grades", "material": "1.4404 (X2CrNiMo17-12-2)", "grade": "Cold-rolled strip, solution annealed; least strengths, up to 8 mm thick", "revision": "2026-12"}},
+    {"id": "en_stainless/1_4571", "name": "1.4571", "class": "metal", "density": 8, "youngs_modulus": 200000, "poissons_ratio": 0.3, "yield_strength": 240, "tensile_strength": 540, "elongation": 40, "max_service_temperature": 550, "thermal_expansion": 16.5, "thermal_conductivity": 15, "specific_heat": 500, "reference": {"source": "MitCad European material grades", "material": "1.4571 (X6CrNiMoTi17-12-2)", "grade": "Cold-rolled strip, solution annealed; least strengths, up to 8 mm thick", "revision": "2026-12"}},
+    {"id": "en_stainless/1_4016", "name": "1.4016", "class": "metal", "density": 7.7, "youngs_modulus": 220000, "yield_strength": 280, "tensile_strength": 450, "elongation": 20, "max_service_temperature": 400, "thermal_expansion": 10, "thermal_conductivity": 25, "specific_heat": 460, "reference": {"source": "MitCad European material grades", "material": "1.4016 (X6Cr17)", "grade": "Cold-rolled strip, annealed; least strengths, up to 8 mm thick", "revision": "2026-12"}},
+    {"id": "en_stainless/1_4462", "name": "1.4462", "class": "metal", "density": 7.8, "youngs_modulus": 200000, "poissons_ratio": 0.3, "yield_strength": 500, "tensile_strength": 700, "elongation": 20, "max_service_temperature": 250, "thermal_expansion": 13, "thermal_conductivity": 15, "specific_heat": 500, "reference": {"source": "MitCad European material grades", "material": "1.4462 (X2CrNiMoN22-5-3)", "grade": "Cold-rolled strip, solution annealed; least strengths, up to 8 mm thick", "revision": "2026-12"}},
+    {"id": "en_castiron/en-gjl-200", "name": "EN-GJL-200", "class": "metal", "density": 7.15, "poissons_ratio": 0.26, "tensile_strength": 200, "elongation": 0.3, "thermal_expansion": 11.7, "thermal_conductivity": 50, "specific_heat": 460, "reference": {"source": "MitCad European material grades", "material": "EN-GJL-200 (5.1300)", "grade": "Cast sample of 30 mm; least strengths", "revision": "2026-12"}},
+    {"id": "en_castiron/en-gjl-250", "name": "EN-GJL-250", "class": "metal", "density": 7.2, "poissons_ratio": 0.26, "tensile_strength": 250, "elongation": 0.3, "thermal_expansion": 11.7, "thermal_conductivity": 48.5, "specific_heat": 460, "reference": {"source": "MitCad European material grades", "material": "EN-GJL-250 (5.1301)", "grade": "Cast sample of 30 mm; least strengths", "revision": "2026-12"}},
+    {"id": "en_castiron/en-gjs-400-15", "name": "EN-GJS-400-15", "class": "metal", "density": 7.1, "youngs_modulus": 169000, "yield_strength": 250, "tensile_strength": 400, "elongation": 15, "thermal_expansion": 12.5, "thermal_conductivity": 36.2, "specific_heat": 515, "reference": {"source": "MitCad European material grades", "material": "EN-GJS-400-15 (5.3106)", "grade": "As cast; least strengths, up to 30 mm thick", "revision": "2026-12"}},
+    {"id": "en_castiron/en-gjs-500-7", "name": "EN-GJS-500-7", "class": "metal", "density": 7.1, "youngs_modulus": 169000, "poissons_ratio": 0.275, "yield_strength": 320, "tensile_strength": 500, "elongation": 7, "thermal_expansion": 12.5, "thermal_conductivity": 35.2, "specific_heat": 515, "reference": {"source": "MitCad European material grades", "material": "EN-GJS-500-7 (5.3200)", "grade": "As cast; least strengths, up to 30 mm thick", "revision": "2026-12"}},
+    {"id": "en_aluminum/en_aw-1050a/h14", "name": "EN AW-1050A H14", "class": "metal", "density": 2.7, "youngs_modulus": 69000, "poissons_ratio": 0.33, "yield_strength": 85, "tensile_strength": 105, "elongation": 2, "thermal_expansion": 23.5, "thermal_conductivity": 229, "specific_heat": 900, "reference": {"source": "MitCad European material grades", "material": "EN AW-1050A H14 (Al99,5)", "grade": "Sheet; least strengths, 0.5 to 1.5 mm thick", "revision": "2026-12"}},
+    {"id": "en_aluminum/en_aw-5754/h22", "name": "EN AW-5754 H22", "class": "metal", "density": 2.67, "youngs_modulus": 70500, "poissons_ratio": 0.33, "yield_strength": 130, "tensile_strength": 220, "elongation": 8, "thermal_expansion": 23.9, "thermal_conductivity": 147, "specific_heat": 900, "reference": {"source": "MitCad European material grades", "material": "EN AW-5754 H22 (AlMg3)", "grade": "Sheet; least strengths", "revision": "2026-12"}},
+    {"id": "en_aluminum/en_aw-5083/h111", "name": "EN AW-5083 H111", "class": "metal", "density": 2.66, "youngs_modulus": 71000, "poissons_ratio": 0.33, "yield_strength": 125, "tensile_strength": 275, "elongation": 15, "max_service_temperature": 65, "thermal_expansion": 24.2, "thermal_conductivity": 121, "specific_heat": 900, "reference": {"source": "MitCad European material grades", "material": "EN AW-5083 H111 (AlMg4,5Mn0,7)", "grade": "Sheet and plate; least strengths, 3 to 6.3 mm thick", "revision": "2026-12"}},
+    {"id": "en_aluminum/en_aw-6060/t66", "name": "EN AW-6060 T66", "class": "metal", "density": 2.7, "youngs_modulus": 69000, "poissons_ratio": 0.33, "yield_strength": 160, "tensile_strength": 215, "elongation": 8, "thermal_expansion": 23.4, "thermal_conductivity": 210, "specific_heat": 901, "reference": {"source": "MitCad European material grades", "material": "EN AW-6060 T66 (AlMgSi)", "grade": "Extruded profile; least strengths, up to 5 mm thick", "revision": "2026-12"}},
+    {"id": "en_aluminum/en_aw-6082/t6", "name": "EN AW-6082 T6", "class": "metal", "density": 2.71, "youngs_modulus": 70000, "poissons_ratio": 0.33, "yield_strength": 250, "tensile_strength": 290, "elongation": 8, "thermal_expansion": 23.4, "thermal_conductivity": 172, "specific_heat": 897, "reference": {"source": "MitCad European material grades", "material": "EN AW-6082 T6 (AlSi1MgMn)", "grade": "Extruded profile; least strengths, up to 5 mm thick", "revision": "2026-12"}},
+    {"id": "en_aluminum/en_aw-7075/t651", "name": "EN AW-7075 T651", "class": "metal", "density": 2.8, "youngs_modulus": 72000, "poissons_ratio": 0.33, "yield_strength": 460, "tensile_strength": 540, "elongation": 8, "max_service_temperature": 90, "thermal_expansion": 23.4, "specific_heat": 862, "reference": {"source": "MitCad European material grades", "material": "EN AW-7075 T651 (AlZn5,5MgCu)", "grade": "Plate; least strengths, 6 to 12.5 mm thick", "revision": "2026-12"}},
+    {"id": "en_aluminum/en_ac-42100/t6", "name": "EN AC-42100 T6", "class": "metal", "density": 2.66, "youngs_modulus": 73000, "poissons_ratio": 0.33, "yield_strength": 210, "tensile_strength": 290, "elongation": 4, "thermal_expansion": 22, "thermal_conductivity": 160, "specific_heat": 920, "reference": {"source": "MitCad European material grades", "material": "EN AC-42100 T6 (AlSi7Mg0,3)", "grade": "Permanent mold casting; least strengths", "revision": "2026-12"}},
+    {"id": "en_copper/cw004a/r250", "name": "Cu-ETP R250", "class": "metal", "density": 8.93, "youngs_modulus": 130000, "poissons_ratio": 0.34, "yield_strength": 180, "tensile_strength": 250, "elongation": 15, "thermal_expansion": 16.8, "thermal_conductivity": 394, "specific_heat": 386, "reference": {"source": "MitCad European material grades", "material": "Cu-ETP R250 (CW004A)", "grade": "Round bar; least strengths, diameter 10 to 30 mm", "revision": "2026-12"}},
+    {"id": "en_copper/cw614n/r430", "name": "CuZn39Pb3 R430", "class": "metal", "density": 8.47, "youngs_modulus": 97000, "yield_strength": 220, "tensile_strength": 430, "elongation": 10, "thermal_expansion": 19.3, "thermal_conductivity": 123, "specific_heat": 377, "reference": {"source": "MitCad European material grades", "material": "CuZn39Pb3 R430 (CW614N)", "grade": "Round bar; least strengths, diameter 2 to 60 mm", "revision": "2026-12"}},
+    {"id": "en_copper/cw508l/r350", "name": "CuZn37 R350", "class": "metal", "density": 8.44, "youngs_modulus": 110000, "poissons_ratio": 0.34, "yield_strength": 170, "tensile_strength": 350, "elongation": 19, "thermal_expansion": 19, "thermal_conductivity": 120, "specific_heat": 377, "reference": {"source": "MitCad European material grades", "material": "CuZn37 R350 (CW508L)", "grade": "Strip and sheet; least strengths", "revision": "2026-12"}},
+    {"id": "en_copper/cw453k/r450", "name": "CuSn8 R450", "class": "metal", "density": 8.79, "youngs_modulus": 109000, "poissons_ratio": 0.34, "yield_strength": 280, "tensile_strength": 450, "elongation": 26, "thermal_expansion": 18, "thermal_conductivity": 67, "specific_heat": 377, "reference": {"source": "MitCad European material grades", "material": "CuSn8 R450 (CW453K)", "grade": "Round bar; least strengths, diameter 2 to 50 mm", "revision": "2026-12"}},
+    {"id": "en_copper/cc483k/gc", "name": "CuSn12-C", "class": "metal", "density": 8.72, "youngs_modulus": 97000, "yield_strength": 150, "tensile_strength": 300, "elongation": 6, "thermal_expansion": 17.8, "thermal_conductivity": 55, "specific_heat": 376, "reference": {"source": "MitCad European material grades", "material": "CuSn12-C (CC483K)", "grade": "Continuous casting; least strengths", "revision": "2026-12"}},
+    {"id": "en_plastic/pom-c", "name": "POM-C", "class": "plastic", "density": 1.41, "youngs_modulus": 2800, "poissons_ratio": 0.35, "yield_strength": 67, "tensile_strength": 67, "elongation": 32, "max_service_temperature": 100, "thermal_expansion": 140, "thermal_conductivity": 0.39, "specific_heat": 1400, "reference": {"source": "MitCad European material grades", "material": "POM-C (Polyacetal copolymer)", "grade": "Extruded stock; typical strengths", "revision": "2026-12"}},
+    {"id": "en_plastic/pa6", "name": "PA6", "class": "plastic", "density": 1.14, "youngs_modulus": 3300, "poissons_ratio": 0.35, "yield_strength": 78, "tensile_strength": 79, "elongation": 130, "max_service_temperature": 100, "thermal_expansion": 130, "thermal_conductivity": 0.37, "specific_heat": 1600, "reference": {"source": "MitCad European material grades", "material": "PA6 (Polyamide 6)", "grade": "Extruded stock, as machined; typical strengths", "revision": "2026-12"}},
+    {"id": "en_plastic/pa66", "name": "PA66", "class": "plastic", "density": 1.15, "youngs_modulus": 3500, "poissons_ratio": 0.35, "yield_strength": 84, "tensile_strength": 85, "elongation": 70, "max_service_temperature": 100, "thermal_expansion": 120, "thermal_conductivity": 0.36, "specific_heat": 1500, "reference": {"source": "MitCad European material grades", "material": "PA66 (Polyamide 66)", "grade": "Extruded stock, as machined; typical strengths", "revision": "2026-12"}},
+    {"id": "en_plastic/pa66-gf30", "name": "PA66-GF30", "class": "plastic", "density": 1.34, "youngs_modulus": 5500, "poissons_ratio": 0.35, "yield_strength": 91, "tensile_strength": 91, "elongation": 14, "max_service_temperature": 110, "thermal_expansion": 50, "thermal_conductivity": 0.39, "specific_heat": 1200, "reference": {"source": "MitCad European material grades", "material": "PA66-GF30 (Polyamide 66, 30 % glass fiber)", "grade": "Extruded stock, as machined, 30 % glass fiber; typical strengths", "revision": "2026-12"}},
+    {"id": "en_plastic/pe-hd", "name": "PE-HD", "class": "plastic", "density": 0.95, "youngs_modulus": 1100, "poissons_ratio": 0.45, "yield_strength": 22, "elongation": 50, "max_service_temperature": 80, "thermal_expansion": 180, "thermal_conductivity": 0.38, "specific_heat": 1900, "reference": {"source": "MitCad European material grades", "material": "PE-HD (High-density polyethylene)", "grade": "Extruded stock; least strengths", "revision": "2026-12"}},
+    {"id": "en_plastic/pe-uhmw", "name": "PE-UHMW", "class": "plastic", "density": 0.93, "youngs_modulus": 720, "poissons_ratio": 0.46, "yield_strength": 17, "elongation": 50, "max_service_temperature": 80, "thermal_expansion": 200, "thermal_conductivity": 0.41, "specific_heat": 1840, "reference": {"source": "MitCad European material grades", "material": "PE-UHMW (Ultra-high molecular weight polyethylene)", "grade": "Pressed stock; typical strengths", "revision": "2026-12"}},
+    {"id": "en_plastic/pp-h", "name": "PP-H", "class": "plastic", "density": 0.91, "youngs_modulus": 1300, "poissons_ratio": 0.42, "yield_strength": 30, "elongation": 50, "max_service_temperature": 100, "thermal_expansion": 150, "thermal_conductivity": 0.22, "specific_heat": 1700, "reference": {"source": "MitCad European material grades", "material": "PP-H (Polypropylene homopolymer)", "grade": "Pressed and extruded stock; typical strengths", "revision": "2026-12"}},
+    {"id": "en_plastic/pvc-u", "name": "PVC-U", "class": "plastic", "density": 1.44, "youngs_modulus": 3000, "poissons_ratio": 0.38, "yield_strength": 55, "elongation": 20, "max_service_temperature": 60, "thermal_expansion": 75, "thermal_conductivity": 0.16, "reference": {"source": "MitCad European material grades", "material": "PVC-U (Rigid polyvinyl chloride)", "grade": "Extruded sheet; typical strengths", "revision": "2026-12"}},
+    {"id": "en_plastic/ptfe", "name": "PTFE", "class": "plastic", "density": 2.15, "youngs_modulus": 500, "poissons_ratio": 0.46, "tensile_strength": 22, "elongation": 220, "max_service_temperature": 260, "thermal_expansion": 130, "thermal_conductivity": 0.2, "specific_heat": 1010, "reference": {"source": "MitCad European material grades", "material": "PTFE (Polytetrafluoroethylene)", "grade": "Unfilled stock; typical strengths", "revision": "2026-12"}},
+    {"id": "en_plastic/peek", "name": "PEEK", "class": "plastic", "density": 1.31, "youngs_modulus": 4200, "poissons_ratio": 0.33, "yield_strength": 116, "tensile_strength": 116, "elongation": 15, "max_service_temperature": 260, "thermal_expansion": 50, "thermal_conductivity": 0.27, "specific_heat": 1100, "reference": {"source": "MitCad European material grades", "material": "PEEK (Polyetheretherketone)", "grade": "Extruded stock; typical strengths", "revision": "2026-12"}},
+    {"id": "en_plastic/pmma", "name": "PMMA", "class": "plastic", "density": 1.19, "youngs_modulus": 3300, "poissons_ratio": 0.37, "tensile_strength": 80, "elongation": 5.5, "max_service_temperature": 80, "thermal_expansion": 70, "thermal_conductivity": 0.19, "specific_heat": 1470, "reference": {"source": "MitCad European material grades", "material": "PMMA (Polymethyl methacrylate)", "grade": "Cast sheet; typical strengths", "revision": "2026-12"}},
+    {"id": "en_plastic/pc", "name": "PC", "class": "plastic", "density": 1.19, "youngs_modulus": 2200, "poissons_ratio": 0.38, "yield_strength": 69, "tensile_strength": 69, "elongation": 90, "max_service_temperature": 120, "thermal_expansion": 80, "thermal_conductivity": 0.25, "specific_heat": 1300, "reference": {"source": "MitCad European material grades", "material": "PC (Polycarbonate)", "grade": "Extruded stock; typical strengths", "revision": "2026-12"}},
+    {"id": "en_plastic/pet", "name": "PET", "class": "plastic", "density": 1.38, "youngs_modulus": 3000, "yield_strength": 85, "elongation": 15, "max_service_temperature": 115, "thermal_expansion": 60, "thermal_conductivity": 0.28, "specific_heat": 1100, "reference": {"source": "MitCad European material grades", "material": "PET (Polyethylene terephthalate)", "grade": "Semi-crystalline stock; typical strengths", "revision": "2026-12"}},
+    {"id": "en_timber/c24", "name": "C24", "class": "wood", "density": 0.42, "youngs_modulus": 11000, "tensile_strength": 14.5, "thermal_conductivity": 0.24, "specific_heat": 1650, "reference": {"source": "MitCad European material grades", "material": "C24 (structural timber)", "grade": "Softwood, values along the grain; characteristic strengths", "revision": "2026-12"}},
+    {"id": "en_timber/gl24h", "name": "GL24h", "class": "wood", "density": 0.42, "youngs_modulus": 11500, "tensile_strength": 19.2, "thermal_conductivity": 0.24, "reference": {"source": "MitCad European material grades", "material": "GL24h (glued laminated timber)", "grade": "Glued laminated softwood, values along the grain; characteristic strengths", "revision": "2026-12"}}
+  ],
+  "sources": {
+    "amsler-ptfe": "Amsler & Frey AG, \"PTFE Polytetrafluorethylen, Technisches Datenblatt\", 01.01.2003, https://static.mercateo.com/c3/6996b3ad28464d939bc17e037ed63c99/pdf/spPTFE_Data_D.pdf",
+    "bauforumstahl-1": "bauforumstahl e.V., \"Umwelt-Produktdeklaration Baustaehle: Offene Walzprofile und Grobbleche\", EPD-BFS-20180116-IBG2-DE, 25.10.2018, https://blog.resch.cloud/wp-content/uploads/2023/03/EPD-BFS-20180116-IBG2-DE.pdf",
+    "bayer-pc": "Bayer MaterialScience, \"Makrolon FD sheet\", MAKFD 0412, 2012, https://www.modernplastics.com/wp-content/uploads/2015/05/PDS002_FD.pdf",
+    "bdg-gjs": "Bundesverband der Deutschen Gießerei-Industrie (BDG), \"Gusseisen mit Kugelgrafit\", konstruieren + giessen 32 (2007) Nr. 2, https://www.guss.de/fileadmin/user_upload/richtlinien/gusseisen_mit_kugelgraphit_klein.pdf",
+    "bikar-datenblattsammlung": "BIKAR-METALLE GmbH, \"Datenblaetter Aluminium\" (Datenblattsammlung), PDF of 2018, read 26.12.2026, https://www.bikar.com/fileadmin/Unterlagen_BIKAR/Unterlagen_BIKAR_deu/Datenblattsammlung_Aluminium.pdf",
+    "celanese-gur": "Celanese, \"GUR 4120, PE-UHMW, Unfilled\" (data sheet), printed 25.09.2015, https://plasticker.de/docs/recybase/44846_1759500889.pdf",
+    "centroplast-pp-h": "Centroplast, \"Technisches Datenblatt CENTROLEN / PP-H\", 15.03.2013, https://cdn.shopify.com/s/files/1/0551/9982/6118/files/TD_CENTROLEN_PP-H.pdf",
+    "coswig-1": "Walzengießerei Coswig, \"Werkstoffinformationen Handformguss\", read 26.12.2026, https://www.walze-coswig.de/handformguss/werkstoffinformationen",
+    "depery-dufour-c15e": "Depery-Dufour, \"Fiche produit C15E\", read 26.12.2026 (file of 03/2018), https://www.depery-dufour.fr/wp-content/uploads/2018/03/C15E.pdf",
+    "dew-1.6582": "Deutsche Edelstahlwerke (Swiss Steel Group), \"Firmodur 6582, 34CrNiMo6, 1.6582\" (material data sheet), 2018-0017, 19/12/2018, https://swisssteel-group.com/content-media/documents/Data-Sheets/Engineering-Steel/1.6582_en.pdf",
+    "dew-1.7131": "Deutsche Edelstahlwerke (Swiss Steel Group), \"Werkstoffdatenblatt Carbodur 7131 / 7139, 16MnCr5 / 16MnCrS5\", 2016-0044, 15/09/2016, https://swisssteel-group.com/content-media/documents/Data-Sheets/Engineering-Steel/1.7131_1.7139_de.pdf",
+    "dki-cu-etp": "Deutsches Kupferinstitut, \"Werkstoff-Datenblatt Cu-ETP\", Stand 2005, https://kupfer.de/wp-content/uploads/2019/11/Cu-ETP.pdf",
+    "dki-cusn12-c": "Deutsches Kupferinstitut, \"Werkstoff-Datenblatt CuSn12-C\", Stand 2005, https://kupfer.de/wp-content/uploads/2019/11/CuSn12-C.pdf",
+    "dki-cusn8": "Deutsches Kupferinstitut, \"Werkstoff-Datenblatt CuSn8\", Stand 2005, https://kupfer.de/wp-content/uploads/2019/11/CuSn8-1.pdf",
+    "dki-cuzn37": "Deutsches Kupferinstitut, \"Werkstoff-Datenblatt CuZn37\", Stand 2005, https://kupfer.de/wp-content/uploads/2019/11/CuZn37-1.pdf",
+    "dki-cuzn39pb3": "Deutsches Kupferinstitut, \"Werkstoff-Datenblatt CuZn39Pb3\", Stand 2005, https://kupfer.de/wp-content/uploads/2019/11/CuZn39Pb3-1.pdf",
+    "dupont-ptfe": "DuPont, \"Teflon PTFE fluoropolymer resin, Properties Handbook\", H-37051-3, 7/96, https://cdn.toxicdocs.org/K6/K6RD4NNj8dVar4pb7aORgak4X/K6RD4NNj8dVar4pb7aORgak4X.pdf",
+    "dupont-zytel": "DuPont, \"Minlon and Zytel Design Information - Module II\", 2001, https://formerra.com/sites/default/files/2021-07/minlon-and-zytel-design-info.pdf",
+    "ensinger-pa6": "Ensinger GmbH, \"TECAMID 6 natural - Stock Shapes\" (data sheet), 19.07.2023, version AD, https://www.ensinger-online.com/modules/public/sheet/createsheet.php?SID=859&FL=0&FILENAME=TECAMID_6_natural_0.PDF&ZOOM=1.2",
+    "ensinger-pa66": "Ensinger GmbH, \"TECAMID 66 natural - Stock Shapes\" (data sheet), 19.07.2023, version AD, https://www.ensinger-online.com/modules/public/sheet/createsheet.php?SID=792&FL=0&FILENAME=TECAMID_66_natural_0.PDF&ZOOM=1.2",
+    "ensinger-pa66-gf30": "Ensinger GmbH, \"TECAMID 66 GF30 black - Stock Shapes\" (data sheet), 11.09.2025, version AG, https://www.ensinger-online.com/modules/public/sheet/createsheet.php?SID=663&FL=0&FILENAME=TECAMID_66_GF30_black_0.PDF&ZOOM=1.2",
+    "ensinger-pc": "Ensinger GmbH, \"TECANAT natural - Stock Shapes\" (data sheet), 19.07.2023, version AF, https://www.ensinger-online.com/modules/public/sheet/createsheet.php?SID=1346&FL=0&FILENAME=TECANAT_natural_0.PDF&ZOOM=1.2",
+    "ensinger-peek": "Ensinger GmbH, \"TECAPEEK natural - Stock Shapes\" (data sheet), 19.07.2023, version AG, https://www.ensinger-online.com/modules/public/sheet/createsheet.php?SID=694&FL=0&FILENAME=TECAPEEK_natural_0.PDF&ZOOM=1.2",
+    "ensinger-pom-c": "Ensinger GmbH, \"TECAFORM AH natural - Stock Shapes\" (data sheet), 19.07.2023, version AF, https://www.ensinger-online.com/modules/public/sheet/createsheet.php?SID=1344&FL=0&FILENAME=TECAFORM_AH_natural_0.PDF&ZOOM=1.2",
+    "ensinger-ptfe": "Ensinger GmbH, \"TECAFLON PTFE natural - Stock Shapes\" (data sheet), 19.07.2023, version AD, https://www.ensinger-online.com/modules/public/sheet/createsheet.php?SID=1464&FL=0&FILENAME=TECAFLON_PTFE_natural_0.PDF&ZOOM=1.2",
+    "euroinox-1": "Euro Inox, \"Stainless Steel: Tables of Technical Properties\" (Materials and Applications Series, Volume 5), second edition 2007, https://www.cedinox.es/export/sites/cedinox/.galleries/publicaciones-tecnicas/Tables_TechnicalProperties_EN.pdf",
+    "euroinox-2": "Euro Inox and The Steel Construction Institute, \"Design Manual For Structural Stainless Steel\", third edition 2006, https://www.cedinox.es/export/sites/cedinox/.galleries/publicaciones-tecnicas/Design-Manual-for-Structural-3ed_EN.pdf",
+    "european-aluminium-aam-4": "European Aluminium Association, \"The Aluminium Automotive Manual, Materials - Microstructure and properties\" (chapter 4), Version 2002, https://european-aluminium.eu/wp-content/uploads/2022/11/aam-materials-4-microstructure-and-properties.pdf",
+    "gleich-5754": "GLEICH Aluminium GmbH, \"Technisches Datenblatt EN AW-5754 Walzplatte\", 18.10.2023, https://gleich.de/wp-content/uploads/2020/12/produktdatenblatt-en-aw-5754-aluminium-walzplatte-05-2020.pdf",
+    "gleich-7075": "GLEICH Aluminium GmbH, \"Technical Data Sheet EN AW-7075, AL rolled plates\", 03.05.2024, https://gleich.de/wp-content/uploads/2021/03/en_en_aw_7075-02-19.pdf",
+    "hydro-6060": "Hydro, \"Werkstoffdatenblatt Stranggepresste Profile, Legierung EN AW-6060 [AlMgSi]\", Rev. 4, 03/2023, https://hydro.com/globalassets/08-about-hydro/hydro-worldwide/austria/nenzing/datenblatter-legierungen/hydro-en-aw-6060",
+    "hydro-6082": "Hydro, \"Technical datasheet Extruded products, Alloy EN AW-6082 [AlSi1MgMn]\", Rev. 4, 03/2023, https://hydro.com/globalassets/08-about-hydro/hydro-worldwide/austria/nenzing/alloy-data-sheets/hydro-en-aw-6082.pdf",
+    "ineos-pp": "INEOS Olefins & Polymers USA, \"Typical Engineering Properties of Polypropylene\", April 2014, https://www.ineos.com/globalassets/ineos-group/businesses/ineos-olefins-and-polymers-usa/products/technical-information--patents/ineos-engineering-properties-of-pp.pdf",
+    "ke-gjs": "Kemptener Eisengießerei Adam Hoenig AG, \"KE factory standard based on EN-1563: 2012-03 ductile iron\", version 2018, https://www.ke-ag.de/wp-content/uploads/2018/10/Kopie-von-Werkstofftabelle-GJS_ver2018-Tabelle1.pdf",
+    "metallservice-walz": "Metall Service Menziken AG, \"Mechanische Kennwerte fuer walzblankes Aluminium-Halbzeug\", read 26.12.2026, https://www.metallservice.ch/msm/msm-home/services/metall-lexion/mechanische-kennwerte-f%C3%BCr-walzblankes-aluminium-halbzeug.pdf",
+    "okw-6060": "OKW Gehaeusesysteme, \"Data Sheet Aluminium AlMgSi 0,5 (EN AW-6060 T66)\", 01.07.2014, https://www.okw.com/en/media/51ac0741-011f-11e4-8152-00163e72470b",
+    "outokumpu-1": "Outokumpu, \"Steel Grades, Properties and Global Standards\" (1042EN-GB:7), 2013 (date of the PDF file), https://www.outokumpu.com/-/media/from-sharepoint/documents/product/outokumpu-steel-grades-properties-global-standards.pdf",
+    "ovako-1": "Ovako, \"Material data sheet, steel grade S235JR\", last revised 31.01.2025, https://steelnavigator.ovako.com/steel-grades/s235/pdf",
+    "ovako-16mncr5": "Ovako, \"Material data sheet, steel grade 16MnCr5\", last revised 16 Jan 2025, https://steelnavigator.ovako.com/steel-grades/16mncr5/pdf",
+    "ovako-2": "Ovako, \"Material data sheet, steel grade S275JR\", last revised 31.01.2025, https://steelnavigator.ovako.com/steel-grades/s275jr/pdf",
+    "ovako-3": "Ovako, \"Material data sheet, steel grade S355J2\", last revised 31.01.2025, https://steelnavigator.ovako.com/steel-grades/s355j2/pdf",
+    "ovako-34crnimo6": "Ovako, \"Material data sheet, steel grade 34CrNiMo6\", last revised 5 Feb 2026, https://steelnavigator.ovako.com/steel-grades/34crnimo6/pdf",
+    "ovako-42crmo4": "Ovako, \"Material data sheet, steel grade 42CrMo4\", last revised 3 Feb 2026, https://steelnavigator.ovako.com/steel-grades/42crmo4/pdf",
+    "ovako-c45": "Ovako, \"Material data sheet, steel grade C45\", last revised 30 Jan 2025, https://steelnavigator.ovako.com/steel-grades/c45/pdf",
+    "plexiglas-211-1": "POLYVANTIS GmbH, \"Technical Information PLEXIGLAS GS/XT\", Ref. No. 211-1, 04/25, https://www.voskunststoffen.nl/files/166151/datasheet%20plexiglas%20XT%20GS.pdf",
+    "ppi-pe": "Plastics Pipe Institute, \"Handbook of Polyethylene Pipe, 2nd edition, Chapter 3 - Material Properties\", 2008, https://clvr.imiscloud.com/common/Uploaded%20files/1-PPI/Manuals-Design%20Guides/Handbook%20of%20PE%20Pipe/SECOND_EDITION_HANDBOOK_OF_PE_PIPE_2008/Chapter_3__-_Material_Properties/Chapter%203%20-%20Material%20Properties.pdf",
+    "professional-plastics": "Professional Plastics, \"Mechanical Properties of Plastic Materials\", 2008 (file date), https://www.professionalplastics.com/professionalplastics/content/downloads/MechanicalPropertiesofPlastics.pdf",
+    "raffmetal-42100": "Raffmetal S.p.A., \"EN AB and AC - 42100, AlSi7Mg0,3\" (alloy data sheet with the values of EN 1706:2020), read 26.12.2026, https://www.raffmetal.com/wp-content/uploads/sites/4/EN-42100-AlSi7Mg03-1.pdf",
+    "rheinfelden-value-base": "RHEINFELDEN ALLOYS GmbH & Co. KG, \"Value base for processing our Primary aluminium Casting alloys\", 2015, https://rheinfelden-alloys.eu/wp-content/uploads/2016/01/Value-base-for-processing_RHEINFELDEN-ALLOYS_2015.pdf",
+    "richter-1": "Friedhelm Richter, \"Die physikalischen Eigenschaften der Staehle, Das 100-Staehle-Programm, Teil I: Tafeln und Bilder\" (hosted by TU Graz), read 26.12.2026, https://www.tugraz.at/fileadmin/user_upload/Institute/IEP/Thermophysics_Group/Files/Staehle-Richter.pdf",
+    "rodacciai-c15e": "Rodacciai, \"C15E - Nr. 1.1141, Case-hardening steels\" (data sheet), rev. 10/2018, https://www.rodacciai.com/UPLOAD/datasheets/KV15-R15PB_C15E-Nr.1.1141-ENG.pdf",
+    "roechling-pe-hd": "Roechling Industrial, \"Polystone G HD natural extruded, PE-HD / PE 300, Technical Data Sheet\", version 3.0, 15.04.2025, https://www.roechling.com/fileadmin/assets/76/09/Polystone%C2%AE%20G%20HD%20natural%20extruded%20%E2%80%93%20Technical%20Data%20Sheet%20(EN)%20%5B590976%5D.pdf",
+    "roechling-pe-uhmw": "Roechling Industrial, \"Polystone M natural pressed, PE-UHMW / PE 1000, Technical Data Sheet\", version 6.0, 13.01.2025, https://www.roechling.com/fileadmin/assets/02/10/Polystone%C2%AE%20M%20natural%20pressed%20%E2%80%93%20Technical%20Data%20Sheet%20(EN)%20%5B591002%5D.pdf",
+    "roechling-pet": "Roechling Industrial, \"Sustadur PET natural, Technical Data Sheet\", version 8.0, 07.01.2026, https://www.roechling.com/fileadmin/assets/Technical%20Data%20Sheet%20Sustadur%C2%AE%20PET%20natural%20591051%20EN.pdf",
+    "roechling-pp-h": "Roechling Industrial, \"Polystone P homopolymer white pressed, PP-H, Technical Data Sheet\", version 3.0, 06.10.2023, https://www.roechling.com/fileadmin/assets/00/64/Polystone%C2%AE%20P%20homopolymer%20white%20pressed%20%E2%80%93%20Technical%20Data%20Sheet%20(EN)%20%5B746400%5D.pdf",
+    "roechling-pvc-u": "Roechling Industrial, \"Trovidur EC N grey, PVC-U, Technical Data Sheet\", version 6.0, 20.01.2026, https://www.roechling.com/fileadmin/assets/94/09/Trovidur%C2%AE%20EC%20N%20grey%20%E2%80%93%20Technical%20Data%20Sheet%20(EN)%20%5B590994%5D.pdf",
+    "saarstahl-c45": "Saarstahl, \"Material specification sheet Saarstahl - C45\", read 26.12.2026 (file name dated 1.4.2016), https://en.saarstahl.com/app/uploads/2024/03/20160401102929-0503_C45.pdf",
+    "salzgitter-1": "Salzgitter Flachstahl, \"Non-alloy structural steels\", read 26.12.2026, https://www.salzgitter-flachstahl.de/en/products/hot-rolled-products/steel-grades/non-alloy-structural-steels.html",
+    "salzgitter-2": "Salzgitter Flachstahl, \"High-strength steels for cold-forming, thermomechanically rolled\", read 26.12.2026, https://salzgitter-flachstahl.de/en/products/hot-rolled-products/steel-grades/high-strength-steels-for-cold-forming-thermomechanically-rolled.html",
+    "salzgitter-3": "Salzgitter Flachstahl, \"Heat-resistant pressure-vessel steels\", read 26.12.2026, https://www.salzgitter-flachstahl.de/en/products/hot-rolled-products/steel-grades/heat-resistant-pressure-vessel-steels.html",
+    "schonlau-1600-6": "Schonlau-Werke, \"Werkstoff-Normblatt Nr. 1600/6\", read 26.12.2026 (file of 1.4.2015), https://www.schonlau-werke.de/wp-content/uploads/2020/04/Schonlau-Werkstoff-Normblatt-1600-6.pdf",
+    "sij-c45": "SIJ Metal Ravne, \"SIQUAL 0503 Steel\" (C45, 1.0503), copyright 2016 (file of 25.9.2017), https://steelselector.sij.si/data/pdf/C45.pdf",
+    "simona-pe-hd": "SIMONA AG, \"Fiche technique SIMONA PE-HD naturel\", revision 29.04.2022, https://sunclear.fr/img/medias/bt/POLYOLEFINES_PE_HD_300__SIMONA_joncs_naturel_fiche_technique_130923.pdf",
+    "smithmetal-1050a": "Smiths Metal Centres, \"1050A (S1B) Technical Datasheet, Aluminium Alloy Sheet\", 2023, https://www.smithmetal.com/pdf/aluminium/1xxx/1050a.pdf",
+    "smithmetal-5754": "Smiths Metal Centres, \"5754 Aluminium Technical Datasheet\", 2023, https://www.smithmetal.com/pdf/aluminium/5xxx/5754.pdf",
+    "ssab-1": "SSAB, \"20 questions about steel\" (Product material data), read 26.12.2026, https://www.ssab.com/en/support/product-material-data/20-questions-about-steel",
+    "swedishwood-1": "Swedish Wood, \"Design of timber structures, Volume 2: Rules and formulas according to Eurocode 5\", edition 3:2022, https://www.swedishwood.com/siteassets/5-publikationer/pdfer/sw-design-of-timber-structures-vol2-2022.pdf",
+    "swedishwood-2": "Swedish Wood, \"The Glulam Handbook, Volume 1: Facts about glulam\", edition 1:2024, https://www.swedishwood.com/siteassets/5-publikationer/pdfer/glulamhandbook1-240508.pdf",
+    "swedishwood-3": "Swedish Wood, \"Properties of softwood\", read 26.12.2026, https://www.swedishwood.com/wood-facts/about-wood/from-log-to-plank/properties-of-softwood/",
+    "swisssteel-4016": "Deutsche Edelstahlwerke (Swiss Steel Group), \"Werkstoffdatenblatt 1.4016\", revision 1.4016/1, 01.03.08, https://swisssteel-group.com/content-media/documents/Data-Sheets/Stainless-Steel/1.4016_de.pdf",
+    "swisssteel-4301": "Deutsche Edelstahlwerke (Swiss Steel Group), \"Werkstoffdatenblatt Acidur 4301\", 2015-0046, 27.11.2015, https://swisssteel-group.com/content-media/documents/Data-Sheets/Stainless-Steel/1.4301_de.pdf",
+    "swisssteel-4307": "Deutsche Edelstahlwerke (Swiss Steel Group), \"Werkstoffdatenblatt Acidur 4307\", 2015-0031, 30.11.2015, https://swisssteel-group.com/content-media/documents/Data-Sheets/Stainless-Steel/1.4307_de.pdf",
+    "swisssteel-4401": "Deutsche Edelstahlwerke (Swiss Steel Group), \"Werkstoffdatenblatt Acidur 4401\", 2015-0047, 02.12.2015, https://swisssteel-group.com/content-media/documents/Data-Sheets/Stainless-Steel/1.4401_de.pdf",
+    "swisssteel-4404": "Deutsche Edelstahlwerke (Swiss Steel Group), \"Technical data sheet Acidur 4404\", 2016-0036, 03/06/2016, https://swisssteel-group.com/content-media/documents/Data-Sheets/Stainless-Steel/1.4404_en.pdf",
+    "swisssteel-4462": "Deutsche Edelstahlwerke (Swiss Steel Group), \"Werkstoffdatenblatt Acidur 4462\", 2015-0014, 16.10.2015, https://swisssteel-group.com/content-media/documents/Data-Sheets/Stainless-Steel/1.4462_de.pdf",
+    "swisssteel-4571": "Deutsche Edelstahlwerke (Swiss Steel Group), \"Technical data sheet Acidur 4571\", 2019-003, 04/01/2019, https://swisssteel-group.com/content-media/documents/Data-Sheets/Stainless-Steel/1.4571_en.pdf",
+    "syensqo-peek": "Syensqo (Solvay Specialty Polymers), \"KetaSpire KT-820, polyetheretherketone, Technical Data Sheet\", revised 24.05.2024, https://cn.drakeplastics.com/wp-content/uploads/2025/05/KT-820-PEEK-Syensqo-Datasheet.pdf",
+    "thyssenkrupp-1": "thyssenkrupp Materials Services, \"Material Data Sheet S235Jxx, Hot rolled non-alloyed structural steel\", MX/TIS_11.2016, https://ucpcdn.thyssenkrupp.com/_legacy/UCPthyssenkruppBAMXFrance/assets.files/product_pdf/carbon_flat_steel_/plates_and_slabs_carbon_steel/s235jr_1_0038_11_2016_engl.pdf",
+    "thyssenkrupp-2": "thyssenkrupp Materials Services, \"Werkstoffdatenblatt S355Jxx, Warmgewalzter unlegierter Baustahl\", MX/TIS_00/01.2017, https://d2zo35mdb530wx.cloudfront.net/_binary/UCPthyssenkruppBAMaterialsSchulte/b77b3b4b-6b63-4ad2-9832-7e1d9890a9c4/Werkstoffdatenblatt-S355Jxx.pdf",
+    "thyssenkrupp-3": "thyssenkrupp Schulte, \"Werkstoffdatenblatt S700MC 1.8974, Thermomechanisch gewalzter Stahl zum Kaltumformen\", 01.2026, https://d2zo35mdb530wx.cloudfront.net/_binary/UCPthyssenkruppBAMaterialsSchulte/6f8939f7-4848-4c51-a484-fb91a7f0ebfd/S700MC_1.8974_01.2026.pdf",
+    "thyssenkrupp-4": "thyssenkrupp Materials Services, \"Werkstoffdatenblatt DC01-DC07, Weiche Staehle zum Kaltumformen\", MX/TIS_07.2017, https://d2zo35mdb530wx.cloudfront.net/_binary/UCPthyssenkruppBAMaterialsSchulte/0d00af0a-9cf3-47ff-b05e-a48e1bd1f810/Werkstoffdatenblatt-DC01-DC07.pdf",
+    "thyssenkrupp-5": "thyssenkrupp Materials Services, \"Werkstoffdatenblatt DX51-DX57\", MX/TIS_07.2017, https://d2zo35mdb530wx.cloudfront.net/_binary/UCPthyssenkruppBAMaterialsSchulte/e2561e7a-7f47-4aaa-bae7-40a79e4dd451/Werkstoffdatenblatt-DX51-DX57.pdf",
+    "thyssenkrupp-6": "thyssenkrupp Steel Europe, \"Environmental Product Declaration Hot Rolled Steel Coil\", EPD-TKS-20240545-CBC1-EN, 29.01.2025, https://www.thyssenkrupp-steel.com/media/content_1/publikationen/epd/thyssenkrupp_epd_hot_rolled_steel_coil_en_steel.pdf",
+    "thyssenkrupp-6060": "thyssenkrupp Materials Services GmbH, \"Werkstoffdatenblatt EN AW-6060\", 03.2020, https://ucpcdn.thyssenkrupp.com/_binary/UCPthyssenkruppBAMaterialsSchulte/1a557d48-f591-46ee-baba-b1a8047b47d0/6060-03.2020.pdf",
+    "thyssenkrupp-uk-5083": "thyssenkrupp Materials (UK) Ltd, \"Aluminium Alloy 5083-O H111 Material Data Sheet\", 07/2016, https://autoline.cz/img/pdf/8/f/1728555043071795160/5083-o-h111.pdf",
+    "tk-schulte-11smnpb30": "thyssenkrupp Materials Services, \"Werkstoffdatenblatt Unlegierte blanke Automatenstaehle 11SMn30+C - 11SMnPb37+C\", MX/TIS-TS_01/01.2017, https://ucpcdn.thyssenkrupp.com/_binary/UCPthyssenkruppBAMaterialsSchulte/580d6fa8-3b0c-40b8-b92d-058ad8b213ec/Werkstoffdatenblatt-11SMn30-C-11SMnPb37-C_1.0715-1.0737.pdf",
+    "tk-schulte-16mncr5": "thyssenkrupp Schulte, \"Werkstoffdatenblatt Legierte Einsatzstaehle 16MnCr5 / 16MnCrS5\", 01.2026, https://d2zo35mdb530wx.cloudfront.net/_binary/UCPthyssenkruppBAMaterialsSchulte/5c22fb4f-0e72-484f-b410-fc50e5cd908f/16MnCr5-16MnCrS5_1.7131-1.7139_01.2026.pdf",
+    "tk-schulte-42crmo4": "thyssenkrupp Materials Services, \"Werkstoffdatenblatt Legierte Verguetungsstaehle 42CrMo4 / 42CrMoS4\", MX/TIS-TS_00/01.2017, https://ucpcdn.thyssenkrupp.com/_binary/UCPthyssenkruppBAMaterialsSchulte/dc4e3d67-9afe-4b41-8794-a82c0d3ab7bb/42CrMo4-42CrMoS4-1.7225-1.7227.pdf",
+    "trility-pvc": "Trility, \"Technical Manual, Schedule 80 PVC and CPVC, Schedule 40 PVC Piping Systems\", read 26.12.2026, https://trility.com.au/wp-content/uploads/Schedule-80-Technical-brochure.pdf",
+    "wieland-b12-b21": "Wieland-Werke AG, \"Wieland-B12/B21, CuSn8P/CuSn8, Phosphor bronze\" (Extruded Products), 08.22, https://www.wieland.com/en/content/download/18030/file/B12_B21_EX_DE.pdf",
+    "wieland-b18": "Wieland-Werke AG, \"Wieland-B18, CuSn8, C52100, CW453K\" (Rolled Products), 06.21, https://wieland.com/content/download/9886/file/B18_RP_EN.pdf",
+    "wieland-k32": "Wieland-Werke AG, \"Wieland-K32, Cu-ETP, C11000, CW004A\" (Rolled Products), 06.21, https://www.wieland.com/en/content/download/12509/file/K32_RP_EN.pdf",
+    "wieland-m38": "Wieland-Werke AG, \"Wieland-M38, CuZn37, C27200, CW508L\" (Rolled Products), 06.21, https://www.wieland.com/it/content/download/12533/file/M38_RP_EN.pdf",
+    "wieland-z32-z33": "Wieland-Werke AG, \"Wieland-Z32/Z33, CuZn39Pb3, Machining brass\" (Extruded Products), 08.19, https://www.wieland.com/da/content/download/9842/file/Z32-Z33_EX_EN.pdf"
+  },
+  "details": {
+    "en_steel/s235jr": {
+      "look": "steel_satin",
+      "names": ["1.0038", "St 37-2", "RSt 37-2", "Fe 360 B", "A283 Grade C"],
+      "values": {
+        "density": {"kind": "typical", "source": "thyssenkrupp-1"},
+        "youngs_modulus": {"kind": "typical", "source": "thyssenkrupp-1"},
+        "poissons_ratio": {"kind": "typical", "source": "ovako-1"},
+        "yield_strength": {"kind": "minimum", "source": "thyssenkrupp-1", "of": "thickness", "to": 16},
+        "tensile_strength": {"kind": "minimum", "source": "thyssenkrupp-1", "of": "thickness", "from": 3, "to": 100},
+        "elongation": {"kind": "minimum", "source": "thyssenkrupp-1", "of": "thickness", "from": 3, "to": 40, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "thyssenkrupp-1"},
+        "thermal_conductivity": {"kind": "typical", "source": "thyssenkrupp-1"},
+        "specific_heat": {"kind": "typical", "source": "thyssenkrupp-1"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_steel/s275jr": {
+      "look": "steel_satin",
+      "names": ["1.0044", "St 44-2", "Fe 430 B", "A1011 Grade 40"],
+      "values": {
+        "density": {"kind": "typical", "source": "bauforumstahl-1"},
+        "youngs_modulus": {"kind": "typical", "source": "ovako-2"},
+        "poissons_ratio": {"kind": "typical", "source": "ovako-2"},
+        "yield_strength": {"kind": "minimum", "source": "salzgitter-1", "of": "thickness", "to": 16},
+        "tensile_strength": {"kind": "minimum", "source": "salzgitter-1", "of": "thickness", "from": 3},
+        "elongation": {"kind": "minimum", "source": "salzgitter-1", "of": "thickness", "from": 3, "to": 25, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "ovako-2"},
+        "thermal_conductivity": {"kind": "typical", "source": "bauforumstahl-1"},
+        "specific_heat": {"kind": "typical", "source": "richter-1"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_steel/s355j2": {
+      "look": "steel_satin",
+      "names": ["1.0577", "St 52-3 N", "Fe 510 D", "A572 Grade 50", "A573 Grade 70"],
+      "values": {
+        "density": {"kind": "typical", "source": "thyssenkrupp-2"},
+        "youngs_modulus": {"kind": "typical", "source": "thyssenkrupp-2"},
+        "poissons_ratio": {"kind": "typical", "source": "ovako-3"},
+        "yield_strength": {"kind": "minimum", "source": "thyssenkrupp-2", "of": "thickness", "to": 16},
+        "tensile_strength": {"kind": "minimum", "source": "thyssenkrupp-2", "of": "thickness", "from": 3, "to": 100},
+        "elongation": {"kind": "minimum", "source": "thyssenkrupp-2", "of": "thickness", "from": 3, "to": 40, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "thyssenkrupp-2"},
+        "thermal_conductivity": {"kind": "typical", "source": "bauforumstahl-1"},
+        "specific_heat": {"kind": "typical", "source": "thyssenkrupp-2"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_steel/s355mc": {
+      "look": "steel_satin",
+      "names": ["1.0976", "A1011 HSLAS-F Grade 50"],
+      "values": {
+        "density": {"kind": "typical", "source": "thyssenkrupp-6"},
+        "poissons_ratio": {"kind": "typical", "source": "ssab-1"},
+        "yield_strength": {"kind": "minimum", "source": "salzgitter-2"},
+        "tensile_strength": {"kind": "minimum", "source": "salzgitter-2"},
+        "elongation": {"kind": "minimum", "source": "salzgitter-2", "of": "thickness", "from": 3, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "richter-1"},
+        "specific_heat": {"kind": "typical", "source": "richter-1"}
+      },
+      "missing": ["youngs_modulus", "max_service_temperature", "thermal_conductivity"]
+    },
+    "en_steel/s420mc": {
+      "look": "steel_satin",
+      "names": ["1.0980", "QStE 420 TM", "A1011 HSLAS-F Grade 60"],
+      "values": {
+        "density": {"kind": "typical", "source": "thyssenkrupp-6"},
+        "poissons_ratio": {"kind": "typical", "source": "ssab-1"},
+        "yield_strength": {"kind": "minimum", "source": "salzgitter-2"},
+        "tensile_strength": {"kind": "minimum", "source": "salzgitter-2"},
+        "elongation": {"kind": "minimum", "source": "salzgitter-2", "of": "thickness", "from": 3, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "richter-1"},
+        "specific_heat": {"kind": "typical", "source": "richter-1"}
+      },
+      "missing": ["youngs_modulus", "max_service_temperature", "thermal_conductivity"]
+    },
+    "en_steel/s500mc": {
+      "look": "steel_satin",
+      "names": ["1.0984", "QStE 500 TM", "A1011 HSLAS-F Grade 70"],
+      "values": {
+        "density": {"kind": "typical", "source": "thyssenkrupp-6"},
+        "poissons_ratio": {"kind": "typical", "source": "ssab-1"},
+        "yield_strength": {"kind": "minimum", "source": "salzgitter-2"},
+        "tensile_strength": {"kind": "minimum", "source": "salzgitter-2"},
+        "elongation": {"kind": "minimum", "source": "salzgitter-2", "of": "thickness", "from": 3, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "richter-1"},
+        "specific_heat": {"kind": "typical", "source": "richter-1"}
+      },
+      "missing": ["youngs_modulus", "max_service_temperature", "thermal_conductivity"]
+    },
+    "en_steel/s700mc": {
+      "look": "steel_satin",
+      "names": ["1.8974", "QStE 690 TM"],
+      "values": {
+        "density": {"kind": "typical", "source": "thyssenkrupp-3"},
+        "youngs_modulus": {"kind": "typical", "source": "thyssenkrupp-3"},
+        "poissons_ratio": {"kind": "typical", "source": "ssab-1"},
+        "yield_strength": {"kind": "minimum", "source": "thyssenkrupp-3", "of": "thickness", "to": 8},
+        "tensile_strength": {"kind": "minimum", "source": "thyssenkrupp-3"},
+        "elongation": {"kind": "minimum", "source": "thyssenkrupp-3", "of": "thickness", "from": 3, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "thyssenkrupp-3"},
+        "thermal_conductivity": {"kind": "typical", "source": "thyssenkrupp-3"},
+        "specific_heat": {"kind": "typical", "source": "thyssenkrupp-3"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_steel/dc01": {
+      "look": "steel_satin",
+      "names": ["1.0330", "St 12", "A1008 CS"],
+      "values": {
+        "density": {"kind": "typical", "source": "thyssenkrupp-4"},
+        "youngs_modulus": {"kind": "typical", "source": "thyssenkrupp-4"},
+        "poissons_ratio": {"kind": "typical", "source": "ssab-1"},
+        "yield_strength": {"kind": "minimum", "source": "thyssenkrupp-4"},
+        "tensile_strength": {"kind": "minimum", "source": "thyssenkrupp-4"},
+        "elongation": {"kind": "minimum", "source": "thyssenkrupp-4", "of": "thickness", "from": 0.7, "gauge": "A80"},
+        "thermal_expansion": {"kind": "typical", "source": "thyssenkrupp-4"},
+        "thermal_conductivity": {"kind": "typical", "source": "thyssenkrupp-4"},
+        "specific_heat": {"kind": "typical", "source": "thyssenkrupp-4"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_steel/dx51d_z": {
+      "look": "steel_satin",
+      "names": ["1.0917", "1.0226", "A653 CS"],
+      "values": {
+        "density": {"kind": "typical", "source": "thyssenkrupp-5"},
+        "youngs_modulus": {"kind": "typical", "source": "thyssenkrupp-5"},
+        "poissons_ratio": {"kind": "typical", "source": "ssab-1"},
+        "tensile_strength": {"kind": "minimum", "source": "thyssenkrupp-5"},
+        "elongation": {"kind": "minimum", "source": "thyssenkrupp-5", "of": "thickness", "from": 0.7, "gauge": "A80"},
+        "thermal_expansion": {"kind": "typical", "source": "thyssenkrupp-5"},
+        "thermal_conductivity": {"kind": "typical", "source": "thyssenkrupp-5"},
+        "specific_heat": {"kind": "typical", "source": "richter-1"}
+      },
+      "missing": ["yield_strength", "max_service_temperature"]
+    },
+    "en_steel/p235gh": {
+      "look": "steel_satin",
+      "names": ["1.0345", "H I", "A285 Grade C", "A516 Grade 55"],
+      "values": {
+        "density": {"kind": "typical", "source": "richter-1"},
+        "youngs_modulus": {"kind": "typical", "source": "richter-1"},
+        "poissons_ratio": {"kind": "typical", "source": "richter-1"},
+        "yield_strength": {"kind": "minimum", "source": "salzgitter-3", "of": "thickness", "to": 16},
+        "tensile_strength": {"kind": "minimum", "source": "salzgitter-3"},
+        "elongation": {"kind": "minimum", "source": "salzgitter-3"},
+        "thermal_expansion": {"kind": "typical", "source": "richter-1"},
+        "thermal_conductivity": {"kind": "typical", "source": "richter-1"},
+        "specific_heat": {"kind": "typical", "source": "richter-1"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_steel/p265gh": {
+      "look": "steel_satin",
+      "names": ["1.0425", "H II", "A414 Grade E", "A516 Grade 60"],
+      "values": {
+        "density": {"kind": "typical", "source": "richter-1"},
+        "youngs_modulus": {"kind": "typical", "source": "richter-1"},
+        "poissons_ratio": {"kind": "typical", "source": "richter-1"},
+        "yield_strength": {"kind": "minimum", "source": "salzgitter-3", "of": "thickness", "to": 16},
+        "tensile_strength": {"kind": "minimum", "source": "salzgitter-3"},
+        "elongation": {"kind": "minimum", "source": "salzgitter-3"},
+        "thermal_expansion": {"kind": "typical", "source": "richter-1"},
+        "thermal_conductivity": {"kind": "typical", "source": "richter-1"},
+        "specific_heat": {"kind": "typical", "source": "richter-1"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_steel/c15e": {
+      "look": "steel_satin",
+      "names": ["1.1141", "Ck15", "1015"],
+      "values": {
+        "density": {"kind": "typical", "source": "depery-dufour-c15e"},
+        "youngs_modulus": {"kind": "typical", "source": "richter-1"},
+        "poissons_ratio": {"kind": "typical", "source": "richter-1"},
+        "yield_strength": {"kind": "minimum", "source": "rodacciai-c15e", "of": "thickness", "from": 16, "to": 40},
+        "tensile_strength": {"kind": "minimum", "source": "rodacciai-c15e", "of": "thickness", "from": 16, "to": 40},
+        "elongation": {"kind": "minimum", "source": "rodacciai-c15e", "of": "thickness", "from": 16, "to": 40, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "richter-1"},
+        "specific_heat": {"kind": "typical", "source": "richter-1"}
+      },
+      "missing": ["max_service_temperature", "thermal_conductivity"]
+    },
+    "en_steel/c45/n": {
+      "look": "steel_satin",
+      "names": ["1.0503", "1045"],
+      "values": {
+        "density": {"kind": "typical", "source": "sij-c45"},
+        "youngs_modulus": {"kind": "typical", "source": "ovako-c45"},
+        "poissons_ratio": {"kind": "typical", "source": "ovako-c45"},
+        "yield_strength": {"kind": "minimum", "source": "saarstahl-c45", "of": "diameter", "from": 16, "to": 100},
+        "tensile_strength": {"kind": "minimum", "source": "saarstahl-c45", "of": "diameter", "from": 16, "to": 100},
+        "elongation": {"kind": "minimum", "source": "saarstahl-c45", "of": "diameter", "from": 16, "to": 100, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "sij-c45"},
+        "specific_heat": {"kind": "typical", "source": "sij-c45"}
+      },
+      "missing": ["max_service_temperature", "thermal_conductivity"]
+    },
+    "en_steel/c45/qt": {
+      "look": "steel_satin",
+      "names": ["1.0503", "1045"],
+      "values": {
+        "density": {"kind": "typical", "source": "sij-c45"},
+        "youngs_modulus": {"kind": "typical", "source": "ovako-c45"},
+        "poissons_ratio": {"kind": "typical", "source": "ovako-c45"},
+        "yield_strength": {"kind": "minimum", "source": "saarstahl-c45", "of": "diameter", "from": 16, "to": 40},
+        "tensile_strength": {"kind": "minimum", "source": "saarstahl-c45", "of": "diameter", "from": 16, "to": 40},
+        "elongation": {"kind": "minimum", "source": "saarstahl-c45", "of": "diameter", "from": 16, "to": 40, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "sij-c45"},
+        "specific_heat": {"kind": "typical", "source": "sij-c45"}
+      },
+      "missing": ["max_service_temperature", "thermal_conductivity"]
+    },
+    "en_steel/42crmo4/qt": {
+      "look": "steel_satin",
+      "names": ["1.7225", "4140"],
+      "values": {
+        "density": {"kind": "typical", "source": "tk-schulte-42crmo4"},
+        "youngs_modulus": {"kind": "typical", "source": "tk-schulte-42crmo4"},
+        "poissons_ratio": {"kind": "typical", "source": "ovako-42crmo4"},
+        "yield_strength": {"kind": "minimum", "source": "tk-schulte-42crmo4", "of": "diameter", "from": 16, "to": 40},
+        "tensile_strength": {"kind": "minimum", "source": "tk-schulte-42crmo4", "of": "diameter", "from": 16, "to": 40},
+        "elongation": {"kind": "minimum", "source": "tk-schulte-42crmo4", "of": "diameter", "from": 16, "to": 40, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "tk-schulte-42crmo4"},
+        "thermal_conductivity": {"kind": "typical", "source": "tk-schulte-42crmo4"},
+        "specific_heat": {"kind": "typical", "source": "tk-schulte-42crmo4"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_steel/34crnimo6/qt": {
+      "look": "steel_satin",
+      "names": ["1.6582", "4337", "4340"],
+      "values": {
+        "density": {"kind": "typical", "source": "richter-1"},
+        "youngs_modulus": {"kind": "typical", "source": "richter-1"},
+        "poissons_ratio": {"kind": "typical", "source": "ovako-34crnimo6"},
+        "yield_strength": {"kind": "minimum", "source": "dew-1.6582", "of": "diameter", "from": 16, "to": 40},
+        "tensile_strength": {"kind": "minimum", "source": "dew-1.6582", "of": "diameter", "from": 16, "to": 40},
+        "elongation": {"kind": "minimum", "source": "dew-1.6582", "of": "diameter", "from": 16, "to": 40, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "richter-1"},
+        "thermal_conductivity": {"kind": "typical", "source": "richter-1"},
+        "specific_heat": {"kind": "typical", "source": "richter-1"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_steel/16mncr5": {
+      "look": "steel_satin",
+      "names": ["1.7131", "5115"],
+      "values": {
+        "density": {"kind": "typical", "source": "tk-schulte-16mncr5"},
+        "youngs_modulus": {"kind": "typical", "source": "tk-schulte-16mncr5"},
+        "poissons_ratio": {"kind": "typical", "source": "ovako-16mncr5"},
+        "yield_strength": {"kind": "minimum", "source": "dew-1.7131", "of": "diameter", "from": 30, "to": 30},
+        "tensile_strength": {"kind": "minimum", "source": "dew-1.7131", "of": "diameter", "from": 30, "to": 30},
+        "elongation": {"kind": "minimum", "source": "dew-1.7131", "of": "diameter", "from": 30, "to": 30, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "tk-schulte-16mncr5"},
+        "thermal_conductivity": {"kind": "typical", "source": "tk-schulte-16mncr5"},
+        "specific_heat": {"kind": "typical", "source": "tk-schulte-16mncr5"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_steel/11smnpb30": {
+      "look": "steel_satin",
+      "names": ["1.0718", "9SMnPb28", "12L14"],
+      "values": {
+        "density": {"kind": "typical", "source": "tk-schulte-11smnpb30"},
+        "youngs_modulus": {"kind": "typical", "source": "tk-schulte-11smnpb30"},
+        "poissons_ratio": {"kind": "typical", "source": "richter-1"},
+        "yield_strength": {"kind": "minimum", "source": "tk-schulte-11smnpb30", "of": "thickness", "from": 16, "to": 40},
+        "tensile_strength": {"kind": "minimum", "source": "tk-schulte-11smnpb30", "of": "thickness", "from": 16, "to": 40},
+        "elongation": {"kind": "minimum", "source": "tk-schulte-11smnpb30", "of": "thickness", "from": 16, "to": 40, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "tk-schulte-11smnpb30"},
+        "thermal_conductivity": {"kind": "typical", "source": "tk-schulte-11smnpb30"},
+        "specific_heat": {"kind": "typical", "source": "tk-schulte-11smnpb30"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_stainless/1_4301": {
+      "look": "steel_polished",
+      "names": ["X5CrNi18-10", "304", "S30400"],
+      "values": {
+        "density": {"kind": "typical", "source": "euroinox-1"},
+        "youngs_modulus": {"kind": "typical", "source": "euroinox-1"},
+        "poissons_ratio": {"kind": "typical", "source": "euroinox-2"},
+        "yield_strength": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "to": 8},
+        "tensile_strength": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "to": 8},
+        "elongation": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "from": 3, "to": 8, "gauge": "A"},
+        "max_service_temperature": {"kind": "typical", "source": "swisssteel-4301"},
+        "thermal_expansion": {"kind": "typical", "source": "outokumpu-1"},
+        "thermal_conductivity": {"kind": "typical", "source": "euroinox-1"},
+        "specific_heat": {"kind": "typical", "source": "euroinox-1"}
+      },
+      "missing": []
+    },
+    "en_stainless/1_4307": {
+      "look": "steel_polished",
+      "names": ["X2CrNi18-9", "304L", "S30403"],
+      "values": {
+        "density": {"kind": "typical", "source": "euroinox-1"},
+        "youngs_modulus": {"kind": "typical", "source": "euroinox-1"},
+        "poissons_ratio": {"kind": "typical", "source": "euroinox-2"},
+        "yield_strength": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "to": 8},
+        "tensile_strength": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "to": 8},
+        "elongation": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "from": 3, "to": 8, "gauge": "A"},
+        "max_service_temperature": {"kind": "typical", "source": "swisssteel-4307"},
+        "thermal_expansion": {"kind": "typical", "source": "outokumpu-1"},
+        "thermal_conductivity": {"kind": "typical", "source": "euroinox-1"},
+        "specific_heat": {"kind": "typical", "source": "euroinox-1"}
+      },
+      "missing": []
+    },
+    "en_stainless/1_4401": {
+      "look": "steel_polished",
+      "names": ["X5CrNiMo17-12-2", "316", "S31600"],
+      "values": {
+        "density": {"kind": "typical", "source": "euroinox-1"},
+        "youngs_modulus": {"kind": "typical", "source": "euroinox-1"},
+        "poissons_ratio": {"kind": "typical", "source": "euroinox-2"},
+        "yield_strength": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "to": 8},
+        "tensile_strength": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "to": 8},
+        "elongation": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "from": 3, "to": 8, "gauge": "A"},
+        "max_service_temperature": {"kind": "typical", "source": "swisssteel-4401"},
+        "thermal_expansion": {"kind": "typical", "source": "outokumpu-1"},
+        "thermal_conductivity": {"kind": "typical", "source": "euroinox-1"},
+        "specific_heat": {"kind": "typical", "source": "euroinox-1"}
+      },
+      "missing": []
+    },
+    "en_stainless/1_4404": {
+      "look": "steel_polished",
+      "names": ["X2CrNiMo17-12-2", "316L", "S31603"],
+      "values": {
+        "density": {"kind": "typical", "source": "euroinox-1"},
+        "youngs_modulus": {"kind": "typical", "source": "euroinox-1"},
+        "poissons_ratio": {"kind": "typical", "source": "euroinox-2"},
+        "yield_strength": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "to": 8},
+        "tensile_strength": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "to": 8},
+        "elongation": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "from": 3, "to": 8, "gauge": "A"},
+        "max_service_temperature": {"kind": "typical", "source": "swisssteel-4404"},
+        "thermal_expansion": {"kind": "typical", "source": "outokumpu-1"},
+        "thermal_conductivity": {"kind": "typical", "source": "euroinox-1"},
+        "specific_heat": {"kind": "typical", "source": "euroinox-1"}
+      },
+      "missing": []
+    },
+    "en_stainless/1_4571": {
+      "look": "steel_polished",
+      "names": ["X6CrNiMoTi17-12-2", "316Ti", "S31635"],
+      "values": {
+        "density": {"kind": "typical", "source": "euroinox-1"},
+        "youngs_modulus": {"kind": "typical", "source": "euroinox-1"},
+        "poissons_ratio": {"kind": "typical", "source": "euroinox-2"},
+        "yield_strength": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "to": 8},
+        "tensile_strength": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "to": 8},
+        "elongation": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "from": 3, "to": 8, "gauge": "A"},
+        "max_service_temperature": {"kind": "typical", "source": "swisssteel-4571"},
+        "thermal_expansion": {"kind": "typical", "source": "outokumpu-1"},
+        "thermal_conductivity": {"kind": "typical", "source": "euroinox-1"},
+        "specific_heat": {"kind": "typical", "source": "euroinox-1"}
+      },
+      "missing": []
+    },
+    "en_stainless/1_4016": {
+      "look": "steel_polished",
+      "names": ["X6Cr17", "430", "S43000"],
+      "values": {
+        "density": {"kind": "typical", "source": "euroinox-1"},
+        "youngs_modulus": {"kind": "typical", "source": "euroinox-1"},
+        "yield_strength": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "to": 8},
+        "tensile_strength": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "to": 8},
+        "elongation": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "from": 3, "to": 8, "gauge": "A"},
+        "max_service_temperature": {"kind": "typical", "source": "swisssteel-4016"},
+        "thermal_expansion": {"kind": "typical", "source": "outokumpu-1"},
+        "thermal_conductivity": {"kind": "typical", "source": "euroinox-1"},
+        "specific_heat": {"kind": "typical", "source": "euroinox-1"}
+      },
+      "missing": ["poissons_ratio"]
+    },
+    "en_stainless/1_4462": {
+      "look": "steel_polished",
+      "names": ["X2CrNiMoN22-5-3", "2205", "S32205"],
+      "values": {
+        "density": {"kind": "typical", "source": "euroinox-1"},
+        "youngs_modulus": {"kind": "typical", "source": "euroinox-1"},
+        "poissons_ratio": {"kind": "typical", "source": "euroinox-2"},
+        "yield_strength": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "to": 8},
+        "tensile_strength": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "to": 8},
+        "elongation": {"kind": "minimum", "source": "euroinox-1", "of": "thickness", "from": 3, "to": 8, "gauge": "A"},
+        "max_service_temperature": {"kind": "typical", "source": "swisssteel-4462"},
+        "thermal_expansion": {"kind": "typical", "source": "outokumpu-1"},
+        "thermal_conductivity": {"kind": "typical", "source": "euroinox-1"},
+        "specific_heat": {"kind": "typical", "source": "euroinox-1"}
+      },
+      "missing": []
+    },
+    "en_castiron/en-gjl-200": {
+      "look": "cast_iron",
+      "names": ["5.1300", "EN-JL1030", "GG-20", "ASTM A48 Class 30"],
+      "values": {
+        "density": {"kind": "typical", "source": "schonlau-1600-6"},
+        "poissons_ratio": {"kind": "typical", "source": "schonlau-1600-6"},
+        "tensile_strength": {"kind": "minimum", "source": "schonlau-1600-6"},
+        "elongation": {"kind": "minimum", "source": "schonlau-1600-6", "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "schonlau-1600-6"},
+        "thermal_conductivity": {"kind": "typical", "source": "schonlau-1600-6"},
+        "specific_heat": {"kind": "typical", "source": "schonlau-1600-6"}
+      },
+      "missing": ["youngs_modulus", "yield_strength", "max_service_temperature"]
+    },
+    "en_castiron/en-gjl-250": {
+      "look": "cast_iron",
+      "names": ["5.1301", "EN-JL1040", "GG-25", "ASTM A48 Class 35", "ASTM A48 Class 40"],
+      "values": {
+        "density": {"kind": "typical", "source": "schonlau-1600-6"},
+        "poissons_ratio": {"kind": "typical", "source": "schonlau-1600-6"},
+        "tensile_strength": {"kind": "minimum", "source": "schonlau-1600-6"},
+        "elongation": {"kind": "minimum", "source": "schonlau-1600-6", "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "schonlau-1600-6"},
+        "thermal_conductivity": {"kind": "typical", "source": "schonlau-1600-6"},
+        "specific_heat": {"kind": "typical", "source": "schonlau-1600-6"}
+      },
+      "missing": ["youngs_modulus", "yield_strength", "max_service_temperature"]
+    },
+    "en_castiron/en-gjs-400-15": {
+      "look": "cast_iron",
+      "names": ["5.3106", "EN-JS1030", "GGG-40", "ASTM A536 60-40-18"],
+      "values": {
+        "density": {"kind": "typical", "source": "ke-gjs"},
+        "youngs_modulus": {"kind": "typical", "source": "ke-gjs"},
+        "yield_strength": {"kind": "minimum", "source": "ke-gjs", "of": "thickness", "to": 30},
+        "tensile_strength": {"kind": "minimum", "source": "ke-gjs", "of": "thickness", "to": 30},
+        "elongation": {"kind": "minimum", "source": "ke-gjs", "of": "thickness", "to": 30, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "ke-gjs"},
+        "thermal_conductivity": {"kind": "typical", "source": "coswig-1"},
+        "specific_heat": {"kind": "typical", "source": "ke-gjs"}
+      },
+      "missing": ["poissons_ratio", "max_service_temperature"]
+    },
+    "en_castiron/en-gjs-500-7": {
+      "look": "cast_iron",
+      "names": ["5.3200", "EN-JS1050", "GGG-50", "ASTM A536 70-50-05"],
+      "values": {
+        "density": {"kind": "typical", "source": "ke-gjs"},
+        "youngs_modulus": {"kind": "typical", "source": "ke-gjs"},
+        "poissons_ratio": {"kind": "typical", "source": "bdg-gjs"},
+        "yield_strength": {"kind": "minimum", "source": "ke-gjs", "of": "thickness", "to": 30},
+        "tensile_strength": {"kind": "minimum", "source": "ke-gjs", "of": "thickness", "to": 30},
+        "elongation": {"kind": "minimum", "source": "ke-gjs", "of": "thickness", "to": 30, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "ke-gjs"},
+        "thermal_conductivity": {"kind": "typical", "source": "bdg-gjs"},
+        "specific_heat": {"kind": "typical", "source": "ke-gjs"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_aluminum/en_aw-1050a/h14": {
+      "look": "aluminum_anodized",
+      "names": ["EN AW-1050A", "Al99,5", "3.0255"],
+      "values": {
+        "density": {"kind": "typical", "source": "bikar-datenblattsammlung"},
+        "youngs_modulus": {"kind": "typical", "source": "bikar-datenblattsammlung"},
+        "poissons_ratio": {"kind": "typical", "source": "european-aluminium-aam-4"},
+        "yield_strength": {"kind": "minimum", "source": "bikar-datenblattsammlung", "of": "thickness", "from": 0.5, "to": 1.5},
+        "tensile_strength": {"kind": "minimum", "source": "bikar-datenblattsammlung", "of": "thickness", "from": 0.5, "to": 1.5},
+        "elongation": {"kind": "minimum", "source": "bikar-datenblattsammlung", "of": "thickness", "from": 0.5, "to": 1.5, "gauge": "A50"},
+        "thermal_expansion": {"kind": "typical", "source": "bikar-datenblattsammlung"},
+        "thermal_conductivity": {"kind": "typical", "source": "smithmetal-1050a"},
+        "specific_heat": {"kind": "typical", "source": "bikar-datenblattsammlung"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_aluminum/en_aw-5754/h22": {
+      "look": "aluminum_anodized",
+      "names": ["EN AW-5754", "AlMg3", "3.3535", "5754", "A95754"],
+      "values": {
+        "density": {"kind": "typical", "source": "bikar-datenblattsammlung"},
+        "youngs_modulus": {"kind": "typical", "source": "bikar-datenblattsammlung"},
+        "poissons_ratio": {"kind": "typical", "source": "european-aluminium-aam-4"},
+        "yield_strength": {"kind": "minimum", "source": "metallservice-walz"},
+        "tensile_strength": {"kind": "minimum", "source": "metallservice-walz"},
+        "elongation": {"kind": "minimum", "source": "metallservice-walz", "of": "thickness", "from": 0.5, "to": 1.5, "gauge": "A50"},
+        "thermal_expansion": {"kind": "typical", "source": "bikar-datenblattsammlung"},
+        "thermal_conductivity": {"kind": "typical", "source": "smithmetal-5754"},
+        "specific_heat": {"kind": "typical", "source": "gleich-5754"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_aluminum/en_aw-5083/h111": {
+      "look": "aluminum_anodized",
+      "names": ["EN AW-5083", "AlMg4,5Mn0,7", "3.3547", "5083", "A95083"],
+      "values": {
+        "density": {"kind": "typical", "source": "bikar-datenblattsammlung"},
+        "youngs_modulus": {"kind": "typical", "source": "bikar-datenblattsammlung"},
+        "poissons_ratio": {"kind": "typical", "source": "european-aluminium-aam-4"},
+        "yield_strength": {"kind": "minimum", "source": "bikar-datenblattsammlung", "of": "thickness", "from": 3, "to": 6.3},
+        "tensile_strength": {"kind": "minimum", "source": "bikar-datenblattsammlung", "of": "thickness", "from": 3, "to": 6.3},
+        "elongation": {"kind": "minimum", "source": "bikar-datenblattsammlung", "of": "thickness", "from": 3, "to": 6.3, "gauge": "A50"},
+        "max_service_temperature": {"kind": "typical", "source": "thyssenkrupp-uk-5083"},
+        "thermal_expansion": {"kind": "typical", "source": "bikar-datenblattsammlung"},
+        "thermal_conductivity": {"kind": "typical", "source": "thyssenkrupp-uk-5083"},
+        "specific_heat": {"kind": "typical", "source": "bikar-datenblattsammlung"}
+      },
+      "missing": []
+    },
+    "en_aluminum/en_aw-6060/t66": {
+      "look": "aluminum_anodized",
+      "names": ["EN AW-6060", "AlMgSi", "3.3206", "6060"],
+      "values": {
+        "density": {"kind": "typical", "source": "hydro-6060"},
+        "youngs_modulus": {"kind": "typical", "source": "hydro-6060"},
+        "poissons_ratio": {"kind": "typical", "source": "european-aluminium-aam-4"},
+        "yield_strength": {"kind": "minimum", "source": "hydro-6060", "of": "thickness", "to": 5},
+        "tensile_strength": {"kind": "minimum", "source": "hydro-6060", "of": "thickness", "to": 5},
+        "elongation": {"kind": "minimum", "source": "hydro-6060", "of": "thickness", "to": 5, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "thyssenkrupp-6060"},
+        "thermal_conductivity": {"kind": "typical", "source": "okw-6060"},
+        "specific_heat": {"kind": "typical", "source": "hydro-6060"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_aluminum/en_aw-6082/t6": {
+      "look": "aluminum_anodized",
+      "names": ["EN AW-6082", "AlSi1MgMn", "3.2315", "6082"],
+      "values": {
+        "density": {"kind": "typical", "source": "hydro-6082"},
+        "youngs_modulus": {"kind": "typical", "source": "hydro-6082"},
+        "poissons_ratio": {"kind": "typical", "source": "european-aluminium-aam-4"},
+        "yield_strength": {"kind": "minimum", "source": "hydro-6082", "of": "thickness", "to": 5},
+        "tensile_strength": {"kind": "minimum", "source": "hydro-6082", "of": "thickness", "to": 5},
+        "elongation": {"kind": "minimum", "source": "hydro-6082", "of": "thickness", "to": 5, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "bikar-datenblattsammlung"},
+        "thermal_conductivity": {"kind": "typical", "source": "hydro-6082"},
+        "specific_heat": {"kind": "typical", "source": "hydro-6082"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_aluminum/en_aw-7075/t651": {
+      "look": "aluminum_anodized",
+      "names": ["EN AW-7075", "AlZn5,5MgCu", "3.4365", "7075"],
+      "values": {
+        "density": {"kind": "typical", "source": "bikar-datenblattsammlung"},
+        "youngs_modulus": {"kind": "typical", "source": "bikar-datenblattsammlung"},
+        "poissons_ratio": {"kind": "typical", "source": "european-aluminium-aam-4"},
+        "yield_strength": {"kind": "minimum", "source": "bikar-datenblattsammlung", "of": "thickness", "from": 6, "to": 12.5},
+        "tensile_strength": {"kind": "minimum", "source": "bikar-datenblattsammlung", "of": "thickness", "from": 6, "to": 12.5},
+        "elongation": {"kind": "minimum", "source": "bikar-datenblattsammlung", "of": "thickness", "from": 6, "to": 12.5, "gauge": "A50"},
+        "max_service_temperature": {"kind": "typical", "source": "gleich-7075"},
+        "thermal_expansion": {"kind": "typical", "source": "bikar-datenblattsammlung"},
+        "specific_heat": {"kind": "typical", "source": "bikar-datenblattsammlung"}
+      },
+      "missing": ["thermal_conductivity"]
+    },
+    "en_aluminum/en_ac-42100/t6": {
+      "look": "aluminum_anodized",
+      "names": ["EN AC-42100", "AlSi7Mg0,3", "A356.0"],
+      "values": {
+        "density": {"kind": "typical", "source": "raffmetal-42100"},
+        "youngs_modulus": {"kind": "typical", "source": "raffmetal-42100"},
+        "poissons_ratio": {"kind": "typical", "source": "european-aluminium-aam-4"},
+        "yield_strength": {"kind": "minimum", "source": "raffmetal-42100"},
+        "tensile_strength": {"kind": "minimum", "source": "raffmetal-42100"},
+        "elongation": {"kind": "minimum", "source": "raffmetal-42100", "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "raffmetal-42100"},
+        "thermal_conductivity": {"kind": "typical", "source": "rheinfelden-value-base"},
+        "specific_heat": {"kind": "typical", "source": "raffmetal-42100"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_copper/cw004a/r250": {
+      "look": "copper",
+      "names": ["CW004A", "E-Cu58", "2.0065", "C11000"],
+      "values": {
+        "density": {"kind": "typical", "source": "dki-cu-etp"},
+        "youngs_modulus": {"kind": "typical", "source": "dki-cu-etp"},
+        "poissons_ratio": {"kind": "typical", "source": "wieland-k32"},
+        "yield_strength": {"kind": "minimum", "source": "dki-cu-etp", "of": "diameter", "from": 10, "to": 30},
+        "tensile_strength": {"kind": "minimum", "source": "dki-cu-etp", "of": "diameter", "from": 10, "to": 30},
+        "elongation": {"kind": "minimum", "source": "dki-cu-etp", "of": "diameter", "from": 10, "to": 30, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "dki-cu-etp"},
+        "thermal_conductivity": {"kind": "typical", "source": "dki-cu-etp"},
+        "specific_heat": {"kind": "typical", "source": "dki-cu-etp"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_copper/cw614n/r430": {
+      "look": "brass_polished",
+      "names": ["CW614N", "Ms58", "2.0401", "C38500"],
+      "values": {
+        "density": {"kind": "typical", "source": "dki-cuzn39pb3"},
+        "youngs_modulus": {"kind": "typical", "source": "dki-cuzn39pb3"},
+        "yield_strength": {"kind": "minimum", "source": "wieland-z32-z33", "of": "diameter", "from": 2, "to": 60},
+        "tensile_strength": {"kind": "minimum", "source": "wieland-z32-z33", "of": "diameter", "from": 2, "to": 60},
+        "elongation": {"kind": "minimum", "source": "wieland-z32-z33", "of": "diameter", "from": 2, "to": 60, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "dki-cuzn39pb3"},
+        "thermal_conductivity": {"kind": "typical", "source": "dki-cuzn39pb3"},
+        "specific_heat": {"kind": "typical", "source": "dki-cuzn39pb3"}
+      },
+      "missing": ["poissons_ratio", "max_service_temperature"]
+    },
+    "en_copper/cw508l/r350": {
+      "look": "brass_polished",
+      "names": ["CW508L", "Ms63", "2.0321", "C27200"],
+      "values": {
+        "density": {"kind": "typical", "source": "dki-cuzn37"},
+        "youngs_modulus": {"kind": "typical", "source": "dki-cuzn37"},
+        "poissons_ratio": {"kind": "typical", "source": "wieland-m38"},
+        "yield_strength": {"kind": "minimum", "source": "wieland-m38"},
+        "tensile_strength": {"kind": "minimum", "source": "wieland-m38"},
+        "elongation": {"kind": "minimum", "source": "wieland-m38", "gauge": "A50"},
+        "thermal_expansion": {"kind": "typical", "source": "dki-cuzn37"},
+        "thermal_conductivity": {"kind": "typical", "source": "dki-cuzn37"},
+        "specific_heat": {"kind": "typical", "source": "dki-cuzn37"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_copper/cw453k/r450": {
+      "look": "copper",
+      "names": ["CW453K", "2.1030", "C52100"],
+      "values": {
+        "density": {"kind": "typical", "source": "dki-cusn8"},
+        "youngs_modulus": {"kind": "typical", "source": "dki-cusn8"},
+        "poissons_ratio": {"kind": "typical", "source": "wieland-b18"},
+        "yield_strength": {"kind": "minimum", "source": "wieland-b12-b21", "of": "diameter", "from": 2, "to": 50},
+        "tensile_strength": {"kind": "minimum", "source": "wieland-b12-b21", "of": "diameter", "from": 2, "to": 50},
+        "elongation": {"kind": "minimum", "source": "wieland-b12-b21", "of": "diameter", "from": 2, "to": 50, "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "dki-cusn8"},
+        "thermal_conductivity": {"kind": "typical", "source": "dki-cusn8"},
+        "specific_heat": {"kind": "typical", "source": "dki-cusn8"}
+      },
+      "missing": ["max_service_temperature"]
+    },
+    "en_copper/cc483k/gc": {
+      "look": "copper",
+      "names": ["CC483K", "G-CuSn12", "2.1052", "C90800"],
+      "values": {
+        "density": {"kind": "typical", "source": "dki-cusn12-c"},
+        "youngs_modulus": {"kind": "typical", "source": "dki-cusn12-c"},
+        "yield_strength": {"kind": "minimum", "source": "dki-cusn12-c"},
+        "tensile_strength": {"kind": "minimum", "source": "dki-cusn12-c"},
+        "elongation": {"kind": "minimum", "source": "dki-cusn12-c", "gauge": "A"},
+        "thermal_expansion": {"kind": "typical", "source": "dki-cusn12-c"},
+        "thermal_conductivity": {"kind": "typical", "source": "dki-cusn12-c"},
+        "specific_heat": {"kind": "typical", "source": "dki-cusn12-c"}
+      },
+      "missing": ["poissons_ratio", "max_service_temperature"]
+    },
+    "en_plastic/pom-c": {
+      "look": "plastic_white",
+      "names": ["Polyacetal copolymer", "Acetal copolymer", "POM copolymer"],
+      "values": {
+        "density": {"kind": "typical", "source": "ensinger-pom-c"},
+        "youngs_modulus": {"kind": "typical", "source": "ensinger-pom-c"},
+        "poissons_ratio": {"kind": "typical", "source": "professional-plastics"},
+        "yield_strength": {"kind": "typical", "source": "ensinger-pom-c"},
+        "tensile_strength": {"kind": "typical", "source": "ensinger-pom-c"},
+        "elongation": {"kind": "typical", "source": "ensinger-pom-c"},
+        "max_service_temperature": {"kind": "typical", "source": "ensinger-pom-c"},
+        "thermal_expansion": {"kind": "typical", "source": "ensinger-pom-c"},
+        "thermal_conductivity": {"kind": "typical", "source": "ensinger-pom-c"},
+        "specific_heat": {"kind": "typical", "source": "ensinger-pom-c"}
+      },
+      "missing": []
+    },
+    "en_plastic/pa6": {
+      "look": "plastic_white",
+      "names": ["Polyamide 6", "Nylon 6", "PA 6"],
+      "values": {
+        "density": {"kind": "typical", "source": "ensinger-pa6"},
+        "youngs_modulus": {"kind": "typical", "source": "ensinger-pa6"},
+        "poissons_ratio": {"kind": "typical", "source": "dupont-zytel"},
+        "yield_strength": {"kind": "typical", "source": "ensinger-pa6"},
+        "tensile_strength": {"kind": "typical", "source": "ensinger-pa6"},
+        "elongation": {"kind": "typical", "source": "ensinger-pa6"},
+        "max_service_temperature": {"kind": "typical", "source": "ensinger-pa6"},
+        "thermal_expansion": {"kind": "typical", "source": "ensinger-pa6"},
+        "thermal_conductivity": {"kind": "typical", "source": "ensinger-pa6"},
+        "specific_heat": {"kind": "typical", "source": "ensinger-pa6"}
+      },
+      "missing": []
+    },
+    "en_plastic/pa66": {
+      "look": "plastic_white",
+      "names": ["Polyamide 66", "Nylon 66", "Nylon 6/6", "PA 66"],
+      "values": {
+        "density": {"kind": "typical", "source": "ensinger-pa66"},
+        "youngs_modulus": {"kind": "typical", "source": "ensinger-pa66"},
+        "poissons_ratio": {"kind": "typical", "source": "dupont-zytel"},
+        "yield_strength": {"kind": "typical", "source": "ensinger-pa66"},
+        "tensile_strength": {"kind": "typical", "source": "ensinger-pa66"},
+        "elongation": {"kind": "typical", "source": "ensinger-pa66"},
+        "max_service_temperature": {"kind": "typical", "source": "ensinger-pa66"},
+        "thermal_expansion": {"kind": "typical", "source": "ensinger-pa66"},
+        "thermal_conductivity": {"kind": "typical", "source": "ensinger-pa66"},
+        "specific_heat": {"kind": "typical", "source": "ensinger-pa66"}
+      },
+      "missing": []
+    },
+    "en_plastic/pa66-gf30": {
+      "look": "plastic_black",
+      "names": ["Polyamide 66, 30 % glass fiber", "PA 66 GF30", "Nylon 66 GF30"],
+      "values": {
+        "density": {"kind": "typical", "source": "ensinger-pa66-gf30"},
+        "youngs_modulus": {"kind": "typical", "source": "ensinger-pa66-gf30"},
+        "poissons_ratio": {"kind": "typical", "source": "dupont-zytel"},
+        "yield_strength": {"kind": "typical", "source": "ensinger-pa66-gf30"},
+        "tensile_strength": {"kind": "typical", "source": "ensinger-pa66-gf30"},
+        "elongation": {"kind": "typical", "source": "ensinger-pa66-gf30"},
+        "max_service_temperature": {"kind": "typical", "source": "ensinger-pa66-gf30"},
+        "thermal_expansion": {"kind": "typical", "source": "ensinger-pa66-gf30"},
+        "thermal_conductivity": {"kind": "typical", "source": "ensinger-pa66-gf30"},
+        "specific_heat": {"kind": "typical", "source": "ensinger-pa66-gf30"}
+      },
+      "missing": []
+    },
+    "en_plastic/pe-hd": {
+      "look": "plastic_white",
+      "names": ["High-density polyethylene", "HDPE", "PE 300"],
+      "values": {
+        "density": {"kind": "typical", "source": "simona-pe-hd"},
+        "youngs_modulus": {"kind": "typical", "source": "simona-pe-hd"},
+        "poissons_ratio": {"kind": "typical", "source": "ppi-pe"},
+        "yield_strength": {"kind": "minimum", "source": "roechling-pe-hd"},
+        "elongation": {"kind": "minimum", "source": "roechling-pe-hd"},
+        "max_service_temperature": {"kind": "typical", "source": "roechling-pe-hd"},
+        "thermal_expansion": {"kind": "typical", "source": "simona-pe-hd"},
+        "thermal_conductivity": {"kind": "typical", "source": "simona-pe-hd"},
+        "specific_heat": {"kind": "typical", "source": "roechling-pe-hd"}
+      },
+      "missing": ["tensile_strength"]
+    },
+    "en_plastic/pe-uhmw": {
+      "look": "plastic_white",
+      "names": ["Ultra-high molecular weight polyethylene", "UHMW-PE", "PE 1000"],
+      "values": {
+        "density": {"kind": "typical", "source": "celanese-gur"},
+        "youngs_modulus": {"kind": "typical", "source": "celanese-gur"},
+        "poissons_ratio": {"kind": "typical", "source": "professional-plastics"},
+        "yield_strength": {"kind": "typical", "source": "celanese-gur"},
+        "elongation": {"kind": "minimum", "source": "celanese-gur"},
+        "max_service_temperature": {"kind": "typical", "source": "roechling-pe-uhmw"},
+        "thermal_expansion": {"kind": "typical", "source": "celanese-gur"},
+        "thermal_conductivity": {"kind": "typical", "source": "celanese-gur"},
+        "specific_heat": {"kind": "typical", "source": "celanese-gur"}
+      },
+      "missing": ["tensile_strength"]
+    },
+    "en_plastic/pp-h": {
+      "look": "plastic_white",
+      "names": ["Polypropylene homopolymer", "PP", "PP homopolymer"],
+      "values": {
+        "density": {"kind": "typical", "source": "centroplast-pp-h"},
+        "youngs_modulus": {"kind": "typical", "source": "centroplast-pp-h"},
+        "poissons_ratio": {"kind": "typical", "source": "ineos-pp"},
+        "yield_strength": {"kind": "typical", "source": "centroplast-pp-h"},
+        "elongation": {"kind": "minimum", "source": "centroplast-pp-h"},
+        "max_service_temperature": {"kind": "typical", "source": "centroplast-pp-h"},
+        "thermal_expansion": {"kind": "typical", "source": "centroplast-pp-h"},
+        "thermal_conductivity": {"kind": "typical", "source": "centroplast-pp-h"},
+        "specific_heat": {"kind": "typical", "source": "roechling-pp-h"}
+      },
+      "missing": ["tensile_strength"]
+    },
+    "en_plastic/pvc-u": {
+      "look": "plastic_white",
+      "names": ["Rigid polyvinyl chloride", "Unplasticized PVC", "uPVC", "Rigid PVC"],
+      "values": {
+        "density": {"kind": "typical", "source": "roechling-pvc-u"},
+        "youngs_modulus": {"kind": "typical", "source": "roechling-pvc-u"},
+        "poissons_ratio": {"kind": "typical", "source": "trility-pvc"},
+        "yield_strength": {"kind": "typical", "source": "roechling-pvc-u"},
+        "elongation": {"kind": "typical", "source": "roechling-pvc-u"},
+        "max_service_temperature": {"kind": "typical", "source": "roechling-pvc-u"},
+        "thermal_expansion": {"kind": "typical", "source": "roechling-pvc-u"},
+        "thermal_conductivity": {"kind": "typical", "source": "roechling-pvc-u"}
+      },
+      "missing": ["tensile_strength", "specific_heat"]
+    },
+    "en_plastic/ptfe": {
+      "look": "plastic_white",
+      "names": ["Polytetrafluoroethylene", "Virgin PTFE"],
+      "values": {
+        "density": {"kind": "typical", "source": "ensinger-ptfe"},
+        "youngs_modulus": {"kind": "typical", "source": "amsler-ptfe"},
+        "poissons_ratio": {"kind": "typical", "source": "dupont-ptfe"},
+        "tensile_strength": {"kind": "typical", "source": "ensinger-ptfe"},
+        "elongation": {"kind": "typical", "source": "ensinger-ptfe"},
+        "max_service_temperature": {"kind": "typical", "source": "ensinger-ptfe"},
+        "thermal_expansion": {"kind": "typical", "source": "ensinger-ptfe"},
+        "thermal_conductivity": {"kind": "typical", "source": "ensinger-ptfe"},
+        "specific_heat": {"kind": "typical", "source": "amsler-ptfe"}
+      },
+      "missing": ["yield_strength"]
+    },
+    "en_plastic/peek": {
+      "look": "plastic_white",
+      "names": ["Polyetheretherketone"],
+      "values": {
+        "density": {"kind": "typical", "source": "ensinger-peek"},
+        "youngs_modulus": {"kind": "typical", "source": "ensinger-peek"},
+        "poissons_ratio": {"kind": "typical", "source": "syensqo-peek"},
+        "yield_strength": {"kind": "typical", "source": "ensinger-peek"},
+        "tensile_strength": {"kind": "typical", "source": "ensinger-peek"},
+        "elongation": {"kind": "typical", "source": "ensinger-peek"},
+        "max_service_temperature": {"kind": "typical", "source": "ensinger-peek"},
+        "thermal_expansion": {"kind": "typical", "source": "ensinger-peek"},
+        "thermal_conductivity": {"kind": "typical", "source": "ensinger-peek"},
+        "specific_heat": {"kind": "typical", "source": "ensinger-peek"}
+      },
+      "missing": []
+    },
+    "en_plastic/pmma": {
+      "look": "plastic_clear",
+      "names": ["Polymethyl methacrylate", "Acrylic", "Acrylic glass"],
+      "values": {
+        "density": {"kind": "typical", "source": "plexiglas-211-1"},
+        "youngs_modulus": {"kind": "typical", "source": "plexiglas-211-1"},
+        "poissons_ratio": {"kind": "typical", "source": "plexiglas-211-1"},
+        "tensile_strength": {"kind": "typical", "source": "plexiglas-211-1"},
+        "elongation": {"kind": "typical", "source": "plexiglas-211-1"},
+        "max_service_temperature": {"kind": "typical", "source": "plexiglas-211-1"},
+        "thermal_expansion": {"kind": "typical", "source": "plexiglas-211-1"},
+        "thermal_conductivity": {"kind": "typical", "source": "plexiglas-211-1"},
+        "specific_heat": {"kind": "typical", "source": "plexiglas-211-1"}
+      },
+      "missing": ["yield_strength"]
+    },
+    "en_plastic/pc": {
+      "look": "plastic_clear",
+      "names": ["Polycarbonate"],
+      "values": {
+        "density": {"kind": "typical", "source": "ensinger-pc"},
+        "youngs_modulus": {"kind": "typical", "source": "ensinger-pc"},
+        "poissons_ratio": {"kind": "typical", "source": "bayer-pc"},
+        "yield_strength": {"kind": "typical", "source": "ensinger-pc"},
+        "tensile_strength": {"kind": "typical", "source": "ensinger-pc"},
+        "elongation": {"kind": "typical", "source": "ensinger-pc"},
+        "max_service_temperature": {"kind": "typical", "source": "ensinger-pc"},
+        "thermal_expansion": {"kind": "typical", "source": "ensinger-pc"},
+        "thermal_conductivity": {"kind": "typical", "source": "ensinger-pc"},
+        "specific_heat": {"kind": "typical", "source": "ensinger-pc"}
+      },
+      "missing": []
+    },
+    "en_plastic/pet": {
+      "look": "plastic_white",
+      "names": ["Polyethylene terephthalate", "PET-P", "PETP", "Thermoplastic polyester"],
+      "values": {
+        "density": {"kind": "typical", "source": "roechling-pet"},
+        "youngs_modulus": {"kind": "typical", "source": "roechling-pet"},
+        "yield_strength": {"kind": "typical", "source": "roechling-pet"},
+        "elongation": {"kind": "typical", "source": "roechling-pet"},
+        "max_service_temperature": {"kind": "typical", "source": "roechling-pet"},
+        "thermal_expansion": {"kind": "typical", "source": "roechling-pet"},
+        "thermal_conductivity": {"kind": "typical", "source": "roechling-pet"},
+        "specific_heat": {"kind": "typical", "source": "roechling-pet"}
+      },
+      "missing": ["poissons_ratio", "tensile_strength"]
+    },
+    "en_timber/c24": {
+      "look": "wood_pine",
+      "names": ["Structural timber", "Construction timber", "Softwood", "EN 338"],
+      "values": {
+        "density": {"kind": "typical", "source": "swedishwood-1"},
+        "youngs_modulus": {"kind": "typical", "source": "swedishwood-1"},
+        "tensile_strength": {"kind": "characteristic", "source": "swedishwood-1"},
+        "thermal_conductivity": {"kind": "typical", "source": "swedishwood-2"},
+        "specific_heat": {"kind": "typical", "source": "swedishwood-3"}
+      },
+      "missing": ["poissons_ratio", "yield_strength", "elongation", "max_service_temperature", "thermal_expansion"]
+    },
+    "en_timber/gl24h": {
+      "look": "wood_pine",
+      "names": ["BSH GL24h", "Glued laminated timber", "Glulam", "EN 14080"],
+      "values": {
+        "density": {"kind": "typical", "source": "swedishwood-1"},
+        "youngs_modulus": {"kind": "typical", "source": "swedishwood-1"},
+        "tensile_strength": {"kind": "characteristic", "source": "swedishwood-1"},
+        "thermal_conductivity": {"kind": "typical", "source": "swedishwood-2"}
+      },
+      "missing": ["poissons_ratio", "yield_strength", "elongation", "max_service_temperature", "thermal_expansion", "specific_heat"]
+    }
+  }
+}

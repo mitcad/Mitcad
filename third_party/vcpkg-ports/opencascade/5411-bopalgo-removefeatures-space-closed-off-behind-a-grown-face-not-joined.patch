@@ -1,0 +1,204 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Defeaturing: a solid of the rebuilt volume made of the grown adjacent faces
+alone (no face of the input shape), of which a face on the outside (in no
+other solid) looks the other way than the grown face it is a split of, is
+removed before the solids are joined across the splits they share
+(AvoidCellsBehindGrownFaces, before AvoidExtraSharedFaces; mitcad#5411).
+There the grown faces closed off a space outside the shape, and joined to
+the solid beside it that space became material. The solids that fill the
+gap lie on the material side of each grown face and stay as before.
+
+The case: the rim roundings (0.5) of a pocket whose corner lies over the
+rounding of the plate's edge, a torus that meets the plate's face around
+the pocket tangentially along a circle and falls below it inside, by up to
+0.2 mm under the corner. With the rim roundings removed, the face around the
+pocket, grown, went on over the corner, and the torus, grown, under it: the
+two closed a thin lens off in the pocket's mouth (its top looking into the
+pocket, against the face around it), bounded at the sides by the pocket's
+walls grown down to the torus. AvoidExtraSharedFaces took the walls' grown
+pieces it shared with the body as faces splitting one solid and joined the
+two, so the walls ended on a sliver of the face's plane (4.7 mm2) instead of
+on the torus, and the rim rounding there could not be made again.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+index b81f7ae815e..e96adb7de45 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -128,10 +128,22 @@ static void GetValidSolids(
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theFacesToCheckOri,
+   const NCollection_List<TopoDS_Shape>&                         aSharedFaces,
+   const TopoDS_Shape&                                           theOrigFaces,
++  const NCollection_IndexedDataMap<TopoDS_Shape,
++                                   NCollection_List<TopoDS_Shape>,
++                                   TopTools_ShapeMapHasher>&    theAdjFaces,
+   const int                                                     theNbSol,
+   NCollection_List<TopoDS_Shape>&                               theLSRes,
+   NCollection_List<TopoDS_Shape>&                               theRemovedShapes);
+ 
++static void AvoidCellsBehindGrownFaces(
++  BOPAlgo_MakerVolume&                                       theMV,
++  const TopoDS_Shape&                                        theOrigFaces,
++  const NCollection_IndexedDataMap<TopoDS_Shape,
++                                   NCollection_List<TopoDS_Shape>,
++                                   TopTools_ShapeMapHasher>& theAdjFaces,
++  NCollection_List<TopoDS_Shape>&                            theLSRes,
++  NCollection_List<TopoDS_Shape>&                            theRemovedShapes);
++
+ static void FindExtraShapes(
+   const NCollection_IndexedDataMap<TopoDS_Shape,
+                                    NCollection_List<TopoDS_Shape>,
+@@ -2188,6 +2200,7 @@ bool BOPAlgo_RemoveFeatures::RemoveFeature(
+                    aFacesToCheckOri,
+                    aSharedFaces,
+                    anOrigF,
++                   theAdjFaces,
+                    theSolids.Extent(),
+                    aLSRes,
+                    aRemovedShapes);
+@@ -3386,6 +3399,9 @@ void GetValidSolids(
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theFacesToCheckOri,
+   const NCollection_List<TopoDS_Shape>&                         aSharedFaces,
+   const TopoDS_Shape&                                           theOrigFaces,
++  const NCollection_IndexedDataMap<TopoDS_Shape,
++                                   NCollection_List<TopoDS_Shape>,
++                                   TopTools_ShapeMapHasher>&    theAdjFaces,
+   const int                                                     theNbSol,
+   NCollection_List<TopoDS_Shape>&                               theLSRes,
+   NCollection_List<TopoDS_Shape>&                               theRemovedShapes)
+@@ -3421,6 +3437,14 @@ void GetValidSolids(
+     }
+   }
+ 
++  if (theLSRes.Extent() > theNbSol)
++  {
++    // Before solids are joined across the splits of the adjacent faces they
++    // share: the solids closed off outside the shape by the grown faces
++    // (mitcad#5411)
++    AvoidCellsBehindGrownFaces(theMV, theOrigFaces, theAdjFaces, theLSRes, theRemovedShapes);
++  }
++
+   if (theLSRes.Extent() > theNbSol)
+   {
+     // Check if the splits of the adjacent faces split the solids
+@@ -3461,6 +3485,119 @@ void GetValidSolids(
+   }
+ }
+ 
++//=======================================================================
++// function: AvoidCellsBehindGrownFaces
++// purpose: (mitcad#5411) Removes the solids made of the images of the
++//          reconstructed adjacent faces alone (no image of a face of the
++//          input shape) of which a face on the outside, in no other solid,
++//          looks the other way than the reconstructed face it is an image
++//          of: there the grown faces closed off a space outside the shape,
++//          on the side of that face where the shape had no material. Joined
++//          to a solid beside it across the splits they share
++//          (AvoidExtraSharedFaces), such a space would become material: a
++//          pocket's corner over a rounding that meets the face around the
++//          pocket tangentially and runs below it, with the rim roundings
++//          removed, the face around the pocket grown over the corner and the
++//          rounding grown under it closed a thin lens off in the pocket's
++//          mouth, and the pocket's walls ended on it. The solids of grown
++//          faces that fill the gap lie on the material side of each.
++//=======================================================================
++void AvoidCellsBehindGrownFaces(
++  BOPAlgo_MakerVolume&                                       theMV,
++  const TopoDS_Shape&                                        theOrigFaces,
++  const NCollection_IndexedDataMap<TopoDS_Shape,
++                                   NCollection_List<TopoDS_Shape>,
++                                   TopTools_ShapeMapHasher>& theAdjFaces,
++  NCollection_List<TopoDS_Shape>&                            theLSRes,
++  NCollection_List<TopoDS_Shape>&                            theRemovedShapes)
++{
++  // The images of the reconstructed adjacent faces, each bound to the face
++  // it is an image of (which keeps the orientation of the adjacent face)
++  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aGrownFrom;
++  for (int i = 1; i <= theAdjFaces.Extent(); ++i)
++  {
++    NCollection_List<TopoDS_Shape>::Iterator itLFA(theAdjFaces(i));
++    for (; itLFA.More(); itLFA.Next())
++    {
++      if (itLFA.Value().ShapeType() != TopAbs_FACE)
++      {
++        continue;
++      }
++      NCollection_List<TopoDS_Shape> aLFIm;
++      TakeModified(itLFA.Value(), theMV, aLFIm);
++      NCollection_List<TopoDS_Shape>::Iterator itLFIm(aLFIm);
++      for (; itLFIm.More(); itLFIm.Next())
++      {
++        aGrownFrom.Bind(itLFIm.Value(), itLFA.Value());
++      }
++    }
++  }
++  if (aGrownFrom.IsEmpty())
++  {
++    return;
++  }
++
++  // The images of the faces of the input shape
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> anOrigFacesRes;
++  TopExp_Explorer                                        anExpF(theOrigFaces, TopAbs_FACE);
++  for (; anExpF.More(); anExpF.Next())
++  {
++    TakeModified(anExpF.Current(), theMV, anOrigFacesRes);
++  }
++
++  // The solids of each face
++  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
++                                           aFSMap;
++  NCollection_List<TopoDS_Shape>::Iterator itLS(theLSRes);
++  for (; itLS.More(); itLS.Next())
++  {
++    TopExp::MapShapesAndAncestors(itLS.Value(), TopAbs_FACE, TopAbs_SOLID, aFSMap);
++  }
++
++  occ::handle<IntTools_Context> aCtx = theMV.Context();
++  itLS.Initialize(theLSRes);
++  for (; itLS.More();)
++  {
++    const TopoDS_Shape aSol = itLS.Value();
++    bool               bHasOrig = false;
++    bool               bBehind  = false;
++    for (anExpF.Init(aSol, TopAbs_FACE); anExpF.More() && !bHasOrig; anExpF.Next())
++    {
++      const TopoDS_Shape& aF = anExpF.Current();
++      if (anOrigFacesRes.Contains(aF))
++      {
++        bHasOrig = true;
++        continue;
++      }
++      if (bBehind)
++      {
++        continue;
++      }
++      const TopoDS_Shape*                   aGrown = aGrownFrom.Seek(aF);
++      const NCollection_List<TopoDS_Shape>* aLSol  = aFSMap.Seek(aF);
++      if (aGrown == nullptr || aLSol == nullptr || aLSol->Extent() != 1)
++      {
++        continue;
++      }
++      int        anErr     = 0;
++      const bool bReversed = BOPTools_AlgoTools::IsSplitToReverse(TopoDS::Face(aF),
++                                                                  TopoDS::Face(*aGrown),
++                                                                  aCtx,
++                                                                  &anErr);
++      bBehind              = anErr == 0 && bReversed;
++    }
++    if (bBehind && !bHasOrig)
++    {
++      theRemovedShapes.Append(aSol);
++      theLSRes.Remove(itLS);
++    }
++    else
++    {
++      itLS.Next();
++    }
++  }
++}
++
+ //=======================================================================
+ // function: FindExtraShape
+ // purpose: Find shapes possibly filling the holes in the original shape

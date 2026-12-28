@@ -9,7 +9,9 @@
 #      another computer's change then arrives, waits while Preferences is
 #      open and applies as it closes.
 #   3. Snap to Grid chosen here is sent; the web then makes this computer
-#      follow Workshop PC: its settings apply live, Undo goes back.
+#      follow Workshop PC: its settings apply live, Undo goes back. Manage
+#      Profiles has a submenu for a profile of one's own and one entry for
+#      the organization's (mitcad#7264).
 #   4. The profile based on the organization's: the preview, with only what
 #      changes (mitcad#6355), then its locked setting on General, which
 #      cannot be changed from elsewhere either.
@@ -79,6 +81,20 @@ wait-log '^Settings sync: follows Desktop, [1-9][0-9]* received$' 30
 wait-log '^Settings sync: applied .*appearance/theme' 15
 wait-log '^Preferences sync: 3 profiles$' 30
 expect-setting appearance/theme light
+focus-dialog '^(Preferences|Settings)$'
+button '^Manage Profiles$' preferencesSyncManage
+expect-popup-entries '^(.* [|] )?Copy Example standard to My Profiles( [|] .*)?$'
+popup 'Copy Example standard to My Profiles…'
+focus-dialog '^Copy Settings Profile$'
+expect-widget-property syncProfileNameField text 'Example standard'
+key Escape
+expect-dialog-gone '^Copy Settings Profile$'
+focus-dialog '^(Preferences|Settings)$'
+button '^Manage Profiles$' preferencesSyncManage
+popup 'Workshop PC/Rename…'
+focus-dialog '^Rename Settings Profile$'
+key Escape
+expect-dialog-gone '^Rename Settings Profile$'
 
 # 4. The organization's profile under it, with a locked setting.
 focus-dialog '^(Preferences|Settings)$'

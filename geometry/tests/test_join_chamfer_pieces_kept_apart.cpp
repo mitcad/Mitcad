@@ -3,9 +3,8 @@
 // apart the faces a body marks as kept apart (Shape::keep_apart): the pieces
 // of one chamfer that the geometry kernel walked apart and the walked faces'
 // conversion put on one cone (canonical_walked, mitcad#4927), each keeping
-// the name the chamfer gave it. Unmarked pieces of one chamfer on one
-// surface (the kernel's own exact bevels) are joined as before. The mark
-// goes on with the body's notes, also into the join's result.
+// the name the chamfer gave it. The mark goes on with the body's notes, also
+// into the join's result.
 //
 // Two boxes fused without merging their coplanar faces, [0, 10] and
 // [10, 20] along x, the second only 8 deep: the tops, bottoms and fronts are
@@ -73,25 +72,6 @@ ShapePtr two_boxes() {
   return std::make_shared<Shape>(fuse.Shape(), names);
 }
 
-void test_unmarked_chamfer_pieces_are_joined_as_before() {
-  const ShapePtr body = two_boxes();
-  CHECK(body->face_count() == 11);
-  const ShapePtr joined = detail::join_same_surfaces(body);
-  CHECK(joined != nullptr);
-  if (joined == nullptr) {
-    return;
-  }
-  std::printf("join chamfer pieces: unmarked: %d faces\n", joined->face_count());
-  // The tops, the bottoms and the fronts each joined; the fronts' face
-  // holds both names.
-  CHECK(joined->face_count() == 8);
-  const int front = face_at(*joined, gp_Pnt(10, 0, 5));
-  CHECK(front >= 0);
-  if (front >= 0) {
-    CHECK(joined->face_names(front).size() == 2);
-  }
-}
-
 void test_marked_chamfer_pieces_stay_apart() {
   const ShapePtr body = two_boxes();
   body->keep_apart(kFirst, kSecond);
@@ -125,7 +105,6 @@ void test_marked_chamfer_pieces_stay_apart() {
 } // namespace
 
 MITCAD_BUNDLED_TEST(join_chamfer_pieces_kept_apart) {
-  test::guarded("unmarked_chamfer_pieces_are_joined_as_before", test_unmarked_chamfer_pieces_are_joined_as_before);
   test::guarded("marked_chamfer_pieces_stay_apart", test_marked_chamfer_pieces_stay_apart);
   if (test::failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);

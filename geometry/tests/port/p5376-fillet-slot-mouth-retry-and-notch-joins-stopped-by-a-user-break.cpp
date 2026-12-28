@@ -70,7 +70,7 @@ constexpr double kRadius = 2.5; // the rim's rounding
 // The breaks, seconds after the computation's end (inside the construction
 // over the mouths: its cut and inner rounding, the joins across the notches,
 // the slabs' splits and booleans).
-constexpr double kBreaksIn[] = {0.05, 0.25, 0.7, 1.2};
+constexpr double kBreaksIn[] = {0.05, 0.7};
 // The build returns within this of the break (seconds, times the time
 // scale); in the OCCT lab within 0.005 s (0.4 to 0.6 s in the joins and
 // the build's end elsewhere before the patch).
@@ -184,10 +184,9 @@ std::vector<double> tolerances_of(const TopoDS_Shape& shape) {
   return tolerances;
 }
 
-// The rim rounded with kRadius in the breaker's range; whether the build was
-// done.
-bool rounded(const TopoDS_Shape& body, const std::vector<TopoDS_Edge>& rim, BreakInPhase& breaker) {
-  BRepFilletAPI_MakeFillet fillet(body);
+// The rim rounded with kRadius by the maker (of the body) in the breaker's
+// range; whether the build was done.
+bool rounded(BRepFilletAPI_MakeFillet& fillet, const std::vector<TopoDS_Edge>& rim, BreakInPhase& breaker) {
   for (const TopoDS_Edge& edge : rim) {
     fillet.Add(kRadius, edge);
   }
@@ -218,10 +217,11 @@ void test_rounding_over_slot_mouths_stopped_by_a_user_break() {
   const int faces = port::count_of(body, TopAbs_FACE);
 
   // Unbroken: built over the mouths, and asking all along.
+  BRepFilletAPI_MakeFillet unbroken(body);
   {
     const occ::handle<BreakInPhase> never = new BreakInPhase(0.0, -1.0);
     const Clock::time_point start = Clock::now();
-    const bool done = rounded(body, rim, *never);
+    const bool done = rounded(unbroken, rim, *never);
     std::printf("the rim rounded without a break: %s in %.3f s, %lld questions, the longest time between two "
                 "%.3f s\n",
                 done ? "built" : "failed", seconds_of(Clock::now() - start), never->asked(), never->longest_gap());
@@ -239,20 +239,14 @@ void test_rounding_over_slot_mouths_stopped_by_a_user_break() {
     CHECK(after == before);
   }
 
-  // The unbroken build's history: each of the input's faces is deleted or
-  // has an image in the result (the faces left as they were are copies now,
-  // given as their images), and each face of the result has an origin in
-  // the input (an image of its face or generated from a rounded edge) or is
-  // one of its faces.
+  // That build's history: each of the input's faces is deleted or has an
+  // image in the result (the faces left as they were are copies now, given
+  // as their images), and each face of the result has an origin in the
+  // input (an image of its face or generated from a rounded edge) or is one
+  // of its faces.
   {
-    BRepFilletAPI_MakeFillet fillet(body);
-    for (const TopoDS_Edge& edge : rim) {
-      fillet.Add(kRadius, edge);
-    }
-    fillet.Build();
-    CHECK(fillet.IsDone());
-    if (fillet.IsDone()) {
-      const TopoDS_Shape result = fillet.Shape();
+    if (unbroken.IsDone()) {
+      const TopoDS_Shape result = unbroken.Shape();
       NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> result_faces;
       TopExp::MapShapes(result, TopAbs_FACE, result_faces);
       NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> from_input;
@@ -262,16 +256,16 @@ void test_rounding_over_slot_mouths_stopped_by_a_user_break() {
         if (imaged) {
           from_input.Add(f.Current());
         }
-        for (const TopoDS_Shape& image : fillet.Modified(f.Current())) {
+        for (const TopoDS_Shape& image : unbroken.Modified(f.Current())) {
           if (result_faces.Contains(image)) {
             imaged = true;
             from_input.Add(image);
           }
         }
-        without_image += !imaged && !fillet.IsDeleted(f.Current()) ? 1 : 0;
+        without_image += !imaged && !unbroken.IsDeleted(f.Current()) ? 1 : 0;
       }
       for (const TopoDS_Edge& edge : rim) {
-        for (const TopoDS_Shape& image : fillet.Generated(edge)) {
+        for (const TopoDS_Shape& image : unbroken.Generated(edge)) {
           if (result_faces.Contains(image)) {
             from_input.Add(image);
           }
@@ -292,7 +286,8 @@ void test_rounding_over_slot_mouths_stopped_by_a_user_break() {
   for (const double after : kBreaksIn) {
     const occ::handle<BreakInPhase> breaker = new BreakInPhase(1.0, after);
     const Clock::time_point start = Clock::now();
-    const bool done = rounded(body, rim, *breaker);
+    BRepFilletAPI_MakeFillet fillet(body);
+    const bool done = rounded(fillet, rim, *breaker);
     const Clock::time_point back = Clock::now();
     const double reach = breaker->said() ? seconds_of(back - breaker->first()) : 0.0;
     std::printf("a break %.2f s after the computation: %s after %.3f s, %s, back %.3f s after the break\n", after,

@@ -14,9 +14,10 @@
 //   (the whole design, the source bodies present): one product named
 //   BC_001 holding a solid, a surface model and a curve set; read back
 //   (OCCT's reader and MitCad's), the body named BC_001 with its solid's
-//   volume, its face's area and its curve's length, where they were.
+//   volume, its face's area and its curve's length, where they were (the
+//   centre of each within 1e-6 mm).
 // - A collection of two faces and one of curves only, each written alone
-//   and with the design: the name and the geometry kept.
+//   and with the design: the name, the geometry and its place kept.
 // - mitcad#3441: a collection of faces only, and one of a solid and a
 //   face, alone in a component whose definition asks for it, is a product
 //   named after the body (read back by that name); not asked for, the
@@ -43,7 +44,6 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -62,6 +62,7 @@
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_XYZ.hxx>
 
 #include "bundled_test.hpp"
 #include "check.hpp"
@@ -102,12 +103,6 @@ double volume(const TopoDS_Shape& shape) {
   return props.Mass();
 }
 
-double area(const TopoDS_Shape& shape) {
-  GProp_GProps props;
-  BRepGProp::SurfaceProperties(shape, props);
-  return props.Mass();
-}
-
 int count(const TopoDS_Shape& shape, TopAbs_ShapeEnum what, TopAbs_ShapeEnum outside = TopAbs_SHAPE) {
   int n = 0;
   for (TopExp_Explorer it(shape, what, outside); it.More(); it.Next()) {
@@ -116,31 +111,51 @@ int count(const TopoDS_Shape& shape, TopAbs_ShapeEnum what, TopAbs_ShapeEnum out
   return n;
 }
 
-// The free curves: their number and total length, and the faces outside
-// solids: their total area.
+// The free curves: their number and total length, the faces outside solids:
+// their total area, and the solids: their number and total volume; of each of
+// the three their common centre (the origin where there are none).
 struct Loose {
   int curves = 0;
   double length = 0.0;
   double face_area = 0.0;
   double solid_volume = 0.0;
   int solids = 0;
+  gp_XYZ curve_centre{0.0, 0.0, 0.0};
+  gp_XYZ face_centre{0.0, 0.0, 0.0};
+  gp_XYZ solid_centre{0.0, 0.0, 0.0};
 };
 
 Loose loose(const TopoDS_Shape& shape) {
   Loose out;
+  const auto add = [](const GProp_GProps& props, double& total, gp_XYZ& moment) {
+    total += props.Mass();
+    moment += props.CentreOfMass().XYZ() * props.Mass();
+  };
   for (TopExp_Explorer it(shape, TopAbs_EDGE, TopAbs_FACE); it.More(); it.Next()) {
     ++out.curves;
     GProp_GProps props;
     BRepGProp::LinearProperties(it.Current(), props);
-    out.length += props.Mass();
+    add(props, out.length, out.curve_centre);
   }
   for (TopExp_Explorer it(shape, TopAbs_FACE, TopAbs_SOLID); it.More(); it.Next()) {
-    out.face_area += area(it.Current());
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(it.Current(), props);
+    add(props, out.face_area, out.face_centre);
   }
   for (TopExp_Explorer it(shape, TopAbs_SOLID); it.More(); it.Next()) {
     ++out.solids;
-    out.solid_volume += volume(it.Current());
+    GProp_GProps props;
+    BRepGProp::VolumeProperties(it.Current(), props);
+    add(props, out.solid_volume, out.solid_centre);
   }
+  const auto centre = [](double total, gp_XYZ& moment) {
+    if (total > 0.0) {
+      moment /= total;
+    }
+  };
+  centre(out.length, out.curve_centre);
+  centre(out.face_area, out.face_centre);
+  centre(out.solid_volume, out.solid_centre);
   return out;
 }
 
@@ -191,15 +206,6 @@ const mitcad::io::Body* named(const std::vector<mitcad::io::Body>& bodies, const
   return nullptr;
 }
 
-bool throws(const Shape& shape, const std::vector<std::string>& edges) {
-  try {
-    mitcad::geometry::edge_copies(shape, edges);
-  } catch (const std::exception&) {
-    return true;
-  }
-  return false;
-}
-
 // What a collection holds, to check it after a STEP round trip.
 struct Expected {
   int solids = 0;
@@ -209,7 +215,9 @@ struct Expected {
   double length = 0.0;
 };
 
-void check_loose(const TopoDS_Shape& shape, const Expected& expected, const std::string& what) {
+// `before`: what the collection held before it was written, for the places.
+void check_loose(const TopoDS_Shape& shape, const Expected& expected, const Loose& before,
+                 const std::string& what) {
   const Loose found = loose(shape);
   const bool same = found.solids == expected.solids && near(found.solid_volume, expected.volume, 1e-6) &&
                     near(found.face_area, expected.face_area, 1e-6) && found.curves == expected.curves &&
@@ -222,6 +230,18 @@ void check_loose(const TopoDS_Shape& shape, const Expected& expected, const std:
                  expected.solids, expected.volume, expected.face_area, expected.curves, expected.length);
   }
   CHECK(same);
+  const auto placed = [&what](const char* members, const gp_XYZ& at, const gp_XYZ& expected_at) {
+    const double off = (at - expected_at).Modulus();
+    if (off > 1e-6) {
+      std::fprintf(stderr, "%s: the %s about (%.9f, %.9f, %.9f), not (%.9f, %.9f, %.9f)\n",
+                   what.c_str(), members, at.X(), at.Y(), at.Z(), expected_at.X(), expected_at.Y(),
+                   expected_at.Z());
+    }
+    return off <= 1e-6;
+  };
+  CHECK(placed("curves", found.curve_centre, before.curve_centre));
+  CHECK(placed("faces", found.face_centre, before.face_centre));
+  CHECK(placed("solids", found.solid_centre, before.solid_centre));
 }
 
 // Writes the collection alone (the selected body) and with the source
@@ -230,6 +250,7 @@ void check_loose(const TopoDS_Shape& shape, const Expected& expected, const std:
 void check_written(const std::string& dir, const std::string& stem, const mitcad::io::Body& collection,
                    const std::vector<mitcad::io::Body>& sources, const Expected& expected, bool curve_set,
                    bool surface_model, bool solid) {
+  const Loose before = loose(collection.shape);
   const std::string alone = dir + "/" + stem + "-alone.step";
   mitcad::io::write_step(alone, {collection});
   std::vector<mitcad::io::Body> all = sources;
@@ -279,11 +300,11 @@ void check_written(const std::string& dir, const std::string& stem, const mitcad
     const mitcad::io::Body* body = named(read, collection.name);
     CHECK(body != nullptr);
     if (body != nullptr) {
-      check_loose(body->shape, expected, path + " (" + collection.name + ")");
+      check_loose(body->shape, expected, before, path + " (" + collection.name + ")");
     }
   }
   // OCCT's reader: the file alone holds the collection's geometry.
-  check_loose(read_back(alone), expected, alone + " (OCCT's reader)");
+  check_loose(read_back(alone), expected, before, alone + " (OCCT's reader)");
 }
 
 // The edges of the shape the name resolves to, and their curves as a path
@@ -328,13 +349,10 @@ void check_curve_names(const Shape& block, const Shape& solid, const Shape& face
   const ShapePtr unnamed = mitcad::geometry::edge_copies(block, {edge});
   CHECK(unnamed->edge_name(0).empty());
   // A name for each copy, each its own.
-  bool refused = false;
-  try {
-    mitcad::geometry::edge_copies(block, {edge}, {curve, curve});
-  } catch (const std::exception&) {
-    refused = true;
-  }
-  CHECK(refused);
+  CHECK(throws_with([&] { mitcad::geometry::edge_copies(block, {edge}, {curve, curve}); },
+                    "a name for each copy is needed"));
+  CHECK(throws_with([&] { mitcad::geometry::edge_copies(block, {edge, edge}, {curve, curve}); },
+                    "each copy needs a name of its own"));
 
   // In place in the feature's own component (an instance's name only),
   // and moved by another component's occurrence.
@@ -393,20 +411,10 @@ void check_curve_names(const Shape& block, const Shape& solid, const Shape& face
   // The shape it was given is left as it was.
   CHECK(read->find_edges(make_edge_name(inst1, inst1)).empty());
   // Not one name per curve, or one name twice: refused in words.
-  bool few = false;
-  try {
-    mitcad::geometry::with_free_curve_names(*read, {inst1});
-  } catch (const std::exception&) {
-    few = true;
-  }
-  CHECK(few);
-  bool twice = false;
-  try {
-    mitcad::geometry::with_free_curve_names(*read, {inst1, inst1});
-  } catch (const std::exception&) {
-    twice = true;
-  }
-  CHECK(twice);
+  CHECK(throws_with([&] { mitcad::geometry::with_free_curve_names(*read, {inst1}); },
+                    "2 free curves, 1 names are given"));
+  CHECK(throws_with([&] { mitcad::geometry::with_free_curve_names(*read, {inst1, inst1}); },
+                    "two free curves are given the same name"));
   // An empty name leaves that curve without one.
   const ShapePtr one = mitcad::geometry::with_free_curve_names(*read, {kept[0], std::string()});
   CHECK(one->find_edges(make_edge_name(kept[0], kept[0])).size() == 1);
@@ -450,23 +458,14 @@ void check_body_product(const std::string& dir, const mitcad::io::Body& collecti
   }
 }
 
-// Whether free_edge_copy refuses the opening.
-bool refuses_open_edge(const Shape& body, const mitcad::geometry::OpeningEdges& opening) {
-  try {
-    mitcad::geometry::free_edge_copy(body, opening, "F9:open_edge");
-  } catch (const std::exception&) {
-    return true;
-  }
-  return false;
-}
-
 // One open edge copied (mitcad#6374).
 void check_free_edge_copy(const Shape& plate, const Shape& cylinder) {
   const std::string name = "E{F9:open_edge|F9:open_edge}";
   // The plate's top as a surface of its own: four open edges, 10 each.
   const ShapePtr sheet = mitcad::geometry::offset_surface("F8", plate, {"F2:top"}, 0.0, false);
   mitcad::geometry::OpeningEdges opening;
-  CHECK(refuses_open_edge(*sheet, opening)); // four edges, not one
+  CHECK(throws_with([&] { mitcad::geometry::free_edge_copy(*sheet, opening, "F9:open_edge"); },
+                    "the opening picks 4 edges, not one"));
   opening.at = {gp_Pnt(5, 30, 4)};
   const ShapePtr straight = mitcad::geometry::free_edge_copy(*sheet, opening, "F9:open_edge");
   CHECK(count(straight->occt(), TopAbs_FACE) == 0);
@@ -481,7 +480,9 @@ void check_free_edge_copy(const Shape& plate, const Shape& cylinder) {
     CHECK(middle.Distance(gp_Pnt(5, 30, 4)) < 1.0e-9);
   }
   opening.index = 1;
-  CHECK(refuses_open_edge(*sheet, opening)); // the sheet has one opening
+  // (The sheet has one opening.)
+  CHECK(throws_with([&] { mitcad::geometry::free_edge_copy(*sheet, opening, "F9:open_edge"); },
+                    "the body has no opening 1"));
   CHECK(sheet->edge_count() == 4);
   CHECK(mitcad::geometry::free_curve_count(*sheet) == 0);
   // The cylinder's top as a disc: its rim, a whole circle.
@@ -505,18 +506,20 @@ int run(const std::string& dir) {
   const ShapePtr cylinder = primitive("F3", PrimitiveKind::Cylinder, gp_Pnt(30, 0, 0), 5, 0, 10);
 
   // Copies of edges: a circle and a line, free curves apart.
-  const std::string circle = edge_of(*cylinder, GeomAbs_Circle);
+  const std::string circle = "E{F3:side0|F3:top}";
   const std::string line = edge_of(*block, GeomAbs_Line);
-  CHECK(!circle.empty() && !line.empty());
+  CHECK(cylinder->find_edges(circle).size() == 1 && !line.empty());
   const int cylinder_edges = cylinder->edge_count();
   const ShapePtr circle_copy = mitcad::geometry::edge_copies(*cylinder, {circle});
   CHECK(count(circle_copy->occt(), TopAbs_FACE) == 0);
   CHECK(mitcad::geometry::free_curve_count(*circle_copy) == 1);
   CHECK(loose(circle_copy->occt()).curves == 1);
   CHECK_NEAR(loose(circle_copy->occt()).length, kCircle);
+  CHECK((loose(circle_copy->occt()).curve_centre - gp_XYZ(30.0, 0.0, 10.0)).Modulus() < 1e-6);
   CHECK(mitcad::geometry::body_kind(circle_copy->occt()) == mitcad::geometry::BodyKind::Empty);
-  CHECK(throws(*block, {}));
-  CHECK(throws(*block, {"E{F9:top|F9:side0}"}));
+  CHECK(throws_with([&] { mitcad::geometry::edge_copies(*block, {}); }, "no edges are given"));
+  CHECK(throws_with([&] { mitcad::geometry::edge_copies(*block, {"E{F9:top|F9:side0}"}); },
+                    "an edge is not on the body"));
   // The sources are as they were.
   CHECK(cylinder->edge_count() == cylinder_edges);
   CHECK(mitcad::geometry::free_curve_count(*cylinder) == 0);

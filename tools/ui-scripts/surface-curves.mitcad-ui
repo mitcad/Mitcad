@@ -18,7 +18,6 @@ window-resize 1280 800
 wait-idle
 expect-ever '^Ribbon tab SURFACE at ' 30
 wait-idle
-sleep 300
 
 # 1. The Surface tab and its Curves group.
 mark
@@ -29,7 +28,7 @@ expect-ever '^Ribbon group SURFACE/CURVES buttons: surface.curve_on_face, solid.
 wait-log '^Ribbon SURFACE/CURVES at '
 mark
 click-logged '^Ribbon SURFACE/CURVES at '
-wait-log '^Ribbon menu SURFACE/CURVES: .*Curve on Face.*Isoparametric Curve.*Blend Curve.*Intersection Curve.*Projected Curve.*Offset Curve [|] - [|] Helix Curve [|] 3D Equation Curve [|] Composite Curve [|] Curve Through Points$'
+wait-log '^Ribbon menu SURFACE/CURVES: .*Curve on Face.*Isoparametric Curve.*Blend Curve.*Intersection Curve [|] Silhouette Curve [|] Projected Curve.*Offset Curve [|] - [|] Helix Curve [|] 3D Equation Curve [|] Composite Curve [|] Curve Through Points$'
 key Escape
 wait-idle
 
@@ -37,14 +36,14 @@ wait-idle
 mark
 window-resize 900 700
 wait-idle
-sleep 500
 wait-log '^Ribbon (SURFACE/CURVES|more SURFACE) at '
 
 # 3. The Solid tab's Create menu: Helix after Loft, the same curve commands
 #    in its Curves submenu.
+mark
 window-resize 1280 800
+wait-log '^Ribbon SURFACE/CURVES at '
 wait-idle
-sleep 500
 mark
 click-logged '^Ribbon tab SOLID at '
 wait-log '^Ribbon tab shown: SOLID$'
@@ -52,7 +51,7 @@ wait-idle
 wait-log '^Ribbon SOLID/CREATE at '
 mark
 click-logged '^Ribbon SOLID/CREATE at '
-wait-log '^Ribbon menu SOLID/CREATE: .*[|] Sweep [|] Loft [|] Helix [|] Rib [|] .*Curves > [[]Intersection Curve [|] Projected Curve [|] Helix Curve [|] 3D Equation Curve [|] Isoparametric Curve [|] Blend Curve [|] Composite Curve [|] Curve Through Points [|] Curve on Face [|] Offset Curve[]]'
+wait-log '^Ribbon menu SOLID/CREATE: .*[|] Sweep [|] Loft [|] Helix [|] Rib [|] .*Curves > [[]Intersection Curve [|] Projected Curve [|] Helix Curve [|] 3D Equation Curve [|] Isoparametric Curve [|] Blend Curve [|] Composite Curve [|] Curve Through Points [|] Curve on Face [|] Offset Curve [|] Silhouette Curve[]]'
 key Escape
 wait-idle
 expect-never 'TestDriver: FAIL'

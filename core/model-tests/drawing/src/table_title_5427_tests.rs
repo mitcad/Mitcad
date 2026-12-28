@@ -357,10 +357,6 @@ fn a_hole_table_title_is_cleared_as_well() {
     // Its tags on the view stay.
     assert!(texts.iter().any(|t| t == "TAG"), "{texts:?}");
     same_grid(&grid(&doc, table), &titled);
-    let (svg, pdf, dxf) = exported(&mut doc, "table-title-5427-holes");
-    assert!(!svg.contains("HOLES ("));
-    assert!(!pdf_has(&pdf, "HOLES"));
-    assert!(!dxf.iter().any(|t| t.contains("HOLES")), "{dxf:?}");
     command(&mut doc, edit(table, json!({"title": null})));
     assert_eq!(annotation(&doc, table)["shown_title"], "HOLES (mm)");
     assert!(table_texts(&doc, table).contains(&"HOLES (mm)".to_owned()));

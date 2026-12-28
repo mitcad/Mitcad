@@ -28,6 +28,7 @@
 #include "../commands/CommandSupport.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CamToolpaths.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
@@ -261,7 +262,7 @@ CommandDef MainWindow::camRouterEdgeCommand() {
       valueInput(QStringLiteral("step_down"), tr("Step Down"), ValueKind::Length, QString())
           .withHeading(tr("Passes"))
           .withAuto(fromDefaults)
-          .withTooltip(tr("The deepest pass; empty: the whole depth at once (a dovetail bit always in one pass)")),
+          .withTooltip(tr("The deepest pass; empty: the whole depth at once, as a dovetail bit always cuts it")),
       valueInput(QStringLiteral("clearance"), tr("Clearance Height"), ValueKind::Length, QString())
           .withHeading(tr("Heights"))
           .withAuto(fromDefaults)
@@ -379,7 +380,7 @@ bool MainWindow::acceptCamRouterEdge(const CommandState& state) {
       edit.insert(QStringLiteral("setup"), setup);
     }
     if (!runModelCommand(edit)) {
-      qInfo().noquote() << QStringLiteral("CAM operation refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("CAM operation refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     m_camCurrentSetup = setup;
@@ -392,7 +393,7 @@ bool MainWindow::acceptCamRouterEdge(const CommandState& state) {
                         {QStringLiteral("setup"), setup},
                         {QStringLiteral("operation"), fields}},
                        &result)) {
-    qInfo().noquote() << QStringLiteral("CAM operation refused: %1").arg(m_lastError);
+    qInfo().noquote() << QStringLiteral("CAM operation refused: %1").arg(logname::text(m_lastError));
     return false;
   }
   m_camCurrentSetup = setup;

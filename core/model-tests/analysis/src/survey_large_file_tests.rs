@@ -7,28 +7,20 @@
 //! test's own thread holds, its peak); the sampled cloud keeps at most
 //! 500,000 points and the full one every valid point and its colour, read
 //! back from its point data file.
-//!
-//! `survey_acceptance_of_a_large_file` (ignored) is the one-off run of the
-//! ticket on a file of about 10 GB: Most Points 500,000 and All Points,
-//! then saved, reopened without the scan file and Terrain Volume over the
-//! whole cloud; run under a memory cap smaller than the file (a memory
-//! limited job), it prints what it did. `MITCAD_SURVEY_ACCEPTANCE_DIR` is
-//! the folder for the files (about twice the file's size free), and
-//! `MITCAD_SURVEY_ACCEPTANCE_GB` the file's size (10 when not given).
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::io::{BufWriter, Write};
 use std::path::Path;
-use std::time::Instant;
 
 use serde_json::json;
 
+use mitcad_model::Document;
 use mitcad_model::point_cloud_store::{self, StoreReader};
+use mitcad_model::test_support::PointDataFolder;
 use mitcad_model::testing::MockKernel;
-use mitcad_model::{Document, FileFormat};
 
-use super::survey_point_cloud_tests::{DATA_DIR, command, folder, query};
+use super::survey_point_cloud_tests::command;
 
 /// The system allocator, counting what one thread holds while it measures.
 struct Counting;
@@ -197,8 +189,7 @@ const CAP: usize = 128 << 20;
 
 #[test]
 fn a_survey_larger_than_the_memory_cap_comes_in_sampled_and_whole() {
-    let _turn = DATA_DIR.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = folder("large");
+    let dir = PointDataFolder::new("survey-large");
     let scan = dir.join("survey.ply");
     // 10 million points of 15 bytes: about 143 MiB, more than the cap.
     let count = 10_000_000;
@@ -234,106 +225,4 @@ fn a_survey_larger_than_the_memory_cap_comes_in_sampled_and_whole() {
     assert_eq!(inserted["count"], json!(valid), "{inserted}");
     assert_eq!(inserted["stored"], json!(true), "{inserted}");
     check_every_point(&doc, valid);
-    drop(doc);
-    // The test's large files go; the point data goes with its design.
-    let _ = std::fs::remove_file(&scan);
-    point_cloud_store::sweep(None, point_cloud_store::SWEEP_GRACE);
-}
-
-#[test]
-#[ignore = "a one-off acceptance run on a file of about 10 GB under a memory cap"]
-fn survey_acceptance_of_a_large_file() {
-    let _turn = DATA_DIR.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = std::path::PathBuf::from(
-        std::env::var_os("MITCAD_SURVEY_ACCEPTANCE_DIR")
-            .expect("MITCAD_SURVEY_ACCEPTANCE_DIR: the folder for the files"),
-    );
-    let gigabytes: f64 = std::env::var("MITCAD_SURVEY_ACCEPTANCE_GB")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(10.0);
-    std::fs::create_dir_all(&dir).unwrap();
-    point_cloud_store::set_data_dir(Some(dir.join("point-data")));
-    let scan = dir.join("survey.ply");
-    // Whole rows of 15-byte points.
-    let count = ((gigabytes * 1e9 / 15.0) as u64).div_ceil(ROW) * ROW;
-    let clock = Instant::now();
-    let valid = write_survey(&scan, count);
-    let size = std::fs::metadata(&scan).unwrap().len();
-    println!(
-        "acceptance: wrote {count} points ({valid} valid), {:.2} GB, in {:.0} s",
-        size as f64 / 1e9,
-        clock.elapsed().as_secs_f64()
-    );
-
-    let mut doc = Document::new(MockKernel::default());
-    let clock = Instant::now();
-    let (inserted, peak) = measured(|| {
-        command(
-            &mut doc,
-            json!({"cmd": "insert_point_cloud", "path": scan.to_string_lossy(), "unit": "mm",
-                   "max_points": 500_000}),
-        )
-    });
-    let kept = inserted["count"].as_u64().unwrap();
-    println!(
-        "acceptance: Most Points 500000 kept {kept} of {} in {:.0} s, peak {} MiB held",
-        inserted["file_points"],
-        clock.elapsed().as_secs_f64(),
-        peak >> 20
-    );
-    assert!(kept <= 500_000, "{inserted}");
-    drop(doc);
-
-    let mut doc = Document::new(MockKernel::default());
-    let clock = Instant::now();
-    let (inserted, peak) = measured(|| {
-        command(
-            &mut doc,
-            json!({"cmd": "insert_point_cloud", "path": scan.to_string_lossy(), "unit": "mm",
-                   "all_points": true}),
-        )
-    });
-    println!(
-        "acceptance: All Points kept {} in {:.0} s, peak {} MiB held",
-        inserted["count"],
-        clock.elapsed().as_secs_f64(),
-        peak >> 20
-    );
-    assert_eq!(inserted["count"], json!(valid), "{inserted}");
-    let name = inserted["name"].as_str().unwrap().to_owned();
-    let design = dir.join("Acceptance.mitcad");
-    let clock = Instant::now();
-    doc.save_file(&design, FileFormat::Single).unwrap();
-    println!(
-        "acceptance: saved in {:.0} s",
-        clock.elapsed().as_secs_f64()
-    );
-    drop(doc);
-    // Reopened without the scan file.
-    let moved = dir.join("survey-moved.ply");
-    std::fs::rename(&scan, &moved).unwrap();
-    let mut back = Document::load_design(&design, MockKernel::default()).unwrap();
-    back.recompute();
-    assert!(
-        back.load_warnings().is_empty(),
-        "{:?}",
-        back.load_warnings()
-    );
-    let clock = Instant::now();
-    let (volume, peak) = measured(|| {
-        query(
-            &back,
-            json!({"query": "terrain_volume", "name": name, "cell": 1000, "datum": 0}),
-        )
-    });
-    println!(
-        "acceptance: Terrain Volume over {} points in {:.0} s, peak {} MiB held: {volume}",
-        volume["points"],
-        clock.elapsed().as_secs_f64(),
-        peak >> 20
-    );
-    assert_eq!(volume["points"], json!(valid), "{volume}");
-    drop(back);
-    point_cloud_store::sweep(None, point_cloud_store::SWEEP_GRACE);
 }

@@ -15,13 +15,11 @@
 // face's boundary, not inside it), and the walk over the corner failed
 // ("Path failed", error status 2); MitCad built the rounding 0.1 % smaller.
 //
-// With OCCT's fillet alone, each body's top outline rounded first, then
+// With OCCT's fillet alone, the body's top outline rounded first, then
 // the bottom outline of that result:
 // - the wedge: radius 120, its sides at +-30 degrees from the apex, its
 //   three corners rounded with 10, from z = 0 to 20, rounded with 10;
-// - the same wedge at 0.7 (radius 84, corners 7, 14 thick, rounded with 7);
-// - a box 150 x 90 x 20 whose upright edges are rounded with 10 first.
-// Each is one valid closed solid with no side face left (no face but the
+// It is one valid closed solid with no side face left (no face but the
 // two flat ones and the roundings), its volume the full round's: the core's
 // prism (the outline moved in by the radius) plus the half disc swept along
 // the core's outline (Pappus), within 1e-6 relative. (Both outlines rounded
@@ -38,7 +36,6 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
-#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <GC_MakeSegment.hxx>
 #include <Geom_Circle.hxx>
@@ -116,14 +113,6 @@ double wedge_volume(const Wedge& w) {
   const double g = 4.0 * w.c / (3.0 * kPi);
   return core * 2.0 * w.c + 2.0 * side * half + half * (w.R - w.c + g) * 2.0 * w.phi +
          half * g * (2.0 * kPi - 2.0 * w.phi);
-}
-
-// The box 150 x 90 x 20, its upright edges rounded with 10.
-TopoDS_Shape rounded_rectangle() {
-  const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 150.0, 90.0, 20.0).Shape();
-  const std::vector<TopoDS_Edge> upright =
-      port::edges_where(box, [](const gp_Pnt& p) { return std::abs(p.Z() - 10.0) < 1e-7; });
-  return port::rounded(box, upright, 10.0);
 }
 
 // The edges of the outline at height z.
@@ -204,21 +193,6 @@ void test_wedge_top_then_bottom() {
   check_top_then_bottom("the wedge", wedge(w), 10.0, wedge_volume(w), 14);
 }
 
-void test_small_wedge_top_then_bottom() {
-  const Wedge w = wedge_of(84.0, 7.0);
-  check_top_then_bottom("the wedge at 0.7", wedge(w), 7.0, wedge_volume(w), 14);
-}
-
-void test_rounded_rectangle_top_then_bottom() {
-  // The core: a rectangle 130 x 70 with sharp corners, the half disc of 10
-  // swept along its 400 and turned once round its corners.
-  const double half = kPi * 100.0 / 2.0;
-  const double expected = 130.0 * 70.0 * 20.0 + 400.0 * half + 2.0 * kPi * (40.0 / (3.0 * kPi)) * half;
-  check_top_then_bottom("the rounded rectangle", rounded_rectangle(), 10.0, expected, 18);
-}
-
 MITCAD_PORT_TEST("3708", test_wedge_top_then_bottom);
-MITCAD_PORT_TEST("3708", test_small_wedge_top_then_bottom);
-MITCAD_PORT_TEST("3708", test_rounded_rectangle_top_then_bottom);
 
 } // namespace

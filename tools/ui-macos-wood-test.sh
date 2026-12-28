@@ -9,7 +9,8 @@
 # drawer slide fetched from a local git repository), wood-joint,
 # wood-joint-members, wood-joint-panels, panel-grain-banding,
 # panel-grain-view, wood-shop-drawings, router-edge (the demo block),
-# cam-router-edge and wood-materials. Each is registered by
+# cam-router-edge, wood-materials, timber-cut-list and european-materials.
+# Each is registered by
 # cmake/ui-tests/macos/ui-macos-<name>.cmake.
 # Usage: bash tools/ui-macos-wood-test.sh <name> <app> <mitcad-cli> <out directory>
 set -u

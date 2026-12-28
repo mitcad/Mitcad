@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: MIT
+# A body taken off a study in Edit Study (mitcad#7014,
+# app/command-notes/bodies-off-a-study.md), the input script of
+# tools/ui-simulate-bodies-off-test.sh, app.ui-windows-simulate-bodies-off and
+# app.ui-macos-simulate-bodies-off, run in the Floating and the Docked layout
+# on tools/ui-scripts/simulate-bodies-off.json (Base and Lid, the static study
+# Static1 of both with a study material and a mesh size for Lid):
+#
+#   0. Collapse All, then only Bodies and Simulation Studies opened: the rows
+#      in sight on a small screen;
+#   1. Static1's row double-clicked: Edit Study of both bodies; a click on Lid
+#      takes it off, and the panel says which of its settings go; Base off
+#      too leaves none picked, which is every body, and nothing goes; Lid and
+#      Base back: nothing goes; Lid off again (no row clicked twice in a row,
+#      which would be a double click);
+#   2. OK: Static1 is of Base alone, without the settings of Lid; its support,
+#      load and general mesh size stay;
+#   3. Undo, one step: Lid, its material and its mesh size are back.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+command view.fit
+wait-idle
+
+# 0. Only the bodies and the studies open.
+expect-ever '^Browser simulation materials: Static1 \[Base Steel, Lid Aluminum study.s own\]$' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Bodies at ' 30
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser row expanded: Root/Bodies$' 10
+wait-log '^Browser Root/Bodies/Lid at ' 30
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$' 10
+wait-log '^Browser Root/Simulation Studies/Static1 at ' 30
+wait-idle
+
+# 1. Edit Study: Lid off, both off, both back, Lid off again.
+mark
+dblclick-logged '^Browser Root/Simulation Studies/Static1 at '
+wait-log '^Editing simulation study Static1 with New Study$'
+wait-log '^Panel New Study input bodies at '
+wait-idle
+click-logged '^Panel New Study input bodies at '
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Lid at '
+wait-log '^Simulation study settings to go: OK also takes these settings off the study: [|] Lid: study material, mesh size$'
+wait-log '^New Study Bodies: 1 body'
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Base at '
+wait-log '^Simulation study settings to go: none$'
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Lid at '
+wait-log '^Simulation study settings to go: none$'
+wait-log '^New Study Bodies: 1 body'
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Base at '
+wait-log '^Simulation study settings to go: none$'
+wait-log '^New Study Bodies: 2 bodies'
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Lid at '
+wait-log '^Simulation study settings to go: OK also takes these settings off the study: [|] Lid: study material, mesh size$'
+wait-log '^New Study Bodies: 1 body'
+wait-idle
+
+# 2. OK: the study of Base alone.
+capture-undo-depth before
+mark
+key Return
+wait-log '^Simulation study edited: Static1$'
+wait-log '^Browser simulation materials: Static1 \[Base Steel\]$'
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"simulation_studies"}' '0.body_names' '^\["Base"\]$'
+expect-model-text '{"query":"simulation_studies"}' '0.materials' '^null$'
+expect-model-text '{"query":"simulation_studies"}' '0.mesh.local' '^null$'
+expect-model-text '{"query":"simulation_studies"}' '0.mesh.max_size' '^8$'
+expect-model-text '{"query":"simulation_studies"}' '0.supports.0.name' '^Floor$'
+expect-model-text '{"query":"simulation_studies"}' '0.loads.0.name' '^Push$'
+
+# 3. One Undo: Lid with its settings.
+mark
+command edit.undo
+wait-log '^Browser simulation materials: Static1 \[Base Steel, Lid Aluminum study.s own\]$'
+wait-idle
+expect-undo-depth ${before} 0
+expect-model-text '{"query":"simulation_studies"}' '0.bodies.1.body' '^F2[.]b0$'
+expect-model-text '{"query":"simulation_studies"}' '0.materials.0.body' '^F2[.]b0$'
+expect-model-text '{"query":"simulation_studies"}' '0.materials.0.material' '^aluminum$'
+expect-model-text '{"query":"simulation_studies"}' '0.mesh.local.0.size' '^3$'
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation study settings not read'

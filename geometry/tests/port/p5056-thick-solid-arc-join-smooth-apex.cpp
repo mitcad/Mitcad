@@ -20,12 +20,18 @@
 // solid of revolution whose top is the revolution of a Bezier profile
 // leaving the axis eps from square to it (a pole with the same turn of the
 // normals), the cylinder side and the bottom; the thick solid 2 inside
-// (BRepOffsetAPI_MakeThickSolid, Skin, tolerance 1e-6, arc joins), the
-// bottom removed. Each: done, valid, one solid of 5 faces (the top and the
-// side, their offsets, the wall's end on the removed bottom), inside the
-// wall on the axis 1.95 below the top and outside it 2.05 below; volume
-// 3817.53 (eps 1e-4) and 3817.45 (eps 1e-3). Before the patch:
-// Standard_ConstructionError for both.
+// (BRepOffsetAPI_MakeThickSolid, Skin, tolerance 1e-6, arc joins), the bottom
+// removed. Done, valid, one solid of 5 faces (the top and the side, their
+// offsets, the wall's end on the removed bottom), inside the wall on the axis
+// 1.95 below the top and outside it 2.05 below; the volume that of the profile
+// and its offset turned about the axis, 3816.70 at eps 0.009, just within the
+// patch's limit. Before the patch: Standard_ConstructionError.
+//
+// And at 0.011 rad, just past the patch's limit of 2 % of the offset, where
+// the offset is cut at the axis instead (patches 2143 and 7152): the same,
+// volume 3816.52 (the profile and its offset turned about the axis). Before
+// patch 7152: "GeomAdaptor_Surface::EvalD0: evaluation failed". Wider poles
+// are in p7152-thick-solid-arc-join-offset-cut-at-its-apex.cpp.
 
 #include <cmath>
 #include <cstdio>
@@ -119,15 +125,17 @@ void check_pole(double eps, double volume) {
   CHECK(state_at(result, 19.0, 0.0, 3.0) == TopAbs_IN);
 }
 
-void test_pole_smooth_within_1e4() {
-  check_pole(1e-4, 3817.53);
+// The pole's offset curve goes 4 eps from its vertex: 0.036 is just within
+// the patch's limit, 2 % of the offset (0.04), and a point.
+void test_pole_just_within_the_limit() {
+  check_pole(0.009, 3816.70);
 }
 
-void test_pole_smooth_within_1e3() {
-  check_pole(1e-3, 3817.45);
+void test_pole_just_past_the_limit() {
+  check_pole(0.011, 3816.52);
 }
 
 } // namespace
 
-MITCAD_PORT_TEST("5056", test_pole_smooth_within_1e4);
-MITCAD_PORT_TEST("5056", test_pole_smooth_within_1e3);
+MITCAD_PORT_TEST("5056", test_pole_just_within_the_limit);
+MITCAD_PORT_TEST("5056", test_pole_just_past_the_limit);

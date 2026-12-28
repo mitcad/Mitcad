@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#7104, tools/ui-selection-behind-plate-test.sh: the plate and the stiffener of edges-behind-plate.json (Extrude1, F2, Body1 F2.b0 from (0, 0, 0) to (2000, 1500, 5), 15000000 mm3; Extrude2, F4, Body2 F4.b0 from (0, 700, -100) to (2000, 710, 0), 2000000 mm3), and a step that makes two bodies: Sketch3 (F5) with two 2000 x 10 rectangles from (0, 1200) and (0, 1350) extruded -100 mm by Extrude3 (F6), two more stiffeners of 2000000 mm3 each, their top edges on the plate's back face too."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 2000, "height": 1500},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [0, 700], "width": 2000, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": -100}, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F5", "corner": [0, 1200], "width": 2000, "height": 10},
+  {"cmd": "sketch.add_rectangle", "sketch": "F5", "corner": [0, 1350], "width": 2000, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F5", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"},
+                 {"sketch": "F5", "region": "r{c9[c12,c10],c10[c9,c11],c11[c10,c12],c12[c11,c9]}"}],
+    "extent": {"type": "distance", "distance": -100}, "operation": "new_body"}}
+]

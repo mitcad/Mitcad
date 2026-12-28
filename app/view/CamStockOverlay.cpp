@@ -13,9 +13,12 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <utility>
 #include <vector>
 
+#include <QByteArray>
 #include <QColor>
 #include <QString>
 #include <QtLogging>
@@ -33,6 +36,11 @@
 #include <V3d_View.hxx>
 #include <gp_Pln.hxx>
 #include <Graphic3d_Group.hxx>
+#include <Graphic3d_ShaderObject.hxx>
+#include <Graphic3d_ShaderProgram.hxx>
+#include <Graphic3d_Texture2D.hxx>
+#include <Graphic3d_TextureParams.hxx>
+#include <Image_PixMap.hxx>
 #include <Geom_Axis2Placement.hxx>
 #include <Graphic3d_MaterialAspect.hxx>
 #include <Graphic3d_TransformPers.hxx>
@@ -50,6 +58,7 @@
 #include "../cam/CamSection.hpp"
 #include "../cam/CamStock.hpp"
 #include "../framework/Theme.hpp"
+#include "StockShine.hpp"
 
 namespace mitcad {
 namespace {
@@ -69,13 +78,11 @@ struct StockPalette {
   // The classes compared with the part (S6), by cam::StockClass.
   std::array<QColor, cam::kStockClasses> classes;
 
-  static ColorRole roleOf(cam::StockLook look) { return cam::stockLookRole(look); }
-
-  StockPalette(bool dark, cam::StockLook look)
-      : stock(viewColor(roleOf(look), dark)), thin(viewColor(ColorRole::CamLeftThin, dark)),
+  StockPalette(bool dark, const cam::StockLook& look)
+      : stock(cam::stockLookColor(look, dark)), thin(viewColor(ColorRole::CamLeftThin, dark)),
         thick(viewColor(ColorRole::CamLeftThick, dark)), gouge(viewColor(ColorRole::CamGouge, dark)),
-        classes{viewColor(roleOf(look), dark),               viewColor(ColorRole::CamCompareLeft, dark),
-                viewColor(roleOf(look), dark),                viewColor(ColorRole::CamCompareOver, dark),
+        classes{stock,                                       viewColor(ColorRole::CamCompareLeft, dark),
+                stock,                                       viewColor(ColorRole::CamCompareOver, dark),
                 viewColor(ColorRole::CamCompareGouge, dark),  viewColor(ColorRole::CamCompareNotJudged, dark)} {}
 
   Quantity_Color ofClass(float shade) const {
@@ -99,9 +106,129 @@ struct StockPalette {
   }
 };
 
+// How the stock's surface is lit: as metal that mirrors a studio round the
+// view (view/StockShine.hpp), so that cusps, tool marks and edges read, or
+// as paint. The studio stands still while the view turns, as the view's
+// lights do. A pixel looks its light up by the normal, once: where the
+// surface turns within a pixel the lookup takes the mean of what it turns
+// through (the picture's smaller copies), so cusps finer than the screen
+// come out as an even sheen instead of a glitter that crawls as the view
+// moves.
+const char* const kStockVertexShader = R"glsl(
+THE_SHADER_OUT vec3 stockWorld;
+THE_SHADER_OUT vec3 stockNormal;
+THE_SHADER_OUT vec2 stockScreen;
+THE_SHADER_OUT vec4 stockColor;
+
+void main()
+{
+  vec4 world  = occModelWorldMatrix * occVertex;
+  stockWorld  = world.xyz / world.w;
+  stockNormal = (occWorldViewMatrixInverseTranspose
+                 * (occModelWorldMatrixInverseTranspose * vec4 (occNormal, 0.0))).xyz;
+  stockColor  = occVertColor;
+  gl_Position = occProjectionMatrix * occWorldViewMatrix * world;
+  // The studio is near: its light moves over a flat face too.
+  stockScreen = (0.495 - STOCK_SHINE_DISC) * gl_Position.xy / gl_Position.w;
+}
+)glsl";
+
+const char* const kStockFragmentShader = R"glsl(
+THE_SHADER_IN vec3 stockWorld;
+THE_SHADER_IN vec3 stockNormal;
+THE_SHADER_IN vec2 stockScreen;
+THE_SHADER_IN vec4 stockColor;
+
+void main()
+{
+#if defined(THE_MAX_CLIP_PLANES) && (THE_MAX_CLIP_PLANES > 0)
+  for (int plane = 0; plane < occClipPlaneCount; ++plane)
+  {
+    if (dot (occClipPlaneEquations[plane].xyz, stockWorld) + occClipPlaneEquations[plane].w < 0.0)
+    {
+      discard;
+    }
+  }
+#endif
+  vec3 normal = normalize (stockNormal);
+  // A face seen from its back (the stock from below).
+  normal = normal.z < -0.05 ? -normal : normal;
+  vec4 light = STOCK_SHINE_TOP * occTexture2D (occSampler0, 0.5 + STOCK_SHINE_DISC * normal.xy + stockScreen);
+  // The vertex's alpha: 1 in the stock's own finish, less for a class of
+  // the comparison, which is painted with some of the metal's sheen.
+  vec3 paint = stockColor.rgb * (light.a + STOCK_SHEEN * (light.rgb - 0.6));
+  vec3 own   = mix (stockColor.rgb * light.a + STOCK_GLOSS * light.rgb, STOCK_BRIGHT * stockColor.rgb * light.rgb, STOCK_METAL);
+  vec3 color = min (stockColor.a > 0.75 ? own : paint, vec3 (1.0));
+  // The framebuffer takes linear light (OcctViewer's SetFrameBufferSRGB).
+  occSetFragColor (vec4 (color * color, 1.0));
+}
+)glsl";
+
+// A metal's colour times this mirrors the studio; how much of the metal's
+// sheen shows on a class's paint.
+constexpr double kStockBright = 1.35;
+constexpr double kStockSheen = 0.45;
+
+// The studio's picture, one for every stock.
+const occ::handle<Graphic3d_Texture2D>& stockShineTexture() {
+  static const occ::handle<Graphic3d_Texture2D> texture = [] {
+    constexpr std::size_t kSize = 128;
+    constexpr std::size_t kRow = kSize * 4;
+    const std::vector<std::uint8_t> bytes = stockShine(static_cast<int>(kSize));
+    occ::handle<Image_PixMap> pixels = new Image_PixMap();
+    if (pixels->InitTrash(Image_Format_RGBA, kSize, kSize, kRow)) {
+      pixels->SetTopDown(false);
+      std::memcpy(pixels->ChangeData(), bytes.data(), bytes.size());
+    }
+    occ::handle<Graphic3d_Texture2D> made = new Graphic3d_Texture2D(pixels);
+    made->SetMipmapsGeneration(true);
+    // Numbers for the shader, not a colour to turn into linear light.
+    made->SetColorMap(false);
+    made->GetParams()->SetFilter(Graphic3d_TOTF_TRILINEAR);
+    // (The shader does not ask. Where it cannot be made, the stock is drawn
+    // lit as other bodies are, not flat.)
+    made->GetParams()->SetModulate(true);
+    return made;
+  }();
+  return texture;
+}
+
+// The surface's program for a stock material's kind of surface
+// (cam::stockSurface), made once each: every tile of a stock shares it.
+occ::handle<Graphic3d_ShaderProgram> stockProgram(const cam::StockLook& look) {
+  const cam::StockSurface surface = cam::stockSurface(look);
+  const bool metal = surface == cam::StockSurface::Metal;
+  const bool wood = surface == cam::StockSurface::Matt;
+  const int kind = static_cast<int>(surface);
+  static std::array<occ::handle<Graphic3d_ShaderProgram>, 3> made;
+  occ::handle<Graphic3d_ShaderProgram>& program = made.at(static_cast<std::size_t>(kind));
+  if (program.IsNull()) {
+    const auto shader = [&](Graphic3d_TypeOfShaderObject type, const char* source) {
+      const QByteArray numbers = QStringLiteral("#define STOCK_METAL %1\n#define STOCK_GLOSS %2\n"
+                                                "#define STOCK_BRIGHT %3\n#define STOCK_SHEEN %4\n"
+                                                "#define STOCK_SHINE_TOP %5\n#define STOCK_SHINE_DISC %6\n")
+                                     .arg(metal ? 1.0 : 0.0, 0, 'f', 3)
+                                     .arg(wood ? 0.03 : 0.12, 0, 'f', 3)
+                                     .arg(kStockBright, 0, 'f', 3)
+                                     .arg(metal ? kStockSheen : 0.0, 0, 'f', 3)
+                                     .arg(kStockShineTop, 0, 'f', 3)
+                                     .arg(kStockShineDisc, 0, 'f', 3)
+                                     .toLatin1();
+      return Graphic3d_ShaderObject::CreateFromSource(type, TCollection_AsciiString(numbers.constData()) + source);
+    };
+    program = new Graphic3d_ShaderProgram();
+    program->SetId(TCollection_AsciiString("mitcad_cam_stock_") + kind);
+    // The section's plane (I8) is a clipping plane of the view.
+    program->SetNbClipPlanesMax(8);
+    program->AttachShader(shader(Graphic3d_TOS_VERTEX, kStockVertexShader));
+    program->AttachShader(shader(Graphic3d_TOS_FRAGMENT, kStockFragmentShader));
+  }
+  return program;
+}
+
 class CamStock : public AIS_InteractiveObject {
 public:
-  CamStock(const cam::StockMesh& mesh, bool dark, cam::StockLook look) : m_mesh(mesh), m_dark(dark), m_look(look) {}
+  CamStock(const cam::StockMesh& mesh, bool dark, const cam::StockLook& look) : m_mesh(mesh), m_dark(dark), m_look(look) {}
 
   bool AcceptDisplayMode(const int mode) const override { return mode == 0; }
 
@@ -116,21 +243,55 @@ protected:
     occ::handle<Graphic3d_ArrayOfTriangles> triangles = new Graphic3d_ArrayOfTriangles(
         vertices, static_cast<int>(m_mesh.triangles.size()),
         Graphic3d_ArrayFlags_VertexNormal | Graphic3d_ArrayFlags_VertexColor);
+    // Straight into the array's buffer (a position, a normal, a colour):
+    // a tile is made again for every frame that cuts it, and OCCT's own
+    // calls make each normal a unit vector once more on the way.
+    Graphic3d_Buffer& buffer = *triangles->Attributes();
+    constexpr int kNormalAt = 3 * static_cast<int>(sizeof(float));
+    constexpr int kColorAt = 2 * kNormalAt;
+    using Bytes = std::array<std::uint8_t, 4>;
+    // As the screen shows them (kStockFragmentShader works in the screen's
+    // values), not OCCT's linear ones.
+    const auto bytesOf = [](const Quantity_Color& c, std::uint8_t alpha) {
+      double r = 0.0;
+      double g = 0.0;
+      double b = 0.0;
+      c.Values(r, g, b, Quantity_TOC_sRGB);
+      const auto byte = [](double v) { return static_cast<std::uint8_t>(std::lround(std::clamp(v, 0.0, 1.0) * 255.0)); };
+      return Bytes{byte(r), byte(g), byte(b), alpha};
+    };
+    // The stock's own colour is drawn in its finish, a class as paint
+    // (kStockFragmentShader).
+    constexpr std::uint8_t kFinish = 255;
+    constexpr std::uint8_t kPaint = 128;
+    std::array<Bytes, cam::kStockClasses> classBytes{};
+    for (std::size_t c = 0; c < classBytes.size(); ++c) {
+      const bool own = c == static_cast<std::size_t>(cam::StockClass::Cut) ||
+                       c == static_cast<std::size_t>(cam::StockClass::Within);
+      classBytes[c] = bytesOf(palette.ofClass(static_cast<float>(c)), own ? kFinish : kPaint);
+    }
+    const Bytes own = bytesOf(palette.of(0.0f), kFinish);
     for (int v = 0; v < vertices; ++v) {
       const std::size_t k = static_cast<std::size_t>(v) * 3;
-      const gp_Pnt point(m_mesh.points[k], m_mesh.points[k + 1], m_mesh.points[k + 2]);
-      const gp_Dir normal(m_mesh.normals[k], m_mesh.normals[k + 1], m_mesh.normals[k + 2]);
+      std::uint8_t* to = buffer.changeValue(v);
+      std::memcpy(to, &m_mesh.points[k], 3 * sizeof(float));
+      std::memcpy(to + kNormalAt, &m_mesh.normals[k], 3 * sizeof(float));
+      Bytes color = own;
       if (m_mesh.compared) {
-        triangles->AddVertex(point, normal, palette.ofClass(m_mesh.shades[static_cast<std::size_t>(v)]));
-        continue;
+        const int c = static_cast<int>(std::lround(m_mesh.shades[static_cast<std::size_t>(v)]));
+        color = classBytes[static_cast<std::size_t>(std::clamp(c, 0, cam::kStockClasses - 1))];
+      } else if (m_mesh.remaining) {
+        const float shade = m_mesh.shades[static_cast<std::size_t>(v)];
+        color = shade == 0.0f ? own : bytesOf(palette.of(shade), kPaint);
       }
-      const float shade = m_mesh.remaining ? m_mesh.shades[static_cast<std::size_t>(v)] : 0.0f;
-      triangles->AddVertex(point, normal, palette.of(shade));
+      std::memcpy(to + kColorAt, color.data(), color.size());
     }
-    for (std::size_t t = 0; t + 2 < m_mesh.triangles.size(); t += 3) {
-      // The array's vertices count from 1.
-      triangles->AddEdges(m_mesh.triangles[t] + 1, m_mesh.triangles[t + 1] + 1, m_mesh.triangles[t + 2] + 1);
+    buffer.NbElements = vertices;
+    Graphic3d_IndexBuffer& indices = *triangles->Indices();
+    for (std::size_t t = 0; t < m_mesh.triangles.size(); ++t) {
+      indices.SetIndex(static_cast<int>(t), m_mesh.triangles[t]);
     }
+    indices.NbElements = static_cast<int>(m_mesh.triangles.size());
     // The vertices carry the colour; the lit material is multiplied by
     // it, so the material is white. In the stock's colour it squared the
     // colour: the stock as cut drew nearly black (mitcad#2569).
@@ -139,11 +300,9 @@ protected:
     material.SetColor(white);
     // Its finish (S6-4): metal bright and sharp in its highlights, plastic
     // softer, wood matte.
-    const bool metal = m_look != cam::StockLook::Plastic && m_look != cam::StockLook::Wood;
-    const double shine = metal ? 0.85 : m_look == cam::StockLook::Plastic ? 0.35 : 0.08;
-    const double gloss = metal ? 0.78 : m_look == cam::StockLook::Plastic ? 0.45 : 0.12;
-    material.SetSpecularColor(Quantity_Color(shine, shine, shine, Quantity_TOC_RGB));
-    material.SetShininess(static_cast<float>(gloss));
+    const cam::StockFinish finish = cam::stockFinish(m_look);
+    material.SetSpecularColor(Quantity_Color(finish.shine, finish.shine, finish.shine, Quantity_TOC_RGB));
+    material.SetShininess(static_cast<float>(finish.gloss));
     occ::handle<Graphic3d_AspectFillArea3d> fill = new Graphic3d_AspectFillArea3d();
     fill->SetInteriorStyle(Aspect_IS_SOLID);
     fill->SetInteriorColor(white);
@@ -151,6 +310,9 @@ protected:
     fill->SetBackMaterial(material);
     fill->SetDistinguishOff();
     fill->SetFaceCulling(Graphic3d_TypeOfBackfacingModel_DoubleSided);
+    fill->SetTextureMap(stockShineTexture());
+    fill->SetTextureMapOn();
+    fill->SetShaderProgram(stockProgram(m_look));
     const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
     group->SetGroupPrimitivesAspect(fill);
     group->AddPrimitiveArray(triangles);
@@ -160,14 +322,14 @@ protected:
 private:
   cam::StockMesh m_mesh;
   bool m_dark = false;
-  cam::StockLook m_look = cam::StockLook::Aluminium;
+  cam::StockLook m_look;
 };
 
 // Simulate's section's cut face (I8): unlit, so its three colours read as
 // they are, both sides, the stock's outline over it.
 class CamSectionFace : public AIS_InteractiveObject {
 public:
-  CamSectionFace(const cam::SectionMesh& mesh, bool dark, cam::StockLook look)
+  CamSectionFace(const cam::SectionMesh& mesh, bool dark, const cam::StockLook& look)
       : m_mesh(mesh), m_dark(dark), m_look(look) {}
 
   bool AcceptDisplayMode(const int mode) const override { return mode == 0; }
@@ -179,7 +341,7 @@ protected:
       return;
     }
     const std::array<Quantity_Color, cam::kSectionKinds> colours{
-        stockColor(viewColor(cam::stockLookRole(m_look), m_dark)), stockColor(viewColor(ColorRole::SectionCap, m_dark)),
+        stockColor(cam::stockLookColor(m_look, m_dark)), stockColor(viewColor(ColorRole::SectionCap, m_dark)),
         stockColor(viewColor(ColorRole::CamGouge, m_dark))};
     // Each vertex the colour of its triangle (no vertex is shared by two
     // kinds).
@@ -229,7 +391,7 @@ protected:
 private:
   cam::SectionMesh m_mesh;
   bool m_dark = false;
-  cam::StockLook m_look = cam::StockLook::Aluminium;
+  cam::StockLook m_look;
 };
 
 // The uncut stock's faces: mostly see-through, the part inside them in
@@ -379,7 +541,7 @@ void OcctViewer::setCamStockTiles(const std::vector<cam::StockMesh>& tiles) {
   camStockChanged();
 }
 
-void OcctViewer::setCamStockLook(cam::StockLook look) {
+void OcctViewer::setCamStockLook(const cam::StockLook& look) {
   if (look != m_camStockLook) {
     qDebug().noquote() << QStringLiteral("CAM stock look: %1").arg(cam::stockLookName(look));
   }

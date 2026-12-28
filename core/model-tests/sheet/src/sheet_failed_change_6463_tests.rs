@@ -136,6 +136,11 @@ fn a_failed_change_of_any_type_blocks_the_sheets_it_changes_and_no_others() {
             vec![a, b, c],
         ),
         (
+            json!({"type":"living_hinge","profiles":[profile],"slit_length":8,"gap":2,
+                   "pitch":1.5,"slit_width":0.2,"through_all":true,"targets":[a]}),
+            vec![a],
+        ),
+        (
             json!({"type":"mortise_tenon","body":a,"face":face,"mortise_body":b,
                    "width":40,"thickness":8,"length":25}),
             vec![a, b],

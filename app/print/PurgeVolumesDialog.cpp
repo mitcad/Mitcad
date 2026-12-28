@@ -40,6 +40,7 @@
 #include "../framework/Icons.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "PrintKeys.hpp"
@@ -379,7 +380,7 @@ bool PurgeVolumesDialog::run(const QJsonArray& volumes) {
   }
   if (!m_host.lastCancelled()) {
     setMessage(mitcad::modelMessage(m_host.lastError()), true);
-    qDebug().noquote() << QStringLiteral("Purge volumes refused: %1").arg(m_host.lastError());
+    qDebug().noquote() << QStringLiteral("Purge volumes refused: %1").arg(logname::text(m_host.lastError()));
   }
   return false;
 }

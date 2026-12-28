@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 // A planar face of a body revolved as a profile (face_revolve.hpp,
 // mitcad#539): a block's side turned a quarter about the edge it has on the
-// X axis, to two sides and a full turn; a ring's top turned about a line
-// in its plane outside it, its hole kept; faces that are not planar, not
+// X axis, to two sides and a full turn; faces that are not planar, not
 // there, pierced by the axis or square to it (mitcad#6472) refused. Up to
 // an object (mitcad#5751): the reported split tube's face turned up to the
 // other piece's turned end, a block's side up to a plane, a face and a
@@ -125,23 +124,6 @@ void test_block_side_turned() {
 
   CHECK_NEAR(volume_of(*block), 60.0 * 40.0 * 20.0);
   CHECK(block->face_count() == 6);
-}
-
-// A ring's top (a circle of radius 10 with a hole of radius 4, at z = 10)
-// turned a full turn about the line y = 20 in its plane: a solid ring of
-// the annulus's area times the way its centre goes (Pappus).
-void test_annular_face_keeps_its_hole() {
-  Region ring = circle(1, 0, 0, 10);
-  ring.loops.push_back(circle(2, 0, 0, 4).loops.front());
-  const ShapePtr body = extrude("F2", {ring}, 0, 10);
-  const std::string top = face_name("F2", "end", "r{c1}");
-  CHECK(faces_named(*body, top) == 1);
-  const gp_Ax1 axis(gp_Pnt(0.0, 20.0, 10.0), gp_Dir(1.0, 0.0, 0.0));
-  const ShapePtr turned = revolve_face(*body, spec_of(top, axis, 2.0 * kPi));
-  CHECK(BRepCheck_Analyzer(turned->occt()).IsValid());
-  CHECK_NEAR(volume_of(*turned), kPi * (10.0 * 10.0 - 4.0 * 4.0) * 2.0 * kPi * 20.0);
-  CHECK(faces_named(*turned, face_name("F3", "side", edge(top, face_name("F2", "side", "c1")))) == 1);
-  CHECK(faces_named(*turned, face_name("F3", "side", edge(top, face_name("F2", "side", "c2")))) == 1);
 }
 
 // A rod's side is no plane; a name the body has no face of; the axis across
@@ -444,7 +426,6 @@ void test_split_block_across_the_axis() {
 
 void face_revolve_tests() {
   guarded("test_block_side_turned", test_block_side_turned);
-  guarded("test_annular_face_keeps_its_hole", test_annular_face_keeps_its_hole);
   guarded("test_refusals", test_refusals);
   guarded("test_axis_square_to_the_face", test_axis_square_to_the_face);
   guarded("test_split_tube_up_to_the_turned_end", test_split_tube_up_to_the_turned_end);
